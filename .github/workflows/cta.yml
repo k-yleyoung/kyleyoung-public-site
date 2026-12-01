@@ -16,6 +16,8 @@ jobs:
           persist-credentials: false
       - name: Check browser modules
         run: find public/golf/js public/golf/vendor -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - name: Test the city, walking and driving surfaces, and the 3D renderer
+        run: node --import ./tests/golf/three-register.mjs --test tests/golf/*.test.mjs tests/golf/*.smoke.mjs
       - name: Build and verify the game and map download
         run: |
           python3 tools/golf/package_map.py
