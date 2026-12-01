@@ -1,0 +1,327 @@
+// Course data: loading, and height / surface queries shared by rendering and physics.
+import { buildingPavements, pavementStations } from './pavement.js';
+import { SURFACE } from './config.js';
+import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
+import { withLocalVenues } from './chillicothe-buildings.js';
+
+export class WorldLoadError extends Error {
+  constructor(file, cause) {
+    super(`Could not load ${file}`);
+    this.name = 'WorldLoadError';
+    this.file = file;
+    this.cause = cause;
+  }
+}
+
+/** Width in metres over which fine heights fade to the coarse grid at the inner region's edge. */
+const BLEND = 8;
+
+function sampleGrid(heights, g, x, z) {
+  const u = Math.min(Math.max((x - g.x0) / g.cell, 0), g.w - 1.000001);
+  const v = Math.min(Math.max((z - g.z0) / g.cell, 0), g.h - 1.000001);
+  const i = Math.floor(u);
+  const j = Math.floor(v);
+  const fu = u - i;
+  const fv = v - j;
+  const k = g.offset + j * g.w + i;
+  const a = heights[k];
+  const b = heights[k + 1];
+  const c = heights[k + g.w];
+  const d = heights[k + g.w + 1];
+  return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
+}
+
+export class World {
+  /**
+   * @param {object} course parsed course.json
+   * @param {Uint16Array} heights fine grid then coarse grid
+   * @param {Uint8Array} surface surface codes
+   * @param {Float32Array} trees records of [x, z, height, crownRadius, kind]
+   * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
+   */
+  constructor(course, heights, surface, trees, surfaceInner = null) {
+    this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
+    this.heights = heights;
+    this.surface = surface;
+    this.surfaceInner = surfaceInner && course.surfaceInner ? surfaceInner : null;
+    const vegetation = civicTreeRecords(course, trees);
+    this.trees = vegetation.trees;
+    this.treeSourceIds = vegetation.treeSourceIds;
+    this.bounds = course.bounds;
+    const { inner, outer } = course.height;
+    this._inner = inner;
+    this._outer = outer;
+    this._ix1 = inner.x0 + (inner.w - 1) * inner.cell;
+    this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
+    this._streetSurfaces = [
+      ...(course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
+      ...(course.buildings ?? []).flatMap(building => buildingPavements(building).flatMap(([, spec, minWidth]) => {
+        const stations = pavementStations(spec, minWidth);
+        if (!stations.length) return [];
+        const sections = stations.map(p => [-0.5, 0.5].map(side => [p.x + side * p.nx * p.width, p.z + side * p.nz * p.width]));
+        return [{ poly: pavementPolygon(sections), surface: SURFACE.PATH }];
+      })),
+      ...(course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
+    ];
+  }
+
+  /** Ground height in metres at a world position. */
+  heightAt(x, z) {
+    const { min, scale } = this.course.height;
+    const g = this._inner;
+    const edge = Math.min(x - g.x0, this._ix1 - x, z - g.z0, this._iz1 - z);
+    if (edge <= 0) return min + scale * sampleGrid(this.heights, this._outer, x, z);
+    const fine = sampleGrid(this.heights, g, x, z);
+    if (edge >= BLEND) return min + scale * fine;
+    const t = edge / BLEND;
+    const w = t * t * (3 - 2 * t);
+    return min + scale * (fine * w + sampleGrid(this.heights, this._outer, x, z) * (1 - w));
+  }
+
+  /** Unit ground normal [x, y, z]. */
+  normalAt(x, z, eps = 0.5) {
+    const dx = (this.heightAt(x + eps, z) - this.heightAt(x - eps, z)) / (2 * eps);
+    const dz = (this.heightAt(x, z + eps) - this.heightAt(x, z - eps)) / (2 * eps);
+    const l = Math.hypot(dx, 1, dz);
+    return [-dx / l || 0, 1 / l, -dz / l || 0];
+  }
+
+  /**
+   * Surface code under a point; OB outside the modelled world. Data v2 reads the course's finer
+   * grid where it covers the point, else the world grid.
+   */
+  surfaceAt(x, z) {
+    if (this.surfaceInner) {
+      const g = this.course.surfaceInner;
+      const i = Math.floor((x - g.x0) / g.cell);
+      const j = Math.floor((z - g.z0) / g.cell);
+      if (i >= 0 && j >= 0 && i < g.w && j < g.h) return this.surfaceInner[j * g.w + i];
+    }
+    const s = this.course.surface;
+    const i = Math.floor((x - s.x0) / s.cell);
+    const j = Math.floor((z - s.z0) / s.cell);
+    if (i < 0 || j < 0 || i >= s.w || j >= s.h) return SURFACE.OB;
+    return this.surface[j * s.w + i];
+  }
+
+  /** Driving surface including surveyed frontage detail down to the pavement edge. */
+  streetSurfaceAt(x, z) {
+    const base = this.surfaceAt(x, z);
+    const surfaces = this._streetSurfaces;
+    if (!surfaces.length || (base !== SURFACE.ROUGH && base !== SURFACE.PATH)) return base;
+    const { map, cell } = this._index('streetSurface', 24, surfaces.length, (i) => {
+      const xs = surfaces[i].poly.map(([x]) => x), zs = surfaces[i].poly.map(([, z]) => z);
+      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    });
+    for (const i of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+      const { poly, surface } = surfaces[i];
+      if (pointInPolygon(x, z, poly)) return surface;
+    }
+    return base;
+  }
+
+  inBounds(x, z) {
+    const b = this.bounds;
+    return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+  }
+
+  /** True on the golf course's own land (inside the out-of-bounds line). */
+  inProperty(x, z) {
+    return pointInPolygon(x, z, this.course.boundary);
+  }
+
+  /** Buckets of item indices on a square grid, for quick "what is near here" lookups. */
+  _index(name, cell, count, boundsOf) {
+    const key = `_${name}Index`;
+    if (this[key]) return this[key];
+    const map = new Map();
+    for (let n = 0; n < count; n++) {
+      const [x0, z0, x1, z1] = boundsOf(n);
+      for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
+        for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) {
+          const k = `${i},${j}`;
+          if (!map.has(k)) map.set(k, []);
+          map.get(k).push(n);
+        }
+      }
+    }
+    this[key] = { map, cell };
+    return this[key];
+  }
+
+  /** A closed building at this point, or an open cover if requested by a roof query. */
+  buildingAt(x, z, includeOpenCover = false) {
+    const list = this.course.buildings ?? [];
+    const { map, cell } = this._index('building', 24, list.length, (n) => {
+      const xs = list[n].poly.map((p) => p[0]);
+      const zs = list[n].poly.map((p) => p[1]);
+      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    });
+    let cover = null;
+    for (const n of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+      const b = list[n];
+      if (b.kind === 'carport') {
+        if (includeOpenCover && cover == null && pointInPolygon(x, z, b.poly)) cover = b;
+      } else if (pointInPolygon(x, z, b.poly)) return b;
+    }
+    return cover;
+  }
+
+  /** Height of whatever is solid at a point: the roof ridge over a building, else the ground. */
+  roofHeightAt(x, z) {
+    const b = this.buildingAt(x, z, true);
+    const datum = b?.kind === 'carport' ? b.roofParts?.[0]?.datum : null;
+    return (datum ?? this.heightAt(x, z)) + (b?.ridge ?? b?.height ?? 0);
+  }
+
+  /**
+   * Water under a point: {level, depth, kind} on a water cell, else null. Covers the course's
+   * ponds and any wider water (lakes, pools) listed in course.water.
+   */
+  waterAt(x, z) {
+    if (this.surfaceAt(x, z) !== SURFACE.WATER) return null;
+    let level = null;
+    let kind = 'pond';
+    for (const w of this.course.water ?? []) {
+      if (pointInPolygon(x, z, w.poly)) { level = w.level; kind = w.kind ?? 'pond'; break; }
+    }
+    if (level == null) level = this.waterLevelAt(x, z);
+    const ground = this.heightAt(x, z);
+    // Coarse raster cells can straddle the measured shoreline. A cell alone is only enough for legacy data.
+    if (level == null) {
+      if (this.course.version >= 2 && this.course.water?.length) return null;
+      level = ground + 1.2;
+    }
+    return { level, depth: Math.max(0, level - ground), kind };
+  }
+
+  /** The protected place (school, hospital, church, playground) a point is in, or null. */
+  safeZoneAt(x, z) {
+    for (const zone of this.course.zones ?? []) if (pointInPolygon(x, z, zone.poly)) return zone;
+    return null;
+  }
+
+  /** Indices of trees (records in this.trees) whose trunks are within `radius` of a point. */
+  treesNear(x, z, radius) {
+    const t = this.trees;
+    const { map, cell } = this._index('tree', 20, t.length / 5, (n) => [t[n * 5], t[n * 5 + 1], t[n * 5], t[n * 5 + 1]]);
+    const out = [];
+    for (let i = Math.floor((x - radius) / cell); i <= Math.floor((x + radius) / cell); i++) {
+      for (let j = Math.floor((z - radius) / cell); j <= Math.floor((z + radius) / cell); j++) {
+        for (const n of map.get(`${i},${j}`) ?? []) {
+          if (Math.hypot(t[n * 5] - x, t[n * 5 + 1] - z) <= radius) out.push(n);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Water level of the pond containing a point, or null. */
+  waterLevelAt(x, z) {
+    const polys = this.course.features.water;
+    for (let i = 0; i < polys.length; i++) {
+      if (pointInPolygon(x, z, polys[i])) return this.course.waterLevels[i] ?? null;
+    }
+    return null;
+  }
+}
+
+export function pavementPolygon(sections) {
+  return [...sections.map(([left]) => left), ...sections.map(([, right]) => right).reverse()];
+}
+
+export function pointInPolygon(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const zi = poly[i][1];
+    const xj = poly[j][0];
+    const zj = poly[j][1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Heights ship as the difference from a plane through each sample's left, upper and upper-left
+ * neighbours (zigzag-coded), which compresses far better than raw values. Undo that in place.
+ */
+function decodeHeights(course, data) {
+  if (course.height.encoding !== 'plane16') return data;
+  for (const g of [course.height.inner, course.height.outer]) {
+    for (let j = 0; j < g.h; j++) {
+      for (let i = 0; i < g.w; i++) {
+        const k = g.offset + j * g.w + i;
+        const z = data[k];
+        const residual = (z >>> 1) ^ -(z & 1);
+        const left = i > 0 ? data[k - 1] : 0;
+        const up = j > 0 ? data[k - g.w] : 0;
+        const upLeft = i > 0 && j > 0 ? data[k - g.w - 1] : 0;
+        data[k] = (residual + left + up - upLeft) & 0xffff;
+      }
+    }
+  }
+  return data;
+}
+
+async function fetchFile(baseUrl, file, fetchImpl) {
+  let response;
+  try {
+    response = await fetchImpl(baseUrl + file);
+  } catch (err) {
+    throw new WorldLoadError(file, err);
+  }
+  if (!response.ok) throw new WorldLoadError(file, new Error(`HTTP ${response.status}`));
+  return response;
+}
+
+async function gunzip(response, file) {
+  try {
+    const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).arrayBuffer();
+  } catch (err) {
+    throw new WorldLoadError(file, err);
+  }
+}
+
+/** Load the optional elevation layer used by the backdrop outside the playable map. */
+export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fetch.bind(globalThis)) {
+  const data = await gunzip(await fetchFile(baseUrl, grid.file, fetchImpl), grid.file);
+  if (data.byteLength !== 2 * grid.w * grid.h || grid.w < 2 || grid.h < 2 || grid.cell <= 0) {
+    throw new WorldLoadError(grid.file, new Error('Unexpected scenic elevation grid'));
+  }
+  const heights = new Uint16Array(data);
+  return (x, z) => grid.min + grid.scale * sampleGrid(heights, grid, x, z);
+}
+
+/**
+ * Load the course data directory.
+ * @param {string} baseUrl directory URL ending in '/'
+ * @param {(fraction: number) => void} [onProgress]
+ */
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis)) {
+  // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
+  const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
+  let done = 0;
+  let total = 5;
+  const tick = (value) => {
+    done += 1;
+    onProgress?.(Math.min(1, done / total));
+    return value;
+  };
+  const binary = (file) => fetchFile(baseUrl, file, fetchImpl).then((r) => gunzip(r, file)).then(tick);
+  const coursePromise = fetchFile(baseUrl, files[0], fetchImpl).then((r) => r.json()).catch((err) => {
+    throw err instanceof WorldLoadError ? err : new WorldLoadError(files[0], err);
+  });
+  const innerPromise = coursePromise.then((course) => {
+    if (course.surfaceInner) return binary(files[4]);
+    total = 4;
+    return null;
+  });
+  const [course, heights, surface, trees, inner] = await Promise.all([
+    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise,
+  ]);
+  if (done >= total) onProgress?.(1);
+  return new World(course, decodeHeights(course, new Uint16Array(heights)), new Uint8Array(surface), new Float32Array(trees),
+    inner ? new Uint8Array(inner) : null);
+}

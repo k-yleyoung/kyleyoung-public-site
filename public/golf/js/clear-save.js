@@ -1,0 +1,19 @@
+const reset = document.getElementById('reset');
+const confirmation = document.getElementById('confirm');
+const cancel = document.getElementById('cancel');
+const status = document.getElementById('result');
+function confirmReset(show) {
+  confirmation.hidden = !show;
+  reset.hidden = show;
+  (show ? cancel : reset).focus();
+}
+reset.onclick = () => { status.textContent = ''; confirmReset(true); };
+cancel.onclick = () => confirmReset(false);
+document.getElementById('erase').onclick = () => {
+  try {
+    for (const key of ['cta.wallet.v1', 'cta.first-tee-favor.v1', 'golf.hitEffects', 'golf.sound', 'golf.skipDrive', 'golf.name', 'golf.key']) localStorage.removeItem(key);
+    for (const key of ['golf.seat', 'cta.armory.v1']) sessionStorage.removeItem(key);
+    status.textContent = 'Game data cleared.';
+  } catch { status.textContent = 'Browser storage is unavailable. Your browser’s site-data controls can clear it.'; }
+  confirmReset(false);
+};

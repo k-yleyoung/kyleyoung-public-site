@@ -1,0 +1,195 @@
+// Keyboard, mouse and touch, reduced to what the game cares about.
+
+const KEY_ACTIONS = {
+  Space: 'action', Enter: 'action', KeyE: 'enter', KeyG: 'auto', KeyV: 'view', KeyC: 'cancel', Escape: 'menu',
+  Tab: 'card', KeyM: 'map', KeyR: 'reset', BracketLeft: 'clubPrev', BracketRight: 'clubNext',
+};
+
+/** Move between the current sheet's buttons with the D-pad, then activate with A. */
+export function padMenuButtons(sheet, pressed) {
+  const dir = Number(pressed.has('right') || pressed.has('down')) - Number(pressed.has('left') || pressed.has('up'));
+  if (!dir && !pressed.has('a')) return;
+  const buttons = [...sheet.querySelectorAll('button:not(:disabled)')].filter(b => b.getClientRects().length);
+  if (!buttons.length) return;
+  const current = buttons.indexOf(document.activeElement);
+  const initial = Math.max(0, buttons.findIndex(b => b.classList.contains('primary')));
+  const index = ((current < 0 ? initial : current) + dir + buttons.length) % buttons.length;
+  buttons[index].focus();
+  if (pressed.has('a')) buttons[index].click();
+}
+
+export class Input {
+  /** @param {HTMLElement} surface element that receives drags (the canvas) */
+  constructor(surface) {
+    this.keys = new Set();
+    this.handlers = new Map();
+    this.drag = { dx: 0, dy: 0 };
+    this.pinch = 0;
+    this.stick = { x: 0, y: 0, active: false };
+    this.pedal = { go: false, back: false, brake: false };
+    this.touch = matchMedia('(pointer: coarse)').matches;
+    /** Key codes pressed since the last takePressed() (free roam reads edges from these). */
+    this.pressed = new Set();
+    /** Wheel since the last takeWheel(): pixels and whole notches (free-roam weapon switching). */
+    this.wheel = { pixels: 0, notches: 0, acc: 0 };
+    /** Mouse movement while the pointer is locked to the surface (free-roam mouse look). */
+    this.look = { dx: 0, dy: 0 };
+    this.surface = surface;
+    this.golfPad = null;
+    if (!surface.hasAttribute('tabindex')) surface.tabIndex = 0;
+    const pointers = new Map();
+    let pinchDist = 0;
+
+    addEventListener('keydown', (e) => {
+      if (this.enabled === false || e.defaultPrevented || e.target instanceof HTMLInputElement) return;
+      const control = e.target instanceof Element && e.target.closest('button, select, textarea, summary, a[href], [contenteditable="true"]');
+      if (control && e.code !== 'Escape') return;
+      if (e.code === 'Tab' && (e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;
+      if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      this.pressed.add(e.code);
+      const action = KEY_ACTIONS[e.code];
+      if (action) this.emit(action);
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.emit('up');
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.emit('down');
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => { this.keys.clear(); this.pedal = { go: false, back: false, brake: false }; this.stick.active = false; });
+
+    surface.addEventListener('pointerdown', (e) => {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Chrome rejects explicit pointer capture while a mouse is already pointer-locked.
+      if (!this.locked) surface.setPointerCapture?.(e.pointerId);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    });
+    surface.addEventListener('pointermove', (e) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      if (pointers.size === 1) {
+        this.drag.dx += e.clientX - p.x;
+        this.drag.dy += e.clientY - p.y;
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        this.pinch += d - pinchDist;
+        pinchDist = d;
+      }
+    });
+    const end = (e) => pointers.delete(e.pointerId);
+    surface.addEventListener('pointerup', end);
+    surface.addEventListener('pointercancel', end);
+    surface.addEventListener('wheel', (e) => {
+      this.pinch -= e.deltaY * 0.4;
+      // Also counted as notches for weapon switching (free roam decides which use applies).
+      this.wheel.pixels += e.deltaY;
+      this.wheel.acc += e.deltaY;
+      while (Math.abs(this.wheel.acc) >= 50) { const s = Math.sign(this.wheel.acc); this.wheel.notches += s; this.wheel.acc -= 50 * s; }
+      e.preventDefault();
+    }, { passive: false });
+    // Mouse buttons count as keys 'Mouse0' (left) and 'Mouse2' (right), only while the pointer is captured.
+    surface.addEventListener('mousedown', (e) => {
+      if (document.pointerLockElement !== surface) return;
+      this.keys.add(`Mouse${e.button}`);
+      this.pressed.add(`Mouse${e.button}`);
+    });
+    addEventListener('mouseup', (e) => this.keys.delete(`Mouse${e.button}`));
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === surface) return;
+      for (const k of [...this.keys]) if (k.startsWith('Mouse')) this.keys.delete(k);
+    });
+    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== surface) return;
+      this.look.dx += e.movementX || 0;
+      this.look.dy += e.movementY || 0;
+    });
+  }
+
+  /** Key codes newly pressed since the last call. */
+  takePressed() {
+    const p = this.pressed;
+    this.pressed = new Set();
+    return p;
+  }
+
+  /** Pointer-locked mouse movement since the last call, in pixels. */
+  takeLook() {
+    const l = this.look;
+    this.look = { dx: 0, dy: 0 };
+    return l;
+  }
+
+  get locked() { return document.pointerLockElement === this.surface; }
+
+  lock() {
+    if (this.touch || this.locked) return;
+    try { const r = this.surface.requestPointerLock?.(); r?.catch?.(() => {}); } catch { /* not allowed here */ }
+  }
+
+  unlock() {
+    if (this.locked) document.exitPointerLock?.();
+  }
+
+  on(name, fn) {
+    if (!this.handlers.has(name)) this.handlers.set(name, new Set());
+    this.handlers.get(name).add(fn);
+    return () => this.handlers.get(name).delete(fn);
+  }
+
+  emit(name, value) {
+    for (const fn of this.handlers.get(name) ?? []) fn(value);
+  }
+
+  /** Drag since the last call, in pixels. */
+  takeDrag() {
+    const d = this.drag;
+    this.drag = { dx: 0, dy: 0 };
+    return d;
+  }
+
+  /** Wheel movement since the last call: {pixels, notches} (+ toward the user). */
+  takeWheel() {
+    const w = { pixels: this.wheel.pixels, notches: this.wheel.notches };
+    this.wheel.pixels = 0;
+    this.wheel.notches = 0;
+    return w;
+  }
+
+  takePinch() {
+    const p = this.pinch;
+    this.pinch = 0;
+    return p;
+  }
+
+  /** Driving inputs from keys, the on-screen stick and pedals. */
+  driving() {
+    const k = this.keys;
+    let throttle = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    let steer = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    if (this.stick.active) {
+      steer = this.stick.x;
+      if (Math.abs(this.stick.y) > 0.25) throttle = -this.stick.y;
+    }
+    if (this.pedal.go) throttle = 1;
+    if (this.pedal.back) throttle = -1;
+    const pad = this.golfPad;
+    return { throttle: throttle || (pad ? pad.rt - pad.lt : 0), steer: steer || pad?.lx || 0,
+      brake: k.has('Space') || this.pedal.brake || !!pad?.b };
+  }
+
+  /** Left/right aim from keys, -1..1, and whether fine control is held. */
+  aiming() {
+    const k = this.keys;
+    return {
+      turn: ((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0)) || this.golfPad?.lx || 0,
+      fine: k.has('ShiftLeft') || k.has('ShiftRight') || (this.golfPad?.lt ?? 0) > 0.25,
+    };
+  }
+}

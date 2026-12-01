@@ -1,0 +1,592 @@
+// Street furniture and ground detail, built per tile: kerbs, mailboxes, wooden utility poles with
+// sagging wires, street lights, stop signs, traffic signals, place signs and helipad markings.
+// Everything goes into GeoBuffers drawn by the building material (one draw call per tile).
+import { drawnRoads } from './roads.js';
+import { MAT } from './houses.js';
+import { SURFACE } from './config.js';
+import { curbRuns, pavementFaces } from './pavement.js';
+import { pavementPolygon } from './world.js';
+import * as THREE from 'three';
+import { planMeasuredDriveways, buildDrivewaySurface } from './driveways.js';
+
+const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
+const _c = new THREE.Color();
+const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
+const C = {
+  kerb: lin('#c9c5bb'), walk: lin('#b9b5ad'), post: lin('#6b6b6b'), mailbox: lin('#2a2c2e'), wood: lin('#6b5440'), wire: lin('#1e1e1e'),
+  driveway: lin('#b4afa3'), apron: lin('#c4bfb3'), sidewalk: lin('#c0bcb2'),
+  red: lin('#b3121b'), white: lin('#f2f2f0'), metal: lin('#8c9094'), yellow: lin('#d6a614'), black: lin('#1a1a1a'),
+  green: lin('#2ad46a'), amber: lin('#f0a020'), lamp: lin('#fff4d0'), pad: lin('#b8b4aa'), brick: lin('#8a4a3a'), board: lin('#f4f1e8'),
+};
+
+/** Defaults the data does not give yet: kerbs on town streets, poles on the bigger roads. */
+export function roadDefaults(road) {
+  const kerb = road.kerb ?? (['residential', 'tertiary', 'primary', 'secondary', 'unclassified'].includes(road.kind) ? 'square' : 'none');
+  const poles = road.poles ?? ['primary', 'secondary', 'primary_link'].includes(road.kind);
+  const lights = road.lights ?? false;
+  return { kerb, poles, lights, surface: road.surface ?? 'asphalt', sidewalk: road.sidewalk ?? 'none' };
+}
+
+function resample(pts, step) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let k = 0; k < n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/** Segment index for "nearest road to a point" questions. */
+function roadIndex(roads, cell = 40) {
+  const map = new Map();
+  roads.forEach((r, ri) => {
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      for (let x = Math.floor(Math.min(ax, bx) / cell); x <= Math.floor(Math.max(ax, bx) / cell); x++) {
+        for (let z = Math.floor(Math.min(az, bz) / cell); z <= Math.floor(Math.max(az, bz) / cell); z++) {
+          const k = `${x},${z}`;
+          if (!map.has(k)) map.set(k, []);
+          map.get(k).push([ri, i]);
+        }
+      }
+    }
+  });
+  return (x, z, radius = 60) => {
+    let best = null;
+    for (let i = Math.floor((x - radius) / cell); i <= Math.floor((x + radius) / cell); i++) {
+      for (let j = Math.floor((z - radius) / cell); j <= Math.floor((z + radius) / cell); j++) {
+        for (const [ri, si] of map.get(`${i},${j}`) ?? []) {
+          const r = roads[ri];
+          const [ax, az] = r.pts[si];
+          const [bx, bz] = r.pts[si + 1];
+          const dx = bx - ax;
+          const dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          const px = ax + t * dx;
+          const pz = az + t * dz;
+          const d = Math.hypot(x - px, z - pz);
+          if (d <= radius && (!best || d < best.d)) best = { d, road: r, p: [px, pz], dir: [dx, dz].map((v) => v / (Math.hypot(dx, dz) || 1)) };
+        }
+      }
+    }
+    return best;
+  };
+}
+
+function endpointArms(roads) {
+  const arms = new Map();
+  for (const road of roads) {
+    for (const [j, fromEnd] of [[road.a, false], [road.b, true]]) {
+      if (!Number.isInteger(j) || j < 0) continue;
+      const start = road.pts[fromEnd ? road.pts.length - 1 : 0];
+      const end = road.pts[fromEnd ? road.pts.length - 2 : 1];
+      if (!start || !end) continue;
+      const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+      if (length < 0.05) continue;
+      if (!arms.has(j)) arms.set(j, []);
+      arms.get(j).push({ road, end: fromEnd ? 1 : 0, dir: [(end[0] - start[0]) / length, (end[1] - start[1]) / length] });
+    }
+  }
+  return arms;
+}
+
+function junctionNeedsCurbGap(arms) {
+  if (!arms || arms.length < 2) return false;
+  if (arms.length > 2) return true;
+  const [a, b] = arms;
+  return a.dir[0] * b.dir[0] + a.dir[1] * b.dir[1] > -0.72 || Math.abs(a.road.width - b.road.width) > 1.2;
+}
+
+function sidewalkFits(world, [a, b, c, d]) {
+  // Check the slab triangles themselves: a centerline can stay on PATH while
+  // one corner drifts onto a carriageway or building at map-cell boundaries.
+  for (const [p, q, r] of [[a, b, c], [a, c, d]]) {
+    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6 - i; j++) {
+      const u = i / 6;
+      const v = j / 6;
+      const w = 1 - u - v;
+      const surface = world.surfaceAt(p[0] * u + q[0] * v + r[0] * w, p[1] * u + q[1] * v + r[1] * w);
+      if (surface !== SURFACE.PATH && surface !== SURFACE.ROUGH) return false;
+    }
+  }
+  return true;
+}
+
+function planSidewalks(world, road, side, add, surveyed = []) {
+  if (side === 'none' || typeof world.surfaceAt !== 'function') return;
+  const points = resample(road.pts, 1.8);
+  const first = road.pts[0], last = road.pts.at(-1);
+  const axis = Math.abs(last[0] - first[0]) >= Math.abs(last[1] - first[1]) ? 0 : 1;
+  const surveyedSpans = surveyed.map(poly => {
+    const along = poly.map(p => p[axis]);
+    return [Math.min(...along), Math.max(...along)];
+  });
+  const surfaceAt = (x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
+  const distance = road.width / 2 + 1.05;
+  const signs = side === 'both' ? [-1, 1] : side === 'left' ? [-1] : [1];
+  const stations = points.map(([x, z], i) => {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(points.length - 1, i + 1)];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { x, z, nx: (a[1] - b[1]) / length, nz: (b[0] - a[0]) / length };
+  });
+  const offset = (p, d) => [p.x + p.nx * d, p.z + p.nz * d];
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  for (const sign of signs) {
+    const d = distance * sign;
+    const slabs = [];
+    const cornersAt = (a, b, w0, w1, joint) => {
+      const left = [offset(a, d - w0), offset(b, d - w1)];
+      const right = [offset(a, d + w0), offset(b, d + w1)];
+      return [lerp(...left, joint), lerp(...right, joint), lerp(...right, 1 - joint), lerp(...left, 1 - joint)];
+    };
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1];
+      const b = stations[i];
+      const p = offset(a, d);
+      const q = offset(b, d);
+      const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (length < 0.35) continue;
+      const center = lerp(p, q, 0.5);
+      if (surveyedSpans.some(([lo, hi]) => center[axis] >= lo && center[axis] <= hi)) continue;
+      // The surface grid carries the mapped PATH strip and breaks for crossings.
+      if (![0.16, 0.5, 0.84].every(t => surfaceAt(...lerp(p, q, t)) === SURFACE.PATH)) continue;
+      const [x, z] = center;
+      const joint = 0.012 / length;
+      for (const halfWidth of [0.7, 0.6, 0.5, 0.4]) {
+        const corners = cornersAt(a, b, halfWidth, halfWidth, joint);
+        if (!sidewalkFits(world, corners)) continue;
+        slabs[i] = { x, z, length, joint, halfWidth, corners };
+        break;
+      }
+    }
+    slabs.forEach(({ x, z, length, joint, halfWidth, corners }, i) => {
+      // Neighboring slabs share their narrower width so cell edges do not make steps in the verge.
+      const w0 = Math.min(halfWidth, slabs[i - 1]?.halfWidth ?? halfWidth);
+      const w1 = Math.min(halfWidth, slabs[i + 1]?.halfWidth ?? halfWidth);
+      if (w0 !== halfWidth || w1 !== halfWidth) {
+        const tapered = cornersAt(stations[i - 1], stations[i], w0, w1, joint);
+        if (sidewalkFits(world, tapered)) corners = tapered;
+      }
+      add({ type: 'sidewalk', x, z, length, width: halfWidth * 2, corners });
+    });
+  }
+}
+
+/**
+ * Work out where every piece of street furniture goes (cheap), bucketed by a tile key function.
+ * @returns {Map<string, object[]>} items per tile key
+ */
+export function planStreets(world, keyOf) {
+  const course = world.course;
+  const roads = drawnRoads(course);
+  const nearest = roadIndex(roads);
+  const byJunction = endpointArms(roads);
+  const connectedServices = course.roads.filter(r => r.kind === 'service' && (byJunction.has(r.a) || byJunction.has(r.b)));
+  const nearestService = roadIndex(connectedServices);
+  const items = new Map();
+  const add = (item) => {
+    const k = keyOf(item.x, item.z);
+    if (k == null) return;
+    if (!items.has(k)) items.set(k, []);
+    items.get(k).push(item);
+  };
+  const signalSet = new Set(course.signals ?? []);
+  const aprons = new Map();
+  const surveyedWalks = new Map();
+  for (const paving of course.frontagePavement ?? []) {
+    const byRoad = paving.kind === 'driveway' ? aprons : surveyedWalks;
+    if (!byRoad.has(paving.road)) byRoad.set(paving.road, []);
+    byRoad.get(paving.road).push(pavementPolygon(paving.sections));
+    // Split long sidewalks by survey interval so each piece streams with its tile.
+    for (let i = 1; i < paving.sections.length; i++) {
+      const sections = paving.sections.slice(i - 1, i + 1);
+      const corners = sections.flat();
+      add({ type: 'pavement', kind: i === 1 && paving.apron ? 'apron' : paving.kind, sections,
+        x: corners.reduce((sum, p) => sum + p[0], 0) / 4, z: corners.reduce((sum, p) => sum + p[1], 0) / 4 });
+    }
+  }
+
+  for (const r of roads) {
+    const d = roadDefaults(r);
+    const half = r.width / 2;
+    // Kerbs: short runs so each lands in one tile.
+    if (d.kerb !== 'none') {
+      const pts = resample(r.pts, 4);
+      const mouths = aprons.get(r.id);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[i + 1];
+        // Leave junction mouths open. The curb follows the road across a simple GIS segment join.
+        const nearJunction = [r.a, r.b].some(j => {
+          if (!junctionNeedsCurbGap(byJunction.get(j))) return false;
+          const [x, z] = course.junctions[j];
+          return Math.min(Math.hypot(ax - x, az - z), Math.hypot(bx - x, bz - z)) < half + 4;
+        });
+        if (nearJunction) continue;
+        const x = (ax + bx) / 2;
+        const z = (az + bz) / 2;
+        const length = Math.hypot(bx - ax, bz - az);
+        if (length < 0.05) continue;
+        const tx = (bx - ax) / length;
+        const tz = (bz - az) / length;
+        const sides = [-1, 1].filter(side => {
+          const sx = x - tz * (half + 0.25) * side;
+          const sz = z + tx * (half + 0.25) * side;
+          const hit = nearestService(sx, sz, 5);
+          if (!hit || hit.d > hit.road.width / 2 + 0.35) return true;
+          const crosses = Math.abs(hit.dir[0] * tx + hit.dir[1] * tz) < 0.82;
+          if (!crosses || world.surfaceAt?.(sx, sz) !== SURFACE.ROAD) return true;
+          const join = [hit.road.a, hit.road.b].find(j => j >= 0 && (j === r.a || j === r.b)
+            && Math.hypot(x - course.junctions[j][0], z - course.junctions[j][1]) < half + 5);
+          if (join === undefined) return true;
+          const pts = hit.road.pts;
+          const start = pts[join === hit.road.a ? 0 : pts.length - 1];
+          const next = pts[join === hit.road.a ? 1 : pts.length - 2];
+          const leavesThisSide = ((next[0] - start[0]) * -tz + (next[1] - start[1]) * tx) * side > 0.05;
+          return !leavesThisSide;
+        });
+        if (!sides.length) continue;
+        if (!mouths) {
+          add({ type: 'kerb', x, z, a: [ax, az], b: [bx, bz], half, sides, roll: d.kerb === 'roll' });
+          continue;
+        }
+        for (const side of sides) {
+          for (const [a, b] of curbRuns([ax, az], [bx, bz], half * side, mouths)) {
+            add({ type: 'kerb', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, half, sides: [side], roll: d.kerb === 'roll' });
+          }
+        }
+      }
+    }
+    planSidewalks(world, r, d.sidewalk, add, surveyedWalks.get(r.id));
+    if (d.poles || d.lights) {
+      const pts = resample(r.pts, 1);
+      let along = 0;
+      let next = 20;
+      let nextLight = 15;
+      let prev = null;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, az] = pts[i - 1];
+        const [bx, bz] = pts[i];
+        along += Math.hypot(bx - ax, bz - az);
+        const l = Math.hypot(bx - ax, bz - az) || 1;
+        const nx = -(bz - az) / l;
+        const nz = (bx - ax) / l;
+        const heading = Math.atan2(bx - ax, -(bz - az));
+        if (d.poles && along >= next) {
+          next += 42;
+          const off = half + 3.5;
+          const x = bx + nx * off;
+          const z = bz + nz * off;
+          if (world.buildingAt(x, z)) { prev = null; continue; }
+          const pole = { type: 'pole', x, z, heading, prev };
+          add(pole);
+          prev = pole;
+        }
+        if (d.lights && along >= nextLight) {
+          nextLight += 35;
+          const off = half + 1.2;
+          add({ type: 'light', x: bx - nx * off, z: bz - nz * off, heading: heading + Math.PI / 2 });
+        }
+      }
+    }
+  }
+
+  // Stop signs where a minor road meets a bigger one; traffic signals at signal junctions.
+  for (const [j, list] of byJunction) {
+    const [jx, jz] = course.junctions[j];
+    if (signalSet.has(j)) {
+      for (const { road: r, end } of list) {
+        const pts = end === 0 ? r.pts : [...r.pts].reverse();
+        const [ax, az] = pts[0];
+        const [bx, bz] = pts[1] ?? pts[0];
+        const l = Math.hypot(bx - ax, bz - az) || 1;
+        const dx = (bx - ax) / l;
+        const dz = (bz - az) / l;
+        // On the traveller's right as they arrive (they travel -d), set back from the junction.
+        const back = r.width / 2 + 5;
+        const rx = dz;
+        const rz = -dx;
+        add({ type: 'signal', x: jx + dx * back + rx * (r.width / 2 + 1.2), z: jz + dz * back + rz * (r.width / 2 + 1.2), heading: Math.atan2(dx, -dz), reach: r.width * 0.6 });
+      }
+      continue;
+    }
+    if (list.length < 2) continue;
+    const ranks = list.map(({ road }) => RANK[road.kind] ?? 1);
+    const top = Math.max(...ranks);
+    list.forEach(({ road: r, end }, i) => {
+      if (ranks[i] >= top) return;
+      const pts = end === 0 ? r.pts : [...r.pts].reverse();
+      const [ax, az] = pts[0];
+      const [bx, bz] = pts[1] ?? pts[0];
+      const l = Math.hypot(bx - ax, bz - az) || 1;
+      const dx = (bx - ax) / l;
+      const dz = (bz - az) / l;
+      const widest = Math.max(...list.map((e) => e.road.width));
+      const back = widest / 2 + 2.5;
+      if (l < back + 2) return;
+      // Arriving drivers travel -d; their right is (-dz, dx) rotated: right of (-dx,-dz) is (dz, -dx)... facing them.
+      const rx = -dz;
+      const rz = dx;
+      add({ type: 'stop', x: jx + dx * back + rx * (r.width / 2 + 1.0), z: jz + dz * back + rz * (r.width / 2 + 1.0), heading: Math.atan2(dx, -dz) });
+    });
+  }
+
+  // Mailboxes on a post at the kerb in front of each house.
+  for (const b of course.buildings ?? []) {
+    if (b.kind !== 'house' || !Array.isArray(b.door)) continue;
+    const hit = nearest(b.door[0], b.door[1], 70);
+    if (!hit || hit.road.kind === 'primary') continue;
+    const nx = -hit.dir[1];
+    const nz = hit.dir[0];
+    const side = (b.door[0] - hit.p[0]) * nx + (b.door[1] - hit.p[1]) * nz >= 0 ? 1 : -1;
+    const off = hit.road.width / 2 + 0.7;
+    const x = hit.p[0] + nx * off * side + hit.dir[0] * 2.5;
+    const z = hit.p[1] + nz * off * side + hit.dir[1] * 2.5;
+    if (world.buildingAt(x, z)) continue;
+    add({ type: 'mailbox', x, z, heading: Math.atan2(-nx * side, nz * side) });
+  }
+
+  // Place signs: a low monument sign near the road for places without a named building close by.
+  for (const p of course.places ?? []) {
+    if (!p.name || !Array.isArray(p.pos)) continue;
+    const named = (course.buildings ?? []).some((b) => b.name === p.name && Math.hypot(b.poly[0][0] - p.pos[0], b.poly[0][1] - p.pos[1]) < 120);
+    const hit = nearest(p.pos[0], p.pos[1], 90);
+    if (!hit) continue;
+    const nx = -hit.dir[1];
+    const nz = hit.dir[0];
+    const side = (p.pos[0] - hit.p[0]) * nx + (p.pos[1] - hit.p[1]) * nz >= 0 ? 1 : -1;
+    const off = hit.road.width / 2 + 4;
+    const x = hit.p[0] + nx * off * side;
+    const z = hit.p[1] + nz * off * side;
+    if (world.buildingAt(x, z)) continue;
+    if (named && Math.hypot(x - p.pos[0], z - p.pos[1]) < 25) continue;
+    // Face the road (pointing from the sign toward the road).
+    add({ type: 'place', x, z, heading: Math.atan2(-nx * side, nz * side), name: p.name, kind: p.kind });
+  }
+
+  for (const h of course.helipads ?? []) add({ type: 'helipad', x: h[0], z: h[1], heading: h[2] ?? 0 });
+  planMeasuredDriveways(world, keyOf, items);
+  return items;
+}
+
+// ---------- geometry ----------
+
+/** A box centred at (x, z) on the ground y, turned to `heading` (its depth runs along the heading). */
+function box(buf, x, y, z, w, h, d, heading, col, mat = MAT.PLAIN, { top = true } = {}) {
+  const rx = Math.cos(heading);
+  const rz = Math.sin(heading);
+  const fx = Math.sin(heading);
+  const fz = -Math.cos(heading);
+  const P = (a, yy, b) => [x + rx * a + fx * b, yy, z + rz * a + fz * b];
+  const a0 = -w / 2; const a1 = w / 2; const b0 = -d / 2; const b1 = d / 2; const y0 = y; const y1 = y + h;
+  const quads = [
+    [P(a0, y0, b1), P(a1, y0, b1), P(a1, y1, b1), P(a0, y1, b1)],
+    [P(a1, y0, b1), P(a1, y0, b0), P(a1, y1, b0), P(a1, y1, b1)],
+    [P(a1, y0, b0), P(a0, y0, b0), P(a0, y1, b0), P(a1, y1, b0)],
+    [P(a0, y0, b0), P(a0, y0, b1), P(a0, y1, b1), P(a0, y1, b0)],
+  ];
+  for (const q of quads) buf.face(q, col, mat, [[0, 0], [w, 0], [w, h], [0, h]]);
+  if (top) buf.face([P(a0, y1, b1), P(a1, y1, b1), P(a1, y1, b0), P(a0, y1, b0)], col, mat);
+}
+
+function disc(buf, x, y, z, r, n, col, heading = 0, facing = 'up', mat = MAT.PLAIN) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.PI / n;
+    if (facing === 'up') pts.push([x + Math.cos(a) * r, y, z - Math.sin(a) * r]);
+    else {
+      // Vertical, facing along `heading`.
+      const rx = Math.cos(heading);
+      const rz = Math.sin(heading);
+      pts.push([x + rx * Math.cos(a) * r, y + Math.sin(a) * r, z + rz * Math.cos(a) * r]);
+    }
+  }
+  buf.face(pts, col, mat);
+}
+
+function buildSidewalk(buf, world, item) {
+  const halfWidth = item.width / 2;
+  const halfLength = item.length / 2;
+  const [a, b, c, d] = item.corners.map(([x, z]) => [x, world.heightAt(x, z) + 0.05, z]);
+  const groundedMidpoint = (p, q) => {
+    const x = (p[0] + q[0]) / 2;
+    const z = (p[2] + q[2]) / 2;
+    return [x, world.heightAt(x, z) + 0.05, z];
+  };
+  const pairs = [[a, b], [b, c], [c, d], [d, a], [a, c]];
+  const mids = pairs.map(([p, q]) => groundedMidpoint(p, q));
+  const rough = pairs.some(([p, q], i) => Math.abs((p[1] + q[1]) / 2 - mids[i][1]) > 0.035);
+  const face = (points, u0, v0, u1, v1) => buf.face(points, C.walk, MAT.CONCRETE, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+  if (!rough) {
+    face([a, b, c, d], 0, 0, item.width, item.length);
+    return;
+  }
+  // Ground just the slabs that cross a sharp fold without adding a draw call.
+  const [ab, bc, cd, da, center] = mids;
+  const pieces = [[a, ab, center, da], [ab, b, bc, center], [center, bc, c, cd], [da, center, cd, d]];
+  if (typeof world.surfaceAt === 'function'
+    && !pieces.every(piece => sidewalkFits(world, piece.map(([x, , z]) => [x, z])))) {
+    face([a, b, c, d], 0, 0, item.width, item.length);
+    return;
+  }
+  face(pieces[0], 0, 0, halfWidth, halfLength);
+  face(pieces[1], halfWidth, 0, item.width, halfLength);
+  face(pieces[2], halfWidth, halfLength, item.width, item.length);
+  face(pieces[3], 0, halfLength, halfWidth, item.length);
+}
+
+/** Build one tile's street furniture into `buf`; returns sign boards for the sign atlas. */
+export function buildStreetItems(buf, world, items) {
+  const h = (x, z) => world.heightAt(x, z);
+  const signs = [];
+  for (const it of items) {
+    if (it.type === 'sidewalk') {
+      buildSidewalk(buf, world, it);
+    } else if (it.type === 'pavement') {
+      const lift = it.kind === 'sidewalk' ? 0.039 : 0.048;
+      pavementFaces(it.sections, h, lift, (quad) => {
+        buf.face(quad, C[it.kind], MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
+      });
+    } else if (it.type === 'kerb') {
+      const [ax, az] = it.a;
+      const [bx, bz] = it.b;
+      const l = Math.hypot(bx - ax, bz - az) || 1;
+      const nx = -(bz - az) / l;
+      const nz = (bx - ax) / l;
+      for (const side of it.sides ?? [-1, 1]) {
+        const o0 = it.half * side;
+        const o1 = (it.half + (it.roll ? 0.45 : 0.18)) * side;
+        const p = (x, z, o) => [x + nx * o, z + nz * o];
+        const [a0x, a0z] = p(ax, az, o0);
+        const [b0x, b0z] = p(bx, bz, o0);
+        const [a1x, a1z] = p(ax, az, o1);
+        const [b1x, b1z] = p(bx, bz, o1);
+        const ya = h(a0x, a0z) + 0.06;
+        const yb = h(b0x, b0z) + 0.06;
+        const lift = it.roll ? 0.1 : 0.15;
+        if (it.roll) {
+          buf.face([[a0x, ya, a0z], [b0x, yb, b0z], [b1x, yb + lift, b1z], [a1x, ya + lift, a1z]], C.kerb, MAT.CONCRETE, [[0, 0], [l, 0], [l, 0.4], [0, 0.4]]);
+        } else {
+          buf.face([[a0x, ya - 0.02, a0z], [b0x, yb - 0.02, b0z], [b0x, yb + lift, b0z], [a0x, ya + lift, a0z]], C.kerb, MAT.CONCRETE, [[0, 0], [l, 0], [l, 0.2], [0, 0.2]]);
+          buf.face([[a0x, ya + lift, a0z], [b0x, yb + lift, b0z], [b1x, yb + lift, b1z], [a1x, ya + lift, a1z]], C.kerb, MAT.CONCRETE, [[0, 0], [l, 0], [l, 0.2], [0, 0.2]]);
+        }
+      }
+    } else if (it.type === 'driveway' || it.type === 'entry-walk') {
+      buildDrivewaySurface(buf, world, it);
+    } else if (it.type === 'mailbox') {
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.1, it.z, 0.09, 1.12, 0.09, it.heading, C.wood, MAT.WOOD, { top: false });
+      box(buf, it.x, y + 1.02, it.z, 0.24, 0.24, 0.52, it.heading, C.mailbox, MAT.METAL);
+    } else if (it.type === 'pole') {
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.3, it.z, 0.28, 10.8, 0.28, it.heading, C.wood, MAT.WOOD, { top: true });
+      box(buf, it.x, y + 9.2, it.z, 2.4, 0.12, 0.12, it.heading + Math.PI / 2, C.wood, MAT.WOOD);
+      if (it.prev) {
+        const ends = (p, yy) => [-1.1, 0, 1.1].map((o) => {
+          const rx = Math.sin(p.heading);
+          const rz = -Math.cos(p.heading);
+          // Cross-arm runs across the road direction.
+          const ax = -rz;
+          const az = rx;
+          return [p.x + ax * o, (o === 0 ? yy + 1.4 : yy + 9.35), p.z + az * o];
+        });
+        const ya = h(it.prev.x, it.prev.z);
+        const A = ends(it.prev, ya);
+        const B = ends(it, y);
+        for (let k = 0; k < 3; k++) {
+          const a = A[k];
+          const b = B[k];
+          const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          if (span > 70) continue;
+          const sag = 0.012 * span * span / 8;
+          const n = 6;
+          for (let s = 0; s < n; s++) {
+            const t0 = s / n;
+            const t1 = (s + 1) / n;
+            const pt = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+            const p0 = pt(t0);
+            const p1 = pt(t1);
+            buf.face([p0, p1, [p1[0], p1[1] - 0.035, p1[2]], [p0[0], p0[1] - 0.035, p0[2]]], C.wire, MAT.PLAIN);
+          }
+        }
+      }
+    } else if (it.type === 'light') {
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
+      const fx = Math.sin(it.heading);
+      const fz = -Math.cos(it.heading);
+      box(buf, it.x + fx * 1.0, y + 7.85, it.z + fz * 1.0, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
+      box(buf, it.x + fx * 2.0, y + 7.65, it.z + fz * 2.0, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
+    } else if (it.type === 'stop') {
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.2, it.z, 0.06, 2.45, 0.06, it.heading, C.post, MAT.METAL, { top: false });
+      // Face toward arriving traffic (the sign faces -heading's normal... it looks back along the road).
+      const fx = Math.sin(it.heading);
+      const fz = -Math.cos(it.heading);
+      const across = it.heading + Math.PI / 2;
+      disc(buf, it.x + fx * 0.04, y + 2.25, it.z + fz * 0.04, 0.4, 8, C.white, across, 'side');
+      disc(buf, it.x + fx * 0.06, y + 2.25, it.z + fz * 0.06, 0.36, 8, C.red, across, 'side');
+      disc(buf, it.x + fx * 0.02, y + 2.25, it.z + fz * 0.02, 0.4, 8, C.metal, across, 'side');
+    } else if (it.type === 'signal') {
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.2, it.z, 0.3, 7.0, 0.3, it.heading, C.metal, MAT.METAL);
+      // Mast arm reaching over the arriving lanes (to the traveller's left, from the right kerb).
+      const ax = -Math.cos(it.heading);
+      const az = -Math.sin(it.heading);
+      const reach = Math.max(4, it.reach);
+      box(buf, it.x + ax * reach / 2, y + 6.4, it.z + az * reach / 2, reach, 0.18, 0.18, it.heading, C.metal, MAT.METAL);
+      for (const t of [0.45, 0.9]) {
+        const hx = it.x + ax * reach * t;
+        const hz = it.z + az * reach * t;
+        box(buf, hx, y + 5.2, hz, 0.36, 1.1, 0.3, it.heading, C.yellow, MAT.PLAIN);
+        const fx = Math.sin(it.heading);
+        const fz = -Math.cos(it.heading);
+        const across = it.heading + Math.PI / 2;
+        [[C.red, 5.98], [C.amber, 5.65], [C.green, 5.32]].forEach(([col, yy], i) => {
+          disc(buf, hx + fx * 0.17, y + yy, hz + fz * 0.17, 0.11, 6, i === 2 ? col : col.map((v) => v * 0.35), across, 'side');
+        });
+      }
+    } else if (it.type === 'place') {
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.3, it.z, 2.6, 0.8, 0.45, it.heading, C.brick, MAT.BRICK);
+      box(buf, it.x, y + 0.5, it.z, 2.4, 0.95, 0.25, it.heading, C.board, MAT.PLAIN);
+      const fx = Math.sin(it.heading);
+      const fz = -Math.cos(it.heading);
+      const rx = Math.cos(it.heading);
+      const rz = Math.sin(it.heading);
+      for (const side of [1, -1]) {
+        const o = 0.14 * side;
+        const a = [it.x - rx * 1.15 * side + fx * o, it.z - rz * 1.15 * side + fz * o];
+        const c = [it.x + rx * 1.15 * side + fx * o, it.z + rz * 1.15 * side + fz * o];
+        signs.push({ text: it.name, kind: 'place', corners: [[a[0], y + 0.58, a[1]], [c[0], y + 0.58, c[1]], [c[0], y + 1.37, c[1]], [a[0], y + 1.37, a[1]]] });
+      }
+    } else if (it.type === 'helipad') {
+      const y = h(it.x, it.z) + 0.09;
+      disc(buf, it.x, y, it.z, 9, 24, C.pad, 0, 'up', MAT.CONCRETE);
+      const rx = Math.cos(it.heading);
+      const rz = Math.sin(it.heading);
+      const fx = Math.sin(it.heading);
+      const fz = -Math.cos(it.heading);
+      const quad = (a0, a1, b0, b1, col) => {
+        const P = (a, b) => [it.x + rx * a + fx * b, y + 0.02, it.z + rz * a + fz * b];
+        buf.face([P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)].reverse(), col, MAT.PLAIN);
+      };
+      quad(-2.2, -1.5, -3, 3, C.white);
+      quad(1.5, 2.2, -3, 3, C.white);
+      quad(-1.5, 1.5, -0.35, 0.35, C.white);
+      // A ring painted near the rim.
+      for (let i = 0; i < 24; i++) {
+        const a0 = (i / 24) * Math.PI * 2;
+        const a1 = ((i + 0.7) / 24) * Math.PI * 2;
+        const P = (a, r) => [it.x + Math.cos(a) * r, y + 0.02, it.z + Math.sin(a) * r];
+        buf.face([P(a0, 7.6), P(a0, 8.1), P(a1, 8.1), P(a1, 7.6)], C.yellow, MAT.PLAIN);
+      }
+    }
+  }
+  return signs;
+}

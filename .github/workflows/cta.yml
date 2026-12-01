@@ -1,0 +1,24 @@
+name: Check CTA website
+on:
+  push:
+    branches: [cta-live]
+  pull_request:
+    branches: [cta-live]
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check browser modules
+        run: find public/golf/js public/golf/vendor -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - name: Build and verify the game and map download
+        run: |
+          python3 tools/golf/package_map.py
+          node tools/golf/release.mjs
+          python3 tools/golf/package_map.py --check
+          node tools/golf/release.mjs --check

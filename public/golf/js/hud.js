@@ -1,0 +1,369 @@
+// The heads-up display and menus, as plain DOM. No game logic lives here.
+import { pointInPolygon } from './world.js';
+
+/** Create an element. Text is always set as text, never as HTML. */
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+
+const METER_MIN = -0.12;
+const METER_MAX = 1.1;
+const meterX = (v) => `${((v - METER_MIN) / (METER_MAX - METER_MIN)) * 100}%`;
+const signed = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
+
+export class Hud {
+  constructor(root, input) {
+    this.root = root;
+    this.input = input;
+    this.handlers = new Map();
+    this.build();
+  }
+
+  on(name, fn) {
+    if (!this.handlers.has(name)) this.handlers.set(name, new Set());
+    this.handlers.get(name).add(fn);
+  }
+
+  emit(name, value) {
+    for (const fn of this.handlers.get(name) ?? []) fn(value);
+  }
+
+  button(label, event, cls = '', value) {
+    return h('button', { class: `btn ${cls}`, type: 'button', text: label, onclick: (e) => { e.currentTarget.blur(); this.emit(event, value); } });
+  }
+
+  build() {
+    const r = this.root;
+    // --- top left: hole ---
+    this.holeNo = h('span', { class: 'hole-no', text: '1' });
+    this.holeMeta = h('span', { class: 'hole-meta' });
+    this.strokes = h('div', { class: 'strokes' });
+    this.holePanel = h('div', { class: 'panel hole-panel' }, h('div', { class: 'hole-row' }, h('span', { class: 'eyebrow', text: 'Hole' }), this.holeNo, this.holeMeta), this.strokes);
+    // --- top right: wind, players, buttons ---
+    this.windArrow = h('div', { class: 'wind-arrow', 'aria-hidden': 'true', text: '↑' });
+    this.windText = h('span', { class: 'wind-text', text: 'Calm' });
+    this.players = h('div', { class: 'players' });
+    this.topRight = h('div', { class: 'top-right' },
+      h('div', { class: 'panel wind' }, this.windArrow, this.windText),
+      h('div', { class: 'panel players-panel' }, this.players),
+      h('div', { class: 'icon-row' }, this.button('Card', 'card', 'small'), this.button('Menu', 'menu', 'small')));
+    // --- minimap ---
+    this.map = h('canvas', { class: 'minimap', width: 360, height: 480, 'aria-label': 'Hole map', onclick: () => this.map.classList.toggle('big') });
+    // --- prompts and toasts ---
+    this.prompt = h('div', { class: 'prompt' });
+    this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
+    // --- driving controls ---
+    this.driveInfo = h('div', { class: 'chip', text: '' });
+    this.playBtn = this.button('Play shot', 'playShot', 'primary');
+    this.autoBtn = this.button('Auto-drive', 'auto');
+    this.driveBar = h('div', { class: 'bar-row drive' }, this.driveInfo, this.autoBtn, this.button('Reset cart', 'resetCart', 'ghost'), this.playBtn);
+    this.stick = h('div', { class: 'stick', 'aria-label': 'Steering' }, h('div', { class: 'stick-nub' }));
+    const pedal = (label, key) => {
+      const b = h('button', { class: `pedal pedal-${key}`, type: 'button', text: label });
+      const set = (v) => (e) => { e.preventDefault(); this.input.pedal[key] = v; };
+      b.addEventListener('pointerdown', set(true));
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, set(false));
+      return b;
+    };
+    this.pedals = h('div', { class: 'pedals' }, pedal('Rev', 'back'), pedal('Go', 'go'));
+    this.bindStick();
+    // --- shot controls ---
+    this.clubName = h('span', { class: 'club-name' });
+    this.clubCarry = h('span', { class: 'club-carry' });
+    this.shotChips = h('div', { class: 'chips' });
+    this.meterFill = h('div', { class: 'meter-fill' });
+    this.meterTarget = h('div', { class: 'meter-target' });
+    this.meterCursor = h('div', { class: 'meter-cursor' });
+    this.meterSet = h('div', { class: 'meter-set' });
+    this.meterEl = h('div', { class: 'meter', role: 'img', 'aria-label': 'Swing meter' },
+      h('div', { class: 'meter-zone' }), h('div', { class: 'meter-zero' }), h('div', { class: 'meter-full' }),
+      this.meterFill, this.meterTarget, this.meterSet, this.meterCursor);
+    this.meterEl.querySelector('.meter-zone').style.left = meterX(-0.085);
+    this.meterEl.querySelector('.meter-zone').style.width = `calc(${meterX(0.085)} - ${meterX(-0.085)})`;
+    this.meterEl.querySelector('.meter-zero').style.left = meterX(0);
+    this.meterEl.querySelector('.meter-full').style.left = meterX(1);
+    this.swingBtn = this.button('Swing', 'swing', 'primary swing');
+    this.swingBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.emit('swing'); });
+    this.swingBtn.onclick = null;
+    this.shotBar = h('div', { class: 'shot' },
+      this.shotChips,
+      h('div', { class: 'club-row' }, this.button('◀', 'clubPrev', 'round'), h('div', { class: 'club' }, this.clubName, this.clubCarry), this.button('▶', 'clubNext', 'round'),
+        this.button('View', 'view', 'ghost'), this.button('Cart', 'cancel', 'ghost')),
+      h('div', { class: 'meter-row' }, this.meterEl, this.swingBtn));
+    // --- overlay ---
+    this.overlay = h('div', { class: 'overlay', hidden: true });
+    r.append(this.holePanel, this.topRight, this.map, this.prompt, this.toasts, this.driveBar, this.shotBar, this.stick, this.pedals, this.overlay);
+    this.setMode('none');
+  }
+
+  bindStick() {
+    const nub = this.stick.firstChild;
+    let id = null;
+    const move = (e) => {
+      const b = this.stick.getBoundingClientRect();
+      let x = ((e.clientX - b.left) / b.width) * 2 - 1;
+      let y = ((e.clientY - b.top) / b.height) * 2 - 1;
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      this.input.stick = { x, y, active: true };
+      nub.style.transform = `translate(${x * 34}px, ${y * 34}px)`;
+    };
+    this.stick.addEventListener('pointerdown', (e) => { id = e.pointerId; this.stick.setPointerCapture(id); move(e); });
+    this.stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const up = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      this.input.stick = { x: 0, y: 0, active: false };
+      nub.style.transform = '';
+    };
+    this.stick.addEventListener('pointerup', up);
+    this.stick.addEventListener('pointercancel', up);
+  }
+
+  /** 'none' | 'cart' | 'address' | 'flight' | 'wait' */
+  setMode(mode) {
+    this.mode = mode;
+    const playing = mode !== 'none';
+    for (const el of [this.holePanel, this.topRight, this.map]) el.hidden = !playing;
+    this.driveBar.hidden = mode !== 'cart';
+    this.stick.hidden = this.pedals.hidden = !(mode === 'cart' && this.input.touch);
+    this.shotBar.hidden = mode !== 'address';
+    if (mode !== 'cart' && mode !== 'address') this.setPrompt('');
+  }
+
+  setPrompt(text) {
+    this.prompt.textContent = text;
+    this.prompt.hidden = !text;
+  }
+
+  setHole({ n, par, yards, tee, hcp }) {
+    this.holeNo.textContent = String(n);
+    this.holeMeta.textContent = `Par ${par} · ${yards} yd · ${tee} · Hcp ${hcp}`;
+  }
+
+  setStrokes(text) { this.strokes.textContent = text; }
+
+  /** @param angle direction the wind blows towards, relative to the camera (radians, 0 = away from camera) */
+  setWind(angle, mph) {
+    this.windArrow.style.transform = `rotate(${angle}rad)`;
+    this.windArrow.style.opacity = mph < 1 ? 0.25 : 1;
+    this.windText.textContent = mph < 1 ? 'Calm' : `${Math.round(mph)} mph`;
+  }
+
+  setPlayers(list) {
+    this.players.replaceChildren(...list.map((p) => h('div', { class: `player${p.active ? ' active' : ''}${p.connected === false ? ' away' : ''}` },
+      h('span', { class: 'swatch', style: `background:${p.color}` }), h('span', { class: 'pname', text: p.name + (p.me ? ' (you)' : '') }),
+      h('span', { class: 'pscore', text: p.thru ? `${signed(p.toPar)} · ${p.thru}` : '–' }))));
+  }
+
+  setDrive({ distance, canPlay, auto, target }) {
+    this.driveInfo.textContent = `${target} · ${distance} yd`;
+    this.playBtn.disabled = !canPlay;
+    this.autoBtn.classList.toggle('on', !!auto);
+    this.autoBtn.textContent = auto ? 'Stop auto' : 'Auto-drive';
+  }
+
+  setShot({ club, carry, chips }) {
+    this.clubName.textContent = club;
+    this.clubCarry.textContent = carry;
+    this.shotChips.replaceChildren(...chips.map((c) => h('span', { class: 'chip', text: c })));
+  }
+
+  /** @param m {phase: 0 idle | 1 power | 2 strike, cursor, power, target} */
+  meter(m) {
+    this.meterCursor.style.left = meterX(m.cursor);
+    this.meterCursor.hidden = m.phase === 0;
+    this.meterFill.style.left = meterX(0);
+    this.meterFill.style.width = `calc(${meterX(m.phase === 1 ? Math.max(0, m.cursor) : m.power)} - ${meterX(0)})`;
+    this.meterSet.hidden = m.phase !== 2;
+    this.meterSet.style.left = meterX(m.power);
+    this.meterTarget.hidden = m.target == null;
+    if (m.target != null) this.meterTarget.style.left = meterX(m.target);
+    this.swingBtn.textContent = m.phase === 0 ? 'Swing' : m.phase === 1 ? 'Set power' : 'Strike';
+  }
+
+  toast(text, kind = '') {
+    const t = h('div', { class: `toast ${kind}`, text });
+    this.toasts.append(t);
+    setTimeout(() => t.classList.add('gone'), 2600);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  // ---------- overlays ----------
+
+  openOverlay(...content) {
+    this.overlay.replaceChildren(h('div', { class: 'sheet' }, ...content));
+    this.overlay.hidden = false;
+  }
+
+  closeOverlay() { this.overlay.hidden = true; this.overlay.replaceChildren(); }
+
+  get overlayOpen() { return !this.overlay.hidden; }
+
+  showMenu({ name, room, error, credits }) {
+    const nameInput = h('input', { class: 'field', maxlength: 16, value: name, placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'off' });
+    const codeInput = h('input', { class: 'field code', maxlength: 4, value: room ?? '', placeholder: 'CODE', 'aria-label': 'Room code', autocomplete: 'off', autocapitalize: 'characters' });
+    const holes = h('select', { class: 'field', 'aria-label': 'Round length' }, h('option', { value: 9, text: '9 holes' }),
+      h('option', { value: 3, text: '3 holes' }), h('option', { value: 18, text: '18 holes (both tee sets)' }));
+    const others = [2, 3, 4].map((n) => h('input', { class: 'field', maxlength: 16, placeholder: `Player ${n} (optional)`, 'aria-label': `Player ${n} name`, autocomplete: 'off' }));
+    const who = () => nameInput.value.trim() || 'Player';
+    const go = (event, extra = {}) => this.emit(event, { name: who(), holes: Number(holes.value), ...extra });
+    this.openOverlay(
+      h('p', { class: 'eyebrow', text: 'Chillicothe Country Club · Chillicothe, Missouri' }),
+      h('h1', { class: 'title' }, 'Golf', h('span', { class: 'dot', text: '.' })),
+      h('p', { class: 'lede', text: 'Nine real holes built from survey data. Drive the cart to your ball, then play it.' }),
+      error ? h('p', { class: 'error', text: error }) : null,
+      h('div', { class: 'form-row' }, nameInput, holes),
+      h('div', { class: 'menu-grid' },
+        h('section', {}, h('h2', { text: 'Solo' }), h('p', { text: 'Just you and the course.' }), h('button', { class: 'btn primary', type: 'button', text: 'Play', onclick: () => go('playSolo') })),
+        h('section', {}, h('h2', { text: 'With friends online' }), h('p', { text: 'Start a room and send the link, or join with a code.' }),
+          h('button', { class: 'btn primary', type: 'button', text: 'Create a room', onclick: () => go('createRoom') }),
+          h('div', { class: 'join-row' }, codeInput, h('button', { class: 'btn', type: 'button', text: 'Join', onclick: () => go('joinRoom', { code: codeInput.value.trim().toUpperCase() }) }))),
+        h('section', {}, h('h2', { text: 'Pass and play' }), h('p', { text: 'Up to four on this device, taking turns.' }), ...others,
+          h('button', { class: 'btn', type: 'button', text: 'Play together', onclick: () => go('playLocal', { names: [who(), ...others.map((o) => o.value.trim()).filter(Boolean)] }) }))),
+      h('details', { class: 'help' }, h('summary', { text: 'How to play' }),
+        h('p', { text: 'Driving: W A S D or the arrow keys (stick and pedals on a phone). Press E or tap Play shot when you reach your ball. G turns auto-drive on.' }),
+        h('p', { text: 'Shots: drag or use ← → to aim, ↑ ↓ to change club. Tap Swing (or Space) three times: start, set power, then strike on the line. Early pushes it right, late pulls it left.' })),
+      h('p', { class: 'credits', text: credits }));
+    if (room) codeInput.focus();
+  }
+
+  showLobby({ code, link, players, isHost, holes }) {
+    const copy = h('button', { class: 'btn', type: 'button', text: 'Copy invite link', onclick: async () => {
+      try { await navigator.clipboard.writeText(link); copy.textContent = 'Link copied'; } catch { copy.textContent = link; }
+    } });
+    const share = navigator.share ? h('button', { class: 'btn', type: 'button', text: 'Share…', onclick: () => navigator.share({ title: 'Golf at Chillicothe Country Club', url: link }).catch(() => {}) }) : null;
+    this.openOverlay(
+      h('p', { class: 'eyebrow', text: 'Room' }),
+      h('h1', { class: 'title code-title', text: code }),
+      h('p', { class: 'lede', text: `Send friends the link or the code. ${holes} holes, up to four players.` }),
+      h('div', { class: 'form-row' }, copy, share),
+      h('div', { class: 'lobby-list' }, ...players.map((p) => h('div', { class: 'player' }, h('span', { class: 'swatch', style: `background:${p.color}` }), h('span', { class: 'pname', text: p.name + (p.me ? ' (you)' : '') }), h('span', { class: 'pscore', text: p.host ? 'Host' : p.connected === false ? 'Away' : '' })))),
+      h('div', { class: 'form-row' },
+        isHost ? h('button', { class: 'btn primary', type: 'button', text: 'Start the round', onclick: () => this.emit('startRoom') }) : h('p', { class: 'lede', text: 'Waiting for the host to start…' }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Leave', onclick: () => this.emit('leave') })));
+  }
+
+  showPause({ quality, sound, skipDrive, online }) {
+    const toggle = (label, key, on) => h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => this.emit('setting', { key, value: e.target.checked }) }), h('span', { text: label }));
+    const q = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: (e) => this.emit('setting', { key: 'quality', value: e.target.value }) },
+      ...['low', 'medium', 'high'].map((v) => h('option', { value: v, selected: v === quality, text: `Graphics: ${v}` })));
+    this.openOverlay(
+      h('p', { class: 'eyebrow', text: 'Paused' }), h('h1', { class: 'title small', text: 'Menu' }),
+      h('div', { class: 'settings' }, toggle('Sound', 'sound', sound), toggle('Skip the drive (jump the cart to my ball)', 'skipDrive', skipDrive), q),
+      h('div', { class: 'form-row' }, h('button', { class: 'btn primary', type: 'button', text: 'Back to the round', onclick: () => this.emit('resume') }),
+        h('button', { class: 'btn ghost', type: 'button', text: online ? 'Leave the room' : 'End the round', onclick: () => this.emit('leave') })));
+  }
+
+  /** @param table {holes: [{n, par}], rows: [{name, color, scores: (number|null)[], total, toPar}]} */
+  showCard(table, { title = 'Scorecard', action } = {}) {
+    const halves = [];
+    for (let i = 0; i < table.holes.length; i += 9) halves.push([i, Math.min(i + 9, table.holes.length)]);
+    const mark = (s, par) => (s == null ? '' : s <= par - 2 ? 'eagle' : s === par - 1 ? 'birdie' : s === par ? '' : s === par + 1 ? 'bogey' : 'double');
+    const tables = halves.map(([a, b]) => h('table', { class: 'card' },
+      h('thead', {}, h('tr', {}, h('th', { text: 'Hole' }), ...table.holes.slice(a, b).map((x) => h('th', { text: String(x.n) })), h('th', { text: a === 0 ? 'Out' : 'In' })),
+        h('tr', { class: 'par' }, h('th', { text: 'Par' }), ...table.holes.slice(a, b).map((x) => h('td', { text: String(x.par) })), h('td', { text: String(table.holes.slice(a, b).reduce((s, x) => s + x.par, 0)) }))),
+      h('tbody', {}, ...table.rows.map((row) => h('tr', {}, h('th', {}, h('span', { class: 'swatch', style: `background:${row.color}` }), row.name),
+        ...row.scores.slice(a, b).map((s, i) => h('td', { class: mark(s, table.holes[a + i].par), text: s == null ? '' : String(s) })),
+        h('td', { class: 'sum', text: String(row.scores.slice(a, b).reduce((s, x) => s + (x ?? 0), 0) || '') }))))));
+    this.openOverlay(
+      h('p', { class: 'eyebrow', text: 'Chillicothe Country Club' }), h('h1', { class: 'title small', text: title }),
+      h('div', { class: 'card-wrap' }, ...tables),
+      h('div', { class: 'totals' }, ...table.rows.map((row) => h('div', { class: 'player' }, h('span', { class: 'swatch', style: `background:${row.color}` }), h('span', { class: 'pname', text: row.name }), h('span', { class: 'pscore', text: row.total ? `${row.total} (${signed(row.toPar)})` : '–' })))),
+      h('div', { class: 'form-row' }, action ? h('button', { class: 'btn primary', type: 'button', text: action.label, onclick: () => this.emit(action.event) }) : null,
+        h('button', { class: 'btn', type: 'button', text: 'Close', onclick: () => this.emit('closeCard') })));
+  }
+
+  // ---------- minimap ----------
+
+  /**
+   * @param course parsed course.json
+   * @param view {from: [x,z], to: [x,z]} the line the map is oriented along (tee to green, drawn bottom to top)
+   * @param marks [{pos: [x,z], color, kind: 'ball'|'cart'|'pin'|'tee'}]
+   */
+  drawMap(course, view, marks, aim) {
+    const c = this.map;
+    const ctx = c.getContext('2d');
+    const W = c.width;
+    const H = c.height;
+    const dx = view.to[0] - view.from[0];
+    const dz = view.to[1] - view.from[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const span = Math.max(len + 90, 150);
+    const scale = Math.min(H / span, W / (span * 0.72));
+    const mx = (view.from[0] + view.to[0]) / 2;
+    const mz = (view.from[1] + view.to[1]) / 2;
+    const P = (p) => {
+      const rx = p[0] - mx;
+      const rz = p[1] - mz;
+      const along = rx * ux + rz * uz;
+      const across = rx * -uz + rz * ux;
+      return [W / 2 + across * scale, H / 2 - along * scale];
+    };
+    ctx.fillStyle = '#3d5c2c';
+    ctx.fillRect(0, 0, W, H);
+    const fill = (polys, color) => {
+      ctx.fillStyle = color;
+      for (const poly of polys) {
+        ctx.beginPath();
+        poly.forEach((p, i) => { const [x, y] = P(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+    const f = course.features;
+    fill([course.boundary], '#4d7334');
+    fill(f.fairway, '#6fa348');
+    fill(f.tee, '#86b85a');
+    fill(f.fringe, '#7db152');
+    fill(f.green, '#9bd06a');
+    fill(f.bunker, '#eadfae');
+    fill(f.water, '#2d5f86');
+    ctx.strokeStyle = 'rgba(214,208,190,.75)';
+    ctx.lineWidth = Math.max(1, 2.2 * scale);
+    for (const line of f.path) {
+      ctx.beginPath();
+      line.forEach((p, i) => { const [x, y] = P(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.stroke();
+    }
+    if (aim) {
+      ctx.strokeStyle = 'rgba(255,227,107,.9)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(...P(aim.from));
+      ctx.lineTo(...P(aim.to));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const m of marks) {
+      const [x, y] = P(m.pos);
+      ctx.fillStyle = m.color;
+      ctx.strokeStyle = '#0d0f12';
+      ctx.lineWidth = 2;
+      if (m.kind === 'pin') {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(x - 1, y - 16, 2, 16);
+        ctx.fillStyle = '#e23a3a';
+        ctx.beginPath(); ctx.moveTo(x + 1, y - 16); ctx.lineTo(x + 12, y - 12); ctx.lineTo(x + 1, y - 8); ctx.fill();
+      } else if (m.kind === 'cart') {
+        ctx.fillRect(x - 5, y - 5, 10, 10);
+        ctx.strokeRect(x - 5, y - 5, 10, 10);
+      } else {
+        ctx.beginPath(); ctx.arc(x, y, m.kind === 'tee' ? 4 : 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+  }
+}
+
+export { pointInPolygon };

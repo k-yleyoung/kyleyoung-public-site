@@ -1,0 +1,400 @@
+// Free-roam heads-up display: round minimap, interaction prompt, health, speed, place notices,
+// weapon and ammo, crosshair and hit marker, heat pips, the pause menu and the golf panel.
+// Plain DOM and 2D canvas; no game logic lives here.
+
+import { HIT_EFFECTS } from './hit-effects.js';
+import { storefrontFor } from './storefronts.js';
+import { collectMapLabels, drawMinimap, drawWorldMap } from './roam-map.js';
+
+export function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+
+const dollars = (cash) => `$${cash.toLocaleString('en-US')}`;
+const POLICE_STATUS = { dispatch: 'Police responding', pursuit: 'In pursuit', search: 'Police searching', arrest: 'Arrest in progress' };
+const PARK_MARKS = [
+  { name: 'Simpson Park', mark: 'P', colour: '#d9b4ff' },
+  { name: 'Chilli Bay Waterpark', mark: 'W', colour: '#8ef3ff' },
+];
+
+export class RoamHud {
+  /** @param {HTMLElement} root @param {object} course @param {object} [world] */
+  constructor(root, course, world) {
+    this.root = root;
+    this.course = course;
+    this.handlers = new Map();
+    this.worldMap = drawWorldMap(course, world);
+    this.mapLabels = collectMapLabels(course);
+    this.mapCanvas = h('canvas', { class: 'rh-map', width: 200, height: 200, 'aria-label': 'Chillicothe minimap. North is marked N.' });
+    this.healthFill = h('div', { class: 'rh-health-fill' });
+    this.health = h('div', { class: 'rh-health', role: 'meter', 'aria-label': 'Health', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.healthFill);
+    this.speed = h('div', { class: 'rh-speed', hidden: true });
+    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapCanvas, this.health, this.speed);
+    this.prompt = h('div', { class: 'rh-prompt', hidden: true });
+    this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
+    this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
+    this.jobTask = h('span', { class: 'rh-job-task', role: 'status' });
+    this.jobDistance = h('small', { class: 'rh-job-distance' });
+    this.jobLine = h('small', { class: 'rh-job-line', hidden: true });
+    this.job = h('section', { class: 'rh-job', 'aria-label': 'Current objective', hidden: true },
+      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobLine);
+    this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
+    this.fadeText = h('p', { text: 'Knocked out' });
+    this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
+    // Combat: weapon card (name, rounds, clip bar), heat pips, crosshair and hit marker.
+    this.weaponName = h('span', { class: 'rh-wname' });
+    this.weaponAmmo = h('span', { class: 'rh-wammo' });
+    this.clipFill = h('div', { class: 'rh-clip-fill' });
+    this.weapon = h('div', { class: 'rh-weapon', hidden: true }, h('div', { class: 'rh-wrow' }, this.weaponName, this.weaponAmmo), h('div', { class: 'rh-clip' }, this.clipFill));
+    this.pips = [0, 1, 2].map(() => h('span', { class: 'rh-pip' }));
+    this.heatMeter = h('div', { class: 'rh-heat-pips', role: 'meter', 'aria-label': 'Heat', 'aria-valuemin': 0, 'aria-valuemax': 3 }, ...this.pips);
+    this.heatStatus = h('span', { class: 'rh-heat-status', role: 'status' });
+    this.arrestFill = h('span');
+    this.arrestMeter = h('div', { class: 'rh-arrest', hidden: true, role: 'meter', 'aria-label': 'Arrest progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.arrestFill);
+    this.heat = h('div', { class: 'rh-heat', hidden: true }, this.heatStatus, this.heatMeter, this.arrestMeter);
+    this.cashValue = h('strong');
+    this.cash = h('div', { class: 'rh-cash', 'aria-live': 'polite' }, h('span', { text: 'Cash' }), this.cashValue);
+    this.combatBox = h('div', { class: 'rh-combat' }, this.cash, this.weapon, this.heat);
+    const info = h('div', { class: 'rh-info' }, this.combatBox, this.job);
+    this.cross = h('div', { class: 'rh-cross', hidden: true }, h('i'), h('i'), h('i'), h('i'));
+    this.hitMark = h('div', { class: 'rh-hitmark' }, h('i'), h('i'), h('i'), h('i'));
+    this.menuBtn = h('button', { class: 'rh-menu btn small', type: 'button', text: 'Menu', onclick: () => this.emit('pause') });
+    this.overlay = h('div', { class: 'overlay rh-overlay', hidden: true });
+    root.append(this.mapBox, this.cross, this.hitMark, info, this.prompt, this.notice, this.toasts, this.fade, this.menuBtn, this.overlay);
+    injectStyle();
+    this.marks = [];
+    const tee = course.holes?.[0]?.tees?.[0]?.pos;
+    if (tee) this.marks.push({ pos: tee, kind: 'golf' });
+    for (const p of course.helipads ?? []) this.marks.push({ pos: p, kind: 'heli' });
+    for (const b of course.buildings ?? []) {
+      const store = storefrontFor(b);
+      if (store && Array.isArray(b.door)) this.marks.push({ pos: b.door, ...store });
+    }
+    for (const marker of PARK_MARKS) {
+      const place = course.places?.find((p) => p.name === marker.name);
+      if (place?.pos) this.marks.push({ ...marker, kind: place.kind, pos: place.pos });
+    }
+  }
+
+  on(name, fn) {
+    if (!this.handlers.has(name)) this.handlers.set(name, new Set());
+    this.handlers.get(name).add(fn);
+  }
+
+  emit(name, value) { for (const fn of this.handlers.get(name) ?? []) fn(value); }
+
+  set visible(v) { this.root.classList.toggle('rh-hidden', !v); }
+
+  setPrompt(text) {
+    if (this.prompt.textContent !== text) this.prompt.textContent = text;
+    this.prompt.hidden = !text;
+  }
+
+  setHealth(v) {
+    const k = Math.max(0, Math.min(100, v));
+    this.healthFill.style.width = `${k}%`;
+    this.health.setAttribute('aria-valuenow', Math.round(k));
+    this.health.classList.toggle('low', k < 30);
+  }
+
+  setSpeed(text) {
+    this.speed.hidden = !text;
+    if (text && this.speed.textContent !== text) this.speed.textContent = text;
+  }
+
+  setJob(job) {
+    this.job.hidden = !job;
+    if (!job) return;
+    const title = job.title ?? 'First Tee Favor';
+    if (this.jobTitle.textContent !== title) this.jobTitle.textContent = title;
+    if (this.jobTask.textContent !== job.text) this.jobTask.textContent = job.text;
+    if (this.jobDistance.textContent !== job.detail) this.jobDistance.textContent = job.detail;
+    this.job.classList.toggle('active', job.active);
+  }
+
+  showJobLine(text, seconds = 5) {
+    clearTimeout(this.jobLineTimer);
+    this.jobLine.textContent = text;
+    this.jobLine.hidden = !text;
+    if (text) this.jobLineTimer = setTimeout(() => { this.jobLine.hidden = true; }, seconds * 1000);
+  }
+
+  setFade(f) {
+    const hidden = String(f <= 0.01);
+    if (this.fade.getAttribute('aria-hidden') !== hidden) this.fade.setAttribute('aria-hidden', hidden);
+    this.fade.style.opacity = String(f);
+    this.fade.style.pointerEvents = f > 0.01 ? 'auto' : 'none';
+  }
+
+  /** The fade's caption ('Knocked out', 'Busted'). */
+  setFadeText(text) {
+    if (this.fadeText.textContent !== text) this.fadeText.textContent = text;
+  }
+
+  /**
+   * Weapon card. Hidden for bare fists unless `show` is forced.
+   * @param {{show: boolean, label: string, clip?: number, clipMax?: number, reserve?: number, reload?: number, holstered?: boolean}} w
+   *   reload: 0..1 progress of a reload in hand (0 when not reloading)
+   */
+  setWeapon(w) {
+    this.weapon.hidden = !w.show;
+    if (!w.show) return;
+    const label = w.holstered ? `${w.label} · holstered` : w.label;
+    if (this.weaponName.textContent !== label) this.weaponName.textContent = label;
+    const ammo = Number.isFinite(w.clipMax) ? (w.reload > 0 ? 'reloading' : `${w.clip} | ${w.reserve}`) : '';
+    if (this.weaponAmmo.textContent !== ammo) this.weaponAmmo.textContent = ammo;
+    const k = Number.isFinite(w.clipMax) && w.clipMax > 0 ? (w.reload > 0 ? w.reload : w.clip / w.clipMax) : 1;
+    this.clipFill.style.width = `${Math.round(k * 100)}%`;
+    this.weapon.classList.toggle('empty', Number.isFinite(w.clipMax) && w.clip === 0 && !(w.reload > 0));
+    this.weapon.classList.toggle('holstered', !!w.holstered);
+    this.weapon.classList.toggle('reloading', w.reload > 0);
+  }
+
+  /** Crosshair: 'off', 'dot' (a gun drawn) or 'aim' (aiming), opened up by `spread` (radians). */
+  setCrosshair(mode, spread = 0) {
+    this.cross.hidden = mode === 'off';
+    this.cross.classList.toggle('aim', mode === 'aim');
+    this.cross.style.setProperty('--gap', `${Math.round(4 + spread * 260)}px`);
+  }
+
+  /** Flash the hit marker (`kill` draws it in the warning colour). */
+  hitMarker(kill = false) {
+    const m = this.hitMark;
+    m.classList.remove('show', 'kill');
+    void m.offsetWidth;
+    m.classList.add('show');
+    if (kill) m.classList.add('kill');
+  }
+
+  /** Three heat levels plus the phase and current arrest progress. */
+  setHeat(level, seen, phase, arrestProgress = 0) {
+    this.heat.hidden = !(level > 0);
+    this.heatMeter.setAttribute('aria-valuenow', level);
+    this.pips.forEach((p, i) => p.classList.toggle('on', i < level));
+    this.heat.classList.toggle('seen', !!seen && level > 0);
+    const label = level ? POLICE_STATUS[phase] ?? '' : '';
+    if (this.heatStatus.textContent !== label) this.heatStatus.textContent = label;
+    const arrest = Math.round(arrestProgress * 100);
+    this.arrestMeter.hidden = !(arrest > 0 && level > 0);
+    this.arrestMeter.setAttribute('aria-valuenow', arrest);
+    this.arrestFill.style.width = `${arrest}%`;
+  }
+
+  setCash(cash) {
+    const text = dollars(cash);
+    if (this.cashValue.textContent !== text) this.cashValue.textContent = text;
+  }
+
+  showNotice(text, seconds = 3.5) {
+    this.notice.textContent = text;
+    this.notice.hidden = false;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => { this.notice.hidden = true; }, seconds * 1000);
+  }
+
+  toast(text, kind = '') {
+    const t = h('div', { class: `rh-toast ${kind}`, text });
+    this.toasts.append(t);
+    setTimeout(() => t.classList.add('gone'), 2400);
+    setTimeout(() => t.remove(), 3000);
+  }
+
+  /**
+   * Draw the minimap around the player. The map turns with the camera (up is where the camera looks).
+   * @param {number} x @param {number} z player position @param {number} heading player or vehicle heading
+   * @param {number} camYaw camera heading @param {number} radius metres from the centre to the rim
+   */
+  drawMap(x, z, heading, camYaw, radius = 160, job = null) {
+    const marks = job ? [...this.marks, { kind: 'job', pos: job.pos, colour: '#f7cf78', mark: '', priority: 1 }] : this.marks;
+    drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
+      x, z, heading, camYaw, radius, job?.route);
+  }
+
+  // ---------- overlays ----------
+
+  get overlayOpen() { return !this.overlay.hidden; }
+  get shopOpen() { return this.overlayOpen && !!this.overlay.querySelector('.rh-shop'); }
+
+  open(...content) {
+    this.overlay.replaceChildren(h('div', { class: 'sheet rh-sheet' }, ...content));
+    this.overlay.hidden = false;
+  }
+
+  close() {
+    this.overlay.hidden = true;
+    this.overlay.replaceChildren();
+    const focus = this.pauseFocus;
+    this.pauseFocus = null;
+    if (focus?.isConnected) focus.focus({ preventScroll: true });
+  }
+
+  shopControl(direction, activate = false) {
+    const buttons = [...this.overlay.querySelectorAll('.rh-shop button:not(:disabled)')];
+    if (!buttons.length) return;
+    const active = buttons.indexOf(document.activeElement);
+    const index = active < 0 ? 0 : (active + direction + buttons.length) % buttons.length;
+    buttons[index].focus();
+    if (activate) buttons[index].click();
+  }
+
+  showShop({ name, cash, items, busy = false, notice = '' }) {
+    const focus = this.shopOpen ? document.activeElement?.dataset?.item : null;
+    const rows = items.map((item) => {
+      const text = item.owned ? 'Owned' : dollars(item.price);
+      return h('div', { class: 'rh-shop-row' },
+        h('div', {}, h('strong', { text: item.label }), h('span', { text: `${item.rounds} rounds included` })),
+        h('button', { class: 'btn', type: 'button', 'data-item': item.weapon, disabled: item.owned || item.price > cash || busy,
+          'aria-label': item.owned ? `${item.label} owned` : `Buy ${item.label} for ${text}`, text, onclick: () => this.emit('buy-weapon', item.weapon) }));
+    });
+    const panel = h('section', { class: 'rh-shop', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rh-shop-title', onkeydown: (e) => {
+      if (e.key !== 'Tab' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const direction = e.key === ' ' ? 0 : e.key === 'ArrowUp' || e.shiftKey ? -1 : 1;
+      this.shopControl(direction, e.key === ' ');
+    } }, h('h1', { id: 'rh-shop-title', class: 'title small', text: name }),
+      h('p', { class: 'rh-shop-balance', text: `Cash ${dollars(cash)}` }), ...rows,
+      notice ? h('p', { role: 'status', class: 'rh-shop-balance', text: notice }) : null,
+      h('div', { class: 'form-row' }, h('button', { class: 'btn ghost', type: 'button', 'data-item': 'close', text: 'Close', onclick: () => this.emit('resume') })));
+    this.open(panel);
+    const kept = [...panel.querySelectorAll('button:not(:disabled)')].find((button) => button.dataset.item === focus);
+    if (kept) kept.focus();
+    else this.shopControl(0);
+  }
+
+  showPause({ quality, hitEffects, jobActive = false }) {
+    this.pauseFocus = document.activeElement;
+    const resume = h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') });
+    const q = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: (e) => this.emit('quality', e.target.value) },
+      ...['low', 'medium', 'high'].map((v) => h('option', { value: v, selected: v === quality, text: `Graphics: ${v}` })));
+    const effects = h('select', { class: 'field', 'aria-label': 'Hit effects', onchange: (e) => this.emit('hit-effects', e.target.value) },
+      ...Object.entries(HIT_EFFECTS).map(([value, label]) => h('option', { value, selected: value === hitEffects, text: `Hit effects · ${label}` })));
+    this.open(
+      h('p', { class: 'eyebrow', text: 'Paused' }), h('h1', { class: 'title small', text: 'Menu' }),
+      h('div', { class: 'form-row' },
+        resume,
+        h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
+        h('button', { class: 'btn', type: 'button', text: "Respawn (I'm stuck)", onclick: () => this.emit('respawn') }),
+        q, effects),
+      h('p', { class: 'cta-links' }, '© OpenStreetMap contributors · ', h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info, privacy & credits' })),
+      jobActive ? h('div', { class: 'form-row' }, h('button', { class: 'btn ghost', type: 'button',
+        text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') })) : null,
+      h('details', { class: 'help', open: true }, h('summary', { text: 'Controls' }),
+        h('table', { class: 'rh-keys' },
+          h('thead', {}, h('tr', {}, h('th', { text: '' }), h('th', { text: 'Keyboard and mouse' }), h('th', { text: 'Controller' }), h('th', { text: 'Touch' }))),
+          h('tbody', {},
+            h('tr', {}, h('th', { text: 'Move' }), h('td', { text: 'W A S D' }), h('td', { text: 'Left stick' }), h('td', { text: 'Left stick' })),
+            h('tr', {}, h('th', { text: 'Look' }), h('td', { text: 'Mouse (click to capture), wheel zooms' }), h('td', { text: 'Right stick, d-pad zooms' }), h('td', { text: 'Drag, pinch zooms' })),
+            h('tr', {}, h('th', { text: 'Run / jump' }), h('td', { text: 'Shift / Space' }), h('td', { text: 'B / A' }), h('td', { text: 'Run / Jump' })),
+            h('tr', {}, h('th', { text: 'Use, get in or out' }), h('td', { text: 'E' }), h('td', { text: 'Y' }), h('td', { text: 'Use button' })),
+            h('tr', {}, h('th', { text: 'Aim / fire' }), h('td', { text: 'Right / left mouse (click to capture first)' }), h('td', { text: 'LT / RT' }), h('td', { text: 'Aim (toggle) / Fire' })),
+            h('tr', {}, h('th', { text: 'Weapons' }), h('td', { text: '1 to 4, wheel on foot, R reloads' }), h('td', { text: 'LB / RB, X reloads' }), h('td', { text: 'Weapon / Reload' })),
+            h('tr', {}, h('th', { text: 'Drive' }), h('td', { text: 'W / S, A / D steer, Space handbrake' }), h('td', { text: 'RT / LT, left stick steers, A handbrake' }), h('td', { text: 'Gas, Brake / Reverse, Handbrake, stick steers' })),
+            h('tr', {}, h('th', { text: 'Helicopter' }), h('td', { text: 'Space up, Shift down, W / S tilt, A / D turn' }), h('td', { text: 'RT up, LT down, left stick, LB / RB bank' }), h('td', { text: 'Up / Down, stick' })),
+            h('tr', {}, h('th', { text: 'Pause' }), h('td', { text: 'Esc' }), h('td', { text: 'Start' }), h('td', { text: 'II' })))),
+        h('p', { text: 'Golf: walk to the pro shop counter in the clubhouse or to the first tee and press E (Y on a controller).' }),
+        h('p', { text: 'On the minimap, P marks Simpson Park and W marks Chilli Bay Waterpark. Markers at the rim show which way to go.' }),
+        h('p', { text: 'Use beside a pedestrian to rob them. With fists selected, left-click, pull RT or tap Punch to swing.' }),
+        h('p', { text: 'Find weapons in crates or buy them at Ridge & Rail Armory (A). Waystop Fuel is marked F.' }),
+        h('p', { text: 'Schools, hospitals, clinics, churches, playgrounds, child care, the clubhouse and golf rounds are weapon-free. Heat brings the police. Get out of sight to lose them.' })));
+    resume.focus({ preventScroll: true });
+  }
+
+  showGolf({ name }) {
+    let holes = 9;
+    const pick = (n) => h('button', { class: `btn${n === holes ? ' on' : ''}`, type: 'button', text: `${n} holes`, 'data-holes': n,
+      onclick: (e) => { holes = n; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', Number(b.dataset.holes) === n); } });
+    this.open(
+      h('p', { class: 'eyebrow', text: 'Chillicothe Country Club' }), h('h1', { class: 'title small', text: 'Play a round' }),
+      h('p', { class: 'lede', text: `${name}, nine real holes, built from survey data. Nobody can hurt you or move your cart while you play.` }),
+      h('div', { class: 'form-row' }, pick(3), pick(9), pick(18)),
+      h('p', { text: 'Controller: D-pad to choose, A to confirm and swing. Use the left stick to aim, LB / RB to change clubs, and RT / LT to drive.' }),
+      h('div', { class: 'form-row' },
+        h('button', { class: 'btn primary', type: 'button', text: 'Tee off', onclick: () => this.emit('golf', holes) }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') })));
+  }
+}
+
+let styled = false;
+/** Combat HUD styles, kept with the HUD so the shared stylesheet is untouched. */
+function injectStyle() {
+  if (styled) return;
+  styled = true;
+  const st = document.createElement('style');
+  st.textContent = `
+.rh-info { display: contents; }
+#roam-hud > .rh-info { pointer-events: none; }
+.rh-combat { position: absolute; top: calc(58px + var(--safe-t, 0px)); right: calc(14px + var(--safe-r, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.rh-cash { display: flex; align-items: baseline; gap: 10px; padding: 6px 9px; color: #a8e8c7; background: rgba(13, 15, 18, .82); border: 1px solid rgba(168, 232, 199, .3); border-radius: 6px; font: 600 12px/1.25 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.rh-cash span { color: #d4ded7; font-size: 10px; text-transform: uppercase; }
+.rh-cash strong { font-size: 15px; }
+.rh-shop-balance { color: #a8e8c7; font: 600 15px/1.4 var(--mono, ui-monospace, monospace); }
+.rh-shop-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.rh-shop-row span { display: block; color: var(--muted); font-size: 13px; }
+.rh-shop-row button { min-width: 84px; }
+.rh-shop-row button:disabled { opacity: .5; cursor: default; }
+.rh-shop button:focus-visible { outline: 2px solid #fac97a; outline-offset: 3px; }
+.rh-weapon { min-width: 148px; padding: 7px 11px 8px; background: rgba(13, 15, 18, .78); border: 1px solid rgba(255, 255, 255, .16); border-left: 3px solid #f0a840; border-radius: 6px; font: 600 12px/1.25 var(--mono, ui-monospace, monospace); }
+.rh-wrow { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.rh-wname { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; color: #f3e7cf; }
+.rh-wammo { font-size: 15px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.rh-clip { margin-top: 5px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.rh-clip-fill { height: 100%; width: 100%; background: #f0a840; transition: width .08s linear; }
+.rh-weapon.reloading .rh-clip-fill { background: #7cc4ff; transition: none; }
+.rh-weapon.empty { border-left-color: var(--accent, #ee6570); }
+.rh-weapon.empty .rh-wammo { color: var(--accent, #ee6570); }
+.rh-weapon.holstered { opacity: .6; border-left-color: #8aa0b8; }
+.rh-heat { display: grid; gap: 6px; justify-items: end; padding: 7px 9px; border-radius: 6px; background: rgba(13, 15, 18, 0.86); border: 1px solid rgba(184, 214, 245, 0.26); }
+.rh-heat-status { font: 700 11px/1.2 var(--sans); color: #e1eef8; }
+.rh-heat-pips { display: flex; gap: 5px; }
+.rh-arrest { height: 3px; background: #3d3236; width: 100%; border-radius: 4px; overflow: hidden; }
+.rh-arrest span { display: block; height: 100%; background: #ff7580; }
+.rh-job { position: absolute; left: calc(16px + var(--safe-l)); top: calc(58px + var(--safe-t));
+  width: min(294px, calc(100vw - 190px)); padding: 9px 12px 10px; border-radius: 7px;
+  background: rgba(14, 18, 20, .91); border: 1px solid #574931; border-left: 3px solid #bda164; }
+.rh-job.active { border-left-color: #f7cf78; }
+.rh-job-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.rh-job-title { font: 750 14px/1.3 var(--sans); color: #ffe3aa; }
+.rh-job-task { display: block; margin-top: 3px; font: 550 13px/1.3 var(--sans); color: #f9f6ee; }
+.rh-job-line { display: block; margin-top: 7px; padding-top: 6px; border-top: 1px solid #574931; color: #e5d7bc; font: 550 11px/1.35 var(--sans); }
+.rh-job-distance { flex: 0 0 auto; color: #ebcd96; font: 650 10px/1.15 var(--mono); white-space: nowrap; }
+.rh-pip { width: 16px; height: 18px; background: rgba(255, 255, 255, .16); clip-path: polygon(50% 0, 100% 18%, 92% 66%, 50% 100%, 8% 66%, 0 18%); }
+.rh-pip.on { background: #5aa8ff; }
+.rh-heat.seen .rh-pip.on { animation: rh-pulse .7s ease-in-out infinite alternate; }
+@keyframes rh-pulse { from { background: #5aa8ff; } to { background: #ff5a6a; } }
+.rh-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --gap: 4px; }
+.rh-cross i { position: absolute; background: rgba(255, 255, 255, .92); box-shadow: 0 0 2px rgba(0, 0, 0, .9); }
+.rh-cross i:nth-child(1), .rh-cross i:nth-child(2) { width: 2px; height: 7px; left: -1px; }
+.rh-cross i:nth-child(3), .rh-cross i:nth-child(4) { width: 7px; height: 2px; top: -1px; }
+.rh-cross i:nth-child(1) { bottom: var(--gap); } .rh-cross i:nth-child(2) { top: var(--gap); }
+.rh-cross i:nth-child(3) { right: var(--gap); } .rh-cross i:nth-child(4) { left: var(--gap); }
+.rh-cross:not(.aim) i { opacity: .55; }
+.rh-hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; }
+.rh-hitmark i { position: absolute; width: 9px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; left: -4px; top: -1px; }
+.rh-hitmark i:nth-child(1) { transform: rotate(45deg) translateX(9px); } .rh-hitmark i:nth-child(2) { transform: rotate(135deg) translateX(9px); }
+.rh-hitmark i:nth-child(3) { transform: rotate(225deg) translateX(9px); } .rh-hitmark i:nth-child(4) { transform: rotate(315deg) translateX(9px); }
+.rh-hitmark.kill i { background: #ff5a6a; }
+.rh-hitmark.show { animation: rh-hit .32s ease-out; }
+@keyframes rh-hit { from { opacity: 1; } to { opacity: 0; } }
+body.touch .rh-info { position: absolute; top: calc(60px + var(--safe-t)); left: calc(12px + var(--safe-l));
+  display: flex; flex-direction: column; gap: 7px; width: min(262px, calc(100vw - 152px - var(--safe-l) - var(--safe-r))); }
+body.touch .rh-combat { position: static; flex-flow: row wrap; align-items: flex-start; }
+body.touch .rh-weapon { min-width: 120px; }
+body.touch .rh-heat { justify-items: start; }
+body.touch .rh-job { position: static; width: 100%; }
+@media (max-height: 460px) {
+  body.touch .rh-info { top: calc(50px + var(--safe-t)); left: calc(144px + var(--safe-l));
+    width: min(248px, calc(100vw - 280px - var(--safe-l) - var(--safe-r))); }
+}
+@media (prefers-reduced-motion: reduce) { .rh-heat.seen .rh-pip.on { animation: none; } }
+`;
+  document.head.append(st);
+}

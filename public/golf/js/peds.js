@@ -1,0 +1,1112 @@
+// Pedestrians: walkways built from course.json, and invented adults who walk them. Pure: no DOM, no three.js.
+//
+// Coordinates are metres, X east, Z south. A heading h points along [sin h, 0, -cos h]: 0 is north, +pi/2 east.
+// People keep to the right. Nothing here describes a person beyond four small palette indices.
+
+import { SURFACE } from './config.js';
+import { pointInPolygon } from './world.js';
+import { canRobPedestrian } from './street-encounters.js';
+
+/** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
+const SIDEWALK_OFFSET = 1.6;
+/** Road kinds that get a sidewalk on each side. */
+const SIDEWALK_KINDS = new Set(['residential', 'tertiary', 'unclassified']);
+/** Road kinds whose carriageway does not cut a sidewalk (driveways, parking aisles, tracks). */
+const NO_CUT_KINDS = new Set(['service', 'track', 'path', 'footway', 'cycleway', 'pedestrian']);
+/** Course feature polylines that are walkways as they are (never features.path: golf cart paths are for golfers). */
+const FOOT_FEATURES = ['footpath', 'footway', 'pedestrian', 'parkPath'];
+/** Safe-zone kinds pedestrians never walk or spawn in. */
+const EXCLUDED_ZONES = new Set(['school', 'playground', 'childcare']);
+/** A sidewalk stops this far outside the edge of a street it would otherwise run across. */
+const ROAD_CLEAR = 0.6;
+/** Walkways keep this far (each side of the centre line) from buildings, water and the world edge. */
+const SIDE_CLEAR = 1.2;
+/** Walkways keep this far from golf cart paths. */
+const CART_CLEAR = 1.2;
+const SAMPLE = 0.5;
+const MIN_PIECE = 3;
+
+// ---------- polyline helpers ----------
+
+function dedupe(pts) {
+  const out = [];
+  for (const p of pts) {
+    if (!Array.isArray(p) || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+    if (!out.length || Math.hypot(p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]) > 0.05) out.push([p[0], p[1]]);
+  }
+  return out;
+}
+
+function polyLength(pts) {
+  let l = 0;
+  for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return l;
+}
+
+function unit(dx, dz) {
+  const l = Math.hypot(dx, dz) || 1;
+  return [dx / l, dz / l];
+}
+
+/** Offset a polyline sideways; positive is to the right of travel. Mitred corners. */
+function offsetLine(pts, off) {
+  const n = pts.length;
+  const normals = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const [dx, dz] = unit(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    normals.push([-dz, dx]);
+  }
+  return pts.map((p, i) => {
+    const a = normals[Math.max(0, i - 1)];
+    const b = normals[Math.min(n - 2, i)];
+    let [mx, mz] = unit(a[0] + b[0], a[1] + b[1]);
+    const k = 1 / Math.max(0.5, mx * b[0] + mz * b[1]);
+    mx *= k;
+    mz *= k;
+    return [p[0] + mx * off, p[1] + mz * off];
+  });
+}
+
+function segDist(x, z, ax, az, bx, bz) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+  return Math.hypot(x - ax - t * dx, z - az - t * dz);
+}
+
+/** Segments bucketed on a square grid, for "what is near here" lookups. */
+class SegGrid {
+  constructor(cell) {
+    this.cell = cell;
+    this.map = new Map();
+  }
+
+  _key(i, j) {
+    return (i + 32768) * 65536 + (j + 32768);
+  }
+
+  add(ax, az, bx, bz, data) {
+    const c = this.cell;
+    const rec = { ax, az, bx, bz, data };
+    for (let i = Math.floor(Math.min(ax, bx) / c); i <= Math.floor(Math.max(ax, bx) / c); i++) {
+      for (let j = Math.floor(Math.min(az, bz) / c); j <= Math.floor(Math.max(az, bz) / c); j++) {
+        const k = this._key(i, j);
+        let list = this.map.get(k);
+        if (!list) this.map.set(k, (list = []));
+        list.push(rec);
+      }
+    }
+  }
+
+  /** Records of segments that may lie within r of a point (each at most once per cell; callers dedupe if needed). */
+  near(x, z, r, out) {
+    out.length = 0;
+    const c = this.cell;
+    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) {
+      for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
+        const list = this.map.get(this._key(i, j));
+        if (list) for (const rec of list) out.push(rec);
+      }
+    }
+    return out;
+  }
+}
+
+// ---------- walkways ----------
+
+/**
+ * Build the walkways pedestrians use.
+ *
+ * Footpaths (course.features.footpath and any park paths) are used as they are. Residential, tertiary and
+ * unclassified roads get a sidewalk 1.6 m beyond each edge of the carriageway, stopped short of any other street it
+ * would cross; primary roads, service roads and parking aisles get none, and golf cart paths (features.path) are never
+ * walkways. Every part that lies on a building or water cell (with 1.2 m to spare each side), outside the world,
+ * within 1.2 m of a cart path, or inside a zone of kind school, playground or childcare is dropped and the walkway is
+ * split there; pieces shorter than 3 m are dropped. Where a street meets a junction, a crossing joins the ends of its
+ * two sidewalks.
+ *
+ * @param {object} course parsed course.json (roads, junctions, features, zones)
+ * @param {import('./world.js').World} [world] for the surface checks; without it only the geometric rules apply
+ * @param {{stats?: object}} [options] `stats` is filled with {sources, pieces, split, dropped, droppedLength,
+ *   crossings, length}: split counts the extra pieces made by cuts, dropped the sources removed entirely
+ * @returns {Array<{pts: Array<[number, number]>, length: number, kind: 'footpath'|'sidewalk'|'crossing'}>}
+ */
+export function buildWalkways(course, world, { stats = {} } = {}) {
+  const roads = Array.isArray(course?.roads) ? course.roads : [];
+  const features = course?.features ?? {};
+  const zones = (Array.isArray(course?.zones) ? course.zones : [])
+    .filter((z) => z && EXCLUDED_ZONES.has(z.kind) && Array.isArray(z.poly) && z.poly.length >= 3)
+    .map((z) => {
+      const xs = z.poly.map((p) => p[0]);
+      const zs = z.poly.map((p) => p[1]);
+      return { poly: z.poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    });
+
+  const roadGrid = new SegGrid(16);
+  roads.forEach((r, ri) => {
+    if (!r || NO_CUT_KINDS.has(r.kind) || !Array.isArray(r.pts)) return;
+    const pts = dedupe(r.pts);
+    const half = (Number.isFinite(r.width) ? r.width : 6) / 2;
+    for (let i = 0; i + 1 < pts.length; i++) roadGrid.add(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], { ri, half });
+  });
+  const cartGrid = new SegGrid(16);
+  for (const line of Array.isArray(features.path) ? features.path : []) {
+    const pts = dedupe(line ?? []);
+    for (let i = 0; i + 1 < pts.length; i++) cartGrid.add(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], null);
+  }
+  const scratch = [];
+
+  const blockedCell = (x, z) => {
+    if (!world) return false;
+    if (!world.inBounds(x, z)) return true;
+    const s = world.surfaceAt(x, z);
+    return s === SURFACE.BUILDING || s === SURFACE.WATER || s === SURFACE.OB;
+  };
+  /** Whether a walkway sample is usable; `nx, nz` is the walkway's right normal there, `ri` its own road or -1. */
+  const usable = (x, z, nx, nz, ri) => {
+    if (blockedCell(x, z) || blockedCell(x + nx * SIDE_CLEAR, z + nz * SIDE_CLEAR)
+      || blockedCell(x - nx * SIDE_CLEAR, z - nz * SIDE_CLEAR)
+      || blockedCell(x + nx * SIDE_CLEAR * 0.5, z + nz * SIDE_CLEAR * 0.5)
+      || blockedCell(x - nx * SIDE_CLEAR * 0.5, z - nz * SIDE_CLEAR * 0.5)
+      // along the walkway too, so its ends keep clear of a wall across them
+      || blockedCell(x + nz * SIDE_CLEAR, z - nx * SIDE_CLEAR) || blockedCell(x - nz * SIDE_CLEAR, z + nx * SIDE_CLEAR)) return false;
+    for (const zone of zones) {
+      if (x >= zone.x0 && x <= zone.x1 && z >= zone.z0 && z <= zone.z1 && pointInPolygon(x, z, zone.poly)) return false;
+    }
+    for (const rec of cartGrid.near(x, z, CART_CLEAR, scratch)) {
+      if (segDist(x, z, rec.ax, rec.az, rec.bx, rec.bz) < CART_CLEAR) return false;
+    }
+    if (ri >= 0) {
+      for (const rec of roadGrid.near(x, z, 12, scratch)) {
+        if (rec.data.ri === ri) continue;
+        if (segDist(x, z, rec.ax, rec.az, rec.bx, rec.bz) < rec.data.half + ROAD_CLEAR) return false;
+      }
+    }
+    return true;
+  };
+
+  Object.assign(stats, { sources: 0, pieces: 0, split: 0, dropped: 0, droppedLength: 0, crossings: 0, length: 0 });
+
+  /** Cut a polyline into the pieces the rules allow. */
+  const cut = (pts, ri) => {
+    const pieces = [];
+    let run = null;
+    let last = null;
+    const close = () => {
+      if (!run) return;
+      if (last && (run.at(-1)[0] !== last[0] || run.at(-1)[1] !== last[1])) run.push(last);
+      pieces.push(run);
+      run = null;
+    };
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[i + 1];
+      const [dx, dz] = unit(bx - ax, bz - az);
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / SAMPLE));
+      for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+        const p = k === 0 ? pts[i] : k === n ? pts[i + 1] : [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        if (usable(p[0], p[1], -dz, dx, ri)) {
+          if (!run) run = [p];
+          else if (k === n) run.push(p); // keep the original corners
+          last = p;
+        } else {
+          close();
+          last = null;
+        }
+      }
+    }
+    close();
+    return pieces.map((q) => dedupe(q)).filter((q) => q.length >= 2);
+  };
+
+  const out = [];
+  const add = (pts, kind, ri) => {
+    stats.sources++;
+    const total = polyLength(pts);
+    const pieces = cut(pts, ri).filter((q) => polyLength(q) >= MIN_PIECE);
+    let kept = 0;
+    const made = [];
+    for (const q of pieces) {
+      const w = { pts: q, length: polyLength(q), kind };
+      kept += w.length;
+      out.push(w);
+      made.push(w);
+    }
+    stats.droppedLength += Math.max(0, total - kept);
+    if (!pieces.length) stats.dropped++;
+    else stats.split += pieces.length - 1;
+    return made;
+  };
+
+  for (const name of FOOT_FEATURES) {
+    for (const line of Array.isArray(features[name]) ? features[name] : []) {
+      const pts = dedupe(line ?? []);
+      if (pts.length >= 2) add(pts, 'footpath', -1);
+    }
+  }
+
+  const sides = new Map(); // road index -> [left pieces, right pieces]
+  roads.forEach((r, ri) => {
+    if (!r || !SIDEWALK_KINDS.has(r.kind) || !Array.isArray(r.pts)) return;
+    const pts = dedupe(r.pts);
+    if (pts.length < 2) return;
+    const off = (Number.isFinite(r.width) ? r.width : 6) / 2 + SIDEWALK_OFFSET;
+    sides.set(ri, [add(offsetLine(pts, -off), 'sidewalk', ri), add(offsetLine(pts, off), 'sidewalk', ri)]);
+  });
+
+  // Crossings at junctions: from the end of the left sidewalk nearest the junction to the end of the right one.
+  const junctions = Array.isArray(course?.junctions) ? course.junctions : [];
+  for (const [ri, [left, right]] of sides) {
+    const r = roads[ri];
+    const width = Number.isFinite(r.width) ? r.width : 6;
+    for (const j of [r.a, r.b]) {
+      if (!Number.isInteger(j) || j < 0 || j >= junctions.length || !Array.isArray(junctions[j])) continue;
+      const [jx, jz] = junctions[j];
+      const nearestEnd = (pieces) => {
+        let best = null;
+        let bestD = 20;
+        for (const w of pieces) {
+          for (const p of [w.pts[0], w.pts.at(-1)]) {
+            const d = Math.hypot(p[0] - jx, p[1] - jz);
+            if (d < bestD) { bestD = d; best = p; }
+          }
+        }
+        return best;
+      };
+      const a = nearestEnd(left);
+      const b = nearestEnd(right);
+      if (!a || !b) continue;
+      const gap = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (gap < width || gap > width + 2 * SIDEWALK_OFFSET + 3) continue;
+      const pts = [[a[0], a[1]], [b[0], b[1]]];
+      const pieces = cut(pts, -1);
+      if (pieces.length !== 1 || Math.abs(polyLength(pieces[0]) - gap) > 0.01) continue;
+      out.push({ pts, length: gap, kind: 'crossing' });
+      stats.crossings++;
+    }
+  }
+  stats.pieces = out.length - stats.crossings;
+  stats.length = out.reduce((s, w) => s + w.length, 0);
+  return out;
+}
+
+// ---------- pedestrians ----------
+
+/** Pedestrian states, in the order used by snapshot entries. */
+export const PED_STATES = Object.freeze(['walk', 'stand', 'flee', 'down', 'gone']);
+const WALK = 'walk';
+const STAND = 'stand';
+const FLEE = 'flee';
+const DOWN = 'down';
+const GONE = 'gone';
+const STATE_INDEX = { walk: 0, stand: 1, flee: 2, down: 3, gone: 4 };
+
+/** Palette sizes for a pedestrian's look: [skin, top, bottom, hair]. Each look entry is an index below its size. */
+export const LOOK_SIZES = Object.freeze([6, 10, 8, 7]);
+
+const LINK_RANGE = 6; // a walkway end links to any walkway end this close
+const LOOK = 1.2; // walkers steer toward the point this far ahead along the walkway
+const KEEP_RIGHT = 0.4;
+const MAX_LAT = 1.0; // never further than this from the walkway centre line while on it
+const LAT_RATE = 0.6; // m/s of drift sideways while walking
+const STEP_BACK_RATE = 0.8; // m/s when stepping back from the kerb
+const AVOID_RANGE = 1.5;
+const AVOID_SHIFT = 0.45;
+const WALK_TURN = 4; // rad/s
+const FLEE_TURN = 7;
+const FLEE_SPEED = 4.5;
+const FLEE_MIN_TIME = 6;
+const FLEE_CLEAR = 40;
+const VEHICLE_RANGE = 8;
+const VEHICLE_SPEED = 3; // m/s: slower vehicles are no reason to step back
+const VEHICLE_LANE = 1.5; // a vehicle whose path passes this close (plus its radius) is coming at someone
+const KERB_WAIT = 1.5;
+const CROSS_LOOK = 25; // look this far up the road before stepping onto a crossing
+const CROSS_GIVE_UP = 20;
+const HURRY = 1.6;
+const SPAWN_MIN = 60;
+const SPAWN_MAX = 160;
+const DESPAWN = 220;
+const SPAWN_SPACING = 4;
+const VIEW_HALF_ANGLE = (25 * Math.PI) / 180;
+const VIEW_PATIENCE = 3; // s without a spawn before one in plain view is allowed
+const SPAWN_TRIES = 6;
+const SLIDE_DECEL = 6;
+const HARD_DOWN = 30;
+const GET_UP = 1.2;
+const SUB_DT = 0.1;
+const MAX_DT = 1;
+const GRID = 20;
+const EMPTY = Object.freeze([]);
+
+const WHY_NONE = 0;
+const WHY_PAUSE = 1;
+const WHY_KERB = 2;
+const WHY_CROSS = 3;
+const WHY_GETUP = 4;
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+const round = (v, k) => Math.round(v * k) / k;
+
+/**
+ * Invented adults walking the walkways: they keep right, pause, step back from the kerb for vehicles coming at them,
+ * run from threats, fall when hit and get up again. Pure and deterministic for a given `rng` and inputs.
+ *
+ * Each person in `peds` is `{id, x, y, z, heading, speed, state, look, downFor}`: `state` is one of PED_STATES,
+ * `look` four palette indices [skin, top, bottom, hair] (see LOOK_SIZES), `downFor` the seconds left on the ground.
+ * Fields starting with `_` are internal.
+ */
+export class Peds {
+  /**
+   * @param {ReturnType<typeof buildWalkways>} walkways
+   * @param {import('./world.js').World} world
+   * @param {{rng: () => number, max?: number}} options rng returns numbers in [0, 1) and is the only source of
+   *   randomness (required: share a seeded one to make the crowd repeatable)
+   */
+  constructor(walkways, world, { rng, max = 30 } = {}) {
+    if (typeof rng !== 'function') throw new TypeError('Peds needs an rng function');
+    this.world = world;
+    this.rng = rng;
+    this.max = Math.max(0, max | 0);
+    /** @type {Array<object>} the people, in spawn order */
+    this.peds = [];
+    this.time = 0;
+    this._id = 1;
+    this._starve = 0;
+    this._pt = { x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0 };
+    this._ctx = { players: EMPTY, threats: EMPTY, vehicles: EMPTY };
+    this._ww = [];
+    this._grid = new Map();
+    this._prepare(Array.isArray(walkways) ? walkways : []);
+  }
+
+  // ---------- walkway graph ----------
+
+  _prepare(walkways) {
+    for (const src of walkways) {
+      const pts = dedupe(src?.pts ?? []);
+      if (pts.length < 2) continue;
+      const n = pts.length;
+      const xs = new Float64Array(n);
+      const zs = new Float64Array(n);
+      const cum = new Float64Array(n);
+      const nx = new Float64Array(n - 1);
+      const nz = new Float64Array(n - 1);
+      for (let i = 0; i < n; i++) {
+        xs[i] = pts[i][0];
+        zs[i] = pts[i][1];
+        if (i) cum[i] = cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+      }
+      for (let i = 0; i + 1 < n; i++) {
+        const l = cum[i + 1] - cum[i] || 1;
+        nx[i] = -(zs[i + 1] - zs[i]) / l;
+        nz[i] = (xs[i + 1] - xs[i]) / l;
+      }
+      const len = cum[n - 1];
+      if (len < 0.5) continue;
+      const w = { xs, zs, cum, nx, nz, len, n, crossing: src.kind === 'crossing', links: [[], []], mx: 0, mz: 0 };
+      w.mx = (xs[0] + xs[n - 1]) / 2;
+      w.mz = (zs[0] + zs[n - 1]) / 2;
+      const wi = this._ww.length;
+      this._ww.push(w);
+      for (let i = 0; i + 1 < n; i++) {
+        const c = GRID;
+        for (let gi = Math.floor(Math.min(xs[i], xs[i + 1]) / c); gi <= Math.floor(Math.max(xs[i], xs[i + 1]) / c); gi++) {
+          for (let gj = Math.floor(Math.min(zs[i], zs[i + 1]) / c); gj <= Math.floor(Math.max(zs[i], zs[i + 1]) / c); gj++) {
+            const k = (gi + 32768) * 65536 + (gj + 32768);
+            let list = this._grid.get(k);
+            if (!list) this._grid.set(k, (list = []));
+            list.push(wi * 65536 + i);
+          }
+        }
+      }
+    }
+    // Ends within LINK_RANGE of each other link up, if the straight step between them is clear.
+    const ends = new Map();
+    const key = (x, z) => (Math.floor(x / LINK_RANGE) + 32768) * 65536 + (Math.floor(z / LINK_RANGE) + 32768);
+    this._ww.forEach((w, wi) => {
+      for (let e = 0; e < 2; e++) {
+        const i = e ? w.n - 1 : 0;
+        const k = key(w.xs[i], w.zs[i]);
+        if (!ends.has(k)) ends.set(k, []);
+        ends.get(k).push(wi * 2 + e);
+      }
+    });
+    this._ww.forEach((w, wi) => {
+      for (let e = 0; e < 2; e++) {
+        const x = w.xs[e ? w.n - 1 : 0];
+        const z = w.zs[e ? w.n - 1 : 0];
+        const gi = Math.floor(x / LINK_RANGE);
+        const gj = Math.floor(z / LINK_RANGE);
+        for (let a = gi - 1; a <= gi + 1; a++) {
+          for (let b = gj - 1; b <= gj + 1; b++) {
+            for (const packed of ends.get((a + 32768) * 65536 + (b + 32768)) ?? EMPTY) {
+              const oi = packed >> 1;
+              const oe = packed & 1;
+              if (oi === wi) continue;
+              const o = this._ww[oi];
+              const ox = o.xs[oe ? o.n - 1 : 0];
+              const oz = o.zs[oe ? o.n - 1 : 0];
+              if (Math.hypot(ox - x, oz - z) > LINK_RANGE || !this._clearLine(x, z, ox, oz)) continue;
+              w.links[e].push(packed);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  _blocked(x, z) {
+    const world = this.world;
+    if (!world) return false;
+    if (!world.inBounds(x, z)) return true;
+    const s = world.surfaceAt(x, z);
+    return s === SURFACE.BUILDING || s === SURFACE.WATER || s === SURFACE.OB;
+  }
+
+  _clearLine(ax, az, bx, bz) {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.4));
+    for (let k = 0; k <= n; k++) if (this._blocked(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n)) return false;
+    return true;
+  }
+
+  /** Point at distance s along walkway w, offset `lat` to the right of the walkway's own direction, into this._pt. */
+  _at(w, s, lat) {
+    const pt = this._pt;
+    const cum = w.cum;
+    let lo = 0;
+    let hi = w.n - 1;
+    if (s <= 0) { hi = 1; s = 0; } else if (s >= w.len) { lo = w.n - 2; s = w.len; } else {
+      while (hi - lo > 1) {
+        const m = (lo + hi) >> 1;
+        if (cum[m] <= s) lo = m;
+        else hi = m;
+      }
+    }
+    if (hi !== lo + 1) hi = lo + 1;
+    const u = (s - cum[lo]) / (cum[hi] - cum[lo] || 1);
+    pt.nx = w.nx[lo];
+    pt.nz = w.nz[lo];
+    pt.tx = pt.nz; // tangent = left-rotation of the right normal
+    pt.tz = -pt.nx;
+    pt.x = w.xs[lo] + (w.xs[hi] - w.xs[lo]) * u + pt.nx * lat;
+    pt.z = w.zs[lo] + (w.zs[hi] - w.zs[lo]) * u + pt.nz * lat;
+    return pt;
+  }
+
+  /** Nearest point on any walkway to (x, z), preferring one reachable in a straight clear line. */
+  _nearest(x, z) {
+    const found = [];
+    for (const r of [30, 90]) {
+      const c = GRID;
+      const seen = new Set();
+      for (let gi = Math.floor((x - r) / c); gi <= Math.floor((x + r) / c); gi++) {
+        for (let gj = Math.floor((z - r) / c); gj <= Math.floor((z + r) / c); gj++) {
+          for (const packed of this._grid.get((gi + 32768) * 65536 + (gj + 32768)) ?? EMPTY) {
+            if (seen.has(packed)) continue;
+            seen.add(packed);
+            found.push(this._project(Math.floor(packed / 65536), packed % 65536, x, z));
+          }
+        }
+      }
+      if (found.length) break;
+    }
+    if (!found.length) {
+      this._ww.forEach((w, wi) => { for (let i = 0; i + 1 < w.n; i++) found.push(this._project(wi, i, x, z)); });
+    }
+    if (!found.length) return null;
+    found.sort((a, b) => a.d - b.d || a.w - b.w || a.s - b.s);
+    for (let k = 0; k < Math.min(found.length, 12); k++) {
+      const f = found[k];
+      if (this._clearLine(x, z, f.x, f.z)) return f;
+    }
+    return found[0];
+  }
+
+  _project(wi, i, x, z) {
+    const w = this._ww[wi];
+    const ax = w.xs[i];
+    const az = w.zs[i];
+    const dx = w.xs[i + 1] - ax;
+    const dz = w.zs[i + 1] - az;
+    const l2 = dx * dx + dz * dz;
+    const u = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+    const px = ax + dx * u;
+    const pz = az + dz * u;
+    return { w: wi, s: w.cum[i] + Math.sqrt(l2) * u, x: px, z: pz, d: Math.hypot(x - px, z - pz), tx: dx, tz: dz };
+  }
+
+  // ---------- people ----------
+
+  /** A person with no randomness spent: pace and passing side follow from the id, so every host agrees on them. */
+  _makePed(id, x, z, look) {
+    const u = (id * 0.6180339887498949) % 1;
+    return {
+      id, x, y: this.world ? this.world.heightAt(x, z) : 0, z, heading: 0, speed: 0, state: WALK, look, downFor: 0,
+      _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT, _pace: 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
+      _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _bias: id % 2 ? 1 : -1,
+      _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
+    };
+  }
+
+  _newPed(wi, s, dir, x, z) {
+    const rng = this.rng;
+    const look = [0, 0, 0, 0];
+    for (let k = 0; k < 4; k++) look[k] = Math.floor(rng() * LOOK_SIZES[k]);
+    const p = this._makePed(this._id++, x, z, look);
+    p._w = wi;
+    p._s = s;
+    p._dir = dir;
+    p._lat = p._latT = dir * KEEP_RIGHT;
+    p._walkFor = 8 + 50 * rng();
+    const pt = this._at(this._ww[wi], s, 0);
+    p.heading = Math.atan2(pt.tx * dir, -pt.tz * dir);
+    return p;
+  }
+
+  /**
+   * Advance the crowd. Steps longer than 1 s are clamped; the rest is split into steps of at most 0.1 s.
+   * @param {number} dt seconds
+   * @param {{players?: Array<{x:number, z:number, heading?:number}>, threats?: Array<{x:number, z:number, r:number}>,
+   *   vehicles?: Array<{x:number, z:number, heading:number, speed:number, r:number}>}} [ctx] players drive spawning
+   *   and despawning (with none, nobody spawns or despawns); threats (gunfire, explosions, a drawn weapon) make
+   *   people within `r` run; vehicles closing fast make people step back from the kerb
+   */
+  step(dt, ctx) {
+    const total = clamp(finite(dt) ? dt : 0, 0, MAX_DT);
+    const c = this._ctx;
+    c.players = Array.isArray(ctx?.players) ? ctx.players : EMPTY;
+    c.threats = Array.isArray(ctx?.threats) ? ctx.threats : EMPTY;
+    c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
+    const n = Math.ceil(total / SUB_DT - 1e-9);
+    for (let i = 0; i < n; i++) this._sub(total / n);
+    this.time += total;
+  }
+
+  _sub(h) {
+    const peds = this.peds;
+    const players = this._ctx.players;
+    let anyPlayer = false;
+    for (const pl of players) if (pl && finite(pl.x) && finite(pl.z)) { anyPlayer = true; break; }
+
+    // Remove those who faded away last step and those far from every player.
+    let k = 0;
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      if (p.state === GONE && p._goneSeen) continue;
+      if (p.state === GONE) p._goneSeen = true;
+      if (anyPlayer && this._playerDist2(p.x, p.z) > DESPAWN * DESPAWN) continue;
+      peds[k++] = p;
+    }
+    peds.length = k;
+
+    for (let i = 0; i < peds.length; i++) this._update(peds[i], h);
+
+    if (anyPlayer && peds.length < this.max && this._ww.length) {
+      let made = 0;
+      for (let t = 0; t < SPAWN_TRIES && peds.length < this.max && made < 2; t++) if (this._trySpawn()) made++;
+      this._starve = made ? 0 : this._starve + h;
+    } else {
+      this._starve = 0;
+    }
+  }
+
+  _playerDist2(x, z) {
+    let best = Infinity;
+    for (const pl of this._ctx.players) {
+      if (!pl || !finite(pl.x) || !finite(pl.z)) continue;
+      const d = (pl.x - x) * (pl.x - x) + (pl.z - z) * (pl.z - z);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  _trySpawn() {
+    const rng = this.rng;
+    const players = this._ctx.players;
+    const pl = players[Math.floor(rng() * players.length)];
+    if (!pl || !finite(pl.x) || !finite(pl.z)) return false;
+    const d = SPAWN_MIN + (SPAWN_MAX - SPAWN_MIN) * rng();
+    const ang = 2 * Math.PI * rng();
+    const qx = pl.x + d * Math.sin(ang);
+    const qz = pl.z - d * Math.cos(ang);
+    const list = this._grid.get((Math.floor(qx / GRID) + 32768) * 65536 + (Math.floor(qz / GRID) + 32768));
+    if (!list) return false;
+    const packed = list[Math.floor(rng() * list.length)];
+    const wi = Math.floor(packed / 65536);
+    const seg = packed % 65536;
+    const w = this._ww[wi];
+    const s = w.cum[seg] + (w.cum[seg + 1] - w.cum[seg]) * rng();
+    const dir = rng() < 0.5 ? 1 : -1;
+    const pt = this._at(w, s, dir * KEEP_RIGHT);
+    const x = pt.x;
+    const z = pt.z;
+    const d2 = this._playerDist2(x, z);
+    if (d2 < SPAWN_MIN * SPAWN_MIN || d2 > SPAWN_MAX * SPAWN_MAX) return false;
+    if (this._blocked(x, z)) return false;
+    const zone = this.world?.safeZoneAt?.(x, z);
+    if (zone && EXCLUDED_ZONES.has(zone.kind)) return false;
+    for (const o of this.peds) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < SPAWN_SPACING * SPAWN_SPACING) return false;
+    if (this._starve < VIEW_PATIENCE) {
+      for (const q of players) {
+        if (!q || !finite(q.heading) || !finite(q.x) || !finite(q.z)) continue;
+        const toward = Math.atan2(x - q.x, -(z - q.z));
+        if (Math.abs(wrap(toward - q.heading)) < VIEW_HALF_ANGLE) return false;
+      }
+    }
+    const p = this._newPed(wi, s, dir, x, z);
+    if (rng() < 0.15) this._pause(p);
+    this.peds.push(p);
+    return true;
+  }
+
+  _pause(p) {
+    p.state = STAND;
+    p._why = WHY_PAUSE;
+    p._timer = 3 + 9 * this.rng();
+    p.speed = 0;
+  }
+
+  /** Back to walking along the nearest walkway, heading away from `(ax, az)` if given. */
+  _rejoin(p, away) {
+    const f = this._nearest(p.x, p.z);
+    p.state = WALK;
+    p._why = WHY_NONE;
+    p._walkFor = 8 + 50 * this.rng();
+    p._hurry = 0;
+    p._stuck = 0;
+    if (!f) { p._w = -1; return; }
+    p._w = f.w;
+    p._s = f.s;
+    let dot;
+    if (away) dot = f.tx * (f.x - p._fx) + f.tz * (f.z - p._fz);
+    else dot = f.tx * Math.sin(p.heading) - f.tz * Math.cos(p.heading);
+    p._dir = dot >= 0 ? 1 : -1;
+    p._lat = p._latT = p._dir * KEEP_RIGHT;
+  }
+
+  rob(id, player) {
+    const ped = this.peds.find((p) => p.id === id);
+    if (!canRobPedestrian(player, ped, this.world)) return false;
+    ped.robbed = true;
+    const identity = /^p([1-9]\d?)$/.exec(player.id ?? '');
+    ped.remembers = identity ? Number(identity[1]) : 100;
+    ped.memorySeconds = 90;
+    this.witnessIncident(ped, player.x, player.z, ped.remembers);
+    this._startFlee(ped, player.x, player.z);
+    return true;
+  }
+
+  witnessIncident(victim, x, z, identity = 0) {
+    for (const witness of this.peds) {
+      if (witness === victim || witness.state === DOWN || witness.state === GONE ||
+          Math.hypot(witness.x - victim.x, witness.z - victim.z) > 11) continue;
+      const mx = (witness.x + victim.x)/2, mz = (witness.z + victim.z)/2;
+      if (this.world?.buildingAt?.(mx,mz)) continue;
+      if (identity) { witness.remembers = identity; witness.memorySeconds = 45; }
+      if (witness.id % 3 || witness.state === FLEE) this._startFlee(witness, x, z);
+      else {
+        witness.state = STAND; witness.speed = 0; witness._timer = 1.8;
+        witness.heading = Math.atan2(victim.x-witness.x, -(victim.z-witness.z));
+      }
+    }
+  }
+
+  _startFlee(p, x, z) {
+    if (p.state !== FLEE) p._bias = this.rng() < 0.5 ? 1 : -1;
+    p.state = FLEE;
+    p._why = WHY_NONE;
+    p._fx = x;
+    p._fz = z;
+    p._src = true;
+    p._fleeT = 0;
+  }
+
+  /**
+   * Move toward (tx, tz) along the heading, turning at most `rate` rad/s and going round anything blocked. Returns the
+   * distance moved; heading always matches the motion.
+   */
+  _steer(p, tx, tz, speed, rate, h, fallback) {
+    const dx = tx - p.x;
+    const dz = tz - p.z;
+    const d = Math.hypot(dx, dz);
+    let want = d > 0.4 ? Math.atan2(dx, -dz) : fallback;
+    if (!this._open(p.x, p.z, want)) {
+      let found = false;
+      for (let k = 1; k <= 7 && !found; k++) {
+        for (let side = p._bias, m = 0; m < 2; m++, side = -side) {
+          const a = want + side * k * 0.45;
+          if (this._open(p.x, p.z, a)) { want = a; found = true; break; }
+        }
+      }
+      if (!found) want = p.heading + Math.PI;
+    }
+    const diff = wrap(want - p.heading);
+    const turn = clamp(diff, -rate * h, rate * h);
+    p.heading = wrap(p.heading + turn);
+    const v = speed * Math.max(0.2, Math.cos(diff - turn));
+    const nx = p.x + Math.sin(p.heading) * v * h;
+    const nz = p.z - Math.cos(p.heading) * v * h;
+    if (this._blocked(nx, nz)) return 0;
+    p.x = nx;
+    p.z = nz;
+    if (this.world) p.y = this.world.heightAt(nx, nz);
+    return v * h;
+  }
+
+  /** Whether the way ahead along heading `a` is free both right in front and a step further on. */
+  _open(x, z, a) {
+    const sx = Math.sin(a);
+    const sz = -Math.cos(a);
+    return !this._blocked(x + sx * 0.3, z + sz * 0.3) && !this._blocked(x + sx * 0.9, z + sz * 0.9);
+  }
+
+  _update(p, h) {
+    if (p.state === GONE) { p.speed = 0; return; }
+    if (p.state === DOWN) { this._updateDown(p, h); return; }
+
+    if (p.memorySeconds > 0) {
+      p.memorySeconds = Math.max(0, p.memorySeconds - h);
+      if (!p.memorySeconds) p.remembers = 0;
+      else if (p.state === WALK) {
+        const known = this._ctx.players.find(q => q && q.onFoot !== false &&
+          (q.id === 'p' + p.remembers || p.remembers === 100 && (!q.id || q.id === 'me')) &&
+          Math.hypot(q.x - p.x, q.z - p.z) < 5);
+        if (known) this._startFlee(p, known.x, known.z);
+      }
+    }
+    // Threats: run from the nearest one within its radius.
+    let tx = 0;
+    let tz = 0;
+    let best = Infinity;
+    for (const t of this._ctx.threats) {
+      if (!t || !finite(t.x) || !finite(t.z) || !finite(t.r)) continue;
+      const d = Math.hypot(p.x - t.x, p.z - t.z);
+      if (d < t.r && d < best) { best = d; tx = t.x; tz = t.z; }
+    }
+    if (best < Infinity) this._startFlee(p, tx, tz);
+
+    if (p.state === FLEE) { this._updateFlee(p, h); return; }
+    if (p._w < 0) { p.speed = 0; return; }
+
+    // Vehicles closing fast.
+    const coming = p._why === WHY_GETUP ? null : this._vehicleComing(p);
+    if (coming) {
+      const w = this._ww[p._w];
+      const into = p._dir > 0 ? p._s : w.len - p._s;
+      if (w.crossing && p.state === WALK && into > 1.5 && w.len - into > 1.5) {
+        p._hurry = 1; // in the road: get across
+      } else {
+        const pt = this._at(w, p._s, 0);
+        const side = (coming.x - pt.x) * pt.nx + (coming.z - pt.z) * pt.nz;
+        p.state = STAND;
+        p._why = WHY_KERB;
+        p._timer = KERB_WAIT;
+        p._latT = side > 0 ? -MAX_LAT : MAX_LAT;
+      }
+    }
+
+    if (p.state === STAND) this._updateStand(p, h);
+    else this._updateWalk(p, h);
+  }
+
+  _vehicleComing(p) {
+    for (const v of this._ctx.vehicles) {
+      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed) || v.speed <= VEHICLE_SPEED) continue;
+      const r = finite(v.r) ? v.r : 1;
+      const rx = p.x - v.x;
+      const rz = p.z - v.z;
+      const fx = Math.sin(v.heading);
+      const fz = -Math.cos(v.heading);
+      const along = rx * fx + rz * fz;
+      if (along <= 0 || along > VEHICLE_RANGE + r) continue;
+      if (Math.abs(rx * -fz + rz * fx) < r + VEHICLE_LANE) return v;
+    }
+    return null;
+  }
+
+  _crossingClear(w) {
+    const half = w.len / 2;
+    for (const v of this._ctx.vehicles) {
+      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed) || v.speed <= 2) continue;
+      const r = finite(v.r) ? v.r : 1;
+      const rx = w.mx - v.x;
+      const rz = w.mz - v.z;
+      const fx = Math.sin(v.heading);
+      const fz = -Math.cos(v.heading);
+      const along = rx * fx + rz * fz;
+      if (along < -r - 1 || along > CROSS_LOOK + r) continue;
+      if (Math.abs(rx * -fz + rz * fx) < half + r + 1) return false;
+    }
+    return true;
+  }
+
+  _updateStand(p, h) {
+    p._timer -= h;
+    let moved = 0;
+    if (p._why === WHY_KERB && p._w >= 0) {
+      // Step back sideways, still facing the road.
+      p._lat += clamp(p._latT - p._lat, -STEP_BACK_RATE * h, STEP_BACK_RATE * h);
+      const pt = this._at(this._ww[p._w], p._s, p._lat);
+      const dx = pt.x - p.x;
+      const dz = pt.z - p.z;
+      const d = Math.hypot(dx, dz);
+      const step = Math.min(d, STEP_BACK_RATE * h);
+      if (step > 1e-6) {
+        const nx = p.x + (dx / d) * step;
+        const nz = p.z + (dz / d) * step;
+        if (!this._blocked(nx, nz)) {
+          p.x = nx;
+          p.z = nz;
+          if (this.world) p.y = this.world.heightAt(nx, nz);
+          moved = step;
+        }
+      }
+    }
+    p.speed = moved / h;
+    if (p._timer > 0) return;
+    if (p._why === WHY_CROSS) {
+      const packed = p._pending;
+      const w = this._ww[packed >> 1];
+      p._waited += KERB_WAIT / 3;
+      if (w && this._crossingClear(w)) { this._enter(p, packed); p.state = WALK; p._why = WHY_NONE; return; }
+      if (p._waited > CROSS_GIVE_UP) { p._dir = -p._dir; p.state = WALK; p._why = WHY_NONE; p._pending = -1; return; }
+      p._timer = KERB_WAIT / 3;
+      return;
+    }
+    if (p._why === WHY_GETUP) {
+      if (p._src) this._startFlee(p, p._fx, p._fz);
+      else this._rejoin(p, false);
+      return;
+    }
+    if (p._why === WHY_PAUSE) {
+      p._walkFor = 8 + 50 * this.rng();
+      if (this.rng() < 0.15) p._dir = -p._dir;
+    }
+    p.state = WALK;
+    p._why = WHY_NONE;
+  }
+
+  _enter(p, packed) {
+    const wi = packed >> 1;
+    const end = packed & 1;
+    const w = this._ww[wi];
+    p._w = wi;
+    p._s = end ? w.len : 0;
+    p._dir = end ? -1 : 1;
+    p._lat = p._dir * KEEP_RIGHT;
+    p._latT = p._dir * KEEP_RIGHT;
+    p._pending = -1;
+    p._waited = 0;
+  }
+
+  /** At the end of a walkway: pick a linked one (waiting at the kerb before a crossing), else turn round. */
+  _arrive(p) {
+    const w = this._ww[p._w];
+    const end = p._dir > 0 ? 1 : 0;
+    const links = w.links[end];
+    if (!links.length) { p._dir = -p._dir; p._latT = p._dir * KEEP_RIGHT; return; }
+    const packed = links[Math.floor(this.rng() * links.length)];
+    const next = this._ww[packed >> 1];
+    if (next.crossing && !this._crossingClear(next)) {
+      p.state = STAND;
+      p._why = WHY_CROSS;
+      p._timer = KERB_WAIT / 3;
+      p._pending = packed;
+      p._waited = 0;
+      p.speed = 0;
+      return;
+    }
+    this._enter(p, packed);
+  }
+
+  _updateWalk(p, h) {
+    p._walkFor -= h;
+    if (p._walkFor <= 0) { this._pause(p); return; }
+    const w = this._ww[p._w];
+    // Keep right, and shift a little to pass anyone close ahead.
+    const fx = Math.sin(p.heading);
+    const fz = -Math.cos(p.heading);
+    let avoid = 0;
+    for (const o of this.peds) {
+      if (o === p || o.state === DOWN || o.state === GONE) continue;
+      const dx = o.x - p.x;
+      const dz = o.z - p.z;
+      if (dx * dx + dz * dz > AVOID_RANGE * AVOID_RANGE || dx * fx + dz * fz < -0.2) continue;
+      avoid += dx * -fz + dz * fx >= 0 ? -AVOID_SHIFT : AVOID_SHIFT;
+    }
+    p._latT = p._dir * clamp(KEEP_RIGHT + clamp(avoid, -0.9, 0.6), -MAX_LAT, MAX_LAT);
+    p._lat += clamp(p._latT - p._lat, -LAT_RATE * h, LAT_RATE * h);
+    if (p._hurry > 0) p._hurry -= h;
+    const speed = p._pace * (p._hurry > 0 ? HURRY : 1);
+    const ahead = clamp(p._s + p._dir * LOOK, 0, w.len);
+    const pt = this._at(w, ahead, p._lat);
+    const tx = pt.x;
+    const tz = pt.z;
+    const fallback = Math.atan2(pt.tx * p._dir, -pt.tz * p._dir);
+    const moved = this._steer(p, tx, tz, speed, WALK_TURN, h, fallback);
+    p.speed = moved / h;
+    p._stuck = moved < 0.2 * speed * h ? p._stuck + h : 0;
+    if (Math.hypot(tx - p.x, tz - p.z) < LOOK + 0.8) {
+      p._s = clamp(p._s + p._dir * Math.max(moved, 0.3 * speed * h), 0, w.len);
+    }
+    if ((p._dir > 0 && p._s >= w.len) || (p._dir < 0 && p._s <= 0)) this._arrive(p);
+    if (p._stuck > 3) {
+      p._stuck = 0;
+      this._rejoin(p, false);
+      p._dir = -p._dir;
+    }
+  }
+
+  _updateFlee(p, h) {
+    p._fleeT += h;
+    let ax = p.x - p._fx;
+    let az = p.z - p._fz;
+    const d = Math.hypot(ax, az);
+    if (d > 0.1) { ax /= d; az /= d; } else { ax = Math.sin(p.heading); az = -Math.cos(p.heading); }
+    const moved = this._steer(p, p.x + ax * 10, p.z + az * 10, FLEE_SPEED, FLEE_TURN, h, p.heading);
+    p.speed = moved / h;
+    p._stuck = moved < 0.2 * FLEE_SPEED * h ? p._stuck + h : 0;
+    if (p._stuck > 1) { p._stuck = 0; p._bias = -p._bias; } // cornered: try the other way round
+    if (p._fleeT >= FLEE_MIN_TIME && d >= FLEE_CLEAR) this._rejoin(p, true);
+  }
+
+  _updateDown(p, h) {
+    const v = Math.hypot(p._vx, p._vz);
+    let moved = 0;
+    if (v > 1e-6) {
+      const nv = Math.max(0, v - SLIDE_DECEL * h);
+      const avg = (v + nv) / 2;
+      const nx = p.x + (p._vx / v) * avg * h;
+      const nz = p.z + (p._vz / v) * avg * h;
+      if (this._blocked(nx, nz)) { p._vx = 0; p._vz = 0; } else {
+        p.x = nx;
+        p.z = nz;
+        if (this.world) p.y = this.world.heightAt(nx, nz);
+        moved = avg * h;
+        p._vx *= nv / v;
+        p._vz *= nv / v;
+      }
+    }
+    p.speed = moved / h;
+    p.downFor = Math.max(0, p.downFor - h);
+    if (p.downFor > 0) return;
+    if (p._hard) { p.state = GONE; p.speed = 0; return; }
+    p.state = STAND;
+    p._why = WHY_GETUP;
+    p._timer = GET_UP;
+  }
+
+  /**
+   * Knock someone over. A force below 1 staggers them: down for 6 to 12 s, then up (and away from `from`). A force of
+   * 1 or more keeps them down for 30 s, after which they fade away ('gone') and are removed.
+   * @param {number} id
+   * @param {{from?: [number, number], force?: number}} [hit] where the blow came from; they slide a little away from it
+   * @returns {boolean} false if there is nobody with that id still about
+   */
+  hit(id, { from, force } = {}) {
+    const p = this.peds.find((o) => o.id === id);
+    if (!p || p.state === GONE) return false;
+    const f = finite(force) ? Math.max(0, force) : 0.5;
+    const hard = f >= 1;
+    let dx = -Math.sin(p.heading);
+    let dz = Math.cos(p.heading);
+    if (Array.isArray(from) && finite(from[0]) && finite(from[1])) {
+      const ex = p.x - from[0];
+      const ez = p.z - from[1];
+      const l = Math.hypot(ex, ez);
+      if (l > 0.01) { dx = ex / l; dz = ez / l; }
+      p._fx = from[0];
+      p._fz = from[1];
+      p._src = true;
+    }
+    const v0 = 1 + 2 * Math.min(f, 2);
+    p._vx = dx * v0;
+    p._vz = dz * v0;
+    if (p.state === DOWN) {
+      if (hard && !p._hard) { p._hard = true; p.downFor = HARD_DOWN; }
+      return true;
+    }
+    this.witnessIncident(p, p._src ? p._fx : p.x, p._src ? p._fz : p.z);
+    p.state = DOWN;
+    p._why = WHY_NONE;
+    p._hard = hard;
+    p.downFor = hard ? HARD_DOWN : 6 + 6 * this.rng();
+    p.speed = 0;
+    return true;
+  }
+
+  /**
+   * The crowd as compact plain arrays, one per person:
+   * `[id, x, z, heading, state, [skin, top, bottom, hair], walkway, s, dir, timer, flags]` where `state` indexes
+   * PED_STATES and the fields after `look` let another instance carry on the simulation (`walkway` -1 when off one).
+   * @returns {Array<Array<number|number[]>>}
+   */
+  snapshot() {
+    return this.peds.map((p) => {
+      const timer = p.state === DOWN ? p.downFor : p.state === STAND ? p._timer : p.state === FLEE ? p._fleeT : p._walkFor;
+      return [p.id, round(p.x, 100), round(p.z, 100), round(p.heading, 1000), STATE_INDEX[p.state], p.look.slice(),
+        p._w, round(p._s, 100), p._dir, round(Math.max(0, timer), 100), (p._hard ? 1 : 0) | (p._why << 1) | (p.robbed ? 16 : 0) | ((p.remembers || 0) << 5) | (Math.ceil(p.memorySeconds || 0) << 12)];
+    });
+  }
+
+  /**
+   * Replace the crowd with a snapshot from `snapshot()` (for example from the previous room host). Malformed
+   * entries, duplicate ids and people outside the world are skipped; at most `max` people are taken.
+   * @param {Array} snap
+   */
+  applySnapshot(snap) {
+    if (!Array.isArray(snap)) return;
+    const out = [];
+    const ids = new Set();
+    for (const e of snap) {
+      if (out.length >= this.max) break;
+      if (!Array.isArray(e) || e.length < 6) continue;
+      const [id, x, z, heading, state, look] = e;
+      if (!Number.isInteger(id) || id <= 0 || ids.has(id) || !finite(x) || !finite(z) || !finite(heading)) continue;
+      if (!Number.isInteger(state) || state < 0 || state >= PED_STATES.length) continue;
+      if (!Array.isArray(look) || look.length !== 4 || !look.every((v, i) => Number.isInteger(v) && v >= 0 && v < LOOK_SIZES[i])) continue;
+      if (this.world && !this.world.inBounds(x, z)) continue;
+      const [wi, s, dir, timer, flags] = e.slice(6);
+      const p = this._makePed(id, x, z, look.slice());
+      p.heading = wrap(heading);
+      p.state = PED_STATES[state];
+      const t = finite(timer) ? clamp(timer, 0, 60) : 0;
+      const fl = Number.isInteger(flags) ? flags : 0;
+      p.robbed = (fl & 16) !== 0;
+      p.remembers = (fl >> 5) & 127;
+      p.memorySeconds = Math.min(90, (fl >> 12) & 127);
+      if (Number.isInteger(wi) && wi >= 0 && wi < this._ww.length && finite(s) && (dir === 1 || dir === -1)) {
+        p._w = wi;
+        p._s = clamp(s, 0, this._ww[wi].len);
+        p._dir = dir;
+        p._lat = p._latT = dir * KEEP_RIGHT;
+      } else {
+        this._rejoin(p, false);
+        p.state = PED_STATES[state];
+      }
+      if (p.state === DOWN) {
+        p._hard = (fl & 1) === 1;
+        p.downFor = p._hard ? Math.min(t, HARD_DOWN) : Math.min(t, 12);
+      } else if (p.state === STAND) {
+        p._timer = Math.min(t, 12);
+        const why = (fl >> 1) & 7;
+        p._why = why === WHY_KERB || why === WHY_GETUP ? why : WHY_PAUSE;
+      } else if (p.state === FLEE) {
+        p._fleeT = Math.min(t, FLEE_MIN_TIME);
+        p._fx = x - 15 * Math.sin(p.heading);
+        p._fz = z + 15 * Math.cos(p.heading);
+        p._src = true;
+      } else if (p.state === WALK) {
+        p._walkFor = t > 0 ? t : 8;
+      }
+      ids.add(id);
+      out.push(p);
+    }
+    this.peds = out;
+    for (const id of ids) if (id >= this._id) this._id = id + 1;
+  }
+}

@@ -1,0 +1,793 @@
+// Generated building interiors: invented from a building's size and kind, never copied from a
+// real home. Pure module: no DOM, no three.js, no clock; layouts are deterministic per seed.
+//
+// Local frame: origin at the centre of the footprint's minimum-area oriented box, X along its
+// long side, Z = X turned a quarter right (as world X to world Z), floor at height 0. Headings
+// use the world convention, direction [sin h, 0, -cos h].
+import { AVATAR } from './avatar.js';
+
+/** Interior tuning (metres). */
+export const INTERIOR = Object.freeze({
+  inset: 0.3, // footprint box to interior box, per side
+  wall: 0.15, // wall thickness
+  door: 1.2, // door gap width
+  minRoom: 2.4,
+  maxSize: Object.freeze([30, 20]), // big buildings get a lobby-sized interior
+  hall: 1.4, // corridor width
+  minArea: 12, // smaller footprints cannot be entered
+  avatarRadius: AVATAR.radius,
+  entryInset: 0.8,
+  entryWalk: 0.85,
+  exitReach: 1.0, // atExit distance from the exit door
+});
+
+/** Prop kinds; every prop is a low box. */
+export const PROP_KINDS = Object.freeze([
+  'sofa', 'table', 'bed', 'counter', 'shelf', 'chair', 'tv', 'fridge', 'rack', 'locker', 'bar',
+  'kitchen-counter', 'vanity', 'toilet', 'tub', 'nightstand',
+  'bowling-lane', 'screen', 'seat-row', 'display-case', 'washer', 'booth', 'tool-bench', 'sales-desk', 'arcade-cabinet',
+  'pool-table', 'bakery-case', 'flower-stand', 'weight-rack', 'basketball-hoop', 'shoe-wall', 'fireplace',
+]);
+
+/** Kinds that can never be entered. */
+const CLOSED_KINDS = new Set(['school', 'hospital', 'church', 'playground', 'childcare']);
+const RESIDENTIAL_KINDS = new Set(['house', 'apartments']);
+const BIG_KINDS = new Set(['commercial', 'industrial', 'civic', 'clubhouse', 'apartments', 'school', 'hospital', 'church']);
+
+// [kind, along-wall width, depth, height]
+const P = {
+  sofa: ['sofa', 2.0, 0.9, 0.8],
+  tv: ['tv', 1.2, 0.4, 1.0],
+  table: ['table', 1.2, 0.8, 0.75],
+  desk: ['table', 1.4, 0.7, 0.75],
+  chair: ['chair', 0.5, 0.5, 0.9],
+  bench: ['chair', 1.6, 0.4, 0.45],
+  bed: ['bed', 1.6, 2.0, 0.6],
+  counter: ['counter', 2.4, 0.6, 0.9],
+  kitchenCounter: ['kitchen-counter', 2.4, 0.6, 0.9],
+  vanity: ['vanity', 0.85, 0.5, 0.85],
+  toilet: ['toilet', 0.46, 0.7, 0.8],
+  tub: ['tub', 1.55, 0.72, 0.58],
+  nightstand: ['nightstand', 0.48, 0.42, 0.58],
+  fridge: ['fridge', 0.8, 0.7, 1.8],
+  shelf: ['shelf', 1.6, 0.45, 1.8],
+  rack: ['rack', 1.8, 0.6, 1.5],
+  locker: ['locker', 2.0, 0.5, 1.9],
+  bar: ['bar', 3.0, 0.7, 1.1],
+  case: ['display-case', 2.1, 0.8, 1.25],
+  washer: ['washer', 2.4, 0.83, 1.12],
+  booth: ['booth', 1.75, 1.55, 1.12],
+  workbench: ['tool-bench', 2.55, 0.75, 1.52],
+  salesDesk: ['sales-desk', 1.65, 0.8, 1.12],
+  hearth: ['fireplace', 1.8, 0.52, 1.55],
+  billiards: ['pool-table', 2.5, 1.35, 0.84],
+  bakery: ['bakery-case', 2.4, 0.85, 1.3],
+  flowers: ['flower-stand', 1.8, 0.75, 1.2],
+  weights: ['weight-rack', 2.15, 0.82, 1.22],
+  hoop: ['basketball-hoop', 1.55, 0.86, 2.55],
+  shoes: ['shoe-wall', 2.25, 0.55, 1.9],
+  arcade: ['arcade-cabinet', 0.83, 0.83, 1.82],
+};
+
+const FURNITURE = {
+  'living room': [P.sofa, P.tv, P.chair],
+  kitchen: [P.kitchenCounter, P.fridge, P.table],
+  bedroom: [P.bed, P.nightstand, P.shelf],
+  bathroom: [P.vanity, P.toilet, P.tub],
+  garage: [P.shelf, P.shelf, P.rack],
+  shed: [P.shelf, P.shelf],
+  flat: [P.sofa, P.bed, P.kitchenCounter, P.fridge, P.table],
+  'shop floor': [P.counter, P.rack, P.rack, P.rack, P.shelf],
+  'open floor': [P.counter, P.rack, P.rack, P.shelf, P.shelf],
+  'back room': [P.shelf, P.shelf, P.table],
+  lobby: [P.counter, P.chair, P.chair],
+  office: [P.desk, P.chair, P.shelf],
+  'pro shop': [P.counter, P.rack, P.rack, P.rack],
+  'dining room': [P.counter],
+  bar: [P.bar, P.chair, P.chair],
+  'locker room': [P.locker, P.locker, P.bench],
+  gallery: [P.case, P.case, P.case, P.bench],
+  'sports grill': [P.booth, P.bar, P.tv, P.hearth, P.booth],
+  'event hall': [P.table, P.chair, P.table, P.chair, P.bar],
+  'bakery and deli': [P.bakery, P.case, P.kitchenCounter, P.fridge],
+  'floral department': [P.flowers, P.flowers, P.counter],
+  'fitness room': [P.weights, P.weights, P.bench, P.locker],
+  gymnasium: [P.hoop, P.bench, P.bench, P.salesDesk],
+  'shoe shop': [P.shoes, P.shoes, P.shoes, P.bench, P.salesDesk],
+  arcade: [P.arcade, P.arcade, P.arcade, P.billiards, P.bench],
+  'cinema lobby': [P.bar, P.counter, P.sofa, P.chair],
+  'wash floor': [P.washer, P.washer, P.washer, P.table, P.bench],
+  'cafe seating': [P.bar, P.booth, P.booth, P.table, P.chair],
+  'diner seating': [P.booth, P.booth, P.booth, P.bar],
+  'market aisles': [P.rack, P.rack, P.rack, P.fridge, P.counter],
+  'retail floor': [P.counter, P.rack, P.shelf, P.shelf],
+  'resale floor': [P.sofa, P.case, P.rack, P.shelf, P.counter],
+  'service bay': [P.workbench, P.workbench, P.rack],
+  showroom: [P.salesDesk, P.chair, P.chair, P.sofa],
+  'activity hall': [P.bench, P.bench, P.locker, P.rack],
+  salon: [P.vanity, P.chair, P.vanity, P.chair, P.counter],
+  reception: [P.salesDesk, P.chair, P.chair],
+};
+
+const VENUE_ROOMS = new Map([
+  ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['gallery', 'gallery']],
+  ['laundromat', ['wash floor', 'back room']], ['coffeehouse', ['cafe seating', 'kitchen']],
+  ['diner', ['diner seating', 'kitchen']], ['grocery', ['market aisles', 'back room']],
+  ['general store', ['retail floor', 'back room']], ['resale shop', ['resale floor', 'back room']],
+  ['service garage', ['service bay', 'office']], ['showroom', ['showroom', 'office']],
+  ['recreation hall', ['activity hall', 'locker room']], ['salon', ['salon', 'back room']],
+  ['public office', ['reception', 'office']], ['shopping center', ['shoe shop', 'stockroom']],
+]);
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const finite = (...v) => v.every(Number.isFinite);
+
+function validPoly(poly) {
+  return Array.isArray(poly) && poly.length >= 3 && poly.every((p) => Array.isArray(p) && finite(p[0], p[1]));
+}
+
+function polyArea(poly) {
+  let a = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+  return Math.abs(a) / 2;
+}
+
+function centroid(poly) {
+  let a = 0;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const f = poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+    a += f;
+    cx += (poly[j][0] + poly[i][0]) * f;
+    cz += (poly[j][1] + poly[i][1]) * f;
+  }
+  if (Math.abs(a) < 1e-9) return [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length];
+  return [cx / (3 * a), cz / (3 * a)];
+}
+
+/** Minimum-area oriented box: {cx, cz, angle, L (along X), D (along Z)} with L >= D. */
+function orientedBox(poly) {
+  const measure = (a) => {
+    const ux = Math.cos(a);
+    const uz = Math.sin(a);
+    let u0 = Infinity; let u1 = -Infinity; let v0 = Infinity; let v1 = -Infinity;
+    for (const [x, z] of poly) {
+      const u = x * ux + z * uz;
+      const v = -x * uz + z * ux;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    return { a, u0, u1, v0, v1, area: (u1 - u0) * (v1 - v0) };
+  };
+  let best = null;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    if (Math.hypot(bx - ax, bz - az) < 1e-6) continue;
+    const m = measure(Math.atan2(bz - az, bx - ax));
+    if (!best || m.area < best.area - 1e-9) best = m;
+  }
+  if (!best) best = measure(0);
+  let a = best.a;
+  if (best.v1 - best.v0 > best.u1 - best.u0 + 1e-9) a += Math.PI / 2;
+  a = wrap(a);
+  if (a > Math.PI / 2 + 1e-12) a -= Math.PI;
+  if (a <= -Math.PI / 2 + 1e-12) a += Math.PI;
+  const m = measure(a);
+  const cu = (m.u0 + m.u1) / 2;
+  const cv = (m.v0 + m.v1) / 2;
+  const ux = Math.cos(a);
+  const uz = Math.sin(a);
+  return { cx: cu * ux - cv * uz, cz: cu * uz + cv * ux, angle: a, L: m.u1 - m.u0, D: m.v1 - m.v0 };
+}
+
+const toLocal = (f, x, z) => {
+  const dx = x - f.cx;
+  const dz = z - f.cz;
+  const c = Math.cos(f.angle);
+  const s = Math.sin(f.angle);
+  return [dx * c + dz * s, -dx * s + dz * c];
+};
+const toWorld = (f, x, z) => {
+  const c = Math.cos(f.angle);
+  const s = Math.sin(f.angle);
+  return [f.cx + x * c - z * s, f.cz + x * s + z * c];
+};
+
+const SIDES = { '-Z': 0, '+X': 1, '+Z': 2, '-X': 3 }; // quarter turns from the canonical front (-Z)
+const OUTWARD = { '-Z': [0, -1], '+X': [1, 0], '+Z': [0, 1], '-X': [-1, 0] };
+
+function validDoor(door) {
+  return Array.isArray(door) && door.length >= 3 && finite(door[0], door[1], door[2]);
+}
+
+/** Which side of the oriented box holds the door, and where along it (local coordinates). */
+function doorSide(building, f) {
+  if (validDoor(building.door)) {
+    const [x, z, h] = building.door;
+    const [lx, lz] = toLocal(f, x, z);
+    const ox = -Math.sin(h - f.angle); // outward = opposite of the inward heading, in local axes
+    const oz = Math.cos(h - f.angle);
+    if (Math.abs(ox) > Math.abs(oz)) return { side: ox > 0 ? '+X' : '-X', along: lz };
+    return { side: oz > 0 ? '+Z' : '-Z', along: lx };
+  }
+  // No door: the side nearest the midpoint of the longest wall.
+  const poly = building.poly;
+  let best = -1;
+  let mid = [f.cx, f.cz];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const l = Math.hypot(bx - ax, bz - az);
+    if (l > best + 1e-9) { best = l; mid = [(ax + bx) / 2, (az + bz) / 2]; }
+  }
+  const [mx, mz] = toLocal(f, ...mid);
+  const options = [
+    ['-Z', Math.abs(mz + f.D / 2), mx], ['+Z', Math.abs(mz - f.D / 2), mx],
+    ['-X', Math.abs(mx + f.L / 2), mz], ['+X', Math.abs(mx - f.L / 2), mz],
+  ];
+  options.sort((a, b) => a[1] - b[1]);
+  return { side: options[0][0], along: options[0][2] };
+}
+
+/** Deterministic rng from a seed and a building id (mulberry32 over an FNV-1a hash). */
+function rngFor(seed, id) {
+  let h = 0x811c9dc5;
+  for (const ch of `${seed}|${id ?? ''}`) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffle(list, rng) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Split `total` among rooms (weights jittered), each at least minRoom; drops rooms that do not fit. */
+function widths(names, total, rng, weights = names.map(() => 1)) {
+  const n = Math.max(1, Math.min(names.length, Math.floor(total / INTERIOR.minRoom)));
+  const kept = names.slice(0, n);
+  const w = weights.slice(0, n).map((x) => x * (0.85 + 0.3 * rng()));
+  const spare = total - n * INTERIOR.minRoom;
+  const sum = w.reduce((s, x) => s + x, 0);
+  return kept.map((name, i) => ({ name, w: n === 1 ? total : INTERIOR.minRoom + (spare * w[i]) / sum }));
+}
+
+/** Bands front to back, each {depth, rooms: [{name, w}], spine}, for a canonical A x B box. */
+function plan(kind, A, B, rng) {
+  const hall = INTERIOR.hall;
+  const min = INTERIOR.minRoom;
+  const single = (name, depth = B, spine = false) => ({ depth, rooms: [{ name, w: A }], spine });
+  if ((kind === 'bowling alley' || kind === 'cinema') && A >= 9 && B >= 12) {
+    // The Fast Lane has an arcade and grill, and the Grand 6 has a bar. Room geometry is original.
+    const front = Math.min(6, Math.max(4, B * 0.26));
+    if (kind === 'cinema') {
+      if (A < 18 || B < 28) return [single('cinema lobby', front), single('auditorium', B - front)];
+      const width = (A - 2.4) / 2;
+      return [single('cinema lobby', front), ...Array.from({ length: 3 }, (_, i) => ({
+        depth: (B - front) / 3, spine: false, rooms: [
+          { name: 'auditorium ' + (i * 2 + 1), w: width }, { name: 'cinema corridor', w: 2.4 },
+          { name: 'auditorium ' + (i * 2 + 2), w: width },
+        ],
+      }))];
+    }
+    return [{ depth: front, rooms: widths(A >= 32 ? ['arcade', 'sports grill', 'event hall'] : ['arcade', 'sports grill'], A, rng), spine: false }, single('lanes', B - front)];
+  }
+  if (A >= 11 && B >= 12 && (kind === 'grocery' || kind === 'recreation hall')) {
+    const front = B * 0.58;
+    const market = kind === 'grocery';
+    return [single(market ? 'market aisles' : 'gymnasium', front),
+      { depth: B - front, rooms: widths(market ? ['bakery and deli', 'floral department'] : ['fitness room', 'locker room'], A, rng), spine: false }];
+  }
+  if (VENUE_ROOMS.has(kind)) {
+    const [main, back] = VENUE_ROOMS.get(kind);
+    if (!back || B < 8) return [single(main)];
+    const rearDepth = Math.min(B * 0.32, 6);
+    return [single(main, B - rearDepth), single(back, rearDepth)];
+  }
+  const corridorPlan = (front, back, hallName, frontWeights, backWeights) => {
+    const avail = B - hall;
+    // Back rooms (bedrooms, bar) get at least 3.4 m when there is room, so a bed fits.
+    const backMin = Math.max(min, Math.min(3.4, avail - min));
+    const fd = clamp(avail * (0.42 + 0.12 * rng()), min, avail - backMin);
+    const frontRooms = widths(shuffle(front, rng), A, rng, frontWeights);
+    const backRooms = widths(back, A, rng, backWeights);
+    return [
+      { depth: fd, rooms: frontRooms, spine: false },
+      { depth: hall, rooms: [{ name: hallName, w: A }], spine: true },
+      { depth: B - fd - hall, rooms: shuffle(backRooms, rng), spine: false },
+    ];
+  };
+  const aligned = (front, back) => {
+    const fr = widths(front, A, rng);
+    const br = fr.map((r, i) => ({ name: back[i] ?? back[back.length - 1], w: r.w }));
+    const fd = clamp(B * (0.45 + 0.1 * rng()), min, B - min);
+    return [{ depth: fd, rooms: fr, spine: false }, { depth: B - fd, rooms: br, spine: false }];
+  };
+  switch (kind) {
+    case 'garage':
+    case 'shed':
+      return [single(kind)];
+    case 'apartments':
+      return [single('flat')]; // replaced by the corridor band in layoutFor when it fits
+    case 'commercial':
+    case 'industrial': {
+      const floor = kind === 'commercial' ? 'shop floor' : 'open floor';
+      if (B < min + 3) return [single(floor)];
+      const back = clamp(B * 0.3, min, 6);
+      return [single(floor, B - back), single('back room', back)];
+    }
+    case 'clubhouse':
+      if (B >= 2 * min + hall && A >= 2 * min) return corridorPlan(['pro shop', 'dining room'], ['bar', 'locker room'], 'hall', [1, 1.4], [1, 1]);
+      if (B >= 2 * min && A >= 2 * min) return aligned(['pro shop', 'dining room'], ['bar', 'locker room']);
+      return [{ depth: B, rooms: widths(['pro shop', 'dining room', 'bar', 'locker room'], A, rng), spine: false }];
+    case 'house':
+      if (B >= 2 * min + hall && A >= 2 * min) {
+        const back = A >= 10 ? ['bedroom', 'bathroom', 'bedroom'] : ['bedroom', 'bathroom'];
+        return corridorPlan(['living room', 'kitchen'], back, 'hall', [1.3, 1], back.map((n) => (n === 'bathroom' ? 0.6 : 1)));
+      }
+      if (B >= 2 * min && A >= 2 * min) return aligned(['living room', 'kitchen'], ['bedroom', 'bathroom']);
+      return [{ depth: B, rooms: widths(['living room', 'kitchen', 'bedroom', 'bathroom'], A, rng), spine: false }];
+    default: { // civic, and anything else large
+      if (B < min + 3) return [single('lobby')];
+      const lobby = clamp(B * 0.4, 2.8, 6);
+      const n = clamp(Math.floor(A / 3.2), 1, 6);
+      return [single('lobby', lobby, true), { depth: B - lobby, rooms: widths(Array(n).fill('office'), A, rng), spine: false }];
+    }
+  }
+}
+
+const rectsOverlap = (a, b, m = 0) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + m && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + m;
+
+/** Split a wall line into segments around door gaps. */
+function wallLine(out, horizontal, fixed, from, to, gaps) {
+  const cuts = gaps.map((c) => [c - INTERIOR.door / 2, c + INTERIOR.door / 2]).sort((a, b) => a[0] - b[0]);
+  let at = from;
+  const push = (a, b) => {
+    if (b - a < 0.05) return;
+    out.push(horizontal ? [a, fixed, b, fixed] : [fixed, a, fixed, b]);
+  };
+  for (const [a, b] of cuts) {
+    push(at, Math.max(at, a));
+    at = Math.max(at, b);
+  }
+  push(at, to);
+}
+
+/** Canonical layout: front wall at z = -B/2 with the exit at x = doorX. */
+function canonical(kind, A, B, doorX, rng) {
+  const rooms = [];
+  const doors = [];
+  const walls = [];
+  let bands;
+  let exitX = doorX;
+  const corridorFits = kind === 'apartments' && A >= 2 * INTERIOR.minRoom + 1.6 + 1.6;
+  if (corridorFits) {
+    const cx = clamp(doorX, -A / 2 + INTERIOR.minRoom + 0.8, A / 2 - INTERIOR.minRoom - 0.8);
+    bands = [{ depth: B, spine: false, rooms: [{ name: 'flat', w: cx - 0.8 + A / 2 }, { name: 'corridor', w: 1.6 }, { name: 'flat', w: A / 2 - cx - 0.8 }] }];
+    exitX = cx;
+  } else {
+    bands = plan(kind, A, B, rng);
+  }
+  // Rooms.
+  let z0 = -B / 2;
+  for (const band of bands) {
+    band.z0 = z0;
+    band.z1 = z0 + band.depth;
+    let x0 = -A / 2;
+    band.rects = band.rooms.map((r) => {
+      const rect = { x: x0 + r.w / 2, z: z0 + band.depth / 2, w: r.w, d: band.depth, name: r.name, x0, x1: x0 + r.w };
+      x0 += r.w;
+      rooms.push(rect);
+      return rect;
+    });
+    band.rects[band.rects.length - 1].x1 = A / 2;
+    z0 = band.z1;
+  }
+  bands[bands.length - 1].z1 = B / 2;
+  // Exit door on the front wall, inside one front room and clear of its side walls.
+  const frontRoom = bands[0].rects.find((r) => exitX >= r.x0 && exitX <= r.x1) ?? bands[0].rects[0];
+  exitX = clamp(exitX, frontRoom.x0 + 0.9, frontRoom.x1 - 0.9);
+  if (frontRoom.x1 - frontRoom.x0 < 1.8) exitX = (frontRoom.x0 + frontRoom.x1) / 2;
+  doors.push({ x: exitX, z: -B / 2, h: true, exit: true });
+  // Doors between bands.
+  const boundaryGaps = bands.map(() => []);
+  for (let i = 0; i + 1 < bands.length; i++) {
+    const lower = bands[i];
+    const upper = bands[i + 1];
+    const zb = lower.z1;
+    const add = (x) => { doors.push({ x, z: zb, h: true, exit: false }); boundaryGaps[i].push(x); };
+    // Doors onto a spine sit near one end of the room, leaving the rest of the wall for furniture.
+    const nearEnd = (r) => (r.x1 - r.x0 < 3.2 ? (r.x0 + r.x1) / 2 : rng() < 0.5 ? r.x0 + 1.0 : r.x1 - 1.0);
+    if (kind === 'cinema' && upper.rects.some(r => r.name === 'cinema corridor')) add(0);
+    else if (upper.spine) for (const r of lower.rects) add(nearEnd(r));
+    else if (lower.spine) for (const r of upper.rects) add(nearEnd(r));
+    else {
+      let best = null;
+      for (const a of lower.rects) for (const b of upper.rects) {
+        const o0 = Math.max(a.x0, b.x0);
+        const o1 = Math.min(a.x1, b.x1);
+        if (!best || o1 - o0 > best[1] - best[0]) best = [o0, o1];
+      }
+      if (best && best[1] - best[0] >= 1.8) add(best[0] + 0.9 + rng() * (best[1] - best[0] - 1.8));
+    }
+  }
+  // Doors between neighbours in bands without a spine beside them; vertical walls.
+  for (let i = 0; i < bands.length; i++) {
+    const band = bands[i];
+    const besideSpine = band.spine || bands[i - 1]?.spine || bands[i + 1]?.spine;
+    for (let k = 0; k + 1 < band.rects.length; k++) {
+      const xb = band.rects[k].x1;
+      const gaps = [];
+      if (!besideSpine) {
+        const zc = (band.z0 + band.z1) / 2;
+        doors.push({ x: xb, z: zc, h: false, exit: false });
+        gaps.push(zc);
+      }
+      wallLine(walls, false, xb, band.z0, band.z1, gaps);
+    }
+  }
+  // Horizontal walls: front (exit gap), band boundaries, back; outer sides.
+  wallLine(walls, true, -B / 2, -A / 2, A / 2, [exitX]);
+  for (let i = 0; i + 1 < bands.length; i++) wallLine(walls, true, bands[i].z1, -A / 2, A / 2, boundaryGaps[i]);
+  wallLine(walls, true, B / 2, -A / 2, A / 2, []);
+  wallLine(walls, false, -A / 2, -B / 2, B / 2, []);
+  wallLine(walls, false, A / 2, -B / 2, B / 2, []);
+  return { rooms, doors, walls, exitX };
+}
+
+/** Parking space for garages and sheds: a car-sized clear rectangle against the front wall. */
+function parkingFor(A, B, exitX) {
+  const car = [2.2, 4.6];
+  if (B >= car[1] + 0.7 && A >= car[0] + 0.2) {
+    const x = clamp(exitX, -A / 2 + car[0] / 2 + 0.1, A / 2 - car[0] / 2 - 0.1);
+    return { x, z: -B / 2 + 0.1 + car[1] / 2, w: car[0], d: car[1] };
+  }
+  if (A >= car[1] + 0.2 && B >= car[0] + 0.7) {
+    const x = clamp(exitX, -A / 2 + car[1] / 2 + 0.1, A / 2 - car[1] / 2 - 0.1);
+    return { x, z: -B / 2 + 0.1 + car[0] / 2, w: car[1], d: car[0] };
+  }
+  return null;
+}
+
+/** Place furniture against room walls (and tables across a dining room), avoiding doors. */
+function furnish(rooms, doors, parking, rng) {
+  const props = [];
+  const keepOut = doors.map((d) => (d.h ? { x: d.x, z: d.z, w: 2.3, d: 2.5 } : { x: d.x, z: d.z, w: 2.5, d: 2.3 }));
+  const exit = doors.find((d) => d.exit);
+  const margin = INTERIOR.avatarRadius + 0.06;
+  // The player spawns 0.8 m in and needs space to take the first step into the room.
+  keepOut.push({ x: exit.x, z: exit.z + INTERIOR.entryInset + INTERIOR.entryWalk / 2,
+    w: 2 * margin, d: INTERIOR.entryWalk + 2 * margin });
+  if (parking) keepOut.push(parking);
+  const free = (r) => !keepOut.some((k) => rectsOverlap(r, k)) && !props.some((p) => rectsOverlap(r, p, 0.15));
+  const gap = INTERIOR.wall / 2 + 0.03;
+  for (const room of rooms) {
+    if (room.name.startsWith('auditorium') || room.name === 'lanes') {
+      // Both venues face the far wall. Keep a central aisle and the entrance free.
+      const far = room.z + room.d / 2 - gap;
+      const place = (kind, x, z, w, d, h, rot = 0) => {
+        const prop = { kind, x, z, w, d, h, rot };
+        if (free(prop)) props.push(prop);
+      };
+      if (room.name.startsWith('auditorium')) {
+        place('screen', room.x, far - 0.15, Math.min(12, room.w - 0.8), 0.3, 2.5);
+        const width = Math.min(4.3, room.w / 2 - 1.5);
+        if (width > 1.3) {
+          for (let z = far - 3.2; z >= room.z - room.d / 2 + 2; z -= 1.7) {
+            for (const side of [-1, 1]) place('seat-row', room.x + side * (1 + width / 2), z, width, 0.75, 0.98, Math.PI);
+          }
+        }
+      } else {
+        const n = Math.min(24, Math.floor((room.w - 2.2) / 1.55));
+        const length = Math.min(16, room.d - 3);
+        if (length > 3) {
+          for (let j = 0; j < n; j++) place('bowling-lane', room.x + (j - (n - 1) / 2) * 1.55, far - length / 2, 1.38, length, 0.35);
+        }
+      }
+    }
+    if (room.name === 'dining room') {
+      for (let x = room.x0 + 1.9; x <= room.x1 - 1.9; x += 2.6) {
+        for (let z = room.z - room.d / 2 + 1.9; z <= room.z + room.d / 2 - 1.9; z += 2.6) {
+          const t = { kind: 'table', x, z, w: 1.0, d: 1.0, h: 0.75, rot: 0 };
+          if (free(t) && props.filter((p) => p.kind === 'table').length < 8) props.push(t);
+        }
+      }
+    }
+    for (const [kind, len, depth, h] of FURNITURE[room.name] ?? []) {
+      const x0 = room.x - room.w / 2;
+      const x1 = room.x + room.w / 2;
+      const z0 = room.z - room.d / 2;
+      const z1 = room.z + room.d / 2;
+      // Back wall first, then the sides, then the front, from a random start along each.
+      const walls = [
+        { horizontal: true, at: z1 - gap - depth / 2, from: x0, to: x1, rot: 0 },
+        ...shuffle([
+          { horizontal: false, at: x0 + gap + depth / 2, from: z0, to: z1, rot: Math.PI / 2 },
+          { horizontal: false, at: x1 - gap - depth / 2, from: z0, to: z1, rot: -Math.PI / 2 },
+        ], rng),
+        { horizontal: true, at: z0 + gap + depth / 2, from: x0, to: x1, rot: Math.PI },
+      ];
+      let placed = null;
+      for (const wall of walls) {
+        const lo = wall.from + gap + len / 2;
+        const hi = wall.to - gap - len / 2;
+        if (hi < lo) continue;
+        const steps = Math.floor((hi - lo) / 0.3) + 1;
+        const start = Math.floor(rng() * steps);
+        for (let s = 0; s < steps && !placed; s++) {
+          const c = lo + ((start + s) % steps) * 0.3;
+          const p = wall.horizontal
+            ? { kind, x: c, z: wall.at, w: len, d: depth, h, rot: wall.rot }
+            : { kind, x: wall.at, z: c, w: depth, d: len, h, rot: wall.rot };
+          if (free(p)) placed = p;
+        }
+        if (placed) break;
+      }
+      if (placed) props.push(placed);
+    }
+  }
+  return props;
+}
+
+function rotatePoint(k, x, z) {
+  switch (k & 3) {
+    case 1: return [-z, x];
+    case 2: return [-x, -z];
+    case 3: return [z, -x];
+    default: return [x, z];
+  }
+}
+
+function rotateRect(k, r) {
+  const [x, z] = rotatePoint(k, r.x, r.z);
+  return k & 1 ? { ...r, x, z, w: r.d, d: r.w } : { ...r, x, z };
+}
+
+const segDist = (x, z, [ax, az, bx, bz]) => {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const t = l2 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+};
+
+/**
+ * The walking environment of an interior, in its local frame, compatible with avatar.js's Env:
+ * {floorAt, blocked(x, z, radius), waterAt, inBounds}. The floor is flat at 0; walls, props and
+ * everything outside the interior box are solid; there is no water. Leaving is a trigger at the
+ * exit door (see atExit), not a walk through the wall.
+ * @param {object} layout from layoutFor
+ * @returns {{floorAt: Function, blocked: Function, waterAt: Function, inBounds: Function}}
+ */
+export function interiorEnv(layout) {
+  const [W, D] = layout.size;
+  const half = INTERIOR.wall / 2;
+  const inBounds = (x, z) => finite(x, z) && Math.abs(x) <= W / 2 && Math.abs(z) <= D / 2;
+  return {
+    floorAt: () => 0,
+    waterAt: () => null,
+    inBounds,
+    blocked(x, z, radius = INTERIOR.avatarRadius) {
+      if (!inBounds(x, z)) return true;
+      for (const w of layout.walls) if (segDist(x, z, w) < radius + half) return true;
+      for (const p of layout.props) {
+        const dx = Math.max(0, Math.abs(x - p.x) - p.w / 2);
+        const dz = Math.max(0, Math.abs(z - p.z) - p.d / 2);
+        if (Math.hypot(dx, dz) < radius) return true;
+      }
+      return false;
+    },
+  };
+}
+
+/** Rooms and exit all reachable on a 0.25 m grid from the entry with the avatar's radius? */
+function reachable(layout) {
+  const env = interiorEnv(layout);
+  const [W, D] = layout.size;
+  const step = 0.25;
+  const nx = Math.ceil(W / step) + 2;
+  const nz = Math.ceil(D / step) + 2;
+  const [ex, ez] = layout.entry;
+  const si = Math.ceil((ex + W / 2) / step);
+  const sj = Math.ceil((ez + D / 2) / step);
+  const x0 = ex - si * step;
+  const z0 = ez - sj * step;
+  const seen = new Uint8Array(nx * nz);
+  if (env.blocked(ex, ez, INTERIOR.avatarRadius)) return false;
+  const roomsLeft = new Set(layout.rooms.map((_, i) => i));
+  const exit = layout.doors.find((d) => d.exit);
+  let exitOk = false;
+  const queue = [sj * nx + si];
+  seen[queue[0]] = 1;
+  while (queue.length) {
+    const k = queue.pop();
+    const i = k % nx;
+    const j = (k - i) / nx;
+    const x = x0 + i * step;
+    const z = z0 + j * step;
+    if (!exitOk && Math.hypot(x - exit.x, z - exit.z) < 1.0) exitOk = true;
+    for (const r of roomsLeft) {
+      const room = layout.rooms[r];
+      if (Math.abs(x - room.x) < room.w / 2 && Math.abs(z - room.z) < room.d / 2) roomsLeft.delete(r);
+    }
+    if (exitOk && roomsLeft.size === 0) return true;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di;
+      const b = j + dj;
+      if (a < 0 || b < 0 || a >= nx || b >= nz || seen[b * nx + a]) continue;
+      if (env.blocked(x + di * step / 2, z + dj * step / 2, INTERIOR.avatarRadius)) continue;
+      seen[b * nx + a] = 1;
+      if (!env.blocked(x0 + a * step, z0 + b * step, INTERIOR.avatarRadius)) queue.push(b * nx + a);
+    }
+  }
+  return false;
+}
+
+function interiorKind(building) {
+  const kind = building?.kind;
+  if (['house', 'garage', 'shed', 'apartments', 'commercial', 'industrial', 'civic', 'clubhouse'].includes(kind)) return kind;
+  if (CLOSED_KINDS.has(kind)) return 'civic';
+  return 'house';
+}
+
+/**
+ * The interior of a building, deterministic for (building, seed). Kinds: house (living room,
+ * kitchen, hall, one or two bedrooms, bathroom), garage and shed (one room, shelves and a
+ * car-sized `parking` space), apartments (two flats off a corridor), commercial and industrial
+ * (shop floor or open floor with a counter, back room), civic (lobby and offices), clubhouse
+ * (pro shop, dining room, bar, locker room; noWeapons). Everything is in the local frame (see
+ * the file header): rooms are rectangles {x, z (centre), w (along X), d (along Z), name} tiling
+ * the interior box; walls are segments [x1, z1, x2, z2] with door gaps INTERIOR.door wide;
+ * doors are {x, z, heading (the crossing direction; into the building for the exit), width,
+ * exit}; props are boxes {kind, x, z, w, d, h, rot} with w along X and d along Z (rot is the
+ * way their front faces). The exit door is on the wall facing the building's real door
+ * (building.door) or, without one, its longest side. entry is [x, z, heading] just inside the
+ * exit; frame {origin: [x, z], angle} maps local to world (see localToWorld).
+ * @param {{id?, poly: number[][], height?: number, kind?: string, door?: number[], style?: {form?: string}}} building
+ * @param {number} seed
+ * @returns {object} layout
+ */
+export function layoutFor(building, seed) {
+  const f = orientedBox(building.poly);
+  const kind = interiorKind(building);
+  const rng = rngFor(seed, building.id);
+  const limit = building.venue === 'bowling alley' ? [46, 32] : building.venue === 'cinema' ? [54, 40] : INTERIOR.maxSize;
+  const W = clamp(f.L - 2 * INTERIOR.inset, INTERIOR.minRoom, limit[0]);
+  const D = clamp(f.D - 2 * INTERIOR.inset, INTERIOR.minRoom, limit[1]);
+  const { side, along } = doorSide(building, f);
+  const k = SIDES[side];
+  const A = k & 1 ? D : W;
+  const B = k & 1 ? W : D;
+  const doorX = clamp(k < 2 ? along : -along, -A / 2, A / 2);
+  const venue = VENUE_ROOMS.has(building.venue) ? building.venue : null;
+  const c = canonical(venue ?? kind, A, B, doorX, rng);
+  const parking = kind === 'garage' || kind === 'shed' ? parkingFor(A, B, c.exitX) : null;
+  const props = furnish(c.rooms, c.doors, parking, rng);
+  const quarter = (k * Math.PI) / 2;
+  const [ex, ez] = rotatePoint(k, c.exitX, -B / 2 + INTERIOR.entryInset);
+  const layout = {
+    id: building.id ?? null,
+    kind,
+    venue,
+    houseForm: kind === 'house' ? building.style?.form ?? null : null,
+    size: [W, D],
+    height: clamp(Number.isFinite(building.height) ? building.height : 3, 2.6, BIG_KINDS.has(kind) ? 4.5 : 3),
+    rooms: c.rooms.map((r) => rotateRect(k, { x: r.x, z: r.z, w: r.w, d: r.d, name: r.name })),
+    walls: c.walls.map(([x1, z1, x2, z2]) => [...rotatePoint(k, x1, z1), ...rotatePoint(k, x2, z2)]),
+    doors: c.doors.map((d) => {
+      const [x, z] = rotatePoint(k, d.x, d.z);
+      return { x, z, heading: wrap((d.h ? Math.PI : Math.PI / 2) + quarter), width: INTERIOR.door, exit: d.exit };
+    }),
+    props: props.map((p) => ({ ...rotateRect(k, p), rot: wrap(p.rot + quarter) })),
+    noWeapons: kind === 'clubhouse',
+    entry: [ex, ez, wrap(Math.PI + quarter)],
+    parking: parking ? rotateRect(k, parking) : null,
+    frame: { origin: [f.cx, f.cz], angle: f.angle },
+  };
+  // Guarantee: every room and the exit can be walked to. When furniture blocks a way through,
+  // put it back piece by piece and leave out only the pieces that block.
+  if (!reachable(layout)) {
+    const all = layout.props;
+    layout.props = [];
+    for (const p of all) {
+      layout.props.push(p);
+      if (!reachable(layout)) layout.props.pop();
+    }
+  }
+  return layout;
+}
+
+/**
+ * Map a point in an interior's local frame to world X/Z (for placing the interior's view).
+ * @param {object} layout @param {number} x @param {number} z @returns {[number, number]}
+ */
+export function localToWorld(layout, x, z) {
+  const { origin: [cx, cz], angle } = layout.frame;
+  return toWorld({ cx, cz, angle }, x, z);
+}
+
+/**
+ * Is a local point close enough to the exit door to leave (a trigger, so a blocked doorway can
+ * never trap anyone)?
+ * @param {object} layout @param {number} x @param {number} z @returns {boolean}
+ */
+export function atExit(layout, x, z) {
+  const exit = layout.doors.find((d) => d.exit);
+  return !!exit && finite(x, z) && Math.hypot(x - exit.x, z - exit.z) <= INTERIOR.exitReach;
+}
+
+/**
+ * May a player go into this building? Protected facilities and malformed or undersized
+ * footprints are closed. A safe-zone buffer may cover nearby homes; the mapped building kind
+ * still determines residential entry, while the outdoor zone continues to govern combat.
+ * @param {object} world World (safeZoneAt)
+ * @param {{poly: number[][], kind?: string, door?: number[], closed?: boolean}} building
+ * @returns {boolean}
+ */
+export function canEnter(world, building) {
+  if (!building || !validPoly(building.poly)) return false;
+  if (building.closed === true || CLOSED_KINDS.has(building.kind)) return false;
+  if (polyArea(building.poly) < INTERIOR.minArea) return false;
+  if (RESIDENTIAL_KINDS.has(building.kind)) return true;
+  const points = [centroid(building.poly), ...building.poly];
+  if (validDoor(building.door)) points.push(building.door);
+  return points.every(([x, z]) => world.safeZoneAt(x, z) == null);
+}
+
+/**
+ * Where a player stands on leaving: [x, z, heading] just outside the real door, facing away from
+ * the building (building.door with its heading reversed), or without a door 0.6 m outside the
+ * middle of the oriented box's side nearest the longest wall.
+ * @param {{poly: number[][], door?: number[]}} building
+ * @returns {[number, number, number]}
+ */
+export function exitPoint(building) {
+  if (validDoor(building.door)) return [building.door[0], building.door[1], wrap(building.door[2] + Math.PI)];
+  const f = orientedBox(building.poly);
+  const { side, along } = doorSide(building, f);
+  const [ox, oz] = OUTWARD[side];
+  const half = ox !== 0 ? f.L / 2 : f.D / 2;
+  const lim = (ox !== 0 ? f.D : f.L) / 2;
+  const a = clamp(along, -lim, lim);
+  const lx = ox !== 0 ? ox * (half + 0.6) : a;
+  const lz = oz !== 0 ? oz * (half + 0.6) : a;
+  const [x, z] = toWorld(f, lx, lz);
+  return [x, z, wrap(Math.atan2(ox, -oz) + f.angle)];
+}
+
+const APPROACH_ANGLES = [0, Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3,
+  Math.PI / 2, -Math.PI / 2, 2 * Math.PI / 3, -2 * Math.PI / 3, 5 * Math.PI / 6, -5 * Math.PI / 6, Math.PI];
+const APPROACH_DISTANCES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 4, 5, 6, 8];
+
+/** A dry, body-clear exterior position near the mapped door, facing away from the building. */
+export function exteriorAccess(building, env, occupied = () => false) {
+  if (!building || !validPoly(building.poly)) return null;
+  const original = exitPoint(building);
+  const [x, z, heading] = original;
+  const clear = (px, pz) => !env.blocked(px, pz, AVATAR.radius + 0.08)
+    && !env.waterAt(px, pz) && !occupied(px, pz);
+  if (clear(x, z)) return original;
+  for (const dist of APPROACH_DISTANCES) {
+    for (const angle of APPROACH_ANGLES) {
+      const px = x + Math.sin(heading + angle) * dist;
+      const pz = z - Math.cos(heading + angle) * dist;
+      if (clear(px, pz)) return [px, pz, heading];
+    }
+  }
+  return null;
+}

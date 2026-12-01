@@ -1,0 +1,224 @@
+// On-screen controls for phones and tablets in free roam: a left virtual stick, context buttons
+// on the right (jump, run, interact on foot; gas, brake, handbrake and get out when driving), combat buttons
+// (fire, aim, reload, weapon) beside them and a pause button.
+// Looking around is a drag on the 3D view (Input.takeDrag). Plain DOM; no game logic.
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function setLabel(button, label) {
+  if (button.textContent === label) return;
+  button.textContent = label;
+  button.setAttribute('aria-label', label);
+}
+
+export class TouchControls {
+  /** @param {HTMLElement} root container (the free-roam HUD) */
+  constructor(root) {
+    this.stick = { x: 0, y: 0 };
+    this.steerOnly = false;
+    this.held = new Set();
+    this.pressed = new Set();
+    this.box = el('div', 'tc');
+    this.base = el('div', 'tc-stick');
+    this.nub = el('div', 'tc-nub');
+    this.base.append(this.nub);
+    this.buttons = {};
+    const pad = this.pad = el('div', 'tc-pad');
+    this.combat = el('div', 'tc-combat');
+    const add = (name, label, hold, parent = pad, toggle = false) => {
+      const b = el('button', `tc-btn tc-${name}`, label);
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      const down = (e) => {
+        e.preventDefault();
+        try { b.setPointerCapture?.(e.pointerId); } catch { /* not a live pointer */ }
+        if (toggle) {
+          // Aim is a toggle on touch: one thumb looks and the other fires.
+          const on = !this.held.has(name);
+          if (on) this.held.add(name); else this.held.delete(name);
+          b.classList.toggle('on', on);
+          this.pressed.add(name);
+          return;
+        }
+        b.classList.add('on');
+        if (hold) this.held.add(name);
+        this.pressed.add(name);
+      };
+      const up = (e) => {
+        e.preventDefault();
+        if (toggle) return;
+        b.classList.remove('on');
+        this.held.delete(name);
+      };
+      b.addEventListener('pointerdown', down);
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      this.buttons[name] = b;
+      parent.append(b);
+      return b;
+    };
+    add('interact', 'Use', false);
+    add('jump', 'Jump', true);
+    add('run', 'Run', true);
+    add('gas', 'Gas', true);
+    add('brake', 'Brake / Reverse', true);
+    add('handbrake', 'Handbrake', true);
+    add('fire', 'Punch', true, this.combat);
+    add('aim', 'Aim', false, this.combat, true);
+    add('reload', 'Reload', false, this.combat);
+    add('weapon', 'Weapon', false, this.combat);
+    this.buttons.weapon.setAttribute('aria-label', 'Next weapon');
+    this.pauseBtn = el('button', 'tc-pause', 'II');
+    this.pauseBtn.type = 'button';
+    this.pauseBtn.setAttribute('aria-label', 'Pause');
+    this.pauseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pressed.add('pause'); });
+    this.box.append(this.base, pad, this.combat, this.pauseBtn);
+    injectStyle();
+    root.append(this.box);
+    this.bindStick();
+    this.setMode('foot', null);
+  }
+
+  bindStick() {
+    let id = null;
+    let cx = 0;
+    let cy = 0;
+    const R = 46;
+    this.resetStick = () => {
+      const pointer = id;
+      id = null;
+      this.stick = { x: 0, y: 0 };
+      this.nub.style.transform = '';
+      if (pointer != null && this.base.hasPointerCapture?.(pointer)) this.base.releasePointerCapture(pointer);
+    };
+    const move = (e) => {
+      let x = (e.clientX - cx) / R;
+      let y = this.steerOnly ? 0 : (e.clientY - cy) / R;
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      this.stick = { x, y };
+      this.nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
+    };
+    this.base.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      id = e.pointerId;
+      try { this.base.setPointerCapture?.(id); } catch { /* not a live pointer */ }
+      const b = this.base.getBoundingClientRect();
+      cx = b.left + b.width / 2;
+      cy = b.top + b.height / 2;
+      move(e);
+    });
+    this.base.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const up = (e) => {
+      if (e.pointerId !== id) return;
+      this.resetStick();
+    };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) this.base.addEventListener(ev, up);
+  }
+
+  set visible(v) { this.box.hidden = !v; }
+
+  /**
+   * Show the buttons that make sense now.
+   * @param {string} mode player mode
+   * @param {string|null} prompt the interact prompt, or null when there is nothing to use
+   * @param {string|null} vehicleKind 'heli' relabels gas / brake as up / down
+   */
+  setMode(mode, prompt, vehicleKind = null) {
+    const show = (name, on) => {
+      const button = this.buttons[name];
+      if (button.hidden === !on) return;
+      button.hidden = !on;
+      if (!on) {
+        this.held.delete(name);
+        this.pressed.delete(name);
+        button.classList.remove('on');
+      }
+    };
+    const inVehicle = mode === 'vehicle';
+    const heli = vehicleKind === 'heli';
+    const steerOnly = inVehicle && !heli;
+    const handbrake = steerOnly && vehicleKind !== 'cart';
+    if (steerOnly !== this.steerOnly) {
+      this.steerOnly = steerOnly;
+      this.stick = { x: 0, y: 0 };
+      this.nub.style.transform = '';
+    }
+    this.pad.classList.toggle('tc-road-car', handbrake);
+    show('jump', mode === 'foot' || mode === 'interior');
+    show('run', mode === 'foot' || mode === 'interior');
+    show('gas', inVehicle);
+    show('brake', inVehicle);
+    show('handbrake', handbrake);
+    show('interact', !!prompt);
+    if (prompt) setLabel(this.buttons.interact, prompt);
+    setLabel(this.buttons.gas, heli ? 'Up' : 'Gas');
+    setLabel(this.buttons.brake, heli ? 'Down' : 'Brake / Reverse');
+    this.base.hidden = mode === 'down' || mode === 'golf';
+  }
+
+  /**
+   * Combat buttons: fire whenever fighting is possible (it punches with fists), aim, reload and
+   * weapon only with a gun. `label` is the fire button's text.
+   * @param {{show: boolean, guns: boolean, label?: string, aiming?: boolean}} c
+   */
+  setCombat({ show, guns, label = 'Fire', aiming = false }) {
+    const b = this.buttons;
+    b.fire.hidden = !show;
+    b.aim.hidden = !show || !guns;
+    b.reload.hidden = !show || !guns;
+    b.weapon.hidden = !guns;
+    this.combat.hidden = !show && !guns;
+    setLabel(b.fire, label);
+    if (!show && this.held.has('aim')) { this.held.delete('aim'); b.aim.classList.remove('on'); }
+    else if (aiming !== this.held.has('aim')) b.aim.classList.toggle('on', this.held.has('aim'));
+  }
+
+  /** This frame's touch state for roam-core intentFrom; clears the presses. */
+  take() {
+    const out = { stick: { ...this.stick }, held: new Set(this.held), pressed: this.pressed, look: { dx: 0, dy: 0 } };
+    this.pressed = new Set();
+    return out;
+  }
+
+  /** Let go of everything (pause, mode changes). */
+  release() {
+    this.resetStick();
+    this.held.clear();
+    this.buttons.aim?.classList.remove('on');
+    this.pressed.clear();
+    for (const b of Object.values(this.buttons)) b.classList.remove('on');
+  }
+}
+
+let styled = false;
+/** Additional touch layouts for driving and combat. */
+function injectStyle() {
+  if (styled || typeof document === 'undefined') return;
+  styled = true;
+  const st = document.createElement('style');
+  st.textContent = `
+.tc-pad.tc-road-car .tc-interact { grid-column: 1; grid-row: 1; font-size: 12px; padding: 0 5px; }
+.tc-pad.tc-road-car .tc-handbrake { grid-column: 2; grid-row: 1; align-self: end; height: 48px; border-radius: 24px; font-size: 11px; }
+.tc-pad.tc-road-car .tc-gas { grid-column: 1; grid-row: 2; }
+.tc-pad.tc-road-car .tc-brake { grid-column: 2; grid-row: 2; }
+.tc-combat { position: absolute; right: calc(174px + var(--safe-r, 0px)); bottom: calc(24px + var(--safe-b, 0px)); display: grid;
+  grid-template-columns: repeat(2, 56px); grid-auto-rows: 56px; gap: 8px; pointer-events: none; }
+.tc-combat > * { pointer-events: auto; }
+.tc-combat .tc-btn { font-size: 12px; }
+.tc-fire { grid-column: span 2; border-radius: 28px; background: rgba(240, 168, 64, .62); color: #120d05; font-size: 14px; }
+.tc-aim.on { background: rgba(120, 200, 255, .55); }
+.tc-reload, .tc-weapon { font-size: 11px; }
+@media (orientation: portrait) {
+  .tc-combat { right: calc(18px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .tc-combat { right: calc(150px + var(--safe-r, 0px)); bottom: calc(12px + var(--safe-b, 0px)); grid-template-columns: repeat(2, 50px); grid-auto-rows: 50px; }
+}`;
+  document.head.append(st);
+}

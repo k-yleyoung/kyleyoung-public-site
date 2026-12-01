@@ -1,0 +1,63 @@
+CTA / CHILLICOTHE — geographic data sources
+
+The derived geographic database is offered under the Open Database License 1.0.
+The map download contains both course datasets, elevation, collision and vegetation
+grids, imagery tiles, and the civic map overlay. Metro coordinates are metres in
+UTM zone 15N relative to E452450, N4406715, X east and Z south. course.json
+documents the grids, scale factors and tile layout. Original game code and artwork
+are separate. Raster imagery retains the source terms below.
+
+Map geometry, streets and features © OpenStreetMap contributors, ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Buildings and places © Overture Maps Foundation and contributors, release
+2026-11-18.0. Local features were selected, reprojected, simplified and
+combined with elevation and imagery. Building sources include OpenStreetMap,
+Microsoft Building Footprints, Google Open Buildings and Esri Community Maps
+as applicable in the source release. See the theme-specific contributor list.
+https://docs.overturemaps.org/attribution/
+
+Places credits include Meta, Microsoft, PinMeTo, Krick, RenderSEO, DAC,
+BrightQuery, Birdeye, Uberall, OpenTravel Alliance (CDLA Permissive 2.0),
+AllThePlaces (CC0 1.0) and Foursquare OS Places as applicable. Foursquare
+data was transformed into Overture's schema, then filtered to the game area
+and converted to game labels and categories. Copyright 2024–2026 Foursquare
+Labs, Inc. All rights reserved. Apache 2.0. See Foursquare-NOTICE.txt.
+https://opensource.foursquare.com/places-notice-txt/
+
+USGS 3D Elevation Program and Missouri FEMA NRCS 2020 D20 lidar supplied
+ground elevation, roof heights and tree measurements. Elevations were
+reprojected, resampled and quantized for gameplay.
+https://www.usgs.gov/3d-elevation-program
+
+USDA Farm Service Agency National Agriculture Imagery Program, Missouri.
+Aerial photographs were resampled and tiled. Missouri Spatial Data Information
+Service, 2023 northern Missouri 6-inch orthophotography (CC BY 4.0), was
+resampled for the playable map, surface classifications and roof/ground colours.
+https://msdis.missouri.edu/web-services/
+https://msdis-archive.missouri.edu/archive/Missouri_Imagery/naip2024/
+https://creativecommons.org/licenses/by/4.0/
+
+FEMA / Oak Ridge National Laboratory USA Structures footprints (CC BY 4.0)
+were checked against aerial imagery and converted to playable building outlines.
+https://gis-fema.hub.arcgis.com/pages/usa-structures
+
+Missouri Department of Transportation public traffic counts and intersection
+inventory were spatially matched to the game streets.
+https://www.modot.org/traffic-volume-maps
+
+USGS 3D Hydrography Program and U.S. Fish & Wildlife Service National
+Wetlands Inventory supplied cross-checks for mapped ponds.
+https://www.usgs.gov/3d-hydrography-program
+https://www.fws.gov/program/national-wetlands-inventory
+
+North Washington and southern neighborhood surveys also used street-level
+observations from Mapillary contributors. The 2017 reference images are by
+jbthemilker (CC BY-SA 4.0). Derived geographic observations are offered under
+ODbL 1.0 with this map.
+https://www.mapillary.com/app/?pKey=892544061478145
+https://creativecommons.org/licenses/by-sa/4.0/
+https://opendatacommons.org/licenses/odbl/1-0/
+
+An owner supplied exterior reference photographs for one custom house model.

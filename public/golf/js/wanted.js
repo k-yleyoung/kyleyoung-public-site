@@ -1,0 +1,735 @@
+// Heat (how much the police want a player) and the police response.
+// Pure module: no DOM, no three.js, no clock; randomness only through a passed-in rng.
+// Police cars come from an injected vehicle API (vehicle.js: newVehicle, vehicleStep) so this
+// module never imports it directly.
+
+/**
+ * Heat tuning. events: points each event adds; levels: the heat at which levels 1, 2 and 3
+ * start; max: heat cap; grace: seconds out of sight (and without new events) before heat decays;
+ * decay: points per second after the grace. Two witnessed shots reach level 1; a kill is
+ * level 1, two kills level 2, three level 3.
+ */
+export const HEAT = Object.freeze({
+  events: Object.freeze({ shot: 4, hitCar: 6, theft: 10, hitPed: 12, robbery: 18, kill: 30, register: 35 }),
+  levels: Object.freeze([8, 35, 70]),
+  max: 100,
+  grace: 10,
+  decay: 2.5,
+});
+
+/** Police tuning (metres, seconds, m/s). */
+export const POLICE = Object.freeze({
+  max: 5, // units in the world at once
+  perLevel: Object.freeze([0, 1, 2, 3]),
+  spawnMin: 150,
+  spawnMax: 300,
+  spawnEvery: 1, // seconds between spawns for one suspect
+  sight: 120,
+  offRoad: 40, // leave the road this close to the suspect
+  stopFrom: 4, // stop this far from the suspect
+  arrestRange: 6,
+  arrestStill: 2,
+  arrestWalk: 16,
+  arrestWalkTime: 3.5,
+  stillSpeed: 0.6,
+  pullOverSpeed: 1.5,
+  removeAt: 250,
+  giveUpAfter: 120, // a leaving unit still near players is removed after this long
+  chaseSpeed: 22,
+  searchSpeed: 12,
+  leaveSpeed: 12,
+  decel: 6,
+  lateral: 5,
+  wheelbase: 2.7,
+  maxSteer: 0.55, // wheel angle at steer = 1 (steer +1 turns right, heading increasing)
+  replan: 1.5,
+  zoneMargin: 5, // stop this far (centre) before a safe zone
+  wreckTime: 8,
+  wreckLimit: 3, // leave room for five mobile cars in the existing eight-car snapshots
+});
+
+const STATES = ['chase', 'hold', 'leave'];
+
+/** A fresh, cold heat record. @returns {{value: number, level: number, quiet: number}} */
+export function newHeat() {
+  return { value: 0, level: 0, quiet: 0 };
+}
+
+/** Level 0..3 for a heat value. @param {number} value @returns {number} */
+export function levelFor(value) {
+  let level = 0;
+  for (const t of HEAT.levels) if (value >= t) level++;
+  return level;
+}
+
+/**
+ * Add heat for an event. Nothing is added for unknown events, when the actor or the victim is
+ * protected (in a golf round), or when the event happened inside a safe zone (`world` and `at`).
+ * @param {{value, level, quiet}} heat mutated
+ * @param {'shot'|'hitPed'|'hitCar'|'theft'|'kill'|'register'} event
+ * @param {{protected?: boolean, targetProtected?: boolean, world?: object, at?: [number, number]}} [ctx]
+ * @returns {number} points added
+ */
+export function report(heat, event, ctx = {}) {
+  const points = Object.hasOwn(HEAT.events, event) ? HEAT.events[event] : 0;
+  if (!points || ctx.protected || ctx.targetProtected) return 0;
+  if (ctx.at) {
+    if (!Number.isFinite(ctx.at[0]) || !Number.isFinite(ctx.at[1])) return 0;
+    if (ctx.world?.safeZoneAt(ctx.at[0], ctx.at[1])) return 0;
+  }
+  const before = heat.value;
+  heat.value = Math.min(HEAT.max, heat.value + points);
+  heat.quiet = 0;
+  heat.level = Math.max(heat.level, levelFor(heat.value));
+  return heat.value - before;
+}
+
+/**
+ * Advance heat by dt. It decays only while no unit sees the player (`seen` false) and after
+ * HEAT.grace seconds of quiet. Subthreshold incidents can accumulate during grace;
+ * dropping from an active alert to level 0 clears that alert completely.
+ * @param {{value, level, quiet}} heat mutated
+ * @param {number} dt seconds
+ * @param {{seen?: boolean}} [ctx]
+ * @returns {object} heat
+ */
+export function heatStep(heat, dt, { seen = false } = {}) {
+  if (!(dt > 0)) return heat;
+  if (seen) {
+    heat.quiet = 0;
+    return heat;
+  }
+  const before = heat.quiet;
+  heat.quiet += dt;
+  const decaying = Math.max(0, heat.quiet - Math.max(before, HEAT.grace));
+  if (decaying > 0) heat.value = Math.max(0, heat.value - HEAT.decay * decaying);
+  const wasWanted = heat.level > 0;
+  heat.level = levelFor(heat.value);
+  if (wasWanted && heat.level === 0) heat.value = 0;
+  return heat;
+}
+
+/** Reset heat to cold (after an arrest or a respawn). @param {object} heat @returns {object} heat */
+export function clearHeat(heat) {
+  heat.value = 0;
+  heat.level = 0;
+  heat.quiet = 0;
+  return heat;
+}
+
+// --- Shared police contact rules ------------------------------------------------------------
+
+const isWrecked = (v) => v.wrecked || v.health <= 0;
+
+export function activePolice(unit) {
+  return !!unit?.vehicle && (unit.state === 'chase' || unit.state === 'hold') && !isWrecked(unit.vehicle);
+}
+
+function canContact(me, world) {
+  return !!me && !me.protected && !me.indoors && Number.isFinite(me.x) && Number.isFinite(me.z)
+    && !world.safeZoneAt(me.x, me.z);
+}
+
+function clearLine(world, ax, az, bx, bz, spacing = 2) {
+  const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / spacing));
+  for (let i = 1; i < n; i++) {
+    if (world.buildingAt(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)) return false;
+  }
+  return true;
+}
+
+/** Do any active units have a clear view of the player outside protected places? */
+export function policeSees(units, me, world, range = POLICE.sight) {
+  if (!canContact(me, world)) return false;
+  return (units ?? []).some((u) => {
+    if (!activePolice(u)) return false;
+    const v = u.vehicle;
+    return Math.hypot(v.x - me.x, v.z - me.z) <= range && clearLine(world, v.x, v.z, me.x, me.z);
+  });
+}
+
+export function newArrest() {
+  return { t: 0, progress: 0 };
+}
+
+export function clearArrest(arrest) {
+  arrest.t = 0;
+  arrest.progress = 0;
+}
+
+/**
+ * Advance capture progress during continuous, slow, grounded contact with an active cruiser.
+ * A cruiser stopped farther away takes longer. Both distances require a clear line.
+ */
+export function arrestStep(arrest, {
+  units, me, world, dt,
+  range = POLICE.arrestRange, need = POLICE.arrestStill,
+  walk = POLICE.arrestWalk, needFar = POLICE.arrestWalkTime,
+}) {
+  if (!canContact(me, world) || me.grounded === false
+      || !(Math.abs(me.speed ?? 0) < (me.inVehicle ? POLICE.pullOverSpeed : POLICE.stillSpeed))) {
+    clearArrest(arrest);
+    return false;
+  }
+  let contactTime = Infinity;
+  for (const u of units ?? []) {
+    if (!activePolice(u)) continue;
+    const v = u.vehicle;
+    if (Math.hypot(v.speed ?? 0, v.lat ?? 0) >= POLICE.pullOverSpeed) continue;
+    const d = Math.hypot(v.x - me.x, v.z - me.z);
+    if (d <= walk && clearLine(world, v.x, v.z, me.x, me.z, 0.5)) {
+      contactTime = Math.min(contactTime, d <= range ? need : needFar);
+    }
+  }
+  if (contactTime === Infinity) {
+    clearArrest(arrest);
+    return false;
+  }
+  if (!(dt > 0)) return false;
+  arrest.progress = (arrest.t > 0 ? arrest.progress ?? 0 : 0) + dt / contactTime;
+  arrest.t += dt;
+  if (arrest.progress < 1 - 1e-9) return false;
+  clearArrest(arrest);
+  return true;
+}
+
+// --- Road graph ------------------------------------------------------------------------------
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const headingOf = (dx, dz) => Math.atan2(dx, -dz);
+
+/** Cumulative arc lengths of a polyline. */
+function cumulative(pts) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return cum;
+}
+
+/** Point at arc length s along a polyline with cumulative lengths cum. */
+function pointAt(pts, cum, s) {
+  if (s <= 0) return pts[0];
+  const total = cum[cum.length - 1];
+  if (s >= total) return pts[pts.length - 1];
+  let i = 1;
+  while (cum[i] < s) i++;
+  const t = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+  return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+}
+
+/** Points of a polyline between arc lengths s0 and s1 (either direction), ends included. */
+function subPath(pts, cum, s0, s1) {
+  const out = [pointAt(pts, cum, s0)];
+  if (s1 >= s0) {
+    for (let i = 0; i < pts.length; i++) if (cum[i] > s0 && cum[i] < s1) out.push(pts[i]);
+  } else {
+    for (let i = pts.length - 1; i >= 0; i--) if (cum[i] < s0 && cum[i] > s1) out.push(pts[i]);
+  }
+  out.push(pointAt(pts, cum, s1));
+  return out;
+}
+
+/** Closest point on a polyline: {s, x, z, d}. */
+function project(pts, cum, x, z, sMin = -Infinity, sMax = Infinity) {
+  let best = null;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    if (cum[i + 1] < sMin || cum[i] > sMax) continue;
+    const [ax, az] = pts[i];
+    const dx = pts[i + 1][0] - ax;
+    const dz = pts[i + 1][1] - az;
+    const l2 = dx * dx + dz * dz;
+    let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
+    t = Math.min(1, Math.max(0, t));
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    const d = Math.hypot(x - px, z - pz);
+    const s = cum[i] + t * (cum[i + 1] - cum[i]);
+    if (s < sMin || s > sMax) continue;
+    if (!best || d < best.d) best = { s, x: px, z: pz, d };
+  }
+  return best;
+}
+
+class RoadGraph {
+  constructor(course, zoneAt) {
+    const junctions = course?.junctions ?? [];
+    this.nodes = junctions.map(([x, z]) => ({ x, z }));
+    this.adj = this.nodes.map(() => []);
+    this.edges = [];
+    const J = junctions.length;
+    const addNode = ([x, z]) => {
+      this.nodes.push({ x, z });
+      this.adj.push([]);
+      return this.nodes.length - 1;
+    };
+    for (const road of course?.roads ?? []) {
+      const pts = road?.pts;
+      if (!Array.isArray(pts) || pts.length < 2) continue;
+      const a = Number.isInteger(road.a) && road.a >= 0 && road.a < J ? road.a : addNode(pts[0]);
+      const b = Number.isInteger(road.b) && road.b >= 0 && road.b < J ? road.b : addNode(pts[pts.length - 1]);
+      const cum = cumulative(pts);
+      const length = cum[cum.length - 1];
+      let zoned = false;
+      for (let s = 0; s <= length && !zoned; s += 2) zoned = !!zoneAt(...pointAt(pts, cum, s));
+      const e = this.edges.length;
+      this.edges.push({ pts, cum, length, a, b, zoned });
+      this.adj[a].push(e);
+      if (b !== a) this.adj[b].push(e);
+    }
+    // Spawn candidates every 10 m with the road direction there.
+    this.samples = [];
+    for (const [ei, e] of this.edges.entries()) {
+      for (let s = 0; s <= e.length; s += 10) {
+        const [x, z] = pointAt(e.pts, e.cum, s);
+        const [x2, z2] = pointAt(e.pts, e.cum, Math.min(e.length, s + 1));
+        const [x1, z1] = pointAt(e.pts, e.cum, Math.max(0, s - 1));
+        const l = Math.hypot(x2 - x1, z2 - z1) || 1;
+        this.samples.push({ x, z, tx: (x2 - x1) / l, tz: (z2 - z1) / l, edge: ei });
+      }
+    }
+  }
+
+  /** Nearest point on any road: {edge, s, x, z, d} or null. */
+  nearest(x, z) {
+    let best = null;
+    for (const [ei, e] of this.edges.entries()) {
+      const p = project(e.pts, e.cum, x, z);
+      if (p && (!best || p.d < best.d)) best = { ...p, edge: ei };
+    }
+    return best;
+  }
+
+  /** A* over the road graph; avoids edges through safe zones unless `allowZoned`. */
+  _search(from, to, tx, tz, allowZoned) {
+    const ea = this.edges[from.edge];
+    const eb = this.edges[to.edge];
+    const N = this.nodes.length;
+    const g = new Float64Array(N).fill(Infinity);
+    const came = new Int32Array(N).fill(-1); // edge index used to reach the node
+    const closed = new Uint8Array(N);
+    const h = (n) => Math.hypot(this.nodes[n].x - tx, this.nodes[n].z - tz);
+    g[ea.a] = Math.min(g[ea.a], from.s);
+    g[ea.b] = Math.min(g[ea.b], ea.length - from.s);
+    const goalExtra = new Map([[eb.a, to.s]]);
+    goalExtra.set(eb.b, Math.min(goalExtra.get(eb.b) ?? Infinity, eb.length - to.s));
+    let best = Infinity;
+    let bestNode = -1;
+    for (;;) {
+      let n = -1;
+      let f = Infinity;
+      for (let i = 0; i < N; i++) {
+        if (!closed[i] && g[i] + h(i) < f) { f = g[i] + h(i); n = i; }
+      }
+      if (n < 0 || f >= best) break;
+      closed[n] = 1;
+      if (goalExtra.has(n) && g[n] + goalExtra.get(n) < best) { best = g[n] + goalExtra.get(n); bestNode = n; }
+      for (const e of this.adj[n]) {
+        const edge = this.edges[e];
+        if (edge.zoned && !allowZoned) continue;
+        const m = edge.a === n ? edge.b : edge.a;
+        if (g[n] + edge.length < g[m]) { g[m] = g[n] + edge.length; came[m] = e; }
+      }
+    }
+    if (bestNode < 0) return null;
+    // Walk back from the goal node to a start node of the first edge.
+    const chain = [];
+    let n = bestNode;
+    for (let guard = 0; came[n] >= 0 && guard < N; guard++) {
+      const e = came[n];
+      const edge = this.edges[e];
+      const prev = edge.a === n ? edge.b : edge.a;
+      if (g[prev] + edge.length > g[n] + 1e-6) break;
+      chain.push({ e, from: prev, to: n });
+      n = prev;
+      if ((n === ea.a && g[n] === from.s) || (n === ea.b && g[n] === ea.length - from.s)) break;
+    }
+    chain.reverse();
+    return { startNode: n, goalNode: bestNode, chain };
+  }
+
+  /** Road route as a polyline from (px, pz) to (tx, tz). */
+  route(px, pz, tx, tz) {
+    const from = this.nearest(px, pz);
+    const to = this.nearest(tx, tz);
+    if (!from || !to) return [[px, pz], [tx, tz]];
+    let pts;
+    if (from.edge === to.edge) {
+      const e = this.edges[from.edge];
+      pts = subPath(e.pts, e.cum, from.s, to.s);
+    } else {
+      const found = this._search(from, to, tx, tz, false) ?? this._search(from, to, tx, tz, true);
+      if (!found) return [[px, pz], [tx, tz]];
+      const ea = this.edges[from.edge];
+      const eb = this.edges[to.edge];
+      pts = subPath(ea.pts, ea.cum, from.s, found.startNode === ea.a ? 0 : ea.length);
+      for (const { e, from: a } of found.chain) {
+        const edge = this.edges[e];
+        pts.push(...(edge.a === a ? edge.pts : [...edge.pts].reverse()));
+      }
+      pts.push(...subPath(eb.pts, eb.cum, found.goalNode === eb.a ? 0 : eb.length, to.s));
+    }
+    const out = [[px, pz]];
+    for (const p of [...pts, [tx, tz]]) {
+      const last = out[out.length - 1];
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.05) out.push([p[0], p[1]]);
+    }
+    if (out.length === 1) out.push([tx, tz]);
+    return out;
+  }
+}
+
+// --- Police ----------------------------------------------------------------------------------
+
+/**
+ * The police response. Units are police cars from the injected vehicle API, requested per
+ * suspect by heat level (1, 2 or 3 cars, at most POLICE.max in all). They spawn on a road 150 to
+ * 300 m from the suspect, out of the suspect's facing when possible, drive the road graph (A*
+ * over junctions, pure-pursuit steering), and approach the last reported or observed position.
+ * A grounded suspect is arrested after sustained slow contact with an active unit. Units hold
+ * at safe-zone edges with their sirens off and brake for people ahead. Units drive away when
+ * their suspect is no longer wanted and are removed once far from every player.
+ */
+export class Police {
+  /**
+   * @param {object} course course.json (roads, junctions)
+   * @param {object} world World (safeZoneAt, buildingAt, inBounds)
+   * @param {{rng: () => number, vehicleApi: {newVehicle: Function, vehicleStep: Function}, max?: number}} opts
+   *   vehicleApi: vehicle.js's newVehicle(kind, [x, z], heading, {id}) and
+   *   vehicleStep(v, {throttle, steer, brake, handbrake}, world, dt, {others, bodies}).
+   */
+  constructor(course, world, { rng, vehicleApi, max = POLICE.max } = {}) {
+    if (typeof vehicleApi?.newVehicle !== 'function' || typeof vehicleApi?.vehicleStep !== 'function') {
+      throw new TypeError('Police needs a vehicleApi with newVehicle and vehicleStep');
+    }
+    if (typeof rng !== 'function') throw new TypeError('Police needs an rng');
+    this.world = world;
+    this.rng = rng;
+    this.api = vehicleApi;
+    this.max = max;
+    this._zones = (world?.course?.zones ?? []).map((zone) => {
+      const xs = zone.poly.map((p) => p[0]);
+      const zs = zone.poly.map((p) => p[1]);
+      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    });
+    this.graph = new RoadGraph(course, (x, z) => this._zoneAt(x, z));
+    /** @type {Array<{id: string, vehicle: object, suspectId: *, state: 'chase'|'hold'|'leave', siren: boolean}>} */
+    this.units = [];
+    this._nextId = 1;
+    this._track = new Map();
+  }
+
+  /** Safe zone at a point (bounding boxes first, then the world's own test). */
+  _zoneAt(x, z) {
+    if (!this._zones.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) return null;
+    return this.world.safeZoneAt(x, z);
+  }
+
+  _tracker(id) {
+    let track = this._track.get(id);
+    if (!track) {
+      track = { x: null, z: null, moved: 0, spawnIn: 0, arrestIn: 0, arrest: newArrest(), lastKnown: null, observed: false };
+      this._track.set(id, track);
+    }
+    return track;
+  }
+
+  /** Seed a dispatch point when the simulation receives an in-game incident. */
+  noteIncident(id, at) {
+    if (id == null || !Number.isFinite(at?.[0]) || !Number.isFinite(at?.[1])) return;
+    this._tracker(id).lastKnown = [at[0], at[1]];
+  }
+
+  _spawn(s) {
+    const near = (x, z) => this.units.some((u) => Math.hypot(u.vehicle.x - x, u.vehicle.z - z) < 25);
+    const ok = (p, lo, hi) => {
+      const d = Math.hypot(p.x - s.x, p.z - s.z);
+      return d >= lo && d <= hi && this.world.inBounds(p.x, p.z) && !this._zoneAt(p.x, p.z)
+        && !this.world.buildingAt(p.x, p.z) && !near(p.x, p.z);
+    };
+    let pool = this.graph.samples.filter((p) => ok(p, POLICE.spawnMin, POLICE.spawnMax));
+    if (pool.length === 0) return null;
+    if (Number.isFinite(s.heading)) {
+      const fx = Math.sin(s.heading);
+      const fz = -Math.cos(s.heading);
+      const behind = pool.filter((p) => (p.x - s.x) * fx + (p.z - s.z) * fz < 0);
+      if (behind.length) pool = behind;
+    }
+    const p = pool[Math.min(pool.length - 1, Math.floor(this.rng() * pool.length))];
+    const toward = (s.x - p.x) * p.tx + (s.z - p.z) * p.tz >= 0 ? 1 : -1;
+    const id = `police-${this._nextId++}`;
+    const vehicle = this.api.newVehicle('police', [p.x, p.z], headingOf(p.tx * toward, p.tz * toward), { id });
+    const unit = { id, vehicle, suspectId: s.id, state: 'chase', siren: true, path: null, cum: null, progress: 0, replanIn: 0, dest: null, leaving: 0, offRoad: false };
+    this.units.push(unit);
+    return unit;
+  }
+
+  _setPath(u, pts) {
+    u.path = pts;
+    u.cum = cumulative(pts);
+    u.progress = 0;
+  }
+
+  _pickDest(u, players) {
+    let best = null;
+    let bestD = -1;
+    for (const n of this.graph.nodes) {
+      if (this._zoneAt(n.x, n.z)) continue;
+      const d = players.length ? Math.min(...players.map((p) => Math.hypot(p.x - n.x, p.z - n.z))) : 0;
+      if (d > bestD) { bestD = d; best = n; }
+    }
+    u.dest = best ? [best.x, best.z] : [u.vehicle.x, u.vehicle.z];
+  }
+
+  /** Throttle, brake and steer to follow the unit's path; returns the controls and whether it holds at a zone. */
+  _drive(u, ctx, cap) {
+    const v = u.vehicle;
+    const total = u.cum[u.cum.length - 1];
+    const near = project(u.path, u.cum, v.x, v.z, u.progress - 5, u.progress + 30);
+    if (near) u.progress = Math.max(u.progress, near.s);
+    const speed = Math.max(0, v.speed);
+    const L = Math.min(16, Math.max(5, 3 + 0.5 * speed));
+    const [lx, lz] = pointAt(u.path, u.cum, u.progress + L);
+    const alpha = wrap(headingOf(lx - v.x, lz - v.z) - v.heading);
+    const dist = Math.max(1e-3, Math.hypot(lx - v.x, lz - v.z));
+    const wheel = Math.atan((POLICE.wheelbase * 2 * Math.sin(alpha)) / dist);
+    const steer = Math.max(-1, Math.min(1, wheel / POLICE.maxSteer));
+    const reach = (d, vEnd = 0) => Math.sqrt(vEnd * vEnd + 2 * POLICE.decel * Math.max(0, d));
+
+    let desired = cap;
+    // Corners ahead: heading change over 10 m spans.
+    for (let s = u.progress; s < Math.min(total, u.progress + 60); s += 5) {
+      const a = pointAt(u.path, u.cum, s);
+      const b = pointAt(u.path, u.cum, s + 5);
+      const c = pointAt(u.path, u.cum, s + 10);
+      const d = pointAt(u.path, u.cum, s + 15);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1 || Math.hypot(d[0] - c[0], d[1] - c[1]) < 1) continue;
+      const turn = Math.abs(wrap(headingOf(d[0] - c[0], d[1] - c[1]) - headingOf(b[0] - a[0], b[1] - a[1])));
+      if (turn > 0.05) desired = Math.min(desired, reach(s - u.progress, Math.sqrt(POLICE.lateral / (turn / 10))));
+    }
+    // Stop at the end of the path.
+    desired = Math.min(desired, reach(total - u.progress - 0.5));
+    if (Math.abs(alpha) > 1.6 && total - u.progress < 15) desired = 0;
+    // Safe zones ahead, along the path and straight ahead: stop before them.
+    const horizon = (speed * speed) / (2 * POLICE.decel) + POLICE.zoneMargin + 12;
+    let zoneAhead = Infinity;
+    for (let s = 0; s <= horizon; s += 1.5) {
+      const [px, pz] = pointAt(u.path, u.cum, u.progress + s);
+      const hx = v.x + Math.sin(v.heading) * s;
+      const hz = v.z - Math.cos(v.heading) * s;
+      if (this._zoneAt(px, pz) || this._zoneAt(hx, hz)) { zoneAhead = s; break; }
+    }
+    let holding = false;
+    if (zoneAhead < Infinity) {
+      desired = Math.min(desired, reach(zoneAhead - POLICE.zoneMargin));
+      holding = zoneAhead - POLICE.zoneMargin < 8;
+    }
+    // Anyone in the way: never run people down on purpose.
+    const fx = Math.sin(v.heading);
+    const fz = -Math.cos(v.heading);
+    for (const b of ctx.bodies) {
+      const dx = b.x - v.x;
+      const dz = b.z - v.z;
+      const ahead = dx * fx + dz * fz;
+      const side = Math.abs(dx * -fz + dz * fx);
+      if (ahead > 0 && ahead < horizon + 10 && side < 1.6 + (b.r ?? 0.35)) desired = Math.min(desired, reach(ahead - 4));
+    }
+    const err = desired - speed;
+    const input = { throttle: 0, brake: 0, steer, handbrake: false };
+    if (desired < 0.3) input.brake = 1;
+    else if (err > 0) input.throttle = Math.min(1, err / 3);
+    else input.brake = Math.min(1, -err / 3);
+    return { input, holding };
+  }
+
+  /**
+   * Advance the police by dt.
+   * @param {number} dt seconds
+   * @param {{suspects: Array<{id, x, z, level, protected?, indoors?, grounded?, inVehicle?, heading?, speed?}>,
+   *   vehicles?: object[], bodies?: Array<{id, x, z, r, protected?}>, players?: Array<{x, z}>}} ctx
+   *   suspects: every player with their heat level; vehicles: other vehicles (for vehicleStep);
+   *   bodies: pedestrians and players on foot; players: positions for despawning (defaults to suspects).
+   * @returns {{arrests: Array<*>, sirens: string[], seen: Array<*>}} arrests: suspects to respawn and
+   *   clear; sirens: units with sirens on; seen: suspects a unit can see within 120 m (feed heatStep).
+   */
+  step(dt, ctx = {}) {
+    const result = { arrests: [], sirens: [], seen: [] };
+    if (!(dt > 0)) return result;
+    const suspects = (ctx.suspects ?? []).filter((s) => s && Number.isFinite(s.x) && Number.isFinite(s.z));
+    const players = (ctx.players ?? suspects).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z));
+    const byId = new Map(suspects.map((s) => [s.id, s]));
+    const wanted = (s) => s && !s.protected && (s.level | 0) > 0;
+
+    // Record motion for arrests, and seed the first dispatch from the alert position.
+    for (const s of suspects) {
+      const t = this._tracker(s.id);
+      t.moved = t.x == null ? 0 : Math.hypot(s.x - t.x, s.z - t.z) / dt;
+      t.x = s.x;
+      t.z = s.z;
+      t.spawnIn = Math.max(0, t.spawnIn - dt);
+      t.arrestIn = Math.max(0, t.arrestIn - dt);
+      if (wanted(s)) t.lastKnown ??= [s.x, s.z];
+      else {
+        t.lastKnown = null;
+        t.observed = false;
+        clearArrest(t.arrest);
+      }
+    }
+    for (const id of [...this._track.keys()]) if (!byId.has(id)) this._track.delete(id);
+
+    // Units whose suspect is gone, cold or protected give up.
+    for (const u of this.units) {
+      if (u.state !== 'leave' && !wanted(byId.get(u.suspectId))) {
+        u.state = 'leave';
+        u.siren = false;
+        u.dest = null;
+        u.replanIn = 0;
+      }
+    }
+
+    // Requests: one, two or three units per suspect by level. Wrecks do not take a mobile slot.
+    let mobile = this.units.filter((u) => !isWrecked(u.vehicle)).length;
+    const visible = new Set();
+    for (const s of suspects) {
+      if (!wanted(s)) continue;
+      const t = this._track.get(s.id);
+      if (policeSees(this.units, s, this.world)) {
+        visible.add(s.id);
+        t.lastKnown = [s.x, s.z];
+        t.observed = true;
+      }
+      const want = POLICE.perLevel[Math.min(3, s.level | 0)];
+      const have = this.units.filter((u) => u.suspectId === s.id && activePolice(u)).length;
+      if (have < want && mobile < this.max && t.spawnIn <= 0) {
+        const [x, z] = t.lastKnown;
+        if (this._spawn({ id: s.id, x, z, heading: s.heading })) {
+          t.spawnIn = POLICE.spawnEvery;
+          mobile++;
+        }
+      }
+    }
+
+    const bodies = (ctx.bodies ?? []).filter((b) => b && Number.isFinite(b.x) && Number.isFinite(b.z));
+    const footBodies = [...bodies, ...suspects.filter((s) => !s.inVehicle && !bodies.some((b) => b.id === s.id)).map((s) => ({ id: s.id, x: s.x, z: s.z, r: 0.35, protected: !!s.protected }))];
+
+    for (const u of this.units) {
+      const v = u.vehicle;
+      if (isWrecked(v)) continue;
+      u.replanIn -= dt;
+      let cap = POLICE.chaseSpeed;
+      let searching = false;
+      if (u.state === 'leave') {
+        cap = POLICE.leaveSpeed;
+        u.leaving += dt;
+        if (!u.dest) this._pickDest(u, players);
+        if (!u.path || u.replanIn <= 0) {
+          this._setPath(u, this.graph.route(v.x, v.z, u.dest[0], u.dest[1]));
+          u.replanIn = 5;
+        }
+      } else {
+        const t = this._track.get(u.suspectId);
+        const [x, z] = t.lastKnown;
+        const d = Math.hypot(x - v.x, z - v.z);
+        const k = Math.min(1, POLICE.stopFrom / Math.max(d, 1e-6));
+        const stop = [x + (v.x - x) * k, z + (v.z - z) * k];
+        searching = !visible.has(u.suspectId) && (t.observed || d < POLICE.offRoad);
+        if (searching) cap = POLICE.searchSpeed;
+        if (d < POLICE.offRoad && clearLine(this.world, v.x, v.z, x, z)) {
+          this._setPath(u, [[v.x, v.z], stop]);
+          u.offRoad = true;
+        } else if (!u.path || u.offRoad || u.replanIn <= 0) {
+          this._setPath(u, this.graph.route(v.x, v.z, stop[0], stop[1]));
+          u.replanIn = POLICE.replan;
+          u.offRoad = false;
+        }
+      }
+      const others = [...this.units.filter((o) => o !== u).map((o) => o.vehicle), ...(ctx.vehicles ?? [])];
+      const obstacles = [
+        ...footBodies,
+        ...this.units.filter((o) => o !== u).map((o) => ({ id: o.id, x: o.vehicle.x, z: o.vehicle.z, r: 1.2 })),
+      ];
+      const { input, holding } = this._drive(u, { bodies: obstacles }, cap);
+      if (u.state !== 'leave') u.state = holding || searching ? 'hold' : 'chase';
+      u.siren = u.state === 'chase';
+      const px = v.x;
+      const pz = v.z;
+      this.api.vehicleStep(v, input, this.world, dt, { others, bodies: footBodies });
+      // Last line of defence: a police car never ends a step inside a safe zone.
+      if (this._zoneAt(v.x, v.z) && !this._zoneAt(px, pz)) {
+        v.x = px;
+        v.z = pz;
+        v.speed = 0;
+      }
+    }
+
+    // Leave a few wrecks visible briefly. Mobile cars stay first in the room snapshot.
+    const wrecks = [];
+    this.units = this.units.filter((u) => {
+      const v = u.vehicle;
+      if (isWrecked(v)) {
+        v.wrecked = true;
+        v.health = v.speed = v.lat = 0;
+        u.state = 'leave';
+        u.siren = false;
+        u.wreckAge = (u.wreckAge ?? 0) + dt;
+        if (u.wreckAge < POLICE.wreckTime) wrecks.push(u);
+        return false;
+      }
+      if (u.state !== 'leave') return true;
+      const far = players.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > POLICE.removeAt);
+      return !far && u.leaving < POLICE.giveUpAfter;
+    });
+    this.units.push(...wrecks.slice(-POLICE.wreckLimit));
+
+    // Sight, arrests, sirens.
+    for (const s of suspects) {
+      if (!wanted(s)) continue;
+      const t = this._track.get(s.id);
+      if (policeSees(this.units, s, this.world)) {
+        result.seen.push(s.id);
+        t.lastKnown = [s.x, s.z];
+        t.observed = true;
+      }
+      const units = this.units.filter((u) => u.suspectId === s.id);
+      const me = { ...s, speed: Math.max(t.moved, Math.abs(s.speed ?? 0)) };
+      if (t.arrestIn <= 0 && arrestStep(t.arrest, { units, me, world: this.world, dt })) {
+        result.arrests.push(s.id);
+        t.arrestIn = 5;
+      }
+    }
+    for (const u of this.units) if (u.siren) result.sirens.push(u.id);
+    return result;
+  }
+
+  /**
+   * Units as plain arrays: [id, x, z, heading, speed, state (0 chase, 1 hold, 2 leave), suspectId, health].
+   * @returns {Array<Array>}
+   */
+  snapshot() {
+    return this.units.map((u) => [u.id, u.vehicle.x, u.vehicle.z, u.vehicle.heading, u.vehicle.speed, STATES.indexOf(u.state), u.suspectId ?? null, u.vehicle.health]);
+  }
+
+  /**
+   * Replace the units with those in a snapshot (from another host). Malformed entries are dropped.
+   * @param {Array<Array>} snap
+   */
+  applySnapshot(snap) {
+    const units = [];
+    const seen = new Set();
+    for (const row of Array.isArray(snap) ? snap : []) {
+      if (!Array.isArray(row) || row.length < 8) continue;
+      const [id, x, z, heading, speed, state, suspectId, health] = row;
+      if (typeof id !== 'string' || seen.has(id)) continue;
+      if (![x, z, heading, speed, health].every(Number.isFinite) || !STATES[state]) continue;
+      seen.add(id);
+      const vehicle = this.api.newVehicle('police', [x, z], heading, { id });
+      vehicle.speed = Math.min(60, Math.max(0, speed));
+      vehicle.health = Math.min(vehicle.health ?? 100, Math.max(0, health));
+      vehicle.wrecked = vehicle.health === 0;
+      if (vehicle.wrecked) vehicle.speed = 0;
+      units.push({ id, vehicle, suspectId, state: STATES[state], siren: state === 0 && !vehicle.wrecked, path: null, cum: null, progress: 0, replanIn: 0, dest: null, leaving: 0, offRoad: false });
+      const n = Number(/^police-(\d+)$/.exec(id)?.[1]);
+      if (Number.isFinite(n)) this._nextId = Math.max(this._nextId, n + 1);
+    }
+    this.units = units;
+  }
+}
+

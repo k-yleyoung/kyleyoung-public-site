@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f12">
+  <meta name="description" content="Walk, drive and fly around a corner of Chillicothe, Missouri, built from open survey data, and play a round at Chillicothe Country Club in your browser.">
+  <meta property="og:title" content="CTA · Chillicothe">
+  <meta property="og:description" content="A 3D neighbourhood built from open survey data, with a real golf course inside it. Walk, drive, fly, and play a round.">
+  <link rel="canonical" href="https://kyleyoung.dev/cta">
+  <meta name="golf-data" content="/golf/r/b618cd200f/data2/">
+  <script>document.documentElement.classList.remove('no-js');</script>
+  <title>CTA · Chillicothe · Kyle Young</title>
+  <link rel="stylesheet" href="/golf/r/b989255ff1/golf.css">
+  <script type="importmap">{ "imports": { "three": "/golf/r/c402c6c0bf/vendor/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="view" aria-label="CTA game in Chillicothe, Missouri"></canvas>
+  <div id="roam-hud"></div>
+  <div id="hud"></div>
+  <section id="loading" aria-labelledby="loading-title">
+    <picture class="loading-art" aria-hidden="true">
+      <source media="(max-width: 650px) and (orientation: portrait)" srcset="/golf/r/6ad0d084a6/artwork/chillicothe-portrait.webp">
+      <img src="/golf/r/6ad0d084a6/artwork/chillicothe.webp" alt="" fetchpriority="high" width="1536" height="864">
+    </picture>
+    <div class="loading-layout">
+      <header class="loading-brand"><b>CTA</b><span>Livingston County<br>Missouri</span></header>
+      <div class="loading-destination">
+        <h1 id="loading-title">Chillicothe</h1>
+        <p>Follow the First Tee Favor marker at the clubhouse to take your first job.</p>
+      </div>
+      <footer class="loading-footer">
+        <div class="loading-status">
+          <div class="loading-line"><p id="loading-text" role="status">Loading the city map…</p><span id="loading-percent" aria-hidden="true">0%</span></div>
+          <progress id="loading-bar" max="100" value="0" aria-label="City map loading progress"></progress>
+          <button id="loading-retry" type="button" hidden>Try again</button>
+          <p class="loading-noscript">Enable JavaScript to enter Chillicothe.</p>
+        </div>
+        <p class="cta-links">© OpenStreetMap contributors <span>·</span> <a href="/cta/about" target="_blank" rel="noopener">Game info &amp; credits</a></p>
+      </footer>
+    </div>
+  </section>
+  <script type="module" id="cta-boot" src="/golf/r/b989255ff1/js/main.js"></script>
+  <script>
+    document.getElementById('cta-boot').addEventListener('error', () => {
+      document.getElementById('loading').dataset.phase = 'connection';
+      document.getElementById('loading-text').textContent = 'The game files couldn’t load. Check your connection and try again.';
+      const retry = document.getElementById('loading-retry');
+      retry.hidden = false;
+      retry.onclick = () => location.reload();
+    });
+  </script>
+</body>
+</html>

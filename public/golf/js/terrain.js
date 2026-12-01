@@ -1,0 +1,503 @@
+// Terrain meshes and the ground shader.
+import * as THREE from 'three';
+import { SUN } from './config.js';
+
+/** Unit vector pointing at the sun (X east, Y up, Z south). */
+export function sunDirection() {
+  const az = THREE.MathUtils.degToRad(SUN.azimuth);
+  const el = THREE.MathUtils.degToRad(SUN.elevation);
+  return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+}
+
+export const SKY = {
+  zenith: new THREE.Color(0x2f6fc4),
+  horizon: new THREE.Color(0xc4d9ea),
+  fog: new THREE.Color(0xbfd3e2),
+  sun: new THREE.Color(0xfff0d8),
+  fogDensity: 0.00088,
+};
+
+export const NOISE_GLSL = /* glsl */ `
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.03 + 7.1) + 0.125 * vnoise(p * 4.01 + 3.3) + 0.0625 * vnoise(p * 8.07 + 1.7); }
+`;
+
+const VERT = /* glsl */ `
+varying vec3 vWorld;
+void main() {
+  vWorld = position;
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`;
+
+export const SCENIC_GLSL = /* glsl */ `
+#ifdef SCENIC_PHOTO
+uniform sampler2D tScenic;
+uniform vec4 uScenic;
+vec3 scenicColor(vec2 p) {
+  vec3 raw = texture2D(tScenic, clamp((p - uScenic.xy) / uScenic.zw, 0.0, 1.0)).rgb;
+  return mix(vec3(dot(raw, vec3(0.28, 0.57, 0.15))), raw, 1.14);
+}
+#endif
+`;
+
+const FRAG = /* glsl */ `
+uniform sampler2D tAerial, tShade, tNormalIn, tNormalOut, tM0, tM1, tM2;
+uniform vec4 uWorld, uInner, uNIn, uNOut;
+uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
+uniform vec3 cRough, cFairway, cGreen, cFringe, cTee, cSand, cPath, cMud;
+uniform vec3 cGrass, cDryGrass, cLitter, cWoodland;
+#ifdef GROUND_COVER
+uniform vec3 cCrop, cSoil;
+#endif
+uniform float uFogDensity, uNOutCell;
+#ifdef GROUND_COVER
+uniform sampler2D tCover;
+#endif
+#ifdef TILED
+uniform sampler2D tTile;
+uniform vec4 uTile;
+uniform float uHasTile;
+#endif
+#ifdef BASIN_CUTOUT
+uniform sampler2D tBasinCutout;
+uniform vec4 uBasinCutout;
+#endif
+varying vec3 vWorld;
+${NOISE_GLSL}
+${SCENIC_GLSL}
+float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
+void main() {
+  vec2 p = vWorld.xz;
+#ifdef BASIN_CUTOUT
+  vec2 uvCut = (p - uBasinCutout.xy) / uBasinCutout.zw;
+  if (texture2D(tBasinCutout, uvCut).r > 0.5) discard;
+#endif
+  vec2 wuv = (p - uWorld.xy) / uWorld.zw;
+#ifndef OUTER
+  vec2 iuv = (p - uInner.xy) / uInner.zw;
+  float inInner = step(0.0, iuv.x) * step(iuv.x, 1.0) * step(0.0, iuv.y) * step(iuv.y, 1.0);
+  vec3 m0 = texture2D(tM0, iuv).rgb * inInner;
+  vec3 m1 = texture2D(tM1, iuv).rgb * inInner;
+  vec3 m2 = texture2D(tM2, iuv).rgb * inInner;
+#endif
+  float dist = distance(cameraPosition, vWorld);
+
+  vec3 aerial = texture2D(tAerial, wuv).rgb;
+#ifdef TILED
+  if (uHasTile > 0.0) {
+    vec2 tuv = (p - uTile.xy) / uTile.zw;
+    vec2 seam = min(tuv, 1.0 - tuv) * uTile.zw;
+    // Both sides borrow the same overview along a tile edge, even while its neighbour loads.
+    float tiled = uHasTile * smoothstep(0.0, 1.5, min(seam.x, seam.y));
+    aerial = mix(aerial, texture2D(tTile, clamp(tuv, 0.0, 1.0)).rgb, tiled);
+  }
+#endif
+  const vec3 luma = vec3(0.28, 0.57, 0.15);
+  float lum = dot(aerial, luma);
+  vec3 photo = mix(vec3(lum), aerial, 1.1);
+  // Fade detail by its footprint as well as distance to avoid aliasing at grazing angles.
+  float footprint = max(length(dFdx(p)), length(dFdy(p)));
+  float visibleGrain = 1.0 - smoothstep(0.015, 0.061, footprint);
+  float visibleClumps = 1.0 - smoothstep(0.087, 0.31, footprint);
+  float nearGround = 1.0 - smoothstep(30.0, 170.0, dist);
+  float nLarge = vnoise(p * 0.052);
+  float nMed = vnoise(p * 0.61 + 19.2);
+  float speckle = (vnoise(p * 6.2) - 0.5) * visibleClumps * nearGround;
+  float grain = (vnoise(p * vec2(29.0, 21.0)) - 0.5) * visibleGrain * nearGround;
+  vec3 cover;
+#ifdef GROUND_COVER
+  cover = texture2D(tCover, wuv).rgb;
+#else
+  cover = vec3(smoothstep(0.002, 0.028, aerial.g - max(aerial.r, aerial.b)), 0.0, 0.0);
+#endif
+  // Keep aerial markings on paving and add aggregate that stays sharp down at street level.
+  float vegetation = max(max(cover.r, cover.g), cover.b);
+  float chroma = max(aerial.r, max(aerial.g, aerial.b)) - min(aerial.r, min(aerial.g, aerial.b));
+  float paving = (1.0 - vegetation) * (1.0 - smoothstep(0.026, 0.105, chroma)) * nearGround;
+  float aggregate = (0.36 + 0.24 * paving) * speckle + (0.22 + 0.30 * paving) * grain;
+  vec3 col = photo * (1.0 + aggregate);
+  float exposure = clamp(lum / 0.157, 0.64, 1.25);
+  float turfTone = smoothstep(0.12, 0.87, nLarge * 0.7 + nMed * 0.3);
+  vec3 turf = mix(cDryGrass, cGrass, turfTone) * mix(0.82, 1.13, nMed);
+  turf *= (0.88 + 0.18 * exposure) * (1.0 + 0.43 * speckle + 0.56 * grain);
+  vec3 litter = mix(cWoodland, cLitter, smoothstep(0.28, 0.77, nMed)) * (0.83 + 0.30 * nLarge);
+  litter *= 1.0 + 0.66 * speckle + 0.46 * grain;
+  col = mix(col, turf, cover.r * mix(0.31, 0.89, nearGround));
+  col = mix(col, litter, cover.g * nearGround * 0.86);
+#ifdef GROUND_COVER
+  // Close crop rows follow a gently curved line. Their broad colour still reads from a helicopter.
+  float contour = dot(p, vec2(0.92, -0.39)) + 1.4 * sin(p.y * 0.028) + 2.3 * sin(p.x * 0.012);
+  float rows = sin(contour * 6.55) * (1.0 - smoothstep(0.17, 0.52, footprint));
+  float passes = sin(contour * 0.63 + nLarge * 2.7) * (1.0 - smoothstep(1.7, 5.0, footprint));
+  vec3 field = mix(cSoil, cCrop, clamp(0.66 + rows * 0.24 + (nMed - 0.5) * 0.26, 0.0, 1.0));
+  field *= (0.81 + 0.30 * nLarge) * (1.0 + 0.075 * rows + 0.04 * passes + 0.3 * speckle);
+  col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
+#endif
+  float drawn = max(max(cover.r, cover.b), cover.g * 0.74) * mix(0.4, 0.78, nearGround);
+#ifndef OUTER
+  float prop = edge(m2.r);
+  float fairway = edge(m0.r);
+  float cartPath = edge(m1.b);
+  vec3 aerialLow = texture2D(tAerial, wuv, 3.0).rgb;
+  float patchy = clamp(dot(aerialLow, luma) / 0.13, 0.7, 1.22);
+  vec3 rough = mix(cRough, turf * 0.95, 0.32) * (0.79 + 0.36 * nLarge) * (0.88 + 0.23 * nMed);
+  rough *= (1.0 + 0.61 * speckle + 0.63 * grain) * mix(1.0, patchy, 0.36);
+  float stripes = sin(dot(p, vec2(0.819, 0.574)) * 0.47 + nLarge * 0.4);
+  vec3 fair = cFairway * (1.0 + 0.062 * stripes + 0.27 * speckle + 0.42 * grain);
+  fair *= (0.92 + 0.16 * nLarge) * mix(1.0, patchy, 0.27);
+  float fineCut = sin(dot(p, vec2(0.707, 0.707)) * 1.43) * (1.0 - smoothstep(0.45, 1.5, footprint));
+  vec3 green = cGreen * (1.0 + 0.044 * fineCut + 0.11 * speckle + 0.32 * grain);
+  vec3 fringe = cFringe * (1.0 + 0.26 * speckle + 0.44 * grain);
+  vec3 tee = cTee * (1.0 + 0.045 * fineCut + 0.24 * speckle + 0.41 * grain);
+  vec3 sand = cSand * (0.87 + 0.15 * nMed + 0.35 * speckle + 0.47 * grain);
+  sand *= mix(0.76, 1.0, smoothstep(0.49, 0.82, m0.b));
+  vec3 path = cPath * (0.94 + 0.10 * nMed + 0.35 * speckle + 0.40 * grain);
+  col = mix(col, rough, prop);
+  col = mix(col, fair, fairway);
+  col = mix(col, path, cartPath);
+  col = mix(col, tee, edge(m1.r));
+  col = mix(col, fringe, edge(m2.g));
+  col = mix(col, green, edge(m0.g));
+  col = mix(col, sand, edge(m0.b));
+  col = mix(col, cMud * (0.89 + 0.19 * nMed + 0.37 * speckle), smoothstep(0.38, 0.6, m1.g));
+  drawn = max(drawn, max(prop, max(fairway, cartPath)));
+#endif
+  vec4 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw);
+  vec3 N = nOut.xyz;
+#ifndef OUTER
+  vec4 nIn = texture2D(tNormalIn, ((p - uNIn.xy) + 0.5) / uNIn.zw);
+  N = mix(N, nIn.xyz, inInner);
+#endif
+  N = N * 2.0 - 1.0;
+  N = normalize(vec3(N.x, max(N.y, 0.05), N.z));
+  float relief = clamp(1.0 + (dot(N, uSunDir) - uSunDir.y) * 1.8, 0.56, 1.48);
+  float sh = clamp((texture2D(tShade, wuv).r - 0.41) / 0.59, 0.0, 1.0);
+  float sun = relief * mix(1.0 - 0.75 * mix(0.28, 0.95, drawn), 1.0, sh);
+  col *= uAmbient + uSunColor * sun;
+
+#ifdef SCENIC_PHOTO
+  vec2 edgeM = min(wuv, 1.0 - wuv) * uWorld.zw;
+  float toEdge = min(edgeM.x, edgeM.y);
+  if (toEdge < 13.0) {
+    col = mix(scenicColor(p), col, smoothstep(0.0, 13.0, toEdge));
+  }
+#endif
+  float f = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+  gl_FragColor = vec4(mix(col, uFogColor, f), 1.0);
+  #include <colorspace_fragment>
+}`;
+
+export function normalTexture(world, x0, z0, w, h, cell) {
+  const data = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const n = world.normalAt(x0 + i * cell, z0 + j * cell, cell * 0.6);
+      const k = (j * w + i) * 4;
+      data[k] = Math.round((n[0] * 0.5 + 0.5) * 255);
+      data[k + 1] = Math.round((n[1] * 0.5 + 0.5) * 255);
+      data[k + 2] = Math.round((n[2] * 0.5 + 0.5) * 255);
+      data[k + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** A square patch of ground on a regular grid, with a skirt that hides gaps between detail levels. */
+function patchGeometry(world, x0, z0, size, step) {
+  const n = Math.round(size / step);
+  const side = n + 1;
+  const count = side * side + 4 * side;
+  const pos = new Float32Array(count * 3);
+  let k = 0;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let j = 0; j <= n; j++) {
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + i * step;
+      const z = z0 + j * step;
+      const y = world.heightAt(x, z);
+      pos[k++] = x; pos[k++] = y; pos[k++] = z;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  const idx = [];
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * side + i;
+      idx.push(a, a + side, a + 1, a + 1, a + side, a + side + 1);
+    }
+  }
+  const skirt = (ring) => {
+    const start = k / 3;
+    for (const v of ring) { pos[k++] = pos[v * 3]; pos[k++] = pos[v * 3 + 1] - 1.5 - step * 0.5; pos[k++] = pos[v * 3 + 2]; }
+    for (let i = 0; i < ring.length - 1; i++) idx.push(ring[i], ring[i + 1], start + i, ring[i + 1], start + i + 1, start + i);
+  };
+  const range = (f) => Array.from({ length: side }, (_, i) => f(i));
+  skirt(range((i) => i));
+  skirt(range((i) => n * side + i));
+  skirt(range((j) => j * side));
+  skirt(range((j) => j * side + n));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  const c = new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2);
+  geo.boundingSphere = new THREE.Sphere(c, Math.hypot(size / 2, size / 2, (maxY - minY) / 2 + 3));
+  return geo;
+}
+
+/** Uniforms shared by every ground material (the tiled ground clones these per tile). */
+export function groundUniforms(world, tex, normals) {
+  const { bounds, inner } = world.course;
+  const hi = world.course.height.inner;
+  const ho = world.course.height.outer;
+  const color = (hex) => new THREE.Color(hex);
+  const scenic = tex.scenic?.bounds;
+  return {
+    tScenic: { value: tex.scenic?.photo ?? null },
+    uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
+    tAerial: { value: tex.aerial }, tShade: { value: tex.shade }, tM0: { value: tex.m0 }, tM1: { value: tex.m1 }, tM2: { value: tex.m2 },
+    tCover: { value: tex.cover ?? null },
+    tNormalIn: { value: normals.inner }, tNormalOut: { value: normals.outer },
+    uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
+    uInner: { value: new THREE.Vector4(inner.minX, inner.minZ, inner.maxX - inner.minX, inner.maxZ - inner.minZ) },
+    uNIn: { value: new THREE.Vector4(hi.x0, hi.z0, hi.w, hi.h) },
+    uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, ho.w, ho.h) }, uNOutCell: { value: ho.cell },
+    uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.62, 0.59, 0.52) }, uAmbient: { value: new THREE.Color(0.42, 0.45, 0.5) },
+    uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
+    cRough: { value: color(0x526c36) }, cFairway: { value: color(0x698b48) }, cGreen: { value: color(0x759a53) }, cFringe: { value: color(0x6c904a) },
+    cTee: { value: color(0x71934b) }, cSand: { value: color(0xe7d9b8) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },
+    cGrass: { value: color(0x5f773e) }, cDryGrass: { value: color(0x7e7a48) },
+    cLitter: { value: color(0x625138) }, cWoodland: { value: color(0x485837) },
+    cCrop: { value: color(0x626e3c) }, cSoil: { value: color(0x7d6f50) },
+  };
+}
+
+/** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
+export function groundMaterial(uniforms, { outer = false, basinCutout = null } = {}) {
+  const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
+  const defines = { TILED: 1 };
+  if (outer) defines.OUTER = 1;
+  if (uniforms.tCover.value) defines.GROUND_COVER = 1;
+  if (uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
+  if (basinCutout) {
+    const { minX, minZ, maxX, maxZ, texture } = basinCutout;
+    defines.BASIN_CUTOUT = 1;
+    u.tBasinCutout = { value: texture };
+    u.uBasinCutout = { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) };
+  }
+  return new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+}
+
+/** A low-cost landscape past the playable border, joined to the measured edge heights. */
+export function createTerrainApron(world, uniforms, scenic) {
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  const width = maxX - minX;
+  const depth = maxZ - minZ;
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const floor = world.course.height.min - 2;
+  const edge = [];
+  const measured = scenic?.heightAt;
+  const step = measured ? 8 : 16;
+  for (let x = minX; x < maxX; x += step) edge.push([x, minZ]);
+  for (let z = minZ; z < maxZ; z += step) edge.push([maxX, z]);
+  for (let x = maxX; x > minX; x -= step) edge.push([x, maxZ]);
+  for (let z = maxZ; z > minZ; z -= step) edge.push([minX, z]);
+
+  const measuredWidth = scenic ? minX - scenic.bounds.minX : 0;
+  const rings = measured
+    ? [-16, 0, 6, 14, 24, 40, 64, 98, 145, measuredWidth, 255, 390, 590, 880, 1340, 2100, 4600]
+    : [-16, 0, 24, 64, 130, 235, 390, 590, 880, 1340, 2100, 4600];
+  const heights = edge.map(([x, z]) => {
+    const height = world.heightAt(x, z);
+    const inner = world.heightAt(THREE.MathUtils.clamp(x, minX + 20, maxX - 20), THREE.MathUtils.clamp(z, minZ + 20, maxZ - 20));
+    const slope = THREE.MathUtils.clamp(height - inner, -4, 4);
+    return [height, slope, measured ? height - measured(x, z) : 0];
+  });
+  const vertices = [];
+  const indices = [];
+  rings.forEach((pad, ring) => {
+    for (const [i, [x, z]] of edge.entries()) {
+      const px = x + (x - cx) * (2 * pad / width);
+      const pz = z + (z - cz) * (2 * pad / depth);
+      const hills = 14 * Math.sin(px * 0.006 + pz * 0.002) * Math.cos(pz * 0.008)
+        + 10 * Math.cos(px * 0.0021 - pz * 0.004) + 5 * Math.sin(px * 0.016 - pz * 0.012);
+      const [height, slope, edgeShift] = heights[i];
+      const beyond = Math.max(0, pad);
+      const estimate = height - (pad < 0 ? 9 : 0.85) + slope * Math.min(2, beyond / 20)
+        + hills * THREE.MathUtils.smoothstep(beyond, 12, 420);
+      let y = estimate;
+      if (measured && pad >= 0) {
+        const sampleAt = Math.min(pad, measuredWidth);
+        const dx = (x - cx) * 2 / width;
+        const dz = (z - cz) * 2 / depth;
+        const local = measured(x + dx * sampleAt, z + dz * sampleAt);
+        const previous = pad > measuredWidth ? measured(x + dx * (sampleAt - 24), z + dz * (sampleAt - 24)) : local;
+        const edgeSlope = THREE.MathUtils.clamp(local - previous, -3, 3);
+        const projected = local + edgeSlope * Math.min((pad - sampleAt) / 24, 2.0);
+        const blend = 1 - THREE.MathUtils.smoothstep(pad, measuredWidth * 0.87, measuredWidth + 180);
+        const anchor = (edgeShift - 0.18) * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
+        y = THREE.MathUtils.lerp(estimate, projected + anchor, blend);
+      }
+      vertices.push(px, y, pz);
+      if (!ring) continue;
+      const a = (ring - 1) * edge.length + i;
+      const b = a + edge.length;
+      const next = (i + 1) % edge.length - i;
+      indices.push(a, a + next, b + next, a, b + next, b);
+    }
+  });
+  // A coarse backstop also covers real tiles the low quality tier can cull in the distance.
+  const base = vertices.length / 3;
+  vertices.push(minX, floor, minZ, maxX, floor, minZ, maxX, floor, maxZ, minX, floor, maxZ);
+  indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  const material = new THREE.ShaderMaterial({
+    defines: scenic?.photo ? { SCENIC_PHOTO: 1 } : {},
+    uniforms: {
+      ...uniforms,
+      cMeadow: { value: new THREE.Color(0x787e51) }, cGrove: { value: new THREE.Color(0x505f3f) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld, vNormal;
+      void main() {
+        vWorld = position;
+        vNormal = normal;
+        gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tAerial;
+      uniform vec4 uWorld;
+      uniform float uScenicPad;
+      uniform vec3 uSunDir, uFogColor, cMeadow, cGrove;
+      uniform float uFogDensity;
+      varying vec3 vWorld, vNormal;
+      ${NOISE_GLSL}
+      ${SCENIC_GLSL}
+      void main() {
+        vec2 uv = (vWorld.xz - uWorld.xy) / uWorld.zw;
+        vec2 bounded = clamp(uv, 0.0, 1.0);
+        float outside = length((uv - bounded) * uWorld.zw);
+        vec2 edgeUv = clamp(bounded - (uv - bounded) * 0.65, 0.0, 1.0);
+        vec3 edgeColor = texture2D(tAerial, edgeUv, 1.8 + min(outside, 90.0) * 0.048).rgb;
+        float field = smoothstep(0.33, 0.62, fbm(vWorld.xz * 0.006));
+        float mottled = vnoise(vWorld.xz * 0.11) * 0.38 + vnoise(vWorld.xz * 0.031) * 0.62;
+        vec3 col = mix(edgeColor, mix(cGrove, cMeadow, field), smoothstep(0.0, 75.0, outside));
+        float light = clamp(1.0 + (dot(normalize(vNormal), uSunDir) - uSunDir.y) * 1.44, 0.58, 1.37);
+        col *= mix(1.0, light * (0.81 + 0.38 * mottled), smoothstep(0.0, 85.0, outside));
+        #ifdef SCENIC_PHOTO
+        // Fade the real aerial within its coverage to avoid smearing the last row of pixels.
+        float photographed = 1.0 - smoothstep(uScenicPad * 0.76, uScenicPad, outside);
+        vec3 observed = scenicColor(vWorld.xz);
+        float photoLight = mix(1.0, light, 0.58 * smoothstep(0.0, 22.0, outside));
+        col = mix(col, observed * photoLight, photographed);
+        #endif
+        float distanceFog = length(cameraPosition - vWorld) * uFogDensity;
+        float rangeFog = outside * 0.00057;
+        col = mix(col, uFogColor, 1.0 - exp(-pow(distanceFog + rangeFog, 2.0)));
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  material.uniforms.uScenicPad = { value: measuredWidth };
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'distant landscape';
+  return mesh;
+}
+
+const CHUNK = 60;
+const STEPS = [1, 2, 4];
+
+/**
+ * @param {import('./world.js').World} world
+ * @param {{aerial, shade, m0, m1, m2}} tex textures
+ * @param {{terrainDetail: number}} quality
+ */
+export function buildTerrain(world, tex, quality) {
+  const { bounds, inner } = world.course;
+  const hi = world.course.height.inner;
+  const ho = world.course.height.outer;
+  const uniforms = groundUniforms(world, tex, {
+    inner: normalTexture(world, hi.x0, hi.z0, hi.w, hi.h, hi.cell),
+    outer: normalTexture(world, ho.x0, ho.z0, ho.w, ho.h, ho.cell),
+  });
+  const defines = uniforms.tCover.value ? { GROUND_COVER: 1 } : {};
+  const material = new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+  const group = new THREE.Group();
+  group.name = 'terrain';
+
+  const chunks = [];
+  for (let z = inner.minZ; z < inner.maxZ; z += CHUNK) {
+    for (let x = inner.minX; x < inner.maxX; x += CHUNK) {
+      chunks.push({ x, z, cx: x + CHUNK / 2, cz: z + CHUNK / 2, meshes: [null, null, null], level: -1 });
+    }
+  }
+
+  // Coarse ground outside the inner region, with grid lines added on the inner region's edge.
+  const lines = (lo, hi2, extra) => {
+    const set = new Set(extra);
+    for (let v = lo; v <= hi2 + 1e-6; v += 4) set.add(Math.round(v * 1000) / 1000);
+    return [...set].sort((a, b) => a - b);
+  };
+  const xs = lines(bounds.minX, bounds.maxX, [inner.minX, inner.maxX]);
+  const zs = lines(bounds.minZ, bounds.maxZ, [inner.minZ, inner.maxZ]);
+  const pos = new Float32Array(xs.length * zs.length * 3);
+  zs.forEach((z, j) => xs.forEach((x, i) => {
+    const k = (j * xs.length + i) * 3;
+    pos[k] = x; pos[k + 1] = world.heightAt(x, z); pos[k + 2] = z;
+  }));
+  const idx = [];
+  for (let j = 0; j < zs.length - 1; j++) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      const mx = (xs[i] + xs[i + 1]) / 2;
+      const mz = (zs[j] + zs[j + 1]) / 2;
+      if (mx > inner.minX && mx < inner.maxX && mz > inner.minZ && mz < inner.maxZ) continue;
+      const a = j * xs.length + i;
+      idx.push(a, a + xs.length, a + 1, a + 1, a + xs.length, a + xs.length + 1);
+    }
+  }
+  const outerGeo = new THREE.BufferGeometry();
+  outerGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  outerGeo.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+  outerGeo.computeBoundingSphere();
+  group.add(new THREE.Mesh(outerGeo, material));
+
+  // Flat land beyond the modelled world so the horizon is never empty.
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x6f8f52, fog: true }));
+  apron.position.y = world.course.height.min + 1;
+  group.add(apron);
+
+  const near = 115 * quality.terrainDetail;
+  const mid = 270 * quality.terrainDetail;
+  function update(camera) {
+    for (const c of chunks) {
+      const d = Math.hypot(camera.position.x - c.cx, camera.position.z - c.cz);
+      const level = d < near ? 0 : d < mid ? 1 : 2;
+      if (level === c.level) continue;
+      if (c.level >= 0) c.meshes[c.level].visible = false;
+      if (!c.meshes[level]) {
+        c.meshes[level] = new THREE.Mesh(patchGeometry(world, c.x, c.z, CHUNK, STEPS[level]), material);
+        group.add(c.meshes[level]);
+      }
+      c.meshes[level].visible = true;
+      c.level = level;
+    }
+  }
+  return { group, update, uniforms, material };
+}
