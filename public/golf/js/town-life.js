@@ -2,283 +2,1151 @@ import * as THREE from 'three';
 import { VehicleViews } from './vehicles-view.js';
 import { h } from './hud-roam.js';
 import { padMenuButtons } from './input.js';
-import { VEHICLES, newVehicle, vehicleStep } from './vehicle.js';
+import { VEHICLES, newVehicle, vehicleStep, doorPosition } from './vehicle.js';
 import { GAME_NAMES } from './town-games.js';
 import { TownGameView } from './town-game-view.js';
-import { JOBS, PAINTS, PRICES, ROAD_CARS, VENUES } from './town-progress.js';
-import { stationRoom, townStations, venueKey } from './town-stations.js';
+import { CarRadio } from './town-radio.js';
+import { CHAPTERS, TAPE_STATIONS } from './town-tape.js';
+import { TapeView } from './town-tape-view.js';
+import { CinemaProjector, screenFilm } from './town-cinema.js';
+import { CityAtlas } from './city-atlas.js';
+import { distanceText } from './city-navigation.js';
+import { ParkPassport } from './park-passport.js';
+import { TownWorkshop } from './town-workshop.js';
+import { RealtyDesk } from './town-realty.js';
+import { PARK_SHOPS, SWATCHES, cardSwatch } from './park-center.js';
+import { layoutFor } from './interiors.js';
+import { EXHIBITS, exhibitPicture } from './town-museum.js';
+import {
+  DEALER_STOCK,
+  DEMO_ID,
+  activeStep,
+  JOBS,
+  LapSwim,
+  PAINTS,
+  PRICES,
+  ROAD_CARS,
+  VENUES,
+} from './town-progress.js';
+import { floorBays, stationRoom, townStations, venueKey } from './town-stations.js';
 
-const btn=(text,onclick,disabled=false,primary=false)=>h('button',{type:'button',class:'btn'+(primary?' primary':''),text,disabled,onclick});
-const row=(...content)=>h('div',{class:'town-actions'},...content);
-const carName=kind=>VEHICLES[kind]?.name??({car:'Town sedan',suv:'SUV',pickup:'Pickup',truck:'Box truck'}[kind]??kind);
-const health=(v)=>Math.max(0,Math.min(100,Math.round(v.health*100/VEHICLES[v.kind].health)));
-const xy=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const keyIsGarage=b=>venueKey(b)==='garage';
+const btn = (text, onclick, disabled = false, primary = false) =>
+  h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), text, disabled, onclick });
+const row = (...content) => h('div', { class: 'town-actions' }, ...content);
+const carName = (kind) =>
+  VEHICLES[kind]?.name ??
+  { car: 'Town sedan', suv: 'SUV', pickup: 'Pickup', truck: 'Box truck' }[kind] ??
+  kind;
+const health = (v) =>
+  v.wrecked ? 0 : Math.max(0, Math.min(100, Math.round((v.health * 100) / VEHICLES[v.kind].health)));
+const xy = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const keyIsGarage = (b) => venueKey(b) === 'garage';
 
 export class TownLife {
   constructor(roam) {
-    this.r=roam;this.wallet=roam.wallet;this.hud=roam.hud;this.knownCars=new Map();this.guidePage='places';
-    this.doors={};
-    for(const door of roam.doors){
-      const key=venueKey(door.b);if(key&&door.allowed&&!this.doors[key])this.doors[key]=door;
+    this.r = roam;
+    this.wallet = roam.wallet;
+    this.hud = roam.hud;
+    this.guidePage = 'places';
+    this.issued = new Map();
+    this.laps = new LapSwim();
+    this.radio = new CarRadio(roam.game.sound);
+    this.tapeView = new TapeView(this);
+    this.nextConditionSave = 0;
+    this.savingCondition = false;
+    this.doors = {};
+    this.museum = roam.course.buildings.find((b) => b.venue === 'museum');
+    this.stock = new Map();
+    for (const v of roam.vehicles.values()) {
+      if (v.id.startsWith('park:'))
+        this.stock.set(v.id, { kind: v.kind, colour: v.colour, x: v.x, z: v.z, heading: v.heading });
     }
-    this.hud.on('town-guide',()=>this.guide());
-    roam.on('enter',e=>{
-      if(e.vehicleId){this.lastDriven=e.vehicleId;const slot=this.slotFor(e.vehicleId);if(slot>=0)this.applyCar(roam.myVehicle(),this.state.bays[slot],false);}
-      if(e.building!=null&&roam.inside)this.attachInterior(roam.inside);
+    for (const door of roam.doors) {
+      const key = venueKey(door.b);
+      if (key && door.allowed && !this.doors[key]) this.doors[key] = door;
+    }
+    this.parkPassport = new ParkPassport(this);
+    this.atlas = new CityAtlas(this);
+    this.hud.on('city-map', () => this.atlas.open());
+    this.workshop = new TownWorkshop(this);
+    this.realty = new RealtyDesk(this);
+    this.prepareDemonstrator();
+    this.hud.on('town-guide', () => this.guide());
+    this.hud.on('car-radio', () => this.tapeView.radioMenu());
+    roam.on('enter', (e) => {
+      if (e.vehicleId) {
+        this.lastDriven = e.vehicleId;
+        const slot = this.slotFor(e.vehicleId);
+        if (slot >= 0) this.applyCar(roam.myVehicle(), this.state.bays[slot], false);
+      }
+      if (e.building != null && roam.inside) this.attachInterior(roam.inside);
     });
-    roam.on('exit',e=>{
-      if(!e.vehicleId)return;
-      const slot=this.slotFor(e.vehicleId),car=this.state.bays[slot],v=roam.vehicles.get(e.vehicleId);
-      if(car&&v)void this.update({type:'condition',slot,id:car.id,value:health(v)});
+    roam.on('exit', (e) => {
+      if (e.building != null && (this.game || this.panel?.isConnected)) this.close();
+      if (!e.vehicleId) return;
+      const slot = this.slotFor(e.vehicleId),
+        car = this.state.bays[slot],
+        v = roam.vehicles.get(e.vehicleId);
+      if (car && v) void this.update({ type: 'condition', slot, id: car.id, value: health(v) });
     });
   }
-  get state(){return this.wallet.town;}
-  slotFor(id){return this.state.bays.findIndex(c=>c&&(c.id===id||this.knownCars.get(c.id)===id));}
-  applyCar(v,car,condition=true){
-    if(!v||!car)return;
-    v.colour=car.colour;v.engineTune=car.tune;v.garageFinish=true;
-    if(condition){v.health=VEHICLES[v.kind].health*car.condition/100;v.wrecked=v.health<=0;}
+  get state() {
+    return this.wallet.town;
   }
-  async update(action,available) {
-    const result=await this.wallet.updateTown(action,available);
-    this.hud.setCash(this.wallet.cash);this.r.mapClock=0;
+  privateId(slot) {
+    return 'garage:' + (this.r.net?.me ?? 'p1') + ':' + slot;
+  }
+  slotFor(id) {
+    return this.state.bays.findIndex(
+      (car, slot) => car && (this.privateId(slot) === id || this.issued.get(slot)?.id === id)
+    );
+  }
+  changeSeat(owner) {
+    const seat = owner === 'me' ? 'p1' : owner;
+    if (!/^p[1-9]\d?$/.test(seat)) return;
+    for (const [slot, car] of this.issued) {
+      const id = 'garage:' + seat + ':' + slot;
+      if (id === car.id || this.r.vehicles.get(car.id) !== car) continue;
+      if (this.r.player.vehicleId === car.id) this.r.player.vehicleId = id;
+      if (this.lastDriven === car.id) this.lastDriven = id;
+      this.r.vehicles.delete(car.id);
+      car.id = id;
+      this.r.vehicles.set(id, car);
+    }
+  }
+
+  // The player's registered car gets its own room seat and bay. A town vehicle returns to its
+  // original parking space, and a retired traffic car stays out of the ambient simulation.
+  depositVehicle(id) {
+    const r = this.r;
+    const v = r.vehicles.get(id);
+    if (v?.driver) return;
+    for (const [slot, car] of this.issued) if (car.id === id) this.issued.delete(slot);
+    const original = this.stock.get(id);
+    if (original) {
+      const car = newVehicle(original.kind, [original.x, original.z], original.heading, {
+        id,
+        colour: original.colour,
+      });
+      car.y = r.world.heightAt(car.x, car.z);
+      car.moved = true;
+      r.addVehicle(car);
+    } else {
+      r.vehicles.delete(id);
+      if (id.startsWith('traffic:')) r.systems.traffic.takeCar(Number(id.slice(8)));
+    }
+    if (this.lastDriven === id) this.lastDriven = null;
+    r.inside?.updateGarage?.();
+  }
+  async keep(slot, v) {
+    const source = this.state.bays[slot]?.id ?? v.id;
+    const car = { id: source, kind: v.kind, colour: v.colour, condition: health(v) };
+    const result = await this.wallet.keepCar(slot, car, async () => {
+      if (!this.atGarage() || this.parkedCar() !== v) return false;
+      const net = this.r.net;
+      if (net?.session) return net.depositAtGarage(v.id);
+      this.depositVehicle(v.id);
+      return true;
+    });
+    if (!this.panel?.isConnected || !this.atGarage()) return;
+    this.openGarage(
+      slot,
+      result.status === 'stored'
+        ? 'Car checked in.'
+        : 'Check-in unavailable. Bring the car to the workshop again.'
+    );
+  }
+  applyCar(v, car, condition = true) {
+    if (!v || !car) return;
+    v.colour = car.colour;
+    v.engineTune = car.tune;
+    v.tires = car.tires === true;
+    v.brakes = car.brakes === true;
+    v.garageFinish = true;
+    if (condition) {
+      v.health = (VEHICLES[v.kind].health * car.condition) / 100;
+      v.wrecked = v.health <= 0;
+    }
+  }
+  async update(action, available) {
+    const result = await this.wallet.updateTown(action, available);
+    this.hud.setCash(this.wallet.cash);
+    this.r.mapClock = 0;
     return result;
   }
-  attachInterior(inside){
-    const {layout,env,b}=inside;
-    inside.stations=townStations(b,layout,env);
-    if(!inside.stations.length)return;
-    const geometry=new THREE.RingGeometry(.19,.28,20), material=new THREE.MeshBasicMaterial({color:0xf7cd76,transparent:true,opacity:.84,depthWrite:false});
-    const rings=new THREE.InstancedMesh(geometry,material,inside.stations.length);
-    inside.stations.forEach((p,i)=>rings.setMatrixAt(i,new THREE.Matrix4().makeRotationX(-Math.PI/2).setPosition(p.x,.035,p.z)));
+  attachInterior(inside) {
+    const { layout, env, b } = inside;
+    inside.stations = townStations(b, layout, env);
+    if (!inside.stations.length) return;
+    const geometry = new THREE.RingGeometry(0.19, 0.28, 20),
+      material = new THREE.MeshBasicMaterial({
+        color: 0xf7cd76,
+        transparent: true,
+        opacity: 0.84,
+        depthWrite: false,
+      });
+    const rings = new THREE.InstancedMesh(geometry, material, inside.stations.length);
+    inside.stations.forEach((p, i) =>
+      rings.setMatrixAt(i, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(p.x, 0.035, p.z))
+    );
     inside.group.add(rings);
-    if (keyIsGarage(b)) this.garageFloor(inside);
-    if(b.venue==='bowling alley')this.hud.showNotice('The Fast Lane · use a marked lane or arcade cabinet',5);
-    const dest=venueKey(b);
-    if(this.waypoint===dest)this.waypoint=null;
+    if (keyIsGarage(b)) this.vehicleFloor(inside);
+    if (b.venue === 'showroom') this.vehicleFloor(inside, Object.values(DEALER_STOCK));
+    if (b.venue === 'auto parts showroom') this.vehicleFloor(inside, [
+      {kind:'pickup', colour:0xa24133, condition:100}, {kind:'suv', colour:0x597887, condition:100},
+    ], 'truck showroom');
+    if (b.parkTenants) this.shopSigns(inside);
+    if (b.venue === 'cinema') inside.projector = new CinemaProjector(inside);
+    if (b.venue === 'bowling alley')
+      this.hud.showNotice('The Fast Lane · play at a marked lane, pool table or arcade cabinet', 5);
+    const dest = venueKey(b);
+    if (this.waypoint === dest) this.waypoint = null;
   }
-  garageFloor(inside){
-    const room=inside.layout.rooms.find(r=>r.name==='service bay');
-    if(!room)return;
-    const across=room.w>=room.d, space=(across?room.w:room.d)/4;
-    const places=Array.from({length:4},(_,i)=>({x:room.x+(across?(i-1.5)*space:0),z:room.z+(across?0:(i-1.5)*space),heading:across?0:Math.PI/2}));
-    const lines=new THREE.Group();
-    for(const p of places){
-      for(const side of [-1,1]){
-        const stripe=new THREE.Mesh(new THREE.BoxGeometry(.07,.012,Math.min(6.7,(across?room.d:room.w)-2.4)),
-          new THREE.MeshBasicMaterial({color:0xd7b76c}));
-        stripe.rotation.y=p.heading;stripe.position.set(p.x+(across?side*1.55:0),.018,p.z+(across?0:side*1.55));lines.add(stripe);
+  shopSigns(inside) {
+    const {layout, group} = inside;
+    const hall = layout.rooms.find(r => r.name === 'shopping concourse');
+    if (!hall) return;
+    const touches = (p, r) => Math.abs(p.x-r.x) <= r.w/2+0.01 && Math.abs(p.z-r.z) <= r.d/2+0.01;
+    for (const shop of Object.values(PARK_SHOPS)) {
+      const room = layout.rooms.find(r => r.name === shop.room);
+      const door = room && layout.doors.find(d => !d.exit && touches(d,room) && touches(d,hall));
+      if (!door) continue;
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 80;
+      const c = canvas.getContext('2d');
+      c.fillStyle = shop.sign;
+      c.fillRect(0,0,512,80);
+      c.strokeStyle = '#dfc9a2';
+      c.strokeRect(5,5,502,70);
+      c.fillStyle = '#fff7e7';
+      c.font = '600 38px Georgia, serif';
+      c.textAlign = 'center';
+      c.fillText(shop.name,256,52,480);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({map, toneMapped:false});
+      mat.addEventListener('dispose', () => map.dispose());
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.3,0.46),mat);
+      const nx = Math.abs(door.x-room.x) > Math.abs(door.z-room.z) ? Math.sign(door.x-room.x) : 0;
+      const nz = nx ? 0 : Math.sign(door.z-room.z);
+      sign.rotation.y = Math.atan2(nx,nz);
+      sign.position.set(door.x+0.112*nx,2.36,door.z+0.112*nz);
+      sign.name = shop.name;
+      group.add(sign);
+    }
+  }
+  vehicleFloor(inside, stock = null, roomName = stock ? 'showroom' : 'service bay') {
+    const room = inside.layout.rooms.find((r) => r.name === roomName);
+    if (!room) return;
+    const across = room.w >= room.d;
+    const places = floorBays(room, stock ? stock.length : this.state.bays.length);
+    const lines = new THREE.Group();
+    for (const p of places) {
+      for (const side of [-1, 1]) {
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.012, Math.min(6.7, (across ? room.d : room.w) - 2.4)),
+          new THREE.MeshBasicMaterial({ color: 0xd7b76c })
+        );
+        stripe.rotation.y = p.heading;
+        stripe.position.set(p.x + (across ? side * 1.55 : 0), 0.018, p.z + (across ? 0 : side * 1.55));
+        lines.add(stripe);
       }
     }
-    const base=inside.env,models=new VehicleViews(VEHICLES,{max:4});
-    inside.group.add(lines,models.group);inside.bayObstacles=[];
-    inside.env={...base,blocked:(x,z,radius=.35)=>base.blocked(x,z,radius)||inside.bayObstacles.some(b=>
-      Math.hypot(Math.max(0,Math.abs(x-b.x)-b.w/2),Math.max(0,Math.abs(z-b.z)-b.d/2))<radius)};
-    inside.updateGarage=()=>{
-      const obstacles=[];models.begin();
-      this.state.bays.forEach((car,i)=>{
-        if(!car)return;
-        const p=places[i],spec=VEHICLES[car.kind];
-        models.add({...p,kind:car.kind,y:.025,id:'display:'+i,colour:car.colour,health:car.condition,maxHealth:100});
-        obstacles.push({...p,w:across?spec.width:spec.length,d:across?spec.length:spec.width});
-      });
-      models.end(0);inside.bayObstacles=obstacles;
+    const base = inside.env,
+      models = new VehicleViews(VEHICLES, { max: 4, indoor: true });
+    inside.group.add(lines, models.group);
+    inside.bayObstacles = [];
+    inside.env = {
+      ...base,
+      blocked: (x, z, radius = 0.35) =>
+        base.blocked(x, z, radius) ||
+        inside.bayObstacles.some(
+          (b) =>
+            Math.hypot(
+              Math.max(0, Math.abs(x - b.x) - b.w / 2),
+              Math.max(0, Math.abs(z - b.z) - b.d / 2)
+            ) < radius
+        ),
     };
-    inside.updateGarage();
+    const arrange = () => {
+      const obstacles = [];
+      models.begin();
+      (stock ?? this.state.bays).forEach((car, i) => {
+        if (!car || (!stock && this.r.vehicles.has(this.privateId(i)))) return;
+        const p = places[i],
+          spec = VEHICLES[car.kind];
+        models.add({
+          ...p,
+          kind: car.kind,
+          y: 0.025,
+          id: 'display:' + i,
+          colour: car.colour,
+          health: car.condition,
+          maxHealth: 100,
+        });
+        obstacles.push({
+          ...p,
+          w: across ? spec.width : spec.length,
+          d: across ? spec.length : spec.width,
+        });
+      });
+      models.end(0);
+      inside.bayObstacles = obstacles;
+    };
+    if (!stock) inside.updateGarage = arrange;
+    arrange();
   }
-  get task(){const a=this.state.active;return a?JOBS[a.id].steps[a.stage]:null;}
-  candidates(){
-    const r=this.r, inside=r.inside;
-    if(!inside||r.player.mode!=='interior')return [];
-    const key=venueKey(inside.b), task=this.task;
-    const room=stationRoom(inside.layout,r.avatar.x,r.avatar.z);
-    return (inside.stations??[]).filter(s=>s.room===room).map(s=>{
-      if(task&&task[0]===key&&task[1]===s.id&&task[3])return {...s,id:'job:'+s.id,label:task[3]};
-      return s;
-    });
+  get task() {
+    return activeStep(this.state);
   }
-  use(target){
-    const key=target.id;
-    if(key.startsWith('job:')){void this.advance();return;}
-    if(Object.hasOwn(GAME_NAMES,key)){this.openGame(key);return;}
-    if(venueKey(this.r.inside?.b)==='garage'){this.openGarage();return;}
-    this.guidePage='jobs';this.guide();
+  candidates() {
+    const r = this.r,
+      inside = r.inside;
+    if (!inside || r.player.mode !== 'interior') return [];
+    const key = venueKey(inside.b),
+      task = this.task;
+    const room = stationRoom(inside.layout, r.avatar.x, r.avatar.z);
+    return (inside.stations ?? [])
+      .filter((s) => s.room === room)
+      .map((s) => {
+        if (task && task[0] === key && task[1] === s.id && task[3])
+          return { ...s, id: 'job:' + s.id, label: task[3] };
+        return s;
+      });
   }
-  objective(){
-    const a=this.state.active,task=this.task,key=task?.[0]??this.waypoint,door=this.doors[key];
-    if(!door)return null;
-    const p=this.r.player;
-    let pos=[door.x,door.z],distance=Math.round(xy(p,door)),detail=distance+' m';
-    const title=a?JOBS[a.id].name:VENUES[key].name;
-    let text=task?.[2]??('Enter '+VENUES[key].name+'.');
-    if(task?.[1]==='drive'){pos=this.arrival(door);distance=Math.round(Math.hypot(p.x-pos[0],p.z-pos[1]));detail=distance+' m';}
-    if(a&&venueKey(this.r.inside?.b)===key&&p.local){
-      const id=task[1], spots=(this.r.inside.stations??[]).filter(s=>s.id===id||(id==='arcade'&&['river','signal'].includes(s.id)));
-      const nearest=spots.sort((a,b)=>xy(a,this.r.avatar)-xy(b,this.r.avatar))[0];
-      if(nearest){distance=Math.round(xy(nearest,this.r.avatar));detail=nearest.room+' · '+distance+' m';}
+  use(target) {
+    const key = target.id;
+    if (key.startsWith('job:')) {
+      void this.advance();
+      return;
     }
-    return {title,text,detail,pos,distance,active:true};
+    const venue = venueKey(this.r.inside?.b);
+    if (TAPE_STATIONS[venue]?.some(([, , id]) => id === key) && this.tapeView.use(key)) return;
+    if (venue === 'parts' && key === 'parts') { this.workshop.open(); return; }
+    if (venue === 'realty' && key === 'listings') { this.realty.board(); return; }
+    if (venue === 'realty' && key === 'broker') { this.realty.desk(); return; }
+    if (key.startsWith('offer:')) {
+      this.showroom(key.slice(6));
+      return;
+    }
+    if (venueKey(this.r.inside?.b) === 'dealer') {
+      this.showroom();
+      return;
+    }
+    if (key.startsWith('film:')) {
+      this.watchFilm(target.index);
+      return;
+    }
+    if (Object.hasOwn(GAME_NAMES, key)) {
+      this.openGame(key);
+      return;
+    }
+    if (venueKey(this.r.inside?.b) === 'shops' && Object.hasOwn(PARK_SHOPS,key)) {
+      this.shopCounter(key);
+      return;
+    }
+    if (key === 'exhibits') {
+      this.exhibits(0, true);
+      return;
+    }
+    if (venueKey(this.r.inside?.b) === 'garage') {
+      this.openGarage();
+      return;
+    }
+    this.guidePage = 'jobs';
+    this.guide();
   }
-  arrival(door){
-    if(!door.forecourt)door.forecourt=this.parkingSpot(door,'car',null,false)??[door.x,door.z,door.heading];
+  objective() {
+    const a = this.state.active,
+      task = this.task,
+      key = task?.[0] ?? this.waypoint,
+      door = this.doors[key];
+    const p = this.r.player;
+    if (!a && this.r.teeFavor?.active) return null;
+    if (!door) {
+      const site = this.atlas?.place(key);
+      if (!site) return null;
+      const direct = Math.hypot(p.x-site.pos[0], p.z-site.pos[1]);
+      if (direct < 8 && p.mode === 'foot') { this.waypoint = null; return null; }
+      const navigation = this.atlas.directions(p.x, p.z, site.pos);
+      const distance = navigation?.distance ?? direct;
+      return { title: site.name, text: 'Go to ' + site.name + '.', pos: site.pos, detail: distanceText(distance), distance, active: true, navigation, route: navigation?.route };
+    }
+    let pos = [door.x, door.z],
+      distance = Math.round(xy(p, door)),
+      detail = distance + ' m';
+    const title = a ? (JOBS[a.id] ?? CHAPTERS[a.id]).name : VENUES[key].name;
+    let text = task?.[2] ?? (door.openAir ? 'Walk to ' : 'Enter ') + VENUES[key].name + '.';
+    if (task?.[1] === 'fitting') text = 'Find the ' + cardSwatch(a.run).name + ' gown at Clifton’s Couture.';
+    if (task?.[1] === 'drive' || task?.[1] === 'demo') {
+      pos = this.arrival(door);
+      distance = Math.round(Math.hypot(p.x - pos[0], p.z - pos[1]));
+      detail = distance + ' m';
+    }
+    if (a && venueKey(this.r.inside?.b) === key && p.local) {
+      if (task[1] === 'laps') {
+        detail = this.laps.lengths + ' / 2 lengths';
+        text = !this.laps.start
+          ? 'Step into the shallow end of the lap pool.'
+          : this.laps.lengths
+            ? 'Swim back to your starting end.'
+            : 'Swim to the opposite end.';
+      }
+      const id = task[1],
+        spots = (this.r.inside.stations ?? []).filter(
+          (s) => s.id === id || (id === 'arcade' && ['river', 'signal'].includes(s.id))
+        );
+      const nearest = spots.sort((a, b) => xy(a, this.r.avatar) - xy(b, this.r.avatar))[0];
+      if (nearest) {
+        distance = Math.round(xy(nearest, this.r.avatar));
+        detail = nearest.room + ' · ' + distance + ' m';
+      }
+    }
+    const navigation = p.mode !== 'interior' && distance > 16 ? this.atlas?.directions(p.x, p.z, pos) : null;
+    if (navigation) { distance = Math.round(navigation.distance); detail = distanceText(distance) + ' via streets'; }
+    return { title, text, detail, pos, distance, active: true, navigation, route: navigation?.route };
+  }
+  arrival(door) {
+    if (!door.forecourt)
+      door.forecourt = this.parkingSpot(door, 'car', null, false) ?? [door.x, door.z, door.heading];
     return door.forecourt;
   }
-  tick(){
-    const task=this.task,r=this.r;
-    if(!task||task[1]!=='drive'||this.advancing||r.player.mode!=='vehicle'||r.hud.overlayOpen)return;
-    const v=r.myVehicle(),door=this.doors[task[0]];
-    if(!door||!v||!ROAD_CARS.includes(v.kind)||v.wrecked||Math.abs(v.speed)>1.3)return;
-    const [x,z]=this.arrival(door);
-    if(Math.hypot(v.x-x,v.z-z)<14)void this.advance();
-  }
-  async advance(){
-    const a=this.state.active;if(!a||this.advancing)return;
-    this.advancing=true;
-    try{
-      const {id,stage}=a,result=await this.update({type:'job-step',id,stage});
-      if(result.status==='completed'){this.hud.toast(JOBS[id].name+' complete · +$'+result.delta,'good');this.r.sfx('pickup');}
-      else if(result.status==='advanced'){this.hud.toast(this.task?.[2]??'Objective complete','good');this.r.sfx('pickup');}
-    }finally{this.advancing=false;}
-  }
-  modal(){
-    this.r.wantLock=false;this.r.input.unlock();this.r.touch?.release();
-    if(this.r.paused)this.r.setPaused(false);
-  }
-  close(){
-    this.game?.dispose();this.game=null;this.panel=null;this.hud.close();
-    this.r.input.surface.focus({preventScroll:true});
-  }
-  show(title,content,sub){
-    this.modal();this.panel=h('section',{class:'town-panel',role:'dialog','aria-label':title},
-      h('p',{class:'eyebrow',text:sub??'Chillicothe'}),h('h1',{class:'title small',text:title}),...content);
-    this.hud.open(this.panel);this.panel.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
-  }
-  guide(){
-    this.game?.dispose();this.game=null;
-    const jobs=this.guidePage==='jobs', content=[row(btn('Places',()=>{this.guidePage='places';this.guide();},false,!jobs),btn('Jobs',()=>{this.guidePage='jobs';this.guide();},false,jobs),btn('Close',()=>this.close()))];
-    if(jobs){
-      for(const [id,job] of Object.entries(JOBS)){
-        if(job.steps.some(([site])=>!this.doors[site]))continue;
-        const active=this.state.active,here=active?.id===id;
-        content.push(h('article',{class:'town-row'},h('div',{},h('strong',{text:job.name+' · $'+job.pay}),
-          h('p',{text:here?this.task[2]:job.intro}),this.state.jobs[id]?h('small',{text:'Completed '+this.state.jobs[id]+'×'}):null),
-          btn(here?'Abandon job':this.state.jobs[id]?'Replay':'Take job',async()=>{
-            const result=await this.update({type:here?'job-cancel':'job-start',id});
-            if(result.status==='started'){this.waypoint=null;this.close();this.hud.toast(job.name+' started','good');}
-            else if(this.panel?.isConnected)this.guide();
-          },(!here&&!!active)||!!this.r.teeFavor?.active)));
+  rememberDamage() {
+    const r = this.r;
+    const v = r.myVehicle();
+    if (!v?.garageFinish || this.savingCondition || r.time < this.nextConditionSave) return;
+    this.nextConditionSave = r.time + 0.75;
+    const slot = this.slotFor(v.id);
+    const car = this.state.bays[slot];
+    const value = health(v);
+    if (!car || car.condition === value) return;
+    this.savingCondition = true;
+    void this.update({ type: 'condition', slot, id: car.id, value }, () => r.myVehicle() === v).finally(
+      () => {
+        this.savingCondition = false;
       }
-      if(this.r.teeFavor?.active)content.push(h('p',{text:'Finish First Tee Favor or abandon it in the pause menu to start another job.'}));
-    }else{
-      for(const [id,d] of Object.entries(this.doors).sort(([a],[b])=>Object.keys(VENUES).indexOf(a)-Object.keys(VENUES).indexOf(b))){
-        const v=VENUES[id],canVisit=['foot','interior'].includes(this.r.player.mode)&&!this.state.active&&!this.r.teeFavor?.active&&!this.r.heatState?.level;
-        content.push(h('article',{class:'town-row'},h('div',{},h('strong',{text:v.name}),h('p',{text:v.note})),
-          row(btn('Mark',()=>{this.waypoint=id;this.close();this.hud.toast('Marked · '+v.name);},!!this.state.active||!!this.r.teeFavor?.active),
-            btn('Visit',()=>this.visit(d),!canVisit))));
+    );
+  }
+  tick() {
+    if (this.screening && !this.screening.video.isConnected) this.endScreening();
+    this.r.inside?.projector?.follow(this.r.avatar.x, this.r.avatar.z);
+    this.rememberDamage();
+    const task = this.task,
+      r = this.r;
+    if (!task || this.advancing || r.hud.overlayOpen) return;
+    if (task[1] === 'laps') {
+      if (this.lapRun !== this.state.active.run) {
+        this.laps.reset();
+        this.lapRun = this.state.active.run;
       }
-      if(this.waypoint)content.push(btn('Clear marker',()=>{this.waypoint=null;this.guide();}));
+      const pool = r.inside?.layout.pool;
+      const a = r.avatar;
+      const wet = pool && r.player.mode === 'interior' && r.inside.env.waterAt(a.x, a.z);
+      const fraction = wet ? (pool.alongX ? a.x - pool.x : a.z - pool.z) / (pool.length / 2) : null;
+      if (this.laps.step(fraction, a.swimming)) void this.advance();
+      return;
     }
-    this.show('Town guide & jobs',content);
+    if (!['drive', 'demo'].includes(task[1]) || r.player.mode !== 'vehicle') return;
+    const v = r.myVehicle(),
+      door = this.doors[task[0]];
+    if (!door || !v || !ROAD_CARS.includes(v.kind) || v.wrecked || Math.abs(v.speed) > 1.3) return;
+    if (task[1] === 'demo' && !Object.hasOwn(DEALER_STOCK, v.kind)) return;
+    const [x, z] = this.arrival(door);
+    if (Math.hypot(v.x - x, v.z - z) < 14) void this.advance();
   }
-  async visit(door){
-    const r=this.r;if(!['foot','interior'].includes(r.player.mode)||this.state.active||r.teeFavor?.active||r.heatState?.level)return;
-    this.close();await r.teleport(door.x,door.z,door.heading);
-    if(r.player.mode==='foot')r.enterInterior(door.b);
+  advance(type = 'job-step', payload = {}, ticket = this.state.active) {
+    if (this.advancing || !ticket) return this.advancing;
+    const {id, stage, run} = ticket;
+    this.advancing = this.update({type, id, stage, run, ...payload})
+      .then(result => { this.jobNotice(id, result); return result; })
+      .finally(() => {
+        this.advancing = null;
+      });
+    return this.advancing;
   }
-  openGame(key){
-    this.modal();this.game?.dispose();
-    const started=this.state.active?{...this.state.active}:null;
-    this.game=new TownGameView(this.hud,key,this.state.best[key]??0,async(id,score)=>{
-      await this.update({type:'score',id,score});
-      const a=this.state.active;
-      if(!a||a.id!==started?.id||a.stage!==started.stage)return;
-      if(this.task[1]==='bowling'&&id==='bowling'||this.task[1]==='arcade'&&(id==='signal'||id==='river'&&score>=100))await this.advance();
-    },()=>this.close());
-  }
-  input(dt,pad,edges,pressed){
-    if(this.game){
-      if(!this.game.panel.isConnected){this.game.dispose();this.game=null;return false;}
-      this.game.tick(dt,pad,edges);return true;
+  jobNotice(id, result) {
+    if (result.status === 'completed') {
+      this.hud.toast((JOBS[id] ?? CHAPTERS[id]).name + ' complete · +$' + result.delta, 'good');
+      if (CHAPTERS[id]) this.hud.showNotice(id === 'signOn' ? 'Your master is on the car radio' : 'Next chapter available in the Story journal', 5);
+      this.r.sfx('pickup');
+    } else if (result.status === 'advanced') {
+      this.hud.toast(this.task?.[2] ?? 'Objective complete', 'good');
+      this.r.sfx('pickup');
     }
-    if(!this.panel?.isConnected){this.panel=null;return false;}
-    if(edges.has('b')||edges.has('start')||pressed.has('Escape'))this.close();
-    else padMenuButtons(this.panel,edges);
+  }
+  modal() {
+    this.r.wantLock = false;
+    this.r.input.keys.clear();
+    this.r.input.unlock();
+    this.r.touch?.release();
+    if (this.r.paused) this.r.setPaused(false);
+  }
+  close() {
+    this.atlas?.dispose();
+    this.tapeView.dispose();
+    this.endScreening();
+    this.game?.dispose();
+    this.game = null;
+    this.panel = null;
+    this.hud.close();
+    this.r.input.surface.focus({ preventScroll: true });
+  }
+  show(title, content, sub) {
+    this.tapeView.dispose();
+    this.modal();
+    this.panel = h(
+      'section',
+      { class: 'town-panel', role: 'dialog', 'aria-label': title },
+      h('p', { class: 'eyebrow', text: sub ?? 'Chillicothe' }),
+      h('h1', { class: 'title small', text: title }),
+      ...content
+    );
+    this.hud.open(this.panel);
+    this.panel.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
+  guide() {
+    this.game?.dispose();
+    this.game = null;
+    this.wallet.refresh();
+    const tabs = this.tapeView.available ? ['places','jobs','story'] : ['places','jobs'];
+    const content = [row(...tabs.map(id => btn(id[0].toUpperCase()+id.slice(1), () => {
+      this.guidePage = id;
+      this.guide();
+    }, false, this.guidePage === id)), btn('Close', () => this.close()))];
+    if (this.guidePage === 'story' && this.tapeView.available) {
+      this.tapeView.journal(content);
+    } else if (this.guidePage === 'jobs') {
+      for (const [id, job] of Object.entries(JOBS)) {
+        if (job.steps.some(([site]) => !this.doors[site])) continue;
+        const active = this.state.active,
+          here = active?.id === id;
+        content.push(
+          h(
+            'article',
+            { class: 'town-row' },
+            h(
+              'div',
+              {},
+              h('strong', { text: job.name + ' · $' + job.pay }),
+              h('p', { text: here ? this.task[2] : job.intro }),
+              this.state.jobs[id] ? h('small', { text: 'Completed ' + this.state.jobs[id] + '×' }) : null
+            ),
+            btn(
+              here ? 'Abandon job' : this.state.jobs[id] ? 'Replay' : 'Take job',
+              async () => {
+                const result = await this.update({
+                  type: here ? 'job-cancel' : 'job-start',
+                  id,
+                  run: active?.run,
+                });
+                if (result.status === 'started') {
+                  this.waypoint = null;
+                  this.close();
+                  this.hud.toast(job.name + ' started', 'good');
+                } else if (this.panel?.isConnected) this.guide();
+              },
+              (!here && !!active) || !!this.r.teeFavor?.active
+            )
+          )
+        );
+      }
+      if (this.r.teeFavor?.active)
+        content.push(
+          h('p', {
+            text: 'Finish First Tee Favor or abandon it in the pause menu to start another job.',
+          })
+        );
+    } else {
+      for (const [id, d] of Object.entries(this.doors).sort(
+        ([a], [b]) => Object.keys(VENUES).indexOf(a) - Object.keys(VENUES).indexOf(b)
+      )) {
+        const v = VENUES[id],
+          canVisit =
+            ['foot', 'interior'].includes(this.r.player.mode) &&
+            !this.state.active &&
+            !this.r.teeFavor?.active &&
+            !this.r.heatState?.level;
+        content.push(
+          h(
+            'article',
+            { class: 'town-row' },
+            h('div', {}, h('strong', { text: v.name }), h('p', { text: id === 'shops' && d.b.parkTenants
+              ? Object.values(PARK_SHOPS).filter(shop => d.b.parkFitness || shop.room !== 'strength gym').map(shop => shop.name).join(' · ')
+              : v.note })),
+            row(
+              btn(
+                'Mark',
+                () => {
+                  this.waypoint = id;
+                  this.close();
+                  this.hud.toast('Marked · ' + v.name);
+                },
+                !!this.state.active || !!this.r.teeFavor?.active
+              ),
+              btn('Visit', () => this.visit(d), !canVisit)
+            )
+          )
+        );
+      }
+      if (this.museum)
+        content.push(
+          h(
+            'article',
+            { class: 'town-row' },
+            h(
+              'div',
+              {},
+              h('strong', { text: 'Grand River Historical Society Museum' }),
+              h('p', { text: 'Illustrated exhibits from the Chillicothe collection' })
+            ),
+            btn('View exhibits', () => this.exhibits())
+          )
+        );
+      if (this.waypoint)
+        content.push(
+          btn('Clear marker', () => {
+            this.waypoint = null;
+            this.guide();
+          })
+        );
+    }
+    this.show('Town guide & jobs', content);
+  }
+  shopCounter(id) {
+    const shop = PARK_SHOPS[id], active = this.state.active;
+    const content = [h('p', {text: shop.description})];
+    if (id === 'fitting' && this.task?.[1] === id) {
+      const swatch = cardSwatch(active.run);
+      const feedback = h('p', {role:'status', text: 'Sample card · ' + swatch.name + '. Select a matching gown.'});
+      const choices = SWATCHES.map(({name, colour}) => {
+        const choice = btn(name, async () => {
+          if (this.state.active?.run !== active.run || this.task?.[1] !== id) return;
+          if (name !== swatch.name) {
+            feedback.textContent = name + ' does not match the ' + swatch.name + ' sample. Try another gown.';
+            return;
+          }
+          await this.advance();
+          this.close();
+        });
+        choice.style.borderBottom = '4px solid #' + colour.toString(16).padStart(6,'0');
+        return choice;
+      });
+      content.push(feedback, row(...choices));
+    } else {
+      content.push(btn('Town jobs', () => { this.guidePage = 'jobs'; this.guide(); }));
+    }
+    content.push(btn('Back to shop', () => this.close()));
+    this.show(shop.name, content, 'Park Center');
+  }
+  exhibits(index = 0, atRack = false) {
+    if (!this.museum) return;
+    this.museumLayout ??= layoutFor(this.museum, this.museum.id);
+    const exhibit = EXHIBITS[index];
+    const picture = exhibitPicture(this.r.renderer, this.museumLayout, exhibit);
+    const content = [
+      picture,
+      h('h2', { text: exhibit.title }),
+      h('p', { text: exhibit.text }),
+      row(
+        ...EXHIBITS.map((item, i) => btn(item.title, () => this.exhibits(i, atRack), false, i === index))
+      ),
+    ];
+    const active = this.state.active;
+    if (atRack && this.task?.[1] === 'exhibits' && exhibit.prop === 'bread-slicer-exhibit') {
+      const feedback = h('p', {
+        role: 'status',
+        text: 'Which year belongs on the bakery’s history card?',
+      });
+      const choose = async (year) => {
+        if (this.state.active?.run !== active.run || this.task?.[1] !== 'exhibits') return;
+        if (year !== 1928) {
+          feedback.textContent = 'Check the date on the exhibit label and try again.';
+          return;
+        }
+        await this.advance();
+        this.close();
+      };
+      content.push(
+        feedback,
+        row(...[1918, 1928, 1938].map((year) => btn(String(year), () => choose(year))))
+      );
+    }
+    content.push(
+      btn(atRack ? 'Put guide back' : 'Back to places', () => (atRack ? this.close() : this.guide()))
+    );
+    this.show('Grand River Historical Society Museum', content, 'Local exhibit guide');
+  }
+  async visit(door) {
+    const r = this.r;
+    if (
+      !['foot', 'interior'].includes(r.player.mode) ||
+      this.state.active ||
+      r.teeFavor?.active ||
+      r.heatState?.level
+    )
+      return;
+    this.close();
+    await r.teleport(door.x, door.z, door.heading);
+    if (r.player.mode === 'foot' && !door.openAir) r.enterInterior(door.b);
+    if (door.openAir && this.waypoint === door.key) this.waypoint = null;
+  }
+  watchFilm(number) {
+    const projector = this.r.inside?.projector;
+    const video = projector?.takeSeat(number);
+    if (!video) return;
+    this.screening?.keys.abort();
+    const keys = new AbortController();
+    this.screening = { keys, projector, video };
+    const film = screenFilm(number);
+    const ticket = this.state.active ? { ...this.state.active } : null;
+    const status = h('p', { class: 'tg-status', role: 'status', text: film.subject });
+    const play = btn('Pause film', () => {
+      if (video.paused || video.ended) {
+        if (video.ended) video.currentTime = 0;
+        void video.play().catch(() => {
+          status.textContent = 'Select Play film to start.';
+        });
+      } else video.pause();
+    });
+    const sound = btn('Enable sound', () => {
+      video.muted = !video.muted;
+    });
+    const sync = () => {
+      play.textContent = video.ended ? 'Replay film' : video.paused ? 'Play film' : 'Pause film';
+      sound.textContent = video.muted ? 'Enable sound' : 'Mute sound';
+    };
+    for (const event of ['play', 'pause', 'volumechange'])
+      video.addEventListener(event, sync, { signal: keys.signal });
+    video.addEventListener(
+      'ended',
+      () => {
+        sync();
+        status.textContent = 'End of the film · ' + film.title;
+        const current = this.state.active;
+        if (
+          current &&
+          current.run === ticket?.run &&
+          current.stage === ticket.stage &&
+          this.task?.[1] === 'film:' + number
+        )
+          void this.advance();
+      },
+      { signal: keys.signal }
+    );
+    video.addEventListener(
+      'error',
+      () => {
+        status.textContent = 'The film could not load. Re-enter the screening to retry.';
+      },
+      { signal: keys.signal }
+    );
+    video.className = 'town-film';
+    video.setAttribute('aria-label', film.title);
+    this.show(
+      film.title,
+      [
+        video,
+        status,
+        row(
+          play,
+          sound,
+          btn('Return to auditorium', () => this.close())
+        ),
+      ],
+      'Grand 6 · Auditorium ' + number
+    );
+    sync();
+  }
+  endScreening() {
+    if (!this.screening) return;
+    this.screening.keys.abort();
+    this.screening.projector.leaveSeat();
+    this.screening = null;
+  }
+  async openGame(key) {
+    if (this.advancing) await this.advancing;
+    const site = venueKey(this.r.inside?.b);
+    const venues = key === 'hoops' ? ['lanes', 'ymca'] : key === 'lift' ? ['shops'] : ['lanes'];
+    if (!venues.includes(site)) return;
+    this.modal();
+    this.game?.dispose();
+    const started = this.state.active ? { ...this.state.active } : null;
+    const view = this.game = new TownGameView(
+      this.hud,
+      key,
+      this.state.best[key] ?? 0,
+      async (id, score) => {
+        const result = await this.update({ type: 'score', id, score, job: started, venue: site });
+        if (started) this.jobNotice(started.id, result);
+        if (this.game === view && started?.id === 'hardwood' && this.task?.[1] === 'hoops' && result.status === 'scored')
+          view.game.message += site === 'ymca' ? ' Three baskets qualify the scorecard. Try another round.' : ' File the qualifying round at the YMCA hoop.';
+      },
+      () => this.close(),
+      { venueName: site === 'ymca' ? VENUES.ymca.name : undefined, sound: this.r.game.sound }
+    );
+  }
+  radioCar(v = this.r.myVehicle()) {
+    return !!v && !v.wrecked && v.kind !== 'cart' && v.kind !== 'heli';
+  }
+  driveAudio(v, audible) {
+    const available = this.radioCar(v);
+    if (this.hud.radioBtn.hidden === available) this.hud.radioBtn.hidden = !available;
+    this.radio.sync(this.state.radio, available && audible);
+  }
+  input(dt, pad, edges, pressed) {
+    if (pressed.has('KeyM') && this.r.player.mode !== 'golf' && !this.hud.overlayOpen && !this.r.paused) {
+      this.atlas.open();
+      return true;
+    }
+    if (pressed.has('KeyT') && !this.r.hud.overlayOpen && this.radioCar()) {
+      this.tapeView.radioMenu();
+      return true;
+    }
+    if (this.game) {
+      if (!this.game.panel.isConnected) {
+        this.game.dispose();
+        this.game = null;
+        return false;
+      }
+      this.game.tick(dt, pad, edges);
+      return true;
+    }
+    if (!this.panel?.isConnected) {
+      if (this.panel) this.tapeView.dispose();
+      this.panel = null;
+      return false;
+    }
+    if (edges.has('b') || edges.has('start') || pressed.has('Escape')) this.close();
+    else padMenuButtons(this.panel, edges);
     return true;
   }
-  parkingSpot(door,kind,except,occupied=true){
-    const r=this.r,s=VEHICLES[kind],outward=door.heading+Math.PI;
-    for(const radius of [7,10,13,16,20,24])for(const offset of [0,.45,-.45,.85,-.85,1.4,-1.4,2,-2,Math.PI]){
-      const ang=outward+offset, x=door.x+Math.sin(ang)*radius,z=door.z-Math.cos(ang)*radius;
-      if(!r.world.inBounds(x,z)||r.env.blocked(x,z,s.length/2+.3)||r.world.waterAt(x,z)||r.world.safeZoneAt(x,z))continue;
-      if(occupied){
-        const others=[...r.vehicles.values(),...r.systems.traffic.cars,...(r.net?.bodies??[])];
-        if(others.some(v=>v!==except&&v.id!==except?.id&&Math.hypot(v.x-x,v.z-z)<s.length/2+(VEHICLES[v.kind]?.length??2)/2+.9))continue;
+  parkingSpot(door, kind, except, occupied = true) {
+    const r = this.r,
+      s = VEHICLES[kind],
+      outward = door.heading + Math.PI;
+    for (const radius of [7, 10, 13, 16, 20, 24])
+      for (const offset of [0, 0.45, -0.45, 0.85, -0.85, 1.4, -1.4, 2, -2, Math.PI]) {
+        const ang = outward + offset,
+          x = door.x + Math.sin(ang) * radius,
+          z = door.z - Math.cos(ang) * radius;
+        if (
+          !r.world.inBounds(x, z) ||
+          r.env.blocked(x, z, s.length / 2 + 0.3) ||
+          r.world.waterAt(x, z) ||
+          r.world.safeZoneAt(x, z)
+        )
+          continue;
+        if (occupied) {
+          const others = [...r.vehicles.values(), ...r.systems.traffic.cars, ...(r.net?.bodies ?? [])];
+          if (
+            others.some(
+              (v) =>
+                v !== except &&
+                v.id !== except?.id &&
+                Math.hypot(v.x - x, v.z - z) < s.length / 2 + (VEHICLES[v.kind]?.length ?? 2) / 2 + 0.9
+            )
+          )
+            continue;
+        }
+        return [x, z, outward];
       }
-      return [x,z,outward];
-    }
     return null;
   }
-  atGarage(){return this.r.player.mode==='interior'&&venueKey(this.r.inside?.b)==='garage';}
-  parkedCar(){
-    const v=this.r.vehicles.get(this.lastDriven),door=this.doors.garage;
-    return v&&door&&!v.driver&&!v.wrecked&&ROAD_CARS.includes(v.kind)&&xy(v,door)<=32?v:null;
+  atDealer() {
+    return this.r.player.mode === 'interior' && venueKey(this.r.inside?.b) === 'dealer';
   }
-  openGarage(selected=this.selected??0,notice=''){
-    if(!this.atGarage())return;
-    this.r.inside.updateGarage?.();
-    this.selected=selected;const bays=this.state.bays,car=bays[selected],parked=this.parkedCar();
-    const parkedSlot=parked?this.slotFor(parked.id):-1;
-    const content=[h('p',{class:'town-hint',text:'Park a road car within 32 m of the workshop and use the bench. Your bays and upgrades save in this browser.'}),
-      row(...bays.map((c,i)=>btn('Bay '+(i+1)+' · '+(c?carName(c.kind):'Empty'),()=>this.openGarage(i),false,i===selected))),
-      h('p',{class:'tg-status',role:'status',text:notice||'Wallet · $'+this.wallet.cash})];
-    const operation=async(action,ok)=>{
-      const result=await this.update({...action,slot:selected},()=>this.atGarage()&&(action.type!=='store'||this.parkedCar()===parked));
-      if(result.status==='stored'){this.knownCars.set(action.car.id,parked.id);}
-      const record=this.state.bays[selected], local=record&&this.r.vehicles.get(this.knownCars.get(record.id)??record.id);
-      if(local&&!local.driver&&record&&result.status==='serviced')this.applyCar(local,record);
-      if(this.panel?.isConnected&&this.atGarage())this.openGarage(selected,result.status==='insufficient'?'Cash balance is too low.':
-        ['stored','serviced','released'].includes(result.status)?ok:'That bay or car has changed.');
-    };
-    if(!car){
-      const eligible=parked&&parkedSlot<0;
-      content.push(btn(eligible?'Keep '+carName(parked.kind)+' in bay '+(selected+1):'Park a car to store it',()=>{
-        if(eligible)void operation({type:'store',car:{id:parked.id,kind:parked.kind,colour:parked.colour,condition:health(parked)}},'Car kept.');
-      },!eligible,true));
-    }else{
-      content.push(h('h2',{text:carName(car.kind)}),h('p',{text:'Condition '+car.condition+'% · '+(car.tune?'Street tune installed':'Factory engine')}),
-        row(btn('Take out car',()=>this.retrieve(selected),car.condition<=0,true),
-          btn('Repair · $'+PRICES.repair,()=>operation({type:'repair',id:car.id},'Repairs complete.'),car.condition===100),
-          btn('Tune engine · $'+PRICES.tune,()=>operation({type:'tune',id:car.id},'Street tune installed · 18% stronger acceleration.'),car.tune)),
-        h('h3',{text:'Paint · $'+PRICES.paint}),row(...Object.entries(PAINTS).map(([name,value])=>{
-          const b=btn(name,()=>operation({type:'paint',id:car.id,paint:name},'Paint changed to '+name+'.'),value===car.colour);
-          b.style.setProperty('--paint','#'+value.toString(16).padStart(6,'0'));b.classList.add('paint-swatch');return b;
-        })),btn('Release bay…',()=>this.show('Release this bay?',[
-          h('p',{text:'Remove '+carName(car.kind)+' and its upgrades from bay '+(selected+1)+'?'}),
-          row(btn('Keep car',()=>this.openGarage(selected),false,true),btn('Release car',()=>operation({type:'release',id:car.id},'Bay released.')))],'Personal garage')));
-    }
-    content.push(btn('Leave bench',()=>this.close()));
-    this.show('Personal garage',content,'Chillicothe workshop');
+  prepareDemonstrator(replace = null) {
+    const r = this.r,
+      door = this.doors.dealer;
+    if (!door || (r.vehicles.has(DEMO_ID) && r.vehicles.get(DEMO_ID) !== replace)) return;
+    if (replace && (r.net?.session || replace.driver)) return;
+    const spot = this.parkingSpot(door, 'roadster', replace, !!replace);
+    if (!spot) return;
+    const [x, z, heading] = spot,
+      colour = DEALER_STOCK.roadster.colour;
+    const v = newVehicle('roadster', [x, z], heading, { id: DEMO_ID, colour });
+    v.y = r.world.heightAt(x, z);
+    vehicleStep(v, {}, r.world, 1 / 60);
+    r.addVehicle(v);
+    this.stock.set(DEMO_ID, { kind: v.kind, x, z, heading, colour });
+    return v;
   }
-  retrieve(slot){
-    if(!this.atGarage())return;
+  showroom(kind = 'roadster', notice = '') {
+    if (!this.atDealer() || !Object.hasOwn(DEALER_STOCK, kind)) return;
     this.wallet.refresh();
-    const car=this.state.bays[slot];if(!car||car.condition<=0){this.openGarage(slot,'Repair this car first.');return;}
-    const r=this.r;
-    // Parked cars have stable town IDs. Ambient traffic IDs can be reused after a room restart.
-    // A restored traffic car gets a private, seat-scoped ID without disturbing the new traffic stream.
-    const id=car.id.startsWith('park:')?car.id:this.knownCars.get(car.id)??('garage:'+(r.net?.me??'p1')+':'+slot);
-    let v=r.vehicles.get(id);
-    if(v&&(v.driver||v.kind!==car.kind)){this.openGarage(slot,'This car is in use. Try again when it is free.');return;}
-    const spot=this.parkingSpot(this.doors.garage,car.kind,v);
-    if(!spot){this.openGarage(slot,'The forecourt is full. Clear a space and try again.');return;}
-    const [x,z,heading]=spot;
-    this.close();if(!r.leaveInterior())return;
-    if(!v)v=r.addVehicle(newVehicle(car.kind,[x,z],heading,{id,colour:car.colour}));
-    Object.assign(v,{x,z,heading,y:r.world.heightAt(x,z),speed:0,pitch:0,roll:0,steer:0,moved:true});
-    this.knownCars.set(car.id,id);this.applyCar(v,car);
-    vehicleStep(v,{},r.world,1/60);
-    Object.assign(r.player,{x:v.x,y:v.y,z:v.z});
-    if(r.enterVehicle({id})){r.hud.toast(carName(car.kind)+' · bay '+(slot+1),'good');}
+    const offer = DEALER_STOCK[kind],
+      spec = VEHICLES[kind],
+      r = this.r;
+    const slot = this.state.bays.findIndex((b) => !b),
+      v = r.vehicles.get(DEMO_ID);
+    const idle = v && !v.driver && Math.abs(v.speed) < 1.3;
+    const onLot = idle && !v.wrecked && xy(v, this.doors.dealer) < 33;
+    const recall = idle && !onLot && !r.net?.session;
+    const pickup = idle && !onLot && !v.wrecked && !recall;
+    const loanLabel = onLot ? 'Test-drive the Wren' : recall ? 'Recall and test-drive the Wren'
+      : pickup ? 'Pick up the parked Wren' : 'Demonstrator unavailable';
+    const description = {
+      roadster: 'Light, open-top two-seater with a short wheelbase.',
+      coupe: 'Low two-seat grand tourer with the highest road speed of the three.',
+      rally: 'Four-seat hatch with extra grip on loose surfaces.',
+    };
+    const content = [
+      row(
+        ...Object.keys(DEALER_STOCK).map((k) =>
+          btn(VEHICLES[k].name, () => this.showroom(k), false, k === kind)
+        )
+      ),
+      h('h2', { text: spec.name + ' · $' + offer.price }),
+      h('p', { text: description[kind] }),
+      h('p', {
+        class: 'tg-status',
+        role: 'status',
+        text:
+          notice ||
+          'Wallet · $' +
+            this.wallet.cash +
+            ' · ' +
+            (slot < 0 ? 'All four bays occupied' : 'Next free bay ' + (slot + 1)),
+      }),
+      btn(
+        slot < 0 ? 'Garage full' : 'Buy for $' + offer.price + ' · bay ' + (slot + 1),
+        async () => {
+          const result = await this.update({ type: 'buy-car', slot, kind }, () => this.atDealer());
+          if (this.panel?.isConnected && this.atDealer())
+            this.showroom(
+              kind,
+              result.status === 'purchased'
+                ? spec.name + ' delivered to bay ' + (slot + 1) + ' at Prenger’s.'
+                : result.status === 'insufficient'
+                  ? 'Cash balance is too low.'
+                  : 'That bay is already occupied.'
+            );
+        },
+        slot < 0 || this.wallet.cash < offer.price,
+        true
+      ),
+      h('p', {text: onLot || recall || pickup
+        ? 'The Wren is a free loaner. Purchased cars are delivered to your personal garage.'
+        : 'A Meridian GT or Switchback Rally can also complete the demonstration route.'}),
+      btn(loanLabel, () => this.testDrive(), !(onLot || recall || pickup)),
+      btn('Town jobs', () => {
+        this.guidePage = 'jobs';
+        this.guide();
+      }),
+      btn('Leave sales desk', () => this.close()),
+    ];
+    this.show('Showroom', content, 'Randy’s Auto Sales');
+  }
+  async testDrive() {
+    if (!this.atDealer()) return;
+    const r = this.r;
+    let v = r.vehicles.get(DEMO_ID);
+    if (!v || v.driver || Math.abs(v.speed) >= 1.3) return this.showroom('roadster', 'The demonstrator is in use.');
+    if (!r.net?.session && (v.wrecked || xy(v, this.doors.dealer) >= 33)) v = this.prepareDemonstrator(v);
+    if (!v || v.wrecked) return this.showroom('roadster', 'The demonstrator is unavailable.');
+    const approach = ['left','right'].map(side => doorPosition(v,side)).find(([x,z]) =>
+      !r.env.blocked(x,z,0.35) && !r.world.waterAt(x,z) && !r.vehicleAt(x,z,v));
+    if (!approach) return this.showroom('roadster', 'Both doors are blocked. Move the obstruction and try again.');
+    this.close();
+    if (!r.leaveInterior()) return;
+    await r.teleport(approach[0], approach[1], v.heading);
+    if (r.player.mode !== 'foot' || r.vehicles.get(DEMO_ID) !== v || v.wrecked ||
+        xy(v,r.avatar) > VEHICLES.roadster.length) return;
+    r.net?.syncPosition();
+    if (!r.enterVehicle({ id: DEMO_ID })) r.hud.toast('The demonstrator is already in use.');
+  }
+  atGarage() {
+    return this.r.player.mode === 'interior' && venueKey(this.r.inside?.b) === 'garage';
+  }
+  parkedCar() {
+    const v = this.r.vehicles.get(this.lastDriven),
+      door = this.doors.garage;
+    return v &&
+      door &&
+      !v.driver &&
+      !v.wrecked &&
+      v.id !== DEMO_ID &&
+      Math.abs(v.speed) < 2 &&
+      ROAD_CARS.includes(v.kind) &&
+      xy(v, door) <= 32
+      ? v
+      : null;
+  }
+  openGarage(selected = this.selected ?? 0, notice = '') {
+    if (!this.atGarage()) return;
+    this.r.inside.updateGarage?.();
+    this.selected = selected;
+    const bays = this.state.bays,
+      car = bays[selected],
+      parked = this.parkedCar();
+    const parkedSlot = parked ? this.slotFor(parked.id) : -1;
+    const outside = car && this.r.vehicles.get(this.privateId(selected));
+    const content = [
+      h('p', {
+        class: 'town-hint',
+        text: 'Park a road car within 32 m of the workshop and use the bench. Your bays and upgrades save in this browser.',
+      }),
+      row(
+        ...bays.map((c, i) =>
+          btn(
+            'Bay ' + (i + 1) + ' · ' + (c ? carName(c.kind) : 'Empty'),
+            () => this.openGarage(i),
+            false,
+            i === selected
+          )
+        )
+      ),
+      h('p', { class: 'tg-status', role: 'status', text: notice || 'Wallet · $' + this.wallet.cash }),
+    ];
+    const operation = async (action, ok) => {
+      const result = await this.update({ ...action, slot: selected }, () => {
+        const current = this.r.vehicles.get(this.privateId(selected));
+        return this.atGarage() && !current?.driver && (action.type !== 'release' || !current);
+      });
+      const record = this.state.bays[selected];
+      if (outside && !outside.driver && record && result.status === 'serviced')
+        this.applyCar(outside, record, action.type === 'repair');
+      if (this.panel?.isConnected && this.atGarage())
+        this.openGarage(
+          selected,
+          result.status === 'insufficient'
+            ? 'Cash balance is too low.'
+            : ['stored', 'serviced', 'released'].includes(result.status)
+              ? ok
+              : 'That bay or car has changed.'
+        );
+    };
+    if (!car) {
+      const eligible = parked && parkedSlot < 0 && !bays.some((c) => c?.id === parked.id);
+      content.push(
+        btn(
+          eligible
+            ? 'Keep ' + carName(parked.kind) + ' in bay ' + (selected + 1)
+            : 'Park a car to store it',
+          () => {
+            if (eligible) void this.keep(selected, parked);
+          },
+          !eligible,
+          true
+        )
+      );
+    } else {
+      if (parkedSlot === selected)
+        content.push(btn('Check car back in', () => this.keep(selected, parked), false, true));
+      content.push(
+        h('h2', { text: carName(car.kind) + (outside ? ' · checked out' : '') }),
+        h('p', {
+          text:
+            'Condition ' +
+            car.condition +
+            '% · ' +
+            (car.tune ? 'Street tune installed' : 'Factory engine'),
+        }),
+        row(
+          btn(
+            outside ? 'Bring to forecourt' : 'Take out car',
+            () => this.retrieve(selected),
+            car.condition <= 0,
+            true
+          ),
+          btn(
+            'Repair · $' + PRICES.repair,
+            () => operation({ type: 'repair', id: car.id }, 'Repairs complete.'),
+            car.condition === 100
+          ),
+          btn(
+            'Tune engine · $' + PRICES.tune,
+            () =>
+              operation(
+                { type: 'tune', id: car.id },
+                'Street tune installed · 18% stronger acceleration.'
+              ),
+            car.tune
+          )
+        ),
+        btn('Brakes & tires', () => this.workshop.open(selected)),
+        h('h3', { text: 'Paint · $' + PRICES.paint }),
+        row(
+          ...Object.entries(PAINTS).map(([name, value]) => {
+            const b = btn(
+              name,
+              () =>
+                operation({ type: 'paint', id: car.id, paint: name }, 'Paint changed to ' + name + '.'),
+              value === car.colour
+            );
+            b.style.setProperty('--paint', '#' + value.toString(16).padStart(6, '0'));
+            b.classList.add('paint-swatch');
+            return b;
+          })
+        ),
+        btn(
+          'Release bay…',
+          () =>
+            this.show(
+              'Release this bay?',
+              [
+                h('p', {
+                  text:
+                    'Remove ' + carName(car.kind) + ' and its upgrades from bay ' + (selected + 1) + '?',
+                }),
+                row(
+                  btn('Keep car', () => this.openGarage(selected), false, true),
+                  btn('Release car', () => operation({ type: 'release', id: car.id }, 'Bay released.'))
+                ),
+              ],
+              'Personal garage'
+            ),
+          !!outside
+        )
+      );
+    }
+    content.push(btn('Leave bench', () => this.close()));
+    this.show('Personal garage', content, 'Chillicothe workshop');
+  }
+  retrieve(slot) {
+    if (!this.atGarage()) return;
+    this.wallet.refresh();
+    const car = this.state.bays[slot];
+    if (!car || car.condition <= 0) {
+      this.openGarage(slot, 'Repair this car first.');
+      return;
+    }
+    const r = this.r;
+    const id = this.privateId(slot);
+    let v = r.vehicles.get(id);
+    if (v && (v.driver || v.kind !== car.kind)) {
+      this.openGarage(slot, 'This car is in use. Try again when it is free.');
+      return;
+    }
+    const spot = this.parkingSpot(this.doors.garage, car.kind, v);
+    if (!spot) {
+      this.openGarage(slot, 'The forecourt is full. Clear a space and try again.');
+      return;
+    }
+    const [x, z, heading] = spot;
+    this.close();
+    if (!r.leaveInterior()) return;
+    if (!v) v = r.addVehicle(newVehicle(car.kind, [x, z], heading, { id, colour: car.colour }));
+    Object.assign(v, {
+      x,
+      z,
+      heading,
+      y: r.world.heightAt(x, z),
+      speed: 0,
+      pitch: 0,
+      roll: 0,
+      steer: 0,
+      moved: true,
+    });
+    this.applyCar(v, car);
+    this.issued.set(slot, v);
+    vehicleStep(v, {}, r.world, 1 / 60);
+    Object.assign(r.avatar, { x: v.x, y: v.y, z: v.z });
+    r.syncFromAvatar();
+    r.net?.syncPosition();
+    if (r.enterVehicle({ id })) {
+      r.hud.toast(carName(car.kind) + ' · bay ' + (slot + 1), 'good');
+    }
   }
 }

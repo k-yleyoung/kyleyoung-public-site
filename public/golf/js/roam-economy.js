@@ -62,6 +62,19 @@ export class LocalWallet {
     });
   }
 
+  keepCar(slot, car, deposit) {
+    return this.lock(async () => {
+      this.refresh();
+      const town = readTown(this.town);
+      const result = townAction(town, this.cash, { type: 'store', slot, car });
+      if (result.status !== 'stored') return result;
+      if (!await deposit()) return { status: 'unavailable', delta: 0 };
+      this.town = town;
+      this.save();
+      return result;
+    });
+  }
+
   restockSeconds(now = Date.now()) {
     return Math.max(0, Math.ceil((this.readyAt - now) / 1000));
   }

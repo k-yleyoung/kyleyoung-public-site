@@ -1,0 +1,513 @@
+import { h } from './hud-roam.js';
+import { VENUES } from './town-progress.js';
+import { CityNavigation, distanceText } from './city-navigation.js';
+import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+
+const symbol = {
+  garage: ['auto', 'car'],
+  dealer: ['auto', 'car'],
+  parts: ['auto', 'car'],
+  fuel: ['auto', 'car'],
+  ymca: ['play', 'ball'],
+  lanes: ['play', 'game'],
+  cinema: ['play', 'film'],
+  careers: ['town', 'case'],
+  realty: ['town', 'home'],
+  drivein: ['town', 'cafe'],
+  pizza: ['town', 'cafe'],
+  coffee: ['town', 'cafe'],
+};
+const text = (tag, cls, value) => h(tag, { class: cls, text: value });
+const control = (id, name, fn) =>
+  h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, icon(id));
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const displayType = (place) => place.type[0].toUpperCase() + place.type.slice(1);
+
+export class CityAtlas {
+  constructor(town) {
+    this.town = town;
+    this.places = [];
+    for (const [id, door] of Object.entries(town.doors)) {
+      const v = VENUES[id];
+      if (!v) continue;
+      const [category, glyph] = symbol[id] ?? (door.openAir ? ['park', 'tree'] : ['town', 'bag']);
+      this.places.push({ ...v, id, category, icon: glyph, pos: [door.x, door.z] });
+    }
+    const tee = town.r.course.holes?.[0]?.tees?.[0]?.pos;
+    if (tee)
+      this.places.push({
+        id: 'firstTee',
+        name: 'Country Club first tee',
+        type: 'golf course',
+        note: 'Play three, nine or eighteen holes at the country club.',
+        category: 'play',
+        icon: 'flag',
+        pos: tee.slice(0, 2),
+      });
+    const course = town.r.course;
+    if (course.eastAtlas) {
+      const greenHills = course.places.find((p) => p.name === 'Green Hills Golf Course');
+      const round = course.golfCourses?.find((p) => p.id === 'green-hills');
+      const danner = course.places.find((p) => p.name === 'Daryl Danner Memorial Park');
+      if (greenHills) this.places.push({ ...greenHills, pos: round?.start ?? greenHills.pos, id: 'greenHills', type: 'golf course',
+        note: round ? 'Start a scored round by the clubhouse.' : 'Explore the Green Hills grounds and cart paths in free roam.',
+        category: 'play', icon: 'flag' });
+      if (danner) this.places.push({ ...danner, pos: danner.access ?? danner.pos, id: 'dannerPark', name: 'Danner Park', type: 'park',
+        note: 'Ballfields, courts, and the walking trail off Litton Road.', category: 'park', icon: 'tree' });
+    }
+    this.landmarks = landmarkLabels(course);
+  }
+  get active() {
+    return !!this.panel?.isConnected;
+  }
+  place(id) {
+    return this.places.find((p) => p.id === id);
+  }
+  directions(x, z, pos) {
+    this.navigation ??= new CityNavigation(this.town.r.course.roads);
+    return this.navigation.directions(x, z, pos);
+  }
+  visiblePlaces() {
+    const query = this.search.value.trim().toLowerCase();
+    return this.places.filter(
+      (p) =>
+        (this.category === 'all' || p.category === this.category) &&
+        (!query || (p.name + ' ' + p.type + ' ' + p.note).toLowerCase().includes(query))
+    );
+  }
+  open() {
+    const town = this.town;
+    if (
+      this.active ||
+      town.r.player.mode === 'golf' ||
+      town.r.player.mode === 'down' ||
+      town.r.homeAccountOpen
+    )
+      return;
+    town.modal();
+    this.category = 'all';
+    this.pointers = new Map();
+    this.hits = [];
+    this.layer ??= 'street';
+    this.lastTick = null;
+    this.width = 0;
+    this.height = 0;
+    this.selected = this.place(town.task?.[0] ?? town.waypoint) ?? null;
+    this.canvas = h('canvas', {
+      class: 'at-canvas',
+      tabindex: 0,
+      'aria-label': 'Chillicothe city map. Use arrow keys to pan and plus or minus to zoom.',
+    });
+    this.search = h('input', {
+      type: 'search',
+      'aria-label': 'Search places',
+      placeholder: 'Search places',
+      oninput: () => this.filter(),
+    });
+    this.list = h('div', { class: 'at-list', 'aria-label': 'Destinations' });
+    this.tally = text('span', 'at-tally', '');
+    this.filters = h(
+      'div',
+      { class: 'at-filters', 'aria-label': 'Place categories' },
+      ...Object.entries(CATEGORIES).map(([key, c]) =>
+        h('button', {
+          type: 'button',
+          text: key === 'all' ? 'All' : c.name,
+          'data-category': key,
+          onclick: () => {
+            this.category = key;
+            this.filter();
+          },
+        })
+      )
+    );
+    this.detail = h('section', {
+      class: 'at-detail',
+      'aria-label': 'Selected place',
+      'aria-live': 'polite',
+    });
+    const searchBox = h('label', { class: 'at-search' }, icon('search'), this.search);
+    const heading = h(
+      'header',
+      { class: 'at-heading' },
+      text('p', 'at-locator', 'Livingston County · Missouri'),
+      text('h1', 'at-title', 'Chillicothe')
+    );
+    const directory = h(
+      'aside',
+      { class: 'at-directory' },
+      heading,
+      h(
+        'div',
+        { class: 'at-browse' },
+        searchBox,
+        this.filters,
+        h('div', { class: 'at-list-head' }, text('span', '', 'Places'), this.tally),
+        this.list
+      ),
+      this.detail
+    );
+    this.browseButton = control('list', 'Browse places', () =>
+      this.browse(!this.panel.classList.contains('at-browsing'))
+    );
+    this.browseButton.className = 'at-browse-button';
+    this.browseButton.append('Places');
+    this.browseButton.setAttribute('aria-expanded', 'false');
+    const layerRow = h('div', { class:'at-layers', role:'group', 'aria-label':'Map imagery' });
+    if (town.r.view?.textures?.aerial?.image) {
+      for (const [id,label] of [['street','Street'],['aerial','Aerial']]) layerRow.append(h('button', {
+        type:'button', text:label, 'aria-pressed':String(this.layer===id), 'data-layer':id, onclick:()=>{
+          this.layer=id;
+          for(const b of layerRow.children)b.setAttribute('aria-pressed',String(b.dataset.layer===id));
+          this.credit.hidden=id!=='aerial';this.schedule();
+        }
+      }));
+    }
+    this.credit = h('span',{class:'at-photo-credit',hidden:this.layer!=='aerial',text:town.r.course.imagery??'Aerial photography'});
+    const close = control('close', 'Close city map', () => town.close());
+    close.className = 'at-close';
+    this.stage = h(
+      'div',
+      { class: 'at-stage' },
+      this.canvas,
+      h(
+        'div',
+        { class: 'at-top' },
+        h(
+          'div',
+          { class: 'at-map-heading' },
+          text('span', 'at-north', 'N'),
+          text('span', '', 'City map')
+        ),
+        h('div', { class: 'at-top-actions' }, layerRow, this.browseButton, close)
+      ),
+      this.credit,
+      h(
+        'div',
+        { class: 'at-map-tools' },
+        control('plus', 'Zoom in', () => this.zoom(1.4)),
+        control('minus', 'Zoom out', () => this.zoom(1 / 1.4)),
+        control('locate', 'Center on player', () => this.centerPlayer()),
+        control('fit', 'Show whole city', () => this.fitCity())
+      )
+    );
+    this.panel = h(
+      'section',
+      {
+        class: 'city-atlas',
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': 'Chillicothe city map',
+        onkeydown: (e) => this.key(e),
+      },
+      directory,
+      this.stage
+    );
+    town.panel = this.panel;
+    town.hud.open(this.panel);
+    this.gestures();
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(this.stage);
+    this.resize();
+    this.filter();
+    this.detailView();
+    this.canvas.focus({ preventScroll: true });
+  }
+  dispose() {
+    this.observer?.disconnect();
+    this.observer = null;
+    if (this.refresh) cancelAnimationFrame(this.refresh);
+    this.refresh = 0;
+    this.panel = null;
+    this.pointers?.clear();
+  }
+  browse(open) {
+    this.panel.classList.toggle('at-browsing', open);
+    this.browseButton.setAttribute('aria-expanded', String(open));
+    if (!open) this.canvas.focus({ preventScroll: true });
+  }
+  filter() {
+    for (const btn of this.filters.children)
+      btn.setAttribute('aria-pressed', String(btn.dataset.category === this.category));
+    const places = this.visiblePlaces().sort((a, b) => a.name.localeCompare(b.name));
+    this.tally.textContent = String(places.length);
+    this.list.replaceChildren(
+      ...places.map((place) => {
+        const indicator = h('span', { class: 'at-symbol' }, icon(place.icon));
+        indicator.style.color = CATEGORIES[place.category].colour;
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            'data-place': place.id,
+            class: 'at-place',
+            'aria-pressed': String(place === this.selected),
+            onclick: () => this.select(place, true),
+          },
+          indicator,
+          h('span', {}, text('strong', '', place.name), text('small', '', displayType(place))),
+          text('i', '', '›')
+        );
+        return b;
+      })
+    );
+    if (!places.length) this.list.append(text('p', 'at-empty', 'No matching places.'));
+    this.schedule();
+  }
+  select(place, frame) {
+    this.selected = place;
+    this.browse(false);
+    for (const b of this.list.querySelectorAll('[data-place]'))
+      b.setAttribute('aria-pressed', String(b.dataset.place === place.id));
+    this.detailView();
+    if (frame) this.frameRoute();
+    this.schedule();
+  }
+  detailView() {
+    const t = this.town,
+      p = t.r.player,
+      sel = this.selected,
+      job = t.state.active || t.r.teeFavor?.active;
+    const active = t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
+    this.jobPos = active?.pos;
+    const missionHere = job && this.town.task?.[0] === sel?.id && !!sel;
+    this.path = sel && !missionHere ? this.directions(p.x, p.z, sel.pos) : (active?.navigation ?? active);
+    const isMarked = !!sel && sel.id === t.waypoint;
+    const markerLabel = sel
+      ? isMarked
+        ? 'Marked destination'
+        : job
+          ? (missionHere ? 'Current objective' : 'Place details')
+          : (this.path ? 'Route preview' : 'Place details')
+      : job
+        ? 'Current objective'
+        : 'Map key';
+    if (!sel && !job) {
+      this.detail.replaceChildren(
+        text('p', 'at-kicker', markerLabel),
+        h(
+          'div',
+          { class: 'at-legend' },
+          h('span', {}, text('i', 'at-player-key', '▲'), 'Your position'),
+          h('span', {}, text('i', 'at-route-key', ''), 'Street route')
+        )
+      );
+      return;
+    }
+    const d = this.path?.distance;
+    const readout = sel && Number.isFinite(d) ? distanceText(d) : null;
+    const heading = h(
+      'div',
+      { class: 'at-detail-head' },
+      text('p', 'at-kicker', markerLabel),
+      readout ? text('span', 'at-distance', readout) : null
+    );
+    const parts = [
+      heading,
+      text('h2', '', sel?.name ?? active?.title ?? 'First Tee Favor'),
+      text('p', 'at-description', (missionHere ? active?.text : sel?.note) ?? active?.text ?? ''),
+    ];
+    if (sel && !job) {
+      const route = h(
+        'button',
+        {
+          type: 'button',
+          class: 'at-action',
+          onclick: () => {
+            t.waypoint = isMarked ? null : sel.id;
+            t.r.mapClock = 0;
+            t.close();
+            t.hud.toast(isMarked ? 'Route cleared' : 'Marked · ' + sel.name);
+          },
+        },
+        icon(isMarked ? 'close' : 'route'),
+        isMarked ? 'Clear route' : (this.path ? 'Set route' : 'Mark place')
+      );
+      parts.push(route);
+    }
+    this.detail.replaceChildren(...parts);
+  }
+  resize() {
+    const box = this.stage.getBoundingClientRect(),
+      w = Math.round(box.width),
+      h = Math.round(box.height);
+    if (!w || !h) return;
+    const first = !this.width;
+    this.width = w;
+    this.height = h;
+    const b = this.town.r.course.bounds;
+    this.minimum = 0.94 * Math.min(w / (b.maxX - b.minX), h / (b.maxZ - b.minZ));
+    if (first) {
+      const p = this.town.r.player;
+      this.scale = Math.max(this.minimum, clamp(w / 1300, 0.42, 0.8));
+      this.cx = p.x - (w * 0.13) / this.scale;
+      this.cz = p.z;
+      if (this.selected) this.frameRoute();
+    }
+    this.constrain();
+    this.schedule();
+  }
+  constrain() {
+    const b = this.town.r.course.bounds;
+    this.scale = clamp(this.scale, this.minimum, 3.5);
+    const bound = (v, lo, hi, pixels) => {
+      const half = pixels / (2 * this.scale);
+      return 2 * half > hi - lo ? (lo + hi) / 2 : clamp(v, lo + half, hi - half);
+    };
+    this.cx = bound(this.cx, b.minX, b.maxX, this.width);
+    this.cz = bound(this.cz, b.minZ, b.maxZ, this.height);
+  }
+  worldAt(x, y) {
+    return [this.cx + (x - this.width / 2) / this.scale, this.cz + (y - this.height / 2) / this.scale];
+  }
+  zoom(factor, x = this.width / 2, y = this.height / 2) {
+    const point = this.worldAt(x, y);
+    this.scale = clamp(this.scale * factor, this.minimum, 3.5);
+    this.cx = point[0] - (x - this.width / 2) / this.scale;
+    this.cz = point[1] - (y - this.height / 2) / this.scale;
+    this.constrain();
+    this.schedule();
+  }
+  centerPlayer() {
+    const p = this.town.r.player;
+    this.cx = p.x;
+    this.cz = p.z;
+    this.scale = Math.max(this.scale, 0.9);
+    this.constrain();
+    this.schedule();
+  }
+  fitCity() {
+    this.scale = this.minimum;
+    this.constrain();
+    this.schedule();
+  }
+  frameRoute() {
+    if (!this.selected || !this.width) return;
+    const p = this.town.r.player,
+      points = this.path?.route?.length ? this.path.route : [[p.x, p.z], this.selected.pos];
+    const xx = points.map((v) => v[0]),
+      zz = points.map((v) => v[1]),
+      lo = Math.min(...xx),
+      hi = Math.max(...xx),
+      top = Math.min(...zz),
+      bot = Math.max(...zz);
+    this.cx = (lo + hi) / 2;
+    this.cz = (top + bot) / 2;
+    this.scale = clamp(
+      Math.min(
+        (this.width - 84) / Math.max(hi - lo, 230),
+        (this.height - 134) / Math.max(bot - top, 230)
+      ),
+      this.minimum,
+      1.15
+    );
+    this.constrain();
+    this.schedule();
+  }
+  schedule() {
+    if (this.refresh || !this.active) return;
+    this.refresh = requestAnimationFrame(() => {
+      this.refresh = 0;
+      if (this.active) drawAtlas(this);
+    });
+  }
+  tick() {
+    const p = this.town.r.player;
+    // A coasting vehicle and live mission can move while a player is looking at the atlas.
+    if (
+      !this.lastTick ||
+      Math.hypot(this.lastTick.x - p.x, this.lastTick.z - p.z) > 3 ||
+      this.lastTick.mission !== this.town.task?.[0]
+    ) {
+      this.lastTick = { x: p.x, z: p.z, mission: this.town.task?.[0] };
+      this.detailView();
+      this.schedule();
+    }
+  }
+  key(e) {
+    if (e.key === 'Tab') {
+      const items = [...this.panel.querySelectorAll('button, input, [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
+      const first = items[0], last = items.at(-1);
+      if (e.shiftKey && e.target === first || !e.shiftKey && e.target === last) {
+        e.preventDefault(); (e.shiftKey ? last : first)?.focus();
+      }
+      e.stopPropagation(); return;
+    }
+    if (e.code === 'KeyO' || e.code === 'KeyH') e.stopPropagation();
+    if (e.key === 'Escape' || (e.code === 'KeyM' && e.target !== this.search)) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.town.close();
+      return;
+    }
+    if (e.target !== this.canvas) return;
+    const delta = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (delta) {
+      this.cx += (delta[0] * 80) / this.scale;
+      this.cz += (delta[1] * 80) / this.scale;
+      this.constrain();
+      this.schedule();
+    } else if (e.key === '+' || e.key === '=') this.zoom(1.4);
+    else if (e.key === '-') this.zoom(1 / 1.4);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  gestures() {
+    const c = this.canvas,
+      here = (e) => {
+        const r = c.getBoundingClientRect();
+        return [e.clientX - r.left, e.clientY - r.top];
+      };
+    const pair = () => {
+      const [a, b] = this.pointers.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    c.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.zoom(Math.exp(clamp(-e.deltaY * 0.002, -0.7, 0.7)), ...here(e));
+      },
+      { passive: false }
+    );
+    c.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      c.setPointerCapture(e.pointerId);
+      const [x, y] = here(e);
+      this.pointers.set(e.pointerId, { x, y, ox: x, oy: y, moved: false });
+      if (this.pointers.size > 1) for (const p of this.pointers.values()) p.moved = true;
+    });
+    c.addEventListener('pointermove', (e) => {
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      const old = this.pointers.size === 2 ? pair() : null,
+        [x, y] = here(e),
+        dx = x - p.x,
+        dy = y - p.y;
+      p.x = x;
+      p.y = y;
+      if (Math.hypot(x - p.ox, y - p.oy) > 4) p.moved = true;
+      if (old) {
+        const n = pair();
+        this.cx -= (n.x - old.x) / this.scale;
+        this.cz -= (n.y - old.y) / this.scale;
+        if (old.d > 2 && n.d > 2) this.zoom(n.d / old.d, n.x, n.y);
+      } else if (p.moved) {
+        this.cx -= dx / this.scale;
+        this.cz -= dy / this.scale;
+      }
+      this.constrain();
+      this.schedule();
+    });
+    c.addEventListener('pointerup', (e) => {
+      const p = this.pointers.get(e.pointerId);
+      this.pointers.delete(e.pointerId);
+      if (!p || p.moved) return;
+      const [x, y] = here(e),
+        target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
+      if (target) this.select(target.place, false);
+    });
+    c.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
+  }
+}

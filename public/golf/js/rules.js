@@ -13,13 +13,13 @@ export function roundLength(value) {
 /**
  * The holes to play, in order.
  * @param {object} course parsed course.json
- * @param {3|9|18} holes Three plays the opening holes, nine plays loop 1, eighteen appends loop 2.
+ * @param {3|9|18} holes Round length. The Country Club plays two tees on its original nine.
  * @returns {{index:number, n:number, loop:number, par:number, yards:number, hcp:number, tee:number[], pin:number[], path:number[][]}[]}
  */
 export function holeList(course, holes = 9) {
-  const loops = holes >= 18 ? [1, 2] : [1];
+  const loops = holes >= 18 && !course.singleLoop ? [1, 2] : [1];
   const count = course.holes.length;
-  const routing = holes === 3 ? course.holes.slice(0, 3) : course.holes;
+  const routing = course.singleLoop || holes === 3 ? course.holes.slice(0, holes) : course.holes;
   const list = [];
   for (const loop of loops) {
     for (const h of routing) {

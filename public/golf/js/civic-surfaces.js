@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap, localPoint, trackLoop } from './civic-geometry.js';
 import { YARD } from './config.js';
+import { buildingMaterial, MAT } from './houses.js';
 
 const TURF = [0x45784a, 0x528448];
 const TRACK = [0xa36454, 0xa56858];
@@ -25,10 +26,15 @@ function mesher(world) {
   }
   function elev([x, z], y) { return [x, world.heightAt(x, z) + y, z]; }
 
-  function rect(frame, x0, x1, z0, z1, y, c, alpha) {
+  function rect(frame, x0, x1, z0, z1, y, c, alpha, surface = null) {
     const w = Math.ceil((x1 - x0) / 2.2);
     const h = Math.ceil((z1 - z0) / 2.2);
-    const p = (i, j) => elev(localPoint(frame, x0 + (x1 - x0) * i / w, z0 + (z1 - z0) * j / h), y);
+    const p = (i, j) => {
+      const u = x0 + (x1 - x0) * i / w;
+      const v = z0 + (z1 - z0) * j / h;
+      const [x, z] = localPoint(frame, u, v);
+      return surface ? [x, surface(u, v) + y, z] : elev([x, z], y);
+    };
     let a = Array.from({ length: w + 1 }, (_, i) => p(i, 0));
     for (let j = 0; j < h; j++) {
       const b = Array.from({ length: w + 1 }, (_, i) => p(i, j + 1));
@@ -47,7 +53,7 @@ function mesher(world) {
     }
   }
 
-  function polygon(poly, lift, c) {
+  function polygon(poly, lift, c, subdivisions = 3) {
     const faces = THREE.ShapeUtils.triangulateShape(poly.map((p) => new THREE.Vector2(...p)), []);
     function subdivide(a, b, d, depth) {
       if (!depth) {
@@ -63,7 +69,7 @@ function mesher(world) {
       subdivide(da, bd, d, depth - 1);
       subdivide(ab, bd, da, depth - 1);
     }
-    for (const [i, j, k] of faces) subdivide(poly[i], poly[j], poly[k], 3);
+    for (const [i, j, k] of faces) subdivide(poly[i], poly[j], poly[k], subdivisions);
   }
 
   function box(x0, x1, y0, y1, z0, z1, c) {
@@ -77,13 +83,28 @@ function mesher(world) {
     quad(d, D, A, a, c);
   }
 
-  function mesh(name) {
+  function mesh(name, concrete = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    if (concrete) {
+      const count = positions.length / 3;
+      const uv = new Float32Array(count * 2);
+      const rgb = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        uv[2 * i] = positions[3 * i];
+        uv[2 * i + 1] = positions[3 * i + 2];
+        rgb.set(colors.slice(4 * i, 4 * i + 3), 3 * i);
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+      g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(count).fill(MAT.CONCRETE), 1));
+      g.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(count), 1));
+    } else {
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    }
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    const result = new THREE.Mesh(g, material());
+    const result = new THREE.Mesh(g, concrete ? buildingMaterial() : material());
     result.name = name;
     return result;
   }
@@ -215,6 +236,112 @@ function stadiumFurniture(world, { westStand: footprint, field, lightTowers, sco
   return m.mesh('Stadium stands, lights, scoreboard and goalposts');
 }
 
+function dannerPark(world, survey) {
+  const park = new THREE.Group();
+  park.name = 'Danner Park ballfields and courts';
+  const fixtures = mesher(world);
+  const play = mesher(world);
+  const wire = [];
+
+  function fence(pts, height, home) {
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const pieces = Math.max(1, Math.ceil(length / 3.25));
+      let previousPoint = null;
+      for (let j = 0; j <= pieces; j++) {
+        const t = j / pieces;
+        const x = a[0] + (b[0] - a[0]) * t;
+        const z = a[1] + (b[1] - a[1]) * t;
+        const y = world.heightAt(x, z);
+        const h = home && Math.hypot(x - home[0], z - home[1]) < 12 ? 4.5 : height;
+        if (j < pieces) fixtures.box(x - .035, x + .035, y, y + h + .06, z - .035, z + .035, 0x626f66);
+        const point = [x, y, z, y + h];
+        if (previousPoint) {
+          const [px, py, pz, top] = previousPoint;
+          wire.push(px, py + .12, pz, x, y + .12, z, px, top, pz, x, y + h, z,
+            px, py + .58 * (top - py), pz, x, y + .58 * h, z);
+        }
+        previousPoint = point;
+      }
+    }
+  }
+
+  function line(a, b, width, height, color) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const frame = { center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      skew: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+    play.rect(frame, -width / 2, width / 2, -length / 2, length / 2, height, color);
+  }
+
+  for (const diamond of survey.diamonds) {
+    const { outline, home, center, baselines, lights } = diamond;
+    fence(outline, 1.9, home);
+    for (const end of baselines) line(home, end, .09, .065, PAINT);
+    for (const [x, z, height] of lights) {
+      const y = world.heightAt(x, z);
+      const top = y + height;
+      const dir = x < center[0] ? 1 : -1;
+      fixtures.box(x - .24, x + .24, y, y + .44, z - .24, z + .24, 0xaaa69a);
+      fixtures.box(x - .125, x + .125, y + .44, top - .13, z - .125, z + .125, 0x778286);
+      for (const row of [top - .86, top - .18]) {
+        fixtures.box(x - .16, x + .16, row - .04, row + .04, z - 1.26, z + 1.26, 0x775f51);
+        for (const u of [-.91, -.30, .30, .91]) {
+          fixtures.box(x + Math.min(dir * .02, dir * .28), x + Math.max(dir * .02, dir * .28),
+            row - .14, row + .15, z + u - .19, z + u + .19, 0xd5d8d4);
+        }
+      }
+    }
+  }
+
+  for (const apron of survey.courtAprons ?? []) {
+    play.polygon(apron, .048, 0x416354, 3);
+    fence(apron, 3);
+  }
+  for (const outline of survey.courts) {
+    const center = outline.reduce(([x, z], p) => [x + p[0] / outline.length, z + p[1] / outline.length], [0, 0]);
+    const a = outline[0];
+    const b = Math.hypot(outline[1][0] - a[0], outline[1][1] - a[1]) > 16 ? outline[1] : outline.at(-1);
+    const frame = { center, skew: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+    const w = 5.485;
+    const l = 11.885;
+    const singles = 4.115;
+    const surveyed = (u, v) => world.heightAt(...localPoint(frame, u, v));
+    const across = (surveyed(w, 0) - surveyed(-w, 0)) / (2 * w);
+    const along = (surveyed(0, l) - surveyed(0, -l)) / (2 * l);
+    // Match the fall of the court and keep the white paint on the same plane as the slab.
+    let base = -Infinity;
+    for (const u of [-w, 0, w]) for (const v of [-l, -l / 2, 0, l / 2, l]) {
+      base = Math.max(base, surveyed(u, v) - u * across - v * along);
+    }
+    const plane = (u, v) => base + u * across + v * along;
+    const stroke = (u0, u1, v0, v1) => play.rect(frame, u0, u1, v0, v1, .095, PAINT, 1, plane);
+    play.rect(frame, -w - .12, w + .12, -l - .12, l + .12, .065, 0x557a61, 1, plane);
+    for (const u of [-w, -singles, singles, w]) stroke(u - .025, u + .025, -l, l);
+    for (const v of [-l, -6.4, 6.4, l]) {
+      const half = Math.abs(v) < 10 ? singles : w;
+      stroke(-half, half, v - .025, v + .025);
+    }
+    stroke(-.025, .025, -6.4, 6.4);
+    const [ax, az] = localPoint(frame, -6.25, 0);
+    const [bx, bz] = localPoint(frame, 6.25, 0);
+    const ay = plane(-6.25, 0);
+    const by = plane(6.25, 0);
+    fixtures.box(ax - .038, ax + .038, ay, ay + 1.06, az - .038, az + .038, 0x4c5654);
+    fixtures.box(bx - .038, bx + .038, by, by + 1.06, bz - .038, bz + .038, 0x4c5654);
+    wire.push(ax, ay + 1.05, az, center[0], plane(0, 0) + .91, center[1],
+      center[0], plane(0, 0) + .91, center[1], bx, by + 1.05, bz);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+  geometry.computeBoundingSphere();
+  const rails = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x5b6b63 }));
+  rails.name = 'Danner Park fence rails and court nets';
+  park.add(play.mesh('Danner field and court paint'), fixtures.mesh('Danner Park lights and posts'), rails);
+  return park;
+}
+
 export function buildCivicSurfaces(world) {
   const group = new THREE.Group();
   group.name = 'Chillicothe civic landmarks';
@@ -231,6 +358,9 @@ export function buildCivicSurfaces(world) {
   infield.material.opacity = .55;
   infield.material.depthWrite = false;
   infield.renderOrder = 1;
-  group.add(stadium, infield);
+  const court = mesher(world);
+  court.polygon(CIVIC_MAP.estatesCourt, .058, 0xaba69b, 4);
+  group.add(stadium, infield, court.mesh('Chillicothe Estates concrete parking court', true));
+  if (world.course.dannerPark) group.add(dannerPark(world, world.course.dannerPark));
   return group;
 }

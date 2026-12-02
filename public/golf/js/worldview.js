@@ -6,6 +6,7 @@
 //   await view.ready(x, z, r)    before spawning or teleporting: buildings and trees near the point exist
 //   view.terrain, view.roads, view.scenery (setPins, flags, update...), view.stats(), view.dispose()
 import * as THREE from 'three';
+import { buildCanopyShadows } from './canopy-shadows.js';
 import { QUALITY } from './config.js';
 import { createLawnBlades } from './grass.js';
 import { loadScenicHeight, WorldLoadError } from './world.js';
@@ -15,6 +16,7 @@ import { buildCivicSurfaces } from './civic-surfaces.js';
 import { buildRoads, makePavementGrain } from './roads.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
+import { sunDirection } from './terrain.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -32,11 +34,27 @@ function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
 const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a tile)
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
 
+async function loadAtlasTexture(dataUrl, world, file, options) {
+  const east = world.course.eastAtlas?.[file];
+  if (!east) return loadTexture(dataUrl, file, options);
+  const [west, strip] = await Promise.all([loadTexture(dataUrl, file, options), loadTexture(dataUrl, east, options)]);
+  const { minX, maxX } = world.course.westBounds;
+  const eastWidth = Math.round(west.image.width * (world.bounds.maxX - maxX) / (maxX - minX));
+  const canvas = makeCanvas(west.image.width + eastWidth, west.image.height);
+  const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+  ctx.drawImage(west.image, 0, 0);
+  ctx.drawImage(strip.image, west.image.width, 0, eastWidth, west.image.height);
+  west.image = canvas;
+  west.needsUpdate = true;
+  strip.dispose();
+  return west;
+}
+
 /** Roof colours sampled from the world photo, for buildings with no note. */
 function roofSampler(world, image) {
   if (!image || !makeCanvas) return null;
   const b = world.bounds;
-  const W = Math.min(760, image.width || 760);
+  const W = world.course.eastAtlas ? image.width : Math.min(760, image.width || 760);
   const H = Math.round(W * ((b.maxZ - b.minZ) / (b.maxX - b.minX)));
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -87,29 +105,33 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
   const coverFile = world.course.groundCover;
-  const coverPromise = coverFile ? loadTexture(dataUrl, coverFile).catch(() => null) : null;
+  const coverPromise = coverFile ? loadAtlasTexture(dataUrl, world, coverFile).catch(() => null) : null;
   const edges = world.course.parkingEdges;
   const edgePromise = edges?.regions?.length ? loadTexture(dataUrl, edges.file).catch(() => null) : null;
   const finishFile = world.course.groundFinish;
-  const finishPromise = finishFile ? loadTexture(dataUrl, finishFile).catch(() => null) : null;
+  const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile).catch(() => null) : null;
   const materialUrl = new URL('./materials/', import.meta.url).href;
   const lawnPromise = loadTexture(materialUrl, 'lawn.webp', { srgb: true }).catch(() => null);
   const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
+  const courseMaterials = world.course.golfMaterials;
+  const golfPromise = courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
   const scenic = world.course.scenicTerrain;
   const scenicPromise = scenic ? Promise.all([
     loadScenicHeight(dataUrl, scenic.height).catch(() => null),
     loadTexture(dataUrl, scenic.photo, { srgb: true }).catch(() => null),
   ]) : null;
   let done = 0;
-  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap] = await Promise.all([
-    Promise.all(files.map(([, file, opts]) => loadTexture(dataUrl, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
+  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, golf] = await Promise.all([
+    Promise.all(files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
     coverPromise,
     scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise,
+    golfPromise,
   ]);
   const tex = Object.fromEntries(files.map(([name], i) => [name, textures[i]]));
   if (cover) { tex.cover = cover; textures.push(cover); }
   if (finish) { tex.finish = finish; textures.push(finish); }
   if (edgeMap) { tex.edgeMap = edgeMap; textures.push(edgeMap); }
+  if (golf) { tex.golf = { mask: golf, bounds: courseMaterials }; textures.push(golf); }
   if (scenicAssets) {
     const [heightAt, photo] = scenicAssets;
     tex.scenic = { bounds: scenic, heightAt, photo };
@@ -127,6 +149,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
+  tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize);
+  if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer });
@@ -134,7 +158,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
-  const trees = buildTrees(world, q);
+  const trees = buildTrees(world, q, tex.canopyShadows);
   const civic = buildCivicSurfaces(world);
   base.group.add(trees.group, civic);
   onProgress?.(1);
@@ -144,14 +168,14 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const ground = (x, z) => world.heightAt(x, z);
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const sampleScenic = tex.scenic?.heightAt;
-  const scenicBuildings = new Set(sampleScenic ? course.scenicBuildings ?? [] : []);
+  const scenicBuildings = new Set(course.scenicBuildings ?? []);
   const width = maxX - minX;
   const depth = maxZ - minZ;
   const midX = (minX + maxX) / 2;
   const midZ = (minZ + maxZ) / 2;
   const scenicGround = (x, z) => {
     const pad = Math.max(minX - x, x - maxX, (minZ - z) * width / depth, (z - maxZ) * width / depth);
-    if (pad <= 0) return ground(x, z);
+    if (pad <= 0 || !sampleScenic) return ground(x, z);
     // Match the terrain apron's transition from the playable DEM to the scenic DEM.
     const edgeX = midX + (x - midX) / (1 + 2 * pad / width);
     const edgeZ = midZ + (z - midZ) / (1 + 2 * pad / depth);
@@ -159,8 +183,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return sampleScenic(x, z) + shift * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
   };
   const roofColourAt = roofSampler(world, tex.aerial.image);
-  const nearMat = buildingMaterial();
-  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds });
+  const nearMat = buildingMaterial(null, tex.canopyShadows);
+  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds }, tex.canopyShadows);
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
@@ -291,7 +315,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); }
     bt.far = null;
     if (buf.idx.length) {
-      if (!bt.material) { bt.material = nearMat.clone(); bt.material.uniforms.uHide.value = bt.hide; }
+      if (!bt.material) { bt.material = buildingMaterial(tex.canopyShadows); bt.material.uniforms.uHide.value = bt.hide; }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);

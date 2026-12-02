@@ -29,7 +29,7 @@ export const REGEN_RATE = 4;
 
 /** How close (metres) the player must be to use each kind of target. Vehicles: from the body's outline. */
 export const REACH = Object.freeze({ vehicle: 1.8, door: 2.2, golf: 3, exit: 1.2 });
-const PRIORITY = { mission: -3, activity: 0, golf: 0, exit: 0, register: 0, armory: 0, vehicle: 1, door: 2 };
+const PRIORITY = { mission: -3, shelter: 0, activity: 0, golf: 0, exit: 0, register: 0, armory: 0, vehicle: 1, door: 2 };
 
 export const MOUSE_SENS = 0.0025; // rad per pixel
 export const TOUCH_SENS = 0.006; // rad per pixel
@@ -130,12 +130,13 @@ function promptFor(c) {
   switch (c.kind) {
     case 'vehicle': return VEHICLES[c.vehicleKind]?.name ? `Drive ${VEHICLES[c.vehicleKind].name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
     case 'door': return c.allowed === false ? `${cap(c.label ?? 'building')} is closed` : `Enter ${c.label ?? 'building'}`;
-    case 'golf': return 'Play golf';
+    case 'golf': return c.label ?? 'Play golf';
     case 'exit': return 'Leave';
     case 'pedestrian': return 'Rob pedestrian';
     case 'register': return c.label;
     case 'armory': return 'Shop for weapons';
     case 'activity':
+    case 'shelter':
     case 'mission': return c.label;
     default: return '';
   }

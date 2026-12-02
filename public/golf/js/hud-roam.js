@@ -23,6 +23,7 @@ const POLICE_STATUS = { dispatch: 'Police responding', pursuit: 'In pursuit', se
 const PARK_MARKS = [
   { name: 'Simpson Park', mark: 'P', colour: '#d9b4ff' },
   { name: 'Chilli Bay Waterpark', mark: 'W', colour: '#8ef3ff' },
+  { name: 'Daryl Danner Memorial Park', mark: 'P', colour: '#d9b4ff' },
 ];
 
 export class RoamHud {
@@ -37,7 +38,10 @@ export class RoamHud {
     this.healthFill = h('div', { class: 'rh-health-fill' });
     this.health = h('div', { class: 'rh-health', role: 'meter', 'aria-label': 'Health', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.healthFill);
     this.speed = h('div', { class: 'rh-speed', hidden: true });
-    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapCanvas, this.health, this.speed);
+    this.radioBtn = h('button', {type: 'button', class: 'rh-radio btn small', hidden: true,
+      'aria-label': 'Car radio', title: 'Car radio (T)', text: 'Radio', onclick: () => this.emit('car-radio')});
+    this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
+    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.speed, this.radioBtn);
     this.prompt = h('div', { class: 'rh-prompt', hidden: true });
     this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
     this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
@@ -48,7 +52,7 @@ export class RoamHud {
       h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobLine);
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
-    this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
+    this.fade = h('div', { class: 'rh-fade' }, this.fadeText);
     // Combat: weapon card (name, rounds, clip bar), heat pips, crosshair and hit marker.
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });
@@ -73,6 +77,7 @@ export class RoamHud {
     this.marks = [];
     const tee = course.holes?.[0]?.tees?.[0]?.pos;
     if (tee) this.marks.push({ pos: tee, kind: 'golf' });
+    for (const entry of course.golfCourses ?? []) this.marks.push({ pos: entry.start, kind: 'golf' });
     for (const p of course.helipads ?? []) this.marks.push({ pos: p, kind: 'heli' });
     for (const b of course.buildings ?? []) {
       const store = storefrontFor(b);
@@ -128,8 +133,6 @@ export class RoamHud {
   }
 
   setFade(f) {
-    const hidden = String(f <= 0.01);
-    if (this.fade.getAttribute('aria-hidden') !== hidden) this.fade.setAttribute('aria-hidden', hidden);
     this.fade.style.opacity = String(f);
     this.fade.style.pointerEvents = f > 0.01 ? 'auto' : 'none';
   }
@@ -215,7 +218,7 @@ export class RoamHud {
   drawMap(x, z, heading, camYaw, radius = 160, job = null) {
     const marks = job ? [...this.marks, { kind: 'job', pos: job.pos, colour: '#f7cf78', mark: '', priority: 1 }] : this.marks;
     drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
-      x, z, heading, camYaw, radius, job?.route);
+      x, z, heading, camYaw, radius, job?.route, job?.navigation);
   }
 
   // ---------- overlays ----------
@@ -270,7 +273,7 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ quality, hitEffects, jobActive = false }) {
+  showPause({ quality, hitEffects, jobActive = false, radio = false }) {
     this.pauseFocus = document.activeElement;
     const resume = h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') });
     const q = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: (e) => this.emit('quality', e.target.value) },
@@ -281,10 +284,11 @@ export class RoamHud {
       h('p', { class: 'eyebrow', text: 'Paused' }), h('h1', { class: 'title small', text: 'Menu' }),
       h('div', { class: 'form-row' },
         resume,
+        h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
+        radio ? h('button', { class:'btn', type:'button', text:'Car radio', onclick:()=>this.emit('car-radio') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
         h('button', { class: 'btn', type: 'button', text: "Respawn (I'm stuck)", onclick: () => this.emit('respawn') }),
         q, effects),
-      h('p', { class: 'cta-links' }, '© OpenStreetMap contributors · ', h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info, privacy & credits' })),
       jobActive ? h('div', { class: 'form-row' }, h('button', { class: 'btn ghost', type: 'button',
         text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') })) : null,
       h('details', { class: 'help', open: true }, h('summary', { text: 'Controls' }),
@@ -299,6 +303,7 @@ export class RoamHud {
             h('tr', {}, h('th', { text: 'Weapons' }), h('td', { text: '1 to 4, wheel on foot, R reloads' }), h('td', { text: 'LB / RB, X reloads' }), h('td', { text: 'Weapon / Reload' })),
             h('tr', {}, h('th', { text: 'Drive' }), h('td', { text: 'W / S, A / D steer, Space handbrake' }), h('td', { text: 'RT / LT, left stick steers, A handbrake' }), h('td', { text: 'Gas, Brake / Reverse, Handbrake, stick steers' })),
             h('tr', {}, h('th', { text: 'Helicopter' }), h('td', { text: 'Space up, Shift down, W / S tilt, A / D turn' }), h('td', { text: 'RT up, LT down, left stick, LB / RB bank' }), h('td', { text: 'Up / Down, stick' })),
+            h('tr', {}, h('th', { text: 'City map' }), h('td', { text: 'M or click the minimap' }), h('td', { text: 'Start, then City map' }), h('td', { text: 'Tap the minimap' })),
             h('tr', {}, h('th', { text: 'Pause' }), h('td', { text: 'Esc' }), h('td', { text: 'Start' }), h('td', { text: 'II' })))),
         h('p', { text: 'Golf: walk to the pro shop counter in the clubhouse or to the first tee and press E (Y on a controller).' }),
         h('p', { text: 'On the minimap, P marks Simpson Park and W marks Chilli Bay Waterpark. Markers at the rim show which way to go.' }),
@@ -308,18 +313,39 @@ export class RoamHud {
     resume.focus({ preventScroll: true });
   }
 
-  showGolf({ name }) {
-    let holes = 9;
+  showGolf({ name, courseId, courseName = 'Chillicothe Country Club', singleLoop = false }) {
+    let holes = singleLoop ? 18 : 9;
+
+    const guestNames = Array.from({ length: 3 }, (_, i) => h('input', {
+      class: 'field', type: 'text', maxlength: 16, placeholder: `Player ${i + 2}`,
+      'aria-label': `Player ${i + 2} name`, hidden: true, disabled: true,
+    }));
+    let golfers = 1;
+    const passHint = h('p', { hidden: true, text: 'Share one device. After each shot, hand it to the golfer named on screen.' });
+    const group = h('button', { class: 'btn ghost', type: 'button', text: 'Local golfers · 1',
+      title: 'Choose one to four golfers on this device',
+      onclick: () => {
+        golfers = golfers % 4 + 1;
+        group.textContent = `Local golfers · ${golfers}`;
+        passHint.hidden = golfers === 1;
+        guestNames.forEach((input, i) => { input.hidden = input.disabled = i >= golfers - 1; });
+      } });
+    const start = () => {
+      const guests = guestNames.slice(0, golfers - 1).map((input, i) => input.value.trim() || `Player ${i + 2}`);
+      this.emit('golf', { holes, guests, courseId });
+    };
     const pick = (n) => h('button', { class: `btn${n === holes ? ' on' : ''}`, type: 'button', text: `${n} holes`, 'data-holes': n,
       onclick: (e) => { holes = n; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', Number(b.dataset.holes) === n); } });
     this.open(
-      h('p', { class: 'eyebrow', text: 'Chillicothe Country Club' }), h('h1', { class: 'title small', text: 'Play a round' }),
-      h('p', { class: 'lede', text: `${name}, nine real holes, built from survey data. Nobody can hurt you or move your cart while you play.` }),
+      h('p', { class: 'eyebrow', text: courseName }), h('h1', { class: 'title small', text: 'Play a round' }),
+      h('p', { class: 'lede', text: singleLoop ? `${name}, choose a round length for the par-72 course.`
+        : `${name}, nine real holes, built from survey data. Nobody can hurt you or move your cart while you play.` }),
       h('div', { class: 'form-row' }, pick(3), pick(9), pick(18)),
-      h('p', { text: 'Controller: D-pad to choose, A to confirm and swing. Use the left stick to aim, LB / RB to change clubs, and RT / LT to drive.' }),
+      h('p', { text: 'With a controller, choose with the D-pad and confirm or swing with A. Aim with the left stick, change clubs with LB / RB and drive with RT / LT.' }),
       h('div', { class: 'form-row' },
-        h('button', { class: 'btn primary', type: 'button', text: 'Tee off', onclick: () => this.emit('golf', holes) }),
-        h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') })));
+        h('button', { class: 'btn primary', type: 'button', text: 'Tee off', onclick: start }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') }), group),
+      passHint, h('div', { class: 'golf-local-names' }, ...guestNames));
   }
 }
 

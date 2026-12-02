@@ -8,6 +8,7 @@ import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
 import { canFight } from './combat.js';
 import { PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
+import { courseId, golfCourse, COUNTRY_CLUB } from './golf-courses.js';
 
 export const NET = Object.freeze({
   posHz: 10, // my player (and vehicle) per second
@@ -30,6 +31,8 @@ const REMOTE_ID = /^p\d{1,2}$/;
 const MODE_NAMES = ['foot', 'vehicle', 'swim', 'interior', 'golf', 'down'];
 // Control characters, line/paragraph separators and invisible formatting (bidi overrides, zero widths).
 const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+const courseOption = (id) => courseId(id) === COUNTRY_CLUB ? {} : { courseId: id };
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -143,11 +146,12 @@ export class InviteFlow {
   }
 
   /** Invite `to`; returns the message to send, or null when another invitation is open. */
-  invite(to, now, id, holes = 9) {
+  invite(to, now, id, holes = 9, course) {
     if (this.state.kind !== 'idle' || typeof to !== 'string' || to === this.me || !MATCH_ID.test(id)) return null;
     const h = roundLength(holes);
-    this.state = { kind: 'out', id, to, holes: h, until: now + this.timeout };
-    return { k: 'inv', to, id, holes: h };
+    const options = { holes: h, ...courseOption(course) };
+    this.state = { kind: 'out', id, to, ...options, until: now + this.timeout };
+    return { k: 'inv', to, id, ...options };
   }
 
   /**
@@ -158,12 +162,17 @@ export class InviteFlow {
     if (!plain(msg) || msg.to !== this.me || typeof msg.id !== 'string' || !MATCH_ID.test(msg.id) || typeof from !== 'string') return {};
     const s = this.state;
     if (msg.k === 'inv') {
-      if (s.kind !== 'idle') return { reply: { k: 'inv-re', to: from, id: msg.id, ok: false } };
-      this.state = { kind: 'in', id: msg.id, from, holes: roundLength(msg.holes), until: now + this.timeout };
+      if (s.kind !== 'idle' || (msg.courseId !== undefined && courseId(msg.courseId) !== msg.courseId)) {
+        return { reply: { k: 'inv-re', to: from, id: msg.id, ok: false } };
+      }
+      this.state = { kind: 'in', id: msg.id, from, holes: roundLength(msg.holes), ...courseOption(msg.courseId), until: now + this.timeout };
       return { show: 'prompt' };
     }
     if (msg.k === 'inv-re' && s.kind === 'out' && s.id === msg.id && s.to === from) {
-      if (msg.ok === true) { this.state = { kind: 'playing', id: s.id, with: from, holes: s.holes, host: true }; return { start: true }; }
+      if (msg.ok === true) {
+        this.state = { kind: 'playing', id: s.id, with: from, holes: s.holes, ...courseOption(s.courseId), host: true };
+        return { start: true };
+      }
       this.state = { kind: 'idle' };
       return { declined: true };
     }
@@ -202,7 +211,8 @@ export class InviteFlow {
   match(ev) {
     const s = this.state;
     if (s.kind !== 'accepted' || !plain(ev) || ev.id !== s.id || ev.from !== s.from || !Array.isArray(ev.members) || !ev.members.includes(this.me)) return false;
-    this.state = { kind: 'playing', id: s.id, with: s.from, holes: s.holes, host: false };
+    if ((ev.settings?.courseId ?? COUNTRY_CLUB) !== (s.courseId ?? COUNTRY_CLUB)) return false;
+    this.state = { kind: 'playing', id: s.id, with: s.from, holes: s.holes, ...courseOption(s.courseId), host: false };
     return true;
   }
 
@@ -583,7 +593,10 @@ export class RoamNet {
       const res = this.invites.receive(msg, msg.from, this.now());
       if (res.reply) this.sendEv(res.reply);
       if (res.show && !this.allowInvites) { this.declineInvite(); return; }
-      if (res.show) this.roam.hud?.toast?.(`${r.name} invites you to golf`);
+      if (res.show) {
+        if (msg.courseId && msg.courseId !== COUNTRY_CLUB && !golfCourse(this.roam.world.course, msg.courseId)) this.declineInvite();
+        else this.roam.hud?.toast?.(`${r.name} invites you to golf`);
+      }
       if (res.start) this.startMatchAsHost(msg.from);
       if (res.declined) this.roam.hud?.toast?.(`${r.name} said no to golf`);
       if (res.cancelled) this.roam.hud?.toast?.(`${r.name} withdrew the invitation`);
@@ -615,7 +628,8 @@ export class RoamNet {
     if (!this.invites.match(ev)) return;
     const session = new MatchSession(this.session, { id: ev.id, members: ev.members, host: ev.host });
     const settings = plain(ev.settings) ? ev.settings : {};
-    this.startMatch(session, { holes: roundLength(settings.holes), seed: num(settings.seed) ? settings.seed >>> 0 : 0 });
+    this.startMatch(session, { holes: this.invites.state.holes, seed: num(settings.seed) ? settings.seed >>> 0 : 0,
+      ...courseOption(this.invites.state.courseId) });
   }
 
   // ---------- my side ----------
@@ -721,7 +735,7 @@ export class RoamNet {
     } else if (mode === 'golf' && roam.game?.me?.cart && this.session) {
       const c = roam.game.me.cart;
       v = packVehicle({ id: `golf:${this.session.me}`, kind: 'cart', x: c.x, y: roam.world.heightAt(c.x, c.z), z: c.z, heading: c.heading,
-        pitch: 0, roll: 0, speed: clamp(c.speed || 0, -89, 89), steer: 0, health: 100 });
+        pitch: clamp(c.pitch || 0, -3, 3), roll: clamp(c.roll || 0, -3, 3), speed: clamp(c.speed || 0, -89, 89), steer: clamp(c.steer || 0,-1.5,1.5), health: 100 });
     }
     return v ? [...p, v] : p;
   }
@@ -842,8 +856,8 @@ export class RoamNet {
         const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
         let y = d.y;
         if (v) {
-          if (v.kind !== 'cart') { tags.push({ id: r.id, name: r.name, color: r.color, x: v.x, y: v.y + 2.4, z: v.z }); continue; }
-          const [sx, sy, sz] = roam.seatOffsets?.cart?.[0] ?? [0.3, 0.9, 0.2];
+          if (!VEHICLES[v.kind]?.openCabin) { tags.push({ id: r.id, name: r.name, color: r.color, x: v.x, y: v.y + 2.4, z: v.z }); continue; }
+          const [sx, sy, sz] = roam.seatOffsets?.[v.kind]?.[0] ?? [0.3, 0.9, 0.2];
           const c = Math.cos(v.heading);
           const sn = Math.sin(v.heading);
           people.add({ x: v.x + sx * c - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * c, heading: v.heading, anim: 'sit', t, look: r.look });
@@ -875,7 +889,7 @@ export class RoamNet {
 
   invite(id, holes = 9) {
     if (!this.canInvite(id)) return false;
-    const msg = this.invites.invite(id, this.now(), MatchSession.newId(), holes);
+    const msg = this.invites.invite(id, this.now(), MatchSession.newId(), holes, this.roam.target.target?.courseId);
     if (!msg) return false;
     this.sendEv(msg);
     this.changed();
@@ -909,7 +923,7 @@ export class RoamNet {
 
   startMatchAsHost(to) {
     const st = this.invites.state;
-    const settings = { holes: st.holes ?? 9, seed: (Math.random() * 2 ** 31) >>> 0 };
+    const settings = { holes: st.holes ?? 9, seed: (Math.random() * 2 ** 31) >>> 0, ...courseOption(st.courseId) };
     const session = MatchSession.invite(this.session, { id: st.id, members: [this.session.me, to], host: this.session.me, settings });
     this.startMatch(session, settings);
   }
@@ -918,7 +932,7 @@ export class RoamNet {
     const roam = this.roam;
     this.match = { session, members: new Set(session.players.map((p) => p.id)), offs: [] };
     for (const id of this.match.members) if (id !== this.me) roam.vehicles.delete(`golf:${id}`);
-    const ok = roam.startGolf(settings.holes, { session, seed: settings.seed });
+    const ok = roam.startGolf(settings.holes, { session, seed: settings.seed, ...courseOption(settings.courseId) });
     if (!ok) {
       this.match = null;
       session.leave();

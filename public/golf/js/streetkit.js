@@ -4,10 +4,11 @@
 import { drawnRoads } from './roads.js';
 import { MAT } from './houses.js';
 import { SURFACE } from './config.js';
+import * as THREE from 'three';
+import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from './driveways.js';
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
-import * as THREE from 'three';
-import { planMeasuredDriveways, buildDrivewaySurface } from './driveways.js';
+import { surveyedSidewalk } from './sidewalk-survey.js';
 
 const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
 const _c = new THREE.Color();
@@ -117,26 +118,30 @@ function sidewalkFits(world, [a, b, c, d]) {
   return true;
 }
 
-function planSidewalks(world, road, side, add, surveyed = []) {
-  if (side === 'none' || typeof world.surfaceAt !== 'function') return;
-  const points = resample(road.pts, 1.8);
+function planSidewalks(world, road, mode, add, surveyed = []) {
+  if (mode === 'none' || typeof world.surfaceAt !== 'function') return;
   const surveyedSegments = surveyed.flatMap(sections => {
     const center = sections.map(([[x1, z1], [x2, z2]]) => [(x1 + x2) / 2, (z1 + z2) / 2]);
     return center.slice(1).map((q, i) => [center[i], q]);
   });
   const surfaceAt = (x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
   const distance = road.width / 2 + 1.05;
-  const signs = side === 'both' ? [-1, 1] : side === 'left' ? [-1] : [1];
-  const stations = points.map(([x, z], i) => {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(points.length - 1, i + 1)];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return { x, z, nx: (a[1] - b[1]) / length, nz: (b[0] - a[0]) / length };
-  });
+  const sides = mode === 'both' ? ['left', 'right'] : [mode];
   const offset = (p, d) => [p.x + p.nx * d, p.z + p.nz * d];
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  for (const sign of signs) {
-    const d = distance * sign;
+  for (const side of sides) {
+    const sign = side === 'left' ? -1 : 1;
+    const survey = surveyedSidewalk(road, side);
+    const points = resample(survey?.pts ?? road.pts, 1.8);
+    const stations = points.map(([x, z], i) => {
+      const a = points[Math.max(0, i - 1)];
+      const b = points[Math.min(points.length - 1, i + 1)];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return { x, z, nx: (a[1] - b[1]) / length, nz: (b[0] - a[0]) / length };
+    });
+    const d = survey ? 0 : distance * (side === 'left' ? -1 : 1);
+    const half = survey ? survey.width / 2 : 0.7;
+    const halfWidths = [half, half - 0.1, half - 0.2, half - 0.3].filter(w => w >= 0.3);
     const slabs = [];
     const cornersAt = (a, b, w0, w1, joint) => {
       const left = [offset(a, d - w0), offset(b, d - w1)];
@@ -169,10 +174,10 @@ function planSidewalks(world, road, side, add, surveyed = []) {
         if (covered) continue;
       }
       // The surface grid carries the mapped PATH strip and breaks for crossings.
-      if (![0.16, 0.5, 0.84].every(t => surfaceAt(...lerp(p, q, t)) === SURFACE.PATH)) continue;
+      if (!survey && ![0.16, 0.5, 0.84].every(t => surfaceAt(...lerp(p, q, t)) === SURFACE.PATH)) continue;
       const [x, z] = center;
       const joint = 0.012 / length;
-      for (const halfWidth of [0.7, 0.6, 0.5, 0.4]) {
+      for (const halfWidth of halfWidths) {
         const corners = cornersAt(a, b, halfWidth, halfWidth, joint);
         if (!sidewalkFits(world, corners)) continue;
         slabs[i] = { x, z, length, joint, halfWidth, corners };
@@ -189,6 +194,26 @@ function planSidewalks(world, road, side, add, surveyed = []) {
       }
       add({ type: 'sidewalk', x, z, length, width: halfWidth * 2, corners });
     });
+  }
+}
+
+function planSurveyedSidewalks(world, paths, add) {
+  for (const { path, width } of paths) {
+    if (!Array.isArray(path)) continue;
+    const stations = pavementStations({ path, widths: path.map(() => width), material: 'concrete' }, 0.65);
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1];
+      const b = stations[i];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      const end = (p, q, side) => {
+        const joint = 0.012 / length;
+        return [p.x + (q.x - p.x) * joint + p.nx * width * side / 2,
+          p.z + (q.z - p.z) * joint + p.nz * width * side / 2];
+      };
+      const corners = [end(a, b, -1), end(a, b, 1), end(b, a, 1), end(b, a, -1)];
+      if (!sidewalkFits(world, corners)) continue;
+      add({ type: 'sidewalk', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, length, width, corners });
+    }
   }
 }
 
@@ -298,7 +323,11 @@ export function planStreets(world, keyOf) {
         }
       }
     }
-    planSidewalks(world, r, d.sidewalk, add, surveyedWalks.get(r.id));
+    if (Array.isArray(r.sidewalkPaths) && typeof world.surfaceAt === 'function') {
+      planSurveyedSidewalks(world, r.sidewalkPaths, add);
+    } else {
+      planSidewalks(world, r, d.sidewalk, add, surveyedWalks.get(r.id));
+    }
     if (d.poles || d.lights) {
       const pts = resample(r.pts, 1);
       let along = 0;

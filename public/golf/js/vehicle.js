@@ -4,7 +4,9 @@
 // and steering right increases it. Arcade handling: a bicycle model with speed-dependent steering, lateral grip that
 // lets the rear slide under the handbrake or in sharp fast turns, engine braking and reverse.
 import { SURFACE } from './config.js';
-import { CART } from './cartmodel.js';
+import { collisionBuildings } from './simpson-pavilions.js';
+import { PERFORMANCE_PARTS } from './vehicle-parts.js';
+import { CART, cartSpeedStep } from './cartmodel.js';
 import { pointInPolygon } from './world.js';
 
 const G = 9.81;
@@ -68,11 +70,8 @@ export const VEHICLES = Object.freeze({
     steerLat: 12, steerRate: 2.4, steerReturn: 3.2, grip: 11, offroad: 1.1, seatHeight: 0.55,
   }),
   cart: spec({
-    length: CART.length, width: CART.width, height: 1.8, mass: 450, topSpeed: CART.topSpeed, accel: 2.8, brake: 6.5,
-    seats: 2, health: 60, wheelbase: CART.wheelbase, maxSteer: CART.maxSteer, reverseSpeed: CART.reverseSpeed,
-    reverseAccel: 1.8, fade: 0, taper: 0.8, engineBrake: 1.2, steerLat: 4.5, steerRate: 1.6, steerReturn: 2.4, grip: 6,
-    offroad: 1, seatHeight: 0.45, roughSpeed: CART.roughSpeed, roughAccel: 1.6, roughDrag: 0.8, overSpeed: 2.5,
-    maxSpeed: 9, slopePull: 0.3, cart: true,
+    ...CART, cart: true, openCabin: true, height: 1.8, mass: 450, seats: 2, health: 60,
+    fade: 0, grip: 6.8, offroad: 1, seatHeight: 0.45,
   }),
   heli: spec({
     length: 10, width: 2.4, height: 3.2, mass: 1300, topSpeed: 58, accel: 3.8, brake: 3, seats: 4, health: 150,
@@ -83,6 +82,12 @@ export const VEHICLES = Object.freeze({
     seats: 2, health: 95, wheelbase: 2.66, maxSteer: 0.5, reverseSpeed: 9, reverseAccel: 3.4,
     fade: 0.82, taper: 0.85, engineBrake: 0.82, steerLat: 13.2, steerRate: 2.7, steerReturn: 3.3,
     grip: 12.4, offroad: 0.88, seatHeight: 0.27,
+  }),
+  roadster: spec({
+    name: 'Wren Roadster', openCabin: true, length: 4.02, width: 1.76, height: 1.30, mass: 1010, topSpeed: 49, accel: 6.15, brake: 10.8,
+    seats: 2, health: 92, wheelbase: 2.4, maxSteer: 0.56, reverseSpeed: 8.2, reverseAccel: 3.3,
+    fade: 0.84, taper: 0.85, engineBrake: 0.85, steerLat: 12.8, steerRate: 2.9, steerReturn: 3.4,
+    grip: 11.9, offroad: 0.9, seatHeight: 0.295,
   }),
   rally: spec({
     name: 'Switchback Rally', length: 4.08, width: 1.80, height: 1.49, mass: 1210, topSpeed: 44, accel: 5.7, brake: 10,
@@ -103,8 +108,6 @@ setSurf([SURFACE.ROUGH, SURFACE.OB, SURFACE.BUILDING, SURFACE.WATER], [0.45, 0.6
 setSurf([SURFACE.SAND], [0.25, 0.5, 0.5, 2.5]);
 const surfRow = (code) => SURF[code] ?? SURF[SURFACE.ROUGH];
 
-// The golf cart's own surface rules (cartmodel.js), minus its no-go list: greens and tees are drivable here.
-const CART_FAST = new Set([SURFACE.PATH, SURFACE.ROAD, SURFACE.FAIRWAY, SURFACE.FRINGE]);
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -117,7 +120,7 @@ const massOf = (o) => o.mass ?? VEHICLES[o.kind]?.mass ?? 1500;
 
 /**
  * A new road vehicle (or golf cart) at rest. y, pitch and roll come from the ground on the first step.
- * @param {'car'|'suv'|'pickup'|'truck'|'police'|'cart'|'coupe'|'rally'} kind
+ * @param {'car'|'suv'|'pickup'|'truck'|'police'|'cart'|'coupe'|'rally'|'roadster'} kind
  * @param {[number, number]} pos [x, z]
  * @param {number} heading radians
  * @param {{id?: *, colour?: number}} [options]
@@ -236,11 +239,10 @@ const cache = new WeakMap();
 function worldIndex(world) {
   let idx = cache.get(world);
   if (idx) return idx;
-  const list = world.course?.buildings ?? [];
+  const list = collisionBuildings(world.course?.buildings ?? []);
   const cell = 24;
   const map = new Map();
   list.forEach((b, n) => {
-    if (b.kind === 'carport') return;
     const xs = b.poly.map((p) => p[0]);
     const zs = b.poly.map((p) => p[1]);
     for (let i = Math.floor(Math.min(...xs) / cell); i <= Math.floor(Math.max(...xs) / cell); i++) {
@@ -328,9 +330,9 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     const cs = corners(b);
     const xs = cs.map((p) => p[0]);
     const zs = cs.map((p) => p[1]);
-    for (const [n, bd] of buildingsNear(world, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs))) {
+    for (const [, bd] of buildingsNear(world, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs))) {
       const p = boxPolygon(b, bd.poly, cs);
-      if (p) { hit = { px: p[0], pz: p[1], id: bd.id ?? n }; break; }
+      if (p) { hit = { px: p[0], pz: p[1], id: buildingId(world, bd) }; break; }
     }
   }
   if (hit) {
@@ -387,48 +389,16 @@ function longitudinal(v, s, input, code, water, grade, h) {
     return Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
   const shallow = water ? 0.15 : 1;
-  if (s.cart) {
-    // cartmodel.js, step for step.
-    const rough = !CART_FAST.has(code);
-    const pull = -G * s.slopePull * (grade / Math.sqrt(1 + grade * grade));
-    const top = (CART_FAST.has(code) ? s.topSpeed : code === SURFACE.ROUGH ? s.roughSpeed : s.roughSpeed * 0.6) * shallow;
-    if (input.brake) {
-      sp = sp > 0 ? Math.max(0, sp - s.brake * h) : Math.min(0, sp + s.brake * h);
-    } else if (throttle > 0.01) {
-      if (sp < -0.05) sp = Math.min(0, sp + s.brake * h);
-      else {
-        const cap = clamp(top * (1 - 2 * grade), 0.35 * top, s.maxSpeed) * throttle;
-        if (sp < cap) {
-          const a = (rough ? s.roughAccel : s.accel) * throttle * Math.min(1, (cap - sp) / s.taper) + Math.min(0, pull);
-          sp = Math.min(cap, sp + a * h);
-        } else sp = Math.max(cap, sp - s.overSpeed * h);
-      }
-    } else if (throttle < -0.01) {
-      if (sp > 0.05) sp = Math.max(0, sp - s.brake * 0.8 * h);
-      else {
-        const cap = -s.reverseSpeed * -throttle;
-        if (sp > cap) sp = Math.max(cap, sp - s.reverseAccel * -throttle * Math.min(1, (sp - cap) / s.taper) * h);
-        else sp = Math.min(cap, sp + s.overSpeed * h);
-      }
-    } else {
-      const drag = s.engineBrake + (rough ? s.roughDrag : 0);
-      if (Math.abs(sp) < 0.15 && Math.abs(pull) < drag) sp = 0;
-      else {
-        const next = sp + (pull - Math.sign(sp) * drag) * h;
-        sp = Math.sign(next) !== Math.sign(sp) && sp !== 0 ? 0 : next;
-      }
-    }
-    if (water && Math.abs(sp) > top) sp -= Math.sign(sp) * Math.min(Math.abs(sp) - top, 5 * h);
-    return clamp(sp, -s.reverseSpeed, s.maxSpeed);
-  }
+  if (s.cart) return cartSpeedStep(sp, { throttle, brake: input.brake || input.handbrake }, code, grade, h, shallow);
 
+  const brake = s.brake * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1);
   const [speedShare, , accelShare, extraDrag] = surfRow(code);
   const top = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
   const over = 2 + extraDrag + (water ? 10 : 0);
   if (input.handbrake && Math.abs(sp) < 1 && throttle <= 0.01) return 0;
   if (input.brake) {
-    return Math.abs(sp) <= s.brake * h ? 0 : sp - Math.sign(sp) * s.brake * h;
+    return Math.abs(sp) <= brake * h ? 0 : sp - Math.sign(sp) * brake * h;
   }
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
@@ -438,9 +408,11 @@ function longitudinal(v, s, input, code, water, grade, h) {
       sp = Math.min(cap, sp + a * h);
     } else sp = Math.max(cap, sp - over * h);
   } else if (throttle > 0.01) {
-    sp = Math.min(0, sp + s.brake * h);
+    const decel = s.engineBrake + (brake - s.engineBrake) * throttle;
+    sp = Math.min(0, sp + decel * h);
   } else if (throttle < -0.01 && sp > 0.05) {
-    sp = Math.max(0, sp - s.brake * 0.8 * h);
+    const decel = s.engineBrake + (brake * 0.8 - s.engineBrake) * -throttle;
+    sp = Math.max(0, sp - decel * h);
   } else if (throttle < -0.01) {
     const cap = -s.reverseSpeed * -throttle * shallow;
     if (sp > cap) sp = Math.max(cap, sp + (-s.reverseAccel * -throttle * Math.min(1, (sp - cap) / s.taper) + pull) * h);
@@ -596,7 +568,9 @@ function substep(v, s, input, world, h, ctx, hits) {
   // Yaw from the bicycle model; the tyres hold the turn up to their grip, beyond which the car slides outward.
   const hand = !!input.handbrake && !v.wrecked && !s.cart;
   const yaw = ((v.speed * Math.tan(v.steer)) / s.wheelbase) * (hand && Math.abs(v.speed) > 2 ? HANDBRAKE_YAW : 1);
-  const grip = s.grip * (s.cart ? 1 : surfRow(code)[1]) * (hand ? HANDBRAKE_GRIP : 1);
+  const paved = code === SURFACE.ROAD || code === SURFACE.PATH;
+  const tireGrip = v.tires && paved && !s.cart ? PERFORMANCE_PARTS.tires.factor : 1;
+  const grip = s.grip * (s.cart ? 1 : surfRow(code)[1]) * tireGrip * (hand ? HANDBRAKE_GRIP : 1);
   // The body turns under the moving car; the tyres pull the velocity round after it as far as their grip allows.
   const before = Math.hypot(v.speed, v.lat);
   const gripped = Math.abs(v.lat) < 0.05;
@@ -735,6 +709,7 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [] } = 
 /** Seat layouts as [forward, right] offsets in metres, driver first. */
 const SEATS = {
   coupe: [[-0.12, -0.42], [-0.12, 0.42]],
+  roadster: [[-0.25, -0.39], [-0.25, 0.39]],
   rally: [[0.20, -0.4], [0.20, 0.4], [-0.62, -0.4], [-0.62, 0.4]],
   car: [[0.1, -0.4], [0.1, 0.4], [-0.85, -0.45], [-0.85, 0.45]],
   suv: [[0.25, -0.42], [0.25, 0.42], [-0.7, -0.45], [-0.7, 0.45], [-0.7, 0]],

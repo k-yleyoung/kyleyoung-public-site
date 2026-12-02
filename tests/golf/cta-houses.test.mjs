@@ -80,6 +80,129 @@ test('measured gable ridge keeps its world position and datum in both LODs', () 
   }
 });
 
+test('measured hip ridge ends appear at the surveyed positions in both LODs', () => {
+  const b = building(22, 10, { porch: 'none', details: [] });
+  const part = { c: [11, 5], w: 22, d: 10, angle: Math.PI / 2, type: 'hip',
+    ridgeDir: Math.PI / 2, eave: 3, ridge: 5.5, datum: 201 };
+  for (const [ridgeEnds, expected] of [
+    [[[16, 5], [3, 5]], [3, 16]],
+    [[[21.9, 5], [3, 5]], [5, 17]],
+    [undefined, [5, 17]],
+  ]) {
+    b.roofParts = [{ ...part, ridgeEnds }];
+    for (const lod of ['near', 'far']) {
+      const buf = new GeoBuffer();
+      const result = buildBuilding(buf, b, { ground: flatGround, lod });
+      assert.deepEqual(result.warnings, []);
+      const peaks = verticesFor(buf, MAT.SHINGLE).filter(([, y]) => Math.abs(y - 206.5) < 1e-6);
+      assert.ok(peaks.length >= 2);
+      peaks.forEach(([, , z]) => near(z, 5));
+      const xs = peaks.map(([x]) => x);
+      near(Math.min(...xs), expected[0]);
+      near(Math.max(...xs), expected[1]);
+    }
+  }
+});
+
+test('surveyed roofs retain unequal eaves and an offset hip ridge in both LODs', () => {
+  for (const type of ['hip', 'shed']) {
+    const b = building(22, 10, { porch: 'none', details: [], wall: 'siding' });
+    b.roofParts = [{ c: [11, 5], w: 22, d: 10, angle: Math.PI / 2, type, ridgeDir: Math.PI / 2,
+      eave: 2.5, ridge: type === 'hip' ? 5.4 : 4, datum: 200, eaves: [4, 2.5], continuous: true,
+      ...(type === 'hip' ? { ridgeAt: [11, 3] } : {}) }];
+    for (const lod of ['near', 'far']) {
+      const buf = new GeoBuffer();
+      const result = buildBuilding(buf, b, { ground: flatGround, lod });
+      const roof = verticesFor(buf, MAT.SHINGLE);
+      assert.deepEqual(result.warnings, []);
+      const low = Math.max(...roof.map(([, , z]) => z));
+      const high = Math.min(...roof.map(([, , z]) => z));
+      assert.ok(roof.find(([, , z]) => z === high)[1] - roof.find(([, , z]) => z === low)[1] > 1.3);
+      if (lod === 'far') {
+        const walls = verticesFor(buf, MAT.SIDING);
+        assert.equal(walls.length, 16);
+        near(Math.max(...walls.filter(([, , z]) => Math.abs(z) < 1e-6).map(([, y]) => y)), 204);
+        near(Math.max(...walls.filter(([, , z]) => Math.abs(z - 10) < 1e-6).map(([, y]) => y)), 202.5);
+      }
+      if (type === 'hip') {
+        const ridge = roof.filter(([, y]) => Math.abs(y - 205.4) < 1e-6);
+        assert.ok(ridge.length >= 2);
+        ridge.forEach(([, , z]) => near(z, 3));
+      }
+    }
+  }
+});
+
+test('a measured chimney reaches its surveyed cap from the roof in both LODs', () => {
+  const b = building(16, 12, { roof: 'hip', porch: 'none', chimney: 'none' });
+  b.fit = { features: [{ kind: 'chimney', pos: [12, 4], w: 0.75, d: 1.2,
+    material: 'brick', capColour: '#d3cfc1', datum: 200, height: 6.4 }] };
+  for (const lod of ['near', 'far']) {
+    const buf = new GeoBuffer();
+    const result = buildBuilding(buf, b, { ground: flatGround, lod });
+    const material = lod === 'near' ? MAT.CONCRETE : MAT.BRICK;
+    const cap = verticesFor(buf, material).filter(([, y]) => Math.abs(y - 206.4) < 1e-6);
+    assert.deepEqual(result.warnings, []);
+    assert.ok(cap.length >= 4);
+    near((Math.max(...cap.map(([x]) => x)) + Math.min(...cap.map(([x]) => x))) / 2, 12);
+    near((Math.max(...cap.map(([, , z]) => z)) + Math.min(...cap.map(([, , z]) => z))) / 2, 4);
+  }
+});
+
+test('a measured exterior chimney reaches its footing across the eave at both detail levels', () => {
+  const b = building(16, 12, { roof: 'hip', porch: 'none', chimney: 'none', wall: 'siding' });
+  b.roofParts = [{ c: [8, 6], w: 16, d: 12, angle: 0, type: 'hip', ridgeDir: 0,
+    eave: 3.1, ridge: 4.8, datum: 200 }];
+  const shaft = { kind: 'chimney', pos: [10, 12.4], w: 0.88, d: 1.2,
+    base: 200.08, datum: 200, height: 6.2, material: 'brick' };
+  b.fit = { features: [shaft] };
+  for (const lod of ['near', 'far']) {
+    const buf = new GeoBuffer();
+    assert.deepEqual(buildBuilding(buf, b, { ground: flatGround, lod }).warnings, []);
+    const chimney = verticesFor(buf, MAT.BRICK);
+    near(Math.min(...chimney.map(([, y]) => y)), shaft.base);
+    near(Math.max(...chimney.map(([, y]) => y)), shaft.datum + shaft.height);
+    const detached = { ...b, fit: { features: [{ ...shaft, pos: [10, 15] }] } };
+    assert.equal(buildBuilding(new GeoBuffer(), detached, { ground: flatGround, lod }).warnings.length, 1);
+  }
+});
+
+test('measured gambrel retains its ridge height and shoulder in both LODs', () => {
+  const b = building(10, 20, { porch: 'none' });
+  b.fit = { parts: [{ c: [5, 10], w: 20, d: 10, angle: 0, eave: 3.1, ridge: 7,
+    type: 'gambrel', ridgeDir: 0, datum: 202, gambrelBreak: [0.42, 0.71] }] };
+  for (const lod of ['near', 'far']) {
+    const buf = new GeoBuffer();
+    buildBuilding(buf, b, { ground: flatGround, lod });
+    const vertices = verticesFor(buf, MAT.SHINGLE);
+    near(Math.max(...vertices.map(p => p[1])), 209);
+    for (const x of [2.1, 7.9]) assert.ok(vertices.some(p => Math.abs(p[0] - x) < 1e-6 && Math.abs(p[1] - 207.869) < 1e-6));
+  }
+});
+
+test('a photo-fitted upper window can sit on the wall behind a lower wing', () => {
+  const b = building(12, 14, { porch: 'none', form: 'two-storey' });
+  b.fit = { parts: [
+    { c: [6, 5], w: 12, d: 10, angle: Math.PI / 2, eave: 5.5, ridge: 7.5, type: 'gable', ridgeDir: Math.PI / 2, ridgeAt: [6, 5] },
+    { c: [6, 11.75], w: 12, d: 4.5, angle: Math.PI / 2, eave: 2.6, ridge: 4, type: 'gable', ridgeDir: Math.PI / 2, ridgeAt: [6, 11.75] },
+  ], features: [{ kind: 'window', face: 'front', u: 0.5, w: 1.2, y: 3.6, h: 1.05, wallAt: [6, 10] }] };
+  const buf = new GeoBuffer();
+  const result = buildBuilding(buf, b, { ground: flatGround, lod: 'near' });
+  assert.deepEqual(result.warnings, []);
+  assert.ok(verticesFor(buf, MAT.GLASS).some(([x, y, z]) => x > 5 && x < 7 && y > 203.6 && Math.abs(z - 10) < 0.2));
+});
+
+test('a fitted picture window keeps its wide center pane and side sashes', () => {
+  const b = building(18, 12, { porch: 'none' });
+  b.fit = { features: [{ kind: 'window', face: 'front', u: 0.5, w: 2.6, y: 0.9, h: 1.1, style: 'picture-group' }] };
+  const buf = new GeoBuffer();
+  const result = buildBuilding(buf, b, { ground: flatGround, lod: 'near' });
+  assert.deepEqual(result.warnings, []);
+  const colours = buf.mat.flatMap((m, i) => m === MAT.GLASS && buf.pos[i * 3 + 2] > 12
+    ? [buf.col.slice(i * 3, i * 3 + 2)] : []);
+  assert.deepEqual(colours, Array.from({ length: 4 }, () => [1, 0]));
+});
+
 test('a surveyed canopy keeps its lighter roof colour in both meshes', () => {
   const b = building(16, 12, { roofColour: '#505050', porch: 'none', details: [] });
   b.roofParts = [

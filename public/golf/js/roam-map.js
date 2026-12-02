@@ -25,6 +25,8 @@ const LANDMARKS = [
   ['Edgewood Cemetery', 'Edgewood Cemetery'],
   ['Old Stadium', 'Old Litton Stadium'],
   ['Chillicothe Country Club', 'Country Club'],
+  ['Green Hills Golf Course', 'Green Hills'],
+  ['Daryl Danner Memorial Park', 'Danner Park'],
 ];
 const LOCAL_ROADS = new Map([
   ['North Washington Street', 'US 65'],
@@ -34,6 +36,11 @@ const LOCAL_ROADS = new Map([
   ['Fairway Street', 'Fairway St'],
   ['Brennan Drive', 'Brennan Dr'],
   ['Dickinson Street', 'Dickinson St'],
+  ['Litton Road', 'Litton Rd'],
+  ['West Mohawk Road', 'W Mohawk Rd'],
+  ['Liv 230', 'W Mohawk Rd'],
+  ['Morningside Drive', 'Morningside Dr'],
+  ['Hickory Drive', 'Hickory Dr'],
 ]);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 
@@ -127,6 +134,10 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     g.globalAlpha = 1;
   }
   fill([course.boundary].filter(Boolean), '#426a4d', '#4c7657');
+  fill(f.golfArea, LAND.golf, '#4c7657');
+  fill(f.park, LAND.park, '#54836c');
+  fill(f.wood, LAND.wood);
+  fill(f.pitch, LAND.pitch, '#9aac8b');
   fill(f.fairway, '#648d57');
   fill(f.fringe, '#75a067');
   fill(f.tee, '#8aa971');
@@ -255,7 +266,7 @@ export function layoutMapMarks(marks, x, z, yaw, R, k) {
   return { north, occupied, result };
 }
 
-export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, yaw, radius, route = null) {
+export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, yaw, radius, route = null, navigation = null) {
   const pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 2);
   const size = canvas.clientWidth || 168;
   const width = Math.round(size * pixelRatio);
@@ -282,23 +293,31 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   g.drawImage(base, 0, 0);
   g.restore();
 
-  if (route?.length > 1) {
+  function trace(points, access = false) {
+    if (!points || points.length < 2) return;
     g.save();
+    if (access) g.setLineDash([1.5, 3]);
     g.beginPath();
-    route.forEach(([px, pz], i) => {
+    points.forEach(([px, pz], i) => {
       const [a, b] = mapPoint(px - x, pz - z, yaw, k, R);
       if (i === 0) g.moveTo(a, b); else g.lineTo(a, b);
     });
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    g.lineWidth = 6;
+    g.lineWidth = access ? 3.6 : 6;
     g.strokeStyle = '#292820';
     g.stroke();
-    g.lineWidth = 2.8;
+    g.lineWidth = access ? 1.7 : 2.8;
     g.strokeStyle = '#f7cf78';
     g.stroke();
     g.restore();
   }
+
+  if (navigation?.street?.length) {
+    trace(navigation.street);
+    trace([route[0], navigation.street[0]], true);
+    trace([navigation.street.at(-1), route.at(-1)], true);
+  } else trace(route);
 
   const { north: [nx, ny], occupied, result } = layoutMapMarks(marks, x, z, yaw, R, k);
   g.textAlign = 'center';
@@ -310,6 +329,7 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
     for (const item of labels) {
       if (item.road && boxes.some((box) => box[3])) continue;
       const [a, b] = mapPoint(item.pos[0] - x, item.pos[1] - z, yaw, k, R);
+      if (Math.abs(a - R) > R || Math.abs(b - R) > R + 20) continue;
       const half = g.measureText(item.text).width / 2 + 2;
       const spot = [10, -11, 20, -20].map((d) => b + d).find((py) => {
         if (Math.hypot(Math.abs(a - R) + half, Math.abs(py - R) + 6) > R - 5) return false;

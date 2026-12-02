@@ -1,7 +1,8 @@
 // Road surfaces and lane markings, draped on the terrain.
 import * as THREE from 'three';
 import { PAVING_GLSL } from './surface-material.js';
-import { NOISE_GLSL, SCENIC_GLSL, SKY, sunDirection } from './terrain.js';
+import { ATMOSPHERE_GLSL, NOISE_GLSL, SCENIC_GLSL, SKY, sunDirection } from './terrain.js';
+import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { mergeGeometries } from './scenery.js';
 
@@ -138,11 +139,16 @@ export function buildRoads(world, tex) {
   geo.setIndex(index);
   const scenic = tex.scenic?.bounds;
   const material = new THREE.ShaderMaterial({
-    defines: tex.scenic?.photo ? { SCENIC_PHOTO: 1 } : {},
+    defines: {
+      ...(tex.scenic?.photo ? { SCENIC_PHOTO: 1 } : {}),
+      ...(tex.canopyShadows ? { CANOPY_SHADOWS: 1 } : {}),
+      ...(tex.aerial ? { ROAD_AERIAL: 1 } : {}),
+    },
     uniforms: {
+      ...tex.canopyShadows?.uniforms,
       tScenic: { value: tex.scenic?.photo ?? null },
       uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
-      tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
+      tAerial: { value: tex.aerial ?? null }, tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
       uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
     },
     vertexShader: /* glsl */ `
@@ -155,7 +161,7 @@ export function buildRoads(world, tex) {
       varying vec2 vJoinSurface;
       void main() { vRoad = aRoad; vStyle = aStyle; vJoinSurface = aJoinSurface; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tShade, tGrain;
+      uniform sampler2D tShade, tGrain, tAerial;
       uniform vec4 uWorld;
       uniform vec3 uFogColor;
       uniform float uFogDensity;
@@ -165,6 +171,23 @@ export function buildRoads(world, tex) {
       varying vec2 vJoinSurface;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
+      ${CANOPY_SHADOW_GLSL}
+      ${ATMOSPHERE_GLSL}
+      vec3 asphaltColor(vec2 uv) {
+        vec3 base = vec3(0.13, 0.126, 0.121);
+        #ifdef ROAD_AERIAL
+        // Take only the broad, neutral colour. Trees, vehicles and bright stripes have low weight.
+        vec3 photo = texture2D(tAerial, uv, 0.8).rgb;
+        float grey = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+        float chroma = max(max(photo.r, photo.g), photo.b) - min(min(photo.r, photo.g), photo.b);
+        float neutral = 1.0 - smoothstep(0.036, 0.095, chroma);
+        float exposed = smoothstep(0.043, 0.10, grey) * (1.0 - smoothstep(0.28, 0.43, grey));
+        vec3 aggregate = mix(vec3(grey), photo, 0.72) * vec3(1.19, 1.12, 1.04);
+        return mix(base, aggregate, 0.82 * neutral * exposed);
+        #else
+        return base;
+        #endif
+      }
       ${PAVING_GLSL}
       // Integrate each marking over a pixel, including subpixel paint on the horizon.
       float stripe(float x, float at, float halfWidth) {
@@ -179,10 +202,10 @@ export function buildRoads(world, tex) {
         vec2 lengths = floor(ends / period) * len + min(mod(ends, period), vec2(len));
         return clamp((lengths.y - lengths.x) / span, 0.0, 1.0);
       }
-      vec3 pavement(float surface, vec3 grit, float weathering) {
+      vec3 pavement(float surface, vec3 grit, float weathering, vec3 asphalt) {
         if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.66 * grit.b + 0.29 * weathering);
         if (surface > 0.5) return vec3(0.38, 0.373, 0.349) * (1.0 + 0.35 * grit.g + 0.14 * weathering);
-        return vec3(0.102, 0.105, 0.111) * (1.0 + 0.54 * grit.r + 0.22 * weathering);
+        return asphalt * (1.0 + 0.54 * grit.r + 0.22 * weathering);
       }
       void main() {
         float x = vRoad.x, v = vRoad.y, hw = vStyle.y;
@@ -194,8 +217,13 @@ export function buildRoads(world, tex) {
         float clearance = min(vRoad.z, vRoad.w);
         float paintFade = smoothstep(0.0, 2.5, clearance);
         float join = vRoad.z <= vRoad.w ? vJoinSurface.x : vJoinSurface.y;
+        vec2 uvWorld = (vWorld.xz - uWorld.xy) / uWorld.zw;
+        vec3 roadTone = asphaltColor(uvWorld);
         // Both overlapping ribbons and the junction infill use the same material at the join.
-        vec3 col = mix(pavement(join, grit, weathering), pavement(surf, grit, weathering), paintFade);
+        vec3 col = mix(pavement(join, grit, weathering, roadTone), pavement(surf, grit, weathering, roadTone), paintFade);
+        float repairTone = (vnoise(vWorld.xz * 0.31 + 5.4) - 0.5) * paintFade;
+        float asphalt = 1.0 - smoothstep(0.15, 0.55, mix(join, surf, paintFade));
+        col *= 1.0 + asphalt * repairTone * 0.13;
         if (surf > 0.5 && surf < 1.5) {
           // Jointed concrete: slabs about 4.5 m long, a joint down the middle, weathered tone.
           float j1 = dash(v + 0.020, 0.040, 4.46);
@@ -220,16 +248,16 @@ export function buildRoads(world, tex) {
         } else if (style < 2.5) {
           col = mix(col, yellow, max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade);
         }
-        float sh = clamp((texture2D(tShade, (vWorld.xz - uWorld.xy) / uWorld.zw).r - 0.41) / 0.59, 0.0, 1.0);
-        col *= vec3(0.42, 0.45, 0.5) * 1.15 + vec3(0.62, 0.59, 0.52) * 1.25 * mix(0.25, 1.0, sh);
+        float sh = clamp((texture2D(tShade, uvWorld).r - 0.41) / 0.59, 0.0, 1.0);
+        float sun = mix(0.44, 1.0, sh) * mix(0.16, 1.0, canopyLight(vWorld));
+        col *= vec3(0.40, 0.46, 0.54) + vec3(0.82, 0.77, 0.67) * sun;
         #ifdef SCENIC_PHOTO
-        vec2 uvWorld = (vWorld.xz - uWorld.xy) / uWorld.zw;
         vec2 edges = min(uvWorld, 1.0 - uvWorld) * uWorld.zw;
         float toEdge = min(edges.x, edges.y);
         if (toEdge < 0.0) discard;
         if (toEdge < 18.0) col = mix(scenicColor(vWorld.xz), col, smoothstep(0.0, 18.0, toEdge));
         #endif
-        col = mix(col, uFogColor, 1.0 - exp(-pow(dist * uFogDensity, 2.0)));
+        col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,

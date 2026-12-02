@@ -10,6 +10,8 @@ import { AVATAR } from './avatar.js';
 export const INTERIOR = Object.freeze({
   inset: 0.3, // footprint box to interior box, per side
   wall: 0.15, // wall thickness
+  wallHeight: 2.6,
+  doorHeight: 2.1,
   door: 1.2, // door gap width
   minRoom: 2.4,
   maxSize: Object.freeze([30, 20]), // big buildings get a lobby-sized interior
@@ -21,12 +23,17 @@ export const INTERIOR = Object.freeze({
   exitReach: 1.0, // atExit distance from the exit door
 });
 
+export const CABINET_GAMES = ['river', 'signal', 'hoops'];
+
 /** Prop kinds; every prop is a low box. */
 export const PROP_KINDS = Object.freeze([
   'sofa', 'table', 'bed', 'counter', 'shelf', 'chair', 'tv', 'fridge', 'rack', 'locker', 'bar',
   'kitchen-counter', 'vanity', 'toilet', 'tub', 'nightstand',
   'bowling-lane', 'screen', 'seat-row', 'display-case', 'washer', 'booth', 'tool-bench', 'sales-desk', 'arcade-cabinet',
-  'pool-table', 'bakery-case', 'flower-stand', 'weight-rack', 'basketball-hoop', 'shoe-wall', 'fireplace',
+  'pool-table', 'bakery-case', 'flower-stand', 'weight-rack', 'basketball-hoop', 'basketball-rack', 'shoe-wall', 'fireplace',
+  'tire-display', 'parts-counter', 'search-terminal', 'listing-board', 'house-models',
+  'lifting-platform', 'tabletop-receiver', 'record-crate', 'order-pass', 'shake-mixer', 'pizza-oven', 'pizza-pickup', 'pizza-warmer', 'coffee-island', 'field-deck',
+  'bread-slicer-exhibit', 'soda-fountain', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
 ]);
 
 /** Kinds that can never be entered. */
@@ -64,9 +71,34 @@ const P = {
   bakery: ['bakery-case', 2.4, 0.85, 1.3],
   flowers: ['flower-stand', 1.8, 0.75, 1.2],
   weights: ['weight-rack', 2.15, 0.82, 1.22],
-  hoop: ['basketball-hoop', 1.55, 0.86, 2.55],
+  hoop: ['basketball-hoop', 1.55, 0.86, 3.6],
+  balls: ['basketball-rack', 1.35, 0.58, 1.04],
+  samples: ['fabric-samples', 1.5, 0.56, 1.56],
+  gown: ['gown-form', 0.85, 0.85, 1.72],
+  dresses: ['dress-rail', 2.0, 0.65, 1.56],
+  mirror: ['fitting-mirror', 0.82, 0.37, 1.83],
+  espresso: ['espresso-machine', 1.65, 0.78, 1.47],
+  dryer: ['stacked-dryer', 1.65, 0.83, 1.95],
   shoes: ['shoe-wall', 2.25, 0.55, 1.9],
   arcade: ['arcade-cabinet', 0.83, 0.83, 1.82],
+  slicer: ['bread-slicer-exhibit', 2.1, 0.92, 1.28],
+  soda: ['soda-fountain', 2.7, 1.1, 1.6],
+  tireDisplay: ['tire-display', 2.25, 0.84, 1.48],
+  partsCounter: ['parts-counter', 2.64, 0.88, 1.48],
+  terminal: ['search-terminal', 1.56, 0.82, 1.38],
+  listings: ['listing-board', 2.18, 0.62, 1.82],
+  models: ['house-models', 2.12, 0.90, 1.26],
+  platform: ['lifting-platform', 2.65, 2.5, 2.24],
+  receiver: ['tabletop-receiver', 1.65, 0.78, 1.31],
+  records: ['record-crate', 1.45, 0.8, 0.98],
+  pass: ['order-pass', 2.6, 0.78, 1.85],
+  shakes: ['shake-mixer', 1.65, 0.72, 1.5],
+  oven: ['pizza-oven', 2.15, 1.15, 1.73],
+  pickupShelf: ['pizza-pickup', 2.08, 0.77, 1.68],
+  pizzaWarmer: ['pizza-warmer', 1.88, 0.80, 1.55],
+  coffeeIsland: ['coffee-island', 1.68, 0.80, 1.39],
+  fieldDeck: ['field-deck', 1.4, 0.7, 1.10],
+  guides: ['guide-rack', 0.95, 0.48, 1.3],
 };
 
 const FURNITURE = {
@@ -87,17 +119,38 @@ const FURNITURE = {
   bar: [P.bar, P.chair, P.chair],
   'locker room': [P.locker, P.locker, P.bench],
   gallery: [P.case, P.case, P.case, P.bench],
+  'invention gallery': [P.slicer, P.case, P.bench],
+  'Main Street exhibit': [P.soda, P.shelf, P.bench],
+  'drinks and snacks': [P.guides, P.fridge, P.fridge, P.rack],
   'sports grill': [P.booth, P.bar, P.tv, P.hearth, P.booth],
-  'event hall': [P.table, P.chair, P.table, P.chair, P.bar],
-  'bakery and deli': [P.bakery, P.case, P.kitchenCounter, P.fridge],
+  'event hall': [P.table, P.chair, P.table, P.chair, P.bar, P.fieldDeck],
+  'bakery and deli': [P.bakery, P.kitchenCounter, P.fridge, P.bakery],
   'floral department': [P.flowers, P.flowers, P.counter],
+  'lap pool': [P.bench, P.locker],
   'fitness room': [P.weights, P.weights, P.bench, P.locker],
-  gymnasium: [P.hoop, P.bench, P.bench, P.salesDesk],
+  gymnasium: [P.hoop, P.bench, P.bench, P.salesDesk, P.balls],
+  'furniture showroom': [P.samples, P.bed, P.nightstand, P.sofa, P.chair, P.shelf],
+  'formalwear boutique': [P.gown, P.dresses, P.dresses, P.mirror, P.salesDesk],
   'shoe shop': [P.shoes, P.shoes, P.shoes, P.bench, P.salesDesk],
   arcade: [P.arcade, P.arcade, P.arcade, P.billiards, P.bench],
-  'cinema lobby': [P.bar, P.counter, P.sofa, P.chair],
-  'wash floor': [P.washer, P.washer, P.washer, P.table, P.bench],
-  'cafe seating': [P.bar, P.booth, P.booth, P.table, P.chair],
+  'cinema lobby': [P.bar, P.counter, P.sofa, P.chair, P.fieldDeck],
+  'wash floor': [P.washer, P.dryer, P.washer, P.table, P.bench],
+  'cafe seating': [P.bar, P.espresso, P.bakery, P.booth, P.table, P.chair],
+  'truck showroom': [P.tireDisplay, P.salesDesk, P.sofa, P.chair],
+  'parts department': [P.partsCounter, P.tireDisplay, P.workbench, P.rack],
+  'listing gallery': [P.listings, P.models, P.sofa, P.salesDesk],
+  'agent office': [P.salesDesk, P.shelf, P.chair, P.chair],
+  'career resource room': [P.terminal, P.terminal, P.terminal, P.guides, P.bench],
+  'workshop classroom': [P.desk, P.chair, P.terminal, P.chair, P.shelf],
+  'strength gym': [P.platform, P.weights, P.weights, P.bench, P.locker, P.bench],
+  'collectibles floor': [P.salesDesk, P.records, P.case, P.sofa, P.shelf, P.case, P.nightstand],
+  'listening corner': [P.receiver, P.records, P.bench, P.shelf],
+  'carhop counter': [P.pass, P.shakes, P.booth, P.bench, P.bench, P.fridge],
+  'grill kitchen': [P.kitchenCounter, P.fridge, P.workbench, P.shelf],
+  'carryout lobby': [P.pickupShelf, P.salesDesk, P.bench, P.bench],
+  'pizza kitchen': [P.oven, P.kitchenCounter, P.fridge, P.shelf],
+  'market kitchen': [P.coffeeIsland, P.pizzaWarmer, P.fridge, P.salesDesk, P.rack, P.rack],
+  'prep room': [P.oven, P.kitchenCounter, P.fridge],
   'diner seating': [P.booth, P.booth, P.booth, P.bar],
   'market aisles': [P.rack, P.rack, P.rack, P.fridge, P.counter],
   'retail floor': [P.counter, P.rack, P.shelf, P.shelf],
@@ -110,10 +163,15 @@ const FURNITURE = {
 };
 
 const VENUE_ROOMS = new Map([
-  ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['gallery', 'gallery']],
+  ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['invention gallery', 'Main Street exhibit']],
+  ['convenience shop', ['shop floor', 'drinks and snacks']],
   ['laundromat', ['wash floor', 'back room']], ['coffeehouse', ['cafe seating', 'kitchen']],
   ['diner', ['diner seating', 'kitchen']], ['grocery', ['market aisles', 'back room']],
-  ['general store', ['retail floor', 'back room']], ['resale shop', ['resale floor', 'back room']],
+  ['general store', ['retail floor', 'back room']], ['resale shop', ['collectibles floor', 'listening corner']],
+  ['drive-in', ['carhop counter', 'grill kitchen']], ['pizzeria', ['carryout lobby', 'pizza kitchen']],
+  ['pizza market', ['market kitchen', 'prep room']],
+  ['auto parts showroom', ['truck showroom', 'parts department']], ['real estate office', ['listing gallery', 'agent office']],
+  ['employment center', ['career resource room', 'workshop classroom']],
   ['service garage', ['service bay', 'office']], ['showroom', ['showroom', 'office']],
   ['recreation hall', ['activity hall', 'locker room']], ['salon', ['salon', 'back room']],
   ['public office', ['reception', 'office']], ['shopping center', ['shoe shop', 'stockroom']],
@@ -287,11 +345,31 @@ function plan(kind, A, B, rng) {
     }
     return [{ depth: front, rooms: widths(A >= 32 ? ['arcade', 'sports grill', 'event hall'] : ['arcade', 'sports grill'], A, rng), spine: false }, single('lanes', B - front)];
   }
+  if (kind === 'park center' || kind === 'park center gym') {
+    const shops = kind === 'park center gym'
+      ? [['furniture showroom', .31], ['formalwear boutique', .22], ['strength gym', .23], ['shoe shop', .24]]
+      : [['furniture showroom', .40], ['formalwear boutique', .28], ['shoe shop', .32]];
+    return [single('shopping concourse', 3.5, true), {
+      depth: B - 3.5, spine: false, rooms: shops.map(([name,ratio]) => ({name, w:A*ratio})),
+    }];
+  }
+  if (kind === 'ymca') {
+    const lobby = 2.8;
+    const gym = (B - lobby) * 0.52;
+    return [
+      { depth: gym, rooms: widths(['gymnasium', 'fitness room'], A, rng), spine: false },
+      single('pool lobby', lobby, true),
+      { depth: B - gym - lobby, rooms: [{ name: 'lap pool', w: A - 7.5 }, { name: 'locker room', w: 7.5 }], spine: false },
+    ];
+  }
   if (A >= 11 && B >= 12 && (kind === 'grocery' || kind === 'recreation hall')) {
     const front = B * 0.58;
     const market = kind === 'grocery';
     return [single(market ? 'market aisles' : 'gymnasium', front),
       { depth: B - front, rooms: widths(market ? ['bakery and deli', 'floral department'] : ['fitness room', 'locker room'], A, rng), spine: false }];
+  }
+  if (kind === 'real estate office' && B < 11 && A >= 13) {
+    return [{depth:B, rooms:widths(['listing gallery', 'agent office'], A, rng, [2, 1]), spine:false}];
   }
   if (VENUE_ROOMS.has(kind)) {
     const [main, back] = VENUE_ROOMS.get(kind);
@@ -414,6 +492,7 @@ function canonical(kind, A, B, doorX, rng) {
     // Doors onto a spine sit near one end of the room, leaving the rest of the wall for furniture.
     const nearEnd = (r) => (r.x1 - r.x0 < 3.2 ? (r.x0 + r.x1) / 2 : rng() < 0.5 ? r.x0 + 1.0 : r.x1 - 1.0);
     if (kind === 'cinema' && upper.rects.some(r => r.name === 'cinema corridor')) add(0);
+    else if (kind.startsWith('park center')) for (const r of upper.rects) add(r.x);
     else if (upper.spine) for (const r of lower.rects) add(nearEnd(r));
     else if (lower.spine) for (const r of upper.rects) add(nearEnd(r));
     else {
@@ -500,6 +579,27 @@ function furnish(rooms, doors, parking, rng) {
         }
       }
     }
+    if (room.w >= 5.5 && room.d >= 7 && ['furniture showroom', 'formalwear boutique', 'shoe shop'].includes(room.name)) {
+      const displays = room.name === 'furniture showroom'
+        ? [[P.sofa,-1.65,-2,0], [P.table,-1.65,-0.7,0], [P.chair,0,-1.6,Math.PI/2],
+           [P.table,1.5,2,0], [P.chair,1.5,1.05,Math.PI], [P.chair,1.5,2.95,0]]
+        : room.name === 'formalwear boutique'
+          ? [[P.gown,-1.5,-1.65,0], [P.gown,1.5,-1.65,0], [P.dresses,-1.25,1.25,Math.PI/2]]
+          : [[P.shoes,-1.4,0,Math.PI/2], [P.bench,1.15,0,-Math.PI/2]];
+      for (const [[kind,len,depth,h],dx,dz,rot] of displays) {
+        const sideways = Math.abs(Math.sin(rot)) > 0.5;
+        const p = {kind, x:room.x+dx, z:room.z+dz, w:sideways?depth:len, d:sideways?len:depth, h, rot};
+        if (Math.abs(dx)+p.w/2 < room.w/2-0.8 && Math.abs(dz)+p.d/2 < room.d/2-0.8 && free(p)) props.push(p);
+      }
+    }
+    if (room.name === 'collectibles floor' && room.w > 8 && room.d > 8) {
+      for (const [i, spec] of [P.records, P.case, P.records, P.sofa].entries()) {
+        const [kind,w,d,h] = spec;
+        const p = {kind, x:room.x + (i%2 ? 1 : -1)*room.w*0.24,
+          z:room.z + (i<2 ? -1 : 1)*room.d*0.22, w,d,h,rot:i<2 ? 0 : Math.PI};
+        if (free(p)) props.push(p);
+      }
+    }
     if (room.name === 'dining room') {
       for (let x = room.x0 + 1.9; x <= room.x1 - 1.9; x += 2.6) {
         for (let z = room.z - room.d / 2 + 1.9; z <= room.z + room.d / 2 - 1.9; z += 2.6) {
@@ -566,11 +666,19 @@ const segDist = (x, z, [ax, az, bx, bz]) => {
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 };
 
+/** Sample the pool depth from the same shallow incline used by its rendered floor. */
+export function poolWater(pool, x, z) {
+  if (!pool) return null;
+  const longitudinal = pool.alongX ? x - pool.x : z - pool.z;
+  const lateral = pool.alongX ? z - pool.z : x - pool.x;
+  const fromEnd = pool.length / 2 - Math.abs(longitudinal);
+  if (fromEnd < 0 || Math.abs(lateral) >= pool.width / 2) return null;
+  return { level: pool.level, depth: Math.min(1.8, fromEnd * 0.66) };
+}
+
 /**
- * The walking environment of an interior, in its local frame, compatible with avatar.js's Env:
- * {floorAt, blocked(x, z, radius), waterAt, inBounds}. The floor is flat at 0; walls, props and
- * everything outside the interior box are solid; there is no water. Leaving is a trigger at the
- * exit door (see atExit), not a walk through the wall.
+ * The avatar's walking and swimming environment in local room coordinates.
+ * Walls, furniture and the perimeter block walking. The exit triggers at its door.
  * @param {object} layout from layoutFor
  * @returns {{floorAt: Function, blocked: Function, waterAt: Function, inBounds: Function}}
  */
@@ -579,8 +687,11 @@ export function interiorEnv(layout) {
   const half = INTERIOR.wall / 2;
   const inBounds = (x, z) => finite(x, z) && Math.abs(x) <= W / 2 && Math.abs(z) <= D / 2;
   return {
-    floorAt: () => 0,
-    waterAt: () => null,
+    floorAt(x, z) {
+      const water = poolWater(layout.pool, x, z);
+      return water ? water.level - water.depth : 0;
+    },
+    waterAt: (x, z) => poolWater(layout.pool, x, z),
     inBounds,
     blocked(x, z, radius = INTERIOR.avatarRadius) {
       if (!inBounds(x, z)) return true;
@@ -666,7 +777,9 @@ export function layoutFor(building, seed) {
   const f = orientedBox(building.poly);
   const kind = interiorKind(building);
   const rng = rngFor(seed, building.id);
-  const limit = building.venue === 'bowling alley' ? [46, 32] : building.venue === 'cinema' ? [54, 40] : INTERIOR.maxSize;
+  const ymca = building.venue === 'recreation hall' && /YMCA/i.test(building.venueName ?? building.name ?? '');
+  const parkCenter = building.venue === 'shopping center' && building.parkTenants;
+  const limit = parkCenter ? [building.parkFitness ? 48 : 38, 20] : ymca ? [48, 36] : building.venue === 'bowling alley' ? [46, 32] : building.venue === 'cinema' ? [54, 40] : INTERIOR.maxSize;
   const W = clamp(f.L - 2 * INTERIOR.inset, INTERIOR.minRoom, limit[0]);
   const D = clamp(f.D - 2 * INTERIOR.inset, INTERIOR.minRoom, limit[1]);
   const { side, along } = doorSide(building, f);
@@ -675,7 +788,10 @@ export function layoutFor(building, seed) {
   const B = k & 1 ? W : D;
   const doorX = clamp(k < 2 ? along : -along, -A / 2, A / 2);
   const venue = VENUE_ROOMS.has(building.venue) ? building.venue : null;
-  const c = canonical(venue ?? kind, A, B, doorX, rng);
+  let program = venue ?? kind;
+  if (ymca && A >= 34 && B >= 28) program = 'ymca';
+  if (parkCenter && A >= 18 && B >= 12) program = building.parkFitness && A >= 22 ? 'park center gym' : 'park center';
+  const c = canonical(program, A, B, doorX, rng);
   const parking = kind === 'garage' || kind === 'shed' ? parkingFor(A, B, c.exitX) : null;
   const props = furnish(c.rooms, c.doors, parking, rng);
   const quarter = (k * Math.PI) / 2;
@@ -699,8 +815,14 @@ export function layoutFor(building, seed) {
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },
   };
-  // Guarantee: every room and the exit can be walked to. When furniture blocks a way through,
-  // put it back piece by piece and leave out only the pieces that block.
+  const poolRoom = layout.rooms.find(room => room.name === 'lap pool');
+  if (poolRoom) {
+    const alongX = poolRoom.w >= poolRoom.d;
+    const length = 25 * 0.9144; // Grand River YMCA's published 25-yard pool
+    const width = Math.min(9, (alongX ? poolRoom.d : poolRoom.w) - 3.2);
+    layout.pool = { x: poolRoom.x, z: poolRoom.z, alongX, length, width, level: -0.075 };
+  }
+  // Keep every room and the exit reachable. Reinsert individual furnishings when a path is blocked.
   if (!reachable(layout)) {
     const all = layout.props;
     layout.props = [];
@@ -709,7 +831,47 @@ export function layoutFor(building, seed) {
       if (!reachable(layout)) layout.props.pop();
     }
   }
+  let cabinet = 0;
+  for (const fixture of layout.props) {
+    if (fixture.kind === 'arcade-cabinet') fixture.game = CABINET_GAMES[cabinet++ % CABINET_GAMES.length];
+  }
   return layout;
+}
+
+/**
+ * Raise the roofless-room camera just enough to see the avatar over intervening walls or displays.
+ * The camera can still look through an open doorway below its lintel.
+ */
+export function interiorSightPitch(layout, focus, yaw, pitch, distance) {
+  const [x, y, z] = focus, dx = -Math.sin(yaw), dz = Math.cos(yaw);
+  const span = Math.cos(pitch) * distance, slope = Math.tan(pitch);
+  const eye = y - 0.45;
+  let clear = pitch;
+  function box(x0,x1,z0,z1,top,bottom = -Infinity) {
+    if (top <= eye) return;
+    let near = 0, far = span;
+    if (Math.abs(dx) > 1e-8) {
+      const a=(x0-x)/dx, b=(x1-x)/dx;
+      near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
+    } else if (x<x0 || x>x1) return;
+    if (Math.abs(dz) > 1e-8) {
+      const a=(z0-z)/dz,b=(z1-z)/dz;
+      near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
+    } else if (z<z0 || z>z1) return;
+    if (far <= near || near < 0.02 || y + far*slope < bottom) return;
+    clear=Math.max(clear,Math.atan2(top+.09-eye,near));
+  }
+  const t = INTERIOR.wall/2;
+  for (const [x0,z0,x1,z1] of layout.walls)
+    box(Math.min(x0,x1)-t,Math.max(x0,x1)+t,Math.min(z0,z1)-t,Math.max(z0,z1)+t,INTERIOR.wallHeight);
+  for (const d of layout.doors) {
+    const alongX = Math.abs(Math.cos(d.heading)) > .5;
+    const w = alongX ? d.width/2 : t, depth = alongX ? t : d.width/2;
+    box(d.x-w,d.x+w,d.z-depth,d.z+depth,INTERIOR.wallHeight,INTERIOR.doorHeight);
+  }
+  for (const p of layout.props)
+    box(p.x-p.w/2,p.x+p.w/2,p.z-p.d/2,p.z+p.d/2,p.h);
+  return Math.min(1.54, clear);
 }
 
 /**

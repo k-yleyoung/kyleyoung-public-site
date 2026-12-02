@@ -61,13 +61,19 @@ export function pavementFaces(sections, heightAt, lift, face) {
 }
 
 const PAVING_MATERIALS = new Set(['concrete', 'asphalt', 'gravel', 'paved']);
-const DETAIL_SPACING = 1.45;
+const DETAIL_SPACING = 0.95;
+const TERRAIN_CROSS_SPACING = 1.15;
 
 /** Mapped vehicle approaches and pedestrian walks, shared by the surface map and renderer. */
 export function buildingPavements(building) {
   const strips = [];
-  const driveways = [building.driveway, ...(Array.isArray(building.driveway?.branches) ? building.driveway.branches : [])];
-  const walks = [building.entryWalk, ...(Array.isArray(building.entryWalks) ? building.entryWalks : [])];
+  const main = Array.isArray(building.driveways) ? building.driveways : [building.driveway];
+  const driveways = main.flatMap(spec => spec ? [spec, ...(spec.branches ?? [])] : []);
+  const walks = Array.isArray(building.entryWalks) ? building.entryWalks.slice() : [];
+  if (building.entryWalk && !walks.some(w => w && w.path?.length === building.entryWalk.path?.length &&
+      w.path?.every(([x, z], i) => x === building.entryWalk.path[i][0] && z === building.entryWalk.path[i][1]))) {
+    walks.unshift(building.entryWalk);
+  }
   for (const spec of driveways) if (spec) strips.push(['driveway', spec, 1.6]);
   for (const spec of walks) if (spec) strips.push(['entry-walk', spec, 0.65]);
   return strips;
@@ -97,10 +103,11 @@ export function pavementStations(spec, minWidth) {
   }
   const [x, z] = path.at(-1);
   stations.push({ x, z, width: widths.at(-1), along });
+  const crossSteps = 2 * Math.max(1, Math.ceil(Math.max(...widths) / (2 * TERRAIN_CROSS_SPACING)));
   return stations.map((station, i) => {
     const a = stations[Math.max(0, i - 1)];
     const b = stations[Math.min(stations.length - 1, i + 1)];
     const length = Math.hypot(b.x - a.x, b.z - a.z);
-    return { ...station, nx: (a.z - b.z) / length || 0, nz: (b.x - a.x) / length || 0 };
+    return { ...station, crossSteps, nx: (a.z - b.z) / length || 0, nz: (b.x - a.x) / length || 0 };
   });
 }

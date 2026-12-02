@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { CityNavigation, distanceText } from '../../public/golf/js/city-navigation.js';
+const road = (a, b, pts, oneway = false) => ({ a, b, pts, oneway });
+
+test('the city GPS joins fractional segments and reports separate street and walking legs', () => {
+  const nav = new CityNavigation([
+    road(0, 1, [
+      [0, 0],
+      [50, 0],
+      [100, 0],
+    ]),
+  ]);
+  const journey = nav.between([45, 4], [72, -3]);
+  assert.deepEqual(journey.street, [
+    [45, 0],
+    [50, 0],
+    [72, 0],
+  ]);
+  assert.deepEqual(journey.route, [[45, 4], ...journey.street, [72, -3]]);
+  assert.equal(journey.distance, 34);
+  assert.deepEqual(nav.between([72, 0], [45, 0]).street, [
+    [72, 0],
+    [50, 0],
+    [45, 0],
+  ]);
+  assert.equal(distanceText(1381), '1.4 km');
+});
+test('a one-way street can require a full block loop between points on the same segment', () => {
+  const nav = new CityNavigation([
+    road(
+      0,
+      1,
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      true
+    ),
+    road(1, 2, [
+      [100, 0],
+      [100, 20],
+    ]),
+    road(2, 3, [
+      [100, 20],
+      [0, 20],
+    ]),
+    road(3, 0, [
+      [0, 20],
+      [0, 0],
+    ]),
+  ]);
+  assert.ok(Math.abs(nav.between([20, 0], [80, 0]).distance - 60) < 1e-8);
+  const back = nav.between([80, 0], [20, 0]);
+  assert.equal(back.distance, 180);
+  assert.deepEqual(back.street, [
+    [80, 0],
+    [100, 0],
+    [100, 20],
+    [0, 20],
+    [0, 0],
+    [20, 0],
+  ]);
+});
+test('overlapping coordinates on different road levels stay separate and a disconnected graph has no route', () => {
+  const nav = new CityNavigation([
+    road(0, 1, [
+      [0, 0],
+      [25, 0],
+      [50, 0],
+    ]),
+    road(2, 3, [
+      [25, -10],
+      [25, 0],
+      [25, 10],
+    ]),
+  ]);
+  assert.equal(nav.between([5, 0], [25, 8]), null);
+  assert.equal(new CityNavigation().between([0, 0], [1, 1]), null);
+});
+test('route caching follows movement, destination changes and repeated geometry vertices', () => {
+  const nav = new CityNavigation([
+    road(0, 1, [
+      [0, 0],
+      [0, 0],
+      [100, 0],
+      [100, 0],
+    ]),
+    road(1, 2, [
+      [100, 0],
+      [100, 100],
+    ]),
+  ]);
+  const original = nav.directions(2, 0, [100, 80]);
+  assert.equal(original.distance, 178);
+  assert.equal(nav.directions(11, 0, [100, 80]), original);
+  assert.equal(nav.directions(24, 0, [100, 80]).distance, 156);
+  assert.ok(Math.abs(nav.directions(24, 0, [40, 0]).distance - 16) < 1e-8);
+});
+test('live Chillicothe roads route from the clubhouse to activity venues in both directions', () => {
+  const course = JSON.parse(
+    readFileSync(new URL('../../public/golf/data2/course.json', import.meta.url))
+  );
+  const nav = new CityNavigation(course.roads);
+  for (const name of [
+    'The Fast Lane',
+    'Grand River YMCA',
+    'Chillicothe Job Center',
+    'Chillicothe Country Club',
+    'Hy-Vee',
+  ]) {
+    const site = course.places.find((p) => p.name === name);
+    for (const [from, to] of [
+      [site.pos, course.spawn.pos],
+      [course.spawn.pos, site.pos],
+    ]) {
+      const path = nav.between(from, to);
+      assert.ok(path?.street.length >= 2, name);
+      assert.ok(path.distance >= Math.hypot(from[0] - to[0], from[1] - to[1]) - 0.01);
+      assert.deepEqual(path.route[0], from);
+      assert.deepEqual(path.route.at(-1), to);
+    }
+  }
+});

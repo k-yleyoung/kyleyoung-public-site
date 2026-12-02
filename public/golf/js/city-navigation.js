@@ -1,0 +1,151 @@
+// Shortest paths follow the mapped road geometry, including the direction of divided streets.
+const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const distanceText = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
+
+class Frontier {
+  items = [];
+  push(node, cost) {
+    const items = this.items;
+    let i = items.length;
+    while (i) {
+      const parent = (i - 1) >> 1;
+      if (items[parent][1] <= cost) break;
+      items[i] = items[parent];
+      i = parent;
+    }
+    items[i] = [node, cost];
+  }
+  pop() {
+    const items = this.items,
+      first = items[0],
+      tail = items.pop();
+    if (!items.length) return first;
+    let i = 0;
+    while (2 * i + 1 < items.length) {
+      let child = 2 * i + 1;
+      if (child + 1 < items.length && items[child + 1][1] < items[child][1]) child++;
+      if (items[child][1] >= tail[1]) break;
+      items[i] = items[child];
+      i = child;
+    }
+    items[i] = tail;
+    return first;
+  }
+}
+
+export class CityNavigation {
+  constructor(roads = []) {
+    this.nodes = [];
+    this.edges = [];
+    this.segments = [];
+    const junctions = new Map();
+    const vertex = (point, id) => {
+      const shared = Number.isInteger(id) && id >= 0;
+      if (shared && junctions.has(id)) return junctions.get(id);
+      const index = this.nodes.length;
+      this.nodes.push(point);
+      this.edges.push([]);
+      if (shared) junctions.set(id, index);
+      return index;
+    };
+    for (const road of roads) {
+      if (!road.pts || road.pts.length < 2) continue;
+      let a = vertex(road.pts[0], road.a);
+      for (let i = 1; i < road.pts.length; i++) {
+        if (i < road.pts.length - 1 && metres(road.pts[i], this.nodes[a]) < 0.01) continue;
+        const b = vertex(road.pts[i], i === road.pts.length - 1 ? road.b : -1);
+        const len = metres(this.nodes[a], this.nodes[b]);
+        if (len > 0) {
+          this.edges[a].push([b, len]);
+          if (!road.oneway) this.edges[b].push([a, len]);
+          this.segments.push({ a, b, len, oneWay: !!road.oneway });
+        } else if (a !== b) {
+          this.edges[a].push([b, 0]);
+          if (!road.oneway) this.edges[b].push([a, 0]);
+        }
+        a = b;
+      }
+    }
+  }
+
+  snap(point) {
+    let best = null,
+      shortest = Infinity;
+    for (const segment of this.segments) {
+      const { a, b, len } = segment,
+        from = this.nodes[a],
+        to = this.nodes[b];
+      const dx = to[0] - from[0],
+        dz = to[1] - from[1];
+      const t = Math.max(
+        0,
+        Math.min(1, ((point[0] - from[0]) * dx + (point[1] - from[1]) * dz) / (len * len))
+      );
+      const x = from[0] + dx * t,
+        z = from[1] + dz * t,
+        d2 = (point[0] - x) ** 2 + (point[1] - z) ** 2;
+      if (d2 < shortest) {
+        shortest = d2;
+        best = { segment, t, pos: [x, z] };
+      }
+    }
+    return best;
+  }
+
+  between(start, finish) {
+    const from = this.snap(start),
+      to = this.snap(finish);
+    if (!from || !to) return null;
+    const source = from.segment,
+      target = to.segment;
+    let best = Infinity,
+      last = -1;
+    if (source === target && (!source.oneWay || from.t <= to.t))
+      best = Math.abs(to.t - from.t) * source.len;
+    const costs = new Float64Array(this.nodes.length).fill(Infinity);
+    const prev = new Int32Array(this.nodes.length).fill(-1);
+    const queue = new Frontier();
+    const relax = (id, cost, parent) => {
+      if (cost >= costs[id]) return;
+      costs[id] = cost;
+      prev[id] = parent;
+      queue.push(id, cost);
+    };
+    relax(source.b, (1 - from.t) * source.len, -1);
+    if (!source.oneWay || from.t < 1e-7) relax(source.a, from.t * source.len, -1);
+    while (queue.items.length) {
+      const [u, cost] = queue.pop();
+      if (cost >= best) break;
+      if (cost !== costs[u]) continue;
+      let tail = Infinity;
+      if (u === target.a) tail = to.t * target.len;
+      if (u === target.b && (!target.oneWay || to.t > 1 - 1e-7))
+        tail = Math.min(tail, (1 - to.t) * target.len);
+      if (cost + tail < best) {
+        best = cost + tail;
+        last = u;
+      }
+      for (const [v, d] of this.edges[u]) relax(v, cost + d, u);
+    }
+    if (!Number.isFinite(best)) return null;
+    const middle = [];
+    for (let id = last; id >= 0; id = prev[id]) middle.push(this.nodes[id]);
+    const street = [from.pos, ...middle.reverse(), to.pos].filter(
+      (p, i, a) => !i || metres(p, a[i - 1]) > 0.01
+    );
+    return {
+      street,
+      route: [start, ...street, finish],
+      distance: best + metres(start, from.pos) + metres(finish, to.pos),
+    };
+  }
+
+  directions(x, z, destination) {
+    const last = this.last;
+    if (last && metres(destination, last.end) < 0.5 && Math.hypot(x - last.x, z - last.z) < 18)
+      return last.value;
+    const value = this.between([x, z], destination);
+    this.last = { x, z, end: destination.slice(0, 2), value };
+    return value;
+  }
+}

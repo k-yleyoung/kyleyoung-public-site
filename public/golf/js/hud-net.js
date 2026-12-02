@@ -2,6 +2,7 @@
 // players' heads. Text from other players only ever goes into textContent or a canvas, never HTML.
 import * as THREE from 'three';
 import { WORLD_STATUS } from './roam-net.js';
+import { golfCourse } from './golf-courses.js';
 
 const TAG_RANGE = 70; // metres
 
@@ -205,7 +206,8 @@ export class NetHud {
     const name = (id) => net.players().find((p) => p.id === id)?.name ?? 'Someone';
     let content = null;
     if (s.kind === 'in') {
-      content = [h('p', { text: `${name(s.from)} invites you to play ${s.holes} holes.` }),
+      const course = s.courseId && golfCourse(this.roam.world.course, s.courseId);
+      content = [h('p', { text: `${name(s.from)} invites you to play ${s.holes} holes${course ? ` at ${course.name}` : ''}.` }),
         h('div', { class: 'nh-cardrow' },
           h('button', { class: 'btn small primary', type: 'button', text: 'Accept', onclick: () => net.acceptInvite() }),
           h('button', { class: 'btn small', type: 'button', text: 'Decline', onclick: () => net.declineInvite() }))];

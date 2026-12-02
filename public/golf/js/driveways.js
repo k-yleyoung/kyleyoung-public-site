@@ -1,8 +1,9 @@
 // Surveyed driveway and entry-walk surfaces. Stations run toward the building in world metres.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { MAT } from './houses.js';
 import { buildingPavements, pavementStations } from './pavement.js';
+export { pavementStations } from './pavement.js';
+import { MAT } from './houses.js';
 
 const COLORS = Object.fromEntries(Object.entries({
   concrete: 0xbdb7aa, asphalt: 0x6d6c65, gravel: 0xa49a84, paved: 0xa9a498,
@@ -88,7 +89,6 @@ export function planMeasuredDriveways(world, keyOf, streetItems) {
     for (const [type, spec, minWidth] of buildingPavements(building)) {
       const stations = pavementStations(spec, minWidth);
       if (stations.length < 2) continue;
-      const first = stations[0];
       for (let i = 1; i < stations.length; i++) {
         const a = stations[i - 1];
         const b = stations[i];
@@ -97,7 +97,12 @@ export function planMeasuredDriveways(world, keyOf, streetItems) {
         if (world.buildingAt(x, z) || world.surfaceAt(x, z) === SURFACE.WATER) continue;
         const key = keyOf(x, z);
         if (key == null) continue;
-        if (i === 1 && type === 'driveway') entrances.push({ x: first.x, z: first.z, radius: first.width / 2 + 0.10, dx: first.nz, dz: -first.nx });
+        if (type === 'driveway') {
+          if (i === 1) entrances.push({ x: a.x, z: a.z, radius: a.width / 2 + 0.10, dx: a.nz, dz: -a.nx });
+          if (spec.through === true && i === stations.length - 1) {
+            entrances.push({ x: b.x, z: b.z, radius: b.width / 2 + 0.10, dx: -b.nz, dz: b.nx });
+          }
+        }
         surfaces.push([key, { type, a, b, material: spec.material, brickEdge: spec.brickEdge, id: building.id }]);
       }
     }
@@ -126,7 +131,12 @@ export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEd
   const color = COLORS[material];
   const finish = material === 'concrete' ? (type === 'entry-walk' ? MAT.WALK_SLAB : MAT.DRIVE_SLAB)
     : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.PAVED;
-  for (const [left, right] of [[-0.5, 0], [0, 0.5]]) {
+  // Constant spacing in fractions of the width makes the stations share vertices
+  // across the apron, including where it flares and crosses uneven ground.
+  const crossSteps = a.crossSteps ?? 2;
+  for (let i = 0; i < crossSteps; i++) {
+    const left = i / crossSteps - 0.5;
+    const right = (i + 1) / crossSteps - 0.5;
     const points = [offset(a, left), offset(a, right), offset(b, right), offset(b, left)].map(atHeight);
     const uv = [[2 * left, a.along], [2 * right, a.along], [2 * right, b.along], [2 * left, b.along]];
     buf.face(points, color, finish, uv);

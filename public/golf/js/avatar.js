@@ -7,6 +7,7 @@
 // The controller moves through an Env rather than the World so the same code runs outdoors
 // (worldEnv) and inside building interiors (an Env supplied by the interiors module).
 import { SURFACE } from './config.js';
+import { collisionBuildings } from './simpson-pavilions.js';
 import { pointInPolygon } from './world.js';
 
 /** Body size (metres) and speeds (m/s; jump is the take-off speed). */
@@ -119,7 +120,7 @@ export function worldEnv(world) {
   const trees = world.trees ?? new Float32Array(0);
   let maxTrunk = 0;
   for (let n = 0; n + 4 < trees.length; n += 5) maxTrunk = Math.max(maxTrunk, trunkRadius(trees[n + 2]));
-  const footprints = footprintIndex((world.course?.buildings ?? []).filter(b => b.kind !== 'carport'));
+  const footprints = footprintIndex(collisionBuildings(world.course?.buildings ?? []));
   const buildingCells = cellTest(world);
   return {
     floorAt: (x, z) => world.heightAt(x, z),

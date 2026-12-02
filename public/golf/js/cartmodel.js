@@ -6,23 +6,14 @@ import { SURFACE } from './config.js';
 
 /** Cart dimensions (metres, radians) and speed limits (m/s). */
 export const CART = Object.freeze({
-  length: 2.4, width: 1.2, wheelbase: 1.7, maxSteer: 0.58, topSpeed: 7.5, roughSpeed: 4.5, reverseSpeed: 3,
+  length: 2.4, width: 1.2, wheelbase: 1.7, maxSteer: 0.58,
+  topSpeed: 12, fairwaySpeed: 10, roughSpeed: 7, maxSpeed: 13.4, reverseSpeed: 3.2,
+  accel: 4.2, roughAccel: 2.6, brake: 8.6, reverseAccel: 2.1, taper: 1,
+  engineBrake: 1.4, roughDrag: 0.9, overSpeed: 3.8, slopePull: 0.3,
+  steerLat: 5.3, steerRate: 1.8, steerReturn: 2.6,
 });
 
 const G = 9.81;
-const ACCEL = 2.8; // m/s2 on firm ground
-const ROUGH_ACCEL = 1.6;
-const TAPER = 0.8; // acceleration fades over the last 0.8 m/s below the target speed
-const ENGINE_BRAKE = 1.2; // m/s2 when coasting
-const ROUGH_DRAG = 0.8; // extra coasting drag in rough
-const BRAKE = 6.5;
-const REVERSE_ACCEL = 1.8;
-const OVER_SPEED_DECEL = 2.5; // when above the target speed, e.g. on entering rough
-const MAX_SPEED = 9; // downhill cap
-const LAT_ACCEL = 4.5; // steering is limited so cornering stays below this
-const STEER_RATE = 1.6; // rad/s toward the input
-const STEER_RETURN = 2.4; // rad/s back to centre with no input
-const SLOPE_PULL = 0.3; // share of gravity along the slope the motor does not cancel
 const MAX_DT = 0.25;
 const SUB_DT = 1 / 60;
 const HALF_W = CART.width / 2;
@@ -161,63 +152,70 @@ function poseScore(world, x, z, heading) {
 /** Largest front-wheel angle at a speed, so cornering stays gentle. */
 function steerLimit(speed) {
   const v2 = speed * speed;
-  return v2 < 1e-6 ? CART.maxSteer : Math.min(CART.maxSteer, Math.atan((LAT_ACCEL * CART.wheelbase) / v2));
+  return v2 < 1e-6 ? CART.maxSteer : Math.min(CART.maxSteer, Math.atan((CART.steerLat * CART.wheelbase) / v2));
 }
 
 function topSpeedOn(code) {
+  if (code === SURFACE.FAIRWAY || code === SURFACE.FRINGE) return CART.fairwaySpeed;
   if (FAST[code]) return CART.topSpeed;
-  if (code === SURFACE.ROUGH) return CART.roughSpeed;
-  return CART.roughSpeed * 0.6; // only reached when starting on a blocked cell
+  return code === SURFACE.ROUGH ? CART.roughSpeed : CART.roughSpeed * 0.6;
 }
 
-function substep(cart, input, world, h) {
+/** The same motor, brake and surface governor power the town cart and the round cart. */
+export function cartSpeedStep(speed, input, code, grade, h, speedShare = 1) {
   const throttle = clamp(Number(input.throttle) || 0, -1, 1);
-  const steerIn = clamp(Number(input.steer) || 0, -1, 1);
-  const code = world.surfaceAt(cart.x, cart.z);
   const rough = !FAST[code];
-  const fx = Math.sin(cart.heading);
-  const fz = -Math.cos(cart.heading);
-  const half = CART.wheelbase / 2;
-  const grade = (world.heightAt(cart.x + fx * half, cart.z + fz * half) - world.heightAt(cart.x - fx * half, cart.z - fz * half)) / CART.wheelbase;
-  const pull = -G * SLOPE_PULL * (grade / Math.sqrt(1 + grade * grade)); // along the cart's forward axis
-  let v = cart.speed;
-
+  const top = topSpeedOn(code) * speedShare;
+  const pull = -G * CART.slopePull * (grade / Math.sqrt(1 + grade * grade));
+  let v = speed;
   if (input.brake) {
-    v = v > 0 ? Math.max(0, v - BRAKE * h) : Math.min(0, v + BRAKE * h);
+    v = v > 0 ? Math.max(0, v - CART.brake * h) : Math.min(0, v + CART.brake * h);
   } else if (throttle > 0.01) {
     if (v < -0.05) {
-      v = Math.min(0, v + BRAKE * h);
+      const decel = CART.engineBrake + (CART.brake - CART.engineBrake) * throttle;
+      v = Math.min(0, v + decel * h);
     } else {
-      const cap = clamp(topSpeedOn(code) * (1 - 2 * grade), 0.35 * topSpeedOn(code), MAX_SPEED) * throttle;
+      const cap = clamp(top * (1 - 2 * grade), 0.35 * top, CART.maxSpeed) * throttle;
       if (v < cap) {
-        const a = (rough ? ROUGH_ACCEL : ACCEL) * throttle * Math.min(1, (cap - v) / TAPER) + Math.min(0, pull);
+        const a = (rough ? CART.roughAccel : CART.accel) * throttle * Math.min(1, (cap - v) / CART.taper) + Math.min(0, pull);
         v = Math.min(cap, v + a * h);
       } else {
-        v = Math.max(cap, v - OVER_SPEED_DECEL * h);
+        v = Math.max(cap, v - CART.overSpeed * h);
       }
     }
   } else if (throttle < -0.01) {
     if (v > 0.05) {
-      v = Math.max(0, v - BRAKE * 0.8 * h);
+      const decel = CART.engineBrake + (CART.brake * 0.8 - CART.engineBrake) * -throttle;
+      v = Math.max(0, v - decel * h);
     } else {
       const cap = -CART.reverseSpeed * -throttle;
-      if (v > cap) v = Math.max(cap, v - REVERSE_ACCEL * -throttle * Math.min(1, (v - cap) / TAPER) * h);
-      else v = Math.min(cap, v + OVER_SPEED_DECEL * h);
+      if (v > cap) v = Math.max(cap, v - CART.reverseAccel * -throttle * Math.min(1, (v - cap) / CART.taper) * h);
+      else v = Math.min(cap, v + CART.overSpeed * h);
     }
   } else {
     // Coasting: motor drag, plus a little of the slope; carts hold still when nearly stopped.
-    const drag = ENGINE_BRAKE + (rough ? ROUGH_DRAG : 0);
+    const drag = CART.engineBrake + (rough ? CART.roughDrag : 0);
     if (Math.abs(v) < 0.15 && Math.abs(pull) < drag) v = 0;
     else {
       const next = v + (pull - Math.sign(v) * drag) * h;
       v = Math.sign(next) !== Math.sign(v) && v !== 0 ? 0 : next;
     }
   }
-  v = clamp(v, -CART.reverseSpeed, MAX_SPEED);
+  if (speedShare < 1 && Math.abs(v) > top) v -= Math.sign(v) * Math.min(Math.abs(v) - top, 5 * h);
+  return clamp(v, -CART.reverseSpeed, CART.maxSpeed);
+}
+
+function substep(cart, input, world, h) {
+  const steerIn = clamp(Number(input.steer) || 0, -1, 1);
+  const code = world.surfaceAt(cart.x, cart.z);
+  const fx = Math.sin(cart.heading), fz = -Math.cos(cart.heading), half = CART.wheelbase / 2;
+  const grade = (world.heightAt(cart.x + fx*half, cart.z + fz*half)
+    - world.heightAt(cart.x - fx*half, cart.z - fz*half)) / CART.wheelbase;
+  const v = cartSpeedStep(cart.speed, input, code, grade, h);
 
   // Steering eases toward the input, which is scaled to what is safe at this speed.
   const target = steerIn * steerLimit(Math.abs(v));
-  const rate = (steerIn === 0 ? STEER_RETURN : STEER_RATE) * h;
+  const rate = (steerIn === 0 ? CART.steerReturn : CART.steerRate) * h;
   cart.steer += clamp(target - cart.steer, -rate, rate);
 
   // Bicycle model, midpoint integration.
@@ -271,6 +269,7 @@ function substep(cart, input, world, h) {
  * @returns {object} the cart
  */
 export function cartStep(cart, input, world, dt) {
+  cart.braking = !!input?.brake || cart.speed * (input?.throttle || 0) < -0.05;
   const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
   const n = Math.max(1, Math.ceil(total / SUB_DT - 1e-9));
   const h = total / n;
@@ -627,7 +626,12 @@ function smooth(g, pts) {
  */
 export function routeTo(world, from, to) {
   const g = routeGrid(world);
-  const start = isBlocked(world, from[0], from[1]) ? nearestCell(world, from[0], from[1], 40, (code, x, z) => roomy(world, x, z)) ?? from : from;
+  // On a tee or green, join the nearby cart path before looking for open turf. A tiny pocket
+  // between protected tee boxes can otherwise look like the nearest drivable starting point.
+  const start = isBlocked(world, ...from)
+    ? nearestCell(world, ...from, 12, (code, x, z) => code === SURFACE.PATH && roomy(world, x, z))
+      ?? nearestCell(world, ...from, 40, (code, x, z) => roomy(world, x, z)) ?? from
+    : from;
   const s = nearestOpenCell(g, start[0], start[1]);
   if (s < 0) return [start.slice()];
   const sc = centreOf(g, s);

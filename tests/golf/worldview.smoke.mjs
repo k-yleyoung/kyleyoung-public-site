@@ -112,7 +112,7 @@ test('every building in data v2 builds with no style, within footprint and budge
 
 test('every building builds with each invented sample style', { skip: !haveData }, () => {
   STYLE_SAMPLES.forEach((style, k) => {
-    for (const b of world.course.buildings.filter((x, i) => i % STYLE_SAMPLES.length === k)) check(b, { style: resolveStyle(b, style) });
+    for (const b of world.course.buildings.filter(x => x.id % STYLE_SAMPLES.length === k)) check(b, { style: resolveStyle(b, style) });
   });
 });
 

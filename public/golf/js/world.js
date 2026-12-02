@@ -2,7 +2,9 @@
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE } from './config.js';
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
+import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
+import { mergeEastArea } from './east-area.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -42,8 +44,8 @@ export class World {
   constructor(course, heights, surface, trees, surfaceInner = null) {
     this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
     this.heights = heights;
-    this.surface = surface;
-    this.surfaceInner = surfaceInner && course.surfaceInner ? surfaceInner : null;
+    this.surface = pavilionGround(course.surface, this.course, surface, pointInPolygon);
+    this.surfaceInner = surfaceInner && course.surfaceInner ? pavilionGround(course.surfaceInner, this.course, surfaceInner, pointInPolygon) : null;
     const vegetation = civicTreeRecords(course, trees);
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
@@ -160,7 +162,7 @@ export class World {
     let cover = null;
     for (const n of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
       const b = list[n];
-      if (b.kind === 'carport') {
+      if (b.kind === 'carport' || b.kind === 'pavilion') {
         if (includeOpenCover && cover == null && pointInPolygon(x, z, b.poly)) cover = b;
       } else if (pointInPolygon(x, z, b.poly)) return b;
     }
@@ -170,7 +172,7 @@ export class World {
   /** Height of whatever is solid at a point: the roof ridge over a building, else the ground. */
   roofHeightAt(x, z) {
     const b = this.buildingAt(x, z, true);
-    const datum = b?.kind === 'carport' ? b.roofParts?.[0]?.datum : null;
+    const datum = (b?.kind === 'carport' || b?.kind === 'pavilion') ? b.roofParts?.[0]?.datum : null;
     return (datum ?? this.heightAt(x, z)) + (b?.ridge ?? b?.height ?? 0);
   }
 
@@ -248,20 +250,22 @@ export function pointInPolygon(x, z, poly) {
  */
 function decodeHeights(course, data) {
   if (course.height.encoding !== 'plane16') return data;
-  for (const g of [course.height.inner, course.height.outer]) {
-    for (let j = 0; j < g.h; j++) {
-      for (let i = 0; i < g.w; i++) {
-        const k = g.offset + j * g.w + i;
-        const z = data[k];
-        const residual = (z >>> 1) ^ -(z & 1);
-        const left = i > 0 ? data[k - 1] : 0;
-        const up = j > 0 ? data[k - g.w] : 0;
-        const upLeft = i > 0 && j > 0 ? data[k - g.w - 1] : 0;
-        data[k] = (residual + left + up - upLeft) & 0xffff;
-      }
+  for (const grid of [course.height.inner, course.height.outer]) decodeHeightGrid(grid, data);
+  return data;
+}
+
+function decodeHeightGrid(g, data) {
+  for (let j = 0; j < g.h; j++) {
+    for (let i = 0; i < g.w; i++) {
+      const k = g.offset + j * g.w + i;
+      const z = data[k];
+      const residual = (z >>> 1) ^ -(z & 1);
+      const left = i > 0 ? data[k - 1] : 0;
+      const up = j > 0 ? data[k - g.w] : 0;
+      const upLeft = i > 0 && j > 0 ? data[k - g.w - 1] : 0;
+      data[k] = (residual + left + up - upLeft) & 0xffff;
     }
   }
-  return data;
 }
 
 async function fetchFile(baseUrl, file, fetchImpl) {
@@ -298,8 +302,10 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * Load the course data directory.
  * @param {string} baseUrl directory URL ending in '/'
  * @param {(fraction: number) => void} [onProgress]
+ * @param {typeof fetch} [fetchImpl]
+ * @param {string} [eastManifest] optional east expansion within that directory
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis)) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   let done = 0;
@@ -318,10 +324,35 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     total = 4;
     return null;
   });
-  const [course, heights, surface, trees, inner] = await Promise.all([
-    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise,
+  const eastPromise = eastManifest ? (async () => {
+    try {
+      const response = await fetchImpl(baseUrl + eastManifest);
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const area = await response.json();
+      const asset = (key) => fetchFile(baseUrl, area[key].file, fetchImpl).then((r) => gunzip(r, area[key].file));
+      const [elevation, surface, trees] = await Promise.all(['elevation', 'surface', 'trees'].map(asset));
+      const heights = new Uint16Array(elevation);
+      const grid = area.elevation;
+      if (grid.encoding === 'plane16' && Number.isInteger(grid.w) && Number.isInteger(grid.h) && grid.w * grid.h === heights.length) {
+        decodeHeightGrid({ ...grid, offset: 0 }, heights);
+      }
+      return [area, heights, new Uint8Array(surface), new Float32Array(trees)];
+    } catch (err) {
+      throw err instanceof WorldLoadError ? err : new WorldLoadError(eastManifest, err);
+    }
+  })() : null;
+  const [course, heights, surface, trees, inner, east] = await Promise.all([
+    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise, eastPromise,
   ]);
+  let data = { course, heights: decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: new Float32Array(trees) };
+  if (east) {
+    try {
+      data = mergeEastArea(data.course, data.heights, data.surface, data.trees, ...east);
+    } catch (err) {
+      throw new WorldLoadError(eastManifest, err);
+    }
+  }
   if (done >= total) onProgress?.(1);
-  return new World(course, decodeHeights(course, new Uint16Array(heights)), new Uint8Array(surface), new Float32Array(trees),
-    inner ? new Uint8Array(inner) : null);
+  return new World(data.course, data.heights, data.surface, data.trees, inner ? new Uint8Array(inner) : null);
 }

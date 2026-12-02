@@ -73,6 +73,27 @@ export function restoreRound(round, saved, { keep = null } = {}) {
   return true;
 }
 
+/** Each golfer publishes their own row. Simultaneous shots must survive either order of room snapshots. */
+export function roundFromRoom(round, snapshot) {
+  const state = snapshot?.state;
+  const shared = state?.round;
+  const holeCount = round.list.length;
+  const validHole = (index) => Number.isInteger(index) && index >= 0 && index < holeCount;
+  const announced = snapshot?.hole?.index;
+  const index = Math.max(validHole(shared?.i) ? shared.i : -1, validHole(announced) ? announced : -1);
+  if (index < 0) return null;
+  const cards = { ...shared?.cards };
+  const cur = index === shared?.i ? { ...shared.cur } : {};
+  for (const { id } of round.players) {
+    const seat = state?.['golfer:' + id];
+    if (seat?.i !== index || !validCard(seat.card, holeCount) || !validState(seat.current)) continue;
+    if (validState(cur[id]) && cur[id].strokes > seat.current.strokes) continue;
+    cards[id] = seat.card;
+    cur[id] = seat.current;
+  }
+  return { i: index, cards, cur };
+}
+
 const triple = (v, limit) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && Math.hypot(v[0], v[1], v[2]) <= limit;
 
 /**

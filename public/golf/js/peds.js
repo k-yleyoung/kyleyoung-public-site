@@ -6,6 +6,7 @@
 import { SURFACE } from './config.js';
 import { pointInPolygon } from './world.js';
 import { canRobPedestrian } from './street-encounters.js';
+import { surveyedSidewalk } from './sidewalk-survey.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -119,8 +120,8 @@ class SegGrid {
  * Build the walkways pedestrians use.
  *
  * Footpaths (course.features.footpath and any park paths) are used as they are. Residential, tertiary and
- * unclassified roads get a sidewalk 1.6 m beyond each edge of the carriageway, stopped short of any other street it
- * would cross; primary roads, service roads and parking aisles get none, and golf cart paths (features.path) are never
+ * unclassified roads use a surveyed pavement when present, otherwise a sidewalk 1.6 m beyond each edge of the
+ * carriageway. Adjacent streets cut the walkway. Primary roads, service roads and parking aisles get none, and golf cart paths (features.path) are never
  * walkways. Every part that lies on a building or water cell (with 1.2 m to spare each side), outside the world,
  * within 1.2 m of a cart path, or inside a zone of kind school, playground or childcare is dropped and the walkway is
  * split there; pieces shorter than 3 m are dropped. Where a street meets a junction, a crossing joins the ends of its
@@ -252,7 +253,15 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
     const pts = dedupe(r.pts);
     if (pts.length < 2) return;
     const off = (Number.isFinite(r.width) ? r.width : 6) / 2 + SIDEWALK_OFFSET;
-    sides.set(ri, [add(offsetLine(pts, -off), 'sidewalk', ri), add(offsetLine(pts, off), 'sidewalk', ri)]);
+    const left = surveyedSidewalk(r, 'left');
+    const right = surveyedSidewalk(r, 'right');
+    if (left || right) {
+      const leftPath = left?.pts ?? (r.sidewalk === 'both' ? offsetLine(pts, -off) : null);
+      const rightPath = right?.pts ?? (r.sidewalk === 'both' ? offsetLine(pts, off) : null);
+      sides.set(ri, [leftPath ? add(leftPath, 'sidewalk', ri) : [], rightPath ? add(rightPath, 'sidewalk', ri) : []]);
+    } else {
+      sides.set(ri, [add(offsetLine(pts, -off), 'sidewalk', ri), add(offsetLine(pts, off), 'sidewalk', ri)]);
+    }
   });
 
   // Crossings at junctions: from the end of the left sidewalk nearest the junction to the end of the right one.

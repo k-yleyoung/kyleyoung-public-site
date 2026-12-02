@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY, pickQuality } from './config.js';
+import { GREEN_HILLS } from './east-area.js';
 import { loadWorld, WorldLoadError } from './world.js';
 import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
@@ -36,7 +37,7 @@ export async function startGame(link) {
   let camera;
   let view;
   try {
-    world = await loadWorld(DATA, fraction => progress(0.4 * fraction));
+    world = await loadWorld(DATA, fraction => progress(0.4 * fraction), undefined, GREEN_HILLS);
     el('loading-text').textContent = 'Preparing streets and buildings…';
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;

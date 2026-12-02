@@ -4,13 +4,14 @@ import { SURFACE, SURFACE_NAMES, YARD } from './config.js';
 import { BallSim, BALL } from './physics.js';
 import { CLUBS, launchFor, suggestClub, powerForCarry, puttPower, fullCarry } from './clubs.js';
 import { newRound, recordStroke, nextToPlay, scoreName, totals, roundLength } from './rules.js';
-import { compactRound, restoreRound, advanceRound, cleanLaunch } from './roundsync.js';
+import { compactRound, restoreRound, roundFromRoom, advanceRound, cleanLaunch } from './roundsync.js';
 import { newCart, settle, cartStep, nearestPath, routeTo, followRoute, isBlocked } from './cartmodel.js';
 import { RoomSession, LocalSession, roomUrl, newKey, inviteLink } from './net.js';
 import { makeBall, makeGolfer, makeCart, makeAimGuide, makeBeacon, makeLabel, makeSlopeGrid } from './actors.js';
 import { GameCamera } from './camera.js';
 import { createMeter, advanceMeter, tapMeter } from './swing-meter.js';
 import { padMenuButtons } from './input.js';
+import { COUNTRY_CLUB, golfWorld } from './golf-courses.js';
 
 const PALETTE = ['#ee6570', '#5aa9e6', '#f2c14e', '#7fd08a'];
 const TEE_NAMES = ['Gold', 'Black'];
@@ -48,6 +49,8 @@ export class Game {
    */
   constructor({ world, scene, camera, scenery, hud, input, sound, tier, embedded = null }) {
     Object.assign(this, { world, scene, scenery, hud, input, sound, tier, embedded });
+    this.atlasWorld = world;
+    this.courseId = COUNTRY_CLUB;
     this.cam = new GameCamera(camera, world);
     this.camera = camera;
     this.players = new Map();
@@ -106,7 +109,7 @@ export class Game {
     hud.on('leave', () => this.leave());
     hud.on('menu', () => this.togglePause());
     hud.on('resume', () => hud.closeOverlay());
-    hud.on('card', () => (this.round && this.cardShownFor === this.round.holeIndex ? this.showHoleCard() : this.showCard()));
+    hud.on('card', () => this.openScorecard());
     hud.on('closeCard', () => hud.closeOverlay());
     hud.on('nextHole', () => this.requestNextHole());
     hud.on('again', () => this.leave());
@@ -136,7 +139,7 @@ export class Game {
     input.on('cancel', () => this.backToCart());
     input.on('auto', () => this.toggleAuto());
     input.on('reset', () => this.resetCart());
-    input.on('card', () => (hud.overlayOpen ? hud.closeOverlay() : this.round && this.cardShownFor === this.round.holeIndex ? this.showHoleCard() : this.showCard()));
+    input.on('card', () => (hud.overlayOpen ? hud.closeOverlay() : this.openScorecard()));
     input.on('menu', () => this.togglePause());
     // Closing or reloading the page keeps the seat (the server holds it for ten minutes); only the
     // Leave button gives it up.
@@ -144,10 +147,10 @@ export class Game {
 
   handlePad(pressed) {
     if (this.hud.overlayOpen) {
-      if (pressed.has('b') || pressed.has('start')) this.hud.closeOverlay();
+      if (pressed.has('b') || pressed.has('start') || (pressed.has('back') && this.hud.overlay.querySelector('.card'))) this.hud.closeOverlay();
       else padMenuButtons(this.hud.overlay, pressed);
     } else if (pressed.has('start')) this.togglePause();
-    else if (pressed.has('back')) this.showCard();
+    else if (pressed.has('back')) this.openScorecard();
     else if (this.me?.mode === 'cart') {
       if (pressed.has('a') || pressed.has('y')) this.playShot();
       else if (pressed.has('x')) this.toggleAuto();
@@ -218,6 +221,8 @@ export class Game {
     this.players.clear();
     this.round = null;
     this.session = null;
+    this.world = this.atlasWorld;
+    this.courseId = COUNTRY_CLUB;
     this.cardShownFor = undefined;
     this.roundToken = (this.roundToken ?? 0) + 1;
     this.guide.setVisible(false);
@@ -258,7 +263,15 @@ export class Game {
   }
 
   removeActors(p) {
-    this.scene.remove(p.cartMesh.group, p.golfer.group, p.ball.group, p.label.sprite);
+    const roots = [p.cartMesh.group, p.golfer.group, p.ball.group, p.label.sprite];
+    this.scene.remove(...roots);
+    const geometry = new Set(), materials = new Set();
+    for (const root of roots) root.traverse(part => {
+      if (part.geometry && !part.isSprite) geometry.add(part.geometry);
+      if (part.material) materials.add(part.material);
+    });
+    for (const geo of geometry) geo.dispose();
+    for (const mat of materials) { mat.map?.dispose(); mat.dispose(); }
   }
 
   /** Bring the set of players in line with the room after someone joins, leaves or reconnects. */
@@ -289,12 +302,17 @@ export class Game {
     // The host may have changed: if the hole is already over, redraw its card so the new host
     // gets the Next hole button.
     if (this.checkHoleDone() && this.hud.overlayOpen) this.showHoleCard();
+    this.refreshPlayers();
   }
 
   // ---------- round flow ----------
 
-  begin(session, holes, seed) {
+  begin(session, holes, seed, courseId = COUNTRY_CLUB) {
+    const world = golfWorld(this.atlasWorld, courseId);
+    if (!world) return false;
     this.endRoundKeepSession(session);
+    this.world = world;
+    this.courseId = courseId;
     this.cardShownFor = undefined;
     this.roundToken = (this.roundToken ?? 0) + 1;
     const list = session.players;
@@ -303,6 +321,7 @@ export class Game {
     list.forEach((info, i) => this.addPlayer(info, i));
     this.hud.closeOverlay();
     this.setHole(0, true);
+    return true;
   }
 
   endRoundKeepSession(session) {
@@ -317,7 +336,7 @@ export class Game {
     const r = this.round;
     r.holeIndex = index;
     const hole = this.hole;
-    this.scenery.setPins(hole.loop);
+    this.scenery.setPins(hole.loop, this.courseId);
     const rng = seeded(this.seed + index * 7919);
     const speed = rng() ** 1.6 * 6.2;
     const dir = rng() * Math.PI * 2;
@@ -334,7 +353,8 @@ export class Game {
       if (first || this.settings.skipDrive || !this.isLocal(p)) this.placeAtTee(p, i);
       i += 1;
     }
-    this.hud.setHole({ n: hole.n, par: hole.par, yards: hole.yards, tee: `${TEE_NAMES[hole.loop - 1]} tees`, hcp: hole.hcp });
+    const tee = this.world.course.teeLabel ?? TEE_NAMES[hole.loop - 1];
+    this.hud.setHole({ n: hole.n, par: hole.par, yards: hole.yards, tee: `${tee} tees`, hcp: hole.hcp });
     this.hud.toast(`Hole ${hole.n} · Par ${hole.par} · ${hole.yards} yd`);
     this.activate(this.online ? this.session.me : nextToPlay(r) ?? this.session.me);
     this.refreshPlayers();
@@ -698,7 +718,7 @@ export class Game {
     const club = CLUBS[p.club];
     this.sound.play(club.id === 'PT' ? 'putt' : p.club < 3 ? 'drive' : 'iron', 0.4 + power * 0.6);
     this.fire(p, launch, seed);
-    this.session.send('shot', { launch, seed, club: p.club, aim: p.aim });
+    this.session.send('shot', { launch, seed, club: p.club, aim: p.aim, hole: this.round.holeIndex, stroke: this.round.current[p.id].strokes });
     if (timing) this.hud.toast(`${timing} · ${Math.round(power * 100)}% power`, timing === 'Clean' ? 'good' : '');
   }
 
@@ -724,9 +744,10 @@ export class Game {
     const rest = [sim.pos[0], sim.pos[2]];
     const report = { result: sim.result ?? 'ok', rest, waterEntry: sim.waterEntry, from: p.from };
     p.sim = null;
+    const stroke = this.round.current[p.id].strokes;
     this.applyResult(p, report, true);
     // `from` is reserved by the server for the sender's id, so the shot's origin travels as fromPos.
-    this.session.send('rest', { result: report.result, rest, waterEntry: report.waterEntry, fromPos: report.from, hole: this.round.holeIndex });
+    this.session.send('rest', { result: report.result, rest, waterEntry: report.waterEntry, fromPos: report.from, hole: this.round.holeIndex, stroke });
     this.publishRound();
   }
 
@@ -765,7 +786,13 @@ export class Game {
   checkHoleDone() {
     const r = this.round;
     const waiting = r.players.filter((x) => this.players.get(x.id)?.connected !== false && !r.current[x.id].holed && !r.current[x.id].pickedUp);
-    if (waiting.length || !r.players.length) return false;
+    if (waiting.length || !r.players.length) {
+      if (this.cardShownFor === r.holeIndex) {
+        this.cardShownFor = undefined;
+        if (this.hud.overlay?.querySelector('.card')) this.hud.closeOverlay();
+      }
+      return false;
+    }
     if (this.cardShownFor === r.holeIndex) return true;
     this.cardShownFor = r.holeIndex;
     const token = this.roundToken;
@@ -798,6 +825,12 @@ export class Game {
     this.hud.closeOverlay();
     this.setHole(r.holeIndex);
     this.publishRound();
+  }
+
+  openScorecard() {
+    if (!this.round) return;
+    if (this.cardShownFor === this.round.holeIndex) this.showHoleCard();
+    else this.showCard();
   }
 
   showCard(opts = {}) {
@@ -837,6 +870,8 @@ export class Game {
 
   publishRound() {
     if (!this.online || !this.round) return;
+    const id = this.session.me;
+    this.session.send('state', { k: 'golfer:' + id, v: { i: this.round.holeIndex, card: this.round.cards[id], current: this.round.current[id] } });
     this.session.send('state', { k: 'round', v: compactRound(this.round) });
   }
 
@@ -848,9 +883,10 @@ export class Game {
     const r = this.round;
     if (!r) return;
     const before = r.holeIndex;
+    const strokes = Object.fromEntries(Object.entries(r.current).map(([id,c]) => [id,c.strokes]));
     let applied = false;
     try {
-      applied = restoreRound(r, this.session.snapshot?.state?.round, { keep: reconnect ? this.session.me : null });
+      applied = restoreRound(r, roundFromRoom(r, this.session.snapshot), { keep: reconnect ? this.session.me : null });
     } catch (err) {
       console.warn('Ignoring a bad room snapshot', err);
     }
@@ -861,7 +897,10 @@ export class Game {
       for (const p of this.players.values()) {
         if (p === this.me) continue;
         const cur = r.current[p.id];
-        if (p.mode !== 'flight') { this.setBall(p, cur.lie); p.mode = cur.holed || cur.pickedUp ? 'done' : 'cart'; }
+        if (p.mode !== 'flight' || cur.strokes !== strokes[p.id] || cur.holed || cur.pickedUp) {
+          p.sim = null; p.ball.clearTrail(); p.golfer.setVisible(false);
+          this.setBall(p, cur.lie); p.mode = cur.holed || cur.pickedUp ? 'done' : 'cart';
+        }
       }
       this.refreshPlayers();
       this.checkHoleDone();
@@ -874,7 +913,7 @@ export class Game {
     if (!p || p === this.me || !Array.isArray(m.p)) return;
     const [x, z, heading, speed, mode, aim] = m.p.map(Number);
     if (![x, z, heading].every(Number.isFinite)) return;
-    p.net = { x, z, heading, speed: speed || 0 };
+    p.net = { x, z, heading, speed: Number.isFinite(speed) ? speed : 0, steer: Math.max(-.58, Math.min(.58, Number(m.p[6]) || 0)) };
     if (mode === 1 && p.mode !== 'flight') { p.mode = 'address'; p.aim = Number.isFinite(aim) ? aim : 0; p.golfer.place(p.ballPos, p.aim); p.golfer.setVisible(true); }
     else if (mode === 0 && p.mode === 'address') { p.mode = 'cart'; p.golfer.setVisible(false); }
   }
@@ -883,6 +922,9 @@ export class Game {
     const p = this.players.get(m.from);
     const launch = cleanLaunch(m.launch);
     if (!p || p === this.me || !launch || !this.world.inBounds(launch.pos[0], launch.pos[2])) return;
+    const current = this.round?.current[p.id];
+    if (!current || current.holed || current.pickedUp || (m.hole != null && m.hole !== this.round.holeIndex)
+      || (m.stroke != null && m.stroke !== current.strokes)) return;
     p.aim = Number.isFinite(m.aim) ? m.aim : 0;
     p.golfer.place(p.ballPos, p.aim);
     p.golfer.setVisible(true);
@@ -895,7 +937,7 @@ export class Game {
     const p = this.players.get(m.from);
     if (!this.round || !p || p === this.me || m.hole !== this.round.holeIndex) return;
     const cur = this.round.current[p.id];
-    if (!cur || cur.holed || cur.pickedUp) return;
+    if (!cur || cur.holed || cur.pickedUp || (m.stroke != null && m.stroke !== cur.strokes)) return;
     const pair = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
     if (!pair(m.rest)) return;
     p.sim = null;
@@ -931,9 +973,10 @@ export class Game {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         p.cart.heading += d * k;
         p.cart.speed = p.net.speed;
+        p.cart.steer += (p.net.steer - p.cart.steer) * k;
         settle(p.cart, this.world);
       }
-      p.cartMesh.sync(p.cart, dt);
+      p.cartMesh.sync(p.cart, dt, p.mode === 'cart' || p.mode === 'done');
       p.ball.update(this.camera);
       p.label.sprite.visible = p !== me && this.players.size > 1;
       p.label.sprite.position.set(p.cart.x, p.cart.y + 2.7, p.cart.z);
@@ -943,7 +986,7 @@ export class Game {
       if (me.mode === 'cart' || me.mode === 'done') this.updateCart(me, dt);
       else if (me.mode === 'address') this.updateAddress(me, dt);
       else if (me.mode === 'flight') this.cameraFlight(me, dt);
-      if (this.online) this.session.sendPos([me.cart.x, me.cart.z, me.cart.heading, me.cart.speed, me.mode === 'address' ? 1 : me.mode === 'flight' ? 2 : 0, me.aim].map((v) => Math.round(v * 100) / 100));
+      if (this.online) this.session.sendPos([me.cart.x, me.cart.z, me.cart.heading, me.cart.speed, me.mode === 'address' ? 1 : me.mode === 'flight' ? 2 : 0, me.aim, me.cart.steer].map((v) => Math.round(v * 100) / 100));
       const showBeacon = me.mode === 'cart' && this.cartDistance(me) > 12;
       this.beacon.setVisible(showBeacon);
       if (showBeacon) { this.beacon.set(me.ballPos[0], me.ballPos[1], me.ballPos[2]); this.beacon.update(this.camera, this.time); }
@@ -978,7 +1021,7 @@ export class Game {
       marks.push({ pos: [p.ballPos[0], p.ballPos[2]], color: p === me ? '#ffffff' : p.color, kind: 'ball' });
     }
     const aim = me.mode === 'address' && this.aimEnd ? { from: [me.ballPos[0], me.ballPos[2]], to: this.aimEnd } : null;
-    this.hud.drawMap(this.world.course, { from: hole.tee, to: hole.pin }, marks, aim);
+    this.hud.drawMap(this.world.course, { from: hole.tee, to: hole.pin }, marks, aim, me.route);
   }
 
   updateCart(p, dt) {
@@ -998,7 +1041,7 @@ export class Game {
     const dist = this.cartDistance(p);
     const canPlay = p.mode === 'cart' && dist <= PLAY_RADIUS && Math.abs(p.cart.speed) < 2;
     if (p.mode === 'cart') {
-      this.hud.setDrive({ distance: yards(dist), canPlay, auto: !!p.route, target: this.round.current[p.id].strokes === 0 ? 'Tee' : 'Your ball' });
+      this.hud.setDrive({ distance: yards(dist), speed: p.cart.speed, canPlay, auto: !!p.route, target: this.round.current[p.id].strokes === 0 ? 'Tee' : 'Your ball' });
       this.hud.setPrompt(canPlay ? (this.input.golfPad ? 'Press A to play your shot' : this.input.touch ? 'Tap Play shot' : 'Press E or Space to play your shot') : dist <= PLAY_RADIUS ? 'Stop the cart to play' : '');
     }
     const drag = this.input.takeDrag();

@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import { QUALITY, pickQuality } from './config.js';
 import { loadWorld } from './world.js';
+import { GREEN_HILLS } from './east-area.js';
 import { SKY } from './terrain.js';
 import { createWorldView } from './worldview.js';
 
@@ -66,7 +67,7 @@ export function lonLatToWorld(lon, lat) {
 }
 
 async function boot() {
-  const world = await loadWorld(DATA, null);
+  const world = await loadWorld(DATA, null, undefined, GREEN_HILLS);
   if (params.get('styles')) {
     // Spread the invented samples over houses near the course so each option can be looked at.
     const { STYLE_SAMPLES } = await import('./dev-styles.js');

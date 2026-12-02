@@ -41,7 +41,7 @@ export class Input {
     let pinchDist = 0;
 
     addEventListener('keydown', (e) => {
-      if (this.enabled === false || e.defaultPrevented || e.target instanceof HTMLInputElement) return;
+      if (e.defaultPrevented || e.target instanceof HTMLInputElement) return;
       const control = e.target instanceof Element && e.target.closest('button, select, textarea, summary, a[href], [contenteditable="true"]');
       if (control && e.code !== 'Escape') return;
       if (e.code === 'Tab' && (e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;
@@ -171,17 +171,14 @@ export class Input {
   /** Driving inputs from keys, the on-screen stick and pedals. */
   driving() {
     const k = this.keys;
-    let throttle = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    let steer = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    if (this.stick.active) {
-      steer = this.stick.x;
-      if (Math.abs(this.stick.y) > 0.25) throttle = -this.stick.y;
-    }
-    if (this.pedal.go) throttle = 1;
-    if (this.pedal.back) throttle = -1;
     const pad = this.golfPad;
-    return { throttle: throttle || (pad ? pad.rt - pad.lt : 0), steer: steer || pad?.lx || 0,
-      brake: k.has('Space') || this.pedal.brake || !!pad?.b };
+    const stickY = this.stick.active && Math.abs(this.stick.y) > 0.25 ? this.stick.y : 0;
+    const forward = Math.max(Number(k.has('KeyW') || k.has('ArrowUp') || this.pedal.go), -stickY, pad?.rt ?? 0);
+    const reverse = Math.max(Number(k.has('KeyS') || k.has('ArrowDown') || this.pedal.back), stickY, pad?.lt ?? 0);
+    const keysSteer = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'));
+    const steer = this.stick.active ? this.stick.x : keysSteer || pad?.lx || 0;
+    const brake = k.has('Space') || this.pedal.brake || !!pad?.b || (forward > 0.01 && reverse > 0.01);
+    return { throttle: brake ? 0 : forward - reverse, steer, brake };
   }
 
   /** Left/right aim from keys, -1..1, and whether fine control is held. */

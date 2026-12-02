@@ -1,5 +1,6 @@
 // Vehicle meshes: one instanced draw call per kind, plus shared wheels, lamps, rotors and smoke.
 import * as THREE from 'three';
+import { markFinishes, vehiclePaint } from './vehicle-paint.js';
 
 // ---------- geometry builder ----------
 
@@ -157,6 +158,7 @@ export class Mesher {
 
 /** Fallback sizes (metres) for kinds the caller's table does not give. */
 export const DEFAULT_DIMS = {
+  roadster: { length: 4.02, width: 1.76, height: 1.30 },
   coupe: { length: 4.48, width: 1.88, height: 1.26 },
   rally: { length: 4.08, width: 1.8, height: 1.49 },
   car: { length: 4.5, width: 1.8, height: 1.47 },
@@ -171,8 +173,9 @@ export const DEFAULT_DIMS = {
 /** Every vehicle kind this module draws. */
 export const VEHICLE_KINDS = Object.keys(DEFAULT_DIMS);
 
-// Vertex shades are linear-light multipliers of the instance paint colour.
+// Authored linear-light colours. Body paint is tinted per instance.
 const PAINT = [1, 1, 1];
+const CART_PAINT = [0.97, 0.96, 0.92];
 const GLASS = [0.035, 0.045, 0.06];
 const DARK = [0.04, 0.04, 0.045];
 const TRIM = [0.5, 0.51, 0.53];
@@ -198,6 +201,79 @@ function withArches(top, sill, arches) {
 
 /** Extrude a profile on both sides of the centre line between |x| = a and |x| = b. */
 function pair(m, profile, a, b, shade) { m.extrude(profile, a, b, shade); m.extrude(profile, -b, -a, shade); }
+
+
+/** A stamped cart panel with bevelled corners. Each ring is [height, half width, nose, tail, bevel]. */
+function cartPanel(m, rings, shade) {
+  const rows = rings.map(([y, w, front, rear, b]) => [
+    [-w + b, y, front], [w - b, y, front], [w, y, front + b], [w, y, rear - b],
+    [w - b, y, rear], [-w + b, y, rear], [-w, y, rear - b], [-w, y, front + b],
+  ]);
+  for (let row = 0; row < rows.length - 1; row++) {
+    const lower = rows[row], upper = rows[row + 1];
+    for (let i = 0; i < lower.length; i++) {
+      const j = (i + 1) % lower.length;
+      const normal = [lower[j][2] - lower[i][2], 0, lower[i][0] - lower[j][0]];
+      m.quad(lower[i], upper[i], upper[j], lower[j], shade, normal);
+    }
+  }
+  for (const [ring, normal] of [[rows[0], [0, -1, 0]], [rows.at(-1), [0, 1, 0]]]) {
+    for (let n = 1; n < ring.length - 1; n++) m.tri(ring[0], ring[n], ring[n + 1], shade, normal);
+  }
+}
+
+/** Fixed coachwork shared by the free-roam fleet and each golfer's individually coloured cart. */
+export function buildGolfCart(m, body = CART_PAINT, accent = PAINT) {
+  const seat = [0.31, 0.27, 0.19], dash = [0.07, 0.075, 0.068];
+  m.box(0.82, 0.13, 2.08, 0, 0.33, 0, DARK);
+  cartPanel(m, [[0.39, 0.53, -1.10, 1.10, 0.12], [0.48, 0.57, -1.13, 1.12, 0.12]], dash);
+  cartPanel(m, [[0.50, 0.51, -1.095, -0.50, 0.12], [0.68, 0.56, -1.145, -0.48, 0.15],
+    [0.82, 0.55, -1.12, -0.47, 0.14], [0.96, 0.48, -0.86, -0.49, 0.13]], body);
+  cartPanel(m, [[0.45, 0.52, -0.20, 1.08, 0.12], [0.71, 0.56, -0.20, 1.14, 0.11],
+    [0.78, 0.53, -0.19, 1.09, 0.1]], body);
+  cartPanel(m, [[0.75, 0.50, -0.21, 0.30, 0.11], [0.83, 0.54, -0.24, 0.32, 0.10],
+    [0.86, 0.50, -0.20, 0.30, 0.10]], seat);
+  m.box(1.02, 0.29, 0.12, 0, 1.11, 0.345, seat, -0.10);
+  m.box(0.96, 0.22, 0.026, 0, 1.095, 0.415, dash, -0.10);
+  m.box(1.01, 0.065, 0.24, 0, 0.945, -0.59, dash);
+  m.box(0.28, 0.026, 0.13, -0.24, 0.989, -0.54, GLASS);
+  for (const x of [-0.37, 0.37]) {
+    m.box(0.20, 0.066, 0.033, x, 0.76, -1.133, [0.86, 0.9, 0.83]);
+    m.box(0.14, 0.074, 0.04, x, 0.69, 1.135, [0.53, 0.036, 0.022]);
+  }
+  for (const side of [-1, 1]) {
+    m.box(0.08, 0.067, 0.64, side * 0.55, 0.445, -0.27, DARK);
+    m.box(0.04, 0.02, 0.50, side * 0.55, 0.484, -0.27, TRIM);
+    m.beam([side * 0.51, 0.9, -0.82], [side * 0.51, 1.8, -0.63], 0.02, 0.022, TRIM);
+    m.beam([side * 0.50, 0.76, 0.67], [side * 0.50, 1.8, 0.53], 0.022, 0.021, DARK);
+    m.beam([side * 0.53, 0.835, -0.08], [side * 0.53, 1.01, -0.095], 0.018, 0.019, DARK);
+    m.beam([side * 0.53, 1.01, -0.095], [side * 0.53, 1.04, 0.32], 0.023, 0.023, DARK);
+    const x = side * 0.26, fabric = side < 0 ? [0.035, 0.09, 0.18] : [0.24, 0.07, 0.045];
+    m.beam([x, 0.80, 0.84], [x, 1.44, 0.98], 0.105, 0.134, fabric, 10);
+    m.beam([x, 1.08, 0.90], [x, 1.12, 0.91], 0.131, 0.131, seat, 10);
+    m.beam([x, 1.41, 0.975], [x, 1.46, 0.987], 0.137, 0.137, DARK, 10);
+    for (const [offset, height] of [[-0.059, 1.59], [0, 1.71], [0.066, 1.64]]) {
+      m.beam([x + offset, 1.43, 0.98], [x + offset * 1.3, height, 1.026], 0.0075, 0.006, TRIM, 5);
+      m.box(0.061, 0.030, 0.036, x + offset * 1.3 + 0.018, height, 1.027, dash, 0, side * 0.32, 0.16);
+    }
+  }
+  m.box(1.04, 0.05, 0.045, 0, 1.20, 1.045, DARK);
+  m.box(1.02, 0.10, 0.072, 0, 0.43, -1.164, DARK);
+  m.box(1.02, 0.10, 0.072, 0, 0.43, 1.164, DARK);
+  cartPanel(m, [[1.78, 0.57, -0.99, 0.74, 0.10], [1.82, 0.6, -1.02, 0.78, 0.12]], dash);
+  cartPanel(m, [[1.821, 0.6, -1.02, 0.78, 0.12], [1.865, 0.59, -1.00, 0.76, 0.14],
+    [1.9, 0.49, -0.88, 0.64, 0.14]], accent);
+  m.beam([-0.28, 0.85, -0.67], [-0.28, 1.12, -0.42], 0.019, 0.023, DARK);
+}
+
+export function cartSteeringWheel() {
+  const m = new Mesher();
+  m.geometry(new THREE.TorusGeometry(0.15, 0.016, 6, 16), DARK);
+  for (const a of [Math.PI / 6, Math.PI * 5 / 6, -Math.PI / 2]) {
+    m.beam([0, 0, 0], [Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0], 0.014, 0.011, DARK, 5);
+  }
+  return m.build();
+}
 
 function sedan(m, police) {
   const body = police ? BLACK : PAINT;
@@ -230,6 +306,59 @@ const SEDAN_GLOWS = [[-0.6, 0.64, -2.2, 0.36, 0.09, 0.08, 'head'], [0.6, 0.64, -
  * glows: [x, y, z, w, h, d, type]; seats: hip points, driver first; smoke: engine point.
  */
 const DESIGNS = {
+  roadster: {
+    ref: [4.02,1.76,1.30],
+    build(m) {
+      const upper=[[-2.01,.25],[-2.01,.51],[-1.64,.67],[-.52,.73],[-.12,.72],[.25,.64],[.88,.70],[1.54,.74],[2.01,.58],[2.01,.25]];
+      const outer=withArches(upper,.25,[[-1.20,.295,.34],[1.20,.295,.34]]);
+      pair(m,outer,.70,.88,PAINT);
+      m.extrude([[-2.01,.26],[-2.01,.50],[-1.64,.66],[-.51,.72],[-.30,.63],[-.30,.29]],-.71,.71,PAINT);
+      m.extrude([[.79,.26],[.79,.72],[1.51,.72],[2.01,.57],[2.01,.26]],-.71,.71,PAINT);
+      m.box(1.44,.11,1.19,0,.26,.23,DARK);
+      // The open windscreen keeps both seats visible. Glints and wipers sit in the chrome surround.
+      const glass = [0.75,0.9,1.0];
+      for (const x of [-0.61,0.47]) {
+        m.quad([x,.85,-.49],[x+.027,.85,-.49],[x+.15,1.18,-.32],[x+.13,1.18,-.32],glass,[0,0,-1]);
+        m.beam([x-.04,.755,-.56],[x+.32,.79,-.54],.012,.012,DARK,6);
+      }
+      m.box(1.41,.035,.06,0,.728,-.53,TRIM);
+      for (const x of [-0.2,0.2]) {
+        m.quad([x-.039,.512,-2.006],[x+.039,.512,-2.006],[x+.047,.674,-1.63],[x-.047,.674,-1.63],TRIM,[0,1,0]);
+        m.quad([x-.047,.674,-1.63],[x+.047,.674,-1.63],[x+.060,.728,-.56],[x-.060,.728,-.56],TRIM,[0,1,0]);
+      }
+      pair(m,[[-.58,.71],[-.29,1.30],[-.22,1.30],[-.5,.71]],.68,.72,TRIM);
+      m.box(1.43,.045,.055,0,1.277,-.255,TRIM);
+      m.box(1.41,.10,.19,0,.64,-.28,DARK);
+      for(const side of [-1,1]){
+        const x=side*.39;
+        m.box(.48,.11,.46,x,.34,.25,[.7,.57,.38]);
+        m.extrude([[.43,.36],[.45,.77],[.56,.82],[.57,.38]],x-.235,x+.235,[.68,.54,.36]);
+        m.box(.23,.13,.085,x,.85,.54,[.70,.57,.38]);
+        m.beam([x-.15,.70,.70],[x-.13,1.28,.73],.025,.025,TRIM,8);
+        m.beam([x-.13,1.28,.73],[x+.13,1.28,.73],.025,.025,TRIM,8);
+        m.beam([x+.13,1.28,.73],[x+.15,.70,.70],.025,.025,TRIM,8);
+        m.box(.12,.07,.16,side*.82,.76,-.37,TRIM);
+        m.box(.035,.045,.21,side*.877,.63,.36,TRIM);
+        m.loft([[.52,.14,.35,-1.62,side*.68],[.64,.14,.35,-1.62,side*.68],[.735,.09,.22,-1.6,side*.68]],12,PAINT);
+        m.beam([side*.67,.565,-1.97],[side*.67,.565,-2.011],.133,.125,TRIM,14);
+        m.beam([side*.67,.565,-2.010],[side*.67,.565,-2.019],.106,.104,WHITE,14);
+        for (let vent=0;vent<3;vent++) m.box(.018,.034,.082,side*.879,.515,-.65+vent*.105,DARK);
+        m.box(.028,.025,1.82,side*.874,.321,0,TRIM);
+      }
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5,b=(i+1)*Math.PI/5;
+        const wheel=t=>[-.39+Math.cos(t)*.135,.71+Math.sin(t)*.105,-.14+Math.sin(t)*.050];
+        m.beam(wheel(a),wheel(b),.016,.016,DARK,6);
+      }
+      m.box(.72,.13,.035,0,.42,-2.007,DARK);
+      for(let i=-3;i<=3;i++)m.box(.025,.11,.037,i*.09,.42,-2.011,TRIM);
+      m.box(1.45,.055,.07,0,.305,1.985,TRIM);
+    },
+    wheels:[[-.76,-1.2,.295,.20,1],[.76,-1.2,.295,.20,1],[-.76,1.2,.295,.22,0],[.76,1.2,.295,.22,0]],
+    glows:[[-.67,.565,-2.006,.16,.12,.035,'head'],[.67,.565,-2.006,.16,.12,.035,'head'],[-.67,.51,2.007,.21,.065,.035,'tail'],[.67,.51,2.007,.21,.065,.035,'tail']],
+    seats:[[-.39,.395,.25],[.39,.395,.25]],smoke:[0,.68,-1.04],
+  },
+
   coupe: {
     ref: [4.48, 1.88, 1.26],
     build(m) {
@@ -403,25 +532,12 @@ const DESIGNS = {
   cart: {
     ref: [2.4, 1.2, 1.9],
     build(m) {
-      const body = [0.97, 0.96, 0.92];
-      m.box(1.15, 0.3, 2.3, 0, 0.5, 0, body);
-      m.box(1.1, 0.42, 0.62, 0, 0.78, -0.82, body);
-      m.box(1.05, 0.12, 0.5, 0, 0.78, 0.05, SEAT);
-      m.box(1.05, 0.5, 0.1, 0, 1.05, 0.33, SEAT);
-      m.box(1.12, 0.3, 0.6, 0, 0.74, 0.82, body);
-      m.box(1.2, 0.07, 1.75, 0, 1.865, -0.05, PAINT);
-      for (const [x, z] of [[-0.54, -0.72], [0.54, -0.72], [-0.54, 0.62], [0.54, 0.62]]) m.box(0.04, 1.02, 0.04, x, 1.34, z, DARK);
-      m.box(1.08, 0.03, 0.03, 0, 1.8, -0.74, DARK);
-      m.beam([-0.28, 0.85, -0.68], [-0.28, 1.12, -0.42], 0.02, 0.02, DARK);
-      m.geometry(new THREE.TorusGeometry(0.15, 0.02, 6, 14), DARK, M(-0.28, 1.12, -0.42, -1.0));
-      m.geometry(new THREE.CylinderGeometry(0.13, 0.11, 0.95, 8), [0.04, 0.08, 0.25], M(-0.28, 1.25, 0.92, 0.22));
-      m.geometry(new THREE.CylinderGeometry(0.13, 0.11, 0.95, 8), [0.3, 0.04, 0.04], M(0.28, 1.25, 0.92, 0.22));
-      m.box(1.0, 0.1, 0.07, 0, 0.42, -1.165, DARK);
-      m.box(1.0, 0.1, 0.07, 0, 0.42, 1.165, DARK);
+      buildGolfCart(m);
+      m.geometry(cartSteeringWheel(), null, M(-0.28, 1.12, -0.42, -1.0));
     },
     wheels: [[-0.49, -0.82, 0.23, 0.2, 1], [0.49, -0.82, 0.23, 0.2, 1], [-0.49, 0.82, 0.23, 0.2, 0], [0.49, 0.82, 0.23, 0.2, 0]],
-    glows: [[-0.36, 0.84, -1.135, 0.14, 0.07, 0.03, 'head'], [0.36, 0.84, -1.135, 0.14, 0.07, 0.03, 'head'],
-      [-0.42, 0.72, 1.13, 0.12, 0.06, 0.03, 'tail'], [0.42, 0.72, 1.13, 0.12, 0.06, 0.03, 'tail']],
+    glows: [[-0.37, 0.76, -1.147, 0.195, 0.061, 0.018, 'head'], [0.37, 0.76, -1.147, 0.195, 0.061, 0.018, 'head'],
+      [-0.37, 0.69, 1.153, 0.135, 0.069, 0.016, 'tail'], [0.37, 0.69, 1.153, 0.135, 0.069, 0.016, 'tail']],
     seats: [[-0.26, 0.92, 0.08], [0.26, 0.92, 0.08]],
     smoke: [0, 0.9, 0.85],
   },
@@ -502,13 +618,14 @@ export function vehicleGeometry(kind, dims = DEFAULT_DIMS) {
   const m = new Mesher();
   des.build(m);
   const g = m.build();
+  markFinishes(g, { paint: [PAINT, CART_PAINT], glass: GLASS, trim: TRIM });
   g.scale(s[0], s[1], s[2]);
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
 }
 
-function wheelGeometry() {
+export function wheelGeometry() {
   const m = new Mesher();
   m.geometry(new THREE.CylinderGeometry(1, 1, 1, 14), TYRE, M(0, 0, 0, 0, 0, Math.PI / 2));
   m.geometry(new THREE.CylinderGeometry(0.62, 0.62, 1.04, 5), [0.42, 0.43, 0.45], M(0, 0, 0, 0, 0, Math.PI / 2));
@@ -557,17 +674,21 @@ export class VehicleViews {
    *   (the simulation's VEHICLES table); missing kinds use DEFAULT_DIMS.
    * @param {{max?: number}} [options] instances per kind (default 48; heli 4)
    */
-  constructor(dims = DEFAULT_DIMS, { max = 48 } = {}) {
+  constructor(dims = DEFAULT_DIMS, { max = 48, indoor = false } = {}) {
+    this.dims = dims;
     this.group = new THREE.Group();
     this.group.name = 'vehicles';
     this.kinds = {};
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const finish = vehiclePaint(indoor);
     let wheelCap = 0;
     let glowCap = 0;
     for (const kind of VEHICLE_KINDS) {
       const { des, s } = designFor(kind, dims);
       const cap = kind === 'heli' ? Math.min(max, 4) : max;
-      const mesh = new THREE.InstancedMesh(vehicleGeometry(kind, dims), material, cap);
+      const geometry = vehicleGeometry(kind, dims);
+      geometry.setAttribute('aCondition', new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1), 1).setUsage(THREE.DynamicDrawUsage));
+      const mesh = new THREE.InstancedMesh(geometry, finish, cap);
       this.#prepare(mesh, cap);
       mesh.name = `vehicle-${kind}`;
       this.group.add(mesh);
@@ -669,7 +790,7 @@ export class VehicleViews {
   #spin(state) {
     if (state.id === undefined || state.id === null) return null;
     let s = this.spins.get(state.id);
-    if (!s) { s = { wheel: 0, rotor: 0, seen: 0 }; this.spins.set(state.id, s); }
+    if (!s) { s = { wheel: 0, rotor: 0, seen: 0, lastSpeed: 0, lastSample: -1, brakeUntil: -1 }; this.spins.set(state.id, s); }
     s.seen = this.frame;
     return s;
   }
@@ -693,6 +814,7 @@ export class VehicleViews {
     const mesh = K.mesh;
     if (mesh.count >= K.cap) return;
     const i = mesh.count++;
+    this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
     const x = Number.isFinite(v.x) ? v.x : 0, y = Number.isFinite(v.y) ? v.y : 0, z = Number.isFinite(v.z) ? v.z : 0;
     const heading = Number.isFinite(v.heading) ? v.heading : 0;
     const pitch = Number.isFinite(v.pitch) ? v.pitch : 0;
@@ -711,10 +833,18 @@ export class VehicleViews {
     c.multiplyScalar(0.5 + 0.5 * k);
     if (v.wrecked) c.lerp(SOOT, 0.85);
     mesh.setColorAt(i, c);
+    mesh.geometry.attributes.aCondition.setX(i, v.wrecked ? .19 : .5 + .5*k);
 
     const spin = this.#spin(v);
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
     if (spin && K.wheels.length) spin.wheel = (spin.wheel + (speed * this.dt) / K.wheels[0].r) % (Math.PI * 2);
+    if (spin && K.wheels.length) {
+      const elapsed = this.time - spin.lastSample;
+      if (elapsed > 0 && elapsed <= 0.25 && spin.lastSpeed - Math.abs(speed) > 2.6 * elapsed) spin.brakeUntil = this.time + 0.22;
+      spin.lastSpeed = Math.abs(speed);
+      spin.lastSample = this.time;
+    }
+    const braking = v.braking ?? (spin && spin.brakeUntil > this.time);
     const wheelAngle = spin ? spin.wheel : 0;
     const steer = THREE.MathUtils.clamp(Number.isFinite(v.steer) ? v.steer : 0, -0.7, 0.7);
     for (const w of K.wheels) {
@@ -730,7 +860,9 @@ export class VehicleViews {
       this.#setMatrix(this.glow, j, root, g.x, g.y, g.z, 0, 0, 0, g.w, g.h, g.d);
       this.glowType[j] = g.type;
       this.glowWreck[j] = v.wrecked ? 1 : 0;
-      this.glowOn[j] = g.type <= 1 ? (v.lights ? 1 : 0) : g.type <= 3 ? (v.siren ? 1 : 0) : (v.rotor > 0.1 ? 1 : 0);
+      if (g.type === 1) this.glowOn[j] = braking ? 1 : v.lights ? 2 : 0;
+      else if (g.type === 0) this.glowOn[j] = Number(!!v.lights);
+      else this.glowOn[j] = Number(g.type <= 3 ? !!v.siren : v.rotor > 0.1);
       this.glowPhase[j] = i * 0.37 + (g.type === 4 ? g.y * 0.2 : 0);
     }
 
@@ -788,6 +920,7 @@ export class VehicleViews {
       }
       const src = on ? GLOW_ON[type] : GLOW_OFF[type];
       c.setRGB(src[0], src[1], src[2]);
+      if (type === 1 && this.glowOn[j] === 2) c.setRGB(0.62, 0.045, 0.033);
       if (this.glowWreck[j]) c.multiplyScalar(0.25);
       this.glow.setColorAt(j, c);
     }
@@ -845,6 +978,8 @@ export class VehicleViews {
 
     for (const k of VEHICLE_KINDS) {
       const mesh = this.kinds[k].mesh;
+      if (!mesh.count) continue;
+      mesh.geometry.attributes.aCondition.needsUpdate = true;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
     }

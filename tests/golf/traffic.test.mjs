@@ -1,0 +1,392 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { buildLanes, Traffic } from '../../public/golf/js/traffic.js';
+import { seeded, realCourse, distToPolyline } from './drive-helpers.mjs';
+
+const road = (over) => ({
+  id: 1, name: 'Main', kind: 'tertiary', lanes: 2, width: 7.5, speed: 13.4, oneway: false, turnLane: false, ...over,
+});
+
+// A T junction at the origin: Main runs north through it, Side runs east from it to the world edge.
+const T_ROADS = [
+  road({ id: 1, pts: [[0, 100], [0, 0]], a: -1, b: 0 }),
+  road({ id: 1, pts: [[0, 0], [0, -100]], a: 0, b: -1 }),
+  road({ id: 2, name: 'Side', kind: 'residential', width: 7, speed: 11.2, pts: [[0, 0], [100, 0]], a: 0, b: -1 }),
+];
+const T_JUNCTIONS = [[0, 0]];
+const BOX = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
+
+const mean = (pts, k) => pts.reduce((s, p) => s + p[k], 0) / pts.length;
+
+test('buildLanes: a T junction has one lane each way, offset to the right, linked without U-turns', () => {
+  const lanes = buildLanes(T_ROADS, T_JUNCTIONS, BOX);
+  assert.equal(lanes.length, 6);
+  for (const l of lanes) {
+    assert.equal(l.id, lanes.indexOf(l));
+    assert.ok(l.pts.length >= 2 && l.length > 50, `lane ${l.id} length ${l.length}`);
+  }
+  const find = (segIdx, dir) => lanes.find((l) => l.pts && l.segment === segIdx && l.dir === dir);
+  const north = find(0, 1); // northbound on the south arm
+  const south = find(0, -1);
+  assert.ok(Math.abs(mean(north.pts, 0) - 1.75) < 0.05, `northbound x ${mean(north.pts, 0)}`);
+  assert.ok(Math.abs(mean(south.pts, 0) + 1.75) < 0.05, `southbound x ${mean(south.pts, 0)}`);
+  assert.ok(north.pts.at(-1)[1] > 2, 'lanes stop short of the junction to leave room for the turn');
+  assert.ok(north.pts[0][1] <= 100 && north.pts[0][1] > 99, 'starts at the edge');
+  const east = find(2, 1);
+  const west = find(2, -1);
+  assert.ok(Math.abs(mean(east.pts, 1) - 1.75) < 0.05, 'eastbound lane is south of the centre line');
+  assert.ok(Math.abs(mean(west.pts, 1) + 1.75) < 0.05, 'westbound lane is north of the centre line');
+  // Links.
+  const ids = (l) => [...l.next].sort((a, b) => a - b);
+  assert.deepEqual(ids(north), [find(1, 1).id, east.id].sort((a, b) => a - b));
+  assert.deepEqual(ids(west), [find(1, 1).id, south.id].sort((a, b) => a - b));
+  assert.deepEqual(ids(find(1, -1)), [south.id, east.id].sort((a, b) => a - b));
+  for (const l of lanes) for (const n of l.next) assert.notEqual(lanes[n].segment, l.segment, 'U-turn');
+  // Entries and exits are the lanes touching the world edge.
+  assert.deepEqual(lanes.filter((l) => l.entry).map((l) => l.id).sort(), [north.id, find(1, -1).id, west.id].sort());
+  assert.deepEqual(lanes.filter((l) => l.exit).map((l) => l.id).sort(), [south.id, find(1, 1).id, east.id].sort());
+  assert.equal(north.from, -1);
+  assert.equal(north.to, 0);
+  assert.equal(north.speed, 13.4);
+  assert.equal(north.name, 'Main');
+});
+
+test('buildLanes: five lanes with a centre turn lane give two each way clear of the turn lane', () => {
+  const lanes = buildLanes([road({ kind: 'primary', lanes: 5, turnLane: true, width: 18.6, pts: [[0, 100], [0, -100]], a: -1, b: -1 })], [], BOX);
+  const nb = lanes.filter((l) => l.dir === 1).map((l) => mean(l.pts, 0)).sort((a, b) => a - b);
+  const sb = lanes.filter((l) => l.dir === -1).map((l) => mean(l.pts, 0)).sort((a, b) => a - b);
+  assert.equal(nb.length, 2);
+  assert.equal(sb.length, 2);
+  assert.ok(Math.abs(nb[0] - 3.5) < 0.05 && Math.abs(nb[1] - 7) < 0.05, `northbound at ${nb}`);
+  assert.ok(Math.abs(sb[0] + 7) < 0.05 && Math.abs(sb[1] + 3.5) < 0.05, `southbound at ${sb}`);
+  // A narrow service road is one tight lane each way.
+  const svc = buildLanes([road({ kind: 'service', lanes: 1, width: 4.5, pts: [[0, 50], [0, -50]], a: -1, b: -1 })], [], BOX);
+  assert.equal(svc.length, 2);
+  assert.ok(Math.abs(Math.abs(mean(svc[0].pts, 0)) - 1.1) < 0.05);
+  assert.ok(!svc[0].entry && !svc[0].exit, 'service roads do not leave the world');
+});
+
+test('buildLanes: a one-way pair keeps all lanes in the direction of travel', () => {
+  // Northbound carriageway at x = 10, southbound at x = -10, joined at both ends by a two-way road.
+  const roads = [
+    road({ kind: 'primary', lanes: 2, oneway: true, width: 7.8, pts: [[10, 50], [10, -50]], a: 0, b: 1 }),
+    road({ kind: 'primary', lanes: 2, oneway: true, width: 7.8, pts: [[-10, -50], [-10, 50]], a: 2, b: 3 }),
+    road({ kind: 'primary', lanes: 4, pts: [[0, 150], [0, 60], [10, 50]], a: -1, b: 0 }),
+    road({ kind: 'primary', lanes: 4, pts: [[-10, 50], [0, 60]], a: 3, b: 4 }),
+    road({ kind: 'primary', lanes: 4, pts: [[10, -50], [0, -60], [0, -150]], a: 1, b: -1 }),
+    road({ kind: 'primary', lanes: 4, pts: [[0, -60], [-10, -50]], a: 5, b: 2 }),
+  ];
+  const lanes = buildLanes(roads, [[10, 50], [10, -50], [-10, -50], [-10, 50], [0, 60], [0, -60]],
+    { minX: -150, maxX: 150, minZ: -150, maxZ: 150 });
+  const nb = lanes.filter((l) => l.segment === 0);
+  assert.equal(nb.length, 2);
+  assert.ok(nb.every((l) => l.dir === 1));
+  const xs = nb.map((l) => mean(l.pts, 0)).sort((a, b) => a - b);
+  assert.ok(Math.abs(xs[0] - 8.25) < 0.05 && Math.abs(xs[1] - 11.75) < 0.05, `northbound lanes at ${xs}`);
+  for (const l of lanes) for (const n of l.next) assert.ok(lanes[n].from === l.to);
+  // Every northbound carriageway lane continues somewhere.
+  assert.ok(nb.every((l) => l.next.length > 0));
+});
+
+// ---------- the real roads ----------
+
+const course = await realCourse();
+const lanes = buildLanes(course.roads, course.junctions);
+const B = course.bounds;
+const US65 = 'North Washington Street';
+
+test('real roads: lanes are well formed', () => {
+  assert.ok(lanes.length > 200, `${lanes.length} lanes`);
+  for (const l of lanes) {
+    assert.ok(l.pts.length >= 2);
+    for (const [x, z] of l.pts) assert.ok(Number.isFinite(x) && Number.isFinite(z));
+    for (const n of l.next) {
+      assert.ok(n >= 0 && n < lanes.length);
+      assert.equal(lanes[n].from, l.to);
+    }
+    if (l.to >= 0 && !l.exit) assert.ok(l.next.length > 0, `lane ${l.id} (${l.name}) is a trap`);
+  }
+  assert.ok(lanes.filter((l) => l.entry && l.name === US65).length === 4, 'US 65 enters at both ends with two lanes each');
+  assert.ok(lanes.filter((l) => l.exit && l.name === US65).length === 4);
+  assert.ok(!lanes.some((l) => (l.entry || l.exit) && l.kind === 'service'));
+});
+
+function checkAll(traffic, maxCars, stats) {
+  const cars = traffic.cars;
+  assert.ok(cars.length <= maxCars, `${cars.length} cars`);
+  assert.ok(cars.length >= maxCars / 2, `only ${cars.length} cars`);
+  const byLane = new Map();
+  for (const c of cars) {
+    assert.ok(Number.isFinite(c.x) && Number.isFinite(c.z) && Number.isFinite(c.heading) && Number.isFinite(c.speed));
+    assert.ok(c.x >= B.minX && c.x <= B.maxX && c.z >= B.minZ && c.z <= B.maxZ, `car ${c.id} outside at ${c.x},${c.z}`);
+    const lane = lanes[c.lane];
+    const line = c.via ? c.via.pts : lane.pts;
+    const d = distToPolyline(c.x, c.z, line);
+    assert.ok(d <= 0.6, `car ${c.id} is ${d.toFixed(2)} m off its ${c.via ? 'turn' : 'lane'}`);
+    if (c.kind === 'truck') assert.equal(lane.kind, 'primary', `truck on ${lane.kind}`);
+    if (!byLane.has(c.lane)) byLane.set(c.lane, []);
+    byLane.get(c.lane).push(c);
+    if (stats) {
+      stats.total++;
+      if (lane.name === US65) stats.us65++;
+      stats.kinds[lane.kind] = (stats.kinds[lane.kind] ?? 0) + 1;
+      stats.speeds.push([lane.name, c.speed]);
+    }
+  }
+  for (const group of byLane.values()) {
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const d = Math.hypot(group[i].x - group[j].x, group[i].z - group[j].z);
+        assert.ok(d >= 6, `cars ${group[i].id} and ${group[j].id} in lane ${group[i].lane} are ${d.toFixed(2)} m apart`);
+      }
+    }
+  }
+}
+
+test('real roads: five minutes of traffic keeps to lanes, spacing and population', () => {
+  const maxCars = 30;
+  const traffic = new Traffic(lanes, { rng: seeded(3), maxCars });
+  const stats = { total: 0, us65: 0, kinds: {}, speeds: [] };
+  checkAll(traffic, maxCars, null);
+  assert.equal(traffic.cars.length, maxCars, 'spawned spread along the roads at the start');
+  const prev = new Map();
+  let maxTurn = 0;
+  let maxSlip = 0;
+  let moved = 0;
+  let spawned = 0;
+  const seen = new Set();
+  for (let i = 0; i < 5 * 60 * 30; i++) {
+    traffic.step(1 / 30);
+    checkAll(traffic, maxCars, i % 15 === 0 ? stats : null);
+    for (const c of traffic.cars) {
+      if (!seen.has(c.id)) { seen.add(c.id); spawned++; }
+      const p = prev.get(c.id);
+      if (p) {
+        const dh = Math.abs(Math.atan2(Math.sin(c.heading - p.heading), Math.cos(c.heading - p.heading)));
+        maxTurn = Math.max(maxTurn, dh);
+        const dist = Math.hypot(c.x - p.x, c.z - p.z);
+        assert.ok(dist < 25 / 30 + 1e-6, `car ${c.id} jumped ${dist} m`);
+        if (dist > 0.1) {
+          moved++;
+          const dir = Math.atan2(c.x - p.x, -(c.z - p.z));
+          const mid = p.heading + Math.atan2(Math.sin(c.heading - p.heading), Math.cos(c.heading - p.heading)) / 2;
+          maxSlip = Math.max(maxSlip, Math.abs(Math.atan2(Math.sin(dir - mid), Math.cos(dir - mid))));
+        }
+      }
+      prev.set(c.id, { x: c.x, z: c.z, heading: c.heading });
+    }
+  }
+  assert.ok(moved > 10000, 'cars move');
+  assert.ok(maxTurn < 0.12, `a heading changed by ${maxTurn.toFixed(3)} rad in one frame`);
+  // The body follows a chord across its wheelbase, so on tight turns the direction of travel differs from the
+  // heading by up to about 0.15 rad, as with a real car; sliding sideways would be far more.
+  assert.ok(maxSlip < 0.25, `a car slid ${maxSlip.toFixed(3)} rad sideways`);
+  assert.ok(spawned > 40, `traffic flows in and out (${spawned} cars seen)`);
+  assert.ok(stats.us65 / stats.total > 0.5, `${((100 * stats.us65) / stats.total).toFixed(0)}% on US 65`);
+  // Traffic flows: US 65 moves near its limit and few cars are cleared away for being stuck.
+  const us65 = stats.speeds.filter(([name]) => name === US65).map(([, v]) => v);
+  const avg = us65.reduce((a, b) => a + b, 0) / us65.length;
+  assert.ok(avg > 10, `US 65 averages ${avg.toFixed(1)} m/s`);
+  assert.ok(traffic.removedStuck <= 3, `${traffic.removedStuck} cars were removed for being stuck`);
+});
+
+test('real roads: a 2 s step is stable', () => {
+  const traffic = new Traffic(lanes, { rng: seeded(9), maxCars: 30 });
+  for (let i = 0; i < 30; i++) {
+    traffic.step(2);
+    checkAll(traffic, 30, null);
+  }
+});
+
+test('real roads: the same seed gives the same traffic', () => {
+  const run = () => {
+    const t = new Traffic(lanes, { rng: seeded(11), maxCars: 24 });
+    for (let i = 0; i < 60 * 30; i++) t.step(1 / 30);
+    return t.cars.map((c) => [c.id, c.kind, c.color, c.lane, c.x.toFixed(6), c.z.toFixed(6), c.heading.toFixed(6)]);
+  };
+  assert.deepEqual(run(), run());
+});
+
+test('Traffic: cars are well formed', () => {
+  const traffic = new Traffic(lanes, { rng: seeded(5), maxCars: 20 });
+  for (const c of traffic.cars) {
+    assert.ok(['car', 'suv', 'pickup', 'truck'].includes(c.kind));
+    assert.ok(Number.isInteger(c.color) && c.color >= 0 && c.color <= 0xffffff);
+    assert.ok(c.length > 3.5 && c.length < 13);
+    assert.ok(Number.isInteger(c.id));
+  }
+});
+
+// ---------- hooks for free roam: taking cars, obstacles, signals, snapshots ----------
+
+const fingerprint = (traffic) => createHash('sha256').update(traffic.cars.map((c) => [c.id, c.kind, c.color, c.lane,
+  c.x.toFixed(4), c.z.toFixed(4), c.heading.toFixed(4)].join(',')).join(';')).digest('hex').slice(0, 16);
+
+test('Traffic: the new hooks change nothing for a seed when unused', () => {
+  // Recorded from the traffic code before takeCar, obstacles, signals and snapshots existed.
+  const plain = new Traffic(lanes, { rng: seeded(21), maxCars: 30 });
+  for (let i = 0; i < 120 * 30; i++) plain.step(1 / 30);
+  assert.equal(fingerprint(plain), '646b97a90985193d');
+  const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [] });
+  hooked.setObstacles([]);
+  hooked.snapshot();
+  for (let i = 0; i < 120 * 30; i++) hooked.step(1 / 30);
+  assert.equal(fingerprint(hooked), '646b97a90985193d');
+});
+
+test('Traffic: takeCar removes a car for good and the edge entries refill the roads', () => {
+  const maxCars = 30;
+  const traffic = new Traffic(lanes, { rng: seeded(5), maxCars });
+  for (let i = 0; i < 20 * 30; i++) traffic.step(1 / 30);
+  const starts = lanes.filter((l) => l.entry).map((l) => l.pts[0]);
+  const farFromEdge = (c) => Math.min(...starts.map(([x, z]) => Math.hypot(c.x - x, c.z - z)));
+  const victim = traffic.cars.filter((c) => !c.via).sort((a, b) => farFromEdge(b) - farFromEdge(a))[0];
+  assert.ok(farFromEdge(victim) > 150);
+  const before = { ...victim };
+  const taken = traffic.takeCar(victim.id);
+  assert.ok(taken);
+  for (const k of ['id', 'kind', 'x', 'z', 'heading', 'speed', 'length', 'width', 'lane']) assert.equal(taken[k], before[k], k);
+  assert.equal(taken.colour, before.color);
+  assert.equal(traffic.cars.length, maxCars - 1);
+  assert.ok(!traffic.cars.some((c) => c.id === victim.id));
+  assert.equal(traffic.takeCar(victim.id), null);
+  assert.equal(traffic.takeCar(-5), null);
+  const seen = new Set(traffic.cars.map((c) => c.id));
+  let prev = new Map(traffic.cars.map((c) => [c.id, [c.x, c.z]]));
+  let refilled = false;
+  for (let i = 0; i < 90 * 30; i++) {
+    traffic.step(1 / 30);
+    checkAll(traffic, maxCars, null);
+    for (const c of traffic.cars) {
+      assert.notEqual(c.id, victim.id);
+      const p = prev.get(c.id);
+      if (p) assert.ok(Math.hypot(c.x - p[0], c.z - p[1]) < 25 / 30 + 1e-6, `car ${c.id} jumped`);
+      if (!seen.has(c.id)) {
+        seen.add(c.id);
+        assert.ok(farFromEdge(c) < 30, `car ${c.id} appeared ${farFromEdge(c).toFixed(0)} m from the edge`);
+        assert.ok(Math.hypot(c.x - before.x, c.z - before.z) > 150, 'a car popped in where one was taken');
+      }
+    }
+    prev = new Map(traffic.cars.map((c) => [c.id, [c.x, c.z]]));
+    if (traffic.cars.length === maxCars) refilled = true;
+  }
+  assert.ok(refilled, 'the population refills');
+});
+
+// A straight two-way street through the box, with entries at both ends.
+const STREET = buildLanes([road({ pts: [[0, 100], [0, -100]], a: -1, b: -1 })], [], BOX);
+
+test('Traffic: cars brake for an obstacle in their lane, wait, and go on once it clears', () => {
+  const traffic = new Traffic(STREET, { rng: seeded(4), maxCars: 6 });
+  const obs = { x: 1.75, z: -10, r: 1 };
+  const north = (c) => STREET[c.lane].dir === 1;
+  const watched = new Set(traffic.cars.filter((c) => north(c) && c.z - c.length / 2 > obs.z + 20).map((c) => c.id));
+  traffic.setObstacles([obs]);
+  const speeds = new Map();
+  let southPassed = false;
+  let waiting = null;
+  for (let i = 0; i < 90 * 30; i++) {
+    const before = new Set(traffic.cars.map((c) => c.id));
+    traffic.step(1 / 30);
+    for (const c of traffic.cars) {
+      if (!before.has(c.id) && north(c)) watched.add(c.id);
+      if (watched.has(c.id)) {
+        assert.ok(c.z - c.length / 2 >= obs.z + obs.r - 1e-6, `car ${c.id} front at ${c.z - c.length / 2}`);
+        const v0 = speeds.get(c.id);
+        if (v0 != null) assert.ok(v0 - c.speed <= 8 / 30 + 1e-6, `car ${c.id} braked from ${v0} to ${c.speed} in a frame`);
+        if (c.speed < 0.05 && c.z - c.length / 2 - obs.z < 6) waiting = c.id;
+      }
+      if (!north(c) && c.z > obs.z + 5) southPassed = true;
+      speeds.set(c.id, c.speed);
+    }
+  }
+  assert.ok(waiting != null, 'a car waits at the obstacle');
+  assert.ok(southPassed, 'the other lane is not blocked');
+  assert.equal(traffic.removedStuck, 0, 'waiting cars are not cleared away as stuck');
+  traffic.setObstacles([]);
+  for (let i = 0; i < 20 * 30 && traffic.cars.find((c) => c.id === waiting)?.z > obs.z - 5; i++) traffic.step(1 / 30);
+  const car = traffic.cars.find((c) => c.id === waiting);
+  assert.ok(!car || car.z < obs.z - 5, 'the waiting car goes on');
+});
+
+// A crossroads of two streets, each running to the edge on both sides.
+const CROSS = buildLanes([
+  road({ id: 1, name: 'NS', pts: [[0, 0], [0, -100]], a: 0, b: -1 }),
+  road({ id: 1, name: 'NS', pts: [[0, 100], [0, 0]], a: -1, b: 0 }),
+  road({ id: 2, name: 'EW', pts: [[0, 0], [100, 0]], a: 0, b: -1 }),
+  road({ id: 2, name: 'EW', pts: [[-100, 0], [0, 0]], a: -1, b: 0 }),
+], [[0, 0]], BOX);
+
+test('Traffic: signals alternate the approaches on a fixed cycle and cars stop on red', () => {
+  const traffic = new Traffic(CROSS, { rng: seeded(8), maxCars: 16, signals: [{ x: 0.5, z: -0.5 }] });
+  const into = CROSS.filter((l) => l.to === 0);
+  assert.equal(into.length, 4);
+  const axis = (l) => (Math.abs(l.pts.at(-1)[0] - l.pts[0][0]) > Math.abs(l.pts.at(-1)[1] - l.pts[0][1]) ? 'EW' : 'NS');
+  for (const l of into) assert.ok(['green', 'red'].includes(traffic.signalAt(l.id)));
+  for (const l of CROSS.filter((m) => m.to !== 0)) assert.equal(traffic.signalAt(l.id), null);
+  const lastGreen = new Map(into.map((l) => [l.id, 0]));
+  const greenTime = { NS: 0, EW: 0 };
+  const crossed = { NS: 0, EW: 0 };
+  const onLane = new Map();
+  const dt = 1 / 30;
+  for (let i = 0; i < 6 * 60 * 30; i++) {
+    traffic.step(dt);
+    const t = traffic.time;
+    const states = new Map(into.map((l) => [l.id, traffic.signalAt(l.id)]));
+    for (const l of into) {
+      if (states.get(l.id) === 'green') { lastGreen.set(l.id, t); greenTime[axis(l)] += dt / 2; }
+    }
+    // Never green both ways at once.
+    const greens = into.filter((l) => states.get(l.id) === 'green').map(axis);
+    assert.ok(new Set(greens).size <= 1, `green both ways at ${t.toFixed(1)}`);
+    for (const c of traffic.cars) {
+      const was = onLane.get(c.id);
+      if (was != null && c.via && c.via.from === was) {
+        // Entered the junction: on green, or in the moment after it turned red when stopping was not possible.
+        assert.ok(t - lastGreen.get(was) < 2.5, `car ${c.id} ran a red light ${(t - lastGreen.get(was)).toFixed(1)} s old`);
+        crossed[axis(CROSS[was])]++;
+      }
+      onLane.set(c.id, !c.via && CROSS[c.lane].to === 0 ? c.lane : null);
+    }
+  }
+  const total = traffic.time;
+  for (const k of ['NS', 'EW']) {
+    assert.ok(Math.abs(greenTime[k] / total - 20 / 46) < 0.03, `${k} green ${(greenTime[k] / total).toFixed(2)} of the time`);
+    assert.ok(crossed[k] > 10, `${crossed[k]} cars crossed ${k}`);
+  }
+  assert.equal(traffic.removedStuck, 0);
+});
+
+test('Traffic: snapshot and applySnapshot reproduce the cars exactly; bad snapshots are ignored', () => {
+  const a = new Traffic(lanes, { rng: seeded(7), maxCars: 30 });
+  for (let i = 0; i < 30 * 30; i++) a.step(1 / 30);
+  const snap = a.snapshot();
+  assert.ok(Array.isArray(snap) && snap.length === a.cars.length);
+  for (const e of snap) {
+    assert.ok(Array.isArray(e));
+    for (const v of e) assert.ok(['number', 'string'].includes(typeof v), `entry holds ${typeof v}`);
+  }
+  const b = new Traffic(lanes, { rng: seeded(99), maxCars: 30 });
+  assert.equal(b.applySnapshot(JSON.parse(JSON.stringify(snap)), a.time), true);
+  assert.equal(b.time, a.time);
+  const view = (t) => [...t.cars].sort((p, q) => p.id - q.id).map((c) => [c.id, c.kind, c.color, c.lane, c.x, c.z, c.heading, c.speed, c.length, !!c.via]);
+  assert.deepEqual(view(b), view(a));
+  for (let i = 0; i < 3 * 30; i++) { a.step(1 / 30); b.step(1 / 30); }
+  const now = new Map(a.cars.map((c) => [c.id, c]));
+  let compared = 0;
+  for (const c of b.cars) {
+    const o = now.get(c.id);
+    if (!o || c.id > Math.max(...snap.map((e) => e[0]))) continue;
+    compared++;
+    assert.ok(Math.hypot(c.x - o.x, c.z - o.z) < 1e-6, `car ${c.id} drifted after the snapshot`);
+  }
+  assert.ok(compared > 20);
+  assert.ok(new Set(b.cars.map((c) => c.id)).size === b.cars.length, 'no duplicate ids');
+  const keep = view(b);
+  for (const bad of [[[1, 'car', 99999, 5, 3, 0, 99999, -1, 1, 0]], [[1, 'car', 0, Number.NaN, 3, 0, 0, -1, 1, 0]], [null], 'x', null,
+    [[1, 'boat', 0, 5, 3, 0, 0, -1, 1, 0]], [[1, 'car', 0, 5, 3, 0, -99999, -1, 1, 0]]]) {
+    assert.equal(b.applySnapshot(bad), false, JSON.stringify(bad));
+    assert.deepEqual(view(b), keep);
+  }
+});

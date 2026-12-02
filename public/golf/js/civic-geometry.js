@@ -2,7 +2,7 @@
 import { CIVIC_MAP } from './civic-data.js';
 
 export function hasChillicotheCivicMap(course) {
-  const b = course?.bounds;
+  const b = course?.westBounds ?? course?.bounds;
   const o = course?.origin;
   return course?.version === 2 && o?.e === CIVIC_MAP.utmOrigin[0] && o?.n === CIVIC_MAP.utmOrigin[1]
     && b?.minX === CIVIC_MAP.bounds[0] && b.maxX === CIVIC_MAP.bounds[1]
@@ -54,11 +54,16 @@ export function trackLoop(track, radius, step = 2.4) {
   return points;
 }
 
-/** Correct only surveyed fixture returns that are not trees. Preserve the original
+/** Exclude surveyed false positives and confirmed tree removals. Preserve the original
  * record IDs for procedural tree variations so every remaining tree renders as before. */
 export function civicTreeRecords(course, trees) {
   if (!hasChillicotheCivicMap(course) || !trees?.length) return { trees, treeSourceIds: null };
   const corrections = [...CIVIC_MAP.northStadium.falseTrees, ...CIVIC_MAP.chilliBayFixtureReturns];
+  const surveyedRemovals = [
+    ...CIVIC_MAP.ridgecrestRemovedTrees,
+    ...CIVIC_MAP.fairRemovedTrees,
+    ...CIVIC_MAP.youssefRemovedTrees,
+  ];
   const kept = [];
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], h = trees[i + 2];
@@ -66,6 +71,8 @@ export function civicTreeRecords(course, trees) {
       || (x > -97 && x < -54 && z > 270 && z < 282);
     if (candidate && corrections.some(([a, b, d, cr = 2]) =>
       Math.hypot(x - a, z - b) < 1.25 && Math.abs(h - d) < 1.1 && Math.abs(trees[i + 3] - cr) < .45)) continue;
+    if (trees[i + 4] === 0 && surveyedRemovals.some(([a, b, d, cr]) =>
+      x === a && z === b && Math.abs(h - d) < .05 && trees[i + 3] === cr)) continue;
     kept.push(i / 5);
   }
   if (kept.length * 5 === trees.length) return { trees, treeSourceIds: null };

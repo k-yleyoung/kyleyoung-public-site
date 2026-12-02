@@ -378,7 +378,7 @@ function golfPos(p) {
   if (!Array.isArray(p)) return p;
   if (p.length === 11 && Array.isArray(p[10]) && p[10].length === 11) {
     const v = p[10];
-    return [v[2], v[4], v[5], v[8], p[5] === ANIM_SWING ? 1 : 0, p[3]];
+    return [v[2], v[4], v[5], v[8], p[5] === ANIM_SWING ? 1 : 0, p[3], v[9]];
   }
   if (p.length === 10 || p.length === 11) return [p[0], p[2], p[3], 0, 0, 0];
   return p;
@@ -460,6 +460,7 @@ export class MatchSession extends Emitter {
     for (const [k, e] of Object.entries(store)) {
       if (!k.startsWith(statePrefix) || !e || e.m !== this.id || !this._invited.has(e.from)) continue;
       const sub = k.slice(statePrefix.length);
+      if (sub.startsWith('golfer:') && sub !== 'golfer:' + e.from) continue;
       if (plainObject(e.v) && e.v.k === sub) state[sub] = e.v.v;
     }
     const hole = this._stored('hole', true);

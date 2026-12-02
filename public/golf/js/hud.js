@@ -72,7 +72,7 @@ export class Hud {
       for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, set(false));
       return b;
     };
-    this.pedals = h('div', { class: 'pedals' }, pedal('Rev', 'back'), pedal('Go', 'go'));
+    this.pedals = h('div', { class: 'pedals' }, pedal('Rev', 'back'), pedal('Brake', 'brake'), pedal('Go', 'go'));
     this.bindStick();
     // --- shot controls ---
     this.clubName = h('span', { class: 'club-name' });
@@ -145,8 +145,8 @@ export class Hud {
   }
 
   setPrompt(text) {
-    this.prompt.textContent = text;
-    this.prompt.hidden = !text;
+    if (this.prompt.textContent !== text) this.prompt.textContent = text;
+    if (this.prompt.hidden === !!text) this.prompt.hidden = !text;
   }
 
   setHole({ n, par, yards, tee, hcp }) {
@@ -169,11 +169,13 @@ export class Hud {
       h('span', { class: 'pscore', text: p.thru ? `${signed(p.toPar)} · ${p.thru}` : '–' }))));
   }
 
-  setDrive({ distance, canPlay, auto, target }) {
-    this.driveInfo.textContent = `${target} · ${distance} yd`;
-    this.playBtn.disabled = !canPlay;
+  setDrive({ distance, canPlay, auto, target, speed = 0 }) {
+    const readout = `${Math.round(Math.abs(speed) * 2.237)} mph${speed < -.2 ? ' R' : ''} · ${target} ${distance} yd`;
+    if (this.driveInfo.textContent !== readout) this.driveInfo.textContent = readout;
+    if (this.playBtn.disabled === canPlay) this.playBtn.disabled = !canPlay;
     this.autoBtn.classList.toggle('on', !!auto);
-    this.autoBtn.textContent = auto ? 'Stop auto' : 'Auto-drive';
+    const label = auto ? 'Stop auto' : 'Auto-drive';
+    if (this.autoBtn.textContent !== label) this.autoBtn.textContent = label;
   }
 
   setShot({ club, carry, chips }) {
@@ -303,7 +305,7 @@ export class Hud {
    * @param view {from: [x,z], to: [x,z]} the line the map is oriented along (tee to green, drawn bottom to top)
    * @param marks [{pos: [x,z], color, kind: 'ball'|'cart'|'pin'|'tee'}]
    */
-  drawMap(course, view, marks, aim) {
+  drawMap(course, view, marks, aim, route = null) {
     const c = this.map;
     const ctx = c.getContext('2d');
     const W = c.width;
@@ -349,6 +351,13 @@ export class Hud {
       ctx.beginPath();
       line.forEach((p, i) => { const [x, y] = P(p); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
       ctx.stroke();
+    }
+    if (route?.length > 1) {
+      ctx.beginPath();
+      route.forEach((point, i) => { const [x,y] = P(point); if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y); });
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.lineWidth = 5; ctx.strokeStyle = '#263c32'; ctx.stroke();
+      ctx.lineWidth = 2.6; ctx.strokeStyle = '#ffd384'; ctx.stroke();
     }
     if (aim) {
       ctx.strokeStyle = 'rgba(255,227,107,.9)';

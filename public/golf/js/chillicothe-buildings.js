@@ -1,11 +1,15 @@
 import { hasChillicotheCivicMap } from './civic-geometry.js';
+import { parkShelter } from './simpson-pavilions.js';
 import { storefrontFor } from './storefronts.js';
 
 // The place point must fall in exactly one eligible mapped footprint. Larger venues take
 // precedence over a concessions tenant in the same building.
+const SPECIALTIES = new Map([
+  ['Chillicothe Job Center', 'employment center'], ['Hicks Home Town Drive-In', 'drive-in'], ["Domino's", 'pizzeria'], ["Casey's General Store", 'pizza market'],
+]);
 const VENUES = [
   ['bowling_alley', 'bowling alley'], ['cinema', 'cinema'], ['museum', 'museum'],
-  ['supermarket', 'grocery'], ['laundry', 'laundromat'], ['car_wash', 'service garage'],
+  ['supermarket', 'grocery'], ['gas_station', 'convenience shop'], ['laundry', 'laundromat'], ['car_wash', 'service garage'],
   ['auto_dealer', 'showroom'], ['cafe', 'coffeehouse'], ['fast_food', 'diner'], ['restaurant', 'diner'],
   ['variety_store', 'general store'], ['convenience', 'general store'], ['second_hand_store', 'resale shop'],
   ['community_centre', 'recreation hall'], ['personal_or_beauty_service', 'salon'],
@@ -20,10 +24,18 @@ function venueTypes(buildings, places, contains) {
       const matches = buildings.filter((b) => contains(...place.pos, b.poly));
       if (matches.length !== 1) continue;
       const [b] = matches;
-      if (!types.has(b.id) && ['commercial', 'civic'].includes(b.kind) && !b.closed && !storefrontFor(b)) {
-        types.set(b.id, { venue: type, venueName: place.name || '' });
+      const store = storefrontFor(b);
+      const fuelShop = store?.kind === 'fuel' && category === 'gas_station';
+      if (!types.has(b.id) && ['commercial', 'civic'].includes(b.kind) && !b.closed && (!store || fuelShop)) {
+        const name = type === 'cinema' && place.name === 'B&B Chillicothe Grand' ? 'B&B Chillicothe Grand 6' : place.name;
+        types.set(b.id, { venue: SPECIALTIES.get(place.name) ?? type, venueName: store?.name ?? (name || '') });
       }
     }
+  }
+  // These two commercial footprints carry the operator name on the building itself.
+  for (const [name, venue] of [['Max Curnow Chevrolet GMC', 'auto parts showroom'], ['Gaslight Real Estate', 'real estate office']]) {
+    const matches = buildings.filter(b => b.name === name && b.kind === 'commercial' && !b.closed && !storefrontFor(b));
+    if (matches.length === 1 && !types.has(matches[0].id)) types.set(matches[0].id, {venue, venueName:name});
   }
   // Park Center is recorded twice on the same outline, in reverse vertex order. Its shared
   // entrance serves the shopping center. The tenant's public listing confirms this location.
@@ -32,7 +44,11 @@ function venueTypes(buildings, places, contains) {
     const shells = buildings.filter(b => b.kind === 'commercial' && !b.closed && contains(...shoes.pos, b.poly)).sort((a,b) => a.id-b.id);
     const outline = b => b.poly.map(p=>p.join(',')).sort().join('|');
     if (shells.length && shells.every(b => outline(b) === outline(shells[0]))) {
-      types.set(shells[0].id, { venue:'shopping center', venueName:'Park Center · Shoe Sensation' });
+      const parkTenants = ['Smith Furniture and More', "Clifton's Couture"].every(name =>
+        places.some(p => p.name === name && p.pos && contains(...p.pos, shells[0].poly)));
+      const parkFitness = parkTenants && places.some(p => p.name === 'Foresight Fitness' && p.kind === 'gym'
+        && p.pos && contains(...p.pos, shells[0].poly));
+      types.set(shells[0].id, { venue: 'shopping center', venueName: parkTenants ? 'Park Center' : 'Park Center · Shoe Sensation', parkTenants, parkFitness });
     }
   }
   return types;
@@ -41,5 +57,15 @@ function venueTypes(buildings, places, contains) {
 export function withLocalVenues(course, contains) {
   if (!hasChillicotheCivicMap(course) || !course.buildings) return course;
   const types = venueTypes(course.buildings, course.places ?? [], contains);
-  return { ...course, buildings: course.buildings.map(b => types.has(b.id) ? { ...b, ...types.get(b.id) } : b) };
+  const buildings = course.buildings.map(b => {
+    const venue = types.get(b.id);
+    if (!venue) return parkShelter(b) ?? b;
+    // The Springhill Street capture faces the long south wall of the resale store.
+    // It shows light metal siding under a projecting red ribbed fascia. Keep surveyed roof geometry.
+    if (venue.venue === 'resale shop' && (b.name === "Trader Jon's" || venue.venueName === "Trader Jon's") && b.style?.source === 'rule') {
+      return { ...b, ...venue, frontage: 'resale canopy', style: { ...b.style, wall: 'metal', wallColour: '#bcba9d' } };
+    }
+    return { ...b, ...venue };
+  });
+  return { ...course, buildings };
 }

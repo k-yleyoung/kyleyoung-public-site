@@ -259,6 +259,7 @@ export class People {
    */
   add(s) {
     if (this.count >= this.max) return;
+    this.contacts?.person(s);
     const i = this.count++;
     const P = this.parts;
     const anim = s.anim ?? 'idle';

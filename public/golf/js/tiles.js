@@ -96,32 +96,38 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
 
   const tiles = [];
-  for (let row = 0; row < grid.rows; row++) for (let col = 0; col < grid.cols; col++) {
-    const x0 = grid.x0 + col * grid.size;
-    const z0 = grid.z0 + row * grid.size;
-    const x1 = Math.min(x0 + grid.size, b.maxX);
-    const z1 = Math.min(z0 + grid.size, b.maxZ);
-    if (x1 <= x0 || z1 <= z0) continue;
+  function addTile(col, row, x0, z0, x1, z1, photoX, path) {
+    if (x1 <= x0 || z1 <= z0) return;
     const isInner = x1 > inner.minX && x0 < inner.maxX && z1 > inner.minZ && z0 < inner.maxZ;
     const hasBasins = basinCutout && x1 > basinCutout.minX && x0 < basinCutout.maxX
       && z1 > basinCutout.minZ && z0 < basinCutout.maxZ;
     const parkingEdges = (course.parkingEdges?.regions ?? []).filter(({ bounds: [x, z, width, depth] }) =>
       x1 > x && x0 < x + width && z1 > z && z0 < z + depth);
-    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges });
-    material.uniforms.uTile.value.set(x0, z0, grid.size, grid.size);
+    const golf = course.golfMaterials;
+    const golfMaterials = golf && x1 > golf.minX && x0 < golf.maxX && z1 > golf.minZ && z0 < golf.maxZ;
+    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials });
+    material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
     const half = grid.size / 2;
     const chunks = [];
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const cx0 = x0 + i * half;
+      const cx0 = Math.max(x0, photoX + i * half);
       const cz0 = z0 + j * half;
-      const cx1 = Math.min(cx0 + half, x1);
+      const cx1 = Math.min(photoX + (i + 1) * half, x1);
       const cz1 = Math.min(cz0 + half, z1);
       if (cx1 <= cx0 || cz1 <= cz0) continue;
       const fine = cx1 > inner.minX && cx0 < inner.maxX && cz1 > inner.minZ && cz0 < inner.maxZ;
       chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1 });
     }
-    const t = { col, row, x0, z0, x1, z1, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' };
-    tiles.push(t);
+    tiles.push({ col, row, x0, z0, x1, z1, path, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
+  }
+  const seam = grid.east?.seam ?? Infinity;
+  for (let row = 0; row < grid.rows; row++) for (let col = 0; col < grid.cols; col++) {
+    const x0 = grid.x0 + col * grid.size;
+    const z0 = grid.z0 + row * grid.size;
+    const x1 = Math.min(x0 + grid.size, b.maxX);
+    const z1 = Math.min(z0 + grid.size, b.maxZ);
+    if (x0 < seam) addTile(col, row, x0, z0, Math.min(x1, seam), z1, x0, grid.path);
+    if (x1 > seam) addTile(col, row, Math.max(x0, seam), z0, x1, z1, x0, grid.east.path);
   }
   const dist = (t, x, z) => rectDistance(x, z, t.x0, t.z0, t.x1, t.z1);
 
@@ -153,10 +159,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   let loaded = 0;
   const loader = new THREE.TextureLoader();
   function requestPhoto(t) {
-    if (!grid.path || t.state !== 'none' || loading >= maxLoads) return;
+    if (!t.path || t.state !== 'none' || loading >= maxLoads) return;
     t.state = 'loading';
     loading++;
-    const url = dataUrl + grid.path.replace('{col}', t.col).replace('{row}', t.row);
+    const url = dataUrl + t.path.replace('{col}', t.col).replace('{row}', t.row);
     loader.load(url, (texture) => {
       loading--;
       if (t.state !== 'loading') { texture.dispose(); return; }

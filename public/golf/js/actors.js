@@ -1,5 +1,7 @@
 // Things that move: ball, golfer, golf cart, plus the aiming guide, beacon and name labels.
 import * as THREE from 'three';
+import { cartDriver } from './golf-cart-driver.js';
+import { Mesher, buildGolfCart, cartSteeringWheel, wheelGeometry } from './vehicles-view.js';
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -114,46 +116,54 @@ export function makeGolfer(color) {
 export function makeCart(color) {
   const group = new THREE.Group();
   const tilt = new THREE.Group();
+  const driver = cartDriver(color);
+  tilt.add(driver);
   group.add(tilt);
-  const white = lambert(0xf1eee4);
-  const black = lambert(0x1b1c1e);
-  const tint = lambert(color);
-  // Model frame: forward is -Z.
-  tilt.add(box(1.15, 0.3, 2.3, white, 0, 0.5, 0));
-  tilt.add(box(1.1, 0.42, 0.62, white, 0, 0.78, -0.82));
-  tilt.add(box(1.05, 0.12, 0.5, black, 0, 0.78, 0.05), box(1.05, 0.5, 0.1, black, 0, 1.05, 0.33));
-  tilt.add(box(1.12, 0.3, 0.6, white, 0, 0.74, 0.82));
-  const roof = box(1.22, 0.07, 1.75, tint, 0, 1.86, -0.05);
-  tilt.add(roof);
-  for (const [x, z] of [[-0.54, -0.72], [0.54, -0.72], [-0.54, 0.62], [0.54, 0.62]]) tilt.add(box(0.04, 1.02, 0.04, black, x, 1.34, z));
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.8), new THREE.MeshLambertMaterial({ color: 0xbfd8e6, transparent: true, opacity: 0.28, side: THREE.DoubleSide }));
-  glass.position.set(0, 1.4, -0.76);
-  glass.rotation.x = -0.18;
+  // The body shares the town cart's footprint, seats, luggage rack and wheel rims.
+  const builder = new Mesher();
+  buildGolfCart(builder, new THREE.Color(0xe7e4ce).toArray(), new THREE.Color(color).toArray());
+  const coachwork = new THREE.Mesh(builder.build(), new THREE.MeshPhongMaterial({
+    vertexColors: true, specular: 0x242724, shininess: 23,
+  }));
+  tilt.add(coachwork);
+  const lenses = new Mesher();
+  for (const x of [-0.37, 0.37]) lenses.box(0.135, 0.069, 0.016, x, 0.69, 1.153, [1, 0.08, 0.035]);
+  const stopLights = new THREE.Mesh(lenses.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  stopLights.visible = false;
+  tilt.add(stopLights);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.01, 0.51), new THREE.MeshLambertMaterial({
+    color: 0xbfd8e6, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  glass.position.set(0, 1.24, -0.75);
+  glass.rotation.x = 0.21;
   tilt.add(glass);
-  const wheelGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.2, 14).rotateZ(Math.PI / 2);
-  const wheels = [[-0.55, -0.82, true], [0.55, -0.82, true], [-0.55, 0.82, false], [0.55, 0.82, false]].map(([x, z, front]) => {
+  const rubber = lambert(0xffffff, { vertexColors: true });
+  const wheelGeo = wheelGeometry();
+  const wheels = [[-0.49, -0.82, true], [0.49, -0.82, true], [-0.49, 0.82, false], [0.49, 0.82, false]].map(([x, z, front]) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.23, z);
-    const w = new THREE.Mesh(wheelGeo, black);
+    const w = new THREE.Mesh(wheelGeo, rubber);
+    w.scale.set(0.20, 0.23, 0.23);
     pivot.add(w);
     tilt.add(pivot);
     return { pivot, w, front };
   });
-  for (const x of [-0.28, 0.28]) {
-    const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.95, 8), lambert(x < 0 ? 0x2e4a7a : 0x7a2e2e));
-    bag.position.set(x, 1.25, 1.02);
-    bag.rotation.x = 0.22;
-    tilt.add(bag);
-  }
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.02, 6, 14), black);
+  const wheel = new THREE.Mesh(cartSteeringWheel(), rubber);
   wheel.position.set(-0.28, 1.12, -0.42);
   wheel.rotation.x = -1.0;
   tilt.add(wheel);
-  let spin = 0;
+
+  let spin = 0, previousSpeed = 0, brakeHold = 0;
   return {
     group,
     /** @param cart cart state from cartmodel.js */
-    sync(cart, dt = 0) {
+    sync(cart, dt = 0, occupied = true) {
+      driver.visible = occupied;
+      const speed = Math.abs(cart.speed || 0);
+      brakeHold = dt > 0 && previousSpeed - speed > 2.6 * dt ? 0.22 : Math.max(0, brakeHold - dt);
+      previousSpeed = speed;
+      stopLights.visible = !!cart.braking || brakeHold > 0;
+      wheel.rotation.z = (cart.steer || 0) * 1.4;
       group.position.set(cart.x, cart.y, cart.z);
       group.rotation.y = -cart.heading;
       tilt.rotation.x = cart.pitch || 0;
