@@ -50,7 +50,7 @@ export class Input {
       this.keys.add(e.code);
       this.pressed.add(e.code);
       const action = KEY_ACTIONS[e.code];
-      if (action) this.emit(action);
+      if (action) this.emit(action, e.timeStamp);
       if (e.code === 'ArrowUp' || e.code === 'KeyW') this.emit('up');
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.emit('down');
     });

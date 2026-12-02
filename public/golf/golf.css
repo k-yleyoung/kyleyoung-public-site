@@ -117,14 +117,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .club { min-width: 148px; text-align: center; padding: 6px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
 .club-name { display: block; font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
 .club-carry { display: block; font: 600 11px var(--mono); color: var(--muted); }
+.swing-readout { align-self: stretch; display: flex; justify-content: space-between; gap: 8px; padding: 3px 9px; border-radius: 4px; color: #f6f5eb; background: var(--panel); font: 600 11px var(--mono); font-variant-numeric: tabular-nums; }
 .meter-row { display: flex; gap: 8px; align-items: stretch; }
 .meter { position: relative; flex: 1; height: 46px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.meter-zone { position: absolute; top: 0; bottom: 0; background: rgba(238, 101, 112, .22); }
+.meter-zone, .meter-zero { display: none; }
+.strike-timing .meter-zone { display: block; position: absolute; inset: 0 auto 0 50%; transform: translateX(-50%); background: rgba(110, 209, 148, .52); }
+.strike-timing .meter-zero { display: block; left: 50%; }
+.strike-timing .meter-full, .strike-timing .meter-fill { display: none; }
 .meter-zero, .meter-full { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .85); }
 .meter-full { background: rgba(255, 255, 255, .3); }
 .meter-fill { position: absolute; top: 9px; bottom: 9px; background: linear-gradient(90deg, #5fbf74, #e9d35a 78%, #ee6570); border-radius: 2px; opacity: .9; }
 .meter-target { position: absolute; top: 2px; bottom: 2px; width: 4px; margin-left: -2px; background: #ffe36b; border-radius: 2px; box-shadow: 0 0 6px rgba(255, 227, 107, .8); }
-.meter-set { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; }
 .meter-cursor { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 8px #fff; }
 .btn.swing { min-width: 118px; font-size: 16px; touch-action: none; }
 

@@ -1,4 +1,5 @@
 // The heads-up display and menus, as plain DOM. No game logic lives here.
+import { CLEAN_STRIKE_MS } from './swing-meter.js';
 import { pointInPolygon } from './world.js';
 
 /** Create an element. Text is always set as text, never as HTML. */
@@ -14,9 +15,7 @@ function h(tag, props = {}, ...children) {
   return node;
 }
 
-const METER_MIN = -0.12;
-const METER_MAX = 1.1;
-const meterX = (v) => `${((v - METER_MIN) / (METER_MAX - METER_MIN)) * 100}%`;
+const meterX = (power) => `${100 * power / 1.1}%`;
 const signed = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
 
 export class Hud {
@@ -82,21 +81,27 @@ export class Hud {
     this.meterFill = h('div', { class: 'meter-fill' });
     this.meterTarget = h('div', { class: 'meter-target' });
     this.meterCursor = h('div', { class: 'meter-cursor' });
-    this.meterSet = h('div', { class: 'meter-set' });
-    this.meterEl = h('div', { class: 'meter', role: 'img', 'aria-label': 'Swing meter' },
-      h('div', { class: 'meter-zone' }), h('div', { class: 'meter-zero' }), h('div', { class: 'meter-full' }),
-      this.meterFill, this.meterTarget, this.meterSet, this.meterCursor);
-    this.meterEl.querySelector('.meter-zone').style.left = meterX(-0.085);
-    this.meterEl.querySelector('.meter-zone').style.width = `calc(${meterX(0.085)} - ${meterX(-0.085)})`;
-    this.meterEl.querySelector('.meter-zero').style.left = meterX(0);
+    this.meterZone = h('div', { class: 'meter-zone' });
+    this.meterHint = h('span');
+    this.meterNumber = h('span');
+    this.meterEl = h('div', { class: 'meter', role: 'img', 'aria-label': 'Swing power' },
+      this.meterZone, h('div', { class: 'meter-zero' }), h('div', { class: 'meter-full' }),
+      this.meterFill, this.meterTarget, this.meterCursor);
     this.meterEl.querySelector('.meter-full').style.left = meterX(1);
-    this.swingBtn = this.button('Swing', 'swing', 'primary swing');
-    this.swingBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.emit('swing'); });
-    this.swingBtn.onclick = null;
+    this.swingBtn = h('button', { type: 'button', class: 'btn primary swing', text: 'Swing' });
+    this.swingBtn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      e.preventDefault();
+      this.emit('swing', e.timeStamp);
+    });
+    this.swingBtn.addEventListener('click', (e) => {
+      if (e.detail === 0) this.emit('swing', e.timeStamp);
+    });
     this.shotBar = h('div', { class: 'shot' },
       this.shotChips,
       h('div', { class: 'club-row' }, this.button('◀', 'clubPrev', 'round'), h('div', { class: 'club' }, this.clubName, this.clubCarry), this.button('▶', 'clubNext', 'round'),
         this.button('View', 'view', 'ghost'), this.button('Cart', 'cancel', 'ghost')),
+      h('div', { class: 'swing-readout' }, this.meterHint, this.meterNumber),
       h('div', { class: 'meter-row' }, this.meterEl, this.swingBtn));
     // --- overlay ---
     this.overlay = h('div', { class: 'overlay', hidden: true });
@@ -179,15 +184,24 @@ export class Hud {
 
   /** @param m {phase: 0 idle | 1 power | 2 strike, cursor, power, target} */
   meter(m) {
-    this.meterCursor.style.left = meterX(m.cursor);
+    const timing = m.phase === 2;
+    if (this.meterPhase !== m.phase) {
+      this.meterPhase = m.phase;
+      this.meterEl.classList.toggle('strike-timing', timing);
+      this.meterEl.setAttribute('aria-label', timing ? 'Strike timing, aim for the center' : 'Swing power');
+      this.meterHint.textContent = timing ? 'Strike at center' : 'Aim for the gold marker';
+      this.swingBtn.textContent = timing ? 'Strike' : m.phase === 1 ? 'Set power' : 'Swing';
+      if (timing) this.meterZone.style.width = `${100 * CLEAN_STRIKE_MS / m.beatMs}%`;
+    }
     this.meterCursor.hidden = m.phase === 0;
-    this.meterFill.style.left = meterX(0);
-    this.meterFill.style.width = `calc(${meterX(m.phase === 1 ? Math.max(0, m.cursor) : m.power)} - ${meterX(0)})`;
-    this.meterSet.hidden = m.phase !== 2;
-    this.meterSet.style.left = meterX(m.power);
-    this.meterTarget.hidden = m.target == null;
-    if (m.target != null) this.meterTarget.style.left = meterX(m.target);
-    this.swingBtn.textContent = m.phase === 0 ? 'Swing' : m.phase === 1 ? 'Set power' : 'Strike';
+    this.meterCursor.style.left = timing ? `${50 * (m.cursor + 1)}%` : meterX(m.cursor);
+    this.meterFill.style.width = meterX(m.phase === 1 ? m.cursor : 0);
+    this.meterTarget.hidden = timing || m.target == null;
+    if (!timing && m.target != null) this.meterTarget.style.left = meterX(m.target);
+    const target = m.target == null ? '' : `Target ${Math.round(100 * m.target)}%`;
+    const readout = timing ? `${Math.round(100 * m.power)}% power` :
+      m.phase === 1 ? `${Math.round(100 * m.cursor)}% · ${target}` : target;
+    if (this.meterNumber.textContent !== readout) this.meterNumber.textContent = readout;
   }
 
   toast(text, kind = '') {
@@ -231,7 +245,7 @@ export class Hud {
           h('button', { class: 'btn', type: 'button', text: 'Play together', onclick: () => go('playLocal', { names: [who(), ...others.map((o) => o.value.trim()).filter(Boolean)] }) }))),
       h('details', { class: 'help' }, h('summary', { text: 'How to play' }),
         h('p', { text: 'Driving: W A S D or the arrow keys (stick and pedals on a phone). Press E or tap Play shot when you reach your ball. G turns auto-drive on.' }),
-        h('p', { text: 'Shots: drag or use ← → to aim, ↑ ↓ to change club. Tap Swing (or Space) three times: start, set power, then strike on the line. Early pushes it right, late pulls it left.' })),
+        h('p', { text: 'Drag or use ← → to aim and ↑ ↓ to change club. Tap Swing or press Space to start. Set power at the gold marker, then strike as the cursor crosses the center. An early strike pushes right and a late strike pulls left.' })),
       h('p', { class: 'credits', text: credits }));
     if (room) codeInput.focus();
   }

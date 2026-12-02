@@ -82,6 +82,9 @@ vec3 scenicGround(vec2 p, vec3 photo, float dist) {
 const FRAG = /* glsl */ `
 uniform sampler2D tAerial, tShade, tNormalIn, tNormalOut, tM0, tM1, tM2;
 uniform vec4 uWorld, uInner, uNIn, uNOut;
+#ifdef COURSE_CUTS
+uniform vec4 uMowing[COURSE_CUTS];
+#endif
 #ifdef PARKING_EDGES
 uniform sampler2D tParkingEdges;
 uniform vec4 uParkingBounds[PARKING_EDGES], uParkingUV[PARKING_EDGES];
@@ -245,6 +248,44 @@ void main() {
   fringe *= mix(vec3(1.0), lawn, close * 0.36);
   green *= mix(vec3(1.0), lawn, close * 0.18);
   #endif
+  #ifdef COURSE_CUTS
+  // Sample the region identifier without interpolating two adjacent holes' mowing directions.
+  ivec2 dims = textureSize(tM2, 0);
+  ivec2 pixel = clamp(ivec2(iuv * vec2(dims)), ivec2(0), dims - 1);
+  int packedCut = int(texelFetch(tM2, pixel, 0).b * 255.0 + 0.5);
+  int region = packedCut / 8 - 1;
+  float rakeGrain = 0.0;
+  if (region >= 0 && inInner > 0.5) {
+    vec4 frequency = uMowing[clamp(region, 0, COURSE_CUTS - 1)];
+    // Filter the distance inside the nearest region to soften the grass cut.
+    float smoothCode = m2.b * 255.0 - float((region + 1) * 8);
+    float cutDepth = clamp(smoothCode, 0.0, 5.0) * 0.5;
+    float fairBands = sin(dot(p, frequency.xy) + 0.36 * sin(dot(p, frequency.yx) * 0.055));
+    float greenBands = sin(dot(p, frequency.zw));
+    float bandAA = 1.0 - smoothstep(0.55, 2.0, footprint);
+    float border = 1.0 - smoothstep(0.5, 1.6, cutDepth);
+    float panel = mix(fairBands, 0.0, border) * (1.0 - smoothstep(1.8, 5.0, footprint));
+    float fineGrass = speckle * 0.15;
+    #ifdef GROUND_MATERIALS
+    fineGrass += (texture2D(tLawn, p * 2.65 + 0.37).g / 0.114 - 1.0) * nearGround * 0.075;
+    #endif
+    // Short bentgrass, a darker cleanup pass, and longer bluegrass receive light differently.
+    fair = cFairway * (0.96 + 0.11 * nLarge + 0.123 * panel - 0.095 * border + fineGrass);
+    green = cGreen * (0.97 + 0.07 * nLarge + 0.079 * greenBands * bandAA * (1.0 - border) - 0.125 * border + 0.44 * fineGrass);
+    fringe = cFringe * (0.91 + 0.15 * nMed + 1.25 * fineGrass);
+    tee = cTee * (0.93 + 0.12 * nLarge + 0.065 * greenBands * bandAA - 0.09 * border + fineGrass);
+    #ifdef GROUND_MATERIALS
+    fair *= mix(vec3(1.0), lawn, 0.35 * nearGround);
+    tee *= mix(vec3(1.0), lawn, 0.21 * nearGround);
+    #endif
+    vec2 rake = vec2(dot(p, normalize(frequency.xy)), dot(p, normalize(frequency.xy).yx * vec2(-1.0,1.0)));
+    rakeGrain = sin(rake.x * 148.0 + 3.2 * sin(rake.y * 0.57) + 1.7 * nMed);
+    rakeGrain *= 1.0 - smoothstep(0.009, 0.031, footprint);
+  }
+  // The antialiased bunker outline gives the lip a continuous rim across region boundaries.
+  sand = mix(vec3(0.46,0.36,0.24), cSand, smoothstep(0.46, 0.98, m0.b));
+  sand *= 0.89 + 0.095 * nLarge + 0.095 * nMed + 0.25 * grain + 0.042 * rakeGrain;
+  #endif
   col = mix(col, rough, prop);
   col = mix(col, fair, fairway);
   col = mix(col, path, cartPath);
@@ -356,6 +397,7 @@ export function groundUniforms(world, tex, normals) {
   const color = (hex) => new THREE.Color(hex);
   const scenic = tex.scenic?.bounds;
   return {
+    uMowing: { value: (world.course.mowing ?? []).map(v => new THREE.Vector4(...v)) },
     tScenic: { value: tex.scenic?.photo ?? null },
     uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
     tAerial: { value: tex.aerial }, tShade: { value: tex.shade }, tM0: { value: tex.m0 }, tM1: { value: tex.m1 }, tM2: { value: tex.m2 },
@@ -369,8 +411,8 @@ export function groundUniforms(world, tex, normals) {
     uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, ho.w, ho.h) }, uNOutCell: { value: ho.cell },
     uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.62, 0.59, 0.52) }, uAmbient: { value: new THREE.Color(0.42, 0.45, 0.5) },
     uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
-    cRough: { value: color(0x526c36) }, cFairway: { value: color(0x698b48) }, cGreen: { value: color(0x759a53) }, cFringe: { value: color(0x6c904a) },
-    cTee: { value: color(0x71934b) }, cSand: { value: color(0xe7d9b8) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },
+    cRough: { value: color(0x50673e) }, cFairway: { value: color(0x6d8c52) }, cGreen: { value: color(0x839b64) }, cFringe: { value: color(0x637e49) },
+    cTee: { value: color(0x748d55) }, cSand: { value: color(0xdccdaf) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },
     cGrass: { value: color(0x5f773e) }, cDryGrass: { value: color(0x7e7a48) },
     cLitter: { value: color(0x625138) }, cWoodland: { value: color(0x485837) },
     cCrop: { value: color(0x626e3c) }, cSoil: { value: color(0x7d6f50) },
@@ -382,6 +424,7 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
   if (outer) defines.OUTER = 1;
+  if (!outer && uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
   if (uniforms.tCover.value) defines.GROUND_COVER = 1;
   if (uniforms.tCover.value && uniforms.tLawn.value && uniforms.tFinish.value && uniforms.tGrain.value) defines.GROUND_MATERIALS = 1;
   if (uniforms.tParkingEdges?.value && defines.GROUND_MATERIALS && parkingEdges.length) {
@@ -544,6 +587,7 @@ export function buildTerrain(world, tex, quality) {
     outer: normalTexture(world, ho.x0, ho.z0, ho.w, ho.h, ho.cell),
   });
   const defines = uniforms.tCover.value ? { GROUND_COVER: 1 } : {};
+  if (uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
   const material = new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
   const group = new THREE.Group();
   group.name = 'terrain';

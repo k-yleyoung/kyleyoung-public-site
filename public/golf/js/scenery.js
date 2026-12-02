@@ -4,6 +4,7 @@ import { buildAquaticPark } from './aquatic-park.js';
 import { buildParkSurfaces } from './park-surfaces.js';
 import { NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { pointInPolygon } from './world.js';
+import { CUP_RADIUS } from './physics.js';
 import { makeLeafTexture, nearCrownParts, treeRandom } from './tree-foliage.js';
 
 const SKY_GLSL = /* glsl */ `
@@ -728,18 +729,45 @@ function buildBuildings(world, aerialImage) {
 
 function buildCourseFurniture(world) {
   const group = new THREE.Group();
-  const pole = new THREE.CylinderGeometry(0.014, 0.014, 2.2, 6).translate(0, 1.1, 0);
-  const cloth = new THREE.PlaneGeometry(0.62, 0.4, 6, 1).translate(0.31, 1.98, 0);
-  const cup = new THREE.CircleGeometry(0.075, 20).rotateX(-Math.PI / 2);
-  const poleMat = new THREE.MeshLambertMaterial({ color: 0xf2efe6 });
-  const cupMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
-  // Red flags on the first loop, white on the second (the club flies red and white).
-  const flagMats = [new THREE.MeshLambertMaterial({ color: 0xd9282f, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: 0xf5f5f0, side: THREE.DoubleSide })];
+  const pole = new THREE.CylinderGeometry(0.011, 0.012, 2.2, 8, 6).translate(0, 1.1, 0).toNonIndexed();
+  const poleColors = [];
+  const staff = [new THREE.Color(0x414039), new THREE.Color(0xebe9de)];
+  for (let i = 0; i < pole.attributes.position.count; i += 3) {
+    const y = [0, 1, 2].reduce((sum, j) => sum + pole.attributes.position.getY(i + j), 0) / 3;
+    const band = staff[Math.max(0, Math.min(5, Math.floor(y / (2.2 / 6)))) % 2];
+    for (let j = 0; j < 3; j++) poleColors.push(band.r, band.g, band.b);
+  }
+  pole.setAttribute('color', new THREE.Float32BufferAttribute(poleColors, 3));
+  const poleMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const cloth = new THREE.PlaneGeometry(0.60, 0.40, 8, 4).translate(0.30, 1.98, 0);
+  const cup = new THREE.CircleGeometry(CUP_RADIUS, 32).rotateX(-Math.PI / 2);
+  const cupColors = [];
+  for (let i = 0; i < cup.attributes.position.count; i++) {
+    const edge = cup.attributes.position.getX(i) / CUP_RADIUS;
+    const light = i === 0 ? 0.008 : 0.055 + 0.027 * edge;
+    cupColors.push(light, light * 0.94, light * 0.80);
+  }
+  cup.setAttribute('color', new THREE.Float32BufferAttribute(cupColors, 3));
+  const cupMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const flagMats = [false, true].map(whiteLoop => {
+    const pixels = new Uint8Array(64 * 48 * 4);
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) {
+      const red = (Math.floor(x / 16) + Math.floor(y / 16)) % 2 === 0 && (!whiteLoop || x < 32);
+      pixels.set(red ? [190, 39, 50, 255] : [248, 244, 226, 255], (y * 64 + x) * 4);
+    }
+    const map = new THREE.DataTexture(pixels, 64, 48);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.generateMipmaps = true;
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.needsUpdate = true;
+    return new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
+  });
   const flags = world.course.holes.map((hole) => {
     const g = new THREE.Group();
     const flag = new THREE.Mesh(cloth.clone(), flagMats[0]);
     g.add(new THREE.Mesh(pole, poleMat), flag, new THREE.Mesh(cup, cupMat));
-    g.children[2].position.y = 0.012;
+    g.children[2].position.y = 0.009;
     group.add(g);
     return { g, flag, hole };
   });
@@ -769,22 +797,41 @@ function buildCourseFurniture(world) {
     im.computeBoundingSphere();
     group.add(im);
   });
+  const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3();
   function setPins(loop) {
     for (const f of flags) {
       const p = f.hole.pins[loop - 1] ?? f.hole.pins[0];
       f.g.position.set(p[0], world.heightAt(p[0], p[1]), p[1]);
       f.flag.material = flagMats[loop - 1] ?? flagMats[0];
+      f.g.children[2].quaternion.setFromUnitVectors(up, normal.fromArray(world.normalAt(...p)).normalize());
     }
+  }
+  let windSpeed = 1.5;
+  function setWind([x, z]) {
+    windSpeed = Math.hypot(x, z);
+    if (windSpeed > 0.02) for (const f of flags) f.flag.rotation.y = Math.atan2(-z, x);
   }
   function update(time) {
+    const fill = Math.min(1, windSpeed / 4.5);
     for (const f of flags) {
-      const a = f.flag.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(time * 5 + a.getX(i) * 9 + f.g.position.x) * 0.05 * a.getX(i) * 2);
-      a.needsUpdate = true;
+      const { position, uv } = f.flag.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const u = uv.getX(i), v = uv.getY(i);
+        const phase = 8 * u - time * (1.7 + fill * 4.5) + f.g.position.x * 0.23;
+        position.setXYZ(i, 0.60 * u * (0.48 + 0.52 * fill),
+          1.78 + 0.40 * v - u * u * (0.27 - 0.23 * fill) + 0.015 * u * Math.cos(phase),
+          u * (0.018 + 0.057 * fill) * Math.sin(phase + v * 0.5));
+      }
+      position.needsUpdate = true;
     }
   }
+  function dispose() {
+    for (const material of flagMats) { material.map.dispose(); material.dispose(); }
+    for (const material of [poleMat, cupMat, ...markerMats]) material.dispose();
+    cloth.dispose();
+  }
   setPins(1);
-  return { group, setPins, update, flags };
+  return { group, setPins, setWind, update, flags, dispose };
 }
 
 /**
@@ -812,5 +859,5 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
     trees?.update(camera, time);
     furniture.update(time);
   }
-  return { group, update, setPins: furniture.setPins, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };
+  return { group, update, setPins: furniture.setPins, setWind: furniture.setWind, disposeFurniture: furniture.dispose, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };
 }

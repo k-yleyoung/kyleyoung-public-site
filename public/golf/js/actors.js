@@ -189,28 +189,46 @@ export function makeAimGuide(world) {
   group.add(arc, line, ring);
   return {
     group,
-    /** @param path flight points [[x,y,z]...]; @param from ball position; @param to landing point [x,z] */
-    set(path, from, to, ringRadius = 3) {
+    /** The solid line shows flight; a dotted line follows the sampled short-game rollout. */
+    set(path, from, to, ringRadius = 3, rollout = []) {
       const a = arcGeo.attributes.position;
-      const n = Math.min(200, path.length);
-      for (let i = 0; i < n; i++) a.setXYZ(i, path[i][0], path[i][1], path[i][2]);
+      const n = Math.min(a.count, path.length);
+      for (let i = 0; i < n; i++) {
+        const point = path[Math.round(i * (path.length - 1) / Math.max(1, n - 1))];
+        a.setXYZ(i, ...point);
+      }
       a.needsUpdate = true;
       arcGeo.setDrawRange(0, n);
       const l = lineGeo.attributes.position;
-      for (let i = 0; i < 64; i++) {
-        const t = i / 63;
-        const x = from[0] + (to[0] - from[0]) * t;
-        const z = from[2] + (to[1] - from[2]) * t;
-        l.setXYZ(i, x, world.heightAt(x, z) + 0.12, z);
+      const groundOffset = rollout.length ? 0.035 : 0.10;
+      line.material.dashSize = rollout.length ? (path.length ? 0.65 : 0.20) : 2.2;
+      line.material.gapSize = line.material.dashSize * 0.7;
+      for (let i = 0; i < l.count; i++) {
+        const t = i / (l.count - 1);
+        const point = rollout[Math.round(t * (rollout.length - 1))];
+        const x = point ? point[0] : from[0] + (to[0] - from[0]) * t;
+        const z = point ? point[2] : from[2] + (to[1] - from[2]) * t;
+        l.setXYZ(i, x, world.heightAt(x, z) + groundOffset, z);
       }
       l.needsUpdate = true;
-      line.computeLineDistances();
+      // Reuse the distance buffer while aiming instead of allocating a new GPU attribute each frame.
+      let distances = lineGeo.getAttribute('lineDistance');
+      if (!distances) {
+        distances = new THREE.BufferAttribute(new Float32Array(l.count), 1);
+        lineGeo.setAttribute('lineDistance', distances);
+      }
+      let distance = 0;
+      for (let i = 1; i < l.count; i++) {
+        distance += Math.hypot(l.getX(i) - l.getX(i - 1), l.getY(i) - l.getY(i - 1), l.getZ(i) - l.getZ(i - 1));
+        distances.setX(i, distance);
+      }
+      distances.needsUpdate = true;
       const r = ringGeo.attributes.position;
       for (let i = 0; i < 49; i++) {
         const ang = (i / 49) * Math.PI * 2;
         const x = to[0] + Math.cos(ang) * ringRadius;
         const z = to[1] + Math.sin(ang) * ringRadius;
-        r.setXYZ(i, x, world.heightAt(x, z) + 0.15, z);
+        r.setXYZ(i, x, world.heightAt(x, z) + groundOffset + 0.005, z);
       }
       r.needsUpdate = true;
     },

@@ -37,7 +37,9 @@ Service, 2023 northern Missouri 6-inch orthophotography (CC BY 4.0), was
 resampled for the playable map, surface classifications and roof/ground colours.
 December 2026 neighborhood updates digitized driveway edges, entrance walks and
 Fair Street sidewalks from the Missouri and USDA aerials. Parking stripe endpoints,
-curbs and planted islands were traced from the 2023 Missouri orthophotography. Roof sections and
+curbs, planted islands and five golf bunker edges were traced from the 2023 Missouri
+orthophotography. Fairway and green mowing patterns are based on the Missouri and
+USDA imagery. Roof sections and
 ridge elevations were measured against the 2020 USGS 3DEP lidar survey.
 https://msdis.missouri.edu/web-services/
 https://msdis-archive.missouri.edu/archive/Missouri_Imagery/naip2024/

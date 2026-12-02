@@ -9,6 +9,7 @@ import { newCart, settle, cartStep, nearestPath, routeTo, followRoute, isBlocked
 import { RoomSession, LocalSession, roomUrl, newKey, inviteLink } from './net.js';
 import { makeBall, makeGolfer, makeCart, makeAimGuide, makeBeacon, makeLabel, makeSlopeGrid } from './actors.js';
 import { GameCamera } from './camera.js';
+import { createMeter, advanceMeter, tapMeter } from './swing-meter.js';
 import { padMenuButtons } from './input.js';
 
 const PALETTE = ['#ee6570', '#5aa9e6', '#f2c14e', '#7fd08a'];
@@ -18,6 +19,7 @@ const WALK_RADIUS = 45;
 const PUTTER = CLUBS.findIndex((c) => c.id === 'PT');
 const yards = (m) => Math.round(m / YARD);
 const dirOf = (a) => [Math.sin(a), -Math.cos(a)];
+const puttPaceDistance = (d) => d + Math.min(0.35, Math.max(0.08, d * 0.20));
 const headingTo = (from, to) => Math.atan2(to[0] - from[0], -(to[1] - from[1]));
 
 function seeded(seed) {
@@ -52,7 +54,7 @@ export class Game {
     this.session = null;
     this.round = null;
     this.time = 0;
-    this.meter = { phase: 0, cursor: 0, power: 0, target: null };
+    this.meter = createMeter();
     this.settings = { sound: store.get('sound', true), skipDrive: store.get('skipDrive', false) };
     this.sound.setEnabled(this.settings.sound);
     this.guide = makeAimGuide(world);
@@ -114,7 +116,9 @@ export class Game {
       store.set(key, value);
       if (key === 'sound') this.sound.setEnabled(value);
     });
-    hud.on('swing', () => this.tap());
+    hud.on('swing', time => this.tap(time));
+    addEventListener('blur', () => this.cancelSwing());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancelSwing(); });
     hud.on('clubPrev', () => this.changeClub(-1));
     hud.on('clubNext', () => this.changeClub(1));
     hud.on('view', () => { this.highView = !this.highView; });
@@ -122,7 +126,7 @@ export class Game {
     hud.on('playShot', () => this.playShot());
     hud.on('auto', () => this.toggleAuto());
     hud.on('resetCart', () => this.resetCart());
-    input.on('action', () => { if (hud.overlayOpen) return; const p = this.me; if (p?.mode === 'cart') this.playShot(); else this.tap(); });
+    input.on('action', time => { if (hud.overlayOpen) return; const p = this.me; if (p?.mode === 'cart') this.playShot(); else this.tap(time); });
     input.on('enter', () => { if (!hud.overlayOpen && this.me?.mode === 'cart') this.playShot(); });
     input.on('up', () => { if (this.me?.mode === 'address' && this.meter.phase === 0) this.changeClub(-1); });
     input.on('down', () => { if (this.me?.mode === 'address' && this.meter.phase === 0) this.changeClub(1); });
@@ -157,6 +161,7 @@ export class Game {
   togglePause() {
     if (!this.round) return;
     if (this.hud.overlayOpen) { this.hud.closeOverlay(); return; }
+    this.cancelSwing();
     this.hud.showPause({ quality: this.tier, sound: this.settings.sound, skipDrive: this.settings.skipDrive, online: this.online });
   }
 
@@ -317,6 +322,7 @@ export class Game {
     const speed = rng() ** 1.6 * 6.2;
     const dir = rng() * Math.PI * 2;
     this.wind = [Math.sin(dir) * speed, -Math.cos(dir) * speed];
+    this.scenery.setWind?.(this.wind);
     let i = 0;
     for (const p of this.players.values()) {
       const cur = r.current[p.id];
@@ -471,41 +477,54 @@ export class Game {
       if (Math.hypot(target[0] - ball[0], target[1] - ball[1]) < 60) target = path[Math.min(path.length - 1, at + 2)];
     }
     p.aim = headingTo(ball, target);
+    if (putting && p === this.me && dist < 1.2) this.readTapIn(p, dist);
     if (!putting) p.aim = this.clearAim(p, p.aim, Math.min(dist, Math.hypot(target[0] - ball[0], target[1] - ball[1])));
     p.golfer.place(p.ballPos, p.aim);
     p.golfer.setSwing(0);
     p.golfer.setVisible(true);
     if (p === this.me) {
       this.highView = false;
-      this.meter = { phase: 0, cursor: 0, power: 0, target: null };
+      this.meter = createMeter();
       this.hud.setMode('address');
       this.guide.setVisible(true);
       if (putting) this.slopes.show(ball, this.hole.pin); else this.slopes.hide();
       this.previewKey = '';
+      this.paceSample = null;
+      this.previewAt = -Infinity;
       this.cam.cut();
     }
   }
 
-  /** Nudge the starting aim sideways if a tree blocks the first choice. */
+  /** Find a playable starting line. On a screened tee, a higher-lofted club can clear the trees. */
   clearAim(p, aim, want) {
-    const club = CLUBS[p.club];
     const lie = this.lieCode(p);
-    const power = Math.min(1, powerForCarry(club.id, want, lie));
-    const need = Math.min(want, fullCarry(club.id, lie)) * 0.82;
-    const carryAt = (a) => {
-      const keep = p.aim;
-      p.aim = a;
-      const sim = new BallSim(this.world, { wind: [0, 0], rng: () => 0.001 });
-      sim.launch(this.launchOf(p, power, 0, () => 0.5));
-      p.aim = keep;
-      for (let t = 0; t < 12 && !sim.carry && sim.state !== 'rest'; t += 1 / 30) sim.step(1 / 30);
-      const end = sim.carry ?? [sim.pos[0], sim.pos[2]];
-      return Math.hypot(end[0] - p.ballPos[0], end[1] - p.ballPos[2]);
-    };
-    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7]) {
-      if (carryAt(aim + k * 0.035) >= need) return aim + k * 0.035;
+    const tee = lie === SURFACE.TEE;
+    const lastClub = tee ? Math.min(PUTTER - 1, p.club + 6) : p.club;
+    const angles = tee ? [0, 0.055, -0.055, 0.11, -0.11, 0.175, -0.175]
+      : [0, 0.035, -0.035, 0.07, -0.07, 0.105, -0.105, 0.14, -0.14, 0.20, -0.20, 0.245, -0.245];
+    const [dx, dz] = dirOf(aim);
+    let best = { club: p.club, heading: aim, distance: 0 };
+    for (let index = p.club; index <= lastClub; index++) {
+      const club = CLUBS[index];
+      const power = Math.min(1, powerForCarry(club.id, tee ? this.pinDistance(p) : want, lie));
+      const need = Math.min(want, fullCarry(club.id, lie)) * 0.82;
+      for (const angle of angles) {
+        const heading = aim + angle;
+        const sim = new BallSim(this.world, { wind: this.wind, rng: () => 0.001 });
+        sim.launch(this.launchOf({ ...p, club: index, aim: heading }, power, 0, () => 0.5));
+        for (let t = 0; t < 25 && sim.state !== 'rest'; t += 1 / 30) {
+          sim.step(1 / 30);
+          if (sim.events.some(e => e.type === 'tree')) break;
+        }
+        // Score the resting lie: a clear carry can still run outside the course boundary.
+        if (sim.result !== 'ok' || !this.world.inProperty(sim.pos[0], sim.pos[2])) continue;
+        const distance = (sim.pos[0] - p.ballPos[0]) * dx + (sim.pos[2] - p.ballPos[2]) * dz;
+        if (distance >= need) { p.club = index; return heading; }
+        if (distance > best.distance) best = { club: index, heading, distance };
+      }
     }
-    return aim;
+    p.club = best.club;
+    return best.heading;
   }
 
   changeClub(step) {
@@ -533,35 +552,66 @@ export class Game {
   }
 
   /** Recompute the flight preview when aim, club or lie has changed. */
-  preview(p) {
+  preview(p, moving = false) {
     const club = CLUBS[p.club];
     const lie = this.lieCode(p);
     const dist = this.pinDistance(p);
-    const key = `${p.club}|${p.aim.toFixed(4)}|${p.ballPos[0].toFixed(1)}|${p.ballPos[2].toFixed(1)}`;
-    if (key === this.previewKey) return;
+    const key = `${p.club}|${p.aim.toFixed(4)}|${p.ballPos[0]}|${p.ballPos[2]}`;
+    if (key === this.previewKey && (moving || !this.approximatePace)) return;
+    const now = performance.now();
+    if (moving && now - this.previewAt < 90) return;
+    this.previewAt = now;
     this.previewKey = key;
     const putting = club.id === 'PT';
-    // Putts and short shots are judged by where the ball finishes; long shots by where it lands.
+    const shortGame = putting || dist < 70;
     const carryPower = Math.min(1, powerForCarry(club.id, dist, lie));
-    const power = putting ? this.paceFor(p, dist + 0.35) ?? Math.min(1, dist / this.puttScale(p))
-      : dist < 70 ? this.paceFor(p, dist, Math.min(1, carryPower + 0.05)) ?? carryPower : carryPower;
-    this.meter.target = power;
-    // A fixed low roll means the preview always shows a branch strike when a crown is in the way.
-    const sim = new BallSim(this.world, { wind: this.wind, rng: () => 0.001 });
-    sim.launch(this.launchOf(p, power, 0, () => 0.5));
-    const pts = [sim.pos.slice()];
-    const limit = putting ? 12 : 14;
-    for (let t = 0; t < limit && sim.state !== 'rest' && !(sim.carry && !putting); t += 1 / 30) {
-      sim.step(1 / 30);
-      pts.push(sim.pos.slice());
+    let power = carryPower;
+    this.approximatePace = false;
+    if (shortGame) {
+      // Reuse a nearby estimate while dragging. Solve at the exact heading as soon as aim settles.
+      const sample = this.paceSample;
+      if (moving && sample?.club === p.club && Math.abs(p.aim - sample.aim) < 0.06) {
+        power = sample.power;
+        this.approximatePace = true;
+      } else {
+        power = putting ? this.paceFor(p, puttPaceDistance(dist)) ?? Math.min(1, dist / this.puttScale(p))
+          : this.paceFor(p, dist, Math.min(1, carryPower + 0.05)) ?? carryPower;
+        this.paceSample = { club: p.club, aim: p.aim, power };
+      }
     }
-    const end = putting || !sim.carry ? [sim.pos[0], sim.pos[2]] : sim.carry;
-    this.guide.set(putting ? [] : pts, p.ballPos, end, putting ? 0.35 : 2.5);
-    const carried = Math.hypot(end[0] - p.ballPos[0], end[1] - p.ballPos[2]);
+    this.meter.target = power;
+    const sim = new BallSim(this.world, { wind: this.wind, rng: () => 0.001 });
+    if (shortGame) sim.setHole(this.hole.pin);
+    sim.launch(this.launchOf(p, power, 0, () => 0.5));
+    const flight = putting ? [] : [sim.pos.slice()];
+    const roll = putting ? [sim.pos.slice()] : [];
+    const limit = shortGame ? 30 : 14;
+    for (let t = 0; t < limit && sim.state !== 'rest'; t += 1 / 30) {
+      sim.step(1 / 30);
+      if (!putting && !sim.carry) flight.push(sim.pos.slice());
+      else {
+        if (!putting && !roll.length) {
+          const [x, z] = sim.carry;
+          const touch = [x, this.world.heightAt(x, z) + BALL.radius, z];
+          flight.push(touch);
+          roll.push(touch);
+        }
+        if (!shortGame) break;
+        roll.push(sim.pos.slice());
+      }
+    }
+    const end = shortGame || !sim.carry ? [sim.pos[0], sim.pos[2]] : sim.carry;
+    const ring = putting ? Math.max(0.085, Math.min(0.22, dist * 0.05)) : shortGame ? 0.75 : 2.5;
+    this.guide.set(flight, p.ballPos, end, ring, shortGame ? roll : []);
+    const carry = sim.carry ?? end;
+    const carried = Math.hypot(carry[0] - p.ballPos[0], carry[1] - p.ballPos[2]);
     const drop = this.world.heightAt(this.hole.pin[0], this.hole.pin[1]) - p.ballPos[1];
     const chips = putting
       ? [`${Math.round(dist * 3.281)} ft to the hole`, Math.abs(drop) < 0.03 ? 'Level' : `${drop > 0 ? 'Uphill' : 'Downhill'} ${Math.round(Math.abs(drop) * 39.37)} in`, this.breakHint(p, end)]
       : [`${yards(dist)} yd to pin`, SURFACE_NAMES[lie], Math.abs(drop) < 0.6 ? 'Level' : `${drop > 0 ? 'Up' : 'Down'} ${Math.round(Math.abs(drop) * 3.281)} ft`];
+    if (shortGame && !putting && sim.carry) {
+      chips.push(`Carry ${yards(carried)} yd · roll ${yards(Math.hypot(end[0] - carry[0], end[1] - carry[1]))} yd`);
+    }
     this.hud.setShot({ club: club.name, carry: putting ? `full bar ${Math.round(this.puttScale(p) * 3.281)} ft` : `carry ${yards(fullCarry(club.id, lie))} yd`, chips: chips.filter(Boolean) });
     this.aimEnd = end;
     this.carried = carried;
@@ -589,6 +639,26 @@ export class Game {
     return Math.abs(finish(power) - want) < Math.max(1.5, want * 0.12) ? power : null;
   }
 
+  /** Read a tap-in once at address. The player can still change the line, pace and strike. */
+  readTapIn(p, dist) {
+    const [cx, cz] = this.hole.pin;
+    const [dx, dz] = dirOf(p.aim);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const power = this.paceFor(p, puttPaceDistance(dist)) ?? Math.min(1, dist / this.puttScale(p));
+      const sim = new BallSim(this.world, { wind: this.wind, rng: () => 0.5 });
+      sim.setHole(this.hole.pin);
+      sim.launch(this.launchOf(p, power, 0, () => 0.5));
+      let closest = Infinity, miss = 0;
+      for (let t = 0; t < 8 && sim.state !== 'rest'; t += 1 / 60) {
+        sim.step(1 / 60);
+        const x = sim.pos[0] - cx, z = sim.pos[2] - cz, distance = Math.hypot(x, z);
+        if (distance < closest) { closest = distance; miss = x * -dz + z * dx; }
+      }
+      if (sim.result === 'holed' || Math.abs(miss) < 0.002) break;
+      p.aim -= THREE.MathUtils.clamp(Math.atan2(miss, dist), -0.24, 0.24);
+    }
+  }
+
   /** How far a straight putt at the right pace finishes left or right of its line. */
   breakHint(p, end) {
     const [dx, dz] = dirOf(p.aim);
@@ -597,16 +667,25 @@ export class Game {
     return inches < 2 ? 'Straight' : `Breaks ${inches} in ${side > 0 ? 'right' : 'left'}`;
   }
 
-  tap() {
-    const p = this.me;
-    if (!p || p.mode !== 'address' || this.hud.overlayOpen) return;
-    const m = this.meter;
-    if (m.phase === 0) { m.phase = 1; m.cursor = 0; this.sound.play('tick'); }
-    else if (m.phase === 1) { m.power = Math.max(0.04, m.cursor); m.phase = 2; this.sound.play('tick'); }
-    else if (m.phase === 2) this.strike(m.power, m.cursor / 0.085);
+  cancelSwing() {
+    if (this.me?.mode !== 'address' || this.meter.phase === 0) return;
+    Object.assign(this.meter, createMeter(this.meter.target));
+    this.me.golfer.setSwing(0);
+    this.hud.meter(this.meter);
   }
 
-  strike(power, raw) {
+  tap(time) {
+    const p = this.me;
+    if (!p || p.mode !== 'address' || this.hud.overlayOpen) return;
+    if (this.meter.phase === 0) this.preview(p);
+    const now = performance.now();
+    const inputTime = time > 0 && time <= now + 1 && now - time < 5000 ? time : now;
+    const shot = tapMeter(this.meter, inputTime, CLUBS[p.club].id === 'PT', this.input.touch);
+    if (shot) this.strike(shot.power, shot.raw, shot.timing);
+    else { this.sound.play('tick'); this.hud.meter(this.meter); }
+  }
+
+  strike(power, raw, timing) {
     const p = this.me;
     const a = THREE.MathUtils.clamp(raw, -1, 1);
     const accuracy = Math.sign(a) * Math.abs(a) ** 1.4;
@@ -620,7 +699,7 @@ export class Game {
     this.sound.play(club.id === 'PT' ? 'putt' : p.club < 3 ? 'drive' : 'iron', 0.4 + power * 0.6);
     this.fire(p, launch, seed);
     this.session.send('shot', { launch, seed, club: p.club, aim: p.aim });
-    if (Math.abs(a) < 0.14 && club.id !== 'PT') this.hud.toast('Pure', 'good');
+    if (timing) this.hud.toast(`${timing} · ${Math.round(power * 100)}% power`, timing === 'Clean' ? 'good' : '');
   }
 
   fire(p, launch, seed) {
@@ -631,7 +710,12 @@ export class Game {
     p.mode = 'flight';
     p.flightT = 0;
     p.ball.clearTrail();
-    if (p === this.me) { this.hud.setMode('flight'); this.slopes.hide(); }
+    if (p === this.me) {
+      const [dx, dz] = dirOf(p.aim);
+      this.flightDir = new THREE.Vector3(dx, 0, dz);
+      this.hud.setMode('flight');
+      this.slopes.hide();
+    }
   }
 
   /** The shot has stopped: score it and decide what the player does next. */
@@ -717,6 +801,7 @@ export class Game {
   }
 
   showCard(opts = {}) {
+    this.cancelSwing();
     const r = this.round;
     if (!r) return;
     const rows = r.players.map((x) => {
@@ -929,25 +1014,23 @@ export class Game {
 
   updateAddress(p, dt) {
     const m = this.meter;
+    let moving = false;
     const putting = CLUBS[p.club].id === 'PT';
     if (m.phase === 0 && !this.hud.overlayOpen) {
       const { turn, fine } = this.input.aiming();
       const drag = this.input.takeDrag();
       const rate = putting ? 0.25 : 0.55;
       p.aim += turn * rate * (fine ? 0.2 : 1) * dt + drag.dx * (putting ? 0.0012 : 0.0028);
-      if (turn || drag.dx) p.golfer.place(p.ballPos, p.aim);
+      moving = !!(turn || drag.dx);
+      if (moving) p.golfer.place(p.ballPos, p.aim);
     } else this.input.takeDrag();
     this.input.takePinch();
-    const speed = (putting ? 0.72 : 0.95) * (this.input.touch ? 0.9 : 1);
-    if (m.phase === 1) {
-      m.cursor += speed * dt;
-      p.golfer.setSwing(-Math.min(1, m.cursor));
-      if (m.cursor >= 1.1) { m.cursor = 1.1; m.power = 1.1; m.phase = 2; }
-    } else if (m.phase === 2) {
-      m.cursor -= speed * 1.15 * dt;
-      if (m.cursor <= -0.12) { this.strike(m.power, -1); return; }
-    }
-    this.preview(p);
+    if (this.hud.overlayOpen) this.cancelSwing();
+    const shot = advanceMeter(m, performance.now());
+    if (shot) { this.strike(shot.power, shot.raw, shot.timing); return; }
+    if (m.phase === 1) p.golfer.setSwing(-Math.min(1, m.cursor));
+    if (m.phase === 2) p.golfer.setSwing(-Math.min(1, m.power) * (1 - 0.65 * Math.max(0, 1 + m.cursor)));
+    this.preview(p, moving);
     this.hud.meter(m);
     this.hud.setPrompt('');
     const [dx, dz] = dirOf(p.aim);
@@ -985,9 +1068,18 @@ export class Game {
     const b = new THREE.Vector3(p.ballPos[0], p.ballPos[1], p.ballPos[2]);
     const v = new THREE.Vector3(sim.vel[0], 0, sim.vel[2]);
     const speed = v.length();
+    if (CLUBS[p.club].id === 'PT') {
+      const [dx, dz] = dirOf(p.aim);
+      const follow = Math.max(0, Math.min(1, (Math.hypot(b.x - p.from[0], b.z - p.from[1]) - 2) / 6));
+      const x = p.from[0] + (b.x - p.from[0]) * follow, z = p.from[1] + (b.z - p.from[1]) * follow;
+      const y = this.world.heightAt(x, z);
+      this.cam.aim(new THREE.Vector3(x - dx * 3.3 - dz * 0.25, y + 1.55, z - dz * 3.3 + dx * 0.25),
+        new THREE.Vector3(x + dx * 5, y + 0.15, z + dz * 5), 6);
+      return;
+    }
     if (p.flightT < 0.55) { this.cam.aim(this.cam.wantPos, b, 9); return; }
     if (speed > 0.3) this.flightDir = v.normalize();
-    const d = this.flightDir ?? new THREE.Vector3(...dirOf(p.aim)).setY(0);
+    const d = this.flightDir;
     const rolling = sim.state !== 'flight';
     const back = rolling ? 5.5 : 9 + Math.min(14, speed * 0.2);
     const up = rolling ? 2.1 : 3.2 + Math.min(10, (b.y - this.world.heightAt(b.x, b.z)) * 0.12);

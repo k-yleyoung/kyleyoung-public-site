@@ -374,6 +374,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const scenery = {
     group: sceneryGroup,
     setPins: base.setPins,
+    setWind: base.setWind,
     flags: base.flags,
     trees: trees.trees,
     update(dt, camera, t) { base.update(dt, camera ?? probe, t ?? time); trees.update(camera ?? probe, t ?? time); },
@@ -468,6 +469,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     streetMat.dispose();
     roads.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
+    base.disposeFurniture();
     civic.traverse((o) => o.material?.dispose());
     trees.dispose();
     for (const t of textures) t.dispose();
