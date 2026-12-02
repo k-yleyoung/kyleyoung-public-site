@@ -366,3 +366,22 @@ test('tree streaming keeps crowns across screen edges and responds to camera tur
     trees.dispose();
   }
 });
+
+test('water depth samples stay inside their own padded tile', async () => {
+  const { waterDepthAtlas } = await import('../../public/golf/js/scenery.js');
+  const bounds = { minX: 0, minZ: 0, maxX: 4096, maxZ: 4096 };
+  const body = (x, level) => ({ level, poly: [[x, 0], [x + 12, 0], [x + 12, 10], [x, 10]] });
+  const bodies = [body(0, 1.0), body(4000, 0.25), { ...body(122, 3), kind: 'pool' }];
+  const atlas = waterDepthAtlas({ heightAt: () => 0 }, bodies, bounds);
+  const sample = (t, i, j) => atlas.texture.image.data[(t.y + j) * atlas.width + t.x + i];
+  assert.equal(atlas.tiles.size, 2);
+  assert.ok(atlas.texture.image.data.length < 240);
+  for (const pond of bodies.slice(0, 2)) {
+    const t = atlas.tiles.get(pond);
+    assert.equal(sample(t, 2, 2), Math.round(pond.level * 255 / 2));
+    assert.equal(sample(t, 0, 3), 0);
+    assert.equal(sample(t, t.w - 1, 3), 0);
+    assert.equal(sample(t, 3, t.h - 1), 0);
+  }
+  atlas.texture.dispose();
+});

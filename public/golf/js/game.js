@@ -248,7 +248,7 @@ export class Game {
     const three = new THREE.Color(color);
     const p = {
       id: info.id, name: info.name, color, connected: info.connected !== false,
-      cart: newCart([0, 0], 0), cartMesh: makeCart(three), golfer: makeGolfer(three), ball: makeBall(), label: makeLabel(info.name, three),
+      cart: newCart([0, 0], 0), cartMesh: makeCart(three), golfer: makeGolfer(three, this.world), ball: makeBall(), label: makeLabel(info.name, three),
       ballPos: [0, 0, 0], mode: 'cart', sim: null, aim: 0, club: 0, from: [0, 0], net: null, route: null, swing: 0, swingT: -1,
     };
     p.golfer.setVisible(false);
@@ -258,7 +258,16 @@ export class Game {
   }
 
   removeActors(p) {
-    this.scene.remove(p.cartMesh.group, p.golfer.group, p.ball.group, p.label.sprite);
+    const objects = [p.cartMesh.group, p.golfer.group, p.ball.group, p.label.sprite];
+    this.scene.remove(...objects);
+    const geometries = new Set(), materials = new Set();
+    for (const object of objects) object.traverse(part => {
+      // Three.js shares the sprite quad across all name labels.
+      if (part.geometry && !part.isSprite) geometries.add(part.geometry);
+      if (part.material) materials.add(part.material);
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) { material.map?.dispose(); material.dispose(); }
   }
 
   /** Bring the set of players in line with the room after someone joins, leaves or reconnects. */
@@ -456,6 +465,7 @@ export class Game {
 
   toAddress(p) {
     p.mode = 'address';
+    p.swingT = -1;
     const lie = this.lieCode(p);
     const dist = this.pinDistance(p);
     const ball = [p.ballPos[0], p.ballPos[2]];
@@ -480,6 +490,7 @@ export class Game {
     if (putting && p === this.me && dist < 1.2) this.readTapIn(p, dist);
     if (!putting) p.aim = this.clearAim(p, p.aim, Math.min(dist, Math.hypot(target[0] - ball[0], target[1] - ball[1])));
     p.golfer.place(p.ballPos, p.aim);
+    p.golfer.setClub(CLUBS[p.club].id);
     p.golfer.setSwing(0);
     p.golfer.setVisible(true);
     if (p === this.me) {
@@ -531,6 +542,7 @@ export class Game {
     const p = this.me;
     if (!p || p.mode !== 'address' || this.meter.phase !== 0) return;
     p.club = THREE.MathUtils.clamp(p.club + step, 0, CLUBS.length - 1);
+    p.golfer.setClub(CLUBS[p.club].id);
     this.sound.play('tick');
   }
 
@@ -693,8 +705,6 @@ export class Game {
     const launch = this.launchOf(p, power, accuracy, seeded(seed));
     this.meter.phase = 0;
     this.guide.setVisible(false);
-    p.swing = -Math.min(1, power);
-    p.swingT = 0;
     const club = CLUBS[p.club];
     this.sound.play(club.id === 'PT' ? 'putt' : p.club < 3 ? 'drive' : 'iron', 0.4 + power * 0.6);
     this.fire(p, launch, seed);
@@ -703,6 +713,11 @@ export class Game {
   }
 
   fire(p, launch, seed) {
+    const club = CLUBS[p.club];
+    p.swing = THREE.MathUtils.clamp(Math.hypot(...launch.vel) / club.speed, 0.12, 1);
+    p.swingT = 0;
+    p.golfer.setClub(club.id);
+    p.golfer.setSwing(0);
     p.from = [p.ballPos[0], p.ballPos[2]];
     p.sim = new BallSim(this.world, { wind: this.wind, rng: seeded(seed + 1) });
     p.sim.setHole(this.hole.pin);
@@ -875,7 +890,16 @@ export class Game {
     const [x, z, heading, speed, mode, aim] = m.p.map(Number);
     if (![x, z, heading].every(Number.isFinite)) return;
     p.net = { x, z, heading, speed: speed || 0 };
-    if (mode === 1 && p.mode !== 'flight') { p.mode = 'address'; p.aim = Number.isFinite(aim) ? aim : 0; p.golfer.place(p.ballPos, p.aim); p.golfer.setVisible(true); }
+    if (mode === 1 && p.mode !== 'flight') {
+      if (p.mode !== 'address') {
+        p.swingT = -1;
+        p.golfer.setSwing(0);
+      }
+      p.mode = 'address';
+      p.aim = Number.isFinite(aim) ? aim : 0;
+      p.golfer.place(p.ballPos, p.aim);
+      p.golfer.setVisible(true);
+    }
     else if (mode === 0 && p.mode === 'address') { p.mode = 'cart'; p.golfer.setVisible(false); }
   }
 
@@ -883,11 +907,12 @@ export class Game {
     const p = this.players.get(m.from);
     const launch = cleanLaunch(m.launch);
     if (!p || p === this.me || !launch || !this.world.inBounds(launch.pos[0], launch.pos[2])) return;
+    const [x, , z] = launch.pos;
+    p.ballPos = [x, this.world.heightAt(x, z), z];
     p.aim = Number.isFinite(m.aim) ? m.aim : 0;
     p.golfer.place(p.ballPos, p.aim);
     p.golfer.setVisible(true);
-    p.swing = -1;
-    p.swingT = 0;
+    if (Number.isInteger(m.club) && m.club >= 0 && m.club < CLUBS.length) p.club = m.club;
     this.fire(p, launch, Number.isFinite(m.seed) ? m.seed >>> 0 : 0);
   }
 
@@ -919,9 +944,9 @@ export class Game {
       if (p.mode === 'flight' && p.sim) this.updateFlight(p, dt);
       if (p.swingT >= 0) {
         p.swingT += dt;
-        const k = Math.min(1, p.swingT / 0.32);
-        p.golfer.setSwing(p.swing + (1 - p.swing) * k * k * (3 - 2 * k));
-        if (p.swingT > 1.3) p.swingT = -1;
+        const k = Math.min(1, p.swingT / (p.club === PUTTER ? 0.20 : 0.32));
+        p.golfer.setSwing(p.swing * (1 - (1 - k) ** 2));
+        if (k === 1) p.swingT = -1;
       }
       if (p !== me && p.net) {
         const k = 1 - Math.exp(-9 * dt);
@@ -1029,7 +1054,7 @@ export class Game {
     const shot = advanceMeter(m, performance.now());
     if (shot) { this.strike(shot.power, shot.raw, shot.timing); return; }
     if (m.phase === 1) p.golfer.setSwing(-Math.min(1, m.cursor));
-    if (m.phase === 2) p.golfer.setSwing(-Math.min(1, m.power) * (1 - 0.65 * Math.max(0, 1 + m.cursor)));
+    if (m.phase === 2) p.golfer.setSwing(-Math.min(1, m.power) * (1 - Math.min(1, 1 + m.cursor) ** 2));
     this.preview(p, moving);
     this.hud.meter(m);
     this.hud.setPrompt('');
@@ -1050,6 +1075,7 @@ export class Game {
     p.flightT += dt;
     sim.step(dt);
     for (const e of sim.events.splice(0)) {
+      if (e.type === 'splash') this.scenery.splash?.(e.pos[0], e.pos[2], e.speed);
       if (p !== this.me && e.type !== 'splash' && e.type !== 'cup') continue;
       this.sound.play(e.type, Math.min(1, (e.speed ?? 5) / 18));
     }
