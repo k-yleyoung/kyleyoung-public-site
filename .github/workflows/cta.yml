@@ -14,13 +14,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Check browser modules
-        run: find public/golf/js public/golf/vendor -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
-      - name: Test the city, walking and driving surfaces, and the 3D renderer
-        run: node --import ./tests/golf/three-register.mjs --test tests/golf/*.test.mjs tests/golf/*.smoke.mjs
-      - name: Build and verify the game and map download
-        run: |
-          python3 tools/golf/package_map.py
-          node tools/golf/release.mjs
-          python3 tools/golf/package_map.py --check
-          node tools/golf/release.mjs --check
+      - name: Check the game, city geometry, renderer and downloadable map
+        run: sh tools/golf/check-website.sh

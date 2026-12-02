@@ -4,7 +4,7 @@
 
 ## Publish a change
 
-Edit a file under `public/golf/` on the `cta-live` branch. Commit directly, or open a pull request targeting `cta-live` and merge it when it is ready. GitHub checks the browser code and builds the release. The production host checks for passing commits every two minutes and packages the map and assets. Before publishing, it runs the candidate in isolated browsers and verifies movement between guests, reconnection, and admission from the waiting line. A failed check leaves the current game online.
+Edit a file under `public/golf/` on the `cta-live` branch. Commit directly, or open a pull request targeting `cta-live` and merge it when it is ready. GitHub checks the browser code and builds the release. The production host checks for passing commits every two minutes and packages the map and assets. During a major GitHub Actions outage it can run the same website checks on the exact commit in an isolated container. Before publishing, it runs the candidate in isolated browsers and verifies movement between guests, reconnection, and admission from the waiting line. A failed check leaves the current game online.
 
 | Change | Files |
 | --- | --- |
