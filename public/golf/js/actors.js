@@ -52,64 +52,7 @@ export function makeBall() {
   };
 }
 
-// ---------- golfer ----------
-
-/**
- * A simple right-handed golfer. The group sits on the ball; `aim` is the target heading.
- * swing: -1 top of the backswing, 0 address / impact, +1 finish.
- */
-export function makeGolfer(color) {
-  const group = new THREE.Group();
-  const body = new THREE.Group();
-  group.add(body);
-  const shirt = lambert(color);
-  const trousers = lambert(0x2b3440);
-  const skin = lambert(0xe2b08c);
-  const dark = lambert(0x1c1c1c);
-  // Body frame: +X towards the ball, +Z away from the target.
-  body.position.set(-0.78, 0, 0);
-  body.add(box(0.15, 0.86, 0.17, trousers, 0, 0.45, -0.13), box(0.15, 0.86, 0.17, trousers, 0, 0.45, 0.13));
-  body.add(box(0.26, 0.08, 0.13, dark, 0.05, 0.04, -0.13), box(0.26, 0.08, 0.13, dark, 0.05, 0.04, 0.13));
-  const torso = new THREE.Group();
-  torso.position.set(0, 0.88, 0);
-  torso.rotation.z = -0.42;
-  torso.add(box(0.24, 0.62, 0.42, shirt, 0, 0.31, 0));
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10), skin);
-  head.position.set(0.02, 0.76, 0);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.122, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lambert(0xf4f4f0));
-  cap.position.set(0.02, 0.78, 0);
-  const brim = box(0.14, 0.02, 0.17, lambert(0xf4f4f0), 0.13, 0.79, 0);
-  torso.add(head, cap, brim);
-  body.add(torso);
-  const arms = new THREE.Group();
-  arms.position.set(0.3, 1.38, 0);
-  const reach = new THREE.Vector3(0.5, -0.86, 0).normalize();
-  const armLen = 0.68;
-  const clubLen = 1.02;
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, armLen, 6), shirt);
-  arm.position.copy(reach).multiplyScalar(armLen / 2);
-  arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), reach);
-  const hands = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), skin);
-  hands.position.copy(reach).multiplyScalar(armLen);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, clubLen, 5), lambert(0xb9bcc2));
-  shaft.position.copy(reach).multiplyScalar(armLen + clubLen / 2);
-  shaft.quaternion.copy(arm.quaternion);
-  const clubHead = box(0.1, 0.045, 0.07, dark);
-  clubHead.position.copy(reach).multiplyScalar(armLen + clubLen);
-  arms.add(arm, hands, shaft, clubHead);
-  body.add(arms);
-  const plane = new THREE.Vector3(0.87, 0.49, 0).normalize();
-  return {
-    group,
-    place(pos, aim) { group.position.set(pos[0], pos[1], pos[2]); group.rotation.y = -aim; },
-    setSwing(s) {
-      const a = s < 0 ? s * 2.35 : s * 2.9;
-      arms.quaternion.setFromAxisAngle(plane, a);
-      torso.rotation.y = a * 0.28;
-    },
-    setVisible(v) { group.visible = v; },
-  };
-}
+export { makeGolfer } from './golfer.js';
 
 // ---------- cart ----------
 

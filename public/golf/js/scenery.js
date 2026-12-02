@@ -4,6 +4,7 @@ import { buildAquaticPark } from './aquatic-park.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { buildParkSurfaces } from './park-surfaces.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
+import { buildStoneBank, stoneMaterial } from './pond-banks.js';
 import { pointInPolygon } from './world.js';
 import { CUP_RADIUS } from './physics.js';
 import { makeLeafTexture, nearCrownParts, treeRandom } from './tree-foliage.js';
@@ -66,38 +67,48 @@ function shapeGeometry(poly) {
   return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
 }
 
-/** Two-metre depth samples at the water bodies, for shallows and submerged banks. */
-function waterDepthTexture(world, bodies, bounds, scenicHeightAt) {
-  const { minX, minZ, maxX, maxZ } = bounds;
-  const width = Math.ceil((maxX - minX) / 2);
-  const height = Math.ceil((maxZ - minZ) / 2);
-  const dx = (maxX - minX) / width;
-  const dz = (maxZ - minZ) / height;
+/** Two-metre samples around the water only. A border keeps filtered edges on their own tile. */
+export function waterDepthAtlas(world, bodies, bounds, scenicHeightAt) {
+  const dx = (bounds.maxX - bounds.minX) / Math.ceil((bounds.maxX - bounds.minX) / 2);
+  const dz = (bounds.maxZ - bounds.minZ) / Math.ceil((bounds.maxZ - bounds.minZ) / 2);
+  const tiles = new Map();
+  let area = 0, widest = 1;
+  for (const body of bodies) {
+    if (body.kind === 'pool' || body.level == null || !body.poly || body.poly.length < 3) continue;
+    const xs = body.poly.map(p => p[0]), zs = body.poly.map(p => p[1]);
+    const i = Math.floor((Math.min(...xs) - bounds.minX) / dx) - 1;
+    const j = Math.floor((Math.min(...zs) - bounds.minZ) / dz) - 1;
+    const w = Math.ceil((Math.max(...xs) - bounds.minX) / dx) - i + 1;
+    const h = Math.ceil((Math.max(...zs) - bounds.minZ) / dz) - j + 1;
+    tiles.set(body, { x0: bounds.minX + i * dx, z0: bounds.minZ + j * dz, w, h });
+    area += w * h;
+    widest = Math.max(widest, w);
+  }
+  const width = Math.max(widest, Math.ceil(Math.sqrt(area)));
+  let x = 0, y = 0, rowHeight = 0;
+  for (const tile of tiles.values()) {
+    if (x + tile.w > width) { y += rowHeight; rowHeight = 0; x = 0; }
+    tile.x = x; tile.y = y;
+    x += tile.w;
+    rowHeight = Math.max(rowHeight, tile.h);
+  }
+  const height = Math.max(1, y + rowHeight);
   const grid = new Uint8Array(width * height);
-  for (const { poly, level, kind } of bodies) {
-    if (kind === 'pool' || level == null || !poly || poly.length < 3) continue;
-    const xs = poly.map(([x]) => x);
-    const zs = poly.map(([, z]) => z);
-    const i0 = Math.max(0, Math.floor((Math.min(...xs) - minX) / dx));
-    const i1 = Math.min(width, Math.ceil((Math.max(...xs) - minX) / dx));
-    const j0 = Math.max(0, Math.floor((Math.min(...zs) - minZ) / dz));
-    const j1 = Math.min(height, Math.ceil((Math.max(...zs) - minZ) / dz));
-    for (let j = j0; j < j1; j++) {
-      const z = minZ + (j + 0.5) * dz;
-      for (let i = i0; i < i1; i++) {
-        const x = minX + (i + 0.5) * dx;
+  for (const [{ poly, level }, t] of tiles) {
+    for (let j = 1; j < t.h - 1; j++) {
+      const z = t.z0 + (j + 0.5) * dz;
+      for (let i = 1; i < t.w - 1; i++) {
+        const x = t.x0 + (i + 0.5) * dx;
         if (!pointInPolygon(x, z, poly)) continue;
-        const height = scenicHeightAt && !world.inBounds(x, z) ? scenicHeightAt(x, z) : world.heightAt(x, z);
-        const sample = Math.round(255 * THREE.MathUtils.clamp((level - height) / 2, 0, 1));
-        const index = j * width + i;
-        grid[index] = Math.max(grid[index], sample);
+        const ground = scenicHeightAt && !world.inBounds(x, z) ? scenicHeightAt(x, z) : world.heightAt(x, z);
+        grid[(t.y + j) * width + t.x + i] = Math.round(255 * THREE.MathUtils.clamp((level - ground) / 2, 0, 1));
       }
     }
   }
-  const depth = new THREE.DataTexture(grid, width, height, THREE.RedFormat);
-  depth.magFilter = depth.minFilter = THREE.LinearFilter;
-  depth.needsUpdate = true;
-  return depth;
+  const texture = new THREE.DataTexture(grid, width, height, THREE.RedFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return { texture, tiles, width, height, dx, dz };
 }
 
 function buildWater(world, tex, managedPools) {
@@ -106,25 +117,32 @@ function buildWater(world, tex, managedPools) {
     : [...features.water.map((poly, i) => ({ poly, level: waterLevels[i], kind: 'pond' })), ...(features.pool ?? []).map((poly) => ({ poly, level: null, kind: 'pool' }))];
   const scenicHeightAt = tex.scenic?.heightAt;
   const depthBounds = scenicHeightAt ? tex.scenic.bounds : world.bounds;
+  const atlas = waterDepthAtlas(world, list, depthBounds, scenicHeightAt);
+  const impacts = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -10, 0));
+  const wind = new THREE.Vector3(1, 0, 1.5);
+  let nextImpact = 0;
   const material = new THREE.ShaderMaterial({
     defines: tex.canopyShadows ? { CANOPY_SHADOWS: 1 } : {},
     uniforms: {
       ...tex.canopyShadows?.uniforms,
+      uWind: { value: wind }, uImpacts: { value: impacts },
       uTime: { value: 0 }, uSunDir: { value: sunDirection() }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
       uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
-      tDepth: { value: waterDepthTexture(world, list, depthBounds, scenicHeightAt) }, tShade: { value: tex.shade },
-      uDepth: { value: new THREE.Vector4(depthBounds.minX, depthBounds.minZ, depthBounds.maxX - depthBounds.minX, depthBounds.maxZ - depthBounds.minZ) },
+      tDepth: { value: atlas.texture }, tShade: { value: tex.shade },
       uDeep: { value: new THREE.Color(0x3e5750) }, uShallow: { value: new THREE.Color(0x77755a) },
       uWorld: { value: new THREE.Vector4(world.bounds.minX, world.bounds.minZ, world.bounds.maxX - world.bounds.minX, world.bounds.maxZ - world.bounds.minZ) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
-      void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }`,
+      varying vec2 vDepthUV;
+      void main() { vDepthUV = uv; vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform float uTime, uFogDensity;
       uniform vec3 uSunDir, uZenith, uHorizon, uFogColor, uDeep, uShallow;
       uniform sampler2D tDepth, tShade;
-      uniform vec4 uWorld, uDepth;
+      uniform vec4 uWorld, uImpacts[4];
+      uniform vec3 uWind;
+      varying vec2 vDepthUV;
       varying vec3 vWorld;
       ${NOISE_GLSL}
       ${SKY_GLSL}
@@ -137,18 +155,35 @@ function buildWater(world, tex, managedPools) {
         vec2 p = vWorld.xz;
         // An outline can extend onto the landscape beyond the playable terrain.
         vec2 uv = clamp((p - uWorld.xy) / uWorld.zw, vec2(0.0), vec2(1.0));
-        float depth = 2.0 * texture2D(tDepth, (p - uDepth.xy) / uDepth.zw).r;
+        float depth = 2.0 * texture2D(tDepth, vDepthUV).r;
         float shelf = smoothstep(0.08, 1.35, depth);
         float sh = min(smoothstep(0.41, 0.96, texture2D(tShade, uv).r), canopyLight(vWorld));
         float dist = distance(cameraPosition, vWorld);
         // Wind drives longer ripples, with cross-ripples fading away before they can alias.
-        float bend = vnoise(p * 0.19 + vec2(-0.11, 0.045) * uTime);
-        float chop = vnoise(p * 0.53 + vec2(0.04, -0.15) * uTime);
-        float a = wave(dot(p, vec2(1.80, 0.81)) - 1.45 * uTime + 7.4 * bend + 3.2 * chop);
-        float b = wave(dot(p, vec2(-1.63, 2.73)) - 2.25 * uTime + 6.2 * chop);
-        float fine = wave(dot(p, vec2(7.35, 4.21)) - 3.27 * uTime - 6.3 * bend);
-        vec2 slope = vec2(0.020, 0.011) * a + vec2(-0.015, 0.021) * b + vec2(0.012, 0.008) * fine;
-        slope *= mix(0.50, 1.0, shelf) * (0.66 + 0.56 * bend);
+        vec2 along = uWind.xy, across = vec2(-along.y, along.x);
+        vec2 wp = vec2(dot(p, along), dot(p, across));
+        float breeze = smoothstep(0.0, 6.0, uWind.z);
+        float tick = uTime * mix(0.42, 1.30, breeze);
+        float bend = vnoise(wp * 0.19 + vec2(-0.11, 0.045) * tick);
+        float chop = vnoise(wp * 0.53 + vec2(0.04, -0.15) * tick);
+        float a = wave(dot(wp, vec2(1.94, 0.34)) - 1.45 * tick + 7.4 * bend + 3.2 * chop);
+        float b = wave(dot(wp, vec2(1.63, 2.73)) - 2.25 * tick + 6.2 * chop);
+        float fine = wave(dot(wp, vec2(7.35, 4.21)) - 3.27 * tick - 6.3 * bend);
+        vec2 slope = along * (0.024*a + 0.014*b + 0.012*fine) + across * (0.005*a + 0.021*b + 0.008*fine);
+        slope *= mix(0.24, 1.38, breeze) * mix(0.50, 1.0, shelf) * (0.66 + 0.56 * bend);
+        float foam = 0.0;
+        for (int i = 0; i < 4; i++) {
+          float age = uTime - uImpacts[i].z;
+          if (age < 0.0 || age > 1.65) continue;
+          vec2 offset = p - uImpacts[i].xy;
+          float radius = length(offset);
+          if (radius > 4.0) continue;
+          float delta = radius - age * 2.0;
+          float fade = uImpacts[i].w * (1.0 - smoothstep(0.10, 1.65, age));
+          float rings = exp(-7.0 * delta * delta) * sin(17.0 * delta);
+          slope += offset / max(radius, 0.025) * (0.17 * fade * rings);
+          foam += fade * exp(-24.0 * delta * delta) * (0.35 + 0.65 * rings * rings);
+        }
         vec3 N = normalize(vec3(slope.x, 1.0, slope.y));
         vec3 V = normalize(cameraPosition - vWorld);
         float fres = 0.034 + 0.86 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
@@ -160,6 +195,7 @@ function buildWater(world, tex, managedPools) {
         vec3 bed = mix(uShallow * (0.88 + 0.24 * bend), uDeep, shelf);
         vec3 col = mix(bed * (0.62 + 0.38 * sh), sky * (0.62 + 0.38 * sh), fres);
         col += vec3(1.0, 0.95, 0.82) * pow(max(dot(R, uSunDir), 0.0), 170.0) * 0.8 * sh;
+        col = mix(col, vec3(0.75, 0.82, 0.79), min(0.74, foam));
         col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
         float opacity = mix(0.22, 0.96, smoothstep(0.03, 0.67, depth));
         gl_FragColor = vec4(col, max(opacity, fres * smoothstep(0.03, 0.32, depth)));
@@ -173,6 +209,14 @@ function buildWater(world, tex, managedPools) {
   const poolMat = new THREE.MeshLambertMaterial({ color: 0x9fdcf0, transparent: true, opacity: 0.55, depthWrite: false });
   const floorMat = new THREE.MeshLambertMaterial({ color: 0x6ec3e0 });
   const deckMat = new THREE.MeshLambertMaterial({ color: 0xd8d4ca });
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x8fd0e6, side: THREE.DoubleSide });
+  const bankMat = stoneMaterial(tex.pavementGrain);
+  for (const { water, widths } of world.course.stoneBanks ?? []) {
+    const ring = features.water[water];
+    if (ring && widths.length === ring.length) {
+      group.add(buildStoneBank(world, ring, widths, bankMat));
+    }
+  }
   for (const w of list) {
     if (!w.poly || w.poly.length < 3 || managedPools.has(w)) continue;
     if (w.kind === 'pool') {
@@ -204,17 +248,37 @@ function buildWater(world, tex, managedPools) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.Float32BufferAttribute(walls, 3));
       wg.computeVertexNormals();
-      const wall = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x8fd0e6, side: THREE.DoubleSide }));
+      const wall = new THREE.Mesh(wg, wallMat);
       group.add(bed, wall, surface, deckMesh);
       continue;
     }
     if (w.level == null) continue;
-    const mesh = new THREE.Mesh(shapeGeometry(w.poly), material);
+    const geometry = shapeGeometry(w.poly);
+    const { position, uv } = geometry.attributes;
+    const tile = atlas.tiles.get(w);
+    for (let i = 0; i < position.count; i++) {
+      uv.setXY(i, (tile.x + (position.getX(i) - tile.x0) / atlas.dx) / atlas.width,
+        (tile.y + (position.getZ(i) - tile.z0) / atlas.dz) / atlas.height);
+    }
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.position.y = w.level;
     mesh.renderOrder = 2;
     group.add(mesh);
   }
-  return { group, material };
+  function setWind([x, z]) {
+    const speed = Math.hypot(x, z);
+    if (speed > 0.02) wind.set(x / speed, z / speed, speed);
+    else wind.z = 0;
+  }
+  function splash(x, z, speed) {
+    impacts[nextImpact].set(x, z, material.uniforms.uTime.value, THREE.MathUtils.clamp(speed / 16, 0.35, 1));
+    nextImpact = (nextImpact + 1) % impacts.length;
+  }
+  function dispose() {
+    atlas.texture.dispose();
+    for (const m of [material, poolMat, floorMat, deckMat, wallMat, bankMat]) m.dispose();
+  }
+  return { group, material, setWind, splash, dispose };
 }
 
 // ---------- trees ----------
@@ -878,5 +942,6 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
     trees?.update(camera, time);
     furniture.update(time);
   }
-  return { group, update, setPins: furniture.setPins, setWind: furniture.setWind, disposeFurniture: furniture.dispose, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };
+  function setWind(wind) { furniture.setWind(wind); water.setWind(wind); }
+  return { group, update, setPins: furniture.setPins, setWind, splash: water.splash, disposeFurniture: furniture.dispose, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };
 }

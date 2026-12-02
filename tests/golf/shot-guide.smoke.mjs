@@ -74,3 +74,66 @@ test('both second-hole tees suggest a playable opening through the surveyed tree
     assert.ok(Math.hypot(sim.pos[0] - pin[0], sim.pos[2] - pin[1]) < distance / 3);
   }
 });
+
+test('every club reaches the ball at impact and the putter stays low through the stroke', async () => {
+  const { makeGolfer } = await import('../../public/golf/js/actors.js');
+  const { Vector3 } = await import('three');
+  const golfer = makeGolfer(0x8f4553);
+  const travel = {};
+  for (const [id, kind] of [['DR', 'wood'], ['PW', 'iron'], ['PT', 'putter']]) {
+    golfer.setClub(id);
+    golfer.setSwing(0);
+    golfer.group.updateMatrixWorld(true);
+    const club = golfer.group.getObjectByName(kind);
+    assert.deepEqual(club.parent.children.filter(c => c.visible), [club]);
+    const vertices = club.geometry.attributes.position;
+    const point = new Vector3(), contact = new Vector3();
+    let distance = Infinity;
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i).applyMatrix4(club.matrixWorld);
+      const d = Math.hypot(point.x, point.y - 0.02135, point.z);
+      if (d < distance) { distance = d; contact.fromBufferAttribute(vertices, i); }
+    }
+    assert.ok(distance < 0.065, kind + ' face meets the ball');
+    golfer.setSwing(-1);
+    golfer.group.updateMatrixWorld(true);
+    const top = contact.clone().applyMatrix4(club.matrixWorld);
+    assert.ok(top.z > 0.2, kind + ' moves behind the ball');
+    golfer.setSwing(1);
+    golfer.group.updateMatrixWorld(true);
+    const finish = contact.clone().applyMatrix4(club.matrixWorld);
+    assert.ok(finish.z < -0.15, kind + ' follows the target line');
+    travel[kind] = top.distanceTo(finish);
+    if (kind === 'putter') assert.ok(top.y < 0.16 && finish.y < 0.16);
+  }
+  assert.ok(travel.putter < travel.wood * 0.65);
+});
+
+test('a remote putt selects the transmitted club and launches from the contact pose', async () => {
+  const { makeGolfer } = await import('../../public/golf/js/actors.js');
+  const { CLUBS } = await import('../../public/golf/js/clubs.js');
+  const game = await courseGame();
+  const [x, z] = game.world.course.holes[0].pins[0];
+  const h = game.world.heightAt(x, z);
+  const golfer = makeGolfer(0xffffff);
+  const p = { id: 'peer', ballPos: [x + 2, h, z - 3], golfer, ball: { clearTrail() {} }, club: 0 };
+  const poses = [];
+  const swing = golfer.setSwing;
+  golfer.setSwing = value => { poses.push(value); swing(value); };
+  game.players = new Map([[p.id, p]]);
+  game.session = { me: 'local' };
+  game.round = { holeIndex: 0, list: [{ pin: [x, z] }] };
+  const club = CLUBS.findIndex(c => c.id === 'PT');
+  const message = { from: p.id, club, launch: { pos: [x, h + 0.02135, z], vel: [0, 0, -1.6], spin: [0, 0, 0] } };
+  game.onRemoteShot(message);
+  assert.equal(p.mode, 'flight');
+  assert.deepEqual(p.ballPos, [x, h, z]);
+  assert.deepEqual(golfer.group.position.toArray(), p.ballPos);
+  assert.equal(p.club, club);
+  assert.ok(golfer.group.getObjectByName('putter').visible);
+  assert.deepEqual(poses, [0]);
+  assert.equal(p.swingT, 0);
+  assert.ok(p.swing > 0 && p.swing < 0.5);
+  game.onRemoteShot({ ...message, club: 900 });
+  assert.equal(p.club, club);
+});
