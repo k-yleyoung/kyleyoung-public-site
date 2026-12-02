@@ -122,6 +122,8 @@ export class NetHud {
     this.el = h('div', { class: 'nh' }, this.button, this.panel, this.card);
     root.append(this.el);
     net.onChange(() => this.render());
+    roam.on('golf-start', () => this.renderButton());
+    roam.on('golf-end', () => this.renderButton());
     addEventListener('keydown', (e) => {
       if (this.link.status !== 'online' || e.code !== 'KeyO' || e.repeat || e.target instanceof HTMLInputElement || this.roam.player.mode === 'golf') return;
       this.toggle();

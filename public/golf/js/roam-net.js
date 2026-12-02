@@ -169,12 +169,12 @@ export class InviteFlow {
       return { show: 'prompt' };
     }
     if (msg.k === 'inv-re' && s.kind === 'out' && s.id === msg.id && s.to === from) {
-      if (msg.ok === true) {
+      if (msg.ok === true && (msg.courseId ?? COUNTRY_CLUB) === (s.courseId ?? COUNTRY_CLUB)) {
         this.state = { kind: 'playing', id: s.id, with: from, holes: s.holes, ...courseOption(s.courseId), host: true };
         return { start: true };
       }
       this.state = { kind: 'idle' };
-      return { declined: true };
+      return msg.ok === true ? { declined: true, reply: { k: 'inv-x', to: from, id: s.id } } : { declined: true };
     }
     if (msg.k === 'inv-x' && (s.kind === 'in' || s.kind === 'accepted') && s.id === msg.id && s.from === from) {
       this.state = { kind: 'idle' };
@@ -188,7 +188,7 @@ export class InviteFlow {
     const s = this.state;
     if (s.kind !== 'in') return null;
     this.state = { ...s, kind: 'accepted', until: now + this.timeout };
-    return { k: 'inv-re', to: s.from, id: s.id, ok: true };
+    return { k: 'inv-re', to: s.from, id: s.id, ok: true, ...courseOption(s.courseId) };
   }
 
   /** Decline the open invitation; returns the reply to send, or null. */

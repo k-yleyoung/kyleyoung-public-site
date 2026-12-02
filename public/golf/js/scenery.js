@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildAquaticPark } from './aquatic-park.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
+import { COUNTRY_CLUB } from './golf-courses.js';
 import { buildParkSurfaces } from './park-surfaces.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { buildStoneBank, stoneMaterial } from './pond-banks.js';
@@ -809,7 +810,7 @@ function buildBuildings(world, aerialImage) {
 
 function buildCourseFurniture(world) {
   const group = new THREE.Group();
-  const courses = [{ id: 'country-club', holes: world.course.holes }, ...(world.course.golfCourses ?? [])];
+  const courses = [{ id: COUNTRY_CLUB, holes: world.course.holes }, ...(world.course.golfCourses ?? [])];
   const pole = new THREE.CylinderGeometry(0.011, 0.012, 2.2, 8, 6).translate(0, 1.1, 0).toNonIndexed();
   const poleColors = [];
   const staff = [new THREE.Color(0x414039), new THREE.Color(0xebe9de)];
@@ -858,7 +859,7 @@ function buildCourseFurniture(world) {
   const markers = [[], [], []];
   for (const course of courses) for (const hole of course.holes) {
     for (const tee of hole.tees) {
-      const next = tee.path[1];
+      const next = (tee.path ?? hole.path)[1];
       const dx = next[0] - tee.pos[0];
       const dz = next[1] - tee.pos[1];
       const l = Math.hypot(dx, dz) || 1;
@@ -880,7 +881,7 @@ function buildCourseFurniture(world) {
     group.add(im);
   });
   const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3();
-  function setPins(loop, courseId = 'country-club') {
+  function setPins(loop, courseId = COUNTRY_CLUB) {
     for (const f of flags) {
       const index = f.courseId === courseId ? loop - 1 : 0;
       const p = f.hole.pins[index] ?? f.hole.pins[0];

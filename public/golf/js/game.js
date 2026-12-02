@@ -112,7 +112,7 @@ export class Game {
     hud.on('card', () => this.openScorecard());
     hud.on('closeCard', () => hud.closeOverlay());
     hud.on('nextHole', () => this.requestNextHole());
-    hud.on('again', () => this.leave());
+    hud.on('again', () => this.leave(true));
     hud.on('setting', ({ key, value }) => {
       if (key === 'quality') { const u = new URL(location.href); u.searchParams.set('q', value); location.href = u.href; return; }
       this.settings[key] = value;
@@ -204,8 +204,9 @@ export class Game {
       players: s.players.map((p) => ({ ...p, me: p.id === s.me, host: p.id === s.host })) });
   }
 
-  leave() {
-    this.lastSpot = this.whereAmI();
+  leave(backToClubhouse = false) {
+    const start = backToClubhouse && this.courseId !== COUNTRY_CLUB ? this.world.course.start : null;
+    this.lastSpot = start ? [...start, headingTo(start, this.round.list[0].tee)] : this.whereAmI();
     this.session?.leave?.();
     this.endRound();
     if (!this.embedded) {
@@ -853,7 +854,9 @@ export class Game {
       const done = scores.reduce((s, v, i) => (v == null ? s : { strokes: s.strokes + v, par: s.par + r.list[i].par }), { strokes: 0, par: 0 });
       return { name: x.name, color: p?.color ?? '#888', scores, total: done.strokes || t.strokes, toPar: done.strokes ? done.strokes - done.par : t.toPar };
     });
-    this.hud.showCard({ holes: r.list.map((x) => ({ n: x.n, par: x.par })), rows }, opts);
+    this.hud.showCard({ holes: r.list.map((x) => ({ n: x.n, par: x.par })), rows }, {
+      ...opts, courseName: this.world.course.name,
+    });
   }
 
   refreshPlayers() {
@@ -937,8 +940,8 @@ export class Game {
   onRemoteShot(m) {
     const p = this.players.get(m.from);
     const launch = cleanLaunch(m.launch);
-    if (!p || p === this.me || !launch || !this.world.inBounds(launch.pos[0], launch.pos[2])) return;
-    const current = this.round?.current[p.id];
+    if (!p || p === this.me || p.mode === 'flight' || !launch || !this.world.inBounds(launch.pos[0], launch.pos[2])) return;
+    const current = this.round?.current?.[p.id];
     if (!current || current.holed || current.pickedUp || (m.hole != null && m.hole !== this.round.holeIndex)
       || (m.stroke != null && m.stroke !== current.strokes)) return;
     const [x, , z] = launch.pos;

@@ -122,7 +122,7 @@ test('a remote putt selects the transmitted club and launches from the contact p
   golfer.setSwing = value => { poses.push(value); swing(value); };
   game.players = new Map([[p.id, p]]);
   game.session = { me: 'local' };
-  game.round = { holeIndex: 0, list: [{ pin: [x, z] }] };
+  game.round = { holeIndex: 0, list: [{ pin: [x, z] }], current: { [p.id]: { strokes: 0 } } };
   const club = CLUBS.findIndex(c => c.id === 'PT');
   const message = { from: p.id, club, launch: { pos: [x, h + 0.02135, z], vel: [0, 0, -1.6], spin: [0, 0, 0] } };
   game.onRemoteShot(message);

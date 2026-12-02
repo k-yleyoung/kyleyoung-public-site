@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Vector3 } from 'three';
-import { buildCanopyShadows } from '../../public/golf/js/canopy-shadows.js';
+import './three-register.mjs';
+
+const { Vector3 } = await import('three');
+const { buildCanopyShadows } = await import('../../public/golf/js/canopy-shadows.js');
 
 const world = {
   bounds: { minX: -32, maxX: 32, minZ: -32, maxZ: 32 },

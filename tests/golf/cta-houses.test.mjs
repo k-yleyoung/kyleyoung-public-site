@@ -203,6 +203,47 @@ test('a fitted picture window keeps its wide center pane and side sashes', () =>
   assert.deepEqual(colours, Array.from({ length: 4 }, () => [1, 0]));
 });
 
+test('paired double-hung windows keep both fitted sash directions and their casing colour', () => {
+  const b = building(18, 12, { porch: 'none' });
+  b.fit = { features: [{ kind: 'window', face: 'front', u: 0.5, w: 2.4, y: 0.9, h: 1.35,
+    layout: 'double-vertical', style: 'double-hung', frame: '#395573', projectingCasing: true }] };
+  const buf = new GeoBuffer();
+  assert.deepEqual(buildBuilding(buf, b, { ground: flatGround, lod: 'near' }).warnings, []);
+  const glass = verticesFor(buf, MAT.GLASS).filter(([, , z]) => z > 12 && z < 12.03);
+  assert.equal(glass.length, 4);
+  const centreX = (Math.min(...glass.map(([x]) => x)) + Math.max(...glass.map(([x]) => x))) / 2;
+  const centreY = (Math.min(...glass.map(([, y]) => y)) + Math.max(...glass.map(([, y]) => y))) / 2;
+  const sash = [], casing = [];
+  for (let i = 0; i < buf.mat.length; i++) {
+    if (buf.mat[i] !== MAT.PLAIN) continue;
+    const point = buf.pos.slice(i * 3, i * 3 + 3);
+    const colour = buf.col.slice(i * 3, i * 3 + 3);
+    if (Math.abs(point[2] - (glass[0][2] + 0.016)) < 1e-6) sash.push({ point, colour });
+    if (Math.abs(point[2] - (glass[0][2] + 0.034)) < 1e-6) casing.push(colour);
+  }
+  assert.equal(sash.length, 8);
+  assert.ok(sash.some(({ point: [x, y] }) => Math.abs(x - centreX) < 0.03 && Math.abs(y - centreY) > 0.5));
+  assert.ok(sash.some(({ point: [x, y] }) => Math.abs(x - centreX) > 1.0 && Math.abs(y - centreY) < 0.03));
+  assert.ok(sash.every(({ colour }) => casing.some(c => c.every((v, i) => v === colour[i]))));
+});
+
+test('fitted arched glass has one continuous opening below its projecting casing', () => {
+  const b = building(18, 12, { porch: 'none' });
+  b.fit = { features: [{ kind: 'window', face: 'front', u: 0.5, w: 1.0, y: 0.8, h: 1.1,
+    style: 'arched', projectingCasing: true }] };
+  const buf = new GeoBuffer();
+  assert.deepEqual(buildBuilding(buf, b, { ground: flatGround, lod: 'near' }).warnings, []);
+  const glazing = buf.mat.flatMap((material, i) => material === MAT.GLASS && buf.pos[i * 3 + 2] > 12
+    ? [{ p: buf.pos.slice(i * 3, i * 3 + 3), uv: buf.uv.slice(i * 2, i * 2 + 2) }] : []);
+  assert.ok(glazing.length > 7);
+  assert.equal(new Set(glazing.map(({ p }) => p.join(','))).size, glazing.length);
+  const head = glazing.reduce((a, b) => (a.p[1] > b.p[1] ? a : b));
+  near(head.uv[0], 0.5);
+  near(head.uv[1], 1);
+  assert.ok(glazing.some(({ uv: [, v] }) => v > 0 && v < 1));
+  assert.ok(verticesFor(buf, MAT.PLAIN).some(([, y, z]) => y > head.p[1] && z > head.p[2] + 0.03));
+});
+
 test('a surveyed canopy keeps its lighter roof colour in both meshes', () => {
   const b = building(16, 12, { roofColour: '#505050', porch: 'none', details: [] });
   b.roofParts = [

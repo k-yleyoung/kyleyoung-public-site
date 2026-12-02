@@ -84,7 +84,8 @@ export function pavementStations(spec, minWidth) {
   const { path, widths } = spec;
   if (!Array.isArray(path) || path.length < 2 || path.length > 12 || !Array.isArray(widths) || widths.length !== path.length) return [];
   if (path.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) return [];
-  if (widths.some(width => !Number.isFinite(width) || width < minWidth || width > 12)) return [];
+  // A shared garage apron can span two full-width bays.
+  if (widths.some(width => !Number.isFinite(width) || width < minWidth || width > 14)) return [];
   const segments = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1]));
   if (segments.some(length => length < 0.18) || segments.reduce((sum, length) => sum + length, 0) > 64) return [];
 

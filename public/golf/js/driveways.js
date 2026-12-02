@@ -9,6 +9,7 @@ const COLORS = Object.fromEntries(Object.entries({
   concrete: 0xbdb7aa, asphalt: 0x6d6c65, gravel: 0xa49a84, paved: 0xa9a498,
 }).map(([material, color]) => [material, new THREE.Color(color).toArray()]));
 const SURFACE_LIFT = 0.038;
+const BRICK_EDGE_WIDTH = 0.17;
 const BRICK_EDGE = new THREE.Color(0x9c6457).toArray();
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -89,6 +90,7 @@ export function planMeasuredDriveways(world, keyOf, streetItems) {
     for (const [type, spec, minWidth] of buildingPavements(building)) {
       const stations = pavementStations(spec, minWidth);
       if (stations.length < 2) continue;
+      const joints = type === 'driveway' && spec.material === 'concrete' ? spec.joints : null;
       for (let i = 1; i < stations.length; i++) {
         const a = stations[i - 1];
         const b = stations[i];
@@ -98,12 +100,14 @@ export function planMeasuredDriveways(world, keyOf, streetItems) {
         const key = keyOf(x, z);
         if (key == null) continue;
         if (type === 'driveway') {
-          if (i === 1) entrances.push({ x: a.x, z: a.z, radius: a.width / 2 + 0.10, dx: a.nz, dz: -a.nx });
+          if (i === 1 && spec.streetEntrance !== false) {
+            entrances.push({ x: a.x, z: a.z, radius: a.width / 2 + 0.10, dx: a.nz, dz: -a.nx });
+          }
           if (spec.through === true && i === stations.length - 1) {
             entrances.push({ x: b.x, z: b.z, radius: b.width / 2 + 0.10, dx: -b.nz, dz: b.nx });
           }
         }
-        surfaces.push([key, { type, a, b, material: spec.material, brickEdge: spec.brickEdge, id: building.id }]);
+        surfaces.push([key, { type, a, b, material: spec.material, brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}) }]);
       }
     }
   }
@@ -126,8 +130,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems) {
   }
 }
 
-export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge }) {
-  const atHeight = ([x, z]) => [x, world.heightAt(x, z) + SURFACE_LIFT, z];
+export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints }) {
+  const atHeight = ([x, z], lift = SURFACE_LIFT) => [x, world.heightAt(x, z) + lift, z];
   const color = COLORS[material];
   const finish = material === 'concrete' ? (type === 'entry-walk' ? MAT.WALK_SLAB : MAT.DRIVE_SLAB)
     : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.PAVED;
@@ -137,15 +141,40 @@ export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEd
   for (let i = 0; i < crossSteps; i++) {
     const left = i / crossSteps - 0.5;
     const right = (i + 1) / crossSteps - 0.5;
-    const points = [offset(a, left), offset(a, right), offset(b, right), offset(b, left)].map(atHeight);
+    const points = [offset(a, left), offset(a, right), offset(b, right), offset(b, left)].map(p => atHeight(p));
     const uv = [[2 * left, a.along], [2 * right, a.along], [2 * right, b.along], [2 * left, b.along]];
     buf.face(points, color, finish, uv);
   }
   if (brickEdge === 'left' || brickEdge === 'right') {
-    const edge = brickEdge === 'left' ? -0.5 : 0.5;
-    const curb = p => offset(p, edge + Math.sign(edge) * 0.17 / p.width);
-    const span = [offset(a, edge), curb(a), curb(b), offset(b, edge)];
-    const uv = [[a.along, 0], [a.along, 0.17], [b.along, 0.17], [b.along, 0]];
-    buf.face(span.map(atHeight), BRICK_EDGE, MAT.BRICK, uv);
+    const side = brickEdge === 'left' ? -1 : 1;
+    const edge = side / 2;
+    const outside = station => edge + side * BRICK_EDGE_WIDTH / station.width;
+    const span = [offset(a, edge), offset(a, outside(a)), offset(b, outside(b)), offset(b, edge)];
+    const uv = [[a.along, 0], [a.along, BRICK_EDGE_WIDTH], [b.along, BRICK_EDGE_WIDTH], [b.along, 0]];
+    buf.face((side < 0 ? span.reverse() : span).map(p => atHeight(p)), BRICK_EDGE, MAT.BRICK, side < 0 ? uv.reverse() : uv);
+  }
+  if (!joints) return;
+  const jointColor = color.map(c => c * 0.70);
+  const joint = points => buf.face(points.map(p => atHeight(p, SURFACE_LIFT + 0.009)), jointColor, MAT.PLAIN);
+  const half = 0.021;
+  if (joints.longitudinal === true) {
+    joint([offset(a, -half / a.width), offset(a, half / a.width),
+      offset(b, half / b.width), offset(b, -half / b.width)]);
+  }
+  const section = b.along - a.along;
+  const pointAt = (s, across) => {
+    const [ax, az] = offset(a, across);
+    const [bx, bz] = offset(b, across);
+    return [lerp(ax, bx, s), lerp(az, bz, s)];
+  };
+  for (const distance of Array.isArray(joints.transverse) ? joints.transverse : []) {
+    if (!Number.isFinite(distance) || distance + half <= a.along || distance - half >= b.along) continue;
+    const start = Math.max(0, (distance - half - a.along) / section);
+    const end = Math.min(1, (distance + half - a.along) / section);
+    for (let i = 0; i < crossSteps; i++) {
+      const left = i / crossSteps - 0.5;
+      const right = (i + 1) / crossSteps - 0.5;
+      joint([pointAt(start, left), pointAt(start, right), pointAt(end, right), pointAt(end, left)]);
+    }
   }
 }

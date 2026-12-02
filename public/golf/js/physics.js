@@ -4,7 +4,7 @@
 // Frame: metres, X east, Y up, Z south. Velocities in m/s, spin is the angular velocity
 // vector in rad/s (backspin on a ball flying north is +X).
 import { SURFACE } from './config.js';
-import { pointInPolygon } from './world.js';
+import { pointInBuilding, pointInPolygon } from './world.js';
 
 /** Regulation ball: radius in metres, mass in kilograms. */
 export const BALL = Object.freeze({ radius: 0.02135, mass: 0.04593 });
@@ -131,7 +131,7 @@ function buildIndex(world) {
       base = Math.min(base, world.heightAt(x, z));
     }
     const top = base + (bld.ridge ?? bld.height ?? 4);
-    b.list.push({ poly, minX, maxX, minZ, maxZ, top, cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2 });
+    b.list.push({ poly, courtyards: bld.courtyards, minX, maxX, minZ, maxZ, top, cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2 });
     addToCells(b.cells, BUILDING_CELL, minX, minZ, maxX, maxZ, b.list.length - 1);
   }
   return { t, b };
@@ -446,9 +446,9 @@ export class BallSim {
     for (const i of ids) {
       const bl = b.list[i];
       if (p[0] < bl.minX || p[0] > bl.maxX || p[2] < bl.minZ || p[2] > bl.maxZ) continue;
-      if (p[1] - R > bl.top || !pointInPolygon(p[0], p[2], bl.poly)) continue;
+      if (p[1] - R > bl.top || !pointInBuilding(p[0], p[2], bl)) continue;
       const speed = len(this.vel);
-      if (pointInPolygon(prev[0], prev[2], bl.poly)) {
+      if (pointInBuilding(prev[0], prev[2], bl)) {
         // Came down onto the roof: a hard bounce; a ball that settles rolls off the eaves.
         p[1] = bl.top + R;
         if (this.state === 'roll') this.state = 'flight';
@@ -463,7 +463,8 @@ export class BallSim {
         return true;
       }
       // Crossed a wall: reflect off the nearest edge.
-      const [nx, nz] = wallNormal(bl.poly, prev[0], prev[2]);
+      const courtyard = bl.courtyards?.find(ring => pointInPolygon(prev[0], prev[2], ring));
+      const [nx, nz] = wallNormal(courtyard ?? bl.poly, prev[0], prev[2], courtyard ? -1 : 1);
       const v = this.vel;
       const vn = v[0] * nx + v[2] * nz;
       if (vn < 0) {
@@ -598,7 +599,7 @@ export class BallSim {
 }
 
 /** Outward horizontal unit normal of the polygon edge nearest to (x, z). */
-function wallNormal(poly, x, z) {
+function wallNormal(poly, x, z, side = 1) {
   let best = Infinity;
   let out = [0, 1];
   let cx = 0;
@@ -620,7 +621,7 @@ function wallNormal(poly, x, z) {
       let nz = -ex / l;
       // Point away from the footprint's centre.
       if (nx * (ax - cx) + nz * (az - cz) < 0) { nx = -nx; nz = -nz; }
-      out = [nx, nz];
+      out = [side * nx, side * nz];
     }
   }
   return out;

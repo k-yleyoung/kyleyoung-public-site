@@ -315,7 +315,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); }
     bt.far = null;
     if (buf.idx.length) {
-      if (!bt.material) { bt.material = buildingMaterial(tex.canopyShadows); bt.material.uniforms.uHide.value = bt.hide; }
+      if (!bt.material) { bt.material = buildingMaterial(null, tex.canopyShadows); bt.material.uniforms.uHide.value = bt.hide; }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);

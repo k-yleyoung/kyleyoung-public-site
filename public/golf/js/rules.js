@@ -96,7 +96,7 @@ export function recordStroke(round, playerId, { result, rest, waterEntry, from }
   } else if (result === 'water') {
     penalty = 1;
     const entry = waterEntry ?? (rest ? xz(rest) : from);
-    cur.lie = world ? dropFor(world, { waterEntry: entry, pin: hole.pin }) : [entry[0], entry[1]];
+    cur.lie = world ? dropFor(world, { waterEntry: entry, pin: hole.pin, from: from && xz(from) }) : [entry[0], entry[1]];
   } else if (result === 'ob') {
     penalty = 1;
     cur.lie = xz(from);
@@ -130,10 +130,10 @@ function dropOk(world, x, z) {
  * crossed into the hazard, no nearer the pin, on dry ground inside the property that is not
  * WATER, BUILDING, GREEN or SAND. Searches outwards in rings of 0.5 m up to 80 m.
  * @param {import('./world.js').World} world
- * @param {{waterEntry: number[], pin: number[]}} where [x, z] each
+ * @param {{waterEntry: number[], pin: number[], from?: number[]}} where [x, z] each, with `from` as the replay lie if there is no drop
  * @returns {number[]} [x, z]
  */
-export function dropFor(world, { waterEntry, pin }) {
+export function dropFor(world, { waterEntry, pin, from }) {
   const [ex, ez] = waterEntry;
   const limit = Math.hypot(ex - pin[0], ez - pin[1]) - 1e-6;
   if (dropOk(world, ex, ez)) return [ex, ez];
@@ -152,7 +152,7 @@ export function dropFor(world, { waterEntry, pin }) {
     }
     if (best) return [Math.round(best[0] * 100) / 100, Math.round(best[1] * 100) / 100];
   }
-  return [ex, ez];
+  return from ? [...from] : [ex, ez];
 }
 
 const done = (c) => c.holed || c.pickedUp;

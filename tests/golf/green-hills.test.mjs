@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
-import { SURFACE } from '../../public/golf/js/config.js';
+import { isBlocked, nearestPath, routeTo } from '../../public/golf/js/cartmodel.js';
+import { SURFACE, YARD } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
+import { golfWorld, GREEN_HILLS_COURSE } from '../../public/golf/js/golf-courses.js';
+import { simulateShot } from '../../public/golf/js/physics.js';
+import { advanceHole, holeList, newRound, recordStroke, totals } from '../../public/golf/js/rules.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
@@ -48,6 +52,61 @@ test('the new course uses mapped greens, a lake basin, and solid residential foo
   assert.ok(house);
   const roof = house.roofParts[0];
   assert.ok(roof.datum + roof.ridge > east.heightAt(...roof.c) + 1);
+});
+
+test('Green Hills has an independent par-72 White tee routing and reachable lies', () => {
+  const world = golfWorld(east, GREEN_HILLS_COURSE);
+  const holes = holeList(world.course, 18);
+  assert.equal(world.course.teeLabel, 'White');
+  assert.deepEqual(holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.equal(new Set(holes.map((h) => h.pin.join(','))).size, 18);
+  assert.equal(holes.reduce((n, h) => n + h.par, 0), 72);
+  assert.equal(holes.reduce((n, h) => n + h.yards, 0), 5241);
+  assert.deepEqual(holeList(world.course, 3), holes.slice(0, 3));
+  assert.deepEqual(holeList(world.course, 9), holes.slice(0, 9));
+  assert.deepEqual(holeList(east.course, 18), holeList(west.course, 18));
+  assert.equal(world.buildingAt(...world.course.start), null);
+  assert.equal(world.waterAt(...world.course.start), null);
+  let cart = nearestPath(world, holes[0].tee);
+  assert.ok(cart && !isBlocked(world, ...cart));
+  const reach = (point, label) => {
+    cart = routeTo(world, cart, point).at(-1);
+    assert.ok(Math.hypot(cart[0] - point[0], cart[1] - point[1]) < 28, label);
+  };
+  for (const { n, tee, pin, path, yards } of holes) {
+    assert.equal(world.surfaceAt(...tee), SURFACE.TEE, `tee ${n}`);
+    assert.equal(world.surfaceAt(...pin), SURFACE.GREEN, `green ${n}`);
+    assert.ok(world.normalAt(...tee)[1] > 0.994, `tee ${n} has a usable stance`);
+    assert.ok(path.every((p) => world.inProperty(...p)));
+    const length = path.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - path[i][0], z - path[i][1]), 0);
+    assert.ok(Math.abs(length / (yards * YARD) - 1) < 0.12, `hole ${n} matches its playing distance`);
+    reach(tee, `cart reaches tee ${n}`);
+    reach(pin, `cart reaches green ${n}`);
+  }
+});
+
+test('Green Hills scores all eighteen holes and applies its own water and out-of-bounds penalties', () => {
+  const world = golfWorld(east, GREEN_HILLS_COURSE);
+  const round = newRound({ course: world.course, holes: 18, players: [{ id: 'p1', name: 'Golfer' }] });
+  const from = round.list[0].tee;
+  assert.ok(world.inProperty(...from) && !east.inProperty(...from));
+  const settleAt = ([x, z]) => simulateShot(world, {}, { pos: [x, world.heightAt(x, z) + 3, z], vel: [0, 0, 0] });
+  const water = settleAt([930, -160]);
+  assert.equal(water.result, 'water');
+  const drop = recordStroke(round, 'p1', { ...water, from }, world);
+  assert.equal(drop.penalty, 1);
+  assert.ok(world.inProperty(...drop.lie) && !world.waterAt(...drop.lie));
+  const out = settleAt([1320, -560]);
+  assert.equal(out.result, 'ob');
+  assert.deepEqual(recordStroke(round, 'p1', { ...out, from }, world).lie, from);
+  for (const hole of round.list) {
+    assert.equal(round.holeIndex, hole.index);
+    recordStroke(round, 'p1', { result: 'holed', rest: hole.pin, from: hole.tee }, world);
+    advanceHole(round);
+  }
+  assert.equal(round.finished, true);
+  assert.equal(totals(round, 'p1').thru, 18);
+  assert.equal(totals(round, 'p1').strokes, 22);
 });
 
 test('Lakeview paving, driveway geometry and later homes load from the east survey', () => {

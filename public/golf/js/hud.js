@@ -280,7 +280,7 @@ export class Hud {
   }
 
   /** @param table {holes: [{n, par}], rows: [{name, color, scores: (number|null)[], total, toPar}]} */
-  showCard(table, { title = 'Scorecard', action } = {}) {
+  showCard(table, { title = 'Scorecard', action, courseName = 'Chillicothe Country Club' } = {}) {
     const halves = [];
     for (let i = 0; i < table.holes.length; i += 9) halves.push([i, Math.min(i + 9, table.holes.length)]);
     const mark = (s, par) => (s == null ? '' : s <= par - 2 ? 'eagle' : s === par - 1 ? 'birdie' : s === par ? '' : s === par + 1 ? 'bogey' : 'double');
@@ -291,7 +291,7 @@ export class Hud {
         ...row.scores.slice(a, b).map((s, i) => h('td', { class: mark(s, table.holes[a + i].par), text: s == null ? '' : String(s) })),
         h('td', { class: 'sum', text: String(row.scores.slice(a, b).reduce((s, x) => s + (x ?? 0), 0) || '') }))))));
     this.openOverlay(
-      h('p', { class: 'eyebrow', text: 'Chillicothe Country Club' }), h('h1', { class: 'title small', text: title }),
+      h('p', { class: 'eyebrow', text: courseName }), h('h1', { class: 'title small', text: title }),
       h('div', { class: 'card-wrap' }, ...tables),
       h('div', { class: 'totals' }, ...table.rows.map((row) => h('div', { class: 'player' }, h('span', { class: 'swatch', style: `background:${row.color}` }), h('span', { class: 'pname', text: row.name }), h('span', { class: 'pscore', text: row.total ? `${row.total} (${signed(row.toPar)})` : '–' })))),
       h('div', { class: 'form-row' }, action ? h('button', { class: 'btn primary', type: 'button', text: action.label, onclick: () => this.emit(action.event) }) : null,

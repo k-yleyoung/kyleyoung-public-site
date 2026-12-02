@@ -43,6 +43,12 @@ export class World {
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
     this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
+    for (const building of this.course.buildings ?? []) {
+      if (building.fit?.partsFromRoof === true) {
+        const { partsFromRoof, ...fit } = building.fit;
+        building.fit = { ...fit, parts: building.roofParts };
+      }
+    }
     this.heights = heights;
     this.surface = pavilionGround(course.surface, this.course, surface, pointInPolygon);
     this.surfaceInner = surfaceInner && course.surfaceInner ? pavilionGround(course.surfaceInner, this.course, surfaceInner, pointInPolygon) : null;
@@ -164,7 +170,7 @@ export class World {
       const b = list[n];
       if (b.kind === 'carport' || b.kind === 'pavilion') {
         if (includeOpenCover && cover == null && pointInPolygon(x, z, b.poly)) cover = b;
-      } else if (pointInPolygon(x, z, b.poly)) return b;
+      } else if (pointInBuilding(x, z, b)) return b;
     }
     return cover;
   }
@@ -230,6 +236,11 @@ export class World {
 
 export function pavementPolygon(sections) {
   return [...sections.map(([left]) => left), ...sections.map(([, right]) => right).reverse()];
+}
+
+export function pointInBuilding(x, z, building) {
+  return pointInPolygon(x, z, building.poly)
+    && !building.courtyards?.some(ring => pointInPolygon(x, z, ring));
 }
 
 export function pointInPolygon(x, z, poly) {
