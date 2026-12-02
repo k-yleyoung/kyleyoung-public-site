@@ -91,3 +91,20 @@ test('a sidewalk narrows at an encroaching road cell and subdivides over an unev
   assert.equal(buffer.triangles, 8);
   assert.ok(buffer.pos.some((y, i) => i % 3 === 1 && y > 220.1));
 });
+
+test('surveyed parking lines stay thirteen centimetres wide and follow grade between their measured endpoints', () => {
+  const world = makeStreetWorld();
+  world.course.parkingMarkings = [{ osm: 1, lines: [[12, 14, 16, 17]] }];
+  const paint = planStreets(world, () => 'tile').get('tile').filter(it => it.type === 'parking-paint');
+  assert.equal(paint.length, 1);
+  assert.deepEqual([paint[0].x, paint[0].z], [14, 15.5]);
+  const buffer = new GeoBuffer();
+  buildStreetItems(buffer, world, paint);
+  assert.ok(buffer.triangles >= 10);
+  assert.ok(buffer.mat.every(m => m === MAT.PARKING_PAINT));
+  for (let i = 0; i < buffer.pos.length; i += 3) {
+    const [x, y, z] = buffer.pos.slice(i, i + 3);
+    assert.ok(Math.abs(y - world.heightAt(x, z) - 0.046) < 0.00002);
+    assert.ok(Math.abs(Math.abs((x - 12) * 0.6 - (z - 14) * 0.8) - 0.067) < 0.00002);
+  }
+});

@@ -3,6 +3,7 @@
 // big geometries that one procedural material draws: brick, siding, stone, glass and roofing are
 // patterns in the shader, chosen per vertex by `aMat`; colours are vertex colours.
 import * as THREE from 'three';
+import { PAVING_GLSL } from './surface-material.js';
 import { NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { storefrontFor } from './storefronts.js';
 
@@ -11,7 +12,7 @@ import { storefrontFor } from './storefronts.js';
 export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
-  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24,
+  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -2536,11 +2537,11 @@ export function allowanceOf(S, detail = true, fit, footprint) {
 export function buildingMaterial(street = null) {
   const b = street?.bounds;
   return new THREE.ShaderMaterial({
-    defines: street ? { STREET_PAVING: 1 } : {},
+    defines: street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {},
     uniforms: {
       uSunDir: { value: sunDirection() }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
       ...(street ? {
-        tGroundShade: { value: street.shade }, tPavingGrain: { value: street.grain },
+        tGroundFinish: { value: street.finish ?? null }, tGroundShade: { value: street.shade }, tPavingGrain: { value: street.grain },
         uGroundBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ) },
       } : {}),
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uHide: { value: 0 },
@@ -2563,6 +2564,10 @@ export function buildingMaterial(street = null) {
       #ifdef STREET_PAVING
       uniform sampler2D tGroundShade, tPavingGrain;
       uniform vec4 uGroundBounds;
+      #ifdef STREET_FINISH
+      uniform sampler2D tGroundFinish;
+      #endif
+      ${PAVING_GLSL}
       #endif
       uniform vec3 uSunDir, uFogColor, uZenith, uHorizon;
       uniform float uFogDensity;
@@ -2737,20 +2742,34 @@ export function buildingMaterial(street = null) {
           float pan = max(frame, max(mid, rail));
           col = base * (0.88 + 0.16 * pan);
           if (fract(uv.x) > 0.8 && abs(p.y - 0.47) < 0.02) col = vec3(0.7, 0.6, 0.35);
-        } else if (m == 12 || (m >= 21 && m <= 24)) {
+        } else if (m == 12 || (m >= 21 && m <= 26)) {
           #ifdef STREET_PAVING
           vec2 groundUV = (vWorld.xz - uGroundBounds.xy) / uGroundBounds.zw;
           float sun = clamp((texture2D(tGroundShade, clamp(groundUV, 0.0, 1.0)).r - 0.41) / 0.59, 0.0, 1.0);
           if (any(lessThan(groundUV, vec2(0))) || any(greaterThan(groundUV, vec2(1)))) sun = 1.0;
-          float grit = texture2D(tPavingGrain, vWorld.xz * (m == 23 ? 0.21 : 0.43)).r - 0.5;
-          float scale = m == 23 ? 0.56 : m == 22 ? 0.45 : 0.25;
-          float stain = vnoise(vWorld.xz * 0.71) - 0.5;
-          col = base * (1.0 + scale * grit + 0.12 * stain);
+          vec3 detail = pavingDetail(tPavingGrain, vWorld.xz);
+          float weather = vnoise(vWorld.xz * 0.34);
+          float grain = m == 23 ? 0.76 * detail.b : m == 22 ? 0.57 * detail.r : 0.38 * detail.g;
+          col = base * (1.0 + grain + 0.13 * (weather - 0.5));
+          #ifdef STREET_FINISH
+          if (m == 25) {
+            vec2 finish = texture2D(tGroundFinish, groundUV).rg;
+            col = lotSurface(mix(0.52, finish.g, smoothstep(0.38, 0.65, finish.r)), detail, weather, vWorld.xz);
+          }
+          #endif
+          if (m == 26) {
+            float wear = smoothstep(0.18, 0.46, -detail.r + 0.24 * (weather - 0.5));
+            col = base * (0.84 + 0.25 * detail.r - 0.45 * wear);
+          }
           if (m == 21 || m == 24) {
             float spacing = m == 24 ? 1.5 : 3.6;
             float along = uv.y / spacing;
-            float seam = courseJoint(along, 0.019 / spacing, fwidth(along));
-            col *= 1.0 - 0.29 * seam;
+            float seam = courseJoint(along, 0.022 / spacing, fwidth(along));
+            col *= 0.97 + 0.06 * hash21(vec2(floor(along), 24.0)) - 0.43 * seam;
+          }
+          if (m == 21 || m == 22 || m == 23 || m == 25) {
+            float verge = smoothstep(0.77, 1.0, abs(uv.x));
+            col *= mix(vec3(1.0), vec3(0.77, 0.73, 0.65), verge * (0.25 + 0.55 * weather));
           }
           col *= mix(vec3(0.54, 0.60, 0.68), vec3(1.0), sun);
           #else

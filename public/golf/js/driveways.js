@@ -125,10 +125,10 @@ export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEd
   const atHeight = ([x, z]) => [x, world.heightAt(x, z) + SURFACE_LIFT, z];
   const color = COLORS[material];
   const finish = material === 'concrete' ? (type === 'entry-walk' ? MAT.WALK_SLAB : MAT.DRIVE_SLAB)
-    : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.CONCRETE;
+    : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.PAVED;
   for (const [left, right] of [[-0.5, 0], [0, 0.5]]) {
     const points = [offset(a, left), offset(a, right), offset(b, right), offset(b, left)].map(atHeight);
-    const uv = [[a.width * left, a.along], [a.width * right, a.along], [b.width * right, b.along], [b.width * left, b.along]];
+    const uv = [[2 * left, a.along], [2 * right, a.along], [2 * right, b.along], [2 * left, b.along]];
     buf.face(points, color, finish, uv);
   }
   if (brickEdge === 'left' || brickEdge === 'right') {

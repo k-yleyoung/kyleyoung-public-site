@@ -15,6 +15,7 @@ const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 const C = {
   kerb: lin('#c9c5bb'), walk: lin('#b9b5ad'), post: lin('#6b6b6b'), mailbox: lin('#2a2c2e'), wood: lin('#6b5440'), wire: lin('#1e1e1e'),
   driveway: lin('#b4afa3'), apron: lin('#c4bfb3'), sidewalk: lin('#c0bcb2'),
+  parkingPaint: lin('#dfdacd'),
   red: lin('#b3121b'), white: lin('#f2f2f0'), metal: lin('#8c9094'), yellow: lin('#d6a614'), black: lin('#1a1a1a'),
   green: lin('#2ad46a'), amber: lin('#f0a020'), lamp: lin('#fff4d0'), pad: lin('#b8b4aa'), brick: lin('#8a4a3a'), board: lin('#f4f1e8'),
 };
@@ -209,6 +210,24 @@ export function planStreets(world, keyOf) {
     if (!items.has(k)) items.set(k, []);
     items.get(k).push(item);
   };
+  for (const lot of course.parkingMarkings ?? []) {
+    for (const run of lot.curbs ?? []) {
+      const path = resample(run, 1.3);
+      let previous;
+      for (let i = 0; i < path.length; i++) {
+        const [x, z] = path[i], a = path[Math.max(i - 1, 0)], b = path[Math.min(i + 1, path.length - 1)];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const nx = (a[1] - b[1]) * 0.097 / length, nz = (b[0] - a[0]) * 0.097 / length;
+        const section = [[x - nx, z - nz], [x + nx, z + nz]];
+        if (previous) add({ type: 'parking-curb', x: (path[i - 1][0] + x) / 2, z: (path[i - 1][1] + z) / 2,
+          a: previous, b: section });
+        previous = section;
+      }
+    }
+    for (const [ax, az, bx, bz] of lot.lines) {
+      add({ type: 'parking-paint', x: (ax + bx) / 2, z: (az + bz) / 2, a: [ax, az], b: [bx, bz] });
+    }
+  }
   const signalSet = new Set(course.signals ?? []);
   const aprons = new Map();
   const surveyedWalks = new Map();
@@ -464,6 +483,24 @@ export function buildStreetItems(buf, world, items) {
   for (const it of items) {
     if (it.type === 'sidewalk') {
       buildSidewalk(buf, world, it);
+    } else if (it.type === 'parking-curb') {
+      const ring = [it.a[0], it.b[0], it.b[1], it.a[1]];
+      const foot = ring.map(([x, z]) => [x, h(x, z) - 0.012, z]);
+      const top = foot.map(([x, y, z]) => [x, y + 0.14, z]);
+      // Reverse this ring so the cap receives sunlight on its upward face.
+      buf.face([top[3], top[2], top[1], top[0]], C.kerb, MAT.CONCRETE, ring.slice().reverse());
+      for (const [a, b] of [[0, 1], [2, 3]]) {
+        buf.face([foot[b], foot[a], top[a], top[b]], C.kerb, MAT.CONCRETE);
+      }
+    } else if (it.type === 'parking-paint') {
+      const [ax, az] = it.a, [bx, bz] = it.b;
+      const length = Math.hypot(bx - ax, bz - az);
+      if (length < 0.1) continue;
+      const nx = -(bz - az) * 0.067 / length, nz = (bx - ax) * 0.067 / length;
+      const section = ([x, z]) => [[x - nx, z - nz], [x + nx, z + nz]];
+      pavementFaces([section(it.a), section(it.b)], h, 0.046, (quad) => {
+        buf.face(quad, C.parkingPaint, MAT.PARKING_PAINT, quad.map(([x, , z]) => [x, z]));
+      });
     } else if (it.type === 'pavement') {
       const lift = it.kind === 'sidewalk' ? 0.039 : 0.048;
       pavementFaces(it.sections, h, lift, (quad, start, end) => {

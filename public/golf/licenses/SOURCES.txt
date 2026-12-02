@@ -36,7 +36,8 @@ Aerial photographs were resampled and tiled. Missouri Spatial Data Information
 Service, 2023 northern Missouri 6-inch orthophotography (CC BY 4.0), was
 resampled for the playable map, surface classifications and roof/ground colours.
 December 2026 neighborhood updates digitized driveway edges, entrance walks and
-Fair Street sidewalks from the Missouri and USDA aerials. Roof sections and
+Fair Street sidewalks from the Missouri and USDA aerials. Parking stripe endpoints,
+curbs and planted islands were traced from the 2023 Missouri orthophotography. Roof sections and
 ridge elevations were measured against the 2020 USGS 3DEP lidar survey.
 https://msdis.missouri.edu/web-services/
 https://msdis-archive.missouri.edu/archive/Missouri_Imagery/naip2024/
@@ -64,3 +65,12 @@ https://creativecommons.org/licenses/by-sa/4.0/
 https://opendatacommons.org/licenses/odbl/1-0/
 
 An owner supplied exterior reference photographs for one custom house model.
+
+Grass 001 by ambientCG and asphalt_01, concrete_floor_01 and gravel_floor_02
+by Poly Haven are CC0 materials. Their albedo, normal and occlusion maps were
+resized, relit and packed into the game's street-level ground textures.
+https://ambientcg.com/view?id=Grass001
+https://polyhaven.com/a/asphalt_01
+https://polyhaven.com/a/concrete_floor_01
+https://polyhaven.com/a/gravel_floor_02
+https://creativecommons.org/publicdomain/zero/1.0/

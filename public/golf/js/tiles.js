@@ -105,7 +105,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const isInner = x1 > inner.minX && x0 < inner.maxX && z1 > inner.minZ && z0 < inner.maxZ;
     const hasBasins = basinCutout && x1 > basinCutout.minX && x0 < basinCutout.maxX
       && z1 > basinCutout.minZ && z0 < basinCutout.maxZ;
-    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null });
+    const parkingEdges = (course.parkingEdges?.regions ?? []).filter(({ bounds: [x, z, width, depth] }) =>
+      x1 > x && x0 < x + width && z1 > z && z0 < z + depth);
+    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges });
     material.uniforms.uTile.value.set(x0, z0, grid.size, grid.size);
     const half = grid.size / 2;
     const chunks = [];

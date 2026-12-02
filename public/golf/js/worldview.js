@@ -7,6 +7,7 @@
 //   view.terrain, view.roads, view.scenery (setPins, flags, update...), view.stats(), view.dispose()
 import * as THREE from 'three';
 import { QUALITY } from './config.js';
+import { createLawnBlades } from './grass.js';
 import { loadScenicHeight, WorldLoadError } from './world.js';
 import { createGround, rectDistance } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
@@ -87,19 +88,28 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
   const coverFile = world.course.groundCover;
   const coverPromise = coverFile ? loadTexture(dataUrl, coverFile).catch(() => null) : null;
+  const edges = world.course.parkingEdges;
+  const edgePromise = edges?.regions?.length ? loadTexture(dataUrl, edges.file).catch(() => null) : null;
+  const finishFile = world.course.groundFinish;
+  const finishPromise = finishFile ? loadTexture(dataUrl, finishFile).catch(() => null) : null;
+  const materialUrl = new URL('./materials/', import.meta.url).href;
+  const lawnPromise = loadTexture(materialUrl, 'lawn.webp', { srgb: true }).catch(() => null);
+  const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
   const scenic = world.course.scenicTerrain;
   const scenicPromise = scenic ? Promise.all([
     loadScenicHeight(dataUrl, scenic.height).catch(() => null),
     loadTexture(dataUrl, scenic.photo, { srgb: true }).catch(() => null),
   ]) : null;
   let done = 0;
-  const [textures, cover, scenicAssets] = await Promise.all([
+  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap] = await Promise.all([
     Promise.all(files.map(([, file, opts]) => loadTexture(dataUrl, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
     coverPromise,
-    scenicPromise,
+    scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise,
   ]);
   const tex = Object.fromEntries(files.map(([name], i) => [name, textures[i]]));
   if (cover) { tex.cover = cover; textures.push(cover); }
+  if (finish) { tex.finish = finish; textures.push(finish); }
+  if (edgeMap) { tex.edgeMap = edgeMap; textures.push(edgeMap); }
   if (scenicAssets) {
     const [heightAt, photo] = scenicAssets;
     tex.scenic = { bounds: scenic, heightAt, photo };
@@ -107,13 +117,21 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
   tex.aerial.anisotropy = Math.min(8, anisotropy);
-  tex.pavementGrain = makePavementGrain(anisotropy);
-  textures.push(tex.pavementGrain);
+  tex.pavementGrain = paving ?? makePavementGrain(anisotropy);
+  tex.lawn = lawn;
+  for (const texture of [tex.pavementGrain, lawn]) {
+    if (!texture) continue;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = Math.min(8, anisotropy);
+    textures.push(texture);
+  }
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer });
+  const grass = q.grass ? createLawnBlades(world, tex) : null;
+  if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
   const trees = buildTrees(world, q);
@@ -142,7 +160,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   };
   const roofColourAt = roofSampler(world, tex.aerial.image);
   const nearMat = buildingMaterial();
-  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, bounds: world.bounds });
+  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds });
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
@@ -366,7 +384,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function update(x, z, dt = 0) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     time += dt;
-    probe.position.set(x, world.heightAt(x, z) + 2, z);
+    const grade = world.heightAt(x, z);
+    probe.position.set(x, grade + 2, z);
+    grass?.update(x, z, camera ? camera.position.y - grade : 2);
     terrain.update(x, z, dt, lowEnd ? 4 : 6);
     // Re-plan buildings when the point has moved a little or work is waiting.
     if (!last || pending > 0 || Math.hypot(x - last[0], z - last[1]) > 4) {
@@ -440,6 +460,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   function dispose() {
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+    if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
     terrain.dispose();
     for (const c of cells.values()) releaseCell(c);
     for (const bt of btiles.values()) { if (bt.far) bt.far.geometry.dispose(); bt.material?.dispose(); releaseKit(bt); }

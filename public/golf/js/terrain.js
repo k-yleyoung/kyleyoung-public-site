@@ -1,5 +1,6 @@
 // Terrain meshes and the ground shader.
 import * as THREE from 'three';
+import { PAVING_GLSL } from './surface-material.js';
 import { SUN } from './config.js';
 
 /** Unit vector pointing at the sun (X east, Y up, Z south). */
@@ -45,9 +46,46 @@ vec3 scenicColor(vec2 p) {
 #endif
 `;
 
+// Tiled in world metres. Switch between two rotated samples gradually to break up visible repeats.
+const LAWN_GLSL = /* glsl */ `
+#ifdef GROUND_MATERIALS
+uniform sampler2D tLawn, tGrain, tFinish;
+vec3 grassDetail(vec2 p, float patternMix) {
+  vec3 a = texture2D(tLawn, p / 1.4).rgb;
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  vec3 b = texture2D(tLawn, q / 1.67 + vec2(0.23, 0.61)).rgb;
+  vec3 variation = mix(a, b, smoothstep(0.31, 0.69, patternMix)) / vec3(0.063, 0.114, 0.024);
+  return clamp(mix(vec3(dot(variation, vec3(0.22,0.66,0.12))), variation, 0.36), 0.16, 2.9);
+}
+float hardCoverage(float d) {
+  float feather = clamp(0.60 * fwidth(d), 0.032, 0.24);
+  return smoothstep(0.5 - feather, 0.5 + feather, d);
+}
+#endif
+`;
+
+const SCENIC_SURFACE_GLSL = /* glsl */ `
+#if defined(GROUND_MATERIALS) && defined(SCENIC_PHOTO)
+vec3 scenicGround(vec2 p, vec3 photo, float dist) {
+  float close = 1.0 - smoothstep(55.0, 210.0, dist);
+  float grass = smoothstep(-0.003, 0.038, photo.g - max(photo.r, photo.b));
+  float patternMix = vnoise(p * 0.42);
+  vec3 ground = mix(vec3(0.155, 0.12, 0.074), vec3(0.12, 0.174, 0.068), grass);
+  ground *= mix(vec3(1.0), grassDetail(p, patternMix), 0.39 + 0.46 * grass);
+  float neutral = 1.0 - smoothstep(0.011,0.070,max(max(photo.r,photo.g),photo.b) - min(min(photo.r,photo.g),photo.b));
+  ground = mix(ground, lotSurface(smoothstep(0.10,0.32,photo.r), pavingDetail(tGrain,p), patternMix, p), neutral);
+  return mix(photo, ground * (0.80 + 0.28 * clamp(dot(photo,vec3(.3,.5,.2)) / .16,.5,1.4)), close);
+}
+#endif
+`;
+
 const FRAG = /* glsl */ `
 uniform sampler2D tAerial, tShade, tNormalIn, tNormalOut, tM0, tM1, tM2;
 uniform vec4 uWorld, uInner, uNIn, uNOut;
+#ifdef PARKING_EDGES
+uniform sampler2D tParkingEdges;
+uniform vec4 uParkingBounds[PARKING_EDGES], uParkingUV[PARKING_EDGES];
+#endif
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
 uniform vec3 cRough, cFairway, cGreen, cFringe, cTee, cSand, cPath, cMud;
 uniform vec3 cGrass, cDryGrass, cLitter, cWoodland;
@@ -70,6 +108,9 @@ uniform vec4 uBasinCutout;
 varying vec3 vWorld;
 ${NOISE_GLSL}
 ${SCENIC_GLSL}
+${PAVING_GLSL}
+${LAWN_GLSL}
+${SCENIC_SURFACE_GLSL}
 float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
 void main() {
   vec2 p = vWorld.xz;
@@ -107,8 +148,15 @@ void main() {
   float nearGround = 1.0 - smoothstep(30.0, 170.0, dist);
   float nLarge = vnoise(p * 0.052);
   float nMed = vnoise(p * 0.61 + 19.2);
+  #ifdef GROUND_MATERIALS
+  vec3 lawn = grassDetail(p, nMed);
+  vec3 grit = pavingDetail(tGrain, p);
+  float speckle = (nMed - 0.5) * visibleClumps * nearGround;
+  float grain = grit.b * nearGround;
+  #else
   float speckle = (vnoise(p * 6.2) - 0.5) * visibleClumps * nearGround;
   float grain = (vnoise(p * vec2(29.0, 21.0)) - 0.5) * visibleGrain * nearGround;
+  #endif
   vec3 cover;
 #ifdef GROUND_COVER
   cover = texture2D(tCover, wuv).rgb;
@@ -139,6 +187,39 @@ void main() {
   col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
 #endif
   float drawn = max(max(cover.r, cover.b), cover.g * 0.74) * mix(0.4, 0.78, nearGround);
+#ifdef GROUND_MATERIALS
+  vec3 finish = texture2D(tFinish, wuv).rgb;
+  // Use the surveyed quarter-metre edge beside a raised curb. Other tiles use the citywide map.
+  #ifdef PARKING_EDGES
+  for (int i = 0; i < PARKING_EDGES; i++) {
+    vec2 local = (p - uParkingBounds[i].xy) / uParkingBounds[i].zw;
+    if (all(greaterThanEqual(local, vec2(0.0))) && all(lessThanEqual(local, vec2(1.0)))) {
+      vec2 edgeData = texture2D(tParkingEdges, uParkingUV[i].xy + local * uParkingUV[i].zw).rg;
+      finish.r = mix(finish.r, edgeData.r, edgeData.g);
+      finish.b = mix(finish.b, mix(1.0, 0.5, smoothstep(0.43, 0.57, edgeData.r)), edgeData.g);
+    }
+  }
+  #endif
+  float hard = hardCoverage(finish.r);
+  float close = 1.0 - smoothstep(62.0, 245.0, dist);
+  // The near surface is made from grass, soil or a measured paving finish. Imagery supplies the
+  // regional colour from above, without projecting photographed cars or crowns onto the player.
+  float lush = smoothstep(0.09, 0.77, max(cover.r, cover.g * 0.49));
+  lush = max(lush, smoothstep(0.52, 0.94, finish.b));
+  vec3 dry = mix(cSoil, cDryGrass, 0.42 + 0.32 * nLarge);
+  vec3 greenGround = mix(cDryGrass * vec3(0.85, 0.92, 0.82), cGrass, 0.26 + 0.62 * nLarge);
+  vec3 localTurf = mix(dry, greenGround, lush) * mix(vec3(1.0), lawn, 0.76 + 0.22 * lush);
+  localTurf *= 0.86 + 0.24 * nMed + 0.10 * clamp(exposure - 0.9, -0.20, 0.25);
+  vec3 leafBed = mix(cWoodland, cLitter, 0.23 + 0.55 * nMed) * (1.0 + 0.44 * grit.b);
+  localTurf = mix(localTurf, leafBed, smoothstep(0.40, 1.0, cover.g) * 0.81);
+  #ifdef GROUND_COVER
+  localTurf = mix(localTurf, field * mix(vec3(1.0), lawn, 0.32), cover.b);
+  #endif
+  vec3 closeGround = mix(localTurf, lotSurface(finish.g, grit, nMed, p), hard);
+  float landBlend = close * smoothstep(0.0, 0.5, finish.b);
+  col = mix(col, closeGround, landBlend);
+  drawn = max(drawn, landBlend);
+#endif
 #ifndef OUTER
   float prop = edge(m2.r);
   float fairway = edge(m0.r);
@@ -157,6 +238,13 @@ void main() {
   vec3 sand = cSand * (0.87 + 0.15 * nMed + 0.35 * speckle + 0.47 * grain);
   sand *= mix(0.76, 1.0, smoothstep(0.49, 0.82, m0.b));
   vec3 path = cPath * (0.94 + 0.10 * nMed + 0.35 * speckle + 0.40 * grain);
+  #ifdef GROUND_MATERIALS
+  rough *= mix(vec3(1.0), lawn, close * 0.75);
+  fair *= mix(vec3(1.0), lawn, close * 0.54);
+  tee *= mix(vec3(1.0), lawn, close * 0.40);
+  fringe *= mix(vec3(1.0), lawn, close * 0.36);
+  green *= mix(vec3(1.0), lawn, close * 0.18);
+  #endif
   col = mix(col, rough, prop);
   col = mix(col, fair, fairway);
   col = mix(col, path, cartPath);
@@ -184,7 +272,11 @@ void main() {
   vec2 edgeM = min(wuv, 1.0 - wuv) * uWorld.zw;
   float toEdge = min(edgeM.x, edgeM.y);
   if (toEdge < 13.0) {
-    col = mix(scenicColor(p), col, smoothstep(0.0, 13.0, toEdge));
+    vec3 boundary = scenicColor(p);
+    #ifdef GROUND_MATERIALS
+    boundary = scenicGround(p, boundary, dist);
+    #endif
+    col = mix(boundary, col, smoothstep(0.0, 13.0, toEdge));
   }
 #endif
   float f = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
@@ -267,7 +359,9 @@ export function groundUniforms(world, tex, normals) {
     tScenic: { value: tex.scenic?.photo ?? null },
     uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
     tAerial: { value: tex.aerial }, tShade: { value: tex.shade }, tM0: { value: tex.m0 }, tM1: { value: tex.m1 }, tM2: { value: tex.m2 },
-    tCover: { value: tex.cover ?? null },
+    tParkingEdges: { value: tex.edgeMap ?? null },
+    tCover: { value: tex.cover ?? null }, tLawn: { value: tex.lawn ?? null },
+    tGrain: { value: tex.pavementGrain ?? null }, tFinish: { value: tex.finish ?? null },
     tNormalIn: { value: normals.inner }, tNormalOut: { value: normals.outer },
     uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
     uInner: { value: new THREE.Vector4(inner.minX, inner.minZ, inner.maxX - inner.minX, inner.maxZ - inner.minZ) },
@@ -284,11 +378,17 @@ export function groundUniforms(world, tex, normals) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [] } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
   if (outer) defines.OUTER = 1;
   if (uniforms.tCover.value) defines.GROUND_COVER = 1;
+  if (uniforms.tCover.value && uniforms.tLawn.value && uniforms.tFinish.value && uniforms.tGrain.value) defines.GROUND_MATERIALS = 1;
+  if (uniforms.tParkingEdges?.value && defines.GROUND_MATERIALS && parkingEdges.length) {
+    defines.PARKING_EDGES = parkingEdges.length;
+    u.uParkingBounds = { value: parkingEdges.map(r => new THREE.Vector4(...r.bounds)) };
+    u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
+  }
   if (uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
   if (basinCutout) {
     const { minX, minZ, maxX, maxZ, texture } = basinCutout;
@@ -368,7 +468,8 @@ export function createTerrainApron(world, uniforms, scenic) {
   geometry.computeVertexNormals();
 
   const material = new THREE.ShaderMaterial({
-    defines: scenic?.photo ? { SCENIC_PHOTO: 1 } : {},
+    defines: { ...(scenic?.photo ? { SCENIC_PHOTO: 1 } : {}),
+      ...(uniforms.tLawn.value && uniforms.tFinish.value && uniforms.tGrain.value ? { GROUND_MATERIALS: 1 } : {}) },
     uniforms: {
       ...uniforms,
       cMeadow: { value: new THREE.Color(0x787e51) }, cGrove: { value: new THREE.Color(0x505f3f) },
@@ -389,6 +490,9 @@ export function createTerrainApron(world, uniforms, scenic) {
       varying vec3 vWorld, vNormal;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
+      ${PAVING_GLSL}
+      ${LAWN_GLSL}
+      ${SCENIC_SURFACE_GLSL}
       void main() {
         vec2 uv = (vWorld.xz - uWorld.xy) / uWorld.zw;
         vec2 bounded = clamp(uv, 0.0, 1.0);
@@ -404,6 +508,9 @@ export function createTerrainApron(world, uniforms, scenic) {
         // Fade the real aerial within its coverage to avoid smearing the last row of pixels.
         float photographed = 1.0 - smoothstep(uScenicPad * 0.76, uScenicPad, outside);
         vec3 observed = scenicColor(vWorld.xz);
+        #ifdef GROUND_MATERIALS
+        observed = scenicGround(vWorld.xz, observed, distance(cameraPosition, vWorld));
+        #endif
         float photoLight = mix(1.0, light, 0.58 * smoothstep(0.0, 22.0, outside));
         col = mix(col, observed * photoLight, photographed);
         #endif

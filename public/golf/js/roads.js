@@ -1,5 +1,6 @@
 // Road surfaces and lane markings, draped on the terrain.
 import * as THREE from 'three';
+import { PAVING_GLSL } from './surface-material.js';
 import { NOISE_GLSL, SCENIC_GLSL, SKY, sunDirection } from './terrain.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { mergeGeometries } from './scenery.js';
@@ -24,18 +25,19 @@ function resample(pts, step) {
   return out;
 }
 
-// One 16 KiB repeatable, mipmapped aggregate texture for roads and surveyed paving.
+// A neutral fallback if the packed paving scan cannot load.
 export function makePavementGrain(anisotropy) {
   const size = 128;
-  const samples = new Uint8Array(size * size);
+  const samples = new Uint8Array(size * size * 4);
   let state = 0x15f50b7d;
-  for (let i = 0; i < samples.length; i++) {
+  for (let i = 0; i < samples.length; i += 4) {
     state ^= state << 13;
     state ^= state >>> 17;
     state ^= state << 5;
-    samples[i] = state >>> 24;
+    samples[i] = samples[i + 1] = samples[i + 2] = state >>> 24;
+    samples[i + 3] = 255;
   }
-  const grain = new THREE.DataTexture(samples, size, size, THREE.RedFormat);
+  const grain = new THREE.DataTexture(samples, size, size, THREE.RGBAFormat);
   grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
   grain.generateMipmaps = true;
   grain.minFilter = THREE.LinearMipmapLinearFilter;
@@ -49,7 +51,7 @@ const ACROSS = [-1, -0.5, 0, 0.5, 1];
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2 };
 
-/** Roads drawn as ribbons: driveways, car parks and other service ways stay as the ground photo shows them. */
+/** Roads drawn as ribbons: the ground material covers service ways and lots, and surveyed drives have their own surfaces. */
 export function drawnRoads(course) {
   return course.roads.filter((r) => r.kind !== 'service' && r.kind !== 'track' && r.kind !== 'footway' && r.kind !== 'path');
 }
@@ -163,6 +165,7 @@ export function buildRoads(world, tex) {
       varying vec2 vJoinSurface;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
+      ${PAVING_GLSL}
       // Integrate each marking over a pixel, including subpixel paint on the horizon.
       float stripe(float x, float at, float halfWidth) {
         float span = max(fwidth(x), 0.001);
@@ -176,14 +179,14 @@ export function buildRoads(world, tex) {
         vec2 lengths = floor(ends / period) * len + min(mod(ends, period), vec2(len));
         return clamp((lengths.y - lengths.x) / span, 0.0, 1.0);
       }
-      vec3 pavement(float surface, float grit, float weathering) {
-        if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.55 * grit + 0.29 * weathering);
-        if (surface > 0.5) return vec3(0.38, 0.373, 0.349) * (1.0 + 0.23 * grit + 0.14 * weathering);
-        return vec3(0.102, 0.105, 0.111) * (1.0 + 0.47 * grit + 0.22 * weathering);
+      vec3 pavement(float surface, vec3 grit, float weathering) {
+        if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.66 * grit.b + 0.29 * weathering);
+        if (surface > 0.5) return vec3(0.38, 0.373, 0.349) * (1.0 + 0.35 * grit.g + 0.14 * weathering);
+        return vec3(0.102, 0.105, 0.111) * (1.0 + 0.54 * grit.r + 0.22 * weathering);
       }
       void main() {
         float x = vRoad.x, v = vRoad.y, hw = vStyle.y;
-        float grit = texture2D(tGrain, vWorld.xz * 0.43).r - 0.5;
+        vec3 grit = pavingDetail(tGrain, vWorld.xz);
         float weathering = vnoise(vWorld.xz * 0.38) - 0.5;
         float surf = floor(vStyle.z + 0.5);
         float style = floor(vStyle.x + 0.5);
@@ -203,7 +206,7 @@ export function buildRoads(world, tex) {
         col *= 1.0 - 0.1 * paintFade * (1.0 - smoothstep(0.0, 1.3, abs(abs(x) - (hw > 5.0 ? 5.4 : hw * 0.5))));
         vec3 white = vec3(0.78), yellow = vec3(0.72, 0.56, 0.09);
         // Exposed aggregate breaks up the paint surface at walking distance.
-        paintFade *= 0.91 + 0.16 * grit + 0.06 * weathering;
+        paintFade *= 0.91 + 0.16 * grit.r + 0.06 * weathering;
         float w = 0.07;
         if (style < 0.5) {
           col = mix(col, yellow, max(stripe(x, 1.95, w), stripe(x, -1.95, w)) * paintFade);
