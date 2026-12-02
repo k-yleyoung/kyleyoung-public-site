@@ -103,8 +103,10 @@ export class RoomSession extends Emitter {
    * @param {string} url
    * @param {{name: string, key: string, WebSocketImpl?: typeof WebSocket, clock?: object}} opts
    */
-  static world(url, { name, key, WebSocketImpl = globalThis.WebSocket, clock } = {}) {
-    return new RoomSession(url, { name, key, WebSocketImpl, clock })._open({ t: 'world', name, key });
+  static world(url, { name, key, WebSocketImpl = globalThis.WebSocket, clock, onQueue } = {}) {
+    const session = new RoomSession(url, { name, key, WebSocketImpl, clock });
+    session.onQueue = onQueue;
+    return session._open({ t: 'world', name, key, ...(onQueue && { wait: true }) });
   }
 
   /**
@@ -259,7 +261,7 @@ export class RoomSession extends Emitter {
         if (msg.t === 'room') {
           clearTimeout(deadline);
           seated = true;
-          if (this.code && (this.code !== msg.code || this.me !== msg.you)) {
+          if (this.code && (this.code !== msg.code || this.me !== msg.you || (this.epoch != null && msg.epoch !== this.epoch))) {
             // The relay restarted or the reservation expired. Do not replay actions from a past seat.
             this._queue = [];
             for (const out of Object.values(this._out)) out.value = undefined;
@@ -272,6 +274,9 @@ export class RoomSession extends Emitter {
           this._flush('pos');
           this._flush('ent');
           cb.seated(msg);
+        } else if (msg.t === 'queued' && hello.wait && Number.isInteger(msg.position) && msg.position > 0) {
+          clearTimeout(deadline); // The open socket now holds our place until the relay admits us.
+          this.onQueue?.(msg.position);
         } else if (msg.t === 'error' && msg.reason !== 'rate') {
           clearTimeout(deadline);
           done = true;
@@ -306,7 +311,7 @@ export class RoomSession extends Emitter {
       if (this._closed) return;
       // A world seat is found again by its key (the server returns it to its seat, or to another public
       // room if the seat has lapsed); a private room is rejoined by code.
-      const hello = this.public ? { t: 'world', name: this.name, key: this.key } : { t: 'join', code: this.code, name: this.name, key: this.key };
+      const hello = this.public ? { t: 'world', name: this.name, key: this.key, ...(this.onQueue && { wait: true }) } : { t: 'join', code: this.code, name: this.name, key: this.key };
       this._connect(hello, {
         seated: (msg) => this._emit('reconnected', msg),
         refused: (reason) => this._shutdown(reason),
@@ -326,6 +331,7 @@ export class RoomSession extends Emitter {
     this.code = msg.code;
     this.public = msg.public === true;
     this.me = msg.you;
+    this.epoch = msg.epoch;
     this.host = msg.host;
     this.players = msg.players ?? [];
     this.started = !!msg.started;

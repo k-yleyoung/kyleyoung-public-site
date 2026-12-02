@@ -4,7 +4,7 @@
 // three.js here (hud-net.js draws the panel and name tags), so it runs under node:test with fakes.
 import { unpackPlayer, unpackVehicle, packVehicle, Interp, authorityOf, VEHICLE_KINDS } from './roam-sync.js';
 import { newVehicle, newHeli, VEHICLES } from './vehicle.js';
-import { MatchSession, newKey, WORLD_PLAYER_LIMIT } from './net.js';
+import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
 import { canFight } from './combat.js';
 import { PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
@@ -1003,71 +1003,4 @@ function lookFor(id) {
   return [(n * 5 + 1) % 6, (n * 3 + 2) % 10, (n * 7 + 3) % 8, (n * 2 + 1) % 7];
 }
 
-// ---------- connecting ----------
-
-export const WORLD_STATUS = Object.freeze({
-  idle: 'Waiting to join the city…',
-  connecting: 'Joining the shared city…',
-  full: 'The city is full. You’ll join automatically when a place opens.',
-  offline: 'The city is temporarily unavailable. Reconnecting automatically…',
-  reconnecting: 'Connection lost. Rejoining the city…',
-  online: 'Chillicothe · shared world',
-});
-
-/** Admit play only after the shared relay assigns a seat. All retries target the same city. */
-export class NetLink {
-  constructor(net, { url, RoomSession, keyStore = null,
-    setTimeout: st = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: ct = (id) => globalThis.clearTimeout(id) }) {
-    Object.assign(this, { net, url, RoomSession, keyStore, st, ct });
-    this.key = keyStore?.get() || newKey();
-    keyStore?.set(this.key);
-    this.status = 'idle';
-    this.delay = 3000;
-    this.timer = null;
-    this.busy = false;
-    this.session = null;
-  }
-
-  set(status) { this.status = status; this.net.changed(); }
-
-  async start() {
-    if (this.session || this.busy) return;
-    this.busy = true;
-    this.ct(this.timer);
-    this.timer = null;
-    if (this.status === 'idle') this.set('connecting');
-    try {
-      const session = await this.RoomSession.world(this.url, { key: this.key });
-      this.session = session;
-      this.net.attach(session);
-      session.on('reconnecting', () => this.set('reconnecting'));
-      session.on('reconnected', () => this.set('online'));
-      session.on('closed', event => {
-        if (session !== this.session) return;
-        this.session = null;
-        this.net.detach();
-        if (event?.reason === 'replaced') {
-          // An independently opened copy of this tab now uses our old seat.
-          this.key = newKey();
-          this.keyStore?.set(this.key);
-        }
-        this.retry(event?.reason);
-      });
-      this.delay = 3000;
-      this.set('online');
-    } catch (error) {
-      this.retry(error?.reason);
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  retry(reason) {
-    this.set(reason === 'full' ? 'full' : 'offline');
-    this.ct(this.timer);
-    this.timer = this.st(() => this.start(), this.delay);
-    this.delay = Math.min(this.delay * 2, 15000);
-  }
-
-  get room() { return this.session ? { code: this.session.code, public: true } : null; }
-}
+export { NetLink, WORLD_STATUS } from './city-link.js';
