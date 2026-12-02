@@ -81,6 +81,7 @@ export async function startGame(link) {
 
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
+    addEventListener('pagehide', () => { if (net.online && net.isHost) net.publishEntities(true); });
     const netHud = new NetHud(document.body, { net, link, roam });
     let lastStatus;
     const showConnection = () => {

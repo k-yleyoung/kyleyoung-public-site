@@ -794,9 +794,11 @@ export class RoamNet {
       sys.traffic.setObstacles(ctx.obstacles);
       sys.traffic.step(dt);
       sys.peds.step(dt, { players: [], vehicles: ctx.movers });
-    } else if (others > 0) {
-      if (roam.paused) sys.update(dt, roam.systemsContext()); // the world goes on for the others
-      if (now - this.sentEntAt >= 1000 / NET.entHz - 0.5) {
+    } else {
+      if (others && roam.paused) sys.update(dt, roam.systemsContext());
+      // With one guest, the relay still needs world updates for the next visit.
+      const interval = others ? 1000 / NET.entHz : 2000;
+      if (now - this.sentEntAt >= interval - 0.5) {
         this.publishEntities();
       }
     }
