@@ -35,6 +35,9 @@ USDA Farm Service Agency National Agriculture Imagery Program, Missouri.
 Aerial photographs were resampled and tiled. Missouri Spatial Data Information
 Service, 2023 northern Missouri 6-inch orthophotography (CC BY 4.0), was
 resampled for the playable map, surface classifications and roof/ground colours.
+December 2026 neighborhood updates digitized driveway edges, entrance walks and
+Fair Street sidewalks from the Missouri and USDA aerials. Roof sections and
+ridge elevations were measured against the 2020 USGS 3DEP lidar survey.
 https://msdis.missouri.edu/web-services/
 https://msdis-archive.missouri.edu/archive/Missouri_Imagery/naip2024/
 https://creativecommons.org/licenses/by/4.0/

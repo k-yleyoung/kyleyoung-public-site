@@ -88,7 +88,7 @@ async function boot() {
   scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.4, 7000);
   const t0 = performance.now();
-  const view = await createWorldView({ world, scene, renderer, quality, dataUrl: DATA, onProgress: (f) => { info.textContent = `loading ${Math.round(f * 100)}%`; } });
+  const view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl: DATA, onProgress: (f) => { info.textContent = `loading ${Math.round(f * 100)}%`; } });
   const loadMs = performance.now() - t0;
 
   // Free camera: heading 0 north, +pi/2 east (the world's convention), pitch up positive.

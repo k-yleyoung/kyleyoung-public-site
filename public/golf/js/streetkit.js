@@ -119,11 +119,9 @@ function sidewalkFits(world, [a, b, c, d]) {
 function planSidewalks(world, road, side, add, surveyed = []) {
   if (side === 'none' || typeof world.surfaceAt !== 'function') return;
   const points = resample(road.pts, 1.8);
-  const first = road.pts[0], last = road.pts.at(-1);
-  const axis = Math.abs(last[0] - first[0]) >= Math.abs(last[1] - first[1]) ? 0 : 1;
-  const surveyedSpans = surveyed.map(poly => {
-    const along = poly.map(p => p[axis]);
-    return [Math.min(...along), Math.max(...along)];
+  const surveyedSegments = surveyed.flatMap(sections => {
+    const center = sections.map(([[x1, z1], [x2, z2]]) => [(x1 + x2) / 2, (z1 + z2) / 2]);
+    return center.slice(1).map((q, i) => [center[i], q]);
   });
   const surfaceAt = (x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
   const distance = road.width / 2 + 1.05;
@@ -152,7 +150,23 @@ function planSidewalks(world, road, side, add, surveyed = []) {
       const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (length < 0.35) continue;
       const center = lerp(p, q, 0.5);
-      if (surveyedSpans.some(([lo, hi]) => center[axis] >= lo && center[axis] <= hi)) continue;
+      // Intersect this station's outward normal with the measured walk. A survey along one
+      // verge must keep the other verge, including on bends and repeated OSM road IDs.
+      if (surveyedSegments.length) {
+        const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+        const span = Math.hypot(b.x - a.x, b.z - a.z);
+        const tx = (b.x - a.x) / span, tz = (b.z - a.z) / span;
+        const covered = surveyedSegments.some(([[x0, z0], [x1, z1]]) => {
+          const start = (x0 - cx) * tx + (z0 - cz) * tz;
+          const run = (x1 - x0) * tx + (z1 - z0) * tz;
+          if (Math.abs(run) < 0.001) return false;
+          const t = -start / run;
+          if (t < 0 || t > 1) return false;
+          const lateral = ((z0 + t * (z1 - z0) - cz) * tx - (x0 + t * (x1 - x0) - cx) * tz) * sign;
+          return lateral > 0 && lateral < road.width / 2 + 18;
+        });
+        if (covered) continue;
+      }
       // The surface grid carries the mapped PATH strip and breaks for crossings.
       if (![0.16, 0.5, 0.84].every(t => surfaceAt(...lerp(p, q, t)) === SURFACE.PATH)) continue;
       const [x, z] = center;
@@ -201,13 +215,16 @@ export function planStreets(world, keyOf) {
   for (const paving of course.frontagePavement ?? []) {
     const byRoad = paving.kind === 'driveway' ? aprons : surveyedWalks;
     if (!byRoad.has(paving.road)) byRoad.set(paving.road, []);
-    byRoad.get(paving.road).push(pavementPolygon(paving.sections));
-    // Split long sidewalks by survey interval so each piece streams with its tile.
+    byRoad.get(paving.road).push(paving.kind === 'driveway' ? pavementPolygon(paving.sections) : paving.sections);
+    // Retain cumulative distance so concrete joints continue across streamed survey intervals.
+    let along = 0;
     for (let i = 1; i < paving.sections.length; i++) {
       const sections = paving.sections.slice(i - 1, i + 1);
-      const corners = sections.flat();
-      add({ type: 'pavement', kind: i === 1 && paving.apron ? 'apron' : paving.kind, sections,
-        x: corners.reduce((sum, p) => sum + p[0], 0) / 4, z: corners.reduce((sum, p) => sum + p[1], 0) / 4 });
+      const [[a, b], [c, d]] = sections;
+      const span = Math.hypot(c[0] + d[0] - a[0] - b[0], c[1] + d[1] - a[1] - b[1]) / 2;
+      add({ type: 'pavement', kind: i === 1 && paving.apron ? 'apron' : paving.kind, sections, along, span,
+        x: (a[0] + b[0] + c[0] + d[0]) / 4, z: (a[1] + b[1] + c[1] + d[1]) / 4 });
+      along += span;
     }
   }
 
@@ -449,8 +466,13 @@ export function buildStreetItems(buf, world, items) {
       buildSidewalk(buf, world, it);
     } else if (it.type === 'pavement') {
       const lift = it.kind === 'sidewalk' ? 0.039 : 0.048;
-      pavementFaces(it.sections, h, lift, (quad) => {
-        buf.face(quad, C[it.kind], MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
+      pavementFaces(it.sections, h, lift, (quad, start, end) => {
+        if (it.kind === 'sidewalk') {
+          const v0 = it.along + start * it.span, v1 = it.along + end * it.span;
+          buf.face(quad, C.sidewalk, MAT.WALK_SLAB, [[0, v0], [0, v1], [1, v1], [1, v0]]);
+        } else {
+          buf.face(quad, C[it.kind], MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
+        }
       });
     } else if (it.type === 'kerb') {
       const [ax, az] = it.a;

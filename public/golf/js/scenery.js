@@ -425,6 +425,14 @@ export function buildTrees(world, quality) {
   const crownTypes = ['round', 'oval', 'conifer'];
   const nearCrowns = crownTypes.map((shape) => mergeGeometries(nearCrownParts(shape, lowDetail), ['position', 'normal', 'uv', 'aShade', 'aFoliage']));
   const farCrowns = [distantBroadleaf('round'), distantBroadleaf('oval'), coniferGeometry(2, 6)];
+  const trunkGeo = trunkGeometry();
+  trunkGeo.computeBoundingSphere();
+  const crownBounds = nearCrowns.map((geo, i) => {
+    geo.computeBoundingSphere();
+    farCrowns[i].computeBoundingSphere();
+    return geo.boundingSphere.clone().union(farCrowns[i].boundingSphere);
+  });
+  const trunkBounds = new THREE.Sphere();
   const kindOf = (i, kind) => (kind > 0.5 ? 2 : (Math.imul(sourceId(i) + 1, 2654435761) >>> 0) % 100 < 38 ? 1 : 0);
   const coordinateKey = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
   const sycamores = new Set((world.course?.features?.sycamore ?? []).map(([x, z]) => coordinateKey(x, z)));
@@ -444,6 +452,7 @@ export function buildTrees(world, quality) {
   const records = (bucket) => {
     if (bucket.recs) return bucket.recs;
     const col = new THREE.Color();
+    bucket.bounds = new THREE.Sphere();
     bucket.recs = bucket.idx.map((i) => {
       const [x, z, h, cr, kind] = t.subarray(i * 5, i * 5 + 5);
       const r = treeRandom(sourceId(i) * 7 + 3);
@@ -461,7 +470,11 @@ export function buildTrees(world, quality) {
       const trunk = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), rotation, new THREE.Vector3(trunkR, h - crownH * 0.7 + 0.3, trunkR));
       if (conifer) col.setHSL(0.34 + r() * 0.05, 0.3 + r() * 0.12, 0.15 + r() * 0.04);
       else col.setHSL(0.245 + r() * 0.075, 0.36 + r() * 0.2, 0.185 + r() * 0.075);
-      return { x, z, type, crown, trunk, color: col.clone(), paleBark: Number(sycamores.has(coordinateKey(x, z))) };
+      const bounds = crownBounds[type].clone().applyMatrix4(crown);
+      bounds.union(trunkBounds.copy(trunkGeo.boundingSphere).applyMatrix4(trunk));
+      bounds.radius += 0.2; // The vertex shader sways the tops of the branches.
+      bucket.bounds.union(bounds);
+      return { x, z, type, crown, trunk, bounds, color: col.clone(), paleBark: Number(sycamores.has(coordinateKey(x, z))) };
     });
     return bucket.recs;
   };
@@ -470,9 +483,10 @@ export function buildTrees(world, quality) {
   const make = (geo, n, surface) => {
     const capacity = Math.max(1, n);
     if (surface !== undefined) geo.setAttribute('aFoliage', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(surface), 1));
-    geo.setAttribute('aPaleBark', new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1));
+    geo.setAttribute('aPaleBark', new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.InstancedMesh(geo, surface === undefined ? foliageMaterial : solidMaterial, capacity);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
     m.count = 0;
     group.add(m);
@@ -481,14 +495,49 @@ export function buildTrees(world, quality) {
   const meshes = {
     near: nearCrowns.map((geo, i) => make(geo, per[i])),
     far: farCrowns.map((geo, i) => make(geo, per[i], 0)),
-    trunk: make(trunkGeometry(), count, -2),
+    trunk: make(trunkGeo, count, -2),
   };
-  const last = new THREE.Vector3(1e9, 0, 0);
+  const last = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const position = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
+  const lastRotation = new THREE.Quaternion();
+  const previousRotation = new THREE.Quaternion();
+  const lastProjection = new THREE.Matrix4();
+  const projectionView = new THREE.Matrix4();
+  const frustum = new THREE.Frustum();
+  const padded = new THREE.Sphere();
   const refillDistance = 12;
+  const turnAngle = THREE.MathUtils.degToRad(5);
+  const turnCos = Math.cos(turnAngle / 2);
+  const turnMargin = 2 * Math.sin(turnAngle / 2);
+  const movingCos = Math.cos(THREE.MathUtils.degToRad(0.5) / 2);
+  let culled = false;
+  let turningFrames = 0;
+  let steadyFrames = 0;
+  let sweeping = false;
   const range = quality.treeDistance + 250;
+  const rangeSq = range ** 2;
+  const nearEndSq = (lodRange[1] + refillDistance) ** 2;
+  const farStartSq = (lodRange[0] - refillDistance) ** 2;
   let active = 0;
   let tilesBuilt = 0;
-  function refill(x, z) {
+
+  function inView(bounds) {
+    // Keep every view reachable before the next refill, including the outer branches of a crown.
+    padded.copy(bounds);
+    padded.radius += refillDistance + turnMargin * padded.center.distanceTo(position);
+    return frustum.intersectsSphere(padded);
+  }
+
+  function addCrown(mesh, index, tree) {
+    mesh.setMatrixAt(index, tree.crown);
+    mesh.setColorAt(index, tree.color);
+    mesh.geometry.attributes.aPaleBark.setX(index, tree.paleBark);
+  }
+
+  function refill(x, z, camera = null) {
+    culled = !!camera;
+    if (camera) frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const n = { near: [0, 0, 0], far: [0, 0, 0], trunk: 0 };
     active = 0;
     for (const bucket of buckets.values()) {
@@ -496,40 +545,68 @@ export function buildTrees(world, quality) {
       if (d > range) { if (bucket.recs && d > range + 600) { bucket.recs = null; tilesBuilt--; } continue; }
       if (!bucket.recs) tilesBuilt++;
       active++;
-      for (const tr of records(bucket)) {
-        const dd = Math.hypot(tr.x - x, tr.z - z);
-        if (dd > range) continue;
+      const rows = records(bucket);
+      if (camera && !inView(bucket.bounds)) continue;
+      for (const tr of rows) {
+        const distanceSq = (tr.x - x) ** 2 + (tr.z - z) ** 2;
+        if (distanceSq > rangeSq || (camera && !inView(tr.bounds))) continue;
         // Include both silhouettes through the fade. The margin covers motion until the next refill.
-        for (const set of ['near', 'far']) {
-          if (set === 'near' ? dd > lodRange[1] + refillDistance : dd < lodRange[0] - refillDistance) continue;
-          const mesh = meshes[set][tr.type];
-          const i = n[set][tr.type]++;
-          mesh.setMatrixAt(i, tr.crown);
-          mesh.setColorAt(i, tr.color);
-          mesh.geometry.attributes.aPaleBark.setX(i, tr.paleBark);
-        }
-        if (dd < 330) {
+        if (distanceSq <= nearEndSq) addCrown(meshes.near[tr.type], n.near[tr.type]++, tr);
+        if (distanceSq >= farStartSq) addCrown(meshes.far[tr.type], n.far[tr.type]++, tr);
+        if (distanceSq < 330 ** 2) {
           const i = n.trunk++;
           meshes.trunk.setMatrixAt(i, tr.trunk);
           meshes.trunk.geometry.attributes.aPaleBark.setX(i, tr.paleBark);
         }
       }
     }
-    for (const set of ['near', 'far']) for (const k of [0, 1, 2]) {
-      meshes[set][k].count = n[set][k];
-      meshes[set][k].instanceMatrix.needsUpdate = true;
-      meshes[set][k].instanceColor.needsUpdate = true;
-      meshes[set][k].geometry.attributes.aPaleBark.needsUpdate = true;
+    for (const set of ['near', 'far']) for (let k = 0; k < 3; k++) {
+      const mesh = meshes[set][k];
+      mesh.count = n[set][k];
+      uploadUsed(mesh.instanceMatrix, mesh.count);
+      uploadUsed(mesh.instanceColor, mesh.count);
+      uploadUsed(mesh.geometry.attributes.aPaleBark, mesh.count);
     }
     meshes.trunk.count = n.trunk;
-    meshes.trunk.instanceMatrix.needsUpdate = true;
-    meshes.trunk.geometry.attributes.aPaleBark.needsUpdate = true;
+    uploadUsed(meshes.trunk.instanceMatrix, n.trunk);
+    uploadUsed(meshes.trunk.geometry.attributes.aPaleBark, n.trunk);
   }
+
+  function uploadUsed(attribute, instances) {
+    if (!instances) return;
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, instances * attribute.itemSize);
+    attribute.needsUpdate = true;
+  }
+
   function update(camera, time) {
     foliageMaterial.uniforms.uTime.value = time;
-    if (Math.hypot(camera.position.x - last.x, camera.position.z - last.z) < refillDistance) return;
-    last.copy(camera.position);
-    refill(camera.position.x, camera.position.z);
+    let useFrustum = false;
+    if (camera.isCamera) {
+      camera.updateWorldMatrix(true, false);
+      position.setFromMatrixPosition(camera.matrixWorld);
+      rotation.setFromRotationMatrix(camera.matrixWorld);
+      // During a continuous pan keep one surround batch resident. Rewriting GPU buffers on every
+      // small turn costs more than drawing those trees until the camera settles.
+      if (Math.abs(rotation.dot(previousRotation)) < movingCos) {
+        steadyFrames = 0;
+        if (++turningFrames >= 3) sweeping = true;
+      } else {
+        turningFrames = 0;
+        if (++steadyFrames >= 6) sweeping = false;
+      }
+      previousRotation.copy(rotation);
+      useFrustum = !sweeping;
+      if (culled === useFrustum && last.distanceToSquared(position) < refillDistance ** 2
+        && (!useFrustum || (Math.abs(rotation.dot(lastRotation)) >= turnCos && lastProjection.equals(camera.projectionMatrix)))) return;
+      lastRotation.copy(rotation);
+      lastProjection.copy(camera.projectionMatrix);
+    } else {
+      position.copy(camera.position);
+      if (!culled && last.distanceToSquared(position) < refillDistance ** 2) return;
+    }
+    last.copy(position);
+    refill(position.x, position.z, useFrustum ? camera : null);
   }
   const trees = { get length() { return count; } };
   return {

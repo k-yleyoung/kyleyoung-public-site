@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { buildAquaticPark, chilliBayCutout } from '../../public/golf/js/aquatic-park.js';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { Matrix4 } from 'three';
+import { Matrix4, PerspectiveCamera } from 'three';
 import { QUALITY } from '../../public/golf/js/config.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 import { buildBuilding, GeoBuffer, resolveStyle, rectangles, frontOf, MAT } from '../../public/golf/js/houses.js';
@@ -306,6 +306,62 @@ test('tree streaming keeps surveyed anchors and overlaps detail levels without d
     assert.deepEqual(near, [[10, 1], [116, 0]]);
     assert.deepEqual(far.sort((a, b) => a - b), [116, 360]);
     assert.deepEqual(trunks, [[10, 1], [116, 0]]);
+  } finally {
+    trees.dispose();
+  }
+});
+
+test('tree streaming keeps crowns across screen edges and responds to camera turns and resizing', () => {
+  const world = {
+    bounds: { minX: -512, minZ: -512 },
+    heightAt: () => 0,
+    trees: Float32Array.of(
+      0, -180, 16, 6, 0,
+      115, -180, 16, 12, 0,
+      225, -180, 16, 6, 0,
+      0, 180, 16, 6, 0,
+    ),
+  };
+  const trees = buildTrees(world, QUALITY.high);
+  const camera = new PerspectiveCamera(60, 1, 0.3, 1000);
+  camera.position.y = 12;
+  const matrix = new Matrix4();
+  const crowns = () => {
+    trees.update(camera, 0);
+    const result = new Set();
+    for (const mesh of trees.group.children) {
+      if (mesh.geometry.attributes.aFoliage.getX(0) !== 0 || !mesh.count) continue;
+      assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: mesh.count * 16 }]);
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        result.add(`${matrix.elements[12]},${matrix.elements[14]}`);
+      }
+    }
+    return result;
+  };
+  try {
+    assert.deepEqual(crowns(), new Set(['0,-180', '115,-180']));
+    camera.aspect = 3;
+    camera.updateProjectionMatrix();
+    assert.deepEqual(crowns(), new Set(['0,-180', '115,-180', '225,-180']));
+    camera.lookAt(0, 12, 180);
+    assert.deepEqual(crowns(), new Set(['0,180']));
+    camera.lookAt(0, 200, 0);
+    assert.deepEqual(crowns(), new Set());
+
+    for (let i = 0; i < 5; i++) {
+      camera.rotation.set(0, i * 0.1, 0);
+      crowns();
+    }
+    const uploads = trees.group.children.map((mesh) => mesh.instanceMatrix.version);
+    for (let i = 5; i < 20; i++) {
+      camera.rotation.set(0, i * 0.1, 0);
+      assert.equal(crowns().size, 4);
+    }
+    assert.deepEqual(trees.group.children.map((mesh) => mesh.instanceMatrix.version), uploads);
+    camera.lookAt(0, 12, 180);
+    for (let i = 0; i < 6; i++) crowns();
+    assert.deepEqual(crowns(), new Set(['0,180']));
   } finally {
     trees.dispose();
   }

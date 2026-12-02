@@ -5,7 +5,7 @@ import { makeWorld } from './helpers.mjs';
 import { SURFACE } from '../../public/golf/js/config.js';
 
 const { planMeasuredDriveways, buildDrivewaySurface } = await import('../../public/golf/js/driveways.js');
-const { GeoBuffer } = await import('../../public/golf/js/houses.js');
+const { GeoBuffer, MAT } = await import('../../public/golf/js/houses.js');
 
 const setup = spec => ({
   course: { buildings: [{ id: 171, driveway: spec }] },
@@ -53,6 +53,7 @@ test('narrow measured entry walks follow grade and leave the curb intact', () =>
   const buf = new GeoBuffer();
   for (const item of items.slice(1)) buildDrivewaySurface(buf, world, item);
   assert.ok(buf.triangles >= 8);
+  assert.ok(buf.mat.every(m => m === MAT.WALK_SLAB));
   for (let i = 0; i < buf.pos.length; i += 3) {
     const [x, y, z] = buf.pos.slice(i, i + 3);
     assert.ok(Math.abs(y - world.heightAt(x, z) - 0.038) < 1e-9);
@@ -66,6 +67,7 @@ test('driveway triangles follow terrain and an invalid geometry leaves the tile 
   const buf = new GeoBuffer();
   for (const piece of streets.get('front')) buildDrivewaySurface(buf, world, piece);
   assert.ok(buf.triangles >= 4);
+  assert.ok(buf.mat.every(m => m === MAT.ASPHALT));
   for (let i = 0; i < buf.pos.length; i += 3) {
     const [x, y, z] = buf.pos.slice(i, i + 3);
     assert.ok(Math.abs(y - world.heightAt(x, z) - 0.038) < 1e-9);

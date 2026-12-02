@@ -24,6 +24,27 @@ function resample(pts, step) {
   return out;
 }
 
+// One 16 KiB repeatable, mipmapped aggregate texture for roads and surveyed paving.
+export function makePavementGrain(anisotropy) {
+  const size = 128;
+  const samples = new Uint8Array(size * size);
+  let state = 0x15f50b7d;
+  for (let i = 0; i < samples.length; i++) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    samples[i] = state >>> 24;
+  }
+  const grain = new THREE.DataTexture(samples, size, size, THREE.RedFormat);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.generateMipmaps = true;
+  grain.minFilter = THREE.LinearMipmapLinearFilter;
+  grain.magFilter = THREE.LinearFilter;
+  grain.anisotropy = Math.min(4, anisotropy);
+  grain.needsUpdate = true;
+  return grain;
+}
+
 const ACROSS = [-1, -0.5, 0, 0.5, 1];
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2 };
@@ -119,7 +140,7 @@ export function buildRoads(world, tex) {
     uniforms: {
       tScenic: { value: tex.scenic?.photo ?? null },
       uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
-      tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
+      tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
       uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
     },
     vertexShader: /* glsl */ `
@@ -132,7 +153,7 @@ export function buildRoads(world, tex) {
       varying vec2 vJoinSurface;
       void main() { vRoad = aRoad; vStyle = aStyle; vJoinSurface = aJoinSurface; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tShade;
+      uniform sampler2D tShade, tGrain;
       uniform vec4 uWorld;
       uniform vec3 uFogColor;
       uniform float uFogDensity;
@@ -142,16 +163,28 @@ export function buildRoads(world, tex) {
       varying vec2 vJoinSurface;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
-      float stripe(float x, float at, float w) { float d = abs(x - at); float a = fwidth(x); return 1.0 - smoothstep(w - a, w + a, d); }
-      float dash(float v, float len, float gap) { return step(mod(v, len + gap), len); }
-      vec3 pavement(float surface, float grain) {
-        if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (0.75 + 0.5 * vnoise(vWorld.xz * 3.0));
-        if (surface > 0.5) return vec3(0.40, 0.39, 0.365) * (0.88 + 0.2 * grain);
-        return vec3(0.105, 0.108, 0.115) * (0.8 + 0.4 * grain);
+      // Integrate each marking over a pixel, including subpixel paint on the horizon.
+      float stripe(float x, float at, float halfWidth) {
+        float span = max(fwidth(x), 0.001);
+        vec2 ends = clamp(x - at + vec2(-0.5, 0.5) * span, -halfWidth, halfWidth);
+        return (ends.y - ends.x) / span;
+      }
+      float dash(float v, float len, float gap) {
+        float period = len + gap;
+        float span = max(fwidth(v), 0.001);
+        vec2 ends = v + vec2(-0.5, 0.5) * span;
+        vec2 lengths = floor(ends / period) * len + min(mod(ends, period), vec2(len));
+        return clamp((lengths.y - lengths.x) / span, 0.0, 1.0);
+      }
+      vec3 pavement(float surface, float grit, float weathering) {
+        if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.55 * grit + 0.29 * weathering);
+        if (surface > 0.5) return vec3(0.38, 0.373, 0.349) * (1.0 + 0.23 * grit + 0.14 * weathering);
+        return vec3(0.102, 0.105, 0.111) * (1.0 + 0.47 * grit + 0.22 * weathering);
       }
       void main() {
         float x = vRoad.x, v = vRoad.y, hw = vStyle.y;
-        float n = fbm(vWorld.xz * 0.6) * 0.5 + vnoise(vWorld.xz * 7.0) * 0.5;
+        float grit = texture2D(tGrain, vWorld.xz * 0.43).r - 0.5;
+        float weathering = vnoise(vWorld.xz * 0.38) - 0.5;
         float surf = floor(vStyle.z + 0.5);
         float style = floor(vStyle.x + 0.5);
         float dist = distance(cameraPosition, vWorld);
@@ -159,17 +192,18 @@ export function buildRoads(world, tex) {
         float paintFade = smoothstep(0.0, 2.5, clearance);
         float join = vRoad.z <= vRoad.w ? vJoinSurface.x : vJoinSurface.y;
         // Both overlapping ribbons and the junction infill use the same material at the join.
-        vec3 col = mix(pavement(join, n), pavement(surf, n), paintFade);
+        vec3 col = mix(pavement(join, grit, weathering), pavement(surf, grit, weathering), paintFade);
         if (surf > 0.5 && surf < 1.5) {
           // Jointed concrete: slabs about 4.5 m long, a joint down the middle, weathered tone.
-          float transverse = abs(mod(v + 2.25, 4.5) - 2.25);
-          float j1 = 1.0 - smoothstep(0.015, 0.029 + fwidth(v) * 0.54, transverse);
+          float j1 = dash(v + 0.020, 0.040, 4.46);
           float j2 = stripe(x, 0.0, 0.020);
           float joints = max(j1, j2) * (1.0 - smoothstep(30.0, 120.0, dist));
           col *= 1.0 - 0.28 * joints * paintFade * (1.0 - step(3.5, style));
         }
         col *= 1.0 - 0.1 * paintFade * (1.0 - smoothstep(0.0, 1.3, abs(abs(x) - (hw > 5.0 ? 5.4 : hw * 0.5))));
         vec3 white = vec3(0.78), yellow = vec3(0.72, 0.56, 0.09);
+        // Exposed aggregate breaks up the paint surface at walking distance.
+        paintFade *= 0.91 + 0.16 * grit + 0.06 * weathering;
         float w = 0.07;
         if (style < 0.5) {
           col = mix(col, yellow, max(stripe(x, 1.95, w), stripe(x, -1.95, w)) * paintFade);

@@ -43,7 +43,7 @@ export async function startGame(link) {
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, quality.pixelRatio));
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 7000);
-    view = await createWorldView({ world, scene, renderer, quality, dataUrl: DATA, onProgress: (f) => progress(0.4 + 0.48 * f) });
+    view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl: DATA, onProgress: (f) => progress(0.4 + 0.48 * f) });
     if (!scene.background) scene.background = SKY.fog.clone();
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
     const [sx, sz] = world.course.spawn?.pos ?? [160, 215];

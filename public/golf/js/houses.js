@@ -11,7 +11,7 @@ import { storefrontFor } from './storefronts.js';
 export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
-  VARIEGATED_BRICK: 20,
+  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -283,14 +283,25 @@ function makeFrame(b) {
 /** Growable vertex store shared by many buildings; becomes one BufferGeometry. */
 export class GeoBuffer {
   constructor() {
-    this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.mat = []; this.cell = []; this.idx = [];
+    this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.mat = []; this.cell = []; this.eave = []; this.idx = [];
     this.cellId = 0;
   }
 
   get triangles() { return this.idx.length / 3; }
 
+  vertex(p, nx, ny, nz, color, mat, uv, eaveY = null) {
+    this.pos.push(p[0], p[1], p[2]);
+    this.nrm.push(nx, ny, nz);
+    this.col.push(color[0], color[1], color[2]);
+    this.uv.push(uv?.[0] ?? 0, uv?.[1] ?? 0);
+    this.mat.push(mat);
+    this.cell.push(this.cellId);
+    // Sixteenths of a metre below a projecting eave. 255 also means open sky.
+    this.eave.push(eaveY == null ? 255 : clamp(Math.round((eaveY - p[1]) * 16), 0, 255));
+  }
+
   /** Polygon in world space with per-vertex uvs; normal from the first three points. */
-  face(pts, color, mat, uvs) {
+  face(pts, color, mat, uvs, eaveY = null) {
     let n = pts.length;
     let nx = 0;
     let ny = 0;
@@ -307,16 +318,7 @@ export class GeoBuffer {
     if (!(l > 1e-9) || n < 3) return;
     nx /= l; ny /= l; nz /= l;
     const base = this.pos.length / 3;
-    for (let i = 0; i < n; i++) {
-      const p = pts[i];
-      this.pos.push(p[0], p[1], p[2]);
-      this.nrm.push(nx, ny, nz);
-      this.col.push(color[0], color[1], color[2]);
-      const t = uvs ? uvs[i] : [0, 0];
-      this.uv.push(t[0], t[1]);
-      this.mat.push(mat);
-      this.cell.push(this.cellId);
-    }
+    for (let i = 0; i < n; i++) this.vertex(pts[i], nx, ny, nz, color, mat, uvs?.[i], eaveY);
     for (let i = 1; i < n - 1; i++) this.idx.push(base, base + i, base + i + 1);
   }
 
@@ -325,7 +327,7 @@ export class GeoBuffer {
     const out = new GeoBuffer();
     let base = 0;
     for (const b of list) {
-      for (const k of ['pos', 'nrm', 'col', 'uv', 'mat', 'cell']) { const src = b[k]; const dst = out[k]; for (let i = 0; i < src.length; i++) dst.push(src[i]); }
+      for (const k of ['pos', 'nrm', 'col', 'uv', 'mat', 'cell', 'eave']) { const src = b[k]; const dst = out[k]; for (let i = 0; i < src.length; i++) dst.push(src[i]); }
       for (let i = 0; i < b.idx.length; i++) out.idx.push(b.idx[i] + base);
       base += b.pos.length / 3;
     }
@@ -338,8 +340,9 @@ export class GeoBuffer {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 1));
-    g.setAttribute('aCell', new THREE.Float32BufferAttribute(this.cell, 1));
+    g.setAttribute('aMat', new THREE.Uint8BufferAttribute(this.mat, 1));
+    g.setAttribute('aCell', new THREE.Uint8BufferAttribute(this.cell, 1));
+    g.setAttribute('aEave', new THREE.Uint8BufferAttribute(this.eave, 1));
     const vc = this.pos.length / 3;
     g.setIndex(vc > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
@@ -353,6 +356,7 @@ class Writer {
     this.buf = buf;
     this.fr = frame;
     this.start = buf.idx.length;
+    this.eaveY = null;
     this.box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   }
 
@@ -364,7 +368,7 @@ class Writer {
     return [x, p[1], z];
   }
 
-  face(pts, color, mat, uvs) { this.buf.face(pts.map((p) => this.w(p)), color, mat, uvs); }
+  face(pts, color, mat, uvs) { this.buf.face(pts.map((p) => this.w(p)), color, mat, uvs, this.eaveY); }
 
   /** A vertical quad on the line A-B (local 2D) from y0 to y1, facing `out` (+1 left-hand outward). */
   wall(A, B, y0, y1, color, mat, u0 = 0, vBase = 0) {
@@ -595,11 +599,13 @@ function windowAt(W, A, n, s, y0, w, h, o) {
     }
     W.face(pts, frame, MAT.PLAIN);
     const g = [P(l, y0 + h, 0.045)];
+    const glazingUv = [[0, 0]];
     for (let i = 0; i <= k; i++) {
       const a = Math.PI - (i / k) * Math.PI;
       g.push(P(s + Math.cos(a) * (w / 2), y0 + h + Math.sin(a) * (w / 2), 0.045));
+      glazingUv.push([0.5 + 0.5 * Math.cos(a), Math.sin(a)]);
     }
-    W.face(g, [0.5, 0, glassTint[2]], MAT.GLASS, g.map((_, i) => [0.5, 1]));
+    W.face(g, [0.5, 0, glassTint[2]], MAT.GLASS, glazingUv);
   }
   // A sloped projecting sill meets the casing and sheds water away from the wall.
   const left = l - 0.09; const right = r + 0.09; const sy = y0 - fw + 0.025;
@@ -1157,6 +1163,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     // Bands: foundation, then the wall, split by wall2.
     const lowY = seg.part?.localFloor ?? floor - raised;
     W.wall(A, B, base, seg.part?.localFloor ?? floor, foundation, MAT.CONCRETE, perim, floor);
+    // Check the roof over this wall, so a raked gable never acquires a horizontal stripe.
+    const roofAbove = segFlat ? null : roofHeight(mid[0] - n[0] * 0.08, mid[1] - n[1] * 0.08);
+    W.eaveY = roofAbove != null && Math.abs(roofAbove - top) < 0.35 ? top : null;
     if (raised && detail) {
       // The raised ranch's lower level: brick (or wall2 lower) with small windows.
       W.wall(A, B, lowY, floor + 0.15, w2?.where === 'lower' ? w2Col : wallCol, w2?.where === 'lower' ? w2Mat : wallMat, perim, lowY);
@@ -1176,6 +1185,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     } else {
       W.wall(A, B, lowY, top, wallCol, wallMat, perim, lowY);
     }
+    W.eaveY = null;
     if (segFlat && detail) {
       // Parapet: inner face and coping.
       const ia = [A[0] - n[0] * 0.3, A[1] - n[1] * 0.3];
@@ -1810,23 +1820,33 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
 
   const LEAVES = [lin('#3f5a2c'), lin('#4a6a32'), lin('#2f4a2a'), lin('#56703a')];
   const shrubAt = (su, sv, gy, hgt, rad, conical, col) => {
+    if (!(rad > 0 && hgt > 0)) return;
     col = col ?? LEAVES[Math.floor(rng() * LEAVES.length)];
-    if (conical) {
-      const sides = 5;
+    // Share the two rings between faces so a low-poly crown has smooth light and a full base.
+    // The deterministic rotation varies the outline without changing the planted locations.
+    const sides = conical ? 4 : 5;
+    const first = buf.pos.length / 3;
+    const [cx, cz] = fr.toWorld(su, sv);
+    const rotation = su * 0.78 + sv * 1.23;
+    for (let layer = 0; layer < 2; layer++) {
+      const shade = scale(col, layer === 0 ? 0.75 : 1.10);
       for (let j = 0; j < sides; j++) {
-        const a = (j / sides) * Math.PI * 2;
-        const b2 = ((j + 1) / sides) * Math.PI * 2;
-        W.face([[su + Math.cos(a) * rad, gy - 0.05, sv + Math.sin(a) * rad], [su, gy + hgt, sv], [su + Math.cos(b2) * rad, gy - 0.05, sv + Math.sin(b2) * rad]], scale(col, 0.9), MAT.LEAF);
+        const a = rotation + (j + layer * 0.30) * Math.PI * 2 / sides;
+        const spread = conical ? (layer === 0 ? 1 : 0.64) : (layer === 0 ? 0.84 : 0.96);
+        const radius = rad * spread * (0.94 + 0.06 * Math.sin(3 * a + layer));
+        const y = layer === 0 ? -0.025 : hgt * ((conical ? 0.57 : 0.79) + 0.06 * Math.sin(2 * a));
+        const p = W.w([su + Math.cos(a) * radius, gy + y, sv + Math.sin(a) * radius]);
+        const nx = (p[0] - cx) / rad, nz = (p[2] - cz) / rad;
+        const ny = layer === 0 ? -0.32 : (conical ? 0.52 : 0.82);
+        const len = Math.hypot(nx, ny, nz);
+        buf.vertex(p, nx / len, ny / len, nz / len, shade, MAT.LEAF);
       }
-      return;
     }
-    const top = [su, gy + hgt, sv];
-    const ring4 = [0, 1, 2, 3].map((j) => { const a = (j / 4) * Math.PI * 2 + 0.4; return [su + Math.cos(a) * rad, gy + hgt * 0.45, sv + Math.sin(a) * rad]; });
-    for (let j = 0; j < 4; j++) {
-      const p = ring4[j];
-      const q = ring4[(j + 1) % 4];
-      W.face([p, top, q], col, MAT.LEAF);
-      W.face([q, [su, gy - 0.05, sv], p], scale(col, 0.8), MAT.LEAF);
+    const top = first + 2 * sides;
+    buf.vertex(W.w([su, gy + hgt, sv]), 0, 1, 0, scale(col, 1.13), MAT.LEAF);
+    for (let j = 0; j < sides; j++) {
+      const a = first + j, b = first + (j + 1) % sides;
+      buf.idx.push(a, a + sides, b + sides, a, b + sides, b, a + sides, top, b + sides);
     }
   };
   const fittedShrub = (su, sv, gy, hgt, rad, conical, col) => {
@@ -2513,20 +2533,26 @@ export function allowanceOf(S, detail = true, fit, footprint) {
 
 // ---------- material ----------
 
-export function buildingMaterial() {
+export function buildingMaterial(street = null) {
+  const b = street?.bounds;
   return new THREE.ShaderMaterial({
+    defines: street ? { STREET_PAVING: 1 } : {},
     uniforms: {
       uSunDir: { value: sunDirection() }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
+      ...(street ? {
+        tGroundShade: { value: street.shade }, tPavingGrain: { value: street.grain },
+        uGroundBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ) },
+      } : {}),
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uHide: { value: 0 },
     },
     vertexShader: /* glsl */ `
-      attribute float aMat, aCell;
+      attribute float aMat, aCell, aEave;
       uniform float uHide;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
-      varying float vMat;
+      varying float vMat, vEaveDistance;
       void main() {
-        vCol = color; vN = normal; vUv = uv; vMat = aMat;
+        vCol = color; vN = normal; vUv = uv; vMat = aMat; vEaveDistance = aEave / 16.0;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorld = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -2534,22 +2560,35 @@ export function buildingMaterial() {
         if (((bits >> int(aCell + 0.5)) & 1) == 1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `
+      #ifdef STREET_PAVING
+      uniform sampler2D tGroundShade, tPavingGrain;
+      uniform vec4 uGroundBounds;
+      #endif
       uniform vec3 uSunDir, uFogColor, uZenith, uHorizon;
       uniform float uFogDensity;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
-      varying float vMat;
+      varying float vMat, vEaveDistance;
       ${NOISE_GLSL}
-      float aa(float x, float w, float fw) { return smoothstep(w + fw, w - fw, x); }
+      float aa(float x, float w, float fw) { return 1.0 - smoothstep(w - fw, w + max(fw, 0.0001), x); }
+      // Box-filter a repeating strip across the pixel footprint, preserving its mean coverage.
+      float courseJoint(float x, float width, float fw) {
+        float span = max(fw, 0.002);
+        vec2 ends = x + vec2(-0.5, 0.5) * span + width * 0.5;
+        vec2 area = floor(ends) * width + min(fract(ends), vec2(width));
+        return clamp((area.y - area.x) / span, 0.0, 1.0);
+      }
       // 1 inside the mortar joint, 0 on the face.
       float joint(float f, float w, float fw) { return max(aa(f, w, fw), aa(1.0 - f, w, fw)); }
       void main() {
         int m = int(vMat + 0.5);
         vec3 base = vCol;
-        vec3 col = base;
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        float eaveShade = 1.0 - smoothstep(0.03, 0.78, vEaveDistance);
+        base *= 1.0 - eaveShade * (0.16 + 0.22 * max(dot(N, uSunDir), 0.0));
+        vec3 col = base;
         vec3 V = normalize(cameraPosition - vWorld);
         float spec = 0.0;
         bool lit = true;
@@ -2557,14 +2596,14 @@ export function buildingMaterial() {
           // Use world-aligned brick courses across the walls and gable panels of variegated brick.
           vec2 masonry = m == 20 ? vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y) : uv;
           vec2 b = vec2(masonry.x / 0.215, masonry.y / 0.0762);
-          vec2 brickSize = fwidth(b);
-          float row = floor(b.y);
-          b.x += mod(row, 2.0) * 0.5;
+          // Measure before staggering. A change of row is half a brick, not half a pixel.
+          vec2 fw = fwidth(b);
+          b.x += mod(floor(b.y), 2.0) * 0.5;
           vec2 id = floor(b);
-          vec2 f = fract(b);
-          vec2 fw = m == 20 ? brickSize : fwidth(b);
-          float fade = m == 20 ? 1.0 - smoothstep(0.24, 0.63, max(fw.x, fw.y)) : 1.0 - smoothstep(0.10, 0.32, max(fw.x, fw.y));
-          float mortar = max(joint(f.x, 0.025, fw.x), joint(f.y, 0.066, fw.y));
+          float fade = 1.0 - smoothstep(0.40, 1.05, max(fw.x, fw.y));
+          float bed = courseJoint(b.y, 0.12, fw.y);
+          float head = mix(courseJoint(b.x, 0.05, fw.x), 0.05, smoothstep(0.4, 1.0, fw.y));
+          float mortar = bed + (1.0 - bed) * head;
           float v = hash21(id + 3.1);
           vec3 brick = base * (0.86 + 0.26 * v) * (0.94 + 0.12 * vnoise(uv * 9.0));
           vec3 mor = mix(vec3(0.40, 0.37, 0.33), base, 0.28);
@@ -2574,15 +2613,14 @@ export function buildingMaterial() {
             brick *= 0.74 + 0.43 * vnoise(masonry * vec2(12.0, 31.0));
             mor = mix(vec3(0.30, 0.26, 0.24), base, 0.22);
           }
-          col = mix(base * 0.99 + mor * 0.025, mix(brick, mor, mortar), fade);
+          col = mix(mix(base * (m == 20 ? 0.84 : 0.99), brick, fade), mor, mortar);
         } else if (m == 2) { // lap siding
           float y = uv.y / 0.145;
-          float f = fract(y);
           float fw = fwidth(y);
-          float fade = 1.0 - smoothstep(0.1, 0.3, fw);
-          float lap = 0.83 + 0.18 * smoothstep(0.015, 0.125 + fw, f);
-          float face = 0.97 + 0.055 * vnoise(vec2(uv.x * 1.1, floor(y)));
-          col = base * mix(1.0, face * lap, fade);
+          float jointShadow = courseJoint(y - 0.045, 0.14, fw);
+          float fade = 1.0 - smoothstep(0.45, 1.0, fw);
+          float face = 0.97 + 0.06 * vnoise(vec2(uv.x * 1.1, floor(y)));
+          col = base * mix(1.0, face, fade) * (1.025 - 0.24 * jointShadow);
         } else if (m == 3) { // stone
           float rowH = 0.28;
           float row = floor(uv.y / rowH);
@@ -2620,19 +2658,20 @@ export function buildingMaterial() {
             * (0.97 + 0.06 * vnoise(vec2(uv.x * 4.0, uv.y * 0.6)));
         } else if (m == 8 || m == 13 || m == 17) { // shingles, metal roofing, clay tile
           if (m == 8) {
-            float y = uv.y / 0.145;
-            float row = floor(y);
-            float x = uv.x / 0.34 + hash21(vec2(row, 2.0)) * 7.0;
-            float fwy = fwidth(y);
-            float fade = 1.0 - smoothstep(0.1, 0.3, fwy);
-            float tab = hash21(vec2(floor(x), row));
-            float line = smoothstep(0.0, 0.18 + fwy, fract(y));
-            float gap = smoothstep(0.0, 0.05 + fwidth(x), abs(fract(x) - 0.5) - 0.45);
-            col = base * mix(1.0, (0.86 + 0.2 * tab) * (0.8 + 0.2 * line) * (1.0 - 0.15 * gap), fade) * (0.95 + 0.1 * vnoise(uv * 1.3));
+            vec2 shingle = uv / vec2(0.34, 0.145);
+            vec2 fw = fwidth(shingle);
+            float row = floor(shingle.y);
+            shingle.x += mod(row, 2.0) * 0.5 + 0.18 * hash21(vec2(row, 2.0));
+            float fade = 1.0 - smoothstep(0.40, 1.1, max(fw.x, fw.y));
+            float tab = hash21(floor(shingle));
+            float lap = courseJoint(shingle.y, 0.14, fw.y);
+            float gap = mix(courseJoint(shingle.x, 0.04, fw.x), 0.04, smoothstep(0.4, 1.0, fw.y));
+            float grit = 0.95 + 0.10 * vnoise(uv * 1.3);
+            col = base * grit * (1.02 + (tab - 0.5) * 0.31 * fade - 0.31 * lap - 0.19 * gap);
           } else if (m == 13) {
             float x = uv.x / 0.45;
             float fw = fwidth(x);
-            float seam = smoothstep(0.04 + fw, 0.0, abs(fract(x) - 0.5) - 0.44);
+            float seam = 1.0 - smoothstep(0.0, 0.04 + fw, abs(fract(x) - 0.5) - 0.44);
             col = base * mix(1.0, 0.92 + 0.2 * seam, 1.0 - smoothstep(0.2, 0.5, fw));
             spec = 0.35;
           } else {
@@ -2646,16 +2685,21 @@ export function buildingMaterial() {
           }
         } else if (m == 9) { // glass: sky reflection over a dark room, muntins from colour
           vec3 R = reflect(-V, N);
-          float h = clamp(R.y, 0.0, 1.0);
-          vec3 sky = mix(uHorizon, uZenith, pow(h, 0.5));
-          if (R.y < 0.0) sky = vec3(0.24, 0.26, 0.22);
-          float fres = 0.12 + 0.88 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-          float room = 0.04 + 0.08 * hash21(floor(vWorld.xz * 0.7) + floor(vWorld.y));
-          vec3 inside = vec3(room) * vec3(1.0, 0.95, 0.85);
-          // Blinds and curtains in some windows.
-          float blind = step(0.55, hash21(floor(vWorld.xz * 1.3) + 7.0)) * smoothstep(0.55, 0.6, uv.y) * 0.25;
-          inside += vec3(0.5, 0.48, 0.42) * blind;
-          col = mix(inside, sky * 0.85, fres * 0.7 + 0.18);
+          vec3 sky = mix(uHorizon, uZenith, sqrt(clamp(R.y, 0.0, 1.0)));
+          vec3 reflection = mix(vec3(0.15, 0.18, 0.14), sky, smoothstep(-0.10, 0.18, R.y));
+          float nv = max(dot(N, V), 0.0);
+          float fres = 0.19 + 0.63 * pow(1.0 - nv, 4.0);
+          // The glazing colour supplies a constant room seed for the entire window.
+          float seed = fract(base.b * 13.71);
+          vec2 inset = uv - 0.055 * vec2(dot(V.xz, vec2(N.z, -N.x)), V.y) / max(nv, 0.35);
+          vec3 inside = mix(vec3(0.035, 0.042, 0.046), vec3(0.11, 0.085, 0.065), seed);
+          float blind = smoothstep(0.0, max(fwidth(inset.y), 0.009), inset.y - (0.42 + seed * 0.32)) * step(0.38, seed);
+          float slats = courseJoint(inset.y * 17.0, 0.25, fwidth(inset.y) * 17.0);
+          inside = mix(inside, vec3(0.29, 0.27, 0.22) * (1.0 - 0.24 * slats), blind);
+          // Interior shading around the jamb softly recesses the glazing into the casing.
+          vec2 border = min(uv, 1.0 - uv);
+          inside *= 0.72 + 0.28 * smoothstep(0.0, 0.085, min(border.x, border.y));
+          col = mix(inside, reflection * 0.84, fres);
           float cols = floor(base.r * 10.0 + 0.5);
           float rows = floor(base.g * 10.0 + 0.5);
           vec2 g = vec2(uv.x * max(cols, 1.0), uv.y * max(rows, 1.0));
@@ -2693,8 +2737,25 @@ export function buildingMaterial() {
           float pan = max(frame, max(mid, rail));
           col = base * (0.88 + 0.16 * pan);
           if (fract(uv.x) > 0.8 && abs(p.y - 0.47) < 0.02) col = vec3(0.7, 0.6, 0.35);
-        } else if (m == 12) { // concrete
+        } else if (m == 12 || (m >= 21 && m <= 24)) {
+          #ifdef STREET_PAVING
+          vec2 groundUV = (vWorld.xz - uGroundBounds.xy) / uGroundBounds.zw;
+          float sun = clamp((texture2D(tGroundShade, clamp(groundUV, 0.0, 1.0)).r - 0.41) / 0.59, 0.0, 1.0);
+          if (any(lessThan(groundUV, vec2(0))) || any(greaterThan(groundUV, vec2(1)))) sun = 1.0;
+          float grit = texture2D(tPavingGrain, vWorld.xz * (m == 23 ? 0.21 : 0.43)).r - 0.5;
+          float scale = m == 23 ? 0.56 : m == 22 ? 0.45 : 0.25;
+          float stain = vnoise(vWorld.xz * 0.71) - 0.5;
+          col = base * (1.0 + scale * grit + 0.12 * stain);
+          if (m == 21 || m == 24) {
+            float spacing = m == 24 ? 1.5 : 3.6;
+            float along = uv.y / spacing;
+            float seam = courseJoint(along, 0.019 / spacing, fwidth(along));
+            col *= 1.0 - 0.29 * seam;
+          }
+          col *= mix(vec3(0.54, 0.60, 0.68), vec3(1.0), sun);
+          #else
           col = base * (0.93 + 0.12 * vnoise(uv * 5.0 + vWorld.xz * 0.7));
+          #endif
         } else if (m == 15) { // flat roof membrane
           col = base * (0.88 + 0.18 * fbm(vWorld.xz * 0.4)) * (0.95 + 0.08 * vnoise(vWorld.xz * 6.0));
         } else if (m == 18) { // flag
@@ -2702,7 +2763,11 @@ export function buildingMaterial() {
           col = mix(vec3(0.7, 0.08, 0.12), vec3(0.95), stripe);
           if (uv.x < 0.4 && uv.y > 0.46) col = vec3(0.1, 0.15, 0.42);
         } else if (m == 19) { // foliage
-          col = base * (0.75 + 0.45 * vnoise(vWorld.xz * 5.0 + vWorld.y * 4.0));
+          // Project onto each side of the crown so foliage keeps its scale as a shrub turns.
+          vec3 weights = abs(N);
+          weights /= max(dot(weights, vec3(1.0)), 0.001);
+          vec3 patches = vec3(vnoise(vWorld.zy * 9.0), vnoise(vWorld.xz * 9.0), vnoise(vWorld.xy * 9.0));
+          col = base * mix(vec3(0.58, 0.66, 0.56), vec3(1.39, 1.32, 1.12), dot(weights, patches));
         } else {
           col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
         }

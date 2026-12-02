@@ -1,7 +1,7 @@
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
-//   const view = await createWorldView({ world, scene, renderer, quality, dataUrl, onProgress });
+//   const view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress });
 //   view.update(x, z, dt)        every frame, with the point the camera follows
 //   await view.ready(x, z, r)    before spawning or teleporting: buildings and trees near the point exist
 //   view.terrain, view.roads, view.scenery (setPins, flags, update...), view.stats(), view.dispose()
@@ -11,7 +11,7 @@ import { loadScenicHeight, WorldLoadError } from './world.js';
 import { createGround, rectDistance } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
-import { buildRoads } from './roads.js';
+import { buildRoads, makePavementGrain } from './roads.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 
@@ -79,9 +79,9 @@ export function mergeFit(base, over) {
 }
 
 /**
- * @param {{world, scene: THREE.Scene, renderer: THREE.WebGLRenderer, quality: object|string, dataUrl: string, onProgress?: (f: number) => void}} options
+ * @param {{world, scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera?: THREE.Camera, quality: object|string, dataUrl: string, onProgress?: (f: number) => void}} options
  */
-export async function createWorldView({ world, scene, renderer, quality, dataUrl, onProgress }) {
+export async function createWorldView({ world, scene, renderer, camera = null, quality, dataUrl, onProgress }) {
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
@@ -105,7 +105,10 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
     tex.scenic = { bounds: scenic, heightAt, photo };
     if (photo) textures.push(photo);
   }
-  tex.aerial.anisotropy = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
+  const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
+  tex.aerial.anisotropy = Math.min(8, anisotropy);
+  tex.pavementGrain = makePavementGrain(anisotropy);
+  textures.push(tex.pavementGrain);
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
 
@@ -139,6 +142,7 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
   };
   const roofColourAt = roofSampler(world, tex.aerial.image);
   const nearMat = buildingMaterial();
+  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, bounds: world.bounds });
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
@@ -241,6 +245,16 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
     cell.built = true;
     buildMs += performance.now() - t0;
   }
+  function showCell(cell, visible) {
+    if (cell.shown === visible) return;
+    cell.shown = visible;
+    if (cell.mesh) cell.mesh.visible = visible;
+    if (cell.signs) cell.signs.visible = visible;
+    const tile = cell.tile;
+    const bit = 1 << cell.ci;
+    tile.hide = visible ? tile.hide | bit : tile.hide & ~bit;
+    if (tile.material) tile.material.uniforms.uHide.value = tile.hide;
+  }
   function releaseCell(cell) {
     if (cell.mesh) { group.remove(cell.mesh); cell.mesh.geometry.dispose(); cell.mesh = null; }
     if (cell.signs) { group.remove(cell.signs); cell.signs.geometry.dispose(); cell.signs.material.map?.dispose(); cell.signs.material.dispose(); cell.signs = null; }
@@ -272,7 +286,7 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
     const buf = new GeoBuffer();
     const signs = buildStreetItems(buf, world, streetItems.get(bt.key) ?? []);
     if (buf.idx.length) {
-      bt.kit = new THREE.Mesh(buf.toGeometry(), nearMat);
+      bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
       bt.kit.name = `street ${bt.key}`;
       kitGroup.add(bt.kit);
     }
@@ -311,18 +325,16 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
     }
     for (const cell of cells.values()) {
       const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
-      if (d < nearIn && !cell.built) jobs.push([d, () => buildCell(cell)]);
-      const show = cell.built && (cell.shown ? d < nearOut : d < nearIn);
-      if (show !== cell.shown) {
-        cell.shown = show;
-        if (cell.mesh) cell.mesh.visible = show;
-        if (cell.signs) cell.signs.visible = show;
+      if (d < nearIn && !cell.built) {
+        jobs.push([d, () => {
+          buildCell(cell);
+          // The final job can finish while the player stands still. Switch both LODs immediately.
+          showCell(cell, true);
+        }]);
+      } else if (cell.built) {
+        showCell(cell, d < (cell.shown ? nearOut : nearIn));
+        if (d > nearRelease) releaseCell(cell);
       }
-      if (d > nearRelease && cell.built) releaseCell(cell);
-      const bit = 1 << cell.ci;
-      const bt = cell.tile;
-      const hide = cell.shown ? bt.hide | bit : bt.hide & ~bit;
-      if (hide !== bt.hide) { bt.hide = hide; if (bt.material) bt.material.uniforms.uHide.value = hide; }
     }
     jobs.sort((a, b) => a[0] - b[0]);
     const start = performance.now();
@@ -362,7 +374,7 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
       last = [x, z];
     }
     base.update(dt, probe, time);
-    trees.update(probe, time);
+    trees.update(camera ?? probe, time);
   }
 
   function ready(x, z, radius = 250) {
@@ -432,6 +444,7 @@ export async function createWorldView({ world, scene, renderer, quality, dataUrl
     for (const c of cells.values()) releaseCell(c);
     for (const bt of btiles.values()) { if (bt.far) bt.far.geometry.dispose(); bt.material?.dispose(); releaseKit(bt); }
     nearMat.dispose();
+    streetMat.dispose();
     roads.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
     civic.traverse((o) => o.material?.dispose());

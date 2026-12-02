@@ -53,7 +53,7 @@ export function pavementFaces(sections, heightAt, lift, face) {
         const a = before[j], b = after[j], c = after[j + 1], d = before[j + 1];
         const up = cross(c[0] - a[0], c[2] - a[2], b[0] - a[0], b[2] - a[2]);
         const points = up > 0 ? [a, b, c, d] : [d, c, b, a];
-        face(points);
+        face(points, (i - 1) / along, t);
       }
       before = after;
     }
