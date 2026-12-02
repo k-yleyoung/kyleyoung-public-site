@@ -1,6 +1,6 @@
 // Freeze code, map and renderer independently. A published URL always addresses the same bytes.
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,6 +47,7 @@ export function freeze(source, entries, id) {
     try {
       for (const entry of entries) cpSync(join(source, entry), join(tmp, entry), { recursive: true, filter: p => basename(p) !== '.DS_Store' });
       verify(tmp, id, entries);
+      chmodSync(tmp, 0o755);
       renameSync(tmp, dest);
     } finally { rmSync(tmp, { force: true, recursive: true }); }
   }
