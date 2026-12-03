@@ -4,6 +4,8 @@ import { CityNavigation, distanceText } from './city-navigation.js';
 import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 
 const symbol = {
+  library: ['town', 'home'],
+  gallery: ['town', 'film'],
   garage: ['auto', 'car'],
   dealer: ['auto', 'car'],
   parts: ['auto', 'car'],
@@ -59,6 +61,15 @@ export class CityAtlas {
   }
   get active() {
     return !!this.panel?.isConnected;
+    if (course.southAtlas) {
+      for (const [id, name, category, type, glyph] of [
+        ['silverMoon', 'Silver Moon Plaza', 'park', 'public plaza', 'tree'],
+        ['courthouse', 'Livingston County Courthouse', 'town', 'civic landmark', 'home'],
+      ]) {
+        const mapped = course.places.find(place => place.name === name);
+        if (mapped) this.places.push({ ...mapped, id, category, type, icon: glyph, note: '' });
+      }
+    }
   }
   place(id) {
     return this.places.find((p) => p.id === id);

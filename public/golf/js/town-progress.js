@@ -177,6 +177,8 @@ export const JOBS = {
   },
 };
 export const VENUES = {
+  library: { type: 'library', name: 'Livingston County Library', note: 'Reading room and a local history collection' },
+  gallery: { type: 'art gallery', name: 'Cultural Corner Art Guild & Gallery', note: 'An exhibition of original in-game prints and a studio' },
   ...Object.fromEntries(Object.entries(PARK_PAVILIONS).map(([id,name])=>[id,{name,type:'park pavilion',note:'Walk-through picnic shelter and Park Passport stamp in Simpson Park'}])),
   careers: { type: 'employment center', name: 'Chillicothe Job Center', note: 'Job-search computers, workshop classroom and town dispatches' },
   parts: { type: 'auto parts showroom', name: 'Max Curnow Chevrolet GMC', note: 'Truck showroom, road tires, sport brakes and parts deliveries' },

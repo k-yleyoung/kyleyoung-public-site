@@ -33,6 +33,7 @@ export const PROP_KINDS = Object.freeze([
   'pool-table', 'bakery-case', 'flower-stand', 'weight-rack', 'basketball-hoop', 'basketball-rack', 'shoe-wall', 'fireplace',
   'tire-display', 'parts-counter', 'search-terminal', 'listing-board', 'house-models',
   'lifting-platform', 'tabletop-receiver', 'record-crate', 'order-pass', 'shake-mixer', 'pizza-oven', 'pizza-pickup', 'pizza-warmer', 'coffee-island', 'field-deck',
+  'catalog cabinet', 'library stacks', 'microfilm reader', 'gallery print wall', 'art worktable', 'museum storefront',
   'bread-slicer-exhibit', 'soda-fountain', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
 ]);
 
@@ -81,6 +82,12 @@ const P = {
   dryer: ['stacked-dryer', 1.65, 0.83, 1.95],
   shoes: ['shoe-wall', 2.25, 0.55, 1.9],
   arcade: ['arcade-cabinet', 0.83, 0.83, 1.82],
+  archive: ['catalog cabinet', 1.62, 0.52, 1.35],
+  stacks: ['library stacks', 2.4, 0.58, 2.08],
+  microfilm: ['microfilm reader', 1.55, 0.75, 1.56],
+  artPrints: ['gallery print wall', 2.65, 0.32, 2.36],
+  artTable: ['art worktable', 1.85, 0.88, 1.2],
+  mainStreet: ['museum storefront', 3.6, 0.44, 2.55],
   slicer: ['bread-slicer-exhibit', 2.1, 0.92, 1.28],
   soda: ['soda-fountain', 2.7, 1.1, 1.6],
   tireDisplay: ['tire-display', 2.25, 0.84, 1.48],
@@ -120,7 +127,11 @@ const FURNITURE = {
   'locker room': [P.locker, P.locker, P.bench],
   gallery: [P.case, P.case, P.case, P.bench],
   'invention gallery': [P.slicer, P.case, P.bench],
-  'Main Street exhibit': [P.soda, P.shelf, P.bench],
+  'Main Street exhibit': [P.mainStreet, P.soda, P.shelf, P.bench],
+  'reading room': [P.archive, P.stacks, P.stacks, P.stacks, P.salesDesk, P.desk, P.chair, P.bench],
+  'local history room': [P.microfilm, P.stacks, P.case, P.desk, P.chair],
+  'exhibition gallery': [P.artPrints, P.artPrints, P.artPrints, P.case, P.salesDesk, P.bench],
+  'art workshop': [P.artTable, P.artTable, P.desk, P.chair, P.shelf],
   'drinks and snacks': [P.guides, P.fridge, P.fridge, P.rack],
   'sports grill': [P.booth, P.bar, P.tv, P.hearth, P.booth],
   'event hall': [P.table, P.chair, P.table, P.chair, P.bar, P.fieldDeck],
@@ -164,6 +175,7 @@ const FURNITURE = {
 
 const VENUE_ROOMS = new Map([
   ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['invention gallery', 'Main Street exhibit']],
+  ['library', ['reading room', 'local history room']], ['art gallery', ['exhibition gallery', 'art workshop']],
   ['convenience shop', ['shop floor', 'drinks and snacks']],
   ['laundromat', ['wash floor', 'back room']], ['coffeehouse', ['cafe seating', 'kitchen']],
   ['diner', ['diner seating', 'kitchen']], ['grocery', ['market aisles', 'back room']],
@@ -810,7 +822,7 @@ export function layoutFor(building, seed) {
       return { x, z, heading: wrap((d.h ? Math.PI : Math.PI / 2) + quarter), width: INTERIOR.door, exit: d.exit };
     }),
     props: props.map((p) => ({ ...rotateRect(k, p), rot: wrap(p.rot + quarter) })),
-    noWeapons: kind === 'clubhouse',
+    noWeapons: ['museum', 'library', 'art gallery'].includes(venue) || kind === 'clubhouse',
     entry: [ex, ez, wrap(Math.PI + quarter)],
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },
@@ -906,7 +918,9 @@ export function canEnter(world, building) {
   if (building.closed === true || CLOSED_KINDS.has(building.kind)) return false;
   if (polyArea(building.poly) < INTERIOR.minArea) return false;
   if (RESIDENTIAL_KINDS.has(building.kind)) return true;
-  const points = [centroid(building.poly), ...building.poly];
+  // A museum can share a corner with a neighboring protected property. Its own center
+  // and public door still must be clear, and the interior is a non-combat public space.
+  const points = [centroid(building.poly), ...(building.venue === 'museum' ? [] : building.poly)];
   if (validDoor(building.door)) points.push(building.door);
   return points.every(([x, z]) => world.safeZoneAt(x, z) == null);
 }

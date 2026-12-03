@@ -2493,7 +2493,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const pw = s1 - s0;
     const sc = (s0 + s1) / 2;
     const balcony = spec.kind === 'balcony';
-    const baseY = raised && !balcony ? floor - 0.6 : floor;
+    const entryLevel = raised && !balcony ? floor - 0.6 : floor;
+    const baseY = Number.isFinite(spec.floorOffset)
+      ? clamp(entryLevel + spec.floorOffset, base, Math.max(base, e.top - 1)) : entryLevel;
     const elevated = balcony || isElevatedLanding(spec);
     const requestedElevation = balcony ? num(spec.y, 1.4) : spec.elevation;
     const elevation = elevated ? clamp(requestedElevation, 0, Math.max(0, e.top - baseY - 1)) : 0;
@@ -2878,7 +2880,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const PE = (e) => (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
   let patioReach = 0;
   features.forEach((f, i) => {
-    if (f.kind === 'awning' || f.kind === 'site-wall') return;
+    if (f.kind === 'awning' || f.kind === 'site-wall' || f.kind === 'board-fence') return;
     const face = fitFace(f);
     const label = `${f.kind ?? 'feature'} #${i} (${face})`;
     if (f.kind === 'window' || f.kind === 'door' || f.kind === 'garage-door') {
@@ -2936,7 +2938,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const h = clamp(num(f.h, 2.05), 1.6, 3.2);
         const arched = f.style === 'round-arch';
         const casing = arched ? 0.17 : 0.1;
-        const baseY = raised ? floor - 0.6 : floor;
+        const entryLevel = raised ? floor - 0.6 : floor;
+        const baseY = Number.isFinite(f.floorOffset)
+          ? clamp(entryLevel + f.floorOffset, base, Math.max(base, e.top - h - casing)) : entryLevel;
         const elevation = clamp(num(f.elevation, 0), 0, Math.max(0, e.top - baseY - h - casing - 0.01));
         const dy = baseY + elevation;
         const col = isHex(f.colour) ? lin(f.colour) : doorCol;
@@ -3128,6 +3132,26 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           [[0, 0], [radius * 0.765, 0], [radius * 0.3825, radius]]);
         patioReach = Math.max(patioReach, umin - ax, ax - umax, vmin - az, az - vmax);
       }
+    } else if (f.kind === 'skylight') {
+      const point = f.pos;
+      if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) {
+        warnings.push(`${label}: no roof position`);
+        return;
+      }
+      const hw = clamp(num(f.w, 0.56), 0.3, 1.4) / 2;
+      const hd = clamp(num(f.d, 0.60), 0.3, 1.8) / 2;
+      const uv = [[0, 0], [0, 1], [1, 1], [1, 0]];
+      const panel = (inset, lift) => [[-hw + inset, -hd + inset], [-hw + inset, hd - inset],
+        [hw - inset, hd - inset], [hw - inset, -hd + inset]].map(([x, z]) => {
+        const [u, v] = fr.toLocal(point[0] + x, point[1] + z);
+        const y = roofHeight(u, v);
+        return [u, Number.isFinite(y) ? y + lift : null, v];
+      });
+      const surround = panel(0, 0.075);
+      if (surround.some(p => p[1] == null)) { warnings.push(`${label}: off its roof slope`); return; }
+      W.face(surround, lin('#3f4241'), MAT.PLAIN, uv);
+      W.face(panel(0.044, 0.086), lin('#aaa9a0'), MAT.PLAIN, uv);
+      W.face(panel(0.075, 0.096), [0, 0, 0.37], MAT.GLASS, uv);
     } else if (f.kind === 'chimney') {
       if (f.pos != null) {
         if (!measuredChimney(W, f, roofs, true)) warnings.push(`${label} is not over the roof`);
@@ -3492,9 +3516,11 @@ export function buildingMaterial(street = null, canopyShadows = null) {
           vec3 average = base * 0.99 + mor * 0.025;
           if (m == 20) {
             // Some masonry has both pale flashed faces and darker fired bricks.
-            brick *= mix(0.65, 1.55, smoothstep(0.10, 0.84, v));
-            mor = mix(vec3(0.72, 0.67, 0.59), base, 0.18);
-            average = mix(base, mor, 0.19);
+            brick *= mix(0.56, 1.59, smoothstep(0.22, 0.94, v));
+            mor = mix(vec3(0.52, 0.48, 0.44), base, 0.30);
+            float weathered = vnoise(masonry * vec2(5.8, 11.5)) * 0.68
+              + vnoise(masonry * vec2(1.1, 2.3)) * 0.32;
+            average = mix(base * (0.65 + 0.59 * weathered), mor, 0.14);
           }
           col = mix(mix(average, brick, fade), mor, mortar);
         } else if (m == 2) { // lap siding

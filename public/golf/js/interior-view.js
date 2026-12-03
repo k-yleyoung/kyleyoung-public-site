@@ -49,6 +49,9 @@ const STONE = hex(0xa5a39a);
 
 /** Floor finishes by room name: [colour, pattern] with pattern 'tile', 'board' or 'plain'. */
 const FLOORS = [
+  ['reading room', 0x8e6142, 'board'], ['local history room', 0xa18666, 'board'],
+  ['exhibition gallery', 0xab8e71, 'board'], ['art workshop', 0xc3b7a1, 'tile'],
+  ['Main Street exhibit', 0x987c62, 'board'],
   ['strength gym', 0x526165, 'tile'], ['collectibles floor', 0x967757, 'board'], ['listening corner', 0x76624f, 'board'],
   ['carhop counter', 0xb2c5b8, 'tile'], ['carryout lobby', 0xaebcc3, 'tile'],
   ['market kitchen', 0xc9bda6, 'tile'],
@@ -135,6 +138,94 @@ function counterBase(m, L, D, h, colour) {
 
 /** Props in their own frame: length along X, depth along Z, front facing -Z, floor at y = 0. */
 const PROPS = {
+  'catalog cabinet'(m, L, D, h) {
+    m.box(L, h - .13, D, 0, h / 2 + .035, 0, DARK_WOOD);
+    m.box(L + .06, .065, D + .05, 0, h - .025, 0, WOOD);
+    for (let row = 0; row < 5; row++) for (let col = 0; col < 6; col++) {
+      const x = ((col + .5) / 6 - .5) * L;
+      const y = .32 + row * .171;
+      m.box(L / 6 - .015, .150, .035, x, y, -D / 2, scale(WOOD, row % 2 ? .96 : 1.11));
+      m.box(.055, .022, .025, x, y - .014, -D / 2 - .03, hex(0xc3a06b));
+      m.box(.052, .034, .004, x, y + .033, -D / 2 - .021, WHITE);
+    }
+  },
+  'library stacks'(m, L, D, h, seed) {
+    for (const side of [-1, 1]) m.box(.035, h, D, side * (L / 2 - .0175), h / 2, 0, DARK_WOOD);
+    m.box(L, h, .045, 0, h / 2, D / 2 - .025, scale(WOOD, .74));
+    for (let row = 0; row < 5; row++) {
+      const y = .19 + row * ((h - .3) / 5);
+      m.box(L, .038, D, 0, y, 0, WOOD);
+      for (let col = 0; col < 17; col++) {
+        const x = ((col + .5) / 17 - .5) * (L - .1);
+        const height = .16 + .025 * ((col * 13 + row * 5 + seed) % 6);
+        const colour = BOOKS[(seed + col * 5 + row) % BOOKS.length];
+        m.box((L - .13) / 18, height, .22, x, y + .02 + height / 2, -D * .16, colour);
+        m.box(.044, .018, .002, x, y + height * .56, -D * .16 - .111, scale(colour, 1.32));
+      }
+    }
+    m.box(L + .025, .038, D + .025, 0, h - .019, 0, WOOD);
+  },
+  'microfilm reader'(m, L, D, h) {
+    PROPS.table(m, L, D, .78);
+    const caseZ = D * .12;
+    m.box(.55, .63, .48, 0, h - .315, caseZ, hex(0xadaba1));
+    m.box(.43, .33, .028, 0, h - .235, caseZ - .246, BLACKISH);
+    m.box(.38, .274, .004, 0, h - .227, caseZ - .263, hex(0xdbd5be));
+    for (let row = 0; row < 8; row++) {
+      m.box(.26 - (row % 3) * .023, .006, .004, 0, h - .124 - row * .024, caseZ - .266, hex(0x7a6e57));
+    }
+    m.box(.32, .035, .11, 0, .803, -D * .29, BLACKISH);
+    m.box(.23, .035, .24, L * .29, .802, -D * .16, WHITE);
+  },
+  'gallery print wall'(m, L, D, h, seed) {
+    m.box(L, h - .05, .13, 0, (h - .05) / 2, D * .17, hex(0xece6d9));
+    for (const x of [-L * .29, L * .29]) m.box(.16, .065, D, x, .034, 0, hex(0x71695e));
+    const palette = [0x244c66, 0xb15542, 0x557365, 0xcd9c48, 0x594269, 0x778699];
+    const face = D * .17 - .075;
+    for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * L / 3.4;
+      const y = 1.43 + (i % 2) * .17;
+      m.box(.59, .66, .048, x, y, face, DARK_WOOD);
+      m.box(.54, .61, .012, x, y, face - .029, WHITE);
+      const colour = hex(palette[(seed + i * 3) % palette.length]);
+      m.box(.40, .44, .008, x, y + .028, face - .037, colour);
+      m.box(.37, .09, .004, x, y - .06, face - .043, scale(colour, .62));
+      m.box(.21, .23, .004, x + .035, y + .047, face - .046, hex(palette[(seed + i + 2) % palette.length]));
+      m.box(.15, .05, .006, x + .16, y - .41, face + .001, WHITE);
+    }
+    m.box(L - .1, .035, .12, 0, h - .13, -D * .28, hex(0x444440));
+    for (const x of [-L * .29, 0, L * .29]) m.box(.10, .086, .085, x, h - .18, -D * .28, hex(0xf4deaa));
+  },
+  'art worktable'(m, L, D) {
+    PROPS.table(m, L, D, .84);
+    m.box(.47, .014, .33, -L * .19, .857, .05, WHITE);
+    for (let i = 0; i < 5; i++) {
+      m.box(.045, .047, .045, L * .16 + (i % 3) * .081, .868, (i < 3 ? -.11 : -.02), BOOKS[i]);
+    }
+    m.box(.42, .28, .042, L * .17, 1.02, D * .19, WOOD);
+    m.box(.37, .23, .01, L * .17, 1.03, D * .19 - .024, WHITE);
+  },
+  'museum storefront'(m, L, D, h) {
+    // Display frontage inspired by the museum's Main Street exhibit.
+    const glass = hex(0x749185);
+    m.box(L, h, .11, 0, h / 2, D * .32, hex(0x7b503b));
+    m.box(L, .32, .15, 0, h - .3, -D * .22, hex(0x47605b));
+    m.box(L + .08, .08, D, 0, h - .09, 0, DARK_WOOD);
+    m.box(L + .08, .075, D, 0, .073, 0, DARK_WOOD);
+    for (const side of [-1, 1]) {
+      const x = side * L * .282;
+      m.box(L * .319, 1.09, .075, x, 1.245, -D * .21, DARK_WOOD);
+      m.box(L * .279, .96, .033, x, 1.26, -D * .31, glass);
+      for (const dx of [-.16, .16]) m.box(.031, .96, .051, x + dx, 1.26, -D * .35, WOOD);
+      m.box(L * .299, .037, .055, x, 1.28, -D * .35, WOOD);
+      m.box(L * .30, .095, D * .8, x, .66, -D * .09, DARK_WOOD);
+      m.box(L * .255, .38, .048, x, .41, -D * .21, scale(WOOD, .89));
+    }
+    m.box(L * .189, 1.92, .11, 0, .995, -D * .19, DARK_WOOD);
+    m.box(L * .148, 1.23, .024, 0, 1.255, -D * .34, glass);
+    m.box(.035, .12, .046, L * .062, .94, -D * .39, METAL);
+    m.box(.48, .105, .019, 0, h - .31, -D * .41, hex(0xe0c6a0));
+  },
   sofa(m, L, D, h, v, finish) {
     const f = finish?.seating ? hex(finish.seating) : FABRICS[v % FABRICS.length];
     const arm = Math.min(0.2, L * 0.12);
@@ -924,7 +1015,15 @@ export function buildInterior(layout) {
   }
 
   // Walls (the layout already leaves the door gaps).
-  for (const [x1, z1, x2, z2] of layout.walls ?? []) wall(m, x1, z1, x2, z2, 0, WALL_H, wallShade, top);
+  const publicFinish = ['museum', 'library', 'art gallery'].includes(layout.venue);
+  for (const [x1, z1, x2, z2] of layout.walls ?? []) {
+    wall(m, x1, z1, x2, z2, 0, WALL_H, wallShade, top);
+    if (publicFinish) {
+      const trim = layout.venue === 'art gallery' ? WHITE : DARK_WOOD;
+      m.box(Math.abs(x2 - x1) + WALL_T + .022, .084, Math.abs(z2 - z1) + WALL_T + .022,
+        (x1 + x2) / 2, .043, (z1 + z2) / 2, trim);
+    }
+  }
 
   // Doorways: a header over every gap, a wooden frame on inner doors, a glowing frame on the exit.
   const glowShade = hex(0x9dffc8);
