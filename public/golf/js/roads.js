@@ -87,6 +87,34 @@ export function pavementSections(road) {
   return sections;
 }
 
+function bridgeJoins(course, junctionRoads, signals) {
+  const bridges = new Map((course.drivableBridges ?? []).map(bridge => [bridge.road, bridge]));
+  const joins = new Map();
+  for (const [junction, arms] of junctionRoads) {
+    if (arms.length !== 2 || arms[0].width !== arms[1].width || signals.has(junction)) continue;
+    const deck = arms.find(road => bridges.has(road.id));
+    const bridge = bridges.get(deck?.id);
+    const approach = arms.find(road => road !== deck);
+    if (!bridge?.approach || !bridge.approaches?.includes(approach.id)) continue;
+    const point = course.junctions[junction];
+    if (![bridge.a, bridge.b].some(([x, z]) => Math.hypot(x - point[0], z - point[1]) <= .05)) continue;
+
+    const outward = road => {
+      const start = road.a === junction;
+      const [x, z] = start ? road.pts[0] : road.pts.at(-1);
+      const [nextX, nextZ] = start ? road.pts[1] : road.pts.at(-2);
+      const length = Math.hypot(nextX - x, nextZ - z) || 1;
+      return [(nextX - x) / length, (nextZ - z) / length];
+    };
+    const [ax, az] = outward(deck);
+    const [bx, bz] = outward(approach);
+    if (ax * bx + az * bz > -.98) continue;
+    // The grade and cross-section meet here. A separate infill disc would overlap both surfaces.
+    joins.set(junction, { point, dx: ax - bx, dz: az - bz, road: bridge.road });
+  }
+  return joins;
+}
+
 export function buildRoads(world, tex) {
   const { junctions, bounds } = world.course;
   const roadHeight = (x, z, id) => world.roadHeightAt?.(x, z, id) ?? world.heightAt(x, z);
@@ -94,14 +122,16 @@ export function buildRoads(world, tex) {
   const washington = bounds.maxZ >= WASHINGTON_CROSSINGS.at(-1).stops[1]
     && roads.some(road => road.id === WASHINGTON);
   const junctionWidth = new Map();
-  const junctionArms = new Map();
+  const junctionRoads = new Map();
   for (const road of roads) for (const j of new Set([road.a, road.b])) {
     if (j < 0 || !junctions[j]) continue;
-    junctionArms.set(j, (junctionArms.get(j) ?? 0) + 1);
+    if (!junctionRoads.has(j)) junctionRoads.set(j, []);
+    junctionRoads.get(j).push(road);
     if (road.width > (junctionWidth.get(j)?.width ?? 0)) junctionWidth.set(j, road);
   }
   const signals = new Set(world.course.signals ?? []);
-  const paintClearance = j => (junctionArms.get(j) ?? 0) >= 3 || signals.has(j) ? (junctionWidth.get(j)?.width ?? 0) / 2 : 0;
+  const deckJoins = bridgeJoins(world.course, junctionRoads, signals);
+  const paintClearance = j => (junctionRoads.get(j)?.length ?? 0) >= 3 || signals.has(j) ? (junctionWidth.get(j)?.width ?? 0) / 2 : 0;
   const pos = [];
   const uv = [];
   const style = [];
@@ -124,15 +154,22 @@ export function buildRoads(world, tex) {
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
       const tangent = i === 0 ? road.startTangent : i === pts.length - 1 ? road.endTangent : null;
-      const [dx, dz] = tangent ?? [b[0] - a[0], b[1] - a[1]];
+      const join = deckJoins.get(i === 0 ? road.a : i === pts.length - 1 ? road.b : -1);
+      let [dx, dz] = tangent ?? [b[0] - a[0], b[1] - a[1]];
+      if (join) {
+        const direction = dx * join.dx + dz * join.dz < 0 ? -1 : 1;
+        dx = join.dx * direction;
+        dz = join.dz * direction;
+      }
       const l = Math.hypot(dx, dz) || 1;
       const nx = -dz / l;
       const nz = dx / l;
       if (i > 0) along += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      const [centerX, centerZ] = join?.point ?? p;
       for (const t of ACROSS) {
-        const x = p[0] + nx * half * t;
-        const z = p[1] + nz * half * t;
-        pos.push(x, roadHeight(x, z, road.id) + lift, z);
+        const x = centerX + nx * half * t;
+        const z = centerZ + nz * half * t;
+        pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift, z);
         uv.push(half * t, along, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
         style.push(st, half, surf);
         joinSurface.push(startSurface, endSurface);
@@ -147,6 +184,7 @@ export function buildRoads(world, tex) {
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
   for (const [j, { id, width, surface }] of junctionWidth) {
+    if (deckJoins.has(j)) continue;
     const [cx, cz] = junctions[j];
     const surf = SURFACES[surface] ?? 0;
     const base = pos.length / 3;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { Raycaster, Vector3 } from 'three';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
@@ -183,6 +184,39 @@ test('a slow car climbs the north approach of the US 65 rail overpass', () => {
   assert.ok(distance() >= 28, 'a car can reach the deck from a slow start');
   assert.ok(steepest < 8 * Math.PI / 180, 'the road has a smooth transition onto the deck');
   assert.ok(car.y - city.terrainHeightAt(car.x, car.z) > 5, 'the car stays above the railway');
+});
+
+test('the US 65 rail bridge and its approaches meet without overlapping junction pavement', () => {
+  const bridge = city.course.drivableBridges.find(bridge => bridge.road === 550181762);
+  const { a, b } = bridge;
+  const forward = new Vector3(b[0] - a[0], 0, b[1] - a[1]).normalize();
+  const { group, material } = buildRoads(city, {});
+  const mesh = group.getObjectByName('roads');
+  const { geometry } = mesh;
+  const { aStyle } = geometry.attributes;
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 1);
+  try {
+    for (const [end, direction] of [[a, 1], [b, -1]]) {
+      for (const [distance, surface] of [[-.35, 0], [.35, 1]]) {
+        for (const across of [-7, -3, 3, 7]) {
+          const x = end[0] + forward.x * distance * direction - forward.z * across;
+          const z = end[1] + forward.z * distance * direction + forward.x * across;
+          const height = city.roadHeightAt(x, z, bridge.road);
+          ray.ray.origin.set(x, height + .5, z);
+          const faces = ray.intersectObject(mesh);
+          assert.ok(faces.length > 0, `road covers ${x}, ${z}`);
+          for (const { face, point } of faces) {
+            assert.equal(aStyle.getX(face.a), 0, 'junction pavement cannot cover the lane markings');
+            assert.equal(aStyle.getZ(face.a), surface, 'asphalt ends where the concrete deck starts');
+            assert.ok(Math.abs(point.y - height - .07) < .04, 'both ribbons follow the shared road grade');
+          }
+        }
+      }
+    }
+  } finally {
+    geometry.dispose();
+    material.dispose();
+  }
 });
 
 test('the closed Ryan Lane bridge detours to an open rail crossing', () => {

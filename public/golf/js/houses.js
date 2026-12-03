@@ -1332,11 +1332,15 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const col = lin(S.roofColour);
     const roofMaterial = ROOF_MAT[S.roofMaterial] ?? MAT.SHINGLE;
     const trim = lin(S.trim);
-    const coverThickness = detail ? 0.10 : 0;
+    const specifiedThickness = Number.isFinite(b.coverThickness) ? clamp(b.coverThickness, 0.05, 1.2) : null;
+    const coverThickness = specifiedThickness ?? (detail ? 0.10 : 0);
     const mat = fit?.continuousCover === true || S.roofMaterial === 'metal' ? roofMaterial : MAT.PLAIN;
+    const plane = validCoverPlane(b.coverPlane) ? b.coverPlane
+      : specifiedThickness !== null && roofType === 'flat'
+        ? { origin: [fr.cx, fr.cz], gradient: [0, 0], elevation: eY + 0.05 } : null;
     let covers;
-    if (validCoverPlane(b.coverPlane)) {
-      covers = [planeCover(W, ring, b.coverPlane, { col, mat: roofMaterial, trim, thickness: coverThickness })];
+    if (plane) {
+      covers = [planeCover(W, ring, plane, { col, mat: roofMaterial, trim, thickness: coverThickness })];
     } else {
       covers = coverRects.map(r => ({
         thickness: r.type === 'gable' ? coverThickness : 0,
@@ -1350,12 +1354,13 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     if (detail) {
       if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'));
       // Modeled posts stay at the recorded cover perimeter, clear of the central bay.
+      const halfPost = Number.isFinite(b.coverPostWidth) ? clamp(b.coverPostWidth, 0.07, 0.45) / 2 : 0.05;
       for (const point of b.coverPosts ?? []) {
         if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) continue;
         const [u, v] = fr.toLocal(...point);
         const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness));
         const foot = ground(...point);
-        if (top > foot + 0.1) W.box3(u - 0.05, u + 0.05, foot - 0.07, top, v - 0.05, v + 0.05, trim, MAT.PLAIN, { top: false });
+        if (top > foot + 0.1) W.box3(u - halfPost, u + halfPost, foot - 0.07, top, v - halfPost, v + halfPost, trim, MAT.PLAIN, { top: false });
       }
     }
     return result({ floor, allowance: allowanceOf(S, detail), eave: eY - floor,
