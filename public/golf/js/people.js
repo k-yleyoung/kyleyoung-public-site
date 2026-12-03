@@ -1,5 +1,6 @@
 // People: generic invented adults built from simple shapes, drawn as instanced body parts.
 import * as THREE from 'three';
+import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { Mesher } from './vehicles-view.js';
 
 /** Palettes indexed by a person's `look: [skin, top, bottom, hair]`. */
@@ -187,11 +188,12 @@ function pose(p, anim, t, speed, look) {
  */
 export class People {
   /** @param {number} [max] largest crowd drawn in one frame */
-  constructor(max = 64) {
+  constructor(max = 64, shadows = null) {
     this.max = max;
     this.group = new THREE.Group();
     this.group.name = 'people';
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    shadeOutdoorInstances(material, shadows);
     const make = (name, geo, perPerson) => {
       const cap = max * perPerson;
       const mesh = new THREE.InstancedMesh(geo, material, cap);

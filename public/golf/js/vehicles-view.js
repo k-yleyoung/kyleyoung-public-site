@@ -1,6 +1,7 @@
 // Vehicle meshes: one instanced draw call per kind, plus shared wheels, lamps, rotors and smoke.
 import * as THREE from 'three';
 import { markFinishes, vehiclePaint } from './vehicle-paint.js';
+import { shadeOutdoorInstances } from './canopy-shadows.js';
 
 // ---------- geometry builder ----------
 
@@ -674,13 +675,15 @@ export class VehicleViews {
    *   (the simulation's VEHICLES table); missing kinds use DEFAULT_DIMS.
    * @param {{max?: number}} [options] instances per kind (default 48; heli 4)
    */
-  constructor(dims = DEFAULT_DIMS, { max = 48, indoor = false } = {}) {
+  constructor(dims = DEFAULT_DIMS, { max = 48, indoor = false, shadows = null } = {}) {
     this.dims = dims;
     this.group = new THREE.Group();
     this.group.name = 'vehicles';
     this.kinds = {};
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const finish = vehiclePaint(indoor);
+    shadeOutdoorInstances(material, shadows);
+    shadeOutdoorInstances(finish, shadows);
     let wheelCap = 0;
     let glowCap = 0;
     for (const kind of VEHICLE_KINDS) {

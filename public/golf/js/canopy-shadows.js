@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bridgeFrame, bridgeSurface } from './bridge.js';
 
 export const CANOPY_SHADOW_GLSL = /* glsl */ `
 #ifdef CANOPY_SHADOWS
@@ -11,32 +12,117 @@ float canopyLight(vec3 point) {
   vec2 projected = point.xz - uLightSlope * (point.y - uCanopyHeights.x);
   vec2 uv = (projected - uCanopyBounds.xy) / uCanopyBounds.zw;
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
-  vec2 sampleTree = texture2D(tCanopyShadows, uv).rg;
-  float occluderHeight = uCanopyHeights.y + uCanopyHeights.z * sampleTree.r / max(sampleTree.g, 0.005);
-  float coverage = sampleTree.g * smoothstep(0.45, 1.75, occluderHeight - point.y);
-  return 1.0 - coverage;
+  vec4 shadow = texture2D(tCanopyShadows, uv);
+  float tree = uCanopyHeights.y + uCanopyHeights.z * shadow.r / max(shadow.g, 0.005);
+  float solid = uCanopyHeights.y + uCanopyHeights.z * shadow.b / max(shadow.a, 0.005);
+  float leafShade = shadow.g * smoothstep(0.45, 1.75, tree - point.y);
+  float structureShade = shadow.a * smoothstep(0.48, 1.25, solid - point.y);
+  return 1.0 - max(leafShade, structureShade);
 }
 #else
 float canopyLight(vec3 point) { return 1.0; }
 #endif
 `;
 
-/** A shared, static light-space texture. The red channel stores canopy height premultiplied by coverage. */
-export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize = 3072) {
+/** Share the outdoor sun with the instanced people and vehicles. Ambient, emissive and indoor light stay local. */
+export function shadeOutdoorInstances(material, shadows) {
+  if (!shadows) return;
+  const compile = material.onBeforeCompile;
+  const programKey = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    Object.assign(shader.uniforms, shadows.uniforms);
+    shader.vertexShader = 'varying vec3 vSunPosition;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vSunPosition = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`,
+    );
+    shader.fragmentShader = '#define CANOPY_SHADOWS\nvarying vec3 vSunPosition;\n'
+      + CANOPY_SHADOW_GLSL + shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        float sunlight = mix(0.14, 1.0, canopyLight(vSunPosition));
+        reflectedLight.directDiffuse *= sunlight;
+        reflectedLight.directSpecular *= sunlight;`,
+      );
+  };
+  material.customProgramCacheKey = () => programKey + '|outdoor-sun';
+}
+
+function structureFaces(course, terrain) {
+  const triangles = [];
+  const quad = (a, b, c, d) => triangles.push([a, b, c], [a, c, d]);
+  const at = (y) => ([x, z]) => [x, y, z];
+  for (const b of course?.buildings ?? []) {
+    if (!(b.poly?.length >= 3) || !(b.height >= 1.5)) continue;
+    const roof = b.fit?.roofOutline?.length >= 3 ? b.fit.roofOutline : b.poly;
+    const holes = b.courtyards ?? [];
+    const grade = b.poly.map(([x, z]) => terrain(x, z));
+    const bottom = Math.min(...grade);
+    const openCover = b.kind === 'carport' || b.kind === 'pavilion';
+    const measuredCover = openCover ? b.roofParts?.[0] : null;
+    const top = (measuredCover?.datum ?? bottom) + (measuredCover?.eave ?? b.height);
+    if (!Number.isFinite(top)) continue;
+    const contour = roof.map(([x, z]) => new THREE.Vector2(x, z));
+    const voids = holes.map(ring => ring.map(([x, z]) => new THREE.Vector2(x, z)));
+    // ShapeUtils may remove a closing vertex. Index into the normalized rings.
+    const faces = THREE.ShapeUtils.triangulateShape(contour, voids);
+    const caps = [...contour, ...voids.flat()].map(({ x, y: z }) => [x, top, z]);
+    for (const face of faces) triangles.push(face.map(i => caps[i]));
+    if (openCover) continue;
+    for (const ring of [b.poly, ...holes]) {
+      const base = ring.map(at(bottom - 0.3)), eave = ring.map(at(top));
+      for (let i = 0; i < ring.length; i++) {
+        const j = (i + 1) % ring.length;
+        quad(base[i], base[j], eave[j], eave[i]);
+      }
+    }
+  }
+
+  for (const record of course?.drivableBridges ?? []) {
+    const bridge = bridgeFrame(record);
+    if (!(bridge.length > 0)) continue;
+    // Sample both abutments and measured changes in grade. The deck casts shade with open sides.
+    const stations = new Set([0, bridge.length, ...bridge.deck.map(([f]) => f * bridge.length)]);
+    for (let along = 2; along < bridge.length; along += 2) stations.add(along);
+    let previous;
+    for (const along of [...stations].sort((a, b) => a - b)) {
+      const section = [-bridge.half, bridge.half].map(across => {
+        const x = bridge.a[0] + bridge.dx * along - bridge.dz * across;
+        const z = bridge.a[1] + bridge.dz * along + bridge.dx * across;
+        return [x, bridgeSurface(bridge, along, terrain(x, z)), z];
+      });
+      if (previous) quad(previous[0], previous[1], section[1], section[0]);
+      previous = section;
+    }
+  }
+  return triangles;
+}
+
+/** Static light-space texture. RG stores canopy height and coverage. BA stores roofs, walls and decks. */
+export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize = 4096) {
   const { bounds, trees } = world;
-  if (!trees?.length || sun.y < 0.1) return null;
+  if (sun.y < 0.1) return null;
 
   const sx = sun.x / sun.y;
   const sz = sun.z / sun.y;
-  const reference = world.heightAt((bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2);
+  const terrain = (x, z) => world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z);
+  const reference = terrain((bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2);
   const crowns = [];
   let { minX, minZ, maxX, maxZ } = bounds;
   let low = reference;
   let high = reference + 1;
-  for (let i = 0; i < trees.length; i += 5) {
+  const faces = structureFaces(world.course, terrain).map(face => face.map(([x, y, z]) => {
+    const px = x - sx * (y - reference), pz = z - sz * (y - reference);
+    minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+    minZ = Math.min(minZ, pz); maxZ = Math.max(maxZ, pz);
+    low = Math.min(low, y); high = Math.max(high, y);
+    return [px, y, pz];
+  }));
+  for (let i = 0; i < (trees?.length ?? 0); i += 5) {
     const x = trees[i], z = trees[i + 1], h = trees[i + 2], measuredRadius = trees[i + 3];
     if (!Number.isFinite(x + z + h + measuredRadius) || h < 1.5 || measuredRadius < 0.35) continue;
-    const ground = world.heightAt(x, z);
+    const ground = terrain(x, z);
     if (!Number.isFinite(ground)) continue;
     const conifer = trees[i + 4] > 0.5;
     const radius = conifer ? Math.min(measuredRadius, h * 0.26) : measuredRadius * 0.98;
@@ -51,17 +137,18 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
     low = Math.min(low, ground - 1);
     high = Math.max(high, y + depth);
   }
-  if (!crowns.length) return null;
+  if (!crowns.length && !faces.length) return null;
 
   const preferred = terrainDetail >= 1.5 ? 1.15 : terrainDetail >= 1 ? 1.55 : 2.15;
-  const limit = Math.min(3072, maxTextureSize);
+  const limit = Math.min(terrainDetail >= 1.5 ? 4096 : terrainDetail >= 1 ? 3072 : 2304, maxTextureSize);
   const cell = Math.max(preferred, Math.max(maxX - minX, maxZ - minZ) / (limit - 4));
   const x0 = Math.floor(minX / cell) * cell - cell;
   const z0 = Math.floor(minZ / cell) * cell - cell;
   const width = Math.ceil((maxX - x0) / cell) + 1;
   const height = Math.ceil((maxZ - z0) / cell) + 1;
-  const values = new Uint8Array(width * height * 2);
+  const values = new Uint8Array(width * height * 4);
   const heightRange = high - low;
+  const level = (y) => Math.round(255 * (y - low) / heightRange);
 
   for (const crown of crowns) {
     const invRadius = 1 / (crown.radius * crown.radius);
@@ -79,21 +166,41 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
         const c = (dx * dx + dz * dz) * invRadius - 1;
         const d = b * b - a * c;
         if (d <= 0) continue;
-        const receiver = (row * width + col) * 2;
+        const receiver = (row * width + col) * 4;
         const leafVariation = ((Math.imul(col, 73856093) ^ Math.imul(row, 19349663)) & 255) / 255;
         const coverage = Math.round(255 * Math.min(d / a / 0.56, 1) * crown.density * (0.76 + 0.24 * leafVariation));
         if (!coverage) continue;
         const occluder = crown.y + (Math.sqrt(d) - b) / a;
-        const level = Math.round(255 * (occluder - low) / heightRange);
-        values[receiver] = Math.max(values[receiver], level);
+        values[receiver] = Math.max(values[receiver], level(occluder));
         values[receiver + 1] = Math.max(values[receiver + 1], coverage);
       }
     }
   }
   // Premultiplication keeps height stable as the linear filter crosses from a crown into open light.
-  for (let i = 0; i < values.length; i += 2) values[i] = Math.round(values[i] * values[i + 1] / 255);
-  const texture = new THREE.DataTexture(values, width, height, THREE.RGFormat);
-  texture.name = 'canopy shadows';
+  for (let i = 0; i < values.length; i += 4) values[i] = Math.round(values[i] * values[i + 1] / 255);
+  for (const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] of faces) {
+    const abx = bx - ax, abz = bz - az, acx = cx - ax, acz = cz - az;
+    const area = abx * acz - abz * acx;
+    if (Math.abs(area) < 1e-4) continue;
+    const left = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / cell));
+    const right = Math.min(width, Math.ceil((Math.max(ax, bx, cx) - x0) / cell));
+    const top = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / cell));
+    const bottom = Math.min(height, Math.ceil((Math.max(az, bz, cz) - z0) / cell));
+    for (let row = top; row < bottom; row++) {
+      const dz = z0 + (row + 0.5) * cell - az;
+      for (let col = left; col < right; col++) {
+        const dx = x0 + (col + 0.5) * cell - ax;
+        const u = (dx * acz - dz * acx) / area;
+        const v = (abx * dz - abz * dx) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const i = (row * width + col) * 4;
+        values[i + 2] = Math.max(values[i + 2], level(ay + u * (by - ay) + v * (cy - ay)));
+        values[i + 3] = 255;
+      }
+    }
+  }
+  const texture = new THREE.DataTexture(values, width, height, THREE.RGBAFormat);
+  texture.name = 'outdoor shadows';
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return {

@@ -15,6 +15,7 @@ import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 import { firstTeeRoute } from '../../public/golf/js/first-tee-route.js';
+import { buildRoads } from '../../public/golf/js/roads.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const disk = async (url) => new Response(await readFile(new URL(url)));
@@ -41,6 +42,29 @@ test('named parked cars in the south atlas preserve the First Tee Favor', () => 
   const coupe = city.course.parked.find(row => row[3] === 'coupe');
   assert.equal(parkedVehicleKind(coupe?.[3]), 'coupe');
   assert.equal(firstTeeRoute(city)?.loanerId, 'park:5');
+});
+
+test('North Washington crosswalks and stop bars are draped onto the actual roadway', () => {
+  const { group, material } = buildRoads(city, {});
+  const { geometry } = group.getObjectByName('roads');
+  const { position, aStyle } = geometry.attributes;
+  const markedRows = new Set();
+  try {
+    for (let i = 0; i < position.count; i++) {
+      if (aStyle.getX(i) !== 7) continue;
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      assert.ok(x >= 139.4 && x <= 158.2);
+      // The surface raster traces the pedestrian approaches as path through the road.
+      const paving = city.surfaceAt(x, z);
+      assert.ok(paving === SURFACE.ROAD || paving === SURFACE.PATH, `${x}, ${z}`);
+      assert.ok(Math.abs(y - city.roadHeightAt(x, z, 550181764) - 0.102) < 0.001);
+      markedRows.add(z);
+    }
+    assert.equal(markedRows.size, 36);
+  } finally {
+    geometry.dispose();
+    material.dispose();
+  }
 });
 
 test('downtown extends continuous terrain and streets while preserving the existing two courses', () => {

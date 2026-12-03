@@ -184,8 +184,9 @@ export class Roam {
     this.teeView = this.teePlan ? new FirstTeeView(scene, world, this.teePlan) : null;
 
     // Views.
-    this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max));
-    this.vviews = new VehicleViews(VEHICLES, { max: 80 });
+    const shadows = view?.textures?.canopyShadows;
+    this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows);
+    this.vviews = new VehicleViews(VEHICLES, { max: 80, shadows });
     this.contacts = new GroundContacts(world);
     this.people.contacts = this.vviews.contacts = this.contacts;
     scene.add(this.people.group, this.vviews.group, this.contacts.mesh);
