@@ -2,7 +2,7 @@
 import { worldEnv } from './avatar.js';
 import { SURFACE } from './config.js';
 import { distToBox } from './roam-core.js';
-import { doorPosition, VEHICLES } from './vehicle.js';
+import { doorPosition, parkedVehicleKind, VEHICLES } from './vehicle.js';
 import { pointInPolygon } from './world.js';
 
 const BOARD = [156, 210];
@@ -12,7 +12,6 @@ const BAY = [169, 199];
 const BAY_RADIUS = 4;
 const LOANER_INDEX = 5;
 const LOANER_POSITION = [157, 221.5];
-const PARKED_KINDS = ['car', 'suv', 'pickup'];
 
 const CLUB_DRIVE = [179.8, 205.9];
 const CLUB_JUNCTION = [239.2, 206.1];
@@ -109,9 +108,10 @@ export function firstTeeRoute(world) {
   if (course?.version !== 2 || course.origin?.e !== 452450 || course.origin?.n !== 4406715 || course.origin?.zone !== 15) return null;
   const { parked, roads, spawn, features } = course;
   if (!Array.isArray(roads) || !Array.isArray(parked) || !Array.isArray(spawn?.pos)) return null;
-  if (!parked.every((row) => Array.isArray(row) && row.length >= 4 && row.slice(0, 4).every(Number.isFinite))) return null;
+  if (!parked.every((row) => Array.isArray(row) && row.length >= 4
+      && row.slice(0, 3).every(Number.isFinite) && parkedVehicleKind(row[3]))) return null;
   const loaner = parked[LOANER_INDEX];
-  if (loaner?.[3] !== 2 || !near(loaner, LOANER_POSITION)) return null;
+  if (parkedVehicleKind(loaner?.[3]) !== 'pickup' || !near(loaner, LOANER_POSITION)) return null;
   if (!['inBounds', 'heightAt', 'surfaceAt', 'waterAt', 'safeZoneAt', 'treesNear'].every((key) => typeof world[key] === 'function')) return null;
 
   const pavedLot = (point, polygons) => Array.isArray(polygons)
@@ -133,7 +133,7 @@ export function firstTeeRoute(world) {
 
   const env = worldEnv(world);
   const vehicles = parked.map(([x, z, heading, kind]) => {
-    const { length, width } = VEHICLES[PARKED_KINDS[kind] ?? 'car'];
+    const { length, width } = VEHICLES[parkedVehicleKind(kind)];
     return { x, z, heading, length, width };
   });
   const pavedAt = ([x, z]) => {

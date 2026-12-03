@@ -98,6 +98,13 @@ export const VEHICLES = Object.freeze({
 });
 
 const DRIVABLE = new Set(Object.keys(VEHICLES).filter((kind) => kind !== 'heli'));
+const PARKED_KINDS = ['car', 'suv', 'pickup'];
+
+/** Parked cars use numeric kinds in the original atlas and names in surveyed expansions. */
+export function parkedVehicleKind(kind) {
+  if (Number.isFinite(kind)) return PARKED_KINDS[kind] ?? 'car';
+  return DRIVABLE.has(kind) ? kind : null;
+}
 
 // Surface effects for road vehicles: [top speed share, lateral grip share, acceleration share, extra drag m/s2].
 const SURF = [];

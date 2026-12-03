@@ -5,7 +5,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
-import { newVehicle, overlaps, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { newVehicle, overlaps, parkedVehicleKind, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
@@ -14,6 +14,7 @@ import { canEnter, exteriorAccess, interiorEnv, layoutFor } from '../../public/g
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { loadWorld } from '../../public/golf/js/world.js';
+import { firstTeeRoute } from '../../public/golf/js/first-tee-route.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const disk = async (url) => new Response(await readFile(new URL(url)));
@@ -34,6 +35,12 @@ test('the expanded city map can search for Silver Moon Plaza and the courthouse'
     assert.equal(place?.name, name);
     assert.deepEqual(place.pos, city.course.places.find(entry => entry.name === name).pos);
   }
+});
+
+test('named parked cars in the south atlas preserve the First Tee Favor', () => {
+  const coupe = city.course.parked.find(row => row[3] === 'coupe');
+  assert.equal(parkedVehicleKind(coupe?.[3]), 'coupe');
+  assert.equal(firstTeeRoute(city)?.loanerId, 'park:5');
 });
 
 test('downtown extends continuous terrain and streets while preserving the existing two courses', () => {

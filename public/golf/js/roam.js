@@ -8,7 +8,7 @@ import { SURFACE } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR } from './avatar.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
-import { VEHICLES, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, doorPosition, isDeepVehicleWater } from './vehicle.js';
+import { VEHICLES, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, doorPosition, isDeepVehicleWater } from './vehicle.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { buildWalkways, Peds } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
@@ -37,7 +37,6 @@ const PLAYER_LOOK = [2, 5, 1, 3];
 const FIRST_TEE_OUTFIT = [2, 8, 0, 3];
 const CORA_LOOK = [1, 6, 3, 4];
 const PED_ANIM = { walk: 'walk', stand: 'idle', flee: 'flee', down: 'down' };
-const PARKED_KINDS = ['car', 'suv', 'pickup'];
 const CART_COLOUR = 0xf1f0ea;
 const ZONE_NAMES = { school: 'School grounds', hospital: 'Hospital grounds', church: 'Church grounds', playground: 'Playground', childcare: 'Child care' };
 // Camera per view: default distance, zoom range, default pitch.
@@ -238,7 +237,7 @@ export class Roam {
     const w = this.world;
     (this.course.parked ?? []).forEach(([x, z, heading, k, colour], i) => {
       // Use existing bays for the two performance cars and an undriven patrol cruiser.
-      let kind = PARKED_KINDS[k] ?? 'car';
+      let kind = parkedVehicleKind(k) ?? 'car';
       if (k === 0 && i === 4) { kind = 'rally'; colour = 0x328aa1; }
       if (k === 0 && i === 7) { kind = 'coupe'; colour = 0xe36738; }
       if (k === 0 && i === 12) { kind = 'police'; colour = 0xe2e5df; }
