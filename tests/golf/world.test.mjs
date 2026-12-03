@@ -221,6 +221,32 @@ test('v2: progress reaches 1 over five files and a missing inner surface file is
   await assert.rejects(loadWorld('/d/', null, fakeFetch(files)), (err) => err instanceof WorldLoadError && err.file === 'surface_inner.bin.gz');
 });
 
+test('map progress waits for the expansion manifest and completes if that expansion is absent', async () => {
+  const seen = [];
+  const fetchBase = fakeFetch(v2Parts());
+  let finishManifest;
+  const expansion = new Promise(resolve => { finishManifest = resolve; });
+  let baseReady;
+  const base = new Promise(resolve => { baseReady = resolve; });
+  const world = loadWorld('/d/', fraction => {
+    seen.push(fraction);
+    if (seen.length === 5) baseReady();
+  }, url => url.endsWith('downtown/area.json') ? expansion : fetchBase(url), undefined, 'downtown/area.json');
+  await base;
+  assert.equal(seen.at(-1), 5 / 9);
+  finishManifest(new Response(null, { status: 404 }));
+  await world;
+  assert.equal(seen.at(-1), 1);
+});
+
+test('a failed downtown manifest names downtown in the load error', async () => {
+  const fetchBase = fakeFetch(v2Parts());
+  const fetchMap = url => url.endsWith('downtown/area.json')
+    ? Promise.resolve(new Response(null, { status: 503 })) : fetchBase(url);
+  await assert.rejects(loadWorld('/d/', null, fetchMap, 'green-hills/area.json', 'downtown/area.json'),
+    err => err instanceof WorldLoadError && err.file === 'downtown/area.json');
+});
+
 test('v1 data never asks for the v2 inner surface file', async () => {
   const asked = [];
   const base = fakeFetch(dataFiles());

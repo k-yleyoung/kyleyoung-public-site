@@ -49,7 +49,7 @@ export async function startGame(link) {
     if (!scene.background) scene.background = SKY.fog.clone();
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
     const [sx, sz] = world.course.spawn?.pos ?? [160, 215];
-    el('loading-text').textContent = 'Opening the clubhouse…';
+    el('loading-text').textContent = 'Preparing your starting area…';
     await view.ready(sx, sz);
     progress(1);
   } catch (err) {

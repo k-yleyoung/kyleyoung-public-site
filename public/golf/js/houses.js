@@ -423,36 +423,62 @@ export function rectangles(ring, max = 4) {
   const nv = Math.max(1, Math.ceil(dv / cell));
   const grid = new Uint8Array(nu * nv);
   let filled = 0;
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-    if (inside(u0 + (i + 0.5) * cell, v0 + (j + 0.5) * cell, ring)) { grid[j * nu + i] = 1; filled++; }
+  const crossings = [];
+  for (let j = 0; j < nv; j++) {
+    const v = v0 + (j + 0.5) * cell;
+    crossings.length = 0;
+    // Every sample along this row shares the same polygon edge intersections.
+    for (let edge = 0, prev = ring.length - 1; edge < ring.length; prev = edge++) {
+      const vi = vs[edge], vj = vs[prev];
+      if ((vi > v) === (vj > v)) continue;
+      crossings.push(((us[prev] - us[edge]) * (v - vi)) / (vj - vi) + us[edge]);
+    }
+    if (!crossings.length) continue;
+    crossings.sort((a, b) => a - b);
+    let next = 0;
+    const row = j * nu;
+    for (let i = 0; i < nu; i++) {
+      const u = u0 + (i + 0.5) * cell;
+      while (next < crossings.length && crossings[next] <= u) next++;
+      if ((crossings.length - next) % 2 === 0) continue;
+      grid[row + i] = 1;
+      filled++;
+    }
   }
   const area = Math.abs(polyArea(ring));
   const rects = [];
   let covered = 0;
   const heights = new Int32Array(nu);
+  const starts = new Int32Array(nu);
+  const bands = new Int32Array(nu);
   while (rects.length < max && filled > 0) {
     // Largest rectangle of ones: histogram method row by row.
     heights.fill(0);
     let best = null;
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) heights[i] = grid[j * nu + i] ? heights[i] + 1 : 0;
-      const stack = [];
+      let depth = 0;
       for (let i = 0; i <= nu; i++) {
         const hgt = i < nu ? heights[i] : 0;
         let start = i;
-        while (stack.length && stack[stack.length - 1][1] >= hgt) {
-          const [s, sh] = stack.pop();
+        while (depth && bands[depth - 1] >= hgt) {
+          depth--;
+          const s = starts[depth], sh = bands[depth];
           const a = sh * (i - s);
           if (!best || a > best.a) best = { a, i0: s, i1: i, j0: j - sh + 1, j1: j + 1 };
           start = s;
         }
-        if (hgt > 0) stack.push([start, hgt]);
+        if (hgt > 0) {
+          starts[depth] = start;
+          bands[depth++] = hgt;
+        }
       }
     }
     if (!best || best.a === 0) break;
     const ra = best.a * cell * cell;
     if (rects.length && (ra < Math.min(10, area * 0.06) || ra < 3)) break;
-    for (let j = best.j0; j < best.j1; j++) for (let i = best.i0; i < best.i1; i++) if (grid[j * nu + i]) { grid[j * nu + i] = 0; filled--; }
+    for (let j = best.j0; j < best.j1; j++) grid.fill(0, j * nu + best.i0, j * nu + best.i1);
+    filled -= best.a;
     rects.push({ u0: u0 + best.i0 * cell, u1: u0 + best.i1 * cell, v0: v0 + best.j0 * cell, v1: v0 + best.j1 * cell });
     covered += ra;
     if (covered >= area * 0.94) break;

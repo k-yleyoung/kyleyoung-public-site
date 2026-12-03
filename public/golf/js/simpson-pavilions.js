@@ -80,7 +80,8 @@ export function collisionBuildings(buildings) {
 export function pavilionGround(grid, course, raw, contains) {
   if (!grid || !raw) return raw;
   let corrected = raw;
-  for (const b of course.buildings ?? []) {
+  const buildings = course.buildings ?? [];
+  for (const b of buildings) {
     const p = b.pavilion;
     if (!p) continue;
     const xs = b.poly.map((a) => a[0]),
@@ -89,6 +90,14 @@ export function pavilionGround(grid, course, raw, contains) {
       i1 = Math.min(grid.w - 1, Math.ceil((Math.max(...xs) - grid.x0) / grid.cell) + 1);
     const j0 = Math.max(0, Math.floor((Math.min(...zs) - grid.z0) / grid.cell) - 1),
       j1 = Math.min(grid.h - 1, Math.ceil((Math.max(...zs) - grid.z0) / grid.cell) + 1);
+    if (i0 > i1 || j0 > j1) continue;
+    const minX = grid.x0 + (i0 + 0.5) * grid.cell, maxX = grid.x0 + (i1 + 0.5) * grid.cell;
+    const minZ = grid.z0 + (j0 + 0.5) * grid.cell, maxZ = grid.z0 + (j1 + 0.5) * grid.cell;
+    // Only nearby building outlines can contain a cell under this pavilion.
+    const neighbours = buildings.filter(({ pavilion, kind, poly }) => !pavilion && kind !== 'carport'
+      && !poly.every(([x]) => x < minX) && !poly.every(([x]) => x > maxX)
+      && !poly.every(([, z]) => z < minZ) && !poly.every(([, z]) => z > maxZ));
+    const margin = grid.cell * (Math.abs(p.ux) + Math.abs(p.uz)) * 0.5;
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
         const index = j * grid.w + i;
@@ -97,14 +106,8 @@ export function pavilionGround(grid, course, raw, contains) {
           z = grid.z0 + (j + 0.5) * grid.cell;
         const du = (x - p.x) * p.ux + (z - p.z) * p.uz,
           dv = -(x - p.x) * p.uz + (z - p.z) * p.ux;
-        const margin = grid.cell * (Math.abs(p.ux) + Math.abs(p.uz)) * 0.5;
         if (Math.abs(du) > p.length / 2 + margin || Math.abs(dv) > p.width / 2 + margin) continue;
-        if (
-          course.buildings.some(
-            (n) => n !== b && !n.pavilion && n.kind !== 'carport' && contains(x, z, n.poly)
-          )
-        )
-          continue;
+        if (neighbours.some(({ poly }) => contains(x, z, poly))) continue;
         if (corrected === raw) corrected = raw.slice();
         corrected[index] = SURFACE.PATH;
       }

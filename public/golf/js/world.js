@@ -321,8 +321,10 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
 export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
+  const areaFiles = ['elevation', 'surface', 'trees'];
+  const expansions = Number(Boolean(eastManifest)) + Number(Boolean(southManifest));
   let done = 0;
-  let total = 5;
+  let total = files.length + expansions * (1 + areaFiles.length);
   const tick = (value) => {
     done += 1;
     onProgress?.(Math.min(1, done / total));
@@ -334,17 +336,19 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
   });
   const innerPromise = coursePromise.then((course) => {
     if (course.surfaceInner) return binary(files[4]);
-    total = 4;
+    total--;
     return null;
   });
   const loadArea = (manifest) => manifest ? (async () => {
     try {
       const response = await fetchImpl(baseUrl + manifest);
-      if (response.status === 404) return null;
+      if (response.status === 404) {
+        total -= areaFiles.length;
+        return tick(null);
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const area = await response.json();
-      const asset = (key) => fetchFile(baseUrl, area[key].file, fetchImpl).then((r) => gunzip(r, area[key].file));
-      const [elevation, surface, trees] = await Promise.all(['elevation', 'surface', 'trees'].map(asset));
+      const area = tick(await response.json());
+      const [elevation, surface, trees] = await Promise.all(areaFiles.map(key => binary(area[key].file)));
       const heights = new Uint16Array(elevation);
       const grid = area.elevation;
       if (grid.encoding === 'plane16' && Number.isInteger(grid.w) && Number.isInteger(grid.h) && grid.w * grid.h === heights.length) {
@@ -352,7 +356,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
       }
       return [area, heights, new Uint8Array(surface), new Float32Array(trees)];
     } catch (err) {
-      throw err instanceof WorldLoadError ? err : new WorldLoadError(eastManifest, err);
+      throw err instanceof WorldLoadError ? err : new WorldLoadError(manifest, err);
     }
   })() : null;
   const [course, heights, surface, trees, inner, east, south] = await Promise.all([
@@ -363,7 +367,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     try {
       data = mergeEastArea(data.course, data.heights, data.surface, data.trees, ...east);
     } catch (err) {
-      throw new WorldLoadError(manifest, err);
+      throw new WorldLoadError(eastManifest, err);
     }
   }
   if (south) {
