@@ -58,10 +58,6 @@ export class CityAtlas {
       if (danner) this.places.push({ ...danner, pos: danner.access ?? danner.pos, id: 'dannerPark', name: 'Danner Park', type: 'park',
         note: 'Ballfields, courts, and the walking trail off Litton Road.', category: 'park', icon: 'tree' });
     }
-    this.landmarks = landmarkLabels(course);
-  }
-  get active() {
-    return !!this.panel?.isConnected;
     if (course.southAtlas) {
       for (const [id, name, category, type, glyph] of [
         ['silverMoon', 'Silver Moon Plaza', 'park', 'public plaza', 'tree'],
@@ -71,6 +67,10 @@ export class CityAtlas {
         if (mapped) this.places.push({ ...mapped, id, category, type, icon: glyph, note: '' });
       }
     }
+    this.landmarks = landmarkLabels(course);
+  }
+  get active() {
+    return !!this.panel?.isConnected;
   }
   place(id) {
     return this.places.find((p) => p.id === id);
