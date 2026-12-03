@@ -39,6 +39,8 @@ const CITY_CONTROLS = [
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
   ['Switch / reload', '1–4 or mouse wheel / R', 'LB or RB / X', 'Weapon / Reload'],
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick to steer, A for handbrake', 'Gas and Brake / Reverse, stick to steer'],
+  ['Driving camera', 'V', 'Press right stick', 'Camera'],
+  ['Horn', 'B', 'Press left stick', 'Horn'],
   ['Fly', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
   ['City map', 'M or click the minimap', 'Start, then City map', 'Tap the minimap'],
   ['Menu', 'Esc', 'Start', 'Pause'],

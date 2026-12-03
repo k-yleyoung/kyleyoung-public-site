@@ -47,6 +47,11 @@ const CAM = {
   heli: { dist: 17, min: 9, max: 40, pitch: 0.24, height: 2.2 },
   interior: { dist: 8, min: 3, max: 14, pitch: 1.15, height: 1.1 },
 };
+const DRIVE_VIEWS = [
+  { label: 'Chase camera', distance: CAM.vehicle.dist, tilt: 0 },
+  { label: 'Close chase camera', distance: 5.2, tilt: -0.08 },
+  { label: 'Wide chase camera', distance: 12.4, tilt: 0.09 },
+];
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
 const { clamp, lerp } = THREE.MathUtils;
@@ -164,6 +169,8 @@ export class Roam {
     this.syncFromAvatar();
     this.cam = { yaw: spawn.heading, pitch: CAM.foot.pitch, dist: CAM.foot.dist, idle: 9, fresh: true };
     this.zoom = { foot: CAM.foot.dist, vehicle: CAM.vehicle.dist, heli: CAM.heli.dist, interior: CAM.interior.dist };
+    this.driveView = 0;
+    this.nextHornAt = 0;
 
     this.systems = new Systems({ world, quality, tier, rng: this.rng });
     this.vehicles = new Map();
@@ -501,6 +508,17 @@ export class Roam {
       this.driveLoad = control.lift;
       hits = heliStep(v, control, this.world, dt).hits;
     } else {
+      if (i.camera) {
+        this.driveView = (this.driveView + 1) % DRIVE_VIEWS.length;
+        const view = DRIVE_VIEWS[this.driveView];
+        this.zoom.vehicle = view.distance;
+        this.hud.showNotice(view.label, 1.4);
+      }
+      if (i.horn && !v.wrecked && this.time >= this.nextHornAt) {
+        this.nextHornAt = this.time + 0.28;
+        this.game.sound?.horn?.(v);
+        if (this.systems.authority === 'host') this.systems.peds.warnOfHorn(v);
+      }
       const control = core.driveControl(i);
       this.driveLoad = control.throttle;
       this.driveBraking = control.brake || control.handbrake || v.speed * control.throttle < -0.05;
@@ -1859,9 +1877,16 @@ export class Roam {
     // Aiming: an over-the-shoulder camera, close behind the right shoulder; the crosshair is its centre.
     const aim = this.aiming && kind === 'foot';
     if (aim) focus = core.shoulderPoint([focus[0], this.avatar.y + 1.62, focus[2]], c.yaw, 0.55);
-    const want = aim ? 2.2 : this.zoom[kind];
+    let want = aim ? 2.2 : this.zoom[kind];
     let orbitPitch = c.pitch;
-    if (kind === 'interior') {
+    if (kind === 'vehicle') {
+      const { tilt } = DRIVE_VIEWS[this.driveView];
+      const blend = c.fresh || reduced ? 1 : 1 - Math.exp(-8 * dt);
+      c.chaseDistance = lerp(c.chaseDistance ?? want, want, blend);
+      c.chaseTilt = lerp(c.chaseTilt ?? tilt, tilt, blend);
+      want = c.chaseDistance;
+      orbitPitch = core.clampPitch(c.pitch + c.chaseTilt, -0.4, 1.35);
+    } else if (kind === 'interior') {
       const clear = interiorSightPitch(this.inside.layout, focus, c.yaw, c.pitch, want);
       // Clear the view immediately, then ease back to the player's selected angle.
       c.indoorPitch = c.fresh ? clear : Math.max(clear, (c.indoorPitch ?? clear) - 1.4*dt);
