@@ -126,6 +126,15 @@ function planSidewalks(world, road, mode, add, surveyed = []) {
   });
   const surfaceAt = (x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
   const distance = road.width / 2 + 1.05;
+  const mappedRuns = (road.sidewalkPaths ?? []).flatMap(({ path, width }) =>
+    Array.isArray(path) && Number.isFinite(width) ? path.slice(1).map((p, i) => [path[i], p, width]) : []);
+  const coveredByMappedRun = ([x, z]) => mappedRuns.some(([[ax, az], [bx, bz], width]) => {
+    const dx = bx - ax, dz = bz - az;
+    const span = dx * dx + dz * dz;
+    if (span < 0.001) return false;
+    const t = ((x - ax) * dx + (z - az) * dz) / span;
+    return t >= 0 && t <= 1 && Math.hypot(x - ax - t * dx, z - az - t * dz) < width / 2;
+  });
   const sides = mode === 'both' ? ['left', 'right'] : [mode];
   const offset = (p, d) => [p.x + p.nx * d, p.z + p.nz * d];
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -156,6 +165,7 @@ function planSidewalks(world, road, mode, add, surveyed = []) {
       const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (length < 0.35) continue;
       const center = lerp(p, q, 0.5);
+      if (survey && coveredByMappedRun(center)) continue;
       // Intersect this station's outward normal with the measured walk. A survey along one
       // verge must keep the other verge, including on bends and repeated OSM road IDs.
       if (surveyedSegments.length) {
@@ -325,6 +335,10 @@ export function planStreets(world, keyOf) {
     }
     if (Array.isArray(r.sidewalkPaths) && typeof world.surfaceAt === 'function') {
       planSurveyedSidewalks(world, r.sidewalkPaths, add);
+      // A side can have a newer surveyed piece that meets the existing mapped paths.
+      for (const side of ['left', 'right']) {
+        if (surveyedSidewalk(r, side)) planSidewalks(world, r, side, add, surveyedWalks.get(r.id));
+      }
     } else {
       planSidewalks(world, r, d.sidewalk, add, surveyedWalks.get(r.id));
     }
