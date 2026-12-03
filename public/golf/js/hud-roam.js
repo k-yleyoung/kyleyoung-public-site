@@ -52,7 +52,7 @@ export class RoamHud {
       h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobLine);
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
-    this.fade = h('div', { class: 'rh-fade' }, this.fadeText);
+    this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
     // Combat: weapon card (name, rounds, clip bar), heat pips, crosshair and hit marker.
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });

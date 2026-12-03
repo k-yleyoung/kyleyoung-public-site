@@ -35,18 +35,27 @@ const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a t
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
 
 async function loadAtlasTexture(dataUrl, world, file, options) {
-  const east = world.course.eastAtlas?.[file];
-  if (!east) return loadTexture(dataUrl, file, options);
-  const [west, strip] = await Promise.all([loadTexture(dataUrl, file, options), loadTexture(dataUrl, east, options)]);
-  const { minX, maxX } = world.course.westBounds;
-  const eastWidth = Math.round(west.image.width * (world.bounds.maxX - maxX) / (maxX - minX));
-  const canvas = makeCanvas(west.image.width + eastWidth, west.image.height);
+  const course = world.course;
+  const east = course.eastAtlas?.[file];
+  const south = course.southAtlas?.[file];
+  if (!east && !south) return loadTexture(dataUrl, file, options);
+  const [west, eastern, southern] = await Promise.all([
+    loadTexture(dataUrl, file, options),
+    east ? loadTexture(dataUrl, east, options) : null,
+    south ? loadTexture(dataUrl, south, options) : null,
+  ]);
+  const { minX, maxX, minZ, maxZ } = course.westBounds ?? world.bounds;
+  const eastWidth = eastern ? Math.round(west.image.width * (world.bounds.maxX - maxX) / (maxX - minX)) : 0;
+  const southHeight = southern ? Math.round(west.image.height * (world.bounds.maxZ - maxZ) / (maxZ - minZ)) : 0;
+  const canvas = makeCanvas(west.image.width + eastWidth, west.image.height + southHeight);
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
   ctx.drawImage(west.image, 0, 0);
-  ctx.drawImage(strip.image, west.image.width, 0, eastWidth, west.image.height);
+  if (eastern) ctx.drawImage(eastern.image, west.image.width, 0, eastWidth, west.image.height);
+  if (southern) ctx.drawImage(southern.image, 0, west.image.height, canvas.width, southHeight);
   west.image = canvas;
   west.needsUpdate = true;
-  strip.dispose();
+  eastern?.dispose();
+  southern?.dispose();
   return west;
 }
 

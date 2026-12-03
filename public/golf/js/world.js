@@ -1,3 +1,4 @@
+import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE } from './config.js';
@@ -315,8 +316,9 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {(fraction: number) => void} [onProgress]
  * @param {typeof fetch} [fetchImpl]
  * @param {string} [eastManifest] optional east expansion within that directory
+ * @param {string} [southManifest] optional downtown expansion within that directory
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   let done = 0;
@@ -335,9 +337,9 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     total = 4;
     return null;
   });
-  const eastPromise = eastManifest ? (async () => {
+  const loadArea = (manifest) => manifest ? (async () => {
     try {
-      const response = await fetchImpl(baseUrl + eastManifest);
+      const response = await fetchImpl(baseUrl + manifest);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const area = await response.json();
@@ -353,15 +355,22 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
       throw err instanceof WorldLoadError ? err : new WorldLoadError(eastManifest, err);
     }
   })() : null;
-  const [course, heights, surface, trees, inner, east] = await Promise.all([
-    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise, eastPromise,
+  const [course, heights, surface, trees, inner, east, south] = await Promise.all([
+    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise, loadArea(eastManifest), loadArea(southManifest),
   ]);
   let data = { course, heights: decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: new Float32Array(trees) };
   if (east) {
     try {
       data = mergeEastArea(data.course, data.heights, data.surface, data.trees, ...east);
     } catch (err) {
-      throw new WorldLoadError(eastManifest, err);
+      throw new WorldLoadError(manifest, err);
+    }
+  }
+  if (south) {
+    try {
+      data = mergeSouthArea(data.course, data.heights, data.surface, data.trees, ...south);
+    } catch (err) {
+      throw new WorldLoadError(southManifest, err);
     }
   }
   if (done >= total) onProgress?.(1);

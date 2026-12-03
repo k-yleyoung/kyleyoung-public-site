@@ -1,3 +1,4 @@
+import { DOWNTOWN } from './south-area.js';
 import * as THREE from 'three';
 import { QUALITY, pickQuality } from './config.js';
 import { GREEN_HILLS } from './east-area.js';
@@ -37,7 +38,7 @@ export async function startGame(link) {
   let camera;
   let view;
   try {
-    world = await loadWorld(DATA, fraction => progress(0.4 * fraction), undefined, GREEN_HILLS);
+    world = await loadWorld(DATA, fraction => progress(0.4 * fraction), undefined, GREEN_HILLS, DOWNTOWN);
     el('loading-text').textContent = 'Preparing streets and buildings…';
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -126,6 +126,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const z0 = grid.z0 + row * grid.size;
     const x1 = Math.min(x0 + grid.size, b.maxX);
     const z1 = Math.min(z0 + grid.size, b.maxZ);
+    if (grid.south && row >= grid.south.firstRow) {
+      addTile(col, row, x0, z0, x1, z1, x0, grid.south.path);
+      continue;
+    }
     if (x0 < seam) addTile(col, row, x0, z0, Math.min(x1, seam), z1, x0, grid.path);
     if (x1 > seam) addTile(col, row, Math.max(x0, seam), z0, x1, z1, x0, grid.east.path);
   }

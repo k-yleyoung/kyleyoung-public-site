@@ -6,7 +6,7 @@ export const GREEN_HILLS = 'green-hills/area.json';
 const count = (grid) => grid.w * grid.h;
 const center = (poly) => poly.reduce(([x, z], p) => [x + p[0] / poly.length, z + p[1] / poly.length], [0, 0]);
 
-function joinedRoads(course, area) {
+export function joinedRoads(course, area, axis = 0) {
   const junctions = [...course.junctions, ...area.junctions];
   const starts = new Map();
   const west = course.roads.slice();
@@ -14,7 +14,7 @@ function joinedRoads(course, area) {
   west.forEach((r, i) => {
     for (const [end, vertex] of endpoints(r)) {
       const pos = r.pts[vertex];
-      if (pos[0] !== area.seam || r[end] !== -1) continue;
+      if (pos[axis] !== area.seam || r[end] !== -1) continue;
       if (!starts.has(r.id)) starts.set(r.id, []);
       starts.get(r.id).push({ i, end, pos });
     }
@@ -27,8 +27,8 @@ function joinedRoads(course, area) {
         continue;
       }
       const pos = r.pts[vertex];
-      if (pos[0] !== area.seam) continue;
-      const link = starts.get(r.id)?.find((e) => Math.abs(e.pos[1] - pos[1]) <= 0.7);
+      if (pos[axis] !== area.seam) continue;
+      const link = starts.get(r.id)?.find((e) => Math.abs(e.pos[1 - axis] - pos[1 - axis]) <= 0.7);
       if (!link) continue;
       const other = west[link.i];
       if (other[link.end] < 0) {
