@@ -3,6 +3,7 @@
 // Coordinates are metres, X east, Y up, Z south. A heading h points along [sin h, 0, -cos h]:
 // 0 is north, +pi/2 east, and steering right increases it.
 import { SURFACE } from './config.js';
+import { nearEntranceRail } from './green-hills-frontage.js';
 
 /** Cart dimensions (metres, radians) and speed limits (m/s). */
 export const CART = Object.freeze({
@@ -133,16 +134,20 @@ function trunkOnSegment(world, ax, az, bx, bz, pad) {
  * @returns {boolean}
  */
 export function isBlocked(world, x, z) {
-  return NO_GO[world.surfaceAt(x, z)] === 1 || trunkOnSegment(world, x, z, x, z, HALF_W);
+  return blockedGround(world, x, z) || trunkOnSegment(world, x, z, x, z, HALF_W);
+}
+
+function blockedGround(world, x, z) {
+  return NO_GO[world.surfaceAt(x, z)] === 1 || nearEntranceRail(world.course, x, z, HALF_W);
 }
 
 /** How many parts of a cart pose are blocked: front, centre and rear surface probes, and trunks along the body. */
 function poseScore(world, x, z, heading) {
   const fx = Math.sin(heading);
   const fz = -Math.cos(heading);
-  let n = NO_GO[world.surfaceAt(x, z)];
-  n += NO_GO[world.surfaceAt(x + fx * PROBE, z + fz * PROBE)];
-  n += NO_GO[world.surfaceAt(x - fx * PROBE, z - fz * PROBE)];
+  let n = Number(blockedGround(world, x, z));
+  n += Number(blockedGround(world, x + fx * PROBE, z + fz * PROBE));
+  n += Number(blockedGround(world, x - fx * PROBE, z - fz * PROBE));
   if (trunkOnSegment(world, x - fx * CAPSULE, z - fz * CAPSULE, x + fx * CAPSULE, z + fz * CAPSULE, HALF_W)) n += 1;
   return n;
 }
@@ -353,8 +358,12 @@ function routeGrid(world) {
   if (g) return g;
   const b = world.bounds;
   const s = world.course.surface;
-  const nx = Math.floor((b.maxX - b.minX) / GRID);
-  const nz = Math.floor((b.maxZ - b.minZ) / GRID);
+  // Keep the same routing cells when an atlas extension changes the world bounds.
+  const base = world.course.westBounds ?? b;
+  const x0 = base.minX + Math.ceil((b.minX - base.minX) / GRID) * GRID;
+  const z0 = base.minZ + Math.ceil((b.minZ - base.minZ) / GRID) * GRID;
+  const nx = Math.floor((b.maxX - x0) / GRID);
+  const nz = Math.floor((b.maxZ - z0) / GRID);
   const cost = new Float32Array(nx * nz);
   const pathy = new Uint8Array(nx * nz);
   const surf = world.surface;
@@ -364,7 +373,7 @@ function routeGrid(world) {
   const inside = new Uint8Array(nx * nz).fill(boundary && boundary.length > 2 ? 0 : 1);
   if (boundary && boundary.length > 2) {
     for (let j = 0; j < nz; j++) {
-      const cz = b.minZ + (j + 0.5) * GRID;
+      const cz = z0 + (j + 0.5) * GRID;
       const xs = [];
       for (let p = 0, q = boundary.length - 1; p < boundary.length; q = p++) {
         const [x1, z1] = boundary[p];
@@ -373,20 +382,20 @@ function routeGrid(world) {
       }
       xs.sort((a, c) => a - c);
       for (let k = 0; k + 1 < xs.length; k += 2) {
-        const i0 = Math.max(0, Math.ceil((xs[k] - b.minX) / GRID - 0.5));
-        const i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - b.minX) / GRID - 0.5));
+        const i0 = Math.max(0, Math.ceil((xs[k] - x0) / GRID - 0.5));
+        const i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - x0) / GRID - 0.5));
         for (let i = i0; i <= i1; i++) inside[j * nx + i] = 1;
       }
     }
   }
   const counts = new Float32Array(256);
   for (let j = 0; j < nz; j++) {
-    const cz = b.minZ + (j + 0.5) * GRID;
+    const cz = z0 + (j + 0.5) * GRID;
     const fj0 = Math.floor((cz - CLEAR - s.z0) / s.cell);
     const fj1 = Math.floor((cz + CLEAR - s.z0) / s.cell - 1e-9);
     const cj0 = Math.floor((cz - GRID / 2 - s.z0) / s.cell);
     for (let i = 0; i < nx; i++) {
-      const cx = b.minX + (i + 0.5) * GRID;
+      const cx = x0 + (i + 0.5) * GRID;
       const fi0 = Math.floor((cx - CLEAR - s.x0) / s.cell);
       const fi1 = Math.floor((cx + CLEAR - s.x0) / s.cell - 1e-9);
       const ci0 = Math.floor((cx - GRID / 2 - s.x0) / s.cell);
@@ -410,15 +419,15 @@ function routeGrid(world) {
   const t = world.trees ?? new Float32Array(0);
   for (let k = 0; k + 4 < t.length; k += 5) {
     const r = trunkRadius(t[k + 2]) + HALF_W + CLEAR - GRID / 2;
-    const i0 = Math.max(0, Math.floor((t[k] - r - b.minX) / GRID));
-    const i1 = Math.min(nx - 1, Math.floor((t[k] + r - b.minX) / GRID));
-    const j0 = Math.max(0, Math.floor((t[k + 1] - r - b.minZ) / GRID));
-    const j1 = Math.min(nz - 1, Math.floor((t[k + 1] + r - b.minZ) / GRID));
+    const i0 = Math.max(0, Math.floor((t[k] - r - x0) / GRID));
+    const i1 = Math.min(nx - 1, Math.floor((t[k] + r - x0) / GRID));
+    const j0 = Math.max(0, Math.floor((t[k + 1] - r - z0) / GRID));
+    const j1 = Math.min(nz - 1, Math.floor((t[k + 1] + r - z0) / GRID));
     const rr = trunkRadius(t[k + 2]) + HALF_W;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        const cx = b.minX + (i + 0.5) * GRID;
-        const cz = b.minZ + (j + 0.5) * GRID;
+        const cx = x0 + (i + 0.5) * GRID;
+        const cz = z0 + (j + 0.5) * GRID;
         const dx = Math.max(0, Math.abs(t[k] - cx) - CLEAR);
         const dz = Math.max(0, Math.abs(t[k + 1] - cz) - CLEAR);
         if (dx * dx + dz * dz < rr * rr) cost[j * nx + i] = Infinity;
@@ -427,7 +436,7 @@ function routeGrid(world) {
   }
   const n = nx * nz;
   g = {
-    nx, nz, x0: b.minX, z0: b.minZ, cost, pathy,
+    nx, nz, x0, z0, cost, pathy,
     g: new Float64Array(n), came: new Int32Array(n), stamp: new Uint32Array(n), closed: new Uint32Array(n), gen: 0,
     heap: new Int32Array(n + 16), heapF: new Float64Array(n + 16),
   };
@@ -505,8 +514,25 @@ function clearLine(world, ax, az, bx, bz, side = 0.6) {
   return true;
 }
 
-/** A* over the routing grid from cell s toward cell e; returns the cell chain, or the chain to the reachable cell nearest e. */
-function astar(g, s, e) {
+/** Join the routing grid through short, clear approaches when the closest cell is isolated. */
+function nearbyGridStarts(world, g, [x, z]) {
+  const ci = Math.floor((x - g.x0) / GRID);
+  const cj = Math.floor((z - g.z0) / GRID);
+  const starts = [];
+  for (let j = Math.max(0, cj - 2); j <= Math.min(g.nz - 1, cj + 2); j++) {
+    for (let i = Math.max(0, ci - 2); i <= Math.min(g.nx - 1, ci + 2); i++) {
+      const cell = j * g.nx + i;
+      if (g.cost[cell] === Infinity) continue;
+      const [px, pz] = centreOf(g, cell);
+      const distance = Math.hypot(px - x, pz - z);
+      if (distance <= 7 && clearLine(world, x, z, px, pz, 0.5)) starts.push([cell, distance * g.cost[cell]]);
+    }
+  }
+  return starts;
+}
+
+/** A* to the destination or the reachable cell nearest it. Starts carry their cost to join the grid. */
+function astar(g, starts, e) {
   const { nx, cost, came, stamp, closed } = g;
   let { heap, heapF } = g;
   const gs = g.g;
@@ -558,12 +584,14 @@ function astar(g, s, e) {
     heapF[i] = lf;
     return top;
   };
-  stamp[s] = gen;
-  gs[s] = 0;
-  came[s] = -1;
-  push(s, hOf(s));
-  let nearest = s;
-  let nearestH = hOf(s);
+  let nearest = starts[0][0];
+  let nearestH = hOf(nearest);
+  for (const [cell, joinCost] of starts) {
+    stamp[cell] = gen;
+    gs[cell] = joinCost;
+    came[cell] = -1;
+    push(cell, joinCost + hOf(cell));
+  }
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   while (size > 0) {
     const c = pop();
@@ -634,10 +662,18 @@ export function routeTo(world, from, to) {
     : from;
   const s = nearestOpenCell(g, start[0], start[1]);
   if (s < 0) return [start.slice()];
-  const sc = centreOf(g, s);
   const e0 = nearestOpenCell(g, to[0], to[1], 80);
   const e = e0 < 0 ? s : e0;
-  const chain = astar(g, s, e);
+  let chain = astar(g, [[s, 0]], e);
+  if (chain.length < 3 && chain.at(-1) !== e) {
+    const starts = nearbyGridStarts(world, g, start);
+    if (starts.some(([cell]) => cell !== s)) {
+      const retry = astar(g, starts, e);
+      const gap = ([x, z]) => Math.hypot(x - to[0], z - to[1]);
+      if (gap(centreOf(g, retry.at(-1))) < gap(centreOf(g, chain.at(-1)))) chain = retry;
+    }
+  }
+  const sc = centreOf(g, chain[0]);
   let pts = chain.map((c) => centreOf(g, c));
   // Pull points on path cells onto the painted path itself.
   for (let k = 1; k < pts.length - 1; k++) {
@@ -676,22 +712,23 @@ const progress = new WeakMap();
  * @param {object} cart
  * @param {Array<[number, number]>} route from routeTo
  * @param {number} [lookAhead=5] metres, grown with speed
- * @returns {{throttle:number, steer:number, brake:boolean, done:boolean}} done once the cart is stopped within 3 m of the end
+ * @param {number} [stopRadius=3] stopping tolerance in metres
+ * @returns {{throttle:number, steer:number, brake:boolean, done:boolean}} done once parked near the end
  */
-export function followRoute(cart, route, lookAhead = 5) {
+export function followRoute(cart, route, lookAhead = 5, stopRadius = 3) {
   const n = route.length;
   const end = route[n - 1];
   const toEnd = Math.hypot(end[0] - cart.x, end[1] - cart.z);
   const v = cart.speed;
-  if (n < 2 || toEnd < 3) {
+  if (n < 2 || toEnd < stopRadius) {
     const stopped = Math.abs(v) < 0.3;
-    return { throttle: 0, steer: 0, brake: true, done: stopped && toEnd < 3 };
+    return { throttle: 0, steer: 0, brake: true, done: stopped && toEnd < stopRadius };
   }
   let st = progress.get(route);
   if (!st) {
     const cum = [0];
     for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]));
-    st = { k: 0, cum };
+    st = { k: 0, cum, reverse: false };
     progress.set(route, st);
   }
   const { cum } = st;
@@ -726,16 +763,24 @@ export function followRoute(cart, route, lookAhead = 5) {
   const lat = dx * Math.cos(cart.heading) + dz * Math.sin(cart.heading);
   const dist = Math.max(1, Math.hypot(dx, dz));
   const alpha = Math.atan2(lat, fwd);
+  // Back out when the route starts behind the cart. Separate thresholds prevent gear changes
+  // from oscillating while the cart turns along the path.
+  if (Math.abs(alpha) > 1.9) st.reverse = true;
+  else if (Math.abs(alpha) < 1.13) st.reverse = false;
+  const direction = st.reverse ? -1 : 1;
   const kappa = (2 * Math.sin(alpha)) / dist;
   const delta = Math.atan(kappa * CART.wheelbase);
   const steer = clamp(delta / steerLimit(Math.abs(v)), -1, 1);
   let vt = Math.min(CART.topSpeed, Math.sqrt(2 * 1.2 * Math.max(0, remaining - 1.5)), Math.sqrt(3 / Math.max(Math.abs(kappa), 1e-3)));
-  if (Math.abs(alpha) > 1.2) vt = Math.min(vt, 1.8);
+  if (st.reverse) vt = Math.min(vt, CART.reverseSpeed);
+  if (Math.abs(fwd / dist) < 0.36) vt = Math.min(vt, 1.7);
   vt = Math.max(vt, remaining > 2 ? 0.8 : 0);
   let throttle = 0;
   let brake = false;
-  if (v > vt + 1.2) brake = true;
-  else if (v < vt - 0.1) throttle = clamp(vt / CART.topSpeed + (vt - v) * 0.5, 0.12, 1);
-  else if (v <= vt + 0.3) throttle = clamp(vt / CART.topSpeed, 0, 1);
-  return { throttle, steer, brake, done: false };
+  const speed = v * direction;
+  const cap = st.reverse ? CART.reverseSpeed : CART.topSpeed;
+  if (speed < -0.2 || speed > vt + 1.2) brake = true;
+  else if (speed < vt - 0.1) throttle = clamp(vt / cap + (vt - speed) * 0.5, 0.12, 1);
+  else if (speed <= vt + 0.3) throttle = clamp(vt / cap, 0, 1);
+  return { throttle: throttle * direction, steer, brake, done: false };
 }

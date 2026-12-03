@@ -2,8 +2,12 @@
 import * as THREE from 'three';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap, localPoint, trackLoop } from './civic-geometry.js';
+import { addShrubs } from './clubhouse-grounds.js';
 import { YARD } from './config.js';
-import { buildingMaterial, MAT } from './houses.js';
+import { entranceRailSegments, RAIL_WIDTH } from './green-hills-frontage.js';
+import { buildingMaterial, GeoBuffer, MAT } from './houses.js';
+import { isHighSchoolCampus } from './high-school-campus.js';
+import { buildSimpsonSoftball } from './simpson-softball.js';
 
 const TURF = [0x45784a, 0x528448];
 const TRACK = [0xa36454, 0xa56858];
@@ -83,6 +87,22 @@ function mesher(world) {
     quad(d, D, A, a, c);
   }
 
+  function beam(a, b, width, bottom, top, color) {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const half = width / (2 * Math.hypot(dx, dz));
+    const left = [dz * half, -dx * half];
+    const edge = (base, side) => [base[0] + left[0] * side, base[1] + left[1] * side];
+    const [al, ar, bl, br] = [edge(a, 1), edge(a, -1), edge(b, 1), edge(b, -1)];
+    const [A, B, C, D] = [al, bl, br, ar].map(p => elev(p, top));
+    const [u, v, w, x] = [al, bl, br, ar].map(p => elev(p, bottom));
+    quad(A, D, C, B, color);
+    quad(u, A, B, v, color);
+    quad(v, B, C, w, color);
+    quad(w, C, D, x, color);
+    quad(x, D, A, u, color);
+    quad(x, w, v, u, color);
+  }
+
   function mesh(name, concrete = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -108,7 +128,7 @@ function mesher(world) {
     result.name = name;
     return result;
   }
-  return { rect, annulus, polygon, box, mesh };
+  return { rect, annulus, polygon, box, beam, quad, mesh };
 }
 
 function paintField(world, f) {
@@ -342,6 +362,69 @@ function dannerPark(world, survey) {
   return park;
 }
 
+function paintSchoolForecourt(world) {
+  const m = mesher(world);
+  // Pale concrete around the grass island in the district's 2024 resurfacing photo.
+  const corners = [
+    [-110, -1392], [-99, -1397], [-92, -1383], [-88, -1378], [-83, -1378],
+    [-79, -1381], [-79, -1396], [-69, -1396], [-69, -1378], [-73, -1368],
+    [-80, -1363], [-89, -1363], [-97, -1367], [-103, -1378],
+  ];
+  const paving = corners.flatMap(([x, z], i) => {
+    const [nextX, nextZ] = corners[(i + 1) % corners.length];
+    return [.18, .82].map(t => [x + (nextX - x) * t, z + (nextZ - z) * t]);
+  });
+  m.polygon(paving, .08, 0xd0c8b9);
+  for (const [x, z, height] of [[-85.2, -1384, 10.5], [-88.2, -1385.3, 9.2]]) {
+    const y = world.heightAt(x, z);
+    m.box(x - .07, x + .07, y, y + height, z - .07, z + .07, 0x999b99);
+    m.box(x - .34, x + .34, y - .06, y + .15, z - .34, z + .34, 0xbcb2a3);
+  }
+  return m.mesh('Chillicothe High School forecourt', true);
+}
+
+function greenHillsFrontage(world, { island, markings, shrubs }) {
+  const m = mesher(world);
+  const white = 0xe7e3d5;
+  const post = (x, z) => {
+    const y = world.heightAt(x, z);
+    const half = RAIL_WIDTH / 2;
+    m.box(x - half, x + half, y - .08, y + 1.09, z - half, z + half, white);
+  };
+  for (const { ax, az, bx, bz, dx, dz, length, end } of entranceRailSegments(world.course)) {
+    const bays = Math.ceil(length / 2.75);
+    for (let i = 0; i < bays; i++) {
+      const a = [ax + dx * i / bays, az + dz * i / bays];
+      const b = [ax + dx * (i + 1) / bays, az + dz * (i + 1) / bays];
+      post(...a);
+      m.beam(a, b, .085, .40, .52, white);
+      m.beam(a, b, .085, .81, .93, white);
+    }
+    if (end) post(bx, bz);
+  }
+  for (const [a, b] of markings) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const frame = { center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      skew: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+    m.rect(frame, -.053, .053, -length / 2, length / 2, .065, 0xd9d6c7);
+  }
+  m.polygon(island, .04, 0x817258);
+  for (const [i, a] of island.entries()) {
+    m.beam(a, island[(i + 1) % island.length], .17, -.03, .13, 0xb4ab9b);
+  }
+  const entrance = new THREE.Group();
+  entrance.name = 'Green Hills Mohawk Road entrance';
+  entrance.add(m.mesh('Green Hills entrance rails, parking lines and island curb'));
+  if (shrubs?.length) {
+    const planting = new GeoBuffer();
+    addShrubs(planting, world, true, shrubs);
+    const plants = new THREE.Mesh(planting.toGeometry(), buildingMaterial());
+    plants.name = 'Green Hills turnaround planting';
+    entrance.add(plants);
+  }
+  return entrance;
+}
+
 export function buildCivicSurfaces(world) {
   const group = new THREE.Group();
   group.name = 'Chillicothe civic landmarks';
@@ -358,9 +441,13 @@ export function buildCivicSurfaces(world) {
   infield.material.opacity = .55;
   infield.material.depthWrite = false;
   infield.renderOrder = 1;
+  const softball = buildSimpsonSoftball(world, mesher);
+  softball.add(infield);
   const court = mesher(world);
   court.polygon(CIVIC_MAP.estatesCourt, .058, 0xaba69b, 4);
-  group.add(stadium, infield, court.mesh('Chillicothe Estates concrete parking court', true));
+  group.add(stadium, softball, court.mesh('Chillicothe Estates concrete parking court', true));
+  if (world.course.buildings?.some(isHighSchoolCampus)) group.add(paintSchoolForecourt(world));
   if (world.course.dannerPark) group.add(dannerPark(world, world.course.dannerPark));
+  if (world.course.greenHillsFrontage) group.add(greenHillsFrontage(world, world.course.greenHillsFrontage));
   return group;
 }

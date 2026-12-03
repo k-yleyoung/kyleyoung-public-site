@@ -1,7 +1,16 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
+import { CIRCUIT_NAME } from './circuit-route.js';
+import { formatCircuitTime } from './circuit.js';
 import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+
+const MAP_PIN = 'map-pin';
+const PARK_LANE_CIRCUIT = 'park-lane-circuit';
+const LEGACY_NORTHERN_PLACE_IDS = new Map([
+  ['Resthaven Memorial Gardens', 'resthavenMemorialGardens'],
+  ['Heritage Funeral Home', 'heritageFuneralHome'],
+]);
 
 const symbol = {
   welcomeCenter: ['town', 'home'],
@@ -20,6 +29,8 @@ const symbol = {
   drivein: ['town', 'cafe'],
   pizza: ['town', 'cafe'],
   coffee: ['town', 'cafe'],
+  museum: ['town', 'museum'],
+  library: ['town', 'book'],
 };
 const text = (tag, cls, value) => h(tag, { class: cls, text: value });
 const control = (id, name, fn) =>
@@ -48,6 +59,11 @@ export class CityAtlas {
         icon: 'flag',
         pos: tee.slice(0, 2),
       });
+    const circuit = town.r.circuit;
+    if (circuit) this.places.push({
+      id: PARK_LANE_CIRCUIT, name: CIRCUIT_NAME, type: 'time trial', category: 'play', icon: 'flag',
+      pos: circuit.plan.gates[0].pos, note: 'A rolling start by the country club. Drive through each gate in order.',
+    });
     const course = town.r.course;
     if (course.eastAtlas) {
       const greenHills = course.places.find((p) => p.name === 'Green Hills Golf Course');
@@ -64,6 +80,13 @@ export class CityAtlas {
         category: 'play',
         icon: 'flag',
       });
+      if (round?.clubhouse) this.places.push({ id: 'greenHillsClubhouse', name: 'Green Hills Clubhouse', type: 'clubhouse',
+        pos: round.clubhouse.access, note: 'Start a round or practice at the pro shop. Golf carts are parked outside.',
+        category: 'play', icon: 'pin' });
+      if (round?.drivingRange) this.places.push({ id: 'greenHillsRange', name: round.drivingRange.name, type: 'driving range',
+        pos: round.drivingRange.access, note: 'Practice on the grass tee or wet-weather mat.', category: 'play', icon: 'flag' });
+      if (round?.puttingGreen) this.places.push({ id: 'greenHillsPuttingGreen', name: round.puttingGreen.name, type: 'putting green',
+        pos: round.puttingGreen.access, note: 'Practice short and long putts beside the clubhouse.', category: 'play', icon: 'flag' });
       if (danner) this.places.push({ ...danner, pos: danner.access ?? danner.pos, id: 'dannerPark', name: 'Danner Park', type: 'park',
         note: 'Ballfields, courts, and the walking trail off Litton Road.', category: 'park', icon: 'tree' });
     }
@@ -77,17 +100,37 @@ export class CityAtlas {
         if (mapped) this.places.push({ ...mapped, id, category, type, icon: glyph, note: '' });
       }
     }
+    if (course.westernAtlas) {
+      const edgewood = course.places.find((p) => p.name === 'Edgewood Cemetery');
+      if (edgewood?.access) this.places.push({ ...edgewood, pos: edgewood.access, id: 'edgewoodCemetery',
+        type: 'cemetery', note: 'Historic cemetery west of town, with lanes off Old Highway 190.',
+        category: 'town', icon: 'pin' });
+    }
+    for (const place of course.northernPlaces ?? []) {
+      const id = place.id ?? LEGACY_NORTHERN_PLACE_IDS.get(place.name) ?? `north:${place.name}`;
+      this.places.push({ ...place, id, pos: place.access ?? place.pos,
+        type: place.type ?? place.kind.replaceAll('_', ' '), category: 'town', icon: 'pin' });
+    }
     this.landmarks = landmarkLabels(course);
   }
   get active() {
     return !!this.panel?.isConnected;
   }
+  get activeJob() {
+    return this.town.state.active || this.town.r.teeFavor?.active || this.town.r.circuit?.active;
+  }
   place(id) {
-    return this.places.find((p) => p.id === id);
+    return id === MAP_PIN ? this.pin : this.places.find((p) => p.id === id);
   }
   directions(x, z, pos) {
     this.navigation ??= new CityNavigation(this.town.r.course.roads);
     return this.navigation.directions(x, z, pos);
+  }
+  routeFor(player, pos) {
+    const { x, z, mode } = player;
+    if (mode === 'vehicle') return this.directions(x, z, pos);
+    this.walkingNavigation ??= new CityNavigation(this.town.r.course.roads, { walking: true });
+    return this.walkingNavigation.directions(x, z, pos);
   }
   visiblePlaces() {
     const query = this.search.value.trim().toLowerCase();
@@ -114,11 +157,12 @@ export class CityAtlas {
     this.lastTick = null;
     this.width = 0;
     this.height = 0;
-    this.selected = this.place(town.task?.[0] ?? town.waypoint) ?? null;
+    const selected = town.r.circuit?.active ? PARK_LANE_CIRCUIT : town.task?.[0] ?? town.waypoint;
+    this.selected = this.place(selected) ?? null;
     this.canvas = h('canvas', {
       class: 'at-canvas',
       tabindex: 0,
-      'aria-label': 'Chillicothe city map. Use arrow keys to pan and plus or minus to zoom.',
+      'aria-label': 'Chillicothe city map. Use arrow keys to pan, plus or minus to zoom, or Enter to drop a pin at the center.',
     });
     this.search = h('input', {
       type: 'search',
@@ -188,6 +232,7 @@ export class CityAtlas {
     this.credit = h('span',{class:'at-photo-credit',hidden:this.layer!=='aerial',text:town.r.course.imagery??'Aerial photography'});
     const close = control('close', 'Close city map', () => town.close());
     close.className = 'at-close';
+    this.pinButton = control('pin', 'Drop pin at map center', () => this.selectPin([this.cx, this.cz]));
     this.stage = h(
       'div',
       { class: 'at-stage' },
@@ -207,6 +252,7 @@ export class CityAtlas {
       h(
         'div',
         { class: 'at-map-tools' },
+        this.pinButton,
         control('plus', 'Zoom in', () => this.zoom(1.4)),
         control('minus', 'Zoom out', () => this.zoom(1 / 1.4)),
         control('locate', 'Center on player', () => this.centerPlayer()),
@@ -238,6 +284,8 @@ export class CityAtlas {
   dispose() {
     this.observer?.disconnect();
     this.observer = null;
+    this.photoTiles?.clear();
+    this.photoTiles = null;
     if (this.refresh) cancelAnimationFrame(this.refresh);
     this.refresh = 0;
     this.panel = null;
@@ -285,33 +333,44 @@ export class CityAtlas {
     if (frame) this.frameRoute();
     this.schedule();
   }
+  selectPin(pos) {
+    if (this.activeJob || !this.town.r.world.inBounds(...pos)) return;
+    this.select({ id: MAP_PIN, name: 'Map pin', pos, category: 'town', icon: 'pin', custom: true }, false);
+  }
   detailView() {
     const t = this.town,
       p = t.r.player,
       sel = this.selected,
-      job = t.state.active || t.r.teeFavor?.active;
-    const active = t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
+      job = this.activeJob;
+    this.pinButton.hidden = !!job;
+    const circuit = t.r.circuit;
+    const circuitSelected = sel?.id === PARK_LANE_CIRCUIT;
+    const active = circuit?.active ? t.r.circuitObjective() : t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
     this.jobPos = active?.pos;
-    const missionHere = job && this.town.task?.[0] === sel?.id && !!sel;
-    this.path = sel && !missionHere ? this.directions(p.x, p.z, sel.pos) : (active?.navigation ?? active);
-    const isMarked = !!sel && sel.id === t.waypoint;
+    const missionHere = !!sel && job && (t.task?.[0] === sel.id || (circuit?.active && circuitSelected));
+    const preview = circuitSelected && !missionHere;
+    this.path = preview ? circuit.plan : sel && !missionHere ? this.routeFor(p, sel.pos) : (active?.navigation ?? active);
+    this.routeColour = preview ? circuit.plan.colour : (!sel || missionHere) ? active?.colour : null;
+    const isMarked = !!sel && sel.id === t.waypoint && (!sel.custom || sel === this.pin);
+    const routeLabel = p.mode === 'vehicle' ? 'Driving route' : 'Walking route';
     const markerLabel = sel
       ? isMarked
         ? 'Marked destination'
         : job
           ? (missionHere ? 'Current objective' : 'Place details')
-          : (this.path ? 'Route preview' : 'Place details')
+          : (this.path ? (preview ? 'Route preview' : routeLabel) : 'Place details')
       : job
         ? 'Current objective'
         : 'Map key';
     if (!sel && !job) {
       this.detail.replaceChildren(
         text('p', 'at-kicker', markerLabel),
+        text('p', 'at-description', 'Select a place or drop a pin anywhere on the map.'),
         h(
           'div',
           { class: 'at-legend' },
           h('span', {}, text('i', 'at-player-key', '▲'), 'Your position'),
-          h('span', {}, text('i', 'at-route-key', ''), 'Street route')
+          h('span', {}, text('i', 'at-route-key', ''), routeLabel)
         )
       );
       return;
@@ -324,22 +383,27 @@ export class CityAtlas {
       text('p', 'at-kicker', markerLabel),
       readout ? text('span', 'at-distance', readout) : null
     );
-    const parts = [
-      heading,
-      text('h2', '', sel?.name ?? active?.title ?? 'First Tee Favor'),
-      text('p', 'at-description', (missionHere ? active?.text : sel?.note) ?? active?.text ?? ''),
-    ];
-    if (sel && !job) {
+    const description = sel ? (missionHere ? active?.text : sel.note) : active?.text;
+    const parts = [heading, text('h2', '', sel?.name ?? active?.title ?? 'First Tee Favor')];
+    if (description) parts.push(text('p', 'at-description', description));
+    if (circuitSelected && circuit.bestMs !== null) {
+      parts.push(text('p', 'at-description', 'Personal best · ' + formatCircuitTime(circuit.bestMs)));
+    }
+    if (circuitSelected && !job) {
+      parts.push(h('button', { type: 'button', class: 'at-action', onclick: () => t.r.startCircuit() },
+        icon('flag'), 'Start time trial'));
+    } else if (sel && !job) {
       const route = h(
         'button',
         {
           type: 'button',
           class: 'at-action',
           onclick: () => {
+            if (sel.custom) this.pin = isMarked ? null : sel;
             t.waypoint = isMarked ? null : sel.id;
             t.r.mapClock = 0;
             t.close();
-            t.hud.toast(isMarked ? 'Route cleared' : 'Marked · ' + sel.name);
+            t.hud.toast(isMarked ? 'Route cleared' : sel.custom ? 'Map pin set' : 'Marked · ' + sel.name);
           },
         },
         icon(isMarked ? 'close' : 'route'),
@@ -439,9 +503,10 @@ export class CityAtlas {
     if (
       !this.lastTick ||
       Math.hypot(this.lastTick.x - p.x, this.lastTick.z - p.z) > 3 ||
-      this.lastTick.mission !== this.town.task?.[0]
+      this.lastTick.mission !== this.town.task?.[0] ||
+      this.lastTick.mode !== p.mode
     ) {
-      this.lastTick = { x: p.x, z: p.z, mission: this.town.task?.[0] };
+      this.lastTick = { x: p.x, z: p.z, mission: this.town.task?.[0], mode: p.mode };
       this.detailView();
       this.schedule();
     }
@@ -471,6 +536,7 @@ export class CityAtlas {
       this.schedule();
     } else if (e.key === '+' || e.key === '=') this.zoom(1.4);
     else if (e.key === '-') this.zoom(1 / 1.4);
+    else if (e.key === 'Enter') this.selectPin([this.cx, this.cz]);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -529,6 +595,7 @@ export class CityAtlas {
       const [x, y] = here(e),
         target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
       if (target) this.select(target.place, false);
+      else this.selectPin(this.worldAt(x, y));
     });
     c.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
   }

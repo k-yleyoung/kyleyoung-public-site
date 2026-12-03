@@ -1,10 +1,12 @@
-// Generated building interiors: invented from a building's size and kind, never copied from a
-// real home. Pure module: no DOM, no three.js, no clock; layouts are deterministic per seed.
+// Building interiors. Default layouts are generated from building size and kind.
+// Pure module: no DOM, no three.js, no clock; generated layouts are deterministic per seed.
 //
 // Local frame: origin at the centre of the footprint's minimum-area oriented box, X along its
 // long side, Z = X turned a quarter right (as world X to world Z), floor at height 0. Headings
 // use the world convention, direction [sin h, 0, -cos h].
 import { AVATAR } from './avatar.js';
+import { GRAND_RIVER_GALLERIES, isGrandRiverMuseum } from './museum-campus.js';
+import { BOWLING_DECK_LENGTH, FAST_LANE, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -23,6 +25,10 @@ export const INTERIOR = Object.freeze({
   exitReach: 1.0, // atExit distance from the exit door
 });
 
+export const CHILLICOTHE_CLUBHOUSE = 'chillicothe-clubhouse';
+export const GREEN_HILLS_CLUBHOUSE = 'green-hills-clubhouse';
+export const MULLIGANS = 'Mulligan’s';
+
 export const CABINET_GAMES = ['river', 'signal', 'hoops'];
 
 /** Prop kinds; every prop is a low box. */
@@ -33,8 +39,23 @@ export const PROP_KINDS = Object.freeze([
   'pool-table', 'bakery-case', 'flower-stand', 'weight-rack', 'basketball-hoop', 'basketball-rack', 'shoe-wall', 'fireplace',
   'tire-display', 'parts-counter', 'search-terminal', 'listing-board', 'house-models',
   'lifting-platform', 'tabletop-receiver', 'record-crate', 'order-pass', 'shake-mixer', 'pizza-oven', 'pizza-pickup', 'pizza-warmer', 'coffee-island', 'field-deck',
-  'catalog cabinet', 'library stacks', 'microfilm reader', 'gallery print wall', 'art worktable', 'museum storefront',
-  'bread-slicer-exhibit', 'soda-fountain', 'meeting table', 'steam-table', 'pie-counter', 'dining-set', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
+  'bread-slicer-exhibit', 'soda-fountain', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
+  'depot-counter', 'museum-storefront', 'parlor-organ', 'china-cabinet',
+  'banquet-table', 'lounge-table', 'folding-screen',
+  'bowling-return', 'library-desk', 'library-cabinets', 'library-stack', 'library-nook', 'library-tree',
+  'library-computers', 'library-sofa', 'library-table', 'library-slat-screen', 'library-ottoman',
+  'air-hockey-table', 'prize-claw', 'shoe-island', 'plate-loaded-press',
+  'showroom-sofa', 'showroom-armchair', 'showroom-side-table', 'showroom-post', 'tuxedo-form', 'golf-merchandise-rack',
+  'catalog cabinet',
+  'library stacks',
+  'microfilm reader',
+  'gallery print wall',
+  'art worktable',
+  'museum storefront',
+  'meeting table',
+  'steam-table',
+  'pie-counter',
+  'dining-set',
 ]);
 
 /** Kinds that can never be entered. */
@@ -82,12 +103,6 @@ const P = {
   dryer: ['stacked-dryer', 1.65, 0.83, 1.95],
   shoes: ['shoe-wall', 2.25, 0.55, 1.9],
   arcade: ['arcade-cabinet', 0.83, 0.83, 1.82],
-  archive: ['catalog cabinet', 1.62, 0.52, 1.35],
-  stacks: ['library stacks', 2.4, 0.58, 2.08],
-  microfilm: ['microfilm reader', 1.55, 0.75, 1.56],
-  artPrints: ['gallery print wall', 2.65, 0.32, 2.36],
-  artTable: ['art worktable', 1.85, 0.88, 1.2],
-  mainStreet: ['museum storefront', 3.6, 0.44, 2.55],
   slicer: ['bread-slicer-exhibit', 2.1, 0.92, 1.28],
   soda: ['soda-fountain', 2.7, 1.1, 1.6],
   tireDisplay: ['tire-display', 2.25, 0.84, 1.48],
@@ -106,10 +121,31 @@ const P = {
   coffeeIsland: ['coffee-island', 1.68, 0.80, 1.39],
   fieldDeck: ['field-deck', 1.4, 0.7, 1.10],
   guides: ['guide-rack', 0.95, 0.48, 1.3],
+  archive: ['catalog cabinet', 1.62, 0.52, 1.35],
+  stacks: ['library stacks', 2.4, 0.58, 2.08],
+  microfilm: ['microfilm reader', 1.55, 0.75, 1.56],
+  artPrints: ['gallery print wall', 2.65, 0.32, 2.36],
+  artTable: ['art worktable', 1.85, 0.88, 1.2],
+  mainStreet: ['museum storefront', 3.6, 0.44, 2.55],
   eventTable: ['meeting table', 2.4, 2.4, 0.98],
   steamTable: ['steam-table', 3.9, 1.05, 1.53],
   pies: ['pie-counter', 3.15, .92, 1.47],
   diningSet: ['dining-set', 2.02, 1.92, .99],
+  depot: ['depot-counter', 3.3, 0.86, 2.1],
+  fashion: ['museum-storefront', 5.25, 1.2, 2.54],
+  organ: ['parlor-organ', 1.33, 0.67, 2.22],
+  cabinet: ['china-cabinet', 1.31, 0.57, 2.08],
+  airHockey: ['air-hockey-table', 2.21, 1.26, 1.75],
+  claw: ['prize-claw', .94, .88, 2.02],
+  shoeIsland: ['shoe-island', 2.3, .89, 1.16],
+  legPress: ['plate-loaded-press', 1.34, 2.1, 1.43],
+  snackCounter: ['bar', 4.75, 1.64, 1.35],
+  displaySofa: ['showroom-sofa', 2.38, .96, .92],
+  recliner: ['showroom-armchair', .89, .91, .96],
+  lampTable: ['showroom-side-table', .68, .63, .97],
+  post: ['showroom-post', .25, .25, INTERIOR.wallHeight],
+  tux: ['tuxedo-form', .86, .81, 1.84],
+  golfMerchandise: ['golf-merchandise-rack', 1.67, .74, 1.60],
 };
 
 const FURNITURE = {
@@ -128,18 +164,22 @@ const FURNITURE = {
   'pro shop': [P.counter, P.rack, P.rack, P.rack],
   'dining room': [P.counter],
   bar: [P.bar, P.chair, P.chair],
+  'snack bar': [P.snackCounter, P.table, P.chair, P.chair, P.table],
+  'club room': [P.table, P.chair, P.table, P.chair, P.chair],
   'locker room': [P.locker, P.locker, P.bench],
   gallery: [P.case, P.case, P.case, P.bench],
   'invention gallery': [P.slicer, P.case, P.bench],
+  'Main Street exhibit': [P.soda, P.shelf, P.bench],
   'visitor exhibit': [P.artPrints, P.case, P.bench],
   'community hall': [P.guides],
   'buffet counters': [P.salesDesk],
   'buffet dining': [P.bench, P.hearth, P.guides],
-  'Main Street exhibit': [P.mainStreet, P.soda, P.shelf, P.bench],
   'reading room': [P.archive, P.stacks, P.stacks, P.stacks, P.salesDesk, P.desk, P.chair, P.bench],
   'local history room': [P.microfilm, P.stacks, P.case, P.desk, P.chair],
   'exhibition gallery': [P.artPrints, P.artPrints, P.artPrints, P.case, P.salesDesk, P.bench],
   'art workshop': [P.artTable, P.artTable, P.desk, P.chair, P.shelf],
+  'railroad and local history': [P.depot, P.case, P.guides, P.case, P.bench],
+  'Grandma’s House': [P.organ, P.cabinet, P.bed, P.chair, P.table],
   'drinks and snacks': [P.guides, P.fridge, P.fridge, P.rack],
   'sports grill': [P.booth, P.bar, P.tv, P.hearth, P.booth],
   'event hall': [P.table, P.chair, P.table, P.chair, P.bar, P.fieldDeck],
@@ -367,6 +407,28 @@ function plan(kind, A, B, rng) {
     }
     return [{ depth: front, rooms: widths(A >= 32 ? ['arcade', 'sports grill', 'event hall'] : ['arcade', 'sports grill'], A, rng), spine: false }, single('lanes', B - front)];
   }
+  if (kind === GREEN_HILLS_CLUBHOUSE) {
+    // Authored plan for the documented pro shop, snack bar and public events.
+    const shop = B * .44;
+    const hallDepth = 1.65;
+    return [
+      single('pro shop', shop),
+      single('hall', hallDepth, true),
+      { depth: B - shop - hallDepth, rooms: [{ name: 'snack bar', w: A * .60 },
+        { name: 'club room', w: A * .40 }], spine: false },
+    ];
+  }
+  if (kind === CHILLICOTHE_CLUBHOUSE) {
+    // A game layout for the documented room types. Wide clear aisles link the pro shop and dining.
+    const receptionDepth = B * .37;
+    const hallDepth = 1.9;
+    return [
+      { depth: receptionDepth, rooms: [{ name: 'pro shop', w: A * .53 }, { name: MULLIGANS, w: A * .47 }], spine: false },
+      single('hall', hallDepth, true),
+      { depth: B - receptionDepth - hallDepth, rooms: [{ name: 'dining room', w: A * .76 },
+        { name: 'locker room', w: A * .24 }], spine: false },
+    ];
+  }
   if (kind === 'park center' || kind === 'park center gym') {
     const shops = kind === 'park center gym'
       ? [['furniture showroom', .31], ['formalwear boutique', .22], ['strength gym', .23], ['shoe shop', .24]]
@@ -384,6 +446,15 @@ function plan(kind, A, B, rng) {
       { depth: B - gym - lobby, rooms: [{ name: 'lap pool', w: A - 7.5 }, { name: 'locker room', w: 7.5 }], spine: false },
     ];
   }
+  if (kind === GRAND_RIVER_GALLERIES) {
+    const front = B * 0.44;
+    return [
+      { depth: front, rooms: [{ name: 'railroad and local history', w: A * 0.61 },
+        { name: 'invention gallery', w: A * 0.39 }], spine: false },
+      { depth: B - front, rooms: [{ name: 'Main Street exhibit', w: A * 0.74 },
+        { name: 'Grandma’s House', w: A * 0.26 }], spine: false },
+    ];
+  }
   if (A >= 11 && B >= 12 && (kind === 'grocery' || kind === 'recreation hall')) {
     const front = B * 0.58;
     const market = kind === 'grocery';
@@ -396,7 +467,7 @@ function plan(kind, A, B, rng) {
   if (VENUE_ROOMS.has(kind)) {
     const [main, back] = VENUE_ROOMS.get(kind);
     if (!back || B < 8) return [single(main)];
-    const rearDepth = ['welcome center', 'buffet restaurant'].includes(kind) ? B * .57 : Math.min(B * .32, 6);
+    const rearDepth = Math.min(B * 0.32, 6);
     return [single(main, B - rearDepth), single(back, rearDepth)];
   }
   const corridorPlan = (front, back, hallName, frontWeights, backWeights) => {
@@ -566,7 +637,7 @@ function parkingFor(A, B, exitX) {
 }
 
 /** Place furniture against room walls (and tables across a dining room), avoiding doors. */
-function furnish(rooms, doors, parking, rng) {
+function furnish(rooms, doors, parking, rng, program, fastLane, buildingId) {
   const props = [];
   const keepOut = doors.map((d) => (d.h ? { x: d.x, z: d.z, w: 2.3, d: 2.5 } : { x: d.x, z: d.z, w: 2.5, d: 2.3 }));
   const exit = doors.find((d) => d.exit);
@@ -577,7 +648,96 @@ function furnish(rooms, doors, parking, rng) {
   if (parking) keepOut.push(parking);
   const free = (r) => !keepOut.some((k) => rectsOverlap(r, k)) && !props.some((p) => rectsOverlap(r, p, 0.15));
   const gap = INTERIOR.wall / 2 + 0.03;
+  const inRoom = (room, [kind, width, depth, h], dx, dz, rot = 0, tint) => {
+    const sideways = Math.abs(Math.sin(rot)) > .5;
+    const [w, d] = sideways ? [depth, width] : [width, depth];
+    if (Math.abs(dx) + w / 2 >= room.w / 2 - .8 || Math.abs(dz) + d / 2 >= room.d / 2 - .8) return;
+    const prop = { kind, x: room.x + dx, z: room.z + dz, w, d, h, rot, ...(tint == null ? {} : { tint }) };
+    if (free(prop)) props.push(prop);
+  };
   for (const room of rooms) {
+    if (fastLane) {
+      if (room.name === 'arcade') {
+        inRoom(room, P.airHockey, room.w * .18, -.1);
+        inRoom(room, P.claw, -room.w * .36, .1, Math.PI / 2);
+      }
+      if (room.name === 'sports grill') {
+        for (const fraction of [-.32, -.11, .11, .32]) {
+          const x = room.w * fraction;
+          inRoom(room, P.table, x, -.6);
+          inRoom(room, P.chair, x, -1.41, Math.PI);
+          inRoom(room, P.chair, x, .21);
+        }
+      }
+    }
+    if (buildingId === 452 && program.startsWith('park center')) {
+      if (room.name === 'furniture showroom') {
+        for (const [row, dz] of [-.24, .095].entries()) {
+          for (const [column, side] of [-1, 1].entries()) {
+            const x = side * room.w * .232;
+            const z = dz * room.d;
+            const tint = row * 2 + column;
+            inRoom(room, P.displaySofa, x, z, Math.PI, tint);
+            inRoom(room, P.recliner, x + side * 1.24, z + 1.35, -side * Math.PI / 2, tint);
+            inRoom(room, P.lampTable, x + side * 1.68, z + .16);
+          }
+        }
+        for (const dz of [-.23, .18]) inRoom(room, P.post, 0, room.d * dz);
+        for (const side of [-1, 1]) inRoom(room, P.bed, side * room.w * .24, room.d * .337);
+      }
+      if (room.name === 'formalwear boutique') {
+        const z = -room.d * .22;
+        inRoom(room, P.gown, -room.w * .30, z, 0, 1);
+        inRoom(room, P.gown, -room.w * .17, z - .25, 0, 0);
+        inRoom(room, P.tux, room.w * .11, z, 0);
+        inRoom(room, P.gown, room.w * .25, z - .10, 0, 2);
+        for (const side of [-1, 1]) {
+          for (const dz of [.045, .24]) inRoom(room, P.dresses, side * room.w * .35, dz * room.d, Math.PI / 2);
+        }
+      }
+      if (room.name === 'shoe shop') {
+        for (const side of [-1, 1]) inRoom(room, P.shoeIsland, room.w * .15, side * room.d * .23, Math.PI / 2);
+      }
+      if (room.name === 'strength gym') {
+        for (const side of [-1, 1]) inRoom(room, P.legPress, room.w * .19, side * room.d * .225, Math.PI / 2);
+      }
+    }
+    if (program === GREEN_HILLS_CLUBHOUSE && room.name === 'pro shop') {
+      for (const side of [-1,1]) inRoom(room, P.rack, side * room.w * .22, room.d * .08);
+      inRoom(room, P.golfMerchandise, -room.w * .32, -room.d * .19, Math.PI);
+    }
+    if (program === CHILLICOTHE_CLUBHOUSE && room.name === 'pro shop') {
+      for (const side of [-1,1]) {
+        const display = { kind: 'display-case', x: room.x + side * room.w * .23, z: room.z + .3,
+          w: 1.82, d: .85, h: .92, rot: 0 };
+        if (free(display)) props.push(display);
+      }
+    }
+    if (program === CHILLICOTHE_CLUBHOUSE && (room.name === 'dining room' || room.name === MULLIGANS)) {
+      const banquet = room.name === 'dining room';
+      const size = banquet ? 2.47 : 1.86;
+      const step = banquet ? 3.45 : 2.9;
+      const xPad = banquet ? 2.25 : 2.15;
+      const zPad = banquet ? 2.3 : 1.65;
+      const place = (prop) => { if (free(prop)) props.push(prop); };
+      if (banquet) {
+        for (const side of [-1,1]) {
+          place({ kind: 'folding-screen', x: room.x + side * room.w * .31,
+            z: room.z + room.d / 2 - .63, w: 1.66, d: .42, h: 1.78, rot: 0 });
+        }
+      } else {
+        place({ kind: 'bar', x: room.x - room.w * .16, z: room.z + room.d / 2 - .58, w: 5.4, d: .92, h: 1.19, rot: 0 });
+      }
+      const firstX = room.x0 + xPad;
+      const lastX = room.x1 - xPad;
+      for (let x = firstX; x <= lastX; x += step) {
+        if (Math.abs(x - room.x) < 1.34) continue;
+        for (let z = room.z - room.d / 2 + zPad; z <= room.z + room.d / 2 - zPad; z += step) {
+          place({ kind: banquet ? 'banquet-table' : 'lounge-table', x, z, w: size, d: size, h: .98, rot: 0 });
+        }
+      }
+      continue;
+    }
     if (room.name.startsWith('auditorium') || room.name === 'lanes') {
       // Both venues face the far wall. Keep a central aisle and the entrance free.
       const far = room.z + room.d / 2 - gap;
@@ -595,24 +755,28 @@ function furnish(rooms, doors, parking, rng) {
         }
       } else {
         const n = Math.min(24, Math.floor((room.w - 2.2) / 1.55));
-        const length = Math.min(16, room.d - 3);
+        const length = fastLane ? BOWLING_DECK_LENGTH : Math.min(16, room.d - 3);
         if (length > 3) {
-          for (let j = 0; j < n; j++) place('bowling-lane', room.x + (j - (n - 1) / 2) * 1.55, far - length / 2, 1.38, length, 0.35);
+          for (let j = 0; j < n; j++) {
+            const offset = (j - (n - 1) / 2) * 1.55;
+            const x = room.x + (fastLane ? -offset : offset);
+            place('bowling-lane', x, far - length / 2, 1.38, length, 0.35);
+            if (fastLane && j % 2 === 0 && j + 1 < n) {
+              place('bowling-return', x - 1.55 / 2, far - length - 2.3, 0.53, 1.44, 0.91);
+            }
+          }
         }
       }
     }
-    if (room.w >= 5.5 && room.d >= 7 && ['furniture showroom', 'formalwear boutique', 'shoe shop'].includes(room.name)) {
+    const authoredShowroom = buildingId === 452 && (room.name === 'furniture showroom' || room.name === 'formalwear boutique');
+    if (!authoredShowroom && room.w >= 5.5 && room.d >= 7 && ['furniture showroom', 'formalwear boutique', 'shoe shop'].includes(room.name)) {
       const displays = room.name === 'furniture showroom'
         ? [[P.sofa,-1.65,-2,0], [P.table,-1.65,-0.7,0], [P.chair,0,-1.6,Math.PI/2],
            [P.table,1.5,2,0], [P.chair,1.5,1.05,Math.PI], [P.chair,1.5,2.95,0]]
         : room.name === 'formalwear boutique'
           ? [[P.gown,-1.5,-1.65,0], [P.gown,1.5,-1.65,0], [P.dresses,-1.25,1.25,Math.PI/2]]
           : [[P.shoes,-1.4,0,Math.PI/2], [P.bench,1.15,0,-Math.PI/2]];
-      for (const [[kind,len,depth,h],dx,dz,rot] of displays) {
-        const sideways = Math.abs(Math.sin(rot)) > 0.5;
-        const p = {kind, x:room.x+dx, z:room.z+dz, w:sideways?depth:len, d:sideways?len:depth, h, rot};
-        if (Math.abs(dx)+p.w/2 < room.w/2-0.8 && Math.abs(dz)+p.d/2 < room.d/2-0.8 && free(p)) props.push(p);
-      }
+      for (const [spec, dx, dz, rot] of displays) inRoom(room, spec, dx, dz, rot);
     }
     if (room.name === 'collectibles floor' && room.w > 8 && room.d > 8) {
       for (const [i, spec] of [P.records, P.case, P.records, P.sofa].entries()) {
@@ -660,7 +824,9 @@ function furnish(rooms, doors, parking, rng) {
         }
       }
     }
-    for (const [kind, len, depth, h] of FURNITURE[room.name] ?? []) {
+    const display = program === GRAND_RIVER_GALLERIES && room.name === 'Main Street exhibit';
+    const fixtures = display ? [P.fashion, P.soda, P.shelf, P.bench] : FURNITURE[room.name] ?? [];
+    for (const [kind, len, depth, h] of fixtures) {
       const x0 = room.x - room.w / 2;
       const x1 = room.x + room.w / 2;
       const z0 = room.z - room.d / 2;
@@ -710,13 +876,12 @@ function rotateRect(k, r) {
   return k & 1 ? { ...r, x, z, w: r.d, d: r.w } : { ...r, x, z };
 }
 
-const segDist = (x, z, [ax, az, bx, bz]) => {
+function blockSegment([ax, az, bx, bz], padding) {
   const dx = bx - ax;
   const dz = bz - az;
-  const l2 = dx * dx + dz * dz;
-  const t = l2 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
-  return Math.hypot(x - ax - dx * t, z - az - dz * t);
-};
+  return { ax, az, dx, dz, invLength2: 1 / (dx * dx + dz * dz || 1), padding,
+    minX: Math.min(ax, bx), minZ: Math.min(az, bz), maxX: Math.max(ax, bx), maxZ: Math.max(az, bz) };
+}
 
 /** Sample the pool depth from the same shallow incline used by its rendered floor. */
 export function poolWater(pool, x, z) {
@@ -737,7 +902,20 @@ export function poolWater(pool, x, z) {
 export function interiorEnv(layout) {
   const [W, D] = layout.size;
   const half = INTERIOR.wall / 2;
-  const inBounds = (x, z) => finite(x, z) && Math.abs(x) <= W / 2 && Math.abs(z) <= D / 2;
+  const shutDoors = (layout.doors ?? []).filter((d) => d.kind === 'garage' || d.kind === 'entry')
+    .map(({ x, z, width }) => [x - width / 2, z, x + width / 2, z]);
+  const segments = [
+    ...layout.walls.map(w => blockSegment(w, half)),
+    ...shutDoors.map(w => blockSegment(w, half)),
+  ];
+  const inBounds = (x, z) => {
+    if (!finite(x, z) || Math.abs(x) > W / 2 || Math.abs(z) > D / 2) return false;
+    if (layout.library) {
+      const { left, front, back, run, rise } = layout.library;
+      return z <= back && (x - left) / run + (z - front) / rise >= 1 - 1e-6;
+    }
+    return true;
+  };
   return {
     floorAt(x, z) {
       const water = poolWater(layout.pool, x, z);
@@ -747,16 +925,26 @@ export function interiorEnv(layout) {
     inBounds,
     blocked(x, z, radius = INTERIOR.avatarRadius) {
       if (!inBounds(x, z)) return true;
-      for (const w of layout.walls) if (segDist(x, z, w) < radius + half) return true;
+      for (const w of segments) {
+        const r = radius + w.padding;
+        if (r <= 0 || x <= w.minX - r || x >= w.maxX + r || z <= w.minZ - r || z >= w.maxZ + r) continue;
+        const dx = x - w.ax, dz = z - w.az;
+        const t = clamp((dx * w.dx + dz * w.dz) * w.invLength2, 0, 1);
+        const a = dx - w.dx * t, b = dz - w.dz * t;
+        if (a * a + b * b < r * r) return true;
+      }
       for (const p of layout.props) {
         const dx = Math.max(0, Math.abs(x - p.x) - p.w / 2);
+        if (dx >= radius) continue;
         const dz = Math.max(0, Math.abs(z - p.z) - p.d / 2);
-        if (Math.hypot(dx, dz) < radius) return true;
+        if (dx * dx + dz * dz < radius * radius) return true;
       }
       return false;
     },
   };
 }
+
+const WALK_NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Rooms and exit all reachable on a 0.25 m grid from the entry with the avatar's radius? */
 function reachable(layout) {
@@ -783,13 +971,13 @@ function reachable(layout) {
     const j = (k - i) / nx;
     const x = x0 + i * step;
     const z = z0 + j * step;
-    if (!exitOk && Math.hypot(x - exit.x, z - exit.z) < 1.0) exitOk = true;
+    if (!exitOk && (x - exit.x) ** 2 + (z - exit.z) ** 2 < 1) exitOk = true;
     for (const r of roomsLeft) {
       const room = layout.rooms[r];
       if (Math.abs(x - room.x) < room.w / 2 && Math.abs(z - room.z) < room.d / 2) roomsLeft.delete(r);
     }
     if (exitOk && roomsLeft.size === 0) return true;
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [di, dj] of WALK_NEIGHBORS) {
       const a = i + di;
       const b = j + dj;
       if (a < 0 || b < 0 || a >= nx || b >= nz || seen[b * nx + a]) continue;
@@ -825,13 +1013,17 @@ function interiorKind(building) {
  * @param {number} seed
  * @returns {object} layout
  */
-export function layoutFor(building, seed) {
+export function layoutFor(building, seed, floor = 0) {
   const f = orientedBox(building.poly);
+  if (building.id === YOUTH_LIBRARY_ID && building.venue === YOUTH_LIBRARY && validDoor(building.door)
+    && f.D >= 29 && f.L >= 32) return youthLibraryLayout(building, f, INTERIOR.entryInset);
   const kind = interiorKind(building);
   const rng = rngFor(seed, building.id);
   const ymca = building.venue === 'recreation hall' && /YMCA/i.test(building.venueName ?? building.name ?? '');
+  const museum = isGrandRiverMuseum(building);
   const parkCenter = building.venue === 'shopping center' && building.parkTenants;
-  const limit = parkCenter ? [building.parkFitness ? 48 : 38, 20] : ymca ? [48, 36] : building.venue === 'bowling alley' ? [46, 32] : building.venue === 'cinema' ? [54, 40] : INTERIOR.maxSize;
+  const limit = parkCenter ? [building.parkFitness ? 48 : 38, 20] : ymca ? [48, 36] : museum ? [43, 28]
+    : building.venue === 'bowling alley' ? [46, 32] : building.venue === 'cinema' ? [54, 40] : INTERIOR.maxSize;
   const W = clamp(f.L - 2 * INTERIOR.inset, INTERIOR.minRoom, limit[0]);
   const D = clamp(f.D - 2 * INTERIOR.inset, INTERIOR.minRoom, limit[1]);
   const { side, along } = doorSide(building, f);
@@ -841,17 +1033,24 @@ export function layoutFor(building, seed) {
   const doorX = clamp(k < 2 ? along : -along, -A / 2, A / 2);
   const venue = VENUE_ROOMS.has(building.venue) ? building.venue : null;
   let program = venue ?? kind;
+  if (building.id === 381 && kind === 'clubhouse' && A >= 18 && B >= 16) program = CHILLICOTHE_CLUBHOUSE;
+  if (building.id === 254834908 && kind === 'clubhouse' && A >= 17 && B >= 13) program = GREEN_HILLS_CLUBHOUSE;
   if (ymca && A >= 34 && B >= 28) program = 'ymca';
+  if (museum && A >= 20 && B >= 18) program = GRAND_RIVER_GALLERIES;
   if (parkCenter && A >= 18 && B >= 12) program = building.parkFitness && A >= 22 ? 'park center gym' : 'park center';
   const c = canonical(program, A, B, doorX, rng);
   const parking = kind === 'garage' || kind === 'shed' ? parkingFor(A, B, c.exitX) : null;
-  const props = furnish(c.rooms, c.doors, parking, rng);
+  const fastLane = isFastLane(building) && A >= 40 && B >= 31.5;
+  const props = furnish(c.rooms, c.doors, parking, rng, program, fastLane, building.id);
+  const photoProgram = [GRAND_RIVER_GALLERIES, 'ymca', CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE].includes(program);
+  const profile = fastLane ? FAST_LANE : photoProgram ? program : undefined;
   const quarter = (k * Math.PI) / 2;
   const [ex, ez] = rotatePoint(k, c.exitX, -B / 2 + INTERIOR.entryInset);
   const layout = {
     id: building.id ?? null,
     kind,
     venue,
+    ...(profile ? { profile } : {}),
     houseForm: kind === 'house' ? building.style?.form ?? null : null,
     size: [W, D],
     height: clamp(Number.isFinite(building.height) ? building.height : 3, 2.6, BIG_KINDS.has(kind) ? 4.5 : 3),
@@ -862,7 +1061,7 @@ export function layoutFor(building, seed) {
       return { x, z, heading: wrap((d.h ? Math.PI : Math.PI / 2) + quarter), width: INTERIOR.door, exit: d.exit };
     }),
     props: props.map((p) => ({ ...rotateRect(k, p), rot: wrap(p.rot + quarter) })),
-    noWeapons: ['museum', 'library', 'art gallery', 'welcome center'].includes(venue) || kind === 'clubhouse',
+    noWeapons: ['museum', 'library', YOUTH_LIBRARY, 'art gallery', 'welcome center'].includes(venue) || museum || kind === 'clubhouse',
     entry: [ex, ez, wrap(Math.PI + quarter)],
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },
@@ -895,7 +1094,8 @@ export function layoutFor(building, seed) {
  * The camera can still look through an open doorway below its lintel.
  */
 export function interiorSightPitch(layout, focus, yaw, pitch, distance) {
-  const [x, y, z] = focus, dx = -Math.sin(yaw), dz = Math.cos(yaw);
+  const [x, baseY, z] = focus, dx = -Math.sin(yaw), dz = Math.cos(yaw);
+  const y = baseY - (layout.levelY ?? 0);
   const span = Math.cos(pitch) * distance, slope = Math.tan(pitch);
   const eye = y - 0.45;
   let clear = pitch;
@@ -914,12 +1114,15 @@ export function interiorSightPitch(layout, focus, yaw, pitch, distance) {
     clear=Math.max(clear,Math.atan2(top+.09-eye,near));
   }
   const t = INTERIOR.wall/2;
-  for (const [x0,z0,x1,z1] of layout.walls)
-    box(Math.min(x0,x1)-t,Math.max(x0,x1)+t,Math.min(z0,z1)-t,Math.max(z0,z1)+t,INTERIOR.wallHeight);
+  const wallHeight = layout.wallHeight ?? INTERIOR.wallHeight;
+  for (const [index, [x0,z0,x1,z1]] of layout.walls.entries()) {
+    const eave = layout.wallFinishes?.[index]?.endsWith('-eave');
+    box(Math.min(x0,x1)-t,Math.max(x0,x1)+t,Math.min(z0,z1)-t,Math.max(z0,z1)+t,eave ? 1.4 : wallHeight);
+  }
   for (const d of layout.doors) {
-    const alongX = Math.abs(Math.cos(d.heading)) > .5;
-    const w = alongX ? d.width/2 : t, depth = alongX ? t : d.width/2;
-    box(d.x-w,d.x+w,d.z-depth,d.z+depth,INTERIOR.wallHeight,INTERIOR.doorHeight);
+    const c = Math.abs(Math.cos(d.heading)), s = Math.abs(Math.sin(d.heading));
+    const w = c * d.width / 2 + s * t, depth = s * d.width / 2 + c * t;
+    box(d.x-w,d.x+w,d.z-depth,d.z+depth,wallHeight,d.height ?? INTERIOR.doorHeight);
   }
   for (const p of layout.props)
     box(p.x-p.w/2,p.x+p.w/2,p.z-p.d/2,p.z+p.d/2,p.h);
@@ -958,9 +1161,11 @@ export function canEnter(world, building) {
   if (building.closed === true || CLOSED_KINDS.has(building.kind)) return false;
   if (polyArea(building.poly) < INTERIOR.minArea) return false;
   if (RESIDENTIAL_KINDS.has(building.kind)) return true;
-  // A museum can share a corner with a neighboring protected property. Its own center
-  // and public door still must be clear, and the interior is a non-combat public space.
-  const points = [centroid(building.poly), ...(building.venue === 'museum' ? [] : building.poly)];
+  const center = centroid(building.poly);
+  // The United Methodist grounds clip a rear corner of this separate civic venue.
+  // Check the museum's public entrance and hall center.
+  const points = isGrandRiverMuseum(building) && validDoor(building.door)
+    ? [center] : [center, ...building.poly];
   if (validDoor(building.door)) points.push(building.door);
   return points.every(([x, z]) => world.safeZoneAt(x, z) == null);
 }

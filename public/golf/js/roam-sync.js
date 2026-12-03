@@ -183,12 +183,16 @@ export function unpackEntities(w, bounds) {
  */
 export class Interp {
   /**
-   * @param {{delay?: number, extrapolate?: number, snap?: number, angles?: number[], position?: number[], max?: number}} [opts]
+   * @param {{delay?: number, cadence?: number, extrapolate?: number, snap?: number, angles?: number[], position?: number[], max?: number}} [opts]
    *   angles: indices holding angles in radians; position: indices measured for the snap distance
-   *   (default x, y, z = 0, 1, 2); max: samples kept at most.
+   *   (default x, y, z = 0, 1, 2); max: samples kept at most. An optional expected interval
+   *   in milliseconds lets the presentation delay follow packet arrival jitter.
    */
-  constructor({ delay = 150, extrapolate = 250, snap = 20, angles = [], position = [0, 1, 2], max = 32 } = {}) {
+  constructor({ delay = 150, cadence = 0, extrapolate = 250, snap = 20, angles = [], position = [0, 1, 2], max = 32 } = {}) {
     this.delay = delay;
+    this.cadence = cadence;
+    this.arrivalJitter = 0;
+    this.presentedAt = -Infinity;
     this.extrapolate = extrapolate;
     this.snap = snap;
     this.angles = new Set(angles);
@@ -211,6 +215,13 @@ export class Interp {
     const s = this._samples;
     const last = s[s.length - 1];
     if (last && (time <= last.t || value.length !== last.v.length)) return;
+    if (last && this.cadence > 0) {
+      const error = Math.abs(time - last.t - this.cadence);
+      this.arrivalJitter = Math.max(error, this.arrivalJitter * 0.85);
+      // Keep one update interval plus headroom. Recover from a burst faster than settling.
+      const wanted = Math.min(this.cadence * 2.25, this.cadence + 12 + this.arrivalJitter * 2);
+      this.delay += Math.max(-5, Math.min(10, wanted - this.delay));
+    }
     s.push({ t: time, v: value.slice() });
     if (s.length > this.max) s.splice(0, s.length - this.max);
   }
@@ -223,7 +234,12 @@ export class Interp {
   sample(time) {
     const s = this._samples;
     if (!s.length || !num(time)) return s.length ? s[s.length - 1].v.slice() : null;
-    const at = time - this.delay;
+    let at = time - this.delay;
+    if (this.cadence > 0) {
+      // A newly increased buffer can hold a frame, but never rewind the rendered motion.
+      this.presentedAt = Math.max(at, this.presentedAt);
+      at = this.presentedAt;
+    }
     // Keep one sample at or before the render time (and always the newest two, for extrapolating).
     let i = 0;
     while (i + 2 < s.length && s[i + 1].t <= at) i++;

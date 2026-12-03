@@ -1,8 +1,15 @@
 // Interior meshes from an interiors.js layout: floors, walls, door frames and props, merged by material.
 import * as THREE from 'three';
-import { INTERIOR, poolWater } from './interiors.js';
+import { CHILLICOTHE_CLUBHOUSE, INTERIOR, poolWater } from './interiors.js';
+import { CLUBHOUSE_ROOMS, clubhouseCeilingRoom, clubhouseProp, clubhouseWallDetails } from './clubhouse-interior-view.js';
+import { GRAND_RIVER_GALLERIES } from './museum-campus.js';
+import { MUSEUM_PROPS, museumParlorWalls, museumSign } from './museum-gallery-view.js';
+import { FAST_LANE } from './venue-interiors.js';
+import { FAST_LANE_PROPS, fastLaneCeiling, fastLaneFloor, fastLaneMask } from './fast-lane-view.js';
+import { LIBRARY_PAINT, LIBRARY_PROPS, libraryBase, libraryCeiling, libraryFloor, libraryMillwork, librarySigns } from './youth-library-view.js';
 import { SWATCHES } from './park-center.js';
 import { Mesher } from './vehicles-view.js';
+import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
 
 const WALL_H = INTERIOR.wallHeight;
 const WALL_T = 0.15; // matches interiors.js INTERIOR.wall, so walls look as thick as they collide
@@ -49,11 +56,6 @@ const STONE = hex(0xa5a39a);
 
 /** Floor finishes by room name: [colour, pattern] with pattern 'tile', 'board' or 'plain'. */
 const FLOORS = [
-  ['reading room', 0x8e6142, 'board'], ['local history room', 0xa18666, 'board'],
-  ['exhibition gallery', 0xab8e71, 'board'], ['art workshop', 0xc3b7a1, 'tile'],
-  ['Main Street exhibit', 0x987c62, 'board'],
-  ['visitor exhibit', 0x839195, 'carpet'], ['community hall', 0xbbaf98, 'terrazzo'],
-  ['buffet counters', 0xb8a694, 'tile'], ['buffet dining', 0x6c5b4f, 'carpet'],
   ['strength gym', 0x526165, 'tile'], ['collectibles floor', 0x967757, 'board'], ['listening corner', 0x76624f, 'board'],
   ['carhop counter', 0xb2c5b8, 'tile'], ['carryout lobby', 0xaebcc3, 'tile'],
   ['market kitchen', 0xc9bda6, 'tile'],
@@ -108,7 +110,7 @@ function panel(m, a, u, v, shade, want, cell = 1, pattern = null) {
 }
 
 /** A wall slab from (x1, z1) to (x2, z2), extended by half its thickness at each end. */
-function wall(m, x1, z1, x2, z2, y0, y1, shade, top) {
+function wall(m, x1, z1, x2, z2, y0, y1, shade, top, trim = scale(shade, 0.7)) {
   const len = Math.hypot(x2 - x1, z2 - z1);
   if (len < 1e-3) return;
   const tx = (x2 - x1) / len, tz = (z2 - z1) / len;
@@ -127,7 +129,7 @@ function wall(m, x1, z1, x2, z2, y0, y1, shade, top) {
   m.quad([ax - nx * e, y1, az - nz * e], [ax + nx * e, y1, az + nz * e], [ax + nx * e + tx * L, y1, az + nz * e + tz * L], [ax - nx * e + tx * L, y1, az - nz * e + tz * L], top, [0, 1, 0]);
   if (y0 < 0.01) {
     // Skirting board, a touch proud of the wall.
-    m.geometry(new THREE.BoxGeometry(L, 0.1, WALL_T + 0.02), scale(shade, 0.7),
+    m.geometry(new THREE.BoxGeometry(L, 0.1, WALL_T + 0.02), trim,
       new THREE.Matrix4().makeRotationY(-Math.atan2(tz, tx)).setPosition(ax + (tx * L) / 2, 0.05, az + (tz * L) / 2));
   }
 }
@@ -138,6 +140,7 @@ function counterBase(m, L, D, h, colour) {
   m.box(L*.93,.052,.043,0,.043,-D*.472,DARK_WOOD);
 }
 
+/** Props in their own frame: length along X, depth along Z, front facing -Z, floor at y = 0. */
 function servingCounter(m, L, D, h, desserts) {
   const steel = hex(0xb9b7ae), dark = hex(0x39352f), oak = hex(0x9a6a42);
   m.box(L - .04, .89, D - .06, 0, .445, 0, oak);
@@ -192,120 +195,10 @@ function diningSet(m, L, D) {
   m.box(.041, .122, .038, .14, .842, 0, vinyl);
 }
 
-/** Props in their own frame: length along X, depth along Z, front facing -Z, floor at y = 0. */
 const PROPS = {
-  'steam-table'(m, L, D, h) { servingCounter(m, L, D, h, false); },
-  'pie-counter'(m, L, D, h) { servingCounter(m, L, D, h, true); },
-  'dining-set': diningSet,
-  'meeting table'(m, L, D) {
-    const radius = Math.min(L, D) * .32;
-    const steel = hex(0x51565b);
-    m.geometry(new THREE.CylinderGeometry(radius, radius, .058, 24), WHITE,
-      new THREE.Matrix4().makeTranslation(0, .756, 0));
-    for (let i = 0; i < 4; i++) {
-      const yaw = Math.PI * i / 2 + Math.PI / 4;
-      const x = Math.sin(yaw), z = Math.cos(yaw);
-      m.box(.035, .72, .035, x * radius * .76, .36, z * radius * .76, steel);
-      const chair = new Mesher();
-      chair.box(.37, .07, .36, 0, .43, 0, BLACKISH);
-      chair.box(.37, .29, .058, 0, .73, .16, BLACKISH);
-      for (const a of [-.14, .14]) for (const b of [-.13, .13]) {
-        chair.box(.026, .42, .026, a, .21, b, steel);
-      }
-      const dist = Math.min(L, D) * .39;
-      m.geometry(chair.build(), null, new THREE.Matrix4().makeRotationY(yaw).setPosition(x * dist, 0, z * dist));
-    }
-  },
-  'catalog cabinet'(m, L, D, h) {
-    m.box(L, h - .13, D, 0, h / 2 + .035, 0, DARK_WOOD);
-    m.box(L + .06, .065, D + .05, 0, h - .025, 0, WOOD);
-    for (let row = 0; row < 5; row++) for (let col = 0; col < 6; col++) {
-      const x = ((col + .5) / 6 - .5) * L;
-      const y = .32 + row * .171;
-      m.box(L / 6 - .015, .150, .035, x, y, -D / 2, scale(WOOD, row % 2 ? .96 : 1.11));
-      m.box(.055, .022, .025, x, y - .014, -D / 2 - .03, hex(0xc3a06b));
-      m.box(.052, .034, .004, x, y + .033, -D / 2 - .021, WHITE);
-    }
-  },
-  'library stacks'(m, L, D, h, seed) {
-    for (const side of [-1, 1]) m.box(.035, h, D, side * (L / 2 - .0175), h / 2, 0, DARK_WOOD);
-    m.box(L, h, .045, 0, h / 2, D / 2 - .025, scale(WOOD, .74));
-    for (let row = 0; row < 5; row++) {
-      const y = .19 + row * ((h - .3) / 5);
-      m.box(L, .038, D, 0, y, 0, WOOD);
-      for (let col = 0; col < 17; col++) {
-        const x = ((col + .5) / 17 - .5) * (L - .1);
-        const height = .16 + .025 * ((col * 13 + row * 5 + seed) % 6);
-        const colour = BOOKS[(seed + col * 5 + row) % BOOKS.length];
-        m.box((L - .13) / 18, height, .22, x, y + .02 + height / 2, -D * .16, colour);
-        m.box(.044, .018, .002, x, y + height * .56, -D * .16 - .111, scale(colour, 1.32));
-      }
-    }
-    m.box(L + .025, .038, D + .025, 0, h - .019, 0, WOOD);
-  },
-  'microfilm reader'(m, L, D, h) {
-    PROPS.table(m, L, D, .78);
-    const caseZ = D * .12;
-    m.box(.55, .63, .48, 0, h - .315, caseZ, hex(0xadaba1));
-    m.box(.43, .33, .028, 0, h - .235, caseZ - .246, BLACKISH);
-    m.box(.38, .274, .004, 0, h - .227, caseZ - .263, hex(0xdbd5be));
-    for (let row = 0; row < 8; row++) {
-      m.box(.26 - (row % 3) * .023, .006, .004, 0, h - .124 - row * .024, caseZ - .266, hex(0x7a6e57));
-    }
-    m.box(.32, .035, .11, 0, .803, -D * .29, BLACKISH);
-    m.box(.23, .035, .24, L * .29, .802, -D * .16, WHITE);
-  },
-  'gallery print wall'(m, L, D, h, seed) {
-    m.box(L, h - .05, .13, 0, (h - .05) / 2, D * .17, hex(0xece6d9));
-    for (const x of [-L * .29, L * .29]) m.box(.16, .065, D, x, .034, 0, hex(0x71695e));
-    const palette = [0x244c66, 0xb15542, 0x557365, 0xcd9c48, 0x594269, 0x778699];
-    const face = D * .17 - .075;
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * L / 3.4;
-      const y = 1.43 + (i % 2) * .17;
-      m.box(.59, .66, .048, x, y, face, DARK_WOOD);
-      m.box(.54, .61, .012, x, y, face - .029, WHITE);
-      const colour = hex(palette[(seed + i * 3) % palette.length]);
-      m.box(.40, .44, .008, x, y + .028, face - .037, colour);
-      m.box(.37, .09, .004, x, y - .06, face - .043, scale(colour, .62));
-      m.box(.21, .23, .004, x + .035, y + .047, face - .046, hex(palette[(seed + i + 2) % palette.length]));
-      m.box(.15, .05, .006, x + .16, y - .41, face + .001, WHITE);
-    }
-    m.box(L - .1, .035, .12, 0, h - .13, -D * .28, hex(0x444440));
-    for (const x of [-L * .29, 0, L * .29]) m.box(.10, .086, .085, x, h - .18, -D * .28, hex(0xf4deaa));
-  },
-  'art worktable'(m, L, D) {
-    PROPS.table(m, L, D, .84);
-    m.box(.47, .014, .33, -L * .19, .857, .05, WHITE);
-    for (let i = 0; i < 5; i++) {
-      m.box(.045, .047, .045, L * .16 + (i % 3) * .081, .868, (i < 3 ? -.11 : -.02), BOOKS[i]);
-    }
-    m.box(.42, .28, .042, L * .17, 1.02, D * .19, WOOD);
-    m.box(.37, .23, .01, L * .17, 1.03, D * .19 - .024, WHITE);
-  },
-  'museum storefront'(m, L, D, h) {
-    // Display frontage inspired by the museum's Main Street exhibit.
-    const glass = hex(0x749185);
-    m.box(L, h, .11, 0, h / 2, D * .32, hex(0x7b503b));
-    m.box(L, .32, .15, 0, h - .3, -D * .22, hex(0x47605b));
-    m.box(L + .08, .08, D, 0, h - .09, 0, DARK_WOOD);
-    m.box(L + .08, .075, D, 0, .073, 0, DARK_WOOD);
-    for (const side of [-1, 1]) {
-      const x = side * L * .282;
-      m.box(L * .319, 1.09, .075, x, 1.245, -D * .21, DARK_WOOD);
-      m.box(L * .279, .96, .033, x, 1.26, -D * .31, glass);
-      for (const dx of [-.16, .16]) m.box(.031, .96, .051, x + dx, 1.26, -D * .35, WOOD);
-      m.box(L * .299, .037, .055, x, 1.28, -D * .35, WOOD);
-      m.box(L * .30, .095, D * .8, x, .66, -D * .09, DARK_WOOD);
-      m.box(L * .255, .38, .048, x, .41, -D * .21, scale(WOOD, .89));
-    }
-    m.box(L * .189, 1.92, .11, 0, .995, -D * .19, DARK_WOOD);
-    m.box(L * .148, 1.23, .024, 0, 1.255, -D * .34, glass);
-    m.box(.035, .12, .046, L * .062, .94, -D * .39, METAL);
-    m.box(.48, .105, .019, 0, h - .31, -D * .41, hex(0xe0c6a0));
-  },
-  sofa(m, L, D, h, v, finish) {
-    const f = finish?.seating ? hex(finish.seating) : FABRICS[v % FABRICS.length];
+  sofa(m, L, D, h, v, finish, prop) {
+    const colour = prop?.colour ?? finish?.seating;
+    const f = colour == null ? FABRICS[v % FABRICS.length] : hex(colour);
     const arm = Math.min(0.2, L * 0.12);
     m.box(L, 0.4, D, 0, 0.2, 0, scale(f, 0.85));
     m.box(L, h - 0.18, 0.22, 0, 0.18 + (h - 0.18) / 2, D / 2 - 0.11, f);
@@ -319,8 +212,8 @@ const PROPS = {
     m.box(L, 0.05, D, 0, h - 0.025, 0, w);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(0.06, h - 0.05, 0.06, sx * (L / 2 - 0.07), (h - 0.05) / 2, sz * (D / 2 - 0.07), scale(w, 0.8));
   },
-  bed(m, L, D, h, v) {
-    const f = FABRICS[(v + 2) % FABRICS.length];
+  bed(m, L, D, h, v, finish, prop) {
+    const f = prop?.colour == null ? FABRICS[(v + 2) % FABRICS.length] : hex(prop.colour);
     m.box(L, 0.3, D, 0, 0.15, 0, DARK_WOOD);
     m.box(L - 0.06, h - 0.3, D - 0.1, 0, 0.3 + (h - 0.3) / 2, 0.02, WHITE);
     m.box(L, h + 0.45, 0.07, 0, (h + 0.45) / 2, D / 2 - 0.035, DARK_WOOD);
@@ -354,8 +247,8 @@ const PROPS = {
       m.beam([cooktop + x, h + 0.01, z], [cooktop + x, h + 0.018, z], 0.079, 0.079, scale(METAL, 0.44), 10);
     }
   },
-  vanity(m, L, D, h, v) {
-    const cabinet = v % 2 ? WHITE : WOOD;
+  vanity(m, L, D, h, v, finish, prop) {
+    const cabinet = prop?.colour == null ? (v % 2 ? WHITE : WOOD) : hex(prop.colour);
     m.box(L - 0.05, h - 0.05, D - 0.035, 0, (h - 0.05) / 2, 0.012, cabinet);
     m.box(L, 0.045, D, 0, h - 0.0225, 0, WHITE);
     m.box(L * 0.54, 0.009, D * 0.55, 0, h + 0.004, -0.035, BASIN);
@@ -920,6 +813,116 @@ const PROPS = {
     m.box(L + 0.04, 0.05, D + 0.04, 0, h - 0.025, 0, hex(0x3d2618));
     m.box(L, 0.04, 0.04, 0, 0.22, -D / 2 - 0.06, METAL);
   },
+  'steam-table'(m, L, D, h) { servingCounter(m, L, D, h, false); },
+  'pie-counter'(m, L, D, h) { servingCounter(m, L, D, h, true); },
+  'dining-set': diningSet,
+  'meeting table'(m, L, D) {
+    const radius = Math.min(L, D) * .32;
+    const steel = hex(0x51565b);
+    m.geometry(new THREE.CylinderGeometry(radius, radius, .058, 24), WHITE,
+      new THREE.Matrix4().makeTranslation(0, .756, 0));
+    for (let i = 0; i < 4; i++) {
+      const yaw = Math.PI * i / 2 + Math.PI / 4;
+      const x = Math.sin(yaw), z = Math.cos(yaw);
+      m.box(.035, .72, .035, x * radius * .76, .36, z * radius * .76, steel);
+      const chair = new Mesher();
+      chair.box(.37, .07, .36, 0, .43, 0, BLACKISH);
+      chair.box(.37, .29, .058, 0, .73, .16, BLACKISH);
+      for (const a of [-.14, .14]) for (const b of [-.13, .13]) {
+        chair.box(.026, .42, .026, a, .21, b, steel);
+      }
+      const dist = Math.min(L, D) * .39;
+      m.geometry(chair.build(), null, new THREE.Matrix4().makeRotationY(yaw).setPosition(x * dist, 0, z * dist));
+    }
+  },
+  'catalog cabinet'(m, L, D, h) {
+    m.box(L, h - .13, D, 0, h / 2 + .035, 0, DARK_WOOD);
+    m.box(L + .06, .065, D + .05, 0, h - .025, 0, WOOD);
+    for (let row = 0; row < 5; row++) for (let col = 0; col < 6; col++) {
+      const x = ((col + .5) / 6 - .5) * L;
+      const y = .32 + row * .171;
+      m.box(L / 6 - .015, .150, .035, x, y, -D / 2, scale(WOOD, row % 2 ? .96 : 1.11));
+      m.box(.055, .022, .025, x, y - .014, -D / 2 - .03, hex(0xc3a06b));
+      m.box(.052, .034, .004, x, y + .033, -D / 2 - .021, WHITE);
+    }
+  },
+  'library stacks'(m, L, D, h, seed) {
+    for (const side of [-1, 1]) m.box(.035, h, D, side * (L / 2 - .0175), h / 2, 0, DARK_WOOD);
+    m.box(L, h, .045, 0, h / 2, D / 2 - .025, scale(WOOD, .74));
+    for (let row = 0; row < 5; row++) {
+      const y = .19 + row * ((h - .3) / 5);
+      m.box(L, .038, D, 0, y, 0, WOOD);
+      for (let col = 0; col < 17; col++) {
+        const x = ((col + .5) / 17 - .5) * (L - .1);
+        const height = .16 + .025 * ((col * 13 + row * 5 + seed) % 6);
+        const colour = BOOKS[(seed + col * 5 + row) % BOOKS.length];
+        m.box((L - .13) / 18, height, .22, x, y + .02 + height / 2, -D * .16, colour);
+        m.box(.044, .018, .002, x, y + height * .56, -D * .16 - .111, scale(colour, 1.32));
+      }
+    }
+    m.box(L + .025, .038, D + .025, 0, h - .019, 0, WOOD);
+  },
+  'microfilm reader'(m, L, D, h) {
+    PROPS.table(m, L, D, .78);
+    const caseZ = D * .12;
+    m.box(.55, .63, .48, 0, h - .315, caseZ, hex(0xadaba1));
+    m.box(.43, .33, .028, 0, h - .235, caseZ - .246, BLACKISH);
+    m.box(.38, .274, .004, 0, h - .227, caseZ - .263, hex(0xdbd5be));
+    for (let row = 0; row < 8; row++) {
+      m.box(.26 - (row % 3) * .023, .006, .004, 0, h - .124 - row * .024, caseZ - .266, hex(0x7a6e57));
+    }
+    m.box(.32, .035, .11, 0, .803, -D * .29, BLACKISH);
+    m.box(.23, .035, .24, L * .29, .802, -D * .16, WHITE);
+  },
+  'gallery print wall'(m, L, D, h, seed) {
+    m.box(L, h - .05, .13, 0, (h - .05) / 2, D * .17, hex(0xece6d9));
+    for (const x of [-L * .29, L * .29]) m.box(.16, .065, D, x, .034, 0, hex(0x71695e));
+    const palette = [0x244c66, 0xb15542, 0x557365, 0xcd9c48, 0x594269, 0x778699];
+    const face = D * .17 - .075;
+    for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * L / 3.4;
+      const y = 1.43 + (i % 2) * .17;
+      m.box(.59, .66, .048, x, y, face, DARK_WOOD);
+      m.box(.54, .61, .012, x, y, face - .029, WHITE);
+      const colour = hex(palette[(seed + i * 3) % palette.length]);
+      m.box(.40, .44, .008, x, y + .028, face - .037, colour);
+      m.box(.37, .09, .004, x, y - .06, face - .043, scale(colour, .62));
+      m.box(.21, .23, .004, x + .035, y + .047, face - .046, hex(palette[(seed + i + 2) % palette.length]));
+      m.box(.15, .05, .006, x + .16, y - .41, face + .001, WHITE);
+    }
+    m.box(L - .1, .035, .12, 0, h - .13, -D * .28, hex(0x444440));
+    for (const x of [-L * .29, 0, L * .29]) m.box(.10, .086, .085, x, h - .18, -D * .28, hex(0xf4deaa));
+  },
+  'art worktable'(m, L, D) {
+    PROPS.table(m, L, D, .84);
+    m.box(.47, .014, .33, -L * .19, .857, .05, WHITE);
+    for (let i = 0; i < 5; i++) {
+      m.box(.045, .047, .045, L * .16 + (i % 3) * .081, .868, (i < 3 ? -.11 : -.02), BOOKS[i]);
+    }
+    m.box(.42, .28, .042, L * .17, 1.02, D * .19, WOOD);
+    m.box(.37, .23, .01, L * .17, 1.03, D * .19 - .024, WHITE);
+  },
+  'museum storefront'(m, L, D, h) {
+    // Display frontage inspired by the museum's Main Street exhibit.
+    const glass = hex(0x749185);
+    m.box(L, h, .11, 0, h / 2, D * .32, hex(0x7b503b));
+    m.box(L, .32, .15, 0, h - .3, -D * .22, hex(0x47605b));
+    m.box(L + .08, .08, D, 0, h - .09, 0, DARK_WOOD);
+    m.box(L + .08, .075, D, 0, .073, 0, DARK_WOOD);
+    for (const side of [-1, 1]) {
+      const x = side * L * .282;
+      m.box(L * .319, 1.09, .075, x, 1.245, -D * .21, DARK_WOOD);
+      m.box(L * .279, .96, .033, x, 1.26, -D * .31, glass);
+      for (const dx of [-.16, .16]) m.box(.031, .96, .051, x + dx, 1.26, -D * .35, WOOD);
+      m.box(L * .299, .037, .055, x, 1.28, -D * .35, WOOD);
+      m.box(L * .30, .095, D * .8, x, .66, -D * .09, DARK_WOOD);
+      m.box(L * .255, .38, .048, x, .41, -D * .21, scale(WOOD, .89));
+    }
+    m.box(L * .189, 1.92, .11, 0, .995, -D * .19, DARK_WOOD);
+    m.box(L * .148, 1.23, .024, 0, 1.255, -D * .34, glass);
+    m.box(.035, .12, .046, L * .062, .94, -D * .39, METAL);
+    m.box(.48, .105, .019, 0, h - .31, -D * .41, hex(0xe0c6a0));
+  },
 };
 
 /** Two soft ceiling lights' worth of brightness, baked into vertex colours. */
@@ -945,7 +948,7 @@ function bakeLight(m, W, D) {
 
 /** Build the tiled deck, sloping pool bed, lane stripes and floating dividers. */
 // The key faces the hoop wherever the layout places it along the gym wall.
-function gymKey(m,room,hoop) {
+function gymKey(m,room,hoop,shade = WHITE) {
   if(!hoop)return;
   const cos=Math.cos(hoop.rot),sin=Math.sin(hoop.rot);
   const world=(across,ahead)=>[hoop.x+across*cos+ahead*sin,.016,hoop.z+across*sin-ahead*cos];
@@ -953,12 +956,90 @@ function gymKey(m,room,hoop) {
   const stroke=(a,b)=>{
     if(!inside(a)||!inside(b))return;
     const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz),x=.035*dz/len,z=-.035*dx/len;
-    m.quad([a[0]+x,a[1],a[2]+z],[b[0]+x,b[1],b[2]+z],[b[0]-x,b[1],b[2]-z],[a[0]-x,a[1],a[2]-z],WHITE,[0,1,0]);
+    m.quad([a[0]+x,a[1],a[2]+z],[b[0]+x,b[1],b[2]+z],[b[0]-x,b[1],b[2]-z],[a[0]-x,a[1],a[2]-z],shade,[0,1,0]);
   };
   for (const side of [-1,1]) stroke(world(side*1.6,.48),world(side*1.6,4.6));
   stroke(world(-1.6,4.6),world(1.6,4.6));
   const arc = n=>world(1.6*Math.cos(n*Math.PI/12),4.6+1.6*Math.sin(n*Math.PI/12));
   for(let i=0;i<24;i++) stroke(arc(i),arc(i+1));
+}
+
+// The local gym photograph shows wood, dark court paint and a navy wall band.
+function ymcaGym(m, room, layout) {
+  const ink = hex(0x343538), blue = hex(0x374c63);
+  const lineY = .014;
+  const w = room.w - 2.25, d = room.d - 1.9;
+  for (const side of [-1, 1]) {
+    m.box(w, .003, .062, room.x, lineY, room.z + side * d / 2, ink);
+    m.box(.062, .003, d, room.x + side * w / 2, lineY, room.z, ink);
+  }
+  if (w >= d) m.box(.055, .003, d, room.x, lineY, room.z, ink);
+  else m.box(w, .003, .055, room.x, lineY, room.z, ink);
+  for (let i = 0; i < 24; ++i) {
+    const p = (k, r) => [room.x + r * Math.cos(k * Math.PI / 12), .016,
+      room.z + r * Math.sin(k * Math.PI / 12)];
+    m.quad(p(i, 1.57), p(i + 1, 1.57), p(i + 1, 1.64), p(i, 1.64), ink, [0, 1, 0]);
+  }
+  for (const [ax, az, bx, bz] of layout.walls) {
+    const x = (ax + bx) / 2, z = (az + bz) / 2;
+    const across = Math.abs(bx - ax) > Math.abs(bz - az);
+    const edge = across ? z : x, c = across ? room.z : room.x, half = (across ? room.d : room.w) / 2;
+    if (Math.abs(Math.abs(edge - c) - half) > .002) continue;
+    const limit = (across ? room.w : room.d) / 2;
+    const center = across ? room.x : room.z;
+    const a = Math.max(center - limit, Math.min(across ? ax : az, across ? bx : bz));
+    const b = Math.min(center + limit, Math.max(across ? ax : az, across ? bx : bz));
+    if (b <= a) continue;
+    const finish = (across ? z : x) + Math.sign(across ? room.z - z : room.x - x) * (WALL_T / 2 + .007);
+    m.box(across ? b - a : .012, .24, across ? .012 : b - a,
+      across ? (a + b) / 2 : finish, 2.29, across ? finish : (a + b) / 2, blue);
+  }
+}
+
+function publicCeiling(layout, museum) {
+  const cover = new Mesher();
+  const ivory = hex(0xe4dfcf), frame = hex(0xb6b0a5), light = hex(0xf7f1d9);
+  const clubhouse = layout.profile === CHILLICOTHE_CLUBHOUSE;
+  const photographedVenue = venueFinish(layout);
+  if (layout.library) libraryCeiling(cover, layout, hex, panel);
+  for (const room of layout.rooms) {
+    if (layout.profile === FAST_LANE && room.name === 'lanes') {
+      fastLaneCeiling(cover, room, hex, panel);
+      continue;
+    }
+    if (clubhouse) { clubhouseCeilingRoom(cover, room, WALL_H + .012, hex, panel); continue; }
+    if (photographedVenue) { venueCeilingRoom(cover, layout, room, WALL_H + .012, hex, panel); continue; }
+    const athletic = room.name === 'gymnasium' || room.name === 'lap pool';
+    if (!museum && !athletic) continue;
+    const y = athletic ? (room.name === 'gymnasium' ? 5.75 : 4.15) : WALL_H + 0.012;
+    const x0 = room.x - room.w / 2, z0 = room.z - room.d / 2;
+    const x1 = x0 + room.w, z1 = z0 + room.d;
+    panel(cover, [x0, y, z0], [room.w, 0, 0], [0, 0, room.d], ivory, [0, -1, 0],
+      [2.1, 1.5], (a, b, shade) => scale(shade, (a + b) % 3 ? 0.98 : 0.94));
+    if (athletic) {
+      const h = y - WALL_H;
+      for (const z of [z0, z1]) cover.box(room.w, h, .10, room.x, y - h / 2, z, ivory);
+      for (const x of [x0, x1]) cover.box(.10, h, room.d, x, y - h / 2, room.z, ivory);
+      for (let z = z0 + 2.5; z < z1 - 1; z += 3.8) cover.box(room.w, .16, .14, room.x, y - .09, z, frame);
+    }
+    const fixtures = Math.max(1, Math.floor(room.w / 4.2));
+    for (let i = 0; i < fixtures; i++) {
+      const x = x0 + room.w * (i + .5) / fixtures;
+      for (const z of [room.z - room.d * .23, room.z + room.d * .23]) {
+        cover.box(1.31, .065, .48, x, y - .032, z, frame);
+        cover.box(1.20, .014, .42, x, y - .071, z, light);
+      }
+    }
+  }
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+  // Preserve the overhead cutaway used for play and the museum guide.
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+      '#include <clipping_planes_fragment>\nif (cameraPosition.y > 2.61) discard;');
+  };
+  const mesh = new THREE.Mesh(cover.build(), material);
+  mesh.name = 'Public room ceilings and lights';
+  return mesh;
 }
 
 function poolDeck(m, room, pool) {
@@ -978,8 +1059,8 @@ function poolDeck(m, room, pool) {
     [x0, near, left - x0, d],
     [right, near, x1 - right, d],
   ]) {
-    panel(m, [x, 0.002, z], [width, 0, 0], [0, 0, depth], hex(0xcbd0bb), [0, 1, 0], 0.55, (i, j, s) =>
-      (i + j) % 2 ? s : scale(s, 0.94)
+    panel(m, [x, 0.002, z], [width, 0, 0], [0, 0, depth], hex(0xd9d1bd), [0, 1, 0], 0.55, (i, j, s) =>
+      (i + j) % 2 ? s : scale(s, 0.975)
     );
   }
   const half = pool.length / 2,
@@ -1011,7 +1092,7 @@ function poolDeck(m, room, pool) {
         point(b, center - 0.07, yb + 0.012),
         point(b, center + 0.07, yb + 0.012),
         point(a, center + 0.07, ya + 0.012),
-        hex(0x285778),
+        hex(0x25454c),
         [0, 1, 0]
       );
     }
@@ -1035,19 +1116,37 @@ function poolDeck(m, room, pool) {
       );
     }
   }
-}
-
-function hallPaint(m, hall, x1, z1, x2, z2) {
-  const u0 = Math.min(x1, x2), u1 = Math.max(x1, x2);
-  const v0 = Math.min(z1, z2), v1 = Math.max(z1, z2);
-  const x = Math.max(u0, hall.x - hall.w / 2), farX = Math.min(u1, hall.x + hall.w / 2);
-  const z = Math.max(v0, hall.z - hall.d / 2), farZ = Math.min(v1, hall.z + hall.d / 2);
-  const dx = farX - x, dz = farZ - z;
-  if (dx < -.001 || dz < -.001 || dx + dz < .05) return;
-  const paint = hex(0x345268);
-  const atX = (x + farX) / 2, atZ = (z + farZ) / 2;
-  m.box(dx + WALL_T + .012, 1.02, dz + WALL_T + .012, atX, .592, atZ, paint);
-  m.box(dx + WALL_T + .025, .029, dz + WALL_T + .025, atX, 1.116, atZ, hex(0x577084));
+  // End T marks, overhead blue and white pennants, and the shallow stainless side ladders
+  // are visible in the May 2020 photograph of this pool.
+  const flagBlue = hex(0x326da6), steel = hex(0xa6b6b8), mark = hex(0x25454c);
+  for (const sign of [-1, 1]) {
+    const end = sign * (half - 0.72);
+    for (let lane = 0; lane < 4; lane++) {
+      const t = -side + ((lane + .5) * pool.width) / 4;
+      const a = end - .10, b = end + .10;
+      m.quad(point(a, t - .40, bottom(a) + .016), point(b, t - .40, bottom(b) + .016),
+        point(b, t + .40, bottom(b) + .016), point(a, t + .40, bottom(a) + .016), mark, [0, 1, 0]);
+    }
+    const s = sign * (half - 3.0);
+    m.beam(point(s, -side - .25, 2.49), point(s, side + .25, 2.49), .009, .009, steel, 4);
+    const n = Math.floor(pool.width / .42);
+    for (let i = 0; i < n; i++) {
+      const t = ((i + .5) / n - .5) * pool.width;
+      const a = point(s, t - .15, 2.48), b = point(s, t + .15, 2.48), c = point(s, t, 2.21);
+      m.tri(a, b, c, i % 2 ? WHITE : flagBlue);
+      m.tri(c, b, a, i % 2 ? WHITE : flagBlue);
+    }
+  }
+  const s = -half + 1.20;
+  for (const dx of [-.24, .24]) {
+    for (const [a, b] of [
+      [point(s + dx, side - .14, -.68), point(s + dx, side - .14, .62)],
+      [point(s + dx, side - .14, .62), point(s + dx, side + .19, .76)],
+      [point(s + dx, side + .19, .76), point(s + dx, side + .34, .04)],
+    ]) m.beam(a, b, .024, .024, steel, 8);
+  }
+  for (const y of [-.52, -.31, -.10]) m.beam(point(s - .24, side - .14, y),
+    point(s + .24, side - .14, y), .021, .021, steel, 7);
 }
 
 /**
@@ -1067,31 +1166,48 @@ export function buildInterior(layout) {
   const glow = new Mesher();
   const theme = hashString(String(layout.id ?? ''));
   const home = layout.kind === 'house' || layout.kind === 'apartments';
+  const museum = layout.profile === GRAND_RIVER_GALLERIES;
+  const clubhouse = layout.profile === CHILLICOTHE_CLUBHOUSE;
+  const library = layout.library;
+  const fastLane = layout.profile === FAST_LANE;
+  const lanes = fastLane ? layout.props.filter(p => p.kind === 'bowling-lane') : [];
+  const wallHeight = layout.wallHeight ?? WALL_H;
   const finish = Object.hasOwn(HOUSE_FINISHES, layout.houseForm) ? HOUSE_FINISHES[layout.houseForm] : null;
   const interiorWalls = finish?.walls ?? HOUSE_WALLS;
-  const wallShade = hex(home ? interiorWalls[theme % interiorWalls.length] : WALLS[layout.kind] ?? WALLS.house);
+  const photographedVenue = venueFinish(layout);
+  const wallShade = hex(home ? interiorWalls[theme % interiorWalls.length] : photographedVenue?.wall ?? WALLS[layout.kind] ?? WALLS.house);
   const top = hex(0x3a3836);
 
   // Base slab under everything, so the edges read as a cut-away model.
-  m.box(W + 0.5, 0.2, D + 0.5, 0, layout.pool ? -2.05 : -0.1, 0, hex(0x4a4744));
+  if (library) libraryBase(m, library, hex(0x4a4744));
+  else m.box(W + 0.5, 0.2, D + 0.5, 0, layout.pool ? -2.05 : -0.1, 0, hex(0x4a4744));
 
   // Floors.
   for (const [index, room] of (layout.rooms ?? []).entries()) {
+    if (library) { libraryFloor(m, room, layout, hex); continue; }
+    if (lanes.length && room.name === 'lanes') { fastLaneFloor(m, room, lanes[0], hex, panel); continue; }
     if (room.name === 'lap pool' && layout.pool) { poolDeck(m, room, layout.pool); continue; }
-    const { colour, pattern } = floorFor(room.name, finish);
+    const roomType = room.name?.startsWith('auditorium') ? 'auditorium' : room.name;
+    const localFloor = clubhouse ? CLUBHOUSE_ROOMS[room.name]?.floor : photographedVenue?.floors[roomType];
+    const { colour, pattern } = localFloor ? { colour: hex(localFloor[0]), pattern: localFloor[1] }
+      : museum ? { colour: hex(0xceba93), pattern: 'plain' } : floorFor(room.name, finish);
     const v = (theme + hashString(room.name ?? '')) % 5;
     const tint = scale(colour, 0.96 + v * 0.02);
     const pat = pattern === 'tile' ? (i, j, s) => ((i + j) % 2 ? s : scale(s, 0.9))
       : pattern === 'board' ? (i, j, s) => scale(s, 0.87 + (((j * 7 + v) * 13) % 5) * 0.04 + (i % 3) * 0.015)
-        : pattern === 'carpet' ? (i, j, s) => scale(s, .86 + ((i * 3 + j * 7 + v) % 8) * .03)
-          : pattern === 'terrazzo' ? (i, j, s) => scale(s, .97 + ((i * 7 + j * 19) % 5) * .014)
-            : null;
-    const cell = { tile: .6, board: [1.35, .18], carpet: [.31, .15], terrazzo: .45 }[pattern] ?? 1;
+        : pattern === 'carpet' ? (i, j, s) => scale(s, .94 + ((i * 19 + j * 13 + v) % 7) * .016) : null;
+    const cell = pattern === 'tile' ? 0.6 : pattern === 'board' ? [1.35, 0.18] : pattern === 'carpet' ? .37 : 1;
     const x0 = room.x - room.w / 2, z0 = room.z - room.d / 2;
     // Boards run along the room's long side.
     if (pattern === 'board' && room.d > room.w) panel(m, [x0, 0.002, z0], [0, 0, room.d], [room.w, 0, 0], tint, [0, 1, 0], cell, pat);
     else panel(m, [x0, 0.002, z0], [room.w, 0, 0], [0, 0, room.d], tint, [0, 1, 0], cell, pat);
-    if (room.name === 'gymnasium') gymKey(m, room, layout.props.find(p=>p.kind==='basketball-hoop' && Math.abs(p.x-room.x)<room.w/2 && Math.abs(p.z-room.z)<room.d/2));
+    if (room.name === 'gymnasium') {
+      const hoop = layout.props.find(p => p.kind === 'basketball-hoop' &&
+        Math.abs(p.x - room.x) < room.w / 2 && Math.abs(p.z - room.z) < room.d / 2);
+      const localGym = layout.profile === 'ymca';
+      gymKey(m, room, hoop, localGym ? hex(0x343538) : WHITE);
+      if (localGym) ymcaGym(m, room, layout);
+    }
     if (home && ['living room', 'bedroom', 'flat'].includes(room.name) && room.w >= 2.7 && room.d >= 2.5) {
       const w = Math.min(2.5, room.w * 0.65), d = Math.min(1.85, room.d * 0.6);
       const rug = room.name === 'living room' && finish?.rug ? hex(finish.rug) : FABRICS[(theme + index) % FABRICS.length];
@@ -1108,36 +1224,35 @@ export function buildInterior(layout) {
   }
 
   // Walls (the layout already leaves the door gaps).
-  const publicFinish = ['museum', 'library', 'art gallery'].includes(layout.venue);
-  const hall = layout.venue === 'welcome center' ? layout.rooms.find(room => room.name === 'community hall') : null;
-  for (const [x1, z1, x2, z2] of layout.walls ?? []) {
-    wall(m, x1, z1, x2, z2, 0, WALL_H, wallShade, top);
-    if (hall) hallPaint(m, hall, x1, z1, x2, z2);
-    if (publicFinish) {
-      const trim = layout.venue === 'art gallery' ? WHITE : DARK_WOOD;
-      m.box(Math.abs(x2 - x1) + WALL_T + .022, .084, Math.abs(z2 - z1) + WALL_T + .022,
-        (x1 + x2) / 2, .043, (z1 + z2) / 2, trim);
-    }
+  for (const [index, coords] of (layout.walls ?? []).entries()) {
+    wall(m, ...coords, 0, wallHeight, library ? hex(LIBRARY_PAINT[layout.wallFinishes[index]]) : wallShade, top);
   }
+  if (museum) museumParlorWalls(m, layout, WALL_T, hex);
+  if (clubhouse) clubhouseWallDetails(m, glow, layout, WALL_T, hex);
+  if (photographedVenue) venueWallDetails(m, glow, layout, hex);
+  if (library) libraryMillwork(m, layout, hex);
+  if (lanes.length) fastLaneMask(m, lanes, hex);
 
   // Doorways: a header over every gap, a wooden frame on inner doors, a glowing frame on the exit.
   const glowShade = hex(0x9dffc8);
   for (const d of layout.doors ?? []) {
     const width = d.width ?? 1.2;
+    const height = d.height ?? DOOR_H;
     const h = Number.isFinite(d.heading) ? d.heading : 0;
     const fx = Math.sin(h), fz = -Math.cos(h); // crossing direction
     const tx = Math.cos(h), tz = Math.sin(h); // along the wall
     const ax = d.x - (tx * width) / 2, az = d.z - (tz * width) / 2;
     const bx = d.x + (tx * width) / 2, bz = d.z + (tz * width) / 2;
-    wall(m, ax + tx * WALL_T / 2, az + tz * WALL_T / 2, bx - tx * WALL_T / 2, bz - tz * WALL_T / 2, DOOR_H, WALL_H, wallShade, top);
-    const target = d.exit ? glow : m;
-    const shade = d.exit ? glowShade : DARK_WOOD;
+    wall(m, ax + tx * WALL_T / 2, az + tz * WALL_T / 2, bx - tx * WALL_T / 2, bz - tz * WALL_T / 2, height, wallHeight,
+      library ? hex(LIBRARY_PAINT.white) : wallShade, top);
+    const target = d.exit && !library ? glow : m;
+    const shade = library ? hex(0x626c71) : d.exit ? glowShade : d.kind === 'white' ? WHITE : DARK_WOOD;
     const rot = new THREE.Matrix4().makeRotationY(-h);
     const inner = width - WALL_T - 0.02;
     for (const s of [-1, 1]) {
-      target.geometry(new THREE.BoxGeometry(0.07, DOOR_H, WALL_T + 0.05), shade, rot.clone().setPosition(d.x + tx * s * (inner / 2 - 0.035), DOOR_H / 2, d.z + tz * s * (inner / 2 - 0.035)));
+      target.geometry(new THREE.BoxGeometry(0.07, height, WALL_T + 0.05), shade, rot.clone().setPosition(d.x + tx * s * (inner / 2 - 0.035), height / 2, d.z + tz * s * (inner / 2 - 0.035)));
     }
-    target.geometry(new THREE.BoxGeometry(inner, 0.07, WALL_T + 0.05), shade, rot.clone().setPosition(d.x, DOOR_H - 0.035, d.z));
+    target.geometry(new THREE.BoxGeometry(inner, 0.07, WALL_T + 0.05), shade, rot.clone().setPosition(d.x, height - 0.035, d.z));
     if (d.exit) {
       // A glowing mat just inside, so the way out is easy to spot from above.
       glow.geometry(new THREE.BoxGeometry(inner - 0.1, 0.01, 0.7), scale(glowShade, 0.75), rot.clone().setPosition(d.x + fx * 0.5, 0.008, d.z + fz * 0.5));
@@ -1153,14 +1268,25 @@ export function buildInterior(layout) {
     const Dp = sideways ? pr.w : pr.d;
     const sub = new Mesher();
     const make = PROPS[pr.kind];
-    if (make) make(sub, L, Dp, pr.h ?? 0.8, theme + n + hashString(pr.kind), finish, pr);
-    else sub.box(L, pr.h ?? 0.8, Dp, 0, (pr.h ?? 0.8) / 2, 0, WOOD);
+    const makeExhibit = museum && MUSEUM_PROPS[pr.kind];
+    const makeVenueProp = (library && LIBRARY_PROPS[pr.kind]) || (fastLane && FAST_LANE_PROPS[pr.kind]);
+    const h = pr.h ?? 0.8;
+    const variation = theme + n + hashString(pr.kind);
+    const modeled = clubhouse ? clubhouseProp(sub, pr, L, Dp, h, variation, hex)
+      : photographedVenue && venueProp(sub, layout, pr, L, Dp, h, hex);
+    if (!modeled) {
+      if (makeExhibit) makeExhibit(sub, L, Dp, h, hex);
+      else if (makeVenueProp) makeVenueProp(sub, L, Dp, h, hex, pr, theme + n);
+      else if (make) make(sub, L, Dp, h, variation, finish, pr);
+      else sub.box(L, h, Dp, 0, h / 2, 0, WOOD);
+    }
     m.geometry(sub.build(), null, new THREE.Matrix4().makeRotationY(-rot).setPosition(pr.x, 0, pr.z));
   }
 
-  bakeLight(m, W, D);
   const group = new THREE.Group();
   group.name = 'interior';
+  group.position.y = layout.levelY ?? 0;
+  bakeLight(m, W, D);
   const lit = new THREE.Mesh(m.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
   lit.name = 'interior-lit';
   group.add(lit);
@@ -1178,6 +1304,11 @@ export function buildInterior(layout) {
     g.name = 'interior-exit';
     group.add(g);
   }
+  if (museum) museumSign(group, layout);
+  if (library) librarySigns(group, layout);
+  if (museum || layout.profile === 'ymca' || clubhouse || photographedVenue || library || fastLane) {
+    group.add(publicCeiling(layout, museum));
+  }
   return group;
 }
 
@@ -1187,6 +1318,7 @@ export function buildInterior(layout) {
  */
 export function disposeInterior(group) {
   group.traverse((o) => {
+    o.userData.ownedTexture?.dispose();
     if (o.isInstancedMesh) o.dispose();
     if (o.geometry) o.geometry.dispose();
     if (o.material) for (const mat of [].concat(o.material)) mat.dispose();

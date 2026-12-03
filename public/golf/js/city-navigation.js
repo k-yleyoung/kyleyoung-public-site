@@ -1,4 +1,4 @@
-// Shortest paths follow the mapped road geometry, including the direction of divided streets.
+// Shortest paths follow the mapped road geometry, with one-way restrictions for driving.
 const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const distanceText = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
 
@@ -34,7 +34,8 @@ class Frontier {
 }
 
 export class CityNavigation {
-  constructor(roads = []) {
+  constructor(roads = [], { walking = false } = {}) {
+    this.walking = walking;
     this.nodes = [];
     this.edges = [];
     this.segments = [];
@@ -50,18 +51,20 @@ export class CityNavigation {
     };
     for (const road of roads) {
       if (!road.pts || road.pts.length < 2) continue;
+      const oneWay = !walking && !!road.oneway;
       let a = vertex(road.pts[0], road.a);
       for (let i = 1; i < road.pts.length; i++) {
         if (i < road.pts.length - 1 && metres(road.pts[i], this.nodes[a]) < 0.01) continue;
         const b = vertex(road.pts[i], i === road.pts.length - 1 ? road.b : -1);
         const len = metres(this.nodes[a], this.nodes[b]);
         if (len > 0) {
-          this.edges[a].push([b, len]);
-          if (!road.oneway) this.edges[b].push([a, len]);
-          this.segments.push({ a, b, len, oneWay: !!road.oneway });
+          const name = road.name || '';
+          this.edges[a].push([b, len, name]);
+          if (!oneWay) this.edges[b].push([a, len, name]);
+          this.segments.push({ a, b, len, name, oneWay });
         } else if (a !== b) {
           this.edges[a].push([b, 0]);
-          if (!road.oneway) this.edges[b].push([a, 0]);
+          if (!oneWay) this.edges[b].push([a, 0]);
         }
         a = b;
       }
@@ -104,15 +107,17 @@ export class CityNavigation {
       best = Math.abs(to.t - from.t) * source.len;
     const costs = new Float64Array(this.nodes.length).fill(Infinity);
     const prev = new Int32Array(this.nodes.length).fill(-1);
+    const via = [];
     const queue = new Frontier();
-    const relax = (id, cost, parent) => {
+    const relax = (id, cost, parent, road) => {
       if (cost >= costs[id]) return;
       costs[id] = cost;
       prev[id] = parent;
+      via[id] = road;
       queue.push(id, cost);
     };
-    relax(source.b, (1 - from.t) * source.len, -1);
-    if (!source.oneWay || from.t < 1e-7) relax(source.a, from.t * source.len, -1);
+    relax(source.b, (1 - from.t) * source.len, -1, source.name);
+    if (!source.oneWay || from.t < 1e-7) relax(source.a, from.t * source.len, -1, source.name);
     while (queue.items.length) {
       const [u, cost] = queue.pop();
       if (cost >= best) break;
@@ -125,16 +130,22 @@ export class CityNavigation {
         best = cost + tail;
         last = u;
       }
-      for (const [v, d] of this.edges[u]) relax(v, cost + d, u);
+      for (const [v, d, name] of this.edges[u]) relax(v, cost + d, u, name);
     }
     if (!Number.isFinite(best)) return null;
     const middle = [];
-    for (let id = last; id >= 0; id = prev[id]) middle.push(this.nodes[id]);
-    const street = [from.pos, ...middle.reverse(), to.pos].filter(
-      (p, i, a) => !i || metres(p, a[i - 1]) > 0.01
-    );
+    for (let id = last; id >= 0; id = prev[id]) middle.push([this.nodes[id], via[id]]);
+    const street = [from.pos];
+    const streetNames = [];
+    const steps = [...middle.reverse(), [to.pos, target.name]];
+    for (const [point, name] of steps) {
+      if (metres(point, street.at(-1)) <= 0.01) continue;
+      street.push(point);
+      streetNames.push(name ?? '');
+    }
     return {
       street,
+      streetNames,
       route: [start, ...street, finish],
       distance: best + metres(start, from.pos) + metres(finish, to.pos),
     };
@@ -142,7 +153,8 @@ export class CityNavigation {
 
   directions(x, z, destination) {
     const last = this.last;
-    if (last && metres(destination, last.end) < 0.5 && Math.hypot(x - last.x, z - last.z) < 18)
+    const refreshDistance = this.walking ? 4 : 18;
+    if (last && metres(destination, last.end) < 0.5 && Math.hypot(x - last.x, z - last.z) < refreshDistance)
       return last.value;
     const value = this.between([x, z], destination);
     this.last = { x, z, end: destination.slice(0, 2), value };

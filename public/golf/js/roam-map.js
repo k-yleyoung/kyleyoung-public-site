@@ -1,6 +1,7 @@
 // Free-roam atlas. Draw the georeferenced background once, then rotate and label the local view.
 import { CIVIC_MAP } from './civic-data.js';
 import { fieldRing, hasChillicotheCivicMap, trackLoop } from './civic-geometry.js';
+import { museumCampusWalks } from './museum-campus.js';
 
 export const MAP_PX = .60;
 const OUTSIDE = '#192b2a';
@@ -41,6 +42,9 @@ const LOCAL_ROADS = new Map([
   ['Liv 230', 'W Mohawk Rd'],
   ['Morningside Drive', 'Morningside Dr'],
   ['Hickory Drive', 'Hickory Dr'],
+  ['Forest Drive', 'Forest Dr'],
+  ['Irving Avenue', 'Irving Ave'],
+  ['McNally Street', 'McNally St'],
 ]);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 
@@ -143,7 +147,9 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
   fill(f.tee, '#8aa971');
   fill(f.green, '#9ab97b');
   fill(f.bunker, '#d2be91');
+  fill(f.rangePad, '#a9a59a');
   fill(f.paved, '#72756a');
+  fill(f.forecourt, '#72756a');
   fill(f.parking, '#64685e');
   fill(f.tennis, '#67836d', '#9aac8b');
 
@@ -190,6 +196,9 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
   for (const pts of f.footpath ?? []) stroke(pts, '#bfd1a6', 2.4);
   if (civic) {
     for (const [w, pts] of CIVIC_MAP.gardenWalks) stroke(pts, '#bfd1a6', Math.max(w, 2.1));
+    for (const building of course.buildings ?? []) {
+      for (const walk of museumCampusWalks(building)) stroke(walk.path, '#d2cfb7', 1.55);
+    }
   }
 
   if (course.water?.length) {
@@ -209,7 +218,7 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
   });
   for (const bd of course.buildings ?? []) {
     let color = '#9b9f90';
-    if (bd.kind === 'clubhouse') color = '#ead7aa';
+    if (bd.kind === 'clubhouse' || bd.venue === 'museum' || bd.venue === 'youth library') color = '#ead7aa';
     else if (bd.kind === 'house') color = '#a9aba0';
     else if (!['garage', 'shed'].includes(bd.kind)) color = '#c2b9a4';
     fill([bd.poly], color, '#59665b');
@@ -224,7 +233,9 @@ export function collectMapLabels(course) {
   });
   if (!hasChillicotheCivicMap(course)) return stations;
   for (const b of course.buildings ?? []) {
-    if (b.venue && b.door) stations.push({ pos: b.door.slice(0, 2), text: b.venueName || b.venue[0].toUpperCase() + b.venue.slice(1) });
+    if (b.venue && b.door) stations.push({ pos: b.door.slice(0, 2),
+      text: b.venue === 'museum' ? 'Grand River Museum' : b.venue === 'youth library' ? 'Youth Library'
+        : b.venueName || b.venue[0].toUpperCase() + b.venue.slice(1) });
   }
   const seen = new Map();
   for (const road of course.roads ?? []) {
@@ -266,7 +277,7 @@ export function layoutMapMarks(marks, x, z, yaw, R, k) {
   return { north, occupied, result };
 }
 
-export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, yaw, radius, route = null, navigation = null) {
+export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, yaw, radius, route = null, navigation = null, routeColour = '#f7cf78') {
   const pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 2);
   const size = canvas.clientWidth || 168;
   const width = Math.round(size * pixelRatio);
@@ -308,7 +319,7 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
     g.strokeStyle = '#292820';
     g.stroke();
     g.lineWidth = access ? 1.7 : 2.8;
-    g.strokeStyle = '#f7cf78';
+    g.strokeStyle = routeColour;
     g.stroke();
     g.restore();
   }

@@ -14,16 +14,18 @@ export function roundLength(value) {
  * The holes to play, in order.
  * @param {object} course parsed course.json
  * @param {3|9|18} holes Round length. The Country Club plays two tees on its original nine.
+ * @param {string} [teeId] Optional tee set on a single-loop course.
  * @returns {{index:number, n:number, loop:number, par:number, yards:number, hcp:number, tee:number[], pin:number[], path:number[][]}[]}
  */
-export function holeList(course, holes = 9) {
+export function holeList(course, holes = 9, teeId = course.defaultTee) {
   const loops = holes >= 18 && !course.singleLoop ? [1, 2] : [1];
   const count = course.holes.length;
   const routing = course.singleLoop || holes === 3 ? course.holes.slice(0, holes) : course.holes;
   const list = [];
   for (const loop of loops) {
     for (const h of routing) {
-      const tee = h.tees.find((t) => t.loop === loop) ?? h.tees[loop - 1] ?? h.tees[0];
+      const selected = course.singleLoop && teeId ? h.tees.find((t) => t.set === teeId) : null;
+      const tee = selected ?? h.tees.find((t) => t.loop === loop) ?? h.tees[loop - 1] ?? h.tees[0];
       const pin = h.pins[loop - 1] ?? h.pins[0];
       const path = (tee.path ?? h.path).slice(0, -1).map(([x, z]) => [x, z]);
       path.push([pin[0], pin[1]]);
@@ -53,13 +55,13 @@ function startHole(round) {
 
 /**
  * Start a round.
- * @param {{players: {id:string, name:string}[], holes: 3|9|18, course: object}} opts
+ * @param {{players: {id:string, name:string}[], holes: 3|9|18, course: object, teeId?: string}} opts
  * @returns {{list: object[], holeIndex: number, players: {id:string,name:string}[],
  *   cards: Object<string, (number|null)[]>, current: Object<string, {strokes:number, lie:number[], holed:boolean, pickedUp:boolean}>,
  *   finished: boolean}}
  */
-export function newRound({ players, holes = 9, course }) {
-  const list = holeList(course, holes);
+export function newRound({ players, holes = 9, course, teeId }) {
+  const list = holeList(course, holes, teeId);
   const round = {
     list,
     holeIndex: 0,

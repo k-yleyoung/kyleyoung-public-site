@@ -1,6 +1,8 @@
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { parkShelter } from './simpson-pavilions.js';
 import { storefrontFor } from './storefronts.js';
+import { museumCampusWalks } from './museum-campus.js';
+import { YOUTH_LIBRARY, YOUTH_LIBRARY_ID, YOUTH_LIBRARY_NAME } from './venue-interiors.js';
 
 // The place point must fall in exactly one eligible mapped footprint. Larger venues take
 // precedence over a concessions tenant in the same building.
@@ -8,7 +10,7 @@ const SPECIALTIES = new Map([
   ['Chillicothe Job Center', 'employment center'], ['Hicks Home Town Drive-In', 'drive-in'], ["Domino's", 'pizzeria'], ["Casey's General Store", 'pizza market'],
 ]);
 const VENUES = [
-  ['bowling_alley', 'bowling alley'], ['cinema', 'cinema'], ['museum', 'museum'],
+  ['bowling_alley', 'bowling alley'], ['cinema', 'cinema'], ['museum', 'museum'], ['library', YOUTH_LIBRARY],
   ['supermarket', 'grocery'], ['gas_station', 'convenience shop'], ['laundry', 'laundromat'], ['car_wash', 'service garage'],
   ['auto_dealer', 'showroom'], ['cafe', 'coffeehouse'], ['fast_food', 'diner'], ['restaurant', 'diner'],
   ['variety_store', 'general store'], ['convenience', 'general store'], ['second_hand_store', 'resale shop'],
@@ -24,6 +26,7 @@ function venueTypes(buildings, places, contains) {
       const matches = buildings.filter((b) => contains(...place.pos, b.poly));
       if (matches.length !== 1) continue;
       const [b] = matches;
+      if (type === YOUTH_LIBRARY && (b.id !== YOUTH_LIBRARY_ID || place.name !== YOUTH_LIBRARY_NAME)) continue;
       const store = storefrontFor(b);
       const fuelShop = store?.kind === 'fuel' && category === 'gas_station';
       if (!types.has(b.id) && ['commercial', 'civic'].includes(b.kind) && !b.closed && (!store || fuelShop)) {
@@ -65,7 +68,13 @@ export function withLocalVenues(course, contains) {
     if (venue.venue === 'resale shop' && (b.name === "Trader Jon's" || venue.venueName === "Trader Jon's") && b.style?.source === 'rule') {
       return { ...b, ...venue, frontage: 'resale canopy', style: { ...b.style, wall: 'metal', wallColour: '#bcba9d' } };
     }
-    return { ...b, ...venue };
+    const tagged = { ...b, ...venue };
+    const campusWalks = museumCampusWalks(tagged);
+    if (campusWalks.length) {
+      const existing = b.entryWalks ?? (b.entryWalk ? [b.entryWalk] : []);
+      tagged.entryWalks = [...existing, ...campusWalks];
+    }
+    return tagged;
   });
   return { ...course, buildings };
 }

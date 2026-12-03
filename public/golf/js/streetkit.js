@@ -13,6 +13,10 @@ import { planRailDistrict } from './rail-district.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 
+import { buildSurveyedPavement, planSurveyedPavement } from './surveyed-pavement.js';
+import { buildLibraryLandmark, planLibraryLandmark } from './youth-library-landmark.js';
+import { buildSimpsonEntrance, buildSimpsonPlayground, planSimpsonPark } from './simpson-park.js';
+
 const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
 const _c = new THREE.Color();
 const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
@@ -288,6 +292,9 @@ export function planStreets(world, keyOf) {
       add({ type: 'parking-paint', x: (ax + bx) / 2, z: (az + bz) / 2, a: [ax, az], b: [bx, bz] });
     }
   }
+  planSurveyedPavement(course, add);
+  planLibraryLandmark(course, add);
+  planSimpsonPark(course, add);
   const signalSet = new Set(course.signals ?? []);
   const aprons = new Map();
   const surveyedWalks = new Map();
@@ -571,7 +578,15 @@ export function buildStreetItems(buf, world, items) {
   const h = (x, z) => world.heightAt(x, z);
   const signs = [];
   for (const it of items) {
-    if (it.type === 'route-guide') {
+    if (it.type === 'surveyed-pavement') {
+      buildSurveyedPavement(buf, world, it);
+    } else if (it.type === 'library-read-sculpture') {
+      buildLibraryLandmark(buf, it, h);
+    } else if (it.type === 'simpson-playground') {
+      buildSimpsonPlayground(buf, world, it, box);
+    } else if (it.type === 'simpson-entrance') {
+      buildSimpsonEntrance(buf, world, box, signs);
+    } else if (it.type === 'route-guide') {
       const [fx, fz] = it.face;
       const heading = Math.atan2(fx, -fz);
       const length = 3.8, base = h(it.x, it.z);

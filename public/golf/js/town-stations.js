@@ -136,10 +136,10 @@ export function townStations(building, layout, env) {
       if (display) add(room, display, id, shop.prompt);
     }
   }
-  if (key === 'fuel') {
+  if (key === 'fuel' || key === 'museum') {
     const prop = layout.props.find((p) => p.kind === 'guide-rack');
     const room = prop && layout.rooms.find((r) => inside(prop, r));
-    if (room) add(room, prop, 'exhibits', 'Read local exhibit guide');
+    if (room) add(room, prop, 'exhibits', key === 'museum' ? 'Browse the museum guide' : 'Read local exhibit guide');
   }
   if (counters[key]) {
     const [name, type] = counters[key],

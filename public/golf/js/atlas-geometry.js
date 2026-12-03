@@ -1,4 +1,7 @@
 import { mapRoadRank } from './roam-map.js';
+import { museumCampusWalks } from './museum-campus.js';
+import { buildingPavements, pavementStations } from './pavement.js';
+import { surveyedSidewalk } from './sidewalk-survey.js';
 
 function shape(points, close) {
   const path = new Path2D();
@@ -19,14 +22,40 @@ function shape(points, close) {
 }
 
 // Cache world-space vectors. Zooming magnifies the surveyed shapes without softening their outlines.
+const PAVING = {
+  concrete: '#a8a598',
+  asphalt: '#747d72',
+  gravel: '#a39c82',
+  paved: '#aaa68c',
+};
+
+function approachShape(spec, minWidth) {
+  const stations = pavementStations(spec, minWidth);
+  if (!stations.length) return null;
+  const edge = side => stations.map(p => [p.x + p.nx * p.width * side, p.z + p.nz * p.width * side]);
+  return shape([...edge(-0.5), ...edge(0.5).reverse()], true);
+}
+
 export class AtlasGeometry {
   constructor(course) {
     this.roads = [[], [], [], []];
-    this.railway = (course.railway ?? []).map(track => shape(track.pts, false));
     this.buildings = [];
     this.names = [];
+    this.walks = [];
+    this.lots = [];
+    this.approaches = [];
+    for (const spec of course.features?.surveyedPavement ?? []) {
+      const colour = PAVING[spec.material];
+      if (colour && spec.poly?.length >= 3) this.lots.push({ ...shape(spec.poly, true), colour });
+    }
     for (const road of course.roads ?? []) {
       if (!road.pts?.length) continue;
+      const walks = Array.isArray(road.sidewalkPaths)
+        ? road.sidewalkPaths.map(({ path, width }) => ({ pts: path, width }))
+        : ['left', 'right'].map(side => surveyedSidewalk(road, side)).filter(Boolean);
+      for (const { pts, width } of walks) {
+        if (pts?.length >= 2 && width > 0) this.walks.push({ ...shape(pts, false), width });
+      }
       const rank = mapRoadRank(road.kind),
         geo = shape(road.pts, false);
       this.roads[rank].push({ ...geo, width: road.width ?? 5 });
@@ -66,6 +95,11 @@ export class AtlasGeometry {
     this.names.sort((a, b) => b.rank - a.rank || b.length - a.length);
     for (const b of course.buildings ?? []) {
       if (!b.poly?.length) continue;
+      for (const walk of museumCampusWalks(b)) this.walks.push({ ...shape(walk.path, false), width: 1.55 });
+      for (const [, spec, minWidth] of buildingPavements(b)) {
+        const outline = approachShape(spec, minWidth);
+        if (outline) this.approaches.push({ ...outline, colour: PAVING[spec.material] });
+      }
       const height = Math.max(1, Math.min(18, b.height ?? 3)),
         res = b.kind === 'house',
         out = b.kind === 'garage' || b.kind === 'shed' || b.kind === 'carport';
@@ -87,11 +121,13 @@ export class AtlasGeometry {
     g.scale(s, s);
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    g.strokeStyle = aerial ? 'rgba(238,210,183,.7)' : '#232c2b';
-    g.lineWidth = Math.max(2.9, 1.1 / s);
-    g.setLineDash([6 / s, 3 / s]);
-    for (const track of this.railway) if (shows(track)) g.stroke(track.path);
-    g.setLineDash([]);
+    const detail = !aerial && s >= 1.05;
+    if (detail) {
+      for (const lot of this.lots.filter(shows)) {
+        g.fillStyle = lot.colour;
+        g.fill(lot.path);
+      }
+    }
     const fill = ['#77877d', '#a1ac9e', '#c0bfab', '#dfc58a'],
       edge = ['#44554c', '#536058', '#616454', '#7b714e'];
     for (let rank = aerial ? 1 : 0; rank < 4; rank++) {
@@ -116,6 +152,19 @@ export class AtlasGeometry {
       }
     }
     if (!aerial) {
+      if (s >= 0.55) {
+        if (detail) {
+          for (const approach of this.approaches.filter(shows)) {
+            g.fillStyle = approach.colour;
+            g.fill(approach.path);
+          }
+        }
+        g.strokeStyle = '#d2cfb7';
+        for (const walk of this.walks.filter(shows)) {
+          g.lineWidth = walk.width;
+          g.stroke(walk.path);
+        }
+      }
       const visible = this.buildings.filter(shows);
       g.fillStyle = 'rgba(20,37,32,.42)';
       for (const b of visible) {
