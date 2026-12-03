@@ -46,6 +46,22 @@ export class Input {
     if (!surface.hasAttribute('tabindex')) surface.tabIndex = 0;
     const pointers = new Map();
     let pinchDist = 0;
+    this.release = () => {
+      this.keys.clear();
+      this.pressed.clear();
+      this.drag = { dx: 0, dy: 0 };
+      this.look = { dx: 0, dy: 0 };
+      this.pinch = 0;
+      this.wheel = { pixels: 0, notches: 0, acc: 0 };
+      this.stick = { x: 0, y: 0, active: false };
+      this.pedal = { go: false, back: false, brake: false };
+      this.golfPad = null;
+      for (const id of pointers.keys()) {
+        if (surface.hasPointerCapture?.(id)) surface.releasePointerCapture(id);
+      }
+      pointers.clear();
+      pinchDist = 0;
+    };
 
     addEventListener('keydown', (e) => {
       if (this.enabled === false || e.defaultPrevented) return;
@@ -62,7 +78,8 @@ export class Input {
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.emit('down');
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.pedal = { go: false, back: false, brake: false }; this.stick.active = false; });
+    addEventListener('blur', this.release);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
 
     surface.addEventListener('pointerdown', (e) => {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -92,6 +109,7 @@ export class Input {
     const end = (e) => pointers.delete(e.pointerId);
     surface.addEventListener('pointerup', end);
     surface.addEventListener('pointercancel', end);
+    surface.addEventListener('lostpointercapture', end);
     surface.addEventListener('wheel', (e) => {
       this.pinch -= e.deltaY * 0.4;
       // Also counted as notches for weapon switching (free roam decides which use applies).

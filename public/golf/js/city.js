@@ -92,8 +92,8 @@ export async function startGame(link) {
       const playing = link.status === 'online';
       for (const node of [canvas, hudRoot, el('hud'), netHud.el]) node.inert = !playing;
       input.enabled = playing;
-      input.keys.clear();
-      input.pressed.clear();
+      input.release();
+      touch?.release();
       if (playing) {
         roam.player.name = link.session.players.find(player => player.id === link.session.me)?.name ?? 'Guest';
         canvas.focus({ preventScroll: true });

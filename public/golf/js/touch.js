@@ -82,6 +82,8 @@ export class TouchControls {
     root.append(this.box);
     this.bindStick();
     this.setMode('foot', null);
+    addEventListener('blur', () => this.release());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
   }
 
   bindStick() {
@@ -106,6 +108,7 @@ export class TouchControls {
     };
     this.base.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (id != null) return;
       id = e.pointerId;
       try { this.base.setPointerCapture?.(id); } catch { /* not a live pointer */ }
       const b = this.base.getBoundingClientRect();
@@ -186,7 +189,7 @@ export class TouchControls {
     return out;
   }
 
-  /** Let go of everything (pause, mode changes). */
+  /** Let go of everything when play is interrupted. */
   release() {
     this.resetStick();
     this.held.clear();
