@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
+import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
@@ -18,6 +19,20 @@ const [north, city] = await Promise.all([
   loadWorld(root.href, null, disk, GREEN_HILLS),
   loadWorld(root.href, null, disk, GREEN_HILLS, DOWNTOWN),
 ]);
+
+test('the expanded city map can search for Silver Moon Plaza and the courthouse', () => {
+  const atlas = new CityAtlas({ doors: {}, r: { course: city.course } });
+  atlas.category = 'all';
+  for (const [query, name] of [
+    ['silver moon', 'Silver Moon Plaza'],
+    ['courthouse', 'Livingston County Courthouse'],
+  ]) {
+    atlas.search = { value: query };
+    const [place] = atlas.visiblePlaces();
+    assert.equal(place?.name, name);
+    assert.deepEqual(place.pos, city.course.places.find(entry => entry.name === name).pos);
+  }
+});
 
 test('downtown extends continuous terrain and streets while preserving the existing two courses', () => {
   assert.equal(city.bounds.maxZ, 3072);

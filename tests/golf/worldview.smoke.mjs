@@ -147,6 +147,18 @@ test('an L-shaped footprint becomes a main block and a wing with no holes', () =
   assert.ok(rects.length >= 2 && coverage > 0.93, `${rects.length} rects cover ${coverage}`);
 });
 
+test('a cutout on raster sample centres preserves the roof blocks and coverage', () => {
+  const ring = [[0, 0], [4, 0], [4, 5], [2.125, 5], [2.125, 2], [0.625, 2], [0.625, 5], [0, 5]];
+  assert.deepEqual(rectangles(ring), {
+    rects: [
+      { u0: 2.125, u1: 4, v0: 0, v1: 5 },
+      { u0: 0, u1: 2.125, v0: 0, v1: 2 },
+    ],
+    coverage: 14 / 15.5,
+    area: 15.5,
+  });
+});
+
 test('styles change what is built: storeys, garages, porches, dormers and cladding', () => {
   const w = makeWorld({ height: () => 30 });
   const b = { id: 9, kind: 'house', poly: [[-8, -5], [8, -5], [8, 5], [-8, 5]], height: 3, ridge: 5, roof: 'gable', door: [0, 5.6, 0] };
