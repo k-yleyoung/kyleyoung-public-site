@@ -1,0 +1,327 @@
+// Surveyed yard fixtures, including the posts and furniture from the Dale Drive photos.
+const scale = (colour, value) => colour.map(channel => channel * value);
+const isPlanPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+
+function isBoardFence(feature) {
+  const { kind, path, height } = feature ?? {};
+  if (kind !== 'board-fence' || !Number.isFinite(height) || height <= 0 ||
+      !Array.isArray(path) || path.length !== 2 ||
+      !path.every(isPlanPoint)) return false;
+  const [[ax, az], [bx, bz]] = path;
+  return Math.hypot(bx - ax, bz - az) >= 0.25;
+}
+
+function isPoolLounger(f) {
+  return f?.kind === 'pool-lounger' && isPlanPoint(f.c) && Number.isFinite(f.heading) && Number.isFinite(f.level);
+}
+
+function isYardShrub(f) {
+  return f?.kind === 'yard-shrub' && isPlanPoint(f.c) &&
+    [f.width, f.height].every(value => Number.isFinite(value) && value > 0);
+}
+
+function isDeckChair(f) {
+  return f?.kind === 'deck-chair' && isPlanPoint(f.c) && [f.heading, f.elevation].every(Number.isFinite) &&
+    [f.width, f.height].every(value => Number.isFinite(value) && value > 0);
+}
+
+function loungerSpan(f) {
+  return [-0.92, 0.92].map(at => [f.c[0] + Math.sin(f.heading) * at, f.c[1] - Math.cos(f.heading) * at]);
+}
+
+function fenceCorners(path, half) {
+  const [[x0, z0], [x1, z1]] = path;
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const nx = (z0 - z1) * half / length, nz = (x1 - x0) * half / length;
+  return [[x0 + nx, z0 + nz], [x1 + nx, z1 + nz], [x1 - nx, z1 - nz], [x0 - nx, z0 - nz]];
+}
+
+function planterCorners([x, z], half) {
+  return [[x - half, z - half], [x - half, z + half], [x + half, z + half], [x + half, z - half]];
+}
+
+export function surveyedYardSolids(building) {
+  const dale = building.fit?.interiorProfile === 'dale-drive';
+  const solids = [];
+  for (const feature of building.fit?.features ?? []) {
+    if (isBoardFence(feature)) solids.push({ id: building.id, poly: fenceCorners(feature.path, 0.075) });
+    if (isPoolLounger(feature)) solids.push({ id: building.id, poly: fenceCorners(loungerSpan(feature), 0.33) });
+    if (dale && feature?.kind === 'topiary-planter') {
+      solids.push({ id: building.id, poly: planterCorners(feature.c, feature.width / 2) });
+    }
+  }
+  return solids;
+}
+
+export function planSurveyedYards(buildings, add) {
+  for (const building of buildings ?? []) {
+    const dale = building.fit?.interiorProfile === 'dale-drive';
+    for (const feature of building.fit?.features ?? []) {
+      if (isBoardFence(feature)) {
+        const [[x, z], [u, v]] = feature.path;
+        const count = Math.ceil(Math.hypot(u - x, v - z) / 2.45);
+        const point = i => [x + (u - x) * i / count, z + (v - z) * i / count];
+        for (let i = 0; i < count; i++) {
+          const [mx, mz] = point(i + 0.5);
+          add({ type: 'surveyed-yard', x: mx, z: mz, feature: { ...feature, path: [point(i), point(i + 1)], panel: i } });
+        }
+      } else if (isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) ||
+          (dale && isPlanPoint(feature?.c) && ((feature.kind === 'gazebo' && feature.swing === true) || feature.kind === 'topiary-planter'))) {
+        add({ type: 'surveyed-yard', x: feature.c[0], z: feature.c[1], feature });
+      }
+    }
+  }
+}
+
+function boardFence(W, f, ground, material, shade, box) {
+  const [[x0, z0], [x1, z1]] = f.path;
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const count = Math.ceil(length / 0.17);
+  const step = length / count;
+  const u = (x1 - x0) / length, v = (z1 - z0) / length;
+  function p(at, y, out) {
+    const x = x0 + at * u - out * v, z = z0 + at * v + out * u;
+    return [x, ground(x, z) + y, z];
+  }
+  const capped = f.finish === 'panel';
+  for (let i = 0; i < count; i++) {
+    const a = i * step + 0.004, b = (i + 1) * step - 0.004;
+    const shadeStep = (i + f.panel * 7) * 13 % 17;
+    if (capped) {
+      const h = f.height - 0.044;
+      W.face([p(a, 0.045, 0), p(b, 0.045, 0), p(b, h, 0), p(a, h, 0)],
+        scale(shade, 0.89 + shadeStep * 0.00625), material, [[0, 0], [step, 0], [step, h], [0, h]]);
+    } else {
+      const h = f.height + (i % 5 - 2) * 0.009;
+      const board = [p(a, 0.04, 0), p(b, 0.04, 0), p(b, h - 0.03, 0),
+        p(b - 0.024, h, 0), p(a + 0.024, h, 0), p(a, h - 0.03, 0)];
+      const uv = [[0, 0], [step, 0], [step, h - 0.03], [step - 0.024, h], [0.024, h], [0, h - 0.03]];
+      W.face(board, scale(shade, 0.78 + shadeStep * 0.025), material, uv);
+    }
+  }
+  const [x, y, z] = p(0, -0.08, 0.063);
+  box(W, x, y, z, 0.116, f.height + 0.045, 0.116, 0, scale(shade, capped ? 0.91 : 0.71), material);
+  if (capped) {
+    const yTop = f.height + 0.023;
+    const yBottom = f.height - 0.075;
+    const uv = [[0, 0], [length, 0], [length, 0.08], [0, 0.08]];
+    W.face([p(0, yTop, -0.044), p(length, yTop, -0.044), p(length, yTop, 0.044), p(0, yTop, 0.044)].reverse(),
+      shade, material, [...uv].reverse());
+    for (const side of [-1, 1]) {
+      const out = side * 0.044;
+      const fascia = [p(0, yBottom, out), p(length, yBottom, out), p(length, yTop, out), p(0, yTop, out)];
+      W.face(side > 0 ? fascia : fascia.reverse(), scale(shade, 0.96), material, uv);
+    }
+    return;
+  }
+  for (const h of [0.47, 1.37]) {
+    const rail = [p(0, h - 0.045, 0.065), p(length, h - 0.045, 0.065),
+      p(length, h + 0.045, 0.065), p(0, h + 0.045, 0.065)];
+    W.face(rail, scale(shade, 0.83), material, [[0, 0], [length, 0], [length, 0.09], [0, 0.09]]);
+  }
+}
+
+function porchSwing(W, f, ground, mat, wood, metal) {
+  const [cx, cz] = f.c;
+  // Seat faces the apron. The back stays near the far half of the open pavilion.
+  const deck = ground(cx, cz) + 0.16;
+  const eave = deck + f.eave;
+  const dx = -0.92, dz = 0.39;
+  const p = (across, height, forward) =>
+    [cx + across * dz + forward * dx, height, cz - across * dx + forward * dz];
+  const plank = (a, b, c, d, shade = wood) => {
+    const pts = [a, b, c, d];
+    W.face(pts, shade, mat.WOOD, [[0, 0], [1.36, 0], [1.36, 0.09], [0, 0.09]]);
+  };
+  const y = deck + 0.47;
+  for (let j = 0; j < 5; j++) {
+    const back = -0.94 + j * 0.086;
+    plank(p(-0.69, y, back), p(0.69, y, back), p(0.69, y, back + 0.075), p(-0.69, y, back + 0.075));
+    const low = y + 0.055 + j * 0.074, high = low + 0.063;
+    plank(p(-0.69, low, -0.95 - j * 0.018), p(0.69, low, -0.95 - j * 0.018),
+      p(0.69, high, -0.963 - j * 0.018), p(-0.69, high, -0.963 - j * 0.018), scale(wood, 1.12));
+  }
+  for (const s of [-1, 1]) {
+    const end = s * 0.65;
+    plank(p(end, y - 0.055, -0.98), p(end, y - 0.055, -0.53),
+      p(end, y, -0.53), p(end, y, -0.98), scale(wood, 0.80));
+    plank(p(end - 0.037, y + 0.19, -0.96), p(end + 0.037, y + 0.19, -0.96),
+      p(end + 0.037, y + 0.19, -0.50), p(end - 0.037, y + 0.19, -0.50));
+    for (const forward of [-0.94, -0.54]) {
+      const a = p(end, y + 0.01, forward), b = p(end, eave + 0.01, -0.72);
+      const chain = [a, [a[0] + 0.016, a[1], a[2]], [b[0] + 0.016, b[1], b[2]], b];
+      W.face(chain, metal, mat.PLAIN);
+    }
+  }
+  plank(p(-0.82, eave + 0.005, -0.82), p(0.82, eave + 0.005, -0.82),
+    p(0.82, eave + 0.005, -0.64), p(-0.82, eave + 0.005, -0.64), scale(wood, 0.86));
+}
+
+function topiaryPlanter(W, f, ground, mat, paint, foliage, box) {
+  const [x, z] = f.c;
+  const y = ground(x, z) + 0.043;
+  const rimY = y + f.potHeight;
+  const half = f.width / 2;
+  const ringAt = (r, level) => planterCorners(f.c, r).map(([u, v]) => [u, level, v]);
+  const foot = ringAt(half * 0.73, y);
+  const rim = ringAt(half, rimY);
+  const lining = ringAt(half - 0.023, rimY - 0.008);
+  const soil = ringAt(half - 0.058, rimY - 0.072);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    W.face([foot[i], foot[j], rim[j], rim[i]], scale(paint, 0.90 + i * 0.038), mat.PLAIN);
+    W.face([rim[i], rim[j], lining[j], lining[i]], scale(paint, 1.18), mat.PLAIN);
+    W.face([lining[i], lining[j], soil[j], soil[i]], scale(paint, 0.70), mat.PLAIN);
+  }
+  W.face(soil, scale(paint, 0.56), mat.PLAIN);
+  box(W, x, rimY - 0.072, z, 0.049, 0.56, 0.052, 0, scale(paint, 0.87), mat.WOOD);
+  const slices = 32, sides = 12;
+  const rings = Array.from({ length: slices + 1 }, (_, i) => {
+    const t = i / slices;
+    const level = rimY - 0.02 + t * (f.height - f.potHeight);
+    const curl = (t * 3.65 + (f.phase ?? 0)) * Math.PI * 2;
+    const taper = (1 - t * 0.57) * Math.min(1, (1 - t) * 10 + 0.045);
+    const sway = half * taper * 0.10;
+    return Array.from({ length: sides }, (_, j) => {
+      const angle = j * Math.PI * 2 / sides;
+      const radius = half * taper * (0.79 + Math.cos(angle - curl) * 0.245 + Math.sin(7 * angle + 29 * t) * 0.059);
+      return [x + sway * Math.cos(curl) + radius * Math.cos(angle), level, z + sway * Math.sin(curl) + radius * Math.sin(angle)];
+    });
+  });
+  const normals = [], indices = [];
+  for (let row = 0; row <= slices; row++) {
+    for (let side = 0; side < sides; side++) {
+      const next = (side + 1) % sides;
+      const prev = (side + sides - 1) % sides;
+      const before = rings[Math.max(0, row - 1)][side];
+      const after = rings[Math.min(slices, row + 1)][side];
+      const [ax, ay, az] = after.map((value, axis) => value - before[axis]);
+      const [bx, by, bz] = rings[row][next].map((value, axis) => value - rings[row][prev][axis]);
+      const normal = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+      const length = Math.hypot(...normal);
+      normals.push(normal.map(value => value / length));
+      if (row < slices) {
+        const a = row * sides + side, b = row * sides + next;
+        indices.push(a, a + sides, b + sides, a, b + sides, b);
+      }
+    }
+  }
+  W.smoothSurface(rings.flat(), normals, indices, scale(foliage, 1.06), mat.LEAF);
+  W.face([...rings.at(-1)].reverse(), foliage, mat.LEAF);
+}
+
+export function patioChair(W, project, width, height, covering, frame, material) {
+  const edge = width / 2 - 0.025;
+  const seat = Math.min(0.46, height * 0.5);
+  const back = -0.37, nose = 0.27;
+  const tube = (x, [y0, z0], [y1, z1], thickness) => {
+    const half = thickness / 2;
+    const length = Math.hypot(y1 - y0, z1 - z0);
+    const rise = (z1 - z0) * half / length, reach = (y0 - y1) * half / length;
+    const ring = (y, z) => [project(x - half, y - rise, z - reach), project(x + half, y - rise, z - reach),
+      project(x + half, y + rise, z + reach), project(x - half, y + rise, z + reach)];
+    const a = ring(y0, z0), b = ring(y1, z1);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      W.face([a[i], a[j], b[j], b[i]], frame, material);
+    }
+  };
+  for (const x of [-edge, edge]) {
+    tube(x, [0.015, back + 0.012], [seat, -0.225], 0.040);
+    tube(x, [0.015, nose + 0.018], [seat + 0.015, nose], 0.040);
+    tube(x, [seat, -0.24], [seat + 0.016, nose], 0.033);
+    tube(x, [seat, -0.24], [height, back], 0.037);
+    tube(x, [seat + 0.022, 0.14], [seat + 0.208, 0.15], 0.029);
+    tube(x, [seat + 0.208, 0.21], [seat + 0.220, -0.275], 0.048);
+  }
+  const panel = (y0, z0, y1, z1, shade) => {
+    const w = edge - 0.026;
+    const points = [project(-w, y0, z0), project(-w, y1, z1), project(w, y1, z1), project(w, y0, z0)];
+    W.face(points, shade, material);
+    W.face([...points].reverse(), scale(shade, 0.84), material);
+  };
+  panel(seat + 0.02, nose - 0.031, seat + 0.005, -0.24, covering);
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7, b = (i + 1) / 7;
+    const base = seat + 0.036, top = height - 0.035;
+    panel(base + (top - base) * a, -0.229 + (back + 0.249) * a,
+      base + (top - base) * b, -0.229 + (back + 0.249) * b, scale(covering, i % 2 ? 1.04 : 0.97));
+  }
+}
+
+// Smooth normals give clipped foliage round shoulders with only three rings.
+function yardShrub(W, f, ground, material, shade) {
+  const [cx, cz] = f.c;
+  const floor = ground(cx, cz);
+  const radius = f.width / 2;
+  const clipped = f.shape === 'clipped';
+  const profile = f.shape === 'cone' ? [[-0.018, 0.75], [0.22, 1], [0.64, 0.54]] :
+    clipped ? [[-0.018, 0.76], [0.26, 1], [0.83, 0.89]] : [[-0.018, 0.61], [0.42, 1], [0.79, 0.74]];
+  const sides = clipped ? 8 : 7;
+  const positions = [], normals = [], indices = [];
+  for (let row = 0; row < profile.length; row++) {
+    const [y, size] = profile[row];
+    const [lower, inner] = profile[Math.max(0, row - 1)];
+    const [upper, outer] = profile[row + 1] ?? [1, 0];
+    const slope = ((inner - outer) * radius) / ((upper - lower) * f.height);
+    const length = Math.hypot(1, slope);
+    for (let side = 0; side < sides; side++) {
+      const angle = (side + 0.5) / sides * Math.PI * 2;
+      const x = Math.cos(angle), z = Math.sin(angle);
+      const ripple = 1 + 0.04 * Math.sin(angle * 3 + row * 1.8 + cx);
+      const shape = (a) => clipped ? Math.sign(a) * Math.abs(a) ** 0.7 : a;
+      positions.push([cx + shape(x) * radius * size * ripple, floor + y * f.height,
+        cz + shape(z) * radius * size * ripple]);
+      normals.push([x / length, slope / length, z / length]);
+      if (row > 0) {
+        const next = row * sides + (side + 1) % sides;
+        const here = row * sides + side;
+        indices.push(here - sides, here, next, here - sides, next, next - sides);
+      }
+    }
+  }
+  const peak = positions.length;
+  positions.push([cx, floor + f.height, cz]);
+  normals.push([0, 1, 0]);
+  for (let side = 0; side < sides; side++) indices.push(peak - sides + side, peak, peak - sides + (side + 1) % sides);
+  W.smoothSurface(positions, normals, indices, shade, material);
+}
+
+function buildPoolLounger(W, f, ground, mat, lin, box) {
+  const [cx, cz] = f.c;
+  const sn = Math.sin(f.heading), cs = Math.cos(f.heading);
+  const base = Math.max(f.level, ground(cx, cz) + 0.09);
+  const paint = lin('#e4e1d7');
+  const cover = lin(f.colour ?? '#7caaa9');
+  const p = (across, y, along) => [cx + across * cs + along * sn, base + y, cz + across * sn - along * cs];
+  const legs = [-0.52, 0.62];
+  for (const along of legs) {
+    const [x, y, z] = p(0, 0.02, along);
+    box(W, x, y, z, 0.62, 0.27, 0.051, f.heading, paint, mat.PLAIN);
+  }
+  for (const across of [-0.32, 0.32]) {
+    const [x, y, z] = p(across, 0.27, 0.22);
+    box(W, x, y, z, 0.045, 0.048, 1.44, f.heading, paint, mat.PLAIN);
+    const rocker = [p(across - 0.024, 0.32, -0.40), p(across + 0.024, 0.32, -0.40),
+      p(across + 0.024, 0.71, -0.91), p(across - 0.024, 0.71, -0.91)];
+    W.face(rocker, paint, mat.PLAIN);
+  }
+  const sling = (a, b, ya, yb) => W.face(
+    [p(-0.30, ya, a), p(0.30, ya, a), p(0.30, yb, b), p(-0.30, yb, b)],
+    cover, mat.PLAIN);
+  sling(-0.40, 0.90, 0.31, 0.33);
+  sling(-0.91, -0.40, 0.701, 0.31);
+}
+
+export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
+  if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
+  else if (f.kind === 'pool-lounger') buildPoolLounger(W, f, ground, mat, lin, box);
+  else if (f.kind === 'topiary-planter') topiaryPlanter(W, f, ground, mat, lin('#343632'), lin('#294129'), box);
+  else if (f.kind === 'yard-shrub') yardShrub(W, f, ground, mat.LEAF, lin(f.colour ?? '#36502c'));
+  else if (f.kind === 'deck-chair') {
+    const [cx, cz] = f.c;
+    const right = Math.cos(f.heading), forward = Math.sin(f.heading);
+    const project = (x, y, z) => [cx + x * right + z * forward, f.elevation + y, cz + x * forward - z * right];
+    patioChair(W, project, f.width, f.height, lin(f.colour ?? '#a49379'), lin('#413e35'), mat.PLAIN);
+  } else porchSwing(W, f, ground, mat, lin('#a68e65'), lin('#625748'));
+}

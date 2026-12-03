@@ -23,6 +23,56 @@ function verticesFor(buf, material) {
   return buf.mat.flatMap((m, i) => m === material ? [buf.pos.slice(i * 3, i * 3 + 3)] : []);
 }
 
+function shingleHeightAt(buf, x, z) {
+  let height = -Infinity;
+  for (let i = 0; i < buf.idx.length; i += 3) {
+    const [first, second, third] = buf.idx.slice(i, i + 3);
+    if (buf.mat[first] !== MAT.SHINGLE) continue;
+    const [a, b, c] = [first, second, third].map(index => buf.pos.slice(3 * index, 3 * index + 3));
+    const cross = (px, pz, qx, qz) => px * qz - pz * qx;
+    const det = cross(b[0] - a[0], b[2] - a[2], c[0] - a[0], c[2] - a[2]);
+    if (Math.abs(det) < 1e-6) continue;
+    const u = cross(x - a[0], z - a[2], c[0] - a[0], c[2] - a[2]) / det;
+    const v = cross(b[0] - a[0], b[2] - a[2], x - a[0], z - a[2]) / det;
+    if (u >= 0 && v >= 0 && u + v <= 1) height = Math.max(height, a[1] + (b[1] - a[1]) * u + (c[1] - a[1]) * v);
+  }
+  return height;
+}
+
+test('LiDAR headings keep a hip roof aligned with its mapped long wall at each detail level', () => {
+  const b = building(19.1, 9.8, { porch: 'none', chimney: 'none', roofMaterial: 'shingle', details: [] });
+  b.poly = [[19.05, 0], [0, 0.14], [0.07, 9.97], [12.93, 9.89], [12.91, 6.80], [19.10, 6.76]];
+  b.front = 4.702;
+  b.fit = { roofOutline: b.poly };
+  b.roofParts = [{ c: [9.55, 4.96], w: 19.1, d: 9.8, angle: 1.563, ridgeDir: 1.563,
+    type: 'hip', eave: 6.9, ridge: 10.9, datum: 200, n: 314 }];
+  for (const lod of ['near', 'far']) {
+    const buf = new GeoBuffer();
+    const result = buildBuilding(buf, b, { ground: flatGround, lod });
+    assert.deepEqual(result.warnings, []);
+    assert.ok(shingleHeightAt(buf, 17, 3) > 207, 'the measured roof reaches the east wall');
+  }
+});
+
+test('an omitted roof wing follows the mapped walls and leaves the courtyard open', () => {
+  const b = building(18, 12, { wall: 'siding', porch: 'none', chimney: 'none', roofMaterial: 'shingle', details: [] });
+  b.poly = [[0, 0], [18, 0], [18, 8], [9, 8], [9, 12], [0, 12]];
+  b.courtyards = [[[3, 9.3], [3, 10.1], [5, 10.1], [5, 9.3], [3, 9.3]]];
+  b.roofParts = [{ c: [9, 4], w: 18, d: 8, angle: Math.PI / 2, ridgeDir: Math.PI / 2,
+    type: 'gable', eave: 3, ridge: 5.3, datum: 200, n: 120 }];
+  for (const lod of ['near', 'far']) {
+    const buf = new GeoBuffer();
+    const result = buildBuilding(buf, b, { ground: flatGround, lod });
+    near(shingleHeightAt(buf, 8, 4.1), 205.2425);
+    assert.ok(shingleHeightAt(buf, 2, 11) > 202.5, 'the enclosed wing has a roof');
+    assert.equal(shingleHeightAt(buf, 4, 9.7), -Infinity);
+    assert.equal(shingleHeightAt(buf, 12, 11), -Infinity);
+    assert.ok(verticesFor(buf, MAT.SIDING).some(([x, y, z]) => Math.abs(x) < 0.01 && y > 202.5 && Math.abs(z - 12) < 0.01));
+    if (lod === 'far') assert.ok(result.triangles <= 60);
+  }
+});
+
+
 test('one wide garage door fills its configured opening on either elevation', () => {
   for (const [faces, dimension] of [['street', 0], ['side', 2]]) {
     const b = building(18, 12, { garage: { type: 'attached', doors: 1, wide: true, side: 'right', faces } });

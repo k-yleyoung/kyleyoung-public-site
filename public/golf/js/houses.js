@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { PAVING_GLSL } from './surface-material.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
+import { patioChair } from './dale-yard.js';
 import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { storefrontFor } from './storefronts.js';
@@ -14,7 +15,7 @@ import { storefrontFor } from './storefronts.js';
 export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
-  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26,
+  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -53,24 +54,110 @@ function polyArea(ring) {
   return a / 2;
 }
 
-function roofFootprintArea(ring, { u0, u1, v0, v1 }) {
-  let clipped = ring;
-  for (const [axis, edge, sign] of [[0, u0, 1], [0, u1, -1], [1, v0, 1], [1, v1, -1]]) {
-    const next = [];
-    for (let i = 0, j = clipped.length - 1; i < clipped.length; j = i++) {
-      const a = clipped[j];
-      const b = clipped[i];
-      const aInside = (a[axis] - edge) * sign >= 0;
-      const bInside = (b[axis] - edge) * sign >= 0;
-      if (aInside !== bInside) {
-        const t = (edge - a[axis]) / (b[axis] - a[axis]);
-        next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      }
-      if (bInside) next.push(b);
+function roofSides({ u0, u1, v0, v1 }) {
+  return [[0, u0, 1], [0, u1, -1], [1, v0, 1], [1, v1, -1]];
+}
+
+function clipRoofSide(ring, axis, edge, sign, outside) {
+  const inside = [];
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j];
+    const b = ring[i];
+    const aInside = (a[axis] - edge) * sign >= 0;
+    const bInside = (b[axis] - edge) * sign >= 0;
+    if (aInside !== bInside) {
+      const t = (edge - a[axis]) / (b[axis] - a[axis]);
+      const crossing = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      inside.push(crossing);
+      outside?.push(crossing);
     }
-    clipped = next;
+    if (bInside) inside.push(b);
+    else outside?.push(b);
   }
-  return Math.abs(polyArea(clipped));
+  return inside;
+}
+
+function roofFootprintArea(ring, rect) {
+  for (const [axis, edge, sign] of roofSides(rect)) ring = clipRoofSide(ring, axis, edge, sign);
+  return Math.abs(polyArea(ring));
+}
+
+const insideRoofRect = ([u, v], r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1;
+
+function roofOutlineTriangles(ring, holes) {
+  const vectors = points => points.map(([u, v]) => new THREE.Vector2(u, v));
+  const holeRings = holes.map(points => points[0]?.[0] === points.at(-1)?.[0] && points[0]?.[1] === points.at(-1)?.[1]
+    ? points.slice(0, -1) : points).filter(points => points.length >= 3);
+  const points = ring.concat(holeRings.flat());
+  return THREE.ShapeUtils.triangulateShape(vectors(ring), holeRings.map(vectors))
+    .map(indices => indices.map(index => points[index]));
+}
+
+// Subtract fitted rectangles from the triangulated footprint, keeping the uncovered wings.
+function uncoveredRoof(outline, rects) {
+  let pieces = outline;
+  for (const rect of rects) {
+    const sides = roofSides(rect);
+    pieces = pieces.flatMap(piece => {
+      if (piece.every(point => insideRoofRect(point, rect))) return [];
+      if (sides.some(([axis, edge, sign]) => piece.every(p => (p[axis] - edge) * sign <= 0))) return [piece];
+      const remainder = [];
+      for (const [axis, edge, sign] of sides) {
+        const outside = [];
+        piece = clipRoofSide(piece, axis, edge, sign, outside);
+        if (Math.abs(polyArea(outside)) > 0.002) remainder.push(outside);
+      }
+      return remainder;
+    });
+  }
+  return pieces;
+}
+
+// Clip the exposed wall segments to the part of the outline that the roof fit omitted.
+function omittedWalls(ring, rects) {
+  return ring.flatMap((a, index) => {
+    const b = ring[(index + 1) % ring.length];
+    const du = b[0] - a[0], dv = b[1] - a[1];
+    const length = Math.hypot(du, dv);
+    if (length < 0.05) return [];
+    const pointAt = t => [a[0] + du * t, a[1] + dv * t];
+    const covered = rects.flatMap(rect => {
+      let start = 0, end = 1;
+      for (const [axis, edge, sign] of roofSides(rect)) {
+        const origin = (a[axis] - edge) * sign + 0.06;
+        const direction = (axis === 0 ? du : dv) * sign;
+        if (Math.abs(direction) < 1e-7) {
+          if (origin < 0) return [];
+        } else if (direction > 0) start = Math.max(start, -origin / direction);
+        else end = Math.min(end, -origin / direction);
+      }
+      return start < end ? [[start, end]] : [];
+    }).sort(([a], [b]) => a - b);
+    const segments = [];
+    let end = 0;
+    for (const [start, stop] of [...covered, [1, 1]]) {
+      if ((start - end) * length > 0.05) segments.push([pointAt(end), pointAt(start)]);
+      end = Math.max(end, stop);
+    }
+    return segments;
+  });
+}
+
+function closeRoofGaps(W, ring, holes, rects, { base, eave, roofCol, roofMat, wallCol, wallMat, walls = true, compact = false }) {
+  if (rects.some(rect => ring.every(point => insideRoofRect(point, rect)))) return;
+  const room = compact ? FAR_HOUSE_TRIANGLE_BUDGET - W.triangles : Infinity;
+  if (room < 1) return;
+  const outline = roofOutlineTriangles(ring, holes);
+  const gaps = uncoveredRoof(outline, rects);
+  if (gaps.reduce((area, piece) => area + Math.abs(polyArea(piece)), 0) < 0.75) return;
+  const edges = walls ? omittedWalls(ring, rects) : [];
+  const faces = compact ? outline : gaps;
+  if (faces.length + edges.length * 2 > room) return;
+  const lowEave = Math.min(...rects.map(r => r.eY ?? eave));
+  // The compact cap underlaps the fitted roofs. Keep it below their overhangs.
+  const height = lowEave - (compact ? FAR_EAVE_OVERHANG * Math.max(0.22, ...rects.map(r => r.pitch ?? 0)) : 0) - 0.05;
+  for (const piece of faces) W.face(piece.map(([u, v]) => [u, height, v]), roofCol, roofMat, piece);
+  for (const [a, b] of edges) W.wall(a, b, base, height, wallCol, wallMat);
 }
 
 function inside(u, v, ring) {
@@ -307,6 +394,16 @@ export class GeoBuffer {
     this.cell.push(this.cellId);
     // Sixteenths of a metre below a projecting eave. 255 also means open sky.
     this.eave.push(eaveY == null ? 255 : clamp(Math.round((eaveY - p[1]) * 16), 0, 255));
+  }
+
+  /** Append indexed world-space geometry with smooth vertex normals. */
+  smoothSurface(positions, normals, indices, color, mat) {
+    const base = this.pos.length / 3;
+    for (let i = 0; i < positions.length; i++) {
+      const [nx, ny, nz] = normals[i];
+      this.vertex(positions[i], nx, ny, nz, color, mat);
+    }
+    for (const index of indices) this.idx.push(base + index);
   }
 
   /** Polygon in world space with per-vertex uvs; normal from the first three points. */
@@ -562,6 +659,26 @@ function drawGableTimbers(face, end, left, right, peak, leftEave, rightEave, rid
   }
 }
 
+// A cross gable can interrupt a facing eave without changing the measured roof pitch.
+function fitEaveOpening(points, frame, limits, axis) {
+  if (!Array.isArray(points) || points.length !== 2 ||
+      !points.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) return null;
+  const [[u0, v0], [u1, v1]] = points.map(p => frame.toLocal(...p));
+  const alongX = axis === 'u';
+  const [[a0, a1], [b0, b1]] = alongX
+    ? [[limits.u0, limits.u1], [limits.v0, limits.v1]]
+    : [[limits.v0, limits.v1], [limits.u0, limits.u1]];
+  const [da, db] = alongX ? [u0, u1] : [v0, v1];
+  const [ca, cb] = alongX ? [v0, v1] : [u0, u1];
+  const from = Math.min(da, db), to = Math.max(da, db);
+  const across = (ca + cb) / 2;
+  if (from <= a0 || to >= a1 || to - from < 0.75 || Math.abs(ca - cb) > 0.10) return null;
+  const side = Math.abs(across - b0) < Math.abs(across - b1) ? 0 : 1;
+  const edge = side ? b1 : b0;
+  if (Math.abs(across - edge) > 0.22) return null;
+  return { side, from, to, across };
+}
+
 /**
  * A roof over a local rectangle. `axis` is the ridge direction ('u' or 'v'). Returns a function
  * giving the roof height over a local point (for walls and dormers), or null outside.
@@ -715,8 +832,24 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
     // Long sides.
     const plane0 = [[ea0, yE0, side0], [ea1, yE0, side0], [ra1, yRidge, bm], [ra0, yRidge, bm]];
     const plane1 = [[ea1, yE1, side1], [ea0, yE1, side1], [ra0, yRidge, bm], [ra1, yRidge, bm]];
-    F(plane0, col, mat, roofUv(plane0, ea0, side0, slope0));
-    F(plane1, darker, mat, roofUv(plane1, ea0, side1, slope1));
+    const opening = hip || coverThickness > 0 ? null : r.eaveOpening;
+    const trimRuns = [0, 1].map(side => opening?.side === side
+      ? [[ea0, opening.from], [opening.to, ea1]] : [[ea0, ea1]]);
+    for (const [side, plane, colour, edge, yEdge, slope] of [
+      [0, plane0, col, side0, yE0, slope0], [1, plane1, darker, side1, yE1, slope1],
+    ]) {
+      if (opening?.side !== side) {
+        F(plane, colour, mat, roofUv(plane, ea0, edge, slope));
+        continue;
+      }
+      const runs = [[ea0, opening.from, edge], [opening.from, opening.to, opening.across], [opening.to, ea1, edge]];
+      for (const [start, end, edgeB] of runs) {
+        const y = yEdge + Math.abs(edgeB - edge) * slope;
+        const slopePanel = [[start, y, edgeB], [end, y, edgeB], [end, yRidge, bm], [start, yRidge, bm]];
+        if (side) slopePanel.reverse();
+        F(slopePanel, colour, mat, roofUv(slopePanel, ea0, edge, slope));
+      }
+    }
     if (fillEaves && r.measuredEaves) wallToEaves();
     if (!hip && coverThickness > 0) {
       // Close the exposed edge of an open roof without infilling the gable opening.
@@ -749,15 +882,21 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
     }
     if (detail && fascia) {
       const t = 0.18;
-      F([[ea0, yE0, side0], [ea1, yE0, side0], [ea1, yE0 - t, side0], [ea0, yE0 - t, side0]], trim, MAT.PLAIN);
-      F([[ea1, yE1, side1], [ea0, yE1, side1], [ea0, yE1 - t, side1], [ea1, yE1 - t, side1]], trim, MAT.PLAIN);
       // Close a measured hip soffit at the wall corners under the roof seams.
       const miter = hip && closeHipSoffits;
       const soffit = scale(trim, 0.8);
-      const inner0 = miter ? a0 : ea0;
-      const inner1 = miter ? a1 : ea1;
-      F([[ea0, yE0 - t, side0], [ea1, yE0 - t, side0], [inner1, e0 - 0.04, b0], [inner0, e0 - 0.04, b0]], soffit, MAT.PLAIN);
-      F([[ea1, yE1 - t, side1], [ea0, yE1 - t, side1], [inner0, e1 - 0.04, b1], [inner1, e1 - 0.04, b1]], soffit, MAT.PLAIN);
+      const fasciaPanels = [], soffitPanels = [];
+      for (const [side, edge, edgeY, wall, wallY] of [[0, side0, yE0, b0, e0], [1, side1, yE1, b1, e1]]) {
+        for (const [start, end] of trimRuns[side]) {
+          const facing = panel => side ? [panel[1], panel[0], panel[3], panel[2]] : panel;
+          fasciaPanels.push(facing([[start, edgeY, edge], [end, edgeY, edge],
+            [end, edgeY - t, edge], [start, edgeY - t, edge]]));
+          soffitPanels.push(facing([[start, edgeY - t, edge], [end, edgeY - t, edge],
+            [miter ? a1 : end, wallY - 0.04, wall], [miter ? a0 : start, wallY - 0.04, wall]]));
+        }
+      }
+      for (const panel of fasciaPanels) F(panel, trim, MAT.PLAIN);
+      for (const panel of soffitPanels) F(panel, soffit, MAT.PLAIN);
       if (hip) {
         F([[ea0, yE1, side1], [ea0, yE0, side0], [ea0, yE0 - t, side0], [ea0, yE1 - t, side1]], trim, MAT.PLAIN);
         F([[ea1, yE0, side0], [ea1, yE1, side1], [ea1, yE1 - t, side1], [ea1, yE0 - t, side0]], trim, MAT.PLAIN);
@@ -844,7 +983,10 @@ function measuredChimney(W, f, roofs, detail, compact = false) {
   }
   const cap = detail && isHex(f.capColour);
   W.box3(u-w, u+w, bottom, top-(cap ? 0.09 : 0), v-d, v+d, col, mat, { top: !cap });
-  if (cap) W.box3(u-w-0.04, u+w+0.04, top-0.09, top, v-d-0.04, v+d+0.04, lin(f.capColour), MAT.CONCRETE);
+  if (cap) {
+    const lip = clamp(Number.isFinite(f.capOverhang) ? f.capOverhang : 0.04, 0.02, 0.17);
+    W.box3(u-w-lip, u+w+lip, top-0.09, top, v-d-lip, v+d+lip, lin(f.capColour), MAT.CONCRETE);
+  }
   return true;
 }
 
@@ -876,11 +1018,11 @@ function roundArchDoor(W, P, s, y, w, h, door, surround, border) {
 
 function windowAt(W, A, n, s, y0, w, h, o) {
   // A: wall start (local 2D), dir: along wall, n: outward normal. s: centre distance along the wall.
-  const { dir, frame, glassTint, shutters, arched, lowerSash, fittedCasing = false } = o;
+  const { dir, frame, glassTint, shutters, arched, lowerSash, fittedCasing = false, casingWidth } = o;
   const P = (along, y, out) => [A[0] + dir[0] * along + n[0] * out, y, A[1] + dir[1] * along + n[1] * out];
   const l = s - w / 2;
   const r = s + w / 2;
-  const fw = 0.07;
+  const fw = Number.isFinite(casingWidth) ? clamp(casingWidth, 0.035, 0.16) : 0.07;
   const rimDepth = fittedCasing ? 0.055 : 0.03;
   const glassDepth = fittedCasing ? 0.021 : 0.045;
   const outline = (pad) => {
@@ -951,8 +1093,52 @@ function windowAt(W, A, n, s, y0, w, h, o) {
   W.face([P(left, sy - 0.055, 0.095), P(right, sy - 0.055, 0.095), P(right, sy, 0.095), P(left, sy, 0.095)], scale(frame, 0.90), MAT.PLAIN);
   if (shutters) {
     const sw = Math.min(0.45, w * 0.42);
-    W.face([P(l - fw - sw - 0.04, y0, 0.05), P(l - fw - 0.04, y0, 0.05), P(l - fw - 0.04, y0 + h, 0.05), P(l - fw - sw - 0.04, y0 + h, 0.05)], shutters, MAT.WOOD, [[0, 0], [sw, 0], [sw, h], [0, h]]);
-    W.face([P(r + fw + 0.04, y0, 0.05), P(r + fw + sw + 0.04, y0, 0.05), P(r + fw + sw + 0.04, y0 + h, 0.05), P(r + fw + 0.04, y0 + h, 0.05)], shutters, MAT.WOOD, [[0, 0], [sw, 0], [sw, h], [0, h]]);
+    for (const left of [l - fw - sw - 0.04, r + fw + 0.04]) {
+      const right = left + sw;
+      W.face([P(left, y0, 0.05), P(right, y0, 0.05), P(right, y0 + h, 0.05), P(left, y0 + h, 0.05)],
+        shutters, MAT.WOOD, [[0, 0], [sw, 0], [sw, h], [0, h]]);
+    }
+  }
+}
+
+function garageLeaf(W, P, center, bottom, width, height, colour, fit = {}, defaultGlazing = false) {
+  const half = width / 2;
+  const points = [
+    P(center - half, bottom, 0.04), P(center + half, bottom, 0.04),
+    P(center + half, bottom + height, 0.04), P(center - half, bottom + height, 0.04),
+  ];
+  if (fit.panel === 'sectional-glazed') {
+    const sections = width >= 3.5 ? 4 : 2;
+    W.face(points, colour, MAT.SECTIONAL_GARAGE, [[0, 0], [sections, 0], [sections, 6], [0, 6]]);
+    return;
+  }
+
+  // These UVs count panels across the door and courses down from the header.
+  const [columns, rows] = Array.isArray(fit.panels) ? fit.panels : [];
+  const across = clamp(Number.isInteger(columns) ? columns : Math.round(width / 0.62), 1, 16);
+  const down = clamp(Number.isInteger(rows) ? rows : Math.round(height / 0.535), 1, 12);
+  const paired = fit.windows === 'pair';
+  const panes = Number.isInteger(fit.windows) && fit.windows >= 1 && fit.windows <= 8 ? fit.windows : 0;
+  const glazedStrip = !paired && !panes && (fit.windows || defaultGlazing);
+  const u0 = fit.panel === 'flush' && !glazedStrip ? 0.31 : 0;
+  const u1 = u0 || (Number.isInteger(columns) ? across * 0.62 : width);
+  const v = Number.isInteger(rows) ? down * 0.535 : height;
+  W.face(points, colour, glazedStrip ? MAT.GARAGEWIN : MAT.GARAGE, [[u0, 0], [u1, 0], [u1, v], [u0, v]]);
+  if (!paired && !panes) return;
+
+  const surveyedPanels = Number.isInteger(rows);
+  const paneHalf = paired ? Math.min(0.21, width / 10) : width * 0.30 / panes;
+  const low = bottom + height * (surveyedPanels ? 1 - 0.76 / down : 0.60);
+  const high = bottom + height * (surveyedPanels ? 1 - 0.24 / down : 0.75);
+  const stride = surveyedPanels ? 1 : 0.82;
+  const centers = paired ? [center - width * 0.29, center + width * 0.29]
+    : Array.from({ length: panes }, (_, i) => center + width * stride * ((i + 0.5) / panes - 0.5));
+  const grid = Array.isArray(fit.windowGrid) ? fit.windowGrid : [];
+  const paneBars = [0, 1].map(i => Number.isInteger(grid[i]) ? clamp(grid[i], 1, 4) / 10 : 0);
+  for (const x of centers) {
+    W.face([P(x - paneHalf, low, 0.05), P(x + paneHalf, low, 0.05),
+      P(x + paneHalf, high, 0.05), P(x - paneHalf, high, 0.05)],
+      [...paneBars, 0.18], MAT.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
 }
 
@@ -1014,7 +1200,7 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
     for (let i = 0; i < ring.length; i++) W.wall(ring[i], ring[(i + 1) % ring.length], base, top, wallCol, wallMat, 0, floor);
     const contour = ring.map((p) => new THREE.Vector2(p[0], p[1]));
     for (const t of THREE.ShapeUtils.triangulateShape(contour, [])) W.face(t.map((i) => [ring[i][0], eY, ring[i][1]]).reverse(), roofCol, roofMat, t.map((i) => [ring[i][0], ring[i][1]]).reverse());
-    return [];
+    return { roofs: [], roofRects: [] };
   }
   const list = rects.slice(0, 3);
   if (parts?.length > 3) {
@@ -1031,7 +1217,7 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
     const wing = parts.filter(r => !list.includes(r)).reduce((best, r) => extension(r) > extension(best) ? r : best);
     list.push(wing);
   }
-  return list.map((r, i) => {
+  const roofs = list.map((r, i) => {
     const top = r.eY ?? eY;
     const u0 = Math.max(r.u0, wallBounds?.u0 ?? r.u0);
     const u1 = Math.min(r.u1, wallBounds?.u1 ?? r.u1);
@@ -1059,6 +1245,7 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
     return roofOver(W, r, { type: ft === 'gambrel' && !r.measuredGambrel ? 'gable' : ft, axis, eY: top, pitch: r.pitch ?? pitch, o: FAR_EAVE_OVERHANG, col: r.roofCol ?? roofCol, mat: roofMat,
       wallCol, wallMat, gableCol: wallCol, gableMat: wallMat, trim: wallCol, detail: false, fillEaves: false });
   });
+  return { roofs, roofRects: list };
 }
 
 // ---------- the builder ----------
@@ -1174,8 +1361,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const hasRidgePoint = (p.type === 'gable' || (p.type === 'hip' && p.continuous === true)) &&
         isPlanPoint(p.ridgeAt);
       const hasHipRidge = p.type === 'hip' && Array.isArray(p.ridgeEnds) && p.ridgeEnds.length === 2 && p.ridgeEnds.every(isPlanPoint);
-      // Surveyed roofs use the map's north-clockwise heading. Older fit entries may also
-      // contain math angles. For those, use whichever puts more corners in the footprint.
+      // LiDAR headings run clockwise from north. Legacy fits can store a mathematical angle.
       const cornersFor = (ax) => {
         const bx = [-ax[1], ax[0]];
         return [[-1, -1], [1, -1], [1, 1], [-1, 1], [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5]].map(([i, j]) => fr.toLocal(p.c[0] + ax[0] * i * p.w / 2 + bx[0] * j * p.d / 2, p.c[1] + ax[1] * i * p.w / 2 + bx[1] * j * p.d / 2));
@@ -1183,7 +1369,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const optA = cornersFor([Math.sin(ang), -Math.cos(ang)]);
       const optB = cornersFor([Math.cos(ang), Math.sin(ang)]);
       const score = (cs) => cs.filter((c) => inside(c[0], c[1], roofRing)).length;
-      const useB = !hasRidgePoint && !hasHipRidge && p.continuous !== true && score(optB) > score(optA);
+      const hasLidarHeading = b.kind === 'house' && (Number.isFinite(p.n) || (!fittedParts && Number.isFinite(p.datum)));
+      const useB = !hasRidgePoint && !hasHipRidge && !hasLidarHeading && p.continuous !== true && score(optB) > score(optA);
       const cs = (useB ? optB : optA).slice(0, 4);
       // How far the part is turned from the building's walls (0 to 45 degrees).
       const axw = useB ? [Math.cos(ang), Math.sin(ang)] : [Math.sin(ang), -Math.cos(ang)];
@@ -1242,6 +1429,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         if (w >= 1 && d >= 1) cuts.push(cut);
       }
       const partColour = isHex(p.roofColour) ? lin(p.roofColour) : null;
+      const fasciaColour = isHex(p.fasciaColour) ? lin(p.fasciaColour) : null;
       const timber = fit?.gableTimber;
       const gableTimber = type === 'gable' && isHex(timber?.colour)
         && Array.isArray(timber.centres)
@@ -1249,6 +1437,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         ? { colour: lin(timber.colour), layout: timber.layout } : null;
       const across0 = axis === 'u' ? r.v0 : r.u0;
       const across1 = axis === 'u' ? r.v1 : r.u1;
+      const along = axis === 'u' ? 0 : 1;
+      const join = isPlanPoint(p.openEnd) ? fr.toLocal(...p.openEnd)[along] : null;
+      const openEnds = join === null ? undefined : (along === 0 ? [r.u0, r.u1] : [r.v0, r.v1])
+        .map(end => Math.abs(join - end) < 0.26);
       const validRidge = ridgeAcross > across0 + 0.35 && ridgeAcross < across1 - 0.35
         && ridgeAbs > (measuredEaves ? Math.max(...measuredEaves) : peY);
       // These endpoint fits have level eaves and a ridge centered across the roof.
@@ -1297,13 +1489,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const wallBase = Number.isFinite(p.wallBase) && p.wallBase >= floor && p.wallBase < peY
           ? p.wallBase : null;
         parts.push({ ...r, eY: peY, axis, type,
-          pitch: partPitch, roofCol: partColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
-          measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase });
+          pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
+          measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds,
+          eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null });
         continue;
       }
       for (const cut of cuts) {
         const h2 = span(axis, cut) / 2;
-        parts.push({ ...cut, eY: peY, axis, type: isMeasuredShed ? roofType : type, roofCol: partColour, localFloor, gableTimber,
+        parts.push({ ...cut, eY: peY, axis, type: isMeasuredShed ? roofType : type, roofCol: partColour, fasciaColour, localFloor, gableTimber,
           pitch: type === 'flat' ? 0 : clamp(Math.min(ppitch, (ridgeAbs - peY) / Math.max(0.5, h2)), 0.08, 1.6) });
       }
       if (!cuts.length) warnings.push('part lies outside the footprint');
@@ -1324,6 +1517,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
   const mainEY = parts ? main.eY : null;
   if (parts) { eY = main.eY; mainAxis = main.axis; pitch = main.pitch || pitch; }
+  const footprintHoles = b.kind === 'house' && !fittedParts?.length && !hasRoofOutline
+    && (partList?.some(p => Number.isFinite(p.datum)) || !partList?.length)
+    && !partList?.some(p => p.continuous === true)
+    ? (b.courtyards ?? []).map(hole => hole.map(point => fr.toLocal(...point))) : null;
 
   // An explicitly mapped open cover uses its measured eaves as the outline. It has no
   // solid walls, foundation slab, gable panels or garage door.
@@ -1425,7 +1622,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     ? MAT.VARIEGATED_BRICK : WALL_MAT[S.wall] ?? MAT.SIDING;
   if (!detail) {
     const wallBounds = hasRoofOutline ? { u0: umin, u1: umax, v0: vmin, v1: vmax } : null;
-    const roofs = farBuilding(W, { ring, rects, parts, base, floor, eY: mainEY ?? floor + wallH, pitch, roofType, mainAxis, wallCol: lin(S.wallColour), wallMat, roofCol: lin(S.roofColour), roofMat: ROOF_MAT[S.roofMaterial] ?? MAT.SHINGLE, treat, preservePeak: fit?.surveyedRoofOutline === true, wallBounds });
+    const wallCol = lin(S.wallColour), roofCol = lin(S.roofColour);
+    const roofMat = ROOF_MAT[S.roofMaterial] ?? MAT.SHINGLE;
+    const { roofs, roofRects } = farBuilding(W, { ring, rects, parts, base, floor, eY: mainEY ?? floor + wallH, pitch, roofType, mainAxis, wallCol, wallMat, roofCol, roofMat, treat, preservePeak: fit?.surveyedRoofOutline === true, wallBounds });
     let farAllowance = Math.max(allowanceOf(S, false), awningReach);
     if (fit?.surveyedRoofOutline === true && parts) {
       farAllowance = Math.max(farAllowance, surveyedRoofReach(parts, fr, b.poly, FAR_EAVE_OVERHANG));
@@ -1466,6 +1665,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const compact = treat === 'residential' && W.triangles + 10 > FAR_HOUSE_TRIANGLE_BUDGET;
         if (!measuredChimney(W, f, roofs, false, compact)) warnings.push('surveyed chimney is not over the roof');
       }
+    }
+    if (footprintHoles && roofRects.length) {
+      closeRoofGaps(W, ring, footprintHoles, roofRects, { base, eave: eY, roofCol, roofMat, wallCol, wallMat, compact: true });
     }
     const roofAllowance = hasRoofOutline ? Math.max(umin - roofU0, roofU1 - umax, vmin - roofV0, roofV1 - vmax) : 0;
     return result({ floor, allowance: Math.max(farAllowance, allowanceOf(S, false) + roofAllowance) });
@@ -1651,10 +1853,13 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const roofs = [];
   const roofDetail = detail;
   if (parts) {
+    if (footprintHoles) {
+      closeRoofGaps(W, ring, footprintHoles, parts, { base, roofCol, roofMat, wallCol, wallMat, walls: !outlineWalls });
+    }
     for (const r of parts) {
       roofs.push(roofOver(W, r, { type: r.type, axis: r.axis, eY: r.eY, pitch: r.pitch, o: r.type === 'flat' ? 0 : o,
-        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol, gableMat, trim, detail: true,
-        closeHipSoffits: fit?.closeHipSoffits === true }));
+        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol, gableMat, trim: r.fasciaColour ?? trim, detail: true,
+        openEnds: r.openEnds, closeHipSoffits: fit?.closeHipSoffits === true }));
       if (Number.isFinite(r.wallBase)) {
         const corners = [[r.u0, r.v0], [r.u1, r.v0], [r.u1, r.v1], [r.u0, r.v1]];
         for (let i = 0; i < corners.length; i++) {
@@ -2172,11 +2377,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   };
   const slabLight = lin('#c4c0b6');
   const slabSide = lin('#a9a49a');
-  const slab = (P, left, right, back, front, top, wood = null, paint = null) => {
+  const slab = (P, left, right, back, front, top, wood = null, paint = null, finish = MAT.CONCRETE) => {
     if (right - left < 0.1 || front - back < 0.05) return;
     const lower = (s, depth) => P(s, wood ? top - 0.19 : Math.min(top - 0.09, groundUnder(P, s, depth) - 0.12), depth);
     const a = P(left, top, back), b = P(left, top, front), c = P(right, top, front), d = P(right, top, back);
-    const mat = wood ? MAT.WOOD : MAT.CONCRETE;
+    const mat = wood ? MAT.WOOD : finish;
     const edge = wood ? scale(wood, 0.85) : paint ? scale(paint, 0.85) : slabSide;
     W.face([a, b, c, d], wood ?? paint ?? slabLight, mat, wood ? [[left, back], [left, front], [right, front], [right, back]] : undefined);
     W.face([lower(left, front), lower(right, front), c, b], edge, mat);
@@ -2424,18 +2629,32 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
 
   // Dormers on the street-side slope.
   const dCount = S.dormers?.count ?? 0;
-  // A dormer on the street-side slope (sgn 1) or the back slope (sgn -1).
-  const dormer = (u, dwid, style, sgn = 1, fit = {}) => {
-    const vc = main.v0 + main.v1;
+  // The dormer uses its own cross-section when its gable faces a side wall.
+  const dormer = (u, dwid, style, sgn = 1, fit = {}, side = 0) => {
+    const part = side ? parts?.find(r => {
+      const x = side * fit.frontV, z = -side * u;
+      const ridge = r.measuredRidge?.across ?? (r.u0 + r.u1) / 2;
+      return r.type === 'gable' && r.axis === 'v' && side * (x - ridge) > 0 &&
+        x >= r.u0 && x <= r.u1 && z >= r.v0 && z <= r.v1;
+    }) : null;
+    if (side && !part) return false;
+    const [v0, v1] = side > 0 ? [part.u0, part.u1] : side < 0 ? [-part.u1, -part.u0] : [main.v0, main.v1];
+    const vc = v0 + v1;
     const mv = (v) => (sgn > 0 ? v : vc - v);
-    const D = (pts) => pts.map((p) => [p[0], p[1], mv(p[2])]);
-    const vf = Number.isFinite(fit.frontV) ? mv(fit.frontV) : main.v1 - clamp(num(fit.setback, 0.9), 0.2, 2.6);
-    const yb = roofHeight(u, mv(vf));
+    const local = (a, v) => side ? [side * v, -side * a] : [a, mv(v)];
+    const D = (pts) => pts.map(([a, y, v]) => {
+      const [x, z] = local(a, v);
+      return [x, y, z];
+    });
+    const surface = side ? roofs[parts.indexOf(part)].heightAt : roofHeight;
+    const yAt = (a, v) => surface(...local(a, v));
+    const vf = Number.isFinite(fit.frontV) ? mv(fit.frontV) : v1 - clamp(num(fit.setback, 0.9), 0.2, 2.6);
+    const yb = yAt(u, vf);
     if (yb == null) return false;
     const fh = clamp(num(fit.wallHeight, 1.35), 0.6, 2.8);
     const yt = yb + fh;
     let vb = vf;
-    while (vb > main.v0 && (roofHeight(u, mv(vb)) ?? 0) < yt) vb -= 0.2;
+    while (vb > v0 && (yAt(u, vb) ?? 0) < yt) vb -= 0.2;
     const l = u - dwid / 2;
     const r = u + dwid / 2;
     const dw = isHex(fit.colour) ? lin(fit.colour) : w2?.where === 'gables' ? w2Col : S.wall === 'brick' ? lin('#e8e2d0') : wallCol;
@@ -2460,32 +2679,63 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const wh = Math.min(clamp(num(fit.windowHeight, style === 'arched' ? 0.65 : 0.85), 0.35, 1.6), fh - 0.28);
     const sill = Number.isFinite(fit.windowHeight) ? (fh - wh) / 2 : 0.2;
     for (const t of grouped ? [0.29, 0.5, 0.71] : [0.5]) {
-      windowAt(W, [sgn > 0 ? l : r, mv(vf)], [0, sgn], dwid * t, yb + sill, ww, wh,
-        { dir: [sgn, 0], frame: trim, glassTint: [0.2, 0.2, rng()], shutters: shutters && style === 'arched' ? shutters : null,
-          arched: style === 'arched', fittedCasing: fit.projectingCasing === true });
+      if (fit.vent === true) {
+        const centre = l + dwid * t;
+        const bottom = yb + sill;
+        const grille = (half, lo, hi, depth, colour) => W.face(D([
+          [centre - half, lo, vf + depth], [centre + half, lo, vf + depth],
+          [centre + half, hi, vf + depth], [centre - half, hi, vf + depth],
+        ]), colour, MAT.PLAIN);
+        grille(ww / 2 + 0.035, bottom - 0.035, bottom + wh + 0.035, 0.026, trim);
+        grille(ww / 2, bottom, bottom + wh, 0.033, lin('#3a3730'));
+        for (const fraction of [0.24, 0.48, 0.72]) {
+          const slat = bottom + wh * fraction;
+          grille(ww / 2, slat, slat + 0.022, 0.043, scale(trim, 0.60));
+        }
+      } else {
+        const paneSpec = side ? fit.panes : fit.windowPanes;
+        const panes = Array.isArray(paneSpec) && paneSpec.length === 2 && paneSpec.every(Number.isInteger)
+          ? paneSpec.map(n => clamp(n, 1, 8) / 10) : [0.2, 0.2];
+        const shutterSpec = side ? fit.shutters : fit.windowShutters;
+        const shutterColour = isHex(shutterSpec) ? lin(shutterSpec) : shutters && style === 'arched' ? shutters : null;
+        windowAt(W, local(sgn > 0 ? l : r, vf), side ? [side, 0] : [0, sgn], dwid * t, yb + sill, ww, wh,
+          { dir: side ? [0, -side] : [sgn, 0], frame: trim, glassTint: [...panes, rng()], shutters: shutterColour,
+            arched: style === 'arched', fittedCasing: fit.projectingCasing === true, casingWidth: fit.casingWidth });
+      }
     }
+    const nose = vf + (side ? clamp(num(fit.overhang, 0.25), 0.15, 0.8) : 0.25);
     if (style === 'shed') {
-      W.face(D([[l - 0.15, yt + 0.1, vf + 0.25], [r + 0.15, yt + 0.1, vf + 0.25], [r + 0.15, yt + 0.25, vb], [l - 0.15, yt + 0.25, vb]]), cap, roofMat);
+      W.face(D([[l - 0.15, yt + 0.1, nose], [r + 0.15, yt + 0.1, nose], [r + 0.15, yt + 0.25, vb], [l - 0.15, yt + 0.25, vb]]), cap, roofMat);
     } else {
       const peak = yt + (Number.isFinite(fit.rise) ? clamp(fit.rise, 0.35, 2.4) : (dwid / 2 + 0.15) * 0.9);
       let ridgeBack = vb;
       if (Number.isFinite(fit.ridgeDepth)) {
-        ridgeBack = clamp(vf - fit.ridgeDepth, main.v0, vb);
+        ridgeBack = clamp(vf - fit.ridgeDepth, v0, vb);
       } else if (Number.isFinite(fit.rise)) {
-        while (ridgeBack - 0.1 >= vc / 2 && (roofHeight(u, mv(ridgeBack)) ?? 0) < peak) ridgeBack -= 0.1;
+        while (ridgeBack - 0.1 >= vc / 2 && (yAt(u, ridgeBack) ?? 0) < peak) ridgeBack -= 0.1;
       }
       if (style !== 'hip') W.face(D([[l, yt, vf], [r, yt, vf], [u, peak - 0.1, vf]]), dw, dwm,
         fit.material ? [[0, fh], [dwid, fh], [dwid / 2, fh + peak - yt - 0.1]] : undefined);
-      W.face(D([[l - 0.15, yt - 0.1, vf + 0.25], [u, peak, vf + 0.25], [u, peak, ridgeBack], [l - 0.15, yt - 0.1, vb]]), cap, roofMat, [[0, 0], [1, 0], [1, 2], [0, 2]]);
-      W.face(D([[u, peak, vf + 0.25], [r + 0.15, yt - 0.1, vf + 0.25], [r + 0.15, yt - 0.1, vb], [u, peak, ridgeBack]]), scale(cap, 0.96), roofMat, [[0, 0], [1, 0], [1, 2], [0, 2]]);
+      W.face(D([[l - 0.15, yt - 0.1, nose], [u, peak, nose], [u, peak, ridgeBack], [l - 0.15, yt - 0.1, vb]]), cap, roofMat, [[0, 0], [1, 0], [1, 2], [0, 2]]);
+      W.face(D([[u, peak, nose], [r + 0.15, yt - 0.1, nose], [r + 0.15, yt - 0.1, vb], [u, peak, ridgeBack]]), scale(cap, 0.96), roofMat, [[0, 0], [1, 0], [1, 2], [0, 2]]);
       if (fit.fascia === true) {
-        for (const [edge, side] of [[l - 0.15, -1], [r + 0.15, 1]]) {
-          const fascia = [[edge, yt - 0.25, vf + 0.25], [u, peak - 0.15, vf + 0.25],
-            [u, peak, vf + 0.25], [edge, yt - 0.1, vf + 0.25]];
-          W.face(D(side * sgn > 0 ? fascia.reverse() : fascia), trim, MAT.PLAIN);
+        const depth = clamp(num(fit.fasciaDepth, 0.15), 0.035, 0.24);
+        for (const [edge, edgeSide] of [[l - 0.15, -1], [r + 0.15, 1]]) {
+          const fascia = [[edge, yt - 0.1 - depth, nose], [u, peak - depth, nose],
+            [u, peak, nose], [edge, yt - 0.1, nose]];
+          W.face(D(edgeSide * sgn > 0 ? fascia.reverse() : fascia), trim, MAT.PLAIN);
         }
       }
-      if (style === 'hip') W.face(D([[l - 0.15, yt - 0.1, vf + 0.25], [r + 0.15, yt - 0.1, vf + 0.25], [u, peak, vf + 0.25 - 0.6]]), cap, roofMat);
+      if (style === 'hip') W.face(D([[l - 0.15, yt - 0.1, nose], [r + 0.15, yt - 0.1, nose], [u, peak, nose - 0.6]]), cap, roofMat);
+      if (side && fit.fascia) {
+        // Close the deep overhang and finish the base of the siding above the shingles.
+        for (const edge of [l - 0.15, r + 0.15]) {
+          W.face(D([[edge, yt - 0.12, nose], [u, peak - 0.09, nose],
+            [u, peak - 0.09, vf], [edge, yt - 0.12, vf]]), scale(trim, 0.83), MAT.PLAIN);
+        }
+        W.face(D([[l - 0.045, yb + 0.016, vf + 0.038], [r + 0.045, yb + 0.016, vf + 0.038],
+          [r + 0.045, yb + 0.075, vf + 0.038], [l - 0.045, yb + 0.075, vf + 0.038]]), trim, MAT.PLAIN);
+      }
     }
     return true;
   };
@@ -2598,10 +2848,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       return;
     }
     let stepAt = Number.isFinite(spec.stepAt) ? s1 - clamp(spec.stepAt, 0.16, 0.84) * pw : sc;
-    let stepWidth = Math.min(1.6, pw);
     const stepSide = spec.stepSide;
     const defaultWood = balcony ? '#c7c3b8' : '#9d9385';
     const wood = isHex(spec.deckColour) ? lin(spec.deckColour) : elevated ? lin(defaultWood) : null;
+    let stepWidth = clamp(num(spec.treadWidth, wood ? num(spec.stepWidth, 1.6) : 1.6), 0.2, pw);
     const paint = isHex(spec.concreteColour) ? lin(spec.concreteColour) : null;
     const stepRail = isHex(spec.stepRailColour) ? lin(spec.stepRailColour) : spec.stepRails === true ? wood : null;
     const railing = spec.railing;
@@ -2665,7 +2915,28 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       stepAt = (lo + hi) / 2;
       stepWidth = Math.min(stepWidth, hi - lo);
     }
-    slab(P, s0, s1, 0.02, depth, dy, wood, paint);
+    slab(P, s0, s1, 0.02, depth, dy, wood, paint, WALL_MAT[spec.stepMaterial]);
+    const extension = spec.lowerDeck;
+    let lowerDeck = null;
+    if (!elevated && wood && Number.isFinite(extension?.depth) && extension.depth > depth + 0.55) {
+      const left = clamp(num(extension.u0, 0.5), 0, 0.85);
+      const right = clamp(num(extension.u1, 1), left + 0.15, 1);
+      lowerDeck = {
+        s0: s1 - right * pw, s1: s1 - left * pw,
+        y: dy - clamp(num(extension.drop, 0.12), 0.08, 0.25),
+        depth: Math.min(extension.depth, 10),
+      };
+      slab(P, lowerDeck.s0, lowerDeck.s1, depth, lowerDeck.depth, lowerDeck.y, wood);
+      for (const chair of Array.isArray(extension.chairs) ? extension.chairs : []) {
+        const s = lowerDeck.s1 - clamp(num(chair.at, 0.5), 0.18, 0.82) * (lowerDeck.s1 - lowerDeck.s0);
+        const d = clamp(num(chair.out, (depth + lowerDeck.depth) / 2), depth + 0.40, lowerDeck.depth - 0.38);
+        const angle = num(chair.angle, 0);
+        const c = Math.cos(angle), sn = Math.sin(angle);
+        const project = (x, y, z) => P(s + x * c + z * sn, lowerDeck.y + y, d - x * sn + z * c);
+        patioChair(W, project, clamp(num(chair.width, 0.59), 0.42, 0.83), clamp(num(chair.height, 1.02), 0.77, 1.20),
+          lin(chair.colour, '#a49379'), lin('#413e35'), MAT.PLAIN);
+      }
+    }
     const skirt = !elevated && isHex(spec.skirtColour) ? lin(spec.skirtColour) : null;
     if (skirt) {
       const top = dy - 0.12;
@@ -2748,9 +3019,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const s = n === 1 ? s1 - clamp(num(spec.postAt, 0.5), 0.04, 0.96) * pw
         : s0 + 0.25 + ((pw - 0.5) * i) / (n - 1);
       const radius = spec.braces ? 0.061 : clamp(num(spec.postWidth, 0.22), 0.1, 0.5) / 2;
-      const position = P(s, 0, out);
+      const onLowerDeck = lowerDeck && s >= lowerDeck.s0 && s <= lowerDeck.s1;
+      const postOut = onLowerDeck ? lowerDeck.depth - postInset : out;
+      const position = P(s, 0, postOut);
       const plinth = spec.postBase;
-      let bottom = dy;
+      let bottom = onLowerDeck ? lowerDeck.y : dy;
       if (isHex(plinth?.colour)) {
         const half = clamp(num(plinth.width, 0.48), 0.24, 0.8) / 2;
         bottom += clamp(num(plinth.height, 0.55), 0.16, 0.95);
@@ -2758,7 +3031,27 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         W.box3(position[0] - half, position[0] + half, footing, bottom,
           position[2] - half, position[2] + half, lin(plinth.colour), WALL_MAT[plinth.material] ?? MAT.BRICK);
       }
-      column(position, bottom, top, radius, supportCol, spec.postShape === 'round');
+      if (spec.postTrim === false) {
+        const [u, , v] = position;
+        W.box3(u - radius, u + radius, bottom, top, v - radius, v + radius, supportCol, MAT.PLAIN);
+      } else column(position, bottom, top, radius, supportCol, spec.postShape === 'round');
+      const arm = spec.returnArm;
+      if (roofKind === 'none' && isHex(arm?.colour)) {
+        const half = clamp(num(arm.width, 0.12), 0.05, 0.24) / 2;
+        const low = top - clamp(num(arm.height, 0.13), 0.05, 0.24);
+        const side = arm.side === 'right' ? -1 : arm.side === 'left' ? 1 : 0;
+        const wall = side < 0 ? s0 - 0.13 : s1 + 0.13;
+        const left = side < 0 ? wall : s - half, right = side > 0 ? wall : s + half;
+        const start = side ? postOut - half : 0.015, end = side ? postOut + half : postOut + radius + 0.065;
+        const ring = y => [P(left, y, start), P(right, y, start), P(right, y, end), P(left, y, end)];
+        const upper = ring(top), lower = ring(low), shade = lin(arm.colour);
+        W.face(upper, shade, MAT.WOOD);
+        W.face([...lower].reverse(), scale(shade, 0.8), MAT.WOOD);
+        for (let k = 0; k < 4; k++) {
+          const next = (k + 1) % 4;
+          W.face([lower[k], lower[next], upper[next], upper[k]], shade, MAT.WOOD);
+        }
+      }
       if (spec.braces) kneeBraces(P, s, out, top, col);
     }
     // A fitted board under the porch eave can span the front or arch between its posts.
@@ -2958,7 +3251,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const PE = (e) => (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
   let patioReach = 0;
   features.forEach((f, i) => {
-    if (f.kind === 'awning' || f.kind === 'site-wall' || f.kind === 'board-fence') return;
+    if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair'
+        || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
     const label = `${f.kind ?? 'feature'} #${i} (${face})`;
     if (f.kind === 'window' || f.kind === 'door' || f.kind === 'garage-door') {
@@ -3008,7 +3302,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           f.style === 'double-hung' ? [0.1, 0.2, glaze] : f.style === 'picture' ? [0, 0, glaze] : [0.2, 0.2, glaze];
         const arched = f.style === 'pointed-arch' ? 'pointed' : f.style === 'arched';
         windowAt(W, e.A, e.n, s, y0, w, h, { dir: e.dir, frame: f.frame && isHex(f.frame) ? lin(f.frame) : trim,
-          glassTint: tint, shutters: isHex(f.shutters) ? lin(f.shutters) : null, arched, fittedCasing: f.projectingCasing === true,
+          glassTint: tint, shutters: isHex(f.shutters) ? lin(f.shutters) : null, arched, fittedCasing: f.projectingCasing === true, casingWidth: f.casingWidth,
           lowerSash: f.style === 'arched' && f.layout === 'arched-over-three' });
       } else if (f.kind === 'door') {
         const dbl = !!f.double;
@@ -3033,9 +3327,36 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         } else {
           W.face([P(s - w / 2 - 0.1, dy, 0.025), P(s + w / 2 + 0.1, dy, 0.025), P(s + w / 2 + 0.1, dy + h + 0.1, 0.025), P(s - w / 2 - 0.1, dy + h + 0.1, 0.025)], trim, MAT.PLAIN);
           const leaves = dbl ? 2 : 1;
-          if (f.glass) W.face([P(s - w / 2, dy, 0.04), P(s + w / 2, dy, 0.04), P(s + w / 2, dy + h, 0.04), P(s - w / 2, dy + h, 0.04)], [leaves / 10, 0.1, 0.4], MAT.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+          const panel = f.glazedPanel && typeof f.glazedPanel === 'object' ? f.glazedPanel : null;
+          if (f.glass && !panel) W.face([P(s - w / 2, dy, 0.04), P(s + w / 2, dy, 0.04), P(s + w / 2, dy + h, 0.04), P(s - w / 2, dy + h, 0.04)], [leaves / 10, 0.1, 0.4], MAT.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
           else W.face([P(s - w / 2, dy, 0.04), P(s + w / 2, dy, 0.04), P(s + w / 2, dy + h, 0.04), P(s - w / 2, dy + h, 0.04)], col, MAT.DOOR, [[0, 0], [leaves, 0], [leaves, 1], [0, 1]]);
-          if (!f.glass && !dbl && Number.isInteger(f.lites) && f.lites >= 1 && f.lites <= 4) {
+          if (panel) {
+            const leaf = w / leaves;
+            const half = leaf / 2 - clamp(num(panel.stile, 0.125), 0.075, leaf * 0.30);
+            const bottom = dy + clamp(num(panel.sill, 0.19), 0.08, h * 0.45);
+            const top = dy + h - clamp(num(panel.head, 0.10), 0.06, 0.22);
+            const leafTrim = isHex(panel.frame) ? lin(panel.frame) : scale(col, 1.38);
+            const plateColour = isHex(panel.hardware) ? lin(panel.hardware) : lin('#a38e6c');
+            const latchColour = isHex(panel.hardware) ? scale(plateColour, 1.25) : lin('#c5ab7e');
+            for (let i = 0; i < leaves; i++) {
+              const centre = s + leaf * (i + 0.5 - leaves / 2);
+              const face = (width, low, high, depth) => [
+                P(centre - width, low, depth), P(centre + width, low, depth),
+                P(centre + width, high, depth), P(centre - width, high, depth),
+              ];
+              W.face(face(half + 0.025, bottom - 0.023, top + 0.024, 0.05), leafTrim, MAT.PLAIN);
+              W.face(face(half, bottom, top, 0.059), [0, 0, clamp(num(panel.tint, 0.54), 0, 1)], MAT.GLASS,
+                [[0, 0], [1, 0], [1, 1], [0, 1]]);
+              const sign = i === 0 ? 1 : -1;
+              const plate = centre + sign * (leaf / 2 - 0.062);
+              const latch = (n, y, out) => P(plate + sign * n, dy + y, out);
+              W.face([latch(-0.018, 0.88, 0.052), latch(0.018, 0.88, 0.052),
+                latch(0.018, 1.14, 0.052), latch(-0.018, 1.14, 0.052)], plateColour, MAT.PLAIN);
+              W.face([latch(-0.058, 1.012, 0.088), latch(0.018, 1.012, 0.088),
+                latch(0.018, 1.042, 0.088), latch(-0.058, 1.042, 0.088)], latchColour, MAT.PLAIN);
+            }
+          }
+          if (!panel && !f.glass && !dbl && Number.isInteger(f.lites) && f.lites >= 1 && f.lites <= 4) {
             const half = w * 0.23;
             const interval = (h * 0.68) / f.lites;
             for (let i = 0; i < f.lites; i++) {
@@ -3064,7 +3385,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           }
         }
         // Steps down to the ground unless a porch feature covers this door.
-        const covered = porchCovers(face, num(f.u, 0.5));
+        const covered = f.coveredByPorch === true || porchCovers(face, num(f.u, 0.5));
         const gd = groundUnder(P, s, FITTED_ENTRY_LANDING_DEPTH);
         if (!elevation && !covered && dy - gd > 0.12) {
           const d = FITTED_ENTRY_LANDING_DEPTH;
@@ -3083,25 +3404,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         if (fy + h > e.top + 0.05) warnings.push(`${label} is above the eaves`);
         occupy(e, s - w / 2, s + w / 2, fy, fy + h, label);
         W.face([P(s - w / 2 - 0.12, fy, 0.02), P(s + w / 2 + 0.12, fy, 0.02), P(s + w / 2 + 0.12, fy + h + 0.12, 0.02), P(s - w / 2 - 0.12, fy + h + 0.12, 0.02)], trim, MAT.PLAIN);
-        const pairedWindows = f.windows === 'pair';
-        const paneCount = Number.isInteger(f.windows) && f.windows >= 1 && f.windows <= 8 ? f.windows : 0;
-        const windowStrip = !pairedWindows && !paneCount && (f.windows || details.has('garage-windows'));
-        // Constant horizontal UV leaves the horizontal slat joints without inset panel breaks.
-        const [uv0, uv1] = f.panel === 'flush' && !windowStrip ? [0.31, 0.31] : [0, w];
-        W.face([P(s - w / 2, fy, 0.04), P(s + w / 2, fy, 0.04), P(s + w / 2, fy + h, 0.04), P(s - w / 2, fy + h, 0.04)],
-          isHex(f.colour) ? lin(f.colour) : garageCol, windowStrip ? MAT.GARAGEWIN : MAT.GARAGE, [[uv0, 0], [uv1, 0], [uv1, h], [uv0, h]]);
-        if (pairedWindows || paneCount) {
-          const half = pairedWindows ? Math.min(0.21, w / 10) : w * 0.30 / paneCount;
-          const low = fy + h * 0.60;
-          const high = fy + h * 0.75;
-          const centers = pairedWindows
-            ? [s - w * 0.29, s + w * 0.29]
-            : Array.from({ length: paneCount }, (_, index) => s + w * 0.82 * ((index + 0.5) / paneCount - 0.5));
-          for (const center of centers) {
-            W.face([P(center - half, low, 0.05), P(center + half, low, 0.05), P(center + half, high, 0.05), P(center - half, high, 0.05)],
-              [0, 0, 0.18], MAT.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-          }
-        }
+        garageLeaf(W, P, s, fy, w, h, isHex(f.colour) ? lin(f.colour) : garageCol,
+          f, details.has('garage-windows'));
       }
     } else if (f.kind === 'gable-vent') {
       const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1));
@@ -3150,14 +3454,67 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       for (let i = 0; i < count; i++) {
         slab(P, -half, half, run * i / count, run * (i + 1) / count, top - i * rise);
       }
+    } else if (f.kind === 'wall-floodlights') {
+      const spot = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
+      if (!spot) { warnings.push(`${label} is off the face`); return; }
+      const { e, s } = spot;
+      const P = PE(e);
+      const y = clamp(floor + num(f.y, 2.25), floor + 1.65, e.top - 0.15);
+      const mount = lin('#7d7667'), metal = lin('#a5a49c'), lens = lin('#d4d7cc');
+      W.face([P(s - 0.255, y - 0.04, 0.025), P(s + 0.255, y - 0.04, 0.025),
+        P(s + 0.255, y + 0.07, 0.025), P(s - 0.255, y + 0.07, 0.025)], mount, MAT.PLAIN);
+      const segments = 8;
+      for (const [offset, drop] of [[-0.23, 0.024], [0, -0.045], [0.23, 0.016]]) {
+        const ring = (r, out, rise) => Array.from({ length: segments }, (_, i) => {
+          const t = i * Math.PI * 2 / segments;
+          return P(s + offset + r * Math.cos(t), y + drop + rise + r * Math.sin(t), out);
+        });
+        const back = ring(0.039, 0.035, 0.04), front = ring(0.080, 0.144, 0), glass = ring(0.061, 0.149, 0);
+        for (let i = 0; i < front.length; i++) {
+          const j = (i + 1) % front.length;
+          W.face([back[i], back[j], front[j], front[i]], mount, MAT.PLAIN);
+          W.face([front[i], front[j], glass[j], glass[i]], metal, MAT.PLAIN);
+        }
+        W.face(glass, lens, MAT.PLAIN);
+      }
+    } else if (f.kind === 'downspout') {
+      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
+      if (!hit) { warnings.push(`${label} is off the face`); return; }
+      const { e, s } = hit;
+      const P = PE(e);
+      const inside = (out) => {
+        const [u, , v] = P(s, 0, out);
+        return roofHeight(u, v);
+      };
+      const outerY = inside(-0.02), innerY = inside(-0.22);
+      const reach = Math.max(0.08, o - 0.03);
+      const slope = outerY !== null && innerY !== null ? (outerY - innerY) / 0.20 : 0;
+      const head = (outerY ?? e.top) + slope * (reach + 0.02) - 0.14;
+      const toe = groundUnder(P, s, 0.22);
+      if (head < toe + 0.75) { warnings.push(`${label} has insufficient clearance`); return; }
+      const colour = isHex(f.colour) ? lin(f.colour) : trim;
+      const half = 0.037;
+      const profile = [[toe + 0.13, 0.24], [toe + 0.29, 0.085], [head - 0.24, 0.085], [head, reach]];
+      const rings = profile.map(([y, out]) => [[-half, -half], [-half, half], [half, half], [half, -half]]
+        .map(([across, depth]) => P(s + across, y, out + depth)));
+      for (let i = 1; i < rings.length; i++) {
+        for (let j = 0; j < 4; j++) {
+          const k = (j + 1) % 4;
+          W.face([rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]], colour, MAT.PLAIN);
+        }
+      }
+      W.face(rings[0], scale(colour, 0.67), MAT.PLAIN);
     } else if (f.kind === 'dormer') {
       if (flat) { warnings.push(`${label}: flat roof has no slope`); return; }
-      if (face !== 'front' && face !== 'back') { warnings.push(`${label}: dormers only on the front or back slope`); return; }
-      const t = clamp(num(f.u, 0.5), 0, 1);
       const measured = Array.isArray(f.pos) && f.pos.length === 2 && f.pos.every(Number.isFinite) ? fr.toLocal(...f.pos) : null;
-      const u = measured ? measured[0] : face === 'front' ? bu0 + t * (bu1 - bu0) : bu1 - t * (bu1 - bu0);
-      const options = measured ? { ...f, frontV: measured[1] } : f;
-      const ok = dormer(u, clamp(num(f.w, 1.5), 0.8, 6), ['gable', 'shed', 'arched', 'hip'].includes(f.style) ? f.style : 'gable', face === 'front' ? 1 : -1, options);
+      const side = face === 'right' ? 1 : face === 'left' ? -1 : 0;
+      if (side && !measured) { warnings.push(`${label}: side dormer needs a surveyed position`); return; }
+      const t = clamp(num(f.u, 0.5), 0, 1);
+      const u = side ? -side * measured[1] : measured ? measured[0] :
+        face === 'front' ? bu0 + t * (bu1 - bu0) : bu1 - t * (bu1 - bu0);
+      const options = measured ? { ...f, frontV: side ? side * measured[0] : measured[1] } : f;
+      const ok = dormer(u, clamp(num(f.w, 1.5), 0.8, 6), ['gable', 'shed', 'arched', 'hip'].includes(f.style) ? f.style : 'gable',
+        face === 'back' ? -1 : 1, options, side);
       if (!ok) warnings.push(`${label} is not over the roof`);
     } else if (f.kind === 'porch' || f.kind === 'balcony') {
       const balcony = f.kind === 'balcony';
@@ -3729,6 +4086,22 @@ export function buildingMaterial(street = null, canopyShadows = null) {
           col = mix(col, vec3(0.77, 0.76, 0.72), bar * (1.0 - smoothstep(30.0, 90.0, dist)));
           spec = 0.6;
           lit = false;
+        } else if (m == ${MAT.SECTIONAL_GARAGE}) {
+          vec2 p = fract(uv);
+          vec2 fw = fwidth(uv) + 0.0001;
+          float seam = joint(p.y, 0.018, fw.y);
+          float border = max(abs(p.x - 0.5) / 0.40, abs(p.y - 0.5) / 0.34);
+          float inner = 1.0 - smoothstep(0.84, 0.96, border);
+          float bevel = max(0.0, 1.0 - smoothstep(0.95, 1.04, border) - inner);
+          col = base * (1.0 - 0.17 * seam - 0.045 * inner
+            + bevel * (0.07 + 0.14 * sign(p.y - 0.5)));
+          if (uv.y >= 4.0 && uv.y < 5.0) {
+            float lite = (1.0 - joint(p.x, 0.080, fw.x))
+              * (1.0 - smoothstep(0.16 - fw.y, 0.16 + fw.y, abs(p.y - 0.48)));
+            float divider = joint(fract((p.x - 0.08) / 0.21), 0.048, fw.x * 4.76);
+            vec3 reflection = mix(vec3(0.045, 0.061, 0.061), vec3(0.24, 0.33, 0.36), smoothstep(0.34, 0.68, p.y));
+            col = mix(col, reflection, lite * (1.0 - divider));
+          }
         } else if (m == 10 || m == 16) { // garage door panels
           float y = uv.y / 0.535;
           float fy = fract(y);

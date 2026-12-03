@@ -7,6 +7,8 @@ import { MUSEUM_PROPS, museumParlorWalls, museumSign } from './museum-gallery-vi
 import { FAST_LANE } from './venue-interiors.js';
 import { FAST_LANE_PROPS, fastLaneCeiling, fastLaneFloor, fastLaneMask } from './fast-lane-view.js';
 import { LIBRARY_PAINT, LIBRARY_PROPS, libraryBase, libraryCeiling, libraryFloor, libraryMillwork, librarySigns } from './youth-library-view.js';
+import { DALE_INTERIOR } from './dale-interior.js';
+import { daleDetails, daleDoor, daleFloor, daleProp, daleWall } from './dale-interior-view.js';
 import { SWATCHES } from './park-center.js';
 import { Mesher } from './vehicles-view.js';
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
@@ -1172,6 +1174,7 @@ export function buildInterior(layout) {
   const fastLane = layout.profile === FAST_LANE;
   const lanes = fastLane ? layout.props.filter(p => p.kind === 'bowling-lane') : [];
   const wallHeight = layout.wallHeight ?? WALL_H;
+  const dale = layout.profile === DALE_INTERIOR;
   const finish = Object.hasOwn(HOUSE_FINISHES, layout.houseForm) ? HOUSE_FINISHES[layout.houseForm] : null;
   const interiorWalls = finish?.walls ?? HOUSE_WALLS;
   const photographedVenue = venueFinish(layout);
@@ -1180,12 +1183,13 @@ export function buildInterior(layout) {
 
   // Base slab under everything, so the edges read as a cut-away model.
   if (library) libraryBase(m, library, hex(0x4a4744));
-  else m.box(W + 0.5, 0.2, D + 0.5, 0, layout.pool ? -2.05 : -0.1, 0, hex(0x4a4744));
+  else if (!dale) m.box(W + 0.5, 0.2, D + 0.5, 0, layout.pool ? -2.05 : -0.1, 0, hex(0x4a4744));
 
   // Floors.
   for (const [index, room] of (layout.rooms ?? []).entries()) {
     if (library) { libraryFloor(m, room, layout, hex); continue; }
     if (lanes.length && room.name === 'lanes') { fastLaneFloor(m, room, lanes[0], hex, panel); continue; }
+    if (dale) { daleFloor(m, room, hex, scale, panel); continue; }
     if (room.name === 'lap pool' && layout.pool) { poolDeck(m, room, layout.pool); continue; }
     const roomType = room.name?.startsWith('auditorium') ? 'auditorium' : room.name;
     const localFloor = clubhouse ? CLUBHOUSE_ROOMS[room.name]?.floor : photographedVenue?.floors[roomType];
@@ -1225,7 +1229,8 @@ export function buildInterior(layout) {
 
   // Walls (the layout already leaves the door gaps).
   for (const [index, coords] of (layout.walls ?? []).entries()) {
-    wall(m, ...coords, 0, wallHeight, library ? hex(LIBRARY_PAINT[layout.wallFinishes[index]]) : wallShade, top);
+    if (dale) daleWall(m, coords, layout.wallFinishes[index], hex, wall, top);
+    else wall(m, ...coords, 0, wallHeight, library ? hex(LIBRARY_PAINT[layout.wallFinishes[index]]) : wallShade, top);
   }
   if (museum) museumParlorWalls(m, layout, WALL_T, hex);
   if (clubhouse) clubhouseWallDetails(m, glow, layout, WALL_T, hex);
@@ -1245,8 +1250,9 @@ export function buildInterior(layout) {
     const bx = d.x + (tx * width) / 2, bz = d.z + (tz * width) / 2;
     wall(m, ax + tx * WALL_T / 2, az + tz * WALL_T / 2, bx - tx * WALL_T / 2, bz - tz * WALL_T / 2, height, wallHeight,
       library ? hex(LIBRARY_PAINT.white) : wallShade, top);
-    const target = d.exit && !library ? glow : m;
-    const shade = library ? hex(0x626c71) : d.exit ? glowShade : d.kind === 'white' ? WHITE : DARK_WOOD;
+    if (dale && daleDoor(m, d, hex)) continue;
+    const target = d.exit && !library && !dale ? glow : m;
+    const shade = library ? hex(0x626c71) : d.exit && !dale ? glowShade : d.kind === 'white' ? WHITE : DARK_WOOD;
     const rot = new THREE.Matrix4().makeRotationY(-h);
     const inner = width - WALL_T - 0.02;
     for (const s of [-1, 1]) {
@@ -1272,7 +1278,8 @@ export function buildInterior(layout) {
     const makeVenueProp = (library && LIBRARY_PROPS[pr.kind]) || (fastLane && FAST_LANE_PROPS[pr.kind]);
     const h = pr.h ?? 0.8;
     const variation = theme + n + hashString(pr.kind);
-    const modeled = clubhouse ? clubhouseProp(sub, pr, L, Dp, h, variation, hex)
+    const modeled = dale ? daleProp(sub, pr, L, Dp, h, hex, scale)
+      : clubhouse ? clubhouseProp(sub, pr, L, Dp, h, variation, hex)
       : photographedVenue && venueProp(sub, layout, pr, L, Dp, h, hex);
     if (!modeled) {
       if (makeExhibit) makeExhibit(sub, L, Dp, h, hex);
@@ -1286,6 +1293,7 @@ export function buildInterior(layout) {
   const group = new THREE.Group();
   group.name = 'interior';
   group.position.y = layout.levelY ?? 0;
+  if (dale) daleDetails(m, glow, group, layout, hex, scale);
   bakeLight(m, W, D);
   const lit = new THREE.Mesh(m.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
   lit.name = 'interior-lit';

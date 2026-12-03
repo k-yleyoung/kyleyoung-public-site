@@ -1,0 +1,469 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HEAT, POLICE, newHeat, report, heatStep, clearHeat, levelFor, timeToClearHeat, Police } from '../../public/golf/js/wanted.js';
+import { makeWorld } from './helpers.mjs';
+import { pointInPolygon } from '../../public/golf/js/world.js';
+import { newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { policeVehicleApi } from '../../public/golf/js/roam-combat.js';
+import { rect, seeded, fakeVehicles, ZONE } from './combat-helpers.mjs';
+import { distToPolyline } from './drive-helpers.mjs';
+
+// --- Heat ------------------------------------------------------------------------------------
+
+test('heat starts cold', () => {
+  assert.deepEqual(newHeat(), { value: 0, level: 0, quiet: 0 });
+});
+
+test('events add their documented amounts and map to levels', () => {
+  assert.deepEqual(Object.keys(HEAT.events).sort(), ['hitCar', 'hitPed', 'kill', 'register', 'robbery', 'shot', 'theft']);
+  assert.equal(report(newHeat(), 'robbery'), 18);
+  for (const [event, points] of Object.entries(HEAT.events)) {
+    const h = newHeat();
+    assert.equal(report(h, event), points, event);
+    assert.equal(h.value, points);
+  }
+  assert.ok(HEAT.events.shot < HEAT.events.hitCar && HEAT.events.hitCar < HEAT.events.theft);
+  assert.ok(HEAT.events.theft < HEAT.events.hitPed && HEAT.events.hitPed < HEAT.events.kill);
+  const register = newHeat();
+  report(register, 'register');
+  assert.equal(register.level, 2);
+  const h = newHeat();
+  assert.equal(report(h, 'nonsense'), 0);
+  assert.equal(h.value, 0);
+  report(h, 'shot');
+  assert.equal(h.level, 0);
+  report(h, 'shot');
+  report(h, 'shot');
+  assert.equal(h.level, 1);
+  report(h, 'kill');
+  assert.equal(h.level, 2);
+  report(h, 'kill');
+  assert.equal(h.level, 3);
+  for (let i = 0; i < 20; i++) report(h, 'kill');
+  assert.equal(h.value, HEAT.max);
+  assert.equal(h.level, 3);
+  assert.equal(levelFor(0), 0);
+  assert.equal(levelFor(HEAT.levels[0]), 1);
+  assert.equal(levelFor(HEAT.levels[1]), 2);
+  assert.equal(levelFor(HEAT.levels[2]), 3);
+});
+
+test('events by or against protected players, or inside safe zones, add nothing', () => {
+  const world = makeWorld({ zones: [ZONE] });
+  for (const event of Object.keys(HEAT.events)) {
+    const h = newHeat();
+    assert.equal(report(h, event, { protected: true }), 0);
+    assert.equal(report(h, event, { targetProtected: true }), 0);
+    assert.equal(report(h, event, { world, at: [80, 0] }), 0);
+    assert.equal(h.value, 0);
+    assert.ok(report(h, event, { world, at: [0, 0] }) > 0);
+  }
+});
+
+test('heat holds for a grace period, decays out of sight, and level 0 clears it', () => {
+  const h = newHeat();
+  report(h, 'kill');
+  report(h, 'kill');
+  assert.equal(h.level, 2);
+  const start = h.value;
+  for (let t = 0; t < HEAT.grace - 0.5; t += 0.1) heatStep(h, 0.1, { seen: false });
+  assert.equal(h.value, start);
+  // Seen: no decay, and the grace starts again.
+  for (let t = 0; t < 30; t += 0.1) heatStep(h, 0.1, { seen: true });
+  assert.equal(h.value, start);
+  for (let t = 0; t < HEAT.grace - 0.5; t += 0.1) heatStep(h, 0.1, { seen: false });
+  assert.equal(h.value, start);
+  // Out of sight long enough: falls through the levels to zero.
+  const levels = [];
+  for (let t = 0; t < 120; t += 0.1) {
+    heatStep(h, 0.1, { seen: false });
+    if (levels.at(-1) !== h.level) levels.push(h.level);
+  }
+  assert.deepEqual(levels, [2, 1, 0]);
+  assert.deepEqual(h, { value: 0, level: 0, quiet: h.quiet });
+});
+
+test('dropping to level 0 clears the leftover heat at once', () => {
+  const h = newHeat();
+  report(h, 'theft');
+  assert.equal(h.level, 1);
+  let cleared = false;
+  for (let t = 0; t < 60 && !cleared; t += 0.1) {
+    heatStep(h, 0.1, { seen: false });
+    if (h.level === 0) { assert.equal(h.value, 0); cleared = true; }
+  }
+  assert.ok(cleared);
+  clearHeat(report(h, 'kill') && h);
+  assert.deepEqual([h.value, h.level], [0, 0]);
+});
+
+test('small incidents survive intervening frames and can build into an alert', () => {
+  const heat = newHeat();
+  report(heat, 'shot');
+  for (let i = 0; i < 60; i++) heatStep(heat, 1 / 60);
+  assert.equal(heat.value, HEAT.events.shot);
+  assert.equal(heat.level, 0);
+  report(heat, 'shot');
+  assert.equal(heat.level, 1);
+  heatStep(heat, HEAT.grace + 0.1);
+  assert.equal(heat.level, 0);
+  assert.equal(heat.value, 0);
+
+  report(heat, 'shot');
+  heatStep(heat, HEAT.grace + 1);
+  assert.ok(heat.value > 0 && heat.value < HEAT.events.shot);
+  heatStep(heat, 3);
+  assert.equal(heat.value, 0);
+});
+
+test('heatStep tolerates a long frame', () => {
+  const h = newHeat();
+  report(h, 'kill');
+  heatStep(h, 1000, { seen: false });
+  assert.deepEqual([h.value, h.level], [0, 0]);
+});
+
+test('clearance time includes the current grace period and resets when police see the player', () => {
+  const heat = newHeat();
+  assert.equal(timeToClearHeat(heat), 0);
+  report(heat, 'register');
+  const initial = HEAT.grace + (HEAT.events.register - HEAT.levels[0]) / HEAT.decay;
+  assert.equal(timeToClearHeat(heat), initial);
+  heatStep(heat, 4);
+  assert.equal(timeToClearHeat(heat), initial - 4);
+  heatStep(heat, 1, { seen: true });
+  assert.equal(timeToClearHeat(heat), initial);
+  heatStep(heat, initial + 0.1);
+  assert.equal(timeToClearHeat(heat), 0);
+});
+
+// --- Police ----------------------------------------------------------------------------------
+
+/** A 5 x 5 grid of junctions 90 m apart with roads between neighbours. */
+function gridCourse() {
+  const G = [-180, -90, 0, 90, 180];
+  const junctions = [];
+  for (const z of G) for (const x of G) junctions.push([x, z]);
+  const roads = [];
+  const idx = (i, k) => k * 5 + i;
+  let id = 1;
+  for (let k = 0; k < 5; k++) for (let i = 0; i < 5; i++) {
+    const add = (j2) => {
+      const [ax, az] = junctions[idx(i, k)];
+      const [bx, bz] = junctions[j2];
+      const pts = [[ax, az], [(2 * ax + bx) / 3, (2 * az + bz) / 3], [(ax + 2 * bx) / 3, (az + 2 * bz) / 3], [bx, bz]];
+      roads.push({ id: id++, name: '', kind: 'residential', lanes: 2, width: 7, speed: 11, oneway: false, pts, a: idx(i, k), b: j2 });
+    };
+    if (i < 4) add(idx(i + 1, k));
+    if (k < 4) add(idx(i, k + 1));
+  }
+  return { roads, junctions };
+}
+
+const course = gridCourse();
+const roadDist = (x, z) => Math.min(...course.roads.map((r) => distToPolyline(x, z, r.pts)));
+const plainWorld = makeWorld({});
+
+function newPolice(world = plainWorld, seed = 7, extra = {}) {
+  return new Police(course, world, { rng: seeded(seed), vehicleApi: fakeVehicles, ...extra });
+}
+
+/** Run the police for `seconds`, calling `each(result, t)` after every step. */
+function run(police, suspects, seconds, each, ctx = {}, dt = 1 / 30) {
+  for (let t = 0; t < seconds; t += dt) {
+    const s = typeof suspects === 'function' ? suspects(t) : suspects;
+    const result = police.step(dt, { suspects: s, ...ctx });
+    if (each?.(result, t) === false) return t;
+  }
+  return seconds;
+}
+
+const suspect = (more = {}) => ({ id: 'p1', x: -87, z: -40, heading: 0, level: 1, protected: false, inVehicle: false, ...more });
+const stationaryVehicles = { ...fakeVehicles, vehicleStep() {} };
+
+test('the Police needs an injected vehicle API', () => {
+  assert.throws(() => new Police(course, plainWorld, { rng: seeded(1) }), TypeError);
+});
+
+test('no heat, no police', () => {
+  const police = newPolice();
+  run(police, [suspect({ level: 0 })], 5);
+  assert.equal(police.units.length, 0);
+});
+
+test('units are requested by level, with a global cap', () => {
+  for (const level of [1, 2, 3]) {
+    const police = newPolice();
+    run(police, [suspect({ level })], 6);
+    assert.equal(police.units.length, level, `level ${level}`);
+  }
+  const police = newPolice();
+  run(police, [suspect({ level: 3 }), suspect({ id: 'p2', x: 87, z: 40, level: 3 })], 10);
+  assert.equal(police.units.length, 5);
+});
+
+test('units spawn on a road 150 to 300 m away and behind the suspect when possible', () => {
+  let behind = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const police = newPolice(plainWorld, seed);
+    const s = suspect({ level: 3, heading: Math.PI / 2 }); // facing east
+    police.step(1 / 30, { suspects: [s] });
+    for (const u of police.units) {
+      const v = u.vehicle;
+      const d = Math.hypot(v.x - s.x, v.z - s.z);
+      assert.ok(d >= 150 && d <= 300, `spawned ${d.toFixed(1)} m away`);
+      assert.ok(roadDist(v.x, v.z) < 0.5, 'on a road');
+      assert.equal(v.kind, 'police');
+      total++;
+      if (v.x < s.x) behind++;
+    }
+  }
+  assert.ok(total > 0);
+  assert.ok(behind / total > 0.8, `${behind} of ${total} behind`);
+});
+
+test('a unit drives the roads to a suspect on foot, leaves the road near them and arrests them', () => {
+  const police = newPolice();
+  const s = suspect();
+  let arrestAt = null;
+  let closest = Infinity;
+  let offRoadFar = 0;
+  let sirenSeen = false;
+  run(police, [s], 120, (r, t) => {
+    for (const u of police.units) {
+      const v = u.vehicle;
+      const d = Math.hypot(v.x - s.x, v.z - s.z);
+      closest = Math.min(closest, d);
+      if (d > 45 && roadDist(v.x, v.z) > 4.5) offRoadFar++;
+    }
+    if (r.sirens.length) sirenSeen = true;
+    if (r.arrests.length) { assert.deepEqual(r.arrests, ['p1']); arrestAt = t; return false; }
+    return true;
+  });
+  assert.ok(sirenSeen);
+  assert.equal(offRoadFar, 0, 'cut across country while far away');
+  assert.ok(closest < 6, `closest ${closest.toFixed(1)}`);
+  assert.ok(arrestAt != null && arrestAt < 90, `arrest at ${arrestAt}`);
+});
+
+test('no arrest of a suspect who keeps moving on foot or in a vehicle', () => {
+  for (const variant of ['moving', 'vehicle']) {
+    const police = newPolice();
+    let arrests = 0;
+    run(police, (t) => [variant === 'moving'
+      ? suspect({ x: -87, z: -40 + 3 * Math.sin(t), heading: 0 })
+      : suspect({ inVehicle: true, speed: 8 })], 90, (r) => { arrests += r.arrests.length; });
+    assert.equal(arrests, 0, variant);
+  }
+});
+
+test('host capture needs sustained contact, including when a driver stops', () => {
+  const police = newPolice(plainWorld, 7, { vehicleApi: stationaryVehicles });
+  const s = suspect({ inVehicle: true, speed: 0, grounded: true });
+  police.applySnapshot([['police-1', -90, 90, 0, 0, 0, 'p1', 100]]);
+  assert.deepEqual(police.step(5, { suspects: [s] }).arrests, []);
+  police.applySnapshot([['police-1', -87, -36, 0, 0, 0, 'p1', 100]]);
+  assert.deepEqual(police.step(1.5, { suspects: [s] }).arrests, []);
+  assert.deepEqual(police.step(0.5, { suspects: [{ ...s, grounded: false }] }).arrests, []);
+  assert.deepEqual(police.step(1.5, { suspects: [s] }).arrests, []);
+  assert.deepEqual(police.step(0.5, { suspects: [s] }).arrests, ['p1']);
+});
+
+test('a wrecked cruiser frees a pursuit slot and cannot see, arrest or sound a siren', () => {
+  const police = newPolice(plainWorld, 7, { max: 1, vehicleApi: stationaryVehicles });
+  police.applySnapshot([['police-1', -87, -36, 0, 8, 0, 'p1', 0]]);
+  assert.equal(police.units[0].siren, false);
+  assert.equal(police.units[0].vehicle.speed, 0);
+  const result = police.step(3, { suspects: [suspect()] });
+  const [mobile, wreck] = police.units;
+  assert.equal(wreck.id, 'police-1');
+  assert.equal(wreck.vehicle.health, 0);
+  assert.ok(mobile && mobile.id !== wreck.id);
+  assert.deepEqual(result.seen, []);
+  assert.deepEqual(result.arrests, []);
+  assert.ok(!result.sirens.includes(wreck.id));
+  police.step(POLICE.wreckTime, { suspects: [suspect()] });
+  assert.deepEqual(police.units.map((u) => u.id), [mobile.id]);
+});
+
+test('police never chase a protected suspect, and units already chasing give up', () => {
+  const police = newPolice();
+  run(police, [suspect({ level: 3, protected: true })], 10);
+  assert.equal(police.units.length, 0);
+  run(police, [suspect({ level: 3 })], 10);
+  assert.equal(police.units.length, 3);
+  let arrests = 0;
+  run(police, [suspect({ level: 3, protected: true })], 60, (r) => {
+    arrests += r.arrests.length;
+    assert.deepEqual(r.sirens, []);
+  });
+  assert.equal(arrests, 0);
+  for (const u of police.units) assert.equal(u.state, 'leave');
+});
+
+test('units give up when heat reaches 0 and are removed 250 m from every player', () => {
+  const police = newPolice();
+  const s = suspect({ x: -170, z: -170, level: 2 });
+  run(police, [s], 40);
+  assert.equal(police.units.length, 2);
+  let gone = null;
+  run(police, [{ ...s, level: 0 }], 240, (r, t) => {
+    assert.deepEqual(r.sirens, []);
+    for (const u of police.units) assert.equal(u.state, 'leave');
+    if (police.units.length === 0) { gone = t; return false; }
+    return true;
+  });
+  assert.ok(gone != null, 'units never left');
+});
+
+test('units hold at the edge of a safe zone and never drive into it', () => {
+  const zone = { kind: 'church', name: 'Test Church', poly: rect(-130, -75, -50, -5) };
+  const world = makeWorld({ zones: [zone] });
+  const police = newPolice(world);
+  const s = suspect({ level: 3 }); // (-87, -40) is inside the zone
+  let waitingNearEdge = 0;
+  run(police, [s], 120, (r) => {
+    assert.deepEqual(r.arrests, []);
+    for (const u of police.units) {
+      const v = u.vehicle;
+      assert.ok(!pointInPolygon(v.x, v.z, zone.poly), `unit inside the zone at ${v.x.toFixed(1)},${v.z.toFixed(1)}`);
+      if (r.sirens.includes(u.id)) assert.notEqual(u.state, 'hold');
+    }
+  });
+  for (const u of police.units) {
+    const v = u.vehicle;
+    const edge = Math.min(Math.abs(v.x + 130), Math.abs(v.x + 50), Math.abs(v.z + 75), Math.abs(v.z + 5));
+    if (v.speed < 0.5 && edge < 25) waitingNearEdge++;
+  }
+  assert.equal(police.units.length, 3);
+  assert.ok(waitingNearEdge >= 2, `${waitingNearEdge} waiting near the edge`);
+});
+
+test('a unit brakes for a pedestrian on the road instead of running them down', () => {
+  const police = newPolice();
+  // A unit heading north up the x = -90 road from z = 160 toward a suspect far up the road.
+  police.applySnapshot([['police-1', -90, 160, 0, 15, 0, 'p1', 100]]);
+  const ped = { id: 'ped', x: -90, z: 110, r: 0.35 };
+  let closest = Infinity;
+  run(police, [suspect({ x: -87, z: -170, level: 1 })], 12, () => {
+    const v = police.units[0].vehicle;
+    closest = Math.min(closest, Math.hypot(v.x - ped.x, v.z - ped.z));
+  }, { bodies: [ped] });
+  assert.ok(closest > 2.5, `came within ${closest.toFixed(2)} m`);
+});
+
+test('snapshot and applySnapshot round-trip as plain arrays', () => {
+  const police = newPolice();
+  run(police, [suspect({ level: 3 })], 8);
+  const snap = police.snapshot();
+  assert.ok(Array.isArray(snap) && snap.every(Array.isArray));
+  assert.deepEqual(JSON.parse(JSON.stringify(snap)), snap);
+  const copy = newPolice(plainWorld, 99);
+  copy.applySnapshot(snap);
+  assert.deepEqual(copy.snapshot(), snap);
+  assert.equal(copy.units.length, 3);
+  // Garbage entries are dropped, never thrown on.
+  copy.applySnapshot([null, [1, 2], ['x', NaN, 0, 0, 0, 0, null, 100], ...snap]);
+  assert.equal(copy.units.length, 3);
+  // New units after a restore get fresh ids.
+  run(copy, [suspect({ level: 3 }), suspect({ id: 'p2', x: 87, z: 40, level: 2 })], 6);
+  assert.equal(new Set(copy.units.map((u) => u.id)).size, copy.units.length);
+});
+
+test('the police are deterministic for a given rng', () => {
+  const a = newPolice(plainWorld, 5);
+  const b = newPolice(plainWorld, 5);
+  run(a, [suspect({ level: 3 })], 20);
+  run(b, [suspect({ level: 3 })], 20);
+  assert.deepEqual(a.snapshot(), b.snapshot());
+});
+
+test('step reports which suspects a unit can see within 120 m', () => {
+  const police = newPolice();
+  police.applySnapshot([['police-1', -90, 0, 0, 0, 0, 'p1', 100]]);
+  const r = police.step(1 / 30, { suspects: [suspect({ x: -87, z: -40 })] });
+  assert.deepEqual(r.seen, ['p1']);
+  const far = police.step(1 / 30, { suspects: [suspect({ x: 170, z: 170 })] });
+  assert.deepEqual(far.seen, []);
+});
+
+test('units hold at the last observed location when contact drops and resume when it returns', () => {
+  const police = newPolice(plainWorld, 7, { vehicleApi: stationaryVehicles });
+  police.applySnapshot([['police-1', -90, 0, 0, 0, 0, 'p1', 100]]);
+  const seen = suspect({ x: -90, z: -35 });
+  assert.deepEqual(police.step(0.1, { suspects: [seen] }).seen, ['p1']);
+  const unit = police.units[0];
+  const lastStop = unit.path.at(-1);
+  assert.deepEqual(police.step(0.1, { suspects: [{ ...seen, x: 170, z: 170 }] }).seen, []);
+  assert.equal(unit.state, 'hold');
+  assert.equal(unit.siren, false);
+  assert.deepEqual(unit.path.at(-1), lastStop);
+  assert.deepEqual(police.step(0.1, { suspects: [{ ...seen, z: -25 }] }).seen, ['p1']);
+  assert.equal(unit.state, 'chase');
+  assert.notDeepEqual(unit.path.at(-1), lastStop);
+});
+
+test('two cruisers sweep different streets after losing sight and resume pursuit on contact', () => {
+  const world = makeWorld({ zones: [{ ...ZONE, poly: rect(-96, -133, -84, -100) }] });
+  const police = newPolice(world, 7, { vehicleApi: policeVehicleApi({ newVehicle, vehicleStep }) });
+  const initial = [['police-1', -90, -40, 0, 0, 0, 'p1', 100],
+    ['police-2', -90, -17, Math.PI, 0, 0, 'p1', 100]];
+  police.applySnapshot(initial);
+  const observed = suspect({ x: -90, z: -29, inVehicle: true, speed: 6, level: 2 });
+  assert.deepEqual(police.step(1 / 30, { suspects: [observed] }).seen, ['p1']);
+  const hidden = { ...observed, x: 140, z: 140, indoors: true };
+  const first = police.step(1 / 30, { suspects: [hidden] });
+  assert.deepEqual(first.sirens, []);
+  const goals = police.units.map(u => u.path.at(-1));
+  assert.ok(Math.hypot(goals[0][0] - goals[1][0], goals[0][1] - goals[1][1]) >= 25);
+  run(police, [hidden], 11, result => {
+    assert.deepEqual(result.seen, []);
+    assert.deepEqual(result.arrests, []);
+    assert.ok(police.units.every(u => u.state === 'hold' && !u.siren && !world.safeZoneAt(u.vehicle.x, u.vehicle.z)));
+  });
+  for (const [i, { vehicle }] of police.units.entries()) {
+    assert.ok(Math.hypot(vehicle.x - initial[i][1], vehicle.z - initial[i][2]) > 40);
+  }
+  assert.ok(police.units.some((u, i) => u.path.at(-1)[0] !== goals[i][0] || u.path.at(-1)[1] !== goals[i][1]));
+  const snapshot = police.snapshot();
+  const replica = newPolice(world);
+  replica.applySnapshot(snapshot);
+  assert.deepEqual(replica.snapshot(), snapshot);
+
+  const visibleAgain = { ...observed, x: -90, z: 8 };
+  const contact = police.step(1 / 30, { suspects: [visibleAgain] });
+  assert.deepEqual(contact.seen, ['p1']);
+  assert.ok(contact.sirens.length > 0);
+});
+
+test('the search depends on the last observed point and a fresh report restarts the approach', () => {
+  const initial = [['police-1', -90, -40, 0, 0, 0, 'p1', 100]];
+  const observed = suspect({ x: -90, z: -29, inVehicle: true, speed: 6 });
+  const fixtures = [newPolice(), newPolice()];
+  for (const police of fixtures) {
+    police.applySnapshot(initial);
+    police.step(1 / 30, { suspects: [observed] });
+  }
+  run(fixtures[0], [{ ...observed, x: 145, z: 145, indoors: true, heading: 0 }], 8);
+  run(fixtures[1], [{ ...observed, x: 145, z: -145, indoors: true, heading: Math.PI }], 8);
+  assert.deepEqual(fixtures[0].snapshot(), fixtures[1].snapshot());
+  assert.deepEqual(fixtures[0].units[0].path, fixtures[1].units[0].path);
+  const [police] = fixtures;
+  const oldGoal = police.units[0].path.at(-1);
+  police.noteIncident('p1', [0, 60]);
+  police.step(1 / 30, { suspects: [{ ...observed, x: 145, z: 145, indoors: true }] });
+  const [x, z] = police.units[0].path.at(-1);
+  assert.notDeepEqual([x, z], oldGoal);
+  assert.ok(Math.hypot(x, z - 60) <= POLICE.stopFrom + 0.1);
+});
+
+test('an indoor incident dispatches toward the report point without sight or capture', () => {
+  const police = newPolice(plainWorld, 7, { vehicleApi: stationaryVehicles });
+  police.applySnapshot([['police-1', -90, 0, 0, 0, 0, 'p1', 100]]);
+  police.noteIncident('p1', [-90, -18]);
+  const r = police.step(4, { suspects: [suspect({ x: -90, z: -4, indoors: true })] });
+  assert.deepEqual(r.seen, []);
+  assert.deepEqual(r.arrests, []);
+  assert.equal(police.units[0].path.at(-1)[1], -14);
+});

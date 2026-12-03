@@ -8,6 +8,9 @@ import { MAT } from './houses.js';
 const COLORS = Object.fromEntries(Object.entries({
   concrete: 0xbdb7aa, asphalt: 0x6d6c65, gravel: 0xa49a84, paved: 0xa9a498,
 }).map(([material, color]) => [material, new THREE.Color(color).toArray()]));
+const HERRINGBONE_CLAY = new THREE.Color(0xad9e8b).toArray();
+const HERRINGBONE_CHARCOAL = new THREE.Color(0x686964).toArray();
+const PAVER_JOINT = new THREE.Color(0x686054).toArray();
 const SURFACE_LIFT = 0.038;
 const BRICK_EDGE_WIDTH = 0.17;
 const BRICK_EDGE = new THREE.Color(0x9c6457).toArray();
@@ -91,6 +94,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
       const stations = pavementStations(spec, minWidth);
       if (stations.length < 2) continue;
       const joints = type === 'driveway' && spec.material === 'concrete' ? spec.joints : null;
+      const herringbone = type === 'entry-walk' && spec.material === 'paved' && spec.finish === 'herringbone'
+        ? { length: stations.at(-1).along, inlay: spec.inlay } : null;
       for (let i = 1; i < stations.length; i++) {
         const a = stations[i - 1];
         const b = stations[i];
@@ -107,7 +112,7 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
             entrances.push({ x: b.x, z: b.z, radius: b.width / 2 + 0.10, dx: -b.nz, dz: b.nx });
           }
         }
-        surfaces.push([key, { type, a, b, material: spec.material, brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}) }]);
+        surfaces.push([key, { type, a, b, material: spec.material, brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
       }
     }
   }
@@ -131,8 +136,94 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
   }
 }
 
-export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints }) {
+function clipPavers(points, axis, limit, sign) {
+  const result = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], q = points[(i + 1) % points.length];
+    const lo = sign * (p[axis] - limit), hi = sign * (q[axis] - limit);
+    if (lo >= 0) result.push(p);
+    if ((lo >= 0) !== (hi >= 0)) {
+      const t = lo / (lo - hi);
+      result.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t)]);
+    }
+  }
+  return result;
+}
+
+function herringboneWalk(buf, a, b, atHeight, { length, inlay }) {
+  const half = Math.min(a.width, b.width) / 2;
+  const border = Math.min(0.184, half * 0.4, length * 0.18);
+  const short = 0.103, gap = 0.003;
+  const rectangle = (left, right, start, end) => [[left, start], [right, start], [right, end], [left, end]];
+  const depth = b.along - a.along;
+  const point = ([x, step]) => {
+    const from = offset(a, x / (2 * half)), to = offset(b, x / (2 * half));
+    const t = (step - a.along) / depth;
+    return [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
+  };
+  const lay = (ring, colour, lift = SURFACE_LIFT + 0.009) => {
+    if (ring.length >= 3) buf.face(ring.map(p => atHeight(point(p), lift)), colour, MAT.WALK_SLAB, ring);
+  };
+  const tint = (colour, i, j) => {
+    const shift = ((Math.imul(i + 311, 25387) ^ Math.imul(j + 719, 92717)) >>> 0) % 29;
+    return colour.map(channel => channel * (0.88 + shift * 0.009));
+  };
+  const paves = Array.isArray(inlay?.segments) ? inlay.segments.filter(segment =>
+    Array.isArray(segment) && segment.length === 2 && segment.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) : [];
+  const stroke = Number.isFinite(inlay?.width) ? Math.max(0.01, inlay.width / 2) : 0.15;
+  const inStroke = ([x, y]) => paves.some(([[ax, ay], [bx, by]]) => {
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy) <= stroke;
+  });
+  // The joints share the same ground surface as the path.
+  lay(rectangle(-half, half, a.along, b.along), PAVER_JOINT, SURFACE_LIFT);
+  const lower = Math.max(border, a.along), upper = Math.min(length - border, b.along);
+  const edge = half - border;
+  if (upper > lower) {
+    const rotate = ([x, z]) => [(x + z) * Math.SQRT1_2, (z - x) * Math.SQRT1_2];
+    const unrotate = ([x, z]) => [(x - z) * Math.SQRT1_2, (x + z) * Math.SQRT1_2];
+    const corners = rectangle(-edge, edge, lower, upper).map(rotate);
+    const range = axis => [Math.floor(Math.min(...corners.map(p => p[axis])) / short) - 1,
+      Math.ceil(Math.max(...corners.map(p => p[axis])) / short)];
+    const [x0, x1] = range(0), [z0, z1] = range(1);
+    for (let i = x0; i < x1; i++) for (let j = z0; j < z1; j++) {
+      // Two perpendicular bricks repeat across each four-unit diagonal band.
+      const band = ((i - j) % 4 + 4) % 4;
+      if (band !== 0 && band !== 3) continue;
+      const wide = band === 0 ? 2 : 1, long = band === 3 ? 2 : 1;
+      let ring = rectangle(i * short + gap, (i + wide) * short - gap, j * short + gap, (j + long) * short - gap).map(unrotate);
+      for (const [axis, limit, sign] of [[0, -edge, 1], [0, edge, -1], [1, lower, 1], [1, upper, -1]]) {
+        ring = clipPavers(ring, axis, limit, sign);
+      }
+      const center = unrotate([(i + wide / 2) * short, (j + long / 2) * short]);
+      lay(ring, tint(inStroke(center) ? HERRINGBONE_CHARCOAL : HERRINGBONE_CLAY, i, j));
+    }
+    for (let n = Math.floor(lower / short); n * short < upper; n++) {
+      const start = Math.max(lower, n * short + gap), end = Math.min(upper, (n + 1) * short - gap);
+      if (start >= end) continue;
+      lay(rectangle(-half + gap, -edge - gap, start, end), tint(HERRINGBONE_CHARCOAL, n, 1));
+      lay(rectangle(edge + gap, half - gap, start, end), tint(HERRINGBONE_CHARCOAL, n, 3));
+    }
+  }
+  // A straight charcoal course closes each end of the walk.
+  for (const [start, end] of [[a.along, Math.min(b.along, border - gap)],
+    [Math.max(a.along, length - border + gap), b.along]]) {
+    if (end <= start) continue;
+    const columns = Math.ceil(2 * half / short), pitch = (2 * half) / columns;
+    for (let i = 0; i < columns; i++) {
+      const left = -half + i * pitch;
+      lay(rectangle(left + gap, left + pitch - gap, start, end), tint(HERRINGBONE_CHARCOAL, i, Math.round(start)));
+    }
+  }
+}
+
+export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone }) {
   const atHeight = ([x, z], lift = SURFACE_LIFT) => [x, world.heightAt(x, z) + lift, z];
+  if (herringbone) {
+    herringboneWalk(buf, a, b, atHeight, herringbone);
+    return;
+  }
   const color = COLORS[material];
   const finish = material === 'concrete' ? (type === 'entry-walk' ? MAT.WALK_SLAB : MAT.DRIVE_SLAB)
     : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.PAVED;

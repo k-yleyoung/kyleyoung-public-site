@@ -7,6 +7,7 @@
 import { AVATAR } from './avatar.js';
 import { GRAND_RIVER_GALLERIES, isGrandRiverMuseum } from './museum-campus.js';
 import { BOWLING_DECK_LENGTH, FAST_LANE, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
+import { DALE_INTERIOR, daleLayout, stairFloor, stairRails } from './dale-interior.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -902,11 +903,14 @@ export function poolWater(pool, x, z) {
 export function interiorEnv(layout) {
   const [W, D] = layout.size;
   const half = INTERIOR.wall / 2;
+  const dale = layout.profile === DALE_INTERIOR;
+  const rooms = dale ? layout.rooms.filter(room => room.name !== 'stair') : null;
   const shutDoors = (layout.doors ?? []).filter((d) => d.kind === 'garage' || d.kind === 'entry')
     .map(({ x, z, width }) => [x - width / 2, z, x + width / 2, z]);
   const segments = [
     ...layout.walls.map(w => blockSegment(w, half)),
     ...shutDoors.map(w => blockSegment(w, half)),
+    ...stairRails(layout).map(w => blockSegment(w, 0.035)),
   ];
   const inBounds = (x, z) => {
     if (!finite(x, z) || Math.abs(x) > W / 2 || Math.abs(z) > D / 2) return false;
@@ -914,12 +918,17 @@ export function interiorEnv(layout) {
       const { left, front, back, run, rise } = layout.library;
       return z <= back && (x - left) / run + (z - front) / rise >= 1 - 1e-6;
     }
+    if (rooms) {
+      const s = layout.stair;
+      if (Math.abs(x - s.x) <= s.w / 2 && z >= s.bottom - 0.2 && z <= s.top + 0.2) return true;
+      return rooms.some(room => Math.abs(x - room.x) <= room.w / 2 + 1e-6 && Math.abs(z - room.z) <= room.d / 2 + 1e-6);
+    }
     return true;
   };
   return {
     floorAt(x, z) {
       const water = poolWater(layout.pool, x, z);
-      return water ? water.level - water.depth : 0;
+      return water ? water.level - water.depth : stairFloor(layout, x, z);
     },
     waterAt: (x, z) => poolWater(layout.pool, x, z),
     inBounds,
@@ -1014,6 +1023,7 @@ function interiorKind(building) {
  * @returns {object} layout
  */
 export function layoutFor(building, seed, floor = 0) {
+  if (building.fit?.interiorProfile === DALE_INTERIOR) return daleLayout(building, floor);
   const f = orientedBox(building.poly);
   if (building.id === YOUTH_LIBRARY_ID && building.venue === YOUTH_LIBRARY && validDoor(building.door)
     && f.D >= 29 && f.L >= 32) return youthLibraryLayout(building, f, INTERIOR.entryInset);

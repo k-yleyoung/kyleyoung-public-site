@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from './driveways.js';
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
+import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
 import { CIVIC_MAP } from './civic-data.js';
@@ -22,6 +23,7 @@ const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_li
 const _c = new THREE.Color();
 const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 const C = {
+  mulch: lin('#66513f'), gardenStone: lin('#a99b83'),
   kerb: lin('#c9c5bb'), walk: lin('#b9b5ad'), post: lin('#6b6b6b'), mailbox: lin('#2a2c2e'), wood: lin('#6b5440'), wire: lin('#1e1e1e'),
   driveway: lin('#b4afa3'), apron: lin('#c4bfb3'), sidewalk: lin('#c0bcb2'),
   parkingPaint: lin('#dfdacd'),
@@ -508,6 +510,18 @@ export function planStreets(world, keyOf) {
   for (const { at: [x, z], face, lines } of course.roadGuides ?? []) add({ type: 'route-guide', x, z, face, lines });
   planRailDistrict(world, add);
   planMeasuredDriveways(world, keyOf, items, curbCuts);
+  // Model the cover and border of each surveyed planting bed.
+  for (const building of course.buildings ?? []) {
+    for (const bed of Array.isArray(building.fit?.gardenBeds) ? building.fit.gardenBeds : []) {
+      const poly = bed?.poly;
+      if (!['mulch', 'stone'].includes(bed?.cover) || !Array.isArray(poly) || poly.length < 3 ||
+          poly.length > 24 || !poly.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) continue;
+      const [x, z] = poly.reduce(([x, z], [a, b]) => [x + a / poly.length, z + b / poly.length], [0, 0]);
+      add({ type: 'garden-bed', x, z, poly, cover: bed.cover, edge: bed.edge, edgeHeight: bed.edgeHeight, edgeWidth: bed.edgeWidth });
+    }
+  }
+
+  planSurveyedYards(course.buildings, add);
   return items;
 }
 
@@ -592,6 +606,61 @@ function buildSidewalk(buf, world, item) {
   face(pieces[1], halfWidth, 0, item.width, halfLength);
   face(pieces[2], halfWidth, halfLength, item.width, item.length);
   face(pieces[3], 0, halfLength, halfWidth, item.length);
+}
+
+function buildGardenBed(buf, ground, { poly, cover, edge, edgeHeight, edgeWidth }) {
+  const contour = poly.map(([x, z]) => new THREE.Vector2(x, z));
+  const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+  const xs = contour.map(p => p.x);
+  const zs = contour.map(p => p.y);
+  const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+  const subdivisions = extent > 7 ? 3 : extent > 3 ? 2 : 1;
+  const stone = cover === 'stone';
+  const colour = stone ? C.gardenStone : C.mulch;
+  const material = stone ? MAT.GRAVEL : MAT.PAVED;
+  const measuredRim = edge === 'stone' && Number.isFinite(edgeHeight);
+  const rimY = measuredRim
+    ? poly.reduce((sum, [x, z]) => sum + ground(x, z), 0) / poly.length + THREE.MathUtils.clamp(edgeHeight, 0.11, 0.55)
+    : null;
+  const top = ([x, z]) => [x, Math.max(ground(x, z) + 0.039, rimY == null ? -Infinity : rimY - 0.075), z];
+  const midpoint = ([x, z], [u, v]) => [(x + u) / 2, (z + v) / 2];
+  const triangle = (a, b, c, depth) => {
+    if (!depth) {
+      const points = [a, c, b];
+      buf.face(points.map(top), colour, material, points);
+      return;
+    }
+    const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+    triangle(a, ab, ca, depth - 1);
+    triangle(ab, b, bc, depth - 1);
+    triangle(ca, bc, c, depth - 1);
+    triangle(ab, bc, ca, depth - 1);
+  };
+  for (const [a, b, c] of faces) triangle(contour[a].toArray(), contour[b].toArray(), contour[c].toArray(), subdivisions);
+  if (edge === 'stone') {
+    const border = lin('#9c937f');
+    const width = Number.isFinite(edgeWidth) ? THREE.MathUtils.clamp(edgeWidth, 0.12, 0.4) : 0.16;
+    for (let i = 0; i < poly.length; i++) {
+      const [x0, z0] = poly[i];
+      const [x1, z1] = poly[(i + 1) % poly.length];
+      const x = (x0 + x1) / 2;
+      const z = (z0 + z1) / 2;
+      const length = Math.hypot(x1 - x0, z1 - z0);
+      if (length < 0.06) continue;
+      const heading = Math.atan2(x1 - x0, z0 - z1);
+      const tint = border.map(channel => channel * (i % 2 === 0 ? 0.94 : 1.06));
+      const base = ground(x, z) - 0.025;
+      const height = rimY == null ? 0.13 : Math.max(0.11, rimY - base);
+      if (measuredRim && height >= 0.27) {
+        const course = height * 0.55;
+        box(buf, x, base, z, width, course, length + 0.05, heading, tint, MAT.STONE);
+        box(buf, x, base + course, z, width * 0.90, height - course, length + 0.035, heading,
+          tint.map(channel => channel * 1.07), MAT.STONE);
+      } else {
+        box(buf, x, base, z, width, height, length + 0.05, heading, tint, MAT.STONE);
+      }
+    }
+  }
 }
 
 /** Build one tile's street furniture into `buf`; returns sign boards for the sign atlas. */
@@ -703,6 +772,10 @@ export function buildStreetItems(buf, world, items) {
       }
     } else if (it.type === 'driveway' || it.type === 'entry-walk') {
       buildDrivewaySurface(buf, world, it);
+    } else if (it.type === 'garden-bed') {
+      buildGardenBed(buf, h, it);
+    } else if (it.type === 'surveyed-yard') {
+      buildSurveyedYardItem(buf, it.feature, h, MAT, lin, box);
     } else if (it.type === 'mailbox') {
       const y = h(it.x, it.z);
       box(buf, it.x, y - 0.1, it.z, 0.09, 1.12, 0.09, it.heading, C.wood, MAT.WOOD, { top: false });

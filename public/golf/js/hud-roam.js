@@ -100,9 +100,10 @@ export class RoamHud {
     this.pips = [0, 1, 2].map(() => h('span', { class: 'rh-pip' }));
     this.heatMeter = h('div', { class: 'rh-heat-pips', role: 'meter', 'aria-label': 'Heat', 'aria-valuemin': 0, 'aria-valuemax': 3 }, ...this.pips);
     this.heatStatus = h('span', { class: 'rh-heat-status', role: 'status' });
+    this.heatTimer = h('span', { class: 'rh-heat-timer', hidden: true });
     this.arrestFill = h('span');
     this.arrestMeter = h('div', { class: 'rh-arrest', hidden: true, role: 'meter', 'aria-label': 'Arrest progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.arrestFill);
-    this.heat = h('div', { class: 'rh-heat', hidden: true }, this.heatStatus, this.heatMeter, this.arrestMeter);
+    this.heat = h('div', { class: 'rh-heat', hidden: true }, this.heatStatus, this.heatMeter, this.heatTimer, this.arrestMeter);
     this.cashValue = h('strong');
     this.cash = h('div', { class: 'rh-cash', 'aria-live': 'polite' }, h('span', { text: 'Cash' }), this.cashValue);
     this.combatBox = h('div', { class: 'rh-combat' }, this.cash, this.weapon, this.heat);
@@ -220,14 +221,19 @@ export class RoamHud {
     if (kill) m.classList.add('kill');
   }
 
-  /** Three heat levels plus the phase and current arrest progress. */
-  setHeat(level, seen, phase, arrestProgress = 0) {
+  /** Three heat levels, clearance time while searching, and arrest progress. */
+  setHeat(level, seen, phase, arrestProgress = 0, clearIn = 0) {
     this.heat.hidden = !(level > 0);
     this.heatMeter.setAttribute('aria-valuenow', level);
     this.pips.forEach((p, i) => p.classList.toggle('on', i < level));
     this.heat.classList.toggle('seen', !!seen && level > 0);
     const label = level ? POLICE_STATUS[phase] ?? '' : '';
     if (this.heatStatus.textContent !== label) this.heatStatus.textContent = label;
+    const countdown = level > 0 && phase === 'search' && clearIn > 0 ? `Clear in ${Math.ceil(clearIn)}s` : '';
+    if (this.heatTimer.textContent !== countdown) {
+      this.heatTimer.textContent = countdown;
+      this.heatTimer.hidden = !countdown;
+    }
     const arrest = Math.round(arrestProgress * 100);
     this.arrestMeter.hidden = !(arrest > 0 && level > 0);
     this.arrestMeter.setAttribute('aria-valuenow', arrest);
@@ -414,6 +420,7 @@ function injectStyle() {
 .rh-weapon.holstered { opacity: .6; border-left-color: #8aa0b8; }
 .rh-heat { display: grid; gap: 6px; justify-items: end; padding: 7px 9px; border-radius: 6px; background: rgba(13, 15, 18, 0.86); border: 1px solid rgba(184, 214, 245, 0.26); }
 .rh-heat-status { font: 700 11px/1.2 var(--sans); color: #e1eef8; }
+.rh-heat-timer { color: #b6c8da; font: 600 11px/1.2 var(--sans); font-variant-numeric: tabular-nums; }
 .rh-heat-pips { display: flex; gap: 5px; }
 .rh-arrest { height: 3px; background: #3d3236; width: 100%; border-radius: 4px; overflow: hidden; }
 .rh-arrest span { display: block; height: 100%; background: #ff7580; }

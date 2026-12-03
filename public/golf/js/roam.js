@@ -12,8 +12,9 @@ import { VEHICLES, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep
 import { buildLanes, Traffic } from './traffic.js';
 import { buildWalkways, Peds } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
+import { stairLanding } from './dale-interior.js';
 import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage } from './combat.js';
-import { newHeat, report, heatStep, clearHeat, HEAT, Police, activePolice } from './wanted.js';
+import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import * as cmb from './roam-combat.js';
 import { People } from './people.js';
 import { GroundContacts } from './ground-contacts.js';
@@ -447,6 +448,7 @@ export class Roam {
 
   stepFoot(i, dt, env) {
     const a = this.avatar;
+    const wasZ = a.z;
     const move = moveFromInput({ forward: i.forward, strafe: i.strafe }, this.cam.yaw);
     if (env === this.env && !a.swimming) {
       // Moving cars already have their own contact rules. Parked vehicles are solid on foot.
@@ -460,6 +462,10 @@ export class Roam {
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
     avatarStep(a, { move, run: i.run, jump: i.jump }, env, dt);
+    if (this.inside?.layout.stair) {
+      const floor = stairLanding(this.inside.layout, wasZ, a.x, a.z);
+      if (floor !== this.inside.layout.floor) this.changeInteriorFloor(floor);
+    }
     const dmg = core.landingDamage(a);
     this.syncFromAvatar();
     if (dmg > 0) this.damage(dmg, 'fall');
@@ -1050,7 +1056,9 @@ export class Roam {
     const search = this.hadPoliceContact || this.systems.police.units.some((u) =>
       u.suspectId === this.playerId && u.state === 'hold' && activePolice(u));
     const phase = this.arrest.progress > 0 ? 'arrest' : this.seenByPolice ? 'pursuit' : search ? 'search' : 'dispatch';
-    this.hud.setHeat(this.heatState.level, this.seenByPolice, phase, this.arrest.progress);
+    const atIncident = this.heatIncidentInterior != null && this.inside?.b.id === this.heatIncidentInterior;
+    const clearIn = phase === 'search' && !atIncident ? timeToClearHeat(this.heatState) : 0;
+    this.hud.setHeat(this.heatState.level, this.seenByPolice, phase, this.arrest.progress, clearIn);
     this.hud.setFadeText(this.busted ? 'Busted' : 'Knocked out');
     this.touch?.setCombat({ show: !l.holstered && p.mode === 'foot', guns: guns && live, label: l.weapon === 'fist' ? 'Punch' : 'Fire', aiming: this.aiming });
   }
@@ -1605,6 +1613,16 @@ export class Roam {
     return exteriorAccess(b, this.env, (x, z) => this.vehicleAt(x, z, null)) ?? exit;
   }
 
+  changeInteriorFloor(floor) {
+    const inside = this.inside;
+    const layout = layoutFor(inside.b, (inside.b.id ?? 0) >>> 0, floor);
+    const group = buildInterior(layout);
+    this.interiorScene.remove(inside.group);
+    disposeInterior(inside.group);
+    this.interiorScene.add(group);
+    Object.assign(inside, { layout, group, env: interiorEnv(layout) });
+  }
+
   dropInterior(keepMode = false) {
     if (!this.inside) return;
     const exit = keepMode ? this.interiorExit() : null;
@@ -2113,7 +2131,10 @@ export class Roam {
       health: Math.round(p.health), protected: p.protected, vehicleId: p.vehicleId, local: p.mode === 'interior' ? p.local?.map((n) => +n.toFixed(2)) : undefined,
       vehicle: v ? { kind: v.kind, speed: +v.speed.toFixed(2), y: +v.y.toFixed(2), agl: +(v.y - this.world.heightAt(v.x, v.z)).toFixed(2), rotor: v.rotor, landed: v.landed, wrecked: v.wrecked, health: Math.round(v.health) } : null,
       target: this.target ? { kind: this.target.kind, id: this.target.id, prompt: this.target.prompt } : null,
-      interior: this.inside ? { building: this.inside.b.id, kind: this.inside.layout.kind, counter: this.inside.counter } : null,
+      interior: this.inside ? {
+        building: this.inside.b.id, kind: this.inside.layout.kind, counter: this.inside.counter,
+        ...(this.inside.layout.profile ? { floor: this.inside.layout.floor } : {}),
+      } : null,
       golf: this.game.active, paused: this.paused, overlay: this.hud.overlayOpen, swimming: this.avatar.swimming,
       traffic: this.systems.traffic.cars.length, peds: this.systems.peds.peds.length, wire: this.wire(),
       combat: this.combatState(),

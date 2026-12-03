@@ -1,4 +1,5 @@
 import { SURFACE } from './config.js';
+import { surveyedYardSolids } from './dale-yard.js';
 
 export const PARK_PAVILIONS = {
   kiwanisEast: 'Kiwanis East Pavilion',
@@ -73,7 +74,7 @@ export function parkShelter(building) {
 
 // Pedestrians and cars share the same picnic furniture and post footprints.
 export function collisionBuildings(buildings) {
-  return buildings.flatMap((b) => (b.pavilion ? b.pavilion.solids : b.kind === 'carport' ? [] : [b]));
+  return buildings.flatMap((b) => (b.pavilion ? b.pavilion.solids : b.kind === 'carport' ? [] : [b, ...surveyedYardSolids(b)]));
 }
 
 // Painted cells under the four open roofs used to block movement. Keep other buildings' pixels intact.
