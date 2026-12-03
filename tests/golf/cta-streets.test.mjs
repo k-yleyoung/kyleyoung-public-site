@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
 
 const { SURFACE } = await import('../../public/golf/js/config.js');
@@ -134,4 +135,29 @@ test('surveyed parking lines stay thirteen centimetres wide and follow grade bet
     assert.ok(Math.abs(y - world.heightAt(x, z) - 0.046) < 0.00002);
     assert.ok(Math.abs(Math.abs((x - 12) * 0.6 - (z - 14) * 0.8) - 0.067) < 0.00002);
   }
+});
+
+test('the Lower Fair inlet breaks only the west curb and the four returns taper into the driveways', async () => {
+  const { loadWorld } = await import('../../public/golf/js/world.js');
+  const data = new URL('../../public/golf/data2/', import.meta.url);
+  const world = await loadWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
+  const items = planStreets(world, (x, z) => x > -335 && x < -308 && z > 613 && z < 658 ? 'fair' : null).get('fair');
+  const returns = items.filter(item => item.type === 'kerb-return');
+  const inlet = items.filter(item => item.type === 'storm-inlet');
+  assert.equal(returns.filter(({ taper }) => taper[0] === 1).length, 4);
+  assert.equal(returns.filter(({ taper }) => taper[1] === 0).length, 4);
+  assert.equal(inlet.length, 1);
+  assert.ok(returns.every(({ taper }) => taper[0] > taper[1]));
+
+  const covers = (side, z) => items.some(item => item.type === 'kerb' && (item.sides ?? [-1, 1]).includes(side)
+    && (item.a[1] - z) * (item.b[1] - z) < 0);
+  assert.equal(covers(-1, 641.9), false);
+  assert.equal(covers(-1, 640.7), true);
+  assert.equal(covers(-1, 643.3), true);
+  assert.equal(covers(1, 641.9), true);
+
+  const mesh = new GeoBuffer();
+  buildStreetItems(mesh, world, [...returns, ...inlet]);
+  assert.ok(mesh.pos.every(Number.isFinite));
+  assert.ok(mesh.mat.includes(MAT.CONCRETE) && mesh.mat.includes(MAT.METAL));
 });

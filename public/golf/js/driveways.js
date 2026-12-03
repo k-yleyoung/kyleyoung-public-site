@@ -83,7 +83,7 @@ function mailboxBesideApron(item, entrances, world) {
   return null;
 }
 
-export function planMeasuredDriveways(world, keyOf, streetItems) {
+export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) {
   const entrances = [];
   const surfaces = [];
   for (const building of world.course.buildings ?? []) {
@@ -111,11 +111,12 @@ export function planMeasuredDriveways(world, keyOf, streetItems) {
       }
     }
   }
-  if (!surfaces.length) return;
+  if (!surfaces.length && !curbCuts.length) return;
+  const openings = entrances.concat(curbCuts);
   const relocated = [];
   for (const [key, items] of streetItems) {
     streetItems.set(key, items.flatMap(item => {
-      if (item.type === 'kerb') return curbSlices(item, entrances);
+      if (item.type === 'kerb') return curbSlices(item, openings);
       if (item.type !== 'mailbox') return [item];
       const mailbox = mailboxBesideApron(item, entrances, world);
       if (mailbox === item) return [item];

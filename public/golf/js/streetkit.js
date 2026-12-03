@@ -10,6 +10,8 @@ import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
+import { CIVIC_MAP } from './civic-data.js';
+import { hasChillicotheCivicMap } from './civic-geometry.js';
 
 const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
 const _c = new THREE.Color();
@@ -208,6 +210,28 @@ function planSidewalks(world, road, mode, add, surveyed = []) {
   }
 }
 
+function planSurveyedCurbs(course, add) {
+  if (!hasChillicotheCivicMap(course)) return [];
+  const { inlet, returns } = CIVIC_MAP.lowerFairFrontage;
+  const { x, z, width } = inlet;
+  add({ type: 'storm-inlet', ...inlet });
+
+  for (const { path, side } of returns) {
+    const normals = path.map((_, i) => {
+      const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+      const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return [(a[1] - b[1]) / span, (b[0] - a[0]) / span];
+    });
+    const taper = i => 1 - i / (path.length - 1);
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      add({ type: 'kerb-return', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, half: 0, sides: [side],
+        roll: true, normals: normals.slice(i - 1, i + 1), taper: [taper(i - 1), taper(i)] });
+    }
+  }
+  return [{ x, z, radius: width / 2, dx: -1, dz: 0 }];
+}
+
 function planSurveyedSidewalks(world, paths, add) {
   for (const { path, width } of paths) {
     if (!Array.isArray(path)) continue;
@@ -267,6 +291,7 @@ export function planStreets(world, keyOf) {
   const signalSet = new Set(course.signals ?? []);
   const aprons = new Map();
   const surveyedWalks = new Map();
+  const curbCuts = planSurveyedCurbs(course, add);
   for (const paving of course.frontagePavement ?? []) {
     const byRoad = paving.kind === 'driveway' ? aprons : surveyedWalks;
     if (!byRoad.has(paving.road)) byRoad.set(paving.road, []);
@@ -454,7 +479,7 @@ export function planStreets(world, keyOf) {
   for (const h of course.helipads ?? []) add({ type: 'helipad', x: h[0], z: h[1], heading: h[2] ?? 0 });
   for (const { at: [x, z], face, lines } of course.roadGuides ?? []) add({ type: 'route-guide', x, z, face, lines });
   planRailDistrict(world, add);
-  planMeasuredDriveways(world, keyOf, items);
+  planMeasuredDriveways(world, keyOf, items, curbCuts);
   return items;
 }
 
@@ -491,6 +516,23 @@ function disc(buf, x, y, z, r, n, col, heading = 0, facing = 'up', mat = MAT.PLA
     }
   }
   buf.face(pts, col, mat);
+}
+
+function buildStormInlet(buf, heightAt, { x, z, width, depth }) {
+  const pavement = heightAt(x, z) + .055;
+  const heading = Math.PI / 2;
+  // The slab and its round iron lid sit behind the opening in the street-facing curb.
+  box(buf, x - depth / 2, pavement + .075, z, width, .085, depth, heading, C.kerb, MAT.CONCRETE);
+  for (const side of [-1, 1]) {
+    box(buf, x - .13, pavement - .015, z + side * (width / 2 - .16), .32, .1, .26, heading, C.kerb, MAT.CONCRETE);
+  }
+  box(buf, x - .085, pavement, z, width - .62, .075, .045, heading, C.black, MAT.PLAIN);
+  const lid = x - depth * .57;
+  disc(buf, lid, pavement + .163, z, .32, 18, C.post, 0, 'up', MAT.METAL);
+  for (const offset of [-.16, -.08, 0, .08, .16]) {
+    const length = 2 * Math.sqrt(.25 ** 2 - offset ** 2);
+    box(buf, lid + offset, pavement + .165, z, .011, .003, length, 0, C.black, MAT.PLAIN);
+  }
 }
 
 function buildSidewalk(buf, world, item) {
@@ -572,25 +614,32 @@ export function buildStreetItems(buf, world, items) {
           buf.face(quad, C[it.kind], MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
         }
       });
-    } else if (it.type === 'kerb') {
+    } else if (it.type === 'storm-inlet') {
+      buildStormInlet(buf, h, it);
+    } else if (it.type === 'kerb' || it.type === 'kerb-return') {
       const [ax, az] = it.a;
       const [bx, bz] = it.b;
       const l = Math.hypot(bx - ax, bz - az) || 1;
       const nx = -(bz - az) / l;
       const nz = (bx - ax) / l;
+      const [normalA, normalB] = it.normals ?? [[nx, nz], [nx, nz]];
+      const [taperA, taperB] = it.taper ?? [1, 1];
       for (const side of it.sides ?? [-1, 1]) {
         const o0 = it.half * side;
-        const o1 = (it.half + (it.roll ? 0.45 : 0.18)) * side;
-        const p = (x, z, o) => [x + nx * o, z + nz * o];
-        const [a0x, a0z] = p(ax, az, o0);
-        const [b0x, b0z] = p(bx, bz, o0);
-        const [a1x, a1z] = p(ax, az, o1);
-        const [b1x, b1z] = p(bx, bz, o1);
+        const outer = taper => (it.half + (it.roll ? .15 + .3 * taper : .18)) * side;
+        const p = (x, z, [n0, n1], offset) => [x + n0 * offset, z + n1 * offset];
+        const [a0x, a0z] = p(ax, az, normalA, o0);
+        const [b0x, b0z] = p(bx, bz, normalB, o0);
+        const [a1x, a1z] = p(ax, az, normalA, outer(taperA));
+        const [b1x, b1z] = p(bx, bz, normalB, outer(taperB));
         const ya = h(a0x, a0z) + 0.06;
         const yb = h(b0x, b0z) + 0.06;
         const lift = it.roll ? 0.1 : 0.15;
         if (it.roll) {
-          buf.face([[a0x, ya, a0z], [b0x, yb, b0z], [b1x, yb + lift, b1z], [a1x, ya + lift, a1z]], C.kerb, MAT.CONCRETE, [[0, 0], [l, 0], [l, 0.4], [0, 0.4]]);
+          const face = [[a0x, ya, a0z], [b0x, yb, b0z], [b1x, yb + lift * taperB, b1z], [a1x, ya + lift * taperA, a1z]];
+          const uv = [[0, 0], [l, 0], [l, 0.4], [0, 0.4]];
+          if (it.type === 'kerb-return' && side === 1) { face.reverse(); uv.reverse(); }
+          buf.face(face, C.kerb, MAT.CONCRETE, uv);
         } else {
           buf.face([[a0x, ya - 0.02, a0z], [b0x, yb - 0.02, b0z], [b0x, yb + lift, b0z], [a0x, ya + lift, a0z]], C.kerb, MAT.CONCRETE, [[0, 0], [l, 0], [l, 0.2], [0, 0.2]]);
           buf.face([[a0x, ya + lift, a0z], [b0x, yb + lift, b0z], [b1x, yb + lift, b1z], [a1x, ya + lift, a1z]], C.kerb, MAT.CONCRETE, [[0, 0], [l, 0], [l, 0.2], [0, 0.2]]);
