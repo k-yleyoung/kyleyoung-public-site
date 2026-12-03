@@ -13,7 +13,7 @@ export const SUN = Object.freeze({ azimuth: 278, elevation: 50 });
 
 export const QUALITY = Object.freeze({
   low: { pixelRatio: 1, terrainDetail: 0.6, treeDistance: 260, cars: 14, aerialSize: 1024, grass: false },
-  medium: { pixelRatio: 1.5, terrainDetail: 1, treeDistance: 420, cars: 26, aerialSize: 2048, grass: false },
+  medium: { pixelRatio: 1.5, terrainDetail: 1, treeDistance: 420, cars: 26, aerialSize: 2048, grass: true },
   high: { pixelRatio: 2, terrainDetail: 1.5, treeDistance: 700, cars: 40, aerialSize: 4096, grass: true },
 });
 

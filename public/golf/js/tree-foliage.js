@@ -8,6 +8,43 @@ export function treeRandom(seed) {
   };
 }
 
+const CROWN_TAPS = [
+  [0, 0, 1.6], [0.38, 0, 1], [-0.38, 0, 1], [0, 0.38, 1], [0, -0.38, 1],
+  [0.5, 0.5, 0.65], [0.5, -0.5, 0.65], [-0.5, 0.5, 0.65], [-0.5, -0.5, 0.65],
+];
+
+/** Match the foliage hue to leaf-on imagery where several crown samples are green. */
+export function crownColour(sample, x, z, radius, conifer, random) {
+  const hue = conifer ? 0.30 + 0.052 * random() : 0.22 + 0.064 * random();
+  const saturation = 0.26 + 0.12 * random();
+  const lightness = conifer ? 0.28 + 0.061 * random() : 0.345 + 0.075 * random();
+  const fallback = new THREE.Color().setHSL(hue, saturation, lightness, THREE.SRGBColorSpace);
+  if (!sample || radius < 1.8) return fallback;
+
+  let weight = 0, observedHue = 0, observedLight = 0, observedSat = 0;
+  for (const [dx, dz, w] of CROWN_TAPS) {
+    const rgb = sample(x + radius * dx, z + radius * dz);
+    if (!rgb) continue;
+    const [r, g, b] = rgb;
+    if (g - r < 5 || g - b < 10 || g < 43 || g > 204) continue;
+    const low = Math.min(r, b), chroma = g - low;
+    const l = (g + low) / 510;
+    observedHue += w * (2 + (b - r) / chroma) / 6;
+    observedLight += w * l;
+    observedSat += w * (chroma / 255) / (1 - Math.abs(2 * l - 1));
+    weight += w;
+  }
+  if (weight < 2.5) return fallback;
+  const { clamp, smoothstep } = THREE.MathUtils;
+  const aerialColour = new THREE.Color().setHSL(
+    clamp(observedHue / weight, conifer ? 0.24 : 0.19, conifer ? 0.37 : 0.32),
+    clamp(0.78 * observedSat / weight, 0.24, 0.43),
+    clamp(0.087 + observedLight / weight, conifer ? 0.275 : 0.32, conifer ? 0.405 : 0.475),
+    THREE.SRGBColorSpace,
+  );
+  return fallback.lerp(aerialColour, 0.72 * smoothstep(weight, 2.4, 6.6));
+}
+
 const SIZE = 128;
 const TAU = Math.PI * 2;
 

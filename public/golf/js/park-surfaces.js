@@ -1,5 +1,6 @@
 // Flat recreation surfaces surveyed from the 2024 orthophoto.
 import * as THREE from 'three';
+import { buildSimpsonCourtEquipment } from './simpson-court-equipment.js';
 
 function rectangle(minX, minZ, maxX, maxZ) {
   return [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]];
@@ -15,6 +16,35 @@ function addSurface(buffer, heightAt, polygon, value, lift) {
   const ring = polygon.map(([x, z]) => new THREE.Vector2(x, z));
   for (const face of THREE.ShapeUtils.triangulateShape(ring, [])) {
     buffer.index.push(...face.map((i) => first + i));
+  }
+}
+
+function addSandCourt(buffer, heightAt, ring) {
+  // Sample the surveyed quadrilateral along the terrain so a raised patch cannot break through its sand.
+  const points = ring.map(([x, z]) => new THREE.Vector2(x, z));
+  const [nw, ne, se, sw] = points;
+  const columns = Math.max(1, Math.ceil(Math.max(nw.distanceTo(ne), sw.distanceTo(se))));
+  const rows = Math.max(1, Math.ceil(Math.max(nw.distanceTo(sw), ne.distanceTo(se))));
+  const first = buffer.position.length / 3;
+  const stride = columns + 1;
+  const color = new THREE.Color(0xbdad91);
+  const left = new THREE.Vector2();
+  const right = new THREE.Vector2();
+  const point = new THREE.Vector2();
+  for (let row = 0; row <= rows; row++) {
+    left.lerpVectors(nw, sw, row / rows);
+    right.lerpVectors(ne, se, row / rows);
+    for (let column = 0; column <= columns; column++) {
+      const { x, y: z } = point.lerpVectors(left, right, column / columns);
+      buffer.position.push(x, heightAt(x, z) + 0.07, z);
+      buffer.color.push(color.r, color.g, color.b);
+    }
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const i = first + row * stride + column;
+      buffer.index.push(i, i + stride, i + 1, i + 1, i + stride, i + stride + 1);
+    }
   }
 }
 
@@ -74,29 +104,6 @@ function drawCourt(buffer, grade, x, z, dimensions) {
   pad(x - line / 2, z + nonVolley, x + line / 2, maxZ, 0xf1ece3, 0.026);
 }
 
-function nets(group, grade, { width, centers }) {
-  const net = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(width, 0.76),
-    new THREE.MeshLambertMaterial({ color: 0x2b3236, transparent: true, opacity: 0.54, side: THREE.DoubleSide }),
-    centers.length,
-  );
-  const cord = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(width, 0.047, 0.04),
-    new THREE.MeshLambertMaterial({ color: 0xedebdd }),
-    centers.length,
-  );
-  const transform = new THREE.Matrix4();
-  for (let i = 0; i < centers.length; i++) {
-    const [x, z] = centers[i];
-    const base = grade(x, z);
-    net.setMatrixAt(i, transform.makeTranslation(x, base + 0.51, z));
-    cord.setMatrixAt(i, transform.makeTranslation(x, base + 0.91, z));
-  }
-  net.computeBoundingSphere();
-  cord.computeBoundingSphere();
-  group.add(net, cord);
-}
-
 export function buildParkSurfaces(world) {
   const group = new THREE.Group();
   group.name = 'Simpson Park recreation surfaces';
@@ -107,8 +114,8 @@ export function buildParkSurfaces(world) {
   const buffer = { position: [], color: [], index: [] };
   addSurface(buffer, grade, pickleball.apron, 0xb8b7ae, 0);
   for (const [x, z] of pickleball.centers) drawCourt(buffer, grade, x, z, pickleball);
-  addSurface(buffer, (x, z) => world.heightAt(x, z), volleyball, 0xbdad91, 0.07);
+  addSandCourt(buffer, (x, z) => world.heightAt(x, z), volleyball);
   group.add(finish(buffer));
-  nets(group, grade, pickleball);
+  group.add(...buildSimpsonCourtEquipment(world, pickleball, volleyball, grade));
   return group;
 }

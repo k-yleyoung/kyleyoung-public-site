@@ -1,12 +1,19 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
+import { CIRCUIT_NAME } from './circuit-route.js';
+import { formatCircuitTime } from './circuit.js';
 import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+
+const PARK_LANE_CIRCUIT = 'park-lane-circuit';
+const LEGACY_NORTHERN_PLACE_IDS = new Map([
+  ['Resthaven Memorial Gardens', 'resthavenMemorialGardens'],
+  ['Heritage Funeral Home', 'heritageFuneralHome'],
+]);
 
 const symbol = {
   welcomeCenter: ['town', 'home'],
   buffet: ['town', 'cafe'],
-  library: ['town', 'home'],
   gallery: ['town', 'film'],
   garage: ['auto', 'car'],
   dealer: ['auto', 'car'],
@@ -20,6 +27,8 @@ const symbol = {
   drivein: ['town', 'cafe'],
   pizza: ['town', 'cafe'],
   coffee: ['town', 'cafe'],
+  museum: ['town', 'museum'],
+  library: ['town', 'book'],
 };
 const text = (tag, cls, value) => h(tag, { class: cls, text: value });
 const control = (id, name, fn) =>
@@ -48,6 +57,11 @@ export class CityAtlas {
         icon: 'flag',
         pos: tee.slice(0, 2),
       });
+    const circuit = town.r.circuit;
+    if (circuit) this.places.push({
+      id: PARK_LANE_CIRCUIT, name: CIRCUIT_NAME, type: 'time trial', category: 'play', icon: 'flag',
+      pos: circuit.plan.gates[0].pos, note: 'A rolling start by the country club. Drive through each gate in order.',
+    });
     const course = town.r.course;
     if (course.eastAtlas) {
       const greenHills = course.places.find((p) => p.name === 'Green Hills Golf Course');
@@ -64,6 +78,13 @@ export class CityAtlas {
         category: 'play',
         icon: 'flag',
       });
+      if (round?.clubhouse) this.places.push({ id: 'greenHillsClubhouse', name: 'Green Hills Clubhouse', type: 'clubhouse',
+        pos: round.clubhouse.access, note: 'Start a round or practice at the pro shop. Golf carts are parked outside.',
+        category: 'play', icon: 'pin' });
+      if (round?.drivingRange) this.places.push({ id: 'greenHillsRange', name: round.drivingRange.name, type: 'driving range',
+        pos: round.drivingRange.access, note: 'Practice on the grass tee or wet-weather mat.', category: 'play', icon: 'flag' });
+      if (round?.puttingGreen) this.places.push({ id: 'greenHillsPuttingGreen', name: round.puttingGreen.name, type: 'putting green',
+        pos: round.puttingGreen.access, note: 'Practice short and long putts beside the clubhouse.', category: 'play', icon: 'flag' });
       if (danner) this.places.push({ ...danner, pos: danner.access ?? danner.pos, id: 'dannerPark', name: 'Danner Park', type: 'park',
         note: 'Ballfields, courts, and the walking trail off Litton Road.', category: 'park', icon: 'tree' });
     }
@@ -77,10 +98,24 @@ export class CityAtlas {
         if (mapped) this.places.push({ ...mapped, id, category, type, icon: glyph, note: '' });
       }
     }
+    if (course.westernAtlas) {
+      const edgewood = course.places.find((p) => p.name === 'Edgewood Cemetery');
+      if (edgewood?.access) this.places.push({ ...edgewood, pos: edgewood.access, id: 'edgewoodCemetery',
+        type: 'cemetery', note: 'Historic cemetery west of town, with lanes off Old Highway 190.',
+        category: 'town', icon: 'pin' });
+    }
+    for (const place of course.northernPlaces ?? []) {
+      const id = place.id ?? LEGACY_NORTHERN_PLACE_IDS.get(place.name) ?? `north:${place.name}`;
+      this.places.push({ ...place, id, pos: place.access ?? place.pos,
+        type: place.type ?? place.kind.replaceAll('_', ' '), category: 'town', icon: 'pin' });
+    }
     this.landmarks = landmarkLabels(course);
   }
   get active() {
     return !!this.panel?.isConnected;
+  }
+  get activeJob() {
+    return this.town.state.active || this.town.r.teeFavor?.active || this.town.r.circuit?.active;
   }
   place(id) {
     if (Array.isArray(id)) {
@@ -95,6 +130,12 @@ export class CityAtlas {
   directions(x, z, pos) {
     this.navigation ??= new CityNavigation(this.town.r.course.roads);
     return this.navigation.directions(x, z, pos);
+  }
+  routeFor(player, pos) {
+    const { x, z, mode } = player;
+    if (mode === 'vehicle') return this.directions(x, z, pos);
+    this.walkingNavigation ??= new CityNavigation(this.town.r.course.roads, { walking: true });
+    return this.walkingNavigation.directions(x, z, pos);
   }
   visiblePlaces() {
     const query = this.search.value.trim().toLowerCase();
@@ -121,7 +162,8 @@ export class CityAtlas {
     this.lastTick = null;
     this.width = 0;
     this.height = 0;
-    this.selected = this.place(town.task?.[0] ?? town.waypoint) ?? null;
+    const selected = town.r.circuit?.active ? PARK_LANE_CIRCUIT : town.task?.[0] ?? town.waypoint;
+    this.selected = this.place(selected) ?? null;
     this.canvas = h('canvas', {
       class: 'at-canvas at-aim',
       tabindex: 0,
@@ -195,6 +237,7 @@ export class CityAtlas {
     this.credit = h('span',{class:'at-photo-credit',hidden:this.layer!=='aerial',text:town.r.course.imagery??'Aerial photography'});
     const close = control('close', 'Close city map', () => town.close());
     close.className = 'at-close';
+    this.pinButton = control('pin', 'Choose waypoint at map center', () => this.selectPoint(this.width / 2, this.height / 2));
     this.stage = h(
       'div',
       { class: 'at-stage' },
@@ -215,6 +258,7 @@ export class CityAtlas {
       h(
         'div',
         { class: 'at-map-tools' },
+        this.pinButton,
         control('plus', 'Zoom in', () => this.zoom(1.4)),
         control('minus', 'Zoom out', () => this.zoom(1 / 1.4)),
         control('locate', 'Center on player', () => this.centerPlayer()),
@@ -246,6 +290,8 @@ export class CityAtlas {
   dispose() {
     this.observer?.disconnect();
     this.observer = null;
+    this.photoTiles?.clear();
+    this.photoTiles = null;
     if (this.refresh) cancelAnimationFrame(this.refresh);
     this.refresh = 0;
     this.panel = null;
@@ -303,32 +349,38 @@ export class CityAtlas {
     const t = this.town,
       p = t.r.player,
       sel = this.selected,
-      job = t.state.active || t.r.teeFavor?.active;
-    const active = t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
+      job = this.activeJob;
+    this.pinButton.hidden = !!job;
+    const circuit = t.r.circuit;
+    const circuitSelected = sel?.id === PARK_LANE_CIRCUIT;
+    const active = circuit?.active ? t.r.circuitObjective() : t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
     this.jobPos = active?.pos;
-    const missionHere = job && this.town.task?.[0] === sel?.id && !!sel;
-    this.path = sel && !missionHere ? this.directions(p.x, p.z, sel.pos) : (active?.navigation ?? active);
+    const missionHere = !!sel && job && (t.task?.[0] === sel.id || (circuit?.active && circuitSelected));
+    const preview = circuitSelected && !missionHere;
+    this.path = preview ? circuit.plan : sel && !missionHere ? this.routeFor(p, sel.pos) : (active?.navigation ?? active);
+    this.routeColour = preview ? circuit.plan.colour : (!sel || missionHere) ? active?.colour : null;
     const isMarked = !!sel && sel.id === t.waypoint;
     const point = Array.isArray(sel?.id);
+    const routeLabel = p.mode === 'vehicle' ? 'Driving route' : 'Walking route';
     const markerLabel = sel
       ? isMarked
         ? 'Marked destination'
         : job
           ? (missionHere ? 'Current objective' : 'Place details')
-          : (this.path ? 'Route preview' : point ? 'Map waypoint' : 'Place details')
+          : (this.path ? (preview ? 'Route preview' : routeLabel) : point ? 'Map waypoint' : 'Place details')
       : job
         ? 'Current objective'
         : 'Map key';
     if (!sel && !job) {
       this.detail.replaceChildren(
         text('p', 'at-kicker', markerLabel),
+        text('p', 'at-description', 'Select a place or choose a waypoint on the map.'),
         h(
           'div',
           { class: 'at-legend' },
           h('span', {}, text('i', 'at-player-key', '▲'), 'Your position'),
-          h('span', {}, text('i', 'at-route-key', ''), 'Street route')
-        ),
-        text('p', 'at-description', 'Click or tap the map to choose a waypoint.')
+          h('span', {}, text('i', 'at-route-key', ''), routeLabel)
+        )
       );
       return;
     }
@@ -349,7 +401,13 @@ export class CityAtlas {
     if (description) parts.push(text('p', 'at-description', description));
     const focused = this.detail.contains(document.activeElement);
     let route;
-    if (sel && !job) {
+    if (circuitSelected && circuit.bestMs !== null) {
+      parts.push(text('p', 'at-description', 'Personal best · ' + formatCircuitTime(circuit.bestMs)));
+    }
+    if (circuitSelected && !job) {
+      route = h('button', { type: 'button', class: 'at-action', onclick: () => t.r.startCircuit() },
+        icon('flag'), 'Start time trial');
+    } else if (sel && !job) {
       const clearLabel = point ? 'Clear waypoint' : 'Clear route';
       const setLabel = point ? 'Set waypoint' : this.path ? 'Set route' : 'Mark place';
       route = h(
@@ -368,8 +426,8 @@ export class CityAtlas {
         icon(isMarked ? 'close' : 'route'),
         isMarked ? clearLabel : setLabel
       );
-      parts.push(route);
     }
+    if (route) parts.push(route);
     this.detail.replaceChildren(...parts);
     if (focused) (route ?? this.canvas).focus({ preventScroll: true });
   }
@@ -459,14 +517,14 @@ export class CityAtlas {
   }
   tick() {
     const t = this.town, p = t.r.player;
-    const mission = t.task?.[0] ?? t.r.teeFavor?.active;
+    const mission = t.r.circuit?.active ? PARK_LANE_CIRCUIT : t.task?.[0] ?? t.r.teeFavor?.active;
     // A coasting vehicle and live mission can move while a player is looking at the atlas.
     if (
       !this.lastTick ||
       Math.hypot(this.lastTick.x - p.x, this.lastTick.z - p.z) > 3 ||
-      this.lastTick.mission !== mission || this.lastTick.waypoint !== t.waypoint
+      this.lastTick.mission !== mission || this.lastTick.waypoint !== t.waypoint || this.lastTick.mode !== p.mode
     ) {
-      this.lastTick = { x: p.x, z: p.z, mission, waypoint: t.waypoint };
+      this.lastTick = { x: p.x, z: p.z, mission, waypoint: t.waypoint, mode: p.mode };
       this.detailView();
       this.schedule();
     }

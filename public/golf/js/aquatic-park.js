@@ -1,6 +1,7 @@
 // Chilli Bay, surveyed in the course's UTM-derived metre coordinates.
 import * as THREE from 'three';
 import { buildChilliBayProps } from './chilli-bay-props.js';
+import { poolSurfaceMaterial } from './pool-surface.js';
 
 const DECKS = [
   [[-145.8,255.3],[-110.5,255],[-109.7,260.1],[-105.9,263.2],[-98,265.2],[-98,288.7],[-94.4,293.1],[-92.1,301],[-94.2,307.2],[-98.2,311.4],[-146.4,314.4],[-149.9,313.8],[-152.2,311.5],[-151.6,303.4],[-148.4,296.7],[-149.7,286.8],[-150.2,277.1],[-151.2,269.7],[-151,262.2],[-148.8,258]],
@@ -40,7 +41,7 @@ function unionRings(polygons) {
   return rings.sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)));
 }
 
-function offsetRing(ring, width) {
+export function offsetRing(ring, width) {
   const sign = Math.sign(area(ring));
   const outside = (a, b) => {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -207,32 +208,6 @@ function concreteMaterial() {
   return material;
 }
 
-function poolMaterial() {
-  const time = { value: 0 };
-  const material = new THREE.MeshPhongMaterial({
-    color: 0x64bace, emissive: 0x11343c, shininess: 77, specular: 0xc1dbe2, side: THREE.DoubleSide,
-  });
-  material.onBeforeCompile = (s) => {
-    s.uniforms.uPoolTime = time;
-    s.vertexShader = 'varying vec2 vPoolXZ;\n' + s.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nvPoolXZ = position.xz;',
-    );
-    s.fragmentShader = 'varying vec2 vPoolXZ;\nuniform float uPoolTime;\n' + s.fragmentShader.replace(
-      '#include <normal_fragment_maps>',
-      `#include <normal_fragment_maps>
-      float a = sin(dot(vPoolXZ, vec2(5.7, 3.6)) + uPoolTime * 2.2);
-      float b = sin(dot(vPoolXZ, vec2(-4.4, 6.1)) - uPoolTime * 1.6);
-      float c = sin(dot(vPoolXZ, vec2(11.6, -8.5)) + uPoolTime * 3.0);
-      float clarity = 1.0 - smoothstep(28.0, 100.0, length(vViewPosition));
-      vec3 ripple = mat3(viewMatrix) * vec3((a + c * 0.35) * 0.026, 0.0, (b + c * 0.35) * 0.026);
-      normal = normalize(normal + ripple * clarity);
-      diffuseColor.rgb *= 1.0 + clarity * 0.035 * (a * b + c * 0.42);`,
-    );
-  };
-  return { material, time };
-}
-
 function surveyedBasins(course) {
   const pools = (course.water ?? []).filter((w) => w.kind === 'pool' && w.inner && w.poly?.length >= 3 &&
     w.poly.every(([x, z]) => x > -152 && x < -45 && z > 255 && z < 315) && Number.isFinite(w.level));
@@ -306,7 +281,7 @@ export function buildAquaticPark(world) {
   addBasin({ ring: channel, holes: [island], coping: riverCoping, level: river[0].level, depth: 1.5 }, rims, walls, water);
 
   const lambert = (color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
-  const pool = poolMaterial();
+  const pool = poolSurfaceMaterial();
   group.add(mesh(deck, concreteMaterial()), mesh(rims, lambert(0xe0dbca)),
     mesh(walls, lambert(0x8fbbc1)), mesh(water, pool.material), buildChilliBayProps(world));
   return { group, managed, update(time) { pool.time.value = time; } };

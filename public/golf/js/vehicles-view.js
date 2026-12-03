@@ -308,6 +308,7 @@ const SEDAN_GLOWS = [[-0.6, 0.64, -2.2, 0.36, 0.09, 0.08, 'head'], [0.6, 0.64, -
  */
 const DESIGNS = {
   roadster: {
+    hood: [-0.12, 1.01, -0.91],
     ref: [4.02,1.76,1.30],
     build(m) {
       const upper=[[-2.01,.25],[-2.01,.51],[-1.64,.67],[-.52,.73],[-.12,.72],[.25,.64],[.88,.70],[1.54,.74],[2.01,.58],[2.01,.25]];
@@ -361,6 +362,7 @@ const DESIGNS = {
   },
 
   coupe: {
+    hood: [-0.15, 1.01, -1.27],
     ref: [4.48, 1.88, 1.26],
     build(m) {
       const shoulder = [[-2.24, .26], [-2.24, .46], [-1.86, .63], [-.86, .72], [.15, .71], [1.19, .82], [2.15, .75], [2.24, .62], [2.24, .27]];
@@ -383,6 +385,7 @@ const DESIGNS = {
     seats: [[-.42,.37,.12], [.42,.37,.12]], smoke: [0,.72,-1.35],
   },
   rally: {
+    hood: [-0.15, 1.16, -1.18],
     ref: [4.08, 1.8, 1.49],
     build(m) {
       const shoulder = [[-2.04,.35], [-2.04,.64], [-1.67,.78], [-.78,.86], [1.84,.92], [2.04,.72], [2.04,.34]];
@@ -407,6 +410,7 @@ const DESIGNS = {
     seats: [[-.40,.60,-.2],[.40,.60,-.2],[-.4,.60,.62],[.4,.60,.62]], smoke: [0,.82,-1.3],
   },
   car: {
+    hood: [-0.16, 1.15, -1.32],
     ref: [4.5, 1.8, 1.47],
     build: (m) => sedan(m, false),
     wheels: [[-0.78, -1.42, 0.33, 0.22, 1], [0.78, -1.42, 0.33, 0.22, 1], [-0.78, 1.38, 0.33, 0.22, 0], [0.78, 1.38, 0.33, 0.22, 0]],
@@ -415,6 +419,7 @@ const DESIGNS = {
     smoke: [0, 0.85, -1.7],
   },
   police: {
+    hood: [-0.16, 1.15, -1.32],
     ref: [4.5, 1.8, 1.6],
     build: (m) => sedan(m, true),
     wheels: [[-0.78, -1.42, 0.33, 0.22, 1], [0.78, -1.42, 0.33, 0.22, 1], [-0.78, 1.38, 0.33, 0.22, 0], [0.78, 1.38, 0.33, 0.22, 0]],
@@ -423,6 +428,7 @@ const DESIGNS = {
     smoke: [0, 0.85, -1.7],
   },
   suv: {
+    hood: [-0.16, 1.36, -1.57],
     ref: [4.8, 1.95, 1.86],
     build(m) {
       const top = [[-2.4, 0.4], [-2.4, 0.72], [-2.3, 0.94], [-1.2, 1.03], [2.3, 1.06], [2.4, 0.98], [2.4, 0.4]];
@@ -449,6 +455,7 @@ const DESIGNS = {
     smoke: [0, 1.05, -1.9],
   },
   pickup: {
+    hood: [-0.18, 1.53, -2.02],
     ref: [5.7, 2.0, 1.94],
     build(m) {
       const top = [[-2.85, 0.44], [-2.85, 0.8], [-2.74, 1.06], [-1.45, 1.15], [0.38, 1.17], [0.38, 0.92], [2.85, 0.92], [2.85, 0.44]];
@@ -476,6 +483,7 @@ const DESIGNS = {
     smoke: [0, 1.25, -2.2],
   },
   truck: {
+    hood: [-0.2, 1.99, -3.25],
     ref: [8.0, 2.45, 3.4],
     build(m) {
       const top = [[-4.0, 0.55], [-4.0, 1.45], [-3.85, 1.62], [-3.1, 1.7], [-1.55, 1.7], [-1.55, 0.55]];
@@ -502,6 +510,7 @@ const DESIGNS = {
     pastel: 0.4,
   },
   semi: {
+    hood: [-0.19, 2.27, -6.38],
     ref: [15.2, 2.5, 4.0],
     build(m) {
       const top = [[-7.6, 0.6], [-7.6, 1.5], [-7.45, 1.72], [-6.2, 1.85], [-5.95, 1.95], [-4.3, 1.95], [-4.3, 0.6]];
@@ -531,6 +540,7 @@ const DESIGNS = {
     pastel: 0.4,
   },
   cart: {
+    hood: [-0.09, 1.04, -0.94],
     ref: [2.4, 1.2, 1.9],
     build(m) {
       buildGolfCart(m);
@@ -589,6 +599,13 @@ function designFor(kind, dims) {
 const seatCache = new Map();
 /** Hip joint height above the cushion for a seated person (people.js 'sit'). */
 const SIT_HIP = 0.1;
+
+/** Eye point on the painted hood, in the same model space as the drawn vehicle. */
+export function vehicleHoodMount(kind, dims = DEFAULT_DIMS) {
+  if (!DESIGNS[kind]) return null;
+  const { des, s } = designFor(kind, dims);
+  return des.hood?.map((metres, axis) => metres * s[axis]) ?? null;
+}
 
 /**
  * Where occupants sit, in the vehicle's local frame (x right, y up, z back; forward is -Z), driver

@@ -79,11 +79,14 @@ test('an occupied crosswalk stops traffic in both directions and releases it whe
   const road = { id: NORTH_WASHINGTON, name: 'North Washington', kind: 'primary', lanes: 2, width: 8,
     speed: 13, pts: [[0, 60], [0, -60]], a: -1, b: -1 };
   const lanes = buildLanes([road], [], { minX: -20, maxX: 20, minZ: -60, maxZ: 60 });
-  const traffic = new Traffic(lanes, { rng: () => 0.25, maxCars: 2 });
+  const traffic = new Traffic(lanes, { rng: () => 0.25, maxCars: 2, roadHeight: (_x, _z, roadId) => roadId === NORTH_WASHINGTON ? 220 : 228 });
   assert.equal(traffic.applySnapshot(lanes.map(lane => [lane.id + 1, 'car', lane.id, 25, 9, 0x443355, lane.id, -1, 1, 0])), true);
   const occupied = [];
   crowd.appendCrossingObstacles(occupied);
-  traffic.setObstacles(occupied);
+  assert.ok(traffic.cars.every(car => car.y === 220));
+  traffic.setObstacles(occupied.map(obstacle => ({ ...obstacle, y: 228 })));
+  assert.ok(traffic.cars.every(car => traffic._obstacleAhead(car, 45) == null), 'the other road level stays clear');
+  traffic.setObstacles(occupied.map(obstacle => ({ ...obstacle, y: 220 })));
   for (let i = 0; i < 130; i++) traffic.step(0.1);
   assert.equal(traffic.cars.length, 2);
   for (const car of traffic.cars) {

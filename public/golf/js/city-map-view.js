@@ -1,3 +1,4 @@
+import { CityAerial } from './city-aerial.js';
 import { MAP_PX } from './roam-map.js';
 import { AtlasGeometry } from './atlas-geometry.js';
 
@@ -16,6 +17,8 @@ export const ICONS = {
   film: 'M3 9h18v11H3Z M3 9l-1-4 18-3 1 4-18 3Z M6 4l3 4 M12 3l3 4',
   bag: 'M5 8h14l1 12H4L5 8Z M9 10V7a3 3 0 0 1 6 0v3',
   cafe: 'M4 9h12v5q0 5-6 5t-6-5V9Z M16 10h2a2.5 2.5 0 0 1 0 5h-2 M3 21h16 M9 3v3 M12 2v3',
+  museum: 'M3 9l9-5 9 5H3Z M5 12v6 M10 12v6 M14 12v6 M19 12v6 M3 21h18',
+  book: 'M12 6C9 4 6 4 3 5v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Z M12 6v13',
   tree: 'm12 2 6 8h-3l5 7H4l5-7H6l6-8Z M12 17v5',
   home: 'm2 11 10-8 10 8 M5 10v11h14V10 M10 21v-7h4v7',
   case: 'M3 8h18v12H3Z M8 8V5h8v3 M3 12q9 4 18 0 M11 12h2v3h-2Z',
@@ -111,8 +114,18 @@ export function drawAtlas(a) {
   const [ox, oy] = at([bounds.minX, bounds.minZ]);
   g.imageSmoothingEnabled = true;
   const aerial = a.layer === 'aerial' && town.r.view?.textures?.aerial?.image;
-  if (aerial) g.drawImage(aerial, ox, oy, (bounds.maxX-bounds.minX)*s, (bounds.maxZ-bounds.minZ)*s);
-  else g.drawImage(base, ox, oy, (base.width * s) / MAP_PX, (base.height * s) / MAP_PX);
+  if (aerial) {
+    g.drawImage(aerial, ox, oy, (bounds.maxX - bounds.minX) * s, (bounds.maxZ - bounds.minZ) * s);
+    if (!a.photoTiles) {
+      const dataUrl = document.querySelector('meta[name="golf-data"]')?.content ?? new URL('../data2/', import.meta.url).href;
+      a.photoTiles = new CityAerial(town.r.course, dataUrl, () => {
+        if (a.layer === 'aerial') a.schedule();
+      });
+    }
+    a.photoTiles.paint(g, a, at);
+  } else {
+    g.drawImage(base, ox, oy, (base.width * s) / MAP_PX, (base.height * s) / MAP_PX);
+  }
   a.geometry ??= new AtlasGeometry(town.r.course);
   a.geometry.paint(g, a, aerial, at);
   g.fillStyle = aerial ? 'rgba(15,36,31,.13)' : 'rgba(18,35,36,.10)';
@@ -155,7 +168,7 @@ export function drawAtlas(a) {
     g.strokeStyle = '#29332b';
     g.lineWidth = dashed ? 4 : 7;
     g.stroke();
-    g.strokeStyle = '#ffcf75';
+    g.strokeStyle = a.routeColour ?? '#ffcf75';
     g.lineWidth = dashed ? 2 : 3.4;
     g.stroke();
     g.setLineDash([]);
@@ -166,6 +179,18 @@ export function drawAtlas(a) {
     trace([path.route[0], path.street[0]], true);
     trace([path.street.at(-1), path.route.at(-1)], true);
   } else if (path?.route) trace(path.route);
+  if (path?.gates) {
+    for (const gate of path.gates.slice(1, -1)) {
+      const [x, y] = at(gate.pos);
+      g.beginPath();
+      g.arc(x, y, 4, 0, Math.PI * 2);
+      g.fillStyle = a.routeColour;
+      g.fill();
+      g.lineWidth = 1.5;
+      g.strokeStyle = '#183a34';
+      g.stroke();
+    }
+  }
   const p = town.r.player,
     player = at([p.x, p.z]),
     selected = a.selected;

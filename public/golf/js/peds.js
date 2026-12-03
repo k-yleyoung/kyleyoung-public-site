@@ -343,6 +343,7 @@ const FLEE_CLEAR = 40;
 const VEHICLE_RANGE = 8;
 const VEHICLE_SPEED = 3; // m/s: slower vehicles are no reason to step back
 const VEHICLE_LANE = 1.5; // a vehicle whose path passes this close (plus its radius) is coming at someone
+const HORN_REACH = 12;
 const KERB_WAIT = 1.5;
 const CROSS_LOOK = 25; // look this far up the road before stepping onto a crossing
 const CROSS_GIVE_UP = 20;
@@ -372,6 +373,15 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const round = (v, k) => Math.round(v * k) / k;
+
+function inVehiclePath(ped, vehicle, range) {
+  if (!finite(vehicle?.x) || !finite(vehicle.z) || !finite(vehicle.heading)) return false;
+  const radius = finite(vehicle.r) ? vehicle.r : 1;
+  const rx = ped.x - vehicle.x, rz = ped.z - vehicle.z;
+  const fx = Math.sin(vehicle.heading), fz = -Math.cos(vehicle.heading);
+  const along = rx * fx + rz * fz;
+  return along > 0 && along <= range + radius && Math.abs(rx * -fz + rz * fx) < radius + VEHICLE_LANE;
+}
 
 /**
  * Invented adults walking the walkways: they keep right, pause, step back from the kerb for vehicles coming at them,
@@ -682,7 +692,7 @@ export class Peds {
     const wi = Math.floor(packed / 65536);
     const seg = packed % 65536;
     const w = this._ww[wi];
-    if (w.crossing) return false;
+    if (w.marking) return false;
     const s = w.cum[seg] + (w.cum[seg + 1] - w.cum[seg]) * rng();
     const dir = rng() < 0.5 ? 1 : -1;
     const pt = this._at(w, s, dir * KEEP_RIGHT);
@@ -838,20 +848,7 @@ export class Peds {
 
     // Vehicles closing fast.
     const coming = p._why === WHY_GETUP ? null : this._vehicleComing(p);
-    if (coming) {
-      const w = this._ww[p._w];
-      const into = p._dir > 0 ? p._s : w.len - p._s;
-      if (w.crossing && p.state === WALK && into > 1.5 && w.len - into > 1.5) {
-        p._hurry = 1; // in the road: get across
-      } else {
-        const pt = this._at(w, p._s, 0);
-        const side = (coming.x - pt.x) * pt.nx + (coming.z - pt.z) * pt.nz;
-        p.state = STAND;
-        p._why = WHY_KERB;
-        p._timer = KERB_WAIT;
-        p._latT = side > 0 ? -MAX_LAT : MAX_LAT;
-      }
-    }
+    if (coming) this._giveWay(p, coming);
 
     if (p.state === STAND) this._updateStand(p, h);
     else this._updateWalk(p, h);
@@ -859,17 +856,34 @@ export class Peds {
 
   _vehicleComing(p) {
     for (const v of this._ctx.vehicles) {
-      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed) || v.speed <= VEHICLE_SPEED) continue;
-      const r = finite(v.r) ? v.r : 1;
-      const rx = p.x - v.x;
-      const rz = p.z - v.z;
-      const fx = Math.sin(v.heading);
-      const fz = -Math.cos(v.heading);
-      const along = rx * fx + rz * fz;
-      if (along <= 0 || along > VEHICLE_RANGE + r) continue;
-      if (Math.abs(rx * -fz + rz * fx) < r + VEHICLE_LANE) return v;
+      if (finite(v?.speed) && v.speed > VEHICLE_SPEED && inVehiclePath(p, v, VEHICLE_RANGE)) return v;
     }
     return null;
+  }
+
+  _giveWay(p, vehicle) {
+    const w = this._ww[p._w];
+    const into = p._dir > 0 ? p._s : w.len - p._s;
+    if (w.crossing && p.state === WALK && into > 1.5 && w.len - into > 1.5) {
+      p._hurry = 1; // Keep moving when already in a crossing.
+      return;
+    }
+    const pt = this._at(w, p._s, 0);
+    const side = (vehicle.x - pt.x) * pt.nx + (vehicle.z - pt.z) * pt.nz;
+    p.state = STAND;
+    p._why = WHY_KERB;
+    p._timer = KERB_WAIT;
+    p._latT = side > 0 ? -MAX_LAT : MAX_LAT;
+  }
+
+  /** A beep from a close car gives the same warning as a vehicle approaching the kerb. */
+  warnOfHorn(vehicle) {
+    for (const p of this.peds) {
+      if ((p.state !== WALK && p.state !== STAND) || p._w < 0 || p._why === WHY_GETUP
+          || !inVehiclePath(p, vehicle, HORN_REACH)) continue;
+      if (this.world?.buildingAt?.((p.x + vehicle.x) / 2, (p.z + vehicle.z) / 2)) continue;
+      this._giveWay(p, vehicle);
+    }
   }
 
   _crossingClear(w) {
@@ -983,7 +997,7 @@ export class Peds {
   _updateWalk(p, h) {
     p._walkFor -= h;
     const w = this._ww[p._w];
-    if (p._walkFor <= 0 && !w.crossing) { this._pause(p); return; }
+    if (p._walkFor <= 0 && !w.marking) { this._pause(p); return; }
     // Keep right, and shift a little to pass anyone close ahead.
     const fx = Math.sin(p.heading);
     const fz = -Math.cos(p.heading);

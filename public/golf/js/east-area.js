@@ -7,7 +7,7 @@ const count = (grid) => grid.w * grid.h;
 const center = (poly) => poly.reduce(([x, z], p) => [x + p[0] / poly.length, z + p[1] / poly.length], [0, 0]);
 const EDGE_JOIN_TOLERANCE = 0.7;
 
-export function joinedRoads(course, area, axis = 0) {
+export function joinAreaRoads(course, area, axis = 0) {
   const junctions = [...course.junctions, ...area.junctions];
   const starts = new Map();
   const west = course.roads.slice();
@@ -23,6 +23,7 @@ export function joinedRoads(course, area, axis = 0) {
   const east = area.roads.map((road) => {
     const r = { ...road };
     for (const [end, vertex] of endpoints(r)) {
+      const pos = r.pts[vertex];
       if (r[end] >= 0) {
         r[end] += course.junctions.length;
         // Some surveys keep an existing junction just beyond the clipped edge.
@@ -39,7 +40,6 @@ export function joinedRoads(course, area, axis = 0) {
         }
         continue;
       }
-      const pos = r.pts[vertex];
       if (pos[axis] !== area.seam) continue;
       const link = starts.get(r.id)?.find((e) => Math.abs(e.pos[1 - axis] - pos[1 - axis]) <= EDGE_JOIN_TOLERANCE);
       if (!link) continue;
@@ -56,6 +56,8 @@ export function joinedRoads(course, area, axis = 0) {
   });
   return { roads: west.concat(east), junctions };
 }
+
+export { joinAreaRoads as joinedRoads };
 
 export function mergeEastArea(course, heights, surface, trees, area, elevation, land, newTrees) {
   const h = course.height.outer;
@@ -137,7 +139,7 @@ export function mergeEastArea(course, heights, surface, trees, area, elevation, 
       bounds: { ...course.bounds, maxX: area.maxX },
       height: { ...course.height, outer: grid },
       surface: newSurface,
-      ...joinedRoads(course, area),
+      ...joinAreaRoads(course, area),
       features,
       water: (course.water ?? []).concat(area.water),
       buildings: course.buildings.concat((course.scenicBuildings ?? []).filter(promoted), buildings),
@@ -149,6 +151,8 @@ export function mergeEastArea(course, heights, surface, trees, area, elevation, 
       eastAtlas: area.atlas,
       golfMaterials: area.golfMaterials,
       dannerPark: area.dannerPark,
+      greenHillsFrontage: area.frontage,
+      eastParked: area.parked,
       golfCourses: area.golfCourse ? [...(course.golfCourses ?? []), area.golfCourse] : course.golfCourses,
     },
     heights: mergedHeights,

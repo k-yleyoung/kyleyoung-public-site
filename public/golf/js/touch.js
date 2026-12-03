@@ -1,5 +1,5 @@
 // On-screen controls for phones and tablets in free roam: a left virtual stick, context buttons
-// on the right (jump, run, interact on foot; gas, brake, handbrake and get out when driving), combat buttons
+// on the right (jump, run, interact on foot; gas, brake, handbrake, horn and get out when driving), combat buttons
 // (fire, aim, reload, weapon) beside them and a pause button.
 // Looking around is a drag on the 3D view (Input.takeDrag). Plain DOM; no game logic.
 
@@ -68,6 +68,8 @@ export class TouchControls {
     add('gas', 'Gas', true);
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
+    add('horn', 'Horn', false, this.box);
+    add('camera', 'Camera', false, this.box).setAttribute('aria-label', 'Change driving camera');
     add('fire', 'Punch', true, this.combat);
     add('aim', 'Aim', false, this.combat, true);
     add('reload', 'Reload', false, this.combat);
@@ -158,6 +160,8 @@ export class TouchControls {
     show('gas', inVehicle);
     show('brake', inVehicle);
     show('handbrake', handbrake);
+    show('horn', steerOnly);
+    show('camera', steerOnly);
     show('interact', !!prompt);
     if (prompt) setLabel(this.buttons.interact, prompt);
     setLabel(this.buttons.gas, heli ? 'Up' : 'Gas');
@@ -210,6 +214,9 @@ function injectStyle() {
 .tc-pad.tc-road-car .tc-handbrake { grid-column: 2; grid-row: 1; align-self: end; height: 48px; border-radius: 24px; font-size: 11px; }
 .tc-pad.tc-road-car .tc-gas { grid-column: 1; grid-row: 2; }
 .tc-pad.tc-road-car .tc-brake { grid-column: 2; grid-row: 2; }
+.tc-horn, .tc-camera { position: absolute; right: calc(178px + var(--safe-r, 0px)); bottom: calc(28px + var(--safe-b, 0px));
+  width: 50px; height: 50px; font-size: 12px; }
+.tc-camera { bottom: calc(88px + var(--safe-b, 0px)); }
 .tc-combat { position: absolute; right: calc(174px + var(--safe-r, 0px)); bottom: calc(24px + var(--safe-b, 0px)); display: grid;
   grid-template-columns: repeat(2, 56px); grid-auto-rows: 56px; gap: 8px; pointer-events: none; }
 .tc-combat > * { pointer-events: auto; }
@@ -218,7 +225,13 @@ function injectStyle() {
 .tc-aim.on { background: rgba(120, 200, 255, .55); }
 .tc-reload, .tc-weapon { font-size: 11px; }
 @media (orientation: portrait) {
+  .tc-horn { right: calc(18px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
+  .tc-camera { right: calc(78px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
   .tc-combat { right: calc(18px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .tc-horn { right: calc(153px + var(--safe-r, 0px)); bottom: calc(16px + var(--safe-b, 0px)); }
+  .tc-camera { right: calc(153px + var(--safe-r, 0px)); bottom: calc(76px + var(--safe-b, 0px)); }
 }
 @media (max-height: 420px) and (orientation: landscape) {
   .tc-combat { right: calc(150px + var(--safe-r, 0px)); bottom: calc(12px + var(--safe-b, 0px)); grid-template-columns: repeat(2, 50px); grid-auto-rows: 50px; }

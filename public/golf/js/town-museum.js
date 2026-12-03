@@ -21,16 +21,22 @@ export const EXHIBITS = [
     prop: 'soda-fountain',
     text: 'The museum recreates the shops and trades of an earlier Chillicothe. Its Main Street displays include a soda fountain, a grocery and a barber shop.',
   },
+  {
+    title: 'Palace of Fashion',
+    prop: 'museum-storefront',
+    text: 'This Main Street shop display presents period clothes behind a row of wood-framed windows.',
+  },
+  {
+    title: 'Grandma’s House',
+    prop: 'parlor-organ',
+    text: 'Walnut furniture, an organ and a china cabinet fill the museum’s turn-of-the-century rooms.',
+  },
 ];
 
-// Photograph the same cutaway used for the building. One offscreen frame per selection keeps
-// the tour available without moving the player, creating a second WebGL context or running a render loop.
-export function exhibitPicture(renderer, layout, exhibit) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 640;
-  canvas.height = 290;
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', exhibit.title + ' in the modeled museum gallery');
+const pictures = new WeakMap();
+const SAVED_PICTURES = 4;
+
+async function paintExhibit(renderer, layout, exhibit, canvas) {
   const ctx = canvas.getContext('2d');
   const model = buildInterior(layout);
   const scene = new THREE.Scene();
@@ -57,10 +63,14 @@ export function exhibitPicture(renderer, layout, exhibit) {
   const target = new THREE.WebGLRenderTarget(canvas.width, canvas.height);
   target.texture.colorSpace = THREE.SRGBColorSpace;
   try {
-    renderer.setRenderTarget(target);
-    renderer.render(scene, cam);
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, cam);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
     const pixels = new Uint8Array(canvas.width * canvas.height * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, canvas.width, canvas.height, pixels);
+    await renderer.readRenderTargetPixelsAsync(target, 0, 0, canvas.width, canvas.height, pixels);
     const frame = ctx.createImageData(canvas.width, canvas.height);
     const stride = canvas.width * 4;
     for (let y = 0; y < canvas.height; y++) {
@@ -69,9 +79,38 @@ export function exhibitPicture(renderer, layout, exhibit) {
     }
     ctx.putImageData(frame, 0, 0);
   } finally {
-    renderer.setRenderTarget(previous);
     target.dispose();
     disposeInterior(model);
   }
+}
+
+// Draw one offscreen image on the game's renderer. The guide opens before pixel readback and
+// recently viewed pages reuse their canvas.
+export function exhibitPicture(renderer, layout, exhibit) {
+  let cache = pictures.get(layout);
+  if (!cache) pictures.set(layout, (cache = new Map()));
+  const saved = cache.get(exhibit);
+  if (saved) {
+    cache.delete(exhibit);
+    cache.set(exhibit, saved);
+    return saved;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 290;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', exhibit.title + ' in the modeled museum gallery');
+  cache.set(exhibit, canvas);
+  if (cache.size > SAVED_PICTURES) cache.delete(cache.keys().next().value);
+  requestAnimationFrame(() => {
+    if (!canvas.isConnected) {
+      if (cache.get(exhibit) === canvas) cache.delete(exhibit);
+      return;
+    }
+    paintExhibit(renderer, layout, exhibit, canvas).catch(() => {
+      if (cache.get(exhibit) === canvas) cache.delete(exhibit);
+      canvas.setAttribute('aria-label', 'The preview could not be rendered');
+    });
+  });
   return canvas;
 }

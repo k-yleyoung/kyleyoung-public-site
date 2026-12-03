@@ -5,14 +5,14 @@
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
-const EDGE_KINDS = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
+const EDGE_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
 const RANK = { primary: 5, primary_link: 4, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, service: 1 };
 /** Share of the initial cars per metre of lane, by road kind. */
-const DENSITY = { trunk: 0.75, trunk_link: 0.18, primary: 1, primary_link: 0.2, secondary: 0.36, tertiary: 0.12, unclassified: 0.03, residential: 0.03, service: 0.002 };
+const DENSITY = { primary: 1, primary_link: 0.2, secondary: 0.36, tertiary: 0.12, unclassified: 0.03, residential: 0.03, service: 0.002 };
 /** Weight of an entry lane when cars arrive from outside the world. */
-const ARRIVALS = { trunk: 0.85, primary: 1, secondary: 0.5, tertiary: 0.25, unclassified: 0.05, residential: 0.05 };
+const ARRIVALS = { primary: 1, secondary: 0.5, tertiary: 0.25, unclassified: 0.05, residential: 0.05 };
 /** Weight of the road kind when choosing where to go at a junction. */
-const CHOICE = { trunk: 3.4, trunk_link: 0.8, primary: 3, primary_link: 0.5, secondary: 1.9, tertiary: 1.2, unclassified: 0.35, residential: 0.35, service: 0.03 };
+const CHOICE = { primary: 3, primary_link: 0.5, secondary: 1.9, tertiary: 1.2, unclassified: 0.35, residential: 0.35, service: 0.03 };
 
 const STRAIGHT = 0.6; // |turn| below this (rad) is going straight on
 const U_TURN = 2.6;
@@ -42,10 +42,15 @@ const OBSTACLE_BUFFER = 1; // stop with the front bumper at least this far short
 const TAKEN_CLEAR = 150; // a car is never brought in this close to where one was taken
 const TAKEN_MEMORY = 120; // seconds that rule lasts
 const SIGNAL_GREEN = 20; // seconds of green for each approach
-const SIGNAL_CLEAR = 3; // all-red between them
+const SIGNAL_AMBER = 2; // the outgoing approach sees amber first
+const SIGNAL_CLEAR = 3; // amber followed by all-red
 const SIGNAL_CYCLE = 2 * (SIGNAL_GREEN + SIGNAL_CLEAR);
 const SIGNAL_MATCH = 20; // a signal belongs to the junction whose lanes end within this of it
 const RED_DECEL = 5; // a car that cannot stop for a red at this deceleration carries on through
+const STOP_WINDOW = 0.25; // bumper distance from its stopping point
+const STOP_SPEED = 0.15;
+const STOP_PAUSE = 0.8;
+const STOP_LOOKBACK = 35;
 
 const KINDS = [
   { kind: 'car', length: 4.6, width: 1.8, p: 0.55 },
@@ -61,6 +66,7 @@ const COLORS = [0xf2f2f0, 0xe8e8e6, 0x1c1c1e, 0x2b2b2e, 0x9a9da2, 0x6c7077, 0x8b
 const TRUCK_COLORS = [0xf4f4f2, 0xf4f4f2, 0xd9d9d6, 0x23395d, 0x8b1a1a];
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const approachKey = (segment, dir) => 2 * segment + Number(dir === 1);
 
 // ---------- polyline helpers ----------
 
@@ -390,6 +396,23 @@ function makePath(pts, speed) {
   return { pts: dense, cum, length, speed, vlim, cars: [], approach: [], holders: new Set() };
 }
 
+/** Project a roadside sign onto the last stretch of its approach lane. */
+function stopStation(path, sign) {
+  let best = Infinity;
+  let station = path.length;
+  for (let i = path.pts.length - 1; i > 0 && path.length - path.cum[i] < STOP_LOOKBACK; i--) {
+    const [ax, az] = path.pts[i - 1], [bx, bz] = path.pts[i];
+    const dx = bx - ax, dz = bz - az, length2 = dx * dx + dz * dz;
+    if (length2 < 1e-8) continue;
+    const t = clamp(((sign.x - ax) * dx + (sign.z - az) * dz) / length2, 0, 1);
+    const d = (ax + t * dx - sign.x) ** 2 + (az + t * dz - sign.z) ** 2;
+    if (d >= best) continue;
+    best = d;
+    station = path.cum[i - 1] + t * Math.sqrt(length2);
+  }
+  return station;
+}
+
 function bezier(p0, p1, p2, p3, n) {
   const out = [];
   for (let k = 0; k <= n; k++) {
@@ -424,19 +447,22 @@ function pick(rng, items, weight) {
  * junction) is set.
  *
  * Free-roam hooks: `takeCar` lifts a car out of the simulation, `setObstacles` makes cars brake and wait for discs
- * (players, parked vehicles), `signals` puts junctions on a fixed light cycle (`signalAt` reads it), and `snapshot` /
+ * (players, parked vehicles), `signals` and `stopSigns` control junctions, and `snapshot` /
  * `applySnapshot` hand the traffic to another instance (a new room host). None of them touch the random sequence, so
  * a seed gives the same traffic when they are not used.
  */
 export class Traffic {
   /**
    * @param {ReturnType<typeof buildLanes>} lanes
-   * @param {{rng?: () => number, maxCars?: number, signals?: Array<{x:number, z:number}>}} [options] a seeded rng
+   * @param {{rng?: () => number, maxCars?: number, signals?: Array<{x:number, z:number, junction?:number,
+   *   group?:string, approaches?:Array<{segment:number, dir:number, axis:0|1}>}>,
+   *   stopSigns?: Array<{segment:number, dir:number, junction:number, x:number, z:number}>,
+   *   roadHeight?: (x:number, z:number, roadId:number) => number}} [options] a seeded rng
    *   makes the traffic repeatable. `signals` are junction positions: the lanes entering each such junction take
-   *   turns by approach axis, 20 s green each way with 3 s all-red between (a 46 s cycle on simulation time,
+   *   turns by approach axis, 20 s green each way with a 3 s clearance interval (a 46 s cycle on simulation time,
    *   offset by 7 s per signal), and cars stop at the line on red unless they are too close to stop at 5 m/s2.
    */
-  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], performanceCars = false, roadHeight = null } = {}) {
+  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null } = {}) {
     this.lanes = lanes;
     this.performanceCars = performanceCars;
     this.roadHeight = roadHeight;
@@ -458,6 +484,19 @@ export class Traffic {
     this._taken = [];
     this._clock = 0;
     this._signalOf = this._buildSignals(Array.isArray(signals) ? signals : []);
+    this._signalsByApproach = new Map();
+    for (const lane of lanes) {
+      const signal = this._signalOf[lane.id];
+      if (signal) this._signalsByApproach.set(approachKey(lane.segment, lane.dir), signal);
+    }
+    const signs = new Map((Array.isArray(stopSigns) ? stopSigns : [])
+      .filter(s => s && Number.isInteger(s.segment) && (s.dir === 1 || s.dir === -1) && Number.isFinite(s.x) && Number.isFinite(s.z))
+      .map(s => [approachKey(s.segment, s.dir), s]));
+    this._stopAt = lanes.map(lane => {
+      const sign = signs.get(approachKey(lane.segment, lane.dir));
+      if (!sign || sign.junction !== lane.to || !lane.next.length || this._signalOf[lane.id]) return null;
+      return stopStation(this._paths[lane.id], sign);
+    });
     for (let i = 0; i < maxCars; i++) this._spawnAlong();
   }
 
@@ -474,30 +513,50 @@ export class Traffic {
     const centres = [...ends.entries()].map(([j, ls]) => ({
       j, ls, x: ls.reduce((a, l) => a + l.pts.at(-1)[0], 0) / ls.length, z: ls.reduce((a, l) => a + l.pts.at(-1)[1], 0) / ls.length,
     }));
+    const groupOffsets = new Map();
     signals.forEach((sig, i) => {
       if (!sig || !Number.isFinite(sig.x) || !Number.isFinite(sig.z)) return;
-      let best = null;
-      let bestD = SIGNAL_MATCH;
-      for (const c of centres) {
-        const d = Math.hypot(c.x - sig.x, c.z - sig.z);
-        if (d < bestD) { bestD = d; best = c; }
+      let approaches = ends.get(sig.junction);
+      if (!approaches) {
+        let bestD = SIGNAL_MATCH;
+        for (const c of centres) {
+          const d = Math.hypot(c.x - sig.x, c.z - sig.z);
+          if (d < bestD) { bestD = d; approaches = c.ls; }
+        }
       }
-      if (!best) return;
-      const ls = [...best.ls].sort((a, b) => a.id - b.id);
+      if (!approaches) return;
+      const ls = [...approaches].sort((a, b) => a.id - b.id);
       const main = endDir(ls[0].pts);
-      const offset = (i * 7) % SIGNAL_CYCLE;
+      const cycleOffset = (i * 7) % SIGNAL_CYCLE;
+      if (sig.group && !groupOffsets.has(sig.group)) groupOffsets.set(sig.group, cycleOffset);
+      const offset = groupOffsets.get(sig.group) ?? cycleOffset;
+      const mounted = sig.approaches && new Map(sig.approaches.map(a => [approachKey(a.segment, a.dir), a.axis]));
       for (const l of ls) {
         const d = endDir(l.pts);
-        of[l.id] = { phase: Math.abs(d[0] * main[0] + d[1] * main[1]) >= Math.SQRT1_2 ? 0 : 1, offset };
+        const phase = mounted ? mounted.get(approachKey(l.segment, l.dir))
+          : Number(Math.abs(d[0] * main[0] + d[1] * main[1]) < Math.SQRT1_2);
+        if (phase === 0 || phase === 1) of[l.id] = { phase, offset };
       }
     });
     return of;
   }
 
   _green(sig) {
+    return this._signalPhase(sig) === 'green';
+  }
+
+  _signalPhase(sig) {
     const u = (((this._clock + sig.offset) % SIGNAL_CYCLE) + SIGNAL_CYCLE) % SIGNAL_CYCLE;
     const start = sig.phase === 0 ? 0 : SIGNAL_GREEN + SIGNAL_CLEAR;
-    return u >= start && u < start + SIGNAL_GREEN;
+    if (u >= start && u < start + SIGNAL_GREEN) return 'green';
+    if (u >= start + SIGNAL_GREEN && u < start + SIGNAL_GREEN + SIGNAL_AMBER) return 'amber';
+    return 'red';
+  }
+
+  /** The lamp shown to cars entering a junction from the specified road segment. */
+  signalLampAt(segment, dir) {
+    const signal = this._signalsByApproach.get(approachKey(segment, dir));
+    return signal ? this._signalPhase(signal) : null;
   }
 
   /**
@@ -633,15 +692,33 @@ export class Traffic {
     return true;
   }
 
+  /** The closest stopped driver whose lane the obstacle is actually blocking. */
+  stoppedBehind(obstacle) {
+    let closest = null;
+    let shortest = Infinity;
+    for (const car of this.cars) {
+      if (car.speed > 0.8 || Math.hypot(obstacle.x - car.x, obstacle.z - car.z) > 16) continue;
+      const front = car.length / 2;
+      const path = car._route[0];
+      if (path.lane >= 0 && path.length - car._s < front + 8 && this.signalAt(path.lane) === 'red') continue;
+      const hit = this._obstacleAhead(car, front + 7, [obstacle]);
+      if (hit == null || hit < front * 0.6 || hit > front + 7 || hit >= shortest) continue;
+      closest = car;
+      shortest = hit;
+    }
+    return closest;
+  }
+
   /** Distance along a car's plan from its centre to the first point within reach of an obstacle, or null. */
-  _obstacleAhead(car, look) {
-    const near = this._obstacles.filter((o) => Math.hypot(o.x - car.x, o.z - car.z) < look + o.r + car.length + 10);
+  _obstacleAhead(car, look, obstacles = this._obstacles) {
+    const near = obstacles.filter((o) => Math.hypot(o.x - car.x, o.z - car.z) < look + o.r + car.length + 10);
     if (!near.length) return null;
     const route = car._route;
     let acc = -car._s;
     let best = null;
     for (let k = 0; k < route.length && acc < look; k++) {
       const p = route[k];
+      const road = this.lanes[p.lane >= 0 ? p.lane : p.toLane]?.roadId;
       for (let i = 0; i + 1 < p.pts.length; i++) {
         const d0 = acc + p.cum[i];
         const d1 = acc + p.cum[i + 1];
@@ -660,10 +737,8 @@ export class Traffic {
           const ez = az + t * dz - o.z;
           const e2 = ex * ex + ez * ez;
           if (e2 >= reach * reach) continue;
-          if (this.roadHeight && Number.isFinite(o.y)) {
-            const road = this.lanes[p.lane >= 0 ? p.lane : p.toLane]?.roadId;
-            if (Math.abs(o.y - this.roadHeight(ax + t * dx, az + t * dz, road)) > 3) continue;
-          }
+          if (this.roadHeight && Number.isFinite(o.y) &&
+              Math.abs(o.y - this.roadHeight(ax + t * dx, az + t * dz, road)) > 3) continue;
           // Back up from the closest point to where the line first comes within reach.
           const d = start + Math.max(0, t * len - Math.sqrt(reach * reach - e2));
           if (best == null || d < best) best = d;
@@ -735,7 +810,7 @@ export class Traffic {
 
   _newCar(lane, s, speed) {
     const rng = this.rng;
-    let spec = (lane.kind === 'primary' || lane.kind === 'trunk') && rng() < 0.08 ? TRUCK : null;
+    let spec = lane.kind === 'primary' && rng() < 0.08 ? TRUCK : null;
     if (!spec) {
       const r = rng();
       spec = r < KINDS[0].p ? KINDS[0] : r < KINDS[0].p + KINDS[1].p ? KINDS[1] : KINDS[2];
@@ -803,7 +878,7 @@ export class Traffic {
       if (last.lane < 0) break;
       const lane = this.lanes[last.lane];
       let options = lane.next.map((id) => this.lanes[id]);
-      if (car.kind === 'truck') options = options.filter(m => ['primary', 'trunk', 'trunk_link'].includes(m.kind));
+      if (car.kind === 'truck') options = options.filter((m) => m.kind === 'primary');
       const next = pick(this.rng, options, (m) => (CHOICE[m.kind] ?? 0.1) * (m.name && m.name === lane.name ? 8 : 1)
         * (m.segment === lane.segment ? 0.05 : 1));
       if (!next) break;
@@ -850,9 +925,10 @@ export class Traffic {
   _tryHold(car, conn) {
     if (conn.holders.has(car)) return true;
     for (const x of conn.conflicts) if (x.holders.size) return false;
-    if (conn.yielding) {
+    const atStopSign = this._stopAt[conn.fromLane] !== null;
+    if (conn.yielding || atStopSign) {
       for (const x of conn.conflicts) {
-        if (x.yielding) continue;
+        if (this._stopAt[x.fromLane] !== null || (!atStopSign && x.yielding)) continue;
         for (const o of x.approach) {
           if (o === car || o._redStop) continue; // held at a red light: not coming
           const dEnd = o._route[0].length - o._s;
@@ -970,10 +1046,28 @@ export class Traffic {
           maxDs = Math.min(maxDs, Math.max(0, room + OBSTACLE_BUFFER / 2));
         }
       }
+      // A roadside stop applies before claiming a turn. The bumper stops beside the sign.
+      const stop = next && p0.lane >= 0 ? this._stopAt[p0.lane] : null;
+      let stopSign = false;
+      if (stop !== null && !next.holders.has(car)) {
+        if (car._stopPath !== p0) { car._stopPath = p0; car._stopWait = 0; }
+        const room = Math.max(0, stop - car.length / 2 - 0.35 - car._s);
+        if (car._stopWait < STOP_PAUSE) {
+          car._stopWait = room <= STOP_WINDOW && v <= STOP_SPEED ? car._stopWait + h : 0;
+        }
+        const front = !p0.cars.some(o => o !== car && o._s > car._s);
+        const clear = !wait && car._stopWait >= STOP_PAUSE && front && (next.lane >= 0 || this._tryHold(car, next));
+        if (!clear) {
+          stopSign = true;
+          wait = true;
+          a = Math.min(a, 2.8 * (Math.sqrt(2 * COMFORT * room) - v));
+          maxDs = Math.min(maxDs, room);
+        }
+      }
       if (lead && lead.car._wait && lead.d < 60) wait = true;
       car._wait = wait;
       // Junctions: claim the turn ahead in good time, or stop at the end of the lane.
-      if (!redStop && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) {
+      if (!redStop && !stopSign && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) {
         const dEnd = p0.length - car._s;
         const front = !p0.cars.some((o) => o !== car && o._s > car._s);
         const claim = front && dEnd < (v * v) / (2 * COMFORT) + CLAIM_MARGIN && this._tryHold(car, next);
@@ -1003,6 +1097,7 @@ export class Traffic {
         car._s -= car._route[0].length;
         const left = car._route.shift();
         car._back = left;
+        if (left === car._stopPath) { car._stopPath = null; car._stopWait = 0; }
         if (left.lane < 0) { left.holders.delete(car); car._holds.delete(left); }
         const now = car._route[0];
         if (now.lane < 0 && !now.holders.has(car)) { now.holders.add(car); car._holds.add(now); }

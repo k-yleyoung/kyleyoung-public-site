@@ -457,5 +457,8 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     }
   }
   if (done >= total) onProgress?.(1);
+  if (data.course.eastParked?.length) {
+    data.course.parked = [...(data.course.parked ?? []), ...data.course.eastParked];
+  }
   return new World(data.course, data.heights, data.surface, data.trees, inner ? new Uint8Array(inner) : null);
 }

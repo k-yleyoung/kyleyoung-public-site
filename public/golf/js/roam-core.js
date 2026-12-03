@@ -29,7 +29,7 @@ export const REGEN_RATE = 4;
 
 /** How close (metres) the player must be to use each kind of target. Vehicles: from the body's outline. */
 export const REACH = Object.freeze({ vehicle: 1.8, door: 2.2, golf: 3, exit: 1.2 });
-const PRIORITY = { mission: -3, shelter: 0, activity: 0, golf: 0, exit: 0, register: 0, armory: 0, vehicle: 1, door: 2 };
+const PRIORITY = { mission: -3, shelter: 0, activity: 0, golf: 0, range: 0, putting: 0, exit: 0, register: 0, armory: 0, vehicle: 1, door: 2 };
 
 export const MOUSE_SENS = 0.0025; // rad per pixel
 export const TOUCH_SENS = 0.006; // rad per pixel
@@ -131,6 +131,8 @@ function promptFor(c) {
     case 'vehicle': return VEHICLES[c.vehicleKind]?.name ? `Drive ${VEHICLES[c.vehicleKind].name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
     case 'door': return c.allowed === false ? `${cap(c.label ?? 'building')} is closed` : `Enter ${c.label ?? 'building'}`;
     case 'golf': return c.label ?? 'Play golf';
+    case 'range':
+    case 'putting': return c.label;
     case 'exit': return 'Leave';
     case 'pedestrian': return 'Rob pedestrian';
     case 'register': return c.label;
@@ -145,7 +147,7 @@ function promptFor(c) {
 /**
  * What the interact control acts on right now, or null.
  * @param {object} p player (mode, x, z; in an interior pass candidates in its local frame and p.local)
- * @param {Array<{kind: 'vehicle'|'door'|'golf'|'exit'|'register'|'armory'|'mission', id: *, x: number, z: number, reach?: number,
+ * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
  * @returns {{kind, id, prompt, allowed, target}|null}
  */
@@ -181,7 +183,7 @@ export function promptLine(target, device) {
 
 export function neutralIntent() {
   return {
-    forward: 0, strafe: 0, run: false, jump: false, jumpHeld: false, handbrake: false, interact: false, pause: false,
+    forward: 0, strafe: 0, run: false, jump: false, jumpHeld: false, handbrake: false, horn: false, camera: false, interact: false, pause: false,
     lookX: 0, lookY: 0, zoom: 0, throttle: 0, brake: 0, roll: 0, device: null,
     aim: false, fire: false, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0,
   };
@@ -196,7 +198,7 @@ const EMPTY = new Set();
  *   touch?: {stick: {x, y}, look: {dx, dy}, held: Set<string>, pressed: Set<string>}|null}} src
  *   keys/pressed are KeyboardEvent codes held / newly pressed; look is mouse movement in pixels;
  *   wheel is wheel pixels (+ away from the scene); pad is a readPad() state, padPressed its new presses;
- *   touch held/pressed use 'run', 'jump', 'gas', 'brake', 'handbrake', 'interact', 'pause', 'fire', 'aim', 'reload', 'weapon';
+ *   touch held/pressed use 'run', 'jump', 'gas', 'brake', 'handbrake', 'horn', 'camera', 'interact', 'pause', 'fire', 'aim', 'reload', 'weapon';
  *   weaponWheel is mouse-wheel notches meant for weapon switching (the caller decides when the wheel switches).
  * @param {number} dt seconds this intent covers (for stick look rates)
  */
@@ -216,6 +218,8 @@ export function intentFrom(src = {}, dt = 0) {
   i.run = has('ShiftLeft', 'ShiftRight');
   i.jumpHeld = has('Space');
   i.jump = hit('Space');
+  i.horn = hit('KeyB');
+  i.camera = hit('KeyV');
   i.interact = hit('KeyE', 'KeyF');
   i.pause = hit('Escape', 'KeyP');
   i.lookX = (src.look?.dx ?? 0) * MOUSE_SENS;
@@ -242,6 +246,8 @@ export function intentFrom(src = {}, dt = 0) {
     i.run ||= !!pad.b;
     i.jumpHeld ||= !!pad.a;
     i.jump ||= pp.has('a');
+    i.horn ||= pp.has('l3');
+    i.camera ||= pp.has('r3');
     i.interact ||= pp.has('y');
     i.pause ||= pp.has('start');
     i.throttle = Math.max(i.throttle, pad.rt ?? 0);
@@ -273,6 +279,8 @@ export function intentFrom(src = {}, dt = 0) {
     i.jumpHeld ||= held.has('jump');
     i.jump ||= tp.has('jump');
     i.handbrake = held.has('handbrake');
+    i.horn ||= tp.has('horn');
+    i.camera ||= tp.has('camera');
     i.interact ||= tp.has('interact');
     i.pause ||= tp.has('pause');
     i.fire ||= held.has('fire');

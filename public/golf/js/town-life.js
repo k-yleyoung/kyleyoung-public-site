@@ -377,7 +377,7 @@ export class TownLife {
           return null;
         }
       }
-      const navigation = this.atlas.directions(p.x, p.z, site.pos);
+      const navigation = this.atlas.routeFor(p, site.pos);
       const distance = navigation?.distance ?? direct;
       const text = point
         ? (navigation ? 'Follow the marked route.' : 'Head toward the marked point.')
@@ -414,7 +414,7 @@ export class TownLife {
         detail = nearest.room + ' · ' + distance + ' m';
       }
     }
-    const navigation = p.mode !== 'interior' && distance > 16 ? this.atlas?.directions(p.x, p.z, pos) : null;
+    const navigation = p.mode !== 'interior' && distance > 16 ? this.atlas?.routeFor(p, pos) : null;
     if (navigation) { distance = Math.round(navigation.distance); detail = distanceText(distance) + ' via streets'; }
     return { title, text, detail, pos, distance, active: true, navigation, route: navigation?.route };
   }
@@ -595,12 +595,13 @@ export class TownLife {
                 },
                 !!this.state.active || !!this.r.teeFavor?.active
               ),
-              btn('Visit', () => this.visit(d), !canVisit)
+              btn('Visit', () => this.visit(d), !canVisit),
+              ...(id === 'museum' ? [btn('View exhibits', () => this.exhibits())] : [])
             )
           )
         );
       }
-      if (this.museum)
+      if (this.museum && !this.doors.museum)
         content.push(
           h(
             'article',
@@ -664,13 +665,14 @@ export class TownLife {
       ),
     ];
     const active = this.state.active;
-    if (atRack && this.task?.[1] === 'exhibits' && exhibit.prop === 'bread-slicer-exhibit') {
+    const atTaskVenue = () => this.task?.[0] === venueKey(this.r.inside?.b) && this.task?.[1] === 'exhibits';
+    if (atRack && atTaskVenue() && exhibit.prop === 'bread-slicer-exhibit') {
       const feedback = h('p', {
         role: 'status',
         text: 'Which year belongs on the bakery’s history card?',
       });
       const choose = async (year) => {
-        if (this.state.active?.run !== active.run || this.task?.[1] !== 'exhibits') return;
+        if (this.state.active?.run !== active.run || !atTaskVenue()) return;
         if (year !== 1928) {
           feedback.textContent = 'Check the date on the exhibit label and try again.';
           return;

@@ -1,11 +1,14 @@
 // Small synthesised sound effects. Nothing is downloaded.
 
+import { StreetAudio } from './street-audio.js';
+
 export class Sound {
   constructor() {
     this.enabled = true;
     this.ctx = null;
     this.motor = null;
     this.roadSound = null;
+    this.streetMixer = null;
   }
 
   /** Browsers only allow audio after a tap or key press; call this from one. */
@@ -92,6 +95,18 @@ export class Sound {
     const v = Math.abs(speed);
     this.motor.o.frequency.setTargetAtTime(52 + v * 21, this.ctx.currentTime, 0.08);
     this.motor.g.gain.setTargetAtTime(v < 0.2 ? 0 : 0.035 + v * 0.006, this.ctx.currentTime, 0.1);
+  }
+
+  street(listener, cars, responders, voiceLimit) {
+    if (!this.ctx || !this.enabled || (!listener && !this.streetMixer)) return;
+    const street = this.streetMixer ??= new StreetAudio(this.ctx, this.master);
+    street.update(listener, cars, responders, voiceLimit);
+  }
+
+  horn(vehicle, listener = null, brief = false) {
+    if (!this.ctx || !this.enabled) return;
+    const street = this.streetMixer ??= new StreetAudio(this.ctx, this.master);
+    street.horn(vehicle, listener, brief);
   }
 
   /** Free-roam vehicle audio. Reuse one motor and one filtered tire loop for the local driver. */
