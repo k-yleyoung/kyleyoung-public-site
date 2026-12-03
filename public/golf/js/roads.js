@@ -57,9 +57,28 @@ export function drawnRoads(course) {
   return course.roads.filter((r) => r.kind !== 'service' && r.kind !== 'track' && r.kind !== 'footway' && r.kind !== 'path');
 }
 
+/** Split the road mesh and curb at a paving change while keeping the original traffic junctions. */
+export function pavementSections(road) {
+  if (!Array.isArray(road.surfaceChanges) || !road.surfaceChanges.length) return [road];
+  const sections = [];
+  let start = 0;
+  let section = road;
+  for (const { at, surface, kerb } of road.surfaceChanges) {
+    if (!Number.isInteger(at) || at <= start || at >= road.pts.length - 1 || !Object.hasOwn(SURFACES, surface)) continue;
+    const [ax, az] = road.pts[at - 1];
+    const [bx, bz] = road.pts[at + 1];
+    const tangent = [bx - ax, bz - az];
+    sections.push({ ...section, pts: road.pts.slice(start, at + 1), b: -1, endTangent: tangent });
+    section = { ...section, a: -1, surface, kerb: kerb ?? section.kerb, startTangent: tangent };
+    start = at;
+  }
+  sections.push({ ...section, pts: road.pts.slice(start) });
+  return sections;
+}
+
 export function buildRoads(world, tex) {
   const { junctions, bounds } = world.course;
-  const roads = drawnRoads(world.course);
+  const roads = drawnRoads(world.course).flatMap(pavementSections);
   const junctionWidth = new Map();
   const junctionArms = new Map();
   for (const road of roads) for (const j of new Set([road.a, road.b])) {
@@ -90,9 +109,11 @@ export function buildRoads(world, tex) {
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const nx = -(b[1] - a[1]) / l;
-      const nz = (b[0] - a[0]) / l;
+      const tangent = i === 0 ? road.startTangent : i === pts.length - 1 ? road.endTangent : null;
+      const [dx, dz] = tangent ?? [b[0] - a[0], b[1] - a[1]];
+      const l = Math.hypot(dx, dz) || 1;
+      const nx = -dz / l;
+      const nz = dx / l;
       if (i > 0) along += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
       for (const t of ACROSS) {
         const x = p[0] + nx * half * t;

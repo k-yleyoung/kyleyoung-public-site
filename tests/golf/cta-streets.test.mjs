@@ -5,6 +5,7 @@ import './three-register.mjs';
 const { SURFACE } = await import('../../public/golf/js/config.js');
 const { GeoBuffer, MAT } = await import('../../public/golf/js/houses.js');
 const { planStreets, buildStreetItems } = await import('../../public/golf/js/streetkit.js');
+const { buildRoads } = await import('../../public/golf/js/roads.js');
 
 function makeStreetWorld(pavedApron = true) {
   const quietStreet = { kind: 'residential', name: 'Street', width: 7, kerb: 'roll', sidewalk: 'left' };
@@ -25,6 +26,32 @@ function makeStreetWorld(pavedApron = true) {
     },
   };
 }
+
+test('surveyed pavement and curb changes share the same boundary on a bend', () => {
+  const world = makeStreetWorld(false);
+  world.course.bounds = { minX: -40, maxX: 40, minZ: -40, maxZ: 40 };
+  world.course.roads = [{
+    kind: 'tertiary', width: 8, a: -1, b: -1, pts: [[0, 28], [0, 0], [5, -28]],
+    surface: 'concrete', kerb: 'roll', markings: 'none',
+    surfaceChanges: [{ at: 1, surface: 'asphalt', kerb: 'none' }],
+  }];
+  const { group } = buildRoads(world, {});
+  const { position, aStyle } = group.children[0].geometry.attributes;
+  const seams = [[], []];
+  for (let i = 0; i < position.count; i++) {
+    assert.equal(aStyle.getX(i), 3);
+    const x = position.getX(i);
+    const z = position.getZ(i);
+    // The shared seam is perpendicular to the tangent between the adjacent control points.
+    if (Math.abs(5 * x - 56 * z) < 0.0001) seams[aStyle.getZ(i)].push([x, position.getY(i), z]);
+  }
+  assert.equal(seams[0].length, 5);
+  assert.deepEqual(seams[0], seams[1]);
+
+  const kerbs = planStreets(world, () => 'tile').get('tile').filter(item => item.type === 'kerb');
+  assert.ok(kerbs.length > 0);
+  assert.ok(kerbs.every(item => item.roll && item.a[1] >= 0 && item.b[1] >= 0));
+});
 
 test('sidewalk slabs follow the recorded street side and stop when the path surface ends', () => {
   const world = makeStreetWorld();

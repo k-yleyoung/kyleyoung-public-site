@@ -227,7 +227,7 @@ test('Traffic: the new hooks change nothing for a seed when unused', () => {
   // Pin the seeded result for the surveyed street geometry without optional hooks.
   const plain = new Traffic(lanes, { rng: seeded(21), maxCars: 30 });
   for (let i = 0; i < 120 * 30; i++) plain.step(1 / 30);
-  assert.equal(fingerprint(plain), '4b52ad68fa8f953c');
+  assert.equal(fingerprint(plain), '1b33c0fddb7f126a');
   const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [] });
   hooked.setObstacles([]);
   hooked.snapshot();

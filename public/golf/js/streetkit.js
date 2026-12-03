@@ -1,7 +1,7 @@
 // Street furniture and ground detail, built per tile: kerbs, mailboxes, wooden utility poles with
 // sagging wires, street lights, stop signs, traffic signals, place signs and helipad markings.
 // Everything goes into GeoBuffers drawn by the building material (one draw call per tile).
-import { drawnRoads } from './roads.js';
+import { drawnRoads, pavementSections } from './roads.js';
 import { MAT } from './houses.js';
 import { SURFACE } from './config.js';
 import * as THREE from 'three';
@@ -286,8 +286,10 @@ export function planStreets(world, keyOf) {
     const d = roadDefaults(r);
     const half = r.width / 2;
     // Kerbs: short runs so each lands in one tile.
-    if (d.kerb !== 'none') {
-      const pts = resample(r.pts, 4);
+    for (const part of pavementSections(r)) {
+      const kerb = part.kerb ?? d.kerb;
+      if (kerb === 'none') continue;
+      const pts = resample(part.pts, 4);
       const mouths = aprons.get(r.id);
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i];
@@ -323,12 +325,12 @@ export function planStreets(world, keyOf) {
         });
         if (!sides.length) continue;
         if (!mouths) {
-          add({ type: 'kerb', x, z, a: [ax, az], b: [bx, bz], half, sides, roll: d.kerb === 'roll' });
+          add({ type: 'kerb', x, z, a: [ax, az], b: [bx, bz], half, sides, roll: kerb === 'roll' });
           continue;
         }
         for (const side of sides) {
           for (const [a, b] of curbRuns([ax, az], [bx, bz], half * side, mouths)) {
-            add({ type: 'kerb', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, half, sides: [side], roll: d.kerb === 'roll' });
+            add({ type: 'kerb', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, half, sides: [side], roll: kerb === 'roll' });
           }
         }
       }
