@@ -289,9 +289,17 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       if (cell.signs) { cell.signs.visible = cell.shown; group.add(cell.signs); }
     }
   }
-  function buildCell(cell) {
+  function buildCell(cell, deadline = Infinity) {
     const t0 = performance.now();
-    for (const id of cell.ids) if (!cell.parts.has(id)) cell.parts.set(id, buildPart(id));
+    for (const id of cell.ids) {
+      if (cell.parts.has(id)) continue;
+      cell.parts.set(id, buildPart(id));
+      const now = performance.now();
+      if (now >= deadline) {
+        buildMs += now - t0;
+        return false;
+      }
+    }
     assembleCell(cell);
     cell.built = true;
     buildMs += performance.now() - t0;
@@ -313,13 +321,22 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     cell.built = false;
     cell.shown = false;
   }
-  function buildFar(bt) {
+  function buildFar(bt, deadline) {
     const t0 = performance.now();
-    const buf = new GeoBuffer();
-    for (const id of bt.ids) {
-      const cell = where.get(id);
-      buf.cellId = cell.ci;
-      buildBuilding(buf, byId.get(id), optsFor(byId.get(id), 'far'));
+    // A dense tile can take several frames. Keep its current mesh until the replacement is complete.
+    const work = bt.farWork ??= { buffer: new GeoBuffer(), index: 0 };
+    const buf = work.buffer;
+    while (work.index < bt.ids.length) {
+      const id = bt.ids[work.index];
+      const b = byId.get(id);
+      buf.cellId = where.get(id).ci;
+      buildBuilding(buf, b, optsFor(b, 'far'));
+      work.index++;
+      const now = performance.now();
+      if (now >= deadline) {
+        buildMs += now - t0;
+        return false;
+      }
     }
     if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); }
     bt.far = null;
@@ -331,6 +348,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     bt.farBuilt = true;
     bt.farDirty = false;
+    bt.farWork = null;
     buildMs += performance.now() - t0;
   }
   function buildKit(bt) {
@@ -367,7 +385,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     for (const bt of btiles.values()) {
       const d = rectDistance(x, z, bt.x0, bt.z0, bt.x1, bt.z1);
       if (bt.ids.length) {
-        if (d < farRange && (!bt.farBuilt || bt.farDirty)) jobs.push([d + 300, () => buildFar(bt)]);
+        if (d < farRange && (!bt.farBuilt || bt.farDirty)) jobs.push([d + 300, deadline => buildFar(bt, deadline)]);
+        if (d >= farRange) bt.farWork = null;
         if (bt.far) bt.far.visible = d < farRange;
         if (d > farRange + 400 && bt.farBuilt) { if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; } bt.farBuilt = false; }
       }
@@ -377,22 +396,22 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     for (const cell of cells.values()) {
       const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
       if (d < nearIn && !cell.built) {
-        jobs.push([d, () => {
-          buildCell(cell);
+        jobs.push([d, deadline => {
+          if (buildCell(cell, deadline) === false) return false;
           // The final job can finish while the player stands still. Switch both LODs immediately.
           showCell(cell, true);
         }]);
-      } else if (cell.built) {
-        showCell(cell, d < (cell.shown ? nearOut : nearIn));
-        if (d > nearRelease) releaseCell(cell);
+      } else {
+        if (cell.built) showCell(cell, d < (cell.shown ? nearOut : nearIn));
+        if (d > nearRelease && cell.parts.size) releaseCell(cell);
       }
     }
     jobs.sort((a, b) => a[0] - b[0]);
-    const start = performance.now();
+    const deadline = performance.now() + budgetMs;
     let n = 0;
     for (const [, job] of jobs) {
-      if (n > 0 && performance.now() - start > budgetMs) break;
-      job();
+      if (n > 0 && performance.now() >= deadline) break;
+      if (job(deadline) === false) break;
       n++;
     }
     pending = jobs.length - n;
@@ -457,13 +476,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     styleCache.delete(id);
     const cell = where.get(id);
     const part = buildPart(id);
-    if (cell.built) {
-      cell.parts.set(id, part);
-      assembleCell(cell);
-    } else {
-      buildCell(cell);
-    }
+    cell.parts.set(id, part);
+    if (cell.built) assembleCell(cell);
+    else buildCell(cell);
     cell.tile.farDirty = true;
+    cell.tile.farWork = null;
     return { triangles: part.result.triangles, warnings: part.result.warnings, ms: +(performance.now() - t0).toFixed(2), style: part.result.style };
   }
   function clearBuilding(id) { overrides.delete(id); return setBuilding(id, {}); }
@@ -498,7 +515,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
     terrain.dispose();
     for (const c of cells.values()) releaseCell(c);
-    for (const bt of btiles.values()) { if (bt.far) bt.far.geometry.dispose(); bt.material?.dispose(); releaseKit(bt); }
+    for (const bt of btiles.values()) {
+      bt.farWork = null;
+      if (bt.far) bt.far.geometry.dispose();
+      bt.material?.dispose();
+      releaseKit(bt);
+    }
     nearMat.dispose();
     streetMat.dispose();
     roads.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
