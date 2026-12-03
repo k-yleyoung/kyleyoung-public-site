@@ -3,8 +3,10 @@
 // Plain DOM and 2D canvas; no game logic lives here.
 
 import { HIT_EFFECTS } from './hit-effects.js';
+import { holeList } from './rules.js';
+import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
-import { collectMapLabels, drawMinimap, drawWorldMap } from './roam-map.js';
+import { collectMapLabels, drawMenuMap, drawMinimap, drawWorldMap } from './roam-map.js';
 
 export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -25,6 +27,43 @@ const PARK_MARKS = [
   { name: 'Chilli Bay Waterpark', mark: 'W', colour: '#8ef3ff' },
   { name: 'Daryl Danner Memorial Park', mark: 'P', colour: '#d9b4ff' },
 ];
+
+const CONTROL_DEVICES = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
+const CITY_CONTROLS = [
+  ['Move', 'W A S D', 'Left stick', 'Left stick'],
+  ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
+  ['Run / jump', 'Shift / Space', 'B / A', 'Run / Jump'],
+  ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
+  ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
+  ['Switch / reload', '1–4 or mouse wheel / R', 'LB or RB / X', 'Weapon / Reload'],
+  ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick to steer, A for handbrake', 'Gas and Brake / Reverse, stick to steer'],
+  ['Fly', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
+  ['City map', 'M or click the minimap', 'Start, then City map', 'Tap the minimap'],
+  ['Menu', 'Esc', 'Start', 'Pause'],
+];
+
+function controlGuide(device) {
+  const devices = Object.keys(CONTROL_DEVICES);
+  const rows = h('dl', { class: 'control-rows' });
+  const choices = h('div', { class: 'choice-strip', role: 'group', 'aria-label': 'Control device' });
+  function select(key) {
+    const column = devices.indexOf(key) + 1;
+    for (const button of choices.children) button.setAttribute('aria-pressed', String(button.dataset.device === key));
+    rows.replaceChildren(...CITY_CONTROLS.map(row => h('div', {}, h('dt', { text: row[0] }), h('dd', { text: row[column] }))));
+  }
+  for (const key of devices) choices.append(h('button', { type: 'button', 'data-device': key, text: CONTROL_DEVICES[key], onclick: () => select(key) }));
+  select(devices.includes(device) ? device : 'keys');
+  return h('details', { class: 'control-guide' }, h('summary', { text: 'Controls' }), choices, rows,
+    h('p', { text: 'On the radar, P marks Simpson Park, W marks Chilli Bay, A marks Ridge & Rail Armory and F marks Waystop Fuel. Golf starts at the clubhouse counter or the first tee.' }),
+    h('p', { text: 'Use beside a pedestrian to rob them. Find equipment in crates and at the armory. Lose police by getting out of sight. Schools, clinics, hospitals, churches, playgrounds, child care and the country club are weapon-free.' }));
+}
+
+function mapHeader(section, title, label) {
+  const map = h('canvas', { role: 'img', 'aria-label': label });
+  const chart = h('div', { class: 'menu-chart' }, map, h('span', { class: 'chart-north', 'aria-hidden': 'true', text: 'N' }));
+  return { map, header: h('header', { class: 'menu-header' }, chart,
+    h('div', { class: 'menu-heading' }, h('p', { class: 'eyebrow', text: section }), h('h1', { class: 'title small', text: title }))) };
+}
 
 export class RoamHud {
   /** @param {HTMLElement} root @param {object} course @param {object} [world] */
@@ -105,6 +144,8 @@ export class RoamHud {
 
   setHealth(v) {
     const k = Math.max(0, Math.min(100, v));
+    if (k === this.lastHealth) return;
+    this.lastHealth = k;
     this.healthFill.style.width = `${k}%`;
     this.health.setAttribute('aria-valuenow', Math.round(k));
     this.health.classList.toggle('low', k < 30);
@@ -133,6 +174,8 @@ export class RoamHud {
   }
 
   setFade(f) {
+    const hidden = String(f <= 0.01);
+    if (this.fade.getAttribute('aria-hidden') !== hidden) this.fade.setAttribute('aria-hidden', hidden);
     this.fade.style.opacity = String(f);
     this.fade.style.pointerEvents = f > 0.01 ? 'auto' : 'none';
   }
@@ -227,16 +270,20 @@ export class RoamHud {
   get shopOpen() { return this.overlayOpen && !!this.overlay.querySelector('.rh-shop'); }
 
   open(...content) {
-    this.overlay.replaceChildren(h('div', { class: 'sheet rh-sheet' }, ...content));
-    this.overlay.hidden = false;
+    this.mapResize?.disconnect();
+    presentSheet(this.overlay, h('div', { class: 'sheet rh-sheet' }, ...content));
   }
 
   close() {
-    this.overlay.hidden = true;
-    this.overlay.replaceChildren();
-    const focus = this.pauseFocus;
-    this.pauseFocus = null;
-    if (focus?.isConnected) focus.focus({ preventScroll: true });
+    this.mapResize?.disconnect();
+    this.mapResize = null;
+    dismissSheet(this.overlay);
+  }
+
+  watchMap(canvas, draw) {
+    this.mapResize = new ResizeObserver(draw);
+    this.mapResize.observe(canvas);
+    draw();
   }
 
   shopControl(direction, activate = false) {
@@ -273,80 +320,67 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ quality, hitEffects, jobActive = false, radio = false }) {
-    this.pauseFocus = document.activeElement;
-    const resume = h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') });
-    const q = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: (e) => this.emit('quality', e.target.value) },
-      ...['low', 'medium', 'high'].map((v) => h('option', { value: v, selected: v === quality, text: `Graphics: ${v}` })));
-    const effects = h('select', { class: 'field', 'aria-label': 'Hit effects', onchange: (e) => this.emit('hit-effects', e.target.value) },
-      ...Object.entries(HIT_EFFECTS).map(([value, label]) => h('option', { value, selected: value === hitEffects, text: `Hit effects · ${label}` })));
-    this.open(
-      h('p', { class: 'eyebrow', text: 'Paused' }), h('h1', { class: 'title small', text: 'Menu' }),
-      h('div', { class: 'form-row' },
-        resume,
+  showPause({ quality, hitEffects, jobActive = false, radio = false, device, position, heading, job }) {
+    const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
+    const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: e => this.emit('quality', e.target.value) },
+      ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
+    const effects = h('select', { class: 'field', 'aria-label': 'Hit effects', onchange: e => this.emit('hit-effects', e.target.value) },
+      ...Object.entries(HIT_EFFECTS).map(([value, text]) => h('option', { value, selected: value === hitEffects, text })));
+    this.open(header, h('div', { class: 'menu-body' },
+      h('div', { class: 'menu-actions' },
+        h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
-        radio ? h('button', { class:'btn', type:'button', text:'Car radio', onclick:()=>this.emit('car-radio') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
-        h('button', { class: 'btn', type: 'button', text: "Respawn (I'm stuck)", onclick: () => this.emit('respawn') }),
-        q, effects),
-      jobActive ? h('div', { class: 'form-row' }, h('button', { class: 'btn ghost', type: 'button',
-        text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') })) : null,
-      h('details', { class: 'help', open: true }, h('summary', { text: 'Controls' }),
-        h('table', { class: 'rh-keys' },
-          h('thead', {}, h('tr', {}, h('th', { text: '' }), h('th', { text: 'Keyboard and mouse' }), h('th', { text: 'Controller' }), h('th', { text: 'Touch' }))),
-          h('tbody', {},
-            h('tr', {}, h('th', { text: 'Move' }), h('td', { text: 'W A S D' }), h('td', { text: 'Left stick' }), h('td', { text: 'Left stick' })),
-            h('tr', {}, h('th', { text: 'Look' }), h('td', { text: 'Mouse (click to capture), wheel zooms' }), h('td', { text: 'Right stick, d-pad zooms' }), h('td', { text: 'Drag, pinch zooms' })),
-            h('tr', {}, h('th', { text: 'Run / jump' }), h('td', { text: 'Shift / Space' }), h('td', { text: 'B / A' }), h('td', { text: 'Run / Jump' })),
-            h('tr', {}, h('th', { text: 'Use, get in or out' }), h('td', { text: 'E' }), h('td', { text: 'Y' }), h('td', { text: 'Use button' })),
-            h('tr', {}, h('th', { text: 'Aim / fire' }), h('td', { text: 'Right / left mouse (click to capture first)' }), h('td', { text: 'LT / RT' }), h('td', { text: 'Aim (toggle) / Fire' })),
-            h('tr', {}, h('th', { text: 'Weapons' }), h('td', { text: '1 to 4, wheel on foot, R reloads' }), h('td', { text: 'LB / RB, X reloads' }), h('td', { text: 'Weapon / Reload' })),
-            h('tr', {}, h('th', { text: 'Drive' }), h('td', { text: 'W / S, A / D steer, Space handbrake' }), h('td', { text: 'RT / LT, left stick steers, A handbrake' }), h('td', { text: 'Gas, Brake / Reverse, Handbrake, stick steers' })),
-            h('tr', {}, h('th', { text: 'Helicopter' }), h('td', { text: 'Space up, Shift down, W / S tilt, A / D turn' }), h('td', { text: 'RT up, LT down, left stick, LB / RB bank' }), h('td', { text: 'Up / Down, stick' })),
-            h('tr', {}, h('th', { text: 'City map' }), h('td', { text: 'M or click the minimap' }), h('td', { text: 'Start, then City map' }), h('td', { text: 'Tap the minimap' })),
-            h('tr', {}, h('th', { text: 'Pause' }), h('td', { text: 'Esc' }), h('td', { text: 'Start' }), h('td', { text: 'II' })))),
-        h('p', { text: 'Golf: walk to the pro shop counter in the clubhouse or to the first tee and press E (Y on a controller).' }),
-        h('p', { text: 'On the minimap, P marks Simpson Park and W marks Chilli Bay Waterpark. Markers at the rim show which way to go.' }),
-        h('p', { text: 'Use beside a pedestrian to rob them. With fists selected, left-click, pull RT or tap Punch to swing.' }),
-        h('p', { text: 'Find weapons in crates or buy them at Ridge & Rail Armory (A). Waystop Fuel is marked F.' }),
-        h('p', { text: 'Schools, hospitals, clinics, churches, playgrounds, child care, the clubhouse and golf rounds are weapon-free. Heat brings the police. Get out of sight to lose them.' })));
-    resume.focus({ preventScroll: true });
+        radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null),
+      h('div', { class: 'menu-settings' },
+        h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect),
+        h('label', {}, h('span', { text: 'Hit effects' }), effects)),
+      controlGuide(device),
+      h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
+        h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') })),
+      jobActive ? h('button', { class: 'btn text-btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null));
+    this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels }));
   }
 
-  showGolf({ name, courseId, courseName = 'Chillicothe Country Club', singleLoop = false }) {
-    let holes = singleLoop ? 18 : 9;
-
+  showGolf({ courseId, course, device }) {
+    let count = course.singleLoop ? 18 : 9;
+    const { header, map } = mapHeader(course.name ?? 'Chillicothe Country Club', 'Play a round', 'Course map with the selected holes highlighted');
+    const summary = h('p', { class: 'round-facts', role: 'status' });
+    const choices = h('div', { class: 'round-length', role: 'group', 'aria-label': 'Round length' });
     const guestNames = Array.from({ length: 3 }, (_, i) => h('input', {
       class: 'field', type: 'text', maxlength: 16, placeholder: `Player ${i + 2}`,
       'aria-label': `Player ${i + 2} name`, hidden: true, disabled: true,
     }));
-    let golfers = 1;
-    const passHint = h('p', { hidden: true, text: 'Share one device. After each shot, hand it to the golfer named on screen.' });
-    const group = h('button', { class: 'btn ghost', type: 'button', text: 'Local golfers · 1',
-      title: 'Choose one to four golfers on this device',
-      onclick: () => {
-        golfers = golfers % 4 + 1;
-        group.textContent = `Local golfers · ${golfers}`;
-        passHint.hidden = golfers === 1;
-        guestNames.forEach((input, i) => { input.hidden = input.disabled = i >= golfers - 1; });
-      } });
+    const localCount = h('select', { class: 'field', 'aria-label': 'Golfers on this device', onchange: () => {
+      guestNames.forEach((input, i) => { input.hidden = input.disabled = i >= Number(localCount.value) - 1; });
+    } }, ...[1, 2, 3, 4].map(n => h('option', { value: n, text: String(n) })));
     const start = () => {
-      const guests = guestNames.slice(0, golfers - 1).map((input, i) => input.value.trim() || `Player ${i + 2}`);
-      this.emit('golf', { holes, guests, courseId });
+      const guests = guestNames.slice(0, Number(localCount.value) - 1).map((input, i) => input.value.trim() || `Player ${i + 2}`);
+      this.emit('golf', { holes: count, guests, courseId });
     };
-    const pick = (n) => h('button', { class: `btn${n === holes ? ' on' : ''}`, type: 'button', text: `${n} holes`, 'data-holes': n,
-      onclick: (e) => { holes = n; for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', Number(b.dataset.holes) === n); } });
-    this.open(
-      h('p', { class: 'eyebrow', text: courseName }), h('h1', { class: 'title small', text: 'Play a round' }),
-      h('p', { class: 'lede', text: singleLoop ? `${name}, choose a round length for the par-72 course.`
-        : `${name}, nine real holes, built from survey data. Nobody can hurt you or move your cart while you play.` }),
-      h('div', { class: 'form-row' }, pick(3), pick(9), pick(18)),
-      h('p', { text: 'With a controller, choose with the D-pad and confirm or swing with A. Aim with the left stick, change clubs with LB / RB and drive with RT / LT.' }),
-      h('div', { class: 'form-row' },
+    let tees;
+    const draw = () => drawMenuMap(map, this.worldMap, this.course, { holes: tees, courseHoles: course.holes });
+    const setRound = n => {
+      count = n;
+      tees = holeList(course, n);
+      summary.textContent = `Par ${tees.reduce((sum, t) => sum + t.par, 0)} · ${tees.reduce((sum, t) => sum + t.yards, 0).toLocaleString('en-US')} yd`;
+      for (const b of choices.children) b.setAttribute('aria-pressed', String(Number(b.dataset.holes) === n));
+      if (map.isConnected) draw();
+    };
+    for (const n of [3, 9, 18]) choices.append(h('button', { class: 'btn', type: 'button', 'data-holes': n,
+      'aria-label': n + ' holes', onclick: () => setRound(n) }, h('strong', { text: String(n) }), h('span', { text: 'holes' })));
+    setRound(count);
+    const hint = device === 'touch' ? 'Drag to aim. Tap Swing, set the power, then strike.'
+      : device === 'pad' ? 'Aim with the left stick. Press A to swing, set the power, then strike.'
+      : 'Aim with the left and right arrows. Press Space to swing, set the power, then strike.';
+    this.open(header, h('div', { class: 'menu-body' }, choices, summary, h('p', { class: 'round-hint', text: hint }),
+      h('div', { class: 'golf-local' }, h('label', {}, 'Golfers on this device', localCount), h('div', { class: 'golf-local-names' }, ...guestNames)),
+      h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Tee off', onclick: start }),
-        h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') }), group),
-      passHint, h('div', { class: 'golf-local-names' }, ...guestNames));
+        h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') }))));
+    this.watchMap(map, draw);
   }
+
 }
 
 let styled = false;

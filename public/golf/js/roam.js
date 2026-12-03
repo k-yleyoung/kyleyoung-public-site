@@ -1639,7 +1639,7 @@ export class Roam {
     if (!course) return;
     this.input.unlock();
     this.touch?.release();
-    this.hud.showGolf({ name: this.player.name, courseId, courseName: course.name, singleLoop: course.singleLoop });
+    this.hud.showGolf({ courseId, course, device: this.device });
   }
 
   /**
@@ -1727,7 +1727,9 @@ export class Roam {
       this.wantLock = false;
       this.input.unlock();
       this.touch?.release();
-      this.hud.showPause({ quality: this.tier, hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active, radio: this.town?.radioCar() });
+      this.hud.showPause({ quality: this.tier, hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
+        radio: this.town?.radioCar(), device: this.device, position: this.focusXZ(), heading: this.myVehicle()?.heading ?? this.player.heading,
+        job: this.town?.objective() ?? this.firstTeeObjective() });
     } else {
       this.hud.close();
       if (!this.input.touch) this.input.surface.focus({ preventScroll: true });
