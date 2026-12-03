@@ -9,7 +9,14 @@ const KEY_ACTIONS = {
 export function padMenuButtons(sheet, pressed) {
   const dir = Number(pressed.has('right') || pressed.has('down')) - Number(pressed.has('left') || pressed.has('up'));
   if (!dir && !pressed.has('a')) return;
-  const buttons = [...sheet.querySelectorAll('button:not(:disabled)')].filter(b => b.getClientRects().length);
+  const active = document.activeElement;
+  if (active instanceof HTMLSelectElement && sheet.contains(active) && (pressed.has('left') || pressed.has('right') || pressed.has('a'))) {
+    const step = pressed.has('left') ? -1 : 1;
+    active.selectedIndex = (active.selectedIndex + step + active.length) % active.length;
+    active.dispatchEvent(new Event('change', { bubbles: true }));
+    return;
+  }
+  const buttons = [...sheet.querySelectorAll('button:not(:disabled), summary, select:not(:disabled), input:not(:disabled)')].filter(b => b.getClientRects().length);
   if (!buttons.length) return;
   const current = buttons.indexOf(document.activeElement);
   const initial = Math.max(0, buttons.findIndex(b => b.classList.contains('primary')));
@@ -41,10 +48,10 @@ export class Input {
     let pinchDist = 0;
 
     addEventListener('keydown', (e) => {
-      if (e.defaultPrevented || e.target instanceof HTMLInputElement) return;
-      const control = e.target instanceof Element && e.target.closest('button, select, textarea, summary, a[href], [contenteditable="true"]');
+      if (this.enabled === false || e.defaultPrevented) return;
+      const control = e.target instanceof Element && e.target.closest('button, input, select, textarea, summary, a[href], [contenteditable="true"]');
       if (control && e.code !== 'Escape') return;
-      if (e.code === 'Tab' && (e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;
+      if (e.code === 'Tab' && (!this.scorecardAvailable?.() || e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);

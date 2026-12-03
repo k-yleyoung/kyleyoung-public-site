@@ -100,7 +100,7 @@ export class NetHud {
     this.count = h('span', { class: 'nh-count', text: '' });
     this.dot = h('span', { class: 'nh-dot' });
     this.button = h('button', { class: 'nh-btn btn small', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'nh-panel', title: 'Players (O)',
-      onclick: (e) => { e.currentTarget.blur(); this.toggle(); } }, this.dot, h('span', { text: 'Players' }), this.count);
+      onclick: () => this.toggle() }, this.dot, h('span', { text: 'Players' }), this.count);
     this.status = h('p', { class: 'nh-status' });
     this.list = h('ul', { class: 'nh-list' });
     this.holes = h('select', { class: 'field', 'aria-label': 'Holes in golf invitation' },
@@ -124,8 +124,12 @@ export class NetHud {
     net.onChange(() => this.render());
     roam.on('golf-start', () => this.renderButton());
     roam.on('golf-end', () => this.renderButton());
+    this.panel.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); e.stopPropagation(); this.toggle(false);
+    });
     addEventListener('keydown', (e) => {
-      if (this.link.status !== 'online' || e.code !== 'KeyO' || e.repeat || e.target instanceof HTMLInputElement || this.roam.player.mode === 'golf') return;
+      if (e.defaultPrevented || this.roam.hud?.overlayOpen || this.link.status !== 'online' || e.code !== 'KeyO' || e.repeat || e.target instanceof HTMLInputElement || this.roam.player.mode === 'golf') return;
       this.toggle();
     });
     setInterval(() => { if (this.open || !this.card.hidden) this.render(); else this.renderButton(); }, 500);
@@ -136,7 +140,11 @@ export class NetHud {
     this.open = on;
     this.panel.hidden = !on;
     this.button.setAttribute('aria-expanded', String(on));
-    if (on) { this.roam.input?.unlock?.(); this.render(); }
+    if (on) {
+      this.roam.wantLock = false;
+      this.roam.input?.unlock?.(); this.render();
+      this.panel.querySelector('.nh-x').focus({ preventScroll: true });
+    } else this.roam.input?.surface?.focus({ preventScroll: true });
   }
 
   renderButton() {

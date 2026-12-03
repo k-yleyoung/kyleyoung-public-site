@@ -390,3 +390,84 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   g.font = '850 9px system-ui, sans-serif';
   g.fillText('N', nx, ny + .3);
 }
+
+/** A north-up excerpt of the same survey used on the radar. Drawn only when a menu opens or the round changes. */
+export function drawMenuMap(canvas, base, course, { position, heading = 0, job, labels = [], holes = null, courseHoles = course.holes }) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const width = Math.round(w * ratio), height = Math.round(h * ratio);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const g = canvas.getContext('2d');
+  g.setTransform(width / w, 0, 0, height / h, 0, 0);
+  let x, z, scale;
+  if (holes) {
+    const route = courseHoles.flatMap(hole => hole.path);
+    const xs = route.map(p => p[0]), zs = route.map(p => p[1]);
+    const left = Math.min(...xs), right = Math.max(...xs), north = Math.min(...zs), south = Math.max(...zs);
+    x = (left + right) / 2; z = (north + south) / 2;
+    scale = Math.min((w - 28) / Math.max(1, right - left), (h - 22) / Math.max(1, south - north));
+  } else {
+    [x, z] = position;
+    scale = w / 460;
+  }
+  const project = p => [w / 2 + (p[0] - x) * scale, h / 2 + (p[1] - z) * scale];
+  g.fillStyle = OUTSIDE;
+  g.fillRect(0, 0, w, h);
+  const corner = project([course.bounds.minX, course.bounds.minZ]);
+  g.drawImage(base, ...corner, base.width * scale / MAP_PX, base.height * scale / MAP_PX);
+  g.lineJoin = g.lineCap = 'round';
+  function track(points, color, lineWidth) {
+    if (!points?.length) return;
+    g.beginPath();
+    points.forEach((point, i) => { const [px, py] = project(point); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+    g.strokeStyle = color; g.lineWidth = lineWidth; g.stroke();
+  }
+  if (holes) {
+    for (const hole of holes) {
+      track(hole.path, '#22372d', 4); track(hole.path, hole.loop === 1 ? '#f2cc7d' : '#d8eadc', 1.8);
+    }
+    const greens = holes.filter(hole => hole.loop === 1);
+    g.fillStyle = '#f4d18c';
+    for (const hole of greens) {
+      const [a, b] = project(hole.pin);
+      g.beginPath(); g.arc(a, b, 2.2, 0, 2 * Math.PI); g.fill();
+    }
+    const numbered = [];
+    const radius = h < 120 ? 6.2 : 7;
+    for (const hole of new Set([greens[0], greens.at(-1), ...greens])) {
+      const [a, b] = project(hole.pin);
+      if (numbered.some(([x, y]) => Math.hypot(a - x, b - y) < radius * 2 + 1)) continue;
+      numbered.push([a, b]);
+      g.beginPath(); g.arc(a, b, radius, 0, 2 * Math.PI);
+      g.fillStyle = '#f4d18c'; g.fill(); g.lineWidth = 1.3; g.strokeStyle = '#273d31'; g.stroke();
+      g.font = h < 120 ? 'bold 9px system-ui' : 'bold 10px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#1b2d24'; g.fillText(String(hole.n), a, b);
+    }
+  } else {
+    if (job?.route) { track(job.route, '#27382a', 6); track(job.route, '#f4cc76', 3); }
+    if (job?.pos) {
+      const [a, b] = project(job.pos);
+      g.beginPath(); g.moveTo(a, b - 7); g.lineTo(a + 7, b); g.lineTo(a, b + 7); g.lineTo(a - 7, b); g.closePath();
+      g.fillStyle = '#ffce71'; g.fill(); g.strokeStyle = '#26362b'; g.lineWidth = 2; g.stroke();
+    }
+    g.font = '600 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const placed = [];
+    const names = new Set();
+    for (const label of labels) {
+      if (names.has(label.text)) continue;
+      const [a, b] = project(label.pos), half = g.measureText(label.text).width / 2;
+      if (a - half < 16 || a + half > w - 23 || b < 18 || b > h - 14) continue;
+      if (Math.abs(a - w / 2) < half + 18 && Math.abs(b - h / 2) < 25) continue;
+      if (placed.some(([cx, cy, radius]) => Math.abs(a - cx) < radius + half + 12 && Math.abs(b - cy) < 24)) continue;
+      g.lineWidth = 4; g.strokeStyle = '#263d32'; g.strokeText(label.text, a, b);
+      g.fillStyle = label.road ? '#efdcaf' : '#fffae7'; g.fillText(label.text, a, b); placed.push([a, b, half]);
+      names.add(label.text);
+    }
+    g.save(); g.translate(w / 2, h / 2); g.rotate(heading);
+    g.beginPath(); g.arc(0, 0, 17, 0, Math.PI * 2); g.fillStyle = '#172d24b0'; g.fill();
+    g.beginPath(); g.moveTo(0, -13); g.lineTo(8.5, 9); g.lineTo(0, 5.2); g.lineTo(-8.5, 9); g.closePath();
+    g.fillStyle = '#fff7da'; g.fill(); g.strokeStyle = '#263d32'; g.lineWidth = 2; g.stroke(); g.restore();
+  }
+}

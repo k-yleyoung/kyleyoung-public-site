@@ -1,5 +1,6 @@
 // The heads-up display and menus, as plain DOM. No game logic lives here.
 import { CLEAN_STRIKE_MS } from './swing-meter.js';
+import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { pointInPolygon } from './world.js';
 
 /** Create an element. Text is always set as text, never as HTML. */
@@ -36,26 +37,31 @@ export class Hud {
   }
 
   button(label, event, cls = '', value) {
-    return h('button', { class: `btn ${cls}`, type: 'button', text: label, onclick: (e) => { e.currentTarget.blur(); this.emit(event, value); } });
+    return h('button', { class: `btn ${cls}`, type: 'button', text: label, onclick: (e) => { if (e.detail > 0) e.currentTarget.blur(); this.emit(event, value); } });
   }
 
   build() {
     const r = this.root;
     // --- top left: hole ---
-    this.holeNo = h('span', { class: 'hole-no', text: '1' });
-    this.holeMeta = h('span', { class: 'hole-meta' });
-    this.strokes = h('div', { class: 'strokes' });
-    this.holePanel = h('div', { class: 'panel hole-panel' }, h('div', { class: 'hole-row' }, h('span', { class: 'eyebrow', text: 'Hole' }), this.holeNo, this.holeMeta), this.strokes);
-    // --- top right: wind, players, buttons ---
-    this.windArrow = h('div', { class: 'wind-arrow', 'aria-hidden': 'true', text: '↑' });
+    this.holeNo = h('strong', { class: 'hole-no', text: '1' });
+    this.holeMeta = h('strong', { class: 'hole-meta' });
+    this.teeMeta = h('span', { class: 'tee-meta' });
+    this.strokes = h('span', { class: 'strokes' });
+    this.windArrow = h('span', { class: 'wind-arrow', 'aria-hidden': 'true', text: '↑' });
     this.windText = h('span', { class: 'wind-text', text: 'Calm' });
+    this.holePanel = h('div', { class: 'panel hole-panel' },
+      h('div', { class: 'hole-row' },
+        h('div', { class: 'hole-id' }, h('span', { class: 'eyebrow', text: 'Hole' }), this.holeNo),
+        h('div', { class: 'hole-facts' }, this.holeMeta, this.teeMeta)),
+      h('div', { class: 'hole-status' }, this.strokes, h('span', { class: 'wind', title: 'Wind direction and speed' }, this.windArrow, this.windText)));
     this.players = h('div', { class: 'players' });
+    this.playerPanel = h('div', { class: 'panel players-panel' }, this.players);
+    this.map = h('canvas', { width: 360, height: 480, 'aria-hidden': 'true' });
+    this.mapButton = h('button', { class: 'minimap', type: 'button', 'aria-label': 'Expand hole map', 'aria-expanded': 'false',
+      onclick: () => this.toggleMap() }, this.map);
     this.topRight = h('div', { class: 'top-right' },
-      h('div', { class: 'panel wind' }, this.windArrow, this.windText),
-      h('div', { class: 'panel players-panel' }, this.players),
-      h('div', { class: 'icon-row' }, this.button('Card', 'card', 'small'), this.button('Menu', 'menu', 'small')));
-    // --- minimap ---
-    this.map = h('canvas', { class: 'minimap', width: 360, height: 480, 'aria-label': 'Hole map', onclick: () => this.map.classList.toggle('big') });
+      h('div', { class: 'icon-row' }, this.button('Scorecard', 'card', 'small'), this.button('Menu', 'menu', 'small')),
+      this.playerPanel, this.mapButton);
     // --- prompts and toasts ---
     this.prompt = h('div', { class: 'prompt' });
     this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
@@ -97,15 +103,21 @@ export class Hud {
     this.swingBtn.addEventListener('click', (e) => {
       if (e.detail === 0) this.emit('swing', e.timeStamp);
     });
-    this.shotBar = h('div', { class: 'shot' },
+    const previous = this.button('‹', 'clubPrev', 'club-step');
+    const next = this.button('›', 'clubNext', 'club-step');
+    previous.setAttribute('aria-label', 'Previous club');
+    next.setAttribute('aria-label', 'Next club');
+    this.shotBar = h('div', { class: 'shot', role: 'group', 'aria-label': 'Shot controls' },
+      h('div', { class: 'club-row' },
+        h('div', { class: 'club-picker' }, previous, h('div', { class: 'club' }, this.clubName, this.clubCarry), next),
+        h('div', { class: 'shot-tools' }, this.button('View', 'view', 'small'), this.button('Cart', 'cancel', 'small'))),
       this.shotChips,
-      h('div', { class: 'club-row' }, this.button('◀', 'clubPrev', 'round'), h('div', { class: 'club' }, this.clubName, this.clubCarry), this.button('▶', 'clubNext', 'round'),
-        this.button('View', 'view', 'ghost'), this.button('Cart', 'cancel', 'ghost')),
-      h('div', { class: 'swing-readout' }, this.meterHint, this.meterNumber),
-      h('div', { class: 'meter-row' }, this.meterEl, this.swingBtn));
+      h('div', { class: 'swing-field' },
+        h('div', { class: 'swing-readout' }, this.meterHint, this.meterNumber),
+        h('div', { class: 'meter-row' }, this.meterEl, this.swingBtn)));
     // --- overlay ---
     this.overlay = h('div', { class: 'overlay', hidden: true });
-    r.append(this.holePanel, this.topRight, this.map, this.prompt, this.toasts, this.driveBar, this.shotBar, this.stick, this.pedals, this.overlay);
+    r.append(this.holePanel, this.topRight, this.prompt, this.toasts, this.driveBar, this.shotBar, this.stick, this.pedals, this.overlay);
     this.setMode('none');
   }
 
@@ -136,8 +148,10 @@ export class Hud {
   /** 'none' | 'cart' | 'address' | 'flight' | 'wait' */
   setMode(mode) {
     this.mode = mode;
+    this.root.dataset.mode = mode;
     const playing = mode !== 'none';
-    for (const el of [this.holePanel, this.topRight, this.map]) el.hidden = !playing;
+    for (const el of [this.holePanel, this.topRight]) el.hidden = !playing;
+    if (!playing) this.toggleMap(false);
     this.driveBar.hidden = mode !== 'cart';
     this.stick.hidden = this.pedals.hidden = !(mode === 'cart' && this.input.touch);
     this.shotBar.hidden = mode !== 'address';
@@ -149,9 +163,16 @@ export class Hud {
     if (this.prompt.hidden === !!text) this.prompt.hidden = !text;
   }
 
+  toggleMap(expanded = !this.mapButton.classList.contains('big')) {
+    this.mapButton.classList.toggle('big', expanded);
+    this.mapButton.setAttribute('aria-expanded', String(expanded));
+    this.mapButton.setAttribute('aria-label', expanded ? 'Collapse hole map' : 'Expand hole map');
+  }
+
   setHole({ n, par, yards, tee, hcp }) {
     this.holeNo.textContent = String(n);
-    this.holeMeta.textContent = `Par ${par} · ${yards} yd · ${tee} · Hcp ${hcp}`;
+    this.holeMeta.textContent = `Par ${par} · ${yards} yd`;
+    this.teeMeta.textContent = `${tee} · Hcp ${hcp}`;
   }
 
   setStrokes(text) { this.strokes.textContent = text; }
@@ -160,10 +181,12 @@ export class Hud {
   setWind(angle, mph) {
     this.windArrow.style.transform = `rotate(${angle}rad)`;
     this.windArrow.style.opacity = mph < 1 ? 0.25 : 1;
-    this.windText.textContent = mph < 1 ? 'Calm' : `${Math.round(mph)} mph`;
+    const text = mph < 1 ? 'Calm' : `${Math.round(mph)} mph`;
+    if (text !== this.windText.textContent) this.windText.textContent = text;
   }
 
   setPlayers(list) {
+    this.playerPanel.hidden = list.length <= 1;
     this.players.replaceChildren(...list.map((p) => h('div', { class: `player${p.active ? ' active' : ''}${p.connected === false ? ' away' : ''}` },
       h('span', { class: 'swatch', style: `background:${p.color}` }), h('span', { class: 'pname', text: p.name + (p.me ? ' (you)' : '') }),
       h('span', { class: 'pscore', text: p.thru ? `${signed(p.toPar)} · ${p.thru}` : '–' }))));
@@ -216,11 +239,10 @@ export class Hud {
   // ---------- overlays ----------
 
   openOverlay(...content) {
-    this.overlay.replaceChildren(h('div', { class: 'sheet' }, ...content));
-    this.overlay.hidden = false;
+    presentSheet(this.overlay, h('div', { class: 'sheet' }, ...content));
   }
 
-  closeOverlay() { this.overlay.hidden = true; this.overlay.replaceChildren(); }
+  closeOverlay() { dismissSheet(this.overlay); }
 
   get overlayOpen() { return !this.overlay.hidden; }
 
@@ -284,8 +306,8 @@ export class Hud {
     const halves = [];
     for (let i = 0; i < table.holes.length; i += 9) halves.push([i, Math.min(i + 9, table.holes.length)]);
     const mark = (s, par) => (s == null ? '' : s <= par - 2 ? 'eagle' : s === par - 1 ? 'birdie' : s === par ? '' : s === par + 1 ? 'bogey' : 'double');
-    const tables = halves.map(([a, b]) => h('table', { class: 'card' },
-      h('thead', {}, h('tr', {}, h('th', { text: 'Hole' }), ...table.holes.slice(a, b).map((x) => h('th', { text: String(x.n) })), h('th', { text: a === 0 ? 'Out' : 'In' })),
+    const tables = halves.map(([a, b]) => h('table', { class: 'card', 'aria-label': `Holes ${a + 1} through ${b}` },
+      h('thead', {}, h('tr', {}, h('th', { text: 'Hole' }), ...table.holes.slice(a, b).map((x, i) => h('th', { scope: 'col', 'aria-current': a + i === table.current ? 'step' : null, text: String(x.n) })), h('th', { text: a === 0 ? 'Out' : 'In' })),
         h('tr', { class: 'par' }, h('th', { text: 'Par' }), ...table.holes.slice(a, b).map((x) => h('td', { text: String(x.par) })), h('td', { text: String(table.holes.slice(a, b).reduce((s, x) => s + x.par, 0)) }))),
       h('tbody', {}, ...table.rows.map((row) => h('tr', {}, h('th', {}, h('span', { class: 'swatch', style: `background:${row.color}` }), row.name),
         ...row.scores.slice(a, b).map((s, i) => h('td', { class: mark(s, table.holes[a + i].par), text: s == null ? '' : String(s) })),

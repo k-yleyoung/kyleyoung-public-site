@@ -89,6 +89,7 @@ export class Game {
 
   bind() {
     const { hud, input } = this;
+    input.scorecardAvailable = () => Boolean(this.round);
     const unlock = () => this.sound.unlock();
     addEventListener('pointerdown', unlock, { passive: true });
     addEventListener('keydown', unlock);
@@ -139,6 +140,7 @@ export class Game {
     input.on('cancel', () => this.backToCart());
     input.on('auto', () => this.toggleAuto());
     input.on('reset', () => this.resetCart());
+    input.on('map', () => { if (this.round && !hud.overlayOpen) hud.toggleMap(); });
     input.on('card', () => (hud.overlayOpen ? hud.closeOverlay() : this.openScorecard()));
     input.on('menu', () => this.togglePause());
     // Closing or reloading the page keeps the seat (the server holds it for ten minutes); only the
@@ -854,7 +856,7 @@ export class Game {
       const done = scores.reduce((s, v, i) => (v == null ? s : { strokes: s.strokes + v, par: s.par + r.list[i].par }), { strokes: 0, par: 0 });
       return { name: x.name, color: p?.color ?? '#888', scores, total: done.strokes || t.strokes, toPar: done.strokes ? done.strokes - done.par : t.toPar };
     });
-    this.hud.showCard({ holes: r.list.map((x) => ({ n: x.n, par: x.par })), rows }, {
+    this.hud.showCard({ current: r.holeIndex, holes: r.list.map((x) => ({ n: x.n, par: x.par })), rows }, {
       ...opts, courseName: this.world.course.name,
     });
   }
