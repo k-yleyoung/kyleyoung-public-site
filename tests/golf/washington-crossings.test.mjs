@@ -41,6 +41,9 @@ test('all six Washington crossings connect to walkways and have two clear, paved
   const geometry = new GeoBuffer();
   buildStreetItems(geometry, city, ramps);
   assert.ok(geometry.triangles > 300 && geometry.pos.every(Number.isFinite));
+  const websterLights = items.filter(it => it.type === 'light' && it.x >= 123 && it.x <= 175 && it.z >= 1615 && it.z <= 1674);
+  assert.ok(websterLights.length >= 3, 'keep both approaches lit');
+  assert.ok(websterLights.every(({ x, z }) => city.surfaceAt(x, z) !== SURFACE.ROAD && !city.buildingAt(x, z)));
 });
 
 const marking = { west: -4, east: 4, z: 0, halfWidth: 0.95, path: [[-6, 0], [-4, 0], [4, 0], [6, 0]] };

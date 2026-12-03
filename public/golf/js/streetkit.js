@@ -409,9 +409,16 @@ export function planStreets(world, keyOf) {
           prev = pole;
         }
         if (d.lights && along >= nextLight) {
-          nextLight += 35;
           const off = half + 1.2;
-          add({ type: 'light', x: bx - nx * off, z: bz - nz * off, heading: heading + Math.PI / 2 });
+          const x = bx - nx * off, z = bz - nz * off;
+          const paving = world.surfaceAt?.(x, z);
+          const near = nearest(x, z, 18);
+          // A streetlight scheduled near a junction can land on the other street.
+          // Keep looking along this verge until there is room for its post.
+          if (paving === SURFACE.ROAD || paving === SURFACE.WATER || world.buildingAt?.(x, z)
+            || (near && near.d < near.road.width / 2 + 0.25)) continue;
+          nextLight = along + 35;
+          add({ type: 'light', x, z, heading: heading + Math.PI / 2 });
         }
       }
     }
