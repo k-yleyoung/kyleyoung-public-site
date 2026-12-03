@@ -6,6 +6,7 @@
 //   await view.ready(x, z, r)    before spawning or teleporting: buildings and trees near the point exist
 //   view.terrain, view.roads, view.scenery (setPins, flags, update...), view.stats(), view.dispose()
 import * as THREE from 'three';
+import { buildWaterTowers } from './water-towers.js';
 import { buildCanopyShadows } from './canopy-shadows.js';
 import { QUALITY } from './config.js';
 import { createLawnBlades } from './grass.js';
@@ -35,28 +36,85 @@ const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a t
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
 
 async function loadAtlasTexture(dataUrl, world, file, options) {
-  const course = world.course;
-  const east = course.eastAtlas?.[file];
-  const south = course.southAtlas?.[file];
-  if (!east && !south) return loadTexture(dataUrl, file, options);
-  const [west, eastern, southern] = await Promise.all([
-    loadTexture(dataUrl, file, options),
-    east ? loadTexture(dataUrl, east, options) : null,
-    south ? loadTexture(dataUrl, south, options) : null,
-  ]);
-  const { minX, maxX, minZ, maxZ } = course.westBounds ?? world.bounds;
-  const eastWidth = eastern ? Math.round(west.image.width * (world.bounds.maxX - maxX) / (maxX - minX)) : 0;
-  const southHeight = southern ? Math.round(west.image.height * (world.bounds.maxZ - maxZ) / (maxZ - minZ)) : 0;
-  const canvas = makeCanvas(west.image.width + eastWidth, west.image.height + southHeight);
+  const { eastAtlas, southAtlas, westernAtlas, northernAtlas } = world.course;
+  const [core, west, east, south, north] = await Promise.all(
+    [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file]]
+      .map(path => path ? loadTexture(dataUrl, path, options) : null),
+  );
+  if (!west && !east && !south && !north) return core; // The fine golf masks are independent of this atlas.
+  const base = world.course.westBounds ?? world.bounds;
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  const { width, height } = core.image;
+  const westWidth = westernAtlas ? Math.round(width * (base.minX - minX) / (base.maxX - base.minX)) : 0;
+  const eastWidth = east ? Math.round(width * (maxX - base.maxX) / (base.maxX - base.minX)) : 0;
+  const depth = base.maxZ - base.minZ;
+  const southHeight = south ? Math.round(height * (maxZ - base.maxZ) / depth) : 0;
+  const northHeight = northernAtlas ? Math.round(height * (base.minZ - minZ) / depth) : 0;
+  const canvas = makeCanvas(westWidth + width + eastWidth, northHeight + height + southHeight);
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
-  ctx.drawImage(west.image, 0, 0);
-  if (eastern) ctx.drawImage(eastern.image, west.image.width, 0, eastWidth, west.image.height);
-  if (southern) ctx.drawImage(southern.image, 0, west.image.height, canvas.width, southHeight);
-  west.image = canvas;
-  west.needsUpdate = true;
-  eastern?.dispose();
-  southern?.dispose();
-  return west;
+  ctx.drawImage(core.image, westWidth, northHeight);
+  if (north) ctx.drawImage(north.image, 0, 0, canvas.width, northHeight);
+  if (west) {
+    const surveyedEnd = Math.min(maxZ, westernAtlas.maxZ);
+    const sourceHeight = west.image.height * (surveyedEnd - base.minZ) / (westernAtlas.maxZ - base.minZ);
+    const destHeight = Math.round(height * (surveyedEnd - base.minZ) / depth);
+    ctx.drawImage(west.image, 0, 0, west.image.width, sourceHeight, 0, northHeight, westWidth, destHeight);
+    if (south && destHeight < height + southHeight) {
+      const from = (surveyedEnd - base.maxZ) / (maxZ - base.maxZ) * south.image.height;
+      ctx.drawImage(south.image, 0, from, 1, south.image.height - from, 0, northHeight + destHeight,
+        westWidth, height + southHeight - destHeight);
+    }
+  }
+  if (east) ctx.drawImage(east.image, westWidth + width, northHeight, eastWidth, height);
+  if (south) ctx.drawImage(south.image, westWidth, northHeight + height, width + eastWidth, southHeight);
+  core.image = canvas;
+  core.needsUpdate = true;
+  west?.dispose();
+  east?.dispose();
+  south?.dispose();
+  north?.dispose();
+  return core;
+}
+
+async function loadScenicAtlas(dataUrl, course) {
+  const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery].filter(Boolean);
+  if (!regions.length) return null;
+  const parts = await Promise.all(regions.map(async bounds => {
+    const [heightAt, photo] = await Promise.all([
+      loadScenicHeight(dataUrl, bounds.height).catch(() => null),
+      loadTexture(dataUrl, bounds.photo, { srgb: true }).catch(() => null),
+    ]);
+    return { bounds, heightAt, photo };
+  }));
+  if (parts.length === 1 || !parts[0].photo) return parts[0];
+  const photos = parts.filter(part => part.photo);
+  const heightParts = parts.filter(part => part.heightAt);
+  const bounds = {
+    minX: Math.min(...parts.map(p => p.bounds.minX)), maxX: Math.max(...parts.map(p => p.bounds.maxX)),
+    minZ: Math.min(...parts.map(p => p.bounds.minZ)), maxZ: Math.max(...parts.map(p => p.bounds.maxZ)),
+  };
+  const [primary] = photos;
+  const { photo } = primary;
+  const ratio = Math.min(photo.image.width / (primary.bounds.maxX - primary.bounds.minX),
+    4096 / Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ));
+  const px = (x) => Math.round((x - bounds.minX) * ratio);
+  const py = (z) => Math.round((z - bounds.minZ) * ratio);
+  const canvas = makeCanvas(px(bounds.maxX), py(bounds.maxZ));
+  const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+  ctx.fillStyle = '#697357';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (const part of photos) {
+    const b = part.bounds;
+    ctx.drawImage(part.photo.image, px(b.minX), py(b.minZ), px(b.maxX) - px(b.minX), py(b.maxZ) - py(b.minZ));
+    if (part !== primary) part.photo.dispose();
+  }
+  photo.image = canvas;
+  photo.needsUpdate = true;
+  const heightAt = heightParts.length ? (x, z) => {
+    const part = heightParts.find(({ bounds: b }) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+    return (part ?? heightParts[0]).heightAt(x, z);
+  } : null;
+  return { bounds, heightAt, photo };
 }
 
 /** Roof colours sampled from the world photo, for buildings with no note. */
@@ -124,11 +182,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfPromise = courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
-  const scenic = world.course.scenicTerrain;
-  const scenicPromise = scenic ? Promise.all([
-    loadScenicHeight(dataUrl, scenic.height).catch(() => null),
-    loadTexture(dataUrl, scenic.photo, { srgb: true }).catch(() => null),
-  ]) : null;
+  const scenicPromise = loadScenicAtlas(dataUrl, world.course);
   let done = 0;
   const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, golf] = await Promise.all([
     Promise.all(files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
@@ -142,9 +196,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   if (edgeMap) { tex.edgeMap = edgeMap; textures.push(edgeMap); }
   if (golf) { tex.golf = { mask: golf, bounds: courseMaterials }; textures.push(golf); }
   if (scenicAssets) {
-    const [heightAt, photo] = scenicAssets;
-    tex.scenic = { bounds: scenic, heightAt, photo };
-    if (photo) textures.push(photo);
+    tex.scenic = scenicAssets;
+    if (scenicAssets.photo) textures.push(scenicAssets.photo);
   }
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
   tex.aerial.anisotropy = Math.min(8, anisotropy);
@@ -169,7 +222,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
   const trees = buildTrees(world, q, tex.canopyShadows);
   const civic = buildCivicSurfaces(world);
-  base.group.add(trees.group, civic);
+  const waterTowers = buildWaterTowers(world);
+  base.group.add(trees.group, civic, waterTowers);
   onProgress?.(1);
 
   const course = world.course;
@@ -203,7 +257,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const tileKey = (x, z) => {
     const c = Math.floor((x - grid.x0) / grid.size);
     const r = Math.floor((z - grid.z0) / grid.size);
-    if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows) return null;
+    if (c < -(grid.west?.columns ?? 0) || r < -(grid.north?.rows ?? 0) || c >= grid.cols || r >= grid.rows) return null;
     return `${c},${r}`;
   };
   const btiles = new Map();
@@ -380,12 +434,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const kitRelease = kitRange + 200;
   let pending = 0;
   let last = null;
-  function stream(x, z, budgetMs) {
+  function stream(x, z, budgetMs, farLimit = Infinity) {
     const jobs = [];
     for (const bt of btiles.values()) {
       const d = rectDistance(x, z, bt.x0, bt.z0, bt.x1, bt.z1);
       if (bt.ids.length) {
-        if (d < farRange && (!bt.farBuilt || bt.farDirty)) jobs.push([d + 300, deadline => buildFar(bt, deadline)]);
+        if (d < Math.min(farRange, farLimit) && (!bt.farBuilt || bt.farDirty)) jobs.push([d + 300, deadline => buildFar(bt, deadline)]);
         if (d >= farRange) bt.farWork = null;
         if (bt.far) bt.far.visible = d < farRange;
         if (d > farRange + 400 && bt.farBuilt) { if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; } bt.farBuilt = false; }
@@ -451,15 +505,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     trees.update(camera ?? probe, time);
   }
 
-  function ready(x, z, radius = 250) {
+  function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
     return new Promise((resolve) => {
       terrain.prepare(x, z, Math.min(radius, 300));
       trees.refill(x, z);
       const step = () => {
         // Build everything wanted within the radius, in slices so the page stays responsive.
-        const left = stream(x, z, 40);
+        const left = stream(x, z, 40, farLimit);
         if (left > 0) { setTimeout(step, 0); return; }
-        last = [x, z];
+        last = Number.isFinite(farLimit) ? null : [x, z];
         resolve();
       };
       step();
@@ -528,6 +582,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     base.disposeFurniture();
     base.water.dispose();
     civic.traverse((o) => o.material?.dispose());
+    waterTowers.traverse((o) => o.material?.dispose());
     trees.dispose();
     for (const t of textures) t.dispose();
   }

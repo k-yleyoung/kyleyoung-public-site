@@ -3,14 +3,9 @@
 import * as THREE from 'three';
 import { chilliBayCutout } from './aquatic-park.js';
 import { createTerrainApron, groundUniforms, groundMaterial, normalTexture } from './terrain.js';
+import { photoTiles, tileGrid } from './tile-layout.js';
 
-/** Tile grid for a course: the data's `tiles`, or one made up over the bounds (data v1). */
-export function tileGrid(course) {
-  const b = course.bounds;
-  if (course.tiles) return { ...course.tiles };
-  const size = 256;
-  return { size, x0: b.minX, z0: b.minZ, cols: Math.ceil((b.maxX - b.minX) / size), rows: Math.ceil((b.maxZ - b.minZ) / size), px: 0, path: null };
-}
+export { tileGrid };
 
 /** Distance from a point to an axis-aligned rectangle (0 inside). */
 export function rectDistance(x, z, x0, z0, x1, z1) {
@@ -73,7 +68,6 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
 export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6 } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
-  const b = course.bounds;
   const inner = course.inner;
   const td = quality.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
@@ -121,18 +115,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     }
     tiles.push({ col, row, x0, z0, x1, z1, path, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
   }
-  const seam = grid.east?.seam ?? Infinity;
-  for (let row = 0; row < grid.rows; row++) for (let col = 0; col < grid.cols; col++) {
-    const x0 = grid.x0 + col * grid.size;
-    const z0 = grid.z0 + row * grid.size;
-    const x1 = Math.min(x0 + grid.size, b.maxX);
-    const z1 = Math.min(z0 + grid.size, b.maxZ);
-    if (grid.south && row >= grid.south.firstRow) {
-      addTile(col, row, x0, z0, x1, z1, x0, grid.south.path);
-      continue;
-    }
-    if (x0 < seam) addTile(col, row, x0, z0, Math.min(x1, seam), z1, x0, grid.path);
-    if (x1 > seam) addTile(col, row, Math.max(x0, seam), z0, x1, z1, x0, grid.east.path);
+  for (const t of photoTiles(course, grid, true)) {
+    addTile(t.col, t.row, t.x0, t.z0, t.x1, t.z1, t.photoX, t.path);
   }
   const dist = (t, x, z) => rectDistance(x, z, t.x0, t.z0, t.x1, t.z1);
 

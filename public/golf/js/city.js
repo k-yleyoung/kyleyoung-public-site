@@ -1,4 +1,6 @@
 import { DOWNTOWN } from './south-area.js';
+import { WEST_CHILLICOTHE } from './west-area.js';
+import { NORTH_CHILLICOTHE } from './north-area.js';
 import * as THREE from 'three';
 import { QUALITY, pickQuality } from './config.js';
 import { GREEN_HILLS } from './east-area.js';
@@ -38,7 +40,7 @@ export async function startGame(link) {
   let camera;
   let view;
   try {
-    world = await loadWorld(DATA, fraction => progress(0.4 * fraction), undefined, GREEN_HILLS, DOWNTOWN);
+    world = await loadWorld(DATA, fraction => progress(0.4 * fraction), undefined, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE);
     el('loading-text').textContent = 'Preparing streets and buildings…';
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -50,7 +52,8 @@ export async function startGame(link) {
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
     const [sx, sz] = world.course.spawn?.pos ?? [160, 215];
     el('loading-text').textContent = 'Preparing your starting area…';
-    await view.ready(sx, sz);
+    // Open the city once the starting blocks are built. More distant meshes stream during play.
+    await view.ready(sx, sz, 250, { farLimit: 350 });
     progress(1);
   } catch (err) {
     console.error(err);

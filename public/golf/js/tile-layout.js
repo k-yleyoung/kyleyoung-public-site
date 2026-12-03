@@ -7,7 +7,7 @@ export function tileGrid(course) {
     rows: Math.ceil((b.maxZ - b.minZ) / size), px: 0, path: null };
 }
 
-export function* photoTiles(course, grid = tileGrid(course)) {
+export function* photoTiles(course, grid = tileGrid(course), withScenery = false) {
   const b = course.bounds;
   const { size } = grid;
   const seam = grid.east?.seam ?? Infinity;
@@ -20,16 +20,25 @@ export function* photoTiles(course, grid = tileGrid(course)) {
       const x1 = Math.min(photoX + size, b.maxX);
       if (x1 <= photoX) continue;
       const tile = { col, row, z0, z1, photoX, size };
-      if (row < 0 || col < 0) {
-        yield { ...tile, x0: photoX, x1, path: row < 0 ? grid.north.path : grid.west.path };
+      if (row < 0) {
+        yield { ...tile, x0: photoX, x1, path: grid.north.path };
         continue;
       }
-      const south = grid.south && row >= grid.south.firstRow ? grid.south.path : null;
+      if (col < 0) {
+        const surveyed = Math.min(z1, grid.west.maxZ ?? z1);
+        if (surveyed > z0) yield { ...tile, x0: photoX, x1, z1: surveyed, path: grid.west.path };
+        if (withScenery && surveyed < z1) yield { ...tile, x0: photoX, x1, z0: Math.max(z0, surveyed), path: null };
+        continue;
+      }
+      if (grid.south && row >= grid.south.firstRow) {
+        yield { ...tile, x0: photoX, x1, path: grid.south.path };
+        continue;
+      }
       if (photoX < seam) {
-        yield { ...tile, x0: photoX, x1: Math.min(x1, seam), path: south ?? grid.path };
+        yield { ...tile, x0: photoX, x1: Math.min(x1, seam), path: grid.path };
       }
       if (x1 > seam) {
-        yield { ...tile, x0: Math.max(photoX, seam), x1, path: south ?? grid.east.path };
+        yield { ...tile, x0: Math.max(photoX, seam), x1, path: grid.east.path };
       }
     }
   }

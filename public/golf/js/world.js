@@ -7,6 +7,8 @@ import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
 import { mergeEastArea } from './east-area.js';
+import { mergeWestArea } from './west-area.js';
+import { mergeNorthArea } from './north-area.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -210,6 +212,8 @@ export class World {
 
   inBounds(x, z) {
     const b = this.bounds;
+    const tiles = this.course.tiles;
+    if (tiles?.west && x < tiles.x0 && z > tiles.west.maxZ) return false;
     return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
   }
 
@@ -396,14 +400,21 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {typeof fetch} [fetchImpl]
  * @param {string} [eastManifest] optional east expansion within that directory
  * @param {string} [southManifest] optional downtown expansion within that directory
+ * @param {string} [westManifest] optional west expansion within that directory
+ * @param {string} [northManifest] optional north strip spanning the east and west expansions
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   const areaFiles = ['elevation', 'surface', 'trees'];
-  const expansions = Number(Boolean(eastManifest)) + Number(Boolean(southManifest));
+  const expansions = [
+    [eastManifest, mergeEastArea],
+    [southManifest, mergeSouthArea],
+    [westManifest, mergeWestArea],
+    [eastManifest && westManifest && northManifest, mergeNorthArea],
+  ].filter(([manifest]) => manifest);
   let done = 0;
-  let total = files.length + expansions * (1 + areaFiles.length);
+  let total = files.length + expansions.length * (1 + areaFiles.length);
   const tick = (value) => {
     done += 1;
     onProgress?.(Math.min(1, done / total));
@@ -438,22 +449,18 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
       throw err instanceof WorldLoadError ? err : new WorldLoadError(manifest, err);
     }
   })() : null;
-  const [course, heights, surface, trees, inner, east, south] = await Promise.all([
-    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise, loadArea(eastManifest), loadArea(southManifest),
+  const [course, heights, surface, trees, inner, ...areas] = await Promise.all([
+    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise,
+    ...expansions.map(([manifest]) => loadArea(manifest)),
   ]);
   let data = { course, heights: decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: new Float32Array(trees) };
-  if (east) {
+  for (const [index, [manifest, merge]] of expansions.entries()) {
+    if (!areas[index]) continue;
+    if (merge === mergeNorthArea && !(data.course.eastAtlas && data.course.westernAtlas)) continue;
     try {
-      data = mergeEastArea(data.course, data.heights, data.surface, data.trees, ...east);
+      data = merge(data.course, data.heights, data.surface, data.trees, ...areas[index]);
     } catch (err) {
-      throw new WorldLoadError(eastManifest, err);
-    }
-  }
-  if (south) {
-    try {
-      data = mergeSouthArea(data.course, data.heights, data.surface, data.trees, ...south);
-    } catch (err) {
-      throw new WorldLoadError(southManifest, err);
+      throw new WorldLoadError(manifest, err);
     }
   }
   if (done >= total) onProgress?.(1);
