@@ -59,6 +59,14 @@ export class World {
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
     this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
+    this._bridgesByRoad = new Map();
+    for (const bridge of this._bridges) {
+      for (const road of [bridge.road, ...(bridge.approaches ?? [])]) {
+        const decks = this._bridgesByRoad.get(road) ?? [];
+        decks.push(bridge);
+        this._bridgesByRoad.set(road, decks);
+      }
+    }
     const { inner, outer } = course.height;
     this._inner = inner;
     this._outer = outer;
@@ -79,7 +87,8 @@ export class World {
   bridgeAt(x, z) {
     for (const bridge of this._bridges) {
       const at = bridgeCoordinates(bridge, x, z);
-      if (at && at.along >= -1e-6 && at.along <= bridge.length + 1e-6 && Math.abs(at.across) <= bridge.half + 1e-6) {
+      const approach = (bridge.approach ?? 0) + 1e-6;
+      if (at && at.along >= -approach && at.along <= bridge.length + approach && Math.abs(at.across) <= bridge.half + 1e-6) {
         return { bridge, ...at };
       }
     }
@@ -103,6 +112,34 @@ export class World {
     if (!deck) return ground;
     const road = bridgeSurface(deck.bridge, deck.along, ground);
     return elevation < road - 1.2 ? ground : road;
+  }
+
+  /** Elevation of a specific road at a stacked crossing. Bare terrain carries the lower road. */
+  roadHeightAt(x, z, road) {
+    const ground = this.terrainHeightAt(x, z);
+    for (const bridge of this._bridgesByRoad.get(road) ?? []) {
+      const at = bridgeCoordinates(bridge, x, z);
+      if (!at || Math.abs(at.across) > bridge.half + 1e-6) continue;
+      const grade = bridgeSurface(bridge, at.along, ground);
+      if (grade !== ground) return grade;
+    }
+    return ground;
+  }
+
+  /** The underside of a deck currently overhead, for the walking and driving cameras. */
+  bridgeCeilingAt(x, z, y) {
+    const point = this.bridgeAt(x, z);
+    if (!point || point.along < 0 || point.along > point.bridge.length) return null;
+    const underside = bridgeSurface(point.bridge, point.along, this.terrainHeightAt(x, z)) - .82;
+    return y < underside ? underside : null;
+  }
+
+  bridgeSolidAt(x, y, z) {
+    const point = this.bridgeAt(x, z);
+    if (!point || point.along < 0 || point.along > point.bridge.length) return false;
+    const deck = bridgeSurface(point.bridge, point.along, this.terrainHeightAt(x, z));
+    const top = Math.abs(point.across) >= point.bridge.half - PARAPET_WIDTH ? .91 : .10;
+    return y >= deck - .88 && y <= deck + top;
   }
 
   walkHeightAt(x, z, elevation) {
@@ -130,9 +167,9 @@ export class World {
   }
 
   /** Unit ground normal [x, y, z]. */
-  normalAt(x, z, eps = 0.5) {
-    const dx = (this.heightAt(x + eps, z) - this.heightAt(x - eps, z)) / (2 * eps);
-    const dz = (this.heightAt(x, z + eps) - this.heightAt(x, z - eps)) / (2 * eps);
+  normalAt(x, z, eps = 0.5, elevation) {
+    const dx = (this.heightAt(x + eps, z, elevation) - this.heightAt(x - eps, z, elevation)) / (2 * eps);
+    const dz = (this.heightAt(x, z + eps, elevation) - this.heightAt(x, z - eps, elevation)) / (2 * eps);
     const l = Math.hypot(dx, 1, dz);
     return [-dx / l || 0, 1 / l, -dz / l || 0];
   }

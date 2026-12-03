@@ -5,6 +5,7 @@ import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js'
 
 const symbol = {
   welcomeCenter: ['town', 'home'],
+  buffet: ['town', 'cafe'],
   library: ['town', 'home'],
   gallery: ['town', 'film'],
   garage: ['auto', 'car'],
@@ -60,6 +61,7 @@ export class CityAtlas {
     }
     if (course.southAtlas) {
       for (const [id, name, category, type, glyph] of [
+        ['highwayJunction', 'US 36 / US 65 Interchange', 'auto', 'highway interchange', 'car'],
         ['silverMoon', 'Silver Moon Plaza', 'park', 'public plaza', 'tree'],
         ['courthouse', 'Livingston County Courthouse', 'town', 'civic landmark', 'home'],
       ]) {

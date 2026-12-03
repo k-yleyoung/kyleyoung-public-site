@@ -227,8 +227,10 @@ const boxOf = (o) => {
  * (traffic cars do).
  * @returns {boolean}
  */
+const differentLevels = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) > 3;
+
 export function overlaps(a, b) {
-  return sat(boxOf(a), boxOf(b)) !== null;
+  return !differentLevels(a.y, b.y) && sat(boxOf(a), boxOf(b)) !== null;
 }
 
 // ---------- world lookups ----------
@@ -279,20 +281,20 @@ function buildingsNear(world, x0, z0, x1, z1) {
 const buildingId = (world, b) => b?.id ?? (b ? world.course.buildings.indexOf(b) : null);
 
 /** True where a road vehicle can never be: outside the world, a building cell or a building outline. */
-function solidAt(world, x, z) {
-  return !world.inBounds(x, z) || world.bridgeGuardAt?.(x, z)
+function solidAt(world, x, z, level) {
+  return !world.inBounds(x, z) || world.bridgeGuardAt?.(x, z, 0, level)
     || world.surfaceAt(x, z) === SURFACE.BUILDING || world.buildingAt(x, z) !== null;
 }
 
 /** Direction away from solid ground around a point, by probing a ring; `fx, fz` when it cannot tell. */
-function wallNormal(world, px, pz, fx, fz) {
+function wallNormal(world, px, pz, fx, fz, level) {
   let sx = 0;
   let sz = 0;
   for (let k = 0; k < 16; k++) {
     const a = (k * Math.PI) / 8;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    for (const r of [0.35, 0.8]) if (!solidAt(world, px + c * r, pz + s * r)) { sx += c; sz += s; }
+    for (const r of [0.35, 0.8]) if (!solidAt(world, px + c * r, pz + s * r, level)) { sx += c; sz += s; }
   }
   const l = Math.hypot(sx, sz);
   if (l < 1e-6) {
@@ -314,7 +316,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
   const test = (a, c) => {
     const px = x + b.fx * a + b.rx * c;
     const pz = z + b.fz * a + b.rz * c;
-    if (!world.inBounds(px, pz) || world.bridgeGuardAt?.(px, pz)) return { px, pz, id: null };
+    if (!world.inBounds(px, pz) || world.bridgeGuardAt?.(px, pz, 0, ctx.level)) return { px, pz, id: null };
     if (world.surfaceAt(px, pz) === SURFACE.BUILDING) return { px, pz, id: buildingId(world, world.buildingAt(px, pz)) };
     return null;
   };
@@ -337,7 +339,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     }
   }
   if (hit) {
-    const [nx, nz] = wallNormal(world, hit.px, hit.pz, x - hit.px, z - hit.pz);
+    const [nx, nz] = wallNormal(world, hit.px, hit.pz, x - hit.px, z - hit.pz, ctx.level);
     return { kind: 'wall', id: hit.id, nx, nz };
   }
   // Tree trunks, exactly.
@@ -360,7 +362,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
   }
   if (withVehicles) {
     for (const o of ctx.others) {
-      if (ctx.ignore.has(o)) continue;
+      if (ctx.ignore.has(o) || differentLevels(ctx.level, o.y)) continue;
       const s = sat(b, boxOf(o));
       if (s) return { kind: 'vehicle', id: o.id, nx: s.nx, nz: s.nz, other: o };
     }
@@ -520,6 +522,7 @@ function sweep(v, s, world, ctx, dx, dz, dh) {
 /** Separate from vehicles overlapping at the start of a step, sharing the push by mass. */
 function depenetrate(v, s, world, ctx) {
   for (const o of ctx.others) {
+    if (differentLevels(ctx.level, o.y)) continue;
     const b = boxOf(v);
     const sp = sat(b, boxOf(o));
     if (!sp) continue;
@@ -554,7 +557,7 @@ function substep(v, s, input, world, h, ctx, hits) {
   if (isDeepVehicleWater(water)) v.wrecked = true;
   if (v.health <= 0) { v.health = 0; v.wrecked = true; }
   const half = s.wheelbase / 2;
-  const grade = (world.heightAt(v.x + fx * half, v.z + fz * half) - world.heightAt(v.x - fx * half, v.z - fz * half)) / s.wheelbase;
+  const grade = (world.heightAt(v.x + fx * half, v.z + fz * half, ctx.level) - world.heightAt(v.x - fx * half, v.z - fz * half, ctx.level)) / s.wheelbase;
 
   v.speed = longitudinal(v, s, input, code, water, grade, h);
 
@@ -625,7 +628,8 @@ function substep(v, s, input, world, h, ctx, hits) {
     const wx = v.speed * vfx - v.lat * vfz;
     const wz = v.speed * vfz + v.lat * vfx;
     for (const body of ctx.bodies) {
-      if (!body || body.protected || !Number.isFinite(body.x) || !Number.isFinite(body.z)) continue;
+      if (!body || body.protected || differentLevels(ctx.level, body.y)
+          || !Number.isFinite(body.x) || !Number.isFinite(body.z)) continue;
       if (closestOnBox(b, body.x, body.z).d >= (Number.isFinite(body.r) ? body.r : 0.35)) continue;
       const fresh = !ctx.touchedBefore.has(body.id) && !ctx.touching.has(body.id);
       ctx.touching.add(body.id);
@@ -636,16 +640,16 @@ function substep(v, s, input, world, h, ctx, hits) {
 }
 
 /** Put a vehicle on the ground: y from the height under its centre, pitch and roll from under its wheels. */
-function settle(v, s, world) {
+function settle(v, s, world, level) {
   const fx = Math.sin(v.heading);
   const fz = -Math.cos(v.heading);
   const hw = s.wheelbase / 2;
   const ht = Math.max(0.4, s.width / 2 - 0.15);
-  const front = world.heightAt(v.x + fx * hw, v.z + fz * hw);
-  const rear = world.heightAt(v.x - fx * hw, v.z - fz * hw);
-  const right = world.heightAt(v.x - fz * ht, v.z + fx * ht);
-  const left = world.heightAt(v.x + fz * ht, v.z - fx * ht);
-  v.y = world.heightAt(v.x, v.z);
+  const front = world.heightAt(v.x + fx * hw, v.z + fz * hw, level);
+  const rear = world.heightAt(v.x - fx * hw, v.z - fz * hw, level);
+  const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
+  const left = world.heightAt(v.x + fz * ht, v.z - fx * ht, level);
+  v.y = world.heightAt(v.x, v.z, level);
   v.pitch = Math.atan2(front - rear, s.wheelbase);
   v.roll = Math.atan2(left - right, 2 * ht);
 }
@@ -681,6 +685,8 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [] } = 
   if (!Number.isFinite(v.lat)) v.lat = 0;
   const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
     ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false };
+  // New cars start with y=0 until they have sampled the surface. Driven cars retain their current deck.
+  ctx.level = v.y || Infinity;
   if (h > 0) {
     depenetrate(v, s, world, ctx);
     // Started somewhere solid (a bad spawn): step out along the way out, or move freely this once.
@@ -696,12 +702,15 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [] } = 
       }
       ctx.ghost = !freed;
     }
-    for (let i = 0; i < n; i++) substep(v, s, input ?? {}, world, h, ctx, hits);
+    for (let i = 0; i < n; i++) {
+      substep(v, s, input ?? {}, world, h, ctx, hits);
+      ctx.level = world.heightAt(v.x, v.z, ctx.level);
+    }
   }
   if (h > 0) v.touching = [...ctx.touching];
   v.heading = Math.atan2(Math.sin(v.heading), Math.cos(v.heading));
   v.slip = Math.abs(v.speed) + Math.abs(v.lat) < 0.5 ? 0 : Math.atan2(v.lat, Math.abs(v.speed));
-  settle(v, s, world);
+  settle(v, s, world, ctx.level);
   return { hits: [...hits.values()] };
 }
 

@@ -3441,8 +3441,24 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   const paintedSign = b.frontage === 'historic bakery';
+  const buffetEntry = b.venue === 'buffet restaurant' ? doorSpots[0] : null;
+  if (buffetEntry) {
+    const { e, s, dy, P } = buffetEntry;
+    const half = Math.min(6, e.L * .6) * .47;
+    const rim = dy + 3;
+    const toWorld = (u, y, out) => {
+      const [x, , z] = P(u, y, out);
+      const [wx, wz] = fr.toWorld(x, z);
+      return [wx, y, wz];
+    };
+    const center = toWorld(s, rim, 2.23), outside = toWorld(s, rim, 3.2);
+    const an = toWorld(s - half, rim - .32, 2.23), bn = toWorld(s + half, rim - .32, 2.23);
+    const side = (an[2] - bn[2]) * (outside[0] - center[0]) + (bn[0] - an[0]) * (outside[2] - center[2]);
+    const [a, b] = side >= 0 ? [an, bn] : [bn, an];
+    signs.push({ painted: true, text: 'MURRAY’S BUFFET & GRILL', corners: [a, b, [b[0], rim, b[2]], [a[0], rim, a[2]]] });
+  }
   const signName = paintedSign ? 'HOME OF SLICED BREAD' : storefront?.name ?? (b.name || b.venueName);
-  if (signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
+  if (!buffetEntry && signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
     const fe = shopDoor?.e ?? wallEdges.filter((e) => e.isFront).sort((a, c) => c.L - a.L)[0];
     if (fe) {
       const len = Math.min(Math.max(2.5, signName.length * 0.42), 14, fe.L * 0.8);
@@ -3811,7 +3827,7 @@ export function buildSigns(signs, makeCanvas) {
   const idx = [];
   signs.slice(0, H / rowH).forEach((s, i) => {
     const y = i * rowH;
-    const [bg, fg] = s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
+    const [bg, fg] = s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
       ctx.fillStyle = bg;
       ctx.fillRect(0, y, W, rowH);
@@ -3829,9 +3845,17 @@ export function buildSigns(signs, makeCanvas) {
     ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
     let size = rowH * 0.62;
     ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
-    const tw = ctx.measureText(s.text).width;
-    if (tw > used * 0.92) { size *= (used * 0.92) / tw; ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`; }
-    ctx.fillText(s.text, used / 2, y + rowH / 2 + 2);
+    const labels = s.lines ?? [s.text];
+    if (labels.length > 1) {
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 1.45;
+      ctx.strokeRect(3, y + 3, used - 6, rowH - 6);
+      size = rowH * 0.285;
+      ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
+    }
+    const tw = Math.max(...labels.map(label => ctx.measureText(label).width));
+    if (tw > used * 0.88) { size *= (used * 0.88) / tw; ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`; }
+    labels.forEach((label, line) => ctx.fillText(label, used / 2, y + (line + 1) * rowH / (labels.length + 1) + 2));
     ctx.restore();
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);

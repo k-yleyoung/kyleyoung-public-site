@@ -68,7 +68,8 @@ export class Systems {
     const c = world.course;
     const signals = (c.signals ?? []).map((j) => c.junctions?.[j]).filter(Boolean).map(([x, z]) => ({ x, z }));
     this.world = world;
-    this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, performanceCars: true });
+    this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, performanceCars: true,
+      roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z) });
     this.peds = new Peds(buildWalkways(c, world), world, { rng, max: PEDS_FOR[tier] ?? 20 });
     // Police cars on the real vehicle model; their steering is scaled for it (roam-combat.js).
     this.police = new Police(c, world, { rng, vehicleApi: cmb.policeVehicleApi({ newVehicle, vehicleStep }) });
@@ -119,7 +120,7 @@ export class Systems {
         const v = u.vehicle;
         v.x += Math.sin(v.heading) * v.speed * dt;
         v.z -= Math.cos(v.heading) * v.speed * dt;
-        v.y = this.world.heightAt(v.x, v.z);
+        v.y = this.world.heightAt(v.x, v.z, v.y);
       }
     }
     for (const v of ctx.idle) {
@@ -200,8 +201,8 @@ export class Roam {
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
 
     this.solidAt = (x, y, z) => {
-      const g = world.heightAt(x, z);
-      if (y < g + 0.3) return true;
+      const g = world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z);
+      if (y < g + 0.3 || world.bridgeSolidAt?.(x, y, z)) return true;
       const b = world.buildingAt(x, z, true);
       if (b?.pavilion) {
         const grade = b.roofParts?.[0]?.datum ?? g;
@@ -455,7 +456,7 @@ export class Roam {
         const s = VEHICLES[v.kind];
         parked.push({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, top: v.y + s.height });
       }
-      if (parked.length) env = { ...env, blocked: (x, z, r) => this.env.blocked(x, z, r)
+      if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
     avatarStep(a, { move, run: i.run, jump: i.jump }, env, dt);
@@ -555,7 +556,7 @@ export class Roam {
     if (!canDamage(this.world, v)) return out;
     for (const q of this.systems.peds.peds) {
       if (q.state === 'down' || q.state === 'gone' || !canDamage(this.world, q)) continue;
-      if (Math.abs(q.x - v.x) < 20 && Math.abs(q.z - v.z) < 20) out.push({ id: q.id, x: q.x, z: q.z, r: 0.35 });
+      if (Math.abs(q.x - v.x) < 20 && Math.abs(q.z - v.z) < 20) out.push({ id: q.id, x: q.x, y: this.world.terrainHeightAt?.(q.x, q.z), z: q.z, r: 0.35 });
     }
     // Other players (roam-net.js); golfers carry protected: true and are passed through.
     for (const b of this.net?.bodies ?? []) if (Math.abs(b.x - v.x) < 20 && Math.abs(b.z - v.z) < 20) out.push(b);
@@ -1512,6 +1513,7 @@ export class Roam {
     const st = this.systems.traffic.takeCar(id);
     if (!st) return null;
     const v = newVehicle(VEHICLES[st.kind] ? st.kind : 'car', [st.x, st.z], st.heading, { id: `traffic:${st.id}`, colour: st.colour });
+    v.y = st.y ?? this.world.heightAt(st.x, st.z);
     vehicleStep(v, {}, this.world, 1 / 60);
     v.speed = driving ? Math.min(st.speed, VEHICLES[v.kind].topSpeed) : 0;
     return this.addVehicle(v);
@@ -1522,10 +1524,10 @@ export class Roam {
     const v = this.myVehicle();
     if (!v) return null;
     const s = VEHICLES[v.kind];
-    const blocked = (x, z) => this.env.blocked(x, z, AVATAR.radius + 0.1) || this.vehicleAt(x, z, v);
+    const blocked = (x, z) => this.env.blocked(x, z, AVATAR.radius + 0.1, v.y) || this.vehicleAt(x, z, v, v.y);
     const [x, z] = core.chooseExit({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width }, blocked);
     v.driver = null;
-    this.avatar = newAvatar([x, z], v.heading, this.env);
+    this.avatar = newAvatar([x, z], v.heading, this.env, v.y);
     // Stepping out of a hovering helicopter: start from the skids and fall.
     if (!this.avatar.swimming && v.y - this.avatar.y > 1.2) { this.avatar.y = v.y; this.avatar.onGround = false; }
     const p = this.player;
@@ -1559,13 +1561,13 @@ export class Roam {
     return Math.abs(v.speed) > 4 ? 'Slow down to exit' : '';
   }
 
-  vehicleAt(x, z, except) {
+  vehicleAt(x, z, except, elevation = this.world.heightAt(x, z)) {
     for (const o of this.vehicles.values()) {
-      if (o === except) continue;
+      if (o === except || Math.abs(o.y - elevation) > 3) continue;
       const s = VEHICLES[o.kind];
       if (core.distToBox({ x: o.x, z: o.z, heading: o.heading, length: s.length, width: s.width }, x, z) < AVATAR.radius + 0.1) return true;
     }
-    for (const c of this.systems.traffic.cars) if (core.distToBox(c, x, z) < AVATAR.radius + 0.1) return true;
+    for (const c of this.systems.traffic.cars) if (Math.abs((c.y ?? elevation) - elevation) <= 3 && core.distToBox(c, x, z) < AVATAR.radius + 0.1) return true;
     return false;
   }
 
@@ -1759,9 +1761,9 @@ export class Roam {
     const idle = [];
     if (v) {
       const r = VEHICLES[v.kind].length / 2;
-      if (v.kind !== 'heli' || v.landed) obstacles.push({ x: v.x, z: v.z, r });
+      if (v.kind !== 'heli' || v.landed) obstacles.push({ x: v.x, y: v.y, z: v.z, r });
       movers.push({ x: v.x, z: v.z, heading: v.heading, speed: v.speed, r });
-    } else if (p.mode === 'foot' || p.mode === 'swim') obstacles.push({ x: p.x, z: p.z, r: 0.6 });
+    } else if (p.mode === 'foot' || p.mode === 'swim') obstacles.push({ x: p.x, y: p.y, z: p.z, r: 0.6 });
     else if (p.mode === 'golf' && this.game.me) obstacles.push({ x: this.game.me.cart.x, z: this.game.me.cart.z, r: 1.8 });
     for (const c of this.systems.traffic.cars) {
       if (Math.abs(c.x - fx) < 60 && Math.abs(c.z - fz) < 60) movers.push({ x: c.x, z: c.z, heading: c.heading, speed: c.speed, r: c.length / 2 });
@@ -1769,7 +1771,7 @@ export class Roam {
     for (const u of this.vehicles.values()) {
       if (u === v) continue;
       // Vehicles the player has moved and left about (parked ones never sit in a lane).
-      if (u.moved && u.kind !== 'heli' && Math.abs(u.x - fx) < 150 && Math.abs(u.z - fz) < 150) obstacles.push({ x: u.x, z: u.z, r: VEHICLES[u.kind].length / 2 });
+      if (u.moved && u.kind !== 'heli' && Math.abs(u.x - fx) < 150 && Math.abs(u.z - fz) < 150) obstacles.push({ x: u.x, y: u.y, z: u.z, r: VEHICLES[u.kind].length / 2 });
       const moving = u.kind === 'heli' ? !u.landed || u.rotor > 0 : Math.abs(u.speed) > 0.05;
       if (!u.driver && moving) idle.push(u);
     }
@@ -1806,14 +1808,15 @@ export class Roam {
     for (const u of this.vehicles.values()) {
       if (u === mine || Math.abs(u.x - p.x) > 25 || Math.abs(u.z - p.z) > 25) continue;
       const s = VEHICLES[u.kind];
-      boxes.push({ x: u.x, z: u.z, heading: u.heading, length: s.length, width: s.width, top: u.y + s.height });
+      boxes.push({ x: u.x, z: u.z, heading: u.heading, length: s.length, width: s.width, base: u.y, top: u.y + s.height });
     }
     for (const t of this.systems.traffic.cars) {
       if (Math.abs(t.x - p.x) > 25 || Math.abs(t.z - p.z) > 25) continue;
-      boxes.push({ x: t.x, z: t.z, heading: t.heading, length: t.length, width: t.width, top: this.world.heightAt(t.x, t.z) + 1.9 });
+      const base = t.y ?? this.world.heightAt(t.x, t.z);
+      boxes.push({ x: t.x, z: t.z, heading: t.heading, length: t.length, width: t.width, base, top: base + 1.9 });
     }
     let solid = boxes.length
-      ? (x, y, z) => this.solidAt(x, y, z) || boxes.some((b) => y < b.top + 0.2 && core.distToBox(b, x, z) < 0.25)
+      ? (x, y, z) => this.solidAt(x, y, z) || boxes.some((b) => y >= b.base - 0.2 && y < b.top + 0.2 && core.distToBox(b, x, z) < 0.25)
       : this.solidAt;
     if (kind === 'vehicle' || kind === 'heli') {
       const v = this.myVehicle();
@@ -1846,6 +1849,12 @@ export class Roam {
       // Clear the view immediately, then ease back to the player's selected angle.
       c.indoorPitch = c.fresh ? clear : Math.max(clear, (c.indoorPitch ?? clear) - 1.4*dt);
       orbitPitch = c.indoorPitch;
+    }
+    if (kind !== 'interior') {
+      const ceiling = this.world.bridgeCeilingAt?.(focus[0], focus[2], focus[1]);
+      if (ceiling != null) {
+        orbitPitch = Math.min(orbitPitch, Math.asin(clamp((ceiling - focus[1] - .33) / want, 0, 1)));
+      }
     }
     const off = core.orbitOffset(c.yaw, orbitPitch, want);
     const d = core.cameraDistance(focus, off, solid);
@@ -1954,7 +1963,7 @@ export class Roam {
       }
       for (const c of this.systems.traffic.cars) {
         if (Math.abs(c.x - fx) > 450 || Math.abs(c.z - fz) > 450) continue;
-        vv.add({ kind: c.kind, x: c.x, y: this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed, colour: c.color, id: `traffic:${c.id}` });
+        vv.add({ kind: c.kind, x: c.x, y: c.y ?? this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed, colour: c.color, id: `traffic:${c.id}` });
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;

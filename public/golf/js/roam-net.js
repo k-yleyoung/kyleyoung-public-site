@@ -782,7 +782,7 @@ export class RoamNet {
       const m = r.state.mode;
       const protectedPlayer = this.protectedState(r.state);
       if (r.drawn && (m === 0 || m === 2 || m === 4)) {
-        this.bodies.push({ id: `player:${r.id}`, x: r.drawn.x, z: r.drawn.z, r: 0.4, protected: protectedPlayer });
+        this.bodies.push({ id: `player:${r.id}`, x: r.drawn.x, y: r.drawn.y, z: r.drawn.z, r: 0.4, protected: protectedPlayer });
         targets.push({ id: r.id, kind: 'player', ...r.drawn, r: 0.36, h: m === 2 ? 0.8 : 1.8, protected: protectedPlayer });
       }
       const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
@@ -834,10 +834,10 @@ export class RoamNet {
       const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
       if (v) {
         const len = (VEHICLES[v.kind]?.length ?? 4.6) / 2;
-        if (v.kind !== 'heli' || v.landed) ctx.obstacles.push({ x: v.x, z: v.z, r: len });
+        if (v.kind !== 'heli' || v.landed) ctx.obstacles.push({ x: v.x, y: v.y, z: v.z, r: len });
         ctx.movers.push({ x: v.x, z: v.z, heading: v.heading, speed: v.speed ?? 0, r: len });
       } else if (r.state.mode !== 5) {
-        ctx.obstacles.push({ x: d.x, z: d.z, r: 0.6 });
+        ctx.obstacles.push({ x: d.x, y: d.y, z: d.z, r: 0.6 });
       }
     }
   }

@@ -5,14 +5,14 @@
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
-const EDGE_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
+const EDGE_KINDS = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
 const RANK = { primary: 5, primary_link: 4, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, service: 1 };
 /** Share of the initial cars per metre of lane, by road kind. */
-const DENSITY = { primary: 1, primary_link: 0.2, secondary: 0.36, tertiary: 0.12, unclassified: 0.03, residential: 0.03, service: 0.002 };
+const DENSITY = { trunk: 0.75, trunk_link: 0.18, primary: 1, primary_link: 0.2, secondary: 0.36, tertiary: 0.12, unclassified: 0.03, residential: 0.03, service: 0.002 };
 /** Weight of an entry lane when cars arrive from outside the world. */
-const ARRIVALS = { primary: 1, secondary: 0.5, tertiary: 0.25, unclassified: 0.05, residential: 0.05 };
+const ARRIVALS = { trunk: 0.85, primary: 1, secondary: 0.5, tertiary: 0.25, unclassified: 0.05, residential: 0.05 };
 /** Weight of the road kind when choosing where to go at a junction. */
-const CHOICE = { primary: 3, primary_link: 0.5, secondary: 1.9, tertiary: 1.2, unclassified: 0.35, residential: 0.35, service: 0.03 };
+const CHOICE = { trunk: 3.4, trunk_link: 0.8, primary: 3, primary_link: 0.5, secondary: 1.9, tertiary: 1.2, unclassified: 0.35, residential: 0.35, service: 0.03 };
 
 const STRAIGHT = 0.6; // |turn| below this (rad) is going straight on
 const U_TURN = 2.6;
@@ -436,9 +436,10 @@ export class Traffic {
    *   turns by approach axis, 20 s green each way with 3 s all-red between (a 46 s cycle on simulation time,
    *   offset by 7 s per signal), and cars stop at the line on red unless they are too close to stop at 5 m/s2.
    */
-  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], performanceCars = false } = {}) {
+  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], performanceCars = false, roadHeight = null } = {}) {
     this.lanes = lanes;
     this.performanceCars = performanceCars;
+    this.roadHeight = roadHeight;
     this.rng = rng;
     this.maxCars = maxCars;
     /** @type {Array<object>} */
@@ -519,7 +520,7 @@ export class Traffic {
   setObstacles(list) {
     this._obstacles = (Array.isArray(list) ? list : [])
       .filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0)
-      .map((o) => ({ x: o.x, z: o.z, r: o.r }));
+      .map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.r }));
   }
 
   /**
@@ -541,7 +542,7 @@ export class Traffic {
     this._taken.push({ x: car.x, z: car.z, until: this._clock + TAKEN_MEMORY });
     if (this._taken.length > 16) this._taken.shift();
     return {
-      id: car.id, kind: car.kind, x: car.x, z: car.z, heading: car.heading, speed: car.speed, colour: car.color,
+      id: car.id, kind: car.kind, x: car.x, y: car.y, z: car.z, heading: car.heading, speed: car.speed, colour: car.color,
       color: car.color, length: car.length, width: car.width, lane: car.lane,
     };
   }
@@ -659,6 +660,10 @@ export class Traffic {
           const ez = az + t * dz - o.z;
           const e2 = ex * ex + ez * ez;
           if (e2 >= reach * reach) continue;
+          if (this.roadHeight && Number.isFinite(o.y)) {
+            const road = this.lanes[p.lane >= 0 ? p.lane : p.toLane]?.roadId;
+            if (Math.abs(o.y - this.roadHeight(ax + t * dx, az + t * dz, road)) > 3) continue;
+          }
           // Back up from the closest point to where the line first comes within reach.
           const d = start + Math.max(0, t * len - Math.sqrt(reach * reach - e2));
           if (best == null || d < best) best = d;
@@ -730,7 +735,7 @@ export class Traffic {
 
   _newCar(lane, s, speed) {
     const rng = this.rng;
-    let spec = lane.kind === 'primary' && rng() < 0.08 ? TRUCK : null;
+    let spec = (lane.kind === 'primary' || lane.kind === 'trunk') && rng() < 0.08 ? TRUCK : null;
     if (!spec) {
       const r = rng();
       spec = r < KINDS[0].p ? KINDS[0] : r < KINDS[0].p + KINDS[1].p ? KINDS[1] : KINDS[2];
@@ -798,7 +803,7 @@ export class Traffic {
       if (last.lane < 0) break;
       const lane = this.lanes[last.lane];
       let options = lane.next.map((id) => this.lanes[id]);
-      if (car.kind === 'truck') options = options.filter((m) => m.kind === 'primary');
+      if (car.kind === 'truck') options = options.filter(m => ['primary', 'trunk', 'trunk_link'].includes(m.kind));
       const next = pick(this.rng, options, (m) => (CHOICE[m.kind] ?? 0.1) * (m.name && m.name === lane.name ? 8 : 1)
         * (m.segment === lane.segment ? 0.05 : 1));
       if (!next) break;
@@ -833,6 +838,7 @@ export class Traffic {
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
     car.via = p.conn ?? null;
     car.lane = p.lane >= 0 ? p.lane : p.toLane;
+    if (this.roadHeight) car.y = this.roadHeight(x, z, this.lanes[car.lane]?.roadId);
   }
 
   _release(car) {

@@ -53,6 +53,7 @@ const FLOORS = [
   ['exhibition gallery', 0xab8e71, 'board'], ['art workshop', 0xc3b7a1, 'tile'],
   ['Main Street exhibit', 0x987c62, 'board'],
   ['visitor exhibit', 0x839195, 'carpet'], ['community hall', 0xbbaf98, 'terrazzo'],
+  ['buffet counters', 0xb8a694, 'tile'], ['buffet dining', 0x6c5b4f, 'carpet'],
   ['strength gym', 0x526165, 'tile'], ['collectibles floor', 0x967757, 'board'], ['listening corner', 0x76624f, 'board'],
   ['carhop counter', 0xb2c5b8, 'tile'], ['carryout lobby', 0xaebcc3, 'tile'],
   ['market kitchen', 0xc9bda6, 'tile'],
@@ -137,8 +138,65 @@ function counterBase(m, L, D, h, colour) {
   m.box(L*.93,.052,.043,0,.043,-D*.472,DARK_WOOD);
 }
 
+function servingCounter(m, L, D, h, desserts) {
+  const steel = hex(0xb9b7ae), dark = hex(0x39352f), oak = hex(0x9a6a42);
+  m.box(L - .04, .89, D - .06, 0, .445, 0, oak);
+  for (let y = .19; y < .9; y += .14) m.box(L - .12, .009, .012, 0, y, -D / 2 + .024, scale(oak, .75));
+  m.box(L, .075, D, 0, .914, 0, dark);
+  const colours = [0xe2ae55, 0xdccc95, 0xbb5e29, 0x708045, 0x935239, 0xfdcf7c, 0xeaba7a, 0xb55328].map(hex);
+  const count = desserts ? 6 : 8;
+  const stride = (L - .3) / count;
+  for (let k = 0; k < count; k++) {
+    const x = -L / 2 + .15 + (k + .5) * stride;
+    const y = desserts ? 1.02 + .09 * (k % 2) : .983;
+    if (desserts) {
+      m.geometry(new THREE.CylinderGeometry(.18, .145, .045, 14), steel, new THREE.Matrix4().makeTranslation(x, y, .05));
+      m.geometry(new THREE.CylinderGeometry(.133, .154, .06, 16), colours[k], new THREE.Matrix4().makeTranslation(x, y + .054, .05));
+      m.box(.036, y - .97, .038, x, (y + .97) / 2, .05, steel);
+    } else {
+      m.box(stride - .045, .049, D * .62, x, y, 0, steel);
+      m.box(stride - .097, .025, D * .52, x, y + .036, 0, colours[k]);
+      for (let i = 0; i < 5; i++) {
+        const dx = ((i * 13 + k * 5) % 9 - 4) * .029;
+        const dz = ((i * 7 + k * 3) % 11 - 5) * .031;
+        m.box(.075, .026, .071, x + dx, y + .057 + .013 * (i % 3), dz, scale(colours[k], 1.06 + .045 * i));
+      }
+      m.box(.024, .026, .25, x + .03, y + .073, -D * .26, dark, .21);
+    }
+  }
+  for (const side of [-1, 1]) {
+    m.box(.037, h - .93, .034, side * (L / 2 - .04), (h + .93) / 2, .03, steel);
+    m.box(L - .04, .028, .038, 0, h - .036, side * .18, steel);
+  }
+  m.box(L - .12, .017, .32, 0, h - .043, 0, hex(0xd8e4df));
+}
+
+function diningSet(m, L, D) {
+  const wood = hex(0xae7047), iron = hex(0x282829), vinyl = hex(0xaa4032);
+  m.box(L * .64, .053, D * .56, 0, .753, 0, wood);
+  for (const side of [-1, 1]) {
+    m.box(.063, .73, .063, side * L * .19, .365, 0, iron);
+    m.box(.064, .032, D * .45, side * L * .19, .036, 0, iron);
+    for (const chairX of [-.26, .26]) {
+      const z = side * D * .37;
+      m.box(.43, .055, .34, chairX, .442, z, vinyl);
+      for (const legX of [-.168, .168]) {
+        m.box(.033, .41, .033, chairX + legX, .205, z - side * .138, iron);
+        m.box(.033, .889, .033, chairX + legX, .445, z + side * .138, iron);
+      }
+      for (const y of [.654, .757, .872]) m.box(.35, .038, .03, chairX, y, z + side * .138, iron);
+    }
+  }
+  m.box(.15, .13, .105, 0, .844, 0, iron);
+  m.box(.115, .018, .075, 0, .917, 0, WHITE);
+  m.box(.041, .122, .038, .14, .842, 0, vinyl);
+}
+
 /** Props in their own frame: length along X, depth along Z, front facing -Z, floor at y = 0. */
 const PROPS = {
+  'steam-table'(m, L, D, h) { servingCounter(m, L, D, h, false); },
+  'pie-counter'(m, L, D, h) { servingCounter(m, L, D, h, true); },
+  'dining-set': diningSet,
   'meeting table'(m, L, D) {
     const radius = Math.min(L, D) * .32;
     const steel = hex(0x51565b);

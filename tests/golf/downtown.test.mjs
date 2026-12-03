@@ -5,6 +5,8 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
+import { newVehicle, overlaps, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { buildLanes } from '../../public/golf/js/traffic.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
 import { planRailDistrict } from '../../public/golf/js/rail-district.js';
@@ -35,7 +37,7 @@ test('the expanded city map can search for Silver Moon Plaza and the courthouse'
 });
 
 test('downtown extends continuous terrain and streets while preserving the existing two courses', () => {
-  assert.equal(city.bounds.maxZ, 3072);
+  assert.equal(city.bounds.maxZ, 4304);
   assert.deepEqual(city.course.holes, north.course.holes);
   assert.deepEqual(city.course.golfCourses, north.course.golfCourses);
   assert.deepEqual(city.course.buildings.slice(0, north.course.buildings.length), north.course.buildings);
@@ -59,6 +61,7 @@ test('surveyed public venues have clear entrances and reachable public rooms', (
     ['Livingston County Library', ['library stacks', 'microfilm reader']],
     ['Cultural Corner Art Guild & Gallery', ['gallery print wall', 'art worktable']],
     ['Home of Sliced Bread Welcome Center', ['bread-slicer-exhibit', 'guide-rack', 'meeting table']],
+    ['Murray’s Buffet & Grill', ['steam-table', 'pie-counter', 'dining-set']],
   ]) {
     const building = city.course.buildings.find(row => row.name === name && row.venue);
     assert.ok(building && canEnter(city, building), name);
@@ -68,6 +71,12 @@ test('surveyed public venues have clear entrances and reachable public rooms', (
     assert.ok(plan.rooms.length >= 2, name);
     assert.ok(!interiorEnv(plan).blocked(plan.entry[0], plan.entry[1], 0.3), name);
     for (const kind of fixtures) assert.ok(plan.props.some(prop => prop.kind === kind), name + ' has ' + kind);
+    if (building.venue === 'buffet restaurant') {
+      const interior = buildInterior(plan);
+      const vertices = interior.getObjectByName('interior-lit').geometry.attributes.position.array;
+      assert.ok(vertices.length > 3000 && vertices.every(Number.isFinite));
+      disposeInterior(interior);
+    }
     if (building.venue === 'welcome center') {
       assert.equal(plan.noWeapons, true);
       const [x, z] = building.door;
@@ -123,4 +132,48 @@ test('south Chillicothe joins the same road at the old edge and carries US 65 ab
   });
   assert.ok(mesh.triangles > 100);
   assert.ok(mesh.pos.every(Number.isFinite));
+});
+
+test('the US 36 and US 65 interchange connects four ramps with independent road elevations', () => {
+  const { roads, junctions, bounds } = city.course;
+  const seam = roads.filter(r => r.id === 550181761 && r.pts.some(([, z]) => z === 3072));
+  assert.equal(seam.length, 2);
+  assert.ok([seam[0].a, seam[0].b].some(j => j >= 0 && [seam[1].a, seam[1].b].includes(j)));
+  const lanes = buildLanes(roads, junctions, bounds);
+  for (const id of [18568302, 18568406, 407549552, 407549556]) {
+    const lane = lanes.find(l => l.roadId === id);
+    assert.ok(lane?.next.length > 0, 'outgoing connections for ramp ' + id);
+    assert.ok(lanes.some(l => l.next.includes(lane.id)), 'incoming connections for ramp ' + id);
+  }
+  const lower = 116656782;
+  const x = 213.9, z = 3999.8;
+  const native = city.terrainHeightAt(x, z);
+  const upper = city.roadHeightAt(x, z, 550179268);
+  assert.ok(upper - native > 4.3);
+  assert.equal(city.roadHeightAt(x, z, lower), native);
+  assert.equal(city.heightAt(x, z, native), native);
+  assert.equal(city.heightAt(x, z, upper), upper);
+  assert.ok(!city.bridgeSolidAt(x, native + 2, z));
+  assert.ok(city.bridgeSolidAt(x, upper - .4, z));
+  assert.ok(city.bridgeCeilingAt(x, z, native + 2) > native + 3.1);
+  assert.ok(city.normalAt(x - 4, z, .75, native)[1] > .96, 'lower highway contact shadows follow the ground');
+  assert.equal(city.surfaceAt(x, z), SURFACE.ROAD);
+  assert.ok(city.course.roadGuides.length >= 4);
+
+  const west = [161, 3999.8];
+  const car = newVehicle('car', west, Math.PI / 2);
+  car.y = city.roadHeightAt(...west, lower);
+  car.speed = 16;
+  const bridgeCar = newVehicle('car', [x, z], Math.PI);
+  bridgeCar.y = upper;
+  const before = car.health;
+  for (let i = 0; i < 270; i++) {
+    const result = vehicleStep(car, { throttle: .45 }, city, 1 / 60, { others: [bridgeCar] });
+    assert.ok(result.hits.length === 0, JSON.stringify(result.hits));
+    assert.ok(car.y < 215, 'lower road vehicle jumped to the upper deck');
+    assert.ok(!overlaps(car, bridgeCar));
+  }
+  assert.ok(car.x > x + 5);
+  assert.equal(car.health, before);
+  assert.ok(Math.abs(car.y - city.terrainHeightAt(car.x, car.z)) < .05);
 });

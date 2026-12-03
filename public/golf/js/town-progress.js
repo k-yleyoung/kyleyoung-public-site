@@ -177,6 +177,7 @@ export const JOBS = {
   },
 };
 export const VENUES = {
+  buffet: { type: 'buffet restaurant', name: 'Murray’s Buffet & Grill', note: 'Buffet, dessert counter and dining room on South Washington Street' },
   welcomeCenter: { type: 'welcome center', name: 'Home of Sliced Bread Welcome Center',
     note: 'Historic bakery, original slicer exhibit and community meeting hall' },
   library: { type: 'library', name: 'Livingston County Library', note: 'Reading room and a local history collection' },

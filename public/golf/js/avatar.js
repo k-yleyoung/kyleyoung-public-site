@@ -72,14 +72,15 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  *   or floating if it starts in deep water; otherwise y is 0 until the first avatarStep lifts it to the floor
  * @returns {Avatar}
  */
-export function newAvatar([x, z], heading = 0, env) {
+export function newAvatar([x, z], heading = 0, env, elevation) {
   const a = {
     x, y: 0, z, vx: 0, vy: 0, vz: 0, heading, onGround: true, swimming: false, sliding: false,
     anim: 'idle', air: 0, impact: 0, waterLevel: null, stuck: false,
   };
   if (env) {
+    a.y = env.floorAt(x, z, elevation);
     pushOut(a, env);
-    a.y = env.floorAt(a.x, a.z);
+    a.y = env.floorAt(a.x, a.z, elevation);
     const w = env.waterAt(a.x, a.z);
     if (w && w.depth > SWIM_DEPTH) {
       a.swimming = true;

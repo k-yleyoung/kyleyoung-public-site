@@ -51,9 +51,9 @@ export class GroundContacts {
       this.mesh.count >= this.mesh.instanceMatrix.count
     )
       return;
-    const ground = this.world.heightAt(p.x, p.z);
+    const ground = this.world.heightAt(p.x, p.z, p.y);
     if (Math.abs(p.y - ground) > 1.6) return;
-    const [nx, ny, nz] = this.world.normalAt(p.x, p.z, Math.max(0.45, width * 0.48));
+    const [nx, ny, nz] = this.world.normalAt(p.x, p.z, Math.max(0.45, width * 0.48), p.y);
     const co = Math.cos(p.heading || 0),
       si = Math.sin(p.heading || 0);
     const dx = -(nx * co + nz * si) / ny,

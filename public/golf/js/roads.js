@@ -9,6 +9,9 @@ import { mergeGeometries } from './scenery.js';
 /** Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked. */
 function styleOf(road) {
   if (road.markings === 'none') return 3;
+  if (road.kind === 'trunk') return 5;
+  if (road.kind === 'trunk_link') return 6;
+  if (road.markings === 'two-lane') return 2;
   if (road.kind === 'primary') return road.oneway ? 1 : 0;
   if (road.kind === 'secondary' || road.kind === 'tertiary') return 2;
   return 3;
@@ -78,6 +81,7 @@ export function pavementSections(road) {
 
 export function buildRoads(world, tex) {
   const { junctions, bounds } = world.course;
+  const roadHeight = (x, z, id) => world.roadHeightAt?.(x, z, id) ?? world.heightAt(x, z);
   const roads = drawnRoads(world.course).flatMap(pavementSections);
   const junctionWidth = new Map();
   const junctionArms = new Map();
@@ -118,7 +122,7 @@ export function buildRoads(world, tex) {
       for (const t of ACROSS) {
         const x = p[0] + nx * half * t;
         const z = p[1] + nz * half * t;
-        pos.push(x, world.heightAt(x, z) + lift, z);
+        pos.push(x, roadHeight(x, z, road.id) + lift, z);
         uv.push(half * t, along, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
         style.push(st, half, surf);
         joinSurface.push(startSurface, endSurface);
@@ -132,12 +136,12 @@ export function buildRoads(world, tex) {
     });
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
-  for (const [j, { width, surface }] of junctionWidth) {
+  for (const [j, { id, width, surface }] of junctionWidth) {
     const [cx, cz] = junctions[j];
     const surf = SURFACES[surface] ?? 0;
     const base = pos.length / 3;
     const segs = 14;
-    pos.push(cx, world.heightAt(cx, cz) + lift, cz);
+    pos.push(cx, roadHeight(cx, cz, id) + lift, cz);
     uv.push(0, 0, 0, 0);
     style.push(4, width / 2, surf);
     joinSurface.push(surf, surf);
@@ -145,7 +149,7 @@ export function buildRoads(world, tex) {
       const a = (s / segs) * Math.PI * 2;
       const x = cx + (Math.cos(a) * width) / 2;
       const z = cz + (Math.sin(a) * width) / 2;
-      pos.push(x, world.heightAt(x, z) + lift, z);
+      pos.push(x, roadHeight(x, z, id) + lift, z);
       uv.push(0, 0, 0, 0);
       style.push(4, width / 2, surf);
       joinSurface.push(surf, surf);
@@ -264,10 +268,21 @@ export function buildRoads(world, tex) {
           col = mix(col, white, max(stripe(x, hw - 0.45, w), stripe(x, -hw + 0.45, w)) * paintFade);
         } else if (style < 1.5) {
           col = mix(col, white, stripe(x, 0.0, w) * dash(v, 3.0, 9.0) * paintFade);
-          col = mix(col, white, stripe(x, -hw + 0.45, w) * paintFade);
-          col = mix(col, yellow, stripe(x, hw - 0.45, w) * paintFade);
+          col = mix(col, yellow, stripe(x, -hw + 0.45, w) * paintFade);
+          col = mix(col, white, stripe(x, hw - 0.45, w) * paintFade);
         } else if (style < 2.5) {
           col = mix(col, yellow, max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade);
+        } else if (style > 4.5) {
+          float edge = style < 5.5 ? 3.62 : min(hw - .35, 1.82);
+          float shoulder = smoothstep(edge, edge + .22, abs(x));
+          col *= 1.0 - shoulder * (.15 + .1 * grit.b) * paintFade;
+          col = mix(col, yellow, stripe(x, -edge, .084) * paintFade);
+          col = mix(col, white, stripe(x, edge, .084) * paintFade);
+          if (style < 5.5) {
+            col = mix(col, white, stripe(x, 0.0, .074) * dash(v, 3.05, 9.15) * paintFade);
+            float rumble = max(stripe(x, edge + .27, .085), stripe(x, -edge - .27, .085));
+            col *= 1.0 - .37 * rumble * dash(v, .18, .29) * paintFade * (1.0 - smoothstep(22.0, 65.0, dist));
+          }
         }
         float sh = clamp((texture2D(tShade, uvWorld).r - 0.41) / 0.59, 0.0, 1.0);
         float sun = mix(0.44, 1.0, sh) * mix(0.16, 1.0, canopyLight(vWorld));

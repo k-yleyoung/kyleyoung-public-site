@@ -14,10 +14,10 @@ export function deckHeight(bridge, fraction) {
 export function bridgeFrame(bridge) {
   const dx = bridge.b[0] - bridge.a[0], dz = bridge.b[1] - bridge.a[1];
   const length = Math.hypot(dx, dz);
-  const half = bridge.half;
+  const reach = bridge.half + 1 + (bridge.approach ?? 0);
   return { ...bridge, dx: dx / length, dz: dz / length, length,
-    box: [Math.min(bridge.a[0], bridge.b[0]) - half - 1, Math.min(bridge.a[1], bridge.b[1]) - half - 1,
-          Math.max(bridge.a[0], bridge.b[0]) + half + 1, Math.max(bridge.a[1], bridge.b[1]) + half + 1] };
+    box: [Math.min(bridge.a[0], bridge.b[0]) - reach, Math.min(bridge.a[1], bridge.b[1]) - reach,
+          Math.max(bridge.a[0], bridge.b[0]) + reach, Math.max(bridge.a[1], bridge.b[1]) + reach] };
 }
 
 export function bridgeCoordinates(bridge, x, z) {
@@ -29,7 +29,8 @@ export function bridgeCoordinates(bridge, x, z) {
 
 export function bridgeSurface(bridge, along, ground) {
   const end = Math.min(along, bridge.length - along);
-  const t = Math.max(0, Math.min(1, end / ABUTMENT));
+  const approach = bridge.approach ?? 0;
+  const t = Math.max(0, Math.min(1, approach ? 1 + end / approach : end / ABUTMENT));
   const grade = deckHeight(bridge, along / bridge.length);
   return ground + (grade - ground) * t * t * (3 - 2 * t);
 }

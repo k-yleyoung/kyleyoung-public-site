@@ -34,7 +34,7 @@ export const PROP_KINDS = Object.freeze([
   'tire-display', 'parts-counter', 'search-terminal', 'listing-board', 'house-models',
   'lifting-platform', 'tabletop-receiver', 'record-crate', 'order-pass', 'shake-mixer', 'pizza-oven', 'pizza-pickup', 'pizza-warmer', 'coffee-island', 'field-deck',
   'catalog cabinet', 'library stacks', 'microfilm reader', 'gallery print wall', 'art worktable', 'museum storefront',
-  'bread-slicer-exhibit', 'soda-fountain', 'meeting table', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
+  'bread-slicer-exhibit', 'soda-fountain', 'meeting table', 'steam-table', 'pie-counter', 'dining-set', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
 ]);
 
 /** Kinds that can never be entered. */
@@ -107,6 +107,9 @@ const P = {
   fieldDeck: ['field-deck', 1.4, 0.7, 1.10],
   guides: ['guide-rack', 0.95, 0.48, 1.3],
   eventTable: ['meeting table', 2.4, 2.4, 0.98],
+  steamTable: ['steam-table', 3.9, 1.05, 1.53],
+  pies: ['pie-counter', 3.15, .92, 1.47],
+  diningSet: ['dining-set', 2.02, 1.92, .99],
 };
 
 const FURNITURE = {
@@ -130,6 +133,8 @@ const FURNITURE = {
   'invention gallery': [P.slicer, P.case, P.bench],
   'visitor exhibit': [P.artPrints, P.case, P.bench],
   'community hall': [P.guides],
+  'buffet counters': [P.salesDesk],
+  'buffet dining': [P.bench, P.hearth, P.guides],
   'Main Street exhibit': [P.mainStreet, P.soda, P.shelf, P.bench],
   'reading room': [P.archive, P.stacks, P.stacks, P.stacks, P.salesDesk, P.desk, P.chair, P.bench],
   'local history room': [P.microfilm, P.stacks, P.case, P.desk, P.chair],
@@ -179,6 +184,7 @@ const FURNITURE = {
 const VENUE_ROOMS = new Map([
   ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['invention gallery', 'Main Street exhibit']],
   ['welcome center', ['visitor exhibit', 'community hall']],
+  ['buffet restaurant', ['buffet counters', 'buffet dining']],
   ['library', ['reading room', 'local history room']], ['art gallery', ['exhibition gallery', 'art workshop']],
   ['convenience shop', ['shop floor', 'drinks and snacks']],
   ['laundromat', ['wash floor', 'back room']], ['coffeehouse', ['cafe seating', 'kitchen']],
@@ -390,7 +396,7 @@ function plan(kind, A, B, rng) {
   if (VENUE_ROOMS.has(kind)) {
     const [main, back] = VENUE_ROOMS.get(kind);
     if (!back || B < 8) return [single(main)];
-    const rearDepth = kind === 'welcome center' ? B * .57 : Math.min(B * .32, 6);
+    const rearDepth = ['welcome center', 'buffet restaurant'].includes(kind) ? B * .57 : Math.min(B * .32, 6);
     return [single(main, B - rearDepth), single(back, rearDepth)];
   }
   const corridorPlan = (front, back, hallName, frontWeights, backWeights) => {
@@ -631,6 +637,19 @@ function furnish(rooms, doors, parking, rng) {
       for (const u of [-.32, .32]) for (const v of [-.26, 0, .26]) {
         const table = { kind, x: room.x + room.w * u, z: room.z + room.d * v, w, d, h, rot: 0 };
         if (free(table)) props.push(table);
+      }
+    }
+    if (room.name === 'buffet counters') {
+      for (const [index, [kind, w, d, h]] of [P.steamTable, P.pies].entries()) {
+        const part = { kind, x: room.x, z: room.z + room.d * (index ? .23 : -.21), w, d, h, rot: 0 };
+        if (free(part)) props.push(part);
+      }
+    }
+    if (room.name === 'buffet dining') {
+      const [kind, w, d, h] = P.diningSet;
+      for (const side of [-1, 1]) for (const u of [-.29, 0, .29]) {
+        const part = { kind, x: room.x + room.w * .23 * side, z: room.z + room.d * u, w, d, h, rot: 0 };
+        if (free(part)) props.push(part);
       }
     }
     if (room.name === 'dining room') {

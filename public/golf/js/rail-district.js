@@ -69,9 +69,9 @@ export function planRailDistrict(world, add) {
     runs(line.pts, (buf, a, b) => drawTrack(buf, world, a, b, height, line.bridge));
   }
   for (const bridge of world.course.drivableBridges ?? []) {
-    const height = (x, z) => world.heightAt(x, z);
+    const height = (x, z) => world.roadHeightAt(x, z, bridge.road);
     const length = runs([bridge.a, bridge.b], (buf, a, b) => drawOverpass(buf, a, b, bridge.half, height));
-    for (const t of [.14, .86]) {
+    for (const t of bridge.piers ?? [.14, .86]) {
       const [a, b] = [bridge.a, bridge.b];
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
       const along = (b[0] - a[0]) / length, across = (b[1] - a[1]) / length;

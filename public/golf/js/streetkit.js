@@ -452,6 +452,7 @@ export function planStreets(world, keyOf) {
   }
 
   for (const h of course.helipads ?? []) add({ type: 'helipad', x: h[0], z: h[1], heading: h[2] ?? 0 });
+  for (const { at: [x, z], face, lines } of course.roadGuides ?? []) add({ type: 'route-guide', x, z, face, lines });
   planRailDistrict(world, add);
   planMeasuredDriveways(world, keyOf, items);
   return items;
@@ -528,7 +529,18 @@ export function buildStreetItems(buf, world, items) {
   const h = (x, z) => world.heightAt(x, z);
   const signs = [];
   for (const it of items) {
-    if (it.type === 'rail-district') {
+    if (it.type === 'route-guide') {
+      const [fx, fz] = it.face;
+      const heading = Math.atan2(fx, -fz);
+      const length = 3.8, base = h(it.x, it.z);
+      for (const off of [-1.27, 1.27]) {
+        box(buf, it.x - fz * off, base - .1, it.z + fx * off, .12, 3.45, .12, heading, C.metal, MAT.METAL);
+      }
+      box(buf, it.x, base + 2.38, it.z, length, 1.38, .07, heading, C.metal, MAT.METAL);
+      const P = (along, y) => [it.x + fz * along + fx * .046, base + y, it.z - fx * along + fz * .046];
+      signs.push({ kind: 'route-guide', lines: it.lines, corners: [P(-length / 2, 2.39), P(length / 2, 2.39),
+        P(length / 2, 3.74), P(-length / 2, 3.74)] });
+    } else if (it.type === 'rail-district') {
       it.render(buf, it.a, it.b);
     } else if (it.type === 'sidewalk') {
       buildSidewalk(buf, world, it);
