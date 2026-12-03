@@ -165,6 +165,43 @@ test('south Chillicothe joins the same road at the old edge and carries US 65 ab
   assert.ok(mesh.pos.every(Number.isFinite));
 });
 
+test('a slow car climbs the north approach of the US 65 rail overpass', () => {
+  const { a, b } = city.course.drivableBridges.find(bridge => bridge.road === 550181762);
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const dx = (b[0] - a[0]) / length;
+  const dz = (b[1] - a[1]) / length;
+  const start = [a[0] - .8 * dx - 3 * dz, a[1] - .8 * dz + 3 * dx];
+  const car = newVehicle('car', start, Math.atan2(dx, -dz));
+  car.y = city.heightAt(...start);
+  const distance = () => (car.x - start[0]) * dx + (car.z - start[1]) * dz;
+  let steepest = 0;
+  for (let i = 0; i < 600 && distance() < 28; i++) {
+    const { hits } = vehicleStep(car, { throttle: .45 }, city, 1 / 60);
+    steepest = Math.max(steepest, Math.abs(car.pitch));
+    assert.equal(hits.length, 0);
+  }
+  assert.ok(distance() >= 28, 'a car can reach the deck from a slow start');
+  assert.ok(steepest < 8 * Math.PI / 180, 'the road has a smooth transition onto the deck');
+  assert.ok(car.y - city.terrainHeightAt(car.x, car.z) > 5, 'the car stays above the railway');
+});
+
+test('the closed Ryan Lane bridge detours to an open rail crossing', () => {
+  const { roads, junctions, bounds } = city.course;
+  const lanes = buildLanes(roads, junctions, bounds);
+  assert.ok(!lanes.some(lane => lane.roadId === 18569634), 'the closed bridge has no traffic lanes');
+  for (const [access, x, z] of [[18569284, 1108.8, 2963.7], [315253669, 1149.7, 2963.5]]) {
+    const segment = roads.findIndex(road => road.id === access && road.pts.some(point => point[0] === x && point[1] === z));
+    assert.equal(lanes.filter(lane => lane.segment === segment).length, 2, 'local access remains open on both sides');
+  }
+  const navigation = new CityNavigation(roads);
+  const west = [1106, 2963.7], east = [1151, 2963.5];
+  for (const [start, end] of [[west, east], [east, west]]) {
+    const detour = navigation.between(start, end);
+    assert.ok(detour?.distance > 2000 && detour.distance < 2700);
+    assert.ok(detour.street.some(([, z]) => z > 3700), 'directions use the open crossing south of Ryan Lane');
+  }
+});
+
 test('the US 36 and US 65 interchange connects four ramps with independent road elevations', () => {
   const { roads, junctions, bounds } = city.course;
   const seam = roads.filter(r => r.id === 550181761 && r.pts.some(([, z]) => z === 3072));

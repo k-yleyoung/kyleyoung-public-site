@@ -39,6 +39,8 @@ test('the quick round scores exactly three holes while nine and eighteen retain 
 
 test('holeList builds the front nine from loop 1 and appends loop 2 for eighteen', () => {
   const course = fakeCourse();
+  const backPath = course.holes[2].tees[1].path;
+  backPath.splice(1, 0, [8, -24]);
   const front = holeList(course, 9);
   assert.equal(front.length, 3);
   assert.deepEqual(front.map((h) => h.n), [1, 2, 3]);
@@ -53,6 +55,8 @@ test('holeList builds the front nine from loop 1 and appends loop 2 for eighteen
   assert.equal(all[5].par, 4);
   assert.deepEqual(all[5].tee, [1, 23]);
   assert.deepEqual(all[5].pin, [2, -78]);
+  assert.deepEqual(all[5].path, [[1, 23], [8, -24], [2, -78]]);
+  assert.deepEqual(backPath.at(-1), [0, -80]);
   assert.equal(all[3].hcp, 11);
 });
 

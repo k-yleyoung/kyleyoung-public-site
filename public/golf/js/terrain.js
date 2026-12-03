@@ -116,7 +116,7 @@ uniform vec4 uGolfMaterials;
 #endif
 #ifdef TILED
 uniform sampler2D tTile;
-uniform vec4 uTile;
+uniform vec4 uTile, uTileBounds;
 uniform float uHasTile;
 #endif
 #ifdef BASIN_CUTOUT
@@ -152,8 +152,8 @@ void main() {
 #ifdef TILED
   if (uHasTile > 0.0) {
     vec2 tuv = (p - uTile.xy) / uTile.zw;
-    vec2 seam = min(tuv, 1.0 - tuv) * uTile.zw;
-    // Both sides borrow the same overview along a tile edge, even while its neighbour loads.
+    vec2 seam = min(p - uTileBounds.xy, uTileBounds.zw - p);
+    // Blend to the overview at the rendered edge, including tiles cut across the middle of a photo.
     float tiled = uHasTile * smoothstep(0.0, 1.5, min(seam.x, seam.y));
     aerial = mix(aerial, texture2D(tTile, clamp(tuv, 0.0, 1.0)).rgb, tiled);
   }
@@ -464,7 +464,8 @@ export function groundUniforms(world, tex, normals) {
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
 export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true } = {}) {
-  const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
+  const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
   if (uniforms.tCanopyShadows) defines.CANOPY_SHADOWS = 1;
   if (outer) defines.OUTER = 1;

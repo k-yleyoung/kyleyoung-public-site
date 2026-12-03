@@ -8,6 +8,7 @@ import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { golfWorld, GREEN_HILLS_COURSE } from '../../public/golf/js/golf-courses.js';
 import { simulateShot } from '../../public/golf/js/physics.js';
 import { advanceHole, holeList, newRound, recordStroke, totals } from '../../public/golf/js/rules.js';
+import { buildLanes } from '../../public/golf/js/traffic.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
@@ -37,6 +38,25 @@ test('the former edge connects named streets and routes to the Danner entrance',
   const route = new CityNavigation(east.course.roads).directions(480, 184, danner.access);
   assert.ok(route.street.some(([x]) => x === west.bounds.maxX));
   assert.ok(route.street.some(([x]) => x > 1000));
+});
+
+test('Liv 230 joins the actual clubhouse junction just beyond the former edge', () => {
+  const { roads, junctions } = east.course;
+  const drive = roads.find(road => road.id === 1177680950);
+  const entrance = drive.a;
+  const clipped = roads.findIndex(road => road.id === 18568967 && road.pts[0][0] < west.bounds.maxX);
+  const continued = roads.findIndex(road => road.id === 18568967 && road.a === entrance);
+  assert.deepEqual(junctions[entrance], [560.5, -1079]);
+  assert.equal(roads[clipped].b, entrance);
+  assert.deepEqual(roads[clipped].pts.at(-1), junctions[entrance]);
+
+  const navigation = new CityNavigation(roads);
+  const nearWest = [553, -1079], nearEast = [569, -1079];
+  assert.ok(navigation.between(nearWest, nearEast)?.distance < 20);
+  assert.ok(navigation.between(nearEast, nearWest)?.distance < 20);
+  const lanes = buildLanes(roads, junctions, east.bounds);
+  const eastbound = lanes.find(lane => lane.segment === clipped && lane.dir === 1);
+  assert.ok(eastbound.next.some(id => lanes[id].segment === continued && lanes[id].dir === 1));
 });
 
 test('the new course uses mapped greens, a lake basin, and solid residential footprints', () => {

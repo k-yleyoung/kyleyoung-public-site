@@ -25,6 +25,8 @@ export function holeList(course, holes = 9) {
     for (const h of routing) {
       const tee = h.tees.find((t) => t.loop === loop) ?? h.tees[loop - 1] ?? h.tees[0];
       const pin = h.pins[loop - 1] ?? h.pins[0];
+      const path = (tee.path ?? h.path).slice(0, -1).map(([x, z]) => [x, z]);
+      path.push([pin[0], pin[1]]);
       list.push({
         index: list.length,
         n: h.n + (loop - 1) * count,
@@ -34,7 +36,7 @@ export function holeList(course, holes = 9) {
         hcp: tee.hcp,
         tee: [tee.pos[0], tee.pos[1]],
         pin: [pin[0], pin[1]],
-        path: (tee.path ?? h.path).map((p) => [p[0], p[1]]),
+        path,
       });
     }
   }

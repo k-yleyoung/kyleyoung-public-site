@@ -5,6 +5,7 @@ export const GREEN_HILLS = 'green-hills/area.json';
 
 const count = (grid) => grid.w * grid.h;
 const center = (poly) => poly.reduce(([x, z], p) => [x + p[0] / poly.length, z + p[1] / poly.length], [0, 0]);
+const EDGE_JOIN_TOLERANCE = 0.7;
 
 export function joinedRoads(course, area, axis = 0) {
   const junctions = [...course.junctions, ...area.junctions];
@@ -16,7 +17,7 @@ export function joinedRoads(course, area, axis = 0) {
       const pos = r.pts[vertex];
       if (pos[axis] !== area.seam || r[end] !== -1) continue;
       if (!starts.has(r.id)) starts.set(r.id, []);
-      starts.get(r.id).push({ i, end, pos });
+      starts.get(r.id).push({ i, end, vertex, pos });
     }
   });
   const east = area.roads.map((road) => {
@@ -24,11 +25,23 @@ export function joinedRoads(course, area, axis = 0) {
     for (const [end, vertex] of endpoints(r)) {
       if (r[end] >= 0) {
         r[end] += course.junctions.length;
+        // Some surveys keep an existing junction just beyond the clipped edge.
+        // Bring the matching road end to that junction so all its branches remain connected.
+        const junction = junctions[r[end]];
+        if (!junction || junction[axis] < area.seam || junction[axis] > area.seam + EDGE_JOIN_TOLERANCE) continue;
+        const link = starts.get(r.id)?.find(({ i, end, pos }) =>
+          west[i][end] < 0 && Math.hypot(pos[0] - junction[0], pos[1] - junction[1]) <= EDGE_JOIN_TOLERANCE);
+        if (link) {
+          const other = west[link.i];
+          const pts = other.pts.slice();
+          pts[link.vertex] = junction;
+          west[link.i] = { ...other, pts, [link.end]: r[end] };
+        }
         continue;
       }
       const pos = r.pts[vertex];
       if (pos[axis] !== area.seam) continue;
-      const link = starts.get(r.id)?.find((e) => Math.abs(e.pos[1 - axis] - pos[1 - axis]) <= 0.7);
+      const link = starts.get(r.id)?.find((e) => Math.abs(e.pos[1 - axis] - pos[1 - axis]) <= EDGE_JOIN_TOLERANCE);
       if (!link) continue;
       const other = west[link.i];
       if (other[link.end] < 0) {
@@ -37,7 +50,7 @@ export function joinedRoads(course, area, axis = 0) {
       }
       r[end] = west[link.i][link.end];
       r.pts = r.pts.slice();
-      r.pts[vertex] = link.pos;
+      r.pts[vertex] = junctions[r[end]];
     }
     return r;
   });

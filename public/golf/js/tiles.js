@@ -107,6 +107,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const golfMaterials = golf && x1 > golf.minX && x0 < golf.maxX && z1 > golf.minZ && z0 < golf.maxZ;
     const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials });
     material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
+    material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;
     const chunks = [];
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {

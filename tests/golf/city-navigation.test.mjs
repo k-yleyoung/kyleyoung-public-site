@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { CityNavigation, distanceText } from '../../public/golf/js/city-navigation.js';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
+import { DOWNTOWN } from '../../public/golf/js/south-area.js';
+import { loadWorld } from '../../public/golf/js/world.js';
 const road = (a, b, pts, oneway = false) => ({ a, b, pts, oneway });
 
 test('the city GPS joins fractional segments and reports separate street and walking legs', () => {
@@ -120,6 +125,51 @@ test('live Chillicothe roads route from the clubhouse to activity venues in both
       assert.ok(path.distance >= Math.hypot(from[0] - to[0], from[1] - to[1]) - 0.01);
       assert.deepEqual(path.route[0], from);
       assert.deepEqual(path.route.at(-1), to);
+    }
+  }
+});
+
+test('the Green Hills map route reaches the parking side of the clubhouse', async () => {
+  const root = new URL('../../public/golf/data2/', import.meta.url);
+  const disk = async (url) => new Response(readFileSync(new URL(url)));
+  const world = await loadWorld(root.href, null, disk, GREEN_HILLS, DOWNTOWN);
+  const atlas = new CityAtlas({ doors: {}, r: { course: world.course } });
+  const { pos } = atlas.place('greenHills');
+  const route = atlas.directions(...world.course.spawn.pos, pos);
+  assert.deepEqual(route?.route.at(-1), pos);
+  const [x, z] = route.street.at(-1);
+  const dx = pos[0] - x;
+  const dz = pos[1] - z;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) * 2));
+  for (let i = 0; i <= steps; i++) {
+    const point = [x + dx * i / steps, z + dz * i / steps];
+    assert.ok(world.inBounds(...point));
+    assert.equal(world.buildingAt(...point), null);
+    assert.equal(world.waterAt(...point), null);
+  }
+  assert.ok(Math.hypot(dx, dz) < 5, 'the destination is beside the public driveway');
+});
+
+test('Casey’s and Park Center arrivals stay on reachable forecourts', async () => {
+  const root = new URL('../../public/golf/data2/', import.meta.url);
+  const disk = async url => new Response(readFileSync(new URL(url)));
+  const world = await loadWorld(root.href, null, disk, GREEN_HILLS, DOWNTOWN);
+  const nav = new CityNavigation(world.course.roads);
+  assert.equal(world.buildingAt(218.7, -851.7), null);
+  assert.equal(world.buildingAt(218.7, -851.7, true)?.kind, 'carport');
+  assert.equal(world.streetSurfaceAt(218.7, -851.7), SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(204, -866), SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(405, 314), SURFACE.PATH);
+  for (const genre of ['pizza market', 'shopping center']) {
+    const { door: [x, z] } = world.course.buildings.find(b => b.venue === genre);
+    const trip = nav.between(world.course.spawn.pos, [x, z]);
+    assert.ok(trip);
+    const [sx, sz] = trip.street.at(-1);
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - sx, z - sz) * 2));
+    for (let i = 0; i <= steps; i++) {
+      const point = [sx + (x - sx) * i / steps, sz + (z - sz) * i / steps];
+      assert.equal(world.buildingAt(...point), null, genre);
+      assert.equal(world.waterAt(...point), null, genre);
     }
   }
 });

@@ -53,9 +53,17 @@ export class CityAtlas {
       const greenHills = course.places.find((p) => p.name === 'Green Hills Golf Course');
       const round = course.golfCourses?.find((p) => p.id === 'green-hills');
       const danner = course.places.find((p) => p.name === 'Daryl Danner Memorial Park');
-      if (greenHills) this.places.push({ ...greenHills, pos: round?.start ?? greenHills.pos, id: 'greenHills', type: 'golf course',
-        note: round ? 'Start a scored round by the clubhouse.' : 'Explore the Green Hills grounds and cart paths in free roam.',
-        category: 'play', icon: 'flag' });
+      if (greenHills) this.places.push({
+        ...greenHills,
+        // Guide arrivals to the parking-side approach visible in the atlas orthophoto.
+        pos: round ? [565, -991.5] : greenHills.pos,
+        id: 'greenHills',
+        type: 'golf course',
+        note: round ? 'Follow the path around the south side of the clubhouse to start a scored round.'
+          : 'Explore the Green Hills grounds and cart paths in free roam.',
+        category: 'play',
+        icon: 'flag',
+      });
       if (danner) this.places.push({ ...danner, pos: danner.access ?? danner.pos, id: 'dannerPark', name: 'Danner Park', type: 'park',
         note: 'Ballfields, courts, and the walking trail off Litton Road.', category: 'park', icon: 'tree' });
     }
