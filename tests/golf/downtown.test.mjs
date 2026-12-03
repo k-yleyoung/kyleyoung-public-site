@@ -5,6 +5,7 @@ import { Raycaster, Vector3 } from 'three';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
+import { TownLife } from '../../public/golf/js/town-life.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { newVehicle, overlaps, parkedVehicleKind, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
@@ -37,6 +38,48 @@ test('the expanded city map can search for Silver Moon Plaza and the courthouse'
     assert.equal(place?.name, name);
     assert.deepEqual(place.pos, city.course.places.find(entry => entry.name === name).pos);
   }
+});
+
+test('a waypoint uses its exact mapped position and the city street graph', () => {
+  const atlas = new CityAtlas({ doors: {}, r: { course: city.course } });
+  const point = [230, 1970];
+  const place = atlas.place(point);
+  assert.equal(place.id, point);
+  assert.deepEqual(place.pos, point);
+  assert.equal(atlas.place([city.course.bounds.maxX + 1, point[1]]), undefined);
+  assert.equal(atlas.place([NaN, point[1]]), undefined);
+  assert.equal(atlas.place('firstTee').name, 'Country Club first tee');
+  const route = atlas.directions(330, 1180, place.pos);
+  assert.ok(route?.street.length > 1);
+  assert.deepEqual(route.route.at(-1), point);
+});
+
+test('map waypoint arrival works on foot and on the ground in a vehicle', () => {
+  const point = [230, 1970];
+  const player = { x: 330, z: 1180, mode: 'foot' };
+  const messages = [];
+  const vehicle = { kind: 'heli' };
+  const town = {
+    r: { course: city.course, player, myVehicle: () => vehicle },
+    doors: {}, state: {}, waypoint: point, hud: { toast: text => messages.push(text) },
+  };
+  town.atlas = new CityAtlas(town);
+  const objective = () => TownLife.prototype.objective.call(town);
+  assert.deepEqual(objective()?.route.at(-1), point);
+  town.r.teeFavor = { active: true };
+  assert.equal(objective(), null);
+  assert.equal(town.waypoint, point);
+  town.r.teeFavor.active = false;
+  Object.assign(player, { x: point[0], z: point[1], mode: 'vehicle' });
+  assert.equal(objective()?.title, 'Waypoint');
+  vehicle.kind = 'car';
+  assert.equal(objective(), null);
+  assert.equal(town.waypoint, null);
+  town.waypoint = point;
+  player.mode = 'foot';
+  assert.equal(objective(), null);
+  assert.equal(town.waypoint, null);
+  assert.deepEqual(messages, ['Waypoint reached', 'Waypoint reached']);
 });
 
 test('named parked cars in the south atlas preserve the First Tee Favor', () => {

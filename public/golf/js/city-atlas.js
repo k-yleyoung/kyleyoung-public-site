@@ -83,6 +83,13 @@ export class CityAtlas {
     return !!this.panel?.isConnected;
   }
   place(id) {
+    if (Array.isArray(id)) {
+      const [x, z] = id;
+      const { minX, maxX, minZ, maxZ } = this.town.r.course.bounds;
+      if (id.length !== 2 || !Number.isFinite(x) || !Number.isFinite(z) ||
+          x < minX || x > maxX || z < minZ || z > maxZ) return undefined;
+      return { id, name: 'Waypoint', category: 'all', icon: 'pin', pos: id };
+    }
     return this.places.find((p) => p.id === id);
   }
   directions(x, z, pos) {
@@ -116,9 +123,9 @@ export class CityAtlas {
     this.height = 0;
     this.selected = this.place(town.task?.[0] ?? town.waypoint) ?? null;
     this.canvas = h('canvas', {
-      class: 'at-canvas',
+      class: 'at-canvas at-aim',
       tabindex: 0,
-      'aria-label': 'Chillicothe city map. Use arrow keys to pan and plus or minus to zoom.',
+      'aria-label': 'Chillicothe city map. Use arrow keys to pan and plus or minus to zoom. Press Enter to choose the center as a waypoint.',
     });
     this.search = h('input', {
       type: 'search',
@@ -192,6 +199,7 @@ export class CityAtlas {
       'div',
       { class: 'at-stage' },
       this.canvas,
+      h('span', { class: 'at-crosshair', 'aria-hidden': 'true' }),
       h(
         'div',
         { class: 'at-top' },
@@ -278,12 +286,18 @@ export class CityAtlas {
   }
   select(place, frame) {
     this.selected = place;
+    this.canvas.classList.remove('at-aim');
     this.browse(false);
     for (const b of this.list.querySelectorAll('[data-place]'))
       b.setAttribute('aria-pressed', String(b.dataset.place === place.id));
     this.detailView();
     if (frame) this.frameRoute();
     this.schedule();
+  }
+  selectPoint(x, y) {
+    const place = this.place(this.worldAt(x, y));
+    if (place) this.select(place, false);
+    return !!place;
   }
   detailView() {
     const t = this.town,
@@ -295,12 +309,13 @@ export class CityAtlas {
     const missionHere = job && this.town.task?.[0] === sel?.id && !!sel;
     this.path = sel && !missionHere ? this.directions(p.x, p.z, sel.pos) : (active?.navigation ?? active);
     const isMarked = !!sel && sel.id === t.waypoint;
+    const point = Array.isArray(sel?.id);
     const markerLabel = sel
       ? isMarked
         ? 'Marked destination'
         : job
           ? (missionHere ? 'Current objective' : 'Place details')
-          : (this.path ? 'Route preview' : 'Place details')
+          : (this.path ? 'Route preview' : point ? 'Map waypoint' : 'Place details')
       : job
         ? 'Current objective'
         : 'Map key';
@@ -312,25 +327,32 @@ export class CityAtlas {
           { class: 'at-legend' },
           h('span', {}, text('i', 'at-player-key', '▲'), 'Your position'),
           h('span', {}, text('i', 'at-route-key', ''), 'Street route')
-        )
+        ),
+        text('p', 'at-description', 'Click or tap the map to choose a waypoint.')
       );
       return;
     }
     const d = this.path?.distance;
-    const readout = sel && Number.isFinite(d) ? distanceText(d) : null;
+    const readout = sel && Number.isFinite(d) ? distanceText(d) : point
+      ? distanceText(Math.hypot(p.x - sel.pos[0], p.z - sel.pos[1])) + ' direct'
+      : null;
     const heading = h(
       'div',
       { class: 'at-detail-head' },
       text('p', 'at-kicker', markerLabel),
       readout ? text('span', 'at-distance', readout) : null
     );
-    const parts = [
-      heading,
-      text('h2', '', sel?.name ?? active?.title ?? 'First Tee Favor'),
-      text('p', 'at-description', (missionHere ? active?.text : sel?.note) ?? active?.text ?? ''),
-    ];
+    const parts = [heading, text('h2', '', sel?.name ?? active?.title ?? 'First Tee Favor')];
+    const description = point
+      ? (job ? 'Your current objective has priority.' : this.path ? '' : 'Street route unavailable for this point.')
+      : ((missionHere ? active?.text : sel?.note) ?? active?.text);
+    if (description) parts.push(text('p', 'at-description', description));
+    const focused = this.detail.contains(document.activeElement);
+    let route;
     if (sel && !job) {
-      const route = h(
+      const clearLabel = point ? 'Clear waypoint' : 'Clear route';
+      const setLabel = point ? 'Set waypoint' : this.path ? 'Set route' : 'Mark place';
+      route = h(
         'button',
         {
           type: 'button',
@@ -339,15 +361,17 @@ export class CityAtlas {
             t.waypoint = isMarked ? null : sel.id;
             t.r.mapClock = 0;
             t.close();
-            t.hud.toast(isMarked ? 'Route cleared' : 'Marked · ' + sel.name);
+            if (point) t.hud.toast(isMarked ? 'Waypoint cleared' : 'Waypoint set');
+            else t.hud.toast(isMarked ? 'Route cleared' : 'Marked · ' + sel.name);
           },
         },
         icon(isMarked ? 'close' : 'route'),
-        isMarked ? 'Clear route' : (this.path ? 'Set route' : 'Mark place')
+        isMarked ? clearLabel : setLabel
       );
       parts.push(route);
     }
     this.detail.replaceChildren(...parts);
+    if (focused) (route ?? this.canvas).focus({ preventScroll: true });
   }
   resize() {
     const box = this.stage.getBoundingClientRect(),
@@ -434,19 +458,25 @@ export class CityAtlas {
     });
   }
   tick() {
-    const p = this.town.r.player;
+    const t = this.town, p = t.r.player;
+    const mission = t.task?.[0] ?? t.r.teeFavor?.active;
     // A coasting vehicle and live mission can move while a player is looking at the atlas.
     if (
       !this.lastTick ||
       Math.hypot(this.lastTick.x - p.x, this.lastTick.z - p.z) > 3 ||
-      this.lastTick.mission !== this.town.task?.[0]
+      this.lastTick.mission !== mission || this.lastTick.waypoint !== t.waypoint
     ) {
-      this.lastTick = { x: p.x, z: p.z, mission: this.town.task?.[0] };
+      this.lastTick = { x: p.x, z: p.z, mission, waypoint: t.waypoint };
       this.detailView();
       this.schedule();
     }
   }
   key(e) {
+    if (e.key === 'Enter' && e.repeat) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.key === 'Tab') {
       const items = [...this.panel.querySelectorAll('button, input, [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
       const first = items[0], last = items.at(-1);
@@ -471,7 +501,11 @@ export class CityAtlas {
       this.schedule();
     } else if (e.key === '+' || e.key === '=') this.zoom(1.4);
     else if (e.key === '-') this.zoom(1 / 1.4);
-    else return;
+    else if (e.key === 'Enter') {
+      if (this.selectPoint(this.width / 2, this.height / 2))
+        this.detail.querySelector('.at-action')?.focus({ preventScroll: true });
+    } else return;
+    if (e.key !== 'Enter') this.canvas.classList.add('at-aim');
     e.preventDefault();
     e.stopPropagation();
   }
@@ -495,6 +529,7 @@ export class CityAtlas {
     );
     c.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      c.classList.remove('at-aim');
       c.setPointerCapture(e.pointerId);
       const [x, y] = here(e);
       this.pointers.set(e.pointerId, { x, y, ox: x, oy: y, moved: false });
@@ -526,9 +561,11 @@ export class CityAtlas {
       const p = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
       if (!p || p.moved) return;
-      const [x, y] = here(e),
-        target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
+      const [x, y] = here(e);
+      if (Math.hypot(x - p.ox, y - p.oy) > 4) return;
+      const target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
       if (target) this.select(target.place, false);
+      else this.selectPoint(x, y);
     });
     c.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
   }

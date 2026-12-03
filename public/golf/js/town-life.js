@@ -361,17 +361,28 @@ export class TownLife {
     const a = this.state.active,
       task = this.task,
       key = task?.[0] ?? this.waypoint,
-      door = this.doors[key];
+      point = Array.isArray(key),
+      door = point ? null : this.doors[key];
     const p = this.r.player;
     if (!a && this.r.teeFavor?.active) return null;
     if (!door) {
       const site = this.atlas?.place(key);
       if (!site) return null;
       const direct = Math.hypot(p.x-site.pos[0], p.z-site.pos[1]);
-      if (direct < 8 && p.mode === 'foot') { this.waypoint = null; return null; }
+      if (direct < 8) {
+        const vehicle = point && p.mode === 'vehicle' ? this.r.myVehicle() : null;
+        if (p.mode === 'foot' || (vehicle && vehicle.kind !== 'heli')) {
+          this.waypoint = null;
+          if (point) this.hud.toast('Waypoint reached');
+          return null;
+        }
+      }
       const navigation = this.atlas.directions(p.x, p.z, site.pos);
       const distance = navigation?.distance ?? direct;
-      return { title: site.name, text: 'Go to ' + site.name + '.', pos: site.pos, detail: distanceText(distance), distance, active: true, navigation, route: navigation?.route };
+      const text = point
+        ? (navigation ? 'Follow the marked route.' : 'Head toward the marked point.')
+        : 'Go to ' + site.name + '.';
+      return { title: site.name, text, pos: site.pos, detail: distanceText(distance), distance, active: true, navigation, route: navigation?.route };
     }
     let pos = [door.x, door.z],
       distance = Math.round(xy(p, door)),

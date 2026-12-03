@@ -175,11 +175,10 @@ export function drawAtlas(a) {
   const room = (x, y, rx, ry) =>
     used.every(([px, py, sx, sy]) => Math.abs(x - px) > rx + sx + 3 || Math.abs(y - py) > ry + sy + 3);
   used.push([player[0], player[1], 12, 12]);
-  const places = a
-    .visiblePlaces()
-    .slice()
-    .sort((b, c) => Number(c.id === selected?.id) - Number(b.id === selected?.id));
-  if (selected && !places.includes(selected)) places.unshift(selected);
+  const savedPoint = Array.isArray(town.waypoint) && town.waypoint !== selected?.id
+    ? a.place(town.waypoint)
+    : null;
+  const places = [selected, savedPoint, ...a.visiblePlaces().filter(place => place !== selected)].filter(Boolean);
   for (const place of places) {
     const [x, y] = at(place.pos);
     if (!visible([x, y])) continue;
