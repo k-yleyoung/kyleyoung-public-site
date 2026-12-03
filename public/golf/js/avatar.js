@@ -123,14 +123,14 @@ export function worldEnv(world) {
   const footprints = footprintIndex(collisionBuildings(world.course?.buildings ?? []));
   const buildingCells = cellTest(world);
   return {
-    floorAt: (x, z) => world.heightAt(x, z),
+    floorAt: (x, z, y) => world.walkHeightAt?.(x, z, y) ?? world.heightAt(x, z, y),
     waterAt: (x, z) => world.waterAt(x, z),
     inBounds: (x, z) => world.inBounds(x, z),
-    blocked(x, z, radius) {
+    blocked(x, z, radius, y) {
       // The world is a rectangle, so its four axis points decide whether the whole body is inside.
       if (!world.inBounds(x, z) || !world.inBounds(x - radius, z) || !world.inBounds(x + radius, z)
         || !world.inBounds(x, z - radius) || !world.inBounds(x, z + radius)) return true;
-      if (footprints.overlaps(x, z, radius)) return true;
+      if (world.bridgeGuardAt?.(x, z, radius, y) || footprints.overlaps(x, z, radius)) return true;
       if (buildingCells(x, z, radius)) return true;
       if (maxTrunk > 0) {
         for (const n of world.treesNear(x, z, radius + maxTrunk)) {
@@ -239,7 +239,7 @@ function segmentDist2(px, pz, ax, az, bx, bz) {
 }
 
 /** Free space for the body: inside the bounds and not overlapping anything solid. */
-const clear = (env, x, z) => env.inBounds(x, z) && !env.blocked(x, z, AVATAR.radius);
+const clear = (env, x, z, y) => env.inBounds(x, z) && !env.blocked(x, z, AVATAR.radius, y);
 
 /** Where each stuck avatar last searched for free space, so the search is not repeated every step. */
 const stuckAt = new WeakMap();
@@ -249,7 +249,7 @@ const stuckAt = new WeakMap();
  * (searched in rings 5 cm apart). Sets `stuck` when there is none, and does not search again until it moves.
  */
 function pushOut(a, env) {
-  if (clear(env, a.x, a.z)) {
+  if (clear(env, a.x, a.z, a.y)) {
     a.stuck = false;
     return;
   }
@@ -261,7 +261,7 @@ function pushOut(a, env) {
     const free = [];
     for (let k = 0; k < n; k++) {
       const ang = (k / n) * 2 * Math.PI;
-      free.push(clear(env, a.x + r * Math.cos(ang), a.z + r * Math.sin(ang)));
+      free.push(clear(env, a.x + r * Math.cos(ang), a.z + r * Math.sin(ang), a.y));
     }
     if (!free.includes(true)) continue;
     // Of this ring's free points, take the middle of the longest free arc: straight out of the obstacle.
@@ -295,17 +295,17 @@ function pushOut(a, env) {
  * SLOPE_PROBE either side of the point along the slope: both the rise above and the drop below
  * must be steep, so standing at the foot of a wall or on the edge of a ledge is not a slope.
  */
-function steepAt(env, x, z) {
+function steepAt(env, x, z, y) {
   const e = SLOPE_PROBE;
-  const gx = (env.floorAt(x + e, z) - env.floorAt(x - e, z)) / (2 * e);
-  const gz = (env.floorAt(x, z + e) - env.floorAt(x, z - e)) / (2 * e);
+  const gx = (env.floorAt(x + e, z, y) - env.floorAt(x - e, z, y)) / (2 * e);
+  const gz = (env.floorAt(x, z + e, y) - env.floorAt(x, z - e, y)) / (2 * e);
   const s = Math.hypot(gx, gz);
   if (!(s > MAX_SLOPE)) return null;
   const ux = gx / s;
   const uz = gz / s;
-  const f0 = env.floorAt(x, z);
-  const rise = env.floorAt(x + ux * e, z + uz * e) - f0;
-  const drop = f0 - env.floorAt(x - ux * e, z - uz * e);
+  const f0 = env.floorAt(x, z, y);
+  const rise = env.floorAt(x + ux * e, z + uz * e, y) - f0;
+  const drop = f0 - env.floorAt(x - ux * e, z - uz * e, y);
   if (Math.min(rise, drop) <= e * MAX_SLOPE) return null;
   return { dx: -ux, dz: -uz, s };
 }
@@ -326,13 +326,13 @@ function approach(a, tx, tz, step) {
 
 /** Can the body's centre go to (x, z) from where it is, given how it is moving (ground, air, water)? */
 function canEnter(a, env, x, z) {
-  if (!clear(env, x, z)) return false;
+  if (!clear(env, x, z, a.y)) return false;
   if (a.stuck) return true;
-  const floor = env.floorAt(x, z);
+  const floor = env.floorAt(x, z, a.y);
   const rise = floor - a.y;
   if (a.swimming) return rise <= AVATAR.step || floor <= (a.waterLevel ?? -Infinity) + CLIMB_OUT;
   if (rise > AVATAR.step + 1e-9) return false;
-  if (a.onGround && rise > 1e-9 && steepAt(env, x, z)) return false;
+  if (a.onGround && rise > 1e-9 && steepAt(env, x, z, a.y)) return false;
   return true;
 }
 
@@ -413,7 +413,7 @@ function substep(a, input, env, h) {
   pushOut(a, env);
 
   // Water: start swimming when deep water reaches the chest, stop on ground that is shallow and standable.
-  let floor = env.floorAt(a.x, a.z);
+  let floor = env.floorAt(a.x, a.z, a.y);
   let water = env.waterAt(a.x, a.z);
   if (water) a.waterLevel = water.level;
   const deep = water && water.depth > SWIM_DEPTH;
@@ -421,7 +421,7 @@ function substep(a, input, env, h) {
     a.swimming = true;
     a.onGround = false;
     a.sliding = false;
-  } else if (a.swimming && !deep && !steepAt(env, a.x, a.z)) {
+  } else if (a.swimming && !deep && !steepAt(env, a.x, a.z, a.y)) {
     a.swimming = false;
     if (a.y <= floor + AVATAR.step) {
       a.y = floor;
@@ -447,7 +447,7 @@ function substep(a, input, env, h) {
   // Velocity.
   const v = Math.hypot(a.vx, a.vz);
   const t = Math.hypot(tx, tz);
-  const slope = a.onGround && !a.swimming ? steepAt(env, a.x, a.z) : null;
+  const slope = a.onGround && !a.swimming ? steepAt(env, a.x, a.z, a.y) : null;
   a.sliding = Boolean(slope);
   if (a.swimming) {
     approach(a, tx, tz, (Math.max(v, t, 1) / SWIM_RAMP) * h);
@@ -495,7 +495,7 @@ function substep(a, input, env, h) {
   moveBody(a, env, a.vx * h, a.vz * h);
 
   // Vertical motion.
-  floor = env.floorAt(a.x, a.z);
+  floor = env.floorAt(a.x, a.z, a.y);
   water = env.waterAt(a.x, a.z);
   if (a.swimming) {
     if (water) {

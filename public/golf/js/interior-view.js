@@ -52,6 +52,7 @@ const FLOORS = [
   ['reading room', 0x8e6142, 'board'], ['local history room', 0xa18666, 'board'],
   ['exhibition gallery', 0xab8e71, 'board'], ['art workshop', 0xc3b7a1, 'tile'],
   ['Main Street exhibit', 0x987c62, 'board'],
+  ['visitor exhibit', 0x839195, 'carpet'], ['community hall', 0xbbaf98, 'terrazzo'],
   ['strength gym', 0x526165, 'tile'], ['collectibles floor', 0x967757, 'board'], ['listening corner', 0x76624f, 'board'],
   ['carhop counter', 0xb2c5b8, 'tile'], ['carryout lobby', 0xaebcc3, 'tile'],
   ['market kitchen', 0xc9bda6, 'tile'],
@@ -138,6 +139,25 @@ function counterBase(m, L, D, h, colour) {
 
 /** Props in their own frame: length along X, depth along Z, front facing -Z, floor at y = 0. */
 const PROPS = {
+  'meeting table'(m, L, D) {
+    const radius = Math.min(L, D) * .32;
+    const steel = hex(0x51565b);
+    m.geometry(new THREE.CylinderGeometry(radius, radius, .058, 24), WHITE,
+      new THREE.Matrix4().makeTranslation(0, .756, 0));
+    for (let i = 0; i < 4; i++) {
+      const yaw = Math.PI * i / 2 + Math.PI / 4;
+      const x = Math.sin(yaw), z = Math.cos(yaw);
+      m.box(.035, .72, .035, x * radius * .76, .36, z * radius * .76, steel);
+      const chair = new Mesher();
+      chair.box(.37, .07, .36, 0, .43, 0, BLACKISH);
+      chair.box(.37, .29, .058, 0, .73, .16, BLACKISH);
+      for (const a of [-.14, .14]) for (const b of [-.13, .13]) {
+        chair.box(.026, .42, .026, a, .21, b, steel);
+      }
+      const dist = Math.min(L, D) * .39;
+      m.geometry(chair.build(), null, new THREE.Matrix4().makeRotationY(yaw).setPosition(x * dist, 0, z * dist));
+    }
+  },
   'catalog cabinet'(m, L, D, h) {
     m.box(L, h - .13, D, 0, h / 2 + .035, 0, DARK_WOOD);
     m.box(L + .06, .065, D + .05, 0, h - .025, 0, WOOD);
@@ -959,6 +979,19 @@ function poolDeck(m, room, pool) {
   }
 }
 
+function hallPaint(m, hall, x1, z1, x2, z2) {
+  const u0 = Math.min(x1, x2), u1 = Math.max(x1, x2);
+  const v0 = Math.min(z1, z2), v1 = Math.max(z1, z2);
+  const x = Math.max(u0, hall.x - hall.w / 2), farX = Math.min(u1, hall.x + hall.w / 2);
+  const z = Math.max(v0, hall.z - hall.d / 2), farZ = Math.min(v1, hall.z + hall.d / 2);
+  const dx = farX - x, dz = farZ - z;
+  if (dx < -.001 || dz < -.001 || dx + dz < .05) return;
+  const paint = hex(0x345268);
+  const atX = (x + farX) / 2, atZ = (z + farZ) / 2;
+  m.box(dx + WALL_T + .012, 1.02, dz + WALL_T + .012, atX, .592, atZ, paint);
+  m.box(dx + WALL_T + .025, .029, dz + WALL_T + .025, atX, 1.116, atZ, hex(0x577084));
+}
+
 /**
  * Meshes for an interior layout from interiors.js `layoutFor`, in the layout's local frame
  * (origin at the centre, floor at y = 0); place the returned group with the layout's frame.
@@ -992,8 +1025,10 @@ export function buildInterior(layout) {
     const tint = scale(colour, 0.96 + v * 0.02);
     const pat = pattern === 'tile' ? (i, j, s) => ((i + j) % 2 ? s : scale(s, 0.9))
       : pattern === 'board' ? (i, j, s) => scale(s, 0.87 + (((j * 7 + v) * 13) % 5) * 0.04 + (i % 3) * 0.015)
-        : null;
-    const cell = pattern === 'tile' ? 0.6 : pattern === 'board' ? [1.35, 0.18] : 1;
+        : pattern === 'carpet' ? (i, j, s) => scale(s, .86 + ((i * 3 + j * 7 + v) % 8) * .03)
+          : pattern === 'terrazzo' ? (i, j, s) => scale(s, .97 + ((i * 7 + j * 19) % 5) * .014)
+            : null;
+    const cell = { tile: .6, board: [1.35, .18], carpet: [.31, .15], terrazzo: .45 }[pattern] ?? 1;
     const x0 = room.x - room.w / 2, z0 = room.z - room.d / 2;
     // Boards run along the room's long side.
     if (pattern === 'board' && room.d > room.w) panel(m, [x0, 0.002, z0], [0, 0, room.d], [room.w, 0, 0], tint, [0, 1, 0], cell, pat);
@@ -1016,8 +1051,10 @@ export function buildInterior(layout) {
 
   // Walls (the layout already leaves the door gaps).
   const publicFinish = ['museum', 'library', 'art gallery'].includes(layout.venue);
+  const hall = layout.venue === 'welcome center' ? layout.rooms.find(room => room.name === 'community hall') : null;
   for (const [x1, z1, x2, z2] of layout.walls ?? []) {
     wall(m, x1, z1, x2, z2, 0, WALL_H, wallShade, top);
+    if (hall) hallPaint(m, hall, x1, z1, x2, z2);
     if (publicFinish) {
       const trim = layout.venue === 'art gallery' ? WHITE : DARK_WOOD;
       m.box(Math.abs(x2 - x1) + WALL_T + .022, .084, Math.abs(z2 - z1) + WALL_T + .022,

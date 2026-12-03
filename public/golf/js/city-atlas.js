@@ -4,6 +4,7 @@ import { CityNavigation, distanceText } from './city-navigation.js';
 import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 
 const symbol = {
+  welcomeCenter: ['town', 'home'],
   library: ['town', 'home'],
   gallery: ['town', 'film'],
   garage: ['auto', 'car'],

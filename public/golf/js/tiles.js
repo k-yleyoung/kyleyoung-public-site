@@ -37,7 +37,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
   let minY = Infinity;
   let maxY = -Infinity;
   for (const z of zs) for (const x of xs) {
-    const y = world.heightAt(x, z);
+    const y = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
     pos[k++] = x; pos[k++] = y; pos[k++] = z;
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;

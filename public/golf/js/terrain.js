@@ -397,7 +397,7 @@ function patchGeometry(world, x0, z0, size, step) {
     for (let i = 0; i <= n; i++) {
       const x = x0 + i * step;
       const z = z0 + j * step;
-      const y = world.heightAt(x, z);
+      const y = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
       pos[k++] = x; pos[k++] = y; pos[k++] = z;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
@@ -508,8 +508,8 @@ export function createTerrainApron(world, uniforms, scenic) {
     ? [-16, 0, 6, 14, 24, 40, 64, 98, 145, measuredWidth, 255, 390, 590, 880, 1340, 2100, 4600]
     : [-16, 0, 24, 64, 130, 235, 390, 590, 880, 1340, 2100, 4600];
   const heights = edge.map(([x, z]) => {
-    const height = world.heightAt(x, z);
-    const inner = world.heightAt(THREE.MathUtils.clamp(x, minX + 20, maxX - 20), THREE.MathUtils.clamp(z, minZ + 20, maxZ - 20));
+    const height = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
+    const inner = (world.terrainHeightAt ?? world.heightAt).call(world, THREE.MathUtils.clamp(x, minX + 20, maxX - 20), THREE.MathUtils.clamp(z, minZ + 20, maxZ - 20));
     const slope = THREE.MathUtils.clamp(height - inner, -4, 4);
     return [height, slope, measured ? height - measured(x, z) : 0];
   });
@@ -656,7 +656,7 @@ export function buildTerrain(world, tex, quality) {
   const pos = new Float32Array(xs.length * zs.length * 3);
   zs.forEach((z, j) => xs.forEach((x, i) => {
     const k = (j * xs.length + i) * 3;
-    pos[k] = x; pos[k + 1] = world.heightAt(x, z); pos[k + 2] = z;
+    pos[k] = x; pos[k + 1] = (world.terrainHeightAt ?? world.heightAt).call(world, x, z); pos[k + 2] = z;
   }));
   const idx = [];
   for (let j = 0; j < zs.length - 1; j++) {

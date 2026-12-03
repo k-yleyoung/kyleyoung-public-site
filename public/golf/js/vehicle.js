@@ -280,7 +280,8 @@ const buildingId = (world, b) => b?.id ?? (b ? world.course.buildings.indexOf(b)
 
 /** True where a road vehicle can never be: outside the world, a building cell or a building outline. */
 function solidAt(world, x, z) {
-  return !world.inBounds(x, z) || world.surfaceAt(x, z) === SURFACE.BUILDING || world.buildingAt(x, z) !== null;
+  return !world.inBounds(x, z) || world.bridgeGuardAt?.(x, z)
+    || world.surfaceAt(x, z) === SURFACE.BUILDING || world.buildingAt(x, z) !== null;
 }
 
 /** Direction away from solid ground around a point, by probing a ring; `fx, fz` when it cannot tell. */
@@ -313,7 +314,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
   const test = (a, c) => {
     const px = x + b.fx * a + b.rx * c;
     const pz = z + b.fz * a + b.rz * c;
-    if (!world.inBounds(px, pz)) return { px, pz, id: null };
+    if (!world.inBounds(px, pz) || world.bridgeGuardAt?.(px, pz)) return { px, pz, id: null };
     if (world.surfaceAt(px, pz) === SURFACE.BUILDING) return { px, pz, id: buildingId(world, world.buildingAt(px, pz)) };
     return null;
   };

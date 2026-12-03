@@ -2,6 +2,7 @@ import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE } from './config.js';
+import { bridgeCoordinates, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './bridge.js';
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
@@ -57,6 +58,7 @@ export class World {
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
+    this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
     const { inner, outer } = course.height;
     this._inner = inner;
     this._outer = outer;
@@ -74,8 +76,48 @@ export class World {
     ];
   }
 
-  /** Ground height in metres at a world position. */
-  heightAt(x, z) {
+  bridgeAt(x, z) {
+    for (const bridge of this._bridges) {
+      const at = bridgeCoordinates(bridge, x, z);
+      if (at && at.along >= -1e-6 && at.along <= bridge.length + 1e-6 && Math.abs(at.across) <= bridge.half + 1e-6) {
+        return { bridge, ...at };
+      }
+    }
+    return null;
+  }
+
+  bridgeGuardAt(x, z, radius = 0, elevation = Infinity) {
+    for (const bridge of this._bridges) {
+      const at = bridgeCoordinates(bridge, x, z);
+      if (at && at.along >= 0 && at.along <= bridge.length
+          && Math.abs(Math.abs(at.across) - (bridge.half - PARAPET_WIDTH / 2)) <= radius + PARAPET_WIDTH / 2
+          && elevation >= bridgeSurface(bridge, at.along, this.terrainHeightAt(x, z)) - 1.2) return true;
+    }
+    return false;
+  }
+
+  /** Travel height in metres, including the road deck above the railway cutting. */
+  heightAt(x, z, elevation = Infinity) {
+    const ground = this.terrainHeightAt(x, z);
+    const deck = this.bridgeAt(x, z);
+    if (!deck) return ground;
+    const road = bridgeSurface(deck.bridge, deck.along, ground);
+    return elevation < road - 1.2 ? ground : road;
+  }
+
+  walkHeightAt(x, z, elevation) {
+    const ground = this.heightAt(x, z, elevation);
+    for (const step of this.course.entrySteps ?? []) {
+      if (Math.abs(x - step.x) > step.width / 2 || z < step.front || z >= step.front + step.depth) continue;
+      // The foot stays near the treads along a shallow continuous approach.
+      const progress = (z - step.front) / step.depth;
+      return Math.max(ground, step.floor + (step.base - step.floor) * progress);
+    }
+    return ground;
+  }
+
+  /** Bare-earth height, used by terrain meshes and tracks beneath the road bridge. */
+  terrainHeightAt(x, z) {
     const { min, scale } = this.course.height;
     const g = this._inner;
     const edge = Math.min(x - g.x0, this._ix1 - x, z - g.z0, this._iz1 - z);

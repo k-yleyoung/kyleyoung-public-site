@@ -34,7 +34,7 @@ export const PROP_KINDS = Object.freeze([
   'tire-display', 'parts-counter', 'search-terminal', 'listing-board', 'house-models',
   'lifting-platform', 'tabletop-receiver', 'record-crate', 'order-pass', 'shake-mixer', 'pizza-oven', 'pizza-pickup', 'pizza-warmer', 'coffee-island', 'field-deck',
   'catalog cabinet', 'library stacks', 'microfilm reader', 'gallery print wall', 'art worktable', 'museum storefront',
-  'bread-slicer-exhibit', 'soda-fountain', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
+  'bread-slicer-exhibit', 'soda-fountain', 'meeting table', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
 ]);
 
 /** Kinds that can never be entered. */
@@ -106,6 +106,7 @@ const P = {
   coffeeIsland: ['coffee-island', 1.68, 0.80, 1.39],
   fieldDeck: ['field-deck', 1.4, 0.7, 1.10],
   guides: ['guide-rack', 0.95, 0.48, 1.3],
+  eventTable: ['meeting table', 2.4, 2.4, 0.98],
 };
 
 const FURNITURE = {
@@ -127,6 +128,8 @@ const FURNITURE = {
   'locker room': [P.locker, P.locker, P.bench],
   gallery: [P.case, P.case, P.case, P.bench],
   'invention gallery': [P.slicer, P.case, P.bench],
+  'visitor exhibit': [P.artPrints, P.case, P.bench],
+  'community hall': [P.guides],
   'Main Street exhibit': [P.mainStreet, P.soda, P.shelf, P.bench],
   'reading room': [P.archive, P.stacks, P.stacks, P.stacks, P.salesDesk, P.desk, P.chair, P.bench],
   'local history room': [P.microfilm, P.stacks, P.case, P.desk, P.chair],
@@ -175,6 +178,7 @@ const FURNITURE = {
 
 const VENUE_ROOMS = new Map([
   ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['invention gallery', 'Main Street exhibit']],
+  ['welcome center', ['visitor exhibit', 'community hall']],
   ['library', ['reading room', 'local history room']], ['art gallery', ['exhibition gallery', 'art workshop']],
   ['convenience shop', ['shop floor', 'drinks and snacks']],
   ['laundromat', ['wash floor', 'back room']], ['coffeehouse', ['cafe seating', 'kitchen']],
@@ -386,7 +390,7 @@ function plan(kind, A, B, rng) {
   if (VENUE_ROOMS.has(kind)) {
     const [main, back] = VENUE_ROOMS.get(kind);
     if (!back || B < 8) return [single(main)];
-    const rearDepth = Math.min(B * 0.32, 6);
+    const rearDepth = kind === 'welcome center' ? B * .57 : Math.min(B * .32, 6);
     return [single(main, B - rearDepth), single(back, rearDepth)];
   }
   const corridorPlan = (front, back, hallName, frontWeights, backWeights) => {
@@ -612,6 +616,23 @@ function furnish(rooms, doors, parking, rng) {
         if (free(p)) props.push(p);
       }
     }
+    if (room.name === 'visitor exhibit') {
+      const entry = doors.find(door => door.exit);
+      const inward = entry.x >= room.x ? -1 : 1;
+      const front = room.z - room.d / 2;
+      const displays = [[P.slicer, 2.8, 2.8], [P.salesDesk, 5.5, 4], [P.guides, 1.65, 1.22]];
+      for (const [[kind, w, d, h], side, fromFront] of displays) {
+        const prop = { kind, x: entry.x + inward * side, z: front + fromFront, w, d, h, rot: 0 };
+        if (free(prop)) props.push(prop);
+      }
+    }
+    if (room.name === 'community hall') {
+      const [kind, w, d, h] = P.eventTable;
+      for (const u of [-.32, .32]) for (const v of [-.26, 0, .26]) {
+        const table = { kind, x: room.x + room.w * u, z: room.z + room.d * v, w, d, h, rot: 0 };
+        if (free(table)) props.push(table);
+      }
+    }
     if (room.name === 'dining room') {
       for (let x = room.x0 + 1.9; x <= room.x1 - 1.9; x += 2.6) {
         for (let z = room.z - room.d / 2 + 1.9; z <= room.z + room.d / 2 - 1.9; z += 2.6) {
@@ -822,7 +843,7 @@ export function layoutFor(building, seed) {
       return { x, z, heading: wrap((d.h ? Math.PI : Math.PI / 2) + quarter), width: INTERIOR.door, exit: d.exit };
     }),
     props: props.map((p) => ({ ...rotateRect(k, p), rot: wrap(p.rot + quarter) })),
-    noWeapons: ['museum', 'library', 'art gallery'].includes(venue) || kind === 'clubhouse',
+    noWeapons: ['museum', 'library', 'art gallery', 'welcome center'].includes(venue) || kind === 'clubhouse',
     entry: [ex, ez, wrap(Math.PI + quarter)],
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },

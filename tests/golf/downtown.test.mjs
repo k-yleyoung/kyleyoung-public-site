@@ -4,6 +4,9 @@ import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
+import { worldEnv } from '../../public/golf/js/avatar.js';
+import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { planRailDistrict } from '../../public/golf/js/rail-district.js';
 import { canEnter, exteriorAccess, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
@@ -17,7 +20,7 @@ const [north, city] = await Promise.all([
 ]);
 
 test('downtown extends continuous terrain and streets while preserving the existing two courses', () => {
-  assert.equal(city.bounds.maxZ, 2080);
+  assert.equal(city.bounds.maxZ, 3072);
   assert.deepEqual(city.course.holes, north.course.holes);
   assert.deepEqual(city.course.golfCourses, north.course.golfCourses);
   assert.deepEqual(city.course.buildings.slice(0, north.course.buildings.length), north.course.buildings);
@@ -36,10 +39,11 @@ test('downtown extends continuous terrain and streets while preserving the exist
   assert.ok(navigation.directions(330, 1180, [230, 1970])?.distance < 1200);
 });
 
-test('downtown library and art gallery have clear entrances and reachable public rooms', () => {
+test('surveyed public venues have clear entrances and reachable public rooms', () => {
   for (const [name, fixtures] of [
     ['Livingston County Library', ['library stacks', 'microfilm reader']],
     ['Cultural Corner Art Guild & Gallery', ['gallery print wall', 'art worktable']],
+    ['Home of Sliced Bread Welcome Center', ['bread-slicer-exhibit', 'guide-rack', 'meeting table']],
   ]) {
     const building = city.course.buildings.find(row => row.name === name && row.venue);
     assert.ok(building && canEnter(city, building), name);
@@ -49,9 +53,59 @@ test('downtown library and art gallery have clear entrances and reachable public
     assert.ok(plan.rooms.length >= 2, name);
     assert.ok(!interiorEnv(plan).blocked(plan.entry[0], plan.entry[1], 0.3), name);
     for (const kind of fixtures) assert.ok(plan.props.some(prop => prop.kind === kind), name + ' has ' + kind);
+    if (building.venue === 'welcome center') {
+      assert.equal(plan.noWeapons, true);
+      const [x, z] = building.door;
+      assert.ok(worldEnv(city).floorAt(x, z) > city.terrainHeightAt(x, z) + .12);
+      const interior = buildInterior(plan);
+      assert.ok(interior.getObjectByName('interior-lit').geometry.attributes.position.count > 1000);
+      disposeInterior(interior);
+    }
     for (const lod of ['near', 'far']) {
       const mesh = new GeoBuffer();
-      assert.deepEqual(buildBuilding(mesh, building, { lod, ground: city.heightAt.bind(city) }).warnings, [], name);
+      const result = buildBuilding(mesh, building, { lod, ground: city.heightAt.bind(city) });
+      assert.deepEqual(result.warnings, [], name);
+      if (building.venue === 'welcome center' && lod === 'near') {
+        const [sign] = result.signs;
+        assert.equal(sign.text, 'HOME OF SLICED BREAD');
+        assert.ok(sign.painted && sign.corners[1][0] > sign.corners[0][0]);
+      }
     }
   }
+});
+
+test('south Chillicothe joins the same road at the old edge and carries US 65 above the railway', () => {
+  const roads = city.course.roads;
+  const seam = 2080;
+  const washington = roads.filter(r => r.id === 550181764 && r.pts.some(([, z]) => z === seam));
+  assert.equal(washington.length, 2);
+  assert.ok([washington[0].a, washington[0].b].some(id => id >= 0 && [washington[1].a, washington[1].b].includes(id)));
+  for (let x = -900; x < 1400; x += 47) {
+    assert.ok(Math.abs(city.terrainHeightAt(x, seam + .5) - city.terrainHeightAt(x, seam - .5)) < .9);
+  }
+  const navigation = new CityNavigation(roads);
+  assert.ok(navigation.directions(150, 2060, [205, 2740])?.distance < 800);
+
+  const [bridge] = city.course.drivableBridges;
+  const [ax, az] = bridge.a, [bx, bz] = bridge.b;
+  const x = (ax + bx) / 2, z = (az + bz) / 2;
+  assert.ok(city.course.railway.some(line => line.pts.some(([u, v]) => Math.hypot(u - x, v - z) < 35)));
+  assert.ok(Math.abs(city.heightAt(x, z) - 240.5) < .08);
+  const terrain = city.terrainHeightAt(x, z);
+  assert.ok(city.heightAt(x, z) - terrain > 5);
+  assert.equal(worldEnv(city).floorAt(x, z, terrain), terrain);
+  assert.equal(city.surfaceAt(x, z), SURFACE.ROAD);
+  assert.ok(!worldEnv(city).blocked(x, z, .3));
+  const normalLength = Math.hypot(bz - az, bx - ax);
+  const wall = bridge.half - .17;
+  const edge = [x - (bz - az) * wall / normalLength, z + (bx - ax) * wall / normalLength];
+  assert.ok(city.bridgeGuardAt(...edge));
+  assert.ok(!city.bridgeGuardAt(...edge, .3, city.terrainHeightAt(...edge)));
+
+  const mesh = new GeoBuffer();
+  planRailDistrict(city, ({ a, b, x, z, render }) => {
+    if (Math.abs(x - 180) < 45 && Math.abs(z - 2489) < 42) render(mesh, a, b);
+  });
+  assert.ok(mesh.triangles > 100);
+  assert.ok(mesh.pos.every(Number.isFinite));
 });

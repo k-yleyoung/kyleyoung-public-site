@@ -2024,7 +2024,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     for (const e of wallEdges) {
       if (e.L < 2.5 || fittedOpenings.has(faceOf(e))) continue;
       const P = (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
-      if (e.isFront && treat === 'commercial' && e.L > 4) {
+      if (e.isFront && treat === 'commercial' && e.L > 4 && b.frontage !== 'historic bakery') {
         // Storefront glazing band, broken where the doors are.
         const s0 = e.L * 0.12;
         const s1 = e.L * 0.88;
@@ -2226,6 +2226,26 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   };
   let fullPorchBuilt = false;
   for (const d of doorSpots) {
+    if (b.frontage === 'historic bakery') {
+      const { P, s, dy, dh } = d;
+      const width = 2.65, landing = .54;
+      slab(P, s - width / 2, s + width / 2, .01, landing, dy);
+      steps(P, s, width, dy, landing, null, lin('#3d3b34'));
+      const corner = s + (d.s < d.e.L / 2 ? -1 : 1) * 1.22;
+      const foot = groundUnder(P, corner, .66);
+      const brick = lin('#91614f');
+      const top = dy + dh + .32;
+      const brickFace = [P(corner - .17, foot, .67), P(corner + .17, foot, .67),
+        P(corner + .17, top, .67), P(corner - .17, top, .67)];
+      W.face(brickFace, brick, MAT.BRICK, [[0, 0], [.34, 0], [.34, top - foot], [0, top - foot]]);
+      for (const u of [corner - .17, corner + .17]) {
+        const side = [P(u, foot, 0), P(u, foot, .67), P(u, top, .67), P(u, top, 0)];
+        W.face(u < corner ? side.reverse() : side, brick, MAT.BRICK, [[0, 0], [.67, 0], [.67, top - foot], [0, top - foot]]);
+      }
+      W.face([P(s - width / 2, top, 0), P(s - width / 2, top, .68), P(s + width / 2, top, .68),
+        P(s + width / 2, top, 0)], brick, MAT.BRICK);
+      continue;
+    }
     if (!residential && treat !== 'medical' && treat !== 'clubhouse' && treat !== 'church') {
       if (['commercial', 'civic', 'school', 'hospital'].includes(treat)) {
         // Entrance canopy.
@@ -3393,7 +3413,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     }
   }
 
-  const signName = storefront?.name ?? (b.name || b.venueName);
+  const paintedSign = b.frontage === 'historic bakery';
+  const signName = paintedSign ? 'HOME OF SLICED BREAD' : storefront?.name ?? (b.name || b.venueName);
   if (signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
     const fe = shopDoor?.e ?? wallEdges.filter((e) => e.isFront).sort((a, c) => c.L - a.L)[0];
     if (fe) {
@@ -3404,9 +3425,16 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const y1 = flat ? Math.min(fe.top - 0.15, eY + 0.5) : eY - 0.25;
       const y0 = Math.max(floor + 2.95, y1 - hgt);
       if (y1 - y0 > 0.4) {
-        const P = (along, y) => fr.toWorld(fe.A[0] + fe.dir[0] * along + fe.n[0] * 0.08, fe.A[1] + fe.dir[1] * along + fe.n[1] * 0.08);
-        const a = P(sc - len / 2); const c = P(sc + len / 2);
-        signs.push({ text: signName, kind: treat, colour: storefront?.colour, corners: [[a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]]] });
+        const P = (along, out = 0.08) => fr.toWorld(fe.A[0] + fe.dir[0] * along + fe.n[0] * out,
+          fe.A[1] + fe.dir[1] * along + fe.n[1] * out);
+        let a = P(sc - len / 2), c = P(sc + len / 2);
+        const outside = P(sc, 1), center = P(sc);
+        // Order the texture corners from the viewpoint of someone facing the façade.
+        if ((a[1] - c[1]) * (outside[0] - center[0]) + (c[0] - a[0]) * (outside[1] - center[1]) < 0) {
+          [a, c] = [c, a];
+        }
+        signs.push({ text: signName, kind: treat, colour: storefront?.colour, painted: paintedSign,
+          corners: [[a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]]] });
       }
     }
   }
@@ -3757,9 +3785,11 @@ export function buildSigns(signs, makeCanvas) {
   signs.slice(0, H / rowH).forEach((s, i) => {
     const y = i * rowH;
     const [bg, fg] = s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, y, W, rowH);
-    ctx.fillStyle = fg;
+    if (!s.painted) {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, y, W, rowH);
+    }
+    ctx.fillStyle = s.painted ? '#f7edda' : fg;
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -3793,7 +3823,7 @@ export function buildSigns(signs, makeCanvas) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: 0.24, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   mat.color.setScalar(0.92);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'signs';

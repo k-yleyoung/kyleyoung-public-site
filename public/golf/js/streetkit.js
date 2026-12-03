@@ -9,6 +9,7 @@ import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from '.
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
+import { planRailDistrict } from './rail-district.js';
 
 const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
 const _c = new THREE.Color();
@@ -451,6 +452,7 @@ export function planStreets(world, keyOf) {
   }
 
   for (const h of course.helipads ?? []) add({ type: 'helipad', x: h[0], z: h[1], heading: h[2] ?? 0 });
+  planRailDistrict(world, add);
   planMeasuredDriveways(world, keyOf, items);
   return items;
 }
@@ -526,7 +528,9 @@ export function buildStreetItems(buf, world, items) {
   const h = (x, z) => world.heightAt(x, z);
   const signs = [];
   for (const it of items) {
-    if (it.type === 'sidewalk') {
+    if (it.type === 'rail-district') {
+      it.render(buf, it.a, it.b);
+    } else if (it.type === 'sidewalk') {
       buildSidewalk(buf, world, it);
     } else if (it.type === 'parking-curb') {
       const ring = [it.a[0], it.b[0], it.b[1], it.a[1]];

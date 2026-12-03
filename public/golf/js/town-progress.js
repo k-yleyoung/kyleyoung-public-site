@@ -177,6 +177,8 @@ export const JOBS = {
   },
 };
 export const VENUES = {
+  welcomeCenter: { type: 'welcome center', name: 'Home of Sliced Bread Welcome Center',
+    note: 'Historic bakery, original slicer exhibit and community meeting hall' },
   library: { type: 'library', name: 'Livingston County Library', note: 'Reading room and a local history collection' },
   gallery: { type: 'art gallery', name: 'Cultural Corner Art Guild & Gallery', note: 'An exhibition of original in-game prints and a studio' },
   ...Object.fromEntries(Object.entries(PARK_PAVILIONS).map(([id,name])=>[id,{name,type:'park pavilion',note:'Walk-through picnic shelter and Park Passport stamp in Simpson Park'}])),

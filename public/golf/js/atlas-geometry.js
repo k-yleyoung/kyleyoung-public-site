@@ -22,6 +22,7 @@ function shape(points, close) {
 export class AtlasGeometry {
   constructor(course) {
     this.roads = [[], [], [], []];
+    this.railway = (course.railway ?? []).map(track => shape(track.pts, false));
     this.buildings = [];
     this.names = [];
     for (const road of course.roads ?? []) {
@@ -86,6 +87,11 @@ export class AtlasGeometry {
     g.scale(s, s);
     g.lineJoin = 'round';
     g.lineCap = 'round';
+    g.strokeStyle = aerial ? 'rgba(238,210,183,.7)' : '#232c2b';
+    g.lineWidth = Math.max(2.9, 1.1 / s);
+    g.setLineDash([6 / s, 3 / s]);
+    for (const track of this.railway) if (shows(track)) g.stroke(track.path);
+    g.setLineDash([]);
     const fill = ['#77877d', '#a1ac9e', '#c0bfab', '#dfc58a'],
       edge = ['#44554c', '#536058', '#616454', '#7b714e'];
     for (let rank = aerial ? 1 : 0; rank < 4; rank++) {
