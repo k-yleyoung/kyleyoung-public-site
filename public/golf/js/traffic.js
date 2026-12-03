@@ -5,14 +5,14 @@
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
-const EDGE_KINDS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
+const EDGE_KINDS = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
 const RANK = { primary: 5, primary_link: 4, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, service: 1 };
 /** Share of the initial cars per metre of lane, by road kind. */
-const DENSITY = { primary: 1, primary_link: 0.2, secondary: 0.36, tertiary: 0.12, unclassified: 0.03, residential: 0.03, service: 0.002 };
+const DENSITY = { trunk: 0.75, trunk_link: 0.18, primary: 1, primary_link: 0.2, secondary: 0.36, tertiary: 0.12, unclassified: 0.03, residential: 0.03, service: 0.002 };
 /** Weight of an entry lane when cars arrive from outside the world. */
-const ARRIVALS = { primary: 1, secondary: 0.5, tertiary: 0.25, unclassified: 0.05, residential: 0.05 };
+const ARRIVALS = { trunk: 0.85, primary: 1, secondary: 0.5, tertiary: 0.25, unclassified: 0.05, residential: 0.05 };
 /** Weight of the road kind when choosing where to go at a junction. */
-const CHOICE = { primary: 3, primary_link: 0.5, secondary: 1.9, tertiary: 1.2, unclassified: 0.35, residential: 0.35, service: 0.03 };
+const CHOICE = { trunk: 3.4, trunk_link: 0.8, primary: 3, primary_link: 0.5, secondary: 1.9, tertiary: 1.2, unclassified: 0.35, residential: 0.35, service: 0.03 };
 
 const STRAIGHT = 0.6; // |turn| below this (rad) is going straight on
 const U_TURN = 2.6;
@@ -810,7 +810,7 @@ export class Traffic {
 
   _newCar(lane, s, speed) {
     const rng = this.rng;
-    let spec = lane.kind === 'primary' && rng() < 0.08 ? TRUCK : null;
+    let spec = (lane.kind === 'primary' || lane.kind === 'trunk') && rng() < 0.08 ? TRUCK : null;
     if (!spec) {
       const r = rng();
       spec = r < KINDS[0].p ? KINDS[0] : r < KINDS[0].p + KINDS[1].p ? KINDS[1] : KINDS[2];
@@ -878,7 +878,7 @@ export class Traffic {
       if (last.lane < 0) break;
       const lane = this.lanes[last.lane];
       let options = lane.next.map((id) => this.lanes[id]);
-      if (car.kind === 'truck') options = options.filter((m) => m.kind === 'primary');
+      if (car.kind === 'truck') options = options.filter(m => ['primary', 'trunk', 'trunk_link'].includes(m.kind));
       const next = pick(this.rng, options, (m) => (CHOICE[m.kind] ?? 0.1) * (m.name && m.name === lane.name ? 8 : 1)
         * (m.segment === lane.segment ? 0.05 : 1));
       if (!next) break;

@@ -310,6 +310,29 @@ test('Traffic: cars brake for an obstacle in their lane, wait, and go on once it
   assert.ok(!car || car.z < obs.z - 5, 'the waiting car goes on');
 });
 
+test('Traffic: highway cars keep their road elevation and pass beneath an obstacle on the deck', () => {
+  const highway = buildLanes([
+    road({ kind: 'trunk', pts: [[0, 100], [0, -100]], a: -1, b: -1 }),
+  ], [], BOX);
+  assert.ok(highway.every(lane => lane.entry && lane.exit), 'traffic can enter and leave the highway');
+  const options = { rng: () => 0.25, maxCars: 1, roadHeight: () => 10 };
+  const lower = new Traffic(highway, options);
+  const sameLevel = new Traffic(highway, options);
+  const [underDeck] = lower.cars;
+  const [blocked] = sameLevel.cars;
+  assert.equal(highway[underDeck.lane].dir, 1);
+  const obstacle = { x: underDeck.x, z: underDeck.z - 30, r: 1 };
+  lower.setObstacles([{ ...obstacle, y: 15 }]);
+  sameLevel.setObstacles([{ ...obstacle, y: 10 }]);
+  for (let i = 0; i < 240; i++) {
+    lower.step(1 / 30);
+    sameLevel.step(1 / 30);
+  }
+  assert.ok(underDeck.z < obstacle.z - 5, 'lower traffic passes under the deck');
+  assert.ok(blocked.z > obstacle.z, 'traffic stops for an obstacle on its own level');
+  assert.equal(lower.takeCar(underDeck.id)?.y, 10, 'entering a traffic car preserves its deck height');
+});
+
 // A crossroads of two streets, each running to the edge on both sides.
 const CROSS = buildLanes([
   road({ id: 1, name: 'NS', pts: [[0, 0], [0, -100]], a: 0, b: -1 }),
