@@ -127,13 +127,13 @@ export class CityAtlas {
     }
     return this.places.find((p) => p.id === id);
   }
-  directions(x, z, pos) {
+  directions(x, z, pos, driving = false) {
     this.navigation ??= new CityNavigation(this.town.r.course.roads);
-    return this.navigation.directions(x, z, pos);
+    return this.navigation.directions(x, z, pos, driving);
   }
   routeFor(player, pos) {
     const { x, z, mode } = player;
-    if (mode === 'vehicle') return this.directions(x, z, pos);
+    if (mode === 'vehicle') return this.directions(x, z, pos, true);
     this.walkingNavigation ??= new CityNavigation(this.town.r.course.roads, { walking: true });
     return this.walkingNavigation.directions(x, z, pos);
   }

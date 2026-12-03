@@ -3,6 +3,7 @@
 // Plain DOM and 2D canvas; no game logic lives here.
 
 import { HIT_EFFECTS } from './hit-effects.js';
+import { distanceText } from './city-navigation.js';
 import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
@@ -27,6 +28,7 @@ const PARK_MARKS = [
   { name: 'Chilli Bay Waterpark', mark: 'W', colour: '#8ef3ff' },
   { name: 'Daryl Danner Memorial Park', mark: 'P', colour: '#d9b4ff' },
 ];
+const TURN_ARROWS = { left: '↰', right: '↱', around: '↶' };
 
 const CONTROL_DEVICES = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 const CITY_CONTROLS = [
@@ -86,9 +88,13 @@ export class RoamHud {
     this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
     this.jobTask = h('span', { class: 'rh-job-task', role: 'status' });
     this.jobDistance = h('small', { class: 'rh-job-distance' });
+    this.navArrow = h('span', { class: 'rh-nav-arrow', 'aria-hidden': 'true' });
+    this.navText = h('span', { class: 'rh-nav-text', role: 'status' });
+    this.navDistance = h('span', { class: 'rh-nav-distance' });
+    this.jobNavigation = h('div', { class: 'rh-nav', hidden: true }, this.navArrow, this.navText, this.navDistance);
     this.jobLine = h('small', { class: 'rh-job-line', hidden: true });
     this.job = h('section', { class: 'rh-job', 'aria-label': 'Current objective', hidden: true },
-      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobLine);
+      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobNavigation, this.jobLine);
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
     this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
@@ -165,6 +171,17 @@ export class RoamHud {
     if (this.jobTask.textContent !== job.text) this.jobTask.textContent = job.text;
     if (this.jobDistance.textContent !== job.detail) this.jobDistance.textContent = job.detail;
     this.job.classList.toggle('active', job.active);
+    const guide = job.guidance;
+    this.jobTask.hidden = Boolean(guide && job.personalRoute);
+    this.jobNavigation.hidden = !guide;
+    if (!guide) return;
+    const arrow = TURN_ARROWS[guide.kind];
+    const text = guide.kind === 'around' ? 'Turn around when clear' :
+      'Turn ' + guide.kind + (guide.street ? ' onto ' + guide.street : '');
+    const distance = Number.isFinite(guide.distance) ? (guide.distance < 6 ? 'Now' : distanceText(guide.distance)) : '';
+    if (this.navArrow.textContent !== arrow) this.navArrow.textContent = arrow;
+    if (this.navText.textContent !== text) this.navText.textContent = text;
+    if (this.navDistance.textContent !== distance) this.navDistance.textContent = distance;
   }
 
   showJobLine(text, seconds = 5) {
@@ -433,6 +450,10 @@ function injectStyle() {
 .rh-job-task { display: block; margin-top: 3px; font: 550 13px/1.3 var(--sans); color: #f9f6ee; }
 .rh-job-line { display: block; margin-top: 7px; padding-top: 6px; border-top: 1px solid #574931; color: #e5d7bc; font: 550 11px/1.35 var(--sans); }
 .rh-job-distance { flex: 0 0 auto; color: #ebcd96; font: 650 10px/1.15 var(--mono); white-space: nowrap; }
+.rh-nav { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 7px; margin-top: 5px; }
+.rh-nav-arrow { color: #f7cf78; font: 750 21px/1 system-ui, sans-serif; text-align: center; }
+.rh-nav-text { color: #f9f6ee; font: 600 13px/1.25 var(--sans); overflow-wrap: anywhere; }
+.rh-nav-distance { color: #ffdc9d; font: 750 11px/1.2 var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rh-pip { width: 16px; height: 18px; background: rgba(255, 255, 255, .16); clip-path: polygon(50% 0, 100% 18%, 92% 66%, 50% 100%, 8% 66%, 0 18%); }
 .rh-pip.on { background: #5aa8ff; }
 .rh-heat.seen .rh-pip.on { animation: rh-pulse .7s ease-in-out infinite alternate; }

@@ -10,7 +10,7 @@ import { CHAPTERS, TAPE_STATIONS } from './town-tape.js';
 import { TapeView } from './town-tape-view.js';
 import { CinemaProjector, screenFilm } from './town-cinema.js';
 import { CityAtlas } from './city-atlas.js';
-import { distanceText } from './city-navigation.js';
+import { distanceText, drivingInstruction } from './city-navigation.js';
 import { ParkPassport } from './park-passport.js';
 import { TownWorkshop } from './town-workshop.js';
 import { RealtyDesk } from './town-realty.js';
@@ -365,13 +365,14 @@ export class TownLife {
       door = point ? null : this.doors[key];
     const p = this.r.player;
     if (!a && this.r.teeFavor?.active) return null;
+    const vehicle = p.mode === 'vehicle' ? this.r.myVehicle() : null;
+    const driving = !!vehicle && vehicle.kind !== 'heli' && !vehicle.wrecked;
     if (!door) {
       const site = this.atlas?.place(key);
       if (!site) return null;
       const direct = Math.hypot(p.x-site.pos[0], p.z-site.pos[1]);
       if (direct < 8) {
-        const vehicle = point && p.mode === 'vehicle' ? this.r.myVehicle() : null;
-        if (p.mode === 'foot' || (vehicle && vehicle.kind !== 'heli')) {
+        if (p.mode === 'foot' || (point && vehicle && vehicle.kind !== 'heli')) {
           this.waypoint = null;
           if (point) this.hud.toast('Waypoint reached');
           return null;
@@ -382,7 +383,9 @@ export class TownLife {
       const text = point
         ? (navigation ? 'Follow the marked route.' : 'Head toward the marked point.')
         : 'Go to ' + site.name + '.';
-      return { title: site.name, text, pos: site.pos, detail: distanceText(distance), distance, active: true, navigation, route: navigation?.route };
+      const guidance = driving ? drivingInstruction(navigation, p.x, p.z, vehicle.heading) : null;
+      return { title: site.name, text, pos: site.pos, detail: distanceText(distance), distance, active: true,
+        navigation, route: navigation?.route, guidance, personalRoute: !a };
     }
     let pos = [door.x, door.z],
       distance = Math.round(xy(p, door)),
@@ -416,7 +419,9 @@ export class TownLife {
     }
     const navigation = p.mode !== 'interior' && distance > 16 ? this.atlas?.routeFor(p, pos) : null;
     if (navigation) { distance = Math.round(navigation.distance); detail = distanceText(distance) + ' via streets'; }
-    return { title, text, detail, pos, distance, active: true, navigation, route: navigation?.route };
+    const guidance = driving ? drivingInstruction(navigation, p.x, p.z, vehicle.heading) : null;
+    return { title, text, detail, pos, distance, active: true, navigation, route: navigation?.route,
+      guidance, personalRoute: !a };
   }
   arrival(door) {
     if (!door.forecourt)

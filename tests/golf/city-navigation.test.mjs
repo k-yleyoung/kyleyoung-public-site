@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
-import { CityNavigation, distanceText } from '../../public/golf/js/city-navigation.js';
+import { CityNavigation, distanceText, drivingInstruction } from '../../public/golf/js/city-navigation.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
@@ -127,6 +127,35 @@ test('live Chillicothe roads route from the clubhouse to activity venues in both
       assert.deepEqual(path.route.at(-1), to);
     }
   }
+});
+
+test('the driving cue counts down to a named turn and recovers after a driver misses it', () => {
+  const nav = new CityNavigation([
+    { ...road(0, 1, [[0, 60], [0, 0]]), name: 'Country Club Drive' },
+    { ...road(1, 2, [[0, 0], [0, -70]]), name: 'Country Club Drive' },
+    { ...road(1, 3, [[0, 0], [80, 0]]), name: 'Fairway Street' },
+  ]);
+  const finish = [68, 0];
+  const trip = nav.directions(1, 24, finish, true);
+  assert.deepEqual(drivingInstruction(trip, 1, 24, 0), { kind: 'right', street: 'Fairway Street', distance: 24 });
+  assert.equal(nav.directions(1, 15, finish, true), trip);
+  assert.deepEqual(drivingInstruction(trip, 1, 15, 0), { kind: 'right', street: 'Fairway Street', distance: 15 });
+  assert.equal(drivingInstruction(trip, 5, 1, Math.PI / 2), null, 'the driver completed the turn');
+  const nearTurn = nav.directions(1, 2, finish, true);
+  assert.equal(nav.directions(1, -10, finish), nearTurn, 'the ordinary map still reuses its cached route');
+  const missed = nav.directions(1, -10, finish, true);
+  assert.notEqual(missed, nearTurn, 'leaving the route can invalidate the driving cache early');
+  assert.deepEqual(drivingInstruction(missed, 1, -10, 0), { kind: 'around' });
+  assert.deepEqual(drivingInstruction(missed, 1, -7, Math.PI), { kind: 'left', street: 'Fairway Street', distance: 7 });
+});
+
+test('a curve that stays on the same road gives no intersection cue', () => {
+  const nav = new CityNavigation([
+    { ...road(0, 1, [[-40, 0], [0, 0]]), name: 'Brennan Street' },
+    { ...road(1, 2, [[0, 0], [0, 100]]), name: 'Brennan Street' },
+  ]);
+  const trip = nav.between([-20, 0], [0, 70]);
+  assert.equal(drivingInstruction(trip, -20, 0, Math.PI / 2), null);
 });
 
 test('the Green Hills map route reaches the parking side of the clubhouse', async () => {

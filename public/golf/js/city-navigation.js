@@ -1,6 +1,50 @@
 // Shortest paths follow the mapped road geometry, with one-way restrictions for driving.
 const metres = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const distanceText = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m');
+const REUSE_DISTANCE = 18;
+const STREET_CORRIDOR = 9;
+
+// Match the near end of the route. A later section can cross the same spot on a different deck.
+function streetLocation(street, x, z) {
+  let nearest = null, distance = 0;
+  for (let i = 1; i < street.length && distance < REUSE_DISTANCE * 2; i++) {
+    const [ax, az] = street[i - 1], [bx, bz] = street[i];
+    const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
+    const limit = Math.min(1, (REUSE_DISTANCE * 2 - distance) / length);
+    const t = Math.max(0, Math.min(limit, ((x - ax) * dx + (z - az) * dz) / (length * length)));
+    const gap = Math.hypot(x - ax - t * dx, z - az - t * dz);
+    if (!nearest || gap < nearest.gap) {
+      nearest = { gap, distance: distance + t * length, dx: dx / length, dz: dz / length };
+    }
+    distance += length;
+  }
+  return nearest;
+}
+
+export function drivingInstruction(journey, x, z, heading) {
+  if (!journey) return null;
+  const location = streetLocation(journey.street, x, z);
+  if (!location || location.gap > STREET_CORRIDOR) return null;
+  const facing = Math.sin(heading) * location.dx - Math.cos(heading) * location.dz;
+  if (facing < -.72 && journey.streetDistance - location.distance > 20) return { kind: 'around' };
+  const turn = journey.turns.find(step => step.distance + 1 >= location.distance);
+  return turn ? { ...turn, distance: Math.max(0, turn.distance - location.distance) } : null;
+}
+
+function streetTurns(street, names) {
+  let distance = 0;
+  const turns = [];
+  for (let i = 1; i < street.length - 1; i++) {
+    const [ax, az] = street[i - 1], [x, z] = street[i], [bx, bz] = street[i + 1];
+    const dx = x - ax, dz = z - az, outX = bx - x, outZ = bz - z;
+    distance += Math.hypot(dx, dz);
+    if (names[i - 1] === names[i]) continue;
+    const angle = Math.atan2(dx * outZ - dz * outX, dx * outX + dz * outZ);
+    if (Math.abs(angle) < Math.PI / 6) continue;
+    turns.push({ kind: angle > 0 ? 'right' : 'left', street: names[i], distance });
+  }
+  return turns;
+}
 
 class Frontier {
   items = [];
@@ -146,16 +190,25 @@ export class CityNavigation {
     return {
       street,
       streetNames,
+      streetDistance: best,
+      turns: this.walking ? [] : streetTurns(street, streetNames),
       route: [start, ...street, finish],
       distance: best + metres(start, from.pos) + metres(finish, to.pos),
     };
   }
 
-  directions(x, z, destination) {
+  directions(x, z, destination, driving = false) {
     const last = this.last;
-    const refreshDistance = this.walking ? 4 : 18;
-    if (last && metres(destination, last.end) < 0.5 && Math.hypot(x - last.x, z - last.z) < refreshDistance)
-      return last.value;
+    const refreshDistance = this.walking ? 4 : REUSE_DISTANCE;
+    if (last && metres(destination, last.end) < 0.5) {
+      const moved = Math.hypot(x - last.x, z - last.z);
+      if (moved < refreshDistance) {
+        const journey = last.value;
+        const startedOnStreet = journey && metres(journey.route[0], journey.street[0]) <= STREET_CORRIDOR;
+        const location = driving && startedOnStreet && moved >= 6 ? streetLocation(journey.street, x, z) : null;
+        if (!location || location.gap <= STREET_CORRIDOR) return journey;
+      }
+    }
     const value = this.between([x, z], destination);
     this.last = { x, z, end: destination.slice(0, 2), value };
     return value;
