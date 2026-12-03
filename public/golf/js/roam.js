@@ -1765,9 +1765,7 @@ export class Roam {
       movers.push({ x: v.x, z: v.z, heading: v.heading, speed: v.speed, r });
     } else if (p.mode === 'foot' || p.mode === 'swim') obstacles.push({ x: p.x, y: p.y, z: p.z, r: 0.6 });
     else if (p.mode === 'golf' && this.game.me) obstacles.push({ x: this.game.me.cart.x, z: this.game.me.cart.z, r: 1.8 });
-    for (const c of this.systems.traffic.cars) {
-      if (Math.abs(c.x - fx) < 60 && Math.abs(c.z - fz) < 60) movers.push({ x: c.x, z: c.z, heading: c.heading, speed: c.speed, r: c.length / 2 });
-    }
+    for (const c of this.systems.traffic.cars) movers.push({ x: c.x, z: c.z, heading: c.heading, speed: c.speed, r: c.length / 2 });
     for (const u of this.vehicles.values()) {
       if (u === v) continue;
       // Vehicles the player has moved and left about (parked ones never sit in a lane).
@@ -1775,6 +1773,7 @@ export class Roam {
       const moving = u.kind === 'heli' ? !u.landed || u.rotor > 0 : Math.abs(u.speed) > 0.05;
       if (!u.driver && moving) idle.push(u);
     }
+    this.systems.peds.appendCrossingObstacles(obstacles);
     const ctx = { obstacles, players, movers, idle };
     this.combatContext(ctx); // police suspects and obstacles, gunfire threats
     this.net?.context(ctx); // other players (roam-net.js)

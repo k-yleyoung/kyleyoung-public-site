@@ -5,6 +5,7 @@ import { ATMOSPHERE_GLSL, NOISE_GLSL, SCENIC_GLSL, SKY, sunDirection } from './t
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { mergeGeometries } from './scenery.js';
+import { NORTH_WASHINGTON, washingtonMarkings } from './washington-crossings.js';
 
 /** Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked. */
 function styleOf(road) {
@@ -54,14 +55,6 @@ export function makePavementGrain(anisotropy) {
 const ACROSS = [-1, -0.5, 0, 0.5, 1];
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2 };
-
-// North Washington paint traced from the 2023 MSDIS orthophoto in CTA world metres.
-const WASHINGTON = 550181764;
-const WASHINGTON_CROSSINGS = [
-  { west: 139.55, east: 157.85, stripes: [1633.85, 1635.75, 1650.45, 1652.35], stops: [1632.15, 1654.05] }, // Webster
-  { west: 139.50, east: 157.75, stripes: [1727.70, 1729.65, 1754.45, 1756.45], stops: [1725.65, 1758.10] }, // Jackson
-  { west: 140.10, east: 158.15, stripes: [1830.55, 1832.45, 1849.55, 1851.50], stops: [1827.90, 1853.65] }, // Clay
-];
 
 /** Roads drawn as ribbons: the ground material covers service ways and lots, and surveyed drives have their own surfaces. */
 export function drawnRoads(course) {
@@ -119,8 +112,7 @@ export function buildRoads(world, tex) {
   const { junctions, bounds } = world.course;
   const roadHeight = (x, z, id) => world.roadHeightAt?.(x, z, id) ?? world.heightAt(x, z);
   const roads = drawnRoads(world.course).flatMap(pavementSections);
-  const washington = bounds.maxZ >= WASHINGTON_CROSSINGS.at(-1).stops[1]
-    && roads.some(road => road.id === WASHINGTON);
+  const washington = washingtonMarkings(world.course);
   const junctionWidth = new Map();
   const junctionRoads = new Map();
   for (const road of roads) for (const j of new Set([road.a, road.b])) {
@@ -204,14 +196,14 @@ export function buildRoads(world, tex) {
       if (s > 0) index.push(base, base + s + 1, base + s);
     }
   }
-  if (washington) {
+  if (washington.length) {
     const paint = (west, east, z, width) => {
       const segments = Math.ceil((east - west) / 1.25);
       const base = pos.length / 3;
       for (let i = 0; i <= segments; i++) {
         const x = west + (east - west) * i / segments;
         for (const dz of [-width / 2, width / 2]) {
-          pos.push(x, roadHeight(x, z + dz, WASHINGTON) + lift + 0.032, z + dz);
+          pos.push(x, roadHeight(x, z + dz, NORTH_WASHINGTON) + lift + 0.032, z + dz);
           uv.push(dz, 0, 4, 4);
           style.push(7, width / 2, 0);
           joinSurface.push(0, 0);
@@ -222,8 +214,8 @@ export function buildRoads(world, tex) {
         }
       }
     };
-    for (const { west, east, stripes, stops } of WASHINGTON_CROSSINGS) {
-      for (const z of stripes) paint(west, east, z, 0.16);
+    for (const { west, east, crossings, stops } of washington) {
+      for (const { stripes } of crossings) for (const z of stripes) paint(west, east, z, 0.16);
       const middle = (west + east) / 2;
       paint(west, middle - 1.85, stops[0], 0.32);
       paint(middle + 1.85, east, stops[1], 0.32);
@@ -241,7 +233,7 @@ export function buildRoads(world, tex) {
       ...(tex.scenic?.photo ? { SCENIC_PHOTO: 1 } : {}),
       ...(tex.canopyShadows ? { CANOPY_SHADOWS: 1 } : {}),
       ...(tex.aerial ? { ROAD_AERIAL: 1 } : {}),
-      ...(washington ? { WASHINGTON_CROSSINGS: 1 } : {}),
+      ...(washington.length ? { WASHINGTON_CROSSINGS: 1 } : {}),
     },
     uniforms: {
       ...tex.canopyShadows?.uniforms,
@@ -356,7 +348,7 @@ export function buildRoads(world, tex) {
         #ifdef WASHINGTON_CROSSINGS
         // Leave a continuous paint gap through each surveyed crossing and stop bar.
         if (abs(vWorld.x - 148.8) < 11.0 && style < 6.5) {
-          ${WASHINGTON_CROSSINGS.map(({ stops: [north, south] }) => `
+          ${washington.map(({ stops: [north, south] }) => `
           paintFade *= 1.0 - smoothstep(${(north - 1).toFixed(2)}, ${north.toFixed(2)}, vWorld.z)
             * (1.0 - smoothstep(${south.toFixed(2)}, ${(south + 1).toFixed(2)}, vWorld.z));
           `).join('')}

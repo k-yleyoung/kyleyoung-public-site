@@ -12,6 +12,7 @@ import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
+import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 
 const RANK = { primary: 4, trunk: 5, secondary: 3, primary_link: 3, secondary_link: 2, tertiary: 2, tertiary_link: 2, residential: 1, unclassified: 1, living_street: 1 };
 const _c = new THREE.Color();
@@ -20,6 +21,7 @@ const C = {
   kerb: lin('#c9c5bb'), walk: lin('#b9b5ad'), post: lin('#6b6b6b'), mailbox: lin('#2a2c2e'), wood: lin('#6b5440'), wire: lin('#1e1e1e'),
   driveway: lin('#b4afa3'), apron: lin('#c4bfb3'), sidewalk: lin('#c0bcb2'),
   parkingPaint: lin('#dfdacd'),
+  tactilePaving: lin('#a76148'), tactileStud: lin('#bd7759'),
   red: lin('#b3121b'), white: lin('#f2f2f0'), metal: lin('#8c9094'), yellow: lin('#d6a614'), black: lin('#1a1a1a'),
   green: lin('#2ad46a'), amber: lin('#f0a020'), lamp: lin('#fff4d0'), pad: lin('#b8b4aa'), brick: lin('#8a4a3a'), board: lin('#f4f1e8'),
 };
@@ -292,6 +294,18 @@ export function planStreets(world, keyOf) {
   const aprons = new Map();
   const surveyedWalks = new Map();
   const curbCuts = planSurveyedCurbs(course, add);
+  const crosswalks = washingtonCrosswalks(course);
+  if (crosswalks.length) {
+    const openings = [];
+    for (const { west, east, z, halfWidth, path } of crosswalks) {
+      const half = halfWidth + 0.18;
+      openings.push([[west - 1, z - half], [east + 1, z - half], [east + 1, z + half], [west - 1, z + half]]);
+      for (const [edge, sidewalk] of [[path[1], path[0]], [path[2], path[3]]]) {
+        add({ type: 'crosswalk-ramp', x: (edge[0] + sidewalk[0]) / 2, z: (edge[1] + sidewalk[1]) / 2, edge, sidewalk, half });
+      }
+    }
+    aprons.set(NORTH_WASHINGTON, openings);
+  }
   for (const paving of course.frontagePavement ?? []) {
     const byRoad = paving.kind === 'driveway' ? aprons : surveyedWalks;
     if (!byRoad.has(paving.road)) byRoad.set(paving.road, []);
@@ -586,6 +600,26 @@ export function buildStreetItems(buf, world, items) {
       it.render(buf, it.a, it.b);
     } else if (it.type === 'sidewalk') {
       buildSidewalk(buf, world, it);
+    } else if (it.type === 'crosswalk-ramp') {
+      const [x0, z0] = it.edge, [x1, z1] = it.sidewalk;
+      const length = Math.abs(x1 - x0);
+      const point = (distance, across) => [
+        x0 + (x1 - x0) * distance / length, z0 + (z1 - z0) * distance / length + across,
+      ];
+      const row = (at, left, right) => [point(at, left), point(at, right)];
+      const ramp = [row(0, -it.half, it.half), row(1.15, -0.96, 0.96), row(length, -0.72, 0.72)];
+      const face = color => quad => buf.face(quad, color, MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
+      pavementFaces(ramp, h, 0.085, face(C.sidewalk));
+      const pad = [row(0.23, -0.76, 0.76), row(0.83, -0.76, 0.76)];
+      pavementFaces(pad, h, 0.094, face(C.tactilePaving));
+      const stud = face(C.tactileStud);
+      const radius = 0.023;
+      for (let along = 0.34; along < 0.8; along += 0.13) {
+        for (let across = -0.65; across <= 0.66; across += 0.13) {
+          pavementFaces([row(along - radius, across - radius, across + radius),
+            row(along + radius, across - radius, across + radius)], h, 0.102, stud);
+        }
+      }
     } else if (it.type === 'parking-curb') {
       const ring = [it.a[0], it.b[0], it.b[1], it.a[1]];
       const foot = ring.map(([x, z]) => [x, h(x, z) - 0.012, z]);

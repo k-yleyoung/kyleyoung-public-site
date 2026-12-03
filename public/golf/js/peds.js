@@ -7,6 +7,7 @@ import { SURFACE } from './config.js';
 import { pointInPolygon } from './world.js';
 import { canRobPedestrian } from './street-encounters.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
+import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -136,6 +137,7 @@ class SegGrid {
 export function buildWalkways(course, world, { stats = {} } = {}) {
   const roads = Array.isArray(course?.roads) ? course.roads : [];
   const features = course?.features ?? {};
+  const marked = washingtonCrosswalks(course);
   const zones = (Array.isArray(course?.zones) ? course.zones : [])
     .filter((z) => z && EXCLUDED_ZONES.has(z.kind) && Array.isArray(z.poly) && z.poly.length >= 3)
     .map((z) => {
@@ -190,7 +192,7 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
   Object.assign(stats, { sources: 0, pieces: 0, split: 0, dropped: 0, droppedLength: 0, crossings: 0, length: 0 });
 
   /** Cut a polyline into the pieces the rules allow. */
-  const cut = (pts, ri) => {
+  const cut = (pts, ri, footpath = false) => {
     const pieces = [];
     let run = null;
     let last = null;
@@ -207,7 +209,11 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
       const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / SAMPLE));
       for (let k = i === 0 ? 0 : 1; k <= n; k++) {
         const p = k === 0 ? pts[i] : k === n ? pts[i + 1] : [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
-        if (usable(p[0], p[1], -dz, dx, ri)) {
+        // The source sidewalk centerlines can include the carriageway. Give that part
+        // to the surveyed crossing so arrivals use the same kerb check in either direction.
+        const roadCrossing = footpath && marked.some(({ west, east, z }) =>
+          p[0] >= west - 0.4 && p[0] <= east + 0.4 && Math.abs(p[1] - z) < 2.6);
+        if (!roadCrossing && usable(p[0], p[1], -dz, dx, ri)) {
           if (!run) run = [p];
           else if (k === n) run.push(p); // keep the original corners
           last = p;
@@ -225,7 +231,7 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
   const add = (pts, kind, ri) => {
     stats.sources++;
     const total = polyLength(pts);
-    const pieces = cut(pts, ri).filter((q) => polyLength(q) >= MIN_PIECE);
+    const pieces = cut(pts, ri, kind === 'footpath').filter((q) => polyLength(q) >= MIN_PIECE);
     let kept = 0;
     const made = [];
     for (const q of pieces) {
@@ -294,6 +300,13 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
       out.push({ pts, length: gap, kind: 'crossing' });
       stats.crossings++;
     }
+  }
+  for (const crossing of marked) {
+    const pieces = cut(crossing.path, -1);
+    const length = polyLength(crossing.path);
+    if (pieces.length !== 1 || Math.abs(polyLength(pieces[0]) - length) > 0.01) continue;
+    out.push({ pts: crossing.path, length, kind: 'crossing', marking: crossing });
+    stats.crossings++;
   }
   stats.pieces = out.length - stats.crossings;
   stats.length = out.reduce((s, w) => s + w.length, 0);
@@ -389,6 +402,7 @@ export class Peds {
     this._ctx = { players: EMPTY, threats: EMPTY, vehicles: EMPTY };
     this._ww = [];
     this._grid = new Map();
+    this._marked = [];
     this._prepare(Array.isArray(walkways) ? walkways : []);
   }
 
@@ -416,11 +430,22 @@ export class Peds {
       }
       const len = cum[n - 1];
       if (len < 0.5) continue;
-      const w = { xs, zs, cum, nx, nz, len, n, crossing: src.kind === 'crossing', links: [[], []], mx: 0, mz: 0 };
+      const w = { xs, zs, cum, nx, nz, len, n, crossing: src.kind === 'crossing', marking: src.marking,
+        links: [[], []], mx: 0, mz: 0 };
       w.mx = (xs[0] + xs[n - 1]) / 2;
       w.mz = (zs[0] + zs[n - 1]) / 2;
       const wi = this._ww.length;
       this._ww.push(w);
+      if (w.marking) {
+        const { west, east, z } = w.marking;
+        const count = Math.ceil((east - west) / 1.8);
+        const obstacles = Array.from({ length: count }, (_, i) => {
+          const x = west + (east - west) * (i + 0.5) / count;
+          const y = this.world?.roadHeightAt?.(x, z, NORTH_WASHINGTON) ?? this.world?.heightAt(x, z);
+          return { x, y, z, r: 0.9 };
+        });
+        this._marked.push({ ...w.marking, obstacles });
+      }
       for (let i = 0; i + 1 < n; i++) {
         const c = GRID;
         for (let gi = Math.floor(Math.min(xs[i], xs[i + 1]) / c); gi <= Math.floor(Math.max(xs[i], xs[i + 1]) / c); gi++) {
@@ -466,6 +491,15 @@ export class Peds {
         }
       }
     });
+  }
+
+  /** Keep traffic off the whole marked crossing while someone is in its lanes. */
+  appendCrossingObstacles(out) {
+    for (const { west, east, z, halfWidth, obstacles } of this._marked) {
+      if (this.peds.some(p => p.state !== GONE && p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35)) {
+        out.push(...obstacles);
+      }
+    }
   }
 
   _blocked(x, z) {
@@ -648,6 +682,7 @@ export class Peds {
     const wi = Math.floor(packed / 65536);
     const seg = packed % 65536;
     const w = this._ww[wi];
+    if (w.crossing) return false;
     const s = w.cum[seg] + (w.cum[seg + 1] - w.cum[seg]) * rng();
     const dir = rng() < 0.5 ? 1 : -1;
     const pt = this._at(w, s, dir * KEEP_RIGHT);
@@ -840,12 +875,25 @@ export class Peds {
   _crossingClear(w) {
     const half = w.len / 2;
     for (const v of this._ctx.vehicles) {
-      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed) || v.speed <= 2) continue;
+      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed)) continue;
       const r = finite(v.r) ? v.r : 1;
-      const rx = w.mx - v.x;
-      const rz = w.mz - v.z;
       const fx = Math.sin(v.heading);
       const fz = -Math.cos(v.heading);
+      if (w.marking) {
+        const { west, east, z } = w.marking;
+        const speed = Math.abs(v.speed);
+        if (v.x >= west - r && v.x <= east + r && Math.abs(v.z - z) <= r + 0.65) return false;
+        if (speed < 0.5 || Math.abs(fz) < 0.08) continue;
+        const direction = Math.sign(v.speed);
+        const approach = (z - v.z) / (fz * direction);
+        if (approach < 0 || approach > Math.max(CROSS_LOOK, speed * 1.15 + speed * speed / 6) + r) continue;
+        const arrivalX = v.x + approach * fx * direction;
+        if (arrivalX >= west - r && arrivalX <= east + r) return false;
+        continue;
+      }
+      if (v.speed <= 2) continue;
+      const rx = w.mx - v.x;
+      const rz = w.mz - v.z;
       const along = rx * fx + rz * fz;
       if (along < -r - 1 || along > CROSS_LOOK + r) continue;
       if (Math.abs(rx * -fz + rz * fx) < half + r + 1) return false;
@@ -934,8 +982,8 @@ export class Peds {
 
   _updateWalk(p, h) {
     p._walkFor -= h;
-    if (p._walkFor <= 0) { this._pause(p); return; }
     const w = this._ww[p._w];
+    if (p._walkFor <= 0 && !w.crossing) { this._pause(p); return; }
     // Keep right, and shift a little to pass anyone close ahead.
     const fx = Math.sin(p.heading);
     const fz = -Math.cos(p.heading);
@@ -1088,9 +1136,13 @@ export class Peds {
       p.robbed = (fl & 16) !== 0;
       p.remembers = (fl >> 5) & 127;
       p.memorySeconds = Math.min(90, (fl >> 12) & 127);
-      if (Number.isInteger(wi) && wi >= 0 && wi < this._ww.length && finite(s) && (dir === 1 || dir === -1)) {
+      const walkway = Number.isInteger(wi) ? this._ww[wi] : null;
+      const sample = walkway && finite(s) ? this._at(walkway, clamp(s, 0, walkway.len), 0) : null;
+      // Older clients can have different indices after the city acquires a new sidewalk.
+      const followingWalkway = p.state === WALK || p.state === STAND;
+      if (sample && (!followingWalkway || Math.hypot(x - sample.x, z - sample.z) < LINK_RANGE) && (dir === 1 || dir === -1)) {
         p._w = wi;
-        p._s = clamp(s, 0, this._ww[wi].len);
+        p._s = clamp(s, 0, walkway.len);
         p._dir = dir;
         p._lat = p._latT = dir * KEEP_RIGHT;
       } else {
