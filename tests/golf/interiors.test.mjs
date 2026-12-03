@@ -445,7 +445,9 @@ test('published roofs have collision and clear approaches and agree with the map
     const l = layoutFor(b, b.id);
     assert.ok(l.props.some(p => p.kind === prop), name + ' should contain ' + prop);
   }
-  assert.equal(canEnter(world, landmark('museum')), false);
+  const museum = landmark('museum');
+  assert.ok(canEnter(world, museum));
+  assert.ok(layoutFor(museum, museum.id).noWeapons);
   const alley = landmark('bowling alley');
   assert.equal(alley.venueName, 'The Fast Lane');
   const bowling = layoutFor(alley, alley.id);

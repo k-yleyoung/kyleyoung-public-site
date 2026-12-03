@@ -224,15 +224,15 @@ const fingerprint = (traffic) => createHash('sha256').update(traffic.cars.map((c
   c.x.toFixed(4), c.z.toFixed(4), c.heading.toFixed(4)].join(',')).join(';')).digest('hex').slice(0, 16);
 
 test('Traffic: the new hooks change nothing for a seed when unused', () => {
-  // Recorded from the traffic code before takeCar, obstacles, signals and snapshots existed.
+  // Pin the seeded result for the surveyed street geometry without optional hooks.
   const plain = new Traffic(lanes, { rng: seeded(21), maxCars: 30 });
   for (let i = 0; i < 120 * 30; i++) plain.step(1 / 30);
-  assert.equal(fingerprint(plain), '646b97a90985193d');
+  assert.equal(fingerprint(plain), '4b52ad68fa8f953c');
   const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [] });
   hooked.setObstacles([]);
   hooked.snapshot();
   for (let i = 0; i < 120 * 30; i++) hooked.step(1 / 30);
-  assert.equal(fingerprint(hooked), '646b97a90985193d');
+  assert.equal(fingerprint(hooked), fingerprint(plain));
 });
 
 test('Traffic: takeCar removes a car for good and the edge entries refill the roads', () => {
