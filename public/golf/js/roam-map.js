@@ -457,11 +457,11 @@ export function drawMenuMap(canvas, base, course, { position, heading = 0, job, 
       g.fillStyle = '#1b2d24'; g.fillText(String(hole.n), a, b);
     }
   } else {
-    if (job?.route) { track(job.route, '#27382a', 6); track(job.route, '#f4cc76', 3); }
+    if (job?.route) { track(job.route, '#27382a', 6); track(job.route, job.colour ?? '#f4cc76', 3); }
     if (job?.pos) {
       const [a, b] = project(job.pos);
       g.beginPath(); g.moveTo(a, b - 7); g.lineTo(a + 7, b); g.lineTo(a, b + 7); g.lineTo(a - 7, b); g.closePath();
-      g.fillStyle = '#ffce71'; g.fill(); g.strokeStyle = '#26362b'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = job.colour ?? '#ffce71'; g.fill(); g.strokeStyle = '#26362b'; g.lineWidth = 2; g.stroke();
     }
     g.font = '600 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const placed = [];

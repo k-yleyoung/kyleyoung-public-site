@@ -12,6 +12,11 @@ cancel.onclick = () => confirmReset(false);
 document.getElementById('erase').onclick = () => {
   try {
     for (const key of ['cta.wallet.v1', 'cta.first-tee-favor.v1', 'golf.hitEffects', 'golf.sound', 'golf.skipDrive', 'golf.name', 'golf.key']) localStorage.removeItem(key);
+    for (const id of ['park-lane-circuit', 'polk-street-loop']) {
+      const key = `cta.${id}.v1`;
+      localStorage.removeItem(key);
+      localStorage.removeItem(key + '.replay');
+    }
     for (const key of ['golf.seat', 'cta.armory.v1']) sessionStorage.removeItem(key);
     status.textContent = 'Game data cleared.';
   } catch { status.textContent = 'Browser storage is unavailable. Your browser’s site-data controls can clear it.'; }

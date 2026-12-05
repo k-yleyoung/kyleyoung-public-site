@@ -30,6 +30,9 @@ import { FirstTeeFavor, FIRST_TEE_FAVOR_REACH } from './first-tee-favor.js';
 import { firstTeeRoute } from './first-tee-route.js';
 import { COUNTRY_CLUB, golfCourse } from './golf-courses.js';
 import { FirstTeeView } from './first-tee-view.js';
+import { cityCircuitPlans } from './circuit-route.js';
+import { CircuitTrial, circuitVehicle, formatCircuitTime, gateOffset } from './circuit.js';
+import { CircuitView } from './circuit-view.js';
 import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
 
@@ -190,11 +193,15 @@ export class Roam {
     this.teePlan = firstTeeRoute(world);
     this.teeFavor = this.teePlan ? new FirstTeeFavor(this.teePlan) : null;
     this.teeView = this.teePlan ? new FirstTeeView(scene, world, this.teePlan) : null;
+    this.circuits = new Map(cityCircuitPlans(world).map(plan => [plan.id, new CircuitTrial(plan)]));
+    this.circuit = this.circuits.values().next().value ?? null;
+    this.circuitResultUntil = 0;
 
     // Views.
     const shadows = view?.textures?.canopyShadows;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows);
     this.vviews = new VehicleViews(VEHICLES, { max: 80, shadows });
+    this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
     this.contacts = new GroundContacts(world);
     this.people.contacts = this.vviews.contacts = this.contacts;
     scene.add(this.people.group, this.vviews.group, this.contacts.mesh);
@@ -303,6 +310,12 @@ export class Roam {
     hud.on('quality', (q) => { const u = new URL(location.href); u.searchParams.set('q', q); location.href = u.href; });
     hud.on('hit-effects', (value) => this.hitEffects.setLevel(value));
     hud.on('golf', (setup) => this.startGolf(setup?.holes ?? setup, null, setup?.guests, setup?.courseId));
+    hud.on('circuit', () => {
+      if (this.circuit?.active) {
+        this.stopCircuit();
+        this.setPaused(false);
+      } else this.startCircuit();
+    });
     hud.on('abandon-job', () => {
       this.firstTeeEvent(this.teeFavor?.reset());
       this.setPaused(false);
@@ -429,6 +442,7 @@ export class Roam {
     core.regen(p, dt);
     this.systems.update(dt, this.systemsContext());
     this.stepCombat(p.mode === 'golf' || this.hud.overlayOpen ? core.neutralIntent() : intent, dt);
+    this.stepCircuit(dt);
     this.zoneClock -= dt;
     if (this.zoneClock <= 0) { this.zoneClock = 0.3; this.checkZone(); }
   }
@@ -1355,11 +1369,99 @@ export class Roam {
     }
   }
 
+  // ---------- Time trials ----------
+
+  startCircuit(id = this.circuit?.plan.id) {
+    const run = this.circuits.get(id);
+    if (!run || this.circuit?.active || this.player.mode === 'golf' || this.player.mode === 'down') return false;
+    if (this.teeFavor?.active || this.town?.state.active) {
+      this.hud.toast('Finish or abandon your current job first.');
+      return false;
+    }
+    if (this.town?.atlas.active) this.town.close();
+    if (this.paused) this.setPaused(false);
+    this.hud.showJobLine('');
+    this.circuit = run;
+    run.start(this.player.mode === 'vehicle' ? this.myVehicle() : null);
+    this.mapClock = 0;
+    return true;
+  }
+
+  stopCircuit(message = 'Time trial canceled.') {
+    if (!this.circuit?.cancel()) return;
+    this.mapClock = 0;
+    this.hud.toast(message);
+  }
+
+  stepCircuit(dt) {
+    const run = this.circuit;
+    if (!run?.active) return;
+    const mode = this.player.mode;
+    if (this.teeFavor?.active || this.town?.state.active || mode === 'golf' || mode === 'down') {
+      this.stopCircuit();
+      return;
+    }
+    const event = run.step(dt, mode === 'vehicle' ? this.myVehicle() : null);
+    if (!event) return;
+    this.mapClock = 0;
+    if (event === 'vehicle') this.hud.toast('Time trial ended. Stay in the same road vehicle to finish.');
+    else if (event === 'moved') this.hud.toast('Time trial ended after vehicle position changed.');
+    else {
+      this.sfx('pickup', event === 'gate' ? 0.55 : 1);
+      if (event === 'record' || event === 'finish') this.circuitResultUntil = this.time + 8;
+    }
+  }
+
+  circuitObjective() {
+    const run = this.circuit;
+    if (!run) return null;
+    const objective = { title: run.plan.name, colour: run.plan.colour, active: run.active };
+    const best = run.bestMs === null ? null : formatCircuitTime(run.bestMs);
+    if (!run.active) {
+      if (run.phase !== 'complete' || this.time >= this.circuitResultUntil || this.teeFavor?.active || this.town?.state.active) return null;
+      return { ...objective, result: true, clock: formatCircuitTime(run.lastMs),
+        text: run.bestMs === run.lastMs ? 'Personal best' : 'Finished · Best ' + best,
+        pace: run.newGhost ? { text: 'Ghost ready for your next run', tone: 'ahead' } : null };
+    }
+
+    const { x, z, mode } = this.player;
+    const car = mode === 'vehicle' && circuitVehicle(this.myVehicle());
+    const gate = run.gate;
+    const distance = Math.hypot(x - gate.pos[0], z - gate.pos[1]);
+    const ahead = gateOffset(gate, x, z);
+    const approachLane = ahead <= 0 && distance < 38 && Math.abs(gateOffset(gate, x, z, gate.right)) <= gate.halfWidth + 1.6;
+    const staged = run.phase === 'approach';
+    const missed = !staged && ahead > 4 && distance < 38;
+    const guideTo = staged || missed ? gate.approach : gate.pos;
+    const fixedLeg = !staged && !missed;
+    let navigation, route;
+    if (fixedLeg) navigation = run.plan.legs[run.next - 1];
+    else if (approachLane) route = [[x, z], gate.pos];
+    else navigation = this.town?.atlas.routeFor(this.player, guideTo);
+    const [dx, dz] = gate.forward;
+    const direction = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north');
+    const text = staged
+      ? (car ? 'Cross START heading ' + direction + '.' : 'Get behind the wheel of a road vehicle.')
+      : missed ? 'Return to the approach side of the gate.'
+      : run.next === run.plan.gates.length - 1 ? 'Cross FINISH heading ' + direction + '.'
+      : 'Gate ' + run.next + ' of ' + (run.plan.gates.length - 2);
+    const ms = Math.round(run.elapsed * 1000);
+    let pace = null;
+    if (run.split && ms - run.split.atMs < 3800) {
+      const delta = run.split.deltaMs;
+      const tone = Math.abs(delta) < 5 ? 'even' : delta < 0 ? 'ahead' : 'behind';
+      const relation = tone === 'ahead' ? 'ahead of your ghost' : 'behind your ghost';
+      pace = { tone, text: tone === 'even' ? 'On ghost pace' : (Math.abs(delta) / 1000).toFixed(2) + ' s ' + relation };
+    }
+    return { ...objective, pos: gate.pos, distance, text, route: navigation?.route ?? route, navigation, guideTo, fixedLeg, pace,
+      clock: staged ? (best ? 'Best ' + best : 'Ready') : formatCircuitTime(ms) };
+  }
+
   // ---------- First Tee Favor ----------
 
   firstTeeCandidate() {
     const job = this.teeFavor;
-    if (!job || this.town?.state.active) return null;
+    if (!job || this.town?.state.active || this.circuit?.active) return null;
     const { board, pickup } = this.teePlan;
     let spot, id, label;
     if (!job.active) {
@@ -1766,8 +1868,9 @@ export class Roam {
       this.input.unlock();
       this.touch?.release();
       this.hud.showPause({ quality: this.tier, hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
-        radio: this.town?.radioCar(), device: this.device, position: this.focusXZ(), heading: this.myVehicle()?.heading ?? this.player.heading,
-        job: this.town?.objective() ?? this.firstTeeObjective() });
+        radio: this.town?.radioCar(), circuit: this.circuit, device: this.device, position: this.focusXZ(),
+        heading: this.myVehicle()?.heading ?? this.player.heading,
+        job: this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
     } else {
       this.hud.close();
       if (!this.input.touch) this.input.surface.focus({ preventScroll: true });
@@ -1935,10 +2038,13 @@ export class Roam {
     this.updateCamera(dt);
     const [fx, fz] = p.mode === 'golf' ? [this.camera.position.x, this.camera.position.z] : this.focusXZ();
     this.view.update(fx, fz, dt);
-    const job = this.town?.objective() ?? this.firstTeeObjective();
     const jobVisible = p.mode !== 'golf' && p.mode !== 'interior';
+    const circuit = jobVisible && p.mode !== 'down' ? this.circuitObjective() : null;
+    const job = circuit ?? this.town?.objective() ?? this.firstTeeObjective();
     this.updateHud(dt, job);
-    this.teeView?.update(this.teeFavor, job, this.time, { visible: jobVisible, driving: p.mode === 'vehicle', reducedMotion: this.reducedMotion?.matches });
+    this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan);
+    this.circuitView?.updateGhost(jobVisible ? this.circuit.ghost() : null, p, this.circuit.plan.colour);
+    this.teeView?.update(this.teeFavor, circuit ? null : job, this.time, { visible: jobVisible, driving: p.mode === 'vehicle', reducedMotion: this.reducedMotion?.matches });
     // People.
     const people = this.people;
     this.contacts.begin(fx, fz);
@@ -2041,7 +2147,7 @@ export class Roam {
     const p = this.player;
     const hud = this.hud;
     if (p.mode === 'golf') return;
-    const showJob = !this.paused && !hud.overlayOpen && !this.homeAccountOpen && job && (job.active || job.distance < 65);
+    const showJob = !this.paused && !hud.overlayOpen && !this.homeAccountOpen && job && (job.active || job.result || job.distance < 65);
     hud.setJob(showJob ? job : null);
     const v = this.myVehicle();
     const exitHint = this.vehicleExitHint(v);
@@ -2096,6 +2202,8 @@ export class Roam {
   async teleport(x, z, heading = this.player.heading) {
     const p = this.player;
     if (p.mode === 'golf') return false;
+    if (this.circuit?.phase === 'running') this.stopCircuit('Time trial canceled after moving the vehicle.');
+    else this.circuit?.sample(null);
     if (p.mode === 'down') this.respawnAt([x, z, heading], 'teleport');
     if (p.mode === 'interior') this.leaveInterior();
     const v = this.myVehicle();

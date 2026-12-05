@@ -1,11 +1,9 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
-import { CIRCUIT_NAME } from './circuit-route.js';
 import { formatCircuitTime } from './circuit.js';
 import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 
-const PARK_LANE_CIRCUIT = 'park-lane-circuit';
 const LEGACY_NORTHERN_PLACE_IDS = new Map([
   ['Resthaven Memorial Gardens', 'resthavenMemorialGardens'],
   ['Heritage Funeral Home', 'heritageFuneralHome'],
@@ -57,11 +55,10 @@ export class CityAtlas {
         icon: 'flag',
         pos: tee.slice(0, 2),
       });
-    const circuit = town.r.circuit;
-    if (circuit) this.places.push({
-      id: PARK_LANE_CIRCUIT, name: CIRCUIT_NAME, type: 'time trial', category: 'play', icon: 'flag',
-      pos: circuit.plan.gates[0].pos, note: 'A rolling start by the country club. Drive through each gate in order.',
-    });
+    for (const { plan } of town.r.circuits?.values() ?? []) {
+      this.places.push({ id: plan.id, name: plan.name, type: 'time trial', category: 'play', icon: 'flag',
+        pos: plan.gates[0].pos, note: plan.note });
+    }
     const course = town.r.course;
     if (course.eastAtlas) {
       const greenHills = course.places.find((p) => p.name === 'Green Hills Golf Course');
@@ -162,7 +159,7 @@ export class CityAtlas {
     this.lastTick = null;
     this.width = 0;
     this.height = 0;
-    const selected = town.r.circuit?.active ? PARK_LANE_CIRCUIT : town.task?.[0] ?? town.waypoint;
+    const selected = town.r.circuit?.active ? town.r.circuit.plan.id : town.task?.[0] ?? town.waypoint;
     this.selected = this.place(selected) ?? null;
     this.canvas = h('canvas', {
       class: 'at-canvas at-aim',
@@ -351,12 +348,12 @@ export class CityAtlas {
       sel = this.selected,
       job = this.activeJob;
     this.pinButton.hidden = !!job;
-    const circuit = t.r.circuit;
-    const circuitSelected = sel?.id === PARK_LANE_CIRCUIT;
-    const active = circuit?.active ? t.r.circuitObjective() : t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
+    const circuit = sel && t.r.circuits?.get(sel.id);
+    const current = t.r.circuit;
+    const active = current?.active ? t.r.circuitObjective() : t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
     this.jobPos = active?.pos;
-    const missionHere = !!sel && job && (t.task?.[0] === sel.id || (circuit?.active && circuitSelected));
-    const preview = circuitSelected && !missionHere;
+    const missionHere = !!sel && job && (t.task?.[0] === sel.id || (current?.active && circuit === current));
+    const preview = circuit && !missionHere;
     this.path = preview ? circuit.plan : sel && !missionHere ? this.routeFor(p, sel.pos) : (active?.navigation ?? active);
     this.routeColour = preview ? circuit.plan.colour : (!sel || missionHere) ? active?.colour : null;
     const isMarked = !!sel && sel.id === t.waypoint;
@@ -401,11 +398,17 @@ export class CityAtlas {
     if (description) parts.push(text('p', 'at-description', description));
     const focused = this.detail.contains(document.activeElement);
     let route;
-    if (circuitSelected && circuit.bestMs !== null) {
-      parts.push(text('p', 'at-description', 'Personal best · ' + formatCircuitTime(circuit.bestMs)));
+    if (circuit) {
+      const ghostMs = circuit.replay?.splits.at(-1);
+      if (circuit.bestMs !== null) parts.push(text('p', 'at-description', 'Personal best · ' + formatCircuitTime(circuit.bestMs)));
+      if (!job) parts.push(text('p', 'at-description', ghostMs === undefined ? 'Finish a run to unlock your ghost.'
+        : ghostMs === circuit.bestMs ? 'Race your personal-best ghost.' : 'Ghost pace · ' + formatCircuitTime(ghostMs)));
     }
-    if (circuitSelected && !job) {
-      route = h('button', { type: 'button', class: 'at-action', onclick: () => t.r.startCircuit() },
+    if (circuit && circuit === current && current.active) {
+      route = h('button', { type: 'button', class: 'at-action', onclick: () => { t.r.stopCircuit(); t.close(); } },
+        icon('close'), 'Cancel time trial');
+    } else if (circuit && !job) {
+      route = h('button', { type: 'button', class: 'at-action', onclick: () => t.r.startCircuit(circuit.plan.id) },
         icon('flag'), 'Start time trial');
     } else if (sel && !job) {
       const clearLabel = point ? 'Clear waypoint' : 'Clear route';
@@ -517,7 +520,7 @@ export class CityAtlas {
   }
   tick() {
     const t = this.town, p = t.r.player;
-    const mission = t.r.circuit?.active ? PARK_LANE_CIRCUIT : t.task?.[0] ?? t.r.teeFavor?.active;
+    const mission = t.r.circuit?.active ? t.r.circuit.plan.id : t.task?.[0] ?? t.r.teeFavor?.active;
     // A coasting vehicle and live mission can move while a player is looking at the atlas.
     if (
       !this.lastTick ||

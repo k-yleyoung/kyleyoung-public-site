@@ -1,3 +1,5 @@
+import { appendReplayFrame, interpolatePose, readCircuitReplay, replayPose, replaySignature, roadVehicleKind } from './circuit-replay.js';
+
 export const CIRCUIT_BEST_KEY = 'cta.park-lane-circuit.v1';
 
 export function formatCircuitTime(ms) {
@@ -8,7 +10,7 @@ export function formatCircuitTime(ms) {
 }
 
 export function circuitVehicle(v) {
-  return v && v.id != null && v.kind !== 'cart' && v.kind !== 'heli' && !v.wrecked && v.health > 0;
+  return v && v.id != null && roadVehicleKind(v.kind) && !v.wrecked && v.health > 0;
 }
 
 export function gateOffset(gate, x, z, axis = gate.forward) {
@@ -28,29 +30,44 @@ function gateCrossing(gate, previous, car) {
   return Math.abs(gateOffset(gate, x, z, gate.right)) <= gate.halfWidth && Math.abs(y - gate.y) <= 2 ? t : null;
 }
 
-function savedBest(storage) {
+function savedBest(storage, key) {
   try {
-    const ms = Number(storage()?.getItem(CIRCUIT_BEST_KEY));
+    const ms = Number(storage()?.getItem(key));
     return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
   } catch {
     return null;
   }
 }
 
-export class ParkLaneCircuit {
+export class CircuitTrial {
   constructor(plan, storage = () => globalThis.localStorage) {
     this.plan = plan;
     this.storage = storage;
-    this.bestMs = savedBest(storage);
+    this.bestKey = plan.id ? 'cta.' + plan.id + '.v1' : CIRCUIT_BEST_KEY;
+    this.replayKey = this.bestKey + '.replay';
+    this.signature = replaySignature(plan.gates);
+    this.bestMs = null;
+    this.replay = null;
+    this.refreshRecords();
     this.cancel();
   }
 
   get active() { return this.phase === 'approach' || this.phase === 'running'; }
   get gate() { return this.active ? this.plan.gates[this.next] : null; }
 
+  refreshRecords() {
+    const saved = savedBest(this.storage, this.bestKey);
+    const replay = readCircuitReplay(this.storage, this.replayKey, this.signature, this.plan.gates.length);
+    if (replay && (!this.replay || replay.splits.at(-1) < this.replay.splits.at(-1))) this.replay = replay;
+    const best = Math.min(this.bestMs ?? Infinity, saved ?? Infinity, this.replay?.splits.at(-1) ?? Infinity);
+    this.bestMs = Number.isFinite(best) ? best : null;
+  }
+
   start(car) {
     if (this.active) return false;
     this.cancel();
+    this.refreshRecords();
+    this.chase = this.replay;
     this.phase = 'approach';
     this.sample(car);
     return true;
@@ -63,11 +80,24 @@ export class ParkLaneCircuit {
     this.elapsed = 0;
     this.lastMs = null;
     this.previous = null;
+    this.trace = null;
+    this.chase = null;
+    this.split = null;
+    this.newGhost = false;
     return wasActive;
   }
 
   sample(car) {
-    this.previous = circuitVehicle(car) ? { id: car.id, x: car.x, y: car.y, z: car.z } : null;
+    this.previous = circuitVehicle(car) ? {
+      id: car.id, x: car.x, y: car.y, z: car.z, heading: car.heading,
+      pitch: car.pitch ?? 0, roll: car.roll ?? 0, steer: car.steer ?? 0,
+    } : null;
+  }
+
+  ghost() {
+    if (this.phase !== 'running' || !this.chase) return null;
+    const pose = replayPose(this.chase, this.elapsed * 1000);
+    return pose ? { ...pose, kind: this.chase.kind } : null;
   }
 
   step(dt, car) {
@@ -94,27 +124,48 @@ export class ParkLaneCircuit {
       this.phase = 'running';
       this.elapsed = dt * (1 - crossing);
       this.next = 1;
+      const pose = interpolatePose(previous, this.previous, crossing);
+      this.trace = appendReplayFrame({ version: 1, course: this.signature, kind: car.kind, splits: [0], frames: [] }, 0, pose);
       return 'go';
     }
-    if (crossing === null) {
-      this.elapsed += dt;
-      return null;
+    if (crossing !== null) {
+      const atMs = Math.max(1, Math.round((this.elapsed + dt * crossing) * 1000));
+      this.trace?.splits.push(atMs);
+      if (this.chase) this.split = { atMs, deltaMs: atMs - this.chase.splits[this.next] };
+      this.next++;
+      if (this.next === this.plan.gates.length) {
+        this.elapsed += dt * crossing;
+        return this.finish(atMs, interpolatePose(previous, this.previous, crossing));
+      }
     }
-    this.next++;
-    if (this.next < this.plan.gates.length) {
-      this.elapsed += dt;
-      return 'gate';
-    }
-    this.elapsed += dt * crossing;
+    this.elapsed += dt;
+    this.trace = appendReplayFrame(this.trace, Math.round(this.elapsed * 1000), this.previous);
+    return crossing === null ? null : 'gate';
+  }
+
+  finish(ms, pose) {
     this.phase = 'complete';
-    this.lastMs = Math.max(1, Math.round(this.elapsed * 1000));
-    const saved = savedBest(this.storage);
-    if (saved !== null) this.bestMs = Math.min(this.bestMs ?? Infinity, saved);
-    if (this.bestMs !== null && this.bestMs <= this.lastMs) return 'finish';
-    this.bestMs = this.lastMs;
-    try { this.storage()?.setItem(CIRCUIT_BEST_KEY, String(this.bestMs)); }
-    catch { /* Keep the current session's best when storage is unavailable. */ }
-    return 'record';
+    this.lastMs = ms;
+    const replay = appendReplayFrame(this.trace, ms, pose, true);
+    this.trace = null;
+    this.chase = null;
+    this.refreshRecords();
+    const record = this.bestMs === null || ms < this.bestMs;
+    if (record) {
+      this.bestMs = ms;
+      this.save(this.bestKey, String(ms));
+    }
+    if (replay && (!this.replay || ms < this.replay.splits.at(-1))) {
+      this.replay = replay;
+      this.newGhost = true;
+      this.save(this.replayKey, JSON.stringify(replay));
+    }
+    return record ? 'record' : 'finish';
+  }
+
+  save(key, value) {
+    try { this.storage()?.setItem(key, value); }
+    catch { /* Keep records in the current session if storage is unavailable. */ }
   }
 
   status() {
@@ -124,3 +175,5 @@ export class ParkLaneCircuit {
     };
   }
 }
+
+export { CircuitTrial as ParkLaneCircuit };

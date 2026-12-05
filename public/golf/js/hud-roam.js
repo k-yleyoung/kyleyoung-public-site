@@ -94,9 +94,10 @@ export class RoamHud {
     this.navText = h('span', { class: 'rh-nav-text', role: 'status' });
     this.navDistance = h('span', { class: 'rh-nav-distance' });
     this.jobNavigation = h('div', { class: 'rh-nav', hidden: true }, this.navArrow, this.navText, this.navDistance);
+    this.jobPace = h('small', { class: 'rh-job-pace', role: 'status', hidden: true });
     this.jobLine = h('small', { class: 'rh-job-line', hidden: true });
     this.job = h('section', { class: 'rh-job', 'aria-label': 'Current objective', hidden: true },
-      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobNavigation, this.jobLine);
+      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobNavigation, this.jobPace, this.jobLine);
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
     this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
@@ -171,8 +172,17 @@ export class RoamHud {
     const title = job.title ?? 'First Tee Favor';
     if (this.jobTitle.textContent !== title) this.jobTitle.textContent = title;
     if (this.jobTask.textContent !== job.text) this.jobTask.textContent = job.text;
-    if (this.jobDistance.textContent !== job.detail) this.jobDistance.textContent = job.detail;
+    const detail = job.clock ?? job.detail ?? '';
+    if (this.jobDistance.textContent !== detail) this.jobDistance.textContent = detail;
     this.job.classList.toggle('active', job.active);
+    const accent = job.colour ?? '';
+    if (this.job.style.getPropertyValue('--job-accent') !== accent) this.job.style.setProperty('--job-accent', accent);
+    const pace = job.pace;
+    this.jobPace.hidden = !pace;
+    if (pace) {
+      if (this.jobPace.textContent !== pace.text) this.jobPace.textContent = pace.text;
+      if (this.jobPace.dataset.tone !== pace.tone) this.jobPace.dataset.tone = pace.tone;
+    }
     const guide = job.guidance;
     this.jobTask.hidden = Boolean(guide && job.personalRoute);
     this.jobNavigation.hidden = !guide;
@@ -284,9 +294,9 @@ export class RoamHud {
    * @param {number} camYaw camera heading @param {number} radius metres from the centre to the rim
    */
   drawMap(x, z, heading, camYaw, radius = 160, job = null) {
-    const marks = job ? [...this.marks, { kind: 'job', pos: job.pos, colour: '#f7cf78', mark: '', priority: 1 }] : this.marks;
+    const marks = job?.pos ? [...this.marks, { kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 1 }] : this.marks;
     drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
-      x, z, heading, camYaw, radius, job?.route, job?.navigation);
+      x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour);
   }
 
   // ---------- overlays ----------
@@ -345,7 +355,7 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ quality, hitEffects, jobActive = false, radio = false, device, position, heading, job }) {
+  showPause({ quality, hitEffects, jobActive = false, radio = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
@@ -356,6 +366,8 @@ export class RoamHud {
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
+        circuit ? h('button', { class: 'btn', type: 'button', text: circuit.active ? 'Cancel time trial' : circuit.plan.name,
+          onclick: () => this.emit('circuit') }) : null,
         radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null),
       h('div', { class: 'menu-settings' },
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect),
@@ -446,12 +458,15 @@ function injectStyle() {
 .rh-job { position: absolute; left: calc(16px + var(--safe-l)); top: calc(58px + var(--safe-t));
   width: min(294px, calc(100vw - 190px)); padding: 9px 12px 10px; border-radius: 7px;
   background: rgba(14, 18, 20, .91); border: 1px solid #574931; border-left: 3px solid #bda164; }
-.rh-job.active { border-left-color: #f7cf78; }
+.rh-job.active { border-left-color: var(--job-accent, #f7cf78); }
 .rh-job-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
 .rh-job-title { font: 750 14px/1.3 var(--sans); color: #ffe3aa; }
 .rh-job-task { display: block; margin-top: 3px; font: 550 13px/1.3 var(--sans); color: #f9f6ee; }
 .rh-job-line { display: block; margin-top: 7px; padding-top: 6px; border-top: 1px solid #574931; color: #e5d7bc; font: 550 11px/1.35 var(--sans); }
 .rh-job-distance { flex: 0 0 auto; color: #ebcd96; font: 650 10px/1.15 var(--mono); white-space: nowrap; }
+.rh-job-pace { display: block; margin-top: 5px; font: 650 11px/1.35 var(--sans); color: #e5d7bc; }
+.rh-job-pace[data-tone=ahead] { color: #99e8c7; }
+.rh-job-pace[data-tone=behind] { color: #ffc3a0; }
 .rh-nav { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 7px; margin-top: 5px; }
 .rh-nav-arrow { color: #f7cf78; font: 750 21px/1 system-ui, sans-serif; text-align: center; }
 .rh-nav-text { color: #f9f6ee; font: 600 13px/1.25 var(--sans); overflow-wrap: anywhere; }
