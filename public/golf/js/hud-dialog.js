@@ -1,6 +1,13 @@
 // Keep keyboard navigation inside the current game sheet, including sheets that replace one another.
 const interactive = 'button:not(:disabled), a[href], select:not(:disabled), input:not(:disabled), summary, [tabindex="0"]';
 
+export function focusSheet(sheet, preferred) {
+  const controls = [...sheet.querySelectorAll(interactive)].filter(el => el.getClientRects().length);
+  const target = controls.includes(preferred) ? preferred
+    : controls.find(el => el.matches('[data-initial-focus], button.primary')) ?? controls[0];
+  (target ?? sheet).focus({ preventScroll: true });
+}
+
 export function presentSheet(overlay, sheet) {
   if (overlay.hidden) overlay._opener = document.activeElement;
   overlay.replaceChildren(sheet);
@@ -23,8 +30,7 @@ export function presentSheet(overlay, sheet) {
       (event.shiftKey ? last : first)?.focus();
     }
   });
-  const initial = sheet.querySelector('[data-initial-focus], button.primary:not(:disabled)') ?? focusable()[0];
-  initial?.focus({ preventScroll: true });
+  focusSheet(sheet);
 }
 
 export function dismissSheet(overlay) {

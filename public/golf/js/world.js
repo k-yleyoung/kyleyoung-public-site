@@ -1,4 +1,4 @@
-import { mergeSouthArea } from './south-area.js';
+import { DOWNTOWN, mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE } from './config.js';
@@ -6,9 +6,9 @@ import { bridgeCoordinates, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
-import { mergeEastArea } from './east-area.js';
-import { mergeWestArea } from './west-area.js';
-import { mergeNorthArea } from './north-area.js';
+import { GREEN_HILLS, mergeEastArea } from './east-area.js';
+import { WEST_CHILLICOTHE, mergeWestArea } from './west-area.js';
+import { NORTH_CHILLICOTHE, mergeNorthArea } from './north-area.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -17,6 +17,11 @@ export class WorldLoadError extends Error {
     this.file = file;
     this.cause = cause;
   }
+}
+
+/** Load the entire shared city using the map release named by the game page. */
+export function loadCityWorld(dataUrl, onProgress) {
+  return loadWorld(dataUrl, onProgress, undefined, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE);
 }
 
 /** Width in metres over which fine heights fade to the coarse grid at the inner region's edge. */

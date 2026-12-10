@@ -1,6 +1,6 @@
 // The round: players, carts, shots, scoring, cameras and network sync.
 import * as THREE from 'three';
-import { SURFACE, SURFACE_NAMES, YARD } from './config.js';
+import { SURFACE, SURFACE_NAMES, YARD, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { BallSim, BALL } from './physics.js';
 import { CLUBS, launchFor, suggestClub, powerForCarry, puttPower, fullCarry } from './clubs.js';
 import { newRound, recordStroke, nextToPlay, scoreName, totals, roundLength } from './rules.js';
@@ -115,7 +115,7 @@ export class Game {
     hud.on('nextHole', () => this.requestNextHole());
     hud.on('again', () => this.leave(true));
     hud.on('setting', ({ key, value }) => {
-      if (key === 'quality') { const u = new URL(location.href); u.searchParams.set('q', value); location.href = u.href; return; }
+      if (key === 'quality') { saveGraphicsQuality(value); return; }
       this.settings[key] = value;
       store.set(key, value);
       if (key === 'sound') this.sound.setEnabled(value);
@@ -167,7 +167,7 @@ export class Game {
     if (!this.round) return;
     if (this.hud.overlayOpen) { this.hud.closeOverlay(); return; }
     this.cancelSwing();
-    this.hud.showPause({ quality: this.tier, sound: this.settings.sound, skipDrive: this.settings.skipDrive, online: this.online });
+    this.hud.showPause({ quality: graphicsQuality(this.tier), sound: this.settings.sound, skipDrive: this.settings.skipDrive, online: this.online });
   }
 
   async connect(o, code) {
@@ -207,8 +207,10 @@ export class Game {
   }
 
   leave(backToClubhouse = false) {
-    const start = backToClubhouse && this.courseId !== COUNTRY_CLUB ? this.world.course.start : null;
-    this.lastSpot = start ? [...start, headingTo(start, this.round.list[0].tee)] : this.whereAmI();
+    const tee = backToClubhouse ? this.round?.list[0]?.tee : null;
+    const { start, spawn } = this.world.course;
+    const clubhouse = start ?? (this.courseId === COUNTRY_CLUB ? spawn?.pos : null);
+    this.lastSpot = tee && clubhouse ? [...clubhouse, headingTo(clubhouse, tee)] : this.whereAmI();
     this.session?.leave?.();
     this.endRound();
     if (!this.embedded) {

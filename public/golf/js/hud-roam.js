@@ -357,7 +357,8 @@ export class RoamHud {
 
   showPause({ quality, hitEffects, jobActive = false, radio = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
-    const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: e => this.emit('quality', e.target.value) },
+    const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
+      'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
     const effects = h('select', { class: 'field', 'aria-label': 'Hit effects', onchange: e => this.emit('hit-effects', e.target.value) },
       ...Object.entries(HIT_EFFECTS).map(([value, text]) => h('option', { value, selected: value === hitEffects, text })));
@@ -370,7 +371,8 @@ export class RoamHud {
           onclick: () => this.emit('circuit') }) : null,
         radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null),
       h('div', { class: 'menu-settings' },
-        h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect),
+        h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
+          h('small', { id: 'roam-quality-hint', text: 'Applies the next time the city loads.' })),
         h('label', {}, h('span', { text: 'Hit effects' }), effects)),
       controlGuide(device),
       h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),

@@ -380,9 +380,15 @@ export class TownLife {
       }
       const navigation = this.atlas.routeFor(p, site.pos);
       const distance = navigation?.distance ?? direct;
-      const text = point
+      let text = point
         ? (navigation ? 'Follow the marked route.' : 'Head toward the marked point.')
         : 'Go to ' + site.name + '.';
+      if (driving && site.accessPath && navigation) {
+        const [px, pz] = site.accessPath[0];
+        text = Math.hypot(p.x - px, p.z - pz) < 18
+          ? 'Park here and follow the dashed path on foot.'
+          : 'Drive to Green Hills clubhouse parking.';
+      }
       const guidance = driving ? drivingInstruction(navigation, p.x, p.z, vehicle.heading) : null;
       return { title: site.name, text, pos: site.pos, detail: distanceText(distance), distance, active: true,
         navigation, route: navigation?.route, guidance, personalRoute: !a };

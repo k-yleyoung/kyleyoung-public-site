@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import './three-register.mjs';
+import { QUALITY } from '../../public/golf/js/config.js';
+import { World } from '../../public/golf/js/world.js';
+import { makeCourse, makeWorld } from './helpers.mjs';
+
+const { createGround } = await import('../../public/golf/js/tiles.js');
+const { normalTexture } = await import('../../public/golf/js/terrain.js');
+
+test('ground streaming holds a coarse tile when its detailed chunks cannot all be built', () => {
+  const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/' });
+  const tile = ground.tileAt(0, 0);
+  const assertCoarse = () => {
+    assert.equal(tile.far.visible, true);
+    assert.ok(tile.chunks.every(chunk => chunk.meshes.every(mesh => !mesh?.visible)));
+  };
+  try {
+    ground.update(0, 0);
+    assert.ok(ground.build(-Infinity) > 0, 'an expired budget leaves all work queued');
+    assert.ok(tile.chunks.every(chunk => chunk.meshes.every(mesh => mesh === null)));
+    assertCoarse();
+
+    ground.update(0, 0, 0, 1);
+    assert.equal(ground.build(Infinity), 0);
+    ground.update(0, 0, 0, 1);
+    assert.ok(tile.chunks.some(chunk => chunk.meshes.some(Boolean)));
+    assertCoarse();
+
+    ground.update(0, 0);
+    assert.equal(ground.build(Infinity), 0);
+    ground.update(0, 0);
+    assert.equal(tile.far.visible, false);
+    assert.ok(tile.chunks.every(chunk => chunk.meshes.filter(mesh => mesh?.visible).length === 1));
+
+    ground.update(10000, 10000);
+    assert.equal(tile.far.visible, false);
+    assert.ok(tile.chunks.every(chunk => chunk.meshes.every(mesh => !mesh?.visible)));
+  } finally {
+    ground.dispose();
+  }
+});
+
+test('the terrain texture samples the ground under a road deck', () => {
+  const { course, heights, surface } = makeCourse({ height: x => 10 + 0.03 * x });
+  const ground = new World(course, heights, surface, new Float32Array(0));
+  const underBridge = new World({
+    ...course,
+    drivableBridges: [{ road: 51, a: [0, -10], b: [0, 10], half: 4, deck: [[0, 15], [1, 17]] }],
+  }, heights, surface, new Float32Array(0));
+  const normalMap = normalTexture(ground, 2, -2, 5, 5, 1);
+  const bridgeNormalMap = normalTexture(underBridge, 2, -2, 5, 5, 1);
+  try {
+    assert.equal(underBridge.roadHeightAt(3, 0, 51), 16);
+    assert.equal(underBridge.roadHeightAt(3, 0, 52), ground.heightAt(3, 0));
+    assert.ok(underBridge.normalAt(4, 0)[1] < 0.4, 'the span changes travel normals at the deck edge');
+    assert.deepEqual(bridgeNormalMap.image.data, normalMap.image.data);
+    const expected = ground.normalAt(4, 0, 0.6).map(n => Math.round((n * 0.5 + 0.5) * 255));
+    assert.deepEqual(bridgeNormalMap.image.data.slice(48, 52), Uint8Array.of(...expected, 255));
+  } finally {
+    normalMap.dispose();
+    bridgeNormalMap.dispose();
+  }
+});

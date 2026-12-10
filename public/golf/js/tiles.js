@@ -111,7 +111,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const cz1 = Math.min(cz0 + half, z1);
       if (cx1 <= cx0 || cz1 <= cz0) continue;
       const fine = cx1 > inner.minX && cx0 < inner.maxX && cz1 > inner.minZ && cz0 < inner.maxZ;
-      chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1 });
+      chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1, next: -1 });
     }
     tiles.push({ col, row, x0, z0, x1, z1, path, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
   }
@@ -177,40 +177,56 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
 
   // ---------- per-frame ----------
   const queue = [];
-  function levelFor(c, x, z) {
-    const d = rectDistance(x, z, c.x0, c.z0, c.x1, c.z1);
-    return d < near ? 0 : d < mid ? 1 : d < chunkRange ? 2 : 3;
+  const want = [];
+  let nextChunk = 0;
+
+  function showTile(t, mode) {
+    if (mode === t.mode && mode !== 'chunks') return;
+    t.mode = mode;
+    t.far.visible = mode === 'far';
+    for (const c of t.chunks) {
+      const show = mode === 'chunks' ? c.next : -1;
+      if (c.shown === show) continue;
+      if (c.shown >= 0) c.meshes[c.shown].visible = false;
+      if (show >= 0) c.meshes[show].visible = true;
+      c.shown = show;
+    }
   }
-  function update(x, z, dt = 0, budgetMs = 6) {
+
+  function update(x, z, dt = 0, radius = Infinity) {
     queue.length = 0;
-    const want = [];
+    nextChunk = 0;
+    want.length = 0;
     for (const t of tiles) {
       const d = dist(t, x, z);
       if (d > farRange) {
-        if (t.mode !== 'hidden') { for (const c of t.chunks) for (const m of c.meshes) if (m) m.visible = false; t.far.visible = false; t.mode = 'hidden'; }
+        showTile(t, 'hidden');
       } else if (d > chunkRange) {
-        for (const c of t.chunks) { for (const m of c.meshes) if (m) m.visible = false; c.shown = -1; }
-        t.far.visible = true;
-        t.mode = 'far';
+        showTile(t, 'far');
       } else {
-        t.far.visible = false;
-        t.mode = 'chunks';
+        let tileReady = true;
         for (const c of t.chunks) {
-          const level = levelFor(c, x, z);
-          if (!c.meshes[level]) queue.push({ t, c, level, d: rectDistance(x, z, c.x0, c.z0, c.x1, c.z1) });
-          // Show the wanted level if built, else the nearest finer or coarser one; the coarsest is always cheap.
+          const distance = rectDistance(x, z, c.x0, c.z0, c.x1, c.z1);
+          const level = distance < near ? 0 : distance < mid ? 1 : distance < chunkRange ? 2 : 3;
+          if (!c.meshes[level] && distance <= radius) queue.push({ t, c, level, distance });
+          // Keep the tile's far mesh until every chunk has a cached mesh.
           let show = level;
           if (!c.meshes[show]) {
             show = -1;
             for (let l = level + 1; l < 4 && show < 0; l++) if (c.meshes[l]) show = l;
             for (let l = level - 1; l >= 0 && show < 0; l--) if (c.meshes[l]) show = l;
-            if (show < 0) { chunkMesh(t, c, 3); show = 3; }
           }
-          if (c.shown !== show) { if (c.shown >= 0 && c.meshes[c.shown]) c.meshes[c.shown].visible = false; c.shown = show; }
-          c.meshes[show].visible = true;
-          // Drop fine levels the camera has left behind.
-          for (let l = 0; l < 3; l++) if (c.meshes[l] && l < level - 1) { c.meshes[l].geometry.dispose(); group.remove(c.meshes[l]); c.meshes[l] = null; }
+          c.next = show;
+          if (show < 0) tileReady = false;
+          // Keep a fine mesh if it is still displayed or is the only fallback.
+          for (let l = 0; l < level - 1; l++) {
+            if (l === show || l === c.shown || !c.meshes[l]) continue;
+            c.meshes[l].geometry.dispose();
+            group.remove(c.meshes[l]);
+            c.meshes[l] = null;
+          }
         }
+        showTile(t, tileReady ? 'chunks' : 'far');
       }
       if (d < loadRange) want.push([d, t]);
       else if (d > releaseRange && (t.state === 'loaded' || t.state === 'loading')) releasePhoto(t);
@@ -221,23 +237,15 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     }
     want.sort((a, c) => a[0] - c[0]);
     for (const [, t] of want) requestPhoto(t);
-    // Build the nearest missing chunks within the time budget.
-    queue.sort((a, c) => a.d - c.d);
-    const start = performance.now();
-    for (const job of queue) {
-      if (performance.now() - start > budgetMs) break;
-      chunkMesh(job.t, job.c, job.level);
-    }
-    return queue.length;
+    queue.sort((a, b) => a.distance - b.distance);
   }
 
-  /** Build the ground detail wanted near a point now. */
-  function prepare(x, z, radius) {
-    for (const t of tiles) {
-      if (dist(t, x, z) > radius) continue;
-      for (const c of t.chunks) if (rectDistance(x, z, c.x0, c.z0, c.x1, c.z1) <= radius) chunkMesh(t, c, levelFor(c, x, z));
+  function build(deadline) {
+    while (nextChunk < queue.length && performance.now() < deadline) {
+      const { t, c, level } = queue[nextChunk++];
+      chunkMesh(t, c, level);
     }
-    update(x, z, 0, 0);
+    return queue.length - nextChunk;
   }
 
   function photosPending(x, z, radius) {
@@ -259,7 +267,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   return {
-    group, tiles, grid, update, prepare, photosPending, dispose, uniforms,
+    group, tiles, grid, update, build, photosPending, dispose, uniforms,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,
     ranges: { near, mid, chunkRange, farRange, loadRange, releaseRange },

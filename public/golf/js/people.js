@@ -21,6 +21,9 @@ const UPPER_ARM = 0.3;
 const THIGH = 0.42;
 
 const W = [1, 1, 1];
+const STITCH = [0.79, 0.79, 0.78];
+const SHOE = [0.34, 0.33, 0.32];
+const SOLE = [0.85, 0.82, 0.75];
 
 function headGeometry() {
   const m = new Mesher();
@@ -44,14 +47,18 @@ function hairGeometry() {
 
 function torsoGeometry() {
   const m = new Mesher();
-  m.loft([[-0.07, 0.165, 0.105], [0.08, 0.17, 0.11], [0.26, 0.155, 0.1], [0.42, 0.19, 0.115, -0.008], [0.52, 0.2, 0.105], [0.585, 0.09, 0.065, 0.01]], 10, W);
+  m.loft([[-0.07, 0.165, 0.105], [0.08, 0.17, 0.11], [0.26, 0.155, 0.1], [0.42, 0.19, 0.115, -0.008], [0.52, 0.2, 0.105], [0.585, 0.09, 0.065, 0.01]], 12, W);
+  // A stitched hem and a raised collar share the shirt's instance colour.
+  m.loft([[-0.07, 0.167, 0.107], [-0.053, 0.169, 0.108]], 12, STITCH, null, false);
+  m.loft([[0.555, 0.145, 0.089, 0.006], [0.582, 0.099, 0.073, 0.009], [0.6, 0.086, 0.063, 0.01]], 12, STITCH, null, false);
   return m.build();
 }
 
 function upperArmGeometry() {
   const m = new Mesher();
   m.geometry(new THREE.SphereGeometry(0.054, 8, 6), W);
-  m.loft([[0.025, 0.056, 0.056], [-0.15, 0.05, 0.052], [-UPPER_ARM - 0.01, 0.043, 0.045]], 8, W);
+  m.loft([[-UPPER_ARM + 0.025, 0.045, 0.047], [-0.15, 0.05, 0.052], [0.025, 0.056, 0.056]], 8, W);
+  m.loft([[-UPPER_ARM + 0.024, 0.047, 0.049], [-UPPER_ARM + 0.043, 0.048, 0.05]], 8, STITCH, null, false);
   return m.build();
 }
 
@@ -73,7 +80,10 @@ function shinGeometry() {
   const m = new Mesher();
   m.geometry(new THREE.SphereGeometry(0.057, 8, 5), W); // knee
   m.loft([[0.01, 0.058, 0.06], [-0.2, 0.05, 0.055], [-0.43, 0.04, 0.042]], 8, W);
-  m.box(0.1, 0.08, 0.26, 0, -0.46, -0.06, [0.25, 0.22, 0.2]);
+  // Bevel the toe and give the shoe a separate sole without another draw call.
+  m.loft([[-0.5, 0.049, 0.121, -0.064], [-0.484, 0.053, 0.125, -0.063]], 10, SOLE);
+  m.loft([[-0.484, 0.052, 0.124, -0.063], [-0.453, 0.052, 0.121, -0.061],
+    [-0.419, 0.041, 0.078, -0.029], [-0.406, 0.035, 0.043]], 10, SHOE);
   return m.build();
 }
 

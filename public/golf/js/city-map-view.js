@@ -164,12 +164,12 @@ export function drawAtlas(a) {
     });
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    g.setLineDash(dashed ? [2, 5] : []);
-    g.strokeStyle = '#29332b';
-    g.lineWidth = dashed ? 4 : 7;
+    g.setLineDash(dashed ? [4, 6] : []);
+    g.strokeStyle = '#202b24';
+    g.lineWidth = dashed ? 5 : 7;
     g.stroke();
-    g.strokeStyle = a.routeColour ?? '#ffcf75';
-    g.lineWidth = dashed ? 2 : 3.4;
+    g.strokeStyle = dashed && path?.access ? '#fff1c7' : (a.routeColour ?? '#ffcf75');
+    g.lineWidth = dashed ? 2.4 : 3.6;
     g.stroke();
     g.setLineDash([]);
   };
@@ -177,8 +177,9 @@ export function drawAtlas(a) {
   if (path?.street?.length) {
     trace(path.street);
     trace([path.route[0], path.street[0]], true);
-    trace([path.street.at(-1), path.route.at(-1)], true);
-  } else if (path?.route) trace(path.route);
+    trace(path.access ?? [path.street.at(-1), path.route.at(-1)], true);
+  } else if (path?.access) trace(path.access, true);
+  else if (path?.route) trace(path.route);
   if (path?.gates) {
     for (const gate of path.gates.slice(1, -1)) {
       const [x, y] = at(gate.pos);
@@ -200,10 +201,11 @@ export function drawAtlas(a) {
   const room = (x, y, rx, ry) =>
     used.every(([px, py, sx, sy]) => Math.abs(x - px) > rx + sx + 3 || Math.abs(y - py) > ry + sy + 3);
   used.push([player[0], player[1], 12, 12]);
-  const savedPoint = Array.isArray(town.waypoint) && town.waypoint !== selected?.id
+  const savedPoint = town.waypoint != null && town.waypoint !== selected?.id
     ? a.place(town.waypoint)
     : null;
-  const places = [selected, savedPoint, ...a.visiblePlaces().filter(place => place !== selected)].filter(Boolean);
+  const places = [selected, savedPoint,
+    ...a.visiblePlaces().filter(place => place !== selected && place !== savedPoint)].filter(Boolean);
   for (const place of places) {
     const [x, y] = at(place.pos);
     if (!visible([x, y])) continue;
@@ -298,7 +300,8 @@ export function drawAtlas(a) {
       g.fill();
     }
   }
-  const bar = [10, 25, 50, 100, 200, 500, 1000].filter((m) => m * s < 95).at(-1) || 10;
+  const bar = [5, 10, 25, 50, 100, 200, 500, 1000, 2000].filter((m) => m * s < 95).at(-1) || 5;
+  const barLabel = bar >= 1000 ? bar / 1000 + ' km' : bar + ' m';
   const left = 16,
     y = h - 19,
     len = bar * s;
@@ -307,9 +310,9 @@ export function drawAtlas(a) {
   g.textBaseline = 'bottom';
   g.lineWidth = 3;
   g.strokeStyle = '#203630';
-  g.strokeText(bar + ' m', left, y - 4);
+  g.strokeText(barLabel, left, y - 4);
   g.fillStyle = '#fff1d3';
-  g.fillText(bar + ' m', left, y - 4);
+  g.fillText(barLabel, left, y - 4);
   g.beginPath();
   g.moveTo(left, y - 3);
   g.lineTo(left, y);

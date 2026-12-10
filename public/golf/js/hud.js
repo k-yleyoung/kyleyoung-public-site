@@ -292,11 +292,13 @@ export class Hud {
 
   showPause({ quality, sound, skipDrive, online }) {
     const toggle = (label, key, on) => h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => this.emit('setting', { key, value: e.target.checked }) }), h('span', { text: label }));
-    const q = h('select', { class: 'field', 'aria-label': 'Graphics quality', onchange: (e) => this.emit('setting', { key: 'quality', value: e.target.value }) },
+    const q = h('select', { class: 'field', 'aria-label': 'Graphics quality', 'aria-describedby': 'golf-quality-hint',
+      onchange: (e) => this.emit('setting', { key: 'quality', value: e.target.value }) },
       ...['low', 'medium', 'high'].map((v) => h('option', { value: v, selected: v === quality, text: `Graphics: ${v}` })));
     this.openOverlay(
       h('p', { class: 'eyebrow', text: 'Paused' }), h('h1', { class: 'title small', text: 'Menu' }),
-      h('div', { class: 'settings' }, toggle('Sound', 'sound', sound), toggle('Skip the drive (jump the cart to my ball)', 'skipDrive', skipDrive), q),
+      h('div', { class: 'settings' }, toggle('Sound', 'sound', sound), toggle('Skip the drive (jump the cart to my ball)', 'skipDrive', skipDrive), q,
+        h('span', { class: 'round-hint', id: 'golf-quality-hint', text: 'Applies the next time the city loads.' })),
       h('div', { class: 'form-row' }, h('button', { class: 'btn primary', type: 'button', text: 'Back to the round', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn ghost', type: 'button', text: online ? 'Leave the room' : 'End the round', onclick: () => this.emit('leave') })));
   }
