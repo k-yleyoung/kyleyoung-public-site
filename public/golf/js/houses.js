@@ -11,6 +11,9 @@ import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCherryExchange } from './cherry-exchange.js';
 import { buildSchoolExterior } from './high-school-campus.js';
+import { buildCherryFirstChristianExterior, isCherryFirstChristian } from './cherry-first-christian.js';
+import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
+import { buildBarnabasHome } from './barnabas-home.js';
 
 // ---------- materials (aMat codes) ----------
 
@@ -1271,8 +1274,10 @@ function fittedPorchDepth(spec) {
  * @returns {{triangles, bounds: [minX, minY, minZ, maxX, maxY, maxZ], style, signs, floor, allowance}}
  */
 export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: fitGiven } = {}) {
-  if (b.campusExterior) style = undefined;
+  const cherryChurch = isCherryFirstChristian(b);
+  if (b.campusExterior || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
+  if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
   const storefront = storefrontFor(b);
   const fr = makeFrame(b);
   const W = new Writer(buf, fr, S.metalPanelWidth);
@@ -1320,6 +1325,13 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
+
+  if (cherryChurch) {
+    return result({ floor, ...buildCherryFirstChristianExterior(W, b, fr, { base, floor, ground, detail, signs, colour: lin, mat: MAT }) });
+  }
+  if (b.frontage === 'barnabas-home') {
+    return result({ floor, ...buildBarnabasHome(W, { base, floor, ground, detail, colour: lin, mat: MAT }) });
+  }
 
   if (b.campusExterior) {
     const geometry = buildSchoolExterior(W, b, { base, floor, ground, detail, signs, colour: lin, mat: MAT });

@@ -4,11 +4,13 @@ import { withButternutPhotoFits, withButternutPhotoSurface, withButternutPhotoTr
 import { withOuterEastPhotoFits } from './outer-east-photo-fits.js';
 import { withCorporateDrivePhotoFits } from './corporate-drive-photo-fits.js';
 import { withOuterRoadsideSurvey, withOuterRoadsideTrees } from './outer-roadside-survey.js';
+import { withHighviewMilwaukee, withHighviewMilwaukeeSurface } from './highview-milwaukee.js';
 
 export const OUTER_EAST = 'outer-east/area.json';
 
 export function mergeOuterEastArea(course, heights, surface, trees, source, elevation, land, newTrees) {
-  const area = withButternutPhotoFits(withOuterRoadsideSurvey(withCorporateDrivePhotoFits(withOuterEastPhotoFits(source))));
+  const streetFit = withHighviewMilwaukee(withOuterEastPhotoFits(source));
+  const area = withButternutPhotoFits(withOuterRoadsideSurvey(withCorporateDrivePhotoFits(streetFit)));
   const { origin, bounds } = course;
   const { seam, minZ, maxZ, maxX } = area;
   const oldHeight = course.height.outer;
@@ -88,7 +90,7 @@ export function mergeOuterEastArea(course, heights, surface, trees, source, elev
   }
 
   const surfaceGrid = { ...oldSurface, w: oldSurface.w + surfaceColumns };
-  const surveyedLand = withButternutPhotoSurface(area, land);
+  const surveyedLand = withHighviewMilwaukeeSurface(area, withButternutPhotoSurface(area, land));
   const nextSurface = new Uint8Array(surfaceGrid.w * surfaceGrid.h);
   nextSurface.fill(SURFACE.OB);
   for (let row = 0; row < surfaceGrid.h; row++) {

@@ -155,12 +155,17 @@ function worldPhotoSampler(world, image) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, W, H);
   const px = ctx.getImageData(0, 0, W, H).data;
+  const scaleX = W / (b.maxX - b.minX), scaleZ = H / (b.maxZ - b.minZ);
+  const rgb = new Uint8Array(3);
   return (x, z) => {
-    const i = Math.floor((x - b.minX) / (b.maxX - b.minX) * W);
-    const j = Math.floor((z - b.minZ) / (b.maxZ - b.minZ) * H);
+    const i = Math.floor((x - b.minX) * scaleX);
+    const j = Math.floor((z - b.minZ) * scaleZ);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
     const k = (j * W + i) * 4;
-    return [px[k], px[k + 1], px[k + 2]];
+    if (!px[k + 3]) return null;
+    // Roof and crown colour consume the sample immediately.
+    rgb[0] = px[k]; rgb[1] = px[k + 1]; rgb[2] = px[k + 2];
+    return rgb;
   };
 }
 

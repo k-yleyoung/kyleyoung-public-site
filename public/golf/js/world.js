@@ -23,6 +23,9 @@ import { withGrandDrivePhotoFits } from './grand-drive-photo-fits.js';
 import { withWiseStreetPhotoFits } from './wise-street-photo-fits.js';
 import { withVineGarageGround, withVineStreetPhotoFits } from './vine-street-photo-fits.js';
 import { withBlackwaterSite } from './blackwater-site.js';
+import { withCherryFirstChristian } from './cherry-first-christian.js';
+import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill-laundry-site.js';
+import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -67,6 +70,9 @@ export class World {
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
     course = withResidentialPhotoFits(applyResidentialStreetSurvey(course));
+    course = withCherryFirstChristian(course);
+    course = withSpringhillLaundry(course);
+    course = withBarnabasWalnut(course);
     course = withVineStreetPhotoFits(course);
     course = withWiseStreetPhotoFits(course, surface);
     course = withFairviewDrivePhotoFits(course);
@@ -82,7 +88,9 @@ export class World {
     this.heights = heights;
     const surveyedGround = (grid, land) => {
       const pavilion = pavilionGround(grid, this.course, land, pointInPolygon);
-      return withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
+      const vine = withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
+      const laundry = withSpringhillLaundryGround(grid, this.course, vine, pointInPolygon);
+      return withBarnabasGround(grid, this.course, laundry, pointInPolygon);
     };
     this.surface = surveyedGround(course.surface, surface);
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;

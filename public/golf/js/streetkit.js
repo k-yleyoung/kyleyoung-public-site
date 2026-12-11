@@ -12,6 +12,8 @@ import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
 import { buildOuterEastLandmark } from './outer-east-street-details.js';
+import { buildHighviewMilwaukeeFixture } from './highview-milwaukee.js';
+import { buildWalnutPorchStar } from './barnabas-walnut.js';
 import { buildCorporateDriveFixture } from './corporate-drive-fixtures.js';
 import { buildFairviewYardFixture } from './fairview-yard-fixtures.js';
 import { buildGrandDriveFrontage } from './grand-drive-photo-fits.js';
@@ -543,6 +545,7 @@ export function planStreets(world, keyOf) {
   for (const { at: [x, z], face, lines } of course.roadGuides ?? []) add({ type: 'route-guide', x, z, face, lines });
   planRailDistrict(world, add);
   for (const detail of course.features?.outerEastLandmarks ?? []) add(detail);
+  for (const fixture of course.features?.highviewMilwaukeeFixtures ?? []) add(fixture);
   for (const fixture of course.features?.corporateDriveFixtures ?? []) add(fixture);
   for (const fixture of course.features?.fairviewYardFixtures ?? []) add(fixture);
   for (const fixture of course.features?.grandDriveFrontage ?? []) add(fixture);
@@ -849,6 +852,10 @@ export function buildStreetItems(buf, world, items) {
         P(length / 2, 3.74), P(-length / 2, 3.74)] });
     } else if (it.type === 'outer-east-landmark') {
       buildOuterEastLandmark(buf, world, it);
+    } else if (it.type === 'highview-milwaukee-fixture') {
+      buildHighviewMilwaukeeFixture(buf, world, it, signs);
+    } else if (it.type === 'walnut-porch-star') {
+      buildWalnutPorchStar(buf, it, MAT);
     } else if (it.type === 'corporate-drive-fixture') {
       buildCorporateDriveFixture(buf, world, it);
     } else if (it.type === 'fairview-yard-fixture') {
