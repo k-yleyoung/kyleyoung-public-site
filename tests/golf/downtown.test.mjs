@@ -133,7 +133,7 @@ test('downtown extends continuous terrain and streets while preserving the exist
 
 test('surveyed public venues have clear entrances and reachable public rooms', () => {
   for (const [name, fixtures] of [
-    ['Livingston County Library', ['library stacks', 'microfilm reader']],
+    ['Livingston County Library', ['book shelving', 'curved circulation desk', 'computer carrels']],
     ['Cultural Corner Art Guild & Gallery', ['gallery print wall', 'art worktable']],
     ['Home of Sliced Bread Welcome Center', ['bread-slicer-exhibit', 'guide-rack', 'meeting table']],
     ['Murray’s Buffet & Grill', ['steam-table', 'pie-counter', 'dining-set']],
