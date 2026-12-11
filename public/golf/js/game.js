@@ -616,6 +616,7 @@ export class Game {
     if (p === this.me) {
       this.highView = false;
       this.meter = createMeter();
+      this.updateShotReadout(p, lie);
       this.hud.setMode('address');
       this.guide.setVisible(true);
       if (putting) this.slopes.show(ball, this.hole.pin); else this.slopes.hide();
@@ -671,6 +672,14 @@ export class Game {
   puttScale(p) {
     const d = this.pinDistance(p);
     return THREE.MathUtils.clamp(Math.max(d * 1.6, d + 3), 4, 48);
+  }
+
+  updateShotReadout(p, lie, chips = []) {
+    const club = CLUBS[p.club];
+    const carry = club.id === 'PT'
+      ? `full bar ${Math.round(this.puttScale(p) * 3.281)} ft`
+      : `carry ${yards(fullCarry(club.id, lie))} yd`;
+    this.hud.setShot({ club: club.name, carry, chips });
   }
 
   launchOf(p, power, accuracy, rng) {
@@ -747,7 +756,7 @@ export class Game {
     if (shortGame && !putting && sim.carry) {
       chips.push(`Carry ${yards(carried)} yd · roll ${yards(Math.hypot(end[0] - carry[0], end[1] - carry[1]))} yd`);
     }
-    this.hud.setShot({ club: club.name, carry: putting ? `full bar ${Math.round(this.puttScale(p) * 3.281)} ft` : `carry ${yards(fullCarry(club.id, lie))} yd`, chips: chips.filter(Boolean) });
+    this.updateShotReadout(p, lie, chips.filter(Boolean));
     this.aimEnd = end;
     this.carried = carried;
   }

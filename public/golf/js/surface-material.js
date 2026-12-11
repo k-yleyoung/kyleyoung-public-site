@@ -85,7 +85,7 @@ export function golfSurfaceData(world, bounds, { holeCuts = false } = {}) {
       const offset = (row * width + column) * 4;
       // Low red bits carry the cut direction and high bits carry fairway coverage.
       // The green, sand and native rough channels retain their full precision.
-      const cut = cuts?.regions[cutRow + cutColumns[column]] ?? 0;
+      const cut = cuts ? cuts.regions[cutRow + cutColumns[column]] ?? 0 : 0;
       switch (world.surface[source + column]) {
         case SURFACE.FAIRWAY: data[offset] = cuts ? FAIRWAY_MASK | cut : 255; break;
         case SURFACE.GREEN: data[offset] = cut; data[offset + 1] = 255; break;
@@ -113,9 +113,6 @@ vec3 shortTurf(vec3 base, float large, float clump, float grain, float bands, fl
   vec3 cut = mix(warm, cool, clamp(0.48 + 0.39 * bands + 0.17 * sheen, 0.0, 1.0));
   return base * cut * (0.96 + 0.085 * large + 0.24 * clump + grain + 0.077 * bands);
 }
-#ifdef BUNKER_GRAIN
-uniform sampler2D tBunkerGrain;
-#endif
 vec3 groomedBunker(vec3 base, vec2 p, vec2 along, float coverage, vec3 normal, vec2 dx, vec2 dy,
                     float footprint, float broad, float wetness, vec3 sun) {
   vec2 across = along.yx * vec2(-1.0, 1.0);
@@ -129,12 +126,9 @@ vec3 groomedBunker(vec3 base, vec2 p, vec2 along, float coverage, vec3 normal, v
   float groove = tooth * (0.57 + 0.43 * abs(tooth)) * (1.0 - smoothstep(0.010, 0.043, footprint));
   float passes = sin(rake.y * 4.6 + curve * 0.12) * (1.0 - smoothstep(0.10, 0.32, footprint));
   float particles = 0.0;
-  #ifdef BUNKER_GRAIN
-  float nearGrain = 1.0 - smoothstep(0.016, 0.16, footprint);
-  if (nearGrain > 0.0) {
-    vec3 grain = textureGrad(tBunkerGrain, p * 1.58, dx * 1.58, dy * 1.58).rgb - 0.5;
-    particles = nearGrain * (0.69 * grain.r + 0.29 * dot(grain.gb, sun.xz));
-  }
+  #ifdef GROUND_MATERIALS
+  vec3 grain = sandGrain(p, dx, dy);
+  particles = 0.69 * grain.r + 0.29 * dot(grain.gb, sun.xz);
   #else
   particles = 0.12 * (vnoise(p * 23.0) - 0.5) * (1.0 - smoothstep(0.01, 0.044, footprint));
   #endif

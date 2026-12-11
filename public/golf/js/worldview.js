@@ -184,10 +184,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const finishFile = world.course.groundFinish;
   const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile).catch(() => null) : null;
   const materialUrl = new URL('./materials/', import.meta.url).href;
-  const lawnPromise = loadTexture(materialUrl, 'turf-detail.webp').catch(() => null);
+  const lawnPromise = loadTexture(materialUrl, 'terrain-detail.webp').catch(() => null);
   const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
-  const bunkerPromise = world.course.features?.bunker?.length
-    ? loadTexture(materialUrl, 'bunker-detail.webp').catch(() => null) : null;
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
@@ -195,11 +193,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const scenicSize = Math.min(q.aerialSize ?? 4096, renderer?.capabilities?.maxTextureSize ?? 4096);
   const scenicPromise = loadScenicAtlas(dataUrl, world.course, scenicSize);
   let done = 0;
-  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf, bunker] = await Promise.all([
+  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = await Promise.all([
     Promise.all(files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
     coverPromise,
     scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise,
-    golfPromise, bunkerPromise,
+    golfPromise,
   ]);
   let golf = legacyGolf;
   if (golfData) {
@@ -222,8 +220,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   tex.aerial.anisotropy = Math.min(8, anisotropy);
   tex.pavementGrain = paving ?? makePavementGrain(anisotropy);
   tex.lawn = lawn;
-  tex.bunkerGrain = bunker;
-  for (const texture of [tex.pavementGrain, lawn, bunker]) {
+  for (const texture of [tex.pavementGrain, lawn]) {
     if (!texture) continue;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(8, anisotropy);

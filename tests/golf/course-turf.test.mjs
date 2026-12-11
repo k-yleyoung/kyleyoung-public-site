@@ -50,3 +50,28 @@ test('native coverage is restricted to surveyed rough and leaves other course an
   assert.ok(inside > 150 && outside > 150);
   assert.equal(golfSurfaceData({ course: {} }, null), null, 'older maps can use their existing material asset');
 });
+
+test('Green Hills packs distinct mowing directions into the existing mask without changing surface lies', () => {
+  const next = golfSurfaceData(world, bounds, { holeCuts: true });
+  assert.equal(next.data.byteLength, data.byteLength);
+  assert.equal(next.mowing.length, 18);
+  assert(next.mowing.every(([x, z]) => Math.abs(Math.hypot(x, z) - 1) < 1e-6));
+  const course = world.course.golfCourses.find(c => c.id === GREEN_HILLS_COURSE);
+  const nearbyCuts = new Set();
+  for (const hole of course.holes) {
+    const [x, z] = hole.pins[0];
+    const column = Math.floor((x - bounds.minX) * width / (bounds.maxX - bounds.minX));
+    const row = Math.floor((z - bounds.minZ) * height / (bounds.maxZ - bounds.minZ));
+    const i = (row * width + column) * 4;
+    assert.equal(next.data[i + 1], 255);
+    assert(next.data[i] >= 1 && next.data[i] <= next.mowing.length);
+    nearbyCuts.add(next.data[i]);
+  }
+  assert(nearbyCuts.size >= 14);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] !== ((next.data[i] & 224) ? 255 : 0)
+      || data[i + 1] !== next.data[i + 1] || data[i + 2] !== next.data[i + 2] || data[i + 3] !== next.data[i + 3]) {
+      assert.fail(`Changed a playing-surface mask at byte ${i}`);
+    }
+  }
+});

@@ -129,8 +129,8 @@ ${NOISE_GLSL}
 ${SCENIC_GLSL}
 ${PAVING_GLSL}
 ${WET_PAVEMENT_GLSL}
-${GOLF_TURF_GLSL}
 ${LAWN_GLSL}
+${GOLF_TURF_GLSL}
 ${SCENIC_SURFACE_GLSL}
 ${CANOPY_SHADOW_GLSL}
 ${ATMOSPHERE_GLSL}
@@ -357,7 +357,7 @@ void main() {
     float cut = grassBands(p, greenDirection, footprint, 0.49);
     float closeTurf = smoothstep(0.025, 0.23, mowing.g);
     float putting = smoothstep(0.61, 0.98, mowing.g);
-    vec3 linksFair = shortTurf(cFairway * vec3(1.02, 1.03, 0.94), nLarge, speckle, 0.45 * grain + 0.41 * blades, 1.38 * roll, 0.0);
+    vec3 linksFair = shortTurf(cFairway * vec3(1.02, 1.03, 0.94), nLarge, speckle, 0.45 * grain + 0.41 * blades, 1.08 * roll, 0.0);
     vec3 linksClose = mix(cTee, cGreen, putting);
     #ifdef GOLF_SURVEY
     linksClose = mix(cFringe, linksClose, smoothstep(0.29, 0.53, mowing.g));
@@ -506,7 +506,6 @@ export function groundUniforms(world, tex, normals) {
     tParkingEdges: { value: tex.edgeMap ?? null },
     tCover: { value: tex.cover ?? null }, tLawn: { value: tex.lawn ?? null },
     tGrain: { value: tex.pavementGrain ?? null }, tFinish: { value: tex.finish ?? null },
-    tBunkerGrain: { value: tex.bunkerGrain ?? null },
     tGolfMaterials: { value: tex.golf?.mask ?? null },
     uGolfMowing: { value: (tex.golf?.mowing ?? []).map(([x, z]) => new THREE.Vector2(x, z)) },
     uGolfSurvey: { value: !!tex.golf?.survey },
@@ -529,7 +528,7 @@ export function groundUniforms(world, tex, normals) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, scenicBlend = true, bunkerGrain = false } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, scenicBlend = true } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
@@ -546,7 +545,6 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
   if (defines.GOLF_MATERIALS && uniforms.uGolfSurvey?.value) defines.GOLF_SURVEY = 1;
   if (defines.GOLF_MATERIALS && uniforms.uGolfMowing?.value.length) defines.GOLF_MOWING = uniforms.uGolfMowing.value.length;
-  if (bunkerGrain && uniforms.tBunkerGrain?.value) defines.BUNKER_GRAIN = 1;
   if (scenicBlend && uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
   if (basinCutout) {
     const { minX, minZ, maxX, maxZ, texture } = basinCutout;

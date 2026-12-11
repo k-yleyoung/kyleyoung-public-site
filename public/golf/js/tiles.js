@@ -88,10 +88,6 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const group = new THREE.Group();
   group.name = 'ground';
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
-  const bunkers = (course.features?.bunker ?? []).map(ring => {
-    const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
-    return [Math.min(...xs) - 2, Math.min(...zs) - 2, Math.max(...xs) + 2, Math.max(...zs) + 2];
-  });
 
   const tiles = [];
   function addTile(col, row, x0, z0, x1, z1, photoX, path) {
@@ -106,9 +102,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     // Interior tiles cannot sample the scenic blend, so leave that sampler available for local detail.
     const scenicBlend = x0 < bounds.minX + SCENIC_EDGE_WIDTH || x1 > bounds.maxX - SCENIC_EDGE_WIDTH
       || z0 < bounds.minZ + SCENIC_EDGE_WIDTH || z1 > bounds.maxZ - SCENIC_EDGE_WIDTH;
-    const bunkerGrain = bunkers.some(([a, b, c, d]) => x1 > a && z1 > b && x0 < c && z0 < d);
     const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null,
-      parkingEdges, golfMaterials: !!golfMaterials, scenicBlend, bunkerGrain });
+      parkingEdges, golfMaterials: !!golfMaterials, scenicBlend });
     material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;
