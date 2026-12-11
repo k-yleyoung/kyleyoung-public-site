@@ -9,6 +9,8 @@ import { GRAND_RIVER_GALLERIES, isGrandRiverMuseum } from './museum-campus.js';
 import { BOWLING_DECK_LENGTH, FAST_LANE, PARK_CENTER, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
 import { DALE_INTERIOR, daleLayout, stairFloor, stairRails } from './dale-interior.js';
 import { isMainLibrary, mainLibraryLayout } from './main-library-interior.js';
+import { isMurrays, murraysLayout } from './murrays-interior.js';
+import { isSlicedBreadWelcomeCenter, slicedBreadLayout } from './sliced-bread-interior.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -1044,6 +1046,8 @@ export function layoutFor(building, seed, floor = 0) {
   if (building.fit?.interiorProfile === DALE_INTERIOR) return daleLayout(building, floor);
   const f = orientedBox(building.poly);
   if (isMainLibrary(building, f)) return mainLibraryLayout(building, f, floor);
+  if (isMurrays(building, f)) return murraysLayout(building, f);
+  if (isSlicedBreadWelcomeCenter(building, f)) return slicedBreadLayout(building, f);
   if (building.id === YOUTH_LIBRARY_ID && building.venue === YOUTH_LIBRARY && validDoor(building.door)
     && f.D >= 29 && f.L >= 32) return youthLibraryLayout(building, f, INTERIOR.entryInset);
   const kind = interiorKind(building);
