@@ -49,6 +49,13 @@ FEMA / Oak Ridge National Laboratory USA Structures footprints (CC BY 4.0)
 were checked against aerial imagery and converted to playable building outlines.
 https://gis-fema.hub.arcgis.com/pages/usa-structures
 
+The southwest extension covers the west side between West Calhoun Street and
+the south end of Garr Field Avenue. Registered USDA NAIP supplied the new
+photo tiles. Missouri MSDIS orthophotography and Overture street and building
+geometry supported the drive and verge measurements. USGS 3DEP 2020 points
+supplied roof and tree heights. FEMA/ORNL USA Structures record 51782882
+supplied the Clay Street footprint.
+
 Missouri Department of Transportation public traffic counts and intersection
 inventory were spatially matched to the game streets.
 https://www.modot.org/traffic-volume-maps

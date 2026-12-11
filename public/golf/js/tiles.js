@@ -99,7 +99,11 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       x1 > x && x0 < x + width && z1 > z && z0 < z + depth);
     const golf = course.golfMaterials;
     const golfMaterials = golf && x1 > golf.minX && x0 < golf.maxX && z1 > golf.minZ && z0 < golf.maxZ;
-    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials });
+    const mownLawns = (course.mownLawns ?? []).filter(({ bounds: [left, top, right, bottom] }) =>
+      x1 > left && x0 < right && z1 > top && z0 < bottom);
+    const material = groundMaterial(uniforms, {
+      outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
+    });
     material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;

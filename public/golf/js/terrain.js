@@ -100,6 +100,10 @@ uniform vec4 uMowing[COURSE_CUTS];
 uniform sampler2D tParkingEdges;
 uniform vec4 uParkingBounds[PARKING_EDGES], uParkingUV[PARKING_EDGES];
 #endif
+#ifdef MOWN_LAWNS
+uniform vec4 uLawnBounds[MOWN_LAWNS];
+uniform float uLawnSpacing[MOWN_LAWNS];
+#endif
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
 uniform vec3 cRough, cFairway, cGreen, cFringe, cTee, cSand, cPath, cMud;
 uniform vec3 cGrass, cDryGrass, cLitter, cWoodland;
@@ -332,6 +336,21 @@ void main() {
     drawn = max(drawn, max(max(mowing.r, mowing.g), mowing.b) * 0.5);
   }
 #endif
+#ifdef MOWN_LAWNS
+  for (int i = 0; i < MOWN_LAWNS; i++) {
+    vec2 margin = min(p - uLawnBounds[i].xy, uLawnBounds[i].zw - p);
+    if (min(margin.x, margin.y) > 0.0) {
+      float edgeBlend = smoothstep(0.0, 0.9, p.x - uLawnBounds[i].x)
+        * smoothstep(0.0, 7.0, uLawnBounds[i].z - p.x) * smoothstep(0.0, 5.0, margin.y);
+      float passes = sin((p.y + p.x * 0.035) * 3.141593 / uLawnSpacing[i]);
+      passes *= 1.0 - smoothstep(0.40, 1.55, footprint);
+      vec3 mown = vec3(0.177, 0.268, 0.066)
+        * (0.91 + 0.14 * nLarge + 0.085 * passes + 0.43 * grain + 0.32 * speckle + 0.29 * blades);
+      col = mix(col, mown, edgeBlend * mix(0.58, 0.91, nearGround));
+      drawn = max(drawn, edgeBlend * 0.68);
+    }
+  }
+#endif
   vec4 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw);
   vec3 N = nOut.xyz;
 #ifndef OUTER
@@ -463,7 +482,7 @@ export function groundUniforms(world, tex, normals) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [] } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
@@ -478,6 +497,11 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
   }
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
+  if (mownLawns.length) {
+    defines.MOWN_LAWNS = mownLawns.length;
+    u.uLawnBounds = { value: mownLawns.map(lawn => new THREE.Vector4(...lawn.bounds)) };
+    u.uLawnSpacing = { value: mownLawns.map(lawn => lawn.spacing) };
+  }
   if (uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
   if (basinCutout) {
     const { minX, minZ, maxX, maxZ, texture } = basinCutout;

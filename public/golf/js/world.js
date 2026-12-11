@@ -9,6 +9,9 @@ import { withLocalVenues } from './chillicothe-buildings.js';
 import { mergeEastArea } from './east-area.js';
 import { mergeWestArea } from './west-area.js';
 import { mergeNorthArea } from './north-area.js';
+import { applyResidentialStreetSurvey } from './residential-street-survey.js';
+import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
+import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -46,6 +49,7 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
+    course = withResidentialPhotoFits(applyResidentialStreetSurvey(course));
     this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
     for (const building of this.course.buildings ?? []) {
       if (building.fit?.partsFromRoof === true) {
@@ -56,7 +60,7 @@ export class World {
     this.heights = heights;
     this.surface = pavilionGround(course.surface, this.course, surface, pointInPolygon);
     this.surfaceInner = surfaceInner && course.surfaceInner ? pavilionGround(course.surfaceInner, this.course, surfaceInner, pointInPolygon) : null;
-    const vegetation = civicTreeRecords(course, trees);
+    const vegetation = applyResidentialPhotoTrees(course, civicTreeRecords(course, trees));
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
@@ -458,7 +462,9 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     if (!areas[index]) continue;
     if (merge === mergeNorthArea && !(data.course.eastAtlas && data.course.westernAtlas)) continue;
     try {
-      data = merge(data.course, data.heights, data.surface, data.trees, ...areas[index]);
+      const [area, ...rasters] = areas[index];
+      const survey = merge === mergeSouthArea ? withWoodrowShed(area) : area;
+      data = merge(data.course, data.heights, data.surface, data.trees, survey, ...rasters);
     } catch (err) {
       throw new WorldLoadError(manifest, err);
     }

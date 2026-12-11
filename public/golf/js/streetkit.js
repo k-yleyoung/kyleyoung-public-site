@@ -218,25 +218,29 @@ function planSidewalks(world, road, mode, add, surveyed = []) {
   }
 }
 
+function planCurbReturn({ path, side, roll = false, gutter = 0, taper = false }, add) {
+  const normals = path.map((_, i) => {
+    const a = path[Math.max(0, i - 1)];
+    const b = path[Math.min(path.length - 1, i + 1)];
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [(a[1] - b[1]) / span, (b[0] - a[0]) / span];
+  });
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    const profile = taper ? [1 - (i - 1) / (path.length - 1), 1 - i / (path.length - 1)] : [1, 1];
+    add({ type: 'kerb-return', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2,
+      a, b, half: 0, sides: [side], roll, gutter, normals: normals.slice(i - 1, i + 1), taper: profile });
+  }
+}
+
 function planSurveyedCurbs(course, add) {
+  for (const curb of course.surveyedCurbReturns ?? []) planCurbReturn(curb, add);
   if (!hasChillicotheCivicMap(course)) return [];
   const { inlet, returns } = CIVIC_MAP.lowerFairFrontage;
   const { x, z, width } = inlet;
   add({ type: 'storm-inlet', ...inlet });
-
-  for (const { path, side } of returns) {
-    const normals = path.map((_, i) => {
-      const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
-      const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      return [(a[1] - b[1]) / span, (b[0] - a[0]) / span];
-    });
-    const taper = i => 1 - i / (path.length - 1);
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1], b = path[i];
-      add({ type: 'kerb-return', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, half: 0, sides: [side],
-        roll: true, normals: normals.slice(i - 1, i + 1), taper: [taper(i - 1), taper(i)] });
-    }
-  }
+  for (const curb of returns) planCurbReturn({ ...curb, roll: true, taper: true }, add);
   return [{ x, z, radius: width / 2, dx: -1, dz: 0 }];
 }
 
@@ -257,6 +261,21 @@ function planSurveyedSidewalks(world, paths, add) {
       if (!sidewalkFits(world, corners)) continue;
       add({ type: 'sidewalk', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, length, width, corners });
     }
+  }
+}
+
+function planUtilityRun(world, points, add) {
+  let previous = null;
+  for (const [i, [x, z]] of points.entries()) {
+    const ground = world.surfaceAt(x, z);
+    if (ground === SURFACE.ROAD || ground === SURFACE.WATER || world.buildingAt(x, z)) {
+      previous = null;
+      continue;
+    }
+    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous };
+    add(pole);
+    previous = pole;
   }
 }
 
@@ -297,6 +316,7 @@ export function planStreets(world, keyOf) {
     }
   }
   planSurveyedPavement(course, add);
+  for (const prop of course.surveyedStreetProps ?? []) add(prop);
   planLibraryLandmark(course, add);
   planSimpsonPark(course, add);
   const signalSet = new Set(course.signals ?? []);
@@ -356,7 +376,7 @@ export function planStreets(world, keyOf) {
         if (length < 0.05) continue;
         const tx = (bx - ax) / length;
         const tz = (bz - az) / length;
-        const sides = [-1, 1].filter(side => {
+        const sides = (part.kerbSides ?? [-1, 1]).filter(side => {
           const sx = x - tz * (half + 0.25) * side;
           const sz = z + tx * (half + 0.25) * side;
           const hit = nearestService(sx, sz, 5);
@@ -373,13 +393,14 @@ export function planStreets(world, keyOf) {
           return !leavesThisSide;
         });
         if (!sides.length) continue;
+        const profile = { type: 'kerb', half, roll: kerb === 'roll', gutter: part.gutter };
         if (!mouths) {
-          add({ type: 'kerb', x, z, a: [ax, az], b: [bx, bz], half, sides, roll: kerb === 'roll' });
+          add({ ...profile, x, z, a: [ax, az], b: [bx, bz], sides });
           continue;
         }
         for (const side of sides) {
           for (const [a, b] of curbRuns([ax, az], [bx, bz], half * side, mouths)) {
-            add({ type: 'kerb', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, half, sides: [side], roll: kerb === 'roll' });
+            add({ ...profile, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b, sides: [side] });
           }
         }
       }
@@ -393,7 +414,9 @@ export function planStreets(world, keyOf) {
     } else {
       planSidewalks(world, r, d.sidewalk, add, surveyedWalks.get(r.id));
     }
-    if (d.poles || d.lights) {
+    if (r.utilityPoles) planUtilityRun(world, r.utilityPoles, add);
+    const placePoles = d.poles && !r.utilityPoles;
+    if (placePoles || d.lights) {
       const pts = resample(r.pts, 1);
       let along = 0;
       let next = 20;
@@ -407,7 +430,7 @@ export function planStreets(world, keyOf) {
         const nx = -(bz - az) / l;
         const nz = (bx - ax) / l;
         const heading = Math.atan2(bx - ax, -(bz - az));
-        if (d.poles && along >= next) {
+        if (placePoles && along >= next) {
           next += 42;
           const off = half + 3.5;
           const x = bx + nx * off;
@@ -558,6 +581,101 @@ function disc(buf, x, y, z, r, n, col, heading = 0, facing = 'up', mat = MAT.PLA
     }
   }
   buf.face(pts, col, mat);
+}
+
+function buildUtilityPole(buf, ground, pole) {
+  const { x, z, heading, prev } = pole;
+  const y = ground(x, z);
+  const shaft = (i, height, radius) => {
+    const angle = (i / 8) * 2 * Math.PI;
+    return [x + radius * Math.cos(angle), y + height, z + radius * Math.sin(angle)];
+  };
+  for (let i = 0; i < 8; i++) {
+    buf.face([shaft(i + 1, -0.15, 0.145), shaft(i, -0.15, 0.145), shaft(i, 10.3, 0.085),
+      shaft(i + 1, 10.3, 0.085)], C.wood, MAT.WOOD, [[0, 0], [0.13, 0], [0.13, 10.45], [0, 10.45]]);
+  }
+  disc(buf, x, y + 10.3, z, 0.085, 8, C.wood, 0, 'up', MAT.WOOD);
+  box(buf, x, y + 9.15, z, 2.2, 0.14, 0.15, heading, C.wood, MAT.WOOD);
+
+  const attachments = [[-0.94, 9.41], [0.94, 9.41], [0, 7.25]];
+  const attachment = (p, [across, above]) => [
+    p.x + Math.cos(p.heading) * across, ground(p.x, p.z) + above, p.z + Math.sin(p.heading) * across,
+  ];
+  for (const [across, above] of attachments.slice(0, 2)) {
+    const [ax, ay, az] = attachment(pole, [across, above]);
+    box(buf, ax, ay - 0.12, az, 0.1, 0.14, 0.1, heading, C.metal, MAT.METAL);
+  }
+  if (!prev) return;
+  const span = Math.hypot(x - prev.x, z - prev.z);
+  if (span > 70) return;
+  const sag = span * 0.018;
+  const segments = Math.ceil(span / 5);
+  for (const spec of attachments) {
+    const a = attachment(prev, spec);
+    const b = attachment(pole, spec);
+    const diameter = spec[0] === 0 ? 0.032 : 0.022;
+    const point = t => [
+      a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t,
+    ];
+    for (let i = 0; i < segments; i++) {
+      const p = point(i / segments);
+      const q = point((i + 1) / segments);
+      buf.face([p, q, [q[0], q[1] - diameter, q[2]], [p[0], p[1] - diameter, p[2]]], C.wire, MAT.PLAIN);
+    }
+  }
+}
+
+function buildFireHydrant(buf, ground, { x, z, heading }) {
+  const y = ground(x, z);
+  const red = lin('#a72f28');
+  const profile = [[0.17, 0.01], [0.17, 0.09], [0.112, 0.13], [0.112, 0.48], [0.152, 0.5],
+    [0.152, 0.55], [0.121, 0.57], [0.086, 0.65], [0.045, 0.66]];
+  const ring = ([radius, height], i) => {
+    const angle = i * Math.PI / 5;
+    return [x + radius * Math.cos(angle), y + height, z + radius * Math.sin(angle)];
+  };
+  for (let row = 1; row < profile.length; row++) {
+    for (let i = 0; i < 10; i++) {
+      buf.face([ring(profile[row - 1], i + 1), ring(profile[row - 1], i),
+        ring(profile[row], i), ring(profile[row], i + 1)], red, MAT.METAL);
+    }
+  }
+  disc(buf, x, y + 0.66, z, 0.045, 10, red, 0, 'up', MAT.METAL);
+  for (const side of [-1, 1]) {
+    const cx = x + side * 0.13 * Math.cos(heading);
+    const cz = z + side * 0.13 * Math.sin(heading);
+    box(buf, cx, y + 0.29, cz, 0.09, 0.124, 0.13, heading, red, MAT.METAL);
+  }
+}
+
+function buildSchoolCrossingSign(buf, ground, { x, z, heading }) {
+  const y = ground(x, z);
+  const face = (u, v, offset) => [
+    x + u * Math.cos(heading) + offset * Math.sin(heading),
+    y + v,
+    z + u * Math.sin(heading) - offset * Math.cos(heading),
+  ];
+  const badge = [[-0.29, 1.53], [0.29, 1.53], [0.29, 1.83], [0, 2.06], [-0.29, 1.83]];
+  const inset = badge.map(([u, v]) => [u * 0.91, 1.76 + (v - 1.76) * 0.9]);
+  box(buf, x, y - 0.1, z, 0.055, 2.07, 0.045, heading, C.post, MAT.METAL);
+  buf.face(badge.map(([u, v]) => face(u, v, -0.025)).reverse(), C.metal, MAT.METAL);
+  buf.face(badge.map(([u, v]) => face(u, v, 0.027)), C.black, MAT.PLAIN);
+  buf.face(inset.map(([u, v]) => face(u, v, 0.03)), lin('#e4d567'), MAT.PLAIN);
+  const person = [[-0.092, -0.120], [-0.050, -0.028], [-0.072, 0.013], [-0.051, 0.068],
+    [0.036, 0.068], [0.093, -0.015], [0.067, -0.036], [0.027, 0.008], [0.012, -0.046],
+    [0.076, -0.108], [0.053, -0.132], [-0.024, -0.068], [-0.056, -0.132]];
+  for (const [u, v, scale] of [[-0.081, 1.735, 1], [0.101, 1.709, 0.8]]) {
+    const silhouette = person.map(([dx, dy]) => [u + dx * scale, v + dy * scale]);
+    const triangles = THREE.ShapeUtils.triangulateShape(silhouette.map(p => new THREE.Vector2(...p)), []);
+    for (const tri of triangles) {
+      buf.face(tri.map(i => face(...silhouette[i], 0.033)), C.black, MAT.PLAIN);
+    }
+    const head = Array.from({ length: 8 }, (_, i) => {
+      const angle = i * Math.PI / 4;
+      return face(u + 0.031 * scale * Math.cos(angle), v + scale * (0.111 + 0.032 * Math.sin(angle)), 0.033);
+    });
+    buf.face(head, C.black, MAT.PLAIN);
+  }
 }
 
 function buildStormInlet(buf, heightAt, { x, z, width, depth }) {
@@ -760,6 +878,13 @@ export function buildStreetItems(buf, world, items) {
         const ya = h(a0x, a0z) + 0.06;
         const yb = h(b0x, b0z) + 0.06;
         const lift = it.roll ? 0.1 : 0.15;
+        if (it.gutter > 0) {
+          const a2 = p(ax, az, normalA, (it.half - it.gutter) * side);
+          const b2 = p(bx, bz, normalB, (it.half - it.gutter) * side);
+          pavementFaces([[a2, [a0x, a0z]], [b2, [b0x, b0z]]], h, 0.085, quad => {
+            buf.face(quad, C.kerb, MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
+          });
+        }
         if (it.roll) {
           const face = [[a0x, ya, a0z], [b0x, yb, b0z], [b1x, yb + lift * taperB, b1z], [a1x, ya + lift * taperA, a1z]];
           const uv = [[0, 0], [l, 0], [l, 0.4], [0, 0.4]];
@@ -781,38 +906,7 @@ export function buildStreetItems(buf, world, items) {
       box(buf, it.x, y - 0.1, it.z, 0.09, 1.12, 0.09, it.heading, C.wood, MAT.WOOD, { top: false });
       box(buf, it.x, y + 1.02, it.z, 0.24, 0.24, 0.52, it.heading, C.mailbox, MAT.METAL);
     } else if (it.type === 'pole') {
-      const y = h(it.x, it.z);
-      box(buf, it.x, y - 0.3, it.z, 0.28, 10.8, 0.28, it.heading, C.wood, MAT.WOOD, { top: true });
-      box(buf, it.x, y + 9.2, it.z, 2.4, 0.12, 0.12, it.heading + Math.PI / 2, C.wood, MAT.WOOD);
-      if (it.prev) {
-        const ends = (p, yy) => [-1.1, 0, 1.1].map((o) => {
-          const rx = Math.sin(p.heading);
-          const rz = -Math.cos(p.heading);
-          // Cross-arm runs across the road direction.
-          const ax = -rz;
-          const az = rx;
-          return [p.x + ax * o, (o === 0 ? yy + 1.4 : yy + 9.35), p.z + az * o];
-        });
-        const ya = h(it.prev.x, it.prev.z);
-        const A = ends(it.prev, ya);
-        const B = ends(it, y);
-        for (let k = 0; k < 3; k++) {
-          const a = A[k];
-          const b = B[k];
-          const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
-          if (span > 70) continue;
-          const sag = 0.012 * span * span / 8;
-          const n = 6;
-          for (let s = 0; s < n; s++) {
-            const t0 = s / n;
-            const t1 = (s + 1) / n;
-            const pt = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t];
-            const p0 = pt(t0);
-            const p1 = pt(t1);
-            buf.face([p0, p1, [p1[0], p1[1] - 0.035, p1[2]], [p0[0], p0[1] - 0.035, p0[2]]], C.wire, MAT.PLAIN);
-          }
-        }
-      }
+      buildUtilityPole(buf, h, it);
     } else if (it.type === 'light') {
       const y = h(it.x, it.z);
       box(buf, it.x, y - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
@@ -820,6 +914,10 @@ export function buildStreetItems(buf, world, items) {
       const fz = -Math.cos(it.heading);
       box(buf, it.x + fx * 1.0, y + 7.85, it.z + fz * 1.0, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
       box(buf, it.x + fx * 2.0, y + 7.65, it.z + fz * 2.0, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
+    } else if (it.type === 'hydrant') {
+      buildFireHydrant(buf, h, it);
+    } else if (it.type === 'school-crossing-sign') {
+      buildSchoolCrossingSign(buf, h, it);
     } else if (it.type === 'stop') {
       const y = h(it.x, it.z);
       box(buf, it.x, y - 0.2, it.z, 0.06, 2.45, 0.06, it.heading, C.post, MAT.METAL, { top: false });

@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import './three-register.mjs';
+import { CityNavigation } from '../../public/golf/js/city-navigation.js';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
+import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
+import { NORTH_CHILLICOTHE } from '../../public/golf/js/north-area.js';
+import { applyResidentialStreetSurvey } from '../../public/golf/js/residential-street-survey.js';
+import { buildRoads } from '../../public/golf/js/roads.js';
+import { DOWNTOWN } from '../../public/golf/js/south-area.js';
+import { buildStreetItems, planStreets } from '../../public/golf/js/streetkit.js';
+import { WEST_CHILLICOTHE } from '../../public/golf/js/west-area.js';
+import { loadWorld } from '../../public/golf/js/world.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const fromMap = async url => new Response(await readFile(new URL(url)));
+const manifest = async file => (await fromMap(new URL(file, data))).json();
+const [world, core, downtown] = await Promise.all([
+  loadWorld(data.href, null, fromMap, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE),
+  manifest('course.json'),
+  manifest(DOWNTOWN),
+]);
+const streetItems = planStreets(world, () => 'city').get('city');
+const coordinate = ([x, z]) => `${x},${z}`;
+const junction = [-763, 1971.3];
+const transition = [-791.8, 1971.2];
+
+test('surveyed utility runs keep the measured poles and carry elevated wires between them', () => {
+  const poles = new Map(streetItems.filter(item => item.type === 'pole').map(item => [coordinate([item.x, item.z]), item]));
+  const runs = world.course.roads.filter(road => road.utilityPoles?.length);
+  assert.ok(runs.some(road => road.name === 'Jackson Street'));
+  assert.ok(runs.some(road => road.name === 'Borden Street'));
+  let spans = 0;
+  for (const road of runs) {
+    let previous = null;
+    for (const position of road.utilityPoles) {
+      const label = `${road.name} at ${coordinate(position)}`;
+      const pole = poles.get(coordinate(position));
+      assert.ok(pole, label);
+      assert.equal(pole.prev, previous, label);
+      if (previous && Math.hypot(pole.x - previous.x, pole.z - previous.z) <= 70) {
+        const buffer = new GeoBuffer();
+        buildStreetItems(buffer, world, [pole]);
+        const wires = buffer.mat.flatMap((material, i) => material === MAT.PLAIN ? [buffer.pos.slice(i * 3, i * 3 + 3)] : []);
+        assert.ok(wires.length > 0, label);
+        for (const [x, y, z] of wires) {
+          assert.ok(y - world.terrainHeightAt(x, z) > 4.5, label);
+        }
+        spans++;
+      }
+      previous = pole;
+    }
+  }
+  assert.ok(spans >= 8);
+});
+
+test('photo-matched sidewalk segments appear as walk slabs and register as paths beside the road', () => {
+  const surveyedRoads = [18569448, 18570239, 550186373, 845498169];
+  const walks = world.course.frontagePavement.filter(({ kind, road }) => kind === 'sidewalk' && surveyedRoads.includes(road));
+  const pavement = new Map(streetItems.filter(item => item.type === 'pavement' && item.kind === 'sidewalk')
+    .map(item => [JSON.stringify(item.sections), item]));
+  for (const id of surveyedRoads) {
+    assert.ok(walks.some(walk => walk.road === id), String(id));
+  }
+  const slabs = new GeoBuffer();
+  for (const { sections } of walks) {
+    for (let i = 1; i < sections.length; i++) {
+      const part = pavement.get(JSON.stringify(sections.slice(i - 1, i + 1)));
+      assert.ok(part);
+      assert.equal(world.streetSurfaceAt(part.x, part.z), SURFACE.PATH);
+      assert.notEqual(world.surfaceAt(part.x, part.z), SURFACE.ROAD);
+      buildStreetItems(slabs, world, [part]);
+    }
+  }
+  assert.ok(slabs.triangles > 0);
+  assert.ok(slabs.mat.every(material => material === MAT.WALK_SLAB));
+  assert.equal(world.streetSurfaceAt(-762.95, 1958), SURFACE.ROAD);
+});
+
+test('pavement changes preserve road geometry and the Woodrow–Jennings connection', () => {
+  const rawRoads = [...core.roads, ...downtown.roads];
+  const geometryOf = ({ id, pts, a, b, width, kind, speed, oneway }) => ({ id, pts, a, b, width, kind, speed, oneway });
+  const original = structuredClone(rawRoads.map(geometryOf));
+  const otherWoodrow = rawRoads.findIndex(road => road.id === 18569448 && road.pts[0][1] === 2175.7);
+  assert.ok(otherWoodrow >= 0);
+  const originalWoodrow = structuredClone(rawRoads[otherWoodrow]);
+  const adjusted = applyResidentialStreetSurvey({ ...core, roads: rawRoads });
+  assert.deepEqual(adjusted.roads.map(geometryOf), original);
+  assert.deepEqual(adjusted.roads[otherWoodrow], originalWoodrow);
+
+  const jennings = world.course.roads.find(road => road.id === 18570589 && road.surfaceChanges?.length);
+  assert.ok(jennings);
+  assert.deepEqual(world.course.junctions[jennings.a], junction);
+  assert.equal(jennings.pts.filter(point => coordinate(point) === coordinate(transition)).length, 1);
+  const trip = new CityNavigation(world.course.roads).between([-760, 1950], [-830, 1972]);
+  assert.ok(trip?.distance > 80 && trip.distance < 110);
+  const turns = trip.street.map(coordinate);
+  assert.ok(turns.includes(coordinate(junction)));
+  assert.ok(turns.includes(coordinate(transition)));
+
+  const { group } = buildRoads(world, {});
+  const { position, aStyle } = group.getObjectByName('roads').geometry.attributes;
+  const renderedAt = ([x, z]) => {
+    const surfaces = new Set();
+    for (let i = 0; i < position.count; i++) {
+      if (Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 0.001) {
+        surfaces.add(`${aStyle.getX(i)},${aStyle.getZ(i)}`);
+      }
+    }
+    return surfaces;
+  };
+  // Style 3 is an unmarked road, style 4 is a junction, and the surface code is 0 for asphalt or 1 for concrete.
+  assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
+  const atJunction = renderedAt(junction);
+  assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
+});
