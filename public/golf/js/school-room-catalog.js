@@ -1,4 +1,6 @@
+import { buildElementaryGym } from './school-elementary-gym.js';
 import { buildFirstGrade, buildLibrary, buildReadingAlcove } from './school-elementary-rooms.js';
+import { buildFoodsClassroom, buildOriginalComputerLab, buildOriginalMediaCenter, buildPerformingArtsFoyer } from './school-high-school-additional-rooms.js';
 import { buildGym } from './school-high-school-gym.js';
 import { buildAuditorium, buildHighCafeteria } from './school-high-school-rooms.js';
 import { buildArtRoom, buildMathRoom, buildMiddleCafeteria, buildScience } from './school-middle-rooms.js';
@@ -46,6 +48,46 @@ export const schoolRooms = [
     ],
   },
   {
+    id: 'high-foyer',
+    campus: highSchool,
+    name: 'Performing Arts Center foyer',
+    build: buildPerformingArtsFoyer,
+    viewpoints: [
+      { name: 'Reception tables', eye: [-3.91, 1.63, 6.89], target: [0.2, 1.57, -5.02], fov: 62 },
+      { name: 'Window wall', eye: [4.46, 1.69, 3.97], target: [-4.18, 1.78, -1.3], fov: 62 },
+    ],
+  },
+  {
+    id: 'high-foods',
+    campus: highSchool,
+    name: 'Foods classroom',
+    build: buildFoodsClassroom,
+    viewpoints: [
+      { name: 'From the worktables', eye: [-4.35, 1.68, 5.381], target: [0.59, 1.64, -4.11], fov: 64 },
+      { name: 'Cooking islands', eye: [-2.91, 1.55, 1.47], target: [1.9, 1.18, -2.87], fov: 63 },
+    ],
+  },
+  {
+    id: 'high-media-2001',
+    campus: highSchool,
+    name: 'Media center (2001)',
+    build: buildOriginalMediaCenter,
+    viewpoints: [
+      { name: 'Circulation counter', eye: [-4.65, 1.67, 5.53], target: [1.51, 1.65, -4.16], fov: 66 },
+      { name: 'Shaded study tables', eye: [5.63, 1.65, 4.98], target: [-0.8, 1.66, -3.24], fov: 63 },
+    ],
+  },
+  {
+    id: 'high-computer-2001',
+    campus: highSchool,
+    name: 'Computer lab (2001)',
+    build: buildOriginalComputerLab,
+    viewpoints: [
+      { name: 'Desks and workstations', eye: [-4.05, 1.65, 3.84], target: [-0.07, 1.41, -2.78], fov: 67 },
+      { name: 'CRT workstations', eye: [3.69, 1.56, 0.448], target: [1.39, 1.23, -3.52], fov: 62 },
+    ],
+  },
+  {
     id: 'elementary-library',
     campus: elementary,
     name: 'Ann King Dickinson Library',
@@ -74,6 +116,17 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'Student tables', eye: [-4.38, 1.57, 3.71], target: [-0.12, 1.38, -2.54], fov: 64 },
       { name: 'Storage wall', eye: [2.58, 1.52, -0.58], target: [-0.95, 1.33, -3.87], fov: 67 },
+    ],
+  },
+  {
+    id: 'elementary-gym',
+    campus: elementary,
+    name: 'Gymnasium',
+    build: buildElementaryGym,
+    lighting: { ambient: 1.45, ceiling: '#fff7eb', bounce: '#c5c3b9', key: 1.08 },
+    viewpoints: [
+      { name: 'Sideline', eye: [7.36, 1.68, 6.8], target: [-2.06, 3.15, -6.03], fov: 67 },
+      { name: 'Under the basket', eye: [-1.58, 1.64, -8.82], target: [0.46, 3.12, 6.66], fov: 69 },
     ],
   },
   {

@@ -253,8 +253,8 @@ function gymIdentity(room) {
       label(ctx, ['M', 'S', 'M', 'C', 'L', 'S', 'B'][index], w / 2, h * 0.39, w * 0.53, cream, 900);
     });
   }
-  room.wallPanel('west', 3.3, 6.06, [4.55, 2.41], flag, 0.05);
-  room.wallPanel('west', -0.53, 6.43, [2.67, 1.63], missouriFlag, 0.05);
+  room.wallPanel('west', -1.9, 6.06, [4.55, 2.41], flag, 0.05);
+  room.wallPanel('west', 2.03, 6.43, [2.67, 1.63], missouriFlag, 0.05);
   room.wallPanel('east', -4.4, 5.74, [4.5, 2.12], (ctx, w, h) => {
     ctx.fillStyle = '#242626';
     ctx.fillRect(0, 0, w, h);
