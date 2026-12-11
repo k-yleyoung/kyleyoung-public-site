@@ -74,7 +74,8 @@ aerial tiles and Missouri MSDIS 2023–24 imagery (CC BY 4.0) supports the
 traced pavement and approaches. The road, rail and building outlines use
 Overture and OpenStreetMap. FEMA/ORNL USA Structures supported footprint
 verification. Current street-level reference photographs were used to fit
-original geometry and materials.
+original geometry and materials. The tilled field along East Street was traced
+from both registered orthophotos and finished against the street-level view.
 
 Missouri Department of Transportation public traffic counts and intersection
 inventory were spatially matched to the game streets.

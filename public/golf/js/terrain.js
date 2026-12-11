@@ -226,7 +226,13 @@ void main() {
   float contour = dot(p, vec2(0.92, -0.39)) + 1.4 * sin(p.y * 0.028) + 2.3 * sin(p.x * 0.012);
   float rows = sin(contour * 6.55) * (1.0 - smoothstep(0.17, 0.52, footprint));
   float passes = sin(contour * 0.63 + nLarge * 2.7) * (1.0 - smoothstep(1.7, 5.0, footprint));
+  #ifdef TILLED_FIELDS
+  // A field classified as exposed soil retains its pale clods and shallow furrows.
+  vec3 field = mix(vec3(0.224, 0.171, 0.113), vec3(0.372, 0.304, 0.218),
+    clamp(0.55 + 0.18 * rows + 0.37 * (nMed - 0.5), 0.0, 1.0));
+  #else
   vec3 field = mix(cSoil, cCrop, clamp(0.66 + rows * 0.24 + (nMed - 0.5) * 0.26, 0.0, 1.0));
+  #endif
   field *= (0.81 + 0.30 * nLarge) * (1.0 + 0.075 * rows + 0.04 * passes + 0.3 * speckle);
   col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
 #endif
@@ -501,7 +507,7 @@ export function groundUniforms(world, tex, normals) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicOnly = false, scenicDepth = null } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicOnly = false, scenicDepth = null, tilledFields = false } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
@@ -516,6 +522,7 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
   }
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
+  if (tilledFields) defines.TILLED_FIELDS = 1;
   if (scenicDepth) {
     defines.SCENIC_DEPTH = 1;
     u.uScenicDepth = { value: new THREE.Vector2(...scenicDepth) };

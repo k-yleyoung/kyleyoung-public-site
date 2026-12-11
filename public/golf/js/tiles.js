@@ -120,6 +120,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
       scenicOnly: scenic,
       scenicDepth: east && x0 >= east.seam && !scenic ? [east.minZ, east.maxZ] : null,
+      tilledFields: east && x0 >= east.seam && course.outerEastAtlas?.tilledFields,
     });
     material.uniforms.uTile.value.set(photoX, photoZ, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);

@@ -41,25 +41,100 @@ function stem(buf, points, sides = 11, colours = bark) {
   }
 }
 
+const snagBark = linear('#948c7e');
+const dryWood = linear('#c7ab8a');
+const scar = linear('#524b40');
+
+function barkTube(buf, samples, ground, sides, trunk) {
+  const path = new THREE.CatmullRomCurve3(samples.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+  const east = new THREE.Vector3(1, 0, 0);
+  const segments = (samples.length - 1) * 5;
+  const rings = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const center = path.getPoint(t);
+    const tangent = path.getTangent(t);
+    const across = east.clone().addScaledVector(tangent, -tangent.x).normalize();
+    const around = across.clone().cross(tangent);
+    const part = Math.min(samples.length - 2, Math.floor(i / 5));
+    const r = THREE.MathUtils.lerp(samples[part][3], samples[part + 1][3], i / 5 - part);
+    rings.push(Array.from({ length: sides }, (_, j) => {
+      const theta = 2 * Math.PI * j / sides;
+      const wave = 1 + 0.096 * Math.sin(theta * 3 + t) + 0.072 * Math.sin(theta * 7 + 4.2 * t)
+        + 0.036 * Math.cos(theta * 13 - 5.3 * t);
+      const westFace = Math.max(0, -Math.cos(theta));
+      const highScar = Math.exp(-((center.y - ground - 10.7) ** 2) / 1.6) * westFace ** 7;
+      const lowScar = Math.exp(-((center.y - ground - 5.1) ** 2) / 2.1) * Math.max(0, Math.sin(theta)) ** 5;
+      const inset = trunk ? highScar * 0.22 + lowScar * 0.14 : 0;
+      return center.clone().addScaledVector(across, Math.cos(theta) * r * (wave - inset))
+        .addScaledVector(around, Math.sin(theta) * r * (wave - inset));
+    }));
+  }
+
+  const start = buf.pos.length / 3;
+  const arc = (2 * Math.PI * Math.min(0.71, samples[0][3])) / sides;
+  for (let i = 0; i <= segments; i++) {
+    const prev = rings[Math.max(0, i - 1)];
+    const next = rings[Math.min(segments, i + 1)];
+    for (let j = 0; j <= sides; j++) {
+      const column = j % sides;
+      const point = rings[i][column];
+      const theta = 2 * Math.PI * column / sides;
+      const along = next[column].clone().sub(prev[column]);
+      const across = rings[i][(column + 1) % sides].clone().sub(rings[i][(column + sides - 1) % sides]);
+      const normal = along.cross(across).normalize();
+      const west = Math.max(0, -Math.cos(theta));
+      const height = point.y - ground;
+      const bareStrip = trunk ? Math.max(0, Math.sin(theta)) ** 7 * Math.exp(-((height - 5.6) ** 2) / 19) : 0;
+      const notch = trunk ? Math.exp(-((height - 10.9) ** 2) / 0.95) * west ** 8 : 0;
+      const pigment = snagBark.map((value, channel) => THREE.MathUtils.lerp(
+        THREE.MathUtils.lerp(value, dryWood[channel], bareStrip), scar[channel], notch * 0.82));
+      buf.vertex(point.toArray(), normal.x, normal.y, normal.z, pigment, MAT.BARK, [j * arc, height]);
+      if (i > 0 && j > 0) {
+        const v = start + i * (sides + 1) + j;
+        const prior = v - sides - 1;
+        buf.idx.push(prior - 1, v - 1, v, prior - 1, v, prior);
+      }
+    }
+  }
+  const tip = path.getPoint(1).toArray();
+  for (let j = 0; j < sides; j++) {
+    buf.face([tip, rings.at(-1)[(j + 1) % sides].toArray(), rings.at(-1)[j].toArray()], dryWood, MAT.PLAIN);
+  }
+}
+
 function snag(buf, world, { x, z }) {
   const y = world.terrainHeightAt(x, z);
-  const branch = (points, sides) => stem(buf, points.map(([dx, dy, dz, radius]) => [x + dx, y + dy, z + dz, radius]), sides);
+  const branch = (points, sides, trunk = false) => {
+    barkTube(buf, points.map(([dx, dy, dz, radius]) => [x + dx, y + dy, z + dz, radius]), y, sides, trunk);
+  };
   branch([
     [0, -0.16, 0, 1.03], [-0.13, 0.94, 0.02, 0.69], [-0.19, 2.84, 0.03, 0.65],
     [-0.11, 5.29, -0.08, 0.49], [0.10, 7.84, 0.17, 0.55], [0.16, 10.13, 0.03, 0.38],
-    [0.41, 12.53, -0.30, 0.29], [0.63, 14.09, -0.17, 0.23], [0.74, 15.49, -0.32, 0.17],
-  ]);
+    [0.32, 11.47, -0.19, 0.27], [0.41, 12.53, -0.30, 0.29],
+    [0.63, 14.09, -0.17, 0.23], [0.74, 15.49, -0.32, 0.18],
+  ], 30, true);
   branch([[-0.08, 5.15, -0.16, 0.43], [-0.12, 6.04, -0.77, 0.36], [-0.52, 7.80, -1.35, 0.22],
-    [-0.52, 8.18, -1.44, 0.13]], 8);
-  branch([[0.13, 8.10, 0.29, 0.37], [0.22, 8.81, 0.77, 0.31], [0.08, 9.65, 0.80, 0.17]], 8);
-  branch([[0.20, 10.61, -0.04, 0.28], [0.12, 10.83, -0.73, 0.22], [-0.05, 10.49, -1.31, 0.10]], 7);
-  branch([[0.58, 14.14, -0.22, 0.21], [0.60, 14.59, 0.12, 0.16], [0.74, 15.08, 0.40, 0.085]], 7);
+    [-0.52, 8.18, -1.44, 0.19], [-0.58, 8.25, -1.58, 0.12]], 16);
+  branch([[-0.10, 5.46, -0.43, 0.29], [-0.22, 6.04, -1.10, 0.18], [-0.22, 6.21, -1.24, 0.09]], 12);
+  branch([[0.13, 8.10, 0.29, 0.37], [0.22, 8.81, 0.77, 0.31], [0.08, 9.65, 0.80, 0.17], [0.02, 9.76, 0.88, 0.09]], 15);
+  branch([[0.20, 10.61, -0.04, 0.28], [0.12, 10.83, -0.73, 0.22], [-0.05, 10.49, -1.31, 0.10]], 13);
+  branch([[0.58, 14.14, -0.22, 0.21], [0.60, 14.59, 0.12, 0.16], [0.74, 15.08, 0.40, 0.085]], 12);
+  branch([[0.60, 14.93, -0.19, 0.12], [0.67, 15.19, -0.49, 0.105], [0.69, 15.31, -0.57, 0.075]], 11);
   const roots = [[-1.35, -0.18], [-0.31, 1.32], [1.37, 0.36], [0.33, -1.25]];
   for (const [dx, dz] of roots) {
-    stem(buf, [[x + dx * 0.43, y + 0.66, z + dz * 0.43, 0.31],
-      [x + dx * 0.78, y + 0.19, z + dz * 0.78, 0.24],
-      [x + dx, world.terrainHeightAt(x + dx, z + dz) + 0.06, z + dz, 0.095]], 7);
+    barkTube(buf, [[x + dx * 0.43, y + 0.66, z + dz * 0.43, 0.31],
+      [x + dx * 0.78, y + 0.18, z + dz * 0.78, 0.21],
+      [x + dx, world.terrainHeightAt(x + dx, z + dz) - 0.025, z + dz, 0.09]], y, 14, false);
   }
+  // Only the red header and light field are resolved by the street photo.
+  const plate = (bottom, top, left, right, gap, color) => {
+    const pos = (u, v) => [x - 0.895 + (u + 0.12) * 0.16 - gap, y + v, z + u];
+    buf.face([pos(left, bottom), pos(right, bottom), pos(right, top), pos(left, top)], color, MAT.PLAIN);
+  };
+  plate(1.77, 2.11, 0.05, 0.32, 0.0, linear('#d8d2bf'));
+  plate(1.984, 2.091, 0.06, 0.31, 0.004, linear('#a93227'));
+  plate(1.82, 1.848, 0.083, 0.271, 0.004, linear('#858171'));
 }
 
 function pipe(buf, world, start, end, radius) {

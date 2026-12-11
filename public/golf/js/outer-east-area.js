@@ -129,7 +129,7 @@ export function mergeOuterEastArea(course, heights, surface, trees, source, elev
       mownLawns: (course.mownLawns ?? []).concat(area.mownLawns ?? []),
       tiles: { ...course.tiles, cols: Math.ceil((maxX - course.tiles.x0) / course.tiles.size),
         outerEast: { ...band, path: area.tilePath } },
-      outerEastAtlas: { ...band, files: area.atlas },
+      outerEastAtlas: { ...band, files: area.atlas, tilledFields: area.tilledFields },
       outerEastScenery: area.scenicTerrain,
       credits: [course.credits, ...(area.credits ?? [])].filter(Boolean).join(' · '),
     },

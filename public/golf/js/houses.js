@@ -16,7 +16,7 @@ import { buildCherryExchange } from './cherry-exchange.js';
 export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
-  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27,
+  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -4189,6 +4189,18 @@ export function buildingMaterial(street = null, canopyShadows = null) {
           float stripe = step(0.5, fract(uv.y * 6.5));
           col = mix(vec3(0.7, 0.08, 0.12), vec3(0.95), stripe);
           if (uv.x < 0.4 && uv.y > 0.46) col = vec3(0.1, 0.15, 0.42);
+        } else if (m == ${MAT.BARK}) {
+          // Long fissures taper and bend with the grain of the standing wood.
+          float warp = fbm(uv * vec2(2.1, 0.54)) * 1.32;
+          vec2 channels = uv * vec2(19.4, 1.57) + vec2(warp, 0.0);
+          float scaleFade = 1.0 - smoothstep(0.32, 1.1, length(fwidth(channels)));
+          float split = 1.0 - smoothstep(0.12, 0.39, vnoise(channels));
+          float looseBark = fbm(uv * vec2(7.8, 2.8));
+          float grit = vnoise(uv * vec2(38.0, 19.0)) - 0.5;
+          float flakes = smoothstep(0.39, 0.69, vnoise(uv * vec2(5.5, 2.1)));
+          col = base * (0.71 + 0.43 * looseBark + 0.21 * flakes + scaleFade * (0.22 * grit - 0.58 * split));
+          float lichen = smoothstep(0.48, 0.73, vnoise(uv * vec2(3.5, 1.9)));
+          col = mix(col, vec3(0.19, 0.20, 0.127), lichen * (1.0 - smoothstep(0.05, 1.1, uv.y)) * 0.26);
         } else if (m == 19) { // foliage
           // Project onto each side of the crown so foliage keeps its scale as a shrub turns.
           vec3 weights = abs(N);
