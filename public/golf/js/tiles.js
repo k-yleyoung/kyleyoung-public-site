@@ -2,7 +2,7 @@
 // distance to the camera. A tile shows the 2 m world photo until its own 0.3 m photo has loaded.
 import * as THREE from 'three';
 import { chilliBayCutout } from './aquatic-park.js';
-import { createTerrainApron, groundUniforms, groundMaterial, normalTexture } from './terrain.js';
+import { createTerrainApron, groundUniforms, groundMaterial, normalTexture, SCENIC_EDGE_WIDTH } from './terrain.js';
 import { photoTiles, tileGrid } from './tile-layout.js';
 
 export { tileGrid };
@@ -68,7 +68,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
 export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6 } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
-  const inner = course.inner;
+  const { bounds, inner } = course;
   const td = quality.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
   const near = 125 * td;
@@ -88,6 +88,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const group = new THREE.Group();
   group.name = 'ground';
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
+  const bunkers = (course.features?.bunker ?? []).map(ring => {
+    const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
+    return [Math.min(...xs) - 2, Math.min(...zs) - 2, Math.max(...xs) + 2, Math.max(...zs) + 2];
+  });
 
   const tiles = [];
   function addTile(col, row, x0, z0, x1, z1, photoX, path) {
@@ -99,7 +103,12 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       x1 > x && x0 < x + width && z1 > z && z0 < z + depth);
     const golf = course.golfMaterials;
     const golfMaterials = golf && x1 > golf.minX && x0 < golf.maxX && z1 > golf.minZ && z0 < golf.maxZ;
-    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials });
+    // Interior tiles cannot sample the scenic blend, so leave that sampler available for local detail.
+    const scenicBlend = x0 < bounds.minX + SCENIC_EDGE_WIDTH || x1 > bounds.maxX - SCENIC_EDGE_WIDTH
+      || z0 < bounds.minZ + SCENIC_EDGE_WIDTH || z1 > bounds.maxZ - SCENIC_EDGE_WIDTH;
+    const bunkerGrain = bunkers.some(([a, b, c, d]) => x1 > a && z1 > b && x0 < c && z0 < d);
+    const material = groundMaterial(uniforms, { outer: !isInner, basinCutout: hasBasins ? basinCutout : null,
+      parkingEdges, golfMaterials: !!golfMaterials, scenicBlend, bunkerGrain });
     material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;

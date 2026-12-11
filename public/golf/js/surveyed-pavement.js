@@ -9,14 +9,16 @@ const SURFACES = {
   'park-rubber': { tint: '#a49a90', mat: MAT.ASPHALT, lift: 0.055, paving: true },
   kerb: { tint: '#c3bfb6', mat: MAT.CONCRETE, lift: 0.175, paving: true },
   paint: { tint: '#e7e3d8', mat: MAT.PLAIN, lift: 0.087 },
+  'stall-paint': { tint: '#dcd6c6', mat: MAT.PARKING_PAINT, lift: 0.121 },
   tactile: { tint: '#9d5b46', mat: MAT.WALK_SLAB, lift: 0.14 },
 };
 
 export function planSurveyedPavement(course, add) {
+  const validRing = ring => Array.isArray(ring) && ring.length >= 3
+    && ring.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
   for (const row of course.features?.surveyedPavement ?? []) {
     const style = SURFACES[row.material];
-    if (!style || !Array.isArray(row.poly) || row.poly.length < 3
-        || !row.poly.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) continue;
+    if (!style || !validRing(row.poly) || (row.holes && (!Array.isArray(row.holes) || !row.holes.every(validRing)))) continue;
     const count = row.poly.length;
     const x = row.poly.reduce((sum, p) => sum + p[0], 0) / count;
     const z = row.poly.reduce((sum, p) => sum + p[1], 0) / count;
@@ -31,22 +33,38 @@ export function buildSurveyedPavement(buf, world, item) {
   const at = ([x, z], offset = lift) => [x, world.heightAt(x, z) + offset, z];
   const dist = (a, b) => (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
   // Split long edges at common midpoints so adjacent triangles follow the same terrain samples.
-  const step = style.paving ? 2.8 : 1.4;
+  const broadLot = item.venueLot && item.driveable;
+  const step = broadLot ? 4.3 : style.paving ? 2.8 : 1.4;
+  const step2 = step * step;
+  const needsSplit = (a, b, d2) => {
+    if (d2 > step2) return true;
+    if (broadLot && d2 > 2.2 ** 2) {
+      const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+      return Math.abs(world.heightAt(x, z) - 0.5 * (world.heightAt(...a) + world.heightAt(...b))) > 0.033;
+    }
+    return false;
+  };
   function drape(a, b, c) {
     const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
-    if (Math.max(ab, bc, ca) <= step * step) {
+    const splitAB = needsSplit(a, b, ab) ? ab : 0;
+    const splitBC = needsSplit(b, c, bc) ? bc : 0;
+    const splitCA = needsSplit(c, a, ca) ? ca : 0;
+    if (!splitAB && !splitBC && !splitCA) {
       buf.face([at(a), at(c), at(b)], colour, style.mat, [a, c, b]);
       return;
     }
-    if (bc > ab && bc >= ca) [a, b, c] = [b, c, a];
-    else if (ca > ab) [a, b, c] = [c, a, b];
+    if (splitBC > splitAB && splitBC >= splitCA) [a, b, c] = [b, c, a];
+    else if (splitCA > splitAB) [a, b, c] = [c, a, b];
     const mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
     drape(a, mid, c);
     drape(mid, b, c);
   }
-  const { poly } = item;
-  const faces = THREE.ShapeUtils.triangulateShape(poly.map(p => new THREE.Vector2(...p)), []);
-  for (const [a, b, c] of faces) drape(poly[a], poly[b], poly[c]);
+  const { poly, holes = [] } = item;
+  const contour = poly.map(p => new THREE.Vector2(...p));
+  const islands = holes.map(ring => ring.map(p => new THREE.Vector2(...p)));
+  const faces = THREE.ShapeUtils.triangulateShape(contour, islands);
+  const vertices = islands.length ? [contour, ...islands].flat().map(p => p.toArray()) : poly;
+  for (const [a, b, c] of faces) drape(vertices[a], vertices[b], vertices[c]);
 
   if (item.material !== 'kerb') return;
   const edge = colour.map(c => c * 0.85);

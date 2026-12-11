@@ -15,3 +15,11 @@ Edit a file under `public/golf/` on the `cta-live` branch. Commit directly, or o
 | Controls, credits and notices | `public/golf/about.html`, `public/golf/licenses/` |
 
 Edit the source files in those directories. The publisher generates the versioned asset URLs and the downloadable map ZIP. Existing sessions can keep loading their original asset versions.
+
+## Player feedback
+
+The game menus and selected places on the city map link to `/golf/feedback.html`. The form sends suggestions, bug reports, and reference photos to the same-origin `POST /golf/feedback` route on the portfolio host. Deploy the portfolio feedback route and database migration before publishing the form. The host's `npm run feedback` command lists submissions and can export a selected photo for a map update.
+
+## Social
+
+Publish the updated `golf-server` relay from the portfolio host alongside the city assets. The relay advertises support for direct messages and session crews when admitting a guest. Golf invitations use the existing room connection.

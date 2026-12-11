@@ -1,6 +1,34 @@
 // Small synthesised sound effects. Nothing is downloaded.
 
+import { SURFACE } from './config.js';
+import { RainAudio } from './rain-audio.js';
 import { StreetAudio } from './street-audio.js';
+import { VehicleAudio } from './vehicle-audio.js';
+
+// [duration, heel frequency, heel weight, scuff level, scuff bandwidth]
+const FOOTSTEPS = {
+  pavement: [0.102, 135, 0.41, 0.44, 0.54],
+  floor: [0.126, 171, 0.50, 0.37, 0.32],
+  earth: [0.124, 91, 0.26, 0.55, 0.16],
+  sand: [0.145, 109, 0.15, 0.64, 0.40],
+  water: [0.188, 85, 0.14, 0.71, 0.71],
+};
+
+function synthStep(ctx, [duration, pitch, weight, scuff, bandwidth]) {
+  const rate = ctx.sampleRate;
+  const count = Math.round(rate * duration);
+  const buffer = ctx.createBuffer(1, count, rate);
+  const samples = buffer.getChannelData(0);
+  let texture = 0;
+  for (let i = 0; i < count; i++) {
+    const t = i / rate;
+    texture += (2 * Math.random() - 1 - texture) * bandwidth;
+    const heel = Math.sin(2 * Math.PI * pitch * t) * weight * Math.exp(-t * 75);
+    const sole = texture * scuff * Math.exp(-t * 4 / duration);
+    samples[i] = (heel + sole) * Math.min(1, t * 420, (duration - t) * 85);
+  }
+  return buffer;
+}
 
 export class Sound {
   constructor() {
@@ -9,6 +37,8 @@ export class Sound {
     this.motor = null;
     this.roadSound = null;
     this.streetMixer = null;
+    this.rainMix = null;
+    this.stepBuffers = new Map();
   }
 
   /** Browsers only allow audio after a tap or key press; call this from one. */
@@ -26,7 +56,15 @@ export class Sound {
 
   setEnabled(on) {
     this.enabled = on;
-    if (this.master) this.master.gain.value = on ? 0.5 : 0;
+    if (!this.master) return;
+    const now = this.ctx.currentTime;
+    if (!on) {
+      this.motor?.g.gain.setTargetAtTime(0, now, 0.06);
+      this.roadSound?.silence();
+      this.streetMixer?.update(null);
+      this.rainMix?.update(0);
+    }
+    this.master.gain.setTargetAtTime(on ? 0.5 : 0, now, 0.025);
   }
 
   noise(duration, { type = 'bandpass', freq = 1200, q = 1, gain = 0.5, attack = 0.002 } = {}) {
@@ -73,6 +111,11 @@ export class Sound {
     else if (name === 'splash') this.noise(0.5, { type: 'highpass', freq: 900, gain: 0.5, attack: 0.03 });
     else if (name === 'cup') { this.tone(520, 0.07, { type: 'triangle', gain: 0.3 }); setTimeout(() => this.tone(390, 0.12, { type: 'triangle', gain: 0.25 }), 70); }
     else if (name === 'cheer') [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, { type: 'triangle', gain: 0.22 }), i * 90));
+    else if (name === 'city-complete') {
+      this.tone(440, 0.13, { type: 'triangle', gain: 0.15 });
+      setTimeout(() => this.tone(587, 0.16, { type: 'triangle', gain: 0.14 }), 80);
+      setTimeout(() => this.tone(784, 0.24, { type: 'triangle', gain: 0.13 }), 160);
+    }
     else if (name === 'tick') this.tone(880, 0.03, { type: 'square', gain: 0.07 });
     else if (name === 'bad') this.tone(220, 0.3, { type: 'sawtooth', gain: 0.12, slide: -110 });
   }
@@ -103,60 +146,43 @@ export class Sound {
     street.update(listener, cars, responders, voiceLimit);
   }
 
+  rain(intensity, shelter = 0) {
+    if (!this.ctx || !this.enabled || (intensity <= 0 && !this.rainMix)) return;
+    const mix = this.rainMix ??= new RainAudio(this.ctx, this.master);
+    mix.update(intensity, shelter);
+  }
+
   horn(vehicle, listener = null, brief = false) {
     if (!this.ctx || !this.enabled) return;
     const street = this.streetMixer ??= new StreetAudio(this.ctx, this.master);
     street.horn(vehicle, listener, brief);
   }
 
-  /** Free-roam vehicle audio. Reuse one motor and one filtered tire loop for the local driver. */
-  drive(vehicle, load = 0, paved = true) {
-    if (!this.ctx || !this.enabled || (!this.roadSound && !vehicle)) return;
+  /** One heel strike from the local character's planted foot. */
+  footfall(surface, speed, side) {
     const ctx = this.ctx;
-    if (!this.roadSound) {
-      const engine = ctx.createOscillator();
-      const engineFilter = ctx.createBiquadFilter();
-      const engineLevel = ctx.createGain();
-      engine.type = 'triangle';
-      engineFilter.type = 'lowpass';
-      engineLevel.gain.value = 0;
-      engine.connect(engineFilter).connect(engineLevel).connect(this.master);
-      const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const samples = buffer.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-      const tires = ctx.createBufferSource();
-      const tireFilter = ctx.createBiquadFilter();
-      const tireLevel = ctx.createGain();
-      tires.buffer = buffer;
-      tires.loop = true;
-      tireFilter.type = 'bandpass';
-      tireFilter.Q.value = 0.75;
-      tireLevel.gain.value = 0;
-      tires.connect(tireFilter).connect(tireLevel).connect(this.master);
-      engine.start();
-      tires.start();
-      this.roadSound = { engine, engineFilter, engineLevel, tireFilter, tireLevel };
-    }
-    const { engine, engineFilter, engineLevel, tireFilter, tireLevel } = this.roadSound;
-    const now = ctx.currentTime;
-    if (!vehicle || vehicle.wrecked) {
-      engineLevel.gain.setTargetAtTime(0, now, 0.10);
-      tireLevel.gain.setTargetAtTime(0, now, 0.10);
-      return;
-    }
-    const speed = Math.min(50, Math.abs(vehicle.speed));
-    const power = Math.min(1, Math.abs(load));
-    const heli = vehicle.kind === 'heli';
-    const cart = vehicle.kind === 'cart';
-    const rotor = heli ? vehicle.rotor : 0;
-    const slip = Math.min(1, Math.abs(vehicle.lat || 0) / 5);
-    const pitch = heli ? 24 + rotor * 35 + power * 5 : cart ? 56 + speed * 17 : 40 + speed * 2.4 + power * 28;
-    const motor = heli ? rotor * 0.065 : cart ? 0.018 + speed * 0.003 : 0.042 + power * 0.042 + speed * 0.0008;
-    const road = heli ? rotor * 0.030 : Math.min(0.09, speed * (paved ? 0.0010 : 0.0023) + slip * 0.064);
-    engine.frequency.setTargetAtTime(pitch, now, 0.09);
-    engineFilter.frequency.setTargetAtTime(heli ? 260 : 480 + power * 500, now, 0.12);
-    tireFilter.frequency.setTargetAtTime(heli ? 160 : paved ? 650 + slip * 1500 : 310 + speed * 12, now, 0.11);
-    engineLevel.gain.setTargetAtTime(motor, now, 0.10);
-    tireLevel.gain.setTargetAtTime(road, now, 0.10);
+    if (!ctx || !this.enabled || ctx.state !== 'running') return;
+    let material = 'earth';
+    if (surface === SURFACE.ROAD || surface === SURFACE.PATH) material = 'pavement';
+    else if (surface === SURFACE.BUILDING) material = 'floor';
+    else if (surface === SURFACE.SAND) material = 'sand';
+    else if (surface === SURFACE.WATER) material = 'water';
+    if (!this.stepBuffers.has(material)) this.stepBuffers.set(material, synthStep(ctx, FOOTSTEPS[material]));
+    const effort = Math.min(1, Math.max(0, (speed - 0.65) / 4.95));
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = this.stepBuffers.get(material);
+    source.playbackRate.value = 0.91 + effort * 0.18 + (side ? 0.035 : -0.035);
+    gain.gain.value = 0.21 + effort * 0.22;
+    source.connect(gain).connect(this.master);
+    source.start();
+  }
+
+  /** Free-roam vehicle audio uses one mixer for every vehicle the local player drives. */
+  drive(vehicle, throttle = 0, surface = undefined, braking = false, cockpit = false, wetness = 0) {
+    if (!this.ctx || !this.enabled || (!vehicle && !this.roadSound)) return;
+    if (vehicle?.wrecked && !this.roadSound) return;
+    const road = this.roadSound ??= new VehicleAudio(this.ctx, this.master);
+    road.update(vehicle, throttle, surface, braking, cockpit, wetness);
   }
 }

@@ -1,24 +1,51 @@
 import * as THREE from 'three';
+import { sunDirection } from './terrain.js';
+
+const SUN = sunDirection();
+const { clamp } = THREE.MathUtils;
 
 // Ground-contact shading for nearby people and vehicles. A single batch serves the whole street.
 export class GroundContacts {
-  constructor(world, capacity = 176) {
+  constructor(world, capacity = 176, cloud = null, night = null) {
     this.world = world;
     const geometry = new THREE.PlaneGeometry(1, 1);
     geometry.rotateX(-Math.PI / 2);
+    const cast = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    cast.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('aCast', cast);
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      uniforms: { uCloud: cloud ?? { value: 0 }, uNight: night ?? { value: 0 } },
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
-      vertexShader: `varying vec2 vUv;
-        void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }`,
-      fragmentShader: `varying vec2 vUv;
-        void main(){
-          vec2 q=abs(vUv*2.0-1.0);
-          float r=length(max(q-vec2(.18,.29),0.0)/vec2(.82,.71));
-          float occlusion=(1.0-smoothstep(.18,1.0,r))*.28+(1.0-smoothstep(.1,.63,r))*.17;
+      vertexShader: `
+        attribute vec3 aCast;
+        varying vec2 vUv;
+        varying vec3 vCast;
+        void main() {
+          vUv=vec2(uv.x,1.0-uv.y);
+          vCast=aCast;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 vUv;
+        varying vec3 vCast;
+        uniform float uCloud, uNight;
+        float roundedEdge(vec2 p) {
+          return length(max(abs(p)-vec2(.18,.29),0.0)/vec2(.82,.71));
+        }
+        void main() {
+          vec2 extent=1.0-abs(vCast.xy);
+          vec2 base=(vUv*2.0-1.0+vCast.xy)/extent;
+          vec2 shift=2.0*vCast.xy/extent;
+          float centre=roundedEdge(base);
+          float along=clamp(dot(base,shift)/max(dot(shift,shift),.0001),0.0,1.0);
+          float edge=roundedEdge(base-shift*along);
+          float contact=((1.0-smoothstep(.18,1.0,centre))*.28+(1.0-smoothstep(.1,.63,centre))*.17)*vCast.z;
+          float daylight=(1.0-smoothstep(.44,.99,edge))*mix(.28,.20,along)*(1.0-.83*uCloud)*(1.0-uNight);
+          float occlusion=max(contact,daylight);
           gl_FragColor=vec4(.046,.060,.054,occlusion);
           #include <colorspace_fragment>
         }`,
@@ -29,6 +56,7 @@ export class GroundContacts {
     this.mesh.count = 0;
     this.mesh.renderOrder = 1;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.cast = cast;
     this.matrix = new THREE.Matrix4();
   }
   begin(x, z) {
@@ -37,14 +65,15 @@ export class GroundContacts {
     this.mesh.count = 0;
   }
   person(p) {
-    if (p.anim === 'swim' || p.anim === 'sit') return;
-    this.place(p, p.anim === 'down' ? 1.35 : 0.9, p.anim === 'down' ? 2.1 : 0.78, 39);
+    if (p.anim === 'swim' || p.anim === 'sit' || p.anim === 'passenger') return;
+    if (p.anim === 'down') this.place(p, 1.35, 2.1, 0.18, 39);
+    else this.place(p, 0.86, 0.73, 1.34, 39);
   }
   vehicle(v, spec) {
     if (v.kind === 'heli') return;
-    this.place(v, spec.width * 1.48, spec.length * 1.2, 105);
+    this.place(v, spec.width * 1.34, spec.length * 1.12, spec.height * 0.74, 105);
   }
-  place(p, width, length, range) {
+  place(p, width, length, height, range) {
     if (
       Math.abs(p.x - this.x) > range ||
       Math.abs(p.z - this.z) > range ||
@@ -52,34 +81,50 @@ export class GroundContacts {
     )
       return;
     const ground = this.world.heightAt(p.x, p.z, p.y);
-    if (Math.abs(p.y - ground) > 1.6) return;
+    const elevation = p.y - ground;
+    if (Math.abs(elevation) > 1.6) return;
     const [nx, ny, nz] = this.world.normalAt(p.x, p.z, Math.max(0.45, width * 0.48), p.y);
     const co = Math.cos(p.heading || 0),
       si = Math.sin(p.heading || 0);
     const dx = -(nx * co + nz * si) / ny,
       dz = -(-nx * si + nz * co) / ny;
+    // Project the body toward the ground along the light direction. Limit the
+    // projection at sharp curbs where one tangent plane cannot follow the surface.
+    const sunHeight = Math.max(SUN.y * 0.7, SUN.y + (nx * SUN.x + nz * SUN.z) / ny);
+    const projection = (height + Math.max(0, elevation)) / sunHeight;
+    const shiftX = -SUN.x * projection, shiftZ = -SUN.z * projection;
+    const side = shiftX * co + shiftZ * si, rear = -shiftX * si + shiftZ * co;
+    width += Math.abs(side);
+    length += Math.abs(rear);
     this.matrix.set(
       co * width,
       0,
       -si * length,
-      p.x,
+      p.x + shiftX * 0.5,
       dx * width,
       1,
       dz * length,
-      ground + 0.108,
+      ground + 0.108 + (dx * side + dz * rear) * 0.5,
       si * width,
       0,
       co * length,
-      p.z,
+      p.z + shiftZ * 0.5,
       0,
       0,
       0,
       1
     );
-    this.mesh.setMatrixAt(this.mesh.count++, this.matrix);
+    const i = this.mesh.count++;
+    this.mesh.setMatrixAt(i, this.matrix);
+    this.cast.setXYZ(i, side / width, rear / length, clamp(1.12 - elevation * 1.15, 0, 1));
   }
   end() {
     this.mesh.visible = this.mesh.count > 0;
-    if (this.mesh.visible) this.mesh.instanceMatrix.needsUpdate = true;
+    if (!this.mesh.visible) return;
+    for (const attribute of [this.mesh.instanceMatrix, this.cast]) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, this.mesh.count * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
   }
 }

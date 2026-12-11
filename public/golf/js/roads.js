@@ -1,7 +1,9 @@
 // Road surfaces and lane markings, draped on the terrain.
 import * as THREE from 'three';
-import { PAVING_GLSL } from './surface-material.js';
+import { PAVING_GLSL, WET_PAVEMENT_GLSL } from './surface-material.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SCENIC_GLSL, SKY, sunDirection } from './terrain.js';
+import { HEADLIGHT_GLSL } from './vehicle-headlights.js';
+import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { mergeGeometries } from './scenery.js';
@@ -53,6 +55,39 @@ export function makePavementGrain(anisotropy) {
 }
 
 const ACROSS = [-1, -0.5, 0, 0.5, 1];
+const DRAW_CELL = 512;
+
+// The entire road network shares its shader, not its visibility. Keep continuous world
+// coordinates, distances and paint across the culling cells; only the index batches change.
+function buildRoadChunks(group, cells, material, attributes) {
+  const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
+  for (const [key, indices] of cells) {
+    const vertices = [];
+    for (let i = 0; i < indices.length; i++) {
+      const source = indices[i];
+      if (remap[source] === -1) {
+        remap[source] = vertices.length;
+        vertices.push(source);
+      }
+      indices[i] = remap[source];
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, [source, size]] of Object.entries(attributes)) {
+      const values = new Float32Array(vertices.length * size);
+      for (let i = 0; i < vertices.length; i++) {
+        for (let j = 0; j < size; j++) values[i * size + j] = source[vertices[i] * size + j];
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
+    }
+    const IndexArray = vertices.length > 65536 ? Uint32Array : Uint16Array;
+    geometry.setIndex(new THREE.BufferAttribute(IndexArray.from(indices), 1));
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = `roads ${key}`;
+    group.add(mesh);
+    for (const source of vertices) remap[source] = -1;
+  }
+}
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2 };
 
@@ -128,7 +163,13 @@ export function buildRoads(world, tex) {
   const uv = [];
   const style = [];
   const joinSurface = [];
-  const index = [];
+  const cells = new Map();
+  const indicesAt = (x, z) => {
+    const col = Math.floor((x - bounds.minX) / DRAW_CELL), row = Math.floor((z - bounds.minZ) / DRAW_CELL);
+    const key = `${col},${row}`;
+    if (!cells.has(key)) cells.set(key, []);
+    return cells.get(key);
+  };
   const lift = 0.07;
   for (const road of roads) {
     const pts = resample(road.pts, 3);
@@ -167,6 +208,8 @@ export function buildRoads(world, tex) {
         joinSurface.push(startSurface, endSurface);
       }
       if (i > 0) {
+        const previous = pts[i - 1];
+        const index = indicesAt((p[0] + previous[0]) / 2, (p[1] + previous[1]) / 2);
         for (let c = 0; c < ACROSS.length - 1; c++) {
           const q = base + (i - 1) * ACROSS.length + c;
           index.push(q, q + ACROSS.length, q + 1, q + 1, q + ACROSS.length, q + ACROSS.length + 1);
@@ -178,6 +221,7 @@ export function buildRoads(world, tex) {
   for (const [j, { id, width, surface }] of junctionWidth) {
     if (deckJoins.has(j)) continue;
     const [cx, cz] = junctions[j];
+    const index = indicesAt(cx, cz);
     const surf = SURFACES[surface] ?? 0;
     const base = pos.length / 3;
     const segs = 14;
@@ -199,6 +243,7 @@ export function buildRoads(world, tex) {
   if (washington.length) {
     const paint = (west, east, z, width) => {
       const segments = Math.ceil((east - west) / 1.25);
+      const index = indicesAt((west + east) / 2, z);
       const base = pos.length / 3;
       for (let i = 0; i <= segments; i++) {
         const x = west + (east - west) * i / segments;
@@ -221,12 +266,6 @@ export function buildRoads(world, tex) {
       paint(middle + 1.85, east, stops[1], 0.32);
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('aRoad', new THREE.Float32BufferAttribute(uv, 4));
-  geo.setAttribute('aStyle', new THREE.Float32BufferAttribute(style, 3));
-  geo.setAttribute('aJoinSurface', new THREE.Float32BufferAttribute(joinSurface, 2));
-  geo.setIndex(index);
   const scenic = tex.scenic?.bounds;
   const material = new THREE.ShaderMaterial({
     defines: {
@@ -241,6 +280,10 @@ export function buildRoads(world, tex) {
       uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
       tAerial: { value: tex.aerial ?? null }, tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
       uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
+      uSunColor: { value: new THREE.Color(0.82, 0.77, 0.67) }, uAmbient: { value: new THREE.Color(0.40, 0.46, 0.54) },
+      uWetness: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },
+      uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
+      ...tex.weatherUniforms,
     },
     vertexShader: /* glsl */ `
       attribute vec4 aRoad;
@@ -254,8 +297,8 @@ export function buildRoads(world, tex) {
     fragmentShader: /* glsl */ `
       uniform sampler2D tShade, tGrain, tAerial;
       uniform vec4 uWorld;
-      uniform vec3 uFogColor;
-      uniform float uFogDensity;
+      uniform vec3 uFogColor, uSunDir, uSunColor, uAmbient;
+      uniform float uFogDensity, uNight;
       varying vec4 vRoad;
       varying vec3 vStyle;
       varying vec3 vWorld;
@@ -264,6 +307,8 @@ export function buildRoads(world, tex) {
       ${SCENIC_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${HEADLIGHT_GLSL}
+      ${STREET_LIGHT_GLSL}
       vec3 asphaltColor(vec2 uv) {
         vec3 base = vec3(0.133, 0.131, 0.127);
         #ifdef ROAD_AERIAL
@@ -280,11 +325,17 @@ export function buildRoads(world, tex) {
         #endif
       }
       ${PAVING_GLSL}
+      ${WET_PAVEMENT_GLSL}
       // Integrate each marking over a pixel, including subpixel paint on the horizon.
-      float stripe(float x, float at, float halfWidth) {
-        float span = max(fwidth(x), 0.001);
+      float stripeSpan(float x, float at, float halfWidth, float span) {
         vec2 ends = clamp(x - at + vec2(-0.5, 0.5) * span, -halfWidth, halfWidth);
         return (ends.y - ends.x) / span;
+      }
+      float stripe(float x, float at, float halfWidth) {
+        return stripeSpan(x, at, halfWidth, max(fwidth(x), 0.001));
+      }
+      float paintOver(float a, float b) {
+        return a + b - a * b;
       }
       float dash(float v, float len, float gap) {
         float period = len + gap;
@@ -330,6 +381,21 @@ export function buildRoads(world, tex) {
           float edgeGravel = smoothstep(hw - 0.65, hw, abs(x));
           col *= 1.0 + nearWear * asphalt * (edgeGravel * (0.13 + grit.b * 0.34) - 0.37 * sealedCracks(vec2(v, x), vWorld.xz, hw));
         }
+        #ifdef WASHINGTON_CROSSINGS
+        // Dated ground photography shows longitudinal paving seams near the lane stripes.
+        // Stylize their weathering, not their exact course; retain the surveyed marking layout.
+        float sealFootprint = max(fwidth(x), 0.001);
+        if (style < 0.5 && abs(vWorld.x - 148.8) < 11.0
+            && vWorld.z > 1600.0 && vWorld.z < 1870.0 && dist < 146.0) {
+          float sway = vnoise(vec2(v * 0.21, 9.7)) * 0.16;
+          float across = abs(x);
+          float seal = max(stripeSpan(across, 2.19 + sway, 0.027, sealFootprint), stripeSpan(across, 5.30 - sway, 0.032, sealFootprint));
+          float shoulderOxidation = max(stripeSpan(across, 2.19 + sway, 0.145, sealFootprint), stripeSpan(across, 5.30 - sway, 0.17, sealFootprint));
+          float continuity = mix(0.35, 1.0, smoothstep(0.28, 0.75, vnoise(vec2(v * 0.13, floor(across)))));
+          float nearSeal = (1.0 - smoothstep(44.0, 146.0, dist)) * paintFade * asphalt;
+          col *= 1.0 + nearSeal * continuity * (0.085 * shoulderOxidation - 0.43 * seal);
+        }
+        #endif
         if (surf > 0.5 && surf < 1.5) {
           // Jointed concrete: slabs about 4.5 m long, a joint down the middle, weathered tone.
           float j1 = dash(v + 0.020, 0.040, 4.46);
@@ -340,11 +406,22 @@ export function buildRoads(world, tex) {
         // Broad wheel wear picks up grit and fades where the approach meets the junction.
         float wheelPath = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
         col *= 1.0 - paintFade * wheelPath * (0.12 + 0.22 * weathering);
+        if (uWetness > 0.0) {
+          // Screen derivatives recover the slope of the existing draped ribbon and bridge decks.
+          vec3 n = cross(dFdx(vWorld), dFdy(vWorld));
+          if (n.y < 0.0) n = -n;
+          float paving = 1.0 - smoothstep(1.02, 1.95, mix(join, surf, paintFade));
+          if (paving > 0.0 && dist < 215.0) {
+            vec3 grade = normalize(vec3(n.x, max(n.y, 0.000001), n.z));
+            col = mix(col, wetPavement(col, vWorld, grade, dist, asphalt, uSunDir, uSunColor), paving);
+          }
+        }
+        // Paint stays above the shaded aggregate, preserving its contrast across the wet film.
         vec3 white = vec3(0.78), yellow = vec3(0.72, 0.56, 0.09);
         // Exposed aggregate breaks up the paint surface at walking distance.
         float paintFootprint = length(fwidth(vWorld.xz));
         float worn = (1.0 - smoothstep(0.22, 0.41, vnoise(vWorld.xz * 17.0))) * (1.0 - smoothstep(0.026, 0.092, paintFootprint));
-        paintFade *= 0.96 + 0.16 * grit.r + 0.06 * weathering - 0.16 * nearWear * worn;
+        paintFade = clamp(paintFade * (0.96 + 0.16 * grit.r + 0.06 * weathering - 0.16 * nearWear * worn), 0.0, 1.0);
         #ifdef WASHINGTON_CROSSINGS
         // Leave a continuous paint gap through each surveyed crossing and stop bar.
         if (abs(vWorld.x - 148.8) < 11.0 && style < 6.5) {
@@ -355,39 +432,57 @@ export function buildRoads(world, tex) {
         }
         #endif
         float w = 0.07;
+        float yellowPaint = 0.0;
+        float whitePaint = 0.0;
         if (style < 0.5) {
-          col = mix(col, yellow, max(stripe(x, 1.95, w), stripe(x, -1.95, w)) * paintFade);
-          col = mix(col, yellow, max(stripe(x, 1.65, w), stripe(x, -1.65, w)) * dash(v, 3.0, 9.0) * paintFade);
-          col = mix(col, white, max(stripe(x, 5.5, w), stripe(x, -5.5, w)) * dash(v, 3.0, 9.0) * paintFade);
-          col = mix(col, white, max(stripe(x, hw - 0.45, w), stripe(x, -hw + 0.45, w)) * paintFade);
+          float dashes = dash(v, 3.0, 9.0);
+          yellowPaint = paintOver(max(stripe(x, 1.95, w), stripe(x, -1.95, w)) * paintFade,
+            max(stripe(x, 1.65, w), stripe(x, -1.65, w)) * dashes * paintFade);
+          whitePaint = paintOver(max(stripe(x, 5.5, w), stripe(x, -5.5, w)) * dashes * paintFade,
+            max(stripe(x, hw - 0.45, w), stripe(x, -hw + 0.45, w)) * paintFade);
         } else if (style < 1.5) {
-          col = mix(col, white, stripe(x, 0.0, w) * dash(v, 3.0, 9.0) * paintFade);
-          col = mix(col, yellow, stripe(x, -hw + 0.45, w) * paintFade);
-          col = mix(col, white, stripe(x, hw - 0.45, w) * paintFade);
+          yellowPaint = stripe(x, -hw + 0.45, w) * paintFade;
+          whitePaint = paintOver(stripe(x, 0.0, w) * dash(v, 3.0, 9.0) * paintFade,
+            stripe(x, hw - 0.45, w) * paintFade);
         } else if (style < 2.5) {
-          col = mix(col, yellow, max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade);
+          yellowPaint = max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade;
         } else if (style > 6.5) {
           col = mix(col, vec3(0.74, 0.73, 0.67), paintFade);
         } else if (style > 4.5) {
           float edge = style < 5.5 ? 3.62 : min(hw - .35, 1.82);
           float shoulder = smoothstep(edge, edge + .22, abs(x));
           col *= 1.0 - shoulder * (.15 + .1 * grit.b) * paintFade;
-          col = mix(col, yellow, stripe(x, -edge, .084) * paintFade);
-          col = mix(col, white, stripe(x, edge, .084) * paintFade);
+          yellowPaint = stripe(x, -edge, .084) * paintFade;
+          whitePaint = stripe(x, edge, .084) * paintFade;
           if (style < 5.5) {
-            col = mix(col, white, stripe(x, 0.0, .074) * dash(v, 3.05, 9.15) * paintFade);
+            whitePaint = paintOver(whitePaint, stripe(x, 0.0, .074) * dash(v, 3.05, 9.15) * paintFade);
             float rumble = max(stripe(x, edge + .27, .085), stripe(x, -edge - .27, .085));
             col *= 1.0 - .37 * rumble * dash(v, .18, .29) * paintFade * (1.0 - smoothstep(22.0, 65.0, dist));
           }
         }
+        col = mix(mix(col, yellow, yellowPaint), white, whitePaint);
         float sh = clamp((texture2D(tShade, uvWorld).r - 0.41) / 0.59, 0.0, 1.0);
-        float sun = mix(0.44, 1.0, sh) * mix(0.16, 1.0, canopyLight(vWorld));
-        col *= vec3(0.40, 0.46, 0.54) + vec3(0.82, 0.77, 0.67) * sun;
+        float cloud = clamp(uCloud, 0.0, 1.0);
+        float sun = mix(0.44 + 0.35 * cloud, 1.0, sh) * mix(0.16 + 0.60 * cloud, 1.0, canopyLight(vWorld));
+        vec3 lamps = vec3(0.0);
+        if (uHeadlightCount > 0 || uStreetNight > 0.001) {
+          vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+          if (normal.y < 0.0) normal = -normal;
+          // Water over the beads weakens the paint return. Bare asphalt has no bead layer.
+          float returnStrength = paintOver(0.30 * yellowPaint, 0.45 * whitePaint) * mix(1.0, 0.33, uWetness);
+          lamps = streetLightAt(vWorld, normal) + headlightAt(vWorld, normal, returnStrength);
+        }
+        col *= uAmbient + uSunColor * sun + lamps;
+        float grazing = 1.0 - clamp(abs(cameraPosition.y - vWorld.y) / max(0.1, dist), 0.0, 1.0);
+        col += lamps * (0.014 * uWetness * grazing * grazing);
         #ifdef SCENIC_PHOTO
         vec2 edges = min(uvWorld, 1.0 - uvWorld) * uWorld.zw;
         float toEdge = min(edges.x, edges.y);
         if (toEdge < 0.0) discard;
-        if (toEdge < 18.0) col = mix(scenicColor(vWorld.xz), col, smoothstep(0.0, 18.0, toEdge));
+          if (toEdge < 18.0) {
+            vec3 boundary = scenicColor(vWorld.xz) * mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight);
+            col = mix(boundary, col, smoothstep(0.0, 18.0, toEdge));
+          }
         #endif
         col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
         gl_FragColor = vec4(col, 1.0);
@@ -395,11 +490,18 @@ export function buildRoads(world, tex) {
       }`,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide,
   });
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.name = 'roads';
   const group = new THREE.Group();
-  group.add(mesh);
-  return { group, material };
+  group.name = 'roads';
+  buildRoadChunks(group, cells, material, {
+    position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 3], aJoinSurface: [joinSurface, 2],
+  });
+  return {
+    group, material,
+    dispose() {
+      for (const mesh of group.children) mesh.geometry.dispose();
+      material.dispose();
+    },
+  };
 }
 
 // ---------- traffic ----------

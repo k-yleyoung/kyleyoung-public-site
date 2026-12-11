@@ -10,6 +10,9 @@ import { simulateShot } from '../../public/golf/js/physics.js';
 import { advanceHole, holeList, newRound, recordStroke, totals } from '../../public/golf/js/rules.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
 import { loadWorld } from '../../public/golf/js/world.js';
+import './three-register.mjs';
+
+const { buildBuilding, GeoBuffer, MAT } = await import('../../public/golf/js/houses.js');
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const disk = async (url) => new Response(await readFile(new URL(url)));
@@ -27,6 +30,33 @@ test('Green Hills extends the old edge and preserves the original course and hou
   for (let z = west.bounds.minZ + 1; z < west.bounds.maxZ; z += 19) {
     assert.equal(east.heightAt(550, z), west.heightAt(550, z));
     assert.ok(Math.abs(east.heightAt(560.5, z) - east.heightAt(559.5, z)) < 1.1, `terrain seam at ${z}`);
+  }
+});
+
+test('the Burnam Road homes keep their identities and measured roof elevations across the seam', () => {
+  const ids = [11007, 11008, 11010, 11011, 11018, 11026];
+  const ground = (x, z) => east.terrainHeightAt(x, z);
+  for (const id of ids) {
+    const matches = east.course.buildings.filter(building => building.id === id);
+    assert.equal(matches.length, 1, `house ${id} loads once`);
+    const [house] = matches;
+    assert.ok(!east.course.scenicBuildings.some(building => building.id === id));
+    assert.ok(house.poly.some(([x]) => x < 560) && house.poly.some(([x]) => x > 560));
+    const center = house.poly.reduce(([x, z], [px, pz]) => [x + px / house.poly.length, z + pz / house.poly.length], [0, 0]);
+    assert.equal(east.buildingAt(...center)?.id, id);
+    assert.equal(east.surfaceAt(...center), SURFACE.BUILDING);
+    assert.ok(isBlocked(east, ...center));
+    const roofElevation = house.roofSurvey.ridgeElevation;
+    const collisionElevation = Math.min(...house.poly.map(point => ground(...point))) + house.ridge;
+    assert.ok(Math.abs(collisionElevation - roofElevation) < 0.3, `roof collision at ${id}`);
+    for (const lod of ['near', 'far']) {
+      const vertices = new GeoBuffer();
+      const result = buildBuilding(vertices, house, { ground, lod });
+      assert.deepEqual(result.warnings, []);
+      const roofPeak = vertices.mat.reduce((height, material, i) => material === MAT.SHINGLE
+        ? Math.max(height, vertices.pos[i * 3 + 1]) : height, -Infinity);
+      assert.ok(Math.abs(roofPeak - roofElevation) < 0.3, `${lod} roof at ${id}`);
+    }
   }
 });
 
@@ -102,6 +132,19 @@ test('Green Hills has an independent par-72 White tee routing and reachable lies
     assert.ok(Math.abs(length / (yards * YARD) - 1) < 0.12, `hole ${n} matches its playing distance`);
     reach(tee, `cart reaches tee ${n}`);
     reach(pin, `cart reaches green ${n}`);
+  }
+});
+
+test('all four Green Hills tee sets start every hole on playable tee turf', () => {
+  const world = golfWorld(east, GREEN_HILLS_COURSE);
+  for (const set of world.course.teeSets) {
+    const holes = holeList(world.course, 18, set.id);
+    assert.equal(holes.length, 18);
+    for (const hole of holes) {
+      const tee = world.course.holes[hole.index].tees.find(row => row.set === set.id);
+      assert.deepEqual(hole.tee, tee.pos);
+      assert.equal(world.surfaceAt(...hole.tee), SURFACE.TEE, `${set.name} tee at hole ${hole.n}`);
+    }
   }
 });
 

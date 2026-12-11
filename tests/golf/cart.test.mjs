@@ -37,9 +37,8 @@ const flatPath = makeWorld({ paint: () => S.PATH });
 const flatRough = makeWorld({ paint: () => S.ROUGH });
 
 test('CART has the documented dimensions', () => {
-  assert.equal(CART.topSpeed, 12);
-  assert.equal(CART.roughSpeed, 7);
-  assert.equal(CART.fairwaySpeed, 10);
+  assert.equal(CART.length, 2.4);
+  assert.equal(CART.width, 1.2);
   assert.equal(CART.wheelbase, 1.7);
 });
 
@@ -57,25 +56,41 @@ test('newCart and settle place the cart on the ground', () => {
   assert.ok(Math.abs(Math.abs(cart.roll) - Math.atan(0.08)) < 0.01, `roll ${cart.roll}`);
 });
 
-test('reaches 12 m/s on paths and 7 m/s in rough, never above the caps', () => {
-  let maxPath = 0;
-  let tPath = null;
-  const a = drive(newCart([0, 150], 0), { throttle: 1, steer: 0 }, flatPath, 15, 1 / 60, (c, t) => {
-    maxPath = Math.max(maxPath, c.speed);
-    if (tPath === null && c.speed >= 4) tPath = t;
+test('reaches 32 mph on pavement with lower fairway and rough governors', () => {
+  const flatFairway = makeWorld({ paint: () => S.FAIRWAY });
+  const passes = [[flatPath, 14.4], [flatFairway, 11.4], [flatRough, 7.8]];
+  const dt = 1 / 60;
+  const [path, fairway, rough] = passes.map(([world, cap]) => {
+    let firstFour = null;
+    let firstTen = null;
+    let furthestInFive = 0;
+    const end = drive(newCart([0, 150], 0), { throttle: 1 }, world, 15, dt, (c, t) => {
+      assert.ok(c.speed <= cap + 1e-9, `speed ${c.speed} exceeds ${cap}`);
+      if (firstFour === null && c.speed >= 4) firstFour = t + dt;
+      if (firstTen === null && c.speed >= 10) firstTen = t + dt;
+      if (t + dt <= 5 + 1e-9) furthestInFive = 150 - c.z;
+    });
+    assert.ok(end.speed > cap - 0.02, `expected speed ${cap}, got ${end.speed}`);
+    return { firstFour, firstTen, furthestInFive };
   });
-  assert.ok(a.speed > 11.85, `path speed ${a.speed}`);
-  assert.ok(maxPath <= CART.topSpeed + 1e-9, `path max ${maxPath}`);
-  let maxRough = 0;
-  let tRough = null;
-  const b = drive(newCart([0, 150], 0), { throttle: 1, steer: 0 }, flatRough, 15, 1 / 60, (c, t) => {
-    maxRough = Math.max(maxRough, c.speed);
-    if (tRough === null && c.speed >= 4) tRough = t;
+  assert.ok(path.firstFour > 0.72 && path.firstFour < 0.87, `0–4 m/s on path in ${path.firstFour} s`);
+  assert.ok(path.firstTen > 1.8 && path.firstTen < 2.12, `0–10 m/s on path in ${path.firstTen} s`);
+  assert.ok(path.furthestInFive > 50, `covered ${path.furthestInFive} m from rest in five seconds`);
+  assert.ok(path.furthestInFive > fairway.furthestInFive && fairway.furthestInFive > rough.furthestInFive);
+  assert.ok(rough.firstFour > path.firstFour * 1.4, `rough ${rough.firstFour} s vs path ${path.firstFour} s`);
+});
+
+test('the governor slows a cart smoothly as it leaves pavement for rough', () => {
+  const world = makeWorld({ paint: (_x, z) => z > 0 ? S.PATH : S.ROUGH });
+  let entry, governed;
+  drive(newCart([0, 65], 0), { throttle: 1 }, world, 10, 1 / 60, cart => {
+    if (world.surfaceAt(cart.x, cart.z) !== S.ROUGH) return;
+    entry ??= { z: cart.z, speed: cart.speed };
+    if (cart.speed <= CART.roughSpeed + 0.02) governed ??= cart.z;
   });
-  assert.ok(b.speed > 6.9, `rough speed ${b.speed}`);
-  assert.ok(maxRough <= CART.roughSpeed + 1e-9, `rough max ${maxRough}`);
-  assert.ok(tPath > 0.75 && tPath < 1.15, `0-4 m/s on path in ${tPath}s`);
-  assert.ok(tRough > tPath * 1.3, `rough acceleration ${tRough}s vs path ${tPath}s`);
+  assert.ok(entry.speed > 14, `rough entry speed ${entry.speed}`);
+  const transition = entry.z - governed;
+  assert.ok(transition > 12 && transition < 19, `slowed across ${transition} m of rough`);
 });
 
 test('coasting slows gently, braking stops quickly and does not reverse', () => {
@@ -86,13 +101,14 @@ test('coasting slows gently, braking stops quickly and does not reverse', () => 
   const z0 = c.z;
   drive(c, { throttle: 0, steer: 0, brake: true }, flatPath, 3);
   assert.equal(c.speed, 0);
-  assert.ok(Math.abs(c.z - z0) < 8, `braking distance ${Math.abs(c.z - z0)}`);
+  assert.ok(Math.abs(c.z - z0) < 9.3, `braking distance ${Math.abs(c.z - z0)}`);
 });
 
 test('reverse is slow', () => {
   let min = 0;
   const c = drive(newCart([0, 0], 0), { throttle: -1, steer: 0 }, flatPath, 6, 1 / 60, (k) => { min = Math.min(min, k.speed); });
-  assert.ok(c.speed < -2.5, `reverse ${c.speed}`);
+  assert.ok(c.speed < -3.15, `reverse ${c.speed}`);
+  assert.equal(CART.reverseSpeed, 3.2);
   assert.ok(min >= -CART.reverseSpeed - 1e-9);
   assert.ok(c.z > 5, 'moved backwards (south) while facing north');
 });

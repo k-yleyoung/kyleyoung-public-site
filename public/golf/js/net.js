@@ -1,6 +1,7 @@
 // Multiplayer sessions: RoomSession talks to the golf-rooms relay (private rooms and the shared open
 // world); MatchSession is one golf match inside a bigger room; LocalSession is pass-and-play on one device.
 // All three expose { code, me, host, isHost, players, started, settings, snapshot, send, on, sendPos, leave }.
+import { matchGolfPosition } from './golf-presence.js';
 
 const POS_INTERVAL_MS = 1000 / 12;
 const ENT_INTERVAL_MS = 1000 / 8;
@@ -73,7 +74,7 @@ function parseInvite(msg, players) {
 /**
  * An online room on the golf-rooms relay, with automatic reconnect into the same seat.
  *
- * Events: 'players', 'start', 'pos', 'shot', 'rest', 'hole', 'chat', 'state', 'ent', 'ev', 'm',
+ * Events: 'players', 'start', 'pos', 'shot', 'rest', 'hole', 'chat', 'state', 'ent', 'ev', 'm', 'social',
  * 'match' (a validated invitation to a golf match in this room), 'error', 'reconnecting',
  * 'reconnected' and 'closed'.
  */
@@ -127,6 +128,7 @@ export class RoomSession extends Emitter {
     this.me = null;
     this.host = null;
     this.players = [];
+    this.socialSupported = false;
     this.started = false;
     this.settings = null;
     this.snapshot = emptySnapshot();
@@ -334,6 +336,7 @@ export class RoomSession extends Emitter {
     this.epoch = msg.epoch;
     this.host = msg.host;
     this.players = msg.players ?? [];
+    this.socialSupported = this.public && msg.social === 1;
     this.started = !!msg.started;
     this.settings = msg.settings ?? null;
     this.snapshot = { ...emptySnapshot(), ...(msg.snapshot ?? {}) };
@@ -367,23 +370,6 @@ export class RoomSession extends Emitter {
   }
 }
 
-const ANIM_SWING = 8; // roam-sync ANIMS index of 'swing' (at address)
-
-/**
- * Free-roam player arrays ([x, y, z, heading, ...], 10 long) become the golf controller's
- * [x, z, heading, speed, mode, aim]. With the golfer's cart as an 11th entry (a roam-sync vehicle
- * array) the cart pose is used and the address pose comes through: mode 1 with the aim when swinging.
- */
-function golfPos(p) {
-  if (!Array.isArray(p)) return p;
-  if (p.length === 11 && Array.isArray(p[10]) && p[10].length === 11) {
-    const v = p[10];
-    return [v[2], v[4], v[5], v[8], p[5] === ANIM_SWING ? 1 : 0, p[3], v[9]];
-  }
-  if (p.length === 10 || p.length === 11) return [p[0], p[2], p[3], 0, 0, 0];
-  return p;
-}
-
 /**
  * One golf match inside a bigger room (the shared world), with the surface the golf controller uses:
  * code, me, host, isHost, players, started, settings, snapshot, send, sendPos, on, leave.
@@ -411,7 +397,7 @@ export class MatchSession extends Emitter {
    *   members: seat ids in the match; host: who moves it on (if they go, the first remaining member
    *   in seat order); toGolfPos maps a room 'pos' value to the golf controller's (null drops it).
    */
-  constructor(room, { id, members, host, toGolfPos = golfPos }) {
+  constructor(room, { id, members, host, toGolfPos = matchGolfPosition }) {
     super();
     if (typeof id !== 'string' || !MATCH_ID.test(id)) throw new TypeError('MatchSession: bad match id');
     this.room = room;
@@ -455,6 +441,12 @@ export class MatchSession extends Emitter {
   /** {pos, rest, hole, state} rebuilt from the room's match store, as the golf controller restores it. */
   get snapshot() {
     const state = {};
+    const pos = {};
+    for (const [from, p] of Object.entries(this.room.snapshot?.pos ?? {})) {
+      if (from === this.me || !this._members.has(from)) continue;
+      const golf = this._toGolfPos(p, from);
+      if (golf != null) pos[from] = golf;
+    }
     const store = this.room.snapshot?.match ?? {};
     const statePrefix = `${this._prefix}state:`;
     for (const [k, e] of Object.entries(store)) {
@@ -464,7 +456,7 @@ export class MatchSession extends Emitter {
       if (plainObject(e.v) && e.v.k === sub) state[sub] = e.v.v;
     }
     const hole = this._stored('hole', true);
-    return { pos: {}, rest: {}, hole: hole ? { ...hole.v, t: 'hole', from: hole.from } : null, state };
+    return { pos, rest: {}, hole: hole ? { ...hole.v, t: 'hole', from: hole.from } : null, state };
   }
 
   /**
@@ -522,7 +514,7 @@ export class MatchSession extends Emitter {
 
   _pos(msg) {
     if (this._left || !this._members.has(msg.from) || msg.from === this.me) return;
-    const p = this._toGolfPos(msg.p);
+    const p = this._toGolfPos(msg.p, msg.from);
     if (p != null) this._emit('pos', { t: 'pos', p, from: msg.from });
   }
 

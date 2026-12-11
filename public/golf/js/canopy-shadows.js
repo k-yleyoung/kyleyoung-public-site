@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { bridgeFrame, bridgeSurface } from './bridge.js';
+import { HEADLIGHT_GLSL } from './vehicle-headlights.js';
+import { STREET_LIGHT_GLSL } from './street-lights.js';
 
 export const CANOPY_SHADOW_GLSL = /* glsl */ `
 #ifdef CANOPY_SHADOWS
@@ -24,29 +26,36 @@ float canopyLight(vec3 point) { return 1.0; }
 #endif
 `;
 
-/** Share the outdoor sun with the instanced people and vehicles. Ambient, emissive and indoor light stay local. */
-export function shadeOutdoorInstances(material, shadows) {
-  if (!shadows) return;
+/** Apply outdoor shade and local street light to instanced people and vehicles. */
+export function shadeOutdoorInstances(material, shadows, weather = null) {
+  const lamps = weather?.uHeadlightCount && weather?.uStreetNight;
+  if (!shadows && !lamps) return;
   const compile = material.onBeforeCompile;
   const programKey = material.customProgramCacheKey();
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
-    Object.assign(shader.uniforms, shadows.uniforms);
+    Object.assign(shader.uniforms, shadows?.uniforms, lamps ? weather : null);
     shader.vertexShader = 'varying vec3 vSunPosition;\n' + shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
       vSunPosition = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`,
     );
-    shader.fragmentShader = '#define CANOPY_SHADOWS\nvarying vec3 vSunPosition;\n'
-      + CANOPY_SHADOW_GLSL + shader.fragmentShader.replace(
+    const lighting = lamps ? HEADLIGHT_GLSL + STREET_LIGHT_GLSL : '';
+    const shadow = shadows ? '#define CANOPY_SHADOWS\n' + CANOPY_SHADOW_GLSL : '';
+    shader.fragmentShader = 'varying vec3 vSunPosition;\n' + shadow + lighting + shader.fragmentShader.replace(
         '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
+        '#include <lights_fragment_end>\n' + (shadows ? `
         float sunlight = mix(0.14, 1.0, canopyLight(vSunPosition));
         reflectedLight.directDiffuse *= sunlight;
-        reflectedLight.directSpecular *= sunlight;`,
+        reflectedLight.directSpecular *= sunlight;` : '') + (lamps ? `
+        if (uHeadlightCount > 0 || uStreetNight > 0.001) {
+          vec3 streetNormal = inverseTransformDirection(normal, viewMatrix);
+          vec3 streetRadiance = streetLightAt(vSunPosition, streetNormal) + headlightAt(vSunPosition, streetNormal);
+          reflectedLight.indirectDiffuse += 0.58 * diffuseColor.rgb * streetRadiance;
+        }` : ''),
       );
   };
-  material.customProgramCacheKey = () => programKey + '|outdoor-sun';
+  material.customProgramCacheKey = () => programKey + (shadows ? '|outdoor-sun' : '') + (lamps ? '|outdoor-lamps' : '');
 }
 
 function structureFaces(course, terrain) {

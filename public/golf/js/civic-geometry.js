@@ -98,6 +98,8 @@ export function civicTreeRecords(course, trees) {
     ...CIVIC_MAP.youssefRemovedTrees,
     ...CIVIC_MAP.parkDrivewayFalseTrees,
     ...HIGH_SCHOOL_ROOF_RETURNS,
+    // The tall return at St. Columban is the copper steeple, visible above the roof in 3DEP.
+    [514.5, 1145.5, 25.883, 2],
     // The east softball backstop light is isolated in both orthos and the 2020 scan.
     [18.5, 596.5, 15.4, 2],
   ];

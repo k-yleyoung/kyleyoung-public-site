@@ -7,6 +7,7 @@ import { makeCourse, makeWorld } from './helpers.mjs';
 
 const { createGround } = await import('../../public/golf/js/tiles.js');
 const { normalTexture } = await import('../../public/golf/js/terrain.js');
+const { buildRoads } = await import('../../public/golf/js/roads.js');
 
 test('ground streaming holds a coarse tile when its detailed chunks cannot all be built', () => {
   const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/' });
@@ -60,5 +61,43 @@ test('the terrain texture samples the ground under a road deck', () => {
   } finally {
     normalMap.dispose();
     bridgeNormalMap.dispose();
+  }
+});
+
+test('only ground tiles reaching the scenic blend band reserve a sampler for it', () => {
+  const world = makeWorld();
+  world.course.tiles = { size: 100, x0: -200, z0: -200, cols: 4, rows: 4, px: 0, path: null };
+  const tex = { scenic: { photo: {}, bounds: world.course.bounds } };
+  const ground = createGround(world, tex, QUALITY.high, { dataUrl: '/golf/data2/' });
+  try {
+    const interior = ground.tileAt(-25, 25).material.defines;
+    const edge = ground.tileAt(-199, 25).material.defines;
+    assert.equal(interior.SCENIC_PHOTO, undefined);
+    assert.equal(edge.SCENIC_PHOTO, 1);
+    assert.equal(ground.group.getObjectByName('distant landscape').material.defines.SCENIC_PHOTO, 1);
+  } finally {
+    ground.dispose();
+  }
+});
+
+test('one live weather uniform reaches road cells, streamed ground and the distant landscape', () => {
+  const world = makeWorld();
+  const weatherUniforms = { uWetness: { value: 0 }, uCloud: { value: 0 } };
+  const tex = { weatherUniforms };
+  const roads = buildRoads(world, tex);
+  const ground = createGround(world, tex, QUALITY.medium, { dataUrl: '/golf/data2/' });
+  try {
+    weatherUniforms.uWetness.value = 0.71;
+    weatherUniforms.uCloud.value = 0.89;
+    const materials = [roads.material, ground.group.getObjectByName('distant landscape').material,
+      ...ground.tiles.map(tile => tile.material)];
+    for (const { uniforms } of materials) {
+      assert.equal(uniforms.uWetness, weatherUniforms.uWetness);
+      assert.equal(uniforms.uCloud, weatherUniforms.uCloud);
+      assert.equal(uniforms.uWetness.value, 0.71);
+    }
+  } finally {
+    roads.dispose();
+    ground.dispose();
   }
 });

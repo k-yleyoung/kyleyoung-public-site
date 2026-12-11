@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Group } from 'three';
+import { CombatGlyphs, COMBAT_GLYPH_CAPACITY } from '../../public/golf/js/combat-glyphs.js';
+
+test('one compact batch gives each equipment class a distinct graphic and expires cleanly', () => {
+  const parent = new Group();
+  const art = new CombatGlyphs(parent);
+  assert.equal(parent.children.length, 1);
+  assert.equal(art.mesh.visible, false);
+  const classes = ['pistol', 'shotgun', 'rifle'];
+  classes.forEach((kind, i) => art.burst([i, 0, 3], 30, kind, i / 4));
+  art.update(30.035);
+  assert.equal(art.mesh.visible, true);
+  assert.equal(art.mesh.geometry.instanceCount, 3);
+  const styles = art.mesh.geometry.getAttribute('burstStyle');
+  assert.deepEqual(classes.map((_, i) => styles.getW(i)), [4, 6, 5]);
+  assert.equal(art.mesh.geometry.index.count, 6, 'two triangles per glyph');
+  const palette = art.mesh.geometry.getAttribute('burstColor');
+  assert.equal(new Set(classes.map((_, i) => palette.getX(i))).size, classes.length);
+  const uploaded = styles.version;
+  art.update(30.048, true);
+  assert.equal(art.mesh.material.uniforms.uQuiet.value, 1);
+  assert.equal(styles.version, uploaded, 'drawing an existing pulse only changes uniforms');
+  art.update(30.151);
+  assert.equal(art.mesh.geometry.instanceCount, 1);
+  art.update(30.17);
+  assert.equal(art.mesh.visible, false);
+  assert.equal(art.mesh.geometry.instanceCount, 0);
+  art.dispose();
+  assert.equal(parent.children.length, 0);
+});
+
+test('simultaneous events use the bounded pool and invalid visual coordinates are ignored', () => {
+  const art = new CombatGlyphs(new Group());
+  art.burst([0, NaN, 0], 1, 'pistol');
+  art.burst([0, 0, 0], Infinity, 'rifle');
+  art.update(1);
+  assert.equal(art.mesh.geometry.instanceCount, 0);
+  for (let i = 0; i < 30; i++) art.burst([i, 0, 1], 2, 'unknown');
+  art.update(2.02);
+  const { geometry } = art.mesh;
+  assert.equal(geometry.instanceCount, COMBAT_GLYPH_CAPACITY);
+  const origins = geometry.getAttribute('burstOrigin');
+  assert.equal(origins.getX(0), 30 - COMBAT_GLYPH_CAPACITY);
+  assert.equal(origins.getX(COMBAT_GLYPH_CAPACITY - 1), 29);
+  art.update(1, true);
+  assert.equal(geometry.instanceCount, 0, 'a restarted visual clock never replays a queued pulse');
+  art.dispose();
+});

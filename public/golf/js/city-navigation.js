@@ -31,17 +31,20 @@ export function drivingInstruction(journey, x, z, heading) {
   return turn ? { ...turn, distance: Math.max(0, turn.distance - location.distance) } : null;
 }
 
-function streetTurns(street, names) {
+function streetTurns(street, ways) {
   let distance = 0;
   const turns = [];
   for (let i = 1; i < street.length - 1; i++) {
     const [ax, az] = street[i - 1], [x, z] = street[i], [bx, bz] = street[i + 1];
     const dx = x - ax, dz = z - az, outX = bx - x, outZ = bz - z;
     distance += Math.hypot(dx, dz);
-    if (names[i - 1] === names[i]) continue;
+    const incoming = ways[i - 1], outgoing = ways[i];
+    // A bend within one road gives no cue, even when the survey split that road at a junction.
+    if (incoming === outgoing || (incoming.id != null && incoming.id === outgoing.id)
+        || (incoming.name && incoming.name === outgoing.name)) continue;
     const angle = Math.atan2(dx * outZ - dz * outX, dx * outX + dz * outZ);
     if (Math.abs(angle) < Math.PI / 6) continue;
-    turns.push({ kind: angle > 0 ? 'right' : 'left', street: names[i], distance });
+    turns.push({ kind: angle > 0 ? 'right' : 'left', street: outgoing.name, distance });
   }
   return turns;
 }
@@ -96,19 +99,16 @@ export class CityNavigation {
     for (const road of roads) {
       if (!road.pts || road.pts.length < 2) continue;
       const oneWay = !walking && !!road.oneway;
+      const way = { id: road.id, name: road.name || '' };
       let a = vertex(road.pts[0], road.a);
       for (let i = 1; i < road.pts.length; i++) {
         if (i < road.pts.length - 1 && metres(road.pts[i], this.nodes[a]) < 0.01) continue;
         const b = vertex(road.pts[i], i === road.pts.length - 1 ? road.b : -1);
         const len = metres(this.nodes[a], this.nodes[b]);
-        if (len > 0) {
-          const name = road.name || '';
-          this.edges[a].push([b, len, name]);
-          if (!oneWay) this.edges[b].push([a, len, name]);
-          this.segments.push({ a, b, len, name, oneWay });
-        } else if (a !== b) {
-          this.edges[a].push([b, 0]);
-          if (!oneWay) this.edges[b].push([a, 0]);
+        if (a !== b) {
+          this.edges[a].push([b, len, way]);
+          if (!oneWay) this.edges[b].push([a, len, way]);
+          if (len > 0) this.segments.push({ a, b, len, name: way.name, oneWay, way });
         }
         a = b;
       }
@@ -153,15 +153,15 @@ export class CityNavigation {
     const prev = new Int32Array(this.nodes.length).fill(-1);
     const via = [];
     const queue = new Frontier();
-    const relax = (id, cost, parent, road) => {
+    const relax = (id, cost, parent, way) => {
       if (cost >= costs[id]) return;
       costs[id] = cost;
       prev[id] = parent;
-      via[id] = road;
+      via[id] = way;
       queue.push(id, cost);
     };
-    relax(source.b, (1 - from.t) * source.len, -1, source.name);
-    if (!source.oneWay || from.t < 1e-7) relax(source.a, from.t * source.len, -1, source.name);
+    relax(source.b, (1 - from.t) * source.len, -1, source.way);
+    if (!source.oneWay || from.t < 1e-7) relax(source.a, from.t * source.len, -1, source.way);
     while (queue.items.length) {
       const [u, cost] = queue.pop();
       if (cost >= best) break;
@@ -174,24 +174,24 @@ export class CityNavigation {
         best = cost + tail;
         last = u;
       }
-      for (const [v, d, name] of this.edges[u]) relax(v, cost + d, u, name);
+      for (const [v, d, way] of this.edges[u]) relax(v, cost + d, u, way);
     }
     if (!Number.isFinite(best)) return null;
     const middle = [];
     for (let id = last; id >= 0; id = prev[id]) middle.push([this.nodes[id], via[id]]);
     const street = [from.pos];
-    const streetNames = [];
-    const steps = [...middle.reverse(), [to.pos, target.name]];
-    for (const [point, name] of steps) {
+    const streetWays = [];
+    const steps = [...middle.reverse(), [to.pos, target.way]];
+    for (const [point, way] of steps) {
       if (metres(point, street.at(-1)) <= 0.01) continue;
       street.push(point);
-      streetNames.push(name ?? '');
+      streetWays.push(way);
     }
     return {
       street,
-      streetNames,
+      streetNames: streetWays.map(way => way.name),
       streetDistance: best,
-      turns: this.walking ? [] : streetTurns(street, streetNames),
+      turns: this.walking ? [] : streetTurns(street, streetWays),
       route: [start, ...street, finish],
       distance: best + metres(start, from.pos) + metres(finish, to.pos),
     };

@@ -6,14 +6,16 @@
 /**
  * Heat tuning. events: points each event adds; levels: the heat at which levels 1, 2 and 3
  * start; max: heat cap; grace: seconds out of sight (and without new events) before heat decays;
- * decay: points per second after the grace. Two witnessed shots reach level 1; a kill is
- * level 1, two kills level 2, three level 3.
+ * dispatchGrace: longer initial grace while an assigned cruiser is still responding. Decay
+ * is points per second after the applicable grace. Two witnessed shots reach level 1; a kill
+ * is level 1, two kills level 2, three level 3.
  */
 export const HEAT = Object.freeze({
   events: Object.freeze({ shot: 4, hitCar: 6, theft: 10, hitPed: 12, robbery: 18, kill: 30, register: 35 }),
   levels: Object.freeze([8, 35, 70]),
   max: 100,
   grace: 10,
+  dispatchGrace: 26, // an assigned responding cruiser has a bounded chance to reach the incident
   decay: 2.5,
 });
 
@@ -24,6 +26,7 @@ export const POLICE = Object.freeze({
   spawnMin: 150,
   spawnMax: 300,
   spawnEvery: 1, // seconds between spawns for one suspect
+  dispatchRouteMax: 380,
   sight: 120,
   offRoad: 40, // leave the road this close to the suspect
   stopFrom: 4, // stop this far from the suspect
@@ -54,6 +57,8 @@ export const POLICE = Object.freeze({
 
 const STATES = ['chase', 'hold', 'leave'];
 const WALK_ONLY = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway']);
+const GRID_STEP = 80;
+const SHORTLIST = 12;
 
 /** A fresh, cold heat record. @returns {{value: number, level: number, quiet: number}} */
 export function newHeat() {
@@ -68,9 +73,9 @@ export function levelFor(value) {
 }
 
 /** Seconds until the alert clears if contact stays broken. */
-export function timeToClearHeat(heat) {
+export function timeToClearHeat(heat, { dispatching = false } = {}) {
   if (heat.level === 0) return 0;
-  const grace = Math.max(0, HEAT.grace - heat.quiet);
+  const grace = Math.max(0, (dispatching ? HEAT.dispatchGrace : HEAT.grace) - heat.quiet);
   const decay = Math.max(0, heat.value - HEAT.levels[0]) / HEAT.decay;
   return grace + decay;
 }
@@ -103,10 +108,10 @@ export function report(heat, event, ctx = {}) {
  * dropping from an active alert to level 0 clears that alert completely.
  * @param {{value, level, quiet}} heat mutated
  * @param {number} dt seconds
- * @param {{seen?: boolean}} [ctx]
+ * @param {{seen?: boolean, dispatching?: boolean}} [ctx] dispatching applies only before first contact with an assigned unit
  * @returns {object} heat
  */
-export function heatStep(heat, dt, { seen = false } = {}) {
+export function heatStep(heat, dt, { seen = false, dispatching = false } = {}) {
   if (!(dt > 0)) return heat;
   if (seen) {
     heat.quiet = 0;
@@ -114,7 +119,8 @@ export function heatStep(heat, dt, { seen = false } = {}) {
   }
   const before = heat.quiet;
   heat.quiet += dt;
-  const decaying = Math.max(0, heat.quiet - Math.max(before, HEAT.grace));
+  const grace = dispatching && heat.level > 0 ? HEAT.dispatchGrace : HEAT.grace;
+  const decaying = Math.max(0, heat.quiet - Math.max(before, grace));
   if (decaying > 0) heat.value = Math.max(0, heat.value - HEAT.decay * decaying);
   const wasWanted = heat.level > 0;
   heat.level = levelFor(heat.value);
@@ -268,6 +274,8 @@ class RoadGraph {
     this.nodes = junctions.map(([x, z]) => ({ x, z }));
     this.adj = this.nodes.map(() => []);
     this.edges = [];
+    this.edgeCells = new Map();
+    this.sampleCells = new Map();
     const J = junctions.length;
     const addNode = ([x, z]) => {
       this.nodes.push({ x, z });
@@ -287,42 +295,78 @@ class RoadGraph {
       this.edges.push({ pts, cum, length, a, b, zoned, searchable: !zoned && !WALK_ONLY.has(road.kind) });
       this.adj[a].push(e);
       if (b !== a) this.adj[b].push(e);
+      const xs = pts.map(([x]) => x), zs = pts.map(([, z]) => z);
+      for (const key of this._cells(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs))) {
+        this._index(this.edgeCells, key, e);
+      }
     }
     // Spawn candidates every 10 m with the road direction there.
-    this.samples = [];
     for (const [ei, e] of this.edges.entries()) {
+      if (!e.searchable) continue;
       for (let s = 0; s <= e.length; s += 10) {
         const [x, z] = pointAt(e.pts, e.cum, s);
-        const [x2, z2] = pointAt(e.pts, e.cum, Math.min(e.length, s + 1));
-        const [x1, z1] = pointAt(e.pts, e.cum, Math.max(0, s - 1));
-        const l = Math.hypot(x2 - x1, z2 - z1) || 1;
-        this.samples.push({ x, z, tx: (x2 - x1) / l, tz: (z2 - z1) / l, edge: ei, s });
+        const key = this._key(Math.floor(x / GRID_STEP), Math.floor(z / GRID_STEP));
+        this._index(this.sampleCells, key, { x, z, edge: ei, s });
       }
+    }
+  }
+
+  _key(i, j) { return `${i},${j}`; }
+
+  *_cells(x0, z0, x1, z1) {
+    for (let i = Math.floor(x0 / GRID_STEP); i <= Math.floor(x1 / GRID_STEP); i++) {
+      for (let j = Math.floor(z0 / GRID_STEP); j <= Math.floor(z1 / GRID_STEP); j++) yield this._key(i, j);
+    }
+  }
+
+  _index(cells, key, value) {
+    const bucket = cells.get(key);
+    if (bucket) bucket.push(value);
+    else cells.set(key, [value]);
+  }
+
+  *nearbySamples(x, z, radius) {
+    for (const key of this._cells(x - radius, z - radius, x + radius, z + radius)) {
+      const points = this.sampleCells.get(key);
+      if (points) yield* points;
     }
   }
 
   /** Nearest point on any road: {edge, s, x, z, d} or null. */
   nearest(x, z, searchRoads = false) {
     let best = null;
-    for (const [ei, e] of this.edges.entries()) {
-      if (searchRoads && !e.searchable) continue;
+    const consider = (ei) => {
+      const e = this.edges[ei];
+      if (searchRoads && !e.searchable) return;
       const p = project(e.pts, e.cum, x, z);
-      if (p && (!best || p.d < best.d)) best = { ...p, edge: ei };
+      if (p && (!best || p.d < best.d || p.d === best.d && ei < best.edge)) best = { ...p, edge: ei };
+    };
+    const local = new Set();
+    for (const key of this._cells(x - GRID_STEP, z - GRID_STEP, x + GRID_STEP, z + GRID_STEP)) {
+      for (const edge of this.edgeCells.get(key) ?? []) local.add(edge);
+    }
+    for (const edge of local) consider(edge);
+    // A closer point fits inside the indexed square. Only sparse outskirts need a full scan.
+    if (!best || best.d > GRID_STEP) {
+      for (let edge = 0; edge < this.edges.length; edge++) if (!local.has(edge)) consider(edge);
     }
     return best;
   }
 
   /** A* over the road graph; avoids edges through safe zones unless `allowZoned`. */
-  _search(from, to, tx, tz, allowZoned, limit = Infinity) {
+  _search(from, to, allowZoned, limit = Infinity) {
     const ea = this.edges[from.edge];
     const eb = this.edges[to.edge];
     const N = this.nodes.length;
     const g = new Float64Array(N).fill(Infinity);
     const came = new Int32Array(N).fill(-1); // edge index used to reach the node
     const closed = new Uint8Array(N);
-    const h = (n) => Math.hypot(this.nodes[n].x - tx, this.nodes[n].z - tz);
+    const h = (n) => Math.hypot(this.nodes[n].x - to.x, this.nodes[n].z - to.z);
     g[ea.a] = Math.min(g[ea.a], from.s);
     g[ea.b] = Math.min(g[ea.b], ea.length - from.s);
+    const open = new Set([ea.a, ea.b]);
+    const priority = new Float64Array(N);
+    for (const n of open) priority[n] = g[n] + h(n);
     const goalExtra = new Map([[eb.a, to.s]]);
     goalExtra.set(eb.b, Math.min(goalExtra.get(eb.b) ?? Infinity, eb.length - to.s));
     let best = limit;
@@ -330,17 +374,24 @@ class RoadGraph {
     for (;;) {
       let n = -1;
       let f = Infinity;
-      for (let i = 0; i < N; i++) {
-        if (!closed[i] && g[i] + h(i) < f) { f = g[i] + h(i); n = i; }
+      for (const i of open) {
+        const score = priority[i];
+        if (score < f || score === f && i < n) { f = score; n = i; }
       }
       if (n < 0 || f >= best) break;
+      open.delete(n);
       closed[n] = 1;
       if (goalExtra.has(n) && g[n] + goalExtra.get(n) < best) { best = g[n] + goalExtra.get(n); bestNode = n; }
       for (const e of this.adj[n]) {
         const edge = this.edges[e];
         if ((edge.zoned && !allowZoned) || (limit !== Infinity && !edge.searchable)) continue;
         const m = edge.a === n ? edge.b : edge.a;
-        if (g[n] + edge.length < g[m]) { g[m] = g[n] + edge.length; came[m] = e; }
+        if (!closed[m] && g[n] + edge.length < g[m]) {
+          g[m] = g[n] + edge.length;
+          priority[m] = g[m] + h(m);
+          came[m] = e;
+          open.add(m);
+        }
       }
     }
     if (bestNode < 0) return null;
@@ -370,15 +421,14 @@ class RoadGraph {
 
   /** A bounded route uses connected driving streets outside safe zones. */
   roadPath(start, end, from, to, limit = Infinity) {
-    const [tx, tz] = end;
     let pts;
     if (from.edge === to.edge) {
       const e = this.edges[from.edge];
       if (limit !== Infinity && (!e.searchable || Math.abs(from.s - to.s) > limit)) return null;
       pts = subPath(e.pts, e.cum, from.s, to.s);
     } else {
-      const found = this._search(from, to, tx, tz, false, limit)
-        ?? (limit === Infinity ? this._search(from, to, tx, tz, true) : null);
+      const found = this._search(from, to, false, limit)
+        ?? (limit === Infinity ? this._search(from, to, true) : null);
       if (!found) return null;
       const ea = this.edges[from.edge];
       const eb = this.edges[to.edge];
@@ -473,25 +523,41 @@ export class Police {
   }
 
   _spawn(s) {
-    const near = (x, z) => this.units.some((u) => Math.hypot(u.vehicle.x - x, u.vehicle.z - z) < 25);
-    const ok = (p, lo, hi) => {
-      const d = Math.hypot(p.x - s.x, p.z - s.z);
-      return d >= lo && d <= hi && this.world.inBounds(p.x, p.z) && !this._zoneAt(p.x, p.z)
-        && !this.world.buildingAt(p.x, p.z) && !near(p.x, p.z);
-    };
-    let pool = this.graph.samples.filter((p) => ok(p, POLICE.spawnMin, POLICE.spawnMax));
-    if (pool.length === 0) return null;
-    if (Number.isFinite(s.heading)) {
-      const fx = Math.sin(s.heading);
-      const fz = -Math.cos(s.heading);
-      const behind = pool.filter((p) => (p.x - s.x) * fx + (p.z - s.z) * fz < 0);
-      if (behind.length) pool = behind;
+    const goal = this.graph.nearest(s.x, s.z, true);
+    if (!goal) return null;
+    const headed = Number.isFinite(s.heading);
+    const fx = headed ? Math.sin(s.heading) : 0;
+    const fz = headed ? -Math.cos(s.heading) : 0;
+    const byRoad = new Map();
+    for (const p of this.graph.nearbySamples(s.x, s.z, POLICE.spawnMax)) {
+      const dx = p.x - s.x, dz = p.z - s.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < POLICE.spawnMin || distance > POLICE.spawnMax) continue;
+      if (!this.world.inBounds(p.x, p.z) || this._zoneAt(p.x, p.z) || this.world.buildingAt(p.x, p.z)
+          || this.units.some((u) => Math.hypot(u.vehicle.x - p.x, u.vehicle.z - p.z) < 25)) continue;
+      const facing = headed && dx * fx + dz * fz >= 0 ? 55 : 0;
+      const score = distance + facing;
+      const old = byRoad.get(p.edge);
+      if (!old || score < old.score) byRoad.set(p.edge, { p, facing, score });
     }
-    const p = pool[Math.min(pool.length - 1, Math.floor(this.rng() * pool.length))];
-    const toward = (s.x - p.x) * p.tx + (s.z - p.z) * p.tz >= 0 ? 1 : -1;
+    const pool = [...byRoad.values()].sort((a, b) => a.score - b.score || a.p.edge - b.p.edge).slice(0, SHORTLIST);
+    let best = null;
+    for (const { p, facing } of pool) {
+      const path = this.graph.roadPath([p.x, p.z], [goal.x, goal.z], p, goal, POLICE.dispatchRouteMax);
+      if (!path) continue;
+      const cum = cumulative(path);
+      if (cum.at(-1) > POLICE.dispatchRouteMax) continue;
+      const score = cum.at(-1) + facing + this.rng() * 10;
+      if (!best || score < best.score) best = { p, path, cum, score };
+    }
+    if (!best) return null;
+    const { p, path, cum } = best;
+    const [aimX, aimZ] = pointAt(path, cum, 5);
     const id = `police-${this._nextId++}`;
-    const vehicle = this.api.newVehicle('police', [p.x, p.z], headingOf(p.tx * toward, p.tz * toward), { id });
-    const unit = { id, vehicle, suspectId: s.id, state: 'chase', siren: true, path: null, cum: null, progress: 0, replanIn: 0, dest: null, leaving: 0, offRoad: false };
+    const vehicle = this.api.newVehicle('police', [p.x, p.z], headingOf(aimX - p.x, aimZ - p.z), { id });
+    vehicle.y = this.world.heightAt?.(p.x, p.z) ?? vehicle.y;
+    const unit = { id, vehicle, suspectId: s.id, state: 'chase', siren: true, path, cum, progress: 0,
+      replanIn: POLICE.replan, dest: null, leaving: 0, offRoad: false };
     this.units.push(unit);
     return unit;
   }
@@ -519,9 +585,9 @@ export class Police {
     if (!from || from.d > POLICE.searchArrival || !clearLine(this.world, x, z, from.x, from.z)) return null;
     const fx = Math.sin(heading), fz = -Math.cos(heading);
     const candidates = [];
-    for (const sample of this.graph.samples) {
+    for (const sample of this.graph.nearbySamples(anchor[0], anchor[1], POLICE.searchRadius)) {
       const around = Math.hypot(sample.x - anchor[0], sample.z - anchor[1]);
-      if (around < POLICE.searchSpacing || around > POLICE.searchRadius || !this.graph.edges[sample.edge].searchable) continue;
+      if (around < POLICE.searchSpacing || around > POLICE.searchRadius) continue;
       const dx = sample.x - x, dz = sample.z - z;
       const distance = Math.hypot(dx, dz);
       if (distance < POLICE.searchSpacing || distance > POLICE.searchLegMax) continue;
@@ -688,9 +754,9 @@ export class Police {
       const want = POLICE.perLevel[Math.min(3, s.level | 0)];
       const have = this.units.filter((u) => u.suspectId === s.id && activePolice(u)).length;
       if (have < want && mobile < this.max && t.spawnIn <= 0) {
+        t.spawnIn = POLICE.spawnEvery;
         const [x, z] = t.lastKnown;
         if (this._spawn({ id: s.id, x, z, heading: t.observed ? t.lastHeading : s.heading })) {
-          t.spawnIn = POLICE.spawnEvery;
           mobile++;
         }
       }
@@ -747,7 +813,7 @@ export class Police {
       u.siren = u.state === 'chase';
       const px = v.x;
       const pz = v.z;
-      this.api.vehicleStep(v, input, this.world, dt, { others, bodies: footBodies });
+      this.api.vehicleStep(v, input, this.world, dt, { others, bodies: footBodies, wetness: ctx.wetness });
       // Last line of defence: a police car never ends a step inside a safe zone.
       if (this._zoneAt(v.x, v.z) && !this._zoneAt(px, pz)) {
         v.x = px;

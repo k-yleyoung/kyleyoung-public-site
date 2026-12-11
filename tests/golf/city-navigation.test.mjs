@@ -2,12 +2,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
+import { clusterPlayerPins } from '../../public/golf/js/city-map-view.js';
 import { CityNavigation, distanceText, drivingInstruction } from '../../public/golf/js/city-navigation.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 const road = (a, b, pts, oneway = false) => ({ a, b, pts, oneway });
+
+test('overlapping city pins keep each player selectable through one marker', () => {
+  const pins = [
+    { id: 'p2', x: 150, y: 65 },
+    { id: 'p3', x: 150, y: 65 },
+    { id: 'p4', x: 163, y: 83 },
+    { id: 'p5', x: 175, y: 95 },
+  ];
+  assert.deepEqual(clusterPlayerPins(pins), [
+    { x: 150, y: 65, ids: ['p2', 'p3', 'p4'] },
+    { x: 175, y: 95, ids: ['p5'] },
+  ]);
+  assert.deepEqual(pins[2], { id: 'p4', x: 163, y: 83 });
+});
 
 test('the city GPS joins fractional segments and reports separate street and walking legs', () => {
   const nav = new CityNavigation([
@@ -155,6 +170,27 @@ test('a curve that stays on the same road gives no intersection cue', () => {
     { ...road(1, 2, [[0, 0], [0, 100]]), name: 'Brennan Street' },
   ]);
   const trip = nav.between([-20, 0], [0, 70]);
+  assert.equal(drivingInstruction(trip, -20, 0, Math.PI / 2), null);
+});
+
+test('driving between two unnamed Chillicothe streets still gives a turn cue', () => {
+  const course = JSON.parse(readFileSync(new URL('../../public/golf/data2/course.json', import.meta.url)));
+  const navigation = new CityNavigation(course.roads);
+  const start = [69.8, 376.5], junction = [83.8, 382.2], destination = [88.1, 363.6];
+  const trip = navigation.between(start, destination);
+  const dx = junction[0] - start[0], dz = junction[1] - start[1];
+  const instruction = drivingInstruction(trip, ...start, Math.atan2(dx, -dz));
+  assert.equal(instruction?.kind, 'left');
+  assert.equal(instruction.street, '');
+  assert.ok(Math.abs(instruction.distance - Math.hypot(dx, dz)) < 0.001);
+});
+
+test('unnamed pieces of the same surveyed road give no turn cue when the road bends', () => {
+  const nav = new CityNavigation([
+    { ...road(0, 1, [[-30, 0], [0, 0]]), id: 71 },
+    { ...road(1, 2, [[0, 0], [0, 60]]), id: 71 },
+  ]);
+  const trip = nav.between([-20, 0], [0, 50]);
   assert.equal(drivingInstruction(trip, -20, 0, Math.PI / 2), null);
 });
 

@@ -1,8 +1,13 @@
 // Terrain meshes and the ground shader.
 import * as THREE from 'three';
-import { PAVING_GLSL } from './surface-material.js';
+import { TURF_DETAIL_GLSL } from './turf-detail.js';
+import { GOLF_TURF_GLSL, PAVING_GLSL, WET_PAVEMENT_GLSL } from './surface-material.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
+import { HEADLIGHT_GLSL } from './vehicle-headlights.js';
+import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { SUN } from './config.js';
+
+export const SCENIC_EDGE_WIDTH = 13;
 
 /** Unit vector pointing at the sun (X east, Y up, Z south). */
 export function sunDirection() {
@@ -57,17 +62,10 @@ vec3 scenicColor(vec2 p) {
 #endif
 `;
 
-// Tiled in world metres. Switch between two rotated samples gradually to break up visible repeats.
 const LAWN_GLSL = /* glsl */ `
+${TURF_DETAIL_GLSL}
 #ifdef GROUND_MATERIALS
-uniform sampler2D tLawn, tGrain, tFinish;
-vec3 grassDetail(vec2 p, float patternMix) {
-  vec3 a = texture2D(tLawn, p / 1.4).rgb;
-  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
-  vec3 b = texture2D(tLawn, q / 1.67 + vec2(0.23, 0.61)).rgb;
-  vec3 variation = mix(a, b, smoothstep(0.31, 0.69, patternMix)) / vec3(0.063, 0.114, 0.024);
-  return clamp(mix(vec3(dot(variation, vec3(0.22,0.66,0.12))), variation, 0.36), 0.16, 2.9);
-}
+uniform sampler2D tGrain, tFinish;
 float hardCoverage(float d) {
   float feather = clamp(0.60 * fwidth(d), 0.032, 0.24);
   return smoothstep(0.5 - feather, 0.5 + feather, d);
@@ -77,12 +75,12 @@ float hardCoverage(float d) {
 
 const SCENIC_SURFACE_GLSL = /* glsl */ `
 #if defined(GROUND_MATERIALS) && defined(SCENIC_PHOTO)
-vec3 scenicGround(vec2 p, vec3 photo, float dist) {
+vec3 scenicGround(vec2 p, vec3 photo, float dist, vec2 dx, vec2 dy, float cloud) {
   float close = 1.0 - smoothstep(55.0, 210.0, dist);
   float grass = smoothstep(-0.003, 0.038, photo.g - max(photo.r, photo.b));
   float patternMix = vnoise(p * 0.42);
   vec3 ground = mix(vec3(0.155, 0.12, 0.074), vec3(0.12, 0.174, 0.068), grass);
-  ground *= mix(vec3(1.0), grassDetail(p, patternMix), 0.39 + 0.46 * grass);
+  ground *= mix(1.0, turfDetail(p, dx, dy, patternMix, dist, cloud).x, 0.39 + 0.46 * grass);
   float neutral = 1.0 - smoothstep(0.011,0.070,max(max(photo.r,photo.g),photo.b) - min(min(photo.r,photo.g),photo.b));
   ground = mix(ground, lotSurface(smoothstep(0.10,0.32,photo.r), pavingDetail(tGrain,p), patternMix, p), neutral);
   return mix(photo, ground * (0.80 + 0.28 * clamp(dot(photo,vec3(.3,.5,.2)) / .16,.5,1.4)), close);
@@ -106,13 +104,16 @@ uniform vec3 cGrass, cDryGrass, cLitter, cWoodland;
 #ifdef GROUND_COVER
 uniform vec3 cCrop, cSoil;
 #endif
-uniform float uFogDensity, uNOutCell;
+uniform float uFogDensity, uNOutCell, uNight;
 #ifdef GROUND_COVER
 uniform sampler2D tCover;
 #endif
 #ifdef GOLF_MATERIALS
 uniform sampler2D tGolfMaterials;
 uniform vec4 uGolfMaterials;
+#ifdef GOLF_MOWING
+uniform vec2 uGolfMowing[GOLF_MOWING];
+#endif
 #endif
 #ifdef TILED
 uniform sampler2D tTile;
@@ -127,10 +128,14 @@ varying vec3 vWorld;
 ${NOISE_GLSL}
 ${SCENIC_GLSL}
 ${PAVING_GLSL}
+${WET_PAVEMENT_GLSL}
+${GOLF_TURF_GLSL}
 ${LAWN_GLSL}
 ${SCENIC_SURFACE_GLSL}
 ${CANOPY_SHADOW_GLSL}
 ${ATMOSPHERE_GLSL}
+${HEADLIGHT_GLSL}
+${STREET_LIGHT_GLSL}
 float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
 void main() {
   vec2 p = vWorld.xz;
@@ -162,14 +167,16 @@ void main() {
   float lum = dot(aerial, luma);
   vec3 photo = mix(vec3(lum), aerial, 1.1);
   // Fade detail by its footprint as well as distance to avoid aliasing at grazing angles.
-  float footprint = max(length(dFdx(p)), length(dFdy(p)));
+  vec2 dx = dFdx(p), dy = dFdy(p);
+  float footprint = max(length(dx), length(dy));
   float visibleGrain = 1.0 - smoothstep(0.015, 0.061, footprint);
   float visibleClumps = 1.0 - smoothstep(0.087, 0.31, footprint);
   float nearGround = 1.0 - smoothstep(30.0, 170.0, dist);
   float nLarge = vnoise(p * 0.052);
   float nMed = vnoise(p * 0.61 + 19.2);
+  float turfCondition = 0.57 * nLarge + 0.43 * nMed;
   #ifdef GROUND_MATERIALS
-  vec3 lawn = grassDetail(p, nMed);
+  vec2 lawn = turfDetail(p, dx, dy, nMed, dist, clamp(uCloud, 0.0, 1.0));
   vec3 grit = pavingDetail(tGrain, p);
   float speckle = (nMed - 0.5) * visibleClumps * nearGround;
   float grain = grit.b * nearGround;
@@ -211,6 +218,14 @@ void main() {
   col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
 #endif
   float drawn = max(max(cover.r, cover.b), cover.g * 0.74) * mix(0.4, 0.78, nearGround);
+  vec4 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw);
+  vec3 N = nOut.xyz;
+#ifndef OUTER
+  vec4 nIn = texture2D(tNormalIn, ((p - uNIn.xy) + 0.5) / uNIn.zw);
+  N = mix(N, nIn.xyz, inInner);
+#endif
+  N = N * 2.0 - 1.0;
+  N = normalize(vec3(N.x, max(N.y, 0.05), N.z));
 #ifdef GROUND_MATERIALS
   vec3 finish = texture2D(tFinish, wuv).rgb;
   // Use the surveyed quarter-metre edge beside a raised curb. Other tiles use the citywide map.
@@ -232,14 +247,20 @@ void main() {
   lush = max(lush, smoothstep(0.52, 0.94, finish.b));
   vec3 dry = mix(cSoil, cDryGrass, 0.42 + 0.32 * nLarge);
   vec3 greenGround = mix(cDryGrass * vec3(0.85, 0.92, 0.82), cGrass, 0.26 + 0.62 * nLarge);
-  vec3 localTurf = mix(dry, greenGround, lush) * mix(vec3(1.0), lawn, 0.76 + 0.22 * lush);
+  vec3 localTurf = tintTurf(mix(dry, greenGround, lush), turfCondition, 0.75)
+    * mix(1.0, lawn.x, 0.53 + 0.45 * lush);
   localTurf *= 0.86 + 0.24 * nMed + 0.10 * clamp(exposure - 0.9, -0.20, 0.25);
   vec3 leafBed = mix(cWoodland, cLitter, 0.23 + 0.55 * nMed) * (1.0 + 0.44 * grit.b);
   localTurf = mix(localTurf, leafBed, smoothstep(0.40, 1.0, cover.g) * 0.81);
   #ifdef GROUND_COVER
-  localTurf = mix(localTurf, field * mix(vec3(1.0), lawn, 0.32), cover.b);
+  localTurf = mix(localTurf, field, cover.b);
   #endif
-  vec3 closeGround = mix(localTurf, lotSurface(finish.g, grit, nMed, p), hard);
+  vec3 lot = lotSurface(finish.g, grit, nMed, p);
+  if (uWetness > 0.0 && hard > 0.0 && dist < 215.0) {
+    float asphalt = 1.0 - smoothstep(0.17, 0.92, finish.g);
+    lot = wetPavement(lot, vWorld, N, dist, asphalt, uSunDir, uSunColor);
+  }
+  vec3 closeGround = mix(localTurf, lot, hard);
   float landBlend = close * smoothstep(0.0, 0.5, finish.b);
   col = mix(col, closeGround, landBlend);
   drawn = max(drawn, landBlend);
@@ -252,60 +273,51 @@ void main() {
   float patchy = clamp(dot(aerialLow, luma) / 0.13, 0.7, 1.22);
   vec3 rough = mix(cRough, turf * 0.95, 0.32) * (0.79 + 0.36 * nLarge) * (0.88 + 0.23 * nMed);
   rough *= (1.0 + 0.61 * speckle + 0.63 * grain) * mix(1.0, patchy, 0.36);
-  float stripes = sin(dot(p, vec2(0.819, 0.574)) * 0.47 + nLarge * 0.4);
-  vec3 fair = cFairway * (1.0 + 0.062 * stripes + 0.27 * speckle + 0.42 * grain + 0.32 * blades);
+  float stripes = grassBands(p, vec2(0.385, 0.27), footprint, 0.66);
+  float bladeLight = 0.11 * blades + 0.05 * grain;
+  vec3 fair = shortTurf(cFairway, nLarge, speckle, 0.30 * grain + 0.37 * blades, stripes, bladeLight);
   fair *= (0.92 + 0.16 * nLarge) * mix(1.0, patchy, 0.27);
-  float fineCut = sin(dot(p, vec2(0.707, 0.707)) * 1.43) * (1.0 - smoothstep(0.45, 1.5, footprint));
-  vec3 green = cGreen * (1.0 + 0.044 * fineCut + 0.11 * speckle + 0.32 * grain);
-  vec3 fringe = cFringe * (1.0 + 0.26 * speckle + 0.44 * grain);
-  vec3 tee = cTee * (1.0 + 0.045 * fineCut + 0.24 * speckle + 0.41 * grain);
-  vec3 sand = cSand * (0.87 + 0.15 * nMed + 0.35 * speckle + 0.47 * grain);
-  sand *= mix(0.76, 1.0, smoothstep(0.49, 0.82, m0.b));
+  float fineCut = grassBands(p, vec2(1.01, 1.01), footprint, 0.26);
+  vec3 green = shortTurf(cGreen, nMed, 0.28 * speckle, 0.22 * grain + 0.12 * blades, 0.59 * fineCut, bladeLight);
+  vec3 fringe = shortTurf(cFringe, nLarge, 0.79 * speckle, 0.31 * grain + 0.23 * blades, 0.31 * fineCut, bladeLight);
+  vec3 tee = shortTurf(cTee, nLarge, 0.57 * speckle, 0.28 * grain + 0.19 * blades, 0.64 * fineCut, bladeLight);
+  vec2 rakeDirection = vec2(0.819, 0.574);
   vec3 path = cPath * (0.94 + 0.10 * nMed + 0.35 * speckle + 0.40 * grain);
-  #ifdef GROUND_MATERIALS
-  rough *= mix(vec3(1.0), lawn, close * 0.75);
-  fair *= mix(vec3(1.0), lawn, close * 0.54);
-  tee *= mix(vec3(1.0), lawn, close * 0.40);
-  fringe *= mix(vec3(1.0), lawn, close * 0.36);
-  green *= mix(vec3(1.0), lawn, close * 0.18);
-  #endif
   #ifdef COURSE_CUTS
   // Sample the region identifier without interpolating two adjacent holes' mowing directions.
   ivec2 dims = textureSize(tM2, 0);
   ivec2 pixel = clamp(ivec2(iuv * vec2(dims)), ivec2(0), dims - 1);
   int packedCut = int(texelFetch(tM2, pixel, 0).b * 255.0 + 0.5);
   int region = packedCut / 8 - 1;
-  float rakeGrain = 0.0;
   if (region >= 0 && inInner > 0.5) {
     vec4 frequency = uMowing[clamp(region, 0, COURSE_CUTS - 1)];
     // Filter the distance inside the nearest region to soften the grass cut.
     float smoothCode = m2.b * 255.0 - float((region + 1) * 8);
     float cutDepth = clamp(smoothCode, 0.0, 5.0) * 0.5;
-    float fairBands = sin(dot(p, frequency.xy) + 0.36 * sin(dot(p, frequency.yx) * 0.055));
-    float greenBands = sin(dot(p, frequency.zw));
-    float bandAA = 1.0 - smoothstep(0.55, 2.0, footprint);
+    float fairBands = grassBands(p, frequency.xy, footprint, 0.68);
+    float greenBands = grassBands(p, frequency.zw, footprint, 0.32);
     float border = 1.0 - smoothstep(0.5, 1.6, cutDepth);
-    float panel = mix(fairBands, 0.0, border) * (1.0 - smoothstep(1.8, 5.0, footprint));
-    float fineGrass = speckle * 0.15;
-    #ifdef GROUND_MATERIALS
-    fineGrass += (texture2D(tLawn, p * 2.65 + 0.37).g / 0.114 - 1.0) * nearGround * 0.075;
-    #endif
+    float panel = fairBands * (1.0 - border);
+    float fineGrass = 0.13 * grain + 0.26 * blades;
     // Short bentgrass, a darker cleanup pass, and longer bluegrass receive light differently.
-    fair = cFairway * (0.96 + 0.11 * nLarge + 0.123 * panel - 0.095 * border + fineGrass);
-    green = cGreen * (0.97 + 0.07 * nLarge + 0.079 * greenBands * bandAA * (1.0 - border) - 0.125 * border + 0.44 * fineGrass);
-    fringe = cFringe * (0.91 + 0.15 * nMed + 1.25 * fineGrass);
-    tee = cTee * (0.93 + 0.12 * nLarge + 0.065 * greenBands * bandAA - 0.09 * border + fineGrass);
-    #ifdef GROUND_MATERIALS
-    fair *= mix(vec3(1.0), lawn, 0.35 * nearGround);
-    tee *= mix(vec3(1.0), lawn, 0.21 * nearGround);
-    #endif
-    vec2 rake = vec2(dot(p, normalize(frequency.xy)), dot(p, normalize(frequency.xy).yx * vec2(-1.0,1.0)));
-    rakeGrain = sin(rake.x * 148.0 + 3.2 * sin(rake.y * 0.57) + 1.7 * nMed);
-    rakeGrain *= 1.0 - smoothstep(0.009, 0.031, footprint);
+    fair = shortTurf(cFairway, nLarge, speckle, fineGrass, 1.46 * panel, bladeLight) * (1.0 - 0.100 * border);
+    green = shortTurf(cGreen, nLarge, 0.24 * speckle, 0.099 * grain + 0.040 * blades, greenBands * (1.0 - border), 0.0) * (1.0 - 0.106 * border);
+    fringe = shortTurf(cFringe, nMed, 0.75 * speckle, 0.14 * grain + 0.15 * blades, 0.28 * greenBands, bladeLight);
+    tee = shortTurf(cTee, nLarge, 0.56 * speckle, 0.84 * fineGrass, 0.84 * greenBands, bladeLight) * (1.0 - 0.080 * border);
+    rakeDirection = normalize(frequency.xy);
   }
-  // The antialiased bunker outline gives the lip a continuous rim across region boundaries.
-  sand = mix(vec3(0.46,0.36,0.24), cSand, smoothstep(0.46, 0.98, m0.b));
-  sand *= 0.89 + 0.095 * nLarge + 0.095 * nMed + 0.25 * grain + 0.042 * rakeGrain;
+  #endif
+  rough = tintTurf(rough, turfCondition, 0.95);
+  fair = tintTurf(fair, turfCondition, 0.66);
+  tee = tintTurf(tee, turfCondition, 0.56);
+  fringe = tintTurf(fringe, turfCondition, 0.72);
+  green = tintTurf(green, turfCondition, 0.39);
+  #ifdef GROUND_MATERIALS
+  rough *= lawn.x;
+  fair *= mix(1.0, lawn.y, 0.85);
+  tee *= mix(1.0, lawn.y, 0.78);
+  fringe *= mix(lawn.y, lawn.x, 0.38);
+  green *= mix(1.0, lawn.y, 0.64);
   #endif
   col = mix(col, rough, prop);
   col = mix(col, fair, fairway);
@@ -313,50 +325,90 @@ void main() {
   col = mix(col, tee, edge(m1.r));
   col = mix(col, fringe, edge(m2.g));
   col = mix(col, green, edge(m0.g));
-  col = mix(col, sand, edge(m0.b));
+  float sandCoverage = edge(m0.b);
+  if (sandCoverage > 0.0) {
+    vec3 sand = groomedBunker(cSand, p, rakeDirection, m0.b, N, dx, dy, footprint, nMed, uWetness, uSunDir);
+    col = mix(col, sand, sandCoverage);
+  }
   col = mix(col, cMud * (0.89 + 0.19 * nMed + 0.37 * speckle), smoothstep(0.38, 0.6, m1.g));
   drawn = max(drawn, max(prop, max(fairway, cartPath)));
 #endif
 #ifdef GOLF_MATERIALS
   vec2 guv = (p - uGolfMaterials.xy) / uGolfMaterials.zw;
   if (all(greaterThanEqual(guv, vec2(0.0))) && all(lessThanEqual(guv, vec2(1.0)))) {
-    // Low-contrast variation at turf height, with the orthophoto still visible on the hillside.
-    vec3 mowing = texture2D(tGolfMaterials, guv).rgb;
-    float roll = sin(dot(p, vec2(0.55, 0.835)) * 0.54) * (1.0 - smoothstep(0.8, 2.2, footprint));
-    vec3 fairCut = cFairway * (0.92 + 0.11 * nLarge + 0.026 * roll + 0.26 * speckle + 0.35 * grain + 0.32 * blades);
-    vec3 closeCut = mix(cTee, cGreen, smoothstep(0.5, 0.96, mowing.g)) * (0.94 + 0.08 * nMed + 0.25 * grain);
-    vec3 bunker = mix(cSand, photo * 1.15, 0.58) * (0.91 + 0.14 * nMed + 0.35 * speckle + 0.30 * grain);
-    col = mix(col, fairCut, mowing.r * mix(0.26, 0.73, nearGround));
-    col = mix(col, closeCut, min(mowing.g * 1.75, 1.0) * mix(0.36, 0.8, nearGround));
-    col = mix(col, bunker, mowing.b * mix(0.36, 0.88, nearGround));
-    drawn = max(drawn, max(max(mowing.r, mowing.g), mowing.b) * 0.5);
+    vec4 mowing = texture2D(tGolfMaterials, guv);
+    vec2 margin = min(guv, 1.0 - guv) * uGolfMaterials.zw;
+    float surveyEdge = smoothstep(0.0, 2.1, min(margin.x, margin.y));
+    vec2 fairDirection = vec2(0.30, 0.43), greenDirection = vec2(1.18, -1.04);
+    vec2 raking = vec2(0.55, 0.835);
+    #ifdef GOLF_MOWING
+    ivec2 golfDims = textureSize(tGolfMaterials, 0);
+    ivec2 at = clamp(ivec2(guv * vec2(golfDims)), ivec2(0), golfDims - 1);
+    int region = (int(texelFetch(tGolfMaterials, at, 0).r * 255.0 + 0.5) & 31) - 1;
+    if (region >= 0 && region < GOLF_MOWING) {
+      vec2 across = uGolfMowing[region];
+      fairDirection = across * 0.47;
+      greenDirection = mat2(0.839, -0.545, 0.545, 0.839) * across * 1.42;
+      raking = vec2(across.y, -across.x);
+    }
+    #endif
+    float fairCoverage = edge(mowing.r);
+    float roll = grassBands(p, fairDirection, footprint, 1.20);
+    float cut = grassBands(p, greenDirection, footprint, 0.49);
+    float closeTurf = smoothstep(0.025, 0.23, mowing.g);
+    float putting = smoothstep(0.61, 0.98, mowing.g);
+    vec3 linksFair = shortTurf(cFairway * vec3(1.02, 1.03, 0.94), nLarge, speckle, 0.45 * grain + 0.41 * blades, 1.38 * roll, 0.0);
+    vec3 linksClose = mix(cTee, cGreen, putting);
+    #ifdef GOLF_SURVEY
+    linksClose = mix(cFringe, linksClose, smoothstep(0.29, 0.53, mowing.g));
+    float straw = smoothstep(0.29, 0.73, 0.57 * nLarge + 0.43 * nMed);
+    vec3 native = mix(cRough * vec3(1.08, 0.99, 0.85), vec3(0.28, 0.266, 0.101), 0.67 * straw);
+    native *= 1.0 + 0.82 * speckle + 0.68 * grain + 0.54 * blades;
+    native = tintTurf(native, turfCondition, 0.87);
+    #ifdef GROUND_MATERIALS
+    native *= lawn.x;
+    #endif
+    col = mix(col, native, surveyEdge * mowing.a * mix(0.33, 0.96, nearGround));
+    #endif
+    linksClose = shortTurf(linksClose, nLarge, 0.41 * speckle, 0.20 * grain + mix(0.14, 0.05, putting) * blades,
+      mix(0.34, 0.94, putting) * cut, 0.0);
+    linksFair = tintTurf(linksFair, turfCondition, 0.66);
+    linksClose = tintTurf(linksClose, turfCondition, mix(0.65, 0.39, putting));
+    #ifdef GROUND_MATERIALS
+    linksFair *= mix(1.0, lawn.y, 0.85);
+    linksClose *= mix(1.0, lawn.y, mix(0.8, 0.64, putting));
+    #endif
+    col = mix(col, linksFair, surveyEdge * fairCoverage * mix(0.48, 0.83, nearGround));
+    col = mix(col, linksClose, surveyEdge * closeTurf * mix(0.53, 0.90, nearGround));
+    float coverage = edge(mowing.b);
+    if (coverage > 0.0) {
+      vec3 sand = groomedBunker(cSand * vec3(1.02, 1.0, 0.94), p, raking, mowing.b, N, dx, dy, footprint, nMed, uWetness, uSunDir);
+      col = mix(col, sand, surveyEdge * coverage * mix(0.73, 0.99, nearGround));
+    }
+    drawn = max(drawn, surveyEdge * max(max(fairCoverage, closeTurf), coverage) * 0.67);
   }
 #endif
-  vec4 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw);
-  vec3 N = nOut.xyz;
-#ifndef OUTER
-  vec4 nIn = texture2D(tNormalIn, ((p - uNIn.xy) + 0.5) / uNIn.zw);
-  N = mix(N, nIn.xyz, inInner);
-#endif
-  N = N * 2.0 - 1.0;
-  N = normalize(vec3(N.x, max(N.y, 0.05), N.z));
   float relief = clamp(1.0 + (dot(N, uSunDir) - uSunDir.y) * 1.8, 0.56, 1.48);
   float sh = clamp((texture2D(tShade, wuv).r - 0.41) / 0.59, 0.0, 1.0);
   float bakedLight = mix(1.0 - 0.75 * mix(0.28, 0.95, drawn), 1.0, sh);
   // The old heightfield shade includes buildings and relief. Its broader shapes remain
   // visible beneath the separately projected tree crowns.
-  float sun = relief * mix(1.0, bakedLight, 0.67) * mix(0.24, 1.0, canopyLight(vWorld));
-  col *= uAmbient + uSunColor * sun;
+  float cloud = clamp(uCloud, 0.0, 1.0);
+  float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
+    * mix(0.24 + 0.50 * cloud, 1.0, canopyLight(vWorld));
+  vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
+  col *= uAmbient + uSunColor * sun + lamps;
 
 #ifdef SCENIC_PHOTO
   vec2 edgeM = min(wuv, 1.0 - wuv) * uWorld.zw;
   float toEdge = min(edgeM.x, edgeM.y);
-  if (toEdge < 13.0) {
+  if (toEdge < ${SCENIC_EDGE_WIDTH.toFixed(1)}) {
     vec3 boundary = scenicColor(p);
     #ifdef GROUND_MATERIALS
-    boundary = scenicGround(p, boundary, dist);
+    boundary = scenicGround(p, boundary, dist, dx, dy, cloud);
     #endif
-    col = mix(boundary, col, smoothstep(0.0, 13.0, toEdge));
+    col = mix(boundary * mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight), col,
+      smoothstep(0.0, ${SCENIC_EDGE_WIDTH.toFixed(1)}, toEdge));
   }
 #endif
   float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
@@ -370,14 +422,15 @@ export function normalTexture(world, x0, z0, w, h, cell) {
   const heightAt = (world.terrainHeightAt ?? world.heightAt).bind(world);
   const eps = cell * 0.6;
   const span = 2 * eps;
-  for (let j = 0; j < h; j++) {
+  const spanSquared = span * span;
+  for (let j = 0, k = 0; j < h; j++) {
     const z = z0 + j * cell;
-    for (let i = 0; i < w; i++) {
+    for (let i = 0; i < w; i++, k += 4) {
       const x = x0 + i * cell;
       const nx = heightAt(x - eps, z) - heightAt(x + eps, z);
       const nz = heightAt(x, z - eps) - heightAt(x, z + eps);
-      const scale = 0.5 / Math.hypot(nx, span, nz);
-      const k = (j * w + i) * 4;
+      // Bounded elevation deltas need no overflow rescaling inside this per-texel loop.
+      const scale = 0.5 / Math.sqrt(nx * nx + spanSquared + nz * nz);
       data[k] = Math.round((nx * scale + 0.5) * 255);
       data[k + 1] = Math.round((span * scale + 0.5) * 255);
       data[k + 2] = Math.round((nz * scale + 0.5) * 255);
@@ -453,7 +506,10 @@ export function groundUniforms(world, tex, normals) {
     tParkingEdges: { value: tex.edgeMap ?? null },
     tCover: { value: tex.cover ?? null }, tLawn: { value: tex.lawn ?? null },
     tGrain: { value: tex.pavementGrain ?? null }, tFinish: { value: tex.finish ?? null },
+    tBunkerGrain: { value: tex.bunkerGrain ?? null },
     tGolfMaterials: { value: tex.golf?.mask ?? null },
+    uGolfMowing: { value: (tex.golf?.mowing ?? []).map(([x, z]) => new THREE.Vector2(x, z)) },
+    uGolfSurvey: { value: !!tex.golf?.survey },
     uGolfMaterials: { value: golf ? new THREE.Vector4(golf.minX, golf.minZ, golf.maxX - golf.minX, golf.maxZ - golf.minZ) : null },
     tNormalIn: { value: normals.inner }, tNormalOut: { value: normals.outer },
     uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
@@ -461,17 +517,19 @@ export function groundUniforms(world, tex, normals) {
     uNIn: { value: new THREE.Vector4(hi.x0, hi.z0, hi.w, hi.h) },
     uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, ho.w, ho.h) }, uNOutCell: { value: ho.cell },
     uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.67, 0.62, 0.53) }, uAmbient: { value: new THREE.Color(0.38, 0.44, 0.53) },
-    uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
+    uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uNight: { value: 0 },
     cRough: { value: color(0x526c36) }, cFairway: { value: color(0x698b48) }, cGreen: { value: color(0x759a53) }, cFringe: { value: color(0x6c904a) },
     cTee: { value: color(0x71934b) }, cSand: { value: color(0xe7d9b8) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },
     cGrass: { value: color(0x638640) }, cDryGrass: { value: color(0x85864c) },
     cLitter: { value: color(0x665940) }, cWoodland: { value: color(0x4c6038) },
     cCrop: { value: color(0x626e3c) }, cSoil: { value: color(0x7d6f50) },
+    uWetness: { value: 0 }, uCloud: { value: 0 }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
+    ...tex.weatherUniforms,
   };
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, scenicBlend = true, bunkerGrain = false } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
@@ -486,7 +544,10 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
   }
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
-  if (uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
+  if (defines.GOLF_MATERIALS && uniforms.uGolfSurvey?.value) defines.GOLF_SURVEY = 1;
+  if (defines.GOLF_MATERIALS && uniforms.uGolfMowing?.value.length) defines.GOLF_MOWING = uniforms.uGolfMowing.value.length;
+  if (bunkerGrain && uniforms.tBunkerGrain?.value) defines.BUNKER_GRAIN = 1;
+  if (scenicBlend && uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
   if (basinCutout) {
     const { minX, minZ, maxX, maxZ, texture } = basinCutout;
     defines.BASIN_CUTOUT = 1;
@@ -583,7 +644,7 @@ export function createTerrainApron(world, uniforms, scenic) {
       uniform vec4 uWorld;
       uniform float uScenicPad;
       uniform vec3 uSunDir, uFogColor, cMeadow, cGrove;
-      uniform float uFogDensity;
+      uniform float uFogDensity, uCloud, uNight;
       varying vec3 vWorld, vNormal;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
@@ -593,6 +654,7 @@ export function createTerrainApron(world, uniforms, scenic) {
       ${ATMOSPHERE_GLSL}
       void main() {
         vec2 uv = (vWorld.xz - uWorld.xy) / uWorld.zw;
+        vec2 dx = dFdx(vWorld.xz), dy = dFdy(vWorld.xz);
         vec2 bounded = clamp(uv, 0.0, 1.0);
         float outside = length((uv - bounded) * uWorld.zw);
         vec2 edgeUv = clamp(bounded - (uv - bounded) * 0.65, 0.0, 1.0);
@@ -601,17 +663,19 @@ export function createTerrainApron(world, uniforms, scenic) {
         float mottled = vnoise(vWorld.xz * 0.11) * 0.38 + vnoise(vWorld.xz * 0.031) * 0.62;
         vec3 col = mix(edgeColor, mix(cGrove, cMeadow, field), smoothstep(0.0, 75.0, outside));
         float light = clamp(1.0 + (dot(normalize(vNormal), uSunDir) - uSunDir.y) * 1.44, 0.58, 1.37);
+        light = mix(light, 1.0, 0.52 * clamp(uCloud, 0.0, 1.0));
         col *= mix(1.0, light * (0.81 + 0.38 * mottled), smoothstep(0.0, 85.0, outside));
         #ifdef SCENIC_PHOTO
         // Fade the real aerial within its coverage to avoid smearing the last row of pixels.
         float photographed = 1.0 - smoothstep(uScenicPad * 0.76, uScenicPad, outside);
         vec3 observed = scenicColor(vWorld.xz);
         #ifdef GROUND_MATERIALS
-        observed = scenicGround(vWorld.xz, observed, distance(cameraPosition, vWorld));
+        observed = scenicGround(vWorld.xz, observed, distance(cameraPosition, vWorld), dx, dy, clamp(uCloud, 0.0, 1.0));
         #endif
         float photoLight = mix(1.0, light, 0.58 * smoothstep(0.0, 22.0, outside));
         col = mix(col, observed * photoLight, photographed);
         #endif
+        col *= mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight);
         float distanceFog = hazeDistance(length(cameraPosition - vWorld), cameraPosition.y, vWorld.y) * uFogDensity;
         float rangeFog = outside * 0.00057;
         col = mix(col, uFogColor, 1.0 - exp(-pow(distanceFog + rangeFog, 2.0)));

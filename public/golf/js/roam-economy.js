@@ -1,5 +1,5 @@
 // The browser owns this wallet. Nothing here modifies the shared-room protocol.
-import { emptyTown, readTown, townAction } from './town-progress.js';
+import { emptyTown, MAX_CASH, readTown, townAction } from './town-progress.js';
 import { WEAPONS } from './combat.js';
 import { giveWeapon, PICKUP_AMMO } from './roam-combat.js';
 import { pocketCash } from './street-encounters.js';
@@ -7,7 +7,6 @@ import { pocketCash } from './street-encounters.js';
 export const ECONOMY = Object.freeze({ startingCash: 100, payout: 160, registerSeconds: 2.4, restockMs: 90_000, reach: 1.35 });
 export const WALLET_KEY = 'cta.wallet.v1';
 const GEAR_KEY = 'cta.armory.v1';
-const MAX_CASH = 999_999;
 const PRICES = { pistol: 85, shotgun: 165, rifle: 255 };
 export const SHOP_ITEMS = Object.freeze(Object.entries(PRICES).map(([weapon, price]) =>
   Object.freeze({ weapon, price, label: WEAPONS[weapon].label, rounds: PICKUP_AMMO[weapon] })));

@@ -11,13 +11,18 @@ import { buildCanopyShadows } from './canopy-shadows.js';
 import { QUALITY } from './config.js';
 import { createLawnBlades } from './grass.js';
 import { loadScenicHeight, WorldLoadError } from './world.js';
-import { createGround, rectDistance } from './tiles.js';
+import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
 import { buildRoads, makePavementGrain } from './roads.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 import { sunDirection } from './terrain.js';
+import { golfSurfaceData } from './surface-material.js';
+import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
+import { StreetLights } from './street-lights.js';
+import { TrafficSignals } from './traffic-signals.js';
+import { VehicleHeadlights } from './vehicle-headlights.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -179,25 +184,36 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const finishFile = world.course.groundFinish;
   const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile).catch(() => null) : null;
   const materialUrl = new URL('./materials/', import.meta.url).href;
-  const lawnPromise = loadTexture(materialUrl, 'lawn.webp', { srgb: true }).catch(() => null);
+  const lawnPromise = loadTexture(materialUrl, 'turf-detail.webp').catch(() => null);
   const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
+  const bunkerPromise = world.course.features?.bunker?.length
+    ? loadTexture(materialUrl, 'bunker-detail.webp').catch(() => null) : null;
   const courseMaterials = world.course.golfMaterials;
-  const golfPromise = courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
+  const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
+  const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
   // This photo is for distant scenery. The city aerial and surveyed tiles keep their native size.
   const scenicSize = Math.min(q.aerialSize ?? 4096, renderer?.capabilities?.maxTextureSize ?? 4096);
   const scenicPromise = loadScenicAtlas(dataUrl, world.course, scenicSize);
   let done = 0;
-  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, golf] = await Promise.all([
+  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf, bunker] = await Promise.all([
     Promise.all(files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
     coverPromise,
     scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise,
-    golfPromise,
+    golfPromise, bunkerPromise,
   ]);
+  let golf = legacyGolf;
+  if (golfData) {
+    golf = new THREE.DataTexture(golfData.data, golfData.width, golfData.height, THREE.RGBAFormat);
+    golf.magFilter = THREE.LinearFilter;
+    golf.minFilter = THREE.LinearMipmapLinearFilter;
+    golf.generateMipmaps = true;
+    golf.needsUpdate = true;
+  }
   const tex = Object.fromEntries(files.map(([name], i) => [name, textures[i]]));
   if (cover) { tex.cover = cover; textures.push(cover); }
   if (finish) { tex.finish = finish; textures.push(finish); }
   if (edgeMap) { tex.edgeMap = edgeMap; textures.push(edgeMap); }
-  if (golf) { tex.golf = { mask: golf, bounds: courseMaterials }; textures.push(golf); }
+  if (golf) { tex.golf = { mask: golf, bounds: courseMaterials, survey: !!golfData, mowing: golfData?.mowing }; textures.push(golf); }
   if (scenicAssets) {
     tex.scenic = scenicAssets;
     if (scenicAssets.photo) textures.push(scenicAssets.photo);
@@ -206,7 +222,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   tex.aerial.anisotropy = Math.min(8, anisotropy);
   tex.pavementGrain = paving ?? makePavementGrain(anisotropy);
   tex.lawn = lawn;
-  for (const texture of [tex.pavementGrain, lawn]) {
+  tex.bunkerGrain = bunker;
+  for (const texture of [tex.pavementGrain, lawn, bunker]) {
     if (!texture) continue;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(8, anisotropy);
@@ -217,20 +234,34 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize);
   if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
 
+  const course = world.course;
+  const grid = tileGrid(course);
+  const tileKey = (x, z) => {
+    const c = Math.floor((x - grid.x0) / grid.size);
+    const r = Math.floor((z - grid.z0) / grid.size);
+    if (c < -(grid.west?.columns ?? 0) || r < -(grid.north?.rows ?? 0) || c >= grid.cols || r >= grid.rows) return null;
+    return `${c},${r}`;
+  };
+  const streetItems = planStreets(world, tileKey);
+  const streetLights = new StreetLights(world, streetItems, { ...q, maxTextureSize: renderer?.capabilities?.maxTextureSize });
+  const trafficSignals = new TrafficSignals(world, streetItems, q);
+  const headlights = new VehicleHeadlights();
+  tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
+
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer });
   const grass = q.grass ? createLawnBlades(world, tex) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
+  const groundLight = weatherSurfaceLight(terrain.uniforms);
+  const roadLight = weatherSurfaceLight(roads.material.uniforms);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
-  const trees = buildTrees(world, q, tex.canopyShadows);
+  const trees = buildTrees(world, q, tex.canopyShadows, tex.weatherUniforms);
   const civic = buildCivicSurfaces(world);
   const waterTowers = buildWaterTowers(world);
   base.group.add(trees.group, civic, waterTowers);
   onProgress?.(1);
 
-  const course = world.course;
-  const grid = terrain.grid;
   const ground = (x, z) => world.heightAt(x, z);
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const sampleScenic = tex.scenic?.heightAt;
@@ -249,20 +280,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return sampleScenic(x, z) + shift * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
   };
   const roofColourAt = roofSampler(world, tex.aerial.image);
-  const nearMat = buildingMaterial(null, tex.canopyShadows);
-  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds }, tex.canopyShadows);
+  const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms);
+  const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds },
+    tex.canopyShadows, tex.weatherUniforms);
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
   kitGroup.name = 'street';
 
   // ---------- buckets ----------
-  const tileKey = (x, z) => {
-    const c = Math.floor((x - grid.x0) / grid.size);
-    const r = Math.floor((z - grid.z0) / grid.size);
-    if (c < -(grid.west?.columns ?? 0) || r < -(grid.north?.rows ?? 0) || c >= grid.cols || r >= grid.rows) return null;
-    return `${c},${r}`;
-  };
   const btiles = new Map();
   const cells = new Map();
   const where = new Map(); // building id -> cell
@@ -304,7 +330,6 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const tk = `${t.col},${t.row}`;
     if (!btiles.has(tk)) btiles.set(tk, { key: tk, x0: t.x0, z0: t.z0, x1: t.x0 + grid.size, z1: t.z0 + grid.size, ids: [], far: null, material: null, hide: 0, kit: null, kitSigns: null, farDirty: false });
   }
-  const streetItems = planStreets(world, tileKey);
 
   // ---------- builders ----------
   const overrides = new Map(); // id -> {style, fit} from setBuilding
@@ -398,7 +423,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); }
     bt.far = null;
     if (buf.idx.length) {
-      if (!bt.material) { bt.material = buildingMaterial(null, tex.canopyShadows); bt.material.uniforms.uHide.value = bt.hide; }
+      if (!bt.material) {
+        bt.material = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms);
+        bt.material.uniforms.uHide.value = bt.hide;
+      }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);
@@ -518,14 +546,41 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     trees: trees.trees,
     update(dt, camera, t) { base.update(dt, camera ?? probe, t ?? time); trees.update(camera ?? probe, t ?? time); },
   };
+  const sharedSky = tex.weatherUniforms;
+  const streetWind = [0, 0];
+  let lastMist = 0;
+  let ownsWind = false;
+  function setWeather(weather, roundWind = false) {
+    const night = weather.night ?? 0;
+    const twilight = weather.twilight ?? 0;
+    const newLight = sharedSky.uCloud.value !== weather.cloud || sharedSky.uNight.value !== night;
+    if (newLight || sharedSky.uTwilight.value !== twilight || sharedSky.uRain.value !== weather.rain
+      || sharedSky.uWetness.value !== weather.wetness || lastMist !== weather.mist) {
+      applyWeatherLight(sharedSky, scene, weather);
+      lastMist = weather.mist;
+    }
+    if (newLight) {
+      groundLight(weather.cloud, night);
+      roadLight(weather.cloud, night);
+      base.setCloud(weather.cloud, night);
+      trees.setCloud(weather.cloud, night);
+    }
+    if (!roundWind && (!ownsWind || streetWind[0] !== weather.windX || streetWind[1] !== weather.windZ)) {
+      streetWind[0] = weather.windX;
+      streetWind[1] = weather.windZ;
+      base.setWind(streetWind);
+    }
+    ownsWind = !roundWind;
+  }
 
-  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, trafficSignals.group);
 
   function update(x, z, dt = 0) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     time += dt;
     const grade = world.heightAt(x, z);
     probe.position.set(x, grade + 2, z);
+    streetLights.update(x, z, sharedSky.uNight.value);
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     terrain.update(x, z, dt);
     planStructures(x, z);
@@ -600,6 +655,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   function dispose() {
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+    streetLights.dispose();
+    trafficSignals.dispose();
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
     terrain.dispose();
     for (const c of cells.values()) releaseCell(c);
@@ -612,7 +669,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     nearMat.dispose();
     streetMat.dispose();
-    roads.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    roads.dispose();
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
     base.disposeFurniture();
     base.water.dispose();
@@ -623,7 +680,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
 
   return {
-    terrain, roads, scenery, textures: tex, update, ready, stats, dispose,
+    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
     // Extras for tools and the dev page.
     busy: () => nextJob < jobs.length || groundPending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
     setBuilding, clearBuilding, buildingInfo, buildings: byId,

@@ -137,6 +137,20 @@ test('clearance time includes the current grace period and resets when police se
   assert.equal(timeToClearHeat(heat), 0);
 });
 
+test('a dispatched car gets a bounded response window and lost contact uses the normal search timer', () => {
+  const heat = newHeat();
+  report(heat, 'theft');
+  assert.ok(timeToClearHeat(heat, { dispatching: true }) > timeToClearHeat(heat));
+  heatStep(heat, HEAT.grace + 3, { dispatching: true });
+  assert.equal(heat.level, 1);
+  heatStep(heat, 0.5, { seen: true, dispatching: true });
+  assert.equal(heat.quiet, 0);
+  heatStep(heat, HEAT.grace, { seen: false });
+  assert.equal(heat.level, 1);
+  heatStep(heat, 1, { seen: false });
+  assert.equal(heat.level, 0, 'losing sight after contact has no additional dispatch hold');
+});
+
 // --- Police ----------------------------------------------------------------------------------
 
 /** A 5 x 5 grid of junctions 90 m apart with roads between neighbours. */
@@ -221,6 +235,45 @@ test('units spawn on a road 150 to 300 m away and behind the suspect when possib
   }
   assert.ok(total > 0);
   assert.ok(behind / total > 0.8, `${behind} of ${total} behind`);
+});
+
+test('dispatch uses a connected drive instead of spawning on an isolated parallel road', () => {
+  const disconnected = { roads: [
+    { kind: 'residential', pts: [[-180, 0], [180, 0]] },
+    { kind: 'residential', pts: [[140, 25], [180, 25]] },
+  ] };
+  const police = new Police(disconnected, plainWorld, { rng: () => 0.25, vehicleApi: stationaryVehicles });
+  police.step(1 / 30, { suspects: [suspect({ x: 0, z: 0, heading: Math.PI })] });
+  const [unit] = police.units;
+  assert.ok(unit, 'found a reachable origin');
+  assert.equal(unit.vehicle.z, 0);
+  assert.ok(Math.abs(unit.vehicle.x) >= POLICE.spawnMin);
+  assert.deepEqual(unit.path.at(-1), [0, 0]);
+  assert.ok(unit.vehicle.x * Math.sin(unit.vehicle.heading) < 0, 'starts facing down the chosen route');
+});
+
+test('failed dispatch attempts back off and a blocked assigned cruiser cannot hold an alert indefinitely', () => {
+  const tiny = { roads: [{ kind: 'residential', pts: [[-8, 0], [8, 0]] }] };
+  const stranded = new Police(tiny, plainWorld, { rng: () => 0.25, vehicleApi: stationaryVehicles });
+  const spawn = stranded._spawn.bind(stranded);
+  let attempts = 0;
+  stranded._spawn = (wanted) => { attempts++; return spawn(wanted); };
+  run(stranded, [suspect({ x: 0, z: 0 })], 3.5);
+  assert.equal(stranded.units.length, 0);
+  assert.ok(attempts >= 3 && attempts <= 4, `only retries once a second, got ${attempts}`);
+
+  const heat = newHeat();
+  report(heat, 'theft');
+  const police = newPolice(plainWorld, 7, { vehicleApi: stationaryVehicles });
+  const target = suspect({ x: -90, z: -30 });
+  run(police, () => [{ ...target, level: heat.level }], HEAT.dispatchGrace + 1.5, ({ seen }, t) => {
+    assert.deepEqual(seen, []);
+    const dispatching = police.units.some(u => u.suspectId === target.id && u.state === 'chase');
+    heatStep(heat, 1 / 30, { dispatching });
+    if (t < HEAT.dispatchGrace - 0.1) assert.equal(heat.level, 1);
+  });
+  assert.equal(heat.level, 0);
+  assert.ok(police.units.every(u => u.state === 'leave'));
 });
 
 test('a unit drives the roads to a suspect on foot, leaves the road near them and arrests them', () => {
