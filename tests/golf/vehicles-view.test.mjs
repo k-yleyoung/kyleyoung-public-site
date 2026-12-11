@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PARKED_TRIMS, VEHICLES } from '../../public/golf/js/vehicle.js';
+import { VEHICLE_LAMP, VEHICLE_TRIM } from '../../public/golf/js/vehicle-paint.js';
+import { VehicleViews, vehicleGeometry, wheelGeometry } from '../../public/golf/js/vehicles-view.js';
+
+test('road fleet lenses are authored into bounded body meshes', () => {
+  for (const kind of ['car', 'pickup', 'police', 'suv', 'truck']) {
+    const geometry = vehicleGeometry(kind, VEHICLES);
+    const kinds = [...geometry.getAttribute('aFinish').array];
+    assert.equal(kinds.filter(k => k === 4).length, 12, `${kind} has two headlamp faces`);
+    assert.equal(kinds.filter(k => k === 5).length, 12, `${kind} has two tail lamp faces`);
+    assert.ok(geometry.getAttribute('position').count / 3 < 540, `${kind} chassis triangle budget`);
+    assert.ok(geometry.boundingBox.max.z <= VEHICLES[kind].length / 2 + 0.07);
+    assert.ok(geometry.boundingBox.min.z >= -VEHICLES[kind].length / 2 - 0.07);
+    if (kind === 'suv' || kind === 'truck') {
+      const halfWidth = VEHICLES[kind].width / 2, halfLength = VEHICLES[kind].length / 2;
+      assert.ok(geometry.boundingBox.max.x <= halfWidth + 1e-6);
+      assert.ok(geometry.boundingBox.min.x >= -halfWidth - 1e-6);
+      assert.ok(Math.abs(geometry.boundingBox.max.z - halfLength) < 1e-6);
+      assert.ok(Math.abs(geometry.boundingBox.min.z + halfLength) < 1e-6);
+      assert.ok(geometry.boundingBox.max.y <= VEHICLES[kind].height + 1e-6);
+    }
+    geometry.dispose();
+  }
+  const wheel = wheelGeometry();
+  assert.ok(wheel.getAttribute('position').count / 3 <= 100);
+  wheel.dispose();
+});
+
+test('white reverse pairs and red center stop lenses are fitted to the rear body batch', () => {
+  const passenger = new Set(['car', 'police', 'suv', 'pickup', 'coupe', 'rally', 'roadster']);
+  for (const kind of Object.keys(VEHICLES)) {
+    const geometry = vehicleGeometry(kind, VEHICLES);
+    const finishes = geometry.getAttribute('aFinish'), points = geometry.getAttribute('position');
+    const reverse = [], brake = [];
+    for (let i = 0; i < finishes.count; i++) {
+      if (finishes.getX(i) === 6) reverse.push([points.getX(i), points.getY(i), points.getZ(i)]);
+      if (finishes.getX(i) === 7) brake.push([points.getX(i), points.getY(i), points.getZ(i)]);
+    }
+    assert.equal(reverse.length, passenger.has(kind) || kind === 'truck' ? 12 : 0, kind);
+    assert.equal(brake.length, passenger.has(kind) ? 6 : 0, kind);
+    assert.ok(reverse.every(([, , z]) => z > VEHICLES[kind].length * 0.45), kind);
+    assert.equal(reverse.filter(([x]) => x < 0).length, reverse.length / 2, kind);
+    assert.ok(brake.every(([x, y, z]) =>
+      Math.abs(x) < VEHICLES[kind].width * 0.1 && z > 0 && reverse.every(([, lower]) => y > lower)), kind);
+    geometry.dispose();
+  }
+});
+
+test('visible vehicles upload two state bytes each and signal braking and reversing independently', () => {
+  const views = new VehicleViews(VEHICLES, { max: 12 });
+  const origin = { x: 0, y: 0, z: 0, heading: 0 };
+  const { RUNNING, BRAKE, REVERSE } = VEHICLE_LAMP;
+  views.begin();
+  views.add({ ...origin, kind: 'car', braking: true });
+  views.add({ ...origin, kind: 'car', lights: true });
+  views.add({ ...origin, kind: 'car', speed: 0, driveLoad: -1 });
+  views.add({ ...origin, kind: 'car', speed: 0.3, driveLoad: -1, braking: true });
+  views.add({ ...origin, kind: 'car', speed: -.2, lights: true, braking: true });
+  views.add({ ...origin, kind: 'car', speed: -1.4 });
+  views.add({ ...origin, kind: 'pickup', speed: -1, lights: true, braking: true, wrecked: true });
+  views.add({ ...origin, kind: 'police', siren: true });
+  views.add({ ...origin, kind: 'suv', lights: true, braking: true });
+  views.add({ ...origin, kind: 'truck', lights: true });
+  views.end(1);
+
+  const car = views.kinds.car.mesh, pickup = views.kinds.pickup.mesh;
+  const states = car.geometry.getAttribute('aVehicleState');
+  assert.equal(states.normalized, true);
+  assert.equal(states.itemSize, 2);
+  assert.deepEqual([...states.array.slice(0, 12)],
+    [255, BRAKE, 255, RUNNING, 255, REVERSE, 255, BRAKE, 255, RUNNING | BRAKE | REVERSE, 255, REVERSE]);
+  assert.deepEqual([...pickup.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [48, 0]);
+  assert.deepEqual([...views.kinds.suv.mesh.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [255, RUNNING | BRAKE]);
+  assert.deepEqual([...views.kinds.truck.mesh.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [255, RUNNING]);
+  assert.equal(views.glow.count, 2, 'only the cruiser light bar uses the lamp instance batch');
+  assert.deepEqual(car.instanceMatrix.updateRanges, [{ start: 0, count: 6 * 16 }]);
+  assert.deepEqual(states.updateRanges, [{ start: 0, count: 6 * 2 }]);
+  assert.deepEqual(views.wheels.instanceMatrix.updateRanges, [{ start: 0, count: 40 * 16 }]);
+  assert.equal(views.rotors.instanceMatrix.version, 0, 'empty rotor batch needs no upload');
+  views.dispose();
+});
+
+test('factory livery and roof gear share the existing instance state and chassis draws', () => {
+  const views = new VehicleViews(VEHICLES, { max: 4 });
+  const origin = { x: 0, y: 0, z: 0, heading: 0 };
+  views.begin();
+  for (const [id, { kind }] of Object.entries(PARKED_TRIMS)) {
+    views.add({ ...origin, kind, id, colour: 0x563003 });
+    views.add({ ...origin, kind, id: 'stock', speed: -1 });
+  }
+  views.end(0);
+  for (const [kind, finish, triangles] of [['roadster', 8, 16], ['suv', 9, 64], ['rally', 9, 42]]) {
+    const { mesh } = views.kinds[kind];
+    assert.equal(mesh.count, 2);
+    const finishes = mesh.geometry.getAttribute('aFinish').array;
+    assert.equal(finishes.filter(i => i === finish).length / 3, triangles);
+    assert.deepEqual([...mesh.geometry.getAttribute('aVehicleState').array.slice(0, 4)],
+      [255, VEHICLE_TRIM, 255, VEHICLE_LAMP.REVERSE]);
+  }
+  views.dispose();
+});
+
+test('driver view skips only the local shell and still draws the vehicle shadow and engine smoke', () => {
+  const views = new VehicleViews(VEHICLES, { max: 12 });
+  const shaded = [];
+  views.contacts = { vehicle: v => shaded.push(v.id) };
+  views.begin();
+  const pose = { kind: 'car', x: 12, y: 20, z: 16, heading: 0, speed: 9 };
+  views.add({ ...pose, id: 'mine', cockpit: true, health: 22, braking: true });
+  views.add({ ...pose, id: 'traffic:15', braking: true });
+  assert.deepEqual(shaded, ['mine', 'traffic:15']);
+  assert.equal(views.kinds.car.mesh.count, 1);
+  assert.equal(views.nWheels, 4);
+  assert.equal(views.emitCount, 1, 'the first-person vehicle still produces smoke when damaged');
+  assert.ok(views.spins.has('mine'));
+  views.end(1);
+  views.dispose();
+});

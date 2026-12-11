@@ -3,6 +3,8 @@ import { parkShelter } from './simpson-pavilions.js';
 import { storefrontFor } from './storefronts.js';
 import { museumCampusWalks } from './museum-campus.js';
 import { YOUTH_LIBRARY, YOUTH_LIBRARY_ID, YOUTH_LIBRARY_NAME } from './venue-interiors.js';
+import { withServiceVenue } from './service-venues.js';
+import { serviceVenueCanopy, serviceVenuePavement } from './service-venue-sites.js';
 
 // The place point must fall in exactly one eligible mapped footprint. Larger venues take
 // precedence over a concessions tenant in the same building.
@@ -61,8 +63,10 @@ export function withLocalVenues(course, contains) {
   if (!hasChillicotheCivicMap(course) || !course.buildings) return course;
   const types = venueTypes(course.buildings, course.places ?? [], contains);
   const buildings = course.buildings.map(b => {
+    const shop = withServiceVenue(b);
+    if (shop) return shop;
     const venue = types.get(b.id);
-    if (!venue) return parkShelter(b) ?? b;
+    if (!venue) return serviceVenueCanopy(b) ?? parkShelter(b) ?? b;
     // The Springhill Street capture faces the long south wall of the resale store.
     // It shows light metal siding under a projecting red ribbed fascia. Keep surveyed roof geometry.
     if (venue.venue === 'resale shop' && (b.name === "Trader Jon's" || venue.venueName === "Trader Jon's") && b.style?.source === 'rule') {
@@ -76,5 +80,10 @@ export function withLocalVenues(course, contains) {
     }
     return tagged;
   });
-  return { ...course, buildings };
+  const venuePavement = serviceVenuePavement(buildings);
+  const features = venuePavement.length ? {
+    ...course.features,
+    surveyedPavement: [...(course.features?.surveyedPavement ?? []).filter(spec => !spec.venueLot), ...venuePavement],
+  } : course.features;
+  return { ...course, buildings, features };
 }

@@ -13,8 +13,11 @@ export function streetPosition(source, listener, range) {
   const distance = Math.hypot(dx, dy, dz);
   if (!(distance < range)) return null;
   const pan = clamp((dx * Math.cos(listener.yaw) + dz * Math.sin(listener.yaw)) / Math.max(5, distance), -1, 1);
-  const radial = (dz * Math.cos(source.heading ?? 0) - dx * Math.sin(source.heading ?? 0))
-    * (source.speed ?? 0) / Math.max(5, distance);
+  const heading = source.heading ?? 0;
+  const speed = source.speed ?? 0;
+  const relativeX = (listener.vx ?? 0) - Math.sin(heading) * speed;
+  const relativeZ = (listener.vz ?? 0) + Math.cos(heading) * speed;
+  const radial = (dx * relativeX + dz * relativeZ) / Math.max(5, distance);
   return {
     distance, pan,
     gain: (1 - distance / range) ** 2 / (1 + distance * 0.017),
@@ -71,6 +74,7 @@ export class StreetAudio {
     this.motors = [];
     this.siren = null;
     this.muted = false;
+    this.nextMix = 0;
   }
 
   update(listener, cars = [], responders = [], maxVoices = 3) {
@@ -79,6 +83,7 @@ export class StreetAudio {
     if (!listener) {
       if (this.muted) return;
       this.muted = true;
+      this.nextMix = 0;
       bus.gain.setTargetAtTime(0, now, 0.055);
       for (const voice of motors) voice.level.gain.setTargetAtTime(0, now, 0.06);
       this.siren?.level.gain.setTargetAtTime(0, now, 0.08);
@@ -88,6 +93,8 @@ export class StreetAudio {
       this.muted = false;
       bus.gain.setTargetAtTime(1, now, 0.06);
     }
+    if (now < this.nextMix) return;
+    this.nextMix = now + 0.045;
 
     const nearby = [];
     for (const car of cars) {
@@ -96,7 +103,8 @@ export class StreetAudio {
       if (at?.gain > 0.007) nearby.push({ car, at });
     }
     nearby.sort((a, b) => a.at.distance - b.at.distance);
-    nearby.length = Math.min(nearby.length, maxVoices);
+    const budget = Number.isFinite(maxVoices) ? clamp(Math.floor(maxVoices), 0, 4) : 3;
+    nearby.length = Math.min(nearby.length, budget);
     while (motors.length < nearby.length) motors.push(motor(ctx, bus));
     const spare = new Set(motors);
     for (const row of nearby) {

@@ -1,12 +1,28 @@
 import { appendReplayFrame, interpolatePose, readCircuitReplay, replayPose, replaySignature, roadVehicleKind } from './circuit-replay.js';
+import { circuitMedal, circuitTargets, nextCircuitMedal } from './circuit-awards.js';
 
 export const CIRCUIT_BEST_KEY = 'cta.park-lane-circuit.v1';
 
 export function formatCircuitTime(ms) {
-  const centiseconds = Math.floor(ms / 10);
+  // A run just over a medal limit must not display the qualifying time.
+  const centiseconds = Math.ceil(ms / 10);
   const minutes = Math.floor(centiseconds / 6000);
   const seconds = (centiseconds % 6000 / 100).toFixed(2).padStart(5, '0');
   return minutes + ':' + seconds;
+}
+
+export function circuitGap(deltaMs, target) {
+  if (!Number.isFinite(deltaMs)) return null;
+  if (deltaMs === 0) return { tone: 'even', text: 'Matched ' + target };
+  const tone = deltaMs < 0 ? 'ahead' : 'behind';
+  const seconds = Math.abs(deltaMs) < 10 ? '<0.01' : (Math.abs(deltaMs) / 1000).toFixed(2);
+  return { tone, text: seconds + ' s ' + (tone === 'ahead' ? 'ahead of ' : 'behind ') + target };
+}
+
+export function circuitGoalText(id, earnedTier = 0) {
+  const target = nextCircuitMedal(id, earnedTier);
+  if (target) return target.name + ' target · ' + formatCircuitTime(target.targetMs) + ' or faster';
+  return circuitTargets(id) ? 'All medals earned' : '';
 }
 
 export function circuitVehicle(v) {
@@ -63,8 +79,8 @@ export class CircuitTrial {
     this.bestMs = Number.isFinite(best) ? best : null;
   }
 
-  start(car) {
-    if (this.active) return false;
+  start(car, { restart = false } = {}) {
+    if (this.active && !restart) return false;
     this.cancel();
     this.refreshRecords();
     this.chase = this.replay;
@@ -84,6 +100,7 @@ export class CircuitTrial {
     this.chase = null;
     this.split = null;
     this.newGhost = false;
+    this.result = null;
     return wasActive;
   }
 
@@ -146,11 +163,13 @@ export class CircuitTrial {
   finish(ms, pose) {
     this.phase = 'complete';
     this.lastMs = ms;
+    const ghostMs = this.chase?.splits.at(-1) ?? null;
     const replay = appendReplayFrame(this.trace, ms, pose, true);
     this.trace = null;
     this.chase = null;
     this.refreshRecords();
-    const record = this.bestMs === null || ms < this.bestMs;
+    const previousBestMs = this.bestMs;
+    const record = previousBestMs === null || ms < previousBestMs;
     if (record) {
       this.bestMs = ms;
       this.save(this.bestKey, String(ms));
@@ -160,6 +179,9 @@ export class CircuitTrial {
       this.newGhost = true;
       this.save(this.replayKey, JSON.stringify(replay));
     }
+    this.result = { medal: circuitMedal(this.plan.id, ms), record, tied: ms === previousBestMs,
+      bestDeltaMs: previousBestMs === null ? null : ms - previousBestMs,
+      ghostDeltaMs: ghostMs === null ? null : ms - ghostMs };
     return record ? 'record' : 'finish';
   }
 

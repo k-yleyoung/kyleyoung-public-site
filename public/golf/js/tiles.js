@@ -2,7 +2,7 @@
 // distance to the camera. A tile shows the 2 m world photo until its own 0.3 m photo has loaded.
 import * as THREE from 'three';
 import { chilliBayCutout } from './aquatic-park.js';
-import { createTerrainApron, groundUniforms, groundMaterial, normalTexture } from './terrain.js';
+import { createTerrainApron, groundUniforms, groundMaterial, normalTexture, SCENIC_EDGE_WIDTH } from './terrain.js';
 import { photoTiles, tileGrid } from './tile-layout.js';
 
 export { tileGrid };
@@ -68,7 +68,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
 export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6 } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
-  const inner = course.inner;
+  const { bounds, inner } = course;
   const td = quality.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
   const near = 125 * td;
@@ -116,10 +116,13 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const golfMaterials = golf && x1 > golf.minX && x0 < golf.maxX && z1 > golf.minZ && z0 < golf.maxZ;
     const mownLawns = (course.mownLawns ?? []).filter(({ bounds: [left, top, right, bottom] }) =>
       x1 > left && x0 < right && z1 > top && z0 < bottom);
+    const scenicDepth = east && x0 >= east.seam && !scenic ? [east.minZ, east.maxZ] : null;
+    const scenicBlend = scenic || x0 < bounds.minX + SCENIC_EDGE_WIDTH || x1 > bounds.maxX - SCENIC_EDGE_WIDTH
+      || z0 < bounds.minZ + SCENIC_EDGE_WIDTH || z1 > bounds.maxZ - SCENIC_EDGE_WIDTH
+      || (scenicDepth && (z0 < scenicDepth[0] + SCENIC_EDGE_WIDTH || z1 > scenicDepth[1] - SCENIC_EDGE_WIDTH));
     const material = groundMaterial(uniforms, {
       outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
-      scenicOnly: scenic,
-      scenicDepth: east && x0 >= east.seam && !scenic ? [east.minZ, east.maxZ] : null,
+      scenicBlend, scenicOnly: scenic, scenicDepth,
       tilledFields: east && x0 >= east.seam && course.outerEastAtlas?.tilledFields,
     });
     material.uniforms.uTile.value.set(photoX, photoZ, grid.size, grid.size);

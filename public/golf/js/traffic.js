@@ -35,6 +35,14 @@ const STUCK_LIMIT = 60;
 const PLAN_AHEAD = 160;
 const SPAWN_EVERY = 0.5;
 const HALF_CHORD = 1.4; // heading is taken from a chord this far either side of the car
+const SPAWN_CELL = 100;
+const SPAWN_MIN = 120;
+const SPAWN_MAX = 290;
+const SPAWN_FRONT = 235;
+const SPAWN_SPACING = 22;
+const LOCAL_CULL = 650; // outside the render square of every player
+const SPAWN_TRIES = 12;
+const FOCUS_TRIES = 4;
 
 // Free-roam hooks.
 const OBSTACLE_LOOK = 20; // look this far beyond the stopping distance for obstacles
@@ -46,11 +54,17 @@ const SIGNAL_AMBER = 2; // the outgoing approach sees amber first
 const SIGNAL_CLEAR = 3; // amber followed by all-red
 const SIGNAL_CYCLE = 2 * (SIGNAL_GREEN + SIGNAL_CLEAR);
 const SIGNAL_MATCH = 20; // a signal belongs to the junction whose lanes end within this of it
-const RED_DECEL = 5; // a car that cannot stop for a red at this deceleration carries on through
+const WET_SIGNAL_BRAKING = 0.27; // lower comfortable deceleration when approaching a signal on wet pavement
+const STOP_APPROACH_TIME = 0.9; // ease off before reaching the distance needed to brake at COMFORT
+const STOP_RESPONSE = 5;
+const LINE_BUFFER = 1; // leave this much between the front bumper and a signal or junction line
 const STOP_WINDOW = 0.25; // bumper distance from its stopping point
-const STOP_SPEED = 0.15;
+const STOP_SPEED = 0.06;
 const STOP_PAUSE = 0.8;
 const STOP_LOOKBACK = 35;
+const SIGN_BUFFER = 0.35;
+const BRAKE_DECEL = 0.55;
+const BRAKE_HOLD = 0.22;
 
 const KINDS = [
   { kind: 'car', length: 4.6, width: 1.8, p: 0.55 },
@@ -68,6 +82,39 @@ const TRUCK_COLORS = [0xf4f4f2, 0xf4f4f2, 0xd9d9d6, 0x23395d, 0x8b1a1a];
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const approachKey = (segment, dir) => 2 * segment + Number(dir === 1);
 
+/** A comfortable approach leaves room to settle from rolling to stationary at the line. */
+function brakeToStop(speed, room, deceleration = COMFORT) {
+  const margin = deceleration * STOP_APPROACH_TIME;
+  const target = Math.sqrt(margin * margin + 2 * deceleration * room) - margin;
+  return STOP_RESPONSE * (target - speed);
+}
+
+/** First point on the segment that reaches a vehicle footprint expanded by the approaching car's half-width. */
+function vehicleEntry(o, ax, az, dx, dz, pad) {
+  const x = ax - o.x, z = az - o.z;
+  const along = x * o.fx + z * o.fz;
+  const side = -x * o.fz + z * o.fx;
+  const advance = dx * o.fx + dz * o.fz;
+  const slide = -dx * o.fz + dz * o.fx;
+  const length = o.r + pad, width = o.halfWidth + pad;
+  let enter = 0, leave = 1;
+  if (Math.abs(advance) < 1e-9) {
+    if (Math.abs(along) > length) return Infinity;
+  } else {
+    const a = (-length - along) / advance, b = (length - along) / advance;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  if (Math.abs(slide) < 1e-9) {
+    if (Math.abs(side) > width) return Infinity;
+  } else {
+    const a = (-width - side) / slide, b = (width - side) / slide;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  return enter <= leave ? enter : Infinity;
+}
+
 // ---------- polyline helpers ----------
 
 function dedupe(pts) {
@@ -80,6 +127,16 @@ function cumulative(pts) {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   return cum;
+}
+
+function firstStation(cum, station) {
+  let low = 0, high = cum.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (cum[mid] < station) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 function pointAt(pts, cum, s) {
@@ -460,7 +517,7 @@ export class Traffic {
    *   roadHeight?: (x:number, z:number, roadId:number) => number}} [options] a seeded rng
    *   makes the traffic repeatable. `signals` are junction positions: the lanes entering each such junction take
    *   turns by approach axis, 20 s green each way with a 3 s clearance interval (a 46 s cycle on simulation time,
-   *   offset by 7 s per signal), and cars stop at the line on red unless they are too close to stop at 5 m/s2.
+   *   offset by 7 s per signal). A reserved turn can finish through the clearance interval while other cars stop.
    */
   constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null } = {}) {
     this.lanes = lanes;
@@ -480,6 +537,7 @@ export class Traffic {
     this._conns = [];
     this._buildConnectors();
     this._entries = lanes.filter((l) => l.entry);
+    this._spawnGrid = null;
     this._obstacles = [];
     this._taken = [];
     this._clock = 0;
@@ -545,11 +603,16 @@ export class Traffic {
     return this._signalPhase(sig) === 'green';
   }
 
-  _signalPhase(sig) {
+  _signalSeconds(sig) {
     const u = (((this._clock + sig.offset) % SIGNAL_CYCLE) + SIGNAL_CYCLE) % SIGNAL_CYCLE;
     const start = sig.phase === 0 ? 0 : SIGNAL_GREEN + SIGNAL_CLEAR;
-    if (u >= start && u < start + SIGNAL_GREEN) return 'green';
-    if (u >= start + SIGNAL_GREEN && u < start + SIGNAL_GREEN + SIGNAL_AMBER) return 'amber';
+    return u >= start ? u - start : u + (SIGNAL_CYCLE - start);
+  }
+
+  _signalPhase(sig) {
+    const elapsed = this._signalSeconds(sig);
+    if (elapsed < SIGNAL_GREEN) return 'green';
+    if (elapsed < SIGNAL_GREEN + SIGNAL_AMBER) return 'amber';
     return 'red';
   }
 
@@ -571,20 +634,27 @@ export class Traffic {
   }
 
   /**
-   * Discs cars must not drive into (players on foot, parked or player-driven vehicles). Any car whose path within
-   * its stopping distance passes within (r + half its width) of one brakes and waits until it is gone. Replaces the
-   * previous list.
-   * @param {Array<{x:number, z:number, r:number}>} list world-space discs
+   * Replace the obstacles cars brake for. People have world-space discs. Vehicles use their oriented width
+   * and half-length so a parked car in the next lane doesn't block this one.
+   * @param {Array<{x:number, z:number, y?:number, r:number, width?:number, heading?:number}>} list
    */
   setObstacles(list) {
     this._obstacles = (Array.isArray(list) ? list : [])
       .filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0)
-      .map((o) => ({ x: o.x, y: o.y, z: o.z, r: o.r }));
+      .map((o) => {
+        const obstacle = { x: o.x, y: o.y, z: o.z, r: o.r };
+        if (Number.isFinite(o.heading) && Number.isFinite(o.width) && o.width > 0) {
+          obstacle.halfWidth = o.width / 2;
+          obstacle.fx = Math.sin(o.heading);
+          obstacle.fz = -Math.cos(o.heading);
+        }
+        return obstacle;
+      });
   }
 
   /**
-   * Take a car out of the simulation (a player is taking it over). Traffic refills from the world-edge entries over
-   * time, never within 150 m of where it was taken (for two minutes).
+   * Take a car out of the simulation (a player is taking it over). New traffic stays at least 150 m away
+   * from the site for two minutes.
    * @param {number} id
    * @returns {{id:number, kind:string, x:number, z:number, heading:number, speed:number, colour:number, color:number,
    *   length:number, width:number, lane:number} | null} the car's last state, or null if there is no such car
@@ -673,6 +743,7 @@ export class Traffic {
       ids.add(id);
       built.push({ id, kind, spec, s, speed, color, route, back: prev, factor, held: held === 1 });
     }
+    if (Number.isFinite(time)) { this.time = time; this._clock = time; }
     for (const c of this.cars) this._release(c);
     for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
     this._busy = new Set();
@@ -684,11 +755,17 @@ export class Traffic {
       };
       if (b.route[0].lane < 0) { b.route[0].holders.add(car); car._holds.add(b.route[0]); }
       if (b.held && b.route[1] && b.route[1].lane < 0) { b.route[1].holders.add(car); car._holds.add(b.route[1]); }
+      const route = b.route[0];
+      if (b.speed <= STOP_SPEED && route.lane >= 0 && b.route[1] && !b.held) {
+        const sign = this._stopAt[route.lane];
+        const atSign = sign !== null && Math.abs(sign - SIGN_BUFFER - b.s - car.length / 2) <= STOP_WINDOW + 0.01;
+        const atRed = this.signalAt(route.lane) === 'red' && route.length - LINE_BUFFER - b.s - car.length / 2 <= STOP_WINDOW + 0.01;
+        if (atSign || atRed) car.braking = true;
+      }
       this._pose(car);
       return car;
     });
     for (const c of this.cars) this._id = Math.max(this._id, c.id + 1);
-    if (Number.isFinite(time)) { this.time = time; this._clock = time; }
     return true;
   }
 
@@ -719,7 +796,7 @@ export class Traffic {
     for (let k = 0; k < route.length && acc < look; k++) {
       const p = route[k];
       const road = this.lanes[p.lane >= 0 ? p.lane : p.toLane]?.roadId;
-      for (let i = 0; i + 1 < p.pts.length; i++) {
+      for (let i = Math.max(0, firstStation(p.cum, -acc) - 1); i + 1 < p.pts.length; i++) {
         const d0 = acc + p.cum[i];
         const d1 = acc + p.cum[i + 1];
         if (d1 < 0) continue;
@@ -731,16 +808,22 @@ export class Traffic {
         const dz = bz - az;
         const len = Math.hypot(dx, dz);
         for (const o of near) {
-          const reach = o.r + car.width / 2;
-          const t = len > 1e-9 ? clamp(((o.x - ax) * dx + (o.z - az) * dz) / (len * len), 0, 1) : 0;
-          const ex = ax + t * dx - o.x;
-          const ez = az + t * dz - o.z;
-          const e2 = ex * ex + ez * ez;
-          if (e2 >= reach * reach) continue;
+          let t, contact;
+          if (o.halfWidth !== undefined) {
+            t = vehicleEntry(o, ax, az, dx, dz, car.width / 2);
+            if (!Number.isFinite(t)) continue;
+            contact = t * len;
+          } else {
+            const reach = o.r + car.width / 2;
+            t = len > 1e-9 ? clamp(((o.x - ax) * dx + (o.z - az) * dz) / (len * len), 0, 1) : 0;
+            const ex = ax + t * dx - o.x, ez = az + t * dz - o.z;
+            const e2 = ex * ex + ez * ez;
+            if (e2 >= reach * reach) continue;
+            contact = Math.max(0, t * len - Math.sqrt(reach * reach - e2));
+          }
           if (this.roadHeight && Number.isFinite(o.y) &&
               Math.abs(o.y - this.roadHeight(ax + t * dx, az + t * dz, road)) > 3) continue;
-          // Back up from the closest point to where the line first comes within reach.
-          const d = start + Math.max(0, t * len - Math.sqrt(reach * reach - e2));
+          const d = start + contact;
           if (best == null || d < best) best = d;
         }
       }
@@ -868,6 +951,106 @@ export class Traffic {
     return this._newCar(lane, 0, speed);
   }
 
+  /** In a populated room, refill along radiating streets instead of waiting for a car to cross the entire atlas. */
+  _refillNear(players) {
+    const focus = [];
+    for (const p of players) {
+      if (!Number.isFinite(p?.x) || !Number.isFinite(p?.z)) continue;
+      const heading = Number.isFinite(p.heading) ? p.heading : null;
+      focus.push({ x: p.x, z: p.z,
+        fx: heading === null ? 0 : Math.sin(heading), fz: heading === null ? 0 : -Math.cos(heading), count: 0 });
+    }
+    if (!focus.length) return false;
+
+    let count = 0;
+    for (const car of this.cars) {
+      let nearby = false;
+      for (const p of focus) {
+        const d2 = (car.x - p.x) ** 2 + (car.z - p.z) ** 2;
+        if (d2 < SPAWN_MAX ** 2) p.count++;
+        if (d2 < LOCAL_CULL ** 2) nearby = true;
+      }
+      if (nearby) this.cars[count++] = car;
+      else this._release(car);
+    }
+    this.cars.length = count;
+    if (count >= this.maxCars) return true;
+    const cells = this._spawnGrid ??= this._buildSpawnGrid();
+    focus.sort((a, b) => a.count - b.count);
+    for (let i = 0; i < Math.min(focus.length, FOCUS_TRIES); i++) {
+      if (this._spawnNear(focus[i], focus, cells)) break;
+    }
+    return true;
+  }
+
+  _buildSpawnGrid() {
+    const cells = new Map();
+    for (const lane of this.lanes) {
+      if (!EDGE_KINDS.has(lane.kind) || (!lane.next.length && !lane.exit)) continue;
+      const path = this._paths[lane.id];
+      if (path.length < 36) continue;
+      let station = Math.min(18, path.length * 0.31);
+      const end = path.length - Math.min(27, path.length * 0.43);
+      for (let i = firstStation(path.cum, station); i < path.cum.length && path.cum[i] <= end; i++) {
+        if (path.cum[i] < station) continue;
+        const [x, z] = path.pts[i];
+        const [bx, bz] = path.pts[i + 1];
+        const [fx, fz] = unit(bx - x, bz - z);
+        const key = (Math.floor(x / SPAWN_CELL) + 32768) * 65536 + Math.floor(z / SPAWN_CELL) + 32768;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push({ lane, x, z, fx, fz, s: path.cum[i], speed: path.vlim[i] });
+        station = path.cum[i] + SPAWN_SPACING;
+      }
+    }
+    return cells;
+  }
+
+  _spawnNear(anchor, players, cells) {
+    const sites = [];
+    const weights = [];
+    let total = 0;
+    const fromX = Math.floor((anchor.x - SPAWN_MAX) / SPAWN_CELL);
+    const fromZ = Math.floor((anchor.z - SPAWN_MAX) / SPAWN_CELL);
+    const toX = Math.floor((anchor.x + SPAWN_MAX) / SPAWN_CELL);
+    const toZ = Math.floor((anchor.z + SPAWN_MAX) / SPAWN_CELL);
+    for (let i = fromX; i <= toX; i++) {
+      for (let j = fromZ; j <= toZ; j++) {
+        const bucket = cells.get((i + 32768) * 65536 + j + 32768);
+        if (!bucket) continue;
+        for (const site of bucket) {
+          const dx = site.x - anchor.x, dz = site.z - anchor.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < SPAWN_MIN ** 2 || d2 > SPAWN_MAX ** 2) continue;
+          let weight = DENSITY[site.lane.kind] ?? 0;
+          // Favor cars facing into the neighborhood and keep a closer spawn outside everyone’s forward view.
+          weight *= dx * site.fx + dz * site.fz < 0 ? 2.4 : 1;
+          for (const p of players) {
+            const vx = site.x - p.x, vz = site.z - p.z;
+            const d = vx * vx + vz * vz;
+            const ahead = vx * p.fx + vz * p.fz;
+            const visible = ahead > 0 && ahead * ahead > 0.45 * d;
+            if (d < SPAWN_MIN ** 2 || (visible && d < SPAWN_FRONT ** 2)) { weight = 0; break; }
+            if (visible && d < SPAWN_MAX ** 2) weight *= 0.25;
+          }
+          if (weight <= 0) continue;
+          sites.push(site);
+          total += weight;
+          weights.push(total);
+        }
+      }
+    }
+    for (let t = 0; total > 0 && t < SPAWN_TRIES; t++) {
+      const i = Math.min(sites.length - 1, firstStation(weights, this.rng() * total));
+      const site = sites[i];
+      const { x, z } = site;
+      if (this.cars.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < 22 ** 2)) continue;
+      if (this._obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 15) ** 2)) continue;
+      if (this._taken.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < TAKEN_CLEAR ** 2)) continue;
+      return this._newCar(site.lane, site.s, Math.min(site.lane.speed, site.speed) * 0.80);
+    }
+    return null;
+  }
+
   /** Choose the lanes after the end of a car's plan until it looks far enough ahead. */
   _extend(car) {
     const route = car._route;
@@ -967,7 +1150,7 @@ export class Traffic {
     return null;
   }
 
-  _sub(h) {
+  _sub(h, wetness, players) {
     const cars = this.cars;
     for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
     const busy = new Set();
@@ -985,7 +1168,7 @@ export class Traffic {
       const route = car._route;
       const p0 = route[0];
       const v = car.speed;
-      const f = car._factor;
+      const f = car._factor * (1 - 0.13 * wetness);
       // Free-road target, slowed ahead of bends and slower roads.
       const v0 = Math.max(0.5, p0.speed * f);
       let vcap = Infinity;
@@ -993,11 +1176,11 @@ export class Traffic {
       let acc = -car._s;
       for (let k = 0; k < route.length && acc < horizon; k++) {
         const p = route[k];
-        for (let i = 0; i < p.pts.length; i++) {
+        for (let i = firstStation(p.cum, -2 - acc); i < p.pts.length; i++) {
           const d = acc + p.cum[i];
           if (d < -2) continue;
           if (d > horizon) break;
-          const lim = Math.min(p.vlim[i], p.speed * f);
+          const lim = Math.min(p.vlim[i] * (1 - 0.08 * wetness), p.speed * f);
           vcap = Math.min(vcap, Math.sqrt(lim * lim + 2 * BEND_DECEL * Math.max(0, d)));
         }
         acc += p.length;
@@ -1006,52 +1189,65 @@ export class Traffic {
       let a = free;
       if (v > vcap) a = Math.min(a, -Math.min(MAX_DECEL, 2 * (v - vcap) + 0.5));
       else a = Math.min(a, 2 * (vcap - v));
-      const follow = (gap, dv) => {
-        const want = STANDSTILL + Math.max(0, v * HEADWAY + (v * dv) / (2 * Math.sqrt(ACCEL * COMFORT)));
-        return -ACCEL * (want / Math.max(gap, 0.1)) ** 2;
-      };
       const lead = this._leader(car);
       let maxDs = Infinity;
+      let heldBrake = false;
       if (lead) {
         const gap = lead.d - (car.length + lead.car.length) / 2;
-        a = Math.min(a, free + follow(gap, v - lead.car.speed));
+        const closingSpeed = v - lead.car.speed;
+        const want = STANDSTILL + Math.max(0, v * (HEADWAY + 0.33 * wetness)
+          + (v * closingSpeed) / (2 * Math.sqrt(ACCEL * COMFORT)));
+        a = Math.min(a, free - ACCEL * (want / Math.max(gap, 0.1)) ** 2);
         maxDs = lead.d - Math.max(MIN_CENTRES, (car.length + lead.car.length) / 2 + 1.2);
+        heldBrake = v < 0.4 && lead.car.speed < 0.4 && gap < STANDSTILL + 0.5;
       }
-      // Red light: stop at the line unless too close to stop; that choice holds until the light changes.
+      function stopAt(room, deceleration = COMFORT) {
+        const space = Math.max(0, room);
+        const atRest = space <= STOP_WINDOW && v <= STOP_SPEED;
+        a = Math.min(a, brakeToStop(v, space, deceleration));
+        maxDs = Math.min(maxDs, atRest ? 0 : space);
+        heldBrake ||= space < 0.5 && v < 0.4;
+      }
       const next = route[1];
+      const frontBumper = car.length / 2;
+      const toJunction = p0.length - car._s;
+      const laneRoom = toJunction - frontBumper - LINE_BUFFER;
       let wait = false;
       const sig = p0.lane >= 0 && route.length > 1 ? this._signalOf[p0.lane] : null;
       let redStop = false;
-      if (sig && !this._green(sig)) {
-        const dEnd = p0.length - car._s;
-        if (!car._red || car._red.lane !== p0.lane) {
-          car._red = { lane: p0.lane, go: v >= 2 && dEnd - car.length / 2 <= (v * v) / (2 * RED_DECEL) - 0.5 };
-        }
-        if (!car._red.go) {
+      const signalSeconds = sig ? this._signalSeconds(sig) : 0;
+      if (signalSeconds >= SIGNAL_GREEN) {
+        const deceleration = COMFORT * (1 - WET_SIGNAL_BRAKING * wetness);
+        const stoppingDistance = v * STOP_APPROACH_TIME + (v * v) / (2 * deceleration);
+        // A turn claimed on green can clear if braking would be uncomfortable and it can
+        // reach the junction before the opposing green. The existing claim survives snapshots.
+        const reserved = next.lane < 0 && next.holders.has(car);
+        const entering = toJunction <= frontBumper;
+        const canClear = v >= 2 && laneRoom < stoppingDistance
+          && signalSeconds + toJunction / v < SIGNAL_GREEN + SIGNAL_CLEAR;
+        if (!reserved || (!entering && !canClear)) {
           redStop = true;
           wait = true;
-          a = Math.min(a, free + follow(dEnd - car.length / 2 + STANDSTILL - 1, v));
-          maxDs = Math.min(maxDs, dEnd - 0.05);
-          if (next && next.lane < 0 && next.holders.has(car)) { next.holders.delete(car); car._holds.delete(next); }
+          stopAt(laneRoom, deceleration);
+          if (reserved) { next.holders.delete(car); car._holds.delete(next); }
         }
-      } else if (car._red) car._red = null;
+      }
       car._redStop = redStop;
       // Obstacles: brake as for a stopped car just short of where the path first comes within reach.
       if (this._obstacles.length) {
-        const block = this._obstacleAhead(car, (v * v) / (2 * COMFORT) + OBSTACLE_LOOK);
+        const block = this._obstacleAhead(car, (v * v) / (2 * COMFORT) + v * STOP_APPROACH_TIME + OBSTACLE_LOOK);
         if (block != null) {
           wait = true;
-          const room = block - car.length / 2 - OBSTACLE_BUFFER;
-          a = Math.min(a, free + follow(room, v));
-          maxDs = Math.min(maxDs, Math.max(0, room + OBSTACLE_BUFFER / 2));
+          stopAt(block - frontBumper - OBSTACLE_BUFFER);
         }
       }
       // A roadside stop applies before claiming a turn. The bumper stops beside the sign.
       const stop = next && p0.lane >= 0 ? this._stopAt[p0.lane] : null;
       let stopSign = false;
       if (stop !== null && !next.holders.has(car)) {
-        if (car._stopPath !== p0) { car._stopPath = p0; car._stopWait = 0; }
-        const room = Math.max(0, stop - car.length / 2 - 0.35 - car._s);
+        const room = stop - frontBumper - SIGN_BUFFER - car._s;
+        // A car restored between the sign and the turn has already pulled away from the stop.
+        if (car._stopPath !== p0) { car._stopPath = p0; car._stopWait = room < -STOP_WINDOW ? STOP_PAUSE : 0; }
         if (car._stopWait < STOP_PAUSE) {
           car._stopWait = room <= STOP_WINDOW && v <= STOP_SPEED ? car._stopWait + h : 0;
         }
@@ -1060,8 +1256,7 @@ export class Traffic {
         if (!clear) {
           stopSign = true;
           wait = true;
-          a = Math.min(a, 2.8 * (Math.sqrt(2 * COMFORT * room) - v));
-          maxDs = Math.min(maxDs, room);
+          stopAt(room < -STOP_WINDOW ? laneRoom : room);
         }
       }
       if (lead && lead.car._wait && lead.d < 60) wait = true;
@@ -1071,19 +1266,18 @@ export class Traffic {
         const dEnd = p0.length - car._s;
         const front = !p0.cars.some((o) => o !== car && o._s > car._s);
         const claim = front && dEnd < (v * v) / (2 * COMFORT) + CLAIM_MARGIN && this._tryHold(car, next);
-        if (!claim) {
-          // Stop with the front bumper about a metre short of the line.
-          a = Math.min(a, free + follow(dEnd - car.length / 2 + STANDSTILL - 1, v));
-          maxDs = Math.min(maxDs, dEnd - 0.05);
-        }
+        if (!claim) stopAt(laneRoom);
       }
-      a = Math.max(a, -MAX_DECEL);
+      // Feed in throttle gently when a queue starts moving again.
+      a = clamp(a, -MAX_DECEL, 0.45 + v);
       let nv = Math.max(0, v + a * h);
       let ds = 0.5 * (v + nv) * h;
       if (ds > maxDs) {
         ds = Math.max(0, maxDs);
         nv = Math.min(nv, ds / h);
       }
+      if (heldBrake || (v - nv) / h >= BRAKE_DECEL) car._brakeUntil = this._clock + BRAKE_HOLD;
+      car.braking = car._brakeUntil > this._clock;
       moves.push([car, ds, nv]);
     }
 
@@ -1117,20 +1311,24 @@ export class Traffic {
     this._clock += h;
     if (this._taken.length && this._taken[0].until < this._clock) this._taken = this._taken.filter((t) => t.until >= this._clock);
     this._spawnClock += h;
-    if (this.cars.length < this.maxCars && this._spawnClock >= SPAWN_EVERY) {
+    const manageLocal = this.maxCars > 0 && Array.isArray(players) && players.length > 0;
+    if ((manageLocal || this.cars.length < this.maxCars) && this._spawnClock >= SPAWN_EVERY) {
       this._spawnClock = 0;
-      this._spawnEntry();
+      if ((!manageLocal || !this._refillNear(players)) && this.cars.length < this.maxCars) this._spawnEntry();
     }
   }
 
   /**
    * Advance the traffic. Steps longer than 1 s are clamped; the rest is split into steps of at most 0.05 s.
    * @param {number} dt seconds
+   * @param {number} [wetness] road wetness from 0 to 1
+   * @param {Array<{x:number, z:number, heading?: number}>} [players] host-side focus positions for local spawning
    */
-  step(dt) {
+  step(dt, wetness = 0, players) {
     const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
+    const wet = clamp(Number.isFinite(wetness) ? wetness : 0, 0, 1);
     const n = Math.ceil(total / SUB_DT - 1e-9);
-    for (let i = 0; i < n; i++) this._sub(total / n);
+    for (let i = 0; i < n; i++) this._sub(total / n, wet, players);
     this.time += total;
   }
 }

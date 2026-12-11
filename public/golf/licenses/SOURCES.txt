@@ -98,9 +98,31 @@ North Washington and southern neighborhood surveys also used street-level
 observations from Mapillary contributors. The 2017 reference images are by
 jbthemilker (CC BY-SA 4.0). Derived geographic observations are offered under
 ODbL 1.0 with this map.
+The same dated survey documents Washington Street’s globe lamps near Webster.
 https://www.mapillary.com/app/?pKey=892544061478145
 https://creativecommons.org/licenses/by-sa/4.0/
 https://opendatacommons.org/licenses/odbl/1-0/
+
+Livingston County Courthouse facade proportions and finish were studied from
+Kbh3rd's southwest view (2015, CC BY 4.0) and Americasroof's courthouse square
+view (2010, CC BY-SA 3.0). The game uses independently modeled geometry and
+procedural materials with the surveyed footprint and LiDAR roof.
+https://commons.wikimedia.org/wiki/File:Livingston_County_Missouri_courthouse_20151003-083.jpg
+https://creativecommons.org/licenses/by/4.0/
+https://commons.wikimedia.org/wiki/File:Chili-livingston.jpg
+https://creativecommons.org/licenses/by-sa/3.0/
+
+St. Columban Catholic Church roof planes and steeple elevation were measured
+from USGS 3DEP MO_FEMANRCS_3_2020 point returns. The footprint correction and
+site paths use the 2023 MSDIS orthophoto (CC BY 4.0). The brickwork, windows and
+spire profile use John Zupez's exterior reference (2015, CC BY-SA 3.0) and
+St. Columban parish's published account of its 25-foot copper-clad steeple.
+The game uses modeled geometry and procedural materials.
+https://usgs-lidar-public.s3.amazonaws.com/MO_FEMANRCS_3_2020/ept.json
+https://registry.opendata.aws/mo-gis-imagery/
+https://commons.wikimedia.org/wiki/File:St._Columban_Church_1879_%26_Rectory_1892.JPG
+https://creativecommons.org/licenses/by-sa/3.0/
+https://www.stcolumbanchurch.com/about-us-history
 
 An owner supplied exterior reference photographs for one custom house model.
 
@@ -112,3 +134,13 @@ https://polyhaven.com/a/asphalt_01
 https://polyhaven.com/a/concrete_floor_01
 https://polyhaven.com/a/gravel_floor_02
 https://creativecommons.org/publicdomain/zero/1.0/
+
+The turf detail texture packs leaf light from ambientCG Grass 001 and Grass 005,
+with ambient occlusion and the lawn normal map for small-scale relief. Both
+materials are CC0. Each terrain tile samples the same texture in world metres.
+https://ambientcg.com/view?id=Grass005
+
+Bunker grain is derived from Sand 03 by Charlotte Baglioni, published by Poly
+Haven under CC0. Its broad coastal colour was removed to use the fine sand
+contrast and normal detail with locally colored bunker material.
+https://polyhaven.com/a/sand_03

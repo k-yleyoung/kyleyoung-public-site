@@ -1,5 +1,6 @@
 // Things that move: ball, golfer, golf cart, plus the aiming guide, beacon and name labels.
 import * as THREE from 'three';
+import { CART } from './cartmodel.js';
 import { cartDriver } from './golf-cart-driver.js';
 import { Mesher, buildGolfCart, cartSteeringWheel, wheelGeometry } from './vehicles-view.js';
 
@@ -60,7 +61,7 @@ export function makeCart(color) {
   const group = new THREE.Group();
   const tilt = new THREE.Group();
   const driver = cartDriver(color);
-  tilt.add(driver);
+  tilt.add(driver.mesh);
   group.add(tilt);
   // The body shares the town cart's footprint, seats, luggage rack and wheel rims.
   const builder = new Mesher();
@@ -92,21 +93,25 @@ export function makeCart(color) {
     return { pivot, w, front };
   });
   const wheel = new THREE.Mesh(cartSteeringWheel(), rubber);
+  wheel.name = 'Golf cart steering wheel';
   wheel.position.set(-0.28, 1.12, -0.42);
   wheel.rotation.x = -1.0;
   tilt.add(wheel);
+  driver.followWheel(wheel);
 
   let spin = 0, previousSpeed = 0, brakeHold = 0;
   return {
     group,
     /** @param cart cart state from cartmodel.js */
     sync(cart, dt = 0, occupied = true) {
-      driver.visible = occupied;
+      driver.mesh.visible = occupied;
       const speed = Math.abs(cart.speed || 0);
       brakeHold = dt > 0 && previousSpeed - speed > 2.6 * dt ? 0.22 : Math.max(0, brakeHold - dt);
       previousSpeed = speed;
       stopLights.visible = !!cart.braking || brakeHold > 0;
-      wheel.rotation.z = (cart.steer || 0) * 1.4;
+      const steer = THREE.MathUtils.clamp(Number.isFinite(cart.steer) ? cart.steer : 0, -CART.maxSteer, CART.maxSteer);
+      wheel.rotation.z = -steer * 1.4;
+      if (occupied) driver.followWheel(wheel);
       group.position.set(cart.x, cart.y, cart.z);
       group.rotation.y = -cart.heading;
       tilt.rotation.x = cart.pitch || 0;
@@ -114,7 +119,7 @@ export function makeCart(color) {
       spin += ((cart.speed || 0) * dt) / 0.23;
       for (const wh of wheels) {
         wh.w.rotation.x = -spin;
-        if (wh.front) wh.pivot.rotation.y = -(cart.steer || 0);
+        if (wh.front) wh.pivot.rotation.y = -steer;
       }
     },
   };
@@ -217,17 +222,20 @@ export function makeLabel(text, color) {
   canvas.width = 256; canvas.height = 64;
   const ctx = canvas.getContext('2d');
   ctx.font = '600 30px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
-  const w = Math.min(244, ctx.measureText(text).width + 28);
-  ctx.fillStyle = 'rgba(13,15,18,0.78)';
+  const w = Math.min(244, ctx.measureText(text).width + 51);
+  const left = (256 - w) / 2;
+  ctx.fillStyle = 'rgba(17,31,27,0.84)';
   ctx.beginPath();
-  ctx.roundRect((256 - w) / 2, 8, w, 48, 10);
+  ctx.roundRect(left, 9, w, 46, 20);
   ctx.fill();
   ctx.fillStyle = `#${new THREE.Color(color).getHexString()}`;
-  ctx.fillRect((256 - w) / 2, 50, w, 6);
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
+  ctx.beginPath();
+  ctx.arc(left + 17, 32, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff8e9';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 30, 220);
+  ctx.fillText(text, left + 30, 33, w - 42);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false }));
@@ -236,7 +244,7 @@ export function makeLabel(text, color) {
     sprite,
     update(camera) {
       const d = camera.position.distanceTo(sprite.position);
-      const s = THREE.MathUtils.clamp(d * 0.045, 0.9, 14);
+      const s = THREE.MathUtils.clamp(d * 0.034, 0.42, 6.5);
       sprite.scale.set(s * 2.4, s * 0.6, 1);
     },
   };

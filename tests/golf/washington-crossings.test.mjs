@@ -4,7 +4,7 @@ import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { GeoBuffer } from '../../public/golf/js/houses.js';
-import { buildWalkways, Peds } from '../../public/golf/js/peds.js';
+import { buildWalkways, Peds, pedestrianMover } from '../../public/golf/js/peds.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { buildStreetItems, planStreets } from '../../public/golf/js/streetkit.js';
 import { buildLanes, Traffic } from '../../public/golf/js/traffic.js';
@@ -52,6 +52,52 @@ const fixture = [
   { kind: 'crossing', pts: marking.path, marking },
   { kind: 'footpath', pts: [[6, 0], [12, 0]] },
 ];
+
+test('a waiting walker gets both approach lanes to yield and keeps the gap on the entry ramp', () => {
+  const crowd = new Peds(fixture, null, { rng: () => 0.25 });
+  crowd.applySnapshot([[1, -6.15, 0, Math.PI / 2, 0, [0, 0, 0, 0], 0, 5.85, 1, 7, 0]]);
+  const person = crowd.peds[0];
+  const road = { id: NORTH_WASHINGTON, name: 'North Washington', kind: 'primary', lanes: 2, width: 8,
+    speed: 13, pts: [[0, 60], [0, -60]], a: -1, b: -1 };
+  const lanes = buildLanes([road], [], { minX: -20, maxX: 20, minZ: -60, maxZ: 60 });
+  const traffic = new Traffic(lanes, { rng: () => 0.25, maxCars: 0 });
+  assert.ok(traffic.applySnapshot(lanes.map(lane => [lane.id + 1, 'car', lane.id, 33, 11, 0x443355, lane.id, -1, 1, 0])));
+  let request = false, ramp = false, stopped = false;
+  for (let i = 0; i < 320 && person.x <= marking.east; i++) {
+    const obstructions = [];
+    crowd.appendCrossingObstacles(obstructions);
+    if (person.state === 'stand' && obstructions.length) request = true;
+    if (person._w === 1 && person.x < marking.west) {
+      assert.ok(obstructions.length, 'the approach remains held during ramp entry');
+      ramp = true;
+    }
+    traffic.setObstacles(obstructions);
+    traffic.step(0.05);
+    crowd.step(0.05, { vehicles: traffic.cars.map(car => pedestrianMover(car)) });
+    if (person.x >= marking.west && person.x <= marking.east) {
+      for (const car of traffic.cars) assert.ok(Math.abs(car.z) > car.length / 2 + marking.halfWidth);
+      if (traffic.cars.every(car => car.speed < 0.3)) stopped = true;
+    }
+  }
+  assert.ok(request && ramp && stopped);
+  assert.ok(person.x > marking.east);
+});
+
+test('a stationary car on the paint delays a new crossing request until it moves off the crossing', () => {
+  const crowd = new Peds(fixture, null, { rng: () => 0.25 });
+  crowd.applySnapshot([[1, -6.15, 0, Math.PI / 2, 0, [0, 0, 0, 0], 0, 5.85, 1, 7, 0]]);
+  const stoppedCar = { x: 1.75, z: 1.4, heading: Math.PI, speed: 0, r: 2.2, width: 1.8 };
+  for (let i = 0; i < 60; i++) crowd.step(0.05, { vehicles: [stoppedCar] });
+  const parked = [];
+  crowd.appendCrossingObstacles(parked);
+  assert.deepEqual(parked, []);
+  assert.equal(crowd.peds[0].state, 'stand');
+  const arriving = { ...stoppedCar, z: -18, speed: 8 };
+  crowd.step(0.05, { vehicles: [arriving] });
+  const requested = [];
+  crowd.appendCrossingObstacles(requested);
+  assert.ok(requested.length);
+});
 
 test('walkers wait for approaching traffic, then cross without an idle stop in the road', () => {
   const crowd = new Peds(fixture, null, { rng: () => 0.25 });

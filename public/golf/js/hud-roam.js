@@ -37,10 +37,11 @@ const CITY_CONTROLS = [
   ['Run / jump', 'Shift / Space', 'B / A', 'Run / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
-  ['Switch / reload', '1–4 or mouse wheel / R', 'LB or RB / X', 'Weapon / Reload'],
-  ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick to steer, A for handbrake', 'Gas and Brake / Reverse, stick to steer'],
-  ['Driving camera', 'V', 'Press right stick', 'Camera'],
+  ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
+  ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Left pad to steer. Slide between Gas, Brake / Reverse and Handbrake.'],
+  ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'Camera'],
   ['Horn', 'B', 'Press left stick', 'Horn'],
+  ['High beams / automatic headlights', 'L', 'View / Select', 'High beams'],
   ['Fly', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
   ['City map', 'M or click the minimap', 'Start, then City map', 'Tap the minimap'],
   ['Menu', 'Esc', 'Start', 'Pause'],
@@ -58,8 +59,8 @@ function controlGuide(device) {
   for (const key of devices) choices.append(h('button', { type: 'button', 'data-device': key, text: CONTROL_DEVICES[key], onclick: () => select(key) }));
   select(devices.includes(device) ? device : 'keys');
   return h('details', { class: 'control-guide' }, h('summary', { text: 'Controls' }), choices, rows,
-    h('p', { text: 'On the radar, P marks Simpson Park, W marks Chilli Bay, A marks Ridge & Rail Armory and F marks Waystop Fuel. Golf starts at the clubhouse counter or the first tee.' }),
-    h('p', { text: 'Use beside a pedestrian to rob them. Find equipment in crates and at the armory. Lose police by getting out of sight. Schools, clinics, hospitals, churches, playgrounds, child care and the country club are weapon-free.' }));
+    h('p', { text: 'Colored diamonds on the radar mark nearby players. Open the city map to see friends across town. On the radar, P marks Simpson Park, W marks Chilli Bay, A marks Ridge & Rail Armory and F marks Waystop Fuel. Golf starts at the clubhouse counter or the first tee.' }),
+    h('p', { text: 'Find equipment in crates and at the armory. Lose police by getting out of sight. Protected places allow weapon display and disable firing.' }));
 }
 
 function mapHeader(section, title, label) {
@@ -81,10 +82,11 @@ export class RoamHud {
     this.healthFill = h('div', { class: 'rh-health-fill' });
     this.health = h('div', { class: 'rh-health', role: 'meter', 'aria-label': 'Health', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.healthFill);
     this.speed = h('div', { class: 'rh-speed', hidden: true });
+    this.beams = h('div', { class: 'rh-beams', text: 'High beams', hidden: true });
     this.radioBtn = h('button', {type: 'button', class: 'rh-radio btn small', hidden: true,
       'aria-label': 'Car radio', title: 'Car radio (T)', text: 'Radio', onclick: () => this.emit('car-radio')});
     this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
-    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.speed, this.radioBtn);
+    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.speed, this.beams, this.radioBtn);
     this.prompt = h('div', { class: 'rh-prompt', hidden: true });
     this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
     this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
@@ -95,17 +97,24 @@ export class RoamHud {
     this.navDistance = h('span', { class: 'rh-nav-distance' });
     this.jobNavigation = h('div', { class: 'rh-nav', hidden: true }, this.navArrow, this.navText, this.navDistance);
     this.jobPace = h('small', { class: 'rh-job-pace', role: 'status', hidden: true });
+    this.jobMeterLabel = h('span', {});
+    this.jobMeter = h('progress', { max: 100, value: 0 });
+    this.jobMeterRow = h('div', { class: 'rh-job-meter', hidden: true }, this.jobMeterLabel, this.jobMeter);
     this.jobLine = h('small', { class: 'rh-job-line', hidden: true });
     this.job = h('section', { class: 'rh-job', 'aria-label': 'Current objective', hidden: true },
-      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobNavigation, this.jobPace, this.jobLine);
+      h('div', { class: 'rh-job-head' }, this.jobTitle, this.jobDistance), this.jobTask, this.jobNavigation, this.jobPace, this.jobMeterRow, this.jobLine);
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
     this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
     // Combat: weapon card (name, rounds, clip bar), heat pips, crosshair and hit marker.
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });
+    this.equipmentButton = h('button', { type: 'button', class: 'rh-wslots', 'aria-label': 'Choose equipment',
+      'aria-haspopup': 'dialog', title: 'Choose equipment (Q)', text: 'Gear', onclick: () => this.emit('equipment') });
     this.clipFill = h('div', { class: 'rh-clip-fill' });
-    this.weapon = h('div', { class: 'rh-weapon', hidden: true }, h('div', { class: 'rh-wrow' }, this.weaponName, this.weaponAmmo), h('div', { class: 'rh-clip' }, this.clipFill));
+    this.weapon = h('div', { class: 'rh-weapon', hidden: true },
+      h('div', { class: 'rh-wrow' }, this.weaponName, this.weaponAmmo, this.equipmentButton),
+      h('div', { class: 'rh-clip' }, this.clipFill));
     this.pips = [0, 1, 2].map(() => h('span', { class: 'rh-pip' }));
     this.heatMeter = h('div', { class: 'rh-heat-pips', role: 'meter', 'aria-label': 'Heat', 'aria-valuemin': 0, 'aria-valuemax': 3 }, ...this.pips);
     this.heatStatus = h('span', { class: 'rh-heat-status', role: 'status' });
@@ -161,9 +170,18 @@ export class RoamHud {
     this.health.classList.toggle('low', k < 30);
   }
 
+  setDriverView(active) {
+    this.root.classList.toggle('rh-driver-view', active);
+  }
+
   setSpeed(text) {
     this.speed.hidden = !text;
     if (text && this.speed.textContent !== text) this.speed.textContent = text;
+  }
+
+  setHighBeams(active) {
+    const hidden = !active;
+    if (this.beams.hidden !== hidden) this.beams.hidden = hidden;
   }
 
   setJob(job) {
@@ -182,6 +200,16 @@ export class RoamHud {
     if (pace) {
       if (this.jobPace.textContent !== pace.text) this.jobPace.textContent = pace.text;
       if (this.jobPace.dataset.tone !== pace.tone) this.jobPace.dataset.tone = pace.tone;
+    }
+    const meter = job.meter;
+    this.jobMeterRow.hidden = !meter;
+    if (meter) {
+      if (this.jobMeterLabel.textContent !== meter.key) {
+        this.jobMeterLabel.textContent = meter.key;
+        this.jobMeter.setAttribute('aria-label', meter.key);
+      }
+      if (this.jobMeter.value !== meter.value) this.jobMeter.value = meter.value;
+      if (this.jobMeterRow.dataset.tone !== meter.tone) this.jobMeterRow.dataset.tone = meter.tone;
     }
     const guide = job.guidance;
     this.jobTask.hidden = Boolean(guide && job.personalRoute);
@@ -217,25 +245,30 @@ export class RoamHud {
 
   /**
    * Weapon card. Hidden for bare fists unless `show` is forced.
-   * @param {{show: boolean, label: string, clip?: number, clipMax?: number, reserve?: number, reload?: number, holstered?: boolean}} w
-   *   reload: 0..1 progress of a reload in hand (0 when not reloading)
+   * @param {{show: boolean, label: string, selectable?: boolean, clip?: number, clipMax?: number, reserve?: number, reload?: number, reloading?: boolean, holstered?: boolean, restricted?: boolean}} w
+   *   reload: 0..1 progress of a reload in hand
    */
   setWeapon(w) {
     this.weapon.hidden = !w.show;
     if (!w.show) return;
-    const label = w.holstered ? `${w.label} · holstered` : w.label;
+    this.equipmentButton.hidden = !w.selectable;
+    const label = w.holstered ? `${w.label} · holstered` : w.restricted ? `${w.label} · firing disabled` : w.label;
     if (this.weaponName.textContent !== label) this.weaponName.textContent = label;
-    const ammo = Number.isFinite(w.clipMax) ? (w.reload > 0 ? 'reloading' : `${w.clip} | ${w.reserve}`) : '';
+    const ammo = Number.isFinite(w.clipMax) ? (w.reloading ? 'reloading' : `${w.clip} / ${w.reserve}`) : '';
     if (this.weaponAmmo.textContent !== ammo) this.weaponAmmo.textContent = ammo;
-    const k = Number.isFinite(w.clipMax) && w.clipMax > 0 ? (w.reload > 0 ? w.reload : w.clip / w.clipMax) : 1;
-    this.clipFill.style.width = `${Math.round(k * 100)}%`;
-    this.weapon.classList.toggle('empty', Number.isFinite(w.clipMax) && w.clip === 0 && !(w.reload > 0));
+    const k = Number.isFinite(w.clipMax) && w.clipMax > 0 ? (w.reloading ? w.reload : w.clip / w.clipMax) : 1;
+    const fill = `${Math.round(k * 100)}%`;
+    if (this.clipFill.style.width !== fill) this.clipFill.style.width = fill;
+    this.weapon.classList.toggle('empty', Number.isFinite(w.clipMax) && w.clip === 0 && !w.reloading);
     this.weapon.classList.toggle('holstered', !!w.holstered);
-    this.weapon.classList.toggle('reloading', w.reload > 0);
+    this.weapon.classList.toggle('reloading', !!w.reloading);
   }
 
   /** Crosshair: 'off', 'dot' (a gun drawn) or 'aim' (aiming), opened up by `spread` (radians). */
   setCrosshair(mode, spread = 0) {
+    if (this.crossMode === mode && this.crossSpread === spread) return;
+    this.crossMode = mode;
+    this.crossSpread = spread;
     this.cross.hidden = mode === 'off';
     this.cross.classList.toggle('aim', mode === 'aim');
     this.cross.style.setProperty('--gap', `${Math.round(4 + spread * 260)}px`);
@@ -244,10 +277,9 @@ export class RoamHud {
   /** Flash the hit marker (`kill` draws it in the warning colour). */
   hitMarker(kill = false) {
     const m = this.hitMark;
-    m.classList.remove('show', 'kill');
-    void m.offsetWidth;
-    m.classList.add('show');
-    if (kill) m.classList.add('kill');
+    m.classList.toggle('kill', kill);
+    this.hitAnimation?.cancel();
+    this.hitAnimation = m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'ease-out' });
   }
 
   /** Three heat levels, clearance time while searching, and arrest progress. */
@@ -293,8 +325,12 @@ export class RoamHud {
    * @param {number} x @param {number} z player position @param {number} heading player or vehicle heading
    * @param {number} camYaw camera heading @param {number} radius metres from the centre to the rim
    */
-  drawMap(x, z, heading, camYaw, radius = 160, job = null) {
-    const marks = job?.pos ? [...this.marks, { kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 1 }] : this.marks;
+  drawMap(x, z, heading, camYaw, radius = 160, job = null, peers = []) {
+    const marks = [...this.marks];
+    if (job?.pos) marks.push({ kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 2 });
+    for (const p of peers) {
+      if (Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: 1 });
+    }
     drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
       x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour);
   }
@@ -303,6 +339,7 @@ export class RoamHud {
 
   get overlayOpen() { return !this.overlay.hidden; }
   get shopOpen() { return this.overlayOpen && !!this.overlay.querySelector('.rh-shop'); }
+  get equipmentOpen() { return this.overlayOpen && !!this.overlay.querySelector('[data-equipment]'); }
 
   open(...content) {
     this.mapResize?.disconnect();
@@ -330,6 +367,36 @@ export class RoamHud {
     if (activate) buttons[index].click();
   }
 
+  showEquipment({ slots, selected, restricted }) {
+    const choose = (slot) => { if (slot?.owned) this.emit('equip', slot.id); };
+    const rows = slots.map((slot, i) => h('button', { class: 'rh-equipment-slot', type: 'button',
+      disabled: !slot.owned, 'aria-pressed': String(slot.id === selected), onclick: () => choose(slot) },
+      h('kbd', { text: i + 1, 'aria-hidden': 'true' }),
+      h('span', {}, h('strong', { text: slot.label }),
+        h('small', { text: slot.id === selected ? 'Selected' : slot.owned ? 'Available' : 'Not owned' }))));
+    const panel = h('section', { class: 'rh-equipment', 'data-equipment': true, role: 'dialog', 'aria-modal': 'true',
+      'aria-label': 'Equipment', onkeydown: (e) => {
+        if (e.key === 'Escape' || e.code === 'KeyQ') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.emit('resume');
+          return;
+        }
+        const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+        if (!n) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) choose(slots[Number(n[1]) - 1]);
+      } },
+    h('div', { class: 'rh-equipment-head' },
+      h('h1', { class: 'title small', text: 'Equipment' }),
+      h('button', { type: 'button', class: 'btn small', text: 'Close', onclick: () => this.emit('resume') })),
+    restricted ? h('p', { class: 'rh-equipment-note', text: 'Firing is disabled here.' }) : null,
+    h('div', { class: 'rh-equipment-grid' }, rows));
+    this.open(panel);
+    panel.querySelector('button[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+
   showShop({ name, cash, items, busy = false, notice = '' }) {
     const focus = this.shopOpen ? document.activeElement?.dataset?.item : null;
     const rows = items.map((item) => {
@@ -355,7 +422,7 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ quality, hitEffects, jobActive = false, radio = false, circuit, device, position, heading, job }) {
+  showPause({ quality, hitEffects, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
@@ -366,26 +433,36 @@ export class RoamHud {
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
+        streetJobs ? h('button', { class: 'btn', type: 'button', text: 'Street jobs', onclick: () => this.emit('street-jobs') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
+        circuit?.phase === 'running' ? h('button', { class: 'btn', type: 'button', text: 'Restart time trial',
+          onclick: () => this.emit('restart-circuit') }) : null,
         circuit ? h('button', { class: 'btn', type: 'button', text: circuit.active ? 'Cancel time trial' : circuit.plan.name,
           onclick: () => this.emit('circuit') }) : null,
         radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null),
       h('div', { class: 'menu-settings' },
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
-          h('small', { id: 'roam-quality-hint', text: 'Applies the next time the city loads.' })),
+          h('small', { id: 'roam-quality-hint', text: 'Changes on reload. Resolution adapts while you play.' })),
         h('label', {}, h('span', { text: 'Hit effects' }), effects)),
       controlGuide(device),
       h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
+        h('a', { href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' }),
         h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') })),
       jobActive ? h('button', { class: 'btn text-btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null));
     this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels }));
   }
 
-  showGolf({ courseId, course, device }) {
+  showGolf({ courseId, course, device, friends = false }) {
     let count = course.singleLoop ? 18 : 9;
     const { header, map } = mapHeader(course.name ?? 'Chillicothe Country Club', 'Play a round', 'Course map with the selected holes highlighted');
     const summary = h('p', { class: 'round-facts', role: 'status' });
     const choices = h('div', { class: 'round-length', role: 'group', 'aria-label': 'Round length' });
+    let teeId = course.defaultTee;
+    const teeChoices = course.singleLoop && course.teeSets?.length > 1 ? h('div', { class: 'golf-tee choice-strip', role: 'group', 'aria-label': 'Tee set' },
+      ...course.teeSets.map(set => h('button', { type: 'button', 'data-tee': set.id, onclick: () => {
+        teeId = set.id;
+        setRound(count);
+      } }, h('span', { class: 'golf-tee-dot', style: `background-color:${set.color}`, 'aria-hidden': 'true' }), set.name))) : null;
     const guestNames = Array.from({ length: 3 }, (_, i) => h('input', {
       class: 'field', type: 'text', maxlength: 16, placeholder: `Player ${i + 2}`,
       'aria-label': `Player ${i + 2} name`, hidden: true, disabled: true,
@@ -395,15 +472,16 @@ export class RoamHud {
     } }, ...[1, 2, 3, 4].map(n => h('option', { value: n, text: String(n) })));
     const start = () => {
       const guests = guestNames.slice(0, Number(localCount.value) - 1).map((input, i) => input.value.trim() || `Player ${i + 2}`);
-      this.emit('golf', { holes: count, guests, courseId });
+      this.emit('golf', { holes: count, guests, courseId, teeId });
     };
     let tees;
     const draw = () => drawMenuMap(map, this.worldMap, this.course, { holes: tees, courseHoles: course.holes });
     const setRound = n => {
       count = n;
-      tees = holeList(course, n);
+      tees = holeList(course, n, teeId);
       summary.textContent = `Par ${tees.reduce((sum, t) => sum + t.par, 0)} · ${tees.reduce((sum, t) => sum + t.yards, 0).toLocaleString('en-US')} yd`;
       for (const b of choices.children) b.setAttribute('aria-pressed', String(Number(b.dataset.holes) === n));
+      if (teeChoices) for (const b of teeChoices.children) b.setAttribute('aria-pressed', String(b.dataset.tee === teeId));
       if (map.isConnected) draw();
     };
     for (const n of [3, 9, 18]) choices.append(h('button', { class: 'btn', type: 'button', 'data-holes': n,
@@ -412,12 +490,30 @@ export class RoamHud {
     const hint = device === 'touch' ? 'Drag to aim. Tap Swing, set the power, then strike.'
       : device === 'pad' ? 'Aim with the left stick. Press A to swing, set the power, then strike.'
       : 'Aim with the left and right arrows. Press Space to swing, set the power, then strike.';
-    this.open(header, h('div', { class: 'menu-body' }, choices, summary, h('p', { class: 'round-hint', text: hint }),
+    this.open(header, h('div', { class: 'menu-body' }, choices, teeChoices,
+      summary, h('p', { class: 'round-hint', text: hint }),
       h('div', { class: 'golf-local' }, h('label', {}, 'Golfers on this device', localCount), h('div', { class: 'golf-local-names' }, ...guestNames)),
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Tee off', onclick: start }),
+        ...(friends ? [h('button', { class: 'btn', type: 'button', text: 'Play with friends',
+          onclick: () => this.emit('golf-friends', { holes: count, courseId, teeId }) })] : []),
         h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') }))));
     this.watchMap(map, draw);
+  }
+
+  showPractice({ kind, title, stations }, start) {
+    const target = kind === 'range' ? h('select', { class: 'field', 'aria-label': 'Range target' }) : null;
+    const station = h('select', { class: 'field', 'aria-label': 'Practice station', onchange: () => refreshTargets() },
+      stations.map(({ name }, i) => h('option', { value: i, text: name })));
+    const refreshTargets = () => target?.replaceChildren(...stations[Number(station.value)].shots.map(({ target: distance }, i) =>
+      h('option', { value: i, text: `${distance} flag` })));
+    refreshTargets();
+    this.open(h('h1', { class: 'title small', text: title }),
+      h('div', { class: 'golf-local' }, h('label', {}, 'Station', station), target ? h('label', {}, 'Target', target) : null),
+      h('div', { class: 'menu-actions' },
+        h('button', { class: 'btn primary', type: 'button', text: 'Start practice', 'data-practice': true,
+          onclick: () => start(stations[Number(station.value)].shots[Number(target?.value ?? 0)]) }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: () => this.emit('resume') })));
   }
 
 }
@@ -445,6 +541,20 @@ function injectStyle() {
 .rh-wrow { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .rh-wname { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; color: #f3e7cf; }
 .rh-wammo { font-size: 15px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.rh-wslots { min-height: 26px; padding: 3px 6px; border: 1px solid #857653; border-radius: 4px; background: #302a1d; color: #fbdfad; font: 650 10px var(--mono); pointer-events: auto; cursor: pointer; }
+.rh-wslots:hover,.rh-wslots:focus-visible { border-color: #ffe0a4; background: #53452b; }
+body.touch .rh-wslots { display: none; }
+.rh-sheet:has(.rh-equipment) { max-width: 430px; }
+.rh-equipment-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+.rh-equipment-head .title { margin: 0; }
+.rh-equipment-note { margin: 0 0 10px; color: #e8ce9e; font-size: 13px; }
+.rh-equipment-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.rh-equipment-slot { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 10px; color: #f7eece; text-align: left; border: 1px solid #656753; border-radius: 5px; background: #2d3328; cursor: pointer; }
+.rh-equipment-slot small,.rh-equipment-slot strong { display: block; }
+.rh-equipment-slot small { margin-top: 2px; font-size: 11px; color: #c5c8b3; }
+.rh-equipment-slot kbd { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border: 1px solid #88816b; border-radius: 4px; font: 700 12px var(--mono); }
+.rh-equipment-slot:is(:hover,:focus-visible,[aria-pressed=true]):not(:disabled) { border-color: #efc779; background: #494530; }
+.rh-equipment-slot:disabled { opacity: .52; cursor: default; }
 .rh-clip { margin-top: 5px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
 .rh-clip-fill { height: 100%; width: 100%; background: #f0a840; transition: width .08s linear; }
 .rh-weapon.reloading .rh-clip-fill { background: #7cc4ff; transition: none; }
@@ -469,6 +579,10 @@ function injectStyle() {
 .rh-job-pace { display: block; margin-top: 5px; font: 650 11px/1.35 var(--sans); color: #e5d7bc; }
 .rh-job-pace[data-tone=ahead] { color: #99e8c7; }
 .rh-job-pace[data-tone=behind] { color: #ffc3a0; }
+.rh-job-meter:not([hidden]) { display: grid; grid-template-columns: auto minmax(36px, 1fr); align-items: center; gap: 9px; margin-top: 7px;
+  color: #e4ece8; font: 650 11px/1.3 var(--sans); }
+.rh-job-meter progress { width: 100%; height: 7px; accent-color: var(--job-accent, #8cdece); }
+.rh-job-meter[data-tone=behind] progress { accent-color: #f3a681; }
 .rh-nav { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 7px; margin-top: 5px; }
 .rh-nav-arrow { color: #f7cf78; font: 750 21px/1 system-ui, sans-serif; text-align: center; }
 .rh-nav-text { color: #f9f6ee; font: 600 13px/1.25 var(--sans); overflow-wrap: anywhere; }
@@ -489,8 +603,6 @@ function injectStyle() {
 .rh-hitmark i:nth-child(1) { transform: rotate(45deg) translateX(9px); } .rh-hitmark i:nth-child(2) { transform: rotate(135deg) translateX(9px); }
 .rh-hitmark i:nth-child(3) { transform: rotate(225deg) translateX(9px); } .rh-hitmark i:nth-child(4) { transform: rotate(315deg) translateX(9px); }
 .rh-hitmark.kill i { background: #ff5a6a; }
-.rh-hitmark.show { animation: rh-hit .32s ease-out; }
-@keyframes rh-hit { from { opacity: 1; } to { opacity: 0; } }
 body.touch .rh-info { position: absolute; top: calc(60px + var(--safe-t)); left: calc(12px + var(--safe-l));
   display: flex; flex-direction: column; gap: 7px; width: min(262px, calc(100vw - 152px - var(--safe-l) - var(--safe-r))); }
 body.touch .rh-combat { position: static; flex-flow: row wrap; align-items: flex-start; }

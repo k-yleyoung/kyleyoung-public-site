@@ -8,12 +8,16 @@ import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
 import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
+import { HEADLIGHT_GLSL } from './headlight-shader.js';
+import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCherryExchange } from './cherry-exchange.js';
 import { buildSchoolExterior } from './high-school-campus.js';
 import { buildCherryFirstChristianExterior, isCherryFirstChristian } from './cherry-first-christian.js';
 import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
 import { buildBarnabasHome } from './barnabas-home.js';
+import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
+import { serviceFront } from './service-venue-fronts.js';
 
 // ---------- materials (aMat codes) ----------
 
@@ -21,6 +25,7 @@ export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
   VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
+  STREET_LAMP: 30, GLOBE_LAMP: 31,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -708,7 +713,17 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
         [[width * 0.21, middle - eY], [width * 0.79, middle - eY], [width / 2, r.spirePeak - eY]]);
     }
     if (detail && fascia) W.box3(u - du, u + du, eY - 0.16, eY, v - dv, v + dv, trim, MAT.PLAIN, { top: false });
-    if (detail) W.box3(u - 0.025, u + 0.025, r.spirePeak - 0.04, r.spirePeak + 0.42, v - 0.025, v + 0.025, col, MAT.METAL);
+    if (r.crossFinial) {
+      const { height, width } = r.crossFinial;
+      const stem = 0.045;
+      const arm = r.spirePeak + height * 0.65;
+      const iron = lin('#46413b');
+      W.box3(u - stem, u + stem, r.spirePeak - 0.04, r.spirePeak + height, v - stem, v + stem, iron, MAT.METAL);
+      W.box3(u - width / 2, u - stem, arm - stem, arm + stem, v - stem, v + stem, iron, MAT.METAL);
+      W.box3(u + stem, u + width / 2, arm - stem, arm + stem, v - stem, v + stem, iron, MAT.METAL);
+    } else if (detail) {
+      W.box3(u - 0.025, u + 0.025, r.spirePeak - 0.04, r.spirePeak + 0.42, v - 0.025, v + 0.025, col, MAT.METAL);
+    }
     return { ridgeY: r.spirePeak, heightAt: (x, z) => {
       const radius = Math.max(Math.abs(x - u) / du, Math.abs(z - v) / dv);
       if (radius > 1) return null;
@@ -1503,7 +1518,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       );
       if (type === 'spire') {
         if (overlapsFootprint && ridgeAbs > peY) {
-          parts.push({ ...r, eY: peY, axis, type, roofCol: partColour, spirePeak: ridgeAbs, surveyedPeak: ridgeAbs });
+          const finial = p.crossFinial;
+          const crossFinial = finial && Number.isFinite(finial.height) && Number.isFinite(finial.width)
+            ? { height: clamp(finial.height, 0.2, 2), width: clamp(finial.width, 0.15, 1.5) } : null;
+          parts.push({ ...r, eY: peY, axis, type, roofCol: partColour, spirePeak: ridgeAbs,
+            surveyedPeak: ridgeAbs + (crossFinial?.height ?? 0), crossFinial });
         } else {
           warnings.push('spire lies outside the footprint or has no rise');
         }
@@ -1697,6 +1716,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     }
     if (footprintHoles && roofRects.length) {
       closeRoofGaps(W, ring, footprintHoles, roofRects, { base, eave: eY, roofCol, roofMat, wallCol, wallMat, compact: true });
+    }
+    if (b.id === COURTHOUSE_ID && ring.length === 4) {
+      buildCourthouseSilhouette(W, ring, mainEY ?? eY, wallCol, MAT);
     }
     const roofAllowance = hasRoofOutline ? Math.max(umin - roofU0, roofU1 - umax, vmin - roofV0, roofV1 - vmax) : 0;
     return result({ floor, allowance: Math.max(farAllowance, allowanceOf(S, false) + roofAllowance) });
@@ -2128,6 +2150,24 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     return best && best.distance <= 1 ? best : null;
   };
   const faceLength = (face) => (face === 'front' || face === 'back' ? bu1 - bu0 : bv1 - bv0);
+  const describeFaces = () => Object.fromEntries(FACES.map((face) => [face, {
+    length: +faceLength(face).toFixed(2),
+    walls: wallEdges.filter((e) => faceOf(e) === face && e.L > 0.3).map((e) => {
+      const ta = faceT(face, e.A[0], e.A[1]);
+      const tb = faceT(face, e.B[0], e.B[1]);
+      return { length: +e.L.toFixed(2), u0: +Math.min(ta, tb).toFixed(3), u1: +Math.max(ta, tb).toFixed(3), top: +(e.top - floor).toFixed(2), garage: e.garagePart };
+    }),
+  }]));
+
+  if (b.id === COURTHOUSE_ID && wallEdges.length === 4) {
+    buildCourthouseFacade(W, {
+      edges: wallEdges, floor, eave: eY,
+      stone: lin('#ded2b5'), shadow: lin('#bcb096'), sash: lin('#dadad4'), glass: lin('#77838a'),
+      dial: lin('#ebe1c6'), metal: lin('#3f403d'), mat: MAT, signs,
+    });
+    return result({ floor, allowance: allowanceOf(S, detail, fit), faces: describeFaces(),
+      eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
+  }
 
   // ---------- detailed features ----------
   const rng = seeded((b.id ?? 0) * 31 + 7);
@@ -2594,7 +2634,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const { P, s, dy } = d;
         const cw = Math.min(6, d.e.L * 0.6);
         const cy = dy + 3.0;
-        if (cy < eY + 0.3) {
+        if (!b.serviceVenue && cy < eY + 0.3) {
           W.face([P(s - cw / 2, cy, 0), P(s - cw / 2, cy, 2.2), P(s + cw / 2, cy, 2.2), P(s + cw / 2, cy, 0)], lin('#d8d6d0'), MAT.PLAIN);
           W.face([P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy, 2.2), P(s - cw / 2, cy, 2.2)], treat === 'school' || treat === 'hospital' ? lin('#2f4f7a') : lin('#8a2a24'), MAT.PLAIN);
           W.face([P(s + cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2)], lin('#bdbab2'), MAT.PLAIN);
@@ -3926,6 +3966,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   const paintedSign = b.frontage === 'historic bakery';
+  const serviceSign = b.serviceVenue && fit?.noSign !== true
+    && serviceFront(W, b.serviceVenue, doorSpots[0], wallEdges, signs, lin, MAT);
   const buffetEntry = b.venue === 'buffet restaurant' ? doorSpots[0] : null;
   if (buffetEntry) {
     const { e, s, dy, P } = buffetEntry;
@@ -3943,7 +3985,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     signs.push({ painted: true, text: 'MURRAY’S BUFFET & GRILL', corners: [a, b, [b[0], rim, b[2]], [a[0], rim, a[2]]] });
   }
   const signName = paintedSign ? 'HOME OF SLICED BREAD' : storefront?.name ?? (b.name || b.venueName);
-  if (!buffetEntry && signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
+  if (!serviceSign && !buffetEntry && signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
     const fe = shopDoor?.e ?? wallEdges.filter((e) => e.isFront).sort((a, c) => c.L - a.L)[0];
     if (fe) {
       const len = Math.min(Math.max(2.5, signName.length * 0.42), 14, fe.L * 0.8);
@@ -3966,16 +4008,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       }
     }
   }
-  const faces = Object.fromEntries(FACES.map((face) => [face, {
-    length: +faceLength(face).toFixed(2),
-    walls: wallEdges.filter((e) => faceOf(e) === face && e.L > 0.3).map((e) => {
-      const ta = faceT(face, e.A[0], e.A[1]);
-      const tb = faceT(face, e.B[0], e.B[1]);
-      return { length: +e.L.toFixed(2), u0: +Math.min(ta, tb).toFixed(3), u1: +Math.max(ta, tb).toFixed(3), top: +(e.top - floor).toFixed(2), garage: e.garagePart };
-    }),
-  }]));
   const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o) : 0;
-  return result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach), faces,
+  return result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach), faces: describeFaces(),
     eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
 }
 
@@ -4018,7 +4052,7 @@ export function allowanceOf(S, detail = true, fit) {
 
 // ---------- material ----------
 
-export function buildingMaterial(street = null, canopyShadows = null) {
+export function buildingMaterial(street = null, canopyShadows = null, weather = null) {
   const b = street?.bounds;
   return new THREE.ShaderMaterial({
     defines: { ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}) },
@@ -4030,6 +4064,7 @@ export function buildingMaterial(street = null, canopyShadows = null) {
         uGroundBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ) },
       } : {}),
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uHide: { value: 0 },
+      uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
     },
     vertexShader: /* glsl */ `
       attribute float aMat, aCell, aEave;
@@ -4055,13 +4090,15 @@ export function buildingMaterial(street = null, canopyShadows = null) {
       ${PAVING_GLSL}
       #endif
       uniform vec3 uSunDir, uFogColor, uZenith, uHorizon;
-      uniform float uFogDensity;
+      uniform float uFogDensity, uCloud, uNight;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
       varying float vMat, vEaveDistance;
       ${NOISE_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${HEADLIGHT_GLSL}
+      ${STREET_LIGHT_GLSL}
       float aa(float x, float w, float fw) { return 1.0 - smoothstep(w - fw, w + max(fw, 0.0001), x); }
       // Box-filter a repeating strip across the pixel footprint, preserving its mean coverage.
       float courseJoint(float x, float width, float fw) {
@@ -4081,6 +4118,7 @@ export function buildingMaterial(street = null, canopyShadows = null) {
         float eaveShade = 1.0 - smoothstep(0.03, 0.78, vEaveDistance);
         base *= 1.0 - eaveShade * (0.16 + 0.22 * max(dot(N, uSunDir), 0.0));
         vec3 col = base;
+        vec3 emission = vec3(0.0);
         vec3 V = normalize(cameraPosition - vWorld);
         float spec = 0.0;
         bool lit = true;
@@ -4222,6 +4260,10 @@ export function buildingMaterial(street = null, canopyShadows = null) {
             if (rows > 1.0) bar = max(bar, joint(fract(g.y), 0.025 * rows, fw.y));
           }
           col = mix(col, vec3(0.77, 0.76, 0.72), bar * (1.0 - smoothstep(30.0, 90.0, dist)));
+          float roomLit = smoothstep(0.50, 0.56, seed);
+          vec3 roomGlow = mix(vec3(0.47, 0.235, 0.10), vec3(0.28, 0.29, 0.24), smoothstep(0.73, 0.99, seed));
+          emission = roomGlow * (uNight * uNight * roomLit * (1.0 - 0.77 * fres) * (1.0 - 0.94 * bar))
+            * (0.75 + 0.25 * smoothstep(0.0, 0.09, min(border.x, border.y))) * (1.0 - 0.20 * blind * slats);
           spec = 0.6;
           lit = false;
         } else if (m == ${MAT.SECTIONAL_GARAGE}) {
@@ -4316,26 +4358,31 @@ export function buildingMaterial(street = null, canopyShadows = null) {
           weights /= max(dot(weights, vec3(1.0)), 0.001);
           vec3 patches = vec3(vnoise(vWorld.zy * 9.0), vnoise(vWorld.xz * 9.0), vnoise(vWorld.xy * 9.0));
           col = base * mix(vec3(0.58, 0.66, 0.56), vec3(1.39, 1.32, 1.12), dot(weights, patches));
+        } else if (m == ${MAT.STREET_LAMP} || m == ${MAT.GLOBE_LAMP}) {
+          col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
+          emission = uNight * (m == ${MAT.GLOBE_LAMP} ? vec3(1.25, 0.70, 0.29) : vec3(1.10, 1.05, 0.91));
         } else {
           col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
         }
         // Lighting chosen so a sunlit wall shows its given colour.
         float ndl = dot(N, uSunDir);
         float sky = 0.5 + 0.5 * N.y;
+        float diffuse = max(uCloud, diffuseWeather());
         float skyOpen = canopyLight(vWorld);
-        float direct = mix(0.14, 1.0, skyOpen);
-        float diffuse = diffuseWeather();
-        vec3 light = vec3(0.47, 0.5, 0.56) * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)
+        float direct = mix(0.14, 1.0, skyOpen) * (1.0 - 0.78 * diffuse) * (1.0 - 0.985 * uNight);
+        vec3 ambientLight = mix(vec3(0.47, 0.5, 0.56), vec3(0.63, 0.69, 0.75), diffuse);
+        ambientLight = mix(ambientLight, vec3(0.07, 0.10, 0.155), uNight);
+        vec3 light = ambientLight * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)
           + vec3(1.0, 0.96, 0.88) * 0.62 * max(ndl, 0.0) * direct;
-        light = mix(light, vec3(0.61, 0.65, 0.70) * (0.79 + 0.29 * sky), diffuse);
-        if (lit) col *= light;
-        else col *= (0.75 + 0.35 * max(ndl, 0.0) * direct) * mix(0.86, 1.0, skyOpen);
+        vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
+        if (lit) col *= light + lamps;
+        else col *= (0.75 + 0.35 * max(ndl, 0.0) * direct) * mix(0.86, 1.0, skyOpen) * (1.0 - 0.85 * uNight) + 0.54 * lamps;
         if (spec > 0.0) {
           vec3 H = normalize(uSunDir + V);
           col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct * (1.0 - 0.82 * diffuse);
         }
         float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
-        gl_FragColor = vec4(mix(col, uFogColor, f), 1.0);
+        gl_FragColor = vec4(mix(col + emission, uFogColor, f), 1.0);
         #include <colorspace_fragment>
       }`,
     vertexColors: true,
@@ -4412,7 +4459,7 @@ export function buildSigns(signs, makeCanvas) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: 0.24, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, alphaTest: 0.24, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   mat.color.setScalar(0.92);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'signs';

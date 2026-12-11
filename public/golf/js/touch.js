@@ -1,7 +1,10 @@
 // On-screen controls for phones and tablets in free roam: a left virtual stick, context buttons
-// on the right (jump, run, interact on foot; gas, brake, handbrake, horn and get out when driving), combat buttons
+// for jumping, running, interacting and driving, with a headlamp switch beside the steering pad, combat buttons
 // (fire, aim, reload, weapon) beside them and a pause button.
 // Looking around is a drag on the 3D view (Input.takeDrag). Plain DOM; no game logic.
+
+const PEDALS = ['gas', 'brake', 'handbrake'];
+const STEER_KEYS = ['ArrowLeft', 'ArrowRight'];
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -24,10 +27,17 @@ export class TouchControls {
     this.held = new Set();
     this.pressed = new Set();
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
+    this.pedalPointers = new Map();
+    this.steerKeys = new Set();
     this.box = el('div', 'tc');
+    this.box.setAttribute('role', 'group');
+    this.box.setAttribute('aria-label', 'Free-roam controls');
     this.base = el('div', 'tc-stick');
     this.nub = el('div', 'tc-nub');
-    this.base.append(this.nub);
+    this.steeringMarks = el('div', 'tc-steering-marks');
+    this.steeringMarks.setAttribute('aria-hidden', 'true');
+    this.steeringMarks.append(el('span', '', '‹'), el('span', '', '›'));
+    this.base.append(this.steeringMarks, this.nub);
     this.buttons = {};
     this.resetButton = {};
     const pad = this.pad = el('div', 'tc-pad');
@@ -37,6 +47,8 @@ export class TouchControls {
       b.type = 'button';
       b.setAttribute('aria-label', label);
       if (toggle) b.setAttribute('aria-pressed', 'false');
+      const pedal = PEDALS.includes(name);
+      if (pedal) b.dataset.pedal = name;
       let pointer = null;
       let key = null;
       const press = () => {
@@ -54,23 +66,26 @@ export class TouchControls {
       };
       const release = () => {
         if (pointer != null || key != null || toggle) return;
-        b.classList.remove('on');
         this.held.delete(name);
+        if (pedal) this.paintPedals();
+        else b.classList.remove('on');
       };
-      b.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 || pointer != null) return;
-        e.preventDefault();
-        pointer = e.pointerId;
-        try { b.setPointerCapture?.(pointer); } catch { /* not a live pointer */ }
-        if (key == null) press();
-      });
-      const up = (e) => {
-        if (e.pointerId !== pointer) return;
-        e.preventDefault();
-        pointer = null;
-        release();
-      };
-      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+      if (!pedal) {
+        b.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || pointer != null) return;
+          e.preventDefault();
+          pointer = e.pointerId;
+          try { b.setPointerCapture?.(pointer); } catch { /* not a live pointer */ }
+          if (key == null) press();
+        });
+        const up = (e) => {
+          if (e.pointerId !== pointer) return;
+          e.preventDefault();
+          pointer = null;
+          release();
+        };
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+      }
       if (hold) {
         b.addEventListener('keydown', (e) => {
           if (e.key !== ' ' && e.key !== 'Enter') return;
@@ -117,13 +132,13 @@ export class TouchControls {
     add('gas', 'Gas', true);
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
-    add('horn', 'Horn', false, this.box);
-    add('camera', 'Camera', false, this.box).setAttribute('aria-label', 'Change driving camera');
+    add('horn', 'Horn', false);
+    add('camera', 'Camera', false).setAttribute('aria-label', 'Change driving camera');
+    add('beams', 'High beams', false, this.box).setAttribute('aria-pressed', 'false');
     add('fire', 'Punch', true, this.combat);
     add('aim', 'Aim', false, this.combat, true);
     add('reload', 'Reload', false, this.combat);
-    add('weapon', 'Weapon', false, this.combat);
-    this.buttons.weapon.setAttribute('aria-label', 'Next weapon');
+    add('weapon', 'Gear', false, this.combat).setAttribute('aria-label', 'Choose equipment');
     this.pauseBtn = el('button', 'tc-pause', 'II');
     this.pauseBtn.type = 'button';
     this.pauseBtn.setAttribute('aria-label', 'Pause');
@@ -137,9 +152,60 @@ export class TouchControls {
     injectStyle();
     root.append(this.box);
     this.bindStick();
+    this.bindPedals();
+    this.bindSteeringKeys();
     this.setMode('foot', null);
     addEventListener('blur', () => this.release());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
+    globalThis.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => this.release());
+  }
+
+  // Capture on the group so one thumb can move between the pedals without lifting.
+  bindPedals() {
+    const nameAt = (element) => {
+      const button = element?.closest?.('button[data-pedal]');
+      return button && !button.hidden && this.pad.contains(button) ? button.dataset.pedal : null;
+    };
+    const moveTo = (id, name) => {
+      if (this.pedalPointers.get(id) === name) return;
+      this.pedalPointers.set(id, name);
+      if (name) this.pressed.add(name);
+      this.paintPedals();
+    };
+    this.pad.addEventListener('pointerdown', (e) => {
+      const name = nameAt(e.target);
+      if (!name || e.button !== 0) return;
+      e.preventDefault();
+      try { this.pad.setPointerCapture?.(e.pointerId); } catch { /* not a live pointer */ }
+      moveTo(e.pointerId, name);
+    });
+    this.pad.addEventListener('pointermove', (e) => {
+      if (!this.pedalPointers.has(e.pointerId)) return;
+      moveTo(e.pointerId, nameAt(document.elementFromPoint(e.clientX, e.clientY)));
+    });
+    const up = (e) => {
+      if (this.pedalPointers.delete(e.pointerId)) this.paintPedals();
+    };
+    for (const ev of ['pointerup', 'pointercancel']) this.pad.addEventListener(ev, up);
+    this.pad.addEventListener('lostpointercapture', (e) => { if (e.target === this.pad) up(e); });
+  }
+
+  paintPedals() {
+    const active = Array.from(this.pedalPointers.values());
+    for (const name of PEDALS) this.buttons[name].classList.toggle('on', this.held.has(name) || active.includes(name));
+  }
+
+  // Let a keyboard user steer while keeping focus and Space/Enter on a pedal.
+  bindSteeringKeys() {
+    this.box.addEventListener('keydown', (e) => {
+      if (!this.steerOnly || !STEER_KEYS.includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      this.steerKeys.add(e.key);
+    });
+    this.box.addEventListener('keyup', (e) => this.steerKeys.delete(e.key));
+    this.box.addEventListener('focusout', (e) => {
+      if (!this.box.contains(e.relatedTarget)) this.steerKeys.clear();
+    });
   }
 
   bindStick() {
@@ -157,14 +223,17 @@ export class TouchControls {
     const move = (e) => {
       let x = (e.clientX - cx) / R;
       let y = this.steerOnly ? 0 : (e.clientY - cy) / R;
-      const l = Math.hypot(x, y);
-      if (l > 1) { x /= l; y /= l; }
+      const length = Math.hypot(x, y);
+      const deadZone = this.steerOnly ? 0.13 : 0;
+      const gain = length <= deadZone ? 0 : (Math.min(length, 1) - deadZone) / ((1 - deadZone) * length);
+      x *= gain;
+      y *= gain;
       this.stick = { x, y };
       this.nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
     };
     this.base.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || id != null) return;
       e.preventDefault();
-      if (id != null) return;
       id = e.pointerId;
       try { this.base.setPointerCapture?.(id); } catch { /* not a live pointer */ }
       const b = this.base.getBoundingClientRect();
@@ -180,7 +249,10 @@ export class TouchControls {
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) this.base.addEventListener(ev, up);
   }
 
-  set visible(v) { this.box.hidden = !v; }
+  set visible(v) {
+    if (!v && !this.box.hidden) this.release();
+    this.box.hidden = !v;
+  }
 
   showButton(name, show) {
     const button = this.buttons[name];
@@ -194,26 +266,31 @@ export class TouchControls {
    * @param {string} mode player mode
    * @param {string|null} prompt the interact prompt, or null when there is nothing to use
    * @param {string|null} vehicleKind 'heli' relabels gas / brake as up / down
+   * @param {boolean|null} highBeams current switch position, or null if the headlamps are unavailable
    */
-  setMode(mode, prompt, vehicleKind = null) {
+  setMode(mode, prompt, vehicleKind = null, highBeams = null) {
     const show = (name, on) => this.showButton(name, on);
     const inVehicle = mode === 'vehicle';
     const heli = vehicleKind === 'heli';
     const steerOnly = inVehicle && !heli;
-    const handbrake = steerOnly && vehicleKind !== 'cart';
-    if (steerOnly !== this.steerOnly) {
+    if (mode !== this.mode || vehicleKind !== this.vehicleKind) {
+      this.release();
+      this.mode = mode;
+      this.vehicleKind = vehicleKind;
       this.steerOnly = steerOnly;
-      this.stick = { x: 0, y: 0 };
-      this.nub.style.transform = '';
+      this.box.classList.toggle('tc-driving', steerOnly);
+      this.steeringMarks.hidden = !steerOnly;
     }
-    this.pad.classList.toggle('tc-road-car', handbrake);
     show('jump', mode === 'foot' || mode === 'interior');
     show('run', mode === 'foot' || mode === 'interior');
     show('gas', inVehicle);
     show('brake', inVehicle);
-    show('handbrake', handbrake);
+    show('handbrake', steerOnly);
     show('horn', steerOnly);
     show('camera', steerOnly);
+    show('beams', steerOnly && highBeams !== null);
+    const beamPosition = String(steerOnly && highBeams === true);
+    if (this.buttons.beams.getAttribute('aria-pressed') !== beamPosition) this.buttons.beams.setAttribute('aria-pressed', beamPosition);
     show('interact', !!prompt);
     if (prompt) setLabel(this.buttons.interact, prompt);
     setLabel(this.buttons.gas, heli ? 'Up' : 'Gas');
@@ -237,7 +314,12 @@ export class TouchControls {
 
   /** This frame's touch state for roam-core intentFrom; clears the presses. */
   take() {
-    const out = { stick: { ...this.stick }, held: new Set([...this.held, ...this.clickHeld]), pressed: this.pressed, look: { dx: 0, dy: 0 } };
+    const stick = { ...this.stick };
+    const keySteer = Number(this.steerKeys.has('ArrowRight')) - Number(this.steerKeys.has('ArrowLeft'));
+    if (this.steerOnly && keySteer) stick.x = keySteer;
+    const held = new Set([...this.held, ...this.clickHeld]);
+    for (const name of this.pedalPointers.values()) if (name) held.add(name);
+    const out = { stick, held, pressed: this.pressed, look: { dx: 0, dy: 0 } };
     this.pressed = new Set();
     this.clickHeld.clear();
     return out;
@@ -246,25 +328,22 @@ export class TouchControls {
   /** Let go of everything when play is interrupted. */
   release() {
     this.resetStick();
+    const ids = [...this.pedalPointers.keys()];
+    this.pedalPointers.clear();
+    for (const id of ids) if (this.pad.hasPointerCapture?.(id)) this.pad.releasePointerCapture(id);
+    this.steerKeys.clear();
     for (const reset of Object.values(this.resetButton)) reset();
     this.pressed.clear();
   }
 }
 
 let styled = false;
-/** Additional touch layouts for driving and combat. */
+/** Additional touch layouts for combat. */
 function injectStyle() {
   if (styled || typeof document === 'undefined') return;
   styled = true;
   const st = document.createElement('style');
   st.textContent = `
-.tc-pad.tc-road-car .tc-interact { grid-column: 1; grid-row: 1; font-size: 12px; padding: 0 5px; }
-.tc-pad.tc-road-car .tc-handbrake { grid-column: 2; grid-row: 1; align-self: end; height: 48px; border-radius: 24px; font-size: 11px; }
-.tc-pad.tc-road-car .tc-gas { grid-column: 1; grid-row: 2; }
-.tc-pad.tc-road-car .tc-brake { grid-column: 2; grid-row: 2; }
-.tc-horn, .tc-camera { position: absolute; right: calc(178px + var(--safe-r, 0px)); bottom: calc(28px + var(--safe-b, 0px));
-  width: 50px; height: 50px; font-size: 12px; }
-.tc-camera { bottom: calc(88px + var(--safe-b, 0px)); }
 .tc-combat { position: absolute; right: calc(174px + var(--safe-r, 0px)); bottom: calc(24px + var(--safe-b, 0px)); display: grid;
   grid-template-columns: repeat(2, 56px); grid-auto-rows: 56px; gap: 8px; pointer-events: none; }
 .tc-combat > * { pointer-events: auto; }
@@ -273,13 +352,7 @@ function injectStyle() {
 .tc-aim.on { background: rgba(120, 200, 255, .55); }
 .tc-reload, .tc-weapon { font-size: 11px; }
 @media (orientation: portrait) {
-  .tc-horn { right: calc(18px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
-  .tc-camera { right: calc(78px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
   .tc-combat { right: calc(18px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
-}
-@media (max-height: 460px) and (orientation: landscape) {
-  .tc-horn { right: calc(153px + var(--safe-r, 0px)); bottom: calc(16px + var(--safe-b, 0px)); }
-  .tc-camera { right: calc(153px + var(--safe-r, 0px)); bottom: calc(76px + var(--safe-b, 0px)); }
 }
 @media (max-height: 420px) and (orientation: landscape) {
   .tc-combat { right: calc(150px + var(--safe-r, 0px)); bottom: calc(12px + var(--safe-b, 0px)); grid-template-columns: repeat(2, 50px); grid-auto-rows: 50px; }

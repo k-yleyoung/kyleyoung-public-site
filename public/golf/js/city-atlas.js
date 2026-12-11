@@ -1,9 +1,10 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
-import { formatCircuitTime } from './circuit.js';
-import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+import { circuitGoalText, formatCircuitTime } from './circuit.js';
+import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
+import { storefrontFor } from './storefronts.js';
 
 const LEGACY_NORTHERN_PLACE_IDS = new Map([
   ['Resthaven Memorial Gardens', 'resthavenMemorialGardens'],
@@ -26,6 +27,11 @@ const symbol = {
   drivein: ['town', 'cafe'],
   pizza: ['town', 'cafe'],
   coffee: ['town', 'cafe'],
+  sonic: ['town', 'cafe'],
+  pizzaHut: ['town', 'cafe'],
+  tacoBell: ['town', 'cafe'],
+  burgerKing: ['town', 'cafe'],
+  mcdonalds: ['town', 'cafe'],
   museum: ['town', 'museum'],
   library: ['town', 'book'],
 };
@@ -34,6 +40,7 @@ const control = (id, name, fn) =>
   h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, icon(id));
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const displayType = (place) => place.type[0].toUpperCase() + place.type.slice(1);
+const PLAYER_ACTIVITY = { foot: 'On foot', vehicle: 'In a vehicle', swim: 'Swimming', interior: 'Indoors', golf: 'Golfing', down: 'Down' };
 
 export class CityAtlas {
   constructor(town) {
@@ -45,6 +52,9 @@ export class CityAtlas {
       const [category, glyph] = symbol[id] ?? (door.openAir ? ['park', 'tree'] : ['town', 'bag']);
       this.places.push({ ...v, id, category, icon: glyph, pos: [door.x, door.z] });
     }
+    const armory = town.r.doors?.find(({ b, allowed }) => allowed && storefrontFor(b)?.kind === 'armory');
+    if (armory) this.places.push({ id: 'ridgeRailArmory', name: 'Ridge & Rail Armory', type: 'equipment shop',
+      note: 'Find equipment and supplies at the checkout counter.', category: 'town', icon: 'bag', pos: [armory.x, armory.z] });
     const tee = town.r.course.holes?.[0]?.tees?.[0]?.pos;
     if (tee)
       this.places.push({
@@ -115,7 +125,7 @@ export class CityAtlas {
     return !!this.panel?.isConnected;
   }
   get activeJob() {
-    return this.town.state.active || this.town.r.teeFavor?.active || this.town.r.circuit?.active;
+    return this.town.state.active || this.town.r.streetJobs?.active || this.town.r.teeFavor?.active || this.town.r.circuit?.active;
   }
   place(id) {
     if (Array.isArray(id)) {
@@ -176,7 +186,8 @@ export class CityAtlas {
     this.lastTick = null;
     this.width = 0;
     this.height = 0;
-    const selected = town.r.circuit?.active ? town.r.circuit.plan.id : town.task?.[0] ?? town.waypoint;
+    const selected = town.r.streetJobs?.active ? null
+      : town.r.circuit?.active ? town.r.circuit.plan.id : town.task?.[0] ?? town.waypoint;
     this.selected = this.place(selected) ?? null;
     this.canvas = h('canvas', {
       class: 'at-canvas at-aim',
@@ -253,22 +264,40 @@ export class CityAtlas {
     const close = control('close', 'Close city map', () => town.close());
     close.className = 'at-close';
     this.pinButton = control('pin', 'Choose waypoint at map center', () => this.selectPoint(this.width / 2, this.height / 2));
+    this.playerLayer = h('div', { class: 'at-player-layer', role: 'group', 'aria-label': 'Players on the map' });
+    this.playerMarkers = new Map();
+    this.playerRefreshAt = -Infinity;
+    this.onlineCount = h('span', { class: 'at-online-count', role: 'status' });
+    this.rosterButton = h('button', { class: 'at-online-button', type: 'button', hidden: true,
+      'aria-label': 'Players on the city map', 'aria-controls': 'at-roster', 'aria-expanded': 'false',
+      onclick: () => this.togglePlayerRoster(this.playerRoster.hidden) }, this.onlineCount);
+    this.rosterRows = new Map();
+    this.rosterList = h('div', { class: 'at-roster-list' });
+    this.rosterEmpty = text('p', 'at-empty', 'Nobody else is here yet.');
+    this.rosterClose = control('close', 'Close player list', () => this.togglePlayerRoster(false));
+    this.playerRoster = h('section', { class: 'at-roster', id: 'at-roster', 'aria-label': 'City map players', hidden: true },
+      h('header', {}, text('strong', '', 'Players'), this.rosterClose),
+      this.rosterList, this.rosterEmpty);
+    this.fitPlayersButton = control('players', 'Show all players', () => this.fitPlayers());
+    this.fitPlayersButton.hidden = true;
     this.stage = h(
       'div',
       { class: 'at-stage' },
       this.canvas,
       h('span', { class: 'at-crosshair', 'aria-hidden': 'true' }),
+      this.playerLayer,
       h(
         'div',
         { class: 'at-top' },
         h(
           'div',
           { class: 'at-map-title' },
-          h('div', { class: 'at-map-heading' }, text('span', 'at-north', 'N'), text('span', '', 'City map')),
+          h('div', { class: 'at-map-heading' }, text('span', 'at-north', 'N'), text('span', '', 'City map'), this.rosterButton),
           h('a', { class: 'at-school-link', href: '/golf/school-rooms.html', target: '_blank', rel: 'noopener', text: 'School interiors' })
         ),
         h('div', { class: 'at-top-actions' }, layerRow, this.browseButton, close)
       ),
+      this.playerRoster,
       this.credit,
       this.notice,
       h(
@@ -278,6 +307,7 @@ export class CityAtlas {
         control('plus', 'Zoom in', () => this.zoom(1.4)),
         control('minus', 'Zoom out', () => this.zoom(1 / 1.4)),
         control('locate', 'Center on player', () => this.centerPlayer()),
+        this.fitPlayersButton,
         control('fit', 'Show whole city', () => this.fitCity())
       )
     );
@@ -312,6 +342,8 @@ export class CityAtlas {
     this.refresh = 0;
     this.panel = null;
     this.pointers?.clear();
+    this.playerMarkers?.clear();
+    this.rosterRows?.clear();
   }
   browse(open) {
     this.panel.classList.toggle('at-browsing', open);
@@ -366,6 +398,147 @@ export class CityAtlas {
     this.select(place, false);
     return true;
   }
+  focusPlayer(id, center = false) {
+    if (!this.active) return false;
+    const p = this.town.r.net?.mapPeers().find(peer => peer.id === id);
+    if (!p) return false;
+    const place = this.place([p.x, p.z]);
+    if (!place) return false;
+    if (center) {
+      this.cx = p.x;
+      this.cz = p.z;
+      this.scale = Math.max(this.scale, 0.9);
+      this.constrain();
+    }
+    this.select({ ...place, name: p.name, peerId: id }, false);
+    if (!center) this.playerMarkers.get(id)?.button.focus({ preventScroll: true });
+    return true;
+  }
+  fitPlayers() {
+    const { r } = this.town;
+    const peers = r.net?.mapPeers();
+    if (!peers?.length) return;
+    let minX = r.player.x, maxX = minX, minZ = r.player.z, maxZ = minZ;
+    for (const p of peers) {
+      minX = Math.min(minX, p.x);
+      maxX = Math.max(maxX, p.x);
+      minZ = Math.min(minZ, p.z);
+      maxZ = Math.max(maxZ, p.z);
+    }
+    this.cx = (minX + maxX) * 0.5;
+    this.cz = (minZ + maxZ) * 0.5;
+    this.scale = Math.min(1.8, (this.width * 0.72) / Math.max(80, maxX - minX), (this.height * 0.68) / Math.max(80, maxZ - minZ));
+    this.constrain();
+    this.schedule();
+  }
+  renderPeers(now = performance.now(), force = false) {
+    if (!this.width || !this.height || (!force && now - this.playerRefreshAt < 100)) return;
+    this.playerRefreshAt = now;
+    const net = this.town.r.net;
+    const amount = net?.online ? `${net.activePlayers} online` : '';
+    if (this.onlineCount.textContent !== amount) this.onlineCount.textContent = amount;
+    this.rosterButton.hidden = !amount;
+    if (!amount && !this.playerRoster.hidden) this.togglePlayerRoster(false, this.canvas);
+    const peers = net?.mapPeers() ?? [];
+    this.fitPlayersButton.hidden = !peers.length;
+    if (!this.playerRoster.hidden) this.renderPlayerRoster(net.players(), peers);
+    const pins = peers.map(p => ({
+      id: p.id, x: Math.round((p.x - this.cx) * this.scale + this.width / 2),
+      y: Math.round((p.z - this.cz) * this.scale + this.height / 2),
+    })).filter(({ x, y }) => x >= 0 && y >= 0 && x <= this.width && y <= this.height);
+    const groups = new Map(clusterPlayerPins(pins).map(group => [group.ids[0], group]));
+    const active = new Set();
+    for (const p of peers) {
+      active.add(p.id);
+      let marker = this.playerMarkers.get(p.id);
+      if (!marker) {
+        const label = text('span', 'at-peer-name', '');
+        const count = h('span', { class: 'at-peer-count', 'aria-hidden': 'true', hidden: true });
+        const button = h('button', { type: 'button', class: 'at-peer', onclick: () => {
+          if (marker.group.ids.length > 1) this.togglePlayerRoster(true, button, marker.group.ids);
+          else this.focusPlayer(p.id);
+        } }, label, count);
+        this.playerLayer.append(button);
+        marker = { button, label, count };
+        this.playerMarkers.set(p.id, marker);
+      }
+      const { button, label, count } = marker;
+      const group = groups.get(p.id);
+      if (!group && button === document.activeElement) this.canvas.focus({ preventScroll: true });
+      button.hidden = !group;
+      if (!group) continue;
+      marker.group = group;
+      const { x, y, ids } = group;
+      const transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      if (button.style.transform !== transform) button.style.transform = transform;
+      if (marker.color !== p.color) { button.style.setProperty('--peer-color', p.color); marker.color = p.color; }
+      const clustered = ids.length > 1;
+      const labelText = clustered ? `${ids.length} players` : p.name;
+      if (label.textContent !== labelText) label.textContent = labelText;
+      if (clustered && count.textContent !== String(ids.length)) count.textContent = String(ids.length);
+      count.hidden = !clustered;
+      button.classList.toggle('at-peer-cluster', clustered);
+      const activity = PLAYER_ACTIVITY[p.mode];
+      const description = activity ? `${p.name} · ${activity}` : p.name;
+      const title = clustered ? `Show ${ids.length} nearby players` : description;
+      if (button.title !== title) { button.title = title; button.setAttribute('aria-label', clustered ? title : `Locate ${description}`); }
+      const selected = String(ids.includes(this.selected?.peerId));
+      if (button.getAttribute('aria-pressed') !== selected) button.setAttribute('aria-pressed', selected);
+    }
+    for (const [id, marker] of this.playerMarkers) {
+      if (active.has(id)) continue;
+      if (marker.button === document.activeElement) this.canvas.focus({ preventScroll: true });
+      marker.button.remove();
+      this.playerMarkers.delete(id);
+    }
+  }
+  togglePlayerRoster(open, trigger = this.rosterButton, ids = []) {
+    this.playerRoster.hidden = !open;
+    this.rosterButton.setAttribute('aria-expanded', String(open));
+    if (open) {
+      this.rosterReturnFocus = trigger;
+      this.renderPeers(performance.now(), true);
+      const first = ids.map(id => this.rosterRows.get(id)?.button).find(Boolean);
+      (first ?? this.rosterList.querySelector('button:not(:disabled)') ?? this.rosterClose).focus({ preventScroll: true });
+    } else {
+      const returnTo = trigger === this.rosterButton ? this.rosterReturnFocus : trigger;
+      (returnTo?.isConnected && !returnTo.hidden ? returnTo : this.canvas).focus({ preventScroll: true });
+      this.rosterReturnFocus = null;
+    }
+  }
+  renderPlayerRoster(players, peers) {
+    const positions = new Map(peers.map(p => [p.id, p]));
+    const active = new Set();
+    for (const p of players) {
+      if (p.me || !p.connected) continue;
+      active.add(p.id);
+      const at = positions.get(p.id);
+      let entry = this.rosterRows.get(p.id);
+      if (!entry) {
+        const name = text('strong', '', '');
+        const detail = text('small', '', '');
+        const dot = h('i', { class: 'at-roster-dot', 'aria-hidden': 'true' });
+        const button = h('button', { class: 'at-place', type: 'button', onclick: () => {
+          if (this.focusPlayer(p.id, true)) this.togglePlayerRoster(false, this.canvas);
+        } }, dot, h('span', {}, name, detail), icon('locate'));
+        this.rosterList.append(button);
+        entry = { name, detail, dot, button };
+        this.rosterRows.set(p.id, entry);
+      }
+      const summary = at ? [PLAYER_ACTIVITY[at.mode], distanceText(p.distance)].filter(Boolean).join(' · ') : 'Locating player…';
+      if (entry.name.textContent !== p.name) entry.name.textContent = p.name;
+      if (entry.detail.textContent !== summary) entry.detail.textContent = summary;
+      if (entry.color !== p.color) { entry.dot.style.backgroundColor = p.color; entry.color = p.color; }
+      entry.button.disabled = !at;
+    }
+    for (const [id, entry] of this.rosterRows) {
+      if (active.has(id)) continue;
+      if (entry.button === document.activeElement) this.rosterClose.focus({ preventScroll: true });
+      entry.button.remove();
+      this.rosterRows.delete(id);
+    }
+    this.rosterEmpty.hidden = active.size > 0;
+  }
   detailView() {
     const t = this.town,
       p = t.r.player,
@@ -374,7 +547,9 @@ export class CityAtlas {
     this.pinButton.hidden = !!job;
     const circuit = sel && t.r.circuits?.get(sel.id);
     const current = t.r.circuit;
-    const active = current?.active ? t.r.circuitObjective() : t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
+    const active = current?.active ? t.r.circuitObjective()
+      : t.r.streetJobs?.active ? t.r.streetJobs.objective()
+      : t.objective() ?? (t.r.teeFavor?.active ? t.r.firstTeeObjective() : null);
     this.jobPos = active?.pos;
     const missionHere = !!sel && job && (t.task?.[0] === sel.id || (current?.active && circuit === current));
     const preview = circuit && !missionHere;
@@ -401,6 +576,7 @@ export class CityAtlas {
           'div',
           { class: 'at-legend' },
           h('span', {}, text('i', 'at-player-key', '▲'), 'Your position'),
+          h('span', {}, text('i', 'at-peer-key', '◆'), 'Other players'),
           h('span', {}, text('i', 'at-route-key', ''), routeLabel)
         )
       );
@@ -421,14 +597,16 @@ export class CityAtlas {
       ? p.mode === 'vehicle' ? 'Park by the Green Hills clubhouse, then follow the dashed path on foot.'
         : 'Follow the dashed cart path to the practice area.'
       : '';
-    const description = point
+    const description = sel?.peerId ? 'Waypoint preview at the selected player’s position.' : point
       ? (job ? 'Your current objective has priority.' : this.path ? '' : 'Street route unavailable for this point.')
       : ((missionHere ? active?.text : accessNote || sel?.note) ?? active?.text);
     if (description) parts.push(text('p', 'at-description', description));
-    const focused = this.detail.contains(document.activeElement);
+    const focused = this.detail.contains(document.activeElement) ? document.activeElement : null;
     let route;
     if (circuit) {
       const ghostMs = circuit.replay?.splits.at(-1);
+      const target = circuitGoalText(circuit.plan.id, t.state?.circuits?.[circuit.plan.id]?.tier);
+      if (target) parts.push(text('p', 'at-description', target));
       if (circuit.bestMs !== null) parts.push(text('p', 'at-description', 'Personal best · ' + formatCircuitTime(circuit.bestMs)));
       if (!job) parts.push(text('p', 'at-description', ghostMs === undefined ? 'Finish a run to unlock your ghost.'
         : ghostMs === circuit.bestMs ? 'Race your personal-best ghost.' : 'Ghost pace · ' + formatCircuitTime(ghostMs)));
@@ -459,9 +637,16 @@ export class CityAtlas {
         isMarked ? clearLabel : setLabel
       );
     }
-    if (route) parts.push(route);
+    let feedback;
+    if (sel && !sel.peerId) {
+      const place = point ? `City map pin (${sel.pos.map(n => n.toFixed(1)).join(', ')})` : sel.name;
+      const params = new URLSearchParams({ kind: 'map', place });
+      feedback = h('a', { class: 'at-feedback', target: '_blank', rel: 'noopener',
+        href: `/golf/feedback.html?${params}`, text: 'Send map feedback' });
+    }
+    if (route || feedback) parts.push(h('div', { class: 'at-detail-actions' }, route, feedback));
     this.detail.replaceChildren(...parts);
-    if (focused) (route ?? this.canvas).focus({ preventScroll: true });
+    if (focused) ((focused.matches('.at-feedback') ? feedback : route) ?? this.canvas).focus({ preventScroll: true });
   }
   resize() {
     const box = this.stage.getBoundingClientRect(),
@@ -544,12 +729,17 @@ export class CityAtlas {
     if (this.refresh || !this.active) return;
     this.refresh = requestAnimationFrame(() => {
       this.refresh = 0;
-      if (this.active) drawAtlas(this);
+      if (this.active) {
+        drawAtlas(this);
+        this.renderPeers(performance.now(), true);
+      }
     });
   }
   tick() {
     const t = this.town, p = t.r.player;
-    const mission = t.r.circuit?.active ? t.r.circuit.plan.id : t.task?.[0] ?? t.r.teeFavor?.active;
+    const mission = t.r.streetJobs?.active ? t.r.streetJobs.run.stop
+      : t.r.circuit?.active ? t.r.circuit.plan.id : t.task?.[0] ?? t.r.teeFavor?.active;
+    this.renderPeers();
     // A coasting vehicle and live mission can move while a player is looking at the atlas.
     if (
       !this.lastTick ||
@@ -576,6 +766,12 @@ export class CityAtlas {
       e.stopPropagation(); return;
     }
     if (e.code === 'KeyO' || e.code === 'KeyH') e.stopPropagation();
+    if (e.key === 'Escape' && !this.playerRoster.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.togglePlayerRoster(false);
+      return;
+    }
     if (e.key === 'Escape' || (e.code === 'KeyM' && e.target !== this.search)) {
       e.preventDefault();
       e.stopPropagation();

@@ -1,6 +1,7 @@
 // Vehicle meshes: one instanced draw call per kind, plus shared wheels, lamps, rotors and smoke.
 import * as THREE from 'three';
-import { markFinishes, vehiclePaint } from './vehicle-paint.js';
+import { markFinishes, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM } from './vehicle-paint.js';
+import { vehicleTrim } from './vehicle.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 
 // ---------- geometry builder ----------
@@ -185,6 +186,16 @@ const BOX = [0.86, 0.86, 0.83];
 const SEAT = [0.035, 0.035, 0.04];
 const BLACK = [0.018, 0.018, 0.022];
 const WHITE = [0.9, 0.9, 0.9];
+const SEDAN_BLACK = [0.025, 0.028, 0.032];
+const HEAD_LENS = [0.24, 0.28, 0.31];
+const TAIL_LENS = [0.33, 0.025, 0.034];
+const REVERSE_LENS = [0.214, 0.229, 0.236];
+const STOP_LENS = [0.185, 0.018, 0.026];
+const CLUBSPORT_STRIPE = [0.73, 0.56, 0.29];
+const TRAIL_METAL = [0.063, 0.074, 0.082];
+const TRAIL_BOARD = [0.62, 0.29, 0.071];
+const SPRINT_GRAPHIC = [0.67, 0.77, 0.13];
+const SPRINT_AERO = [0.049, 0.054, 0.062];
 
 /** Side profile with semicircular wheel arches cut up from the sill. top: front-bottom to rear-bottom. */
 function withArches(top, sill, arches) {
@@ -267,39 +278,412 @@ export function buildGolfCart(m, body = CART_PAINT, accent = PAINT) {
   m.beam([-0.28, 0.85, -0.67], [-0.28, 1.12, -0.42], 0.019, 0.023, DARK);
 }
 
+export const CART_STEERING_RADIUS = 0.15;
+
 export function cartSteeringWheel() {
   const m = new Mesher();
-  m.geometry(new THREE.TorusGeometry(0.15, 0.016, 6, 16), DARK);
+  m.geometry(new THREE.TorusGeometry(CART_STEERING_RADIUS, 0.016, 6, 16), DARK);
   for (const a of [Math.PI / 6, Math.PI * 5 / 6, -Math.PI / 2]) {
     m.beam([0, 0, 0], [Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0], 0.014, 0.011, DARK, 5);
   }
   return m.build();
 }
 
-function sedan(m, police) {
-  const body = police ? BLACK : PAINT;
-  const top = [[-2.25, 0.32], [-2.25, 0.56], [-2.16, 0.72], [-1.05, 0.86], [1.4, 0.9], [2.18, 0.86], [2.25, 0.7], [2.25, 0.36]];
-  m.extrude(withArches(top, 0.3, [[-1.42, 0.33, 0.4], [1.38, 0.33, 0.4]]), -0.9, 0.9, body);
-  m.extrude([[-1.08, 0.8], [-0.38, 1.37], [0.78, 1.38], [1.55, 0.8]], -0.81, 0.81, GLASS);
-  m.extrude([[-0.4, 1.355], [0.8, 1.36], [0.7, 1.47], [-0.28, 1.47]], -0.8, 0.8, police ? WHITE : body);
-  pair(m, [[-1.06, 0.82], [-0.4, 1.375], [-0.31, 1.375], [-0.97, 0.82]], 0.765, 0.815, body);
-  pair(m, [[0.66, 1.375], [0.8, 1.375], [1.53, 0.82], [1.3, 0.82]], 0.765, 0.815, body);
-  for (const s of [-1, 1]) {
-    m.box(0.05, 0.52, 0.1, s * 0.79, 1.11, 0.18, body);
-    m.box(0.1, 0.08, 0.14, s * 0.85, 0.95, -0.85, body);
-    if (police) m.box(0.02, 0.46, 1.9, s * 0.896, 0.58, 0, WHITE);
+// Cross sections along the sedan (z, shoulder width, shoulder height, belt height, deck crown).
+const SEDAN_SECTIONS = [
+  [-2.25, .695, .463, .615, .671], [-2.13, .815, .49, .681, .704],
+  [-1.61, .891, .716, .75, .782], [-1.005, .889, .716, .785, .817],
+  [-.84, .889, .715, .797, .829], [.95, .894, .72, .821, .851],
+  [1.47, .9, .717, .799, .83], [1.99, .855, .568, .751, .79],
+  [2.15, .809, .492, .722, .75], [2.25, .70, .433, .669, .719],
+];
+const SEDAN = { sections: SEDAN_SECTIONS, axles: [-1.42, 1.38], arch: .37, sill: .33, well: .59, underbody: 4.1 };
+const PICKUP = {
+  sections: [[-2.85, .797, .54, .836, .88], [-2.70, .916, .66, .956, .995], [-2.18, .985, .865, 1.02, 1.064],
+    [-1.54, .984, .866, 1.049, 1.104], [-1.34, .974, .86, 1.063, 1.11], [.435, .972, .863, .915, .963],
+    [1.87, .986, .854, .918, .954], [2.62, .961, .656, .890, .928], [2.85, .874, .54, .845, .891]],
+  axles: [-1.90, 1.85], arch: .445, sill: .4, well: .66, underbody: 5.25,
+};
+const SUV = {
+  sections: [[-2.392, .797, .53, .800, .878], [-2.26, .892, .62, .884, .934], [-1.75, .968, .829, .951, .983],
+    [-1.13, .966, .832, 1.010, 1.058], [-.89, .967, .831, 1.031, 1.068], [.38, .968, .831, 1.036, 1.069],
+    [1.49, .968, .830, 1.027, 1.060], [2.18, .931, .698, 1.017, 1.050], [2.392, .837, .545, .936, 1.019]],
+  axles: [-1.5, 1.48], arch: .429, sill: .38, well: .647, underbody: 4.41,
+};
+const DELIVERY_CAB = {
+  sections: [[-3.991, .905, .693, 1.428, 1.486], [-3.86, 1.014, .857, 1.481, 1.553],
+    [-3.39, 1.126, 1.081, 1.613, 1.653], [-2.73, 1.153, 1.125, 1.631, 1.678],
+    [-1.62, 1.139, 1.084, 1.587, 1.633], [-1.50, 1.086, 1.040, 1.543, 1.584]],
+  axles: [-2.75], arch: .565, sill: .50, well: .77, underbody: 2.34,
+};
+
+function bodySection(sections, z) {
+  const end = sections.findIndex(([at]) => at >= z);
+  if (end <= 0) return end === 0 ? sections[0] : sections.at(-1);
+  const a = sections[end - 1], b = sections[end];
+  const t = (z - a[0]) / (b[0] - a[0]);
+  return [z, ...a.slice(1).map((value, i) => value + (b[i + 1] - value) * t)];
+}
+
+function bodySide(profile, z) {
+  const [, w, shoulder, belt] = bodySection(profile.sections, z);
+  const d = Math.min(...profile.axles.map(axle => Math.abs(z - axle)));
+  const arch = Math.sqrt(Math.max(0, profile.arch ** 2 - d ** 2));
+  return [[w - .066 + arch * .085, profile.sill + arch], [w, shoulder], [w * .951, belt]];
+}
+
+function bodySidePoint(profile, side, z, y, lift) {
+  const points = bodySide(profile, z);
+  const [a, b] = y < points[1][1] ? points : points.slice(1);
+  const t = (y - a[1]) / (b[1] - a[1]);
+  return [side * (a[0] + (b[0] - a[0]) * t + lift), y, z];
+}
+
+function bodyShell(m, profile, body, police = false) {
+  const { sections, axles, arch, sill, well, underbody } = profile;
+  const archStations = axles.flatMap(z => Array.from({ length: 7 }, (_, i) => z + Math.cos(Math.PI * i / 6) * arch));
+  const stations = [...new Set([...sections.map(([z]) => z), ...archStations])].sort((a, b) => a - b);
+  m.box(well * 1.73, .11, underbody, 0, sill + .04, (sections[0][0] + sections.at(-1)[0]) / 2, DARK);
+  for (const side of [-1, 1]) {
+    const lowerPaint = (a, b) => police && a >= -1.005 && b <= .95 ? PAINT : body;
+    const band = (rows, a, b) => {
+      const left = bodySide(profile, a).map(([x, y]) => [side * x, y, a]);
+      const right = bodySide(profile, b).map(([x, y]) => [side * x, y, b]);
+      m.quad(left[rows - 1], right[rows - 1], right[rows], left[rows], lowerPaint(a, b), [side, 0, 0]);
+      if (rows === 1 && (left[0][1] > sill + .002 || right[0][1] > sill + .002)) {
+        m.quad(left[0], [side * well, left[0][1], a], [side * well, right[0][1], b], right[0], DARK, [0, -1, 0]);
+      }
+    };
+    for (let i = 1; i < stations.length; i++) band(1, stations[i - 1], stations[i]);
+    for (let i = 1; i < sections.length; i++) band(2, sections[i - 1][0], sections[i][0]);
   }
-  m.box(1.78, 0.2, 0.1, 0, 0.4, -2.2, DARK);
-  m.box(1.78, 0.2, 0.1, 0, 0.42, 2.2, DARK);
-  m.box(0.8, 0.12, 0.04, 0, 0.62, -2.215, DARK);
-  if (police) {
-    m.box(1.25, 0.06, 0.3, 0, 1.5, 0.15, DARK);
-    m.box(1.3, 0.3, 0.06, 0, 0.45, -2.2, DARK); // push bar, inside the bumper line
+  // Carry matching strips across the top without tessellating the deck at every arch.
+  const deck = sections.map(([z, w, , belt, crown]) => [
+    [-w * .951, belt, z], [-w * .62, crown, z], [w * .62, crown, z], [w * .951, belt, z],
+  ]);
+  for (let i = 1; i < deck.length; i++) {
+    for (let j = 1; j < 4; j++) m.quad(deck[i - 1][j - 1], deck[i - 1][j], deck[i][j], deck[i][j - 1], body, [0, 1, 0]);
+  }
+  for (const [row, end] of [[deck[0], -1], [deck.at(-1), 1]]) {
+    const z = row[0][2];
+    const [lip, shoulder] = bodySide(profile, z);
+    const ring = [row[0], row[1], row[2], row[3], [...shoulder, z], [...lip, z], [-lip[0], lip[1], z], [-shoulder[0], shoulder[1], z]];
+    const middle = [0, sill + .12, z];
+    for (let i = 0; i < ring.length; i++) m.tri(middle, ring[i], ring[(i + 1) % ring.length], body, [0, 0, end]);
   }
 }
 
-const SEDAN_GLOWS = [[-0.6, 0.64, -2.2, 0.36, 0.09, 0.08, 'head'], [0.6, 0.64, -2.2, 0.36, 0.09, 0.08, 'head'],
-  [-0.62, 0.78, 2.22, 0.38, 0.11, 0.08, 'tail'], [0.62, 0.78, 2.22, 0.38, 0.11, 0.08, 'tail']];
+function bodyMark(m, profile, side, z0, z1, y0, y1, colour, lift = .006) {
+  m.quad(bodySidePoint(profile, side, z0, y0, lift), bodySidePoint(profile, side, z1, y0, lift),
+    bodySidePoint(profile, side, z1, y1, lift), bodySidePoint(profile, side, z0, y1, lift), colour, [side, 0, 0]);
+}
+
+/** A window or grille with a narrow gasket, modeled as two faces in the same body batch. */
+function insetPane(m, corners, colour, normal, frame = BLACK, inset = .055) {
+  m.quad(...corners, frame, normal);
+  const centre = corners[0].map((_, axis) => corners.reduce((sum, point) => sum + point[axis], 0) / 4);
+  const pane = corners.map(point => point.map((value, axis) => value + (centre[axis] - value) * inset + normal[axis] * .003));
+  m.quad(...pane, colour, normal);
+}
+
+function sedanCabin(m, body, police) {
+  const front = s => [s * .802, .821, -.94], frontRoof = s => [s * .647, 1.393, -.415];
+  const rear = s => [s * .808, .831, 1.31], rearRoof = s => [s * .631, 1.377, .693];
+  insetPane(m, [front(-1), front(1), frontRoof(1), frontRoof(-1)], GLASS, [0, 0, -1]);
+  insetPane(m, [rear(1), rear(-1), rearRoof(-1), rearRoof(1)], GLASS, [0, 0, 1]);
+  m.quad([-.143, 1.273, .819], [.143, 1.273, .819], [.130, 1.315, .772], [-.130, 1.315, .772], STOP_LENS, [0, 0, 1]);
+  for (const side of [-1, 1]) {
+    const roofPost = [side * .64, 1.39, .21], sillPost = [side * .812, .839, .29];
+    insetPane(m, [front(side), sillPost, roofPost, frontRoof(side)], GLASS, [side, 0, 0], BLACK, .07);
+    insetPane(m, [sillPost, rear(side), rearRoof(side), roofPost], GLASS, [side, 0, 0], BLACK, .10);
+    for (const z of [-.81, .27, .933]) {
+      const shoulder = bodySide(SEDAN, z)[1][1];
+      bodyMark(m, SEDAN, side, z, z + .011, .384, shoulder, BLACK);
+      bodyMark(m, SEDAN, side, z, z + .011, shoulder, .775, BLACK);
+    }
+    bodyMark(m, SEDAN, side, -.78, .94, .765, .773, TRIM);
+    bodyMark(m, SEDAN, side, .043, .183, .716, .743, DARK, .012);
+    bodyMark(m, SEDAN, side, .683, .816, .716, .743, DARK, .012);
+    m.quad([side * .789, .869, -.842], [side * .87, .893, -.832], [side * .881, .902, -.751],
+      [side * .791, .884, -.773], DARK, [0, 1, 0]);
+    const mirror = [[side * .827, .907, -.731], [side * .952, .909, -.721], [side * .945, .960, -.727], [side * .835, .965, -.739]];
+    const nose = [side * .884, .936, -.877];
+    const sides = [[0, -1, 0], [side, 0, 0], [0, 1, 0], [-side, 0, 0]];
+    for (let i = 0; i < mirror.length; i++) m.tri(nose, mirror[i], mirror[(i + 1) % mirror.length], body, sides[i]);
+    insetPane(m, mirror, GLASS, [0, 0, 1], DARK, .14);
+  }
+  const frontCrown = [0, 1.438, -.431], rearCrown = [0, 1.432, .755];
+  const roof = police ? PAINT : body;
+  for (const side of [-1, 1]) {
+    m.quad(frontRoof(side), frontCrown, rearCrown, rearRoof(side), roof, [0, 1, 0]);
+  }
+  m.tri(frontRoof(-1), frontCrown, frontRoof(1), roof, [0, 0, -1]);
+  m.tri(rearRoof(1), rearCrown, rearRoof(-1), roof, [0, 0, 1]);
+}
+
+function sedanFascia(m, police) {
+  const front = [0, 0, -1], rear = [0, 0, 1];
+  function rect(x0, x1, y0, y1, z, colour, normal) {
+    m.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], colour, normal);
+  }
+  rect(-.48, .48, .358, .404, -2.253, DARK, front);
+  insetPane(m, [[-.345, .481, -2.251], [.345, .481, -2.251], [.395, .605, -2.251], [-.395, .605, -2.251]], DARK, front, TRIM, .075);
+  for (const y of [.510, .542, .574]) rect(-.325, .325, y, y + .006, -2.258, TRIM, front);
+  m.quad([-.025, .629, -2.254], [0, .608, -2.254], [.025, .629, -2.254], [0, .647, -2.254], TRIM, front);
+  rect(-.623, .623, .355, .400, 2.253, DARK, rear);
+  rect(-.123, .123, .650, .665, 2.253, TRIM, rear);
+  rect(-.161, .161, .454, .566, 2.253, BLACK, rear);
+  rect(-.143, .143, .470, .549, 2.257, [.43, .45, .46], rear);
+  for (const x of [-.1, -.066, -.034, .028, .06, .094]) rect(x, x + .013, .494, .520, 2.26, [.068, .084, .091], rear);
+  for (const side of [-1, 1]) {
+    const lamp = (z, y0, y1, near, far) => [[side * near, y0, z], [side * far, y0 + .022, z],
+      [side * (far + .014), y1, z], [side * (near - .015), y1 - .012, z]];
+    insetPane(m, lamp(-2.251, .513, .627, .400, .628), HEAD_LENS, front, DARK, .14);
+    insetPane(m, lamp(2.251, .550, .661, .355, .629), TAIL_LENS, rear, DARK, .12);
+    rect(side * .406, side * .546, .567, .600, 2.257, REVERSE_LENS, rear);
+    rect(side * .521, side * .603, .577, .592, -2.257, [.72, .50, .16], front);
+    // Wrap each lamp around the near shoulder with a small fixed reflector.
+    m.quad([side * .621, .535, -2.253], [side * .755, .557, -2.19], [side * .779, .635, -2.167],
+      [side * .646, .616, -2.253], [.45, .25, .073], [side * .5, 0, -1]);
+    m.quad([side * .627, .568, 2.253], [side * .758, .582, 2.195], [side * .79, .658, 2.16],
+      [side * .641, .65, 2.253], [.22, .021, .027], [side * .5, 0, 1]);
+  }
+  if (police) {
+    m.box(1.25, .052, .255, 0, 1.456, .15, DARK);
+    m.box(.86, .068, .072, 0, .423, -2.255, DARK);
+    for (const s of [-1, 1]) m.box(.048, .247, .070, s * .355, .458, -2.251, DARK);
+  }
+}
+
+function sedan(m, police) {
+  const body = police ? SEDAN_BLACK : PAINT;
+  bodyShell(m, SEDAN, body, police);
+  sedanCabin(m, body, police);
+  sedanFascia(m, police);
+}
+
+function pickupBody(m) {
+  bodyShell(m, PICKUP, PAINT);
+  const front = s => [s * .894, 1.079, -1.40], roofFront = s => [s * .773, 1.828, -.765];
+  const rear = s => [s * .890, 1.064, .43], roofRear = s => [s * .791, 1.849, .269];
+  insetPane(m, [front(-1), front(1), roofFront(1), roofFront(-1)], GLASS, [0, 0, -1]);
+  insetPane(m, [rear(1), rear(-1), roofRear(-1), roofRear(1)], GLASS, [0, 0, 1], DARK, .14);
+  faceStrip(m, -.172, .172, 1.781, 1.828, .305, STOP_LENS, 1);
+  const crownFront = [0, 1.892, -.757], crownRear = [0, 1.916, .291];
+  for (const side of [-1, 1]) {
+    const post = [side * .79, 1.846, -.225], sill = [side * .902, 1.017, -.023];
+    insetPane(m, [front(side), sill, post, roofFront(side)], GLASS, [side, 0, 0], DARK, .078);
+    insetPane(m, [sill, rear(side), roofRear(side), post], GLASS, [side, 0, 0], DARK, .125);
+    m.quad(roofFront(side), crownFront, crownRear, roofRear(side), PAINT, [0, 1, 0]);
+    for (const z of [-1.245, -.105, .428]) {
+      const shoulder = bodySide(PICKUP, z)[1][1];
+      const [, , , belt] = bodySection(PICKUP.sections, z);
+      bodyMark(m, PICKUP, side, z, z + .013, .486, shoulder, DARK);
+      bodyMark(m, PICKUP, side, z, z + .013, shoulder, belt - .022, DARK);
+    }
+    for (const z of [-.390, .245]) bodyMark(m, PICKUP, side, z, z + .188, .885, .924, BLACK, .012);
+    m.box(.076, .039, .116, side * .910, 1.139, -1.205, DARK);
+    m.box(.167, .137, .126, side * .971, 1.213, -1.216, PAINT, 0, side * .12);
+    m.quad([side * .919, 1.167, -1.148], [side * 1.035, 1.171, -1.133], [side * 1.028, 1.255, -1.131],
+      [side * .923, 1.258, -1.146], GLASS, [0, 0, 1]);
+
+    // Folded bed sides, separate hard cap and dark inner liner.
+    const sillSide = [side * .936, .942, 2.83], frontSide = [side * .959, .95, .43];
+    const rearCap = [side * .925, 1.294, 2.808], frontCap = [side * .971, 1.357, .432];
+    const rearInside = [side * .825, 1.294, 2.748], frontInside = [side * .843, 1.357, .481];
+    m.quad(frontSide, sillSide, rearCap, frontCap, PAINT, [side, 0, 0]);
+    m.quad(frontCap, rearCap, rearInside, frontInside, DARK, [0, 1, 0]);
+    m.quad(frontInside, rearInside, [side * .813, .974, 2.74], [side * .829, .975, .48], DARK, [-side, 0, 0]);
+  }
+  m.tri(roofFront(-1), crownFront, roofFront(1), PAINT, [0, 0, -1]);
+  m.tri(roofRear(-1), roofRear(1), crownRear, PAINT, [0, 0, 1]);
+  m.quad([-.837, .974, .48], [.837, .974, .48], [.815, .973, 2.747], [-.815, .973, 2.747], [.054, .061, .062], [0, 1, 0]);
+  m.quad([-.83, .976, .479], [.83, .976, .479], [.838, 1.341, .484], [-.838, 1.341, .484], DARK, [0, 0, 1]);
+  for (let i = -4; i <= 4; i++) {
+    const x = i * .168;
+    m.quad([x, .977, .515], [x + .026, .977, .515], [x + .026, .976, 2.693], [x, .976, 2.693], [.093, .098, .10], [0, 1, 0]);
+  }
+
+  const frontClip = [0, 0, -1], tail = [0, 0, 1];
+  const bumper = (x0, x1, y0, y1, z, colour, facing) => m.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], colour, facing);
+  insetPane(m, [[-.491, .611, -2.852], [.491, .611, -2.852], [.569, .836, -2.852], [-.569, .836, -2.852]], DARK, frontClip, TRIM, .079);
+  for (const y of [.653, .696, .742, .782]) bumper(-.48, .48, y, y + .012, -2.860, [.32, .34, .36], frontClip);
+  bumper(-.711, .711, .462, .515, -2.854, DARK, frontClip);
+  bumper(-.794, .794, .523, .575, 2.853, DARK, tail);
+  bumper(-.72, .72, .597, .618, 2.855, TRIM, tail);
+  m.quad([-.906, .873, 2.851], [.906, .873, 2.851], [.925, 1.294, 2.808], [-.925, 1.294, 2.808], PAINT, tail);
+  m.quad([-.822, .974, 2.74], [.822, .974, 2.74], [.825, 1.294, 2.748], [-.825, 1.294, 2.748], DARK, [0, 0, -1]);
+  m.quad([-.925, 1.294, 2.808], [.925, 1.294, 2.808], [.825, 1.294, 2.748], [-.825, 1.294, 2.748], DARK, [0, 1, 0]);
+  const gate = (x, y, lift = .003) => [x, y, 2.851 - (y - .873) * .043 / .421 + lift];
+  function gateTrim(x0, x1, y0, y1, colour, lift) {
+    m.quad(gate(x0, y0, lift), gate(x1, y0, lift), gate(x1, y1, lift), gate(x0, y1, lift), colour, tail);
+  }
+  gateTrim(-.620, .620, 1.049, 1.060, [.24, .26, .27]);
+  gateTrim(-.122, .122, 1.179, 1.228, BLACK);
+  gateTrim(-.084, .084, 1.203, 1.222, TRIM, .007);
+  bumper(-.151, .151, .638, .743, 2.854, BLACK, tail);
+  bumper(-.131, .131, .652, .731, 2.858, [.43, .45, .46], tail);
+  for (const x of [-.096, -.067, -.037, .028, .058, .088]) bumper(x, x + .011, .675, .705, 2.860, DARK, tail);
+  for (const side of [-1, 1]) {
+    insetPane(m, [[side * .566, .672, -2.853], [side * .729, .689, -2.853], [side * .751, .829, -2.852],
+      [side * .561, .829, -2.852]], HEAD_LENS, frontClip, DARK, .14);
+    m.quad([side * .740, .706, -2.852], [side * .863, .733, -2.763], [side * .880, .857, -2.754],
+      [side * .751, .824, -2.853], [.42, .22, .06], [side * .6, 0, -1]);
+    insetPane(m, [gate(side * .742, .928), gate(side * .886, .943), gate(side * .904, 1.271), gate(side * .749, 1.261)], TAIL_LENS, tail, BLACK, .12);
+    gateTrim(side * .767, side * .869, .994, 1.038, REVERSE_LENS, .009);
+  }
+}
+
+function faceStrip(m, x0, x1, y0, y1, z, colour, facing) {
+  m.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], colour, [0, 0, facing]);
+}
+
+function suvBody(m) {
+  bodyShell(m, SUV, PAINT);
+  const hood = s => [s * .875, 1.047, -1.151], roofFront = s => [s * .768, 1.701, -.494];
+  const hatch = s => [s * .824, 1.027, 2.385], roofRear = s => [s * .751, 1.690, 2.001];
+  const frontCrown = [0, 1.768, -.464], rearCrown = [0, 1.760, 2.048];
+  // Bolt a low pair of recovery boards to the factory rails. All parts fit under the published vehicle height.
+  for (const z of [.10, 1.36]) m.box(1.29, .038, .081, 0, 1.821, z, TRAIL_METAL);
+  for (const side of [-1, 1]) {
+    const x = side * .345;
+    m.box(.265, .031, 1.40, x, 1.842, .73, TRAIL_BOARD);
+    for (const z of [.16, .54, .92, 1.30]) {
+      m.quad([x - .105, 1.859, z - .030], [x + .105, 1.859, z - .030],
+        [x + .105, 1.859, z + .030], [x - .105, 1.859, z + .030], TRAIL_METAL, [0, 1, 0]);
+    }
+  }
+  insetPane(m, [hood(-1), hood(1), roofFront(1), roofFront(-1)], GLASS, [0, 0, -1], DARK, .067);
+  insetPane(m, [hatch(1), hatch(-1), roofRear(-1), roofRear(1)], GLASS, [0, 0, 1], DARK, .135);
+  m.quad([-.169, 1.596, 2.072], [.169, 1.596, 2.072], [.156, 1.643, 2.045], [-.156, 1.643, 2.045], STOP_LENS, [0, 0, 1]);
+  for (const side of [-1, 1]) {
+    const sillA = [side * .886, 1.037, .312], roofA = [side * .782, 1.704, .364];
+    const sillB = [side * .878, 1.034, 1.422], roofB = [side * .770, 1.698, 1.489];
+    insetPane(m, [hood(side), sillA, roofA, roofFront(side)], GLASS, [side, 0, 0], DARK, .064);
+    insetPane(m, [sillA, sillB, roofB, roofA], GLASS, [side, 0, 0], DARK, .082);
+    insetPane(m, [sillB, hatch(side), roofRear(side), roofB], GLASS, [side, 0, 0], DARK, .127);
+    m.quad(roofFront(side), frontCrown, rearCrown, roofRear(side), PAINT, [0, 1, 0]);
+    m.box(.058, .040, 1.93, side * .632, 1.819, .784, DARK);
+    for (const z of [.009, 1.60]) {
+      m.quad([side * .649, 1.705, z - .045], [side * .649, 1.705, z + .045],
+        [side * .649, 1.819, z + .035], [side * .649, 1.819, z - .035], DARK, [side, 0, 0]);
+    }
+    m.quad([side * .838, 1.063, -.918], [side * .925, 1.081, -.914], [side * .935, 1.107, -.809],
+      [side * .849, 1.087, -.811], DARK, [0, 1, 0]);
+    m.box(.103, .083, .157, side * .912, 1.137, -.868, PAINT, 0, side * .10);
+    m.quad([side * .879, 1.108, -.787], [side * .950, 1.112, -.776], [side * .954, 1.167, -.775],
+      [side * .883, 1.165, -.787], GLASS, [0, 0, 1]);
+    for (const z of [-.947, .321, .998]) {
+      const shoulder = bodySide(SUV, z)[1][1];
+      bodyMark(m, SUV, side, z, z + .012, .501, shoulder, DARK);
+      bodyMark(m, SUV, side, z, z + .012, shoulder, .985, DARK);
+    }
+    for (const z of [.048, .709]) bodyMark(m, SUV, side, z, z + .143, .929, .958, DARK, .012);
+    for (const [a, b] of [[-.97, .35], [.35, 1.011]]) bodyMark(m, SUV, side, a, b, .416, .511, [.055, .063, .070], .009);
+    insetPane(m, [[side * .486, .684, -2.396], [side * .748, .714, -2.396],
+      [side * .755, .817, -2.396], [side * .479, .806, -2.396]], HEAD_LENS, [0, 0, -1], DARK, .12);
+    m.quad([side * .733, .717, -2.397], [side * .842, .722, -2.308],
+      [side * .883, .824, -2.266], [side * .754, .811, -2.397], [.37, .19, .054], [side * .5, 0, -1]);
+    insetPane(m, [[side * .644, .721, 2.396], [side * .759, .729, 2.396],
+      [side * .765, .941, 2.396], [side * .649, .930, 2.396]], TAIL_LENS, [0, 0, 1], DARK, .10);
+    faceStrip(m, side * .661, side * .748, .753, .791, 2.4, REVERSE_LENS, 1);
+  }
+  m.tri(roofFront(-1), frontCrown, roofFront(1), PAINT, [0, 0, -1]);
+  m.tri(roofRear(-1), roofRear(1), rearCrown, PAINT, [0, 0, 1]);
+  insetPane(m, [[-.398, .669, -2.396], [.398, .669, -2.396], [.442, .817, -2.396], [-.442, .817, -2.396]],
+    BLACK, [0, 0, -1], TRIM, .093);
+  for (const y of [.705, .746, .782]) faceStrip(m, -.377, .377, y, y + .008, -2.4, [.28, .31, .33], -1);
+  for (const z of [-2.4, 2.4]) faceStrip(m, -.744, .744, .433, .558, z, DARK, Math.sign(z));
+  faceStrip(m, -.162, .162, .606, .717, 2.396, BLACK, 1);
+  faceStrip(m, -.139, .139, .623, .702, 2.398, [.46, .47, .48], 1);
+  for (const x of [-.090, -.056, -.025, .026, .060, .092]) faceStrip(m, x, x + .009, .650, .677, 2.399, DARK, 1);
+  faceStrip(m, -.134, .134, .821, .843, 2.399, TRIM, 1);
+  m.quad([-.396, 1.174, 2.306], [.138, 1.207, 2.287], [.139, 1.226, 2.273],
+    [-.397, 1.193, 2.294], BLACK, [0, 0, 1]);
+}
+
+function deliveryCab(m) {
+  bodyShell(m, DELIVERY_CAB, PAINT);
+  const wind = s => [s * 1.02, 1.608, -3.212], roofFront = s => [s * .949, 2.507, -2.814];
+  const back = s => [s * 1.090, 1.589, -1.508], roofRear = s => [s * 1.035, 2.539, -1.53];
+  const screenCentre = [0, 1.608, -3.363], railCentre = [0, 2.533, -2.900];
+  const frontCrown = [0, 2.656, -2.752], rearCrown = [0, 2.632, -1.499];
+  m.quad(back(-1), back(1), roofRear(1), roofRear(-1), PAINT, [0, 0, 1]);
+  for (const side of [-1, 1]) {
+    insetPane(m, [wind(side), screenCentre, railCentre, roofFront(side)], GLASS, [0, 0, -1], DARK, .048);
+    insetPane(m, [wind(side), back(side), roofRear(side), roofFront(side)], GLASS, [side, 0, 0], DARK, .130);
+    m.quad(roofFront(side), frontCrown, rearCrown, roofRear(side), PAINT, [0, 1, 0]);
+    m.tri(roofFront(side), railCentre, frontCrown, PAINT, [0, 0, -1]);
+    m.tri(roofRear(side), rearCrown, [0, 2.539, -1.53], PAINT, [0, 0, 1]);
+    m.quad(wind(side), roofFront(side), [side * 1.132, 1.643, -2.792], [side * 1.109, 1.631, -3.181], PAINT, [side, 0, 0]);
+    for (const z of [-2.24, -1.575]) {
+      const shoulder = bodySide(DELIVERY_CAB, z)[1][1];
+      bodyMark(m, DELIVERY_CAB, side, z, z + .013, .676, shoulder, DARK);
+      bodyMark(m, DELIVERY_CAB, side, z, z + .013, shoulder, 1.545, DARK);
+    }
+    bodyMark(m, DELIVERY_CAB, side, -1.914, -1.694, 1.425, 1.474, BLACK, .012);
+    m.box(.218, .048, .096, side * 1.093, 1.990, -3.087, DARK);
+    m.box(.128, .270, .128, side * 1.155, 2.071, -3.110, DARK);
+    m.quad([side * 1.117, 1.953, -3.041], [side * 1.200, 1.956, -3.041], [side * 1.200, 2.177, -3.041],
+      [side * 1.117, 2.175, -3.041], GLASS, [0, 0, 1]);
+    insetPane(m, [[side * .580, .927, -3.996], [side * .829, .943, -3.996], [side * .844, 1.159, -3.996],
+      [side * .579, 1.151, -3.996]], HEAD_LENS, [0, 0, -1], DARK, .098);
+    faceStrip(m, side * .626, side * .791, .956, .989, -4, [.49, .27, .071], -1);
+  }
+  insetPane(m, [[-.498, .844, -3.996], [.498, .844, -3.996], [.536, 1.230, -3.996], [-.536, 1.230, -3.996]],
+    BLACK, [0, 0, -1], TRIM, .070);
+  for (const y of [.892, .953, 1.015, 1.075, 1.135, 1.195]) faceStrip(m, -.477, .477, y, y + .019, -4, [.29, .31, .33], -1);
+  faceStrip(m, -.870, .870, .523, .674, -4, DARK, -1);
+  faceStrip(m, -.831, .831, .680, .715, -4, TRIM, -1);
+}
+
+function deliveryTruck(m) {
+  deliveryCab(m);
+  m.box(1.08, .245, 7.02, 0, .838, .356, DARK);
+  cartPanel(m, [[1.108, 1.184, -1.418, 3.934, .11], [1.154, 1.218, -1.47, 3.985, .105],
+    [3.318, 1.218, -1.47, 3.985, .105], [3.4, 1.152, -1.384, 3.922, .115]], BOX);
+  const panel = [.57, .568, .54], stripe = [.072, .181, .209];
+  for (const side of [-1, 1]) {
+    const sign = [side, 0, 0];
+    const edge = (z, y, x = 1.222) => [side * x, y, z];
+    const strip = (a, b, y0, y1, colour, lift) => m.quad(edge(a, y0, lift), edge(b, y0, lift), edge(b, y1, lift), edge(a, y1, lift), colour, sign);
+    strip(-1.331, 3.844, 1.189, 1.244, TRIM);
+    strip(-1.331, 3.844, 3.258, 3.311, TRIM);
+    strip(-1.31, 3.832, 1.785, 1.940, stripe);
+    strip(-1.31, 3.832, 1.949, 1.979, [.36, .319, .161]);
+    // Original cargo mark, kept on the same surface as the safety stripe.
+    m.quad(edge(.436, 2.161), edge(.915, 2.570), edge(1.398, 2.391), edge(.919, 1.988), stripe, sign);
+    m.quad(edge(.545, 2.154, 1.224), edge(.914, 2.454, 1.224), edge(1.282, 2.378, 1.224),
+      edge(.924, 2.077, 1.224), [.53, .48, .27], sign);
+    strip(-1.315, -1.088, 1.268, 1.334, [.60, .280, .037]);
+    strip(3.631, 3.835, 1.278, 1.346, [.34, .052, .043]);
+  }
+  faceStrip(m, -1.068, 1.068, 1.177, 3.298, 3.990, panel, 1);
+  for (const x of [-1.068, 1.015]) faceStrip(m, x, x + .053, 1.189, 3.318, 3.996, DARK, 1);
+  for (let row = 0; row < 12; row++) {
+    const y = 1.246 + row * .161;
+    faceStrip(m, -1.011, 1.011, y, y + .012, 3.993, [.39, .394, .377], 1);
+  }
+  faceStrip(m, -.106, .106, 1.368, 1.436, 3.996, BLACK, 1);
+  faceStrip(m, -.081, .081, 1.395, 1.417, 3.999, TRIM, 1);
+  faceStrip(m, -1.053, 1.053, .636, .780, 3.998, DARK, 1);
+  faceStrip(m, -.885, .885, .791, .848, 3.997, TRIM, 1);
+  for (let i = 0; i < 8; i++) {
+    const x = -.848 + i * .212;
+    faceStrip(m, x, x + .16, .808, .831, 3.999, i % 2 ? [.76, .73, .63] : [.47, .044, .042], 1);
+  }
+  faceStrip(m, -.146, .146, .862, .965, 3.995, BLACK, 1);
+  faceStrip(m, -.130, .130, .877, .950, 3.999, [.484, .49, .496], 1);
+  for (const x of [-.087, -.055, -.022, .029, .060, .092]) faceStrip(m, x, x + .009, .904, .930, 4, DARK, 1);
+  for (const side of [-1, 1]) {
+    const x = side * .951;
+    faceStrip(m, x - .150, x + .150, .755, 1.118, 3.995, DARK, 1);
+    insetPane(m, [[x - .106, .886, 3.996], [x + .106, .886, 3.996], [x + .106, 1.062, 3.996],
+      [x - .106, 1.062, 3.996]], TAIL_LENS, [0, 0, 1], BLACK, .124);
+    faceStrip(m, x - .083, x + .083, .898, .935, 4, REVERSE_LENS, 1);
+  }
+  for (const x of [-.917, 0, .917]) faceStrip(m, x - .038, x + .038, 3.209, 3.247, 3.996, [.34, .059, .044], 1);
+}
 
 /**
  * Each design is authored at `ref` size with forward -Z, ground at y = 0 and centred on x and z,
@@ -316,6 +700,16 @@ const DESIGNS = {
       pair(m,outer,.70,.88,PAINT);
       m.extrude([[-2.01,.26],[-2.01,.50],[-1.64,.66],[-.51,.72],[-.30,.63],[-.30,.29]],-.71,.71,PAINT);
       m.extrude([[.79,.26],[.79,.72],[1.51,.72],[2.01,.57],[2.01,.26]],-.71,.71,PAINT);
+      // Twin cream stripes follow the bends in the hood and deck, between the existing chrome details.
+      for (const [left, right] of [[-.124, -.026], [.026, .124]]) {
+        for (const panel of [[[-1.99, .509], [-1.64, .66], [-.56, .7173]], [[.86, .72], [1.51, .72], [1.99, .576]]]) {
+          for (let i = 1; i < panel.length; i++) {
+            const [az, ay] = panel[i - 1], [bz, by] = panel[i];
+            m.quad([left, ay + .002, az], [right, ay + .002, az],
+              [right, by + .002, bz], [left, by + .002, bz], CLUBSPORT_STRIPE, [0, 1, 0]);
+          }
+        }
+      }
       m.box(1.44,.11,1.19,0,.26,.23,DARK);
       // The open windscreen keeps both seats visible. Glints and wipers sit in the chrome surround.
       const glass = [0.75,0.9,1.0];
@@ -344,6 +738,7 @@ const DESIGNS = {
         m.loft([[.52,.14,.35,-1.62,side*.68],[.64,.14,.35,-1.62,side*.68],[.735,.09,.22,-1.6,side*.68]],12,PAINT);
         m.beam([side*.67,.565,-1.97],[side*.67,.565,-2.011],.133,.125,TRIM,14);
         m.beam([side*.67,.565,-2.010],[side*.67,.565,-2.019],.106,.104,WHITE,14);
+        faceStrip(m, side * .385, side * .521, .434, .478, 2.015, REVERSE_LENS, 1);
         for (let vent=0;vent<3;vent++) m.box(.018,.034,.082,side*.879,.515,-.65+vent*.105,DARK);
         m.box(.028,.025,1.82,side*.874,.321,0,TRIM);
       }
@@ -355,6 +750,7 @@ const DESIGNS = {
       m.box(.72,.13,.035,0,.42,-2.007,DARK);
       for(let i=-3;i<=3;i++)m.box(.025,.11,.037,i*.09,.42,-2.011,TRIM);
       m.box(1.45,.055,.07,0,.305,1.985,TRIM);
+      m.quad([-.130, .677, 1.660], [.130, .677, 1.660], [.123, .713, 1.539], [-.123, .713, 1.539], STOP_LENS, [0, 1, 0]);
     },
     wheels:[[-.76,-1.2,.295,.20,1],[.76,-1.2,.295,.20,1],[-.76,1.2,.295,.22,0],[.76,1.2,.295,.22,0]],
     glows:[[-.67,.565,-2.006,.16,.12,.035,'head'],[.67,.565,-2.006,.16,.12,.035,'head'],[-.67,.51,2.007,.21,.065,.035,'tail'],[.67,.51,2.007,.21,.065,.035,'tail']],
@@ -375,8 +771,10 @@ const DESIGNS = {
         m.box(.11, .07, .18, side * .85, .83, -.52, TRIM);
         m.box(.035, .10, .38, side * .93, .50, .81, DARK);
         m.box(.055, .16, .13, side * .64, .81, 1.88, DARK);
+        faceStrip(m, side * .614, side * .774, .489, .534, 2.245, REVERSE_LENS, 1);
       }
       m.box(1.62, .05, .22, 0, .9, 1.91, DARK);
+      faceStrip(m, -.162, .162, .898, .922, 2.024, STOP_LENS, 1);
       m.box(1.5, .13, .03, 0, .36, -2.23, DARK);
       m.box(1.73, .08, .07, 0, .27, 2.18, DARK);
     },
@@ -399,9 +797,16 @@ const DESIGNS = {
         m.box(.09,.085,.16,side*.842,.94,-.63,DARK);
         m.box(.04,.19,.08,side*.80,.26,1.64,DARK);
         m.box(.025,.10,1.4,side*.895,.59,.02,WHITE);
+        faceStrip(m, side * .609, side * .751, .534, .579, 2.045, REVERSE_LENS, 1);
+        const flank = side * .903;
+        m.quad([flank,.630,-.57], [flank,.630,.49], [flank,.698,.64], [flank,.698,-.43], SPRINT_GRAPHIC, [side,0,0]);
+        m.box(.079,.062,.22,side*.48,1.434,1.49,SPRINT_AERO);
       }
       m.box(1.46,.19,.06,0,.46,-2.01,DARK);
       m.box(1.58,.055,.18,0,1.46,1.35,DARK);
+      m.box(1.49,.034,.23,0,1.474,1.58,SPRINT_AERO);
+      faceStrip(m, -.168, .168, 1.448, 1.474, 1.446, STOP_LENS, 1);
+      faceStrip(m, -.55, .55, .661, .691, 2.043, SPRINT_GRAPHIC, 1);
     },
     wheels: [[-.79,-1.24,.335,.20,1],[.79,-1.24,.335,.20,1],[-.79,1.23,.335,.20,0],[.79,1.23,.335,.20,0]],
     glows: [[-.63,.65,-2.015,.32,.10,.07,'head'],[.63,.65,-2.015,.32,.10,.07,'head'],
@@ -411,100 +816,51 @@ const DESIGNS = {
   },
   car: {
     hood: [-0.16, 1.15, -1.32],
+    headlamp: [.516, .573, -2.253],
     ref: [4.5, 1.8, 1.47],
     build: (m) => sedan(m, false),
     wheels: [[-0.78, -1.42, 0.33, 0.22, 1], [0.78, -1.42, 0.33, 0.22, 1], [-0.78, 1.38, 0.33, 0.22, 0], [0.78, 1.38, 0.33, 0.22, 0]],
-    glows: SEDAN_GLOWS,
+    glows: [],
     seats: [[-0.4, 0.48, 0.05], [0.4, 0.48, 0.05], [-0.4, 0.46, 0.72], [0.4, 0.46, 0.72]],
     smoke: [0, 0.85, -1.7],
   },
   police: {
     hood: [-0.16, 1.15, -1.32],
+    headlamp: [.516, .573, -2.253],
     ref: [4.5, 1.8, 1.6],
     build: (m) => sedan(m, true),
     wheels: [[-0.78, -1.42, 0.33, 0.22, 1], [0.78, -1.42, 0.33, 0.22, 1], [-0.78, 1.38, 0.33, 0.22, 0], [0.78, 1.38, 0.33, 0.22, 0]],
-    glows: [...SEDAN_GLOWS, [-0.32, 1.565, 0.15, 0.56, 0.07, 0.26, 'red'], [0.32, 1.565, 0.15, 0.56, 0.07, 0.26, 'blue']],
+    glows: [[-0.32, 1.523, 0.15, 0.56, 0.092, 0.23, 'red'], [0.32, 1.523, 0.15, 0.56, 0.092, 0.23, 'blue']],
     seats: [[-0.4, 0.48, 0.05], [0.4, 0.48, 0.05], [-0.4, 0.46, 0.72], [0.4, 0.46, 0.72]],
     smoke: [0, 0.85, -1.7],
   },
   suv: {
     hood: [-0.16, 1.36, -1.57],
+    headlamp: [.618, .761, -2.398],
     ref: [4.8, 1.95, 1.86],
-    build(m) {
-      const top = [[-2.4, 0.4], [-2.4, 0.72], [-2.3, 0.94], [-1.2, 1.03], [2.3, 1.06], [2.4, 0.98], [2.4, 0.4]];
-      m.extrude(withArches(top, 0.36, [[-1.5, 0.38, 0.45], [1.48, 0.38, 0.45]]), -0.975, 0.975, PAINT);
-      m.extrude([[-1.27, 0.96], [-0.55, 1.71], [2.2, 1.73], [2.36, 1.0]], -0.9, 0.9, GLASS);
-      m.extrude([[-0.58, 1.7], [2.24, 1.71], [2.2, 1.79], [-0.47, 1.79]], -0.91, 0.91, PAINT);
-      pair(m, [[-1.29, 0.98], [-0.57, 1.715], [-0.47, 1.715], [-1.19, 0.98]], 0.86, 0.915, PAINT);
-      pair(m, [[2.1, 1.72], [2.23, 1.72], [2.38, 1.0], [2.25, 1.0]], 0.86, 0.915, PAINT);
-      for (const s of [-1, 1]) {
-        m.box(0.055, 0.7, 0.1, s * 0.887, 1.37, 0.35, PAINT);
-        m.box(0.055, 0.7, 0.14, s * 0.887, 1.37, 1.35, PAINT);
-        m.box(0.1, 0.1, 0.16, s * 0.925, 1.12, -1.05, PAINT);
-        m.box(0.05, 0.07, 2.0, s * 0.72, 1.825, 0.9, DARK);
-        m.box(0.06, 0.14, 3.3, s * 0.945, 0.43, -0.01, DARK); // sill cladding
-      }
-      m.box(1.93, 0.24, 0.12, 0, 0.48, -2.34, DARK);
-      m.box(1.93, 0.24, 0.12, 0, 0.48, 2.34, DARK);
-      m.box(1.0, 0.2, 0.04, 0, 0.82, -2.36, DARK);
-    },
+    build: suvBody,
     wheels: [[-0.85, -1.5, 0.38, 0.25, 1], [0.85, -1.5, 0.38, 0.25, 1], [-0.85, 1.48, 0.38, 0.25, 0], [0.85, 1.48, 0.38, 0.25, 0]],
-    glows: [[-0.68, 0.83, -2.37, 0.36, 0.12, 0.07, 'head'], [0.68, 0.83, -2.37, 0.36, 0.12, 0.07, 'head'],
-      [-0.86, 1.0, 2.38, 0.12, 0.3, 0.06, 'tail'], [0.86, 1.0, 2.38, 0.12, 0.3, 0.06, 'tail']],
+    glows: [],
     seats: [[-0.42, 0.78, -0.05], [0.42, 0.78, -0.05], [-0.42, 0.8, 0.95], [0.42, 0.8, 0.95], [0, 0.8, 0.95]],
     smoke: [0, 1.05, -1.9],
   },
   pickup: {
     hood: [-0.18, 1.53, -2.02],
+    headlamp: [.652, .756, -2.855],
     ref: [5.7, 2.0, 1.94],
-    build(m) {
-      const top = [[-2.85, 0.44], [-2.85, 0.8], [-2.74, 1.06], [-1.45, 1.15], [0.38, 1.17], [0.38, 0.92], [2.85, 0.92], [2.85, 0.44]];
-      m.extrude(withArches(top, 0.4, [[-1.9, 0.4, 0.44], [1.85, 0.4, 0.44]]), -0.96, 0.96, PAINT);
-      m.extrude([[-1.52, 1.08], [-0.8, 1.84], [0.27, 1.86], [0.37, 1.1]], -0.92, 0.92, GLASS);
-      m.extrude([[-0.82, 1.83], [0.29, 1.835], [0.27, 1.94], [-0.7, 1.94]], -0.93, 0.93, PAINT);
-      pair(m, [[-1.54, 1.08], [-0.82, 1.85], [-0.72, 1.85], [-1.44, 1.08]], 0.88, 0.935, PAINT);
-      for (const s of [-1, 1]) {
-        m.box(0.055, 0.7, 0.1, s * 0.907, 1.5, -0.2, PAINT);
-        m.box(0.07, 0.42, 2.45, s * 0.965, 1.13, 1.625, PAINT);
-        m.box(0.09, 0.03, 2.45, s * 0.955, 1.355, 1.625, DARK);
-        m.box(0.1, 0.12, 0.16, s * 0.95, 1.3, -1.35, DARK);
-      }
-      m.box(1.86, 0.42, 0.06, 0, 1.13, 0.43, PAINT);
-      m.box(1.86, 0.42, 0.06, 0, 1.13, 2.82, PAINT);
-      m.box(1.86, 0.03, 2.38, 0, 0.935, 1.63, DARK);
-      m.box(1.98, 0.26, 0.14, 0, 0.55, -2.78, TRIM);
-      m.box(1.98, 0.22, 0.14, 0, 0.55, 2.78, TRIM);
-      m.box(1.3, 0.24, 0.04, 0, 0.92, -2.81, DARK);
-    },
+    build: pickupBody,
     wheels: [[-0.86, -1.9, 0.4, 0.26, 1], [0.86, -1.9, 0.4, 0.26, 1], [-0.86, 1.85, 0.4, 0.26, 0], [0.86, 1.85, 0.4, 0.26, 0]],
-    glows: [[-0.74, 0.95, -2.82, 0.3, 0.14, 0.07, 'head'], [0.74, 0.95, -2.82, 0.3, 0.14, 0.07, 'head'],
-      [-0.965, 1.12, 2.84, 0.08, 0.28, 0.04, 'tail'], [0.965, 1.12, 2.84, 0.08, 0.28, 0.04, 'tail']],
+    glows: [],
     seats: [[-0.42, 0.92, -0.65], [0.42, 0.92, -0.65], [-0.42, 0.9, 0.05], [0.42, 0.9, 0.05]],
     smoke: [0, 1.25, -2.2],
   },
   truck: {
     hood: [-0.2, 1.99, -3.25],
+    headlamp: [.708, 1.045, -3.998],
     ref: [8.0, 2.45, 3.4],
-    build(m) {
-      const top = [[-4.0, 0.55], [-4.0, 1.45], [-3.85, 1.62], [-3.1, 1.7], [-1.55, 1.7], [-1.55, 0.55]];
-      m.extrude(withArches(top, 0.5, [[-2.75, 0.5, 0.58]]), -1.15, 1.15, PAINT);
-      m.extrude([[-3.15, 1.62], [-2.75, 2.52], [-1.58, 2.55], [-1.58, 1.62]], -1.08, 1.08, GLASS);
-      m.extrude([[-2.78, 2.5], [-1.55, 2.5], [-1.55, 2.66], [-2.68, 2.66]], -1.12, 1.12, PAINT);
-      for (const s of [-1, 1]) {
-        m.box(0.05, 0.9, 0.08, s * 1.095, 2.07, -2.0, PAINT);
-        m.box(0.06, 0.35, 0.12, s * 1.19, 2.0, -3.0, DARK);
-      }
-      m.box(1.0, 0.25, 6.9, 0, 0.78, 0.45, DARK);
-      m.box(2.45, 2.3, 5.45, 0, 2.25, 1.275, BOX);
-      m.box(2.45, 0.12, 5.45, 0, 1.04, 1.275, DARK);
-      m.box(0.03, 2.2, 0.03, 0, 2.25, 3.985, DARK);
-      m.box(2.3, 0.2, 0.15, 0, 0.75, 3.92, DARK);
-      m.box(2.3, 0.3, 0.15, 0, 0.6, -3.92, DARK);
-      m.box(1.5, 0.45, 0.04, 0, 1.15, -3.985, DARK);
-    },
+    build: deliveryTruck,
     wheels: [[-1.0, -2.75, 0.5, 0.3, 1], [1.0, -2.75, 0.5, 0.3, 1], [-0.95, 2.6, 0.5, 0.5, 0], [0.95, 2.6, 0.5, 0.5, 0]],
-    glows: [[-0.85, 0.95, -3.99, 0.35, 0.18, 0.06, 'head'], [0.85, 0.95, -3.99, 0.35, 0.18, 0.06, 'head'],
-      [-1.05, 0.95, 3.99, 0.15, 0.25, 0.06, 'tail'], [1.05, 0.95, 3.99, 0.15, 0.25, 0.06, 'tail']],
+    glows: [],
     seats: [[-0.5, 1.5, -2.35], [0.5, 1.5, -2.35]],
     smoke: [0.9, 2.0, -1.5],
     pastel: 0.4,
@@ -521,6 +877,7 @@ const DESIGNS = {
       for (const s of [-1, 1]) {
         m.beam([s * 1.18, 1.6, -4.4], [s * 1.18, 3.75, -4.4], 0.07, 0.07, TRIM, 8);
         m.box(0.1, 0.9, 0.1, s * 0.8, 0.75, -1.5, DARK);
+        faceStrip(m, s * .805, s * .994, .665, .737, 7.554, REVERSE_LENS, 1);
       }
       m.box(1.0, 0.3, 5.4, 0, 0.8, -4.7, DARK);
       m.box(2.5, 2.75, 11.6, 0, 2.625, 1.8, BOX);
@@ -607,6 +964,19 @@ export function vehicleHoodMount(kind, dims = DEFAULT_DIMS) {
   return des.hood?.map((metres, axis) => metres * s[axis]) ?? null;
 }
 
+/** Road headlamp locations in model space, in left-to-right order. */
+export function vehicleHeadlightMounts(kind, dims = DEFAULT_DIMS) {
+  if (kind === 'heli' || !Object.hasOwn(DESIGNS, kind)) return null;
+  const { des, s } = designFor(kind, dims);
+  const baked = des.headlamp;
+  const lights = baked ? [[-baked[0], baked[1], baked[2]], baked] : des.glows.filter(glow => glow[6] === 'head');
+  if (lights.length < 2) return null;
+  // The outside pair are the primary lenses when a model also has central fog lamps.
+  const left = lights.reduce((a, b) => a[0] <= b[0] ? a : b);
+  const right = lights.reduce((a, b) => a[0] >= b[0] ? a : b);
+  return [left, right].map(point => s.map((scale, axis) => point[axis] * scale));
+}
+
 /**
  * Where occupants sit, in the vehicle's local frame (x right, y up, z back; forward is -Z), driver
  * first: the top of each seat cushion, which is where a person drawn with `anim: 'sit'` is placed.
@@ -636,7 +1006,11 @@ export function vehicleGeometry(kind, dims = DEFAULT_DIMS) {
   const m = new Mesher();
   des.build(m);
   const g = m.build();
-  markFinishes(g, { paint: [PAINT, CART_PAINT], glass: GLASS, trim: TRIM });
+  markFinishes(g, {
+    paint: [PAINT, CART_PAINT, SEDAN_BLACK], glass: GLASS, trim: TRIM,
+    headlamp: HEAD_LENS, tailLamp: TAIL_LENS, reverseLamp: REVERSE_LENS, stopLamp: STOP_LENS,
+    stripe: CLUBSPORT_STRIPE, accessories: [TRAIL_METAL, TRAIL_BOARD, SPRINT_GRAPHIC, SPRINT_AERO],
+  });
   g.scale(s[0], s[1], s[2]);
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -645,9 +1019,23 @@ export function vehicleGeometry(kind, dims = DEFAULT_DIMS) {
 
 export function wheelGeometry() {
   const m = new Mesher();
-  m.geometry(new THREE.CylinderGeometry(1, 1, 1, 14), TYRE, M(0, 0, 0, 0, 0, Math.PI / 2));
-  m.geometry(new THREE.CylinderGeometry(0.62, 0.62, 1.04, 5), [0.42, 0.43, 0.45], M(0, 0, 0, 0, 0, Math.PI / 2));
-  m.geometry(new THREE.CylinderGeometry(0.2, 0.2, 1.08, 6), [0.06, 0.06, 0.065], M(0, 0, 0, 0, 0, Math.PI / 2));
+  m.geometry(new THREE.CylinderGeometry(1, 1, 1, 13), TYRE, M(0, 0, 0, 0, 0, Math.PI / 2));
+  const turn = Math.PI * 2;
+  for (const side of [-1, 1]) {
+    const facing = [side, 0, 0];
+    const point = (x, radius, angle) => [side * x, radius * Math.cos(angle), radius * Math.sin(angle)];
+    const rim = Array.from({ length: 10 }, (_, i) => point(.519, .686, i * turn / 10));
+    for (let i = 0; i < rim.length; i++) {
+      m.tri([side * .504, 0, 0], rim[i], rim[(i + 1) % rim.length], [.14, .16, .18], facing);
+    }
+    for (let spoke = 0; spoke < 5; spoke++) {
+      const angle = spoke * turn / 5;
+      m.quad(point(.524, .181, angle - .34), point(.524, .627, angle - .12), point(.524, .627, angle + .12),
+        point(.524, .181, angle + .34), [.36, .39, .42], facing);
+    }
+    const hub = Array.from({ length: 6 }, (_, i) => point(.531, .179, i * turn / 6));
+    for (let i = 1; i < hub.length - 1; i++) m.tri(hub[0], hub[i], hub[i + 1], [.24, .26, .28], facing);
+  }
   return m.build();
 }
 
@@ -682,6 +1070,14 @@ const GLOW_OFF = [[0.62, 0.63, 0.62], [0.36, 0.04, 0.03], [0.3, 0.05, 0.05], [0.
 const SMOKE_MAX = 72;
 const EMIT_MAX = 24;
 
+/** Upload the active contiguous prefix, excluding the spare instance capacity. */
+function uploadInstances(attribute, count) {
+  if (!count) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 /**
  * Draws every vehicle. Per frame: `begin()`, `add(state)` for each vehicle, `end(time)`.
  * Draw calls: one per kind, plus one each for all wheels, all lamps, all rotors and all smoke.
@@ -692,22 +1088,23 @@ export class VehicleViews {
    *   (the simulation's VEHICLES table); missing kinds use DEFAULT_DIMS.
    * @param {{max?: number}} [options] instances per kind (default 48; heli 4)
    */
-  constructor(dims = DEFAULT_DIMS, { max = 48, indoor = false, shadows = null } = {}) {
+  constructor(dims = DEFAULT_DIMS, { max = 48, indoor = false, shadows = null, weather = null } = {}) {
     this.dims = dims;
     this.group = new THREE.Group();
     this.group.name = 'vehicles';
     this.kinds = {};
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const finish = vehiclePaint(indoor);
-    shadeOutdoorInstances(material, shadows);
-    shadeOutdoorInstances(finish, shadows);
+    const finish = vehiclePaint(indoor, weather);
+    shadeOutdoorInstances(material, shadows, weather);
+    shadeOutdoorInstances(finish, shadows, weather);
     let wheelCap = 0;
     let glowCap = 0;
     for (const kind of VEHICLE_KINDS) {
       const { des, s } = designFor(kind, dims);
       const cap = kind === 'heli' ? Math.min(max, 4) : max;
       const geometry = vehicleGeometry(kind, dims);
-      geometry.setAttribute('aCondition', new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1), 1).setUsage(THREE.DynamicDrawUsage));
+      // One byte for condition and one for lamps and optional livery.
+      geometry.setAttribute('aVehicleState', new THREE.InstancedBufferAttribute(new Uint8Array(cap * 2), 2, true).setUsage(THREE.DynamicDrawUsage));
       const mesh = new THREE.InstancedMesh(geometry, finish, cap);
       this.#prepare(mesh, cap);
       mesh.name = `vehicle-${kind}`;
@@ -826,14 +1223,13 @@ export class VehicleViews {
    * Queue one vehicle for this frame.
    * @param {{kind: string, x: number, y: number, z: number, heading: number, pitch?: number, roll?: number,
    *   steer?: number, speed?: number, colour?: number, health?: number, maxHealth?: number, wrecked?: boolean,
-   *   siren?: boolean, rotor?: number, lights?: boolean, id?: any}} v
+   *   siren?: boolean, rotor?: number, lights?: boolean, braking?: boolean, driveLoad?: number, cockpit?: boolean, id?: any}} v
    *   y is the ground under the wheels or skids. `id` keeps wheel and rotor spin continuous.
    */
   add(v) {
     const K = this.kinds[v.kind] ?? this.kinds.car;
     const mesh = K.mesh;
-    if (mesh.count >= K.cap) return;
-    const i = mesh.count++;
+    if (!v.cockpit && mesh.count >= K.cap) return;
     this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
     const x = Number.isFinite(v.x) ? v.x : 0, y = Number.isFinite(v.y) ? v.y : 0, z = Number.isFinite(v.z) ? v.z : 0;
     const heading = Number.isFinite(v.heading) ? v.heading : 0;
@@ -842,22 +1238,24 @@ export class VehicleViews {
     this._e.set(pitch, -heading, -roll, 'YXZ');
     this._q.setFromEuler(this._e);
     const root = this._root.compose(this._p.set(x, y, z), this._q, this._one);
-    mesh.setMatrixAt(i, root);
-
-    // Paint, darkened by damage; sooty when wrecked.
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
+    this.#queueSmoke(v, K, k, root);
+    const spin = this.#spin(v);
+    const speed = Number.isFinite(v.speed) ? v.speed : 0;
+    if (spin && K.wheels.length) spin.wheel = (spin.wheel + (speed * this.dt) / K.wheels[0].r) % (Math.PI * 2);
+    if (v.cockpit) return; // The local driver sees the separate cabin interior.
+
+    const i = mesh.count++;
+    mesh.setMatrixAt(i, root);
+    // Paint, darkened by damage; sooty when wrecked.
     const c = this._c;
     if (K.police) c.setRGB(1, 1, 1); else c.setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8);
     if (K.pastel) c.lerp(this._white ??= new THREE.Color(1, 1, 1), K.pastel);
     c.multiplyScalar(0.5 + 0.5 * k);
     if (v.wrecked) c.lerp(SOOT, 0.85);
     mesh.setColorAt(i, c);
-    mesh.geometry.attributes.aCondition.setX(i, v.wrecked ? .19 : .5 + .5*k);
 
-    const spin = this.#spin(v);
-    const speed = Number.isFinite(v.speed) ? v.speed : 0;
-    if (spin && K.wheels.length) spin.wheel = (spin.wheel + (speed * this.dt) / K.wheels[0].r) % (Math.PI * 2);
     if (spin && K.wheels.length) {
       const elapsed = this.time - spin.lastSample;
       if (elapsed > 0 && elapsed <= 0.25 && spin.lastSpeed - Math.abs(speed) > 2.6 * elapsed) spin.brakeUntil = this.time + 0.22;
@@ -865,6 +1263,15 @@ export class VehicleViews {
       spin.lastSample = this.time;
     }
     const braking = v.braking ?? (spin && spin.brakeUntil > this.time);
+    // Forward braking shares the reverse pedal. Allow its reverse lamp only once the vehicle is ready to back up.
+    const reversing = speed < -.18 || (speed <= .05 && v.driveLoad < -.12);
+    let appearance = vehicleTrim(v.kind, v.id) ? VEHICLE_TRIM : 0;
+    if (!v.wrecked) {
+      if (v.lights) appearance |= VEHICLE_LAMP.RUNNING;
+      if (braking) appearance |= VEHICLE_LAMP.BRAKE;
+      if (reversing) appearance |= VEHICLE_LAMP.REVERSE;
+    }
+    mesh.geometry.attributes.aVehicleState.setXY(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255);
     const wheelAngle = spin ? spin.wheel : 0;
     const steer = THREE.MathUtils.clamp(Number.isFinite(v.steer) ? v.steer : 0, -0.7, 0.7);
     for (const w of K.wheels) {
@@ -904,7 +1311,9 @@ export class VehicleViews {
       }
     }
 
-    // Smoke from damaged engines.
+  }
+
+  #queueSmoke(v, K, k, root) {
     if ((k < 0.35 || v.wrecked) && this.emitCount < EMIT_MAX) {
       this._p.set(K.smoke[0], K.smoke[1], K.smoke[2]).applyMatrix4(root);
       const e = this.emitCount++ * 5;
@@ -998,17 +1407,16 @@ export class VehicleViews {
 
     for (const k of VEHICLE_KINDS) {
       const mesh = this.kinds[k].mesh;
-      if (!mesh.count) continue;
-      mesh.geometry.attributes.aCondition.needsUpdate = true;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.instanceColor.needsUpdate = true;
+      uploadInstances(mesh.geometry.attributes.aVehicleState, mesh.count);
+      uploadInstances(mesh.instanceMatrix, mesh.count);
+      uploadInstances(mesh.instanceColor, mesh.count);
     }
     this.wheels.count = this.nWheels;
     this.glow.count = this.nGlow;
     this.rotors.count = this.nRotors;
     for (const mesh of this.extras) {
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.instanceColor.needsUpdate = true;
+      uploadInstances(mesh.instanceMatrix, mesh.count);
+      uploadInstances(mesh.instanceColor, mesh.count);
     }
     // Forget spin state of vehicles not drawn for a while.
     if (this.frame % 300 === 0) for (const [id, s] of this.spins) if (this.frame - s.seen > 300) this.spins.delete(id);

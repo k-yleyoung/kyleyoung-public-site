@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY, graphicsQuality } from './config.js';
+import { DisplayQuality } from './display-quality.js';
 import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { Hud } from './hud.js';
@@ -27,6 +28,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   const params = new URLSearchParams(location.search);
   const tier = graphicsQuality();
   const quality = QUALITY[tier];
+  const display = new DisplayQuality(tier, quality.pixelRatio);
 
   let renderer;
   let scene;
@@ -55,7 +57,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   try {
     onStage('Preparing streets and buildings…');
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, quality.pixelRatio));
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, display.resize(innerWidth, innerHeight, devicePixelRatio));
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 7000);
     view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(0.4 + 0.48 * f) });
@@ -73,7 +75,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
 
   try {
     const resize = () => {
-      renderer.setSize(innerWidth, innerHeight, false);
+      renderer.setDrawingBufferSize(innerWidth, innerHeight, display.resize(innerWidth, innerHeight, devicePixelRatio));
       camera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
       roam?.setPixelScale();
@@ -101,6 +103,11 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     link.bind(net);
     addEventListener('pagehide', () => { if (net.online && net.isHost) net.publishEntities(true); });
     const netHud = new NetHud(document.body, { net, link, roam });
+    roamHud.on('golf-friends', ({ holes, courseId, teeId }) => {
+      roamHud.close();
+      netHud.setRoundChoices(holes, courseId, teeId);
+      netHud.toggle(true);
+    });
     const gameControls = [canvas, hudRoot, el('hud'), netHud.el];
     let lastPlaying;
     let focusBeforePause;
@@ -108,6 +115,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       const playing = link.status === 'online' && !graphicsLost;
       if (lastPlaying === playing) return;
       lastPlaying = playing;
+      display.suspend();
       const active = document.activeElement;
       if (!playing && gameControls.some(node => node.contains(active))) focusBeforePause = active;
       for (const node of gameControls) node.inert = !playing;
@@ -127,20 +135,37 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       } else {
         roam.wantLock = false;
         input.unlock();
-        game.sound?.drive?.(null);
+        roam.updateCityAudio(roam.myVehicle(), false);
       }
     };
     net.onChange(syncPlaying);
     syncPlaying();
     const timer = new THREE.Timer();
+    timer.connect(document);
     renderer.setAnimationLoop(t => {
       timer.update(t);
-      if (link.status === 'online' && !graphicsLost) roam.frame(Math.min(timer.getDelta(), 0.1));
+      if (link.status !== 'online' || graphicsLost) return;
+      const seconds = timer.getDelta();
+      if (document.hidden || roam.paused || roamHud.overlayOpen || roam.homeAccountOpen) display.suspend();
+      else {
+        const previousRung = display.rung;
+        const ratio = display.sample(seconds);
+        if (display.rung !== previousRung) {
+          roam.cockpit.setDisplayRung(display.rung);
+          roam.weatherFrame.graphicsRung = display.rung;
+        }
+        if (ratio !== null) {
+          renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
+          roam.setPixelScale();
+        }
+      }
+      roam.frame(Math.max(0, Math.min(seconds, 0.1)));
     });
     setTimeout(() => { suggestClub(150); puttPower(5); }, 300);
 
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) window.__golf = {
       world, scene, camera, renderer, view, game, roam, input, quality, tier,
+      display: () => ({ ratio: display.ratio, ceiling: display.ceiling, rung: display.rung }),
       net: {
         net, link, hud: netHud,
         status: () => ({ status: link.status, room: link.room, me: net.me, ...net.stats() }),

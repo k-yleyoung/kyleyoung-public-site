@@ -2,8 +2,13 @@
 import { PARK_PAVILIONS } from './simpson-pavilions.js';
 import { fittedParts, PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { GAME_NAMES } from './town-games.js';
+import { readStreetJobs, recordStreetJob } from './street-jobs.js';
+import { readCircuitAwards, recordCircuitAward } from './circuit-awards.js';
+import { readRoadsideProgress, recordRoadsideAssist } from './roadside-assist.js';
+import { SERVICE_VENUES, venueFood } from './service-venues.js';
 import { CHAPTERS, DIAL, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
 
+export const MAX_CASH = 999_999;
 export const ROAD_CARS = ['car', 'suv', 'pickup', 'truck', 'coupe', 'rally', 'roadster'];
 export const DEALER_STOCK = {
   roadster: { kind: 'roadster', price: 240, colour: 0x439991, condition: 100 },
@@ -177,6 +182,8 @@ export const JOBS = {
   },
 };
 export const VENUES = {
+  ...Object.fromEntries(Object.entries(SERVICE_VENUES).map(([id, {name, type, note, address}]) =>
+    [id, {name, type, note: note + ' · ' + address}])),
   buffet: { type: 'buffet restaurant', name: 'Murray’s Buffet & Grill', note: 'Buffet, dessert counter and dining room on South Washington Street' },
   welcomeCenter: { type: 'welcome center', name: 'Home of Sliced Bread Welcome Center',
     note: 'Historic bakery, original slicer exhibit and community meeting hall' },
@@ -261,7 +268,8 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off' };
+  return { bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+    streetJobs: readStreetJobs(), circuits: {}, roadside: {} };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
 const has = (object, key) => Object.hasOwn(object, key);
@@ -285,6 +293,9 @@ export function readTown(data) {
   for (const key of Object.keys(JOBS)) t.jobs[key] = num(data.jobs?.[key], 99999);
   for (const key of Object.keys(GAME_NAMES)) t.best[key] = num(data.best?.[key], key === 'hoops' ? 10 : 999999);
   t.tape = readTape(data.tape);
+  t.streetJobs = readStreetJobs(data.streetJobs);
+  t.circuits = readCircuitAwards(data.circuits);
+  t.roadside = readRoadsideProgress(data.roadside);
   t.radio = canTuneRadio(data.radio, t.tape) ? data.radio : 'off';
   const a = data.active;
   if (
@@ -323,6 +334,14 @@ const matchesStage = (current, expected) =>
 export function townAction(t, cash, action) {
   const result = (status, delta = 0) => ({ status, delta });
   const { type, id, slot } = action;
+  if (type === 'street-job-result') return recordStreetJob(t.streetJobs, action, MAX_CASH - cash);
+  if (type === 'circuit-finish') return recordCircuitAward(t.circuits, action, MAX_CASH - cash);
+  if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);
+  if (type === 'venue-food') {
+    const order = venueFood(action.venue, id);
+    if (!order) return result('unavailable');
+    return cash < order.price ? result('insufficient') : result('served', -order.price);
+  }
   if (type === 'radio') {
     if (!canTuneRadio(id, t.tape)) return result('unavailable');
     t.radio = id;

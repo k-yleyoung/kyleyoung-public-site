@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  VEHICLES, newVehicle, vehicleStep, isDeepVehicleWater, newHeli, heliStep, seatPosition, doorPosition, overlaps,
+  VEHICLES, PARKED_TRIMS, vehicleTrim, newVehicle, vehicleStep, isDeepVehicleWater, newHeli, heliStep, seatPosition, doorPosition, overlaps,
 } from '../../public/golf/js/vehicle.js';
+import { packVehicle, unpackVehicle } from '../../public/golf/js/roam-sync.js';
 import { CART, newCart, cartStep } from '../../public/golf/js/cartmodel.js';
 import { SURFACE } from '../../public/golf/js/config.js';
-import { makeWorld } from './helpers.mjs';
+import { World } from '../../public/golf/js/world.js';
+import { makeCourse, makeWorld } from './helpers.mjs';
 import { seeded } from './drive-helpers.mjs';
 import { building, rect, paintedWorld, townWorld, footprintProblem, rectDistance, circle } from './vehicle-helpers.mjs';
 
@@ -17,10 +19,10 @@ const flatOf = (code) => { if (!worlds.has(code)) worlds.set(code, flat(code)); 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Drive on an empty uniform world, wrapping x so long runs never reach its edge. */
-function drive(v, input, world, seconds, dt = 1 / 60, each) {
+function drive(v, input, world, seconds, dt = 1 / 60, each, near) {
   const n = Math.round(seconds / dt);
   for (let i = 0; i < n; i++) {
-    const r = vehicleStep(v, typeof input === 'function' ? input(i * dt) : input, world, dt);
+    const r = vehicleStep(v, typeof input === 'function' ? input(i * dt) : input, world, dt, near);
     if (v.x > 120) v.x -= 240;
     if (v.x < -120) v.x += 240;
     if (v.z > 120) v.z -= 240;
@@ -53,6 +55,37 @@ function performance(kind, code = SURFACE.ROAD) {
 
 // ---------- table and state ----------
 
+test('the Clubsport and Trail trims have distinct traction and fit the existing network vehicle kinds', () => {
+  const launch = (id, kind, surface, seconds, wetness = 0) => {
+    const v = newVehicle(kind, [0, 0], EAST, { id });
+    drive(v, { throttle: 1 }, flatOf(surface), seconds, 1 / 60, null, { wetness });
+    return v;
+  };
+  const wren = launch('park:11', 'roadster', SURFACE.ROAD, 3);
+  const wrenStock = launch('park:8000', 'roadster', SURFACE.ROAD, 3);
+  assert.ok(wren.speed > wrenStock.speed + 1.5, 'shorter gearing improves the launch');
+  const ironwood = launch('park:8', 'suv', SURFACE.ROUGH, 24, 0.75);
+  const suvStock = launch('park:3', 'suv', SURFACE.ROUGH, 24, 0.75);
+  assert.ok(ironwood.speed > suvStock.speed + 2.0, 'better tires and lower gearing help on wet rough');
+  assert.ok(launch('park:8', 'suv', SURFACE.ROAD, 45).speed < launch('park:3', 'suv', SURFACE.ROAD, 45).speed);
+  const nightjar = launch('park:18', 'rally', SURFACE.ROAD, 3);
+  const rallyStock = launch('park:4', 'rally', SURFACE.ROAD, 3);
+  assert.ok(nightjar.speed > rallyStock.speed + 1.2, 'the Sprint pulls harder on pavement');
+  assert.ok(launch('park:18', 'rally', SURFACE.ROUGH, 25).speed < launch('park:4', 'rally', SURFACE.ROUGH, 25).speed - 8);
+  for (const v of [wren, ironwood, nightjar]) {
+    const trim = PARKED_TRIMS[v.id];
+    const stock = VEHICLES[v.kind];
+    for (const key of ['length', 'height', 'width', 'seats', 'health']) assert.equal(trim.handling[key], stock[key]);
+    const packed = packVehicle({ ...v, health: 100, colour: trim.colour });
+    assert.equal(packed.length, 12);
+    const bounds = flatOf(SURFACE.ROAD).bounds;
+    const received = unpackVehicle(packed, bounds);
+    assert.equal(vehicleTrim(received.kind, received.id), trim);
+    assert.equal(received.colour, trim.colour);
+  }
+  assert.equal(vehicleTrim('car', 'park:11'), null, 'a legacy sedan is never handled like a roadster');
+});
+
 test('VEHICLES: every kind has believable numbers', () => {
   for (const kind of [...KINDS, 'heli']) {
     const s = VEHICLES[kind];
@@ -76,10 +109,10 @@ test('the free-roam golf cart can stop and hold with the driving handbrake', () 
   const cart = newVehicle('cart', [0, 0], EAST);
   drive(cart, { throttle: 1 }, world, 5);
   const start = cart.x;
-  assert.ok(cart.speed > 11.5);
+  assert.ok(cart.speed > 14.3 && cart.speed <= CART.topSpeed);
   drive(cart, { handbrake: true }, world, 2);
   assert.equal(cart.speed, 0);
-  assert.ok(cart.x - start > 5 && cart.x - start < 10);
+  assert.ok(cart.x - start > 10 && cart.x - start < 12);
   drive(cart, { handbrake: true }, world, 1);
   assert.equal(cart.speed, 0);
 });
@@ -139,6 +172,150 @@ test('off-road surfaces cut top speed and grip', () => {
   assert.ok(slide(SURFACE.ROUGH) > slide(SURFACE.ROAD) + 0.02, `rough ${slide(SURFACE.ROUGH)} road ${slide(SURFACE.ROAD)}`);
 });
 
+test('road vehicles blend braking and grip across the surveyed pavement edge at each wheel', () => {
+  const { course, heights, surface } = makeCourse();
+  course.frontagePavement = [{ sections: [[[-80, -20], [-80, 0]], [[80, -20], [80, 0]]] }];
+  const world = new World(course, heights, surface, new Float32Array());
+  assert.equal(world.surfaceAt(0, -0.25), SURFACE.ROUGH);
+  assert.equal(world.streetSurfaceAt(0, -0.25), SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(0, 0.5), SURFACE.ROUGH);
+
+  function stoppingDistance(z, input, wetness) {
+    const v = newVehicle('car', [0, z], EAST);
+    v.speed = 15;
+    drive(v, input, world, 6, 1 / 60, () => v.speed > 0, { wetness });
+    assert.ok(v.speed <= 0, `vehicle should stop at z=${z}`);
+    return v.x;
+  }
+  for (const input of [{ brake: true }, { throttle: -1 }]) {
+    const paved = stoppingDistance(-2, input);
+    const edge = stoppingDistance(-0.25, input);
+    const grass = stoppingDistance(2, input);
+    assert.ok(paved * 1.1 < edge && edge * 1.1 < grass, `stopping distances ${paved}, ${edge}, ${grass}`);
+    const wetPaved = stoppingDistance(-2, input, 1);
+    const wetEdge = stoppingDistance(-0.25, input, 1);
+    const wetGrass = stoppingDistance(2, input, 1);
+    assert.ok(wetPaved > paved && wetEdge > edge && wetGrass > grass);
+    assert.ok(wetPaved * 1.15 < wetEdge && wetEdge * 1.15 < wetGrass,
+      `wet stopping distances ${wetPaved}, ${wetEdge}, ${wetGrass}`);
+  }
+
+  function sidewaysSpeed(z, tires, wetness) {
+    const v = newVehicle('car', [0, z], EAST);
+    Object.assign(v, { tires, speed: 10, lat: 2 });
+    vehicleStep(v, {}, world, 1 / 60, { wetness });
+    return v.lat;
+  }
+  const paved = sidewaysSpeed(-2, false);
+  const edge = sidewaysSpeed(-0.25, false);
+  const grass = sidewaysSpeed(2, false);
+  assert.ok(paved < edge && edge < grass, `sideways speeds ${paved}, ${edge}, ${grass}`);
+  assert.ok(sidewaysSpeed(-0.25, true) < edge, 'the paved wheels still benefit from road tires');
+  assert.equal(sidewaysSpeed(2, true), grass, 'road tires offer no benefit on grass');
+  assert.ok(sidewaysSpeed(-2, false, 1) < sidewaysSpeed(-0.25, false, 1));
+  assert.ok(sidewaysSpeed(-0.25, false, 1) < sidewaysSpeed(2, false, 1));
+  assert.ok(sidewaysSpeed(-0.25, true, 1) < sidewaysSpeed(-0.25, false, 1));
+});
+
+test('wetness clamps finite values and omitted wetness preserves the dry trajectory', () => {
+  const world = makeWorld({ paint: (_x, z) => z < 0 ? SURFACE.ROAD : SURFACE.ROUGH });
+  const controls = t => t < 1 ? { throttle: 1 } : t < 1.4 ? { steer: 1, handbrake: true } : { throttle: -0.6 };
+  const trajectory = near => {
+    const v = newVehicle('car', [0, -0.2], EAST);
+    v.speed = 12;
+    const positions = [];
+    drive(v, controls, world, 2, 1 / 60, () => { positions.push({ ...v }); }, near);
+    return positions;
+  };
+  const dry = trajectory();
+  for (const wetness of [0, -0.5, NaN, Infinity, -Infinity, '1']) {
+    assert.deepEqual(trajectory({ wetness }), dry);
+  }
+  const saturated = trajectory({ wetness: 1 });
+  assert.notDeepEqual(saturated, dry);
+  assert.deepEqual(trajectory({ wetness: 4 }), saturated);
+});
+
+test('wet road and grass reduce braking grip and drive traction more than damp sand', () => {
+  const stop = (kind, surface, wetness, speed = 15, input = { brake: true }) => {
+    const v = newVehicle(kind, [0, 0], EAST);
+    v.speed = speed;
+    drive(v, input, flatOf(surface), 8, 1 / 60, () => v.speed > 0, { wetness });
+    assert.equal(v.speed, 0);
+    return v.x;
+  };
+  const launch = (kind, surface, wetness, throttle, duration) => {
+    const v = newVehicle(kind, [0, 0], EAST);
+    drive(v, { throttle }, flatOf(surface), duration, 1 / 60, undefined, { wetness });
+    return Math.abs(v.speed);
+  };
+  const surfaces = [SURFACE.ROAD, SURFACE.PATH, SURFACE.FAIRWAY, SURFACE.ROUGH, SURFACE.SAND];
+  const stopFactors = surfaces.map(surface => {
+    const dry = stop('car', surface, 0);
+    const damp = stop('car', surface, 0.5);
+    const wet = stop('car', surface, 1);
+    assert.ok(dry < damp && damp < wet, `distances on ${surface}: ${dry}, ${damp}, ${wet}`);
+    return wet / dry;
+  });
+  const [road, path, fairway, grass, sand] = stopFactors;
+  assert.ok(road > 1.3 && road < 1.45);
+  assert.equal(road, path);
+  assert.ok(grass > fairway && fairway > road && sand > 1.04 && sand < 1.12);
+  assert.ok(stop('car', SURFACE.ROAD, 1, 15, { handbrake: true }) > 1.2 * stop('car', SURFACE.ROAD, 0, 15, { handbrake: true }));
+
+  for (const [throttle, duration] of [[1, 2], [-1, 1]]) {
+    const retainedAcceleration = surfaces.map(surface => {
+      const dry = launch('car', surface, 0, throttle, duration);
+      const damp = launch('car', surface, 0.5, throttle, duration);
+      const wet = launch('car', surface, 1, throttle, duration);
+      assert.ok(dry > damp && damp > wet && wet > 0);
+      return wet / dry;
+    });
+    const [road, path, fairway, grass, sand] = retainedAcceleration;
+    assert.ok(road > 0.85 && road < 0.92);
+    assert.equal(road, path);
+    assert.ok(grass < fairway && fairway < road && road < sand);
+  }
+
+  const patrol = stop('police', SURFACE.ROAD, 1, 10);
+  const delivery = stop('truck', SURFACE.ROAD, 1, 10);
+  assert.ok(patrol > 1.3 * stop('police', SURFACE.ROAD, 0, 10));
+  assert.ok(delivery > 1.3 * stop('truck', SURFACE.ROAD, 0, 10) && delivery > 1.4 * patrol);
+  const cartDry = stop('cart', SURFACE.ROAD, 0, 10, { handbrake: true });
+  const cartWet = stop('cart', SURFACE.ROAD, 1, 10, { handbrake: true });
+  assert.ok(cartWet > 1.1 * cartDry && cartWet < 1.25 * cartDry);
+  const cart = newVehicle('cart', [0, 0]);
+  drive(cart, { handbrake: true }, flatOf(SURFACE.ROAD), 1, 1 / 60, undefined, { wetness: 1 });
+  assert.equal(cart.speed, 0);
+});
+
+test('wet steering retains parking authority and a wet handbrake turn can be caught', () => {
+  const world = flatOf(SURFACE.ROAD);
+  const corner = (speed, wetness, handbrake = false) => {
+    const v = newVehicle('car', [0, 0]);
+    v.speed = speed;
+    drive(v, { throttle: 0.67, steer: 1, handbrake }, world, 0.7, 1 / 60, undefined, { wetness });
+    return v;
+  };
+  const dryParking = corner(5, 0);
+  const wetParking = corner(5, 1);
+  assert.ok(wetParking.heading > 0.9 * dryParking.heading && Math.abs(wetParking.slip) < 0.05);
+
+  const dry = corner(22, 0);
+  const damp = corner(22, 0.5);
+  const wet = corner(22, 1);
+  assert.ok(Math.abs(dry.slip) < Math.abs(damp.slip) && Math.abs(damp.slip) < Math.abs(wet.slip));
+  assert.ok(wet.heading < dry.heading && wet.heading > 0.8 * dry.heading && Math.abs(wet.slip) < 0.12);
+
+  const drift = corner(22, 1, true);
+  assert.ok(Math.abs(drift.slip) > 0.35 && Math.abs(drift.slip) < 0.6);
+  const straight = { ...drift };
+  drive(straight, { throttle: 0.58 }, world, 0.65, 1 / 60, undefined, { wetness: 1 });
+  drive(drift, { throttle: 0.58, steer: -1 }, world, 0.65, 1 / 60, undefined, { wetness: 1 });
+  assert.equal(drift.rearLock, 0);
+  assert.ok(Math.abs(drift.slip) < 0.08 && Math.abs(drift.slip) < 0.5 * Math.abs(straight.slip));
+});
+
 test('the cart drives like the golf cart on open ground, and is not stopped by greens', () => {
   const script = (t) => (t < 4 ? { throttle: 1 } : t < 7 ? { throttle: 1, steer: 0.5 } : t < 9 ? { throttle: 0 }
     : t < 10 ? { brake: true } : { throttle: -1, steer: -0.3 });
@@ -192,6 +369,53 @@ test('handbrake turns slide the rear out; ordinary turns do not', () => {
   assert.ok(plain.max < 0.12, `plain turn slip ${plain.max}`);
   assert.ok(slide.max > 0.25, `handbrake slip ${slide.max}`);
   assert.ok(slide.speed < plain.speed - 3, `handbrake scrubs speed: ${slide.speed} vs ${plain.speed}`);
+});
+
+test('the handbrake builds yaw at speed and keeps the ordinary turning radius in a parking manoeuvre', () => {
+  const world = flatOf(SURFACE.ROAD);
+  const spec = VEHICLES.car;
+  const dt = 1 / 60;
+  function firstTurn(speed, steerAngle, throttle) {
+    const v = newVehicle('car', [0, 0]);
+    Object.assign(v, { speed, steer: steerAngle });
+    vehicleStep(v, { throttle, steer: 1, handbrake: true }, world, dt);
+    return v.heading / (v.speed * Math.tan(v.steer) / spec.wheelbase * dt);
+  }
+  const parkingYaw = firstTurn(4, 0.42, 0.16);
+  const firstFastYaw = firstTurn(22, 0.05, 0.67);
+  assert.ok(Math.abs(parkingYaw - 1) < 0.08, `parking yaw factor ${parkingYaw}`);
+  assert.ok(firstFastYaw > 1 && firstFastYaw < 1.16, `first high-speed yaw factor ${firstFastYaw}`);
+});
+
+test('rear grip returns over multiple frames after a handbrake release', () => {
+  const world = flatOf(SURFACE.ROAD);
+  const v = newVehicle('car', [0, 0]);
+  v.speed = 20;
+  drive(v, { throttle: 0.6, handbrake: true }, world, 0.45);
+  v.lat = 5.5;
+  vehicleStep(v, { throttle: 0.6 }, world, 1 / 60);
+  const first = 5.5 - v.lat;
+  assert.ok(first > 0.04 && first < 0.09, `first frame of grip ${first * 60} m/s²`);
+  drive(v, { throttle: 0.6 }, world, 0.35);
+  const before = v.lat;
+  vehicleStep(v, { throttle: 0.6 }, world, 1 / 60);
+  assert.ok(before - v.lat > 0.155, `settled grip ${(before - v.lat) * 60} m/s²`);
+});
+
+test('countersteering catches a slide while holding the turn still leaves a controllable drift', () => {
+  const world = flatOf(SURFACE.ROAD);
+  const v = newVehicle('car', [0, 0]);
+  v.speed = 22;
+  drive(v, { throttle: 0.67, steer: 1, handbrake: true }, world, 0.7);
+  const initialSlip = Math.abs(v.slip);
+  assert.ok(initialSlip > 0.32 && initialSlip < 0.64, `initiated slide ${initialSlip}`);
+
+  const opposite = { ...v };
+  const continuing = { ...v };
+  drive(opposite, { throttle: 0.58, steer: -1 }, world, 0.65);
+  drive(continuing, { throttle: 0.58, steer: 1 }, world, 0.65);
+  assert.ok(Math.abs(opposite.slip) < 0.08, `remaining slip while countersteering ${opposite.slip}`);
+  assert.ok(Math.abs(continuing.slip) < initialSlip + 0.06, `continuing to steer raised slip to ${continuing.slip}`);
 });
 
 
@@ -413,7 +637,7 @@ test('a wrecked vehicle has no drive and rolls to a stop', () => {
   assert.equal(v.speed, 0);
 });
 
-test('20,000 random steps never end inside a building, a trunk, another vehicle or outside the world', () => {
+test('a long random drive with repeated collisions never ends inside an obstacle or outside the world', () => {
   const { world, buildings, trees } = townWorld();
   const rng = seeded(2026);
   const targets = [...buildings.map((b) => b.poly[0]), ...trees.map((t) => [t[0], t[1]]), [-200, 0], [200, 50], [0, 200]];
@@ -436,7 +660,10 @@ test('20,000 random steps never end inside a building, a trunk, another vehicle 
   let hold = 0;
   let hits = 0;
   let respawns = 0;
-  for (let i = 0; i < 20000; i++) {
+  const requiredHits = 26;
+  // Vehicle tuning changes when the same input stream reaches a wall. Keep a fixed minimum run
+  // and allow extra steps to exercise the same number of impacts.
+  for (let i = 0; i < 20_000 || (hits < requiredHits && i < 30_000); i++) {
     if ((hold -= 1) <= 0) {
       hold = 30 + Math.floor(rng() * 300);
       input = { throttle: rng() < 0.8 ? 0.3 + 0.7 * rng() : -rng(), steer: rng() < 0.5 ? 0 : 2 * rng() - 1,
@@ -469,7 +696,7 @@ test('20,000 random steps never end inside a building, a trunk, another vehicle 
       respawns++;
     }
   }
-  assert.ok(hits > 25, `only ${hits} hits: the drive should find the walls`);
+  assert.ok(hits >= requiredHits, `only ${hits} hits: the drive should find the walls`);
   assert.ok(respawns > 5);
 });
 

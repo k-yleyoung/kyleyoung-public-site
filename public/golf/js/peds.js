@@ -332,7 +332,8 @@ const LOOK = 1.2; // walkers steer toward the point this far ahead along the wal
 const KEEP_RIGHT = 0.4;
 const MAX_LAT = 1.0; // never further than this from the walkway centre line while on it
 const LAT_RATE = 0.6; // m/s of drift sideways while walking
-const STEP_BACK_RATE = 0.8; // m/s when stepping back from the kerb
+const STEP_BACK_RATE = 1.85;
+const STEP_BACK_REACH = 1.65;
 const AVOID_RANGE = 1.5;
 const AVOID_SHIFT = 0.45;
 const WALK_TURN = 4; // rad/s
@@ -340,12 +341,13 @@ const FLEE_TURN = 7;
 const FLEE_SPEED = 4.5;
 const FLEE_MIN_TIME = 6;
 const FLEE_CLEAR = 40;
-const VEHICLE_RANGE = 8;
-const VEHICLE_SPEED = 3; // m/s: slower vehicles are no reason to step back
-const VEHICLE_LANE = 1.5; // a vehicle whose path passes this close (plus its radius) is coming at someone
+const VEHICLE_RANGE = 36;
+const VEHICLE_SPEED = 1.25;
+const VEHICLE_WARNING_TIME = 1.85;
 const HORN_REACH = 12;
 const KERB_WAIT = 1.5;
 const CROSS_LOOK = 25; // look this far up the road before stepping onto a crossing
+const MARKED_YIELD_WAIT = 1.5;
 const CROSS_GIVE_UP = 20;
 const HURRY = 1.6;
 const SPAWN_MIN = 60;
@@ -355,6 +357,8 @@ const SPAWN_SPACING = 4;
 const VIEW_HALF_ANGLE = (25 * Math.PI) / 180;
 const VIEW_PATIENCE = 3; // s without a spawn before one in plain view is allowed
 const SPAWN_TRIES = 6;
+const SPAWN_STEP = 0.18;
+const SPAWN_BACKOFF = 0.45;
 const SLIDE_DECEL = 6;
 const HARD_DOWN = 30;
 const GET_UP = 1.2;
@@ -374,13 +378,76 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const round = (v, k) => Math.round(v * k) / k;
 
-function inVehiclePath(ped, vehicle, range) {
-  if (!finite(vehicle?.x) || !finite(vehicle.z) || !finite(vehicle.heading)) return false;
-  const radius = finite(vehicle.r) ? vehicle.r : 1;
+const halfLength = (v) => finite(v.r) ? clamp(v.r, 0.3, 8) : 1;
+const halfWidth = (v) => finite(v.width) ? clamp(v.width * 0.5, 0.25, 4) : clamp(halfLength(v), 0.65, 1.15);
+
+/** Does the crossing run through the vehicle’s footprint, including a pedestrian’s clearance? */
+function coversCrossing(w, v, fx, fz) {
+  const last = w.n - 1;
+  const ax = w.xs[0] - v.x, az = w.zs[0] - v.z;
+  const bx = w.xs[last] - v.x, bz = w.zs[last] - v.z;
+  const start = ax * fx + az * fz, end = bx * fx + bz * fz;
+  const length = halfLength(v) + 0.35;
+  if (Math.min(start, end) > length || Math.max(start, end) < -length) return false;
+  const frontSpan = end - start;
+  const a = Math.abs(frontSpan) < 1e-9 ? 0 : clamp((-length - start) / frontSpan, 0, 1);
+  const b = Math.abs(frontSpan) < 1e-9 ? 1 : clamp((length - start) / frontSpan, 0, 1);
+  const side = ax * -fz + az * fx;
+  const sideSpan = (bx - ax) * -fz + (bz - az) * fx;
+  const first = side + a * sideSpan, second = side + b * sideSpan;
+  const width = halfWidth(v) + 0.35;
+  return Math.min(first, second) <= width && Math.max(first, second) >= -width;
+}
+
+function onMarkedCrossing(mark, vehicle) {
+  if (!vehicle || !finite(vehicle.x) || !finite(vehicle.z) || !finite(vehicle.heading)) return false;
+  const length = halfLength(vehicle), width = halfWidth(vehicle);
+  const dx = Math.abs(Math.sin(vehicle.heading)), dz = Math.abs(Math.cos(vehicle.heading));
+  const side = length * dx + width * dz + 0.2;
+  const along = length * dz + width * dx + mark.halfWidth + 0.2;
+  return vehicle.x >= mark.west - side && vehicle.x <= mark.east + side && Math.abs(vehicle.z - mark.z) <= along;
+}
+
+/** Use the same footprint and elevation for local vehicles, traffic, and remote players. */
+export function pedestrianMover(vehicle, size = vehicle) {
+  return { x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed ?? 0,
+    width: size.width, r: size.length / 2, airborne: vehicle.kind === 'heli' && !vehicle.landed,
+    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true };
+}
+
+/** The visible response uses the existing pedestrian state and reason from the snapshot. */
+export function pedestrianAnimation(ped) {
+  if (ped.state === STAND && ped._why === WHY_KERB) return ped.speed > 0.15 ? 'sidestep' : 'watch-traffic';
+  if (ped.state === STAND && ped._why === WHY_CROSS) return 'watch-traffic';
+  if (ped.state === WALK && ped._hurry > 0) return 'run';
+  if (ped.state === WALK || ped.state === FLEE || ped.state === DOWN) return ped.state;
+  return 'idle';
+}
+
+function sameLevel(vehicle, x, y, z) {
+  if (vehicle.airborne) return false;
+  if (!finite(vehicle.y) || !finite(y)) return true;
+  // Allow for sloping streets, but keep the two decks of an overpass independent.
+  return Math.abs(vehicle.y - y) < 1.55 + 0.09 * Math.hypot(vehicle.x - x, vehicle.z - z);
+}
+
+/** Seconds until a moving bumper reaches the person; infinity when their paths do not meet. */
+function vehicleArrival(ped, vehicle, horn = false) {
+  if (!finite(vehicle?.x) || !finite(vehicle.z) || !finite(vehicle.heading)) return Infinity;
   const rx = ped.x - vehicle.x, rz = ped.z - vehicle.z;
-  const fx = Math.sin(vehicle.heading), fz = -Math.cos(vehicle.heading);
+  const length = halfLength(vehicle);
+  const reach = (horn ? HORN_REACH : VEHICLE_RANGE) + length;
+  if (Math.abs(rx) > reach || Math.abs(rz) > reach || !sameLevel(vehicle, ped.x, ped.y, ped.z)) return Infinity;
+  const speed = finite(vehicle.speed) ? vehicle.speed : 0;
+  if (!horn && Math.abs(speed) < VEHICLE_SPEED) return Infinity;
+  const dir = !horn && speed < 0 ? -1 : 1;
+  const fx = Math.sin(vehicle.heading) * dir, fz = -Math.cos(vehicle.heading) * dir;
   const along = rx * fx + rz * fz;
-  return along > 0 && along <= range + radius && Math.abs(rx * -fz + rz * fx) < radius + VEHICLE_LANE;
+  if (along < (horn ? 0 : -length - 0.25) || along > reach) return Infinity;
+  const lateral = Math.abs(rx * -fz + rz * fx);
+  const clearance = horn ? 2.6 : 0.68 + Math.min(0.25, Math.abs(speed) * 0.012);
+  if (lateral >= halfWidth(vehicle) + clearance) return Infinity;
+  return Math.max(0, along - length - 0.25) / Math.max(1, Math.abs(speed));
 }
 
 /**
@@ -408,6 +475,7 @@ export class Peds {
     this.time = 0;
     this._id = 1;
     this._starve = 0;
+    this._spawnWait = 0;
     this._pt = { x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0 };
     this._ctx = { players: EMPTY, threats: EMPTY, vehicles: EMPTY };
     this._ww = [];
@@ -454,7 +522,7 @@ export class Peds {
           const y = this.world?.roadHeightAt?.(x, z, NORTH_WASHINGTON) ?? this.world?.heightAt(x, z);
           return { x, y, z, r: 0.9 };
         });
-        this._marked.push({ ...w.marking, obstacles });
+        this._marked.push({ ...w.marking, walkway: wi, obstacles });
       }
       for (let i = 0; i + 1 < n; i++) {
         const c = GRID;
@@ -503,12 +571,29 @@ export class Peds {
     });
   }
 
-  /** Keep traffic off the whole marked crossing while someone is in its lanes. */
+  /** Drivers give a waiting pedestrian a gap at marked crossings. Unmarked crossings keep lane-specific occupancy. */
   appendCrossingObstacles(out) {
-    for (const { west, east, z, halfWidth, obstacles } of this._marked) {
-      if (this.peds.some(p => p.state !== GONE && p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35)) {
-        out.push(...obstacles);
-      }
+    for (const mark of this._marked) {
+      const { west, east, z, halfWidth, obstacles, walkway } = mark;
+      const occupied = this.peds.some(p => {
+        if (p.state === GONE) return false;
+        if (p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35) return true;
+        // Keep the gap open while a committed walker is still on the entry ramp.
+        return p.state === WALK && p._hurry <= 0 && p._w === walkway
+          && (p._dir > 0 ? p.x <= east + 0.35 : p.x >= west - 0.35);
+      });
+      const waiting = this.peds.some(p => p.state === STAND && p._why === WHY_CROSS
+        && p._waited >= MARKED_YIELD_WAIT && (p._pending >> 1) === walkway);
+      // A driver already on the paint needs to clear it before anyone asks the next car to yield.
+      const blocked = waiting && this._ctx.vehicles.some(v => onMarkedCrossing(mark, v)
+        && sameLevel(v, (west + east) / 2, obstacles[0]?.y, z));
+      if (occupied || (waiting && !blocked)) out.push(...obstacles);
+    }
+    if (!this.world) return;
+    for (const p of this.peds) {
+      const crossing = this._ww[p._w];
+      if (p.state === GONE || !crossing?.crossing || crossing.marking || this.world.surfaceAt(p.x, p.z) !== SURFACE.ROAD) continue;
+      out.push({ x: p.x, y: p.y, z: p.z, r: 0.5 });
     }
   }
 
@@ -602,6 +687,7 @@ export class Peds {
       _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT, _pace: 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
       _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _bias: id % 2 ? 1 : -1,
       _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
+      _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
     };
   }
 
@@ -624,7 +710,7 @@ export class Peds {
    * Advance the crowd. Steps longer than 1 s are clamped; the rest is split into steps of at most 0.1 s.
    * @param {number} dt seconds
    * @param {{players?: Array<{x:number, z:number, heading?:number}>, threats?: Array<{x:number, z:number, r:number}>,
-   *   vehicles?: Array<{x:number, z:number, heading:number, speed:number, r:number}>}} [ctx] players drive spawning
+   *   vehicles?: Array<{x:number, y?:number, z:number, heading:number, speed:number, r:number, width?:number}>}} [ctx] players drive spawning
    *   and despawning (with none, nobody spawns or despawns); threats (gunfire, explosions, a drawn weapon) make
    *   people within `r` run; vehicles closing fast make people step back from the kerb
    */
@@ -658,10 +744,14 @@ export class Peds {
 
     for (let i = 0; i < peds.length; i++) this._update(peds[i], h);
 
+    this._spawnWait = Math.max(0, this._spawnWait - h);
     if (anyPlayer && peds.length < this.max && this._ww.length) {
+      this._starve += h;
+      if (this._spawnWait > 0) return;
       let made = 0;
       for (let t = 0; t < SPAWN_TRIES && peds.length < this.max && made < 2; t++) if (this._trySpawn()) made++;
-      this._starve = made ? 0 : this._starve + h;
+      if (made) this._starve = 0;
+      this._spawnWait = this._starve >= VIEW_PATIENCE ? SPAWN_BACKOFF : SPAWN_STEP;
     } else {
       this._starve = 0;
     }
@@ -692,7 +782,7 @@ export class Peds {
     const wi = Math.floor(packed / 65536);
     const seg = packed % 65536;
     const w = this._ww[wi];
-    if (w.marking) return false;
+    if (w.crossing) return false;
     const s = w.cum[seg] + (w.cum[seg + 1] - w.cum[seg]) * rng();
     const dir = rng() < 0.5 ? 1 : -1;
     const pt = this._at(w, s, dir * KEEP_RIGHT);
@@ -701,6 +791,7 @@ export class Peds {
     const d2 = this._playerDist2(x, z);
     if (d2 < SPAWN_MIN * SPAWN_MIN || d2 > SPAWN_MAX * SPAWN_MAX) return false;
     if (this._blocked(x, z)) return false;
+    if ((this.world?.streetSurfaceAt?.(x, z) ?? this.world?.surfaceAt(x, z)) === SURFACE.ROAD) return false;
     const zone = this.world?.safeZoneAt?.(x, z);
     if (zone && EXCLUDED_ZONES.has(zone.kind)) return false;
     for (const o of this.peds) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < SPAWN_SPACING * SPAWN_SPACING) return false;
@@ -846,7 +937,7 @@ export class Peds {
     if (p.state === FLEE) { this._updateFlee(p, h); return; }
     if (p._w < 0) { p.speed = 0; return; }
 
-    // Vehicles closing fast.
+    // Look at the closest conflict by time to arrival, not the first mover in the list.
     const coming = p._why === WHY_GETUP ? null : this._vehicleComing(p);
     if (coming) this._giveWay(p, coming);
 
@@ -855,62 +946,104 @@ export class Peds {
   }
 
   _vehicleComing(p) {
+    let first = null;
+    let earliest = VEHICLE_WARNING_TIME;
     for (const v of this._ctx.vehicles) {
-      if (finite(v?.speed) && v.speed > VEHICLE_SPEED && inVehiclePath(p, v, VEHICLE_RANGE)) return v;
+      const arrival = vehicleArrival(p, v);
+      if (arrival >= earliest || this.world?.buildingAt?.((p.x + v.x) / 2, (p.z + v.z) / 2)) continue;
+      first = v;
+      earliest = arrival;
     }
-    return null;
+    return first;
+  }
+
+  _findRefuge(p, vehicle, w) {
+    const { nx, nz } = this._at(w, p._s, 0);
+    const sx = Math.cos(vehicle.heading), sz = Math.sin(vehicle.heading);
+    const clearance = (x, z) => Math.abs((x - vehicle.x) * sx + (z - vehicle.z) * sz);
+    const beganOnRoad = this.world?.surfaceAt(p.x, p.z) === SURFACE.ROAD;
+    let best = clearance(p.x, p.z);
+    for (const side of [p._bias, -p._bias]) {
+      for (const step of [0.4, 0.8, 1.2, STEP_BACK_REACH]) {
+        const x = p.x + nx * side * step, z = p.z + nz * side * step;
+        if (this._blocked(x, z) || this.world?.buildingAt?.(x, z)) break;
+        const road = this.world?.surfaceAt(x, z) === SURFACE.ROAD;
+        if (road && !beganOnRoad) break;
+        const nearKerb = this.world?.surfaceAt(x + nx * side * 0.3, z + nz * side * 0.3) === SURFACE.ROAD;
+        const score = clearance(x, z) + (beganOnRoad && !road ? 2 : 0) - (nearKerb ? 0.3 : 0) - step * 0.08;
+        if (score <= best + 0.02) continue;
+        best = score;
+        p._yieldX = x;
+        p._yieldZ = z;
+      }
+    }
   }
 
   _giveWay(p, vehicle) {
     const w = this._ww[p._w];
-    const into = p._dir > 0 ? p._s : w.len - p._s;
-    if (w.crossing && p.state === WALK && into > 1.5 && w.len - into > 1.5) {
-      p._hurry = 1; // Keep moving when already in a crossing.
-      return;
+    p._watchHeading = Math.atan2(vehicle.x - p.x, p.z - vehicle.z);
+    // Preserve a queued crossing while its signal or traffic still blocks it.
+    if (p._why === WHY_CROSS) return;
+    if (w.crossing && p.state === WALK) {
+      const inStreet = w.marking ? p.x >= w.marking.west && p.x <= w.marking.east
+        : this.world ? this.world.surfaceAt(p.x, p.z) === SURFACE.ROAD : p._s > 0.9 && w.len - p._s > 0.9;
+      if (inStreet) {
+        // Head for the nearer curb once, then keep going even if the gap closest to the car changes.
+        if (p._hurry <= 0) p._dir = p._s < w.len / 2 ? -1 : 1;
+        p._hurry = KERB_WAIT;
+        return;
+      }
     }
-    const pt = this._at(w, p._s, 0);
-    const side = (vehicle.x - pt.x) * pt.nx + (vehicle.z - pt.z) * pt.nz;
+    if (p._why !== WHY_KERB) {
+      p._yieldX = p.x;
+      p._yieldZ = p.z;
+      if (!w.crossing) this._findRefuge(p, vehicle, w);
+    }
     p.state = STAND;
     p._why = WHY_KERB;
     p._timer = KERB_WAIT;
-    p._latT = side > 0 ? -MAX_LAT : MAX_LAT;
   }
 
   /** A beep from a close car gives the same warning as a vehicle approaching the kerb. */
   warnOfHorn(vehicle) {
     for (const p of this.peds) {
       if ((p.state !== WALK && p.state !== STAND) || p._w < 0 || p._why === WHY_GETUP
-          || !inVehiclePath(p, vehicle, HORN_REACH)) continue;
+          || !finite(vehicleArrival(p, vehicle, true))) continue;
       if (this.world?.buildingAt?.((p.x + vehicle.x) / 2, (p.z + vehicle.z) / 2)) continue;
       this._giveWay(p, vehicle);
     }
   }
 
-  _crossingClear(w) {
+  _crossingClear(w, expectingYield = false) {
     const half = w.len / 2;
+    const y = this.world?.heightAt(w.mx, w.mz);
     for (const v of this._ctx.vehicles) {
-      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed)) continue;
-      const r = finite(v.r) ? v.r : 1;
+      if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed)
+          || !sameLevel(v, w.mx, y, w.mz)) continue;
+      const r = halfLength(v);
+      const speed = Math.abs(v.speed);
+      const direction = v.speed < 0 ? -1 : 1;
       const fx = Math.sin(v.heading);
       const fz = -Math.cos(v.heading);
       if (w.marking) {
         const { west, east, z } = w.marking;
-        const speed = Math.abs(v.speed);
-        if (v.x >= west - r && v.x <= east + r && Math.abs(v.z - z) <= r + 0.65) return false;
+        if (onMarkedCrossing(w.marking, v)) return false;
         if (speed < 0.5 || Math.abs(fz) < 0.08) continue;
-        const direction = Math.sign(v.speed);
         const approach = (z - v.z) / (fz * direction);
         if (approach < 0 || approach > Math.max(CROSS_LOOK, speed * 1.15 + speed * speed / 6) + r) continue;
+        const room = approach - r - (w.marking.halfWidth + 0.4) / Math.abs(fz);
+        if (expectingYield && v.yielding && speed <= 4 && room > speed * 0.4 + speed * speed / 5) continue;
         const arrivalX = v.x + approach * fx * direction;
         if (arrivalX >= west - r && arrivalX <= east + r) return false;
         continue;
       }
-      if (v.speed <= 2) continue;
+      if (coversCrossing(w, v, fx, fz)) return false;
+      if (speed <= 2) continue;
       const rx = w.mx - v.x;
       const rz = w.mz - v.z;
-      const along = rx * fx + rz * fz;
+      const along = (rx * fx + rz * fz) * direction;
       if (along < -r - 1 || along > CROSS_LOOK + r) continue;
-      if (Math.abs(rx * -fz + rz * fx) < half + r + 1) return false;
+      if (Math.abs(rx * -fz + rz * fx) < half + halfWidth(v) + 1) return false;
     }
     return true;
   }
@@ -918,22 +1051,26 @@ export class Peds {
   _updateStand(p, h) {
     p._timer -= h;
     let moved = 0;
+    if ((p._why === WHY_KERB || p._why === WHY_CROSS) && finite(p._watchHeading)) {
+      p.heading = wrap(p.heading + clamp(wrap(p._watchHeading - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
+    }
     if (p._why === WHY_KERB && p._w >= 0) {
-      // Step back sideways, still facing the road.
-      p._lat += clamp(p._latT - p._lat, -STEP_BACK_RATE * h, STEP_BACK_RATE * h);
-      const pt = this._at(this._ww[p._w], p._s, p._lat);
-      const dx = pt.x - p.x;
-      const dz = pt.z - p.z;
+      // Step along a sampled verge while watching the actual vehicle.
+      const dx = p._yieldX - p.x;
+      const dz = p._yieldZ - p.z;
       const d = Math.hypot(dx, dz);
       const step = Math.min(d, STEP_BACK_RATE * h);
       if (step > 1e-6) {
         const nx = p.x + (dx / d) * step;
         const nz = p.z + (dz / d) * step;
         if (!this._blocked(nx, nz)) {
+          p.stepSide = dx * Math.cos(p.heading) + dz * Math.sin(p.heading) < 0 ? -1 : 1;
           p.x = nx;
           p.z = nz;
           if (this.world) p.y = this.world.heightAt(nx, nz);
           moved = step;
+          const pt = this._at(this._ww[p._w], p._s, 0);
+          p._lat = p._latT = (p.x - pt.x) * pt.nx + (p.z - pt.z) * pt.nz;
         }
       }
     }
@@ -943,7 +1080,9 @@ export class Peds {
       const packed = p._pending;
       const w = this._ww[packed >> 1];
       p._waited += KERB_WAIT / 3;
-      if (w && this._crossingClear(w)) { this._enter(p, packed); p.state = WALK; p._why = WHY_NONE; return; }
+      if (w && this._crossingClear(w, p._waited >= MARKED_YIELD_WAIT)) {
+        this._enter(p, packed); p.state = WALK; p._why = WHY_NONE; return;
+      }
       if (p._waited > CROSS_GIVE_UP) { p._dir = -p._dir; p.state = WALK; p._why = WHY_NONE; p._pending = -1; return; }
       p._timer = KERB_WAIT / 3;
       return;
@@ -957,6 +1096,7 @@ export class Peds {
       p._walkFor = 8 + 50 * this.rng();
       if (this.rng() < 0.15) p._dir = -p._dir;
     }
+    p._watchHeading = null;
     p.state = WALK;
     p._why = WHY_NONE;
   }
@@ -972,11 +1112,13 @@ export class Peds {
     p._latT = p._dir * KEEP_RIGHT;
     p._pending = -1;
     p._waited = 0;
+    p._watchHeading = null;
   }
 
   /** At the end of a walkway: pick a linked one (waiting at the kerb before a crossing), else turn round. */
   _arrive(p) {
     const w = this._ww[p._w];
+    if (w.crossing) p._hurry = 0;
     const end = p._dir > 0 ? 1 : 0;
     const links = w.links[end];
     if (!links.length) { p._dir = -p._dir; p._latT = p._dir * KEEP_RIGHT; return; }
@@ -997,7 +1139,7 @@ export class Peds {
   _updateWalk(p, h) {
     p._walkFor -= h;
     const w = this._ww[p._w];
-    if (p._walkFor <= 0 && !w.marking) { this._pause(p); return; }
+    if (p._walkFor <= 0 && !w.crossing) { this._pause(p); return; }
     // Keep right, and shift a little to pass anyone close ahead.
     const fx = Math.sin(p.heading);
     const fz = -Math.cos(p.heading);
@@ -1158,7 +1300,8 @@ export class Peds {
         p._w = wi;
         p._s = clamp(s, 0, walkway.len);
         p._dir = dir;
-        p._lat = p._latT = dir * KEEP_RIGHT;
+        p._lat = p._latT = clamp((x - sample.x) * sample.nx + (z - sample.z) * sample.nz,
+          -MAX_LAT - STEP_BACK_REACH, MAX_LAT + STEP_BACK_REACH);
       } else {
         this._rejoin(p, false);
         p.state = PED_STATES[state];
@@ -1170,6 +1313,13 @@ export class Peds {
         p._timer = Math.min(t, 12);
         const why = (fl >> 1) & 7;
         p._why = why === WHY_KERB || why === WHY_GETUP ? why : WHY_PAUSE;
+        if (why === WHY_CROSS && p._w >= 0) {
+          const pending = this._ww[p._w].links[p._dir > 0 ? 1 : 0].find(link => this._ww[link >> 1].crossing);
+          if (pending != null) {
+            p._pending = pending;
+            p._why = WHY_CROSS;
+          }
+        }
       } else if (p.state === FLEE) {
         p._fleeT = Math.min(t, FLEE_MIN_TIME);
         p._fx = x - 15 * Math.sin(p.heading);

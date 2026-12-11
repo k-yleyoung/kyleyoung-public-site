@@ -33,6 +33,7 @@ export const ICONS = {
   minus: 'M5 12h14',
   plus: 'M5 12h14 M12 5v14',
   list: 'M8 6h13 M8 12h13 M8 18h13 M3 6h.1 M3 12h.1 M3 18h.1',
+  players: 'M14 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M3 20v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2H3Z M17 5a3 3 0 0 1 0 6 M20 14a4 4 0 0 1 2 4v2',
 };
 
 const paths = new Map();
@@ -91,6 +92,17 @@ const arrow = (g, x, y, heading) => {
   g.fill();
   g.restore();
 };
+
+/** Group overlapping player pins in screen space while retaining each player's position. */
+export function clusterPlayerPins(pins, radius = 26) {
+  const groups = [];
+  for (const pin of pins) {
+    const neighbor = groups.find(group => (pin.x - group.x) ** 2 + (pin.y - group.y) ** 2 < radius * radius);
+    if (neighbor) neighbor.ids.push(pin.id);
+    else groups.push({ x: pin.x, y: pin.y, ids: [pin.id] });
+  }
+  return groups;
+}
 
 export function drawAtlas(a) {
   const { canvas, width: w, height: h, scale: s, town } = a;

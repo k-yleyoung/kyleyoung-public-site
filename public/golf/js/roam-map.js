@@ -268,7 +268,7 @@ export function layoutMapMarks(marks, x, z, yaw, R, k) {
     const choices = edge
       ? [R - 10, R - 27].map((r) => [R + (a - R) * r / d, R + (b - R) * r / d])
       : [[a, b], ...(m.priority ? [[a + 20, b], [a, b - 20], [a - 20, b], [a, b + 20]] : [])];
-    const dot = edge ? 5.8 : 6.6;
+    const dot = m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
     const spot = choices.find(([px, py]) => Math.hypot(px - R, py - R) < R - dot && room(px, py, dot));
     if (!spot) continue;
     occupied.push([...spot, dot]);
@@ -366,7 +366,7 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
     g.strokeStyle = m.edge ? color : '#1a2d28';
     g.lineWidth = m.edge ? 1.15 : 1;
     g.beginPath();
-    if (m.kind === 'job') {
+    if (m.kind === 'job' || m.kind === 'peer') {
       const r = m.dot + 0.5;
       g.moveTo(a, b - r); g.lineTo(a + r, b); g.lineTo(a, b + r); g.lineTo(a - r, b); g.closePath();
     } else g.arc(a, b, m.dot, 0, Math.PI * 2);

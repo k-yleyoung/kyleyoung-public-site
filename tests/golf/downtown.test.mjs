@@ -14,7 +14,8 @@ import { buildInterior, disposeInterior } from '../../public/golf/js/interior-vi
 import { planRailDistrict } from '../../public/golf/js/rail-district.js';
 import { canEnter, exteriorAccess, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
-import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
+import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
+import { COURTHOUSE_ID } from '../../public/golf/js/courthouse-landmark.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 import { firstTeeRoute } from '../../public/golf/js/first-tee-route.js';
 import { buildRoads } from '../../public/golf/js/roads.js';
@@ -38,6 +39,24 @@ test('the expanded city map can search for Silver Moon Plaza and the courthouse'
     assert.equal(place?.name, name);
     assert.deepEqual(place.pos, city.course.places.find(entry => entry.name === name).pos);
   }
+});
+
+test('the courthouse uses its fitted facade and retains a lightweight distance model', () => {
+  const courthouse = city.course.buildings.find(entry => entry.id === COURTHOUSE_ID);
+  const nearBuffer = new GeoBuffer();
+  const farBuffer = new GeoBuffer();
+  const ground = (x, z) => city.heightAt(x, z);
+  const near = buildBuilding(nearBuffer, courthouse, { ground, lod: 'near' });
+  const far = buildBuilding(farBuffer, courthouse, { ground, lod: 'far' });
+  assert.deepEqual(near.warnings, []);
+  assert.ok(courthouse.closed);
+  assert.ok(near.triangles > 1000 && near.triangles < 5000);
+  assert.ok(far.triangles < 120, 'the distant courthouse stays in the merged low-detail mesh');
+  assert.ok(nearBuffer.mat.includes(MAT.TILE) && farBuffer.mat.includes(MAT.TILE), 'the surveyed roof uses terracotta in both LODs');
+  assert.equal(near.signs.length, 1);
+  assert.equal(near.signs[0].text, 'Livingston County Courthouse');
+  assert.ok(near.signs[0].corners.every(([x, y]) => x < 186 && y < near.floor + 3.3), 'the inscription is above the Washington Street entry');
+  assert.equal(far.signs.length, 0);
 });
 
 test('a waypoint uses its exact mapped position and the city street graph', () => {
@@ -89,25 +108,24 @@ test('named parked cars in the south atlas preserve the First Tee Favor', () => 
 });
 
 test('North Washington crosswalks and stop bars are draped onto the actual roadway', () => {
-  const { group, material } = buildRoads(city, {});
-  const { geometry } = group.getObjectByName('roads');
-  const { position, aStyle } = geometry.attributes;
+  const { group, dispose } = buildRoads(city, {});
   const markedRows = new Set();
   try {
-    for (let i = 0; i < position.count; i++) {
-      if (aStyle.getX(i) !== 7) continue;
-      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-      assert.ok(x >= 139.4 && x <= 158.2);
-      // The surface raster traces the pedestrian approaches as path through the road.
-      const paving = city.surfaceAt(x, z);
-      assert.ok(paving === SURFACE.ROAD || paving === SURFACE.PATH, `${x}, ${z}`);
-      assert.ok(Math.abs(y - city.roadHeightAt(x, z, 550181764) - 0.102) < 0.001);
-      markedRows.add(z);
+    for (const { geometry: { attributes: { position, aStyle } } } of group.children) {
+      for (let i = 0; i < position.count; i++) {
+        if (aStyle.getX(i) !== 7) continue;
+        const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+        assert.ok(x >= 139.4 && x <= 158.2);
+        // The surface raster traces the pedestrian approaches as path through the road.
+        const paving = city.surfaceAt(x, z);
+        assert.ok(paving === SURFACE.ROAD || paving === SURFACE.PATH, `${x}, ${z}`);
+        assert.ok(Math.abs(y - city.roadHeightAt(x, z, 550181764) - 0.102) < 0.001);
+        markedRows.add(z);
+      }
     }
     assert.equal(markedRows.size, 36);
   } finally {
-    geometry.dispose();
-    material.dispose();
+    dispose();
   }
 });
 
@@ -233,10 +251,7 @@ test('the US 65 rail bridge and its approaches meet without overlapping junction
   const bridge = city.course.drivableBridges.find(bridge => bridge.road === 550181762);
   const { a, b } = bridge;
   const forward = new Vector3(b[0] - a[0], 0, b[1] - a[1]).normalize();
-  const { group, material } = buildRoads(city, {});
-  const mesh = group.getObjectByName('roads');
-  const { geometry } = mesh;
-  const { aStyle } = geometry.attributes;
+  const { group, dispose } = buildRoads(city, {});
   const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 1);
   try {
     for (const [end, direction] of [[a, 1], [b, -1]]) {
@@ -246,9 +261,10 @@ test('the US 65 rail bridge and its approaches meet without overlapping junction
           const z = end[1] + forward.z * distance * direction + forward.x * across;
           const height = city.roadHeightAt(x, z, bridge.road);
           ray.ray.origin.set(x, height + .5, z);
-          const faces = ray.intersectObject(mesh);
+          const faces = ray.intersectObjects(group.children);
           assert.ok(faces.length > 0, `road covers ${x}, ${z}`);
-          for (const { face, point } of faces) {
+          for (const { face, point, object } of faces) {
+            const { aStyle } = object.geometry.attributes;
             assert.equal(aStyle.getX(face.a), 0, 'junction pavement cannot cover the lane markings');
             assert.equal(aStyle.getZ(face.a), surface, 'asphalt ends where the concrete deck starts');
             assert.ok(Math.abs(point.y - height - .07) < .04, 'both ribbons follow the shared road grade');
@@ -257,8 +273,7 @@ test('the US 65 rail bridge and its approaches meet without overlapping junction
       }
     }
   } finally {
-    geometry.dispose();
-    material.dispose();
+    dispose();
   }
 });
 

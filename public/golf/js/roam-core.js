@@ -5,7 +5,7 @@
 import { applyDamage, fallDamage, vehicleHitDamage, MAX_HEALTH } from './combat.js';
 import { packPlayer } from './roam-sync.js';
 import { storefrontFor } from './storefronts.js';
-import { VEHICLES } from './vehicle.js';
+import { VEHICLES, vehicleTrim } from './vehicle.js';
 
 /** Player modes, in wire order (roam-sync MODES). */
 export const MODES = Object.freeze(['foot', 'vehicle', 'swim', 'interior', 'golf', 'down']);
@@ -29,7 +29,7 @@ export const REGEN_RATE = 4;
 
 /** How close (metres) the player must be to use each kind of target. Vehicles: from the body's outline. */
 export const REACH = Object.freeze({ vehicle: 1.8, door: 2.2, golf: 3, exit: 1.2 });
-const PRIORITY = { mission: -3, shelter: 0, activity: 0, golf: 0, range: 0, putting: 0, exit: 0, register: 0, armory: 0, vehicle: 1, door: 2 };
+const PRIORITY = { mission: -3, roadside: 0, shelter: 0, activity: 0, golf: 0, range: 0, putting: 0, exit: 0, register: 0, armory: 0, vehicle: 1, door: 2 };
 
 export const MOUSE_SENS = 0.0025; // rad per pixel
 export const TOUCH_SENS = 0.006; // rad per pixel
@@ -100,6 +100,11 @@ export function golfAllowed(p) {
   return (p.mode === 'foot' || p.mode === 'interior') && p.health > 0;
 }
 
+/** A live invitation can move an available player to the course from their current activity. */
+export function golfTravelAllowed(p) {
+  return golfAllowed(p) || ((p.mode === 'vehicle' || p.mode === 'swim') && p.health > 0);
+}
+
 // ---------- interaction ----------
 
 /** Distance from a point to a vehicle's footprint ({x, z, heading, length, width}); 0 inside. */
@@ -128,7 +133,10 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function promptFor(c) {
   switch (c.kind) {
-    case 'vehicle': return VEHICLES[c.vehicleKind]?.name ? `Drive ${VEHICLES[c.vehicleKind].name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
+    case 'vehicle': {
+      const name = vehicleTrim(c.vehicleKind, c.id)?.name ?? VEHICLES[c.vehicleKind]?.name;
+      return name ? `Drive ${name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
+    }
     case 'door': return c.allowed === false ? `${cap(c.label ?? 'building')} is closed` : `Enter ${c.label ?? 'building'}`;
     case 'golf': return c.label ?? 'Play golf';
     case 'range':
@@ -140,6 +148,7 @@ function promptFor(c) {
     case 'elevator':
     case 'activity':
     case 'shelter':
+    case 'roadside':
     case 'mission': return c.label;
     default: return '';
   }
@@ -148,7 +157,7 @@ function promptFor(c) {
 /**
  * What the interact control acts on right now, or null.
  * @param {object} p player (mode, x, z; in an interior pass candidates in its local frame and p.local)
- * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator', id: *, x: number, z: number, reach?: number,
+ * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator'|'roadside', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
  * @returns {{kind, id, prompt, allowed, target}|null}
  */
@@ -184,7 +193,7 @@ export function promptLine(target, device) {
 
 export function neutralIntent() {
   return {
-    forward: 0, strafe: 0, run: false, jump: false, jumpHeld: false, handbrake: false, horn: false, camera: false, interact: false, pause: false,
+    forward: 0, strafe: 0, dpadSteer: 0, run: false, jump: false, jumpHeld: false, handbrake: false, horn: false, camera: false, beams: false, interact: false, pause: false,
     lookX: 0, lookY: 0, zoom: 0, throttle: 0, brake: 0, roll: 0, device: null,
     aim: false, fire: false, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0,
   };
@@ -199,7 +208,7 @@ const EMPTY = new Set();
  *   touch?: {stick: {x, y}, look: {dx, dy}, held: Set<string>, pressed: Set<string>}|null}} src
  *   keys/pressed are KeyboardEvent codes held / newly pressed; look is mouse movement in pixels;
  *   wheel is wheel pixels (+ away from the scene); pad is a readPad() state, padPressed its new presses;
- *   touch held/pressed use 'run', 'jump', 'gas', 'brake', 'handbrake', 'horn', 'camera', 'interact', 'pause', 'fire', 'aim', 'reload', 'weapon';
+ *   touch held/pressed use 'run', 'jump', 'gas', 'brake', 'handbrake', 'horn', 'camera', 'beams', 'interact', 'pause', 'fire', 'aim', 'reload', 'weapon';
  *   weaponWheel is mouse-wheel notches meant for weapon switching (the caller decides when the wheel switches).
  * @param {number} dt seconds this intent covers (for stick look rates)
  */
@@ -221,6 +230,7 @@ export function intentFrom(src = {}, dt = 0) {
   i.jump = hit('Space');
   i.horn = hit('KeyB');
   i.camera = hit('KeyV');
+  i.beams = hit('KeyL');
   i.interact = hit('KeyE', 'KeyF');
   i.pause = hit('Escape', 'KeyP');
   i.lookX = (src.look?.dx ?? 0) * MOUSE_SENS;
@@ -242,6 +252,7 @@ export function intentFrom(src = {}, dt = 0) {
     const pp = src.padPressed ?? EMPTY;
     fwd += -(pad.ly ?? 0);
     str += pad.lx ?? 0;
+    if (!pad.lx) i.dpadSteer = Number(!!pad.right) - Number(!!pad.left);
     i.lookX += (pad.rx ?? 0) * PAD_LOOK[0] * dt;
     i.lookY += (pad.ry ?? 0) * PAD_LOOK[1] * dt;
     i.run ||= !!pad.b;
@@ -249,6 +260,7 @@ export function intentFrom(src = {}, dt = 0) {
     i.jump ||= pp.has('a');
     i.horn ||= pp.has('l3');
     i.camera ||= pp.has('r3');
+    i.beams ||= pp.has('back');
     i.interact ||= pp.has('y');
     i.pause ||= pp.has('start');
     i.throttle = Math.max(i.throttle, pad.rt ?? 0);
@@ -264,7 +276,7 @@ export function intentFrom(src = {}, dt = 0) {
     if (pp.has('up')) i.zoom -= 0.25;
     if (pp.has('down')) i.zoom += 0.25;
     padActive = Math.abs(pad.lx) + Math.abs(pad.ly) + Math.abs(pad.rx) + Math.abs(pad.ry) > 0 || pad.lt > 0.05 || pad.rt > 0.05
-      || pp.size > 0 || ['a', 'b', 'x', 'y', 'lb', 'rb', 'start'].some((b) => pad[b]);
+      || i.dpadSteer !== 0 || pp.size > 0 || ['a', 'b', 'x', 'y', 'lb', 'rb', 'start'].some((b) => pad[b]);
   }
 
   let touchActive = false;
@@ -282,6 +294,7 @@ export function intentFrom(src = {}, dt = 0) {
     i.handbrake = held.has('handbrake');
     i.horn ||= tp.has('horn');
     i.camera ||= tp.has('camera');
+    i.beams ||= tp.has('beams');
     i.interact ||= tp.has('interact');
     i.pause ||= tp.has('pause');
     i.fire ||= held.has('fire');
@@ -315,7 +328,7 @@ export function driveControl(i) {
   const throttle = reverse > 0.01 ? (brake ? 0 : -reverse) : gas;
   return {
     throttle,
-    steer: clamp(i.strafe ?? 0, -1, 1),
+    steer: clamp(i.strafe || i.dpadSteer || 0, -1, 1),
     brake,
     handbrake: !!(i.handbrake || i.jumpHeld),
   };

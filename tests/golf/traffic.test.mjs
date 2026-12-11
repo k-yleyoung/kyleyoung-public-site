@@ -19,6 +19,43 @@ const BOX = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 
 const mean = (pts, k) => pts.reduce((s, p) => s + p[k], 0) / pts.length;
 
+test('host traffic refills both neighborhoods, stays beyond sight lines, and releases distant capacity', () => {
+  const lanes = buildLanes([-1100, 1100].map((z, i) =>
+    road({ id: i + 1, pts: [[-600, z], [600, z]], a: -1, b: -1 })), [], {
+    minX: -600, maxX: 600, minZ: -1200, maxZ: 1200,
+  });
+  const traffic = new Traffic(lanes, { rng: seeded(33), maxCars: 0, roadHeight: () => 240 });
+  traffic.maxCars = 8;
+  const south = { x: 0, z: 1100, heading: -Math.PI / 2 }, north = { x: 0, z: -1100, heading: Math.PI / 2 };
+  const obstacles = [{ x: -180, z: -1100, y: 240, r: 45 }];
+  traffic.setObstacles(obstacles);
+  const seen = new Set(), counts = new Map([[north, 0], [south, 0]]);
+  for (let i = 0; i < 220; i++) {
+    traffic.step(0.05, 0, [south, north]);
+    assert.ok(traffic.cars.length <= 8);
+    for (const car of traffic.cars) {
+      if (seen.has(car.id)) continue;
+      seen.add(car.id);
+      const focus = car.z > 0 ? south : north;
+      counts.set(focus, counts.get(focus) + 1);
+      const radius = Math.hypot(car.x - focus.x, car.z - focus.z);
+      assert.ok(radius >= 120 && radius <= 290);
+      if (car.x * Math.sin(focus.heading) > 0) assert.ok(radius >= 235);
+      assert.ok(Math.hypot(car.x - obstacles[0].x, car.z - obstacles[0].z) >= obstacles[0].r + 15);
+      assert.ok(car.speed > 0);
+    }
+  }
+  assert.ok(counts.get(north) >= 3 && counts.get(south) >= 3);
+  const remaining = traffic.cars.filter(car => car.z < 0).map(car => car.id);
+  traffic.step(0.6, 0, [north]);
+  assert.ok(traffic.cars.every(car => car.z < 0));
+  assert.ok(remaining.every(id => traffic.cars.some(car => car.id === id)), 'keeps cars near the remaining player');
+  const handoff = new Traffic(lanes, { rng: seeded(76), maxCars: 0 });
+  const snapshot = traffic.snapshot();
+  assert.ok(handoff.applySnapshot(snapshot, traffic.time));
+  assert.deepEqual(handoff.snapshot(), snapshot);
+});
+
 test('buildLanes: a T junction has one lane each way, offset to the right, linked without U-turns', () => {
   const lanes = buildLanes(T_ROADS, T_JUNCTIONS, BOX);
   assert.equal(lanes.length, 6);
@@ -87,6 +124,23 @@ test('buildLanes: a one-way pair keeps all lanes in the direction of travel', ()
   for (const l of lanes) for (const n of l.next) assert.ok(lanes[n].from === l.to);
   // Every northbound carriageway lane continues somewhere.
   assert.ok(nb.every((l) => l.next.length > 0));
+});
+
+test('ambient drivers cruise more cautiously on wet pavement without changing the room clock', () => {
+  const bounds = { minX: -50, maxX: 50, minZ: -300, maxZ: 300 };
+  const lanes = buildLanes([road({ pts: [[0, 300], [0, -300]], a: -1, b: -1 })], [], bounds);
+  const simulate = wetness => {
+    const traffic = new Traffic(lanes, { rng: seeded(41), maxCars: 0 });
+    const car = traffic._newCar(lanes[0], 42, 7);
+    for (let i = 0; i < 250; i++) traffic.step(1 / 30, wetness);
+    return { speed: car.speed, z: car.z, time: traffic.time };
+  };
+  const dry = simulate(0);
+  const wet = simulate(1);
+  assert.deepEqual(simulate(), dry);
+  assert.equal(wet.time, dry.time);
+  assert.ok(wet.speed < dry.speed * 0.92 && wet.speed > dry.speed * 0.77);
+  assert.ok(Math.abs(wet.z - 258) < Math.abs(dry.z - 258));
 });
 
 // ---------- the real roads ----------
@@ -223,12 +277,12 @@ test('Traffic: cars are well formed', () => {
 const fingerprint = (traffic) => createHash('sha256').update(traffic.cars.map((c) => [c.id, c.kind, c.color, c.lane,
   c.x.toFixed(4), c.z.toFixed(4), c.heading.toFixed(4)].join(',')).join(';')).digest('hex').slice(0, 16);
 
-test('Traffic: the new hooks change nothing for a seed when unused', () => {
-  // Pin the seeded result for the surveyed street geometry without optional hooks.
+test('Traffic: empty optional controls do not change a seeded run', () => {
+  // Pin the deterministic route and motion result with the current controller and no optional stops.
   const plain = new Traffic(lanes, { rng: seeded(21), maxCars: 30 });
   for (let i = 0; i < 120 * 30; i++) plain.step(1 / 30);
-  assert.equal(fingerprint(plain), '1b33c0fddb7f126a');
-  const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [] });
+  assert.equal(fingerprint(plain), '54ce3a72e6320047');
+  const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [], stopSigns: [] });
   hooked.setObstacles([]);
   hooked.snapshot();
   for (let i = 0; i < 120 * 30; i++) hooked.step(1 / 30);
@@ -310,6 +364,27 @@ test('Traffic: cars brake for an obstacle in their lane, wait, and go on once it
   assert.ok(!car || car.z < obs.z - 5, 'the waiting car goes on');
 });
 
+test('Traffic: a parallel parked pickup leaves the adjacent lane open and a crosswise pickup blocks both', () => {
+  const lanes = buildLanes([road({ kind: 'primary', oneway: true, width: 7.8, pts: [[0, 100], [0, -100]], a: -1, b: -1 })], [], BOX);
+  const traffic = new Traffic(lanes, { rng: seeded(44), maxCars: 0, roadHeight: () => 220 });
+  const row = (id, lane, station, speed) => [id, 'car', lane, station, speed, 0x333399, lane, -1, 1, 0];
+  assert.ok(traffic.applySnapshot([row(1, lanes[1].id, 76, 0)], 0));
+  const { x, z, heading } = traffic.cars[0];
+  const parked = { x, z, y: 220, heading, r: 2.85, width: 2 };
+  assert.ok(traffic.applySnapshot(lanes.map((lane, i) => row(i + 2, lane.id, 30, 10)), 0));
+  const [clear, held] = traffic.cars;
+  traffic.setObstacles([parked]);
+  assert.equal(traffic._obstacleAhead(clear, 55), null);
+  assert.ok(traffic._obstacleAhead(held, 55) > 35);
+  traffic.setObstacles([{ ...parked, heading: heading + Math.PI / 2 }]);
+  assert.ok(traffic._obstacleAhead(clear, 55) > 35);
+  assert.ok(traffic._obstacleAhead(held, 55) > 35);
+  traffic.setObstacles([parked]);
+  for (let i = 0; i < 90; i++) traffic.step(0.1);
+  assert.ok(clear.z < parked.z - 45 && clear.speed > 10);
+  assert.ok(held.z > parked.z + 5 && held.speed < 0.3);
+});
+
 test('Traffic: highway cars keep their road elevation and pass beneath an obstacle on the deck', () => {
   const highway = buildLanes([
     road({ kind: 'trunk', pts: [[0, 100], [0, -100]], a: -1, b: -1 }),
@@ -340,6 +415,204 @@ const CROSS = buildLanes([
   road({ id: 2, name: 'EW', pts: [[0, 0], [100, 0]], a: 0, b: -1 }),
   road({ id: 2, name: 'EW', pts: [[-100, 0], [0, 0]], a: -1, b: 0 }),
 ], [[0, 0]], BOX);
+
+const SIGNED_LANE = CROSS.find(l => l.name === 'EW' && l.to === 0 && l.dir === 1);
+const SIGNED_STOPS = [{ segment: SIGNED_LANE.segment, dir: SIGNED_LANE.dir, junction: 0, x: -11, z: 4.75 }];
+
+function straightCrossing(traffic, approach) {
+  const exit = traffic.lanes.find(l => l.name === approach.name && l.dir === approach.dir && l.from === approach.to);
+  return traffic._links.get(approach.id * 100000 + exit.id);
+}
+
+function onApproach(traffic, id, turn, station, speed, held = false) {
+  return [id, 'car', turn.fromLane, station, speed, 0x1f3a6e, turn.fromLane, -1, 1, Number(held), traffic._ref(turn), turn.toLane];
+}
+
+test('Traffic: an approach slows progressively, holds the brake at a stop sign, then pulls away', () => {
+  const options = { rng: seeded(5), maxCars: 0, stopSigns: SIGNED_STOPS };
+  const traffic = new Traffic(CROSS, options);
+  const turn = straightCrossing(traffic, SIGNED_LANE);
+  const station = traffic._stopAt[SIGNED_LANE.id];
+  assert.ok(traffic.applySnapshot([onApproach(traffic, 41, turn, station - 43, 11.5)], 0));
+  const car = traffic.cars[0];
+  const limit = station - car.length / 2 - 0.35;
+  let peakDeceleration = 0;
+  let firstBrakingDistance = null;
+  let resting = 0;
+  let stoppedSnapshot;
+  const dt = 1 / 30;
+  for (let step = 0; step < 20 * 30 && !car.via; step++) {
+    const previous = car.speed;
+    traffic.step(dt);
+    const deceleration = (previous - car.speed) / dt;
+    if (deceleration > 0.55 && firstBrakingDistance === null) {
+      firstBrakingDistance = limit - car._s;
+      assert.equal(car.braking, true);
+    }
+    if (!stoppedSnapshot) assert.ok(car._s <= limit + 1e-6, 'the bumper stays short of the sign until the stop');
+    if (car.speed === 0 && !car.via) {
+      assert.ok(limit - car._s >= 0 && limit - car._s <= 0.25);
+      assert.equal(car.braking, true);
+      stoppedSnapshot ??= { time: traffic.time, cars: traffic.snapshot() };
+      resting += dt;
+    }
+    peakDeceleration = Math.max(peakDeceleration, deceleration);
+  }
+  assert.ok(firstBrakingDistance > 20, `began braking ${firstBrakingDistance} m from the stop`);
+  assert.ok(peakDeceleration <= 3.5, `peak deceleration was ${peakDeceleration} m/s²`);
+  assert.ok(resting >= 0.75, `waited ${resting} s at the sign`);
+  assert.equal(car.via?.from, SIGNED_LANE.id);
+  assert.equal(car.braking, false);
+
+  // A new host can resume that stationary car using the existing snapshot format.
+  const resumed = new Traffic(CROSS, options);
+  assert.ok(resumed.applySnapshot(stoppedSnapshot.cars, stoppedSnapshot.time));
+  assert.deepEqual(resumed.snapshot(), stoppedSnapshot.cars);
+  assert.equal(resumed.cars[0].braking, true);
+  for (let i = 0; i < 8 * 30; i++) resumed.step(dt);
+  assert.ok(resumed.cars[0] && resumed.cars[0].lane !== SIGNED_LANE.id && resumed.cars[0].speed > 2);
+});
+
+test('Traffic: a stopped driver yields to the crossing approach and then clears the sign once', () => {
+  const traffic = new Traffic(CROSS, { rng: seeded(8), maxCars: 0, stopSigns: SIGNED_STOPS });
+  const turn = straightCrossing(traffic, SIGNED_LANE);
+  const priority = turn.conflicts.find(path => CROSS[path.fromLane].name === 'NS' &&
+    CROSS[path.toLane].name === 'NS');
+  const station = traffic._stopAt[SIGNED_LANE.id];
+  const main = traffic._paths[priority.fromLane];
+  assert.ok(traffic.applySnapshot([
+    onApproach(traffic, 71, turn, station - 2.7, 0),
+    onApproach(traffic, 72, priority, main.length - 13, 6),
+  ], 0));
+  const [stopped, crossing] = traffic.cars;
+  let busy = 0;
+  let launched = false;
+  for (let i = 0; i < 12 * 30 && !stopped.via; i++) {
+    traffic.step(1 / 30);
+    const onCrossing = crossing._route[0] === priority;
+    if (onCrossing) {
+      busy++;
+      assert.equal(stopped.speed, 0);
+      assert.equal(stopped.braking, true);
+    }
+    if (stopped.speed > 0.15) launched = true;
+    if (launched) assert.ok(stopped.speed > 0.1, 'did not restart the sign pause');
+  }
+  assert.ok(busy > 15, 'priority car occupied the conflict area');
+  assert.ok(launched, 'traffic moved after the conflict cleared');
+  assert.equal(stopped.via?.from, SIGNED_LANE.id);
+});
+
+test('Traffic: an active signal supersedes a stop sign on the same approach', () => {
+  const signals = [{ junction: 0, x: 0, z: 0 }];
+  const traffic = new Traffic(CROSS, { rng: seeded(8), maxCars: 0, signals, stopSigns: SIGNED_STOPS });
+  const turn = straightCrossing(traffic, SIGNED_LANE);
+  const lane = traffic._paths[SIGNED_LANE.id];
+  const green = traffic.signalAt(SIGNED_LANE.id) === 'green' ? 0 : 23;
+  assert.equal(traffic._stopAt[SIGNED_LANE.id], null);
+  assert.ok(traffic.applySnapshot([onApproach(traffic, 85, turn, lane.length - 30, 11)], green));
+  assert.equal(traffic.signalAt(SIGNED_LANE.id), 'green');
+  const car = traffic.cars[0];
+  for (let i = 0; i < 8 * 30 && !car.via; i++) {
+    traffic.step(1 / 30);
+    assert.ok(car.speed > 1, 'green traffic does not wait for the roadside stop');
+  }
+  assert.equal(car.via?.from, SIGNED_LANE.id);
+});
+
+function signalApproach({ at, room, speed, held }) {
+  const options = { signals: [{ junction: 0, x: 0, z: 0 }], rng: seeded(31), maxCars: 0 };
+  const traffic = new Traffic(CROSS, options);
+  const turn = straightCrossing(traffic, SIGNED_LANE);
+  const lane = traffic._paths[SIGNED_LANE.id];
+  const greenStart = traffic.signalAt(SIGNED_LANE.id) === 'green' ? 0 : 23;
+  const line = lane.length - 2.3 - 1;
+  const entry = onApproach(traffic, 91, turn, line - room, speed, held);
+  assert.ok(traffic.applySnapshot([entry], greenStart + at));
+  return { traffic, car: traffic.cars[0], turn, line, options, greenStart };
+}
+
+test('Traffic: a reserved approach brakes smoothly for early amber, with more room on wet pavement', () => {
+  function approach(wetness) {
+    const { traffic, car, line, turn } = signalApproach({ at: 20.1, room: 41, speed: 11, held: true });
+    const dt = 1 / 30;
+    let firstBrake = null;
+    let hardest = 0;
+    assert.equal(traffic.signalLampAt(SIGNED_LANE.segment, SIGNED_LANE.dir), 'amber');
+    assert.equal(traffic.signalAt(SIGNED_LANE.id), 'red');
+    for (let i = 0; i < 11 * 30; i++) {
+      const old = car.speed;
+      traffic.step(dt, wetness);
+      const deceleration = (old - car.speed) / dt;
+      if (deceleration > 0.55 && firstBrake === null) firstBrake = line - car._s;
+      hardest = Math.max(hardest, deceleration);
+      assert.equal(car.via, null);
+      assert.ok(car._s <= line + 0.00001, 'the front stays before its stopping point');
+      assert.equal(turn.holders.has(car), false, 'the stopped driver releases the conflicting turn');
+    }
+    assert.ok(car.speed < 0.07 && line - car._s < 0.3);
+    assert.equal(car.braking, true);
+    assert.ok(firstBrake > 21 && hardest < 3.4, JSON.stringify({ firstBrake, hardest }));
+    return firstBrake;
+  }
+  const dry = approach(0);
+  const wet = approach(1);
+  assert.ok(wet > dry + 3, 'wet pavement starts braking farther back');
+});
+
+test('Traffic: a late amber reservation clears through the all-red interval and survives a host snapshot', () => {
+  const { traffic, car, turn, options, greenStart } = signalApproach({ at: 21.35, room: 10.4, speed: 11, held: true });
+  const dt = 1 / 30;
+  while (traffic.time < greenStart + 22.16) traffic.step(dt, 0.6);
+  assert.equal(traffic.signalLampAt(SIGNED_LANE.segment, SIGNED_LANE.dir), 'red');
+  assert.equal(car.via, null);
+  assert.equal(turn.holders.has(car), true, 'the green reservation persists during the clearance');
+
+  const resumed = new Traffic(CROSS, options);
+  assert.ok(resumed.applySnapshot(JSON.parse(JSON.stringify(traffic.snapshot())), traffic.time));
+  const restored = resumed.cars[0];
+  assert.equal(resumed.snapshot()[0][9], 1);
+  for (let i = 0; i < 24; i++) {
+    traffic.step(dt, 0.6);
+    resumed.step(dt, 0.6);
+    assert.deepEqual(resumed.snapshot(), traffic.snapshot());
+    if (car.via) break;
+  }
+  assert.equal(car.via?.from, SIGNED_LANE.id);
+  assert.equal(restored.via?.from, SIGNED_LANE.id);
+  assert.ok(traffic.time < greenStart + 23 && car.speed > 8);
+});
+
+test('Traffic: an uncommitted approach stops at late amber or red', () => {
+  for (const at of [21.4, 23.1]) {
+    const { traffic, car, turn, line } = signalApproach({ at, room: 5.8, speed: 10, held: false });
+    for (let i = 0; i < 5 * 30; i++) {
+      traffic.step(1 / 30);
+      assert.equal(car.via, null);
+      assert.equal(turn.holders.has(car), false);
+      assert.ok(car._s <= line + 0.00001);
+    }
+    assert.ok(car.speed < 0.07 && line - car._s < 0.3);
+    assert.equal(car.braking, true);
+    assert.equal(traffic.snapshot()[0][9], 0);
+  }
+});
+
+test('Traffic: a late amber reservation is released if its driver comes to a stop before entering', () => {
+  const { traffic, car, turn, line } = signalApproach({ at: 21.35, room: 10.4, speed: 11, held: true });
+  const [x, z] = traffic._along(car, 4);
+  traffic.setObstacles([{ x, z, r: 1.2 }]);
+  traffic.step(0.15, 0.7);
+  assert.equal(car.speed, 0);
+  assert.equal(turn.holders.has(car), false);
+  assert.equal(traffic.snapshot()[0][9], 0);
+  traffic.setObstacles([]);
+  for (let i = 0; i < 7 * 30; i++) {
+    traffic.step(1 / 30, 0.7);
+    assert.equal(car.via, null);
+    assert.ok(car._s <= line + 0.00001);
+  }
+});
 
 test('Traffic: signals alternate the approaches on a fixed cycle and cars stop on red', () => {
   const traffic = new Traffic(CROSS, { rng: seeded(8), maxCars: 16, signals: [{ x: 0.5, z: -0.5 }] });

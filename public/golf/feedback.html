@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" class="fb-root">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#142421">
+  <title>Send feedback · Chillicothe CTA</title>
+  <link rel="stylesheet" href="/golf/r/02cf6aef07/golf.css">
+</head>
+<body class="fb-page">
+  <main class="fb-shell">
+    <a class="fb-home" href="/cta">CTA <span>Chillicothe</span></a>
+    <section class="fb-card" aria-labelledby="fb-title">
+      <h1 id="fb-title">Send feedback</h1>
+      <p class="fb-intro">Suggest a change, report a bug, or share reference photos of a place in Chillicothe.</p>
+
+      <noscript><p>Enable JavaScript to send feedback and prepare photos.</p></noscript>
+      <form id="fb-form" hidden novalidate>
+        <fieldset id="fb-fields" class="fb-fields">
+          <div class="fb-row">
+            <div class="fb-field">
+              <label for="fb-kind">Feedback type</label>
+              <select class="field" id="fb-kind" name="kind">
+                <option value="idea">Suggestion</option>
+                <option value="bug">Bug report</option>
+                <option value="map">Map correction</option>
+              </select>
+            </div>
+            <div class="fb-field">
+              <div><label for="fb-place">Place</label> <span class="fb-hint" id="fb-place-hint">Required for photos</span></div>
+              <input class="field" id="fb-place" name="place" type="text" maxlength="140" aria-describedby="fb-place-hint" placeholder="Name, street address, or landmark">
+            </div>
+          </div>
+          <div class="fb-field">
+            <label for="fb-message">Message</label>
+            <textarea class="field" id="fb-message" name="message" rows="5" maxlength="2000" placeholder="What should we add, fix, or look at?"></textarea>
+          </div>
+          <section class="fb-photos" aria-labelledby="fb-photo-title">
+            <h2 id="fb-photo-title">Reference photos</h2>
+            <div class="fb-photo-controls">
+              <label class="btn fb-pick">
+                Choose photos
+                <input id="fb-files" type="file" multiple aria-label="Choose reference photos" aria-describedby="fb-photo-hint">
+              </label>
+              <div id="fb-view-choice" class="fb-field fb-view" hidden>
+                <label for="fb-view">Photo view</label>
+                <select class="field" id="fb-view" name="view">
+                  <option value="">Choose a view (optional)</option>
+                  <option value="interior">Interior</option>
+                  <option value="exterior">Exterior</option>
+                  <option value="both">Interior and exterior</option>
+                </select>
+              </div>
+            </div>
+            <p id="fb-photo-hint" class="fb-hint">Up to four JPEG, PNG, or WebP photos. Photos go to the game team for review.</p>
+            <ul id="fb-file-list" class="fb-file-list" aria-label="Selected photos" hidden></ul>
+            <label id="fb-consent" class="fb-consent" hidden>
+              <input type="checkbox" name="photoConsent">
+              <span>I have permission to share these photos as map references.</span>
+            </label>
+          </section>
+        </fieldset>
+        <p id="fb-status" class="fb-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button id="fb-submit" type="submit" class="btn primary">Send feedback</button>
+      </form>
+
+      <section id="fb-receipt" class="fb-receipt" aria-labelledby="fb-receipt-title" hidden>
+        <h2 id="fb-receipt-title" tabindex="-1">Feedback received</h2>
+        <p>Thanks for helping improve Chillicothe.</p>
+        <p class="fb-receipt-id">Reference <code id="fb-id"></code></p>
+        <button id="fb-another" type="button" class="btn">Send another</button>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="/golf/r/02cf6aef07/js/feedback-page.js"></script>
+</body>
+</html>

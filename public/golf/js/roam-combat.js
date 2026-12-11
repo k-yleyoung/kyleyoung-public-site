@@ -145,12 +145,12 @@ export function isArmed(l) {
 const ZONE_NAMES = { school: 'School grounds', hospital: 'Hospital grounds', church: 'Church grounds', playground: 'Playground', childcare: 'Child care' };
 
 /**
- * Why the player cannot fight here, or null when they can. Golf rounds and protection, being
- * down, safe zones, no-weapons interiors, driving and swimming all holster the weapon.
+ * Why the player cannot fight here, or null when they can. Outdoor protected places allow
+ * the equipped weapon to stay visible. Other blocks holster it.
  * @param {{mode: string, x: number, z: number, protected?: boolean}} p player
  * @param {object} world World (safeZoneAt)
  * @param {{noWeapons?: boolean}|null} [interior] the layout of the interior the player is in
- * @returns {{reason: string, text: string}|null}
+ * @returns {{reason: string, text: string, allowDisplay?: boolean}|null}
  */
 export function fightBlock(p, world, interior = null) {
   if (p.mode === 'golf' || p.protected) return { reason: 'golf', text: 'No weapons during a round of golf' };
@@ -160,11 +160,11 @@ export function fightBlock(p, world, interior = null) {
   if (p.mode === 'interior') {
     return interior?.noWeapons ? { reason: 'noWeapons', text: 'No weapons in the clubhouse' } : { reason: 'interior', text: '' };
   }
-  if (!finite(p.x, p.z)) return { reason: 'zone', text: 'Protected place: weapons holstered' };
-  const zone = world.safeZoneAt(p.x, p.z);
-  if (zone) return { reason: 'zone', text: `${zone.name || ZONE_NAMES[zone.kind] || 'Protected place'}: weapons holstered` };
   if (p.mode === 'vehicle') return { reason: 'vehicle', text: '' };
   if (p.mode === 'swim') return { reason: 'swim', text: '' };
+  if (!finite(p.x, p.z)) return { reason: 'zone', text: 'Firing is unavailable' };
+  const zone = world.safeZoneAt(p.x, p.z);
+  if (zone) return { reason: 'zone', text: `${zone.name || ZONE_NAMES[zone.kind] || 'Protected place'} · firing disabled`, allowDisplay: true };
   return null;
 }
 

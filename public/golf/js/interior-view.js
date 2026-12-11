@@ -1,5 +1,7 @@
 // Interior meshes from an interiors.js layout: floors, walls, door frames and props, merged by material.
 import * as THREE from 'three';
+import { RIDGE_RAIL_ARMORY } from './armory-layout.js';
+import { ARMORY_FINISH, armoryCeiling, armoryFloor, armoryGlass, armoryProp, armorySign } from './armory-interior-view.js';
 import { CHILLICOTHE_CLUBHOUSE, INTERIOR, poolWater } from './interiors.js';
 import { CLUBHOUSE_ROOMS, clubhouseCeilingRoom, clubhouseProp, clubhouseWallDetails } from './clubhouse-interior-view.js';
 import { GRAND_RIVER_GALLERIES } from './museum-campus.js';
@@ -17,6 +19,9 @@ import { buildBlackwater } from './blackwater-view.js';
 import { SWATCHES } from './park-center.js';
 import { Mesher } from './vehicles-view.js';
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
+import { serviceVenue } from './service-venues.js';
+import { serviceInteriorDetails, serviceMenuBoard, serviceProp } from './service-venue-view.js';
+import { bakeServiceLight, serviceCeiling, serviceInteriorMaterial, serviceLights } from './service-venue-lighting.js';
 
 const WALL_H = INTERIOR.wallHeight;
 const WALL_T = 0.15; // matches interiors.js INTERIOR.wall, so walls look as thick as they collide
@@ -1003,11 +1008,12 @@ function ymcaGym(m, room, layout) {
   }
 }
 
-function publicCeiling(layout, museum) {
+function publicCeiling(layout, museum, serviceFixtures) {
   const cover = new Mesher();
   const ivory = hex(0xe4dfcf), frame = hex(0xb6b0a5), light = hex(0xf7f1d9);
   const clubhouse = layout.profile === CHILLICOTHE_CLUBHOUSE;
   const photographedVenue = venueFinish(layout);
+  if (serviceFixtures) serviceCeiling(cover, layout, serviceFixtures, hex, panel);
   if (layout.library) libraryCeiling(cover, layout, hex, panel);
   for (const room of layout.rooms) {
     if (layout.profile === FAST_LANE && room.name === 'lanes') {
@@ -1015,6 +1021,7 @@ function publicCeiling(layout, museum) {
       continue;
     }
     if (clubhouse) { clubhouseCeilingRoom(cover, room, WALL_H + .012, hex, panel); continue; }
+    if (layout.profile === RIDGE_RAIL_ARMORY) { armoryCeiling(cover, room, WALL_H + .012, panel); continue; }
     if (photographedVenue) { venueCeilingRoom(cover, layout, room, WALL_H + .012, hex, panel); continue; }
     const athletic = room.name === 'gymnasium' || room.name === 'lap pool';
     if (!museum && !athletic) continue;
@@ -1176,6 +1183,8 @@ export function buildInterior(layout) {
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();
+  const armory = layout.profile === RIDGE_RAIL_ARMORY;
+  const armoryPanes = armory ? new Mesher() : null;
   const theme = hashString(String(layout.id ?? ''));
   const home = layout.kind === 'house' || layout.kind === 'apartments';
   const museum = layout.profile === GRAND_RIVER_GALLERIES;
@@ -1188,7 +1197,11 @@ export function buildInterior(layout) {
   const finish = Object.hasOwn(HOUSE_FINISHES, layout.houseForm) ? HOUSE_FINISHES[layout.houseForm] : null;
   const interiorWalls = finish?.walls ?? HOUSE_WALLS;
   const photographedVenue = venueFinish(layout);
-  const wallShade = hex(home ? interiorWalls[theme % interiorWalls.length] : photographedVenue?.wall ?? WALLS[layout.kind] ?? WALLS.house);
+  const publicFinish = armory ? ARMORY_FINISH : photographedVenue;
+  const service = serviceVenue(layout.serviceVenue);
+  const serviceFixtures = service ? serviceLights(layout, service) : null;
+  const wallShade = hex(home ? interiorWalls[theme % interiorWalls.length]
+    : service?.colours[0] ?? publicFinish?.wall ?? WALLS[layout.kind] ?? WALLS.house);
   const top = hex(0x3a3836);
 
   // Base slab under everything, so the edges read as a cut-away model.
@@ -1202,7 +1215,8 @@ export function buildInterior(layout) {
     if (dale) { daleFloor(m, room, hex, scale, panel); continue; }
     if (room.name === 'lap pool' && layout.pool) { poolDeck(m, room, layout.pool); continue; }
     const roomType = room.name?.startsWith('auditorium') ? 'auditorium' : room.name;
-    const localFloor = clubhouse ? CLUBHOUSE_ROOMS[room.name]?.floor : photographedVenue?.floors[roomType];
+    const localFloor = service ? [service.colours[3], 'plain']
+      : clubhouse ? CLUBHOUSE_ROOMS[room.name]?.floor : publicFinish?.floors[roomType];
     const { colour, pattern } = localFloor ? { colour: hex(localFloor[0]), pattern: localFloor[1] }
       : museum ? { colour: hex(0xceba93), pattern: 'plain' } : floorFor(room.name, finish);
     const v = (theme + hashString(room.name ?? '')) % 5;
@@ -1210,7 +1224,7 @@ export function buildInterior(layout) {
     const pat = pattern === 'tile' ? (i, j, s) => ((i + j) % 2 ? s : scale(s, 0.9))
       : pattern === 'board' ? (i, j, s) => scale(s, 0.87 + (((j * 7 + v) * 13) % 5) * 0.04 + (i % 3) * 0.015)
         : pattern === 'carpet' ? (i, j, s) => scale(s, .94 + ((i * 19 + j * 13 + v) % 7) * .016) : null;
-    const cell = pattern === 'tile' ? 0.6 : pattern === 'board' ? [1.35, 0.18] : pattern === 'carpet' ? .37 : 1;
+    const cell = service ? 0.67 : pattern === 'tile' ? 0.6 : pattern === 'board' ? [1.35, 0.18] : pattern === 'carpet' ? .37 : 1;
     const x0 = room.x - room.w / 2, z0 = room.z - room.d / 2;
     // Boards run along the room's long side.
     if (pattern === 'board' && room.d > room.w) panel(m, [x0, 0.002, z0], [0, 0, room.d], [room.w, 0, 0], tint, [0, 1, 0], cell, pat);
@@ -1230,6 +1244,7 @@ export function buildInterior(layout) {
       for (const s of [-1, 1]) m.box(w - 0.22, 0.002, 0.04, room.x, 0.012, room.z + s * (d / 2 - 0.13), scale(rug, 1.45));
     }
   }
+  if (armory) armoryFloor(m, layout);
   if (layout.parking) {
     const { x, z, w, d } = layout.parking;
     const line = hex(0xe8e2c8);
@@ -1288,8 +1303,11 @@ export function buildInterior(layout) {
     const makeVenueProp = (library && LIBRARY_PROPS[pr.kind]) || (fastLane && FAST_LANE_PROPS[pr.kind]);
     const h = pr.h ?? 0.8;
     const variation = theme + n + hashString(pr.kind);
+    const transform = new THREE.Matrix4().makeRotationY(-rot).setPosition(pr.x, 0, pr.z);
     const modeled = dale ? daleProp(sub, pr, L, Dp, h, hex, scale)
       : clubhouse ? clubhouseProp(sub, pr, L, Dp, h, variation, hex)
+      : armory ? armoryProp(sub, armoryPanes, glow, pr, L, Dp, h, n, transform)
+      : service ? serviceProp(sub, service, pr.kind, L, Dp, h, hex)
       : photographedVenue && venueProp(sub, layout, pr, L, Dp, h, hex);
     if (!modeled) {
       if (makeExhibit) makeExhibit(sub, L, Dp, h, hex);
@@ -1297,17 +1315,27 @@ export function buildInterior(layout) {
       else if (make) make(sub, L, Dp, h, variation, finish, pr);
       else sub.box(L, h, Dp, 0, h / 2, 0, WOOD);
     }
-    m.geometry(sub.build(), null, new THREE.Matrix4().makeRotationY(-rot).setPosition(pr.x, 0, pr.z));
+    m.geometry(sub.build(), null, transform);
   }
 
   const group = new THREE.Group();
   group.name = 'interior';
   group.position.y = layout.levelY ?? 0;
   if (dale) daleDetails(m, glow, group, layout, hex, scale);
-  bakeLight(m, W, D);
-  const lit = new THREE.Mesh(m.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  if (service) {
+    serviceInteriorDetails(m, glow, layout, service, hex, serviceFixtures);
+    serviceMenuBoard(group, layout, service);
+    bakeServiceLight(m, layout, serviceFixtures);
+  }
+  else bakeLight(m, W, D);
+  const lit = new THREE.Mesh(m.build(), service ? serviceInteriorMaterial(service, layout) : new THREE.MeshLambertMaterial({ vertexColors: true }));
   lit.name = 'interior-lit';
   group.add(lit);
+  if (armory) {
+    const glass = armoryGlass(armoryPanes);
+    if (glass) group.add(glass);
+    armorySign(group, layout);
+  }
   if (layout.pool) {
     const p = layout.pool;
     const water = new THREE.Mesh(new THREE.PlaneGeometry(p.alongX ? p.length : p.width, p.alongX ? p.width : p.length),
@@ -1324,8 +1352,8 @@ export function buildInterior(layout) {
   }
   if (museum) museumSign(group, layout);
   if (library) librarySigns(group, layout);
-  if (museum || layout.profile === 'ymca' || clubhouse || photographedVenue || library || fastLane) {
-    group.add(publicCeiling(layout, museum));
+  if (museum || layout.profile === 'ymca' || clubhouse || publicFinish || library || fastLane || serviceFixtures) {
+    group.add(publicCeiling(layout, museum, serviceFixtures));
   }
   return group;
 }

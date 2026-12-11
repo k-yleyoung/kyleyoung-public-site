@@ -5,6 +5,7 @@
 // long side, Z = X turned a quarter right (as world X to world Z), floor at height 0. Headings
 // use the world convention, direction [sin h, 0, -cos h].
 import { AVATAR } from './avatar.js';
+import { armoryFixtures, RIDGE_RAIL_ARMORY } from './armory-layout.js';
 import { GRAND_RIVER_GALLERIES, isGrandRiverMuseum } from './museum-campus.js';
 import { BOWLING_DECK_LENGTH, FAST_LANE, PARK_CENTER, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
 import { DALE_INTERIOR, daleLayout, stairFloor, stairRails } from './dale-interior.js';
@@ -13,6 +14,9 @@ import { isMurrays, murraysLayout } from './murrays-interior.js';
 import { isSlicedBreadWelcomeCenter, slicedBreadLayout } from './sliced-bread-interior.js';
 import { isCulturalCorner, culturalCornerLayout } from './cultural-corner-interior.js';
 import { isBlackwater, blackwaterLayout } from './blackwater-interior.js';
+import { SERVICE_VENUES, serviceVenue } from './service-venues.js';
+import { serviceFurniture } from './service-venue-layout.js';
+import { storefrontFor } from './storefronts.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -65,6 +69,7 @@ export const PROP_KINDS = Object.freeze([
   'steam-table',
   'pie-counter',
   'dining-set',
+  'armory-feature-wall', 'armory-wall-display', 'armory-showcase', 'armory-stock-shelf',
 ]);
 
 /** Kinds that can never be entered. */
@@ -231,6 +236,7 @@ const FURNITURE = {
 };
 
 const VENUE_ROOMS = new Map([
+  ...Object.values(SERVICE_VENUES).map(site => [site.type, [site.room]]),
   ['bowling alley', ['lanes']], ['cinema', ['auditorium']], ['museum', ['invention gallery', 'Main Street exhibit']],
   ['welcome center', ['visitor exhibit', 'community hall']],
   ['buffet restaurant', ['buffet counters', 'buffet dining']],
@@ -504,9 +510,10 @@ function plan(kind, A, B, rng) {
       return [single(kind)];
     case 'apartments':
       return [single('flat')]; // replaced by the corridor band in layoutFor when it fits
+    case RIDGE_RAIL_ARMORY:
     case 'commercial':
     case 'industrial': {
-      const floor = kind === 'commercial' ? 'shop floor' : 'open floor';
+      const floor = kind === 'industrial' ? 'open floor' : 'shop floor';
       if (B < min + 3) return [single(floor)];
       const back = clamp(B * 0.3, min, 6);
       return [single(floor, B - back), single('back room', back)];
@@ -667,6 +674,7 @@ function furnish(rooms, doors, parking, rng, program, profile) {
     if (free(prop)) props.push(prop);
   };
   for (const room of rooms) {
+    if (program === RIDGE_RAIL_ARMORY) { armoryFixtures(room, inRoom); continue; }
     if (fastLane) {
       if (room.name === 'arcade') {
         inRoom(room, P.airHockey, room.w * .18, -.1);
@@ -1073,7 +1081,9 @@ export function layoutFor(building, seed, floor = 0) {
   const B = k & 1 ? W : D;
   const doorX = clamp(k < 2 ? along : -along, -A / 2, A / 2);
   const venue = VENUE_ROOMS.has(building.venue) ? building.venue : null;
+  const service = serviceVenue(building.serviceVenue);
   let program = venue ?? kind;
+  if (A >= 12 && B >= 8 && storefrontFor(building)?.kind === 'armory') program = RIDGE_RAIL_ARMORY;
   if (building.id === CHILLICOTHE_CLUBHOUSE_ID && kind === 'clubhouse' && A >= 18 && B >= 16) program = CHILLICOTHE_CLUBHOUSE;
   if (building.id === 254834908 && kind === 'clubhouse' && A >= 17 && B >= 13) program = GREEN_HILLS_CLUBHOUSE;
   if (ymca && A >= 34 && B >= 28) program = 'ymca';
@@ -1083,15 +1093,17 @@ export function layoutFor(building, seed, floor = 0) {
   const parking = kind === 'garage' || kind === 'shed' ? parkingFor(A, B, c.exitX) : null;
   const fastLane = isFastLane(building) && A >= 40 && B >= 31.5;
   const roomProfile = program === PARK_CENTER_GYM ? PARK_CENTER : program;
-  const photoProgram = [GRAND_RIVER_GALLERIES, 'ymca', CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE, PARK_CENTER].includes(roomProfile);
+  const photoProgram = [GRAND_RIVER_GALLERIES, 'ymca', CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE, PARK_CENTER, RIDGE_RAIL_ARMORY].includes(roomProfile);
   const profile = fastLane ? FAST_LANE : photoProgram ? roomProfile : undefined;
-  const props = furnish(c.rooms, c.doors, parking, rng, program, profile);
+  const props = service ? serviceFurniture(service, c.rooms[0], c.exitX)
+    : furnish(c.rooms, c.doors, parking, rng, program, profile);
   const quarter = (k * Math.PI) / 2;
   const [ex, ez] = rotatePoint(k, c.exitX, -B / 2 + INTERIOR.entryInset);
   const layout = {
     id: building.id ?? null,
     kind,
     venue,
+    ...(service ? { serviceVenue: building.serviceVenue } : {}),
     ...(profile ? { profile } : {}),
     houseForm: kind === 'house' ? building.style?.form ?? null : null,
     size: [W, D],
@@ -1103,7 +1115,7 @@ export function layoutFor(building, seed, floor = 0) {
       return { x, z, heading: wrap((d.h ? Math.PI : Math.PI / 2) + quarter), width: INTERIOR.door, exit: d.exit };
     }),
     props: props.map((p) => ({ ...rotateRect(k, p), rot: wrap(p.rot + quarter) })),
-    noWeapons: ['museum', 'library', YOUTH_LIBRARY, 'art gallery', 'welcome center'].includes(venue) || museum || kind === 'clubhouse',
+    noWeapons: !!service || ['museum', 'library', YOUTH_LIBRARY, 'art gallery', 'welcome center'].includes(venue) || museum || kind === 'clubhouse',
     entry: [ex, ez, wrap(Math.PI + quarter)],
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },

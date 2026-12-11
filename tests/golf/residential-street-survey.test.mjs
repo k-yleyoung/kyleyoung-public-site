@@ -100,13 +100,15 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.ok(turns.includes(coordinate(junction)));
   assert.ok(turns.includes(coordinate(transition)));
 
-  const { group } = buildRoads(world, {});
-  const { position, aStyle } = group.getObjectByName('roads').geometry.attributes;
+  const { group, dispose } = buildRoads(world, {});
   const renderedAt = ([x, z]) => {
     const surfaces = new Set();
-    for (let i = 0; i < position.count; i++) {
-      if (Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 0.001) {
-        surfaces.add(`${aStyle.getX(i)},${aStyle.getZ(i)}`);
+    for (const chunk of group.children) {
+      const { position, aStyle } = chunk.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        if (Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 0.001) {
+          surfaces.add(`${aStyle.getX(i)},${aStyle.getZ(i)}`);
+        }
       }
     }
     return surfaces;
@@ -115,6 +117,7 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
+  dispose();
 });
 
 test('widened streets retain their junctions and classify the extra pavement as drivable road', () => {

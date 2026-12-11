@@ -298,7 +298,13 @@ test('protected facilities stay closed and safe-zone buffers allow only resident
   assert.equal(canEnter(world, adjacent), true);
   assert.equal(canEnter(world, { ...adjacent, kind: 'commercial' }), false);
   assert.equal(canEnter(world, house({ poly: box(65, 65, 8, 6), kind: 'apartments' })), true);
-  assert.equal(fightBlock({ mode: 'foot', x: 50.6, z: 65 }, world)?.reason, 'zone');
+  const standing = { mode: 'foot', x: 50.6, z: 65 };
+  const block = fightBlock(standing, world);
+  assert.equal(block?.reason, 'zone');
+  assert.equal(block?.allowDisplay, true);
+  assert.equal(fightBlock({ ...standing, protected: true }, world)?.reason, 'golf');
+  assert.equal(fightBlock({ ...standing, mode: 'golf' }, world)?.allowDisplay, undefined);
+  assert.equal(fightBlock({ ...standing, mode: 'vehicle' }, world)?.allowDisplay, undefined);
   assert.equal(fightBlock({ mode: 'interior', x: 50.6, z: 65 }, world)?.reason, 'interior');
   assert.equal(canEnter(world, house({ poly: box(0, 0, 3, 3.5), kind: 'shed' })), false, 'tiny');
   assert.equal(canEnter(world, house({ poly: box(0, 0, 4, 3.2), kind: 'shed' })), true);

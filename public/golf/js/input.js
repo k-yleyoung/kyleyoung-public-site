@@ -64,7 +64,7 @@ export class Input {
     };
 
     addEventListener('keydown', (e) => {
-      if (this.enabled === false || e.defaultPrevented) return;
+      if (this.enabled === false || this.controlsBlocked?.() || e.defaultPrevented) return;
       const control = e.target instanceof Element && e.target.closest('button, input, select, textarea, summary, a[href], [contenteditable="true"]');
       if (control && e.code !== 'Escape') return;
       if (e.code === 'Tab' && (!this.scorecardAvailable?.() || e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;

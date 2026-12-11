@@ -36,6 +36,12 @@ function validState(c) {
     && typeof c.holed === 'boolean' && typeof c.pickedUp === 'boolean';
 }
 
+export function cleanGolferRow(row, index, holes) {
+  if (row?.i !== index || !validCard(row.card, holes) || !validState(row.current)) return null;
+  const { strokes, lie, holed, pickedUp } = row.current;
+  return { card: row.card.slice(), current: { strokes, lie: lie.slice(), holed, pickedUp } };
+}
+
 /**
  * Bring a local round in line with a snapshot from the room. Anything malformed in the snapshot
  * is skipped, because any player can write it.

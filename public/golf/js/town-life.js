@@ -29,6 +29,7 @@ import {
   VENUES,
 } from './town-progress.js';
 import { floorBays, stationRoom, townStations, venueKey } from './town-stations.js';
+import { openServiceCounter } from './service-venue-menu.js';
 
 const btn = (text, onclick, disabled = false, primary = false) =>
   h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), text, disabled, onclick });
@@ -169,6 +170,9 @@ export class TownLife {
     }
   }
   async update(action, available) {
+    if (this.r.streetJobs?.active && (action.type === 'job-start' || action.type === 'new-edition')) {
+      return { status: 'unavailable', delta: 0 };
+    }
     const result = await this.wallet.updateTown(action, available);
     this.hud.setCash(this.wallet.cash);
     this.r.mapClock = 0;
@@ -317,6 +321,10 @@ export class TownLife {
   }
   use(target) {
     const key = target.id;
+    if (key === 'service-counter') {
+      openServiceCounter(this, target);
+      return;
+    }
     if (key.startsWith('job:')) {
       void this.advance();
       return;
@@ -456,7 +464,7 @@ export class TownLife {
     this.rememberDamage();
     const task = this.task,
       r = this.r;
-    if (!task || this.advancing || r.hud.overlayOpen) return;
+    if (!task || this.advancing || r.hud.overlayOpen || r.streetJobs?.active) return;
     if (task[1] === 'laps') {
       if (this.lapRun !== this.state.active.run) {
         this.laps.reset();
@@ -520,7 +528,7 @@ export class TownLife {
     this.panel = h(
       'section',
       { class: 'town-panel', role: 'dialog', 'aria-label': title },
-      h('p', { class: 'eyebrow', text: sub ?? 'Chillicothe' }),
+      sub === false ? null : h('p', { class: 'eyebrow', text: sub ?? 'Chillicothe' }),
       h('h1', { class: 'title small', text: title }),
       ...content
     );
@@ -581,7 +589,7 @@ export class TownLife {
                   this.hud.toast(job.name + ' started', 'good');
                 } else if (this.panel?.isConnected) this.guide();
               },
-              (!here && !!active) || !!this.r.teeFavor?.active
+              (!here && !!active) || !!this.r.teeFavor?.active || !!this.r.streetJobs?.active
             )
           )
         );
@@ -601,6 +609,7 @@ export class TownLife {
             ['foot', 'interior'].includes(this.r.player.mode) &&
             !this.state.active &&
             !this.r.teeFavor?.active &&
+            !this.r.streetJobs?.active &&
             !this.r.heatState?.level;
         content.push(
           h(
@@ -617,7 +626,7 @@ export class TownLife {
                   this.close();
                   this.hud.toast('Marked · ' + v.name);
                 },
-                !!this.state.active || !!this.r.teeFavor?.active
+                !!this.state.active || !!this.r.teeFavor?.active || !!this.r.streetJobs?.active
               ),
               btn('Visit', () => this.visit(d), !canVisit),
               ...(id === 'museum' ? [btn('View exhibits', () => this.exhibits())] : [])
@@ -720,6 +729,7 @@ export class TownLife {
       !['foot', 'interior'].includes(r.player.mode) ||
       this.state.active ||
       r.teeFavor?.active ||
+      r.streetJobs?.active ||
       r.heatState?.level
     )
       return;

@@ -19,6 +19,8 @@ const SUBSTEP = 1 / 240;
 const MAX_CALL_DT = 0.25;
 /** Cup radius (108 mm diameter). */
 export const CUP_RADIUS = 0.054;
+const CUP_RADIUS_SQ = CUP_RADIUS * CUP_RADIUS;
+const CENTER_DROP_SPEED = 1.63; // Holmes (1991), m/s on a center line
 /** Safety net: a ball still moving after this many simulated seconds is stopped where it is. */
 const MAX_BALL_TIME = 90;
 
@@ -499,7 +501,8 @@ export class BallSim {
     if (speed <= decel) {
       if (pull <= Math.max(phys.hold, phys.roll[0])) {
         v[0] = 0; v[1] = 0; v[2] = 0;
-        this._stop();
+        if (this.hole) this._cup(prev);
+        if (this.state !== 'rest') this._stop();
         return;
       }
       v[0] = 0; v[1] = 0; v[2] = 0;
@@ -515,6 +518,7 @@ export class BallSim {
       p[1] = ballistic;
       v[1] -= G * h;
       this.state = 'flight';
+      this._overCup = false;
     } else {
       p[1] = ground + R;
     }
@@ -525,39 +529,43 @@ export class BallSim {
     if (w.surfaceAt(p[0], p[2]) === SURFACE.WATER) return this._intoWater(speed);
     this._trees(prev);
     if (this._buildings(prev)) return;
-    if (this.hole) this._cup();
+    if (this.hole && this.state === 'roll') this._cup(prev);
   }
 
-  /** Hole capture for a rolling ball. */
-  _cup() {
+  /** Sweep the rolled segment against the opening, including a contact between two outside positions. */
+  _cup(prev) {
     const p = this.pos;
     const v = this.vel;
-    const cx = this.hole[0];
-    const cz = this.hole[1];
-    const d = Math.hypot(p[0] - cx, p[2] - cz);
-    if (d >= CUP_RADIUS) {
-      this._overCup = false;
-      return;
+    const x = p[0] - this.hole[0];
+    const z = p[2] - this.hole[1];
+    const inside = x * x + z * z < CUP_RADIUS_SQ;
+    const wasInside = this._overCup;
+    this._overCup = inside;
+    if (!inside) {
+      if (wasInside) return;
+      const dx = p[0] - prev[0];
+      const dz = p[2] - prev[2];
+      if (Math.abs(x) >= CUP_RADIUS + Math.abs(dx) || Math.abs(z) >= CUP_RADIUS + Math.abs(dz)) return;
+      const travelSq = dx * dx + dz * dz;
+      if (travelSq === 0) return;
+      const t = Math.max(0, Math.min(1, (x * dx + z * dz) / travelSq));
+      if ((x - t * dx) ** 2 + (z - t * dz) ** 2 >= CUP_RADIUS_SQ) return;
     }
-    if (this._overCup) return;
-    this._overCup = true;
     const speed = Math.hypot(v[0], v[2]);
-    if (speed < 1e-6) return this._holed(0);
-    // Miss distance: how far the ball's line passes from the centre of the cup.
-    const ux = v[0] / speed;
-    const uz = v[2] / speed;
-    const offset = Math.abs(ux * (cz - p[2]) - uz * (cx - p[0]));
-    // Dead centre drops up to ~1.63 m/s (Holmes 1991); off-centre needs less pace, a dying ball always drops.
-    const limit = Math.max(0.35, 1.63 * Math.sqrt(Math.max(0, 1 - (offset / CUP_RADIUS) ** 2)));
-    if (speed <= limit) return this._holed(speed);
-    // Lip out: turned away from the cup and slowed.
-    const side = Math.sign(ux * (p[2] - cz) - uz * (p[0] - cx)) || 1;
-    const ang = side * 0.45 * (offset / CUP_RADIUS);
+    if (inside && speed < 1e-6) return this._holed(0);
+    if (wasInside || speed < 1e-6) return;
+    // The chord through the opening gives the time the ball has to fall. A grazing touch
+    // has little time to drop and little contact with the lip to change its course.
+    const miss = (v[0] * z - v[2] * x) / (speed * CUP_RADIUS);
+    const chord = Math.sqrt(Math.max(0, 1 - miss * miss));
+    if (speed <= CENTER_DROP_SPEED * chord) return this._holed(speed);
+    const ang = 0.45 * miss * chord;
     const c = Math.cos(ang);
     const s = Math.sin(ang);
     const vx = v[0] * c - v[2] * s;
     const vz = v[0] * s + v[2] * c;
-    v[0] = vx * 0.85; v[2] = vz * 0.85; v[1] *= 0.85;
+    const keep = 1 - 0.15 * chord;
+    v[0] = vx * keep; v[2] = vz * keep; v[1] *= keep;
   }
 
   // ----- endings ------------------------------------------------------------------------------

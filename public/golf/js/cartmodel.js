@@ -8,10 +8,10 @@ import { nearEntranceRail } from './green-hills-frontage.js';
 /** Cart dimensions (metres, radians) and speed limits (m/s). */
 export const CART = Object.freeze({
   length: 2.4, width: 1.2, wheelbase: 1.7, maxSteer: 0.58,
-  topSpeed: 12, fairwaySpeed: 10, roughSpeed: 7, maxSpeed: 13.4, reverseSpeed: 3.2,
-  accel: 4.2, roughAccel: 2.6, brake: 8.6, reverseAccel: 2.1, taper: 1,
-  engineBrake: 1.4, roughDrag: 0.9, overSpeed: 3.8, slopePull: 0.3,
-  steerLat: 5.3, steerRate: 1.8, steerReturn: 2.6,
+  topSpeed: 14.4, fairwaySpeed: 11.4, roughSpeed: 7.8, maxSpeed: 15.6, reverseSpeed: 3.2,
+  accel: 5, roughAccel: 3.1, brake: 9.4, reverseAccel: 2.1, taper: 1,
+  engineBrake: 1.55, roughDrag: 0.9, overSpeed: 4.4, slopePull: 0.3,
+  steerLat: 5.3, steerRate: 2, steerReturn: 2.8,
 });
 
 const G = 9.81;
@@ -152,6 +152,13 @@ function poseScore(world, x, z, heading) {
   return n;
 }
 
+/** Check the footprint along the first few metres a parked cart would drive. */
+export function cartCanPullForward(world, x, z, heading) {
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
+  for (const d of [0, 2, 4]) if (poseScore(world, x + fx * d, z + fz * d, heading)) return false;
+  return true;
+}
+
 // ---------- driving ----------
 
 /** Largest front-wheel angle at a speed, so cornering stays gentle. */
@@ -166,23 +173,24 @@ function topSpeedOn(code) {
   return code === SURFACE.ROUGH ? CART.roughSpeed : CART.roughSpeed * 0.6;
 }
 
-/** The same motor, brake and surface governor power the town cart and the round cart. */
-export function cartSpeedStep(speed, input, code, grade, h, speedShare = 1) {
+/** Both carts share the motor and surface governor. Town driving can supply tire grip factors for wet surfaces. */
+export function cartSpeedStep(speed, input, code, grade, h, speedShare = 1, driveGrip = 1, brakeGrip = 1) {
   const throttle = clamp(Number(input.throttle) || 0, -1, 1);
   const rough = !FAST[code];
   const top = topSpeedOn(code) * speedShare;
   const pull = -G * CART.slopePull * (grade / Math.sqrt(1 + grade * grade));
   let v = speed;
+  const brake = CART.brake * brakeGrip;
   if (input.brake) {
-    v = v > 0 ? Math.max(0, v - CART.brake * h) : Math.min(0, v + CART.brake * h);
+    v = v > 0 ? Math.max(0, v - brake * h) : Math.min(0, v + brake * h);
   } else if (throttle > 0.01) {
     if (v < -0.05) {
-      const decel = CART.engineBrake + (CART.brake - CART.engineBrake) * throttle;
+      const decel = CART.engineBrake + (brake - CART.engineBrake) * throttle;
       v = Math.min(0, v + decel * h);
     } else {
       const cap = clamp(top * (1 - 2 * grade), 0.35 * top, CART.maxSpeed) * throttle;
       if (v < cap) {
-        const a = (rough ? CART.roughAccel : CART.accel) * throttle * Math.min(1, (cap - v) / CART.taper) + Math.min(0, pull);
+        const a = (rough ? CART.roughAccel : CART.accel) * driveGrip * throttle * Math.min(1, (cap - v) / CART.taper) + Math.min(0, pull);
         v = Math.min(cap, v + a * h);
       } else {
         v = Math.max(cap, v - CART.overSpeed * h);
@@ -190,11 +198,11 @@ export function cartSpeedStep(speed, input, code, grade, h, speedShare = 1) {
     }
   } else if (throttle < -0.01) {
     if (v > 0.05) {
-      const decel = CART.engineBrake + (CART.brake * 0.8 - CART.engineBrake) * -throttle;
+      const decel = CART.engineBrake + (brake * 0.8 - CART.engineBrake) * -throttle;
       v = Math.max(0, v - decel * h);
     } else {
       const cap = -CART.reverseSpeed * -throttle;
-      if (v > cap) v = Math.max(cap, v - CART.reverseAccel * -throttle * Math.min(1, (v - cap) / CART.taper) * h);
+      if (v > cap) v = Math.max(cap, v - CART.reverseAccel * driveGrip * -throttle * Math.min(1, (v - cap) / CART.taper) * h);
       else v = Math.min(cap, v + CART.overSpeed * h);
     }
   } else {

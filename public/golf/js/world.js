@@ -117,6 +117,8 @@ export class World {
       ...(course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
         .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
       ...(course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
+      ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)
+        .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
       ...(course.buildings ?? []).flatMap(building => buildingPavements(building).flatMap(([, spec, minWidth]) => {
         const stations = pavementStations(spec, minWidth);
         if (!stations.length) return [];
@@ -245,8 +247,8 @@ export class World {
       return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
     });
     for (const i of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
-      const { poly, surface } = surfaces[i];
-      if (pointInPolygon(x, z, poly)) return surface;
+      const { poly, holes, surface } = surfaces[i];
+      if (pointInPolygon(x, z, poly) && !holes?.some(ring => pointInPolygon(x, z, ring))) return surface;
     }
     return base;
   }
@@ -334,7 +336,16 @@ export class World {
 
   /** The protected place (school, hospital, church, playground) a point is in, or null. */
   safeZoneAt(x, z) {
-    for (const zone of this.course.zones ?? []) if (pointInPolygon(x, z, zone.poly)) return zone;
+    const zones = this.course.zones;
+    if (!zones?.length) return null;
+    const { map, cell } = this._index('safeZone', 64, zones.length, i => {
+      const xs = zones[i].poly.map(([px]) => px);
+      const zs = zones[i].poly.map(([, pz]) => pz);
+      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    });
+    for (const i of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+      if (pointInPolygon(x, z, zones[i].poly)) return zones[i];
+    }
     return null;
   }
 

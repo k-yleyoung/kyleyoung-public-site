@@ -4,6 +4,8 @@ import { TAPE_STATIONS } from './town-tape.js';
 import { PARK_SHOPS } from './park-center.js';
 import { GAME_NAMES } from './town-games.js';
 import { CABINET_GAMES, INTERIOR } from './interiors.js';
+import { serviceVenue } from './service-venues.js';
+import { SERVICE_COUNTER } from './service-venue-layout.js';
 
 const counters = {
   dealer: ['showroom', 'sales-desk'],
@@ -64,6 +66,15 @@ export function townStations(building, layout, env) {
     const room = layout.rooms.find(r => r.name === roomName);
     const prop = room && layout.props.find(p => p.kind === fixture && inside(p,room));
     if (prop) add(room, prop, id, label);
+  }
+  const service = serviceVenue(building.serviceVenue);
+  if (service) {
+    const room = layout.rooms.find(r => r.name === service.room);
+    for (const prop of layout.props) {
+      if (prop.kind === SERVICE_COUNTER)
+        add(room, prop, 'service-counter', service.food ? 'Order at the counter' : 'Visit the reception desk');
+      else if (prop.kind === 'order screen') add(room, prop, 'service-counter', 'Use the order screen');
+    }
   }
   const desks = {
     careers: [['career resource room', 'search-terminal', 'terminal', 'Browse town jobs']],

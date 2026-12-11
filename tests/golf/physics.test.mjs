@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BallSim, BALL, simulateShot } from '../../public/golf/js/physics.js';
+import { BallSim, BALL, CUP_RADIUS, simulateShot, flatWorld as planeWorld } from '../../public/golf/js/physics.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { makeWorld } from './helpers.mjs';
 import { flatWorld, shot, seededRng, flatDist } from './physics-helpers.mjs';
@@ -225,6 +225,68 @@ test('the same putt at 4 m/s lips out or runs over', () => {
 
 test('a slow putt missing the centre by 0.08 m stays out', () => {
   assert.notEqual(putt(0.08, 1.4).result, 'holed');
+});
+
+/** Roll a measured line through the vicinity of the cup at different display frame intervals. */
+function rollPastLip({ x, z, speed }, dt) {
+  const sim = new BallSim(flatWorld(SURFACE.GREEN), noWind);
+  sim.setHole([0, 0]);
+  sim.launch({ pos: start(x, z), vel: [0, 0, -speed] });
+  let turn = 0;
+  for (let elapsed = 0; elapsed < 10 && sim.state !== 'rest'; elapsed += dt) {
+    sim.step(dt);
+    if (sim.vel[0]) turn = Math.atan2(sim.vel[0], -sim.vel[2]);
+  }
+  return { result: sim.result, pos: sim.pos, turn };
+}
+
+test('a glancing lip-out is gentle and stays on the same line across frame intervals', () => {
+  const line = { x: 0.0537, z: 0.2535, speed: 3 };
+  const reference = rollPastLip(line, 1 / 60);
+  assert.equal(reference.result, 'ok');
+  assert.ok(reference.turn > 0.02 && reference.turn < 0.07, `lip turn ${reference.turn} rad`);
+  for (const dt of [1 / 30, 1 / 144, 0.035]) {
+    const after = rollPastLip(line, dt);
+    assert.equal(after.result, 'ok');
+    assert.ok(Math.abs(after.turn - reference.turn) < 1e-6);
+    assert.ok(Math.hypot(after.pos[0] - reference.pos[0], after.pos[2] - reference.pos[2]) < 0.005);
+  }
+  const mirrored = rollPastLip({ ...line, x: -line.x }, 1 / 144);
+  assert.ok(Math.abs(mirrored.turn + reference.turn) < 1e-6);
+  assert.equal(rollPastLip({ ...line, x: CUP_RADIUS }, 1 / 144).turn, 0);
+});
+
+test('a nearly tangent slow putt stays out while a wider line still drops at a dying pace', () => {
+  for (const dt of [1 / 60, 1 / 144]) {
+    const graze = rollPastLip({ x: 0.053999, z: 0.0262, speed: 0.32 }, dt);
+    assert.equal(graze.result, 'ok');
+    assert.ok(graze.turn > 0 && graze.turn < 0.01);
+    assert.equal(rollPastLip({ x: 0.03, z: 0.12, speed: 0.65 }, dt).result, 'holed');
+  }
+});
+
+test('a rolling ball that goes airborne off a crest can clear the cup without a lip deflection', () => {
+  const world = { ...planeWorld(SURFACE.GREEN), heightAt: (_x, z) => z > 0.025 ? GROUND + 0.04 : GROUND };
+  const sim = new BallSim(world, noWind);
+  sim.setHole([0, 0]);
+  sim.launch({ pos: [0.05, GROUND + 0.04 + BALL.radius, 0.03], vel: [0, 0, -3] });
+  sim.step(1 / 240);
+  assert.equal(sim.state, 'flight');
+  assert.ok(Math.hypot(sim.pos[0], sim.pos[2]) < CUP_RADIUS);
+  assert.ok(sim.pos[1] > GROUND + BALL.radius + 0.03);
+  assert.equal(sim.vel[0], 0);
+  assert.ok(sim.vel[2] < -2.99);
+  assert.deepEqual(sim.events, []);
+});
+
+test('a ball that comes to rest over the opening drops and records one cup event', () => {
+  const sim = new BallSim(flatWorld(SURFACE.GREEN), noWind);
+  sim.setHole([0, 0]);
+  sim.launch({ pos: start(0.03, 0), vel: [0, 0, 0] });
+  sim.step(1 / 60);
+  sim.step(1 / 60);
+  assert.equal(sim.result, 'holed');
+  assert.deepEqual(sim.events.map(e => e.type), ['cup']);
 });
 
 test('events report bounces with a position and speed', () => {

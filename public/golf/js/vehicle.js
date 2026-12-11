@@ -23,9 +23,14 @@ const DAMAGE_K = 0.3; // health lost per (m/s)^2 of closing speed above the thre
 const DAMAGE_FROM = 2;
 const BODY_HIT = 3;
 const DEEP_WATER_DEPTH = 0.5;
-const HANDBRAKE_GRIP = 0.3;
-const HANDBRAKE_YAW = 1.6;
+const HANDBRAKE_GRIP_LOSS = 0.7;
+const HANDBRAKE_YAW_GAIN = 0.6;
+const HANDBRAKE_LOCK_RATE = 9;
+const HANDBRAKE_RELEASE_RATE = 3.6;
+const HANDBRAKE_SLIDE_START = 4.5;
+const HANDBRAKE_SLIDE_FULL = 11;
 const HANDBRAKE_DECEL = 4;
+const CART_WET_RESPONSE = 0.55;
 const SCRUB = 0.5; // m/s2 of forward speed lost while sliding
 const WRECK_DRAG = 3;
 const STALL_DRAG = 8;
@@ -97,6 +102,27 @@ export const VEHICLES = Object.freeze({
   }),
 });
 
+export const PARKED_TRIMS = Object.freeze({
+  'park:8': Object.freeze({
+    kind: 'suv', colour: 0x8d7d55, name: 'Ironwood Trail',
+    handling: spec({ ...VEHICLES.suv, topSpeed: 34, accel: 4.1, brake: 8.6, grip: 8.8, offroad: 1.65, trailTires: true }),
+  }),
+  'park:11': Object.freeze({
+    kind: 'roadster', colour: 0x195943, name: 'Wren Clubsport',
+    handling: spec({ ...VEHICLES.roadster, topSpeed: 47, accel: 7.0, brake: 11.2, grip: 12.6, steerRate: 3.05 }),
+  }),
+  'park:18': Object.freeze({
+    kind: 'rally', colour: 0x273e79, name: 'Nightjar Sprint',
+    handling: spec({ ...VEHICLES.rally, topSpeed: 45, accel: 6.35, brake: 10.8, grip: 12.1, steerLat: 12.9, steerRate: 3.15, offroad: 0.94 }),
+  }),
+});
+
+/** Factory trims follow the vehicle ID through multiplayer and resprays. */
+export function vehicleTrim(kind, id) {
+  const trim = PARKED_TRIMS[id];
+  return trim?.kind === kind ? trim : null;
+}
+
 const DRIVABLE = new Set(Object.keys(VEHICLES).filter((kind) => kind !== 'heli'));
 const PARKED_KINDS = ['car', 'suv', 'pickup'];
 
@@ -106,17 +132,32 @@ export function parkedVehicleKind(kind) {
   return DRIVABLE.has(kind) ? kind : null;
 }
 
-// Surface effects for road vehicles: [top speed share, lateral grip share, acceleration share, extra drag m/s2].
+// Shares are relative to dry pavement and drag is in m/s². Store the full wet losses in
+// the same units, so each tire on a mixed surface contributes its own change in grip.
+const tractionProfile = (speed, grip, acceleration, drag, braking, wetLoss) => ({
+  speed, grip, acceleration, drag, braking,
+  wetGripLoss: grip * wetLoss.lateral, wetDriveLoss: acceleration * wetLoss.drive, wetBrakeLoss: braking * wetLoss.brake,
+});
+const PAVEMENT = tractionProfile(1, 1, 1, 0, 1, { lateral: 0.25, drive: 0.12, brake: 0.27 });
+const TUNED_PAVEMENT = {
+  ...PAVEMENT,
+  grip: PAVEMENT.grip * PERFORMANCE_PARTS.tires.factor,
+  wetGripLoss: PAVEMENT.wetGripLoss * PERFORMANCE_PARTS.tires.factor,
+};
+const GRASS = tractionProfile(0.45, 0.65, 0.7, 1, 0.67, { lateral: 0.42, drive: 0.32, brake: 0.40 });
+const TRAIL_GRASS = tractionProfile(GRASS.speed, 0.76, 0.77, GRASS.drag, 0.71, { lateral: 0.37, drive: 0.29, brake: 0.40 });
 const SURF = [];
 const setSurf = (codes, row) => { for (const c of codes) SURF[c] = row; };
-setSurf([SURFACE.ROAD, SURFACE.PATH], [1, 1, 1, 0]);
-setSurf([SURFACE.FAIRWAY, SURFACE.FRINGE, SURFACE.TEE, SURFACE.GREEN], [0.6, 0.75, 0.8, 0.5]);
-setSurf([SURFACE.ROUGH, SURFACE.OB, SURFACE.BUILDING, SURFACE.WATER], [0.45, 0.65, 0.7, 1]);
-setSurf([SURFACE.SAND], [0.25, 0.5, 0.5, 2.5]);
-const surfRow = (code) => SURF[code] ?? SURF[SURFACE.ROUGH];
-
+setSurf([SURFACE.ROAD, SURFACE.PATH], PAVEMENT);
+setSurf([SURFACE.FAIRWAY, SURFACE.FRINGE, SURFACE.TEE, SURFACE.GREEN],
+  tractionProfile(0.6, 0.75, 0.8, 0.5, 0.8, { lateral: 0.33, drive: 0.24, brake: 0.34 }));
+setSurf([SURFACE.SAND], tractionProfile(0.25, 0.5, 0.5, 2.5, 0.53, { lateral: 0.085, drive: 0.085, brake: 0.08 }));
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const trunkRadius = (h) => 0.07 + 0.016 * h;
 const dimsOf = (o) => {
@@ -135,12 +176,12 @@ const massOf = (o) => o.mass ?? VEHICLES[o.kind]?.mass ?? 1500;
  *   steer:number, pitch:number, roll:number, health:number, colour:number, driver:*, wrecked:boolean}}
  *   speed is the signed forward speed, lat the sideways speed (+ right) while sliding, slip the angle between the
  *   heading and the direction of travel (+ when sliding to the right), steer the front-wheel angle (+ right), pitch
- *   positive nose up, roll positive when the left side is higher.
+ *   positive nose up, roll positive when the left side is higher. `rearLock` tracks transient handbrake grip.
  */
 export function newVehicle(kind, [x, z], heading = 0, { id = null, colour = 0xb0b4b8 } = {}) {
   if (!DRIVABLE.has(kind)) throw new Error(`Unknown vehicle kind ${kind}`);
   return {
-    id, kind, x, y: 0, z, heading, speed: 0, lat: 0, slip: 0, steer: 0, pitch: 0, roll: 0,
+    id, kind, x, y: 0, z, heading, speed: 0, lat: 0, slip: 0, steer: 0, pitch: 0, roll: 0, rearLock: 0,
     health: VEHICLES[kind].health, colour, driver: null, wrecked: false,
   };
 }
@@ -243,6 +284,7 @@ export function overlaps(a, b) {
 // ---------- world lookups ----------
 
 const cache = new WeakMap();
+const NO_BUILDINGS = Object.freeze([]);
 
 /** Per-world buckets of building outlines, and the largest trunk and crown. */
 function worldIndex(world) {
@@ -251,17 +293,17 @@ function worldIndex(world) {
   const list = collisionBuildings(world.course?.buildings ?? []);
   const cell = 24;
   const map = new Map();
-  list.forEach((b, n) => {
+  for (const b of list) {
     const xs = b.poly.map((p) => p[0]);
     const zs = b.poly.map((p) => p[1]);
     for (let i = Math.floor(Math.min(...xs) / cell); i <= Math.floor(Math.max(...xs) / cell); i++) {
       for (let j = Math.floor(Math.min(...zs) / cell); j <= Math.floor(Math.max(...zs) / cell); j++) {
         const k = `${i},${j}`;
         if (!map.has(k)) map.set(k, []);
-        map.get(k).push(n);
+        map.get(k).push(b);
       }
     }
-  });
+  }
   const t = world.trees ?? new Float32Array(0);
   let maxTrunk = 0;
   let maxCrown = 0;
@@ -269,20 +311,23 @@ function worldIndex(world) {
     maxTrunk = Math.max(maxTrunk, trunkRadius(t[k + 2]));
     maxCrown = Math.max(maxCrown, t[k + 3]);
   }
-  idx = { list, map, cell, maxTrunk, maxCrown };
+  idx = { map, cell, maxTrunk, maxCrown };
   cache.set(world, idx);
   return idx;
 }
 
 function buildingsNear(world, x0, z0, x1, z1) {
-  const { list, map, cell } = worldIndex(world);
+  const { map, cell } = worldIndex(world);
+  const i0 = Math.floor(x0 / cell), i1 = Math.floor(x1 / cell);
+  const j0 = Math.floor(z0 / cell), j1 = Math.floor(z1 / cell);
+  if (i0 === i1 && j0 === j1) return map.get(`${i0},${j0}`) ?? NO_BUILDINGS;
   const out = new Set();
-  for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
-    for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) {
-      for (const n of map.get(`${i},${j}`) ?? []) out.add(n);
+  for (let i = i0; i <= i1; i++) {
+    for (let j = j0; j <= j1; j++) {
+      for (const building of map.get(`${i},${j}`) ?? NO_BUILDINGS) out.add(building);
     }
   }
-  return [...out].map((n) => [n, list[n]]);
+  return out;
 }
 
 const buildingId = (world, b) => b?.id ?? (b ? world.course.buildings.indexOf(b) : null);
@@ -337,10 +382,11 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     hit = test(-b.hl, c) ?? test(b.hl, c);
   }
   if (!hit) {
-    const cs = corners(b);
-    const xs = cs.map((p) => p[0]);
-    const zs = cs.map((p) => p[1]);
-    for (const [, bd] of buildingsNear(world, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs))) {
+    const extentX = Math.abs(b.fx) * b.hl + Math.abs(b.rx) * b.hw;
+    const extentZ = Math.abs(b.fz) * b.hl + Math.abs(b.rz) * b.hw;
+    let cs;
+    for (const bd of buildingsNear(world, x - extentX, z - extentZ, x + extentX, z + extentZ)) {
+      cs ??= corners(b);
       const p = boxPolygon(b, bd.poly, cs);
       if (p) { hit = { px: p[0], pz: p[1], id: buildingId(world, bd) }; break; }
     }
@@ -379,9 +425,59 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
 
 // ---------- driving ----------
 
-function steerLimit(s, speed) {
+function steerLimit(s, speed, authority) {
   const v2 = speed * speed;
-  return v2 < 1e-6 ? s.maxSteer : Math.min(s.maxSteer, Math.atan((s.steerLat * s.wheelbase) / v2));
+  return v2 < 1e-6 ? s.maxSteer : Math.min(s.maxSteer, Math.atan((s.steerLat * s.wheelbase * authority) / v2));
+}
+
+/** Rear grip changes over a few ticks, and the handbrake holds normally below cornering speed. */
+function handbrakeSlide(v, spec, held, dt) {
+  if (spec.cart || v.wrecked) {
+    if (v.rearLock) v.rearLock = 0;
+    return 0;
+  }
+  const lock = v.rearLock ?? 0;
+  if (!lock && !held) return 0;
+  const target = held ? 1 : 0;
+  const change = (held ? HANDBRAKE_LOCK_RATE : HANDBRAKE_RELEASE_RATE) * dt;
+  v.rearLock = lock + clamp(target - lock, -change, change);
+  return v.rearLock * smoothstep(HANDBRAKE_SLIDE_START, HANDBRAKE_SLIDE_FULL, Math.abs(v.speed));
+}
+
+const halfTrack = (s) => Math.max(0.4, s.width / 2 - 0.15);
+const drivingSurface = (world, x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
+
+function tireSurface(world, x, z, tuned, trail) {
+  const surface = SURF[drivingSurface(world, x, z)] ?? GRASS;
+  if (trail && surface === GRASS) return TRAIL_GRASS;
+  return tuned && surface === PAVEMENT ? TUNED_PAVEMENT : surface;
+}
+
+/** Blend the tire contact patches so a shoulder affects handling as each wheel reaches it. */
+function tireTraction(world, v, spec, fx, fz, wetness) {
+  const axleX = fx * spec.wheelbase / 2;
+  const axleZ = fz * spec.wheelbase / 2;
+  const track = halfTrack(spec);
+  const rightX = -fz * track;
+  const rightZ = fx * track;
+  const frontLeft = tireSurface(world, v.x + axleX - rightX, v.z + axleZ - rightZ, v.tires, spec.trailTires);
+  const frontRight = tireSurface(world, v.x + axleX + rightX, v.z + axleZ + rightZ, v.tires, spec.trailTires);
+  const rearLeft = tireSurface(world, v.x - axleX - rightX, v.z - axleZ - rightZ, v.tires, spec.trailTires);
+  const rearRight = tireSurface(world, v.x - axleX + rightX, v.z - axleZ + rightZ, v.tires, spec.trailTires);
+  if (frontLeft === frontRight && frontLeft === rearLeft && frontLeft === rearRight) return frontLeft;
+  const blend = {
+    speed: (frontLeft.speed + frontRight.speed + rearLeft.speed + rearRight.speed) * 0.25,
+    grip: (frontLeft.grip + frontRight.grip + rearLeft.grip + rearRight.grip) * 0.25,
+    acceleration: (frontLeft.acceleration + frontRight.acceleration + rearLeft.acceleration + rearRight.acceleration) * 0.25,
+    drag: (frontLeft.drag + frontRight.drag + rearLeft.drag + rearRight.drag) * 0.25,
+    braking: (frontLeft.braking + frontRight.braking + rearLeft.braking + rearRight.braking) * 0.25,
+  };
+  if (wetness > 0) {
+    blend.wetGripLoss = (frontLeft.wetGripLoss + frontRight.wetGripLoss + rearLeft.wetGripLoss + rearRight.wetGripLoss) * 0.25;
+    blend.wetDriveLoss = (frontLeft.wetDriveLoss + frontRight.wetDriveLoss + rearLeft.wetDriveLoss + rearRight.wetDriveLoss) * 0.25;
+    blend.wetBrakeLoss = (frontLeft.wetBrakeLoss + frontRight.wetBrakeLoss + rearLeft.wetBrakeLoss + rearRight.wetBrakeLoss) * 0.25;
+  }
+  return blend;
 }
 
 /** Whether the water is deep enough to wreck a road vehicle. */
@@ -390,7 +486,7 @@ export function isDeepVehicleWater(water) {
 }
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
-function longitudinal(v, s, input, code, water, grade, h) {
+function longitudinal(v, s, input, cartSurface, traction, wetness, water, grade, h) {
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
   const deep = isDeepVehicleWater(water);
@@ -399,10 +495,14 @@ function longitudinal(v, s, input, code, water, grade, h) {
     return Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
   const shallow = water ? 0.15 : 1;
-  if (s.cart) return cartSpeedStep(sp, { throttle, brake: input.brake || input.handbrake }, code, grade, h, shallow);
+  const driveGrip = wetness > 0 ? 1 - wetness * traction.wetDriveLoss / traction.acceleration : 1;
+  const brakeGrip = wetness > 0 ? 1 - wetness * traction.wetBrakeLoss / traction.braking : 1;
+  if (s.cart) {
+    return cartSpeedStep(sp, { throttle, brake: input.brake || input.handbrake }, cartSurface, grade, h, shallow, driveGrip, brakeGrip);
+  }
 
-  const brake = s.brake * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1);
-  const [speedShare, , accelShare, extraDrag] = surfRow(code);
+  const { speed: speedShare, acceleration: accelShare, drag: extraDrag, braking } = traction;
+  const brake = s.brake * braking * brakeGrip * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1);
   const top = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
   const over = 2 + extraDrag + (water ? 10 : 0);
@@ -413,7 +513,7 @@ function longitudinal(v, s, input, code, water, grade, h) {
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
     if (sp < cap) {
-      const a = s.accel * (v.engineTune ? 1.18 : 1) * accelShare * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2)
+      const a = s.accel * (v.engineTune ? 1.18 : 1) * accelShare * driveGrip * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2)
         * Math.min(1, (cap - sp) / s.taper) + pull;
       sp = Math.min(cap, sp + a * h);
     } else sp = Math.max(cap, sp - over * h);
@@ -425,7 +525,7 @@ function longitudinal(v, s, input, code, water, grade, h) {
     sp = Math.max(0, sp - decel * h);
   } else if (throttle < -0.01) {
     const cap = -s.reverseSpeed * -throttle * shallow;
-    if (sp > cap) sp = Math.max(cap, sp + (-s.reverseAccel * -throttle * Math.min(1, (sp - cap) / s.taper) + pull) * h);
+    if (sp > cap) sp = Math.max(cap, sp + (s.reverseAccel * driveGrip * throttle * Math.min(1, (sp - cap) / s.taper) + pull) * h);
     else sp = Math.min(cap, sp + over * h);
   } else {
     // Coasting: rolling resistance, engine braking that fades at walking pace, air drag, and the slope.
@@ -436,7 +536,10 @@ function longitudinal(v, s, input, code, water, grade, h) {
       sp = Math.sign(next) !== Math.sign(sp) && sp !== 0 ? 0 : next;
     }
   }
-  if (input.handbrake) sp = Math.abs(sp) <= HANDBRAKE_DECEL * h ? 0 : sp - Math.sign(sp) * HANDBRAKE_DECEL * h;
+  if (input.handbrake) {
+    const drag = HANDBRAKE_DECEL * braking * brakeGrip * h;
+    sp = Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
+  }
   return clamp(sp, -s.reverseSpeed, s.topSpeed * 1.15);
 }
 
@@ -499,6 +602,7 @@ function respond(v, s, c, hits) {
 
 /** Move as far along (dx, dz, dh) as the world allows; returns the fraction moved and what stopped it. */
 function sweep(v, s, world, ctx, dx, dz, dh) {
+  if (dx === 0 && dz === 0 && dh === 0) return { frac: 1, contact: null };
   const x0 = v.x;
   const z0 = v.z;
   const h0 = v.heading;
@@ -559,29 +663,34 @@ function depenetrate(v, s, world, ctx) {
 function substep(v, s, input, world, h, ctx, hits) {
   const fx = Math.sin(v.heading);
   const fz = -Math.cos(v.heading);
-  const code = world.streetSurfaceAt?.(v.x, v.z) ?? world.surfaceAt(v.x, v.z);
+  const cartSurface = s.cart ? drivingSurface(world, v.x, v.z) : null;
+  const wetness = s.cart ? ctx.wetness * CART_WET_RESPONSE : ctx.wetness;
+  const traction = s.cart ? SURF[cartSurface] ?? GRASS : tireTraction(world, v, s, fx, fz, wetness);
+  const gripRetention = wetness > 0 ? 1 - wetness * traction.wetGripLoss / traction.grip : 1;
   const water = world.waterAt(v.x, v.z);
   if (isDeepVehicleWater(water)) v.wrecked = true;
   if (v.health <= 0) { v.health = 0; v.wrecked = true; }
   const half = s.wheelbase / 2;
   const grade = (world.heightAt(v.x + fx * half, v.z + fz * half, ctx.level) - world.heightAt(v.x - fx * half, v.z - fz * half, ctx.level)) / s.wheelbase;
 
-  v.speed = longitudinal(v, s, input, code, water, grade, h);
+  v.speed = longitudinal(v, s, input, cartSurface, traction, wetness, water, grade, h);
 
   // Steering eases toward the input, scaled to what suits this speed; a wreck's wheels stay where they were.
   if (!v.wrecked) {
     const steerIn = clamp(num(input.steer), -1, 1);
-    const target = steerIn * steerLimit(s, Math.abs(v.speed));
+    // Soften abrupt high-speed input, leaving enough steering to catch a slide.
+    const target = steerIn * steerLimit(s, Math.abs(v.speed), 1 - 0.46 * (1 - gripRetention));
     const rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * h;
     v.steer += clamp(target - v.steer, -rate, rate);
   }
 
-  // Yaw from the bicycle model; the tyres hold the turn up to their grip, beyond which the car slides outward.
-  const hand = !!input.handbrake && !v.wrecked && !s.cart;
-  const yaw = ((v.speed * Math.tan(v.steer)) / s.wheelbase) * (hand && Math.abs(v.speed) > 2 ? HANDBRAKE_YAW : 1);
-  const paved = code === SURFACE.ROAD || code === SURFACE.PATH;
-  const tireGrip = v.tires && paved && !s.cart ? PERFORMANCE_PARTS.tires.factor : 1;
-  const grip = s.grip * (s.cart ? 1 : surfRow(code)[1]) * tireGrip * (hand ? HANDBRAKE_GRIP : 1);
+  // The rear brake helps rotate the car into a corner. When it is already broadside, the
+  // tyres cannot add much more rotation in that direction. Opposite steering stays available.
+  const rearSlide = handbrakeSlide(v, s, input.handbrake, h);
+  const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
+  const turnAuthority = 1 - 0.58 * smoothstep(0.30, 0.76, deepeningSlide);
+  const yaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
+  const grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide);
   // The body turns under the moving car; the tyres pull the velocity round after it as far as their grip allows.
   const before = Math.hypot(v.speed, v.lat);
   const gripped = Math.abs(v.lat) < 0.05;
@@ -651,7 +760,7 @@ function settle(v, s, world, level) {
   const fx = Math.sin(v.heading);
   const fz = -Math.cos(v.heading);
   const hw = s.wheelbase / 2;
-  const ht = Math.max(0.4, s.width / 2 - 0.15);
+  const ht = halfTrack(s);
   const front = world.heightAt(v.x + fx * hw, v.z + fz * hw, level);
   const rear = world.heightAt(v.x - fx * hw, v.z - fz * hw, level);
   const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
@@ -674,23 +783,25 @@ function settle(v, s, world, level) {
  *   then reverses), steer -1..1 (+ right)
  * @param {import('./world.js').World} world
  * @param {number} dt seconds; clamped to 0.25 and split into 1/60 s substeps
- * @param {{others?: object[], bodies?: Array<{id:*, x:number, z:number, r:number, protected?:boolean}>}} [near]
+ * @param {{others?: object[], bodies?: Array<{id:*, x:number, z:number, r:number, protected?:boolean}>, wetness?:number}} [near]
  *   `others`: vehicles (newVehicle objects, or anything with x, z, heading and kind or length/width, such as traffic
  *   cars). They are pushed apart from this one by mass and their `speed`/`lat` take a share of a crash when they have
  *   them; one marked `protected` is solid but never moved or damaged. `bodies`: pedestrians and players as discs.
+ *   `wetness`: surface moisture from 0 (dry) to 1 (saturated), clamped for finite numbers.
  * @returns {{hits: Array<{kind:'wall'|'tree'|'vehicle'|'body', id:*, speed:number, dir?:[number, number]}>}}
  *   at most one hit per obstacle per call, with the closing speed (bodies: the vehicle's speed and unit direction of
  *   travel [x, z]). Walls are building ids (or indices), null for the world edge; trees are tree indices. A body is
  *   reported when the vehicle first reaches it at over 3 m/s; `v.touching` remembers the ids in contact between calls.
  */
-export function vehicleStep(v, input, world, dt, { others = [], bodies = [] } = {}) {
-  const s = VEHICLES[v.kind];
+export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wetness = 0 } = {}) {
+  const s = vehicleTrim(v.kind, v.id)?.handling ?? VEHICLES[v.kind];
   const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
   const n = Math.max(1, Math.ceil(total / SUB_DT - 1e-9));
   const h = total / n;
   const hits = new Map();
   if (!Number.isFinite(v.lat)) v.lat = 0;
   const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
+    wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
     ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false };
   // New cars start with y=0 until they have sampled the surface. Driven cars retain their current deck.
   ctx.level = v.y || Infinity;
@@ -839,11 +950,6 @@ function heliFloor(world, x, z) {
   }
   return { ground, top, kind, id };
 }
-
-const smoothstep = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 function heliSub(c, input, world, h, hits) {
   if (c.health <= 0) { c.health = 0; c.wrecked = true; }

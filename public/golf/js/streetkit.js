@@ -25,6 +25,8 @@ import { buildOuterRoadsideItem } from './outer-roadside-fixtures.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
+import { streetLampHead } from './street-lights.js';
+import { signalHeads, signalLensVertices } from './traffic-signals.js';
 
 import { buildSurveyedPavement, planSurveyedPavement } from './surveyed-pavement.js';
 import { buildLibraryLandmark, planLibraryLandmark } from './youth-library-landmark.js';
@@ -39,7 +41,7 @@ const C = {
   driveway: lin('#b4afa3'), apron: lin('#c4bfb3'), sidewalk: lin('#c0bcb2'),
   parkingPaint: lin('#dfdacd'),
   tactilePaving: lin('#a76148'), tactileStud: lin('#bd7759'),
-  red: lin('#b3121b'), white: lin('#f2f2f0'), metal: lin('#8c9094'), yellow: lin('#d6a614'), black: lin('#1a1a1a'),
+  red: lin('#b3121b'), white: lin('#f2f2f0'), metal: lin('#8c9094'), lampIron: lin('#282c2b'), frosted: lin('#ede7d7'), yellow: lin('#d6a614'), black: lin('#1a1a1a'),
   green: lin('#2ad46a'), amber: lin('#f0a020'), lamp: lin('#fff4d0'), pad: lin('#b8b4aa'), brick: lin('#8a4a3a'), board: lin('#f4f1e8'),
 };
 
@@ -112,10 +114,31 @@ function endpointArms(roads) {
       const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
       if (length < 0.05) continue;
       if (!arms.has(j)) arms.set(j, []);
-      arms.get(j).push({ road, end: fromEnd ? 1 : 0, dir: [(end[0] - start[0]) / length, (end[1] - start[1]) / length] });
+      arms.get(j).push({ road, end: fromEnd ? 1 : 0, length,
+        dir: [(end[0] - start[0]) / length, (end[1] - start[1]) / length] });
     }
   }
   return arms;
+}
+
+/** The same roadside stops feed both the street mesh and the approaching drivers. */
+export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(course))) {
+  const signalSet = new Set(course.signals ?? []);
+  const segmentOf = new Map(course.roads.map((road, index) => [road, index]));
+  const signs = [];
+  for (const [junction, arms] of byJunction) {
+    if (signalSet.has(junction) || arms.length < 2 || !course.junctions[junction]) continue;
+    const [jx, jz] = course.junctions[junction];
+    const priority = Math.max(...arms.map(({ road }) => RANK[road.kind] ?? 1));
+    const back = Math.max(...arms.map(({ road }) => road.width)) / 2 + 2.5;
+    for (const { road, end, length, dir: [dx, dz] } of arms) {
+      if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
+      const verge = road.width / 2 + 1;
+      signs.push({ segment: segmentOf.get(road), dir: end ? 1 : -1, junction,
+        x: jx + dx * back - dz * verge, z: jz + dz * back + dx * verge, heading: Math.atan2(dx, -dz) });
+    }
+  }
+  return signs;
 }
 
 function junctionNeedsCurbGap(arms) {
@@ -462,50 +485,26 @@ export function planStreets(world, keyOf) {
           if (paving === SURFACE.ROAD || paving === SURFACE.WATER || world.buildingAt?.(x, z)
             || (near && near.d < near.road.width / 2 + 0.25)) continue;
           nextLight = along + 35;
-          add({ type: 'light', x, z, heading: heading + Math.PI / 2 });
+          add({ type: 'light', x, z, heading: heading + Math.PI / 2, style: r.lightStyle });
         }
       }
     }
   }
 
-  // Stop signs where a minor road meets a bigger one; traffic signals at signal junctions.
+  for (const sign of streetStopSigns(course, byJunction)) add({ type: 'stop', ...sign });
+  // Traffic signals at signalled junctions.
+  const segmentOf = new Map(course.roads.map((road, index) => [road, index]));
   for (const [j, list] of byJunction) {
+    if (!signalSet.has(j)) continue;
     const [jx, jz] = course.junctions[j];
-    if (signalSet.has(j)) {
-      for (const { road: r, end } of list) {
-        const pts = end === 0 ? r.pts : [...r.pts].reverse();
-        const [ax, az] = pts[0];
-        const [bx, bz] = pts[1] ?? pts[0];
-        const l = Math.hypot(bx - ax, bz - az) || 1;
-        const dx = (bx - ax) / l;
-        const dz = (bz - az) / l;
-        // On the traveller's right as they arrive (they travel -d), set back from the junction.
-        const back = r.width / 2 + 5;
-        const rx = dz;
-        const rz = -dx;
-        add({ type: 'signal', x: jx + dx * back + rx * (r.width / 2 + 1.2), z: jz + dz * back + rz * (r.width / 2 + 1.2), heading: Math.atan2(dx, -dz), reach: r.width * 0.6 });
-      }
-      continue;
+    for (const { road: r, end, dir: [dx, dz] } of list) {
+      if (r.oneway && !end) continue;
+      // The driver approaches along [-dx, -dz].
+      const back = r.width / 2 + 5;
+      const verge = r.width / 2 + 1.2;
+      add({ type: 'signal', x: jx + dx * back + dz * verge, z: jz + dz * back - dx * verge,
+        heading: Math.atan2(dx, -dz), reach: r.width * 0.6, segment: segmentOf.get(r), dir: end ? 1 : -1, junction: j });
     }
-    if (list.length < 2) continue;
-    const ranks = list.map(({ road }) => RANK[road.kind] ?? 1);
-    const top = Math.max(...ranks);
-    list.forEach(({ road: r, end }, i) => {
-      if (ranks[i] >= top) return;
-      const pts = end === 0 ? r.pts : [...r.pts].reverse();
-      const [ax, az] = pts[0];
-      const [bx, bz] = pts[1] ?? pts[0];
-      const l = Math.hypot(bx - ax, bz - az) || 1;
-      const dx = (bx - ax) / l;
-      const dz = (bz - az) / l;
-      const widest = Math.max(...list.map((e) => e.road.width));
-      const back = widest / 2 + 2.5;
-      if (l < back + 2) return;
-      // Arriving drivers travel -d; their right is (-dz, dx) rotated: right of (-dx,-dz) is (dz, -dx)... facing them.
-      const rx = -dz;
-      const rz = dx;
-      add({ type: 'stop', x: jx + dx * back + rx * (r.width / 2 + 1.0), z: jz + dz * back + rz * (r.width / 2 + 1.0), heading: Math.atan2(dx, -dz) });
-    });
   }
 
   // Mailboxes on a post at the kerb in front of houses without a surveyed exception.
@@ -817,6 +816,26 @@ function buildGardenBed(buf, ground, { poly, cover, edge, edgeHeight, edgeWidth 
   }
 }
 
+function buildGlobeLight(buf, light, ground) {
+  const { x, z, heading } = light;
+  const y = streetLampHead(light, ground).base;
+  box(buf, x, y - 0.10, z, 0.31, 0.36, 0.31, heading, C.lampIron, MAT.METAL);
+  box(buf, x, y + 0.22, z, 0.21, 0.62, 0.21, heading, C.lampIron, MAT.METAL);
+  box(buf, x, y + 0.80, z, 0.11, 2.46, 0.11, heading, C.lampIron, MAT.METAL);
+  const sections = [[3.18, 0.10], [3.32, 0.16], [3.54, 0.15], [3.68, 0.07], [3.73, 0.02]];
+  const row = ([height, r]) => Array.from({ length: 8 }, (_, i) => [
+    x + r * Math.cos(i * Math.PI / 4), y + height, z + r * Math.sin(i * Math.PI / 4),
+  ]);
+  const rings = sections.map(row);
+  for (let r = 1; r < rings.length; r++) {
+    const a = rings[r - 1], b = rings[r];
+    for (let i = 0; i < a.length; i++) {
+      const j = (i + 1) % a.length;
+      buf.face([a[i], a[j], b[j], b[i]], r === 1 ? C.lampIron : C.frosted, r === 1 ? MAT.PLAIN : MAT.GLOBE_LAMP);
+    }
+  }
+}
+
 /** Build one tile's street furniture into `buf`; returns sign boards for the sign atlas. */
 export function buildStreetItems(buf, world, items) {
   const h = (x, z) => world.heightAt(x, z);
@@ -974,22 +993,26 @@ export function buildStreetItems(buf, world, items) {
       box(buf, it.x, y + 1.02, it.z, 0.24, 0.24, 0.52, it.heading, C.mailbox, MAT.METAL);
     } else if (it.type === 'pole') {
       buildUtilityPole(buf, h, it);
-    } else if (it.type === 'light') {
+    } else if (it.type === 'light' && it.form === 'lot') {
       const y = h(it.x, it.z);
       const fx = Math.sin(it.heading);
       const fz = -Math.cos(it.heading);
-      if (it.form === 'lot') {
-        box(buf, it.x, y - 0.04, it.z, 0.56, 0.48, 0.56, it.heading, lin('#366177'), MAT.CONCRETE);
-        box(buf, it.x, y + 0.43, it.z, 0.14, 8.42, 0.14, it.heading, C.black, MAT.METAL);
-        box(buf, it.x, y + 8.66, it.z, 0.10, 0.14, 1.2, it.heading, C.black, MAT.METAL);
-        for (const side of [-1, 1]) {
-          box(buf, it.x + side * fx * 0.66, y + 8.63, it.z + side * fz * 0.66, 0.3, 0.14, 0.46, it.heading, C.black, MAT.METAL);
-        }
-      } else {
-        box(buf, it.x, y - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
-        box(buf, it.x + fx * 1.0, y + 7.85, it.z + fz * 1.0, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
-        box(buf, it.x + fx * 2.0, y + 7.65, it.z + fz * 2.0, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
+      box(buf, it.x, y - 0.04, it.z, 0.56, 0.48, 0.56, it.heading, lin('#366177'), MAT.CONCRETE);
+      box(buf, it.x, y + 0.43, it.z, 0.14, 8.42, 0.14, it.heading, C.black, MAT.METAL);
+      box(buf, it.x, y + 8.66, it.z, 0.10, 0.14, 1.2, it.heading, C.black, MAT.METAL);
+      for (const side of [-1, 1]) {
+        box(buf, it.x + side * fx * 0.66, y + 8.63, it.z + side * fz * 0.66, 0.3, 0.14, 0.46, it.heading, C.black, MAT.METAL);
+        box(buf, it.x + side * fx * 0.66, y + 8.62, it.z + side * fz * 0.66, 0.24, 0.012, 0.40, it.heading, C.lamp, MAT.STREET_LAMP);
       }
+    } else if (it.type === 'light' && it.style === 'globe') {
+      buildGlobeLight(buf, it, h);
+    } else if (it.type === 'light') {
+      const { x, y, z, fx, fz, base } = streetLampHead(it, h);
+      box(buf, it.x, base - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
+      box(buf, it.x + fx, base + 7.85, it.z + fz, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
+      box(buf, x, y, z, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
+      const lens = (u, v) => [x - fz * u + fx * v, y - 0.002, z + fx * u + fz * v];
+      buf.face([lens(-0.16, -0.32), lens(-0.16, 0.32), lens(0.16, 0.32), lens(0.16, -0.32)], C.lamp, MAT.STREET_LAMP);
     } else if (it.type === 'hydrant') {
       buildFireHydrant(buf, h, it);
     } else if (it.type === 'school-crossing-sign') {
@@ -1005,22 +1028,16 @@ export function buildStreetItems(buf, world, items) {
       disc(buf, it.x + fx * 0.06, y + 2.25, it.z + fz * 0.06, 0.36, 8, C.red, across, 'side');
       disc(buf, it.x + fx * 0.02, y + 2.25, it.z + fz * 0.02, 0.4, 8, C.metal, across, 'side');
     } else if (it.type === 'signal') {
-      const y = h(it.x, it.z);
+      const heads = signalHeads(it, h);
+      const { base: y, rx: ax, rz: az } = heads[0];
       box(buf, it.x, y - 0.2, it.z, 0.3, 7.0, 0.3, it.heading, C.metal, MAT.METAL);
       // Mast arm reaching over the arriving lanes (to the traveller's left, from the right kerb).
-      const ax = -Math.cos(it.heading);
-      const az = -Math.sin(it.heading);
       const reach = Math.max(4, it.reach);
       box(buf, it.x + ax * reach / 2, y + 6.4, it.z + az * reach / 2, reach, 0.18, 0.18, it.heading, C.metal, MAT.METAL);
-      for (const t of [0.45, 0.9]) {
-        const hx = it.x + ax * reach * t;
-        const hz = it.z + az * reach * t;
-        box(buf, hx, y + 5.2, hz, 0.36, 1.1, 0.3, it.heading, C.yellow, MAT.PLAIN);
-        const fx = Math.sin(it.heading);
-        const fz = -Math.cos(it.heading);
-        const across = it.heading + Math.PI / 2;
-        [[C.red, 5.98], [C.amber, 5.65], [C.green, 5.32]].forEach(([col, yy], i) => {
-          disc(buf, hx + fx * 0.17, y + yy, hz + fz * 0.17, 0.11, 6, i === 2 ? col : col.map((v) => v * 0.35), across, 'side');
+      for (const head of heads) {
+        box(buf, head.x, y + 5.2, head.z, 0.36, 1.1, 0.3, it.heading, C.yellow, MAT.PLAIN);
+        [C.red, C.amber, C.green].forEach((colour, i) => {
+          buf.face(signalLensVertices(head, i), colour.map(v => v * 0.055), MAT.PLAIN);
         });
       }
     } else if (it.type === 'place') {
@@ -1033,8 +1050,9 @@ export function buildStreetItems(buf, world, items) {
       const rz = Math.sin(it.heading);
       for (const side of [1, -1]) {
         const o = 0.14 * side;
-        const a = [it.x - rx * 1.15 * side + fx * o, it.z - rz * 1.15 * side + fz * o];
-        const c = [it.x + rx * 1.15 * side + fx * o, it.z + rz * 1.15 * side + fz * o];
+        // Left to right as seen from this face. The other face uses its own outward winding.
+        const a = [it.x + rx * 1.15 * side + fx * o, it.z + rz * 1.15 * side + fz * o];
+        const c = [it.x - rx * 1.15 * side + fx * o, it.z - rz * 1.15 * side + fz * o];
         signs.push({ text: it.name, kind: 'place', corners: [[a[0], y + 0.58, a[1]], [c[0], y + 0.58, c[1]], [c[0], y + 1.37, c[1]], [a[0], y + 1.37, a[1]]] });
       }
     } else if (it.type === 'helipad') {

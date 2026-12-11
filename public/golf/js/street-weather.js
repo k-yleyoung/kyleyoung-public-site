@@ -1,0 +1,58 @@
+// The host's existing traffic clock supplies weather for every guest in the room.
+export const WEATHER_CYCLE = 720;
+export const DAY_CYCLE = 960;
+
+const smooth = (value, lo, hi) => {
+  const t = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+const band = (t, a, b, c, d) => smooth(t, a, b) * (1 - smooth(t, c, d));
+const STORMS = [
+  { delay: 0, strength: 1 },
+  { delay: 32, strength: 0.69 },
+  { delay: -18, strength: 0.86 },
+];
+const CHANNELS = ['cloud', 'rain', 'wetness', 'mist', 'windX', 'windZ', 'night', 'twilight'];
+
+/** Sample a deterministic shower and the slower drying of pavement. */
+export function streetWeatherAt(seconds, out = {}) {
+  const time = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const cycle = Math.floor(time / WEATHER_CYCLE);
+  const { delay, strength } = STORMS[cycle % STORMS.length];
+  const t = time % WEATHER_CYCLE - delay;
+  const overcast = band(t, 56, 139, 350, 477);
+  const storm = band(t, 125, 161, 303, 345);
+  const shower = (0.85 + 0.12 * Math.sin((t - 135) * 0.057) + 0.03 * Math.sin(t * 0.133)) * strength;
+  const retained = band(t, 132, 217, 346, 472);
+  const sunClock = time % DAY_CYCLE;
+  const dusk = smooth(sunClock, 245, 324);
+  const dawn = smooth(sunClock, 573, 665);
+
+  out.time = time;
+  out.cloud = overcast * (0.63 + 0.37 * strength);
+  out.rain = storm * shower;
+  out.wetness = retained * (0.56 + 0.44 * strength);
+  out.mist = 0.78 * out.rain + 0.19 * out.wetness;
+  const gust = 0.72 + 0.25 * Math.sin(t * 0.075) + 0.09 * Math.sin(t * 0.24);
+  out.windX = 1.5 + out.cloud * (1.4 + out.rain * gust * 2.3);
+  out.windZ = out.cloud * (0.55 + out.rain * gust * 1.1);
+  out.night = dusk * (1 - dawn);
+  out.twilight = 4 * out.night * (1 - out.night);
+  return out;
+}
+
+/** Positive means the automatic lamps are lit. Manual high beams can also be used in daylight. */
+export function automaticHeadlights({ night, rain }) {
+  return night > 0.18 || rain > 0.48 ? Math.max(night, rain * 0.65, 0.25) : 0;
+}
+
+/** Ease the view after joining or changing host at a different point in the shower. */
+export function blendStreetWeather(view, actual, dt) {
+  const amount = dt > 0 ? 1 - Math.exp(-Math.min(dt, 0.12) * 4) : 1;
+  view.time = actual.time;
+  for (const key of CHANNELS) {
+    const delta = actual[key] - view[key];
+    view[key] = Math.abs(delta) < 0.0005 ? actual[key] : view[key] + delta * amount;
+  }
+  return view;
+}
