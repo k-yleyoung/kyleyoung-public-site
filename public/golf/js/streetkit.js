@@ -13,6 +13,7 @@ import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
 import { buildOuterEastLandmark } from './outer-east-street-details.js';
 import { buildCorporateDriveFixture } from './corporate-drive-fixtures.js';
+import { buildOuterRoadsideItem } from './outer-roadside-fixtures.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
@@ -499,9 +500,9 @@ export function planStreets(world, keyOf) {
     });
   }
 
-  // Mailboxes on a post at the kerb in front of each house.
+  // Mailboxes on a post at the kerb in front of houses without a surveyed exception.
   for (const b of course.buildings ?? []) {
-    if (b.kind !== 'house' || !Array.isArray(b.door)) continue;
+    if (b.kind !== 'house' || !Array.isArray(b.door) || b.fit?.mailbox === false) continue;
     const hit = nearest(b.door[0], b.door[1], 70);
     if (!hit || hit.road.kind === 'primary') continue;
     const nx = -hit.dir[1];
@@ -537,6 +538,7 @@ export function planStreets(world, keyOf) {
   planRailDistrict(world, add);
   for (const detail of course.features?.outerEastLandmarks ?? []) add(detail);
   for (const fixture of course.features?.corporateDriveFixtures ?? []) add(fixture);
+  for (const roadside of course.features?.outerRoadside ?? []) add(roadside);
   planMeasuredDriveways(world, keyOf, items, curbCuts);
   // Model the cover and border of each surveyed planting bed.
   for (const building of course.buildings ?? []) {
@@ -837,6 +839,8 @@ export function buildStreetItems(buf, world, items) {
       buildOuterEastLandmark(buf, world, it);
     } else if (it.type === 'corporate-drive-fixture') {
       buildCorporateDriveFixture(buf, world, it);
+    } else if (it.type.startsWith('roadside-')) {
+      buildOuterRoadsideItem(buf, world, it);
     } else if (it.type === 'rail-district') {
       it.render(buf, it.a, it.b);
     } else if (it.type === 'sidewalk') {

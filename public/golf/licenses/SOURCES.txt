@@ -75,7 +75,9 @@ traced pavement and approaches. The road, rail and building outlines use
 Overture and OpenStreetMap. FEMA/ORNL USA Structures supported footprint
 verification. Current street-level reference photographs were used to fit
 original geometry and materials. The tilled field along East Street was traced
-from both registered orthophotos and finished against the street-level view.
+from both registered orthophotos and finished against the street-level view. The Forest Drive roof and
+crown measurements use USGS 3DEP returns and the driveway traces use the
+Missouri MSDIS 2023–24 orthophotography.
 
 Missouri Department of Transportation public traffic counts and intersection
 inventory were spatially matched to the game streets.

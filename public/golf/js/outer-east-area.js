@@ -2,11 +2,12 @@ import { SURFACE } from './config.js';
 import { joinAreaRoads } from './east-area.js';
 import { withOuterEastPhotoFits } from './outer-east-photo-fits.js';
 import { withCorporateDrivePhotoFits } from './corporate-drive-photo-fits.js';
+import { withOuterRoadsideSurvey, withOuterRoadsideTrees } from './outer-roadside-survey.js';
 
 export const OUTER_EAST = 'outer-east/area.json';
 
 export function mergeOuterEastArea(course, heights, surface, trees, source, elevation, land, newTrees) {
-  const area = withCorporateDrivePhotoFits(withOuterEastPhotoFits(source));
+  const area = withOuterRoadsideSurvey(withCorporateDrivePhotoFits(withOuterEastPhotoFits(source)));
   const { origin, bounds } = course;
   const { seam, minZ, maxZ, maxX } = area;
   const oldHeight = course.height.outer;
@@ -97,6 +98,7 @@ export function mergeOuterEastArea(course, heights, surface, trees, source, elev
     }
   }
 
+  newTrees = withOuterRoadsideTrees(newTrees);
   const nextTrees = new Float32Array(trees.length + newTrees.length);
   nextTrees.set(trees);
   nextTrees.set(newTrees, trees.length);

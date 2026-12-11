@@ -1,5 +1,6 @@
 import { CIVIC_MAP } from './civic-data.js';
 import { SOUTHWEST_CROWN_FITS } from './southwest-crown-survey.js';
+import { FOREST_DRIVE_CROWNS } from './forest-drive-photo-fits.js';
 
 // Match individual 2020 lidar returns by position, height and radius. The May
 // 2026 Woodrow views (0041–0042) show an open lawn in front of the brick building.
@@ -36,7 +37,7 @@ function crownEntries(rows) {
     crownKey(Math.fround(x), Math.fround(z)), { height, radius, major, minor, angle: degrees * Math.PI / 180, base },
   ]);
 }
-const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS]));
+const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS, ...FOREST_DRIVE_CROWNS]));
 
 function hasSurvey(course) {
   const origin = course?.origin;

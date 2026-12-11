@@ -57,6 +57,12 @@ const ACROSS = [-1, -0.5, 0, 0.5, 1];
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2 };
 
+function surfaceOf(road) {
+  if (road.vergeProfile === 'county-gravel') return 3;
+  if (road.vergeProfile === 'worn-seal') return 4;
+  return SURFACES[road.surface] ?? 0;
+}
+
 /** Roads drawn as ribbons: the ground material covers service ways and lots, and surveyed drives have their own surfaces. */
 export function drawnRoads(course) {
   return course.roads.filter((r) => r.kind !== 'service' && r.kind !== 'track' && r.kind !== 'footway' && r.kind !== 'path');
@@ -136,12 +142,12 @@ export function buildRoads(world, tex) {
     const pts = resample(road.pts, 3);
     const st = styleOf(road);
     const half = road.width / 2;
-    const surf = SURFACES[road.surface] ?? 0;
+    const surf = surfaceOf(road);
     const length = pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - pts[i][0], z - pts[i][1]), 0);
     const clearStart = paintClearance(road.a);
     const clearEnd = paintClearance(road.b);
-    const startSurface = SURFACES[junctionWidth.get(road.a)?.surface] ?? surf;
-    const endSurface = SURFACES[junctionWidth.get(road.b)?.surface] ?? surf;
+    const startSurface = surfaceOf(junctionWidth.get(road.a) ?? road);
+    const endSurface = surfaceOf(junctionWidth.get(road.b) ?? road);
     let along = 0;
     const base = pos.length / 3;
     pts.forEach((p, i) => {
@@ -177,11 +183,12 @@ export function buildRoads(world, tex) {
     });
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
-  for (const [j, { id, width, surface }] of junctionWidth) {
+  for (const [j, road] of junctionWidth) {
+    const { id, width } = road;
     if (deckJoins.has(j) || (junctionRoads.get(j)?.length === 2
       && junctionRoads.get(j).every(road => road.markings === 'rural-two-lane'))) continue;
     const [cx, cz] = junctions[j];
-    const surf = SURFACES[surface] ?? 0;
+    const surf = surfaceOf(road);
     const base = pos.length / 3;
     const segs = 14;
     pos.push(cx, roadHeight(cx, cz, id) + lift, cz);
@@ -307,6 +314,8 @@ export function buildRoads(world, tex) {
         return seam * (1.0 - smoothstep(0.63, 0.95, abs(cross))) * smoothstep(-0.07, 0.12, vnoise(world * 0.42) - 0.29);
       }
       vec3 pavement(float surface, vec3 grit, float weathering, vec3 asphalt) {
+        if (surface > 3.5) return asphalt * (1.14 + 0.53 * grit.r + 0.31 * weathering);
+        if (surface > 2.5) return vec3(0.43, 0.413, 0.382) * (1.0 + 0.61 * grit.b + 0.26 * weathering);
         if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.66 * grit.b + 0.29 * weathering);
         if (surface > 0.5) return vec3(0.38, 0.373, 0.349) * (1.0 + 0.35 * grit.g + 0.14 * weathering);
         return asphalt * (1.0 + 0.54 * grit.r + 0.22 * weathering);
@@ -342,7 +351,18 @@ export function buildRoads(world, tex) {
         }
         // Broad wheel wear picks up grit and fades where the approach meets the junction.
         float wheelPath = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
-        col *= 1.0 - paintFade * wheelPath * (0.12 + 0.22 * weathering);
+        if (surf > 2.5 && style != 4.0) {
+          float waviness = (vnoise(vWorld.xz * 0.94) - 0.5) * 0.22;
+          float tire = 1.0 - smoothstep(.22, .70, abs(abs(x + waviness) - .86));
+          float edge = smoothstep(hw - .63, hw - .08, abs(x) + waviness);
+          float grassEdge = smoothstep(hw - .31, hw + .045, abs(x) + waviness * 1.7);
+          vec3 loose = surf < 3.5 ? vec3(.43, .409, .365) : vec3(.303, .287, .248);
+          vec3 verge = vec3(.151, .177, .101) * (.91 + weathering * .42 + grit.b * .21);
+          col = mix(col * (1.0 - tire * paintFade * (.13 + weathering * .05)), loose, edge * paintFade * .42);
+          col = mix(col, verge, grassEdge * paintFade * (surf < 3.5 ? .61 : .45));
+        } else {
+          col *= 1.0 - paintFade * wheelPath * (0.12 + 0.22 * weathering);
+        }
         vec3 white = vec3(0.78), yellow = vec3(0.72, 0.56, 0.09);
         // Exposed aggregate breaks up the paint surface at walking distance.
         float paintFootprint = length(fwidth(vWorld.xz));

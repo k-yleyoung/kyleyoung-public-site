@@ -3,6 +3,7 @@ import { Color } from 'three';
 import { MAT } from './houses.js';
 import { SURFACE } from './config.js';
 import { PARAPET_WIDTH } from './bridge.js';
+import { corporateTrackBed } from './outer-roadside-survey.js';
 
 const colour = (hex) => new Color(hex).toArray();
 const BALLAST = colour(0x8f8477);
@@ -12,6 +13,8 @@ const STEEL = colour(0x9e9f9b);
 const CONCRETE = colour(0xaaa599);
 const FASCIA = colour(0x827e74);
 const GRADE_PANEL = colour(0x514d49);
+const LIMESTONE = colour(0xb6ada1);
+const CONCRETE_GRADE_PANEL = colour(0xbcb4a6);
 function stations(points, maxStep) {
   const split = [points[0]];
   for (let i = 1; i < points.length; i++) {
@@ -36,8 +39,8 @@ const point = (s, w, h, offset = 0) => {
 };
 
 function ribbon(buf, a, b, left, right, height, offset, tone, material) {
-  const quad = [point(a, left, height, offset), point(a, right, height, offset),
-    point(b, right, height, offset), point(b, left, height, offset)];
+  const at = (station, width) => point(station, typeof width === 'function' ? width(station) : width, height, offset);
+  const quad = [at(a, left), at(a, right), at(b, right), at(b, left)];
   buf.face(quad, tone, material, quad.map(([x, , z]) => [x, z]));
   return quad;
 }
@@ -66,7 +69,10 @@ export function planRailDistrict(world, add) {
     const length = line.pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - line.pts[i][0], z - line.pts[i][1]), 0);
     const base = terrain(...first), slope = (terrain(...last) - base) / length;
     const height = line.bridge ? (x, z, s) => base + s.along * slope : terrain;
-    runs(line.pts, (buf, a, b) => drawTrack(buf, world, a, b, height, line.bridge));
+    runs(line.pts, (buf, a, b) => {
+      const bed = line.corporateCrossing ? corporateTrackBed((a.z + b.z) / 2) : null;
+      drawTrack(buf, world, a, b, height, line.bridge, bed);
+    });
   }
   for (const bridge of world.course.drivableBridges ?? []) {
     const height = (x, z) => world.roadHeightAt(x, z, bridge.road);
@@ -92,22 +98,29 @@ export function planRailDistrict(world, add) {
   }
 }
 
-function drawTrack(buf, world, a, b, height, bridge) {
+function drawTrack(buf, world, a, b, height, bridge, bed) {
   const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
   const onRoad = world.surfaceAt(x, z) === SURFACE.ROAD && !world.bridgeAt(x, z);
   if (bridge) {
     const deck = ribbon(buf, a, b, -2.05, 2.05, height, -.04, CONCRETE, MAT.CONCRETE);
     sides(buf, deck, .65, FASCIA, MAT.CONCRETE, true);
   }
-  if (onRoad) {
+  if (onRoad && bed?.crossingPanel) {
+    for (const [left, right] of [[-1.22, -.79], [-.62, .62], [.79, 1.22]]) {
+      ribbon(buf, a, b, left, right, height, .080, CONCRETE_GRADE_PANEL, MAT.CONCRETE);
+    }
+  } else if (onRoad) {
     ribbon(buf, a, b, -1.19, 1.19, height, .076, GRADE_PANEL, MAT.WOOD);
   } else {
     const gutter = (x, z, s) => height(x, z, s) - .02;
     const crown = (x, z, s) => height(x, z, s) + .10;
-    for (const [left, right, rise] of [[-2, -1.26, -1], [-1.26, 1.26, 0], [1.26, 2, 1]]) {
+    const tone = bed ? BALLAST.map((value, i) => value + (LIMESTONE[i] - value) * bed.blend) : BALLAST;
+    const west = bed ? s => -(corporateTrackBed(s.z)?.left ?? 2) : -2;
+    const east = bed ? s => corporateTrackBed(s.z)?.right ?? 2 : 2;
+    for (const [left, right, rise] of [[west, -1.26, -1], [-1.26, 1.26, 0], [1.26, east, 1]]) {
       const ground = (x, z, s) => (x - s.x) * s.nx * rise + (z - s.z) * s.nz * rise > 1.8
         ? gutter(x, z, s) : crown(x, z, s);
-      ribbon(buf, a, b, left, right, ground, 0, BALLAST, MAT.GRAVEL);
+      ribbon(buf, a, b, left, right, ground, 0, tone, MAT.GRAVEL);
     }
     const step = .68;
     const station = (along) => {

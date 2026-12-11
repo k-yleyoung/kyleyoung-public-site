@@ -122,3 +122,19 @@ test('Dickinson’s gate, Bryan’s timber ramp and the Woodrow shed reach their
   assert.deepEqual(detail.warnings, []);
   assert.ok(shedMesh.mat.includes(MAT.WOOD) && shedMesh.mat.includes(MAT.SHINGLE));
 });
+
+test('Forest Drive puts the upper windows beneath the measured split-level roof and connects the garage to the road', () => {
+  const house = byId.get(743);
+  assert.equal(house.style.form, 'split-level');
+  assert.equal(house.fit.parts.length, 2);
+  assert.ok(house.fit.parts[0].datum + house.fit.parts[0].eave > house.fit.parts[1].datum + house.fit.parts[1].eave + 1);
+  for (const lod of ['near', 'far']) {
+    const geometry = new GeoBuffer();
+    const report = buildBuilding(geometry, house, { lod, ground });
+    assert.deepEqual(report.warnings, []);
+    assert.ok(report.bounds[4] > 234);
+  }
+  assert.equal(world.streetSurfaceAt(-231, 870.7), SURFACE.ROAD);
+  for (const x of [-226, -220, -216]) assert.equal(world.streetSurfaceAt(x, 870.7), SURFACE.PATH);
+  assert.equal(house.driveway.material, 'asphalt');
+});
