@@ -245,9 +245,9 @@ export class CityAtlas {
         { class: 'at-top' },
         h(
           'div',
-          { class: 'at-map-heading' },
-          text('span', 'at-north', 'N'),
-          text('span', '', 'City map')
+          { class: 'at-map-title' },
+          h('div', { class: 'at-map-heading' }, text('span', 'at-north', 'N'), text('span', '', 'City map')),
+          h('a', { class: 'at-school-link', href: '/golf/school-rooms.html', target: '_blank', rel: 'noopener', text: 'School interiors' })
         ),
         h('div', { class: 'at-top-actions' }, layerRow, this.browseButton, close)
       ),
@@ -539,7 +539,7 @@ export class CityAtlas {
       return;
     }
     if (e.key === 'Tab') {
-      const items = [...this.panel.querySelectorAll('button, input, [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
+      const items = [...this.panel.querySelectorAll('button, input, a[href], [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
       const first = items[0], last = items.at(-1);
       if (e.shiftKey && e.target === first || !e.shiftKey && e.target === last) {
         e.preventDefault(); (e.shiftKey ? last : first)?.focus();

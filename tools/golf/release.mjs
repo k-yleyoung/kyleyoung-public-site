@@ -68,7 +68,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ?? groups.data.filter(name => existsSync(join(path, name)));
     verify(path, id, entries);
   }
-  for (const page of ['index.html', 'about.html']) {
+  for (const page of ['index.html', 'about.html', 'school-rooms.html']) {
     const path = join(GAME_DIR, page);
     const html = readFileSync(path, 'utf8');
     const next = html.replace(stamped, (_, rest) => '/golf/r/' + ids[groupOf(rest)] + '/' + rest);
