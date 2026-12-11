@@ -88,9 +88,22 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const group = new THREE.Group();
   group.name = 'ground';
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
+  const west = grid.outerWest;
+  const sceneryHeight = tex.scenic?.heightAt;
+  const backdrop = west && sceneryHeight ? {
+    heightAt(x, z) {
+      const edgeZ = THREE.MathUtils.clamp(z, west.minZ, west.maxZ);
+      const alongWest = west.seam - x;
+      const alongBand = Math.abs(edgeZ - z);
+      const [edgeX, edgeDepth] = alongWest < alongBand ? [west.seam, z] : [x, edgeZ];
+      const anchor = world.terrainHeightAt(edgeX, edgeDepth) - sceneryHeight(edgeX, edgeDepth);
+      const fade = 1 - THREE.MathUtils.smoothstep(Math.min(alongWest, alongBand), 0, 32);
+      return sceneryHeight(x, z) + anchor * fade - 0.04;
+    },
+  } : world;
 
   const tiles = [];
-  function addTile(col, row, x0, z0, x1, z1, photoX, path) {
+  function addTile({ col, row, x0, z0, x1, z1, photoX, path, scenic }) {
     if (x1 <= x0 || z1 <= z0) return;
     const isInner = x1 > inner.minX && x0 < inner.maxX && z1 > inner.minZ && z0 < inner.maxZ;
     const hasBasins = basinCutout && x1 > basinCutout.minX && x0 < basinCutout.maxX
@@ -103,12 +116,13 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       x1 > left && x0 < right && z1 > top && z0 < bottom);
     const material = groundMaterial(uniforms, {
       outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
+      scenicOnly: scenic,
     });
     material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;
     const chunks = [];
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < (scenic ? 0 : 2); j++) for (let i = 0; i < 2; i++) {
       const cx0 = Math.max(x0, photoX + i * half);
       const cz0 = z0 + j * half;
       const cx1 = Math.min(photoX + (i + 1) * half, x1);
@@ -117,11 +131,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const fine = cx1 > inner.minX && cx0 < inner.maxX && cz1 > inner.minZ && cz0 < inner.maxZ;
       chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1 });
     }
-    tiles.push({ col, row, x0, z0, x1, z1, path, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
+    tiles.push({ col, row, x0, z0, x1, z1, path, scenic, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
   }
-  for (const t of photoTiles(course, grid, true)) {
-    addTile(t.col, t.row, t.x0, t.z0, t.x1, t.z1, t.photoX, t.path);
-  }
+  for (const tile of photoTiles(course, grid, true)) addTile(tile);
   const dist = (t, x, z) => rectDistance(x, z, t.x0, t.z0, t.x1, t.z1);
 
   function chunkMesh(t, c, level) {
@@ -136,7 +148,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
   function farMesh(t) {
     if (!t.far) {
-      t.far = new THREE.Mesh(gridGeometry(world, t.x0, t.z0, t.x1, t.z1, lowEnd ? 32 : 16), t.material);
+      const source = t.scenic ? backdrop : world;
+      t.far = new THREE.Mesh(gridGeometry(source, t.x0, t.z0, t.x1, t.z1, t.scenic || lowEnd ? 32 : 16), t.material);
       t.far.visible = false;
       group.add(t.far);
     }
@@ -192,7 +205,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const d = dist(t, x, z);
       if (d > farRange) {
         if (t.mode !== 'hidden') { for (const c of t.chunks) for (const m of c.meshes) if (m) m.visible = false; t.far.visible = false; t.mode = 'hidden'; }
-      } else if (d > chunkRange) {
+      } else if (t.scenic || d > chunkRange) {
         for (const c of t.chunks) { for (const m of c.meshes) if (m) m.visible = false; c.shown = -1; }
         t.far.visible = true;
         t.mode = 'far';

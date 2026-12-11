@@ -6,6 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { NORTH_CHILLICOTHE } from '../../public/golf/js/north-area.js';
+import { OUTER_WEST } from '../../public/golf/js/outer-west-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { photoTiles, photoTilePath } from '../../public/golf/js/tile-layout.js';
 import { WEST_CHILLICOTHE } from '../../public/golf/js/west-area.js';
@@ -95,4 +96,56 @@ test('Clay and Garr Field use the surveyed southwest terrain and connect through
   assert.ok(clay.roofParts.length > 1);
   assert.equal(city.buildingAt(-988, 1890)?.id, clay.id);
   assert.notEqual(city.buildingAt(-994, 1909)?.id, clay.id);
+});
+
+test('Belair and Fairlane are paved and connected across the measured outer west seam', async () => {
+  const extended = await loadWorld('/d/', null, fromMap, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST);
+  const extension = await fromMap('/d/' + OUTER_WEST).then(response => response.json());
+  assert.equal(extended.bounds.minX, -2752);
+  assert.equal(extended.inBounds(-2500, 915), false);
+  assert.equal(extended.inBounds(-2500, 2196), false);
+  assert.ok(extended.inBounds(-1450, 910));
+  assert.equal(extended.course.buildings.length - city.course.buildings.length, extension.buildings.length);
+  assert.ok(extension.buildings.length > 100);
+
+  const tiles = [...photoTiles(extended.course)].filter(tile => tile.path?.startsWith('outer-west/'));
+  assert.equal(tiles.length, 25);
+  await Promise.all(tiles.map(tile => fromMap('/d/' + photoTilePath(tile))));
+  const scenic = [...photoTiles(extended.course, undefined, true)].filter(tile => tile.scenic);
+  assert.ok(scenic.some(tile => tile.z1 <= 916));
+  assert.ok(scenic.some(tile => tile.z0 >= 2196));
+  assert.ok(scenic.every(tile => !tile.path && !extended.inBounds((tile.x0 + tile.x1) / 2, (tile.z0 + tile.z1) / 2)));
+  await Promise.all([extended.course.outerWestScenery.photo, extended.course.outerWestScenery.height.file]
+    .map(file => fromMap('/d/' + file)));
+
+  const nav = new CityNavigation(extended.course.roads);
+  const views = [[-2400.8, 1495.6], [-2421.1, 1597.5]];
+  const spawn = extended.course.spawn.pos;
+  for (const site of views) {
+    assert.ok(extended.inBounds(...site));
+    assert.equal(extended.surfaceAt(...site), SURFACE.ROAD);
+    for (const [start, end] of [[spawn, site], [site, spawn]]) {
+      const trip = nav.between(start, end);
+      assert.ok(trip?.street.some(([x]) => x === -1472));
+      assert.ok(trip.distance > 3800 && trip.distance < 4200);
+    }
+  }
+  assert.ok(Math.abs(nav.between(...views).distance - 125.75) < 1);
+
+  for (const [id, z] of [[550186383, 1384.5], [550186382, 1577.7], [18570240, 1681.96], [18570532, 2190.86]]) {
+    const junction = extended.course.junctions.findIndex(([x, depth]) => x === -1472 && depth === z);
+    assert.ok(junction >= 0);
+    assert.equal(extended.course.roads.filter(road => road.id === id && (road.a === junction || road.b === junction)).length, 2);
+    assert.equal(extended.surfaceAt(-1472, z), SURFACE.ROAD);
+    assert.ok(Math.abs(extended.terrainHeightAt(-1470, z) - city.terrainHeightAt(-1470, z)) < 1e-7);
+  }
+
+  for (const id of [1877789581, 1915379719, 1961881865, 1832645947, 2056470445]) {
+    const building = extended.course.buildings.find(row => row.id === id);
+    assert.equal(building.style.source, 'seen');
+    assert.equal(extended.streetSurfaceAt(...building.driveway.path[1]), SURFACE.PATH);
+    const ground = (x, z) => extended.terrainHeightAt(x, z);
+    const mesh = buildBuilding(new GeoBuffer(), building, { ground });
+    assert.deepEqual(mesh.warnings, []);
+  }
 });

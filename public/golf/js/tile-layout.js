@@ -11,15 +11,27 @@ export function* photoTiles(course, grid = tileGrid(course), withScenery = false
   const b = course.bounds;
   const { size } = grid;
   const seam = grid.east?.seam ?? Infinity;
+  const firstWest = -(grid.west?.columns ?? 0);
+  const outerWest = grid.outerWest;
   for (let row = -(grid.north?.rows ?? 0); row < grid.rows; row++) {
     const z0 = grid.z0 + row * size;
     const z1 = Math.min(z0 + size, b.maxZ);
     if (z1 <= z0) continue;
-    for (let col = -(grid.west?.columns ?? 0); col < grid.cols; col++) {
+    for (let col = firstWest - (outerWest?.columns ?? 0); col < grid.cols; col++) {
       const photoX = grid.x0 + col * size;
       const x1 = Math.min(photoX + size, b.maxX);
       if (x1 <= photoX) continue;
       const tile = { col, row, z0, z1, photoX, size };
+      if (col < firstWest) {
+        const first = Math.max(z0, outerWest.minZ);
+        const last = Math.min(z1, outerWest.maxZ);
+        if (last > first) yield { ...tile, x0: photoX, x1, z0: first, z1: last, path: outerWest.path };
+        if (withScenery && course.outerWestScenery) {
+          if (z0 < outerWest.minZ) yield { ...tile, x0: photoX, x1, z1: Math.min(z1, outerWest.minZ), path: null, scenic: true };
+          if (z1 > outerWest.maxZ) yield { ...tile, x0: photoX, x1, z0: Math.max(z0, outerWest.maxZ), path: null, scenic: true };
+        }
+        continue;
+      }
       if (row < 0) {
         yield { ...tile, x0: photoX, x1, path: grid.north.path };
         continue;

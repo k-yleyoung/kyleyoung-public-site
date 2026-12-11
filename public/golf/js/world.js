@@ -9,6 +9,7 @@ import { withLocalVenues } from './chillicothe-buildings.js';
 import { mergeEastArea } from './east-area.js';
 import { mergeWestArea } from './west-area.js';
 import { mergeNorthArea } from './north-area.js';
+import { mergeOuterWestArea } from './outer-west-area.js';
 import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
@@ -222,6 +223,8 @@ export class World {
   inBounds(x, z) {
     const b = this.bounds;
     const tiles = this.course.tiles;
+    const extension = tiles?.outerWest;
+    if (extension && x < extension.seam && (z < extension.minZ || z >= extension.maxZ)) return false;
     if (tiles?.west && x < tiles.x0 && z > tiles.west.maxZ) return false;
     return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
   }
@@ -411,8 +414,9 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {string} [southManifest] optional downtown expansion within that directory
  * @param {string} [westManifest] optional west expansion within that directory
  * @param {string} [northManifest] optional north strip spanning the east and west expansions
+ * @param {string} [outerWestManifest] optional Belair and Fairlane expansion beyond the west strip
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   const areaFiles = ['elevation', 'surface', 'trees'];
@@ -421,6 +425,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     [southManifest, mergeSouthArea],
     [westManifest, mergeWestArea],
     [eastManifest && westManifest && northManifest, mergeNorthArea],
+    [westManifest && outerWestManifest, mergeOuterWestArea],
   ].filter(([manifest]) => manifest);
   let done = 0;
   let total = files.length + expansions.length * (1 + areaFiles.length);

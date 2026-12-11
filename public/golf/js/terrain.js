@@ -138,6 +138,19 @@ ${ATMOSPHERE_GLSL}
 float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
 void main() {
   vec2 p = vWorld.xz;
+#ifdef SCENIC_ONLY
+  {
+    float range = distance(cameraPosition, vWorld);
+    vec3 observed = scenicColor(p);
+    #ifdef GROUND_MATERIALS
+    observed = scenicGround(p, observed, range);
+    #endif
+    float haze = aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity);
+    gl_FragColor = vec4(mix(observed, uFogColor, haze), 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
+#endif
 #ifdef BASIN_CUTOUT
   vec2 uvCut = (p - uBasinCutout.xy) / uBasinCutout.zw;
   if (texture2D(tBasinCutout, uvCut).r > 0.5) discard;
@@ -482,7 +495,7 @@ export function groundUniforms(world, tex, normals) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [] } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicOnly = false } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
@@ -502,7 +515,10 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.uLawnBounds = { value: mownLawns.map(lawn => new THREE.Vector4(...lawn.bounds)) };
     u.uLawnSpacing = { value: mownLawns.map(lawn => lawn.spacing) };
   }
-  if (uniforms.tScenic.value) defines.SCENIC_PHOTO = 1;
+  if (uniforms.tScenic.value) {
+    defines.SCENIC_PHOTO = 1;
+    if (scenicOnly) defines.SCENIC_ONLY = 1;
+  }
   if (basinCutout) {
     const { minX, minZ, maxX, maxZ, texture } = basinCutout;
     defines.BASIN_CUTOUT = 1;
@@ -528,9 +544,9 @@ export function createTerrainApron(world, uniforms, scenic) {
   for (let x = maxX; x > minX; x -= step) edge.push([x, maxZ]);
   for (let z = maxZ; z > minZ; z -= step) edge.push([minX, z]);
 
-  const measuredWidth = scenic ? minX - scenic.bounds.minX : 0;
-  const rings = measured
-    ? [-16, 0, 6, 14, 24, 40, 64, 98, 145, measuredWidth, 255, 390, 590, 880, 1340, 2100, 4600]
+  const measuredWidth = measured ? Math.max(0, minX - scenic.bounds.minX) : 0;
+  const rings = measuredWidth > 0
+    ? [...new Set([-16, 0, 6, 14, 24, 40, 64, 98, 145, measuredWidth, 255, 390, 590, 880, 1340, 2100, 4600])].sort((a, b) => a - b)
     : [-16, 0, 24, 64, 130, 235, 390, 590, 880, 1340, 2100, 4600];
   const heights = edge.map(([x, z]) => {
     const height = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
@@ -551,7 +567,7 @@ export function createTerrainApron(world, uniforms, scenic) {
       const estimate = height - (pad < 0 ? 9 : 0.85) + slope * Math.min(2, beyond / 20)
         + hills * THREE.MathUtils.smoothstep(beyond, 12, 420);
       let y = estimate;
-      if (measured && pad >= 0) {
+      if (measuredWidth > 0 && pad >= 0) {
         const sampleAt = Math.min(pad, measuredWidth);
         const dx = (x - cx) * 2 / width;
         const dz = (z - cz) * 2 / depth;
@@ -635,7 +651,7 @@ export function createTerrainApron(world, uniforms, scenic) {
         #include <colorspace_fragment>
       }`,
   });
-  material.uniforms.uScenicPad = { value: measuredWidth };
+  material.uniforms.uScenicPad = { value: Math.max(1, measuredWidth) };
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'distant landscape';
   return mesh;

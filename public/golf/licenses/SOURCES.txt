@@ -56,6 +56,12 @@ geometry supported the drive and verge measurements. USGS 3DEP 2020 points
 supplied roof and tree heights. FEMA/ORNL USA Structures record 51782882
 supplied the Clay Street footprint.
 
+The outer west extension covers Belair Drive and Fairlane Drive. The street
+network uses Overture and OpenStreetMap geometry, with pavement edges checked
+against Missouri MSDIS orthophotography from 2023–24. The atlas tiles show
+USDA NAIP 2024. USGS 3DEP supplied elevations and canopy returns, and FEMA/ORNL
+USA Structures supported footprint verification.
+
 Missouri Department of Transportation public traffic counts and intersection
 inventory were spatially matched to the game streets.
 https://www.modot.org/traffic-volume-maps
