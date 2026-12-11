@@ -214,7 +214,10 @@ export function withVineStreetPhotoFits(course) {
   });
   const buildings = course.buildings.map(building => BUILDINGS.has(building.id)
     ? { ...building, ...BUILDINGS.get(building.id) } : building);
-  buildings.push(CONTAINER);
+  const bay = buildings.findIndex(building => building.id === VINE_FOUR_BAY_ID);
+  if (bay >= 0 && !buildings.some(building => building.id === CONTAINER.id)) {
+    buildings.splice(bay + 1, 0, CONTAINER);
+  }
   return {
     ...course, roads, buildings,
     frontagePavement: [...(course.frontagePavement ?? []), ...WEST_WALKS],
