@@ -6,6 +6,13 @@ const HIGH_SCHOOL_ROOF_RETURNS = [
   [-49.5, -1366.5, 10.91, 6.5],
   [-49.5, -1375.5, 10.11, 6.5],
   [-63.5, -1251.5, 8.63, 5],
+  [-50.5, -1278.5, 6.32, 4.805],
+  [-50.5, -1268.5, 6.39, 4.834],
+  [-49.5, -1261.5, 6.64, 4],
+  [-49.5, -1242.5, 6.73, 4.5],
+  [-44.5, -1236.5, 6.33, 4],
+  [-19.5, -1237.5, 12.57, 2.5],
+  [-4.5, -1237.5, 19.47, 2.5],
 ];
 
 // The older map spaced these evergreens along two straight lines. The 2023
@@ -116,7 +123,7 @@ export function civicTreeRecords(course, trees) {
     if (civic && candidate && corrections.some(([a, b, d, cr = 2]) =>
       Math.hypot(x - a, z - b) < 1.25 && Math.abs(h - d) < 1.1 && Math.abs(radius - cr) < .45)) continue;
     if (civic && kind === 0 && surveyedRemovals.some(([a, b, d, cr]) =>
-      x === a && z === b && Math.abs(h - d) < .05 && radius === cr)) continue;
+      x === a && z === b && Math.abs(h - d) < .05 && Math.abs(radius - cr) < .001)) continue;
     kept.push(i / 5);
   }
   if (kept.length * 5 === trees.length) return { trees, treeSourceIds: null };

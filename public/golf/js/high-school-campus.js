@@ -1,175 +1,321 @@
-// Exterior artwork for the Hornet Road campus. The map footprint and civic protection
-// still come from the world data. The raised roof volumes use the site's LiDAR datum.
 import { ShapeUtils, Vector2 } from 'three';
 
-const NAME = 'Chillicothe High School';
+const WEST = [-1, 0];
+const EAST = [1, 0];
+const NORTH = [0, -1];
+const SOUTH = [0, 1];
 
-const WINGS = [
-  { roof: 244.9, outline: [[-86.3, -1347.2], [-45, -1347.8], [-46, -1297.5], [-85.4, -1297.6]] },
-  { roof: 244.9, outline: [[-3, -1344.6], [42.3, -1345.4], [42.7, -1296.4], [-3, -1295.8]] },
-  { roof: 246, outline: [[-46.4, -1357.2], [-20, -1357.5], [-20, -1284], [-48.1, -1283.8]] },
-  { roof: 250.4, outline: [[-46.5, -1385.6], [-20.8, -1386.2], [-20.1, -1351], [-46.5, -1350.4]] },
-  { roof: 246.3, outline: [[-48, -1283.6], [9.8, -1284.1], [11.5, -1246], [-35, -1237], [-48, -1250]] },
-  { roof: 251.9, outline: [[-34, -1267], [10.8, -1268], [11.4, -1239], [-29, -1239.3], [-42, -1248], [-42, -1259]] },
-];
-
-// Surveyed outside corners of the distant shell. Small alcoves and sub-metre roof steps
-// are resolved by the close mesh, while the classroom wings and two tall masses read from afar.
-const DISTANT_OUTLINE = [
-  [-20.9, -1395.8], [-20.8, -1386.2], [-46.6, -1385.6], [-46.4, -1357.2],
-  [-59.9, -1347.5], [-86.3, -1347.2], [-85.4, -1297.6], [-48.4, -1297.5],
-  [-47.7, -1264.1], [-59.5, -1252.8], [-35.2, -1231.3], [11.6, -1238.3],
-  [9.9, -1284.1], [2.2, -1296], [42.7, -1296.4], [42.3, -1345.4],
-  [-4.8, -1344.6], [-1.1, -1396.0],
-];
-const DISTANT_WINGS = [WINGS[2], WINGS[3], WINGS[5]];
-
-export function isHighSchoolCampus(b) {
-  if (b.kind !== 'school' || b.name !== NAME || !Array.isArray(b.poly)) return false;
-  const xs = b.poly.map(([x]) => x);
-  const zs = b.poly.map(([, z]) => z);
-  return Math.min(...xs) < -78 && Math.max(...xs) > 35
-    && Math.min(...zs) > -1420 && Math.min(...zs) < -1380
-    && Math.max(...zs) > -1240 && Math.max(...zs) < -1210;
+export function isHighSchoolCampus(building) {
+  return building.campusExterior === 'high school';
 }
 
-export function buildHighSchoolCampus(W, b, { floor, base, ground, detail, signs, colour, mat }) {
-  const plaster = colour('#d3cbc0');
-  const coping = colour('#e4ded3');
-  const masonry = colour('#9c5946');
-  const membrane = colour('#e7e2d9');
-  const recess = colour('#514944');
-  const frames = colour('#aaa398');
-  const greenRoof = colour('#416b56');
-  const toLocal = (p) => W.fr.toLocal(...p);
-  const local = ([x, y, z]) => {
-    const [u, v] = W.fr.toLocal(x, z);
-    return [u, y, v];
-  };
-  const face = (pts, col, material, uv) => W.face(pts.map(local), col, material, uv);
-  const flatRoof = (ring, y) => {
-    const triangles = ShapeUtils.triangulateShape(ring.map(([u, v]) => new Vector2(u, v)), []);
-    for (const triangle of triangles) {
-      const points = triangle.map(i => ring[i]).reverse();
-      W.face(points.map(([u, v]) => [u, y, v]), membrane, mat.MEMBRANE, points);
-    }
-  };
-  function wallShell(outline, bottom, roof, trim = true) {
-    const ring = outline.map(toLocal);
-    flatRoof(ring, roof);
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i];
-      const c = ring[(i + 1) % ring.length];
-      const top = trim ? roof - 0.18 : roof;
-      W.wall(a, c, bottom, top, masonry, detail ? mat.VARIEGATED_BRICK : mat.BRICK, 0, floor);
-      if (trim) W.wall(a, c, top, roof + 0.08, coping, mat.CONCRETE);
+const rectangle = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+
+function area(ring) {
+  return ring.reduce((sum, [x, z], i) => {
+    const [nextX, nextZ] = ring[(i + 1) % ring.length];
+    return sum + x * nextZ - z * nextX;
+  }, 0);
+}
+
+function elevation(x, z, [nx, nz]) {
+  return (u, y, depth) => [x + nz * u + nx * depth, y, z - nx * u + nz * depth];
+}
+
+function exteriorMesh(W, signs, mat, detail) {
+  function face(points, color, material = mat.PLAIN, uv) {
+    const local = points.map(([x, y, z]) => {
+      const [u, v] = W.fr.toLocal(x, z);
+      return [u, y, v];
+    });
+    W.face(local, color, material, uv);
+  }
+  function roofFace(points, color, material, uv = points.map(([x, , z]) => [x, z])) {
+    if (area(points.map(([x, , z]) => [x, z])) > 0) {
+      face([...points].reverse(), color, material, [...uv].reverse());
+    } else {
+      face(points, color, material, uv);
     }
   }
-
-  const lowRoof = 244.2;
-  wallShell(detail ? b.poly : DISTANT_OUTLINE, base, lowRoof, false);
-  for (const { outline, roof } of detail ? WINGS : DISTANT_WINGS) wallShell(outline, lowRoof, roof, detail);
-
-  const panel = (P, a, b, bottom, top, depth, col, material = mat.PLAIN, uv) => {
-    face([P(a, bottom, depth), P(b, bottom, depth), P(b, top, depth), P(a, top, depth)], col, material, uv);
-  };
-  function glass(P, left, right, bottom, top, depth, bays) {
-    panel(P, left - 0.1, right + 0.1, bottom - 0.1, top + 0.1, depth, recess);
-    for (let i = 0; i < bays; i++) {
-      const a = left + (right - left) * i / bays;
-      const b = left + (right - left) * (i + 1) / bays;
-      panel(P, a, b, bottom, top, depth + 0.02, frames);
-      panel(P, a + 0.045, b - 0.045, bottom + 0.045, top - 0.045, depth + 0.045,
-        [0.1, 0.1, 0.38], mat.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  function wall(a, b, lower, ya, yb, color, material, lowerB = lower) {
+    const [x, z] = a;
+    const [nx, nz] = b;
+    const len = Math.hypot(nx - x, nz - z);
+    face([[x, lower, z], [nx, lowerB, nz], [nx, yb, nz], [x, ya, z]], color, material,
+      [[0, lower], [len, lowerB], [len, yb], [0, ya]]);
+  }
+  function shell(ring, bottom, top, palette, roofMaterial = mat.MEMBRANE) {
+    const outward = area(ring) > 0 ? [...ring].reverse() : ring;
+    for (const [i, a] of outward.entries()) {
+      const b = outward[(i + 1) % outward.length];
+      const eave = detail ? top - .20 : top;
+      wall(a, b, bottom, eave, eave, palette.wall, palette.wallMat);
+      if (detail) wall(a, b, eave, top, top, palette.trim, mat.METAL);
+    }
+    const triangles = ShapeUtils.triangulateShape(ring.map(([x, z]) => new Vector2(x, z)), []);
+    for (const indices of triangles) roofFace(indices.map(i => [ring[i][0], top, ring[i][1]]), palette.roof, roofMaterial);
+  }
+  function panel(P, left, right, bottom, top, depth, color, material = mat.PLAIN) {
+    face([P(left, bottom, depth), P(right, bottom, depth), P(right, top, depth), P(left, top, depth)],
+      color, material, [[0, bottom], [right - left, bottom], [right - left, top], [0, top]]);
+  }
+  function box(P, left, right, bottom, top, back, front, color, material = mat.PLAIN, roofColor = color) {
+    panel(P, left, right, bottom, top, front, color, material);
+    const reverse = (u, y, v) => P(-u, y, -v);
+    panel(reverse, -right, -left, bottom, top, -back, color, material);
+    const start = (v, y, u) => P(-u, y, v);
+    const end = (v, y, u) => P(u, y, -v);
+    panel(start, back, front, bottom, top, -left, color, material);
+    panel(end, -front, -back, bottom, top, right, color, material);
+    roofFace([P(left, top, back), P(right, top, back), P(right, top, front), P(left, top, front)], roofColor, material);
+    face([P(left, bottom, back), P(right, bottom, back), P(right, bottom, front), P(left, bottom, front)], color, material);
+  }
+  function glass(P, left, right, bottom, top, depth, columns, rows, frame) {
+    panel(P, left, right, bottom, top, depth, frame);
+    const w = (right - left) / columns;
+    const h = (top - bottom) / rows;
+    for (let i = 0; i < columns; i++) {
+      for (let j = 0; j < rows; j++) {
+        const x = left + i * w;
+        const y = bottom + j * h;
+        const d = depth + .018;
+        face([P(x + .035, y + .038, d), P(x + w - .035, y + .038, d),
+          P(x + w - .035, y + h - .038, d), P(x + .035, y + h - .038, d)],
+        [0, 0, .225], mat.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      }
     }
   }
-  function sign(P, text, width, height, centre, depth, colour) {
-    signs.push({ kind: 'school', text, colour, painted: true, corners: [
-      P(-width / 2, centre - height / 2, depth), P(width / 2, centre - height / 2, depth),
-      P(width / 2, centre + height / 2, depth), P(-width / 2, centre + height / 2, depth),
+  function sign(P, text, left, right, y, height, depth, ink, halo) {
+    signs.push({ kind: 'school', text, painted: true, ink, halo, corners: [
+      P(left, y, depth), P(right, y, depth), P(right, y + height, depth), P(left, y + height, depth),
     ] });
   }
-  function portico({ x, z, nx, nz, width, depth, label }) {
-    const P = (u, y, v) => [x + nz * u + nx * v, y, z - nx * u + nz * v];
-    const half = width / 2;
-    const y0 = ground(x, z) + 0.06;
-    const beam = y0 + 3.25;
-    const eave = beam + 0.52;
-    const ridge = eave + 1.55;
-    const roofEnd = depth + 0.24;
-    const roofStart = -0.24;
-    const r = half + 0.2;
-    face([P(-r, eave, roofStart), P(-r, eave, roofEnd), P(0, ridge, roofEnd), P(0, ridge, roofStart)],
-      greenRoof, mat.METALROOF, [[-r, 0], [-r, depth], [0, depth], [0, 0]]);
-    face([P(0, ridge, roofStart), P(0, ridge, roofEnd), P(r, eave, roofEnd), P(r, eave, roofStart)],
-      greenRoof, mat.METALROOF, [[0, 0], [0, depth], [r, depth], [r, 0]]);
-    face([P(-r, eave, roofEnd), P(r, eave, roofEnd), P(0, ridge, roofEnd)], plaster, mat.PLAIN);
-    if (!detail) return;
-    face([P(r, eave, roofStart), P(-r, eave, roofStart), P(0, ridge, roofStart)], plaster, mat.PLAIN);
-    for (const side of [-1, 1]) {
-      face([P(0, ridge, roofEnd + 0.01), P(side * r, eave, roofEnd + 0.01),
-        P(side * r, eave - 0.16, roofEnd + 0.01), P(0, ridge - 0.16, roofEnd + 0.01)], greenRoof, mat.PLAIN);
-      face([P(side * r, eave, roofStart), P(side * r, eave, roofEnd),
-        P(side * r, eave - 0.16, roofEnd), P(side * r, eave - 0.16, roofStart)], greenRoof, mat.PLAIN);
+  return { face, roofFace, wall, shell, panel, box, glass, sign };
+}
+
+// The two low classroom roofs and the gym have a shallow visible ridge.
+function pitchedWing(mesh, mat, palette, x0, z0, x1, z1, bottom, eave, ridge, ridgeAlongX) {
+  const [a, b, c, d] = rectangle(x0, z0, x1, z1);
+  const mid = ([x, z], [u, v]) => [(x + u) / 2, (z + v) / 2];
+  const ring = ridgeAlongX ? [a, mid(a, d), d, c, mid(b, c), b] : [b, mid(a, b), a, d, mid(c, d), c];
+  const peaks = [eave, ridge, eave, eave, ridge, eave];
+  for (const [i, point] of ring.entries()) {
+    const j = (i + 1) % ring.length;
+    const topA = Math.max(bottom, peaks[i] - .22);
+    const topB = Math.max(bottom, peaks[j] - .22);
+    if (topA > bottom || topB > bottom) mesh.wall(point, ring[j], bottom, topA, topB, palette.wall, palette.wallMat);
+    mesh.wall(point, ring[j], topA, peaks[i], peaks[j], palette.trim, mat.METAL, topB);
+  }
+  const at = i => [ring[i][0], peaks[i], ring[i][1]];
+  mesh.roofFace([0, 1, 4, 5].map(at), palette.roof, mat.MEMBRANE);
+  mesh.roofFace([1, 2, 3, 4].map(at), palette.roof, mat.MEMBRANE);
+}
+
+function entranceCanopy(mesh, mat, colour, ground, detail, [x, z], normal, width, extent, main) {
+  const P = elevation(x, z, normal);
+  const y = ground(x, z) + .10;
+  const half = width / 2;
+  const beam = y + 3.04;
+  const eave = beam + .53;
+  const ridge = eave + 1.58;
+  const roof = colour('#254d3c');
+  const trim = colour('#e0ded1');
+  const cement = colour('#b6b4a9');
+  const brick = colour('#88483b');
+  const front = extent + .20;
+  const end = -0.38;
+  const r = half + .22;
+  for (const side of [-1, 1]) {
+    mesh.roofFace([P(side*r, eave, end), P(side*r, eave, front), P(0, ridge, front), P(0, ridge, end)],
+      roof, mat.METALROOF, [[side*r, 0], [side*r, extent], [0, extent], [0, 0]]);
+    mesh.box(P, side < 0 ? -half - 1.12 : half + .02, side < 0 ? -half - .02 : half + 1.12,
+      eave - .52, eave - .25, -.44, extent - .15, trim, mat.METAL);
+    mesh.face([P(0, ridge, front + .012), P(side*r, eave, front + .012),
+      P(side*r, eave - .14, front + .012), P(0, ridge - .18, front + .012)], roof, mat.METAL);
+  }
+  mesh.face([P(-r, eave, front), P(r, eave, front), P(0, ridge, front)], cement, mat.PLAIN);
+  mesh.box(P, -half - .02, half + .02, beam - .03, eave + .02, end, front, cement, mat.PLAIN);
+  if (!detail) return;
+  mesh.glass(P, -half + .35, half - .35, y + .04, beam - .10, .15, main ? 7 : 6, 3,
+    colour('#352f2a'));
+  for (const side of [-1, 1]) {
+    const u = side * (half - .44);
+    mesh.box(P, u - .37, u + .37, y - .12, beam, extent - .77, extent - .11, brick, mat.VARIEGATED_BRICK);
+    mesh.box(P, u - .29, u + .29, y - .11, beam, .10, .69, brick, mat.VARIEGATED_BRICK);
+    mesh.box(P, u - .64, u + .64, y - .17, y + .69, extent - .66, extent + .48, colour('#67564a'), mat.BLOCK);
+    mesh.box(P, u - .68, u + .68, y + .69, y + .76, extent - .69, extent + .52, colour('#8f8272'), mat.CONCRETE);
+  }
+  mesh.sign(P, main ? 'Chillicothe' : 'Gary Dickinson', -half + .27, half - .27, eave + .07, .86,
+    front + .023, '#891e24', '#eee5da');
+  mesh.sign(P, main ? 'HIGH SCHOOL' : 'PERFORMING ARTS CENTER', -half + .24, half - .24, eave - .33, .44,
+    front + .023, '#9d2426', '#eee5da');
+  if (main) mesh.sign(P, '2801', half - .98, half - .16, beam + .08, .14, front + .023, '#383d36');
+}
+
+function highSchool(mesh, b, { base, floor, ground, detail, colour, mat }) {
+  const palette = {
+    wall: colour('#834740'), wallMat: mat.BRICK,
+    trim: colour('#c7c6bd'), roof: colour('#e8e5db'),
+  };
+  const envelope = { eave: 243.90 - floor, ridge: 255.39 - floor, allowance: 12 };
+  if (!detail) {
+    const outline = [0, 1, 2, 3, 6, 7, 8, 9, 10, 15, 16, 17, 18, 21, 23, 24, 25, 26, 29].map(i => b.poly[i]);
+    mesh.shell(outline, base, 244.24, palette);
+    mesh.shell(rectangle(-54.09, -1385.24, -18.52, -1350.70), 244.23, 250.47, palette);
+    mesh.shell([[-34.2, -1267.0], [-12.53, -1266.96], [-12.58, -1238.87], [-35.93, -1238.91],
+      [-42.47, -1245.24], [-42.58, -1256.14]], 244.23, 251.84, palette);
+    mesh.shell(rectangle(-12.49, -1266.88, 1.30, -1238.47), 244.23, 255.39, palette);
+    return envelope;
+  }
+  mesh.shell(b.poly, base, 243.90, palette);
+  pitchedWing(mesh, mat, palette, -91.55, -1346.04, -54.15, -1296.52, 243.87, 244.00, 244.90, true);
+  pitchedWing(mesh, mat, palette, -10.24, -1345.09, 37.68, -1296.55, 243.87, 244.01, 244.91, true);
+  mesh.shell([[-54.22, -1350.6], [-13.84, -1351.44], [-7.02, -1284.0], [-53.59, -1284.0]], 243.89, 245.75, palette);
+  pitchedWing(mesh, mat, palette, -27.10, -1395.66, -6.19, -1351.62, 243.89, 244.04, 244.51, true);
+  pitchedWing(mesh, mat, palette, -54.09, -1385.24, -18.52, -1350.70, 243.89, 249.59, 250.47, false);
+  mesh.shell([[-53.40, -1283.93], [3.58, -1283.82], [3.50, -1267.59], [1.55, -1267.44],
+    [1.60, -1238.11], [-35.03, -1238.22], [-40.60, -1231.71], [-51.69, -1242.06],
+    [-49.67, -1244.17], [-54.24, -1248.63], [-54.14, -1257.05], [-51.39, -1261.91],
+    [-53.40, -1264.32]], 243.89, 246.36, palette);
+  mesh.shell([[-31.4, -1267.0], [-12.53, -1266.96], [-12.58, -1238.87], [-35.93, -1238.91],
+    [-42.47, -1245.24], [-42.58, -1256.14]], 246.32, 251.84, palette);
+  mesh.shell([[-12.49, -1266.88], [1.16, -1266.75], [1.41, -1238.36], [-12.53, -1238.51]], 246.33, 255.39, palette);
+
+  entranceCanopy(mesh, mat, colour, ground, detail, [-63.43, -1354.46], [-.68, -.7332], 6.9, 3.72, true);
+  entranceCanopy(mesh, mat, colour, ground, detail, [-54.66, -1252.80], WEST, 8.15, 10.45, false);
+
+  if (detail) {
+    const frame = colour('#b6ac9c');
+    for (const [x, normal] of [[-91.51, WEST], [37.81, EAST]]) {
+      const P = elevation(x, -1321.2, normal);
+      for (const u of [-17.6, -6.9, 6.8, 17.6]) {
+        const sill = ground(x, -1321.2 - normal[0] * u) + 1.23;
+        mesh.glass(P, u - 2.14, u + 2.14, sill, sill + 1.61, .27, 3, 2, frame);
+      }
     }
-    panel(P, -half, half, beam, eave, depth, coping);
-    face([P(-half, beam, depth), P(half, beam, depth), P(half, beam, 0), P(-half, beam, 0)], plaster, mat.PLAIN);
-    const apron = [[-half, 0], [half, 0], [half, depth + 1.1], [-half, depth + 1.1]]
-      .map(([u, v]) => {
-        const [px, , pz] = P(u, 0, v);
-        return [px, ground(px, pz) + 0.08, pz];
-      });
-    apron.reverse();
-    face(apron, plaster, mat.CONCRETE, apron.map(([px, , pz]) => [px, pz]));
-    for (const u of [-half + 0.42, half - 0.42]) {
-      face([P(u - 0.16, beam, 0), P(u + 0.16, beam, 0),
-        P(u + 0.16, beam, depth), P(u - 0.16, beam, depth)], coping, mat.PLAIN);
-      for (const at of [0.60, depth - 0.42]) {
-        const ring = [[u - 0.29, at - 0.29], [u + 0.29, at - 0.29], [u + 0.29, at + 0.29], [u - 0.29, at + 0.29]];
-        const bottom = Math.min(...ring.map(([a, c]) => {
-          const [px, , pz] = P(a, 0, c);
-          return ground(px, pz) - 0.1;
-        }));
-        for (let i = 0; i < ring.length; i++) {
-          const [a, c] = ring[i];
-          const [b, d] = ring[(i + 1) % ring.length];
-          face([P(a, bottom, c), P(b, bottom, d), P(b, beam, d), P(a, beam, c)], masonry, mat.BRICK,
-            [[0, 0], [0.58, 0], [0.58, beam - bottom], [0, beam - bottom]]);
+    const lawnWing = elevation(-79.0, -1346.08, NORTH);
+    const frontLevel = ground(-79, -1346) + .14;
+    for (const u of [-7.25, .2, 7.65]) {
+      mesh.glass(lawnWing, u - 1.51, u + 1.51, frontLevel + 1.14, frontLevel + 2.68, .055, 2, 2, frame);
+    }
+    const gym = elevation(-54.46, -1367.85, WEST);
+    const gymSide = elevation(-36.26, -1385.31, NORTH);
+    for (const P of [gym, gymSide]) {
+      for (const u of [-14, -8.4, -2.8, 2.8, 8.4, 14]) {
+        mesh.panel(P, u - 2.55, u + 2.55, 241.25, 246.50, .012, colour('#78493e'), mat.BRICK);
+        mesh.panel(P, u - .067, u + .067, 240.55, 248.22, .026, colour('#986354'), mat.BRICK);
+      }
+    }
+    mesh.sign(gym, 'CHILLICOTHE HIGH SCHOOL', -15.2, -.1, 248.22, .88, .07, '#e4e1d4');
+    const metal = colour('#a5a7a0');
+    for (const [x, z, y, w] of [[-41, -1367, 250.37, .76], [-26, -1361, 250.06, .58], [-19, -1334, 245.75, .9],
+      [-2, -1309, 244.52, .58], [-9, -1262, 255.39, .75], [-9, -1255, 255.39, .75], [-9, -1248, 255.39, .75]]) {
+      mesh.box(elevation(x, z, SOUTH), -w, w, y - .03, y + .47, -.54, .54, metal, mat.METAL);
+    }
+  }
+  return envelope;
+}
+
+function districtOffices(mesh, b, { base, floor, ground, detail, colour, mat }) {
+  const y = ground(-55.6, -1534.2) + .37;
+  const wall = colour('#85483a');
+  const dark = colour('#293035');
+  const darkFrame = colour('#252b2c');
+  const roof = colour('#d4d5cf');
+  const entry = elevation(-56.53, -1533.88, SOUTH);
+  mesh.shell(b.poly, base, y + 4.77, { wall, wallMat: mat.BRICK, trim: dark, roof }, mat.METALROOF);
+  // The raised clerestory and broad dark overhang distinguish the district offices from the high school.
+  mesh.box(entry, -6.70, 6.70, y + 4.71, y + 6.64, -11.0, -.13, dark, mat.METAL, roof);
+  mesh.box(entry, -6.96, 6.96, y + 6.57, y + 6.84, -11.15, 1.29, dark, mat.METAL, roof);
+  mesh.box(entry, -6.95, 6.95, y + 2.98, y + 3.25, -1.0, 1.25, dark, mat.METAL);
+  if (detail) {
+    const length = 20.55;
+    mesh.panel(entry, -6.68, 6.68, y + 3.25, y + 6.56, .005, dark, mat.METAL);
+    mesh.panel(entry, -length, -6.99, y + 3.48, y + 4.74, .22, dark, mat.METAL);
+    mesh.panel(entry, 6.99, length, y + 3.48, y + 4.74, .22, dark, mat.METAL);
+    for (const u of [-17.95, -14.8, -11.6, -8.46]) {
+      mesh.glass(entry, u - .77, u + .77, y + .61, y + 2.70, .23, 1, 1, darkFrame);
+    }
+    for (const u of [8.8, 12.1, 15.8, 19.1]) {
+      mesh.glass(entry, u - .27, u + .27, y + .36, y + 2.89, .23, 1, 1, darkFrame);
+    }
+    // The two staggered brick courses under the sign project from the wall.
+    for (const row of [0, 1, 2]) {
+      for (let u = -20.2 + row * .16; u < -7.1; u += .37) {
+        mesh.box(entry, u, u + .15, y + 2.97 + row * .15, y + 3.04 + row * .15, .16, .235, wall, mat.BRICK);
+      }
+    }
+    for (const u of [-4.7, 0, 4.69]) {
+      mesh.glass(entry, u - 1.63, u + 1.63, y + 3.65, y + 5.12, .02, 3, 1, darkFrame);
+      mesh.glass(entry, u - 1.64, u + 1.64, y + .01, y + 2.92, .06, 3, 2, darkFrame);
+    }
+    mesh.box(entry, 1.56, 2.22, y - .2, y + 6.56, -.38, .48, wall, mat.VARIEGATED_BRICK);
+    mesh.sign(entry, 'Chillicothe R-II School District', -20.17, -7.26, y + 4.04, .66, .26, '#f2eee6');
+    mesh.sign(entry, 'Administrative Offices', -20.17, -8.84, y + 3.63, .43, .26, '#f2eee6');
+    mesh.sign(entry, '2807', -.9, .9, y + 2.65, .18, .09, '#d5c7ad');
+  }
+  return { eave: y + 4.77 - floor, ridge: y + 6.84 - floor, allowance: 3.0 };
+}
+
+function elementary(mesh, b, { base, floor, ground, detail, colour, mat }) {
+  const palette = {
+    wall: colour('#7c7a74'), wallMat: mat.PLAIN, trim: colour('#c8c8c0'), roof: colour('#e8e5da'),
+  };
+  const gym = [[210.0, -1887.3], [235.5, -1872.0], [221.3, -1848.3], [195.7, -1863.8]];
+  const center = [[230.0, -1916.2], [251.4, -1904.6], [236.8, -1881.1], [216.6, -1895.0]];
+  const envelope = { eave: 251.50 - floor, ridge: 256.06 - floor, allowance: 2.0 };
+  if (!detail) {
+    const outline = [0, 1, 3, 5, 7, 10, 12, 14, 20, 21, 24, 26, 31, 33, 35, 37, 38, 39, 40, 41, 42].map(i => b.poly[i]);
+    const addition = [[250.35, -1902.74], ...[7, 10, 12, 14, 20, 21].map(i => b.poly[i]), [229.28, -1871.03]];
+    mesh.shell(outline, base, 251.50, palette);
+    mesh.shell(addition, 251.46, 255.80, { ...palette, wall: colour('#676866') });
+    mesh.shell(gym, 251.46, 256.06, palette);
+    return envelope;
+  }
+  mesh.shell(b.poly, base, 251.50, palette);
+  const tallerAddition = [[250.35, -1902.74], ...b.poly.slice(6, 21), [244.8, -1860.1], [229.28, -1871.03]];
+  mesh.shell(center, 251.46, 253.70, palette);
+  mesh.shell(gym, 251.46, 256.06, palette);
+  mesh.shell(tallerAddition, 251.46, 255.80, { ...palette, wall: colour('#676866') });
+  if (detail) {
+    const gray = colour('#bbbcb7');
+    const red = colour('#9d3644');
+    const dark = colour('#60615c');
+    function wings(ring, yBands, high) {
+      const side = area(ring) > 0 ? 1 : -1;
+      for (const [i, a] of ring.entries()) {
+        if (high ? (i === 0 || i >= 16) : (i >= 5 && i <= 20)) continue;
+        const c = ring[(i + 1) % ring.length];
+        const [dx, dz] = [c[0] - a[0], c[1] - a[1]];
+        const length = Math.hypot(dx, dz);
+        if (length < 12.5) continue;
+        const [x, z] = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+        const P = elevation(x, z, [side * dz / length, -side * dx / length]);
+        const count = Math.max(2, Math.round(length / (high ? 3.7 : 5.5)));
+        const spacing = (length - 2.0) / count;
+        const y = Math.max(ground(x, z) + .38, 247.0);
+        if (!high) {
+          mesh.panel(P, -length / 2 + .15, length / 2 - .15, 250.11, 251.29, .085, gray);
+          mesh.panel(P, -length / 2 + 1.15, length / 2 - 1.15, 249.56, 250.10, .084, red);
+        }
+        for (let j = 0; j < count; j++) {
+          const u = (j + .5 - count / 2) * spacing;
+          for (const band of yBands) {
+            const sill = y + band;
+            mesh.glass(P, u - 1.05, u + 1.05, sill, sill + 1.12, .13, 2, 1, high ? gray : dark);
+          }
         }
       }
     }
-    panel(P, -half + 0.4, half - 0.4, y0 + 0.05, beam, 0.02, masonry, mat.BRICK,
-      [[0, 0], [width, 0], [width, 3.25], [0, 3.25]]);
-    const left = -half + 0.95;
-    const right = half - 0.95;
-    glass(P, left, right, y0 + 0.35, beam - 0.18, 0.1, 6);
-    panel(P, left, right, beam - 0.94, beam - 0.88, 0.17, frames);
-    sign(P, label[0], Math.min(5.8, width - 1), 0.52, eave + 0.32, roofEnd + 0.025, '#933a32');
-    sign(P, label[1], width - 0.5, 0.27, eave - 0.23, depth + 0.025, '#633a34');
+    wings(b.poly, [1.1], false);
+    wings(tallerAddition, [1.0, 4.1], true);
   }
-  portico({ x: -60.6, z: -1353.8, nx: -0.8, nz: -0.6, width: 8.4, depth: 5, label: ['Chillicothe', 'HIGH SCHOOL'] });
-  portico({ x: -60.25, z: -1253.1, nx: -1, nz: 0, width: 9.2, depth: 5.2, label: ['Gary Dickinson', 'PERFORMING ARTS CENTER'] });
+  return envelope;
+}
 
-  if (detail) {
-    // Grouped glazing on the low classroom wings and broad recessed brick panels at the gym.
-    const west = (u, y, v) => [-86.3 + (u + 25) * 0.018 - v, y, -1322.2 + u];
-    const east = (u, y, v) => [42.5 - u * 0.008 + v, y, -1320.9 - u];
-    for (const wing of [west, east]) {
-      for (const u of [-17, -6, 6, 17]) glass(wing, u - 3.2, u + 3.2, floor + 1.18, floor + 2.95, 0.12, 4);
-    }
-    const courtyard = (u, y, v) => [-72 - u, y, -1347.35 - v];
-    for (const u of [-9, 0, 9]) glass(courtyard, u - 2.6, u + 2.6, floor + 1.18, floor + 2.95, 0.18, 3);
-    const gym = (u, y, v) => [-46.5 - v, y, -1368 + u];
-    const pilaster = colour('#a96551');
-    for (const u of [-12.8, -7.8, -2.8, 2.2, 7.2, 12.2]) {
-      panel(gym, u - 0.29, u + 0.29, floor + 0.3, 249.75, 0.14, pilaster, mat.BRICK,
-        [[0, 0], [0.58, 0], [0.58, 10], [0, 10]]);
-    }
-    sign(gym, 'CHILLICOTHE HIGH SCHOOL', 17.5, 0.65, 249.12, 0.20, '#ede7db');
-    for (const [x, z, y] of [[-38, -1336, 246], [-28, -1294, 246], [-9, -1255, 251.9], [-9, -1247, 251.9]]) {
-      const [u, v] = toLocal([x, z]);
-      W.box3(u - 0.9, u + 0.9, y, y + 0.6, v - 0.6, v + 0.6, colour('#a19e94'), mat.METAL);
-    }
-  }
-  return { eave: lowRoof - floor, ridge: Math.max(...WINGS.map(wing => wing.roof)) + 0.08 - floor, allowance: 9 };
+export function buildSchoolExterior(W, b, options) {
+  const mesh = exteriorMesh(W, options.signs, options.mat, options.detail);
+  if (isHighSchoolCampus(b)) return highSchool(mesh, b, options);
+  if (b.campusExterior === 'elementary') return elementary(mesh, b, options);
+  return districtOffices(mesh, b, options);
 }

@@ -41,6 +41,12 @@ curbs, planted islands and five golf bunker edges were traced from the 2023 Miss
 orthophotography. Fairway and green mowing patterns are based on the Missouri and
 USDA imagery. Roof sections and
 ridge elevations were measured against the 2020 USGS 3DEP lidar survey.
+The Hornet Road school exteriors use the 2020 3DEP point cloud, Missouri
+2023–24 orthophotography and USDA NAIP 2024. The school district's July 2024
+resurfacing photos and privately supplied photo references informed facade and
+landscape modeling. The 2024 elementary wing and district office heights are
+photo estimates. The reference photos are not game textures.
+https://www.chillicotheschools.org/o/chs/article/1688500
 https://msdis.missouri.edu/web-services/
 https://msdis-archive.missouri.edu/archive/Missouri_Imagery/naip2024/
 https://creativecommons.org/licenses/by/4.0/
