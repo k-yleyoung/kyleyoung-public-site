@@ -12,6 +12,8 @@ import { mergeNorthArea } from './north-area.js';
 import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
+import { withCherryExchange } from './cherry-exchange.js';
+import { withLocustYard } from './locust-yard.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -49,7 +51,7 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
-    course = withResidentialPhotoFits(applyResidentialStreetSurvey(course));
+    course = withLocustYard(withCherryExchange(withResidentialPhotoFits(applyResidentialStreetSurvey(course))));
     this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
     for (const building of this.course.buildings ?? []) {
       if (building.fit?.partsFromRoof === true) {
@@ -79,6 +81,9 @@ export class World {
     this._ix1 = inner.x0 + (inner.w - 1) * inner.cell;
     this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
     this._streetSurfaces = [
+      ...(course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
+      ...(course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
+        .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
       ...(course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(course.buildings ?? []).flatMap(building => buildingPavements(building).flatMap(([, spec, minWidth]) => {
         const stations = pavementStations(spec, minWidth);

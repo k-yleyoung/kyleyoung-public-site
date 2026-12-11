@@ -73,6 +73,142 @@ const streets = [
     finish: { kerb: 'roll' },
     poles: [[-418.5, 531.7]],
   },
+  {
+    road: 18569507, from: [50.3, 1840.4], to: [50.1, 1742.7], // Cherry at the telephone exchange
+    finish: { kerb: 'square', gutter: 0.22 },
+    walks: [[1.34, [[44.1, 1834.7], [43.9, 1810.2], [43.8, 1786.6], [44.1, 1764.8]]]],
+    poles: [[44.8, 1856.1], [44.9, 1818.2], [44.9, 1776.8], [44.9, 1748]],
+    paving: [
+      // Paving from the Cherry curb to the wall, and the sidewalk at the Clay return.
+      { material: 'asphalt', traction: 'path', colour: '#515256', poly: [[53.55, 1790.5], [56.7, 1791.5],
+        [56.7, 1835.7], [53.65, 1835.5]] },
+      { material: 'concrete', traction: 'path', poly: [[56.7, 1791.5], [60.45, 1791.5], [60.45, 1835.9],
+        [57.6, 1835.9], [56.7, 1833.6]] },
+      { material: 'concrete', traction: 'path', colour: '#ccc5b9', poly: [[58.7, 1830.1], [94.6, 1830.1],
+        [94.1, 1833.1], [58.7, 1833.2]] },
+    ],
+  },
+  {
+    road: 18568184, from: [700.4, 1116.9], to: [808.6, 1115.4], // 10th, west of Oak
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.18, width: 8.2 },
+    walks: [
+      [1.2, [[735, 1109.3], [774, 1109.1], [794.8, 1108.9], [804.3, 1109.2]]],
+      [1.22, [[730.6, 1127.5], [767.5, 1127.3], [791, 1126.6], [802.5, 1126.6]]],
+    ],
+    poles: [[746.5, 1111], [779.6, 1110.5], [803.3, 1110.2], [815.4, 1109.2], [852.4, 1108.4]],
+  },
+  {
+    road: 18568184, from: [808.6, 1115.4], to: [916.2, 1114], // 10th, east of Oak
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.18, width: 8.2 },
+    walks: [
+      [1.2, [[820, 1108.5], [853, 1108.1], [880.6, 1107.8], [905.7, 1107.5]]],
+      [1.2, [[815.3, 1126.5], [846.4, 1126.3], [878, 1125.8], [906.1, 1125.5]]],
+    ],
+  },
+  {
+    road: 18569621, from: [808.1, 1060.4], to: [808.6, 1115.4], // Oak, north of 10th
+    poles: [[803.7, 1039], [803.1, 1066], [803.9, 1103.1]],
+  },
+  {
+    road: 18569025, from: [808.2, 1006.2], to: [699.5, 1006.2], // 11th, east of Maple
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.18, width: 8 },
+    walks: [[1.28, [[704.5, 1000.3], [707.6, 998.6], [711.7, 998.4], [745, 998.6],
+      [769.6, 998.3], [800.3, 998.2], [804, 999.5]]]],
+    poles: [[660.4, 1001], [709.7, 1000.4, 'service loops'], [745.4, 1000.3], [793.1, 999.2]],
+    props: [{ type: 'hydrant', x: 708, z: 1000.6, heading: Math.PI / 2 }],
+    lawn: { bounds: [709.2, 929, 800.5, 997.2], spacing: 1.85 },
+    paving: [{ material: 'tactile', poly: [[703.8, 1000.53], [704.84, 999.95], [705.04, 1000.32], [703.99, 1000.90]] }],
+  },
+  {
+    road: 18569025, from: [699.5, 1006.2], to: [593.1, 1006.7], // 11th, west of Maple
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.18, width: 8 },
+  },
+  {
+    road: 845498173, from: [699.5, 1006.2], to: [699.3, 906.1], // Maple, north of 11th
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.18 },
+    poles: [[694.9, 1032], [695.1, 994.1], [694.9, 950.6], [695.2, 917.4]],
+  },
+  {
+    road: 550186376, from: [917.3, 1227.3], to: [916.7, 1171.4], // Broadway, north of JFK
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.21, markings: 'none' },
+    walks: [
+      [1.17, [[911.1, 1217], [911.1, 1204.1], [910.7, 1182.3], [910.6, 1176.9]]],
+      [1.16, [[926.2, 1220.7], [926.2, 1191.7], [926.1, 1180.3]]],
+    ],
+  },
+  {
+    road: 550186376, from: [917.4, 1240], to: [917.3, 1227.3], // Concrete mouth of the JFK crossing
+    finish: { surface: 'concrete', kerb: 'square', gutter: 0.21, markings: 'none' },
+    props: [{ type: 'light', x: 922.2, z: 1233.4, heading: -Math.PI / 2 }],
+  },
+  {
+    road: 18569453, from: [917.3, 1227.3], to: [811.1, 1228.9], // JFK, west of Broadway
+    walks: [[1.2, [[910, 1237.2], [893.4, 1237.2], [871.1, 1237.2], [853.2, 1237.3]]]],
+  },
+  {
+    road: 18569453, from: [964.9, 1226.8], to: [917.3, 1227.3], // JFK, east of Broadway
+    walks: [[1.2, [[949.8, 1233.5], [935.1, 1233.7], [927, 1234.6], [922.7, 1237.2]]]],
+  },
+  {
+    road: 18570342, from: [481.7, 185.1], to: [539.1, 184.7], // Park Lane at Burnam
+    finish: { markings: 'none' },
+    walks: [[1.2, [[492.1, 190], [504.6, 189.7], [526, 189.7], [531.1, 189.6], [533.9, 191.8]]]],
+    poles: [[481.7, 177.8], [521.9, 177.7], [555.8, 177.9], [585.2, 178.3]],
+    props: [{ type: 'hydrant', x: 542.4, z: 194.3, heading: Math.PI / 2 }],
+    lawn: { bounds: [490, 190.8, 533.1, 256], spacing: 2.1 },
+    paving: [{ material: 'concrete', traction: 'path', poly: [[493.3, 177.2], [498.3, 171.4], [529.8, 171.4],
+      [530.2, 160.8], [539.5, 160.8], [539.4, 177.7], [544.4, 180.8], [490.7, 181.3]] }],
+  },
+  {
+    road: 18570342, from: [539.1, 184.7], to: [560, 184.2],
+    finish: { markings: 'none' },
+    walks: [[1.2, [[544.5, 191.4], [547.4, 189.5], [557.5, 189.5], [569.8, 189.3], [590.4, 189.1], [609, 189.2]]]],
+  },
+  {
+    road: 18569503, from: [542.2, 528], to: [539.1, 184.7], // Burnam power line south of Park
+    poles: [[546.6, 427.3], [546.1, 373.8], [545.4, 319.5], [544.7, 261.2], [545, 207.7]],
+  },
+  {
+    road: 550186374, from: [-320.4, 1355.1], to: [-227.1, 1354.2], // West Polk at McNally
+    finish: { width: 8.25, markings: 'none', kerb: 'square', gutter: 0.17 },
+    poles: [[-322.3, 1360.4], [-275.8, 1359.8], [-237.4, 1360.6], [-194.8, 1358.9], [-154, 1358]],
+  },
+  {
+    road: 550186374, from: [-227.1, 1354.2], to: [-137.9, 1352.5],
+    finish: { width: 8.25, markings: 'none', kerb: 'square', gutter: 0.17 },
+  },
+  {
+    road: 18568646, from: [245.4, 1548.2], to: [245.4, 1425.1], // Locust industrial block
+    walks: [
+      [1.38, [[237, 1539.4], [236.6, 1502.8], [236.8, 1467.1], [236.9, 1430.8]]],
+      [1.35, [[237.2, 1421.3], [236.7, 1399.9], [236.4, 1368.8], [236.7, 1351.2]]],
+    ],
+    props: [{ type: 'light', form: 'lot', x: 231.3, z: 1420.5, heading: 0 }],
+    paving: [
+      { material: 'gravel', colour: '#b9b2a5', lift: 0.063, traction: 'path', poly: [[196.4, 1433.8], [201, 1424.9], [211.4, 1420.8],
+        [241.8, 1421.4], [241.7, 1428.3], [212.9, 1428.5], [204.6, 1431.6], [201.6, 1438.7]] },
+      // The 2026 street view shows the former grass corner surfaced to the sidewalk.
+      { material: 'gravel', colour: '#d0c9bc', traction: 'path', poly: [[162.2, 1439.1], [196.7, 1437], [201.6, 1431.3],
+        [213.4, 1428.8], [235.9, 1428.7], [235.6, 1497.3], [199.2, 1497.1], [199.5, 1489], [162.1, 1489.1]] },
+      { material: 'asphalt', traction: 'path', poly: [[168.8, 1355.2], [228.2, 1354.9], [230.8, 1407.7],
+        [237, 1409.2], [236.4, 1416.6], [165.3, 1416.3], [164.2, 1410.6], [173.1, 1405.4]] },
+      { material: 'tactile', poly: [[236.27, 1430.2], [237.56, 1430.2], [237.58, 1429.55], [236.28, 1429.55]] },
+    ],
+  },
+  {
+    road: 550181763, from: [157.2, 2338.8], to: [150.7, 2244.1], // Washington at 1st
+    poles: [[136.4, 2332], [133.6, 2279.6], [132.9, 2253.7]],
+    paving: [
+      { material: 'concrete', traction: 'path', poly: [[96.6, 2308.3], [131.9, 2307.4], [142.3, 2304.1],
+        [145.7, 2331.7], [139.6, 2335.5], [131.3, 2331.7], [97.2, 2330.7]] },
+      { material: 'concrete', traction: 'path', poly: [[170, 2329.2], [166, 2284.1], [184.5, 2284.2],
+        [184.5, 2328.3], [200.4, 2327.7], [204.8, 2321], [238.3, 2320.3], [250, 2337.8], [191.9, 2338.5], [176.1, 2336.7]] },
+      { material: 'gravel', traction: 'path', poly: [[102.2, 2341.7], [141.2, 2340.3], [146.2, 2347.6],
+        [149.9, 2377.2], [128.3, 2376.6], [110.9, 2375.2], [99.5, 2371.1]] },
+      { material: 'concrete', traction: 'path', poly: [[168.1, 2340.9], [204.7, 2338.8], [200.1, 2345.9],
+        [184.9, 2348.7], [175.5, 2354.6], [172.2, 2377.4], [168.9, 2379.4]] },
+    ],
+  },
 ];
 
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.3;
@@ -93,14 +229,18 @@ export function applyResidentialStreetSurvey(course) {
   const mownLawns = [];
   const surveyedCurbReturns = [];
   const surveyedStreetProps = [];
+  const surveyedPavement = [];
+  const surveyedRoadSurfaces = [];
   let found = false;
-  for (const { road: id, from, to, finish, transition, walks, poles, lawn, curbReturns, props } of streets) {
+  for (const { road: id, from, to, finish, transition, walks, poles, lawn, curbReturns, props, paving } of streets) {
     const i = roads.findIndex(road => road.id === id && road.pts?.length >= 2
       && near(road.pts[0], from) && near(road.pts.at(-1), to));
     if (i === -1) continue;
     const road = roads[i];
     if (lawn) mownLawns.push(lawn);
     if (props) surveyedStreetProps.push(...props);
+    if (paving) surveyedPavement.push(...paving);
+    if (finish?.width > road.width) surveyedRoadSurfaces.push(walkSections(road.pts, finish.width));
     for (const path of curbReturns ?? []) surveyedCurbReturns.push({ path, side: 1, gutter: finish.gutter });
     const at = transition && road.pts.findIndex((point, j) => j > 0 && j < road.pts.length - 1 && near(point, transition));
     // If the surveyed join disappears when the centerline is updated, leave the section's original material.
@@ -114,5 +254,9 @@ export function applyResidentialStreetSurvey(course) {
     }
     found = true;
   }
-  return found ? { ...course, roads, frontagePavement: frontage, mownLawns, surveyedCurbReturns, surveyedStreetProps } : course;
+  if (!found) return course;
+  const features = surveyedPavement.length
+    ? { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...surveyedPavement] }
+    : course.features;
+  return { ...course, features, roads, frontagePavement: frontage, mownLawns, surveyedCurbReturns, surveyedStreetProps, surveyedRoadSurfaces };
 }

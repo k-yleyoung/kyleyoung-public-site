@@ -1,21 +1,22 @@
 import { clubhouseProp } from './clubhouse-interior-view.js';
 import { GREEN_HILLS_CLUBHOUSE } from './interiors.js';
-import { FAST_LANE } from './venue-interiors.js';
+import { FAST_LANE, PARK_CENTER } from './venue-interiors.js';
 import { fittedCeiling, fittedProp, fittedRoomDetails } from './fitted-venue-rooms.js';
 import { parkCenterProp } from './park-center-view.js';
+import { fastLaneBar, fastLaneRoomDetails, fastLaneScoring } from './fast-lane-view.js';
 
 // Finishes observed in public photos of these specific venues. Positions
 // for décor are derived from CTA's authored rooms and existing fixtures.
 const CINEMA = { wall: 0x957763,
   floors: { 'cinema lobby': [0x62545c, 'carpet'], 'cinema corridor': [0x58474a, 'carpet'], auditorium: [0x4d4448, 'carpet'] } };
-const BOWLING = { wall: 0xbcad98,
+const BOWLING = { wall: 0xa8aaa6,
   floors: { lanes: [0x897d76, 'carpet'], 'sports grill': [0x55524f, 'carpet'], arcade: [0x383542, 'carpet'] } };
 
 const COFFEEHOUSE = { wall: 0xd7cfc1, floors: {} };
 // The local club documents a shop and snack bar. Their finishes are imagined.
 const GREEN_HILLS = { wall: 0xd8cbbb, floors: { 'pro shop': [0x655d53, 'carpet'],
   'snack bar': [0xa2937e, 'tile'], 'club room': [0x756d64, 'carpet'], hall: [0xa2937e, 'tile'] } };
-const PARK_CENTER = { floors: { 'furniture showroom': [0xcbbca6, 'tile'],
+const PARK_CENTER_FINISH = { floors: { 'furniture showroom': [0xcbbca6, 'tile'],
   'formalwear boutique': [0x72655b, 'carpet'], 'strength gym': [0x4b4d4a, 'tile'],
   'shoe shop': [0x807264, 'carpet'] } };
 
@@ -24,37 +25,34 @@ export function venueFinish(layout) {
   if (layout.id === 18 && layout.venue === 'cinema') return CINEMA;
   if (layout.id === 428 && layout.venue === 'coffeehouse') return COFFEEHOUSE;
   if (layout.profile === GREEN_HILLS_CLUBHOUSE) return GREEN_HILLS;
-  if (layout.id === 452 && layout.venue === 'shopping center') return PARK_CENTER;
+  if (layout.profile === PARK_CENTER) return PARK_CENTER_FINISH;
   return null;
 }
 
 function laneArtwork(m, glow, layout, hex) {
   const lanes = layout.props.filter(p=>p.kind==='bowling-lane');
   const bands = [0x18364a,0x375c79,0x45697d,0x88717a,0xae9f82,0x4e546e];
-  const photographedMask = layout.profile === FAST_LANE;
   for (const [i,p] of lanes.entries()) {
     const sideways = Math.abs(Math.sin(p.rot)) > .5;
     const run = sideways ? p.w : p.d;
     const a = Math.cos(p.rot), b = Math.sin(p.rot);
     const world = (u,y,v) => [p.x+a*u-b*v,y,p.z+b*u+a*v];
     const box = (target,u,y,v,w,h,d,col) => target.box(w,h,d,...world(u,y,v),hex(col),0,-p.rot);
-    if (!photographedMask) {
-      const rear = run/2+.014;
-      const cx = i % 2 ? .09 : -.11;
-      box(m,0,1.46,rear,1.55,1.70,.038,i%2 ? 0x29485d : 0x21394d);
-      const face = rear-.026;
-      m.quad(world(-.78,.62,face),world(.78,.62,face),world(.78,1.10,face),world(-.78,1.32,face),hex(bands[i%bands.length]),[b,0,-a]);
-      m.quad(world(-.78,1.53,face),world(.78,1.95,face),world(.78,2.29,face),world(-.78,2.29,face),hex(bands[(i+3)%bands.length]),[b,0,-a]);
-      const r = .29+(i%3)*.034;
-      m.beam(world(cx,1.53,face),world(cx,1.53,face-.012),r,r,hex(bands[(i+1)%bands.length]),18);
-      for (const [u,y] of [[cx-.08,1.59],[cx+.02,1.62],[cx-.018,1.51]]) {
-        m.beam(world(u,y,face-.013),world(u,y,face-.022),.026,.026,hex(0x93a6a7),6);
-      }
+    const rear = run/2+.014;
+    const cx = i % 2 ? .09 : -.11;
+    box(m,0,1.46,rear,1.55,1.70,.038,i%2 ? 0x29485d : 0x21394d);
+    const face = rear-.026;
+    m.quad(world(-.78,.62,face),world(.78,.62,face),world(.78,1.10,face),world(-.78,1.32,face),hex(bands[i%bands.length]),[b,0,-a]);
+    m.quad(world(-.78,1.53,face),world(.78,1.95,face),world(.78,2.29,face),world(-.78,2.29,face),hex(bands[(i+3)%bands.length]),[b,0,-a]);
+    const r = .29+(i%3)*.034;
+    m.beam(world(cx,1.53,face),world(cx,1.53,face-.012),r,r,hex(bands[(i+1)%bands.length]),18);
+    for (const [u,y] of [[cx-.08,1.59],[cx+.02,1.62],[cx-.018,1.51]]) {
+      m.beam(world(u,y,face-.013),world(u,y,face-.022),.026,.026,hex(0x93a6a7),6);
     }
     // The paired scoring monitors frame the view of the pin decks.
     if (i%2===0) {
       const front = -run/2-.65;
-      const x = photographedMask ? -.775 : .70, y = photographedMask ? 2.74 : 2.19;
+      const x = .70, y = 2.19;
       box(m,x,y,front,1.23,.46,.18,0x353b3f);
       box(glow,x,y,front-.096,1.09,.35,.02,0x2b6490);
       for (let j=0;j<5;j++) box(glow,x-.39+j*.19,y-.01+(j%2)*.055,front-.111,.13,.026,.008,0xd6e3de);
@@ -136,6 +134,11 @@ function cinemaLobby(m, glow, layout, hex) {
 }
 
 export function venueWallDetails(m, glow, layout, hex) {
+  if (layout.profile === FAST_LANE) {
+    fastLaneRoomDetails(m,glow,layout,hex);
+    fastLaneScoring(m,glow,layout.props.filter(prop => prop.kind === 'bowling-lane'),hex);
+    return;
+  }
   fittedRoomDetails(m,glow,layout,hex);
   if (venueFinish(layout) === BOWLING) laneArtwork(m,glow,layout,hex);
   if (venueFinish(layout) === CINEMA) {
@@ -190,8 +193,15 @@ function golfMerchandise(m, L, D, h, hex) {
 
 export function venueProp(m, layout, prop, L, D, h, hex) {
   const finish = venueFinish(layout);
+  if (layout.profile === FAST_LANE && prop.kind === 'bar') {
+    const room = layout.rooms.find(r => r.name === 'sports grill');
+    if (room && Math.abs(prop.x - room.x) < room.w / 2 && Math.abs(prop.z - room.z) < room.d / 2) {
+      fastLaneBar(m,L,D,hex);
+      return true;
+    }
+  }
   if (fittedProp(m,layout,prop,L,D,h,hex)) return true;
-  if (finish === PARK_CENTER && parkCenterProp(m,layout,prop,L,D,h,hex)) return true;
+  if (finish === PARK_CENTER_FINISH && parkCenterProp(m,layout,prop,L,D,h,hex)) return true;
   if (finish === GREEN_HILLS && prop.kind === 'golf-merchandise-rack') {
     golfMerchandise(m,L,D,h,hex);
     return true;
@@ -236,7 +246,7 @@ export function venueProp(m, layout, prop, L, D, h, hex) {
 export function venueCeilingRoom(m, layout, room, y, hex, panel) {
   const finish = venueFinish(layout);
   if (fittedCeiling(m,layout,room,y,hex,panel)) return;
-  const retail = finish === PARK_CENTER;
+  const retail = finish === PARK_CENTER_FINISH;
   if (retail && !['furniture showroom', 'formalwear boutique', 'shoe shop'].includes(room.name)) return;
   const theatre = finish === CINEMA, auditorium = room.name.startsWith('auditorium');
   const grill = finish === BOWLING && room.name === 'sports grill';

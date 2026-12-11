@@ -5,7 +5,7 @@ import './three-register.mjs';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
-import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
+import { buildBuilding, GeoBuffer, MAT } from '../../public/golf/js/houses.js';
 import { NORTH_CHILLICOTHE } from '../../public/golf/js/north-area.js';
 import { applyResidentialStreetSurvey } from '../../public/golf/js/residential-street-survey.js';
 import { buildRoads } from '../../public/golf/js/roads.js';
@@ -81,7 +81,7 @@ test('photo-matched sidewalk segments appear as walk slabs and register as paths
 
 test('pavement changes preserve road geometry and the Woodrow–Jennings connection', () => {
   const rawRoads = [...core.roads, ...downtown.roads];
-  const geometryOf = ({ id, pts, a, b, width, kind, speed, oneway }) => ({ id, pts, a, b, width, kind, speed, oneway });
+  const geometryOf = ({ id, pts, a, b, kind, speed, oneway }) => ({ id, pts, a, b, kind, speed, oneway });
   const original = structuredClone(rawRoads.map(geometryOf));
   const otherWoodrow = rawRoads.findIndex(road => road.id === 18569448 && road.pts[0][1] === 2175.7);
   assert.ok(otherWoodrow >= 0);
@@ -115,4 +115,56 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
+});
+
+test('widened streets retain their junctions and classify the extra pavement as drivable road', () => {
+  const polk = world.course.roads.filter(road => road.id === 550186374 && road.width === 8.25);
+  assert.equal(polk.length, 2);
+  assert.ok(polk.every(road => road.oneway && road.markings === 'none'));
+  assert.equal(world.surfaceAt(-240, 1357.9), SURFACE.ROUGH);
+  assert.equal(world.streetSurfaceAt(-240, 1357.9), SURFACE.ROAD);
+  assert.equal(world.streetSurfaceAt(-240, 1361), SURFACE.ROUGH);
+  const eleventh = world.course.roads.filter(road => road.id === 18569025 && road.width === 8);
+  assert.equal(eleventh.length, 2);
+  assert.ok(eleventh.every(road => road.surface === 'concrete'));
+  assert.equal(world.streetSurfaceAt(729, 998.55), SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(729, 1006.2), SURFACE.ROAD);
+  assert.ok(streetItems.some(item => item.type === 'pole' && item.detail === 'service loops' && item.prev));
+});
+
+test('commercial forecourts render their surveyed material and keep an adjacent unpaved verge', () => {
+  for (const [x, z] of [[220, 1450], [141, 2313], [173, 2320], [58, 1814]]) {
+    assert.equal(world.surfaceAt(x, z), SURFACE.ROUGH);
+    assert.equal(world.streetSurfaceAt(x, z), SURFACE.PATH);
+  }
+  assert.equal(world.streetSurfaceAt(236, 1451), SURFACE.ROUGH);
+  const items = streetItems.filter(item => item.type === 'surveyed-pavement' && item.x > 155 && item.x < 237
+    && item.z > 1419 && item.z < 1497 && item.material === 'gravel');
+  assert.equal(items.length, 2);
+  const paving = new GeoBuffer();
+  buildStreetItems(paving, world, items);
+  assert.ok(paving.triangles > 10);
+  assert.ok(paving.mat.every(material => material === MAT.GRAVEL));
+  assert.ok(streetItems.some(item => item.type === 'light' && item.form === 'lot' && item.x === 231.3));
+});
+
+test('street views use the exchange facade and the mapped Locust workshop in both detail levels', () => {
+  assert.equal(world.buildingAt(58.6, 1814), null);
+  assert.equal(world.buildingAt(59.8, 1814)?.id, 625987948);
+  assert.equal(world.buildingAt(170, 1475)?.id, -920);
+  const ground = (x, z) => world.terrainHeightAt(x, z);
+  for (const lod of ['near', 'far']) {
+    for (const id of [625987948, 470365259, -920]) {
+      const building = world.course.buildings.find(item => item.id === id);
+      const buffer = new GeoBuffer();
+      const result = buildBuilding(buffer, building, { ground, lod });
+      assert.deepEqual(result.warnings, [], `building ${id} at ${lod}`);
+      assert.ok(result.triangles > 10);
+      if (id !== 625987948) continue;
+      assert.ok(result.bounds[0] > 58.8 && result.bounds[0] < 59.05);
+      assert.ok(buffer.mat.includes(MAT.GLASS) && buffer.mat.includes(MAT.BRICK));
+      assert.ok(!buffer.mat.includes(MAT.GARAGE));
+      if (lod === 'near') assert.deepEqual(result.signs.map(sign => sign.text), ['AT&T']);
+    }
+  }
 });

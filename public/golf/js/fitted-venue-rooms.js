@@ -1,4 +1,6 @@
 // Photo-based fixtures and surface details on CTA's authored rooms.
+import { PARK_CENTER } from './venue-interiors.js';
+
 const SPORTS_GRILL = 'sports grill';
 const STRENGTH_GYM = 'strength gym';
 
@@ -52,7 +54,7 @@ function gymWall(face, hex) {
 
 // Clip finish to the solid wall spans so painted trim and displays stop at doorways.
 function fitRoomWalls(m, glow, layout, hex) {
-  const name = layout.id === 25 ? SPORTS_GRILL : layout.id === 452 ? STRENGTH_GYM : null;
+  const name = layout.id === 25 ? SPORTS_GRILL : layout.profile === PARK_CENTER ? STRENGTH_GYM : null;
   const room = layout.rooms.find(r=>r.name===name);
   if (!room) return;
   for (const [x0,z0,x1,z1] of layout.walls) {
@@ -102,7 +104,7 @@ export function fittedRoomDetails(m, glow, layout, hex) {
       }
     }
   }
-  const gym = layout.id === 452 ? layout.rooms.find(r=>r.name===STRENGTH_GYM) : null;
+  const gym = layout.profile === PARK_CENTER ? layout.rooms.find(r=>r.name===STRENGTH_GYM) : null;
   if (gym) {
     const [w,d,x,z]=gym.d>gym.w ? [1.10,gym.d-.86,gym.w/2-.76,0] : [gym.w-.86,1.10,0,gym.d/2-.76];
     m.box(w,.006,d,gym.x+x,.006,gym.z+z,hex(0x55724b));
@@ -206,7 +208,7 @@ export function fittedProp(m, layout, prop, width, depth, height, hex) {
 
 export function fittedCeiling(m, layout, room, y, hex, panel) {
   const [x,z]=[room.x-room.w/2,room.z-room.d/2];
-  if (layout.id===452 && room.name===STRENGTH_GYM) {
+  if (layout.profile === PARK_CENTER && room.name===STRENGTH_GYM) {
     const frame=hex(0x555859), deck=hex(0x55585b), lamp=hex(0xe8ece6);
     panel(m,[x,y+.12,z],[room.w,0,0],[0,0,room.d],deck,[0,-1,0],.57,
       (i,j,c)=>c.map(v=>v*(i%3===0 ? .75 : .96)));

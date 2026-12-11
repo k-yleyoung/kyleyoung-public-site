@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  INTERIOR, PROP_KINDS, layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess, localToWorld, atExit,
+  CHILLICOTHE_CLUBHOUSE, INTERIOR, MULLIGANS, PROP_KINDS, layoutFor, canEnter, interiorEnv, interiorSightPitch,
+  exitPoint, exteriorAccess, localToWorld, atExit,
 } from '../../public/golf/js/interiors.js';
 import { loadWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { AVATAR, avatarStep, newAvatar, worldEnv } from '../../public/golf/js/avatar.js';
 import { fightBlock } from '../../public/golf/js/roam-combat.js';
+import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { townStations } from '../../public/golf/js/town-stations.js';
+import { BOWLING_DECK_LENGTH, PARK_CENTER } from '../../public/golf/js/venue-interiors.js';
 import { makeWorld } from './helpers.mjs';
 import { rect, seeded } from './combat-helpers.mjs';
 
@@ -454,6 +458,92 @@ test('published roofs have collision and clear approaches and agree with the map
   assert.ok(bowling.rooms.some(r => r.name === 'sports grill') && bowling.props.some(p => p.kind === 'arcade-cabinet'));
   const movie = landmark('cinema');
   assert.ok(layoutFor(movie, movie.id).rooms.some(r => r.name === 'cinema lobby'));
+});
+
+test('Fast Lane keeps the concourse, Jerseys bar and every activity reachable', {
+  skip: !existsSync(new URL('course.json', MAP_DATA)),
+}, async () => {
+  const fromMap = async path => new Response(readFileSync(new URL(path.slice(3), MAP_DATA)));
+  const world = await loadWorld('/d/', null, fromMap);
+  const building = world.course.buildings.find(row => row.venueName === 'The Fast Lane');
+  assert.ok(building && canEnter(world, building));
+  const layout = layoutFor(building, building.id);
+  const lanes = layout.props.filter(prop => prop.kind === 'bowling-lane');
+  assert.equal(lanes.length, 24);
+  for (const lane of lanes) assert.equal(Math.max(lane.w, lane.d), BOWLING_DECK_LENGTH);
+  assert.equal(layout.props.filter(prop => prop.kind === 'bowling-return').length, 12);
+  assert.ok(layout.props.filter(prop => prop.kind === 'bowling-concourse-seat').length >= 10);
+  assert.equal(layout.props.filter(prop => prop.kind === 'bowling-ball-rack').length, 2);
+  assert.ok(layout.props.some(prop => prop.kind === 'bar' && prop.w >= 4));
+  assert.equal(layout.props.filter(prop => prop.kind === 'bar-stool').length, 4);
+  assert.equal(layout.props.filter(prop => prop.kind === 'dining-set').length, 2);
+
+  const env = interiorEnv(layout);
+  const cells = flood(layout, env);
+  assert.ok(cells.some(([x, z]) => atExit(layout, x, z)));
+  const stations = townStations(building, layout, env);
+  assert.equal(stations.filter(station => station.id === 'bowling').length, 24);
+  for (const id of ['take', 'river', 'signal', 'hoops', 'pool', 'grill']) {
+    assert.ok(stations.some(station => station.id === id), id);
+  }
+  for (const station of stations) {
+    assert.ok(cells.some(([x, z]) => Math.hypot(x - station.x, z - station.z) <= .32), station.label);
+  }
+  const mesh = buildInterior(layout);
+  try {
+    mesh.traverse(child => {
+      if (!child.isMesh) return;
+      for (const attribute of Object.values(child.geometry.attributes)) {
+        assert.ok(attribute.array.length > 0 && attribute.array.every(Number.isFinite), child.name);
+      }
+    });
+  } finally {
+    disposeInterior(mesh);
+  }
+});
+
+test('the mapped Country Club and Park Center load their furnished interiors from their public doors', {
+  skip: !existsSync(new URL('course.json', MAP_DATA)),
+}, async () => {
+  const disk = async url => new Response(readFileSync(new URL(url)));
+  const world = await loadWorld(MAP_DATA.href, null, disk);
+  const clubhouse = world.course.buildings.find(b => b.kind === 'clubhouse');
+  const center = world.course.buildings.find(b => b.venueName === 'Park Center');
+  const outside = worldEnv(world);
+  for (const [building, profile, props] of [
+    [clubhouse, CHILLICOTHE_CLUBHOUSE, ['banquet-table', 'lounge-table', 'folding-screen']],
+    [center, PARK_CENTER, ['showroom-sofa', 'tuxedo-form', 'plate-loaded-press', 'shoe-island']],
+  ]) {
+    assert.ok(building?.door && canEnter(world, building), profile);
+    assert.deepEqual(exteriorAccess(building, outside)?.slice(0, 2), building.door.slice(0, 2));
+    const layout = layoutFor(building, building.id);
+    assert.equal(layout.profile, profile);
+    assert.equal(checkReachable(layout), null);
+    for (const kind of props) assert.ok(layout.props.some(prop => prop.kind === kind), kind);
+
+    const env = interiorEnv(layout);
+    const cells = flood(layout, env);
+    if (profile === CHILLICOTHE_CLUBHOUSE) {
+      assert.ok(layout.rooms.some(room => room.name === MULLIGANS));
+      const shop = layout.rooms.find(room => room.name === 'pro shop');
+      const counter = layout.props.find(prop => prop.kind === 'counter' && overlap(prop, shop));
+      assert.ok(counter && cells.some(([x, z]) => Math.hypot(x - counter.x, z - counter.z) <= 2.3));
+    } else {
+      const stations = townStations(building, layout, env);
+      assert.deepEqual(stations.map(station => station.id), ['swatches', 'fitting', 'lift', 'shoes']);
+      for (const station of stations) {
+        assert.ok(cells.some(([x, z]) => Math.hypot(x - station.x, z - station.z) <= .32), station.label);
+      }
+    }
+
+    const mesh = buildInterior(layout);
+    try {
+      const ceiling = mesh.getObjectByName('Public room ceilings and lights');
+      assert.ok(ceiling?.geometry.getAttribute('position').count > 0);
+    } finally {
+      disposeInterior(mesh);
+    }
+  }
 });
 
 test('indoor orbit clears foreground walls and tall shop fixtures while keeping a clear doorway at the chosen pitch', () => {

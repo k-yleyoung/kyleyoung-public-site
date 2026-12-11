@@ -8,7 +8,8 @@ import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { buildStoneBank, stoneMaterial } from './pond-banks.js';
 import { pointInPolygon } from './world.js';
 import { CUP_RADIUS } from './physics.js';
-import { makeLeafTexture, nearCrownParts, treeRandom } from './tree-foliage.js';
+import { residentialCrownLookup } from './residential-photo-trees.js';
+import { makeLeafTexture, nearCrownParts, normalizeCrownEnvelope, treeRandom } from './tree-foliage.js';
 
 const SKY_GLSL = /* glsl */ `
 vec3 skyColor(vec3 dir, vec3 zenith, vec3 horizon) {
@@ -45,7 +46,7 @@ function buildSky() {
           float body = fbm(uv);
           float detail = fbm(uv * 3.1 + 11.0);
           float density = body * 0.83 + detail * 0.22;
-          float cover = smoothstep(0.52, 0.68, density) * smoothstep(0.02, 0.22, d.y);
+          float cover = smoothstep(0.575, 0.74, density) * smoothstep(0.02, 0.22, d.y);
           float windward = vnoise(uv + uSunDir.xz * 0.24) - vnoise(uv - uSunDir.xz * 0.24);
           float litCloud = smoothstep(0.51, 0.73, density - windward * 0.25 + s * 0.08);
           vec3 cloud = mix(vec3(0.63, 0.73, 0.82), vec3(1.0, 0.985, 0.955), litCloud);
@@ -191,7 +192,7 @@ function buildWater(world, tex, managedPools) {
         vec3 R = reflect(-V, N);
         R.y = abs(R.y);
         vec3 sky = skyColor(R, uZenith, uHorizon);
-        float reflectedCloud = smoothstep(0.57, 0.77, vnoise(R.xz / (R.y + 0.24) * 2.1 + uTime * 0.004));
+        float reflectedCloud = smoothstep(0.645, 0.82, vnoise(R.xz / (R.y + 0.24) * 2.1 + uTime * 0.004));
         sky = mix(sky, vec3(0.83, 0.88, 0.93), reflectedCloud * 0.20 * smoothstep(0.0, 0.22, R.y));
         vec3 bed = mix(uShallow * (0.88 + 0.24 * bend), uDeep, shelf);
         vec3 col = mix(bed * (0.62 + 0.38 * sh), sky * (0.62 + 0.38 * sh), fres);
@@ -295,22 +296,25 @@ function lumpy(x, y, z) {
  */
 function distantBroadleaf(shape) {
   const lobes = 4;
-  const r = treeRandom(lobes * 131 + (shape === 'oval' ? 7 : 0));
+  const oval = shape === 'oval';
+  const spreading = shape === 'spreading';
+  const domed = shape === 'domed';
+  const r = treeRandom(lobes * 131 + (oval ? 7 : spreading ? 19 : domed ? 31 : 0));
   const blobs = [{ c: new THREE.Vector3(0, -0.02, 0), s: 0.66 }];
   for (let i = 0; i < lobes; i++) {
     const a = (i / lobes) * Math.PI * 2 * 2.618 + r() * 0.7;
     const t = (i + 0.5) / lobes;
     let c;
-    if (shape === 'oval') {
+    if (oval || domed) {
       const y = -0.6 + 1.25 * t;
-      const rad = 0.45 * Math.sqrt(Math.max(0, 1 - y * y)) + 0.08;
+      const rad = (domed ? 0.56 : 0.45) * Math.sqrt(Math.max(0, 1 - y * y)) + 0.08;
       c = new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad);
     } else {
       const y = -0.35 + 0.8 * t;
-      const rad = 0.62 * Math.sqrt(Math.max(0, 1 - y * y * 0.8));
+      const rad = (spreading ? 0.71 : 0.62) * Math.sqrt(Math.max(0, 1 - y * y * 0.8));
       c = new THREE.Vector3(Math.cos(a) * rad, y + 0.05, Math.sin(a) * rad);
     }
-    blobs.push({ c, s: (shape === 'oval' ? 0.36 : 0.4) + r() * 0.14 });
+    blobs.push({ c, s: (oval ? 0.36 : 0.4) + r() * 0.14 });
   }
   const parts = blobs.map((blob, n) => {
     const geo = new THREE.IcosahedronGeometry(1, 0);
@@ -338,7 +342,8 @@ function distantBroadleaf(shape) {
     geo.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
     return geo;
   });
-  return mergeGeometries(parts, ['position', 'normal', 'aShade']);
+  const crown = mergeGeometries(parts, ['position', 'normal', 'aShade']);
+  return spreading || domed ? normalizeCrownEnvelope(crown) : crown;
 }
 
 function coniferGeometry(tiers, segments) {
@@ -504,9 +509,12 @@ export function buildTrees(world, quality, canopyShadows) {
   const solidMaterial = treeMaterial(leaves, lodRange, bark, sycamoreBark, canopyShadows);
   solidMaterial.side = THREE.FrontSide;
   solidMaterial.uniforms = foliageMaterial.uniforms;
-  const crownTypes = ['round', 'oval', 'conifer'];
-  const nearCrowns = crownTypes.map((shape) => mergeGeometries(nearCrownParts(shape, lowDetail), ['position', 'normal', 'uv', 'aShade', 'aFoliage']));
-  const farCrowns = [distantBroadleaf('round'), distantBroadleaf('oval'), coniferGeometry(2, 6)];
+  const crownTypes = ['round', 'oval', 'conifer', 'spreading', 'domed'];
+  const nearCrowns = crownTypes.map((shape, i) => {
+    const crown = mergeGeometries(nearCrownParts(shape, lowDetail), ['position', 'normal', 'uv', 'aShade', 'aFoliage']);
+    return i >= 3 ? normalizeCrownEnvelope(crown) : crown;
+  });
+  const farCrowns = crownTypes.map(shape => shape === 'conifer' ? coniferGeometry(2, 6) : distantBroadleaf(shape));
   const trunkGeo = trunkGeometry();
   trunkGeo.computeBoundingSphere();
   const crownBounds = nearCrowns.map((geo, i) => {
@@ -515,13 +523,19 @@ export function buildTrees(world, quality, canopyShadows) {
     return geo.boundingSphere.clone().union(farCrowns[i].boundingSphere);
   });
   const trunkBounds = new THREE.Sphere();
-  const kindOf = (i, kind) => (kind > 0.5 ? 2 : (Math.imul(sourceId(i) + 1, 2654435761) >>> 0) % 100 < 38 ? 1 : 0);
+  const crownLookup = residentialCrownLookup(world.course);
+  const fitted = new Map();
+  const kindOf = (i, kind) => {
+    const crown = fitted.get(i);
+    if (crown) return crown.major * 2 >= (crown.height - crown.base) * 0.86 ? 3 : 4;
+    return kind > 0.5 ? 2 : (Math.imul(sourceId(i) + 1, 2654435761) >>> 0) % 100 < 38 ? 1 : 0;
+  };
   const coordinateKey = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
   const sycamores = new Set((world.course?.features?.sycamore ?? []).map(([x, z]) => coordinateKey(x, z)));
   const TILE = 256;
   const b = world.bounds;
   const buckets = new Map();
-  const per = [0, 0, 0];
+  const per = crownTypes.map(() => 0);
   for (let i = 0; i < count; i++) {
     const key = `${Math.floor((t[i * 5] - b.minX) / TILE)},${Math.floor((t[i * 5 + 1] - b.minZ) / TILE)}`;
     if (!buckets.has(key)) {
@@ -529,6 +543,8 @@ export function buildTrees(world, quality, canopyShadows) {
       buckets.set(key, { x0: b.minX + c * TILE, z0: b.minZ + r * TILE, idx: [], recs: null });
     }
     buckets.get(key).idx.push(i);
+    const fit = crownLookup?.(t[i * 5], t[i * 5 + 1], t[i * 5 + 2], t[i * 5 + 3], t[i * 5 + 4]);
+    if (fit) fitted.set(i, fit);
     per[kindOf(i, t[i * 5 + 4])]++;
   }
   const records = (bucket) => {
@@ -542,12 +558,16 @@ export function buildTrees(world, quality, canopyShadows) {
       const type = kindOf(i, kind);
       const conifer = type === 2;
       const oval = type === 1;
-      const crownH = conifer ? h * 0.9 : THREE.MathUtils.clamp(h * (oval ? 0.8 : 0.72), 2.2, h - 0.9);
+      const fit = fitted.get(i);
+      const crownH = fit ? h - fit.base : conifer ? h * 0.9 : THREE.MathUtils.clamp(h * (oval ? 0.8 : 0.72), 2.2, h - 0.9);
       const radius = conifer ? Math.min(cr, h * 0.26) : cr * (oval ? 1.0 : 1.1);
       const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.283);
+      const crownRotation = fit ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fit.angle) : rotation;
+      const variationX = 0.9 + r() * 0.2;
+      const variationZ = 0.9 + r() * 0.2;
       const crown = new THREE.Matrix4().compose(
-        new THREE.Vector3(x, y + h - crownH / 2, z), rotation,
-        new THREE.Vector3(radius * (0.9 + r() * 0.2), crownH / 2, radius * (0.9 + r() * 0.2)));
+        new THREE.Vector3(x, y + h - crownH / 2, z), crownRotation,
+        new THREE.Vector3(fit?.major ?? radius * variationX, crownH / 2, fit?.minor ?? radius * variationZ));
       const trunkR = 0.07 + h * 0.016;
       const trunk = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), rotation, new THREE.Vector3(trunkR, h - crownH * 0.7 + 0.3, trunkR));
       if (conifer) col.setHSL(0.34 + r() * 0.05, 0.3 + r() * 0.12, 0.15 + r() * 0.04);
@@ -620,7 +640,7 @@ export function buildTrees(world, quality, canopyShadows) {
   function refill(x, z, camera = null) {
     culled = !!camera;
     if (camera) frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const n = { near: [0, 0, 0], far: [0, 0, 0], trunk: 0 };
+    const n = { near: crownTypes.map(() => 0), far: crownTypes.map(() => 0), trunk: 0 };
     active = 0;
     for (const bucket of buckets.values()) {
       const d = Math.hypot(Math.max(bucket.x0 - x, 0, x - bucket.x0 - TILE), Math.max(bucket.z0 - z, 0, z - bucket.z0 - TILE));
@@ -642,7 +662,7 @@ export function buildTrees(world, quality, canopyShadows) {
         }
       }
     }
-    for (const set of ['near', 'far']) for (let k = 0; k < 3; k++) {
+    for (const set of ['near', 'far']) for (let k = 0; k < crownTypes.length; k++) {
       const mesh = meshes[set][k];
       mesh.count = n[set][k];
       uploadUsed(mesh.instanceMatrix, mesh.count);

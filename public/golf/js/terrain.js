@@ -12,8 +12,8 @@ export function sunDirection() {
 }
 
 export const SKY = {
-  zenith: new THREE.Color(0x285fae),
-  horizon: new THREE.Color(0xc9deeb),
+  zenith: new THREE.Color(0x447de7),
+  horizon: new THREE.Color(0xbfdcff),
   fog: new THREE.Color(0xb8d1e2),
   sun: new THREE.Color(0xfff0d8),
   fogDensity: 0.00088,

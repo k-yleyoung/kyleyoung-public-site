@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { applyResidentialPhotoTrees } from '../../public/golf/js/residential-photo-trees.js';
+import './three-register.mjs';
+import { Matrix4, Vector3 } from 'three';
+import { QUALITY } from '../../public/golf/js/config.js';
+import { applyResidentialPhotoTrees, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
+import { buildTrees } from '../../public/golf/js/scenery.js';
+import { SOUTHWEST_CROWN_FITS } from '../../public/golf/js/southwest-crown-survey.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 
@@ -13,9 +18,13 @@ test('residential photo corrections update the surveyed trees and retain their s
   const bytes = Buffer.concat([base, south]);
   const trees = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
   const treeSourceIds = Uint32Array.from({ length: trees.length / 5 }, (_, i) => 0x40000000 + i);
-  const outdated = new Set(['-731.5,1968.5', '-730.5,1945.5', '-727.5,1943.5', '-707.5,1939.5', '-420.5,395.5', '-497.5,26.5']);
+  const outdated = new Set([
+    '-731.5,1968.5', '-730.5,1945.5', '-727.5,1943.5', '-707.5,1939.5',
+    '-420.5,395.5', '-497.5,26.5', '-49.5,1417.5', '59.5,1803.5',
+    '169.5,1471.5', '169.5,1477.5', '169.5,1487.5', '173.5,1491.5',
+  ]);
   const keep = Array.from(treeSourceIds.keys()).filter(i => !outdated.has(`${trees[i * 5]},${trees[i * 5 + 1]}`));
-  assert.equal(treeSourceIds.length - keep.length, 6);
+  assert.equal(treeSourceIds.length - keep.length, outdated.size);
 
   const corrected = applyResidentialPhotoTrees(course, { trees, treeSourceIds });
   assert.equal(corrected.trees.length, keep.length * 5);
@@ -32,4 +41,49 @@ test('residential photo corrections update the surveyed trees and retain their s
     assert.equal(corrected.treeSourceIds[index], treeSourceIds[source]);
   }
   assert.equal(evergreenCount, 1);
+});
+
+test('surveyed crown bounds attach to existing tree records and preserve the trunk position', async () => {
+  const course = JSON.parse(await readFile(new URL('course.json', root), 'utf8'));
+  const west = gunzipSync(await readFile(new URL('west-chillicothe/trees.bin.gz', root)));
+  const trees = new Float32Array(west.buffer, west.byteOffset, west.byteLength / 4);
+  const lookup = residentialCrownLookup(course);
+  assert.equal(residentialCrownLookup({ ...course, origin: { ...course.origin, zone: 14 } }), null);
+  let matches = 0;
+  for (let i = 0; i < trees.length; i += 5) if (lookup(...trees.subarray(i, i + 5))) matches++;
+  assert.equal(matches, SOUTHWEST_CROWN_FITS.length);
+
+  const original = Float32Array.of(-1011.5, 1808.5, 21.01, 2, 0);
+  const x = original[0], z = original[1];
+  const fit = lookup(...original);
+  assert.equal(lookup(x, z, 12, 2, 0), null);
+  assert.equal(lookup(x, z, original[2], 2, 1), null);
+  const scene = { course, bounds: { minX: x - 256, minZ: z - 256 }, heightAt: () => 225, trees: original };
+  const model = buildTrees(scene, QUALITY.high);
+  const matrix = new Matrix4();
+  const meshAt = surface => model.group.children.find(mesh => mesh.count && mesh.geometry.attributes.aFoliage.getX(0) === surface);
+  const checkFootprint = mesh => {
+    assert.ok(mesh);
+    mesh.getMatrixAt(0, matrix);
+    const reference = new Vector3().setFromMatrixPosition(matrix);
+    const scale = new Vector3().setFromMatrixScale(matrix);
+    assert.deepEqual([reference.x, reference.z], [x, z]);
+    assert.ok(Math.abs(scale.x - fit.major) < 1e-5);
+    assert.ok(Math.abs(scale.z - fit.minor) < 1e-5);
+    const bounds = mesh.geometry.boundingBox;
+    assert.ok(bounds.max.y <= 1);
+    assert.ok(reference.y + bounds.max.y * scale.y <= 225 + original[2] + 1e-5);
+  };
+  try {
+    model.refill(x, z);
+    checkFootprint(meshAt(-1));
+    meshAt(-2).getMatrixAt(0, matrix);
+    const trunk = new Vector3().setFromMatrixPosition(matrix);
+    assert.deepEqual([trunk.x, trunk.z], [x, z]);
+    model.refill(x + 150, z);
+    checkFootprint(meshAt(0));
+    assert.equal(scene.trees[3], 2);
+  } finally {
+    model.dispose();
+  }
 });

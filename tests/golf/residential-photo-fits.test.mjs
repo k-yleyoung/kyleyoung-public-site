@@ -21,10 +21,14 @@ const [world, downtown] = await Promise.all([
 const byId = new Map(world.course.buildings.map(building => [building.id, building]));
 const rawById = new Map(downtown.buildings.map(building => [building.id, building]));
 const ground = (x, z) => world.heightAt(x, z);
-const drivewayIds = [848147204, 743446890, 155122614, 311576048, 620336373, 460569486, 187596463];
+const drivewayIds = [848147204, 743446890, 155122614, 311576048, 620336373, 460569486, 187596463, 293421511, 808462872, 795010023];
+const gravelIds = new Set([620336373, 293421511, 795010023]);
 
 test('photo fits keep the original measured footprint and roof parts in the published world', () => {
-  const anchors = [...drivewayIds, 417872602, 959093067, 539679655, 985554065, 1024771405, 988634452, 430033081];
+  const anchors = [
+    ...drivewayIds.filter(id => id !== 795010023),
+    417872602, 959093067, 539679655, 985554065, 1024771405, 988634452, 430033081, 655242324, 352127045, 507764481,
+  ];
   for (const id of anchors) {
     const row = byId.get(id);
     const original = rawById.get(id);
@@ -51,12 +55,50 @@ test('the new approaches stream concrete and gravel surfaces over the playable t
     assert.ok(sections.length >= 3, String(id));
     const mesh = new GeoBuffer();
     for (const section of sections) buildDrivewaySurface(mesh, world, section);
-    const material = id === 620336373 ? MAT.GRAVEL : MAT.DRIVE_SLAB;
+    const material = gravelIds.has(id) ? MAT.GRAVEL : MAT.DRIVE_SLAB;
     assert.ok(mesh.mat.length && mesh.mat.every(value => value === material), String(id));
   }
   const kerbsAcrossGate = items.filter(item => item.type === 'kerb' && Math.abs(item.a[0] + 404.5) < 0.15
     && Math.min(item.a[1], item.b[1]) < 1482.4 && Math.max(item.a[1], item.b[1]) > 1482.4);
   assert.deepEqual(kerbsAcrossGate.map(item => item.sides), [[-1]]);
+});
+
+test('Walnut separates the enclosed hip from the open porches and keeps its gravel entrance', () => {
+  const house = byId.get(795010023);
+  assert.equal(world.buildingAt(-73, 1393), house);
+  assert.equal(world.buildingAt(-66, 1393), null);
+  assert.equal(world.buildingAt(-83, 1393), null);
+  assert.equal(world.streetSurfaceAt(-50, 1401.3), SURFACE.ROAD);
+  // The driveway, frontage sidewalk and private walk join without a turf seam.
+  const approach = [[-50.5, 1401.3], [-55.7, 1401.3], [-55.69, 1392.4], [-61.17, 1392.45]];
+  for (let i = 1; i < approach.length; i++) {
+    const [x, z] = approach[i - 1];
+    const [endX, endZ] = approach[i];
+    for (let sample = 0; sample <= 40; sample++) {
+      const t = sample / 40;
+      assert.equal(world.streetSurfaceAt(x + (endX - x) * t, z + (endZ - z) * t), SURFACE.PATH);
+    }
+  }
+
+  for (const lod of ['near', 'far']) {
+    const geometry = new GeoBuffer();
+    const report = buildBuilding(geometry, house, { lod, ground });
+    assert.deepEqual(report.warnings, []);
+    assert.ok(Math.abs(report.bounds[4] - 253.183) < 0.02);
+    assert.ok(report.bounds[3] > -65, 'east veranda roof');
+    if (lod === 'far') continue;
+    assert.ok(report.bounds[0] < -86, 'west porch roof');
+    const roofWindows = geometry.mat.flatMap((material, i) => material === MAT.GLASS && geometry.pos[3 * i + 1] > 249
+      ? [[geometry.pos[3 * i], geometry.pos[3 * i + 2]]] : []);
+    assert.ok(roofWindows.some(([x, z]) => x > -68.55 && z > 1390 && z < 1393.1), 'east hip dormer');
+    assert.ok(roofWindows.some(([x, z]) => x > -74.4 && x < -71.3 && z > 1397.7), 'south hip dormer');
+    const rampDeck = geometry.mat.flatMap((material, i) => {
+      const [x, y, z] = geometry.pos.slice(3 * i, 3 * i + 3);
+      return material === MAT.WOOD && x > -64.8 && z > 1391.7 && z < 1393.1 ? [[x, y, z]] : [];
+    });
+    assert.ok(rampDeck.some(([x, y]) => x > -61.25 && x < -61.1 && Math.abs(y - 241.1) < 0.035), 'ramp foot');
+    assert.ok(rampDeck.some(([x, y]) => x > -64.75 && x < -64.60 && Math.abs(y - 241.72) < 0.01), 'veranda landing');
+  }
 });
 
 test('Dickinson’s gate, Bryan’s timber ramp and the Woodrow shed reach their mapped sites', () => {

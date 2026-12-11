@@ -114,6 +114,12 @@ function branch(from, to, radius, tip = 0.26) {
 const BROADLEAF = [
   [-0.48, 0.50, 4], [-0.19, 0.60, 5], [0.12, 0.61, 5], [0.41, 0.48, 4], [0.67, 0.31, 3], [0.83, 0.12, 2],
 ];
+const SPREADING = [
+  [-0.48, 0.48, 3], [-0.23, 0.69, 5], [0.08, 0.77, 6], [0.40, 0.62, 4], [0.62, 0.37, 3], [0.81, 0.14, 2],
+];
+const DOMED = [
+  [-0.57, 0.36, 3], [-0.28, 0.58, 4], [0.05, 0.70, 5], [0.28, 0.64, 5], [0.54, 0.48, 4], [0.82, 0.15, 2],
+];
 const CONIFER = [
   [-0.84, 0.72, 5], [-0.60, 0.67, 5], [-0.36, 0.58, 5], [-0.11, 0.47, 4],
   [0.15, 0.39, 4], [0.38, 0.30, 4], [0.60, 0.23, 3], [0.80, 0.10, 2],
@@ -124,7 +130,10 @@ const CONIFER = [
 export function nearCrownParts(shape, lowDetail) {
   const needle = shape === 'conifer';
   const oval = shape === 'oval';
-  const random = treeRandom(needle ? 423 : oval ? 437 : 461);
+  const spreading = shape === 'spreading';
+  const domed = shape === 'domed';
+  const fitted = spreading || domed;
+  const random = treeRandom(needle ? 423 : oval ? 437 : spreading ? 503 : domed ? 557 : 461);
   const pos = [], normals = [], uv = [], shades = [], surfaces = [], indices = [];
   const parts = [];
 
@@ -146,13 +155,13 @@ export function nearCrownParts(shape, lowDetail) {
 
   const stem = (y) => new THREE.Vector3(0.045 * (y + 1), y, -0.025 * (y + 1));
   parts.push(branch(stem(-0.92), stem(0.93), needle ? 0.035 : 0.047, 0.11));
-  const tiers = needle ? CONIFER : BROADLEAF;
+  const tiers = needle ? CONIFER : spreading ? SPREADING : domed ? DOMED : BROADLEAF;
   for (let i = 0; i < tiers.length; i++) {
     const [y, radius, count] = tiers[i];
     for (let k = 0; k < count; k++) {
       const angle = k * TAU / count + i * 1.55 + (random() - 0.5) * 0.62;
-      const r = radius * (0.77 + 0.43 * random()) * (oval ? 0.88 : 1);
-      const c = stem(y + (random() - 0.5) * (needle ? 0.13 : 0.22));
+      const r = radius * (fitted ? 0.64 + 0.58 * random() : 0.77 + 0.43 * random()) * (oval ? 0.88 : 1);
+      const c = stem(y + (random() - 0.5) * (needle ? 0.13 : fitted ? 0.48 : 0.22));
       c.x += Math.cos(angle) * r;
       c.z += Math.sin(angle) * r;
       if (k % 2 === 0) {
@@ -169,14 +178,14 @@ export function nearCrownParts(shape, lowDetail) {
           parts.push(branch(start, elbow, thickness, 0.61), branch(elbow, end, thickness * 0.61));
         }
       }
-      const size = needle ? 0.19 + 0.28 * r : 0.26 + 0.09 * random();
+      const size = needle ? 0.19 + 0.28 * r : (fitted ? 0.29 : 0.26) + 0.09 * random();
       const brightness = (needle ? 0.67 : 0.60) + 0.40 * (y + 1) / 2 + 0.18 * random();
       const nCards = needle || lowDetail ? 2 : 3;
       for (let j = 0; j < nCards; j++) {
         const point = c.clone().lerp(stem(y), j === 0 ? 0.26 : 0);
-        point.y += (random() - 0.5) * 0.16;
+        point.y += (random() - 0.5) * (fitted ? 0.24 : 0.16);
         card(point, angle + j * 1.84 + random() * 0.5, (j % 2 ? -1 : 1) * (0.2 + random() * 0.8),
-          size * (1 + random() * 0.22), size * (needle ? 0.69 : 0.93), brightness * (j === 0 ? 0.77 : 1));
+          size * (1 + random() * 0.22), size * (needle ? 0.69 : fitted ? 1.08 : 0.93), brightness * (j === 0 ? 0.77 : 1));
       }
     }
   }
@@ -188,4 +197,12 @@ export function nearCrownParts(shape, lowDetail) {
   foliage.setAttribute('aFoliage', new THREE.Float32BufferAttribute(surfaces, 1));
   foliage.setIndex(indices);
   return [...parts, foliage];
+}
+
+/** Scale the fitted template to the same unit envelope at matching detail levels. */
+export function normalizeCrownEnvelope(geometry) {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  geometry.scale(1 / Math.max(-min.x, max.x), 1, 1 / Math.max(-min.z, max.z));
+  return geometry;
 }

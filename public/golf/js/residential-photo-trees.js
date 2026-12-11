@@ -1,4 +1,5 @@
 import { CIVIC_MAP } from './civic-data.js';
+import { SOUTHWEST_CROWN_FITS } from './southwest-crown-survey.js';
 
 // Match individual 2020 lidar returns by position, height and radius. The May
 // 2026 Woodrow views (0041–0042) show an open lawn in front of the brick building.
@@ -12,10 +13,43 @@ const OBSOLETE_TREE_RETURNS = [
   [-420.5, 395.5, 19.85, 9],
   // The east Meadowlane lawn has a stump in June 2026 views 0103–0104.
   [-497.5, 26.5, 14.9, 6],
+  // The Locust workshop spans this run of green-roof returns in both orthophotos.
+  [169.5, 1471.5, 5.74, 4.47],
+  [169.5, 1477.5, 5.83, 4.5],
+  [169.5, 1487.5, 5.88, 4.54],
+  [173.5, 1491.5, 5.88, 4.38],
+  // Registered leaf-off imagery places the short Walnut return on road
+  // pavement under neighboring branches and the Cherry return on concrete.
+  [-49.5, 1417.5, 4.31816, 1.5],
+  [59.5, 1803.5, 10.292114, 2],
 ];
 
 // The landmark tree beside the driveway is a conifer in Lambert views 0085–0086.
 const LAMBERT_EVERGREEN = [-489.5, 189.5, 5.78, 2];
+
+// The field tree's continuous crown is visible in the registered 2024 NAIP
+// orthophoto. Its trunk and LiDAR top are the existing Woodrow record.
+const WOODROW_CROWN = [-742.5, 1908.5, 17.58, 8.5, 13.2, 11.4, 72, 4.8];
+const crownKey = (x, z) => `${x},${z}`;
+const crowns = new Map([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS].map(([x, z, height, radius, major, minor, degrees, base]) => [
+  crownKey(x, z), { height, radius, major, minor, angle: degrees * Math.PI / 180, base },
+]));
+
+function hasSurvey(course) {
+  const origin = course?.origin;
+  return course?.version === 2 && origin?.e === CIVIC_MAP.utmOrigin[0]
+    && origin?.n === CIVIC_MAP.utmOrigin[1] && origin.zone === 15;
+}
+
+/** Resolve the original tree record so an atlas update cannot attach a fit to another trunk. */
+export function residentialCrownLookup(course) {
+  if (!hasSurvey(course)) return null;
+  return (x, z, height, radius, kind) => {
+    if (kind > 0.5) return null;
+    const crown = crowns.get(crownKey(x, z));
+    return crown && Math.abs(crown.height - height) < 0.05 && Math.abs(crown.radius - radius) < 0.05 ? crown : null;
+  };
+}
 
 function sameReturn(x, z, height, radius, [a, b, h, r]) {
   return x === a && z === b && Math.abs(height - h) < 0.05 && Math.abs(radius - r) < 0.05;
@@ -24,9 +58,7 @@ function sameReturn(x, z, height, radius, [a, b, h, r]) {
 /** Keep the foliage variation of retained trees when correcting the surveyed returns. */
 export function applyResidentialPhotoTrees(course, vegetation) {
   const { trees, treeSourceIds } = vegetation;
-  const { origin } = course;
-  if (course.version !== 2 || origin?.e !== CIVIC_MAP.utmOrigin[0]
-      || origin?.n !== CIVIC_MAP.utmOrigin[1] || origin.zone !== 15 || !trees?.length) return vegetation;
+  if (!hasSurvey(course) || !trees?.length) return vegetation;
 
   const kept = [];
   let evergreen = -1;

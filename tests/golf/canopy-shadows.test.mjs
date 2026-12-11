@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import './three-register.mjs';
+import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 
 const { Vector3 } = await import('three');
 const { buildCanopyShadows } = await import('../../public/golf/js/canopy-shadows.js');
@@ -36,6 +37,22 @@ test('tree shade follows the sunlight direction and distinguishes receivers abov
     const roof = shadowAt(shadows, 5.58 + slope.x * 15, 240, 0);
     assert.deepEqual(roof, east);
     assert.ok(roof.blocker < 240);
+  } finally {
+    shadows.texture.dispose();
+  }
+});
+
+test('the shadow of a surveyed crown follows both measured axes', () => {
+  const course = { version: 2, origin: { e: 452450, n: 4406715, zone: 15 } };
+  const trees = Float32Array.of(-1011.5, 1808.5, 21.01, 2, 0);
+  const [x, z] = trees;
+  const fit = residentialCrownLookup(course)(...trees);
+  const bounds = { minX: x - 24, maxX: x + 24, minZ: z - 24, maxZ: z + 24 };
+  const shadows = buildCanopyShadows({ ...world, trees, course, bounds }, new Vector3(0, 1, 0), 1.5);
+  const toward = angle => shadowAt(shadows, x + 5 * Math.cos(angle), 225, z - 5 * Math.sin(angle));
+  try {
+    assert.ok(toward(fit.angle).density > 0.30);
+    assert.equal(toward(fit.angle + Math.PI / 2).density, 0);
   } finally {
     shadows.texture.dispose();
   }

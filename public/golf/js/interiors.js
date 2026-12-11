@@ -6,7 +6,7 @@
 // use the world convention, direction [sin h, 0, -cos h].
 import { AVATAR } from './avatar.js';
 import { GRAND_RIVER_GALLERIES, isGrandRiverMuseum } from './museum-campus.js';
-import { BOWLING_DECK_LENGTH, FAST_LANE, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
+import { BOWLING_DECK_LENGTH, FAST_LANE, PARK_CENTER, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
 import { DALE_INTERIOR, daleLayout, stairFloor, stairRails } from './dale-interior.js';
 
 /** Interior tuning (metres). */
@@ -29,6 +29,8 @@ export const INTERIOR = Object.freeze({
 export const CHILLICOTHE_CLUBHOUSE = 'chillicothe-clubhouse';
 export const GREEN_HILLS_CLUBHOUSE = 'green-hills-clubhouse';
 export const MULLIGANS = 'Mulligan’s';
+const CHILLICOTHE_CLUBHOUSE_ID = 382;
+const PARK_CENTER_GYM = 'park center gym';
 
 export const CABINET_GAMES = ['river', 'signal', 'hoops'];
 
@@ -43,7 +45,8 @@ export const PROP_KINDS = Object.freeze([
   'bread-slicer-exhibit', 'soda-fountain', 'guide-rack', 'fabric-samples', 'gown-form', 'dress-rail', 'fitting-mirror', 'espresso-machine', 'stacked-dryer',
   'depot-counter', 'museum-storefront', 'parlor-organ', 'china-cabinet',
   'banquet-table', 'lounge-table', 'folding-screen',
-  'bowling-return', 'library-desk', 'library-cabinets', 'library-stack', 'library-nook', 'library-tree',
+  'bowling-return', 'bowling-concourse-seat', 'bowling-ball-rack', 'bar-stool',
+  'library-desk', 'library-cabinets', 'library-stack', 'library-nook', 'library-tree',
   'library-computers', 'library-sofa', 'library-table', 'library-slat-screen', 'library-ottoman',
   'air-hockey-table', 'prize-claw', 'shoe-island', 'plate-loaded-press',
   'showroom-sofa', 'showroom-armchair', 'showroom-side-table', 'showroom-post', 'tuxedo-form', 'golf-merchandise-rack',
@@ -430,8 +433,8 @@ function plan(kind, A, B, rng) {
         { name: 'locker room', w: A * .24 }], spine: false },
     ];
   }
-  if (kind === 'park center' || kind === 'park center gym') {
-    const shops = kind === 'park center gym'
+  if (kind === PARK_CENTER || kind === PARK_CENTER_GYM) {
+    const shops = kind === PARK_CENTER_GYM
       ? [['furniture showroom', .31], ['formalwear boutique', .22], ['strength gym', .23], ['shoe shop', .24]]
       : [['furniture showroom', .40], ['formalwear boutique', .28], ['shoe shop', .32]];
     return [single('shopping concourse', 3.5, true), {
@@ -586,7 +589,7 @@ function canonical(kind, A, B, doorX, rng) {
     // Doors onto a spine sit near one end of the room, leaving the rest of the wall for furniture.
     const nearEnd = (r) => (r.x1 - r.x0 < 3.2 ? (r.x0 + r.x1) / 2 : rng() < 0.5 ? r.x0 + 1.0 : r.x1 - 1.0);
     if (kind === 'cinema' && upper.rects.some(r => r.name === 'cinema corridor')) add(0);
-    else if (kind.startsWith('park center')) for (const r of upper.rects) add(r.x);
+    else if (kind === PARK_CENTER || kind === PARK_CENTER_GYM) for (const r of upper.rects) add(r.x);
     else if (upper.spine) for (const r of lower.rects) add(nearEnd(r));
     else if (lower.spine) for (const r of upper.rects) add(nearEnd(r));
     else {
@@ -638,8 +641,10 @@ function parkingFor(A, B, exitX) {
 }
 
 /** Place furniture against room walls (and tables across a dining room), avoiding doors. */
-function furnish(rooms, doors, parking, rng, program, fastLane, buildingId) {
+function furnish(rooms, doors, parking, rng, program, profile) {
   const props = [];
+  const fastLane = profile === FAST_LANE;
+  const parkCenter = profile === PARK_CENTER;
   const keepOut = doors.map((d) => (d.h ? { x: d.x, z: d.z, w: 2.3, d: 2.5 } : { x: d.x, z: d.z, w: 2.5, d: 2.3 }));
   const exit = doors.find((d) => d.exit);
   const margin = INTERIOR.avatarRadius + 0.06;
@@ -663,15 +668,20 @@ function furnish(rooms, doors, parking, rng, program, fastLane, buildingId) {
         inRoom(room, P.claw, -room.w * .36, .1, Math.PI / 2);
       }
       if (room.name === 'sports grill') {
-        for (const fraction of [-.32, -.11, .11, .32]) {
-          const x = room.w * fraction;
-          inRoom(room, P.table, x, -.6);
-          inRoom(room, P.chair, x, -1.41, Math.PI);
-          inRoom(room, P.chair, x, .21);
+        // The wrapped service counter and freestanding dining tables face a clear cross aisle.
+        const barX = -room.w * .285;
+        inRoom(room, ['bar', 4.10, 1.38, 2.14], barX, -1.35, Math.PI);
+        for (const x of [-1.55, -.52, .52, 1.55]) {
+          inRoom(room, ['bar-stool', .50, .54, 1.08], barX + x, -.04);
         }
+        for (const x of [room.w * .15, room.w * .335]) {
+          inRoom(room, ['dining-set', 2.02, 1.78, .92], x, .96);
+        }
+        inRoom(room, P.hearth, room.w * .39, -1.81, Math.PI);
+        continue;
       }
     }
-    if (buildingId === 452 && program.startsWith('park center')) {
+    if (parkCenter) {
       if (room.name === 'furniture showroom') {
         for (const [row, dz] of [-.24, .095].entries()) {
           for (const [column, side] of [-1, 1].entries()) {
@@ -763,13 +773,20 @@ function furnish(rooms, doors, parking, rng, program, fastLane, buildingId) {
             const x = room.x + (fastLane ? -offset : offset);
             place('bowling-lane', x, far - length / 2, 1.38, length, 0.35);
             if (fastLane && j % 2 === 0 && j + 1 < n) {
-              place('bowling-return', x - 1.55 / 2, far - length - 2.3, 0.53, 1.44, 0.91);
+              const pair = x - 1.55 / 2;
+              place('bowling-return', pair, far - length - 2.3, .53, 1.44, .91);
+              inRoom(room, ['bowling-concourse-seat', 2.22, 1.46, .85], pair - room.x,
+                far - length - 4.92 - room.z, 0, j / 2 % 3);
             }
+          }
+          if (fastLane) for (const side of [-1, 1]) {
+            inRoom(room, ['bowling-ball-rack', .78, .78, 1.15], side * (n / 2 * 1.55 + 1.1),
+              far - length - 4.64 - room.z);
           }
         }
       }
     }
-    const authoredShowroom = buildingId === 452 && (room.name === 'furniture showroom' || room.name === 'formalwear boutique');
+    const authoredShowroom = parkCenter && (room.name === 'furniture showroom' || room.name === 'formalwear boutique');
     if (!authoredShowroom && room.w >= 5.5 && room.d >= 7 && ['furniture showroom', 'formalwear boutique', 'shoe shop'].includes(room.name)) {
       const displays = room.name === 'furniture showroom'
         ? [[P.sofa,-1.65,-2,0], [P.table,-1.65,-0.7,0], [P.chair,0,-1.6,Math.PI/2],
@@ -1043,17 +1060,18 @@ export function layoutFor(building, seed, floor = 0) {
   const doorX = clamp(k < 2 ? along : -along, -A / 2, A / 2);
   const venue = VENUE_ROOMS.has(building.venue) ? building.venue : null;
   let program = venue ?? kind;
-  if (building.id === 381 && kind === 'clubhouse' && A >= 18 && B >= 16) program = CHILLICOTHE_CLUBHOUSE;
+  if (building.id === CHILLICOTHE_CLUBHOUSE_ID && kind === 'clubhouse' && A >= 18 && B >= 16) program = CHILLICOTHE_CLUBHOUSE;
   if (building.id === 254834908 && kind === 'clubhouse' && A >= 17 && B >= 13) program = GREEN_HILLS_CLUBHOUSE;
   if (ymca && A >= 34 && B >= 28) program = 'ymca';
   if (museum && A >= 20 && B >= 18) program = GRAND_RIVER_GALLERIES;
-  if (parkCenter && A >= 18 && B >= 12) program = building.parkFitness && A >= 22 ? 'park center gym' : 'park center';
+  if (parkCenter && A >= 18 && B >= 12) program = building.parkFitness && A >= 22 ? PARK_CENTER_GYM : PARK_CENTER;
   const c = canonical(program, A, B, doorX, rng);
   const parking = kind === 'garage' || kind === 'shed' ? parkingFor(A, B, c.exitX) : null;
   const fastLane = isFastLane(building) && A >= 40 && B >= 31.5;
-  const props = furnish(c.rooms, c.doors, parking, rng, program, fastLane, building.id);
-  const photoProgram = [GRAND_RIVER_GALLERIES, 'ymca', CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE].includes(program);
-  const profile = fastLane ? FAST_LANE : photoProgram ? program : undefined;
+  const roomProfile = program === PARK_CENTER_GYM ? PARK_CENTER : program;
+  const photoProgram = [GRAND_RIVER_GALLERIES, 'ymca', CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE, PARK_CENTER].includes(roomProfile);
+  const profile = fastLane ? FAST_LANE : photoProgram ? roomProfile : undefined;
+  const props = furnish(c.rooms, c.doors, parking, rng, program, profile);
   const quarter = (k * Math.PI) / 2;
   const [ex, ez] = rotatePoint(k, c.exitX, -B / 2 + INTERIOR.entryInset);
   const layout = {

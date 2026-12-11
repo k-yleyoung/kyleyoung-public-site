@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bridgeFrame, bridgeSurface } from './bridge.js';
+import { residentialCrownLookup } from './residential-photo-trees.js';
 
 export const CANOPY_SHADOW_GLSL = /* glsl */ `
 #ifdef CANOPY_SHADOWS
@@ -109,6 +110,7 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
   const terrain = (x, z) => world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z);
   const reference = terrain((bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2);
   const crowns = [];
+  const crownLookup = residentialCrownLookup(world.course);
   let { minX, minZ, maxX, maxZ } = bounds;
   let low = reference;
   let high = reference + 1;
@@ -126,12 +128,22 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
     if (!Number.isFinite(ground)) continue;
     const conifer = trees[i + 4] > 0.5;
     const radius = conifer ? Math.min(measuredRadius, h * 0.26) : measuredRadius * 0.98;
-    const depth = h * (conifer ? 0.39 : 0.34);
-    const y = ground + h * (conifer ? 0.57 : 0.62);
+    const fit = crownLookup?.(x, z, h, measuredRadius, trees[i + 4]);
+    const major = fit?.major ?? radius, minor = fit?.minor ?? radius;
+    const cosine = fit ? Math.cos(fit.angle) : 1, sine = fit ? Math.sin(fit.angle) : 0;
+    const depth = fit ? (h - fit.base) * 0.5 : h * (conifer ? 0.39 : 0.34);
+    const y = fit ? ground + h - depth : ground + h * (conifer ? 0.57 : 0.62);
     const px = x - sx * (y - reference), pz = z - sz * (y - reference);
     // Project the crown ellipsoid along the sun direction onto a common horizontal plane.
-    const rx = Math.hypot(radius, depth * sx), rz = Math.hypot(radius, depth * sz);
-    crowns.push({ x: px, z: pz, y, radius, depth, rx, rz, density: conifer ? 0.90 : 0.83 });
+    const rx = Math.hypot(major * cosine, minor * sine, depth * sx);
+    const rz = Math.hypot(major * sine, minor * cosine, depth * sz);
+    const invMajor = 1 / major ** 2, invMinor = 1 / minor ** 2;
+    const xx = cosine ** 2 * invMajor + sine ** 2 * invMinor;
+    const xz = cosine * sine * (invMinor - invMajor);
+    const zz = sine ** 2 * invMajor + cosine ** 2 * invMinor;
+    const ax = xx * sx + xz * sz, az = xz * sx + zz * sz;
+    const lightRay = sx * ax + sz * az + 1 / depth ** 2;
+    crowns.push({ x: px, z: pz, y, rx, rz, xx, xz, zz, ax, az, lightRay, density: conifer ? 0.90 : 0.83 });
     minX = Math.min(minX, px - rx); maxX = Math.max(maxX, px + rx);
     minZ = Math.min(minZ, pz - rz); maxZ = Math.max(maxZ, pz + rz);
     low = Math.min(low, ground - 1);
@@ -151,19 +163,21 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
   const level = (y) => Math.round(255 * (y - low) / heightRange);
 
   for (const crown of crowns) {
-    const invRadius = 1 / (crown.radius * crown.radius);
-    const a = (sx * sx + sz * sz) * invRadius + 1 / (crown.depth * crown.depth);
+    const { xx, xz, zz, ax, az, lightRay: a } = crown;
     const left = Math.max(0, Math.floor((crown.x - crown.rx - x0) / cell));
     const right = Math.min(width, Math.ceil((crown.x + crown.rx - x0) / cell));
     const top = Math.max(0, Math.floor((crown.z - crown.rz - z0) / cell));
     const bottom = Math.min(height, Math.ceil((crown.z + crown.rz - z0) / cell));
     for (let row = top; row < bottom; row++) {
       const dz = z0 + (row + 0.5) * cell - crown.z;
+      const rowLight = dz * az;
+      const rowEllipse = dz * dz * zz - 1;
+      const rowCross = 2 * dz * xz;
       for (let col = left; col < right; col++) {
         const dx = x0 + (col + 0.5) * cell - crown.x;
         // Intersect the light ray with the crown. Fade density across its shorter edge chords.
-        const b = (dx * sx + dz * sz) * invRadius;
-        const c = (dx * dx + dz * dz) * invRadius - 1;
+        const b = dx * ax + rowLight;
+        const c = dx * (dx * xx + rowCross) + rowEllipse;
         const d = b * b - a * c;
         if (d <= 0) continue;
         const receiver = (row * width + col) * 4;

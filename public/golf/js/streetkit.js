@@ -266,14 +266,14 @@ function planSurveyedSidewalks(world, paths, add) {
 
 function planUtilityRun(world, points, add) {
   let previous = null;
-  for (const [i, [x, z]] of points.entries()) {
+  for (const [i, [x, z, detail]] of points.entries()) {
     const ground = world.surfaceAt(x, z);
     if (ground === SURFACE.ROAD || ground === SURFACE.WATER || world.buildingAt(x, z)) {
       previous = null;
       continue;
     }
     const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
-    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous };
+    const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous, detail };
     add(pole);
     previous = pole;
   }
@@ -605,6 +605,20 @@ function buildUtilityPole(buf, ground, pole) {
     const [ax, ay, az] = attachment(pole, [across, above]);
     box(buf, ax, ay - 0.12, az, 0.1, 0.14, 0.1, heading, C.metal, MAT.METAL);
   }
+  if (pole.detail === 'service loops') {
+    const point = (center, radius, i) => {
+      const angle = i * Math.PI / 8;
+      const across = center + Math.cos(angle) * radius;
+      return [x + Math.cos(heading) * across, y + 7.25 - 0.31 + Math.sin(angle) * radius, z + Math.sin(heading) * across];
+    };
+    for (const center of [-1.24, 1.24]) {
+      for (let i = 0; i < 16; i++) {
+        buf.face([point(center, 0.34, i), point(center, 0.34, i + 1), point(center, 0.30, i + 1),
+          point(center, 0.30, i)], C.wire, MAT.PLAIN);
+      }
+    }
+    box(buf, x, y + 7.19, z, 2.5, 0.04, 0.05, heading, C.wire, MAT.PLAIN);
+  }
   if (!prev) return;
   const span = Math.hypot(x - prev.x, z - prev.z);
   if (span > 70) return;
@@ -909,11 +923,20 @@ export function buildStreetItems(buf, world, items) {
       buildUtilityPole(buf, h, it);
     } else if (it.type === 'light') {
       const y = h(it.x, it.z);
-      box(buf, it.x, y - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
       const fx = Math.sin(it.heading);
       const fz = -Math.cos(it.heading);
-      box(buf, it.x + fx * 1.0, y + 7.85, it.z + fz * 1.0, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
-      box(buf, it.x + fx * 2.0, y + 7.65, it.z + fz * 2.0, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
+      if (it.form === 'lot') {
+        box(buf, it.x, y - 0.04, it.z, 0.56, 0.48, 0.56, it.heading, lin('#366177'), MAT.CONCRETE);
+        box(buf, it.x, y + 0.43, it.z, 0.14, 8.42, 0.14, it.heading, C.black, MAT.METAL);
+        box(buf, it.x, y + 8.66, it.z, 0.10, 0.14, 1.2, it.heading, C.black, MAT.METAL);
+        for (const side of [-1, 1]) {
+          box(buf, it.x + side * fx * 0.66, y + 8.63, it.z + side * fz * 0.66, 0.3, 0.14, 0.46, it.heading, C.black, MAT.METAL);
+        }
+      } else {
+        box(buf, it.x, y - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
+        box(buf, it.x + fx * 1.0, y + 7.85, it.z + fz * 1.0, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
+        box(buf, it.x + fx * 2.0, y + 7.65, it.z + fz * 2.0, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
+      }
     } else if (it.type === 'hydrant') {
       buildFireHydrant(buf, h, it);
     } else if (it.type === 'school-crossing-sign') {

@@ -1,4 +1,5 @@
 import { hasChillicotheCivicMap } from './civic-geometry.js';
+import { DOWNTOWN_PHOTO_FITS } from './downtown-photo-fits.js';
 
 // Match the street views to existing footprints using the camera position and facing.
 // These façade fits leave the surveyed roof parts, wall heights, and footprint intact.
@@ -183,14 +184,16 @@ export function withResidentialPhotoFits(course) {
   const buildings = course.buildings.map(building => {
     if (building.kind !== 'house') return building;
     const hasSurvey = building.fit || building.survey || building.style?.source === 'seen';
-    const facade = hasSurvey ? null : FACADES.get(building.id);
-    const driveway = !building.driveway && !building.driveways?.length ? DRIVEWAYS.get(building.id) : null;
+    const downtown = DOWNTOWN_PHOTO_FITS.get(building.id);
+    const facade = hasSurvey ? null : FACADES.get(building.id) ?? downtown?.facade;
+    const driveway = building.driveway || building.driveways?.length ? null : DRIVEWAYS.get(building.id) ?? downtown?.driveway;
     if (!facade && !driveway) return building;
 
     changed = true;
-    const fit = facade && DETAILS.get(building.id);
+    const fit = facade && (DETAILS.get(building.id) ?? downtown?.fit);
     return {
       ...building,
+      ...(facade ? downtown?.geometry : null),
       ...(facade ? { style: { ...building.style, ...facade, source: 'seen' } } : {}),
       ...(driveway ? { driveway } : {}),
       ...(fit ? { fit } : {}),

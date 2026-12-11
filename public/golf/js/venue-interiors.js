@@ -4,6 +4,7 @@ export const YOUTH_LIBRARY = 'youth library';
 export const YOUTH_LIBRARY_ID = 895386089;
 export const YOUTH_LIBRARY_NAME = 'Lillian DesMarias Youth Library';
 export const FAST_LANE = 'fast lane';
+export const PARK_CENTER = 'park center';
 
 // USBC foul line to headpin, plus the deck and tail plank behind it.
 export const HEADPIN_DISTANCE = 60 * 0.3048;

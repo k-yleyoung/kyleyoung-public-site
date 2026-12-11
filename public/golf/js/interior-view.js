@@ -1188,7 +1188,7 @@ export function buildInterior(layout) {
   // Floors.
   for (const [index, room] of (layout.rooms ?? []).entries()) {
     if (library) { libraryFloor(m, room, layout, hex); continue; }
-    if (lanes.length && room.name === 'lanes') { fastLaneFloor(m, room, lanes[0], hex, panel); continue; }
+    if (fastLane && fastLaneFloor(m, room, lanes[0], hex, panel)) continue;
     if (dale) { daleFloor(m, room, hex, scale, panel); continue; }
     if (room.name === 'lap pool' && layout.pool) { poolDeck(m, room, layout.pool); continue; }
     const roomType = room.name?.startsWith('auditorium') ? 'auditorium' : room.name;

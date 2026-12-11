@@ -9,6 +9,7 @@ import { patioChair } from './dale-yard.js';
 import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { storefrontFor } from './storefronts.js';
+import { buildCherryExchange } from './cherry-exchange.js';
 
 // ---------- materials (aMat codes) ----------
 
@@ -1317,6 +1318,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
+
+  if (b.frontage === 'telephone exchange') {
+    const roofSurvey = b.roofParts?.[0];
+    const measuredRoof = roofSurvey?.datum + roofSurvey?.eave;
+    const roof = Number.isFinite(measuredRoof) ? measuredRoof : gmin + (b.height ?? 10);
+    buildCherryExchange(W, { u0: umin, u1: umax, v0: vmin, v1: vmax, base, floor, roof, detail, signs }, MAT, lin);
+    return result({ floor, allowance: 0.25 });
+  }
 
   // Wall height and pitch.
   const [wlo, whi] = treat === 'residential' || treat === 'apartments' ? FORM_WALL[form] ?? FORM_WALL.ranch :
@@ -2631,11 +2640,21 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const dCount = S.dormers?.count ?? 0;
   // The dormer uses its own cross-section when its gable faces a side wall.
   const dormer = (u, dwid, style, sgn = 1, fit = {}, side = 0) => {
-    const part = side ? parts?.find(r => {
+    const part = side ? parts?.find((r, i) => {
       const x = side * fit.frontV, z = -side * u;
-      const ridge = r.measuredRidge?.across ?? (r.u0 + r.u1) / 2;
-      return r.type === 'gable' && r.axis === 'v' && side * (x - ridge) > 0 &&
-        x >= r.u0 && x <= r.u1 && z >= r.v0 && z <= r.v1;
+      if (x < r.u0 || x > r.u1 || z < r.v0 || z > r.v1) return false;
+      if (r.type === 'gable' && r.axis === 'v') {
+        const ridge = r.measuredRidge?.across ?? (r.u0 + r.u1) / 2;
+        return side * (x - ridge) > 0;
+      }
+      if (r.type !== 'hip' || !r.measuredHip) return false;
+      // At the centre and both jambs, the measured hip must rise inward from this side.
+      const { heightAt } = roofs[i];
+      return [-dwid / 2, 0, dwid / 2].every(offset => {
+        const front = heightAt(x, z + offset);
+        const inside = heightAt(x - side * 0.15, z + offset);
+        return front !== null && inside !== null && inside - front > 0.005;
+      });
     }) : null;
     if (side && !part) return false;
     const [v0, v1] = side > 0 ? [part.u0, part.u1] : side < 0 ? [-part.u1, -part.u0] : [main.v0, main.v1];
@@ -2947,31 +2966,37 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       [[s0 * 2, top - left], [s1 * 2, top - right], [s1 * 2, 0], [s0 * 2, 0]]);
     }
     const ramp = spec.ramp;
-    if (!elevated && Number.isFinite(ramp?.length) && ramp.length >= 1 && (ramp.side === 'left' || ramp.side === 'right')) {
+    if (!elevated && Number.isFinite(ramp?.length) && ramp.length >= 1 && ['left', 'right', 'front'].includes(ramp.side)) {
       const left = ramp.side === 'left';
+      const front = ramp.side === 'front';
       const start = left ? s1 : s0;
       const run = clamp(ramp.length, 1, 10);
-      const end = start + (left ? run : -run);
-      const near = 0.12;
-      const far = Math.min(depth - 0.06, near + clamp(num(ramp.width, 1.1), 0.75, 1.6));
-      const foot = Math.min(dy, groundUnder(P, end, (near + far) / 2) + 0.06);
-      const deck = [P(start, dy, near), P(end, foot, near), P(end, foot, far), P(start, dy, far)];
-      const boards = wood ?? lin('#8e806a');
+      const width = clamp(num(ramp.width, 1.1), 0.75, 1.6);
+      const half = Math.min(width, pw) / 2;
+      const centre = clamp(s1 - clamp(num(ramp.at, 0.5), 0, 1) * pw, s0 + half, s1 - half);
+      const near = front ? centre - half : 0.12;
+      const far = front ? centre + half : Math.min(depth - 0.06, near + width);
+      const R = front ? (along, y, across) => P(across, y, depth + along)
+        : (along, y, across) => P(start + (left ? along : -along), y, across);
+      const foot = Math.min(dy, groundUnder(R, run, (near + far) / 2) + 0.06);
+      const deck = [R(0, dy, near), R(run, foot, near), R(run, foot, far), R(0, dy, far)];
+      const boards = isHex(ramp.deckColour) ? lin(ramp.deckColour) : wood ?? lin('#8e806a');
       W.face(left ? deck : deck.reverse(), boards, MAT.WOOD, [[0, 0], [run, 0], [run, far - near], [0, far - near]]);
       for (const side of [near, far]) {
-        const top = [P(start, dy, side), P(end, foot, side)];
-        const board = [top[0], top[1], P(end, foot - 0.13, side), P(start, dy - 0.13, side)];
+        const top = [R(0, dy, side), R(run, foot, side)];
+        const board = [top[0], top[1], R(run, foot - 0.13, side), R(0, dy - 0.13, side)];
         W.face(left === (side === near) ? board : board.reverse(), boards, MAT.WOOD);
-        const rail = [P(start, dy + 0.84, side), P(end, foot + 0.84, side),
-          P(end, foot + 0.77, side), P(start, dy + 0.77, side)];
+        const rail = [R(0, dy + 0.84, side), R(run, foot + 0.84, side),
+          R(run, foot + 0.77, side), R(0, dy + 0.77, side)];
         W.face(left === (side === near) ? rail : rail.reverse(), col, MAT.PLAIN);
-        W.face([P(start, dy + 0.84, side - 0.028), P(end, foot + 0.84, side - 0.028),
-          P(end, foot + 0.84, side + 0.028), P(start, dy + 0.84, side + 0.028)], col, MAT.PLAIN);
+        const railTop = [R(0, dy + 0.84, side - 0.028), R(run, foot + 0.84, side - 0.028),
+          R(run, foot + 0.84, side + 0.028), R(0, dy + 0.84, side + 0.028)];
+        W.face(left ? railTop : railTop.reverse(), col, MAT.PLAIN);
         const spans = Math.ceil(run / 0.48);
         for (let i = 0; i <= spans; i++) {
           const t = i / spans;
           const y = dy + (foot - dy) * t;
-          column(P(start + (end - start) * t, 0, side), y - 0.08, y + 0.84, i % 3 === 0 ? 0.037 : 0.019, col);
+          column(R(run * t, 0, side), y - 0.08, y + 0.84, i % 3 === 0 ? 0.037 : 0.019, col);
         }
       }
     } else if (!elevated && (stepSide === 'left' || stepSide === 'right')) {
@@ -3871,8 +3896,12 @@ export function allowanceOf(S, detail = true, fit) {
   for (const feature of Array.isArray(fit?.features) ? fit.features : []) {
     if (feature?.kind === 'balcony') a = Math.max(a, fittedPorchDepth(feature));
     if (feature?.kind === 'porch') {
-      a = Math.max(a, fittedPorchDepth(feature) + MAX_PORCH_STEPS * PORCH_STEP_DEPTH);
-      if (Number.isFinite(feature.ramp?.length)) a = Math.max(a, clamp(feature.ramp.length, 1, 10));
+      const depth = fittedPorchDepth(feature);
+      a = Math.max(a, depth + MAX_PORCH_STEPS * PORCH_STEP_DEPTH);
+      if (Number.isFinite(feature.ramp?.length)) {
+        const run = clamp(feature.ramp.length, 1, 10);
+        a = Math.max(a, feature.ramp.side === 'front' ? depth + run + 0.06 : run);
+      }
     }
     if (feature?.kind === 'door') a = Math.max(a, FITTED_ENTRY_LANDING_DEPTH + MAX_PORCH_STEPS * PORCH_STEP_DEPTH);
   }

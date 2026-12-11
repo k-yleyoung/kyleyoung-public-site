@@ -5,6 +5,7 @@ import { MAT } from './houses.js';
 const SURFACES = {
   asphalt: { tint: '#717277', mat: MAT.ASPHALT, lift: 0.064, paving: true },
   concrete: { tint: '#c2bdb3', mat: MAT.WALK_SLAB, lift: 0.089, paving: true },
+  gravel: { tint: '#b7af9f', mat: MAT.GRAVEL, lift: 0.058, paving: true },
   'park-chips': { tint: '#8a7360', mat: MAT.GRAVEL, lift: 0.055, paving: true },
   'park-rubber': { tint: '#a49a90', mat: MAT.ASPHALT, lift: 0.055, paving: true },
   kerb: { tint: '#c3bfb6', mat: MAT.CONCRETE, lift: 0.175, paving: true },
