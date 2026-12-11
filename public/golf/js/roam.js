@@ -1553,6 +1553,8 @@ export class Roam {
     if (p.mode === 'interior' && this.inside) {
       const exit = this.inside.layout.doors.find((d) => d.exit);
       if (exit) out.push({ kind: 'exit', id: 'exit', x: exit.x, z: exit.z, reach: 1.3 });
+      const lift = this.inside.layout.mainLibrary?.lift;
+      if (lift) out.push({ kind: 'elevator', id: 'elevator', x: lift.landing[0], z: lift.landing[1], reach: 1.18, label: 'Use the elevator' });
       if (this.inside.counter) out.push({ kind: 'golf', id: 'counter', x: this.inside.counter[0], z: this.inside.counter[1], reach: 2.3 });
       out.push(...(this.town?.candidates() ?? []));
       const checkout = this.inside.checkout;
@@ -1603,6 +1605,7 @@ export class Roam {
       if (t.allowed) this.enterInterior(t.target.building);
       else this.hud.showNotice(`${t.prompt}. Protected places cannot be entered.`);
     } else if (t.kind === 'exit') this.leaveInterior();
+    else if (t.kind === 'elevator') this.town?.openLibraryElevator();
     else if (t.kind === 'golf') this.openGolf(t.target?.courseId);
     else if (t.kind === 'activity') this.town.use(t.target);
     else if (t.kind === 'shelter') this.town.parkPassport.sign(t.id);
@@ -1733,7 +1736,7 @@ export class Roam {
     return exteriorAccess(b, this.env, (x, z) => this.vehicleAt(x, z, null)) ?? exit;
   }
 
-  changeInteriorFloor(floor) {
+  changeInteriorFloor(floor, landing) {
     const inside = this.inside;
     const layout = layoutFor(inside.b, (inside.b.id ?? 0) >>> 0, floor);
     const group = buildInterior(layout);
@@ -1741,6 +1744,12 @@ export class Roam {
     disposeInterior(inside.group);
     this.interiorScene.add(group);
     Object.assign(inside, { layout, group, env: interiorEnv(layout) });
+    if (landing) {
+      const [x, z, heading] = landing;
+      this.avatar = newAvatar([x, z], heading, inside.env);
+      this.syncFromAvatar();
+      Object.assign(this.cam, { yaw: heading, pitch: CAM.interior.pitch, fresh: true });
+    }
   }
 
   dropInterior(keepMode = false) {

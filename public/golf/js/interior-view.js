@@ -9,6 +9,7 @@ import { FAST_LANE_PROPS, fastLaneCeiling, fastLaneFloor, fastLaneMask } from '.
 import { LIBRARY_PAINT, LIBRARY_PROPS, libraryBase, libraryCeiling, libraryFloor, libraryMillwork, librarySigns } from './youth-library-view.js';
 import { DALE_INTERIOR } from './dale-interior.js';
 import { daleDetails, daleDoor, daleFloor, daleProp, daleWall } from './dale-interior-view.js';
+import { buildMainLibrary } from './main-library-view.js';
 import { SWATCHES } from './park-center.js';
 import { Mesher } from './vehicles-view.js';
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
@@ -1163,6 +1164,7 @@ function poolDeck(m, room, pool) {
  * @returns {THREE.Group}
  */
 export function buildInterior(layout) {
+  if (layout.mainLibrary) return buildMainLibrary(layout);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();

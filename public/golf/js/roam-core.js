@@ -137,6 +137,7 @@ function promptFor(c) {
     case 'pedestrian': return 'Rob pedestrian';
     case 'register': return c.label;
     case 'armory': return 'Shop for weapons';
+    case 'elevator':
     case 'activity':
     case 'shelter':
     case 'mission': return c.label;
@@ -147,7 +148,7 @@ function promptFor(c) {
 /**
  * What the interact control acts on right now, or null.
  * @param {object} p player (mode, x, z; in an interior pass candidates in its local frame and p.local)
- * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission', id: *, x: number, z: number, reach?: number,
+ * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
  * @returns {{kind, id, prompt, allowed, target}|null}
  */
@@ -160,8 +161,8 @@ export function pickInteraction(p, candidates) {
   let bestKey = Infinity;
   for (const c of candidates ?? []) {
     if (!c || !finite(c.x) || !finite(c.z)) continue;
-    const checkout = c.kind === 'register' || c.kind === 'armory' || c.kind === 'activity';
-    if (p.mode === 'interior' ? (c.kind !== 'exit' && c.kind !== 'golf' && !checkout) : checkout) continue;
+    const indoor = c.kind === 'register' || c.kind === 'armory' || c.kind === 'activity' || c.kind === 'elevator';
+    if (p.mode === 'interior' ? (c.kind !== 'exit' && c.kind !== 'golf' && !indoor) : indoor) continue;
     const d = c.kind === 'vehicle' ? distToBox(c, px, pz) : Math.hypot(c.x - px, c.z - pz);
     if (d > (c.reach ?? REACH[c.kind] ?? 2)) continue;
     const key = d + (PRIORITY[c.kind] ?? 3) * 0.75;

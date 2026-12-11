@@ -521,6 +521,19 @@ export class TownLife {
     this.hud.open(this.panel);
     this.panel.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   }
+  openLibraryElevator() {
+    const inside = this.r.inside;
+    const lift = inside?.layout.mainLibrary?.lift;
+    if (!lift) return;
+    const current = inside.layout.floor;
+    const buttons = lift.floors.map(({ floor, label }) => btn(label, () => {
+      this.close();
+      if (this.r.inside !== inside || floor === current) return;
+      this.r.changeInteriorFloor(floor, lift.landing);
+      this.hud.showNotice(label);
+    }, floor === current));
+    this.show('Elevator', [row(...buttons), row(btn('Close', () => this.close()))], 'Livingston County Library');
+  }
   guide() {
     this.game?.dispose();
     this.game = null;

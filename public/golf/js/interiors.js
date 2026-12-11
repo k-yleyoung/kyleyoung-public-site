@@ -8,6 +8,7 @@ import { AVATAR } from './avatar.js';
 import { GRAND_RIVER_GALLERIES, isGrandRiverMuseum } from './museum-campus.js';
 import { BOWLING_DECK_LENGTH, FAST_LANE, PARK_CENTER, YOUTH_LIBRARY, YOUTH_LIBRARY_ID, isFastLane, youthLibraryLayout } from './venue-interiors.js';
 import { DALE_INTERIOR, daleLayout, stairFloor, stairRails } from './dale-interior.js';
+import { isMainLibrary, mainLibraryLayout } from './main-library-interior.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -921,7 +922,7 @@ export function interiorEnv(layout) {
   const [W, D] = layout.size;
   const half = INTERIOR.wall / 2;
   const dale = layout.profile === DALE_INTERIOR;
-  const rooms = dale ? layout.rooms.filter(room => room.name !== 'stair') : null;
+  const rooms = dale ? layout.rooms.filter(room => room.name !== 'stair') : layout.mainLibrary ? layout.rooms : null;
   const shutDoors = (layout.doors ?? []).filter((d) => d.kind === 'garage' || d.kind === 'entry')
     .map(({ x, z, width }) => [x - width / 2, z, x + width / 2, z]);
   const segments = [
@@ -937,7 +938,7 @@ export function interiorEnv(layout) {
     }
     if (rooms) {
       const s = layout.stair;
-      if (Math.abs(x - s.x) <= s.w / 2 && z >= s.bottom - 0.2 && z <= s.top + 0.2) return true;
+      if (s && Math.abs(x - s.x) <= s.w / 2 && z >= s.bottom - 0.2 && z <= s.top + 0.2) return true;
       return rooms.some(room => Math.abs(x - room.x) <= room.w / 2 + 1e-6 && Math.abs(z - room.z) <= room.d / 2 + 1e-6);
     }
     return true;
@@ -1042,6 +1043,7 @@ function interiorKind(building) {
 export function layoutFor(building, seed, floor = 0) {
   if (building.fit?.interiorProfile === DALE_INTERIOR) return daleLayout(building, floor);
   const f = orientedBox(building.poly);
+  if (isMainLibrary(building, f)) return mainLibraryLayout(building, f, floor);
   if (building.id === YOUTH_LIBRARY_ID && building.venue === YOUTH_LIBRARY && validDoor(building.door)
     && f.D >= 29 && f.L >= 32) return youthLibraryLayout(building, f, INTERIOR.entryInset);
   const kind = interiorKind(building);
