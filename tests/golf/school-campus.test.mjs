@@ -40,8 +40,12 @@ test('the city loads the measured school exteriors with the same geometry at bot
 test('the Hornet Road streetscape renders through the civic landmarks layer', () => {
   const civic = buildCivicSurfaces(world);
   const lot = civic.getObjectByName('North lot asphalt');
-  assert.ok(lot.geometry.getAttribute('position').count > 0);
+  const vertices = lot.geometry.getAttribute('position').count;
+  assert.ok(vertices > 0 && vertices <= 24000);
+  assert.ok(lot.geometry.index.count > vertices);
   assert.equal(lot.geometry.getAttribute('aMat').getX(0), MAT.ASPHALT);
   assert.equal(civic.getObjectByName('High school forecourt bollards').count, 2);
-  assert.ok(civic.getObjectByName('Resurfaced concrete and office steps'));
+  for (const name of ['High school forecourt concrete', 'District office concrete and steps']) {
+    assert.ok(civic.getObjectByName(name).geometry.boundingSphere.radius < 125);
+  }
 });

@@ -15,14 +15,35 @@ const PAINT = 0xeae5d6;
 const SILVER = 0xaab3b3;
 const material = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 
-function mesher(world) {
+function mesher(world, { indexed = false } = {}) {
   const positions = [];
   const colors = [];
   const colour = new THREE.Color();
+  const index = [];
+  const vertices = new Map();
+  function addVertex(point, alpha) {
+    const vertex = positions.length / 3;
+    positions.push(...point);
+    colors.push(colour.r, colour.g, colour.b, alpha);
+    return vertex;
+  }
+  function indexVertex(point, alpha, hex) {
+    // Shared edges can be reached by different subdivision paths. Compare at GPU precision.
+    const [x, y, z] = point.map(Math.fround);
+    const key = `${x},${y},${z},${hex},${alpha}`;
+    let vertex = vertices.get(key);
+    if (vertex === undefined) {
+      vertex = addVertex([x, y, z], alpha);
+      vertices.set(key, vertex);
+    }
+    index.push(vertex);
+  }
+  const putVertex = indexed ? indexVertex : addVertex;
   function triangle(a, b, c, hex, alpha = 1) {
     colour.setHex(hex);
-    positions.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; ++i) colors.push(colour.r, colour.g, colour.b, alpha);
+    putVertex(a, alpha, hex);
+    putVertex(b, alpha, hex);
+    putVertex(c, alpha, hex);
   }
   function quad(a, b, c, d, hex, alpha) {
     triangle(a, b, c, hex, alpha);
@@ -108,6 +129,7 @@ function mesher(world) {
   function mesh(name, surfaceMaterial = null) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    if (indexed) g.setIndex(index);
     if (surfaceMaterial !== null) {
       const count = positions.length / 3;
       const uv = new Float32Array(count * 2);
@@ -369,6 +391,8 @@ function paintSchoolForecourt(world) {
   group.name = 'Hornet Road forecourt and parking';
   const paving = mesher(world);
   const fixtures = mesher(world);
+  const officePaving = mesher(world);
+  const officeFixtures = mesher(world);
   const planting = mesher(world);
   const slab = 0xd8d2c6;
   // Ground edges traced from the 2023–24 ortho and checked against the district's resurfacing photo.
@@ -402,6 +426,8 @@ function paintSchoolForecourt(world) {
   [[-74.4, -1358.31], [-70.5, -1360.98]].forEach(([x, z], i) => {
     bollards.setMatrixAt(i, poleTransform.makeTranslation(x, world.heightAt(x, z) + .445, z));
   });
+  bollards.geometry.computeBoundingSphere();
+  bollards.computeBoundingSphere();
   bollards.name = 'High school forecourt bollards';
   for (const [x, z] of [[-75.4, -1364.2], [-82.4, -1360.4]]) {
     const y = world.heightAt(x, z);
@@ -411,28 +437,28 @@ function paintSchoolForecourt(world) {
   }
 
   // The office terrace sits above the repaved road and has a separate aggregate planting strip.
-  paving.polygon([[-79.5, -1526.1], [0.7, -1526.6], [.8, -1515.5], [-78.3, -1515.8]], .067, slab, 4);
+  officePaving.polygon([[-79.5, -1526.1], [0.7, -1526.6], [.8, -1515.5], [-78.3, -1515.8]], .067, slab, 4);
   planting.polygon([[-51.55, -1533.76], [-34.8, -1533.72], [-33.25, -1526.5], [-51.55, -1526.4]], .057, 0xb1a697);
   const floor = world.heightAt(-55.6, -1534.2) + .37;
-  paving.box(-61.12, -52.07, floor - .73, floor, -1534.11, -1531.45, slab);
+  officePaving.box(-61.12, -52.07, floor - .73, floor, -1534.11, -1531.45, slab);
   const lower = world.heightAt(-56.5, -1527.58) + .08;
   for (let step = 0; step < 6; step++) {
     const a = -1531.45 + step * .648;
     const tread = floor + (lower - floor) * (step + 1) / 7;
-    paving.box(-60.20, -52.95, tread - .35, tread, a, a + .653, slab);
+    officePaving.box(-60.20, -52.95, tread - .35, tread, a, a + .653, slab);
   }
   for (const x of [-60.06, -53.08]) {
     const metal = 0x4b5351;
     const top = floor + .91;
     const end = lower + .90;
-    fixtures.quad([x-.025, top-.045, -1531.40], [x-.025, end-.045, -1527.55],
+    officeFixtures.quad([x-.025, top-.045, -1531.40], [x-.025, end-.045, -1527.55],
       [x-.025, end, -1527.55], [x-.025, top, -1531.40], metal);
-    fixtures.quad([x-.025, top, -1531.40], [x-.025, end, -1527.55],
+    officeFixtures.quad([x-.025, top, -1531.40], [x-.025, end, -1527.55],
       [x+.025, end, -1527.55], [x+.025, top, -1531.40], metal);
-    fixtures.quad([x+.025, top, -1531.40], [x+.025, end, -1527.55],
+    officeFixtures.quad([x+.025, top, -1531.40], [x+.025, end, -1527.55],
       [x+.025, end-.045, -1527.55], [x+.025, top-.045, -1531.40], metal);
     for (const [z, y] of [[-1531.38, top], [-1529.48, (top+end)/2], [-1527.57, end]]) {
-      fixtures.box(x - .026, x + .026, world.heightAt(x, z), y, z - .03, z + .03, metal);
+      officeFixtures.box(x - .026, x + .026, world.heightAt(x, z), y, z - .03, z + .03, metal);
     }
   }
 
@@ -444,26 +470,28 @@ function paintSchoolForecourt(world) {
     [-111.3, -1420.3, 8.15, 'x'], [-66.5, -1420.1, 8.25, 'x'], [-27.8, -1420.0, 7.9, 'x'],
     [-116.1, -1331.9, 7.8, 'z'], [-114.3, -1261.35, 7.8, 'z'],
   ]) {
+    const [lotPaving, lotFixtures] = z < -1440 ? [officePaving, officeFixtures] : [paving, fixtures];
     const y = world.heightAt(x, z);
     const top = y + h;
-    paving.box(x-.24, x+.24, y-.10, y+.37, z-.24, z+.24, 0xb4afa3);
-    fixtures.box(x-.051, x+.051, y+.30, top, z-.051, z+.051, postColor);
+    lotPaving.box(x-.24, x+.24, y-.10, y+.37, z-.24, z+.24, 0xb4afa3);
+    lotFixtures.box(x-.051, x+.051, y+.30, top, z-.051, z+.051, postColor);
     for (const direction of [-1, 1]) {
       const dx = axis === 'x' ? direction * .50 : 0;
       const dz = axis === 'z' ? direction * .50 : 0;
-      fixtures.box(Math.min(x, x+dx)-.03, Math.max(x, x+dx)+.03, top-.12, top-.06,
+      lotFixtures.box(Math.min(x, x+dx)-.03, Math.max(x, x+dx)+.03, top-.12, top-.06,
         Math.min(z, z+dz)-.03, Math.max(z, z+dz)+.03, postColor);
-      fixtures.box(x+dx-.26, x+dx+.26, top-.14, top+.015, z+dz-.18, z+dz+.18, 0x363d3e);
+      lotFixtures.box(x+dx-.26, x+dx+.26, top-.14, top+.015, z+dz-.18, z+dz+.18, 0x363d3e);
     }
   }
-  group.add(paving.mesh('Resurfaced concrete and office steps', MAT.CONCRETE),
-    planting.mesh('District office aggregate bed', MAT.GRAVEL), fixtures.mesh('Campus curbs, raised fixtures and lot lights'),
+  group.add(paving.mesh('High school forecourt concrete', MAT.CONCRETE), fixtures.mesh('High school curbs and lot fixtures'),
+    officePaving.mesh('District office concrete and steps', MAT.CONCRETE), officeFixtures.mesh('District office railings and lot fixtures'),
+    planting.mesh('District office aggregate bed', MAT.GRAVEL),
     schoolLot(world), bollards);
   return group;
 }
 
 function schoolLot(world) {
-  const asphalt = mesher(world);
+  const asphalt = mesher(world, { indexed: true });
   const fixtures = mesher(world);
   const lawnIslands = [
     [-107, -1498.6], [-27, -1498.6], [-87, -1478.5], [-47, -1478.5],
