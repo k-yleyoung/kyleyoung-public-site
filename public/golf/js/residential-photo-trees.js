@@ -33,8 +33,11 @@ const LAMBERT_EVERGREEN = [-489.5, 189.5, 5.78, 2];
 const WOODROW_CROWN = [-742.5, 1908.5, 17.58, 8.5, 13.2, 11.4, 72, 4.8];
 const crownKey = (x, z) => `${x},${z}`;
 function crownEntries(rows) {
-  return rows.map(([x, z, height, radius, major, minor, degrees, base]) => [
-    crownKey(Math.fround(x), Math.fround(z)), { height, radius, major, minor, angle: degrees * Math.PI / 180, base },
+  return rows.map(([x, z, height, radius, major, minor, degrees, base, colour]) => [
+    crownKey(Math.fround(x), Math.fround(z)), {
+      height, radius, major, minor, angle: degrees * Math.PI / 180, base,
+      ...(colour ? { colour } : {}),
+    },
   ]);
 }
 const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS, ...FOREST_DRIVE_CROWNS]));
@@ -76,14 +79,20 @@ export function applyResidentialPhotoTrees(course, vegetation) {
     }
     kept.push(i / 5);
   }
-  if (kept.length * 5 === trees.length && evergreen < 0) return vegetation;
+  const added = course.photoTrees ?? [];
+  if (kept.length * 5 === trees.length && evergreen < 0 && !added.length) return vegetation;
 
-  const correctedTrees = new Float32Array(kept.length * 5);
-  const correctedIds = new Uint32Array(kept.length);
+  const correctedTrees = new Float32Array((kept.length + added.length) * 5);
+  const correctedIds = new Uint32Array(kept.length + added.length);
   kept.forEach((source, target) => {
     correctedTrees.set(trees.subarray(source * 5, source * 5 + 5), target * 5);
     correctedIds[target] = treeSourceIds?.[source] ?? source;
   });
   if (evergreen >= 0) correctedTrees[evergreen * 5 + 4] = 1;
+  added.forEach((tree, index) => {
+    const target = kept.length + index;
+    correctedTrees.set(tree, target * 5);
+    correctedIds[target] = 0x50000000 + index;
+  });
   return { trees: correctedTrees, treeSourceIds: correctedIds };
 }

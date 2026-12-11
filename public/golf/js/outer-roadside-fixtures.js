@@ -83,8 +83,29 @@ function fieldVerge(buf, world, { z }) {
   }
 }
 
-export function buildOuterRoadsideItem(buf, world, item) {
+function routeMarker(buf, world, { x, z, width, height, top, label, face }, signs) {
+  const [fx, fz] = face;
+  const ground = world.terrainHeightAt(x, z);
+  const p = (across, lift, offset) => [x + fz * across + fx * offset, ground + lift, z - fx * across + fz * offset];
+  const corners = (half, bottom, upper, offset) => [
+    p(-half, bottom, offset), p(half, bottom, offset), p(half, upper, offset), p(-half, upper, offset),
+  ];
+  const post = [
+    p(-.029, -.08, -.014), p(.029, -.08, -.014), p(.029, -.08, .018), p(-.029, -.08, .018),
+  ];
+  const crown = post.map(([x, y, z]) => [x, y + top + .04, z]);
+  for (let i = 0; i < post.length; i++) {
+    const next = (i + 1) % post.length;
+    buf.face([post[i], post[next], crown[next], crown[i]], galvanized, MAT.METAL);
+  }
+  buf.face(corners(width / 2, top - height, top, .027), ink, MAT.PLAIN);
+  buf.face(corners(width / 2, top - height, top, .010).reverse(), galvanized, MAT.METAL);
+  signs.push({ text: label, corners: corners(width / 2 - .040, top - height + .039, top - .039, .029) });
+}
+
+export function buildOuterRoadsideItem(buf, world, item, signs = []) {
   if (item.type === 'roadside-crossbuck') crossbuck(buf, world, item);
   if (item.type === 'roadside-rail-bar') railBar(buf, world, item);
   if (item.type === 'roadside-field-verge') fieldVerge(buf, world, item);
+  if (item.type === 'roadside-route-marker') routeMarker(buf, world, item, signs);
 }

@@ -191,11 +191,11 @@ test('the eastern survey connects the photographed streets and preserves earlier
   ]);
   assert.deepEqual(full.bounds, { ...previous.bounds, maxX: 3392 });
   const band = full.course.tiles.outerEast;
-  assert.deepEqual([band.seam, band.minZ, band.maxZ], [1440, 404, 3732]);
+  assert.deepEqual([band.seam, band.minZ, band.maxZ], [1440, 404, 4244]);
   const tiles = [...photoTiles(full.course)];
   const newPhotos = tiles.filter(tile => tile.path === band.path);
-  assert.equal(newPhotos.length, 104);
-  assert.equal(new Set(newPhotos.map(photoTilePath)).size, 104);
+  assert.equal(newPhotos.length, 120);
+  assert.equal(new Set(newPhotos.map(photoTilePath)).size, 120);
   await Promise.all(newPhotos.map(tile => fromMap('/d/' + photoTilePath(tile))));
   assert.deepEqual(tiles.filter(tile => tile.path !== band.path), [...photoTiles(previous.course)]);
   const cut = newPhotos.find(tile => tile.col === 9 && tile.row === 11);
@@ -236,7 +236,7 @@ test('the eastern survey connects the photographed streets and preserves earlier
       assert.ok(nav.between(start, end)?.street.some(([x, z]) => x === band.seam && z === seamZ));
     }
   }
-  for (const [x, z] of [[1440, 404], [1440, 916], [1440, 1300], [1440, 3018], [1440, 3732], [0, 1800], [-2420, 1597]]) {
+  for (const [x, z] of [[1440, 404], [1440, 916], [1440, 1300], [1440, 3018], [1440, 3732], [1440, 4244], [0, 1800], [-2420, 1597]]) {
     assert.ok(Math.abs(full.terrainHeightAt(x, z) - previous.terrainHeightAt(x, z)) < 1e-6, `${x},${z}`);
     if (x < band.seam) assert.equal(full.surfaceAt(x, z), previous.surfaceAt(x, z));
   }

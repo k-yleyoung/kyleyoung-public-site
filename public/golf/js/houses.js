@@ -1577,6 +1577,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   let awningReach = 0;
   for (const f of features) {
     if (f.kind === 'site-wall') {
+      if (!detail && f.nearOnly === true) continue;
       if (!Array.isArray(f.poly) || f.poly.length < 3 || f.poly.length > 12 ||
           f.poly.some(p => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) {
         warnings.push('invalid surveyed site wall');
@@ -1930,6 +1931,22 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     }
   }
 
+  // Surveyed open garage doors use the same shell and collision footprint.
+  // The visual recess is cut in just the tagged wall and ends inside the parcel.
+  const FACES = ['front', 'back', 'left', 'right'];
+  const fitFace = f => FACES.includes(f.face) ? f.face : 'front';
+  const num = (v, d) => (Number.isFinite(v) ? v : d);
+  const fittedGarageWidth = f => clamp(num(f.w, 2.5), 1.8, 10);
+  const garageRecesses = detail ? features.filter(f => f.kind === 'garage-door' && Number.isFinite(f.openDepth)
+    && f.openDepth >= 0.5 && f.openDepth <= 8 && Array.isArray(f.wallAt) && f.wallAt.length === 2
+    && f.wallAt.every(Number.isFinite)) : [];
+  const renderedRecesses = new Set();
+  const recessSill = (feature, step, partFloor) => {
+    const grade = ground(...fr.toWorld(...step));
+    return Number.isFinite(feature.sill) && Math.abs(feature.sill - grade) <= 0.5 ? feature.sill
+      : clamp(grade + 0.05, (partFloor ?? floor - raised) - 1.5, partFloor ?? floor);
+  };
+
   // Walls.
   let perim = 0;
   const flat = parts ? main.type === 'flat' : roofType === 'flat';
@@ -1953,8 +1970,72 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const garagePart = !!inGarage(uMid);
     const isFront = n[1] > 0.7;
     // Bands: foundation, then the wall, split by wall2.
-    const lowY = seg.part?.localFloor ?? floor - raised;
-    W.wall(A, B, base, seg.part?.localFloor ?? floor, foundation, foundationMat, perim, floor);
+    const localFloor = seg.part?.localFloor;
+    const lowY = localFloor ?? floor - raised;
+    if (garageRecesses.length) {
+      const face = Math.abs(n[1]) >= Math.abs(n[0]) ? (n[1] > 0 ? 'front' : 'back') : (n[0] < 0 ? 'left' : 'right');
+      const at = (s, inset = 0) => [A[0] + dir[0] * s - n[0] * inset, A[1] + dir[1] * s - n[1] * inset];
+      const candidates = garageRecesses.flatMap(feature => {
+        if (renderedRecesses.has(feature) || fitFace(feature) !== face) return [];
+        const [u, v] = fr.toLocal(...feature.wallAt);
+        const qx = u - A[0], qz = v - A[1];
+        const s = qx * dir[0] + qz * dir[1];
+        const half = fittedGarageWidth(feature) / 2;
+        const a = s - half, b = s + half;
+        const depth = feature.openDepth;
+        if (a < 0.12 || b > L - 0.12 || Math.abs(qx * n[0] + qz * n[1]) > 0.32
+          || ![a + 0.05, b - 0.05].every(end => inside(...at(end, depth), footprint))) return [];
+        const sill = recessSill(feature, at(s, -0.8), localFloor);
+        const head = sill + clamp(num(feature.h, 2.15), 1.8, 4.5);
+        if (head + 0.04 >= top) return [];
+        // Keep the cavity below both roof sides, including in a low attached wing.
+        const samples = [a + 0.045, b - 0.045].flatMap(end => [0.10, depth].map(d => roofHeight(...at(end, d))));
+        if (samples.some(height => !Number.isFinite(height) || height < head + 0.065)) return [];
+        return [{ feature, a, b, depth, sill, head }];
+      }).sort((one, two) => one.a - two.a);
+      const bays = [];
+      for (const bay of candidates) {
+        if (bays.length && bay.a < bays.at(-1).b + 0.16) continue;
+        bays.push(bay);
+      }
+      if (bays.length) {
+        const surface = (a, b, lower, upper, colour, material, inset = 0) =>
+          W.wall(at(a, inset), at(b, inset), lower, upper, colour, material, perim + a, floor);
+        const full = (a, b) => {
+          if (b - a < 0.004) return;
+          surface(a, b, base, localFloor ?? floor, foundation, foundationMat);
+          surface(a, b, lowY, top, wallCol, wallMat);
+        };
+        const point = (s, y, inset) => {
+          const [u, v] = at(s, inset);
+          return [u, y, v];
+        };
+        let cursor = 0;
+        for (const { feature, a, b, depth, sill, head } of bays) {
+          full(cursor, a);
+          surface(a, b, base, sill, foundation, foundationMat);
+          surface(a, b, head, top, wallCol, wallMat);
+          surface(a - 0.075, a, sill, head + 0.08, trim, MAT.PLAIN, -0.024);
+          surface(b, b + 0.075, sill, head + 0.08, trim, MAT.PLAIN, -0.024);
+          surface(a, b, head, head + 0.08, trim, MAT.PLAIN, -0.024);
+
+          W.wall(at(a), at(a, depth), sill, head, scale(wallCol, 0.39), MAT.PLAIN);
+          W.wall(at(b, depth), at(b), sill, head, scale(wallCol, 0.43), MAT.PLAIN);
+          surface(a, b, sill, head, scale(wallCol, 0.17), MAT.PLAIN, depth);
+          W.face([point(a, sill, 0), point(a, sill, depth), point(b, sill, depth), point(b, sill, 0)],
+            scale(foundation, 0.49), MAT.CONCRETE);
+          W.face([point(b, head, 0), point(b, head, depth), point(a, head, depth), point(a, head, 0)],
+            scale(wallCol, 0.27), MAT.PLAIN);
+          renderedRecesses.add(feature);
+          cursor = b;
+        }
+        full(cursor, L);
+        wallEdges.push({ A, B, L, dir, n, top, isFront, garagePart, perim, localFloor });
+        perim += L;
+        continue;
+      }
+    }
+    W.wall(A, B, base, localFloor ?? floor, foundation, foundationMat, perim, floor);
     // Check the roof over this wall, so a raked gable never acquires a horizontal stripe.
     const roofAbove = segFlat ? null : roofHeight(mid[0] - n[0] * 0.08, mid[1] - n[1] * 0.08);
     W.eaveY = roofAbove != null && Math.abs(roofAbove - top) < 0.35 ? top : null;
@@ -2040,8 +2121,6 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const levels = treat === 'residential' || treat === 'apartments' ? (two ? 2 : 1) : Math.max(1, Math.floor((wallH - 0.6) / (treat === 'hospital' || treat === 'school' ? 3.8 : 3.6)));
   const details = new Set(S.details);
   const planting = Array.isArray(fit?.planting) ? fit.planting.filter((f) => f && typeof f === 'object') : [];
-  const FACES = ['front', 'back', 'left', 'right'];
-  const fitFace = f => FACES.includes(f.face) ? f.face : 'front';
   const openingKinds = new Set(['window', 'door', 'garage-door']);
   // Full opening surveys own their face. Partial surveys can retain the surrounding windows.
   const fittedOpenings = new Set(features.filter(f => partialOpenings ? f.kind === 'window' : openingKinds.has(f.kind)).map(fitFace));
@@ -2097,9 +2176,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   };
   const blockedOn = new Map();
   const block = (e, s0, s1) => { if (!blockedOn.has(e)) blockedOn.set(e, []); blockedOn.get(e).push([s0, s1]); };
-  const num = (v, d) => (Number.isFinite(v) ? v : d);
   const fittedDoorWidth = f => clamp(num(f.w, f.double ? 1.7 : 0.95), 0.6, 4);
-  const fittedGarageWidth = f => clamp(num(f.w, 2.5), 1.8, 10);
   if (partialOpenings) {
     for (const f of features) {
       if (f.kind !== 'door' && f.kind !== 'garage-door') continue;
@@ -3280,6 +3357,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
     const label = `${f.kind ?? 'feature'} #${i} (${face})`;
+    if (renderedRecesses.has(f)) return;
+    if (garageRecesses.includes(f)) warnings.push(`${label} could not form a surveyed recess`);
     if (f.kind === 'window' || f.kind === 'door' || f.kind === 'garage-door') {
       const spot = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
       if (!spot) { warnings.push(`${label} is off the face`); return; }

@@ -13,6 +13,10 @@ import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
 import { buildOuterEastLandmark } from './outer-east-street-details.js';
 import { buildCorporateDriveFixture } from './corporate-drive-fixtures.js';
+import { buildFairviewYardFixture } from './fairview-yard-fixtures.js';
+import { buildGrandDriveFrontage } from './grand-drive-photo-fits.js';
+import { buildButternutDetail } from './butternut-streetscape.js';
+import { buildCulturalCornerFrontage } from './cultural-corner-frontage.js';
 import { buildOuterRoadsideItem } from './outer-roadside-fixtures.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
@@ -538,6 +542,10 @@ export function planStreets(world, keyOf) {
   planRailDistrict(world, add);
   for (const detail of course.features?.outerEastLandmarks ?? []) add(detail);
   for (const fixture of course.features?.corporateDriveFixtures ?? []) add(fixture);
+  for (const fixture of course.features?.fairviewYardFixtures ?? []) add(fixture);
+  for (const fixture of course.features?.grandDriveFrontage ?? []) add(fixture);
+  for (const fixture of course.features?.butternutDetails ?? []) add(fixture);
+  for (const fixture of course.features?.culturalCornerFrontage ?? []) add(fixture);
   for (const roadside of course.features?.outerRoadside ?? []) add(roadside);
   planMeasuredDriveways(world, keyOf, items, curbCuts);
   // Model the cover and border of each surveyed planting bed.
@@ -839,8 +847,16 @@ export function buildStreetItems(buf, world, items) {
       buildOuterEastLandmark(buf, world, it);
     } else if (it.type === 'corporate-drive-fixture') {
       buildCorporateDriveFixture(buf, world, it);
+    } else if (it.type === 'fairview-yard-fixture') {
+      buildFairviewYardFixture(buf, world, it);
+    } else if (it.type === 'grand-drive-frontage') {
+      buildGrandDriveFrontage(buf, world, it, signs);
+    } else if (it.type === 'butternut-detail') {
+      buildButternutDetail(buf, world, it);
+    } else if (it.type === 'cultural-corner-frontage') {
+      buildCulturalCornerFrontage(buf, world, it);
     } else if (it.type.startsWith('roadside-')) {
-      buildOuterRoadsideItem(buf, world, it);
+      buildOuterRoadsideItem(buf, world, it, signs);
     } else if (it.type === 'rail-district') {
       it.render(buf, it.a, it.b);
     } else if (it.type === 'sidewalk') {

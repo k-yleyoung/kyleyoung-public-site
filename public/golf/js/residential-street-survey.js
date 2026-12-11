@@ -2,6 +2,12 @@
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
 const streets = [
   {
+    // The June 2026 Fairview views show asphalt inside light, rolled concrete gutters.
+    road: 18570088, from: [-143.6, -466.3], to: [-143.6, -610],
+    finish: { surface: 'asphalt', kerb: 'roll', width: 8.60, gutter: 0.30, markings: 'none' },
+    lawn: { bounds: [-157.5, -546.7, -148.95, -522.1], spacing: 1.08 },
+  },
+  {
     road: 18569448, from: [-763, 1971.3], to: [-764.1, 1848.7], // Woodrow, north of Jennings
     finish: { kerb: 'square', gutter: 0.38 },
     poles: [[-756.5, 2009], [-756.6, 1964.7], [-757.4, 1928.7]],

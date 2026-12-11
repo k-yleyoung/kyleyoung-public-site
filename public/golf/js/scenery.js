@@ -570,7 +570,8 @@ export function buildTrees(world, quality, canopyShadows) {
         new THREE.Vector3(fit?.major ?? radius * variationX, crownH / 2, fit?.minor ?? radius * variationZ));
       const trunkR = 0.07 + h * 0.016;
       const trunk = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), rotation, new THREE.Vector3(trunkR, h - crownH * 0.7 + 0.3, trunkR));
-      if (conifer) col.setHSL(0.34 + r() * 0.05, 0.3 + r() * 0.12, 0.15 + r() * 0.04);
+      if (fit?.colour) col.set(fit.colour);
+      else if (conifer) col.setHSL(0.34 + r() * 0.05, 0.3 + r() * 0.12, 0.15 + r() * 0.04);
       else col.setHSL(0.245 + r() * 0.075, 0.36 + r() * 0.2, 0.185 + r() * 0.075);
       const bounds = crownBounds[type].clone().applyMatrix4(crown);
       bounds.union(trunkBounds.copy(trunkGeo.boundingSphere).applyMatrix4(trunk));

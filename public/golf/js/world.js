@@ -17,6 +17,9 @@ import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-f
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
 import { withCherryExchange } from './cherry-exchange.js';
 import { withLocustYard } from './locust-yard.js';
+import { withFairviewDrivePhotoFits } from './fairview-drive-photo-fits.js';
+import { filterCulturalCornerTrees, withCulturalCornerSite } from './cultural-corner-site.js';
+import { withGrandDrivePhotoFits } from './grand-drive-photo-fits.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -54,7 +57,10 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
-    course = withLocustYard(withCherryExchange(withResidentialPhotoFits(applyResidentialStreetSurvey(course))));
+    course = withResidentialPhotoFits(applyResidentialStreetSurvey(course));
+    course = withFairviewDrivePhotoFits(course);
+    course = withGrandDrivePhotoFits(course, surface);
+    course = withLocustYard(withCherryExchange(course));
     this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
     for (const building of this.course.buildings ?? []) {
       if (building.fit?.partsFromRoof === true) {
@@ -481,9 +487,11 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     if (merge === mergeNorthArea && !(data.course.eastAtlas && data.course.westernAtlas)) continue;
     if (merge === mergeOuterEastArea && !data.course.eastAtlas) continue;
     try {
-      const [area, ...rasters] = areas[index];
-      const survey = merge === mergeSouthArea ? withWoodrowShed(area) : area;
-      data = merge(data.course, data.heights, data.surface, data.trees, survey, ...rasters);
+      const [area, elevation, land, areaTrees] = areas[index];
+      const downtown = merge === mergeSouthArea;
+      const survey = downtown ? withCulturalCornerSite(withWoodrowShed(area)) : area;
+      const treesForArea = downtown ? filterCulturalCornerTrees(areaTrees) : areaTrees;
+      data = merge(data.course, data.heights, data.surface, data.trees, survey, elevation, land, treesForArea);
     } catch (err) {
       throw new WorldLoadError(manifest, err);
     }
