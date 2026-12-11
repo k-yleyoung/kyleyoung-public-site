@@ -17,6 +17,8 @@ import { buildFairviewYardFixture } from './fairview-yard-fixtures.js';
 import { buildGrandDriveFrontage } from './grand-drive-photo-fits.js';
 import { buildButternutDetail } from './butternut-streetscape.js';
 import { buildCulturalCornerFrontage } from './cultural-corner-frontage.js';
+import { buildWiseStreetFixture } from './wise-street-photo-fits.js';
+import { buildBlackwaterFrontage } from './blackwater-frontage.js';
 import { buildOuterRoadsideItem } from './outer-roadside-fixtures.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
@@ -546,6 +548,8 @@ export function planStreets(world, keyOf) {
   for (const fixture of course.features?.grandDriveFrontage ?? []) add(fixture);
   for (const fixture of course.features?.butternutDetails ?? []) add(fixture);
   for (const fixture of course.features?.culturalCornerFrontage ?? []) add(fixture);
+  for (const fixture of course.features?.wiseStreetFixtures ?? []) add(fixture);
+  for (const fixture of course.features?.blackwaterFrontage ?? []) add(fixture);
   for (const roadside of course.features?.outerRoadside ?? []) add(roadside);
   planMeasuredDriveways(world, keyOf, items, curbCuts);
   // Model the cover and border of each surveyed planting bed.
@@ -855,6 +859,10 @@ export function buildStreetItems(buf, world, items) {
       buildButternutDetail(buf, world, it);
     } else if (it.type === 'cultural-corner-frontage') {
       buildCulturalCornerFrontage(buf, world, it);
+    } else if (it.type === 'wise-street-fixture') {
+      buildWiseStreetFixture(buf, world, it, signs);
+    } else if (it.type === 'blackwater-frontage') {
+      buildBlackwaterFrontage(buf, world, it);
     } else if (it.type.startsWith('roadside-')) {
       buildOuterRoadsideItem(buf, world, it, signs);
     } else if (it.type === 'rail-district') {

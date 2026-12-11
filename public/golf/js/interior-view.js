@@ -13,6 +13,7 @@ import { buildMainLibrary } from './main-library-view.js';
 import { buildMurrays } from './murrays-view.js';
 import { buildSlicedBreadInterior } from './sliced-bread-view.js';
 import { buildCulturalCorner } from './cultural-corner-view.js';
+import { buildBlackwater } from './blackwater-view.js';
 import { SWATCHES } from './park-center.js';
 import { Mesher } from './vehicles-view.js';
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
@@ -1171,6 +1172,7 @@ export function buildInterior(layout) {
   if (layout.murrays) return buildMurrays(layout);
   if (layout.slicedBread) return buildSlicedBreadInterior(layout);
   if (layout.culturalCorner) return buildCulturalCorner(layout);
+  if (layout.blackwater) return buildBlackwater(layout);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();

@@ -12,6 +12,7 @@ import { isMainLibrary, mainLibraryLayout } from './main-library-interior.js';
 import { isMurrays, murraysLayout } from './murrays-interior.js';
 import { isSlicedBreadWelcomeCenter, slicedBreadLayout } from './sliced-bread-interior.js';
 import { isCulturalCorner, culturalCornerLayout } from './cultural-corner-interior.js';
+import { isBlackwater, blackwaterLayout } from './blackwater-interior.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -1054,6 +1055,7 @@ export function layoutFor(building, seed, floor = 0) {
   if (isMurrays(building, f)) return murraysLayout(building, f);
   if (isSlicedBreadWelcomeCenter(building, f)) return slicedBreadLayout(building, f);
   if (isCulturalCorner(building, f)) return culturalCornerLayout(building, f);
+  if (isBlackwater(building, f)) return blackwaterLayout(building, f);
   if (building.id === YOUTH_LIBRARY_ID && building.venue === YOUTH_LIBRARY && validDoor(building.door)
     && f.D >= 29 && f.L >= 32) return youthLibraryLayout(building, f, INTERIOR.entryInset);
   const kind = interiorKind(building);

@@ -12,8 +12,8 @@ export function sunDirection() {
 }
 
 export const SKY = {
-  zenith: new THREE.Color(0x447de7),
-  horizon: new THREE.Color(0xbfdcff),
+  zenith: new THREE.Color(0x548df0),
+  horizon: new THREE.Color(0xd0e5fa),
   fog: new THREE.Color(0xb8d1e2),
   sun: new THREE.Color(0xfff0d8),
   fogDensity: 0.00088,
@@ -386,8 +386,10 @@ void main() {
   float bakedLight = mix(1.0 - 0.75 * mix(0.28, 0.95, drawn), 1.0, sh);
   // The old heightfield shade includes buildings and relief. Its broader shapes remain
   // visible beneath the separately projected tree crowns.
-  float sun = relief * mix(1.0, bakedLight, 0.67) * mix(0.24, 1.0, canopyLight(vWorld));
-  col *= uAmbient + uSunColor * sun;
+  float skyOpen = canopyLight(vWorld);
+  float sun = relief * mix(1.0, bakedLight, 0.67) * mix(0.24, 1.0, skyOpen);
+  vec3 diffuseLight = vec3(0.82, 0.86, 0.90) * mix(0.75, 1.0, skyOpen);
+  col *= mix(uAmbient + uSunColor * sun, diffuseLight, diffuseWeather() * 0.91);
 
 #ifdef SCENIC_PHOTO
   vec2 edgeM = min(wuv, 1.0 - wuv) * uWorld.zw;
@@ -496,7 +498,7 @@ export function groundUniforms(world, tex, normals) {
     uInner: { value: new THREE.Vector4(inner.minX, inner.minZ, inner.maxX - inner.minX, inner.maxZ - inner.minZ) },
     uNIn: { value: new THREE.Vector4(hi.x0, hi.z0, hi.w, hi.h) },
     uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, ho.w, ho.h) }, uNOutCell: { value: ho.cell },
-    uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.67, 0.62, 0.53) }, uAmbient: { value: new THREE.Color(0.38, 0.44, 0.53) },
+    uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.73, 0.69, 0.62) }, uAmbient: { value: new THREE.Color(0.31, 0.37, 0.46) },
     uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
     cRough: { value: color(0x526c36) }, cFairway: { value: color(0x698b48) }, cGreen: { value: color(0x759a53) }, cFringe: { value: color(0x6c904a) },
     cTee: { value: color(0x71934b) }, cSand: { value: color(0xe7d9b8) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },

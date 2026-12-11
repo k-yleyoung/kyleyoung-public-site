@@ -18,6 +18,7 @@ import { buildRoads, makePavementGrain } from './roads.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
 import { sunDirection } from './terrain.js';
+import { createOutdoorWeather } from './outdoor-weather.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -143,8 +144,8 @@ async function loadScenicAtlas(dataUrl, course) {
   return { bounds, heightAt, photo };
 }
 
-/** Roof colours sampled from the world photo, for buildings with no note. */
-function roofSampler(world, image) {
+/** Sample the registered summer atlas for roofs and tree colour. */
+function worldPhotoSampler(world, image) {
   if (!image || !makeCanvas) return null;
   const b = world.bounds;
   const W = world.course.eastAtlas ? image.width : Math.min(760, image.width || 760);
@@ -153,6 +154,17 @@ function roofSampler(world, image) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, W, H);
   const px = ctx.getImageData(0, 0, W, H).data;
+  return (x, z) => {
+    const i = Math.floor((x - b.minX) / (b.maxX - b.minX) * W);
+    const j = Math.floor((z - b.minZ) / (b.maxZ - b.minZ) * H);
+    if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    const k = (j * W + i) * 4;
+    return [px[k], px[k + 1], px[k + 2]];
+  };
+}
+
+function roofSampler(sample) {
+  if (!sample) return null;
   const hex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
   return (bld) => {
     // Average a few pixels inside the outline.
@@ -162,11 +174,9 @@ function roofSampler(world, image) {
     const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
     let r = 0; let g = 0; let bb = 0; let n = 0;
     for (const [ox, oz] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) {
-      const i = Math.floor(((cx + ox - b.minX) / (b.maxX - b.minX)) * W);
-      const j = Math.floor(((cz + oz - b.minZ) / (b.maxZ - b.minZ)) * H);
-      if (i < 0 || j < 0 || i >= W || j >= H) continue;
-      const k = (j * W + i) * 4;
-      r += px[k]; g += px[k + 1]; bb += px[k + 2]; n++;
+      const pixel = sample(cx + ox, cz + oz);
+      if (!pixel) continue;
+      r += pixel[0]; g += pixel[1]; bb += pixel[2]; n++;
     }
     if (!n) return null;
     // The photo is soft and greenish at roof scale: pull toward grey and darken a little.
@@ -237,7 +247,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
-  tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize);
+  tex.weather = createOutdoorWeather(world.course);
+  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image);
+  tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover);
   if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
 
   // Ground, roads, sky, water, course furniture.
@@ -246,7 +258,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
-  const trees = buildTrees(world, q, tex.canopyShadows);
+  const trees = buildTrees(world, q, tex.canopyShadows, tex.samplePhoto);
   const civic = buildCivicSurfaces(world);
   const waterTowers = buildWaterTowers(world);
   base.group.add(trees.group, civic, waterTowers);
@@ -276,7 +288,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const shift = ground(edgeX, edgeZ) - sampleScenic(edgeX, edgeZ) - 0.18;
     return sampleScenic(x, z) + shift * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
   };
-  const roofColourAt = roofSampler(world, tex.aerial.image);
+  const roofColourAt = roofSampler(tex.samplePhoto);
   const nearMat = buildingMaterial(null, tex.canopyShadows);
   const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds }, tex.canopyShadows);
   const group = new THREE.Group();

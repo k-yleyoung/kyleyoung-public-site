@@ -69,14 +69,14 @@ export function applyResidentialPhotoTrees(course, vegetation) {
   const { trees, treeSourceIds } = vegetation;
   if (!hasSurvey(course) || !trees?.length) return vegetation;
 
+  const obsolete = [...OBSOLETE_TREE_RETURNS, ...(course.photoTreeExclusions ?? [])];
   const kept = [];
   let evergreen = -1;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], height = trees[i + 2], radius = trees[i + 3];
-    if (trees[i + 4] === 0) {
-      if (OBSOLETE_TREE_RETURNS.some(row => sameReturn(x, z, height, radius, row))) continue;
-      if (sameReturn(x, z, height, radius, LAMBERT_EVERGREEN)) evergreen = kept.length;
-    }
+    const kind = trees[i + 4];
+    if (obsolete.some(row => kind === (row[4] ?? 0) && sameReturn(x, z, height, radius, row))) continue;
+    if (kind === 0 && sameReturn(x, z, height, radius, LAMBERT_EVERGREEN)) evergreen = kept.length;
     kept.push(i / 5);
   }
   const added = course.photoTrees ?? [];

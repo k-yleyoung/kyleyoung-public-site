@@ -17,10 +17,10 @@ import { buildSchoolExterior } from './high-school-campus.js';
 export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
-  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28,
+  VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
-  stucco: MAT.STUCCO, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
+  stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
 const ROOF_MAT = { shingle: MAT.SHINGLE, tile: MAT.TILE, metal: MAT.METALROOF, membrane: MAT.MEMBRANE };
 const DEFAULT_METAL_PANEL_WIDTH = 0.45;
 
@@ -4118,6 +4118,17 @@ export function buildingMaterial(street = null, canopyShadows = null) {
           col = mix(mix(stone, base * 0.62, mortar), base, 1.0 - fade);
         } else if (m == 4) { // stucco
           col = base * (0.93 + 0.1 * fbm(uv * 3.0) + 0.04 * vnoise(uv * 25.0));
+        } else if (m == ${MAT.WEATHERED_CONCRETE}) {
+          float wallAxis = abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x;
+          float height = uv.y;
+          float streaks = fbm(vec2(wallAxis * 5.3, height * 0.43));
+          float staining = smoothstep(0.40, 0.71, streaks);
+          float runoff = smoothstep(0.1, 2.3, height) * smoothstep(0.18, 0.67, vnoise(vec2(wallAxis * 1.2, height * 0.17)));
+          float drySpots = fbm(vec2(wallAxis, height) * 0.8);
+          float pores = vnoise(vec2(wallAxis, height) * 41.0)
+            * (1.0 - smoothstep(0.011, 0.045, length(fwidth(uv))));
+          col = base * (0.92 + 0.23 * drySpots + 0.15 * pores - 0.33 * staining * (0.48 + runoff));
+          col *= mix(vec3(1.0), vec3(0.89, 0.89, 0.84), 0.4 * staining + 0.11 * (1.0 - smoothstep(0.15, 0.77, height)));
         } else if (m == 5) { // metal ribs
           float x = uv.x / 0.3;
           float fw = fwidth(x);
@@ -4301,13 +4312,15 @@ export function buildingMaterial(street = null, canopyShadows = null) {
         float sky = 0.5 + 0.5 * N.y;
         float skyOpen = canopyLight(vWorld);
         float direct = mix(0.14, 1.0, skyOpen);
+        float diffuse = diffuseWeather();
         vec3 light = vec3(0.47, 0.5, 0.56) * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)
           + vec3(1.0, 0.96, 0.88) * 0.62 * max(ndl, 0.0) * direct;
+        light = mix(light, vec3(0.61, 0.65, 0.70) * (0.79 + 0.29 * sky), diffuse);
         if (lit) col *= light;
         else col *= (0.75 + 0.35 * max(ndl, 0.0) * direct) * mix(0.86, 1.0, skyOpen);
         if (spec > 0.0) {
           vec3 H = normalize(uSunDir + V);
-          col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct;
+          col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct * (1.0 - 0.82 * diffuse);
         }
         float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col, uFogColor, f), 1.0);

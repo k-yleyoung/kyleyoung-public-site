@@ -55,7 +55,7 @@ export function makePavementGrain(anisotropy) {
 
 const ACROSS = [-1, -0.5, 0, 0.5, 1];
 
-const SURFACES = { asphalt: 0, concrete: 1, gravel: 2 };
+const SURFACES = { asphalt: 0, concrete: 1, gravel: 2, brick: 5 };
 
 function surfaceOf(road) {
   if (road.vergeProfile === 'county-gravel') return 3;
@@ -143,6 +143,8 @@ export function buildRoads(world, tex) {
     const st = styleOf(road);
     const half = road.width / 2;
     const surf = surfaceOf(road);
+    const concreteEdge = surf === SURFACES.brick && Number.isFinite(road.concreteEdge)
+      ? Math.max(-road.width, Math.min(road.width, road.concreteEdge)) : 0;
     const length = pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - pts[i][0], z - pts[i][1]), 0);
     const clearStart = paintClearance(road.a);
     const clearEnd = paintClearance(road.b);
@@ -171,7 +173,7 @@ export function buildRoads(world, tex) {
         const z = centerZ + nz * half * t;
         pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift, z);
         uv.push(half * t, along, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
-        style.push(st, half, surf);
+        style.push(st, half, surf, concreteEdge);
         joinSurface.push(startSurface, endSurface);
       }
       if (i > 0) {
@@ -193,7 +195,7 @@ export function buildRoads(world, tex) {
     const segs = 14;
     pos.push(cx, roadHeight(cx, cz, id) + lift, cz);
     uv.push(0, 0, 0, 0);
-    style.push(4, width / 2, surf);
+    style.push(4, width / 2, surf, 0);
     joinSurface.push(surf, surf);
     for (let s = 0; s <= segs; s++) {
       const a = (s / segs) * Math.PI * 2;
@@ -201,7 +203,7 @@ export function buildRoads(world, tex) {
       const z = cz + (Math.sin(a) * width) / 2;
       pos.push(x, roadHeight(x, z, id) + lift, z);
       uv.push(0, 0, 0, 0);
-      style.push(4, width / 2, surf);
+      style.push(4, width / 2, surf, 0);
       joinSurface.push(surf, surf);
       if (s > 0) index.push(base, base + s + 1, base + s);
     }
@@ -215,7 +217,7 @@ export function buildRoads(world, tex) {
         for (const dz of [-width / 2, width / 2]) {
           pos.push(x, roadHeight(x, z + dz, NORTH_WASHINGTON) + lift + 0.032, z + dz);
           uv.push(dz, 0, 4, 4);
-          style.push(7, width / 2, 0);
+          style.push(7, width / 2, 0, 0);
           joinSurface.push(0, 0);
         }
         if (i > 0) {
@@ -234,7 +236,7 @@ export function buildRoads(world, tex) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('aRoad', new THREE.Float32BufferAttribute(uv, 4));
-  geo.setAttribute('aStyle', new THREE.Float32BufferAttribute(style, 3));
+  geo.setAttribute('aStyle', new THREE.Float32BufferAttribute(style, 4));
   geo.setAttribute('aJoinSurface', new THREE.Float32BufferAttribute(joinSurface, 2));
   geo.setIndex(index);
   const scenic = tex.scenic?.bounds;
@@ -254,10 +256,10 @@ export function buildRoads(world, tex) {
     },
     vertexShader: /* glsl */ `
       attribute vec4 aRoad;
-      attribute vec3 aStyle;
+      attribute vec4 aStyle;
       attribute vec2 aJoinSurface;
       varying vec4 vRoad;
-      varying vec3 vStyle;
+      varying vec4 vStyle;
       varying vec3 vWorld;
       varying vec2 vJoinSurface;
       void main() { vRoad = aRoad; vStyle = aStyle; vJoinSurface = aJoinSurface; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
@@ -267,7 +269,7 @@ export function buildRoads(world, tex) {
       uniform vec3 uFogColor;
       uniform float uFogDensity;
       varying vec4 vRoad;
-      varying vec3 vStyle;
+      varying vec4 vStyle;
       varying vec3 vWorld;
       varying vec2 vJoinSurface;
       ${NOISE_GLSL}
@@ -313,7 +315,31 @@ export function buildRoads(world, tex) {
         float seam = stripe(center + cross * 0.5 + waviness, 0.0, 0.024);
         return seam * (1.0 - smoothstep(0.63, 0.95, abs(cross))) * smoothstep(-0.07, 0.12, vnoise(world * 0.42) - 0.29);
       }
-      vec3 pavement(float surface, vec3 grit, float weathering, vec3 asphalt) {
+      // Old flush street pavers, with half-bond courses and pixel-filtered mortar.
+      vec3 brickPavement(vec2 uv, vec3 grit, float weathering) {
+        vec2 course = uv / vec2(0.218, 0.104);
+        float row = floor(course.y);
+        course.x += 0.5 * mod(row, 2.0);
+        vec2 grainWidth = max(fwidth(uv) / vec2(0.218, 0.104), vec2(0.003));
+        vec2 cell = floor(course);
+        vec2 edge = min(fract(course), 1.0 - fract(course));
+        vec2 gap = vec2(0.017, 0.034);
+        vec2 joint = 1.0 - smoothstep(gap - grainWidth * 0.58, gap + grainWidth * 0.58, edge);
+        float detail = 1.0 - smoothstep(0.57, 1.28, max(grainWidth.x, grainWidth.y));
+        float kiln = hash21(cell + vec2(42.6, 33.91));
+        float dark = smoothstep(0.34, 0.94, hash21(cell * 0.73 + vec2(12.52, 88.1)));
+        vec3 clay = mix(vec3(0.227, 0.140, 0.109), vec3(0.119, 0.107, 0.096), dark * 0.88);
+        clay += (kiln - 0.45) * vec3(0.092, 0.061, 0.043);
+        clay *= 1.0 + grit.r * 0.32 + grit.g * 0.16 + weathering * 0.16;
+        float ridge = smoothstep(0.026, 0.115, edge.x) * smoothstep(0.052, 0.17, edge.y);
+        clay *= mix(0.87, 1.0, ridge);
+        vec3 detailed = mix(clay, vec3(0.073, 0.067, 0.059), max(joint.x, joint.y));
+        float patchTone = fbm(uv * vec2(1.4, 2.8)) - 0.5;
+        vec3 averaged = vec3(0.156, 0.117, 0.094) * (1.0 + weathering * 0.21 + patchTone * 0.27);
+        return mix(averaged, detailed, detail);
+      }
+      vec3 pavement(float surface, vec3 grit, float weathering, vec3 asphalt, vec3 brick) {
+        if (surface > 4.5) return brick;
         if (surface > 3.5) return asphalt * (1.14 + 0.53 * grit.r + 0.31 * weathering);
         if (surface > 2.5) return vec3(0.43, 0.413, 0.382) * (1.0 + 0.61 * grit.b + 0.26 * weathering);
         if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.66 * grit.b + 0.29 * weathering);
@@ -333,7 +359,20 @@ export function buildRoads(world, tex) {
         vec2 uvWorld = (vWorld.xz - uWorld.xy) / uWorld.zw;
         vec3 roadTone = asphaltColor(uvWorld);
         // Both overlapping ribbons and the junction infill use the same material at the join.
-        vec3 col = mix(pavement(join, grit, weathering, roadTone), pavement(surf, grit, weathering, roadTone), paintFade);
+        vec3 brick = vec3(0.156, 0.117, 0.094);
+        if (surf > 4.5 || join > 4.5) {
+          brick = brickPavement(style == 4.0 ? vWorld.xz : vec2(x, v), grit, weathering);
+        }
+        vec3 joined = pavement(join, grit, weathering, roadTone, brick);
+        vec3 finish = pavement(surf, grit, weathering, roadTone, brick);
+        if (surf > 4.5 && abs(vStyle.w) > 0.05 && style != 4.0) {
+          float threshold = x * sign(vStyle.w) - hw + abs(vStyle.w);
+          float edge = smoothstep(-0.028 - fwidth(x) * 0.24, 0.028 + fwidth(x) * 0.24, threshold);
+          float joints = dash(v + 0.02, 0.016, 3.82) * (1.0 - smoothstep(21.0, 77.0, dist));
+          vec3 concrete = pavement(1.0, grit, weathering, roadTone, brick);
+          finish = mix(finish, concrete * (1.0 - 0.17 * joints), edge);
+        }
+        vec3 col = mix(joined, finish, paintFade);
         float repairTone = (vnoise(vWorld.xz * 0.31 + 5.4) - 0.5) * paintFade;
         float asphalt = 1.0 - smoothstep(0.15, 0.55, mix(join, surf, paintFade));
         col *= 1.0 + asphalt * repairTone * 0.13;
@@ -351,7 +390,7 @@ export function buildRoads(world, tex) {
         }
         // Broad wheel wear picks up grit and fades where the approach meets the junction.
         float wheelPath = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
-        if (surf > 2.5 && style != 4.0) {
+        if (surf > 2.5 && surf < 4.5 && style != 4.0) {
           float waviness = (vnoise(vWorld.xz * 0.94) - 0.5) * 0.22;
           float tire = 1.0 - smoothstep(.22, .70, abs(abs(x + waviness) - .86));
           float edge = smoothstep(hw - .63, hw - .08, abs(x) + waviness);
@@ -360,7 +399,7 @@ export function buildRoads(world, tex) {
           vec3 verge = vec3(.151, .177, .101) * (.91 + weathering * .42 + grit.b * .21);
           col = mix(col * (1.0 - tire * paintFade * (.13 + weathering * .05)), loose, edge * paintFade * .42);
           col = mix(col, verge, grassEdge * paintFade * (surf < 3.5 ? .61 : .45));
-        } else {
+        } else if (surf < 4.5) {
           col *= 1.0 - paintFade * wheelPath * (0.12 + 0.22 * weathering);
         }
         vec3 white = vec3(0.78), yellow = vec3(0.72, 0.56, 0.09);

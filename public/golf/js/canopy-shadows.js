@@ -3,6 +3,8 @@ import { bridgeFrame, bridgeSurface } from './bridge.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 
 export const CANOPY_SHADOW_GLSL = /* glsl */ `
+uniform float uOutdoorCloud;
+float diffuseWeather() { return smoothstep(0.22, 0.98, uOutdoorCloud); }
 #ifdef CANOPY_SHADOWS
 uniform sampler2D tCanopyShadows;
 uniform vec4 uCanopyBounds;
@@ -18,7 +20,12 @@ float canopyLight(vec3 point) {
   float solid = uCanopyHeights.y + uCanopyHeights.z * shadow.b / max(shadow.a, 0.005);
   float leafShade = shadow.g * smoothstep(0.45, 1.75, tree - point.y);
   float structureShade = shadow.a * smoothstep(0.48, 1.25, solid - point.y);
-  return 1.0 - max(leafShade, structureShade);
+  // Resolve small openings in the crown close up and average them in the distance.
+  float close = 1.0 - smoothstep(0.115, 0.45, length(fwidth(projected)));
+  vec2 lightCells = floor(projected * 3.85);
+  float flecks = fract(52.9829189 * fract(dot(lightCells, vec2(0.06711056, 0.00583715))));
+  leafShade = min(pow(leafShade, 0.88) * mix(1.0, mix(1.12, 0.64, smoothstep(0.60, 0.96, flecks)), close), 1.0);
+  return 1.0 - max(leafShade, structureShade) * mix(1.0, 0.18, diffuseWeather());
 }
 #else
 float canopyLight(vec3 point) { return 1.0; }
@@ -101,7 +108,7 @@ function structureFaces(course, terrain) {
 }
 
 /** Static light-space texture. RG stores canopy height and coverage. BA stores roofs, walls and decks. */
-export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize = 4096) {
+export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize = 4096, cloudCover = { value: 0 }) {
   const { bounds, trees } = world;
   if (sun.y < 0.1) return null;
 
@@ -224,6 +231,7 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
       uCanopyBounds: { value: new THREE.Vector4(x0, z0, width * cell, height * cell) },
       uCanopyHeights: { value: new THREE.Vector3(reference, low, heightRange) },
       uLightSlope: { value: new THREE.Vector2(sx, sz) },
+      uOutdoorCloud: cloudCover,
     },
   };
 }

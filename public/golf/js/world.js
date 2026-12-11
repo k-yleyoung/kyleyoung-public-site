@@ -20,6 +20,9 @@ import { withLocustYard } from './locust-yard.js';
 import { withFairviewDrivePhotoFits } from './fairview-drive-photo-fits.js';
 import { filterCulturalCornerTrees, withCulturalCornerSite } from './cultural-corner-site.js';
 import { withGrandDrivePhotoFits } from './grand-drive-photo-fits.js';
+import { withWiseStreetPhotoFits } from './wise-street-photo-fits.js';
+import { withVineGarageGround, withVineStreetPhotoFits } from './vine-street-photo-fits.js';
+import { withBlackwaterSite } from './blackwater-site.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -58,6 +61,8 @@ export class World {
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
     course = withResidentialPhotoFits(applyResidentialStreetSurvey(course));
+    course = withVineStreetPhotoFits(course);
+    course = withWiseStreetPhotoFits(course, surface);
     course = withFairviewDrivePhotoFits(course);
     course = withGrandDrivePhotoFits(course, surface);
     course = withLocustYard(withCherryExchange(course));
@@ -69,8 +74,12 @@ export class World {
       }
     }
     this.heights = heights;
-    this.surface = pavilionGround(course.surface, this.course, surface, pointInPolygon);
-    this.surfaceInner = surfaceInner && course.surfaceInner ? pavilionGround(course.surfaceInner, this.course, surfaceInner, pointInPolygon) : null;
+    const surveyedGround = (grid, land) => {
+      const pavilion = pavilionGround(grid, this.course, land, pointInPolygon);
+      return withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
+    };
+    this.surface = surveyedGround(course.surface, surface);
+    this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
     const vegetation = applyResidentialPhotoTrees(course, civicTreeRecords(course, trees));
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
@@ -489,7 +498,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     try {
       const [area, elevation, land, areaTrees] = areas[index];
       const downtown = merge === mergeSouthArea;
-      const survey = downtown ? withCulturalCornerSite(withWoodrowShed(area)) : area;
+      const survey = downtown ? withBlackwaterSite(withCulturalCornerSite(withWoodrowShed(area))) : area;
       const treesForArea = downtown ? filterCulturalCornerTrees(areaTrees) : areaTrees;
       data = merge(data.course, data.heights, data.surface, data.trees, survey, elevation, land, treesForArea);
     } catch (err) {
