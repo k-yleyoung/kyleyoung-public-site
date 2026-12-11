@@ -10,6 +10,7 @@ import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCherryExchange } from './cherry-exchange.js';
+import { buildSchoolExterior } from './high-school-campus.js';
 
 // ---------- materials (aMat codes) ----------
 
@@ -1270,6 +1271,7 @@ function fittedPorchDepth(spec) {
  * @returns {{triangles, bounds: [minX, minY, minZ, maxX, maxY, maxZ], style, signs, floor, allowance}}
  */
 export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: fitGiven } = {}) {
+  if (b.campusExterior) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   const storefront = storefrontFor(b);
   const fr = makeFrame(b);
@@ -1318,6 +1320,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
+
+  if (b.campusExterior) {
+    const geometry = buildSchoolExterior(W, b, { base, floor, ground, detail, signs, colour: lin, mat: MAT });
+    return result({ floor, ...geometry });
+  }
 
   if (b.frontage === 'telephone exchange') {
     const roofSurvey = b.roofParts?.[0];
@@ -4251,7 +4258,7 @@ export function buildSigns(signs, makeCanvas) {
       ctx.fillStyle = bg;
       ctx.fillRect(0, y, W, rowH);
     }
-    ctx.fillStyle = s.painted ? '#f7edda' : fg;
+    ctx.fillStyle = s.painted ? (s.ink ?? '#f7edda') : fg;
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -4274,7 +4281,15 @@ export function buildSigns(signs, makeCanvas) {
     }
     const tw = Math.max(...labels.map(label => ctx.measureText(label).width));
     if (tw > used * 0.88) { size *= (used * 0.88) / tw; ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`; }
-    labels.forEach((label, line) => ctx.fillText(label, used / 2, y + (line + 1) * rowH / (labels.length + 1) + 2));
+    for (const [line, label] of labels.entries()) {
+      const baseline = y + (line + 1) * rowH / (labels.length + 1) + 2;
+      if (s.halo) {
+        ctx.strokeStyle = s.halo;
+        ctx.lineWidth = 3.3;
+        ctx.strokeText(label, used / 2, baseline);
+      }
+      ctx.fillText(label, used / 2, baseline);
+    }
     ctx.restore();
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);
