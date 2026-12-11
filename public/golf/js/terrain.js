@@ -412,13 +412,21 @@ void main() {
 
 export function normalTexture(world, x0, z0, w, h, cell) {
   const data = new Uint8Array(w * h * 4);
+  // Match the ground mesh. Elevated bridge decks have their own geometry and lighting.
+  const heightAt = (world.terrainHeightAt ?? world.heightAt).bind(world);
+  const eps = cell * 0.6;
+  const span = 2 * eps;
   for (let j = 0; j < h; j++) {
+    const z = z0 + j * cell;
     for (let i = 0; i < w; i++) {
-      const n = world.normalAt(x0 + i * cell, z0 + j * cell, cell * 0.6);
+      const x = x0 + i * cell;
+      const nx = heightAt(x - eps, z) - heightAt(x + eps, z);
+      const nz = heightAt(x, z - eps) - heightAt(x, z + eps);
+      const scale = 0.5 / Math.hypot(nx, span, nz);
       const k = (j * w + i) * 4;
-      data[k] = Math.round((n[0] * 0.5 + 0.5) * 255);
-      data[k + 1] = Math.round((n[1] * 0.5 + 0.5) * 255);
-      data[k + 2] = Math.round((n[2] * 0.5 + 0.5) * 255);
+      data[k] = Math.round((nx * scale + 0.5) * 255);
+      data[k + 1] = Math.round((span * scale + 0.5) * 255);
+      data[k + 2] = Math.round((nz * scale + 0.5) * 255);
       data[k + 3] = 255;
     }
   }

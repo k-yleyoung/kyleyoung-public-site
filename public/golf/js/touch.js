@@ -23,40 +23,89 @@ export class TouchControls {
     this.steerOnly = false;
     this.held = new Set();
     this.pressed = new Set();
+    this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
     this.box = el('div', 'tc');
     this.base = el('div', 'tc-stick');
     this.nub = el('div', 'tc-nub');
     this.base.append(this.nub);
     this.buttons = {};
+    this.resetButton = {};
     const pad = this.pad = el('div', 'tc-pad');
     this.combat = el('div', 'tc-combat');
     const add = (name, label, hold, parent = pad, toggle = false) => {
       const b = el('button', `tc-btn tc-${name}`, label);
       b.type = 'button';
       b.setAttribute('aria-label', label);
-      const down = (e) => {
-        e.preventDefault();
-        try { b.setPointerCapture?.(e.pointerId); } catch { /* not a live pointer */ }
+      if (toggle) b.setAttribute('aria-pressed', 'false');
+      let pointer = null;
+      let key = null;
+      const press = () => {
         if (toggle) {
           // Aim is a toggle on touch: one thumb looks and the other fires.
           const on = !this.held.has(name);
           if (on) this.held.add(name); else this.held.delete(name);
           b.classList.toggle('on', on);
-          this.pressed.add(name);
-          return;
+          b.setAttribute('aria-pressed', String(on));
+        } else {
+          b.classList.add('on');
+          if (hold) this.held.add(name);
         }
-        b.classList.add('on');
-        if (hold) this.held.add(name);
         this.pressed.add(name);
       };
-      const up = (e) => {
-        e.preventDefault();
-        if (toggle) return;
+      const release = () => {
+        if (pointer != null || key != null || toggle) return;
         b.classList.remove('on');
         this.held.delete(name);
       };
-      b.addEventListener('pointerdown', down);
+      b.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || pointer != null) return;
+        e.preventDefault();
+        pointer = e.pointerId;
+        try { b.setPointerCapture?.(pointer); } catch { /* not a live pointer */ }
+        if (key == null) press();
+      });
+      const up = (e) => {
+        if (e.pointerId !== pointer) return;
+        e.preventDefault();
+        pointer = null;
+        release();
+      };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+      if (hold) {
+        b.addEventListener('keydown', (e) => {
+          if (e.key !== ' ' && e.key !== 'Enter') return;
+          e.preventDefault();
+          if (e.repeat || key != null) return;
+          key = e.key;
+          if (pointer == null) press();
+        });
+        const releaseKey = () => { key = null; release(); };
+        b.addEventListener('keyup', (e) => {
+          if (e.key !== key) return;
+          e.preventDefault();
+          releaseKey();
+        });
+        b.addEventListener('blur', releaseKey);
+      }
+      b.addEventListener('click', (e) => {
+        // Pointer activation already happened on contact. Keyboard and assistive clicks have no click count.
+        if (e.detail !== 0) return;
+        if (toggle) press();
+        else {
+          if (hold) this.clickHeld.add(name);
+          this.pressed.add(name);
+        }
+      });
+      this.resetButton[name] = () => {
+        const id = pointer;
+        pointer = key = null;
+        if (id != null && b.hasPointerCapture?.(id)) b.releasePointerCapture(id);
+        b.classList.remove('on');
+        if (toggle) b.setAttribute('aria-pressed', 'false');
+        this.held.delete(name);
+        this.pressed.delete(name);
+        this.clickHeld.delete(name);
+      };
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       this.buttons[name] = b;
       parent.append(b);
@@ -78,7 +127,12 @@ export class TouchControls {
     this.pauseBtn = el('button', 'tc-pause', 'II');
     this.pauseBtn.type = 'button';
     this.pauseBtn.setAttribute('aria-label', 'Pause');
-    this.pauseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pressed.add('pause'); });
+    this.pauseBtn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      this.pressed.add('pause');
+    });
+    this.pauseBtn.addEventListener('click', (e) => { if (e.detail === 0) this.pressed.add('pause'); });
     this.box.append(this.base, pad, this.combat, this.pauseBtn);
     injectStyle();
     root.append(this.box);
@@ -128,6 +182,13 @@ export class TouchControls {
 
   set visible(v) { this.box.hidden = !v; }
 
+  showButton(name, show) {
+    const button = this.buttons[name];
+    if (button.hidden === !show) return;
+    button.hidden = !show;
+    if (!show) this.resetButton[name]();
+  }
+
   /**
    * Show the buttons that make sense now.
    * @param {string} mode player mode
@@ -135,16 +196,7 @@ export class TouchControls {
    * @param {string|null} vehicleKind 'heli' relabels gas / brake as up / down
    */
   setMode(mode, prompt, vehicleKind = null) {
-    const show = (name, on) => {
-      const button = this.buttons[name];
-      if (button.hidden === !on) return;
-      button.hidden = !on;
-      if (!on) {
-        this.held.delete(name);
-        this.pressed.delete(name);
-        button.classList.remove('on');
-      }
-    };
+    const show = (name, on) => this.showButton(name, on);
     const inVehicle = mode === 'vehicle';
     const heli = vehicleKind === 'heli';
     const steerOnly = inVehicle && !heli;
@@ -172,34 +224,30 @@ export class TouchControls {
   /**
    * Combat buttons: fire whenever fighting is possible (it punches with fists), aim, reload and
    * weapon only with a gun. `label` is the fire button's text.
-   * @param {{show: boolean, guns: boolean, label?: string, aiming?: boolean}} c
+   * @param {{show: boolean, guns: boolean, label?: string}} c
    */
-  setCombat({ show, guns, label = 'Fire', aiming = false }) {
-    const b = this.buttons;
-    b.fire.hidden = !show;
-    b.aim.hidden = !show || !guns;
-    b.reload.hidden = !show || !guns;
-    b.weapon.hidden = !guns;
+  setCombat({ show, guns, label = 'Fire' }) {
+    this.showButton('fire', show);
+    this.showButton('aim', show && guns);
+    this.showButton('reload', show && guns);
+    this.showButton('weapon', guns);
     this.combat.hidden = !show && !guns;
-    setLabel(b.fire, label);
-    if (!show && this.held.has('aim')) { this.held.delete('aim'); b.aim.classList.remove('on'); }
-    else if (aiming !== this.held.has('aim')) b.aim.classList.toggle('on', this.held.has('aim'));
+    setLabel(this.buttons.fire, label);
   }
 
   /** This frame's touch state for roam-core intentFrom; clears the presses. */
   take() {
-    const out = { stick: { ...this.stick }, held: new Set(this.held), pressed: this.pressed, look: { dx: 0, dy: 0 } };
+    const out = { stick: { ...this.stick }, held: new Set([...this.held, ...this.clickHeld]), pressed: this.pressed, look: { dx: 0, dy: 0 } };
     this.pressed = new Set();
+    this.clickHeld.clear();
     return out;
   }
 
   /** Let go of everything when play is interrupted. */
   release() {
     this.resetStick();
-    this.held.clear();
-    this.buttons.aim?.classList.remove('on');
+    for (const reset of Object.values(this.resetButton)) reset();
     this.pressed.clear();
-    for (const b of Object.values(this.buttons)) b.classList.remove('on');
   }
 }
 

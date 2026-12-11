@@ -4,7 +4,7 @@
 // three.js views, input devices and the HUD.
 import * as THREE from 'three';
 import { TownLife } from './town-life.js';
-import { SURFACE } from './config.js';
+import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR } from './avatar.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
@@ -307,7 +307,7 @@ export class Roam {
     hud.on('pause', () => this.setPaused(true));
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
-    hud.on('quality', (q) => { const u = new URL(location.href); u.searchParams.set('q', q); location.href = u.href; });
+    hud.on('quality', saveGraphicsQuality);
     hud.on('hit-effects', (value) => this.hitEffects.setLevel(value));
     hud.on('golf', (setup) => this.startGolf(setup?.holes ?? setup, null, setup?.guests, setup?.courseId));
     hud.on('circuit', () => {
@@ -1876,7 +1876,7 @@ export class Roam {
       this.wantLock = false;
       this.input.unlock();
       this.touch?.release();
-      this.hud.showPause({ quality: this.tier, hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
+      this.hud.showPause({ quality: graphicsQuality(this.tier), hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
@@ -2013,6 +2013,9 @@ export class Roam {
     const off = core.orbitOffset(c.yaw, orbitPitch, want);
     const d = core.cameraDistance(focus, off, solid);
     c.dist = c.fresh || d < c.dist ? d : c.dist + (d - c.dist) * (1 - Math.exp(-5 * dt));
+    // When a wall pushes the camera against the avatar, keep the sightline clear.
+    c.hideAvatar = (kind === 'foot' || kind === 'interior') && p.mode !== 'down'
+      && c.dist < (c.hideAvatar ? 1.35 : 1.1);
     c.fresh = false;
     const k = c.dist / want;
     this.camera.position.set(focus[0] + off[0] * k, focus[1] + off[1] * k, focus[2] + off[2] * k);
@@ -2046,7 +2049,7 @@ export class Roam {
     const p = this.player;
     this.updateCamera(dt);
     const [fx, fz] = p.mode === 'golf' ? [this.camera.position.x, this.camera.position.z] : this.focusXZ();
-    this.view.update(fx, fz, dt);
+    if (p.mode !== 'interior' || !this.inside) this.view.update(fx, fz, dt);
     const jobVisible = p.mode !== 'golf' && p.mode !== 'interior';
     const circuit = jobVisible && p.mode !== 'down' ? this.circuitObjective() : null;
     const job = circuit ?? this.town?.objective() ?? this.firstTeeObjective();
@@ -2068,7 +2071,7 @@ export class Roam {
     this.game.sound?.drive?.(audible ? v : null, this.driveLoad, surface === SURFACE.ROAD || surface === SURFACE.PATH);
     const motion = this.seatMotion && this.seatMotion.until > this.time ? this.seatMotion : null;
     const progress = motion ? clamp(1 - (motion.until - this.time) / SEAT_BLEND, 0, 1) : 1;
-    if (p.mode === 'foot' || p.mode === 'swim' || p.mode === 'down') {
+    if (!this.cam.hideAvatar && (p.mode === 'foot' || p.mode === 'swim' || p.mode === 'down')) {
       const drawn = p.mode === 'foot' && !this.loadout.holstered && this.loadout.weapon !== 'fist' ? this.loadout.weapon : null;
       const steppingOut = p.mode === 'foot' && motion?.vehicle === null;
       people.add({ x: steppingOut ? lerp(motion.at[0], a.x, progress) : a.x,
@@ -2136,8 +2139,10 @@ export class Roam {
     if (p.mode === 'interior' && this.inside) {
       const ip = this.interiorPeople;
       ip.begin();
-      ip.add({ x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y, z: a.z, heading: a.heading,
-        anim: a.anim, t: this.time, look, speed: Math.hypot(a.vx, a.vz) });
+      if (!this.cam.hideAvatar) {
+        ip.add({ x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y, z: a.z, heading: a.heading,
+          anim: a.anim, t: this.time, look, speed: Math.hypot(a.vx, a.vz) });
+      }
       const contact = this.town?.tapeView.contact(this.inside);
       if (contact) ip.add(contact);
       ip.end();

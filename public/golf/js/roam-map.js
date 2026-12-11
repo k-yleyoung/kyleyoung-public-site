@@ -307,7 +307,7 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   function trace(points, access = false) {
     if (!points || points.length < 2) return;
     g.save();
-    if (access) g.setLineDash([1.5, 3]);
+    if (access) g.setLineDash([2.5, 3.5]);
     g.beginPath();
     points.forEach(([px, pz], i) => {
       const [a, b] = mapPoint(px - x, pz - z, yaw, k, R);
@@ -319,7 +319,7 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
     g.strokeStyle = '#292820';
     g.stroke();
     g.lineWidth = access ? 1.7 : 2.8;
-    g.strokeStyle = routeColour;
+    g.strokeStyle = access && navigation?.access ? '#fff1c7' : routeColour;
     g.stroke();
     g.restore();
   }
@@ -327,8 +327,9 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   if (navigation?.street?.length) {
     trace(navigation.street);
     trace([route[0], navigation.street[0]], true);
-    trace([navigation.street.at(-1), route.at(-1)], true);
-  } else trace(route);
+    trace(navigation.access ?? [navigation.street.at(-1), route.at(-1)], true);
+  } else if (navigation?.access) trace(navigation.access, true);
+  else trace(route);
 
   const { north: [nx, ny], occupied, result } = layoutMapMarks(marks, x, z, yaw, R, k);
   g.textAlign = 'center';

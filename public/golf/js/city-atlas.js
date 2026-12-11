@@ -3,6 +3,7 @@ import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
 import { formatCircuitTime } from './circuit.js';
 import { CATEGORIES, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
 
 const LEGACY_NORTHERN_PLACE_IDS = new Map([
   ['Resthaven Memorial Gardens', 'resthavenMemorialGardens'],
@@ -67,7 +68,7 @@ export class CityAtlas {
       if (greenHills) this.places.push({
         ...greenHills,
         // Guide arrivals to the parking-side approach visible in the atlas orthophoto.
-        pos: round ? [565, -991.5] : greenHills.pos,
+        pos: round ? GREEN_HILLS_PARKING : greenHills.pos,
         id: 'greenHills',
         type: 'golf course',
         note: round ? 'Follow the path around the south side of the clubhouse to start a scored round.'
@@ -79,9 +80,11 @@ export class CityAtlas {
         pos: round.clubhouse.access, note: 'Start a round or practice at the pro shop. Golf carts are parked outside.',
         category: 'play', icon: 'pin' });
       if (round?.drivingRange) this.places.push({ id: 'greenHillsRange', name: round.drivingRange.name, type: 'driving range',
-        pos: round.drivingRange.access, note: 'Practice on the grass tee or wet-weather mat.', category: 'play', icon: 'flag' });
+        pos: round.drivingRange.access, accessPath: greenHillsPracticePath(round.drivingRange.access, true),
+        note: 'Practice on the grass tee or wet-weather mat.', category: 'play', icon: 'flag' });
       if (round?.puttingGreen) this.places.push({ id: 'greenHillsPuttingGreen', name: round.puttingGreen.name, type: 'putting green',
-        pos: round.puttingGreen.access, note: 'Practice short and long putts beside the clubhouse.', category: 'play', icon: 'flag' });
+        pos: round.puttingGreen.access, accessPath: greenHillsPracticePath(round.puttingGreen.access),
+        note: 'Practice short and long putts beside the clubhouse.', category: 'play', icon: 'flag' });
       if (danner) this.places.push({ ...danner, pos: danner.access ?? danner.pos, id: 'dannerPark', name: 'Danner Park', type: 'park',
         note: 'Ballfields, courts, and the walking trail off Litton Road.', category: 'park', icon: 'tree' });
     }
@@ -117,9 +120,11 @@ export class CityAtlas {
   place(id) {
     if (Array.isArray(id)) {
       const [x, z] = id;
-      const { minX, maxX, minZ, maxZ } = this.town.r.course.bounds;
+      const { course, world } = this.town.r;
+      const { minX, maxX, minZ, maxZ } = course.bounds;
       if (id.length !== 2 || !Number.isFinite(x) || !Number.isFinite(z) ||
-          x < minX || x > maxX || z < minZ || z > maxZ) return undefined;
+          x < minX || x > maxX || z < minZ || z > maxZ ||
+          world?.inBounds?.(x, z) === false) return undefined;
       return { id, name: 'Waypoint', category: 'all', icon: 'pin', pos: id };
     }
     return this.places.find((p) => p.id === id);
@@ -130,9 +135,21 @@ export class CityAtlas {
   }
   routeFor(player, pos) {
     const { x, z, mode } = player;
-    if (mode === 'vehicle') return this.directions(x, z, pos, true);
-    this.walkingNavigation ??= new CityNavigation(this.town.r.course.roads, { walking: true });
-    return this.walkingNavigation.directions(x, z, pos);
+    const driving = mode === 'vehicle';
+    const path = this.places.find((place) =>
+      place.accessPath && place.pos[0] === pos[0] && place.pos[1] === pos[1])?.accessPath;
+    if (!driving && path) {
+      const onFoot = nearbyWalkingAccess(this.town.r.world, [x, z], path);
+      if (onFoot) return onFoot;
+    }
+    let streets;
+    if (driving) {
+      streets = this.directions(x, z, path?.[0] ?? pos, true);
+    } else {
+      this.walkingNavigation ??= new CityNavigation(this.town.r.course.roads, { walking: true });
+      streets = this.walkingNavigation.directions(x, z, path?.[0] ?? pos);
+    }
+    return path ? joinWalkingAccess(streets, path) : streets;
   }
   visiblePlaces() {
     const query = this.search.value.trim().toLowerCase();
@@ -232,6 +249,7 @@ export class CityAtlas {
       }));
     }
     this.credit = h('span',{class:'at-photo-credit',hidden:this.layer!=='aerial',text:town.r.course.imagery??'Aerial photography'});
+    this.notice = h('p', { class: 'at-notice', role: 'status', 'aria-atomic': 'true' });
     const close = control('close', 'Close city map', () => town.close());
     close.className = 'at-close';
     this.pinButton = control('pin', 'Choose waypoint at map center', () => this.selectPoint(this.width / 2, this.height / 2));
@@ -252,6 +270,7 @@ export class CityAtlas {
         h('div', { class: 'at-top-actions' }, layerRow, this.browseButton, close)
       ),
       this.credit,
+      this.notice,
       h(
         'div',
         { class: 'at-map-tools' },
@@ -329,6 +348,7 @@ export class CityAtlas {
   }
   select(place, frame) {
     this.selected = place;
+    this.notice.textContent = '';
     this.canvas.classList.remove('at-aim');
     this.browse(false);
     for (const b of this.list.querySelectorAll('[data-place]'))
@@ -339,8 +359,12 @@ export class CityAtlas {
   }
   selectPoint(x, y) {
     const place = this.place(this.worldAt(x, y));
-    if (place) this.select(place, false);
-    return !!place;
+    if (!place) {
+      this.notice.textContent = 'Choose a point inside the playable city.';
+      return false;
+    }
+    this.select(place, false);
+    return true;
   }
   detailView() {
     const t = this.town,
@@ -358,7 +382,8 @@ export class CityAtlas {
     this.routeColour = preview ? circuit.plan.colour : (!sel || missionHere) ? active?.colour : null;
     const isMarked = !!sel && sel.id === t.waypoint;
     const point = Array.isArray(sel?.id);
-    const routeLabel = p.mode === 'vehicle' ? 'Driving route' : 'Walking route';
+    const routeLabel = p.mode !== 'vehicle' ? 'Walking route'
+      : sel?.accessPath ? 'Drive and walk' : 'Driving route';
     const markerLabel = sel
       ? isMarked
         ? 'Marked destination'
@@ -392,9 +417,13 @@ export class CityAtlas {
       readout ? text('span', 'at-distance', readout) : null
     );
     const parts = [heading, text('h2', '', sel?.name ?? active?.title ?? 'First Tee Favor')];
+    const accessNote = sel?.accessPath && this.path
+      ? p.mode === 'vehicle' ? 'Park by the Green Hills clubhouse, then follow the dashed path on foot.'
+        : 'Follow the dashed cart path to the practice area.'
+      : '';
     const description = point
       ? (job ? 'Your current objective has priority.' : this.path ? '' : 'Street route unavailable for this point.')
-      : ((missionHere ? active?.text : sel?.note) ?? active?.text);
+      : ((missionHere ? active?.text : accessNote || sel?.note) ?? active?.text);
     if (description) parts.push(text('p', 'at-description', description));
     const focused = this.detail.contains(document.activeElement);
     let route;

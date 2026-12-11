@@ -99,7 +99,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #loading-bar::-webkit-progress-bar { background: #70817c; }
 #loading-bar::-webkit-progress-value { background: #ffc575; }
 #loading-bar::-moz-progress-bar { background: #ffc575; }
-#loading[data-phase="connection"] :is(#loading-bar, #loading-percent) { display: none; }
+#loading:not([data-phase="map"]) :is(#loading-bar, #loading-percent) { display: none; }
 #loading-retry { min-height: 44px; margin-top: 10px; padding: 8px 16px; border: 0; border-radius: 3px; background: #ffd398; color: #202724; font-weight: 700; }
 .cta-links { margin: 0; color: #e2e4d7; font-size: 12px; line-height: 1.6; }
 .cta-links span { margin-inline: .25em; }
@@ -312,7 +312,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .menu-actions .btn { white-space: normal; }
 .menu-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .menu-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0 14px; }
-.menu-settings label { display: grid; gap: 5px; font: 600 12px/1.35 var(--sans); color: var(--muted); }
+.menu-settings label { display: grid; align-content: start; gap: 5px; font: 600 12px/1.35 var(--sans); color: var(--muted); }
+.menu-settings small { font: 500 12px/1.4 var(--sans); }
 .field { color-scheme: dark; background: #20312b; border: 1px solid #63766a; }
 select.field { appearance: none; min-height: 44px; padding-right: 32px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 17px center, right 12px center; background-size: 5px 5px; background-repeat: no-repeat; }
 .menu-settings .field { min-height: 44px; width: 100%; font-size: 14px; color: var(--text); }
@@ -563,6 +564,8 @@ body:has(.rh-overlay:not([hidden]), #hud[data-mode]:not([data-mode="none"])) .nh
 .at-top-actions .at-layers button { min-width:0; height:36px; padding:5px 11px; border:0; border-radius:0; font:650 12px var(--sans); }
 .at-top-actions .at-layers button[aria-pressed=true] { background:#e2dfc8; color:#23382f; }
 .at-photo-credit { position:absolute; left:15px; bottom:46px; color:#fff5d9; background:#253b32df; padding:3px 6px; border-radius:3px; font:550 10px var(--mono); pointer-events:none; }
+.at-notice { position:absolute; left:15px; bottom:69px; max-width:calc(100% - 88px); color:#fff5d9; font:620 13px/1.4 var(--sans); pointer-events:none; }
+.at-notice:not(:empty) { padding:7px 10px; background:#1c312a; border:1px solid #7b8979; border-radius:4px; }
 @media(max-width:420px) { .at-map-heading { padding:0 6px; gap:4px; font-size:8px; } .at-top-actions { gap:4px; } .at-top-actions .at-layers button { padding:5px 8px; } }
 @media(max-width:700px) {
  .city-atlas { grid-template-columns: 1fr; grid-template-rows: minmax(0,1fr) auto; }

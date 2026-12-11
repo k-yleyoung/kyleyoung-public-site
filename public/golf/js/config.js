@@ -19,10 +19,34 @@ export const QUALITY = Object.freeze({
 
 /** Choose a starting quality tier from what the device reports. */
 export function pickQuality(nav = globalThis.navigator, win = globalThis) {
-  const touch = (nav?.maxTouchPoints ?? 0) > 0;
+  const touch = (nav?.maxTouchPoints ?? 0) > 0 && !win.matchMedia?.('(pointer: fine)').matches;
   const cores = nav?.hardwareConcurrency ?? 4;
   const small = Math.min(win?.innerWidth ?? 1280, win?.innerHeight ?? 800) < 560;
   if (touch && (small || cores <= 4)) return 'low';
   if (touch || cores <= 4) return 'medium';
   return 'high';
+}
+
+const GRAPHICS_KEY = 'golf.quality';
+
+/** Read the preset for the next launch, with explicit URL overrides taking precedence. */
+export function graphicsQuality(fallback = pickQuality()) {
+  const requested = new URLSearchParams(globalThis.location?.search).get('q');
+  if (Object.hasOwn(QUALITY, requested)) return requested;
+  try {
+    const saved = localStorage.getItem(GRAPHICS_KEY);
+    if (Object.hasOwn(QUALITY, saved)) return saved;
+  } catch { /* storage can be unavailable in private browsing */ }
+  return fallback;
+}
+
+export function saveGraphicsQuality(tier) {
+  if (!Object.hasOwn(QUALITY, tier)) return;
+  let saved = false;
+  try { localStorage.setItem(GRAPHICS_KEY, tier); saved = true; } catch { /* use the URL for this visit */ }
+  const url = new URL(location.href);
+  if (!saved || url.searchParams.has('q')) {
+    url.searchParams.set('q', tier);
+    history.replaceState(history.state, '', url);
+  }
 }
