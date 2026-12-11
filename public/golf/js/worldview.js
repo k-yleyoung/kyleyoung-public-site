@@ -36,13 +36,13 @@ const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a t
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
 
 async function loadAtlasTexture(dataUrl, world, file, options) {
-  const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas, outerSouthAtlas } = world.course;
-  const [core, west, east, south, north, outerWest, outerSouth] = await Promise.all(
+  const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas, outerSouthAtlas, outerEastAtlas } = world.course;
+  const [core, west, east, south, north, outerWest, outerSouth, outerEast] = await Promise.all(
     [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file],
-      outerWestAtlas?.files[file], outerSouthAtlas?.files[file]]
+      outerWestAtlas?.files[file], outerSouthAtlas?.files[file], outerEastAtlas?.files[file]]
       .map(path => path ? loadTexture(dataUrl, path, options) : null),
   );
-  if (!west && !east && !south && !north && !outerWest && !outerSouth) return core; // The fine golf masks are independent of this atlas.
+  if (!west && !east && !south && !north && !outerWest && !outerSouth && !outerEast) return core; // The fine golf masks are independent of this atlas.
   const base = world.course.westBounds ?? world.bounds;
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const { width, height } = core.image;
@@ -51,16 +51,19 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   const westWidth = westernAtlas ? Math.round(widthScale * (base.minX - formerWest)) : 0;
   const outerWidth = Math.round(widthScale * (formerWest - minX));
   const westOffset = outerWidth + westWidth;
-  const eastWidth = east ? Math.round(width * (maxX - base.maxX) / (base.maxX - base.minX)) : 0;
+  const formerEast = outerEastAtlas?.seam ?? maxX;
+  const eastWidth = east ? Math.round(widthScale * (formerEast - base.maxX)) : 0;
+  const priorWidth = westOffset + width + eastWidth;
+  const outerEastWidth = Math.round(widthScale * (maxX - formerEast));
   const depth = base.maxZ - base.minZ;
   const formerSouth = outerSouthAtlas?.seam ?? maxZ;
   const downtownHeight = south ? Math.round(height * (formerSouth - base.maxZ) / depth) : 0;
   const southHeight = outerSouth ? Math.round(height * (maxZ - base.maxZ) / depth) : downtownHeight;
   const northHeight = northernAtlas ? Math.round(height * (base.minZ - minZ) / depth) : 0;
-  const canvas = makeCanvas(westOffset + width + eastWidth, northHeight + height + southHeight);
+  const canvas = makeCanvas(priorWidth + outerEastWidth, northHeight + height + southHeight);
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
   ctx.drawImage(core.image, westOffset, northHeight);
-  if (north) ctx.drawImage(north.image, outerWidth, 0, canvas.width - outerWidth, northHeight);
+  if (north) ctx.drawImage(north.image, outerWidth, 0, priorWidth - outerWidth, northHeight);
   if (outerWest) {
     const first = northHeight + Math.round(height * (outerWestAtlas.minZ - base.minZ) / depth);
     const last = northHeight + Math.round(height * (outerWestAtlas.maxZ - base.minZ) / depth);
@@ -80,7 +83,12 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   if (east) ctx.drawImage(east.image, westOffset + width, northHeight, eastWidth, height);
   if (south) ctx.drawImage(south.image, westOffset, northHeight + height, width + eastWidth, downtownHeight);
   if (outerSouth) ctx.drawImage(outerSouth.image, outerWidth, northHeight + height + downtownHeight,
-    canvas.width - outerWidth, southHeight - downtownHeight);
+    priorWidth - outerWidth, southHeight - downtownHeight);
+  if (outerEast) {
+    const first = northHeight + Math.round(height * (outerEastAtlas.minZ - base.minZ) / depth);
+    const last = northHeight + Math.round(height * (outerEastAtlas.maxZ - base.minZ) / depth);
+    ctx.drawImage(outerEast.image, priorWidth, first, outerEastWidth, last - first);
+  }
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();
@@ -89,12 +97,13 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   north?.dispose();
   outerWest?.dispose();
   outerSouth?.dispose();
+  outerEast?.dispose();
   return core;
 }
 
 async function loadScenicAtlas(dataUrl, course) {
   const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery,
-    course.outerSouthScenery, course.outerWestScenery].filter(Boolean);
+    course.outerSouthScenery, course.outerWestScenery, course.outerEastScenery].filter(Boolean);
   if (!regions.length) return null;
   const parts = await Promise.all(regions.map(async bounds => {
     const [heightAt, photo] = await Promise.all([
@@ -255,7 +264,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const midZ = (minZ + maxZ) / 2;
   const scenicGround = (x, z) => {
     const pad = Math.max(minX - x, x - maxX, (minZ - z) * width / depth, (z - maxZ) * width / depth);
-    if (pad <= 0 || !sampleScenic) return ground(x, z);
+    if (pad <= 0) {
+      const east = grid.outerEast;
+      if (east && x > east.seam && (z < east.minZ || z >= east.maxZ)) return terrain.sideSceneryHeight(x, z);
+      return ground(x, z);
+    }
+    if (!sampleScenic) return ground(x, z);
     // Match the terrain apron's transition from the playable DEM to the scenic DEM.
     const edgeX = midX + (x - midX) / (1 + 2 * pad / width);
     const edgeZ = midZ + (z - midZ) / (1 + 2 * pad / depth);
@@ -271,12 +285,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   kitGroup.name = 'street';
 
   // ---------- buckets ----------
-  const tileKey = (x, z) => {
+  const tileKey = (x, z, scenic = false) => {
     const c = Math.floor((x - grid.x0) / grid.size);
     const r = Math.floor((z - grid.z0) / grid.size);
     const oldWest = -(grid.west?.columns ?? 0);
-    const west = grid.outerWest;
+    const { outerWest: west, outerEast: east } = grid;
     if (c < oldWest && (!west || c < oldWest - west.columns || z < west.minZ || z >= west.maxZ)) return null;
+    if (!scenic && east && x > east.seam && (z < east.minZ || z >= east.maxZ)) return null;
     if (r < -(grid.north?.rows ?? 0) || c >= grid.cols || r >= grid.rows) return null;
     return `${c},${r}`;
   };
@@ -293,7 +308,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const scenicOnly = scenicBuildings.has(b);
     const tileX = scenicOnly ? THREE.MathUtils.clamp(cx, minX, maxX - 0.01) : cx;
     const tileZ = scenicOnly ? THREE.MathUtils.clamp(cz, minZ, maxZ - 0.01) : cz;
-    const tk = tileKey(tileX, tileZ);
+    const tk = tileKey(tileX, tileZ, scenicOnly);
     if (!tk || byId.has(b.id)) continue;
     const [col, row] = tk.split(',').map(Number);
     const tx0 = grid.x0 + col * grid.size;
@@ -319,7 +334,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // Every tile gets a record for its street furniture, buildings or not.
   for (const t of terrain.tiles) {
     const tk = `${t.col},${t.row}`;
-    if (!btiles.has(tk)) btiles.set(tk, { key: tk, x0: t.x0, z0: t.z0, x1: t.x0 + grid.size, z1: t.z0 + grid.size, ids: [], far: null, material: null, hide: 0, kit: null, kitSigns: null, farDirty: false });
+    if (!btiles.has(tk)) {
+      const x0 = grid.x0 + t.col * grid.size;
+      const z0 = grid.z0 + t.row * grid.size;
+      btiles.set(tk, { key: tk, x0, z0, x1: x0 + grid.size, z1: z0 + grid.size, ids: [], far: null,
+        material: null, hide: 0, kit: null, kitSigns: null, farDirty: false });
+    }
   }
   const streetItems = planStreets(world, tileKey);
 

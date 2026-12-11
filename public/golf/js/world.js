@@ -11,6 +11,7 @@ import { mergeWestArea } from './west-area.js';
 import { mergeNorthArea } from './north-area.js';
 import { mergeOuterWestArea } from './outer-west-area.js';
 import { mergeOuterSouthArea } from './outer-south-area.js';
+import { mergeOuterEastArea } from './outer-east-area.js';
 import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
@@ -224,8 +225,10 @@ export class World {
   inBounds(x, z) {
     const b = this.bounds;
     const tiles = this.course.tiles;
-    const extension = tiles?.outerWest;
-    if (extension && x < extension.seam && (z < extension.minZ || z >= extension.maxZ)) return false;
+    const west = tiles?.outerWest;
+    const east = tiles?.outerEast;
+    if (west && x < west.seam && (z < west.minZ || z >= west.maxZ)) return false;
+    if (east && x > east.seam && (z < east.minZ || z >= east.maxZ)) return false;
     if (tiles?.west && x < tiles.x0 && z > tiles.west.maxZ) return false;
     return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
   }
@@ -417,8 +420,9 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {string} [northManifest] optional north strip spanning the east and west expansions
  * @param {string} [outerWestManifest] optional Belair and Fairlane expansion beyond the west strip
  * @param {string} [outerSouthManifest] optional US 65 expansion beyond downtown
+ * @param {string} [outerEastManifest] optional State Route V and LIV 247 expansion
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest, outerSouthManifest) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest, outerSouthManifest, outerEastManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   const areaFiles = ['elevation', 'surface', 'trees'];
@@ -429,6 +433,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     [eastManifest && westManifest && northManifest, mergeNorthArea],
     [eastManifest && southManifest && westManifest && northManifest && outerSouthManifest, mergeOuterSouthArea],
     [westManifest && outerWestManifest, mergeOuterWestArea],
+    [eastManifest && outerEastManifest, mergeOuterEastArea],
   ].filter(([manifest]) => manifest);
   let done = 0;
   let total = files.length + expansions.length * (1 + areaFiles.length);
@@ -474,6 +479,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
   for (const [index, [manifest, merge]] of expansions.entries()) {
     if (!areas[index]) continue;
     if (merge === mergeNorthArea && !(data.course.eastAtlas && data.course.westernAtlas)) continue;
+    if (merge === mergeOuterEastArea && !data.course.eastAtlas) continue;
     try {
       const [area, ...rasters] = areas[index];
       const survey = merge === mergeSouthArea ? withWoodrowShed(area) : area;

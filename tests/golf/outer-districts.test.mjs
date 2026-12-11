@@ -6,6 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { NORTH_CHILLICOTHE } from '../../public/golf/js/north-area.js';
+import { OUTER_EAST } from '../../public/golf/js/outer-east-area.js';
 import { OUTER_SOUTH } from '../../public/golf/js/outer-south-area.js';
 import { OUTER_WEST } from '../../public/golf/js/outer-west-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
@@ -180,4 +181,66 @@ test('the photographed south US 65 segment connects while retaining the downtown
   assert.equal(outerPhotos.length, 24);
   await Promise.all(outerPhotos.map(tile => fromMap('/d/' + photoTilePath(tile))));
   assert.ok(extended.course.features.southUs65SpeedSigns.some(post => post.mph === 45 && Math.abs(post.z - site[1]) < 4));
+});
+
+test('the eastern survey connects the photographed streets and preserves earlier atlas tiles', async () => {
+  const atlasArgs = [GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST, OUTER_SOUTH];
+  const [previous, full] = await Promise.all([
+    loadWorld('/d/', null, fromMap, ...atlasArgs),
+    loadWorld('/d/', null, fromMap, ...atlasArgs, OUTER_EAST),
+  ]);
+  assert.deepEqual(full.bounds, { ...previous.bounds, maxX: 3392 });
+  const band = full.course.tiles.outerEast;
+  assert.deepEqual([band.seam, band.minZ, band.maxZ], [1440, 404, 3732]);
+  const tiles = [...photoTiles(full.course)];
+  const newPhotos = tiles.filter(tile => tile.path === band.path);
+  assert.equal(newPhotos.length, 104);
+  assert.equal(new Set(newPhotos.map(photoTilePath)).size, 104);
+  await Promise.all(newPhotos.map(tile => fromMap('/d/' + photoTilePath(tile))));
+  assert.deepEqual(tiles.filter(tile => tile.path !== band.path), [...photoTiles(previous.course)]);
+  const cut = newPhotos.find(tile => tile.col === 9 && tile.row === 11);
+  assert.deepEqual([cut.photoX, cut.x0, cut.x1], [1344, 1440, 1600]);
+  const backdrop = [...photoTiles(full.course, undefined, true)].filter(tile => tile.scenic && tile.x0 >= band.seam);
+  assert.ok(backdrop.some(tile => tile.z1 === band.minZ));
+  assert.ok(backdrop.some(tile => tile.z0 === band.maxZ));
+  for (const tile of backdrop) {
+    const point = [(tile.x0 + tile.x1) / 2, (tile.z0 + tile.z1) / 2];
+    assert.equal(full.inBounds(...point), false);
+    assert.equal(full.surfaceAt(...point), SURFACE.OB);
+  }
+  await Promise.all([full.course.outerEastScenery.photo, full.course.outerEastScenery.height.file,
+    ...Object.values(full.course.outerEastAtlas.files)].map(file => fromMap('/d/' + file)));
+
+  assert.ok(full.course.railway.some(line => line.pts.some(([x, z]) => x > band.seam && z > 2900)));
+  assert.ok(full.course.mownLawns.some(({ bounds }) => bounds[0] > band.seam));
+  assert.equal(full.course.features.corporateDriveFixtures.filter(fixture => fixture.kind === 'silo').length, 9);
+  assert.ok(full.course.roads.filter(road => road.id === 18570243).every(road => road.width === 5.1));
+  assert.equal(full.surfaceAt(1731.5, 1428.5), SURFACE.ROAD);
+  assert.equal(full.surfaceAt(1735.5, 1428.5), SURFACE.ROUGH);
+  const nav = new CityNavigation(full.course.roads);
+  const spawn = full.course.spawn.pos;
+  for (const [site, elevation, seamZ] of [
+    [[1530.47, 1534.67], 231.08, 1330],
+    [[1730.23, 1429.94], 224.19, 1330],
+    [[2756.47, 1300.52], 232.62, 1330],
+    [[2986.21, 3017.77], 228.16, 2958.3],
+    [[1866.16, 3191.99], 222.48, 2958.3],
+    [[1611.17, 3237.22], 222.75, 3242.5],
+    [[2624.22, 3414.12], 221.11, 2958.3],
+    [[1496.64, 630.11], 237.91, 724.2],
+  ]) {
+    assert.ok(full.inBounds(...site));
+    assert.equal(full.surfaceAt(...site), SURFACE.ROAD);
+    assert.ok(Math.abs(full.terrainHeightAt(...site) - elevation) < 0.15);
+    for (const [start, end] of [[spawn, site], [site, spawn]]) {
+      assert.ok(nav.between(start, end)?.street.some(([x, z]) => x === band.seam && z === seamZ));
+    }
+  }
+  for (const [x, z] of [[1440, 404], [1440, 916], [1440, 1300], [1440, 3018], [1440, 3732], [0, 1800], [-2420, 1597]]) {
+    assert.ok(Math.abs(full.terrainHeightAt(x, z) - previous.terrainHeightAt(x, z)) < 1e-6, `${x},${z}`);
+    if (x < band.seam) assert.equal(full.surfaceAt(x, z), previous.surfaceAt(x, z));
+  }
+  for (const road of full.course.roads.slice(previous.course.roads.length)) {
+    assert.ok(road.pts.every(([x, z]) => x >= band.seam && x <= band.maxX && z >= band.minZ && z <= band.maxZ));
+  }
 });

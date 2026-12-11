@@ -13,6 +13,7 @@ export function* photoTiles(course, grid = tileGrid(course), withScenery = false
   const seam = grid.east?.seam ?? Infinity;
   const firstWest = -(grid.west?.columns ?? 0);
   const outerWest = grid.outerWest;
+  const outerEast = grid.outerEast;
   const outerSouth = grid.outerSouth;
   for (let row = -(grid.north?.rows ?? 0); row < grid.rows; row++) {
     const z0 = grid.z0 + row * size;
@@ -21,9 +22,20 @@ export function* photoTiles(course, grid = tileGrid(course), withScenery = false
     if (rawEnd <= z0) continue;
     for (let col = firstWest - (outerWest?.columns ?? 0); col < grid.cols; col++) {
       const photoX = grid.x0 + col * size;
-      const x1 = Math.min(photoX + size, b.maxX);
-      if (x1 <= photoX) continue;
+      const rawX1 = Math.min(photoX + size, b.maxX);
+      const x1 = Math.min(rawX1, outerEast?.seam ?? rawX1);
       const tile = { col, row, z0, z1, photoX, size };
+      if (outerEast && rawX1 > outerEast.seam) {
+        const eastTile = { ...tile, x0: Math.max(photoX, outerEast.seam), x1: rawX1, z1: rawEnd, photoZ: z0 };
+        const first = Math.max(z0, outerEast.minZ);
+        const last = Math.min(rawEnd, outerEast.maxZ);
+        if (last > first) yield { ...eastTile, z0: first, z1: last, path: outerEast.path };
+        if (withScenery && course.outerEastScenery) {
+          if (z0 < outerEast.minZ) yield { ...eastTile, z1: Math.min(rawEnd, outerEast.minZ), path: null, scenic: true };
+          if (rawEnd > outerEast.maxZ) yield { ...eastTile, z0: Math.max(z0, outerEast.maxZ), path: null, scenic: true };
+        }
+      }
+      if (x1 <= photoX) continue;
       if (col < firstWest) {
         const first = Math.max(z0, outerWest.minZ);
         const last = Math.min(rawEnd, outerWest.maxZ);

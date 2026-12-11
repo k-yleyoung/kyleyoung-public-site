@@ -226,7 +226,7 @@ function walkSections(points, width) {
 export function applyResidentialStreetSurvey(course) {
   const roads = (course.roads ?? []).slice();
   const frontage = (course.frontagePavement ?? []).slice();
-  const mownLawns = [];
+  const mownLawns = [...(course.mownLawns ?? [])];
   const surveyedCurbReturns = [];
   const surveyedStreetProps = [];
   const surveyedPavement = [];

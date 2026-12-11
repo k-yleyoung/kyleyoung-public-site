@@ -63,7 +63,8 @@ export class CityAerial {
       const [x, y] = at([tile.x0, tile.z0]);
       // Boundary tiles keep their original photo origin. Crop out the portion on
       // the wrong side of a survey seam instead of compressing the whole image.
-      g.drawImage(image, (tile.x0 - tile.photoX) * px, 0, w * px, h * py, x, y, w * atlas.scale, h * atlas.scale);
+      g.drawImage(image, (tile.x0 - tile.photoX) * px, (tile.z0 - (tile.photoZ ?? tile.z0)) * py,
+        w * px, h * py, x, y, w * atlas.scale, h * atlas.scale);
     }
   }
 

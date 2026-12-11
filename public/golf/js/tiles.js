@@ -88,22 +88,24 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const group = new THREE.Group();
   group.name = 'ground';
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
-  const west = grid.outerWest;
+  const { outerWest: west, outerEast: east } = grid;
   const sceneryHeight = tex.scenic?.heightAt;
-  const backdrop = west && sceneryHeight ? {
+  const sideScenery = {
     heightAt(x, z) {
-      const edgeZ = THREE.MathUtils.clamp(z, west.minZ, west.maxZ);
-      const alongWest = west.seam - x;
-      const alongBand = Math.abs(edgeZ - z);
-      const [edgeX, edgeDepth] = alongWest < alongBand ? [west.seam, z] : [x, edgeZ];
+      const band = east && x >= east.seam ? east : west && x <= west.seam ? west : null;
+      if (!band || !sceneryHeight) return world.heightAt(x, z);
+      const edgeZ = THREE.MathUtils.clamp(z, band.minZ, band.maxZ);
+      const across = Math.abs(x - band.seam);
+      const along = Math.abs(edgeZ - z);
+      const [edgeX, edgeDepth] = across < along ? [band.seam, z] : [x, edgeZ];
       const anchor = world.terrainHeightAt(edgeX, edgeDepth) - sceneryHeight(edgeX, edgeDepth);
-      const fade = 1 - THREE.MathUtils.smoothstep(Math.min(alongWest, alongBand), 0, 32);
+      const fade = 1 - THREE.MathUtils.smoothstep(Math.min(across, along), 0, 32);
       return sceneryHeight(x, z) + anchor * fade - 0.04;
     },
-  } : world;
+  };
 
   const tiles = [];
-  function addTile({ col, row, x0, z0, x1, z1, photoX, path, scenic }) {
+  function addTile({ col, row, x0, z0, x1, z1, photoX, photoZ = z0, path, scenic }) {
     if (x1 <= x0 || z1 <= z0) return;
     const isInner = x1 > inner.minX && x0 < inner.maxX && z1 > inner.minZ && z0 < inner.maxZ;
     const hasBasins = basinCutout && x1 > basinCutout.minX && x0 < basinCutout.maxX
@@ -117,8 +119,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const material = groundMaterial(uniforms, {
       outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
       scenicOnly: scenic,
+      scenicDepth: east && x0 >= east.seam && !scenic ? [east.minZ, east.maxZ] : null,
     });
-    material.uniforms.uTile.value.set(photoX, z0, grid.size, grid.size);
+    material.uniforms.uTile.value.set(photoX, photoZ, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;
     const chunks = [];
@@ -148,7 +151,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
   function farMesh(t) {
     if (!t.far) {
-      const source = t.scenic ? backdrop : world;
+      const source = t.scenic ? sideScenery : world;
       t.far = new THREE.Mesh(gridGeometry(source, t.x0, t.z0, t.x1, t.z1, t.scenic || lowEnd ? 32 : 16), t.material);
       t.far.visible = false;
       group.add(t.far);
@@ -277,6 +280,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
 
   return {
     group, tiles, grid, update, prepare, photosPending, dispose, uniforms,
+    sideSceneryHeight: sideScenery.heightAt,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,
     ranges: { near, mid, chunkRange, farRange, loadRange, releaseRange },

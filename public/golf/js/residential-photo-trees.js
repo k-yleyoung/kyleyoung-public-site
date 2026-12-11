@@ -31,9 +31,12 @@ const LAMBERT_EVERGREEN = [-489.5, 189.5, 5.78, 2];
 // orthophoto. Its trunk and LiDAR top are the existing Woodrow record.
 const WOODROW_CROWN = [-742.5, 1908.5, 17.58, 8.5, 13.2, 11.4, 72, 4.8];
 const crownKey = (x, z) => `${x},${z}`;
-const crowns = new Map([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS].map(([x, z, height, radius, major, minor, degrees, base]) => [
-  crownKey(x, z), { height, radius, major, minor, angle: degrees * Math.PI / 180, base },
-]));
+function crownEntries(rows) {
+  return rows.map(([x, z, height, radius, major, minor, degrees, base]) => [
+    crownKey(Math.fround(x), Math.fround(z)), { height, radius, major, minor, angle: degrees * Math.PI / 180, base },
+  ]);
+}
+const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS]));
 
 function hasSurvey(course) {
   const origin = course?.origin;
@@ -44,9 +47,11 @@ function hasSurvey(course) {
 /** Resolve the original tree record so an atlas update cannot attach a fit to another trunk. */
 export function residentialCrownLookup(course) {
   if (!hasSurvey(course)) return null;
+  const surveyed = new Map(crownEntries(course.treeCrownProfiles ?? []));
   return (x, z, height, radius, kind) => {
     if (kind > 0.5) return null;
-    const crown = crowns.get(crownKey(x, z));
+    const key = crownKey(x, z);
+    const crown = surveyed.get(key) ?? crowns.get(key);
     return crown && Math.abs(crown.height - height) < 0.05 && Math.abs(crown.radius - radius) < 0.05 ? crown : null;
   };
 }

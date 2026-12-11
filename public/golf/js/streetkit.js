@@ -11,6 +11,8 @@ import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
+import { buildOuterEastLandmark } from './outer-east-street-details.js';
+import { buildCorporateDriveFixture } from './corporate-drive-fixtures.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
@@ -533,6 +535,8 @@ export function planStreets(world, keyOf) {
   for (const h of course.helipads ?? []) add({ type: 'helipad', x: h[0], z: h[1], heading: h[2] ?? 0 });
   for (const { at: [x, z], face, lines } of course.roadGuides ?? []) add({ type: 'route-guide', x, z, face, lines });
   planRailDistrict(world, add);
+  for (const detail of course.features?.outerEastLandmarks ?? []) add(detail);
+  for (const fixture of course.features?.corporateDriveFixtures ?? []) add(fixture);
   planMeasuredDriveways(world, keyOf, items, curbCuts);
   // Model the cover and border of each surveyed planting bed.
   for (const building of course.buildings ?? []) {
@@ -829,6 +833,10 @@ export function buildStreetItems(buf, world, items) {
       const P = (along, y) => [it.x + fz * along + fx * .046, base + y, it.z - fx * along + fz * .046];
       signs.push({ kind: 'route-guide', lines: it.lines, corners: [P(-length / 2, 2.39), P(length / 2, 2.39),
         P(length / 2, 3.74), P(-length / 2, 3.74)] });
+    } else if (it.type === 'outer-east-landmark') {
+      buildOuterEastLandmark(buf, world, it);
+    } else if (it.type === 'corporate-drive-fixture') {
+      buildCorporateDriveFixture(buf, world, it);
     } else if (it.type === 'rail-district') {
       it.render(buf, it.a, it.b);
     } else if (it.type === 'sidewalk') {

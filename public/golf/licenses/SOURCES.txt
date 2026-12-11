@@ -67,6 +67,15 @@ connected centerline comes from Overture and OpenStreetMap. Lane and shoulder
 edges use Missouri MSDIS 2023–24 orthophotography, with USDA NAIP 2024
 imagery and terrain and tree heights from USGS 3DEP 2020.
 
+The outer east extension follows St. Louis Avenue, East Street and State Route
+V and reaches LIV 247, Corporate Drive, Shagbark Drive and LIV 2437. The terrain and
+canopy measurements use the USGS 2020 survey. USDA NAIP 2024 supplies the
+aerial tiles and Missouri MSDIS 2023–24 imagery (CC BY 4.0) supports the
+traced pavement and approaches. The road, rail and building outlines use
+Overture and OpenStreetMap. FEMA/ORNL USA Structures supported footprint
+verification. Current street-level reference photographs were used to fit
+original geometry and materials.
+
 Missouri Department of Transportation public traffic counts and intersection
 inventory were spatially matched to the game streets.
 https://www.modot.org/traffic-volume-maps

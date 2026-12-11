@@ -100,6 +100,9 @@ uniform vec4 uMowing[COURSE_CUTS];
 uniform sampler2D tParkingEdges;
 uniform vec4 uParkingBounds[PARKING_EDGES], uParkingUV[PARKING_EDGES];
 #endif
+#ifdef SCENIC_DEPTH
+uniform vec2 uScenicDepth;
+#endif
 #ifdef MOWN_LAWNS
 uniform vec4 uLawnBounds[MOWN_LAWNS];
 uniform float uLawnSpacing[MOWN_LAWNS];
@@ -383,6 +386,9 @@ void main() {
 #ifdef SCENIC_PHOTO
   vec2 edgeM = min(wuv, 1.0 - wuv) * uWorld.zw;
   float toEdge = min(edgeM.x, edgeM.y);
+  #ifdef SCENIC_DEPTH
+  toEdge = min(toEdge, min(p.y - uScenicDepth.x, uScenicDepth.y - p.y));
+  #endif
   if (toEdge < 13.0) {
     vec3 boundary = scenicColor(p);
     #ifdef GROUND_MATERIALS
@@ -495,7 +501,7 @@ export function groundUniforms(world, tex, normals) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicOnly = false } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicOnly = false, scenicDepth = null } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1 };
@@ -510,6 +516,10 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.uParkingUV = { value: parkingEdges.map(r => new THREE.Vector4(...r.uv)) };
   }
   if (golfMaterials && uniforms.tGolfMaterials.value) defines.GOLF_MATERIALS = 1;
+  if (scenicDepth) {
+    defines.SCENIC_DEPTH = 1;
+    u.uScenicDepth = { value: new THREE.Vector2(...scenicDepth) };
+  }
   if (mownLawns.length) {
     defines.MOWN_LAWNS = mownLawns.length;
     u.uLawnBounds = { value: mownLawns.map(lawn => new THREE.Vector4(...lawn.bounds)) };
