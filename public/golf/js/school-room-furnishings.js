@@ -1,4 +1,36 @@
+import { randomSequence } from './school-room-geometry.js';
+
 const charcoal = '#313536';
+
+const spineColors = ['#724553', '#3d6267', '#c49a5d', '#7c8a52', '#5e5a83', '#b76857', '#8c4a45', '#d5cbb5', '#64718a', '#b39a63'];
+
+export function bookcase(room, x, z, width, levels, yaw, seed, wood = '#dbc19d') {
+  const rng = randomSequence(seed);
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const at = (u, y, v) => [x + u * cos + v * sin, y, z - u * sin + v * cos];
+  const put = (w, h, d, u, y, v, c) => room.box([w, h, d], at(u, y, v), c, [0, yaw, 0]);
+  const top = levels * 0.325 + 0.13;
+  put(width, 0.1, 0.353, 0, 0.065, 0, '#8b7560');
+  put(width, 0.059, 0.404, 0, top + 0.029, 0, wood);
+  put(width, top, 0.048, 0, top / 2, -0.172, '#bda783');
+  for (const side of [-1, 1]) put(0.049, top, 0.404, side * width / 2, top / 2, 0, wood);
+  for (let level = 0; level < levels; level++) {
+    const shelf = 0.128 + level * 0.325;
+    put(width, 0.043, 0.393, 0, shelf, 0, '#45494b');
+    put(width, 0.025, 0.022, 0, shelf, 0.199, wood);
+    for (let u = -width / 2 + 0.081; u < width / 2 - 0.125;) {
+      const w = 0.029 + rng() * 0.074, h = 0.13 + rng() * 0.135, d = 0.11 + rng() * 0.195;
+      const center = u + w / 2, v = d * 0.48 - 0.126;
+      const color = spineColors[Math.floor(rng() * spineColors.length)];
+      put(w, h, d, center, shelf + 0.023 + h / 2, v, color);
+      if (w > 0.039) {
+        put(w * 0.69, 0.016, 0.006, center, shelf + h * 0.41, v + d / 2 + 0.003, '#d2c6a5');
+        put(w * 0.71, 0.059, d * 0.61, center, shelf + h * 0.86, v - d * 0.08, color);
+      }
+      u += w + 0.007 + (rng() > 0.94 ? 0.17 : 0);
+    }
+  }
+}
 
 export function lunchTable(room, x, z, length = 3.45, laminate = '#dddcd4') {
   room.shadow(x, z, length + 0.85, 2.25);

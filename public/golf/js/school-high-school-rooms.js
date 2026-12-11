@@ -76,7 +76,7 @@ function servingCounter(room) {
   room.wallPanel('east', 0.25, 2.39, [1.32, 0.25], (ctx, w, h) => {
     ctx.fillStyle = '#5a3b3c';
     ctx.fillRect(0, 0, w, h);
-    label(ctx, 'SERVING LINE', w / 2, h / 2, h * 0.54, '#f3eddf');
+    label(ctx, 'HORNET CAFÉ', w / 2, h / 2, h * 0.54, '#f3eddf');
   }, 0.06);
   room.wallPanel('east', 2.5, 2.55, [0.49, 0.49], clockFace, 0.047);
   room.wallPanel('east', 3.75, 1.84, [1.03, 0.9], (ctx, w, h) => {
