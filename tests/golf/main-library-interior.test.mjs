@@ -77,10 +77,11 @@ test('the working elevator reaches the documented lower, first and second floors
     try {
       assert.equal(view.position.y, elevation);
       assert.ok(view.getObjectByName('Library ceilings'));
-      for (const mesh of view.children) {
+      view.traverse(mesh => {
+        if (!mesh.isMesh) return;
         const position = mesh.geometry.getAttribute('position');
         assert.ok(position.count > 0 && position.array.every(Number.isFinite), mesh.name);
-      }
+      });
     } finally {
       disposeInterior(view);
     }

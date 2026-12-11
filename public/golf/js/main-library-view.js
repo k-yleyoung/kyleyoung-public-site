@@ -91,6 +91,64 @@ function carpetMesh(mesh) {
   return view;
 }
 
+function roomOcclusion(layout) {
+  const { left, right, front, back } = layout.mainLibrary;
+  const cell = .13;
+  const width = Math.ceil((right - left) / cell);
+  const height = Math.ceil((back - front) / cell);
+  const values = new Uint8Array(width * height).fill(255);
+  const shadeFootprint = (x0, z0, x1, z1, depth, falloff) => {
+    const startX = Math.max(0, Math.floor((x0 - left - falloff) / cell));
+    const startZ = Math.max(0, Math.floor((z0 - front - falloff) / cell));
+    const endX = Math.min(width, Math.ceil((x1 - left + falloff) / cell));
+    const endZ = Math.min(height, Math.ceil((z1 - front + falloff) / cell));
+    for (let row = startZ; row < endZ; row++) {
+      const z = front + (row + .5) * cell;
+      for (let col = startX; col < endX; col++) {
+        const x = left + (col + .5) * cell;
+        const delta = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+        const lit = THREE.MathUtils.smoothstep(delta, 0, falloff);
+        values[row * width + col] = Math.min(values[row * width + col], Math.round(255 * (1 - depth * (1 - lit))));
+      }
+    }
+  };
+  for (const [x0, z0, x1, z1] of layout.walls) {
+    shadeFootprint(Math.min(x0,x1), Math.min(z0,z1), Math.max(x0,x1), Math.max(z0,z1), .26, .32);
+  }
+  for (const { x, z, w, d, h } of layout.props) {
+    const falloff = Math.min(.63, .24 + h * .15);
+    shadeFootprint(x - w * .46, z - d * .46, x + w * .46, z + d * .46, .36, falloff);
+  }
+  const texture = new THREE.DataTexture(values, width, height, THREE.RedFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return { texture, bounds: new THREE.Vector4(left, front, width * cell, height * cell) };
+}
+
+function lightLibraryMaterial(material, occlusion, stone = false) {
+  material.customProgramCacheKey = () => stone ? 'main-library-stone' : 'main-library-ambient-occlusion';
+  const grain = stone ? `
+        vec2 chip = floor(vRoomPosition.xz * 65.0);
+        float aggregate = fract(sin(dot(chip, vec2(127.1, 311.7))) * 43758.5453);
+        float resolved = 1.0 - smoothstep(0.009, 0.035, length(fwidth(vRoomPosition.xz)));
+        diffuseColor.rgb *= 1.0 + (aggregate - 0.5) * 0.18 * resolved;` : '';
+  material.onBeforeCompile = shader => {
+    shader.uniforms.tRoomOcclusion = { value: occlusion.texture };
+    shader.uniforms.uRoomBounds = { value: occlusion.bounds };
+    shader.vertexShader = `varying vec3 vRoomPosition;
+${shader.vertexShader}`.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvRoomPosition = position;');
+    shader.fragmentShader = `varying vec3 vRoomPosition;
+uniform sampler2D tRoomOcclusion;
+uniform vec4 uRoomBounds;
+${shader.fragmentShader}`
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 occlusionUV = (vRoomPosition.xz - uRoomBounds.xy) / uRoomBounds.zw;
+        float contact = texture2D(tRoomOcclusion, occlusionUV).r;
+        diffuseColor.rgb *= mix(contact, 1.0, smoothstep(0.05, 0.75, vRoomPosition.y));${grain}`);
+  };
+}
+
 function wallFace(run) {
   const [x, z, endX, endZ] = run;
   const span = Math.hypot(endX - x, endZ - z);
@@ -282,7 +340,7 @@ function ceilingTiles(mesh, room) {
   }
 }
 
-function ceilingLights(mesh, room, base) {
+function ceilingLights(mesh, room, base, lamps) {
   const { x, z, w, d, ceiling: y, finish } = room;
   const trim = hex(0xd9cfad), lamp = hex(COLOURS.light);
   const globe = (a,b) => {
@@ -295,7 +353,13 @@ function ceilingLights(mesh, room, base) {
     }
   };
   if (finish === 'gallery' || finish === 'upper-hall') {
-    for (let a = x - w / 2 + 1.60; a < x + w / 2 - .34; a += 3.68) globe(a, z);
+    for (let a = x - w / 2 + 1.60; a < x + w / 2 - .34; a += 3.68) {
+      globe(a, z);
+      const warm = finish === 'upper-hall';
+      const light = new THREE.PointLight(warm ? 0xffcb8d : 0xffe9c1, warm ? 5.5 : 3.8, 4.5, 2);
+      light.position.set(a, y - .31, z);
+      lamps.add(light);
+    }
     return;
   }
   if (finish === 'courtroom') {
@@ -556,10 +620,13 @@ function millwork(mesh, glassMesh, prop, variant) {
 
 export function buildMainLibrary(layout) {
   const solid = new Mesher(), carpet = new Mesher(), glass = new Mesher(), glow = new Mesher(), ceiling = new Mesher();
+  const stone = new Mesher();
+  const lamps = new THREE.Group();
+  lamps.name = 'Library pendant lights';
   for (const room of layout.rooms) {
-    floorMesh(CARPETED.has(room.finish) ? carpet : solid, room);
+    floorMesh(CARPETED.has(room.finish) ? carpet : stone, room);
     ceilingTiles(ceiling, room);
-    ceilingLights(ceiling, room, layout);
+    ceilingLights(ceiling, room, layout, lamps);
   }
   layout.walls.forEach((wall,i) => wallMesh(solid, glass, wall, layout.wallStyles[i]));
   layout.doors.forEach(door => doorFrame(solid, glow, door));
@@ -590,6 +657,16 @@ export function buildMainLibrary(layout) {
   };
   const roof = new THREE.Mesh(ceiling.build(), material);
   roof.name = 'Library ceilings';
-  group.add(base, carpetMesh(carpet), daylight, roof);
+  const carpetView = carpetMesh(carpet);
+  const stoneView = new THREE.Mesh(stone.build(), new THREE.MeshPhongMaterial({
+    vertexColors: true, specular: 0x6b5f4b, shininess: 22,
+  }));
+  stoneView.name = 'Library polished floors';
+  const occlusion = roomOcclusion(layout);
+  base.userData.ownedTexture = occlusion.texture;
+  lightLibraryMaterial(base.material, occlusion);
+  lightLibraryMaterial(carpetView.material, occlusion);
+  lightLibraryMaterial(stoneView.material, occlusion, true);
+  group.add(base, stoneView, carpetView, daylight, roof, lamps);
   return group;
 }
