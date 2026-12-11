@@ -6,6 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { NORTH_CHILLICOTHE } from '../../public/golf/js/north-area.js';
+import { OUTER_SOUTH } from '../../public/golf/js/outer-south-area.js';
 import { OUTER_WEST } from '../../public/golf/js/outer-west-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { photoTiles, photoTilePath } from '../../public/golf/js/tile-layout.js';
@@ -148,4 +149,35 @@ test('Belair and Fairlane are paved and connected across the measured outer west
     const mesh = buildBuilding(new GeoBuffer(), building, { ground });
     assert.deepEqual(mesh.warnings, []);
   }
+});
+
+test('the photographed south US 65 segment connects while retaining the downtown atlas', async () => {
+  const extended = await loadWorld('/d/', null, fromMap, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE,
+    OUTER_WEST, OUTER_SOUTH);
+  assert.equal(extended.bounds.maxZ, 4756);
+  assert.equal(extended.bounds.minX, -2752);
+  const site = [176.67, 4606.16];
+  assert.ok(extended.inBounds(...site));
+  assert.equal(extended.surfaceAt(...site), SURFACE.ROAD);
+  assert.equal(extended.inBounds(176.67, 4757), false);
+  const seam = extended.course.junctions.findIndex(([x, z]) => x === 222.8 && z === 4304);
+  assert.ok(seam >= 0);
+  assert.equal(extended.course.roads.filter(road => road.id === 550179261 && (road.a === seam || road.b === seam)).length, 2);
+  const trip = new CityNavigation(extended.course.roads).between(extended.course.spawn.pos, site);
+  assert.ok(trip?.street.some(([x, z]) => x === 222.8 && z === 4304));
+  for (const point of [[0, 1800], [1325, 4175], [222.8, 4303.99]]) {
+    assert.ok(Math.abs(extended.terrainHeightAt(...point) - city.terrainHeightAt(...point)) < 1e-7);
+    assert.equal(extended.surfaceAt(...point), city.surfaceAt(...point));
+  }
+  assert.equal(extended.surfaceAt(222.8, 4304), SURFACE.ROAD);
+
+  const tiles = [...photoTiles(extended.course)];
+  const oldTile = tiles.find(tile => tile.col === 4 && tile.row === 24 && tile.z1 === 4304);
+  const newTile = tiles.find(tile => tile.col === 4 && tile.row === 24 && tile.z0 === 4304);
+  assert.match(photoTilePath(oldTile), /^downtown\//);
+  assert.match(photoTilePath(newTile), /^outer-south\//);
+  const outerPhotos = tiles.filter(tile => tile.path?.startsWith('outer-south/'));
+  assert.equal(outerPhotos.length, 24);
+  await Promise.all(outerPhotos.map(tile => fromMap('/d/' + photoTilePath(tile))));
+  assert.ok(extended.course.features.southUs65SpeedSigns.some(post => post.mph === 45 && Math.abs(post.z - site[1]) < 4));
 });

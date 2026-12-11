@@ -2,6 +2,7 @@ import { DOWNTOWN } from './south-area.js';
 import { WEST_CHILLICOTHE } from './west-area.js';
 import { NORTH_CHILLICOTHE } from './north-area.js';
 import { OUTER_WEST } from './outer-west-area.js';
+import { OUTER_SOUTH } from './outer-south-area.js';
 // Development page for the world view: data v2, a free camera and hooks for scripted checks.
 // URL: /golf/dev-world.html?at=x,z,heading,height&q=low|medium|high&styles=1
 //   at       camera position x, z (world metres), heading (radians, 0 north, +pi/2 east), eye height
@@ -71,7 +72,7 @@ export function lonLatToWorld(lon, lat) {
 }
 
 async function boot() {
-  const world = await loadWorld(DATA, null, undefined, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST);
+  const world = await loadWorld(DATA, null, undefined, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST, OUTER_SOUTH);
   if (params.get('styles')) {
     // Spread the invented samples over houses near the course so each option can be looked at.
     const { STYLE_SAMPLES } = await import('./dev-styles.js');

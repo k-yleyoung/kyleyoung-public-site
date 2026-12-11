@@ -316,6 +316,7 @@ export function planStreets(world, keyOf) {
     }
   }
   planSurveyedPavement(course, add);
+  for (const post of course.features?.southUs65SpeedSigns ?? []) add({ ...post, type: 'rural-speed-limit' });
   for (const prop of course.surveyedStreetProps ?? []) add(prop);
   planLibraryLandmark(course, add);
   planSimpsonPark(course, add);
@@ -808,6 +809,15 @@ export function buildStreetItems(buf, world, items) {
       buildSimpsonPlayground(buf, world, it, box);
     } else if (it.type === 'simpson-entrance') {
       buildSimpsonEntrance(buf, world, box, signs);
+    } else if (it.type === 'rural-speed-limit') {
+      const [fx, fz] = it.face;
+      const heading = Math.atan2(fx, -fz);
+      const y = h(it.x, it.z);
+      box(buf, it.x, y - 0.06, it.z, 0.052, 2.32, 0.045, heading, C.metal, MAT.METAL);
+      box(buf, it.x, y + 1.59, it.z, 0.61, 0.76, 0.035, heading, C.metal, MAT.METAL);
+      const P = (along, height) => [it.x + fz * along + fx * 0.025, y + height, it.z - fx * along + fz * 0.025];
+      signs.push({ lines: ['SPEED', 'LIMIT', String(it.mph)],
+        corners: [P(-0.295, 1.60), P(0.295, 1.60), P(0.295, 2.34), P(-0.295, 2.34)] });
     } else if (it.type === 'route-guide') {
       const [fx, fz] = it.face;
       const heading = Math.atan2(fx, -fz);

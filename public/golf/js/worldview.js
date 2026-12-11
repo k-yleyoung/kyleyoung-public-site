@@ -36,12 +36,13 @@ const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a t
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
 
 async function loadAtlasTexture(dataUrl, world, file, options) {
-  const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas } = world.course;
-  const [core, west, east, south, north, outerWest] = await Promise.all(
-    [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file], outerWestAtlas?.files[file]]
+  const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas, outerSouthAtlas } = world.course;
+  const [core, west, east, south, north, outerWest, outerSouth] = await Promise.all(
+    [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file],
+      outerWestAtlas?.files[file], outerSouthAtlas?.files[file]]
       .map(path => path ? loadTexture(dataUrl, path, options) : null),
   );
-  if (!west && !east && !south && !north && !outerWest) return core; // The fine golf masks are independent of this atlas.
+  if (!west && !east && !south && !north && !outerWest && !outerSouth) return core; // The fine golf masks are independent of this atlas.
   const base = world.course.westBounds ?? world.bounds;
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const { width, height } = core.image;
@@ -52,7 +53,9 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   const westOffset = outerWidth + westWidth;
   const eastWidth = east ? Math.round(width * (maxX - base.maxX) / (base.maxX - base.minX)) : 0;
   const depth = base.maxZ - base.minZ;
-  const southHeight = south ? Math.round(height * (maxZ - base.maxZ) / depth) : 0;
+  const formerSouth = outerSouthAtlas?.seam ?? maxZ;
+  const downtownHeight = south ? Math.round(height * (formerSouth - base.maxZ) / depth) : 0;
+  const southHeight = outerSouth ? Math.round(height * (maxZ - base.maxZ) / depth) : downtownHeight;
   const northHeight = northernAtlas ? Math.round(height * (base.minZ - minZ) / depth) : 0;
   const canvas = makeCanvas(westOffset + width + eastWidth, northHeight + height + southHeight);
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
@@ -68,14 +71,16 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
     const sourceHeight = west.image.height * (surveyedEnd - base.minZ) / (westernAtlas.maxZ - base.minZ);
     const destHeight = Math.round(height * (surveyedEnd - base.minZ) / depth);
     ctx.drawImage(west.image, 0, 0, west.image.width, sourceHeight, outerWidth, northHeight, westWidth, destHeight);
-    if (south && destHeight < height + southHeight) {
-      const from = (surveyedEnd - base.maxZ) / (maxZ - base.maxZ) * south.image.height;
+    if (south && destHeight < height + downtownHeight) {
+      const from = (surveyedEnd - base.maxZ) / (formerSouth - base.maxZ) * south.image.height;
       ctx.drawImage(south.image, 0, from, 1, south.image.height - from, outerWidth, northHeight + destHeight,
-        westWidth, height + southHeight - destHeight);
+        westWidth, height + downtownHeight - destHeight);
     }
   }
   if (east) ctx.drawImage(east.image, westOffset + width, northHeight, eastWidth, height);
-  if (south) ctx.drawImage(south.image, westOffset, northHeight + height, width + eastWidth, southHeight);
+  if (south) ctx.drawImage(south.image, westOffset, northHeight + height, width + eastWidth, downtownHeight);
+  if (outerSouth) ctx.drawImage(outerSouth.image, outerWidth, northHeight + height + downtownHeight,
+    canvas.width - outerWidth, southHeight - downtownHeight);
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();
@@ -83,11 +88,13 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   south?.dispose();
   north?.dispose();
   outerWest?.dispose();
+  outerSouth?.dispose();
   return core;
 }
 
 async function loadScenicAtlas(dataUrl, course) {
-  const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery, course.outerWestScenery].filter(Boolean);
+  const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery,
+    course.outerSouthScenery, course.outerWestScenery].filter(Boolean);
   if (!regions.length) return null;
   const parts = await Promise.all(regions.map(async bounds => {
     const [heightAt, photo] = await Promise.all([

@@ -10,6 +10,7 @@ import { mergeEastArea } from './east-area.js';
 import { mergeWestArea } from './west-area.js';
 import { mergeNorthArea } from './north-area.js';
 import { mergeOuterWestArea } from './outer-west-area.js';
+import { mergeOuterSouthArea } from './outer-south-area.js';
 import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
@@ -415,8 +416,9 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {string} [westManifest] optional west expansion within that directory
  * @param {string} [northManifest] optional north strip spanning the east and west expansions
  * @param {string} [outerWestManifest] optional Belair and Fairlane expansion beyond the west strip
+ * @param {string} [outerSouthManifest] optional US 65 expansion beyond downtown
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest, outerSouthManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   const areaFiles = ['elevation', 'surface', 'trees'];
@@ -425,6 +427,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     [southManifest, mergeSouthArea],
     [westManifest, mergeWestArea],
     [eastManifest && westManifest && northManifest, mergeNorthArea],
+    [eastManifest && southManifest && westManifest && northManifest && outerSouthManifest, mergeOuterSouthArea],
     [westManifest && outerWestManifest, mergeOuterWestArea],
   ].filter(([manifest]) => manifest);
   let done = 0;

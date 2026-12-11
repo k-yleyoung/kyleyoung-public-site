@@ -10,6 +10,7 @@ import { NORTH_WASHINGTON, washingtonMarkings } from './washington-crossings.js'
 /** Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked. */
 function styleOf(road) {
   if (road.markings === 'none') return 3;
+  if (road.markings === 'rural-two-lane') return 8;
   if (road.kind === 'trunk') return 5;
   if (road.kind === 'trunk_link') return 6;
   if (road.markings === 'two-lane') return 2;
@@ -177,7 +178,8 @@ export function buildRoads(world, tex) {
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
   for (const [j, { id, width, surface }] of junctionWidth) {
-    if (deckJoins.has(j)) continue;
+    if (deckJoins.has(j) || (junctionRoads.get(j)?.length === 2
+      && junctionRoads.get(j).every(road => road.markings === 'rural-two-lane'))) continue;
     const [cx, cz] = junctions[j];
     const surf = SURFACES[surface] ?? 0;
     const base = pos.length / 3;
@@ -367,6 +369,9 @@ export function buildRoads(world, tex) {
           col = mix(col, white, stripe(x, hw - 0.45, w) * paintFade);
         } else if (style < 2.5) {
           col = mix(col, yellow, max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade);
+        } else if (style > 7.5) {
+          col = mix(col, yellow, max(stripe(x, 0.128, 0.057), stripe(x, -0.128, 0.057)) * paintFade);
+          col = mix(col, white, max(stripe(x, 3.60, 0.064), stripe(x, -3.60, 0.064)) * paintFade);
         } else if (style > 6.5) {
           col = mix(col, vec3(0.74, 0.73, 0.67), paintFade);
         } else if (style > 4.5) {
