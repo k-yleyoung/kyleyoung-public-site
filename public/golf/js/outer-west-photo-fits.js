@@ -19,7 +19,7 @@ export const OUTER_WEST_PHOTO_FITS = new Map([
   }],
   [1961881865, { // The pale garage gable on the east side of Fairlane.
     facade: { wall: 'brick', wallColour: '#a37859', trim: '#e6e2d5', roof: 'hip', roofColour: '#9c8d79',
-      porch: 'none', garage: { type: 'none' } },
+      porch: 'none', shrubs: 'none', garage: { type: 'none' } },
     driveway: { material: 'concrete', path: [[-2415.7, 1590.6], [-2410.1, 1590.2], [-2402.55, 1589.9]],
       widths: [6.3, 5.9, 5.5] },
     fit: { blankFaces: ['front'], features: [
@@ -30,7 +30,7 @@ export const OUTER_WEST_PHOTO_FITS = new Map([
   }],
   [1832645947, { // The recessed white garage and olive façade across Fairlane.
     facade: { wall: 'siding', wallColour: '#8e927f', roof: 'hip', roofColour: '#5f665e', trim: '#eeeadf',
-      wall2: { material: 'brick', colour: '#9d8972', where: 'lower' }, porch: 'none', garage: { type: 'none' } },
+      wall2: { material: 'brick', colour: '#9d8972', where: 'lower' }, porch: 'none', shrubs: 'none', garage: { type: 'none' } },
     driveway: { material: 'concrete', path: [[-2425.3, 1590.7], [-2430.9, 1590.35], [-2437.53, 1590]],
       widths: [6.45, 5.65, 5.35] },
     fit: { blankFaces: ['front'], features: [
@@ -38,6 +38,11 @@ export const OUTER_WEST_PHOTO_FITS = new Map([
       { kind: 'window', face: 'front', u: 0.63, w: 2.88, h: 1.3, y: 0.78, layout: 'triple-vertical' },
       { kind: 'window', face: 'front', u: 0.87, w: 1.44, h: 1.05, y: 0.92, layout: 'double-vertical' },
     ] },
+  }],
+  [1860397487, { // The low brick ranch south of the Fairlane driveway.
+    facade: { form: 'ranch', roof: 'hip', roofColour: '#887d6e', wall: 'brick', wallColour: '#a07860',
+      trim: '#e4e2d8', windows: 'picture', frontWindows: 4, porch: 'none', dormers: 0,
+      garage: { type: 'none' } },
   }],
   [2056470445, {
     facade: { wall: 'siding', wallColour: '#dcd9cf', roof: 'hip', roofColour: '#8e8a7d', trim: '#e3dfcf',
