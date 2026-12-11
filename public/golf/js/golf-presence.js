@@ -1,4 +1,3 @@
-import { CLUBS } from './clubs.js';
 import { ANIMS, MODES, VEHICLE_KINDS } from './roam-sync.js';
 
 export const GOLF_MODE = MODES.indexOf('golf');
@@ -29,11 +28,4 @@ export function matchGolfPosition(player, from) {
     return stage === GOLF_STAGE.cart ? [player[0], player[2], player[3], 0, stage, player[3], 0] : null;
   }
   return [cart[2], cart[4], cart[5], cart[8], stage, player[3], cart[9], player[0], player[2]];
-}
-
-/** The animation travels infrequently on the existing live-event channel. */
-export function cleanGolfPose(club, pose) {
-  if (!Number.isInteger(club) || club < 0 || club >= CLUBS.length
-    || !Number.isInteger(pose) || Math.abs(pose) > 100) return null;
-  return { club, swing: pose / 100 };
 }

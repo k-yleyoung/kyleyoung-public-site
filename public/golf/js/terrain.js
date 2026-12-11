@@ -151,8 +151,9 @@ void main() {
     float range = distance(cameraPosition, vWorld);
     vec3 observed = scenicColor(p);
     #ifdef GROUND_MATERIALS
-    observed = scenicGround(p, observed, range);
+    observed = scenicGround(p, observed, range, dFdx(p), dFdy(p), clamp(uCloud, 0.0, 1.0));
     #endif
+    observed *= mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight);
     float haze = aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity);
     gl_FragColor = vec4(mix(observed, uFogColor, haze), 1.0);
     #include <colorspace_fragment>

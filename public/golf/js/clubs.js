@@ -33,6 +33,13 @@ export const CLUBS = Object.freeze([
   { id: 'PT', name: 'Putter', short: 'Pt', loft: 3, speed: 8, launch: 0, spin: 0, carryYards: 0 },
 ].map((c) => Object.freeze(c)));
 
+/** Validate the compact club and swing sent on the live-event channel. */
+export function cleanGolfPose(club, pose) {
+  if (!Number.isInteger(club) || club < 0 || club >= CLUBS.length
+    || !Number.isInteger(pose) || Math.abs(pose) > 100) return null;
+  return { club, swing: pose / 100 };
+}
+
 /** Putter ball speed at power 1 (m/s); rolls about 30 m on a flat green. */
 export const PUTT_MAX_SPEED = 8;
 

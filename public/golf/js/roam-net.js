@@ -9,8 +9,9 @@ import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
 import { canFight, WEAPONS } from './combat.js';
 import { PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
+import { cleanGolfPose } from './clubs.js';
 import { courseId, golfCourse, teeSet, COUNTRY_CLUB, GREEN_HILLS_COURSE } from './golf-courses.js';
-import { cleanGolfPose, GOLF_MODE, GOLF_STAGE, golfStage, worldGolfStage } from './golf-presence.js';
+import { GOLF_MODE, GOLF_STAGE, golfStage, worldGolfStage } from './golf-presence.js';
 import { golfTravelAllowed } from './roam-core.js';
 import { PlayerSocial } from './player-social.js';
 

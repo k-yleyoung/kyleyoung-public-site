@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Game } from '../../public/golf/js/game.js';
-import { cleanGolfPose, GOLF_MODE, GOLF_STAGE, matchGolfPosition } from '../../public/golf/js/golf-presence.js';
+import { cleanGolfPose } from '../../public/golf/js/clubs.js';
+import { GOLF_MODE, GOLF_STAGE, matchGolfPosition } from '../../public/golf/js/golf-presence.js';
 import { MatchSession } from '../../public/golf/js/net.js';
 import { InviteFlow, RoamNet } from '../../public/golf/js/roam-net.js';
 import { packPlayer, packVehicle } from '../../public/golf/js/roam-sync.js';
