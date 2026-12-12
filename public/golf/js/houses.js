@@ -724,6 +724,13 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
       const width = Math.hypot(lower[i][0] - lower[j][0], lower[i][2] - lower[j][2]);
+      // Keep the surveyed peak on the skyline, but omit the short
+      // change in pitch at the base of a distant spire.
+      if (!detail) {
+        W.face([lower[i], lower[j], [u, r.spirePeak, v]], col, mat,
+          [[0, 0], [width, 0], [width / 2, r.spirePeak - eY]]);
+        continue;
+      }
       W.face([lower[i], lower[j], upper[j], upper[i]], col, mat,
         [[0, 0], [width, 0], [width * 0.79, middle - eY], [width * 0.21, middle - eY]]);
       W.face([upper[i], upper[j], [u, r.spirePeak, v]], col, mat,
@@ -744,6 +751,7 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
     return { ridgeY: r.spirePeak, heightAt: (x, z) => {
       const radius = Math.max(Math.abs(x - u) / du, Math.abs(z - v) / dv);
       if (radius > 1) return null;
+      if (!detail) return r.spirePeak - (r.spirePeak - eY) * radius;
       return radius >= 0.58 ? eY + (middle - eY) * (1 - radius) / 0.42
         : r.spirePeak - (r.spirePeak - middle) * radius / 0.58;
     } };
@@ -3329,7 +3337,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       for (const y of horizontal ? [.14, .31, .48, .65, .82] : [.21, .82]) {
         W.wall([pa[0], pa[2]], [pb[0], pb[2]], dy + y - 0.033, dy + y + 0.033, col, MAT.PLAIN);
       }
-      if (horizontal || spec.railPattern === 'open') {
+      if (spec.railPattern === 'lattice') {
+        // Use the same diagonal spacing as the skirting. A single inset
+        // panel replaces dozens of narrow, shimmering strips at distance.
+        const width = (b - a) * 2;
+        W.face([P(a,dy+.21,out), P(b,dy+.21,out), P(b,dy+.82,out), P(a,dy+.82,out)],
+          col, MAT.LATTICE, [[0,0],[width,0],[width,.61],[0,.61]]);
+      }
+      if (horizontal || spec.railPattern === 'open' || spec.railPattern === 'lattice') {
         const spans = Math.max(1, Math.ceil((b - a) / 1.65));
         for (let i = 0; i <= spans; i++) column(P(a + (b - a) * i / spans, 0, out), dy, dy + .86, .045, col);
         continue;

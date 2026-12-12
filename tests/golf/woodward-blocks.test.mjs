@@ -1,0 +1,109 @@
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import './three-register.mjs';
+import { loadCityWorld } from '../../public/golf/js/world.js';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
+import { buildWalkways } from '../../public/golf/js/peds.js';
+import { planStreets } from '../../public/golf/js/streetkit.js';
+import { WOODWARD_STREETS } from '../../public/golf/js/woodward-streets.js';
+import { CORE_CROWN_FITS } from '../../public/golf/js/core-crown-survey.js';
+import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
+import { withCalhounSite } from '../../public/golf/js/calhoun-site.js';
+import { buildWaterTowers } from '../../public/golf/js/water-towers.js';
+import { calhounPhotoIds } from '../../public/golf/js/calhoun-photo-homes.js';
+import { broadwayPhotoIds } from '../../public/golf/js/broadway-photo-homes.js';
+import { woodwardPhotoIds } from '../../public/golf/js/woodward-photo-homes.js';
+import { eastpolkPhotoIds } from '../../public/golf/js/eastpolk-photo-homes.js';
+import { kennedyPhotoIds } from '../../public/golf/js/kennedy-photo-homes.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
+const { course } = world;
+
+test('the five street surveys keep all fifty exteriors grounded at both detail levels', () => {
+  const ids = new Set([...woodwardPhotoIds,...calhounPhotoIds,...broadwayPhotoIds,...eastpolkPhotoIds,...kennedyPhotoIds]);
+  assert.equal(ids.size,50);
+  const byId = new Map(course.buildings.map(b => [b.id,b]));
+  for (const id of ids) {
+    const b = byId.get(id);
+    assert.ok(b?.fit?.streetReference?.views?.length, String(id));
+    const [near, far] = ['near','far'].map(lod => {
+      const buf = new GeoBuffer();
+      const result = buildBuilding(buf,b,{lod,ground:world.heightAt.bind(world),yardWorld:world});
+      assert.deepEqual(result.warnings,[],String(id));
+      assert.ok(buf.pos.length && buf.pos.every(Number.isFinite));
+      return result;
+    });
+    assert.equal(near.floor,far.floor);
+    assert.ok(near.triangles > far.triangles);
+  }
+});
+
+test('sidewalks follow the pedestrian graph, clear porches and cross only the Broadway alley', () => {
+  const items = planStreets(world, ()=>'town').get('town');
+  const nodes = new Set(buildWalkways(course,world).filter(p=>p.kind==='sidewalk').flatMap(p=>p.pts.map(pt=>pt.join(','))));
+  let span = 0, posts = 0;
+  for (const r of WOODWARD_STREETS) {
+    const road = course.roads.find(p=>p.id===r.road && Math.hypot(p.pts[0][0]-r.from[0],p.pts[0][1]-r.from[1])<.1);
+    assert.ok(road?.sidewalkSurvey);
+    for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
+      posts++;
+      assert.ok(items.some(p=>p.x===x && p.z===z));
+      assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH);
+    }
+    for (const [,pts] of r.walks) {
+      for (const pt of pts) assert.ok(nodes.has(pt.join(',')),String(pt));
+      for (let i=1;i<pts.length;i++) {
+        const [x,z] = pts[i-1], dx = pts[i][0]-x, dz = pts[i][1]-z;
+        const distance = Math.hypot(dx,dz), steps = Math.ceil(distance/.24);
+        span += distance;
+        for (let j=0;j<=steps;j++) {
+          const a=x+dx*j/steps, b=z+dz*j/steps;
+          for (const offset of [-.45,0,.45])
+            assert.ok(!world.buildingAt(a+offset*dz/distance,b-offset*dx/distance));
+          if (!j || j===steps) continue;
+          const alley = Math.abs(a-911)<.4 && b>1281 && b<1285;
+          const t = world.streetSurfaceAt(a,b);
+          assert.ok(t===SURFACE.PATH || (alley && t===SURFACE.ROAD),[a,b,t].join(','));
+        }
+      }
+    }
+  }
+  assert.ok(span>1700);
+  assert.equal(posts,33);
+});
+
+test('the steel tower replaces the tank return and footprint only in the registered atlas', () => {
+  assert.ok(buildWaterTowers(world).getObjectByName('calhoun-tower'));
+  assert.ok(course.calhounSite.cleared);
+  assert.ok(!world.buildingAt(995,1574));
+  assert.equal(world.streetSurfaceAt(995,1574),SURFACE.ROUGH);
+  assert.ok(!world.treesNear(1004.5,1577.5,1).some(t=>t.x===1004.5 && t.z===1577.5));
+  const home = {id:71810723,kind:'house',src:'overture',poly:course.calhounSite.cleared};
+  const site = {...course,calhounSite:null,buildings:[home]};
+  const partial = {...site,outerEastAtlas:null};
+  assert.equal(withCalhounSite(partial),partial);
+  assert.equal(withCalhounSite(course),course);
+  for (const change of [{fit:{}},{name:'Replacement'},{poly:home.poly.map(([x,z])=>[x+1,z])}]) {
+    const buildings = [{...home,...change}];
+    assert.equal(withCalhounSite({...site,buildings}).buildings,buildings);
+  }
+});
+
+test('laser canopy profiles match distinct surviving trees and reject changed records', () => {
+  const lookup = residentialCrownLookup(course);
+  const partial = residentialCrownLookup({...course,outerWestAtlas:null});
+  const rows = new Map(CORE_CROWN_FITS.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
+  assert.equal(rows.size,9573);
+  for (let i=0;i<world.trees.length;i+=5) {
+    const t = world.trees.subarray(i,i+5);
+    if (!rows.delete(t[0]+','+t[1])) continue;
+    const crown = lookup(...t);
+    assert.ok(crown && crown.major>=crown.minor && crown.minor>0 && crown.base<t[2]);
+    assert.equal(lookup(t[0],t[1],t[2]+1,t[3],t[4]),null);
+    assert.equal(partial(...t),null);
+  }
+  assert.equal(rows.size,0);
+});

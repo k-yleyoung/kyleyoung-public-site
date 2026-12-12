@@ -1,3 +1,4 @@
+import { CORE_CROWN_FITS } from './core-crown-survey.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { SOUTHWEST_CROWN_FITS } from './southwest-crown-survey.js';
 import { FOREST_DRIVE_CROWNS } from './forest-drive-photo-fits.js';
@@ -42,6 +43,9 @@ function crownEntries(rows) {
 }
 const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS, ...FOREST_DRIVE_CROWNS]));
 
+// Keep the partial course and isolated tiles on their own tree surveys.
+// Build the expanded index once for both the renderer and the shadow pass.
+let coreCrowns;
 function hasSurvey(course) {
   const origin = course?.origin;
   return course?.version === 2 && origin?.e === CIVIC_MAP.utmOrigin[0]
@@ -51,11 +55,13 @@ function hasSurvey(course) {
 /** Resolve the original tree record so an atlas update cannot attach a fit to another trunk. */
 export function residentialCrownLookup(course) {
   if (!hasSurvey(course)) return null;
+  const assembled = course.outerEastAtlas && course.outerWestAtlas && course.outerSouthAtlas;
+  if (assembled) coreCrowns ??= new Map(crownEntries(CORE_CROWN_FITS));
   const surveyed = new Map(crownEntries(course.treeCrownProfiles ?? []));
   return (x, z, height, radius, kind) => {
     if (kind > 0.5) return null;
     const key = crownKey(x, z);
-    const crown = surveyed.get(key) ?? crowns.get(key);
+    const crown = surveyed.get(key) ?? crowns.get(key) ?? (assembled && coreCrowns.get(key));
     return crown && Math.abs(crown.height - height) < 0.05 && Math.abs(crown.radius - radius) < 0.05 ? crown : null;
   };
 }

@@ -1,3 +1,4 @@
+import { WOODWARD_STREETS } from './woodward-streets.js';
 import { EASTON_STREETS } from './easton-streetscape.js';
 import { WASHINGTON_SURVEY, LOCUST_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
@@ -6,6 +7,7 @@ import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
 const streets = [
   ...EASTON_STREETS,
+  ...WOODWARD_STREETS,
   ...WALNUT_SURVEY,
   ...WASHINGTON_SURVEY,
   ...LOCUST_SURVEY,
@@ -154,10 +156,6 @@ const streets = [
     road: 550186376, from: [917.4, 1240], to: [917.3, 1227.3], // Concrete mouth of the JFK crossing
     finish: { surface: 'concrete', kerb: 'square', gutter: 0.21, markings: 'none' },
     props: [{ type: 'light', x: 922.2, z: 1233.4, heading: -Math.PI / 2 }],
-  },
-  {
-    road: 18569453, from: [917.3, 1227.3], to: [811.1, 1228.9], // JFK, west of Broadway
-    walks: [[1.2, [[910, 1237.2], [893.4, 1237.2], [871.1, 1237.2], [853.2, 1237.3]]]],
   },
   {
     road: 18569453, from: [964.9, 1226.8], to: [917.3, 1227.3], // JFK, east of Broadway

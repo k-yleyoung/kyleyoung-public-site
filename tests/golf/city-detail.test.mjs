@@ -45,7 +45,12 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   // Walnut 772384786 now has a photographed gallery. Keep a nearby inferred
   // Walnut entrance and a separate tall flat-roof case in this test.
   // 78180668 now has a surveyed drive on 11th. Sample the next block north.
-  for (const id of [83417808,187468384,593997926,1005343658,657272884]) {
+  // Broadway 83417808 now has a photo survey. The next single-storey
+  // gable to its north is still generated and exercises the same inference.
+  const photographed = world.course.buildings.find(b=>b.id===83417808);
+  assert.ok(photographed.fit.streetReference.views.includes(2576));
+  assert.ok(!build(photographed).mat.includes(MAT.WALK_SLAB));
+  for (const id of [239407051,187468384,593997926,1005343658,657272884]) {
     const b=world.course.buildings.find(b=>b.id===id);
     const buf=build(b);
     for(const mat of [MAT.WALK_SLAB,MAT.DRIVE_SLAB,MAT.MULCH,MAT.PORCH_LAMP]) assert.ok(buf.mat.includes(mat),id+' '+mat);

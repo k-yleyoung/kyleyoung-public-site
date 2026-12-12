@@ -1,0 +1,211 @@
+// John F Kennedy Avenue from Broadway west to Maple. Chillicothe Street
+// References 2571-2607; the first listed view is the principal one. Measured
+// footprints and roof parts are retained; only fronts, finishes and frontage
+// details are surveyed. South-side homes face north onto JFK (front 0).
+// Not fitted: 186054660 and 622702815 (hidden behind street trees in every
+// frame), 821104371 and 777885536 (not clearly separable from outbuildings).
+import { frontage as kfkFrontage, applyStreetFit as kfkApplyStreetFit } from './neighborhood-photo-fits.js';
+
+const { white: kfkWhite, coal: kfkCoal, sash: kfkSash, door: kfkDoor, lamp: kfkLamp,
+  drain: kfkDrain, porch: kfkPorch, picture: kfkPicture, garage: kfkGarage, bed: kfkBed,
+  bush: kfkBush, siding: kfkSiding } = kfkFrontage;
+
+const kfkWalk = path => ({ path, widths: path.map(() => 1.05), material: 'concrete' });
+const kfkLights = (face, us, w = .86, y = .92, h = 1.2) => us.map(u => kfkSash(u, w, null, y, h, face));
+const kfkVent = (u, y, face = 'front') => ({ kind: 'gable-vent', face, u, y, w: .42, h: .46 });
+const kfkStack = (pos, datum, height) => ({ kind: 'chimney', pos, datum, height, w: .62, d: .56,
+  material: 'brick', colour: '#8a4c3c', capColour: '#9f9c94' });
+const kfkMetal = (wall, roof) => ({ ...kfkSiding(wall, roof), roofMaterial: 'metal', metalPanelWidth: .4 });
+const kfkBase = (height, colour = '#9a978e', material = 'concrete') => ({ foundation: { height, material, colour } });
+
+const kfkHomes = new Map();
+function kfkSurvey(street, camera, rows) {
+  for (const [id, views, spec] of rows) kfkHomes.set(id, { ...spec, streetReference: { street, camera, views } });
+}
+
+// Broadway corners (frames 2575/2576).
+kfkSurvey('North Broadway Street', [908.87, 1229.81], [
+  // Pale cream two-storey foursquare under a light grey roof facing
+  // Broadway. Full-width shed porch with white posts, railings and a lattice
+  // skirt; two upper sashes left of centre, a pair to the right.
+  [612693807, [2575, 2571], {
+    style: kfkSiding('#e4e1d2', '#99a3a3'),
+    fit: kfkBase(.5, '#8f8c84'),
+    add: [kfkPorch(.02, .76, 2.3, 'shed', 5, { roofRise: .35, railing: true, postWidth: .14, colour: kfkWhite,
+        postColour: kfkWhite, roofColour: '#8f989a', deckColour: '#7d7468', skirtColour: '#e8e6df' }),
+      kfkDoor(.45, kfkWhite, .5), kfkLamp(.52), kfkSash(.2, .9), kfkSash(.72, .9), kfkSash(.88, .9),
+      kfkSash(.3, .8, null, 3.55, 1.1), kfkSash(.52, .8, null, 3.55, 1.1),
+      kfkSash(.74, .8, null, 3.55, 1.1), kfkSash(.86, .8, null, 3.55, 1.1),
+      kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.3, .7]), ...kfkLights('left', [.3, .7], .8, 3.55, 1.1),
+      ...kfkLights('right', [.35, .7]), ...kfkLights('right', [.67], .8, 3.55, 1.1)],
+    planting: [kfkBush(.12, 1.4, 1.1, '#46632f', 1.2), kfkBush(.95, 1.0, .8, '#4c6a34', 1.0)],
+  }],
+  // White front-gable bungalow facing Broadway. Deep porch under the main
+  // gable with a solid white parapet trimmed in dark red, square piers and
+  // side steps; dark grey roof, shrubs along the parapet.
+  [83417808, [2576, 2574], {
+    style: kfkSiding('#efefea', '#4d5656'),
+    fit: kfkBase(.4, '#a19e96'),
+    add: [kfkPorch(.08, .92, 2.4, 'none', 3, { railing: true, postWidth: .32, postTrim: false, colour: kfkWhite,
+        postColour: kfkWhite, deckColour: '#8f8a80', stepAt: .12, stepRailColour: '#7a2f2a' }),
+      kfkDoor(.5, kfkWhite, .45), kfkLamp(.58), kfkSash(.24, .95), kfkSash(.76, .95),
+      kfkVent(.5, 4.6), kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.3, .55, .8]), ...kfkLights('right', [.25, .6])],
+    planting: [kfkBed(.5, 5.2, .7, 6, '#d65d6a', .6), kfkBush(.1, 1.0, .7, '#4a6833', .7)],
+    entryWalk: kfkWalk([[928.4, 1238.9], [924.6, 1238.9], [920.9, 1238.9]]),
+  }],
+]);
+
+// South side of JFK between Broadway and Locust (frames 2579/2583/2584).
+kfkSurvey('John F Kennedy Avenue', [883.23, 1227.4], [
+  // Beige steel garage building, pale metal roof, white roll-up door on the
+  // left of the north gable end and a meter box on the east wall.
+  [690595645, [2579, 2577, 2578], {
+    front: 0,
+    style: kfkMetal('#cfc8b4', '#d5d6d2'),
+    fit: kfkBase(.12, '#a8a59c'),
+    add: [kfkGarage(.32, 2.8, '#f0f0ea'), { kind: 'gable-vent', face: 'front', u: .5, y: 2.66, w: .4, h: .36 },
+      kfkDrain(.99, 'left'), kfkSash(.5, .7, null, 1.1, .8, 'left')],
+  }],
+]);
+
+kfkSurvey('John F Kennedy Avenue', [851.91, 1226.99], [
+  // White vinyl ranch (house no. 116). Front-gable porch on the right with a
+  // single white post, nine-lite half door, lamp and dark wall mailbox; a
+  // large dark-framed window under the main gable to the left.
+  [387999266, [2584, 2583, 2581], {
+    front: 0,
+    style: kfkSiding('#eceee9', '#7d8075'),
+    fit: kfkBase(.22, '#9b988f'),
+    add: [kfkPorch(.42, .98, 2.0, 'gable', 2, { roofRise: .9, postWidth: .15, colour: kfkWhite, postColour: kfkWhite,
+        deckColour: '#a29f97', gableMaterial: 'siding', gableColour: '#eceee9' }),
+      kfkSash(.2, 1.0, null, .9, 1.25), kfkDoor(.6, kfkWhite, 1.15), kfkLamp(.7), kfkSash(.84, .95, null, .9, 1.2),
+      kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.2, .45, .75]), ...kfkLights('right', [.3, .6, .85])],
+    planting: [kfkBush(.02, .9, .7, '#4b6a35', .7)],
+    entryWalk: kfkWalk([[851.2, 1240.6], [851.2, 1236.8], [851.2, 1233.2]]),
+  }],
+]);
+
+kfkSurvey('John F Kennedy Avenue', [815.94, 1226.62], [
+  // White vinyl front-gable house on a block foundation, charcoal shingles.
+  // Two sashes and an attic vent in the street gable; triple window and a
+  // small rear stoop down the east side.
+  [1018958409, [2584, 2585, 2591], {
+    front: 0,
+    style: kfkSiding('#eceeea', '#5f6563'),
+    fit: kfkBase(.48, '#8e8b84'),
+    add: [kfkSash(.32, .86, null, 1.0, 1.25), kfkSash(.66, .86, null, 1.0, 1.25), kfkVent(.5, 4.9),
+      kfkDrain(.01), kfkDrain(.99),
+      { ...kfkPicture(.47, 1.8, .95, 1.25, 'left'), shutters: null }, ...kfkLights('left', [.15, .6]),
+      kfkDoor(.88, kfkWhite, .5, 'left'), kfkPorch(.82, .96, 1.3, 'shed', 2, { face: 'left', roofRise: .3,
+        colour: kfkWhite, deckColour: '#8a857b' }),
+      ...kfkLights('right', [.2, .5, .8])],
+    planting: [kfkBush(.95, .9, .7, '#4e6b35', .7)],
+  }],
+]);
+
+// Middle block (frames 2592-2597).
+kfkSurvey('John F Kennedy Avenue', [778.32, 1228.85], [
+  // White cottage with a glazed sunporch across the street side (a ribbon
+  // of six sashes), grey roof.
+  [992376628, [2596, 2592, 2593], {
+    front: 0,
+    style: kfkSiding('#f0f0eb', '#8c9693'),
+    fit: kfkBase(.4, '#9a978f'),
+    add: [...[.12, .24, .36, .48].map(u => kfkSash(u, .78, null, 1.0, .95)),
+      kfkDoor(.64, kfkWhite, .5), kfkSash(.84, .9, null, .95, 1.15), kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.35, .7]), ...kfkLights('right', [.3, .7])],
+    planting: [kfkBush(.5, 1.6, .9, '#4b6a33', .9)],
+  }],
+]);
+
+kfkSurvey('John F Kennedy Avenue', [748.48, 1228.9], [
+  // Pale yellow hip-roofed house raised on a high concrete base. Full-width
+  // porch under the main hip with square posts, brown timber railings and
+  // steps toward the left; half-lite door and one sash under the porch,
+  // three sashes (centre pair) down the east side.
+  [407320550, [2596, 2595, 2597], {
+    front: 0,
+    style: kfkSiding('#ebe5c6', '#8d8c86'),
+    fit: kfkBase(.85, '#9d998e'),
+    add: [kfkPorch(.02, .98, 2.4, 'shed', 5, { roofRise: .3, railing: true, stepAt: .28, postWidth: .16,
+        colour: '#ece6cc', postColour: '#7a5a3e', deckColour: '#7d5b40', stepRailColour: '#6f523a',
+        roofColour: '#8d8c86' }),
+      kfkDoor(.44, kfkWhite, .5), kfkLamp(.36), kfkSash(.72, .86, null, 1.0, 1.25),
+      kfkDrain(.01), kfkDrain(.99), kfkSash(.24, .8, null, 1.0, 1.2, 'left'),
+      { ...kfkSash(.5, 1.4, null, 1.0, 1.2, 'left'), panes: [2, 2] }, kfkSash(.76, .7, null, 1.2, .9, 'left'),
+      ...kfkLights('right', [.3, .7])],
+    planting: [kfkBed(.7, 3.2, .7, 4, '#d84a5a', .55), kfkBush(.95, 1.2, 1.0, '#4a6a32', 1.0)],
+    entryWalk: kfkWalk([[761.0, 1238.4], [760.2, 1235.2], [758.0, 1232.6]]),
+  }],
+  // Tan vinyl ranch: front gable on the east with a large three-part picture
+  // window, recessed entry with a small sash, and a white two-car door in the
+  // west wing beside the concrete drive.
+  [1061107593, [2594, 2595, 2597], {
+    front: 0,
+    style: kfkSiding('#e2d4a8', '#7e8379'),
+    fit: kfkBase(.28, '#8f8c83'),
+    add: [kfkPicture(.2, 2.3, .8, 1.25), kfkLamp(.36), kfkDoor(.46, kfkWhite, .5), kfkSash(.55, .7, null, 1.0, 1.0),
+      kfkGarage(.8, 2.6, '#f2f1ec'), kfkVent(.2, 3.5), kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.35, .75]), ...kfkLights('right', [.6])],
+    planting: [kfkBush(.05, 1.1, .8, '#55743a', .8)],
+    entryWalk: kfkWalk([[739.9, 1243.6], [739.9, 1238.4], [741.0, 1233.0]]),
+  }],
+  // White 1.5-storey house with a front-gable single garage on the east, a
+  // porch with white posts across the west half, and a brick chimney.
+  [797449564, [2594, 2598, 2602], {
+    front: 0,
+    style: kfkSiding('#efefe9', '#8a8a80'),
+    fit: kfkBase(.35, '#9b988f'),
+    add: [kfkGarage(.25, 2.5, '#f2f2ec'), kfkPorch(.5, .98, 2.0, 'shed', 3, { roofRise: .35, postWidth: .14,
+        colour: kfkWhite, postColour: kfkWhite, deckColour: '#8f8b83' }),
+      kfkSash(.6, .86), kfkDoor(.76, kfkWhite, .5), kfkLamp(.84), { ...kfkSash(.5, .8, null, 3.4, .9), gable: true },
+      kfkStack([721.9, 1250.6], 240.56, 8.4), kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.25, .55, .8]), ...kfkLights('right', [.3, .65])],
+    entryWalk: kfkWalk([[718.9, 1240.6], [718.9, 1236.6], [718.9, 1232.6]]),
+  }],
+]);
+
+// Maple Street, west end (frames 2599-2606). East fronts on Maple.
+kfkSurvey('North Maple Street', [707.35, 1228.14], [
+  // White vinyl ranch with black shutters and a brown shingle roof, south
+  // gable to the left, attached garage at the north end. Mulched bed with
+  // low plants along the front, AC unit, white vinyl privacy fence.
+  [516491493, [2600, 2599, 2604], {
+    style: kfkSiding('#f1f1ec', '#6b6356'),
+    fit: kfkBase(.25, '#a29e95'),
+    add: [kfkSash(.12, .9, kfkCoal), { ...kfkSash(.36, 1.3, kfkCoal), panes: [2, 2] }, { ...kfkSash(.5, 1.3, kfkCoal), panes: [2, 2] },
+      kfkDoor(.64, kfkWhite, .5), kfkLamp(.69), kfkGarage(.777, 2.6, '#f2f2ec'),
+      kfkVent(.5, 2.3, 'left'), kfkDrain(.01), kfkDrain(.99),
+      ...kfkLights('left', [.35, .65]), ...kfkLights('back', [.2, .5, .8])],
+    planting: [kfkBed(.42, 6.0, .9, 8, '#c94a5c', .6), kfkBush(.6, .7, .6, '#4c6a34', .6)],
+  }],
+]);
+
+kfkSurvey('North Maple Street', [700.24, 1282.98], [
+  // Small white cottage: black-shuttered sashes, gabled stoop with a door
+  // on the right half, timber deck and rail to the north, brick chimney.
+  [262093971, [2603, 2605, 2606], {
+    style: kfkSiding('#f2f2ee', '#696155'),
+    fit: kfkBase(.32, '#999690'),
+    add: [kfkSash(.18, .82, kfkCoal), { ...kfkSash(.42, 1.2, kfkCoal), panes: [2, 2] },
+      kfkPorch(.6, .9, 1.4, 'gable', 2, { roofRise: .7, postWidth: .13, colour: kfkWhite, postColour: kfkWhite,
+        railing: true, deckColour: '#7c6a55', gableMaterial: 'siding', gableColour: '#f2f2ee' }),
+      kfkDoor(.75, kfkWhite, .5), kfkLamp(.66), kfkStack([672.0, 1291.2], 239.9, 5.4),
+      kfkDrain(.01), kfkDrain(.99), ...kfkLights('left', [.5]), ...kfkLights('right', [.35, .7])],
+    planting: [kfkBush(.1, .9, .7, '#4c6a34', .7)],
+    entryWalk: kfkWalk([[679.2, 1291.5], [682.6, 1291.5], [686.0, 1291.5]]),
+  }],
+]);
+
+export const kennedyPhotoIds = [...kfkHomes.keys()];
+
+export function kennedyPhotoFit(b) {
+  const spec = kfkHomes.get(b?.id);
+  if (!spec || b.kind !== 'house' || !b.roofParts?.length || b.fit?.streetReference) return b;
+  const base = Number.isFinite(spec.front) ? { ...b, front: spec.front } : b;
+  const revised = kfkApplyStreetFit(base, spec);
+  return revised === base ? b : revised;
+}

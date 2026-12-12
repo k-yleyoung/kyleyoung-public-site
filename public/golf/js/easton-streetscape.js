@@ -1,3 +1,4 @@
+import { fitWoodwardBlocks } from './woodward-blocks.js';
 // Street panorama references, from the 11th Street green
 // south to Mechanic. Verge widths and the locations between views are estimated.
 import { polkPhotoFit } from './polk-photo-homes.js';
@@ -53,7 +54,6 @@ export const EASTON_STREETS = [
   { road:550186375, from:[701.4,1342], to:[770.4,1340.9],
     finish:{markings:'none'}, walks:[[1.16, [[706.8,1336.4],[710.4,1334.1],[737.6,1333.7],[761.3,1333.4],[785,1332.7]]]],
     poles:[[708.2,1347.7], [736.7,1347], [763.6,1346.54], [800.2,1346.1]] },
-  { road:550186375, from:[770.4,1340.9], to:[846.7,1339.5], finish:{markings:'none'} },
   // 2434–2440. The hall and the open field have one continuous walk.
   easton([596.2, 1407], [595.7, 1343.5],
     [[591.1, 1348.6], [588.8, 1351.5], [589, 1370.1], [589.3, 1403.1]],
@@ -91,17 +91,18 @@ export function withEleventhGreen(course) {
 
 // Unpaint the matching collision cells in both resolutions. Leave all
 // other land types and the downloaded source buffers intact.
-export function eleventhGreenGround(grid, course, raw, contains) {
-  if (!grid || !raw || !course.eleventhGreen) return raw;
+export function clearVacantSite(grid, ring, raw, contains) {
+  if (!grid || !raw || !ring?.length) return raw;
   let result = raw;
-  const loX = Math.max(0, Math.floor((753-grid.x0)/grid.cell));
-  const hiX = Math.min(grid.w-1, Math.floor((773.1-grid.x0)/grid.cell));
-  const loZ = Math.max(0, Math.floor((976.6-grid.z0)/grid.cell));
-  const hiZ = Math.min(grid.h-1, Math.floor((988.6-grid.z0)/grid.cell));
+  const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
+  const loX = Math.max(0, Math.floor((Math.min(...xs)-grid.x0)/grid.cell));
+  const hiX = Math.min(grid.w-1, Math.floor((Math.max(...xs)-grid.x0)/grid.cell));
+  const loZ = Math.max(0, Math.floor((Math.min(...zs)-grid.z0)/grid.cell));
+  const hiZ = Math.min(grid.h-1, Math.floor((Math.max(...zs)-grid.z0)/grid.cell));
   for (let j=loZ; j<=hiZ; j++) for (let i=loX; i<=hiX; i++) {
     const n = j*grid.w+i;
     if (raw[n] !== SURFACE.BUILDING ||
-        !contains(grid.x0+(i+.5)*grid.cell, grid.z0+(j+.5)*grid.cell, course.eleventhGreen)) continue;
+        !contains(grid.x0+(i+.5)*grid.cell, grid.z0+(j+.5)*grid.cell, ring)) continue;
     if (result===raw) result=raw.slice();
     result[n]=SURFACE.ROUGH;
   }
@@ -115,6 +116,7 @@ export function fitEastonBlocks(course) {
   for (const [i,b] of course.buildings.entries()) {
     if ((b.kind !== 'house' && b.kind !== 'garage') || b.fit || b.door || b.venue || b.style?.source === 'seen') continue;
     const home = polkPhotoFit(eastonPhotoFit(northmaplePhotoFit(tenthPhotoFit(b))));
-    if (home !== b) course.buildings[i] = home;
+    const fitted = home === b ? fitWoodwardBlocks(b) : home;
+    if (fitted !== b) course.buildings[i] = fitted;
   }
 }

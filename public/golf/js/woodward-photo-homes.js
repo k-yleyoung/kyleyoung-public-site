@@ -1,0 +1,224 @@
+// Woodward Street between Polk and Calhoun. Chillicothe Street References
+// 2488-2547; the first listed view is the principal one. The houses keep the
+// measured footprints. Street-facing gables use revised scan sections.
+// West side (x 823-837) fronts east, east side (x 855-870) fronts west.
+// u runs from the viewer's left while facing each wall.
+// Not fitted: 73896519 (the two-storey wall seen in 2513/2517 disagrees with
+// the measured 2.9 m eave), 1018580715 (behind 1055776895 in every frame).
+import { frontage as wdwFrontage, applyStreetFit as wdwApplyStreetFit } from './neighborhood-photo-fits.js';
+
+const { white: wdwWhite, coal: wdwCoal, sash: wdwSash, door: wdwDoor, lamp: wdwLamp,
+  drain: wdwDrain, porch: wdwPorch, picture: wdwPicture, garage: wdwGarage,
+  bed: wdwBed, bush: wdwBush, row: wdwRow, siding: wdwSiding } = wdwFrontage;
+
+const wdwPave = (path, widths, material = 'concrete') => ({ path, widths, material });
+const wdwFootpath = path => wdwPave(path, path.map(() => 1.0));
+const wdwDrive = (path, width, material = 'concrete') => wdwPave(path, path.map(() => width), material);
+const wdwLights = (face, us, w = .86, y = .95, h = 1.2) => us.map(u => wdwSash(u, w, null, y, h, face));
+const wdwGableLight = (u, w, y, h, face = 'front') => ({ ...wdwSash(u, w, null, y, h, face), gable: true });
+const wdwVent = (u, y, face = 'front') => ({ kind: 'gable-vent', face, u, y, w: .42, h: .46, colour: wdwWhite });
+const wdwStack = (pos, datum, height, w = .62, colour = '#8c4a3a') => ({ kind: 'chimney', pos, datum, height, w, d: .56,
+  material: 'brick', colour, capColour: '#9e9a92' });
+const wdwMetal = (wall, roof) => ({ ...wdwSiding(wall, roof), roofMaterial: 'metal', metalPanelWidth: .4 });
+const wdwBase = (material, colour, height) => ({ foundation: { height, material, colour } });
+
+const wdwHomes = new Map();
+function wdwSurvey(street, camera, rows) {
+  for (const [id, views, spec] of rows) wdwHomes.set(id, { ...spec, streetReference: { street, camera, views } });
+}
+
+// North end, from the 2502-2506 position (sites 567715435 and 301809902).
+wdwSurvey('Woodward Street', [847.36, 1361.39], [
+  // Grey vertical-panel metal dwelling, low gable with the ridge along the
+  // street. Two windows on the east wall (the north one carries a window AC
+  // unit), one window toward the west end of the north gable wall.
+  // Small shrubs along the south half of the front; gravel drive to the south.
+  [567715435, [2503, 2505, 2504, 2511], {
+    style: wdwMetal('#a6aaa7', '#8b9193'),
+    fit: wdwBase('concrete', '#9a978f', .18),
+    add: [wdwSash(.24, .78, null, .95, 1.15), wdwSash(.62, .78, null, .95, 1.15),
+      wdwSash(.85, .8, null, .95, 1.1, 'right'), wdwSash(.5, .8, null, .95, 1.1, 'left'),
+      wdwVent(.5, 3.75, 'right'), wdwDrain(.01), wdwDrain(.99)],
+    planting: [...wdwRow([.08, .2, .34], .7, .6, '#557236', .55), wdwBush(.92, .6, .5, '#4f6d36', .5)],
+    driveway: wdwDrive([[831.6, 1384.6], [838.5, 1385.4], [845.2, 1385.6]], 3.0, 'gravel'),
+  }],
+  // Tan lap-sided cottage, dark grey shingles, brick chimney at the ridge.
+  // Large north gable wall with three windows; the street front has a single
+  // window on the recessed north bay, a three-light picture window, a second
+  // sash and a storm-doored entry at the south end. Steps cut through the
+  // low walk-side retaining wall.
+  [301809902, [2506, 2508, 2502, 2492], {
+    style: wdwSiding('#d8c49c', '#6c6a64'),
+    fit: wdwBase('concrete', '#a09a8c', .3),
+    add: [wdwSash(.13, .82, null, .95, 1.2), wdwPicture(.53, 1.7, .85, 1.25), wdwSash(.71, .78, null, .95, 1.2),
+      wdwDoor(.86, '#8f9493', .4), wdwLamp(.92),
+      wdwStack([862.6, 1383.3], 244.8, 6.1),
+      wdwVent(.5, 3.9, 'left'), wdwDrain(.3), wdwDrain(.99),
+      ...wdwLights('left', [.35, .62, .88], .8), ...wdwLights('right', [.4, .7])],
+    planting: [wdwBush(.78, .9, .8, '#4e6b34', .7), wdwBed(.62, 1.6, .6, 4, '#c94f4f', .45)],
+    entryWalk: wdwFootpath([[854.6, 1388], [851.5, 1388], [848.6, 1388]]),
+  }],
+]);
+
+// Middle block, from the 2507-2512 position.
+wdwSurvey('Woodward Street', [846.91, 1390.99], [
+  // Pale grey 2-storey with a front gable over the south half: shed-roofed
+  // bay window below a wide upper window. Glazed entry porch on the north
+  // half with a red door, railed concrete steps. Brick chimney at the south
+  // eave. Foundation shrubs under the bay.
+  [338290344, [2511, 2509, 2505, 2515], {
+    style: wdwSiding('#d6d8d3', '#3a4e4f'),
+    fit: wdwBase('concrete', '#8f8d86', .45),
+    add: [wdwPicture(.2, 2.3, .8, 1.35), wdwSash(.2, 1.3, null, 3.25, 1.15),
+      wdwPorch(.52, .88, 1.8, 'shed', 3, { railing: true, stepRails: true, postWidth: .12, roofRise: .3,
+        colour: '#5d6264', postColour: '#d6d8d3', roofColour: '#4a5354', deckColour: '#8a867d' }),
+      wdwDoor(.7, '#9b2f2c', .35), wdwLamp(.78), wdwSash(.72, 1.1, null, 3.25, 1.1),
+      wdwStack([831.4, 1399.7], 244.1, 7.4, .6, '#7d3e32'),
+      wdwDrain(.01), wdwDrain(.99),
+      ...wdwLights('left', [.3, .7]), ...wdwLights('left', [.5], .8, 3.3, 1.05),
+      ...wdwLights('right', [.35, .7]), ...wdwLights('right', [.5], .8, 3.3, 1.05)],
+    planting: [...wdwRow([.06, .14, .3], .9, .7, '#4d6a34', .7), wdwBush(.95, 1.0, .9, '#4a6631', .8)],
+    entryWalk: wdwFootpath([[835.2, 1393.3], [840, 1393.3], [844.4, 1393.3]]),
+  }],
+  // White vinyl house with attached garage on the recessed north wing:
+  // single white garage door and a service door, then the forward front
+  // gable with a small window, paired sashes and an entry at the south end.
+  // Wide concrete drive to the street, chain-link fence to the north.
+  [1063234280, [2510, 2507, 2513, 2508], {
+    style: wdwSiding('#eeeeea', '#3a4b4f'),
+    fit: wdwBase('concrete', '#a3a097', .25),
+    add: [wdwSash(.06, .7, null, 1.2, .8), wdwGarage(.27, 2.6, wdwWhite), wdwDoor(.4, wdwWhite, .6),
+      wdwLamp(.45), wdwSash(.58, .7, null, 1.1, 1.0), wdwVent(.75, 2.59),
+      wdwSash(.74, 1.3, null, .95, 1.2), wdwDoor(.9, wdwWhite, .45), wdwLamp(.95),
+      wdwDrain(.01), wdwDrain(.5), wdwDrain(.99),
+      ...wdwLights('left', [.4, .75]), ...wdwLights('right', [.3, .65])],
+    planting: [wdwBush(.78, 1.1, .8, '#4b6a33', .7), wdwBush(.86, .8, .7, '#4b6a33', .6)],
+    driveway: wdwDrive([[861, 1404.6], [855, 1404.6], [848.6, 1404.6]], 4.6),
+    entryWalk: wdwFootpath([[856.2, 1415.4], [852.5, 1415.4], [848.8, 1415.4]]),
+  }],
+]);
+
+// South of the alley, from the 2513-2517 position.
+wdwSurvey('Woodward Street', [846.04, 1422.39], [
+  // White frame 1.5-storey: gabled front dormer with paired sashes, full
+  // front porch on brick piers with three square columns and lattice skirt,
+  // brick chimney rising on the north wall near the front corner.
+  [960142929, [2516, 2524, 2514], {
+    style: wdwSiding('#efefea', '#7d857e'),
+    fit: wdwBase('concrete', '#9a978f', .55),
+    add: [wdwPorch(.04, .82, 2.2, 'shed', 3, { railing: true, postWidth: .2, roofRise: .35, colour: wdwWhite,
+        postColour: wdwWhite, roofColour: '#7d857e', deckColour: '#8c877e', skirtColour: '#ecebe5',
+        postBase: { colour: '#8a4e3e', material: 'brick', width: .46, height: .85, toGrade: true } }),
+      wdwSash(.2, .86, null, 1.0, 1.25), wdwDoor(.45, wdwWhite, .5), wdwLamp(.52), wdwSash(.68, .86, null, 1.0, 1.25),
+      { kind: 'dormer', face: 'front', pos: [833.6, 1443.5], style: 'gable', w: 2.2, wallHeight: 1.3, windowPanes: [2, 2] },
+      wdwStack([834.7, 1440.3], 243.31, 7.3, .7, '#8a4434'),
+      wdwDrain(.01), wdwDrain(.99),
+      ...wdwLights('right', [.4, .72], .82, 1.0, 1.25), ...wdwLights('left', [.35, .7], .82, 1.0, 1.25)],
+    planting: [wdwBush(.95, .9, .8, '#4c6a33', .7)],
+    entryWalk: wdwFootpath([[839, 1444.9], [842, 1444.9], [844.4, 1444.9]]),
+  }],
+]);
+
+// From the 2518-2521 position.
+wdwSurvey('Woodward Street', [845.97, 1453.35], [
+  // Sage-green lap siding under a green standing-seam roof, gable to the
+  // street. Glazed gabled porch with white sashes across the north part of
+  // the front, white-railed steps; three windows on the north wall.
+  [963980942, [2519, 2524, 2516], {
+    style: wdwMetal('#a9b98a', '#3f6b4c'),
+    fit: wdwBase('concrete', '#9a978f', .35),
+    add: [wdwSash(.13, .8, null, .95, 1.2),
+      wdwPorch(.3, .98, 2.3, 'gable', 2, { railing: true, stepRails: true, postWidth: .14, roofRise: .8,
+        colour: wdwWhite, postColour: wdwWhite, roofColour: '#5f5c58', deckColour: '#8c887f',
+        gableMaterial: 'siding', gableColour: '#a9b98a' }),
+      wdwDoor(.55, wdwWhite, .5), wdwLamp(.62), wdwSash(.8, .9, null, .95, 1.2),
+      wdwVent(.5, 3.9), wdwDrain(.01), wdwDrain(.99),
+      ...wdwLights('right', [.38, .65, .84], .78, .95, 1.2), ...wdwLights('left', [.4, .7], .78, .95, 1.2)],
+    planting: [wdwBush(.22, .8, .7, '#557236', .6), wdwBed(.1, 1.2, .5, 3, '#d8c95a', .45)],
+    entryWalk: wdwFootpath([[838.9, 1463.7], [841.5, 1463.7], [844.4, 1463.7]]),
+  }],
+  // White 1.5-storey, gable to the street with a single upper sash; shed
+  // porch across the front. Views 2518 and 2520 show the lattice panel
+  // and the entry on opposite ends.
+  [1055776895, [2518, 2520, 2517, 2525], {
+    style: wdwSiding('#f0f0eb', '#3a5157'),
+    fit: { ...wdwBase('concrete', '#8f8c84', .4),
+      // Street gable faces west. The central 3DEP cross-section peaks across
+      // the narrow span. The low end returns are the porch and rear addition.
+      parts: [{ c: [864.6, 1448.6], w: 15.4, d: 6.3, angle: 1.593, type: 'gable',
+        ridgeDir: 1.593, eave: 5.22, ridge: 7.7, datum: 243.063, continuous: true }],
+    },
+    add: [wdwPorch(.025, .975, 1.83, 'shed', 3, { railing: [.03,.53], railPattern:'lattice',
+        postWidth:.15, stepAt:.772, roofRise:.46, colour:'#89654b', soffit:true,
+        postColour:'#705338', roofColour:'#555456', deckColour:'#7d6a56', skirtColour:'#8a6a4c' }),
+      wdwDoor(.78, wdwWhite, .5), wdwLamp(.68), wdwSash(.34, .89, null, .83, 1.39),
+      wdwGableLight(.5, .77, 3.7, 1.28), wdwVent(.5, 5.35), wdwDrain(.99),
+      ...wdwLights('left', [.35, .6], .8, .95, 1.25), ...wdwLights('left', [.35, .6], .78, 2.91, .86),
+      ...wdwLights('right', [.4, .7], .8, .95, 1.25)],
+    entryWalk: wdwFootpath([[855.1, 1450.1], [853.95, 1450.1]]),
+  }],
+  // White lap-sided 1.5-storey under a green standing-seam roof, gable to
+  // the street. Wood-railed front deck with a shed roof, upper gable sash,
+  // dark block foundation; two windows on the north wall.
+  [846208350, [2520, 2517, 2521, 2522], {
+    style: wdwMetal('#efefea', '#4f7a58'),
+    fit: { ...wdwBase('concrete', '#56585a', .5),
+      // Street gable faces west. The central 3DEP cross-section peaks across
+      // the narrow span. The low end returns are the porch and rear addition.
+      parts: [{ c: [863.6, 1464.1], w: 13.1, d: 6.4, angle: 1.593, type: 'gable',
+        ridgeDir: 1.593, eave: 4.43, ridge: 7.1, datum: 242.724, continuous: true }],
+    },
+    add: [wdwPorch(.04, .96, 2.0, 'shed', 2, { railing: true, postWidth: .13, roofRise: .3, colour: wdwWhite,
+        postColour: wdwWhite, roofColour: '#4f7a58', deckColour: '#7a6550' }),
+      wdwSash(.18, .8, null, .95, 1.2), wdwDoor(.42, wdwWhite, .5), wdwLamp(.55), wdwSash(.75, .8, null, .95, 1.2),
+      wdwGableLight(.5, .7, 3.95, .9), wdwDrain(.01), wdwDrain(.99),
+      ...wdwLights('left', [.45, .65], .78, .95, 1.25), ...wdwLights('right', [.4, .7], .78, .95, 1.25)],
+    planting: [wdwBush(.08, .9, .8, '#4a6631', .7)],
+    entryWalk: wdwFootpath([[855, 1463.3], [851.5, 1463.3], [848.6, 1463.3]]),
+  }],
+]);
+
+// South end, from the 2522-2527 position.
+wdwSurvey('Woodward Street', [846.27, 1513.15], [
+  // Beige hip-roofed cottage with a small centre front gable over a
+  // three-part brown-framed window, wood-railed deck and steps toward the
+  // north end, brick flue behind the ridge.
+  [687490038, [2526, 2519], {
+    style: wdwSiding('#d9cca6', '#bcc4c0'),
+    fit: wdwBase('concrete', '#8f8a7e', .45),
+    add: [wdwSash(.12, .8, null, .95, 1.15), wdwPicture(.45, 1.5, .85, 1.3),
+      wdwPorch(.32, .98, 2.0, 'none', 0, { railing: true, colour: '#7a6550', deckColour: '#7a6550' }),
+      wdwDoor(.76, '#6b4b39', .4), wdwLamp(.89), wdwStack([828.6, 1487.7], 242.55, 7.0, .5),
+      wdwDrain(.01), wdwDrain(.99),
+      ...wdwLights('left', [.3, .65]), ...wdwLights('right', [.3, .65])],
+    planting: [wdwBush(.2, .8, .6, '#557236', .5)],
+    entryWalk: wdwFootpath([[837.2, 1486.2], [840.5, 1486.2], [844.4, 1486.2]]),
+  }],
+  // Cream vinyl ranch with brown shingles. Shed porch on slim white posts at
+  // the north end with a black-shuttered door bay, small sash, then the
+  // recessed attached garage at the south end with its door raised.
+  // Concrete drive to the street; front walk returns to the drive.
+  [791430737, [2527, 2521], {
+    style: wdwSiding('#ece2bd', '#76675e'),
+    fit: wdwBase('concrete', '#a09c90', .3),
+    add: [wdwPorch(.02, .3, 1.6, 'shed', 3, { postWidth: .12, roofRise: .3, colour: wdwWhite,
+        postColour: wdwWhite, roofColour: '#76675e', deckColour: '#9a968c' }),
+      wdwSash(.07, .8, wdwCoal, .95, 1.2), wdwDoor(.16, wdwWhite, .45), wdwLamp(.2),
+      wdwSash(.25, .9, wdwCoal, .95, 1.2), wdwSash(.44, .7, null, 1.1, .95),
+      wdwGarage(.8, 2.7, wdwWhite, 'front', .9), wdwLamp(.88),
+      wdwDrain(.01), wdwDrain(.612), wdwDrain(.99),
+      ...wdwLights('right', [.42, .62], .7, 1.1, .9), ...wdwLights('left', [.5])],
+    planting: [wdwBush(.33, 1.1, .7, '#4f6d36', .6), wdwBed(.1, 1.4, .5, 3, '#e1a3b4', .4)],
+    driveway: wdwDrive([[859.6, 1495], [854, 1495], [848.6, 1495]], 3.4),
+    entryWalk: wdwFootpath([[856.3, 1482.6], [855.2, 1484.5], [855.2, 1493.3]]),
+  }],
+]);
+
+export const woodwardPhotoIds = [...wdwHomes.keys()];
+
+export function woodwardPhotoFit(b) {
+  const spec = wdwHomes.get(b?.id);
+  if (!spec || b.kind !== 'house' || b.fit?.streetReference) return b;
+  const revised = wdwApplyStreetFit(b, spec);
+  return revised === b ? b : revised;
+}

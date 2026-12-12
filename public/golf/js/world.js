@@ -1,6 +1,7 @@
+import { withCalhounSite } from './calhoun-site.js';
 import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
-import { fitEastonBlocks, withEleventhGreen, eleventhGreenGround } from './easton-streetscape.js';
+import { fitEastonBlocks, withEleventhGreen, clearVacantSite } from './easton-streetscape.js';
 import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
 import { withSouthFronts } from './washington-south.js';
 import { southWorkshops } from './south-workshops.js';
@@ -82,7 +83,8 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
-    course = withResidentialPhotoFits(withEleventhGreen(applyResidentialStreetSurvey(course)));
+    course = withCalhounSite(applyResidentialStreetSurvey(course));
+    course = withResidentialPhotoFits(withEleventhGreen(course));
     course = withCherryFirstChristian(course);
     course = withSpringhillLaundry(course);
     course = withBarnabasWalnut(course);
@@ -102,7 +104,9 @@ export class World {
     }
     this.heights = heights;
     const surveyedGround = (grid, land) => {
-      const pavilion = pavilionGround(grid, this.course, eleventhGreenGround(grid, this.course, land, pointInPolygon), pointInPolygon);
+      const green = clearVacantSite(grid, this.course.eleventhGreen, land, pointInPolygon);
+      const tower = clearVacantSite(grid, this.course.calhounSite?.cleared, green, pointInPolygon);
+      const pavilion = pavilionGround(grid, this.course, tower, pointInPolygon);
       const vine = withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
       const laundry = withSpringhillLaundryGround(grid, this.course, vine, pointInPolygon);
       const downtown = withWashingtonGround(grid, this.course, civicGround(grid, this.course, laundry, pointInPolygon));

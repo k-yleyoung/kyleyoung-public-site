@@ -174,3 +174,15 @@ South Mitchell Avenue extension and gravel approaches were traced from
 the southern atlas imagery. Ground was graded to the roadway centerline.
 The nearby modeled groves use local maxima in normalized Missouri USGS
 3DEP 2020 lidar heights. Individual tree positions and species are estimates.
+
+Woodward, Polk, Calhoun, Broadway and Kennedy
+The Calhoun tank profile and location and 9,573 existing tree crown estimates
+use public-domain USGS 3DEP Missouri lidar (MO_FEMANRCS_3_2020). Crown axes
+and lower foliage are inferred from multi-return points. Tree growth and
+removals since the flight are only partly reflected.
+https://registry.opendata.aws/usgs-lidar/
+https://s3-us-west-2.amazonaws.com/usgs-lidar-public/MO_FEMANRCS_3_2020/ept.json
+Local Street View references 2475–2606 and Google Earth aerial views informed
+original modeled street fronts and the tower. No Google images are bundled.
+Porch depths, posts, hidden sides, colors and parts of the sidewalk paths
+between viewpoints are estimates.
