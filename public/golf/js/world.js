@@ -1,3 +1,4 @@
+import { clubBuilding } from './golf-clubhouses.js';
 import { fitEastonBlocks, withEleventhGreen, eleventhGreenGround } from './easton-streetscape.js';
 import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
 import { withSouthFronts } from './washington-south.js';
@@ -109,6 +110,13 @@ export class World {
     this.surface = surveyedGround(course.surface, surface);
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
+    if (this.course.buildings) this.course.buildings = this.course.buildings.map(b => {
+      if (b.id === 924 && b.kind === 'school' && !b.campusExterior &&
+          b.name === 'Bishop Hogan Memorial School' && b.poly?.length === 14 &&
+          Math.hypot(b.poly[0][0]-403.4, b.poly[0][1]-1181.8) < .05)
+        return { ...b, campusExterior:'bishop hogan' };
+      return clubBuilding(b);
+    });
     fitEastonBlocks(this.course);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);

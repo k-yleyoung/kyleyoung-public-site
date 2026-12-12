@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  CHILLICOTHE_CLUBHOUSE, INTERIOR, MULLIGANS, PROP_KINDS, layoutFor, canEnter, interiorEnv, interiorSightPitch,
+  CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE, INTERIOR, MULLIGANS, PROP_KINDS, layoutFor, canEnter, interiorEnv, interiorSightPitch,
   exitPoint, exteriorAccess, localToWorld, atExit,
 } from '../../public/golf/js/interiors.js';
-import { loadWorld, pointInPolygon } from '../../public/golf/js/world.js';
+import { loadCityWorld, loadWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { AVATAR, avatarStep, newAvatar, worldEnv } from '../../public/golf/js/avatar.js';
 import { fightBlock } from '../../public/golf/js/roam-combat.js';
@@ -564,4 +564,30 @@ test('indoor orbit clears foreground walls and tall shop fixtures while keeping 
   room.props = [{x:0,z:2,w:1,d:.6,h:1.95}];
   assert.ok(interiorSightPitch(room,focus,0,pitch,8)>pitch);
   assert.equal(interiorSightPitch(room,focus,0,pitch,1.3),pitch);
+});
+
+
+test('both mapped clubhouses open the correct pro shop from a walkable door and reach check-in', async () => {
+  const disk = async url => new Response(readFileSync(new URL(url)));
+  const world = await loadCityWorld(MAP_DATA.href, null, disk);
+  const outside = worldEnv(world);
+  for (const [id, course, profile] of [[382, 'country-club', CHILLICOTHE_CLUBHOUSE],
+    [254834908, 'green-hills', GREEN_HILLS_CLUBHOUSE]]) {
+    const building = world.course.buildings.find(b => b.id === id);
+    assert.equal(building.kind, 'clubhouse');
+    assert.equal(building.golfClub, course);
+    assert.ok(canEnter(world, building));
+    const exit = exteriorAccess(building, outside);
+    assert.ok(exit && Math.hypot(exit[0]-building.door[0],exit[1]-building.door[1]) < .55);
+    const layout = layoutFor(building, id);
+    assert.equal(layout.profile, profile);
+    assert.equal(checkReachable(layout), null);
+    const shop = layout.rooms.find(q => q.name === 'pro shop');
+    const desk = layout.props.find(p => p.kind === 'counter' && overlap(p, shop));
+    assert.ok(desk && flood(layout).some(([x,z]) => Math.hypot(x-desk.x,z-desk.z) <= 2.3));
+    if (id === 254834908) {
+      const snack = layout.rooms.find(q => q.name === 'snack bar');
+      assert.ok(layout.props.some(p => p.kind === 'bar' && overlap(p, snack)));
+    }
+  }
 });

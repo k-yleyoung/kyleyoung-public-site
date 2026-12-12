@@ -1,3 +1,4 @@
+import { buildClubExterior } from './golf-club-exterior.js';
 import { buildSeasonsFront } from './seasons-front.js';
 import { buildRollerFront } from './roller-front.js';
 // Detailed buildings: houses and other kinds built from a footprint plus a style in the shared
@@ -1411,7 +1412,7 @@ function fittedPorchDepth(spec) {
  */
 export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: fitGiven, yardWorld } = {}) {
   const cherryChurch = isCherryFirstChristian(b);
-  if (b.campusExterior || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
+  if (b.campusExterior || b.golfClub || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   if (b.photoVenue === 'roller' || b.photoVenue === 'seasons') {
     const start = buf.pos.length, before = buf.triangles;
@@ -1488,6 +1489,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     return result({ floor, ...buildBarnabasHome(W, { base, floor, ground, detail, colour: lin, mat: MAT }) });
   }
 
+  if (b.golfClub) {
+    return result({ floor, ...buildClubExterior(W, b, { floor, base, detail, ground, colour:lin, mat:MAT }) });
+  }
   if (b.campusExterior) {
     const geometry = buildSchoolExterior(W, b, { base, floor, ground, detail, signs, colour: lin, mat: MAT });
     return result({ floor, ...geometry });

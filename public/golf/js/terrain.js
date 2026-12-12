@@ -348,6 +348,11 @@ void main() {
     green = shortTurf(cGreen, nLarge, 0.24 * speckle, 0.099 * grain + 0.040 * blades, greenBands * (1.0 - border), 0.0) * (1.0 - 0.106 * border);
     fringe = shortTurf(cFringe, nMed, 0.75 * speckle, 0.14 * grain + 0.15 * blades, 0.28 * greenBands, bladeLight);
     tee = shortTurf(cTee, nLarge, 0.56 * speckle, 0.84 * fineGrass, 0.84 * greenBands, bladeLight) * (1.0 - 0.080 * border);
+    #ifdef GROUND_MATERIALS
+    vec3 toEye = cameraPosition - vWorld;
+    fair *= mowSheen(frequency.xy, toEye, panel);
+    green *= mowSheen(frequency.zw, toEye, 0.8 * greenBands * (1.0 - border));
+    #endif
     rakeDirection = normalize(frequency.xy);
   }
   #endif
@@ -421,12 +426,22 @@ void main() {
     #ifdef GROUND_MATERIALS
     linksFair *= mix(1.0, lawn.y, 0.85);
     linksClose *= mix(1.0, lawn.y, mix(0.8, 0.64, putting));
+    vec3 golfEye = cameraPosition - vWorld;
+    linksFair *= mowSheen(fairDirection, golfEye, roll) * stepCutTone(maskBand(mowing.r, 0.06, 0.42, 0.80));
+    // Collar: the longer cut ring at the putting surface edge. Tees pack 148/255, below the band.
+    linksClose *= mowSheen(greenDirection, golfEye, putting * cut) * collarTone(maskBand(mowing.g, 0.66, 0.84, 0.99));
     #endif
     col = mix(col, linksFair, surveyEdge * fairCoverage * mix(0.48, 0.83, nearGround));
     col = mix(col, linksClose, surveyEdge * closeTurf * mix(0.53, 0.90, nearGround));
+    #ifdef GROUND_MATERIALS
+    col *= mix(vec3(1.0), bunkerLipTurf(mowing.b), surveyEdge * nearGround);
+    #endif
     float coverage = edge(mowing.b);
     if (coverage > 0.0) {
       vec3 sand = groomedBunker(cSand * vec3(1.02, 1.0, 0.94), p, raking, mowing.b, N, dx, dy, footprint, nMed, uWetness, uSunDir);
+      #ifdef GROUND_MATERIALS
+      sand *= mix(vec3(1.0), bunkerLipSand(mowing.b), nearGround);
+      #endif
       col = mix(col, sand, surveyEdge * coverage * mix(0.73, 0.99, nearGround));
     }
     drawn = max(drawn, surveyEdge * max(max(fairCoverage, closeTurf), coverage) * 0.67);

@@ -437,6 +437,108 @@ function trade(r, auto) {
   }
 }
 
+// Red-wall art room: colour wheel, wire drying rack and a clothesline of work.
+function artPolish(r) {
+  r.wallPanel('west', -1.6, 1.85, [0.95, 0.95], (ctx, w, h) => {
+    ctx.fillStyle = '#efe6cf';
+    ctx.fillRect(0, 0, w, h);
+    const hues = ['#d23b3b', '#e9822f', '#f1cf3a', '#7cb342', '#2f8fc9', '#6a4aa8'];
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = i % 2 ? hues[(i - 1) / 2] + 'aa' : hues[i / 2];
+      ctx.beginPath();
+      ctx.moveTo(w / 2, h / 2);
+      ctx.arc(w / 2, h / 2, w * 0.42, (i * PI) / 6, ((i + 1) * PI) / 6);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#efe6cf';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w * 0.14, 0, PI * 2);
+    ctx.fill();
+  }, 0.03);
+  const [x, z] = [4.4, 4.2];
+  for (const dx of [-0.42, 0.42])
+    for (const dz of [-0.26, 0.26]) r.rod([x + dx, 0.02, z + dz], [x + dx, 1.32, z + dz], 0.012, '#3c3f41');
+  for (let i = 0; i < 12; i++) {
+    const y = 0.22 + i * 0.09;
+    r.rod([x - 0.42, y, z], [x + 0.42, y, z], 0.004, '#53575a', 4);
+    if (i % 3 !== 1) r.box([0.7, 0.003, 0.42], [x, y + 0.006, z], paint[i % 5]);
+  }
+  r.rod([-4.6, 2.48, 4.9], [3.6, 2.42, 4.9], 0.005, '#6b6257', 4);
+  for (let i = 0; i < 11; i++) {
+    const u = -4.2 + i * 0.75;
+    r.panel([0.42, 0.56], [u, 2.13, 4.88], print(['SKY', 'BARN', 'FIELD', 'RIVER'][i % 4], i), PI);
+    r.box([0.03, 0.06, 0.02], [u, 2.42, 4.87], '#c8a46a');
+  }
+}
+
+// Black-top lab: tall storage, glassware, goggle cabinet and a rear board.
+function sciencePolish(r) {
+  r.box([0.6, 2.2, 1.6], [-5.15, 1.1, 1.2], '#b5814f');
+  for (const dz of [-0.4, 0.4]) {
+    r.box([0.02, 2.08, 0.76], [-4.84, 1.1, 1.2 + dz], '#c08a56');
+    r.box([0.025, 0.14, 0.02], [-4.82, 1.1, 1.2 + dz * 0.15], '#585855');
+  }
+  for (const [x, z] of [[-3.7, -2.45], [0.75, -2.45], [-3.7, -0.1], [0.75, 2.35]]) {
+    r.box([0.32, 0.012, 0.18], [x, 0.946, z], '#d9d4c4');
+    [0.06, 0.1, 0.075].forEach((rad, i) => {
+      const u = x - 0.1 + i * 0.1;
+      r.rod([u, 0.952, z], [u, 0.952 + rad * 1.6, z], rad * 0.45, '#cfe4e6', 10);
+      r.rod([u, 0.953, z], [u, 0.952 + rad * 0.6, z], rad * 0.43, ['#6fb3d6', '#e7a33e', '#8fbf6a'][i], 10);
+    });
+  }
+  r.box([0.22, 0.9, 1.0], [5.36, 1.55, 1.4], '#d8dad5');
+  r.crystal([0.02, 0.78, 0.9], [5.15, 1.55, 1.4], '#9fc3cf', 0.3);
+  for (let i = 0; i < 6; i++) r.box([0.07, 0.05, 0.14], [5.2, 1.24 + (i % 3) * 0.24, 1.15 + Math.floor(i / 3) * 0.5], '#2f3a44');
+  r.wallPanel('south', 0, 1.65, [3.4, 1.1], (ctx, w, h) => {
+    ctx.fillStyle = '#b48a5a';
+    ctx.fillRect(0, 0, w, h);
+    const titles = ['CELLS', 'MATTER', 'ENERGY', 'WEATHER', 'FORCES', 'ROCKS'];
+    titles.forEach((t, i) => {
+      const x = w * (0.05 + (i % 3) * 0.31), y = h * (0.08 + Math.floor(i / 3) * 0.46);
+      ctx.fillStyle = '#f2ecdc';
+      ctx.fillRect(x, y, w * 0.27, h * 0.38);
+      ctx.fillStyle = paint[i % 5];
+      ctx.fillRect(x + w * 0.02, y + h * 0.06, w * 0.23, h * 0.18);
+      label(ctx, t, x + w * 0.135, y + h * 0.31, h * 0.07, '#333', 800);
+    });
+  }, 0.03);
+}
+
+// Commons alcove: red-banded counter front, milk cooler and an original mural.
+function cafeteriaPolish(r) {
+  r.box([0.02, 0.2, 5.36], [6.148, 0.2, -0.92], '#a3242f');
+  r.box([0.02, 0.03, 5.36], [6.147, 0.32, -0.92], '#e0c45a');
+  r.box([0.82, 1.02, 1.2], [8.6, 0.52, -4.4], '#b9bcb8');
+  r.crystal([0.02, 0.6, 1.0], [8.18, 0.62, -4.4], '#c9e0e6', 0.35);
+  for (let i = 0; i < 8; i++)
+    r.box([0.12, 0.16, 0.12], [8.4, 0.42 + Math.floor(i / 4) * 0.28, -4.8 + (i % 4) * 0.26], i % 3 ? '#e9e4d6' : '#c7473f');
+  r.wallPanel('east', -4.6, 2.05, [2.8, 1.5], (ctx, w, h) => {
+    const sky = ctx.createLinearGradient(0, 0, w, h);
+    sky.addColorStop(0, '#7a1f2a');
+    sky.addColorStop(1, '#a8323d');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w * 0.3, h * 0.52);
+    ctx.rotate(-0.35);
+    ctx.fillStyle = '#ffffffaa';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(s * w * 0.04, -h * 0.2, w * 0.05, h * 0.2, s * 0.5, 0, PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? '#1b1b1b' : '#f2c230';
+      ctx.beginPath();
+      ctx.ellipse(-w * 0.12 + i * w * 0.045, 0, w * 0.035, h * (0.16 - i * 0.012), 0, 0, PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    label(ctx, 'GO', w * 0.68, h * 0.35, h * 0.2, '#f2c230', 900);
+    label(ctx, 'HORNETS', w * 0.68, h * 0.62, h * 0.2, '#ffffff', 900);
+  }, 0.03);
+}
+
 export function roomDetails(id, shadows, { width, depth, height }) {
   const room = new RoomModel(width, depth, height);
   bounce(room, id, shadows);
@@ -482,9 +584,11 @@ export function roomDetails(id, shadows, { width, depth, height }) {
       break;
     case 'middle-art':
       art(room);
+      artPolish(room);
       break;
     case 'middle-science':
       science(room);
+      sciencePolish(room);
       break;
     case 'high-gym':
     case 'elementary-gym':
@@ -497,6 +601,7 @@ export function roomDetails(id, shadows, { width, depth, height }) {
     case 'high-cafeteria':
     case 'middle-cafeteria':
       lunch(room, id);
+      if (id === 'high-cafeteria') cafeteriaPolish(room);
       break;
     case 'high-foods':
       foods(room);

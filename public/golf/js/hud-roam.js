@@ -538,7 +538,7 @@ export class RoamHud {
     this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels }));
   }
 
-  showGolf({ courseId, course, device, friends = false }) {
+  showGolf({ courseId, course, device, friends = false, practice = [], onPractice }) {
     let count = course.singleLoop ? 18 : 9;
     const { header, map } = mapHeader(course.name ?? 'Chillicothe Country Club', 'Play a round', 'Course map with the selected holes highlighted');
     const summary = h('p', { class: 'round-facts', role: 'status' });
@@ -581,13 +581,15 @@ export class RoamHud {
       h('div', { class: 'golf-local' }, h('label', {}, 'Golfers on this device', localCount), h('div', { class: 'golf-local-names' }, ...guestNames)),
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Tee off', onclick: start }),
+        ...practice.map(facility => h('button', { class:'btn', type:'button',
+          text: facility.kind === 'putting' ? 'Putting green' : 'Driving range', onclick: () => onPractice(facility) })),
         ...(friends ? [h('button', { class: 'btn', type: 'button', text: 'Play with friends',
           onclick: () => this.emit('golf-friends', { holes: count, courseId, teeId }) })] : []),
         h('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: () => this.emit('resume') }))));
     this.watchMap(map, draw);
   }
 
-  showPractice({ kind, title, stations }, start) {
+  showPractice({ kind, title, stations }, start, back = () => this.emit('resume')) {
     const target = kind === 'range' ? h('select', { class: 'field', 'aria-label': 'Range target' }) : null;
     const station = h('select', { class: 'field', 'aria-label': 'Practice station', onchange: () => refreshTargets() },
       stations.map(({ name }, i) => h('option', { value: i, text: name })));
@@ -599,7 +601,7 @@ export class RoamHud {
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Start practice', 'data-practice': true,
           onclick: () => start(stations[Number(station.value)].shots[Number(target?.value ?? 0)]) }),
-        h('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: () => this.emit('resume') })));
+        h('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: back })));
   }
 
 }

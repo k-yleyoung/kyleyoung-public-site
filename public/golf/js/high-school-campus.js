@@ -1,4 +1,5 @@
 import { ShapeUtils, Vector2 } from 'three';
+import { bishopHogan, isBishopHogan } from './bishop-hogan-exterior.js';
 
 const WEST = [-1, 0];
 const EAST = [1, 0];
@@ -207,6 +208,13 @@ function highSchool(mesh, b, { base, floor, ground, detail, colour, mat }) {
       }
     }
     mesh.sign(gym, 'CHILLICOTHE HIGH SCHOOL', -15.2, -.1, 248.22, .88, .07, '#e4e1d4');
+    // School spirit on the gym's north side: a maroon band with cream lettering. It stands
+    // proud of the pilasters (.026) and stays under the coping trim (249.37).
+    mesh.panel(gymSide, -15.6, .3, 248.02, 249.16, .05, colour('#6a1d25'));
+    mesh.panel(gymSide, -15.6, .3, 247.94, 248.02, .055, colour('#d9d4c4'), mat.CONCRETE);
+    mesh.sign(gymSide, 'HOME OF THE HORNETS', -14.9, -.4, 248.22, .74, .07, '#ece6d6');
+    // A cast-stone sill course along the lawn wing ties the window heads together.
+    mesh.panel(lawnWing, -9.4, 9.85, frontLevel + 2.72, frontLevel + 2.86, .07, colour('#cfc9b8'), mat.CONCRETE);
     const metal = colour('#a5a7a0');
     for (const [x, z, y, w] of [[-41, -1367, 250.37, .76], [-26, -1361, 250.06, .58], [-19, -1334, 245.75, .9],
       [-2, -1309, 244.52, .58], [-9, -1262, 255.39, .75], [-9, -1255, 255.39, .75], [-9, -1248, 255.39, .75]]) {
@@ -233,6 +241,13 @@ function districtOffices(mesh, b, { base, floor, ground, detail, colour, mat }) 
     mesh.panel(entry, -6.68, 6.68, y + 3.25, y + 6.56, .005, dark, mat.METAL);
     mesh.panel(entry, -length, -6.99, y + 3.48, y + 4.74, .22, dark, mat.METAL);
     mesh.panel(entry, 6.99, length, y + 3.48, y + 4.74, .22, dark, mat.METAL);
+    // The sign band is horizontally ribbed metal. The ribs sit between the band (.22) and the letters (.26).
+    const rib = colour('#3c4448');
+    for (let k = 0; k < 9; k++) {
+      const ry = y + 3.53 + k * .135;
+      mesh.panel(entry, -length + .04, -7.03, ry, ry + .045, .236, rib, mat.METAL);
+      mesh.panel(entry, 7.03, length - .04, ry, ry + .045, .236, rib, mat.METAL);
+    }
     for (const u of [-17.95, -14.8, -11.6, -8.46]) {
       mesh.glass(entry, u - .77, u + .77, y + .61, y + 2.70, .23, 1, 1, darkFrame);
     }
@@ -317,5 +332,6 @@ export function buildSchoolExterior(W, b, options) {
   const mesh = exteriorMesh(W, options.signs, options.mat, options.detail);
   if (isHighSchoolCampus(b)) return highSchool(mesh, b, options);
   if (b.campusExterior === 'elementary') return elementary(mesh, b, options);
+  if (isBishopHogan(b)) return bishopHogan(mesh, b, options);
   return districtOffices(mesh, b, options);
 }

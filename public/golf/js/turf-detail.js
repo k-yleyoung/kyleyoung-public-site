@@ -1,6 +1,46 @@
+// Golf finish strengths, kept small so measured outlines and lies read as before.
+// sheen: stripe contrast added by viewing along the cut; collar/step: darker longer
+// cuts around greens and fairway edges; lip: shaded turf face and damp sand at bunkers.
+export const TURF_FINISH = Object.freeze({
+  sheen: 0.055,
+  collar: [0.90, 0.955, 0.90],
+  step: [0.93, 0.965, 0.935],
+  lipTurf: [0.84, 0.885, 0.83],
+  lipSand: [0.92, 0.91, 0.89],
+});
+
+const v3 = c => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`;
+
+// Only arithmetic, no extra texture reads: these run in the high-quality ground path.
+const TURF_FINISH_GLSL = /* glsl */ `
+// Mown blades lean with the mower, so stripes are strongest looking along the cut
+// at a grazing angle and nearly vanish from overhead. stripe is a grassBands value.
+float mowSheen(vec2 bands, vec3 toEye, float stripe) {
+  vec2 run = bands.yx * vec2(-1.0, 1.0);
+  float level = dot(toEye.xz, toEye.xz) * max(dot(run, run), 1e-6);
+  float along = level > 1e-6 ? abs(dot(toEye.xz, run)) * inversesqrt(level) : 0.0;
+  float grazing = 1.0 - abs(toEye.y) * inversesqrt(max(dot(toEye, toEye), 1e-6));
+  return 1.0 + ${TURF_FINISH.sheen.toFixed(3)} * clamp(stripe, -1.0, 1.0)
+    * (0.30 + 0.70 * along) * (0.30 + 0.70 * grazing * grazing);
+}
+
+// Band inside the filtered transition of a coverage mask (0 outside, 0 fully inside).
+float maskBand(float coverage, float lo, float mid, float hi) {
+  return smoothstep(lo, mid, coverage) * (1.0 - smoothstep(mid, hi, coverage));
+}
+
+// Collar around the bent putting surface and the step cut where fairway meets rough.
+vec3 collarTone(float band) { return mix(vec3(1.0), ${v3(TURF_FINISH.collar)}, band); }
+vec3 stepCutTone(float band) { return mix(vec3(1.0), ${v3(TURF_FINISH.step)}, band); }
+
+// Grass overhang shades the face outside the sand; the sand just inside stays damper.
+vec3 bunkerLipTurf(float sandMask) { return mix(vec3(1.0), ${v3(TURF_FINISH.lipTurf)}, maskBand(sandMask, 0.03, 0.22, 0.50)); }
+vec3 bunkerLipSand(float sandMask) { return mix(${v3(TURF_FINISH.lipSand)}, vec3(1.0), smoothstep(0.50, 0.92, sandMask)); }
+`;
+
 // Fine turf and bunker grain share one texture unit. Both atlas regions have 32px of
 // wrapped padding, so filtering at the join reads the edges of the same material.
-export const TURF_DETAIL_GLSL = /* glsl */ `
+export const TURF_DETAIL_GLSL = TURF_FINISH_GLSL + /* glsl */ `
 #ifdef GROUND_MATERIALS
 uniform sampler2D tLawn;
 

@@ -1,3 +1,4 @@
+import { buildElementaryCommons, buildHoganClassroom, buildTrainingClassroom } from './school-campus-classrooms.js';
 import { buildElementaryGym } from './school-elementary-gym.js';
 import { buildFirstGrade, buildLibrary, buildReadingAlcove } from './school-elementary-rooms.js';
 import { buildFoodsClassroom, buildOriginalComputerLab, buildOriginalMediaCenter, buildPerformingArtsFoyer } from './school-high-school-additional-rooms.js';
@@ -10,6 +11,7 @@ const highSchool = 'Chillicothe High School';
 const elementary = 'Chillicothe Elementary School';
 const middle = 'Chillicothe Middle School';
 const technical = 'Grand River Technical School';
+const hogan = 'Bishop Hogan Memorial School';
 
 export const schoolRooms = [
   {
@@ -135,6 +137,18 @@ export const schoolRooms = [
     ],
   },
   {
+    id: 'elementary-commons',
+    campus: elementary,
+    name: 'Expansion commons',
+    build: buildElementaryCommons,
+    lighting: { ambient: 1.38, ceiling: '#ffffff', bounce: '#d6e6ea', key: 1.0 },
+    viewpoints: [
+      { name: 'Open seating', eye: [7.6, 1.7, 6.6], target: [-3, 1.6, -4], fov: 68 },
+      { name: 'Window wall', eye: [-2, 1.6, 5.8], target: [1, 2.2, -7], fov: 66 },
+      { name: 'Drawing table', eye: [-4.6, 1.45, 2.6], target: [-6.3, 0.85, 0.5], fov: 56 },
+    ],
+  },
+  {
     id: 'middle-cafeteria',
     campus: middle,
     name: 'Cafeteria',
@@ -196,6 +210,28 @@ export const schoolRooms = [
       { name: 'Work booths', eye: [5.72, 1.72, 5.57], target: [1.32, 2.23, -3.46], fov: 66 },
       { name: 'Lockers and curtains', eye: [-4.69, 1.63, -1.93], target: [-1.85, 1.72, -6.41], fov: 65 },
       { name: 'Project review', eye: [3.49, 1.7, 3.48], target: [3.02, 1.19, 0.37], fov: 53 },
+    ],
+  },
+  {
+    id: 'grts-training',
+    campus: technical,
+    name: 'Training classroom',
+    build: buildTrainingClassroom,
+    viewpoints: [
+      { name: 'Presentation', eye: [3.6, 1.65, 4.2], target: [-0.8, 1.5, -4.4], fov: 64 },
+      { name: 'Trainer bench', eye: [-1.4, 1.5, -0.9], target: [-4, 1.1, -3.3], fov: 60 },
+      { name: 'Ceiling and seating', eye: [-4.6, 1.7, 4.2], target: [2.8, 2, -1.5], fov: 66 },
+    ],
+  },
+  {
+    id: 'hogan-classroom',
+    campus: hogan,
+    name: 'Classroom',
+    build: buildHoganClassroom,
+    viewpoints: [
+      { name: 'Student desks', eye: [3.9, 1.6, 4], target: [-1.5, 1.2, -3], fov: 64 },
+      { name: 'Teaching wall', eye: [-0.5, 1.45, 1], target: [0.2, 1.7, -4.2], fov: 60 },
+      { name: 'Curtained windows', eye: [3.2, 1.5, -2.8], target: [-4.6, 1.6, 1.5], fov: 62 },
     ],
   },
 ];

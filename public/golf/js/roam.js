@@ -1839,7 +1839,7 @@ export class Roam {
       if (exit) out.push({ kind: 'exit', id: 'exit', x: exit.x, z: exit.z, reach: 1.3 });
       const lift = this.inside.layout.mainLibrary?.lift;
       if (lift) out.push({ kind: 'elevator', id: 'elevator', x: lift.landing[0], z: lift.landing[1], reach: 1.18, label: 'Use the elevator' });
-      if (this.inside.counter) out.push({ kind: 'golf', id: 'counter', x: this.inside.counter[0], z: this.inside.counter[1], reach: 2.3 });
+      if (this.inside.counter) out.push({ kind: 'golf', id: 'counter', courseId: this.inside.b.golfClub ?? COUNTRY_CLUB, x: this.inside.counter[0], z: this.inside.counter[1], reach: 2.3 });
       out.push(...(this.town?.candidates() ?? []));
       const checkout = this.inside.checkout;
       if (checkout) out.push({ ...checkout, label: checkout.kind === 'register' ? this.registerLabel() : undefined });
@@ -2021,7 +2021,7 @@ export class Roam {
       const prop = layout.props.find((q) => q.kind === 'counter' && inRoom(q)) ?? layout.props.find((q) => q.kind === 'counter');
       counter = prop ? [prop.x, prop.z] : room ? [room.x, room.z] : null;
     }
-    const eyeLevel = !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
+    const eyeLevel = !!b.golfClub || !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
     this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
     if (layout.rink) this.inside.rink = new RinkSession(this.inside);
     this.inside.ceiling = group.getObjectByName('Cutaway ceiling');
@@ -2034,13 +2034,14 @@ export class Roam {
     this.syncFromAvatar();
     // Look down the checkout row from Grocery instead of into the blank side wall.
     const rows = layout.props.find(q=>q.checkout===3);
-    const entryYaw = b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : eh;
+    const entryYaw = b.golfClub && counter ? Math.atan2(counter[0]-ex,ez-counter[1])
+      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : eh;
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
     this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
     if (eyeLevel) {
       const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
-      this.hud.showNotice(core.buildingLabel(b) + ' · ' + viewKey + ' for overhead view');
+      this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
     }
     return true;
   }
@@ -2103,14 +2104,16 @@ export class Roam {
     if (!course) return;
     this.input.unlock();
     this.touch?.release();
-    this.hud.showGolf({ courseId, course, device: this.device, friends: !!this.net?.online });
+    const practice = (this.golfPractice ?? []).filter(f => f.courseId === courseId);
+    this.hud.showGolf({ courseId, course, device: this.device, friends: !!this.net?.online,
+      practice, onPractice: facility => this.openGolfPractice(facility, () => this.openGolf(courseId)) });
   }
 
-  openGolfPractice(facility) {
+  openGolfPractice(facility, back) {
     if (!core.golfAllowed(this.player)) return;
     this.input.unlock();
     this.touch?.release();
-    this.hud.showPractice(facility, (practice) => this.startGolf(1, null, [], facility.courseId, undefined, practice));
+    this.hud.showPractice(facility, (practice) => this.startGolf(1, null, [], facility.courseId, undefined, practice), back);
   }
 
   /**

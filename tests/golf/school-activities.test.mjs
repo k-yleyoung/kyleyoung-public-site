@@ -50,7 +50,7 @@ test('every gallery has an independent animated cast on a bounded shared rig', (
       release(group);
     }
   }
-  assert.equal(campuses.size, 4);
+  assert.equal(campuses.size, 5);
 });
 
 test('dribbling stays over the floor, reading material follows a reader and brush tips meet paper', () => {

@@ -8,6 +8,9 @@ import { RIDGE_RAIL_ARMORY } from './armory-layout.js';
 import { ARMORY_FINISH, armoryCeiling, armoryFloor, armoryGlass, armoryProp, armorySign } from './armory-interior-view.js';
 import { CHILLICOTHE_CLUBHOUSE, INTERIOR, poolWater } from './interiors.js';
 import { CLUBHOUSE_ROOMS, clubhouseCeilingRoom, clubhouseProp, clubhouseWallDetails } from './clubhouse-interior-view.js';
+import { clubDisplays } from './golf-room-displays.js';
+import { isGolfRoom, bakeGolfLight, golfRoomMaterial } from './golf-room-light.js';
+import { golfShopProp } from './golf-proshop-view.js';
 import { GRAND_RIVER_GALLERIES } from './museum-campus.js';
 import { MUSEUM_PROPS, museumParlorWalls, museumSign } from './museum-gallery-view.js';
 import { FAST_LANE } from './venue-interiors.js';
@@ -1193,6 +1196,7 @@ export function buildInterior(layout) {
   const m = new Mesher();
   const glow = new Mesher();
   const armory = layout.profile === RIDGE_RAIL_ARMORY;
+  const clubPanes = isGolfRoom(layout) ? new Mesher() : null;
   const armoryPanes = armory ? new Mesher() : null;
   const theme = hashString(String(layout.id ?? ''));
   const home = layout.kind === 'house' || layout.kind === 'apartments';
@@ -1309,6 +1313,7 @@ export function buildInterior(layout) {
     const L = sideways ? pr.d : pr.w;
     const Dp = sideways ? pr.w : pr.d;
     const sub = new Mesher();
+    const panes = clubPanes ? new Mesher() : null;
     const make = PROPS[pr.kind];
     const makeExhibit = museum && MUSEUM_PROPS[pr.kind];
     const makeVenueProp = (library && LIBRARY_PROPS[pr.kind]) || (fastLane && FAST_LANE_PROPS[pr.kind]);
@@ -1316,6 +1321,7 @@ export function buildInterior(layout) {
     const variation = theme + n + hashString(pr.kind);
     const transform = new THREE.Matrix4().makeRotationY(-rot).setPosition(pr.x, 0, pr.z);
     const modeled = dale ? daleProp(sub, pr, L, Dp, h, hex, scale)
+      : golfShopProp(sub, layout, pr, L, Dp, h, variation, hex, panes) ? true
       : clubhouse ? clubhouseProp(sub, pr, L, Dp, h, variation, hex)
       : armory ? armoryProp(sub, armoryPanes, glow, pr, L, Dp, h, n, transform)
       : service ? serviceProp(sub, service, pr.kind, L, Dp, h, hex)
@@ -1327,20 +1333,31 @@ export function buildInterior(layout) {
       else sub.box(L, h, Dp, 0, h / 2, 0, WOOD);
     }
     m.geometry(sub.build(), null, transform);
+    if (panes?.p.length) clubPanes.geometry(panes.build(), null, transform);
   }
 
   const group = new THREE.Group();
+  if (clubPanes?.p.length) {
+    const glass = new THREE.Mesh(clubPanes.build(), new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: .21, depthWrite: false, toneMapped: false,
+    }));
+    glass.name = 'Golf display glass';
+    group.add(glass);
+  }
   group.name = 'interior';
   group.position.y = layout.levelY ?? 0;
   if (dale) daleDetails(m, glow, group, layout, hex, scale);
   market?.finish(m,group,hex);
+  if (isGolfRoom(layout)) clubDisplays(group,m,glow,layout,hex);
   if (service) {
     serviceInteriorDetails(m, glow, layout, service, hex, serviceFixtures);
     serviceMenuBoard(group, layout, service);
     bakeServiceLight(m, layout, serviceFixtures);
   }
   else bakeLight(m, W, D);
-  const lit = new THREE.Mesh(m.build(), market ? marketMaterial() : service ? serviceInteriorMaterial(service, layout) : new THREE.MeshLambertMaterial({ vertexColors: true }));
+  if (isGolfRoom(layout)) bakeGolfLight(m,layout);
+  const lit = new THREE.Mesh(m.build(), market ? marketMaterial() : service ? serviceInteriorMaterial(service, layout)
+    : isGolfRoom(layout) ? golfRoomMaterial(layout) : new THREE.MeshLambertMaterial({ vertexColors: true }));
   lit.name = 'interior-lit';
   group.add(lit);
   if (armory) {

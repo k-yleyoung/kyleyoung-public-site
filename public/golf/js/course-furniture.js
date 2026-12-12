@@ -9,38 +9,82 @@ import { buildTeeBoards, teeMarkerPaint } from './tee-boards.js';
 const FLAG_HEIGHT = 2.2;
 const FLAG_WIDTH = 0.60;
 
+/** Per-course pin dressing, from the club reference photos (painted as original stylized art). */
+export const PIN_STYLES = Object.freeze({
+  [COUNTRY_CLUB]: { pole: 0xe3c22c, cloth: 'club' },
+  [GREEN_HILLS_COURSE]: { pole: 0xf1f0ea, cloth: 'checks' },
+});
+
 function flagstick() {
-  const pole = new THREE.CylinderGeometry(0.011, 0.012, FLAG_HEIGHT, 8, 6).translate(0, FLAG_HEIGHT / 2, 0).toNonIndexed();
+  // White base paint is tinted per course by instance colour; ferrules stay darker metal.
+  const pole = new THREE.CylinderGeometry(0.011, 0.012, FLAG_HEIGHT, 8, 12).translate(0, FLAG_HEIGHT / 2, 0).toNonIndexed();
   const colors = new Float32Array(pole.attributes.position.count * 3);
-  const paint = [0x414039, 0xebe9de].map(hex => new THREE.Color(hex));
   for (let i = 0; i < pole.attributes.position.count; i += 3) {
     const p = pole.attributes.position;
     const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
-    const color = paint[Math.max(0, Math.min(5, Math.floor(y / (FLAG_HEIGHT / 6)))) % 2];
-    for (let j = 0; j < 3; j++) color.toArray(colors, (i + j) * 3);
+    const tone = y < 0.06 ? 0.42 : y > FLAG_HEIGHT - 0.04 ? 0.78 : 1;
+    colors.fill(tone, i * 3, i * 3 + 9);
   }
   pole.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return pole;
 }
 
+const YELLOW = [238, 204, 46], TEAL = [26, 96, 78], INK = [24, 25, 28], WHITE = [246, 245, 238], CREAM = [236, 229, 206];
+
+/** Country Club: yellow field, teal sleeve and piping, round script crest. Variant 1 adds a back-nine bar. */
+export function clubClothPixel(u, v, variant) {
+  if (u < 0.07 || u > 0.95 || v < 0.045 || v > 0.955) return TEAL;
+  const dx = (u - 0.53) * 1.5, dy = v - 0.54;
+  const d = Math.hypot(dx, dy) / 0.33;
+  if ((d > 0.86 && d < 0.95) || (d > 0.63 && d < 0.68)) return TEAL;
+  const angle = Math.atan2(dy, dx);
+  if (d >= 0.68 && d <= 0.86 && Math.sin(angle * 23) > 0.35 && angle > -2.4 && angle < 2.9) return TEAL; // lettering ticks
+  const swirl = Math.abs(d - 0.36 - 0.06 * Math.sin(angle * 2)) < 0.06 && Math.cos(angle) < 0.55; // script "C"
+  if (swirl || Math.hypot(dx - 0.03, dy + 0.02) < 0.028) return TEAL;
+  if (variant && u > 0.83 && u < 0.885) return TEAL;
+  return YELLOW;
+}
+
+/** Green Hills: 4x3 black/white checks, black sleeve and hem, framed cream centre panel with swoosh + pin mark. */
+export function checkClothPixel(u, v, variant) {
+  if (u < 0.07 || u > 0.955 || v < 0.05 || v > 0.95) return INK;
+  const pu = (u - 0.07) / 0.885, pv = (v - 0.05) / 0.9;
+  const inPanel = pu > 0.22 && pu < 0.86 && pv > 0.3 && pv < 0.7;
+  if (inPanel) {
+    if (pu < 0.235 || pu > 0.845 || pv < 0.32 || pv > 0.68) return INK;
+    const wave = 0.47 + 0.1 * Math.sin((pu - 0.27) * 11);
+    if (pu < 0.6 && Math.abs(pv - wave) < 0.026) return INK; // swoosh
+    if (Math.abs(pu - 0.47) < 0.011 && pv > 0.47 && pv < 0.64) return INK; // pin
+    if (pu > 0.47 && pu < 0.53 && pv > 0.58 && pv < 0.64 && (pv - 0.58) > (pu - 0.47) * 0.4) return INK; // pennant
+    if (pu > 0.6 && pu < 0.81 && pv > 0.44 && pv < 0.54 && (Math.floor(pu * 90) % 3) && pv < 0.52) return INK; // wordmark bar
+    return CREAM;
+  }
+  const dark = (Math.floor(pu * 4) + Math.floor(pv * 3)) % 2 === (variant ? 1 : 0);
+  return dark ? INK : WHITE;
+}
+
 function clothTexture() {
+  // Atlas: columns = course (club, checks), rows = pin variant.
   const panel = 96, height = 72, edge = 0.0625;
-  const pixels = new Uint8Array(panel * 2 * height * 4);
-  for (let y = 0; y < height; y++) for (let x = 0; x < panel * 2; x++) {
+  const pixels = new Uint8Array(panel * 2 * height * 2 * 4);
+  for (let y = 0; y < height * 2; y++) for (let x = 0; x < panel * 2; x++) {
     const u = THREE.MathUtils.clamp((x % panel / (panel - 1) - edge) / (1 - 2 * edge), 0, 0.9999);
-    const v = THREE.MathUtils.clamp((y / (height - 1) - edge) / (1 - 2 * edge), 0, 0.9999);
-    const red = (Math.floor(u * 4) + Math.floor(v * 3)) % 2 === 0 && (x < panel || u < 0.5);
+    const v = THREE.MathUtils.clamp((y % height / (height - 1) - edge) / (1 - 2 * edge), 0, 0.9999);
+    const variant = y >= height ? 1 : 0;
+    const pigment = x < panel ? clubClothPixel(u, v, variant) : checkClothPixel(u, v, variant);
     const sleeve = u < 0.065;
-    const hem = u > 0.955 || v < 0.043 || v > 0.957;
-    const stitch = (x + 3 * y) % 6 < 2 && (u > 0.961 || v < 0.026 || v > 0.974);
-    const pigment = red ? [190, 39, 50] : [248, 244, 226];
+    const stitchLine = u > 0.961 || v < 0.026 || v > 0.974 || (u > 0.072 && u < 0.082);
+    const stitch = (x + 3 * y) % 6 < 2 && stitchLine;
     const weave = ((x & 1) - (y & 1)) * 0.019;
-    const tone = 1 + weave - (sleeve ? 0.14 : hem ? 0.075 : 0) + (stitch ? 0.055 : 0);
+    const tone = 1 + weave - (sleeve ? 0.14 : 0);
     const at = (y * panel * 2 + x) * 4;
-    for (let c = 0; c < 3; c++) pixels[at + c] = Math.min(255, Math.round(pigment[c] * tone));
+    for (let c = 0; c < 3; c++) {
+      const base = pigment[c] * tone;
+      pixels[at + c] = Math.min(255, Math.round(stitch ? base * 0.8 + 52 : base));
+    }
     pixels[at + 3] = 255;
   }
-  const texture = new THREE.DataTexture(pixels, panel * 2, height);
+  const texture = new THREE.DataTexture(pixels, panel * 2, height * 2);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = true;
   texture.magFilter = THREE.LinearFilter;
@@ -57,6 +101,7 @@ function clothMaterial(uniforms) {
       .replace('#include <common>', /* glsl */ `
         #include <common>
         attribute float aPinPattern;
+        attribute float aFlagStyle;
         uniform vec2 uClothDirection;
         uniform float uClothFill, uClothTime;
         vec3 windFrame(vec3 local) {
@@ -66,7 +111,7 @@ function clothMaterial(uniforms) {
       `)
       .replace('#include <uv_vertex>', /* glsl */ `
         #include <uv_vertex>
-        vMapUv = vec2((aPinPattern + 0.0625 + vMapUv.x * 0.875) * 0.5, 0.0625 + vMapUv.y * 0.875);
+        vMapUv = vec2((aFlagStyle + 0.0625 + vMapUv.x * 0.875) * 0.5, (aPinPattern + 0.0625 + vMapUv.y * 0.875) * 0.5);
       `)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         #include <beginnormal_vertex>
@@ -197,7 +242,13 @@ export function buildCourseFurniture(world, weather = {}) {
   cloth.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.96, 0), 0.75);
   const patterns = new THREE.InstancedBufferAttribute(new Float32Array(flags.length), 1).setUsage(THREE.DynamicDrawUsage);
   cloth.setAttribute('aPinPattern', patterns);
+  const styles = new THREE.InstancedBufferAttribute(new Float32Array(flags.map(flag =>
+    PIN_STYLES[flag.courseId]?.cloth === 'checks' ? 1 : 0)), 1);
+  cloth.setAttribute('aFlagStyle', styles);
   const pennants = batch(group, 'pin flags', cloth, clothMaterial(wind), flags.length);
+  const poleTint = new THREE.Color();
+  for (const [i, flag] of flags.entries()) pole.setColorAt(i, poleTint.setHex(PIN_STYLES[flag.courseId]?.pole ?? 0xf1f0ea));
+  if (pole.instanceColor) pole.instanceColor.needsUpdate = true;
   const cups = batch(group, 'recessed cup liners', new THREE.CircleGeometry(CUP_RADIUS, 40).rotateX(-Math.PI / 2),
     cupMaterial(weather.uNight ?? { value: 0 }), flags.length);
   const tees = batch(group, 'tee markers', teeMarker(),
