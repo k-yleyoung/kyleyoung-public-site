@@ -445,7 +445,13 @@ void main() {
     float bands = sin((p.y + .04*p.x)*2.38 + nLarge*.24) * (1.-smoothstep(.23,1.1,footprint));
     vec3 mown = mix(vec3(.083,.144,.033),vec3(.187,.261,.069),turfCondition);
     mown *= .97+.08*nLarge+.072*bands+.56*grain+.22*speckle+.47*blades+.62*cuts+.61*tips;
-    col = mix(col,mown,.84*yard);
+    // Cured edges and individual cut ends catch more light than the
+    // dark bases of the blades. Fade both before they alias in motion.
+    float dry = smoothstep(.53,.81,nMed + cuts*.31 + .08*bands);
+    float tufts = smoothstep(.18,.85,vnoise(bladeGrid*vec2(13.,16.)+cuts))-.5;
+    mown *= mix(vec3(.85,.99,1.09),vec3(1.32,1.08,.89),dry)
+            * (1.+.32*tufts*visibleClumps+.25*tips);
+    col = mix(col,mown,.90*yard);
     drawn = max(drawn,.68*yard);
   }
   col *= 1.0 - .47*vYard.y*yardFade;

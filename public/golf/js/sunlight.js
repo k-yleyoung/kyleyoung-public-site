@@ -45,10 +45,31 @@ struct Branch {
 }`;
 
 export const sunShader = /* wgsl */ `
-struct Sun { fromView: mat4x4f, power: f32 };
+struct Sun { fromView: mat4x4f, power: f32, sx: f32, sy: f32, sz: f32 };
 @group(0) @binding(5) var<uniform> sun: Sun;
 @group(0) @binding(6) var sunlight: texture_depth_2d;
 @group(0) @binding(7) var pcf: sampler_comparison;
+// Integrate only the lit air between the camera and the first opaque
+// surface. Sample the same moving leaf cutouts as the shadows on the street.
+// Skip the work outside the sunward cone and during rain or darkness.
+fn scatteredLight(pixel: vec2f, size: vec2f, z: f32) -> vec3f {
+  let view = normalize(vec3f((pixel-size*.5) * vec2f(1.,-1.) * lens.z, -1.));
+  let phase = dot(view,vec3f(sun.sx,sun.sy,sun.sz));
+  if (phase < .65 || sun.power < .035) { return vec3f(0.); }
+  let distance = min(26., z / max(.01,-view.z));
+  let begin = (sun.fromView * vec4f(0.,0.,0.,1.)).xyz;
+  let path = (sun.fromView * vec4f(view*distance,0.)).xyz;
+  let jitter = fract(52.982 * fract(dot(pixel,vec2f(.06711,.00584))));
+  var lit = 0.;
+  for (var i=0; i<9; i++) {
+    let clip = begin + path*((f32(i)+jitter)/9.);
+    let fade = 1. - smoothstep(.79,.98,max(max(abs(clip.x),abs(clip.y)),abs(clip.z)));
+    let uv = clip.xy * vec2f(.5,-.5) + .5;
+    lit += fade * textureSampleCompareLevel(sunlight,pcf,uv,clip.z*.5+.5);
+  }
+  let glow = smoothstep(.65,1.,phase) * (.15 + .85*pow(max(phase,0.),12.));
+  return vec3f(1.,.79,.53) * (glow * lit * distance * sun.power * .0034);
+}
 fn castShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
   let xy = (pixel - size * .5) * vec2f(1., -1.) * lens.z * z;
   let clip = (sun.fromView * vec4f(xy, -z, 1.)).xyz;
@@ -98,7 +119,7 @@ export async function sunlightPass(device) {
   const bindings = [{ binding: 5, resource: { buffer: sun } }, { binding: 6, resource: view }, { binding: 7, resource: sampler }];
   const lamp = new THREE.OrthographicCamera(-EXTENT, EXTENT, EXTENT, -EXTENT, .1, 100);
   const direction = sunDirection(), midday = direction.clone(), low = direction.clone();
-  const focus = new THREE.Vector3();
+  const focus = new THREE.Vector3(), eyeSun = new THREE.Vector3();
   const projection = new THREE.Matrix4();
   const frustum = new THREE.Frustum();
   const data = new Float32Array(20);
@@ -199,6 +220,7 @@ export async function sunlightPass(device) {
     device.queue.writeBuffer(matrix, 0, data, 0, 16);
     projection.multiply(camera.matrixWorld).toArray(data);
     data[16] = .31 * (1 - (weather?.night ?? 0)) * (1 - .93 * (weather?.cloud ?? 0));
+    eyeSun.copy(direction).transformDirection(camera.matrixWorldInverse).toArray(data, 17);
     device.queue.writeBuffer(sun, 0, data);
     const draw = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
       view, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store',

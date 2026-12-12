@@ -6,6 +6,7 @@
 //   await view.ready(x, z, r)    before spawning or teleporting: buildings and trees near the point exist
 //   view.terrain, view.roads, view.scenery (setPins, flags, update...), view.stats(), view.dispose()
 import * as THREE from 'three';
+import { streetReflections } from './street-reflections.js';
 import { buildWaterTowers } from './water-towers.js';
 import { buildCanopyShadows } from './canopy-shadows.js';
 import { QUALITY } from './config.js';
@@ -329,7 +330,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return sampleScenic(x, z) + shift * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
   };
   const roofColourAt = roofSampler(tex.samplePhoto);
-  const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms);
+  // Only the close building draw samples the block. Low quality and
+  // distant tiles keep the original analytic sky without a texture cost.
+  const reflected = td >= 1.5 ? streetReflections(world, b => optsFor(b, 'near').style) : null;
+  if (reflected) textures.push(reflected.texture);
+  const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms, reflected);
   const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds },
     tex.canopyShadows, tex.weatherUniforms);
   const group = new THREE.Group();
@@ -644,6 +649,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     probe.position.set(x, grade + 2, z);
     streetLights.update(x, z, sharedSky.uNight.value);
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
+    reflected?.update(x, z);
     terrain.update(x, z, dt);
     planStructures(x, z);
     buildGeometry(lowEnd ? 4 : 6);
@@ -654,6 +660,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
     return new Promise((resolve) => {
       const groundRadius = Math.min(radius, 300);
+      reflected?.update(x, z);
       trees.refill(x, z);
       // Recenter even if this point is close to a preceding plan.
       last = null;
@@ -677,6 +684,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const prev = overrides.get(id) ?? {};
     overrides.set(id, { style: style !== undefined ? style : prev.style, fit: fit !== undefined ? fit : prev.fit });
     styleCache.delete(id);
+    reflected?.update(probe.position.x, probe.position.z, true);
     const cell = where.get(id);
     const part = buildPart(id);
     cell.parts.set(id, part);

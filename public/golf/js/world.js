@@ -23,6 +23,7 @@ import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
 import { withCherryExchange } from './cherry-exchange.js';
+import { withNorthLocust } from './north-locust.js';
 import { withLocustYard } from './locust-yard.js';
 import { withFairviewDrivePhotoFits } from './fairview-drive-photo-fits.js';
 import { filterCulturalCornerTrees, withCulturalCornerSite } from './cultural-corner-site.js';
@@ -84,7 +85,7 @@ export class World {
     course = withBarnabasWalnut(course);
     course = withVineStreetPhotoFits(course);
     course = withWiseStreetPhotoFits(course, surface);
-    course = withFairviewDrivePhotoFits(course);
+    course = withFairviewDrivePhotoFits(withNorthLocust(course));
     course = withGrandDrivePhotoFits(course, surface);
     course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));

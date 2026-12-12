@@ -77,9 +77,9 @@ test('dusk, dawn and the local shadow map agree on which horizon is lit', () => 
   }
 });
 
-test('all eight postcard shots sit on a walkable verge or path with street access', () => {
+test('all twelve postcard shots sit on a walkable verge or path with street access', () => {
   const nav=new CityNavigation(world.course.roads), env=worldEnv(world);
-  assert.equal(new Set(POSTCARDS.map(s=>s.id)).size,8);
+  assert.equal(new Set(POSTCARDS.map(s=>s.id)).size,12);
   for (const site of POSTCARDS) {
     const [x,z]=site.pos;
     assert.ok([SURFACE.ROUGH,SURFACE.PATH].includes(world.streetSurfaceAt(x,z)),site.id);

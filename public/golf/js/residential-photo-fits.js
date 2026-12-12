@@ -1,4 +1,6 @@
+import { eleventhStreetFit } from './eleventh-street-homes.js';
 import { frontageGardens, ringBeds } from './neighborhood-gardens.js';
+import { elmStreetFit, elmdaleGround } from './elm-street-homes.js';
 import { neighborhoodPhotoFit } from './neighborhood-photo-fits.js';
 import { walnutPhotoFit, walnutYards } from './walnut-photo-fits.js';
 import { northwestPhotoFit, northwestYards } from './northwest-photo-fits.js';
@@ -191,16 +193,23 @@ export function withResidentialPhotoFits(course) {
   let clearFairchild = false;
   let fitNorthwest = false;
   let fitWalnut = false;
+  let fitElmdale = false;
   const buildings = course.buildings.map(building => {
     if (building.kind !== 'house') return building;
+    const eleventh = eleventhStreetFit(building);
+    if (eleventh !== building) {
+      changed = true;
+      return eleventh;
+    }
     const fairchild = fairchildPhotoFit(building);
     if (fairchild !== building) {
       changed = true;
       if (building.id === 478) clearFairchild = true;
       return fairchild;
     }
-    const neighborhood = ringBeds(neighborhoodPhotoFit(building));
+    const neighborhood = ringBeds(elmStreetFit(neighborhoodPhotoFit(building)));
     if (neighborhood !== building) {
+      if (building.id === 749 && neighborhood.fit?.streetReference?.street === 'Elmdale Road') fitElmdale = true;
       changed = true;
       return neighborhood;
     }
@@ -236,6 +245,7 @@ export function withResidentialPhotoFits(course) {
   if (!changed) return course;
   course = frontageGardens(course, buildings);
   if (fitWalnut) course = walnutYards(course);
+  if (fitElmdale) course = elmdaleGround(course);
   if (fitNorthwest) course = northwestYards(course);
   if (!clearFairchild) return { ...course, buildings };
   // Both June views show open turf here, including the approach to the deck.

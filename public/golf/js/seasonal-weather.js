@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // A local sky never writes into the shared clock, wind or traffic simulation.
 export const SKY_OPTIONS = {
   auto: 'Shared forecast',
+  dawn: 'Sunrise',
   clear: 'Afternoon',
   dusk: 'Sunset',
   night: 'After dark',
@@ -24,12 +25,13 @@ export function snowCover(previous, falling, dt) {
 export function localForecast(actual, setting) {
   if (setting === 'auto' || !Object.hasOwn(SKY_OPTIONS, setting)) return actual;
   if (setting === 'rain') return { time: actual.time, night: 0, twilight: 0, rain: .78, wetness: .96, cloud: .91, mist: .23, windX: 2.7, windZ: .84 };
+  const lowSun = setting === 'dawn' || setting === 'dusk';
   const snow = setting === 'snow',
     storm = setting === 'funnel';
   return {
     time: actual.time,
-    night: setting === 'night' ? 1 : setting === 'dusk' ? 0.42 : 0,
-    twilight: setting === 'dusk' ? 1 : 0,
+    night: setting === 'night' ? 1 : lowSun ? 0.42 : 0,
+    twilight: lowSun ? 1 : 0,
     rain: storm ? 0.54 : 0,
     wetness: storm ? 0.9 : snow ? 0.12 : 0,
     cloud: storm ? 1 : snow ? 0.81 : 0.05,

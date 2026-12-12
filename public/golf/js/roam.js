@@ -2516,7 +2516,7 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
-    weather.morning = sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2;
+    weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);

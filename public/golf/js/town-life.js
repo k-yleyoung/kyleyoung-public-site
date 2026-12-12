@@ -1,3 +1,4 @@
+import { openSparring } from './sparring-view.js';
 import { MoonlightRun } from './moonlight-run.js';
 import { jetpack } from './skyline-view.js';
 import * as THREE from 'three';
@@ -350,7 +351,7 @@ export class TownLife {
     if (venue === 'walmart') { pickupOrder(this, key); return; }
     if (TAPE_STATIONS[venue]?.some(([, , id]) => id === key) && this.tapeView.use(key)) return;
     if (venue === 'lanes' && key === 'grill') {
-      this.show('Jerseys Sports Grill',[row(btn('Watch game',()=>{this.close();this.r.setPaused(true);this.hud.emit('game-day')}),btn('Skyline getaway',()=>jetpack(this)),btn('Town jobs',()=>{this.guidePage='jobs';this.guide()}),btn('Close',()=>this.close()))],'The Fast Lane');
+      this.show('Jerseys Sports Grill',[row(btn('Watch game',()=>{this.close();this.r.setPaused(true);this.hud.emit('game-day')}),btn('Skyline getaway',()=>jetpack(this)),btn('Sparring',()=>openSparring(this)),btn('Town jobs',()=>{this.guidePage='jobs';this.guide()}),btn('Close',()=>this.close()))],'The Fast Lane');
       return;
     }
     if (venue === 'parts' && key === 'parts') { this.workshop.open(); return; }
@@ -590,7 +591,7 @@ export class TownLife {
     const content = [row(...tabs.map(id => btn(id[0].toUpperCase()+id.slice(1), () => {
       this.guidePage = id;
       this.guide();
-    }, false, this.guidePage === id)), btn('Close', () => this.close()))];
+    }, false, this.guidePage === id)), btn('Sparring',()=>openSparring(this)), btn('Close', () => this.close()))];
     for (const tab of content[0].children) tab.style.paddingInline = '10px';
     if (this.guidePage === 'shops') return shopDirectory(this, content);
     if (this.guidePage === 'boating' && this.r.boat?.available) return this.r.boat.guide(this, content);

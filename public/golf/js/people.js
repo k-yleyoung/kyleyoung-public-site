@@ -427,6 +427,7 @@ export class People {
       this.falls.delete(s.id);
       if (anim === 'stagger') staggerPose(p, s.stagger ?? .25, s.id);
       if (s.punch >= 0 && s.punch < 1) punchPose(p, s.punch, s.leftHand);
+      s.ringPose?.(p);
     }
 
     const armed = Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';

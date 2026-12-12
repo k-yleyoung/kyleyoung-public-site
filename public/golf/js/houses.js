@@ -3,6 +3,7 @@
 // big geometries that one procedural material draws: brick, siding, stone, glass and roofing are
 // patterns in the shader, chosen per vertex by `aMat`; colours are vertex colours.
 import * as THREE from 'three';
+import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -1399,7 +1400,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'locust-victorian') return buildLocustVictorian(buf, b, { ground, lod, style: S, mat: MAT });
-  const downtown = b.washingtonSouth ?? b.walnutRow ?? b.civicBlock ?? b.cherryBlock ?? washingtonSite(b);
+  const downtown = b.locustRow ?? b.washingtonSouth ?? b.walnutRow ?? b.civicBlock ?? b.cherryBlock ?? washingtonSite(b);
   if (downtown) return buildWashingtonFront(buf, b, downtown, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
   const storefront = storefrontFor(b);
@@ -3162,7 +3163,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const LEAVES = [lin('#3f5a2c'), lin('#4a6a32'), lin('#2f4a2a'), lin('#56703a')];
   // Offset successive rings by half a segment. Shared vertices give the crown
   // smooth normals without duplicating geometry for every face of a long hedge.
-  const shrubAt = (su, sv, gy, hgt, rad, conical, col, fine = false) => {
+  const shrubAt = (su, sv, gy, hgt, rad, conical, col, fine = false, clipped = false) => {
     if (!(rad > 0 && hgt > 0)) return;
     col = col ?? (fine ? LEAVES[1] : LEAVES[Math.floor(rng() * LEAVES.length)]);
     // [height, radius, normal y component, light]. Shrink the shaded skirt at
@@ -3171,7 +3172,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       ? [[0, .68, -.48, .36], [.23, 1, .12, .87], [.69, .59, .47, 1.13]]
       : [[0, .52, -.70, .30], [.40, 1, -.08, .90], [.81, .77, .61, 1.23]];
     if (fine) profile.splice(2, 0, conical ? [.49, .79, .34, .98] : [.61, .97, .29, 1.08]);
-    const sides = fine ? 10 : inferred && S.shrubs !== 'row' ? 9 : 8;
+    // A continuous hedge can share the silhouette of neighbouring bushes.
+    // Keep the lit shoulder and shaded base, with six samples per ring.
+    if (clipped) profile.splice(0, profile.length, [0, .68, -.65, .36], [.64, 1, .31, 1.09]);
+    const sides = clipped ? 6 : fine ? 10 : inferred && S.shrubs !== 'row' ? 9 : 8;
     const first = buf.pos.length / 3;
     const [cx, cz] = fr.toWorld(su, sv);
     const rotation = cx * .78 + cz * 1.23;
@@ -4195,6 +4199,13 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       if (!any) warnings.push(`${label} covers no wall`);
     } else warnings.push(`${label}: unknown kind`);
   });
+  // Spend the near mesh budget on the measured architecture first. Dense
+  // beds keep their footprint, bloom colours and spacing even on large lots.
+  const compactPlanting = fit?.streetReference && planting.reduce((cost, p) => {
+    if (p.kind === 'flower-bed') return cost + 8 * Math.max(4, Math.ceil(num(p.w, 3) / .68)) + 43 * num(p.clumps, 0);
+    if (p.kind === 'shrub' || p.kind === 'cone') return cost + (p.detail ? 70 : 40);
+    return cost + 16;
+  }, W.triangles) > 1500;
   planting.forEach((p, i) => {
     const face = FACES.includes(p.face) ? p.face : 'front';
     const label = `${p.kind ?? 'planting'} #${i} (${face})`;
@@ -4208,7 +4219,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     if (p.kind === 'shrub' || p.kind === 'cone') {
       const conical = p.kind === 'cone';
       shrubAt(u, v, gy, num(p.h, conical ? 1.6 : 0.9), num(p.w, conical ? 0.9 : 1.0) / 2,
-        conical, isHex(p.colour) ? lin(p.colour) : null, p.detail);
+        conical, isHex(p.colour) ? lin(p.colour) : null, p.detail, compactPlanting && !conical);
     } else if (p.kind === 'flower-bed') {
       // Follow both the fall away from the wall and the slope along it.
       // Rounded corners keep the edging clear of neighboring paths.
@@ -4245,20 +4256,22 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       for (let k = 0; k < count; k++) {
         const [x, y, z] = point(width * ((k + .5) / count - .5), Math.sin(k * 8) * depth * .16, .035);
         const h = .20 + .05 * Math.sin(k * 1.7 + x);
-        for (let j = 0; j < 7; j++) {
+        for (let j = 0; j < (compactPlanting ? 4 : 7); j++) {
           const angle = j * 2.4 + k * 1.2;
           const c = Math.cos(angle), sn = Math.sin(angle);
           const leaf = (r, side, lift) => [x + c * r + sn * side, y + lift, z + sn * r - c * side];
           const tip = leaf(.21, 0, h * (.74 + .32 * Math.sin(angle)));
           const mid = leaf(.105, 0, h * .85);
-          for (const d of [-.047, .047]) {
+          if (compactPlanting) {
+            W.face([[x, y, z], leaf(.10, .062, h * .75), tip, leaf(.10, -.062, h * .75)], LEAVES[j], MAT.LEAF);
+          } else for (const d of [-.047, .047]) {
             W.face([[x, y, z], leaf(.1, d, h * .65), tip, mid], LEAVES[j % 4], MAT.LEAF);
           }
           if (blooms && j % 2) {
             const rose = leaf(.04, 0, h * 1.12);
             W.face([leaf(0, -.009, 0), leaf(0, .009, 0), leaf(.04, .006, h * 1.15),
               leaf(.04, -.006, h * 1.15)], LEAVES[0], MAT.PLAIN);
-            W.face([leaf(.04, 0, h * .61), leaf(.066, 0, h * .48), leaf(.035, 0, h * 1.17)], LEAVES[1], MAT.PLAIN);
+            if (!compactPlanting) W.face([leaf(.04, 0, h * .61), leaf(.066, 0, h * .48), leaf(.035, 0, h * 1.17)], LEAVES[1], MAT.PLAIN);
             W.face([rose, leaf(.03, .048, h * 1.48), leaf(.118, 0, h * 1.43)], blooms, MAT.PLAIN);
             W.face([rose, leaf(.118, 0, h * 1.43), leaf(.03, -.048, h * 1.45)], scale(blooms, .8), MAT.PLAIN);
           }
@@ -4461,12 +4474,12 @@ export function allowanceOf(S, detail = true, fit) {
 
 // ---------- material ----------
 
-export function buildingMaterial(street = null, canopyShadows = null, weather = null) {
+export function buildingMaterial(street = null, canopyShadows = null, weather = null, reflected = null) {
   const b = street?.bounds;
   return new THREE.ShaderMaterial({
-    defines: { ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}) },
+    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}) },
     uniforms: {
-      ...canopyShadows?.uniforms,
+      ...reflected?.uniforms, ...canopyShadows?.uniforms,
       uSunDir: { value: sunDirection() }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
       ...(street ? {
         tGroundFinish: { value: street.finish ?? null }, tGroundShade: { value: street.shade }, tPavingGrain: { value: street.grain },
@@ -4505,6 +4518,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       varying vec2 vUv;
       varying float vMat, vEaveDistance;
       ${NOISE_GLSL}
+      ${STREET_REFLECTION_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
       ${HEADLIGHT_GLSL}
@@ -4596,7 +4610,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           vec3 average = base * 0.99 + mor * 0.025;
           if (m == 20) {
             // Some masonry has both pale flashed faces and darker fired bricks.
-            brick *= mix(0.56, 1.59, smoothstep(0.22, 0.94, v));
+            brick *= mix(0.70, 1.39, smoothstep(0.22, 0.94, v));
             mor = mix(vec3(0.52, 0.48, 0.44), base, 0.30);
             float weathered = vnoise(masonry * vec2(5.8, 11.5)) * 0.68
               + vnoise(masonry * vec2(1.1, 2.3)) * 0.32;
@@ -4744,10 +4758,13 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           vec3 leaf = mix(vec3(.044, .072, .061), vec3(.194, .237, .14), vnoise(reach * 2.4));
           float meadow = 1.0 - smoothstep(-.22, -.09, R.y);
           vec3 reflection = mix(mix(leaf, sky, openSky), vec3(.14, .155, .107), meadow);
+          #ifdef STREET_REFLECTION
+          reflection = reflectedStreet(vWorld, R, reflection, sky, dist);
+          #endif
           reflection += uTwilight * (1.-uCloud) * vec3(1.,.45,.15)
             * (.33*openSky + pow(max(0., dot(R,uLowSun)),24.));
           float nv = max(dot(N, V), 0.0);
-          float fres = .225 + .68 * pow(1.0 - nv, 4.0);
+          float fres = .26 + .64 * pow(1.0 - nv, 4.0);
           // The glazing colour supplies a constant room seed for the entire window.
           float seed = fract(vCol.b * 13.71);
           vec2 ray = vec2(dot(V.xz, vec2(N.z, -N.x)), -V.y) / max(nv, .17);
@@ -4963,6 +4980,13 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         ambientLight = mix(ambientLight, vec3(0.07, 0.10, 0.155), uNight);
         vec3 light = ambientLight * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)
           + mix(vec3(1.0, 0.96, 0.88),vec3(1.74,.85,.39),amber) * 0.62 * max(ndl, 0.0) * direct;
+        // Blue skylight above a shaded facade, warm diffuse bounce from
+        // the pavement below the cornice. Recesses receive less open sky.
+        float clearLight = (1.-uNight)*(1.-diffuse)*(1.-amber);
+        float openWall = smoothstep(.05,1.24,vEaveDistance);
+        vec3 bounce = mix(vec3(.024,.026,.038),vec3(.098,.078,.05),openWall);
+        light += clearLight * (.58+.42*skyOpen) * (1.-abs(N.y)) * bounce;
+        light += clearLight * direct * max(ndl,0.) * vec3(.22,.19,.13);
         vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
         if (lit) col *= light + lamps;
         else col *= (0.75 + 0.35 * max(ndl, 0.0) * direct) * mix(0.86, 1.0, skyOpen) * (1.0 - 0.85 * uNight) + 0.54 * lamps;

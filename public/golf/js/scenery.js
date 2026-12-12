@@ -75,7 +75,9 @@ function buildSky(weather, drift) {
         float sunWidth = clamp(fwidth(sunset), .000004, .000055);
         float evening = uTwilight * (1. - smoothstep(.08,.87,uCloud));
         float clear = (1. - uNight) * (1. - uCloud) * smoothstep(.02,.48,d.y);
-        col *= mix(vec3(1.),vec3(.61,.82,.96),clear * (1. - .85 * pow(s,4.)));
+        col *= mix(vec3(1.),vec3(.58,.79,.92),clear * (1. - .85 * pow(s,4.)));
+        float air = (1.-uNight)*(1.-uCloud)*(1.-uTwilight);
+        col += vec3(.29,.195,.086)*air*pow(s,3.)*exp(-d.y*1.6);
         // A half-degree disk and a broad, subtle glow, using the same sun as the city shadows.
         float sunAA = clamp(fwidth(s), 0.000003, 0.00003);
         float disk = smoothstep(0.999989 - sunAA, 0.999989 + sunAA, s);
@@ -560,7 +562,11 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
       }
       void main() {
         float dist = distance(cameraPosition, vWorld);
-        if (dist < 5.6 && pixelNoise(gl_FragCoord.xy) > (dist - 3.2) / 2.4) discard;
+        // The chase camera may pass through a crown. Keep solid roadside
+        // trunks visible when walking past them at normal sidewalk distance.
+        bool trunk = vFoliage < -1.5;
+        if (dist < (trunk ? 1.75 : 4.15) &&
+            pixelNoise(gl_FragCoord.xy) > (trunk ? (dist-.71)/1.04 : (dist-2.4)/1.75)) discard;
         bool distantCrown = abs(vFoliage) < 0.5;
         if (vFoliage > -1.5) {
           if ((distantCrown && vLod <= 0.0) || (!distantCrown && vLod >= 1.0)) discard;
@@ -572,15 +578,24 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
 
         vec3 pigment = vCol;
         if (vFoliage > 0.5) {
-          vec4 leaf = texture2D(tLeaves, vLeafUv);
+          // A small negative bias preserves individual sprays at the
+          // second row of trees. Distant foliage still uses filtered mips.
+          vec4 leaf = texture2D(tLeaves, vLeafUv, -.52);
           vec2 sampleLeaf = vFoliage > 1.5 ? leaf.ba : leaf.rg;
-          if (sampleLeaf.x < mix(0.41, 0.28, smoothstep(12.0, 100.0, dist))) discard;
+          vec2 branch = vWorld.xz + vWorld.y * vec2(.64, -.71);
+          float cluster = vnoise(branch * 2.25);
+          float hole = smoothstep(.49,.89,cluster) * smoothstep(.26,.51, length(vLeafUv-.5));
+          if (sampleLeaf.x < mix(.46,.31,smoothstep(10.,100.,dist)) + .23 * hole) discard;
           // The brightness channel includes fine twigs and the blade's
           // midrib. A little transmission lights the backlit leaf tips.
           float sunward = max(0., dot(normalize(vWorld - cameraPosition), uSunDir));
           float scatter = sunward * sunward * smoothstep(.53, .96, sampleLeaf.y);
-          pigment *= mix(.27, 1.54, sampleLeaf.y) * (1.0 + .63 * scatter);
-          pigment *= mix(vec3(.89, .95, 1.03), vec3(1.14, 1.04, .87), sampleLeaf.y);
+          // Light through the canopy is patchy, with little direct
+          // illumination on the underside. Keep modulation in world space.
+          float lit = smoothstep(.21,.82,cluster*.61 + sampleLeaf.y*.39);
+          float edge = smoothstep(.48,.93,sampleLeaf.y);
+          pigment *= (.42+.86*edge) * (.58+.83*lit) * (1.+1.16*scatter);
+          pigment *= mix(vec3(.74,.84,1.19),vec3(1.26,1.05,.77),lit);
         } else if (vFoliage < -0.5) {
           float grain = vnoise(vWorld.xz * 21.0 + vWorld.y * 0.6);
           float patches = vnoise((vWorld.xz + vWorld.y * vec2(0.34, -0.47)) * 4.4);
@@ -604,7 +619,11 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
           float leaf = vnoise(vWorld.xz * 1.7 + vWorld.y * 0.6);
           vec2 branch = vWorld.xz * vec2(3.67, 4.55) + vWorld.y * vec2(2.73, -3.21);
           float clusters = vnoise(branch + leaf);
-          pigment *= .59 + leaf * .45 + clusters * .25;
+          float breakup = smoothstep(.18,.88,.57*leaf+.43*clusters);
+          pigment *= mix(vec3(.47,.57,.71),vec3(1.30,1.28,1.02),breakup);
+          // Break the smooth low-poly outline on the skyline.
+          float rim = abs(dot(normalize(cameraPosition-vWorld),normalize(vN)));
+          if (rim < .37 && breakup < .51-rim) discard;
         }
         vec3 normal = normalize(vN);
         if(uSnow > 0. && vFoliage >= -.5) {
@@ -613,7 +632,9 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
         }
         float wrap = clamp(dot(normal, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
         float light = mix(0.64, 1.0, canopyLight(vWorld));
-        vec3 col = pigment * (uAmbient + uSunColor * (0.16 + 1.22 * wrap * wrap) * light);
+        float facing = smoothstep(-.82,.76,normal.y);
+        float gap = vFoliage < -.5 ? 1. : .63 + .55*facing;
+        vec3 col = pigment * (uAmbient*gap + uSunColor*(.066+1.52*wrap*wrap)*light);
         #ifdef STREET_LIGHTING
         if (dist < 175.0 && (uHeadlightCount > 0 || uStreetNight > 0.001)) {
           bool leafCard = vFoliage > 0.5;

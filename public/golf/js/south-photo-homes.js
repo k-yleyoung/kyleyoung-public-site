@@ -1,6 +1,7 @@
 // Street-level surveys in the south atlas. Camera positions are metres in the
 // core frame. View numbers refer to the original Chillicothe Street References.
 // Read the aligned outlines, preserving the DEM, collision and LiDAR records.
+import { southElmHomes } from './elm-street-homes.js';
 import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
 
@@ -466,6 +467,14 @@ block('Williams Street',[-2.63,3069.32],[
 // Several old canopy centres fell on the new graveled drives and stoops.
 // New centres are estimates from the two sides of each street-level view.
 const treeFixes = new Map([
+  // Elm views 2161–63 show open ground to the workshop, the two gables
+  // and the white veranda. One old crown centre fell through that roof.
+  [460404373,{remove:[[324.5,1909.5,9.1937,3,1],[324.5,1918.5,9.049,2.5]],add:[]}],
+  [106801633,{remove:[[325.5,1877.5,9.8937,2.5],[330.5,1879.5,13.3987,5],
+    [334.5,1883.5,14.0291,5],[329.5,1885.5,14.3396,7.5],[321.5,1884.5,10.8006,4]],add:[]}],
+  [692344550,{remove:[[329.5,1898.5,12.551,5]],add:[]}],
+  // 2154, 2155. Retain the tree on the north side, clear the walk to the porch.
+  [749735446,{remove:[[334.5,1995.5,13.5652,5.5],[333.5,1991.5,11.0383,3.5]],add:[]}],
   [1060139044,{remove:[[17.5,2686.5,3.148,1.5]],add:[[4.04,2683.32,6.3,3.3,0]]}], // 1382
   [437382439,{remove:[[-18.5,2798.5,15.345,5]],add:[[-16.89,2804.23,14.41,5.3,0]]}], // 1391
   [566443243,{remove:[[6.5,2828.5,16.204,3]],add:[[5.44,2827.03,15.9,4.1,0]]}], // 1395
@@ -485,3 +494,4 @@ const treeFixes = new Map([
 ]);
 
 numberedStreetHomes(block);
+southElmHomes(block);

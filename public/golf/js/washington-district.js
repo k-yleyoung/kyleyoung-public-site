@@ -1,3 +1,4 @@
+import { locustFit, locustPeaks, locustTrees } from './locust-row.js';
 import { courtRow } from './washington-row.js';
 import { fitCherryBlock, cherryPaving, cherryPeaks } from './cherry-corridor.js';
 import { SURFACE } from './config.js';
@@ -79,6 +80,35 @@ const paving = (x, z, u, v, colour = '#bdb6a9') => ({
 });
 const lamps = (x, ...zs) => zs.map((z) => ({ type: 'light', style: 'globe', x, z, heading: 0 }));
 const segment = (from, to, paving, props, road = 550181764) => ({ road, from, to, paving, props });
+export const LOCUST_SURVEY = [
+  // 2174–2182. Keep the angled Webster kerb in front of the parking stalls.
+  {
+    ...segment([223.1,1646.8],[244.6,1645.2],[paving(235.54,1634.98,241.18,1641.82)],[],18570239),
+    finish:{lights:false},poles:[],
+  },
+  {
+   ...segment([244.6,1645.2],[245,1593.9],[
+    paving(234.54,1593.9,241.32,1634.98),paving(217.81,1632.52,235.54,1636.16),
+    paving(217.81,1636.16,235.54,1642.92,'#706e69'),paving(248.22,1593.9,256.04,1635),
+   ],[...lamps(236.82,1605.43,1630.75),...lamps(253.9,1599.91,1627.2),...lamps(232.93,1635.35),
+    ...Array.from({length:6},(_,i)=>{const x=218.63+3.127*i;return {type:'parking-paint',lift:.091,x,z:1639.04,a:[x,1636.54],b:[x,1641.52]}})
+   ],18568646),
+   finish:{lights:false,markings:'none',kerb:'square',gutter:.2},poles:[],
+  },
+  {
+   ...segment([245.1,1579.4],[245.4,1548.2],[paving(234.49,1557.8,241.72,1579.4),paving(216.38,1571.26,234.55,1579.4,'#76726a'),
+    paving(248.71,1556.68,255.27,1579.4),paving(255.26,1556.68,268,1571.26),paving(268,1556.68,289.5,1568.51),paving(255.26,1576.56,290,1579.4)
+   ],[...lamps(237.51,1565.54),...lamps(251.68,1578.54)],18568646),
+   finish:{lights:false,markings:'none'},poles:[],
+  },
+  segment([245,1593.9],[245.1,1579.4],[paving(248.57,1579.4,255.98,1593.9),paving(255.98,1579.4,289.5,1589.9),paving(234.61,1579.4,241.58,1593.9)],[],18568646),
+  {
+   ...segment([246.6,1741.4],[244.6,1645.2],[paving(248.18,1650.4,255.97,1727.18),
+    paving(255.97,1648.59,287.23,1652.85)
+   ],[...lamps(252.24,1653.71,1676.61,1697.17,1718.52),{type:'hydrant',x:251.86,z:1651.69,heading:0}],18568646),
+   finish:{lights:false,markings:'none'},poles:[],
+  },
+];
 export const WASHINGTON_SURVEY = [
   ...cherryPaving,
   {
@@ -250,8 +280,10 @@ function pumpIslands(b, bp) {
   );
 }
 export function withWashingtonSites(course) {
-  if (!course.buildings?.some((b) => washingtonSite(b) || fitCherryBlock(b))) return course;
+  if (!course.buildings?.some((b) => washingtonSite(b) || fitCherryBlock(b) || locustFit(b))) return course;
   const buildings = course.buildings.map((b) => {
+    const locust = locustFit(b);
+    if (locust) return locust;
     const corridor = fitCherryBlock(b);
     if (corridor) return corridor;
     if (b.id === 479031918 && !b.frontage && !b.fit && !b.door && !b.venueKey && b.kind === 'house'
@@ -274,7 +306,9 @@ export function withWashingtonSites(course) {
   // Young sidewalk trees on the courthouse block, between globe lamps and storefronts.
   const trees=buildings.some(b=>washingtonSite(b)?.front==='press')?
     [[136.84,1660.1,5.2,1.37,0],[137.02,1685.5,4.98,1.26,0],[137.08,1704,5.37,1.29,0]]:[];
-  return { ...course, buildings, photoTrees:[...(course.photoTrees??[]),...trees], photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks] };
+  const addedLocust = buildings.some((b, i) => b.locustRow && !course.buildings[i].locustRow);
+  if (addedLocust) trees.push(...locustTrees);
+  return { ...course, buildings, photoTrees:[...(course.photoTrees??[]),...trees], photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks, ...(addedLocust ? locustPeaks : [])] };
 }
 
 // LiDAR tagged the forecourt roofs as solid buildings. Re-open only building

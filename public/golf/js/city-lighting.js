@@ -100,7 +100,8 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
     let taper = 1. - smoothstep(.085,.27,max(max(abs(high.r),abs(high.g)),abs(high.b)));
     detail = .43 * high * taper * (1. - smoothstep(45.,95.,z));
   }
-  let local = clamp(light + detail, vec3f(0.), vec3f(1.));
+  let air = scatteredLight(pos.xy,vec2f(limit+1),z);
+  let local = clamp(light + detail + air*(1.-light), vec3f(0.), vec3f(1.));
   let contrast = local + .51 * local * (local - .435) * (1. - local);
   let luma = dot(contrast, vec3f(.2126,.7152,.0722));
   return vec4f(mix(vec3f(luma), contrast, .94), 1.);

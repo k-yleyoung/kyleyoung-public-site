@@ -10,7 +10,11 @@ const sites = [
   ['square','Courthouse square','Center the clock above the stone columns.',138.5,1674,1.78,.145],
   ['shops','Washington Street','Catch the arched brick windows above the awnings.',158,1663.5,-1.92,.13],
   ['station','The firehouse','Frame the lettering over the canopy.',245.5,2307.5,-.94,.095],
-  ['green','Green Street','Find the pale training tower beside the red shed.',-395.04,3404.42,.35,.072]
+  ['green','Green Street','Find the pale training tower beside the red shed.',-395.04,3404.42,.35,.072],
+  ['palace','Palace of Fashion','Put the mural and the iron staircase in one frame.',248.5,1621.5,-1.65,.16],
+  ['coffee','Coffee on the corner','Look for the bank peak next to the coffee shop.',242,1651.5,-.52,.16],
+  ['twins','The Elm twins','Line up both porches with the flag above the steps.',335.14,985.16,-1.71,.09],
+  ['spire','South Elm','Find the little tower above the wraparound porch.',344.83,1978.62,-1.07,.12]
 ];
 export const POSTCARDS = sites.map(([id,title,clue,x,z,yaw,rise]) =>
   ({ id,title,clue,pos:[x,z],yaw,pitch:-rise }));
@@ -180,7 +184,7 @@ export class PostcardTrail {
       return h('article',{},
         card ? h('a',{href:card.photo,download:'CTA-'+s.id+'.jpg','aria-label':'Download '+s.title},
           h('img',{src:card.photo,alt:s.title+' postcard'})) : null,
-        h('small',{text:'0'+(i+1)+'   /   '+(card ? card.score+' pts' : distanceText(d))}),
+        h('small',{text:String(i+1).padStart(2,'0')+'   /   '+(card ? card.score+' pts' : distanceText(d))}),
         h('h3',{text:s.title}),
         h('p',{text:s.clue}),
         button(selected?'Stop tracking':card?'Retake':next===s?'Next stop':'Set route',

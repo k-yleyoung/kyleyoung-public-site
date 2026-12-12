@@ -1,4 +1,4 @@
-import { WASHINGTON_SURVEY } from './washington-district.js';
+import { WASHINGTON_SURVEY, LOCUST_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 
 // Street-level observations registered against the map's leaf-off orthophotos.
@@ -6,6 +6,7 @@ import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 const streets = [
   ...WALNUT_SURVEY,
   ...WASHINGTON_SURVEY,
+  ...LOCUST_SURVEY,
   {
     // The June 2026 Fairview views show asphalt inside light, rolled concrete gutters.
     road: 18570088, from: [-143.6, -466.3], to: [-143.6, -610],
