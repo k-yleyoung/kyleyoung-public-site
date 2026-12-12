@@ -423,7 +423,9 @@ export function crashDamage(hits) {
   let total = 0;
   for (const h of hits ?? []) {
     if (h.kind === 'body') continue;
-    total += vehicleHitDamage(h.speed) * (h.kind === 'ground' ? 0.6 : 0.35);
+    // A single crash can touch several adjacent colliders in one simulation tick.
+    const change = Number.isFinite(h.absorbed) ? h.absorbed : h.speed;
+    total = Math.max(total, vehicleHitDamage(change) * (h.kind === 'ground' ? 0.6 : 0.35));
   }
   return Math.min(MAX_HEALTH, total);
 }

@@ -1,6 +1,9 @@
+import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
+
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
 const streets = [
+  ...WALNUT_SURVEY,
   {
     // The June 2026 Fairview views show asphalt inside light, rolled concrete gutters.
     road: 18570088, from: [-143.6, -466.3], to: [-143.6, -610],
@@ -264,5 +267,7 @@ export function applyResidentialStreetSurvey(course) {
   const features = surveyedPavement.length
     ? { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...surveyedPavement] }
     : course.features;
-  return { ...course, features, roads, frontagePavement: frontage, mownLawns, surveyedCurbReturns, surveyedStreetProps, surveyedRoadSurfaces };
+  const buildings = roads.some(r => r.id === 199051757 && r.utilityPoles?.length)
+    ? course.buildings?.map(walnutApproaches) : course.buildings;
+  return { ...course, features, roads, buildings, frontagePavement: frontage, mownLawns, surveyedCurbReturns, surveyedStreetProps, surveyedRoadSurfaces };
 }

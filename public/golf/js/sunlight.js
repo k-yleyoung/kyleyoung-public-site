@@ -15,6 +15,34 @@ const vertex = /* wgsl */ `
   return vec4f(p.xy, p.z * .5 + .5, 1.);
 }`;
 
+// Alpha-test the same leaf clusters as the street renderer. Treating those
+// cards as opaque quads would stamp rectangles on the sidewalk.
+const canopy = /* wgsl */ `
+struct SunFrame { light: mat4x4f, time: f32 };
+@group(0) @binding(0) var<uniform> frame: SunFrame;
+@group(0) @binding(1) var leaves: texture_2d<f32>;
+@group(0) @binding(2) var linearSample: sampler;
+struct Branch {
+  @builtin(position) clip: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) @interpolate(flat) kind: f32,
+};
+@vertex fn tree(@location(0) position: vec3f, @location(1) a: vec4f,
+    @location(2) b: vec4f, @location(3) c: vec4f, @location(4) d: vec4f,
+    @location(5) uv: vec2f, @location(6) kind: f32) -> Branch {
+  var p = mat4x4f(a,b,c,d) * vec4f(position,1.);
+  let lift = smoothstep(-.9,1.,position.y);
+  let phase = dot(p.xz,vec2f(.19,.23));
+  p.x += (sin(frame.time * 1.1 + phase) * .09 + sin(frame.time * 2.7 + phase * 3.) * .03) * lift;
+  p.z += cos(frame.time * .9 + phase) * .07 * lift;
+  let clip = frame.light * p;
+  return Branch(vec4f(clip.xy,clip.z*.5+.5,1.), uv, kind);
+}
+@fragment fn cutout(input: Branch) {
+  let mask = textureSampleLevel(leaves, linearSample, input.uv, 0.);
+  if (input.kind > .5 && select(mask.r,mask.b,input.kind > 1.5) < .47) { discard; }
+}`;
+
 export const sunShader = /* wgsl */ `
 struct Sun { fromView: mat4x4f, power: f32 };
 @group(0) @binding(5) var<uniform> sun: Sun;
@@ -36,24 +64,33 @@ fn castShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
 }`;
 
 export async function sunlightPass(device) {
-  const pipeline = await device.createRenderPipelineAsync({
-    layout: 'auto',
-    vertex: {
-      module: device.createShaderModule({ code: vertex }), entryPoint: 'projectLight',
-      buffers: [
-        { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
-        { arrayStride: 64, stepMode: 'instance', attributes: [0,1,2,3].map(i =>
-          ({ shaderLocation: i + 1, offset: 16 * i, format: 'float32x4' })) },
-      ],
-    },
-    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less',
-      depthBias: 2, depthBiasSlopeScale: 2.5 },
-  });
+  const streams = [
+    { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+    { arrayStride: 64, stepMode: 'instance', attributes: [0,1,2,3].map(i =>
+      ({ shaderLocation: i + 1, offset: 16 * i, format: 'float32x4' })) },
+  ];
+  const depthStencil = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less',
+    depthBias: 2, depthBiasSlopeScale: 2.5 };
+  const foliage = device.createShaderModule({ code: canopy });
+  const [pipeline, trees] = await Promise.all([
+    device.createRenderPipelineAsync({
+      layout: 'auto', depthStencil,
+      vertex: { module: device.createShaderModule({ code: vertex }), entryPoint: 'projectLight', buffers: streams },
+    }),
+    device.createRenderPipelineAsync({
+      layout: 'auto', depthStencil,
+      vertex: { module: foliage, entryPoint: 'tree', buffers: [...streams,
+        { arrayStride: 8, attributes: [{ shaderLocation: 5, offset: 0, format: 'float32x2' }] },
+        { arrayStride: 4, attributes: [{ shaderLocation: 6, offset: 0, format: 'float32' }] },
+      ] },
+      fragment: { module: foliage, entryPoint: 'cutout', targets: [] },
+    }),
+  ]);
   const view = device.createTexture({ size: [RESOLUTION, RESOLUTION], format: 'depth24plus',
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }).createView();
   const sampler = device.createSampler({ compare: 'less-equal', minFilter: 'linear', magFilter: 'linear' });
   const uniform = size => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const matrix = uniform(64), sun = uniform(80);
+  const matrix = uniform(64), sun = uniform(80), wind = uniform(80);
   const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
     { binding: 0, resource: { buffer: matrix } },
   ] });
@@ -66,6 +103,29 @@ export async function sunlightPass(device) {
   const data = new Float32Array(20);
   const cache = new Map();
   let frame = 0;
+  let leafTexture, leafBindings, leafData;
+  const treeMatrix = new THREE.Matrix4();
+  const crown = new THREE.Sphere();
+  const windData = new Float32Array(20);
+  const nearTrees = new Float32Array(16 * 160);
+  function leafGroup(uniforms) {
+    const { data, width, height } = uniforms.tLeaves.value.image;
+    if (leafData !== data) {
+      leafTexture?.destroy();
+      leafTexture = device.createTexture({ size: [width, height], format: 'rgba8unorm',
+        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+      device.queue.writeTexture({ texture: leafTexture }, data, { bytesPerRow: width * 4 }, [width, height]);
+      leafData = data;
+      leafBindings = device.createBindGroup({ layout: trees.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: wind } },
+        { binding: 1, resource: leafTexture.createView() },
+        { binding: 2, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+      ] });
+    }
+    windData[16] = uniforms.uTime.value;
+    device.queue.writeBuffer(wind, 0, windData);
+    return leafBindings;
+  }
   function upload(array, usage) {
     const buffer = device.createBuffer({ size: Math.ceil(array.byteLength / 4) * 4, usage, mappedAtCreation: true });
     new array.constructor(buffer.getMappedRange()).set(array);
@@ -74,13 +134,27 @@ export async function sunlightPass(device) {
   }
   function cast(draw, mesh) {
     const { geometry, instanceMatrix } = mesh;
-    const count = instanceMatrix ? mesh.count : 1;
+    const leaf = mesh.userData.leafShadow;
+    let count = instanceMatrix ? mesh.count : 1;
+    if (leaf) {
+      // The visible batch spans hundreds of metres. Only submit crowns
+      // that can cast onto this local light volume.
+      count = 0;
+      for (let i = 0; i < mesh.count && count * 16 < nearTrees.length; i++) {
+        mesh.getMatrixAt(i, treeMatrix);
+        crown.copy(geometry.boundingSphere).applyMatrix4(treeMatrix);
+        if (!frustum.intersectsSphere(crown)) continue;
+        treeMatrix.toArray(nearTrees, count++ * 16);
+      }
+    }
     if (!count || (!instanceMatrix && !frustum.intersectsObject(mesh))) return;
     let buffers = cache.get(mesh);
     if (!buffers) {
       const { position } = geometry.attributes;
       buffers = {
         position: upload(position.array, GPUBufferUsage.VERTEX),
+        uv: leaf && upload(geometry.attributes.uv.array, GPUBufferUsage.VERTEX),
+        kind: leaf && upload(geometry.attributes.aFoliage.array, GPUBufferUsage.VERTEX),
         index: geometry.index && upload(geometry.index.array, GPUBufferUsage.INDEX),
         transforms: device.createBuffer({ size: 64 * (instanceMatrix?.count ?? 1),
           usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }),
@@ -88,7 +162,13 @@ export async function sunlightPass(device) {
       cache.set(mesh, buffers);
     }
     buffers.used = frame;
-    if (instanceMatrix) device.queue.writeBuffer(buffers.transforms, 0, instanceMatrix.array, 0, 16 * count);
+    if (leaf) {
+      draw.setPipeline(trees);
+      draw.setBindGroup(0, leafGroup(mesh.material.uniforms));
+      draw.setVertexBuffer(2, buffers.uv);
+      draw.setVertexBuffer(3, buffers.kind);
+    }
+    if (instanceMatrix) device.queue.writeBuffer(buffers.transforms, 0, leaf ? nearTrees : instanceMatrix.array, 0, 16 * count);
     else device.queue.writeBuffer(buffers.transforms, 0, new Float32Array(mesh.matrixWorld.elements));
     draw.setVertexBuffer(0, buffers.position);
     draw.setVertexBuffer(1, buffers.transforms);
@@ -96,6 +176,10 @@ export async function sunlightPass(device) {
       draw.setIndexBuffer(buffers.index, geometry.index.array instanceof Uint16Array ? 'uint16' : 'uint32');
       draw.drawIndexed(geometry.index.count, count);
     } else draw.draw(geometry.attributes.position.count, count);
+    if (leaf) {
+      draw.setPipeline(pipeline);
+      draw.setBindGroup(0, group);
+    }
   }
   function render(encoder, scene, camera, weather) {
     frame++;
@@ -108,6 +192,7 @@ export async function sunlightPass(device) {
     for (const i of [12, 13]) projection.elements[i] = Math.round(projection.elements[i] * RESOLUTION / 2) * 2 / RESOLUTION;
     frustum.setFromProjectionMatrix(projection);
     projection.toArray(data);
+    projection.toArray(windData);
     device.queue.writeBuffer(matrix, 0, data, 0, 16);
     projection.multiply(camera.matrixWorld).toArray(data);
     data[16] = .31 * (1 - (weather?.night ?? 0)) * (1 - .93 * (weather?.cloud ?? 0));
@@ -126,6 +211,7 @@ export async function sunlightPass(device) {
       buffers.position.destroy();
       buffers.transforms.destroy();
       buffers.index?.destroy();
+      if (buffers.uv) { buffers.uv.destroy(); buffers.kind.destroy(); }
       cache.delete(mesh);
     }
   }

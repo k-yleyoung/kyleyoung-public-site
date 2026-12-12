@@ -131,10 +131,11 @@ export class RoamHud {
     this.combatBox = h('div', { class: 'rh-combat' }, this.cash, this.weapon, this.heat);
     const info = h('div', { class: 'rh-info' }, this.combatBox, this.job);
     this.cross = h('div', { class: 'rh-cross', hidden: true }, h('i'), h('i'), h('i'), h('i'));
+    this.hurtShade = h('div', { class: 'rh-hurt', 'aria-hidden': 'true' });
     this.hitMark = h('div', { class: 'rh-hitmark' }, h('i'), h('i'), h('i'), h('i'));
     this.menuBtn = h('button', { class: 'rh-menu btn small', type: 'button', text: 'Menu', onclick: () => this.emit('pause') });
     this.overlay = h('div', { class: 'overlay rh-overlay', hidden: true });
-    root.append(this.mapBox, this.cross, this.hitMark, info, this.prompt, this.notice, this.toasts, this.fade, this.menuBtn, this.overlay);
+    root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.notice, this.toasts, this.fade, this.menuBtn, this.overlay);
     injectStyle();
     this.marks = [];
     const tee = course.holes?.[0]?.tees?.[0]?.pos;
@@ -276,6 +277,17 @@ export class RoamHud {
     this.cross.hidden = mode === 'off';
     this.cross.classList.toggle('aim', mode === 'aim');
     this.cross.style.setProperty('--gap', `${Math.round(4 + spread * 260)}px`);
+  }
+
+  /** Soft edge tint, weighted toward the side of the incoming impact. */
+  hurt(amount, bearing) {
+    const el = this.hurtShade;
+    const directional = Number.isFinite(bearing);
+    el.style.setProperty('--x', (50 - (directional ? Math.sin(bearing) * 32 : 0)) + '%');
+    el.style.setProperty('--y', (50 + (directional ? Math.cos(bearing) * 32 : 0)) + '%');
+    this.hurtAnimation?.cancel();
+    this.hurtAnimation = el.animate([{ opacity: Math.min(.87, .35 + amount / 90) }, { opacity: 0 }],
+      { duration: 640, easing: 'ease-out' });
   }
 
   /** Flash the hit marker (`kill` draws it in the warning colour). */
@@ -621,6 +633,8 @@ body.touch .rh-wslots { display: none; }
 .rh-cross i:nth-child(1) { bottom: var(--gap); } .rh-cross i:nth-child(2) { top: var(--gap); }
 .rh-cross i:nth-child(3) { right: var(--gap); } .rh-cross i:nth-child(4) { left: var(--gap); }
 .rh-cross:not(.aim) i { opacity: .55; }
+.rh-hurt { position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: radial-gradient(ellipse 76% 76% at var(--x,50%) var(--y,50%), transparent 51%, #9f1a1830 76%, #b0211bc9 105%, #58100e 124%); }
 .rh-hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; }
 .rh-hitmark i { position: absolute; width: 9px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; left: -4px; top: -1px; }
 .rh-hitmark i:nth-child(1) { transform: rotate(45deg) translateX(9px); } .rh-hitmark i:nth-child(2) { transform: rotate(135deg) translateX(9px); }

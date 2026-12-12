@@ -1,5 +1,6 @@
 // Original townspeople drawn as instanced body parts.
 import * as THREE from 'three';
+import { startFall, fallPose, punchPose, staggerPose } from './impact-motion.js';
 import { ARMORY_STYLES, heldArmoryModel } from './armory-models.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { advanceGait, ANKLE_Y, gaitFoot, gaitState, HIP_X, HIP_Y, SHIN, solveLeg, THIGH } from './person-gait.js';
@@ -376,6 +377,7 @@ export class People {
     this.count = 0;
     this.n = { head: 0, hair: 0, pistol: 0, shotgun: 0, rifle: 0 };
     this.gaits = new Map();
+    this.falls = new Map();
     this.clock = 0;
     this.pruneAt = 0;
     this.palette = {};
@@ -404,6 +406,7 @@ export class People {
     this.clock = time;
     if (time >= this.pruneAt) {
       this.pruneAt = time + 2;
+      for (const [id, state] of this.falls) if (time - state.seen > 1) this.falls.delete(id);
       for (const [id, state] of this.gaits) if (time - state.time > 1) this.gaits.delete(id);
     }
   }
@@ -433,7 +436,7 @@ export class People {
     const x = Number.isFinite(s.x) ? s.x : 0;
     const y = Number.isFinite(s.y) ? s.y : 0;
     const z = Number.isFinite(s.z) ? s.z : 0;
-    const heading = Number.isFinite(s.heading) ? s.heading : 0;
+    let heading = Number.isFinite(s.heading) ? s.heading : 0;
     // Vary heights by up to 3.6%. Apply the same scale to world-space stride distance.
     const hv = look ? ((((look[0] | 0) * 7 + (look[1] | 0) * 3 + (look[2] | 0) * 5 + (look[3] | 0) + 3) % 7) + 7) % 7 - 3 : 0;
     const k = 1 + hv * 0.012;
@@ -457,13 +460,46 @@ export class People {
     const P = this.parts;
     const articulated = gait && (gait.weight > 0.008 || s.floorAt);
     if (articulated) locomotionPose(p, anim, gait, heading, k, s.floorAt);
-    if (s.punch >= 0 && s.punch < 1) {
-      const extension = Math.sin(Math.PI * Math.sqrt(s.punch));
-      p.torsoRy = -0.28 * extension;
-      p.armR[0] = 0.55 + 1.06 * extension;
-      p.elbowR = 1.48 * (1 - extension);
-      p.armL[0] = 0.44;
-      p.elbowL = 1.55;
+    let transfer = 0;
+    if (s.guard > 0 && (anim === 'walk' || anim === 'idle' || anim === 'run')) {
+      const weight = s.guard;
+      p.armL[0] += (.57 - p.armL[0]) * weight;
+      p.armR[0] += (.46 - p.armR[0]) * weight;
+      p.elbowL += (1.75 - p.elbowL) * weight;
+      p.elbowR += (1.95 - p.elbowR) * weight;
+      p.torsoRx -= .087 * weight;
+      p.headRx += .035 * weight;
+      if (articulated && gait.weight < .6) {
+        // A short staggered stance. Solve both legs under the moving
+        // hips so the lead shoe stays planted through each extension.
+        const stance = weight * (1 - gait.weight / .6);
+        const reach = s.punch < 1 ? Math.sin(Math.PI * s.punch) : 0;
+        transfer = stance * (.07 + .145 * reach);
+        p.bodyY -= stance * (.07 + .021 * reach);
+        for (let side = 0; side < 2; side++) {
+          const foot = p.feet[side];
+          foot.forward += (side ? -.087 : .235) * stance - transfer;
+          foot.x += (side ? .063 : -.063) * stance;
+          solveLeg(foot, HIP_Y + p.bodyY);
+          const leg = side ? p.legR : p.legL;
+          leg[0] = foot.thigh;
+          leg[1] = foot.roll;
+          if (side) p.kneeR = foot.knee;
+          else p.kneeL = foot.knee;
+        }
+      }
+    }
+    if (anim === 'down' && s.id != null && !s.staticPose) {
+      let fall = this.falls.get(s.id);
+      if (!fall || this.clock < fall.seen) {
+        fall = startFall(s, this.clock, heading);
+        this.falls.set(s.id, fall);
+      }
+      heading = fallPose(p, fall, s, this.clock, heading, k);
+    } else {
+      this.falls.delete(s.id);
+      if (anim === 'stagger') staggerPose(p, s.stagger ?? .25, s.id);
+      if (s.punch >= 0 && s.punch < 1) punchPose(p, s.punch, s.leftHand);
     }
 
     const armed = Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
@@ -484,7 +520,8 @@ export class People {
     }
 
     this._q.setFromAxisAngle(this._up, -heading);
-    this._p.set(x, y, z);
+    const lift = anim === 'swim' || anim === 'jump' ? 0 : this.streetLift?.(x, z) ?? 0;
+    this._p.set(x + transfer * k * Math.sin(heading), y + lift, z - transfer * k * Math.cos(heading));
     const root = this._root.compose(this._p, this._q, this._s.set(k, k, k));
     // Body: rotate the whole figure about the hip centre (swim, down), then put the hips back.
     this.#joint(this._tmp2, root, 0, HIP_Y + p.bodyY, 0, p.bodyRx, 0, 0);

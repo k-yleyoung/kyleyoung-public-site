@@ -314,12 +314,20 @@ function nursery(g, y) {
   for (const h of [.11,2.18]) block(-43.4,-43.28,3667,3690,y+h,y+h+.08,shadow);
 }
 
+const parkingAprons = [[-35.8,66,3542,3685],[-127,-53,3684,3702],[-57,-35.8,3542,3554]];
+export function supercenterLift(x, z) {
+  if (z < 3542 || z > 3702 || x < -127 || x > 66) return 0;
+  if (z > 3554 && z <= 3690 && x < -35.8 && x >= (z < 3648 ? -44.1 : -53.4)) return .095;
+  for (const [a, b, c, d] of parkingAprons) if (x >= a && x <= b && z >= c && z <= d) return .064;
+  return 0;
+}
+
 export function buildSupercenterLot(buf, world, mat, signs) {
   const g = builder(buf, mat, signs);
   const grade = (x, z, lift) => [x, world.terrainHeightAt(x, z)+lift, z];
   const slab = (x0,x1,z0,z1, lift, tone, material) =>
     g.quad([grade(x0,z0,lift),grade(x0,z1,lift),grade(x1,z1,lift),grade(x1,z0,lift)],tone,material,material === mat.ASPHALT ? .7 : z1-z0,x1-x0);
-  for (const [a,b,c,d] of [[-35.8,66,3542,3685],[-127,-53,3684,3702],[-57,-35.8,3542,3554]]) {
+  for (const [a,b,c,d] of parkingAprons) {
     for (let z = c; z < d; z += 3) for (let x = a; x < b; x += 3) {
       slab(x, Math.min(x+3,b), z, Math.min(z+3,d), .064, asphalt, mat.ASPHALT);
     }

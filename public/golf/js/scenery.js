@@ -59,6 +59,8 @@ function buildSky(weather, drift) {
         vec3 d = normalize(vDir);
         vec3 col = skyColor(d, uZenith, uHorizon);
         float s = max(dot(d, uSunDir), 0.0);
+        float clear = (1. - uNight) * (1. - uCloud) * smoothstep(.02,.48,d.y);
+        col *= mix(vec3(1.),vec3(.61,.82,.96),clear * (1. - .85 * pow(s,4.)));
         // A half-degree disk and a broad, subtle glow, using the same sun as the city shadows.
         float sunAA = clamp(fwidth(s), 0.000003, 0.00003);
         float disk = smoothstep(0.999989 - sunAA, 0.999989 + sunAA, s);
@@ -82,7 +84,11 @@ function buildSky(weather, drift) {
           col = mix(col, vec3(0.88, 0.92, 0.95), cirrus * 0.24 * (1.0 - uNight) * (1.0 - uCloud));
           float core = smoothstep(0.52, 0.73, body);
           float rim = vnoise(uv * 2.05 + uSunDir.xz * 0.28) - vnoise(uv * 2.05 - uSunDir.xz * 0.28);
-          float litCloud = clamp(0.88 - 0.42 * core + 0.42 * rim + 0.09 * s + .18 * (billow - .5), 0.0, 1.0);
+          // Estimate self-shadow along the sun direction on the billow layer.
+          float thickness = smoothstep(.47, .76, density);
+          float facing = billow - vnoise(wisp * 11. + detail + uSunDir.xz * .79);
+          float litCloud = clamp(.82 - .39 * core + .39 * rim + .09 * s
+            + .28 * facing - .18 * thickness + .17 * (billow - .5), 0., 1.);
           vec3 cloud = mix(vec3(0.43, 0.53, 0.65), vec3(0.98, 0.97, 0.95), litCloud);
           float below = smoothstep(0.013, 0.19, d.y);
           // Dense cloud bases are darker overhead; diffuse light leaks through toward the horizon.
@@ -547,7 +553,7 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
           // midrib. A little transmission lights the backlit leaf tips.
           float sunward = max(0., dot(normalize(vWorld - cameraPosition), uSunDir));
           float scatter = sunward * sunward * smoothstep(.53, .96, sampleLeaf.y);
-          pigment *= mix(.36, 1.47, sampleLeaf.y) * (1.0 + .45 * scatter);
+          pigment *= mix(.27, 1.54, sampleLeaf.y) * (1.0 + .63 * scatter);
           pigment *= mix(vec3(.89, .95, 1.03), vec3(1.14, 1.04, .87), sampleLeaf.y);
         } else if (vFoliage < -0.5) {
           float grain = vnoise(vWorld.xz * 21.0 + vWorld.y * 0.6);
@@ -570,7 +576,9 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
           }
         } else {
           float leaf = vnoise(vWorld.xz * 1.7 + vWorld.y * 0.6);
-          pigment *= 0.82 + leaf * 0.24;
+          vec2 branch = vWorld.xz * vec2(3.67, 4.55) + vWorld.y * vec2(2.73, -3.21);
+          float clusters = vnoise(branch + leaf);
+          pigment *= .59 + leaf * .45 + clusters * .25;
         }
         vec3 normal = normalize(vN);
         if(uSnow > 0. && vFoliage >= -.5) {
@@ -707,6 +715,10 @@ export function buildTrees(world, quality, canopyShadows, weather = null, sample
     trunk: make(trunkGeo, count, -2),
   };
   meshes.trunk.castShadow = true;
+  for (const mesh of meshes.near) {
+    mesh.castShadow = true;
+    mesh.userData.leafShadow = true;
+  }
   const last = new THREE.Vector3(Infinity, Infinity, Infinity);
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();

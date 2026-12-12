@@ -432,13 +432,17 @@ void main() {
   for (int i = 0; i < MOWN_LAWNS; i++) {
     vec2 margin = min(p - uLawnBounds[i].xy, uLawnBounds[i].zw - p);
     if (min(margin.x, margin.y) > 0.0) {
-      float edgeBlend = smoothstep(0.0, 0.9, p.x - uLawnBounds[i].x)
-        * smoothstep(0.0, 7.0, uLawnBounds[i].z - p.x) * smoothstep(0.0, 5.0, margin.y);
+      // Surveyed lawns replace low-resolution paving bleed. Paths and
+      // driveway slabs are separate meshes above this layer.
+      float edgeBlend = smoothstep(0.0, .36, min(margin.x, margin.y));
       float passes = sin((p.y + p.x * 0.035) * 3.141593 / uLawnSpacing[i]);
       passes *= 1.0 - smoothstep(0.40, 1.55, footprint);
-      vec3 mown = vec3(0.177, 0.268, 0.066)
-        * (0.91 + 0.14 * nLarge + 0.085 * passes + 0.43 * grain + 0.32 * speckle + 0.29 * blades);
-      col = mix(col, mown, edgeBlend * mix(0.58, 0.91, nearGround));
+      float cuts = (vnoise(bladeGrid * vec2(5.7, 8.4)) - .5) * visibleClumps;
+      float tips = (vnoise(bladeGrid * vec2(21., 31.) + 3.2 * cuts) - .5) * visibleGrain;
+      vec3 mown = mix(vec3(.112, .182, .044), vec3(.212, .285, .091), turfCondition)
+        * (.94 + .12 * nLarge + .058 * passes + .55 * grain + .21 * speckle + .49 * blades + .43 * cuts + .65 * tips);
+      mown *= mix(vec3(1.), vec3(1.12,1.02,.84), smoothstep(.47,.84,nMed));
+      col = mix(col, mown, edgeBlend * mix(0.62, 1.0, nearGround));
       drawn = max(drawn, edgeBlend * 0.68);
     }
   }

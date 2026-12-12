@@ -171,6 +171,7 @@ export class TownLife {
     if (condition) {
       v.health = (VEHICLES[v.kind].health * car.condition) / 100;
       v.wrecked = v.health <= 0;
+      if (car.condition === 100) v.damageZone = null;
     }
   }
   async update(action, available) {

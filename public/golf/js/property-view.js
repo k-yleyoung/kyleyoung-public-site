@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { houseFire } from './house-fire.js';
 import { h } from './hud-roam.js';
 import { MAT, GeoBuffer, buildBuilding } from './houses.js';
 import { renderModel } from './garage-renderer.js';
@@ -134,6 +135,21 @@ export function propertyDesk(t, plan = [0, 0, 0], message = '') {
     content.push(h('p', { text: [PLANS[built[0]].name, FINISHES[built[1]][0], ROOFS[built[2]][0]].join(' · ') }));
     if (lot) content.push(button('Visit your custom home', () => t.visit(lot), !allowed || here === lot.b, true));
     else content.push(button('Reload city to see construction', () => location.reload(), !allowed, true));
+    if (lot) {
+      content.push(h('p', { class: 'town-hint', text: 'A 32-second fire scene at your Adam Drive house. Only you see it. Your home stays intact.' }));
+      content.push(button(r.houseFire ? 'Stop fire scene' : 'View house fire', async () => {
+        if (r.houseFire) {
+          r.houseFire.dispose();
+          r.houseFire = null;
+          propertyDesk(t);
+          return;
+        }
+        await t.visit({ x: -95, z: -853, heading: 0, openAir: true });
+        if (r.player.mode !== 'foot' || Math.hypot(r.player.x + 95, r.player.z + 853) > 4) return;
+        r.cam.pitch = -.045;
+        r.houseFire = houseFire(r, lot, built);
+      }, !allowed && !r.houseFire));
+    }
   } else {
     [PLANS, FINISHES, ROOFS].forEach((choices, i) =>
       content.push(

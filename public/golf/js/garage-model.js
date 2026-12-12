@@ -2,46 +2,20 @@
 // trim IDs, baking their per-instance finish flags into ordinary vertex colours.
 import * as THREE from 'three';
 import { VEHICLES, vehicleTrim } from './vehicle.js';
-import { Mesher, M, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
+import { closeWheel, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
+import { hasSunroof } from './fleet-detail.js';
 import { renderGarage } from './garage-renderer.js';
-
-// Close-ups have their own split spokes and deep rim. Traffic keeps the 100-triangle wheel.
-function studioWheel(sport) {
-  const m = new Mesher();
-  const rim = sport ? .794 : .676;
-  const tyre = [.014,.016,.019], alloy = [.47,.508,.527], gunmetal = [.055,.061,.065];
-  const sidewall = [[rim,-.47],[.915,-.504],[.981,-.44],[1,-.36],[1,.36],[.981,.44],[.915,.504],[rim,.47]];
-  m.geometry(new THREE.LatheGeometry(sidewall.map(p => new THREE.Vector2(...p)), 36), tyre, M(0,0,0,0,0,-Math.PI/2));
-  m.geometry(new THREE.CylinderGeometry(rim,rim,.89,36),gunmetal,M(0,0,0,0,0,Math.PI/2));
-  for (const side of [-1,1]) {
-    const point = (x,r,a) => [side*x,r*Math.cos(a),r*Math.sin(a)];
-    const facing = [side,0,0];
-    m.geometry(new THREE.TorusGeometry(rim,.031,6,36), alloy, M(side*.479,0,0,0,Math.PI/2));
-    const disk = (x,r,shade) => m.geometry(new THREE.CircleGeometry(r,32),shade,M(side*x,0,0,0,side*Math.PI/2));
-    disk(.45,rim*.8,[.145,.157,.174]);
-    if (sport) m.box(.037,.275,.144,side*.465,.054,.57,[.7,.057,.012]);
-    for (let i=0;i<5;i++) {
-      const a=i*Math.PI*.4;
-      for (const j of [-1,1]) {
-        const split=sport ? j*.176 : j*.07;
-        m.quad(point(.521,.133,a),point(.488,rim,a+split),point(.488,rim,a+split+j*.092),
-          point(.523,.225,a+j*.32),alloy,facing);
-      }
-    }
-    disk(.533,.196,gunmetal);
-    disk(.54,.109,alloy);
-  }
-  return m.build();
-}
 
 export function showroomCar(car) {
   const trim = vehicleTrim(car.kind, car.trimId ?? car.id);
   const paint = new THREE.Color(car.colour);
   if (car.kind === 'truck') paint.lerp(new THREE.Color(0xffffff), .4);
-  const body = vehicleGeometry(trim?.model ?? car.kind, VEHICLES);
+  const body = vehicleGeometry(trim?.model ?? car.kind, VEHICLES, true);
   const { aFinish, color, position } = body.attributes;
+  const sunroof = hasSunroof(car.kind, car.trimId ?? car.id);
   for (let i = 0; i < position.count; i++) {
-    const finish = aFinish.getX(i);
+    let finish = aFinish.getX(i);
+    if (finish === 10) finish = sunroof ? 2 : 1;
     if (finish === 1 || (finish === 8 && !trim)) color.setXYZ(i, paint.r, paint.g, paint.b);
     if (finish === 2) {
       const h = position.getY(i) / VEHICLES[car.kind].height;
@@ -53,11 +27,12 @@ export function showroomCar(car) {
   const mesh = new THREE.Mesh(body, new THREE.MeshPhongMaterial({
     vertexColors: true, shininess: 74, specular: 0x646767,
   }));
-  const wheel = studioWheel(['coupe', 'rally', 'roadster'].includes(car.kind));
+  const wheel = closeWheel(car.kind);
   const rubber = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x262b30 });
   for (const { x, y, z, w, r } of vehicleWheelMounts(trim?.model ?? car.kind, VEHICLES)) {
     const tire = new THREE.Mesh(wheel, rubber);
     tire.position.set(x, y, z);
+    if (x < 0) tire.rotation.y = Math.PI;
     tire.scale.set(w, r, r);
     mesh.add(tire);
   }

@@ -1,3 +1,4 @@
+import { walnutPhotoFit, walnutYards } from './walnut-photo-fits.js';
 import { northwestPhotoFit, northwestYards } from './northwest-photo-fits.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { DOWNTOWN_PHOTO_FITS } from './downtown-photo-fits.js';
@@ -187,6 +188,7 @@ export function withResidentialPhotoFits(course) {
   let changed = false;
   let clearFairchild = false;
   let fitNorthwest = false;
+  let fitWalnut = false;
   const buildings = course.buildings.map(building => {
     if (building.kind !== 'house') return building;
     const fairchild = fairchildPhotoFit(building);
@@ -194,6 +196,12 @@ export function withResidentialPhotoFits(course) {
       changed = true;
       if (building.id === 478) clearFairchild = true;
       return fairchild;
+    }
+    const walnut = walnutPhotoFit(building);
+    if (walnut !== building) {
+      if (building.id === 873) fitWalnut = true;
+      changed = true;
+      return walnut;
     }
     const northwest = northwestPhotoFit(building);
     if (northwest !== building) {
@@ -219,6 +227,7 @@ export function withResidentialPhotoFits(course) {
     };
   });
   if (!changed) return course;
+  if (fitWalnut) course = walnutYards(course);
   if (fitNorthwest) course = northwestYards(course);
   if (!clearFairchild) return { ...course, buildings };
   // Both June views show open turf here, including the approach to the deck.

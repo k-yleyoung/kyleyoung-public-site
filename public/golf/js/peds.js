@@ -372,6 +372,8 @@ const WHY_PAUSE = 1;
 const WHY_KERB = 2;
 const WHY_CROSS = 3;
 const WHY_GETUP = 4;
+const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
+export const STAGGER_SECONDS = 0.57;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -417,6 +419,7 @@ export function pedestrianMover(vehicle, size = vehicle) {
 
 /** The visible response uses the existing pedestrian state and reason from the snapshot. */
 export function pedestrianAnimation(ped) {
+  if (ped.state === STAND && ped._why === WHY_STAGGER) return 'stagger';
   if (ped.state === STAND && ped._why === WHY_KERB) return ped.speed > 0.15 ? 'sidestep' : 'watch-traffic';
   if (ped.state === STAND && ped._why === WHY_CROSS) return 'watch-traffic';
   if (ped.state === WALK && ped._hurry > 0) return 'run';
@@ -912,6 +915,15 @@ export class Peds {
   _update(p, h) {
     if (p.state === GONE) { p.speed = 0; return; }
     if (p.state === DOWN) { this._updateDown(p, h); return; }
+    if (p.state === STAND && p._why === WHY_STAGGER) {
+      this._slide(p, h);
+      p._timer -= h;
+      if (p._timer <= 0) {
+        if (p._src) this._startFlee(p, p._fx, p._fz);
+        else this._rejoin(p, false);
+      }
+      return;
+    }
 
     if (p.memorySeconds > 0) {
       p.memorySeconds = Math.max(0, p.memorySeconds - h);
@@ -1187,7 +1199,7 @@ export class Peds {
     if (p._fleeT >= FLEE_MIN_TIME && d >= FLEE_CLEAR) this._rejoin(p, true);
   }
 
-  _updateDown(p, h) {
+  _slide(p, h) {
     const v = Math.hypot(p._vx, p._vz);
     let moved = 0;
     if (v > 1e-6) {
@@ -1205,6 +1217,10 @@ export class Peds {
       }
     }
     p.speed = moved / h;
+  }
+
+  _updateDown(p, h) {
+    this._slide(p, h);
     p.downFor = Math.max(0, p.downFor - h);
     if (p.downFor > 0) return;
     if (p._hard) { p.state = GONE; p.speed = 0; return; }
@@ -1217,10 +1233,10 @@ export class Peds {
    * Knock someone over. A force below 1 staggers them: down for 6 to 12 s, then up (and away from `from`). A force of
    * 1 or more keeps them down for 30 s, after which they fade away ('gone') and are removed.
    * @param {number} id
-   * @param {{from?: [number, number], force?: number}} [hit] where the blow came from; they slide a little away from it
+   * @param {{from?: [number, number], force?: number, stagger?: boolean}} [hit] where the blow came from; they slide a little away from it
    * @returns {boolean} false if there is nobody with that id still about
    */
-  hit(id, { from, force } = {}) {
+  hit(id, { from, force, stagger = false } = {}) {
     const p = this.peds.find((o) => o.id === id);
     if (!p || p.state === GONE) return false;
     const f = finite(force) ? Math.max(0, force) : 0.5;
@@ -1244,6 +1260,15 @@ export class Peds {
       return true;
     }
     this.witnessIncident(p, p._src ? p._fx : p.x, p._src ? p._fz : p.z);
+    if (stagger && !hard) {
+      p.state = STAND;
+      p._why = WHY_STAGGER;
+      p._timer = STAGGER_SECONDS;
+      p._vx *= 0.68;
+      p._vz *= 0.68;
+      p.speed = 0;
+      return true;
+    }
     p.state = DOWN;
     p._why = WHY_NONE;
     p._hard = hard;
@@ -1312,7 +1337,7 @@ export class Peds {
       } else if (p.state === STAND) {
         p._timer = Math.min(t, 12);
         const why = (fl >> 1) & 7;
-        p._why = why === WHY_KERB || why === WHY_GETUP ? why : WHY_PAUSE;
+        p._why = why === WHY_KERB || why === WHY_GETUP || why === WHY_STAGGER ? why : WHY_PAUSE;
         if (why === WHY_CROSS && p._w >= 0) {
           const pending = this._ww[p._w].links[p._dir > 0 ? 1 : 0].find(link => this._ww[link >> 1].crossing);
           if (pending != null) {

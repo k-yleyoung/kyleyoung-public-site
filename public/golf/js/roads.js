@@ -454,6 +454,34 @@ export function buildRoads(world, tex) {
           float joints = max(j1, j2) * (1.0 - smoothstep(30.0, 120.0, dist));
           col *= 1.0 - 0.28 * joints * paintFade * (1.0 - step(3.5, style));
         }
+        // Summer streets have different-age concrete pours. Break up the
+        // saw cuts, add exposed aggregate and collect sediment in gutters.
+        vec2 wearAA = max(fwidth(vec2(x, v)), vec2(.001));
+        if (dist < 68. && style != 4. && surf < 1.5) {
+          float near = (1. - smoothstep(15., 68., dist)) * paintFade;
+          vec2 wd = vec2(x, v);
+          float shoulder = max(0., hw - abs(x));
+          float debris = vnoise(wd * vec2(5.2, 2.4) + weathering);
+          float pores = (vnoise(vWorld.xz * 48.6) - .5) * (1. - smoothstep(.009,.045, max(wearAA.x,wearAA.y)));
+          float dust = smoothstep(.33, .73, debris + .5 * grit.g);
+          float edge = 1. - smoothstep(.012, .36, shoulder + .18 * (debris - .5));
+          float stain = clamp(.73 + .51 * weathering + .6 * grit.g, .15, 1.);
+          col *= 1. + near * (.44 * pores + .25 * grit.g + .13 * (debris - .5));
+          col *= mix(vec3(1.), vec3(.61,.55,.46), near * edge * stain);
+          if (surf > .5) {
+            float slab = floor((v + .02) / 4.5);
+            float id = hash21(vec2(slab, sign(x) + 2.4 * hw));
+            float tint = .88 + .18 * id + .09 * weathering;
+            float track = abs(abs(x) - .51 * hw);
+            float oil = 1. - smoothstep(.0, .46, abs(track - .77 + .09 * weathering));
+            float gap = abs(mod(v + 2.25,4.5) - 2.25);
+            float nick = (1. - smoothstep(0., .079, min(gap,abs(x)))) * dust;
+            float fracture = mod(v,4.5) - id * 3.4 - .37 + x * .26 + .28 * weathering + .08 * (debris - .5);
+            float hairline = 1. - smoothstep(.001,.011 + wearAA.y,abs(fracture));
+            hairline *= min(1.,.012 / wearAA.y) * smoothstep(.63,.8,id) * smoothstep(.18,.77,stain);
+            col *= 1. + near * (tint - 1. - .13 * oil * stain - .34 * nick - .45 * hairline);
+          }
+        }
         // Broad wheel wear picks up grit and fades where the approach meets the junction.
         float wheelPath = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
         if (surf > 2.5 && surf < 4.5 && style != 4.0) {

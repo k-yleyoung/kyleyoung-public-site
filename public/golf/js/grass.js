@@ -108,6 +108,7 @@ export function createLawnBlades(world, tex) {
   if (!lawn && !survey) return null;
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const center = new THREE.Vector2();
+  const lawns = (world.course.mownLawns ?? []).map(l => l.bounds);
   const material = new THREE.ShaderMaterial({
     defines: tex.weatherUniforms?.uStreetNight ? { STREET_LIGHTING: 1 } : {},
     uniforms: { shade: { value: tex.shade }, bounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
@@ -186,6 +187,7 @@ export function createLawnBlades(world, tex) {
     if (cx === oldX && cz === oldZ) return;
     oldX = cx; oldZ = cz;
     lawn?.prepare((cx - RADIUS) * STEP, (cz - RADIUS) * STEP, (cx + RADIUS + 1) * STEP, (cz + RADIUS + 1) * STEP);
+    const nearby = lawns.filter(([l, t, r, b]) => x > l - 11 && x < r + 11 && z > t - 11 && z < b + 11);
     let count = 0;
     for (let j = cz - RADIUS; j <= cz + RADIUS; j++) {
       for (let i = cx - RADIUS; i <= cx + RADIUS; i++) {
@@ -197,7 +199,7 @@ export function createLawnBlades(world, tex) {
           if (jitter < 0.10 + 0.57 * patch * patch) wild = 0.71 + 0.29 * patch;
         }
         const density = wild ? 0 : lawn?.densityAt(px, pz) ?? 0;
-        if (!wild && !density) continue;
+        if (!wild && !density && !nearby.some(([l, t, r, b]) => px > l && px < r && pz > t && pz < b)) continue;
         const surface = world.streetSurfaceAt(px, pz);
         if (surface !== SURFACE.ROUGH && !(density === 2 && surface === SURFACE.ROAD)) continue;
         matrix.makeRotationY(rotation * Math.PI * 2);

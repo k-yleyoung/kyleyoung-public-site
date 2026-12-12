@@ -3,6 +3,8 @@
 // Coordinates are metres, X east, Z south. A heading h points along [sin h, 0, -cos h]: 0 is north, +pi/2 east.
 // Traffic drives on the right.
 
+import { trafficRecoil } from './vehicle-impact.js';
+
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
 const EDGE_KINDS = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
@@ -1086,7 +1088,7 @@ export class Traffic {
     return pointAt(route[k].pts, route[k].cum, s);
   }
 
-  _pose(car) {
+  _pose(car, dt = 0) {
     const p = car._route[0];
     const [x, z] = pointAt(p.pts, p.cum, car._s);
     car.x = x;
@@ -1096,7 +1098,8 @@ export class Traffic {
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
     car.via = p.conn ?? null;
     car.lane = p.lane >= 0 ? p.lane : p.toLane;
-    if (this.roadHeight) car.y = this.roadHeight(x, z, this.lanes[car.lane]?.roadId);
+    if (car.lat || car.crashYaw || car._sideOffset || car._yawOffset) trafficRecoil(car, dt, LANE_W);
+    if (this.roadHeight) car.y = this.roadHeight(car.x, car.z, this.lanes[car.lane]?.roadId);
   }
 
   _release(car) {
@@ -1301,7 +1304,7 @@ export class Traffic {
         gone.add(car);
         this.removedStuck++;
       }
-      if (!gone.has(car)) this._pose(car);
+      if (!gone.has(car)) this._pose(car, h);
     }
     if (gone.size) {
       for (const car of gone) this._release(car);

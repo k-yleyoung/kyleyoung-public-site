@@ -86,7 +86,22 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
   // Gently roll off the brightest surfaces, and cool sheltered areas.
   let shadow = castShade(pos.xy, vec2f(limit + 1), z);
   let light = colour * (1. - ao * vec3f(1.,.94,.83)) * (1. - shadow * vec3f(1.,.90,.70));
-  let contrast = light + .22 * light * (light - .43) * (1. - light);
+  // Restrained local contrast brings out distant clapboard, road grain and
+  // foliage. Clamp to the existing colour range to avoid bright silhouette halos.
+  var detail = vec3f(0.);
+  if (z < 95.) {
+    let x = vec2i(1,0);
+    let y = vec2i(0,1);
+    let around = .25 * (textureLoad(scene, max(p-x,vec2i(0)), 0).rgb
+                      + textureLoad(scene, min(p+x,limit), 0).rgb
+                      + textureLoad(scene, max(p-y,vec2i(0)), 0).rgb
+                      + textureLoad(scene, min(p+y,limit), 0).rgb);
+    let high = colour - around;
+    let taper = 1. - smoothstep(.085,.27,max(max(abs(high.r),abs(high.g)),abs(high.b)));
+    detail = .43 * high * taper * (1. - smoothstep(45.,95.,z));
+  }
+  let local = clamp(light + detail, vec3f(0.), vec3f(1.));
+  let contrast = local + .51 * local * (local - .435) * (1. - local);
   let luma = dot(contrast, vec3f(.2126,.7152,.0722));
   return vec4f(mix(vec3f(luma), contrast, .94), 1.);
 }`;

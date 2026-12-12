@@ -711,7 +711,11 @@ export class RoamNet {
       || !canFight(roam.world, [shooter.x, shooter.z]) || !canFight(roam.world, [msg.origin[0], msg.origin[2]])) return;
     if (!roam.receiveShot?.(msg)) return;
     remote.weapon = msg.weapon;
-    if (msg.weapon === 'fist') remote.punchAt = roam.time;
+    if (msg.weapon === 'fist') {
+      if (roam.time - (remote.punchAt ?? -Infinity) > 1.25) remote.guardAt = roam.time;
+      remote.leftHand = roam.time - (remote.punchAt ?? -Infinity) < 0.88 && !remote.leftHand;
+      remote.punchAt = roam.time;
+    }
     for (const row of msg.hits) {
       if (!Array.isArray(row) || row.length !== 5) continue;
       const [kind, id, damage, pellets, point] = row;
@@ -1017,6 +1021,8 @@ export class RoamNet {
           const reloadProgress = weapon && hasPose && pose >= HELD_WEAPONS.length
             ? clamp((t - r.reloadAt) / WEAPONS[weapon].reload, 0, 1) : 0;
           people.add({ id, x: d.x, y, z: d.z, heading: d.heading, anim, t: t + r.seat * 0.41,
+            guard: st.mode === 0 && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
+              * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0, leftHand: r.leftHand,
             punch: st.mode === 0 ? (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS : 1,
             look: r.look, weapon, reloadProgress });
         }

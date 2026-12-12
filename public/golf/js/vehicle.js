@@ -5,6 +5,7 @@
 // lets the rear slide under the handbrake or in sharp fast turns, engine braking and reverse.
 import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
+import { resolveImpact, settleImpact, vehicleContact, wallContact, wallMaterial } from './vehicle-impact.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { CART, cartSpeedStep } from './cartmodel.js';
 import { pointInPolygon } from './world.js';
@@ -16,11 +17,7 @@ const MICRO = 0.25; // longest move of any footprint point between collision che
 const SAMPLE = 0.3; // spacing of footprint samples checked against building cells and the world edge
 const CONTACT_PASSES = 3;
 const SKIN = 0.02; // gap left after touching something
-const WALL_BOUNCE = 0.15;
-const CAR_BOUNCE = 0.2;
 const HIT_REPORT = 0.5; // closing speeds below this are resting contact, not hits
-const DAMAGE_K = 0.3; // health lost per (m/s)^2 of closing speed above the threshold
-const DAMAGE_FROM = 2;
 const BODY_HIT = 3;
 const DEEP_WATER_DEPTH = 0.5;
 const HANDBRAKE_GRIP_LOSS = 0.7;
@@ -184,6 +181,8 @@ const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.
  *   speed is the signed forward speed, lat the sideways speed (+ right) while sliding, slip the angle between the
  *   heading and the direction of travel (+ when sliding to the right), steer the front-wheel angle (+ right), pitch
  *   positive nose up, roll positive when the left side is higher. `rearLock` tracks transient handbrake grip.
+ *   After a collision, `crashYaw` is the residual angular velocity (rad/s), `impactMotion` the settling suspension
+ *   and `damageZone` holds local dent fractions from 0 to 1 for front, rear, left and right panels.
  */
 export function newVehicle(kind, [x, z], heading = 0, { id = null, colour = 0xb0b4b8 } = {}) {
   if (!DRIVABLE.has(kind)) throw new Error(`Unknown vehicle kind ${kind}`);
@@ -345,6 +344,36 @@ function solidAt(world, x, z, level) {
     || world.surfaceAt(x, z) === SURFACE.BUILDING || world.buildingAt(x, z) !== null;
 }
 
+// A BUILDING cell can project beyond an oblique facade by half the cell
+// diagonal. Use the surveyed wall tangent whenever the contact is within
+// that uncertainty. Otherwise the stair-step raster spins a car striking a
+// diagonal wall head-on, and loses the building's identity and finish.
+function wallFace(world, hit, cx, cz) {
+  const { px, pz, building } = hit;
+  if (!building && !hit.cell) return null;
+  const radius = building ? .025 : (world.course?.surface?.cell ?? .5) * Math.SQRT1_2 + .025;
+  const nearby = building ? [building] : buildingsNear(world, px - radius, pz - radius, px + radius, pz + radius);
+  let face = null;
+  for (const bd of nearby) {
+    const poly = bd.poly;
+    if (!poly) continue;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [x, z] = poly[j], dx = poly[i][0] - x, dz = poly[i][1] - z;
+      const length = Math.hypot(dx, dz);
+      if (length < .16) continue;
+      const along = ((px - x) * dx + (pz - z) * dz) / length;
+      if (along < .08 || along > length - .08) continue;
+      const distance = Math.abs((pz - z) * dx - (px - x) * dz) / length;
+      if (distance > radius || (face && distance >= face.distance)) continue;
+      const scale = ((cz - z) * dx - (cx - x) * dz < 0 ? -1 : 1) / length;
+      const nx = -dz * scale, nz = dx * scale;
+      const a = z * nx - x * nz, b = poly[i][1] * nx - poly[i][0] * nz;
+      face = { nx, nz, lo: Math.min(a, b), hi: Math.max(a, b), distance, building: bd };
+    }
+  }
+  return face;
+}
+
 /** Direction away from solid ground around a point, by probing a ring; `fx, fz` when it cannot tell. */
 function wallNormal(world, px, pz, fx, fz, level) {
   let sx = 0;
@@ -375,8 +404,9 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
   const test = (a, c) => {
     const px = x + b.fx * a + b.rx * c;
     const pz = z + b.fz * a + b.rz * c;
-    if (!world.inBounds(px, pz) || world.bridgeGuardAt?.(px, pz, 0, ctx.level)) return { px, pz, id: null };
-    if (world.surfaceAt(px, pz) === SURFACE.BUILDING) return { px, pz, id: buildingId(world, world.buildingAt(px, pz)) };
+    if (!world.inBounds(px, pz)) return { px, pz };
+    if (world.bridgeGuardAt?.(px, pz, 0, ctx.level)) return { px, pz, material: 'metal' };
+    if (world.surfaceAt(px, pz) === SURFACE.BUILDING) return { px, pz, cell: true, building: world.buildingAt(px, pz) };
     return null;
   };
   let hit = null;
@@ -395,12 +425,16 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     for (const bd of buildingsNear(world, x - extentX, z - extentZ, x + extentX, z + extentZ)) {
       cs ??= corners(b);
       const p = boxPolygon(b, bd.poly, cs);
-      if (p) { hit = { px: p[0], pz: p[1], id: buildingId(world, bd) }; break; }
+      if (p) { hit = { px: p[0], pz: p[1], building: bd }; break; }
     }
   }
   if (hit) {
-    const [nx, nz] = wallNormal(world, hit.px, hit.pz, x - hit.px, z - hit.pz, ctx.level);
-    return { kind: 'wall', id: hit.id, nx, nz };
+    const { px, pz } = hit;
+    const face = wallFace(world, hit, x, z);
+    const building = face?.building ?? hit.building;
+    const [nx, nz] = face ? [face.nx, face.nz] : wallNormal(world, px, pz, x - px, z - pz, ctx.level);
+    return { kind: 'wall', id: buildingId(world, building), nx, nz, px, pz, face,
+      material: hit.material ?? wallMaterial(building) };
   }
   // Tree trunks, exactly.
   const t = world.trees;
@@ -416,7 +450,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
         let nz = q.qz - tz;
         let l = Math.hypot(nx, nz);
         if (l < 1e-9) { nx = x - tx; nz = z - tz; l = Math.hypot(nx, nz) || 1; }
-        return { kind: 'tree', id: n, nx: nx / l, nz: nz / l };
+        return { kind: 'tree', id: n, nx: nx / l, nz: nz / l, x: q.qx, z: q.qz, material: 'bark' };
       }
     }
   }
@@ -424,7 +458,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     for (const o of ctx.others) {
       if (ctx.ignore.has(o) || differentLevels(ctx.level, o.y)) continue;
       const s = sat(b, boxOf(o));
-      if (s) return { kind: 'vehicle', id: o.id, nx: s.nx, nz: s.nz, other: o };
+      if (s) return { kind: 'vehicle', id: o.id, nx: s.nx, nz: s.nz, other: o, material: 'vehicle' };
     }
   }
   return null;
@@ -556,60 +590,20 @@ function addHit(hits, kind, id, speed, extra) {
   if (!old || speed > old.speed) hits.set(key, { kind, id, speed, ...extra });
 }
 
-function damage(target, closing) {
-  if (closing <= DAMAGE_FROM || target.protected || !Number.isFinite(target.health)) return;
-  // Bumpers absorb town-speed knocks. Keep the full penalty for severe crashes and open carts.
-  const severity = target.kind === 'cart' ? 1 : .38 + .62 * smoothstep(10, 19, closing);
-  target.health = Math.max(0, target.health - DAMAGE_K * severity * (closing * closing - DAMAGE_FROM * DAMAGE_FROM));
-  if (target.health === 0) target.wrecked = true;
-}
-
-/** Take the part of the velocity going into an obstacle out, exchange momentum with a vehicle, report and damage. */
-function respond(v, s, c, hits) {
-  const fx = Math.sin(v.heading);
-  const fz = -Math.cos(v.heading);
-  let vx = v.speed * fx - v.lat * fz;
-  let vz = v.speed * fz + v.lat * fx;
-  let closing = 0, share = 1;
-  if (c.kind === 'vehicle') {
+// Calculate the contact patch only for the final swept pose, not for
+// intermediate overlap checks or binary-search probes.
+function respond(v, s, c, hits, world, level, turnRate) {
+  let otherSpec;
+  if (c.other) {
     const o = c.other;
-    const ofx = Math.sin(o.heading ?? 0);
-    const ofz = -Math.cos(o.heading ?? 0);
-    const osp = Number.isFinite(o.speed) ? o.speed : 0;
-    const olat = Number.isFinite(o.lat) ? o.lat : 0;
-    let ovx = osp * ofx - olat * ofz;
-    let ovz = osp * ofz + olat * ofx;
-    const rel = (vx - ovx) * c.nx + (vz - ovz) * c.nz;
-    if (rel < 0) {
-      closing = -rel;
-      const m = s.mass;
-      const mo = o.protected ? Infinity : massOf(o);
-      const j = (-(1 + CAR_BOUNCE) * rel) / (1 / m + 1 / mo);
-      vx += (j / m) * c.nx;
-      vz += (j / m) * c.nz;
-      if (!o.protected && Number.isFinite(o.speed)) {
-        ovx -= (j / mo) * c.nx;
-        ovz -= (j / mo) * c.nz;
-        o.speed = ovx * ofx + ovz * ofz;
-        o.lat = -ovx * ofz + ovz * ofx;
-        // A yielding car absorbs only its share of the closing speed. The contact report
-        // still uses the full speed so audio and collision events keep their original scale.
-        share = mo / (m + mo);
-        damage(o, closing * (1 - share));
-      }
-    }
-  } else {
-    const vn = vx * c.nx + vz * c.nz;
-    if (vn < 0) {
-      closing = -vn;
-      vx -= (1 + WALL_BOUNCE) * vn * c.nx;
-      vz -= (1 + WALL_BOUNCE) * vn * c.nz;
-    }
+    const [length, width] = dimsOf(o);
+    otherSpec = { length, width, mass: massOf(o), health: VEHICLES[o.kind]?.health };
+    Object.assign(c, vehicleContact(boxOf(v), boxOf(o), c.nx, c.nz));
+  } else if (c.kind === 'wall') {
+    Object.assign(c, wallContact(boxOf(v), c, (x, z) => solidAt(world, x, z, level)));
   }
-  v.speed = vx * fx + vz * fz;
-  v.lat = -vx * fz + vz * fx;
-  if (closing > HIT_REPORT) addHit(hits, c.kind, c.id, closing);
-  damage(v, closing * share);
+  const hit = resolveImpact(v, s, c, otherSpec, turnRate);
+  if (hit && hit.speed > HIT_REPORT) addHit(hits, c.kind, c.id, hit.speed, hit);
 }
 
 /** Move as far along (dx, dz, dh) as the world allows; returns the fraction moved and what stopped it. */
@@ -701,8 +695,18 @@ function substep(v, s, input, world, h, ctx, hits) {
   const rearSlide = handbrakeSlide(v, s, input.handbrake, h);
   const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
   const turnAuthority = 1 - 0.58 * smoothstep(0.30, 0.76, deepeningSlide);
-  const yaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
+  const steeringYaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
   const grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide);
+  // A hit turns the chassis under its momentum. Tyres on wet or loose ground
+  // take longer to catch it. Steering against the spin helps restore control.
+  let yaw = steeringYaw;
+  if (v.crashYaw) {
+    const catchTurn = steeringYaw * v.crashYaw < 0 ? Math.min(1, Math.abs(steeringYaw) * 2) : 0;
+    const damping = .83 + .24 * grip + catchTurn + Math.max(0, 1 - Math.abs(v.speed) / 5);
+    v.crashYaw *= Math.exp(-damping * h);
+    if (Math.abs(v.crashYaw) < .005) v.crashYaw = 0;
+    yaw += v.crashYaw;
+  }
   // The body turns under the moving car; the tyres pull the velocity round after it as far as their grip allows.
   const before = Math.hypot(v.speed, v.lat);
   const gripped = Math.abs(v.lat) < 0.05;
@@ -728,22 +732,33 @@ function substep(v, s, input, world, h, ctx, hits) {
   const mfz = -Math.cos(mid);
   let dx = (v.speed * mfx - v.lat * mfz) * h;
   let dz = (v.speed * mfz + v.lat * mfx) * h;
-  let rot = dh;
+  let rot = dh, remaining = h;
   for (let pass = 0; pass < CONTACT_PASSES; pass++) {
     const { frac, contact } = sweep(v, s, world, ctx, dx, dz, rot);
     if (!contact) break;
-    respond(v, s, contact, hits);
+    // Velocity components were computed in the intended end frame. Rebase
+    // them to the actual impact heading before solving the impulse.
+    if (rot) {
+      const undo = rot * (frac - 1), cs = Math.cos(undo), sn = Math.sin(undo);
+      const forward = v.speed * cs + v.lat * sn;
+      v.lat = v.lat * cs - v.speed * sn;
+      v.speed = forward;
+    }
+    respond(v, s, contact, hits, world, ctx.level, pass === 0 ? steeringYaw : 0);
     // Keep a hair's gap so the next move does not start in exact contact (corners graze past instead of catching).
     const sx = v.x + contact.nx * SKIN;
     const sz = v.z + contact.nz * SKIN;
     if (!ctx.ghost && !contactAt(world, sx, sz, v.heading, s.length, s.width, ctx, true)) { v.x = sx; v.z = sz; }
-    dx *= 1 - frac;
-    dz *= 1 - frac;
-    rot *= 1 - frac;
+    // The residual move must use the slowed or rebounding velocity. Keep
+    // the heading at contact until the next swept angular substep.
+    remaining *= 1 - frac;
+    rot = 0;
+    const cx = Math.sin(v.heading), cz = -Math.cos(v.heading);
+    dx = (v.speed * cx - v.lat * cz) * remaining;
+    dz = (v.speed * cz + v.lat * cx) * remaining;
     const dn = dx * contact.nx + dz * contact.nz;
     if (dn < 0) { dx -= dn * contact.nx; dz -= dn * contact.nz; }
-    if (pass === 1) rot = 0;
-    if (Math.hypot(dx, dz) < 1e-6 && Math.abs(rot) < 1e-7) break;
+    if (Math.hypot(dx, dz) < 1e-6) break;
   }
 
   // Pedestrians and players: never solid; protected ones are not even seen.
@@ -778,8 +793,8 @@ function settle(v, s, world, level) {
   const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
   const left = world.heightAt(v.x + fz * ht, v.z - fx * ht, level);
   v.y = world.heightAt(v.x, v.z, level);
-  v.pitch = Math.atan2(front - rear, s.wheelbase);
-  v.roll = Math.atan2(left - right, 2 * ht);
+  v.pitch = Math.atan2(front - rear, s.wheelbase) + (v.impactMotion?.pitch ?? 0);
+  v.roll = Math.atan2(left - right, 2 * ht) + (v.impactMotion?.roll ?? 0);
 }
 
 /**
@@ -787,7 +802,7 @@ function settle(v, s, world, level) {
  *
  * Solid: building outlines and BUILDING cells, tree trunks, the world edge and `others`. The footprint is swept in
  * short moves so nothing is skipped; on contact the velocity into the obstacle is removed and the vehicle slides along
- * it. Damage rises above 2 m/s of absorbed speed and is shared by mass in vehicle collisions; at 0 health the vehicle is `wrecked`,
+ * it. Damage rises above 2.5 m/s of absorbed speed (2 for carts) and is shared by impulse; at 0 health the vehicle is `wrecked`,
  * loses its drive and rolls to a stop. Shallow water (under 0.5 m) slows it; deeper water stalls it and wrecks it.
  *
  * @param {object} v from newVehicle
@@ -800,7 +815,10 @@ function settle(v, s, world, level) {
  *   cars). They are pushed apart from this one by mass and their `speed`/`lat` take a share of a crash when they have
  *   them; one marked `protected` is solid but never moved or damaged. `bodies`: pedestrians and players as discs.
  *   `wetness`: surface moisture from 0 (dry) to 1 (saturated), clamped for finite numbers.
- * @returns {{hits: Array<{kind:'wall'|'tree'|'vehicle'|'body', id:*, speed:number, dir?:[number, number]}>}}
+ * @returns {{hits: Array<{kind:'wall'|'tree'|'vehicle'|'body', id:*, speed:number, dir?:[number, number],
+ *   absorbed?:number, scrape?:number, x?:number, z?:number, nx?:number, nz?:number, material?:string}>}}
+ *   For solid contacts, x/z is the contact point, nx/nz the outward unit normal, absorbed the normal speed
+ *   change before rebound, and scrape the relative speed along the surface. Both speeds are in metres per second.
  *   at most one hit per obstacle per call, with the closing speed (bodies: the vehicle's speed and unit direction of
  *   travel [x, z]). Walls are building ids (or indices), null for the world edge; trees are tree indices. A body is
  *   reported when the vehicle first reaches it at over 3 m/s; `v.touching` remembers the ids in contact between calls.
@@ -812,6 +830,7 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wet
   const h = total / n;
   const hits = new Map();
   if (!Number.isFinite(v.lat)) v.lat = 0;
+  if (v.damageZone && v.health >= s.health) delete v.damageZone;
   const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
     ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false };
@@ -834,6 +853,7 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wet
     }
     for (let i = 0; i < n; i++) {
       substep(v, s, input ?? {}, world, h, ctx, hits);
+      if (v.impactMotion) settleImpact(v, h);
       ctx.level = world.heightAt(v.x, v.z, ctx.level);
     }
   }

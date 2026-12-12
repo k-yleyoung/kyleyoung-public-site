@@ -15,6 +15,7 @@ import { planRailDistrict } from './rail-district.js';
 import { buildOuterEastLandmark } from './outer-east-street-details.js';
 import { buildHighviewMilwaukeeFixture } from './highview-milwaukee.js';
 import { buildWalnutPorchStar } from './barnabas-walnut.js';
+import { buildWalnutFixture } from './walnut-street-details.js';
 import { buildCorporateDriveFixture } from './corporate-drive-fixtures.js';
 import { buildFairviewYardFixture } from './fairview-yard-fixtures.js';
 import { buildSupercenterLot } from './retail-frontage.js';
@@ -750,7 +751,7 @@ function buildUtilityPole(buf, ground, pole) {
   }
 }
 
-function buildFireHydrant(buf, ground, { x, z, heading }) {
+function buildFireHydrant(buf, ground, { x, z, heading, detail }) {
   const y = ground(x, z);
   const red = lin('#a72f28');
   const profile = [[0.17, 0.01], [0.17, 0.09], [0.112, 0.13], [0.112, 0.48], [0.152, 0.5],
@@ -766,6 +767,24 @@ function buildFireHydrant(buf, ground, { x, z, heading }) {
     }
   }
   disc(buf, x, y + 0.66, z, 0.045, 10, red, MAT.METAL);
+  if (detail === 'flanged') {
+    const dark = lin('#712420');
+    const point = (d, radius, i) => {
+      const u = radius * Math.cos(i * Math.PI / 5);
+      return [x + u * Math.cos(heading) + d * Math.sin(heading), y + .31 + radius * Math.sin(i * Math.PI / 5),
+        z + u * Math.sin(heading) - d * Math.cos(heading)];
+    };
+    for (const [a, b, r, tint] of [[.04, .15, .082, red], [.15, .166, .088, dark], [.166, .203, .084, red]]) {
+      const cap = [];
+      for (let i = 0; i < 10; i++) {
+        cap.push(point(b, r, i));
+        buf.face([point(a, r, i), point(b, r, i), point(b, r, i + 1), point(a, r, i + 1)], tint, MAT.METAL);
+      }
+      buf.face(cap.reverse(), tint, MAT.METAL);
+    }
+    box(buf, x, y + .65, z, .057, .055, .057, heading, dark, MAT.METAL);
+    box(buf, x + .214 * Math.sin(heading), y + .281, z - .214 * Math.cos(heading), .055, .058, .042, heading, red, MAT.METAL);
+  }
   for (const side of [-1, 1]) {
     const cx = x + side * 0.13 * Math.cos(heading);
     const cz = z + side * 0.13 * Math.sin(heading);
@@ -965,6 +984,8 @@ export function buildStreetItems(buf, world, items) {
       buildHighviewMilwaukeeFixture(buf, world, it, signs);
     } else if (it.type === 'walnut-porch-star') {
       buildWalnutPorchStar(buf, it, MAT);
+    } else if (it.type === 'walnut-fixture') {
+      buildWalnutFixture(buf, h, it, signs, box, MAT, lin);
     } else if (it.type === 'corporate-drive-fixture') {
       buildCorporateDriveFixture(buf, world, it);
     } else if (it.type === 'fairview-yard-fixture') {
