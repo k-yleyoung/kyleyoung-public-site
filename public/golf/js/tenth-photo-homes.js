@@ -1,0 +1,337 @@
+// 10th Street, Easton to Oak, with cross views from Maple and Oak (Desktop
+// 2358-2408). Geometry is original and fitted only to measured footprints and
+// roof parts; the photos guide opening positions, porches, cladding and yards.
+// u is measured from the viewer's left while facing each named face. Several
+// mapped "front" faces do not face 10th Street; the visible street face is
+// called out per home and the stored front bearing is left untouched.
+import { frontage as tenthKit, applyStreetFit as applyTenthFit } from './neighborhood-photo-fits.js';
+const { white, sash, picture, door, lamp, drain, garage, porch, cladding, bed, bush, row, siding, brick } = tenthKit;
+
+const concrete = '#b9b4a8';
+const shrub = '#3f5a2c';
+const hedge = '#3a5629';
+const black = '#2b2e33';
+const maroon = '#6e2a34';
+const gold = '#e2bb5c';
+const rose = '#c4607a';
+const walk = (path, width = 1.0) => ({ path, material: 'concrete', widths: path.map(() => width) });
+const drive = (path, width) => ({ material: 'concrete', path, widths: path.map(() => width) });
+const on = (face, list) => list.map((f) => ({ ...f, face }));
+const vent = (face, u, y, w = 0.5, h = 0.42) => ({ kind: 'gable-vent', face, u, y, w, h, colour: white });
+const chimney = (pos, datum, height, colour = '#8a4434') => ({
+  kind: 'chimney', pos, datum, height, w: 0.75, d: 0.6, material: 'brick', colour, capColour: '#6d6a66',
+});
+const fence = (a, b, colour, height) => ({ kind: 'board-fence', path: [a, b], colour, height });
+
+const homes = new Map([
+  // Red brick two storey on Easton (2408, 2358). West front, three bays: low
+  // basement-lit window left, entry with white stoop and rails centre-right,
+  // stacked windows over it. Rock-faced stone foundation, slate-grey roof.
+  [
+    622250311,
+    {
+      camera: [592.33, 1088.23],
+      views: [2408, 2358],
+      street: 'Easton Street',
+      style: { ...brick('#9b4434', '#4f5c60', white), storeys: 2, roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.62, material: 'stone', colour: '#b8ab94' } },
+      add: [
+        sash(0.27, 0.95, null, 0.95, 1.45),
+        door(0.6, white, 0.6),
+        lamp(0.66),
+        sash(0.85, 0.95, null, 0.95, 1.45),
+        ...[0.27, 0.6, 0.85].map((u) => sash(u, 0.95, null, 3.75, 1.45)),
+        { ...sash(0.27, 0.8, null, 0.02, 0.4), panes: [2, 1] },
+        porch(0.52, 0.68, 1.4, 'none', 0, { colour: white, deckColour: concrete, railing: true, stepRailColour: white }),
+        drain(0.015),
+        drain(0.985),
+      ],
+      entryWalk: walk([[612.6, 1084.7], [607.5, 1084.7], [603.2, 1084.7]]),
+      planting: [bush(0.08, 0.9, 0.8, shrub, 0.9)],
+    },
+  ],
+  // Pale sided ranch west of the white ranch (2360, 2363). South front with
+  // the west half set back: paired window, entry in the inner corner, then
+  // the projecting east half. Drive with parked vehicles on the west side.
+  [
+    621287347,
+    {
+      camera: [682.44, 1117.16],
+      views: [2360, 2363, 2358],
+      street: '10th Street',
+      style: { ...siding('#dfe1dc', '#6b6f66'), roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.35, material: 'concrete', colour: '#b7b2a6' } },
+      add: [
+        { ...sash(0.16, 1.45, null, 0.9, 1.15), panes: [2, 2] },
+        door(0.4, white, 0.55),
+        lamp(0.315),
+        porch(0.31, 0.489, 1.0, 'none', 0, { colour: white, deckColour: concrete, railing: false }),
+        sash(0.76, 1.05, null, 0.9, 1.15),
+        drain(0.01),
+        drain(0.99),
+        ...on('right', [door(0.2, white, 0.5), sash(0.55, 0.9, null, 0.95, 1.1), drain(0.01)]),
+      ],
+      driveway: drive([[651.5, 1114], [651.5, 1102], [651.5, 1094]], 3.2),
+      planting: [bush(0.62, 0.8, 0.6, shrub, 0.8), bed(0.88, 1.6, 0.7, 3, rose)],
+    },
+  ],
+  // White ranch with black shutters (2360, 2363). Mapped front is east; the
+  // 10th Street face is 'left': small window, shuttered window, broad picture
+  // window, entry stoop with black rail, lamp, then a single garage door.
+  [
+    1050281613,
+    {
+      camera: [682.44, 1117.16],
+      views: [2360, 2363],
+      street: '10th Street',
+      style: { ...siding('#eceae2', '#707b7d'), shutters: black, roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.3, material: 'concrete', colour: '#b7b2a6' } },
+      add: on('left', [
+        sash(0.11, 0.8, black, 0.95, 1.05),
+        sash(0.205, 0.95, black, 0.76, 1.2),
+        { ...picture(0.5, 3.0, 0.65, 1.3), shutters: black },
+        door(0.71, white, 0.6),
+        lamp(0.75),
+        porch(0.66, 0.77, 1.2, 'none', 0, { colour: white, deckColour: concrete, railing: false, stepRailColour: '#2e2e31' }),
+        garage(0.9, 2.7, white),
+        drain(0.01),
+        drain(0.99),
+      ]),
+      driveway: drive([[684.9, 1113.6], [684.9, 1104.5], [684.9, 1098.6]], 3.2),
+      planting: [
+        ...on('left', row([0.3, 0.38, 0.46, 0.54, 0.62], 1.0, 0.9, hedge, 0.9)),
+        { ...bush(0.03, 1.6, 1.4, shrub, 1.1), face: 'left' },
+      ],
+    },
+  ],
+  // Grey sided ranch across 10th (2359), north front. From the east: single
+  // garage, shuttered window, glazed storm door, two shuttered windows; a
+  // short walk joins the drive. Low shrub by the entry.
+  [
+    239022237,
+    {
+      camera: [655.53, 1117.67],
+      views: [2359],
+      street: '10th Street',
+      style: { ...siding('#c9c9c3', '#8f9493'), shutters: black, roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.25, material: 'concrete', colour: '#b7b2a6' } },
+      add: [
+        garage(0.115, 2.6, white),
+        sash(0.37, 0.9, black, 0.95, 1.1),
+        door(0.45, white, 0.6),
+        lamp(0.415),
+        sash(0.65, 0.9, black, 0.95, 1.1),
+        sash(0.8, 0.9, black, 0.95, 1.1),
+        drain(0.015),
+        drain(0.985),
+      ],
+      driveway: drive([[665.2, 1121.1], [665.2, 1127], [665.2, 1132.7]], 3.0),
+      entryWalk: walk([[659.5, 1132.9], [661.5, 1132.0], [663.6, 1132.0]], 0.9),
+      planting: [...row([0.48, 0.53], 0.9, 0.5, shrub, 0.7)],
+    },
+  ],
+  // Corner cottage at Maple (2362, 2390). Mapped front is west (Maple side,
+  // three maroon-shuttered windows); the 'right' face is 10th Street with the
+  // full porch: white posts, rails, lattice skirt and steps east of the door.
+  // Painted block foundation, brick chimney near the ridge.
+  [
+    793258512,
+    {
+      camera: [705.24, 1116.73],
+      views: [2362, 2390],
+      street: '10th Street',
+      style: { ...siding('#c4c6c4', '#8c877b'), shutters: maroon, roofMaterial: 'shingle' },
+      fit: { floor: 243.61, foundation: { height: 0.82, material: 'block', colour: '#e6e4dc' } },
+      add: [
+        sash(0.32, 0.8, maroon, 1.0, 1.4),
+        sash(0.62, 0.8, maroon, 1.0, 1.4),
+        sash(0.86, 0.8, maroon, 1.0, 1.4),
+        drain(0.99),
+        ...on('right', [
+          sash(0.24, 0.85, maroon, 1.0, 1.4),
+          door(0.45, white, 0.6),
+          sash(0.64, 0.85, maroon, 1.0, 1.4),
+          porch(.035, .77, 2.13, 'gable', 4, { colour:white, concreteColour:'#cfcbc0', railing:true,
+            skirt:'lattice', stepRails:true, stepRailColour:white, stepAt:.61, roofRise:.74, postWidth:.18 }),
+          drain(0.005),
+        ]),
+        chimney([719.8, 1094.5], 243.17, 6.4),
+      ],
+      entryWalk: walk([[720.5, 1105.2], [720.6, 1108], [720.6, 1109.55]]),
+      planting: [],
+    },
+  ],
+  // Two storey grey-beige fourplex (2365, 2366). South front: stacked
+  // shuttered windows at each end, two deep recessed entries either side of
+  // a blank centre bay. West gable with a tall lower opening.
+  [
+    966038661,
+    {
+      camera: [732.19, 1115.51],
+      views: [2365, 2366, 2362],
+      street: '10th Street',
+      style: { ...siding('#c8c3b2', '#7d7464'), storeys: 2, shutters: black, roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.25, material: 'concrete', colour: '#b7b2a6' } },
+      add: [
+        ...[0.18, 0.9].flatMap((u) => [sash(u, 0.9, black, 0.95, 1.2), sash(u, 0.9, black, 3.3, 1.1)]),
+        cladding(0.34, 0.47, 'siding', '#a39b8a', 4.6),
+        cladding(0.62, 0.78, 'siding', '#a39b8a', 4.6),
+        door(0.405, white, 0.6),
+        door(0.7, white, 0.6),
+        lamp(0.44),
+        lamp(0.75),
+        drain(0.01),
+        drain(0.99),
+        ...on('left', [sash(0.46, 0.8, null, 0.35, 1.75), sash(0.87, 0.8, null, 0.95, 1.1), sash(0.87, 0.8, null, 3.3, 1.1)]),
+      ],
+      entryWalk: walk([[750.4,1109.3],[750.4,1105.4],[747.1,1102.4],[747.1,1100.52]]),
+      planting: [],
+    },
+  ],
+  // Blue-grey bungalow (2366, 2365, 2367). South front gable: ribbon of two
+  // windows, glazed door, single window, raised deck with dark rails and
+  // steps; set-back west wing; drive to a carport on the west.
+  [
+    1054420933,
+    {
+      camera: [761.57, 1115.28],
+      views: [2366, 2365, 2367],
+      street: '10th Street',
+      style: { ...siding('#6b7d99', '#7a7f78'), roofMaterial: 'shingle' },
+      // Twin forward gables over the blue bungalow and its screened porch, 2366.
+      fit: { floor: 244.38, parts: [
+        { c:[769.4,1095.5], w:14.3, d:8.9, angle:3.124, eave:3.7, ridge:6.3, type:'gable', ridgeDir:3.124, datum:243.581 },
+        { c:[762.6,1088.7], w:13.3, d:4.4, angle:3.124, eave:2.38, ridge:3.32, type:'gable', ridgeDir:3.124, datum:243.581 }
+      ], foundation: { height: 0.79, material: 'block', colour: '#a9a8a2' } },
+      add: [
+        // The west bay is open in 2366. Keep the recess behind the surveyed wall.
+        { ...garage(.163, 3.72, '#55544f'), h:2.1, wallAt:[762.62,1095.31], openDepth:3.7 },
+        sash(0.53, 1.15, null, 0.95, 1.1),
+        sash(0.63, 1.15, null, 0.95, 1.1),
+        door(0.75, white, 0.6),
+        sash(0.87, 0.9, null, 0.95, 1.1),
+        porch(.39, .98, 1.76, 'gable', 3, { colour: white, deckColour: '#8a7f72', railing: true,
+          screen:[.026,.49], stepAt:.65, stepRails:true, stepRailColour:'#4a3b31', skirt:'lattice', gableSiding:true, gableColour:'#6b7d99',
+          roofRise:1.75, roofTieIn:2.65, eaveDrop:.48, postWidth:.14 }),
+        vent('front', 0.665, 4.9, 0.45, 0.4),
+        drain(0.335),
+        drain(0.995),
+      ],
+      driveway: drive([[762.87, 1111.88], [762.78, 1105.5], [762.62, 1095.31]], 3.06),
+      entryWalk: walk([[770.8, 1104.6], [770.6, 1109.1]]),
+      planting: [bed(.535, 3.45, .91, 7, rose, 2.37), bush(.47,.83,.81,shrub,2.15),
+        bush(.945, .73, .69, shrub, 2.12), bush(.61,.57,.72,'#64813e',2.33)],
+    },
+  ],
+  // White corner bungalow at Oak (2368, 2367, 2366, 2371). Mapped front is
+  // east; the 10th Street gable is 'left' with a full-width porch on dark
+  // posts, green steps, gable peak vent and an exterior brick chimney west.
+  [
+    2308349,
+    {
+      camera: [792.5, 1115.01],
+      views: [2368, 2367, 2366, 2371, 2376],
+      street: '10th Street',
+      style: { ...siding('#efeee8', '#8b8577'), roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.5, material: 'block', colour: '#e3e1d9' } },
+      add: [
+        ...on('left', [
+          sash(0.25, 0.9, null, 0.9, 1.3),
+          door(0.45, white, 0.6),
+          lamp(0.52),
+          sash(0.78, 0.9, black, 0.9, 1.3),
+          porch(0.05, 0.79, 2.2, 'shed', 3, { colour: '#ede9d8', deckColour: '#4d7a5a', skirtColour:'#dad9ce', railing: true, stepAt: 0.45, stepRailColour: '#2e2e31' }),
+          drain(0.005),
+          drain(0.995),
+        ]),
+        chimney([792.7, 1095.7], 244.22, 6.8),
+      ],
+      entryWalk: walk([[792.9, 1102.05], [793.3, 1106], [793.3, 1109]]),
+      planting: on('left', [bush(0.28, 0.8, 1.1, '#3b5b2e', 2.6), bush(0.62, 1.0, 0.85, shrub, 2.6)]),
+    },
+  ],
+  // Metal-roofed board and batten home on Oak (2374, 2370, 2376). West
+  // front: window, two white garage doors with lite strips, window, covered
+  // entry, window, then the gabled south wing. Pale lower wainscot, grey
+  // privacy screen by the wing, broad concrete apron to Oak.
+  [
+    885717533,
+    {
+      camera: [807.14, 1087.45],
+      views: [2374, 2370, 2376],
+      street: 'Oak Street',
+      style: { ...siding('#6f706b', '#c7cccd'), roofMaterial: 'metal', metalPanelWidth: 0.4 },
+      fit: { foundation: { height: 0.15, material: 'concrete', colour: '#b7b2a6' } },
+      add: [
+        ...[[0.002, 0.671, 3.25], [0.675, 0.998, 2.85]].map(([a, b, top]) => ({ ...cladding(a, b, 'siding', '#6f706b', top, 1.0), vertical: true })),
+        cladding(0, 1, 'stone', '#c9c6bc', 1.0),
+        sash(0.085, 0.9, null, 1.0, 1.1),
+        garage(0.21, 2.9, white),
+        garage(0.35, 2.9, white),
+        sash(0.46, 0.9, null, 1.0, 1.1),
+        door(0.54, '#4a4c4e', 0.6),
+        porch(0.5, 0.59, 1.6, 'shed', 2, { colour: '#3a3a3a', deckColour: concrete, railing: false }),
+        sash(0.63, 0.9, null, 1.0, 1.1),
+        sash(0.84, 1.0, null, 1.0, 1.1),
+        drain(0.66),
+        drain(0.995),
+        fence([822.0, 1088.3], [818.6, 1088.3], '#5d6262', 1.9),
+      ],
+      driveway: drive([[811.9, 1080], [815.5, 1080], [821.6, 1080]], 8),
+      planting: [],
+    },
+  ],
+  // White hip-roof home east of Oak (2370, 2374). South front: set-back
+  // west part, projecting east part with a shed porch on white posts, dark
+  // step rail and a gold flower bed at the corner.
+  [
+    982065957,
+    {
+      camera: [808.38, 1118.61],
+      views: [2370, 2374],
+      street: '10th Street',
+      style: { ...siding('#ecebe5', '#4e5e62'), roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.4, material: 'concrete', colour: '#b7b2a6' } },
+      add: [
+        sash(0.2, 0.9, null, 0.95, 1.15),
+        sash(0.6, 0.9, null, 0.95, 1.15),
+        door(0.71, white, 0.6),
+        porch(0.45, 0.97, 1.8, 'shed', 3, { colour: white, deckColour: concrete, railing: false, stepAt: 0.86, stepRailColour: '#2e2e31' }),
+        drain(0.005),
+        drain(0.995),
+      ],
+      planting: [bed(0.93, 2.0, 0.9, 4, gold, 2.4), bush(0.52, 0.9, 0.7, shrub, 2.3)],
+    },
+  ],
+  // White gabled cottage at 10th and Oak (2369, 2372). West front onto Oak
+  // with a small gabled entry porch, steps and foundation shrubs.
+  [
+    595809687,
+    {
+      camera: [808.38, 1118.61],
+      views: [2369, 2372],
+      street: 'Oak Street',
+      style: { ...siding('#e6e4dc', '#829395'), roofMaterial: 'shingle' },
+      fit: { foundation: { height: 0.45, material: 'block', colour: '#b7b2a6' } },
+      add: [
+        sash(0.2, 0.85, null, 0.95, 1.25),
+        door(0.62, white, 0.6),
+        porch(0.42, 0.88, 1.6, 'gable', 2, { colour: white, deckColour: concrete, railing: false, roofRise: 0.6 }),
+        vent('front', 0.5, 5.2, 0.45, 0.4),
+        drain(0.01),
+        drain(0.99),
+      ],
+      entryWalk: walk([[812.4,1143.2], [820.5,1142.7], [824.4,1142.7]]),
+      planting: [...row([0.3, 0.9], 0.9, 0.8, shrub, 0.9)],
+    },
+  ],
+]);
+
+export const tenthPhotoIds = [...homes.keys()];
+
+export function tenthPhotoFit(b) {
+  const spec = homes.get(b?.id);
+  if (!spec || b.kind !== 'house' || b.fit?.streetReference || !b.poly?.length || b.style?.source === 'seen') return b;
+  const { camera, views, street, ...survey } = spec;
+  return applyTenthFit(b, { ...survey, streetReference: { camera, views, street } });
+}

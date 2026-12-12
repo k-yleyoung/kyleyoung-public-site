@@ -1,0 +1,145 @@
+// Maple Street at West Polk, then east along the north and south sides of
+// West Polk. Chillicothe Street References 2462-2474; the first listed view
+// is the principal one. Footprints are retained, with a roof correction at the twin gables.
+// Not fitted: 822557099 (hidden behind the Maple trees in 2463/2466),
+// 113592257 (only seen through foliage), 557833332 and 243591894 (beyond the
+// street fit's distance guard in every frame).
+import { frontage as plkFrontage, applyStreetFit as plkApplyStreetFit } from './neighborhood-photo-fits.js';
+
+const { white: plkWhite, coal: plkCoal, sash: plkSash, door: plkDoor, lamp: plkLamp,
+  drain: plkDrain, porch: plkPorch, cladding: plkCladding, bed: plkBed,
+  bush: plkBush, siding: plkSiding } = plkFrontage;
+
+const plkPave = (path, widths, material = 'concrete') => ({ path, widths, material });
+const plkFootpath = path => plkPave(path, path.map(() => 1.05));
+const plkLights = (face, us, w = .9, y = .92, h = 1.22) => us.map(u => plkSash(u, w, null, y, h, face));
+const plkGableLight = (u, w, y, h, shutters = null, face = 'front') =>
+  ({ ...plkSash(u, w, shutters, y, h, face), gable: true });
+const plkVent = (u, y, face = 'front') => ({ kind: 'gable-vent', face, u, y, w: .44, h: .48 });
+const plkStack = (pos, datum, height, w = .66) => ({ kind: 'chimney', pos, datum, height, w, d: .58,
+  material: 'brick', colour: '#8f4f3e', capColour: '#a3a097' });
+const plkMetal = (wall, roof) => ({ ...plkSiding(wall, roof), roofMaterial: 'metal', metalPanelWidth: .4 });
+
+const plkHomes = new Map();
+function plkSurvey(street, camera, rows) {
+  for (const [id, views, spec] of rows) plkHomes.set(id, { ...spec, streetReference: { street, camera, views } });
+}
+
+// West side of Maple, south of Polk (frames 2462/2460/2469).
+plkSurvey('Maple Street', [697.31, 1383.93], [
+  // White vinyl cottage facing Maple. Black-trimmed gable entry porch on the
+  // south half with dark posts, half-lite white door, and a black-shuttered
+  // window north of it. Weathered brown-grey shingles.
+  [910308541, [2462, 2460, 2469], {
+    style: plkSiding('#eef0ec', '#6b665c'),
+    fit: { foundation: { height: .32, material: 'concrete', colour: '#9c998f' } },
+    add: [plkPorch(.06, .48, 1.8, 'gable', 2, { roofRise: .75, postWidth: .14, colour: plkCoal,
+        postColour: '#2e2d2c', deckColour: '#8f8b82', gableMaterial: 'siding', gableColour: '#eceee9' }),
+      plkDoor(.24, plkWhite, .3), plkLamp(.3), plkSash(.72, .86, plkCoal, .92, 1.2),
+      plkGableLight(.5, .6, 3.55, .7, null, 'left'), plkVent(.5, 3.7, 'right'),
+      plkDrain(.01), plkDrain(.99),
+      ...plkLights('left', [.35, .72]), ...plkLights('right', [.405, .7])],
+    planting: [plkBush(.9, 1.0, .8, '#4f6d36', .8), plkBed(.52, 1.0, .5, 3, '#d9d36a', .45)],
+    entryWalk: plkFootpath([[688.9, 1385.3], [692.6, 1385.3], [695.6, 1385.3]]),
+  }],
+  // Long tan ranch behind the white vinyl privacy fence, brown shingle roof.
+  // 2462 shows the east gable end with a single small window; the north
+  // front is inferred from the regular window rhythm.
+  [560239664, [2462, 2469], {
+    style: plkSiding('#e6d7ae', '#8a6c5c'),
+    fit: { foundation: { height: .26, material: 'concrete', colour: '#a29c8e' } },
+    add: [plkSash(.12, 1.0, null, .95, 1.15), plkSash(.27, 1.0, null, .95, 1.15),
+      plkDoor(.4, plkWhite, .3), plkLamp(.43), plkSash(.55, 1.4, null, .95, 1.15),
+      plkSash(.72, 1.0, null, .95, 1.15), plkSash(.88, 1.0, null, .95, 1.15),
+      plkGableLight(.5, .5, 3.3, .45, null, 'right'), plkVent(.5, 3.9, 'left'),
+      plkSash(.5, .62, null, 1.1, .7, 'right'),
+      plkDrain(.01), plkDrain(.5), plkDrain(.99), ...plkLights('back', [.2, .45, .7, .88], .9)],
+  }],
+]);
+
+// North-west corner of Maple and Polk (frame 2467). South front on Polk.
+plkSurvey('West Polk Street', [702.37, 1338.93], [
+  // White bungalow, brown shingles and a brick chimney. Gabled stoop with
+  // white posts, railings and lattice skirt to the west; black-shuttered
+  // paired window under the east front gable.
+  [671708179, [2467, 2465], {
+    style: plkSiding('#f0f0ea', '#7a6455'),
+    fit: { foundation: { height: .5, material: 'concrete', colour: '#8f8d86' } },
+    add: [plkPorch(.03, .4, 1.9, 'gable', 2, { roofRise: .8, railing: true, stepRails: true, postWidth: .13,
+        colour: plkWhite, postColour: plkWhite, deckColour: '#8c8880', gableMaterial: 'siding', gableColour: plkWhite }),
+      plkDoor(.22, plkWhite, .5), plkLamp(.125), plkSash(.35, .72, plkCoal, 1.0, 1.25),
+      plkSash(.62, .78, plkCoal, 1.0, 1.25), plkSash(.8, .78, plkCoal, 1.0, 1.25),
+      plkVent(.7, 3.9), plkStack([672.9, 1319.4], 239.42, 6.6),
+      plkDrain(.01), plkDrain(.99),
+      ...plkLights('left', [.3, .65], .86, 1.0, 1.25), ...plkLights('right', [.35, .7], .86, 1.0, 1.25)],
+    planting: [plkBush(.48, 1.2, .9, '#4a6834', .8), plkBed(.6, 2.2, .7, 5, '#e08aa0', .5)],
+    entryWalk: plkFootpath([[669.4, 1328.6], [669.4, 1331.5], [669.4, 1334.2]]),
+  }],
+]);
+
+// South side of Polk east of Maple (frame 2470, north fronts).
+plkSurvey('West Polk Street', [712.88, 1339.66], [
+  // Pale grey cottage under a grey standing-seam roof. Enclosed front
+  // porch with a ribbon of six white sashes and a brown door, timber ramp.
+  [898035865, [2470, 2473, 2468], {
+    style: plkMetal('#c8ccc8', '#8e989c'),
+    fit: { foundation: { height: .42, material: 'concrete', colour: '#9a978f' } },
+    add: [...[.08, .19, .3, .41].map(u => plkSash(u, .78, null, 1.05, .78)),
+      plkDoor(.54, '#7d4f3a', .42), plkSash(.64, .72, null, 1.05, .78), plkSash(.86, .95, null, .95, 1.15),
+      plkPorch(.44, .64, 1.6, 'none', 0, { railing: true, colour: '#7d6248', deckColour: '#7d6248' }),
+      plkDrain(.01), plkDrain(.99), ...plkLights('left', [.35, .7]), ...plkLights('right', [.3, .65])],
+    planting: [plkBush(.95, 1.4, 1.2, '#4d6b33', 1.1), plkBush(.03, 1.0, .9, '#557236', .8)],
+  }],
+  // Small grey-tan gable cottage with a brick chimney. Shed porch with
+  // white posts across the west half, brown door, block steps.
+  [48558875, [2470, 2473], {
+    style: plkSiding('#b9b4a2', '#4f524e'),
+    fit: { foundation: { height: .36, material: 'concrete', colour: '#8c897f' } },
+    add: [plkPorch(.04, .55, 1.7, 'shed', 2, { postWidth: .12, roofRise: .3, colour: plkWhite,
+        roofColour: '#d2d4d0', deckColour: '#8b867c' }),
+      plkDoor(.36, '#6a4636', .3), plkSash(.14, .8, null, .95, 1.2), plkSash(.76, .82, null, .95, 1.2),
+      plkVent(.5, 3.6), plkStack([745.6, 1356.8], 241.85, 6.2, .6),
+      plkDrain(.01), plkDrain(.99), ...plkLights('left', [.5]), ...plkLights('right', [.4])],
+    planting: [plkBush(.9, 1.1, .9, '#4a6633', .9)],
+  }],
+]);
+
+// North side of Polk (frames 2474/2472/2475). South front.
+plkSurvey('West Polk Street', [744.83, 1340.15], [
+  // White 1.5-storey frame house with twin front gables and a low porch
+  // (shed form stands in for the shallow hip) on brick piers across the
+  // low west wing.
+  [691228425, [2474, 2472, 2475], {
+    style: plkSiding('#f1f1ec', '#8e9597'),
+    // The low porch eave was being extended across both upper floors.
+    // Keep the surveyed ridge height and draw the two forward peaks separately.
+    fit: { parts: [
+      { c:[759.15,1318.73], w:13.44,d:7.8, angle:3.13, type:'gable', ridgeDir:1.559, eave:5.86,ridge:8.4,datum:241.812 },
+      { c:[763.68,1322.87], w:5.05,d:5.22, angle:3.13, type:'gable', ridgeDir:3.13,eave:5.85,ridge:7.55,datum:241.812 },
+      { c:[761.65,1310.8], w:7.4,d:10.1, angle:3.13, type:'gable', ridgeDir:1.559,eave:5.83,ridge:8.3,datum:241.812 }
+    ], foundation: { height: .55, material: 'brick', colour: '#8a5444' } },
+    add: [plkPorch(.04, .64, 2.2, 'shed', 3, { postWidth: .2, roofRise: .4, colour: plkWhite,
+        postColour: plkWhite, roofColour: '#7f8789', deckColour: '#8c877e', datum:242.15,eave:2.58,
+        postBase:{colour:'#a48d73',material:'stone',width:.58,height:.89,toGrade:true}, skirtColour:'#aa9a86' }),
+      { ...plkCladding(.04, .64, 'brick', '#8a5444', .75), face: 'front' },
+      plkDoor(.32, plkWhite, .55), plkLamp(.38), plkSash(.15, .82, null, 1.05, 1.3),
+      plkSash(.52, .82, null, 1.05, 1.3), plkSash(.82, .82, null, 1.05, 1.35),
+      plkSash(.77, .8, null, 3.7, 1.15), plkSash(.33, .93, null, 3.59, 1.22),
+      plkPorch(.1,.52,.26,'gable',0,{ roofOnly:true,roofRise:1.45,roofTieIn:3.6,gableSiding:true }),
+      plkDrain(.01), plkDrain(.64), plkDrain(.99),
+      ...plkLights('left', [.15, .55], .82, 1.05, 1.3), ...plkLights('left', [.15,.56], .8, 3.7, 1.1),
+      ...plkLights('right', [.405, .7], .82, 1.05, 1.3)],
+    planting: [plkBush(.66, 1.3, .9, '#47632f', .9), plkBush(.02, 1.0, .8, '#4e6a35', .8)],
+    entryWalk: plkFootpath([[758.6, 1326.4], [758.6, 1330.6], [758.6, 1334.6]]),
+  }],
+]);
+
+export const polkPhotoIds = [...plkHomes.keys()];
+
+export function polkPhotoFit(b) {
+  const spec = plkHomes.get(b?.id);
+  if (!spec || b.kind !== 'house' || b.fit?.streetReference) return b;
+  const base = Number.isFinite(spec.front) ? { ...b, front: spec.front } : b;
+  const revised = plkApplyStreetFit(base, spec);
+  return revised === base ? b : revised;
+}

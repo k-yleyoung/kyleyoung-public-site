@@ -112,7 +112,7 @@ function boardFence(W, f, ground, material, shade, box) {
   const capped = f.finish === 'panel';
   for (let i = 0; i < count; i++) {
     const a = i * step + 0.004, b = (i + 1) * step - 0.004;
-    const shadeStep = (i + f.panel * 7) * 13 % 17;
+    const shadeStep = (i + (f.panel ?? 0) * 7) * 13 % 17;
     if (capped) {
       const h = f.height - 0.044;
       W.face([p(a, 0.045, 0), p(b, 0.045, 0), p(b, h, 0), p(a, h, 0)],

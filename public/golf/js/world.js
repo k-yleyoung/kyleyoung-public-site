@@ -1,3 +1,4 @@
+import { fitEastonBlocks, withEleventhGreen, eleventhGreenGround } from './easton-streetscape.js';
 import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
 import { withSouthFronts } from './washington-south.js';
 import { southWorkshops } from './south-workshops.js';
@@ -79,7 +80,7 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
-    course = withResidentialPhotoFits(applyResidentialStreetSurvey(course));
+    course = withResidentialPhotoFits(withEleventhGreen(applyResidentialStreetSurvey(course)));
     course = withCherryFirstChristian(course);
     course = withSpringhillLaundry(course);
     course = withBarnabasWalnut(course);
@@ -99,7 +100,7 @@ export class World {
     }
     this.heights = heights;
     const surveyedGround = (grid, land) => {
-      const pavilion = pavilionGround(grid, this.course, land, pointInPolygon);
+      const pavilion = pavilionGround(grid, this.course, eleventhGreenGround(grid, this.course, land, pointInPolygon), pointInPolygon);
       const vine = withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
       const laundry = withSpringhillLaundryGround(grid, this.course, vine, pointInPolygon);
       const downtown = withWashingtonGround(grid, this.course, civicGround(grid, this.course, laundry, pointInPolygon));
@@ -108,6 +109,7 @@ export class World {
     this.surface = surveyedGround(course.surface, surface);
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
+    fitEastonBlocks(this.course);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);
     addCivicParking(this.course);
@@ -136,7 +138,7 @@ export class World {
       ...(course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
-      ...(course.buildings ?? []).flatMap(building => buildingPavements(building).flatMap(([, spec, minWidth]) => {
+      ...(this.course.buildings ?? []).flatMap(building => buildingPavements(building).flatMap(([, spec, minWidth]) => {
         const stations = pavementStations(spec, minWidth);
         if (!stations.length) return [];
         const sections = stations.map(p => [-0.5, 0.5].map(side => [p.x + side * p.nx * p.width, p.z + side * p.nz * p.width]));

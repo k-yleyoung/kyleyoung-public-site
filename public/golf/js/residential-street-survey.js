@@ -1,9 +1,11 @@
+import { EASTON_STREETS } from './easton-streetscape.js';
 import { WASHINGTON_SURVEY, LOCUST_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
 const streets = [
+  ...EASTON_STREETS,
   ...WALNUT_SURVEY,
   ...WASHINGTON_SURVEY,
   ...LOCUST_SURVEY,

@@ -1064,6 +1064,18 @@ function windowAt(W, A, n, s, y0, w, h, o) {
     const half = w / 2 + pad;
     const points = [[s - half, y0 - pad], [s + half, y0 - pad]];
     if (!arched) return points.concat([[s + half, y0 + h + pad], [s - half, y0 + h + pad]]);
+    // Shallow segmental transoms have a measured rise above the spring line.
+    // Draw concentric arcs so the casing keeps its width across the crown.
+    if (o.archRise > 0) {
+      const radius = (w * w / 4 + o.archRise ** 2) / (2 * o.archRise);
+      const centre = y0 + h + o.archRise - radius;
+      const sweep = Math.asin(Math.min(1, half / (radius + pad)));
+      for (let i = 0; i <= 12; i++) {
+        const angle = sweep * (1 - i / 6);
+        points.push([s + (radius + pad) * Math.sin(angle), centre + (radius + pad) * Math.cos(angle)]);
+      }
+      return points;
+    }
     const segments = arched === 'pointed' ? 8 : lowerSash ? 14 : 10;
     for (let i = 0; i <= segments; i++) {
       const angle = i * Math.PI / segments;
@@ -1094,7 +1106,7 @@ function windowAt(W, A, n, s, y0, w, h, o) {
   // handles the unequal panes of picture windows and the curved heads.
   const cols = Math.round(glassTint[0] * 10);
   const rows = Math.round(glassTint[1] * 10);
-  const solidSashes = fittedCasing && !arched && cols < 10;
+  const solidSashes = fittedCasing && (!arched || o.archRise > 0) && cols < 10;
   const headHeight = Math.max(...inner.map(([, y]) => y)) - y0;
   W.face(glass, solidSashes || lowerSash ? [0, 0, glassTint[2]] : glassTint, MAT.GLASS,
     inner.map(([a, y]) => [(a - l) / w, (y - y0) / headHeight]));
@@ -1111,6 +1123,7 @@ function windowAt(W, A, n, s, y0, w, h, o) {
       rail(at - 0.028, at + 0.028, y0, split - 0.035);
     }
   } else if (solidSashes) {
+    if (o.archRise > 0) rail(l, r, y0 + h - .03, y0 + h + .03);
     const mullion = Math.min(0.026, w / Math.max(1, cols) / 8);
     const sash = Math.min(0.02, h / Math.max(1, rows) / 8);
     for (let i = 1; i < cols; i++) {
@@ -3779,7 +3792,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           const [u, , v] = P(at, 0, -0.08);
           return roofHeight(u, v) ?? e.top;
         })) - 0.08 : e.top;
-        const archRise = f.style === 'pointed-arch' ? (w / 2 + 0.07) * Math.sqrt(3) : 0;
+        const segmentRise = f.style === 'arched' && Number.isFinite(f.archRise) ? clamp(f.archRise, .06, w / 2) : 0;
+        const archRise = f.style === 'pointed-arch' ? (w / 2 + 0.07) * Math.sqrt(3) : segmentRise;
         if (y0 + h + archRise > openingTop + 0.05) warnings.push(`${label} is above ${f.gable === true ? 'its gable' : 'the eaves'}`);
         occupy(e, s - w / 2, s + w / 2, y0, y0 + h + archRise, label);
         if (f.style === 'bay') { bayWindow(e, s, Math.max(w, 1.6), y0, y0 + h); return; }
@@ -3811,7 +3825,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const arched = f.style === 'pointed-arch' ? 'pointed' : f.style === 'arched';
         windowAt(W, e.A, e.n, s, y0, w, h, { dir: e.dir, frame: f.frame && isHex(f.frame) ? lin(f.frame) : trim,
           glassTint: tint, shutters: isHex(f.shutters) ? lin(f.shutters) : null, arched, fittedCasing: f.projectingCasing === true, casingWidth: f.casingWidth,
-          lowerSash: f.style === 'arched' && f.layout === 'arched-over-three' });
+          archRise: segmentRise, lowerSash: f.style === 'arched' && f.layout === 'arched-over-three' });
       } else if (f.kind === 'door') {
         const dbl = !!f.double;
         const w = fittedDoorWidth(f);
