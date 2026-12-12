@@ -2,7 +2,7 @@ import { supercenterLift } from './retail-frontage.js';
 import { cityLine } from './city-line.js';
 import { jetpack } from './skyline-view.js';
 import { watchGame } from './game-day-view.js';
-import { SKY_OPTIONS, localForecast, weatherParticles } from './seasonal-weather.js';
+import { SKY_OPTIONS, localForecast, weatherParticles, snowCover } from './seasonal-weather.js';
 import { propertyDesk } from './property-view.js';
 import { showStreetPhotos } from './street-photos.js';
 import { h as makeHudElement } from './hud-roam.js';
@@ -11,6 +11,9 @@ import { h as makeHudElement } from './hud-roam.js';
 // The rules live in roam-core.js (pure, tested); this file wires them to the simulation modules,
 // three.js views, input devices and the HUD.
 import * as THREE from 'three';
+import { drivewayParking } from './driveway-parking.js';
+import { RiverAir } from './river-air.js';
+import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
@@ -288,6 +291,8 @@ export class Roam {
     this.initCombat();
     this.initEconomy();
     this.town = new TownLife(this);
+    this.boat = new LakeTrip(this);
+    this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
   }
@@ -324,6 +329,7 @@ export class Roam {
     });
     (this.course.helipads ?? []).forEach(([x, z, heading], i) => this.addVehicle(newHeli([x, z], heading ?? 0, { id: `heli:${i}` })));
     this.findCartSpots(3).forEach(([x, z, heading], i) => this.addVehicle(newVehicle('cart', [x, z], heading, { id: `cart:${i}`, colour: CART_COLOUR })));
+    for (const v of drivewayParking(w, this.env)) this.addVehicle(v);
     for (const v of this.vehicles.values()) {
       if (v.kind === 'heli') heliStep(v, { engine: false }, w, 1 / 60);
       else vehicleStep(v, {}, w, 1 / 60);
@@ -421,7 +427,7 @@ export class Roam {
     this.input.controlsBlocked = () => this.socialOpen;
     this.wantLock = false;
     this.input.surface.addEventListener('click', () => {
-      if (this.player.mode === 'golf' || this.paused || this.socialOpen || hud.overlayOpen || this.input.touch) return;
+      if (this.boat?.active || this.flight?.active || this.player.mode === 'golf' || this.paused || this.socialOpen || hud.overlayOpen || this.input.touch) return;
       this.wantLock = true;
       this.input.lock();
     });
@@ -460,13 +466,14 @@ export class Roam {
     const pad = raw ? readPad(raw) : null;
     const padPressed = this.padEdges.update(pad).pressed;
     const touch = this.touch ? this.touch.take() : null;
-    if ((pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
+    if (!this.boat?.active && !this.flight?.active && (pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
     let look = locked;
     if (input.touch && touch) touch.look = drag;
     else look = { dx: locked.dx + drag.dx, dy: locked.dy + drag.dy };
     const intent = core.intentFrom({ keys: input.keys, pressed, look, wheel: -pinch / 0.4, weaponWheel: wheelSwitch ? wheel.notches : 0, pad, padPressed, touch }, dt);
     if (intent.device) this.device = intent.device;
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
+    if (this.boat?.active || this.flight?.active) return intent;
     if (this.town?.input(dt, pad, padPressed, pressed)) return core.neutralIntent();
     if (this.paused && this.hud.overlayOpen && padPressed.size) {
       if (padPressed.has('start') || padPressed.has('b')) this.setPaused(false);
@@ -512,6 +519,9 @@ export class Roam {
       return;
     }
     this.time += dt;
+    this.roadSnow = snowCover(this.roadSnow, this.sky === 'snow' && this.player.mode !== 'golf', dt);
+    if (this.flight?.active) return this.flight.step(dt, intent);
+    if (this.boat?.active) return this.boat.step(dt, intent);
     const p = this.player;
     if (p.mode === 'golf') {
       this.game.update(dt);
@@ -655,8 +665,8 @@ export class Roam {
       this.driveLoad = control.throttle;
       this.driveBraking = control.brake || control.handbrake || v.speed * control.throttle < -0.05;
       hits = vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
-        wetness: this.systems.weather.wetness }).hits;
-      this.tireTrails.observe(v, this.time);
+        snow: this.roadSnow, wetness: this.systems.weather.wetness }).hits;
+      this.tireTrails.observe(v, this.time, this.roadSnow);
       const blend = 1 - Math.exp(-8 * dt);
       this.driveLean.pitch = lerp(this.driveLean.pitch, clamp((v.speed - previousSpeed) / Math.max(dt, 1e-3) * 0.010, -0.08, 0.054), blend);
       this.driveLean.roll = lerp(this.driveLean.roll, clamp(v.steer * v.speed ** 2 * 0.005, -0.10, 0.10), blend);
@@ -1767,6 +1777,10 @@ export class Roam {
       return out;
     }
     if (p.mode !== 'foot') return out;
+    const bank = this.town?.heist?.candidate();
+    if (bank) out.push(bank);
+    const launch = this.boat?.candidate(p);
+    if (launch) out.push(launch);
     if (this.town?.parkPassport) out.push(...this.town.parkPassport.nearby(p));
     if (this.roadside) out.push(...this.roadside.candidates());
     const job = this.firstTeeCandidate();
@@ -1817,6 +1831,8 @@ export class Roam {
     else if (t.kind === 'range' || t.kind === 'putting') this.openGolfPractice(t.target);
     else if (t.kind === 'activity') this.town.use(t.target);
     else if (t.kind === 'shelter') this.town.parkPassport.sign(t.id);
+    else if (t.kind === 'moonlight') this.town.heist.open();
+    else if (t.kind === 'boat') void this.boat.board(this.town);
     else if (t.kind === 'roadside') this.roadside?.interact(t.id);
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
@@ -2431,7 +2447,7 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
-    weather.snow = sky==='snow'?1:0;
+    weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);
     this.cockpit.setCloud(weather.cloud, weather.night);
@@ -2462,6 +2478,8 @@ export class Roam {
   }
 
   render(dt) {
+    if (this.flight?.active) return this.flight.render(dt);
+    if (this.boat?.active) return this.boat.render(dt);
     if (this.town?.atlas?.active) {
       this.town.atlas.tick();
       this.updateCityAudio(this.myVehicle(), false);
@@ -2601,7 +2619,7 @@ export class Roam {
     }
     vv.end(this.time);
     this.contacts.end();
-    this.tireTrails.update(this.time);
+    this.tireTrails.update(this.time, this.roadSnow);
     this.renderCombat();
     const r = this.renderer;
     if (this.cam.cockpitActive) {
@@ -2640,7 +2658,7 @@ export class Roam {
     hud.setHealth(p.health);
     const condition = v ? Math.round(v.health / VEHICLES[v.kind].health * 100) : 100;
     const altitude = v?.kind === 'heli' ? ` · ${Math.round((v.y - this.world.heightAt(v.x, v.z)) * 3.281)} ft` : '';
-    const wet = v && v.kind !== 'heli' && this.systems.weather.wetness > 0.22 ? ' · Wet' : '';
+    const wet = v && v.kind !== 'heli' && this.roadSnow > .15 ? ' · Snow' : v && v.kind !== 'heli' && this.systems.weather.wetness > 0.22 ? ' · Wet' : '';
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const highBeams = v && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
@@ -2689,6 +2707,7 @@ export class Roam {
   async teleport(x, z, heading = this.player.heading) {
     const p = this.player;
     if (p.mode === 'golf') return false;
+    this.town?.heist?.stop();
     if (this.circuit?.phase === 'running') this.stopCircuit('Time trial canceled after moving the vehicle.');
     else this.circuit?.sample(null);
     if (p.mode === 'down') this.respawnAt([x, z, heading], 'teleport');

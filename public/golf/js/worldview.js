@@ -401,7 +401,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function buildPart(id) {
     const b = byId.get(id);
     const buf = new GeoBuffer();
-    const r = buildBuilding(buf, b, optsFor(b, 'near'));
+    const opts = optsFor(b, 'near');
+    if (!scenicBuildings.has(b) && !overrides.has(id)) opts.yardWorld = world;
+    const r = buildBuilding(buf, b, opts);
     buf.signs = r.signs;
     buf.result = r;
     return buf;

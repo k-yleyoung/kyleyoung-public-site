@@ -10,12 +10,13 @@ export function shuffledTokens(random = Math.random) {
   }
   return cards;
 }
-export function bankBonus(t, launch) {
+export function bankBonus(t, launch, street = false) {
   const cards = shuffledTokens(),
     buttons = [];
   const score = h('p', { role: 'status' });
   const board = h('div', { class: 'vault-grid' });
   const go = h('button', { class: 'btn primary', text: 'Leave without a bonus', onclick: () => launch(pairs === 8) });
+  if (street) { go.disabled = true; go.textContent = 'Unlock the vault'; }
   let selected = -1,
     pairs = 0,
     turns = 0,
@@ -27,6 +28,11 @@ export function bankBonus(t, launch) {
       score.textContent =
         pairs === 8 ? 'Vault open · Robot shield earned' : 'Vault closed · Try another round or fly out.';
       go.textContent = pairs === 8 ? 'Fly with shield' : 'Fly without shield';
+      if (street) {
+        go.disabled = pairs !== 8;
+        go.textContent = pairs === 8 ? 'Start the run' : 'Vault closed';
+        score.textContent = pairs === 8 ? 'Five tokens · 32 seconds · Head north on foot' : 'No turns left. Try a new board.';
+      }
       go.focus();
     }
   }
@@ -70,18 +76,18 @@ export function bankBonus(t, launch) {
   t.show(
     'Moonlight Bank',
     [
-      h('p', { text: 'Match each pair in 18 turns. Clear the grid to start your getaway with a robot shield.' }),
+      h('p', { text: street ? 'Match all eight pairs in 18 turns, then race on foot down the sidewalk for $75.' : 'Match each pair in 18 turns. Clear the grid to start your getaway with a robot shield.' }),
       score,
       board,
       h(
         'div',
         { class: 'town-actions' },
         go,
-        h('button', { class: 'btn', text: 'New board', onclick: () => bankBonus(t, launch) }),
+        h('button', { class: 'btn', text: 'New board', onclick: () => bankBonus(t, launch, street) }),
         h('button', { class: 'btn', text: 'Close', onclick: () => t.close() })
       ),
     ],
-    'Skyline getaway · Bonus heist'
+    street ? 'Washington · Arcade heist' : 'Skyline getaway · Bonus heist'
   );
   t.stopPreview = () => clearTimeout(hold);
 }

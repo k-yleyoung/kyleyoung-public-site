@@ -47,8 +47,11 @@ float aerialHaze(float range, float eyeHeight, float surfaceHeight, float densit
 }`;
 
 const VERT = /* glsl */ `
+attribute vec2 yardProfile;
+varying vec2 vYard;
 varying vec3 vWorld;
 void main() {
+  vYard = yardProfile;
   vWorld = position;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }`;
@@ -91,6 +94,7 @@ vec3 scenicGround(vec2 p, vec3 photo, float dist, vec2 dx, vec2 dy, float cloud)
 `;
 
 const FRAG = /* glsl */ `
+varying vec2 vYard;
 uniform sampler2D tAerial, tShade, tNormalIn, tNormalOut, tM0, tM1, tM2;
 uniform vec4 uWorld, uInner, uNIn, uNOut;
 #ifdef COURSE_CUTS
@@ -428,6 +432,23 @@ void main() {
     drawn = max(drawn, surveyEdge * max(max(fairCoverage, closeTurf), coverage) * 0.67);
   }
 #endif
+  // Cut residential lawns, including the outlying blocks where the mosaic
+  // loses the short grass seen in the street references. Keep measured paving.
+  float yardFade = 1. - smoothstep(38.,83.,dist);
+  float yard = smoothstep(.05,.84,vYard.x) * yardFade * (1.-cover.b) * (1.-.79*cover.g);
+  #ifdef GROUND_MATERIALS
+    yard *= 1. - hard;
+  #endif
+  if (yard > .0) {
+    float cuts = (vnoise(bladeGrid * vec2(4.25,6.1))-.5)*visibleClumps;
+    float tips = (vnoise(bladeGrid * vec2(21.,31.) + cuts*3.)-.5)*visibleGrain;
+    float bands = sin((p.y + .04*p.x)*2.38 + nLarge*.24) * (1.-smoothstep(.23,1.1,footprint));
+    vec3 mown = mix(vec3(.083,.144,.033),vec3(.187,.261,.069),turfCondition);
+    mown *= .97+.08*nLarge+.072*bands+.56*grain+.22*speckle+.47*blades+.62*cuts+.61*tips;
+    col = mix(col,mown,.84*yard);
+    drawn = max(drawn,.68*yard);
+  }
+  col *= 1.0 - .47*vYard.y*yardFade;
 #ifdef MOWN_LAWNS
   for (int i = 0; i < MOWN_LAWNS; i++) {
     vec2 margin = min(p - uLawnBounds[i].xy, uLawnBounds[i].zw - p);

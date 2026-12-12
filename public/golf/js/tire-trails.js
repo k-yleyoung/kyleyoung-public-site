@@ -10,11 +10,11 @@ const clamp01 = (n) => Math.min(1, Math.max(0, n));
 function skidStrength(v) {
   const speed = Math.abs(v.speed);
   if (speed < 4.8 || v.wrecked) return 0;
-  return clamp01(Math.max((Math.abs(v.slip) - 0.07) * 3.3, (v.rearLock - 0.28) * 0.73)) *
+  return clamp01(Math.max((Math.abs(v.slip ?? 0) - 0.07) * 3.3, ((v.rearLock ?? 0) - 0.28) * 0.73)) *
     clamp01((speed - 4.8) / 4);
 }
 
-/** Fading rubber follows the two actual rear wheels in a single bounded batch. */
+/** Fading rubber and snow impressions follow both rear wheels in one bounded batch. */
 export class TireTrails {
   constructor(world, vehicleKinds, capacity = 160) {
     this.world = world;
@@ -32,29 +32,49 @@ export class TireTrails {
     const vertices = VERTICES_PER_SLOT * capacity;
     this.positions = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.marks = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.tread = new THREE.BufferAttribute(new Float32Array(vertices), 1).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', this.positions);
     geometry.setAttribute('aMark', this.marks);
+    geometry.setAttribute('aTread', this.tread);
     geometry.setDrawRange(0, 0);
     const material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-      uniforms: { uTime: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uSnow: { value: 0 }, uThaw: { value: -1 } },
       vertexShader: /* glsl */ `
         attribute vec3 aMark;
+        attribute float aTread;
         varying vec3 vMark;
+        varying float vTread;
         void main() {
           vMark = aMark;
+          vTread = aTread;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime;
+        uniform float uTime, uSnow, uThaw;
         varying vec3 vMark;
+        varying float vTread;
         void main() {
           float fade = 1.0 - smoothstep(8.0, ${TIRE_TRAIL_SECONDS.toFixed(1)}, uTime - vMark.x);
           float edge = 1.0 - smoothstep(0.39, 1.0, abs(vMark.y));
           float alpha = vMark.z * fade * edge * 0.48;
+          vec3 tint = vec3(0.055, 0.050, 0.044);
+          if (vMark.z < 0.) {
+            if (uSnow <= 0. || vMark.x < uThaw) discard;
+            // Chevron tread, compacted centre and soft white ridges pushed to
+            // either side. Smooth out the pattern as it falls below a pixel.
+            float x = abs(vMark.y);
+            float phase = vTread * 7. - x * .36;
+            float detail = 1. - smoothstep(.18, .6, fwidth(phase));
+            float groove = smoothstep(.15, .35, abs(fract(phase)-.5));
+            float ridge = smoothstep(.57, .84, x) * (.74 + .16 * sin(19. * vTread) + .10 * sin(36. * vTread));
+            tint = mix(vec3(.022, .032, .047), vec3(.38, .46, .53), ridge);
+            alpha = -vMark.z * fade * uSnow * (1. - smoothstep(.86, 1., x))
+              * (.67 + detail * (groove - .5) * .37);
+          }
           if (alpha < 0.005) discard;
-          gl_FragColor = vec4(0.055, 0.050, 0.044, alpha);
+          gl_FragColor = vec4(tint, alpha);
           #include <colorspace_fragment>
         }`,
     });
@@ -64,17 +84,20 @@ export class TireTrails {
     this.mesh.frustumCulled = false;
   }
 
-  observe(v, time) {
+  observe(v, time, snow = 0) {
     const wheels = this.wheels[v.kind];
-    const strength = wheels?.length === 2 ? skidStrength(v) : 0;
-    if (strength < 0.06) {
+    const packed = snow > .035 && Math.hypot(v.speed, v.lat ?? 0) > .25;
+    // Negative strength tags compacted snow without a second set of meshes.
+    const strength = packed ? -(.73 + .27 * skidStrength(v)) : skidStrength(v);
+    if (wheels?.length !== 2 || Math.abs(strength) < 0.06) {
       this.prior = null;
       return;
     }
     const prior = this.prior;
     const distance = prior?.id === v.id ? Math.hypot(v.x - prior.x, v.z - prior.z) : Infinity;
-    const continuous = distance < 4.0 && time - prior.time < 0.24;
-    if (continuous && distance < SAMPLE_SPACING) return;
+    const continuous = distance < 4.0 && time - prior.time < .24 && (prior.strength < 0) === packed;
+    const spacing = packed ? Math.min(SAMPLE_SPACING, Math.hypot(v.speed, v.lat ?? 0) * .14) : SAMPLE_SPACING;
+    if (continuous && distance < spacing) return;
 
     const c = Math.cos(v.heading);
     const s = Math.sin(v.heading);
@@ -83,18 +106,19 @@ export class TireTrails {
       const z = v.z + wheel.x * s + wheel.z * c;
       const surface = this.world.streetSurfaceAt?.(x, z) ?? this.world.surfaceAt(x, z);
       if (surface !== SURFACE.ROAD && surface !== SURFACE.PATH) return null;
-      const width = Math.min(0.115, wheel.w * 0.41);
+      const width = packed ? Math.min(.177, wheel.w * .68) : Math.min(0.115, wheel.w * 0.41);
       return [-1, 1].map(side => {
         const px = x + side * c * width;
         const pz = z + side * s * width;
         return [px, this.world.heightAt(px, pz, v.y) + 0.082, pz];
       });
     });
-    if (continuous && points.some((point, i) => point && prior.points[i])) this.write(prior, points, time, strength);
-    this.prior = { id: v.id, x: v.x, z: v.z, time, strength, points };
+    const along = continuous && packed ? prior.along + distance : 0;
+    if (continuous && points.some((point, i) => point && prior.points[i])) this.write(prior, points, time, strength, along);
+    this.prior = { id: v.id, x: v.x, z: v.z, time, strength, points, along };
   }
 
-  write(prior, points, time, strength) {
+  write(prior, points, time, strength, along) {
     const offset = this.next * VERTICES_PER_SLOT;
     for (let wheel = 0; wheel < 2; wheel++) {
       const previous = prior.points[wheel];
@@ -106,11 +130,16 @@ export class TireTrails {
         if (positions) {
           this.positions.setXYZ(index, ...positions[corner]);
           this.marks.setXYZ(index, time, corner % 2 ? 1 : -1, corner < 2 ? prior.strength : strength);
+          if (strength < 0) this.tread.setX(index, corner < 2 ? prior.along : along);
         } else {
           this.positions.setXYZ(index, 0, 0, 0);
           this.marks.setXYZ(index, time, 0, 0);
         }
       }
+    }
+    if (strength < 0) {
+      this.tread.addUpdateRange(offset, VERTICES_PER_SLOT);
+      this.tread.needsUpdate = true;
     }
     for (const attribute of [this.positions, this.marks]) {
       attribute.addUpdateRange(offset * 3, VERTICES_PER_SLOT * 3);
@@ -122,9 +151,12 @@ export class TireTrails {
     this.lastMark = time;
   }
 
-  update(time) {
+  update(time, snow = 0) {
     this.mesh.visible = time - this.lastMark < TIRE_TRAIL_SECONDS;
-    this.mesh.material.uniforms.uTime.value = time;
+    const { uTime, uSnow, uThaw } = this.mesh.material.uniforms;
+    uTime.value = time;
+    uSnow.value = clamp01(snow);
+    if (snow <= .035) uThaw.value = time;
     if (!this.mesh.visible && this.used) {
       this.used = 0;
       this.next = 0;

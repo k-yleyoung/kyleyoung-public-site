@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Visual overrides never alter the shared authority's clock, vehicle grip or wind.
+// A local sky never writes into the shared clock, wind or traffic simulation.
 export const SKY_OPTIONS = {
   auto: 'Shared forecast',
   clear: 'Afternoon',
@@ -9,6 +9,17 @@ export const SKY_OPTIONS = {
   snow: 'Snowfall',
   funnel: 'Tornado',
 };
+
+/** Cover on the local driver's road. Accumulation and thaw also drive the surface shader. */
+export function snowCover(previous, falling, dt) {
+  const cover = Number.isFinite(previous) ? Math.max(0, Math.min(1, previous)) : 0;
+  if (!Number.isFinite(dt) || dt <= 0) return cover;
+  const target = falling ? 1 : 0;
+  if (cover === target) return cover;
+  const remaining = (cover - target) * Math.exp(-dt * (falling ? 1.15 : 1.65));
+  return Math.abs(remaining) < 0.001 ? target : target + remaining;
+}
+
 export function localForecast(actual, setting) {
   if (setting === 'auto' || !Object.hasOwn(SKY_OPTIONS, setting)) return actual;
   const snow = setting === 'snow',

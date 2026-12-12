@@ -1,3 +1,4 @@
+import { MoonlightRun } from './moonlight-run.js';
 import { jetpack } from './skyline-view.js';
 import * as THREE from 'three';
 import { VehicleViews } from './vehicles-view.js';
@@ -50,6 +51,7 @@ export class TownLife {
     this.wallet = roam.wallet;
     this.hud = roam.hud;
     this.guidePage = 'places';
+    this.heist = new MoonlightRun(this);
     this.issued = new Map();
     this.laps = new LapSwim();
     this.radio = new CarRadio(roam.game.sound);
@@ -175,7 +177,7 @@ export class TownLife {
     }
   }
   async update(action, available) {
-    if (this.r.streetJobs?.active && (action.type === 'job-start' || action.type === 'new-edition')) {
+    if ((this.r.streetJobs?.active || this.heist?.run) && (action.type === 'job-start' || action.type === 'new-edition')) {
       return { status: 'unavailable', delta: 0 };
     }
     const result = await this.wallet.updateTown(action, available);
@@ -377,6 +379,7 @@ export class TownLife {
     this.guide();
   }
   objective() {
+    if (this.heist?.run) return this.heist.objective();
     const a = this.state.active,
       task = this.task,
       key = task?.[0] ?? this.waypoint,
@@ -470,6 +473,7 @@ export class TownLife {
     );
   }
   tick() {
+    this.heist?.tick();
     if (this.screening && !this.screening.video.isConnected) this.endScreening();
     this.r.inside?.projector?.follow(this.r.avatar.x, this.r.avatar.z);
     this.rememberDamage();
@@ -570,6 +574,7 @@ export class TownLife {
     this.game = null;
     this.wallet.refresh();
     const tabs = ['places','jobs','garage','airport'];
+    if (this.r.boat?.available) tabs.push('boating');
     if (this.r.world.course.outerEastAtlas) tabs.push('wildlife');
     if (this.tapeView.available) tabs.push('story');
     const content = [row(...tabs.map(id => btn(id[0].toUpperCase()+id.slice(1), () => {
@@ -577,11 +582,14 @@ export class TownLife {
       this.guide();
     }, false, this.guidePage === id)), btn('Close', () => this.close()))];
     for (const tab of content[0].children) tab.style.paddingInline = '10px';
+    if (this.guidePage === 'boating' && this.r.boat?.available) return this.r.boat.guide(this, content);
     if (this.guidePage === 'wildlife') return wildlifeJournal(this,content);
     if (this.guidePage === 'airport') {
       content.push(
         h('h2', { text: 'Grand River Air · Visitor day' }),
-        h('p', { text: 'Look for the four-engine jumbo over the country club once every three minutes.' }),
+        h('p', { text: 'Join a jumbo over the East Side. The captain follows the circuit. Steer with A / D, climb or descend with W / S, drag to look around and press V for the wing view.' }),
+        row(btn('Fly over Chillicothe', () => this.r.flight.start(), !this.r.flight?.available(), true)),
+        h('p', {class:'town-hint',text:this.r.flight?.available()?'Solo tour · Press E to return.':'Finish your activity and return on foot to board.'}),
         h('p', { class: 'town-hint', text: 'This model shows a fictional visit to Chillicothe Municipal Airport, east of the playable map.' })
       );
       return this.showModel('Town guide & jobs', content, 'Municipal airport', 'Grand River Air', 2,
@@ -591,6 +599,7 @@ export class TownLife {
     if (this.guidePage === 'story' && this.tapeView.available) {
       this.tapeView.journal(content);
     } else if (this.guidePage === 'jobs') {
+      if (this.heist?.available) content.push(this.heist.card());
       for (const [id, job] of Object.entries(JOBS)) {
         if (job.steps.some(([site]) => !this.doors[site])) continue;
         const active = this.state.active,
@@ -620,7 +629,7 @@ export class TownLife {
                   this.hud.toast(job.name + ' started', 'good');
                 } else if (this.panel?.isConnected) this.guide();
               },
-              (!here && !!active) || !!this.r.teeFavor?.active || !!this.r.streetJobs?.active
+              (!here && !!active) || !!this.heist?.run || !!this.r.teeFavor?.active || !!this.r.streetJobs?.active
             )
           )
         );

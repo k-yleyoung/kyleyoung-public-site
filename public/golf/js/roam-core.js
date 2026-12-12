@@ -149,6 +149,8 @@ function promptFor(c) {
     case 'activity':
     case 'shelter':
     case 'roadside':
+    case 'moonlight':
+    case 'boat':
     case 'mission': return c.label;
     default: return '';
   }
@@ -157,7 +159,7 @@ function promptFor(c) {
 /**
  * What the interact control acts on right now, or null.
  * @param {object} p player (mode, x, z; in an interior pass candidates in its local frame and p.local)
- * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator'|'roadside', id: *, x: number, z: number, reach?: number,
+ * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator'|'roadside'|'moonlight'|'boat', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
  * @returns {{kind, id, prompt, allowed, target}|null}
  */

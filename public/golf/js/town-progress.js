@@ -280,7 +280,7 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+  return { moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
     streetJobs: readStreetJobs(), circuits: {}, roadside: {} };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
@@ -305,6 +305,7 @@ export function readTown(data) {
   for (const key of Object.keys(JOBS)) t.jobs[key] = num(data.jobs?.[key], 99999);
   for (const key of Object.keys(GAME_NAMES)) t.best[key] = num(data.best?.[key], key === 'hoops' ? 10 : 999999);
   t.property=readProperty(data.property);
+  t.moonlight=num(data.moonlight,32000);
   t.skyline=num(data.skyline,16);
   t.tape = readTape(data.tape);
   t.streetJobs = readStreetJobs(data.streetJobs);
@@ -348,6 +349,10 @@ const matchesStage = (current, expected) =>
 export function townAction(t, cash, action) {
   const result = (status, delta = 0) => ({ status, delta });
   const { type, id, slot } = action;
+  if (type === 'moonlight' && !t.active && Number.isInteger(action.elapsed) && action.elapsed >= 6000 && action.elapsed <= 32000) {
+    t.moonlight = Math.min(t.moonlight || Infinity, action.elapsed);
+    return result('escaped', Math.min(MAX_CASH - cash, 75));
+  }
   if (type === 'skyline' && Number.isInteger(action.count) && action.count>=0 && action.count<=16) {
     t.skyline=Math.max(t.skyline,action.count);
     return result('escaped',action.count*5);

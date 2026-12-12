@@ -43,7 +43,7 @@ function gear(m, x, z, top, nose = false) {
   }
 }
 
-export function airlinerGeometry(parked = false) {
+export function airlinerGeometry(parked = false, detailed = parked) {
   const m = new Mesher();
   // z, half breadth, belly and crown. The upper cabin steps back into
   // the main roof well ahead of the wing root.
@@ -55,7 +55,7 @@ export function airlinerGeometry(parked = false) {
     [20.6,3.185,3.47,9.37],[25.86,2.7,4.82,9.32],[31.87,1.493,6.79,9.24],
     [35.245,.312,8.265,8.94],[35.6,.04,8.485,8.56],
   ];
-  const steps = parked ? 32 : 16;
+  const steps = detailed ? 32 : 16;
   function point([z,w,lo,hi],j) {
     const a = j*turn/steps;
     return [w*Math.sin(a), (hi+lo)/2+(hi-lo)/2*Math.cos(a), z];
@@ -82,7 +82,7 @@ export function airlinerGeometry(parked = false) {
     const out = [s,0,0];
     const pane = (z,w,y,h,c) => m.quad(hull(s,y,z),hull(s,y,z+w),hull(s,y+h,z+w),hull(s,y+h,z),c,out);
     for (let j=0;j<4;j++) pane(-30.78+j*.743,.693,8.866,.653,glass);
-    if (parked) {
+    if (detailed) {
       const doors = [-26.5,-16.1,-4.6,9.5,19.7];
       for (let z=-27.76;z<21;z+=.83) {
         if (!doors.some(d=>Math.abs(z-d)<.94)) pane(z,.398,6.57,.51,glass);
@@ -107,10 +107,10 @@ export function airlinerGeometry(parked = false) {
         m.quad(a[j],b[j],b[k],a[k],i===4 ? teal : j===0 ? metal : pearl,
           i===4 ? [j<2?-s:s,0,0] : [0,j<2?1:-1,0]);
       }
-      if (parked && i<4) m.beam(a[2],b[2],.054,.04,metal,5);
+      if (detailed && i<4) m.beam(a[2],b[2],.054,.04,metal,5);
     }
-    turbofan(m,10.9*s,-7.49,parked);
-    turbofan(m,20.79*s,-.32,parked);
+    turbofan(m,10.9*s,-7.49,detailed);
+    turbofan(m,20.79*s,-.32,detailed);
     const tail = [[s*.6,8.6,20.49],[s*11,10.57,29.81],[s*11,10.61,32.52],[s*.62,8.62,30.1]];
     m.quad(...tail,pearl,up);
     m.quad(...tail,metal,[0,-1,0]);
@@ -140,8 +140,8 @@ export function flyoverPose(mesh, seconds) {
   mesh.rotation.set(.025, Math.atan2(z,-x), -Math.atan(rate*rate*Math.hypot(dx,dz)/9.81),'YXZ');
 }
 
-export function buildFlyover() {
-  const mesh = new THREE.Mesh(airlinerGeometry(),new THREE.MeshPhongMaterial({vertexColors:true,shininess:18}));
+export function buildFlyover(detailed = false) {
+  const mesh = new THREE.Mesh(airlinerGeometry(false, detailed),new THREE.MeshPhongMaterial({vertexColors:true,shininess:18}));
   mesh.name = 'Grand River Air · municipal flyover';
   flyoverPose(mesh,0);
   return mesh;

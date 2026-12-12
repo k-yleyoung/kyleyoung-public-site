@@ -1,3 +1,4 @@
+import { drivewayGoal } from './neighborhood-gardens.js';
 // Street furniture and ground detail, built per tile: kerbs, mailboxes, wooden utility poles with
 // sagging wires, street lights, stop signs, traffic signals, place signs and helipad markings.
 // Everything goes into GeoBuffers drawn by the building material (one draw call per tile).
@@ -547,6 +548,7 @@ export function planStreets(world, keyOf) {
   for (const h of course.helipads ?? []) add({ type: 'helipad', x: h[0], z: h[1], heading: h[2] ?? 0 });
   for (const { at: [x, z], face, lines } of course.roadGuides ?? []) add({ type: 'route-guide', x, z, face, lines });
   planRailDistrict(world, add);
+  if (course.features?.parkDriveGoal) add(course.features.parkDriveGoal);
   for (const detail of course.features?.outerEastLandmarks ?? []) add(detail);
   for (const fixture of course.features?.highviewMilwaukeeFixtures ?? []) add(fixture);
   for (const fixture of course.features?.corporateDriveFixtures ?? []) add(fixture);
@@ -950,7 +952,9 @@ export function buildStreetItems(buf, world, items) {
   const h = (x, z) => world.heightAt(x, z);
   const signs = [];
   for (const it of items) {
-    if (it.type === 'surveyed-pavement') {
+    if (it.type === 'park-drive-goal') {
+      drivewayGoal(buf, world, it, box, MAT, lin);
+    } else if (it.type === 'surveyed-pavement') {
       buildSurveyedPavement(buf, world, it);
     } else if (it.type === 'library-read-sculpture') {
       buildLibraryLandmark(buf, it, h);

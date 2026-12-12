@@ -144,3 +144,18 @@ Bunker grain is derived from Sand 03 by Charlotte Baglioni, published by Poly
 Haven under CC0. Its broad coastal colour was removed to use the fine sand
 contrast and normal detail with locally colored bunker material.
 https://polyhaven.com/a/sand_03
+
+Southern district building classifications adapted from USA Structures
+(September 2026 release), Oak Ridge National Laboratory (ORNL) and Federal
+Emergency Management Agency (FEMA) Geospatial Response Office, CC BY 4.0.
+https://gis-fema.hub.arcgis.com/pages/usa-structures-data
+https://creativecommons.org/licenses/by/4.0/
+A subset of occupancy categories was matched to existing footprints and
+generalized for visual use. Two 2023 storage outlines were projected into
+game coordinates to replace a combined site polygon. The facades and inferred uses are fictional.
+
+The Medicine Creek excursion follows a segment of the USGS National
+Hydrography Dataset (NHDFlowline, Medicine Creek in Livingston County,
+Missouri). Public domain centerline coordinates projected to UTM 15N
+and rounded to metres. Banks, depths, current, docks and gates are fictional.
+https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/6

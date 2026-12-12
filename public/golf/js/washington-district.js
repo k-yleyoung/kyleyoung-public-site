@@ -1,0 +1,236 @@
+import { SURFACE } from './config.js';
+// Washington St. Site IDs plus a surveyed point on each front edge, in metres.
+// The 1298 Main Street mural and Cherry 1140 inform the square's masonry and
+// awnings. The square's tenants are scenery, not an inventory of real businesses.
+const shops = [
+  [192479683, 1568.4, 'FLORIST'],
+  [310358329, 1574.8, 'FRAME SHOP'],
+  [991893068, 1606.3, 'FURNITURE'],
+  [68913671, 1598.4, 'HOUSE OF COFFEE', 163],
+  [857651857, 1607.8, 'ART STUDIO', 163],
+  [353727776, 1656.1, 'HABERDASHERY'],
+  [571892918, 1662.3, 'ICE CREAM'],
+  [47505043, 1668.6, 'BOOKS & PAPER'],
+  [903212549, 1677.9, 'WASHINGTON HALL'],
+  [627900820, 1687.3, 'JEWELERS'],
+  [309186818, 1693.5, 'DELI'],
+  [191275640, 1699.2, 'THE PARLOUR'],
+  [1013166574, 1705.1, 'PRINT SHOP'],
+  [570967437, 1711.6, 'ANTIQUES'],
+  [352523547, 1720, 'CORNER GRILL'],
+  [202008161, 1761, 'BANK'],
+  [991000055, 1769.1, 'GENERAL STORE'],
+  [315952429, 1778.2, 'SODA FOUNTAIN'],
+  [634797243, 1784, 'OPTICAL'],
+  [896348714, 1790.9, 'BAKERY'],
+  [40772028, 1799.9, 'MUSIC & RECORDS'],
+  [459755846, 1808.2, 'BARBER'],
+  [751885508, 1814.3, 'STITCHES'],
+  [550779756, 1857.4, 'HARDWARE'],
+  [469810449, 1932.4, 'FLOOR COVERINGS', 163],
+  [841279051, 1951.3, 'OFFICE SUPPLY', 163],
+  [86373853, 1969.5, 'DRY CLEANERS', 163],
+  [472827175, 1984.8, 'MARKET', 163],
+];
+const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square' }]));
+// Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.
+for (const [id, x, z, kind, height] of [
+  [429843175, 113, 2114, 'wash'], // 1341, 1344
+  [932496395, 127, 2189, 'block'], // 1303, 1346
+  [519184126, 115, 2224, 'heaven', 4.5], // 1303, 1305, 1306
+  [135526207, 131, 2221, 'bp'], // 1303–1306, 1345
+  [206185926, 130, 2269, 'mfa'], // 1302, 1307
+  [133910660, 133, 2299, 'toro'], // 1300, 1301
+  [658491041, 91, 2327, 'images', 5.7], // 1298
+  [104748739, 236, 2300, 'fire', 7.6], // Locust 1351, 1352, 1356, 1357
+])
+  sites.set(id, { x, z, kind, height });
+
+export function washingtonSite(b) {
+  const s = sites.get(b.id);
+  if (!s || !b.poly?.length || b.venueKey || b.door) return;
+  const i = b.poly.findIndex(([x, z], i) => {
+    const [u, v] = b.poly[(i + 1) % b.poly.length];
+    return Math.abs((x + u) / 2 - s.x) < 2 && Math.abs((z + v) / 2 - s.z) < 3 && Math.abs(z - v) > 2 && Math.abs(x - u) < 1;
+  });
+  if (s.kind === 'square') return i < 0 ? undefined : { ...s, edge: i };
+  if (b.poly.some(([x, z]) => Math.abs(x - s.x) < 2 && Math.abs(z - s.z) < 14)) return s;
+}
+
+const paving = (x, z, u, v, colour = '#bdb6a9') => ({
+  material: 'concrete',
+  traction: 'path',
+  colour,
+  poly: [
+    [x, z],
+    [u, z],
+    [u, v],
+    [x, v],
+  ],
+});
+const lamps = (x, ...zs) => zs.map((z) => ({ type: 'light', style: 'globe', x, z, heading: 0 }));
+const segment = (from, to, paving, props, road = 550181764) => ({ road, from, to, paving, props });
+export const WASHINGTON_SURVEY = [
+  segment(
+    [148.7, 1643.9],
+    [147.7, 1548.5],
+    [paving(131, 1559, 139, 1618), paving(158, 1593, 163, 1613)],
+    lamps(137.8, 1569, 1605),
+  ),
+  segment([148.6, 1741.4], [148.7, 1643.9], [paving(131, 1653, 139.4, 1726)], lamps(138, 1657, 1680, 1701, 1722)),
+  segment([149, 1839.4], [148.6, 1741.4], [paving(131, 1757, 139.5, 1818)], lamps(138, 1763, 1787, 1811)),
+  segment([149.9, 2036.7], [149, 1839.4], [paving(130, 1849, 139.6, 1866), paving(159, 1923, 164, 1992)], lamps(138, 1857)),
+  segment(
+    [150.4, 2155.5],
+    [150.1, 2080],
+    [
+      paving(111, 2100, 140, 2149, '#a29d94'),
+      paving(140, 2104, 142, 2115, '#a29d94'),
+      paving(140, 2132, 142, 2142, '#a29d94'),
+    ],
+  ),
+  segment(
+    [150.7, 2244.1],
+    [150.4, 2155.5],
+    [paving(99, 2196, 141, 2238, '#b7b2a9'), paving(126, 2182, 140, 2196), paving(105, 2238, 141, 2241)],
+    Array.from({ length: 6 }, (_, i) => {
+      const x = 100.94 + i * 2.86;
+      return { type: 'parking-paint', x, z: 2229, a: [x, 2226.8], b: [x, 2231.45] };
+    }),
+    550181763,
+  ),
+  segment(
+    [157.2, 2338.8],
+    [150.7, 2244.1],
+    [
+      paving(108, 2250, 142, 2292, '#aba69d'),
+      paving(133, 2292, 142, 2304.25),
+      paving(84.38, 2327.5, 88.4, 2333),
+      paving(91.21, 2324.6, 96.7, 2330.5),
+      paving(108, 2292, 133, 2294.32),
+      paving(236, 2262, 241, 2320),
+    ],
+    [],
+    550181763,
+  ),
+];
+
+// Narrow LiDAR peaks matching roof heights above open sidewalk and forecourt.
+// Match all four source fields so a future survey can restore real vegetation.
+const roofPeaks = [
+  [92.5, 2325.5, 6.85323, 3],
+  [92.5, 2322.5, 6.59089, 2, 1],
+  [132.5, 1679.5, 15.5558, 2, 1],
+  [132.5, 1674.5, 15.247, 1.5, 1],
+  [133.5, 1784.5, 12.419, 1.5, 1],
+  [132.5, 1657.5, 11.2115, 1.5, 1],
+  [133.5, 1570.5, 9.8642, 1.5],
+  [132.5, 1693.5, 10.5216, 1.5, 1],
+  [133.5, 1565.5, 9.5748, 1.5, 1],
+  [133.5, 1806.5, 10.197, 1.5, 1],
+  [133.5, 1801.5, 9.8227, 1.5, 1],
+  [132.5, 1690.5, 10.5357, 2, 1],
+  [133.5, 1815.5, 9.548, 1.5],
+  [133.5, 1604.5, 10.1514, 1.5],
+  [133.5, 1774.5, 9.8418, 1.5, 1],
+  [131.5, 1859.5, 8.5458, 4.5],
+  [131.5, 1852.5, 8.401, 2.5, 1],
+  [161.5, 1964.5, 6.0586, 1.5],
+  [161.5, 1600.5, 8.759, 3],
+  [161.5, 1607.5, 8.7885, 3],
+  [161.5, 1612.5, 8.8553, 2.5],
+  [237.5, 2303.5, 8.1006, 3],
+  [127.5, 2189.5, 7.0646, 4],
+  [234.5, 2291.5, 7.6556, 2.5, 1],
+  [234.5, 2284.5, 7.5845, 2.5, 1],
+  [234.5, 2278.5, 7.5388, 2.5],
+  [234.5, 2271.5, 7.4813, 2.5],
+  [123.5, 2307.5, 6.4779, 3],
+  [233.5, 2293.5, 7.4928, 2.5],
+  [123.5, 2293.5, 5.9447, 1.5, 1],
+  [238.5, 2310.5, 8.3869, 3],
+  [131.5, 2219.5, 5.0414, 4.24],
+  [103.5, 2293.5, 5.7848, 3.5],
+  [131.5, 2259.5, 5.6121, 3],
+  [134.5, 2298.5, 6.5726, 3],
+  [131.5, 2274.5, 5.6541, 3],
+  [131.5, 2265.5, 5.6801, 3],
+  [116.5, 2213.5, 4.6752, 3],
+  [116.5, 2220.5, 4.6788, 3],
+  [116.5, 2293.5, 5.9872, 1.5, 1],
+  [106.5, 2206.5, 3.9916, 3],
+  [107.5, 2208.5, 3.9553, 3],
+  [111.5, 2293.5, 6.037, 2, 1],
+  [114.5, 2105.5, 4.5828, 3],
+];
+// The same island frames place the mesh and its solid collision footprint.
+export function pumpSheds(bp) {
+  const sheds = bp
+    ? [
+        [127.1, 2221, 7.53, 12.95],
+        [135, 2210, 7.53, 12.95],
+      ]
+    : [[122.76, 2268.9, 14.15, 25.7]];
+  return sheds.map(([x, z, w, d]) => ({
+    x,
+    z,
+    w,
+    d,
+    islands: (bp ? [0.26, 0.74] : [0.17, 0.5, 0.83]).flatMap((t) =>
+      (bp ? [0.5] : [0.24, 0.76]).map((r) => [d * t, -w * r]),
+    ),
+  }));
+}
+function pumpIslands(b, bp) {
+  return pumpSheds(bp).flatMap((s) =>
+    s.islands.map(([u, v]) => {
+      const x = s.x + s.w / 2 + v,
+        z = s.z + s.d / 2 - u;
+      return {
+        id: b.id,
+        poly: [
+          [x - 0.61, z - 1.42],
+          [x + 0.61, z - 1.42],
+          [x + 0.61, z + 1.42],
+          [x - 0.61, z + 1.42],
+        ],
+      };
+    }),
+  );
+}
+export function withWashingtonSites(course) {
+  if (!course.buildings?.some((b) => washingtonSite(b))) return course;
+  const buildings = course.buildings.map((b) => {
+    const s = washingtonSite(b);
+    if (!s) return b;
+    const cover = s.kind === 'bp' || s.kind === 'mfa';
+    return {
+      ...b,
+      kind: cover ? 'carport' : 'commercial',
+      height: s.height ?? b.height,
+      ridge: s.kind === 'block' ? 7.2 : (s.height ?? b.height),
+      ...(cover ? { pumpCanopy: true, coverSolids: pumpIslands(b, s.kind === 'bp') } : {}),
+    };
+  });
+  return { ...course, buildings, photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks] };
+}
+
+// LiDAR tagged the forecourt roofs as solid buildings. Re-open only building
+// cells under these two isolated canopies; leave the source raster intact.
+export function withWashingtonGround(grid, course, raw) {
+  if (!raw || !grid) return raw;
+  let out = raw;
+  for (const b of course.buildings ?? []) {
+    if (!b.pumpCanopy) continue;
+    const xs = b.poly.map((p) => Math.floor((p[0] - grid.x0) / grid.cell));
+    const zs = b.poly.map((p) => Math.floor((p[1] - grid.z0) / grid.cell));
+    for (let j = Math.max(0, Math.min(...zs)); j <= Math.min(grid.h - 1, Math.max(...zs)); j++)
+      for (let i = Math.max(0, Math.min(...xs)); i <= Math.min(grid.w - 1, Math.max(...xs)); i++) {
+        const index = j * grid.w + i;
+        if (raw[index] !== SURFACE.BUILDING) continue;
+        if (out === raw) out = raw.slice();
+        out[index] = SURFACE.PATH;
+      }
+  }
+  return out;
+}

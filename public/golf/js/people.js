@@ -1,5 +1,6 @@
 // Original townspeople drawn as instanced body parts.
 import * as THREE from 'three';
+import { HAIRCUTS, hairColour, haircut } from './appearance.js';
 import { startFall, fallPose, punchPose, staggerPose } from './impact-motion.js';
 import { ARMORY_STYLES, heldArmoryModel } from './armory-models.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
@@ -11,7 +12,7 @@ export const LOOKS = {
   skin: [0xf1c9a5, 0xe0ac87, 0xc68b62, 0xa06a45, 0x7a4b2e, 0x553321],
   top: [0x2f5d9e, 0xb8382f, 0xe8e4da, 0x3c7a46, 0x2a2d33, 0xd9a53a, 0x7a4f8f, 0x8c939c, 0x1f7a7a, 0xd66f8f],
   bottom: [0x2c3e5c, 0x23262b, 0x6b5a45, 0xb7a684, 0x51565e, 0x3d4a33],
-  hair: [0x1d1612, 0x3b2617, 0x6e4a2a, 0xc9a56b, 0x9a9a96],
+  hair: HAIRCUTS.flatMap(() => [0x1d1612, 0x3b2617, 0x6e4a2a, 0xc9a56b, 0x9a9a96]),
 };
 
 // Skeleton (metres, standing, feet on y = 0, facing -Z).
@@ -34,7 +35,7 @@ function ellipsoid(m, x, y, z, rx, ry, rz, shade, segments = 8, rings = 5) {
 // Cross sections are measured from the joint, in metres. Smooth
 // normals along the contour and across the rings follow the actual taper,
 // including sloped shoulders, cheekbones and fabric folds.
-function contour(m, rings, segments, shade, shape) {
+function contour(m, rings, segments, shade, shape, capBottom = true) {
   const points = rings.map(([y, rx, rz, z = 0, x = 0], i) =>
     Array.from({ length: segments }, (_, j) => {
       const a = TAU * j / segments;
@@ -43,6 +44,7 @@ function contour(m, rings, segments, shade, shape) {
     }));
   // End caps remain visible when a joint flexes or the camera looks down.
   for (const i of [0, rings.length - 1]) {
+    if (!i && !capBottom) continue;
     const dir = [0, i ? 1 : -1, 0];
     const end = points[i];
     const color = typeof shade === 'function' ? shade(i || 1) : shade;
@@ -68,6 +70,17 @@ const FRONT = [0, 0, -1], BACK = [0, 0, 1];
 const FOLD = [.57, .57, .59];
 const HIGHLIGHT = [1.13, 1.13, 1.12];
 
+// Bake soft contact shadows and fabric colour variation into existing
+// vertices. This also works on the standard Three materials in the studio.
+function dye(m, shade) {
+  for (let i = 0; i < m.p.length; i += 3) {
+    const [r, g = r, b = g] = shade(m.p[i], m.p[i + 1], m.p[i + 2]);
+    m.c[i] *= r;
+    m.c[i + 1] *= g;
+    m.c[i + 2] *= b;
+  }
+}
+
 function headGeometry() {
   const m = new Mesher();
   contour(m, [[-.024, .065, .056, .013], [.058, .049, .05, .012], [.126, .054, .056, .012]], 10, [.77, .72, .68]);
@@ -78,8 +91,16 @@ function headGeometry() {
     [.264, .076, .086, .005], [.289, .05, .06, .006], [.30, .009, .015]], 16, W,
     ([x, y, z], a, i) => {
       const f = Math.max(0, Math.cos(a));
-      return [x, y + (i < 3 ? (3 - i) * (i === 0 ? .0035 : .009) * (1 - f) : 0), z - f * (1 - f) * .046];
+      const cheek = i === 3 ? .005 * Math.sin(2 * a) * f : 0;
+      return [x + cheek, y + (i < 3 ? (3 - i) * (i === 0 ? .0035 : .009) * (1 - f) : 0), z - f * (1 - f) * .046];
     });
+  dye(m, (x, y, z) => {
+    const shade = y < .073 ? .74 : y < .09 ? .82 : y > .23 ? .92 : 1;
+    if (z < -.046 && y > .155 && y < .206 && Math.abs(x) > .017) {
+      return y > .179 && y < .197 ? [.79, .7, .66] : [1.06, .93, .87];
+    }
+    return [shade];
+  });
   contour(m, [[.144, .01, .005, -.096], [.151, .015, .012, -.101], [.157, .011, .015, -.107],
     [.171, .009, .011, -.100], [.205, .008, .006, -.095]], 8, i => i === 1 ? [.77, .66, .6] : W);
   for (const side of [-1, 1]) {
@@ -88,14 +109,73 @@ function headGeometry() {
     // Eye surfaces sweep back at each temple. The upper lash line and
     // brow follow the same curve.
     const pt = (u, y, depth = 0) => [side * u, y, -.101 + .31 * (u - .02) + depth];
-    m.quad(pt(.017, .185), pt(.029, .190), pt(.049, .187), pt(.033, .18), [1.64, 1.78, 1.92], FRONT);
-    ellipsoid(m, side * .032, .1855, -.098, .0055, .0054, .002, [.055, .05, .043], 8, 4);
-    m.quad(pt(.017, .185, -.001), pt(.029, .192, -.002), pt(.05, .187, -.001), pt(.03, .189, -.001), [.22, .18, .15], FRONT);
+    const outer = pt(.049, .187);
+    const inner = pt(.016, .184);
+    const upper = pt(.031, .190, -.002);
+    const lower = pt(.031, .179, -.002);
+    const high = [inner, pt(.024, .189, -.001), upper, pt(.041, .189, -.001), outer];
+    const low = [inner, pt(.025, .18, -.001), lower, pt(.041, .181, -.001), outer];
+    const shift = (p, d) => [p[0], p[1] + d, p[2] - .0003];
+    for (let j = 1; j < high.length; j++) {
+      const a = high[j - 1], b = high[j], c = low[j], d = low[j - 1];
+      m.quad(a, b, c, d, [2.35, 3.94, 6.44], FRONT);
+      m.quad(a, b, shift(b, .0019), shift(a, .0019), [.18, .12, .1], FRONT);
+      m.quad(c, d, shift(d, -.0014), shift(c, -.0014), [.72, .49, .43], FRONT);
+    }
+    // A curved iris, dark pupil and a pin of reflected daylight. Both
+    // glints face the same direction even when the head is turned.
+    const iris = (i, r, dz) => pt(.032 + r * Math.cos(i * TAU / 8), .185 + r * Math.sin(i * TAU / 8), dz);
+    for (let i = 0; i < 8; i++) {
+      m.tri(pt(.032, .185, -.005), iris(i, .0056, -.0027), iris(i + 1, .0056, -.0027),
+        i < 4 ? [.07, .063, .055] : [.2, .26, .23], FRONT);
+      m.tri(pt(.032, .185, -.0056), iris(i, .0032, -.0051), iris(i + 1, .0032, -.0051),
+        [.018, .017, .02], FRONT);
+    }
+    const glint = .032 + side * .0017;
+    m.tri(pt(glint - .0015, .186, -.006), pt(glint + .0015, .186, -.006),
+      pt(glint, .1886, -.006), [4.6, 7.5, 10], FRONT);
+    m.tri([side * .004, .149, -.113], [side * .0116, .151, -.109],
+      [side * .009, .148, -.109], [.21, .135, .092], FRONT);
     m.quad(pt(.014, .202, -.006), pt(.015, .208, -.006), pt(.038, .210, -.005), pt(.037, .205, -.006), [.22, .18, .15], FRONT);
     m.tri(pt(.038, .210, -.005), pt(.055, .204, -.004), pt(.037, .205, -.006), [.29, .21, .17], FRONT);
     m.quad([0, .123, -.103], [side * .009, .125, -.103], [side * .025, .121, -.098], [0, .119, -.104], [.66, .37, .34], FRONT);
+    m.tri([0, .119, -.105], [side * .024, .121, -.099], [0, .1178, -.105], [.32, .17, .12], FRONT);
     m.tri([0, .119, -.104], [side * .025, .121, -.098], [0, .114, -.103], [.87, .52, .49], FRONT);
   }
+  return m.build();
+}
+
+function cutGeometry(cut) {
+  const m = new Mesher();
+  const long = cut === 3, curls = cut === 2;
+  const rows = curls ? 6 : 8;
+  const segments = curls ? 32 : 24;
+  // Build each cut over the scalp, raising the fringe above the brows.
+  // The bob falls behind the jaw, outside both ears and above the collar.
+  // Return the hairline into the scalp rather than closing a flat disk
+  // across the face. The folded edge is also visible in profile.
+  const rings = Array.from({ length: rows + 1 }, (_, i) => [Math.max(0, i - 1) / (rows - 1), 1, 1]);
+  contour(m, rings, segments, i => i === 1 ? FOLD : W, ([, t], a, i) => {
+    const f = Math.cos(a), side = Math.sin(a);
+    const part = Math.abs(Math.sin(a - .38));
+    const fringe = long ? .061 + .187 * THREE.MathUtils.smoothstep(f, .245, .63) + .005 * Math.sin(7 * a)
+      : .126 + .055 * (1 + f) + .008 * Math.cos(4 * a);
+    const crown = long ? .327 : curls ? .339 : .316;
+    const y = fringe + (crown - fringe) * Math.sin(t * Math.PI * .5);
+    const radius = Math.sqrt(Math.max(.004, 1 - (Math.max(0, y - .204) / (crown - .204)) ** 2));
+    const curl = curls ? .009 * Math.sin(11 * a + 2.6 * Math.max(0, i - 1)) * (1 - t) : 0;
+    const wave = long ? .005 * Math.cos(7 * a + t * 3.7) + .012 * (1 - t) : 0;
+    const width = curls ? .111 : long ? .102 : .097;
+    const r = radius * (width + curl + wave) * (i === 0 ? .63 : 1);
+    const lift = i === 0 ? Math.max(.009, (.208 - y) * .69) : 0;
+    return [r * side, y + curl + lift - (long && f > 0 ? .009 * (1 - t) * Math.exp(-70 * part * part) : 0),
+      .004 - (r + radius * .017) * f + (long && y < .15 ? .018 * (1 - t) : 0)];
+  }, false);
+  dye(m, (x, y, z) => {
+    const a = Math.atan2(x, .004 - z);
+    const sheen = .94 + (curls ? .28 : .17) * Math.sin(a * (curls ? 11 : 9) + y * (curls ? 92 : 7));
+    return [sheen * (y < .174 ? .69 : y < .236 ? .84 : 1.05)];
+  });
   return m.build();
 }
 
@@ -116,10 +196,11 @@ function hairGeometry() {
     m.loft([[.164, .005, .008, -.022, side * .083], [.213, .013, .025, -.014, side * .081]], 6, FOLD, null, false);
   }
   for (let i = 0; i < 3; i++) {
-    const lock = new THREE.SphereGeometry(1, 8, 4).scale(.061 - i * .006, .019, .028)
-      .rotateZ(.19 + i * .08).translate(-.025, .268 + .012 * i, -.072 + .008 * i);
+    const lock = new THREE.SphereGeometry(1, 8, 4).scale(.061 - i * .006, .019, .029)
+      .rotateZ(.19 + i * .08).translate(-.023, .262 + .012 * i, -.081 + .01 * i);
     m.geometry(lock, i === 1 ? HIGHLIGHT : W);
   }
+  dye(m, (x, y, z) => [.88 + .13 * Math.sin(Math.atan2(x, z) * 9 + 19 * y) + (y > .24 ? .15 : 0)]);
   return m.build();
 }
 
@@ -132,8 +213,24 @@ function torsoGeometry() {
     ([x, y, z], a, i) => {
       // Square off the low hem to clear each trouser leg at the hip.
       const hem = Math.max(0, 1 - i * .24);
-      return [x, y + (i < 5 ? .006 * Math.sin(a * 3 + .6 * i) : 0), z * (1 + .65 * hem * Math.sin(a) ** 2)];
+      const tuck = i > 1 && i < 7 ? Math.sin(4 * a + i * 1.7) * .006 : 0;
+      return [x + tuck * Math.sin(a), y + (i < 6 ? .011 * Math.sin(a * 3 + .6 * i) : 0),
+        z * (1 + .65 * hem * Math.sin(a) ** 2) - tuck * Math.cos(a)];
     });
+  dye(m, (x, y, z) => {
+    const underArm = Math.abs(x) > .153 && y > .22 && y < .52;
+    const folds = y < .29 ? .11 * Math.sin(y * 53 + x * 24) + .06 * Math.cos(x * 43 - z * 21) : 0;
+    return [(underArm ? .69 : .99) + folds];
+  });
+  // Back yoke seam and narrow topstitch follow the slope of the shoulders.
+  for (const side of [-1, 1]) {
+    for (const [off, shade] of [[0, STITCH], [.005, HIGHLIGHT]]) {
+      m.quad([0, .478 + off, .119], [side * .079, .468 + off, .113],
+        [side * .079, .463 + off, .115], [0, .473 + off, .121], shade, BACK);
+      m.quad([side * .079, .468 + off, .113], [side * .158, .454 + off, .084],
+        [side * .158, .449 + off, .085], [side * .079, .463 + off, .115], shade, BACK);
+    }
+  }
   // Sewn polo collar, placket and left breast pocket.
   m.loft([[.56, .115, .086, .006], [.6, .087, .073, .005], [.616, .078, .068, .006]], 12, STITCH, null, false);
   for (const side of [-1, 1]) {
@@ -148,6 +245,8 @@ function torsoGeometry() {
   for (const [x0, x1] of [[.043, .08], [.08, .134]]) {
     const pocket = (x, y) => [x, y, -.145 * Math.sqrt(1 - (x / .211) ** 2) + (.42 - y) * .117];
     m.quad(pocket(x0, .428), pocket(x1, .428), pocket(x1, .337), pocket(x0, .337), STITCH, FRONT);
+    const edge = (x, y) => { const v = pocket(x, y); v[2] -= .0017; return v; };
+    m.quad(edge(x0, .418), edge(x1, .418), edge(x1, .414), edge(x0, .414), HIGHLIGHT, FRONT);
     m.tri(pocket(x1, .337), pocket(x0, .337), pocket(.08, .313), STITCH, FRONT);
     m.quad(pocket(x0, .432), pocket(x1, .432), pocket(x1, .428), pocket(x0, .428), FOLD, FRONT);
   }
@@ -159,6 +258,7 @@ function upperArmGeometry() {
   contour(m, [[-UPPER_ARM + .023, .055, .057], [-.252, .057, .058], [-.216, .055, .055],
     [-.18, .062, .064], [-.086, .066, .071], [-.012, .068, .076], [.022, .059, .061], [.038, .036, .04], [.045, .002, .002]],
     10, i => i === 1 ? STITCH : W);
+  m.loft([[-.254, .0585, .0595], [-.249, .0585, .0595]], 10, HIGHLIGHT, null, false);
   return m.build();
 }
 
@@ -183,6 +283,10 @@ function thighGeometry() {
     m.tri([edge, -.14, .094], [0, -.14, .113], [0, -.163, .109], STITCH, BACK);
     m.quad([0, -.063, .115], [edge, -.063, .099], [edge, -.077, .101], [0, -.077, .117], FOLD, BACK);
   }
+  dye(m, (x, y, z) => {
+    const worn = z < -.058 ? .15 * Math.sin(y * 32 + x * 19) : 0;
+    return [(.88 + worn) * (Math.abs(x) > .08 ? .82 : 1)];
+  });
   return m.build();
 }
 
@@ -373,6 +477,14 @@ export class People {
       shoe: make('shoe', shoeGeometry(), 2),
     };
     for (const id of ARMORY_MODELS) this.parts[id] = make(`held-${id}`, heldArmoryModel(id), 1);
+    // Each cut is shared by every person wearing it. Empty cuts are
+    // skipped by both renderers and never require frame buffer uploads.
+    this.haircuts = [this.parts.hair];
+    for (let i = 1; i < HAIRCUTS.length; i++) {
+      const name = 'hair-' + HAIRCUTS[i].toLowerCase();
+      this.parts[name] = make(name, cutGeometry(i), 1);
+      this.haircuts.push(this.parts[name]);
+    }
     this.list = Object.values(this.parts);
     this.count = 0;
     this.n = { head: 0, hair: 0, pistol: 0, shotgun: 0, rifle: 0 };
@@ -402,6 +514,7 @@ export class People {
   begin(time = 0) {
     this.count = 0;
     this.n.head = 0; this.n.hair = 0;
+    for (const hair of this.haircuts) hair.count = 0;
     for (const id of ARMORY_MODELS) this.n[id] = 0;
     this.clock = time;
     if (time >= this.pruneAt) {
@@ -437,8 +550,9 @@ export class People {
     const y = Number.isFinite(s.y) ? s.y : 0;
     const z = Number.isFinite(s.z) ? s.z : 0;
     let heading = Number.isFinite(s.heading) ? s.heading : 0;
+    const hair = Math.abs(look?.[3] | 0) % LOOKS.hair.length;
     // Vary heights by up to 3.6%. Apply the same scale to world-space stride distance.
-    const hv = look ? ((((look[0] | 0) * 7 + (look[1] | 0) * 3 + (look[2] | 0) * 5 + (look[3] | 0) + 3) % 7) + 7) % 7 - 3 : 0;
+    const hv = look ? ((((look[0] | 0) * 7 + (look[1] | 0) * 3 + (look[2] | 0) * 5 + hairColour(hair) + 3) % 7) + 7) % 7 - 3 : 0;
     const k = 1 + hv * 0.012;
     const p = this._pose;
     pose(p, anim, t, look);
@@ -565,10 +679,13 @@ export class People {
       this.#joint(this._upper, torso, 0, NECK_Y, 0, p.headRx, p.headRy, 0);
       P.head.setMatrixAt(this.n.head++, this._upper);
       // Compress the swept crown toward the brow for shorter cuts.
-      const cut = Math.abs(look?.[3] | 0) % 3;
+      const batch = this.haircuts[haircut(hair)];
+      const cut = batch === P.hair ? hair % 3 : 0;
       this._tmp.makeScale(1, 1 - cut * .065, 1);
       this._tmp.setPosition(0, .218 * cut * .065, 0);
-      P.hair.setMatrixAt(this.n.hair++, this._tmp2.multiplyMatrices(this._upper, this._tmp));
+      batch.setMatrixAt(batch.count, this._tmp2.multiplyMatrices(this._upper, this._tmp));
+      batch.setColorAt(batch.count++, this.palette.hair[hair]);
+      this.n.hair++;
     }
     if (armed) {
       const w = ARMORY_STYLES[s.weapon];
@@ -584,7 +701,6 @@ export class People {
     const bottom = pick(pal.bottom, look?.[2]);
     if (!s.noHead) {
       P.head.setColorAt(this.n.head - 1, skin);
-      P.hair.setColorAt(this.n.hair - 1, pick(pal.hair, look?.[3]));
     }
     P.torso.setColorAt(i, top);
     for (let side = 0; side < 2; side++) {
@@ -603,7 +719,6 @@ export class People {
     P.torso.count = n;
     P.upperArm.count = P.forearm.count = P.thigh.count = P.shin.count = P.shoe.count = n * 2;
     P.head.count = this.n.head;
-    P.hair.count = this.n.hair;
     for (const id of ARMORY_MODELS) P[id].count = this.n[id];
     for (const mesh of this.list) {
       if (!mesh.count) continue;

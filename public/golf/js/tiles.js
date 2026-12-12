@@ -1,6 +1,7 @@
 // Streamed ground: 256 m tiles (course.tiles), each in 2 x 2 chunks whose grid step follows the
 // distance to the camera. A tile shows the 2 m world photo until its own 0.3 m photo has loaded.
 import * as THREE from 'three';
+import { neighborhoodGround } from './lawn-profiles.js';
 import { chilliBayCutout } from './aquatic-park.js';
 import { createTerrainApron, groundUniforms, groundMaterial, normalTexture, SCENIC_EDGE_WIDTH } from './terrain.js';
 import { photoTiles, tileGrid } from './tile-layout.js';
@@ -15,7 +16,7 @@ export function rectDistance(x, z, x0, z0, x1, z1) {
 }
 
 /** A grid of ground over a rectangle with skirts hiding cracks against coarser neighbours. */
-export function gridGeometry(world, x0, z0, x1, z1, step) {
+export function gridGeometry(world, x0, z0, x1, z1, step, yard) {
   const axis = (a, b) => {
     const out = [];
     for (let v = a; v < b - step * 0.25; v += step) out.push(v);
@@ -28,11 +29,13 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
   const nz = zs.length;
   const count = nx * nz + 2 * (nx + nz);
   const pos = new Float32Array(count * 3);
+  const profiles = new Uint8Array(count*2);
   let k = 0;
   let minY = Infinity;
   let maxY = -Infinity;
   for (const z of zs) for (const x of xs) {
     const y = (world.terrainHeightAt ?? world.heightAt).call(world, x, z);
+    if (yard && step <= 4) yard(x,z,profiles,k/3*2);
     pos[k++] = x; pos[k++] = y; pos[k++] = z;
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
@@ -53,6 +56,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
   skirt(Array.from({ length: nz }, (_, j) => j * nx));
   skirt(Array.from({ length: nz }, (_, j) => j * nx + nx - 1));
   const geo = new THREE.BufferGeometry();
+  geo.setAttribute('yardProfile', new THREE.BufferAttribute(profiles, 2, true));
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (minY + maxY) / 2, (z0 + z1) / 2), Math.hypot((x1 - x0) / 2, (z1 - z0) / 2, (maxY - minY) / 2 + 3));
@@ -68,6 +72,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step) {
 export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6 } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
+  const yards = neighborhoodGround(world);
   const { bounds, inner } = course;
   const td = quality.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
@@ -145,7 +150,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
 
   function chunkMesh(t, c, level) {
     if (!c.meshes[level]) {
-      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level]), t.material);
+      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards), t.material);
       m.visible = false;
       m.name = `ground ${t.col},${t.row}`;
       c.meshes[level] = m;

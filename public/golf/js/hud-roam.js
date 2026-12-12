@@ -478,7 +478,7 @@ export class RoamHud {
         h('label', {}, h('span', { text:'Local sky' }),
           h('select', { class:'field', 'aria-label':'Local sky', onchange:e=>this.emit('sky',e.target.value) },
             ...Object.entries(SKY_OPTIONS).map(([value,text])=>h('option',{value,text,selected:value===sky}))),
-          h('small',{text:'Visual only for this visit. Select Tornado outdoors to place a funnel ahead.'}))),
+          h('small',{text:'Snowfall reduces your tire grip. Other drivers keep their own forecast. Select Tornado outdoors to see the funnel.'}))),
       controlGuide(device),
       h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
         h('a', { href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' }),

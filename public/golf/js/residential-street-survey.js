@@ -1,9 +1,11 @@
+import { WASHINGTON_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
 const streets = [
   ...WALNUT_SURVEY,
+  ...WASHINGTON_SURVEY,
   {
     // The June 2026 Fairview views show asphalt inside light, rolled concrete gutters.
     road: 18570088, from: [-143.6, -466.3], to: [-143.6, -610],
@@ -208,7 +210,7 @@ const streets = [
     road: 550181763, from: [157.2, 2338.8], to: [150.7, 2244.1], // Washington at 1st
     poles: [[136.4, 2332], [133.6, 2279.6], [132.9, 2253.7]],
     paving: [
-      { material: 'concrete', traction: 'path', poly: [[96.6, 2308.3], [131.9, 2307.4], [142.3, 2304.1],
+      { material: 'concrete', traction: 'path', poly: [[96.6, 2308.3], [122.44, 2308.3], [122.44, 2304.25], [142, 2304.25],
         [145.7, 2331.7], [139.6, 2335.5], [131.3, 2331.7], [97.2, 2330.7]] },
       { material: 'concrete', traction: 'path', poly: [[170, 2329.2], [166, 2284.1], [184.5, 2284.2],
         [184.5, 2328.3], [200.4, 2327.7], [204.8, 2321], [238.3, 2320.3], [250, 2337.8], [191.9, 2338.5], [176.1, 2336.7]] },

@@ -1,3 +1,5 @@
+import { frontageGardens, ringBeds } from './neighborhood-gardens.js';
+import { neighborhoodPhotoFit } from './neighborhood-photo-fits.js';
 import { walnutPhotoFit, walnutYards } from './walnut-photo-fits.js';
 import { northwestPhotoFit, northwestYards } from './northwest-photo-fits.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
@@ -197,6 +199,11 @@ export function withResidentialPhotoFits(course) {
       if (building.id === 478) clearFairchild = true;
       return fairchild;
     }
+    const neighborhood = ringBeds(neighborhoodPhotoFit(building));
+    if (neighborhood !== building) {
+      changed = true;
+      return neighborhood;
+    }
     const walnut = walnutPhotoFit(building);
     if (walnut !== building) {
       if (building.id === 873) fitWalnut = true;
@@ -227,6 +234,7 @@ export function withResidentialPhotoFits(course) {
     };
   });
   if (!changed) return course;
+  course = frontageGardens(course, buildings);
   if (fitWalnut) course = walnutYards(course);
   if (fitNorthwest) course = northwestYards(course);
   if (!clearFairchild) return { ...course, buildings };

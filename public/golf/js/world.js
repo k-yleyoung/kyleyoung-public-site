@@ -1,3 +1,4 @@
+import { southWorkshops } from './south-workshops.js';
 import { DOWNTOWN, mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
@@ -27,6 +28,7 @@ import { withBlackwaterSite } from './blackwater-site.js';
 import { withCherryFirstChristian } from './cherry-first-christian.js';
 import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill-laundry-site.js';
 import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
+import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -80,7 +82,7 @@ export class World {
     course = withGrandDrivePhotoFits(course, surface);
     course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));
-    this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
+    this.course = withWashingtonSites(withLocalVenues(normalizeCivicPlaces(course), pointInPolygon));
     for (const building of this.course.buildings ?? []) {
       if (building.fit?.partsFromRoof === true) {
         const { partsFromRoof, ...fit } = building.fit;
@@ -92,11 +94,12 @@ export class World {
       const pavilion = pavilionGround(grid, this.course, land, pointInPolygon);
       const vine = withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
       const laundry = withSpringhillLaundryGround(grid, this.course, vine, pointInPolygon);
-      return withBarnabasGround(grid, this.course, laundry, pointInPolygon);
+      const downtown = withWashingtonGround(grid, this.course, laundry);
+      return withBarnabasGround(grid, this.course, downtown, pointInPolygon);
     };
     this.surface = surveyedGround(course.surface, surface);
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
-    const vegetation = applyResidentialPhotoTrees(course, civicTreeRecords(course, trees));
+    const vegetation = applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees));
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
@@ -536,5 +539,6 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
   if (data.course.eastParked?.length) {
     data.course.parked = [...(data.course.parked ?? []), ...data.course.eastParked];
   }
+  if (data.course.outerSouthAtlas) southWorkshops(data.course, data.surface, pointInPolygon);
   return new World(data.course, data.heights, data.surface, data.trees, inner ? new Uint8Array(inner) : null);
 }

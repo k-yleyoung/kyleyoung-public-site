@@ -136,17 +136,21 @@ export function parkedVehicleKind(kind) {
   return DRIVABLE.has(kind) ? kind : null;
 }
 
-// Shares are relative to dry pavement and drag is in m/s². Store the full wet losses in
+// Shares are relative to dry pavement and drag is in m/s². Store the full surface losses in
 // the same units, so each tire on a mixed surface contributes its own change in grip.
-const tractionProfile = (speed, grip, acceleration, drag, braking, wetLoss) => ({
+const PACKED_SNOW = { lateral: .52, drive: .41, brake: .48 };
+const LOOSE_SNOW = { lateral: .49, drive: .45, brake: .46 };
+const tractionProfile = (speed, grip, acceleration, drag, braking, wetLoss, snowLoss = LOOSE_SNOW) => ({
   speed, grip, acceleration, drag, braking,
   wetGripLoss: grip * wetLoss.lateral, wetDriveLoss: acceleration * wetLoss.drive, wetBrakeLoss: braking * wetLoss.brake,
+  snowGripLoss: grip * snowLoss.lateral, snowDriveLoss: acceleration * snowLoss.drive, snowBrakeLoss: braking * snowLoss.brake,
 });
-const PAVEMENT = tractionProfile(1, 1, 1, 0, 1, { lateral: 0.25, drive: 0.12, brake: 0.27 });
+const PAVEMENT = tractionProfile(1, 1, 1, 0, 1, { lateral: 0.25, drive: 0.12, brake: 0.27 }, PACKED_SNOW);
 const TUNED_PAVEMENT = {
   ...PAVEMENT,
   grip: PAVEMENT.grip * PERFORMANCE_PARTS.tires.factor,
   wetGripLoss: PAVEMENT.wetGripLoss * PERFORMANCE_PARTS.tires.factor,
+  snowGripLoss: PAVEMENT.snowGripLoss * PERFORMANCE_PARTS.tires.factor,
 };
 const GRASS = tractionProfile(0.45, 0.65, 0.7, 1, 0.67, { lateral: 0.42, drive: 0.32, brake: 0.40 });
 const TRAIL_GRASS = tractionProfile(GRASS.speed, 0.76, 0.77, GRASS.drag, 0.71, { lateral: 0.37, drive: 0.29, brake: 0.40 });
@@ -155,7 +159,8 @@ const setSurf = (codes, row) => { for (const c of codes) SURF[c] = row; };
 setSurf([SURFACE.ROAD, SURFACE.PATH], PAVEMENT);
 setSurf([SURFACE.FAIRWAY, SURFACE.FRINGE, SURFACE.TEE, SURFACE.GREEN],
   tractionProfile(0.6, 0.75, 0.8, 0.5, 0.8, { lateral: 0.33, drive: 0.24, brake: 0.34 }));
-setSurf([SURFACE.SAND], tractionProfile(0.25, 0.5, 0.5, 2.5, 0.53, { lateral: 0.085, drive: 0.085, brake: 0.08 }));
+setSurf([SURFACE.SAND], tractionProfile(0.25, 0.5, 0.5, 2.5, 0.53, { lateral: 0.085, drive: 0.085, brake: 0.08 },
+  { lateral: .19, drive: .16, brake: .18 }));
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const smoothstep = (a, b, x) => {
@@ -495,7 +500,7 @@ function tireSurface(world, x, z, tuned, trail) {
 }
 
 /** Blend the tire contact patches so a shoulder affects handling as each wheel reaches it. */
-function tireTraction(world, v, spec, fx, fz, wetness) {
+function tireTraction(world, v, spec, fx, fz, wetness, snow) {
   const axleX = fx * spec.wheelbase / 2;
   const axleZ = fz * spec.wheelbase / 2;
   const track = halfTrack(spec);
@@ -513,10 +518,15 @@ function tireTraction(world, v, spec, fx, fz, wetness) {
     drag: (frontLeft.drag + frontRight.drag + rearLeft.drag + rearRight.drag) * 0.25,
     braking: (frontLeft.braking + frontRight.braking + rearLeft.braking + rearRight.braking) * 0.25,
   };
-  if (wetness > 0) {
+  if (wetness > 0 || snow > 0) {
     blend.wetGripLoss = (frontLeft.wetGripLoss + frontRight.wetGripLoss + rearLeft.wetGripLoss + rearRight.wetGripLoss) * 0.25;
     blend.wetDriveLoss = (frontLeft.wetDriveLoss + frontRight.wetDriveLoss + rearLeft.wetDriveLoss + rearRight.wetDriveLoss) * 0.25;
     blend.wetBrakeLoss = (frontLeft.wetBrakeLoss + frontRight.wetBrakeLoss + rearLeft.wetBrakeLoss + rearRight.wetBrakeLoss) * 0.25;
+  }
+  if (snow > 0) {
+    blend.snowGripLoss = (frontLeft.snowGripLoss + frontRight.snowGripLoss + rearLeft.snowGripLoss + rearRight.snowGripLoss) * 0.25;
+    blend.snowDriveLoss = (frontLeft.snowDriveLoss + frontRight.snowDriveLoss + rearLeft.snowDriveLoss + rearRight.snowDriveLoss) * 0.25;
+    blend.snowBrakeLoss = (frontLeft.snowBrakeLoss + frontRight.snowBrakeLoss + rearLeft.snowBrakeLoss + rearRight.snowBrakeLoss) * 0.25;
   }
   return blend;
 }
@@ -527,7 +537,7 @@ export function isDeepVehicleWater(water) {
 }
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
-function longitudinal(v, s, input, cartSurface, traction, wetness, water, grade, h) {
+function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h) {
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
   const deep = isDeepVehicleWater(water);
@@ -536,8 +546,12 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, water, grade,
     return Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
   const shallow = water ? 0.15 : 1;
-  const driveGrip = wetness > 0 ? 1 - wetness * traction.wetDriveLoss / traction.acceleration : 1;
-  const brakeGrip = wetness > 0 ? 1 - wetness * traction.wetBrakeLoss / traction.braking : 1;
+  let driveGrip = wetness > 0 ? 1 - wetness * traction.wetDriveLoss / traction.acceleration : 1;
+  let brakeGrip = wetness > 0 ? 1 - wetness * traction.wetBrakeLoss / traction.braking : 1;
+  if (snow > 0) {
+    driveGrip -= snow * traction.snowDriveLoss / traction.acceleration;
+    brakeGrip -= snow * traction.snowBrakeLoss / traction.braking;
+  }
   if (s.cart) {
     return cartSpeedStep(sp, { throttle, brake: input.brake || input.handbrake }, cartSurface, grade, h, shallow, driveGrip, brakeGrip);
   }
@@ -670,16 +684,27 @@ function substep(v, s, input, world, h, ctx, hits) {
   const fx = Math.sin(v.heading);
   const fz = -Math.cos(v.heading);
   const cartSurface = s.cart ? drivingSurface(world, v.x, v.z) : null;
-  const wetness = s.cart ? ctx.wetness * CART_WET_RESPONSE : ctx.wetness;
-  const traction = s.cart ? SURF[cartSurface] ?? GRASS : tireTraction(world, v, s, fx, fz, wetness);
-  const gripRetention = wetness > 0 ? 1 - wetness * traction.wetGripLoss / traction.grip : 1;
+  // Snow replaces the underlying wet or dry surface. Never stack two full
+  // losses just because the shared forecast happens to be in a rainstorm.
+  const wetness = ctx.wetness * (1 - ctx.snow) * (s.cart ? CART_WET_RESPONSE : 1);
+  const snow = ctx.snow * (s.cart ? CART_WET_RESPONSE : s.trailTires ? .84 : 1);
+  const traction = s.cart ? SURF[cartSurface] ?? GRASS : tireTraction(world, v, s, fx, fz, wetness, snow);
+  let gripRetention = wetness > 0 ? 1 - wetness * traction.wetGripLoss / traction.grip : 1;
+  if (snow > 0) {
+    // Keep slow turns close to wet-road handling. The extra lateral slip on
+    // packed snow builds progressively beyond parking speeds.
+    const slide = .12 + .88 * smoothstep(5, 11, Math.abs(v.speed));
+    const loss = traction.wetGripLoss + (traction.snowGripLoss - traction.wetGripLoss) * slide;
+    gripRetention -= snow * loss / traction.grip;
+  }
   const water = world.waterAt(v.x, v.z);
   if (isDeepVehicleWater(water)) v.wrecked = true;
   if (v.health <= 0) { v.health = 0; v.wrecked = true; }
   const half = s.wheelbase / 2;
   const grade = (world.heightAt(v.x + fx * half, v.z + fz * half, ctx.level) - world.heightAt(v.x - fx * half, v.z - fz * half, ctx.level)) / s.wheelbase;
 
-  v.speed = longitudinal(v, s, input, cartSurface, traction, wetness, water, grade, h);
+  const previousSpeed = v.speed;
+  v.speed = longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h);
 
   // Steering eases toward the input, scaled to what suits this speed; a wreck's wheels stay where they were.
   if (!v.wrecked) {
@@ -696,7 +721,13 @@ function substep(v, s, input, world, h, ctx, hits) {
   const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
   const turnAuthority = 1 - 0.58 * smoothstep(0.30, 0.76, deepeningSlide);
   const steeringYaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
-  const grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide);
+  let grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide);
+  if (snow > 0 && !s.cart && !v.wrecked) {
+    // On packed snow the driven or braking wheels have less grip left for
+    // cornering. Taper the effect at walking pace to keep parking predictable.
+    const demand = Math.abs(previousSpeed - v.speed) / (h * s.brake);
+    grip *= 1 - .29 * snow * smoothstep(4, 11, Math.abs(v.speed)) * smoothstep(.1, .56, demand);
+  }
   // A hit turns the chassis under its momentum. Tyres on wet or loose ground
   // take longer to catch it. Steering against the spin helps restore control.
   let yaw = steeringYaw;
@@ -810,11 +841,12 @@ function settle(v, s, world, level) {
  *   then reverses), steer -1..1 (+ right)
  * @param {import('./world.js').World} world
  * @param {number} dt seconds; clamped to 0.25 and split into 1/60 s substeps
- * @param {{others?: object[], bodies?: Array<{id:*, x:number, z:number, r:number, protected?:boolean}>, wetness?:number}} [near]
+ * @param {{others?: object[], bodies?: Array<{id:*, x:number, z:number, r:number, protected?:boolean}>, wetness?:number, snow?:number}} [near]
  *   `others`: vehicles (newVehicle objects, or anything with x, z, heading and kind or length/width, such as traffic
  *   cars). They are pushed apart from this one by mass and their `speed`/`lat` take a share of a crash when they have
  *   them; one marked `protected` is solid but never moved or damaged. `bodies`: pedestrians and players as discs.
  *   `wetness`: surface moisture from 0 (dry) to 1 (saturated), clamped for finite numbers.
+ *   `snow`: local surface cover from 0 (none) to 1 (packed snow).
  * @returns {{hits: Array<{kind:'wall'|'tree'|'vehicle'|'body', id:*, speed:number, dir?:[number, number],
  *   absorbed?:number, scrape?:number, x?:number, z?:number, nx?:number, nz?:number, material?:string}>}}
  *   For solid contacts, x/z is the contact point, nx/nz the outward unit normal, absorbed the normal speed
@@ -823,7 +855,7 @@ function settle(v, s, world, level) {
  *   travel [x, z]). Walls are building ids (or indices), null for the world edge; trees are tree indices. A body is
  *   reported when the vehicle first reaches it at over 3 m/s; `v.touching` remembers the ids in contact between calls.
  */
-export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wetness = 0 } = {}) {
+export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wetness = 0, snow = 0 } = {}) {
   const s = vehicleTrim(v.kind, v.trimId ?? v.id)?.handling ?? VEHICLES[v.kind];
   const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
   const n = Math.max(1, Math.ceil(total / SUB_DT - 1e-9));
@@ -833,6 +865,7 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wet
   if (v.damageZone && v.health >= s.health) delete v.damageZone;
   const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
+    snow: Number.isFinite(snow) ? clamp(snow, 0, 1) : 0,
     ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false };
   // New cars start with y=0 until they have sampled the surface. Driven cars retain their current deck.
   ctx.level = v.y || Infinity;

@@ -15,9 +15,13 @@ import { buildCherryExchange } from './cherry-exchange.js';
 import { buildSchoolExterior } from './high-school-campus.js';
 import { buildCherryFirstChristianExterior, isCherryFirstChristian } from './cherry-first-christian.js';
 import { buildSupercenter, isSupercenter } from './retail-frontage.js';
+import { washingtonSite } from './washington-district.js';
+import { buildWashingtonFront } from './washington-fronts.js';
 import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
 import { buildBarnabasHome } from './barnabas-home.js';
 import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
+import { finishYard } from './neighborhood-yards.js';
+import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
 
 // ---------- materials (aMat codes) ----------
@@ -26,7 +30,7 @@ export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
   VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
-  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35, LATTICE: 36,
+  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35, LATTICE: 36, ROLL_UP: 37,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -1112,6 +1116,27 @@ function windowAt(W, A, n, s, y0, w, h, o) {
   const left = l - 0.09; const right = r + 0.09; const sy = y0 - fw + 0.025;
   W.face([P(left, sy, 0.018), P(right, sy, 0.018), P(right, sy, 0.095), P(left, sy, 0.095)], frame, MAT.PLAIN);
   W.face([P(left, sy - 0.055, 0.095), P(right, sy - 0.055, 0.095), P(right, sy, 0.095), P(left, sy, 0.095)], scale(frame, 0.90), MAT.PLAIN);
+  // Keep the sill, drip cap and shutter fasteners in the facade batch.
+  // A cast lintel bears on the masonry beyond the window opening. Painted
+  // wood heads instead have a thinner projecting lip with a sloping top.
+  if (o.head && !arched) {
+    const masonry = o.head === 'lintel';
+    const over = masonry ? .144 : o.head === 'cornice' ? .11 : .065;
+    const depth = masonry ? .065 : o.head === 'cornice' ? .116 : .082;
+    const base = y0 + h + fw - .017;
+    const top = base + (masonry ? .104 : o.head === 'cornice' ? .069 : .033);
+    const paint = masonry ? lin('#b6ad9d') : frame;
+    const a = l - fw - over, b = r + fw + over;
+    const A = P(a, base, depth), B = P(b, base, depth), C = P(b, top, depth), D = P(a, top, depth);
+    const Y = P(a, top + .011, .003), Z = P(b, top + .011, .003);
+    const L = P(a, base, .003), R = P(b, base, .003);
+    W.face([A, B, C, D], paint, masonry ? MAT.CONCRETE : MAT.PLAIN,
+      [[0, 0], [b - a, 0], [b - a, top - base], [0, top - base]]);
+    W.face([D, C, Z, Y], paint, MAT.PLAIN);
+    W.face([L, R, B, A], scale(paint, .53), MAT.PLAIN);
+    W.face([L, A, D, Y], scale(paint, .78), MAT.PLAIN);
+    W.face([B, R, Z, C], scale(paint, .78), MAT.PLAIN);
+  }
   if (shutters) {
     const sw = Math.min(0.45, w * 0.42);
     for (const left of [l - fw - sw - 0.04, r + fw + 0.04]) {
@@ -1123,6 +1148,14 @@ function windowAt(W, A, n, s, y0, w, h, o) {
         const edge = left < l ? left : right;
         W.face([P(edge, y0, 0), P(edge, y0, .05), P(edge, y0 + h, .05), P(edge, y0 + h, 0)],
           scale(shutters, .62), MAT.PLAIN);
+        if (o.head === 'cornice' && h > .86) {
+          const hinge = left < l ? right : left;
+          const tip = hinge + (left < l ? -1 : 1) * sw * .47;
+          for (const y of [y0 + .113, y0 + h - .113]) {
+            W.face([P(hinge, y - .021, .056), P(tip, y - .011, .056),
+              P(tip, y + .011, .056), P(hinge, y + .021, .056)], lin('#35322e'), MAT.PLAIN);
+          }
+        }
       }
     }
   }
@@ -1353,11 +1386,13 @@ function fittedPorchDepth(spec) {
  * @param {{ground: (x, z) => number, lod?: 'near'|'far', style?: object, roofColourAt?: Function}} opts
  * @returns {{triangles, bounds: [minX, minY, minZ, maxX, maxY, maxZ], style, signs, floor, allowance}}
  */
-export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: fitGiven } = {}) {
+export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: fitGiven, yardWorld } = {}) {
   const cherryChurch = isCherryFirstChristian(b);
   if (b.campusExterior || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
+  const downtown = washingtonSite(b);
+  if (downtown) return buildWashingtonFront(buf, b, downtown, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
   const storefront = storefrontFor(b);
   const fr = makeFrame(b);
@@ -2113,7 +2148,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const head = sill + clamp(num(feature.h, 2.15), 1.8, 4.5);
         if (head + 0.04 >= top) return [];
         // Keep the cavity below both roof sides, including in a low attached wing.
-        const samples = [a + 0.045, b - 0.045].flatMap(end => [0.10, depth].map(d => roofHeight(...at(end, d))));
+        // Some registered outer walls include a soffit beyond the LiDAR
+        // roof plane. Use the wall head over just this surveyed strip,
+        // and still require a roof above both jambs and the back corners.
+        const edge = clamp(num(feature.soffitDepth, .1), .1, Math.min(depth, .75));
+        const samples = [a + 0.045, b - 0.045].flatMap(end => [
+          roofHeight(...at(end, .1)) ?? Math.min(top, roofHeight(...at(end, edge)) ?? -Infinity),
+          roofHeight(...at(end, depth)),
+        ]);
         if (samples.some(height => !Number.isFinite(height) || height < head + 0.065)) return [];
         return [{ feature, a, b, depth, sill, head }];
       }).sort((one, two) => one.a - two.a);
@@ -2365,6 +2407,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   // Garage doors.
+  let yardGarage;
   const residential = treat === 'residential';
   const autoGarageFace = g.faces === 'side' && treat !== 'garage' ? (gSide < 0 ? 'left' : 'right') : 'front';
   if ((hasGarage || treat === 'garage') && !fittedOpenings.has(autoGarageFace)) {
@@ -2417,6 +2460,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const gh = Math.min(2.15, e.top - fy - 0.15);
       let at = s0;
       const P = (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
+      if (yardWorld && e.isFront && e.L >= total + .35) {
+        const s = s0 + total/2;
+        yardGarage = { P, s, u: P(s,0,0)[0], width: total+.24 };
+      }
       const gwMat = details.has('garage-windows') ? MAT.GARAGEWIN : MAT.GARAGE;
       for (const w of widths) {
         if (at + w > e.L - 0.1) break;
@@ -2445,7 +2492,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       shopDoor = { e, s };
     }
   }
-  if (!surveyedDoor && treat !== 'garage' && !fittedOpenings.has('front')) {
+  if (!b.workshop && !surveyedDoor && treat !== 'garage' && !fittedOpenings.has('front')) {
     for (const du of doors) {
       const hit = shopDoor ?? onFront(du);
       if (!hit) continue;
@@ -2464,7 +2511,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       if (residential || treat === 'shed') {
         const leaves = details.has('double-door') ? 2 : 1;
         W.face([P(l, dy, 0.04), P(r, dy, 0.04), P(r, dy + dh, 0.04), P(l, dy + dh, 0.04)], doorCol, MAT.DOOR, [[0, 0], [leaves, 0], [leaves, 1], [0, 1]]);
-        if (residential && !fit && S.source === 'rule' && dh > 1.85 && !details.has('sidelights')) {
+        if (residential && !fit && (S.source === 'rule' || (b.src && !b.style?.source && !b.door)) && dh > 1.85 && !details.has('sidelights')) {
           const mount = s > e.L / 2 ? l - .32 : r + .32;
           const clear = !(blockedOn.get(e) ?? []).some(([a, b]) => mount > a - .14 && mount < b + .14);
           if (clear && mount > .20 && mount < e.L - .20) lantern(W, P, mount, dy + 1.65);
@@ -2543,6 +2590,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         continue;
       }
       if (treat === 'industrial') {
+        if (b.workshop) { workshopWall(W, P, b, e, floor, fr, trim, MAT); continue; }
         if (e.isFront && e.L > 8) {
           const s = e.L * 0.3;
           W.face([P(s - 2, floor, 0.04), P(s + 2, floor, 0.04), P(s + 2, floor + Math.min(4.2, wallH - 0.6), 0.04), P(s - 2, floor + Math.min(4.2, wallH - 0.6), 0.04)], lin('#c8ccce'), MAT.GARAGE, [[0, 0], [4, 0], [4, 4], [0, 4]]);
@@ -2574,6 +2622,12 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     }
   } else if (treat !== 'garage') {
     const tall = treat === 'church';
+    // Coordinate all windows on a house. Use ID rather than consuming
+    // another random value and changing downstream building or garden fits.
+    const masonry = S.wall === 'stone' || S.wall === 'brick';
+    const historic = form === 'bungalow' || form === 'one-and-half' || two;
+    const head = !residential || fit?.streetReference ? null : masonry ? 'lintel'
+      : historic && b.id % 3 !== 0 ? 'cornice' : 'cap';
     for (const e of wallEdges) {
       if (e.L < 1.6 || e.garagePart || fittedOpenings.has(faceOf(e))) continue;
       const front = e.isFront;
@@ -2616,7 +2670,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const tint = picture ? [1, 0, glaze] : residential ? [0.1, 0.2, glaze] : [0.2, useArch ? 0.2 : 0.1, glaze];
         if (height >= 0.35) {
           windowAt(W, e.A, e.n, s, y0, ww, height, { dir: e.dir, frame: trim, glassTint: tint, shutters: shut ? shutters : null, arched: useArch,
-            fittedCasing: residential && front });
+            fittedCasing: residential && front,
+            casingWidth: front && head ? (head === 'cornice' ? .091 : head === 'cap' ? .056 : .062) : undefined,
+            head: front && height + y0 < e.top - .213 && Math.min(s, e.L - s) > ww * .5 + .22 ? head : null });
         }
       });
       if (raised) {
@@ -2796,6 +2852,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const radius = details.has('wrought-iron') ? 0.04 : 0.1;
       for (let i = 0; i < n; i++) {
         const u = porchLine.u0 + 0.2 + ((porchLine.u1 - porchLine.u0 - 0.4) * i) / Math.max(1, n - 1);
+        if (!fit && !b.door && doors.some(du => Math.abs(u-du) < .72)) continue;
         const baseY = pedestal ? dy + clamp(postBase[1], 0.2, 1.2) : dy;
         if (pedestal) {
           const half = clamp(postBase[0], 0.25, 0.75) / 2;
@@ -2846,6 +2903,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const nCol = S.columns ?? (porch === 'full' ? Math.max(2, Math.round(pw / 2.4) + 1) : treat === 'medical' || treat === 'clubhouse' ? 4 : 2);
         for (let i = 0; i < nCol; i++) {
           const along = nCol === 1 ? middle : left + 0.25 + ((pw - 0.5) * i) / (nCol - 1);
+          if (!fit && !b.door && Math.abs(along-s)<.71) continue;
           column(P(along, 0, pd - 0.25), dy, top, 0.11, postCol);
         }
         // Small roof: a gable facing the street for porticos, a shed roof for open porches.
@@ -4244,7 +4302,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     signs.push({ painted: true, text: 'MURRAY’S BUFFET & GRILL', corners: [a, b, [b[0], rim, b[2]], [a[0], rim, a[2]]] });
   }
   const signName = paintedSign ? 'HOME OF SLICED BREAD' : storefront?.name ?? (b.name || b.venueName);
-  if (!serviceSign && !buffetEntry && signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
+  if (!b.workshop && !serviceSign && !buffetEntry && signName && fit?.noSign !== true && !residential && !['garage', 'shed'].includes(treat)) {
     const fe = shopDoor?.e ?? wallEdges.filter((e) => e.isFront).sort((a, c) => c.L - a.L)[0];
     if (fe) {
       const len = Math.min(Math.max(2.5, signName.length * 0.42), 14, fe.L * 0.8);
@@ -4267,6 +4325,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       }
     }
   }
+  if (b.workshop && detail) workshopCourt(W, b, ground, MAT);
+  if (yardWorld && detail && residential && !fit) finishYard(buf, yardWorld, fr, b, S, doorSpots[0], yardGarage, MAT);
   const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o) : 0;
   return result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach), faces: describeFaces(),
     eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
@@ -4646,6 +4706,14 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
             * (0.75 + 0.25 * smoothstep(0.0, 0.09, min(border.x, border.y))) * (1.0 - 0.20 * blind * slats - .45 * drape * fabric);
           spec = 0.6;
           lit = false;
+        } else if (m == ${MAT.ROLL_UP}) {
+          // Ribbed steel shutter. Shallow flutes merge at distance.
+          float y = uv.y / .088;
+          float detail = 1. - smoothstep(.14,.69,fwidth(y));
+          float fold = .085*sin(y*6.283) - .26*courseJoint(y,.055,fwidth(y));
+          float wear = smoothstep(.31,.74,vnoise(vec2(uv.x*4.,uv.y*.54)));
+          float dirt = (1. - smoothstep(.0,.55,uv.y))*(.14+.19*wear);
+          col = base*(.965 + .055*wear + detail*fold - dirt);
         } else if (m == ${MAT.SECTIONAL_GARAGE}) {
           vec2 p = fract(uv);
           vec2 fw = fwidth(uv) + 0.0001;
@@ -4726,6 +4794,17 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           col *= mix(vec3(0.54, 0.60, 0.68), vec3(1.0), sun);
           #else
           col = base * (0.93 + 0.12 * vnoise(uv * 5.0 + vWorld.xz * 0.7));
+          if (m == 21 || m == 24 || m == 23) {
+            float wear = vnoise(vWorld.xz * .66);
+            float grit = vnoise(vWorld.xz * 49.) - .5;
+            float near = 1.0 - smoothstep(.008,.057,length(fwidth(vWorld)));
+            col *= .89 + .21*wear + grit * near * (m == 23 ? 1.2 : .45);
+            if (m != 23) {
+              float along = uv.y / (m == 24 ? 1.45 : 3.6);
+              col *= .957 + .086*hash21(vec2(floor(along),2.4)) - .52*courseJoint(along,.009,fwidth(along));
+            }
+            col *= 1. - smoothstep(.91,1.,abs(uv.x))*(.21+.09*wear);
+          }
           #endif
         } else if (m == 15) { // flat roof membrane
           col = base * (0.88 + 0.18 * fbm(vWorld.xz * 0.4)) * (0.95 + 0.08 * vnoise(vWorld.xz * 6.0));
