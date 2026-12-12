@@ -195,7 +195,7 @@ export function promptLine(target, device) {
 
 export function neutralIntent() {
   return {
-    forward: 0, strafe: 0, dpadSteer: 0, run: false, jump: false, jumpHeld: false, handbrake: false, horn: false, camera: false, beams: false, interact: false, pause: false,
+    forward: 0, strafe: 0, dpadSteer: 0, run: false, jump: false, jumpHeld: false, handbrake: false, horn: false, greet: false, camera: false, beams: false, interact: false, pause: false,
     lookX: 0, lookY: 0, zoom: 0, throttle: 0, brake: 0, roll: 0, device: null,
     aim: false, fire: false, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0,
   };
@@ -231,6 +231,7 @@ export function intentFrom(src = {}, dt = 0) {
   i.jumpHeld = has('Space');
   i.jump = hit('Space');
   i.horn = hit('KeyB');
+  i.greet = hit('KeyH');
   i.camera = hit('KeyV');
   i.beams = hit('KeyL');
   i.interact = hit('KeyE', 'KeyF');
@@ -261,6 +262,7 @@ export function intentFrom(src = {}, dt = 0) {
     i.jumpHeld ||= !!pad.a;
     i.jump ||= pp.has('a');
     i.horn ||= pp.has('l3');
+    i.greet ||= pp.has('l3');
     i.camera ||= pp.has('r3');
     i.beams ||= pp.has('back');
     i.interact ||= pp.has('y');

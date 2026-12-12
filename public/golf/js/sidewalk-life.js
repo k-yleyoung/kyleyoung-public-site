@@ -187,3 +187,118 @@ export function nearbyStations(peds, focus, size) {
   choices.sort((a, b) => b.rank - a.rank);
   return choices;
 }
+
+// People steer in the sidewalk's frame, which stays stable while their
+// shoulders turn. Compare passing lines only when a neighbour is in range.
+// All scratch space belongs to one crowd, reused sequentially by its walkers.
+const LANES = [0, .53, -.53, .93, -.93, 0];
+export class SidewalkFlow {
+  scores = new Float64Array(LANES.length);
+
+  plan(crowd, p, w, h, keepRight) {
+    const path = crowd._at(w, p._s, 0);
+    const rx = path.nx * p._dir, rz = path.nz * p._dir;
+    const offset = (p.x - path.x) * rx + (p.z - path.z) * rz;
+    let lane = keepRight, pace = p._pace;
+    this.range = 0;
+    this.close = false;
+    this.limit = Infinity;
+    if (p._friend) {
+      const q = crowd.peds.find(o => o.id === p._friend);
+      if (q && q._friend === p.id && q.state === 'walk' && p._dir === q._dir && p._w === q._w &&
+          (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 2.6 ** 2) {
+        // Close up gradually as the slower companion turns around. Alternate
+        // glances can then track a real person while staying a shoulder apart.
+        const gap = (q.x - p.x) * rz - (q.z - p.z) * rx;
+        lane = p.id < q.id ? .49 : -.49;
+        pace = Math.min(pace, q._pace) + Math.max(-.58, Math.min(.22, gap * .48));
+      } else p._friend = 0;
+    }
+    this.scores.fill(0);
+    this.base = lane;
+    for (const q of crowd.peds) {
+      if (q === p || q.state === 'down' || q.state === 'gone') continue;
+      this.neighbour(p, q, rx, rz, offset, false);
+    }
+    for (const q of crowd._ctx.players) {
+      if (q?.onFoot) this.neighbour(p, q, rx, rz, offset, true);
+    }
+    if (this.range) {
+      let cost = Infinity;
+      const at = crowd._at(w, p._s + p._dir * Math.min(2.3, this.range), 0);
+      for (let i = 0; i < LANES.length; i++) {
+        const target = i ? LANES[i] : this.base;
+        // Prefer a route already committed to over repeatedly switching sides.
+        const score = this.scores[i] + .51 * Math.abs(target - this.base)
+          + .31 * Math.abs(target - p._latT * p._dir) + .11 * Math.abs(target - offset);
+        if (score >= cost) continue;
+        const x = at.x + at.nx * p._dir * target, z = at.z + at.nz * p._dir * target;
+        if (crowd._blocked(x, z) || crowd._onStreet(x, z)) continue;
+        lane = target;
+        cost = score;
+      }
+      // A narrow sidewalk can be occupied on both sides. Wait behind the
+      // closest person rather than walking through them, or into the road.
+      if (cost > 2 || Math.abs(lane - offset) < .25) pace = Math.min(pace, this.limit);
+    }
+    p._latT = lane * p._dir;
+    const desired = Math.max(.48, Math.min(pace, this.limit + .62));
+    p._cruise = Math.min(desired, (p._cruise ?? p._pace) + h * 1.8);
+    return p._cruise;
+  }
+
+  neighbour(p, q, rx, rz, offset, visitor) {
+    const dx = q.x - p.x, dz = q.z - p.z;
+    const d2 = dx * dx + dz * dz;
+    if (!(d2 < 25) || Math.abs(q.y - p.y) > 1.5) return;
+    if (d2 < 1.45) this.close = true;
+    const gap = dx * rz - dz * rx;
+    const side = dx * rx + dz * rz;
+    const lateral = side + offset;
+    if (gap < -.58 || Math.abs(lateral) > 1.72) return;
+    const companion = !visitor && q.id === p._friend;
+    const velocity = !visitor && q.state === 'walk' ? q.speed * (rz * Math.sin(q.heading) + rx * Math.cos(q.heading)) : 0;
+    const following = velocity > .7 && gap > .5;
+    // A similar-speed walker in front should not make us change lanes.
+    const reach = following ? Math.max(1.3, (p._pace - velocity) * 2 + 1) : Math.min(4.8, 2 + .86 * (p._pace - velocity));
+    if (!companion && gap > reach) return;
+    const clearance = visitor ? 1.08 : .92;
+    if (gap > 0 && Math.abs(side) < .65) {
+      const limit = Math.max(0, velocity) + Math.max(0, gap - .71) * 1.16;
+      this.limit = Math.min(this.limit, limit);
+    }
+    if (companion && Math.abs(side) > .71) return;
+    this.range = Math.max(this.range, Math.max(.54, gap));
+    const weight = 1 / Math.max(1, gap);
+    for (let i = 0; i < LANES.length; i++) {
+      const target = i ? LANES[i] : this.base;
+      const shortfall = clearance - Math.abs(target - lateral);
+      if (shortfall > 0) this.scores[i] += weight * (companion ? 10 : 16) * shortfall * shortfall;
+      if (velocity < -.5 && target < 0) this.scores[i] += .5;
+    }
+  }
+
+  // Resolve the last fraction of a step tangentially, e.g. when someone
+  // rounds a corner into a queue. Never relocate the player or other walker.
+  clearStep(crowd, p, dx, dz) {
+    this.dx = dx;
+    this.dz = dz;
+    for (const q of crowd.peds) {
+      if (q !== p && q.state !== 'down' && q.state !== 'gone') this.slide(p, q, .72);
+    }
+    for (const q of crowd._ctx.players) if (q?.onFoot) this.slide(p, q, .81);
+  }
+
+  slide(p, q, clearance) {
+    const x = q.x - p.x, z = q.z - p.z;
+    const d2 = x * x + z * z;
+    if (!(d2 > 0 && d2 < 1.45) || Math.abs(q.y - p.y) > 1.5) return;
+    const d = Math.sqrt(d2);
+    const inward = (x * this.dx + z * this.dz) / d;
+    const trim = inward - Math.max(0, d - clearance);
+    if (trim > 0) {
+      this.dx -= x * trim / d;
+      this.dz -= z * trim / d;
+    }
+  }
+}

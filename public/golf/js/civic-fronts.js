@@ -14,27 +14,57 @@ function pitched(f, u, y, w, h, d, tone) {
   face([p(u, y, d), p(u + w, y, d), p(u + w / 2, y + h, d)], tone);
 }
 function planter(ctx, f, u, base, d, w, n = 16) {
-  const { box } = f,
+  const { box, p, face } = f,
     M = ctx.mat;
   box(u, base - 0.27, w, 0.72, d, 0.92, oak, M.BRICK, true);
   box(u - 0.046, base + 0.45, w + 0.092, 0.083, d + 0.04, 1.01, limestone, M.STONE, true);
-  box(u + 0.05, base + 0.53, w - 0.1, 0.167, d - 0.037, 0.83, 0x43552e, M.PLAIN, true);
+  // A dark inner rim separates the mulch from the limestone coping.
+  box(u + 0.028, base + 0.532, w - 0.056, 0.016, d - 0.036, 0.84, 0x5b4635, M.PLAIN, true);
+  const foliage = [0x35532d, 0x446633, 0x748b44, 0x5b8038, 0x47602d];
+  const blooms = [0xcf344a, 0xed6940, 0xffbd3c, 0xf8dd89, 0xb63769];
+  const stem = (a, b) => {
+    const offset = ([x,y,z]) => [x + .008,y,z + .006];
+    face([p(...a),p(...offset(a)),p(...offset(b)),p(...b)],0x425e27);
+  };
   for (let i = 0; i < n; i++) {
-    const a = u + 0.16 + ((w - 0.32) * i) / n,
-      z = d - 0.36 + 0.32 * Math.cos(i * 2.73),
-      h = base + 0.61 + 0.15 * Math.sin(i * 2.28);
-    box(a - 0.095, h, 0.19, 0.18, z, 0.19, 0x608140, M.PLAIN, true);
-    box(
-      a - 0.045,
-      h + 0.16,
-      0.105,
-      0.095,
-      z + 0.02,
-      0.094,
-      [0xe9594f, 0xe6b839, 0xf1d880, 0x942e5b][i % 4],
-      M.PLAIN,
-      true,
-    );
+    const phase = i * 2.4 + u;
+    const x = u + 0.11 + ((w - 0.22) * (i + 0.5)) / n;
+    const z = d - 0.45 + 0.294 * Math.cos(phase);
+    const y = base + 0.545;
+    const root = [x,y,z], fork = [x + .025*Math.sin(phase),y + .149,z + .025*Math.cos(phase)];
+    // Small flakes of bark catch the light between plants.
+    for (let j = 0; j < 3; j++) {
+      const X = x + .068*Math.cos(phase*3+j), Z = d-.45+.373*Math.sin(phase+j*1.83);
+      face([p(X-.027,y+.005,Z),p(X+.022,y+.004,Z+.01),p(X,y+.012,Z-.027)],
+        [0x69482f,0x493324,0x342418][j]);
+    }
+    stem(root,fork);
+    // Fold the blade along its vein. Alternating tilt and length leave
+    // some of the soil visible and let outer leaves spill over the rim.
+    for (let j = 0; j < 8; j++) {
+      const a = phase + j * 2.39996, c = Math.cos(a), s = Math.sin(a);
+      const len = .16 + .065*Math.sin(a*4.4);
+      const side = (r) => p(x + c*len*.59 - s*r, y + .132 + j*.009, z + s*len*.59 + c*r);
+      const tip = p(x + c*len,y + .048 + .023*j + .035*Math.cos(a*3),z + s*len);
+      face([p(...(j > 5 ? fork : root)), side(.047), tip, side(-.047)],foliage[(i+j)%5]);
+    }
+    for (let j = 0; j < (i % 5 ? 1 : 2); j++) {
+      const a = phase + j * Math.PI, s = Math.sin(a), c = Math.cos(a);
+      const X = fork[0]+.078*c, Z = fork[2]+.078*s, Y = y + .315 + .053*Math.sin(phase*3) - j*.045;
+      stem(fork,[X,Y,Z]);
+      // Tilt each shallow five-petal cup out from the branch.
+      const pt = (t,r,h) => p(X+r*Math.cos(t),Y+h-r*.62*Math.sin(t),Z+r*.78*Math.sin(t));
+      const tone = blooms[(Math.floor(i/3)+j)%blooms.length];
+      const center = p(X,Y,Z);
+      for (let k = 0; k < 5; k++) {
+        const t = a + k * Math.PI * 2 / 5;
+        const r = .052 + .009*Math.cos(phase+t);
+        const rim = pt(t+.29,r,.022);
+        face([center,pt(t-.54,.032,.015),pt(t-.29,r,.021),rim],tone);
+        face([center,rim,pt(t+.54,.032,.015)],tone);
+      }
+      face([pt(0,.016,.009),pt(1.57,.016,.009),pt(3.14,.016,.009),pt(4.71,.016,.009)],0xffb839);
+    }
   }
 }
 function drum(f, x, y, z, r0, r1, h, c, n = 16) {

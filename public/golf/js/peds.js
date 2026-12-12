@@ -8,7 +8,7 @@ import { pointInPolygon } from './world.js';
 import { canRobPedestrian } from './street-encounters.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
-import { commercialWalks, nearbyStations, SidewalkObstacles } from './sidewalk-life.js';
+import { commercialWalks, nearbyStations, SidewalkObstacles, SidewalkFlow } from './sidewalk-life.js';
 import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
@@ -491,7 +491,7 @@ export class Peds {
   /**
    * @param {ReturnType<typeof buildWalkways>} walkways
    * @param {import('./world.js').World} world
-   * @param {{rng: () => number, max?: number}} options rng returns numbers in [0, 1) and is the only source of
+   * @param {{rng: () => number, max?: number, streetLife?: boolean}} options rng returns numbers in [0, 1) and is the only source of
    *   randomness (required: share a seeded one to make the crowd repeatable)
    */
   constructor(walkways, world, { rng, max = 30, streetLife = false } = {}) {
@@ -511,6 +511,7 @@ export class Peds {
     this._grid = new Map();
     this._marked = [];
     this._parking = streetLife ? new SidewalkObstacles() : null;
+    this._flow = streetLife ? new SidewalkFlow() : null;
     this._anchors = new Map();
     this._localWait = 0;
     this._prepare(Array.isArray(walkways) ? walkways : []);
@@ -630,6 +631,10 @@ export class Peds {
     }
   }
 
+  _onStreet(x, z) {
+    return (this.world?.streetSurfaceAt?.(x, z) ?? this.world?.surfaceAt(x, z)) === SURFACE.ROAD;
+  }
+
   _blocked(x, z) {
     const world = this.world;
     if (!world) return false;
@@ -724,6 +729,7 @@ export class Peds {
       _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _bias: id % 2 ? 1 : -1,
       _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
       _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
+      glance: 0, greeting: 0, _friend: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
     };
   }
 
@@ -746,7 +752,8 @@ export class Peds {
   /**
    * Advance the crowd. Steps longer than 1 s are clamped; the rest is split into steps of at most 0.1 s.
    * @param {number} dt seconds
-   * @param {{players?: Array<{x:number, z:number, heading?:number}>, threats?: Array<{x:number, z:number, r:number}>,
+   * @param {{players?: Array<{id?:string, x:number, y?:number, z:number, heading?:number, onFoot?:boolean}>, threats?: Array<{x:number, z:number, r:number}>,
+   *   observers?: Array<{id?:string, x:number, y?:number, z:number, heading?:number, onFoot?:boolean}>,
    *   vehicles?: Array<{x:number, y?:number, z:number, heading:number, speed:number, r:number, width?:number}>}} [ctx] players drive spawning
    *   and despawning (with none, nobody spawns or despawns); threats (gunfire, explosions, a drawn weapon) make
    *   people within `r` run; vehicles closing fast make people step back from the kerb
@@ -755,6 +762,8 @@ export class Peds {
     const total = clamp(finite(dt) ? dt : 0, 0, MAX_DT);
     const c = this._ctx;
     c.players = Array.isArray(ctx?.players) ? ctx.players : EMPTY;
+    // On clients the host owns spawning. Nearby players can still be seen.
+    c.observers = Array.isArray(ctx?.observers) ? ctx.observers : c.players;
     c.threats = Array.isArray(ctx?.threats) ? ctx.threats : EMPTY;
     c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
     this._parking?.update(ctx?.parked, this.time);
@@ -776,6 +785,61 @@ export class Peds {
     this.time += total;
   }
 
+  /** Cosmetic only. A guest can animate attention between authoritative snapshots. */
+  socialStep(dt, players = EMPTY) {
+    if (!this._parking || !(dt > 0)) return;
+    for (const p of this.peds) this._attention(p, Math.min(.1, dt), players);
+  }
+
+  _attention(p, h, players) {
+    const w = this._ww[p._w];
+    const relaxed = w && !w.crossing && p._hurry <= 0 && !p.memorySeconds &&
+      ((p.state === WALK && p._pace < 2) || (p.state === STAND && (p._why === WHY_PAUSE || p._why === WHY_BROWSE)));
+    if (!relaxed) {
+      p.glance = p.greeting = p._interest = 0;
+      return;
+    }
+    // Brief eye contact, not continuous tracking. Only acknowledge someone
+    // facing us. Riders and people on another floor aren't passers-by.
+    p._cool = Math.max(0, p._cool - h);
+    let yaw = 0, wave = 0;
+    if (!p._cool || p._interest > 0) {
+      let nearest = 4.8 ** 2, target;
+      for (const pl of players) {
+        if (!pl?.onFoot || (finite(pl.y) && Math.abs(pl.y - p.y) > 1.45)) continue;
+        const dx = pl.x - p.x, dz = pl.z - p.z, d = dx * dx + dz * dz;
+        if (!(d < nearest && d > .3) || (p._interest > 0 && p._visitor !== pl.id)) continue;
+        const angle = wrap(Math.atan2(dx, -dz) - p.heading);
+        if (Math.abs(angle) > (p._interest > 0 ? 1.7 : 1.28)) continue;
+        if (this.world?.buildingAt?.((p.x + pl.x) / 2, (p.z + pl.z) / 2) ||
+            (!p._interest && !this._clearLine(p.x, p.z, pl.x, pl.z))) continue;
+        target = pl;
+        nearest = d;
+        yaw = clamp(angle, -.88, .88);
+      }
+      if (target) {
+        if (!(p._interest > 0)) {
+          p._visitor = target.id;
+          p._cool = 9 + p.id % 6;
+          const facing = finite(target.heading) && (p.x - target.x) * Math.sin(target.heading)
+            - (p.z - target.z) * Math.cos(target.heading) > .54 * Math.sqrt(nearest);
+          p._wave = facing && p.id % 3 === 2 && nearest > 1.6;
+          p._interest = p._wave ? 1.5 : .67 + (p.id % 4) * .16;
+        }
+        if (p._wave) wave = clamp(Math.min(1.5 - p._interest, p._interest) * 3.6, 0, 1);
+        p._interest = Math.max(0, p._interest - h);
+      } else p._interest = 0;
+    }
+    if (p.state === WALK && p._friend && !yaw && !(p._interest > 0)) {
+      const other = this.peds.find(q => q.id === p._friend);
+      // Alternate between looking down the sidewalk and at a companion.
+      if (other) yaw = clamp(Math.sin(p._walkFor * 1.47 + p.id * 2.4) * 1.9 - .85, 0, 1) *
+        clamp(wrap(Math.atan2(other.x - p.x, p.z - other.z) - p.heading), -.64, .64);
+    }
+    p.glance += clamp(yaw - p.glance, -3.4 * h, 3.4 * h);
+    p.greeting += clamp(wave - p.greeting, -3.6 * h, 3.6 * h);
+  }
+
   _sub(h) {
     const peds = this.peds;
     const players = this._ctx.players;
@@ -794,6 +858,7 @@ export class Peds {
     peds.length = k;
 
     for (let i = 0; i < peds.length; i++) this._update(peds[i], h);
+    this.socialStep(h, this._ctx.observers);
     if (this._parking && this.max && anyPlayer && this._ww.length && (this._localWait -= h) <= 0) {
       this._fillSidewalks();
       this._localWait = .55;
@@ -866,11 +931,13 @@ export class Peds {
         remaining--;
         if (remaining > 0 && this.peds.length < this.max && (w.shop || this.rng() < .23)
             && !this.peds.some(q => q._why === WHY_CHAT && Math.hypot(q.x-x,q.z-z) < 32)) {
+          // Leave the other side of the path clear for through traffic.
           const partner = s + dir * 1.45;
           if (partner > .9 && partner < w.len - .9) {
-            const at = this._at(w, partner, -dir * KEEP_RIGHT);
-            if (this._roomForWalker(at.x, at.z, focus, p)) {
+            const at = this._at(w, partner, dir * KEEP_RIGHT);
+            if (this._roomForWalker(at.x, at.z, focus, p) && this._clearLine(x, z, at.x, at.z)) {
               const q = this._newPed(wi, partner, -dir, at.x, at.z);
+              q._lat = q._latT = p._lat;
               this.peds.push(q);
               remaining--;
               p.heading = Math.atan2(q.x - p.x, p.z - q.z);
@@ -896,7 +963,7 @@ export class Peds {
         dx * Math.sin(pl.heading) - dz * Math.cos(pl.heading) > .12 * d)) return false;
     }
     if (this._blocked(x, z) || this.world?.buildingAt?.(x, z)) return false;
-    if ((this.world?.streetSurfaceAt?.(x,z) ?? this.world?.surfaceAt(x,z)) === SURFACE.ROAD) return false;
+    if (this._onStreet(x, z)) return false;
     if (EXCLUDED_ZONES.has(this.world?.safeZoneAt?.(x,z)?.kind)) return false;
     if (this.world?.treesNear?.(x,z,.75)?.length) return false;
     for (const v of this._ctx.vehicles) if (v && Math.hypot(v.x-x, v.z-z) < halfLength(v) + 2) return false;
@@ -927,7 +994,7 @@ export class Peds {
     const d2 = this._playerDist2(x, z);
     if (d2 < SPAWN_MIN * SPAWN_MIN || d2 > SPAWN_MAX * SPAWN_MAX) return false;
     if (this._blocked(x, z)) return false;
-    if ((this.world?.streetSurfaceAt?.(x, z) ?? this.world?.surfaceAt(x, z)) === SURFACE.ROAD) return false;
+    if (this._onStreet(x, z)) return false;
     const zone = this.world?.safeZoneAt?.(x, z);
     if (zone && EXCLUDED_ZONES.has(zone.kind)) return false;
     for (const o of this.peds) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < SPAWN_SPACING * SPAWN_SPACING) return false;
@@ -945,20 +1012,31 @@ export class Peds {
   }
 
   _pause(p) {
+    p._friend = 0;
     p.state = STAND;
     p._why = WHY_PAUSE;
     p._timer = 3 + 9 * this.rng();
     p.speed = 0;
-    if (this._parking && this._ww[p._w]?.shop && p._pace < 2 && this.world?.buildingAt) {
-      const { nx, nz } = this._at(this._ww[p._w], p._s, 0);
-      for (const side of [-1,1]) {
-        const building = this.world.buildingAt(p.x + 6 * nx * side, p.z + 6 * nz * side);
-        if (!building) continue;
-        p._why = WHY_BROWSE;
-        p._watchHeading = Math.atan2(nx * side, -nz * side);
-        break;
+    const shop = this._shopHeading(p);
+    if (shop != null) {
+      p._why = WHY_BROWSE;
+      p._watchHeading = shop;
+    }
+  }
+
+  // Storefront setbacks vary from shallow display windows to deep forecourts.
+  // Use the nearest side, never a display across the street.
+  _shopHeading(p) {
+    if (!this._parking || !this._ww[p._w]?.shop || p._pace >= 2 || !this.world?.buildingAt) return null;
+    const { nx, nz } = this._at(this._ww[p._w], p._s, 0);
+    for (const distance of [2, 4, 6, 8]) {
+      for (const side of [-1, 1]) {
+        const dx = nx * side, dz = nz * side;
+        if (this.world.buildingAt(p.x + dx * distance, p.z + dz * distance) &&
+            !this._onStreet(p.x + dx * distance * .5, p.z + dz * distance * .5)) return Math.atan2(dx, -dz);
       }
     }
+    return null;
   }
 
   /** Back to walking along the nearest walkway, heading away from `(ax, az)` if given. */
@@ -1018,9 +1096,9 @@ export class Peds {
 
   /**
    * Move toward (tx, tz) along the heading, turning at most `rate` rad/s and going round anything blocked. Returns the
-   * distance moved; heading always matches the motion.
+   * distance moved. At close quarters a shoulder can slide along another walker's side.
    */
-  _steer(p, tx, tz, speed, rate, h, fallback) {
+  _steer(p, tx, tz, speed, rate, h, fallback, passing = false) {
     const dx = tx - p.x;
     const dz = tz - p.z;
     const d = Math.hypot(dx, dz);
@@ -1039,13 +1117,19 @@ export class Peds {
     const turn = clamp(diff, -rate * h, rate * h);
     p.heading = wrap(p.heading + turn);
     const v = speed * Math.max(0.2, Math.cos(diff - turn));
-    const nx = p.x + Math.sin(p.heading) * v * h;
-    const nz = p.z - Math.cos(p.heading) * v * h;
-    if (this._blocked(nx, nz)) return 0;
+    let mx = Math.sin(p.heading) * v * h;
+    let mz = -Math.cos(p.heading) * v * h;
+    if (passing && this._flow.close) {
+      this._flow.clearStep(this, p, mx, mz);
+      mx = this._flow.dx;
+      mz = this._flow.dz;
+    }
+    const nx = p.x + mx, nz = p.z + mz;
+    if (this._blocked(nx, nz) || (passing && this._onStreet(nx, nz) && !this._onStreet(p.x, p.z))) return 0;
     p.x = nx;
     p.z = nz;
     if (this.world) p.y = this.world.heightAt(nx, nz);
-    return v * h;
+    return passing ? Math.hypot(mx, mz) : v * h;
   }
 
   /** Whether the way ahead along heading `a` is free both right in front and a step further on. */
@@ -1204,6 +1288,8 @@ export class Peds {
   }
 
   _updateStand(p, h) {
+    if (p._why === WHY_CHAT && this._parking && !this.peds.some(q => q !== p && q.state === STAND &&
+      q._why === WHY_CHAT && Math.hypot(q.x - p.x, q.z - p.z) < 2.1)) p._timer = 0;
     p._timer -= h;
     let moved = 0;
     if ((p._why === WHY_KERB || p._why === WHY_CROSS || p._why === WHY_BROWSE) && finite(p._watchHeading)) {
@@ -1247,6 +1333,24 @@ export class Peds {
       else this._rejoin(p, false);
       return;
     }
+    if (p._why === WHY_CHAT && this._parking) {
+      // At the end of a conversation some friends continue together.
+      // Use the same walk countdown as an implicit pairing key on handoff.
+      const q = this.peds.find(o => o.id === p.id + 1 && o._why === WHY_CHAT && o.state === STAND &&
+        o._w === p._w && Math.abs(o._timer - p._timer) < .15 && Math.hypot(o.x - p.x, o.z - p.z) < 2.1);
+      const w = this._ww[p._w];
+      if (q && p._pace < 2 && q._pace < 2 && !w?.crossing && w?.len > 16 && p.id % 4 !== 0) {
+        const dir = (p._s + q._s) / 2 > w.len / 2 ? -1 : 1;
+        p._friend = q.id;
+        q._friend = p.id;
+        p._dir = q._dir = dir;
+        p._walkFor = 14 + 16 * this.rng();
+        q._walkFor = p._walkFor + h; // the second walker is still due an update this step
+        p._why = q._why = WHY_NONE;
+        p.state = q.state = WALK;
+        return;
+      }
+    }
     if (p._why === WHY_PAUSE || p._why === WHY_CHAT || p._why === WHY_BROWSE) {
       p._walkFor = 8 + 50 * this.rng();
       if (p._why !== WHY_CHAT && this.rng() < 0.15) p._dir = -p._dir;
@@ -1257,6 +1361,7 @@ export class Peds {
   }
 
   _enter(p, packed) {
+    p._friend = 0;
     const wi = packed >> 1;
     const end = packed & 1;
     const w = this._ww[wi];
@@ -1291,10 +1396,7 @@ export class Peds {
     this._enter(p, packed);
   }
 
-  _updateWalk(p, h) {
-    p._walkFor -= h;
-    const w = this._ww[p._w];
-    if (p._walkFor <= 0 && !w.crossing) { this._pause(p); return; }
+  _keepRight(p) {
     // Keep right, and shift a little to pass anyone close ahead.
     const fx = Math.sin(p.heading);
     const fz = -Math.cos(p.heading);
@@ -1315,18 +1417,43 @@ export class Peds {
       }
     }
     p._latT = p._dir * clamp(KEEP_RIGHT + clamp(avoid, -0.9, 0.6), -MAX_LAT, MAX_LAT);
-    p._lat += clamp(p._latT - p._lat, -LAT_RATE * h, LAT_RATE * h);
+  }
+
+  _updateWalk(p, h) {
+    p._walkFor -= h;
+    const w = this._ww[p._w];
+    if (p._walkFor <= 0 && !w.crossing) {
+      // Clear the landing before stopping. A shared stroll can end just as
+      // one of the pair enters a crossing or the other reaches a storefront.
+      if (this._flow && (Math.min(p._s, w.len - p._s) < 2 || this._onStreet(p.x, p.z) ||
+          this.peds.some(q => q !== p && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 1.15 ** 2) ||
+          this._playerDist2(p.x, p.z) < 1.3 ** 2)) {
+        p._walkFor = 1.8 + p.id % 4;
+        p._friend = 0;
+      } else { this._pause(p); return; }
+    }
+    // Never ask someone committed to a crossing to slow for social spacing.
+    const social = this._flow && !w.crossing && p._hurry <= 0;
+    const pace = social ? this._flow.plan(this, p, w, h, KEEP_RIGHT) : p._pace;
+    if (!social) this._keepRight(p);
+    const passing = social && (this._flow.close || this._flow.range > 0 || !!p._friend);
+    const drift = (passing ? 1.25 : LAT_RATE) * h;
+    p._lat += clamp(p._latT - p._lat, -drift, drift);
     if (p._hurry > 0) p._hurry -= h;
-    const speed = p._pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : 1);
-    const ahead = clamp(p._s + p._dir * LOOK, 0, w.len);
+    const speed = pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : 1);
+    const ahead = clamp(p._s + p._dir * (passing ? .68 : LOOK), 0, w.len);
     const pt = this._at(w, ahead, p._lat);
     const tx = pt.x;
     const tz = pt.z;
     const fallback = Math.atan2(pt.tx * p._dir, -pt.tz * p._dir);
-    const moved = this._steer(p, tx, tz, speed, WALK_TURN, h, fallback);
+    const moved = this._steer(p, tx, tz, speed, WALK_TURN, h, fallback, passing);
     p.speed = moved / h;
     p._stuck = moved < 0.2 * speed * h ? p._stuck + h : 0;
-    if (Math.hypot(tx - p.x, tz - p.z) < LOOK + 0.8) {
+    if (passing) {
+      const path = this._at(w, p._s, 0);
+      const along = (p.x - path.x) * path.tx + (p.z - path.z) * path.tz;
+      p._s = clamp(p._s + clamp(along, -speed * h, speed * h), 0, w.len);
+    } else if (Math.hypot(tx - p.x, tz - p.z) < LOOK + 0.8) {
       p._s = clamp(p._s + p._dir * Math.max(moved, 0.3 * speed * h), 0, w.len);
     }
     if ((p._dir > 0 && p._s >= w.len) || (p._dir < 0 && p._s <= 0)) this._arrive(p);
@@ -1490,6 +1617,7 @@ export class Peds {
         const why = (fl >> 1) & 7;
         p._why = why === WHY_KERB || why === WHY_GETUP || why === WHY_STAGGER || why === WHY_CHAT || why === WHY_BROWSE
           ? why : WHY_PAUSE;
+        if (why === WHY_BROWSE) p._watchHeading = this._shopHeading(p);
         if (why === WHY_CROSS && p._w >= 0) {
           const pending = this._ww[p._w].links[p._dir > 0 ? 1 : 0].find(link => this._ww[link >> 1].crossing);
           if (pending != null) {
@@ -1507,6 +1635,25 @@ export class Peds {
       }
       ids.add(id);
       out.push(p);
+    }
+    if (this._parking) {
+      const previous = new Map(this.peds.map(p => [p.id, p]));
+      for (const p of out) {
+        const old = previous.get(p.id);
+        if (old && Math.hypot(old.x - p.x, old.z - p.z) < 4) {
+          p.glance = old.glance;
+          p.greeting = old.greeting;
+          p._cool = old._cool;
+          p._interest = old._interest;
+          p._wave = old._wave;
+          p._visitor = old._visitor;
+        }
+        if (p.state !== WALK || p._friend || p._pace >= 2 || p._walkFor > 30 || p.id % 4 === 0 ||
+            !this._ww[p._w] || this._ww[p._w].crossing) continue;
+        const q = out.find(o => o.id === p.id + 1 && o._pace < 2 && o.state === WALK && o._dir === p._dir &&
+          o._w === p._w && o._walkFor === p._walkFor && Math.hypot(o.x - p.x, o.z - p.z) < 2.6);
+        if (q) { p._friend = q.id; q._friend = p.id; }
+      }
     }
     this.peds = out;
     for (const id of ids) if (id >= this._id) this._id = id + 1;

@@ -32,9 +32,10 @@ import { stairLanding } from './dale-interior.js';
 import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import * as cmb from './roam-combat.js';
-import { savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
+import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
 import { editAppearance } from './appearance-view.js';
 import { People } from './people.js';
+import { NeighborGreeting } from './neighbor.js';
 import { GroundContacts } from './ground-contacts.js';
 import { TireTrails } from './tire-trails.js';
 import { VehicleViews, vehicleHoodMount, vehicleSeatOffsets } from './vehicles-view.js';
@@ -294,6 +295,9 @@ export class Roam {
     };
 
     this.customLook = savedLook();
+    this.wardrobe = savedStyle();
+    this.neighbor = new NeighborGreeting();
+    hud.on('greet', () => { this.neighbor.tapped = true; });
     this.bindUi();
     this.initCombat();
     this.initEconomy();
@@ -400,13 +404,14 @@ export class Roam {
     hud.on('game-day', () => watchGame(hud));
     hud.on('homes', () => propertyDesk(this.town));
     this.on('home-account', () => propertyDesk(this.town));
-    hud.on('appearance', () => editAppearance(hud, this.cityLook, this.teeFavor?.unlocked));
+    hud.on('appearance', () => editAppearance(hud, this.cityLook, this.teeFavor?.unlocked, this.wardrobe));
     hud.on('postcards', () => this.postcards.album());
     hud.on('street-photos', () => showStreetPhotos(this, makeHudElement));
-    hud.on('save-look', look => {
+    hud.on('save-look', ({look, style}) => {
       if (!validLook(look)) return;
       this.customLook = look.slice();
-      if (!saveLook(look)) hud.toast('Look changed for this visit. Storage is unavailable.');
+      this.wardrobe = cleanStyle(style);
+      if (!saveLook(look) || !saveStyle(this.wardrobe)) hud.toast('Look changed for this visit. Storage is unavailable.');
       this.setPaused(false);
     });
     hud.on('hit-effects', (value) => this.hitEffects.setLevel(value));
@@ -545,6 +550,7 @@ export class Roam {
       this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates());
       this.town?.tick();
       this.stepRegister(dt, i.pause || this.hud.overlayOpen);
+      this.neighbor.update(this, i);
       if (i.interact && this.player.mode !== 'golf') this.interact();
       if (this.teeFavor?.active && !i.pause && !this.hud.overlayOpen && !this.homeAccountOpen) {
         this.firstTeeEvent(this.teeFavor.step(dt, p, this.myVehicle()));
@@ -2185,7 +2191,7 @@ export class Roam {
     const p = this.player;
     const [fx, fz] = this.focusXZ();
     const v = this.myVehicle();
-    const players = [{ id: this.playerId, onFoot: p.mode === 'foot', x: fx, z: fz, heading: p.heading }];
+    const players = [{ id: this.playerId, onFoot: p.mode === 'foot', x: fx, y: p.y, z: fz, heading: p.heading }];
     const obstacles = [];
     const movers = [];
     const idle = [];
@@ -2542,8 +2548,8 @@ export class Roam {
     this.updateCityAudio(v, live);
     if (inside) {
       const ip = this.interiorPeople;
-      ip.begin(this.time);
-      const stride = ip.add({ id: 'local-avatar', hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
+      ip.begin(this.time, this.camera.position, { tier: this.tier, reducedMotion: this.reducedMotion?.matches });
+      const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
         z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt });
       this.playFootfall(stride, live, true);
       const contact = this.town?.tapeView.contact(inside);
@@ -2562,14 +2568,14 @@ export class Roam {
     const people = this.people;
     this.contacts.begin(fx, fz);
     if (p.mode === 'golf') for (const golfer of this.game.players.values()) this.contacts.vehicle(golfer.cart, VEHICLES.cart);
-    people.begin(this.time);
+    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches });
     const motion = this.seatMotion && this.seatMotion.until > this.time ? this.seatMotion : null;
     const progress = motion ? clamp(1 - (motion.until - this.time) / SEAT_BLEND, 0, 1) : 1;
     if (p.mode === 'foot' || p.mode === 'swim' || p.mode === 'down') {
       const drawn = p.mode === 'foot' && !this.loadout.holstered && this.loadout.weapon !== 'fist' ? this.loadout.weapon : null;
       const reloadProgress = drawn && this.loadout.reload > 0 ? 1 - this.loadout.reload / WEAPONS[drawn].reload : 0;
       const steppingOut = p.mode === 'foot' && motion?.vehicle === null;
-      const stride = people.add({ id: 'local-avatar', hidden: this.cam.hideAvatar, x: steppingOut ? lerp(motion.at[0], a.x, progress) : a.x,
+      const stride = people.add({ ...this.wardrobe, id: 'local-avatar', hidden: this.cam.hideAvatar, greeting: this.neighbor.weight(), x: steppingOut ? lerp(motion.at[0], a.x, progress) : a.x,
         guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand,
         punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: steppingOut ? lerp(motion.at[2], a.z, progress) : a.z, heading: a.heading,
@@ -2586,14 +2592,14 @@ export class Roam {
       const seated = progress > 0.55;
       const t = seated ? (progress - 0.55) / 0.45 : progress / 0.55;
       if (!seated || VEHICLES[v.kind]?.openCabin) {
-        people.add({ id: 'local-avatar', x: seated ? lerp(dx, sx, t) : lerp(ax, dx, t), y: seated ? lerp(v.y + 0.28, sy, t) : lerp(ay, v.y, t),
+        people.add({ ...this.wardrobe, id: 'local-avatar', x: seated ? lerp(dx, sx, t) : lerp(ax, dx, t), y: seated ? lerp(v.y + 0.28, sy, t) : lerp(ay, v.y, t),
           z: seated ? lerp(dz, sz, t) : lerp(az, dz, t), heading: v.heading, anim: seated ? 'sit' : 'walk', t: this.time, look });
       }
     } else if (v && !this.cam.cockpitActive && VEHICLES[v.kind]?.openCabin) {
       const [sx, sy, sz] = this.seatOffsets[v.kind][0];
       const cs = Math.cos(v.heading);
       const sn = Math.sin(v.heading);
-      people.add({ id: 'local-avatar', x: v.x + sx * cs - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * cs, heading: v.heading, anim: 'sit', t: this.time, look });
+      people.add({ ...this.wardrobe, id: 'local-avatar', x: v.x + sx * cs - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * cs, heading: v.heading, anim: 'sit', t: this.time, look });
     }
     if (jobVisible && this.teePlan) {
       const [x, z] = this.teePlan.board;
@@ -2604,9 +2610,9 @@ export class Roam {
     if (p.mode !== 'interior') {
       for (const q of this.systems.peds.peds) {
         if (q.state === 'gone' || Math.abs(q.x - fx) > 160 || Math.abs(q.z - fz) > 160) continue;
-        people.add({ id: q.id, x: q.x, y: Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z), z: q.z, heading: q.heading,
+        people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z), z: q.z, heading: q.heading,
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0,
-          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: q.state === 'down' ? this.env.floorAt : null,
+          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 14) ? this.env.floorAt : null,
           staticPose: Math.hypot(q.x - fx, q.z - fz) > 70,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q) });
       }
@@ -2685,6 +2691,7 @@ export class Roam {
     const prompt = this.paused || hud.overlayOpen ? '' : exitHint ||
       (staged ? 'Release handbrake to launch' : core.promptLine(this.target, this.device));
     hud.setPrompt(prompt);
+    hud.offerGreeting?.(!this.paused && !hud.overlayOpen && p.mode === 'foot' && this.neighbor.available, this.device);
     hud.setHealth(p.health);
     const condition = v ? Math.round(v.health / VEHICLES[v.kind].health * 100) : 100;
     const altitude = v?.kind === 'heli' ? ` · ${Math.round((v.y - this.world.heightAt(v.x, v.z)) * 3.281)} ft` : '';
@@ -2719,7 +2726,7 @@ export class Roam {
     let sim = 0;
     for (let k = 0; k < n; k++) {
       const i = { ...core.neutralIntent(), ...patch };
-      if (k > 0) Object.assign(i, { jump: false, camera: false, beams: false, interact: false, pause: false, lookX: 0, lookY: 0, zoom: 0, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0 });
+      if (k > 0) Object.assign(i, { jump: false, camera: false, beams: false, interact: false, greet: false, pause: false, lookX: 0, lookY: 0, zoom: 0, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0 });
       const s0 = performance.now();
       this.step(dt, i);
       sim += performance.now() - s0;

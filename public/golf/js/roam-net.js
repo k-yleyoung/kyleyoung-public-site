@@ -1,4 +1,4 @@
-import { validLook } from './appearance.js';
+import { cleanStyle, validLook } from './appearance.js';
 // The shared world: glue between free roam (roam.js) and a room session (net.js). Sends the local
 // player and their vehicle, draws and collides with everyone else, runs or follows the host's
 // traffic and pedestrians, keeps one driver per vehicle, and carries golf invitations. No DOM and no
@@ -648,7 +648,7 @@ export class RoamNet {
     const r = this.remote.get(msg.from);
     if (!r?.connected) return;
     if (msg.k === 'appearance') {
-      if (validLook(msg.look)) r.look = msg.look.slice();
+      if (validLook(msg.look)) { r.look = msg.look.slice(); r.wardrobe = cleanStyle(msg.style); }
     } else if (msg.k === 'golf-pose') {
       if (r.golfStage !== msg.stage || (r.golfStage !== GOLF_STAGE.address && r.golfStage !== GOLF_STAGE.flight)) return;
       const pose = cleanGolfPose(msg.club, msg.swing);
@@ -929,7 +929,7 @@ export class RoamNet {
     // Send the four palette indices separately so old clients still understand positions.
     if (others && roam.cityLook && roam.cityLook !== this.sentLook && now >= (this.nextLookAt ?? 0)) {
       this.nextLookAt = now + 500;
-      if (this.sendLiveEv({ k: 'appearance', look: roam.cityLook })) this.sentLook = roam.cityLook;
+      if (this.sendLiveEv({ k: 'appearance', look: roam.cityLook, style: roam.wardrobe })) this.sentLook = roam.cityLook;
     }
     roam.setRemoteTargets?.(targets);
     if (host) roam.setRemoteSuspects?.(suspects);
@@ -940,7 +940,7 @@ export class RoamNet {
       const ctx = roam.systemsContext();
       sys.traffic.setObstacles(ctx.obstacles);
       sys.traffic.step(dt);
-      sys.peds.step(dt, { players: [], vehicles: ctx.movers });
+      sys.peds.step(dt, { players: [], observers: ctx.players, vehicles: ctx.movers });
     } else {
       if (others && roam.paused) sys.update(dt, roam.systemsContext());
       // With one guest, the relay still needs world updates for the next visit.
@@ -967,7 +967,7 @@ export class RoamNet {
     for (const r of this.remote.values()) {
       const d = r.drawn;
       if (!d || !r.connected || !r.state || r.state.mode === 3) continue;
-      ctx.players.push({ id: r.id, onFoot: r.state?.mode === 0, x: d.x, z: d.z, heading: d.heading });
+      ctx.players.push({ id: r.id, onFoot: r.state?.mode === 0, x: d.x, y: d.y, z: d.z, heading: d.heading });
       const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
       if (v) {
         const size = VEHICLES[v.kind] ?? VEHICLES.car;
@@ -1008,7 +1008,7 @@ export class RoamNet {
           const [sx, sy, sz] = roam.seatOffsets?.[v.kind]?.[0] ?? [0.3, 0.9, 0.2];
           const c = Math.cos(v.heading);
           const sn = Math.sin(v.heading);
-          people.add({ id, x: v.x + sx * c - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * c, heading: v.heading, anim: 'sit', t, look: r.look });
+          people.add({ ...r.wardrobe, id, x: v.x + sx * c - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * c, heading: v.heading, anim: 'sit', t, look: r.look });
           y = v.y + sy;
         } else {
           if (st.mode === 2) y = roam.world.waterAt?.(d.x, d.z)?.level ?? d.y;
@@ -1020,7 +1020,7 @@ export class RoamNet {
             : null;
           const reloadProgress = weapon && hasPose && pose >= HELD_WEAPONS.length
             ? clamp((t - r.reloadAt) / WEAPONS[weapon].reload, 0, 1) : 0;
-          people.add({ id, x: d.x, y, z: d.z, heading: d.heading, anim, t: t + r.seat * 0.41,
+          people.add({ ...r.wardrobe, id, x: d.x, y, z: d.z, heading: d.heading, anim, t: t + r.seat * 0.41,
             guard: st.mode === 0 && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
               * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0, leftHand: r.leftHand,
             punch: st.mode === 0 ? (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS : 1,

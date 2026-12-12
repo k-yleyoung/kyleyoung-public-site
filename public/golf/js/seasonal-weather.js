@@ -6,6 +6,7 @@ export const SKY_OPTIONS = {
   clear: 'Afternoon',
   dusk: 'Sunset',
   night: 'After dark',
+  rain: 'Rain shower',
   snow: 'Snowfall',
   funnel: 'Tornado',
 };
@@ -22,6 +23,7 @@ export function snowCover(previous, falling, dt) {
 
 export function localForecast(actual, setting) {
   if (setting === 'auto' || !Object.hasOwn(SKY_OPTIONS, setting)) return actual;
+  if (setting === 'rain') return { time: actual.time, night: 0, twilight: 0, rain: .78, wetness: .96, cloud: .91, mist: .23, windX: 2.7, windZ: .84 };
   const snow = setting === 'snow',
     storm = setting === 'funnel';
   return {

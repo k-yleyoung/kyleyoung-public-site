@@ -1,0 +1,529 @@
+// Garments are fitted to People's joints in metres and face -Z. Every
+// garment is a shared batch, including all its trim and hardware.
+import * as THREE from 'three';
+import { Mesher } from './vehicles-view.js';
+
+export const OUTFIT_NAMES = ['Hoodie', 'Zip jacket', 'Field vest'];
+const CLOTH = [1, 1, 1],
+  RIB = [0.62, 0.61, 0.6],
+  EDGE = [1.25, 1.25, 1.22];
+const DARK = [0.135, 0.137, 0.144],
+  LIGHT = [1.9, 1.88, 1.84],
+  FRONT = [0, 0, -1],
+  BACK = [0, 0, 1];
+
+// Elliptical sections at fabric creases. Use the sloping tangent of
+// adjacent rows for soft normals, with a separate tint for each panel.
+function fabric(m, rows, sides, warp) {
+  const rings = rows.map(([y, rx, rz, , z = 0], i) =>
+    Array.from({ length: sides }, (_, j) => {
+      const a = (Math.PI * 2 * j) / sides;
+      const point = new THREE.Vector3(rx * Math.sin(a), y, z - rz * Math.cos(a));
+      if (warp) warp(point, a, i);
+      return point;
+    }),
+  );
+  const normals = rings.map((ring, i) =>
+    ring.map((_, j) => {
+      const up = rings[Math.min(rows.length - 1, i + 1)][j].clone().sub(rings[Math.max(0, i - 1)][j]);
+      const side = ring[(j + 1) % sides].clone().sub(ring[(j + sides - 1) % sides]);
+      return up.cross(side).normalize().toArray();
+    }),
+  );
+  for (let i = 1; i < rings.length; i++) {
+    const shade = rows[i][3] || CLOTH;
+    for (let j = 0; j < sides; j++) {
+      const k = (j + 1) % sides;
+      const a = rings[i - 1][j].toArray(),
+        b = rings[i][j].toArray();
+      const c = rings[i][k].toArray(),
+        d = rings[i - 1][k].toArray();
+      const na = normals[i - 1][j],
+        nb = normals[i][j],
+        nc = normals[i][k],
+        nd = normals[i - 1][k];
+      m.tri(a, b, c, shade, null, na, nb, nc);
+      m.tri(a, c, d, shade, null, na, nc, nd);
+    }
+  }
+}
+
+const SHADE = [0.81, 0.81, 0.82],
+  SEAM = [0.28, 0.28, 0.29],
+  GLEAM = [3.3, 3.25, 3.1];
+
+// Lay a continuous binding or zipper tape over a curved panel.
+function tape(m, path, width, color, side = FRONT) {
+  let prev;
+  for (const [x, y, z] of path) {
+    const next = [
+      [x - width * 0.5, y, z],
+      [x + width * 0.5, y, z],
+    ];
+    if (prev) m.quad(...prev, next[1], next[0], color, side);
+    prev = next;
+  }
+}
+
+// Turn the exposed edges of a sewn-on panel back into the torso. The
+// gussets are most visible from sidewalk-level views along the flank.
+function gusset(m, path, outward, tone = RIB, depth = 0.05) {
+  const back = ([x, y, z]) => [x, y, z + depth];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      b = path[i];
+    m.quad(a, b, back(b), back(a), tone, outward);
+  }
+}
+
+function hood(m) {
+  // The thrown-back hood drapes in a point between the shoulder blades.
+  fabric(
+    m,
+    [
+      [0.318, 0.018, 0.014, RIB, 0.152],
+      [0.39, 0.106, 0.052, SHADE, 0.155],
+      [0.509, 0.155, 0.088, CLOTH, 0.138],
+      [0.584, 0.149, 0.079, EDGE, 0.119],
+      [0.626, 0.108, 0.06, RIB, 0.114],
+      [0.597, 0.089, 0.043, SEAM, 0.115],
+      [0.519, 0.012, 0.009, DARK, 0.14],
+    ],
+    12,
+    (p, a, i) => {
+      p.y += 0.026 * Math.sin(a) ** 2 * (i <= 1 ? 1 : -0.5);
+      p.x -= 0.019 * Math.max(0, 1 - i * 0.36);
+    },
+  );
+  for (const s of [-1, 1]) {
+    // Collar folds, drawstring channel, cords and aglets.
+    m.quad([0, 0.495, -0.16], [s * 0.116, 0.558, -0.099], [s * 0.092, 0.622, -0.058], [0, 0.54, -0.138], SHADE, FRONT);
+    m.tri([0, 0.496, -0.161], [s * 0.13, 0.55, -0.102], [s * 0.097, 0.586, -0.092], EDGE, FRONT);
+    const y = 0.332 + s * 0.024,
+      x = 0.04 * s;
+    m.box(0.017, 0.016, 0.006, x, 0.54, -0.144, SEAM);
+    m.beam([x, 0.54, -0.147], [x * 1.35, 0.423, -0.172], 0.004, 0.004, GLEAM, 4);
+    m.beam([x * 1.35, 0.423, -0.172], [x * 1.22, y, -0.168], 0.004, 0.004, GLEAM, 4);
+    m.box(0.008, 0.024, 0.008, x * 1.22, y, -0.168, DARK);
+    gusset(
+      m,
+      [
+        [0, 0.54, -0.138],
+        [s * 0.092, 0.622, -0.058],
+        [s * 0.116, 0.558, -0.099],
+      ],
+      [0, 1, 0],
+      CLOTH,
+    );
+    // One continuous kangaroo pouch, bound at both side openings.
+    const a = [0, 0.223, -0.159],
+      b = [s * 0.092, 0.223, -0.145];
+    const c = [s * 0.153, 0.088, -0.148],
+      d = [0, 0.088, -0.186];
+    gusset(m, [a, b], [0, 1, 0]);
+    gusset(m, [b, c, [s * 0.153, 0.041, -0.148]], [s, 0, 0], SEAM);
+    gusset(
+      m,
+      [
+        [s * 0.153, 0.041, -0.148],
+        [0, 0.041, -0.182],
+      ],
+      [0, -1, 0],
+    );
+    m.quad(a, b, c, d, SHADE, FRONT);
+    m.quad(d, c, [s * 0.153, 0.041, -0.148], [0, 0.041, -0.182], SHADE, FRONT);
+    m.quad(b, c, [s * 0.142, 0.088, -0.154], [s * 0.081, 0.223, -0.151], EDGE, FRONT);
+    m.quad(a, b, [s * 0.092, 0.217, -0.149], [0, 0.217, -0.164], RIB, FRONT);
+  }
+}
+
+function jacket(m, vest, rows) {
+  const zipper = rows.slice(1, -1).map(([y, , r]) => [0, y, -r - 0.003]);
+  tape(m, zipper, vest ? 0.054 : 0.032, vest ? RIB : SEAM);
+  tape(
+    m,
+    zipper.map(([x, y, z]) => [x, y, z - 0.002]),
+    0.008,
+    vest ? DARK : LIGHT,
+  );
+  m.box(0.018, 0.027, 0.01, 0, 0.491, -0.157, DARK);
+  m.box(0.009, 0.042, 0.011, 0, 0.469, -0.165, GLEAM, 0.25);
+  for (const s of [-1, 1]) {
+    const lapel = (x, y, z) => [s * x, y, z];
+    m.quad(
+      lapel(0.008, 0.477, -0.156),
+      lapel(0.013, 0.616, -0.109),
+      lapel(0.108, 0.635, -0.049),
+      lapel(0.134, 0.536, -0.108),
+      vest ? RIB : SHADE,
+      FRONT,
+    );
+    m.tri(lapel(0.008, 0.477, -0.157), lapel(0.134, 0.536, -0.109), lapel(0.08, 0.571, -0.118), EDGE, FRONT);
+    m.quad(
+      lapel(0.014, 0.618, -0.11),
+      lapel(0.108, 0.637, -0.05),
+      lapel(0.108, 0.629, -0.054),
+      lapel(0.014, 0.609, -0.113),
+      DARK,
+      FRONT,
+    );
+    gusset(m, [lapel(0.013, 0.616, -0.109), lapel(0.108, 0.635, -0.049)], [0, 1, 0], RIB, 0.073);
+    gusset(m, [lapel(0.108, 0.635, -0.049), lapel(0.134, 0.536, -0.108)], [s, 0, 0], SHADE, 0.07);
+    if (vest) {
+      for (const [y, h, offset] of [
+        [0.419, 0.107, -0.019],
+        [0.184, 0.159, -0.037],
+      ]) {
+        const p = (x, dy, d = 0) => [s * x, y + dy, offset - 0.15 + 0.049 * (x / 0.16) ** 2 - d];
+        for (const [a, b] of [
+          [0.041, 0.095],
+          [0.095, 0.159],
+        ]) {
+          gusset(m, [p(a, 0, 0.003), p(b, 0, 0.003)], [0, 1, 0], CLOTH);
+          gusset(m, [p(a, -h), p(b, -h)], [0, -1, 0]);
+          m.quad(p(a, 0), p(b, 0), p(b, -h), p(a, -h), SHADE, FRONT);
+          m.quad(p(a, 0, 0.003), p(b, 0, 0.003), p(b, -0.048, 0.007), p(a, -0.048, 0.007), EDGE, FRONT);
+          m.quad(p(a, -0.044, 0.008), p(b, -0.044, 0.008), p(b, -0.05, 0.008), p(a, -0.05, 0.008), SEAM, FRONT);
+        }
+        gusset(m, [p(0.159, 0, 0.003), p(0.159, -h)], [s, 0, 0]);
+        gusset(m, [p(0.041, 0, 0.003), p(0.041, -h)], [-s, 0, 0]);
+        m.box(0.012, 0.012, 0.008, ...p(0.095, -0.029, 0.008), DARK);
+      }
+    } else {
+      const path = [
+        [s * 0.153, 0.238, -0.112],
+        [s * 0.113, 0.151, -0.148],
+        [s * 0.074, 0.055, -0.173],
+      ];
+      for (const side of [-1, 1]) {
+        gusset(
+          m,
+          path.map(([x, y, z]) => [x + 0.0175 * side, y, z]),
+          [side, 0, 0],
+        );
+      }
+      tape(m, path, 0.035, SEAM);
+      tape(
+        m,
+        path.map(([x, y, z]) => [x + 0.007 * s, y, z - 0.002]),
+        0.019,
+        EDGE,
+      );
+      // Contrast yoke fronts and a continuous seam over the back.
+      for (const sign of [-1, 1]) {
+        const face = sign > 0 ? BACK : FRONT;
+        const q = (x, y, r) => [x * s, y, sign * r];
+        gusset(
+          m,
+          [q(0.034, 0.432, 0.168), q(0.112, 0.422, 0.146), q(0.196, 0.41, 0.088)],
+          [0, 1, 0],
+          SHADE,
+          -sign * 0.045,
+        );
+        gusset(m, [q(0.034, 0.432, 0.168), q(0.034, 0.402, 0.167)], [-s, 0, 0], SEAM, -sign * 0.045);
+        m.quad(
+          q(0.034, 0.432, 0.168),
+          q(0.112, 0.422, 0.146),
+          q(0.112, 0.392, 0.142),
+          q(0.034, 0.402, 0.167),
+          RIB,
+          face,
+        );
+        m.quad(q(0.112, 0.422, 0.146), q(0.196, 0.41, 0.088), q(0.196, 0.381, 0.08), q(0.112, 0.392, 0.142), RIB, face);
+      }
+    }
+  }
+}
+
+function outerwear(cut) {
+  const m = new Mesher(),
+    vest = cut === 2;
+  const base = cut === 0 ? -0.065 : vest ? -0.096 : -0.049;
+  const rows = [
+    [base, 0.186, 0.109],
+    [base + 0.008, 0.216, 0.147, RIB],
+    [base + 0.045, 0.218, 0.148, vest ? SHADE : RIB],
+    [0.04, 0.223, 0.156],
+    [0.094, 0.212, 0.149],
+    [0.21, 0.198, 0.136],
+    [0.345, 0.21, 0.151],
+    [0.422, 0.222, 0.161],
+    [0.492, 0.235, 0.145],
+    [0.541, 0.208, 0.124],
+    [0.569, 0.155, 0.113],
+    [0.617, 0.098, 0.097, cut ? RIB : SHADE],
+    [0.623, 0.056, 0.059, SEAM],
+  ];
+  fabric(m, rows, 16, (p, a, i) => {
+    if (i < 5) p.z *= 1 + 0.45 * Math.sin(a) ** 2;
+    if (i >= 3 && i <= 6) p.y += 0.012 * Math.sin(3 * a + i * 1.67);
+    if (i >= 7 && vest) p.x *= 0.95;
+    if (cut === 0 && i >= 9) p.y -= 0.012 * Math.max(0, Math.cos(a));
+  });
+  for (let j = 0; j < m.p.length; j += 3) {
+    const x = m.p[j],
+      y = m.p[j + 1],
+      z = m.p[j + 2];
+    const folds = y < 0.3 ? 0.12 * Math.sin(y * 53 + x * 17) + 0.05 * Math.cos(x * 47 + z * 25) : 0;
+    const ao = Math.abs(x) > 0.15 && y > 0.22 && y < 0.51 ? 0.74 : 1;
+    for (let k = 0; k < 3; k++) m.c[j + k] *= ao + folds;
+  }
+  if (!cut) hood(m);
+  else jacket(m, vest, rows);
+  return m.build();
+}
+
+function sleeve(lower) {
+  const m = new Mesher();
+  // Both ends overlap under elbow flexion. Gather the fabric into a
+  // smaller ribbed wrist and a gusset under each shoulder.
+  fabric(
+    m,
+    lower
+      ? [
+          [-0.231, 0.027, 0.032],
+          [-0.23, 0.044, 0.047, RIB],
+          [-0.191, 0.046, 0.05, RIB],
+          [-0.186, 0.052, 0.057, SHADE],
+          [-0.165, 0.056, 0.064],
+          [-0.078, 0.066, 0.08, CLOTH, -0.005],
+          [-0.021, 0.061, 0.073, SHADE],
+          [0.013, 0.062, 0.07],
+          [0.058, 0.026, 0.03],
+        ]
+      : [
+          [-0.354, 0.015, 0.017],
+          [-0.323, 0.058, 0.064],
+          [-0.291, 0.068, 0.076],
+          [-0.268, 0.066, 0.073, SHADE],
+          [-0.225, 0.073, 0.082],
+          [-0.122, 0.076, 0.084],
+          [-0.019, 0.084, 0.094],
+          [0.029, 0.077, 0.081],
+          [0.046, 0.05, 0.06],
+          [0.053, 0.003, 0.004],
+        ],
+    8,
+    (p, a, i) => {
+      if (!lower && i > 5) p.y -= 0.012 * Math.sin(a) ** 2;
+      if (i === 4 || i === 5) p.y += 0.012 * Math.sin(a * 2 + i);
+    },
+  );
+  return m.build();
+}
+
+function daypack() {
+  const m = new Mesher();
+  fabric(
+    m,
+    [
+      [0.078, 0.084, 0.04, RIB, 0.195],
+      [0.098, 0.146, 0.089, SEAM, 0.197],
+      [0.164, 0.164, 0.107, RIB, 0.197],
+      [0.179, 0.166, 0.11, SHADE, 0.197],
+      [0.39, 0.158, 0.103, CLOTH, 0.185],
+      [0.454, 0.148, 0.089, CLOTH, 0.179],
+      [0.507, 0.116, 0.075, CLOTH, 0.163],
+      [0.529, 0.075, 0.048, SHADE, 0.142],
+      [0.53, 0.01, 0.012, RIB, 0.141],
+    ],
+    12,
+  );
+  // Gusseted outer pocket with an inset zip and reflective patch.
+  fabric(
+    m,
+    [
+      [0.138, 0.081, 0.031, RIB, 0.272],
+      [0.155, 0.123, 0.053, SHADE, 0.277],
+      [0.266, 0.122, 0.054, CLOTH, 0.277],
+      [0.29, 0.116, 0.05, RIB, 0.276],
+      [0.299, 0.114, 0.05, DARK, 0.276],
+      [0.323, 0.093, 0.049, CLOTH, 0.268],
+      [0.342, 0.071, 0.03, CLOTH, 0.259],
+    ],
+    10,
+  );
+  m.box(0.058, 0.026, 0.008, 0, 0.222, 0.331, GLEAM);
+  m.box(0.007, 0.042, 0.009, 0.061, 0.272, 0.319, SEAM, -0.14, 0, 0.19);
+  m.box(0.073, 0.011, 0.018, 0, 0.556, 0.163, DARK);
+  for (const s of [-1, 1]) {
+    m.box(0.012, 0.065, 0.018, s * 0.034, 0.525, 0.162, DARK);
+    // Shoulder straps are routed over the highest outerwear. Their
+    // inboard faces fold back into the bag below the armpits.
+    const path = [
+      [s * 0.095, 0.47, 0.154],
+      [s * 0.129, 0.55, 0.085],
+      [s * 0.133, 0.58, 0.031],
+      [s * 0.134, 0.578, -0.04],
+      [s * 0.137, 0.563, -0.079],
+      [s * 0.141, 0.516, -0.119],
+      [s * 0.149, 0.423, -0.136],
+      [s * 0.161, 0.326, -0.11],
+      [s * 0.198, 0.244, -0.052],
+      [s * 0.205, 0.212, 0.048],
+      [s * 0.143, 0.185, 0.166],
+    ];
+    for (let i = 1; i < path.length; i++) {
+      const strip = ([x, y, z], d) => [x + d * s, y + (i >= 9 ? d : 0), z];
+      const a = path[i - 1],
+        b = path[i];
+      const front = [0, a[2] - b[2], b[1] - a[1]];
+      const width = i < 8 ? 0.021 : 0.013;
+      const points = [strip(a, -width), strip(a, width), strip(b, width), strip(b, -width)];
+      m.quad(...points, i < 8 ? SEAM : DARK, front);
+      m.quad(
+        ...points,
+        DARK,
+        front.map((v) => -v),
+      );
+    }
+    m.box(0.044, 0.021, 0.019, s * 0.16, 0.337, -0.119, DARK, 0.14, 0.53 * s, 0.11 * s);
+  }
+  return m.build();
+}
+
+function shoe(boot) {
+  const m = new Mesher();
+  const sole = boot ? [0.19, 0.15, 0.12] : [0.8, 0.81, 0.8];
+  fabric(
+    m,
+    [
+      [-0.076, 0.063, 0.145, CLOTH, -0.065],
+      [-0.06, 0.065, 0.149, sole, -0.065],
+      [-0.047, 0.065, 0.148, boot ? RIB : LIGHT, -0.065],
+      [-0.036, 0.065, 0.145, SHADE, -0.065],
+      [-0.014, 0.064, 0.138, CLOTH, -0.062],
+      [0.017, 0.062, 0.099, CLOTH, -0.024],
+      [0.036, 0.063, 0.08, SHADE, 0.001],
+      [boot ? 0.084 : 0.044, 0.063, 0.08, boot ? RIB : SEAM],
+      [boot ? 0.102 : 0.048, 0.064, 0.081, DARK],
+      [boot ? 0.104 : 0.05, 0.045, 0.05, SEAM],
+    ],
+    10,
+  );
+
+  // Lace channel follows the convex instep, then turns up the face of
+  // the padded boot tongue. Cross each lace above a darker recess.
+  const tongue = [
+    [0, -0.01, -0.196],
+    [0, 0.017, -0.13],
+    [0, 0.038, -0.083],
+  ];
+  if (boot) tongue.push([0, 0.099, -0.085]);
+  tape(m, tongue, 0.054, boot ? SHADE : SEAM);
+  const laces = [
+    [-0.004, -0.184],
+    [0.005, -0.163],
+    [0.014, -0.142],
+    [0.024, -0.121],
+    [0.034, -0.098],
+  ];
+  if (boot) laces.push([0.05, -0.088], [0.068, -0.088], [0.086, -0.089]);
+  for (let i = 1; i < laces.length; i++) {
+    const [y, z] = laces[i - 1],
+      [y1, z1] = laces[i];
+    const p = (s, u) => [s * 0.025, y + (y1 - y) * u, z + (z1 - z) * u - 0.002];
+    const shade = boot ? SEAM : LIGHT;
+    m.quad(p(-1, 0), p(1, 0.62), p(1, 1), p(-1, 0.38), shade, [0, 1, -1]);
+    m.quad(p(1, 0), p(-1, 0.62), p(-1, 1), p(1, 0.38), shade, [0, 1, -1]);
+  }
+  for (const s of [-1, 1]) {
+    const q = (x, y, z) => [s * x, y, z];
+    const lateral = [s, 0, 0];
+    m.quad(
+      q(0.061, -0.042, -0.105),
+      q(0.059, -0.016, -0.115),
+      q(0.065, 0.021, 0.007),
+      q(0.065, -0.014, 0.006),
+      boot ? SEAM : LIGHT,
+      lateral,
+    );
+    m.quad(
+      q(0.065, -0.036, -0.008),
+      q(0.065, 0.023, 0.001),
+      q(0.056, 0.02, 0.04),
+      q(0.041, -0.04, 0.05),
+      boot ? RIB : SEAM,
+      lateral,
+    );
+    if (!boot) continue;
+    for (let i = 0; i < 4; i++) {
+      const z = -0.134 + i * 0.044;
+      const tread = (d, y) => q(0.066 * Math.sqrt(1 - ((z + d + 0.065) / 0.149) ** 2), y, z + d);
+      m.quad(tread(0, -0.076), tread(0.026, -0.076), tread(0.026, -0.063), tread(0, -0.063), DARK, lateral);
+    }
+    for (const y of [0.05, 0.068, 0.086]) {
+      m.quad(
+        q(0.022, y - 0.005, -0.089),
+        q(0.022, y + 0.005, -0.089),
+        q(0.034, y + 0.005, -0.069),
+        q(0.034, y - 0.005, -0.069),
+        EDGE,
+        FRONT,
+      );
+    }
+  }
+  m.box(0.023, boot ? 0.057 : 0.039, 0.011, 0, boot ? 0.09 : 0.039, 0.076, RIB);
+  return m.build();
+}
+
+const SHOES = [0xd0cebf, 0x56637d, 0x894839, 0x805432, 0x4d382c].map((h) => new THREE.Color(h));
+const PACKS = [0x333637, 0x9f4b34, 0x4b6049, 0x304461].map((h) => new THREE.Color(h));
+
+function variant(id, look) {
+  if (id === 'studio' || id === 'local-avatar') id = 1;
+  let n = typeof id === 'number' ? id : (look?.[1] ?? 0) + 37 * (look?.[2] ?? 0);
+  if (typeof id === 'string') for (let i = 0; i < id.length; i++) n = Math.imul(n, 31) + id.charCodeAt(i);
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+  return (n ^ (n >>> 15)) >>> 0;
+}
+
+function wear(batch, joint, index, tint) {
+  const count = batch.count++;
+  const from = joint.instanceMatrix.array;
+  const to = batch.instanceMatrix.array;
+  for (let j = 0; j < 16; j++) to[16 * count + j] = from[16 * index + j];
+  batch.setColorAt(count, tint);
+}
+
+export class StreetOutfits {
+  constructor(make, parts) {
+    this.parts = parts;
+    this.lining = new THREE.Color();
+    this.batches = [];
+    const batch = (name, geo, per = 1) => {
+      const mesh = make(name, geo, per);
+      this.batches.push(mesh);
+      return (parts[name] = mesh);
+    };
+    this.cuts = ['hoodie', 'jacket', 'vest'].map((name, i) => batch(name, outerwear(i)));
+    this.sleeve = batch('sleeve', sleeve(false), 2);
+    this.cuff = batch('cuff', sleeve(true), 2);
+    this.pack = batch('daypack', daypack());
+    this.boot = batch('boot', shoe(true), 2);
+    this.trainer = batch('trainer', shoe(false), 2);
+  }
+
+  begin() {
+    for (const batch of this.batches) batch.count = 0;
+  }
+
+  add(i, id, look, top, bottom, style, backpack) {
+    const p = this.parts,
+      n = variant(id, look);
+    const cut = Number.isInteger(style) ? style : (n % 4) - 1;
+    if (this.cuts[cut]) wear(this.cuts[cut], p.torso, i, top);
+    if (backpack ?? n % 7 === 3) wear(this.pack, p.torso, i, PACKS[(n >>> 7) % 4]);
+    const boot = cut === 2;
+    if (boot) this.lining.copy(bottom).lerp(top, 0.09).multiplyScalar(0.74);
+    const shoeTint = SHOES[boot ? 3 + ((n >>> 5) % 2) : (n >>> 4) % 3];
+    for (let j = i * 2; j < i * 2 + 2; j++) {
+      if (cut === 0 || cut === 1) {
+        wear(this.sleeve, p.upperArm, j, top);
+        wear(this.cuff, p.forearm, j, top);
+      }
+      if (boot) p.upperArm.setColorAt(j, this.lining);
+      if (cut >= 0) wear(boot ? this.boot : this.trainer, p.shoe, j, shoeTint);
+    }
+  }
+}

@@ -45,7 +45,9 @@ export class GroundContacts {
           float edge=roundedEdge(base-shift*along);
           float contact=((1.0-smoothstep(.18,1.0,centre))*.28+(1.0-smoothstep(.1,.63,centre))*.17)*vCast.z;
           float daylight=(1.0-smoothstep(.44,.99,edge))*mix(.28,.20,along)*(1.0-.83*uCloud)*(1.0-uNight);
-          float occlusion=max(contact,daylight);
+          // A negative weight is a tight ambient print underneath a planted
+          // shoe. It travels with the foot and never projects another sun shadow.
+          float occlusion=vCast.z<0. ? -contact : max(contact,daylight);
           gl_FragColor=vec4(.046,.060,.054,occlusion);
           #include <colorspace_fragment>
         }`,
@@ -68,6 +70,26 @@ export class GroundContacts {
     if (p.anim === 'swim' || p.anim === 'sit' || p.anim === 'passenger') return;
     if (p.anim === 'down') this.place(p, 1.35, 2.1, 0.18, 39);
     else this.place(p, 0.86, 0.73, 1.34, 39);
+  }
+  sole(ankle, scale, lift) {
+    if (this.mesh.count >= this.mesh.instanceMatrix.count) return;
+    const m = ankle.elements;
+    const x = m[12] - .06 * m[8], z = m[14] - .06 * m[10];
+    const ground = this.world.heightAt(x, z, m[13]);
+    const gap = m[13] - .077 * scale - lift - ground;
+    if (gap > .19 || gap < -.08) return;
+    const [nx, ny, nz] = this.world.normalAt(x, z, .24, m[13]);
+    if (!(ny > .6)) return;
+    const ax = .225*m[0], az = .225*m[2], bx = .455*m[8], bz = .455*m[10];
+    this.matrix.set(
+      ax, 0, bx, x,
+      -(nx*ax + nz*az)/ny, 1, -(nx*bx + nz*bz)/ny, ground + Math.max(lift+.012,.099),
+      az, 0, bz, z,
+      0, 0, 0, 1
+    );
+    const i = this.mesh.count++;
+    this.mesh.setMatrixAt(i, this.matrix);
+    this.cast.setXYZ(i, 0, 0, -.88 * clamp(1 - gap / .19, 0, 1));
   }
   vehicle(v, spec) {
     if (v.kind === 'heli') return;

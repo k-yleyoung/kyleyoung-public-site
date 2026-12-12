@@ -1,5 +1,9 @@
 // Original townspeople drawn as instanced body parts.
 import * as THREE from 'three';
+import { createPortraits } from './portrait-detail.js';
+import { StreetOutfits } from './street-outfits.js';
+import { StreetProps, streetMotion, streetSeed, waveHello } from './street-gestures.js';
+import { dressMaterial } from './person-material.js';
 import { HAIRCUTS, hairColour, haircut } from './appearance.js';
 import { startFall, fallPose, punchPose, staggerPose } from './impact-motion.js';
 import { ARMORY_STYLES, heldArmoryModel } from './armory-models.js';
@@ -272,15 +276,65 @@ function forearmGeometry() {
   return m.build();
 }
 
+// The open and relaxed hands share the original palm at the end of each
+// forearm. All four fingers have a different length, knuckle and nail bed.
+function fingers(side, open = false) {
+  const m = new Mesher();
+  for (let i = 0; i < 4; i++) {
+    const z = (i - 1.5) * .0185 - .004;
+    const length = [.073, .08, .075, .061][i];
+    const curl = open ? .003 : .023 + .006 * i;
+    const joint = (u, r) => [-.306 - u * length, r, r * .94,
+      z * (1 + u * (open ? .67 : .17)), side * (.007 - curl * u * u)];
+    contour(m, [joint(1, .0035), joint(.96, .007), joint(.71, .0082), joint(.54, .0094),
+      joint(.45, .0088), joint(.18, .01), joint(0, .011)], 7, j => j === 4 ? [.83,.78,.73] : W);
+    const [, , , nz, nx] = joint(.86, 0);
+    ellipsoid(m, nx + side * .0063, -.306 - .86 * length, nz, .0019, .0068, .0053, [1.05,.94,.91], 6, 3);
+  }
+  m.beam([0,-.282,-.045],[-side*.012,-.31,-.057],.012,.009,[.97,.93,.91],7);
+  ellipsoid(m, -side*.012, -.31, -.057, .0094, .011, .01, W, 7, 4);
+  return m.build();
+}
+
+// Curled fingers close over a handle. The outside hand uses the same
+// wrist pivot as an open palm, so switching poses preserves the grip.
+function grip(side) {
+  const m = new Mesher();
+  for (let i=0; i<4; i++) {
+    const z = (i-1.5)*.018 - .005;
+    const a = [side*.013, -.303, z];
+    const b = [side*.002, -.337+(i===3?.008:0), z];
+    const c = [-side*.023, -.337+(i===3?.008:0), z+.002];
+    const d = [-side*.037, -.321, z+.004];
+    m.beam(a,b,.011,.01,W,7);
+    m.beam(b,c,.01,.009,[.97,.92,.91],7);
+    m.beam(c,d,.009,.007,[.92,.86,.84],7);
+    ellipsoid(m,...b,.0105,.0105,.01,W,6,4);
+  }
+  return m.build();
+}
+
 function shoppingBag() {
   const m = new Mesher();
-  m.box(.174,.31,.29,0,-.30,0,W);
-  m.box(.182,.026,.30,0,-.16,0,STITCH);
-  m.box(.162,.017,.273,0,-.142,0,[.16,.13,.11]);
+  // Creased kraft sides taper in at the top. Leave a dark opening below
+  // the rolled rim rather than filling the bag to its top edge.
+  const ring = (y,w,d,fold) => [[-w,y,-d],[0,y,-d+fold],[w,y,-d],[w,y,d],[0,y,d-fold],[-w,y,d]];
+  const rows = [ring(-.455,.088,.145,0),ring(-.412,.089,.145,.009),ring(-.17,.078,.145,.023),ring(-.148,.08,.145,.025)];
+  for (let j=1;j<rows.length;j++) for (let i=0;i<6;i++) {
+    const k=(i+1)%6;
+    const shade = j===3 ? STITCH : i%3===1 ? [.68,.66,.63] : W;
+    m.quad(rows[j-1][i],rows[j][i],rows[j][k],rows[j-1][k],shade,[rows[j][i][0],0,rows[j][i][2]]);
+  }
+  m.box(.16,.004,.247,0,-.165,0,[.16,.13,.11]);
+  m.box(.174,.006,.286,0,-.452,0,STITCH);
+  m.box(.07,.064,.011,.036,-.15,.056,[1.29,1.24,1.2],-.22,.17,-.18);
   for (const side of [-1,1]) {
     m.beam([0,0,side*.04],[side*.057,-.153,side*.086],.008,.009,FOLD,5);
     m.beam([0,0,side*.04],[-side*.057,-.153,side*.086],.008,.009,FOLD,5);
-    m.box(.002,.026,.292,side*.088,-.386,0,STITCH);
+    m.box(.003,.018,.288,side*.089,-.388,0,STITCH);
+    const label = new THREE.SphereGeometry(1, 16, 6).scale(.005,.05,.05).translate(side*.085,-.277,0);
+    m.geometry(label, [.67,.66,.61]);
+    for (let i=0; i<3; i++) m.box(.002,.006,i===1?.064:.044,side*.09,-.274+i*.012,0,FOLD);
   }
   m.beam([0,0,-.04],[0,0,.04],.009,.009,FOLD,5);
   return m.build();
@@ -447,10 +501,26 @@ function pose(p, anim, t, look) {
   }
 }
 
-function locomotionPose(p, anim, gait, heading, scale, floorAt) {
+function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, rest = 0) {
   const { feet } = p;
   gaitFoot(feet[0], gait, 0, heading, scale, floorAt);
   gaitFoot(feet[1], gait, 1, heading, scale, floorAt);
+  // Transfer weight over the planted foot. The ankle target moves in the
+  // opposite direction in hip space, so neither sole slides in world space.
+  if (rest || balance) for (let side = 0; side < 2; side++) {
+    const f = feet[side];
+    const sign = side ? 1 : -1;
+    f.x += sign * rest * .045 - balance;
+    f.forward += sign * rest * .068;
+    if (rest && floorAt) {
+      const lateral = (f.x + balance + sign * HIP_X) * scale;
+      const forward = f.forward * scale;
+      const c = Math.cos(heading), s = Math.sin(heading);
+      const h = floorAt(gait.x + c * lateral + s * forward, gait.z + s * lateral - c * forward, gait.y);
+      if (Number.isFinite(h)) f.y += rest * (ANKLE_Y + THREE.MathUtils.clamp((h - gait.y)/scale, -.34, .34) - f.y);
+    }
+    f.hipLimit = f.y + Math.sqrt(Math.max(0, (THIGH + SHIN - .002) ** 2 - f.x ** 2 - f.forward ** 2));
+  }
   const hip = Math.min(HIP_Y - 0.014 * gait.run, feet[0].hipLimit, feet[1].hipLimit);
   solveLeg(feet[0], hip);
   solveLeg(feet[1], hip);
@@ -505,6 +575,8 @@ export class People {
       this.group.add(mesh);
       return mesh;
     };
+    this.make = make;
+    this.rainUniform = weather?.uRain;
     this.parts = {
       head: make('head', headGeometry(), 1),
       hair: make('hair', hairGeometry(), 1),
@@ -550,8 +622,36 @@ export class People {
     this._up = new THREE.Vector3(0, 1, 0);
   }
 
-  /** Start a frame. */
-  begin(time = 0) {
+  // Only the street and portrait cameras request the close-up meshes.
+  // Course crowds, pilots and distant passersby keep the eight-part rig.
+  enableDetail() {
+    if (this.portraits) return;
+    this.portraits = createPortraits(this.make, this.parts);
+    this.outfits = new StreetOutfits(this.make, this.parts);
+    this.items = new StreetProps(this.make, this.parts);
+    this.parts.fingersL = this.make('fingers-left', fingers(-1), 1);
+    this.parts.fingersR = this.make('fingers-right', fingers(1), 1);
+    this.parts.gripL = this.make('grip-left', grip(-1), 1);
+    this.parts.gripR = this.make('grip-right', grip(1), 1);
+    this.parts.wave = this.make('wave', fingers(1, true), 1);
+    this.list = Object.values(this.parts);
+    dressMaterial(this.parts.head.material, this.parts, this.rainUniform);
+    this.headJoint = new THREE.Matrix4();
+    this._dye = new THREE.Color();
+    this._pants = new THREE.Color();
+  }
+
+  /** Start a frame. The optional position is the lens, in world metres. */
+  begin(time = 0, camera = null, { tier = 'high', rain = 0, reducedMotion = false } = {}) {
+    if (camera) this.enableDetail();
+    this.camera = camera;
+    this.rain = rain;
+    this.still = reducedMotion;
+    this.closeRange = tier === 'low' ? 8 : tier === 'medium' ? 13 : 19;
+    this.portraits?.begin();
+    this.outfits?.begin();
+    this.items?.begin();
+    if (this.items) this.parts.fingersL.count = this.parts.fingersR.count = this.parts.wave.count = this.parts.gripL.count = this.parts.gripR.count = 0;
     this.count = 0;
     this.n.head = 0; this.n.hair = 0;
     this.parts.bag.count = 0;
@@ -595,9 +695,14 @@ export class People {
     const hair = Math.abs(look?.[3] | 0) % LOOKS.hair.length;
     // Vary heights by up to 3.6%. Apply the same scale to world-space stride distance.
     const hv = look ? ((((look[0] | 0) * 7 + (look[1] | 0) * 3 + (look[2] | 0) * 5 + hairColour(hair) + 3) % 7) + 7) % 7 - 3 : 0;
-    const k = 1 + hv * 0.012;
+    const seed = s.civilian ? streetSeed(s.id) : 0;
+    const distance = this.camera ? Math.hypot(this.camera.x - x, this.camera.y - y - 1.4, this.camera.z - z) : Infinity;
+    const portrait = distance < this.closeRange;
+    const dressed = distance < this.closeRange * 2.6;
+    const k = seed ? .905 + (seed & 255) * (.183 / 255) : 1 + hv * .012;
     const p = this._pose;
     pose(p, anim, t, look);
+    p.roll = p.headRoll = 0;
     const walking = anim === 'walk' || anim === 'run' || anim === 'flee' || anim === 'sidestep' || anim === 'push-bike';
     let gait = this.gaits.get(s.id);
     if (s.id != null && (walking || anim === 'idle' || anim === 'watch-traffic')) {
@@ -615,7 +720,24 @@ export class People {
     const i = this.count++;
     const P = this.parts;
     const articulated = gait && (gait.weight > 0.008 || s.floorAt);
-    if (articulated) locomotionPose(p, anim, gait, heading, k, s.floorAt);
+    const natural = this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run');
+    const rest = articulated && natural && !walking ? 1 - gait.weight : 0;
+    const shift = this.still ? 0 : Math.sin(.81*t + .4*Math.sin(.52*t));
+    const balance = articulated && natural ? .043 * shift * rest -
+      .031 * gait.weight * Math.sin(TAU * (gait.phase - .064)) : 0;
+    if (articulated) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest);
+    if (natural && !seed) {
+      p.torsoRx -= .032;
+      p.torsoRy += .066 * rest;
+      p.headRy -= .086 * rest;
+      p.roll = -.53 * balance;
+      p.headRoll = -p.roll * .7;
+      p.elbowL += .12; p.elbowR += .092;
+      p.armL[0] -= .065; p.armR[0] -= .11;
+      p.armR[1] += .052; p.armL[1] -= .043;
+    }
+    const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, this.rain) : null;
+    if (natural && !seed && s.greeting > 0) waveHello(p,s.greeting,t);
     if (carrying) {
       p.armL[0] *= .42;
       p.armL[1] = -.19;
@@ -685,7 +807,7 @@ export class People {
     this._p.set(x + transfer * k * Math.sin(heading), y + lift, z - transfer * k * Math.cos(heading));
     const root = this._root.compose(this._p, this._q, this._s.set(k, k, k));
     // Body: rotate the whole figure about the hip centre (swim, down), then put the hips back.
-    this.#joint(this._tmp2, root, 0, HIP_Y + p.bodyY, 0, p.bodyRx, 0, 0);
+    this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, 0, 0);
     this._tmp.makeTranslation(0, -HIP_Y, 0);
     const body = this._body.multiplyMatrices(this._tmp2, this._tmp);
 
@@ -703,16 +825,22 @@ export class People {
         this._p.setFromMatrixPosition(this._upper);
         this._upper.copy(root).setPosition(this._p);
         this._tmp.makeRotationX(p.feet[side].shoePitch);
+        if (rest) this._tmp.multiply(this._tmp2.makeRotationY((side ? -.108 : .14) * rest));
         this._upper.multiply(this._tmp);
       }
       P.shoe.setMatrixAt(j, this._upper);
+      if (distance < 12 && (articulated || anim === 'chat' || anim === 'browse' || anim === 'idle'))
+        this.contacts?.sole?.(this._upper, k, lift);
     }
     // Torso, arms, head.
-    const torso = this.#joint(this._torso, body, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, 0);
+    const pal = this.palette;
+    const skin = pick(pal.skin, look?.[0]);
+    const torso = this.#joint(this._torso, body, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, p.roll);
     // Vary shoulder breadth and chest depth without changing stride or height.
     const build = Math.abs(look?.[2] | 0) % 3;
-    const breadth = 1 + build * .03;
-    this._tmp.makeScale(breadth, 1, 1 + build * .055);
+    const breadth = seed ? .88 + ((seed >>> 17) & 15) * .018 : 1 + build * .03;
+    const depth = seed ? .925 + ((seed >>> 21) & 15) * .022 : 1 + build * .055;
+    this._tmp.makeScale(breadth, 1, depth);
     P.torso.setMatrixAt(i, this._tmp2.multiplyMatrices(torso, this._tmp));
     for (let side = 0; side < 2; side++) {
       const arm = side ? p.armR : p.armL;
@@ -721,6 +849,13 @@ export class People {
       P.upperArm.setMatrixAt(j, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
       P.forearm.setMatrixAt(j, this._lower);
+      if (portrait && !armed && !s.guard) {
+        const wave = side && s.greeting > .45;
+        const hand = side ? (prop ? P.gripR : wave ? P.wave : P.fingersR) : (carrying ? P.gripL : P.fingersL);
+        hand.setMatrixAt(hand.count, this._lower);
+        hand.setColorAt(hand.count++, skin);
+      }
+      if (side && prop && distance < 58) this.items.add(prop, this._lower, heading, k, seed, t);
       if (!side && carrying) {
         // Place both handles in the hand. The bag hangs vertically even
         // when the arm swings, with a little lag from the walking cycle.
@@ -733,8 +868,11 @@ export class People {
         P.bag.setColorAt(P.bag.count++, this._c.setHex(tint));
       }
     }
-    if (!s.noHead) {
-      this.#joint(this._upper, torso, 0, NECK_Y, 0, p.headRx, p.headRy, 0);
+    if (!s.noHead) this.#joint(this._upper, torso, 0, NECK_Y, 0, p.headRx, p.headRy, p.headRoll);
+    if (!s.noHead && portrait) {
+      this.headJoint.copy(this._upper);
+      this.portraits.add(this._upper, skin, pal.hair[hair], haircut(hair), seed || s.face || 0, this.still ? 0 : t);
+    } else if (!s.noHead) {
       P.head.setMatrixAt(this.n.head++, this._upper);
       // Compress the swept crown toward the brow for shorter cuts.
       const batch = this.haircuts[haircut(hair)];
@@ -753,11 +891,14 @@ export class People {
     }
 
     // Colours.
-    const pal = this.palette;
-    const skin = pick(pal.skin, look?.[0]);
-    const top = Number.isFinite(s.tint) ? this._c.setHex(s.tint) : pick(pal.top, look?.[1]);
-    const bottom = pick(pal.bottom, look?.[2]);
-    if (!s.noHead) {
+    let top = Number.isFinite(s.tint) ? this._c.setHex(s.tint) : pick(pal.top, look?.[1]);
+    let bottom = pick(pal.bottom, look?.[2]);
+    if (seed && this.camera) {
+      // Vary dye saturation and ageing without modifying shared palette entries.
+      top = this._dye.copy(top).offsetHSL(((seed >>> 9) % 17 - 8) * .005, -.075, -.095 + ((seed >>> 3) % 18) * .009);
+      bottom = this._pants.copy(bottom).offsetHSL(0, -.03, -.042 + (seed % 12) * .009);
+    }
+    if (!s.noHead && !portrait) {
       P.head.setColorAt(this.n.head - 1, skin);
     }
     P.torso.setColorAt(i, top);
@@ -766,6 +907,10 @@ export class People {
       P.forearm.setColorAt(i * 2 + side, skin);
       P.thigh.setColorAt(i * 2 + side, bottom);
       P.shin.setColorAt(i * 2 + side, bottom);
+    }
+    if (dressed && (seed || s.outfit != null)) {
+      const seated = anim === 'sit' || anim === 'passenger';
+      this.outfits.add(i, s.civilian ? s.id : 'local-avatar', look, top, bottom, s.outfit, seated ? false : s.pack);
     }
     return gait?.footfall;
   }

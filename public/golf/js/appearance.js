@@ -36,3 +36,25 @@ export function saveLook(look) {
     return true;
   } catch { return false; }
 }
+
+// Accessories travel alongside the four legacy palette indices. Dropping this
+// optional field still produces a complete look on an older game client.
+const STYLE_KEY = 'cta.wardrobe.v1';
+export const CLASSIC = Object.freeze({ face: 0, outfit: -1, pack: false });
+export function validStyle(style) {
+  return Number.isInteger(style?.face) && style.face >= 0 && style.face <= 15 &&
+    Number.isInteger(style.outfit) && style.outfit >= -1 && style.outfit <= 2 &&
+    typeof style.pack === 'boolean';
+}
+export function cleanStyle(style) {
+  return validStyle(style) ? { face: style.face, outfit: style.outfit, pack: style.pack } : CLASSIC;
+}
+export function savedStyle() {
+  try { return cleanStyle(JSON.parse(localStorage.getItem(STYLE_KEY))); }
+  catch { return CLASSIC; }
+}
+export function saveStyle(style) {
+  if (!validStyle(style)) return false;
+  try { localStorage.setItem(STYLE_KEY, JSON.stringify(cleanStyle(style))); return true; }
+  catch { return false; }
+}

@@ -36,6 +36,7 @@ const CONTROL_DEVICES = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 const CITY_CONTROLS = [
   ['Move', 'W A S D', 'Left stick', 'Left stick'],
   ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
+  ['Say hello on foot', 'H', 'Press left stick', 'Tap Say hello'],
   ['Run / jump', 'Shift / Space', 'B / A', 'Run / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
@@ -93,6 +94,7 @@ export class RoamHud {
     this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.streetName, this.speed, this.beams, this.radioBtn);
     this.viewfinder = h('div', { class:'rh-finder', hidden:true, 'aria-hidden':'true' });
     root.append(this.viewfinder);
+    this.greet = h('button', { type: 'button', class: 'rh-greet', hidden: true, onclick: () => this.emit('greet') });
     this.prompt = h('div', { class: 'rh-prompt', hidden: true });
     this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
     this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
@@ -137,7 +139,7 @@ export class RoamHud {
     this.hitMark = h('div', { class: 'rh-hitmark' }, h('i'), h('i'), h('i'), h('i'));
     this.menuBtn = h('button', { class: 'rh-menu btn small', type: 'button', text: 'Menu', onclick: () => this.emit('pause') });
     this.overlay = h('div', { class: 'overlay rh-overlay', hidden: true });
-    root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.notice, this.toasts, this.fade, this.menuBtn, this.overlay);
+    root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.greet, this.notice, this.toasts, this.fade, this.menuBtn, this.overlay);
     injectStyle();
     this.marks = [];
     const tee = course.holes?.[0]?.tees?.[0]?.pos;
@@ -162,6 +164,12 @@ export class RoamHud {
   emit(name, value) { for (const fn of this.handlers.get(name) ?? []) fn(value); }
 
   set visible(v) { this.root.classList.toggle('rh-hidden', !v); }
+
+  offerGreeting(show, device) {
+    const label = device === 'pad' ? 'L3  Say hello' : device === 'touch' ? 'Say hello' : 'H  Say hello';
+    if (show && this.greet.textContent !== label) this.greet.textContent = label;
+    if (this.greet.hidden === show) this.greet.hidden = !show;
+  }
 
   setPrompt(text) {
     if (this.prompt.textContent !== text) this.prompt.textContent = text;
