@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { sunlightPass, sunShader } from './sunlight.js';
 import { preferGPU } from './gallery-renderer.js';
 
-const lighting = /* wgsl */ `
+export const lighting = /* wgsl */ `
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var depth: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> lens: vec4f; // near, far, inverse focal length in pixels, pixel scale
@@ -27,11 +27,11 @@ fn distanceAt(pixel: vec2i, limit: vec2i) -> f32 {
 
 // A pair of horizons cancels the slope of a flat road or roof. Ignore samples
 // across deep silhouettes and taper from centimetre-scale trim to whole porches.
-fn horizon(p: vec2i, limit: vec2i, delta: vec2i, z: f32) -> f32 {
+fn horizon(p: vec2i, limit: vec2i, delta: vec2i, z: f32, reach: f32) -> f32 {
   let gap = z - distanceAt(p + delta, limit);
   let radius = max(length(vec2f(delta)) * lens.z * z, .001);
   // A drop behind a silhouette must cancel its opposite horizon too.
-  let weight = select(1., 1. - smoothstep(.12, .78, gap), gap > 0.);
+  let weight = select(1., 1. - smoothstep(.15 * reach, reach, gap), gap > 0.);
   return gap * inverseSqrt(radius * radius + gap * gap) * weight;
 }
 
@@ -52,10 +52,22 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
       vec2f(.55,.12), vec2f(-.12,.55), vec2f(.84,.54), vec2f(-.54,.84));
     for (var i = 0; i < 8; i++) {
       let delta = vec2i(round(rotation * axis[i] * span));
-      let pair = horizon(p, limit, delta, z) + horizon(p, limit, -delta, z);
+      let pair = horizon(p, limit, delta, z, .78) + horizon(p, limit, -delta, z, .78);
       ao += clamp(pair - .065, 0., 1.);
     }
-    ao *= .069 * (1. - smoothstep(30.,75.,z));
+    ao *= .069;
+    // Wider grounding ring (~1.4 m): darkens pavement and lawn where it meets
+    // walls, porches, kerbs, parked cars and tree trunks, so assets sit on the
+    // ground instead of floating. Directions bisect the near ring.
+    let wide = clamp(1.4 / (lens.z * z), 10., 64. * lens.w);
+    let ring = array<vec2f, 4>(vec2f(.92,.38), vec2f(-.38,.92), vec2f(.66,-.75), vec2f(.75,.66));
+    var ground = 0.;
+    for (var i = 0; i < 4; i++) {
+      let delta = vec2i(round(rotation * ring[i] * wide));
+      let pair = horizon(p, limit, delta, z, 2.4) + horizon(p, limit, -delta, z, 2.4);
+      ground += clamp(pair - .1, 0., 1.);
+    }
+    ao = min(ao + .052 * ground, .6) * (1. - smoothstep(30.,75.,z));
   }
   textureStore(storeAO, vec2i(id.xy), vec4f(ao, z, 0., 1.));
 }
@@ -85,7 +97,9 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
   }
   // Gently roll off the brightest surfaces, and cool sheltered areas.
   let shadow = castShade(pos.xy, vec2f(limit + 1), z);
-  let light = colour * (1. - ao * vec3f(1.,.94,.83)) * (1. - shadow * vec3f(1.,.90,.70));
+  // Shadow tint is a mild skylight fill, kept close to neutral so shaded
+  // paint and lawns keep their hue rather than turning blue.
+  let light = colour * (1. - ao * vec3f(1.,.95,.87)) * (1. - shadow * vec3f(1.,.93,.80));
   // Restrained local contrast brings out distant clapboard, road grain and
   // foliage. Clamp to the existing colour range to avoid bright silhouette halos.
   var detail = vec3f(0.);

@@ -9,7 +9,8 @@ import { GeoBuffer, MAT, buildBuilding, buildSigns } from '../../public/golf/js/
 import { SURFACE } from '../../public/golf/js/config.js';
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
-const sites = world.course.buildings.filter((b) => b.locustRow);
+// The west Webster pair has its own budget in webster-brick.test.mjs.
+const sites = world.course.buildings.filter((b) => b.locustRow && !b.locustRow.key.startsWith('webster'));
 function render(b, lod = 'near') {
   const buf = new GeoBuffer(),
     result = buildBuilding(buf, b, { ground: world.heightAt.bind(world), lod });
@@ -58,7 +59,7 @@ test('Webster and Locust corner, framed by its bank pediment, has two original w
 });
 test('Locust frontage lamps and trees stay off the carriageway and clear of buildings', () => {
   const props = LOCUST_SURVEY.flatMap((s) => s.props);
-  assert.equal(props.filter((p) => p.type === 'light').length, 11);
+  assert.equal(props.filter((p) => p.type === 'light').length, 12);
   for (const p of props) {
     assert.ok(world.course.surveyedStreetProps.includes(p));
     assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.PATH);

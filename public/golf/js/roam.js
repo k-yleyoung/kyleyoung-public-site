@@ -14,6 +14,8 @@ import { h as makeHudElement } from './hud-roam.js';
 // three.js views, input devices and the HUD.
 import * as THREE from 'three';
 import { roadCamera } from './drive-motion.js';
+import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
+import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { drivewayParking } from './driveway-parking.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
@@ -159,7 +161,7 @@ export class Systems {
       this.traffic.setObstacles(ctx.obstacles);
       this.traffic.step(dt, this.weather.wetness, ctx.players);
       this.sampleWeather();
-      this.peds.step(dt, { players: ctx.players, vehicles: ctx.movers, parked: ctx.parked, threats: ctx.threats ?? [] });
+      this.peds.step(dt, { weather: this.weather, players: ctx.players, vehicles: ctx.movers, parked: ctx.parked, threats: ctx.threats ?? [] });
       // Police: suspects carry their own heat level; sight and arrests of the local player are judged locally.
       this.police.step(dt, { suspects: ctx.suspects ?? [], vehicles: ctx.copVehicles ?? [], bodies: ctx.copBodies ?? [],
         players: ctx.players, wetness: this.weather.wetness });
@@ -213,6 +215,9 @@ export class Roam {
     this.sinkTimer = 0;
     this.driveLoad = 0;
     this.driveLean = { pitch: 0, roll: 0 };
+    this.chassis = new ChassisLean();
+    this.driftChain = new DriftChain();
+    this.driveHandbrake = false;
     this.seatMotion = null;
     this.impactAt = -1;
     this.baseFov = camera.fov;
@@ -344,6 +349,10 @@ export class Roam {
     });
     (this.course.helipads ?? []).forEach(([x, z, heading], i) => this.addVehicle(newHeli([x, z], heading ?? 0, { id: `heli:${i}` })));
     this.findCartSpots(3).forEach(([x, z, heading], i) => this.addVehicle(newVehicle('cart', [x, z], heading, { id: `cart:${i}`, colour: CART_COLOUR })));
+    if (this.course.buildings?.some(hasCafe)) {
+      WEBSTER_BAYS.forEach(([x,z,heading,kind,colour], i) =>
+        this.addVehicle(newVehicle(kind, [x,z], heading, { id: 'park:' + (91000+i), colour })));
+    }
     for (const v of drivewayParking(w, this.env)) this.addVehicle(v);
     for (const v of this.vehicles.values()) {
       if (v.kind === 'heli') heliStep(v, { engine: false }, w, 1 / 60);
@@ -705,9 +714,11 @@ export class Roam {
       hits = vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness }).hits;
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
-      const blend = 1 - Math.exp(-8 * dt);
-      this.driveLean.pitch = lerp(this.driveLean.pitch, clamp((v.speed - previousSpeed) / Math.max(dt, 1e-3) * 0.010, -0.08, 0.054), blend);
-      this.driveLean.roll = lerp(this.driveLean.roll, clamp(v.steer * v.speed ** 2 * 0.005, -0.10, 0.10), blend);
+      this.driveHandbrake = !!control.handbrake;
+      // Grip-aware sprung weight transfer from the simulated motion.
+      this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow) });
+      this.driveLean.pitch = this.chassis.pitch;
+      this.driveLean.roll = this.chassis.roll;
     }
     v.moved = true;
     let impact = 0, strongest = null;
@@ -737,6 +748,10 @@ export class Roam {
       this.sfx('impact', strength, strongest);
       this.crashEffects.hit(v, strongest, this.time, this.systems.weather.wetness);
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
+    }
+    if (v.kind !== 'heli' && v.kind !== 'cart') {
+      const drift = this.driftChain.step(v, dt, { impact: hits.some(h => h.kind === 'body') ? Infinity : impact });
+      if (drift?.type === 'bank' && drift.record) this.sfx?.('pickup', 0.4);
     }
     const seat = seatPosition(v, 0);
     p.x = v.x;
@@ -1913,6 +1928,9 @@ export class Roam {
     this.driveLoad = 0;
     this.driveBraking = false;
     this.driveLean.pitch = this.driveLean.roll = 0;
+    this.driveHandbrake = false;
+    this.chassis.reset();
+    this.driftChain.cancel();
     this.sinkTimer = 0;
     this.sfx('door', 0.75);
     if (v.kind === 'heli') this.hud.showNotice(this.device === 'pad' ? 'Hold RT to spin up and lift off' : this.device === 'touch' ? 'Hold Up to spin up and lift off' : 'Hold Space to spin up and lift off');
@@ -2681,6 +2699,7 @@ export class Roam {
           wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
           colour: u.colour, trimId: u.trimId, damageZone: u.damageZone, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, rotor: u.rotor,
           braking: u === v ? this.driveBraking : undefined, cockpit: u === v && this.cam.cockpitActive,
+          handbrake: u === v && this.driveHandbrake,
           lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === v && this.highBeams)), id: u.id });
       }
       for (const c of this.systems.traffic.cars) {
@@ -2738,12 +2757,14 @@ export class Roam {
     const prompt = this.paused || hud.overlayOpen ? '' : exitHint ||
       (staged ? 'Release handbrake to launch' : core.promptLine(this.target, this.device));
     hud.setPrompt(prompt);
-    hud.offerGreeting?.(!this.paused && !hud.overlayOpen && p.mode === 'foot' && this.neighbor.available, this.device);
+    hud.offerGreeting?.(!this.paused && !hud.overlayOpen && p.mode === 'foot' && this.neighbor.available, this.device, !!this.neighbor.tip);
     hud.setHealth(p.health);
     const condition = v ? Math.round(v.health / VEHICLES[v.kind].health * 100) : 100;
     const altitude = v?.kind === 'heli' ? ` · ${Math.round((v.y - this.world.heightAt(v.x, v.z)) * 3.281)} ft` : '';
     const wet = v && v.kind !== 'heli' && this.roadSnow > .15 ? ' · Snow' : v && v.kind !== 'heli' && this.systems.weather.wetness > 0.22 ? ' · Wet' : '';
-    hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
+    const gear = v && v.kind !== 'heli' && v.kind !== 'cart' ? gearLabel(v.driveGear) : '';
+    hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
+    hud.setDrift?.(v && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
     const highBeams = v && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);

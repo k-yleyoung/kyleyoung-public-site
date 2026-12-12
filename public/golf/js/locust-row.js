@@ -22,6 +22,10 @@ const sites = new Map([
   [701122951, ['parapet', 1, 0, 255.8, 1689.9, 8.59, 0xac6049, 2175]],
   [517044497, ['cool', 1, 0, 255.7, 1701.2, 9.43, 0xbfd2c5, 2175]],
   [130558571, ['red', 1, 0, 255.7, 1708.1, 8.85, 0x98533b, 2175]],
+  // West Webster pair beside the art court: two-storey red brick commercial
+  // fronts on the z 1632.6 line (west end first), side return on x 195.7.
+  [617705753, ['websterEast', 4, 0, 188.76, 1632.59, 8.62, 0x9a4a38, 2174]],
+  [984417914, ['websterWest', 8, 0, 179.9, 1632.6, 8.18, 0xa55b43, 2174]],
 ]);
 
 export function locustFit(b) {
@@ -31,7 +35,7 @@ export function locustFit(b) {
   const a = b.poly?.[i],
     end = b.poly?.[j];
   // The service garage and corner stores also draw on secondary edges.
-  const corners = { service: 6, chucks: 4, coffee: 5, oriels: 4, portico: 4 }[key];
+  const corners = { service: 6, chucks: 4, coffee: 5, oriels: 4, portico: 4, websterEast: 5, websterWest: 9 }[key];
   if (corners && b.poly?.length !== corners) return;
   if (!end || !a || Math.hypot(a[0] - x, a[1] - z) > 0.13) return;
   if (

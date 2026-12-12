@@ -23,6 +23,7 @@ import { buildSupercenterLot } from './retail-frontage.js';
 import { buildGrandDriveFrontage } from './grand-drive-photo-fits.js';
 import { buildButternutDetail } from './butternut-streetscape.js';
 import { buildCulturalCornerFrontage } from './cultural-corner-frontage.js';
+import { buildKingdomCornerDetail, planKingdomCorner } from './kingdom-corner.js';
 import { buildWiseStreetFixture } from './wise-street-photo-fits.js';
 import { buildBlackwaterFrontage } from './blackwater-frontage.js';
 import { buildOuterRoadsideItem } from './outer-roadside-fixtures.js';
@@ -556,6 +557,7 @@ export function planStreets(world, keyOf) {
   for (const fixture of course.features?.grandDriveFrontage ?? []) add(fixture);
   for (const fixture of course.features?.butternutDetails ?? []) add(fixture);
   for (const fixture of course.features?.culturalCornerFrontage ?? []) add(fixture);
+  planKingdomCorner(course, add);
   for (const fixture of course.features?.wiseStreetFixtures ?? []) add(fixture);
   for (const fixture of course.features?.blackwaterFrontage ?? []) add(fixture);
   for (const roadside of course.features?.outerRoadside ?? []) add(roadside);
@@ -933,6 +935,27 @@ function buildGlobeLight(buf, light, ground) {
   box(buf, x, y - 0.10, z, 0.31, 0.36, 0.31, heading, C.lampIron, MAT.METAL);
   box(buf, x, y + 0.22, z, 0.21, 0.62, 0.21, heading, C.lampIron, MAT.METAL);
   box(buf, x, y + 0.80, z, 0.11, 2.46, 0.11, heading, C.lampIron, MAT.METAL);
+  // Two-sided street festival banners on Webster, with a sewn hem and
+  // compass-star motif. The fabric bows out between its two support arms.
+  if (light.banner) {
+    for (const v of [2.03, 3.06]) box(buf,x-.30,y+v,z,.64,.028,.028,0,C.lampIron,MAT.METAL);
+    const cloth = lin('#324665'), gold = lin('#eac283'), edge = lin('#b75d4a');
+    const at = (u,v,d) => [x-.35+u, y+2.54+v, z+.047*Math.cos(v*3.05)+d];
+    for (const side of [-1,1]) {
+      const band = (a,b,m,n,t,c) => buf.face([at(side*a,m,side*t),at(side*b,m,side*t),
+        at(side*b,n,side*t),at(side*a,n,side*t)],c,MAT.PLAIN);
+      for (let j=0;j<8;j++) {
+        const v=j*.125-.5;
+        band(-.223,.223,v,v+.125,0,j===0||j===7?edge:cloth);
+      }
+      for (const v of [-.35,.32]) band(-.2,.2,v,v+.022,.004,gold);
+      for(let j=0;j<8;j++){
+        const pt=i=>at(side*(i%2?.066:.168)*Math.cos(i*Math.PI/4),
+          (i%2?.09:.242)*Math.sin(i*Math.PI/4),side*.014);
+        buf.face([at(0,0,side*.014),pt(j),pt(j+1)],gold,MAT.PLAIN);
+      }
+    }
+  }
   const sections = [[3.18, 0.10], [3.32, 0.16], [3.54, 0.15], [3.68, 0.07], [3.73, 0.02]];
   const row = ([height, r]) => Array.from({ length: 8 }, (_, i) => [
     x + r * Math.cos(i * Math.PI / 4), y + height, z + r * Math.sin(i * Math.PI / 4),
@@ -1002,6 +1025,8 @@ export function buildStreetItems(buf, world, items) {
       buildButternutDetail(buf, world, it);
     } else if (it.type === 'cultural-corner-frontage') {
       buildCulturalCornerFrontage(buf, world, it);
+    } else if (it.type === 'kingdom-corner') {
+      buildKingdomCornerDetail(buf, world, it);
     } else if (it.type === 'wise-street-fixture') {
       buildWiseStreetFixture(buf, world, it, signs);
     } else if (it.type === 'blackwater-frontage') {

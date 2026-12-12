@@ -5,6 +5,16 @@ import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE } fr
 import { vehicleTrim } from './vehicle.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
+import { ackermann } from './drive-dynamics.js';
+
+/** Wheelbase and track from a model's wheel layout, used for per-tyre steering. */
+function axleLayout(wheels) {
+  const front = wheels.filter((w) => w.front), rear = wheels.filter((w) => !w.front);
+  const mean = (list, key) => list.reduce((sum, w) => sum + w[key], 0) / Math.max(1, list.length);
+  const base = front.length && rear.length ? Math.abs(mean(front, 'z') - mean(rear, 'z')) : 0;
+  const track = front.length ? Math.max(...front.map((w) => w.x)) - Math.min(...front.map((w) => w.x)) : 0;
+  return { base, track };
+}
 
 // ---------- geometry builder ----------
 
@@ -1596,7 +1606,7 @@ export class VehicleViews {
   #spin(state) {
     if (state.id === undefined || state.id === null) return null;
     let s = this.spins.get(state.id);
-    if (!s) { s = { wheel: 0, rotor: 0, seen: 0, lastSpeed: 0, lastSample: -1, brakeUntil: -1 }; this.spins.set(state.id, s); }
+    if (!s) { s = { wheel: 0, rear: 0, rotor: 0, seen: 0, lastSpeed: 0, lastSample: -1, brakeUntil: -1 }; this.spins.set(state.id, s); }
     s.seen = this.frame;
     return s;
   }
@@ -1633,7 +1643,12 @@ export class VehicleViews {
     this.#queueSmoke(v, K, k, root);
     const spin = this.#spin(v);
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
-    if (spin && K.wheels.length) spin.wheel = (spin.wheel + (speed * this.dt) / K.wheels[0].r) % (Math.PI * 2);
+    if (spin && K.wheels.length) {
+      const turn = (speed * this.dt) / K.wheels[0].r;
+      spin.wheel = (spin.wheel + turn) % (Math.PI * 2);
+      // A pulled handbrake locks the rear axle while the fronts keep rolling.
+      if (!v.handbrake || Math.abs(speed) < .3) spin.rear = (spin.rear + turn) % (Math.PI * 2);
+    }
     if (v.cockpit) return; // The local driver sees the separate cabin interior.
 
     // Detail hysteresis avoids cycling meshes when stopped near the boundary.
@@ -1706,12 +1721,17 @@ export class VehicleViews {
       axles = this._wheelRoot.compose(this._p.set(x, y + lift, z), this._q, this._one);
     }
     if (drawTracks) this.tracks.add(axles,spin ?? {},v);
+    const axle = K.wheels.length ? (K.axle ??= axleLayout(K.wheels)) : null;
+    const toe = axle && steer ? ackermann(steer, axle.base, axle.track) : null;
+    const rearAngle = spin ? spin.rear ?? wheelAngle : 0;
     for (const w of K.wheels) {
       if (!detailed && this.nWheels >= this.wheels.instanceMatrix.count) break;
       const j = detailed ? nearby.count++ : this.nWheels++;
       const left = detailed && w.x < 0;
-      this.#setMatrix(wheels, j, axles, w.x, w.y, w.z, left ? wheelAngle : -wheelAngle,
-        (w.front ? -steer : 0) + (left ? Math.PI : 0), 0, w.w, w.r, w.r);
+      const roll = w.front ? wheelAngle : rearAngle;
+      const angle = w.front ? (toe ? (w.x < 0 ? toe.left : toe.right) : steer) : 0;
+      this.#setMatrix(wheels, j, axles, w.x, w.y, w.z, left ? roll : -roll,
+        -angle + (left ? Math.PI : 0), 0, w.w, w.r, w.r);
       wheels.setColorAt(j, v.wrecked ? c.setRGB(0.35, 0.35, 0.35) : c.setRGB(1, 1, 1));
     }
 

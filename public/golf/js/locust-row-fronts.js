@@ -424,6 +424,67 @@ function east(ctx, f, key, edge) {
   }
 }
 
+// West Webster pair (ref 2174): red brick two-part commercial blocks with
+// recessed storefronts between projecting piers, cloth awnings, segmental
+// upper windows and a corbelled cornice. The east block returns its brick
+// along the art court with blind upper openings and a rear service door.
+function webster(ctx, f, key, edge) {
+  const { L, box, panel } = f,
+    { top: t, near } = ctx,
+    eastBlock = key === 'websterEast',
+    brick = eastBlock ? 0x9a4a38 : 0xa55b43,
+    deep = 0x7c3a2c,
+    cream = 0xe9dfc8;
+  cornice(f, t, deep, near);
+  if (!near) return;
+  panel(0, -0.45, L, t + 0.45, 0.012, brick, ctx.mat.BRICK);
+  // Recessed shop: glazing sits behind 0.36 m brick piers and a sign frieze.
+  const bays = L > 7.5 ? 2 : 1,
+    pier = 0.46,
+    bay = (L - pier * (bays + 1)) / bays;
+  for (let n = 0; n < bays; n++) {
+    const x = pier + n * (bay + pier),
+      shift = (fn) => (u, ...r) => fn(x + u, ...r),
+      bf = { ...f, L: bay, panel: shift(panel), box: shift(box), rect: shift(f.rect), door: shift(f.door) };
+    shop(bf, bay, n === bays - 1 ? bay - 1.5 : 0.42, eastBlock ? 0x2e3a33 : 0x3a2b2a, deep);
+    panel(x + 0.04, -0.12, bay - 0.08, 0.33, 0.07, 0x8c8478, ctx.mat.STONE);
+    f.awning(x + 0.05, 3.05, bay - 0.1, eastBlock ? 0x2f5a46 : 0x7a2d34, !eastBlock);
+  }
+  for (let n = 0; n <= bays; n++) {
+    const x = n * (bay + pier);
+    box(x, -0.3, pier, 4.12, 0.36, 0.38, brick, ctx.mat.BRICK);
+    box(x - 0.03, -0.3, pier + 0.06, 0.32, 0.42, 0.44, 0x8c8478);
+  }
+  box(0, 3.82, L, 0.62, 0.3, 0.33, brick, ctx.mat.BRICK);
+  panel(0.6, 3.9, L - 1.2, 0.46, 0.335, deep, ctx.mat.BRICK);
+  box(0, 4.44, L, 0.12, 0.36, 0.4, cream);
+  // Upper storey: evenly spaced sash windows with stone sills and brick arches.
+  const count = Math.max(2, Math.round(L / 2.3));
+  for (let n = 0; n < count; n++) {
+    const x = ((n + 0.5) * L) / count - 0.55;
+    upper(f, x, 4.85, 1.1, 1.95, cream, deep);
+    box(x - 0.1, 4.68, 1.3, 0.1, 0.2, 0.22, cream, ctx.mat.STONE);
+    for (let k = 0; k < 5; k++) box(x - 0.08 + k * 0.252, 7.02, 0.24, 0.3, 0.06, 0.08, deep, ctx.mat.BRICK);
+  }
+  box(0, t - 0.75, L, 0.09, 0.12, 0.14, deep);
+  for (let x = 0.15; x < L - 0.2; x += 0.42) box(x, t - 0.66, 0.2, 0.14, 0.12, 0.17, deep);
+  if (!eastBlock) return;
+  // Side return toward the art court: plain brick with blind openings.
+  const side = edge(0, 1),
+    S = side.L;
+  side.panel(0, -0.45, S, t + 0.45, 0.012, brick, ctx.mat.BRICK);
+  side.box(0, -0.3, 0.5, t + 0.3, 0.06, 0.08, brick, ctx.mat.BRICK);
+  side.box(0, 4.44, S, 0.12, 0.05, 0.08, cream);
+  side.box(0, t - 0.75, S, 0.1, 0.06, 0.09, deep);
+  for (let x = 3; x < S - 2.5; x += 3.6) {
+    side.panel(x, 4.85, 1.05, 1.95, 0.03, deep, ctx.mat.BRICK);
+    side.box(x - 0.08, 6.82, 1.21, 0.3, 0.05, 0.07, deep, ctx.mat.BRICK);
+    side.box(x - 0.08, 4.7, 1.21, 0.13, 0.08, 0.1, cream);
+  }
+  side.door(S - 2.6, 0, 1.0, 2.25, 0.06, 0x4a4f4c);
+  side.box(S - 2.72, 2.25, 1.24, 0.14, 0.05, 0.08, cream);
+}
+
 export function buildLocustRow(ctx, { i, j, key }, elevation) {
   const poly = ctx.b.poly;
   const edge = (a, b) => ({ ...elevation(ctx, poly[a], poly[b]), glass: ctx.mat.GLASS });
@@ -434,5 +495,6 @@ export function buildLocustRow(ctx, { i, j, key }, elevation) {
   } else if (key === 'chucks') chucks(ctx, f, edge);
   else if (key === 'service') service(ctx, f, edge);
   else if (['white', 'stripe'].includes(key)) west(ctx, f, key);
+  else if (key.startsWith('webster')) webster(ctx, f, key, edge);
   else east(ctx, f, key, edge);
 }

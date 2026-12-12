@@ -186,3 +186,29 @@ test('a passerby returns a greeting after a delay, without interrupting walking 
   assert.equal(neighborInView(player, 0, [target], { buildingAt: () => true }), null);
   assert.equal(target.state, 'walk');
 });
+
+test('a second greeting marks the recommended open venue only by choice and keeps other routes intact', () => {
+  const ped={id:21,x:150,y:10,z:1576,heading:Math.PI,state:'walk'};
+  const build=() => ({
+    player:{mode:'foot',x:150,z:1579,y:10},systems:{peds:{peds:[ped]}},cam:{yaw:0},
+    time:1,hud:{showNotice:()=>{}},loadout:{holstered:true},world:{buildingAt:()=>null},
+    town:{state:{},doors:{cinema:{x:213,z:-1416,allowed:true},lanes:{x:158,z:-1276,allowed:false}}},
+    visibleWeather:{time:309,night:.9},
+  });
+  for (const action of ['mark','timeout','other route','mission','touch']) {
+    const r=build(),g=new NeighborGreeting();
+    g.update(r,{greet:true});
+    r.time+=.4;
+    g.update(r,{});
+    assert.equal(g.tip.id,'cinema');
+    assert.equal(r.town.waypoint,undefined);
+    if(action==='mission') r.town.state.active={id:'trip'};
+    if(action==='other route') r.town.waypoint='dealer';
+    if(action==='timeout') r.time+=7;
+    if(action==='touch') g.tapped=true;
+    r.time+=.7;
+    g.update(r,{greet:action!=='touch'});
+    assert.equal(r.town.waypoint,action==='mark'||action==='touch'?'cinema':action==='other route'?'dealer':undefined);
+    assert.equal(g.tip,null);
+  }
+});

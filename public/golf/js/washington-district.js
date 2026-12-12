@@ -89,9 +89,11 @@ export const LOCUST_SURVEY = [
   {
    ...segment([244.6,1645.2],[245,1593.9],[
     paving(234.54,1593.9,241.32,1634.98),paving(217.81,1632.52,235.54,1636.16),
+    paving(200.55,1617.5,217.81,1636.16,'#baaa98'),
+    paving(200.55,1636.16,217.81,1642.92,'#716f6d'),
     paving(217.81,1636.16,235.54,1642.92,'#706e69'),paving(248.22,1593.9,256.04,1635),
-   ],[...lamps(236.82,1605.43,1630.75),...lamps(253.9,1599.91,1627.2),...lamps(232.93,1635.35),
-    ...Array.from({length:6},(_,i)=>{const x=218.63+3.127*i;return {type:'parking-paint',lift:.091,x,z:1639.04,a:[x,1636.54],b:[x,1641.52]}})
+   ],[...lamps(236.82,1605.43,1630.75),...lamps(253.9,1599.91,1627.2),...lamps(232.93,1635.35).concat(lamps(214,1634.52)).map(lamp => ({...lamp, banner:true})),
+    ...Array.from({length:6},(_,i)=>{const x=218.63+3.127*i;return {type:'parking-paint',lift:.111,x,z:1639.04,a:[x,1636.54],b:[x,1641.52]}})
    ],18568646),
    finish:{lights:false,markings:'none',kerb:'square',gutter:.2},poles:[],
   },

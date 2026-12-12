@@ -37,7 +37,7 @@ const CONTROL_DEVICES = { keys: 'Keyboard', pad: 'Controller', touch: 'Touch' };
 const CITY_CONTROLS = [
   ['Move', 'W A S D', 'Left stick', 'Left stick'],
   ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
-  ['Say hello on foot', 'H', 'Press left stick', 'Tap Say hello'],
+  ['Say hello / get directions', 'H', 'Press left stick', 'Tap the greeting or route'],
   ['Run / jump', 'Shift / Space', 'B / A', 'Run / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
@@ -168,8 +168,8 @@ export class RoamHud {
 
   set visible(v) { this.root.classList.toggle('rh-hidden', !v); }
 
-  offerGreeting(show, device) {
-    const label = device === 'pad' ? 'L3  Say hello' : device === 'touch' ? 'Say hello' : 'H  Say hello';
+  offerGreeting(show, device, tip = false) {
+    const label = (device === 'pad' ? 'L3  ' : device === 'touch' ? '' : 'H  ') + (tip ? 'Get directions' : 'Say hello');
     if (show && this.greet.textContent !== label) this.greet.textContent = label;
     if (this.greet.hidden === show) this.greet.hidden = !show;
   }
@@ -195,6 +195,27 @@ export class RoamHud {
   setSpeed(text) {
     this.speed.hidden = !text;
     if (text && this.speed.textContent !== text) this.speed.textContent = text;
+  }
+
+  /** Small drift-chain readout under the speed. null hides it. Styled inline, so no stylesheet changes are needed. */
+  setDrift(view) {
+    if (!view) { if (this.drift && !this.drift.hidden) this.drift.hidden = true; return; }
+    if (!this.drift) {
+      this.driftText = h('b', { style: 'font-weight:700;letter-spacing:.02em' });
+      this.driftSub = h('span', { style: 'opacity:.78;margin-left:.5em;font-size:.86em' });
+      this.driftBar = h('i', { style: 'position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:left;background:currentColor;opacity:.7' });
+      this.drift = h('div', { class: 'rh-drift',
+        style: 'position:relative;display:inline-block;margin-top:4px;padding:2px 8px 4px;border-radius:6px;background:rgba(10,14,20,.55);'
+          + 'font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums' },
+        this.driftText, this.driftSub, this.driftBar);
+      this.speed.after(this.drift);
+    }
+    const colour = { live: '#ffd35c', hold: '#ffe9a8', bank: '#9be89b', record: '#7fe0ff', fail: '#ff8f80' }[view.tone] ?? '#fff';
+    if (this.drift.hidden) this.drift.hidden = false;
+    if (this.drift.style.color !== colour) this.drift.style.color = colour;
+    if (this.driftText.textContent !== view.text) this.driftText.textContent = view.text;
+    if (this.driftSub.textContent !== view.sub) this.driftSub.textContent = view.sub;
+    this.driftBar.style.transform = `scaleX(${Math.max(0, Math.min(1, view.progress || 0)).toFixed(3)})`;
   }
 
   setHighBeams(active) {

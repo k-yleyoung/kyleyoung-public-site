@@ -1,4 +1,6 @@
+import { trentonDetails, trentonYards } from './trenton-details.js';
 import { eleventhStreetFit } from './eleventh-street-homes.js';
+import { tenthTrentonFit } from './tenth-trenton-homes.js';
 import { frontageGardens, ringBeds } from './neighborhood-gardens.js';
 import { elmStreetFit, elmdaleGround } from './elm-street-homes.js';
 import { neighborhoodPhotoFit } from './neighborhood-photo-fits.js';
@@ -196,7 +198,7 @@ export function withResidentialPhotoFits(course) {
   let fitElmdale = false;
   const buildings = course.buildings.map(building => {
     if (building.kind !== 'house') return building;
-    const eleventh = eleventhStreetFit(building);
+    const eleventh = trentonDetails(tenthTrentonFit(eleventhStreetFit(building)));
     if (eleventh !== building) {
       changed = true;
       return eleventh;
@@ -247,7 +249,8 @@ export function withResidentialPhotoFits(course) {
   if (fitWalnut) course = walnutYards(course);
   if (fitElmdale) course = elmdaleGround(course);
   if (fitNorthwest) course = northwestYards(course);
-  if (!clearFairchild) return { ...course, buildings };
+  course = trentonYards({ ...course, buildings });
+  if (!clearFairchild) return course;
   // Both June views show open turf here, including the approach to the deck.
   return {
     ...course, buildings,

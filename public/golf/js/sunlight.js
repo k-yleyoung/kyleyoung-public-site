@@ -7,6 +7,20 @@ import { sunDirection } from './terrain.js';
 
 const RESOLUTION = 1536;
 const EXTENT = 25;
+// Light-space depth spans the orthographic near/far range (metres).
+const DEPTH_RANGE = 99.9;
+// Penumbra width per metre of caster height. The sun disc alone gives ~.0093;
+// skylight scattering in humid Missouri air widens it in practice.
+const PENUMBRA_SLOPE = .016;
+const MIN_PENUMBRA = .6;
+const MAX_PENUMBRA = 3.4;
+
+// Penumbra radius in shadow-map texels for a caster `height` metres above the
+// receiver. Mirrors the WGSL in castShade for tests and tuning.
+export function penumbraTexels(height) {
+  const texels = height * PENUMBRA_SLOPE * RESOLUTION / (2 * EXTENT);
+  return Math.min(MAX_PENUMBRA, Math.max(MIN_PENUMBRA, texels));
+}
 const vertex = /* wgsl */ `
 @group(0) @binding(0) var<uniform> light: mat4x4f;
 @vertex fn projectLight(@location(0) position: vec3f,
@@ -70,6 +84,10 @@ fn scatteredLight(pixel: vec2f, size: vec2f, z: f32) -> vec3f {
   let glow = smoothstep(.65,1.,phase) * (.15 + .85*pow(max(phase,0.),12.));
   return vec3f(1.,.79,.53) * (glow * lit * distance * sun.power * .0034);
 }
+// Contact-hardening shade: a four-texel blocker search estimates how far the
+// caster sits above the receiver, so a tyre or wall base stays crisp while
+// canopy and eave shadows widen into a soft penumbra. The disk is fixed per
+// pixel (no jitter) so there is no shimmering noise as the camera moves.
 fn castShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
   let xy = (pixel - size * .5) * vec2f(1., -1.) * lens.z * z;
   let clip = (sun.fromView * vec4f(xy, -z, 1.)).xyz;
@@ -77,12 +95,32 @@ fn castShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
   if (strength < .001) { return 0.; }
   let uv = clip.xy * vec2f(.5,-.5) + .5;
   let d = clip.z * .5 + .5 - .00045;
-  let tap = .64 / f32(textureDimensions(sunlight).x);
-  let lit = textureSampleCompareLevel(sunlight, pcf, uv + vec2f(tap,tap), d)
-          + textureSampleCompareLevel(sunlight, pcf, uv + vec2f(-tap,tap), d)
-          + textureSampleCompareLevel(sunlight, pcf, uv + vec2f(tap,-tap), d)
-          + textureSampleCompareLevel(sunlight, pcf, uv - vec2f(tap,tap), d);
-  return strength * (1. - .25 * lit);
+  let res = textureDimensions(sunlight);
+  let texel = 1. / f32(res.x);
+  let centre = vec2i(uv * vec2f(res));
+  let edge = vec2i(res) - 1;
+  var blocker = 0.;
+  var found = 0.;
+  for (var i = 0; i < 4; i++) {
+    let o = vec2i(select(-3, 3, (i & 1) == 1), select(-3, 3, i > 1));
+    let b = textureLoad(sunlight, clamp(centre + o, vec2i(0), edge), 0);
+    let hit = select(0., 1., b < d);
+    blocker += (d - b) * hit;
+    found += hit;
+  }
+  var radius = ${MIN_PENUMBRA.toFixed(2)};
+  if (found > 0.) {
+    radius = clamp(blocker / found * ${(DEPTH_RANGE * PENUMBRA_SLOPE * RESOLUTION / (2 * EXTENT)).toFixed(3)}, ${MIN_PENUMBRA.toFixed(2)}, ${MAX_PENUMBRA.toFixed(2)});
+  }
+  let r = radius * texel;
+  let disk = array<vec2f, 8>(
+    vec2f(.98,.17), vec2f(-.17,.98), vec2f(-.98,-.17), vec2f(.17,-.98),
+    vec2f(.38,.38), vec2f(-.38,.38), vec2f(-.38,-.38), vec2f(.38,-.38));
+  var lit = 0.;
+  for (var i = 0; i < 8; i++) {
+    lit += textureSampleCompareLevel(sunlight, pcf, uv + disk[i] * r, d);
+  }
+  return strength * (1. - .125 * lit);
 }`;
 
 export async function sunlightPass(device) {

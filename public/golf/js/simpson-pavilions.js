@@ -1,3 +1,4 @@
+import { hasCafe, SQUARE_SOLIDS } from './webster-square.js';
 import { SURFACE } from './config.js';
 import { surveyedYardSolids } from './dale-yard.js';
 
@@ -75,7 +76,7 @@ export function parkShelter(building) {
 // Pedestrians and cars share the same furniture and cover post footprints.
 export function collisionBuildings(buildings) {
   return buildings.flatMap((b) => (b.pavilion ? b.pavilion.solids
-    : b.kind === 'carport' ? b.coverSolids ?? [] : [b, ...surveyedYardSolids(b)]));
+    : b.kind === 'carport' ? b.coverSolids ?? [] : hasCafe(b) ? [b, ...SQUARE_SOLIDS] : [b, ...surveyedYardSolids(b)]));
 }
 
 // Painted cells under the four open roofs used to block movement. Keep other buildings' pixels intact.

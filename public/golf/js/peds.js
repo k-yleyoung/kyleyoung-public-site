@@ -3,6 +3,7 @@
 // Coordinates are metres, X east, Z south. A heading h points along [sin h, 0, -cos h]: 0 is north, +pi/2 east.
 // People keep to the right. Nothing here describes a person beyond four small palette indices.
 
+import { hasCafe, squareObstacle } from './webster-square.js';
 import { SURFACE } from './config.js';
 import { pointInPolygon } from './world.js';
 import { canRobPedestrian } from './street-encounters.js';
@@ -10,6 +11,7 @@ import { surveyedSidewalk } from './sidewalk-survey.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { commercialWalks, nearbyStations, SidewalkObstacles, SidewalkFlow } from './sidewalk-life.js';
 import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
+import { streetRhythm, densityAt, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -118,6 +120,10 @@ class SegGrid {
 }
 
 // ---------- walkways ----------
+
+// A mapped footpath sometimes crosses asphalt while its raster cell is
+// marked PATH. Keep the source segment index for spawn and pause decisions.
+const pavementRoads = new WeakMap();
 
 /**
  * Build the walkways pedestrians use.
@@ -316,6 +322,7 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
     for (const path of add(line, 'footpath', -1)) path.shop = true;
   }
   stats.pieces = out.length - stats.crossings;
+  pavementRoads.set(out, roadGrid);
   stats.length = out.reduce((s, w) => s + w.length, 0);
   return out;
 }
@@ -510,10 +517,16 @@ export class Peds {
     this._ww = [];
     this._grid = new Map();
     this._marked = [];
+    this._roadGrid = streetLife && pavementRoads.get(walkways);
+    this._nearRoad = [];
+    this._square = !!world?.course?.buildings?.some(hasCafe);
     this._parking = streetLife ? new SidewalkObstacles() : null;
     this._flow = streetLife ? new SidewalkFlow() : null;
     this._anchors = new Map();
     this._localWait = 0;
+    /** Daily rhythm from ctx.weather; neutral until weather is given. */
+    this.rhythm = streetRhythm(null);
+    this._pace = 1;
     this._prepare(Array.isArray(walkways) ? walkways : []);
   }
 
@@ -545,7 +558,9 @@ export class Peds {
         links: [[], []], mx: 0, mz: 0 };
       w.mx = (xs[0] + xs[n - 1]) / 2;
       w.mz = (zs[0] + zs[n - 1]) / 2;
-      w.shop = src.shop || (!w.crossing && w.mx > 125 && w.mx < 140 && w.mz > 1556 && w.mz < 1870);
+      // Washington's storefronts, and the new Locust/Webster footpaths downtown.
+      w.shop = !!src.shop || (!w.crossing && ((w.mx > 125 && w.mx < 140 && w.mz > 1556 && w.mz < 1870) ||
+        (src.kind === 'footpath' && inDowntown(w.mx, w.mz))));
       const wi = this._ww.length;
       this._ww.push(w);
       if (w.marking) {
@@ -635,10 +650,20 @@ export class Peds {
     return (this.world?.streetSurfaceAt?.(x, z) ?? this.world?.surfaceAt(x, z)) === SURFACE.ROAD;
   }
 
+  _clearForStop(x, z) {
+    if (this._onStreet(x, z)) return false;
+    if (!this._roadGrid) return true;
+    for (const r of this._roadGrid.near(x, z, 12, this._nearRoad)) {
+      if (segDist(x, z, r.ax, r.az, r.bx, r.bz) < r.data.half + .38) return false;
+    }
+    return true;
+  }
+
   _blocked(x, z) {
     const world = this.world;
     if (!world) return false;
     if (!world.inBounds(x, z)) return true;
+    if (this._square && squareObstacle(x, z)) return true;
     if (this._parking?.overlaps(x, z)) return true;
     const s = world.surfaceAt(x, z);
     return s === SURFACE.BUILDING || s === SURFACE.WATER || s === SURFACE.OB;
@@ -766,6 +791,8 @@ export class Peds {
     c.observers = Array.isArray(ctx?.observers) ? ctx.observers : c.players;
     c.threats = Array.isArray(ctx?.threats) ? ctx.threats : EMPTY;
     c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
+    streetRhythm(ctx?.weather, this.rhythm);
+    this._pace = paceFactor(this.rhythm);
     this._parking?.update(ctx?.parked, this.time);
     // A fast travel can fall between ordinary refreshes. Fill the new
     // district immediately, before it appears on screen.
@@ -908,7 +935,14 @@ export class Peds {
       const stations = nearbyStations(this, pl, GRID);
       // Shop blocks attract groups. Keep the same space much quieter along
       // residential verges, where only the public sidewalk is available.
-      const quota = stations.some(({ wi }) => this._ww[wi].shop) ? allocation : Math.min(5, allocation);
+      const shopping = stations.some(({ wi }) => this._ww[wi].shop);
+      let quota = shopping ? allocation : Math.min(5, allocation);
+      // Time of day and rain: busier at the venues in season, quiet elsewhere.
+      // Never more than the shop allocation, so nightlife and verges don't crowd.
+      if (this.rhythm.active) {
+        quota = Math.min(allocation, Math.round(quota * densityAt(this.rhythm, pl.x, pl.z, shopping)));
+        if (!shopping) quota = Math.min(quota, 5);
+      }
       if (count >= quota) continue;
       let remaining = Math.min(quota - count, arriving ? quota : 2);
       // Make room for new players by retiring distant, ordinary walkers only.
@@ -948,7 +982,7 @@ export class Peds {
             }
           }
         }
-        if (p.state === WALK && this.rng() < (w.shop ? .38 : .14)) this._pause(p);
+        if (p.state === WALK && this.rng() < (w.shop ? .38 : .14) * Math.min(1.2, lingerFactor(this.rhythm, w.shop))) this._pause(p);
         if (!remaining || this.peds.length >= this.max) break;
       }
     }
@@ -963,7 +997,7 @@ export class Peds {
         dx * Math.sin(pl.heading) - dz * Math.cos(pl.heading) > .12 * d)) return false;
     }
     if (this._blocked(x, z) || this.world?.buildingAt?.(x, z)) return false;
-    if (this._onStreet(x, z)) return false;
+    if (!this._clearForStop(x, z)) return false;
     if (EXCLUDED_ZONES.has(this.world?.safeZoneAt?.(x,z)?.kind)) return false;
     if (this.world?.treesNear?.(x,z,.75)?.length) return false;
     for (const v of this._ctx.vehicles) if (v && Math.hypot(v.x-x, v.z-z) < halfLength(v) + 2) return false;
@@ -994,10 +1028,19 @@ export class Peds {
     const d2 = this._playerDist2(x, z);
     if (d2 < SPAWN_MIN * SPAWN_MIN || d2 > SPAWN_MAX * SPAWN_MAX) return false;
     if (this._blocked(x, z)) return false;
-    if (this._onStreet(x, z)) return false;
+    if (!this._clearForStop(x, z)) return false;
     const zone = this.world?.safeZoneAt?.(x, z);
     if (zone && EXCLUDED_ZONES.has(zone.kind)) return false;
     for (const o of this.peds) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < SPAWN_SPACING * SPAWN_SPACING) return false;
+    if (this.rhythm.active) {
+      // Thin arrivals where the hour is quiet; also cap the local crowd at the
+      // venue's level so a busy cinema never piles up on one block.
+      const dens = densityAt(this.rhythm, x, z, w.shop);
+      if (dens < 1 && rng() > dens) return false;
+      let local = 0;
+      for (const o of this.peds) if ((o.x - x) ** 2 + (o.z - z) ** 2 < 30 * 30) local++;
+      if (local >= Math.ceil((w.shop ? 8 : 4) * Math.min(1, dens + .25))) return false;
+    }
     if (this._starve < VIEW_PATIENCE) {
       for (const q of players) {
         if (!q || !finite(q.heading) || !finite(q.x) || !finite(q.z)) continue;
@@ -1015,7 +1058,7 @@ export class Peds {
     p._friend = 0;
     p.state = STAND;
     p._why = WHY_PAUSE;
-    p._timer = 3 + 9 * this.rng();
+    p._timer = (3 + 9 * this.rng()) * (this.rhythm.active ? Math.max(.25, lingerFactor(this.rhythm, this._ww[p._w]?.shop)) : 1);
     p.speed = 0;
     const shop = this._shopHeading(p);
     if (shop != null) {
@@ -1425,11 +1468,14 @@ export class Peds {
     if (p._walkFor <= 0 && !w.crossing) {
       // Clear the landing before stopping. A shared stroll can end just as
       // one of the pair enters a crossing or the other reaches a storefront.
-      if (this._flow && (Math.min(p._s, w.len - p._s) < 2 || this._onStreet(p.x, p.z) ||
+      if (this._flow && (Math.min(p._s, w.len - p._s) < 2 || !this._clearForStop(p.x, p.z) ||
           this.peds.some(q => q !== p && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 1.15 ** 2) ||
           this._playerDist2(p.x, p.z) < 1.3 ** 2)) {
         p._walkFor = 1.8 + p.id % 4;
         p._friend = 0;
+      } else if (this.rhythm.active && lingerFactor(this.rhythm, w.shop) < .5 && p.id % 3 !== 0) {
+        // Rain or late hours: most keep going instead of idling outside.
+        p._walkFor = 14 + p.id % 11;
       } else { this._pause(p); return; }
     }
     // Never ask someone committed to a crossing to slow for social spacing.
@@ -1440,7 +1486,8 @@ export class Peds {
     const drift = (passing ? 1.25 : LAT_RATE) * h;
     p._lat += clamp(p._latT - p._lat, -drift, drift);
     if (p._hurry > 0) p._hurry -= h;
-    const speed = pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : 1);
+    // Purposeful stride in the morning and in rain; joggers keep their own pace.
+    const speed = pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : p._pace < 2 ? this._pace : 1);
     const ahead = clamp(p._s + p._dir * (passing ? .68 : LOOK), 0, w.len);
     const pt = this._at(w, ahead, p._lat);
     const tx = pt.x;
