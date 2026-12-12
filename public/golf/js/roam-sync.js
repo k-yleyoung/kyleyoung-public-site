@@ -6,6 +6,21 @@
 export const MODES = ['foot', 'vehicle', 'swim', 'interior', 'golf', 'down'];
 /** Player animations on the wire: index = code. */
 export const ANIMS = ['idle', 'walk', 'run', 'jump', 'fall', 'swim', 'sit', 'down', 'swing'];
+// In vehicle mode the driver always sits. The animation slot describes the
+// lamps instead. The original seated code (6) means off. Existing clients
+// draw seated drivers regardless of the animation, including in open cars.
+const DRIVER_LEFT = 1, DRIVER_RIGHT = 2, DRIVER_HAZARDS = 3;
+function animationCode(s) {
+  if (s.mode === 1) {
+    if (s.signal === -1) return DRIVER_LEFT;
+    if (s.signal === 1) return DRIVER_RIGHT;
+    if (s.signal === 2) return DRIVER_HAZARDS;
+  }
+  return code(ANIMS, s.anim);
+}
+function driverSignal(anim) {
+  return anim === DRIVER_LEFT ? -1 : anim === DRIVER_RIGHT ? 1 : anim === DRIVER_HAZARDS ? 2 : 0;
+}
 /** Vehicle kinds on the wire: index = code. */
 export const VEHICLE_KINDS = ['car', 'suv', 'pickup', 'truck', 'police', 'cart', 'heli', 'coupe', 'rally', 'roadster'];
 /** Pedestrian states on the wire: index = code. */
@@ -43,13 +58,13 @@ const validBounds = (b) => !!b && ['minX', 'maxX', 'minZ', 'maxZ'].every((k) => 
 /**
  * Pack a player for the wire: `[x, y, z, heading, mode, anim, vehicleId, seat, health, flags]`.
  * Positions are rounded to centimetres, the heading (wrapped to -pi..pi) to 0.001 rad, health to whole points.
- * @param {{x: number, y: number, z: number, heading: number, mode: number, anim: string,
+ * @param {{x: number, y: number, z: number, heading: number, mode: number, anim: string, signal?: number,
  *   vehicleId: number|string|null, seat: number|null, health: number, protected: boolean, armed: boolean}} s
  * @returns {Array} wire array
  */
 export function packPlayer(s) {
   const flags = (s.protected ? FLAG_PROTECTED : 0) | (s.armed ? FLAG_ARMED : 0);
-  return [cm(s.x), cm(s.y), cm(s.z), mrad(wrap(s.heading)), s.mode | 0, code(ANIMS, s.anim),
+  return [cm(s.x), cm(s.y), cm(s.z), mrad(wrap(s.heading)), s.mode | 0, animationCode(s),
     s.vehicleId ?? null, s.seat ?? -1, Math.round(s.health), flags];
 }
 
@@ -68,8 +83,10 @@ export function unpackPlayer(a, bounds) {
   if (!int(mode, 0, MODES.length - 1) || !int(anim, 0, ANIMS.length - 1)) return null;
   if (!(vehicleId === null || validId(vehicleId)) || !int(seat, -1, MAX_SEAT) || !health(hp) || !int(flags, 0, 255)) return null;
   if (mode === 1 && vehicleId === null) return null;
+  const signal = mode === 1 ? driverSignal(anim) : 0;
   return {
-    x, y, z, heading: wrap(h), mode, anim: ANIMS[anim], vehicleId, seat: seat < 0 ? null : seat, health: hp,
+    x, y, z, heading: wrap(h), mode, anim: signal ? 'sit' : ANIMS[anim], ...(signal ? { signal } : {}),
+    vehicleId, seat: seat < 0 ? null : seat, health: hp,
     protected: (flags & FLAG_PROTECTED) !== 0, armed: (flags & FLAG_ARMED) !== 0,
   };
 }

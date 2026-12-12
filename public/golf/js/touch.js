@@ -3,7 +3,14 @@
 // (fire, aim, reload, weapon) beside them and a pause button.
 // Looking around is a drag on the 3D view (Input.takeDrag). Plain DOM; no game logic.
 
+import { TOUCH_STICK, shapeStick } from './control-feel.js';
+
 const PEDALS = ['gas', 'brake', 'handbrake'];
+
+/** Stick value for a thumb offset (px) from the stick centre; steering reads only x. */
+export function touchStick(dx, dy, radius, steerOnly) {
+  return shapeStick(dx / radius, steerOnly ? 0 : dy / radius, steerOnly ? TOUCH_STICK.steer : TOUCH_STICK.move);
+}
 const STEER_KEYS = ['ArrowLeft', 'ArrowRight'];
 
 function el(tag, cls, text) {
@@ -67,6 +74,8 @@ export class TouchControls {
       const release = () => {
         if (pointer != null || key != null || toggle) return;
         this.held.delete(name);
+        // A tap shorter than a frame still counts as held for the next take().
+        if (hold && this.pressed.has(name)) this.clickHeld.add(name);
         if (pedal) this.paintPedals();
         else b.classList.remove('on');
       };
@@ -156,6 +165,7 @@ export class TouchControls {
     this.bindSteeringKeys();
     this.setMode('foot', null);
     addEventListener('blur', () => this.release());
+    addEventListener('pagehide', () => this.release());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
     globalThis.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => this.release());
   }
@@ -184,7 +194,10 @@ export class TouchControls {
       moveTo(e.pointerId, nameAt(document.elementFromPoint(e.clientX, e.clientY)));
     });
     const up = (e) => {
-      if (this.pedalPointers.delete(e.pointerId)) this.paintPedals();
+      const name = this.pedalPointers.get(e.pointerId);
+      if (!this.pedalPointers.delete(e.pointerId)) return;
+      if (name && this.pressed.has(name)) this.clickHeld.add(name); // keep sub-frame taps
+      this.paintPedals();
     };
     for (const ev of ['pointerup', 'pointercancel']) this.pad.addEventListener(ev, up);
     this.pad.addEventListener('lostpointercapture', (e) => { if (e.target === this.pad) up(e); });
@@ -221,13 +234,7 @@ export class TouchControls {
       if (pointer != null && this.base.hasPointerCapture?.(pointer)) this.base.releasePointerCapture(pointer);
     };
     const move = (e) => {
-      let x = (e.clientX - cx) / R;
-      let y = this.steerOnly ? 0 : (e.clientY - cy) / R;
-      const length = Math.hypot(x, y);
-      const deadZone = this.steerOnly ? 0.13 : 0;
-      const gain = length <= deadZone ? 0 : (Math.min(length, 1) - deadZone) / ((1 - deadZone) * length);
-      x *= gain;
-      y *= gain;
+      const { x, y } = touchStick(e.clientX - cx, e.clientY - cy, R, this.steerOnly);
       this.stick = { x, y };
       this.nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
     };

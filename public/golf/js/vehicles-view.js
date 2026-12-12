@@ -2,10 +2,16 @@
 import * as THREE from 'three';
 import { markFinishes, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHICLE_ROOF } from './vehicle-paint.js';
 import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE } from './fleet-detail.js';
+import { addWheelBrake } from './car-detail.js';
 import { vehicleTrim } from './vehicle.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { ackermann } from './drive-dynamics.js';
+import { normalSignal, signalLit, signalMounts } from './car-signals.js';
+
+/** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
+const SIGNAL_LAMPS = 96;
+const SIGNAL_AMBER = [1, 0.5, 0.04];
 
 /** Wheelbase and track from a model's wheel layout, used for per-tyre steering. */
 function axleLayout(wheels) {
@@ -1368,11 +1374,14 @@ export function closeWheel(kind) {
     }
   }
   ring(rim+.058,rim+.071,.5,.5,tread);
-  ring(0,rim,.402,.447,metal);
+  const count = steel ? 8 : trail ? 6 : sport ? 5 : 7;
   ring(rim-.052,rim,.483,.498,alloy);
   ring(rim-.069,rim-.052,.458,.483,spoke);
-  ring(0,rim*.759,.441,.442,steel?disk:[.132,.148,.162]);
-  const count = steel ? 8 : trail ? 6 : sport ? 5 : 7;
+  // Pressed steel wheels are a closed dish. Alloys open onto the barrel and brake disc.
+  if (steel) {
+    ring(0,rim,.402,.447,metal);
+    ring(0,rim*.759,.441,.442,disk);
+  } else addWheelBrake(m, rim, style, count);
   for (let i=0;i<count;i++) {
     const a=i*tau/count;
     if (steel) {
@@ -1497,6 +1506,11 @@ export class VehicleViews {
     this.glowOn = new Uint8Array(glowCap);
     this.glowPhase = new Float32Array(glowCap);
     this.glowWreck = new Uint8Array(glowCap);
+    // Turn and hazard lamps share the lamp batch's box and unlit material; only lit frames draw.
+    this.signals = new THREE.InstancedMesh(this.glow.geometry, this.glow.material, SIGNAL_LAMPS);
+    this.#prepare(this.signals, SIGNAL_LAMPS);
+    this.signals.name = 'vehicle-signals';
+    this.nSignals = 0;
 
     // Smoke: camera-facing round points that rise, grow and fade.
     const sg = new THREE.BufferGeometry();
@@ -1521,8 +1535,8 @@ export class VehicleViews {
     this.nextParticle = 0;
     this.seed = 12345;
 
-    this.group.add(this.wheels, this.glow, this.rotors, this.smoke);
-    this.extras = [this.wheels, this.glow, this.rotors];
+    this.group.add(this.wheels, this.glow, this.signals, this.rotors, this.smoke);
+    this.extras = [this.wheels, this.glow, this.signals, this.rotors];
     this.spins = new Map();
     this.frame = 0;
     this.dt = 0;
@@ -1597,6 +1611,7 @@ export class VehicleViews {
     this.tracks?.begin();
     this.nWheels = 0;
     this.nGlow = 0;
+    this.nSignals = 0;
     this.nRotors = 0;
     this.emitCount = 0;
     this.frame++;
@@ -1746,6 +1761,7 @@ export class VehicleViews {
       else this.glowOn[j] = Number(g.type <= 3 ? !!v.siren : v.rotor > 0.1);
       this.glowPhase[j] = i * 0.37 + (g.type === 4 ? g.y * 0.2 : 0);
     }
+    this.#queueSignals(v, K, root);
 
     if (K.rotors) {
       const rotor = THREE.MathUtils.clamp(Number.isFinite(v.rotor) ? v.rotor : 0, 0, 1);
@@ -1765,6 +1781,33 @@ export class VehicleViews {
       }
     }
 
+  }
+
+  /** Lamp centres for a model, fitted once to its drawn body. */
+  #signalMounts(K) {
+    if (K.signal !== undefined) return K.signal;
+    const head = vehicleHeadlightMounts(K.kind, this.dims);
+    const tail = K.glows.filter(g => g.type === GLOW_TYPES.tail);
+    const tailY = tail.length ? tail.reduce((a, g) => a + g.y, 0) / tail.length : null;
+    return (K.signal = K.kind === 'heli' ? null
+      : signalMounts(K.mesh.geometry.attributes.position.array, { head, tailY }));
+  }
+
+  /** Indicators requested with `signal` (-1 left, 1 right, 2 hazards); flashed in `end`. */
+  #queueSignals(v, K, root) {
+    const signal = normalSignal(v.signal);
+    if (!signal) return;
+    const at = this.#signalMounts(K);
+    if (!at) return;
+    const [w, h, d] = at.size;
+    for (const side of signal === 2 ? [0, 1] : [signal < 0 ? 0 : 1]) {
+      for (const p of [at.front[side], at.rear[side]]) {
+        if (this.nSignals >= SIGNAL_LAMPS) return;
+        const j = this.nSignals++;
+        this.#setMatrix(this.signals, j, root, p[0], p[1], p[2], 0, 0, 0, w, h, d);
+        this.signals.setColorAt(j, this._c.setRGB(SIGNAL_AMBER[0], SIGNAL_AMBER[1], SIGNAL_AMBER[2]));
+      }
+    }
   }
 
   #queueSmoke(v, K, k, root) {
@@ -1867,6 +1910,8 @@ export class VehicleViews {
     }
     this.wheels.count = this.nWheels;
     this.glow.count = this.nGlow;
+    // Every indicator flashes on one clock; the dark half of the cycle draws nothing.
+    this.signals.count = signalLit(time) ? this.nSignals : 0;
     this.rotors.count = this.nRotors;
     for (const mesh of this.extras) {
       uploadInstances(mesh.instanceMatrix, mesh.count);

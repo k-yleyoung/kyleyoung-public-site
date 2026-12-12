@@ -571,6 +571,7 @@ export class RoamNet {
     if (r.vehicleId !== id) r.vinterp = newInterp();
     v.driver = r.id;
     v.remote = true;
+    v.remoteSignal = !golf && v.kind !== 'cart' && v.kind !== 'heli' ? r.state?.signal ?? 0 : 0;
     v.protected = golf || this.protectedState(r.state);
     v.moved = true;
     r.vehicleId = id;
@@ -594,6 +595,7 @@ export class RoamNet {
     if (id.startsWith('golf:')) { this.roam.vehicles.delete(id); return; }
     v.driver = null;
     v.remote = false;
+    v.remoteSignal = 0;
     v.protected = false;
   }
 

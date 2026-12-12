@@ -6,6 +6,7 @@
 import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
 import { resolveImpact, settleImpact, vehicleContact, wallContact, wallMaterial } from './vehicle-impact.js';
+import { absorbTerrain, tyreLoad } from './suspension.js';
 import { driveGears } from './drive-gears.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { CART, cartSpeedStep } from './cartmodel.js';
@@ -791,7 +792,9 @@ function substep(v, s, input, world, h, ctx, hits) {
   } else {
     steeringYaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
   }
-  let grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide);
+  // Tyre load from the ground's vertical curvature: light over fast crests, planted in dips.
+  let grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide)
+    * (s.tracked ? 1 : tyreLoad(v));
   if (snow > 0 && !s.cart && !v.wrecked) {
     // On packed snow the driven or braking wheels have less grip left for
     // cornering. Taper the effect at walking pace to keep parking predictable.
@@ -884,7 +887,7 @@ function substep(v, s, input, world, h, ctx, hits) {
 }
 
 /** Put a vehicle on the ground: y from the height under its centre, pitch and roll from under its wheels. */
-function settle(v, s, world, level) {
+function settle(v, s, world, level, dt = 0) {
   const fx = Math.sin(v.heading);
   const fz = -Math.cos(v.heading);
   const hw = s.wheelbase / 2;
@@ -894,8 +897,12 @@ function settle(v, s, world, level) {
   const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
   const left = world.heightAt(v.x + fz * ht, v.z - fx * ht, level);
   v.y = world.heightAt(v.x, v.z, level);
-  v.pitch = Math.atan2(front - rear, s.wheelbase) + (v.impactMotion?.pitch ?? 0);
-  v.roll = Math.atan2(left - right, 2 * ht) + (v.impactMotion?.roll ?? 0);
+  const groundPitch = Math.atan2(front - rear, s.wheelbase);
+  const groundRoll = Math.atan2(left - right, 2 * ht);
+  // The sprung body lags sharp ground changes; settleImpact springs it back.
+  absorbTerrain(v, s, groundPitch, groundRoll, v.y, dt);
+  v.pitch = groundPitch + (v.impactMotion?.pitch ?? 0);
+  v.roll = groundRoll + (v.impactMotion?.roll ?? 0);
 }
 
 /**
@@ -964,7 +971,7 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wet
   if (h > 0) v.touching = [...ctx.touching];
   v.heading = Math.atan2(Math.sin(v.heading), Math.cos(v.heading));
   v.slip = Math.abs(v.speed) + Math.abs(v.lat) < 0.5 ? 0 : Math.atan2(v.lat, Math.abs(v.speed));
-  settle(v, s, world, ctx.level);
+  settle(v, s, world, ctx.level, total);
   return { hits: [...hits.values()] };
 }
 

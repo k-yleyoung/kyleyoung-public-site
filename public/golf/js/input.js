@@ -1,4 +1,5 @@
 // Keyboard, mouse and touch, reduced to what the game cares about.
+import { isModifier } from './control-feel.js';
 
 const KEY_ACTIONS = {
   Space: 'action', Enter: 'action', KeyE: 'enter', KeyG: 'auto', KeyV: 'view', KeyC: 'cancel', Escape: 'menu',
@@ -25,6 +26,12 @@ export function padMenuButtons(sheet, pressed) {
   if (pressed.has('a')) buttons[index].click();
 }
 
+/** Drop non-modifier keys and mouse buttons from `keys` when Command is released (see keyup). */
+export function releaseAfterMeta(keys) {
+  for (const k of [...keys]) if (!isModifier(k) && !k.startsWith('Mouse')) keys.delete(k);
+  return keys;
+}
+
 export class Input {
   /** @param {HTMLElement} surface element that receives drags (the canvas) */
   constructor(surface) {
@@ -46,7 +53,9 @@ export class Input {
     if (!surface.hasAttribute('tabindex')) surface.tabIndex = 0;
     const pointers = new Map();
     let pinchDist = 0;
+    const gesture = { multi: false };
     this.release = () => {
+      gesture.multi = false;
       this.keys.clear();
       this.pressed.clear();
       this.drag = { dx: 0, dy: 0 };
@@ -69,7 +78,8 @@ export class Input {
       if (control && e.code !== 'Escape') return;
       if (e.code === 'Tab' && (!this.scorecardAvailable?.() || e.shiftKey || (e.target !== surface && e.target !== document.body && !this.locked))) return;
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (e.repeat) return;
+      // A repeat still restores a key that was held down while focus was elsewhere, without a new press.
+      if (e.repeat) { if (e.code !== 'Tab') this.keys.add(e.code); return; }
       this.keys.add(e.code);
       this.pressed.add(e.code);
       const action = KEY_ACTIONS[e.code];
@@ -77,14 +87,20 @@ export class Input {
       if (e.code === 'ArrowUp' || e.code === 'KeyW') this.emit('up');
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.emit('down');
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      // macOS drops keyups for keys released while Command is held, which would leave them stuck.
+      if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseAfterMeta(this.keys);
+    });
     addEventListener('blur', this.release);
+    addEventListener('pagehide', this.release);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
 
     surface.addEventListener('pointerdown', (e) => {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       // Chrome rejects explicit pointer capture while a mouse is already pointer-locked.
       if (!this.locked) surface.setPointerCapture?.(e.pointerId);
+      if (pointers.size >= 2) gesture.multi = true;
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -93,7 +109,8 @@ export class Input {
     surface.addEventListener('pointermove', (e) => {
       const p = pointers.get(e.pointerId);
       if (!p) return;
-      if (pointers.size === 1) {
+      // After a pinch, the finger left behind would swing the camera; wait until all lift.
+      if (pointers.size === 1 && !gesture.multi) {
         this.drag.dx += e.clientX - p.x;
         this.drag.dy += e.clientY - p.y;
       }
@@ -106,7 +123,14 @@ export class Input {
         pinchDist = d;
       }
     });
-    const end = (e) => pointers.delete(e.pointerId);
+    const end = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y); // a third finger lifted: no zoom jump
+      }
+      if (!pointers.size) gesture.multi = false;
+    };
     surface.addEventListener('pointerup', end);
     surface.addEventListener('pointercancel', end);
     surface.addEventListener('lostpointercapture', end);

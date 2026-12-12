@@ -1,3 +1,6 @@
+import { readComfort, saveComfort, tuneMovement, comfortSettings } from './player-comfort.js';
+import { Indicators } from './road-instruments.js';
+import { trafficSignalSide } from './car-signals.js';
 import { NightSession } from './night-session.js';
 import { printPortrait } from './square-activities.js';
 import { RinkSession } from './rink-session.js';
@@ -224,7 +227,11 @@ export class Roam {
     this.seatMotion = null;
     this.impactAt = -1;
     this.baseFov = camera.fov;
-    this.reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.comfort = readComfort();
+    this.indicators = new Indicators();
+    const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const settings = this.comfort;
+    this.reducedMotion = { get matches() { return settings.motion === 'reduce' || !!media?.matches; } };
     this.inside = null;
     this.golfSpot = null;
     this.mapClock = 0;
@@ -308,7 +315,18 @@ export class Roam {
     this.customLook = savedLook();
     this.wardrobe = savedStyle();
     this.neighbor = new NeighborGreeting();
-    hud.on('greet', () => { this.neighbor.tapped = true; });
+    const resumeKeys = () => { if (!this.input.touch) this.input.surface.focus({preventScroll:true}); };
+    hud.on('greet', () => { this.neighbor.tapped = true; resumeKeys(); });
+    hud.on('revisit',id=>{
+      if (this.neighbor.revisit(this,id)) this.setPaused(false);
+    });
+    hud.on('end-conversation', () => { this.neighbor.cancel(); resumeKeys(); });
+    hud.on('another-tip', () => { this.neighbor.more = true; resumeKeys(); });
+    hud.on('signal', value => { this.signalTap=value; resumeKeys(); });
+    hud.on('comfort', values => {
+      Object.assign(this.comfort,comfortSettings(values));
+      if (!saveComfort(this.comfort)) hud.toast('Control changes apply for this session.');
+    });
     this.bindUi();
     this.initCombat();
     this.initEconomy();
@@ -476,6 +494,8 @@ export class Roam {
   /** Read every device into one intent for this frame. */
   gatherIntent(dt) {
     const input = this.input;
+    const signal = this.signalTap;
+    this.signalTap = 0;
     if (this.socialOpen) {
       input.golfPad = null;
       return core.neutralIntent();
@@ -501,6 +521,15 @@ export class Roam {
     else look = { dx: locked.dx + drag.dx, dy: locked.dy + drag.dy };
     const intent = core.intentFrom({ keys: input.keys, pressed, look, wheel: -pinch / 0.4, weaponWheel: wheelSwitch ? wheel.notches : 0, pad, padPressed, touch }, dt);
     if (intent.device) this.device = intent.device;
+    if (!this.flight?.active && !this.boat?.active && !golf) {
+      tuneMovement(intent,this.player.mode,this.comfort);
+      if (this.player.mode==='foot') intent.anotherTip = pressed.has('KeyJ') || padPressed.has('right');
+      if (this.player.mode==='vehicle') {
+        const bumper = padPressed.has('lb') || padPressed.has('rb');
+        intent.signal = signal || (pressed.has('KeyX') || (bumper && pad?.lb && pad?.rb) ? 2
+          : pressed.has('KeyZ') || padPressed.has('lb') ? -1 : pressed.has('KeyC') || padPressed.has('rb') ? 1 : 0);
+      }
+    }
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
     if (this.boat?.active || this.flight?.active) return intent;
     if (this.town?.input(dt, pad, padPressed, pressed)) return core.neutralIntent();
@@ -566,6 +595,7 @@ export class Roam {
       this.town?.tick();
       this.stepRegister(dt, i.pause || this.hud.overlayOpen);
       this.neighbor.update(this, i);
+      if ((this.neighbor.pending != null || this.neighbor.tip) && this.target?.kind==='pedestrian') this.target=null;
       if (i.interact && this.player.mode !== 'golf') this.interact();
       if (this.teeFavor?.active && !i.pause && !this.hud.overlayOpen && !this.homeAccountOpen) {
         this.firstTeeEvent(this.teeFavor.step(dt, p, this.myVehicle()));
@@ -690,6 +720,7 @@ export class Roam {
     const p = this.player;
     const v = this.myVehicle();
     if (!v) { core.transition(p, 'foot'); return; }
+    this.indicators.update(v,i.signal,dt);
     const previousSpeed = v.speed;
     let hits;
     if (v.kind === 'heli') {
@@ -1326,7 +1357,10 @@ export class Roam {
     const clearIn = phase === 'search' && !atIncident ? timeToClearHeat(this.heatState) : 0;
     this.hud.setHeat(this.heatState.level, this.seenByPolice, phase, this.arrest.progress, clearIn);
     this.hud.setFadeText(this.busted ? 'Busted' : 'Knocked out');
-    this.touch?.setCombat({ show: canFire, guns: guns && p.mode === 'foot', label: l.weapon === 'fist' ? 'Punch' : 'Fire' });
+    // Keep conversation taps separate from touch actions, including during the greeting wave.
+    const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
+    this.touch?.setCombat({ show: canFire && !talking, guns: guns && p.mode === 'foot' && !talking,
+      label: l.weapon === 'fist' ? 'Punch' : 'Fire' });
   }
 
   openEquipment() {
@@ -1857,7 +1891,7 @@ export class Roam {
     if (job) out.push(job);
     const near = (x, z, r) => Math.abs(x - p.x) < r && Math.abs(z - p.z) < r;
     for (const ped of this.systems.peds.peds) {
-      if (canRobPedestrian(p, ped, this.world)) out.push({ kind: 'pedestrian', id: ped.id, x: ped.x, z: ped.z, reach: PED_REACH });
+      if (!this.neighbor.tip && this.neighbor.pending == null && canRobPedestrian(p, ped, this.world)) out.push({ kind: 'pedestrian', id: ped.id, x: ped.x, z: ped.z, reach: PED_REACH });
     }
     for (const v of this.vehicles.values()) {
       if (v.id?.startsWith('garage:') && !v.id.startsWith('garage:' + (this.net?.me ?? 'p1') + ':')) continue;
@@ -1957,6 +1991,7 @@ export class Roam {
 
   /** Put the avatar beside the vehicle and free the seat (no mode change). */
   leaveSeat() {
+    this.indicators.clear();
     const v = this.myVehicle();
     if (!v) return null;
     this.highBeams = false;
@@ -2228,7 +2263,8 @@ export class Roam {
       this.wantLock = false;
       this.input.unlock();
       this.touch?.release();
-      this.hud.showPause({ sky:this.sky, quality: graphicsQuality(this.tier), hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
+      this.neighbor.cancel();
+      this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
@@ -2718,6 +2754,8 @@ export class Roam {
         if (Math.abs(u.x - fx) > 450 || Math.abs(u.z - fz) > 450) continue;
         const lean = u === v && this.vehicleViewLean(u);
         vv.add({ kind: u.kind, x: u.x, y: u.y, z: u.z, heading: u.heading,
+          signal: u.wrecked && u.kind !== 'heli' && u.kind !== 'cart' ? 2
+            : u === v ? this.indicators.side : u.remote ? u.remoteSignal : 0,
           driveLoad: u === v ? this.driveLoad : undefined,
           pitch: u.pitch + (lean ? this.driveLean.pitch : 0), roll: u.roll + (lean ? this.driveLean.roll : 0), steer: u.steer, speed: u.speed,
           wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
@@ -2729,6 +2767,7 @@ export class Roam {
       for (const c of this.systems.traffic.cars) {
         if (Math.abs(c.x - fx) > 450 || Math.abs(c.z - fz) > 450) continue;
         vv.add({ kind: c.kind, x: c.x, y: c.y ?? this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed,
+          signal: trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0, colour: c.color, id: `traffic:${c.id}` });
       }
       for (const u of this.systems.police.units) {
@@ -2778,21 +2817,26 @@ export class Roam {
     const v = this.myVehicle();
     const exitHint = this.vehicleExitHint(v);
     const staged = v?.launchCharge > .2 && Math.abs(v.speed) < .25;
-    const prompt = this.paused || hud.overlayOpen ? '' : exitHint ||
+    const free = !this.paused && !hud.overlayOpen && !this.socialOpen;
+    const tip = free && p.mode==='foot' && this.neighbor.tip;
+    const prompt = !free || (exitHint && v?.kind !== 'heli') ? '' : exitHint ||
       (staged ? 'Release handbrake to launch' : core.promptLine(this.target, this.device));
     hud.setPrompt(prompt);
-    hud.offerGreeting?.(!this.paused && !hud.overlayOpen && p.mode === 'foot' && this.neighbor.available, this.device, !!this.neighbor.tip);
+    hud.offerGreeting?.(free && !tip && p.mode==='foot' && this.neighbor.available, this.device);
+    hud.showConversation?.(tip,this.device,this.neighbor.available);
     hud.setHealth(p.health);
     const condition = v ? Math.round(v.health / VEHICLES[v.kind].health * 100) : 100;
     const altitude = v?.kind === 'heli' ? ` · ${Math.round((v.y - this.world.heightAt(v.x, v.z)) * 3.281)} ft` : '';
     const wet = v && v.kind !== 'heli' && this.roadSnow > .15 ? ' · Snow' : v && v.kind !== 'heli' && this.systems.weather.wetness > 0.22 ? ' · Wet' : '';
     const gear = v && v.kind !== 'heli' && v.kind !== 'cart' ? gearLabel(v.driveGear) : '';
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
+    const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
+    hud.showInstruments?.(driving ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
     hud.setDrift?.(v && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
     const highBeams = v && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
-    this.touch?.setMode(p.mode, this.paused || hud.overlayOpen ? null : exitHint || this.target?.prompt || null, v?.kind ?? null, highBeams);
+    this.touch?.setMode(p.mode, this.paused || hud.overlayOpen ? null : (v && exitHint && v.kind!=='heli' ? 'Exit' : exitHint || this.target?.prompt || null), v?.kind ?? null, highBeams);
     this.updateCombatHud();
     this.mapClock -= dt;
     if (this.mapClock <= 0) {
@@ -2818,7 +2862,7 @@ export class Roam {
     let sim = 0;
     for (let k = 0; k < n; k++) {
       const i = { ...core.neutralIntent(), ...patch };
-      if (k > 0) Object.assign(i, { jump: false, camera: false, beams: false, interact: false, greet: false, pause: false, lookX: 0, lookY: 0, zoom: 0, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0 });
+      if (k > 0) Object.assign(i, { jump: false, camera: false, beams: false, interact: false, greet: false, anotherTip:false, signal:0, pause: false, lookX: 0, lookY: 0, zoom: 0, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0 });
       const s0 = performance.now();
       this.step(dt, i);
       sim += performance.now() - s0;
@@ -2887,6 +2931,7 @@ export class Roam {
     const golf = this.player.mode === 'golf';
     if (golf) this.syncGolfPosition();
     return core.wireState({
+      signal: this.indicators?.side,
       ...this.player, armed: !golf && cmb.isArmed(this.loadout),
       seat: golf ? golfStage(this.game.me?.mode) : this.player.seat,
     });

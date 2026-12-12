@@ -2,6 +2,7 @@
 // stay on the shop side of bollards, fuel islands and parking aisles. Passing
 // them through buildWalkways keeps the same entrance, water and zone checks.
 import { VEHICLES } from './vehicle.js';
+import { FILE_REACH, PAIR_LANE, PAIR_REACH, pairFormation, pairSqueezed } from './civilian-pairs.js';
 
 const fronts = new Map([
   [
@@ -205,14 +206,19 @@ export class SidewalkFlow {
     this.limit = Infinity;
     if (p._friend) {
       const q = crowd.peds.find(o => o.id === p._friend);
+      const reach = p._file > 0 || q?._file > 0 ? FILE_REACH : PAIR_REACH;
       if (q && q._friend === p.id && q.state === 'walk' && p._dir === q._dir && p._w === q._w &&
-          (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 2.6 ** 2) {
-        // Close up gradually as the slower companion turns around. Alternate
-        // glances can then track a real person while staying a shoulder apart.
+          (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < reach ** 2) {
+        // Side by side, closing up gradually as the slower companion turns
+        // around; single file past oncoming people or a pinch, then rejoin.
         const gap = (q.x - p.x) * rz - (q.z - p.z) * rx;
-        lane = p.id < q.id ? .49 : -.49;
-        pace = Math.min(pace, q._pace) + Math.max(-.58, Math.min(.22, gap * .48));
-      } else p._friend = 0;
+        const partner = (q.x - path.x) * rx + (q.z - path.z) * rz;
+        const side = p.id < q.id ? PAIR_LANE : -PAIR_LANE;
+        const squeezed = pairSqueezed(crowd, p, q, w, rx, rz, side);
+        const f = pairFormation(p, q, gap, partner, squeezed, h, keepRight);
+        lane = f.lane;
+        pace = f.pace;
+      } else { p._friend = 0; p._file = 0; }
     }
     this.scores.fill(0);
     this.base = lane;
@@ -267,7 +273,8 @@ export class SidewalkFlow {
       const limit = Math.max(0, velocity) + Math.max(0, gap - .71) * 1.16;
       this.limit = Math.min(this.limit, limit);
     }
-    if (companion && Math.abs(side) > .71) return;
+    // Single file: keep the spacing behind a partner, but don't step around them.
+    if (companion && (p._file > 0 || Math.abs(side) > .71)) return;
     this.range = Math.max(this.range, Math.max(.54, gap));
     const weight = 1 / Math.max(1, gap);
     for (let i = 0; i < LANES.length; i++) {

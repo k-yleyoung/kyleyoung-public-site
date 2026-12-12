@@ -11,6 +11,7 @@ import { ARMORY_STYLES, heldArmoryModel } from './armory-models.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { advanceGait, ANKLE_Y, gaitFoot, gaitState, HIP_X, HIP_Y, SHIN, solveLeg, THIGH } from './person-gait.js';
 import { skatePose } from './rink-stride.js';
+import { advanceMotion, applyMotion, motionState } from './human-motion.js';
 import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry,
   upperArmGeometry, forearmGeometry, fingers, grip, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
 
@@ -413,6 +414,22 @@ export class People {
     }
     const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, this.rain) : null;
     if (natural && !seed && s.greeting > 0) waveHello(p,s.greeting,t);
+    if (articulated && natural && gait && !dancing) {
+      const motion = gait.motion ??= motionState(this.clock, heading);
+      advanceMotion(motion, gait, heading, this.clock);
+      const dip = applyMotion(p, motion, this.still ? 0 : t, seed);
+      if (dip < -1e-4) {
+        // Sink the hips on the settle and re-solve both legs under them so the soles stay put.
+        p.bodyY += dip;
+        for (let side = 0; side < 2; side++) {
+          const foot = p.feet[side];
+          solveLeg(foot, HIP_Y + p.bodyY);
+          const leg = side ? p.legR : p.legL;
+          leg[0] = foot.thigh; leg[1] = foot.roll;
+          if (side) p.kneeR = foot.knee; else p.kneeL = foot.knee;
+        }
+      }
+    }
     if (carrying) {
       p.armL[0] *= .42;
       p.armL[1] = -.19;

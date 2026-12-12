@@ -77,8 +77,19 @@ function freeToRoute(r) {
     !r.teeFavor?.active && !r.streetJobs?.active && !r.circuit?.active && !r.roadside?.run;
 }
 
-export function localTip(r, ped, visit) {
-  if (!freeToRoute(r)) return null;
+// A recommendation is only recorded once the player actually visits.
+// Keep discoveries local, separate from the shared wallet and jobs.
+const stops = new Set(leads.map(([id]) => id));
+const stampKey = 'cta.localFavorites.v1';
+function readStops() {
+  try {
+    const list = JSON.parse(globalThis.localStorage?.getItem(stampKey) ?? '[]');
+    if (Array.isArray(list)) return new Set(list.filter(id=>stops.has(id)));
+  } catch { /* Browser storage is optional. */ }
+  return new Set();
+}
+function suggestions(r, ped, visit, visited) {
+  if (!freeToRoute(r)) return [];
   const weather = r.visibleWeather;
   const phase = phaseAt(weather?.time ?? 0);
   const preferred = weather?.rain > .35 ? 'rain' : weather?.night > .35 || phase === 'night' ? 'evening' :
@@ -89,10 +100,16 @@ export function localTip(r, ped, visit) {
     if (!door || door.allowed === false || (period === 'rain' && preferred !== 'rain')) continue;
     const distance = Math.hypot(door.x - ped.x, door.z - ped.z);
     if (!(distance > 36 && distance < 3500)) continue;
-    choices.push({ id, text, rank: distance - (period === preferred ? 850 : 0) });
+    choices.push({ id, text, distance, rank: distance - (period === preferred ? 850 : 0) + (visited?.has(id) ? 1200 : 0) });
   }
   choices.sort((a, b) => a.rank - b.rank);
-  return choices.length ? choices[((streetSeed(ped.id) >>> 16) + visit) % Math.min(3, choices.length)] : null;
+  if (choices.length < 2) return choices;
+  const offset = ((streetSeed(ped.id) >>> 16) + visit) % Math.min(3, choices.length);
+  return [...choices.slice(offset), ...choices.slice(0, offset)];
+}
+
+export function localTip(r, ped, visit) {
+  return suggestions(r,ped,visit)[0] ?? null;
 }
 
 export function neighborInView(player, yaw, walkers, world) {
@@ -137,56 +154,108 @@ export class NeighborGreeting {
     this.start = -Infinity;
     this.elapsed = Infinity;
     this.visits = new Map();
+    this.visited = readStops();
+    this.route = null;
+    this.choices = [];
+  }
+  get progress() { return { count:this.visited.size, total:stops.size }; }
+
+  favorites(roam) {
+    const canRoute = freeToRoute(roam) && ['foot','vehicle'].includes(roam.player.mode);
+    const list = Array.from(this.visited,id=>{
+      const door = roam.town?.doors?.[id];
+      return {id, name:VENUES[id].name, enabled:!!(canRoute && door && door.allowed!==false),
+        distance:door ? Math.hypot(roam.player.x-door.x,roam.player.z-door.z) : null};
+    });
+    return { ...this.progress, list };
+  }
+
+  revisit(roam,id) {
+    if (!this.favorites(roam).list.some(item=>item.id===id && item.enabled)) return false;
+    roam.town.waypoint=id;
+    this.route=null;
+    return true;
+  }
+
+  arrive(roam, id) {
+    if (!this.route || id !== this.route.id || roam.town.waypoint !== id || !stops.has(id)) return;
+    this.route = null;
+    if (this.visited.has(id)) return;
+    this.visited.add(id);
+    try { globalThis.localStorage?.setItem(stampKey,JSON.stringify([...this.visited])); } catch { /* Keep the session. */ }
+    const prefix = this.visited.size === stops.size ? 'All local favorites found' : 'Local favorites ' + this.visited.size + '/' + stops.size;
+    roam.hud.toast(prefix + ' · ' + VENUES[id].name);
+  }
+
+  // The current conversation is presentation only. Never take over the
+  // simulation of a walker, and never replace an objective that won priority.
+  offer(roam) {
+    const option = this.choices[this.choice];
+    if (!option) return;
+    this.tip = { ...option, name:this.speaker, number:this.choice+1, total:this.choices.length,
+      venue:VENUES[option.id].name, visited:this.visited.has(option.id) };
+    this.expires = roam.time + 8;
+    if (!roam.hud.showConversation) roam.hud.showNotice(this.speaker + '  “' + option.text + '”',6);
+  }
+  cancel() {
+    this.tip = this.pending = null;
+    if (this.choices.length) this.choices = [];
+    this.tapped = this.more = this.available = false;
   }
   update(roam, input) {
     const { player, time, hud, systems, world, cam } = roam;
     this.elapsed = time - this.start;
-    if (this.pending && this.elapsed > 0.32) {
+    if (this.route && (roam.town?.waypoint !== this.route.id || roam.town?.state?.active)) this.route = null;
+    const can = player.mode === 'foot' && !hud.overlayOpen && !roam.paused && !roam.socialOpen &&
+      !roam.postcards?.lens && !input.fire && !input.aim && !input.interact && !input.pause &&
+      (roam.loadout.holstered || roam.loadout.weapon === 'fist');
+    if (!can) { this.cancel(); return; }
+    if (this.pending != null && this.elapsed > 0.32) {
       const p = systems.peds.peds.find((p) => p.id === this.pending);
       this.pending = null;
       if (
         p &&
         player.mode === 'foot' &&
-        (p.state === 'walk' || p.state === 'stand') &&
+        (p.state === 'walk' || p.state === 'stand') && !p.robbed && !p.memorySeconds &&
         Math.hypot(player.x - p.x, player.z - p.z) < 7 &&
         !hud.overlayOpen
       ) {
         const visit = this.visits.get(p.id) || 0;
-        this.tip = localTip(roam, p, visit);
-        const name = names[(streetSeed(p.id) >>> 5) % names.length];
-        hud.showNotice(this.tip ? name + '  “' + this.tip.text + '”' : neighborLine(p, roam.visibleWeather, visit), this.tip ? 6 : 4);
+        this.speaker = names[(streetSeed(p.id) >>> 5) % names.length];
+        this.choices = suggestions(roam,p,visit,this.visited).slice(0,3);
+        this.choice = 0;
+        if (this.choices.length) {
+          this.offer(roam);
+          this.expires = this.start + 6.32;
+        } else hud.showNotice(neighborLine(p,roam.visibleWeather,visit),4);
         this.visits.set(p.id, visit + 1);
         if (this.visits.size > 64) this.visits.delete(this.visits.keys().next().value);
       }
     }
-    const can =
-      player.mode === 'foot' &&
-      !hud.overlayOpen &&
-      !roam.socialOpen &&
-      !roam.postcards?.lens &&
-      !input.fire &&
-      !input.aim &&
-      !input.interact &&
-      !input.pause &&
-      (roam.loadout.holstered || roam.loadout.weapon === 'fist');
-    // Directions stay available as the walker passes. Never overwrite a
-    // route taken from the map or a job started during the reply.
-    if (this.tip && (!can || this.elapsed > 6.32 || !freeToRoute(roam))) this.tip = null;
+    if (this.tip && (time > this.expires || !freeToRoute(roam))) {
+      this.cancel();
+      return;
+    }
     if (this.tip) {
       this.available = this.elapsed > .72;
       if (this.available && (input.greet || this.tapped)) {
         const { id } = this.tip;
-        if (roam.town.doors[id]?.allowed !== false && roam.town.doors[id]) {
+        const door = roam.town.doors[id];
+        if (door && door.allowed !== false) {
           roam.town.waypoint = id;
-          hud.showNotice('Route to ' + VENUES[id].name, 2.6);
+          this.route = {id};
+          if (!roam.touch) hud.showNotice('Route to ' + VENUES[id].name,2.6);
         }
-        this.tip = null;
-        this.available = false;
+        this.cancel();
+      } else if (this.available && (input.anotherTip || this.more) && this.choices.length > 1) {
+        this.choice = (this.choice+1)%this.choices.length;
+        this.offer(roam);
       }
-      this.tapped = false;
+      this.tapped = this.more = false;
       return;
     }
-    const p = can && this.elapsed > 4.7 && neighborInView(player, cam.yaw, systems.peds.peds, world);
+    this.more = false;
+    const p = this.elapsed > 4.7 && neighborInView(player, cam.yaw, systems.peds.peds, world);
     this.available = !!p;
     if (p && (input.greet || this.tapped)) {
       this.start = time;

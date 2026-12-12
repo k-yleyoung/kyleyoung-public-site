@@ -194,6 +194,12 @@ export class TownLife {
   }
   attachInterior(inside) {
     const { layout, env, b } = inside;
+    // Arrival belongs to the venue, including stops without an activity marker.
+    const dest = venueKey(b);
+    if (dest && this.waypoint === dest) {
+      this.r.neighbor?.arrive(this.r, dest);
+      this.waypoint = null;
+    }
     inside.stations = townStations(b, layout, env);
     if (!inside.stations.length) return;
     const geometry = new THREE.RingGeometry(0.19, 0.28, 20),
@@ -221,8 +227,6 @@ export class TownLife {
     if (b.venue === 'cinema') inside.projector = new CinemaProjector(inside);
     if (b.venue === 'bowling alley')
       this.hud.showNotice('The Fast Lane · play at a marked lane, pool table or arcade cabinet', 5);
-    const dest = venueKey(b);
-    if (this.waypoint === dest) this.waypoint = null;
   }
   shopSigns(inside) {
     const {layout, group} = inside;
@@ -465,7 +469,17 @@ export class TownLife {
       }
     }
     const navigation = p.mode !== 'interior' && distance > 16 ? this.atlas?.routeFor(p, pos) : null;
-    if (navigation) { distance = Math.round(navigation.distance); detail = distanceText(distance) + ' via streets'; }
+    // The destination is already the title. Keep the instruction short enough
+    // to leave room for movement controls even for the longest venue names.
+    const personalStop = !a && !task && !door.openAir;
+    if (personalStop) {
+      const collecting = this.r.neighbor?.route?.id === key && !this.r.neighbor.visited.has(key);
+      text = driving ? 'Park and go inside.' : collecting ? 'Go inside to save this stop.' : 'Use the marked entrance.';
+    }
+    if (navigation) {
+      distance = Math.round(navigation.distance);
+      detail = distanceText(distance) + (personalStop ? '' : ' via streets');
+    }
     const guidance = driving ? drivingInstruction(navigation, p.x, p.z, vehicle.heading) : null;
     return { title, text, detail, pos, distance, active: true, navigation, route: navigation?.route,
       guidance, personalRoute: !a };
@@ -875,7 +889,10 @@ export class TownLife {
     this.close();
     await r.teleport(door.x, door.z, door.heading);
     if (r.player.mode === 'foot' && !door.openAir) r.enterInterior(door.b);
-    if (door.openAir && this.waypoint === door.key) this.waypoint = null;
+    if (door.openAir && this.waypoint === door.key) {
+      this.r.neighbor?.arrive(this.r,door.key);
+      this.waypoint = null;
+    }
   }
   watchFilm(number) {
     const projector = this.r.inside?.projector;

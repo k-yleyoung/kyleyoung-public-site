@@ -1,3 +1,5 @@
+import { COMFORT_DEFAULTS, COMFORT_OPTIONS } from './player-comfort.js';
+import { roadDisplay } from './road-instruments.js';
 import { EDITIONS, paintCard } from './pawn-collection.js';
 import { SKY_OPTIONS } from './seasonal-weather.js';
 import { streetReadout } from './street-readout.js';
@@ -38,6 +40,7 @@ const CITY_CONTROLS = [
   ['Move', 'W A S D', 'Left stick', 'Left stick'],
   ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
   ['Say hello / get directions', 'H', 'Press left stick', 'Tap the greeting or route'],
+  ['Ask for another tip', 'J', 'D-pad right', 'Tap Ask again'],
   ['Run / jump', 'Shift / Space', 'B / A', 'Run / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
@@ -45,6 +48,7 @@ const CITY_CONTROLS = [
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Left pad to steer. Slide between Gas, Brake / Reverse and Handbrake.'],
   ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'Camera'],
   ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'Camera'],
+  ['Left / hazards / right', 'Z / X / C', 'LB / both bumpers / RB', 'Signal buttons below the speedometer'],
   ['Horn', 'B', 'Press left stick', 'Horn'],
   ['High beams / automatic headlights', 'L', 'View / Select', 'High beams'],
   ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude.'],
@@ -97,6 +101,18 @@ export class RoamHud {
     this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.streetName, this.speed, this.beams, this.radioBtn);
     this.viewfinder = h('div', { class:'rh-finder', hidden:true, 'aria-hidden':'true' });
     root.append(this.viewfinder);
+    this.instruments = roadDisplay(h,side=>this.emit('signal',side));
+    this.replyName = h('strong');
+    this.replyInfo = h('span');
+    this.replyText = h('p');
+    this.replyRoute = h('button',{type:'button',onclick:()=>this.emit('greet')});
+    this.replyMore = h('button',{type:'button',onclick:()=>this.emit('another-tip')});
+    this.reply = h('section',{class:'rh-reply',hidden:true,'aria-label':'Local recommendation'},
+      h('div',{'aria-live':'polite'},h('div',{class:'rh-byline'},this.replyName,this.replyInfo),this.replyText),
+      h('div',{class:'rh-replies'},this.replyRoute,this.replyMore),
+      h('button',{type:'button',class:'rh-skip',text:'×','aria-label':'End conversation',
+        title:'End conversation',onclick:()=>this.emit('end-conversation')}));
+    root.append(this.instruments.panel,this.reply);
     this.greet = h('button', { type: 'button', class: 'rh-greet', hidden: true, onclick: () => this.emit('greet') });
     this.prompt = h('div', { class: 'rh-prompt', hidden: true });
     this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
@@ -136,13 +152,13 @@ export class RoamHud {
     this.cashValue = h('strong');
     this.cash = h('div', { class: 'rh-cash', 'aria-live': 'polite' }, h('span', { text: 'Cash' }), this.cashValue);
     this.combatBox = h('div', { class: 'rh-combat' }, this.cash, this.weapon, this.heat);
-    const info = h('div', { class: 'rh-info' }, this.combatBox, this.job);
+    const info = h('div', { class: 'rh-info' }, this.combatBox, this.job, this.notice, this.toasts);
     this.cross = h('div', { class: 'rh-cross', hidden: true }, h('i'), h('i'), h('i'), h('i'));
     this.hurtShade = h('div', { class: 'rh-hurt', 'aria-hidden': 'true' });
     this.hitMark = h('div', { class: 'rh-hitmark' }, h('i'), h('i'), h('i'), h('i'));
     this.menuBtn = h('button', { class: 'rh-menu btn small', type: 'button', text: 'Menu', onclick: () => this.emit('pause') });
     this.overlay = h('div', { class: 'overlay rh-overlay', hidden: true });
-    root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.greet, this.notice, this.toasts, this.fade, this.menuBtn, this.overlay);
+    root.append(this.hurtShade, this.mapBox, this.cross, this.hitMark, info, this.prompt, this.greet, this.fade, this.menuBtn, this.overlay);
     injectStyle();
     this.marks = [];
     const tee = course.holes?.[0]?.tees?.[0]?.pos;
@@ -168,15 +184,46 @@ export class RoamHud {
 
   set visible(v) { this.root.classList.toggle('rh-hidden', !v); }
 
-  offerGreeting(show, device, tip = false) {
-    const label = (device === 'pad' ? 'L3  ' : device === 'touch' ? '' : 'H  ') + (tip ? 'Get directions' : 'Say hello');
+  offerGreeting(show, device) {
+    const label = (device === 'pad' ? 'L3  ' : device === 'touch' ? '' : 'H  ') + 'Say hello';
     if (show && this.greet.textContent !== label) this.greet.textContent = label;
-    if (this.greet.hidden === show) this.greet.hidden = !show;
+    if (this.greet.hidden === !!show) this.greet.hidden = !show;
+  }
+
+  showConversation(tip,device,ready) {
+    if (!tip) {
+      if (!this.reply.hidden) this.reply.hidden=true;
+      this.lastTip = null;
+      return;
+    }
+    if (tip!==this.lastTip || device!==this.replyDevice) {
+      this.lastTip = tip;
+      this.replyDevice = device;
+      this.replyName.textContent = tip.name;
+      this.replyInfo.textContent = [tip.visited?'Visited':'',distanceText(tip.distance),
+        tip.total>1 ? tip.number+' / '+tip.total : ''].filter(Boolean).join('  ·  ');
+      this.replyText.textContent=tip.text;
+      this.replyRoute.textContent=(device==='pad'?'L3  ':device==='touch'?'':'H  ')+'Show route';
+      this.replyRoute.setAttribute('aria-label','Show route to '+tip.venue);
+      this.replyMore.textContent=(device==='pad'?'→  ':device==='touch'?'':'J  ')+'Ask again';
+      this.replyMore.hidden=tip.total<2;
+      this.reply.hidden=false;
+    }
+    if (this.replyRoute.disabled===!!ready) this.replyRoute.disabled=this.replyMore.disabled=!ready;
+  }
+
+  showInstruments(vehicle,health,surface,signal) {
+    this.speed.classList.toggle('rh-speed-compact',!!vehicle);
+    this.instruments.show(vehicle,health,surface,signal);
   }
 
   setPrompt(text) {
-    if (this.prompt.textContent !== text) this.prompt.textContent = text;
-    this.prompt.hidden = !text;
+    if (this.lastPrompt===text) return;
+    this.lastPrompt=text;
+    const split=text.match(/^(E|Y)  (.+)$/);
+    if (split) this.prompt.replaceChildren(h('kbd',{text:split[1]}),split[2]);
+    else this.prompt.textContent=text;
+    this.prompt.hidden=!text;
   }
 
   setHealth(v) {
@@ -497,15 +544,14 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ sky, quality, hitEffects, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
+  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, hitEffects, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
     const effects = h('select', { class: 'field', 'aria-label': 'Hit effects', onchange: e => this.emit('hit-effects', e.target.value) },
       ...Object.entries(HIT_EFFECTS).map(([value, text]) => h('option', { value, selected: value === hitEffects, text })));
-    this.open(header, h('div', { class: 'menu-body' },
-      h('div', { class: 'menu-actions' },
+    const actions = h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
@@ -521,7 +567,30 @@ export class RoamHud {
           onclick: () => this.emit('restart-circuit') }) : null,
         circuit ? h('button', { class: 'btn', type: 'button', text: circuit.active ? 'Cancel time trial' : circuit.plan.name,
           onclick: () => this.emit('circuit') }) : null,
-        radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null),
+        radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null);
+    const selected = { ...comfort };
+    const fields = new Map();
+    const movement = Object.entries(COMFORT_OPTIONS).map(([key,[label,options]])=>{
+      const choices=Object.entries(options);
+      if (key==='look') choices.sort((a,b)=>Number(a[0])-Number(b[0]));
+      const field = h('select',{class:'field','aria-label':label,onchange:e=>{
+        selected[key]=e.target.value;
+        this.emit('comfort',selected);
+      }},choices.map(([value,text])=>h('option',{value,text,selected:selected[key]===value})));
+      fields.set(key,field);
+      return h('label',{},h('span',{text:label}),field);
+    });
+    const reset = h('button',{class:'btn text-btn',type:'button',text:'Reset movement settings',onclick:()=>{
+      Object.assign(selected,COMFORT_DEFAULTS);
+      for (const [key,field] of fields) field.value=selected[key];
+      this.emit('comfort',selected);
+    }});
+    const settings = h('section',{class:'city-settings'},
+      h('h2',{text:'Camera & movement'}),
+      h('div',{class:'menu-settings'},movement),
+      h('p',{text:'At full stride, hold Run to walk instead. Reduced motion steadies the camera. Device motion limits always apply.'}),
+      reset,
+      h('h2',{text:'Graphics & weather'}),
       h('div', { class: 'menu-settings' },
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
           h('small', { id: 'roam-quality-hint', text: 'Changes on reload. Resolution adapts while you play.' })),
@@ -529,8 +598,32 @@ export class RoamHud {
         h('label', {}, h('span', { text:'Local sky' }),
           h('select', { class:'field', 'aria-label':'Local sky', onchange:e=>this.emit('sky',e.target.value) },
             ...Object.entries(SKY_OPTIONS).map(([value,text])=>h('option',{value,text,selected:value===sky}))),
-          h('small',{text:'Snowfall reduces your tire grip. Other drivers keep their own forecast. Select Tornado outdoors to see the funnel.'}))),
-      controlGuide(device),
+          h('small',{text:'Snowfall reduces your tire grip. Other drivers keep their own forecast. Select Tornado outdoors to see the funnel.'}))));
+    const guide = controlGuide(device);
+    guide.open=true;
+    guide.querySelector('summary').hidden=true;
+    const places = favorites?.list?.length ? h('details',{class:'city-places'},
+      h('summary',{text:'Revisit a favorite'}),
+      h('div',{},favorites.list.map(place=>h('button',{class:'btn',type:'button',disabled:!place.enabled,
+        onclick:()=>this.emit('revisit',place.id)},h('span',{text:place.name}),
+        h('small',{text:place.distance==null?'':distanceText(place.distance)})))),
+      h('small',{text:favorites.list.some(p=>p.enabled)?'Choose a place to mark it on the map.':'Return outside with no active route or job to get directions.'})) : null;
+    const play = h('section',{},actions,
+      favorites ? h('div',{class:'city-favorites'},
+        h('span',{},h('strong',{text:'Local favorites'}),h('small',{text:'Follow a neighbor’s tip and visit the place to add it here.'})),
+        h('b',{text:favorites.count+' / '+favorites.total})) : null,places);
+    const panels = [play,settings,guide];
+    const tabs = h('div',{class:'city-pages',role:'group','aria-label':'Menu sections'});
+    const select = n => {
+      panels.forEach((panel,i)=>{
+        panel.hidden=i!==n;
+        tabs.children[i].setAttribute('aria-pressed',String(n===i));
+      });
+    };
+    ['Play','Settings','Controls'].forEach((text,i)=>tabs.append(
+      h('button',{type:'button',text,onclick:()=>select(i)})));
+    select(0);
+    this.open(header,h('div',{class:'menu-body city-body'},tabs,panels,
       h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
         h('a', { href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' }),
         h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') })),

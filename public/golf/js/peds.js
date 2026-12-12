@@ -754,7 +754,7 @@ export class Peds {
       _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _bias: id % 2 ? 1 : -1,
       _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
       _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
-      glance: 0, greeting: 0, _friend: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
+      glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
     };
   }
 
@@ -1405,6 +1405,7 @@ export class Peds {
 
   _enter(p, packed) {
     p._friend = 0;
+    p._file = 0;
     const wi = packed >> 1;
     const end = packed & 1;
     const w = this._ww[wi];
