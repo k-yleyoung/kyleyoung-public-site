@@ -1,3 +1,4 @@
+import { NightSession } from './night-session.js';
 import { printPortrait } from './square-activities.js';
 import { RinkSession } from './rink-session.js';
 import { Collection, edition } from './pawn-collection.js';
@@ -466,7 +467,7 @@ export class Roam {
       this.wantLock = false;
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.updateCityAudio(this.myVehicle(), false);
+      if (document.hidden) { this.updateCityAudio(this.myVehicle(), false); this.inside?.night?.silence(); }
     });
   }
 
@@ -2021,8 +2022,9 @@ export class Roam {
       const prop = layout.props.find((q) => q.kind === 'counter' && inRoom(q)) ?? layout.props.find((q) => q.kind === 'counter');
       counter = prop ? [prop.x, prop.z] : room ? [room.x, room.z] : null;
     }
-    const eyeLevel = !!b.golfClub || !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
-    this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
+    const eyeLevel = !!b.nightclub || !!b.golfClub || !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
+    this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.nightclub ? .025 : b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
+    if (layout.nightclub) this.inside.night=new NightSession(this.inside);
     if (layout.rink) this.inside.rink = new RinkSession(this.inside);
     this.inside.ceiling = group.getObjectByName('Cutaway ceiling');
     this.interiorScene.add(group);
@@ -2039,7 +2041,9 @@ export class Roam {
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
     this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
-    if (eyeLevel) {
+    if (layout.nightclub) {
+      this.hud.showNotice(b.venueName+' · Walk to the stage, dance floor, DJ or bar',6);
+    } else if (eyeLevel) {
       const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
       this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
     }
@@ -2073,6 +2077,7 @@ export class Roam {
     const exit = keepMode ? this.interiorExit() : null;
     this.interiorScene.remove(this.inside.group);
     this.inside.projector?.dispose();
+    this.inside.night?.dispose();
     disposeInterior(this.inside.group);
     this.inside = null;
     if (exit) {
@@ -2579,6 +2584,7 @@ export class Roam {
     if (this.flight?.active) return this.flight.render(dt);
     if (this.boat?.active) return this.boat.render(dt);
     if (this.town?.atlas?.active) {
+      this.inside?.night?.silence();
       this.town.atlas.tick();
       this.updateCityAudio(this.myVehicle(), false);
       return;
@@ -2618,10 +2624,13 @@ export class Roam {
     this.updateCityAudio(v, live);
     if (inside) {
       const ip = this.interiorPeople;
+      inside.night?.frame(this,dt,live);
       ip.begin(this.time, this.camera.position, { tier: this.tier, reducedMotion: this.reducedMotion?.matches });
       const portrait = inside.portrait && inside.layout.seasons;
       const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
         z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(),
+        ...(inside.night?.dancing ? { hidden:false, x:0, z:3.65, heading:Math.PI, anim:'dance',
+          danceBeat:this.reducedMotion?.matches ? 0 : inside.night.beat } : {}),
         ...(portrait ? { x:portrait.nook[0]-1.38, z:portrait.nook[1], y:0, anim:'idle', heading:-Math.PI/2, hidden:false } : {}) });
       if (!inside.rink?.skating) this.playFootfall(stride, live, true);
       inside.rink?.draw(ip, this.cam.hideAvatar ? null : a, live ? dt : 0, this.reducedMotion?.matches);
@@ -2629,7 +2638,7 @@ export class Roam {
       const contact = this.town?.tapeView.contact(inside);
       if (contact) ip.add(contact);
       if (inside.visitorLayout !== inside.layout) {
-        inside.visitors = shopVisitors(inside);
+        inside.visitors = inside.night ? null : shopVisitors(inside);
         inside.visitorLayout = inside.layout;
       }
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);

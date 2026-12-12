@@ -1,3 +1,4 @@
+import { nightStations } from './nightlife.js';
 import { DEALER_STOCK, VENUES } from './town-progress.js';
 import { VEHICLES } from './vehicle.js';
 import { TAPE_STATIONS } from './town-tape.js';
@@ -37,6 +38,7 @@ export function floorBays(room, count) {
 
 // All hotspots use standing positions on the public side of the fixture, in the same room.
 export function townStations(building, layout, env) {
+  if (layout.nightclub) return nightStations();
   const key = venueKey(building);
   const tenant = arcadeTenant(building);
   if (!key && !tenant) return [];

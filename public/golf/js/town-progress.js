@@ -1,3 +1,4 @@
+import { CLUBS, MAX_DANCE, nightAction } from './nightlife.js';
 import { SQUARE_VENUES } from './square-venues.js';
 import { propertyAction, readProperty } from './property.js';
 // The four bays, job log and scoreboards share the wallet's transaction and survive a browser restart.
@@ -178,6 +179,15 @@ export const JOBS = {
       ['cinema', 'counter', 'Deliver the signed ticket to the cinema lobby.', 'File service ticket'],
     ],
   },
+  midnightSet: {
+    name: 'The Midnight Set', pay: 150,
+    intro: '21+ · Run a crate of records between two fictional strip clubs before the next set.',
+    steps: [
+      ['rail','dj','Pick up the record crate at The Velvet Rail DJ booth.','Pick up the record crate'],
+      ['glow','drive','Drive a car to Afterglow and stop at the drop-off.'],
+      ['glow','dj','Hand the crate to the DJ inside Afterglow.','Deliver the records'],
+    ],
+  },
   market: {
     name: 'Market Day',
     pay: 95,
@@ -191,6 +201,7 @@ export const JOBS = {
   },
 };
 export const VENUES = {
+  ...Object.fromEntries(Object.entries(CLUBS).map(([key,{name,type,note}])=>[key,{name,type,note}])),
   ...Object.fromEntries(Object.entries(SQUARE_VENUES).map(([id, { name, type, note, address }]) =>
     [id, { name, type, note: note + ' · ' + address }])),
   ...Object.fromEntries(Object.entries(SERVICE_VENUES).map(([id, {name, type, note, address}]) =>
@@ -284,7 +295,7 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+  return { dance:{rail:0,glow:0}, moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
     streetJobs: readStreetJobs(), circuits: {}, roadside: {} };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
@@ -308,6 +319,7 @@ export function readTown(data) {
   });
   for (const key of Object.keys(JOBS)) t.jobs[key] = num(data.jobs?.[key], 99999);
   for (const key of Object.keys(GAME_NAMES)) t.best[key] = num(data.best?.[key], key === 'hoops' ? 10 : 999999);
+  for (const key of Object.keys(CLUBS)) t.dance[key]=num(data.dance?.[key],MAX_DANCE);
   t.property=readProperty(data.property);
   t.moonlight=num(data.moonlight,32000);
   t.skyline=num(data.skyline,16);
@@ -365,6 +377,7 @@ export function townAction(t, cash, action) {
   if (type === 'street-job-result') return recordStreetJob(t.streetJobs, action, MAX_CASH - cash);
   if (type === 'circuit-finish') return recordCircuitAward(t.circuits, action, MAX_CASH - cash);
   if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);
+  if (type === 'dance-result' || type === 'stage-tip') return nightAction(t,cash,action);
   if (type === 'venue-food') {
     const order = venueFood(action.venue, id);
     if (!order) return result('unavailable');

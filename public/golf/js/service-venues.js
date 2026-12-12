@@ -1,3 +1,4 @@
+import { CLUBS } from './nightlife.js';
 import { SQUARE_VENUES } from './square-venues.js';
 // These surveyed OSM outlines are already in the south extension. Contacts,
 // finishes and service layouts are authored for the game.
@@ -57,6 +58,7 @@ export function serviceVenue(key) {
 }
 
 export function counterVenue(key) {
+  if (Object.hasOwn(CLUBS,key)) return CLUBS[key];
   return serviceVenue(key) ?? (Object.hasOwn(SQUARE_VENUES, key) ? SQUARE_VENUES[key] : null);
 }
 

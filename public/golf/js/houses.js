@@ -1,3 +1,4 @@
+import { nightFront } from './night-front.js';
 import { buildClubExterior } from './golf-club-exterior.js';
 import { buildSeasonsFront } from './seasons-front.js';
 import { buildRollerFront } from './roller-front.js';
@@ -39,7 +40,7 @@ export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
   VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
-  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35, LATTICE: 36, ROLL_UP: 37,
+  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35, LATTICE: 36, ROLL_UP: 37, NEON: 38,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -1412,12 +1413,12 @@ function fittedPorchDepth(spec) {
  */
 export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: fitGiven, yardWorld } = {}) {
   const cherryChurch = isCherryFirstChristian(b);
-  if (b.campusExterior || b.golfClub || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
+  if (b.nightclub || b.campusExterior || b.golfClub || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
-  if (b.photoVenue === 'roller' || b.photoVenue === 'seasons') {
+  if (b.nightclub || b.photoVenue === 'roller' || b.photoVenue === 'seasons') {
     const start = buf.pos.length, before = buf.triangles;
     const floor = ground(b.door[0], b.door[1]) + .025;
-    const result = b.photoVenue === 'roller'
+    const result = b.nightclub ? nightFront(buf, b, {ground, lod, mat:MAT}) ?? {} : b.photoVenue === 'roller'
       ? buildRollerFront(buf, b, { ground, lod, mat: MAT })
       : buildSeasonsFront(buf, b, { ground: floor, lod, mat: MAT });
     const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -4994,6 +4995,9 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           vec3 flecks = vec3(leafNoise(micro.zy), leafNoise(micro.xz), leafNoise(micro.xy));
           float leaves = smoothstep(.32, .69, dot(weights, flecks)) - .5;
           col = base * mix(vec3(.43, .48, .40), vec3(1.76, 1.55, 1.24), tuft) * (1.0 + close * leaves * .91);
+        } else if (m == ${MAT.NEON}) {
+          col = base;
+          emission = base * (.55 + uNight * 1.35);
         } else if (m == ${MAT.STREET_LAMP} || m == ${MAT.GLOBE_LAMP}) {
           col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
           emission = uNight * (m == ${MAT.GLOBE_LAMP} ? vec3(1.25, 0.70, 0.29) : vec3(1.10, 1.05, 0.91));

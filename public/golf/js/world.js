@@ -1,3 +1,4 @@
+import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitEastonBlocks, withEleventhGreen, eleventhGreenGround } from './easton-streetscape.js';
 import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
@@ -115,8 +116,9 @@ export class World {
           b.name === 'Bishop Hogan Memorial School' && b.poly?.length === 14 &&
           Math.hypot(b.poly[0][0]-403.4, b.poly[0][1]-1181.8) < .05)
         return { ...b, campusExterior:'bishop hogan' };
-      return clubBuilding(b);
+      return nightBuilding(clubBuilding(b));
     });
+    nightApproaches(this.course);
     fitEastonBlocks(this.course);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);

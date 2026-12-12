@@ -1,3 +1,6 @@
+import { buildNightclub } from './nightclub-view.js';
+import { createNightPatrons } from './night-patrons.js';
+import { createRevue } from './revue.js';
 import { buildSeasons } from './seasons-view.js';
 import { buildRoller } from './roller-view.js';
 import { buildBoji } from './boji-view.js';
@@ -1185,6 +1188,14 @@ function poolDeck(m, room, pool) {
 export function buildInterior(layout) {
   if (layout.mainLibrary) return buildMainLibrary(layout);
   if (layout.murrays) return buildMurrays(layout);
+  if (layout.nightclub) {
+    const club=buildNightclub(layout);
+    const revue=createRevue(layout), crowd=createNightPatrons(layout);
+    club.add(revue.group,crowd.group);
+    club.userData.revue=revue;
+    club.userData.crowd=crowd;
+    return club;
+  }
   if (layout.slicedBread) return buildSlicedBreadInterior(layout);
   if (layout.culturalCorner) return buildCulturalCorner(layout);
   if (layout.profile === 'kingdom') return buildKingdom(layout);

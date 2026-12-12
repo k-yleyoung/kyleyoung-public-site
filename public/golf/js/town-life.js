@@ -340,6 +340,11 @@ export class TownLife {
   }
   use(target) {
     const key = target.id;
+    const inside=this.r.inside;
+    if (inside?.night && ['floor','dj','revue','lounge'].includes(key)) {
+      inside.night.open(this,target);
+      return;
+    }
     if (squareActivity(this, target)) return;
     if (retailCounter(this, key)) return;
     if (key === 'service-counter') {
@@ -990,7 +995,7 @@ export class TownLife {
         this.game = null;
         return false;
       }
-      this.game.tick(dt, pad, edges);
+      this.game.tick(dt, pad, edges, pressed);
       return true;
     }
     if (!this.panel?.isConnected) {

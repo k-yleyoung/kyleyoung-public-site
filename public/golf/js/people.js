@@ -143,6 +143,32 @@ function pose(p, anim, t, look) {
   }
 }
 
+// A two-step with weight over the outside leg and a small lift on the
+// opposite foot. Use the same ankle targets and leg solver as walking.
+function dancePose(p, beat) {
+  const sway=Math.sin(Math.PI*beat), pulse=Math.cos(TAU*beat), hips=.12*sway;
+  p.bodyY=-.084-.044*pulse;
+  for(let side=0;side<2;side++){
+    const foot=p.feet[side], sign=side?1:-1, lift=Math.max(0,-sway*sign);
+    foot.x=.084*sign-hips;
+    foot.y=ANKLE_Y+.108*lift;
+    foot.forward=.036*sign+.104*lift;
+    foot.shoePitch=.13*lift;
+    solveLeg(foot,HIP_Y+p.bodyY);
+    const leg=side?p.legR:p.legL;
+    leg[0]=foot.thigh; leg[1]=foot.roll;
+    if(side)p.kneeR=foot.knee; else p.kneeL=foot.knee;
+    const arm=side?p.armR:p.armL;
+    arm[0]=.59+.52*sign*sway;
+    arm[1]=sign*(.55+.33*lift);
+  }
+  p.elbowR=.91+.36*pulse; p.elbowL=.91-.36*pulse;
+  p.torsoRy=.42*sway; p.torsoRx=.065*pulse;
+  p.headRy=-.29*sway; p.headRx=.068*pulse;
+  p.roll=.087*sway; p.headRoll=-.05*sway;
+  return hips;
+}
+
 function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, rest = 0) {
   const { feet } = p;
   gaitFoot(feet[0], gait, 0, heading, scale, floorAt);
@@ -366,14 +392,15 @@ export class People {
     this.contacts?.person(s);
     const i = this.count++;
     const P = this.parts;
-    const articulated = !!sk || (gait && (gait.weight > 0.008 || s.floorAt));
+    const dancing=anim==='dance' && Number.isFinite(s.danceBeat);
+    const articulated = dancing || !!sk || (gait && (gait.weight > 0.008 || s.floorAt));
     const natural = !sk && this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run');
     const rest = articulated && natural && !walking ? 1 - gait.weight : 0;
     const shift = this.still ? 0 : Math.sin(.81*t + .4*Math.sin(.52*t));
-    const balance = articulated && natural ? .043 * shift * rest -
+    const balance = dancing ? dancePose(p,s.danceBeat) : articulated && natural ? .043 * shift * rest -
       .031 * gait.weight * Math.sin(TAU * (gait.phase - .064)) : 0;
     const skateShift = sk ? skatePose(p, sk, k) : 0;
-    if (articulated && !sk) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest);
+    if (articulated && !sk && !dancing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest);
     if (natural && !seed) {
       p.torsoRx -= .032;
       p.torsoRy += .066 * rest;

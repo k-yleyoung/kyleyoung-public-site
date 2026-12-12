@@ -5,7 +5,7 @@ import { counterVenue } from './service-venues.js';
 export function openServiceCounter(town, target) {
   const r = town.r;
   const inside = r.inside;
-  const key = inside?.b.serviceVenue ?? inside?.b.photoVenue;
+  const key = inside?.b.nightclub ?? inside?.b.serviceVenue ?? inside?.b.photoVenue;
   const venue = counterVenue(key);
   if (!venue || !inside.stations.includes(target)) return;
   const atCounter = () => r.inside === inside && r.player.mode === 'interior'

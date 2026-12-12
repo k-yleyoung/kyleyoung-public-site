@@ -1,3 +1,4 @@
+import { nightLayout } from './nightlife.js';
 import { seasonsLayout } from './seasons-interior.js';
 import { rollerLayout } from './roller-interior.js';
 import { bojiLayout } from './boji-interior.js';
@@ -1063,6 +1064,7 @@ function interiorKind(building) {
  * @returns {object} layout
  */
 export function layoutFor(building, seed, floor = 0) {
+  if (building.nightclub) return nightLayout(building);
   if (building.fit?.interiorProfile === DALE_INTERIOR) return daleLayout(building, floor);
   const f = orientedBox(building.poly);
   if (isMainLibrary(building, f)) return mainLibraryLayout(building, f, floor);
