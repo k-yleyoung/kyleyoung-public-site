@@ -173,7 +173,7 @@ export class RealtyDesk {
       const visit = async () => {
         await t.visit(home.door);
         if (t.r.inside?.b === home.door.b)
-          t.hud.showNotice(home.name + ' tour · use Home for claim options', 5);
+          t.hud.showNotice(home.name + ' tour · open Homes & land to buy', 5);
       };
       content.push(
         button(
@@ -193,10 +193,10 @@ export class RealtyDesk {
       'Agent desk',
       [
         h('p', {
-          text: 'Preview a home at the listing board. To claim a home in CTA, stand inside it and use Home & account.',
+          text: 'Preview a home at the listing board. To buy a home in CTA, stand inside it and use Homes & land.',
         }),
         button('Browse home tours', () => this.board(), false, true),
-        button('Home & account', () => {
+        button('Homes & land', () => {
           t.close();
           t.r.emit('home-account', {});
         }),

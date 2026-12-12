@@ -14,6 +14,7 @@ import { storefrontFor } from './storefronts.js';
 import { buildCherryExchange } from './cherry-exchange.js';
 import { buildSchoolExterior } from './high-school-campus.js';
 import { buildCherryFirstChristianExterior, isCherryFirstChristian } from './cherry-first-christian.js';
+import { buildSupercenter, isSupercenter } from './retail-frontage.js';
 import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
 import { buildBarnabasHome } from './barnabas-home.js';
 import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
@@ -25,7 +26,7 @@ export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
   VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
-  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34,
+  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34, MULCH: 35,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -1117,6 +1118,12 @@ function windowAt(W, A, n, s, y0, w, h, o) {
       const right = left + sw;
       W.face([P(left, y0, 0.05), P(right, y0, 0.05), P(right, y0 + h, 0.05), P(left, y0 + h, 0.05)],
         shutters, MAT.LOUVER, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      if (fittedCasing) {
+        // The outside edges of the shutters stand proud of the lap siding.
+        const edge = left < l ? left : right;
+        W.face([P(edge, y0, 0), P(edge, y0, .05), P(edge, y0 + h, .05), P(edge, y0 + h, 0)],
+          scale(shutters, .62), MAT.PLAIN);
+      }
     }
   }
 }
@@ -1144,6 +1151,19 @@ function garageLeaf(W, P, center, bottom, width, height, colour, fit = {}, defau
   const u1 = u0 || (Number.isInteger(columns) ? across * 0.62 : width);
   const v = Number.isInteger(rows) ? down * 0.535 : height;
   W.face(points, colour, glazedStrip ? MAT.GARAGEWIN : MAT.GARAGE, [[u0, 0], [u1, 0], [u1, v], [u0, v]]);
+  if (fit.straps) {
+    // Black strap iron with a tapered spear end and central pulls.
+    const iron = lin('#242423');
+    for (const sign of [-1, 1]) {
+      const at = (x, y) => P(center + sign * x, bottom + y, .061);
+      const edge = half - .062;
+      for (const y of [.26, height - .26]) {
+        W.face([at(edge, y - .039), at(edge, y + .039), at(edge - .29, y + .023),
+          at(edge - .39, y), at(edge - .29, y - .023)], iron, MAT.PLAIN);
+      }
+      W.face([at(.067, .81), at(.1, .81), at(.1, 1.05), at(.067, 1.05)], iron, MAT.PLAIN);
+    }
+  }
   if (fit.windows === 'fan') {
     // A shallow elliptical fanlight with radial spokes cut from the garage's top course.
     const arc = t => P(center + width * .405 * Math.cos(t), bottom + height * (.80 + .13 * Math.sin(t)), .056);
@@ -1306,6 +1326,23 @@ function lantern(W, P, s, y, post = false) {
   W.face(lower, metal, MAT.PLAIN);
 }
 
+function octagonalVent(W, P, s, y, width, height, rim) {
+  const corners = [[-0.42, -1], [0.42, -1], [1, -0.42], [1, 0.42],
+    [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42]];
+  for (const [ratio, depth, colour] of [[1, 0.047, rim], [0.76, 0.052, scale(rim, 0.58)]]) {
+    const points = corners.map(([a, b]) => P(s + a * width * ratio, y + b * height * ratio, depth));
+    for (let i = 0; i < points.length; ++i) {
+      W.face([P(s, y, depth), points[i], points[(i + 1) % points.length]], colour, MAT.PLAIN);
+    }
+  }
+  for (const fraction of [-0.45, -0.15, 0.15, 0.45]) {
+    const yy = y + height * fraction;
+    const halfSlat = width * (0.74 - 0.4 * Math.abs(fraction));
+    W.face([P(s - halfSlat, yy, 0.06), P(s + halfSlat, yy, 0.06),
+      P(s + halfSlat, yy + height * 0.066, 0.06), P(s - halfSlat, yy + height * 0.066, 0.06)], rim, MAT.PLAIN);
+  }
+}
+
 function fittedPorchDepth(spec) {
   return clamp(Number.isFinite(spec.depth) ? spec.depth : 1.8, 0.6, Number.isFinite(spec.eaveDrop) ? 8 : 4);
 }
@@ -1320,6 +1357,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const cherryChurch = isCherryFirstChristian(b);
   if (b.campusExterior || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
+  if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
   const storefront = storefrontFor(b);
   const fr = makeFrame(b);
@@ -2094,10 +2132,44 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           W.wall(at(a), at(a, depth), sill, head, scale(wallCol, 0.39), MAT.PLAIN);
           W.wall(at(b, depth), at(b), sill, head, scale(wallCol, 0.43), MAT.PLAIN);
           surface(a, b, sill, head, scale(wallCol, 0.17), MAT.PLAIN, depth);
-          W.face([point(a, sill, 0), point(a, sill, depth), point(b, sill, depth), point(b, sill, 0)],
-            scale(foundation, 0.49), MAT.CONCRETE);
+          const slab = (s, t) => {
+            if (!feature.shelving) return point(s, sill, t);
+            const grade = ground(...fr.toWorld(...at(s, t)));
+            return point(s, Math.max(sill, grade + .064), t);
+          };
+          const divisions = feature.shelving ? 4 : 1;
+          for (let i = 0; i < divisions; i++) {
+            const left = a + (b - a) * i / divisions, right = a + (b - a) * (i + 1) / divisions;
+            for (let j = 0; j < divisions; j++) {
+              const t0 = depth * j / divisions, t1 = depth * (j + 1) / divisions;
+              W.face([slab(left, t0), slab(left, t1), slab(right, t1), slab(right, t0)],
+                scale(foundation, 0.49), MAT.CONCRETE);
+            }
+          }
           W.face([point(b, head, 0), point(b, head, depth), point(a, head, depth), point(a, head, 0)],
             scale(wallCol, 0.27), MAT.PLAIN);
+          if (feature.shelving && depth > 1.4 && b - a > 2.2) {
+            // A few silhouettes in the back of a photographed open bay.
+            // The garage remains a visual recess within the collision shell.
+            const block = (x, y, z, width, height, d, paint) => {
+              const [u, , v] = point(x, sill, z);
+              const halfU = (Math.abs(dir[0]) * width + Math.abs(n[0]) * d) / 2;
+              const halfV = (Math.abs(dir[1]) * width + Math.abs(n[1]) * d) / 2;
+              W.box3(u - halfU, u + halfU, sill + y, sill + y + height,
+                v - halfV, v + halfV, lin(paint), MAT.PLAIN);
+            };
+            for (const x of [a + .065, b - .065]) {
+              block(x, head - sill - .105, depth / 2, .035, .062, depth, '#696760');
+            }
+            for (const x of [b - .17, b - 1.47]) block(x, 0, depth - .47, .038, 1.69, .038, '#343434');
+            for (const y of [.14, .64, 1.14, 1.64]) block(b - .82, y, depth - .25, 1.36, .044, .45, '#55483c');
+            block(b - .96, .18, depth - .26, .58, .34, .39, '#363f4b');
+            block(b - .54, .68, depth - .22, .47, .37, .36, '#745941');
+            block(b - 1.18, .68, depth - .22, .51, .23, .36, '#60513b');
+            block(b - .89, 1.18, depth - .22, .66, .31, .32, '#644338');
+            block(a + .42, 0, depth - .53, .43, .76, .47, '#293c32');
+            block(a + .42, .76, depth - .53, .48, .065, .52, '#1e2523');
+          }
           renderedRecesses.add(feature);
           cursor = b;
         }
@@ -3106,6 +3178,18 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       stepWidth = Math.min(stepWidth, hi - lo);
     }
     slab(P, s0, s1, 0.02, depth, dy, wood, paint, WALL_MAT[spec.stepMaterial]);
+    const chairsOn = (chairs, deck, inner) => {
+      for (const chair of Array.isArray(chairs) ? chairs : []) {
+        const s = deck.s1 - clamp(num(chair.at, 0.5), 0.18, 0.82) * (deck.s1 - deck.s0);
+        const d = clamp(num(chair.out, (inner + deck.depth) / 2), inner + 0.40, deck.depth - 0.38);
+        const angle = num(chair.angle, 0);
+        const c = Math.cos(angle), sn = Math.sin(angle);
+        const project = (x, y, z) => P(s + x * c + z * sn, deck.y + y, d - x * sn + z * c);
+        patioChair(W, project, clamp(num(chair.width, 0.59), 0.42, 0.83), clamp(num(chair.height, 1.02), 0.77, 1.20),
+          lin(chair.colour, '#a49379'), lin('#413e35'), MAT.PLAIN);
+      }
+    };
+    if (spec.chairs && depth >= .85) chairsOn(spec.chairs, { s0, s1, y: dy, depth }, 0);
     const extension = spec.lowerDeck;
     let lowerDeck = null;
     if (!elevated && wood && Number.isFinite(extension?.depth) && extension.depth > depth + 0.55) {
@@ -3117,15 +3201,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         depth: Math.min(extension.depth, 10),
       };
       slab(P, lowerDeck.s0, lowerDeck.s1, depth, lowerDeck.depth, lowerDeck.y, wood);
-      for (const chair of Array.isArray(extension.chairs) ? extension.chairs : []) {
-        const s = lowerDeck.s1 - clamp(num(chair.at, 0.5), 0.18, 0.82) * (lowerDeck.s1 - lowerDeck.s0);
-        const d = clamp(num(chair.out, (depth + lowerDeck.depth) / 2), depth + 0.40, lowerDeck.depth - 0.38);
-        const angle = num(chair.angle, 0);
-        const c = Math.cos(angle), sn = Math.sin(angle);
-        const project = (x, y, z) => P(s + x * c + z * sn, lowerDeck.y + y, d - x * sn + z * c);
-        patioChair(W, project, clamp(num(chair.width, 0.59), 0.42, 0.83), clamp(num(chair.height, 1.02), 0.77, 1.20),
-          lin(chair.colour, '#a49379'), lin('#413e35'), MAT.PLAIN);
-      }
+      chairsOn(extension.chairs, lowerDeck, depth);
     }
     const skirt = !elevated && isHex(spec.skirtColour) ? lin(spec.skirtColour) : null;
     if (skirt) {
@@ -3303,6 +3379,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         return;
       }
       const gable = [P(L0, top, fwd), P(L1, top, fwd), P(sc, top + rise, fwd)];
+      if (Number.isFinite(spec.vent)) {
+        const r = clamp(spec.vent / 2, .1, Math.min(.48, rise * .23));
+        octagonalVent(W, (x, y, out) => P(x, y, fwd + out), sc, top + rise * .57, r, r, trim);
+      }
       if (spec.gableSiding === true) {
         W.face(gable, wallCol, wallMat, [[0, 0], [L1 - L0, 0], [sc - L0, rise]]);
         for (const [a, peakA, b, peakB] of [[L0, top, sc, top + rise], [sc, top + rise, L1, top]]) {
@@ -3618,20 +3698,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         warnings.push(`${label} is above the gable`); return;
       }
       const rim = isHex(f.colour) ? lin(f.colour) : trim;
-      const corners = [[-0.42, -1], [0.42, -1], [1, -0.42], [1, 0.42],
-        [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42]];
-      for (const [ratio, depth, colour] of [[1, 0.047, rim], [0.76, 0.052, scale(rim, 0.58)]]) {
-        const points = corners.map(([a, b]) => P(s + a * width * ratio, y + b * height * ratio, depth));
-        for (let i = 0; i < points.length; ++i) {
-          W.face([P(s, y, depth), points[i], points[(i + 1) % points.length]], colour, MAT.PLAIN);
-        }
-      }
-      for (const fraction of [-0.45, -0.15, 0.15, 0.45]) {
-        const yy = y + height * fraction;
-        const halfSlat = width * (0.74 - 0.4 * Math.abs(fraction));
-        W.face([P(s - halfSlat, yy, 0.06), P(s + halfSlat, yy, 0.06),
-          P(s + halfSlat, yy + height * 0.066, 0.06), P(s - halfSlat, yy + height * 0.066, 0.06)], rim, MAT.PLAIN);
-      }
+      octagonalVent(W, P, s, y, width, height, rim);
     } else if (f.kind === 'site-stairs') {
       const point = xy => Array.isArray(xy) && xy.length === 2 && xy.every(Number.isFinite);
       if (!point(f.foot) || !point(f.landing)) { warnings.push(`${label} has invalid endpoints`); return; }
@@ -3907,6 +3974,61 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const conical = p.kind === 'cone';
       shrubAt(u, v, gy, num(p.h, conical ? 1.6 : 0.9), num(p.w, conical ? 0.9 : 1.0) / 2,
         conical, isHex(p.colour) ? lin(p.colour) : null, p.detail);
+    } else if (p.kind === 'flower-bed') {
+      // Follow both the fall away from the wall and the slope along it.
+      // Rounded corners keep the edging clear of neighboring paths.
+      const width = clamp(num(p.w, 3), .6, 14);
+      const depth = clamp(num(p.depth, 1), .45, 2.4);
+      const segments = Math.max(4, Math.ceil(width / .68));
+      const edge = lin(p.edge, '#a78c72');
+      const soil = lin(p.colour, '#573929');
+      const point = (x, z, lift) => {
+        const a = u + e.dir[0] * x + e.n[0] * z;
+        const b = v + e.dir[1] * x + e.n[1] * z;
+        return [a, ground(...fr.toWorld(a, b)) + lift, b];
+      };
+      const strip = (i) => {
+        const x = width * (i / segments - .5);
+        const d = depth * (i === 0 || i === segments ? .26 : .5);
+        return [point(x, -depth * .5, .047), point(x, d - .09, .047),
+          point(x, d - .09, .10), point(x, d, .10), point(x, d, -.07)];
+      };
+      let a = strip(0);
+      for (let i = 1; i <= segments; i++) {
+        const b = strip(i);
+        W.face([a[0], b[0], b[1], a[1]], soil, MAT.MULCH);
+        for (let j = 1; j <= 3; j++) {
+          const l = (i - 1) * width / segments, r = i * width / segments;
+          W.face([a[j], b[j], b[j + 1], a[j + 1]], edge, MAT.STONE,
+            [[l, .01], [r, .01], [r, .16], [l, .16]]);
+        }
+        a = b;
+      }
+      // Small clumps with arching lance-shaped leaves and cupped flowers.
+      const blooms = isHex(p.bloom) ? lin(p.bloom) : null;
+      const count = clamp(Math.round(num(p.clumps, 0)), 0, 12);
+      for (let k = 0; k < count; k++) {
+        const [x, y, z] = point(width * ((k + .5) / count - .5), Math.sin(k * 8) * depth * .16, .035);
+        const h = .20 + .05 * Math.sin(k * 1.7 + x);
+        for (let j = 0; j < 7; j++) {
+          const angle = j * 2.4 + k * 1.2;
+          const c = Math.cos(angle), sn = Math.sin(angle);
+          const leaf = (r, side, lift) => [x + c * r + sn * side, y + lift, z + sn * r - c * side];
+          const tip = leaf(.21, 0, h * (.74 + .32 * Math.sin(angle)));
+          const mid = leaf(.105, 0, h * .85);
+          for (const d of [-.047, .047]) {
+            W.face([[x, y, z], leaf(.1, d, h * .65), tip, mid], LEAVES[j % 4], MAT.LEAF);
+          }
+          if (blooms && j % 2) {
+            const rose = leaf(.04, 0, h * 1.12);
+            W.face([leaf(0, -.009, 0), leaf(0, .009, 0), leaf(.04, .006, h * 1.15),
+              leaf(.04, -.006, h * 1.15)], LEAVES[0], MAT.PLAIN);
+            W.face([leaf(.04, 0, h * .61), leaf(.066, 0, h * .48), leaf(.035, 0, h * 1.17)], LEAVES[1], MAT.PLAIN);
+            W.face([rose, leaf(.03, .048, h * 1.48), leaf(.118, 0, h * 1.43)], blooms, MAT.PLAIN);
+            W.face([rose, leaf(.118, 0, h * 1.43), leaf(.03, -.048, h * 1.45)], scale(blooms, .8), MAT.PLAIN);
+          }
+        }
+      }
     } else if (p.kind === 'privacy-screen') {
       const length = clamp(num(p.w, 3), 0.5, 8);
       const height = clamp(num(p.h, 1.65), 0.8, 2.4);
@@ -4082,6 +4204,12 @@ export function allowanceOf(S, detail = true, fit) {
   }
   for (const plant of Array.isArray(fit?.planting) ? fit.planting : []) {
     const kind = plant?.kind;
+    if (kind === 'flower-bed') {
+      const out = Number.isFinite(plant.out) ? Math.abs(plant.out) : .8;
+      const half = Number.isFinite(plant.w) ? clamp(plant.w, .6, 14) / 2 : 1.5;
+      const depth = Number.isFinite(plant.depth) ? clamp(plant.depth, .45, 2.4) : 1;
+      a = Math.max(a, Math.hypot(half + .22, out + depth / 2));
+    }
     if (kind === 'flagpole') a = Math.max(a, (Number.isFinite(plant.out) ? Math.abs(plant.out) : 5) + 1.55);
     if (kind === 'lamp-post') a = Math.max(a, (Number.isFinite(plant.out) ? Math.abs(plant.out) : 0.8) + 0.22);
     if (['tree', 'hedge', 'shrub', 'cone'].includes(kind)) {
@@ -4107,7 +4235,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         uGroundBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ) },
       } : {}),
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uHide: { value: 0 },
-      uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
+      uSnow: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
     },
     vertexShader: /* glsl */ `
       attribute float aMat, aCell, aEave;
@@ -4133,7 +4261,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       ${PAVING_GLSL}
       #endif
       uniform vec3 uSunDir, uFogColor, uZenith, uHorizon;
-      uniform float uFogDensity, uCloud, uNight;
+      uniform float uFogDensity, uCloud, uNight, uSnow;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
       varying float vMat, vEaveDistance;
@@ -4439,7 +4567,23 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         } else if (m == 18) { // flag
           float stripe = step(0.5, fract(uv.y * 6.5));
           col = mix(vec3(0.7, 0.08, 0.12), vec3(0.95), stripe);
-          if (uv.x < 0.4 && uv.y > 0.46) col = vec3(0.1, 0.15, 0.42);
+          vec2 field = vec2(uv.x / .4, (1.0 - uv.y) * 13.0 / 7.0);
+          vec2 stars = field * vec2(6., 10.);
+          float odd = mod(floor(stars.y), 2.);
+          vec2 q = vec2(fract(stars.x + odd * .5) - .5, fract(stars.y) - .5);
+          float size = max(fwidth(stars.x), fwidth(stars.y));
+          float white = (1.0 - smoothstep(.16, .23 + size, length(q))) * (1.0 - smoothstep(.18, .8, size));
+          if (field.x < 1. && field.y < 1.) {
+            if (stars.y >= 9. || (odd > .5 && abs(stars.x - 3.) > 2.5)) white = 0.;
+            col = mix(vec3(.026, .048, .155), vec3(.94), white);
+          }
+          col *= .9 + .1 * cos(uv.x * 18. + uv.y * 2.);
+        } else if (m == ${MAT.MULCH}) {
+          // Two crossing layers of chipped hardwood, filtered at street scale.
+          vec2 chips = vWorld.xz * 14.0;
+          float detail = 1.0 - smoothstep(.24, 1.0, length(fwidth(chips)));
+          float flakes = vnoise(chips * vec2(.93, 3.4)) + vnoise(vec2(chips.x + chips.y, 2.9 * (chips.x - chips.y)));
+          col = base * (.74 + .48 * vnoise(vWorld.xz * 2.7) + .64 * detail * (flakes - 1.0));
         } else if (m == ${MAT.BARK}) {
           // Long fissures taper and bend with the grain of the standing wood.
           float warp = fbm(uv * vec2(2.1, 0.54)) * 1.32;
@@ -4469,6 +4613,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           emission = uNight * (m == ${MAT.GLOBE_LAMP} ? vec3(1.25, 0.70, 0.29) : vec3(1.10, 1.05, 0.91));
         } else {
           col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
+        }
+        if (uSnow > 0. && N.y > .25) {
+          float dust = vnoise(vWorld.xz * 1.7);
+          col = mix(col, vec3(.76,.83,.91)*(.94+.08*dust), smoothstep(.25,.81,N.y)*(.57+.35*dust)*uSnow);
         }
         // Lighting chosen so a sunlit wall shows its given colour.
         float ndl = dot(N, uSunDir);
@@ -4536,6 +4684,12 @@ export function buildSigns(signs, makeCanvas) {
     const used = Math.min(W, rowH * aspect);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
+    if (s.drawLettering) {
+      ctx.translate(0, y);
+      s.drawLettering(ctx, used, rowH);
+      ctx.restore();
+      return;
+    }
     let size = rowH * (s.kind === 'street-name' || s.kind === 'stop' ? .91 : .62);
     ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
     const labels = s.lines ?? [s.text];

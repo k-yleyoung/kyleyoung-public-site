@@ -45,7 +45,7 @@ export function crownColour(sample, x, z, radius, conifer, random) {
   return fallback.lerp(aerialColour, 0.72 * smoothstep(weight, 2.4, 6.6));
 }
 
-const SIZE = 128;
+const SIZE = 256;
 const TAU = Math.PI * 2;
 
 // One texture holds coverage and brightness for broad leaves (RG) and needles (BA).
@@ -57,34 +57,64 @@ export function makeLeafTexture() {
   for (const needle of [false, true]) {
     const channel = needle ? 2 : 0;
     const random = treeRandom(needle ? 6017 : 10701);
-    const clumps = needle ? 20 : 16;
-    for (let c = 0; c < clumps; c++) {
+    // A complete twig and its leaf blades share the same mask. This gives
+    // branches a continuous silhouette against the sky, even between lobes.
+    const paint = (px, py, coverage, light) => {
+      const index = (py * SIZE + px) * 4 + channel;
+      if (coverage <= 0 || coverage < data[index]) return;
+      data[index] = Math.min(255, coverage);
+      data[index + 1] = Math.min(255, light);
+    };
+    const twig = (x, y, u, v) => {
+      const steps = Math.ceil(Math.hypot(u - x, v - y) * 1.4);
+      for (let i = 0; i < steps; i++) {
+        const a = Math.floor(x + (u - x) * i / steps);
+        const b = Math.floor(y + (v - y) * i / steps);
+        paint(a, b, 220, 68);
+        paint(a + 1, b, 152, 94);
+      }
+    };
+    const sprigs = needle ? 23 : 26;
+    const forks = [[SIZE / 2, SIZE / 2]];
+    for (let c = 0; c < sprigs; c++) {
       const direction = c * 2.39996;
-      const spread = 43 * Math.sqrt((c + 0.5) / clumps);
+      const spread = 85 * Math.sqrt((c + .5) / sprigs);
       const x = SIZE / 2 + Math.cos(direction) * spread;
       const y = SIZE / 2 + Math.sin(direction) * spread;
-      for (let i = 0; i < (needle ? 46 : 32); i++) {
-        const angle = random() * TAU;
-        const offset = Math.sqrt(random()) * (needle ? 14 : 16);
-        const cx = x + Math.cos(angle) * offset;
-        const cy = y + Math.sin(angle) * offset;
-        const length = needle ? 3.4 + random() * 3.1 : 2.0 + random() * 2.9;
-        const width = needle ? 0.55 + random() * 0.7 : length * (0.37 + random() * 0.28);
-        const rotation = needle ? direction + (random() - 0.5) * 1.5 : random() * TAU;
-        const cos = Math.cos(rotation);
-        const sin = Math.sin(rotation);
-        const shade = 158 + Math.round(random() * 97);
-        for (let py = Math.max(0, Math.floor(cy - length)); py < Math.min(SIZE, cy + length); py++) {
-          for (let px = Math.max(0, Math.floor(cx - length)); px < Math.min(SIZE, cx + length); px++) {
-            const dx = px + 0.5 - cx;
-            const dy = py + 0.5 - cy;
-            const u = (dx * cos + dy * sin) / length;
-            const v = (-dx * sin + dy * cos) / width;
-            const coverage = Math.min(255, Math.round((1 - u * u - v * v) * 540));
-            const index = (py * SIZE + px) * 4 + channel;
-            if (coverage <= data[index]) continue;
-            data[index] = coverage;
-            data[index + 1] = shade;
+      // Join the closest inner branch instead of sending a straight
+      // spoke from every spray back to the centre of the card.
+      let parent = forks[0], best = Infinity;
+      for (const f of forks) {
+        const d = (f[0] - x) ** 2 + (f[1] - y) ** 2;
+        if (d < best) { best = d; parent = f; }
+      }
+      twig(parent[0], parent[1], x, y);
+      forks.push([x, y]);
+      for (let fork = -1; fork <= 1; fork++) {
+        const axis = direction + fork * 1.04 + (random() - .5) * .65;
+        const dx = Math.cos(axis) * (18 + 7 * random());
+        const dy = Math.sin(axis) * (18 + 7 * random());
+        twig(x, y, x + dx, y + dy);
+        const count = needle ? 24 : 12;
+        for (let i = 0; i < count; i++) {
+          const t = (i + random()) / count;
+          const angle = axis + (i % 2 ? 1 : -1) * (.54 + random() * 1.03);
+          const cos = Math.cos(angle), sin = Math.sin(angle);
+          const length = needle ? 5.6 + 3 * random() : 4.7 + random() * 2.9;
+          const width = needle ? .85 + random() * .77 : length * (.36 + .26 * random());
+          const cx = x + dx * t + cos * length * .82;
+          const cy = y + dy * t + sin * length * .82;
+          const shade = 118 + 81 * random() + 28 * t;
+          for (let py = Math.max(0, Math.floor(cy - length)); py < Math.min(SIZE, cy + length); py++) {
+            for (let px = Math.max(0, Math.floor(cx - length)); px < Math.min(SIZE, cx + length); px++) {
+              const a = px + .5 - cx, b = py + .5 - cy;
+              const u = (a * cos + b * sin) / length;
+              const v = (-a * sin + b * cos) / width;
+              // Pointed tip, fuller base and a highlight down the midrib.
+              const shape = 1 - u * u - Math.abs(v) * (.84 + .21 * u);
+              const vein = !needle && Math.abs(v) < .16 ? 34 : 0;
+              paint(px, py, shape * 890, shade + vein + 27 * u - 31 * v);
+            }
           }
         }
       }
@@ -144,17 +174,25 @@ export function nearCrownParts(shape, lowDetail) {
     const normal = new THREE.Vector3(center.x, center.y * 0.7 + 0.24, center.z).normalize();
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       const p = center.clone().addScaledVector(right, (2 * u - 1) * width).addScaledVector(up, (2 * v - 1) * height);
+      // A slight fold along the diagonal keeps the cluster from collapsing
+      // to a straight line when viewed under the tree.
+      if (u !== v) p.addScaledVector(normal, -.19 * width);
       pos.push(p.x, THREE.MathUtils.clamp(p.y, -1, 1), p.z);
-      normals.push(normal.x, normal.y, normal.z);
+      // Curve the light across each spray without tessellating the card.
+      const leafNormal = normal.clone().addScaledVector(right, (u - .5) * .72)
+        .addScaledVector(up, (v - .5) * .84).normalize();
+      normals.push(leafNormal.x, leafNormal.y, leafNormal.z);
       uv.push(u, v);
-      shades.push(shade);
+      shades.push(shade * (.82 + .25 * v));
       surfaces.push(needle ? 2 : 1);
     }
     indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
 
-  const stem = (y) => new THREE.Vector3(0.045 * (y + 1), y, -0.025 * (y + 1));
-  parts.push(branch(stem(-0.92), stem(0.93), needle ? 0.035 : 0.047, 0.11));
+  const stem = (y) => new THREE.Vector3(.029 * (y + 1), y, -.018 * (y + 1));
+  // The trunk ends inside this tapered leader. Keep its base inside
+  // the trunk so a wide, shallow crown cannot create a hanging stump.
+  parts.push(branch(stem(-.82), stem(.93), needle ? .032 : .024, .12));
   const tiers = needle ? CONIFER : spreading ? SPREADING : domed ? DOMED : BROADLEAF;
   for (let i = 0; i < tiers.length; i++) {
     const [y, radius, count] = tiers[i];
@@ -167,12 +205,12 @@ export function nearCrownParts(shape, lowDetail) {
       if (k % 2 === 0) {
         const start = stem(Math.max(-0.92, needle ? y + 0.04 : y - 0.33));
         const end = c.clone().lerp(stem(y - 0.1), 0.22);
-        const thickness = (needle ? 0.015 : 0.037) * (1 - i / tiers.length * 0.65);
+        const thickness = (needle ? .014 : .029) * (1 - i / tiers.length * 0.65);
         if (needle || lowDetail) {
           parts.push(branch(start, end, thickness));
         } else {
           const elbow = start.clone().lerp(end, 0.46);
-          elbow.y += 0.10;
+          elbow.y += .052;
           elbow.x -= Math.sin(angle) * 0.05;
           elbow.z += Math.cos(angle) * 0.05;
           parts.push(branch(start, elbow, thickness, 0.61), branch(elbow, end, thickness * 0.61));

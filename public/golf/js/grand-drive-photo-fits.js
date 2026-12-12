@@ -1,4 +1,5 @@
 import { Color } from 'three';
+import { patioChair } from './dale-yard.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { SURFACE } from './config.js';
 import { MAT } from './houses.js';
@@ -270,12 +271,132 @@ function patio(buf, world) {
   const wrap = localGrade(64.16, 2.25);
   block(buf, 64.09, 64.43, .07, patioEdge, wrap-.11, wrap+.52, tanBlock, MAT.BLOCK);
   block(buf, 64.03, 64.50, .07, patioEdge+.06, wrap+.52, wrap+.60, coping, MAT.CONCRETE);
-  for (const u of [48.65, 52.9, 57.0, 62.10]) patioUmbrella(buf, u, 2.42, localGrade(u, 2.42)+.06);
+  for (const u of [48.95, 52.9, 57.0, 62.10]) {
+    const y = localGrade(u, 2.42)+.06;
+    patioUmbrella(buf, u, 2.42, y);
+    patioSet(buf, u, 2.42, y);
+  }
   for (const u of [48.65, 60.25]) {
     const y = localGrade(u, 4.0);
     block(buf, u-.046, u+.046, 3.955, 4.045, y, y+2.32, lamp, MAT.METAL);
-    block(buf, u-.132, u+.132, 3.868, 4.132, y+2.30, y+2.57, globe, MAT.GLASS);
+    block(buf, u-.132, u+.132, 3.868, 4.132, y+2.30, y+2.57, globe, MAT.GLOBE_LAMP);
     block(buf, u-.16, u+.16, 3.84, 4.16, y+2.56, y+2.63, lamp, MAT.METAL);
+  }
+}
+
+// Grand Drive captures 0964 (front arcade) and 0966 (Jerseys terrace,
+// north return and rooftop equipment). Draw the two local marks into the
+// existing sign atlas so individual letters do not cost separate meshes.
+function laneLettering(ctx, w, h) {
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#271c22';
+  ctx.fillStyle = '#f3632f';
+  ctx.lineWidth = h*.078;
+  ctx.font = `italic 900 ${h*.86}px Helvetica, Arial, sans-serif`;
+  for (const [word,x] of [['Fast',.20],['Lane',.814]]) {
+    ctx.strokeText(word,x*w,h*.55,.372*w);
+    ctx.fillText(word,x*w,h*.55,.372*w);
+  }
+  for (const a of [-.57, .57, 0]) {
+    ctx.save();
+    ctx.translate(w*.52,h*.93);
+    ctx.rotate(a);
+    ctx.scale(h,h);
+    ctx.lineWidth = .035;
+    ctx.fillStyle = '#f1efe5';
+    ctx.beginPath();
+    ctx.moveTo(-.069,0);
+    ctx.bezierCurveTo(-.26,-.32,-.034,-.46,-.057,-.62);
+    ctx.bezierCurveTo(-.14,-.96,.14,-.96,.057,-.62);
+    ctx.bezierCurveTo(.034,-.46,.26,-.32,.069,0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b6241b';
+    ctx.fillRect(-.061,-.59,.122,.05);
+    ctx.restore();
+  }
+  ctx.fillStyle = '#f5cb55';
+  ctx.lineWidth = .042*h;
+  ctx.beginPath(); ctx.arc(.425*w,.673*h,h*.288,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#271c22';
+  for (const [x,y] of [[.11,.60],[.19,.60],[.10,.70]]) {
+    ctx.beginPath(); ctx.arc(.42*w+x*h,y*h,h*.032,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function jerseysLettering(ctx,w,h) {
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = .048*h;
+  ctx.strokeStyle = '#142b4d';
+  ctx.fillStyle = '#627fa0';
+  ctx.beginPath();
+  ctx.moveTo(.018*w,.49*h); ctx.lineTo(.5*w,.05*h);
+  ctx.lineTo(.982*w,.49*h); ctx.lineTo(.5*w,.96*h);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.font = `bold ${h*.48}px Georgia, serif`;
+  ctx.fillStyle = '#e6ebee';
+  ctx.strokeText('JERSEYS',w*.5,h*.407,.834*w);
+  ctx.fillText('JERSEYS',w*.5,h*.407,.834*w);
+  ctx.fillRect(w*.18,h*.62,w*.64,h*.22);
+  ctx.fillStyle = '#294264';
+  ctx.font = `bold ${h*.18}px Helvetica, Arial, sans-serif`;
+  ctx.fillText('SPORTS GRILL',w*.5,h*.74,w*.59);
+}
+
+function patioSet(buf,u,v,y) {
+  const iron = color('#414743');
+  block(buf,u-.079,u+.079,v-.079,v+.079,y,y+.73,lamp,MAT.PLAIN);
+  block(buf,u-.48,u+.48,v-.48,v+.48,y+.72,y+.77,iron,MAT.PLAIN);
+  for (const a of [-1.57,1.57,0]) {
+    const c = Math.cos(a), s = Math.sin(a);
+    patioChair(buf, (x,dy,z) => position(u+x*c+(z-.84)*s, v+x*s+(.84-z)*c, y+dy),
+      .53,.83,iron,lamp,MAT.PLAIN);
+  }
+}
+
+function roofUnits(buf) {
+  const zinc = color('#858985');
+  const ridgeY = (v) => 237 + 4.04 - .122*v;
+  for (const [u,v,w,h] of [[47,-12,1.88,1.44],[55,-15,2.13,1.45],[59,-18,1.26,.87]]) {
+    const y = ridgeY(v);
+    block(buf,u-w/2,u+w/2,v-.77,v+.77,y-.24,y+.34,lamp,MAT.PLAIN);
+    block(buf,u-w/2,u+w/2,v-.77,v+.77,y+.34,y+h,zinc,MAT.LOUVER);
+    block(buf,u-w/2-.04,u+w/2+.04,v-.82,v+.82,y+h,y+h+.057,returnWall,MAT.METAL);
+    block(buf,u-w*.28,u+w*.28,v+.77,v+1.54,y+.31,y+h*.87,lamp,MAT.LOUVER);
+  }
+  for (const [u,v] of [[44,-4],[52,-7],[61,-14],[45,-18]]) {
+    const y = ridgeY(v);
+    block(buf,u-.068,u+.068,v-.068,v+.068,y-.24,y+.49,zinc,MAT.METAL);
+    block(buf,u-.116,u+.116,v-.116,v+.116,y+.49,y+.54,fascia,MAT.PLAIN);
+  }
+}
+
+function entranceDetail(buf) {
+  // Recessed white-framed double doors, flanking panes and transom.
+  const glass = color('#2f4148');
+  const threshold = floor+.06;
+  block(buf,37.04,40.16,.19,.238,threshold,threshold+2.44,glass,MAT.PLAIN);
+  for (const x of [37.04,37.79,38.60,39.41,40.16]) {
+    block(buf,x-.031,x+.031,.238,.286,threshold,threshold+2.44,fascia,MAT.PLAIN);
+  }
+  for (const dy of [0,1.15,1.94,2.39]) {
+    block(buf,37,40.20,.239,.288,threshold+dy,threshold+dy+.06,fascia,MAT.PLAIN);
+  }
+  for (const u of [38.49,38.71]) {
+    block(buf,u-.018,u+.018,.282,.353,threshold+.79,threshold+1.15,returnWall,MAT.METAL);
+  }
+  for (const u of [25.5,33.3,40.89]) {
+    block(buf,u-.145,u+.145,.125,.155,238.02,238.47,bluePaint,MAT.PLAIN);
+    block(buf,u-.12,u+.12,.155,.162,238.055,238.1,fascia,MAT.PLAIN);
+  }
+  for (const u of [23.0,27.2,39.12,41.0]) {
+    block(buf,u-.25,u+.25,1.615,1.76,241.24,241.90,lamp,MAT.PLAIN);
+    block(buf,u-.22,u+.22,1.76,1.789,241.28,241.86,foldedFabric[2],MAT.PLAIN);
+    for (const y of [241.35,241.45,241.55]) {
+      block(buf,u-.16,u+.16,1.789,1.798,y,y+.034,fascia,MAT.PLAIN);
+    }
+  }
+  for (const u of [25.8,32.03,38.60]) {
+    block(buf,u-.43,u+.43,.58,.915,240.23,240.28,globe,MAT.STREET_LAMP);
   }
 }
 
@@ -284,11 +405,14 @@ export function buildGrandDriveFrontage(buf, world, item, signs) {
   portal(buf);
   apron(buf, world);
   patio(buf, world);
-  board(signs, 33.06, 1.69, 241.28, 6.30, .93, { text: 'FAST LANE', colour: '#ed743d' });
-  board(signs, 33.06, 1.69, 240.76, 6.30, .47, { text: 'ENTERTAINMENT CENTER' });
-  board(signs, 53.73, .26, 239.98, 5.55, 1.12, { lines: ['JERSEYS', 'SPORTS GRILL'], colour: '#daedf7' });
-  const accent = color('#9d6550');
-  for (const u of [23.0, 27.2, 39.12, 41.0]) {
-    block(buf, u-.18, u+.18, 1.615, 1.672, 241.24, 241.77, accent, MAT.PLAIN);
-  }
+  roofUnits(buf);
+  entranceDetail(buf);
+  board(signs, 33.06, 1.81, 241.46, 6.14, 1.08, {
+    text: 'FAST LANE', painted: true, drawLettering: laneLettering,
+  });
+  block(buf,30.02,36.1,1.61,1.804,240.80,241.47,lamp,MAT.PLAIN);
+  board(signs, 33.06, 1.82, 240.86, 5.97, .56, { text: 'ENTERTAINMENT CENTER' });
+  board(signs, 53.73, .26, 239.54, 4.04, 1.53, {
+    lines: ['JERSEYS', 'SPORTS GRILL'], painted: true, drawLettering: jerseysLettering,
+  });
 }

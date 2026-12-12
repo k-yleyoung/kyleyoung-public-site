@@ -152,6 +152,17 @@ export function townStations(building, layout, env) {
     const room = prop && layout.rooms.find((r) => inside(prop, r));
     if (room) add(room, prop, 'exhibits', key === 'museum' ? 'Browse the museum guide' : 'Read local exhibit guide');
   }
+  if (key === 'walmart') {
+    for (const [fixture, id, prompt] of [
+      ['fridge', 'chilled', 'Collect milk'],
+      ['bakery-case', 'bakery', 'Collect bread'],
+      ['flower-stand', 'floral', 'Collect flowers'],
+      ['counter', 'checkout', 'Check the pickup order'],
+    ]) {
+      const prop = layout.props.find(p => p.kind === fixture && (id !== 'checkout' || p.checkout === 1));
+      if (prop) add(layout.rooms.find(room => inside(prop, room)), prop, id, prompt);
+    }
+  }
   if (counters[key]) {
     const [name, type] = counters[key],
       room = layout.rooms.find((r) => r.name === name);

@@ -1,3 +1,4 @@
+import { isSupercenter } from './retail-frontage.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { parkShelter } from './simpson-pavilions.js';
 import { storefrontFor } from './storefronts.js';
@@ -63,6 +64,9 @@ export function withLocalVenues(course, contains) {
   if (!hasChillicotheCivicMap(course) || !course.buildings) return course;
   const types = venueTypes(course.buildings, course.places ?? [], contains);
   const buildings = course.buildings.map(b => {
+    if (isSupercenter(b) && !b.closed && !b.door) {
+      return { ...b, venue: 'supercenter', venueName: b.name, door: [-38.49, 3573.81, -Math.PI / 2] };
+    }
     const shop = withServiceVenue(b);
     if (shop) return shop;
     const venue = types.get(b.id);

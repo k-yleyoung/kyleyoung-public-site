@@ -56,16 +56,20 @@ function lawnMask(cover, finish, { minX, minZ, maxX, maxZ }) {
 
 function blades() {
   const points = [], tones = [];
-  // Half of the blades have a bent tip. The three shorter leaves fill in the crown.
-  for (let i = 0; i < 6; i++) {
+  // A bent central spray surrounded by lower blades on the outside of
+  // the tuft. The outer roots sit a little deeper for sloping lawns.
+  for (let i = 0; i < 9; i++) {
     const tall = i < 3;
-    const a = i * 2.4, extent = 0.013 + 0.008 * (i % 4), height = 0.043 + 0.017 * (i % 3) + (tall ? 0.021 : 0);
+    const a = i * 2.4, extent = .013 + .008 * (i % 4) + (tall ? 0 : .043);
+    const height = .043 + .017 * (i % 3) + (tall ? .021 : 0);
     const x = Math.cos(a) * extent, z = Math.sin(a) * extent;
-    const width = tall ? 0.0052 + i * 0.0007 : 0.0041;
+    const width = tall ? .0065 + i * .0007 : .005;
     const acrossX = -Math.sin(a) * width, acrossZ = Math.cos(a) * width;
-    const left = [x - acrossX, 0, z - acrossZ];
-    const right = [x + acrossX, 0, z + acrossZ];
-    const tip = [x * (tall ? 2.12 : 1.61), height, z * (tall ? 2.12 : 1.61)];
+    const base = tall ? 0 : -.009;
+    const left = [x - acrossX, base, z - acrossZ];
+    const right = [x + acrossX, base, z + acrossZ];
+    const reach = tall ? 2.12 : 1.24 + .22 * Math.sin(i * 1.953);
+    const tip = [x * reach, height, z * reach];
     if (tall) {
       const shoulder = [x * 1.31 + 0.48 * acrossX, height * 0.63, z * 1.31 + 0.48 * acrossZ];
       points.push(...left, ...right, ...shoulder, ...left, ...shoulder, ...tip);

@@ -797,3 +797,19 @@ body.touch .rh-street-name { font-size: 10px; padding: 3px; }
   .look-colours button { width: 34px; height: 34px; padding: 2px; }
   .look-actions .btn, .look-preview .btn { font-size: 12px; padding: 6px; }
 }
+.rh-sheet:has(.street-photos) { width:min(100%,1140px); }
+.town-panel.street-photos { grid-template-columns:minmax(0,1fr); }
+.town-panel {grid-template-columns:minmax(0,1fr)}
+.street-photos img { max-height:48dvh; width:100%; object-fit:contain; border-radius:8px; background:#0c1210; }
+.street-photos .town-actions { margin:10px 0; flex-wrap:wrap; }
+.street-photos .town-actions button:disabled { opacity:.65; }
+.street-photos .town-actions:first-of-type button:disabled { color:#261f12; background:#ffcf86;opacity:1; }
+.rh-sheet:has(.sports-tv) { width:min(100%,1060px); }
+.sports-stage canvas { display:block; width:100%;max-height:60dvh;object-fit:contain; }
+.sports-score { font:700 clamp(11px,1.45vw,17px) var(--mono);white-space:pre-wrap;line-height:1.65;color:#ffda94; }
+.town-row.metro-stop { border-left:3px solid #7bcac1;padding-left:12px; }
+.town-panel .sports-stage + progress { width:100%; }
+.vault-grid {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;}
+.vault-grid .btn {font-size:24px;min-height:clamp(38px,8dvh,72px);background:#273739;border:1px solid #627870;color:#afcaba;}
+.vault-grid .btn:disabled {opacity:1;color:#1a2c2b;background:#f7d28e;}
+.rh-sheet:has(.town-panel .sports-stage) { width:min(100%,960px); }

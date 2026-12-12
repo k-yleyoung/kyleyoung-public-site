@@ -113,7 +113,7 @@ uniform vec3 cGrass, cDryGrass, cLitter, cWoodland;
 #ifdef GROUND_COVER
 uniform vec3 cCrop, cSoil;
 #endif
-uniform float uFogDensity, uNOutCell, uNight;
+uniform float uFogDensity, uNOutCell, uNight, uSnow;
 #ifdef GROUND_COVER
 uniform sampler2D tCover;
 #endif
@@ -452,6 +452,10 @@ void main() {
   float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
     * mix(0.24 + 0.50 * cloud, 1.0, canopyLight(vWorld));
   vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
+  if (uSnow > 0.) {
+    float cover = .78+.16*nMed+.11*grain;
+    col = mix(col, vec3(.76,.82,.9)*(.91+.14*nMed+.22*grain), cover*uSnow);
+  }
   col *= uAmbient + uSunColor * sun + lamps;
 
 #ifdef SCENIC_PHOTO
@@ -580,7 +584,7 @@ export function groundUniforms(world, tex, normals) {
     cGrass: { value: color(0x638640) }, cDryGrass: { value: color(0x85864c) },
     cLitter: { value: color(0x665940) }, cWoodland: { value: color(0x4c6038) },
     cCrop: { value: color(0x626e3c) }, cSoil: { value: color(0x7d6f50) },
-    uWetness: { value: 0 }, uCloud: { value: 0 }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
+    uSnow: { value: 0 }, uWetness: { value: 0 }, uCloud: { value: 0 }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
     ...tex.weatherUniforms,
   };
 }

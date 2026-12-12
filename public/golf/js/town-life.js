@@ -1,3 +1,4 @@
+import { jetpack } from './skyline-view.js';
 import * as THREE from 'three';
 import { VehicleViews } from './vehicles-view.js';
 import { h } from './hud-roam.js';
@@ -13,13 +14,15 @@ import { CityAtlas } from './city-atlas.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
 import { ParkPassport } from './park-passport.js';
 import { TownWorkshop, carName } from './town-workshop.js';
+import { wildlifeJournal } from './wildlife-journal.js';
+import { airportPreview } from './municipal-flight.js';
 import { previewCar } from './garage-model.js';
 import { RealtyDesk } from './town-realty.js';
 import { PARK_SHOPS, SWATCHES, cardSwatch } from './park-center.js';
 import { layoutFor } from './interiors.js';
 import { EXHIBITS, exhibitPicture } from './town-museum.js';
 import {
-  DEALER_STOCK,
+  DEALER_STOCK, DEALER_CATALOG,
   DEMO_ID,
   activeStep,
   JOBS,
@@ -30,6 +33,7 @@ import {
   VENUES,
 } from './town-progress.js';
 import { floorBays, stationRoom, townStations, venueKey } from './town-stations.js';
+import { pickupOrder } from './town-supercenter.js';
 import { openServiceCounter } from './service-venue-menu.js';
 
 const btn = (text, onclick, disabled = false, primary = false) =>
@@ -331,7 +335,12 @@ export class TownLife {
       return;
     }
     const venue = venueKey(this.r.inside?.b);
+    if (venue === 'walmart') { pickupOrder(this, key); return; }
     if (TAPE_STATIONS[venue]?.some(([, , id]) => id === key) && this.tapeView.use(key)) return;
+    if (venue === 'lanes' && key === 'grill') {
+      this.show('Jerseys Sports Grill',[row(btn('Watch game',()=>{this.close();this.r.setPaused(true);this.hud.emit('game-day')}),btn('Skyline getaway',()=>jetpack(this)),btn('Town jobs',()=>{this.guidePage='jobs';this.guide()}),btn('Close',()=>this.close()))],'The Fast Lane');
+      return;
+    }
     if (venue === 'parts' && key === 'parts') { this.workshop.open(); return; }
     if (venue === 'realty' && key === 'listings') { this.realty.board(); return; }
     if (venue === 'realty' && key === 'broker') { this.realty.desk(); return; }
@@ -559,12 +568,24 @@ export class TownLife {
     this.game?.dispose();
     this.game = null;
     this.wallet.refresh();
-    const tabs = ['places','jobs','garage'];
+    const tabs = ['places','jobs','garage','airport'];
+    if (this.r.world.course.outerEastAtlas) tabs.push('wildlife');
     if (this.tapeView.available) tabs.push('story');
     const content = [row(...tabs.map(id => btn(id[0].toUpperCase()+id.slice(1), () => {
       this.guidePage = id;
       this.guide();
     }, false, this.guidePage === id)), btn('Close', () => this.close()))];
+    for (const tab of content[0].children) tab.style.paddingInline = '10px';
+    if (this.guidePage === 'wildlife') return wildlifeJournal(this,content);
+    if (this.guidePage === 'airport') {
+      content.push(
+        h('h2', { text: 'Grand River Air · Visitor day' }),
+        h('p', { text: 'Look for the four-engine jumbo over the country club once every three minutes.' }),
+        h('p', { class: 'town-hint', text: 'This model shows a fictional visit to Chillicothe Municipal Airport, east of the playable map.' })
+      );
+      return this.showModel('Town guide & jobs', content, 'Municipal airport', 'Grand River Air', 2,
+        ['Ramp', 'Side', 'Overhead'], airportPreview);
+    }
     if (this.guidePage === 'garage') return this.collection(content);
     if (this.guidePage === 'story' && this.tapeView.available) {
       this.tapeView.journal(content);
@@ -668,16 +689,19 @@ export class TownLife {
     this.show('Town guide & jobs', content);
   }
   showCar(title, content, sub, car, insertAt) {
+    this.showModel(title, content, sub, carName(car), insertAt, ['Front', 'Side', 'Rear'],
+      (canvas, angle) => previewCar(canvas, car, angle));
+  }
+  showModel(title, content, sub, name, insertAt, angles, preview) {
     const canvas = h('canvas', { width: 1000, height: 400, role: 'img' });
-    const angles = ['Front', 'Side', 'Rear'];
     const select = (angle) => {
       this.clearPreview();
       controls.forEach((b, i) => {
         b.classList.toggle('primary', angle === i);
         b.setAttribute('aria-pressed', String(angle === i));
       });
-      canvas.setAttribute('aria-label', carName(car) + ' · ' + angles[angle] + ' view');
-      this.stopPreview = previewCar(canvas, car, angle);
+      canvas.setAttribute('aria-label', name + ' · ' + angles[angle] + ' view');
+      this.stopPreview = preview(canvas, angle);
     };
     const controls = angles.map((name, i) => btn(name, () => select(i)));
     content.splice(insertAt, 0, canvas, row(...controls));
@@ -998,10 +1022,10 @@ export class TownLife {
     return v;
   }
   showroom(kind = 'roadster', notice = '') {
-    if (!this.atDealer() || !Object.hasOwn(DEALER_STOCK, kind)) return;
+    if (!this.atDealer() || !Object.hasOwn(DEALER_CATALOG, kind)) return;
     this.wallet.refresh();
-    const offer = DEALER_STOCK[kind],
-      spec = VEHICLES[kind],
+    const offer = DEALER_CATALOG[kind],
+      name = carName(offer),
       r = this.r;
     const slot = this.state.bays.findIndex((b) => !b),
       v = r.vehicles.get(DEMO_ID);
@@ -1013,16 +1037,17 @@ export class TownLife {
       : pickup ? 'Pick up the parked Wren' : 'Demonstrator unavailable';
     const description = {
       roadster: 'Light, open-top two-seater with a short wheelbase.',
-      coupe: 'Low two-seat grand tourer with the highest road speed of the three.',
+      coupe: 'Low two-seat grand tourer with a short, responsive steering rack.',
+      vesper: 'Special order · Two-tone body, taller gears and the quickest launch on pavement. Less grip on loose surfaces.',
       rally: 'Four-seat hatch with extra grip on loose surfaces.',
     };
     const content = [
       row(
-        ...Object.keys(DEALER_STOCK).map((k) =>
-          btn(VEHICLES[k].name, () => this.showroom(k), false, k === kind)
+        ...Object.keys(DEALER_CATALOG).map((k) =>
+          btn(carName(DEALER_CATALOG[k]), () => this.showroom(k), false, k === kind)
         )
       ),
-      h('h2', { text: spec.name + ' · $' + offer.price }),
+      h('h2', { text: name + ' · $' + offer.price }),
       h('p', { text: description[kind] }),
       h('p', {
         class: 'tg-status',
@@ -1042,7 +1067,7 @@ export class TownLife {
             this.showroom(
               kind,
               result.status === 'purchased'
-                ? spec.name + ' delivered to bay ' + (slot + 1) + ' at Prenger’s.'
+                ? name + ' delivered to bay ' + (slot + 1) + ' at Prenger’s.'
                 : result.status === 'insufficient'
                   ? 'Cash balance is too low.'
                   : 'That bay is already occupied.'
@@ -1053,7 +1078,7 @@ export class TownLife {
       ),
       h('p', {text: onLot || recall || pickup
         ? 'The Wren is a free loaner. Purchased cars are delivered to your personal garage.'
-        : 'A Meridian GT or Switchback Rally can also complete the demonstration route.'}),
+        : 'Any showroom car can complete the demonstration route.'}),
       btn(loanLabel, () => this.testDrive(), !(onLot || recall || pickup)),
       btn('Town jobs', () => {
         this.guidePage = 'jobs';

@@ -1,3 +1,5 @@
+import { designedHome } from './property.js';
+import { LocalWallet } from './roam-economy.js';
 import { cityLighting } from './city-lighting.js';
 import * as THREE from 'three';
 import { QUALITY, graphicsQuality } from './config.js';
@@ -25,6 +27,11 @@ class GraphicsError extends Error {
 }
 
 export async function startGame(link, { world, dataUrl, onProgress, onStage, onGraphicsChange }) {
+  const home = designedHome(new LocalWallet().town.property.plan);
+  if (home && !world.course.buildings.some(b => b.id === home.id)) {
+    world.course.buildings.push(home);
+    world._buildingIndex = null;
+  }
   const canvas = el('view');
   const params = new URLSearchParams(location.search);
   const tier = graphicsQuality();

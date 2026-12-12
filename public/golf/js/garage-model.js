@@ -38,7 +38,7 @@ export function showroomCar(car) {
   const trim = vehicleTrim(car.kind, car.trimId ?? car.id);
   const paint = new THREE.Color(car.colour);
   if (car.kind === 'truck') paint.lerp(new THREE.Color(0xffffff), .4);
-  const body = vehicleGeometry(car.kind, VEHICLES);
+  const body = vehicleGeometry(trim?.model ?? car.kind, VEHICLES);
   const { aFinish, color, position } = body.attributes;
   for (let i = 0; i < position.count; i++) {
     const finish = aFinish.getX(i);
@@ -55,7 +55,7 @@ export function showroomCar(car) {
   }));
   const wheel = studioWheel(['coupe', 'rally', 'roadster'].includes(car.kind));
   const rubber = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x262b30 });
-  for (const { x, y, z, w, r } of vehicleWheelMounts(car.kind, VEHICLES)) {
+  for (const { x, y, z, w, r } of vehicleWheelMounts(trim?.model ?? car.kind, VEHICLES)) {
     const tire = new THREE.Mesh(wheel, rubber);
     tire.position.set(x, y, z);
     tire.scale.set(w, r, r);

@@ -607,6 +607,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let lastMist = 0;
   let ownsWind = false;
   function setWeather(weather, roundWind = false, position = probe.position) {
+    sharedSky.uSnow.value=weather.snow??0;
     tex.weather.update(position.x, position.z);
     const cloud = Math.max(weather.cloud, THREE.MathUtils.smoothstep(tex.weather.cover.value, 0.22, 0.98));
     const night = weather.night ?? 0;

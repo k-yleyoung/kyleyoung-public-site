@@ -12,6 +12,9 @@ const CINEMA = { wall: 0x957763,
 const BOWLING = { wall: 0xa8aaa6,
   floors: { lanes: [0x897d76, 'carpet'], 'sports grill': [0x55524f, 'carpet'], arcade: [0x383542, 'carpet'] } };
 
+const SUPERCENTER = { wall: 0xe0e1dc, floors: {
+  'market aisles': [0xb3a897, 'tile'], 'bakery and deli': [0xc0b69e, 'tile'], 'floral department': [0xb4b3a8, 'tile'],
+} };
 const COFFEEHOUSE = { wall: 0xd7cfc1, floors: {} };
 // The local club documents a shop and snack bar. Their finishes are imagined.
 const GREEN_HILLS = { wall: 0xd8cbbb, floors: { 'pro shop': [0x655d53, 'carpet'],
@@ -21,6 +24,7 @@ const PARK_CENTER_FINISH = { floors: { 'furniture showroom': [0xcbbca6, 'tile'],
   'shoe shop': [0x807264, 'carpet'] } };
 
 export function venueFinish(layout) {
+  if (layout.venue === 'supercenter') return SUPERCENTER;
   if (layout.id === 25 && layout.venue === 'bowling alley') return BOWLING;
   if (layout.id === 18 && layout.venue === 'cinema') return CINEMA;
   if (layout.id === 428 && layout.venue === 'coffeehouse') return COFFEEHOUSE;
@@ -139,6 +143,18 @@ export function venueWallDetails(m, glow, layout, hex) {
     fastLaneScoring(m,glow,layout.props.filter(prop => prop.kind === 'bowling-lane'),hex);
     return;
   }
+  if (venueFinish(layout) === SUPERCENTER) {
+    const front = layout.rooms[0];
+    const z = front.z-front.d/2+.11, navy = hex(0x12487b);
+    for (let i=0; i<9; i++) {
+      const x = front.x-front.w/2+3.4+i*3;
+      m.box(2.93,1.32,.042,x,1.27,z,hex(0x344759));
+      for (const dx of [-1.48,0,1.48]) m.box(.049,1.45,.078,x+dx,1.27,z,hex(0xa6b6c1));
+      m.box(3,.24,.084,x,2.05,z,navy);
+      m.box(3,.13,.083,x,.54,z,navy);
+      m.box(3,.038,.084,x,1.06,z,hex(0xbcc5c5));
+    }
+  }
   fittedRoomDetails(m,glow,layout,hex);
   if (venueFinish(layout) === BOWLING) laneArtwork(m,glow,layout,hex);
   if (venueFinish(layout) === CINEMA) {
@@ -201,6 +217,7 @@ export function venueProp(m, layout, prop, L, D, h, hex) {
     }
   }
   if (fittedProp(m,layout,prop,L,D,h,hex)) return true;
+  if (finish === SUPERCENTER && supercenterProp(m, prop, L, D, h, hex)) return true;
   if (finish === PARK_CENTER_FINISH && parkCenterProp(m,layout,prop,L,D,h,hex)) return true;
   if (finish === GREEN_HILLS && prop.kind === 'golf-merchandise-rack') {
     golfMerchandise(m,L,D,h,hex);
@@ -253,6 +270,25 @@ export function venueCeilingRoom(m, layout, room, y, hex, panel) {
   const boutique = retail && room.name === 'formalwear boutique';
   const dark = theatre && auditorium;
   const x0=room.x-room.w/2, z0=room.z-room.d/2;
+  if (finish === SUPERCENTER) {
+    const edge = y+1.58;
+    const plaster = hex(0xd7d9d5), zinc = hex(0xa7acac);
+    panel(m,[x0,edge,z0],[room.w,0,0],[0,0,room.d],hex(0xafb8b7),[0,-1,0],[.38,2.8],
+      (i,j,c) => c.map(v => v*(.9+(i%2)*.08)));
+    for (const x of [x0,x0+room.w]) m.box(.11,1.64,room.d,x,y+.76,room.z,plaster);
+    for (const z of [z0,z0+room.d]) m.box(room.w,1.64,.11,room.x,y+.76,z,plaster);
+    for (let z=z0+.55; z<z0+room.d; z+=2.6) {
+      m.box(room.w,.091,.079,room.x,edge-.57,z,zinc);
+      for (let i=0; i<room.w-1; i++) {
+        m.beam([x0+i,edge-(i%2 ? .57 : .04),z],[x0+i+1,edge-(i%2 ? .04 : .57),z],.032,.032,plaster,4);
+      }
+    }
+    for (let x=x0+1.5; x<x0+room.w; x+=3.15) {
+      m.box(.18,.058,room.d-.42,x,edge-.65,room.z,zinc);
+      for (let z=z0+1.35; z<z0+room.d-1; z+=2.66) m.box(.138,.027,2.46,x,edge-.69,z,hex(0xfffdf0));
+    }
+    return;
+  }
   const ceiling = hex(dark ? 0x332b27 : theatre ? 0x867568 : 0xcec5b2);
   const fixture = hex(dark ? 0x8e724f : theatre ? 0xf2d8ae : 0xf3ebd7);
   panel(m,[x0,y,z0],[room.w,0,0],[0,0,room.d],ceiling,[0,-1,0],retail ? .62 : [1.22,.62],
@@ -265,4 +301,67 @@ export function venueCeilingRoom(m, layout, room, y, hex, panel) {
     if(theatre || grill) m.beam([x,y-.028,z],[x,y,z],.086,.101,fixture,10);
     else m.box(boutique ? 1.40 : 1.16,.036,retail && !boutique ? .52 : .23,x,y-.020,z,fixture);
   }
+}
+
+// Desktop retail reference "Walmart Supercenter — Main sales floor". Shelves
+// and register furniture are merged into the same lit mesh as the room.
+function supercenterProp(m, prop, L, D, h, hex) {
+  const zinc = hex(0xaab4bd), dark = hex(0x323b45), light = hex(0xe3e5df);
+  if (prop.checkout) {
+    m.box(L-.1,h-.12,D-.1,0,(h-.12)*.5,0,dark);
+    m.box(L,.12,D,0,h-.06,0,zinc);
+    m.box(L*.64,.016,D-.11,-L*.142,h+.008,0,hex(0x181c23));
+    m.box(L*.14,.014,D*.46,L*.247,h+.01,.01,hex(0x334753));
+    m.box(L*.11,.015,.018,L*.247,h+.018,.01,hex(0xd64437));
+    m.box(.1,.41,.08,L*.34,h+.18,.12,dark);
+    m.box(.43,.31,.095,L*.34,h+.36,.06,dark);
+    m.box(.389,.261,.01,L*.34,h+.36,.005,hex(0x68a6cd));
+    for (const y of [h+.40,h+.43]) m.box(.24,.015,.012,L*.34,y,-.007,light);
+    for (const side of [-1,1]) {
+      m.box(L-.14,.068,.019,0,.74,side*(D*.5-.046),hex(0x1b598a));
+      m.box(.45,.18,.018,-.5,.46,side*(D*.5-.046),hex(0xc9c6bc));
+    }
+    m.box(.045,1.41,.045,L*.45,h+.66,D*.38,zinc);
+    m.box(.45,.44,.07,L*.45,2.16,D*.38,hex(0xc83c40));
+    const y = 2.16, x = L*.45, z = D*.38;
+    const segments = ['bc','abged','abgcd','fgbc','afgcd','afgecd'][prop.checkout-1];
+    for (const side of [-1,1]) {
+      for (const [i,letter] of ['a','g','d'].entries()) {
+        if (segments.includes(letter)) m.box(.16,.027,.012,x,y+.145*(1-i),z+side*.04,light);
+      }
+      for (const [i,letter] of ['b','c','f','e'].entries()) {
+        if (segments.includes(letter)) m.box(.028,.145,.012,x+side*(i<2 ? .08 : -.08),y+(i%2 ? -.072 : .072),z+side*.04,light);
+      }
+    }
+    return true;
+  }
+  if (!prop.aisle) return false;
+  const labels = [0xcad7e3,0x5baf8e,0xc34735,0xf4c654,0x6283ad,0xc87944,0xd9dfb8].map(hex);
+  m.box(L,h,.055,0,h/2,0,zinc);
+  for (let i = 0; i <= 4; i++) {
+    const y = .11+i*(h-.15)/4;
+    m.box(L,.052,D,0,y,0,light);
+    if (i === 4) continue;
+    for (let j = 0; j < 14; j++) {
+      const x = (j-6.5)*L/14, n = Math.floor(j/2)+i*3+prop.aisle;
+      const height = .207+(n%3)*.044;
+      if (n%6 === 4) {
+        for (const side of [-1,1]) {
+          const z = side*(D/2-.154);
+          m.beam([x,y+.03,z],[x,y+.236,z],.097,.083,labels[n%labels.length],8);
+          m.beam([x,y+.236,z],[x,y+.269,z],.083,.043,labels[n%labels.length],8);
+          m.beam([x,y+.269,z],[x,y+.302,z],.043,.043,light,8);
+        }
+        continue;
+      }
+      m.box(L/14-.019,height,D-.13,x,y+.026+height/2,0,labels[n%labels.length]);
+      for (const side of [-1,1]) {
+        const z = side*(D-.12)/2;
+        m.box(.194,.047,.012,x,y+height*.77,z,light);
+        m.box(.155,.014,.012,x,y+height*.52,z,dark);
+        if (j%2) m.box(.092,.045,.014,x,y,side*D/2,hex(0xf7d577));
+      }
+    }
+  }
+  return true;
 }

@@ -15,6 +15,7 @@ const SKY_FOG_SCALE = 0.85;
 
 export function weatherUniforms() {
   return {
+    uSnow: { value: 0 },
     uCloud: { value: 0 },
     uRain: { value: 0 },
     uWetness: { value: 0 },

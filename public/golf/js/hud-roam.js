@@ -1,3 +1,4 @@
+import { SKY_OPTIONS } from './seasonal-weather.js';
 import { streetReadout } from './street-readout.js';
 // Free-roam heads-up display: round minimap, interaction prompt, health, speed, place notices,
 // weapon and ammo, crosshair and hit marker, heat pips, the pause menu and the golf panel.
@@ -434,7 +435,7 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ quality, hitEffects, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
+  showPause({ sky, quality, hitEffects, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
@@ -445,7 +446,12 @@ export class RoamHud {
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
+        globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Your avatar', onclick: () => this.emit('appearance') }),
+        h('button', { class: 'btn', type: 'button', text: 'Homes & land', onclick: () => this.emit('homes') }),
+        h('button', { class:'btn', type:'button', text:'Game day', onclick:() => this.emit('game-day') }),
+        h('button', { class:'btn', type:'button', text:'Skyline getaway', onclick:() => this.emit('jetpack') }),
+        h('button', { class:'btn', type:'button', text:'City Line', onclick:() => this.emit('city-line') }),
         streetJobs ? h('button', { class: 'btn', type: 'button', text: 'Street jobs', onclick: () => this.emit('street-jobs') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
         circuit?.phase === 'running' ? h('button', { class: 'btn', type: 'button', text: 'Restart time trial',
@@ -456,7 +462,11 @@ export class RoamHud {
       h('div', { class: 'menu-settings' },
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
           h('small', { id: 'roam-quality-hint', text: 'Changes on reload. Resolution adapts while you play.' })),
-        h('label', {}, h('span', { text: 'Hit effects' }), effects)),
+        h('label', {}, h('span', { text: 'Hit effects' }), effects),
+        h('label', {}, h('span', { text:'Local sky' }),
+          h('select', { class:'field', 'aria-label':'Local sky', onchange:e=>this.emit('sky',e.target.value) },
+            ...Object.entries(SKY_OPTIONS).map(([value,text])=>h('option',{value,text,selected:value===sky}))),
+          h('small',{text:'Visual only for this visit. Select Tornado outdoors to place a funnel ahead.'}))),
       controlGuide(device),
       h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
         h('a', { href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' }),

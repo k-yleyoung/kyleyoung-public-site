@@ -37,3 +37,11 @@ npm install --ignore-scripts --no-save three@0.187.0 esbuild@0.28.2
 echo "export { WebGPURenderer } from './node_modules/three/build/three.webgpu.js';" > gpu-entry.js
 node_modules/.bin/esbuild gpu-entry.js --bundle --format=esm --minify --external:./three.core.js --outfile=three.webgpu.js
 ```
+
+## Local activities
+
+The 2026 street references for views 0069–0084 informed twenty house fronts across Boyd, Borden, Deringer and Fairchild. Grand Drive uses views 0964 and 0966. The Graves Street store uses south frontage view 1531, the mapped entrances, the roof and lot orthophoto, and a supplied interior view. Most other residential details follow the shared material and geometry rules.
+
+Street view in the MacBook preview asks its local server for nearby camera crops. The server only accepts same-origin requests, and the release contains no reference photographs or photo index. Direction and distance refer to the camera site. Coverage and viewing angles vary.
+
+City Line is a fictional eight-stop express. Homes and land use the local wallet. The custom lot is an addition to that browser's map on reload and is not synchronized between players. Game day uses simulated games driven by the client clock. Local sky effects leave the room simulation unchanged. The airport exhibit, flyover and moored skiffs are scenery. The Fast Lane arcade and wildlife journal are independent of shared gameplay. Wildlife photos stay in memory until reloading unless downloaded.

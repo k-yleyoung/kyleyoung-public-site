@@ -1,4 +1,6 @@
+import { propertyAction, readProperty } from './property.js';
 // The four bays, job log and scoreboards share the wallet's transaction and survive a browser restart.
+import { VESPER } from './vehicle.js';
 import { PARK_PAVILIONS } from './simpson-pavilions.js';
 import { fittedParts, PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { GAME_NAMES } from './town-games.js';
@@ -14,6 +16,11 @@ export const DEALER_STOCK = {
   roadster: { kind: 'roadster', price: 240, colour: 0x439991, condition: 100 },
   coupe: { kind: 'coupe', price: 285, colour: 0xbc5133, condition: 100 },
   rally: { kind: 'rally', price: 215, colour: 0x456e9b, condition: 100 },
+};
+// Three cars on the floor, plus the special order at the sales desk.
+export const DEALER_CATALOG = {
+  ...DEALER_STOCK,
+  vesper: { kind: VESPER.kind, id: 'dealer:vesper-display', colour: VESPER.colour, price: 425, condition: 100 },
 };
 export const DEMO_ID = 'park:8000';
 export const PAINTS = {
@@ -200,7 +207,7 @@ export const VENUES = {
   dealer: {
     type: 'showroom',
     name: 'Randy’s Auto Sales',
-    note: 'Three showroom models, garage purchases and a Wren demonstrator',
+    note: 'Three floor models, a Vesper Twelve to order and a Wren demonstrator',
   },
   lanes: {
     type: 'bowling alley',
@@ -221,6 +228,11 @@ export const VENUES = {
     type: 'coffeehouse',
     name: 'Missouri Coffee Company',
     note: 'Coffee counter and town deliveries',
+  },
+  walmart: {
+    type: 'supercenter',
+    name: 'Walmart Supercenter',
+    note: 'Pick up a grocery order from the chilled aisle, bakery and floral counter',
   },
   market: {
     type: 'grocery',
@@ -268,7 +280,7 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+  return { skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
     streetJobs: readStreetJobs(), circuits: {}, roadside: {} };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
@@ -292,6 +304,8 @@ export function readTown(data) {
   });
   for (const key of Object.keys(JOBS)) t.jobs[key] = num(data.jobs?.[key], 99999);
   for (const key of Object.keys(GAME_NAMES)) t.best[key] = num(data.best?.[key], key === 'hoops' ? 10 : 999999);
+  t.property=readProperty(data.property);
+  t.skyline=num(data.skyline,16);
   t.tape = readTape(data.tape);
   t.streetJobs = readStreetJobs(data.streetJobs);
   t.circuits = readCircuitAwards(data.circuits);
@@ -334,6 +348,11 @@ const matchesStage = (current, expected) =>
 export function townAction(t, cash, action) {
   const result = (status, delta = 0) => ({ status, delta });
   const { type, id, slot } = action;
+  if (type === 'skyline' && Number.isInteger(action.count) && action.count>=0 && action.count<=16) {
+    t.skyline=Math.max(t.skyline,action.count);
+    return result('escaped',action.count*5);
+  }
+  if (type === 'property') return propertyAction(t.property,cash,action);
   if (type === 'street-job-result') return recordStreetJob(t.streetJobs, action, MAX_CASH - cash);
   if (type === 'circuit-finish') return recordCircuitAward(t.circuits, action, MAX_CASH - cash);
   if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);
@@ -403,14 +422,14 @@ export function townAction(t, cash, action) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= t.bays.length) return result('unavailable');
   const car = t.bays[slot];
   if (type === 'buy-car') {
-    if (car || !has(DEALER_STOCK, action.kind)) return result('unavailable');
-    const offer = DEALER_STOCK[action.kind];
+    if (car || !has(DEALER_CATALOG, action.kind)) return result('unavailable');
+    const offer = DEALER_CATALOG[action.kind];
     if (cash < offer.price) return result('insufficient');
     const token =
       globalThis.crypto?.randomUUID?.() ??
       Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     t.bays[slot] = {
-      id: 'dealer:' + token,
+      id: (action.kind === 'vesper' ? 'dealer:vesper-' : 'dealer:') + token,
       kind: offer.kind,
       colour: offer.colour,
       condition: 100,

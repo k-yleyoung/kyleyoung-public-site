@@ -117,8 +117,15 @@ export const PARKED_TRIMS = Object.freeze({
   }),
 });
 
-/** Factory trims follow the vehicle ID through multiplayer and resprays. */
+// The dealer's coachbuilt two-seater keeps the coupe footprint and seat layout
+// on the wire. Its longer gears trade loose-surface traction for road speed.
+export const VESPER = Object.freeze({
+  kind: 'coupe', model: 'vesper', colour: 0x1d82d5, name: 'Vesper Twelve',
+  handling: spec({ ...VEHICLES.coupe, mass: 1620, topSpeed: 59, accel: 7.65, brake: 11.6,
+    steerRate: 2.54, grip: 12.7, offroad: .73 }),
+});
 export function vehicleTrim(kind, id) {
+  if (kind === VESPER.kind && typeof id === 'string' && id.startsWith('dealer:vesper-')) return VESPER;
   const trim = PARKED_TRIMS[id];
   return trim?.kind === kind ? trim : null;
 }
@@ -164,7 +171,7 @@ const dimsOf = (o) => {
   const s = VEHICLES[o.kind];
   return [o.length ?? s?.length ?? 4.6, o.width ?? s?.width ?? 1.8];
 };
-const massOf = (o) => o.mass ?? VEHICLES[o.kind]?.mass ?? 1500;
+const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.mass ?? VEHICLES[o.kind]?.mass ?? 1500;
 
 /**
  * A new road vehicle (or golf cart) at rest. y, pitch and roll come from the ground on the first step.

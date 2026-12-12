@@ -244,6 +244,7 @@ const VENUE_ROOMS = new Map([
   ['convenience shop', ['shop floor', 'drinks and snacks']],
   ['laundromat', ['wash floor', 'back room']], ['coffeehouse', ['cafe seating', 'kitchen']],
   ['diner', ['diner seating', 'kitchen']], ['grocery', ['market aisles', 'back room']],
+  ['supercenter', ['market aisles', 'back room']],
   ['general store', ['retail floor', 'back room']], ['resale shop', ['collectibles floor', 'listening corner']],
   ['drive-in', ['carhop counter', 'grill kitchen']], ['pizzeria', ['carryout lobby', 'pizza kitchen']],
   ['pizza market', ['market kitchen', 'prep room']],
@@ -470,9 +471,9 @@ function plan(kind, A, B, rng) {
         { name: 'Grandma’s House', w: A * 0.26 }], spine: false },
     ];
   }
-  if (A >= 11 && B >= 12 && (kind === 'grocery' || kind === 'recreation hall')) {
+  if (A >= 11 && B >= 12 && (kind === 'grocery' || kind === 'supercenter' || kind === 'recreation hall')) {
     const front = B * 0.58;
-    const market = kind === 'grocery';
+    const market = kind === 'grocery' || kind === 'supercenter';
     return [single(market ? 'market aisles' : 'gymnasium', front),
       { depth: B - front, rooms: widths(market ? ['bakery and deli', 'floral department'] : ['fitness room', 'locker room'], A, rng), spine: false }];
   }
@@ -1097,6 +1098,16 @@ export function layoutFor(building, seed, floor = 0) {
   const profile = fastLane ? FAST_LANE : photoProgram ? roomProfile : undefined;
   const props = service ? serviceFurniture(service, c.rooms[0], c.exitX)
     : furnish(c.rooms, c.doors, parking, rng, program, profile);
+  // Keep cross aisles clear between the checkout bank and the stock gondolas.
+  if (venue === 'supercenter' && A >= 30 && B >= 20) {
+    const front = c.rooms[0];
+    const entrance = front.z - front.d/2;
+    for (let i = 0; i < 8; i++) {
+      const x = (i-3.5)*3.2;
+      props.push({ kind:'rack', x, z:entrance+6.9, w:.96, d:4, h:1.72, rot:Math.PI/2, aisle:i+1 });
+      if (i < 6) props.push({ kind:'counter', x, z:entrance+2.6, w:2.02, d:.78, h:.92, rot:0, checkout:i+1 });
+    }
+  }
   const quarter = (k * Math.PI) / 2;
   const [ex, ez] = rotatePoint(k, c.exitX, -B / 2 + INTERIOR.entryInset);
   const layout = {

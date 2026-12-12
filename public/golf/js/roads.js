@@ -293,7 +293,7 @@ export function buildRoads(world, tex) {
       tAerial: { value: tex.aerial ?? null }, tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
       uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
       uSunColor: { value: new THREE.Color(0.82, 0.77, 0.67) }, uAmbient: { value: new THREE.Color(0.40, 0.46, 0.54) },
-      uWetness: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },
+      uSnow:{value:0}, uWetness: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
       ...tex.weatherUniforms,
     },
@@ -310,7 +310,7 @@ export function buildRoads(world, tex) {
       uniform sampler2D tShade, tGrain, tAerial;
       uniform vec4 uWorld;
       uniform vec3 uFogColor, uSunDir, uSunColor, uAmbient;
-      uniform float uFogDensity, uNight;
+      uniform float uFogDensity, uNight, uSnow;
       varying vec4 vRoad;
       varying vec4 vStyle;
       varying vec3 vWorld;
@@ -526,6 +526,10 @@ export function buildRoads(world, tex) {
           }
         }
         col = mix(mix(col, yellow, yellowPaint), white, whitePaint);
+        if (uSnow > 0.) {
+          float packed = .25+.42*smoothstep(hw-1.8,hw,abs(x))+.15*weathering+.2*grit.g;
+          col = mix(col,vec3(.61,.67,.72),uSnow*clamp(packed,0.,.86)*(1.-.86*wheelPath));
+        }
         float sh = clamp((texture2D(tShade, uvWorld).r - 0.41) / 0.59, 0.0, 1.0);
         float cloud = clamp(uCloud, 0.0, 1.0);
         float sun = mix(0.44 + 0.35 * cloud, 1.0, sh) * mix(0.16 + 0.60 * cloud, 1.0, canopyLight(vWorld));

@@ -1,3 +1,10 @@
+import { cityLine } from './city-line.js';
+import { jetpack } from './skyline-view.js';
+import { watchGame } from './game-day-view.js';
+import { SKY_OPTIONS, localForecast, weatherParticles } from './seasonal-weather.js';
+import { propertyDesk } from './property-view.js';
+import { showStreetPhotos } from './street-photos.js';
+import { h as makeHudElement } from './hud-roam.js';
 // Free roam: the local player on foot, swimming, in vehicles and interiors, the golf hand-off,
 // ambient traffic and pedestrians, the third-person and vehicle cameras, and drawing all of it.
 // The rules live in roam-core.js (pure, tested); this file wires them to the simulation modules,
@@ -204,6 +211,7 @@ export class Roam {
     this.nextHornAt = 0;
 
     this.systems = new Systems({ world, quality, tier, rng: this.rng });
+    this.sky = 'auto';
     this.visibleWeather = streetWeatherAt(0);
     this.weatherFrame = { camera, cars: this.systems.traffic.cars, graphicsRung: 0 };
     this.weatherEffects = null;
@@ -356,7 +364,19 @@ export class Roam {
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
+    hud.on('sky', value => {
+      if (!Object.hasOwn(SKY_OPTIONS,value)) return;
+      this.sky=value;
+      this.particles?.dispose();
+      this.particles=value==='snow'||value==='funnel'?weatherParticles(this,value==='funnel'):null;
+    });
+    hud.on('jetpack', () => jetpack(this.town));
+    hud.on('city-line', () => cityLine(this.town));
+    hud.on('game-day', () => watchGame(hud));
+    hud.on('homes', () => propertyDesk(this.town));
+    this.on('home-account', () => propertyDesk(this.town));
     hud.on('appearance', () => editAppearance(hud, this.cityLook, this.teeFavor?.unlocked));
+    hud.on('street-photos', () => showStreetPhotos(this, makeHudElement));
     hud.on('save-look', look => {
       if (!validLook(look)) return;
       this.customLook = look.slice();
@@ -2038,7 +2058,7 @@ export class Roam {
       this.wantLock = false;
       this.input.unlock();
       this.touch?.release();
-      this.hud.showPause({ quality: graphicsQuality(this.tier), hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
+      this.hud.showPause({ sky:this.sky, quality: graphicsQuality(this.tier), hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
@@ -2328,8 +2348,11 @@ export class Roam {
   }
 
   updateWeatherView(dt, vehicle) {
-    const weather = blendStreetWeather(this.visibleWeather, this.systems.sampleWeather(), dt);
     const { mode } = this.player;
+    const sky = mode==='golf'?'auto':this.sky;
+    const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
+    weather.snow = sky==='snow'?1:0;
+    this.particles?.update(dt,mode!=='interior' && mode!=='golf');
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);
     this.cockpit.setCloud(weather.cloud, weather.night);
     if (!this.weatherEffects && (weather.rain > 0.02 || weather.wetness > 0.1)) {

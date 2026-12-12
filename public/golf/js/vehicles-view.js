@@ -161,6 +161,7 @@ export class Mesher {
 /** Fallback sizes (metres) for kinds the caller's table does not give. */
 export const DEFAULT_DIMS = {
   roadster: { length: 4.02, width: 1.76, height: 1.30 },
+  vesper: { length: 4.48, width: 1.88, height: 1.26 },
   coupe: { length: 4.48, width: 1.88, height: 1.26 },
   rally: { length: 4.08, width: 1.8, height: 1.49 },
   car: { length: 4.5, width: 1.8, height: 1.47 },
@@ -704,8 +705,7 @@ const GT = {
   axles: [-1.33, 1.33], arch: .357, sill: .266, well: .534, underbody: 4.16,
 };
 
-function grandTourer(m) {
-  bodyShell(m, GT, PAINT);
+function smoothPaint(m) {
   // Average adjoining paint facets while retaining hard folds and wheel-well edges.
   const joins = new Map();
   const normals = m.n.slice();
@@ -725,6 +725,11 @@ function grandTourer(m) {
     }
     average.normalize().toArray(m.n,i);
   }
+}
+
+function grandTourer(m) {
+  bodyShell(m, GT, PAINT);
+  smoothPaint(m);
   const front = [0,0,-1], rear = [0,0,1];
   const cowl = s => [.787*s,.714,-.96], brow = s => [.586*s,1.188,-.192];
   const peak = s => [.613*s,1.223,.188], rail = s => [.591*s,1.179,.558];
@@ -802,7 +807,127 @@ function grandTourer(m) {
   faceStrip(m,-.145,.145,.797,.821,2.175,STOP_LENS,1);
 }
 
+// Coachbuilt Vesper Twelve. The dark rear mask flows from the intake to the
+// tail. Silver piping follows the actual shoulder profile instead of a decal.
+function vesperBody(m) {
+  const body = {
+    sections: [
+      [-2.23,.691,.422,.550,.58],[-2.16,.795,.488,.597,.612],[-2.02,.847,.551,.659,.637],
+      [-1.85,.89,.614,.733,.668],[-1.57,.931,.716,.791,.713],[-1.33,.94,.74,.801,.742],
+      [-1.08,.916,.723,.783,.763],[-.90,.892,.644,.742,.783],[-.43,.87,.598,.73,.788],
+      [.03,.862,.574,.74,.802],[.431,.89,.642,.787,.813],[.721,.92,.688,.827,.826],
+      [.94,.936,.727,.876,.85],[1.33,.94,.78,.908,.872],[1.64,.936,.759,.886,.852],
+      [1.93,.91,.699,.85,.831],[2.10,.865,.577,.817,.814],[2.23,.758,.516,.755,.768],
+    ], axles:[-1.33,1.33], arch:.38, sill:.26, well:.582, underbody:4.19,
+  };
+  const ink = [.012,.023,.048], carbon = [.009,.011,.018], silver = TRIM;
+  bodyShell(m,body,PAINT);
+  smoothPaint(m);
+  const front = [0,0,-1], back = [0,0,1], up = [0,1,0];
+  // A continuous arched greenhouse, with flush side glass and a roof spline.
+  const stations = [
+    [-1.044,.748,.743,.755,.753],[-.791,.722,.748,.734,.938],
+    [-.439,.709,.764,.693,1.119],[-.202,.702,.778,.632,1.205],
+    [.042,.708,.778,.616,1.237],[.303,.727,.783,.638,1.221],
+    [.528,.74,.803,.67,1.177],[.724,.75,.81,.683,1.109],
+    [1.056,.746,.836,.638,.985],[1.492,.666,.84,.572,.853],
+  ];
+  for (const s of [-1,1]) {
+    const out = [s,0,0];
+    const top = ([z,,,w,y]) => [s*w,y,z], foot = ([z,w,y]) => [s*w,y,z];
+    const centre = ([z,,,,y]) => [s*.015,y+.019,z];
+    for (let i=1;i<stations.length;i++) {
+      const a=stations[i-1], b=stations[i];
+      const roof = i<=3 || i>=7 ? GLASS : ink;
+      const side = i===1 || i>=8 ? ink : GLASS;
+      m.quad(foot(a),foot(b),top(b),top(a),side,out);
+      m.quad(top(a),top(b),centre(b),centre(a),roof,up);
+      m.beam(top(a),top(b),.016,.016,ink,5);
+      if (s===1) {
+        const left = row => [-.015,row[4]+.019,row[0]];
+        m.quad(left(a),left(b),centre(b),centre(a),i>3 && i<7 ? silver : roof,up);
+      }
+    }
+    const flank = (z,y,d=.014) => bodySidePoint(body,s,z,y,d);
+    const curve = [
+      [s*.647,1.214,.276],[s*.699,1.154,.569],[s*.727,1.054,.742],
+      [s*.773,.911,.831],flank(.843,.814),flank(.784,.697),flank(.709,.582),
+      flank(.564,.473),flank(.365,.389),flank(.063,.337),flank(-.353,.304),flank(-.853,.292),
+    ];
+    for (let i=1;i<curve.length;i++) m.beam(curve[i-1],curve[i],.018,.018,silver,6);
+    const hub = flank(.521,.643,.026);
+    for (let i=4;i<9;i++) m.tri(curve[i],curve[i+1],hub,carbon,out);
+    m.tri(curve[4],hub,flank(.394,.758),carbon,out);
+    for (let i=0;i<4;i++) bodyMark(m,body,s,.566+i*.042,.579+i*.042,.599,.719,ink,.047);
+    bodyMark(m,body,s,.164,.318,.668,.697,carbon);
+    bodyMark(m,body,s,.172,.31,.676,.687,silver,.012);
+    for (const z of [-.787,.396]) {
+      const mid=bodySide(body,z)[1][1];
+      bodyMark(m,body,s,z,z+.009,.358,mid,BLACK,.009);
+      bodyMark(m,body,s,z,z+.009,mid,.705,BLACK,.009);
+    }
+    m.box(.097,.056,1.80,s*.813,.25,0,ink);
+    m.beam([s*.735,.842,-.62],[s*.901,.913,-.544],.022,.017,ink);
+    m.loft([[.888,.068,.044,-.565,s*.902],[.924,.101,.083,-.603,s*.902],[.965,.074,.053,-.598,s*.902]],10,ink);
+    insetPane(m,[[s*.827,.897,-.52],[s*.978,.9,-.52],[s*.971,.948,-.52],[s*.834,.95,-.52]],GLASS,back);
+    // Central spine and a pair of tapered channels tracing the hood.
+    for (let i=1;i<=6;i++) {
+      const a=body.sections[i-1], b=body.sections[i];
+      const point = (r,x) => [s*x,r[4]+.004,r[0]];
+      const off = .15+i*.044;
+      m.quad(point(a,off-.044),point(a,off-.018),point(b,off+.026),point(b,off),ink,up);
+      m.quad(point(a,0),point(a,.012),point(b,.012),point(b,0),silver,up);
+    }
+    // A dark horseshoe grille, outer brake ducts and four separate light elements.
+    for (let i=0;i<4;i++) {
+      const x=.345+i*.084;
+      faceStrip(m,s*x,s*(x+.066),.47+i*.006,.523+i*.006,-2.239,HEAD_LENS,-1);
+      faceStrip(m,s*x,s*(x+.066),.524+i*.006,.534+i*.006,-2.24,silver,-1);
+    }
+    const duct = (x,y) => [s*x,y,-2.234];
+    insetPane(m,[duct(.244,.292),duct(.557,.301),duct(.664,.447),duct(.29,.423)],carbon,front,ink,.15);
+    for (let i=0;i<3;i++) faceStrip(m,s*.322,s*.542,.326+i*.034,.332+i*.034,-2.244,DARK,-1);
+    // Contrasting engine cover and cooling fins.
+    for (let i=0;i<7;i++) {
+      const z=1.39+i*.089;
+      const vent = (x,z) => [s*x,bodySection(body.sections,z)[4]+.01,z];
+      m.quad(vent(.073,z),vent(.504,z),vent(.504,z+.068),vent(.073,z+.068),ink,up);
+    }
+    faceStrip(m,s*.474,s*.582,.491,.521,2.24,REVERSE_LENS,1);
+    faceStrip(m,s*.014,s*.71,.639,.674,2.24,TAIL_LENS,1);
+    for (const x of [.112,.236]) {
+      m.beam([s*x,.347,2.22],[s*x,.347,2.252],.065,.066,silver,12);
+      m.beam([s*x,.347,2.251],[s*x,.347,2.258],.053,.053,carbon,12);
+    }
+    for (let i=0;i<4;i++) m.box(.019,.135,.33,s*(.37+i*.084),.255,2.082,carbon,.12);
+  }
+  const grille = [];
+  for (let i=0;i<=20;i++) {
+    const a=Math.PI*i/20;
+    grille.push([.218*Math.cos(a),.396+.176*Math.sin(a),-2.247]);
+  }
+  grille.push([-.175,.257,-2.247],[.175,.257,-2.247]);
+  for (let i=0;i<grille.length;i++) {
+    const a=grille[i],b=grille[(i+1)%grille.length];
+    m.tri([0,.401,-2.247],a,b,carbon,front);
+    m.beam(a,b,.011,.011,silver,5);
+  }
+  for (let i=-5;i<=5;i++) faceStrip(m,i*.031-.004,i*.031+.004,.28,.548-.002*i*i,-2.25,DARK,-1);
+  m.box(1.461,.047,.199,0,.24,-2.145,ink);
+  faceStrip(m,-.73,.73,.298,.704,2.236,ink,1);
+  faceStrip(m,-.15,.15,.477,.567,2.241,[.72,.756,.79],1);
+  for (const x of [-.114,-.08,-.045,.025,.063,.1]) faceStrip(m,x,x+.018,.495,.542,2.245,ink,1);
+  m.box(1.582,.028,.107,0,.796,2.157,ink,-.139);
+  faceStrip(m,-.151,.151,.784,.803,2.218,STOP_LENS,1);
+}
+
 const DESIGNS = {
+  vesper: {
+    ref: [4.48,1.88,1.26], build: vesperBody, hood: [-.15,1.01,-1.27],
+    headlamp: [.49,.511,-2.238], glows: [],
+    wheels: [[-.814,-1.33,.321,.232,1],[.814,-1.33,.321,.232,1],[-.804,1.33,.33,.266,0],[.804,1.33,.33,.266,0]],
+    seats: [[-.42,.37,.12],[.42,.37,.12]], smoke: [0,.86,1.32],
+  },
   roadster: {
     hood: [-0.12, 1.01, -0.91],
     ref: [4.02,1.76,1.30],
@@ -1338,7 +1463,8 @@ export class VehicleViews {
    *   y is the ground under the wheels or skids. `id` keeps wheel and rotor spin continuous.
    */
   add(v) {
-    const K = this.kinds[v.kind] ?? this.kinds.car;
+    const trim = vehicleTrim(v.kind, v.trimId ?? v.id);
+    const K = this.kinds[trim?.model ?? v.kind] ?? this.kinds.car;
     const mesh = K.mesh;
     if (!v.cockpit && mesh.count >= K.cap) return;
     this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
@@ -1376,7 +1502,7 @@ export class VehicleViews {
     const braking = v.braking ?? (spin && spin.brakeUntil > this.time);
     // Forward braking shares the reverse pedal. Allow its reverse lamp only once the vehicle is ready to back up.
     const reversing = speed < -.18 || (speed <= .05 && v.driveLoad < -.12);
-    let appearance = vehicleTrim(v.kind, v.trimId ?? v.id) ? VEHICLE_TRIM : 0;
+    let appearance = trim ? VEHICLE_TRIM : 0;
     if (!v.wrecked) {
       if (v.lights) appearance |= VEHICLE_LAMP.RUNNING;
       if (braking) appearance |= VEHICLE_LAMP.BRAKE;

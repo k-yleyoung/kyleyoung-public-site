@@ -19,6 +19,7 @@ import { withCherryExchange } from './cherry-exchange.js';
 import { withLocustYard } from './locust-yard.js';
 import { withFairviewDrivePhotoFits } from './fairview-drive-photo-fits.js';
 import { filterCulturalCornerTrees, withCulturalCornerSite } from './cultural-corner-site.js';
+import { withSupercenterSite } from './retail-frontage.js';
 import { withGrandDrivePhotoFits } from './grand-drive-photo-fits.js';
 import { withWiseStreetPhotoFits } from './wise-street-photo-fits.js';
 import { withVineGarageGround, withVineStreetPhotoFits } from './vine-street-photo-fits.js';
@@ -77,6 +78,7 @@ export class World {
     course = withWiseStreetPhotoFits(course, surface);
     course = withFairviewDrivePhotoFits(course);
     course = withGrandDrivePhotoFits(course, surface);
+    course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));
     this.course = withLocalVenues(normalizeCivicPlaces(course), pointInPolygon);
     for (const building of this.course.buildings ?? []) {

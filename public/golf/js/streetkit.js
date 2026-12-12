@@ -17,6 +17,7 @@ import { buildHighviewMilwaukeeFixture } from './highview-milwaukee.js';
 import { buildWalnutPorchStar } from './barnabas-walnut.js';
 import { buildCorporateDriveFixture } from './corporate-drive-fixtures.js';
 import { buildFairviewYardFixture } from './fairview-yard-fixtures.js';
+import { buildSupercenterLot } from './retail-frontage.js';
 import { buildGrandDriveFrontage } from './grand-drive-photo-fits.js';
 import { buildButternutDetail } from './butternut-streetscape.js';
 import { buildCulturalCornerFrontage } from './cultural-corner-frontage.js';
@@ -351,6 +352,7 @@ export function planStreets(world, keyOf) {
     }
   }
   planSurveyedPavement(course, add);
+  for (const item of course.features?.supercenterLot ?? []) add(item);
   for (const post of course.features?.southUs65SpeedSigns ?? []) add({ ...post, type: 'rural-speed-limit' });
   for (const prop of course.surveyedStreetProps ?? []) add(prop);
   planLibraryLandmark(course, add);
@@ -967,6 +969,8 @@ export function buildStreetItems(buf, world, items) {
       buildCorporateDriveFixture(buf, world, it);
     } else if (it.type === 'fairview-yard-fixture') {
       buildFairviewYardFixture(buf, world, it);
+    } else if (it.type === 'supercenter-lot') {
+      buildSupercenterLot(buf, world, MAT, signs);
     } else if (it.type === 'grand-drive-frontage') {
       buildGrandDriveFrontage(buf, world, it, signs);
     } else if (it.type === 'butternut-detail') {

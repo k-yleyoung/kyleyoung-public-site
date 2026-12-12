@@ -1,5 +1,8 @@
 // Sky, water, trees, buildings, flags and tee markers.
 import * as THREE from 'three';
+import { buildWildlife } from './park-wildlife.js';
+import { buildLakeBoats } from './lake-boats.js';
+import { buildFlyover, flyoverPose } from './municipal-flight.js';
 import { buildAquaticPark } from './aquatic-park.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { buildCourseFurniture } from './course-furniture.js';
@@ -422,13 +425,19 @@ function coniferGeometry(tiers, segments) {
 }
 
 function trunkGeometry() {
-  const profile = [[1.39, 0], [0.98, 0.18], [0.66, 1]];
-  const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 7);
+  // Alternate ribs at the root collar. They taper into a gently bowed
+  // shaft over the first metre. All trees still share one indexed mesh.
+  const profile = [[1.76, 0], [1.12, .117], [.915, .43], [.665, 1]];
+  const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 8);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const lean = pos.getY(i) ** 2;
-    pos.setX(i, pos.getX(i) + lean * 0.40);
-    pos.setZ(i, pos.getZ(i) - lean * 0.21);
+    const y = pos.getY(i);
+    const angle = geo.attributes.uv.getX(i) * Math.PI * 2;
+    const rib = Math.cos(4 * angle) * .26 + Math.sin(3 * angle) * .09;
+    const radius = 1 + rib * Math.max(.09, 1 - y * 4.1);
+    const bow = y * (1 - y);
+    pos.setX(i, pos.getX(i) * radius + .19 * y - .57 * bow);
+    pos.setZ(i, pos.getZ(i) * radius - .14 * y + .29 * bow);
   }
   geo.setAttribute('aShade', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1), 1));
   return geo;
@@ -469,7 +478,7 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
       ...canopyShadows?.uniforms,
       uTime: { value: 0 }, uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.7, 0.66, 0.56) },
       uAmbient: { value: new THREE.Color(0.4, 0.44, 0.48) }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },
-      tLeaves: { value: leafTexture }, uLodRange: { value: new THREE.Vector2(...lodRange) },
+      uSnow:{value:0}, tLeaves: { value: leafTexture }, uLodRange: { value: new THREE.Vector2(...lodRange) },
       uBark: { value: bareBark }, uPaleBark: { value: paleBark },
       ...weather,
     },
@@ -500,6 +509,7 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
       uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
       uniform vec3 uBark, uPaleBark;
       uniform float uFogDensity;
+      uniform float uSnow;
       uniform sampler2D tLeaves;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vLeafUv;
@@ -533,7 +543,12 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
           vec4 leaf = texture2D(tLeaves, vLeafUv);
           vec2 sampleLeaf = vFoliage > 1.5 ? leaf.ba : leaf.rg;
           if (sampleLeaf.x < mix(0.41, 0.28, smoothstep(12.0, 100.0, dist))) discard;
-          pigment *= mix(0.72, 1.21, sampleLeaf.y);
+          // The brightness channel includes fine twigs and the blade's
+          // midrib. A little transmission lights the backlit leaf tips.
+          float sunward = max(0., dot(normalize(vWorld - cameraPosition), uSunDir));
+          float scatter = sunward * sunward * smoothstep(.53, .96, sampleLeaf.y);
+          pigment *= mix(.36, 1.47, sampleLeaf.y) * (1.0 + .45 * scatter);
+          pigment *= mix(vec3(.89, .95, 1.03), vec3(1.14, 1.04, .87), sampleLeaf.y);
         } else if (vFoliage < -0.5) {
           float grain = vnoise(vWorld.xz * 21.0 + vWorld.y * 0.6);
           float patches = vnoise((vWorld.xz + vWorld.y * vec2(0.34, -0.47)) * 4.4);
@@ -546,8 +561,11 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
             float furrow = vnoise(surface + vec2(grooves * 2.6, patches));
             float split = vnoise(surface * vec2(2.35,1.9) + furrow);
             float fissure = smoothstep(.56,.86,furrow * .65 + split * .35);
-            vec3 relief = vec3(1.12 - .58 * fissure + .35 * (split - .5));
-            relief *= mix(vec3(1.),vec3(.84,1.01,.73),smoothstep(.68,.91,patches));
+            vec3 relief = vec3(1.16 - .74 * fissure + .57 * (split - .5));
+            float root = 1. - smoothstep(.035, .245, vLeafUv.y);
+            float moss = smoothstep(.37, .82, patches + .13 * split) * root;
+            relief *= mix(vec3(1.), vec3(.67, .97, .48), moss);
+            relief *= 1. - .39 * root;
             pigment *= mix(relief, vec3(1.), smoothstep(13.,38.,dist));
           }
         } else {
@@ -555,6 +573,10 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
           pigment *= 0.82 + leaf * 0.24;
         }
         vec3 normal = normalize(vN);
+        if(uSnow > 0. && vFoliage >= -.5) {
+          float frost=smoothstep(-.63,.95,normal.y+.74*vnoise(vWorld.xz*.86));
+          pigment=mix(pigment,vec3(.62,.69,.76),uSnow*(.32+.61*frost));
+        }
         float wrap = clamp(dot(normal, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
         float light = mix(0.64, 1.0, canopyLight(vWorld));
         vec3 col = pigment * (uAmbient + uSunColor * (0.16 + 1.22 * wrap * wrap) * light);
@@ -923,6 +945,10 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
   const water = buildWater(world, tex, park.managed);
   const trees = withTrees ? buildTrees(world, quality, tex.canopyShadows, tex.weatherUniforms, tex.samplePhoto) : null;
   const furniture = buildCourseFurniture(world, tex.weatherUniforms);
+  const jet = world.course.outerEastAtlas ? buildFlyover() : null;
+  const boats = jet ? buildLakeBoats(world) : null;
+  const wildlife = jet ? buildWildlife(world) : null;
+  if (jet) group.add(jet, boats.group, wildlife.group);
   group.add(sky.mesh, water.group, furniture.group, buildParkSurfaces(world), park.group);
   if (trees) group.add(trees.group);
   if (buildings) group.add(buildBuildings(world, tex.aerial.image));
@@ -937,6 +963,9 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
     sky.material.uniforms.uTime.value = time;
     water.material.uniforms.uTime.value = time;
     park.update(time);
+    if (jet) flyoverPose(jet,time);
+    boats?.update(time);
+    wildlife?.update(time, camera.position);
     sky.mesh.scale.setScalar(camera.far * 0.9);
     trees?.update(camera, time);
     furniture.update(time, camera.position);
@@ -950,5 +979,5 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
     trees?.setCloud(cloud, night);
   }
   return { group, update, setPins: furniture.setPins, setWind, setCloud, splash: water.splash,
-    disposeFurniture: furniture.dispose, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };
+    disposeFurniture() { furniture.dispose(); jet?.material.dispose(); boats?.dispose(); wildlife?.dispose(); }, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };
 }
