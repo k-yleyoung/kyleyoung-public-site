@@ -53,8 +53,8 @@ export class CityAtlas {
       this.places.push({ ...v, id, category, icon: glyph, pos: [door.x, door.z] });
     }
     const armory = town.r.doors?.find(({ b, allowed }) => allowed && storefrontFor(b)?.kind === 'armory');
-    if (armory) this.places.push({ id: 'ridgeRailArmory', name: 'Ridge & Rail Armory', type: 'equipment shop',
-      note: 'Find equipment and supplies at the checkout counter.', category: 'town', icon: 'bag', pos: [armory.x, armory.z] });
+    if (armory) this.places.push({ id: 'ridgeRailArmory', name: 'Rogers Pawn & Gun', type: 'equipment shop',
+      note: 'See the collection and choose a finish at the counter.', category: 'town', icon: 'bag', pos: [armory.x, armory.z] });
     const tee = town.r.course.holes?.[0]?.tees?.[0]?.pos;
     if (tee)
       this.places.push({

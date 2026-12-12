@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { schoolActivities } from './school-activities.js';
+import { roomDetails } from './school-details.js';
 import { schoolRooms } from './school-room-catalog.js';
 
 import { galleryRenderer } from './gallery-renderer.js';
@@ -15,6 +17,7 @@ const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
 function dispose(scene) {
   const textures = new Set();
   scene.traverse((object) => {
+    if (object.isInstancedMesh) object.dispose();
     object.geometry?.dispose();
     if (!object.material) return;
     if (object.material.map) textures.add(object.material.map);
@@ -42,27 +45,57 @@ function createScene(room) {
   } = room.lighting ?? {};
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#292e2d');
-  const fill = new THREE.HemisphereLight(ceiling, bounce, ambient);
-  const overhead = new THREE.DirectionalLight(ceiling, key);
+  const fill = new THREE.HemisphereLight(ceiling, bounce, ambient * 1.49);
+  const overhead = new THREE.DirectionalLight(ceiling, key * 1.24);
   overhead.position.set(-5, 12, 7);
-  const side = new THREE.DirectionalLight('#dfebff', key * 0.36);
+  const side = new THREE.DirectionalLight('#dfebff', key * 0.55);
   side.position.set(6, 3.5, -9);
-  scene.add(fill, overhead, side, room.build());
-  return scene;
+  const activity = schoolActivities(room.id);
+  const model = room.build();
+  scene.add(fill, overhead, side, model, activity.group, roomDetails(room.id, activity.shadows, model.userData));
+  return { scene, update: activity.update };
 }
 
 function openViewer(renderer) {
-  let scene, activeRoom, activeView, pointer, frame;
+  let scene, activeRoom, activeView, pointer, frame, update;
+  let elapsed = 0, previousFrame = 0, dirty = true, lost = false;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const toggle = document.querySelector('#school-motion');
+  let playing = !motion.matches;
+  function play(value) {
+    playing = value;
+    previousFrame = 0;
+    toggle.textContent = playing ? 'Ⅱ' : '▶';
+    toggle.title = playing ? 'Pause activities' : 'Play activities';
+    toggle.setAttribute('aria-label', toggle.title);
+    schedule();
+  }
+  toggle.addEventListener('click', () => play(!playing));
+  motion.addEventListener('change', () => play(!motion.matches));
+  document.addEventListener('visibilitychange', () => {
+    previousFrame = 0;
+    schedule();
+  });
   let yaw = 0, pitch = 0, zoom = 1;
   let width = 0, height = 0;
   const direction = new THREE.Vector3();
   const aimAt = new THREE.Vector3();
 
-  function schedule() {
-    if (frame || !scene) return;
-    frame = requestAnimationFrame(() => {
+  function schedule(interaction = true) {
+    dirty ||= interaction;
+    if (frame || !scene || document.hidden || lost) return;
+    frame = requestAnimationFrame((timestamp) => {
       frame = 0;
-      if (!width || !height) return;
+      if (!width || !height || lost || document.hidden) return;
+      // Camera movement stays responsive even when the room itself is paused.
+      if (!dirty && timestamp - previousFrame < 32) {
+        if (playing) schedule(false);
+        return;
+      }
+      if (playing && previousFrame) elapsed += Math.min(.08, (timestamp - previousFrame) / 1000);
+      previousFrame = timestamp;
+      dirty = false;
+      update(elapsed);
       const vertical = activeView.fov / zoom;
       const narrow = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(vertical / 2)) * 0.75 / camera.aspect));
       camera.fov = clamp(Math.max(vertical, narrow), 23, 102);
@@ -70,6 +103,7 @@ function openViewer(renderer) {
       direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
       camera.lookAt(aimAt.copy(camera.position).add(direction));
       renderer.render(scene, camera);
+      if (playing) schedule(false);
     });
   }
 
@@ -102,7 +136,8 @@ function openViewer(renderer) {
     viewPicker.replaceChildren(...room.viewpoints.map(({ name }, i) => new Option(name, i)));
     if (changeUrl) history.replaceState(null, '', '#' + room.id);
     const previous = scene;
-    scene = createScene(room);
+    ({scene, update} = createScene(room));
+    previousFrame = elapsed = 0;
     if (previous) dispose(previous);
     canvas.dataset.room = room.id;
     canvas.setAttribute('aria-label', room.name + ' in 3D');
@@ -162,14 +197,17 @@ function openViewer(renderer) {
     event.preventDefault();
   });
   canvas.addEventListener('webglcontextlost', () => {
+    lost = true;
     status.textContent = 'Restoring the 3D view…';
     status.hidden = false;
   });
   canvas.addEventListener('webglcontextrestored', () => {
     status.hidden = true;
+    lost = false;
     schedule();
   });
 
+  play(playing);
   populateRooms();
   setRoom(roomFromHash(), false);
   new ResizeObserver(resize).observe(canvas.parentElement);

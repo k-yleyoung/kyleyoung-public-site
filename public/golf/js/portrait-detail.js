@@ -323,7 +323,7 @@ function eyeRadius(t, upper) {
   return curve * (upper ? 5.21 - 0.84 * t : -4.06 - 0.35 * t);
 }
 
-function buildEyes(m, variant, faceZ) {
+function buildEyes(m, variant, faceZ, iris = m) {
   const [, , , , , spacing, size] = faces[variant];
   const colours = [
     [0.147, 0.079, 0.028],
@@ -332,11 +332,11 @@ function buildEyes(m, variant, faceZ) {
     [0.219, 0.124, 0.046],
   ];
   for (const side of [-1, 1]) {
-    const eye = (t, y, offset, c) => {
+    const eye = (t, y, offset, c, target = m) => {
       const x = side * (spacing + 15.78 * size * t);
       const d = (y - 184.45 - 1.14 * t) / size;
       const depth = faceZ(x, y) - 1.68 - (1 - t * t) * (6.33 - 0.075 * d * d);
-      m.add(x, y, depth - offset, c);
+      target.add(x, y, depth - offset, c);
     };
     m.grid(
       12,
@@ -351,7 +351,7 @@ function buildEyes(m, variant, faceZ) {
     );
     // Limbal ring, radial iris and pupil clipped above and below to the
     // palpebral opening. The same glint direction is used in both eyes.
-    m.grid(
+    iris.grid(
       12,
       3,
       (u, v, i, j) => {
@@ -368,7 +368,7 @@ function buildEyes(m, variant, faceZ) {
             : j === 3
               ? [0.016, 0.015, 0.013]
               : scale(colours[variant], 1 - 0.54 * sin(angle) + 0.17 * cos(5 * angle));
-        eye(t, y, 0.94 + 0.52 * (1 - v), c);
+        eye(t, y, 0.94 + 0.52 * (1 - v), c, iris);
       },
       side > 0,
       true,
@@ -390,8 +390,8 @@ function buildEyes(m, variant, faceZ) {
         side < 0 !== !upper,
       );
     }
-    const glint = (x, y) => eye((side * 1.71 + x) / (15.78 * size), 186.71 + y, 2.18, [1.68, 1.71, 1.75]);
-    m.grid(2, 1, (u, v) => glint(1.89 * (u - 0.5), 1.7 * (v - 0.5)), side < 0);
+    const glint = (x, y) => eye((side * 1.71 + x) / (15.78 * size), 186.71 + y, 2.18, [1.68, 1.71, 1.75], iris);
+    iris.grid(2, 1, (u, v) => glint(1.89 * (u - 0.5), 1.7 * (v - 0.5)), side < 0);
   }
 }
 
@@ -424,11 +424,11 @@ function softenPlanes(head) {
 }
 
 /** Shared relative skin colours, with separately lit untinted eyes. */
-export function portraitGeometry(variant = 0) {
+export function portraitGeometry(variant = 0, iris) {
   const skin = new Surface(),
     eyes = new Surface();
   const { faceZ, frontRows } = buildSkin(skin, variant);
-  buildEyes(eyes, variant, faceZ);
+  buildEyes(eyes, variant, faceZ, iris);
   const head = skin.build();
   softenPlanes(head);
   return { skin: head, eyes: eyes.build(), beard: buildBeard(faceZ, frontRows, variant) };
@@ -438,6 +438,23 @@ export function portraitHairGeometry(cut = 0) {
   const m = new Surface();
   buildHair(m, cut);
   return m.build();
+}
+
+// A narrow oral cavity follows the existing lip line. The opening varies in
+// width and height with the speaker's emphasis, exposing the edge of the
+// teeth above the shadowed tongue. Closed mouths cost no instances.
+function buildSpeech() {
+  const mouth = new Surface();
+  const bands = [
+    [1, [.13,.037,.027]], [.88,[.63,.51,.435]], [.42,[.57,.51,.41]],
+    [.36,[.034,.009,.008]], [-.34,[.069,.018,.015]], [-.71,[.226,.058,.049]], [-1,[.111,.028,.026]],
+  ];
+  mouth.grid(14, bands.length-1, (u,v,i,j) => {
+    const a = 2*u-1, taper = pow(max(.001,1-a*a), .78);
+    const [height, color] = bands[j];
+    mouth.add(19*a, 4.96*height*taper, 3.71*a*a, scale(color,1-.81*pow(a,4)));
+  }, true);
+  return mouth.build();
 }
 
 const white = new THREE.Color(0xffffff);
@@ -453,9 +470,12 @@ export function createPortraits(make, parts) {
     return mesh;
   };
   const heads = faces.map((_, i) => {
-    const { skin, eyes, beard } = portraitGeometry(i);
-    return { skin: batch('skin-' + i, skin), eyes: batch('eyes-' + i, eyes), beard: batch('beard-' + i, beard) };
+    const pupils = new Surface();
+    const { skin, eyes, beard } = portraitGeometry(i, pupils);
+    return { skin: batch('skin-' + i, skin), eyes: batch('eyes-' + i, eyes),
+      iris: batch('iris-' + i, pupils.build()), beard: batch('beard-' + i, beard) };
   });
+  const speech = batch('speech', buildSpeech());
   const glasses = batch('glasses', buildGlasses());
   const cuts = [0, 1, 2, 3].map((i) => batch('hair-' + i, portraitHairGeometry(i)));
   const local = new THREE.Matrix4(),
@@ -468,17 +488,33 @@ export function createPortraits(make, parts) {
     begin() {
       for (const mesh of batches) mesh.count = 0;
     },
-    add(matrix, skin, hair, cut, seed = 0, seconds = 0) {
+    add(matrix, skin, hair, cut, seed = 0, seconds = 0, speaking = false, attention = 0) {
       const index = seed >>> 0,
         head = heads[index % heads.length];
       put(head.skin, matrix, skin);
       const period = 3.71 + ((index * 19) % 41) * 0.047;
       const age = (seconds + ((index * 37) % 97) * 0.071 + 1.1) % period;
       const shut = seconds <= 0 ? 0 : age < 0.074 ? smooth(age / 0.074) : 1 - smooth((age - 0.074) / 0.109);
-      if (shut > 0) {
-        local.makeScale(1, 1 - 0.968 * shut, 1).setPosition(0, 0.182 * 0.968 * shut, 0);
-        put(head.eyes, blink.multiplyMatrices(matrix, local), white);
-      } else put(head.eyes, matrix, white);
+      const aperture = 1 - .968*shut;
+      local.makeScale(1, aperture, 1).setPosition(0, .182*(1-aperture), 0);
+      put(head.eyes, shut ? blink.multiplyMatrices(matrix,local) : matrix, white);
+      // Hold a fixation between rapid saccades, coordinated with an actual
+      // glance or a conversation. Keep each iris under its blinking lids.
+      const fix = seconds * (speaking ? 1.54 : .817) + (index % 193)*.527;
+      const n = Math.floor(fix), f = smooth((fix-n)*10);
+      const dx = seconds > 0 ? .00127*mix(sin(n*4.91),sin((n+1)*4.91),f) + .0015*attention : 0;
+      const dy = seconds > 0 ? .00042*mix(cos(n*8.16),cos((n+1)*8.16),f) : 0;
+      local.setPosition(dx, .182*(1-aperture)+dy*aperture, -.00028-.45*abs(dx));
+      put(head.iris, blink.multiplyMatrices(matrix,local), white);
+      if (speaking && seconds > 0) {
+        const phrase = smooth((sin(1.27*seconds)+.26)*1.52);
+        const sound = phrase*(.49+.28*sin(17.2*seconds)+.21*cos(25.3*seconds));
+        if (sound > .08) {
+          const width = .75+.14*sin(12*seconds)+sound*.12;
+          local.makeScale(width,sound,1).setPosition(0,.1195-.0009*sound,-.1097);
+          put(speech,blink.multiplyMatrices(matrix,local),white);
+        }
+      }
       put(cuts[cut] ?? cuts[0], matrix, hair);
       // The editor reserves the low four bits for four facial structures,
       // glasses and beard choices. Large crowd IDs wear them less often.

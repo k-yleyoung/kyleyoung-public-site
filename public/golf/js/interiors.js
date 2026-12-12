@@ -17,6 +17,7 @@ import { isBlackwater, blackwaterLayout } from './blackwater-interior.js';
 import { SERVICE_VENUES, serviceVenue } from './service-venues.js';
 import { serviceFurniture } from './service-venue-layout.js';
 import { storefrontFor } from './storefronts.js';
+import { retailFurniture } from './retail.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -69,7 +70,7 @@ export const PROP_KINDS = Object.freeze([
   'steam-table',
   'pie-counter',
   'dining-set',
-  'armory-feature-wall', 'armory-wall-display', 'armory-showcase', 'armory-stock-shelf',
+  'pawn-guitars', 'pawn-records', 'armory-feature-wall', 'armory-wall-display', 'armory-showcase', 'armory-stock-shelf',
 ]);
 
 /** Kinds that can never be entered. */
@@ -1131,6 +1132,7 @@ export function layoutFor(building, seed, floor = 0) {
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },
   };
+  retailFurniture(building, layout);
   const poolRoom = layout.rooms.find(room => room.name === 'lap pool');
   if (poolRoom) {
     const alongX = poolRoom.w >= poolRoom.d;

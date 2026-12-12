@@ -1,3 +1,4 @@
+import { EDITIONS, paintCard } from './pawn-collection.js';
 import { SKY_OPTIONS } from './seasonal-weather.js';
 import { streetReadout } from './street-readout.js';
 // Free-roam heads-up display: round minimap, interaction prompt, health, speed, place notices,
@@ -43,9 +44,11 @@ const CITY_CONTROLS = [
   ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Left pad to steer. Slide between Gas, Brake / Reverse and Handbrake.'],
   ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'Camera'],
+  ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'Camera'],
   ['Horn', 'B', 'Press left stick', 'Horn'],
   ['High beams / automatic headlights', 'L', 'View / Select', 'High beams'],
-  ['Fly', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
+  ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude.'],
+  ['Helicopter', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
   ['City map', 'M or click the minimap', 'Start, then City map', 'Tap the minimap'],
   ['Menu', 'Esc', 'Start', 'Pause'],
 ];
@@ -62,7 +65,7 @@ function controlGuide(device) {
   for (const key of devices) choices.append(h('button', { type: 'button', 'data-device': key, text: CONTROL_DEVICES[key], onclick: () => select(key) }));
   select(devices.includes(device) ? device : 'keys');
   return h('details', { class: 'control-guide' }, h('summary', { text: 'Controls' }), choices, rows,
-    h('p', { text: 'Colored diamonds on the radar mark nearby players. Open the city map to see friends across town. On the radar, P marks Simpson Park, W marks Chilli Bay, A marks Ridge & Rail Armory and F marks Waystop Fuel. Golf starts at the clubhouse counter or the first tee.' }),
+    h('p', { text: 'Colored diamonds on the radar mark nearby players. Open the city map to see friends across town. On the radar, P marks Simpson Park, W marks Chilli Bay, A marks Rogers Pawn & Gun and F marks Waystop Fuel. Golf starts at the clubhouse counter or the first tee.' }),
     h('p', { text: 'Find equipment in crates and at the armory. Lose police by getting out of sight. Protected places allow weapon display and disable firing.' }));
 }
 
@@ -442,10 +445,19 @@ export class RoamHud {
     const focus = this.shopOpen ? document.activeElement?.dataset?.item : null;
     const rows = items.map((item) => {
       const text = item.owned ? 'Owned' : dollars(item.price);
-      return h('div', { class: 'rh-shop-row' },
-        h('div', {}, h('strong', { text: item.label }), h('span', { text: `${item.rounds} rounds included` })),
-        h('button', { class: 'btn', type: 'button', 'data-item': item.weapon, disabled: item.owned || item.price > cash || busy,
-          'aria-label': item.owned ? `${item.label} owned` : `Buy ${item.label} for ${text}`, text, onclick: () => this.emit('buy-weapon', item.weapon) }));
+      const index=item.finish??0;
+      const art=h('canvas',{width:248,height:108,role:'img','aria-label':item.label+' in '+EDITIONS[index][0]});
+      paintCard(art,item.weapon,index);
+      const editions=EDITIONS.map(([title,colour],j)=>h('button',{type:'button',title,
+        'data-item':item.weapon+'-'+j,'aria-label':item.label+' · '+title,
+        'aria-pressed':String(index===j), disabled:busy, style:'--finish:'+colour,
+        onclick:()=>this.emit('shop-finish',{weapon:item.weapon,index:j})}));
+      return h('section',{class:'pawn-lot'},
+        h('div', {class:'pawn-row'},art,
+          h('div',{class:'pawn-copy'},h('strong',{text:item.label}),h('span',{text:EDITIONS[index][0]})),
+          h('button', { class: 'btn', type: 'button', 'data-item': item.weapon, disabled: item.owned || item.price > cash || busy,
+            'aria-label': item.owned ? item.label+' owned' : 'Buy '+item.label+' for '+text, text, onclick: () => this.emit('buy-weapon', item.weapon) })),
+        h('div',{class:'pawn-row'},h('small',{text:item.owned?'Included':item.rounds+' rounds'}),h('div',{class:'pawn-colors'},...editions)));
     });
     const panel = h('section', { class: 'rh-shop', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rh-shop-title', onkeydown: (e) => {
       if (e.key !== 'Tab' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== ' ') return;
@@ -454,7 +466,8 @@ export class RoamHud {
       const direction = e.key === ' ' ? 0 : e.key === 'ArrowUp' || e.shiftKey ? -1 : 1;
       this.shopControl(direction, e.key === ' ');
     } }, h('h1', { id: 'rh-shop-title', class: 'title small', text: name }),
-      h('p', { class: 'rh-shop-balance', text: `Cash ${dollars(cash)}` }), ...rows,
+      h('p', { class: 'rh-shop-balance', text: `Cash ${dollars(cash)}` }),
+      h('p',{class:'pawn-intro',text:'Pick a finish for each piece. All six colors come with your purchase.'}), ...rows,
       notice ? h('p', { role: 'status', class: 'rh-shop-balance', text: notice }) : null,
       h('div', { class: 'form-row' }, h('button', { class: 'btn ghost', type: 'button', 'data-item': 'close', text: 'Close', onclick: () => this.emit('resume') })));
     this.open(panel);

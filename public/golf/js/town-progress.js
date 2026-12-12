@@ -1,6 +1,6 @@
 import { propertyAction, readProperty } from './property.js';
 // The four bays, job log and scoreboards share the wallet's transaction and survive a browser restart.
-import { VESPER } from './vehicle.js';
+import { VESPER, PIONEER } from './vehicle.js';
 import { PARK_PAVILIONS } from './simpson-pavilions.js';
 import { fittedParts, PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { GAME_NAMES } from './town-games.js';
@@ -17,9 +17,10 @@ export const DEALER_STOCK = {
   coupe: { kind: 'coupe', price: 285, colour: 0xbc5133, condition: 100 },
   rally: { kind: 'rally', price: 215, colour: 0x456e9b, condition: 100 },
 };
-// Three cars on the floor, plus the special order at the sales desk.
+// Three cars on the floor, plus special orders at the sales desk.
 export const DEALER_CATALOG = {
   ...DEALER_STOCK,
+  crawler: { kind: PIONEER.kind, id: 'dealer:crawler-display', colour: PIONEER.colour, price: 345, condition: 100 },
   vesper: { kind: VESPER.kind, id: 'dealer:vesper-display', colour: VESPER.colour, price: 425, condition: 100 },
 };
 export const DEMO_ID = 'park:8000';
@@ -434,7 +435,7 @@ export function townAction(t, cash, action) {
       globalThis.crypto?.randomUUID?.() ??
       Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     t.bays[slot] = {
-      id: (action.kind === 'vesper' ? 'dealer:vesper-' : 'dealer:') + token,
+      id: (offer.id ? 'dealer:' + action.kind + '-' : 'dealer:') + token,
       kind: offer.kind,
       colour: offer.colour,
       condition: 100,

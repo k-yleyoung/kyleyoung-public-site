@@ -103,12 +103,16 @@ export class VehicleAudio {
     this.nextMix = now + MIX_INTERVAL;
 
     const speed = magnitude(vehicle.speed, 62);
-    const lift = magnitude(throttle, 1);
+    // A differential pivot still turns the belts at zero road speed.
+    const tracked = Number.isFinite(vehicle.trackYaw);
+    const pivot = magnitude(vehicle.trackYaw, 1.6);
+    const beltSpeed = Math.max(speed,pivot*.745);
+    const lift = Math.max(magnitude(throttle, 1), pivot*.45);
     const heli = vehicle.kind === 'heli';
     const cart = vehicle.kind === 'cart';
     const open = heli || cart || vehicle.kind === 'roadster';
     const interior = cockpit && !open;
-    const profile = ROAD_ENGINES[vehicle.kind] ?? ROAD_ENGINES.car;
+    const profile = tracked ? ROAD_ENGINES.truck : ROAD_ENGINES[vehicle.kind] ?? ROAD_ENGINES.car;
     const waveName = heli ? 'rotor' : cart ? 'electric'
       : profile.brightness > 100 ? 'sport' : profile.body > .5 ? 'utility' : 'combustion';
     if (this.waveName !== waveName) {
@@ -126,7 +130,7 @@ export class VehicleAudio {
     const tach = Number.isFinite(vehicle.engineRate)
       ? clamp((vehicle.engineRate - .11) / .83, 0, 1.12) : revBand(profile, speed, this.gear, powered);
     const pulse = clamp(vehicle.shiftPulse || 0, -1, 1);
-    const rev = profile.idle + profile.range * tach + Math.sin(now * 28) * (.58 + stage * 1.7);
+    const rev = profile.idle + profile.range * (tracked ? Math.max(tach,pivot*.32) : tach) + Math.sin(now * 28) * (.58 + stage * 1.7);
     const pitch = heli ? 12 + rotor * 20 + lift * rotor * 2.5 : cart ? 60 + speed * 16 + powered * 5 : rev;
     const motorLevel = heli ? rotor * (0.065 + lift * 0.032)
       : cart ? Math.min(0.055, speed * 0.005 + powered * 0.006)
@@ -134,8 +138,10 @@ export class VehicleAudio {
     const cutoff = heli ? 230 + rotor * 210 : cart ? 400 + speed * 31
       : 465 + profile.brightness + load * 720 + 3 * pitch + (vehicle.engineTune ? 85 : 0);
     this.pulse.frequency.setTargetAtTime(pitch, now, Math.abs(pulse) > .14 ? .028 : .065);
-    this.body.frequency.setTargetAtTime(pitch * (heli ? 2 : 0.51), now, 0.085);
-    this.bodyAmount.setTargetAtTime(heli ? 0.44 : cart ? 0.12 : profile.body * (interior ? 1.12 : 1), now, 0.10);
+    // Reuse the low-frequency oscillator for repeated block impacts.
+    const contactRate = beltSpeed / .169;
+    this.body.frequency.setTargetAtTime(tracked ? Math.max(18,contactRate) : pitch * (heli ? 2 : 0.51), now, 0.085);
+    this.bodyAmount.setTargetAtTime(tracked ? .17+.53*clamp(beltSpeed/3,0,1) : heli ? 0.44 : cart ? 0.12 : profile.body * (interior ? 1.12 : 1), now, 0.10);
     this.engine.filter.frequency.setTargetAtTime(cutoff * (interior ? 0.80 : 1), now, 0.105);
     this.engine.level.gain.setTargetAtTime(motorLevel, now, Math.abs(pulse) > .14 ? .022 : .07);
 
@@ -144,13 +150,13 @@ export class VehicleAudio {
     const drift = clamp((slip - 0.7) / 4.2, 0, 1);
     const brakeScrub = braking ? 0.32 * clamp((speed - 3.5) / 9, 0, 1) : 0;
     const launchScrub = .47 * magnitude(vehicle.launchPull, 1) * clamp(speed * 1.6, 0, 1);
-    const skid = heli ? 0 : ground.scrub * Math.max(launchScrub,
+    const skid = heli || tracked ? 0 : ground.scrub * Math.max(launchScrub,
       Math.max(drift, brakeScrub) * clamp((speed - 1.2) / 4.5, 0, 1));
     // Moving tires lift a film of water off pavement, adding high-frequency noise to the rolling sound.
     const spray = !heli && ground.spray && Number.isFinite(wetness)
       ? ground.spray * clamp(wetness, 0, 1) * clamp((speed - 2) / 20, 0, 1) : 0;
-    const roll = heli ? 0 : Math.min(0.104, ground.level * (Math.max(0, speed - 0.25) + 1.7 * drift) + 0.027 * spray);
-    const tireCenter = ground.center + ground.rate * speed + spray * (480 + 9 * speed);
+    const roll = tracked ? Math.min(.105,.006*beltSpeed + .014*pivot + .024*spray) : heli ? 0 : Math.min(0.104, ground.level * (Math.max(0, speed - 0.25) + 1.7 * drift) + 0.027 * spray);
+    const tireCenter = tracked ? 218 + contactRate*2.47 + spray*270 : ground.center + ground.rate * speed + spray * (480 + 9 * speed);
     const rush = (speed / 42) ** 1.55 * (open ? 0.068 : 0.033);
     this.tire.filter.frequency.setTargetAtTime(tireCenter * (interior ? 0.77 : 1), now, 0.12);
     this.tire.level.gain.setTargetAtTime(roll * (interior ? 0.81 : 1), now, 0.095);

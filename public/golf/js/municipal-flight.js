@@ -1,8 +1,6 @@
-// A fictional visiting widebody. The airfield itself is east of the playable
-// atlas. The ramp is an isolated exhibit, with the same jet overhead in town.
 import * as THREE from 'three';
 import { M, Mesher } from './vehicles-view.js';
-import { renderModel } from './garage-renderer.js';
+
 
 const pearl = [.83,.856,.878], navy = [.016,.055,.117], teal = [.028,.392,.454];
 const metal = [.398,.453,.49], rubber = [.018,.023,.027], glass = [.022,.066,.092];
@@ -148,7 +146,7 @@ export function buildFlyover(detailed = false) {
 }
 
 // A portable passenger stair, service tractor and a short baggage train.
-function rampService(m) {
+export function rampService(m) {
   const safety = [.945,.408,.043], wood = [.384,.162,.067];
   const wheel = (x,z) => {
     m.beam([x-.12,.34,z],[x+.12,.34,z],.34,.34,rubber,12);
@@ -192,52 +190,4 @@ function rampService(m) {
     m.beam([x,.092,-32.8],[x,.96,-32.8],.28,.046,safety,9);
     m.beam([x,.494,-32.8],[x,.682,-32.8],.177,.125,pearl,9);
   }
-}
-
-export function airportPreview(canvas, index) {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xb1d3e3);
-  scene.fog = new THREE.FogExp2(0xc7dae0,.0026);
-  const pad = new Mesher();
-  pad.box(1800,.4,1800,0,-.3,0,[.153,.264,.122]);
-  pad.box(181,.077,240,0,-.04,0,[.366,.377,.375]);
-  for (let i=-9;i<=9;i++) {
-    pad.box(.037,.012,240,i*9,.001,0,[.171,.189,.203]);
-    pad.box(180,.012,.037,0,.001,i*9,[.171,.189,.203]);
-  }
-  pad.box(.33,.01,86,0,.01,-25,[.87,.51,.027]);
-  for (const side of [-1,1]) {
-    pad.box(.298,.01,183,side*37,.01,0,pearl);
-    for (let i=-5;i<=5;i++) {
-      pad.box(11,.012,.26,side*6,.01,i*12,[.863,.569,.093]);
-    }
-  }
-  for (const z of [-81,-32,17,66]) {
-    pad.box(24,11,44,78,5.5,z,[.444,.529,.564]);
-    pad.box(25,.7,45,78,11,z,metal);
-    pad.box(.275,8.8,39,65.941,4.4,z,pearl);
-    for (let i=-8;i<=8;i++) pad.box(.081,8.8,.117,65.769,4.4,z+i*2.19,metal);
-    pad.box(.074,1.1,39,65.707,6,z,navy);
-  }
-  const model = new Mesher();
-  rampService(model);
-  model.geometry(airlinerGeometry(true),null);
-  const jet = new THREE.Mesh(model.build(),new THREE.MeshPhongMaterial({ vertexColors:true, shininess:30 }));
-  // Project the batched jet and ground crew onto the level apron along the light ray.
-  const shadow = new THREE.Mesh(jet.geometry,new THREE.MeshBasicMaterial({color:0x666e73,side:THREE.DoubleSide}));
-  shadow.matrixAutoUpdate = false;
-  shadow.matrix.set(1,.6,0,0, 0,0,0,.023, 0,.8,1,0, 0,0,0,1);
-  scene.add(jet,shadow,new THREE.Mesh(pad.build(),new THREE.MeshLambertMaterial({ vertexColors:true })),
-    new THREE.HemisphereLight(0xdfeffc,0xdcc7ab,1.8));
-  const sun = new THREE.DirectionalLight(0xfff3de,2.43);
-  sun.position.set(-3,5,-4);
-  scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(21,canvas.width/canvas.height,2,1400);
-  camera.position.set(...[[-57,15,-82],[-102,18,0],[-60,96,96]][index]);
-  camera.lookAt(0,7,0);
-  const cancel = renderModel(canvas,scene,camera);
-  return () => {
-    cancel();
-    scene.traverse(o=>{ if (o!==shadow) o.geometry?.dispose(); o.material?.dispose(); });
-  };
 }

@@ -145,6 +145,21 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
   p.torsoRy -= glance * 0.16;
   const greet = clamp(s.greeting || 0, 0, 1);
   p.headRx -= greet * 0.085;
+  // Each speaker has a different reach and emphasis. Listeners shift
+  // their gaze between the other person's face and their hand gestures.
+  if (anim === 'chat') {
+    const speaking = Math.max(0, Math.sin(1.27*t));
+    const weight = .54 + .46*lean;
+    const nod = Math.sin(t*4.72+phase);
+    p.headRoll += .067*(1-speaking)*sway;
+    p.headRx -= .064*(1-speaking)*(1+nod);
+    p.torsoRy += .105*speaking*nod;
+    p.armR[1] += (.21*lean-.19)*speaking;
+    p.armR[0] *= weight;
+    p.elbowR += .19*speaking*Math.sin(7*t+phase);
+    p.armL[1] -= .15*(1-speaking)*(1+nod);
+    p.elbowL += .29*weight*(1+nod);
+  }
   const threshold = 0.16 + ((seed >>> 8) % 54) * 0.01;
   let item = rain > threshold && (seed >>> 23) % 6 !== 1 ? 'umbrella' : null;
   if (!item && (anim === 'idle' || walking || anim === 'browse')) {
@@ -156,15 +171,20 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
     p.armR[1] = 0.035;
     p.elbowR = 1.79 + 0.12 * lean;
   } else if (item === 'coffee') {
-    p.armR[0] = 0.15 + 0.035 * sway;
-    p.armR[1] = 0.095;
-    p.elbowR = 1.38 + 0.11 * breathe;
+    const raise = Math.max(0, Math.sin(.74*t+phase)) ** 4;
+    p.armR[0] = .15+.035*sway+.32*raise;
+    p.armR[1] = .095-.21*raise;
+    p.elbowR = 1.38+.11*breathe+.47*raise;
+    p.headRx -= .081*raise;
   } else if (item === 'phone') {
-    p.armR[0] = 0.35;
-    p.armR[1] = -0.19;
-    p.elbowR = 1.87 + 0.08 * sway;
-    p.headRx -= 0.44 * (1 - Math.abs(glance));
-    p.headRy -= 0.21;
+    const check = Math.max(0, Math.cos(.87*t+phase))**3;
+    const read = 1 - Math.max(Math.abs(glance),check);
+    p.armR[0] = .18+.17*read;
+    p.armR[1] = -.11-.08*read;
+    p.elbowR = 1.19+.68*read+.08*sway;
+    p.headRx -= (.47+.03*breathe)*read;
+    p.headRy -= .21*read;
+    p.headRoll += .065*sway*read;
   } else if (greet) {
     waveHello(p, greet, t);
   }
@@ -199,7 +219,7 @@ export class StreetProps {
     const i = batch.count++;
     this.p.set(screen ? -0.034 : canopy ? -0.018 : -0.046, -0.293, screen ? -0.039 : -0.02).applyMatrix4(arm);
     this.rotation.set(
-      canopy ? 0.255 : screen ? -0.56 : 0.03,
+      canopy ? 0.255 : screen ? -.56+.082*Math.sin(2*t) : 0.03,
       -heading + (screen ? -0.34 : 0),
       canopy ? 0.15 + 0.018 * Math.sin(t * 1.9) : 0.01,
       'YXZ',

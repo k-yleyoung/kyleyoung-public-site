@@ -13,6 +13,7 @@ const cloth = new Set([
   'torso',
   'upperArm',
   'bag',
+  'cap',
   'thigh',
   'shin',
 ]);

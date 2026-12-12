@@ -41,7 +41,10 @@ export class TownWorkshop {
       const outside = t.r.vehicles.has(t.privateId(slot));
       content.push(h('h2', { text: carName(car) }));
       if (outside) content.push(h('p', { text: 'Check this car back in at Prenger’s to fit parts.' }));
-      for (const [id, part] of Object.entries(PERFORMANCE_PARTS)) {
+      for (const [id, stockPart] of Object.entries(PERFORMANCE_PARTS)) {
+        const part = id === 'tires' && vehicleTrim(car.kind,car.id)?.handling.tracked
+          ? { ...stockPart, name: 'Road pads', detail: '24% more cornering grip on roads and paved paths.' }
+          : stockPart;
         const install = async () => {
           const result = await t.update(
             { type: id, slot, id: car.id },

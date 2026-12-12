@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { markFinishes, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHICLE_ROOF } from './vehicle-paint.js';
 import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE } from './fleet-detail.js';
 import { vehicleTrim } from './vehicle.js';
+import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 
 // ---------- geometry builder ----------
@@ -161,6 +162,7 @@ export class Mesher {
 
 /** Fallback sizes (metres) for kinds the caller's table does not give. */
 export const DEFAULT_DIMS = {
+  crawler: { length: 4.9, width: 1.95, height: 1.825 },
   roadster: { length: 4.02, width: 1.76, height: 1.30 },
   vesper: { length: 4.48, width: 1.88, height: 1.26 },
   coupe: { length: 4.48, width: 1.88, height: 1.26 },
@@ -928,6 +930,12 @@ function vesperBody(m) {
 }
 
 const DESIGNS = {
+  crawler: {
+    ref: [4.9,1.95,1.825], hood: [-.16,1.28,-1.53], headlamp: [.62,.824,-2.44],
+    build: (m,close) => buildPioneer(m,close,{paint:PAINT,glass:GLASS,head:HEAD_LENS,tail:TAIL_LENS,reverse:REVERSE_LENS,stop:STOP_LENS}),
+    wheels: [], glows: [], smoke: [0,1.08,-1.78],
+    seats: [[-.42,.78,-.05],[.42,.78,-.05],[-.42,.8,.95],[.42,.8,.95],[0,.8,.95]],
+  },
   vesper: {
     ref: [4.48,1.88,1.26], build: vesperBody, hood: [-.15,1.01,-1.27],
     headlamp: [.49,.511,-2.238], glows: [],
@@ -1247,7 +1255,7 @@ export function vehicleGeometry(kind, dims = DEFAULT_DIMS, close = false) {
     }
     if (kind === 'suv') recoveryBoards(m);
   } else {
-    des.build(m);
+    des.build(m, close);
     if (kind === 'truck' && close) {
       addTruckDetail(m);
       smoothPaint(m);
@@ -1576,6 +1584,7 @@ export class VehicleViews {
     this.eye = eye;
     for (const mesh of this.chassisBatches) mesh.count = 0;
     for (const wheel of this.detailWheels.values()) wheel.count = 0;
+    this.tracks?.begin();
     this.nWheels = 0;
     this.nGlow = 0;
     this.nRotors = 0;
@@ -1636,7 +1645,14 @@ export class VehicleViews {
       spin.close = close;
       spin.closeRim = closeRim;
     }
-    const mesh = close && closeBodies.has(K.kind)
+    const tracked = K.kind === 'crawler';
+    if (tracked && close && !this.tracks) {
+      this.tracks = new CrawlerTracks(Mesher,this.alloy,Math.min(K.cap, 8));
+      this.group.add(...this.tracks.meshes);
+      this.extras.push(...this.tracks.meshes);
+    }
+    const drawTracks = tracked && close && this.tracks.canAdd();
+    const mesh = drawTracks || (close && closeBodies.has(K.kind))
       ? (K.close ??= this.#chassis(K.kind, K.cap, K.mesh.material, true)) : K.mesh;
     const i = mesh.count++;
     mesh.setMatrixAt(i, root);
@@ -1648,7 +1664,7 @@ export class VehicleViews {
     if (v.wrecked) c.lerp(SOOT, 0.85);
     mesh.setColorAt(i, c);
 
-    if (spin && K.wheels.length) {
+    if (spin && (tracked || K.wheels.length)) {
       const elapsed = this.time - spin.lastSample;
       if (elapsed > 0 && elapsed <= 0.25 && spin.lastSpeed - Math.abs(speed) > 2.6 * elapsed) spin.brakeUntil = this.time + 0.22;
       spin.lastSpeed = Math.abs(speed);
@@ -1684,11 +1700,12 @@ export class VehicleViews {
     let axles = root;
     const grade = Number.isFinite(v.wheelPitch) ? v.wheelPitch : pitch;
     const bank = Number.isFinite(v.wheelRoll) ? v.wheelRoll : roll;
-    if (K.wheels.length && (grade !== pitch || bank !== roll)) {
+    if ((drawTracks || K.wheels.length) && (grade !== pitch || bank !== roll)) {
       this._e.set(grade, -heading, -bank, 'YXZ');
       this._q.setFromEuler(this._e);
       axles = this._wheelRoot.compose(this._p.set(x, y + lift, z), this._q, this._one);
     }
+    if (drawTracks) this.tracks.add(axles,spin ?? {},v);
     for (const w of K.wheels) {
       if (!detailed && this.nWheels >= this.wheels.instanceMatrix.count) break;
       const j = detailed ? nearby.count++ : this.nWheels++;
@@ -1833,7 +1850,7 @@ export class VehicleViews {
     this.rotors.count = this.nRotors;
     for (const mesh of this.extras) {
       uploadInstances(mesh.instanceMatrix, mesh.count);
-      uploadInstances(mesh.instanceColor, mesh.count);
+      if (mesh.instanceColor) uploadInstances(mesh.instanceColor, mesh.count);
     }
     // Forget spin state of vehicles not drawn for a while.
     if (this.frame % 300 === 0) for (const [id, s] of this.spins) if (this.frame - s.seen > 300) this.spins.delete(id);

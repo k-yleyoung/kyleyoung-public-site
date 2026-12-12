@@ -10,6 +10,7 @@ import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
+import { pawnFront } from './pawn-front.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCherryExchange } from './cherry-exchange.js';
 import { buildSchoolExterior } from './high-school-campus.js';
@@ -4410,8 +4411,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   if (b.workshop && detail) workshopCourt(W, b, ground, MAT);
   if (yardWorld && detail && residential && !fit) finishYard(buf, yardWorld, fr, b, S, doorSpots[0], yardGarage, MAT);
   const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o) : 0;
-  return result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach), faces: describeFaces(),
+  const finished = result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach), faces: describeFaces(),
     eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
+  return detail && storefront?.kind === 'armory' ? pawnFront(buf,b,finished,MAT) : finished;
 }
 
 /** How far outside the footprint a building's parts may reach (metres): roof overhang, porches, yard items. */

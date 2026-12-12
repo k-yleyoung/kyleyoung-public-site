@@ -271,7 +271,7 @@ export class TouchControls {
   setMode(mode, prompt, vehicleKind = null, highBeams = null) {
     const show = (name, on) => this.showButton(name, on);
     const inVehicle = mode === 'vehicle';
-    const heli = vehicleKind === 'heli';
+    const heli = vehicleKind === 'heli', plane = vehicleKind === 'plane';
     const steerOnly = inVehicle && !heli;
     if (mode !== this.mode || vehicleKind !== this.vehicleKind) {
       this.release();
@@ -287,14 +287,17 @@ export class TouchControls {
     show('brake', inVehicle);
     show('handbrake', steerOnly);
     show('horn', steerOnly);
-    show('camera', steerOnly);
+    show('camera', steerOnly || mode === 'interior');
+    const cameraName = mode==='interior' ? 'Change indoor camera' : plane ? 'Change flight camera' : 'Change driving camera';
+    if (this.buttons.camera.getAttribute('aria-label') !== cameraName) this.buttons.camera.setAttribute('aria-label',cameraName);
+    setLabel(this.buttons.handbrake, plane ? 'Slow' : 'Handbrake');
     show('beams', steerOnly && highBeams !== null);
     const beamPosition = String(steerOnly && highBeams === true);
     if (this.buttons.beams.getAttribute('aria-pressed') !== beamPosition) this.buttons.beams.setAttribute('aria-pressed', beamPosition);
     show('interact', !!prompt);
     if (prompt) setLabel(this.buttons.interact, prompt);
-    setLabel(this.buttons.gas, heli ? 'Up' : 'Gas');
-    setLabel(this.buttons.brake, heli ? 'Down' : 'Brake / Reverse');
+    setLabel(this.buttons.gas, heli || plane ? 'Up' : 'Gas');
+    setLabel(this.buttons.brake, heli || plane ? 'Down' : 'Brake / Reverse');
     this.base.hidden = mode === 'down' || mode === 'golf';
   }
 

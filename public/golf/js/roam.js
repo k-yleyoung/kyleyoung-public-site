@@ -1,3 +1,4 @@
+import { Collection, edition } from './pawn-collection.js';
 import { supercenterLift } from './retail-frontage.js';
 import { cityLine } from './city-line.js';
 import { jetpack } from './skyline-view.js';
@@ -17,13 +18,14 @@ import { drivewayParking } from './driveway-parking.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
+import { DEMO_ID } from './town-progress.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR } from './avatar.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
-import { VEHICLES, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, doorPosition, isDeepVehicleWater } from './vehicle.js';
+import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, doorPosition, isDeepVehicleWater } from './vehicle.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
@@ -35,6 +37,7 @@ import * as cmb from './roam-combat.js';
 import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
 import { editAppearance } from './appearance-view.js';
 import { People } from './people.js';
+import { shopVisitors, SHOP_VISITORS } from './shop-visitors.js';
 import { NeighborGreeting } from './neighbor.js';
 import { GroundContacts } from './ground-contacts.js';
 import { TireTrails } from './tire-trails.js';
@@ -276,7 +279,7 @@ export class Roam {
     const sun = new THREE.DirectionalLight(0xffffff, 1.1);
     sun.position.set(4, 10, 6);
     this.interiorScene.add(sun);
-    this.interiorPeople = new People(4);
+    this.interiorPeople = new People(4 + SHOP_VISITORS);
     this.interiorScene.add(this.interiorPeople.group);
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
@@ -569,6 +572,18 @@ export class Roam {
 
   look(i, dt) {
     const c = this.cam;
+    if (this.player.mode === 'interior' && this.inside) {
+      if (i.camera) {
+        this.inside.eyeLevel = !this.inside.eyeLevel;
+        c.fresh = true;
+        this.hud.showNotice(this.inside.eyeLevel ? 'Eye level' : 'Overhead', 1.2);
+      }
+      if (this.inside.eyeLevel) {
+        c.yaw = wrap(c.yaw + (i.lookX || 0));
+        this.inside.eyePitch = core.clampPitch(this.inside.eyePitch + (i.lookY || 0), -.96, 1.18);
+        return;
+      }
+    }
     if ((c.hoodActive || c.cockpitActive) && this.player.mode === 'vehicle') {
       if (i.lookX || i.lookY) {
         const turn = c.cockpitActive ? 0.96 : 0.69;
@@ -1163,7 +1178,7 @@ export class Roam {
   /** Taking a car from traffic is always theft; a parked one only with someone watching. */
   reportTheft(e) {
     const id = String(e?.vehicleId ?? '');
-    if (!id || this.stolen.has(id)) return;
+    if (!id || this.stolen.has(id) || id === DEMO_ID || id === CRAWLER_DEMO_ID) return;
     if ((this.teeFavor?.active && id === this.teePlan.loanerId) || this.streetJobs?.canBorrow(id)) return;
     const traffic = id.startsWith('traffic:');
     const parked = id.startsWith('park:');
@@ -1296,7 +1311,7 @@ export class Roam {
   openEquipment() {
     if (this.player.mode !== 'foot' || this.paused || this.hud.overlayOpen || this.homeAccountOpen) return false;
     const loadout = this.loadout;
-    const slots = cmb.SLOTS.map(id => ({ id, owned: loadout.owned[id], label: id === 'fist' ? 'Fists' : WEAPONS[id].label }));
+    const slots = cmb.SLOTS.map(id => ({ id, owned: loadout.owned[id], label: id === 'fist' ? 'Fists' : this.collection.name(id,WEAPONS[id].label) }));
     if (!slots.some(slot => slot.id !== 'fist' && slot.owned)) return false;
     this.wantLock = false;
     this.input.keys.clear();
@@ -1451,6 +1466,15 @@ export class Roam {
 
   initEconomy() {
     this.wallet = new LocalWallet();
+    this.collection = new Collection();
+    this.hud.on('shop-finish', ({weapon,index}) => {
+      const checkout=this.inside?.checkout;
+      if (!this.hud.shopOpen || this.economyBusy || checkout?.kind!=='armory' || !this.atCheckout(checkout)) return;
+      if (this.collection.choose(weapon,index)) {
+        this.armoryNotice=this.loadout.owned[weapon]?'Finish equipped':'Finish selected';
+        this.showArmory();
+      }
+    });
     this.armoryGear = new ArmoryGear();
     this.armoryGear.restore(this.loadout);
     this.registerAction = null;
@@ -1544,7 +1568,7 @@ export class Roam {
   showArmory() {
     const checkout = this.inside?.checkout;
     if (checkout?.kind !== 'armory' || !this.atCheckout(checkout)) return;
-    const items = SHOP_ITEMS.map((item) => ({ ...item, owned: this.loadout.owned[item.weapon] }));
+    const items = SHOP_ITEMS.map((item) => ({ ...item, finish:this.collection.selected[item.weapon]??0, owned: this.loadout.owned[item.weapon] }));
     this.hud.showShop({ name: checkout.store.name, cash: this.wallet.cash, items, busy: this.economyBusy, notice: this.armoryNotice });
   }
 
@@ -1974,7 +1998,8 @@ export class Roam {
       const prop = layout.props.find((q) => q.kind === 'counter' && inRoom(q)) ?? layout.props.find((q) => q.kind === 'counter');
       counter = prop ? [prop.x, prop.z] : room ? [room.x, room.z] : null;
     }
-    this.inside = { b, layout, env, group, counter, exit };
+    const eyeLevel = b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
+    this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.venue==='supercenter' ? -.02 : .08 };
     this.interiorScene.add(group);
     const [ex, ez, eh] = layout.entry;
     this.avatar = newAvatar([ex, ez], eh, env);
@@ -1982,9 +2007,16 @@ export class Roam {
     [p.x, p.z] = exit;
     p.y = this.world.heightAt(p.x, p.z);
     this.syncFromAvatar();
-    Object.assign(this.cam, { yaw: eh, pitch: CAM.interior.pitch, fresh: true });
+    // Look down the checkout row from Grocery instead of into the blank side wall.
+    const rows = layout.props.find(q=>q.checkout===3);
+    const entryYaw = b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : eh;
+    Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
     this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
+    if (eyeLevel) {
+      const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
+      this.hud.showNotice(core.buildingLabel(b) + ' · ' + viewKey + ' for overhead view');
+    }
     return true;
   }
 
@@ -2320,6 +2352,16 @@ export class Roam {
       c.hoodActive = false;
       c.fresh = true;
     }
+    if (kind === 'interior' && this.inside.eyeLevel) {
+      const a=this.avatar;
+      c.hideAvatar=true;
+      c.fresh=true;
+      const step = !reduced && a.onGround && a.anim==='walk' ? .012*Math.sin(10*this.time) : 0;
+      this.camera.position.set(a.x, a.y+1.615+step, a.z);
+      this.camera.rotation.set(-this.inside.eyePitch, -c.yaw, 0, 'YXZ');
+      this.setRoamFov(this.camera.aspect < 1 ? 78 : 67);
+      return;
+    }
     const aligning = this.time < (c.alignUntil ?? 0) && c.idle > 0.35;
     if (aligning) c.pitch = lerp(c.pitch, spec.pitch, 1 - Math.exp(-9 * dt));
     let focus, road;
@@ -2554,6 +2596,11 @@ export class Roam {
       this.playFootfall(stride, live, true);
       const contact = this.town?.tapeView.contact(inside);
       if (contact) ip.add(contact);
+      if (inside.visitorLayout !== inside.layout) {
+        inside.visitors = shopVisitors(inside);
+        inside.visitorLayout = inside.layout;
+      }
+      inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       ip.end();
       this.lighting?.hide();
       this.renderer.render(this.interiorScene, this.camera);
@@ -2582,7 +2629,7 @@ export class Roam {
         anim: p.mode === 'down' ? (this.busted ? 'idle' : 'down') : steppingOut ? 'walk' : a.anim,
         floorAt: (p.mode === 'foot' || p.mode === 'down') && !steppingOut ? this.env.floorAt : null,
         vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches,
-        t: this.time, look, weapon: drawn, reloadProgress, pitch: this.aiming ? -this.cam.pitch : 0 });
+        t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, pitch: this.aiming ? -this.cam.pitch : 0 });
       if (!steppingOut && p.mode === 'foot') this.playFootfall(stride, live);
     } else if (v && !this.cam.cockpitActive && motion?.vehicle === v.id) {
       const [ax, ay, az] = motion.at;

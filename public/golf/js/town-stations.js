@@ -6,6 +6,7 @@ import { GAME_NAMES } from './town-games.js';
 import { CABINET_GAMES, INTERIOR } from './interiors.js';
 import { serviceVenue } from './service-venues.js';
 import { SERVICE_COUNTER } from './service-venue-layout.js';
+import { arcadeTenant } from './retail.js';
 
 const counters = {
   dealer: ['showroom', 'sales-desk'],
@@ -37,7 +38,8 @@ export function floorBays(room, count) {
 // All hotspots use standing positions on the public side of the fixture, in the same room.
 export function townStations(building, layout, env) {
   const key = venueKey(building);
-  if (!key) return [];
+  const tenant = arcadeTenant(building);
+  if (!key && !tenant) return [];
   const points = [];
   function add(room, prop, id, label, index = 0) {
     if (!room) return;
@@ -60,7 +62,18 @@ export function townStations(building, layout, env) {
         best = p;
         distance = d;
       }
-    if (best) points.push({ ...best, id, label, index, room: room.name, kind: 'activity', reach: 1.48 });
+    if (best) {
+      if (tenant || key === 'shops') best.fixture = prop;
+      points.push({ ...best, id, label, index, room: room.name, kind: 'activity', reach: 1.48 });
+    }
+  }
+  if (tenant) {
+    const room = layout.rooms.find(r => r.name === 'shop floor');
+    const find = kind => room && layout.props.find(p => p.kind === kind && inside(p, room));
+    const counter = find('counter'), rack = find('rack');
+    if (counter) add(room, counter, 'retail-arcade', 'Store robbery · ' + tenant.game);
+    if (rack) add(room, rack, 'retail-fitting', 'Try on outfits · ' + tenant.name);
+    return points;
   }
   for (const [roomName, fixture, id, label] of TAPE_STATIONS[key] ?? []) {
     const room = layout.rooms.find(r => r.name === roomName);

@@ -1,4 +1,4 @@
-// Furnishings and signs for CTA's fictional Ridge & Rail shop.
+// Furnishings and signs for CTA's imagined pawn shop.
 import * as THREE from 'three';
 import { armoryModel, ARMORY_STYLES } from './armory-models.js';
 import { M, Mesher } from './vehicles-view.js';
@@ -166,16 +166,59 @@ function stock(m, L, D, H, theme) {
       const h = 0.128 + (theme + row + col * 3) % 5 * 0.028;
       const w = (L - 0.22) / 4, depth = D - 0.088, z = 0.006;
       m.box(w, h, depth, x, y + 0.023 + h / 2, z, PACKS[(theme + col + row * 2) % PACKS.length]);
-      m.box(w * 0.66, 0.025, 0.008, x, y + 0.05 + h * 0.55, z - depth / 2, LINEN);
-      m.box(w * 0.33, 0.004, 0.011, x, y + 0.05 + h * 0.55, z - depth / 2, IRON);
+      // Labels sit flush on the package, only the front face is visible.
+      const l=x-w*.33,r=x+w*.33,b=y+.05+h*.55,f=z-depth/2-.007;
+      m.quad([l,b,f],[r,b,f],[r,b+.025,f],[l,b+.025,f],LINEN,[0,0,-1]);
+      m.quad([l+.02,b+.009,f-.002],[x,b+.009,f-.002],[x,b+.014,f-.002],[l+.02,b+.014,f-.002],IRON,[0,0,-1]);
       m.box(w, 0.017, depth + 0.006, x, y + 0.021 + h, z, FELT_EDGE);
     }
+  }
+}
+
+function pawnDisplay(m,kind,L,D,H) {
+  const face=[0,0,-1];
+  const covers=[0xd77e43,0xbf4949,0x639892,0x475671,0x8a5e7b,0xedd09b].map(hex);
+  if(kind==='pawn-records'){
+    m.box(L,H-.21,D,0,(H-.21)*.5,0,OAK_END);
+    m.box(L+.038,.062,D+.028,0,H-.222,0,BRASS);
+    for(let i=0;i<6;i++){
+      const x=L*((i+.5)/6-.5);
+      m.box(.355,.282,D-.057,x,H-.058,.006,INK);
+      for(let j=0;j<9;j++){
+        const z=.359-j*.089,front=j===8;
+        const y=H+.122-.006*j;
+        m.quad([x-.16,y,z],[x+.16,y,z],[x+.16,y,z-.077],[x-.16,y,z-.077],covers[(i+j)%6],[0,1,0]);
+        if(front){
+          m.quad([x-.16,y,z-.077],[x+.16,y,z-.077],[x+.16,y-.285,z-.095],[x-.16,y-.285,z-.095],covers[i],face);
+          m.quad([x-.113,y-.193,z-.105],[x+.024,y-.076,z-.105],[x+.13,y-.181,z-.105],[x+.01,y-.25,z-.105],LINEN,face);
+        }
+      }
+      m.box(.367,.053,.046,x,H+.094,.36,OAK_EDGE);
+    }
+    return;
+  }
+  m.box(L,H,.12,0,H/2,D*.5-.061,INK);
+  m.box(L,.3,D,0,.15,0,OAK);
+  m.box(L,.05,D,0,H-.027,0,BRASS);
+  for(let i=0;i<4;i++){
+    const x=(i-1.5)*.568;
+    m.box(.068,.856,.078,x,1.256,-.098,OAK_EDGE);
+    m.box(.106,.194,.082,x,1.725,-.098,covers[i]);
+    const points=[[0,.362],[.168,.41],[.215,.513],[.169,.644],[.101,.722],[.135,.841],[.043,.942],[-.043,.942],[-.135,.841],[-.101,.722],[-.169,.644],[-.215,.513],[-.168,.41]];
+    for(const [j,[u,v]] of points.entries()){
+      const [q,r]=points[(j+1)%points.length];
+      m.tri([x,.618,-.213],[x+u,v,-.213],[x+q,r,-.213],covers[i],face);
+      m.quad([x+u,v,-.213],[x+q,r,-.213],[x+q,r,-.053],[x+u,v,-.053],OAK_END,[u,v-.632,0]);
+    }
+    m.beam([x,.633,-.21],[x,.633,-.219],.068,.068,INK,8);
+    m.box(.149,.03,.018,x,.499,-.217,BRASS);
   }
 }
 
 export function armoryProp(m, panes, glow, p, L, D, H, index, transform) {
   const glass = new Mesher(), light = new Mesher();
   switch (p.kind) {
+    case 'pawn-guitars': case 'pawn-records': pawnDisplay(m,p.kind,L,D,H); break;
     case 'counter': cabinetBase(m, L, D, H); break;
     case 'armory-showcase': showcase(m, glass, light, L, D, H, index); break;
     case 'armory-wall-display': wallDisplay(m, glass, light, L, D, H, index); break;
@@ -255,10 +298,10 @@ export function armorySign(group, layout) {
   ink.stroke();
   ink.fillStyle = '#fff2d5';
   ink.font = '700 87px system-ui, sans-serif';
-  ink.fillText('RIDGE & RAIL', 252, 110, 695);
+  ink.fillText('ROGERS', 252, 110, 695);
   ink.fillStyle = '#dcba82';
-  ink.font = '600 37px system-ui, sans-serif';
-  ink.fillText('ARMORY', 258, 169);
+  ink.font = '600 32px system-ui, sans-serif';
+  ink.fillText('PAWN & GUN     •     TRADE DESK', 258, 169);
   const labelRects = {};
   for (const [index, id] of EQUIPMENT.entries()) {
     const x = 17 + index * 336, y = 240;

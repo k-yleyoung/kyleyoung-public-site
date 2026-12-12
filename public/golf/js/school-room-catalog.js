@@ -22,6 +22,7 @@ export const schoolRooms = [
       { name: 'From the bleachers', eye: [7.15, 4.3, 12.32], target: [-3.1, 3.4, -5.3], fov: 69 },
       { name: 'Center court', eye: [2.65, 1.64, 3.2], target: [-10.4, 4.03, -3.58], fov: 72 },
       { name: 'Scorer’s table', eye: [-0.3, 1.84, 7.38], target: [0.8, 3.53, -8.8], fov: 74 },
+      { name: 'Dribbling drill', eye: [-5.07, 1.31, 3.3], target: [-3.15, 0.98, 0.2], fov: 54 },
     ],
   },
   {
@@ -45,6 +46,7 @@ export const schoolRooms = [
       { name: 'Center audience', eye: [1.2, 2.68, 7.35], target: [-0.35, 2.95, -7.25], fov: 53 },
       { name: 'Stage right', eye: [-7.15, 1.96, -3.86], target: [0.25, 2.46, -9.38], fov: 63 },
       { name: 'Across the seats', eye: [-5.48, 1.52, -4.1], target: [2.73, 1.95, 7.65], fov: 59 },
+      { name: 'Choir rehearsal', eye: [-3.91, 2.42, -6.86], target: [0.72, 1.92, -9.18], fov: 57 },
     ],
   },
   {
@@ -65,6 +67,7 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'From the worktables', eye: [-4.35, 1.68, 5.381], target: [0.59, 1.64, -4.11], fov: 64 },
       { name: 'Cooking islands', eye: [-2.91, 1.55, 1.47], target: [1.9, 1.18, -2.87], fov: 63 },
+      { name: 'Mixing bowl', eye: [1.19, 1.67, -0.41], target: [0.29, 1.32, -2.41], fov: 53 },
     ],
   },
   {
@@ -96,6 +99,7 @@ export const schoolRooms = [
       { name: 'Reading area', eye: [2.85, 1.63, 4.85], target: [-2.1, 1.38, -2.45], fov: 66 },
       { name: 'Library shelves', eye: [-3.12, 1.37, 2.06], target: [-5.25, 1.1, -2.65], fov: 64 },
       { name: 'Circulation desk', eye: [3.44, 1.58, 1.73], target: [4.24, 1.51, -1.46], fov: 67 },
+      { name: 'Story time', eye: [0.61, 1.12, 3.04], target: [-1.35, 1.22, 1.21], fov: 59 },
     ],
   },
   {
@@ -127,6 +131,7 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'Sideline', eye: [7.36, 1.68, 6.8], target: [-2.06, 3.15, -6.03], fov: 67 },
       { name: 'Under the basket', eye: [-1.58, 1.64, -8.82], target: [0.46, 3.12, 6.66], fov: 69 },
+      { name: 'Practice line', eye: [-1.89, 1.36, 3.54], target: [0.15, 0.93, -0.37], fov: 61 },
     ],
   },
   {
@@ -147,6 +152,7 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'Lab benches', eye: [-4.68, 1.67, 3.95], target: [0.68, 1.48, -3.28], fov: 67 },
       { name: 'Lab counter', eye: [3.14, 1.61, -1.82], target: [0.78, 1.57, -4.13], fov: 62 },
+      { name: 'Solar system', eye: [-0.34, 1.58, 1.63], target: [-0.75, 2.21, -2.23], fov: 57 },
     ],
   },
   {
@@ -157,6 +163,7 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'Worktables', eye: [-3.2, 1.67, 4.22], target: [1.12, 1.57, -3.39], fov: 64 },
       { name: 'Colored windows', eye: [0.14, 1.59, 0.9], target: [5.44, 1.79, 0.05], fov: 68 },
+      { name: 'Watercolors', eye: [-0.79, 1.63, -0.29], target: [-2.29, 0.967, 0.23], fov: 53 },
     ],
   },
   {
@@ -177,6 +184,7 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'Vehicle bay', eye: [5.88, 1.77, 5.52], target: [-0.41, 1.98, -1.52], fov: 64 },
       { name: 'Alignment station', eye: [3.93, 1.62, 2.95], target: [1.25, 1.42, 0.61], fov: 63 },
+      { name: 'Shop demonstration', eye: [5.25, 1.8, 2.52], target: [2.74, 1.36, 0.96], fov: 60 },
     ],
   },
   {
@@ -187,6 +195,7 @@ export const schoolRooms = [
     viewpoints: [
       { name: 'Work booths', eye: [5.72, 1.72, 5.57], target: [1.32, 2.23, -3.46], fov: 66 },
       { name: 'Lockers and curtains', eye: [-4.69, 1.63, -1.93], target: [-1.85, 1.72, -6.41], fov: 65 },
+      { name: 'Project review', eye: [3.49, 1.7, 3.48], target: [3.02, 1.19, 0.37], fov: 53 },
     ],
   },
 ];

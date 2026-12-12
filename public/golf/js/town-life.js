@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { VehicleViews } from './vehicles-view.js';
 import { h } from './hud-roam.js';
 import { padMenuButtons } from './input.js';
-import { VEHICLES, newVehicle, vehicleStep, doorPosition } from './vehicle.js';
+import { VEHICLES, CRAWLER_DEMO_ID, PIONEER, vehicleTrim, newVehicle, vehicleStep, doorPosition } from './vehicle.js';
 import { GAME_NAMES } from './town-games.js';
 import { TownGameView } from './town-game-view.js';
 import { CarRadio } from './town-radio.js';
@@ -16,7 +16,8 @@ import { distanceText, drivingInstruction } from './city-navigation.js';
 import { ParkPassport } from './park-passport.js';
 import { TownWorkshop, carName } from './town-workshop.js';
 import { wildlifeJournal } from './wildlife-journal.js';
-import { airportPreview } from './municipal-flight.js';
+import { FLEET } from './airshow-fleet.js';
+import { previewAircraft } from './municipal-ramp.js';
 import { previewCar } from './garage-model.js';
 import { RealtyDesk } from './town-realty.js';
 import { PARK_SHOPS, SWATCHES, cardSwatch } from './park-center.js';
@@ -36,6 +37,9 @@ import {
 import { floorBays, stationRoom, townStations, venueKey } from './town-stations.js';
 import { pickupOrder } from './town-supercenter.js';
 import { openServiceCounter } from './service-venue-menu.js';
+import { arcadeTenant } from './retail.js';
+import { attachRetailDisplays } from './retail-displays.js';
+import { retailCounter, shopDirectory } from './retail-view.js';
 
 const btn = (text, onclick, disabled = false, primary = false) =>
   h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), text, disabled, onclick });
@@ -75,6 +79,7 @@ export class TownLife {
     this.workshop = new TownWorkshop(this);
     this.realty = new RealtyDesk(this);
     this.prepareDemonstrator();
+    this.prepareDemonstrator(null, CRAWLER_DEMO_ID);
     this.hud.on('town-guide', () => this.guide());
     this.hud.on('car-radio', () => this.tapeView.radioMenu());
     roam.on('enter', (e) => {
@@ -201,6 +206,9 @@ export class TownLife {
       rings.setMatrixAt(i, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(p.x, 0.035, p.z))
     );
     inside.group.add(rings);
+    attachRetailDisplays(inside);
+    const tenant = arcadeTenant(b);
+    if (tenant) this.hud.showNotice(tenant.name + ' · Try on outfits at the rack or play ' + tenant.game + ' at the counter', 6);
     if (keyIsGarage(b)) this.vehicleFloor(inside);
     if (b.venue === 'showroom') this.vehicleFloor(inside, Object.values(DEALER_STOCK));
     if (b.venue === 'auto parts showroom') this.vehicleFloor(inside, [
@@ -329,6 +337,7 @@ export class TownLife {
   }
   use(target) {
     const key = target.id;
+    if (retailCounter(this, key)) return;
     if (key === 'service-counter') {
       openServiceCounter(this, target);
       return;
@@ -497,7 +506,7 @@ export class TownLife {
     const v = r.myVehicle(),
       door = this.doors[task[0]];
     if (!door || !v || !ROAD_CARS.includes(v.kind) || v.wrecked || Math.abs(v.speed) > 1.3) return;
-    if (task[1] === 'demo' && !Object.hasOwn(DEALER_STOCK, v.kind)) return;
+    if (task[1] === 'demo' && !Object.hasOwn(DEALER_STOCK, v.kind) && vehicleTrim(v.kind,v.trimId ?? v.id) !== PIONEER) return;
     const [x, z] = this.arrival(door);
     if (Math.hypot(v.x - x, v.z - z) < 14) void this.advance();
   }
@@ -574,7 +583,7 @@ export class TownLife {
     this.game?.dispose();
     this.game = null;
     this.wallet.refresh();
-    const tabs = ['places','jobs','garage','airport'];
+    const tabs = ['places','jobs','garage','shops','airport'];
     if (this.r.boat?.available) tabs.push('boating');
     if (this.r.world.course.outerEastAtlas) tabs.push('wildlife');
     if (this.tapeView.available) tabs.push('story');
@@ -583,18 +592,27 @@ export class TownLife {
       this.guide();
     }, false, this.guidePage === id)), btn('Close', () => this.close()))];
     for (const tab of content[0].children) tab.style.paddingInline = '10px';
+    if (this.guidePage === 'shops') return shopDirectory(this, content);
     if (this.guidePage === 'boating' && this.r.boat?.available) return this.r.boat.guide(this, content);
     if (this.guidePage === 'wildlife') return wildlifeJournal(this,content);
     if (this.guidePage === 'airport') {
-      content.push(
-        h('h2', { text: 'Grand River Air · Visitor day' }),
-        h('p', { text: 'Join a jumbo over the East Side. The captain follows the circuit. Steer with A / D, climb or descend with W / S, drag to look around and press V for the wing view.' }),
-        row(btn('Fly over Chillicothe', () => this.r.flight.start(), !this.r.flight?.available(), true)),
-        h('p', {class:'town-hint',text:this.r.flight?.available()?'Solo tour · Press E to return.':'Finish your activity and return on foot to board.'}),
-        h('p', { class: 'town-hint', text: 'This model shows a fictional visit to Chillicothe Municipal Airport, east of the playable map.' })
-      );
-      return this.showModel('Town guide & jobs', content, 'Municipal airport', 'Grand River Air', 2,
-        ['Ramp', 'Side', 'Overhead'], airportPreview);
+      const spec = this.aircraft ?? FLEET[0];
+      const ready = this.r.flight?.available();
+      const fleet = row(...FLEET.map(model => {
+        const choose = btn(model.name, () => { this.aircraft = model; this.guide(); }, false, spec === model);
+        choose.setAttribute('aria-pressed', String(spec === model));
+        return choose;
+      }));
+      fleet.classList.add('air-fleet');
+      content.push(fleet,
+        h('h2', { text: spec.name + ' · ' + spec.type }),
+        h('p', { class:'town-hint', text:spec.note }),
+        row(btn('Take off', () => this.r.flight.start(spec,true), !ready, true),
+          btn('Fly over Chillicothe', () => this.r.flight.start(spec), !ready)),
+        h('p', {text:ready ? 'Take off for free flight or join the guided circuit over town. Bank with A / D and climb or descend with W / S. Drag to orbit. V changes view, L starts landing and E returns to town.' : 'Finish your activity and return on foot to board.'}),
+        h('p', {class:'town-hint',text:'Solo flight · Fictional visitor day at Chillicothe Municipal Airport. All aircraft fly unarmed.'}));
+      return this.showModel('Town guide & jobs', content, 'Municipal airport', spec.name, 3,
+        spec.id==='sky'?['Ramp','Side','Overhead','Tail','Hangar']:['Ramp','Side','Overhead','Tail'], (canvas,angle) => previewAircraft(canvas,angle,spec));
     }
     if (this.guidePage === 'garage') return this.collection(content);
     if (this.guidePage === 'story' && this.tapeView.available) {
@@ -1016,39 +1034,42 @@ export class TownLife {
   atDealer() {
     return this.r.player.mode === 'interior' && venueKey(this.r.inside?.b) === 'dealer';
   }
-  prepareDemonstrator(replace = null) {
+  prepareDemonstrator(replace = null, id = DEMO_ID) {
     const r = this.r,
       door = this.doors.dealer;
-    if (!door || (r.vehicles.has(DEMO_ID) && r.vehicles.get(DEMO_ID) !== replace)) return;
+    if (!door || (r.vehicles.has(id) && r.vehicles.get(id) !== replace)) return;
     if (replace && (r.net?.session || replace.driver)) return;
-    const spot = this.parkingSpot(door, 'roadster', replace, !!replace);
+    const tracked = id === CRAWLER_DEMO_ID;
+    const { kind, colour } = tracked ? PIONEER : DEALER_STOCK.roadster;
+    const spot = this.parkingSpot(door, kind, replace, !!replace || tracked);
     if (!spot) return;
-    const [x, z, heading] = spot,
-      colour = DEALER_STOCK.roadster.colour;
-    const v = newVehicle('roadster', [x, z], heading, { id: DEMO_ID, colour });
+    const [x, z, heading] = spot;
+    const v = newVehicle(kind, [x, z], heading, { id, colour });
     v.y = r.world.heightAt(x, z);
     vehicleStep(v, {}, r.world, 1 / 60);
     r.addVehicle(v);
-    this.stock.set(DEMO_ID, { kind: v.kind, x, z, heading, colour });
+    this.stock.set(id, { kind: v.kind, x, z, heading, colour });
     return v;
   }
   showroom(kind = 'roadster', notice = '') {
     if (!this.atDealer() || !Object.hasOwn(DEALER_CATALOG, kind)) return;
     this.wallet.refresh();
+    const tracked = kind === 'crawler', loan = tracked ? 'Pioneer' : 'Wren';
     const offer = DEALER_CATALOG[kind],
       name = carName(offer),
       r = this.r;
     const slot = this.state.bays.findIndex((b) => !b),
-      v = r.vehicles.get(DEMO_ID);
+      v = r.vehicles.get(tracked ? CRAWLER_DEMO_ID : DEMO_ID);
     const idle = v && !v.driver && Math.abs(v.speed) < 1.3;
     const onLot = idle && !v.wrecked && xy(v, this.doors.dealer) < 33;
     const recall = idle && !onLot && !r.net?.session;
     const pickup = idle && !onLot && !v.wrecked && !recall;
-    const loanLabel = onLot ? 'Test-drive the Wren' : recall ? 'Recall and test-drive the Wren'
-      : pickup ? 'Pick up the parked Wren' : 'Demonstrator unavailable';
+    const loanLabel = onLot ? 'Test-drive the ' + loan : recall ? 'Recall and test-drive the ' + loan
+      : pickup ? 'Pick up the parked ' + loan : 'Demonstrator unavailable';
     const description = {
       roadster: 'Light, open-top two-seater with a short wheelbase.',
       coupe: 'Low two-seat grand tourer with a short, responsive steering rack.',
+      crawler: 'Tracked survey carrier · Steer at a standstill to pivot. Keep moving across grass, gravel and snow.',
       vesper: 'Special order · Two-tone body, taller gears and the quickest launch on pavement. Less grip on loose surfaces.',
       rally: 'Four-seat hatch with extra grip on loose surfaces.',
     };
@@ -1088,9 +1109,9 @@ export class TownLife {
         true
       ),
       h('p', {text: onLot || recall || pickup
-        ? 'The Wren is a free loaner. Purchased cars are delivered to your personal garage.'
+        ? 'The ' + loan + ' is a free loaner. Purchased cars are delivered to your personal garage.'
         : 'Any showroom car can complete the demonstration route.'}),
-      btn(loanLabel, () => this.testDrive(), !(onLot || recall || pickup)),
+      btn(loanLabel, () => this.testDrive(tracked ? 'crawler' : 'roadster'), !(onLot || recall || pickup)),
       btn('Town jobs', () => {
         this.guidePage = 'jobs';
         this.guide();
@@ -1099,23 +1120,24 @@ export class TownLife {
     ];
     this.showCar('Showroom', content, 'Randy’s Auto Sales', offer, 2);
   }
-  async testDrive() {
+  async testDrive(kind = 'roadster') {
     if (!this.atDealer()) return;
     const r = this.r;
-    let v = r.vehicles.get(DEMO_ID);
-    if (!v || v.driver || Math.abs(v.speed) >= 1.3) return this.showroom('roadster', 'The demonstrator is in use.');
-    if (!r.net?.session && (v.wrecked || xy(v, this.doors.dealer) >= 33)) v = this.prepareDemonstrator(v);
-    if (!v || v.wrecked) return this.showroom('roadster', 'The demonstrator is unavailable.');
+    const id = kind === 'crawler' ? CRAWLER_DEMO_ID : DEMO_ID;
+    let v = r.vehicles.get(id);
+    if (!v || v.driver || Math.abs(v.speed) >= 1.3) return this.showroom(kind, 'The demonstrator is in use.');
+    if (!r.net?.session && (v.wrecked || xy(v, this.doors.dealer) >= 33)) v = this.prepareDemonstrator(v, id);
+    if (!v || v.wrecked) return this.showroom(kind, 'The demonstrator is unavailable.');
     const approach = ['left','right'].map(side => doorPosition(v,side)).find(([x,z]) =>
       !r.env.blocked(x,z,0.35) && !r.world.waterAt(x,z) && !r.vehicleAt(x,z,v));
-    if (!approach) return this.showroom('roadster', 'Both doors are blocked. Move the obstruction and try again.');
+    if (!approach) return this.showroom(kind, 'Both doors are blocked. Move the obstruction and try again.');
     this.close();
     if (!r.leaveInterior()) return;
     await r.teleport(approach[0], approach[1], v.heading);
-    if (r.player.mode !== 'foot' || r.vehicles.get(DEMO_ID) !== v || v.wrecked ||
-        xy(v,r.avatar) > VEHICLES.roadster.length) return;
+    if (r.player.mode !== 'foot' || r.vehicles.get(id) !== v || v.wrecked ||
+        xy(v,r.avatar) > VEHICLES[v.kind].length) return;
     r.net?.syncPosition();
-    if (!r.enterVehicle({ id: DEMO_ID })) r.hud.toast('The demonstrator is already in use.');
+    if (!r.enterVehicle({ id })) r.hud.toast('The demonstrator is already in use.');
   }
   atGarage() {
     return this.r.player.mode === 'interior' && venueKey(this.r.inside?.b) === 'garage';
@@ -1127,7 +1149,7 @@ export class TownLife {
       door &&
       !v.driver &&
       !v.wrecked &&
-      v.id !== DEMO_ID &&
+      v.id !== DEMO_ID && v.id !== CRAWLER_DEMO_ID &&
       Math.abs(v.speed) < 2 &&
       ROAD_CARS.includes(v.kind) &&
       xy(v, door) <= 32

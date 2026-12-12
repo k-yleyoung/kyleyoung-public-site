@@ -2,7 +2,8 @@
 // trim IDs, baking their per-instance finish flags into ordinary vertex colours.
 import * as THREE from 'three';
 import { VEHICLES, vehicleTrim } from './vehicle.js';
-import { closeWheel, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
+import { CrawlerTracks } from './vehicle-crawler.js';
+import { Mesher, closeWheel, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { hasSunroof } from './fleet-detail.js';
 import { renderGarage } from './garage-renderer.js';
 
@@ -27,8 +28,14 @@ export function showroomCar(car) {
   const mesh = new THREE.Mesh(body, new THREE.MeshPhongMaterial({
     vertexColors: true, shininess: 74, specular: 0x646767,
   }));
-  const wheel = closeWheel(car.kind);
   const rubber = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x262b30 });
+  if (trim?.model === 'crawler') {
+    const gear = new CrawlerTracks(Mesher,rubber,1);
+    gear.add(new THREE.Matrix4(), {}, {x:0,z:0,heading:0});
+    mesh.add(...gear.meshes);
+    return mesh;
+  }
+  const wheel = closeWheel(car.kind);
   for (const { x, y, z, w, r } of vehicleWheelMounts(trim?.model ?? car.kind, VEHICLES)) {
     const tire = new THREE.Mesh(wheel, rubber);
     tire.position.set(x, y, z);
@@ -84,6 +91,7 @@ export function garageStudio(car, angle = 0) {
   return { scene, camera, dispose() {
     const resources = new Set();
     scene.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
       if (o.isMesh) { resources.add(o.geometry); resources.add(o.material); }
     });
     for (const resource of resources) resource.dispose();

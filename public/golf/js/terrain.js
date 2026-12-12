@@ -775,7 +775,10 @@ export function createTerrainApron(world, uniforms, scenic) {
         #endif
         col *= mix(vec3(1.0), vec3(0.075, 0.10, 0.15), uNight);
         float distanceFog = hazeDistance(length(cameraPosition - vWorld), cameraPosition.y, vWorld.y) * uFogDensity;
-        float rangeFog = outside * 0.00057;
+        // The airfield sits east of the survey. Only fade the part beyond
+        // the viewer's own distance from the atlas, never the ground below.
+        float pastEast = max(0.0, cameraPosition.x - (uWorld.x + uWorld.z));
+        float rangeFog = max(0.0, outside - pastEast) * 0.00057;
         col = mix(col, uFogColor, 1.0 - exp(-pow(distanceFog + rangeFog, 2.0)));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>

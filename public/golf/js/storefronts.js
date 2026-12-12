@@ -2,7 +2,7 @@
 import { pointInPolygon } from './world.js';
 
 export const STOREFRONTS = Object.freeze([
-  { anchor: [72, 846], kind: 'armory', name: 'Ridge & Rail Armory', mark: 'A', colour: '#fac97a' },
+  { anchor: [72, 846], kind: 'armory', name: 'Rogers Pawn & Gun', mark: 'A', colour: '#fac97a' },
   { anchor: [100, 1065], kind: 'fuel', name: 'Waystop Fuel', mark: 'F', colour: '#79e0b6' },
 ]);
 

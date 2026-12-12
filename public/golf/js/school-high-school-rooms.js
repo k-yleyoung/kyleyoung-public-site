@@ -222,7 +222,8 @@ export function buildAuditorium() {
       const x = i * 1.15;
       const angle = halfTurn + i * 0.078;
       stackChair(room, x, z, angle, '#29272b', stageTop);
-      musicStand(room, x - i * 0.039, z + 0.435, i * 0.074);
+      // The front row uses handheld scores.
+      if (row > 0) musicStand(room, x - i * 0.039, z + 0.435, i * 0.074);
       room.shadow(x, z, 0.83, 1.06, 0.58, stageTop + 0.006);
     }
   }

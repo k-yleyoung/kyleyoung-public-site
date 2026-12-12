@@ -122,7 +122,19 @@ export const VESPER = Object.freeze({
   handling: spec({ ...VEHICLES.coupe, mass: 1620, topSpeed: 59, accel: 7.65, brake: 11.6,
     steerRate: 2.54, grip: 12.7, offroad: .73 }),
 });
+// Civilian survey carrier. Sharing the SUV envelope keeps the cabin,
+// collision box, seat count and saved/network vehicle kind consistent.
+export const CRAWLER_DEMO_ID = 'park:7999';
+export const PIONEER = Object.freeze({
+  kind: 'suv', model: 'crawler', colour: 0xe99025, name: 'Pioneer Crawler',
+  handling: spec({ ...VEHICLES.suv, tracked: true, trailTires: true, mass: 3150,
+    topSpeed: 19, accel: 5.25, reverseSpeed: 7.2, reverseAccel: 4.1, brake: 8.4,
+    engineBrake: 2.8, fade: .78, steerLat: 7.6, steerRate: 1.85, steerReturn: 2.7,
+    grip: 10.8, offroad: 2.12 }),
+});
+
 export function vehicleTrim(kind, id) {
+  if (kind === PIONEER.kind && typeof id === 'string' && (id === CRAWLER_DEMO_ID || id.startsWith('dealer:crawler-'))) return PIONEER;
   if (kind === VESPER.kind && typeof id === 'string' && id.startsWith('dealer:vesper-')) return VESPER;
   const trim = PARKED_TRIMS[id];
   return trim?.kind === kind ? trim : null;
@@ -479,7 +491,7 @@ function steerLimit(s, speed, authority) {
 
 /** Rear grip changes over a few ticks, and the handbrake holds normally below cornering speed. */
 function handbrakeSlide(v, spec, held, dt) {
-  if (spec.cart || v.wrecked) {
+  if (spec.cart || spec.tracked || v.wrecked) {
     if (v.rearLock) v.rearLock = 0;
     return 0;
   }
@@ -566,7 +578,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   // A held rear brake stages a launch only at rest. Keep the existing
   // handbrake slide at speed. Release with power to use the loaded driveline.
   if (input.handbrake && Math.hypot(sp, v.lat) < 1) {
-    const staged = !input.brake && throttle > .45 && speedShare === 1 && !water;
+    const staged = !s.tracked && !input.brake && throttle > .45 && speedShare === 1 && !water;
     v.launchCharge = staged ? Math.min(1, (v.launchCharge || 0) + h * 1.55 * throttle) : 0;
     v.launchPull = 0;
     v.reverseHold = 0;
@@ -589,7 +601,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
     }
     v.reverseHold = 0;
   }
-  if (input.brake) {
+  if (input.brake || (s.tracked && input.handbrake)) {
     return Math.abs(sp) <= brake * h ? 0 : sp - Math.sign(sp) * brake * h;
   }
   if (throttle > 0.01 && sp >= -0.05) {
@@ -744,7 +756,7 @@ function substep(v, s, input, world, h, ctx, hits) {
     const steerIn = clamp(num(input.steer), -1, 1);
     // Rate-limit the fraction of available lock at speed. A constant rad/s
     // limit otherwise reaches full lateral force in one tick on the highway.
-    const limit = steerLimit(s, Math.abs(v.speed), 1 - .46 * (1 - gripRetention));
+    const limit = s.tracked ? s.maxSteer : steerLimit(s, Math.abs(v.speed), 1 - .46 * (1 - gripRetention));
     const target = steerIn * limit;
     let rate = steerIn === 0 ? s.steerReturn : s.steerRate;
     if (!s.cart) {
@@ -762,7 +774,23 @@ function substep(v, s, input, world, h, ctx, hits) {
   const rearSlide = handbrakeSlide(v, s, input.handbrake, h);
   const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
   const turnAuthority = 1 - 0.58 * smoothstep(0.30, 0.76, deepeningSlide);
-  const steeringYaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
+  // Differential steering can turn on the spot. Heading input retains
+  // its sign in reverse. Both belts stop with the parking brake. Above
+  // walking speed the safe turning rate tapers with available traction.
+  let steeringYaw;
+  if (s.tracked) {
+    const speed = Math.abs(v.speed);
+    const turn = input.handbrake || input.brake || v.wrecked ? 0 : v.steer / s.maxSteer;
+    const authority = Math.sqrt(traction.grip * gripRetention);
+    const demand = turn * authority * s.steerLat / Math.hypot(speed, 4.9);
+    const change = (demand - (v.trackYaw || 0)) * (1 - Math.exp(-h * (turn ? 11 : 21)));
+    v.trackYaw = (v.trackYaw || 0) + change;
+    if (Math.abs(v.trackYaw) < .001 || v.wrecked || input.brake || input.handbrake) v.trackYaw = 0;
+    steeringYaw = v.trackYaw;
+    v.speed *= Math.exp(-Math.abs(steeringYaw) * h * .16);
+  } else {
+    steeringYaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
+  }
   let grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide);
   if (snow > 0 && !s.cart && !v.wrecked) {
     // On packed snow the driven or braking wheels have less grip left for

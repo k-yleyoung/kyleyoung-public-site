@@ -457,7 +457,22 @@ function cabin(m, p, police) {
         m.beam(window(t + 0.158, 0.042, 0.008), window(t, 0.128, 0.01), 0.012, 0.009, black, 5);
         m.beam(window(t - 0.296, 0.159, 0.022), window(t + 0.296, 0.104, 0.025), 0.011, 0.01, rubber, 5);
       }
+    if (!end) {
+      // Mirror mount and sun-shade band at the top of the windscreen.
+      for (let i=3;i<=10;i++) {
+        const a = us[i-1], b = us[i];
+        m.quad(window(a,.814,.004),window(b,.814,.004),window(b,.919,.004),window(a,.919,.004),[.017,.028,.039],front);
+      }
+      m.quad(window(-.071,.734,.011),window(.071,.734,.011),window(.094,.913,.011),window(-.094,.913,.011),black,front);
+    }
     if (end) {
+      if (p === pickup) {
+        for (const side of sides) {
+          const a=side*.32;
+          m.quad(window(a,.073,.024),window(a+.027,.073,.024),window(a+.027,.921,.024),window(a,.921,.024),rubber,back);
+        }
+        m.quad(window(-.059,.41,.023),window(.052,.41,.023),window(.052,.455,.023),window(-.059,.455,.023),black,back);
+      }
       for (let j = 0; j < 8; j++) {
         const y = 0.205 + j * 0.084;
         for (let i = 3; i <= 9; i++) {
@@ -518,6 +533,15 @@ function sideTrim(m, p, police) {
       m.box(0.18, 0.046, end - z0, x * s, p.sill - 0.033, (end + z0) * 0.5, black);
       m.box(0.02, 0.032, end - z0, (x + 0.085) * s, p.sill - 0.025, (end + z0) * 0.5, satin);
       for (let i = 0; i < 3; i++) m.box(0.077, 0.072, 0.081, (x - 0.077) * s, p.sill + 0.006, mix(z0 + 0.12, end - 0.12, i / 2), rubber);
+    }
+    if (p === pickup || p === utility) {
+      // A replaceable rubber splash guard below each wheel arch.
+      for (const z of p.axles) {
+        const rear = z + p.arch + .021;
+        const span = Math.abs(f(rear,p.sill)[0]);
+        m.box(.215,.206,.028,s*(span-.083),p.sill-.081,rear,black,.129);
+        m.box(.183,.013,.012,s*(span-.083),p.sill-.144,rear+.029,steel);
+      }
     }
     if (s === -1) {
       const z = p.axles[1] + 0.324,
@@ -688,7 +712,27 @@ function tail(m, p) {
   m.box(span, 0.109, 0.176, 0, lo + 0.046, z - 0.061, truck ? chrome : rubber);
   m.box(span * 0.978, 0.02, 0.114, 0, lo + 0.105, z - 0.014, truck ? black : satin);
   m.box(0.913, 0.158, 0.139, 0, lo + 0.046, z - 0.02, rubber);
-  if (truck) m.box(0.117, 0.108, 0.204, 0, lo - 0.073, z - 0.048, steel);
+  if (truck) {
+    m.box(0.117, 0.108, 0.204, 0, lo - 0.073, z - 0.048, steel);
+    // Pressed tailgate panel with folded edges, two inset ribs each side
+    // of the marque, and a pair of hinges above the step bumper.
+    for (const s of sides) {
+      for (const y0 of [.794,.989]) {
+        const v = (x,h,d) => [s*x,y0+h,z+d];
+        m.quad(v(.138,0,.012),v(.626,0,.012),v(.596,.033,.028),v(.161,.033,.028),paint,back);
+        m.quad(v(.161,.033,.028),v(.596,.033,.028),v(.626,.045,.012),v(.138,.045,.012),paint,up);
+        rect(m,s*.138,s*.626,y0-.006,y0,z+.013,steel);
+      }
+      m.box(.106,.039,.024,.507*s,lo+.211,z+.018,steel);
+      m.box(.081,.017,.019,.507*s,lo+.219,z+.03,satin);
+    }
+  }
+  if (truck || p === utility) {
+    const Y = truck ? .918 : .846;
+    for (const [w,h,d,tone] of [[.114,.064,.019,chrome],[.093,.047,.022,[.03,.064,.113]],[.058,.014,.024,satin]]) {
+      m.quad([-w,Y,z+d],[0,Y+h,z+d],[w,Y,z+d],[0,Y-h,z+d],tone,back);
+    }
+  }
   for (const s of sides) {
     const l = car ? 0.309 : truck ? 0.714 : 0.551,
       r = car ? 0.694 : truck ? 0.863 : 0.798;
@@ -707,6 +751,11 @@ function tail(m, p) {
       const Y = mix(bottom + 0.017, top - 0.022, j / (N + 1));
       rect(m, s * (l + 0.016), s * (r - 0.015), Y, Y + 0.009, z + 0.014, reflector);
     }
+    // Split the lamp into a dark inset surround and a red perimeter light guide.
+    const mid = mix(bottom,top,.55);
+    const q = (x,h) => [s*x,h,z+.017];
+    m.quad(q(l+.012,mid),q(r-.021,mid+.011),q(r-.021,top-.028),q(l+.012,top-.039),[.18,.013,.011],back);
+    m.quad(q(l+.008,top-.033),q(r-.019,top-.022),q(r-.01,top-.003),q(l+.008,top-.014),red,back);
     const ry = bottom + (truck ? 0.137 : 0.039);
     rect(m, s * (l + 0.013), s * (l + (r - l) * 0.71), ry, ry + 0.036, z + 0.018, reverse);
     for (const [a, b] of [

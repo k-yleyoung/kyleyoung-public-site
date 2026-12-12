@@ -18,6 +18,7 @@ import { buildCulturalCorner } from './cultural-corner-view.js';
 import { buildBlackwater } from './blackwater-view.js';
 import { SWATCHES } from './park-center.js';
 import { Mesher } from './vehicles-view.js';
+import { Supercenter, marketFloor, marketMaterial } from './supercenter-interior.js';
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
 import { serviceVenue } from './service-venues.js';
 import { serviceInteriorDetails, serviceMenuBoard, serviceProp } from './service-venue-view.js';
@@ -1197,6 +1198,7 @@ export function buildInterior(layout) {
   const finish = Object.hasOwn(HOUSE_FINISHES, layout.houseForm) ? HOUSE_FINISHES[layout.houseForm] : null;
   const interiorWalls = finish?.walls ?? HOUSE_WALLS;
   const photographedVenue = venueFinish(layout);
+  const market = layout.venue === 'supercenter' ? new Supercenter(layout) : null;
   const publicFinish = armory ? ARMORY_FINISH : photographedVenue;
   const service = serviceVenue(layout.serviceVenue);
   const serviceFixtures = service ? serviceLights(layout, service) : null;
@@ -1211,6 +1213,7 @@ export function buildInterior(layout) {
   // Floors.
   for (const [index, room] of (layout.rooms ?? []).entries()) {
     if (library) { libraryFloor(m, room, layout, hex); continue; }
+    if (market && room.name === 'market aisles') { marketFloor(m,room,layout,hex,panel); continue; }
     if (fastLane && fastLaneFloor(m, room, lanes[0], hex, panel)) continue;
     if (dale) { daleFloor(m, room, hex, scale, panel); continue; }
     if (room.name === 'lap pool' && layout.pool) { poolDeck(m, room, layout.pool); continue; }
@@ -1308,7 +1311,7 @@ export function buildInterior(layout) {
       : clubhouse ? clubhouseProp(sub, pr, L, Dp, h, variation, hex)
       : armory ? armoryProp(sub, armoryPanes, glow, pr, L, Dp, h, n, transform)
       : service ? serviceProp(sub, service, pr.kind, L, Dp, h, hex)
-      : photographedVenue && venueProp(sub, layout, pr, L, Dp, h, hex);
+      : market?.prop(sub,pr,L,Dp,h,hex) || (photographedVenue && venueProp(sub, layout, pr, L, Dp, h, hex));
     if (!modeled) {
       if (makeExhibit) makeExhibit(sub, L, Dp, h, hex);
       else if (makeVenueProp) makeVenueProp(sub, L, Dp, h, hex, pr, theme + n);
@@ -1322,13 +1325,14 @@ export function buildInterior(layout) {
   group.name = 'interior';
   group.position.y = layout.levelY ?? 0;
   if (dale) daleDetails(m, glow, group, layout, hex, scale);
+  market?.finish(m,group,hex);
   if (service) {
     serviceInteriorDetails(m, glow, layout, service, hex, serviceFixtures);
     serviceMenuBoard(group, layout, service);
     bakeServiceLight(m, layout, serviceFixtures);
   }
   else bakeLight(m, W, D);
-  const lit = new THREE.Mesh(m.build(), service ? serviceInteriorMaterial(service, layout) : new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const lit = new THREE.Mesh(m.build(), market ? marketMaterial() : service ? serviceInteriorMaterial(service, layout) : new THREE.MeshLambertMaterial({ vertexColors: true }));
   lit.name = 'interior-lit';
   group.add(lit);
   if (armory) {

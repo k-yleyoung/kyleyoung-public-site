@@ -844,3 +844,32 @@ body.touch .rh-street-name { font-size: 10px; padding: 3px; }
 .postcard-grid .btn { margin-top:auto; width:100%; }
 .postcard-grid a { width:100%; display:block; }
 .postcard-grid img { width:100%; max-height:185px; object-fit:contain; }
+
+.air-strip {position:fixed;left:max(14px,env(safe-area-inset-left));top:calc(54px + env(safe-area-inset-top));z-index:18;pointer-events:none;border:1px solid #ffffff3d;border-radius:14px;padding:12px 15px;background:#0a1825e6;color:white;max-width:calc(100vw - 28px);font:500 13px/1.5 system-ui;font-variant-numeric:tabular-nums;box-shadow:0 7px 22px #09142424}
+.air-strip span{display:block;color:#90dacd;font:bold 11px/1.6 system-ui;text-transform:uppercase;letter-spacing:1.25px}
+.air-strip strong{font-size:17px}
+.air-buttons{display:flex;gap:6px;margin-top:8px}
+.air-buttons .btn,.air-fleet .btn{pointer-events:auto;padding:7px 11px;font-size:13px}
+.air-buttons .btn[hidden],.air-instruments[hidden]{display:none}
+.air-hint{color:#e8c787;font-size:12px}
+.air-instruments{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+@media(max-height:560px),(max-width:520px){
+  .air-strip{padding:7px 10px;font-size:11px;line-height:1.38}
+  .air-strip strong{font-size:14px}
+  .air-strip span,.air-hint{font-size:10px}
+  .air-buttons{margin-top:4px}
+  .air-buttons .btn{font-size:12px;padding:6px 9px}
+}
+
+.rh-shop .pawn-intro{font-size:13px;color:#c4d2cd;margin-top:5px}
+.pawn-lot{border:1px solid #daba8038;background:#142825;border-radius:12px;padding:10px 12px;margin:10px 0}
+.pawn-row,.pawn-colors{display:flex;align-items:center;gap:9px;justify-content:space-between}
+.pawn-copy{flex:1;display:grid;font-size:15px}
+.pawn-copy span,.pawn-row small{color:#e0c08a;font-size:12px}
+.pawn-lot canvas{width:min(26vw,124px);height:auto;background:radial-gradient(ellipse at top,#455e5b,#203131);border-radius:7px}
+.pawn-colors{gap:6px;margin-top:7px}
+.pawn-colors button{border:3px solid #182a25;outline:none;border-radius:50%;width:26px;height:26px;background:linear-gradient(145deg,#ffffffad,transparent 48%,#0006),var(--finish);cursor:pointer;padding:0}
+.pawn-colors button[aria-pressed=true]{outline:2px solid #edcf91}
+.pawn-row .btn{font-size:14px;padding:8px 11px}
+.pawn-row .btn:disabled{opacity:.68;cursor:default}
+@media(max-width:480px){.pawn-lot{padding:7px}.pawn-colors{gap:3px}.pawn-row{gap:5px}.pawn-copy{font-size:13px}.pawn-row small{font-size:11px}}

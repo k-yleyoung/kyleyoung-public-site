@@ -129,6 +129,7 @@ export function paintBoards(ctx, width, height, rows, palette, seed = 43) {
 export class RoomModel {
   constructor(width, depth, height) {
     this.root = new THREE.Group();
+    Object.assign(this.root.userData, { width, depth, height });
     this.width = width;
     this.depth = depth;
     this.height = height;

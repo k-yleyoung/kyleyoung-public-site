@@ -105,6 +105,21 @@ export function vehiclePaint(indoor = false, weather = null) {
       vec3 daylight=mix(vec3(.10,.13,.095),mix(vec3(.66,.78,.82),vec3(.32,.49,.70),smoothstep(.20,.90,ray.y)),horizon);
       vec3 overcast=mix(vec3(.11,.13,.14),mix(vec3(.46,.51,.56),vec3(.31,.36,.42),smoothstep(.20,.90,ray.y)),horizon);
       daylight=mix(daylight,overcast,uFinishCloud);
+      // Inexpensive distant canopy and sky reflections. World coordinates
+      // keep the horizon fixed as the camera circles a moving car.
+      if(uShowroom<.5 && (vFinish.x==1.0 || vFinish.x==2.0 || vFinish.x==3.0) && dot(vViewPosition,vViewPosition)<1600.0) {
+        vec3 point=cameraPosition - inverseTransformDirection(eye,viewMatrix)*length(vViewPosition);
+        vec2 land=ray.xz+point.xz*.035;
+        float canopy=.109+.059*sin(land.x*8.0+land.y*5.0)+.044*sin(land.y*14.0-land.x*13.0)
+          +.028*sin(land.y*37.0+land.x*27.0);
+        float openSky=smoothstep(canopy-.061,canopy+.051,ray.y);
+        float streak=.55+.3*sin(ray.x*19.0+ray.z*8.0+ray.y*14.0)+.15*sin(ray.y*37.0-ray.x*23.0);
+        float cloud=smoothstep(.42,.92,streak)*.29;
+        vec3 skyLight=mix(daylight,vec3(.84,.87,.91),cloud*(1.0-uFinishCloud));
+        vec3 leaves=mix(vec3(.061,.074,.055),vec3(.15,.18,.148),streak);
+        vec3 envLight=mix(leaves,skyLight,openSky);
+        daylight=mix(daylight,envLight,(1.0-smoothstep(23.0,40.0,length(vViewPosition)))*smoothstep(-.19,.008,ray.y));
+      }
       vec3 midnight=mix(vec3(.015,.027,.037),vec3(.052,.078,.124),horizon);
       daylight=mix(daylight,midnight,uFinishNight);
       vec3 ceiling=mix(vec3(.16,.135,.095),vec3(.77,.72,.58),smoothstep(-.12,.65,ray.y));
@@ -113,7 +128,15 @@ export function vehiclePaint(indoor = false, weather = null) {
       float gloss=vFinish.x==2.0 ? .126+.39*edge : (vFinish.x==3.0 ? .23+.29*edge : (vFinish.x==1.0 ? .021+.16*edge : 0.0));
       // Thin horizon reflections accent the shoulder line. Windscreens pick
       // up daylight at grazing angles but keep the dark cabin visible.
-      if(vFinish.x==2.0) outgoingLight*=mix(.27,.72,smoothstep(.87,1.65,vPanel.y));
+      if(vFinish.x==2.0) {
+        outgoingLight*=mix(.27,.72,smoothstep(.87,1.65,vPanel.y));
+        gloss=(.139+.44*edge)*(.78+.22*smoothstep(.7,1.18,vPanel.y));
+      }
+      if(vFinish.x==1.0) {
+        // Ground occlusion along the sill, even when parked on an unlit street.
+        outgoingLight*=.70+.30*smoothstep(.146,.68,vPanel.y);
+        gloss+=.027*smoothstep(.31,.88,vPanel.y);
+      }
       if(vFinish.x==1.0) gloss+=.056*smoothstep(.075,.13,ray.y)*(1.0-smoothstep(.13,.36,ray.y));
       if(vFinish.x==1.0) gloss+=uFinishWetness*(1.0-uShowroom)*(.035+.063*edge);
       if(vFinish.x==4.0) gloss=.21+.28*edge;

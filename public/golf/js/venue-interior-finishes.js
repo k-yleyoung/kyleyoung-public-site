@@ -271,21 +271,41 @@ export function venueCeilingRoom(m, layout, room, y, hex, panel) {
   const dark = theatre && auditorium;
   const x0=room.x-room.w/2, z0=room.z-room.d/2;
   if (finish === SUPERCENTER) {
-    const edge = y+1.58;
+    const edge = y+2.86;
     const plaster = hex(0xd7d9d5), zinc = hex(0xa7acac);
     panel(m,[x0,edge,z0],[room.w,0,0],[0,0,room.d],hex(0xafb8b7),[0,-1,0],[.38,2.8],
       (i,j,c) => c.map(v => v*(.9+(i%2)*.08)));
-    for (const x of [x0,x0+room.w]) m.box(.11,1.64,room.d,x,y+.76,room.z,plaster);
-    for (const z of [z0,z0+room.d]) m.box(room.w,1.64,.11,room.x,y+.76,z,plaster);
+    for (const x of [x0,x0+room.w]) m.box(.11,2.9,room.d,x,y+1.416,room.z,plaster);
+    for (const z of [z0,z0+room.d]) m.box(room.w,2.9,.11,room.x,y+1.416,z,plaster);
+    for(let i=1;i<room.w/.26;i++) {
+      m.box(.018,.04,room.d,x0+i*.26,edge-.022,room.z,hex(0x8b8d89));
+    }
     for (let z=z0+.55; z<z0+room.d; z+=2.6) {
-      m.box(room.w,.091,.079,room.x,edge-.57,z,zinc);
+      m.box(room.w,.058,.106,room.x,edge-.57,z,plaster);
+      m.box(room.w,.042,.084,room.x,edge-.05,z,plaster);
       for (let i=0; i<room.w-1; i++) {
         m.beam([x0+i,edge-(i%2 ? .57 : .04),z],[x0+i+1,edge-(i%2 ? .04 : .57),z],.032,.032,plaster,4);
       }
     }
     for (let x=x0+1.5; x<x0+room.w; x+=3.15) {
-      m.box(.18,.058,room.d-.42,x,edge-.65,room.z,zinc);
-      for (let z=z0+1.35; z<z0+room.d-1; z+=2.66) m.box(.138,.027,2.46,x,edge-.69,z,hex(0xfffdf0));
+      m.box(.19,.058,room.d-.42,x,edge-1.24,room.z,zinc);
+      for(let z=z0+.55; z<z0+room.d; z+=2.6) {
+        m.box(.014,.64,.014,x,edge-.905,z,zinc);
+      }
+      for (let z=z0+1.35; z<z0+room.d-1; z+=2.66) {
+        for (const side of [-1,1]) m.box(.061,.04,2.55,x+side*.046,edge-1.284,z,[1.5,1.48,1.42]);
+      }
+    }
+    if(room.name==='market aisles') {
+      for (const p of layout.props.filter(p=>p.checkout)) {
+        const x=p.x+p.w*.45, z=p.z+p.d*.38;
+        m.box(.022,edge-3.31,.022,x,(edge-.55+2.76)*.5,z,zinc);
+      }
+      for(const x of [-7.2,1.5,8.1]) {
+        m.beam([x,edge-.8,-5.8],[x,edge-.52,-5.8],.49,.689,plaster,8);
+        m.beam([x,edge-.96,-5.8],[x,edge-.799,-5.8],.419,.489,hex(0x5f676a),8);
+        m.beam([x,edge-1.02,-5.8],[x,edge-.95,-5.8],.46,.46,plaster,8);
+      }
     }
     return;
   }
@@ -321,47 +341,8 @@ function supercenterProp(m, prop, L, D, h, hex) {
       m.box(L-.14,.068,.019,0,.74,side*(D*.5-.046),hex(0x1b598a));
       m.box(.45,.18,.018,-.5,.46,side*(D*.5-.046),hex(0xc9c6bc));
     }
-    m.box(.045,1.41,.045,L*.45,h+.66,D*.38,zinc);
-    m.box(.45,.44,.07,L*.45,2.16,D*.38,hex(0xc83c40));
-    const y = 2.16, x = L*.45, z = D*.38;
-    const segments = ['bc','abged','abgcd','fgbc','afgcd','afgecd'][prop.checkout-1];
-    for (const side of [-1,1]) {
-      for (const [i,letter] of ['a','g','d'].entries()) {
-        if (segments.includes(letter)) m.box(.16,.027,.012,x,y+.145*(1-i),z+side*.04,light);
-      }
-      for (const [i,letter] of ['b','c','f','e'].entries()) {
-        if (segments.includes(letter)) m.box(.028,.145,.012,x+side*(i<2 ? .08 : -.08),y+(i%2 ? -.072 : .072),z+side*.04,light);
-      }
-    }
+    m.box(.038,1.396,.038,L*.45,h+.61,D*.38,zinc);
     return true;
   }
-  if (!prop.aisle) return false;
-  const labels = [0xcad7e3,0x5baf8e,0xc34735,0xf4c654,0x6283ad,0xc87944,0xd9dfb8].map(hex);
-  m.box(L,h,.055,0,h/2,0,zinc);
-  for (let i = 0; i <= 4; i++) {
-    const y = .11+i*(h-.15)/4;
-    m.box(L,.052,D,0,y,0,light);
-    if (i === 4) continue;
-    for (let j = 0; j < 14; j++) {
-      const x = (j-6.5)*L/14, n = Math.floor(j/2)+i*3+prop.aisle;
-      const height = .207+(n%3)*.044;
-      if (n%6 === 4) {
-        for (const side of [-1,1]) {
-          const z = side*(D/2-.154);
-          m.beam([x,y+.03,z],[x,y+.236,z],.097,.083,labels[n%labels.length],8);
-          m.beam([x,y+.236,z],[x,y+.269,z],.083,.043,labels[n%labels.length],8);
-          m.beam([x,y+.269,z],[x,y+.302,z],.043,.043,light,8);
-        }
-        continue;
-      }
-      m.box(L/14-.019,height,D-.13,x,y+.026+height/2,0,labels[n%labels.length]);
-      for (const side of [-1,1]) {
-        const z = side*(D-.12)/2;
-        m.box(.194,.047,.012,x,y+height*.77,z,light);
-        m.box(.155,.014,.012,x,y+height*.52,z,dark);
-        if (j%2) m.box(.092,.045,.014,x,y,side*D/2,hex(0xf7d577));
-      }
-    }
-  }
-  return true;
+  return false;
 }
