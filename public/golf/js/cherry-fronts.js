@@ -27,7 +27,7 @@ function cherryLettering(g, width, height) {
 
 // The 714 lettering is on the left return, below the stepped parapet (1118,
 // 1120, 1140). The temporary paper banner is kept separate from the lettering.
-function laundry(ctx, e) {
+function laundry(ctx, e, elevation) {
   const { p, face, box, panel, label, L } = e;
   const { mat: M, near } = ctx;
   const mid = L / 2;
@@ -96,7 +96,26 @@ function laundry(ctx, e) {
   for (const u of [0, L - 2.38]) box(u, -0.28, 2.38, 5.05, 0.227, 0.24, brick, M.VARIEGATED_BRICK);
   e.door(0.66, 0.02, 1.1, 2.29, 0.25, iron);
   e.awning(0.29, 2.52, 1.85, 0x253149);
+  e.door(L - 1.76, 0.02, 1.1, 2.29, 0.25, iron);
+  e.awning(L - 2.14, 2.52, 1.85, 0x253149);
   if (!near) return;
+  // Looking back from Calhoun (1115), the cleaners' sign is perpendicular
+  // to the wall. Both metal supports extend back to the north brick pier.
+  const signU = L - 1.19;
+  for (const y of [3.23, 4.32]) box(signU - .035, y, .07, .055, 1.95, 1.76, alabaster, M.PLAIN, true);
+  box(signU - .051, 3.26, .102, 1.06, 1.9, 1.46, alabaster, M.PLAIN, true);
+  for (const direction of [-1, 1]) {
+    const end = (d) => {
+      const [x, , z] = p(signU + direction * .06, 0, d);
+      return [x, z];
+    };
+    const board = direction > 0 ? elevation(ctx, end(1.9), end(.44)) : elevation(ctx, end(.44), end(1.9));
+    board.panel(.035, 3.29, 1.39, 1, 0, 0x66913d);
+    board.label(.07, 3.63, 1.32, .31, .018, 'East Hills');
+    board.label(.24, 3.36, .98, .22, .018, 'Cleaners');
+    const mark = board.p;
+    board.face([mark(.45, 4, .014), mark(1.01, 4, .014), mark(.73, 4.22, .014)], alabaster);
+  }
   for (const u of [0.45, 2, 3.2, 9.98, 11.25, 12.88]) {
     const y = u < 2.4 || u > 11.8 ? 4.12 : 3.6;
     box(u, y, 0.11, 0.085, 0.28, 0.25, bronze);
@@ -251,6 +270,6 @@ export function buildCherryFront(ctx, site, elevation) {
   const edge = site.edge;
   const front = elevation(ctx, poly[(edge + 1) % poly.length], poly[edge]);
   if (site.kind === 'temple') temple(ctx, front, elevation(ctx, poly[0], poly.at(-1)));
-  else if (site.kind === 'cherry') laundry(ctx, front);
+  else if (site.kind === 'cherry') laundry(ctx, front, elevation);
   else serviceWall(ctx, front);
 }

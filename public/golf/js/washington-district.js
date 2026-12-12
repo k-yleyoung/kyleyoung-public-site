@@ -1,7 +1,9 @@
+import { courtRow } from './washington-row.js';
+import { fitCherryBlock, cherryPaving, cherryPeaks } from './cherry-corridor.js';
 import { SURFACE } from './config.js';
 // Washington St. Site IDs plus a surveyed point on each front edge, in metres.
 // The 1298 Main Street mural and Cherry 1140 inform the square's masonry and
-// awnings. The square's tenants are scenery, not an inventory of real businesses.
+// awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
 const shops = [
   [192479683, 1568.4, 'FLORIST'],
   [310358329, 1574.8, 'FRAME SHOP'],
@@ -32,7 +34,7 @@ const shops = [
   [86373853, 1969.5, 'DRY CLEANERS', 163],
   [472827175, 1984.8, 'MARKET', 163],
 ];
-const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square' }]));
+const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square', ...courtRow.get(id) }]));
 // Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.
 for (const [id, x, z, kind, height] of [
   [743911827, 37.82, 1585.3, 'cherry', 4.55], // 1118, 1120, 1140
@@ -78,6 +80,7 @@ const paving = (x, z, u, v, colour = '#bdb6a9') => ({
 const lamps = (x, ...zs) => zs.map((z) => ({ type: 'light', style: 'globe', x, z, heading: 0 }));
 const segment = (from, to, paving, props, road = 550181764) => ({ road, from, to, paving, props });
 export const WASHINGTON_SURVEY = [
+  ...cherryPaving,
   {
     ...segment([49.5, 1643.4], [48.8, 1548.8], [
       paving(37.6, 1577.6, 45.55, 1597.2),
@@ -155,6 +158,7 @@ export const WASHINGTON_SURVEY = [
 // Narrow LiDAR peaks matching roof heights above open sidewalk and forecourt.
 // Match all four source fields so a future survey can restore real vegetation.
 const roofPeaks = [
+  ...cherryPeaks,
   // 1353–1354. Obsolete tree returns at the paired iron gateposts and the hip.
   [255.5, 2309.5, 10.242523, 5],
   [255.5, 2313.5, 10.432449, 4.5],
@@ -246,8 +250,10 @@ function pumpIslands(b, bp) {
   );
 }
 export function withWashingtonSites(course) {
-  if (!course.buildings?.some((b) => washingtonSite(b))) return course;
+  if (!course.buildings?.some((b) => washingtonSite(b) || fitCherryBlock(b))) return course;
   const buildings = course.buildings.map((b) => {
+    const corridor = fitCherryBlock(b);
+    if (corridor) return corridor;
     if (b.id === 479031918 && !b.frontage && !b.fit && !b.door && !b.venueKey && b.kind === 'house'
       && b.poly.length === 4 && Math.hypot(b.poly[2][0] - 262.38, b.poly[2][1] - 2299.76) < .2) {
       return { ...b, frontage: 'locust-victorian', roof: 'hip', ridge: 13.14,
@@ -265,16 +271,19 @@ export function withWashingtonSites(course) {
       ...(cover ? { pumpCanopy: true, coverSolids: pumpIslands(b, s.kind === 'bp') } : {}),
     };
   });
-  return { ...course, buildings, photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks] };
+  // Young sidewalk trees on the courthouse block, between globe lamps and storefronts.
+  const trees=buildings.some(b=>washingtonSite(b)?.front==='press')?
+    [[136.84,1660.1,5.2,1.37,0],[137.02,1685.5,4.98,1.26,0],[137.08,1704,5.37,1.29,0]]:[];
+  return { ...course, buildings, photoTrees:[...(course.photoTrees??[]),...trees], photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks] };
 }
 
 // LiDAR tagged the forecourt roofs as solid buildings. Re-open only building
-// cells under these two isolated canopies; leave the source raster intact.
+// cells under these isolated canopies; leave the source raster intact.
 export function withWashingtonGround(grid, course, raw) {
   if (!raw || !grid) return raw;
   let out = raw;
   for (const b of course.buildings ?? []) {
-    if (!b.pumpCanopy) continue;
+    if (!b.pumpCanopy && b.cherryBlock?.key !== 'bank') continue;
     const xs = b.poly.map((p) => Math.floor((p[0] - grid.x0) / grid.cell));
     const zs = b.poly.map((p) => Math.floor((p[1] - grid.z0) / grid.cell));
     for (let j = Math.max(0, Math.min(...zs)); j <= Math.min(grid.h - 1, Math.max(...zs)); j++)

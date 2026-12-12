@@ -1,5 +1,7 @@
+import { withSouthFronts } from './washington-south.js';
 import { southWorkshops } from './south-workshops.js';
 import { greenStreet } from './green-street.js';
+import { fitSouthHomes } from './south-photo-homes.js';
 import { alignSurvey, clearRoofReturns } from './survey-alignment.js';
 import { southGroves } from './south-groves.js';
 import { DOWNTOWN, mergeSouthArea } from './south-area.js';
@@ -86,6 +88,7 @@ export class World {
     course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));
     this.course = withWashingtonSites(withLocalVenues(normalizeCivicPlaces(course), pointInPolygon));
+    this.course = withSouthFronts(this.course);
     for (const building of this.course.buildings ?? []) {
       if (building.fit?.partsFromRoof === true) {
         const { partsFromRoof, ...fit } = building.fit;
@@ -104,6 +107,7 @@ export class World {
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
     greenStreet(this.course, this.surface, pointInPolygon);
+    fitSouthHomes(this.course);
     const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;

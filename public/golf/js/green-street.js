@@ -1,6 +1,7 @@
 // Green Street, May 2026. Angles and colours estimated from views 1489
 // (-364.29,3400.97), 1490 (-394.54,3401.42), 1493 (-424.92,3401.68).
 // Retain the USA Structures shed outline and the original L-shaped tower pad.
+import { fitIndustrialRoad } from './industrial-road.js';
 import { SURFACE } from './config.js';
 
 const shedID = 823001743, towerID = 209164303;
@@ -21,6 +22,7 @@ const yard = [
 export function greenStreet(course, land, contains) {
   const rows = course.buildings;
   if (!course.outerSouthAtlas || course.origin?.e!==452450 || course.origin?.n!==4406715) return;
+  fitIndustrialRoad(course, land, contains);
   const barn = rows.findIndex(b=>b.id===shedID && b.alignment && b.kind==='industrial');
   const tower = rows.findIndex(b=>b.id===towerID && b.kind==='house' && !b.door && !b.fit);
   if (barn<0 || tower<0 || rows.some(b=>b.id===containerID)) return;

@@ -23,6 +23,7 @@ import { buildBarnabasHome } from './barnabas-home.js';
 import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
 import { unsurveyed, localFinish, lotSeed, landingHeight, porchGuard, porchPier, stormDoor, meter } from './residential-carpentry.js';
 import { finishYard } from './neighborhood-yards.js';
+import { buildIndustrialSite } from './industrial-road.js';
 import { buildGreenSite } from './green-street.js';
 import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
@@ -1397,7 +1398,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'locust-victorian') return buildLocustVictorian(buf, b, { ground, lod, style: S, mat: MAT });
-  const downtown = washingtonSite(b);
+  const downtown = b.washingtonSouth ?? b.cherryBlock ?? washingtonSite(b);
   if (downtown) return buildWashingtonFront(buf, b, downtown, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
   const storefront = storefrontFor(b);
@@ -1458,6 +1459,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   if (b.campusExterior) {
     const geometry = buildSchoolExterior(W, b, { base, floor, ground, detail, signs, colour: lin, mat: MAT });
     return result({ floor, ...geometry });
+  }
+
+  if (b.industrialSite) {
+    const allowance = buildIndustrialSite(W, b, { floor, base, ground, detail, signs }, MAT, lin);
+    return result({ floor, allowance });
   }
 
   if (b.greenSite && (b.greenSite === 'tower' || b.greenSite === 'container')) {

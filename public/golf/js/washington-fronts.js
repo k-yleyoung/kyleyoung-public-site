@@ -1,3 +1,6 @@
+import { buildSouthElevation } from './south-elevations.js';
+import { buildCourtRow } from './washington-row.js';
+import { buildCherryBlock } from './cherry-corridor-fronts.js';
 // Front elevations use real edges of the survey footprints. All dimensions in
 // metres, u increases to the viewer's right, d projects out onto the sidewalk.
 import { Color, ShapeUtils, Vector2 } from 'three';
@@ -168,6 +171,7 @@ function square(ctx, s) {
   const facesEast = s.x < 150;
   if (facesEast ? e[1] > a[1] : e[1] < a[1]) [a, e] = [e, a];
   const front = elevation(ctx, a, e);
+  if (s.front) return buildCourtRow(ctx, front, s, elevation);
   const { L, panel, box, label, window, door, awning, arch } = front;
   const paint = paints[s.i % paints.length],
     trim = s.i % 4 === 2 ? stone : ivory;
@@ -539,10 +543,11 @@ function shell(ctx, s) {
   const shape = b.poly.map((p) => new Vector2(...p));
   const poly = ShapeUtils.isClockWise(shape) ? b.poly : [...b.poly].reverse();
   const [tint, material] = {
+    cherryBlock: [s.tint, M[s.material]],
     cherry: [0x904a40, M.VARIEGATED_BRICK],
     annex: [0x834d42, M.BRICK],
     temple: [0xc78b67, M.BRICK],
-    square: [masonry[s.i % 8], M.VARIEGATED_BRICK],
+    square: [s.tint ?? masonry[s.i % 8], M.VARIEGATED_BRICK],
     wash: [brick, M.VARIEGATED_BRICK],
     fire: [0x884838, M.VARIEGATED_BRICK],
     heaven: [0xceae86, M.STUCCO],
@@ -576,7 +581,11 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
   const floor =
     (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
   const ctx = { buf, b, mat, signs, ground, near: lod !== 'far', top: site.height ?? b.height, floor };
-  if (site.kind === 'bp' || site.kind === 'mfa') canopy(ctx, site.kind === 'bp');
+  if (site.kind === 'washingtonSouth') buildSouthElevation(ctx,site,elevation);
+  else if (site.kind === 'cherryBlock') {
+    if (site.key !== 'bank') shell(ctx, site);
+    buildCherryBlock(ctx, site, elevation);
+  } else if (site.kind === 'bp' || site.kind === 'mfa') canopy(ctx, site.kind === 'bp');
   else {
     shell(ctx, site);
     const build = { square, block: blockOffice, wash, heaven: store, toro, images: salon, fire };

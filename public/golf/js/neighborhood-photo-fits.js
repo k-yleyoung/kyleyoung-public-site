@@ -29,6 +29,10 @@ const row = (us, w, h, colour, out) => us.map(u => bush(u, w, h, colour, out));
 const siding = (wallColour, roofColour, trim = white) => ({ wall: 'siding', wallColour, roofColour, trim });
 const brick = (wallColour, roofColour, trim = white) => ({ wall: 'brick', wallColour, roofColour, trim });
 
+// Later surveys reuse the same dimensions and casing rules after footprint alignment.
+export const frontage = { cream, white, coal, cedar, olive, sash, picture, door, lamp, drain,
+  garage, porch, cladding, bed, bush, row, siding, brick };
+
 const homes = new Map();
 function survey(street, camera, fits) {
   for (const [id, views, spec] of fits) homes.set(id, { ...spec, streetReference: { street, camera, views } });
@@ -669,6 +673,10 @@ survey('Northwood Terrace',[-1191.3,1218.69],[
 export function neighborhoodPhotoFit(b) {
   const survey = homes.get(b.id);
   if (!survey || b.kind !== 'house' || !b.roofParts?.length || b.fit?.streetReference) return b;
+  return applyStreetFit(b, survey);
+}
+
+export function applyStreetFit(b, survey) {
   const { streetReference, planting, style, add = [], amend, keep = () => true } = survey;
   const [x, z] = streetReference.camera;
   if (!b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < 39)) return b;
