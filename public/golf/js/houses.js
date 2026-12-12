@@ -1398,7 +1398,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'locust-victorian') return buildLocustVictorian(buf, b, { ground, lod, style: S, mat: MAT });
-  const downtown = b.washingtonSouth ?? b.cherryBlock ?? washingtonSite(b);
+  const downtown = b.washingtonSouth ?? b.walnutRow ?? b.civicBlock ?? b.cherryBlock ?? washingtonSite(b);
   if (downtown) return buildWashingtonFront(buf, b, downtown, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
   const storefront = storefrontFor(b);
@@ -4995,16 +4995,23 @@ export function buildSigns(signs, makeCanvas) {
     if (key) shared.set(key, row);
     return row;
   });
-  const rowH = Math.min(64, Math.floor(2048 / rows.length));
-  const W = Math.min(1024, Math.ceil(Math.max(1, ...rows.map(r => r.aspect)) * rowH));
-  const H = rows.length * rowH;
+  // Keep mural illustrations legible at sidewalk distance without increasing
+  // the cost of lettering in other cells or allocating another draw call.
+  const total = rows.reduce((h, row) => h + (row.s.mural ? 512 : 64), 0);
+  const scale = Math.min(1, 2048 / total);
+  let H = 0;
+  for (const row of rows) {
+    row.y = H;
+    row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
+    H += row.height;
+  }
+  const W = Math.min(1024, Math.ceil(Math.max(1, ...rows.map(r => r.aspect * r.height))));
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const pos = [];
   const uv = [];
   const idx = [];
-  rows.forEach(({ s, index: i, aspect }) => {
-    const y = i * rowH;
+  rows.forEach(({ s, y, height: rowH, aspect }) => {
     const [bg, fg] = s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
       ctx.fillStyle = bg;
@@ -5047,8 +5054,7 @@ export function buildSigns(signs, makeCanvas) {
     ctx.restore();
   });
   signs.forEach((s, i) => {
-    const { index, aspect } = faces[i];
-    const y = index * rowH;
+    const { y, height: rowH, aspect } = faces[i];
     const used = Math.min(W, rowH * aspect);
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);

@@ -5,11 +5,11 @@ import { SURFACE } from './config.js';
 // The 1298 Main Street mural and Cherry 1140 inform the square's masonry and
 // awnings. The 500 and 600 blocks follow Street View. Other shop names are illustrative.
 const shops = [
-  [192479683, 1568.4, 'FLORIST'],
-  [310358329, 1574.8, 'FRAME SHOP'],
-  [991893068, 1606.3, 'FURNITURE'],
-  [68913671, 1598.4, 'HOUSE OF COFFEE', 163],
-  [857651857, 1607.8, 'ART STUDIO', 163],
+  [192479683, 1568.4, 'DOWNTOWN NUTRITION'],
+  [310358329, 1574.8, 'WASHINGTON'],
+  [991893068, 1606.3, 'Washington Street'],
+  [68913671, 1598.4, 'WARREN', 163],
+  [857651857, 1607.8, 'THE CLIPPER', 163],
   [353727776, 1656.1, 'HABERDASHERY'],
   [571892918, 1662.3, 'ICE CREAM'],
   [47505043, 1668.6, 'BOOKS & PAPER'],
@@ -92,7 +92,7 @@ export const WASHINGTON_SURVEY = [
       { type: 'hydrant', x: 54.3, z: 1634.02, heading: 0 },
       ...Array.from({ length: 10 }, (_, i) => {
         const z = 1598.7 + i * 3.16;
-        return { type: 'parking-paint', x: 41.8, z, a: [39.1,z], b: [44.5,z] };
+        return { type: 'parking-paint', lift: 0.089, x: 41.8, z, a: [39.1,z], b: [44.5,z] };
       }),
     ], 18569507),
     finish: { surface: 'asphalt', kerb: 'square', gutter: 0.22, markings: 'none' },
@@ -135,7 +135,7 @@ export const WASHINGTON_SURVEY = [
     [paving(99, 2196, 141, 2238, '#b7b2a9'), paving(126, 2182, 140, 2196), paving(105, 2238, 141, 2241)],
     Array.from({ length: 6 }, (_, i) => {
       const x = 100.94 + i * 2.86;
-      return { type: 'parking-paint', x, z: 2229, a: [x, 2226.8], b: [x, 2231.45] };
+      return { type: 'parking-paint', lift: 0.114, x, z: 2229, a: [x, 2226.8], b: [x, 2231.45] };
     }),
     550181763,
   ),

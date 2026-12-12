@@ -1,6 +1,7 @@
 // Street-level surveys in the south atlas. Camera positions are metres in the
 // core frame. View numbers refer to the original Chillicothe Street References.
 // Read the aligned outlines, preserving the DEM, collision and LiDAR records.
+import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
@@ -34,8 +35,9 @@ export function fitSouthHomes(course) {
   for (let i = 0; i < course.buildings.length; ++i) {
     const b = course.buildings[i], spec = homes.get(b.id);
     if (!spec || b.kind !== 'house' || b.door || b.fit || b.style?.source === 'seen') continue;
-    const revised = applyStreetFit(b, spec);
-    if (revised === b) continue;
+    const base = Number.isFinite(spec.front) ? { ...b, front: spec.front } : b;
+    const revised = applyStreetFit(base, spec);
+    if (revised === base) continue;
     course.buildings[i] = revised;
     if (treeFixes.has(b.id)) replacements.push(treeFixes.get(b.id));
   }
@@ -481,3 +483,5 @@ const treeFixes = new Map([
     remove:[[-81.5,2711.5,17.976,8]],add:[[-84.37,2706.46,15.62,6.6,0]],
   }],
 ]);
+
+numberedStreetHomes(block);

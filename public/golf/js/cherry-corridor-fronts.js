@@ -1,6 +1,7 @@
 // Street-level details for the Cherry survey. Like the Washington facades,
 // these draw into the existing static district buffers, with no new textures.
 import { Color } from 'three';
+import { buildWalnutRow } from './walnut-row-fronts.js';
 import { tellerIslands } from './cherry-corridor.js';
 
 const pale = 0xe7e5d8,
@@ -427,6 +428,8 @@ export function buildCherryBlock(ctx, site, elevation) {
   const edge = (a, b) => elevation(ctx, a, b);
   const wall = (a, b) => edge(p[a], p[b]);
   switch (site.key) {
+    case 'walnut':
+      return buildWalnutRow(ctx, site, elevation, shrub);
     case 'dentistry':
       return dentistry(ctx, wall(5, 4), wall(4, 3));
     case 'accounts':

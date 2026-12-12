@@ -1,3 +1,5 @@
+import {buildCivicFront} from './civic-fronts.js';
+import {civicFloor} from './civic-block.js';
 import { buildSouthElevation } from './south-elevations.js';
 import { buildCourtRow } from './washington-row.js';
 import { buildCherryBlock } from './cherry-corridor-fronts.js';
@@ -547,6 +549,7 @@ function shell(ctx, s) {
     cherry: [0x904a40, M.VARIEGATED_BRICK],
     annex: [0x834d42, M.BRICK],
     temple: [0xc78b67, M.BRICK],
+    civic: [s.tint, M.BRICK],
     square: [s.tint ?? masonry[s.i % 8], M.VARIEGATED_BRICK],
     wash: [brick, M.VARIEGATED_BRICK],
     fire: [0x884838, M.VARIEGATED_BRICK],
@@ -579,9 +582,13 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
     before = buf.triangles,
     start = buf.pos.length;
   const floor =
+    site.kind==='civic' ? (site.key==='hall'?civicFloor(ground):ground(...b.poly[site.i])+.033) :
     (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
   const ctx = { buf, b, mat, signs, ground, near: lod !== 'far', top: site.height ?? b.height, floor };
-  if (site.kind === 'washingtonSouth') buildSouthElevation(ctx,site,elevation);
+  if (site.kind === 'civic') {
+    shell(ctx,site);
+    buildCivicFront(ctx,site,elevation);
+  } else if (site.kind === 'washingtonSouth') buildSouthElevation(ctx,site,elevation);
   else if (site.kind === 'cherryBlock') {
     if (site.key !== 'bank') shell(ctx, site);
     buildCherryBlock(ctx, site, elevation);

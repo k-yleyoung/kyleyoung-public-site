@@ -319,7 +319,10 @@ export function buildCourtRow(ctx, front, s, elevation) {
   else if (s.front === 'press') office(ctx, front, s);
   else if (['cafe', 'clothing', 'tailor'].includes(s.front)) clothes(ctx, front, s);
   else if (['north', 'middle', 'corner'].includes(s.front)) bankFace(ctx, front, s, elevation);
-  else merchant(ctx, front, s);
+  else {
+    merchant(ctx, front, s);
+    if (s.front === 'hartman' && ctx.near) hartmanReturn(ctx, elevation(ctx, ctx.b.poly[2], ctx.b.poly[1]));
+  }
 }
 
 // The stone arch, its concentric voussoirs and the divided fanlight have
@@ -580,4 +583,46 @@ function fiveHundred(ctx, f, s) {
     label(L / 2 - width / 2, 3.024, width, 0.37, 0.13, s.text, blue ? '#f3efe6' : '#675846');
     if (blue) box(0.13, 2.67, L - 0.26, 0.142, 0.96, 0.97, 0x313a46, M.METAL);
   }
+}
+
+// North return of Hartman House, seen from Webster. The iron stair stays
+// against the side wall and projects just over a metre onto the sidewalk.
+function hartmanReturn(ctx, side) {
+  const { box, panel, L, p, face } = side;
+  const { mat: M, top: H } = ctx;
+  panel(0.01, -0.19, L - 0.02, H + 0.19, 0.037, 0x52606b, M.STUCCO);
+  for (const y of [3.94, 9.72, 10.05]) box(0.015, y, L - 0.03, 0.153, 0.202, 0.218, 0x93a6ae);
+  for (let i = 0; i < 10; i++) {
+    const x = 1.33 + (i * (L - 2.66)) / 9;
+    side.arch(x - 0.66, 4.78, 1.32, 3.78, 0.099, 0x424b54, 0x91a1ab);
+    side.window(x - 0.628, 4.806, 1.256, 3.233, 0.133, ink, 1, 2, 0.217 + i * 0.023);
+    box(x - 0.801, 4.647, 1.602, 0.152, 0.22, 0.217, 0x93a6ae);
+    box(x - 0.115, 8.492, 0.23, 0.29, 0.191, 0.173, cream);
+    box(x - 1.266, 0.01, 0.192, H - 0.01, 0.172, 0.169, 0x6e808a);
+    if (i < 8) side.window(x - 0.56, 1.263, 1.123, 1.912, 0.132, slate, 1, 2, 0.27);
+  }
+  const start = 6.1,
+    run = 6.57,
+    top = 4.47;
+  side.door(start + run + 0.18, top, 1.126, 2.47, 0.205, ink);
+  box(start + run, top - 0.117, 1.65, 0.117, 1.36, 1.337, ink, M.METAL, true);
+  for (let i = 0; i < 23; i++) {
+    const x = start + (i * run) / 23,
+      y = ((i + 1) * top) / 23;
+    box(x, y - 0.063, run / 23 + 0.018, 0.063, 1.344, 1.236, ink, M.METAL, true);
+    box(x + 0.087, y, 0.038, 0.98, 1.344, 0.049, ink, M.METAL, true);
+  }
+  for (const y of [0.107, 1.036]) {
+    face(
+      [
+        p(start, y, 1.374),
+        p(start + run, top + y, 1.374),
+        p(start + run, top + y + 0.104, 1.374),
+        p(start, y + 0.104, 1.374),
+      ],
+      ink,
+    );
+    box(start + run, top + y, 1.65, 0.085, 1.375, 0.081, ink, M.METAL, true);
+  }
+  for (let j = 0; j < 11; j++) box(start + run + j * 0.156, top, 0.042, 1.09, 1.36, 0.056, ink, M.METAL, true);
 }

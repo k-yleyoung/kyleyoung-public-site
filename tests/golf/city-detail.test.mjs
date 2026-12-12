@@ -42,7 +42,9 @@ test('southern storage courts use street-facing doors and graded gravel',()=>{
 });
 
 test('inferred frontages render near, face up, and leave surveyed homes unchanged',()=>{
-  for (const id of [83417808,187468384,772384786,78180668]) {
+  // Walnut 772384786 now has a photographed gallery. Keep a nearby inferred
+  // Walnut entrance and a separate tall flat-roof case in this test.
+  for (const id of [83417808,187468384,593997926,1005343658,78180668]) {
     const b=world.course.buildings.find(b=>b.id===id);
     const buf=build(b);
     for(const mat of [MAT.WALK_SLAB,MAT.DRIVE_SLAB,MAT.MULCH,MAT.PORCH_LAMP]) assert.ok(buf.mat.includes(mat),id+' '+mat);

@@ -1047,7 +1047,7 @@ export function buildStreetItems(buf, world, items) {
       if (length < 0.1) continue;
       const nx = -(bz - az) * 0.067 / length, nz = (bx - ax) * 0.067 / length;
       const section = ([x, z]) => [[x - nx, z - nz], [x + nx, z + nz]];
-      pavementFaces([section(it.a), section(it.b)], h, 0.046, (quad) => {
+      pavementFaces([section(it.a), section(it.b)], h, it.lift ?? 0.046, (quad) => {
         buf.face(quad, C.parkingPaint, MAT.PARKING_PAINT, quad.map(([x, , z]) => [x, z]));
       });
     } else if (it.type === 'pavement') {

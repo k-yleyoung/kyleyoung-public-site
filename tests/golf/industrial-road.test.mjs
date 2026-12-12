@@ -11,7 +11,7 @@ import {newVehicle,vehicleStep,parkedVehicleKind} from '../../public/golf/js/veh
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async url => new Response(readFileSync(new URL(url))));
 const {course} = world;
-const sites = course.buildings.filter(b => b.industrialSite);
+const sites = course.buildings.filter(b => b.industrialSite && !b.industrialSite.district);
 const model = name => sites.find(b => b.industrialSite.model === name);
 function build(b,lod='near') {
   const buf = new GeoBuffer();
@@ -77,4 +77,50 @@ test('service drive stays clear, parked cars fit and reloading does not add dupl
   const before=count();
   fitIndustrialRoad(course,world.surface,pointInPolygon);
   assert.deepEqual(count(),before);
+});
+
+test('south Harvester and International Road have seven distinct shop fronts at both distances',()=>{
+  const shops=course.buildings.filter(b=>b.industrialSite?.district==='harvester');
+  assert.equal(shops.length,7);
+  const plans=new Map();
+  let count=0, distant=0;
+  for(const shop of shops){
+    const near=build(shop),far=build(shop,'far');
+    assert.equal(shop.kind,'industrial');
+    assert.ok(near.buf.triangles>far.buf.triangles);
+    assert.equal(far.report.signs.length,0);
+    count+=near.buf.triangles;
+    distant+=far.buf.triangles;
+    plans.set(shop.industrialSite.model,near);
+  }
+  assert.ok(count<10_000 && distant<900);
+  assert.equal(plans.size,7);
+  assert.match(plans.get('plumbing').report.signs[0].text,/TOWN & COUNTRY/);
+  assert.match(plans.get('diesel').report.signs[0].text,/CHILLICOTHE DIESEL INC/);
+  assert.ok(plans.get('brick').buf.mat.includes(MAT.VARIEGATED_BRICK));
+  assert.ok(!plans.get('brick').buf.mat.includes(MAT.ROLL_UP));
+  assert.ok(plans.get('fleet').buf.mat.includes(MAT.ROLL_UP));
+  assert.ok(plans.get('freight').buf.mat.includes(MAT.GLASS));
+  assert.equal(world.treesNear(905.5,3617.5,.5).length,0);
+  assert.equal(world.treesNear(813.5,3576.5,.5).length,0);
+  assert.equal(world.buildingAt(915,3632)?.id,46805688);
+  assert.equal(world.buildingAt(950,3573)?.id,925491789);
+});
+
+test('new Harvester trucks and cars rest on the paved yards and leave the central garage approaches clear',()=>{
+  const trucks=course.parked.filter(([x,z])=>x>815 && x<947 && z>3542 && z<3686);
+  assert.equal(trucks.length,11);
+  for(const [x,z,yaw,k] of trucks) {
+    assert.equal(world.streetSurfaceAt(x,z),SURFACE.PATH);
+    const v=newVehicle(parkedVehicleKind(k),[x,z],yaw);
+    assert.deepEqual(vehicleStep(v,{},world,1/60).hits,[]);
+    assert.ok(Math.hypot(v.x-x,v.z-z)<.001);
+  }
+  for(const [a,b,z] of [[905,926,3617],[933,944,3572],[814,831,3569]]){
+    for(let x=a;x<b;x++){
+      assert.equal(world.buildingAt(x,z),null);
+      assert.ok([SURFACE.PATH,SURFACE.ROAD].includes(world.streetSurfaceAt(x,z)));
+      assert.ok(trucks.every(([tx,tz])=>Math.hypot(tx-x,tz-z)>2.4));
+    }
+  }
 });

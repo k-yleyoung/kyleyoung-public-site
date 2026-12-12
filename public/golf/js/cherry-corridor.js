@@ -1,3 +1,5 @@
+import { fitWalnutRow, walnutRowPeaks, walnutRowStreet } from './walnut-row.js';
+
 // Cherry St, Polk to Webster. IDs are checked against one surveyed corner,
 // since some earlier city extracts have very different building outlines.
 // The drawing routines rely on a specific winding and corner order.
@@ -27,7 +29,8 @@ export const tellerIslands = [
 ];
 export function fitCherryBlock(b) {
   const entry = fronts.get(b.id);
-  if (!entry || b.venueKey || b.frontage || b.fit || b.door || b.style?.source) return;
+  if (!entry) return fitWalnutRow(b);
+  if (b.venueKey || b.frontage || b.fit || b.door || b.style?.source) return;
   const [key, ref, x, z, height, ridge, material, tint] = entry;
   const [corner, count] = {
     accounts: [0, 4], shed: [1, 4], warehouse: [1, 12], garage: [1, 10],
@@ -45,6 +48,7 @@ export function fitCherryBlock(b) {
 }
 // 1122 places the tree south of the entrance. Remove its obsolete trunk in lane two.
 export const cherryPeaks = [
+  ...walnutRowPeaks,
   [71.5, 1668.5, 7.1022, 3],
   [38.5, 1567.5, 6.52229, 1.5, 1],
   [93.5, 1448.5, 4.33101, 2.5],
@@ -62,6 +66,7 @@ const pad = (x, z, u, v, material = 'concrete', colour = '#bdb6a9') => ({
 });
 const road = 18569507;
 export const cherryPaving = [
+  walnutRowStreet,
   {
     road,
     from: [47.1, 1348.4],

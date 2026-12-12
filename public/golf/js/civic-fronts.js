@@ -1,0 +1,554 @@
+import { paintBread, paintCollege, paintGallery } from './civic-murals.js';
+import { buildWest } from './civic-west.js';
+import { civicSteps } from './civic-block.js';
+
+const limestone = 0xe2ddcf,
+  ivory = 0xf6f3e7,
+  bronze = 0x363534,
+  iron = 0x303239,
+  green = 0x145946,
+  oak = 0x934834;
+
+function pitched(f, u, y, w, h, d, tone) {
+  const { p, face } = f;
+  face([p(u, y, d), p(u + w, y, d), p(u + w / 2, y + h, d)], tone);
+}
+function planter(ctx, f, u, base, d, w, n = 16) {
+  const { box } = f,
+    M = ctx.mat;
+  box(u, base - 0.27, w, 0.72, d, 0.92, oak, M.BRICK, true);
+  box(u - 0.046, base + 0.45, w + 0.092, 0.083, d + 0.04, 1.01, limestone, M.STONE, true);
+  box(u + 0.05, base + 0.53, w - 0.1, 0.167, d - 0.037, 0.83, 0x43552e, M.PLAIN, true);
+  for (let i = 0; i < n; i++) {
+    const a = u + 0.16 + ((w - 0.32) * i) / n,
+      z = d - 0.36 + 0.32 * Math.cos(i * 2.73),
+      h = base + 0.61 + 0.15 * Math.sin(i * 2.28);
+    box(a - 0.095, h, 0.19, 0.18, z, 0.19, 0x608140, M.PLAIN, true);
+    box(
+      a - 0.045,
+      h + 0.16,
+      0.105,
+      0.095,
+      z + 0.02,
+      0.094,
+      [0xe9594f, 0xe6b839, 0xf1d880, 0x942e5b][i % 4],
+      M.PLAIN,
+      true,
+    );
+  }
+}
+function drum(f, x, y, z, r0, r1, h, c, n = 16) {
+  const pt = (i, r, k) => f.p(x + Math.cos((i * 2 * Math.PI) / n) * r, y + k, z + Math.sin((i * 2 * Math.PI) / n) * r);
+  for (let i = 0; i < n; i++) f.face([pt(i + 1, r0, 0), pt(i, r0, 0), pt(i, r1, h), pt(i + 1, r1, h)], c);
+}
+function rail(f, x, y, z, dy, dz, w, c) {
+  const q = (a, b, t) => f.p(x + a, y + b + dy * t, z + dz * t);
+  for (const u of [0, w]) f.face([q(u, 0, 0), q(u, w, 0), q(u, w, 1), q(u, 0, 1)], c);
+  f.face([q(0, w, 0), q(w, w, 0), q(w, w, 1), q(0, w, 1)], c);
+}
+
+function cityHall(ctx, f, s, edge) {
+  const { L, p, box, panel, label } = f,
+    { near, top: H, mat: M, b } = ctx;
+  const mid = L / 2;
+  const levels = [
+    [2.24, 2.26],
+    [5.89, 1.64],
+    [8.64, 1.31],
+  ];
+  const stone = 0xd4ccb9;
+  panel(0, -0.55, L, 1.11, 0.074, stone, M.STONE);
+  panel(0, 10.24, L, 1.58, 0.05, stone, M.STONE);
+  box(0, 1.88, L, 0.32, 0.22, 0.21, limestone, M.STONE);
+  box(mid - 6.49, 10.28, 12.98, 1.56, 0.54, 0.586, limestone, M.STONE);
+  for (const side of [-1, 1]) {
+    for (const dx of [8.91, 12.55]) {
+      const x = mid + side * dx;
+      for (const [y, h] of levels) {
+        if (!near) {
+          panel(x - 1.16, y, 2.32, h, 0.084, 0x454f54);
+          continue;
+        }
+        box(x - 1.21, y - 0.087, 2.42, h + 0.165, 0.157, 0.155, stone, M.STONE);
+        for (const u of [x - 1.026, x + 0.025]) f.window(u, y, 1, h, 0.162, ivory, 1, 2, 0.264 + dx * 0.021);
+        box(x - 1.26, y + h, 2.52, 0.122, 0.25, 0.257, limestone, M.STONE);
+        box(x - 1.22, y - 0.12, 2.44, 0.116, 0.222, 0.21, limestone, M.STONE);
+      }
+      if (!near) continue;
+      for (const u of [x - 1.21, x + 1.05]) box(u, 7.48, 0.16, 1.17, 0.14, 0.14, stone, M.STONE);
+      for (const u of [x - 1.05, x + 0.89]) for (const y of [7.6, 8.26]) panel(u, y, 0.16, 0.19, 0.151, stone);
+    }
+  }
+  for (const dx of [-3.67, 0, 3.67]) {
+    const x = mid + dx;
+    if (!near) {
+      panel(x - 1.01, 5.87, 2.02, 3.44, 0.093, 0x566074);
+      continue;
+    }
+    f.arch(x - 1.11, 5.77, 2.22, 4.01, 0.115, 0xd8d8d1, limestone);
+    for (const u of [x - 1, x + 0.014]) {
+      f.window(u, 5.86, 0.986, 2.6, 0.162, ivory, 1, 2, 0.25);
+      if (dx !== 0) f.window(u, 2.24, 0.986, 2.27, 0.172, ivory, 1, 2, 0.265);
+    }
+    for (const y of dx === 0 ? [5.73] : [2.11, 4.49, 5.73])
+      box(x - 1.21, y, 2.42, 0.139, 0.264, 0.262, limestone, M.STONE);
+    box(x - 0.11, 9.79, 0.22, 0.55, 0.253, 0.25, stone);
+  }
+  for (const dx of [-5.46, -1.82, 1.82, 5.46]) {
+    const x = mid + dx;
+    if (!near) {
+      box(x - 0.36, 1.36, 0.72, 9.1, 0.82, 0.76, limestone);
+      continue;
+    }
+    box(x - 0.57, 1.29, 1.14, 0.94, 1.18, 1.21, stone, M.STONE, true);
+    for (const [y, r, t, h] of [
+      [2.21, 0.566, 0.566, 0.135],
+      [2.345, 0.547, 0.42, 0.161],
+      [2.506, 0.42, 0.326, 7.12],
+      [9.626, 0.368, 0.402, 0.11],
+      [9.736, 0.385, 0.378, 0.237],
+      [9.973, 0.382, 0.55, 0.228],
+    ]) {
+      drum(f, x, y, 0.617, r, t, h, limestone);
+    }
+    box(x - 0.55, 10.19, 1.1, 0.122, 1.17, 1.17, limestone, M.STONE, true);
+  }
+  const step = civicSteps,
+    landing = step.count * step.rise,
+    reach = step.landing + step.count * step.tread;
+  box(
+    mid - step.width / 2,
+    -0.42,
+    step.width,
+    landing + 0.42,
+    step.landing,
+    step.landing + 0.05,
+    stone,
+    M.CONCRETE,
+    true,
+  );
+  if (!near) return;
+  for (let i = 0; i < step.count; i++) {
+    const height = (i + 1) * step.rise;
+    box(
+      mid - step.width / 2,
+      -0.49,
+      step.width,
+      height + 0.49,
+      reach - i * step.tread,
+      step.tread + 0.018,
+      0xb3aba0,
+      M.CONCRETE,
+      true,
+    );
+    panel(mid - step.width / 2, height - 0.031, step.width, 0.03, reach - i * step.tread + 0.004, 0xe4dacc);
+  }
+  for (const dx of [-7, -1.69, 1.69, 7]) {
+    const x = mid + dx;
+    rail(f, x, landing + 0.91, step.landing, -landing, step.tread * step.count, 0.056, iron);
+    for (let i = 0; i <= 8; i++) {
+      const h = landing - i * step.rise;
+      box(x, h - 0.145, 0.053, 1.067, step.landing + i * step.tread, 0.055, iron, M.PLAIN, true);
+    }
+  }
+  for (const u of [0, L - 8.62]) {
+    for (const y of [10.07, 10.56, 11.37, 11.62]) box(u, y, 8.62, 0.155, 0.317, 0.32, limestone, M.STONE);
+    for (let i = 0; i < 4; i++) {
+      const x = u + i * 2.16;
+      panel(x + 0.105, 10.79, 1.946, 0.484, 0.157, s.tint, M.BRICK);
+      box(x + 0.09, 11.754, 0.48, 1.193, 0.158, 0.17, s.tint, M.BRICK);
+      if (i % 2 === 0) box(x + 0.04, 1.994, 0.69, 0.5, 0.19, 0.18, stone, M.STONE);
+    }
+  }
+  for (const y of [10.264, 10.534, 11.387, 11.575]) box(mid - 6.39, y, 12.78, 0.127, 1.23, 1.2, limestone, M.STONE);
+  label(mid - 5.31, 10.684, 10.62, 0.686, 0.568, s.text, '#837d71');
+  box(mid - 1.2, landing, 2.4, 3.27, 0.205, 0.22, limestone, M.STONE);
+  for (const x of [mid - 0.87, mid]) f.door(x, landing, 0.87, 2.35, 0.272, ivory);
+  f.window(mid - 0.87, 3.74, 1.74, 0.67, 0.253, ivory, 1, 1, 0.22);
+  label(mid - 0.56, 3.79, 1.12, 0.472, 0.304, '715');
+  for (const x of [mid - 1.37, mid + 1.18]) {
+    box(x, 3.84, 0.19, 0.364, 0.41, 0.43, 0xc7a765, M.PORCH_LAMP, true);
+    box(x - 0.037, 4.19, 0.264, 0.07, 0.44, 0.42, iron);
+  }
+  box(mid - 1.36, 4.615, 2.72, 0.112, 0.417, 0.43, limestone);
+  pitched(f, mid - 1.34, 4.717, 2.68, 0.91, 0.39, ivory);
+  pitched(f, mid - 1.12, 4.753, 2.24, 0.734, 0.415, 0xb2ae9f);
+  pitched(f, mid - 0.909, 4.821, 1.818, 0.536, 0.42, 0xd5cfc2);
+  // Municipal forecourt, equipment, flowerbeds and folded flags.
+  const foot = (u, d) => {
+    const [x, , z] = p(u, 0, d);
+    return ctx.ground(x, z) - ctx.floor;
+  };
+  for (const u of [2, 4.5, 6.42, L - 3.64, L - 2.47]) {
+    const y = foot(u, 1.01);
+    box(u, y - 0.08, 0.9, 1.015, 1.23, 0.9, 0x7c827d, M.METAL, true);
+    panel(u + 0.057, y + 0.107, 0.784, 0.74, 1.238, 0x505962, M.LOUVER);
+  }
+  for (const [i, u] of [1.67, 4.18].entries()) {
+    const h = i ? 7.93 : 7.15;
+    box(u, -0.29, 0.084, h + 0.34, 4.46, 0.09, 0xc7c6bc, M.METAL, true);
+    for (let j = 0; j < 9; j++) {
+      const q = (k, v) =>
+        p(u + 0.048 - k * 0.198, h - 0.108 - v - 0.035 * k - 0.07 * Math.sin(k), 4.416 + Math.sin(k * 1.07) * 0.132);
+      ctx.buf.face(
+        [q(j, 0), q(j + 1, 0), q(j + 1, 0.97), q(j, 0.97)],
+        i ? [1, 1, 1] : [0.022, 0.044, 0.15],
+        i ? M.FLAG : M.PLAIN,
+        [
+          [j / 9, 1],
+          [(j + 1) / 9, 1],
+          [(j + 1) / 9, 0],
+          [j / 9, 0],
+        ],
+      );
+    }
+  }
+  const base = foot(3.12, 7.02);
+  box(1.22, base - 0.19, 3.91, 2.04, 7.02, 0.53, 0x603f38, M.BRICK, true);
+  panel(1.426, base + 0.292, 3.5, 1.305, 7.036, 0xe7dfcc);
+  label(1.62, base + 0.945, 3.11, 0.461, 7.064, 'CITY HALL', '#5a4432');
+  label(1.575, base + 0.466, 3.2, 0.49, 7.064, 'Chillicothe', '#293d48');
+  planter(ctx, f, mid - 1.548, foot(mid, 9.726), 9.726, 3.096, 28);
+  planter(ctx, f, L - 7.17, foot(L - 7, 7.381), 7.381, 6.09, 42);
+  for (const u of [mid - 2.04, mid + 1.47]) planter(ctx, f, u, landing, 1.26, 0.597, 6);
+  // Repeat the paired windows on the side returns, stopping before the rear.
+  for (const [a, e] of [
+    [0, 1],
+    [2, 3],
+    [3, 0],
+  ]) {
+    const side = edge(ctx, b.poly[a], b.poly[e]);
+    for (const y of [1.925, 10.19, 11.58]) side.box(0, y, side.L, 0.164, 0.194, 0.201, limestone, M.STONE);
+    const n = a === 3 ? 7 : 6;
+    for (let j = 0; j < n; j++) {
+      const x = ((j + 0.5) * side.L) / n;
+      for (const [y, h] of levels) {
+        side.window(x - 0.961, y, 1.922, h, 0.086, limestone, 2, 2, 0.18 + j * 0.034);
+        side.box(x - 1.036, y - 0.12, 2.072, 0.121, 0.177, 0.18, limestone, M.STONE);
+      }
+    }
+  }
+  for (const [u, d, w] of [
+    [3, 9, 2],
+    [19, 16, 3.9],
+    [12, 19, 2.6],
+  ]) {
+    box(u, H, w, 0.68, -d, 1.89, 0xa9a296, M.METAL, true);
+    panel(u + 0.13, H + 0.094, w - 0.26, 0.477, -d + 0.016, 0x4e585c, M.LOUVER);
+  }
+}
+
+export function buildCivicFront(ctx, s, edge) {
+  const f = edge(ctx, ctx.b.poly[s.i], ctx.b.poly[s.j]);
+  if (s.key === 'hall') return cityHall(ctx, f, s, edge);
+  if (s.key === 'donut') return donutPalace(ctx, f, s, edge);
+  if (s.key === 'clipper') return clipper(ctx, f, s);
+  if (s.key === 'warren') return warren(ctx, f, s);
+  if (['north', 'oriel', 'pale'].includes(s.key)) return buildWest(ctx, f, s, edge);
+  if (['college', 'hoods'].includes(s.key)) return college(ctx, f, s, edge);
+  return webster(ctx, f, s, edge);
+}
+
+function stripes(f, x, y, w) {
+  const { p, face, panel } = f;
+  const count = Math.round(w / 0.28);
+  for (let j = 0; j < count; j++) {
+    const a = x + (j * w) / count,
+      t = w / count;
+    for (const [u, r, tone] of [
+      [0, 0.74, 0x244537],
+      [0.74, 0.81, 0xc9bb8e],
+      [0.81, 0.953, 0x864431],
+      [0.953, 1, 0xe0c8a6],
+    ]) {
+      const l = a + u * t,
+        h = a + r * t;
+      face([p(l, y, 0.98), p(h, y, 0.98), p(h, y + 0.59, 0.08), p(l, y + 0.59, 0.08)], tone);
+      panel(l, y - 0.13, h - l, 0.134, 0.98, tone);
+    }
+  }
+}
+function warren(ctx, f, s) {
+  const { L, box, panel, label } = f,
+    { near, mat: M } = ctx;
+  panel(0.79, 3.52, L - 1.58, 3.07, 0.062, 0x857565);
+  panel(0.28, 0.17, L - 0.56, 2.33, 0.06, iron);
+  if (!near) return;
+  for (const u of [0.035, L - 0.78]) box(u, 3.44, 0.745, 3.21, 0.746, 0.75, s.tint, M.BRICK);
+  box(0.039, 3.36, L - 0.078, 0.147, 0.886, 0.89, iron);
+  box(0.13, 6.48, L - 0.26, 0.13, 0.813, 0.812, limestone);
+  const x = L * 0.5;
+  f.arch(x - 0.814, 3.47, 1.628, 2.78, 0.11, iron, ivory);
+  for (const u of [x - 0.824, x]) f.door(u, 3.5, 0.814, 2.1, 0.136, ivory);
+  // A shallow balcony with narrow black ironwork, two chairs and a table.
+  for (let j = 0; j < 23; j++) box(0.735 + (j * (L - 1.47)) / 22, 3.45, 0.026, 1.02, 0.852, 0.027, iron, M.PLAIN, true);
+  for (const y of [3.53, 4.45]) box(0.71, y, L - 1.42, 0.046, 0.877, 0.061, iron, M.PLAIN, true);
+  for (const u of [0.99, L - 1.56]) {
+    box(u, 3.91, 0.55, 0.076, 0.781, 0.481, iron, M.PLAIN, true);
+    box(u, 3.985, 0.55, 0.414, 0.336, 0.082, iron, M.PLAIN, true);
+    for (const a of [u, u + 0.491]) box(a, 3.45, 0.053, 0.49, 0.679, 0.064, bronze, M.PLAIN, true);
+  }
+  box(3.49, 4.06, 0.582, 0.044, 0.72, 0.47, oak, M.PLAIN, true);
+  box(3.75, 3.43, 0.071, 0.63, 0.493, 0.08, iron, M.PLAIN, true);
+  for (const y of [2.65, 6.73]) stripes(f, 0.025, y, L - 0.05);
+  box(x - 0.675, 7.53, 1.35, 0.462, 0.15, 0.164, limestone, M.STONE);
+  label(x - 0.643, 7.589, 1.286, 0.355, 0.182, s.text, '#746658');
+  for (const u of [0.52, L - 1.58]) f.door(u, 0.02, 1.15, 2.39, 0.138, iron);
+  f.window(1.99, 0.49, 1.67, 1.93, 0.113, bronze, 1, 1, 0.31);
+  label(0.636, 1.962, 0.95, 0.314, 0.206, '711');
+  label(L - 1.536, 1.61, 1.068, 0.324, 0.203, 'The Loft');
+  box(0.088, 1.35, 0.387, 0.235, 0.231, 0.233, iron);
+}
+
+function hood(f, x, y, w, h, c) {
+  const { p, face, panel } = f;
+  const q = (i, d) => p(x - w * 0.5 * Math.cos((i * Math.PI) / 16), y + h * Math.sin((i * Math.PI) / 16), d);
+  for (let i = 0; i < 16; i++) {
+    face([p(x, y, 1.243), q(i + 1, 1.243), q(i, 1.243)], c);
+    face([q(i, 1.243), q(i + 1, 1.243), q(i + 1, 0), q(i, 0)], c);
+  }
+  panel(x - w * 0.5, y - 0.112, w, 0.12, 1.243, c);
+}
+function clipper(ctx, f, s) {
+  const { L, box, panel, label } = f,
+    { near, mat: M } = ctx;
+  for (const x of [1.4, 6.54, 11.63]) {
+    if (!near) {
+      panel(x - 0.53, 4.24, 1.06, 2.96, 0.05, iron);
+      continue;
+    }
+    f.arch(x - 0.52, 4.18, 1.04, 3, 0.07, 0x434244, limestone);
+    f.window(x - 0.49, 4.19, 0.98, 2.57, 0.106, ivory, 1, 2, 0.29);
+    panel(x - 0.414, 4.278, 0.828, 0.91, 0.158, 0x5e5147);
+    // Small painted barber emblems inside the lower panels.
+    for (let i = 0; i < 6; i++) {
+      const a = x - 0.333 + i * 0.107;
+      panel(a, 4.45, 0.074, 0.26 + 0.31 * Math.sin(i * 0.7), 0.169, i % 2 ? 0xbe9167 : 0xcac3b5);
+    }
+  }
+  if (!near) return;
+  for (const x of [0.34, 4.84]) f.window(x, 0.66, 1.932, 1.57, 0.089, 0x584338, 1, 1, 0.22);
+  f.door(3.046, 0.038, 1.138, 2.4, 0.143, green);
+  f.awning(0.05, 2.42, 6.92, green);
+  hood(f, 3.62, 2.44, 1.94, 0.93, green);
+  box(2.454, 3.563, 2.4, 0.841, 0.153, 0.158, limestone);
+  label(2.514, 3.94, 2.28, 0.411, 0.176, s.text, '#29375b');
+  label(2.8, 3.68, 1.708, 0.238, 0.18, 'HAIR SALON', '#584139');
+  box(8.21, 1.07, 2.66, 1.038, 0.102, 0.106, ivory);
+  label(8.27, 1.46, 2.54, 0.571, 0.125, 'Haircuts', '#ad423b');
+  label(8.41, 1.153, 2.26, 0.27, 0.126, 'Walk-ins Welcome', '#2e3a48');
+  for (const x of [5.978, 7.56]) {
+    box(x, 0.19, 0.162, 1.88, 0.218, 0.22, ivory);
+    for (let i = 0; i < 7; i++) {
+      const y = 0.276 + 0.238 * i;
+      f.face(
+        [f.p(x, y, 0.233), f.p(x + 0.162, y + 0.101, 0.233), f.p(x + 0.162, y + 0.211, 0.233), f.p(x, y + 0.11, 0.233)],
+        i % 2 ? 0x3b5276 : 0xb44237,
+      );
+    }
+  }
+  for (const u of [0.49, 2.1]) {
+    box(u, 0.01, 0.075, 0.487, 1.98, 0.64, iron, M.PLAIN, true);
+    box(u, 0.44, 0.079, 0.57, 1.37, 0.096, iron, M.PLAIN, true);
+  }
+  for (let i = 0; i < 5; i++) box(0.385, 0.46, 1.942, 0.06, 1.411 + i * 0.124, 0.102, green, M.WOOD, true);
+  for (let i = 0; i < 4; i++) box(0.385, 0.573 + i * 0.119, 1.942, 0.091, 1.471, 0.064, green, M.WOOD, true);
+  box(L - 0.47, -0.17, 0.116, 7.49, 0.161, 0.16, 0x5a4540);
+}
+
+function webster(ctx, f, s, edge) {
+  const { L, box, panel, label } = f,
+    { b, near, mat: M } = ctx;
+  const bread = s.key === 'bread',
+    ribbon = s.key === 'ribbon';
+  if (bread) {
+    const wall = edge(ctx, b.poly[1], b.poly[2]);
+    const start = 4.12;
+    wall.panel(start, 0.06, wall.L - start - 0.025, 7.96, 0.046, 0x93afbe);
+    if (near) {
+      ctx.signs.push({
+        text: s.text,
+        painted: true,
+        mural: true,
+        corners: wall.rect(start, 0.062, wall.L - start - 0.025, 7.961, 0.061),
+        drawLettering: paintBread,
+      });
+      wall.arch(2.09, 4.13, 1.057, 3.01, 0.059, iron, limestone);
+      wall.window(1.59, 4.155, 1, 2.57, 0.107, ivory, 1, 2, 0.23);
+      wall.door(0.459, 0.036, 0.976, 2.314, 0.138, bronze);
+      wall.box(1.55, 2.097, 1.13, 0.593, 0.42, 0.429, 0x837e75, M.METAL);
+      wall.panel(1.65, 2.16, 0.94, 0.437, 0.446, 0x585550, M.LOUVER);
+      planter(ctx, wall, 0.336, -0.07, 3.954, 2.757, 32);
+    }
+  }
+  panel(0.29, 0.426, L - 0.58, 1.726, 0.073, 0x343539);
+  if (!near) return;
+  const tone = bread ? green : ribbon ? 0xe4cdae : 0x876b51;
+  const frame = ribbon ? 0x907359 : bronze;
+  f.door(L * 0.5 - 0.583, 0.034, 1.166, 2.369, 0.102, frame);
+  for (const u of [0.268, L * 0.5 + 0.781]) {
+    f.window(u, 0.48, L * 0.5 - 1.049, 1.83, 0.105, frame, 1, 1, 0.265);
+    box(u - 0.044, 0.231, L * 0.5 - 0.961, 0.249, 0.18, 0.18, tone);
+  }
+  f.awning(0.09, 2.374, L - 0.18, tone);
+  if (bread) {
+    hood(f, L * 0.5, 2.411, 1.904, 0.958, green);
+    label(L * 0.5 - 0.51, 1.851, 1.02, 0.342, 0.196, '701');
+    for (let i = 0; i < 3; i++) {
+      const x = 1.55 + i * 1.18;
+      box(x, 6.95, 0.056, 0.062, 0.48, 0.48, iron, M.PLAIN, true);
+      box(x - 0.077, 6.85, 0.211, 0.156, 0.558, 0.219, iron, M.PLAIN, true);
+    }
+  } else if (ribbon) {
+    for (const x of [1.545, L - 1.545]) f.window(x - 0.55, 4.03, 1.1, 2.21, 0.119, limestone, 3, 6, 0.267);
+    panel(0.884, 6.925, L - 1.768, 0.716, 0.087, 0x947c94);
+    for (const u of [0.479, L - 1.094]) panel(u, 6.577, 0.615, 0.61, 0.082, 0x816b88);
+    label(0.968, 6.989, L - 1.936, 0.58, 0.119, s.text);
+  } else {
+    box(0.149, 2.938, L - 0.298, 0.965, 0.296, 0.311, 0x91563e, M.WOOD);
+    panel(1.03, 3.059, L - 2.06, 0.702, 0.32, ivory);
+    label(1.248, 3.15, L - 2.496, 0.507, 0.357, s.text, '#463b3c');
+    for (let j = 0; j < 3; j++) {
+      const x = 1.32 + j * 1.678;
+      box(x, 3.846, 0.062, 0.051, 0.801, 0.694, limestone, M.PLAIN, true);
+      box(x - 0.083, 3.72, 0.218, 0.124, 0.904, 0.227, ivory, M.PLAIN, true);
+    }
+  }
+  for (const u of [0.031, L - 0.82]) planter(ctx, f, u, -0.078, 1.41, 0.793, 9);
+}
+
+function college(ctx, f, s, edge) {
+  const { b, mat: M, near } = ctx,
+    { box, panel, label, L } = f;
+  const north = s.key === 'college';
+  panel(0, 0.061, L, 9.049, 0.044, 0x596c79, M.STUCCO);
+  panel(0.22, 0.46, L - 0.44, 2.46, 0.071, 0x36404a);
+  if (north) {
+    const wall = edge(ctx, b.poly[3], b.poly[2]);
+    wall.panel(0.25, 0.484, wall.L - 0.49, 8.25, 0.052, 0x8da1a6);
+    if (near)
+      ctx.signs.push({
+        corners: wall.rect(0.25, 0.484, wall.L - 0.49, 8.25, 0.087),
+        text: s.text,
+        painted: true,
+        mural: true,
+        drawLettering: paintCollege,
+      });
+  }
+  if (!near) return;
+  const span = (L - 0.51) / (north ? 3 : 4),
+    n = north ? 3 : 4;
+  for (let j = 0; j < n; j++) {
+    const x = 0.255 + (j + 0.5) * span;
+    f.window(x - 0.547, 4.34, 1.094, 2.86, 0.096, ivory, 1, 1, 0.232);
+    box(x - 0.644, 4.224, 1.288, 0.125, 0.202, 0.229, ivory);
+    box(x - 0.703, 7.18, 1.406, 0.114, 0.273, 0.276, limestone);
+    pitched(f, x - 0.731, 7.292, 1.462, 0.494, 0.249, ivory);
+    pitched(f, x - 0.456, 7.307, 0.912, 0.31, 0.258, 0xab8466);
+    for (const u of [x - 0.684, x + 0.56]) {
+      box(u, 6.861, 0.128, 0.377, 0.197, 0.192, limestone);
+      panel(u + 0.015, 7.015, 0.093, 0.097, 0.203, 0xa34b36);
+    }
+  }
+  box(0, 8.044, L, 0.097, 0.217, 0.228, ivory);
+  box(0, 8.61, L, 0.202, 0.402, 0.412, limestone);
+  box(0, 8.81, L, 0.29, 0.497, 0.518, 0x9f4a3c);
+  for (let j = 0; j < 13; j++) {
+    const u = ((j + 0.5) * L) / 13;
+    box(u - 0.069, 8.192, 0.138, 0.442, 0.346, 0.346, ivory);
+    box(u - 0.113, 8.388, 0.226, 0.211, 0.412, 0.412, limestone);
+  }
+  if (!north) {
+    pitched(f, L - 1.852, 8.77, 1.852, 0.68, 0.534, limestone);
+    pitched(f, L - 1.639, 8.873, 1.426, 0.443, 0.561, 0x964538);
+  }
+  const d = north ? 0.44 : L - 1.677;
+  f.door(d, 0.038, 1.193, 2.71, 0.148, 0x613734);
+  const x = north ? 1.753 : 0.263,
+    w = L - 2.013;
+  f.window(x, 0.417, w, 2.313, 0.123, 0x686358, 1, 1, 0.32);
+  for (const k of [1, 2]) box(x + (k * w) / 3 - 0.033, 0.429, 0.066, 2.287, 0.184, 0.069, 0xa19884);
+  box(x, 0.052, w, 0.366, 0.175, 0.181, 0xa1a494);
+  if (north) {
+    box(x - 0.054, 2.782, w + 0.109, 0.883, 0.193, 0.208, ivory);
+    label(x + 0.043, 2.911, w - 0.086, 0.598, 0.217, 'Printing', '#97543d');
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 2; j++) {
+        const a = x + 0.096 + (i * (w - 0.19)) / 3,
+          z = 0.546 + j * 1.01;
+        panel(a, z, (w - 0.36) / 3, 0.935, 0.173, 0xeee7d9);
+        panel(a + 0.126, z + 0.418, (w - 0.36) / 3 - 0.252, 0.126, 0.183, i === 1 ? 0xaa5244 : 0xbd8544);
+      }
+  } else {
+    box(x, 2.765, w, 0.624, 0.261, 0.272, 0x41413b);
+    label(x + 0.197, 2.811, w - 0.394, 0.44, 0.278, s.text);
+    // A historical picture gallery on the green wall facing the small diner.
+    const wall = edge(ctx, b.poly[1], b.poly[4]);
+    wall.panel(0.046, 0, wall.L - 0.09, 9.075, 0.073, 0x5f7748, M.STUCCO);
+    ctx.signs.push({
+      text: 'Historic Chillicothe',
+      painted: true,
+      mural: true,
+      corners: wall.rect(0.068, 0.072, wall.L - 0.135, 8.986, 0.097),
+      drawLettering: paintGallery,
+    });
+  }
+}
+
+function donutPalace(ctx, f, s, edge) {
+  const { near, mat: M, b } = ctx,
+    { p, box, face, L } = f;
+  const left = -0.38,
+    right = L + 0.38,
+    m = L / 2,
+    eave = 3.124,
+    peak = 5.14,
+    d = 22.97;
+  for (const [a, h, c, k] of [
+    [left, eave, m, peak],
+    [m, peak, right, eave],
+  ]) {
+    face(
+      [p(a, h, 0.368), p(c, k, 0.368), p(c, k, -d - 0.368), p(a, h, -d - 0.368)],
+      0xb93a31,
+      M.METALROOF,
+      5.39,
+      d + 0.736,
+    );
+    face([p(a, h - 0.14, 0.37), p(c, k - 0.14, 0.37), p(c, k, 0.37), p(a, h, 0.37)], ivory);
+  }
+  pitched(f, 0, 3.21, L, 1.92, 0.016, s.tint);
+  const rear = edge(ctx, b.poly[0], b.poly[3]);
+  pitched(rear, 0, 3.21, L, 1.92, 0.012, s.tint);
+  if (!near) return;
+  f.door(1.09, 0.014, 1.32, 2.486, 0.079, bronze);
+  f.label(1.218, 2.02, 1.086, 0.377, 0.156, 'OPEN', '#f47d77');
+  for (const a of [0, L - 0.13]) box(a, -0.165, 0.131, 3.39, 0.131, 0.179, ivory);
+  for (const [i, g] of [edge(ctx, b.poly[3], b.poly[2]), edge(ctx, b.poly[1], b.poly[0])].entries()) {
+    g.box(0, 2.973, d, 0.18, 0.343, 0.358, ivory);
+    g.panel(0, -0.408, d, 0.771, 0.034, 0xb6afa1, M.CONCRETE);
+    for (let j = 0; j < (i ? 3 : 7); j++) {
+      const u = 1.12 + j * 2.994;
+      g.window(u, 1.36, 1.712, 1.052, 0.103, 0xe0d8c5, 1, 1, 0.23 + j * 0.042);
+      g.box(u - 0.097, 1.29, 1.906, 0.093, 0.183, 0.184, ivory, M.STONE);
+    }
+  }
+  // The freestanding sign faces traffic on both approaches.
+  for (const [a, b] of [
+    [
+      [130.1, 1631.5],
+      [133.5, 1631.5],
+    ],
+    [
+      [133.5, 1631.29],
+      [130.1, 1631.29],
+    ],
+  ]) {
+    const g = edge(ctx, a, b);
+    g.box(0, 3.486, 3.4, 1.807, 0.014, 0.127, 0xb45045, M.PLAIN, true);
+    g.panel(0.083, 3.573, 3.234, 1.632, 0.04, 0xfff2d5);
+    for (const [j, t] of ['PALACE', 'DONUT'].entries())
+      g.label(0.117, 3.712 + j * 0.718, 3.166, 0.706, 0.063, t, '#bd3e2b');
+  }
+  box(-8.01, -0.568, 0.148, 4.17, 9.56, 0.18, 0xa44b3c, M.PLAIN, true);
+}

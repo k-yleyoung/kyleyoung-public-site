@@ -1,3 +1,4 @@
+import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
 import { withSouthFronts } from './washington-south.js';
 import { southWorkshops } from './south-workshops.js';
 import { greenStreet } from './green-street.js';
@@ -88,7 +89,7 @@ export class World {
     course = withSupercenterSite(course, surface);
     course = withLocustYard(withCherryExchange(course));
     this.course = withWashingtonSites(withLocalVenues(normalizeCivicPlaces(course), pointInPolygon));
-    this.course = withSouthFronts(this.course);
+    this.course = withSouthFronts(withCivicBlock(this.course));
     for (const building of this.course.buildings ?? []) {
       if (building.fit?.partsFromRoof === true) {
         const { partsFromRoof, ...fit } = building.fit;
@@ -100,7 +101,7 @@ export class World {
       const pavilion = pavilionGround(grid, this.course, land, pointInPolygon);
       const vine = withVineGarageGround(grid, this.course, pavilion, pointInPolygon);
       const laundry = withSpringhillLaundryGround(grid, this.course, vine, pointInPolygon);
-      const downtown = withWashingtonGround(grid, this.course, laundry);
+      const downtown = withWashingtonGround(grid, this.course, civicGround(grid, this.course, laundry, pointInPolygon));
       return withBarnabasGround(grid, this.course, downtown, pointInPolygon);
     };
     this.surface = surveyedGround(course.surface, surface);
@@ -108,6 +109,7 @@ export class World {
     alignSurvey(this.course, this.surface, pointInPolygon, heights);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);
+    addCivicParking(this.course);
     const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
@@ -209,6 +211,8 @@ export class World {
       const progress = (z - step.front) / step.depth;
       return Math.max(ground, step.floor + (step.base - step.floor) * progress);
     }
+    if (this.course.civicHall && x > 164 && x < 169 && z > 1570 && z < 1586)
+      return civicWalk(x, z, ground, (a, b) => this.heightAt(a, b));
     return ground;
   }
 

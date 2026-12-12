@@ -1,3 +1,4 @@
+import { fitHarvester, harvesterSite, harvesterLines } from './harvester-yards.js';
 import { SURFACE } from './config.js';
 
 // Industrial Road, looking both ways from Harvester and east across the road.
@@ -84,6 +85,7 @@ export function fitIndustrialRoad(course, land, contains) {
   course.photoTrees=[...(course.photoTrees??[]),[1020.2,3367.9,5.23,3.32,0]];
   course.features={...course.features,surveyedPavement:[...(course.features?.surveyedPavement??[]),...aprons()]};
   course.parked=[...(course.parked??[]),...parked.map(p=>p.slice())];
+  fitHarvester(course);
   // Standing box trailer on the back edge of the gravel court (0522).
   // Include its footprint in the land mask, like the Green Street container.
   if (!land || !contains || course.buildings.some(b=>b.id===810000034)) return;
@@ -162,6 +164,11 @@ export function buildIndustrialSite(W,b,{base,ground,detail,signs},M,paint) {
   }
 
   const opts={W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,zinc,black,tin,white,ivory,yellow,blue,pad,rust};
+  if (b.industrialSite.district==='harvester') {
+    harvesterLines(opts);
+    const allowance=harvesterSite(opts);
+    return detail && kind==='plumbing'?54:allowance;
+  }
   if (kind==='bin') return grainBin(opts);
   if (kind==='trailer') return trailer(opts);
   if (kind==='gloves') return gloveWorks(opts);
