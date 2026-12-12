@@ -521,7 +521,7 @@ export class Traffic {
    *   turns by approach axis, 20 s green each way with a 3 s clearance interval (a 46 s cycle on simulation time,
    *   offset by 7 s per signal). A reserved turn can finish through the clearance interval while other cars stop.
    */
-  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null } = {}) {
+  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null, streetLife = false } = {}) {
     this.lanes = lanes;
     this.performanceCars = performanceCars;
     this.roadHeight = roadHeight;
@@ -533,7 +533,8 @@ export class Traffic {
     /** Cars cleared away after standing still for a minute (a safety net against gridlock). */
     this.removedStuck = 0;
     this._id = 1;
-    this._spawnClock = 0;
+    this._spawnClock = streetLife ? SPAWN_EVERY : 0;
+    this._lastFocus = streetLife ? new Map() : null;
     this._paths = lanes.map((l) => Object.assign(makePath(l.pts, l.speed), { lane: l.id, conn: null }));
     this._links = new Map();
     this._conns = [];
@@ -956,13 +957,19 @@ export class Traffic {
   /** In a populated room, refill along radiating streets instead of waiting for a car to cross the entire atlas. */
   _refillNear(players) {
     const focus = [];
+    const next = this._lastFocus ? new Map() : null;
     for (const p of players) {
       if (!Number.isFinite(p?.x) || !Number.isFinite(p?.z)) continue;
       const heading = Number.isFinite(p.heading) ? p.heading : null;
-      focus.push({ x: p.x, z: p.z,
+      const key = p.id ?? focus.length;
+      const previous = this._lastFocus?.get(key);
+      next?.set(key, { x: p.x, z: p.z });
+      const arriving = !!next && (!previous || Math.hypot(p.x - previous.x, p.z - previous.z) > 120);
+      focus.push({ x: p.x, z: p.z, arriving, close: 0,
         fx: heading === null ? 0 : Math.sin(heading), fz: heading === null ? 0 : -Math.cos(heading), count: 0 });
     }
     if (!focus.length) return false;
+    this._lastFocus = next;
 
     let count = 0;
     for (const car of this.cars) {
@@ -970,6 +977,7 @@ export class Traffic {
       for (const p of focus) {
         const d2 = (car.x - p.x) ** 2 + (car.z - p.z) ** 2;
         if (d2 < SPAWN_MAX ** 2) p.count++;
+        if (d2 < 115 ** 2) p.close++;
         if (d2 < LOCAL_CULL ** 2) nearby = true;
       }
       if (nearby) this.cars[count++] = car;
@@ -979,6 +987,19 @@ export class Traffic {
     if (count >= this.maxCars) return true;
     const cells = this._spawnGrid ??= this._buildSpawnGrid();
     focus.sort((a, b) => a.count - b.count);
+    // Populate a few nearby lanes as the district first loads. Later traffic
+    // arrives from outside the camera cone using the same spacing checks.
+    if (next) {
+      let budget = Math.min(6, this.maxCars - count);
+      for (const p of focus.slice(0, FOCUS_TRIES)) {
+        if (!p.arriving || !budget) continue;
+        for (let i = p.close; i < 4 && budget; i++) {
+          if (!this._spawnNear(p, focus, cells, true)) break;
+          budget--;
+        }
+      }
+      if (this.cars.length >= this.maxCars) return true;
+    }
     for (let i = 0; i < Math.min(focus.length, FOCUS_TRIES); i++) {
       if (this._spawnNear(focus[i], focus, cells)) break;
     }
@@ -1007,7 +1028,7 @@ export class Traffic {
     return cells;
   }
 
-  _spawnNear(anchor, players, cells) {
+  _spawnNear(anchor, players, cells, initial = false) {
     const sites = [];
     const weights = [];
     let total = 0;
@@ -1022,13 +1043,17 @@ export class Traffic {
         for (const site of bucket) {
           const dx = site.x - anchor.x, dz = site.z - anchor.z;
           const d2 = dx * dx + dz * dz;
-          if (d2 < SPAWN_MIN ** 2 || d2 > SPAWN_MAX ** 2) continue;
+          if (initial ? d2 < 38 ** 2 || d2 > 115 ** 2 : d2 < SPAWN_MIN ** 2 || d2 > SPAWN_MAX ** 2) continue;
           let weight = DENSITY[site.lane.kind] ?? 0;
           // Favor cars facing into the neighborhood and keep a closer spawn outside everyone’s forward view.
           weight *= dx * site.fx + dz * site.fz < 0 ? 2.4 : 1;
           for (const p of players) {
             const vx = site.x - p.x, vz = site.z - p.z;
             const d = vx * vx + vz * vz;
+            if (initial && p.arriving) {
+              if (d < 38 ** 2) { weight = 0; break; }
+              continue;
+            }
             const ahead = vx * p.fx + vz * p.fz;
             const visible = ahead > 0 && ahead * ahead > 0.45 * d;
             if (d < SPAWN_MIN ** 2 || (visible && d < SPAWN_FRONT ** 2)) { weight = 0; break; }

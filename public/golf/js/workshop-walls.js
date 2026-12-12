@@ -4,7 +4,7 @@ const steel = paint('#858989'), pale = paint('#d6d2c5'), dark = paint('#333532')
   yellow = paint('#bb8a31'), rubber = paint('#282827'), red = paint('#893931');
 
 // Extrude along the true wall normal, including the non-axial walls of OSM footprints.
-export function workshopWall(W, P, b, e, floor, frame, trim, mat) {
+export function workshopWall(W, P, b, e, floor, frame, trim, mat, ground) {
   const { model, baySide } = b.workshop;
   const span = e.L, h = e.top - floor;
   if (span < 3 || h < 2.25) return;
@@ -16,6 +16,7 @@ export function workshopWall(W, P, b, e, floor, frame, trim, mat) {
     W.face([q,P(c,low,start),P(c,top,start),r],colour,mat.PLAIN);
     W.face([s,r,P(c,top,start),P(a,top,start)],colour,mat.PLAIN);
   };
+  if (model === 'green') return greenShop(W, P, e, floor, frame, trim, mat, ground, box);
   const a = baySide*Math.PI/180;
   const outward = (j) => e.n[0]*frame.r[j] + e.n[1]*frame.f[j];
   const publicFace = baySide == null ? e.isFront : (outward(0)*Math.sin(a)-outward(1)*Math.cos(a)) * (b.src==='usa_structures' && outward(0)<0 ? -1 : 1) > .84;
@@ -38,6 +39,33 @@ export function workshopWall(W, P, b, e, floor, frame, trim, mat) {
     return;
   }
   if (!publicFace || span < 5.3) return;
+  // Locust opposite the fire station (1350, 1353). The work bay sits south
+  // of the office window, with a separate personnel door in between.
+  if (b.id === 451152013 && span > 15 && span < 17 && outward(0) < -.96) {
+    const northFirst = e.dir[0]*frame.r[1] + e.dir[1]*frame.f[1] > 0;
+    const at = x => northFirst ? x : span - x;
+    const glass = (x,y,w,h) => {
+      const left = at(x)-w/2, right = at(x)+w/2;
+      W.face([P(left,floor+y,.143),P(right,floor+y,.143),P(right,floor+y+h,.143),P(left,floor+y+h,.143)],
+        [.1,.1,.21],mat.GLASS,[[0,0],[1,0],[1,1],[0,1]]);
+    };
+    const green = paint('#384d3e');
+    box(span/2,h-.17,span,.19,.15,green);
+    box(at(2.88),1.02,2.87,1.16,.119,dark);
+    for (const x of [2.2,3.56]) glass(x,1.09,1.29,1.01);
+    box(at(2.88),.986,2.99,.076,.232,steel);
+    box(at(6.44),-.03,1.13,2.21,.119,dark);
+    box(at(6.44),.01,1,2.1,.135,pale);
+    glass(6.44,1.18,.68,.71);
+    box(at(6.07),.91,.17,.05,.23,dark);
+    box(at(10.69),-.04,4.28,3.68,.098,green);
+    box(at(10.69),-.025,4.03,3.54,.117,pale,.098,mat.ROLL_UP);
+    for (let i=0;i<6;i++) box(at(10.69),i*.58,4.03,.021,.137,steel,.117);
+    box(at(9.03),1.17,.43,.09,.176,rubber);
+    box(at(13.67),-.21,.09,3.36,.113,steel);
+    box(at(13.67),1.02,.22,.3,.179,dark);
+    return;
+  }
   const dock = model === 'dock';
   const n = Math.max(1, Math.min(22, Math.floor((span-.65)/(storage ? 3.65 : dock ? 5.6 : 9))));
   const pitch = (span-.65)/n;
@@ -92,4 +120,73 @@ export function workshopCourt(W,b,ground,mat) {
     }
     start=end;
   }
+}
+
+// Green Street views 1489, 1490, 1493. Wall distances run from the
+// eastern corner toward the west on the long street elevation.
+function greenShop(W,P,e,floor,frame,trim,mat,ground,box) {
+  const width=e.L, h=e.top-floor;
+  const south=e.n[1]>.95, east=e.n[0]>.95;
+  const grade=(s,d)=>{
+    const [u,,v]=P(s,0,d);
+    return ground(...frame.toWorld(u,v))-floor;
+  };
+  const beam=paint('#675e54'), cream=paint('#e6d8c5'), red=paint('#b35041');
+  for(const x of [.074,width-.074]) box(x,-.65,.148,h+.65,.092,trim);
+  if(!east && !south) return;
+  const panel=(s,y,w,t,col,m,d)=>{
+    const f=(x,l)=>P(x,l+floor,d);
+    const a=s-w/2,b=s+w/2;
+    W.face([f(a,y),f(b,y),f(b,y+t),f(a,y+t)],col,m,[[0,0],[w,0],[w,t],[0,t]]);
+  };
+  // Raised folded sheet seams extend below the level plinth to follow
+  // the grade. Narrow return faces catch the morning sun.
+  for(let s=.317;s<width-.19;s+=.317) {
+    if (east && Math.abs(s-width/2)<3.24) continue;
+    const p=(x,y,d)=>P(s+x,y+floor,d);
+    for(const side of [-1,1])
+      W.face([p(.025*side,-.62,.005),p(.011*side,-.62,.039),p(.011*side,h,.039),p(.025*side,h,.005)],red,mat.PLAIN);
+  }
+  if (east) {
+    const x=width/2, bottom=grade(x,.18)+.078;
+    const height=h-bottom+.06;
+    box(x,bottom-.17,6.39,height+.25,.104,trim);
+    box(x,bottom-.15,6.21,height+.19,.12,dark,.104);
+    panel(x,bottom-.11,6.03,height+.11,pale,mat.ROLL_UP,.143);
+    box(x,bottom-.047,6.04,.082,.169,rubber,.12);
+    box(x,bottom+height+.27,.52,.19,.236,dark);
+    panel(x,bottom+height+.302,.41,.138,pale,mat.PORCH_LAMP,.244);
+    return;
+  }
+  box(width/2,h-.194,width,.19,.313,beam);
+  box(width/2,h-.076,width,.095,.344,steel,.312);
+  for(let i=0;i<5;i++){
+    const s=.37+(width-.74)*i/4, toe=grade(s,.177)+.123;
+    box(s,toe,.113,h-toe-.07,.171,beam);
+    for(const t of [toe+.06,h-.33]) box(s,t,.132,.059,.192,steel,.148);
+    // Bottom elbows bend into dark flexible extensions on the gravel.
+    const run=i===4 ? .35 : 1.57, end=s+(i===3 ? .44 : -.38);
+    const rings=[[s,toe+.05,.112],[s,toe,.248],[end,grade(end,run)+.117,run]]
+      .map(([x,y,d])=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([a,b])=>P(x+a*.054,y+floor+b*.054,d)));
+    for(let j=1;j<rings.length;j++)for(let k=0;k<4;k++){
+      const m=(k+1)%4;
+      W.face([rings[j-1][k],rings[j-1][m],rings[j][m],rings[j][k]],dark,mat.PLAIN);
+    }
+  }
+  const x=width-2.33, low=grade(x,.13)+.09;
+  box(x,low-.09,1.19,2.29,.084,trim);
+  panel(x,low-.06,1.065,2.182,cream,mat.PLAIN,.095);
+  box(x-.426,low+1,.086,.238,.132,steel,.095);
+  box(x-.392,low+1.107,.146,.041,.187,dark,.131);
+  box(x,low+2.32,.243,.19,.211,dark);
+  panel(x,low+2.35,.193,.126,pale,mat.PORCH_LAMP,.217);
+  const u=x-1.63;
+  box(u,low+1.21,.44,.794,.22,steel);
+  box(u,low+1.25,.398,.683,.235,pale,.219);
+  for (const a of [-.152,.152,.334])
+    box(u+a,grade(u+a,.1),.043,a>.3?2.85:2.32,.116,steel);
+  const face=(d,r)=>Array.from({length:10},(_,i)=>P(u+r*Math.cos(i*.2*Math.PI),floor+low+1.78+r*Math.sin(i*.2*Math.PI),d));
+  W.face(face(.25,.119),dark,mat.PLAIN);
+  W.face(face(.275,.093),steel,mat.PLAIN);
+  W.face(face(.285,.065),pale,mat.PLAIN);
 }

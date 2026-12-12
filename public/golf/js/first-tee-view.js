@@ -76,7 +76,7 @@ export class FirstTeeView {
     const sign = checkInSign();
     const [x, z] = plan.board;
     const [sx, sz] = world.course.spawn?.pos ?? [x, z + 4];
-    sign.rotation.y = Math.atan2(sx - x, sz - z);
+    this.signAngle = sign.rotation.y = Math.atan2(sx - x, sz - z);
     place(sign, [x + 0.8, z], world);
     this.kit = signKit();
     place(this.kit, plan.pickup, world);

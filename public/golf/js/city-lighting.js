@@ -255,7 +255,7 @@ async function startLighting(renderer) {
         renderer.info.autoReset = autoReset;
       }
     }
-    return { render, hide, dispose };
+    return { render, hide, dispose, canvas: output };
   } catch (error) {
     dispose();
     throw error;

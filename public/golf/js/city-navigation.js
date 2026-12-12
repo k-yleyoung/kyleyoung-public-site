@@ -5,12 +5,12 @@ const REUSE_DISTANCE = 18;
 const STREET_CORRIDOR = 9;
 
 // Match the near end of the route. A later section can cross the same spot on a different deck.
-function streetLocation(street, x, z) {
+function streetLocation(street, x, z, horizon = REUSE_DISTANCE * 2) {
   let nearest = null, distance = 0;
-  for (let i = 1; i < street.length && distance < REUSE_DISTANCE * 2; i++) {
+  for (let i = 1; i < street.length && distance < horizon; i++) {
     const [ax, az] = street[i - 1], [bx, bz] = street[i];
     const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
-    const limit = Math.min(1, (REUSE_DISTANCE * 2 - distance) / length);
+    const limit = Math.min(1, (horizon - distance) / length);
     const t = Math.max(0, Math.min(limit, ((x - ax) * dx + (z - az) * dz) / (length * length)));
     const gap = Math.hypot(x - ax - t * dx, z - az - t * dz);
     if (!nearest || gap < nearest.gap) {
@@ -21,9 +21,11 @@ function streetLocation(street, x, z) {
   return nearest;
 }
 
-export function drivingInstruction(journey, x, z, heading) {
+export function drivingInstruction(journey, x, z, heading, fixedLeg = false) {
   if (!journey) return null;
-  const location = streetLocation(journey.street, x, z);
+  // A race keeps a single measured leg until the next gate. Unlike a live
+  // route, its origin won't move as the driver approaches the turn.
+  const location = streetLocation(journey.street, x, z, fixedLeg ? Infinity : undefined);
   if (!location || location.gap > STREET_CORRIDOR) return null;
   const facing = Math.sin(heading) * location.dx - Math.cos(heading) * location.dz;
   if (facing < -.72 && journey.streetDistance - location.distance > 20) return { kind: 'around' };

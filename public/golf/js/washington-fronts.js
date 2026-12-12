@@ -1,6 +1,7 @@
 // Front elevations use real edges of the survey footprints. All dimensions in
 // metres, u increases to the viewer's right, d projects out onto the sidewalk.
 import { Color, ShapeUtils, Vector2 } from 'three';
+import { buildCherryFront } from './cherry-fronts.js';
 import { pumpSheds } from './washington-district.js';
 
 const ivory = 0xeee2cb,
@@ -21,7 +22,7 @@ function rgb(c) {
   return colours.get(c);
 }
 
-function elevation(ctx, [x, z], [x1, z1]) {
+export function elevation(ctx, [x, z], [x1, z1]) {
   const { buf, mat: M, floor, signs } = ctx;
   const L = Math.hypot(x1 - x, z1 - z),
     tx = (x1 - x) / L,
@@ -538,6 +539,9 @@ function shell(ctx, s) {
   const shape = b.poly.map((p) => new Vector2(...p));
   const poly = ShapeUtils.isClockWise(shape) ? b.poly : [...b.poly].reverse();
   const [tint, material] = {
+    cherry: [0x904a40, M.VARIEGATED_BRICK],
+    annex: [0x834d42, M.BRICK],
+    temple: [0xc78b67, M.BRICK],
     square: [masonry[s.i % 8], M.VARIEGATED_BRICK],
     wash: [brick, M.VARIEGATED_BRICK],
     fire: [0x884838, M.VARIEGATED_BRICK],
@@ -570,13 +574,14 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
     before = buf.triangles,
     start = buf.pos.length;
   const floor =
-    site.kind === 'square' && ground ? ground(site.x, site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
+    (site.kind === 'square' || site.cherry) && ground ? ground(site.x, site.z) + 0.045 : (b.roofParts?.[0]?.datum ?? ground(...b.poly[0]));
   const ctx = { buf, b, mat, signs, ground, near: lod !== 'far', top: site.height ?? b.height, floor };
   if (site.kind === 'bp' || site.kind === 'mfa') canopy(ctx, site.kind === 'bp');
   else {
     shell(ctx, site);
     const build = { square, block: blockOffice, wash, heaven: store, toro, images: salon, fire };
-    build[site.kind](ctx, site);
+    if (site.cherry) buildCherryFront(ctx, site, elevation);
+    else build[site.kind](ctx, site);
   }
   const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = start; i < buf.pos.length; i += 3)

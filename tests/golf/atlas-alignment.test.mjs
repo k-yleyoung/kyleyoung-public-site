@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import './three-register.mjs';
+import * as THREE from 'three';
+import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
+import { worldEnv } from '../../public/golf/js/avatar.js';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { cityFootprints } from '../../public/golf/js/city-footprints.js';
+import { alignSurvey } from '../../public/golf/js/survey-alignment.js';
+import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
+import { lowSunDirection, directSun } from '../../public/golf/js/weather-light.js';
+import { POSTCARDS, PostcardTrail, composition } from '../../public/golf/js/postcard-trail.js';
+import { CityNavigation } from '../../public/golf/js/city-navigation.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
+const mapped = world.course.buildings.filter(b => b.alignment);
+
+test('full-city roof overlay resolves once and protects photographed entries', () => {
+  const ids = new Set(world.course.buildings.map(b => b.id));
+  assert.equal(ids.size, world.course.buildings.length);
+  assert.equal(cityFootprints.length, mapped.length);
+  assert.ok(mapped.length >= 950);
+  for (const row of cityFootprints) assert.ok(ids.has(Math.abs(row[0])));
+  for (const id of [85223066,203597851]) {
+    const b = world.course.buildings.find(b => b.id === id);
+    assert.ok(b.fit.streetReference);
+    assert.equal(b.alignment, undefined);
+  }
+  const surface = world.surface.slice();
+  alignSurvey(world.course,world.surface,pointInPolygon);
+  assert.equal(ids.size, world.course.buildings.length);
+  assert.deepEqual(world.surface,surface);
+});
+
+test('walls, terrain masks and walking collision agree inside every registered footprint', () => {
+  const env = worldEnv(world);
+  for (const b of mapped) {
+    const xs = b.poly.map(p => p[0]), zs = b.poly.map(p => p[1]);
+    let count = 0;
+    for (let z = Math.floor(Math.min(...zs))+.5; z < Math.max(...zs); z++)
+      for (let x = Math.floor(Math.min(...xs))+.5; x < Math.max(...xs); x++) {
+        if (!pointInPolygon(x,z,b.poly)) continue;
+        assert.equal(world.surfaceAt(x,z),SURFACE.BUILDING,b.id+' raster');
+        if (count++ === 0) {
+          assert.equal(world.buildingAt(x,z)?.id,b.id);
+          assert.ok(env.blocked(x,z,.3,world.heightAt(x,z)));
+        }
+      }
+    assert.ok(count > 12);
+  }
+  for (let i=0; i<world.trees.length; i+=5) {
+    const b=world.buildingAt(world.trees[i],world.trees[i+1]);
+    if (b?.alignment) assert.ok(world.trees[i+2] > b.ridge+1.55);
+  }
+});
+
+test('surveyed near and distant roofs generate finite, nonempty geometry', () => {
+  for (const b of mapped) for (const lod of ['near','far']) {
+    const batch = new GeoBuffer();
+    const outcome = buildBuilding(batch,b,{lod,ground:(x,z)=>world.heightAt(x,z),yardWorld:world});
+    assert.deepEqual(outcome.warnings,[],String(b.id));
+    assert.ok(batch.pos.length && batch.pos.every(Number.isFinite) && batch.nrm.every(Number.isFinite));
+  }
+});
+
+test('dusk, dawn and the local shadow map agree on which horizon is lit', () => {
+  const low = new THREE.Vector3(), high = new THREE.Vector3(-.6,.8,0), shadow = new THREE.Vector3();
+  for (const morning of [false,true]) {
+    lowSunDirection(low,.42,morning);
+    assert.equal(low.x>0,morning);
+    assert.ok(low.y>.09 && low.y<.13);
+    assert.ok(directSun(shadow,high,low,1).distanceTo(low)<1e-6);
+    assert.ok(directSun(shadow,high,low,0).equals(high));
+    assert.ok(directSun(shadow,high,lowSunDirection(low,.9,morning),1).y>0);
+  }
+});
+
+test('all eight postcard shots sit on a walkable verge or path with street access', () => {
+  const nav=new CityNavigation(world.course.roads), env=worldEnv(world);
+  assert.equal(new Set(POSTCARDS.map(s=>s.id)).size,8);
+  for (const site of POSTCARDS) {
+    const [x,z]=site.pos;
+    assert.ok([SURFACE.ROUGH,SURFACE.PATH].includes(world.streetSurfaceAt(x,z)),site.id);
+    assert.equal(env.blocked(x,z,1,world.heightAt(x,z)),false,site.id);
+    assert.ok(nav.between(world.course.spawn.pos,site.pos)?.street.length,site.id);
+  }
+});
+
+test('postcard framing wraps headings, rejects bad angles and leaves competing routes alone', () => {
+  const site=POSTCARDS[0],player={x:site.pos[0],z:site.pos[1],mode:'foot'};
+  const cam={yaw:site.yaw+Math.PI*2,pitch:site.pitch};
+  const r={player,cam,town:{state:{},waypoint:site.pos}};
+  const trail=new PostcardTrail(r);
+  trail.site=site;
+  assert.equal(composition(site,player,cam).score,100);
+  assert.equal(composition(site,player,{...cam,pitch:1}).ready,false);
+  assert.equal(composition(site,{...player,mode:'vehicle'},cam).ready,false);
+  assert.equal(composition(site,{...player,x:player.x+6},cam).ready,false);
+  trail.interact();
+  assert.equal(trail.target().prompt,'Take photo');
+  cam.yaw+=1;
+  assert.equal(trail.target().prompt,'Lower camera');
+  trail.interact();
+  assert.equal(trail.pending,null);
+  r.town.waypoint=[1,1];
+  assert.equal(trail.target(),null);
+  assert.equal(trail.objective(),null);
+});
+
+test('South Mitchell continues across the south tile seam as a connected road with gravel approaches', () => {
+  const road = world.course.roads.find(r => r.id === 18570730 && r.pts.at(-1)[1] === 4756);
+  assert.ok(road);
+  assert.equal(road.surfaceChanges[0].surface, 'gravel');
+  assert.deepEqual(road.pts[road.surfaceChanges[0].at], [1353.1,4474]);
+  const nav = new CityNavigation(world.course.roads);
+  const trip = nav.between([1416,3983.7],[1358.8,4704]);
+  assert.ok(trip?.street.some(([x,z]) => x === 1355.8 && z === 4304));
+  for (let i = road.pts.findIndex(([,z]) => z === 4304); i < road.pts.length-1; i++) {
+    const [x,z] = road.pts[i], [x1,z1] = road.pts[i+1];
+    for (let row = z; row < z1; row++) {
+      const mid = x + (x1-x)*(row-z)/(z1-z);
+      assert.equal(world.surfaceAt(mid,row), SURFACE.ROAD);
+      assert.equal(world.surfaceAt(mid-7,row), SURFACE.ROUGH);
+      assert.ok(!world.buildingAt(mid,row));
+    }
+  }
+});
+
+test('the south groves leave the Mitchell road clear and the running surface above the ditches', () => {
+  let count = 0;
+  for (let i = 0; i < world.trees.length; i += 5) {
+    const [x,z] = world.trees.subarray(i,i+2);
+    if (x < 319 || z < 4308) continue;
+    count++;
+    assert.ok(!world.buildingAt(x,z));
+    assert.notEqual(world.surfaceAt(x,z), SURFACE.ROAD);
+  }
+  assert.ok(count >= 200);
+  for (let z = 4580; z <= 4612; z++) {
+    const x = 1354.5 + (z - 4554)*.024;
+    const h = world.heightAt(x,z);
+    for (const d of [-3,3]) assert.ok(Math.abs(h - world.heightAt(x+d,z)) < .09);
+    assert.ok(world.heightAt(x+6,z) < h);
+  }
+});

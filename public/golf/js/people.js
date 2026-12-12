@@ -272,6 +272,20 @@ function forearmGeometry() {
   return m.build();
 }
 
+function shoppingBag() {
+  const m = new Mesher();
+  m.box(.174,.31,.29,0,-.30,0,W);
+  m.box(.182,.026,.30,0,-.16,0,STITCH);
+  m.box(.162,.017,.273,0,-.142,0,[.16,.13,.11]);
+  for (const side of [-1,1]) {
+    m.beam([0,0,side*.04],[side*.057,-.153,side*.086],.008,.009,FOLD,5);
+    m.beam([0,0,side*.04],[-side*.057,-.153,side*.086],.008,.009,FOLD,5);
+    m.box(.002,.026,.292,side*.088,-.386,0,STITCH);
+  }
+  m.beam([0,0,-.04],[0,0,.04],.009,.009,FOLD,5);
+  return m.build();
+}
+
 function thighGeometry() {
   const m = new Mesher();
   contour(m, [[-THIGH-.005, .059, .066], [-.38, .066, .068], [-.35, .067, .075], [-.337, .064, .072],
@@ -336,6 +350,31 @@ function pose(p, anim, t, look) {
   p.armL[0] = 0.02; p.armL[1] = -0.08; p.armR[0] = 0.02; p.armR[1] = 0.08; p.elbowL = 0.12; p.elbowR = 0.12;
   p.legL[0] = 0; p.legL[1] = -0.02; p.legR[0] = 0; p.legR[1] = 0.02; p.kneeL = 0.03; p.kneeR = 0.03;
   switch (anim) {
+    case 'chat': {
+      // Let speakers trade emphasis, with occasional nods and a weight shift.
+      const phrase = Math.max(0, Math.sin(t * 1.27));
+      const beat = Math.sin(t * 5.4);
+      p.headRx = -.035 + .082 * beat * (1 - phrase);
+      p.headRy = .12 * Math.sin(t * 1.56);
+      p.torsoRy = .11 * Math.sin(t * 1.14);
+      p.armR[0] = .1 + phrase * (.31 + .16 * beat);
+      p.armR[1] = .15 + phrase * .31;
+      p.elbowR = .46 + phrase * (.82 - .16 * beat);
+      p.armL[0] = .16 - .13 * beat;
+      p.elbowL = .48 + .36 * phrase;
+      p.legL[1] = -.09;
+      p.legR[1] = .07;
+      break;
+    }
+    case 'browse': {
+      const glance = Math.sin(t * .93);
+      p.headRy = .36 * glance;
+      p.headRx = .13 * Math.sin(t * 1.19) - .05;
+      p.torsoRy = .1 * glance;
+      p.armL[0] = .16; p.elbowL = .71;
+      p.armR[0] = .21; p.armR[1] = -.13; p.elbowR = .96;
+      break;
+    }
     case 'watch-traffic': {
       const glance = Math.sin(t * 2.4);
       p.headRy = 0.37 * glance;
@@ -475,6 +514,7 @@ export class People {
       thigh: make('thigh', thighGeometry(), 2),
       shin: make('shin', shinGeometry(), 2),
       shoe: make('shoe', shoeGeometry(), 2),
+      bag: make('shopping-bag', shoppingBag(), 1),
     };
     for (const id of ARMORY_MODELS) this.parts[id] = make(`held-${id}`, heldArmoryModel(id), 1);
     // Each cut is shared by every person wearing it. Empty cuts are
@@ -514,6 +554,7 @@ export class People {
   begin(time = 0) {
     this.count = 0;
     this.n.head = 0; this.n.hair = 0;
+    this.parts.bag.count = 0;
     for (const hair of this.haircuts) hair.count = 0;
     for (const id of ARMORY_MODELS) this.n[id] = 0;
     this.clock = time;
@@ -542,7 +583,8 @@ export class People {
    */
   add(s) {
     if (this.count >= this.max) return;
-    const anim = s.anim ?? 'idle';
+    const carrying = typeof s.anim === 'string' && s.anim.startsWith('carry-');
+    const anim = carrying ? s.anim.slice(6) : s.anim ?? 'idle';
     const t = Number.isFinite(s.t) ? s.t : 0;
     const look = s.look ?? null;
     const pitch = THREE.MathUtils.clamp(Number.isFinite(s.pitch) ? s.pitch : 0, -1.2, 1.2);
@@ -574,6 +616,11 @@ export class People {
     const P = this.parts;
     const articulated = gait && (gait.weight > 0.008 || s.floorAt);
     if (articulated) locomotionPose(p, anim, gait, heading, k, s.floorAt);
+    if (carrying) {
+      p.armL[0] *= .42;
+      p.armL[1] = -.19;
+      p.elbowL = .088;
+    }
     let transfer = 0;
     if (s.guard > 0 && (anim === 'walk' || anim === 'idle' || anim === 'run')) {
       const weight = s.guard;
@@ -674,6 +721,17 @@ export class People {
       P.upperArm.setMatrixAt(j, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
       P.forearm.setMatrixAt(j, this._lower);
+      if (!side && carrying) {
+        // Place both handles in the hand. The bag hangs vertically even
+        // when the arm swings, with a little lag from the walking cycle.
+        this._p.set(0,-.29,0).applyMatrix4(this._lower);
+        this._e.set(.12 * p.armL[0], -heading, 0, 'YXZ');
+        this._q.setFromEuler(this._e);
+        const transform = this._tmp2.compose(this._p, this._q, this._s.set(k,k,k));
+        P.bag.setMatrixAt(P.bag.count, transform);
+        const tint = [0xd8ac77, 0x93bed3, 0xe5e2d3, 0xb64f49][(look?.[2] ?? 0) % 4];
+        P.bag.setColorAt(P.bag.count++, this._c.setHex(tint));
+      }
     }
     if (!s.noHead) {
       this.#joint(this._upper, torso, 0, NECK_Y, 0, p.headRx, p.headRy, 0);

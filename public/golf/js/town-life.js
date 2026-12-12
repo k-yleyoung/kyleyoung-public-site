@@ -380,6 +380,7 @@ export class TownLife {
   }
   objective() {
     if (this.heist?.run) return this.heist.objective();
+    if (this.r.postcards?.tracked) return this.r.postcards.objective();
     const a = this.state.active,
       task = this.task,
       key = task?.[0] ?? this.waypoint,

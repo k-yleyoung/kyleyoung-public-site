@@ -73,6 +73,32 @@ export function planSurveyedYards(buildings, add) {
   }
 }
 
+// Alexander 0569. Stretch the two directions of wire between surveyed
+// terminals. Panels are clipped to their posts so angled runs can meet
+// on a slope without drawing a solid panel (or a solid shadow).
+function wireFence(W,f,ground,material,colour,box) {
+  const [[x,z],[a,b]]=f.path;
+  const length=Math.hypot(a-x,b-z);
+  const y0=ground(x,z), y1=ground(a,b);
+  const point=(u,h)=>[x+(a-x)*u/length, y0+(y1-y0)*u/length+h,z+(b-z)*u/length];
+  const h=f.height-.047;
+  for(const end of [0,length]){
+    const [px,py,pz]=point(end,-.033);
+    box(W,px,py,pz,.051,h+.136,.051,0,colour,material);
+  }
+  W.face([point(0,h),point(length,h),point(length,h+.041),point(0,h+.041)],colour,material);
+  const run=h-.059, gaps=Math.ceil(length/.148), step=length/gaps;
+  const mesh=scale(colour,.54);
+  for(const dir of [1,-1]){
+    for(let i=1-Math.ceil(run/step);i<gaps;i++){
+      const u=i*step;
+      const lo=Math.max(0,u), hi=Math.min(length,u+run);
+      const y=at=>dir>0 ? .059+at-u : h-at+u;
+      W.face([point(lo,y(lo)-.004),point(hi,y(hi)-.004),point(hi,y(hi)+.004),point(lo,y(lo)+.004)],mesh,material);
+    }
+  }
+}
+
 function boardFence(W, f, ground, material, shade, box) {
   const [[x0, z0], [x1, z1]] = f.path;
   const length = Math.hypot(x1 - x0, z1 - z0);
@@ -114,7 +140,7 @@ function boardFence(W, f, ground, material, shade, box) {
     }
     return;
   }
-  for (const h of [0.47, 1.37]) {
+  for (const h of [Math.min(.47, f.height*.29), Math.min(1.37, f.height*.84)]) {
     const rail = [p(0, h - 0.045, 0.065), p(length, h - 0.045, 0.065),
       p(length, h + 0.045, 0.065), p(0, h + 0.045, 0.065)];
     W.face(rail, scale(shade, 0.83), material, [[0, 0], [length, 0], [length, 0.09], [0, 0.09]]);
@@ -314,7 +340,8 @@ function buildPoolLounger(W, f, ground, mat, lin, box) {
 }
 
 export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
-  if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
+  if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
+  else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
   else if (f.kind === 'pool-lounger') buildPoolLounger(W, f, ground, mat, lin, box);
   else if (f.kind === 'topiary-planter') topiaryPlanter(W, f, ground, mat, lin('#343632'), lin('#294129'), box);
   else if (f.kind === 'yard-shrub') yardShrub(W, f, ground, mat.LEAF, lin(f.colour ?? '#36502c'));

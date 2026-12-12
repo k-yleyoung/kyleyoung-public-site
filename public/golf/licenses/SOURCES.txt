@@ -159,3 +159,18 @@ Hydrography Dataset (NHDFlowline, Medicine Creek in Livingston County,
 Missouri). Public domain centerline coordinates projected to UTM 15N
 and rounded to metres. Banks, depths, current, docks and gates are fictional.
 https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/6
+
+Additional city footprints adapted from USA Structures, Oak Ridge National
+Laboratory and FEMA Geospatial Response Office, CC BY 4.0. The published
+polygons were selected, reprojected, simplified and, where supported, shifted
+against USGS 3DEP Missouri 2020 lidar returns. Roof pitch, materials, heights,
+openings and uses are modeled. These layers include different survey dates.
+https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24
+https://creativecommons.org/licenses/by/4.0/
+https://registry.opendata.aws/usgs-lidar/
+https://s3-us-west-2.amazonaws.com/usgs-lidar-public/MO_FEMANRCS_3_2020/ept.json
+
+South Mitchell Avenue extension and gravel approaches were traced from
+the southern atlas imagery. Ground was graded to the roadway centerline.
+The nearby modeled groves use local maxima in normalized Missouri USGS
+3DEP 2020 lidar heights. Individual tree positions and species are estimates.

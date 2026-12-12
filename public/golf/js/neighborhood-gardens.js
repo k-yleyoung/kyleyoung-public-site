@@ -16,6 +16,11 @@ export function frontageGardens(course,buildings) {
   const views = new Set(buildings.flatMap(b=>b.fit?.streetReference?.views??[]));
   const extra=[],crowns=[],removed=[],lawns=[];
   let roads=course.roads,features=course.features;
+  // The street-facing lawns are clear in both views on each block.
+  // Keep the large trees on the other side of Alexander.
+  if (views.has(567)) removed.push([1120.5,973.5,17.881,5.5],[1120.5,986.5,12.688,5],
+    [1124.5,988.5,12.607,4.5],[1121.5,965.5,17.906,5]);
+  if (views.has(309)) removed.push([-142.5,1910.5,12.458,6],[-143.5,1893.5,4.018,3]);
   if (views.has(1002)) {
     extra.push(...courtTrees);
     lawns.push({bounds:[-400,-767.5,-393.5,-757.8],spacing:1.6},

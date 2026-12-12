@@ -8,6 +8,8 @@ import { pointInPolygon } from './world.js';
 import { canRobPedestrian } from './street-encounters.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
+import { commercialWalks, nearbyStations, SidewalkObstacles } from './sidewalk-life.js';
+import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -308,6 +310,11 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
     out.push({ pts: crossing.path, length, kind: 'crossing', marking: crossing });
     stats.crossings++;
   }
+  // Append instead of inserting before existing walks. Older host snapshots
+  // still address the same path indices across a transition.
+  for (const line of commercialWalks(course)) {
+    for (const path of add(line, 'footpath', -1)) path.shop = true;
+  }
   stats.pieces = out.length - stats.crossings;
   stats.length = out.reduce((s, w) => s + w.length, 0);
   return out;
@@ -373,6 +380,8 @@ const WHY_KERB = 2;
 const WHY_CROSS = 3;
 const WHY_GETUP = 4;
 const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
+const WHY_CHAT = 6;
+const WHY_BROWSE = 7;
 export const STAGGER_SECONDS = 0.57;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -418,11 +427,28 @@ export function pedestrianMover(vehicle, size = vehicle) {
 }
 
 /** The visible response uses the existing pedestrian state and reason from the snapshot. */
+// Preserve the four compact palette fields across different client versions.
+// A stable silhouette follows the same person across a host transfer.
+export function pedestrianLook(ped) {
+  if (!ped.look || !Number.isInteger(ped.id)) return ped.look;
+  const cut = (ped.id * 3 + ped.look[1]) % HAIRCUTS.length;
+  const hair = cut * HAIR_COLOURS.length + ped.look[3] % HAIR_COLOURS.length;
+  if (!ped._display || ped._display[3] !== hair) ped._display = [...ped.look.slice(0, 3), hair];
+  return ped._display;
+}
+
 export function pedestrianAnimation(ped) {
+  const anim = pedestrianPose(ped);
+  return ped._errand && (ped.state === WALK || ped.state === STAND) && anim !== 'stagger' ? 'carry-' + anim : anim;
+}
+
+function pedestrianPose(ped) {
+  if (ped.state === STAND && ped._why === WHY_CHAT) return 'chat';
+  if (ped.state === STAND && ped._why === WHY_BROWSE) return 'browse';
   if (ped.state === STAND && ped._why === WHY_STAGGER) return 'stagger';
   if (ped.state === STAND && ped._why === WHY_KERB) return ped.speed > 0.15 ? 'sidestep' : 'watch-traffic';
   if (ped.state === STAND && ped._why === WHY_CROSS) return 'watch-traffic';
-  if (ped.state === WALK && ped._hurry > 0) return 'run';
+  if (ped.state === WALK && (ped._hurry > 0 || ped._pace > 2)) return 'run';
   if (ped.state === WALK || ped.state === FLEE || ped.state === DOWN) return ped.state;
   return 'idle';
 }
@@ -468,7 +494,7 @@ export class Peds {
    * @param {{rng: () => number, max?: number}} options rng returns numbers in [0, 1) and is the only source of
    *   randomness (required: share a seeded one to make the crowd repeatable)
    */
-  constructor(walkways, world, { rng, max = 30 } = {}) {
+  constructor(walkways, world, { rng, max = 30, streetLife = false } = {}) {
     if (typeof rng !== 'function') throw new TypeError('Peds needs an rng function');
     this.world = world;
     this.rng = rng;
@@ -484,6 +510,9 @@ export class Peds {
     this._ww = [];
     this._grid = new Map();
     this._marked = [];
+    this._parking = streetLife ? new SidewalkObstacles() : null;
+    this._anchors = new Map();
+    this._localWait = 0;
     this._prepare(Array.isArray(walkways) ? walkways : []);
   }
 
@@ -515,6 +544,7 @@ export class Peds {
         links: [[], []], mx: 0, mz: 0 };
       w.mx = (xs[0] + xs[n - 1]) / 2;
       w.mz = (zs[0] + zs[n - 1]) / 2;
+      w.shop = src.shop || (!w.crossing && w.mx > 125 && w.mx < 140 && w.mz > 1556 && w.mz < 1870);
       const wi = this._ww.length;
       this._ww.push(w);
       if (w.marking) {
@@ -604,6 +634,7 @@ export class Peds {
     const world = this.world;
     if (!world) return false;
     if (!world.inBounds(x, z)) return true;
+    if (this._parking?.overlaps(x, z)) return true;
     const s = world.surfaceAt(x, z);
     return s === SURFACE.BUILDING || s === SURFACE.WATER || s === SURFACE.OB;
   }
@@ -687,7 +718,9 @@ export class Peds {
     const u = (id * 0.6180339887498949) % 1;
     return {
       id, x, y: this.world ? this.world.heightAt(x, z) : 0, z, heading: 0, speed: 0, state: WALK, look, downFor: 0,
-      _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT, _pace: 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
+      _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT,
+      _pace: this._parking && id % 8 === 0 ? 2.45 + .55 * u : 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
+      _errand: !!this._parking && id % 3 === 1,
       _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _bias: id % 2 ? 1 : -1,
       _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
       _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
@@ -698,6 +731,7 @@ export class Peds {
     const rng = this.rng;
     const look = [0, 0, 0, 0];
     for (let k = 0; k < 4; k++) look[k] = Math.floor(rng() * LOOK_SIZES[k]);
+    if (this._parking && this.peds.at(-1)?.look[1] === look[1]) look[1] = (look[1] + 3) % LOOK_SIZES[1];
     const p = this._makePed(this._id++, x, z, look);
     p._w = wi;
     p._s = s;
@@ -723,6 +757,20 @@ export class Peds {
     c.players = Array.isArray(ctx?.players) ? ctx.players : EMPTY;
     c.threats = Array.isArray(ctx?.threats) ? ctx.threats : EMPTY;
     c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
+    this._parking?.update(ctx?.parked, this.time);
+    // A fast travel can fall between ordinary refreshes. Fill the new
+    // district immediately, before it appears on screen.
+    if (this._parking && this._localWait > 0) {
+      for (let i = 0; i < c.players.length; i++) {
+        const pl = c.players[i];
+        if (!finite(pl?.x) || !finite(pl?.z)) continue;
+        const prev = this._anchors.get(pl.id ?? i);
+        if (!prev || (pl.x - prev.x) ** 2 + (pl.z - prev.z) ** 2 > 90 ** 2) {
+          this._localWait = 0;
+          break;
+        }
+      }
+    }
     const n = Math.ceil(total / SUB_DT - 1e-9);
     for (let i = 0; i < n; i++) this._sub(total / n);
     this.time += total;
@@ -746,6 +794,10 @@ export class Peds {
     peds.length = k;
 
     for (let i = 0; i < peds.length; i++) this._update(peds[i], h);
+    if (this._parking && this.max && anyPlayer && this._ww.length && (this._localWait -= h) <= 0) {
+      this._fillSidewalks();
+      this._localWait = .55;
+    }
 
     this._spawnWait = Math.max(0, this._spawnWait - h);
     if (anyPlayer && peds.length < this.max && this._ww.length) {
@@ -768,6 +820,87 @@ export class Peds {
       if (d < best) best = d;
     }
     return best;
+  }
+
+  // Populate a newly entered district before the first frame. Otherwise
+  // people approach from outside the view of *every* nearby player.
+  _fillSidewalks() {
+    const players = this._ctx.players.filter(p => finite(p?.x) && finite(p?.z));
+    const next = new Map();
+    const focus = players.map((pl, i) => {
+      const id = pl.id ?? i;
+      const last = this._anchors.get(id);
+      next.set(id, { x: pl.x, z: pl.z });
+      const arriving = !last || Math.hypot(pl.x - last.x, pl.z - last.z) > 90;
+      const count = this.peds.filter(q => (q.x - pl.x) ** 2 + (q.z - pl.z) ** 2 < 55 ** 2).length;
+      return { pl, arriving, count };
+    });
+    this._anchors = next;
+    const allocation = Math.min(12, Math.max(2, Math.floor(this.max * .48 / focus.length)));
+    focus.sort((a, b) => a.count - b.count);
+    for (const { pl, count, arriving } of focus.slice(0, 4)) {
+      if (count >= allocation || (this.peds.length >= this.max && count >= allocation / 2)) continue;
+      const stations = nearbyStations(this, pl, GRID);
+      // Shop blocks attract groups. Keep the same space much quieter along
+      // residential verges, where only the public sidewalk is available.
+      const quota = stations.some(({ wi }) => this._ww[wi].shop) ? allocation : Math.min(5, allocation);
+      if (count >= quota) continue;
+      let remaining = Math.min(quota - count, arriving ? quota : 2);
+      // Make room for new players by retiring distant, ordinary walkers only.
+      // Never reclaim anyone standing at a crossing, reacting or remembered.
+      let reserve = -1;
+      if (this.peds.length >= this.max) {
+        if (count >= quota / 2) continue;
+        reserve = this.peds.findIndex(q => q.state === WALK && !q.memorySeconds && !q.robbed &&
+          !this._ww[q._w]?.crossing && this._playerDist2(q.x, q.z) > 118 ** 2);
+        if (reserve < 0) continue;
+      }
+      for (const { wi, s } of stations) {
+        const w = this._ww[wi];
+        const dir = this.rng() < .5 ? -1 : 1;
+        const { x, z } = this._at(w, s, dir * KEEP_RIGHT);
+        if (!this._roomForWalker(x, z, focus)) continue;
+        if (reserve >= 0) { this.peds.splice(reserve, 1); reserve = -1; }
+        const p = this._newPed(wi, s, dir, x, z);
+        this.peds.push(p);
+        remaining--;
+        if (remaining > 0 && this.peds.length < this.max && (w.shop || this.rng() < .23)
+            && !this.peds.some(q => q._why === WHY_CHAT && Math.hypot(q.x-x,q.z-z) < 32)) {
+          const partner = s + dir * 1.45;
+          if (partner > .9 && partner < w.len - .9) {
+            const at = this._at(w, partner, -dir * KEEP_RIGHT);
+            if (this._roomForWalker(at.x, at.z, focus, p)) {
+              const q = this._newPed(wi, partner, -dir, at.x, at.z);
+              this.peds.push(q);
+              remaining--;
+              p.heading = Math.atan2(q.x - p.x, p.z - q.z);
+              q.heading = wrap(p.heading + Math.PI);
+              p._timer = q._timer = 9 + this.rng() * 3;
+              p._why = q._why = WHY_CHAT;
+              p.state = q.state = STAND;
+            }
+          }
+        }
+        if (p.state === WALK && this.rng() < (w.shop ? .38 : .14)) this._pause(p);
+        if (!remaining || this.peds.length >= this.max) break;
+      }
+    }
+  }
+
+  _roomForWalker(x, z, focus, companion) {
+    for (const { pl, arriving } of focus) {
+      const dx = x - pl.x, dz = z - pl.z;
+      const d = Math.hypot(dx, dz);
+      if (d < (arriving ? 6 : 16)) return false;
+      if (!arriving && d < 63 && (!finite(pl.heading) ||
+        dx * Math.sin(pl.heading) - dz * Math.cos(pl.heading) > .12 * d)) return false;
+    }
+    if (this._blocked(x, z) || this.world?.buildingAt?.(x, z)) return false;
+    if ((this.world?.streetSurfaceAt?.(x,z) ?? this.world?.surfaceAt(x,z)) === SURFACE.ROAD) return false;
+    if (EXCLUDED_ZONES.has(this.world?.safeZoneAt?.(x,z)?.kind)) return false;
+    if (this.world?.treesNear?.(x,z,.75)?.length) return false;
+    for (const v of this._ctx.vehicles) if (v && Math.hypot(v.x-x, v.z-z) < halfLength(v) + 2) return false;
+    return !this.peds.some(q => q !== companion && (q.x-x) ** 2 + (q.z-z) ** 2 < SPAWN_SPACING ** 2);
   }
 
   _trySpawn() {
@@ -816,6 +949,16 @@ export class Peds {
     p._why = WHY_PAUSE;
     p._timer = 3 + 9 * this.rng();
     p.speed = 0;
+    if (this._parking && this._ww[p._w]?.shop && p._pace < 2 && this.world?.buildingAt) {
+      const { nx, nz } = this._at(this._ww[p._w], p._s, 0);
+      for (const side of [-1,1]) {
+        const building = this.world.buildingAt(p.x + 6 * nx * side, p.z + 6 * nz * side);
+        if (!building) continue;
+        p._why = WHY_BROWSE;
+        p._watchHeading = Math.atan2(nx * side, -nz * side);
+        break;
+      }
+    }
   }
 
   /** Back to walking along the nearest walkway, heading away from `(ax, az)` if given. */
@@ -1063,7 +1206,7 @@ export class Peds {
   _updateStand(p, h) {
     p._timer -= h;
     let moved = 0;
-    if ((p._why === WHY_KERB || p._why === WHY_CROSS) && finite(p._watchHeading)) {
+    if ((p._why === WHY_KERB || p._why === WHY_CROSS || p._why === WHY_BROWSE) && finite(p._watchHeading)) {
       p.heading = wrap(p.heading + clamp(wrap(p._watchHeading - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
     }
     if (p._why === WHY_KERB && p._w >= 0) {
@@ -1104,9 +1247,9 @@ export class Peds {
       else this._rejoin(p, false);
       return;
     }
-    if (p._why === WHY_PAUSE) {
+    if (p._why === WHY_PAUSE || p._why === WHY_CHAT || p._why === WHY_BROWSE) {
       p._walkFor = 8 + 50 * this.rng();
-      if (this.rng() < 0.15) p._dir = -p._dir;
+      if (p._why !== WHY_CHAT && this.rng() < 0.15) p._dir = -p._dir;
     }
     p._watchHeading = null;
     p.state = WALK;
@@ -1163,10 +1306,18 @@ export class Peds {
       if (dx * dx + dz * dz > AVOID_RANGE * AVOID_RANGE || dx * fx + dz * fz < -0.2) continue;
       avoid += dx * -fz + dz * fx >= 0 ? -AVOID_SHIFT : AVOID_SHIFT;
     }
+    if (this._parking) {
+      for (const pl of this._ctx.players) {
+        if (!pl?.onFoot) continue;
+        const dx = pl.x - p.x, dz = pl.z - p.z;
+        if (dx * dx + dz * dz > AVOID_RANGE ** 2 || dx * fx + dz * fz < -.2) continue;
+        avoid += dx * -fz + dz * fx >= 0 ? -AVOID_SHIFT : AVOID_SHIFT;
+      }
+    }
     p._latT = p._dir * clamp(KEEP_RIGHT + clamp(avoid, -0.9, 0.6), -MAX_LAT, MAX_LAT);
     p._lat += clamp(p._latT - p._lat, -LAT_RATE * h, LAT_RATE * h);
     if (p._hurry > 0) p._hurry -= h;
-    const speed = p._pace * (p._hurry > 0 ? HURRY : 1);
+    const speed = p._pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : 1);
     const ahead = clamp(p._s + p._dir * LOOK, 0, w.len);
     const pt = this._at(w, ahead, p._lat);
     const tx = pt.x;
@@ -1337,7 +1488,8 @@ export class Peds {
       } else if (p.state === STAND) {
         p._timer = Math.min(t, 12);
         const why = (fl >> 1) & 7;
-        p._why = why === WHY_KERB || why === WHY_GETUP || why === WHY_STAGGER ? why : WHY_PAUSE;
+        p._why = why === WHY_KERB || why === WHY_GETUP || why === WHY_STAGGER || why === WHY_CHAT || why === WHY_BROWSE
+          ? why : WHY_PAUSE;
         if (why === WHY_CROSS && p._w >= 0) {
           const pending = this._ww[p._w].links[p._dir > 0 ? 1 : 0].find(link => this._ww[link >> 1].crossing);
           if (pending != null) {

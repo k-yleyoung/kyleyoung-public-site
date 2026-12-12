@@ -1,4 +1,7 @@
 import { southWorkshops } from './south-workshops.js';
+import { greenStreet } from './green-street.js';
+import { alignSurvey, clearRoofReturns } from './survey-alignment.js';
+import { southGroves } from './south-groves.js';
 import { DOWNTOWN, mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
@@ -99,7 +102,9 @@ export class World {
     };
     this.surface = surveyedGround(course.surface, surface);
     this.surfaceInner = surfaceInner && course.surfaceInner ? surveyedGround(course.surfaceInner, surfaceInner) : null;
-    const vegetation = applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees));
+    alignSurvey(this.course, this.surface, pointInPolygon, heights);
+    greenStreet(this.course, this.surface, pointInPolygon);
+    const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     this.trees = vegetation.trees;
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;

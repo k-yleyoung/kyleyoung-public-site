@@ -9,6 +9,7 @@ const medals = (times) => Object.freeze([
 
 const TARGETS = Object.freeze({
   'park-lane-circuit': medals([125_000, 100_000, 79_000]),
+  'lakeview-grand-prix': medals([275_000, 198_000, 156_000]),
   'polk-street-loop': medals([94_000, 74_000, 59_000]),
 });
 const validTime = (ms) => Number.isSafeInteger(ms) && ms >= 1_000 && ms <= 3_600_000;

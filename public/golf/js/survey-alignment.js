@@ -1,0 +1,147 @@
+// A geographically registered outline drives rendering, surface codes and collision.
+// Restrict the overlay to the assembled atlas. The original and partial game maps
+// still load independently for golf, rooms and earlier survey comparisons.
+import { cityFootprints } from './city-footprints.js';
+import { SURFACE } from './config.js';
+
+function building(row, source) {
+  const [key, kind, front, height, ridge, roof, tint, measured, poly, box] = row;
+  const id = Math.abs(key);
+  const style = { ...source?.style, roof };
+  if (tint) style.roofColour = tint;
+  const b = { ...source, id, poly, kind, front, height, ridge, roof, style,
+    src: 'usa_structures', name: source?.name ?? '',
+    alignment: measured ? 'lidar' : 'orthophoto',
+    storeys: height > 5.25 && kind === 'house' ? 2 : 1 };
+  // A previously fitted ridge is in a different coordinate frame. Use the
+  // new fitted box for rectangular roofs and the outline solver for wings.
+  delete b.roofParts;
+  if (box) {
+    const [x, z, w, d, angle, datum] = box;
+    b.roofParts = [{ c: [x, z], w, d, angle, eave: height, ridge, type: roof,
+      ridgeDir: roof === 'flat' ? null : angle, ...(datum == null ? {} : { datum }) }];
+  }
+  if (kind === 'industrial') {
+    const storage = [823004331,823001474,823002658,823004367].includes(id);
+    b.workshop = { model: storage ? 'storage' : 'shop', baySide: null };
+    Object.assign(style,{ form:'commercial', wall:'metal', roofMaterial:'metal',
+      wallColour:['#c4c7bd','#cfc8b7','#b7b8b8'][id % 3],
+      trim:['#445854','#574842','#3f5262'][id % 3] });
+  }
+  return b;
+}
+
+function rasterize(poly, grid, visit, contains) {
+  const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
+  const { cell, x0, z0, w, h } = grid;
+  const left = Math.max(0, Math.floor((Math.min(...xs) - x0) / cell));
+  const top = Math.max(0, Math.floor((Math.min(...zs) - z0) / cell));
+  const right = Math.min(w, Math.ceil((Math.max(...xs) - x0) / cell));
+  const bottom = Math.min(h, Math.ceil((Math.max(...zs) - z0) / cell));
+  for (let j = top; j < bottom; ++j) for (let i = left; i < right; ++i) {
+    if (contains(x0 + (i + .5) * cell, z0 + (j + .5) * cell, poly)) visit(j * w + i);
+  }
+}
+
+export function alignSurvey(course, land, contains, heights) {
+  if (!course.outerEastAtlas || !course.outerSouthAtlas || !course.outerWestAtlas
+    || course.origin?.e !== 452450 || course.origin.n !== 4406715 || course.origin.zone !== 15) return;
+  extendSouthMitchell(course, land, contains, heights);
+  const byId = new Map(course.buildings.map((b,i) => [b.id,i]));
+  const next = [], old = [];
+  for (const row of cityFootprints) {
+    const id = row[0], index = byId.get(Math.abs(id));
+    const b = course.buildings[index];
+    if (id < 0) {
+      if (b) continue;
+      const extra = building(row);
+      byId.set(extra.id,course.buildings.length);
+      course.buildings.push(extra);
+      next.push(extra);
+    } else if (b && !b.alignment && !b.door && !b.fit && !b.venue && !b.frontage && !b.workshop) {
+      old.push(b);
+      const rebuilt = building(row, b);
+      course.buildings[index] = rebuilt;
+      next.push(rebuilt);
+    }
+  }
+  // A point vacated by one footprint can belong to another, so repaint last.
+  for (const b of old) rasterize(b.poly, course.surface, i => {
+    if (land[i] === SURFACE.BUILDING) land[i] = SURFACE.ROUGH;
+  }, contains);
+  for (const b of next) rasterize(b.poly, course.surface, i => {
+    if (land[i] === SURFACE.ROUGH || land[i] === SURFACE.PATH) land[i] = SURFACE.BUILDING;
+  }, contains);
+}
+
+// Remove only false trunks enclosed by a new wall. Keep the source slots for
+// remaining crown and foliage lookups, including the independent photo fits.
+export function clearRoofReturns(world, vegetation) {
+  if (!world.course.outerEastAtlas) return vegetation;
+  const { trees, treeSourceIds } = vegetation;
+  let offset = 0;
+  for (let i = 0; i < trees.length; i += 5) {
+    const b = world.buildingAt(trees[i],trees[i+1]);
+    if (b?.alignment && trees[i+2] <= b.ridge + 1.55) continue;
+    if (offset !== i) {
+      trees.copyWithin(offset,i,i+5);
+      if (treeSourceIds) treeSourceIds[offset/5] = treeSourceIds[i/5];
+    }
+    offset += 5;
+  }
+  if (offset === trees.length) return vegetation;
+  return { trees: trees.subarray(0,offset), treeSourceIds: treeSourceIds?.subarray(0,offset/5) };
+}
+
+// The old clipped endpoint stops at the downtown tile boundary. Continue the
+// same road to the last photographed row, keeping the US 36 junction index.
+// Points and drive flares are traced in outer-south imagery. The pale track
+// south of the culvert has a different finish from the asphalt to its north.
+function extendSouthMitchell(course, land, contains, heights) {
+  const end = course.bounds.maxZ;
+  if (end !== 4756 || course.outerSouthAtlas.seam !== 4304) return;
+  const index = course.roads.findIndex(r => r.id === 18570730 && r.b === -1
+    && r.pts.at(-1)[0] === 1355.8 && r.pts.at(-1)[1] === 4304);
+  if (index < 0) return;
+  const road = course.roads[index];
+  const tail = [[1353.9,4318],[1353.3,4345],[1352.5,4404],[1352.8,4454],
+    [1353.1,4474],[1353.6,4504],[1354.5,4554],[1355.7,4604],[1357.4,4654],
+    [1358.8,4704],[1360.1,end]];
+  course.roads[index] = { ...road, pts: road.pts.concat(tail),
+    surfaceChanges: [{ at: road.pts.length + 4, surface: 'gravel' }] };
+  const line = [road.pts.at(-1), ...tail];
+  // The 2 m DEM blends the narrow carriageway into the drainage ditches.
+  // Interpolate each row at its centre and grade just the shoulder and lane
+  // on the new side of the seam. Both wheels and terrain use this heightfield.
+  if (heights) {
+    const g = course.height.outer;
+    let segment = 1;
+    for (let z = line[0][1] + g.cell; z <= end; z += g.cell) {
+      while (line[segment][1] < z) segment++;
+      const [u,v] = line[segment-1], [a,b] = line[segment];
+      const mid = (u + (a-u)*(z-v)/(b-v) - g.x0) / g.cell;
+      const lo = Math.floor(mid);
+      const row = g.offset + ((z-g.z0)/g.cell) * g.w;
+      const level = heights[row+lo] * (1-(mid-lo)) + heights[row+lo+1] * (mid-lo);
+      for (let col = lo-3; col <= lo+4; col++) {
+        const distance = Math.abs(col-mid) * g.cell;
+        const mix = Math.min(1, Math.max(0,(6.3-distance)/1.5));
+        const drop = Math.max(0,distance-1) * .014 / course.height.scale;
+        heights[row+col] = Math.round(heights[row+col]*(1-mix) + (level-drop)*mix);
+      }
+    }
+  }
+  const edge = side => line.map(([x,z]) => [x + side * road.width / 2,z]);
+  rasterize([...edge(-1), ...edge(1).reverse()], course.surface, i => {
+    if (land[i] === SURFACE.ROUGH || land[i] === SURFACE.PATH) land[i] = SURFACE.ROAD;
+  }, contains);
+  const driveways = [
+    [[1357.7,4309],[1360.6,4316],[1366,4320],[1394,4320],[1394,4327],[1365,4326],[1359,4329],[1357,4333]],
+    [[1356,4388],[1360,4394],[1367,4396],[1393,4396],[1393,4404],[1363,4402],[1359,4404],[1356,4407]],
+    [[1351.5,4561],[1347,4569],[1340,4571],[1317,4571],[1317,4587],[1341,4578],[1347,4577],[1352,4581]],
+    [[1353.4,4640],[1348,4647],[1342,4648],[1337,4647],[1316,4635],[1316,4649],[1339,4652],[1349,4654],[1354,4659]],
+    [[1354,4662],[1342,4671],[1316,4683],[1316,4689],[1343,4676],[1355,4671]],
+  ].map(poly => ({ poly, material: 'gravel', driveable: true, colour: '#c4bcad' }));
+  course.features = { ...course.features,
+    surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...driveways] };
+}

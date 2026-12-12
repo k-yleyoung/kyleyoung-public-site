@@ -7,7 +7,7 @@ const paint = c => new THREE.Color(c).toArray();
 const concrete = ['#c5beb0','#b0ada3','#bcb5a6','#b8b4a9'].map(paint);
 const greens = ['#536534','#657240','#455630','#78903b'].map(paint);
 const bloom = ['#f3cf76','#c24848','#eeebe0','#b88abb'].map(paint);
-const soil = paint('#513b2c'), edge = paint('#897665'), stone = paint('#b4ab99');
+
 
 function wallPoint(frame, door, along, out) {
   const p = door.P(door.s + along,0,out);
@@ -74,49 +74,106 @@ function ribbon(buf,world,frame,door,width,ends,lift,colour,mat) {
   }
 }
 
-// Low stone-edged perennial beds beside the stoop. Grade each band separately
-// so neither the edging nor the crowns hover on a hillside.
+// Plant a drift, box border, or mixed perennial island. Every sample is in
+// wall coordinates so the bed can grow away from the walk and garage. On
+// narrow lots a smaller border can still fit beside an otherwise clear walk.
+const border = ['#ac9681','#92745e','#8b5848','#807665','#b3aa95'].map(paint);
+const bark = ['#624833','#40362b','#7e4e34','#4f3827'].map(paint);
+const shrub = ['#55682f','#42562b','#798448','#414f37','#6b3f33'].map(paint);
 function bed(buf,world,frame,door,side,d,seed,mat) {
-  const pt=(u,v,y) => grade(world,wallPoint(frame,door,u,d+v),y);
-  const s=side*1.58;
-  for (const u of [s-.78,s,s+.78]) for (const v of [-.44,.44]) {
-    const [x,,z]=pt(u,v,0);
-    if (world.streetSurfaceAt(x,z)!==SURFACE.ROUGH || world.buildingAt(x,z,true) ||
-        world.treesNear(x,z,.56).length) return false;
-  }
-  const center=pt(s,0,.068);
-  const rim=(i,k,y) => {
-    const a=-i*Math.PI/5;
-    return pt(s+Math.cos(a)*.78*k,Math.sin(a)*.45*k,y);
-  };
-  for (let i=0;i<10;i++) {
-    const a=rim(i,1,.103),b=rim(i+1,1,.103);
-    buf.face([center,rim(i+1,.93,.071),rim(i,.93,.071)],soil,mat.MULCH);
-    buf.face([a,rim(i,.88,.103),rim(i+1,.88,.103),b],i%3?edge:stone,mat.PLAIN);
-    buf.face([rim(i,1,-.04),a,b,rim(i+1,1,-.04)],edge,mat.PLAIN);
-  }
-  for (let k=0;k<5;k++) {
-    const u=s+(k-2)*.256,v=(k%2-.5)*.30;
-    const [x,y,z]=pt(u,v,.05);
-    const height=.23+((seed+k)%4)*.046;
-    for (let j=0;j<7;j++) {
-      const a=2.4*j+k+seed%17,dx=Math.sin(a),dz=Math.cos(a), r=.14+.018*(j%4);
-      const leaf=[x+dx*r,y+height*.87,z+dz*r];
-      const left=[x+dx*.09-dz*.058,y+height*.75,z+dz*.09+dx*.058];
-      const right=[x+dx*.09+dz*.058,y+height*.75,z+dz*.09-dx*.058];
-      buf.face([[x,y,z],right,leaf,left],greens[(j+k)%4],mat.LEAF);
+  const form = (seed >>> 4) % 5;
+  const radius = [.93,1.26,1.69,1.92,1.34][form] + (seed%8)*.032;
+  const h = .44 + ((seed >>> 7) % 7) * .052;
+  const nearEdge = .93 + ((seed >>> 9) % 4) * .087;
+  const pt = (u,v,y) => grade(world,wallPoint(frame,door,u,d+v),y);
+  let w=radius, depth=h;
+  const check = () => {
+    let low=Infinity, high=-Infinity;
+    for (const u of [nearEdge,nearEdge+w,nearEdge+2*w]) for (const v of [-depth,0,depth]) {
+      const [x,y,z]=pt(side*u,v,0);
+      if (world.streetSurfaceAt(x,z)!==SURFACE.ROUGH || world.buildingAt(x,z,true) ||
+          world.treesNear(x,z,.57).length) return false;
+      low=Math.min(low,y);
+      high=Math.max(high,y);
     }
-    const col=bloom[seed%4];
-    for(let j=0;j<5;j++) {
-      const a=j*1.257, dx=Math.cos(a)*.083,dz=Math.sin(a)*.083;
-      buf.face([[x,y+height*.81,z],[x+dx-dz*.52,y+height,z+dz+dx*.52],
-        [x+dx+dz*.52,y+height,z+dz-dx*.52]],col,mat.PLAIN);
+    return high-low < .45;
+  };
+  if (!check()) {
+    w=.75;
+    depth=.44;
+    if (!check()) return false;
+  }
+  const square = form===1 || form===3;
+  const edge = border[(seed>>>6)%border.length];
+  const darkEdge = edge.map(x=>x*.77);
+  const soil = bark[(seed>>>12)%bark.length];
+  const s=side*(nearEdge+w);
+  const center=pt(s,0,.069);
+  const rim = [];
+  const n = square ? 12 : 10;
+  for (let i=0;i<n;i++) {
+    const angle=i*2*Math.PI/n;
+    const x=Math.cos(angle),z=Math.sin(angle);
+    const scale = square ? 1/Math.max(Math.abs(x),Math.abs(z))
+      : 1-.12*Math.pow(Math.sin(3*angle+seed),2);
+    const u=x*w*scale, v=z*depth*scale;
+    const inset=.066/Math.max(.01,Math.hypot(u,v));
+    rim.push([pt(s+u,v,-.052),pt(s+u,v,.105),pt(s+u*(1-inset),v*(1-inset),.105)]);
+  }
+  for(let i=0;i<n;i++){
+    const [a,b,c]=rim[i], [j,k,l]=rim[(i+1)%n];
+    buf.face([center,l,c],soil,mat.MULCH);
+    if(form===0){
+      buf.face([a,c,l,j],soil,mat.MULCH);
+      continue;
+    }
+    const hue = i%3 ? edge : darkEdge;
+    buf.face([b,c,l,k],hue,mat.PLAIN);
+    buf.face([a,b,k,j],edge,mat.PLAIN);
+  }
+  const count=Math.max(3,Math.round(3.2*w));
+  const hue=bloom[(seed>>>7)%bloom.length];
+  for (let k=0;k<count;k++) {
+    const u=s+w*1.68*((k+.5)/count-.5), v=(k%2-.5)*depth*.63;
+    const [x,y,z]=pt(u,v,.047);
+    const height=.29+((seed+k*7)%6)*.052;
+    const bush = (form===4 || form===2 || form===3 && k===0) && k%2===0;
+    if (bush) {
+      // Elliptical mounds with darker lower leaves and a broken crown.
+      const r=Math.min(depth*.67,.32 + (k+seed)%4*.049);
+      const col=shrub[(seed+k)%shrub.length], top=height*1.87;
+      const ring=(j,dy,radius) => {
+        const a=j*Math.PI/3+seed;
+        return [x+radius*Math.cos(a),y+dy+Math.cos(a*5)*.042,z+radius*Math.sin(a)];
+      };
+      for(let j=0;j<6;j++) {
+        const a=ring(j,top*.48,r),b=ring(j+1,top*.48,r);
+        const p=ring(j,top*.83,r*.7),q=ring(j+1,top*.83,r*.7);
+        buf.face([ring(j,-.028,r*.68),a,b,ring(j+1,-.028,r*.68)],col,mat.LEAF);
+        buf.face([a,p,q,b],col,mat.LEAF);
+        buf.face([p,[x,y+top,z],q],col,mat.LEAF);
+      }
+      continue;
+    }
+    for(let j=0;j<7;j++){
+      const a=2.4*j+k+seed%17,dx=Math.sin(a),dz=Math.cos(a);
+      const r=.18+.037*(j%4), h=height*(.52+.095*(j%5));
+      const tip=[x+dx*r,y+h*.8,z+dz*r];
+      const left=[x+dx*r*.53-dz*.067,y+h,z+dz*r*.53+dx*.067];
+      const right=[x+dx*r*.53+dz*.067,y+h,z+dz*r*.53-dx*.067];
+      buf.face([[x,y,z],right,tip,left],greens[(j+k)%4],mat.LEAF);
+    }
+    if(form===1) continue;
+    for(let j=0;j<6;j++){
+      const a=j*Math.PI/3, dx=Math.cos(a)*.113,dz=Math.sin(a)*.113;
+      buf.face([[x,y+height*.71,z],[x+dx-dz*.48,y+height,z+dz+dx*.48],
+        [x+dx+dz*.48,y+height,z+dz-dx*.48]],hue,mat.PLAIN);
     }
   }
   return true;
 }
 export function finishYard(buf, world, frame, b, style, door, garage, mat) {
-  if (!door || b.door || b.fit || b.driveway || b.entryWalk || b.entryWalks || b.frontage ||
+  if (!door || b.door || b.fit || b.driveway || b.driveways?.length || b.entryWalk || b.entryWalks || b.frontage ||
       b.venue || b.kind!=='house' || b.style?.source || !b.src || style.form==='mobile') return;
   const seed = (Math.imul(b.id,2654435761)>>>0);
   const width = .92 + seed%3*.095;
@@ -126,10 +183,10 @@ export function finishYard(buf, world, frame, b, style, door, garage, mat) {
   if (path && (!apron || Math.abs(garage.u-door.u) > garage.width*.5+width*.5))
     ribbon(buf,world,frame,door,width,path,.052,concrete[(seed>>3)&3],mat.WALK_SLAB);
   if (path && seed%5!==1) {
-    const dist = style.porch==='full' ? 3.52 : 2.56;
+    const dist = (style.porch==='full' ? 3.12 : style.porch==='portico' ? 2.86 : 2.24) + ((seed >>> 10) % 5) * .143;
     if (Math.min(...path)<dist+1.5) return;
     const side = garage ? Math.sign(garage.u-door.u) : (seed%2 ? 1 : -1);
-    if (side) bed(buf,world,frame,door,side,dist,seed>>2 & 65535,mat);
-    if (!garage && seed%4===0) bed(buf,world,frame,door,-side,dist,seed>>2 & 65535,mat);
+    if (side) bed(buf,world,frame,door,side,dist,seed >>> 2,mat);
+    if (!garage && seed%4===0) bed(buf,world,frame,door,-side,dist,seed >>> 2 ^ 197,mat);
   }
 }

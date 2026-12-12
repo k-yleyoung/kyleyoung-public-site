@@ -127,7 +127,11 @@ async function boot() {
     placeCamera();
     view.update(cam.x, cam.z, dt);
     renderer.info.reset();
-    if (lighting) lighting.render(scene, camera, { night: view.textures.weatherUniforms.uNight?.value, cloud: view.textures.weatherUniforms.uCloud?.value });
+    if (lighting) {
+      const sky = view.textures.weatherUniforms;
+      lighting.render(scene, camera, { night: sky.uNight.value, cloud: sky.uCloud.value,
+        twilight: sky.uTwilight.value, morning: sky.uLowSun.value.x > 0 });
+    }
     else renderer.render(scene, camera);
     frameMs = performance.now() - a;
     const st = view.stats();

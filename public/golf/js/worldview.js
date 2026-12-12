@@ -614,17 +614,18 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const cloud = Math.max(weather.cloud, THREE.MathUtils.smoothstep(tex.weather.cover.value, 0.22, 0.98));
     const night = weather.night ?? 0;
     const twilight = weather.twilight ?? 0;
-    const newLight = sharedSky.uCloud.value !== cloud || sharedSky.uNight.value !== night;
-    if (newLight || sharedSky.uTwilight.value !== twilight || sharedSky.uRain.value !== weather.rain
+    const newLight = sharedSky.uCloud.value !== cloud || sharedSky.uNight.value !== night || sharedSky.uTwilight.value !== twilight
+      || (sharedSky.uLowSun.value.x > 0) !== !!weather.morning;
+    if (newLight || sharedSky.uRain.value !== weather.rain
       || sharedSky.uWetness.value !== weather.wetness || lastMist !== weather.mist) {
       applyWeatherLight(sharedSky, scene, { ...weather, cloud });
       lastMist = weather.mist;
     }
     if (newLight) {
-      groundLight(cloud, night);
-      roadLight(cloud, night);
-      base.setCloud(cloud, night);
-      trees.setCloud(cloud, night);
+      groundLight(cloud, night, twilight);
+      roadLight(cloud, night, twilight);
+      base.setCloud(cloud, night, twilight);
+      trees.setCloud(cloud, night, twilight);
     }
     if (!roundWind && (!ownsWind || streetWind[0] !== weather.windX || streetWind[1] !== weather.windZ)) {
       streetWind[0] = weather.windX;

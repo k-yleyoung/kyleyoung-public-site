@@ -2,6 +2,7 @@
 // Only upload positions and indices for nearby, streamed solid geometry. Instance
 // transforms are compacted every frame by the existing crowd and traffic batches.
 import * as THREE from 'three';
+import { lowSunDirection, directSun } from './weather-light.js';
 import { sunDirection } from './terrain.js';
 
 const RESOLUTION = 1536;
@@ -96,7 +97,7 @@ export async function sunlightPass(device) {
   ] });
   const bindings = [{ binding: 5, resource: { buffer: sun } }, { binding: 6, resource: view }, { binding: 7, resource: sampler }];
   const lamp = new THREE.OrthographicCamera(-EXTENT, EXTENT, EXTENT, -EXTENT, .1, 100);
-  const direction = sunDirection();
+  const direction = sunDirection(), midday = direction.clone(), low = direction.clone();
   const focus = new THREE.Vector3();
   const projection = new THREE.Matrix4();
   const frustum = new THREE.Frustum();
@@ -184,6 +185,8 @@ export async function sunlightPass(device) {
   function render(encoder, scene, camera, weather) {
     frame++;
     camera.getWorldDirection(focus).multiplyScalar(10).add(camera.position);
+    lowSunDirection(low, weather?.night ?? 0, weather?.morning);
+    directSun(direction, midday, low, weather?.twilight);
     lamp.position.copy(focus).addScaledVector(direction, 50);
     lamp.lookAt(focus);
     lamp.updateMatrixWorld();

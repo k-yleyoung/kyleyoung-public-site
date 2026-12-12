@@ -5,12 +5,14 @@ import { watchGame } from './game-day-view.js';
 import { SKY_OPTIONS, localForecast, weatherParticles, snowCover } from './seasonal-weather.js';
 import { propertyDesk } from './property-view.js';
 import { showStreetPhotos } from './street-photos.js';
+import { PostcardTrail } from './postcard-trail.js';
 import { h as makeHudElement } from './hud-roam.js';
 // Free roam: the local player on foot, swimming, in vehicles and interiors, the golf hand-off,
 // ambient traffic and pedestrians, the third-person and vehicle cameras, and drawing all of it.
 // The rules live in roam-core.js (pure, tested); this file wires them to the simulation modules,
 // three.js views, input devices and the HUD.
 import * as THREE from 'three';
+import { roadCamera } from './drive-motion.js';
 import { drivewayParking } from './driveway-parking.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
@@ -24,7 +26,7 @@ import { padMenuButtons } from './input.js';
 import { VEHICLES, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, doorPosition, isDeepVehicleWater } from './vehicle.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
-import { buildWalkways, Peds, pedestrianAnimation, pedestrianMover, STAGGER_SECONDS } from './peds.js';
+import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
 import { stairLanding } from './dale-interior.js';
 import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage } from './combat.js';
@@ -39,7 +41,7 @@ import { VehicleViews, vehicleHoodMount, vehicleSeatOffsets } from './vehicles-v
 import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
-import { automaticHeadlights, blendStreetWeather, streetWeatherAt } from './street-weather.js';
+import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, disposeInterior } from './interior-view.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
@@ -56,6 +58,7 @@ import { practiceFacilities } from './golf-practice.js';
 import { GOLF_STAGE, golfStage } from './golf-presence.js';
 import { FirstTeeView } from './first-tee-view.js';
 import { cityCircuitPlans } from './circuit-route.js';
+import { drivingInstruction } from './city-navigation.js';
 import { CircuitTrial, circuitGap, circuitGoalText, circuitVehicle, formatCircuitTime, gateOffset } from './circuit.js';
 import { CircuitView } from './circuit-view.js';
 import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.js';
@@ -103,9 +106,9 @@ export class Systems {
       return point ? [{ x: point[0], z: point[1], junction }] : [];
     });
     this.world = world;
-    this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true,
+    this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true, streetLife: true,
       roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z) });
-    this.peds = new Peds(buildWalkways(c, world), world, { rng, max: PEDS_FOR[tier] ?? 20 });
+    this.peds = new Peds(buildWalkways(c, world), world, { rng, max: PEDS_FOR[tier] ?? 20, streetLife: true });
     // Police cars on the real vehicle model; their steering is scaled for it (roam-combat.js).
     this.police = new Police(c, world, { rng, vehicleApi: cmb.policeVehicleApi({ newVehicle, vehicleStep }) });
     this.weather = streetWeatherAt(0);
@@ -152,7 +155,7 @@ export class Systems {
       this.traffic.setObstacles(ctx.obstacles);
       this.traffic.step(dt, this.weather.wetness, ctx.players);
       this.sampleWeather();
-      this.peds.step(dt, { players: ctx.players, vehicles: ctx.movers, threats: ctx.threats ?? [] });
+      this.peds.step(dt, { players: ctx.players, vehicles: ctx.movers, parked: ctx.parked, threats: ctx.threats ?? [] });
       // Police: suspects carry their own heat level; sight and arrests of the local player are judged locally.
       this.police.step(dt, { suspects: ctx.suspects ?? [], vehicles: ctx.copVehicles ?? [], bodies: ctx.copBodies ?? [],
         players: ctx.players, wetness: this.weather.wetness });
@@ -247,6 +250,10 @@ export class Roam {
     this.golfPractice = practiceFacilities(world);
     this.teePlan = firstTeeRoute(world);
     this.teeFavor = this.teePlan ? new FirstTeeFavor(this.teePlan) : null;
+    if (this.teeFavor && !this.teeFavor.unlocked) {
+      const [x, z] = this.teePlan.board;
+      this.player.heading = this.avatar.heading = this.cam.yaw = Math.atan2(x - this.player.x, this.player.z - z);
+    }
     this.teeView = this.teePlan ? new FirstTeeView(scene, world, this.teePlan) : null;
     this.circuits = new Map(cityCircuitPlans(world).map(plan => [plan.id, new CircuitTrial(plan)]));
     this.circuit = this.circuits.values().next().value ?? null;
@@ -291,6 +298,7 @@ export class Roam {
     this.initCombat();
     this.initEconomy();
     this.town = new TownLife(this);
+    this.postcards = new PostcardTrail(this, makeHudElement);
     this.boat = new LakeTrip(this);
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
@@ -393,6 +401,7 @@ export class Roam {
     hud.on('homes', () => propertyDesk(this.town));
     this.on('home-account', () => propertyDesk(this.town));
     hud.on('appearance', () => editAppearance(hud, this.cityLook, this.teeFavor?.unlocked));
+    hud.on('postcards', () => this.postcards.album());
     hud.on('street-photos', () => showStreetPhotos(this, makeHudElement));
     hud.on('save-look', look => {
       if (!validLook(look)) return;
@@ -533,7 +542,7 @@ export class Roam {
       else if (p.mode === 'interior') this.stepFoot(i, dt, this.inside.env);
       else if (p.mode === 'vehicle') this.stepVehicle(i, dt);
       else if (p.mode === 'down' && core.stepDown(p, dt)) this.respawnAt(respawnPoint(this.course, this.rng), this.busted ? 'busted' : 'down');
-      this.target = core.pickInteraction(p, this.candidates());
+      this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates());
       this.town?.tick();
       this.stepRegister(dt, i.pause || this.hud.overlayOpen);
       if (i.interact && this.player.mode !== 'golf') this.interact();
@@ -546,7 +555,7 @@ export class Roam {
     core.regen(p, dt);
     const sys = this.systems;
     sys.update(dt, sys.authority === 'host' ? this.systemsContext() : { idle: this.vehicles.values() });
-    this.stepCombat(p.mode === 'golf' || this.hud.overlayOpen ? core.neutralIntent() : intent, dt);
+    this.stepCombat(this.postcards?.lens || p.mode === 'golf' || this.hud.overlayOpen ? core.neutralIntent() : intent, dt);
     this.stepCircuit(dt);
     this.streetJobs?.step(dt);
     this.roadside?.step(dt);
@@ -595,6 +604,14 @@ export class Roam {
       }
       const bike = this.roadside?.footObstacle(a);
       if (bike) parked.push(bike);
+      if (this.teePlan) {
+        const [x, z] = this.teePlan.board;
+        if (Math.abs(a.x - x) < 4 && Math.abs(a.z - z) < 4) {
+          const top = this.world.heightAt(x, z) + 1.75;
+          parked.push({ x, z, heading: 0, length: .76, width: .76, top },
+            { x: x + .8, z, heading: -this.teeView.signAngle, length: .08, width: 1.43, top: top - .25 });
+        }
+      }
       if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
@@ -666,7 +683,7 @@ export class Roam {
       this.driveBraking = control.brake || control.handbrake || v.speed * control.throttle < -0.05;
       hits = vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness }).hits;
-      this.tireTrails.observe(v, this.time, this.roadSnow);
+      this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       const blend = 1 - Math.exp(-8 * dt);
       this.driveLean.pitch = lerp(this.driveLean.pitch, clamp((v.speed - previousSpeed) / Math.max(dt, 1e-3) * 0.010, -0.08, 0.054), blend);
       this.driveLean.roll = lerp(this.driveLean.roll, clamp(v.steer * v.speed ** 2 * 0.005, -0.10, 0.10), blend);
@@ -1640,7 +1657,8 @@ export class Roam {
     }
 
     const { x, z, mode } = this.player;
-    const car = mode === 'vehicle' && circuitVehicle(this.myVehicle());
+    const vehicle = mode === 'vehicle' ? this.myVehicle() : null;
+    const car = circuitVehicle(vehicle);
     const gate = run.gate;
     const distance = Math.hypot(x - gate.pos[0], z - gate.pos[1]);
     const ahead = gateOffset(gate, x, z);
@@ -1668,7 +1686,8 @@ export class Roam {
     } else if (run.split && ms - run.split.atMs < 3800) {
       pace = circuitGap(run.split.deltaMs, 'your ghost');
     }
-    return { ...objective, pos: gate.pos, distance, text, route: navigation?.route ?? route, navigation, guideTo, fixedLeg, pace,
+    const guidance = car && navigation ? drivingInstruction(navigation, x, z, vehicle.heading, fixedLeg) : null;
+    return { ...objective, pos: gate.pos, distance, text, route: navigation?.route ?? route, navigation, guideTo, fixedLeg, pace, guidance,
       clock: staged ? (best ? 'Best ' + best : 'Ready') : formatCircuitTime(ms) };
   }
 
@@ -1833,6 +1852,7 @@ export class Roam {
     else if (t.kind === 'shelter') this.town.parkPassport.sign(t.id);
     else if (t.kind === 'moonlight') this.town.heist.open();
     else if (t.kind === 'boat') void this.boat.board(this.town);
+    else if (t.kind === 'postcard') this.postcards.interact();
     else if (t.kind === 'roadside') this.roadside?.interact(t.id);
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
@@ -2296,7 +2316,7 @@ export class Roam {
     }
     const aligning = this.time < (c.alignUntil ?? 0) && c.idle > 0.35;
     if (aligning) c.pitch = lerp(c.pitch, spec.pitch, 1 - Math.exp(-9 * dt));
-    let focus;
+    let focus, road;
     // Ground, buildings and any vehicle near the player except the one being driven.
     const boxes = [];
     for (const u of this.vehicles.values()) {
@@ -2315,9 +2335,9 @@ export class Roam {
     if (kind === 'vehicle' || kind === 'heli') {
       const v = this.myVehicle();
       focus = [v.x, v.y + spec.height, v.z];
-      const heading = wrap(v.heading + (kind === 'vehicle' ? clamp(v.slip, -0.36, 0.36) * 0.55 : 0));
-      c.yaw = aligning ? wrap(c.yaw + wrap(heading - c.yaw) * (1 - Math.exp(-9 * dt)))
-        : core.chaseYaw(c.yaw, heading, c.idle, dt, v.speed);
+      if (kind === 'vehicle') road = roadCamera(c, v, dt, reduced, aligning);
+      else c.yaw = aligning ? wrap(c.yaw + wrap(v.heading - c.yaw) * (1 - Math.exp(-9 * dt)))
+        : core.chaseYaw(c.yaw, v.heading, c.idle, dt, v.speed);
     } else if (kind === 'interior') {
       const a = this.avatar;
       const surface = a.swimming ? a.waterLevel : null;
@@ -2329,9 +2349,8 @@ export class Roam {
       focus = [a.x, a.y + (p.mode === 'down' ? 0.4 : spec.height), a.z];
       if (p.mode === 'down') c.pitch += (0.9 - c.pitch) * (1 - Math.exp(-1.5 * dt));
     }
-    const lead = kind === 'vehicle' && !reduced && c.idle > 0.45 ? clamp(mine.speed * 0.14, 0, 3.4) : 0;
-    c.lead = c.fresh || !mine ? 0 : lerp(c.lead ?? 0, lead, 1 - Math.exp(-5 * dt));
-    const wide = kind === 'vehicle' && !reduced ? Math.min(7, Math.abs(mine.speed) * 0.23) : 0;
+    if (!road) c.roadId = null;
+    const wide = road?.wide ?? 0;
     this.setRoamFov(lerp(this.camera.fov, this.baseFov + wide, 1 - Math.exp(-5 * dt)));
     // Aiming: an over-the-shoulder camera, close behind the right shoulder; the crosshair is its centre.
     const aim = this.aiming && kind === 'foot';
@@ -2343,8 +2362,8 @@ export class Roam {
       const blend = c.fresh || reduced ? 1 : 1 - Math.exp(-8 * dt);
       c.chaseDistance = lerp(c.chaseDistance ?? want, want, blend);
       c.chaseTilt = lerp(c.chaseTilt ?? tilt, tilt, blend);
-      want = c.chaseDistance;
-      orbitPitch = core.clampPitch(c.pitch + c.chaseTilt, -0.4, 1.35);
+      want = c.chaseDistance + road.extension;
+      orbitPitch = core.clampPitch(c.pitch + c.chaseTilt + road.tilt, -0.4, 1.35);
     } else if (kind === 'interior') {
       const clear = interiorSightPitch(this.inside.layout, focus, c.yaw, c.pitch, want);
       // Clear the view immediately, then ease back to the player's selected angle.
@@ -2379,12 +2398,13 @@ export class Roam {
     const k = c.dist / want;
     this.camera.position.set(focus[0] + off[0] * k, focus[1] + off[1] * k, focus[2] + off[2] * k);
     let [x, y, z] = focus;
-    if (c.lead > 0.1) {
-      const dx = Math.sin(mine.heading) * c.lead;
-      const dz = -Math.cos(mine.heading) * c.lead;
+    const lead = Math.max(-c.dist * .31, road?.lead ?? 0);
+    if (Math.abs(lead) > .1) {
+      const dx = Math.sin(mine.heading) * lead;
+      const dz = -Math.cos(mine.heading) * lead;
       const clear = core.cameraDistance(focus, [dx, 0, dz], solid, { min: 0, margin: 0.25 });
-      x += dx * clear / c.lead;
-      z += dz * clear / c.lead;
+      x += dx * clear / Math.abs(lead);
+      z += dz * clear / Math.abs(lead);
     }
     this.camera.lookAt(x, y, z);
   }
@@ -2428,6 +2448,7 @@ export class Roam {
     const vz = vehicle?.vz ?? (vehicle ? -Math.cos(heading) * forward + Math.sin(heading) * side : this.avatar.vz);
     const ear = this.cam.cockpitActive ? this.camera.position : null;
     const listener = {
+      ...(this.systems.peds ? { walkers: this.systems.peds.peds } : {}),
       x: ear?.x ?? p.x, y: ear?.y ?? p.y + (driving ? 0.7 : 1.55), z: ear?.z ?? p.z, yaw: this.cam.yaw, vx, vz,
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
     };
@@ -2447,6 +2468,7 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
+    weather.morning = sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2;
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');
     this.view.setWeather?.(weather, mode === 'golf', this.camera.position);
@@ -2488,6 +2510,7 @@ export class Roam {
     const p = this.player;
     const inside = p.mode === 'interior' && this.inside;
     this.updateCamera(dt);
+    this.postcards?.camera();
     const age = this.time - this.impactAt;
     if (this.crashKick && p.mode === 'vehicle' && age < .55 && !this.reducedMotion?.matches) {
       const scale = this.crashKick.strength * Math.exp(-8.5 * age);
@@ -2509,7 +2532,9 @@ export class Roam {
     const streetJob = jobVisible ? this.streetJobs?.objective() : null;
     const mainJob = streetJob?.active ? streetJob : circuit ?? this.town?.objective() ?? streetJob;
     const help = jobVisible && (!mainJob || mainJob.personalRoute) ? this.roadside?.objective() : null;
-    const job = help && (!mainJob || help.active || help.result) ? help : mainJob ?? this.firstTeeObjective();
+    const first = !mainJob && jobVisible ? this.firstTeeObjective() : null;
+    const atBoard = first && !this.teeFavor.unlocked && first.distance < 10 && this.target?.kind !== 'roadside';
+    const job = help && ((!mainJob && !atBoard) || help.active || help.result) ? help : mainJob ?? first;
     this.updateHud(dt, job);
     const a = this.avatar;
     const look = this.cityLook;
@@ -2530,7 +2555,8 @@ export class Roam {
     }
     this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan);
     this.circuitView?.updateGhost(jobVisible ? this.circuit.ghost() : null, p, this.circuit.plan.colour);
-    const teeMarker = circuit || this.streetJobs?.active || job === help || !job?.pos ? null : job;
+    const atCheckIn = this.target?.kind === 'mission' && this.target.id === 'brief' && job === first;
+    const teeMarker = atCheckIn || this.postcards?.lens || circuit || this.streetJobs?.active || job === help || !job?.pos ? null : job;
     this.teeView?.update(this.teeFavor, teeMarker, this.time, { visible: jobVisible, driving: p.mode === 'vehicle', reducedMotion: this.reducedMotion?.matches });
     // People.
     const people = this.people;
@@ -2582,7 +2608,7 @@ export class Roam {
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0,
           stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: q.state === 'down' ? this.env.floorAt : null,
           staticPose: Math.hypot(q.x - fx, q.z - fz) > 70,
-          anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: q.look });
+          anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q) });
       }
     }
     this.streetJobs?.render(people, fx, fz, jobVisible, v);
@@ -2638,6 +2664,7 @@ export class Roam {
       this.lighting?.hide();
       r.render(this.scene, this.camera);
     }
+    this.postcards?.finishFrame();
   }
 
   setPixelScale() {
@@ -2651,9 +2678,12 @@ export class Roam {
     if (p.mode === 'golf') return;
     const showJob = !this.paused && !hud.overlayOpen && !this.homeAccountOpen && job && (job.active || job.result || job.distance < 65);
     hud.setJob(showJob ? job : null);
+    hud.frameGuide?.(showJob && this.postcards?.lens, job?.meter?.key === 'Framing');
     const v = this.myVehicle();
     const exitHint = this.vehicleExitHint(v);
-    const prompt = this.paused || hud.overlayOpen ? '' : exitHint || core.promptLine(this.target, this.device);
+    const staged = v?.launchCharge > .2 && Math.abs(v.speed) < .25;
+    const prompt = this.paused || hud.overlayOpen ? '' : exitHint ||
+      (staged ? 'Release handbrake to launch' : core.promptLine(this.target, this.device));
     hud.setPrompt(prompt);
     hud.setHealth(p.health);
     const condition = v ? Math.round(v.health / VEHICLES[v.kind].health * 100) : 100;

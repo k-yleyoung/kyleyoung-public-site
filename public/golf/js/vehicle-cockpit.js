@@ -505,7 +505,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
     const steered = clamp(safe(v?.steer) / Math.max(.01, safe(size.maxSteer, .52)), -1, 1);
     wheel.rotation.z = steered ? -steered * (spec.wideWheel ? 1.70 : 1.54) * Math.PI : 0;
     const fallbackGear = speed < -.30 || (Math.abs(speed) < .20 && throttle < -.12) ? 'R' : 'D';
-    const shownGear = String(telemetry?.gear ?? fallbackGear).charAt(0).toUpperCase();
+    const shownGear = String(v?.driveGear ?? telemetry?.gear ?? fallbackGear).charAt(0).toUpperCase();
     const gear = shownGear && GEARS.includes(shownGear) ? shownGear : fallbackGear;
     const mph = clamp(Math.abs(speed) * 2.236936, 0, 999);
     const shownMph = Math.round(mph);
@@ -517,7 +517,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
       inkBeams = highBeams;
     }
     const load = speed * throttle < -.15 || telemetry?.braking ? 0 : Math.abs(throttle);
-    needles.update(clamp(mph / spec.speed, 0, 1), v?.wrecked ? 0 : engineRevs(Math.abs(speed), size.topSpeed || 40, load, gear === 'R', spec.revs));
+    needles.update(clamp(mph / spec.speed, 0, 1), v?.wrecked ? 0 : v?.engineRate ?? engineRevs(Math.abs(speed), size.topSpeed || 40, load, gear === 'R', spec.revs));
     const paint = kind === 'police' ? 0x30343a : safe(v?.colour, 0x9ba6b0);
     if (paint !== lastPaint) {
       hoodPaint.color.setHex(paint);

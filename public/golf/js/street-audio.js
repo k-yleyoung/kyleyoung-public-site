@@ -66,6 +66,23 @@ function siren(ctx, destination) {
   return { ...voice, tone };
 }
 
+// One short sample for the heel and the softer scrape behind it. Distance
+// travelled, rather than render frequency, decides when the next shoe lands.
+function sidewalkStep(ctx) {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .135), ctx.sampleRate);
+  const pcm = buffer.getChannelData(0);
+  let seed = 5475, grit = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / ctx.sampleRate;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    grit += .46 * (seed / 2147483648 - 1 - grit);
+    const heel = Math.sin(t * (1050 - 1400*t)) * Math.exp(-78*t);
+    const sole = grit * Math.exp(-38 * Math.abs(t - .041));
+    pcm[i] = (.51*heel + .48*sole) * Math.min(1,t*450,(.135-t)*310);
+  }
+  return buffer;
+}
+
 export class StreetAudio {
   constructor(ctx, output) {
     this.ctx = ctx;
@@ -75,6 +92,7 @@ export class StreetAudio {
     this.siren = null;
     this.muted = false;
     this.nextMix = 0;
+    this.strides = new Map();
   }
 
   update(listener, cars = [], responders = [], maxVoices = 3) {
@@ -84,6 +102,7 @@ export class StreetAudio {
       if (this.muted) return;
       this.muted = true;
       this.nextMix = 0;
+      this.strides.clear();
       bus.gain.setTargetAtTime(0, now, 0.055);
       for (const voice of motors) voice.level.gain.setTargetAtTime(0, now, 0.06);
       this.siren?.level.gain.setTargetAtTime(0, now, 0.08);
@@ -104,6 +123,7 @@ export class StreetAudio {
     }
     nearby.sort((a, b) => a.at.distance - b.at.distance);
     const budget = Number.isFinite(maxVoices) ? clamp(Math.floor(maxVoices), 0, 4) : 3;
+    this.mixWalkers(listener, budget, now);
     nearby.length = Math.min(nearby.length, budget);
     while (motors.length < nearby.length) motors.push(motor(ctx, bus));
     const spare = new Set(motors);
@@ -139,6 +159,50 @@ export class StreetAudio {
       voice.tone.frequency.setTargetAtTime(710 * nearest.doppler, now, 0.11);
       voice.level.gain.setTargetAtTime(cabin * 0.18 * nearest.gain, now, 0.09);
     } else this.siren?.level.gain.setTargetAtTime(0, now, 0.13);
+  }
+
+  mixWalkers(listener, budget, now) {
+    const { ctx, strides } = this;
+    if (listener.cabin || !listener.walkers?.length || !budget || ctx.state !== 'running') {
+      strides.clear();
+      return;
+    }
+    const near = [];
+    for (const p of listener.walkers) {
+      if ((p.state !== 'walk' && p.state !== 'flee') || Math.abs(p.x-listener.x)>12 || Math.abs(p.z-listener.z)>12) continue;
+      const at = streetPosition(p, listener, 12);
+      if (at?.gain > .045) near.push({p,at});
+    }
+    near.sort((a,b)=>a.at.distance-b.at.distance);
+    for (let i=0; i<Math.min(budget,3,near.length); i++) {
+      const { p, at } = near[i];
+      let step = strides.get(p.id);
+      if (!step) {
+        step = { x:p.x, z:p.z, phase:0, side:1 };
+        strides.set(p.id, step);
+      }
+      const distance = Math.hypot(p.x-step.x,p.z-step.z);
+      step.x=p.x; step.z=p.z; step.seen=now;
+      if (distance>1.7) { step.phase=0; continue; }
+      const running = p.speed>2.1;
+      step.phase+=distance/(running ? .94 : .71);
+      if (step.phase<1) continue;
+      step.phase%=1;
+      step.side*=-1;
+      const source=ctx.createBufferSource();
+      source.buffer=this.stepSample ??= sidewalkStep(ctx);
+      source.playbackRate.value=.88 + (p.id%5)*.04 + .031*step.side + (running?.11:0);
+      const volume=ctx.createGain();
+      volume.gain.value=(running?.16:.115)*at.gain;
+      source.connect(volume);
+      if (ctx.createStereoPanner) {
+        const pan=ctx.createStereoPanner();
+        pan.pan.value=at.pan;
+        volume.connect(pan).connect(this.bus);
+      } else volume.connect(this.bus);
+      source.start();
+    }
+    for (const [id,step] of strides) if (step.seen!==now) strides.delete(id);
   }
 
   horn(vehicle, listener, brief) {

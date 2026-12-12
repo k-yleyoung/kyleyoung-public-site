@@ -17,6 +17,9 @@ def main():
               if p.is_file() and p.name != '.DS_Store']
     inputs.append(GAME / 'js/civic-data.js')
     inputs.append(GAME / "js/south-workshops.js")
+    inputs.append(GAME / "js/city-footprints.js")
+    inputs.append(GAME / "js/survey-alignment.js")
+    inputs.append(GAME / "js/south-groves.js")
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'map.zip'
         with ZipFile(path, 'w') as archive:

@@ -15,9 +15,21 @@ import { residentialCrownLookup } from './residential-photo-trees.js';
 import { crownColour, makeLeafTexture, nearCrownParts, normalizeCrownEnvelope, treeRandom } from './tree-foliage.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
-import { weatherSurfaceLight } from './weather-light.js';
+import { directSun, weatherSurfaceLight } from './weather-light.js';
 
 const SKY_GLSL = /* glsl */ `
+uniform float uTwilight;
+uniform vec3 uLowSun;
+vec3 lowSky(vec3 dir, vec3 base, float cloud) {
+  float facing = max(0., dot(dir, uLowSun));
+  float glow = uTwilight * (1. - .89 * cloud);
+  float band = exp(-max(dir.y,0.) * 4.);
+  vec3 air = mix(vec3(.27,.194,.30),vec3(.99,.382,.111),pow(facing,3.));
+  vec3 col = mix(base, air, glow * band * .81);
+  col += vec3(.72,.292,.087) * glow * pow(facing,28.);
+  col += vec3(1.,.709,.31) * glow * pow(facing,355.) * 1.26;
+  return col;
+}
 vec3 skyColor(vec3 dir, vec3 zenith, vec3 horizon) {
   float h = clamp(dir.y, 0.0, 1.0);
   return mix(horizon, zenith, pow(h, 0.35));
@@ -28,7 +40,7 @@ function buildSky(weather, drift) {
     uniforms: {
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uFogColor: { value: SKY.fog.clone() },
       uSunDir: { value: sunDirection() }, uMoonDir: { value: new THREE.Vector3(0.59, 0.44, -0.67).normalize() },
-      uTime: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
+      uTime: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, uTwilight:{ value:0 }, uLowSun:{ value:sunDirection() }, ...weather,
       uDrift: drift ?? { value: new THREE.Vector2() },
     },
     vertexShader: /* glsl */ `
@@ -59,6 +71,9 @@ function buildSky(weather, drift) {
         vec3 d = normalize(vDir);
         vec3 col = skyColor(d, uZenith, uHorizon);
         float s = max(dot(d, uSunDir), 0.0);
+        float sunset = max(dot(d,uLowSun),0.);
+        float sunWidth = clamp(fwidth(sunset), .000004, .000055);
+        float evening = uTwilight * (1. - smoothstep(.08,.87,uCloud));
         float clear = (1. - uNight) * (1. - uCloud) * smoothstep(.02,.48,d.y);
         col *= mix(vec3(1.),vec3(.61,.82,.96),clear * (1. - .85 * pow(s,4.)));
         // A half-degree disk and a broad, subtle glow, using the same sun as the city shadows.
@@ -67,6 +82,9 @@ function buildSky(weather, drift) {
         col += vec3(1.0, 0.94, 0.83) * (disk * 2.0 + pow(s, 105.0) * 0.14 + pow(s, 13.0) * 0.092)
           * (1.0 - smoothstep(0.0, 0.95, uCloud)) * (1.0 - smoothstep(0.0, 0.53, uNight));
         if (d.y > 0.0) {
+          col = lowSky(d,col,uCloud);
+          float disc = smoothstep(.99998-sunWidth,.99998+sunWidth,sunset);
+          col += vec3(3.7,2.3,1.17) * evening * disc * smoothstep(.003,.021,d.y);
           // Perspective compresses the broken cumulus layer toward the horizon. Shade the
           // optically thick centre and the sunward rim separately; don't brighten the whole cloud.
           vec2 uv = d.xz / (d.y + 0.16) * 1.32 + vec2(uTime * 0.004, uTime * 0.0015) + uDrift;
@@ -95,6 +113,12 @@ function buildSky(weather, drift) {
           vec3 deck = mix(uHorizon * 1.05, uZenith * mix(0.72, 1.36, litCloud), pow(max(d.y, 0.0), 0.42));
           cloud = mix(cloud, deck, smoothstep(0.08, 0.88, uCloud));
           cloud = mix(cloud, mix(uZenith, uHorizon * 1.23, 0.28 + 0.55 * litCloud), uNight);
+          // Long warm undersides, cool silhouettes and a silver lining
+          // where the low sun grazes the edges of the cloud sheet.
+          vec3 dusk = mix(vec3(.101,.112,.193),vec3(.85,.334,.146),
+            smoothstep(.13,.92,litCloud) * (.37 + .63*sunset));
+          dusk += vec3(1.1,.62,.31) * (1. - thickness) * pow(sunset,9.);
+          cloud = mix(cloud, dusk, evening);
           col = mix(col, mix(uHorizon, cloud, 0.43 + 0.57 * below), cover * below);
           if (uNight > 0.38) {
             float openSky = (1.0 - cover * below) * (1.0 - 0.97 * uCloud);
@@ -188,7 +212,7 @@ function buildWater(world, tex, managedPools) {
       tDepth: { value: atlas.texture }, tShade: { value: tex.shade },
       uDeep: { value: new THREE.Color(0x3e5750) }, uShallow: { value: new THREE.Color(0x77755a) },
       uWorld: { value: new THREE.Vector4(world.bounds.minX, world.bounds.minZ, world.bounds.maxX - world.bounds.minX, world.bounds.maxZ - world.bounds.minZ) },
-      uCloud: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, ...tex.weatherUniforms,
+      uCloud: { value: 0 }, uRain: { value: 0 }, uNight: { value: 0 }, uTwilight:{ value:0 }, uLowSun:{ value:sunDirection() }, ...tex.weatherUniforms,
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -261,12 +285,14 @@ function buildWater(world, tex, managedPools) {
         float fres = 0.034 + 0.86 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         vec3 R = reflect(-V, N);
         R.y = abs(R.y);
-        vec3 sky = skyColor(R, uZenith, uHorizon);
+        vec3 sky = lowSky(R,skyColor(R, uZenith, uHorizon),uCloud);
         float reflectedCloud = smoothstep(0.57, 0.77, vnoise(R.xz / (R.y + 0.24) * 2.1 + uTime * 0.004));
         sky = mix(sky, vec3(0.83, 0.88, 0.93), reflectedCloud * 0.20 * (1.0 - uCloud) * (1.0 - uNight) * smoothstep(0.0, 0.22, R.y));
         vec3 bed = mix(uShallow * (0.88 + 0.24 * bend), uDeep, shelf) * (1.0 - 0.84 * uNight);
         vec3 col = mix(bed * (0.62 + 0.38 * sh), sky * (0.62 + 0.38 * sh), fres);
         col += vec3(1.0, 0.95, 0.82) * pow(max(dot(R, uSunDir), 0.0), 170.0) * 0.8 * sh * (1.0 - 0.94 * uCloud) * (1.0 - uNight);
+        col += vec3(1.,.56,.22) * 2.2 * uTwilight * (1. - uCloud) * sh
+          * pow(max(dot(R,uLowSun),0.),440.);
         col = mix(col, vec3(0.75, 0.82, 0.79) * (1.0 - 0.85 * uNight), min(0.74, foam));
         col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
         float opacity = mix(0.22, 0.96, smoothstep(0.03, 0.67, depth));
@@ -965,7 +991,8 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
   if (trees) group.add(trees.group);
   if (buildings) group.add(buildBuildings(world, tex.aerial.image));
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.1);
-  sun.position.copy(sunDirection()).multiplyScalar(100);
+  const noon = sunDirection();
+  sun.position.copy(noon).multiplyScalar(100);
   const fill = new THREE.HemisphereLight(0xd6e6ff, 0x6a7350, 1.5);
   const clearSky = fill.color.clone(), cloudySky = new THREE.Color(0xc6d0d9);
   const clearGround = fill.groundColor.clone(), cloudyGround = new THREE.Color(0x7b8080);
@@ -983,12 +1010,15 @@ export function buildScenery(world, tex, quality, { trees: withTrees = true, bui
     furniture.update(time, camera.position);
   }
   function setWind(wind) { furniture.setWind(wind); water.setWind(wind); }
-  function setCloud(cloud, night = 0) {
+  const daylight = sun.color.clone(), amber = new THREE.Color(0xffb266);
+  function setCloud(cloud, night = 0, twilight = 0) {
+    sun.color.copy(daylight).lerp(amber, twilight * (1 - cloud));
+    directSun(sun.position,noon,sky.material.uniforms.uLowSun.value,twilight).multiplyScalar(100);
     sun.intensity = (2.1 - 1.69 * cloud) * (1 - 0.985 * night);
     fill.intensity = (1.5 + 0.33 * cloud) * (1 - 0.80 * night);
     fill.color.copy(clearSky).lerp(cloudySky, cloud).lerp(nightSky, night);
     fill.groundColor.copy(clearGround).lerp(cloudyGround, cloud).lerp(nightGround, night);
-    trees?.setCloud(cloud, night);
+    trees?.setCloud(cloud, night, twilight);
   }
   return { group, update, setPins: furniture.setPins, setWind, setCloud, splash: water.splash,
     disposeFurniture() { furniture.dispose(); jet?.material.dispose(); boats?.dispose(); wildlife?.dispose(); }, trees: trees?.trees ?? [], flags: furniture.flags, sky, water };

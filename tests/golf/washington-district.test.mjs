@@ -24,10 +24,11 @@ function mesh(b, lod = 'near') {
 }
 
 test('28 Washington shopfronts and eight site-specific exteriors retain both detail levels and real footprints', () => {
-  assert.equal(sites.length, 36);
+  const washington = sites.filter((b) => !washingtonSite(b).cherry);
+  assert.equal(washington.length, 36);
   let triangles = 0,
     far = 0;
-  for (const b of sites) {
+  for (const b of washington) {
     const s = washingtonSite(b);
     const detail = mesh(b),
       silhouette = mesh(b, 'far');
@@ -115,4 +116,69 @@ test('photo-specific landmarks have distinct silhouettes, signs and entrances', 
   ]) {
     assert.ok(mesh(building(kind)).signs.some((s) => s.text === text));
   }
+});
+
+test('the 700 block of Cherry follows its street photographs and leaves the footways and parking clear', () => {
+  const cherry = sites.filter((b) => washingtonSite(b).cherry);
+  assert.equal(cherry.length, 3);
+  for (const b of cherry) {
+    const near = mesh(b),
+      far = mesh(b, 'far');
+    assert.equal(b.kind, 'commercial');
+    assert.ok(far.triangles < near.triangles && near.triangles < 2600);
+    assert.equal(far.signs.length, 0);
+    assert.ok(near.buf.mat.includes(MAT.GLASS));
+    assert.ok(!washingtonSite({ ...b, poly: b.poly.map(([x, z]) => [x + 43, z]) }));
+  }
+  const laundry = mesh(building('cherry'));
+  for (const text of ['714', 'CHERRY ST', 'LAUNDRY']) assert.ok(laundry.signs.some((s) => s.text === text));
+  assert.ok(laundry.ridge > 7 && laundry.ridge < 7.7);
+  const hall = mesh(building('temple'));
+  const sign = hall.signs.find((s) => s.text === 'MASONIC TEMPLE');
+  assert.ok(sign.corners.every(([x, , z]) => z > 1630 && x > 58 && x < 73));
+  assert.ok(hall.buf.mat.includes(MAT.STONE));
+  for (const [x, z] of [
+    [40, 1586],
+    [40, 1608],
+    [56, 1614],
+    [57.5, 1625.5],
+  ]) {
+    assert.equal(world.streetSurfaceAt(x, z), SURFACE.PATH);
+    assert.equal(world.buildingAt(x, z), null);
+    assert.equal(world.treesNear(x, z, 1).length, 0);
+  }
+});
+
+test('Locust office glazing and offset service bay sit on the west wall above the apron', () => {
+  const shop = world.course.buildings.find((b) => b.id === 451152013);
+  const { buf } = mesh(shop);
+  const stations = (mat) => buf.mat.flatMap((m, i) => (m === mat && buf.pos[i * 3] < 267 ? [buf.pos[i * 3 + 2]] : []));
+  const glass = stations(MAT.GLASS),
+    bay = stations(MAT.ROLL_UP);
+  assert.equal(glass.length, 12);
+  assert.equal(bay.length, 4);
+  assert.ok(Math.max(...glass) < Math.min(...bay));
+  assert.equal(world.streetSurfaceAt(259, 2284), SURFACE.PATH);
+});
+
+test('Locust Queen Anne keeps the distinct lantern and round bay silhouettes and both street approaches', () => {
+  const home = world.course.buildings.find((b) => b.id === 479031918);
+  assert.equal(home.kind, 'house');
+  assert.equal(home.roof, 'hip');
+  const near = mesh(home),
+    far = mesh(home, 'far');
+  for (const { buf, floor, bounds } of [near, far]) {
+    const tips = buf.pos.flatMap((x, i) =>
+      i % 3 === 0 && x < 263 && buf.pos[i + 1] > floor + 11.35 ? [buf.pos[i + 2]] : [],
+    );
+    assert.ok(tips.some((z) => z > 2300 && z < 2302) && tips.some((z) => z > 2309 && z < 2311));
+    assert.ok(Math.abs(bounds[4] - floor - home.ridge) < 0.02);
+    assert.ok(buf.mat.includes(MAT.SHINGLE));
+  }
+  assert.ok(near.buf.mat.includes(MAT.LEAF) && !far.buf.mat.includes(MAT.LEAF));
+  assert.ok(near.triangles < 6400 && far.triangles < 880);
+  assert.equal(world.streetSurfaceAt(257, 2306), SURFACE.PATH);
+  assert.equal(world.streetSurfaceAt(263, 2294), SURFACE.PATH);
+  assert.equal(world.buildingAt(269, 2306).id, home.id);
+  assert.equal(world.buildingAt(258, 2306), null);
 });

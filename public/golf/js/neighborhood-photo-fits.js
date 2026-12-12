@@ -556,6 +556,116 @@ survey('Timberlane', [-513.6, 102.85], [
   }],
 ]);
 
+// Revisited outer blocks. Keep the original survey frame and roof parts.
+// Walk endpoints are at the paved street edge, measured on the terrain.
+const walk = (path, width = 1.04) => ({ path, material: 'concrete', widths: path.map(() => width) });
+const plank = (a,b,height) => ({ kind:'board-fence', path:[a,b], colour:'#964732', height });
+const wire = (a,b) => ({kind:'board-fence',finish:'woven-wire',path:[a,b],height:1.04,colour:'#a5a8a6'});
+const dark = '#364038';
+survey('Alexander', [1109.86,991.49], [
+  [984742663,[567,568,570],{
+    // Wide brick ranch. The dark opening between the picture lights is
+    // a sheltered entry. There is no street-facing overhead garage door.
+    style: { ...brick('#904e3b','#968979'), form:'ranch', storeys:1 },
+    fit: { floor:236.83, foundation:{height:.41}, brickVariation:true },
+    add: [sash(.091,1.58,dark,.94,1.2), sash(.255,1.45,dark,.93,1.2),
+      picture(.514,2.36,.8,1.32), door(.631,cream,.54), lamp(.678),
+      sash(.756,1.52,dark,.94,1.19), sash(.916,1.49,dark,.94,1.19),
+      porch(.313,.692,1.86,'gable',2,{roofRise:1.36,roofTieIn:3.29,gableMaterial:'siding',gableColour:'#e5dfca'}),
+      drain(.012),drain(.983),sash(.43,.91,null,.86,1.22,'right')],
+    planting: [bed(.49,4.1,.78,5,blush,2.36)],
+  }],
+  [481742297,[568,569],{
+    style: { ...siding('#dad8cd','#858078'), form:'ranch', storeys:1 },
+    fit:{floor:237.96},
+    add:[sash(.259,1.24),door(.527,'#695850'),lamp(.482),sash(.722,1.13),sash(.857,1.13),
+      porch(.467,.586,1.09,'none',0),drain(.98),
+      sash(.198,1.25,null,1.23,.69,'right'),sash(.639,1.2,null,1.23,.69,'right'),
+      wire([1093.1,999.18],[1101.19,999.08]),wire([1101.19,999.08],[1100.98,988.16]),
+      wire([1100.95,986.94],[1100.86,982.82]),wire([1100.86,982.82],[1093.5,982.9]),
+      {kind:'yard-shrub',c:[1100.81,988.3],width:1.58,height:1.73,colour:'#53663d'}],
+  }],
+  [710037365,[569,570],{
+    style:{ ...siding('#b8b4a4','#978878'), form:'ranch', storeys:1 },
+    fit:{floor:238.21},
+    add:[sash(.101,1.44,coal),sash(.263,1.34,coal),sash(.413,1.02,coal),
+      door(.514,'#8f4436'),lamp(.471),garage(.828,5.19,cream),
+      porch(.451,.578,1.58,'none',0,{colour:'#be9f7b',deckColour:cedar,railing:[0,1],
+        railPattern:'open',skirt:'lattice',ramp:{side:'right',width:1.25,length:3.65}}),
+      sash(.398,.91,null,.92,1.1,'left'),sash(.725,.91,null,.92,1.1,'left'),drain(.023)],
+    planting:[bush(.106,1.42,.88),bush(.173,1,.67)],
+    driveway:{material:'concrete',path:[[1106.4,964.7],[1101,964.9],[1091.75,965.06]],widths:[4.29,3.84,5.22]},
+  }],
+]);
+survey('Monroe',[-136.01,1905.39],[
+  [310177845,[308,309],{
+    style:{ ...siding('#e8e7dc','#a5a59f'),form:'bungalow',roofMaterial:'metal' },
+    fit:{floor:238.87,foundation:{height:.41,material:'brick',colour:'#805442'}},
+    add:[sash(.115,.73,null,.93,1.08),sash(.396,.84,null,1.12,.86),lamp(.47),
+      door(.547,'#4b4c57',.89),sash(.727,.72),sash(.839,.72),
+      sash(.146,.76,null,.94,1.04,'right'),sash(.796,.66,null,1.14,.86,'right'),
+      porch(.322,.65,1.43,'none',0,{deckColour:'#777784',colour:'#767684',skirt:'lattice',
+        railing:[.455,1],ramp:{side:'front',at:.22,width:1.13,length:2.31}}),
+      porch(.31,.947,.44,'gable',0,{roofOnly:true,roofRise:1.38,gableSiding:true,apron:.23}), drain(.019)],
+    driveway:{material:'gravel',path:[[-138.8,1905.4],[-144.2,1905.53],[-157.6,1905.4],[-167.3,1905.65]],
+      widths:[3.34,2.87,2.64,2.88]},
+    entryWalk:walk([[-138.77,1914.1],[-142.05,1914.1]]),
+  }],
+  [277842414,[309,310],{
+    style:{ ...siding('#c6c4a8','#737478'),form:'bungalow',roofMaterial:'metal' },
+    fit:{floor:239.06,foundation:{height:.38}},
+    add:[{...picture(.284,2.06,.81,1.24),shutters:coal},cladding(.418,.675,'wood','#795137',2.47),
+      lamp(.449),door(.524,'#603f30'),porch(.477,.964,1.77,'gable',2,{
+        roofRise:1.12,roofTieIn:2.15,gableColour:'#a9794a',gableMaterial:'wood',postColour:'#6f4e37',
+        colour:'#6e513d',deckColour:'#7c6451',skirtColour:'#594432',stepAt:.19}),
+      drain(.048),sash(.66,.81,null,.98,.95,'left')],
+    planting:[bed(.454,1.67,.68,3,blush,2.18),bush(.356,.86,.64)],
+    entryWalk:walk([[-138.81,1894.64],[-143.91,1896.05]],.92),
+  }],
+]);
+survey('Ryan',[621.19,2221.19],[
+  [203597851,[813,814,816],{
+    style:{ ...siding('#929eac','#8f8478'), form:'ranch',storeys:1 },
+    fit:{floor:236.16,foundation:{height:.41}},
+    add:[sash(.153,1.05,null,1.22,.68),sash(.378,1.08,null,1.22,.68),door(.548,'#584842',.75),lamp(.617),
+      {...picture(.779,2.71,.66,1.27),shutters:dark},drain(.023),drain(.963),
+      porch(.47,.654,1.38,'none',0),plank([628.46,2220.39],[628.43,2222.03],1.27),
+      plank([628.41,2223.47],[628.33,2228.07],1.27),plank([628.33,2228.07],[631.41,2228.15],1.57)],
+    entryWalk:walk([[624.83,2222.79],[631.35,2222.79]],1.17),
+    planting:[bed(.277,4.16,1.31,7,'#cf99b2',2.39),...row([.123,.196,.361,.433,.636],.89,.79,'#526332',3.54),
+      bush(.213,1.12,.85,'#628242',2.28),bush(.427,1.02,.69,olive,2.32),bed(.827,3.36,.59,4,blush,3.57)],
+  }],
+]);
+survey('Virginia',[-1171,2345.3],[
+  [1601560725,[690,691,692],{
+    style:{ ...siding('#d7cfba','#716762'),form:'ranch',storeys:1 },
+    fit:{floor:215.928,foundation:{height:.26}},
+    add:[garage(.179,5.27,white),lamp(.358),sash(.415,.89,dark),
+      door(.537,coal),porch(.471,.643,1.69,'shed',2,{roofRise:.36}),lamp(.586),
+      sash(.742,1.57,dark),sash(.894,1.39,dark),drain(.021),drain(.975)],
+    driveway:{material:'concrete',path:[[-1173.93,2351.22],[-1180.43,2350.32],[-1187.95,2349.19]],
+      widths:[6.63,5.22,5.61]},
+    planting:[bush(.353,1.46,.87),bush(.426,1.51,1.01,'#5f713d'),bush(.717,1.38,.71),bush(.796,1.72,.89,'#64713b'),bush(.908,1.89,1.07)],
+  }],
+]);
+survey('Highland',[-770.89,1705.04],[
+  [85223066,[607,608],{
+    style:{ ...siding('#e3e1d8','#696760'), form:'ranch' },
+    add:[sash(.173,1.06,coal,.94,1.13),sash(.48,.72,null,1.31,.74),sash(.753,1.08,coal,.94,1.13),
+      drain(.021),door(.625,cream,.73,'right'),porch(.547,.703,1.38,'none',0,{face:'right'}),
+      lamp(.677,'right'),sash(.218,1.17,coal,.92,1.17,'right'),sash(.864,.91,coal,.93,1.09,'right')],
+  }],
+]);
+survey('Northwood Terrace',[-1191.3,1218.69],[
+  [73543576,[735,736],{
+    style:{ ...siding('#e2dbc0','#776b60'),form:'ranch',storeys:1 },
+    add:[sash(.189,1.16,coal),sash(.391,1.1,coal),{...picture(.73,2.26,.89,1.31),shutters:coal},drain(.97),
+      door(.683,'#534636',.62,'left'),porch(.585,.781,1.29,'shed',2,{face:'left'}),lamp(.752,'left'),
+      sash(.227,.91,coal,.91,1.16,'left')],
+    planting:[...row([.076,.211,.385,.61,.752,.91],1.34,.84,'#506330'),bed(.715,3.79,.87,5,blush,1.59)],
+  }],
+]);
+
 export function neighborhoodPhotoFit(b) {
   const survey = homes.get(b.id);
   if (!survey || b.kind !== 'house' || !b.roofParts?.length || b.fit?.streetReference) return b;
@@ -578,6 +688,7 @@ export function neighborhoodPhotoFit(b) {
     ...(survey.turnWalk ? { entryWalks: b.entryWalks.map((walk, i) => i === 1 ?
       { ...walk, path: [...walk.path.slice(0, 3), ...survey.turnWalk] } : walk) } : {}),
     ...(survey.driveway && !b.driveway && !b.driveways?.length ? { driveway: survey.driveway } : {}),
+    ...(survey.entryWalk && !b.entryWalk && !b.entryWalks ? { entryWalk: survey.entryWalk } : {}),
     ...(survey.entry ? { door: survey.entry } : {}),
     style: { ...b.style, ...reset, ...style, source: 'seen' },
     fit: { outlineWalls: true, closeHipSoffits: true, ...b.fit, ...survey.fit, openings: 'full',

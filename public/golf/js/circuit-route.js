@@ -37,6 +37,33 @@ const POLK_STREET = {
   ],
 };
 
+// The last few metres of Trenton merge into Central before the right-hand
+// fork onto Morningside. Keep the connector so every leg follows the road graph.
+const LAKEVIEW = {
+  id: 'lakeview-grand-prix',
+  name: 'Lakeview Grand Prix',
+  colour: '#ff9977',
+  note: '2.53 km · Start north on Morningside. Thread the Lakeview bends, open up on Litton and brake for the right onto Trenton.',
+  roads: [18570415, 18569321, 18569863, 18569317, 18570056],
+  gates: [
+    [846, 610, 3.6],
+    [845, 513, 3.6],
+    [882, 353.5, 4.1],
+    [944.7, 232, 4.1],
+    [1038, 107, 4.1],
+    [1145, 0, 4.1],
+    [1198, -94, 4.1],
+    [1304.4, -84, 3.4],
+    [1304.6, 143, 3.4],
+    [1304.9, 377, 3.4],
+    [1306, 557, 3.4],
+    [1239, 725.8, 3.4],
+    [1021, 727.4, 3.4],
+    [846.4, 679, 3.6],
+    [846, 606, 3.6],
+  ],
+};
+
 function measuredCircuit(world, { roads: roadIds, gates: marks, ...description }) {
   const course = world?.course;
   const origin = course?.origin;
@@ -73,5 +100,5 @@ function measuredCircuit(world, { roads: roadIds, gates: marks, ...description }
 export const parkLaneRoute = (world) => measuredCircuit(world, PARK_LANE);
 
 export function cityCircuitPlans(world) {
-  return [parkLaneRoute(world), measuredCircuit(world, POLK_STREET)].filter(Boolean);
+  return [parkLaneRoute(world), measuredCircuit(world, POLK_STREET), measuredCircuit(world, LAKEVIEW)].filter(Boolean);
 }

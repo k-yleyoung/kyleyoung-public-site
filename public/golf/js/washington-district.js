@@ -35,6 +35,9 @@ const shops = [
 const sites = new Map(shops.map(([id, z, text, x = 132], i) => [id, { x, z, text, i, kind: 'square' }]));
 // Desktop photo numbers. Heights added only where LiDAR dropped a parapet or an upper floor.
 for (const [id, x, z, kind, height] of [
+  [743911827, 37.82, 1585.3, 'cherry', 4.55], // 1118, 1120, 1140
+  [842188272, 37.7, 1611, 'annex'], // 1118–1120
+  [275700734, 58.1, 1614, 'temple'], // 1121, 1124, 1141
   [429843175, 113, 2114, 'wash'], // 1341, 1344
   [932496395, 127, 2189, 'block'], // 1303, 1346
   [519184126, 115, 2224, 'heaven', 4.5], // 1303, 1305, 1306
@@ -53,6 +56,10 @@ export function washingtonSite(b) {
     const [u, v] = b.poly[(i + 1) % b.poly.length];
     return Math.abs((x + u) / 2 - s.x) < 2 && Math.abs((z + v) / 2 - s.z) < 3 && Math.abs(z - v) > 2 && Math.abs(x - u) < 1;
   });
+  if (['cherry', 'annex', 'temple'].includes(s.kind)) {
+    if (i < 0 || b.frontage || b.fit || b.style?.source) return;
+    return { ...s, edge: i, cherry: true };
+  }
   if (s.kind === 'square') return i < 0 ? undefined : { ...s, edge: i };
   if (b.poly.some(([x, z]) => Math.abs(x - s.x) < 2 && Math.abs(z - s.z) < 14)) return s;
 }
@@ -71,6 +78,36 @@ const paving = (x, z, u, v, colour = '#bdb6a9') => ({
 const lamps = (x, ...zs) => zs.map((z) => ({ type: 'light', style: 'globe', x, z, heading: 0 }));
 const segment = (from, to, paving, props, road = 550181764) => ({ road, from, to, paving, props });
 export const WASHINGTON_SURVEY = [
+  {
+    ...segment([49.5, 1643.4], [48.8, 1548.8], [
+      paving(37.6, 1577.6, 45.55, 1597.2),
+      paving(37.55, 1597.2, 39, 1627.9),
+      { ...paving(39, 1597.2, 45.72, 1629.8, '#716e69'), material: 'asphalt' },
+      paving(52.98, 1600.5, 58.3, 1636.2),
+      paving(58.3, 1634.65, 77.9, 1636.21),
+    ], [
+      { type: 'hydrant', x: 54.3, z: 1634.02, heading: 0 },
+      ...Array.from({ length: 10 }, (_, i) => {
+        const z = 1598.7 + i * 3.16;
+        return { type: 'parking-paint', x: 41.8, z, a: [39.1,z], b: [44.5,z] };
+      }),
+    ], 18569507),
+    finish: { surface: 'asphalt', kerb: 'square', gutter: 0.22, markings: 'none' },
+    poles: [[43.5, 1614.5], [43.2, 1594.55]],
+  },
+  // Locust workshop from 1350, 1353. Leave turf along the south side.
+  {
+    ...segment([249.7, 2337.5], [248.7, 2243.1], [
+      { ...paving(253, 2273.3, 266.16, 2287.24), poly: [
+        [252.9,2272.7],[265.98,2273.3],[266.29,2287.22],[253,2287.5],
+      ] },
+      paving(254.8, 2287.45, 256.15, 2324.3),
+      paving(252.85, 2292.26, 271.4, 2295.75),
+      paving(255.85, 2304.69, 262.43, 2307.36),
+      paving(255.2, 2323.1, 281, 2324.54),
+    ], [], 18568646),
+    poles: [[253.87, 2289], [253.7, 2258.2]],
+  },
   segment(
     [148.7, 1643.9],
     [147.7, 1548.5],
@@ -118,6 +155,16 @@ export const WASHINGTON_SURVEY = [
 // Narrow LiDAR peaks matching roof heights above open sidewalk and forecourt.
 // Match all four source fields so a future survey can restore real vegetation.
 const roofPeaks = [
+  // 1353–1354. Obsolete tree returns at the paired iron gateposts and the hip.
+  [255.5, 2309.5, 10.242523, 5],
+  [255.5, 2313.5, 10.432449, 4.5],
+  [268.5, 2299.5, 10.132614, 1.5, 1],
+  // Cherry Street 1118–1124. Four parapet returns and the pole beside the lot.
+  [38.5, 1588.5, 7.694351, 2, 1],
+  [57.5, 1614.5, 8.500366, 2],
+  [57.5, 1609.5, 8.399185, 1.5],
+  [57.5, 1625.5, 8.396179, 2],
+  [43.5, 1614.5, 10.796158, 2],
   [92.5, 2325.5, 6.85323, 3],
   [92.5, 2322.5, 6.59089, 2, 1],
   [132.5, 1679.5, 15.5558, 2, 1],
@@ -201,6 +248,12 @@ function pumpIslands(b, bp) {
 export function withWashingtonSites(course) {
   if (!course.buildings?.some((b) => washingtonSite(b))) return course;
   const buildings = course.buildings.map((b) => {
+    if (b.id === 479031918 && !b.frontage && !b.fit && !b.door && !b.venueKey && b.kind === 'house'
+      && b.poly.length === 4 && Math.hypot(b.poly[2][0] - 262.38, b.poly[2][1] - 2299.76) < .2) {
+      return { ...b, frontage: 'locust-victorian', roof: 'hip', ridge: 13.14,
+        roofParts: b.roofParts?.map(r => ({ ...r, type: 'hip', ridge: 10.68, ridgeDir: r.angle })),
+        style: { ...b.style, wall: 'siding', wallColour: '#e7ce78', trim: '#f5f0e0', roofColour: '#797775' } };
+    }
     const s = washingtonSite(b);
     if (!s) return b;
     const cover = s.kind === 'bp' || s.kind === 'mfa';
@@ -208,7 +261,7 @@ export function withWashingtonSites(course) {
       ...b,
       kind: cover ? 'carport' : 'commercial',
       height: s.height ?? b.height,
-      ridge: s.kind === 'block' ? 7.2 : (s.height ?? b.height),
+      ridge: s.kind === 'cherry' ? 7.3 : s.kind === 'block' ? 7.2 : (s.height ?? b.height),
       ...(cover ? { pumpCanopy: true, coverSolids: pumpIslands(b, s.kind === 'bp') } : {}),
     };
   });

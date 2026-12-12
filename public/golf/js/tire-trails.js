@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TireHaze } from './tire-haze.js';
 import { SURFACE } from './config.js';
 
 export const TIRE_TRAIL_SECONDS = 32;
@@ -9,9 +10,11 @@ const clamp01 = (n) => Math.min(1, Math.max(0, n));
 
 function skidStrength(v) {
   const speed = Math.abs(v.speed);
-  if (speed < 4.8 || v.wrecked) return 0;
-  return clamp01(Math.max((Math.abs(v.slip ?? 0) - 0.07) * 3.3, ((v.rearLock ?? 0) - 0.28) * 0.73)) *
-    clamp01((speed - 4.8) / 4);
+  if (v.wrecked) return 0;
+  const launch = .89 * (v.launchPull || 0) * clamp01(speed * 1.92);
+  if (speed < 4.8) return launch;
+  return Math.max(launch, clamp01(Math.max((Math.abs(v.slip ?? 0) - 0.07) * 3.3, ((v.rearLock ?? 0) - 0.28) * 0.73)) *
+    clamp01((speed - 4.8) / 4));
 }
 
 /** Fading rubber and snow impressions follow both rear wheels in one bounded batch. */
@@ -82,9 +85,11 @@ export class TireTrails {
     this.mesh.name = 'Tire trails';
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
+    this.haze = new TireHaze(material.uniforms.uTime,capacity < 100 ? 32 : 64);
+    this.mesh.add(this.haze.mesh);
   }
 
-  observe(v, time, snow = 0) {
+  observe(v, time, snow = 0, wetness = 0) {
     const wheels = this.wheels[v.kind];
     const packed = snow > .035 && Math.hypot(v.speed, v.lat ?? 0) > .25;
     // Negative strength tags compacted snow without a second set of meshes.
@@ -114,7 +119,10 @@ export class TireTrails {
       });
     });
     const along = continuous && packed ? prior.along + distance : 0;
-    if (continuous && points.some((point, i) => point && prior.points[i])) this.write(prior, points, time, strength, along);
+    if (continuous && points.some((point, i) => point && prior.points[i])) {
+      this.write(prior, points, time, strength, along);
+      if (!packed) this.haze.emit(points,v,time,strength,wetness);
+    }
     this.prior = { id: v.id, x: v.x, z: v.z, time, strength, points, along };
   }
 
@@ -152,6 +160,7 @@ export class TireTrails {
   }
 
   update(time, snow = 0) {
+    this.haze.update(time);
     this.mesh.visible = time - this.lastMark < TIRE_TRAIL_SECONDS;
     const { uTime, uSnow, uThaw } = this.mesh.material.uniforms;
     uTime.value = time;

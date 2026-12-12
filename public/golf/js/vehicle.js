@@ -6,6 +6,7 @@
 import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
 import { resolveImpact, settleImpact, vehicleContact, wallContact, wallMaterial } from './vehicle-impact.js';
+import { driveGears } from './drive-gears.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { CART, cartSpeedStep } from './cartmodel.js';
 import { pointInPolygon } from './world.js';
@@ -542,6 +543,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
   const deep = isDeepVehicleWater(water);
   if (v.wrecked) {
+    v.launchPull = v.launchCharge = v.reverseHold = 0;
     const drag = (deep ? STALL_DRAG : WRECK_DRAG) * h;
     return Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
@@ -561,23 +563,54 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   const top = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
   const over = 2 + extraDrag + (water ? 10 : 0);
-  if (input.handbrake && Math.abs(sp) < 1 && throttle <= 0.01) return 0;
+  // A held rear brake stages a launch only at rest. Keep the existing
+  // handbrake slide at speed. Release with power to use the loaded driveline.
+  if (input.handbrake && Math.hypot(sp, v.lat) < 1) {
+    const staged = !input.brake && throttle > .45 && speedShare === 1 && !water;
+    v.launchCharge = staged ? Math.min(1, (v.launchCharge || 0) + h * 1.55 * throttle) : 0;
+    v.launchPull = 0;
+    v.reverseHold = 0;
+    return 0;
+  }
+  if (v.launchCharge) {
+    v.launchPull = v.launchCharge;
+    v.launchCharge = 0;
+  }
+  if (v.launchPull) {
+    v.launchPull = throttle > .25 && !input.brake && !input.handbrake && !water && speedShare === 1
+      ? Math.max(0, v.launchPull - h / 1.45) : 0;
+  }
+  // The reverse pedal is also the normal brake. Briefly hold at zero after
+  // stopping, so a late key-up won't put the transmission into reverse.
+  if (v.reverseHold) {
+    if (throttle < -.01 && !input.brake && Math.abs(sp) < .1) {
+      v.reverseHold = Math.max(0, v.reverseHold - h);
+      return 0;
+    }
+    v.reverseHold = 0;
+  }
   if (input.brake) {
     return Math.abs(sp) <= brake * h ? 0 : sp - Math.sign(sp) * brake * h;
   }
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
     if (sp < cap) {
-      const a = s.accel * (v.engineTune ? 1.18 : 1) * accelShare * driveGrip * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2)
+      const motor = s.accel * (v.engineTune ? 1.18 : 1) * accelShare * driveGrip;
+      // The staged start fills a little of the tyre capacity unused by the
+      // normal launch. It never increases the speed governor or road grip.
+      const spare = Math.max(0, s.grip * brakeGrip - motor);
+      const boost = Math.min(spare, motor * .41) * (v.launchPull || 0) * (1 - smoothstep(4, 11, sp));
+      const a = (motor + boost) * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2)
         * Math.min(1, (cap - sp) / s.taper) + pull;
       sp = Math.min(cap, sp + a * h);
     } else sp = Math.max(cap, sp - over * h);
   } else if (throttle > 0.01) {
     const decel = s.engineBrake + (brake - s.engineBrake) * throttle;
     sp = Math.min(0, sp + decel * h);
-  } else if (throttle < -0.01 && sp > 0.05) {
-    const decel = s.engineBrake + (brake * 0.8 - s.engineBrake) * -throttle;
+  } else if (throttle < -0.01 && sp > 0) {
+    const decel = s.engineBrake + (brake - s.engineBrake) * -throttle;
     sp = Math.max(0, sp - decel * h);
+    if (sp === 0) v.reverseHold = .26;
   } else if (throttle < -0.01) {
     const cap = -s.reverseSpeed * -throttle * shallow;
     if (sp > cap) sp = Math.max(cap, sp + (s.reverseAccel * driveGrip * throttle * Math.min(1, (sp - cap) / s.taper) + pull) * h);
@@ -709,10 +742,19 @@ function substep(v, s, input, world, h, ctx, hits) {
   // Steering eases toward the input, scaled to what suits this speed; a wreck's wheels stay where they were.
   if (!v.wrecked) {
     const steerIn = clamp(num(input.steer), -1, 1);
-    // Soften abrupt high-speed input, leaving enough steering to catch a slide.
-    const target = steerIn * steerLimit(s, Math.abs(v.speed), 1 - 0.46 * (1 - gripRetention));
-    const rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * h;
-    v.steer += clamp(target - v.steer, -rate, rate);
+    // Rate-limit the fraction of available lock at speed. A constant rad/s
+    // limit otherwise reaches full lateral force in one tick on the highway.
+    const limit = steerLimit(s, Math.abs(v.speed), 1 - .46 * (1 - gripRetention));
+    const target = steerIn * limit;
+    let rate = steerIn === 0 ? s.steerReturn : s.steerRate;
+    if (!s.cart) {
+      const correcting = v.lat * steerIn > .2 || (v.crashYaw || 0) * steerIn < 0;
+      const ramp = input.handbrake || correcting ? .064 : steerIn === 0 ? .091 : .154;
+      const high = smoothstep(11, 27, Math.abs(v.speed));
+      const rise = ramp * clamp(2.2 / s.steerRate, .78, 1.28);
+      rate = Math.min(rate, limit / Math.max(.01, high * rise));
+    }
+    v.steer += clamp(target - v.steer, -rate * h, rate * h);
   }
 
   // The rear brake helps rotate the car into a corner. When it is already broadside, the
@@ -887,6 +929,7 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wet
     for (let i = 0; i < n; i++) {
       substep(v, s, input ?? {}, world, h, ctx, hits);
       if (v.impactMotion) settleImpact(v, h);
+      if (!s.cart) driveGears(v, input ?? {}, h);
       ctx.level = world.heightAt(v.x, v.z, ctx.level);
     }
   }

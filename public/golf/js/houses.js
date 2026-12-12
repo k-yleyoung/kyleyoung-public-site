@@ -16,11 +16,14 @@ import { buildSchoolExterior } from './high-school-campus.js';
 import { buildCherryFirstChristianExterior, isCherryFirstChristian } from './cherry-first-christian.js';
 import { buildSupercenter, isSupercenter } from './retail-frontage.js';
 import { washingtonSite } from './washington-district.js';
+import { buildLocustVictorian } from './locust-victorian.js';
 import { buildWashingtonFront } from './washington-fronts.js';
 import { buildSpringhillLaundry } from './springhill-laundry-frontage.js';
 import { buildBarnabasHome } from './barnabas-home.js';
 import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
+import { unsurveyed, localFinish, lotSeed, landingHeight, porchGuard, porchPier, stormDoor, meter } from './residential-carpentry.js';
 import { finishYard } from './neighborhood-yards.js';
+import { buildGreenSite } from './green-street.js';
 import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
 
@@ -325,6 +328,8 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   out.details = Array.isArray(s.details) ? s.details.filter((d) => typeof d === 'string') : [];
   out.note = typeof s.note === 'string' ? s.note : '';
   out.source = s.source ?? (given ? 'seen' : 'rule');
+  if (treat === 'residential' && unsurveyed(b) && given === b.style)
+    localFinish(b, out, SHUTTERS, BRICKS);
   out.treatment = treat;
   return out;
 }
@@ -1391,6 +1396,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   if (b.campusExterior || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
   if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
+  if (b.frontage === 'locust-victorian') return buildLocustVictorian(buf, b, { ground, lod, style: S, mat: MAT });
   const downtown = washingtonSite(b);
   if (downtown) return buildWashingtonFront(buf, b, downtown, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'springhill-laundry') return buildSpringhillLaundry(buf, b, { ground, lod, style: S, mat: MAT });
@@ -1452,6 +1458,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   if (b.campusExterior) {
     const geometry = buildSchoolExterior(W, b, { base, floor, ground, detail, signs, colour: lin, mat: MAT });
     return result({ floor, ...geometry });
+  }
+
+  if (b.greenSite && (b.greenSite === 'tower' || b.greenSite === 'container')) {
+    buildGreenSite(W, b, {left:umin, right:umax, back:vmin, front:vmax, floor, base, ground, detail, signs}, MAT, lin);
+    return result({floor, allowance:b.greenSite === 'tower' && detail ? 27 : .2});
   }
 
   if (b.frontage === 'telephone exchange') {
@@ -2337,6 +2348,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const two = form === 'two-storey' || (treat === 'apartments') || (!['residential', 'garage', 'shed', 'medical', 'clubhouse', 'church'].includes(treat) && wallH > 6.2);
   const storeyH = 2.9;
   const levels = treat === 'residential' || treat === 'apartments' ? (two ? 2 : 1) : Math.max(1, Math.floor((wallH - 0.6) / (treat === 'hospital' || treat === 'school' ? 3.8 : 3.6)));
+  const inferred = !fit && treat === 'residential' && unsurveyed(b) && (!style || !!yardWorld);
+  const lot = lotSeed(b.id);
   const details = new Set(S.details);
   const planting = Array.isArray(fit?.planting) ? fit.planting.filter((f) => f && typeof f === 'object') : [];
   const openingKinds = new Set(['window', 'door', 'garage-door']);
@@ -2497,8 +2510,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const hit = shopDoor ?? onFront(du);
       if (!hit) continue;
       const { e, s } = hit;
-      const dy = raised ? floor - 0.6 : floor;
+      const baseY = raised ? floor - 0.6 : floor;
       const P = (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
+      const dy = inferred ? landingHeight(P, s, e, baseY, S.porch, ground, fr) : baseY;
       const l = s - doorW / 2;
       const r = s + doorW / 2;
       const dh = Math.min(residential ? 2.05 : 2.3, e.top - dy - 0.14);
@@ -2512,6 +2526,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const leaves = details.has('double-door') ? 2 : 1;
         W.face([P(l, dy, 0.04), P(r, dy, 0.04), P(r, dy + dh, 0.04), P(l, dy + dh, 0.04)], doorCol, MAT.DOOR, [[0, 0], [leaves, 0], [leaves, 1], [0, 1]]);
         if (residential && !fit && (S.source === 'rule' || (b.src && !b.style?.source && !b.door)) && dh > 1.85 && !details.has('sidelights')) {
+          if (inferred && leaves === 1) stormDoor(W, P, s, dy, dh, lot, trim, MAT);
           const mount = s > e.L / 2 ? l - .32 : r + .32;
           const clear = !(blockedOn.get(e) ?? []).some(([a, b]) => mount > a - .14 && mount < b + .14);
           if (clear && mount > .20 && mount < e.L - .20) lantern(W, P, mount, dy + 1.65);
@@ -2590,7 +2605,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         continue;
       }
       if (treat === 'industrial') {
-        if (b.workshop) { workshopWall(W, P, b, e, floor, fr, trim, MAT); continue; }
+        if (b.workshop) { workshopWall(W, P, b, e, floor, fr, trim, MAT, ground); continue; }
         if (e.isFront && e.L > 8) {
           const s = e.L * 0.3;
           W.face([P(s - 2, floor, 0.04), P(s + 2, floor, 0.04), P(s + 2, floor + Math.min(4.2, wallH - 0.6), 0.04), P(s - 2, floor + Math.min(4.2, wallH - 0.6), 0.04)], lin('#c8ccce'), MAT.GARAGE, [[0, 0], [4, 0], [4, 4], [0, 4]]);
@@ -2622,6 +2637,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     }
   } else if (treat !== 'garage') {
     const tall = treat === 'church';
+    let serviceSide = inferred && !raised && lot % 5 ? (lot & 32768 ? 'left' : 'right') : null;
     // Coordinate all windows on a house. Use ID rather than consuming
     // another random value and changing downstream building or garden fits.
     const masonry = S.wall === 'stone' || S.wall === 'brick';
@@ -2641,11 +2657,32 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         n = Math.round((S.frontWindows - (bayAt ? 1 : 0)) * (e.L / Math.max(1, frontLen)));
       } else n = front ? Math.min(7, Math.floor(e.L / 3.0)) : back ? Math.min(5, Math.floor(e.L / 3.8)) : Math.min(2, Math.floor(e.L / 4.5));
       if (treat === 'shed') n = Math.min(n, 1);
-      const bl = blockedOn.get(e) ?? [];
+      const bl = [...(blockedOn.get(e) ?? [])];
+      // The chimney projects from the side wall through both storeys.
+      // Reserve its physical span, including its trim, before laying out glass.
+      const flue = inferred && S.chimney !== 'none' && S.chimneySide === faceOf(e) &&
+        !flat && Math.abs(e.n[0]) > .91;
+      if (flue) {
+        const v = main.v0 + .65 * (main.v1-main.v0);
+        const s = (v-e.A[1])/e.dir[1];
+        if (s > -.6 && s < e.L+.6) bl.push([s-.74,s+.74]);
+      }
       const shut = front && shutters;
       const mixedLead = residential && isMainFront && !two && !raised && !bayAt && S.windows === 'mixed';
       const trimRoom = shut ? 0.53 : 0.10;
       const posGround = spread(e.L, n, bl, 0.7, w + (shut ? 0.90 : 0));
+      if (serviceSide && faceOf(e) === serviceSide && e.L > 3.75) {
+        const P = (s,y,d) => [e.A[0]+e.dir[0]*s+e.n[0]*d,y,e.A[1]+e.dir[1]*s+e.n[1]*d];
+        for (const s of [.68,e.L-.68,e.L*.39,e.L*.72]) {
+          if (posGround.some(t=>Math.abs(t-s)<w*.5+.37) || bl.some(([a,b])=>s>a-.22 && s<b+.22)) continue;
+          const [x,,z] = P(s,0,.12);
+          const base = ground(...fr.toWorld(x,z));
+          if (base+1.87>e.top) continue;
+          meter(W,P,s,base,MAT);
+          serviceSide=null;
+          break;
+        }
+      }
       posGround.forEach((s, i) => {
         let pictureWidth = 0;
         if (mixedLead && i === Math.floor(posGround.length / 2)) {
@@ -2686,7 +2723,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           front ? Math.min(8, Math.max(posGround.length, Math.floor(e.L / 3.2))) : back ? Math.min(5, Math.floor(e.L / 3.8)) : Math.min(2, Math.floor(e.L / 4.5));
         const upY = floor + storeyH + 0.8;
         if (upY + h < e.top - 0.15) {
-          for (const s of spread(e.L, nUp, [], 0.8, w + (shut ? 0.9 : 0))) {
+          for (const s of spread(e.L, nUp, flue ? bl : [], 0.8, w + (shut ? 0.9 : 0))) {
             windowAt(W, e.A, e.n, s, upY, w, Math.min(h, e.top - upY - 0.25), { dir: e.dir, frame: trim, glassTint: [0.1, 0.2, rng()], shutters: shut ? shutters : null });
           }
         }
@@ -2886,25 +2923,48 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       continue;
     }
     if (porch === 'portico' || porch === 'stoop' || porch === 'full' || porch === 'recessed') {
-      const nominal = porch === 'portico' ? (treat === 'medical' || treat === 'clubhouse' ? 4.4 : 2.8) : porch === 'full' ? 7 : 1.9;
+      const broad = inferred && porch === 'full';
+      const nominal = porch === 'portico' ? (treat === 'medical' || treat === 'clubhouse' ? 4.4 : 2.8) : broad ? 4.21 + ((lot >>> 13) % 9) * .345 : porch === 'full' ? 7 : 1.9;
       const pw = Math.min(nominal, d.e.L - 0.18);
       if (pw < 0.8) continue;
       const left = clamp(s - pw / 2, 0.09, d.e.L - pw - 0.09);
       const right = left + pw;
       const middle = (left + right) / 2;
       const pd = porch === 'portico' ? 2.0 : porch === 'full' ? 2.2 : 1.3;
-      slab(P, left, right, 0.02, pd, dy);
+      const riseAtEntry = dy - groundUnder(P, s, pd);
+      const boarding = broad && (riseAtEntry > .38 || (lot & 64));
+      const deck = boarding ? lin(lot & 128 ? '#836851' : '#786e66') : null;
+      slab(P, left, right, 0.02, pd, dy, deck);
+      if (boarding) {
+        // Close the open crawl space on every exposed side. The lower
+        // edge follows terrain, even if the two ends differ considerably.
+        for (const [[a,b],[c,d]] of [[[left,0],[left,pd]],[[left,pd],[right,pd]],[[right,pd],[right,0]]]) {
+          const top=dy-.18, length=Math.hypot(c-a,d-b);
+          const y0=Math.min(top-.015,groundUnder(P,a,b)-.08);
+          const y1=Math.min(top-.015,groundUnder(P,c,d)-.08);
+          W.face([P(a,y0,b),P(c,y1,d),P(c,top,d),P(a,top,b)],trim,MAT.LATTICE,
+            [[0,top-y0],[length*2,top-y1],[length*2,0],[0,0]]);
+        }
+      }
       const treadW = Math.min(1.6, pw);
-      steps(P, clamp(s, left + treadW / 2, right - treadW / 2), treadW, dy, pd);
+      const stepAt = clamp(s, left + treadW / 2, right - treadW / 2);
+      steps(P, stepAt, treadW, dy, pd, deck, inferred && riseAtEntry > .52 ? postCol : null);
       markLanding(d.e, left, right);
       if (porch === 'portico' || porch === 'full') {
         const top = Math.min(dy + (two ? 3.0 : 2.7), d.e.top - 0.08);
         if (top - dy < 1.5) continue;
         const nCol = S.columns ?? (porch === 'full' ? Math.max(2, Math.round(pw / 2.4) + 1) : treat === 'medical' || treat === 'clubhouse' ? 4 : 2);
+        const piers = inferred && !!(lot & 65536) && pw >= 2.7 && top-dy > 2.15;
+        const masonry = piers ? lin(BRICKS[(lot >>> 11) % BRICKS.length]) : null;
+        if (broad && pw >= 3.3 && (riseAtEntry > .43 || (lot & 2)))
+          porchGuard(W,P,left,right,stepAt,treadW,pd,dy,lot,postCol,MAT);
         for (let i = 0; i < nCol; i++) {
           const along = nCol === 1 ? middle : left + 0.25 + ((pw - 0.5) * i) / (nCol - 1);
           if (!fit && !b.door && Math.abs(along-s)<.71) continue;
-          column(P(along, 0, pd - 0.25), dy, top, 0.11, postCol);
+          const base = piers ? porchPier(W,P,along,pd-.25,dy,lot,masonry,MAT) : dy;
+          column(P(along, 0, pd - 0.25), base, top, inferred ? (piers ? .089 : .073) : .11, postCol);
+          if (inferred && !piers && (lot & 131072) && top - base > 2.23)
+            kneeBraces(P,along,pd-.25,top-.07,postCol);
         }
         // Small roof: a gable facing the street for porticos, a shed roof for open porches.
         const rise = porch === 'portico' ? clamp(pw * 0.24, 0.50, 1.05) : 0.55;
@@ -3104,7 +3164,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       ? [[0, .68, -.48, .36], [.23, 1, .12, .87], [.69, .59, .47, 1.13]]
       : [[0, .52, -.70, .30], [.40, 1, -.08, .90], [.81, .77, .61, 1.23]];
     if (fine) profile.splice(2, 0, conical ? [.49, .79, .34, .98] : [.61, .97, .29, 1.08]);
-    const sides = fine ? 10 : 8;
+    const sides = fine ? 10 : inferred && S.shrubs !== 'row' ? 9 : 8;
     const first = buf.pos.length / 3;
     const [cx, cz] = fr.toWorld(su, sv);
     const rotation = cx * .78 + cz * 1.23;
@@ -3651,6 +3711,22 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     placed.get(e).push({ s0, s1, y0, y1, label });
   };
   const PE = (e) => (along, y, out) => [e.A[0] + e.dir[0] * along + e.n[0] * out, y, e.A[1] + e.dir[1] * along + e.n[1] * out];
+  // Use the same elbows and bent kick-outs as the surveyed houses. Only
+  // attach to an unobstructed corner under an actual low roof edge.
+  if (inferred && o > 0 && lot % 6) {
+    for (const face of lot & 4 ? ['front','left','right'] : ['right','left','front']) {
+      const width = faceLength(face);
+      if (width < 4 || (porchLine && face === 'front')) continue;
+      const u = lot & 128 ? .21/width : 1-.21/width;
+      const hit = faceSpot(face,u);
+      if (!hit || hit.e.L < 2 || (blockedOn.get(hit.e) ?? []).some(([a,c])=>hit.s>a-.07 && hit.s<c+.07)) continue;
+      const [x,,z] = PE(hit.e)(hit.s,0,-.04);
+      const roof = roofHeight(x,z);
+      if (roof == null || Math.abs(roof - hit.e.top) > .26 || roof - ground(...fr.toWorld(x,z)) < 1.8) continue;
+      features.push({kind:'downspout',face,u});
+      break;
+    }
+  }
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair'
@@ -4389,7 +4465,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         uGroundBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ) },
       } : {}),
       uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() }, uHide: { value: 0 },
-      uSnow: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
+      uTwilight: { value: 0 }, uLowSun: { value: sunDirection() }, uSnow: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 }, ...weather,
     },
     vertexShader: /* glsl */ `
       attribute float aMat, aCell, aEave;
@@ -4415,7 +4491,8 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       ${PAVING_GLSL}
       #endif
       uniform vec3 uSunDir, uFogColor, uZenith, uHorizon;
-      uniform float uFogDensity, uCloud, uNight, uSnow;
+      uniform float uFogDensity, uCloud, uNight, uSnow, uTwilight;
+      uniform vec3 uLowSun;
       varying vec3 vCol, vN, vWorld;
       varying vec2 vUv;
       varying float vMat, vEaveDistance;
@@ -4659,6 +4736,8 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           vec3 leaf = mix(vec3(.044, .072, .061), vec3(.194, .237, .14), vnoise(reach * 2.4));
           float meadow = 1.0 - smoothstep(-.22, -.09, R.y);
           vec3 reflection = mix(mix(leaf, sky, openSky), vec3(.14, .155, .107), meadow);
+          reflection += uTwilight * (1.-uCloud) * vec3(1.,.45,.15)
+            * (.33*openSky + pow(max(0., dot(R,uLowSun)),24.));
           float nv = max(dot(N, V), 0.0);
           float fres = .225 + .68 * pow(1.0 - nv, 4.0);
           // The glazing colour supplies a constant room seed for the entire window.
@@ -4849,8 +4928,11 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           // Resolve leaf clusters close to the player, then fade as the
           // projected width of a pixel approaches the size of a leaf.
           float close = 1.0 - smoothstep(.012, .045, length(fwidth(vWorld)));
-          vec2 leafUV = vec2(vWorld.x + .67 * vWorld.z, vWorld.y - .42 * vWorld.z);
-          float leaves = smoothstep(.33, .75, leafNoise(leafUV * vec2(32., 49.))) - .5;
+          // A single oblique projection smears into stripes where a side
+          // happens to align with it. Blend all three projections instead.
+          vec3 micro = vWorld * vec3(33., 47., 39.);
+          vec3 flecks = vec3(leafNoise(micro.zy), leafNoise(micro.xz), leafNoise(micro.xy));
+          float leaves = smoothstep(.32, .69, dot(weights, flecks)) - .5;
           col = base * mix(vec3(.43, .48, .40), vec3(1.76, 1.55, 1.24), tuft) * (1.0 + close * leaves * .91);
         } else if (m == ${MAT.STREET_LAMP} || m == ${MAT.GLOBE_LAMP}) {
           col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
@@ -4863,7 +4945,8 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           col = mix(col, vec3(.76,.83,.91)*(.94+.08*dust), smoothstep(.25,.81,N.y)*(.57+.35*dust)*uSnow);
         }
         // Lighting chosen so a sunlit wall shows its given colour.
-        float ndl = dot(N, uSunDir);
+        float amber = uTwilight * (1. - .88 * uCloud);
+        float ndl = mix(dot(N, uSunDir), dot(N,uLowSun), .87*amber);
         float sky = 0.5 + 0.5 * N.y;
         float diffuse = max(uCloud, diffuseWeather());
         float skyOpen = canopyLight(vWorld);
@@ -4871,7 +4954,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         vec3 ambientLight = mix(vec3(0.47, 0.5, 0.56), vec3(0.63, 0.69, 0.75), diffuse);
         ambientLight = mix(ambientLight, vec3(0.07, 0.10, 0.155), uNight);
         vec3 light = ambientLight * (0.75 + 0.35 * sky) * mix(0.84, 1.0, skyOpen)
-          + vec3(1.0, 0.96, 0.88) * 0.62 * max(ndl, 0.0) * direct;
+          + mix(vec3(1.0, 0.96, 0.88),vec3(1.74,.85,.39),amber) * 0.62 * max(ndl, 0.0) * direct;
         vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
         if (lit) col *= light + lamps;
         else col *= (0.75 + 0.35 * max(ndl, 0.0) * direct) * mix(0.86, 1.0, skyOpen) * (1.0 - 0.85 * uNight) + 0.54 * lamps;

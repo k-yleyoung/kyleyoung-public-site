@@ -91,6 +91,8 @@ export class RoamHud {
     this.streetName = h('div', { class: 'rh-street-name', hidden: true });
     this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
     this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.streetName, this.speed, this.beams, this.radioBtn);
+    this.viewfinder = h('div', { class:'rh-finder', hidden:true, 'aria-hidden':'true' });
+    root.append(this.viewfinder);
     this.prompt = h('div', { class: 'rh-prompt', hidden: true });
     this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
     this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
@@ -187,6 +189,12 @@ export class RoamHud {
   setHighBeams(active) {
     const hidden = !active;
     if (this.beams.hidden !== hidden) this.beams.hidden = hidden;
+  }
+
+  frameGuide(active, ready) {
+    if (!active && this.viewfinder.hidden) return;
+    this.viewfinder.hidden = !active;
+    this.viewfinder.classList.toggle('framed', ready);
   }
 
   setJob(job) {
@@ -459,6 +467,7 @@ export class RoamHud {
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
+        h('button', { class: 'btn', type: 'button', text: 'Postcard hunt', onclick: () => this.emit('postcards') }),
         h('button', { class: 'btn', type: 'button', text: 'Your avatar', onclick: () => this.emit('appearance') }),
         h('button', { class: 'btn', type: 'button', text: 'Homes & land', onclick: () => this.emit('homes') }),
         h('button', { class:'btn', type:'button', text:'Game day', onclick:() => this.emit('game-day') }),
