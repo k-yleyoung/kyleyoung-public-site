@@ -1,3 +1,4 @@
+import { cityLighting } from './city-lighting.js';
 import { DOWNTOWN } from './south-area.js';
 import { WEST_CHILLICOTHE } from './west-area.js';
 import { NORTH_CHILLICOTHE } from './north-area.js';
@@ -5,8 +6,8 @@ import { OUTER_WEST } from './outer-west-area.js';
 import { OUTER_SOUTH } from './outer-south-area.js';
 import { OUTER_EAST } from './outer-east-area.js';
 // Development page for the world view: data v2, a free camera and hooks for scripted checks.
-// URL: /golf/dev-world.html?at=x,z,heading,height&q=low|medium|high&styles=1
-//   at       camera position x, z (world metres), heading (radians, 0 north, +pi/2 east), eye height
+// URL: /golf/dev-world.html?at=x,z,heading,height,pitch&q=low|medium|high&styles=1
+//   at       camera position x, z (world metres), heading (radians, 0 north, +pi/2 east), eye height, pitch (radians)
 //   q        quality tier
 //   styles=1 put invented sample styles (js/dev-styles.js) on houses round the course to preview the vocabulary
 //
@@ -86,10 +87,12 @@ async function boot() {
     }
   }
   const canvas = document.getElementById('view');
+  if (params.get('hud') === '0') info.hidden = true;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, quality.pixelRatio));
   renderer.info.autoReset = false;
+  const lighting = await cityLighting(renderer, tier);
   const scene = new THREE.Scene();
   scene.background = SKY.fog.clone();
   scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
@@ -101,7 +104,7 @@ async function boot() {
   // Free camera: heading 0 north, +pi/2 east (the world's convention), pitch up positive.
   const cam = { x: 160, z: 215, heading: -0.9, height: 1.7, pitch: -0.08, speed: 12 };
   const at = (params.get('at') || '').split(',').map(Number);
-  if (at.length >= 2 && at.every(Number.isFinite)) Object.assign(cam, { x: at[0], z: at[1] }, at.length > 2 ? { heading: at[2] } : {}, at.length > 3 ? { height: at[3] } : {});
+  if (at.length >= 2 && at.every(Number.isFinite)) Object.assign(cam, { x: at[0], z: at[1] }, at.length > 2 ? { heading: at[2] } : {}, at.length > 3 ? { height: at[3] } : {}, at.length > 4 ? { pitch: at[4] } : {});
   const keys = new Set();
   addEventListener('keydown', (e) => keys.add(e.code));
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -151,7 +154,8 @@ async function boot() {
     placeCamera();
     view.update(cam.x, cam.z, dt);
     renderer.info.reset();
-    renderer.render(scene, camera);
+    if (lighting) lighting.render(scene, camera, { night: view.textures.weatherUniforms.uNight?.value, cloud: view.textures.weatherUniforms.uCloud?.value });
+    else renderer.render(scene, camera);
     frameMs = performance.now() - a;
     const st = view.stats();
     info.textContent = `${tier}  ${cam.x.toFixed(0)}, ${cam.z.toFixed(0)}  h ${cam.heading.toFixed(2)}\n` +

@@ -26,7 +26,8 @@ vec2 turfDetail(vec2 p, vec2 dx, vec2 dy, float tileVariation, float distanceToE
   // The second scale and rotation break repetitions without a UV discontinuity.
   mat2 turn = mat2(0.7648, -0.6442, 0.6442, 0.7648);
   vec2 origin = vec2(32.0);
-  vec3 broad = detailTile(p / 1.55, dx / 1.55, dy / 1.55, origin, 384.0);
+  vec2 shift = vec2(.42, -.24) * (tileVariation - .5);
+  vec3 broad = detailTile((p + shift) / 1.55, dx / 1.55, dy / 1.55, origin, 384.0);
   vec3 fine = detailTile(turn * p / 0.53 + vec2(0.23, 0.61),
     turn * dx / 0.53, turn * dy / 0.53, origin, 384.0);
   float variation = mix(0.25, 0.52, tileVariation);

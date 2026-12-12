@@ -415,6 +415,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     cell.signs = null;
     if (merged.idx.length) {
       cell.mesh = new THREE.Mesh(merged.toGeometry(), nearMat);
+      cell.mesh.castShadow = true;
       cell.mesh.name = `buildings near ${cell.key}`;
       cell.mesh.visible = cell.shown;
       group.add(cell.mesh);
@@ -502,6 +503,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     if (buf.idx.length) {
       bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
+      bt.kit.castShadow = true;
       bt.kit.name = `street ${bt.key}`;
       kitGroup.add(bt.kit);
     }

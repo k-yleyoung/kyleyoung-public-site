@@ -12,7 +12,8 @@ import { CinemaProjector, screenFilm } from './town-cinema.js';
 import { CityAtlas } from './city-atlas.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
 import { ParkPassport } from './park-passport.js';
-import { TownWorkshop } from './town-workshop.js';
+import { TownWorkshop, carName } from './town-workshop.js';
+import { previewCar } from './garage-model.js';
 import { RealtyDesk } from './town-realty.js';
 import { PARK_SHOPS, SWATCHES, cardSwatch } from './park-center.js';
 import { layoutFor } from './interiors.js';
@@ -34,10 +35,6 @@ import { openServiceCounter } from './service-venue-menu.js';
 const btn = (text, onclick, disabled = false, primary = false) =>
   h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), text, disabled, onclick });
 const row = (...content) => h('div', { class: 'town-actions' }, ...content);
-const carName = (kind) =>
-  VEHICLES[kind]?.name ??
-  { car: 'Town sedan', suv: 'SUV', pickup: 'Pickup', truck: 'Box truck' }[kind] ??
-  kind;
 const health = (v) =>
   v.wrecked ? 0 : Math.max(0, Math.min(100, Math.round((v.health * 100) / VEHICLES[v.kind].health)));
 const xy = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -163,6 +160,9 @@ export class TownLife {
     v.engineTune = car.tune;
     v.tires = car.tires === true;
     v.brakes = car.brakes === true;
+    // The room seat changes on checkout. Keep the factory handling and livery
+    // keyed to the stored source without changing the multiplayer vehicle ID.
+    v.trimId = car.id;
     v.garageFinish = true;
     if (condition) {
       v.health = (VEHICLES[v.kind].health * car.condition) / 100;
@@ -285,6 +285,7 @@ export class TownLife {
           kind: car.kind,
           y: 0.025,
           id: 'display:' + i,
+          trimId: car.id,
           colour: car.colour,
           health: car.condition,
           maxHealth: 100,
@@ -512,7 +513,12 @@ export class TownLife {
     this.r.touch?.release();
     if (this.r.paused) this.r.setPaused(false);
   }
+  clearPreview() {
+    this.stopPreview?.();
+    this.stopPreview = null;
+  }
   close() {
+    this.clearPreview();
     this.atlas?.dispose();
     this.tapeView.dispose();
     this.endScreening();
@@ -523,6 +529,7 @@ export class TownLife {
     this.r.input.surface.focus({ preventScroll: true });
   }
   show(title, content, sub) {
+    this.clearPreview();
     this.tapeView.dispose();
     this.modal();
     this.panel = h(
@@ -552,11 +559,13 @@ export class TownLife {
     this.game?.dispose();
     this.game = null;
     this.wallet.refresh();
-    const tabs = this.tapeView.available ? ['places','jobs','story'] : ['places','jobs'];
+    const tabs = ['places','jobs','garage'];
+    if (this.tapeView.available) tabs.push('story');
     const content = [row(...tabs.map(id => btn(id[0].toUpperCase()+id.slice(1), () => {
       this.guidePage = id;
       this.guide();
     }, false, this.guidePage === id)), btn('Close', () => this.close()))];
+    if (this.guidePage === 'garage') return this.collection(content);
     if (this.guidePage === 'story' && this.tapeView.available) {
       this.tapeView.journal(content);
     } else if (this.guidePage === 'jobs') {
@@ -657,6 +666,74 @@ export class TownLife {
         );
     }
     this.show('Town guide & jobs', content);
+  }
+  showCar(title, content, sub, car, insertAt) {
+    const canvas = h('canvas', { width: 1000, height: 400, role: 'img' });
+    const angles = ['Front', 'Side', 'Rear'];
+    const select = (angle) => {
+      this.clearPreview();
+      controls.forEach((b, i) => {
+        b.classList.toggle('primary', angle === i);
+        b.setAttribute('aria-pressed', String(angle === i));
+      });
+      canvas.setAttribute('aria-label', carName(car) + ' · ' + angles[angle] + ' view');
+      this.stopPreview = previewCar(canvas, car, angle);
+    };
+    const controls = angles.map((name, i) => btn(name, () => select(i)));
+    content.splice(insertAt, 0, canvas, row(...controls));
+    this.show(title, content, sub);
+    select(0);
+  }
+  collection(content) {
+    const bays = this.state.bays;
+    const first = bays.findIndex(Boolean);
+    const slot = bays[this.collectionSlot] ? this.collectionSlot : first;
+    const car = bays[slot];
+    const busy = this.state.active || this.r.teeFavor?.active || this.r.streetJobs?.active || this.r.circuit?.active;
+    const canVisit = ['foot', 'interior'].includes(this.r.player.mode) && !busy && !this.r.heatState?.level;
+    const mark = (point, label) => {
+      if (busy) return;
+      this.waypoint = point;
+      this.close();
+      this.hud.toast('Marked · ' + label);
+    };
+    content.push(h('h2', { text: 'My cars · ' + bays.filter(Boolean).length + ' of ' + bays.length + ' bays' }));
+    content.push(row(...bays.map((stored, i) => {
+      const b = btn('Bay ' + (i + 1), () => {
+        this.collectionSlot = i;
+        this.guide();
+      }, !stored, i === slot);
+      b.style.paddingInline = '8px';
+      if (stored) {
+        b.style.setProperty('--paint', '#' + stored.colour.toString(16).padStart(6, '0'));
+        b.classList.add('paint-swatch');
+      }
+      return b;
+    })));
+    if (car) {
+      const issued = this.r.vehicles.get(this.privateId(slot));
+      const condition = issued ? health(issued) : car.condition;
+      const parts = [car.tune && 'Street tune', car.brakes && 'Sport brakes', car.tires && 'Road tires'].filter(Boolean);
+      content.push(
+        h('h2', { text: carName(car) + ' · ' + condition + '%' }),
+        h('p', { class: 'town-hint', text: (issued ? 'Checked out' : 'At Prenger’s') +
+          ' · ' + (parts.join(' · ') || 'Factory equipment') })
+      );
+      if (issued && !issued.driver) content.push(btn('Mark parked car', () => {
+        if (this.r.vehicles.get(this.privateId(slot)) === issued) mark([issued.x, issued.z], carName(car));
+      }, !!busy));
+    } else {
+      content.push(h('p', { text: 'Start your collection with a road car or buy one at Randy’s Auto Sales.' }));
+    }
+    content.push(h('p', { class: 'town-hint', text: 'Park within 32 m of Prenger’s and use the workbench to store a car. Your collection saves in this browser.' }));
+    for (const [key, name] of [['garage', 'Prenger’s garage'], ['dealer', 'Randy’s Auto Sales']]) {
+      const door = this.doors[key];
+      if (!door) continue;
+      content.push(h('article', { class: 'town-row' }, h('strong', { text: name }),
+        row(btn('Mark', () => mark(key, name), !!busy), btn('Visit', () => this.visit(door), !canVisit))));
+    }
+    if (car) this.showCar('Town guide & jobs', content, 'Personal garage', car, 4);
+    else this.show('Town guide & jobs', content, 'Personal garage');
   }
   shopCounter(id) {
     const shop = PARK_SHOPS[id], active = this.state.active;
@@ -860,6 +937,7 @@ export class TownLife {
       return true;
     }
     if (!this.panel?.isConnected) {
+      this.clearPreview();
       if (this.panel) this.tapeView.dispose();
       this.panel = null;
       return false;
@@ -983,7 +1061,7 @@ export class TownLife {
       }),
       btn('Leave sales desk', () => this.close()),
     ];
-    this.show('Showroom', content, 'Randy’s Auto Sales');
+    this.showCar('Showroom', content, 'Randy’s Auto Sales', offer, 2);
   }
   async testDrive() {
     if (!this.atDealer()) return;
@@ -1037,7 +1115,7 @@ export class TownLife {
       row(
         ...bays.map((c, i) =>
           btn(
-            'Bay ' + (i + 1) + ' · ' + (c ? carName(c.kind) : 'Empty'),
+            'Bay ' + (i + 1) + ' · ' + (c ? carName(c) : 'Empty'),
             () => this.openGarage(i),
             false,
             i === selected
@@ -1069,7 +1147,7 @@ export class TownLife {
       content.push(
         btn(
           eligible
-            ? 'Keep ' + carName(parked.kind) + ' in bay ' + (selected + 1)
+            ? 'Keep ' + carName(parked) + ' in bay ' + (selected + 1)
             : 'Park a car to store it',
           () => {
             if (eligible) void this.keep(selected, parked);
@@ -1082,7 +1160,7 @@ export class TownLife {
       if (parkedSlot === selected)
         content.push(btn('Check car back in', () => this.keep(selected, parked), false, true));
       content.push(
-        h('h2', { text: carName(car.kind) + (outside ? ' · checked out' : '') }),
+        h('h2', { text: carName(car) + (outside ? ' · checked out' : '') }),
         h('p', {
           text:
             'Condition ' +
@@ -1135,7 +1213,7 @@ export class TownLife {
               [
                 h('p', {
                   text:
-                    'Remove ' + carName(car.kind) + ' and its upgrades from bay ' + (selected + 1) + '?',
+                    'Remove ' + carName(car) + ' and its upgrades from bay ' + (selected + 1) + '?',
                 }),
                 row(
                   btn('Keep car', () => this.openGarage(selected), false, true),
@@ -1149,7 +1227,8 @@ export class TownLife {
       );
     }
     content.push(btn('Leave bench', () => this.close()));
-    this.show('Personal garage', content, 'Chillicothe workshop');
+    if (car) this.showCar('Personal garage', content, 'Chillicothe workshop', car, content.length - 2);
+    else this.show('Personal garage', content, 'Chillicothe workshop');
   }
   retrieve(slot) {
     if (!this.atGarage()) return;
@@ -1193,7 +1272,7 @@ export class TownLife {
     r.syncFromAvatar();
     r.net?.syncPosition();
     if (r.enterVehicle({ id })) {
-      r.hud.toast(carName(car.kind) + ' · bay ' + (slot + 1), 'good');
+      r.hud.toast(carName(car) + ' · bay ' + (slot + 1), 'good');
     }
   }
 }

@@ -30,89 +30,186 @@ function ellipsoid(m, x, y, z, rx, ry, rz, shade, segments = 8, rings = 5) {
   m.geometry(shape, shade);
 }
 
+// Cross sections are measured from the joint, in metres. Smooth
+// normals along the contour and across the rings follow the actual taper,
+// including sloped shoulders, cheekbones and fabric folds.
+function contour(m, rings, segments, shade, shape) {
+  const points = rings.map(([y, rx, rz, z = 0, x = 0], i) =>
+    Array.from({ length: segments }, (_, j) => {
+      const a = TAU * j / segments;
+      const p = [x + rx * Math.sin(a), y, z - rz * Math.cos(a)];
+      return new THREE.Vector3(...(shape ? shape(p, a, i) : p));
+    }));
+  // End caps remain visible when a joint flexes or the camera looks down.
+  for (const i of [0, rings.length - 1]) {
+    const dir = [0, i ? 1 : -1, 0];
+    const end = points[i];
+    const color = typeof shade === 'function' ? shade(i || 1) : shade;
+    for (let j = 1; j < segments - 1; j++) m.tri(end[0].toArray(), end[j].toArray(), end[j + 1].toArray(), color, dir);
+  }
+  const normals = points.map((row, i) => row.map((_, j) => {
+    const across = row[(j + 1) % segments].clone().sub(row[(j + segments - 1) % segments]);
+    const up = points[Math.min(points.length - 1, i + 1)][j].clone().sub(points[Math.max(0, i - 1)][j]);
+    return up.cross(across).normalize().toArray();
+  }));
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], na = normals[i - 1], nb = normals[i];
+    const color = typeof shade === 'function' ? shade(i) : shade;
+    for (let j = 0; j < segments; j++) {
+      const k = (j + 1) % segments;
+      m.tri(a[j].toArray(), b[j].toArray(), b[k].toArray(), color, null, na[j], nb[j], nb[k]);
+      m.tri(a[j].toArray(), b[k].toArray(), a[k].toArray(), color, null, na[j], nb[k], na[k]);
+    }
+  }
+}
+
+const FRONT = [0, 0, -1], BACK = [0, 0, 1];
+const FOLD = [.57, .57, .59];
+const HIGHLIGHT = [1.13, 1.13, 1.12];
+
 function headGeometry() {
   const m = new Mesher();
-  m.loft([[-0.024, 0.054, 0.049, 0.012], [0.111, 0.045, 0.041, 0.009]], 8, [0.88, 0.86, 0.84], null, false);
-  const skull = new THREE.SphereGeometry(1, 12, 9);
-  const vertices = skull.attributes.position;
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
-    const jaw = 1 - 0.24 * Math.max(0, -y);
-    const face = z < 0 ? -0.099 * Math.pow(-z, 0.64) : 0.102 * z;
-    vertices.setXYZ(i, 0.1 * x * jaw, 0.181 + 0.114 * y, face);
-  }
-  skull.computeVertexNormals();
-  m.geometry(skull, W);
-  ellipsoid(m, 0, 0.166, -0.099, 0.014, 0.027, 0.019, [1.02, 0.98, 0.95]);
-  ellipsoid(m, 0, 0.129, -0.091, 0.025, 0.004, 0.006, [0.66, 0.49, 0.47], 8, 3);
+  contour(m, [[-.024, .065, .056, .013], [.058, .049, .05, .012], [.126, .054, .056, .012]], 10, [.77, .72, .68]);
+  // Narrow chin, jaw hinge behind the ears and a flatter plane over the eyes.
+  contour(m, [[.073, .025, .02, -.061], [.083, .044, .056, -.038],
+    [.106, .066, .077, -.022], [.143, .079, .094, -.006], [.169, .085, .099],
+    [.187, .084, .098, .003], [.205, .085, .102, .001], [.231, .086, .099, .003],
+    [.264, .076, .086, .005], [.289, .05, .06, .006], [.30, .009, .015]], 16, W,
+    ([x, y, z], a, i) => {
+      const f = Math.max(0, Math.cos(a));
+      return [x, y + (i < 3 ? (3 - i) * (i === 0 ? .0035 : .009) * (1 - f) : 0), z - f * (1 - f) * .046];
+    });
+  contour(m, [[.144, .01, .005, -.096], [.151, .015, .012, -.101], [.157, .011, .015, -.107],
+    [.171, .009, .011, -.100], [.205, .008, .006, -.095]], 8, i => i === 1 ? [.77, .66, .6] : W);
   for (const side of [-1, 1]) {
-    ellipsoid(m, side * 0.094, 0.18, 0.004, 0.013, 0.024, 0.013, [0.86, 0.76, 0.72], 6, 4);
-    ellipsoid(m, side * 0.036, 0.192, -0.094, 0.016, 0.007, 0.004, [1.22, 1.18, 1.13], 6, 3);
-    ellipsoid(m, side * 0.035, 0.192, -0.098, 0.006, 0.006, 0.003, [0.12, 0.115, 0.105], 6, 3);
-    ellipsoid(m, side * 0.039, 0.209, -0.088, 0.02, 0.0045, 0.008, [0.48, 0.40, 0.36], 6, 3);
+    ellipsoid(m, side * .082, .166, 0, .012, .025, .014, [.9, .76, .72], 7, 4);
+    ellipsoid(m, side * .091, .167, -.004, .004, .014, .007, [.62, .42, .36], 6, 3);
+    // Eye surfaces sweep back at each temple. The upper lash line and
+    // brow follow the same curve.
+    const pt = (u, y, depth = 0) => [side * u, y, -.101 + .31 * (u - .02) + depth];
+    m.quad(pt(.017, .185), pt(.029, .190), pt(.049, .187), pt(.033, .18), [1.64, 1.78, 1.92], FRONT);
+    ellipsoid(m, side * .032, .1855, -.098, .0055, .0054, .002, [.055, .05, .043], 8, 4);
+    m.quad(pt(.017, .185, -.001), pt(.029, .192, -.002), pt(.05, .187, -.001), pt(.03, .189, -.001), [.22, .18, .15], FRONT);
+    m.quad(pt(.014, .202, -.006), pt(.015, .208, -.006), pt(.038, .210, -.005), pt(.037, .205, -.006), [.22, .18, .15], FRONT);
+    m.tri(pt(.038, .210, -.005), pt(.055, .204, -.004), pt(.037, .205, -.006), [.29, .21, .17], FRONT);
+    m.quad([0, .123, -.103], [side * .009, .125, -.103], [side * .025, .121, -.098], [0, .119, -.104], [.66, .37, .34], FRONT);
+    m.tri([0, .119, -.104], [side * .025, .121, -.098], [0, .114, -.103], [.87, .52, .49], FRONT);
   }
   return m.build();
 }
 
 function hairGeometry() {
   const m = new Mesher();
-  const s = new THREE.Vector3(0.95, 1.1, 1.03);
-  // A cap tilted back so the forehead shows, plus the back of the head.
-  m.geometry(new THREE.SphereGeometry(0.112, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), W,
-    new THREE.Matrix4().compose(new THREE.Vector3(0, 0.195, 0.006), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.38), s));
-  m.geometry(new THREE.SphereGeometry(0.11, 6, 4, 0, Math.PI, 0.3, Math.PI * 0.42), W,
-    new THREE.Matrix4().compose(new THREE.Vector3(0, 0.19, 0.008), new THREE.Quaternion(), s));
+  // Tapered nape, short temples, and an off-centre part with a swept fringe.
+  contour(m, [[.126, .072, .087, .011], [.182, .094, .11, .006], [.221, .097, .113, .005],
+    [.263, .091, .105, .003], [.301, .063, .072, .001], [.32, .015, .018]], 20, i => i < 2 ? FOLD : W,
+    ([x, y, z], a, i) => {
+      const f = Math.max(0, Math.cos(a));
+      const part = Math.sin(a - .42);
+      const rise = .042 * (1 + Math.cos(a)) + .032 * f + .008 * Math.sin(4 * a);
+      const r = i < 2 ? 1 - f * .29 : 1;
+      return [x - .014 * (i / 5) ** 2, y + rise * [1, .66, .34, .16, .06, 0][i] - .012 * (i === 5 ? 0 : f) * Math.exp(-75 * part * part),
+        .006 + (z - .006) * r];
+    });
+  for (const side of [-1, 1]) {
+    m.loft([[.164, .005, .008, -.022, side * .083], [.213, .013, .025, -.014, side * .081]], 6, FOLD, null, false);
+  }
+  for (let i = 0; i < 3; i++) {
+    const lock = new THREE.SphereGeometry(1, 8, 4).scale(.061 - i * .006, .019, .028)
+      .rotateZ(.19 + i * .08).translate(-.025, .268 + .012 * i, -.072 + .008 * i);
+    m.geometry(lock, i === 1 ? HIGHLIGHT : W);
+  }
   return m.build();
 }
 
 function torsoGeometry() {
   const m = new Mesher();
-  m.loft([[-0.039, 0.175, 0.108], [-0.02, 0.184, 0.112], [0.11, 0.159, 0.107],
-    [0.25, 0.155, 0.101], [0.41, 0.188, 0.117, -0.008], [0.5, 0.205, 0.108],
-    [0.551, 0.16, 0.093, 0.004], [0.585, 0.09, 0.065, 0.01]], 12, W);
-  // A stitched hem and a raised collar share the shirt's instance colour.
-  m.loft([[-0.04, 0.177, 0.11], [-0.024, 0.185, 0.113]], 12, STITCH, null, false);
-  m.loft([[0.555, 0.145, 0.089, 0.006], [0.582, 0.099, 0.073, 0.009], [0.6, 0.086, 0.063, 0.01]], 12, STITCH, null, false);
+  contour(m, [[-.041, .198, .127], [-.024, .201, .127], [.012, .197, .121], [.042, .197, .124, -.002],
+    [.12, .182, .112], [.235, .179, .117], [.341, .192, .131, -.002], [.418, .209, .135, -.005],
+    [.492, .212, .112], [.535, .193, .096, .003], [.558, .15, .078, .004], [.584, .079, .061, .006]],
+    16, i => i === 1 || i === 3 ? STITCH : W,
+    ([x, y, z], a, i) => {
+      // Square off the low hem to clear each trouser leg at the hip.
+      const hem = Math.max(0, 1 - i * .24);
+      return [x, y + (i < 5 ? .006 * Math.sin(a * 3 + .6 * i) : 0), z * (1 + .65 * hem * Math.sin(a) ** 2)];
+    });
+  // Sewn polo collar, placket and left breast pocket.
+  m.loft([[.56, .115, .086, .006], [.6, .087, .073, .005], [.616, .078, .068, .006]], 12, STITCH, null, false);
+  for (const side of [-1, 1]) {
+    m.quad([side * .008, .552, -.09], [side * .076, .609, -.051], [side * .109, .522, -.096],
+      [side * .077, .487, -.116], HIGHLIGHT, FRONT);
+  }
+  m.quad([-.014, .551, -.091], [.014, .551, -.091], [.014, .491, -.118], [-.014, .491, -.118], STITCH, FRONT);
+  m.quad([-.014, .491, -.118], [.014, .491, -.118], [.014, .42, -.144], [-.014, .42, -.144], STITCH, FRONT);
+  for (const [y, z] of [[.527, -.104], [.483, -.124], [.44, -.14]]) {
+    m.quad([-.005, y, z], [0, y + .005, z], [.005, y, z], [0, y - .005, z], [2, 2, 2], FRONT);
+  }
+  for (const [x0, x1] of [[.043, .08], [.08, .134]]) {
+    const pocket = (x, y) => [x, y, -.145 * Math.sqrt(1 - (x / .211) ** 2) + (.42 - y) * .117];
+    m.quad(pocket(x0, .428), pocket(x1, .428), pocket(x1, .337), pocket(x0, .337), STITCH, FRONT);
+    m.tri(pocket(x1, .337), pocket(x0, .337), pocket(.08, .313), STITCH, FRONT);
+    m.quad(pocket(x0, .432), pocket(x1, .432), pocket(x1, .428), pocket(x0, .428), FOLD, FRONT);
+  }
   return m.build();
 }
 
 function upperArmGeometry() {
   const m = new Mesher();
-  m.geometry(new THREE.SphereGeometry(0.054, 8, 6), W);
-  m.loft([[-UPPER_ARM + 0.025, 0.045, 0.047], [-0.15, 0.05, 0.052], [0.025, 0.056, 0.056]], 8, W);
-  m.loft([[-UPPER_ARM + 0.024, 0.047, 0.049], [-UPPER_ARM + 0.043, 0.048, 0.05]], 8, STITCH, null, false);
+  contour(m, [[-UPPER_ARM + .023, .055, .057], [-.252, .057, .058], [-.216, .055, .055],
+    [-.18, .062, .064], [-.086, .066, .071], [-.012, .068, .076], [.022, .059, .061], [.038, .036, .04], [.045, .002, .002]],
+    10, i => i === 1 ? STITCH : W);
   return m.build();
 }
 
 function forearmGeometry() {
   const m = new Mesher();
-  m.geometry(new THREE.SphereGeometry(0.041, 7, 5), W); // elbow
-  m.loft([[-0.238, 0.028, 0.033], [-0.1, 0.042, 0.047], [0.02, 0.043, 0.043]], 8, W, null, false);
-  ellipsoid(m, 0, -0.272, -0.004, 0.027, 0.053, 0.037, [0.96, 0.94, 0.92]);
+  contour(m, [[-.239, .028, .035], [-.202, .029, .037], [-.083, .043, .051, -.008],
+    [-.035, .046, .054, -.006], [.011, .042, .046], [.045, .025, .033]], 9, W);
+  contour(m, [[-.339, .008, .015, -.005], [-.329, .022, .032, -.005], [-.292, .029, .042],
+    [-.265, .028, .044, -.004], [-.232, .024, .032]], 8, [.96, .94, .92]);
+  ellipsoid(m, 0, -.278, -.045, .014, .03, .013, W, 6, 4);
   return m.build();
 }
 
 function thighGeometry() {
   const m = new Mesher();
-  m.loft([[-THIGH - 0.014, 0.056, 0.06], [-0.2, 0.072, 0.08], [-0.075, 0.09, 0.099],
-    [0.035, 0.105, 0.102], [0.067, 0.09, 0.094]], 8, W);
+  contour(m, [[-THIGH-.005, .059, .066], [-.38, .066, .068], [-.35, .067, .075], [-.337, .064, .072],
+    [-.22, .078, .091], [-.116, .089, .107, .006], [-.052, .089, .104, .004], [.002, .085, .094], [.039, .066, .082]],
+    10, i => i === 3 ? STITCH : W);
+  for (const side of [-1, 1]) {
+    const edge = side * .046;
+    m.quad([0, -.063, .114], [edge, -.063, .098], [edge, -.14, .094], [0, -.14, .113], STITCH, BACK);
+    m.tri([edge, -.14, .094], [0, -.14, .113], [0, -.163, .109], STITCH, BACK);
+    m.quad([0, -.063, .115], [edge, -.063, .099], [edge, -.077, .101], [0, -.077, .117], FOLD, BACK);
+  }
   return m.build();
 }
 
 function shinGeometry() {
   const m = new Mesher();
-  m.geometry(new THREE.SphereGeometry(0.057, 8, 5), W); // knee
-  m.loft([[-SHIN + 0.014, 0.039, 0.043], [-0.24, 0.045, 0.05],
-    [-0.124, 0.05, 0.055], [0.01, 0.058, 0.06]], 8, W, null, false);
-  m.loft([[-SHIN + 0.012, 0.04, 0.044], [-SHIN + 0.027, 0.041, 0.045]], 8, STITCH, null, false);
+  m.geometry(new THREE.SphereGeometry(.061, 8, 5), W);
+  contour(m, [[-SHIN+.005, .054, .059], [-.404, .055, .058], [-.376, .05, .053], [-.36, .056, .06],
+    [-.31, .05, .055], [-.13, .061, .071, .011], [-.064, .06, .064, .005], [-.044, .063, .07], [.01, .061, .065]],
+    9, i => i === 1 || i === 3 ? STITCH : W);
   return m.build();
 }
 
 function shoeGeometry() {
   const m = new Mesher();
-  m.loft([[-ANKLE_Y, 0.046, 0.119, -0.063], [-0.062, 0.051, 0.125, -0.063]], 8, SOLE);
-  m.loft([[-0.062, 0.05, 0.124, -0.063], [-0.036, 0.05, 0.12, -0.06],
-    [-0.004, 0.042, 0.083, -0.026], [0.024, 0.035, 0.047]], 8, SHOE);
+  const rubber = [.63, .6, .56];
+  const leather = [.063, .067, .075];
+  m.loft([[-ANKLE_Y, .054, .134, -.065], [-.069, .058, .138, -.065]], 10, SHOE);
+  m.loft([[-.069, .058, .138, -.065], [-.05, .058, .138, -.065]], 10, rubber, null, false);
+  contour(m, [[-.052, .057, .134, -.065], [-.026, .057, .13, -.063], [-.013, .054, .115, -.051],
+    [.001, .05, .089, -.026], [.036, .043, .053, .003]], 10, i => i === 1 ? SHOE : leather);
+  for (const side of [-1, 1]) {
+    const p = (y, z) => [side * .054, y, z];
+    m.quad(p(-.036, -.093), p(-.029, -.099), p(-.006, -.043), p(-.017, -.031), SOLE, [side, 0, 0]);
+  }
+  for (let i = 0; i < 4; i++) {
+    const z = -.135 + i * .019, y = .016 + (z + .092)*.46;
+    m.quad([-.031, y, z], [.031, y, z], [.031, y + .004, z + .007], [-.031, y + .004, z + .007], rubber, [0, 1, -1]);
+  }
   return m.build();
 }
 
@@ -258,6 +355,7 @@ export class People {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
+      mesh.castShadow = true;
       mesh.count = 0;
       mesh.name = `person-${name}`;
       this.group.add(mesh);
@@ -413,11 +511,15 @@ export class People {
     }
     // Torso, arms, head.
     const torso = this.#joint(this._torso, body, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, 0);
-    P.torso.setMatrixAt(i, torso);
+    // Vary shoulder breadth and chest depth without changing stride or height.
+    const build = Math.abs(look?.[2] | 0) % 3;
+    const breadth = 1 + build * .03;
+    this._tmp.makeScale(breadth, 1, 1 + build * .055);
+    P.torso.setMatrixAt(i, this._tmp2.multiplyMatrices(torso, this._tmp));
     for (let side = 0; side < 2; side++) {
       const arm = side ? p.armR : p.armL;
       const j = i * 2 + side;
-      this.#joint(this._upper, torso, side ? SHOULDER_X : -SHOULDER_X, SHOULDER_Y, 0, arm[0], 0, arm[1]);
+      this.#joint(this._upper, torso, (side ? SHOULDER_X : -SHOULDER_X) * breadth, SHOULDER_Y, 0, arm[0], 0, arm[1]);
       P.upperArm.setMatrixAt(j, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
       P.forearm.setMatrixAt(j, this._lower);
@@ -425,7 +527,11 @@ export class People {
     if (!s.noHead) {
       this.#joint(this._upper, torso, 0, NECK_Y, 0, p.headRx, p.headRy, 0);
       P.head.setMatrixAt(this.n.head++, this._upper);
-      P.hair.setMatrixAt(this.n.hair++, this._upper);
+      // Compress the swept crown toward the brow for shorter cuts.
+      const cut = Math.abs(look?.[3] | 0) % 3;
+      this._tmp.makeScale(1, 1 - cut * .065, 1);
+      this._tmp.setPosition(0, .218 * cut * .065, 0);
+      P.hair.setMatrixAt(this.n.hair++, this._tmp2.multiplyMatrices(this._upper, this._tmp));
     }
     if (armed) {
       const w = ARMORY_STYLES[s.weapon];

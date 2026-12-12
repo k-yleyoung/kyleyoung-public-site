@@ -25,7 +25,7 @@ export const MAT = Object.freeze({
   PLAIN: 0, BRICK: 1, SIDING: 2, STONE: 3, STUCCO: 4, METAL: 5, BLOCK: 6, WOOD: 7, SHINGLE: 8, GLASS: 9,
   GARAGE: 10, DOOR: 11, CONCRETE: 12, METALROOF: 13, MEMBRANE: 15, GARAGEWIN: 16, TILE: 17, FLAG: 18, LEAF: 19,
   VARIEGATED_BRICK: 20, DRIVE_SLAB: 21, ASPHALT: 22, GRAVEL: 23, WALK_SLAB: 24, PAVED: 25, PARKING_PAINT: 26, SECTIONAL_GARAGE: 27, BARK: 28, WEATHERED_CONCRETE: 29,
-  STREET_LAMP: 30, GLOBE_LAMP: 31,
+  STREET_LAMP: 30, GLOBE_LAMP: 31, LOUVER: 32, PORCH_LAMP: 33, FASCIA: 34,
 });
 const WALL_MAT = { brick: MAT.BRICK, 'variegated-brick': MAT.VARIEGATED_BRICK, siding: MAT.SIDING, stone: MAT.STONE,
   stucco: MAT.STUCCO, 'weathered-concrete': MAT.WEATHERED_CONCRETE, metal: MAT.METAL, block: MAT.BLOCK, wood: MAT.WOOD };
@@ -915,7 +915,7 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
             [miter ? a1 : end, wallY - 0.04, wall], [miter ? a0 : start, wallY - 0.04, wall]]));
         }
       }
-      for (const panel of fasciaPanels) F(panel, trim, MAT.PLAIN);
+      for (const panel of fasciaPanels) F(panel, trim, MAT.FASCIA, [[0, 1], [1, 1], [1, 0], [0, 0]]);
       for (const panel of soffitPanels) F(panel, soffit, MAT.PLAIN);
       if (hip) {
         F([[ea0, yE1, side1], [ea0, yE0, side0], [ea0, yE0 - t, side0], [ea0, yE1 - t, side1]], trim, MAT.PLAIN);
@@ -1116,7 +1116,7 @@ function windowAt(W, A, n, s, y0, w, h, o) {
     for (const left of [l - fw - sw - 0.04, r + fw + 0.04]) {
       const right = left + sw;
       W.face([P(left, y0, 0.05), P(right, y0, 0.05), P(right, y0 + h, 0.05), P(left, y0 + h, 0.05)],
-        shutters, MAT.WOOD, [[0, 0], [sw, 0], [sw, h], [0, h]]);
+        shutters, MAT.LOUVER, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     }
   }
 }
@@ -1139,11 +1139,20 @@ function garageLeaf(W, P, center, bottom, width, height, colour, fit = {}, defau
   const down = clamp(Number.isInteger(rows) ? rows : Math.round(height / 0.535), 1, 12);
   const paired = fit.windows === 'pair';
   const panes = Number.isInteger(fit.windows) && fit.windows >= 1 && fit.windows <= 8 ? fit.windows : 0;
-  const glazedStrip = !paired && !panes && (fit.windows || defaultGlazing);
+  const glazedStrip = fit.windows !== 'fan' && !paired && !panes && (fit.windows || defaultGlazing);
   const u0 = fit.panel === 'flush' && !glazedStrip ? 0.31 : 0;
   const u1 = u0 || (Number.isInteger(columns) ? across * 0.62 : width);
   const v = Number.isInteger(rows) ? down * 0.535 : height;
   W.face(points, colour, glazedStrip ? MAT.GARAGEWIN : MAT.GARAGE, [[u0, 0], [u1, 0], [u1, v], [u0, v]]);
+  if (fit.windows === 'fan') {
+    // A shallow elliptical fanlight with radial spokes cut from the garage's top course.
+    const arc = t => P(center + width * .405 * Math.cos(t), bottom + height * (.80 + .13 * Math.sin(t)), .056);
+    const hub = P(center, bottom + height * .80, .056);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 8 + .04, b = (i + 1) * Math.PI / 8 - .04;
+      W.face([hub, arc(a), arc(b)], [0, 0, .23], MAT.GLASS, [[.5, 0], [.5 + .5 * Math.cos(a), Math.sin(a)], [.5 + .5 * Math.cos(b), Math.sin(b)]]);
+    }
+  }
   if (!paired && !panes) return;
 
   const surveyedPanels = Number.isInteger(rows);
@@ -1277,6 +1286,25 @@ const FORM_WALL = {
 const MAX_PORCH_STEPS = 5;
 const PORCH_STEP_DEPTH = 0.3;
 const FITTED_ENTRY_LANDING_DEPTH = 1.1;
+
+// A wall-mounted lantern. The dark rails and warm panes share one material
+// with the building so an entire street needs no extra lights or draw calls.
+function lantern(W, P, s, y, post = false) {
+  const metal = lin('#38332e');
+  const outline = [[-.09, 0], [-.09, .17], [.09, .17], [.09, 0]];
+  const ring = (h, k) => outline.map(([x, d]) => P(s + x * k, y + h, (d - (post ? .085 : 0)) * k));
+  const lower = ring(-.12, .78), upper = ring(.11, 1);
+  const cap = ring(.12, 1.16);
+  const peak = P(s, y + .23, post ? 0 : .05);
+  for (let i = 0; i < (post ? 4 : 3); i++) {
+    const j = (i + 1) % 4;
+    W.face([lower[i], lower[j], upper[j], upper[i]], metal, MAT.PORCH_LAMP,
+      [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    W.face([upper[i], upper[j], cap[j], cap[i]], metal, MAT.PLAIN);
+    W.face([cap[i], cap[j], peak], metal, MAT.PLAIN);
+  }
+  W.face(lower, metal, MAT.PLAIN);
+}
 
 function fittedPorchDepth(spec) {
   return clamp(Number.isFinite(spec.depth) ? spec.depth : 1.8, 0.6, Number.isFinite(spec.eaveDrop) ? 8 : 4);
@@ -1537,7 +1565,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           ? p.wallBase : null;
         parts.push({ ...r, eY: peY, axis, type,
           pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
-          measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds,
+          measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds, fascia: p.fascia,
           eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null });
         continue;
       }
@@ -1780,7 +1808,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
 
   // Split level: the garage side (or right) half stands taller.
   let split = null;
-  if (form === 'split-level' && detail !== null && !fittedParts?.some((part) => Number.isFinite(part.datum))) {
+  // Legacy photo fits can already define both levels without a survey datum.
+  // An extra step wall would stick through the middle of the lower roof.
+  if (form === 'split-level' && !parts?.some(part => Math.abs(part.eY - eY) > .35)
+      && !fittedParts?.some(part => Number.isFinite(part.datum))) {
     const side = gSide || 1;
     const mid = (main.u0 + main.u1) / 2;
     split = { at: mid, side, lift: 1.35 };
@@ -1910,7 +1941,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     for (const r of parts) {
       roofs.push(roofOver(W, r, { type: r.type, axis: r.axis, eY: r.eY, pitch: r.pitch, o: r.type === 'flat' ? 0 : o,
         col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol, gableMat, trim: r.fasciaColour ?? trim, detail: true,
-        openEnds: r.openEnds, closeHipSoffits: fit?.closeHipSoffits === true }));
+        openEnds: r.openEnds, fascia: r.fascia !== false, closeHipSoffits: fit?.closeHipSoffits === true }));
       if (Number.isFinite(r.wallBase)) {
         const corners = [[r.u0, r.v0], [r.u1, r.v0], [r.u1, r.v1], [r.u0, r.v1]];
         for (let i = 0; i < corners.length; i++) {
@@ -2347,6 +2378,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       if (residential || treat === 'shed') {
         const leaves = details.has('double-door') ? 2 : 1;
         W.face([P(l, dy, 0.04), P(r, dy, 0.04), P(r, dy + dh, 0.04), P(l, dy + dh, 0.04)], doorCol, MAT.DOOR, [[0, 0], [leaves, 0], [leaves, 1], [0, 1]]);
+        if (residential && !fit && S.source === 'rule' && dh > 1.85 && !details.has('sidelights')) {
+          const mount = s > e.L / 2 ? l - .32 : r + .32;
+          const clear = !(blockedOn.get(e) ?? []).some(([a, b]) => mount > a - .14 && mount < b + .14);
+          if (clear && mount > .20 && mount < e.L - .20) lantern(W, P, mount, dy + 1.65);
+        }
         if (details.has('sidelights')) {
           W.face([P(l - 0.5, dy + 0.3, 0.04), P(l - 0.15, dy + 0.3, 0.04), P(l - 0.15, dy + dh, 0.04), P(l - 0.5, dy + dh, 0.04)], glassTint(k++), MAT.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
           W.face([P(r + 0.15, dy + 0.3, 0.04), P(r + 0.5, dy + 0.3, 0.04), P(r + 0.5, dy + dh, 0.04), P(r + 0.15, dy + dh, 0.04)], glassTint(k++), MAT.GLASS, [[0, 0], [1, 0], [1, 1], [0, 1]]);
@@ -2493,7 +2529,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         // Red = 1 selects the picture group: a large fixed center lite and narrower side sashes.
         const tint = picture ? [1, 0, glaze] : residential ? [0.1, 0.2, glaze] : [0.2, useArch ? 0.2 : 0.1, glaze];
         if (height >= 0.35) {
-          windowAt(W, e.A, e.n, s, y0, ww, height, { dir: e.dir, frame: trim, glassTint: tint, shutters: shut ? shutters : null, arched: useArch });
+          windowAt(W, e.A, e.n, s, y0, ww, height, { dir: e.dir, frame: trim, glassTint: tint, shutters: shut ? shutters : null, arched: useArch,
+            fittedCasing: residential && front });
         }
       });
       if (raised) {
@@ -2912,54 +2949,45 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   const LEAVES = [lin('#3f5a2c'), lin('#4a6a32'), lin('#2f4a2a'), lin('#56703a')];
-  const shrubAt = (su, sv, gy, hgt, rad, conical, col) => {
+  // Offset successive rings by half a segment. Shared vertices give the crown
+  // smooth normals without duplicating geometry for every face of a long hedge.
+  const shrubAt = (su, sv, gy, hgt, rad, conical, col, fine = false) => {
     if (!(rad > 0 && hgt > 0)) return;
-    col = col ?? LEAVES[Math.floor(rng() * LEAVES.length)];
-    // Share the two rings between faces so a low-poly crown has smooth light and a full base.
-    // The deterministic rotation varies the outline without changing the planted locations.
-    const sides = conical ? 4 : 5;
+    col = col ?? (fine ? LEAVES[1] : LEAVES[Math.floor(rng() * LEAVES.length)]);
+    // [height, radius, normal y component, light]. Shrink the shaded skirt at
+    // grade, broaden the shoulders of clipped yews, taper the upright cedars.
+    const profile = conical
+      ? [[0, .68, -.48, .36], [.23, 1, .12, .87], [.69, .59, .47, 1.13]]
+      : [[0, .52, -.70, .30], [.40, 1, -.08, .90], [.81, .77, .61, 1.23]];
+    if (fine) profile.splice(2, 0, conical ? [.49, .79, .34, .98] : [.61, .97, .29, 1.08]);
+    const sides = fine ? 10 : 8;
     const first = buf.pos.length / 3;
     const [cx, cz] = fr.toWorld(su, sv);
-    const rotation = su * 0.78 + sv * 1.23;
-    for (let layer = 0; layer < 2; layer++) {
-      const shade = scale(col, layer === 0 ? 0.75 : 1.10);
+    const rotation = cx * .78 + cz * 1.23;
+    for (let layer = 0; layer < profile.length; layer++) {
+      const [height, width, ny, light] = profile[layer];
       for (let j = 0; j < sides; j++) {
-        const a = rotation + (j + layer * 0.30) * Math.PI * 2 / sides;
-        const spread = conical ? (layer === 0 ? 1 : 0.64) : (layer === 0 ? 0.84 : 0.96);
-        const radius = rad * spread * (0.94 + 0.06 * Math.sin(3 * a + layer));
-        const y = layer === 0 ? -0.025 : hgt * ((conical ? 0.57 : 0.79) + 0.06 * Math.sin(2 * a));
+        const a = rotation + (j + (layer % 2) * .44) * Math.PI * 2 / sides;
+        const tuft = Math.sin(a * 3.0 + rotation + layer * 1.7);
+        const radius = rad * width * (.934 + .066 * tuft);
+        const y = layer === 0 ? -.05 : hgt * (height + .061 * Math.cos(5 * a - layer));
         const p = W.w([su + Math.cos(a) * radius, gy + y, sv + Math.sin(a) * radius]);
         const nx = (p[0] - cx) / rad, nz = (p[2] - cz) / rad;
-        const ny = layer === 0 ? -0.32 : (conical ? 0.52 : 0.82);
         const len = Math.hypot(nx, ny, nz);
-        buf.vertex(p, nx / len, ny / len, nz / len, shade, MAT.LEAF);
+        buf.vertex(p, nx / len, ny / len, nz / len, scale(col, light * (1 + .18 * tuft)), MAT.LEAF);
       }
     }
-    const top = first + 2 * sides;
-    buf.vertex(W.w([su, gy + hgt, sv]), 0, 1, 0, scale(col, 1.13), MAT.LEAF);
+    const top = first + profile.length * sides;
+    buf.vertex(W.w([su, gy + hgt, sv]), 0, 1, 0, scale(col, 1.4), MAT.LEAF);
     for (let j = 0; j < sides; j++) {
-      const a = first + j, b = first + (j + 1) % sides;
-      buf.idx.push(a, a + sides, b + sides, a, b + sides, b, a + sides, top, b + sides);
-    }
-  };
-  const fittedShrub = (su, sv, gy, hgt, rad, conical, col) => {
-    const baseCol = col ?? LEAVES[1];
-    const sides = 10;
-    const profile = conical ? [[0, 0.72], [0.21, 1], [0.48, 0.76], [0.74, 0.44]] :
-      [[0.04, 0.56], [0.23, 0.92], [0.53, 1], [0.81, 0.74]];
-    const rings = profile.map(([height, radius], level) => Array.from({ length: sides }, (_, i) => {
-      const angle = (i + (level % 2) * 0.35) * Math.PI * 2 / sides;
-      const r = rad * radius * (1 + Math.sin(angle * 3 + level * 2.1) * 0.09);
-      return [su + Math.cos(angle) * r, gy + height * hgt, sv + Math.sin(angle) * r];
-    }));
-    const crest = rings.at(-1);
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      for (let k = 1; k < rings.length; k++) {
-        W.face([rings[k - 1][i], rings[k][i], rings[k][j], rings[k - 1][j]],
-          scale(baseCol, 0.83 + k * 0.047 + (i % 4) * 0.032), MAT.LEAF);
+      let a = first + j, b = first + (j + 1) % sides;
+      for (let layer = 1; layer < profile.length; layer++) {
+        if (layer % 2) buf.idx.push(a, a + sides, b, b, a + sides, b + sides);
+        else buf.idx.push(a, a + sides, b + sides, a, b + sides, b);
+        a += sides;
+        b += sides;
       }
-      W.face([crest[i], [su, gy + hgt, sv], crest[j]], baseCol, MAT.LEAF);
+      buf.idx.push(a, top, b);
     }
   };
   const flagpoleAt = (u, v, gy, h = 7.5) => {
@@ -2968,7 +2996,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   };
   const lampAt = (u, v, gy) => {
     W.box3(u - 0.05, u + 0.05, gy, gy + 1.9, v - 0.05, v + 0.05, lin('#1c1c1c'), MAT.PLAIN);
-    W.box3(u - 0.15, u + 0.15, gy + 1.9, gy + 2.3, v - 0.15, v + 0.15, lin('#f4ecc8'), MAT.PLAIN);
+    const point = (x, y, depth) => [u + 1.5 * x, gy + 2.07 + 1.5 * y, v + 1.5 * depth];
+    lantern(W, point, 0, 0, true);
   };
   /** A porch along a wall from s0 to s1: floor, columns and a roof (shed, gable, flat or none). */
   const porchOn = (e, s0, s1, depth, roofKind, nCol, col, spec) => {
@@ -3029,8 +3058,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       }
       const pa = P(a, 0, out);
       const pb = P(b, 0, out);
-      for (const y of [0.21, 0.82]) {
+      const horizontal = spec.railPattern === 'horizontal';
+      for (const y of horizontal ? [.14, .31, .48, .65, .82] : [.21, .82]) {
         W.wall([pa[0], pa[2]], [pb[0], pb[2]], dy + y - 0.033, dy + y + 0.033, col, MAT.PLAIN);
+      }
+      if (horizontal || spec.railPattern === 'open') {
+        const spans = Math.max(1, Math.ceil((b - a) / 1.65));
+        for (let i = 0; i <= spans; i++) column(P(a + (b - a) * i / spans, 0, out), dy, dy + .86, .045, col);
+        continue;
       }
       if (spec.railPattern === 'cross') {
         const count = Math.max(1, Math.round((b - a) / 1.45));
@@ -3340,7 +3375,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
 
   // Shrubs along the front.
-  if (residential && S.shrubs !== 'none' && !planting.length) {
+  if (residential && S.shrubs !== 'none' && !planting.length && !features.some(f => f.kind === 'yard-shrub')) {
     let count = 0;
     const cap = S.shrubs === 'row' ? 12 : 4;
     for (const e of wallEdges) {
@@ -3617,6 +3652,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       for (let i = 0; i < count; i++) {
         slab(P, -half, half, run * i / count, run * (i + 1) / count, top - i * rise);
       }
+    } else if (f.kind === 'lantern') {
+      const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
+      const y = floor + num(f.y, 1.65);
+      if (!hit || hit.s < .11 || hit.s > hit.e.L - .11 || y + .23 > hit.e.top) {
+        warnings.push(`${label} is off the face`); return;
+      }
+      occupy(hit.e, hit.s - .10, hit.s + .10, y - .12, y + .23, label);
+      lantern(W, PE(hit.e), hit.s, y);
     } else if (f.kind === 'wall-floodlights') {
       const spot = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
       if (!spot) { warnings.push(`${label} is off the face`); return; }
@@ -3862,8 +3905,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const gy = ground(...fr.toWorld(u, v));
     if (p.kind === 'shrub' || p.kind === 'cone') {
       const conical = p.kind === 'cone';
-      const buildShrub = p.detail ? fittedShrub : shrubAt;
-      buildShrub(u, v, gy, num(p.h, conical ? 1.6 : 0.9), num(p.w, conical ? 0.9 : 1.0) / 2, conical, isHex(p.colour) ? lin(p.colour) : null);
+      shrubAt(u, v, gy, num(p.h, conical ? 1.6 : 0.9), num(p.w, conical ? 0.9 : 1.0) / 2,
+        conical, isHex(p.colour) ? lin(p.colour) : null, p.detail);
     } else if (p.kind === 'privacy-screen') {
       const length = clamp(num(p.w, 3), 0.5, 8);
       const height = clamp(num(p.h, 1.65), 0.8, 2.4);
@@ -4109,6 +4152,16 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       }
       // 1 inside the mortar joint, 0 on the face.
       float joint(float f, float w, float fw) { return max(aa(f, w, fw), aa(1.0 - f, w, fw)); }
+      // At leaf scale the world coordinates can be hundreds of thousands of
+      // cells from the map origin. Wrap the integer hash inputs before the
+      // multiplications in hash21 so adjacent rows don't quantize together.
+      float leafNoise(vec2 p) {
+        vec2 q = mod(floor(p), 251.0);
+        vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+        vec2 next = mod(q + 1.0, 251.0);
+        return mix(mix(hash21(q), hash21(vec2(next.x, q.y)), f.x),
+                   mix(hash21(vec2(q.x, next.y)), hash21(next), f.x), f.y);
+      }
       void main() {
         int m = int(vMat + 0.5);
         vec3 base = vCol;
@@ -4153,7 +4206,28 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           float jointShadow = courseJoint(y - 0.045, 0.14, fw);
           float fade = 1.0 - smoothstep(0.45, 1.0, fw);
           float face = 0.97 + 0.06 * vnoise(vec2(uv.x * 1.1, floor(y)));
-          col = base * mix(1.0, face, fade) * (1.025 - 0.24 * jointShadow);
+          float lip = courseJoint(y + 0.058, 0.055, fw);
+          float streak = vnoise(uv * vec2(1.4, .32)) - 0.5;
+          col = base * mix(1.0, face, fade) * (1.041 - 0.34 * jointShadow + 0.105 * lip + .088 * streak);
+        } else if (m == ${MAT.FASCIA}) {
+          float fw = max(fwidth(uv.y), .001);
+          float lip = aa(abs(uv.y - .77), .065, fw);
+          float channel = aa(abs(uv.y - .62), .08, fw);
+          col = base * (.76 + .30 * smoothstep(.02, .6, uv.y) + .20 * lip - .32 * channel);
+        } else if (m == ${MAT.LOUVER}) {
+          // A pair of louvered panels, edged with smooth stiles and a wider meeting rail.
+          vec2 edge = min(uv, 1.0 - uv);
+          vec2 fw = max(fwidth(uv), vec2(.0001));
+          float x = smoothstep(.105 - fw.x, .14 + fw.x, edge.x);
+          float y = smoothstep(.04 - fw.y, .06 + fw.y, min(edge.y, abs(uv.y - .5) + .017));
+          float gap = courseJoint(uv.y * 32.0, .29, fw.y * 32.0);
+          float lip = courseJoint(uv.y * 32.0 + .23, .13, fw.y * 32.0);
+          col = base * mix(1.08, .88 - .57 * gap + .31 * lip, x * y);
+        } else if (m == ${MAT.PORCH_LAMP}) {
+          vec2 edge = min(uv, 1.0 - uv);
+          float pane = smoothstep(.08, .16, min(edge.x, edge.y));
+          col = mix(base, vec3(.51, .44, .30), pane);
+          emission = pane * vec3(1.7, .85, .30) * uNight;
         } else if (m == 3) { // stone
           float rowH = 0.28;
           float row = floor(uv.y / rowH);
@@ -4230,22 +4304,35 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         } else if (m == 9) { // glass: sky reflection over a dark room, muntins from colour
           vec3 R = reflect(-V, N);
           vec3 sky = mix(uHorizon, uZenith, sqrt(clamp(R.y, 0.0, 1.0)));
-          vec3 reflection = mix(vec3(0.15, 0.18, 0.14), sky, smoothstep(-0.10, 0.18, R.y));
+          // Break the reflected horizon with a distant tree line. Project the
+          // reflection ray so adjacent panes see the same moving canopy.
+          vec2 reach = R.xz * 18.0 + vWorld.xz;
+          float crown = vnoise(reach * .28) * .32 + vnoise(reach * 1.65) * .085;
+          float openSky = smoothstep(crown - .048, crown + .028, R.y);
+          vec3 leaf = mix(vec3(.035, .052, .035), vec3(.13, .175, .087), vnoise(reach * 2.4));
+          vec3 reflection = mix(leaf, sky, openSky);
           float nv = max(dot(N, V), 0.0);
           float fres = 0.19 + 0.63 * pow(1.0 - nv, 4.0);
           // The glazing colour supplies a constant room seed for the entire window.
-          float seed = fract(base.b * 13.71);
+          float seed = fract(vCol.b * 13.71);
           vec2 inset = uv - 0.055 * vec2(dot(V.xz, vec2(N.z, -N.x)), V.y) / max(nv, 0.35);
           vec3 inside = mix(vec3(0.035, 0.042, 0.046), vec3(0.11, 0.085, 0.065), seed);
           float blind = smoothstep(0.0, max(fwidth(inset.y), 0.009), inset.y - (0.42 + seed * 0.32)) * step(0.38, seed);
           float slats = courseJoint(inset.y * 17.0, 0.25, fwidth(inset.y) * 17.0);
           inside = mix(inside, vec3(0.29, 0.27, 0.22) * (1.0 - 0.24 * slats), blind);
+          // Inset fabric folds and the room beyond shift behind the fixed
+          // sash at different speeds as the player passes the house.
+          float fold = inset.x * 16.0;
+          float fabric = .72 + .26 * cos(fold * 6.283185) * (1.0 - smoothstep(.16, .64, fwidth(fold)));
+          float width = .07 + .19 * seed + .06 * cos(4.8 * inset.y);
+          float drape = (1.0 - smoothstep(width, width + .025, min(inset.x, 1.0 - inset.x))) * step(.48, seed);
+          inside = mix(inside, vec3(.43, .375, .287) * fabric, drape);
           // Interior shading around the jamb softly recesses the glazing into the casing.
           vec2 border = min(uv, 1.0 - uv);
           inside *= 0.72 + 0.28 * smoothstep(0.0, 0.085, min(border.x, border.y));
-          col = mix(inside, reflection * 0.84, fres);
-          float cols = floor(base.r * 10.0 + 0.5);
-          float rows = floor(base.g * 10.0 + 0.5);
+          col = mix(inside, reflection * 0.84, fres) * (.52 + .48 * smoothstep(.0, .048, min(border.x, border.y)));
+          float cols = floor(vCol.r * 10.0 + 0.5);
+          float rows = floor(vCol.g * 10.0 + 0.5);
           vec2 g = vec2(uv.x * max(cols, 1.0), uv.y * max(rows, 1.0));
           vec2 fw = fwidth(g) + 1e-4;
           float bar = 0.0;
@@ -4263,7 +4350,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           float roomLit = smoothstep(0.50, 0.56, seed);
           vec3 roomGlow = mix(vec3(0.47, 0.235, 0.10), vec3(0.28, 0.29, 0.24), smoothstep(0.73, 0.99, seed));
           emission = roomGlow * (uNight * uNight * roomLit * (1.0 - 0.77 * fres) * (1.0 - 0.94 * bar))
-            * (0.75 + 0.25 * smoothstep(0.0, 0.09, min(border.x, border.y))) * (1.0 - 0.20 * blind * slats);
+            * (0.75 + 0.25 * smoothstep(0.0, 0.09, min(border.x, border.y))) * (1.0 - 0.20 * blind * slats - .45 * drape * fabric);
           spec = 0.6;
           lit = false;
         } else if (m == ${MAT.SECTIONAL_GARAGE}) {
@@ -4286,21 +4373,34 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           float y = uv.y / 0.535;
           float fy = fract(y);
           float fw = fwidth(y);
-          float groove = joint(fy, 0.04, fw);
+          float groove = courseJoint(y, 0.041, fw);
           float px = uv.x / 0.62;
           float pfw = fwidth(px);
-          float panel = (1.0 - joint(fract(px), 0.12, pfw)) * (1.0 - joint(fy, 0.2, fw));
-          col = base * (1.0 - 0.22 * groove) * (1.0 + 0.05 * panel);
+          vec2 edge = abs(vec2(fract(px), fy) - .5);
+          float ledge = max(edge.x * 2.45, edge.y * 2.92);
+          float bevel = aa(abs(ledge - .89), .055, max(pfw, fw) * 2.9);
+          float recess = aa(abs(ledge - 1.0), .055, max(pfw, fw) * 2.9);
+          float relief = bevel * (.08 + .26 * sign(fy - .5)) - .28 * recess;
+          float seal = aa(uv.y, .027, fw * .535);
+          col = base * (1.0 - .50 * groove - .46 * seal + relief * (1.0 - smoothstep(.06, .33, max(pfw, fw))));
           if (m == 16 && y > 3.0) col = mix(col, vec3(0.08, 0.09, 0.1), (1.0 - joint(fract(px), 0.12, pfw)) * (1.0 - joint(fy, 0.18, fw)));
         } else if (m == 11) { // entry door: raised panels per leaf
           vec2 p = vec2(fract(uv.x), uv.y);
           vec2 fw = fwidth(vec2(uv.x, uv.y)) + 1e-4;
-          float frame = max(max(aa(p.x, 0.12, fw.x), aa(1.0 - p.x, 0.12, fw.x)), max(aa(p.y, 0.08, fw.y), aa(1.0 - p.y, 0.08, fw.y)));
-          float mid = abs(p.x - 0.5) < 0.04 ? 1.0 : 0.0;
-          float rail = abs(p.y - 0.55) < 0.035 ? 1.0 : 0.0;
-          float pan = max(frame, max(mid, rail));
-          col = base * (0.88 + 0.16 * pan);
-          if (fract(uv.x) > 0.8 && abs(p.y - 0.47) < 0.02) col = vec3(0.7, 0.6, 0.35);
+          vec2 centre = vec2(p.x < .5 ? .31 : .69, p.y < .45 ? .255 : p.y < .78 ? .615 : .875);
+          vec2 halfSize = vec2(.15, p.y < .45 ? .159 : p.y < .78 ? .127 : .057);
+          vec2 d = (abs(p - centre) - halfSize) * vec2(1.0, 2.0);
+          float edge = max(d.x, d.y);
+          float aaWidth = max(fw.x, 2.0 * fw.y);
+          float recess = aa(abs(edge), .011, aaWidth);
+          float moulding = aa(abs(edge + .024), .013, aaWidth);
+          float grain = vnoise(p * vec2(38.0, 3.0));
+          col = base * (.95 + .1 * grain - .48 * recess + moulding * (.1 + .24 * sign(p.y - centre.y)));
+          vec2 latch = (p - vec2(.917, .47)) * vec2(1.0, 2.0);
+          float rose = aa(length(latch), .041, aaWidth);
+          float lever = aa(length(latch - vec2(clamp(latch.x, -.106, .012), 0)), .014, aaWidth);
+          col = mix(col, vec3(.28, .20, .105), rose);
+          col = mix(col, vec3(.73, .58, .33), lever);
         } else if (m == 12 || (m >= 21 && m <= 26)) {
           #ifdef STREET_PAVING
           vec2 groundUV = (vWorld.xz - uGroundBounds.xy) / uGroundBounds.zw;
@@ -4356,8 +4456,14 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           // Project onto each side of the crown so foliage keeps its scale as a shrub turns.
           vec3 weights = abs(N);
           weights /= max(dot(weights, vec3(1.0)), 0.001);
-          vec3 patches = vec3(vnoise(vWorld.zy * 9.0), vnoise(vWorld.xz * 9.0), vnoise(vWorld.xy * 9.0));
-          col = base * mix(vec3(0.58, 0.66, 0.56), vec3(1.39, 1.32, 1.12), dot(weights, patches));
+          vec3 patches = vec3(leafNoise(vWorld.zy * 9.0), leafNoise(vWorld.xz * 9.0), leafNoise(vWorld.xy * 9.0));
+          float tuft = smoothstep(.22, .77, dot(weights, patches));
+          // Resolve leaf clusters close to the player, then fade as the
+          // projected width of a pixel approaches the size of a leaf.
+          float close = 1.0 - smoothstep(.012, .045, length(fwidth(vWorld)));
+          vec2 leafUV = vec2(vWorld.x + .67 * vWorld.z, vWorld.y - .42 * vWorld.z);
+          float leaves = smoothstep(.33, .75, leafNoise(leafUV * vec2(32., 49.))) - .5;
+          col = base * mix(vec3(.43, .48, .40), vec3(1.76, 1.55, 1.24), tuft) * (1.0 + close * leaves * .91);
         } else if (m == ${MAT.STREET_LAMP} || m == ${MAT.GLOBE_LAMP}) {
           col = base * (0.97 + 0.05 * vnoise(vWorld.xz * 3.0 + vWorld.y));
           emission = uNight * (m == ${MAT.GLOBE_LAMP} ? vec3(1.25, 0.70, 0.29) : vec3(1.10, 1.05, 0.91));
@@ -4393,16 +4499,30 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
 /** Canvas atlas of sign boards; returns a mesh drawing them all. */
 export function buildSigns(signs, makeCanvas) {
   if (!signs.length || !makeCanvas) return null;
-  const rowH = 64;
-  const W = 1024;
-  const rows = signs.length;
-  const H = Math.min(2048, THREE.MathUtils.ceilPowerOfTwo(rows * rowH));
+  // All blades carrying the same street name have the same aspect and
+  // lettering. Share their ink, retaining every front and back quad, even
+  // on busy downtown tiles where 32 sign faces used to be the hard limit.
+  const rows = [];
+  const shared = new Map();
+  const faces = signs.map(s => {
+    const key = s.kind === 'street-name' || s.kind === 'stop' ? s.kind + ':' + s.text : null;
+    if (key && shared.has(key)) return shared.get(key);
+    const [a, b, , d] = s.corners;
+    const aspect = Math.hypot(b[0] - a[0], b[2] - a[2]) / (d[1] - a[1]);
+    const row = { s, index: rows.length, aspect };
+    rows.push(row);
+    if (key) shared.set(key, row);
+    return row;
+  });
+  const rowH = Math.min(64, Math.floor(2048 / rows.length));
+  const W = Math.min(1024, Math.ceil(Math.max(1, ...rows.map(r => r.aspect)) * rowH));
+  const H = rows.length * rowH;
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const pos = [];
   const uv = [];
   const idx = [];
-  signs.slice(0, H / rowH).forEach((s, i) => {
+  rows.forEach(({ s, index: i, aspect }) => {
     const y = i * rowH;
     const [bg, fg] = s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
@@ -4413,14 +4533,10 @@ export function buildSigns(signs, makeCanvas) {
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const len = Math.hypot(s.corners[1][0] - s.corners[0][0], s.corners[1][2] - s.corners[0][2]);
-    const ht = s.corners[3][1] - s.corners[0][1];
-    // Fit the text to the board's aspect.
-    const aspect = len / ht;
     const used = Math.min(W, rowH * aspect);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
-    let size = rowH * 0.62;
+    let size = rowH * (s.kind === 'street-name' || s.kind === 'stop' ? .91 : .62);
     ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
     const labels = s.lines ?? [s.text];
     if (labels.length > 1) {
@@ -4442,6 +4558,11 @@ export function buildSigns(signs, makeCanvas) {
       ctx.fillText(label, used / 2, baseline);
     }
     ctx.restore();
+  });
+  signs.forEach((s, i) => {
+    const { index, aspect } = faces[i];
+    const y = index * rowH;
+    const used = Math.min(W, rowH * aspect);
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);
     const u1 = used / W;

@@ -134,7 +134,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function promptFor(c) {
   switch (c.kind) {
     case 'vehicle': {
-      const name = vehicleTrim(c.vehicleKind, c.id)?.name ?? VEHICLES[c.vehicleKind]?.name;
+      const name = vehicleTrim(c.vehicleKind, c.trimId ?? c.id)?.name ?? VEHICLES[c.vehicleKind]?.name;
       return name ? `Drive ${name}` : c.vehicleKind === 'heli' ? 'Fly' : 'Get in';
     }
     case 'door': return c.allowed === false ? `${cap(c.label ?? 'building')} is closed` : `Enter ${c.label ?? 'building'}`;

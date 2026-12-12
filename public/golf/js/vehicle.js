@@ -551,7 +551,9 @@ function addHit(hits, kind, id, speed, extra) {
 
 function damage(target, closing) {
   if (closing <= DAMAGE_FROM || target.protected || !Number.isFinite(target.health)) return;
-  target.health = Math.max(0, target.health - DAMAGE_K * (closing * closing - DAMAGE_FROM * DAMAGE_FROM));
+  // Bumpers absorb town-speed knocks. Keep the full penalty for severe crashes and open carts.
+  const severity = target.kind === 'cart' ? 1 : .38 + .62 * smoothstep(10, 19, closing);
+  target.health = Math.max(0, target.health - DAMAGE_K * severity * (closing * closing - DAMAGE_FROM * DAMAGE_FROM));
   if (target.health === 0) target.wrecked = true;
 }
 
@@ -561,7 +563,7 @@ function respond(v, s, c, hits) {
   const fz = -Math.cos(v.heading);
   let vx = v.speed * fx - v.lat * fz;
   let vz = v.speed * fz + v.lat * fx;
-  let closing = 0;
+  let closing = 0, share = 1;
   if (c.kind === 'vehicle') {
     const o = c.other;
     const ofx = Math.sin(o.heading ?? 0);
@@ -583,7 +585,10 @@ function respond(v, s, c, hits) {
         ovz -= (j / mo) * c.nz;
         o.speed = ovx * ofx + ovz * ofz;
         o.lat = -ovx * ofz + ovz * ofx;
-        damage(o, closing);
+        // A yielding car absorbs only its share of the closing speed. The contact report
+        // still uses the full speed so audio and collision events keep their original scale.
+        share = mo / (m + mo);
+        damage(o, closing * (1 - share));
       }
     }
   } else {
@@ -597,7 +602,7 @@ function respond(v, s, c, hits) {
   v.speed = vx * fx + vz * fz;
   v.lat = -vx * fz + vz * fx;
   if (closing > HIT_REPORT) addHit(hits, c.kind, c.id, closing);
-  damage(v, closing);
+  damage(v, closing * share);
 }
 
 /** Move as far along (dx, dz, dh) as the world allows; returns the fraction moved and what stopped it. */
@@ -775,7 +780,7 @@ function settle(v, s, world, level) {
  *
  * Solid: building outlines and BUILDING cells, tree trunks, the world edge and `others`. The footprint is swept in
  * short moves so nothing is skipped; on contact the velocity into the obstacle is removed and the vehicle slides along
- * it. Damage is 0.3 * (closing^2 - 4) health for closing speeds above 2 m/s; at 0 health the vehicle is `wrecked`,
+ * it. Damage rises above 2 m/s of absorbed speed and is shared by mass in vehicle collisions; at 0 health the vehicle is `wrecked`,
  * loses its drive and rolls to a stop. Shallow water (under 0.5 m) slows it; deeper water stalls it and wrecks it.
  *
  * @param {object} v from newVehicle
@@ -794,7 +799,7 @@ function settle(v, s, world, level) {
  *   reported when the vehicle first reaches it at over 3 m/s; `v.touching` remembers the ids in contact between calls.
  */
 export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wetness = 0 } = {}) {
-  const s = vehicleTrim(v.kind, v.id)?.handling ?? VEHICLES[v.kind];
+  const s = vehicleTrim(v.kind, v.trimId ?? v.id)?.handling ?? VEHICLES[v.kind];
   const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
   const n = Math.max(1, Math.ceil(total / SUB_DT - 1e-9));
   const h = total / n;

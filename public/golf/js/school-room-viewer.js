@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { schoolRooms } from './school-room-catalog.js';
 
-const canvas = document.querySelector('#room-view');
+import { galleryRenderer } from './gallery-renderer.js';
+
+let canvas = document.querySelector('#room-view');
 const status = document.querySelector('#school-status');
 const roomPicker = document.querySelector('#school-room');
 const viewPicker = document.querySelector('#school-viewpoint');
@@ -175,7 +177,14 @@ function openViewer(renderer) {
 }
 
 try {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+  const renderer = await galleryRenderer();
+  for (const name of canvas.getAttributeNames()) renderer.domElement.setAttribute(name, canvas.getAttribute(name));
+  canvas.replaceWith(renderer.domElement);
+  canvas = renderer.domElement;
+  renderer.onDeviceLost = () => {
+    status.textContent = 'The graphics device disconnected. Reload to restore the view.';
+    status.hidden = false;
+  };
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   openViewer(renderer);
 } catch (error) {

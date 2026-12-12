@@ -68,14 +68,18 @@ function buildSky(weather, drift) {
           vec2 windWarp = vec2(vnoise(uv + 21.1), vnoise(uv - 17.8)) - 0.5;
           float body = fbm(uv + windWarp * 0.48);
           float detail = vnoise(uv * 5.6 + vec2(8.1, 4.3));
-          float density = body * 0.90 + detail * 0.10;
+          // Erode the broad cloud edge with progressively smaller sunlit billows.
+          vec2 wisp = uv + .16 * windWarp;
+          float billow = .58 * vnoise(wisp * 11. + detail) + .29 * vnoise(wisp * 24. + 13.9)
+                       + .13 * vnoise(wisp * 53. + 17.2);
+          float density = body * .88 + detail * .12 + (billow - .5) * .17;
           float cover = smoothstep(mix(0.525, 0.23, uCloud), mix(0.670, 0.47, uCloud), density);
           vec2 high = vec2(uv.x * 0.63 + uv.y * 0.22, uv.y * 1.15 - uv.x * 0.38) + vec2(19.8, 36.4);
           float cirrus = smoothstep(0.54, 0.75, fbm(high)) * smoothstep(0.034, 0.38, d.y);
           col = mix(col, vec3(0.88, 0.92, 0.95), cirrus * 0.24 * (1.0 - uNight) * (1.0 - uCloud));
           float core = smoothstep(0.52, 0.73, body);
           float rim = vnoise(uv * 2.05 + uSunDir.xz * 0.28) - vnoise(uv * 2.05 - uSunDir.xz * 0.28);
-          float litCloud = clamp(0.88 - 0.42 * core + 0.42 * rim + 0.09 * s, 0.0, 1.0);
+          float litCloud = clamp(0.88 - 0.42 * core + 0.42 * rim + 0.09 * s + .18 * (billow - .5), 0.0, 1.0);
           vec3 cloud = mix(vec3(0.43, 0.53, 0.65), vec3(0.98, 0.97, 0.95), litCloud);
           float below = smoothstep(0.013, 0.19, d.y);
           // Dense cloud bases are darker overhead; diffuse light leaks through toward the horizon.
@@ -537,6 +541,15 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
           grooves = mix(0.5, grooves, 1.0 - smoothstep(12.0, 82.0, dist));
           pigment = mix(uBark, uPaleBark, vPaleBark * smoothstep(0.18, 0.65, patches));
           pigment *= mix(0.59, 1.22, grain * 0.50 + patches * 0.22 + grooves * 0.28);
+          if (dist < 38. && vFoliage < -1.5) {
+            vec2 surface = vec2(vLeafUv.x * 74., vWorld.y * 4.8);
+            float furrow = vnoise(surface + vec2(grooves * 2.6, patches));
+            float split = vnoise(surface * vec2(2.35,1.9) + furrow);
+            float fissure = smoothstep(.56,.86,furrow * .65 + split * .35);
+            vec3 relief = vec3(1.12 - .58 * fissure + .35 * (split - .5));
+            relief *= mix(vec3(1.),vec3(.84,1.01,.73),smoothstep(.68,.91,patches));
+            pigment *= mix(relief, vec3(1.), smoothstep(13.,38.,dist));
+          }
         } else {
           float leaf = vnoise(vWorld.xz * 1.7 + vWorld.y * 0.6);
           pigment *= 0.82 + leaf * 0.24;
@@ -671,6 +684,7 @@ export function buildTrees(world, quality, canopyShadows, weather = null, sample
     far: farCrowns.map((geo, i) => make(geo, per[i], 0)),
     trunk: make(trunkGeo, count, -2),
   };
+  meshes.trunk.castShadow = true;
   const last = new THREE.Vector3(Infinity, Infinity, Infinity);
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();

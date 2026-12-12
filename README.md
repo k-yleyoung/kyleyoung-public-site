@@ -23,3 +23,17 @@ The game menus and selected places on the city map link to `/golf/feedback.html`
 ## Social
 
 Publish the updated `golf-server` relay from the portfolio host alongside the city assets. The relay advertises support for direct messages and session crews when admitting a guest. Golf invitations use the existing room connection.
+
+## Graphics and local review
+
+High quality requests WebGPU for nearby directional shadows, contact shading and the final color pass. The city retains WebGL 2 for its GLSL materials, interiors and cockpit views. The extra pass disengages under sustained load. Model previews and the school gallery use Three's WebGPU renderer when available. Append `?renderer=webgl` for the compatibility path. Use `?q=high&renderer=webgpu` to test WebGPU on supported hardware. Inspect `#view`'s `data-renderer` for the active city path.
+
+On a local server, open `/golf/dev-world.html?at=-500,400,-1.52,1.9,0&q=high&hud=0` to check the Fairchild ranch. Drag to look around, use WASD to move and Q/E for height. Another view at `at=-501,379,-1.81,1.7,0.08` faces the split-level garage. Check the same locations with `&renderer=webgl`. Desktop reference images are review inputs and are not shipped.
+
+The lazy renderer shares the vendored Three r187 core. To reproduce `vendor/three.webgpu.js`, run this in a temporary directory and copy only the generated file to `public/golf/vendor`, retaining the bundled license.
+
+```sh
+npm install --ignore-scripts --no-save three@0.187.0 esbuild@0.28.2
+echo "export { WebGPURenderer } from './node_modules/three/build/three.webgpu.js';" > gpu-entry.js
+node_modules/.bin/esbuild gpu-entry.js --bundle --format=esm --minify --external:./three.core.js --outfile=three.webgpu.js
+```

@@ -19,6 +19,8 @@ import { stairLanding } from './dale-interior.js';
 import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import * as cmb from './roam-combat.js';
+import { savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
+import { editAppearance } from './appearance-view.js';
 import { People } from './people.js';
 import { GroundContacts } from './ground-contacts.js';
 import { TireTrails } from './tire-trails.js';
@@ -48,8 +50,7 @@ import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.
 import { roundLength } from './rules.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
-const PLAYER_LOOK = [2, 5, 1, 3];
-const FIRST_TEE_OUTFIT = [2, 8, 0, 3];
+
 const CORA_LOOK = [1, 6, 3, 4];
 const CART_COLOUR = 0xf1f0ea;
 // Camera per view: default distance, zoom range, default pitch.
@@ -263,6 +264,7 @@ export class Roam {
       return !!b && b.kind !== 'carport' && y < g + (b.ridge ?? b.height ?? 6) + 0.3;
     };
 
+    this.customLook = savedLook();
     this.bindUi();
     this.initCombat();
     this.initEconomy();
@@ -344,12 +346,23 @@ export class Roam {
     return out;
   }
 
+  get cityLook() {
+    return this.customLook ?? (this.teeFavor?.unlocked ? VOLUNTEER_LOOK : DEFAULT_LOOK);
+  }
+
   bindUi() {
     const hud = this.hud;
     hud.on('pause', () => this.setPaused(true));
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
+    hud.on('appearance', () => editAppearance(hud, this.cityLook, this.teeFavor?.unlocked));
+    hud.on('save-look', look => {
+      if (!validLook(look)) return;
+      this.customLook = look.slice();
+      if (!saveLook(look)) hud.toast('Look changed for this visit. Storage is unavailable.');
+      this.setPaused(false);
+    });
     hud.on('hit-effects', (value) => this.hitEffects.setLevel(value));
     hud.on('equipment', () => this.openEquipment());
     hud.on('equip', (id) => {
@@ -1683,7 +1696,7 @@ export class Roam {
       if (v.id?.startsWith('garage:') && !v.id.startsWith('garage:' + (this.net?.me ?? 'p1') + ':')) continue;
       if (v.driver || v.wrecked || !near(v.x, v.z, 12)) continue;
       const s = VEHICLES[v.kind];
-      out.push({ kind: 'vehicle', id: v.id, x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, vehicleKind: v.kind });
+      out.push({ kind: 'vehicle', id: v.id, x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, vehicleKind: v.kind, trimId: v.trimId });
     }
     for (const c of this.systems.traffic.cars) {
       if (!near(c.x, c.z, 10)) continue;
@@ -2371,7 +2384,7 @@ export class Roam {
     const job = help && (!mainJob || help.active || help.result) ? help : mainJob ?? this.firstTeeObjective();
     this.updateHud(dt, job);
     const a = this.avatar;
-    const look = this.teeFavor?.unlocked ? FIRST_TEE_OUTFIT : PLAYER_LOOK;
+    const look = this.cityLook;
     const live = !this.paused && !this.hud.overlayOpen && !this.homeAccountOpen && !document.hidden;
     this.updateCityAudio(v, live);
     if (inside) {
@@ -2383,6 +2396,7 @@ export class Roam {
       const contact = this.town?.tapeView.contact(inside);
       if (contact) ip.add(contact);
       ip.end();
+      this.lighting?.hide();
       this.renderer.render(this.interiorScene, this.camera);
       return;
     }
@@ -2452,7 +2466,7 @@ export class Roam {
         vv.add({ kind: u.kind, x: u.x, y: u.y, z: u.z, heading: u.heading,
           driveLoad: u === v ? this.driveLoad : undefined,
           pitch: u.pitch + (lean ? this.driveLean.pitch : 0), roll: u.roll + (lean ? this.driveLean.roll : 0), steer: u.steer, speed: u.speed,
-          colour: u.colour, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, rotor: u.rotor,
+          colour: u.colour, trimId: u.trimId, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, rotor: u.rotor,
           braking: u === v ? this.driveBraking : undefined, cockpit: u === v && this.cam.cockpitActive,
           lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === v && this.highBeams)), id: u.id });
       }
@@ -2477,12 +2491,16 @@ export class Roam {
       const sound = this.game.sound;
       const reverse = v.speed < -0.30 || (Math.abs(v.speed) < 0.20 && this.driveLoad < -0.12);
       const gear = reverse ? 'R' : sound?.enabled && sound.roadSound?.vehicle === v ? sound.roadSound.gear + 1 : null;
+      this.lighting?.hide();
       this.cockpit.render(r, this.scene, this.camera, {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
         night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams,
       });
+    } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
+      this.lighting.render(this.scene, this.camera, this.visibleWeather);
     } else {
+      this.lighting?.hide();
       r.render(this.scene, this.camera);
     }
   }
@@ -2517,7 +2535,7 @@ export class Roam {
       this.mapClock = 0.1;
       const heading = v ? v.heading : p.heading;
       const radius = v ? Math.min(420, 170 + Math.abs(v.speed) * 6 + (v.kind === 'heli' ? 120 : 0)) : 150;
-      hud.drawMap(p.x, p.z, heading, this.cam.yaw, radius, job, this.net?.mapPeers());
+      hud.drawMap(p.x, p.z, heading, this.cam.yaw, radius, job, this.net?.mapPeers(), p.mode !== 'interior' && v?.kind !== 'heli');
     }
   }
 

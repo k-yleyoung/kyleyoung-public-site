@@ -1,3 +1,4 @@
+import { validLook } from './appearance.js';
 // The shared world: glue between free roam (roam.js) and a room session (net.js). Sends the local
 // player and their vehicle, draws and collides with everyone else, runs or follows the host's
 // traffic and pedestrians, keeps one driver per vehicle, and carries golf invitations. No DOM and no
@@ -386,6 +387,7 @@ export class RoamNet {
   }
 
   syncSnapshot() {
+    this.sentLook = null;
     const session = this.session;
     this.syncPlayers();
     const snap = session.snapshot ?? {};
@@ -478,6 +480,7 @@ export class RoamNet {
       }
       r.name = cleanName(p.name);
       r.color = typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#cccccc';
+      if (!r.connected && p.connected !== false) this.sentLook = null;
       r.connected = p.connected !== false;
       if (!r.connected && r.state) {
         this.release(r);
@@ -644,7 +647,9 @@ export class RoamNet {
     }
     const r = this.remote.get(msg.from);
     if (!r?.connected) return;
-    if (msg.k === 'golf-pose') {
+    if (msg.k === 'appearance') {
+      if (validLook(msg.look)) r.look = msg.look.slice();
+    } else if (msg.k === 'golf-pose') {
       if (r.golfStage !== msg.stage || (r.golfStage !== GOLF_STAGE.address && r.golfStage !== GOLF_STAGE.flight)) return;
       const pose = cleanGolfPose(msg.club, msg.swing);
       if (!pose) return;
@@ -916,6 +921,11 @@ export class RoamNet {
           suspects.push({ id: r.id, ...r.drawn, level: r.heat, inVehicle: !!v, indoors, grounded, speed: v?.speed ?? 0 });
         }
       }
+    }
+    // Send the four palette indices separately so old clients still understand positions.
+    if (others && roam.cityLook && roam.cityLook !== this.sentLook && now >= (this.nextLookAt ?? 0)) {
+      this.nextLookAt = now + 500;
+      if (this.sendLiveEv({ k: 'appearance', look: roam.cityLook })) this.sentLook = roam.cityLook;
     }
     roam.setRemoteTargets?.(targets);
     if (host) roam.setRemoteSuspects?.(suspects);

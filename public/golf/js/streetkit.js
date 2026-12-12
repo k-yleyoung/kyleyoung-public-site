@@ -3,6 +3,7 @@
 // Everything goes into GeoBuffers drawn by the building material (one draw call per tile).
 import { drawnRoads, pavementSections } from './roads.js';
 import { MAT } from './houses.js';
+import { clearVerge, planStreetNames } from './street-names.js';
 import { SURFACE } from './config.js';
 import * as THREE from 'three';
 import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from './driveways.js';
@@ -37,7 +38,7 @@ const _c = new THREE.Color();
 const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 const C = {
   mulch: lin('#66513f'), gardenStone: lin('#a99b83'),
-  kerb: lin('#c9c5bb'), walk: lin('#b9b5ad'), post: lin('#6b6b6b'), mailbox: lin('#2a2c2e'), wood: lin('#6b5440'), wire: lin('#1e1e1e'),
+  kerb: lin('#c9c5bb'), walk: lin('#b9b5ad'), post: lin('#6b6b6b'), wood: lin('#6b5440'), wire: lin('#1e1e1e'),
   driveway: lin('#b4afa3'), apron: lin('#c4bfb3'), sidewalk: lin('#c0bcb2'),
   parkingPaint: lin('#dfdacd'),
   tactilePaving: lin('#a76148'), tactileStud: lin('#bd7759'),
@@ -66,7 +67,7 @@ function resample(pts, step) {
 }
 
 /** Segment index for "nearest road to a point" questions. */
-function roadIndex(roads, cell = 40) {
+export function roadIndex(roads, cell = 40) {
   const map = new Map();
   roads.forEach((r, ri) => {
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -518,7 +519,7 @@ export function planStreets(world, keyOf) {
     const off = hit.road.width / 2 + 0.7;
     const x = hit.p[0] + nx * off * side + hit.dir[0] * 2.5;
     const z = hit.p[1] + nz * off * side + hit.dir[1] * 2.5;
-    if (world.buildingAt(x, z)) continue;
+    if (!clearVerge(world, x, z) || world.treesNear?.(x, z, .55).length) continue;
     add({ type: 'mailbox', x, z, heading: Math.atan2(-nx * side, nz * side) });
   }
 
@@ -566,6 +567,7 @@ export function planStreets(world, keyOf) {
   }
 
   planSurveyedYards(course.buildings, add);
+  planStreetNames(world, byJunction, nearest, items, add);
   return items;
 }
 
@@ -589,19 +591,100 @@ function box(buf, x, y, z, w, h, d, heading, col, mat = MAT.PLAIN, { top = true 
   if (top) buf.face([P(a0, y1, b1), P(a1, y1, b1), P(a1, y1, b0), P(a0, y1, b0)], col, mat);
 }
 
-function disc(buf, x, y, z, r, n, col, heading = 0, facing = 'up', mat = MAT.PLAIN) {
+function disc(buf, x, y, z, r, n, col, mat) {
   const pts = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + Math.PI / n;
-    if (facing === 'up') pts.push([x + Math.cos(a) * r, y, z - Math.sin(a) * r]);
-    else {
-      // Vertical, facing along `heading`.
-      const rx = Math.cos(heading);
-      const rz = Math.sin(heading);
-      pts.push([x + rx * Math.cos(a) * r, y + Math.sin(a) * r, z + rz * Math.cos(a) * r]);
-    }
+    pts.push([x + Math.cos(a) * r, y, z - Math.sin(a) * r]);
   }
   buf.face(pts, col, mat);
+}
+
+const bladeGreen = lin('#236948');
+const zinc = lin('#abb3b5');
+
+// Blades sit above the bracket, with a bevel at each corner and legible
+// text on both faces. The atlas shares one row across all copies in a tile.
+function buildStreetNames(buf, signs, { x, z, blades }, y) {
+  box(buf, x, y - .065, z, .092, .08, .092, 0, zinc, MAT.METAL);
+  box(buf, x, y + .265, z, .07, .045, .07, 0, zinc, MAT.METAL);
+  for (const [index, { text, dir: [dx, dz] }] of blades.entries()) {
+    const w = Math.min(.95, Math.max(.48, .055 * text.length + .09));
+    const h = .13;
+    const center = y + .14 + index * .29;
+    const p = (u, v, d) => [x + dx * u - dz * d, center + v, z + dz * u + dx * d];
+    const edge = [[-w + .03, -h], [w - .03, -h], [w, -h + .03], [w, h - .03],
+      [w - .03, h], [-w + .03, h], [-w, h - .03], [-w, -h + .03]];
+    for (const side of [-1, 1]) {
+      const panel = edge.map(([u, v]) => p(u * side, v, .01 * side));
+      buf.face(panel, bladeGreen, MAT.PLAIN);
+      const face = (u, v) => p(u * side, v, .014 * side);
+      const a = w - .035, b = h - .01;
+      signs.push({ kind: 'street-name', text, painted: true, ink: '#f6faf5',
+        corners: [face(-a, -b), face(a, -b), face(a, b), face(-a, b)] });
+    }
+    for (let j = 0; j < edge.length; j++) {
+      const [u, v] = edge[j], [s, t] = edge[(j + 1) % edge.length];
+      buf.face([p(u, v, -.01), p(s, t, -.01), p(s, t, .01), p(u, v, .01)], zinc, MAT.METAL);
+    }
+  }
+}
+
+function buildStop(buf, signs, item, y) {
+  const { x, z, heading } = item;
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
+  const point = (u, v, d) => [x + fz * u + fx * d, y + 2.25 + v, z - fx * u + fz * d];
+  box(buf, x, y - .2, z, .063, item.blades ? 2.9 : 2.65, .06, heading, C.post, MAT.METAL);
+  // Face the approach, perpendicular to the travel direction.
+  const plate = (radius, depth, tint, mat) => {
+    const outline = Array.from({ length: 8 }, (_, i) => {
+      const a = (i + .5) * Math.PI / 4;
+      return point(radius * Math.cos(a), radius * Math.sin(a), depth);
+    });
+    buf.face(outline, tint, mat);
+  };
+  plate(.414, .032, zinc, MAT.METAL);
+  plate(.41, .038, C.white, MAT.PLAIN);
+  plate(.387, .043, C.red, MAT.PLAIN);
+  signs.push({ kind: 'stop', text: 'STOP', ink: '#fffcf4', painted: true,
+    corners: [point(-.33, -.137, .049), point(.33, -.137, .049), point(.33, .137, .049), point(-.33, .137, .049)] });
+  for (const h of [-.29, .29]) {
+    buf.face([point(-.012, h, .046), point(0, h - .012, .046), point(.012, h, .046), point(0, h + .012, .046)], zinc, MAT.METAL);
+  }
+  if (item.blades) buildStreetNames(buf, signs, item, y + 2.68);
+}
+
+const mailboxPaint = ['#333737', '#424846', '#253231', '#d8d6cd', '#445867', '#4f5b47'].map(lin);
+function buildMailbox(buf, { x, z, heading }, y) {
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
+  const p = (u, h, d) => [x + fz * u + fx * d, y + h, z - fx * u + fz * d];
+  // A stable finish and mounting style per verge, including after a tile reload.
+  const seed = Math.abs(Math.round(x * 73 + z * 131));
+  const paint = mailboxPaint[seed % mailboxPaint.length];
+  const timber = seed % 5 !== 0;
+  const r = .11 + (seed % 3) * .009;
+  const base = 1.01 + (seed % 4) * .023;
+  const top = base + .155;
+  box(buf, x - fx * .12, y - .12, z - fz * .12, .096, base + .12, .096, heading,
+    timber ? C.wood : zinc, timber ? MAT.WOOD : MAT.METAL, { top: false });
+  box(buf, x, y + base - .055, z, 2 * r - .04, .055, .47, heading, timber ? C.wood : C.black, timber ? MAT.WOOD : MAT.METAL);
+  const profile = [[-r, base], [r, base]];
+  for (let j = 0; j <= 6; j++) profile.push([r * Math.cos(j * Math.PI / 6), top + r * Math.sin(j * Math.PI / 6)]);
+  const front = profile.map(([u, h]) => p(u, h, .27));
+  const back = profile.map(([u, h]) => p(u, h, -.27));
+  for (let i = 0; i < front.length; i++) {
+    const n = (i + 1) % front.length;
+    buf.face([back[i], back[n], front[n], front[i]], paint, MAT.METAL);
+  }
+  buf.face(back.reverse(), paint, MAT.METAL);
+  buf.face(front, C.black, MAT.METAL);
+  buf.face(profile.map(([u, h]) => p(u * .92, top + (h - top) * .93, .276)), paint, MAT.METAL);
+  box(buf, x + fx * .28, y + top + r - .053, z + fz * .28, .051, .025, .034, heading, zinc, MAT.METAL);
+  // Thin stamped flag, usually stowed.
+  const up = seed % 7 === 0;
+  const flag = (u, v) => p(r + .008, top - .06 + (up ? u : v), .12 + (up ? v : -u));
+  buf.face([flag(0, -.014), flag(.25, -.014), flag(.25, .014), flag(0, .014)], C.red, MAT.PLAIN);
+  buf.face([flag(.17, .014), flag(.25, .014), flag(.25, .07), flag(.17, .07)], C.red, MAT.PLAIN);
 }
 
 function buildUtilityPole(buf, ground, pole) {
@@ -615,7 +698,7 @@ function buildUtilityPole(buf, ground, pole) {
     buf.face([shaft(i + 1, -0.15, 0.145), shaft(i, -0.15, 0.145), shaft(i, 10.3, 0.085),
       shaft(i + 1, 10.3, 0.085)], C.wood, MAT.WOOD, [[0, 0], [0.13, 0], [0.13, 10.45], [0, 10.45]]);
   }
-  disc(buf, x, y + 10.3, z, 0.085, 8, C.wood, 0, 'up', MAT.WOOD);
+  disc(buf, x, y + 10.3, z, 0.085, 8, C.wood, MAT.WOOD);
   box(buf, x, y + 9.15, z, 2.2, 0.14, 0.15, heading, C.wood, MAT.WOOD);
 
   const attachments = [[-0.94, 9.41], [0.94, 9.41], [0, 7.25]];
@@ -624,7 +707,12 @@ function buildUtilityPole(buf, ground, pole) {
   ];
   for (const [across, above] of attachments.slice(0, 2)) {
     const [ax, ay, az] = attachment(pole, [across, above]);
-    box(buf, ax, ay - 0.12, az, 0.1, 0.14, 0.1, heading, C.metal, MAT.METAL);
+    box(buf, ax, ay - .12, az, .068, .14, .068, heading, C.black, MAT.METAL);
+    box(buf, ax, ay - .07, az, .13, .036, .13, heading, zinc, MAT.METAL);
+    // Paired crossarm braces visible against the sky on Woodrow.
+    const brace = (offset, height) => [x + Math.cos(heading) * offset + Math.sin(heading) * .082,
+      y + height, z + Math.sin(heading) * offset - Math.cos(heading) * .082];
+    buf.face([brace(0, 8.54), brace(across * .75, 9.15), brace(across * .75, 9.22), brace(0, 8.61)], C.metal, MAT.METAL);
   }
   if (pole.detail === 'service loops') {
     const point = (center, radius, i) => {
@@ -675,7 +763,7 @@ function buildFireHydrant(buf, ground, { x, z, heading }) {
         ring(profile[row], i), ring(profile[row], i + 1)], red, MAT.METAL);
     }
   }
-  disc(buf, x, y + 0.66, z, 0.045, 10, red, 0, 'up', MAT.METAL);
+  disc(buf, x, y + 0.66, z, 0.045, 10, red, MAT.METAL);
   for (const side of [-1, 1]) {
     const cx = x + side * 0.13 * Math.cos(heading);
     const cz = z + side * 0.13 * Math.sin(heading);
@@ -723,7 +811,7 @@ function buildStormInlet(buf, heightAt, { x, z, width, depth }) {
   }
   box(buf, x - .085, pavement, z, width - .62, .075, .045, heading, C.black, MAT.PLAIN);
   const lid = x - depth * .57;
-  disc(buf, lid, pavement + .163, z, .32, 18, C.post, 0, 'up', MAT.METAL);
+  disc(buf, lid, pavement + .163, z, .32, 18, C.post, MAT.METAL);
   for (const offset of [-.16, -.08, 0, .08, .16]) {
     const length = 2 * Math.sqrt(.25 ** 2 - offset ** 2);
     box(buf, lid + offset, pavement + .165, z, .011, .003, length, 0, C.black, MAT.PLAIN);
@@ -988,9 +1076,7 @@ export function buildStreetItems(buf, world, items) {
     } else if (it.type === 'surveyed-yard') {
       buildSurveyedYardItem(buf, it.feature, h, MAT, lin, box);
     } else if (it.type === 'mailbox') {
-      const y = h(it.x, it.z);
-      box(buf, it.x, y - 0.1, it.z, 0.09, 1.12, 0.09, it.heading, C.wood, MAT.WOOD, { top: false });
-      box(buf, it.x, y + 1.02, it.z, 0.24, 0.24, 0.52, it.heading, C.mailbox, MAT.METAL);
+      buildMailbox(buf, it, h(it.x, it.z));
     } else if (it.type === 'pole') {
       buildUtilityPole(buf, h, it);
     } else if (it.type === 'light' && it.form === 'lot') {
@@ -1017,16 +1103,12 @@ export function buildStreetItems(buf, world, items) {
       buildFireHydrant(buf, h, it);
     } else if (it.type === 'school-crossing-sign') {
       buildSchoolCrossingSign(buf, h, it);
-    } else if (it.type === 'stop') {
+    } else if (it.type === 'street-name') {
       const y = h(it.x, it.z);
-      box(buf, it.x, y - 0.2, it.z, 0.06, 2.45, 0.06, it.heading, C.post, MAT.METAL, { top: false });
-      // Face toward arriving traffic (the sign faces -heading's normal... it looks back along the road).
-      const fx = Math.sin(it.heading);
-      const fz = -Math.cos(it.heading);
-      const across = it.heading + Math.PI / 2;
-      disc(buf, it.x + fx * 0.04, y + 2.25, it.z + fz * 0.04, 0.4, 8, C.white, across, 'side');
-      disc(buf, it.x + fx * 0.06, y + 2.25, it.z + fz * 0.06, 0.36, 8, C.red, across, 'side');
-      disc(buf, it.x + fx * 0.02, y + 2.25, it.z + fz * 0.02, 0.4, 8, C.metal, across, 'side');
+      box(buf, it.x, y - .16, it.z, .064, 2.6, .064, 0, zinc, MAT.METAL);
+      buildStreetNames(buf, signs, it, y + 2.43);
+    } else if (it.type === 'stop') {
+      buildStop(buf, signs, it, h(it.x, it.z));
     } else if (it.type === 'signal') {
       const heads = signalHeads(it, h);
       const { base: y, rx: ax, rz: az } = heads[0];
@@ -1057,7 +1139,7 @@ export function buildStreetItems(buf, world, items) {
       }
     } else if (it.type === 'helipad') {
       const y = h(it.x, it.z) + 0.09;
-      disc(buf, it.x, y, it.z, 9, 24, C.pad, 0, 'up', MAT.CONCRETE);
+      disc(buf, it.x, y, it.z, 9, 24, C.pad, MAT.CONCRETE);
       const rx = Math.cos(it.heading);
       const rz = Math.sin(it.heading);
       const fx = Math.sin(it.heading);

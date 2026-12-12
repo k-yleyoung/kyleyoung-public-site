@@ -11,7 +11,7 @@ reset.onclick = () => { status.textContent = ''; confirmReset(true); };
 cancel.onclick = () => confirmReset(false);
 document.getElementById('erase').onclick = () => {
   try {
-    for (const key of ['cta.wallet.v1', 'cta.first-tee-favor.v1', 'golf.hitEffects', 'golf.sound', 'golf.skipDrive', 'golf.name', 'golf.key', 'golf.quality']) localStorage.removeItem(key);
+    for (const key of ['cta.appearance.v1', 'cta.wallet.v1', 'cta.first-tee-favor.v1', 'golf.hitEffects', 'golf.sound', 'golf.skipDrive', 'golf.name', 'golf.key', 'golf.quality']) localStorage.removeItem(key);
     for (const id of ['park-lane-circuit', 'polk-street-loop']) {
       const key = `cta.${id}.v1`;
       localStorage.removeItem(key);

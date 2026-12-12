@@ -13,6 +13,17 @@ uniform vec4 uCanopyBounds;
 uniform vec3 uCanopyHeights;
 uniform vec2 uLightSlope;
 
+// Interpolate the gaps between leaves in light space. Integer cell colours
+// alone would stamp the same square grid across the lawn, walls and roof.
+float canopyGaps(vec2 p) {
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 delta = vec2(0.06711056, 0.00583715);
+  vec4 offsets = vec4(0.0, delta.x, delta.y, delta.x + delta.y);
+  vec4 h = fract(52.9829189 * fract(dot(floor(p), delta) + offsets));
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
 float canopyLight(vec3 point) {
   vec2 projected = point.xz - uLightSlope * (point.y - uCanopyHeights.x);
   vec2 uv = (projected - uCanopyBounds.xy) / uCanopyBounds.zw;
@@ -24,9 +35,12 @@ float canopyLight(vec3 point) {
   float structureShade = shadow.a * smoothstep(0.48, 1.25, solid - point.y);
   // Resolve small openings in the crown close up and average them in the distance.
   float close = 1.0 - smoothstep(0.115, 0.45, length(fwidth(projected)));
-  vec2 lightCells = floor(projected * 3.85);
-  float flecks = fract(52.9829189 * fract(dot(lightCells, vec2(0.06711056, 0.00583715))));
-  leafShade = min(pow(leafShade, 0.88) * mix(1.0, mix(1.12, 0.64, smoothstep(0.60, 0.96, flecks)), close), 1.0);
+  if (leafShade > 0.0 && close > 0.0) {
+    vec2 axis = mat2(0.8, -0.6, 0.6, 0.8) * projected;
+    float flecks = mix(canopyGaps(axis * 4.1), canopyGaps(projected * 10.3), 0.36);
+    leafShade *= mix(1.0, mix(1.13, 0.53, smoothstep(0.48, 0.81, flecks)), close);
+  }
+  leafShade = min(pow(leafShade, 0.88), 1.0);
   return 1.0 - max(leafShade, structureShade) * mix(1.0, 0.18, diffuseWeather());
 }
 #else

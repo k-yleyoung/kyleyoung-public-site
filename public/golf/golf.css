@@ -776,3 +776,24 @@ body:has(.rh-overlay:not([hidden]), #hud > .overlay:not([hidden])) .nh { display
 @media (max-width: 480px) {
   .street-job-offer-action { justify-items: start; text-align: left; }
 }
+
+.rh-street-name { background: var(--panel); color: var(--cream); font: 650 12px/1.3 var(--sans); text-align: center; text-wrap: balance; padding: 4px 6px; border-radius: 5px; }
+body.touch .rh-street-name { font-size: 10px; padding: 3px; }
+.look-grid { display: grid; grid-template-columns: 40% 1fr; gap: 24px; margin: 16px 0; }
+.look-preview { display: grid; align-content: center; justify-items: center; background: #263c35; border-radius: 8px; padding-bottom: 10px; overflow: hidden; }
+.look-preview canvas { width: 100%; max-width: 220px; }
+.look-options { display: grid; align-content: center; gap: 12px; font-size: 13px; }
+.look-options span { float: right; color: var(--muted); }
+.look-colours { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 3px; }
+.look-colours button { background: var(--chip); width: 40px; height: 40px; border-radius: 50%; background-clip: content-box; padding: 3px; border: 2px solid transparent; cursor: pointer; }
+.look-colours button[aria-pressed=true] { border-color: var(--action); }
+.look-colours button:hover { border-color: var(--cream); }
+.look-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.look-actions > :first-child { margin-right: auto; }
+@media (max-width: 580px) {
+  .look-grid { gap: 12px; grid-template-columns: 35% 1fr; }
+  .look-preview { position: sticky; top: 0; align-self: start; }
+  .look-options { gap: 7px; font-size: 12px; }
+  .look-colours button { width: 34px; height: 34px; padding: 2px; }
+  .look-actions .btn, .look-preview .btn { font-size: 12px; padding: 6px; }
+}

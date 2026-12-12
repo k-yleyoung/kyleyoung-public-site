@@ -11,7 +11,7 @@ import { collisionBuildings } from './simpson-pavilions.js';
 import { pointInPolygon } from './world.js';
 
 /** Body size (metres) and speeds (m/s; jump is the take-off speed). */
-export const AVATAR = Object.freeze({ radius: 0.35, height: 1.8, walk: 1.9, run: 5.6, swim: 1.6, jump: 4.6, step: 0.45 });
+export const AVATAR = Object.freeze({ radius: 0.35, height: 1.8, walk: 2.45, run: 5.6, swim: 1.6, jump: 4.6, step: 0.45 });
 
 const G = 9.81;
 const TERMINAL = 50; // m/s, fastest fall

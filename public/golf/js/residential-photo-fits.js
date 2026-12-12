@@ -2,6 +2,7 @@ import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { DOWNTOWN_PHOTO_FITS } from './downtown-photo-fits.js';
 import { OUTER_WEST_PHOTO_FITS } from './outer-west-photo-fits.js';
 import { FOREST_DRIVE_PHOTO_FITS } from './forest-drive-photo-fits.js';
+import { fairchildPhotoFit } from './fairchild-photo-fits.js';
 
 // Match the street views to existing footprints using the camera position and facing.
 // These façade fits leave the surveyed roof parts, wall heights, and footprint intact.
@@ -183,8 +184,15 @@ export function withResidentialPhotoFits(course) {
   if (!hasChillicotheCivicMap(course) || !course.buildings) return course;
 
   let changed = false;
+  let clearFairchild = false;
   const buildings = course.buildings.map(building => {
     if (building.kind !== 'house') return building;
+    const fairchild = fairchildPhotoFit(building);
+    if (fairchild !== building) {
+      changed = true;
+      if (building.id === 478) clearFairchild = true;
+      return fairchild;
+    }
     const hasSurvey = building.fit || building.survey || building.style?.source === 'seen';
     const survey = DOWNTOWN_PHOTO_FITS.get(building.id) ?? OUTER_WEST_PHOTO_FITS.get(building.id)
       ?? FOREST_DRIVE_PHOTO_FITS.get(building.id);
@@ -202,5 +210,13 @@ export function withResidentialPhotoFits(course) {
       ...(fit ? { fit } : {}),
     };
   });
-  return changed ? { ...course, buildings } : course;
+  if (!changed) return course;
+  if (!clearFairchild) return { ...course, buildings };
+  // Both June views show open turf here, including the approach to the deck.
+  return {
+    ...course, buildings,
+    mownLawns: [...(course.mownLawns ?? []), { bounds: [-514, 369, -500.7, 407], spacing: 1.47 }],
+    photoTreeExclusions: [...(course.photoTreeExclusions ?? []),
+      [-507.5, 376.5, 14.32, 3], [-507.5, 372.5, 12.73, 4.5], [-502.5, 371.5, 12.93, 3]],
+  };
 }

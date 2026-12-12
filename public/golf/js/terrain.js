@@ -25,7 +25,9 @@ export const SKY = {
 };
 
 export const NOISE_GLSL = /* glsl */ `
-float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Reduce each lattice point before multiplying. At the edges of town adjacent
+// centimetre samples can otherwise round to the same floating-point value.
+float hash21(vec2 p) { p = fract(mod(p, 251.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -277,6 +279,17 @@ void main() {
   vec3 localTurf = tintTurf(mix(dry, greenGround, lush), turfCondition, 0.75)
     * mix(1.0, lawn.x, 0.53 + 0.45 * lush);
   localTurf *= 0.86 + 0.24 * nMed + 0.10 * clamp(exposure - 0.9, -0.20, 0.25);
+  // Broken tufts and straw at an intermediate scale keep the lawn from looking
+  // like a series of identical texture tiles between the camera and the porch.
+  if (dist < 45.0 && lush > 0.0 && hard < 1.0) {
+    float grassPatch = vnoise(bladeGrid * vec2(4.6, 6.8) + nMed);
+    float tuft = vnoise(bladeGrid * vec2(22.0, 31.0) + grassPatch * 2.5);
+    float closeLawn = lush * (1.0 - smoothstep(15.0,45.0,dist));
+    float clumps = (grassPatch - .5) * (1. - smoothstep(.12,.55,footprint));
+    float tips = (tuft - .5) * (1. - smoothstep(.027,.14,footprint));
+    localTurf *= 1. + closeLawn * (.38 * clumps + .53 * tips + .25 * blades);
+    localTurf *= mix(vec3(1.), vec3(1.15,1.01,.81), closeLawn * smoothstep(.06,.39,clumps));
+  }
   vec3 leafBed = mix(cWoodland, cLitter, 0.23 + 0.55 * nMed) * (1.0 + 0.44 * grit.b);
   localTurf = mix(localTurf, leafBed, smoothstep(0.40, 1.0, cover.g) * 0.81);
   #ifdef GROUND_COVER

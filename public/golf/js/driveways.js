@@ -4,6 +4,7 @@ import { SURFACE } from './config.js';
 import { buildingPavements, pavementStations } from './pavement.js';
 export { pavementStations } from './pavement.js';
 import { MAT } from './houses.js';
+import { clearVerge } from './street-names.js';
 
 const COLORS = Object.fromEntries(Object.entries({
   concrete: 0xbdb7aa, asphalt: 0x6d6c65, gravel: 0xa49a84, paved: 0xa9a498,
@@ -78,7 +79,7 @@ function mailboxBesideApron(item, entrances, world) {
     for (const side of [-1, 1]) {
       const x = item.x + dx * distance * side;
       const z = item.z + dz * distance * side;
-      if (!onApron(x, z) && !world.buildingAt(x, z) && world.surfaceAt(x, z) !== SURFACE.WATER) {
+      if (!onApron(x, z) && clearVerge(world, x, z) && !world.treesNear?.(x, z, .55).length) {
         return { ...item, x, z };
       }
     }

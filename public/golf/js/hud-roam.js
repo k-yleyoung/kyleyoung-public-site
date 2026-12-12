@@ -1,3 +1,4 @@
+import { streetReadout } from './street-readout.js';
 // Free-roam heads-up display: round minimap, interaction prompt, health, speed, place notices,
 // weapon and ammo, crosshair and hit marker, heat pips, the pause menu and the golf panel.
 // Plain DOM and 2D canvas; no game logic lives here.
@@ -85,8 +86,10 @@ export class RoamHud {
     this.beams = h('div', { class: 'rh-beams', text: 'High beams', hidden: true });
     this.radioBtn = h('button', {type: 'button', class: 'rh-radio btn small', hidden: true,
       'aria-label': 'Car radio', title: 'Car radio (T)', text: 'Radio', onclick: () => this.emit('car-radio')});
+    this.street = streetReadout(course.roads ?? []);
+    this.streetName = h('div', { class: 'rh-street-name', hidden: true });
     this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
-    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.speed, this.beams, this.radioBtn);
+    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.streetName, this.speed, this.beams, this.radioBtn);
     this.prompt = h('div', { class: 'rh-prompt', hidden: true });
     this.notice = h('div', { class: 'rh-notice', hidden: true, 'aria-live': 'polite' });
     this.jobTitle = h('strong', { class: 'rh-job-title', text: 'First Tee Favor' });
@@ -325,7 +328,12 @@ export class RoamHud {
    * @param {number} x @param {number} z player position @param {number} heading player or vehicle heading
    * @param {number} camYaw camera heading @param {number} radius metres from the centre to the rim
    */
-  drawMap(x, z, heading, camYaw, radius = 160, job = null, peers = []) {
+  drawMap(x, z, heading, camYaw, radius = 160, job = null, peers = [], showStreet = true) {
+    const street = showStreet ? this.street(x, z, camYaw) : '';
+    if (this.streetName.textContent !== street) {
+      this.streetName.textContent = street;
+      this.streetName.hidden = !street;
+    }
     const marks = [...this.marks];
     if (job?.pos) marks.push({ kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 2 });
     for (const p of peers) {
@@ -342,11 +350,15 @@ export class RoamHud {
   get equipmentOpen() { return this.overlayOpen && !!this.overlay.querySelector('[data-equipment]'); }
 
   open(...content) {
+    this.closePreview?.();
+    this.closePreview = null;
     this.mapResize?.disconnect();
     presentSheet(this.overlay, h('div', { class: 'sheet rh-sheet' }, ...content));
   }
 
   close() {
+    this.closePreview?.();
+    this.closePreview = null;
     this.mapResize?.disconnect();
     this.mapResize = null;
     dismissSheet(this.overlay);
@@ -433,6 +445,7 @@ export class RoamHud {
       h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
+        h('button', { class: 'btn', type: 'button', text: 'Your avatar', onclick: () => this.emit('appearance') }),
         streetJobs ? h('button', { class: 'btn', type: 'button', text: 'Street jobs', onclick: () => this.emit('street-jobs') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
         circuit?.phase === 'running' ? h('button', { class: 'btn', type: 'button', text: 'Restart time trial',

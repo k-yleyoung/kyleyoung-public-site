@@ -1,3 +1,4 @@
+import { cityLighting } from './city-lighting.js';
 import * as THREE from 'three';
 import { QUALITY, graphicsQuality } from './config.js';
 import { DisplayQuality } from './display-quality.js';
@@ -96,6 +97,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
+    cityLighting(renderer, tier).then(lighting => { roam.lighting = lighting; });
     addEventListener('resize', resize);
     resize();
 
