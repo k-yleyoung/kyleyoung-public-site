@@ -1,3 +1,5 @@
+import { printPortrait } from './square-activities.js';
+import { RinkSession } from './rink-session.js';
 import { Collection, edition } from './pawn-collection.js';
 import { supercenterLift } from './retail-frontage.js';
 import { cityLine } from './city-line.js';
@@ -645,7 +647,10 @@ export class Roam {
       if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
-    avatarStep(a, { move, run: i.run, jump: i.jump }, env, dt);
+    const input = { move, run: i.run, jump: i.jump };
+    const glide = this.inside?.rink?.step(a, input, dt);
+    if (!glide) avatarStep(a, input, env, dt);
+    else if (typeof glide === 'string') this.hud.showNotice(glide, 2);
     if (this.inside?.layout.stair) {
       const floor = stairLanding(this.inside.layout, wasZ, a.x, a.z);
       if (floor !== this.inside.layout.floor) this.changeInteriorFloor(floor);
@@ -2016,8 +2021,10 @@ export class Roam {
       const prop = layout.props.find((q) => q.kind === 'counter' && inRoom(q)) ?? layout.props.find((q) => q.kind === 'counter');
       counter = prop ? [prop.x, prop.z] : room ? [room.x, room.z] : null;
     }
-    const eyeLevel = b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
-    this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.venue==='supercenter' ? -.02 : .08 };
+    const eyeLevel = !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
+    this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
+    if (layout.rink) this.inside.rink = new RinkSession(this.inside);
+    this.inside.ceiling = group.getObjectByName('Cutaway ceiling');
     this.interiorScene.add(group);
     const [ex, ez, eh] = layout.entry;
     this.avatar = newAvatar([ex, ez], eh, env);
@@ -2609,9 +2616,13 @@ export class Roam {
     if (inside) {
       const ip = this.interiorPeople;
       ip.begin(this.time, this.camera.position, { tier: this.tier, reducedMotion: this.reducedMotion?.matches });
+      const portrait = inside.portrait && inside.layout.seasons;
       const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
-        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt });
-      this.playFootfall(stride, live, true);
+        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(),
+        ...(portrait ? { x:portrait.nook[0]-1.38, z:portrait.nook[1], y:0, anim:'idle', heading:-Math.PI/2, hidden:false } : {}) });
+      if (!inside.rink?.skating) this.playFootfall(stride, live, true);
+      inside.rink?.draw(ip, this.cam.hideAvatar ? null : a, live ? dt : 0, this.reducedMotion?.matches);
+      if (inside.ceiling) inside.ceiling.visible = this.camera.position.y < inside.layout.height - .35;
       const contact = this.town?.tapeView.contact(inside);
       if (contact) ip.add(contact);
       if (inside.visitorLayout !== inside.layout) {
@@ -2621,6 +2632,7 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       ip.end();
       this.lighting?.hide();
+      if (portrait) printPortrait(this, this.camera);
       this.renderer.render(this.interiorScene, this.camera);
       return;
     }

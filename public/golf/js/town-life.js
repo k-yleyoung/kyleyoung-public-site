@@ -1,3 +1,4 @@
+import { squareActivity } from './square-activities.js';
 import { openSparring } from './sparring-view.js';
 import { MoonlightRun } from './moonlight-run.js';
 import { jetpack } from './skyline-view.js';
@@ -206,6 +207,7 @@ export class TownLife {
     inside.stations.forEach((p, i) =>
       rings.setMatrixAt(i, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(p.x, 0.035, p.z))
     );
+    inside.markers = rings;
     inside.group.add(rings);
     attachRetailDisplays(inside);
     const tenant = arcadeTenant(b);
@@ -338,6 +340,7 @@ export class TownLife {
   }
   use(target) {
     const key = target.id;
+    if (squareActivity(this, target)) return;
     if (retailCounter(this, key)) return;
     if (key === 'service-counter') {
       openServiceCounter(this, target);

@@ -1,3 +1,5 @@
+import { buildSeasonsFront } from './seasons-front.js';
+import { buildRollerFront } from './roller-front.js';
 // Detailed buildings: houses and other kinds built from a footprint plus a style in the shared
 // vocabulary (docs/superpowers/plans/open-world-style-contract.md). Everything is merged into a few
 // big geometries that one procedural material draws: brick, siding, stone, glass and roofing are
@@ -1398,6 +1400,21 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const cherryChurch = isCherryFirstChristian(b);
   if (b.campusExterior || cherryChurch || ['springhill-laundry', 'barnabas-home'].includes(b.frontage)) style = undefined;
   const S = style && style.treatment ? style : resolveStyle(b, style ?? b.style, { roofColourAt });
+  if (b.photoVenue === 'roller' || b.photoVenue === 'seasons') {
+    const start = buf.pos.length, before = buf.triangles;
+    const floor = ground(b.door[0], b.door[1]) + .025;
+    const result = b.photoVenue === 'roller'
+      ? buildRollerFront(buf, b, { ground, lod, mat: MAT })
+      : buildSeasonsFront(buf, b, { ground: floor, lod, mat: MAT });
+    const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = start; i < buf.pos.length; i++) {
+      const k = i % 3;
+      bounds[k] = Math.min(bounds[k], buf.pos[i]);
+      bounds[k + 3] = Math.max(bounds[k + 3], buf.pos[i]);
+    }
+    return { bounds, triangles: buf.triangles - before, signs: result.signs ?? [], style: S, floor,
+      warnings: [], eave: b.height, ridge: bounds[4] - floor, allowance: 3 };
+  }
   if (isSupercenter(b)) return buildSupercenter(buf, b, { ground, lod, style: S, mat: MAT });
   if (b.frontage === 'locust-victorian') return buildLocustVictorian(buf, b, { ground, lod, style: S, mat: MAT });
   const downtown = b.locustRow ?? b.washingtonSouth ?? b.walnutRow ?? b.civicBlock ?? b.cherryBlock ?? washingtonSite(b);

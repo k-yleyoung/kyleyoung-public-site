@@ -131,8 +131,8 @@ function national(ctx, f, key) {
       box(x, 3.865, 0.055, 0.26, 0.553, 0.585, iron);
       box(x - 0.083, 3.821, 0.222, 0.125, 0.564, 0.241, iron);
     }
-    for (const x of [0.39, 4.22]) box(x, -0.02, 0.131, 0.932, 1.346, 0.153, iron, ctx.mat.PLAIN, true);
-    box(0.195, 0.875, 4.37, 0.098, 1.446, 1.429, tan);
+    // The bar counters and string lights live in kingdom-corner.js (split
+    // around the centred door); no façade-mounted rail across the entry.
   } else {
     shop(f, L, 0.39, iron, tan);
     box(0, -0.05, L, 0.45, 0.34, 0.37, tan);

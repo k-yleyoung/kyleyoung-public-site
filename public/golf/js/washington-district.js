@@ -1,3 +1,4 @@
+import { squareVenue } from './square-venues.js';
 import { locustFit, locustPeaks, locustTrees } from './locust-row.js';
 import { courtRow } from './washington-row.js';
 import { fitCherryBlock, cherryPaving, cherryPeaks } from './cherry-corridor.js';
@@ -54,7 +55,7 @@ for (const [id, x, z, kind, height] of [
 
 export function washingtonSite(b) {
   const s = sites.get(b.id);
-  if (!s || !b.poly?.length || b.venueKey || b.door) return;
+  if (!s || !b.poly?.length || b.venueKey || (b.door && b.photoVenue !== 'boji')) return;
   const i = b.poly.findIndex(([x, z], i) => {
     const [u, v] = b.poly[(i + 1) % b.poly.length];
     return Math.abs((x + u) / 2 - s.x) < 2 && Math.abs((z + v) / 2 - s.z) < 3 && Math.abs(z - v) > 2 && Math.abs(x - u) < 1;
@@ -304,13 +305,18 @@ export function withWashingtonSites(course) {
       ridge: s.kind === 'cherry' ? 7.3 : s.kind === 'block' ? 7.2 : (s.height ?? b.height),
       ...(cover ? { pumpCanopy: true, coverSolids: pumpIslands(b, s.kind === 'bp') } : {}),
     };
-  });
+  }).map(squareVenue);
   // Young sidewalk trees on the courthouse block, between globe lamps and storefronts.
   const trees=buildings.some(b=>washingtonSite(b)?.front==='press')?
     [[136.84,1660.1,5.2,1.37,0],[137.02,1685.5,4.98,1.26,0],[137.08,1704,5.37,1.29,0]]:[];
   const addedLocust = buildings.some((b, i) => b.locustRow && !course.buildings[i].locustRow);
   if (addedLocust) trees.push(...locustTrees);
-  return { ...course, buildings, photoTrees:[...(course.photoTrees??[]),...trees], photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks, ...(addedLocust ? locustPeaks : [])] };
+  // Concrete approach from the double doors to the sidewalk on Webster.
+  const features = buildings.some(b=>b.photoVenue==='roller') && !course.features?.surveyedPavement?.some(p=>p.rinkApron)
+    ? { ...course.features, surveyedPavement:[...(course.features?.surveyedPavement ?? []), {
+      ...paving(76.85,1620.34,92.58,1640.9,'#858481'), lift:.04, rinkApron:true,
+    }] } : course.features;
+  return { ...course, buildings, features, photoTrees:[...(course.photoTrees??[]),...trees], photoTreeExclusions: [...(course.photoTreeExclusions ?? []), ...roofPeaks, ...(addedLocust ? locustPeaks : [])] };
 }
 
 // LiDAR tagged the forecourt roofs as solid buildings. Re-open only building

@@ -13,7 +13,8 @@ const C = {
   leaf: rgb('#4f7a35'), bloom: rgb('#c9567a'), pot: rgb('#6b6560'), lid: rgb('#2b2b2b'),
 };
 
-import { KINGDOM_ANCHOR, KINGDOM_FIXTURES } from './webster-square.js';
+import { KINGDOM_ANCHOR, KINGDOM_FIXTURES, COUNTER_D, patioCounters } from './webster-square.js';
+Object.assign(C, { tin: rgb('#d9dcd8'), rib: rgb('#bfc4c1'), wood: rgb('#8a6446'), bulb: rgb('#fff1b8') });
 export { KINGDOM_ANCHOR, KINGDOM_FIXTURES };
 
 export function fixtureCentre(f) {
@@ -98,23 +99,41 @@ function decal(buf, g, quad, colour, lift = PAINT_LIFT) {
 
 // --- fixtures ----------------------------------------------------------------
 function patio(buf, g, f) {
-  // Low cast-stone enclosure with an open gap toward the corner entrance.
+  // Two light corrugated-metal bar counters flank a clear walk to the centred
+  // door (kc5/kc9); short cast-stone returns close the sides.
   const { x0, x1, z0, z1 } = f, wall = .17, h = .82;
-  box(buf, g, (x0 + x1) / 2, z1, x1 - x0, wall, 0, h, 0, C.concrete, MAT.STONE);
-  box(buf, g, (x0 + x1) / 2, z1, x1 - x0 + .06, wall + .07, h - .02, .06, 0, C.cap, MAT.STONE);
   box(buf, g, x0, (z0 + z1) / 2, wall, z1 - z0, 0, h, 0, C.concrete, MAT.STONE);
   box(buf, g, x1, z0 + .45, wall, .9, 0, h, 0, C.concrete, MAT.STONE);
-  // Counter-height bistro tables with backless stools (bar seating seen behind the wall).
-  for (const tx of [x0 + 1.25, x0 + 2.85]) {
-    const tz = (z0 + z1) / 2 + .1, y = g.h(tx, tz);
-    cylinder(buf, tx, tz, .22, .05, y - .03, y + .05, C.iron, MAT.METAL, 8, false);
-    cylinder(buf, tx, tz, .035, .035, y + .05, y + 1.02, C.iron, MAT.METAL, 6, false);
-    cylinder(buf, tx, tz, .36, .36, y + 1.02, y + 1.06, C.seat, MAT.PLAIN, 10);
-    for (const dx of [-.55, .55]) {
-      const sx = tx + dx, sy = g.h(sx, tz);
-      for (const [ox, oz] of [[-.13, -.13], [.13, -.13], [.13, .13], [-.13, .13]])
-        cylinder(buf, sx + ox, tz + oz, .014, .014, sy - .02, sy + .74, C.iron, MAT.METAL, 4, false);
-      cylinder(buf, sx, tz, .17, .17, sy + .74, sy + .79, C.seat, MAT.PLAIN, 8);
+  const cz = z1 - COUNTER_D / 2, H = 1.02;
+  for (const [a, b] of patioCounters(f)) {
+    const w = b - a, mx = (a + b) / 2;
+    box(buf, g, mx, cz, w, COUNTER_D - .06, 0, H, 0, C.tin, MAT.METAL);
+    // Vertical corrugation ribs on the street face read in low light.
+    for (let x = a + .06; x < b - .04; x += .11)
+      box(buf, g, x, z1 - .025, .035, .03, .06, H - .1, 0, C.rib, MAT.METAL, { top: false });
+    box(buf, g, mx, cz - .03, w + .08, COUNTER_D + .06, H, .05, 0, C.wood, MAT.WOOD);
+    // Backless stools on the patio side of each counter.
+    for (let x = a + .35; x < b - .2; x += .62) {
+      const sz = cz - .55, sy = g.h(x, sz);
+      for (const [ox, oz] of [[-.12, -.12], [.12, -.12], [.12, .12], [-.12, .12]])
+        cylinder(buf, x + ox, sz + oz, .014, .014, sy - .02, sy + .72, C.iron, MAT.METAL, 4, false);
+      cylinder(buf, x, sz, .17, .17, sy + .72, sy + .77, C.seat, MAT.PLAIN, 8);
+    }
+  }
+  // Festoon lights: two posts at the counter ends, a sagging run across the
+  // front and two runs back to the façade, with warm bulbs every ~40 cm.
+  const top = 2.75, posts = [[x0 + .09, z1 - .05], [x1 - .09, z1 - .05]];
+  for (const [px, pz] of posts) box(buf, g, px, pz, .07, .07, 0, top, 0, C.iron, MAT.METAL);
+  const yAt = (x, z) => Math.max(g.h(x0, z1), g.h(x1, z1)) + top;
+  const runs = [posts, [posts[0], [x0 + .3, z0 + .14]], [posts[1], [x1 - .3, z0 + .14]], [[x0 + .3, z0 + .14], [x1 - .3, z0 + .14]]];
+  for (const [[ax, az], [bx, bz]] of runs) {
+    const len = Math.hypot(bx - ax, bz - az), n = Math.max(3, Math.round(len / .4));
+    const pt = t => [ax + (bx - ax) * t, yAt(ax, az) - .05 - Math.sin(Math.PI * t) * .32 * len / 5, az + (bz - az) * t];
+    for (let i = 0; i < n; i++) {
+      const p = pt(i / n), q = pt((i + 1) / n), yaw = Math.atan2(-(q[2] - p[2]), q[0] - p[0]);
+      const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+      box(buf, g, m[0], m[2], Math.hypot(q[0] - p[0], q[2] - p[2]), .012, m[1], .012, yaw, C.iron, MAT.PLAIN, { absolute: true, top: false });
+      if (i) box(buf, g, p[0], p[2], .06, .06, p[1] - .11, .09, 0, C.bulb, MAT.PLAIN, { absolute: true });
     }
   }
 }

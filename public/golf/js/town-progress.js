@@ -1,3 +1,4 @@
+import { SQUARE_VENUES } from './square-venues.js';
 import { propertyAction, readProperty } from './property.js';
 // The four bays, job log and scoreboards share the wallet's transaction and survive a browser restart.
 import { VESPER, PIONEER } from './vehicle.js';
@@ -190,6 +191,8 @@ export const JOBS = {
   },
 };
 export const VENUES = {
+  ...Object.fromEntries(Object.entries(SQUARE_VENUES).map(([id, { name, type, note, address }]) =>
+    [id, { name, type, note: note + ' · ' + address }])),
   ...Object.fromEntries(Object.entries(SERVICE_VENUES).map(([id, {name, type, note, address}]) =>
     [id, {name, type, note: note + ' · ' + address}])),
   buffet: { type: 'buffet restaurant', name: 'Murray’s Buffet & Grill', note: 'Buffet, dessert counter and dining room on South Washington Street' },

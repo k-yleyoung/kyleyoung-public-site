@@ -29,6 +29,16 @@ export function hasCafe(b) {
   return b.id === KINGDOM_ANCHOR.kingdom && b.locustRow?.key === 'coffee';
 }
 
+// Kingdom Coffee's centred door (world [x, z, yaw]) and the two corrugated
+// bar counters that flank a clear walk from the Webster sidewalk to it.
+export const KINGDOM_DOOR = Object.freeze([231.24, 1633.35, 0]);
+export const PATIO_CLEAR = 1.9;      // physical gap between counters (>= 1.7 m)
+export const COUNTER_D = .5;
+export function patioCounters(f) {
+  const half = PATIO_CLEAR / 2, d = KINGDOM_DOOR[0];
+  return [[f.x0 + .09, d - half], [d + half, f.x1]];
+}
+
 // Static outlines are independent of which street tiles are currently drawn.
 // Keep the east end of the enclosure open and the passage under the arch clear.
 const boxes = [];
@@ -38,10 +48,9 @@ function rectangle(x, z, width, depth) {
 }
 for (const f of KINGDOM_FIXTURES) {
   if (f.kind === 'patio') {
-    rectangle((f.x0+f.x1)/2, f.z1, f.x1-f.x0+.06, .2);
+    for (const [a, b] of patioCounters(f)) rectangle((a+b)/2, f.z1-COUNTER_D/2, b-a, COUNTER_D);
     rectangle(f.x0, (f.z0+f.z1)/2, .18, f.z1-f.z0);
     rectangle(f.x1, f.z0+.45, .17, .9);
-    rectangle(f.x0+2.05, (f.z0+f.z1)/2+.1, 3.18, .72);
   } else if (f.kind === 'planter' || f.kind === 'bin') rectangle(f.x, f.z, .57, .57);
   else if (f.kind === 'art-court') {
     for (const dx of [3.6, 6.4]) rectangle(f.x+dx, f.z+2.4, .76, .76);

@@ -12,6 +12,10 @@ const LEGACY_NORTHERN_PLACE_IDS = new Map([
 ]);
 
 const symbol = {
+  kingdom: ['town', 'cafe'],
+  boji: ['town', 'book'],
+  roller: ['play', 'game'],
+  seasons: ['town', 'home'],
   welcomeCenter: ['town', 'home'],
   buffet: ['town', 'cafe'],
   gallery: ['town', 'film'],

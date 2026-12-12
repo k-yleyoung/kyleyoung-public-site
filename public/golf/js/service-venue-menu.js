@@ -1,12 +1,12 @@
 import { MAX_HEALTH } from './combat.js';
 import { h } from './hud-roam.js';
-import { serviceVenue } from './service-venues.js';
+import { counterVenue } from './service-venues.js';
 
 export function openServiceCounter(town, target) {
   const r = town.r;
   const inside = r.inside;
-  const key = inside?.b.serviceVenue;
-  const venue = serviceVenue(key);
+  const key = inside?.b.serviceVenue ?? inside?.b.photoVenue;
+  const venue = counterVenue(key);
   if (!venue || !inside.stations.includes(target)) return;
   const atCounter = () => r.inside === inside && r.player.mode === 'interior'
     && Math.hypot(r.avatar.x - target.x, r.avatar.z - target.z) <= target.reach;

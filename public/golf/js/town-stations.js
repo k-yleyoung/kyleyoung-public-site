@@ -67,6 +67,26 @@ export function townStations(building, layout, env) {
       points.push({ ...best, id, label, index, room: room.name, kind: 'activity', reach: 1.48 });
     }
   }
+  if (building.photoVenue) {
+    // Approach the public side of the counter, regardless of prop orientation.
+    const spot = (p, dx, dz, id, label, index = 0) => {
+      if (!p) return;
+      const x = p.x + dx, z = p.z + dz;
+      const room = stationRoom(layout, x, z);
+      if (room && !env.blocked(x,z,INTERIOR.avatarRadius + .025))
+        points.push({ x,z,id,label,index,room,kind:'activity',reach:1.52 });
+    };
+    const find = kind => layout.props.find(p => p.kind === kind);
+    if (key === 'kingdom') spot(find('bar'), -.98, .35, 'service-counter', 'Order coffee or a pastry');
+    if (key === 'boji') {
+      spot(find('bar'), 1.18, .45, 'service-counter', 'Order at Boji Stone');
+      const shelves = layout.props.filter(p => p.kind === 'shelf');
+      shelves.forEach((p,i) => spot(p, 0, p.z > 0 ? -1.08 : 1.08, 'books', 'Browse the shelves', i));
+    }
+    if (key === 'roller') spot(find('counter'), 1.06, .2, 'skates', 'Pick up rental skates');
+    if (key === 'seasons') spot(find('bench'), -1.1, 0, 'portrait', 'Take a souvenir portrait');
+    return points;
+  }
   if (tenant) {
     const room = layout.rooms.find(r => r.name === 'shop floor');
     const find = kind => room && layout.props.find(p => p.kind === kind && inside(p, room));

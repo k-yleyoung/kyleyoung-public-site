@@ -10,6 +10,7 @@ import { startFall, fallPose, punchPose, staggerPose } from './impact-motion.js'
 import { ARMORY_STYLES, heldArmoryModel } from './armory-models.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { advanceGait, ANKLE_Y, gaitFoot, gaitState, HIP_X, HIP_Y, SHIN, solveLeg, THIGH } from './person-gait.js';
+import { skatePose } from './rink-stride.js';
 import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry,
   upperArmGeometry, forearmGeometry, fingers, grip, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
 
@@ -326,8 +327,10 @@ export class People {
    */
   add(s) {
     if (this.count >= this.max) return;
-    const carrying = typeof s.anim === 'string' && s.anim.startsWith('carry-');
-    const anim = carrying ? s.anim.slice(6) : s.anim ?? 'idle';
+    // Opt-in quad-skate stance (rink): no gait, no footfalls, feet planted on rink-stride targets.
+    const sk = s.skate && typeof s.skate === 'object' && !s.weapon ? s.skate : null;
+    const carrying = !sk && typeof s.anim === 'string' && s.anim.startsWith('carry-');
+    const anim = sk ? 'idle' : carrying ? s.anim.slice(6) : s.anim ?? 'idle';
     const t = Number.isFinite(s.t) ? s.t : 0;
     const look = s.look ?? null;
     const pitch = THREE.MathUtils.clamp(Number.isFinite(s.pitch) ? s.pitch : 0, -1.2, 1.2);
@@ -349,7 +352,7 @@ export class People {
     p.roll = p.headRoll = 0;
     const walking = anim === 'walk' || anim === 'run' || anim === 'flee' || anim === 'sidestep' || anim === 'push-bike';
     let gait = this.gaits.get(s.id);
-    if (s.id != null && (walking || anim === 'idle' || anim === 'watch-traffic')) {
+    if (!sk && s.id != null && (walking || anim === 'idle' || anim === 'watch-traffic')) {
       if (!gait && (walking || s.floorAt)) {
         gait = gaitState(x, y, z, this.clock);
         this.gaits.set(s.id, gait);
@@ -363,13 +366,14 @@ export class People {
     this.contacts?.person(s);
     const i = this.count++;
     const P = this.parts;
-    const articulated = gait && (gait.weight > 0.008 || s.floorAt);
-    const natural = this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run');
+    const articulated = !!sk || (gait && (gait.weight > 0.008 || s.floorAt));
+    const natural = !sk && this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run');
     const rest = articulated && natural && !walking ? 1 - gait.weight : 0;
     const shift = this.still ? 0 : Math.sin(.81*t + .4*Math.sin(.52*t));
     const balance = articulated && natural ? .043 * shift * rest -
       .031 * gait.weight * Math.sin(TAU * (gait.phase - .064)) : 0;
-    if (articulated) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest);
+    const skateShift = sk ? skatePose(p, sk, k) : 0;
+    if (articulated && !sk) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest);
     if (natural && !seed) {
       p.torsoRx -= .032;
       p.torsoRy += .066 * rest;
@@ -396,7 +400,7 @@ export class People {
       p.elbowR += (1.95 - p.elbowR) * weight;
       p.torsoRx -= .087 * weight;
       p.headRx += .035 * weight;
-      if (articulated && gait.weight < .6) {
+      if (articulated && !sk && gait.weight < .6) {
         // A short staggered stance. Solve both legs under the moving
         // hips so the lead shoe stays planted through each extension.
         const stance = weight * (1 - gait.weight / .6);
@@ -449,7 +453,8 @@ export class People {
 
     this._q.setFromAxisAngle(this._up, -heading);
     const lift = anim === 'swim' || anim === 'jump' ? 0 : this.streetLift?.(x, z) ?? 0;
-    this._p.set(x + transfer * k * Math.sin(heading), y + lift, z - transfer * k * Math.cos(heading));
+    this._p.set(x + transfer * k * Math.sin(heading) + skateShift * Math.cos(heading), y + lift,
+      z - transfer * k * Math.cos(heading) + skateShift * Math.sin(heading));
     const root = this._root.compose(this._p, this._q, this._s.set(k, k, k));
     // Body: rotate the whole figure about the hip centre (swim, down), then put the hips back.
     this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, 0, 0);

@@ -1,3 +1,4 @@
+import { SQUARE_VENUES } from './square-venues.js';
 // These surveyed OSM outlines are already in the south extension. Contacts,
 // finishes and service layouts are authored for the game.
 export const SERVICE_VENUES = Object.freeze({
@@ -55,8 +56,12 @@ export function serviceVenue(key) {
   return Object.hasOwn(SERVICE_VENUES, key) ? SERVICE_VENUES[key] : null;
 }
 
+export function counterVenue(key) {
+  return serviceVenue(key) ?? (Object.hasOwn(SQUARE_VENUES, key) ? SQUARE_VENUES[key] : null);
+}
+
 export function venueFood(key, id) {
-  return serviceVenue(key)?.food?.find(item => item.id === id) ?? null;
+  return counterVenue(key)?.food?.find(item => item.id === id) ?? null;
 }
 
 function venueDoor(building) {

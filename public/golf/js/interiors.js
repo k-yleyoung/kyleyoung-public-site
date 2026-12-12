@@ -1,3 +1,7 @@
+import { seasonsLayout } from './seasons-interior.js';
+import { rollerLayout } from './roller-interior.js';
+import { bojiLayout } from './boji-interior.js';
+import { kingdomLayout } from './kingdom-interior.js';
 // Building interiors. Default layouts are generated from building size and kind.
 // Pure module: no DOM, no three.js, no clock; generated layouts are deterministic per seed.
 //
@@ -1065,6 +1069,10 @@ export function layoutFor(building, seed, floor = 0) {
   if (isMurrays(building, f)) return murraysLayout(building, f);
   if (isSlicedBreadWelcomeCenter(building, f)) return slicedBreadLayout(building, f);
   if (isCulturalCorner(building, f)) return culturalCornerLayout(building, f);
+  if (building.photoVenue === 'kingdom') return kingdomLayout(building, f);
+  if (building.photoVenue === 'boji') return bojiLayout(building, f);
+  if (building.photoVenue === 'roller') return rollerLayout(building);
+  if (building.photoVenue === 'seasons') return seasonsLayout(building, f);
   if (isBlackwater(building, f)) return blackwaterLayout(building, f);
   if (building.id === YOUTH_LIBRARY_ID && building.venue === YOUTH_LIBRARY && validDoor(building.door)
     && f.D >= 29 && f.L >= 32) return youthLibraryLayout(building, f, INTERIOR.entryInset);

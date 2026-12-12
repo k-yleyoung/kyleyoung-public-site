@@ -1,3 +1,7 @@
+import { buildSeasons } from './seasons-view.js';
+import { buildRoller } from './roller-view.js';
+import { buildBoji } from './boji-view.js';
+import { buildKingdom } from './kingdom-view.js';
 // Interior meshes from an interiors.js layout: floors, walls, door frames and props, merged by material.
 import * as THREE from 'three';
 import { RIDGE_RAIL_ARMORY } from './armory-layout.js';
@@ -1180,6 +1184,10 @@ export function buildInterior(layout) {
   if (layout.murrays) return buildMurrays(layout);
   if (layout.slicedBread) return buildSlicedBreadInterior(layout);
   if (layout.culturalCorner) return buildCulturalCorner(layout);
+  if (layout.profile === 'kingdom') return buildKingdom(layout);
+  if (layout.profile === 'boji') return buildBoji(layout);
+  if (layout.profile === 'roller') return buildRoller(layout);
+  if (layout.profile === 'seasons') return buildSeasons(layout);
   if (layout.blackwater) return buildBlackwater(layout);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();

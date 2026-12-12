@@ -30,7 +30,8 @@ const sites = new Map([
 
 export function locustFit(b) {
   const site = sites.get(b.id);
-  if (!site || b.fit || b.door || b.frontage || b.venueKey || b.name || b.locustRow || b.style?.source) return;
+  const cafeDoor = b.photoVenue === 'kingdom' && b.door?.length === 3 && b.door[0] === 231.24 && b.door[1] === 1633.35;
+  if (!site || b.fit || (b.door && !cafeDoor) || b.frontage || b.venueKey || b.name || b.locustRow || b.style?.source) return;
   const [key, i, j, x, z, height, tint, ref] = site;
   const a = b.poly?.[i],
     end = b.poly?.[j];

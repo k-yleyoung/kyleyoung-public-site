@@ -14,7 +14,7 @@ export const SHOP_VISITORS = 14;
 function visitors(layout, env) {
   const market = layout.venue === 'supercenter' && layout.id === SUPERCENTER;
   const resale = layout.profile === RIDGE_RAIL_ARMORY;
-  if (!market && !resale) return [];
+  if (!market && !resale && !layout.kingdom && !layout.boji && !layout.roller && !layout.seasons) return [];
   const cast = [];
   function add(id, role, look, x, z, heading, dx = 0, dz = 0) {
     const length = hypot(dx, dz);
@@ -54,6 +54,19 @@ function visitors(layout, env) {
       hold: 0,
     });
   }
+  if (layout.kingdom) {
+    const { barX,barZ } = layout.kingdom;
+    add(8411,'staff',[3,2,0,10],barX+.82,barZ+.35,-PI/2);
+    add(8412,'browse',[1,5,0,2],-1.65,7.48,PI,.47);
+    add(8413,'browse',[5,1,3,11],-2.18,-7.95,0,.64);
+  }
+  if (layout.boji) {
+    add(8421,'staff',[1,2,4,9],-7.78,-1.10,PI/2,0,.47);
+    add(8422,'browse',[4,3,5,6],.24,-2.05,0,.62);
+    add(8423,'browse',[2,5,1,7],-4.37,2.04,PI,.33);
+  }
+  if (layout.roller) add(8431,'staff',[4,9,3,5],-5.53,12.75,PI/2,0,.62);
+  if (layout.seasons) add(8441,'browse',[3,5,4,14],-3.36,1.65,PI,.32);
   if (market) {
     for (const q of layout.props) {
       if (q.checkout === 1) add(8201, 'staff', [1, 0, 1, 11], q.x + 0.29, q.z + 0.9, 0);

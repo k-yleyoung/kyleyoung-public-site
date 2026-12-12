@@ -19,7 +19,7 @@ const entries = [
   [571892918, 'jewels', 'LAUHOFF', 8.25, 0xf1eee8],
   [47505043, 'family', 'Family Affair', 8.62, 0xecebe8],
   [903212549, 'press', 'CONSTITUTION • TRIBUNE', 13.48, 0xc28a60],
-  [627900820, 'cafe', 'Cafe', 9.48, 0x974c3c],
+  [627900820, 'cafe', 'BOJI STONE', 9.48, 0x974c3c],
   [309186818, 'clothing', 'Friends', 9.48, 0x974c3c],
   [191275640, 'tailor', 'CLOTHING', 9.48, 0x974c3c],
   [1013166574, 'north', 'CHILLICOTHE', 9.58, bank],
@@ -144,13 +144,53 @@ function continuousAwning(f, striped, name) {
     }
   }
   panel(0.008, 2.24, L - 0.016, 0.15, 1.753, striped ? 0xc4b298 : 0x887962);
-  label(L * 0.5 - 1.61, 2.48, 3.22, 0.55, 1.792, name);
+  if (striped) {
+    panel(L * .5 - 1.63, 2.39, 3.26, .62, 1.77, 0x302622);
+    label(L * .5 - 1.5, 2.48, 3, .43, 1.79, name, '#ffead1');
+  } else label(L * 0.5 - 1.61, 2.48, 3.22, 0.55, 1.792, name);
 }
+// Boji Stone Cafe, 612 Washington (cafe5 / cafe11): black-framed storefront,
+// centred recessed door with numbered transom, café curtains, painted sign
+// band and a striped awning. Door centre sits at façade mid-span.
+function bojiCafe(ctx, f, s) {
+  const { L, panel, box, label } = f,
+    { mat: M } = ctx,
+    black = 0x15171a,
+    mid = L / 2,
+    dw = 1.02;
+  // Black frame: piers, sill rail, transom bar and head.
+  for (const x of [0.06, mid - dw / 2 - 0.16, mid + dw / 2 + 0.04, L - 0.22]) box(x, 0, 0.12, 3.02, 0.2, 0.19, black);
+  box(0.06, 0.52, L - 0.12, 0.08, 0.2, 0.2, black);
+  box(0.06, 2.42, L - 0.12, 0.1, 0.2, 0.2, black);
+  box(0.06, 2.96, L - 0.12, 0.12, 0.22, 0.21, black);
+  panel(0.12, 0, L - 0.24, 0.52, 0.09, 0x2c2a28, M.STONE); // dark bulkhead
+  // Recessed door bay with its own frame and numbered transom.
+  panel(mid - dw / 2 - 0.04, 0, dw + 0.08, 2.42, 0.02, 0x232527);
+  f.door(mid - dw / 2, 0.02, dw, 2.32, 0.04, black);
+  f.window(mid - dw / 2, 2.52, dw, 0.42, 0.12, black, 1, 1, 0.5);
+  label(mid - 0.3, 2.58, 0.6, 0.3, 0.14, '612', '#e9dcb4');
+  // Display windows both sides with lower café curtains on brass rods.
+  for (const [a, b] of [[0.18, mid - dw / 2 - 0.16], [mid + dw / 2 + 0.16, L - 0.22]]) {
+    const w = b - a;
+    display(f, a, 0.6, w, 1.82, black, 2, 0.32, 0.1);
+    for (let i = 0; i < 3; i++) f.window(a + (i * w) / 3, 2.52, w / 3 - 0.03, 0.42, 0.11, black, 1, 1, 0.45);
+    panel(a + 0.05, 1.32, w - 0.1, 0.025, 0.15, 0xb8964f);
+    const n = Math.max(2, Math.round(w / 0.24));
+    for (let i = 0; i < n; i++) panel(a + 0.06 + (i * (w - 0.12)) / n, 0.64, (w - 0.12) / n - 0.015, 0.68, 0.14, i % 2 ? 0x7b3034 : 0x922b2f);
+  }
+  // Painted sign band between storefront and awning.
+  panel(0.1, 3.08, L - 0.2, 0.62, 0.12, 0x1f2a26);
+  box(0.1, 3.7, L - 0.2, 0.07, 0.17, 0.16, cream);
+  label(mid - 2.3, 3.16, 4.6, 0.46, 0.15, 'BOJI STONE CAFE', '#efe3c2');
+  continuousAwning(f, true, s.text);
+}
+
 function clothes(ctx, f, s) {
   const { L, panel, box } = f,
     { top: H, near, mat: M } = ctx;
-  panel(0, 0, L, 3.88, 0.05, 0xb9ad98);
-  panel(0.12, 0.26, L - 0.24, 2.49, 0.073, ink);
+  const cafe = s.front === 'cafe';
+  panel(0, 0, L, 3.88, 0.05, cafe ? 0x23201d : 0xb9ad98);
+  if (!cafe) panel(0.12, 0.26, L - 0.24, 2.49, 0.073, ink);
   box(0, H - 0.26, L, 0.28, 0.245, 0.256, cream);
   if (!near) return;
   const count = 3;
@@ -163,6 +203,7 @@ function clothes(ctx, f, s) {
   }
   for (let j = 0; j < L - 0.1; j += 0.32) box(j, H - 0.47, 0.16, 0.24, 0.196, 0.21, cream);
   for (const y of [7.43, 8.39, 8.65]) panel(0.02, y, L - 0.04, 0.107, 0.062, 0x7c4034, M.BRICK);
+  if (cafe) return bojiCafe(ctx, f, s);
   for (let j = 0; j < 4; j++) {
     const w = (L - 0.35) / 4,
       x = 0.175 + j * w;

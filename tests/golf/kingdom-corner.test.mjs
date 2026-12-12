@@ -67,6 +67,25 @@ test('solid fixtures keep clear of mapped buildings and road pavement', async ()
   }
 });
 
+test('Kingdom Coffee keeps a 1.7 m clear walk from Webster to the centred door', async () => {
+  const { KINGDOM_DOOR, patioCounters, squareObstacle } = await import('../../public/golf/js/webster-square.js');
+  const { worldEnv } = await import('../../public/golf/js/avatar.js');
+  const env = worldEnv(world);
+  const patio = KINGDOM_FIXTURES.find(f => f.kind === 'patio');
+  const [[, westEnd], [eastStart]] = patioCounters(patio);
+  const [dx, dz] = KINGDOM_DOOR;
+  assert.ok(eastStart - westEnd >= 1.7 && westEnd < dx - .85 && eastStart > dx + .85);
+  for (let z = dz + .1; z <= 1637.5; z += .25) {
+    assert.ok(!squareObstacle(dx, z), `square obstacle on entry walk at ${z}`);
+    assert.ok(!env.blocked(dx, z, .26), `entry walk blocked at ${z}`);
+  }
+  // No geometry sits in the walk below head height.
+  const buf = capture();
+  buildKingdomCornerDetail(buf, sloped, { ...patio, ...fixtureCentre(patio) });
+  for (const [x, y, z] of buf.faces.flat())
+    if (Math.abs(x - dx) < .85 && z > dz && y - sloped.terrainHeightAt(x, z) < 2.1) assert.fail(`patio geometry in walk at ${x},${z}`);
+});
+
 test('crossings span the full carriageway of Locust and Webster', () => {
   const [locust, webster] = KINGDOM_FIXTURES.filter(f => f.kind === 'crossing');
   assert.ok(locust.a0 <= 244.6 - 3.4 && locust.a1 >= 244.6 + 3.4);
@@ -86,7 +105,7 @@ test('Webster bays allow entry and reversing, with a walkable arch and solid caf
   const { WEBSTER_BAYS, squareObstacle } = await import('../../public/golf/js/webster-square.js');
   const { newVehicle, vehicleStep, doorPosition } = await import('../../public/golf/js/vehicle.js');
   const env = worldEnv(world);
-  for (const p of [[231,1634.75],[209,1629.4],[236,1635.6],[212.6,1631.8]]) {
+  for (const p of [[229.5,1634.5],[233,1634.5],[209,1629.4],[236,1635.6],[212.6,1631.8]]) {
     assert.ok(env.blocked(...p,.26), String(p));
     assert.ok(squareObstacle(...p));
   }
