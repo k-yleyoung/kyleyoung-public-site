@@ -21,7 +21,7 @@ async function owners() {
 }
 
 export async function loadListings() {
-  listings ??= await (await fetch(new URL('../data-listings.json', import.meta.url))).json();
+  listings ??= await (await fetch(new URL('./data-listings.json', import.meta.url))).json();
   return listings;
 }
 
