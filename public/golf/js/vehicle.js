@@ -1476,9 +1476,10 @@ function settle(v, s, world, level, dt = 0) {
   // Gravity: the car follows the ground until the ground drops away faster than it can fall.
   const ground = world.heightAt(v.x, v.z, level), last = v.gy;
   v.gy = ground;
-  if (dt > 0 && Number.isFinite(last) && Math.abs(ground - last) < 3) {
+  // Only the phone-valet cars fly; every other car follows the ground exactly as before.
+  if (typeof v.id === 'string' && v.id.startsWith('exotic:') && dt > 0 && Number.isFinite(last) && Math.abs(ground - last) < 3) {
     const vy = (v.vy || 0) - 9.81 * dt, y = v.y + vy * dt;
-    if (y > ground + .3) { v.y = y; v.vy = vy; v.air = true; }
+    if (y > ground + .04) { v.y = y; v.vy = vy; v.air = true; }
     else { v.y = ground; v.vy = clamp((ground - last) / dt, -20, 20); v.air = false; }
   } else { v.y = ground; v.vy = 0; v.air = false; }
   if (v.air) { v.pitch = (v.pitch || 0) - .25 * dt; return; } // nose drops slowly in flight
