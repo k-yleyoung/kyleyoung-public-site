@@ -7,7 +7,6 @@ import { streetReadout } from './street-readout.js';
 // weapon and ammo, crosshair and hit marker, heat pips, the pause menu and the golf panel.
 // Plain DOM and 2D canvas; no game logic lives here.
 
-import { HIT_EFFECTS } from './hit-effects.js';
 import { isMuted, setMuted } from './local-mute.js';
 import { distanceText } from './city-navigation.js';
 import { holeList } from './rules.js';
@@ -513,6 +512,12 @@ export class RoamHud {
   showShop({ name, cash, items, busy = false, notice = '' }) {
     const focus = this.shopOpen ? document.activeElement?.dataset?.item : null;
     const rows = items.map((item) => {
+      if (item.supply) { // ammunition, armour and tools (combat-shop.js): a plain row, bought again and again
+        const label = item.owned ? ({ owned: 'Owned', full: 'Full', missing: 'Sold out' }[item.owned] ?? 'Owned') : dollars(item.price);
+        return h('section', { class: 'pawn-lot' }, h('div', { class: 'pawn-row' }, h('div', { class: 'pawn-copy' }, h('strong', { text: item.label })),
+          h('button', { class: 'btn', type: 'button', 'data-item': item.weapon, disabled: item.owned || item.price > cash || busy,
+            'aria-label': item.owned ? item.label + ' · ' + label : 'Buy ' + item.label + ' for ' + label, text: label, onclick: () => this.emit('buy-weapon', item.weapon) })));
+      }
       const text = item.owned ? 'Owned' : dollars(item.price);
       const index=item.finish??0;
       const art=h('canvas',{width:248,height:108,role:'img','aria-label':item.label+' in '+EDITIONS[index][0]});
@@ -545,13 +550,11 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, hitEffects, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
+  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
-    const effects = h('select', { class: 'field', 'aria-label': 'Hit effects', onchange: e => this.emit('hit-effects', e.target.value) },
-      ...Object.entries(HIT_EFFECTS).map(([value, text]) => h('option', { value, selected: value === hitEffects, text })));
     const actions = h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
@@ -595,11 +598,10 @@ export class RoamHud {
       h('div', { class: 'menu-settings' },
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
           h('small', { id: 'roam-quality-hint', text: 'Changes on reload. Resolution adapts while you play.' })),
-        h('label', {}, h('span', { text: 'Hit effects' }), effects),
         h('label', {}, h('span', { text: 'Mute all sound' }),
           h('input', { type: 'checkbox', checked: isMuted(), onchange: e => setMuted(e.target.checked) })),
         h('label', {}, h('span', { text: 'Night mode' }),
-          h('input', { type: 'checkbox', checked: localStorage.getItem('cta.night') === '1', onchange: e => localStorage.setItem('cta.night', e.target.checked ? '1' : '0') })),
+          h('input', { type: 'checkbox', checked: globalThis.localStorage?.getItem('cta.night') === '1', onchange: e => localStorage.setItem('cta.night', e.target.checked ? '1' : '0') })),
         h('label', {}, h('span', { text:'Local sky' }),
           h('select', { class:'field', 'aria-label':'Local sky', onchange:e=>this.emit('sky',e.target.value) },
             ...Object.entries(SKY_OPTIONS).map(([value,text])=>h('option',{value,text,selected:value===sky}))),

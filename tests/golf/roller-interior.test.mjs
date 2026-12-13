@@ -21,7 +21,7 @@ test('identity, frame and profile are exact', () => {
   assert.equal(layout.id, ROLLER_ID);
   assert.equal(layout.profile, 'roller');
   assert.equal(layout.venue, 'roller rink');
-  assert.equal(layout.noWeapons, true);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   assert.deepEqual(layout.frame, { origin: [84.75,1603.74], angle: 0 });
   assert.ok(Math.abs(layout.size[0] - 14.5) < 1e-9 && Math.abs(layout.size[1] - 32.6) < 1e-9);
 });

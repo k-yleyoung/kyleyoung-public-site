@@ -1,0 +1,71 @@
+// Map corrections from the Chillicothe Street References (May-June 2026):
+// the building list itself is made to match the photos. Buildings the photos
+// show are gone are removed, buildings the map types wrongly are re-kinded,
+// and buildings the photos show but the atlas has no outline for are added
+// with footprints measured on the NAIP 2024 aerial tiles and in the photos.
+// Every correction records the photos that show it. A correction applies only
+// to the building it was made for: the outline's centre must still lie where
+// it was measured, and a re-kind only replaces the kind it was written
+// against, so a later atlas revision is never edited blindly.
+//
+// This pass runs first among the Street View passes; its finish step runs
+// before theirs, so their yard, tree and frontage records never see a removed
+// building and do see the added ones.
+
+// id -> { views, seen: what the photos show instead, at: outline centre [x, z] }
+const GONE = new Map([
+  [964934965, { views: [1945], seen: 'dirt lot', at: [697.6, 2571.3] }], // Locust Street
+  [370762294, { views: [1943, 1940], seen: 'lawn', at: [700.6, 2612.2] }], // Locust Street
+  [992644033, { views: [1944], seen: 'lawn where the garage stood', at: [692.9, 2619.5] }], // Locust Street
+  [769966697, { views: [1940], seen: 'lawn', at: [690.7, 2594.9] }], // Locust Street
+  [44078449, { views: [1880], seen: 'lawn', at: [737.1, 2796.1] }], // Locust Street
+  [151046063, { views: [1883, 1879], seen: 'lawn', at: [732.8, 2755.0] }], // Locust Street
+  [272394301, { views: [1883, 1879], seen: 'lawn', at: [743.5, 2753.4] }], // Locust Street
+  [805256559, { views: [442], seen: 'vacant lot with an old slab', at: [607.0, 2706.3] }], // Henry Street
+  [1024106295, { views: [1932, 1925], seen: 'lawn behind chain-link', at: [606.0, 2575.8] }], // Henry Street
+  [79680291, { views: [1932], seen: 'lawn where the garage stood', at: [604.4, 2583.3] }], // Henry Street
+  [876266693, { views: [2002], seen: 'gravel lot', at: [398.0, 2566.1] }], // Asher Street
+  [395112647, { views: [1715, 722, 1711], seen: 'lawn', at: [-41.7, 3179.8] }], // Frederick Street
+  [695487713, { views: [1739, 1740, 1741], seen: 'lawn', at: [-22.8, 3280.6] }], // Williams Street
+  [987417300, { views: [1320, 1317], seen: 'lawn', at: [31.5, 2070.3] }], // Cherry Street
+  [207748271, { views: [1114, 1111], seen: 'open lawn', at: [26.8, 1509.8] }], // Cherry Street
+  [597015750, { views: [2709, 2711], seen: 'yard with a trampoline', at: [1036.2, 1302.8] }], // Comstock Street
+  [973534127, { views: [2711], seen: 'empty lot by the overpass', at: [1024.7, 1318.1] }], // Comstock Street
+  [309620300, { views: [1504], seen: 'overgrown empty lot with debris', at: [-578.8, 3481.7] }], // 5th Avenue
+  [623253982, { views: [2172], seen: 'lawn with trees', at: [272.7, 1760.2] }], // Locust Street
+  [756, { views: [2247], seen: 'gravel lot with display sheds and a parked semi trailer', at: [174.1, 900.0] }], // Washington Street
+]);
+
+// id -> { from, kind, views, seen }
+const REKIND = new Map([
+]);
+
+// New outlines, each a complete photo-fitted building (see the rows below).
+const ADDED = [];
+
+const centre = poly => poly.reduce(([x, z], [a, c]) => [x + a / poly.length, z + c / poly.length], [0, 0]);
+const sameSite = (b, at) => b.poly?.length > 2 && Math.hypot(...centre(b.poly).map((v, i) => v - at[i])) < 1.5;
+
+export const mapCorrectionIds = { gone: [...GONE.keys()], rekind: [...REKIND.keys()], added: ADDED.map(b => b.id) };
+
+export function correctBuildings(buildings) {
+  const kept = [];
+  for (const b of buildings) {
+    const gone = GONE.get(b?.id);
+    if (gone && sameSite(b, gone.at)) continue;
+    const change = REKIND.get(b?.id);
+    kept.push(change && b.kind === change.from ? { ...b, kind: change.kind } : b);
+  }
+  const ids = new Set(kept.map(b => b?.id));
+  for (const b of ADDED) if (!ids.has(b.id)) kept.push(b);
+  return kept;
+}
+
+export const mapCorrectionsPass = {
+  name: 'Map corrections (demolished, re-kinded and missing buildings)',
+  fit(b) { return b; },
+  finish(course) {
+    // In place: anything already holding the list sees the corrected one.
+    if (Array.isArray(course.buildings)) course.buildings.splice(0, Infinity, ...correctBuildings(course.buildings));
+  },
+};

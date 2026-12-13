@@ -476,8 +476,8 @@ export function townAction(t, cash, action) {
       id: v.id,
       kind: v.kind,
       colour: car?.colour ?? v.colour,
-      tune: car?.tune ?? false,
-      ...fittedParts(car),
+      tune: car?.tune ?? v.tune === true, // a fresh bay keeps the parts the car arrived with (owned cars)
+      ...fittedParts(car ?? v),
       condition: num(v.condition, 100),
     };
     return result('stored');

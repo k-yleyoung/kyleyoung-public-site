@@ -1,8 +1,8 @@
 // Local-only: one switch that silences the whole game. Every sound is routed through a master gain.
-let muted = localStorage.getItem('cta.mute') === '1';
+let muted = globalThis.localStorage?.getItem('cta.mute') === '1';
 const masters = new Map();
-const connect = AudioNode.prototype.connect;
-AudioNode.prototype.connect = function (target, ...rest) {
+const connect = globalThis.AudioNode?.prototype.connect;
+if (connect) AudioNode.prototype.connect = function (target, ...rest) {
   const ctx = this.context;
   if (target === ctx.destination) {
     let gain = masters.get(ctx);
@@ -14,7 +14,7 @@ AudioNode.prototype.connect = function (target, ...rest) {
   }
   return connect.call(this, target, ...rest);
 };
-setInterval(() => { for (const m of document.querySelectorAll('audio,video')) m.muted = muted; }, 500);
+if (globalThis.document) setInterval(() => { for (const m of document.querySelectorAll('audio,video')) m.muted = muted; }, 500);
 
 export const isMuted = () => muted;
 export function setMuted(on) {

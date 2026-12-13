@@ -1,13 +1,160 @@
-// The street atlas ends west of the airport. A flight-only air-show apron
-// extends the scenic terrain. Its hangars and runway are original scenery.
+// The flight system on the real Chillicothe Municipal Airport (CHT). The runway, taxiways, aprons and lights are part
+// of the open world (airport-ground-*.js, airport-buildings-*.js); this module puts the air-show flights on them:
+// takeoffs and landings on runway 32, N5807R taxiing out of its hangar bay, and the visiting fleet parked on the apron.
 import * as THREE from 'three';
 import { rampService } from './municipal-flight.js';
 import { Mesher } from './vehicles-view.js';
 import { aircraft, disposeAircraft, FLEET } from './airshow-fleet.js';
 import { renderModel } from './garage-renderer.js';
-import { airfieldLandscape, airfieldMesh } from './airfield-landscape.js';
+import { FAMILY_HANGAR, FAMILY_PLANE, RUNWAY, STANDS, TAXI_OUT, runwayFrame, runwayLevel } from './airport-ground-layout.js';
 
-export const FIELD = { x: 5057, y: 258, z: 3034 };
+const { clamp, damp, smoothstep } = THREE.MathUtils;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Runway 32 in the takeoff direction: from the RWY 32 threshold toward RWY 14 (true heading 323.6). */
+const RUNWAY_32 = runwayFrame('32', '14');
+/** The takeoff roll starts on the centreline 45 m past the RWY 32 threshold, at u = -793 m (see airshow-pilot.js). */
+const ROLL_START = 45;
+const [fieldX, fieldZ] = RUNWAY_32.at(ROLL_START + 793);
+/**
+ * The flight reference on runway 32: distances along the takeoff heading (u) and to the pilot's right (side) are
+ * measured from (x, z). Airborne altitudes are measured from y; on the ground they ride the surveyed terrain.
+ */
+export const FIELD = { x: fieldX, y: 258, z: fieldZ, heading: RUNWAY_32.heading, elevation: 238.75 };
+const DIR = [Math.sin(FIELD.heading), -Math.cos(FIELD.heading)],
+  RIGHT = [Math.cos(FIELD.heading), Math.sin(FIELD.heading)];
+/** World position u metres along the runway 32 heading from FIELD, side metres to the pilot's right. */
+export function fieldAt(u, side = 0) {
+  return { x: FIELD.x + DIR[0] * u + RIGHT[0] * side, z: FIELD.z + DIR[1] * u + RIGHT[1] * side };
+}
+/** Distance of a position along the runway 32 heading from FIELD. */
+export const fieldAlong = (f) => (f.x - FIELD.x) * DIR[0] + (f.z - FIELD.z) * DIR[1];
+/** Move a position d metres along the runway 32 heading. */
+export function fieldMove(f, d) {
+  f.x += DIR[0] * d;
+  f.z += DIR[1] * d;
+  return f;
+}
+/**
+ * Height that a flight's altitude is added to: the ground under the wheels (groundAt, else the runway profile) while
+ * rolling, easing to the FIELD datum by the time the plane is 78 m up.
+ */
+export function fieldLevel(f, groundAt) {
+  const ground = groundLevel(f.x, f.z, groundAt);
+  return ground + (FIELD.y - ground) * smoothstep(f.altitude, 0, 78);
+}
+/** Top of the paving under (x, z): surveyed terrain from groundAt, else the runway profile. */
+export function groundLevel(x, z, groundAt) {
+  const terrain = groundAt?.(x, z);
+  return (Number.isFinite(terrain) ? terrain : runwayLevel(x, z)) + 0.07;
+}
+
+// N5807R's taxi route, smoothed and sampled every metre: position and heading by distance.
+const ROUTE = (() => {
+  const curve = new THREE.CatmullRomCurve3(TAXI_OUT.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
+  curve.arcLengthDivisions = 4000;
+  const n = Math.ceil(curve.getLength()),
+    points = curve.getSpacedPoints(n);
+  const x = new Float64Array(n + 1),
+    z = new Float64Array(n + 1),
+    h = new Float64Array(n + 1);
+  for (let i = 0; i <= n; i++) {
+    x[i] = points[i].x;
+    z[i] = points[i].z;
+  }
+  for (let i = 0; i <= n; i++) {
+    const a = points[Math.max(0, i - 1)],
+      b = points[Math.min(n, i + 1)];
+    h[i] = Math.atan2(b.x - a.x, -(b.z - a.z));
+  }
+  h[n] = FIELD.heading;
+  return { x, z, h, n, length: curve.getLength() };
+})();
+export const TAXI_LENGTH = ROUTE.length;
+/** Flight state for N5807R in its bay, engine off; the chase camera starts in front of the hangar. */
+export function taxiStart() {
+  return { phase: 'start', startT: 0, engine: 0, angle: 0.37, taxi: 0, x: ROUTE.x[0], z: ROUTE.z[0], heading: ROUTE.h[0], speed: 0, power: 0, orbit: Math.PI * 0.86, orbitHold: 5.5 };
+}
+/**
+ * Engine start in the bay (seconds from boarding): master and beacon on, the starter cranks the propeller through its
+ * compressions (about 2.5 turns a second, slowing on each stroke), the engine catches with a cough of exhaust, runs up
+ * and settles to a fast idle, then the taxi begins. `engine` goes 0 to 1 from the catch to idle.
+ */
+export const ENGINE_START = { crank: 0.5, catch: 2.0, idle: 3.1, done: 4.3 };
+export function engineStart(f, dt) {
+  const t = (f.startT = (f.startT ?? 0) + dt), S = ENGINE_START;
+  let spin = 0;
+  if (t >= S.crank && t < S.catch) {
+    f.engine = 0;
+    spin = 15.5 * (0.55 + 0.45 * Math.abs(Math.cos(f.angle))); // a two-blade prop slows over each compression
+  } else if (t >= S.catch) {
+    // a couple of stumbles as the first cylinders fire, then a clean run-up
+    const k = smoothstep(t, S.catch, S.idle);
+    f.engine = clamp(0.18 + 0.82 * k - 0.16 * Math.max(0, Math.sin((t - S.catch) * 17)) * (1 - k), 0.04, 1);
+    spin = 16 + 56 * f.engine;
+  }
+  const want = t < S.catch ? 0 : t < S.idle ? 0.34 : 0.14;
+  f.power = damp(f.power ?? 0, want, t < S.idle ? 5 : 2.4, dt);
+  f.angle = ((f.angle ?? 0) + spin * dt) % (Math.PI * 2);
+  if (t >= S.done) Object.assign(f, { phase: 'taxi', engine: 1 });
+  return f;
+}
+/** Assisted taxi along the route (W faster, S slower); slows for the turns and lines up on runway 32. */
+export function taxi(f, dt, throttle = 0) {
+  const step = ROUTE.length / ROUTE.n,
+    i = Math.min(ROUTE.n, Math.floor(f.taxi / step)),
+    ahead = Math.min(ROUTE.n, i + Math.round(16 / step));
+  let bend = 0;
+  for (let k = i; k < ahead; k++) bend = Math.max(bend, Math.abs(wrap(ROUTE.h[k + 1] - ROUTE.h[i])));
+  const want = 7.5 + 4 * Math.max(0, throttle) - 4.5 * Math.max(0, -throttle);
+  const limit = Math.min(want, 11.5 - 8.5 * smoothstep(bend, 0.2, 1.1), 3.5 + (ROUTE.length - f.taxi) * 0.4);
+  f.speed = damp(f.speed, clamp(limit, 1.5, 11.5), 1.1, dt);
+  f.taxi = Math.min(ROUTE.length, f.taxi + f.speed * dt);
+  const u = Math.min(ROUTE.n - 1e-6, f.taxi / step),
+    k = Math.floor(u),
+    t = u - k;
+  f.x = ROUTE.x[k] + (ROUTE.x[k + 1] - ROUTE.x[k]) * t;
+  f.z = ROUTE.z[k] + (ROUTE.z[k + 1] - ROUTE.z[k]) * t;
+  f.heading = wrap(ROUTE.h[k] + wrap(ROUTE.h[k + 1] - ROUTE.h[k]) * t);
+  f.power = damp(f.power, 0.16 + 0.03 * f.speed, 2, dt);
+  // the chase camera waits in front of the hangar until the plane has turned onto the taxilane (behind it, it would sit in the roof)
+  if (f.taxi < 22) f.orbitHold = Math.max(f.orbitHold ?? 0, 1.2);
+  if (f.taxi >= ROUTE.length) Object.assign(f, fieldAt(-793, 0), { phase: 'roll', heading: FIELD.heading });
+  return f;
+}
+
+/**
+ * Optional landing assist on final: with no steering input it slides the plane back to the centre stripe, quick
+ * enough to settle before the flare locks the line (ease, 1 far out to 0 at contact). Returns the steer to use.
+ */
+export function landingAssist(f, steer, ease) {
+  if (!f.assist || Math.abs(steer) > 0.05) return steer;
+  const want = clamp(-(f.side ?? 0) * 0.75, -7, 7);
+  return clamp(want / (8 * Math.max(ease, 0.25)), -1, 1);
+}
+
+const RUNWAY_14 = runwayFrame('14', '32');
+/**
+ * Where a free-flying plane meets runway 14/32: `{ along, offset, aligned }` when (x, z) is on the paving (offset from
+ * the centreline in metres, aligned when the heading is within 25 degrees of either runway direction), else null.
+ */
+export function onRunway(x, z, heading) {
+  const [u, t] = RUNWAY_14.local(x, z);
+  if (u < 0 || u > RUNWAY_14.length || Math.abs(t) > RUNWAY.width / 2) return null;
+  const off = Math.abs(wrap(heading - RUNWAY_14.heading));
+  return { along: u, offset: t, aligned: Math.min(off, Math.PI - off) < 0.44 };
+}
+
+export { FAMILY_PLANE };
+const PARKED = FAMILY_HANGAR.parked,
+  NOSE = (FAMILY_HANGAR.heading * Math.PI) / 180;
+/** Where the player boards N5807R: beside the pilot's door on the left, 1.7 m out from the fuselage. */
+export const BOARDING = [PARKED[0] - Math.cos(NOSE) * 1.7 + Math.sin(NOSE) * 0.4, PARKED[1] - Math.sin(NOSE) * 1.7 - Math.cos(NOSE) * 0.4];
+/** The interact candidate at N5807R's door, when the airport is on the map and the player is beside the plane. */
+export function boardingCandidate(p, world) {
+  if (Math.abs(p.x - PARKED[0]) > 9 || Math.abs(p.z - PARKED[1]) > 9 || !world?.inBounds?.(PARKED[0], PARKED[1])) return null;
+  return { kind: 'plane', id: 'N5807R', x: BOARDING[0], z: BOARDING[1], reach: 2.4, label: 'Fly N5807R' };
+}
+
 const grey = [0.32, 0.342, 0.33],
   dark = [0.084, 0.09, 0.099],
   grass = [0.166, 0.24, 0.076],
@@ -39,29 +186,7 @@ function hangar(m, x, z, w, h, d, open = false) {
     m.box(0.479, 0.196, 0.441, i, h - 0.743, front + 0.338, navy);
   }
 }
-// Seven-segment paint built into the concrete mesh, legible from either approach.
-function designation(m, side, letters) {
-  for (const [i, ch] of [...letters].entries()) {
-    const z = (0.5 - i) * 9 * side;
-    for (const part of { 2: 'abged', 7: 'abc', 0: 'abcdef', 9: 'abcdfg' }[ch]) {
-      const k = 'agd'.indexOf(part);
-      if (k >= 0) m.box(1.225, 0.02, 6.86, side * (816 + (k - 1) * 10), 0.02, z, white);
-      else
-        m.box(
-          9.54,
-          0.02,
-          1.22,
-          side * (816 + ('bf'.includes(part) ? -5 : 5)),
-          0.02,
-          z + side * ('bc'.includes(part) ? -2.826 : 2.826),
-          white
-        );
-    }
-  }
-}
-
-// An open bay for the family airplane. All positions are local to the air-show set.
-export const HOME_BAY = [513, -188];
+// An open bay for the family airplane, used by the aircraft preview.
 function familyHangar(m, x, z) {
   const red = [0.43, 0.047, 0.04],
     sand = [0.62, 0.541, 0.4],
@@ -110,21 +235,9 @@ function familyHangar(m, x, z) {
   m.box(16.62, 0.022, 17.65, x, 0.002, z, [0.192, 0.195, 0.188]);
 }
 
-function runwayLights() {
-  const m = new Mesher();
-  for (const s of [-1, 1]) {
-    for (let j = -880; j < 890; j += 28) m.box(0.474, 0.231, 0.342, j, 0.321, s * 21.5, white);
-    for (let j = -18; j <= 18; j += 3) m.box(0.326, 0.196, 0.422, s * 902, 0.122, j, [0.19, 0.956, 0.627]);
-    for (let j = -641; j < 655; j += 22) m.box(0.213, 0.161, 0.304, j, 0.123, -32, [0.09, 0.438, 0.991]);
-  }
-  const points = new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
-  points.name = 'Apron edge lights';
-  return points;
-}
-
-function ground(m, compact) {
-  const w = compact ? 113 : 656;
-  m.box(2 * w, 0.24, compact ? 220 : 214, 0, -0.121, -127, grey);
+function ground(m) {
+  const w = 113;
+  m.box(2 * w, 0.24, 220, 0, -0.121, -127, grey);
   for (let i = -w; i < w; i += 9) m.box(0.034, 0.009, 211, i, 0.004, -127, dark);
   for (let i = -226; i < -19; i += 9) m.box(w * 2, 0.01, 0.032, 0, 0.004, i, dark);
   m.box(w * 1.98, 0.017, 0.252, 0, 0.014, -49, safety);
@@ -132,58 +245,6 @@ function ground(m, compact) {
     m.box(0.19, 0.015, 53, x, 0.013, -76, safety);
     m.box(12, 0.015, 0.181, x, 0.013, -102, safety);
   }
-  if (compact) return;
-  airfieldLandscape(m);
-  m.box(1810, 0.205, 42, 0, -0.103, 0, dark);
-  for (let x = -778; x <= 781; x += 40) m.box(19, 0.018, 0.642, x, 0.015, 0, white);
-  for (const s of [-1, 1]) {
-    m.box(1807, 0.021, 0.448, 0, 0.016, s * 19.5, white);
-    for (let j = 0; j < 6; j++) m.box(36, 0.018, 1.52, s * 866, 0.018, 3 + j * 2.716, white);
-    for (let j = 0; j < 6; j++) m.box(36, 0.018, 1.52, s * 866, 0.018, -3 - j * 2.716, white);
-    for (let i = -880; i < 890; i += 28) m.box(0.47, 0.268, 0.359, i, 0.119, s * 21.5, white);
-    for (const x of [477, 670]) m.box(34, 0.02, 4, x, 0.014, s * 10, white);
-  }
-  designation(m, 1, '27');
-  designation(m, -1, '09');
-  familyHangar(m, ...HOME_BAY);
-  for (let x = -551; x <= 570; x += 76) {
-    if (x === 513) continue;
-    const height = x % 3 ? 10.3 : 14;
-    hangar(m, x, -194, 62, height, 57, x === -19);
-    for (const side of [-1, 1]) {
-      m.box(29.93, 1.12, 0.11, x + side * 15, height * 0.68, -165.261, navy);
-      for (let i = 0; i < 16; i++)
-        m.box(1.26, 0.884, 0.163, x + side * (1.22 + i * 1.851), height * 0.68, -165.17, grey);
-    }
-  }
-  for (const x of [-608, 608]) {
-    m.box(41, 0.116, 56, x, -0.06, -38, dark);
-    m.box(0.31, 0.018, 53, x, 0.019, -33, safety);
-  }
-  for (let i = 0; i < 28; i++) {
-    const sign = i % 2 ? 1 : -1,
-      a = sign * (2.642 + Math.sin(i * 7) * 0.236 + (i % 5) * 0.29);
-    const x = 558 + Math.sin(i * 9.149) * 146;
-    m.box(46 + i * 2, 0.009, 0.136 + (i % 3) * 0.082, x, 0.015, a, [0.061, 0.067, 0.068]);
-  }
-  // Low office, segmented windsock and rotating-beacon tower beside the apron.
-  m.box(27, 4.8, 13, 626, 2.41, -166, white);
-  m.box(28, 0.48, 14, 626, 5, -166, navy);
-  for (let j = 0; j < 9; j++) m.box(1.85, 1.71, 0.18, 615 + 2.72 * j, 2.49, -159.5, navy);
-  m.beam([585, 0, -78], [585, 12.2, -78], 0.084, 0.048, white);
-  for (let j = 0; j < 5; j++)
-    m.beam(
-      [585 + j, 12 - 0.18 * j, -78],
-      [586 + j, 11.82 - 0.18 * j, -78],
-      0.697 - j * 0.088,
-      0.609 - j * 0.088,
-      j % 2 ? white : safety,
-      12
-    );
-  for (const s of [-1, 1])
-    for (const f of [-1, 1]) m.beam([603 + s * 3, 0.04, -178 + f * 3], [603 + s, 20, -178 + f], 0.16, 0.085, grey);
-  m.box(4, 0.56, 4, 603, 20, -178, navy);
-  m.box(1.25, 0.94, 1.25, 603, 20.78, -178, white);
 }
 export function shadow(model) {
   const mesh = new THREE.Mesh(
@@ -201,28 +262,29 @@ export function project(shade, model, level) {
   shade.matrix.set(1, 0.61, 0, 0, 0, 0, 0, level + 0.031, 0, 0.77, 1, 0, 0, 0, 0, 1).multiply(model.root.matrix);
   shade.matrixWorldNeedsUpdate = true;
 }
-export function municipalField(chosen) {
-  const group = new THREE.Group(),
-    m = new Mesher();
-  ground(m, false);
-  group.add(airfieldMesh(m), runwayLights());
-  group.position.set(FIELD.x, FIELD.y, FIELD.z);
-  for (const [i, spec] of FLEET.entries()) {
-    if (spec === chosen) continue;
+/**
+ * The visiting air-show fleet parked at its stands on the real apron and turf runway (airport-ground-layout.js STANDS),
+ * leaving out the aircraft being flown. N5807R stays in its bay in the open world. groundAt(x, z) gives terrain heights.
+ */
+export function municipalField(chosen, groundAt) {
+  const group = new THREE.Group();
+  group.name = 'Air-show visitors';
+  for (const spec of FLEET) {
+    const stand = STANDS[spec.id];
+    if (spec === chosen || !stand) continue;
+    const [x, z, nose] = stand,
+      terrain = groundAt?.(x, z),
+      y = (Number.isFinite(terrain) ? terrain : runwayLevel(x, z)) + 0.045;
     const plane = aircraft(spec, true),
       shade = shadow(plane);
-    plane.root.rotation.y = -Math.PI * 0.88;
-    plane.root.position.set(555 - 85 * i, 0, -103);
-    if (spec.id === 'sky') {
-      plane.root.position.set(HOME_BAY[0], 0.015, HOME_BAY[1] + 3);
-      plane.root.rotation.y = Math.PI;
-    }
+    plane.root.rotation.y = -(nose * Math.PI) / 180;
+    plane.root.position.set(x, y, z);
     if (spec.id === 'jumbo') {
       const services = new Mesher();
       rampService(services);
       plane.root.add(new THREE.Mesh(services.build(), plane.body.material));
     }
-    project(shade, plane, 0);
+    project(shade, plane, y);
     group.add(plane.root, shade);
   }
   return group;
@@ -237,7 +299,7 @@ export function previewAircraft(canvas, index, spec) {
   sun.position.set(-3, 5, -4);
   const m = new Mesher(),
     size = spec.span;
-  ground(m, true);
+  ground(m);
   const side = index === 0 || index === 1 ? -1 : 1;
   if (index === 4) familyHangar(m, 0, -100);
   else if (spec.id === 'jumbo' && index === 0) {

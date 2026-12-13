@@ -12,12 +12,21 @@ const byte = (value) => Math.max(0, Math.min(255, Math.round(value)));
 const index = (x, z) => Math.floor(x / chunk) + 8192 * Math.floor(z / chunk);
 const pixel = (distance) => Math.max(0, Math.min(size, Math.ceil(distance / cell - 0.5)));
 
+// Standing water on roads and lots samples the same block. Ground materials are built
+// before this grid, so they hold these shared uniform objects; the newest grid fills them.
+// uPuddleBlock.w stays 0 (no march) until a grid exists and has been centred.
+const emptyBlock = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+emptyBlock.needsUpdate = true;
+export const PUDDLE_BLOCK = { tPuddleBlock: { value: emptyBlock }, uPuddleBlock: { value: new THREE.Vector4() } };
+
 export function streetReflections(world, styleFor) {
   const values = new Uint8Array(size * size * 4);
   const texture = new THREE.DataTexture(values, size, size);
   texture.name = 'Reflected block';
   const origin = new THREE.Vector4();
   const uniforms = { tBlock: { value: texture }, uBlock: { value: origin } };
+  PUDDLE_BLOCK.tPuddleBlock.value = texture;
+  PUDDLE_BLOCK.uPuddleBlock.value = origin;
   const grade = (x, z) => world.terrainHeightAt?.(x, z) ?? world.heightAt(x, z);
   const cells = new Map();
   const fit = residentialCrownLookup(world.course);
@@ -182,4 +191,76 @@ vec3 reflectedStreet(vec3 start, vec3 ray, vec3 background, vec3 sky, float dist
   return mix(background,result,strength*.91);
 }
 #endif
+`;
+
+// Mirror image of the block in a puddle: march the reflected ray up from the water.
+// Walls stand on their footprints, crowns float at their measured heights. Needs NOISE_GLSL.
+export const PUDDLE_REFLECTION_GLSL = /* glsl */ `
+uniform sampler2D tPuddleBlock;
+uniform vec4 uPuddleBlock;
+vec3 puddleBlock(vec3 start, vec3 ray, vec3 sky, float dist) {
+  float strength = (1. - smoothstep(26., 44., dist)) * step(1e-6, uPuddleBlock.w);
+  if (strength <= 0. || ray.y <= 0.) return sky;
+  // March only to find the hit; shade it once after the loop. The bound depends on a
+  // uniform so the compiler keeps a small loop instead of unrolling 22 copies of it.
+  int steps = 22 + int(min(0., uPuddleBlock.w));
+  vec3 p = start;
+  vec4 site = vec4(0.);
+  float t = 0., h = 0., spray = 0.;
+  bool hit = false;
+  for (int i = 0; i < steps; i++) {
+    t = 0.6 + float(i) * (0.9 + 0.06 * float(i));
+    p = start + ray * t;
+    vec2 uv = (p.xz - uPuddleBlock.xy) * uPuddleBlock.w;
+    if (min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y)) <= .001) break;
+    site = textureLod(tPuddleBlock, uv, 0.) * 255.;
+    if (site.a < .5) continue;
+    h = p.y - (uPuddleBlock.z + site.r * .25);
+    if (h < -.1 || h > site.g * .125 + .15) continue;
+    if (site.a > 128.) {
+      spray = vnoise((p.xz + p.y * vec2(.74, -.31)) * 2.4);
+      if (spray + site.b / 640. < .37) continue;
+    }
+    hit = true;
+    break;
+  }
+  if (!hit) return sky;
+  float top = site.g * .125;
+  vec3 seen, lamp = vec3(0.);
+  if (site.a > 128.) {
+    seen = mix(vec3(.018, .03, .02), vec3(.16, .21, .10), spray * spray);
+  } else {
+    float warm = (site.a - 64.) / 136.;
+    vec3 paint = max(vec3(.04), vec3(site.b / 255.) + warm * vec3(.73, -.16, -1.05));
+    float eave = smoothstep(top - .7, top - .45, h);
+    // Facade albedo, muted: the stored warm axis saturates once squared.
+    vec3 albedo = .62 * paint * paint;
+    albedo = mix(vec3(dot(albedo, vec3(.2126, .7152, .0722))), albedo, .45);
+    seen = mix(albedo, vec3(.09, .08, .075), eave);
+    // Storeys: rows of dark glass above a shopfront, so a reflected facade reads as a
+    // building rather than a flat patch of paint. After dusk some rooms and the shops glow.
+    float storey = fract((h - 3.3) / 3.6);
+    float tall = step(7., top);
+    float row = tall * step(3.3, h) * smoothstep(.16, .24, storey) * (1. - smoothstep(.6, .68, storey));
+    float shop = tall * step(.35, h) * (1. - smoothstep(2.7, 3.1, h));
+    float sash = (1. - tall) * smoothstep(.85, .95, h) * (1. - smoothstep(2., 2.1, h));
+    float glass = max(max(.75 * row, .85 * shop), .45 * sash) * (1. - eave);
+    seen = mix(seen, mix(vec3(.03, .035, .045), sky * .35, .5), glass);
+    // The foot of a wall sees little sky: dark where a grazing puddle reflection lands.
+    seen *= .38 + .62 * smoothstep(0., 3., h);
+    // A ray that low has met the kerb face and the pavement in front first: grey concrete.
+    seen = mix(vec3(.085, .082, .078), seen, smoothstep(.25, .7, h));
+    // Bays along the facade (about 4.5 m, between piers); some shops and rooms are lit.
+    float along = dot(p.xz, normalize(vec2(-ray.z, ray.x) + 1e-5)) / 4.5;
+    float bay = smoothstep(.08, .2, fract(along)) * (1. - smoothstep(.8, .92, fract(along)));
+    float id = fract(sin(floor(along) * 12.9 + floor(h / 3.6) * 78.2 + top) * 43758.5);
+    seen = mix(seen, albedo * .8, (1. - bay) * glass);
+    lamp = vec3(1., .72, .45) * .45 * smoothstep(.55, .9, uNight) * glass * bay
+      * (shop * step(.35, id) + .6 * row * step(.6, id));
+  }
+  // Lit by the current sky (daylight horizon ~0.76): dim at dusk, dark at night, like the
+  // facades themselves, instead of a fixed daylight colour.
+  seen = seen * clamp(uHorizon / .76, vec3(.015), vec3(1.15)) + lamp;
+  return mix(sky, mix(sky, seen, 1. - smoothstep(30., 42., t)), strength);
+}
 `;

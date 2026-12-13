@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
-const EXOTICS_BASE = document.querySelector('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
+const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
-export const EXOTICS = ["mclaren", "bolide", "corvette", "divo", "mustang", "mache", "rb22", "alphard", "supra", "gt3rs", "f1", "f40", "huayra", "revuelto", "laferrari", "countach", "fordgt", "amg", "jesko", "attack", "m600lt", "mp45", "mp421", "gt3", "c8", "tesla"];
+export const EXOTICS = ["mclaren", "bolide", "divo", "mustang", "mache", "rb22", "supra", "gt3rs", "f1", "f40", "huayra", "revuelto", "laferrari", "countach", "fordgt", "amg", "jesko", "attack", "m600lt", "mp45", "mp421", "gt3", "c8", "tesla"];
 const FLIP = { mclaren: 1, bolide: 1, corvette: 1, divo: 1, mustang: 1, mache: 1, rb22: 1, supra: 1, gt3rs: 1, f1: 1, f40: 1, huayra: 1, revuelto: 1, countach: 1, fordgt: 1, jesko: 1, attack: 1, m600lt: 1, mp45: 1, mp421: 1, gt3: 1, c8: 1, tesla: 1 }; // models exported nose-to-+z
 const LENGTH = { rb22: 5.4, mp45: 4.5, mp421: 4.6, alphard: 4.99, f40: 4.4, supra: 4.5, countach: 4.2 };
 

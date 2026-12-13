@@ -212,7 +212,7 @@ export function numberedStreetHomes(block) {
       fit:{blankFaces:['left']},
       add:[sash(.103,1.3,null,.97,.89),door(.504,'#e5e2d4',.87),lamp(.549),drain(.013),drain(.975),
         sash(.169,1.4,coal,1.01,.96,'right'),sash(.58,1.32,coal,.99,.96,'right'),door(.787,white,.41,'right'),
-        porch(.699,.894,1.54,'gable',2,{face:'right',postWidth:.098,roofRise:.72,gableColour:white,gableMaterial:'metal'}),
+        porch(.699,.894,1.54,'gable',2,{face:'right',postWidth:.098,roofRise:.72,gableColour:white,gableMaterial:'metal',gableFill:true}),
         {kind:'board-fence',path:[[-196.8,2233.64],[-213.5,2234.17]],height:1.77,colour:'#ae916d'}],
       driveway:drive([[-179.2,2243.85],[-179.67,2239.74],[-179.74,2233.75]],[8.82,9.58,10.52]),
       planting:[bed(.298,3.11,.9,4,'#c79047',.86)],

@@ -24,7 +24,7 @@ function corridor(start, end) {
 
 test('measured Welcome Center entrance, visitor aisle and community hall remain connected', () => {
   assert.equal(layoutFor({ ...building, id: 9901 }, 9901).slicedBread, undefined);
-  assert.ok(layout.noWeapons);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   const exit = layout.doors.find(door => door.exit);
   const [wx, wz] = localToWorld(layout, exit.x, exit.z);
   assert.ok(Math.abs(wx - building.door[0]) < .04);

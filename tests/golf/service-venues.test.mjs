@@ -62,7 +62,7 @@ test('restaurant counters and CODES displays are real navigable rooms with bound
     const layout = layoutFor(b, b.id), env = interiorEnv(layout);
     const stations = townStations(b, layout, env);
     assert.deepEqual(layout.rooms.map(room => room.name), [venue.room]);
-    assert.equal(layout.noWeapons, true);
+    assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
     assert.equal(env.blocked(layout.entry[0], layout.entry[1], 0.3), false, key);
     assert.ok(stations.length && stations.every(s => s.id === 'service-counter'), key);
     for (const station of stations) assert.equal(env.blocked(station.x, station.z, 0.3), false, key);

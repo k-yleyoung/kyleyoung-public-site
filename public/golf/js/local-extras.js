@@ -12,7 +12,7 @@ import { Tower } from './local-tower.js';
 import { airportModel, extendWorld } from './local-airport.js';
 
 import { Planes } from './local-planes.js';
-const EXOTICS_BASE = document.querySelector('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
+const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
 export const ROCKET = [201, -493];
 export const GARAGE = [295, 196];
@@ -122,7 +122,7 @@ export class Extras {
     const scene = this.roam.vviews?.group.parent;
     if (!scene || this.built) return;
     this.built = true;
-    extendWorld(this.roam.world).then(() => scene.add(airportModel()));
+    extendWorld(this.roam.world).then(() => scene.add(airportModel(this.roam.world.course.bounds)));
     this.building = garage(this.roam.world.heightAt(...GARAGE));
     scene.add(this.building);
     new GLTFLoader().load(EXOTICS_BASE + 'starship.glb', ({ scene: model }) => {

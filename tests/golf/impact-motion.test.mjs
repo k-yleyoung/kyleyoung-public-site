@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from 'three';
-import { HitEffects } from '../../public/golf/js/hit-effects.js';
+import { HitEffects, GORE_BUDGET } from '../../public/golf/js/hit-effects.js';
 import { CrashEffects } from '../../public/golf/js/crash-effects.js';
 import { People } from '../../public/golf/js/people.js';
 import { Peds, pedestrianAnimation } from '../../public/golf/js/peds.js';
@@ -73,17 +73,17 @@ test('a fall follows the actual impulse, settles on a slope, then rises and clea
   }
 });
 
-test('opt-in particle impacts are frame-rate independent, slope-aligned and bounded', () => {
+test('particle impacts are frame-rate independent, slope-aligned and bounded', () => {
   const parent = new Group();
   function run(fps) {
-    const fx = new HitEffects(parent, x => x * .15, { level: 'full', random: seeded(17) });
+    const fx = new HitEffects(parent, x => x * .15, { random: seeded(17) });
     const body = { x: 0, z: 0, state: 'down' };
     fx.burst([0, 1, 0], [-2, 1, 0], 0, { intense: true, body });
     body.x = 1.2;
     for (let i = 0; i <= fps * 2; i++) fx.draw(i / fps);
     assert.ok(fx.marks.length > 8);
     assert.equal(fx.droplets.count, 0);
-    assert.equal(fx.settling.length, 0);
+    assert.ok(fx.settling.every(s => s.pool)); // only the growing pool is still tracked
     const pool = fx.marks.find(m => m.pool);
     assert.ok(pool.x > 1.2);
     const normal = new Vector3(0, 0, 1).applyQuaternion(pool.rotation);
@@ -95,28 +95,26 @@ test('opt-in particle impacts are frame-rate independent, slope-aligned and boun
   for (const mark of a.marks) assert.ok(b.marks.some(m => Math.hypot(m.x - mark.x, m.z - mark.z) < .045));
   for (let i = 0; i < 100; i++) a.burst([0, 1, 0], null, 2, { intense: true });
   a.draw(2.1);
-  assert.ok(a.droplets.count <= 192);
+  assert.ok(a.droplets.count <= GORE_BUDGET.drops);
   a.draw(3.1);
-  assert.ok(a.stains.count <= 112);
-  a.setLevel('off');
+  assert.ok(a.stains.count <= GORE_BUDGET.stains);
+  a.clear();
   assert.equal(a.stains.count + a.droplets.count + a.settling.length, 0);
-  b.draw(45);
+  b.draw(600);
   assert.equal(b.stains.count, 0);
   a.dispose();
   b.dispose();
   assert.equal(parent.children.length, 0);
 });
 
-test('water, reduced and off modes never accumulate surface marks', () => {
-  for (const level of ['off', 'reduced', 'full']) {
-    const fx = new HitEffects(new Group(), () => level === 'full' ? null : 0, { level });
-    fx.burst([0, 1, 0], null, 0, { intense: true });
-    fx.draw(.1);
-    assert.equal(fx.droplets.count === 0, level === 'off');
-    fx.draw(1);
-    assert.equal(fx.stains.count, 0);
-    fx.dispose();
-  }
+test('water never accumulates surface marks', () => {
+  const fx = new HitEffects(new Group(), () => null);
+  fx.burst([0, 1, 0], null, 0, { intense: true });
+  fx.draw(.1);
+  assert.ok(fx.droplets.count > 0);
+  fx.draw(1);
+  assert.equal(fx.stains.count, 0);
+  fx.dispose();
 });
 
 test('driver injury uses peak absorbed speed and fragments originate at contact', () => {

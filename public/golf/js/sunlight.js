@@ -1,6 +1,8 @@
-// A local sun map complements the city-wide baked terrain and foliage lighting.
-// Only upload positions and indices for nearby, streamed solid geometry. Instance
-// transforms are compacted every frame by the existing crowd and traffic batches.
+// Cascaded sun shadows for the WebGPU city pass. A sharp near map follows the camera with
+// contact hardening; a wider far map carries building and tree shadows across the street
+// and down the block. Both snap to their texel grids so nothing crawls while walking or
+// driving. Only positions and indices of nearby, streamed solid geometry are uploaded.
+// Instance transforms are compacted every frame by the existing crowd and traffic batches.
 import * as THREE from 'three';
 import { lowSunDirection, directSun } from './weather-light.js';
 import { sunDirection } from './terrain.js';
@@ -9,11 +11,19 @@ const RESOLUTION = 1536;
 const EXTENT = 25;
 // Light-space depth spans the orthographic near/far range (metres).
 const DEPTH_RANGE = 99.9;
+// The far cascade: 280 m square, centred ahead of the camera.
+export const FAR_RESOLUTION = 2048;
+export const FAR_EXTENT = 140;
+const FAR_DEPTH = 420;
+const FAR_AHEAD = 95;
 // Penumbra width per metre of caster height. The sun disc alone gives ~.0093;
 // skylight scattering in humid Missouri air widens it in practice.
 const PENUMBRA_SLOPE = .016;
 const MIN_PENUMBRA = .6;
 const MAX_PENUMBRA = 3.4;
+// Fraction of direct light a clear sun contributes on a surface facing it. The city
+// materials already shade surfaces turned away from the sun, so only lit faces darken.
+export const SHADOW_STRENGTH = .6;
 
 // Penumbra radius in shadow-map texels for a caster `height` metres above the
 // receiver. Mirrors the WGSL in castShade for tests and tuning.
@@ -21,6 +31,18 @@ export function penumbraTexels(height) {
   const texels = height * PENUMBRA_SLOPE * RESOLUTION / (2 * EXTENT);
   return Math.min(MAX_PENUMBRA, Math.max(MIN_PENUMBRA, texels));
 }
+
+/**
+ * Shadow strength for the weather: none at night or under overcast, softer in haze. A clear
+ * golden-hour sun still outshines the sky: its shadows stay deep while the scene dims.
+ */
+export function sunPower(weather) {
+  const night = weather?.night ?? 0, cloud = weather?.cloud ?? 0, mist = weather?.mist ?? 0;
+  const twilight = Math.min(1, Math.max(0, weather?.twilight ?? 0));
+  const dim = night >= 1 ? 1 : night * (1 - .78 * twilight);
+  return SHADOW_STRENGTH * (1 - dim) * (1 - .93 * cloud) * (1 - .35 * Math.min(1, mist));
+}
+
 const vertex = /* wgsl */ `
 @group(0) @binding(0) var<uniform> light: mat4x4f;
 @vertex fn projectLight(@location(0) position: vec3f,
@@ -59,30 +81,36 @@ struct Branch {
 }`;
 
 export const sunShader = /* wgsl */ `
-struct Sun { fromView: mat4x4f, power: f32, sx: f32, sy: f32, sz: f32 };
+struct Sun { fromView: mat4x4f, farView: mat4x4f, power: f32, sx: f32, sy: f32, sz: f32, tint: vec4f };
 @group(0) @binding(5) var<uniform> sun: Sun;
 @group(0) @binding(6) var sunlight: texture_depth_2d;
 @group(0) @binding(7) var pcf: sampler_comparison;
-// Integrate only the lit air between the camera and the first opaque
-// surface. Sample the same moving leaf cutouts as the shadows on the street.
+@group(0) @binding(8) var farlight: texture_depth_2d;
+fn boxEdge(p: vec3f) -> f32 { return max(max(abs(p.x), abs(p.y)), abs(p.z)); }
+// Lit air between the camera and the first opaque surface: shafts through leaves near the
+// camera from the sharp map, and between buildings down the block from the far map.
 // Skip the work outside the sunward cone and during rain or darkness.
 fn scatteredLight(pixel: vec2f, size: vec2f, z: f32) -> vec3f {
   let view = normalize(vec3f((pixel-size*.5) * vec2f(1.,-1.) * lens.z, -1.));
   let phase = dot(view,vec3f(sun.sx,sun.sy,sun.sz));
-  if (phase < .65 || sun.power < .035) { return vec3f(0.); }
-  let distance = min(26., z / max(.01,-view.z));
-  let begin = (sun.fromView * vec4f(0.,0.,0.,1.)).xyz;
-  let path = (sun.fromView * vec4f(view*distance,0.)).xyz;
+  if (phase < .6 || sun.power < .03) { return vec3f(0.); }
+  let distance = min(120., z / max(.01,-view.z));
   let jitter = fract(52.982 * fract(dot(pixel,vec2f(.06711,.00584))));
   var lit = 0.;
-  for (var i=0; i<9; i++) {
-    let clip = begin + path*((f32(i)+jitter)/9.);
-    let fade = 1. - smoothstep(.79,.98,max(max(abs(clip.x),abs(clip.y)),abs(clip.z)));
-    let uv = clip.xy * vec2f(.5,-.5) + .5;
-    lit += fade * textureSampleCompareLevel(sunlight,pcf,uv,clip.z*.5+.5);
+  for (var i=0; i<12; i++) {
+    let t = distance * pow((f32(i)+jitter)/12., 1.6);
+    let p = vec4f(view * t, 1.);
+    let clip = (sun.fromView * p).xyz;
+    if (boxEdge(clip) < .97) {
+      lit += textureSampleCompareLevel(sunlight,pcf,clip.xy * vec2f(.5,-.5) + .5,clip.z*.5+.5);
+    } else {
+      let far = (sun.farView * p).xyz;
+      let fade = 1. - smoothstep(.85,.99,boxEdge(far));
+      lit += fade * textureSampleCompareLevel(farlight,pcf,far.xy * vec2f(.5,-.5) + .5,far.z*.5+.5);
+    }
   }
-  let glow = smoothstep(.65,1.,phase) * (.15 + .85*pow(max(phase,0.),12.));
-  return vec3f(1.,.79,.53) * (glow * lit * distance * sun.power * .0034);
+  let glow = smoothstep(.6,1.,phase) * (.12 + .88*pow(max(phase,0.),10.));
+  return sun.tint.rgb * (glow * lit / 12. * min(distance, 120.) * sun.power * .0062);
 }
 // Contact-hardening shade: a four-texel blocker search estimates how far the
 // caster sits above the receiver, so a tyre or wall base stays crisp while
@@ -121,6 +149,33 @@ fn castShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
     lit += textureSampleCompareLevel(sunlight, pcf, uv + disk[i] * r, d);
   }
   return strength * (1. - .125 * lit);
+}
+// The far cascade: a fixed soft kernel (about 25 cm) for buildings, trees and poles.
+fn farShade(view: vec4f) -> f32 {
+  let clip = (sun.farView * view).xyz;
+  let fade = 1. - smoothstep(.82, .99, boxEdge(clip));
+  if (fade < .001) { return 0.; }
+  let uv = clip.xy * vec2f(.5,-.5) + .5;
+  let d = clip.z * .5 + .5 - .00012;
+  let r = 1.35 / ${FAR_RESOLUTION.toFixed(1)};
+  let disk = array<vec2f, 8>(
+    vec2f(.98,.17), vec2f(-.17,.98), vec2f(-.98,-.17), vec2f(.17,-.98),
+    vec2f(.38,.38), vec2f(-.38,.38), vec2f(-.38,-.38), vec2f(.38,-.38));
+  var lit = 0.;
+  for (var i = 0; i < 8; i++) {
+    lit += textureSampleCompareLevel(farlight, pcf, uv + disk[i] * r, d);
+  }
+  return sun.power * fade * (1. - .125 * lit);
+}
+// Blend the cascades across the edge of the sharp map.
+fn cascadeShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
+  let xy = (pixel - size * .5) * vec2f(1., -1.) * lens.z * z;
+  let view = vec4f(xy, -z, 1.);
+  let near = 1. - smoothstep(.72, .99, boxEdge((sun.fromView * view).xyz));
+  var shade = 0.;
+  if (near > 0.) { shade = castShade(pixel, size, z); }
+  if (near < 1.) { shade += (1. - near) * farShade(view); }
+  return shade;
 }`;
 
 export async function sunlightPass(device) {
@@ -129,46 +184,60 @@ export async function sunlightPass(device) {
     { arrayStride: 64, stepMode: 'instance', attributes: [0,1,2,3].map(i =>
       ({ shaderLocation: i + 1, offset: 16 * i, format: 'float32x4' })) },
   ];
-  const depthStencil = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less',
-    depthBias: 2, depthBiasSlopeScale: 2.5 };
+  const depthStencil = (bias, slope) => ({ format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less',
+    depthBias: bias, depthBiasSlopeScale: slope });
   const foliage = device.createShaderModule({ code: canopy });
-  const [pipeline, trees] = await Promise.all([
-    device.createRenderPipelineAsync({
-      layout: 'auto', depthStencil,
-      vertex: { module: device.createShaderModule({ code: vertex }), entryPoint: 'projectLight', buffers: streams },
-    }),
-    device.createRenderPipelineAsync({
-      layout: 'auto', depthStencil,
-      vertex: { module: foliage, entryPoint: 'tree', buffers: [...streams,
-        { arrayStride: 8, attributes: [{ shaderLocation: 5, offset: 0, format: 'float32x2' }] },
-        { arrayStride: 4, attributes: [{ shaderLocation: 6, offset: 0, format: 'float32' }] },
-      ] },
-      fragment: { module: foliage, entryPoint: 'cutout', targets: [] },
-    }),
+  const solid = device.createShaderModule({ code: vertex });
+  const solidPipeline = (bias, slope) => device.createRenderPipelineAsync({
+    layout: 'auto', depthStencil: depthStencil(bias, slope),
+    vertex: { module: solid, entryPoint: 'projectLight', buffers: streams },
+  });
+  const treePipeline = (bias, slope) => device.createRenderPipelineAsync({
+    layout: 'auto', depthStencil: depthStencil(bias, slope),
+    vertex: { module: foliage, entryPoint: 'tree', buffers: [...streams,
+      { arrayStride: 8, attributes: [{ shaderLocation: 5, offset: 0, format: 'float32x2' }] },
+      { arrayStride: 4, attributes: [{ shaderLocation: 6, offset: 0, format: 'float32' }] },
+    ] },
+    fragment: { module: foliage, entryPoint: 'cutout', targets: [] },
+  });
+  const [pipeline, trees, farPipeline, farTrees] = await Promise.all([
+    solidPipeline(2, 2.5), treePipeline(2, 2.5), solidPipeline(3, 3.2), treePipeline(3, 3.2),
   ]);
-  const view = device.createTexture({ size: [RESOLUTION, RESOLUTION], format: 'depth24plus',
-    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }).createView();
+  const depthTexture = size => device.createTexture({ size: [size, size], format: 'depth24plus',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const nearMap = depthTexture(RESOLUTION), farMap = depthTexture(FAR_RESOLUTION);
+  const view = nearMap.createView(), farView = farMap.createView();
   const sampler = device.createSampler({ compare: 'less-equal', minFilter: 'linear', magFilter: 'linear' });
   const uniform = size => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const matrix = uniform(64), sun = uniform(80), wind = uniform(80);
-  const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-    { binding: 0, resource: { buffer: matrix } },
-  ] });
-  const bindings = [{ binding: 5, resource: { buffer: sun } }, { binding: 6, resource: view }, { binding: 7, resource: sampler }];
-  const lamp = new THREE.OrthographicCamera(-EXTENT, EXTENT, EXTENT, -EXTENT, .1, 100);
+  const sun = uniform(160);
+  const cascades = [
+    { key: 'near', pipeline, trees, view, matrix: uniform(64), wind: uniform(80), resolution: RESOLUTION,
+      lamp: new THREE.OrthographicCamera(-EXTENT, EXTENT, EXTENT, -EXTENT, .1, 100), lift: 50, ahead: 10, limit: 160 },
+    { key: 'far', pipeline: farPipeline, trees: farTrees, view: farView, matrix: uniform(64), wind: uniform(80),
+      resolution: FAR_RESOLUTION, lamp: new THREE.OrthographicCamera(-FAR_EXTENT, FAR_EXTENT, FAR_EXTENT, -FAR_EXTENT, .1, FAR_DEPTH),
+      lift: FAR_DEPTH / 2, ahead: FAR_AHEAD, limit: 1200 },
+  ];
+  for (const c of cascades) {
+    c.group = device.createBindGroup({ layout: c.pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: c.matrix } }] });
+    c.projection = new THREE.Matrix4();
+    c.frustum = new THREE.Frustum();
+    c.windData = new Float32Array(20);
+    c.nearTrees = new Float32Array(16 * c.limit);
+    c.leafBindings = null;
+  }
+  const bindings = [{ binding: 5, resource: { buffer: sun } }, { binding: 6, resource: view },
+    { binding: 7, resource: sampler }, { binding: 8, resource: farView }];
   const direction = sunDirection(), midday = direction.clone(), low = direction.clone();
-  const focus = new THREE.Vector3(), eyeSun = new THREE.Vector3();
-  const projection = new THREE.Matrix4();
-  const frustum = new THREE.Frustum();
-  const data = new Float32Array(20);
+  const focus = new THREE.Vector3(), eyeSun = new THREE.Vector3(), forward = new THREE.Vector3();
+  const relative = new THREE.Matrix4();
+  const data = new Float32Array(40);
   const cache = new Map();
   let frame = 0;
-  let leafTexture, leafBindings, leafData;
+  let leafTexture, leafData;
   const treeMatrix = new THREE.Matrix4();
   const crown = new THREE.Sphere();
-  const windData = new Float32Array(20);
-  const nearTrees = new Float32Array(16 * 160);
-  function leafGroup(uniforms) {
+  const leafSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  function leafGroup(uniforms, c) {
     const { data, width, height } = uniforms.tLeaves.value.image;
     if (leafData !== data) {
       leafTexture?.destroy();
@@ -176,15 +245,16 @@ export async function sunlightPass(device) {
         usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
       device.queue.writeTexture({ texture: leafTexture }, data, { bytesPerRow: width * 4 }, [width, height]);
       leafData = data;
-      leafBindings = device.createBindGroup({ layout: trees.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: wind } },
-        { binding: 1, resource: leafTexture.createView() },
-        { binding: 2, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
-      ] });
+      for (const k of cascades) k.leafBindings = null;
     }
-    windData[16] = uniforms.uTime.value;
-    device.queue.writeBuffer(wind, 0, windData);
-    return leafBindings;
+    c.leafBindings ??= device.createBindGroup({ layout: c.trees.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer: c.wind } },
+      { binding: 1, resource: leafTexture.createView() },
+      { binding: 2, resource: leafSampler },
+    ] });
+    c.windData[16] = uniforms.uTime.value;
+    device.queue.writeBuffer(c.wind, 0, c.windData);
+    return c.leafBindings;
   }
   function upload(array, usage) {
     const buffer = device.createBuffer({ size: Math.ceil(array.byteLength / 4) * 4, usage, mappedAtCreation: true });
@@ -192,22 +262,23 @@ export async function sunlightPass(device) {
     buffer.unmap();
     return buffer;
   }
-  function cast(draw, mesh) {
+  function cast(draw, mesh, c) {
     const { geometry, instanceMatrix } = mesh;
-    const leaf = mesh.userData.leafShadow;
+    // Leaf cards need their atlas coordinates; anything else casts as solid geometry.
+    const leaf = mesh.userData.leafShadow && geometry.attributes.uv && geometry.attributes.aFoliage;
     let count = instanceMatrix ? mesh.count : 1;
     if (leaf) {
       // The visible batch spans hundreds of metres. Only submit crowns
-      // that can cast onto this local light volume.
+      // that can cast onto this light volume.
       count = 0;
-      for (let i = 0; i < mesh.count && count * 16 < nearTrees.length; i++) {
+      for (let i = 0; i < mesh.count && count < c.limit; i++) {
         mesh.getMatrixAt(i, treeMatrix);
         crown.copy(geometry.boundingSphere).applyMatrix4(treeMatrix);
-        if (!frustum.intersectsSphere(crown)) continue;
-        treeMatrix.toArray(nearTrees, count++ * 16);
+        if (!c.frustum.intersectsSphere(crown)) continue;
+        treeMatrix.toArray(c.nearTrees, count++ * 16);
       }
     }
-    if (!count || (!instanceMatrix && !frustum.intersectsObject(mesh))) return;
+    if (!count || (!instanceMatrix && !c.frustum.intersectsObject(mesh))) return;
     let buffers = cache.get(mesh);
     if (!buffers) {
       const { position } = geometry.attributes;
@@ -216,67 +287,101 @@ export async function sunlightPass(device) {
         uv: leaf && upload(geometry.attributes.uv.array, GPUBufferUsage.VERTEX),
         kind: leaf && upload(geometry.attributes.aFoliage.array, GPUBufferUsage.VERTEX),
         index: geometry.index && upload(geometry.index.array, GPUBufferUsage.INDEX),
+        capacity: instanceMatrix?.count ?? 1,
         transforms: device.createBuffer({ size: 64 * (instanceMatrix?.count ?? 1),
           usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }),
+        leafTransforms: {},
       };
       cache.set(mesh, buffers);
     }
     buffers.used = frame;
+    let transforms = buffers.transforms;
     if (leaf) {
-      draw.setPipeline(trees);
-      draw.setBindGroup(0, leafGroup(mesh.material.uniforms));
+      // Each cascade keeps its own crown list; queue writes land before either pass runs.
+      const size = 64 * Math.min(c.limit, buffers.capacity);
+      transforms = buffers.leafTransforms[c.key] ??= device.createBuffer({ size, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      count = Math.min(count, size / 64);
+      device.queue.writeBuffer(transforms, 0, c.nearTrees, 0, 16 * count);
+      draw.setPipeline(c.trees);
+      draw.setBindGroup(0, leafGroup(mesh.material.uniforms, c));
       draw.setVertexBuffer(2, buffers.uv);
       draw.setVertexBuffer(3, buffers.kind);
+    } else if (buffers.uploaded !== frame) {
+      buffers.uploaded = frame;
+      if (instanceMatrix) device.queue.writeBuffer(buffers.transforms, 0, instanceMatrix.array, 0, 16 * Math.min(count, buffers.capacity));
+      else device.queue.writeBuffer(buffers.transforms, 0, new Float32Array(mesh.matrixWorld.elements));
     }
-    if (instanceMatrix) device.queue.writeBuffer(buffers.transforms, 0, leaf ? nearTrees : instanceMatrix.array, 0, 16 * count);
-    else device.queue.writeBuffer(buffers.transforms, 0, new Float32Array(mesh.matrixWorld.elements));
+    count = Math.min(count, buffers.capacity);
     draw.setVertexBuffer(0, buffers.position);
-    draw.setVertexBuffer(1, buffers.transforms);
+    draw.setVertexBuffer(1, transforms);
     if (buffers.index) {
       draw.setIndexBuffer(buffers.index, geometry.index.array instanceof Uint16Array ? 'uint16' : 'uint32');
       draw.drawIndexed(geometry.index.count, count);
     } else draw.draw(geometry.attributes.position.count, count);
     if (leaf) {
-      draw.setPipeline(pipeline);
-      draw.setBindGroup(0, group);
+      draw.setPipeline(c.pipeline);
+      draw.setBindGroup(0, c.group);
     }
   }
-  function render(encoder, scene, camera, weather) {
+  function place(c, camera) {
+    camera.getWorldDirection(forward);
+    if (c.key === 'far') { forward.y = 0; forward.normalize(); }
+    focus.copy(camera.position).addScaledVector(forward, c.ahead);
+    c.lamp.position.copy(focus).addScaledVector(direction, c.lift);
+    c.lamp.lookAt(focus);
+    c.lamp.updateMatrixWorld();
+    c.projection.multiplyMatrices(c.lamp.projectionMatrix, c.lamp.matrixWorldInverse);
+    // Snap to the light texel grid to prevent crawling when walking.
+    for (const i of [12, 13]) c.projection.elements[i] = Math.round(c.projection.elements[i] * c.resolution / 2) * 2 / c.resolution;
+    c.frustum.setFromProjectionMatrix(c.projection);
+    c.projection.toArray(c.windData);
+    device.queue.writeBuffer(c.matrix, 0, c.windData, 0, 16);
+  }
+  const casters = [];
+  let farEvery = 1;
+  function render(encoder, scene, camera, weather, tint) {
     frame++;
-    camera.getWorldDirection(focus).multiplyScalar(10).add(camera.position);
     lowSunDirection(low, weather?.night ?? 0, weather?.morning);
     directSun(direction, midday, low, weather?.twilight);
-    lamp.position.copy(focus).addScaledVector(direction, 50);
-    lamp.lookAt(focus);
-    lamp.updateMatrixWorld();
-    projection.multiplyMatrices(lamp.projectionMatrix, lamp.matrixWorldInverse);
-    // Snap to the light texel grid to prevent crawling when walking.
-    for (const i of [12, 13]) projection.elements[i] = Math.round(projection.elements[i] * RESOLUTION / 2) * 2 / RESOLUTION;
-    frustum.setFromProjectionMatrix(projection);
-    projection.toArray(data);
-    projection.toArray(windData);
-    device.queue.writeBuffer(matrix, 0, data, 0, 16);
-    projection.multiply(camera.matrixWorld).toArray(data);
-    data[16] = .31 * (1 - (weather?.night ?? 0)) * (1 - .93 * (weather?.cloud ?? 0));
-    eyeSun.copy(direction).transformDirection(camera.matrixWorldInverse).toArray(data, 17);
+    const power = sunPower(weather);
+    const [near, far] = cascades;
+    // The wide map refreshes every other frame under load; its matrix stays with its depth.
+    const farFrame = frame % farEvery === 0 || far.stale;
+    place(near, camera);
+    if (farFrame) { place(far, camera); far.stale = false; }
+    relative.multiplyMatrices(near.projection, camera.matrixWorld).toArray(data, 0);
+    relative.multiplyMatrices(far.projection, camera.matrixWorld).toArray(data, 16);
+    data[32] = power;
+    eyeSun.copy(direction).transformDirection(camera.matrixWorldInverse).toArray(data, 33);
+    data[36] = tint?.x ?? 1; data[37] = tint?.y ?? .79; data[38] = tint?.z ?? .53; data[39] = 1;
     device.queue.writeBuffer(sun, 0, data);
-    const draw = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
-      view, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store',
-    } });
-    draw.setPipeline(pipeline);
-    draw.setBindGroup(0, group);
-    if (data[16] > .001) scene.traverseVisible(mesh => {
-      if (mesh.isMesh && mesh.castShadow) cast(draw, mesh);
+    casters.length = 0;
+    if (power > .001) scene.traverseVisible(mesh => {
+      if (mesh.isMesh && mesh.castShadow) casters.push(mesh);
     });
-    draw.end();
+    for (const c of farFrame ? cascades : [near]) {
+      const draw = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
+        view: c.view, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store',
+      } });
+      draw.setPipeline(c.pipeline);
+      draw.setBindGroup(0, c.group);
+      for (const mesh of casters) cast(draw, mesh, c);
+      draw.end();
+    }
     for (const [mesh, buffers] of cache) {
       if (frame - buffers.used < 24) continue;
       buffers.position.destroy();
       buffers.transforms.destroy();
       buffers.index?.destroy();
+      for (const b of Object.values(buffers.leafTransforms)) b.destroy();
       if (buffers.uv) { buffers.uv.destroy(); buffers.kind.destroy(); }
       cache.delete(mesh);
     }
   }
-  return { render, bindings };
+  return {
+    render, bindings, direction,
+    set farInterval(n) { farEvery = Math.max(1, n | 0); },
+    invalidate() { cascades[1].stale = true; },
+    stats: () => ({ casters: casters.length, cached: cache.size }),
+  };
 }

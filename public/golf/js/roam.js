@@ -1,4 +1,5 @@
 import { readComfort, saveComfort, tuneMovement, comfortSettings } from './player-comfort.js';
+import { trafficSignalList } from './streetscape-photo-fixtures.js';
 import { Indicators } from './road-instruments.js';
 import { trafficSignalSide } from './car-signals.js';
 import { NightSession } from './night-session.js';
@@ -26,11 +27,12 @@ import { drivewayParking } from './driveway-parking.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
+import { HomeLife } from './home-life.js';
 import { DEMO_ID } from './town-progress.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
-import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR } from './avatar.js';
+import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
 import { LocalMenu } from './local-menu.js';
@@ -41,8 +43,10 @@ import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
 import { stairLanding } from './dale-interior.js';
-import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage } from './combat.js';
+import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
+import { PoliceCrews } from './npc-officers.js';
+import { PoliceChase } from './police-chase.js';
 import * as cmb from './roam-combat.js';
 import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
 import { editAppearance } from './appearance-view.js';
@@ -59,7 +63,11 @@ import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } f
 import { buildInterior, disposeInterior } from './interior-view.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
-import { CombatGlyphs } from './combat-glyphs.js';
+import { CombatFx } from './combat-fx.js';
+import * as gunplay from './combat-play.js';
+import { CombatArms } from './combat-arms.js'; // weapon wheel, melee, grenades, armour, scopes, bullets on the city
+import { counterBlock } from './combat-shop.js';
+import * as driveby from './combat-driveby.js';
 import { LocalSession, WORLD_PLAYER_LIMIT } from './net.js';
 import * as core from './roam-core.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
@@ -77,6 +85,12 @@ import { CircuitTrial, circuitGap, circuitGoalText, circuitVehicle, formatCircui
 import { CircuitView } from './circuit-view.js';
 import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
+import { InteriorFray, interiorRemote } from './interior-fray.js';
+import { DestructionView } from './destruct-view.js';
+import { FireSystem } from './fire-system.js';
+import { CarTheft } from './car-theft-play.js';
+import { PhoneSystem } from './phone-system.js';
+import { TrainRoam } from './train-roam.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -115,16 +129,17 @@ function jobTime(seconds) {
 export class Systems {
   constructor({ world, quality, tier, rng }) {
     const c = world.course;
-    const signals = (c.signals ?? []).flatMap(junction => {
-      const point = c.junctions?.[junction];
-      return point ? [{ x: point[0], z: point[1], junction }] : [];
-    });
+    // Signalised junctions, with the downtown Washington St timing group (streetscape-photo-fixtures.js).
+    const signals = trafficSignalList(c);
     this.world = world;
     this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true, streetLife: true,
-      roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z) });
+      roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z), drivers: true,
+      physics: { world, newVehicle, vehicleStep } }); // hard-hit cars slide off their lane (traffic.js)
     this.peds = new Peds(buildWalkways(c, world), world, { rng, max: PEDS_FOR[tier] ?? 20, streetLife: true });
     // Police cars on the real vehicle model; their steering is scaled for it (roam-combat.js).
-    this.police = new Police(c, world, { rng, vehicleApi: cmb.policeVehicleApi({ newVehicle, vehicleStep }) });
+    // Near the player they break fences, poles and weak walls like the player's car (traffic.js breakables).
+    const breakStep = (v, input, w, dt, near) => vehicleStep(v, input, w, dt, this.traffic.breakables(v, near));
+    this.police = new Police(c, world, { rng, vehicleApi: cmb.policeVehicleApi({ newVehicle, vehicleStep: breakStep }) });
     this.weather = streetWeatherAt(0);
     this.authority = 'host';
     this.pending = null;
@@ -167,7 +182,15 @@ export class Systems {
   update(dt, ctx) {
     if (this.authority === 'host') {
       this.traffic.setObstacles(ctx.obstacles);
+      // Drivers pull over for sirens; their horns warn pedestrians and are played by updateCityAudio (traffic-drivers.js).
+      const sirens = this.sirenList ??= [];
+      sirens.length = 0;
+      for (const u of this.police.units) if (u.siren && u.vehicle) sirens.push(u.vehicle);
+      for (const e of ctx.sirens ?? []) sirens.push(e);
+      this.traffic.setSirens(sirens);
       this.traffic.step(dt, this.weather.wetness, ctx.players);
+      this.trafficEvents = this.traffic.drainEvents();
+      for (const e of this.trafficEvents) if (e.type === 'horn') this.peds.warnOfHorn(e);
       this.sampleWeather();
       this.peds.step(dt, { weather: this.weather, players: ctx.players, vehicles: ctx.movers, parked: ctx.parked, threats: ctx.threats ?? [] });
       // Police: suspects carry their own heat level; sight and arrests of the local player are judged locally.
@@ -296,7 +319,7 @@ export class Roam {
     const sun = new THREE.DirectionalLight(0xffffff, 1.1);
     sun.position.set(4, 10, 6);
     this.interiorScene.add(sun);
-    this.interiorPeople = new People(4 + SHOP_VISITORS);
+    this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
@@ -333,11 +356,19 @@ export class Roam {
     this.initCombat();
     this.initEconomy();
     this.town = new TownLife(this);
+    try { this.homes = new HomeLife(this); } catch (err) { console.error('Homes are off:', err); } // home-life.js
     this.postcards = new PostcardTrail(this, makeHudElement);
     this.boat = new LakeTrip(this);
     this.flight = new RiverAir(this);
     this.streetJobs = new StreetJobs(this);
     this.roadside = new RoadsideAssist(this);
+    try { this.destruct = new DestructionView(this); } catch (err) { console.error('Destruction is off:', err); } // destruct-view.js
+    if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
+    try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
+    try { this.arms = new CombatArms(this); } catch (err) { console.error('Weapon wheel is off:', err); } // combat-arms.js
+    try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
+    try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
+    try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
   }
 
   // ---------- events (seams for networking, weapons and police) ----------
@@ -376,11 +407,14 @@ export class Roam {
       WEBSTER_BAYS.forEach(([x,z,heading,kind,colour], i) =>
         this.addVehicle(newVehicle(kind, [x,z], heading, { id: 'park:' + (91000+i), colour })));
     }
+    // Cars at the airport terminal (airport-ground-layout.js TERMINAL_CARS), with their own ids
+    (this.course.airportParked ?? []).forEach(([x, z, heading, kind, colour], i) =>
+      this.addVehicle(newVehicle(parkedVehicleKind(kind) ?? 'car', [x, z], heading, { id: 'park:' + (92000 + i), colour })));
     for (const v of drivewayParking(w, this.env)) this.addVehicle(v);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
     // The downloaded cars live in the parking tower by the Dale Drive house.
-    const exotics = ["mclaren", "bolide", "corvette", "divo", "mustang", "mache", "rb22", "alphard", "supra", "gt3rs", "f1", "f40", "huayra", "revuelto", "laferrari", "countach", "fordgt", "amg", "jesko", "attack", "m600lt", "mp45", "mp421", "gt3", "c8", "tesla"];
+    const exotics = ["mclaren", "bolide", "divo", "mustang", "mache", "rb22", "supra", "gt3rs", "f1", "f40", "huayra", "revuelto", "laferrari", "countach", "fordgt", "amg", "jesko", "attack", "m600lt", "mp45", "mp421", "gt3", "c8", "tesla"];
     for (const name of exotics) this.addVehicle(Object.assign(newVehicle('coupe', [...TOWER], 0, { id: 'exotic:' + name }), {}));
     for (const v of this.vehicles.values()) {
       if (v.kind === 'heli') heliStep(v, { engine: false }, w, 1 / 60);
@@ -456,7 +490,6 @@ export class Roam {
       if (!saveLook(look) || !saveStyle(this.wardrobe)) hud.toast('Look changed for this visit. Storage is unavailable.');
       this.setPaused(false);
     });
-    hud.on('hit-effects', (value) => this.hitEffects.setLevel(value));
     hud.on('equipment', () => this.openEquipment());
     hud.on('equip', (id) => {
       if (hud.equipmentOpen && this.player.mode === 'foot' && cmb.selectWeapon(this.loadout, id)) hud.close();
@@ -518,17 +551,18 @@ export class Roam {
     // On foot with a gun the mouse wheel switches weapons instead of zooming.
     const wheel = input.takeWheel?.() ?? { pixels: 0, notches: 0 };
     const l = this.loadout;
-    const wheelSwitch = !golf && this.player.mode === 'foot' && (l.owned.pistol || l.owned.shotgun || l.owned.rifle);
+    const wheelSwitch = !golf && this.player.mode === 'foot' && cmb.ownsAny(l);
     if (wheelSwitch) pinch += wheel.pixels * 0.4;
     const raw = firstPad(navigator);
     const pad = raw ? readPad(raw) : null;
     const padPressed = this.padEdges.update(pad).pressed;
     const touch = this.touch ? this.touch.take() : null;
-    if (!this.boat?.active && !this.flight?.active && (pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
+    if (!this.arms && !this.boat?.active && !this.flight?.active && (pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
     let look = locked;
     if (input.touch && touch) touch.look = drag;
     else look = { dx: locked.dx + drag.dx, dy: locked.dy + drag.dy };
     const intent = core.intentFrom({ keys: input.keys, pressed, look, wheel: -pinch / 0.4, weaponWheel: wheelSwitch ? wheel.notches : 0, pad, padPressed, touch }, dt);
+    if (!golf && !this.boat?.active && !this.flight?.active) this.arms?.wheelFrame(intent, { keys: input.keys, pressed, touch, pad, padPressed, dt }); // hold Q / LB: the weapon wheel
     if (intent.device) this.device = intent.device;
     if (!this.flight?.active && !this.boat?.active && !golf) {
       tuneMovement(intent,this.player.mode,this.comfort);
@@ -540,6 +574,8 @@ export class Roam {
       }
     }
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
+    const phoned = this.phone?.intent(intent, { pad, padPressed, dt }); // phone-system.js: out in hand, or held D-pad up
+    if (phoned) return phoned;
     if (this.boat?.active || this.flight?.active) return intent;
     if (this.town?.input(dt, pad, padPressed, pressed)) return core.neutralIntent();
     if (this.paused && this.hud.overlayOpen && padPressed.size) {
@@ -568,7 +604,7 @@ export class Roam {
   frame(dt) {
     const t0 = performance.now();
     const intent = this.gatherIntent(dt);
-    this.step(dt, intent);
+    this.step(dt * (this.arms?.timeScale(dt) ?? 1), intent); // the weapon wheel slows time offline
     const t1 = performance.now();
     this.render(dt);
     const t2 = performance.now();
@@ -586,6 +622,8 @@ export class Roam {
       return;
     }
     this.time += dt;
+    intent = this.carTheft?.step(dt, intent) ?? intent; // car-theft-play.js: walk to the door, break in, hotwire, carjack
+    intent = this.trains?.intercept(dt, intent) ?? intent; // train-roam.js: the locomotive's controls while in the cab
     this.roadSnow = snowCover(this.roadSnow, this.sky === 'snow' && this.player.mode !== 'golf', dt);
     if (this.flight?.active) return this.flight.step(dt, intent);
     if (this.boat?.active) return this.boat.step(dt, intent);
@@ -599,7 +637,8 @@ export class Roam {
       if (p.mode === 'foot' || p.mode === 'swim') this.stepFoot(i, dt, this.env);
       else if (p.mode === 'interior') this.stepFoot(i, dt, this.inside.env);
       else if (p.mode === 'vehicle') this.stepVehicle(i, dt);
-      else if (p.mode === 'down' && core.stepDown(p, dt)) this.respawnAt(respawnPoint(this.course, this.rng), this.busted ? 'busted' : 'down');
+      else if (p.mode === 'down' && core.stepDown(p, dt)) this.respawnAt(this.chase?.respawnPoint(this.busted) ?? respawnPoint(this.course, this.rng), this.busted ? 'busted' : 'down');
+      if (p.mode === 'down' && this.avatar.knocked && !(this.avatar.restT > 0)) avatarStep(this.avatar, {}, this.env, dt); // a thrown body lands and slides
       this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates());
       this.town?.tick();
       this.stepRegister(dt, i.pause || this.hud.overlayOpen);
@@ -615,10 +654,13 @@ export class Roam {
     core.regen(p, dt);
     const sys = this.systems;
     sys.update(dt, sys.authority === 'host' ? this.systemsContext() : { idle: this.vehicles.values() });
+    if (sys.authority === 'host') for (const call of sys.peds.takeCalls()) if (call.id === this.playerId) this.chase ? this.chase.call(call) : this.reportHeat(HEAT.events[call.crime] ? call.crime : 'brandish', [call.x, call.z]); // 911 calls (peds.js)
     this.stepCombat(this.postcards?.lens || p.mode === 'golf' || this.hud.overlayOpen ? core.neutralIntent() : intent, dt);
     this.stepCircuit(dt);
     this.streetJobs?.step(dt);
     this.roadside?.step(dt);
+    this.blaze?.step(dt);
+    this.trains?.step(dt); // train-roam.js: scheduled trains, crossings, riders, train collisions
   }
 
   look(i, dt) {
@@ -764,7 +806,7 @@ export class Roam {
       if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
       const flown = this.local?.extras.roadster.step(v, control, dt);
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
-        snow: this.roadSnow, wetness: this.systems.weather.wetness }).hits;
+        snow: this.roadSnow, wetness: this.systems.weather.wetness, ...this.destruct?.near(v) }).hits;
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
@@ -782,7 +824,7 @@ export class Roam {
         const point = [q?.x ?? v.x, (q?.y ?? v.y) + .88, q?.z ?? v.z];
         const from = [point[0] - (h.dir?.[0] ?? 0), point[1] - .3, point[2] - (h.dir?.[1] ?? 0)];
         if (this.systems.authority === 'host') {
-          this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: h.speed / 12 });
+          this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: h.speed / 12, vehicle: { ...VEHICLES[v.kind], speed: h.speed, x: v.x, z: v.z, heading: v.heading } }); // thrown (peds.js)
         }
         // Thrown: up and along the car's path, the harder the hit the further.
         if (q) (this.flung ??= new Map()).set(q.id, { t: this.time, up: 2.5 + h.speed * .3,
@@ -803,6 +845,7 @@ export class Roam {
       const strength = Math.min(1, impact / 14);
       this.sfx('impact', strength, strongest);
       this.crashEffects.hit(v, strongest, this.time, this.systems.weather.wetness);
+      if (strength > .35 && this.systems.authority === 'host') this.systems.peds.witnessCrash(v.x, v.z); // onlookers (peds.js)
       this.crashKick = { strength, side: (strongest.nx ?? 0) * Math.cos(this.cam.yaw) + (strongest.nz ?? 0) * Math.sin(this.cam.yaw) };
     }
     if (v.kind !== 'heli' && v.kind !== 'cart') {
@@ -833,6 +876,8 @@ export class Roam {
     for (const o of this.vehicles.values()) if (o !== v && !(Math.abs(o.y - v.y) > 2.5) && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
     for (const c of this.systems.traffic.cars) if (Math.abs(c.x - v.x) < 30 && Math.abs(c.z - v.z) < 30) out.push(c);
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
+    this.trains?.appendOthers(v, out); // train-roam.js: train cars are solid
+    this.ems?.appendOthers(v, out); // ems-system.js: ambulances are solid
     return out;
   }
 
@@ -849,7 +894,8 @@ export class Roam {
   }
 
   /** Lose health; at zero, go down. Nothing happens to a golfer (protected). */
-  damage(amount, cause, from) {
+  damage(amount, cause, from, hit = null) {
+    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const p = this.player;
     const before = p.health;
     const r = core.hurt(p, amount);
@@ -883,6 +929,7 @@ export class Roam {
     this.remoteMotion = new Map(); // remote vehicle id -> {x, z, t, speed, heading}, for being struck
     this.pickups = new cmb.Pickups(cmb.pickupSpots(this.course, this.world));
     this.pedHealth = new Map();
+    this.pedHits = new Map(); // where bullets struck people, for their flinch (combat-play.js)
     this.punchAt = this.punchQueuedUntil = -Infinity;
     this.carHeatAt = new Map();
     this.touchingMe = new Set();
@@ -903,6 +950,7 @@ export class Roam {
     this.simMs = 0;
     this.player.armed = false;
     this.buildCombatViews();
+    this.chase = new PoliceChase(this); // crimes, stars, pursuit, Busted/Wasted (police-chase.js)
     this.on('respawn', ({ reason }) => {
       if (reason === 'busted') this.hud.toast('Busted · your weapons were taken', 'bad');
       this.busted = false;
@@ -911,10 +959,11 @@ export class Roam {
       if (reason === 'busted' || reason === 'down') this.setHeatLevel(0);
     });
     this.on('enter', (e) => this.reportTheft(e));
-    this.on('hit', ({ kind, point, from, damage, weapon, intense, id }) => {
+    this.on('hit', ({ kind, point, from, damage, weapon, intense, id, part, speed, vehicleId }) => {
       if (kind === 'ped' || kind === 'player') {
-        const body = intense && kind === 'ped' ? this.systems.peds.peds.find(o => o.id === id) : null;
-        this.hitEffects.burst(point, from, this.time, { intense: intense ?? (damage >= cmb.PED_HEALTH), body, light: weapon === 'fist' });
+        const body = kind === 'ped' ? this.systems.peds.peds.find(o => o.id === id) ?? null : null;
+        this.hitEffects.burst(point, from, this.time, { intense: intense ?? (damage >= cmb.PED_HEALTH), body, light: weapon === 'fist', weapon, part,
+          damage, speed, vehicle: weapon === 'vehicle' ? this.vehicles.get(vehicleId) ?? null : null });
       }
     });
   }
@@ -922,16 +971,6 @@ export class Roam {
   buildCombatViews() {
     const g = new THREE.Group();
     g.name = 'combat';
-    // Tracers: short-lived line segments.
-    this.tracerMax = 40;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.tracerMax * 6), 3));
-    geo.setDrawRange(0, 0);
-    this.tracerLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.8, depthWrite: false }));
-    this.tracerLines.frustumCulled = false;
-    this.tracers = [];
-    this.tracersDirty = false;
-    this.combatGlyphs = new CombatGlyphs(g);
     // Pickup crates: a painted crate with a pale band, floating and turning over a glowing ring.
     const crateGeo = new THREE.BoxGeometry(0.62, 0.4, 0.4);
     const bandGeo = new THREE.BoxGeometry(0.64, 0.09, 0.42);
@@ -943,7 +982,7 @@ export class Roam {
       const m = new THREE.Group();
       m.position.set(s.x, this.world.heightAt(s.x, s.z), s.z);
       const crate = new THREE.Group();
-      crate.add(new THREE.Mesh(crateGeo, new THREE.MeshStandardMaterial({ color: paint[s.weapon], roughness: 0.65 })), new THREE.Mesh(bandGeo, band));
+      crate.add(new THREE.Mesh(crateGeo, new THREE.MeshStandardMaterial({ color: paint[s.weapon] ?? cmb.pickupPaint(s.weapon), roughness: 0.65 })), new THREE.Mesh(bandGeo, band));
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.06;
@@ -953,7 +992,6 @@ export class Roam {
       g.add(m);
       return m;
     });
-    g.add(this.tracerLines);
     // Match the raised road and walkway ribbons, including the lower level
     // under bridges. Particles and resting fragments share that visual floor.
     const hasLot = !!this.course.features?.supercenterLot;
@@ -969,8 +1007,11 @@ export class Roam {
       const height = surfaceHeight(x, z, y);
       const water = this.world.waterAt(x, z);
       return water && water.level > height ? null : height;
-    });
+    }, { host: this });
+    this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
     this.crashEffects = new CrashEffects(g, surfaceHeight);
+    // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
+    this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound });
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -980,36 +1021,43 @@ export class Roam {
     const p = this.player;
     const l = this.loadout;
     const world = this.world;
-    if (cmb.loadoutStep(l, dt).reloaded && l.weapon !== 'fist') this.sfx('reload');
+    const ride = p.mode === 'vehicle' ? this.myVehicle() : null;
+    if (ride) i = gunplay.seatIntent(this, i); // drive-bys: mouse, or the pad's bumpers (its triggers drive)
+    cmb.loadoutStep(l, dt); // reload sounds: combat-fx.js
     this.pickups.step(dt);
     for (const t of this.threats) t.t -= dt;
     this.threats = this.threats.filter((t) => t.t > 0);
 
-    const block = cmb.fightBlock(p, world, this.inside?.layout ?? null);
+    const block = cmb.fightBlock(p, world, this.inside?.layout ?? null, ride, l);
     this.combatBlock = block;
     const key = block ? `${block.reason}:${block.text}` : null;
     if (key !== this.blockKey) { this.blockKey = key; this.blockShown = false; }
-    l.holstered = !!block && !block.allowDisplay;
+    l.holstered = !!block;
     if (p.mode !== 'golf' && p.mode !== 'down') {
-      if (i.weaponSlot) cmb.selectWeapon(l, cmb.SLOTS[i.weaponSlot - 1]);
+      if (i.weaponSlot) { if (this.arms) this.arms.slot(i.weaponSlot); else cmb.selectWeapon(l, cmb.SLOTS[i.weaponSlot - 1]); }
       else if (i.weaponNext) cmb.cycleWeapon(l, i.weaponNext);
       if (i.reload) cmb.startReload(l);
     }
+    // In a seat, aiming or firing brings out a firearm the seat allows (drivers: a handgun).
+    const seatWeapon = ride && !block ? driveby.drivebyWeapon(l, ride.kind, p.seat ?? 0) : null;
+    if (seatWeapon && seatWeapon !== l.weapon && (i.aim || i.firePressed)) cmb.selectWeapon(l, seatWeapon);
+    const seatReady = !ride || seatWeapon === l.weapon;
     const tried = i.firePressed || (i.aim && l.weapon !== 'fist');
     if (block?.text && tried && !this.blockShown && p.mode !== 'golf') { this.hud.showNotice(block.text); this.blockShown = true; }
-    this.aiming = !block && !!(i.aim || this.holdAim) && p.mode === 'foot' && l.weapon !== 'fist';
+    this.aiming = !block && seatReady && !!(i.aim || this.holdAim) && (p.mode === 'foot' || p.mode === 'interior' || !!ride) && l.weapon !== 'fist';
+    if (this.aiming && ride) this.cam.idle = 0; // the chase camera holds still while aiming from a seat
     // Keep one late tap through the last 110ms of a hand animation.
     if (block || l.weapon !== 'fist') this.punchQueuedUntil = -Infinity;
     else if (i.firePressed && l.cooldown > 0 && l.cooldown <= .11) this.punchQueuedUntil = this.time + .13;
     const tap = i.firePressed || this.punchQueuedUntil >= this.time;
-    if (!block && (tap || i.fire)) {
+    if (!block && seatReady && (tap || i.fire)) {
       const r = cmb.pullTrigger(l, { pressed: tap, held: i.fire });
       if (r.fired) { this.punchQueuedUntil = -Infinity; this.shoot(); }
-      else if (r.empty) this.sfx('empty');
+      else if (r.empty) this.combatFx.dry();
     }
     p.armed = cmb.isArmed(l);
     if (p.armed !== this.lastArmed) { this.lastArmed = p.armed; this.emit('armed', { armed: p.armed }); }
-    if (!block && p.armed && p.mode === 'foot') this.addThreat(p.x, p.z, this.aiming ? 9 : 4, 0.2);
+    if (!block && p.armed && (p.mode === 'foot' || (ride && this.aiming))) this.addThreat(p.x, p.z, this.aiming ? 9 : 4, 0.2, 'drawn');
 
     // Pickups.
     if (p.mode === 'foot') {
@@ -1021,11 +1069,12 @@ export class Roam {
       }
     }
 
+    this.chase?.step(dt); // crimes reported, stars, search area, response (police-chase.js)
     // Heat: decays out of sight; police see, chase and arrest.
     const units = this.systems.police.units;
     const mine = units.filter((u) => u.suspectId === this.playerId);
     const me = this.policeSuspect();
-    this.seenByPolice = this.heatState.level > 0 && cmb.policeSees(units, me, world);
+    this.seenByPolice = this.heatState.level > 0 && (cmb.policeSees(units, me, world, this.chase?.sightRange?.(me)) || !!this.chase?.sees());
     if (this.seenByPolice) this.hadPoliceContact = true;
     // A reported register incident stays open while the player is still in that store.
     const atIncident = this.heatIncidentInterior !== null && this.inside?.b.id === this.heatIncidentInterior;
@@ -1045,8 +1094,10 @@ export class Roam {
 
     // Being struck by a vehicle on foot (traffic, police, runaway and other players' vehicles).
     if ((p.mode === 'foot' || p.mode === 'swim') && canDamage(world, p)) {
-      const hit = cmb.struckBy({ x: p.x, z: p.z, r: AVATAR.radius + 0.1 }, this.strikeMovers(), this.touchingMe);
+      const movers = this.strikeMovers();
+      const hit = cmb.struckBy({ x: p.x, z: p.z, r: AVATAR.radius + 0.1 }, movers, this.touchingMe);
       if (hit) {
+        if (p.mode === 'foot') struckByVehicle(this.avatar, movers.find((m) => m.id === hit.id), hit.speed);
         const dmg = vehicleHitDamage(hit.speed);
         this.damage(dmg, 'vehicle');
         this.hud.toast('Hit by a vehicle', 'bad');
@@ -1064,7 +1115,7 @@ export class Roam {
     if (this.sirenClock <= 0) {
       this.sirenClock = 0.9;
       const near = units.some((u) => u.siren && Math.hypot(u.vehicle.x - p.x, u.vehicle.z - p.z) < 160);
-      if (near && p.mode !== 'golf') this.sfx('siren');
+      if (near && p.mode !== 'golf' && !this.chase) this.sfx('siren'); // police-audio.js has the sirens
     }
   }
 
@@ -1119,9 +1170,9 @@ export class Roam {
       inVehicle: !!v, speed: v ? Math.hypot(v.speed, v.lat ?? 0) : Math.hypot(this.avatar.vx, this.avatar.vz) };
   }
 
-  addThreat(x, z, r, t) {
+  addThreat(x, z, r, t, kind) {
     if (this.threats.length > 24) this.threats.shift();
-    this.threats.push({ x, z, r, t });
+    this.threats.push({ x, z, r, t, kind });
   }
 
   /** Targets for a shot from `origin`: pedestrians, traffic, vehicles (not mine), police cars and remote targets. */
@@ -1130,7 +1181,7 @@ export class Roam {
     for (const u of this.systems.police.units) vehicles.push(u.vehicle);
     return cmb.shotTargets({
       peds: this.systems.peds.peds, cars: this.systems.traffic.cars, vehicles,
-      remote: this.remoteTargets.filter((t) => t.kind !== 'vehicle' || !this.vehicles.has(t.id)),
+      remote: [...this.remoteTargets.filter((t) => t.kind !== 'vehicle' || !this.vehicles.has(t.id)), ...(this.chase?.targets() ?? [])],
       exclude: this.player.vehicleId, origin, range, heightAt: (x, z) => this.world.heightAt(x, z),
     });
   }
@@ -1140,7 +1191,7 @@ export class Roam {
     for (let t = 0.5; t <= max; t += 0.5) {
       const x = ro[0] + rd[0] * t;
       const z = ro[2] + rd[2] * t;
-      if (this.world.safeZoneAt(x, z) || this.solidAt(x, ro[1] + rd[1] * t, z)) return t;
+      if (noCombatZoneAt(this.world, x, z) || this.solidAt(x, ro[1] + rd[1] * t, z)) return t;
     }
     return Infinity;
   }
@@ -1156,6 +1207,10 @@ export class Roam {
     const l = this.loadout;
     const w = WEAPONS[l.weapon];
     const c = this.cam;
+    const swung = this.arms?.attack(opts); // a bat, knife or bar swing, or a grenade throw (combat-arms.js)
+    if (swung) return swung;
+    if (p.mode === 'interior') return gunplay.shootIndoors(this, opts);
+    if (p.mode === 'vehicle') return gunplay.shootFromSeat(this, this.myVehicle(), opts);
     const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : c.yaw;
     a.heading = heading;
     p.heading = heading;
@@ -1181,12 +1236,14 @@ export class Roam {
     const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
     dir = dir.map((d) => d / len);
     const shooter = { x: p.x, z: p.z, protected: p.protected || p.mode === 'golf', interior: this.inside?.layout ?? null };
-    const raw = fire(l.weapon, origin, dir, this.world, this.shotTargetsFor(origin, w.range), this.rng, { shooter });
+    const targets = this.shotTargetsFor(origin, w.range);
+    let raw = fire(l.weapon, origin, dir, this.world, targets, this.rng, { shooter, sway: this.combatFx.spread(), power: this.arms?.blow(l.weapon) ?? 1 });
+    if (!w.melee && this.arms) raw = this.arms.penetrate(l.weapon, origin, raw, targets, shooter); // fixtures, thin walls, trains (combat-penetration.js)
     const hits = cmb.groupHits(raw);
     this.emit('fire', { weapon: l.weapon, origin, dir, hits, t: this.time });
     if (w.melee) {
       if (this.time - this.punchAt > 1.25) this.guardAt = this.time;
-      this.leftHand = this.time - this.punchAt < .88 && !this.leftHand;
+      this.leftHand = this.arms?.lastBlow ? this.arms.lastBlow.left : this.time - this.punchAt < .88 && !this.leftHand; // jab, cross, hook (combat-melee.js)
       this.punchAt = this.time;
       this.sfx(hits.length ? 'punch' : 'swing');
     } else {
@@ -1194,10 +1251,8 @@ export class Roam {
       const first = raw.reduce((m, h) => (!m || h.distance < m.distance ? h : m), null);
       const stop = first?.distance ?? Math.min(reach, this.solidAlong(origin, dir, reach));
       const end = first?.point ?? origin.map((o, k) => o + dir[k] * stop);
-      this.addTracer(origin, end);
-      for (const h of raw.slice(0, 8)) if (h.point !== end) this.addTracer(origin, h.point);
-      this.addFlash(origin, l.weapon);
-      this.sfx(l.weapon);
+      this.combatFx.shot({ weapon: l.weapon, origin, dir, end, hits: raw, time: this.time, local: true, aiming: this.aiming });
+      this.arms?.bullet(l.weapon, origin, dir, raw); // walls and street furniture take the round (destruct-state.js)
       this.addThreat(p.x, p.z, 35, 5);
       if (cmb.witnessed(this.systems.peds.peds, this.systems.police.units, p.x, p.z, 60)) this.reportHeat('shot');
     }
@@ -1214,9 +1269,11 @@ export class Roam {
       const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage);
       if (host) {
         this.pedHealth.set(h.id, r.health);
+        // A limb hit that does not kill staggers instead of dropping them.
         this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force,
-          stagger: weapon === 'fist' && r.health > cmb.PED_HEALTH * .5 });
+          stagger: (weapon === 'fist' && r.health > cmb.PED_HEALTH * .5) || (!r.kill && (h.part === 'arm' || h.part === 'legs')) });
       }
+      gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
       this.reportHeat(kill ? 'kill' : 'hitPed');
     } else if (!remote && h.kind === 'vehicle') {
@@ -1234,12 +1291,13 @@ export class Roam {
       if (this.carHeatAt.size > 64) this.carHeatAt.clear();
     }
     this.hud.hitMarker(kill);
-    this.emit('hit', { kind: h.kind, id: h.id, damage: h.damage, weapon, point: h.point, from, intense: kill });
+    this.emit('hit', { kind: h.kind, id: h.id, damage: h.damage, weapon, point: h.point, from, intense: kill, part: h.part });
   }
 
   reportHeat(event, at = [this.player.x, this.player.z]) {
+    if (this.chase?.crime(event, at)) return; // witnesses and 911 calls first (police-chase.js)
     const p = this.player;
-    const added = report(this.heatState, event, { protected: p.protected || p.mode === 'golf', world: this.world, at });
+    const added = report(this.heatState, event, { protected: p.protected || p.mode === 'golf', world: combatWorld(this.world), at });
     if (added > 0) {
       this.systems.police.noteIncident(this.playerId, at);
       if (event === 'register' && this.inside) this.heatIncidentInterior = this.inside.b.id;
@@ -1251,6 +1309,7 @@ export class Roam {
     const id = String(e?.vehicleId ?? '');
     if (!id || this.stolen.has(id) || id === DEMO_ID || id === CRAWLER_DEMO_ID) return;
     if ((this.teeFavor?.active && id === this.teePlan.loanerId) || this.streetJobs?.canBorrow(id)) return;
+    if (this.vehicles?.get(id)?.licence) return; // home-life.js: your own car (a park: alias in a shared room)
     const traffic = id.startsWith('traffic:');
     const parked = id.startsWith('park:');
     if (!traffic && !parked) return;
@@ -1288,16 +1347,6 @@ export class Roam {
     if (this.heatState.level !== this.lastLevel) { this.lastLevel = this.heatState.level; this.emit('heat', { level: this.heatState.level }); }
   }
 
-  addTracer(a, b) {
-    if (this.tracers.length >= this.tracerMax) this.tracers.shift();
-    this.tracers.push({ a: [...a], b: [...b], until: this.time + 0.08 });
-    this.tracersDirty = true;
-  }
-
-  addFlash(at, weapon) {
-    this.combatGlyphs.burst(at, this.time, weapon, this.rng());
-  }
-
   /** Small synthesised sounds through the golf game's Sound (audio.js noise and tone). */
   sfx(name, gain = 1, contact = null) {
     const s = this.game?.sound;
@@ -1330,6 +1379,7 @@ export class Roam {
 
   /** Crates, tracers and muzzle flashes. */
   renderCombat() {
+    this.arms?.frame(); // grenades, gas, the armour bar, the scope
     this.hitEffects.draw(this.time);
     this.crashEffects.draw(this.time);
     const inside = this.player.mode === 'interior';
@@ -1344,46 +1394,44 @@ export class Roam {
       m.userData.crate.position.y = 0.75 + Math.sin(this.time * 2 + k) * 0.1;
       m.userData.crate.rotation.y = this.time * 1.1 + k;
     });
-    if (this.tracersDirty || this.tracers[0]?.until <= this.time) {
-      this.tracers = this.tracers.filter((t) => t.until > this.time);
-      const geometry = this.tracerLines.geometry;
-      const pos = geometry.attributes.position;
-      this.tracers.forEach((t, k) => { pos.setXYZ(k * 2, ...t.a); pos.setXYZ(k * 2 + 1, ...t.b); });
-      if (this.tracers.length) pos.needsUpdate = true;
-      geometry.setDrawRange(0, this.tracers.length * 2);
-      this.tracersDirty = false;
-    }
-    this.combatGlyphs.update(this.time, this.reducedMotion?.matches);
+    gunplay.frameGunfire(this);
+    this.chase?.render();
   }
 
   updateCombatHud() {
     const p = this.player;
     const l = this.loadout;
     const w = WEAPONS[l.weapon];
-    const guns = l.owned.pistol || l.owned.shotgun || l.owned.rifle;
+    const guns = cmb.ownsAny(l);
     const live = p.mode !== 'golf' && p.mode !== 'down';
-    const restricted = this.combatBlock?.allowDisplay === true;
-    const reload = l.reload > 0 ? 1 - l.reload / w.reload : 0;
-    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot', label: w.label, clip: l.clip[l.weapon], clipMax: w.clip, reserve: l.ammo[l.weapon],
+    const restricted = this.combatBlock?.reason === 'zone';
+    const reload = cmb.reloadProgress(l);
+    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
       reload, reloading: l.reload > 0, holstered: l.holstered, restricted });
-    const canFire = p.mode === 'foot' && !this.combatBlock;
-    const cross = !canFire || this.paused ? 'off' : this.aiming ? 'aim' : l.weapon !== 'fist' ? 'dot' : 'off';
-    this.hud.setCrosshair(cross, w.spread ?? 0);
+    const canFire = (p.mode === 'foot' || p.mode === 'interior' || p.mode === 'vehicle') && !this.combatBlock;
+    // Indoors the overhead camera's centre is not the aim: a crosshair only with the interior's aim
+    // camera (interior-fray.js) or at eye level. This is the one place the crosshair is set.
+    const inside = this.inside, drawn = l.weapon !== 'fist' && !l.holstered;
+    const cross = !canFire || this.paused || this.arms?.scope.on ? 'off'
+      : p.mode === 'interior' ? (drawn && inside?.fray?.aimCam ? 'aim' : drawn && inside?.eyeLevel && !inside.night?.page ? 'dot' : 'off')
+        : this.aiming ? 'aim' : !w.melee && p.mode === 'foot' ? 'dot' : 'off';
+    this.hud.setCrosshair(cross, (w.spread ?? 0) + (this.combatFx?.spread() ?? 0));
     const search = this.hadPoliceContact || this.systems.police.units.some((u) =>
       u.suspectId === this.playerId && u.state === 'hold' && activePolice(u));
     const phase = this.arrest.progress > 0 ? 'arrest' : this.seenByPolice ? 'pursuit' : search ? 'search' : 'dispatch';
     const atIncident = this.heatIncidentInterior != null && this.inside?.b.id === this.heatIncidentInterior;
     const clearIn = phase === 'search' && !atIncident ? timeToClearHeat(this.heatState) : 0;
-    this.hud.setHeat(this.heatState.level, this.seenByPolice, phase, this.arrest.progress, clearIn);
+    this.hud.setHeat(this.chase ? this.chase.stars : this.heatState.level, this.seenByPolice, phase, this.arrest.progress, clearIn);
     this.hud.setFadeText(this.busted ? 'Busted' : 'Knocked out');
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
-    this.touch?.setCombat({ show: canFire && !talking, guns: guns && p.mode === 'foot' && !talking,
-      label: l.weapon === 'fist' ? 'Punch' : 'Fire' });
+    this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
+      label: l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
   }
 
   openEquipment() {
-    if (this.player.mode !== 'foot' || this.paused || this.hud.overlayOpen || this.homeAccountOpen) return false;
+    if ((this.player.mode !== 'foot' && this.player.mode !== 'interior') || this.paused || this.hud.overlayOpen || this.homeAccountOpen) return false;
+    if (this.arms) return this.arms.toggleWheel(); // the weapon wheel (combat-arms.js)
     const loadout = this.loadout;
     const slots = cmb.SLOTS.map(id => ({ id, owned: loadout.owned[id], label: id === 'fist' ? 'Fists' : this.collection.name(id,WEAPONS[id].label) }));
     if (!slots.some(slot => slot.id !== 'fist' && slot.owned)) return false;
@@ -1392,7 +1440,7 @@ export class Roam {
     this.input.unlock();
     this.touch?.release();
     this.hud.showEquipment({ slots, selected: loadout.weapon,
-      restricted: cmb.fightBlock(this.player, this.world)?.allowDisplay === true });
+      restricted: this.combatBlock?.reason === 'zone' });
     return true;
   }
 
@@ -1449,15 +1497,18 @@ export class Roam {
     const len = Math.hypot(d[0], d[1], d[2]);
     if (!(len > 1e-6) || !this.world.inBounds(o[0], o[2])) return false;
     const p = this.player;
+    if (w.thrown) return this.arms ? this.arms.receiveThrown(shot) : true; // their grenade going off here
     const dist = Math.hypot(o[0] - p.x, o[2] - p.z);
     if (!w.melee) {
       const u = d.map((x) => x / len);
-      const T = Math.min(w.range, this.solidAlong(o, u, Math.min(w.range, 150)));
-      this.addTracer(o, o.map((x, k) => x + u[k] * T));
-      this.addFlash(o, shot.weapon);
+      // Their bullets mark the world here too: impacts only (hits are the shooter's to claim).
+      const near = dist < 160 && p.mode !== 'interior';
+      const raw = near ? fire(shot.weapon, o, u, this.world, [], Math.random, { shooter: { x: o[0], z: o[2] } }) : [];
+      const T = raw[0]?.distance ?? Math.min(w.range, this.solidAlong(o, u, Math.min(w.range, 150)));
+      if (dist < 400 && p.mode !== 'interior') this.combatFx.shot({ weapon: shot.weapon, origin: o, dir: u, end: o.map((x, k) => x + u[k] * T), hits: raw, time: this.time });
+      if (near) this.arms?.bullet(shot.weapon, o, u, raw); // damage is local to each browser: their rounds mark this city too
       this.addThreat(o[0], o[2], 35, 5);
     }
-    this.sfx(w.melee ? 'punch' : shot.weapon, w.melee ? 0 : 1 - dist / 250);
     return true;
   }
 
@@ -1470,8 +1521,21 @@ export class Roam {
     if (p.mode !== 'foot' && p.mode !== 'swim') return false;
     const amount = cmb.acceptRemoteHit(claim, { x: p.x, y: p.y, z: p.z, protected: p.protected || p.mode === 'golf' }, this.world);
     if (!(amount > 0)) return false;
-    this.hitEffects.burst([p.x, p.y + 1.05, p.z], claim.from, this.time, { intense: amount >= p.health, light: claim.weapon === 'fist' });
-    this.damage(amount, 'shot', claim.from);
+    const part = claim.weapon === 'fist' || WEAPONS[claim.weapon]?.thrown ? 'torso' : bodyPart({ y: p.y, h: 1.8 }, claim.point[1]);
+    this.hitEffects.burst([p.x, p.y + 1.05, p.z], claim.from, this.time, { intense: amount >= p.health, light: claim.weapon === 'fist', weapon: claim.weapon, part });
+    gunplay.recordHit(this.pedHits, 'local-avatar', part, claim.from, claim.point, this.time);
+    this.damage(amount, 'shot', claim.from, { part, weapon: claim.weapon });
+    return true;
+  }
+
+  /**
+   * Another player's shot or blow on me inside a building, already checked by interior-fray.js
+   * (interior-pvp.js); `from` is in the interior's frame. A killing hit goes down as anywhere (goDown).
+   */
+  receiveIndoorHit(amount, from, hit) {
+    const p = this.player, a = this.avatar;
+    if (p.mode !== 'interior' || !this.inside || !(amount > 0) || !canDamage(this.world, { x: p.x, z: p.z, protected: p.protected, interior: this.inside.b })) return false;
+    this.damage(amount, 'shot', Array.isArray(from) ? [p.x + from[0] - a.x, from[1], p.z + from[2] - a.z] : null, hit); // hurt arrow: same offset from the door
     return true;
   }
 
@@ -1504,9 +1568,11 @@ export class Roam {
       if (!(amount > 0)) return false;
       const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount);
       this.pedHealth.set(q.id, r.health);
-      this.hitEffects?.burst([q.x, target.y + 1.12, q.z], hit.from, this.time, { intense: r.kill, body: q, light: hit.weapon === 'fist' });
+      const part = hit.weapon === 'fist' ? 'torso' : bodyPart({ ...target, h: 1.8 }, hit.point[1]);
+      this.hitEffects?.burst([q.x, target.y + 1.12, q.z], hit.from, this.time, { intense: r.kill, body: q, light: hit.weapon === 'fist', weapon: hit.weapon, part });
+      gunplay.recordHit(this.pedHits, q.id, part, hit.from, hit.point, this.time);
       return this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force,
-        stagger: hit.weapon === 'fist' && r.health > cmb.PED_HEALTH * .5 });
+        stagger: (hit.weapon === 'fist' && r.health > cmb.PED_HEALTH * .5) || (!r.kill && part === 'legs') });
     }
     if (hit.kind === 'vehicle') {
       let v = this.vehicles.get(hit.id) ?? this.systems.police.units.find((u) => u.id === hit.id)?.vehicle ?? null;
@@ -1533,7 +1599,7 @@ export class Roam {
     const r = VEHICLES[v.kind].length / 2 + 0.9;
     const delay = Math.min(3, Math.abs(hit.speed) * 0.12);
     if (Math.hypot(q.x - at[0], q.z - at[2]) > r + delay) return false;
-    return this.systems.peds.hit(q.id, { from: [at[0], at[2]], force: hit.speed / 12 });
+    return this.systems.peds.hit(q.id, { from: [at[0], at[2]], force: hit.speed / 12, vehicle: { ...VEHICLES[v.kind], speed: Math.abs(hit.speed), x: v.x, z: v.z, heading: v.heading } });
   }
 
   // ---------- storefronts ----------
@@ -1560,6 +1626,7 @@ export class Roam {
     this.on('exit', () => this.cancelRegister());
     this.on('down', () => this.cancelRegister());
     this.on('golf-start', () => this.cancelRegister());
+    this.on('remote-interior', (e) => interiorRemote(this, e)); // other players inside: shots, blows, where they stand (interior-fray.js)
     this.on('busted', () => this.armoryGear.save(this.loadout));
     this.on('enter', ({ building }) => {
       const inside = this.inside;
@@ -1642,7 +1709,7 @@ export class Roam {
   showArmory() {
     const checkout = this.inside?.checkout;
     if (checkout?.kind !== 'armory' || !this.atCheckout(checkout)) return;
-    const items = SHOP_ITEMS.map((item) => ({ ...item, finish:this.collection.selected[item.weapon]??0, owned: this.loadout.owned[item.weapon] }));
+    const items = (checkout.store.items ?? SHOP_ITEMS).map((item) => ({ ...item, finish:this.collection.selected[item.weapon]??0, owned: item.supply ? counterBlock(item, this.loadout) : this.loadout.owned[item.weapon] }));
     this.hud.showShop({ name: checkout.store.name, cash: this.wallet.cash, items, busy: this.economyBusy, notice: this.armoryNotice });
   }
 
@@ -1661,6 +1728,7 @@ export class Roam {
   async buyFromArmory(weapon) {
     const checkout = this.inside?.checkout;
     if (this.economyBusy || !this.hud.shopOpen || checkout?.kind !== 'armory' || !this.atCheckout(checkout)) return;
+    if (checkout.store.items && !checkout.store.items.some((item) => item.weapon === weapon)) return; // a department's own stock (combat-shop.js)
     this.economyBusy = true;
     this.armoryNotice = '';
     this.showArmory();
@@ -1895,6 +1963,7 @@ export class Roam {
       if (lift) out.push({ kind: 'elevator', id: 'elevator', x: lift.landing[0], z: lift.landing[1], reach: 1.18, label: 'Use the elevator' });
       if (this.inside.counter) out.push({ kind: 'golf', id: 'counter', courseId: this.inside.b.golfClub ?? COUNTRY_CLUB, x: this.inside.counter[0], z: this.inside.counter[1], reach: 2.3 });
       out.push(...(this.town?.candidates() ?? []));
+      out.push(...(this.homes?.candidates() ?? [])); // home-life.js
       const checkout = this.inside.checkout;
       if (checkout) out.push({ ...checkout, label: checkout.kind === 'register' ? this.registerLabel() : undefined });
       return out;
@@ -1904,8 +1973,12 @@ export class Roam {
     if (bank) out.push(bank);
     const launch = this.boat?.candidate(p);
     if (launch) out.push(launch);
+    const plane = this.flight?.candidate?.(p);
+    if (plane) out.push(plane);
     if (this.town?.parkPassport) out.push(...this.town.parkPassport.nearby(p));
     if (this.roadside) out.push(...this.roadside.candidates());
+    if (this.trains) out.push(...this.trains.candidates()); // train-roam.js: climb on, climb down, take the controls
+    if (this.homes) out.push(...this.homes.candidates()); // home-life.js
     const job = this.firstTeeCandidate();
     if (job) out.push(job);
     const near = (x, z, r) => Math.abs(x - p.x) < r && Math.abs(z - p.z) < r;
@@ -1914,6 +1987,7 @@ export class Roam {
     }
     for (const v of this.vehicles.values()) {
       if (v.id?.startsWith('garage:') && !v.id.startsWith('garage:' + (this.net?.me ?? 'p1') + ':')) continue;
+      if (v.foreignOwner) continue; // home-life.js: another player's own car stays locked
       if (v.driver || v.wrecked || !near(v.x, v.z, 12) || v.y - p.y > 2) continue;
       const s = VEHICLES[v.kind];
       out.push({ kind: 'vehicle', id: v.id, x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, vehicleKind: v.kind, trimId: v.trimId });
@@ -1939,6 +2013,7 @@ export class Roam {
   interact() {
     const t = this.target;
     if (!t) return;
+    if (t.target?.home && this.homes?.interact(t.target)) return; // home-life.js
     if (t.kind === 'exit-vehicle') {
       const hint = this.vehicleExitHint(this.myVehicle());
       if (hint) this.hud.showNotice(hint);
@@ -1956,8 +2031,10 @@ export class Roam {
     else if (t.kind === 'shelter') this.town.parkPassport.sign(t.id);
     else if (t.kind === 'moonlight') this.town.heist.open();
     else if (t.kind === 'boat') void this.boat.board(this.town);
+    else if (t.kind === 'plane') this.flight?.board();
     else if (t.kind === 'postcard') this.postcards.interact();
     else if (t.kind === 'roadside') this.roadside?.interact(t.id);
+    else if (t.kind === 'train') this.trains?.interact(t.target); // train-roam.js
     else if (t.kind === 'register') this.startRegister();
     else if (t.kind === 'armory') this.openArmory();
     else if (t.kind === 'mission') this.firstTeeEvent(this.teeFavor?.interact(t.id, this.player));
@@ -2005,6 +2082,8 @@ export class Roam {
     v.y = st.y ?? this.world.heightAt(st.x, st.z);
     vehicleStep(v, {}, this.world, 1 / 60);
     v.speed = driving ? Math.min(st.speed, VEHICLES[v.kind].topSpeed) : 0;
+    if (Number.isFinite(st.health) && st.maxHealth > 0) v.health = Math.min(v.health, v.health * st.health / st.maxHealth); // dents carry over
+    if (st.damageZone) v.damageZone = { ...st.damageZone };
     return this.addVehicle(v);
   }
 
@@ -2067,7 +2146,7 @@ export class Roam {
     if (!b || !this.canEnter(b) || p.mode !== 'foot') return false;
     if (this.local?.crime.takeOver(b)) return true;
     const exit = this.doorById.get(b.id).exit;
-    const layout = layoutFor(b, (b.id ?? 0) >>> 0);
+    const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
     const env = interiorEnv(layout);
     const group = buildInterior(layout);
     let counter = null;
@@ -2133,6 +2212,7 @@ export class Roam {
     this.interiorScene.remove(this.inside.group);
     this.inside.projector?.dispose();
     this.inside.night?.dispose();
+    this.inside.fray?.dispose();
     disposeInterior(this.inside.group);
     this.inside = null;
     if (exit) {
@@ -2286,7 +2366,7 @@ export class Roam {
       this.input.unlock();
       this.touch?.release();
       this.neighbor.cancel();
-      this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), hitEffects: this.hitEffects.level, jobActive: this.teeFavor?.active,
+      this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
@@ -2314,7 +2394,8 @@ export class Roam {
     const p = this.player;
     const [fx, fz] = this.focusXZ();
     const v = this.myVehicle();
-    const players = [{ id: this.playerId, onFoot: p.mode === 'foot', x: fx, y: p.y, z: fz, heading: p.heading }];
+    const players = [{ id: this.playerId, onFoot: p.mode === 'foot', x: fx, y: p.y, z: fz, heading: p.heading,
+      armed: p.mode === 'foot' && !!p.armed, aim: this.aiming ? this.cam.yaw : null }]; // armed/aim: street reactions (peds.js)
     const obstacles = [];
     const movers = [];
     const idle = [];
@@ -2337,6 +2418,7 @@ export class Roam {
       if (authoritative && coastingVehicle(u)) idle.push(u);
     }
     this.systems.peds.appendCrossingObstacles(obstacles);
+    this.trains?.appendContext(obstacles, movers); // train-roam.js: traffic waits at crossings in use
     for (const { vehicle } of this.systems.police.units) {
       const r = VEHICLES.police.length / 2;
       obstacles.push({ x: vehicle.x, z: vehicle.z, r });
@@ -2345,6 +2427,8 @@ export class Roam {
     const ctx = { obstacles, players, movers, idle, parked: authoritative ? this.vehicles : null };
     if (authoritative) this.combatContext(ctx); // police steering and pedestrian threats are host inputs
     this.net?.context(ctx); // other players (roam-net.js)
+    if (authoritative) this.ems?.context(ctx); // ems-system.js: ambulances and the cab, sirens that clear the road
+    if (authoritative) this.blaze?.context?.(ctx); // fire-system.js: fire engines, sirens that clear the road
     return ctx;
   }
 
@@ -2448,6 +2532,7 @@ export class Roam {
       c.fresh = true;
     }
     if (kind === 'interior' && this.local?.hoops.update(dt)) return;
+    if (kind === 'interior' && this.inside.fray?.camera(dt)) return; // aiming indoors: over the shoulder (interior-fray.js)
     if (kind === 'interior' && this.inside.eyeLevel) {
       const a=this.avatar;
       c.hideAvatar=true;
@@ -2458,6 +2543,7 @@ export class Roam {
       this.setRoamFov(this.camera.aspect < 1 ? 78 : 67);
       return;
     }
+    if (kind === 'foot' && this.arms?.scopeCamera()) return; // through a riflescope (combat-arms.js)
     const aligning = this.time < (c.alignUntil ?? 0) && c.idle > 0.35;
     if (aligning) c.pitch = lerp(c.pitch, spec.pitch, 1 - Math.exp(-9 * dt));
     let focus, road;
@@ -2491,7 +2577,7 @@ export class Roam {
     } else {
       const a = this.avatar;
       focus = [a.x, a.y + (p.mode === 'down' ? 0.4 : spec.height), a.z];
-      if (p.mode === 'down') c.pitch += (0.9 - c.pitch) * (1 - Math.exp(-1.5 * dt));
+      if (p.mode === 'down' && !this.chase?.frameDown?.(c, focus, dt)) c.pitch += (0.9 - c.pitch) * (1 - Math.exp(-1.5 * dt));
     }
     if (!road) c.roadId = null;
     const wide = road?.wide ?? 0;
@@ -2499,7 +2585,12 @@ export class Roam {
     // Aiming: an over-the-shoulder camera, close behind the right shoulder; the crosshair is its centre.
     const aim = this.aiming && kind === 'foot';
     if (aim) focus = core.shoulderPoint([focus[0], this.avatar.y + 1.62, focus[2]], c.yaw, 0.55);
-    let want = aim ? 2.2 : this.zoom[kind];
+    const seatAim = this.aiming && kind === 'vehicle'; // drive-by: close, over the shooter's seat
+    if (seatAim) {
+      const seat = gunplay.seatPoint(this, this.myVehicle());
+      focus = core.shoulderPoint(seat ? [seat[0], focus[1] + 0.45, seat[2]] : focus, c.yaw, 0.6);
+    }
+    let want = aim ? 2.2 : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
     let orbitPitch = c.pitch;
     if (kind === 'vehicle') {
       const { tilt } = DRIVE_VIEWS[this.driveView];
@@ -2597,12 +2688,14 @@ export class Roam {
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
     };
     const budget = this.tier === 'low' ? 2 : this.tier === 'high' ? 4 : 3;
-    sound.street(listener, this.systems.traffic.cars, this.systems.police.units, budget);
+    sound.street(listener, this.systems.traffic.cars, this.chase ? [] : this.systems.police.units, budget);
+    for (const e of this.systems.trafficEvents ?? []) if (e.type === 'horn') sound.horn?.(e, listener, e.brief);
   }
 
   playFootfall(side, live, indoors = false) {
     const a = this.avatar;
     if (!live || !(side >= 0) || !a.onGround || a.swimming || !this.game.sound?.footfall) return;
+    if (globalThis.localStorage?.getItem('cta.footsteps') !== '1') return; // footsteps are off unless switched on
     const surface = indoors ? SURFACE.BUILDING
       : this.world.streetSurfaceAt?.(a.x, a.z) ?? this.world.surfaceAt(a.x, a.z);
     this.game.sound.footfall(surface, Math.hypot(a.vx, a.vz), side);
@@ -2613,7 +2706,7 @@ export class Roam {
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
     // Local-only: Settings > Night mode. Off (the default) keeps it daytime.
-    if (localStorage.getItem('cta.night') !== '1') weather.night = weather.twilight = 0;
+    if (globalThis.localStorage?.getItem('cta.night') !== '1') weather.night = weather.twilight = 0;
     weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');
@@ -2659,6 +2752,8 @@ export class Roam {
     this.updateCamera(dt);
     this.postcards?.camera();
     if (this.local?.crime.render(dt)) return;
+    this.trains?.camera(dt); // train-roam.js: cab camera, then trains, crossing lights and train sounds
+    this.phone?.frame(dt); // phone-system.js: status, timers, camera-app viewpoint
     const age = this.time - this.impactAt;
     if (this.crashKick && p.mode === 'vehicle' && age < .55 && !this.reducedMotion?.matches) {
       const scale = this.crashKick.strength * Math.exp(-8.5 * age);
@@ -2693,11 +2788,17 @@ export class Roam {
       inside.night?.frame(this,dt,live);
       ip.begin(this.time, this.camera.position, { tier: this.tier, reducedMotion: this.reducedMotion?.matches });
       const portrait = inside.portrait && inside.layout.seasons;
-      const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
-        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(),
+      const held = !this.loadout.holstered && this.loadout.weapon !== 'fist' && !a.swimming && !portrait && !inside.night?.dancing ? this.loadout.weapon : null;
+      const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
+        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
+        weapon: held, finish: held ? edition(this.collection.selected[held])[2] : null, pitch: this.combatFx?.gunKick ?? 0,
+        reloadProgress: held ? cmb.reloadProgress(this.loadout) : 0, gun: held ? this.arms?.gunState() : null,
+        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand,
+        punch: !held ? (this.time - this.punchAt) / PUNCH_SECONDS : 1,
         ...(inside.night?.dancing ? { hidden:false, x:0, z:3.65, heading:Math.PI, anim:'dance',
           danceBeat:this.reducedMotion?.matches ? 0 : inside.night.beat } : {}),
         ...(portrait ? { x:portrait.nook[0]-1.38, z:portrait.nook[1], y:0, anim:'idle', heading:-Math.PI/2, hidden:false } : {}) });
+      this.phone?.placeHand(ip, this.interiorScene); // phone-system.js: handset in the avatar's hand
       if (!inside.rink?.skating) this.playFootfall(stride, live, true);
       inside.rink?.draw(ip, this.cam.hideAvatar ? null : a, live ? dt : 0, this.reducedMotion?.matches);
       if (inside.ceiling) inside.ceiling.visible = this.camera.position.y < inside.layout.height - .35;
@@ -2708,9 +2809,11 @@ export class Roam {
         inside.visitorLayout = inside.layout;
       }
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
+      (inside.fray ??= new InteriorFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
+      gunplay.frameGunfire(this, inside);
       this.renderer.render(this.interiorScene, this.camera);
       return;
     }
@@ -2728,16 +2831,19 @@ export class Roam {
     const progress = motion ? clamp(1 - (motion.until - this.time) / SEAT_BLEND, 0, 1) : 1;
     if (p.mode === 'foot' || p.mode === 'swim' || p.mode === 'down') {
       const drawn = p.mode === 'foot' && !this.loadout.holstered && this.loadout.weapon !== 'fist' ? this.loadout.weapon : null;
-      const reloadProgress = drawn && this.loadout.reload > 0 ? 1 - this.loadout.reload / WEAPONS[drawn].reload : 0;
+      const reloadProgress = drawn ? cmb.reloadProgress(this.loadout) : 0;
       const steppingOut = p.mode === 'foot' && motion?.vehicle === null;
-      const stride = people.add({ ...this.wardrobe, id: 'local-avatar', hidden: this.cam.hideAvatar, greeting: this.neighbor.weight(), x: steppingOut ? lerp(motion.at[0], a.x, progress) : a.x,
+      const stride = people.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, greeting: this.neighbor.weight(), x: steppingOut ? lerp(motion.at[0], a.x, progress) : a.x,
         guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand,
         punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: steppingOut ? lerp(motion.at[2], a.z, progress) : a.z, heading: a.heading,
-        anim: p.mode === 'down' ? (this.busted ? 'idle' : 'down') : steppingOut ? 'walk' : a.anim,
+        anim: p.mode === 'down' ? (this.busted ? this.chase?.arrestAnim() ?? 'idle' : 'down') : steppingOut ? 'walk' : a.anim,
         floorAt: (p.mode === 'foot' || p.mode === 'down') && !steppingOut ? this.env.floorAt : null,
-        vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches,
-        t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, pitch: this.aiming ? -this.cam.pitch : 0 });
+        vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches, body: steppingOut ? null : a,
+        hit: gunplay.hitFor(this.pedHits, 'local-avatar', this.time), hurt: this.hitEffects?.hurtOf(this.player),
+        t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
+        pitch: (this.aiming ? -this.cam.pitch : 0) + (this.combatFx?.gunKick ?? 0), ...this.carTheft?.avatarPose() });
+      this.phone?.placeHand(people, this.scene); // phone-system.js: handset in the avatar's hand
       if (!steppingOut && p.mode === 'foot') this.playFootfall(stride, live);
     } else if (v && !this.cam.cockpitActive && motion?.vehicle === v.id) {
       const [ax, ay, az] = motion.at;
@@ -2775,10 +2881,19 @@ export class Roam {
         }
         if (q.state === 'gone' || Math.abs(q.x - fx) > 160 || Math.abs(q.z - fz) > 160) continue;
         people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
-          vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0,
+          vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
           stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 14)) ? this.env.floorAt : null,
           staticPose: Math.hypot(q.x - fx, q.z - fz) > 70,
-          anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q) });
+          anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q), hit: gunplay.hitFor(this.pedHits, q.id, this.time), hurt: this.hitEffects?.hurtOf(q) });
+      }
+      // Police officers on foot around stopped cruisers (npc-officers.js).
+      const units = this.systems.police.units;
+      const crews = this.policeCrews ??= new PoliceCrews(this.world, VEHICLES.police);
+      for (const o of crews.update(this.time, units, units.length ? [this.policeSuspect(), ...this.remoteSuspects] : [])) people.add(o);
+      // Traffic drivers out of their cars after a crash or a carjacking (traffic-drivers.js).
+      for (const d of this.systems.traffic.walkers) {
+        if (Math.abs(d.x - fx) > 160 || Math.abs(d.z - fz) > 160) continue;
+        people.add({ id: d.id, x: d.x, y: this.world.heightAt(d.x, d.z), z: d.z, heading: d.heading, anim: d.anim, t: this.time, look: d.look });
       }
     }
     this.streetJobs?.render(people, fx, fz, jobVisible, v);
@@ -2798,7 +2913,7 @@ export class Roam {
           driveLoad: u === v ? this.driveLoad : undefined,
           pitch: u.pitch + (lean ? this.driveLean.pitch : 0), roll: u.roll + (lean ? this.driveLean.roll : 0), steer: u.steer, speed: u.speed,
           wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
-          colour: u.colour, trimId: u.trimId, damageZone: u.damageZone, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, rotor: u.rotor,
+          colour: u.colour, trimId: u.trimId, variant: u.variant, deflation: u.deflation, rimScrape: u.rimScrape, rideDrop: u.rideDrop, damageZone: u.damageZone, lastHit: u.lastHit, glassBroken: u.glassBroken, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, burning: u.burning, burnt: u.burnt, rotor: u.rotor,
           braking: u === v ? this.driveBraking : undefined, cockpit: u === v && this.cam.cockpitActive,
           handbrake: u === v && this.driveHandbrake,
           lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === v && this.highBeams)), id: u.id });
@@ -2806,21 +2921,24 @@ export class Roam {
       for (const c of this.systems.traffic.cars) {
         if (Math.abs(c.x - fx) > 450 || Math.abs(c.z - fz) > 450) continue;
         vv.add({ kind: c.kind, x: c.x, y: c.y ?? this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed,
-          signal: trafficSignalSide(c,this.systems.traffic),
-          braking: c.braking, lights: lampStrength > 0, colour: c.color, id: `traffic:${c.id}` });
+          signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
+          braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
+          damageZone: c.damageZone, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;
         if (Math.abs(pv.x - fx) > 450 || Math.abs(pv.z - fz) > 450) continue;
-        vv.add({ kind: 'police', x: pv.x, y: pv.y, z: pv.z, heading: pv.heading, pitch: pv.pitch, roll: pv.roll, steer: pv.steer, speed: pv.speed,
+        vv.add({ kind: pv.kind ?? 'police', colour: this.chase?.unitColour(u.id), x: pv.x, y: pv.y, z: pv.z, heading: pv.heading, pitch: pv.pitch, roll: pv.roll, steer: pv.steer, speed: pv.speed,
           wheelPitch: pv.pitch - (pv.impactMotion?.pitch ?? 0), wheelRoll: pv.roll - (pv.impactMotion?.roll ?? 0),
-          damageZone: pv.damageZone, health: pv.health, maxHealth: VEHICLES.police.health, wrecked: pv.wrecked, siren: u.siren, lights: true, id: u.id });
+          deflation: pv.deflation, rimScrape: pv.rimScrape, rideDrop: pv.rideDrop, damageZone: pv.damageZone, lastHit: pv.lastHit, glassBroken: pv.glassBroken, health: pv.health, maxHealth: VEHICLES[pv.kind ?? 'police'].health, wrecked: pv.wrecked, burning: pv.burning, burnt: pv.burnt, siren: u.siren, lights: true, id: u.id });
       }
+      this.chase?.drawVehicles(vv); // the helicopter
     }
     vv.end(this.time);
     this.contacts.end();
     this.tireTrails.update(this.time, this.roadSnow);
     this.renderCombat();
+    this.blaze?.render(dt);
     const r = this.renderer;
     if (this.cam.cockpitActive) {
       const sound = this.game.sound;
@@ -2971,7 +3089,7 @@ export class Roam {
     if (golf) this.syncGolfPosition();
     return core.wireState({
       signal: this.indicators?.side,
-      ...this.player, armed: !golf && cmb.isArmed(this.loadout),
+      ...this.player, armed: !golf && cmb.isArmed(this.loadout) && !!cmb.poseClass(this.loadout.weapon), // others draw a gun (roam-net.js); a bat or grenade shows as bare hands
       seat: golf ? golfStage(this.game.me?.mode) : this.player.seat,
     });
   }
@@ -3009,7 +3127,7 @@ export class Roam {
   combatState() {
     const l = this.loadout;
     return {
-      weapon: l.weapon, clip: l.weapon === 'fist' ? null : l.clip[l.weapon], reserve: l.weapon === 'fist' ? null : l.ammo[l.weapon],
+      weapon: l.weapon, clip: WEAPONS[l.weapon].melee ? null : l.clip[l.weapon], reserve: WEAPONS[l.weapon].melee ? null : cmb.reserveOf(l, l.weapon), armor: l.armor ?? 0,
       owned: Object.keys(l.owned).filter((k) => l.owned[k]), reloading: l.reload > 0, holstered: l.holstered, aiming: this.aiming,
       armed: this.player.armed, block: this.blockKey, heat: this.heatState.level, police: this.systems.police.units.length, busted: this.busted,
     };
@@ -3038,15 +3156,19 @@ export class Roam {
       this.cam.pitch = core.clampPitch(-Math.atan2(at[1] - (a.y + 1.6), Math.hypot(dx, dz)), -0.9, 1.35);
     }
     this.loadout.cooldown = Math.min(this.loadout.cooldown, 0);
-    const block = cmb.fightBlock(p, this.world, this.inside?.layout ?? null);
+    const ride = p.mode === 'vehicle' ? this.myVehicle() : null;
+    const block = cmb.fightBlock(p, this.world, this.inside?.layout ?? null, ride, this.loadout);
     this.combatBlock = block;
-    this.loadout.holstered = !!block && !block.allowDisplay;
+    this.loadout.holstered = !!block;
     if (block) {
-      this.stepCombat({ ...core.neutralIntent(), firePressed: true, fire: true, aim }, 1 / 60);
+      this.stepCombat({ ...core.neutralIntent(), firePressed: true, fire: true, aim, driveAim: aim, driveFire: true, driveFirePressed: true }, 1 / 60);
       this.render(0);
       return { fired: false, hits: [], block: block.reason };
     }
-    this.aiming = aim && this.loadout.weapon !== 'fist' && p.mode === 'foot';
+    const seatWeapon = ride ? driveby.drivebyWeapon(this.loadout, ride.kind, p.seat ?? 0) : null;
+    if (seatWeapon) cmb.selectWeapon(this.loadout, seatWeapon);
+    this.loadout.cooldown = Math.min(this.loadout.cooldown, 0);
+    this.aiming = aim && this.loadout.weapon !== 'fist' && (p.mode === 'foot' || p.mode === 'interior' || !!ride);
     this.updateCamera(0);
     const r = cmb.pullTrigger(this.loadout, { pressed: true, held: true });
     let out = { fired: false, hits: [], block: null, empty: r.empty };

@@ -8,7 +8,7 @@ const OAK = hex(0x96684a), OAK_END = hex(0x765239), OAK_EDGE = hex(0xb8895e);
 const INK = hex(0x203237), FELT = hex(0x283d45), FELT_EDGE = hex(0x405960);
 const IRON = hex(0x39484b), BRASS = hex(0xe2bd7f), LINEN = hex(0xe4d5b7);
 const LIGHT = hex(0xffdfae), SHELF_LIGHT = hex(0xffebc8), GLASS = hex(0xbce2e5);
-const EQUIPMENT = Object.keys(ARMORY_STYLES);
+const EQUIPMENT = ['pistol', 'shotgun', 'rifle']; // the sign's three panels (the counter sells more)
 const ITEM_LABELS = { pistol: 'Compact pistol', shotgun: 'Field shotgun', rifle: 'Range rifle' };
 const PACKS = [0x97845b, 0x6e7d76, 0xa3725c, 0xa88d6f, 0x758b8d].map(hex);
 

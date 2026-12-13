@@ -6,6 +6,10 @@ const paint = [1, 1, 1],
   rubber = [0.028, 0.032, 0.037],
   glass = [0.035, 0.045, 0.06];
 export const ROOF_PANE = [0.025, 0.036, 0.056];
+/** Door-mirror glass: reflects rather than showing the cabin. */
+export const MIRROR_GLASS = [0.036, 0.046, 0.061];
+/** Fixed white livery panels (police doors and roof, contrast roofs) keep a clearcoat finish. */
+export const LIVERY_WHITE = [0.861, 0.884, 0.891];
 const chrome = [0.5, 0.51, 0.53],
   satin = [0.24, 0.26, 0.29],
   steel = [0.089, 0.106, 0.123];
@@ -234,7 +238,7 @@ function coachwork(m, p, police) {
       const carved = a[0][1] > p.sill + 0.02 || b[0][1] > p.sill + 0.02;
       const policeDoor = police && stations[i - 1] >= p.doors[0] && stations[i] <= p.doors[2];
       for (let j = 1; j < a.length; j++) {
-        const c = j === 1 && (!carved || p === utility) ? rubber : policeDoor ? [0.861, 0.884, 0.891] : paint;
+        const c = j === 1 && (!carved || p === utility) ? rubber : policeDoor ? LIVERY_WHITE : paint;
         m.quad(a[j - 1], b[j - 1], b[j], a[j], c, out);
       }
       if (carved) {
@@ -393,7 +397,7 @@ function cabin(m, p, police) {
         [X, Y] = section[(i + 1) % section.length];
       const outer = mirror(x, y, 0.046),
         next = mirror(X, Y, 0.046);
-      m.tri(outer, next, mirror(0, 0, 0.048), glass, back);
+      m.tri(outer, next, mirror(0, 0, 0.048), MIRROR_GLASS, back);
       m.quad(outer, next, mirror(X * 0.93, Y * 0.94, -0.044), mirror(x * 0.93, y * 0.94, -0.044), i < 2 ? rubber : paint, [
         s * (X + x),
         Y + y,
@@ -414,7 +418,7 @@ function cabin(m, p, police) {
         l = row[i - 1],
         r = row[i];
       const pane = !police && (p === sedan || p === utility) && l >= 0.108 && r <= (p === sedan ? 0.62 : 0.84) && j >= 2 && j <= 7;
-      const tone = police || p === hatch ? [0.861, 0.884, 0.891] : paint;
+      const tone = police || p === hatch ? LIVERY_WHITE : paint;
       m.quad(roof(l, u - 0.25), roof(l, u), roof(r, u), roof(r, u - 0.25), pane ? ROOF_PANE : tone, up);
     }
   for (const end of [0, 1]) {
@@ -600,20 +604,51 @@ function optic(m, side, x, y, z, r, w = 1) {
   }
 }
 
-// Stamped rear plate with punched characters, border and two mounting screws.
+// Projector headlamp: polished cup, dark baffle and a domed clear lens.
+function projector(m, side, x, y, z, r) {
+  const out = z < 0 ? front : back;
+  const ring = (a, d, lift) => [side * (x + d * Math.cos(a)), y + d * Math.sin(a), z + lift * out[2]];
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6,
+      b = ((i + 1) * Math.PI) / 6;
+    m.quad(ring(a, r, 0.001), ring(a, r * 0.8, 0.006), ring(b, r * 0.8, 0.006), ring(b, r, 0.001), chrome, out);
+    m.quad(ring(a, r * 0.8, 0.006), ring(a, r * 0.6, 0.007), ring(b, r * 0.6, 0.007), ring(b, r * 0.8, 0.006), black, out);
+    m.tri(ring(a, r * 0.6, 0.007), ring(b, r * 0.6, 0.007), ring(0, 0, 0.016), lens, out);
+  }
+}
+
+// A generic Missouri-style plate: white stamped blank, navy state band and slogan line, and a
+// fictional serial (the game's name and year), never a real registration.
+export const PLATE_TEXT = 'CTA2026';
+const PLATE_FONT = {
+  C: ['111', '100', '100', '100', '111'], T: ['111', '010', '010', '010', '010'], A: ['010', '101', '111', '101', '101'],
+  0: ['111', '101', '101', '101', '111'], 2: ['111', '001', '111', '100', '111'], 6: ['111', '100', '111', '101', '111'],
+};
+const plateWhite = [0.8, 0.82, 0.8],
+  plateInk = [0.02, 0.05, 0.13],
+  plateBand = [0.035, 0.13, 0.36];
 function plate(m, z, y) {
   m.box(0.335, 0.178, 0.019, 0, y, z, black);
-  rect(m, -0.155, 0.155, y - 0.074, y + 0.074, z + 0.011, [0.73, 0.756, 0.717]);
-  rect(m, -0.152, 0.152, y + 0.044, y + 0.067, z + 0.013, [0.05, 0.276, 0.479]);
-  const glyphs = [0x7927, 0x7492, 0x7bed, 0x037e, 0x5bc9, 0x7492];
-  for (let i = 0; i < 6; i++)
-    for (let bit = 0; bit < 15; bit++) {
-      if ((glyphs[i] >> bit) & 1) {
-        const x = -0.129 + i * 0.044 + (bit % 3) * 0.012,
-          h = y - 0.047 + Math.floor(bit / 3) * 0.016;
-        rect(m, x, x + 0.012, h, h + 0.016, z + 0.014, [0.023, 0.048, 0.085]);
+  rect(m, -0.155, 0.155, y - 0.074, y + 0.074, z + 0.011, plateWhite);
+  // State name across the top, slogan along the bottom (too small to read, never a logo).
+  rect(m, -0.062, 0.062, y + 0.05, y + 0.064, z + 0.013, plateBand);
+  rect(m, -0.075, 0.075, y - 0.068, y - 0.061, z + 0.013, plateBand);
+  const px = 0.0098, py = 0.0146, pitch = 0.0378, gap = 0.012;
+  let x0 = -(PLATE_TEXT.length * pitch - (pitch - 3 * px) + gap) / 2;
+  [...PLATE_TEXT].forEach((ch, i) => {
+    if (i === 3) x0 += gap;
+    PLATE_FONT[ch].forEach((row, r) => {
+      // Merge each run of lit cells into one strip; row 0 is the top.
+      for (let c = 0; c < 3; c++) {
+        if (row[c] !== '1') continue;
+        let e = c;
+        while (e + 1 < 3 && row[e + 1] === '1') e++;
+        const x = x0 + i * pitch + c * px, top = y + 0.036 - r * py;
+        rect(m, x, x + (e - c + 1) * px, top - py, top, z + 0.014, plateInk);
+        c = e;
       }
-    }
+    });
+  });
   for (const x of [-0.131, 0.131]) rect(m, x - 0.005, x + 0.005, y + 0.046, y + 0.057, z + 0.015, satin);
 }
 
@@ -672,13 +707,16 @@ function fascia(m, p, police) {
       [X + s * (dx + 0.015), y + dy + 0.021, Z],
       [X - s * dx, y + dy, Z],
     ];
+    // Modern lamp: smoked housing, twin projectors in chrome cups and an LED running-light
+    // signature that wraps the outer end, with a slim amber indicator below.
     m.quad(...corners(l + 0.014, h + 0.017, z - 0.005), black, front);
-    m.quad(...corners(l, h + 0.006, z - 0.009), chrome, front);
+    m.quad(...corners(l, h + 0.006, z - 0.009), satin, front);
     m.quad(...corners(l - 0.005, h, z - 0.012), steel, front);
-    optic(m, s, x - l * 0.41, y + 0.005, nose, Math.min(0.069, l * 0.408));
-    optic(m, s, x + l * 0.439, y + 0.011, nose, Math.min(0.043, l * 0.284));
+    projector(m, s, x - l * 0.36, y + 0.004, nose, Math.min(0.05, l * 0.33));
+    projector(m, s, x + l * 0.2, y + 0.008, nose, Math.min(0.04, l * 0.26));
     rect(m, X - s * l * 0.977, X + s * l, y + h - 0.009, y + h + 0.004, nose - 0.006, lens);
-    if (truck) rect(m, X - s * l * 0.9, X + s * l * 0.9, y - h + 0.008, y - h + 0.033, nose - 0.006, amber);
+    rect(m, X + s * l * 0.78, X + s * l * 0.98, y - h + 0.01, y + h - 0.004, nose - 0.006, lens);
+    rect(m, X - s * l * 0.9, X + s * l * 0.7, y - h + 0.008, y - h + (truck ? 0.033 : 0.019), nose - 0.006, amber);
     // A segmented reflector wraps onto the fender without cutting through the clip.
     for (const [a, b, shade] of [
       [0.025, 0.068, satin],
@@ -848,3 +886,6 @@ export function addTruckDetail(m) {
   m.box(1.86, 0.058, 0.147, 0, 0.713, -3.965, chrome);
   plate(m, 4.024, 0.905);
 }
+
+/** The generic plate, for bodies built elsewhere: centred on x = 0 at (y, z), facing away from the car's centre. */
+export { plate as licensePlate };

@@ -216,7 +216,7 @@ export function mainLibraryLayout(building, box, floor) {
   const layout = (level.floor === 0 ? mainFloor : level.floor === 1 ? upperFloor : lowerFloor)(plan);
   return {
     ...layout,
-    id: building.id, kind: building.kind, venue: 'library', profile: MAIN_LIBRARY, noWeapons: true,
+    id: building.id, kind: building.kind, venue: 'library', profile: MAIN_LIBRARY, noWeapons: false,
     size: [width, depth], height: level.height, wallHeight: level.height,
     levelY: level.elevation, floor: level.floor,
     frame: { origin: [box.cx, box.cz], angle },

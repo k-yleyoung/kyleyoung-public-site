@@ -13,6 +13,15 @@ export function surfaceGrip(wetness=0,snow=0) {
   return clamp(1-.22*w-.55*s,.3,1);
 }
 
+// Body lean by class: roll and pitch in radians per m/s² of cornering or braking load, and the body's natural
+// frequency relative to an ordinary car. Roll gradients follow road cars: about 3.5°/g for a low sports car, 5°/g for
+// a family car and 7°/g for a tall SUV or truck; nose dive is roughly two thirds of the roll gradient.
+const LEAN = {
+  car: [.0092, .0062, 1], suv: [.0125, .0075, .86], pickup: [.0118, .0072, .86], truck: [.013, .008, .74],
+  police: [.0082, .0058, 1.05], coupe: [.0062, .0045, 1.18], roadster: [.0058, .0042, 1.18], rally: [.0085, .006, 1],
+};
+const LEAN_DEFAULT = LEAN.car;
+
 /**
  * Sprung body motion. Accelerations come from the simulated velocity and yaw
  * rate (not raw input), are capped by available grip, then drive a damped
@@ -47,10 +56,11 @@ export class ChassisLean {
     this.lateral=lat; this.longitudinal=lon;
     this.last.x=v.x; this.last.z=v.z; this.last.heading=v.heading; this.last.speed=v.speed; last.side=v.lat || 0;
     const wrecked=!!v.wrecked;
-    const rollTarget=wrecked?0:clamp(-lat*.0098,-.1,.1);
-    const pitchTarget=wrecked?0:clamp(lon*.0095,-.08,.054);
+    const [rollGain,pitchGain,stiff]=LEAN[v.kind] ?? LEAN_DEFAULT;
+    const rollTarget=wrecked?0:clamp(-lat*rollGain,-.1,.1);
+    const pitchTarget=wrecked?0:clamp(lon*pitchGain,-.08,.054);
     const n=Math.max(1,Math.ceil(dt/(1/90)));
-    const h=dt/n, k=this.k*this.k, c=2*this.z*this.k;
+    const w=this.k*stiff, h=dt/n, k=w*w, c=2*this.z*w;
     for(let i=0;i<n;i++) {
       this.rv+=(k*(rollTarget-this.roll)-c*this.rv)*h; this.roll+=this.rv*h;
       this.pv+=(k*(pitchTarget-this.pitch)-c*this.pv)*h; this.pitch+=this.pv*h;

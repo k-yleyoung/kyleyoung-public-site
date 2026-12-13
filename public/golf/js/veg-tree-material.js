@@ -1,0 +1,392 @@
+// Shaders for species trees. One shader draws trunks, branches and leaf cards at
+// both near and mid detail; a second draws the far side/top impostors.
+// Instance attributes (per tree):
+//   instanceColor  summer leaf colour
+//   aTreeSeason    autumn colour (rgb) and timing (0 early .. 1 late)
+//   aBark          bark colour (rgb) and bark style (BARK_STYLES index)
+//   aTree          ground height, tree height, sway phase, flags (1 conifer, 2 redbud, 4 crabapple, 8 keeps brown
+//                  leaves) plus 16 x fire damage level (0..15, see setTreeBurn)
+import * as THREE from 'three';
+import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
+import { ATMOSPHERE_GLSL, NOISE_GLSL } from './terrain.js';
+import { STREET_LIGHT_GLSL } from './street-lights.js';
+import { HEADLIGHT_GLSL } from './headlight-shader.js';
+import { VEG_SEASON_GLSL } from './veg-uniforms.js';
+
+const COMMON_VERTEX = /* glsl */ `
+attribute vec4 aTreeSeason, aBark, aTree;
+uniform vec4 uLodBand;
+varying vec3 vWorld, vBark, vAutumn;
+varying vec4 vSeason;
+varying vec2 vLod;
+varying float vFlags, vStyle, vBurn;
+${VEG_SEASON_GLSL}
+float flagBit(float flags, float bit) { return mod(floor(flags / bit), 2.); }
+void treeCommon(vec3 origin) {
+  float d = distance(cameraPosition.xz, origin.xz);
+  float fadeIn = uLodBand.y > uLodBand.x ? smoothstep(uLodBand.x, uLodBand.y, d) : 1.;
+  float fadeOut = uLodBand.w > uLodBand.z ? smoothstep(uLodBand.z, uLodBand.w, d) : 0.;
+  vLod = vec2(fadeIn, fadeOut);
+  vFlags = mod(aTree.w, 16.);
+  vBurn = floor(aTree.w / 16.) / 15.;
+  vBark = aBark.rgb;
+  vStyle = aBark.w;
+  vAutumn = aTreeSeason.rgb;
+  vSeason = vegSeasonAt(aTreeSeason.w);
+  if (flagBit(vFlags, 1.) > .5) vSeason = vec4(1., 0., 0., vSeason.w * .4);
+  // Fire strips the leaves (and blossom) in proportion to the damage.
+  vSeason.xz *= 1. - vBurn;
+}
+// Whole-tree sway grows with the square of height; it leans downwind with the
+// square of wind speed and oscillates slower for taller trees.
+vec2 treeSway(vec3 world, vec3 origin) {
+  float hgt = max(aTree.y, 1.5);
+  float above = clamp((world.y - aTree.x) / hgt, 0., 1.2);
+  vec2 dir = uVegWind.xy;
+  float speed = uVegWind.z;
+  float gust = vegGust(origin.xz);
+  float t = uVegTime + aTree.z * 37.;
+  float f = 2.9 / sqrt(hgt);
+  float lean = speed * speed * .00045 * (.55 + .9 * gust);
+  float osc = speed * (.0016 + .0014 * gust) * sin(t * f) + speed * .0008 * sin(t * f * 2.31 + 1.7);
+  vec2 move = dir * (lean + osc) + vec2(-dir.y, dir.x) * speed * .0007 * sin(t * f * .77 + 2.);
+  return move * hgt * above * above;
+}
+`;
+
+const TREE_VERTEX = /* glsl */ `
+attribute float aShade, aFoliage, aSeed;
+attribute vec4 aWind;
+varying vec3 vCol, vN, vLocal;
+varying vec2 vLeafUv;
+varying float vKind, vShade, vSeed;
+${COMMON_VERTEX}
+void main() {
+  vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  vec3 origin = (modelMatrix * instanceMatrix[3]).xyz;
+  treeCommon(origin);
+  wp.xz += treeSway(wp.xyz, origin);
+  // Branch tips bob and swing in gusts; leaves flutter about their twig.
+  float speed = uVegWind.z;
+  float gust = vegGust(origin.xz);
+  float flex = aWind.y * aWind.y;
+  float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283;
+  float reach = min(max(aTree.y, 2.), 22.);
+  float amp = speed * (.008 + .016 * gust) * flex * reach * .06;
+  wp.xz += uVegWind.xy * amp * (.55 + .45 * sin(bt)) + vec2(-uVegWind.y, uVegWind.x) * amp * .35 * sin(bt * .83 + 2.);
+  wp.y += amp * .45 * sin(bt * 1.27 + 1.);
+  float flutter = aWind.w * (.006 + .005 * speed) * (.5 + gust) * sin(uVegTime * (6.5 + 5. * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
+  wp.xz += uVegWind.xy * flutter;
+  wp.y += flutter * 1.4;
+  mat3 axes = mat3(instanceMatrix);
+  vN = normalize(mat3(modelMatrix) * axes * (normal / vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]))));
+  vCol = instanceColor;
+  vShade = aShade;
+  vKind = aFoliage;
+  vSeed = aSeed;
+  vLeafUv = uv;
+  vLocal = position;
+  vWorld = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const SHARED_FRAGMENT = /* glsl */ `
+uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, uLowSun;
+uniform float uFogDensity, uSnow, uTwilight, uCloud, uNight, uVegTime;
+uniform vec4 uVegWind;
+${NOISE_GLSL}
+${CANOPY_SHADOW_GLSL}
+${ATMOSPHERE_GLSL}
+#ifdef STREET_LIGHTING
+${HEADLIGHT_GLSL}
+${STREET_LIGHT_GLSL}
+#endif
+float pixelNoise(vec2 pixel) {
+  vec3 p = fract(pixel.xyx * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float flagBit(float flags, float bit) { return mod(floor(flags / bit), 2.); }
+vec3 sunDirection() {
+  float amber = uTwilight * (1. - .88 * uCloud);
+  return normalize(mix(uSunDir, uLowSun, .87 * amber));
+}
+// Seasonal colour of one leaf. id 0..1 is fixed per leaf in the atlas.
+vec3 seasonalLeaf(vec3 summer, vec3 autumn, vec4 season, float id, float flags) {
+  vec3 leaf = summer * (.84 + .34 * fract(id * 13.7));
+  leaf *= mix(vec3(1.), vec3(1.1, 1.03, .78), smoothstep(.72, 1., fract(id * 5.31)));
+  leaf = mix(leaf, leaf * vec3(1.22, 1.3, .82) + vec3(.02, .035, 0.), season.w * .75);
+  float turn = smoothstep(id * .75, id * .75 + .25, season.y * 1.15);
+  vec3 fall = autumn * (.75 + .5 * fract(id * 7.13));
+  fall = mix(fall, vec3(.30, .19, .085), smoothstep(.7, 1., season.y) * step(.62, fract(id * 3.71)) * .7);
+  return mix(leaf, fall, turn);
+}
+vec3 barkPattern(vec3 bark, float style, vec2 uv, vec3 world, float trunk, float dist) {
+  float fine = 1. - smoothstep(14., 60., dist);
+  float n1 = vnoise(vec2(uv.x * 22., world.y * 1.5));
+  float n2 = vnoise(vec2(uv.x * 64., world.y * 6.));
+  float pattern = 1.;
+  vec3 colour = bark;
+  if (style < .5) {
+    // Smooth young bark with lenticels.
+    pattern = .94 + .08 * n2 - .1 * smoothstep(.8, .9, vnoise(vec2(uv.x * 110., world.y * 34.)));
+  } else if (style < 1.5) {
+    // Long shaggy plates that lift at the ends (silver maple, locust, crabapple).
+    float plate = vnoise(vec2(uv.x * 13., world.y * .85 + n1 * .8));
+    pattern = mix(.58, 1.2, smoothstep(.36, .68, plate)) * (.9 + .2 * n2);
+  } else if (style < 2.5) {
+    // Interlacing ridges in a diamond net (ash, walnut, bur oak, elm).
+    float a = abs(sin((uv.x * 9. + world.y * .5 + n1 * .5) * 3.1416));
+    float b = abs(sin((uv.x * 9. - world.y * .5 + n1 * .5) * 3.1416));
+    pattern = mix(.42, 1.16, smoothstep(.1, .48, min(a, b))) * (.9 + .2 * n2);
+  } else if (style < 3.5) {
+    // Hackberry: grey with corky warts and ridges.
+    float w = vnoise(vec2(uv.x * 34., world.y * 7.));
+    pattern = .96 + .3 * smoothstep(.62, .8, w) - .38 * smoothstep(.8, .95, w) + .08 * (n2 - .5);
+  } else if (style < 4.5) {
+    // Sycamore: white limbs flaking to olive and tan, brown plates low on the trunk.
+    float patches = vnoise(vec2(uv.x * 6.5, world.y * 1.1) + n1 * 1.3);
+    float low = trunk * (1. - smoothstep(.05, .5, uv.y));
+    colour = mix(bark, vec3(.46, .47, .36), smoothstep(.48, .7, patches) * .75);
+    colour = mix(colour, vec3(.58, .5, .4), smoothstep(.3, .45, patches) * (1. - smoothstep(.45, .6, patches)) * .5);
+    colour = mix(colour, vec3(.3, .25, .2), smoothstep(.4, .75, patches + low * .6) * (.15 + .75 * low));
+    pattern = .94 + .1 * n2;
+  } else if (style < 5.5) {
+    // Red cedar: fibrous strips peeling in long ribbons.
+    pattern = .7 + .45 * vnoise(vec2(uv.x * 46., world.y * .35)) + .08 * n2;
+  } else if (style < 6.5) {
+    // Conifer scales.
+    pattern = mix(.66, 1.16, smoothstep(.3, .62, vnoise(vec2(uv.x * 20., world.y * 3.2)))) * (.92 + .16 * n2);
+  } else {
+    // Long vertical ridges over dark furrows (pin oak, cottonwood).
+    float r = abs(sin((uv.x * 11. + n1 * .9) * 3.1416));
+    pattern = mix(.4, 1.14, smoothstep(.08, .44, r)) * (.9 + .2 * vnoise(vec2(uv.x * 40., world.y * 2.)));
+  }
+  pattern = mix(1., pattern, .35 + .65 * fine);
+  // A damp, mossy collar at the root.
+  float root = trunk * (1. - smoothstep(.02, .16, uv.y));
+  colour = mix(colour, colour * vec3(.62, .78, .45), root * smoothstep(.4, .8, n1) * .8);
+  return colour * pattern * (1. - .25 * root);
+}
+vec3 finishColour(vec3 col, vec3 pigment, vec3 normal, float dist, bool leafCard) {
+  #ifdef STREET_LIGHTING
+  if (dist < 175.0 && (uHeadlightCount > 0 || uStreetNight > 0.001)) {
+    vec3 exposed = gl_FrontFacing ? normal : -normal;
+    if (leafCard) exposed = normalize(vec3(exposed.x, abs(exposed.y) + 0.30, exposed.z));
+    vec3 lamps = streetLightAt(vWorld, exposed) + headlightAt(vWorld, exposed);
+    col += pigment * lamps * (leafCard ? 0.78 : 0.64) * (1.0 - smoothstep(120.0, 175.0, dist));
+  }
+  #endif
+  return mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
+}
+`;
+
+const TREE_FRAGMENT = /* glsl */ `
+uniform sampler2D tLeafAtlas;
+varying vec3 vCol, vN, vLocal, vWorld, vBark, vAutumn;
+varying vec4 vSeason;
+varying vec2 vLeafUv, vLod;
+varying float vKind, vShade, vSeed, vFlags, vStyle, vBurn;
+${SHARED_FRAGMENT}
+void main() {
+  float dist = distance(cameraPosition, vWorld);
+  float dither = pixelNoise(gl_FragCoord.xy);
+  if (dither >= vLod.x || dither < vLod.y) discard;
+  // The chase camera may pass through a crown. Keep roadside trunks solid at sidewalk distance.
+  bool trunk = vKind < -1.5;
+  float near = pixelNoise(gl_FragCoord.yx + 19.7);
+  if (dist < (trunk ? 1.75 : 4.15) && near > (trunk ? (dist - .71) / 1.04 : (dist - 2.4) / 1.75)) discard;
+
+  vec3 normal = normalize(vN);
+  vec3 L = sunDirection();
+  vec3 V = normalize(cameraPosition - vWorld);
+  bool leafCard = vKind > .5;
+  vec3 pigment;
+  float translucent = 0.;
+  float ao = vShade;
+  if (leafCard) {
+    vec4 leaf = texture2D(tLeafAtlas, vLeafUv, -.35);
+    float id = leaf.g;
+    bool twig = leaf.a > .5;
+    float alive = vSeason.x;
+    float kept = flagBit(vFlags, 8.) > .5 ? (1. - alive) * .4 * (1. - vBurn) : 0.;
+    bool flowering = flagBit(vFlags, 2.) + flagBit(vFlags, 4.) > .5;
+    bool green = id < alive * 1.03;
+    bool brown = !green && id > 1. - kept;
+    bool bloom = flowering && !green && id < vSeason.z * .92;
+    if (!twig && !green && !brown && !bloom) discard;
+    // Fine leaves stay crisp near the camera; distant sprays fill in a little.
+    if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;
+    // B holds each leaf's light and relief, about .65 on average.
+    float relief = clamp(.36 + leaf.b, .62, 1.32);
+    if (twig) {
+      // Bare twigs read as a fine grey-brown haze, not black specks.
+      if (alive < .5 && leaf.r < .62) discard;
+      pigment = vBark * .95 * relief;
+    } else if (bloom) {
+      vec3 flower = flagBit(vFlags, 2.) > .5 ? vec3(.62, .12, .38) : vec3(.92, .74, .8);
+      pigment = flower * (.85 + .3 * fract(id * 9.1)) * relief;
+      translucent = .5;
+    } else if (brown) {
+      pigment = vec3(.34, .21, .1) * (.8 + .4 * fract(id * 5.3)) * relief;
+      translucent = .25;
+    } else {
+      pigment = seasonalLeaf(vCol, vAutumn, vSeason, id, vFlags) * relief;
+      translucent = flagBit(vFlags, 1.) > .5 ? .25 : 1.;
+    }
+    // Sun flecks move through the crown with the wind.
+    float shimmer = .94 + .12 * sin(uVegTime * (5. + 3. * vSeed) + vSeed * 31. + id * 17.) * min(1., uVegWind.z * .3);
+    pigment *= shimmer;
+    if (vBurn > 0.) {
+      pigment = twig ? mix(pigment, vec3(.035, .03, .027), smoothstep(.1, .8, vBurn))
+                     : mix(pigment, vec3(.16, .09, .035) * relief, smoothstep(0., .45, vBurn) * .85);
+      translucent *= 1. - vBurn;
+    }
+    // Outer sprays are lit; inner ones sit in the shade of the crown.
+    ao *= mix(.88, 1.06, leaf.b);
+    if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
+  } else {
+    // Skylight under a crown is green-filtered, not blue: keep shaded bark brown-grey.
+    pigment = barkPattern(vBark, vStyle, vLeafUv, vWorld, trunk ? 1. : 0., dist) * (trunk ? vec3(1.06, 1., .86) : vec3(1.16, 1.02, .74));
+    pigment = mix(pigment, vec3(.035, .03, .027), smoothstep(.15, .85, vBurn));
+    if (uSnow > 0.) pigment = mix(pigment, vec3(.8, .84, .9), uSnow * smoothstep(.15, .7, normal.y) * (trunk ? .4 : .85));
+  }
+  float ndl = dot(normal, L);
+  float wrap = clamp(ndl * .55 + .45, 0., 1.);
+  float shade = mix(.5, 1., canopyLight(vWorld));
+  // The crown shades its own far side: darken where the crown-space position faces away from the sun.
+  float crownSide = leafCard ? smoothstep(-.9, .7, dot(normalize(vLocal + vec3(0., .25, 0.)), L)) : 1.;
+  // Sky light from above, warm light bounced off the lawn from below.
+  float upness = clamp(normal.y * .5 + .5, 0., 1.);
+  vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
+  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? ao * 1.08 : .92);
+  vec3 direct = uSunColor * wrap * wrap * 1.5 * mix(.28, 1., crownSide) * mix(.45, 1., ao) * shade;
+  // Bark under the crown also loses most of its skylight.
+  if (trunk) sky *= mix(.55, 1., shade);
+  // Backlit leaves glow yellow-green.
+  float back = pow(max(dot(-V, L), 0.), 3.) * translucent;
+  direct += uSunColor * back * vec3(.95, 1.1, .5) * .9 * shade * ao;
+  // Limbs inside the crown sit in its shade, but not near-black: the post-process glare from
+  // the sky behind them would turn them purple.
+  if (!leafCard && !trunk) { direct *= .8; sky *= 1.12; }
+  // Skylight reaching bark through leaves is filtered green-grey, not sky blue.
+  if (!leafCard) sky = mix(sky, vec3(dot(sky, vec3(.3333))) * vec3(.96, 1., .9), .7);
+  float spec = leafCard ? pow(max(dot(reflect(-L, normal), V), 0.), 14.) * .09 * shade : 0.;
+  vec3 col = pigment * (sky + direct) + uSunColor * spec;
+  col = finishColour(col, pigment, normal, dist, leafCard);
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+const IMPOSTOR_VERTEX = /* glsl */ `
+attribute vec4 aImp;
+uniform vec4 uImpostor; // columns, side rows / height, top rows / height
+varying vec2 vUv;
+varying vec3 vCol, vNormal;
+varying float vTop, vView;
+${COMMON_VERTEX}
+void main() {
+  vec3 base = (modelMatrix * instanceMatrix[3]).xyz;
+  treeCommon(base);
+  float rx = length(instanceMatrix[0].xyz), h = length(instanceMatrix[1].xyz), rz = length(instanceMatrix[2].xyz);
+  vec3 toCam = cameraPosition - base;
+  float horizontal = max(length(toCam.xz), .001);
+  float elevation = atan(toCam.y - h * .6, horizontal);
+  vec3 wp;
+  float column = aImp.x;
+  vTop = position.z;
+  if (position.z < .5) {
+    vec2 across = vec2(-toCam.z, toCam.x) / horizontal;
+    float halfWidth = (rx + rz) * .5 * 1.08;
+    wp = base + vec3(across.x, 0., across.y) * (position.x * 2. - 1.) * halfWidth + vec3(0., position.y * h, 0.);
+    vUv = vec2((column + position.x) / uImpostor.x, (1. - position.y) * uImpostor.y);
+    vView = 1. - smoothstep(.62, .95, elevation);
+    vNormal = normalize(vec3(across.x, 0., across.y) * (position.x * 2. - 1.) * .55 + vec3(0., .25 + .35 * position.y, 0.) + vec3(toCam.x, 0., toCam.z) / horizontal * .7);
+  } else {
+    vec3 ax = normalize(instanceMatrix[0].xyz), az = normalize(instanceMatrix[2].xyz);
+    wp = base + ax * (position.x * 2. - 1.) * rx * 1.08 + az * (position.y * 2. - 1.) * rz * 1.08 + vec3(0., h * aImp.y, 0.);
+    vUv = vec2((column + position.x) / uImpostor.x, uImpostor.y + position.y * uImpostor.z);
+    vView = smoothstep(.4, .75, elevation);
+    vNormal = vec3(0., 1., 0.);
+  }
+  wp.xz += treeSway(wp, base) * .7;
+  vCol = instanceColor;
+  vWorld = wp;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
+}`;
+
+const IMPOSTOR_FRAGMENT = /* glsl */ `
+uniform sampler2D tImpostor;
+uniform vec4 uImpostor;
+varying vec2 vUv, vLod;
+varying vec3 vCol, vNormal, vWorld, vBark, vAutumn;
+varying vec4 vSeason;
+varying float vTop, vView, vFlags, vStyle, vBurn;
+${SHARED_FRAGMENT}
+void main() {
+  float dither = pixelNoise(gl_FragCoord.xy);
+  if (dither >= vLod.x || dither < vLod.y || dither >= vView) discard;
+  vec4 t = texture2D(tImpostor, vUv);
+  float id = fract(sin(dot(floor(vUv * vec2(uImpostor.x * 128., 512.)), vec2(12.9898, 78.233))) * 43758.5453);
+  bool leafPixel = t.g > .5;
+  float alive = vSeason.x;
+  float kept = flagBit(vFlags, 8.) > .5 ? (1. - alive) * .4 * (1. - vBurn) : 0.;
+  bool flowering = flagBit(vFlags, 2.) + flagBit(vFlags, 4.) > .5;
+  bool green = id < alive * 1.03;
+  bool bloom = flowering && !green && id < vSeason.z * .92;
+  bool brown = !green && id > 1. - kept;
+  float cover = leafPixel ? ((green || bloom || brown) ? t.a : t.b) : t.a;
+  if (cover < .42) discard;
+  vec3 pigment;
+  if (!leafPixel || !(green || bloom || brown)) pigment = vBark * .7;
+  else if (bloom) pigment = flagBit(vFlags, 2.) > .5 ? vec3(.62, .12, .38) : vec3(.92, .74, .8);
+  else if (brown) pigment = vec3(.34, .21, .1);
+  else pigment = seasonalLeaf(vCol, vAutumn, vSeason, id, vFlags);
+  if (vBurn > 0.) pigment = mix(pigment, leafPixel && (green || brown) ? vec3(.16, .09, .035) : vec3(.035, .03, .027), smoothstep(0., .6, vBurn) * .85);
+  float dist = distance(cameraPosition, vWorld);
+  vec3 L = sunDirection();
+  vec3 normal = normalize(vNormal);
+  float wrap = .35 + .65 * clamp(dot(normal, L) * .5 + .5, 0., 1.);
+  float light = .45 + .9 * t.r;
+  vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
+  vec3 col = pigment * light * (uAmbient * .8 + bounce * .35 + uSunColor * wrap * wrap * 1.35 * mix(.5, 1., canopyLight(vWorld)));
+  if (uSnow > 0. && !leafPixel) col = mix(col, vec3(.72, .76, .82), uSnow * .45);
+  col = mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity));
+  gl_FragColor = vec4(col, 1.);
+  #include <colorspace_fragment>
+}`;
+
+/** Materials sharing one uniform set. `lod` gives each its fade band. */
+export function treeMaterials({ shadowLeaves, leafAtlas, impostor, canopyShadows, weather, veg, bands, sunDirection }) {
+  const shared = {
+    ...canopyShadows?.uniforms,
+    uTime: { value: 0 },
+    uSunDir: { value: sunDirection },
+    uSunColor: { value: new THREE.Color(0.7, 0.66, 0.56) },
+    uAmbient: { value: new THREE.Color(0.4, 0.44, 0.48) },
+    uFogColor: { value: new THREE.Color(0xb8d1e2) },
+    uFogDensity: { value: 0.00088 },
+    uSnow: { value: 0 }, uTwilight: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },
+    uLowSun: { value: new THREE.Vector3(-.99, .105, -.139).normalize() },
+    // The WebGPU sun pass alpha-tests near crowns with this texture (R broad, B needles).
+    tLeaves: { value: shadowLeaves },
+    tLeafAtlas: { value: leafAtlas },
+    tImpostor: { value: impostor.texture },
+    uImpostor: { value: new THREE.Vector4(impostor.columns, 256 / 512, 128 / 512, 0) },
+    ...weather,
+    ...veg,
+  };
+  const defines = { ...(canopyShadows && { CANOPY_SHADOWS: 1 }), ...(weather?.uStreetNight && { STREET_LIGHTING: 1 }) };
+  const make = (band, vertexShader, fragmentShader, side) => new THREE.ShaderMaterial({
+    side, defines,
+    uniforms: { ...shared, uLodBand: { value: new THREE.Vector4(...band) } },
+    vertexShader, fragmentShader,
+  });
+  return {
+    shared,
+    near: make(bands.near, TREE_VERTEX, TREE_FRAGMENT, THREE.DoubleSide),
+    mid: make(bands.mid, TREE_VERTEX, TREE_FRAGMENT, THREE.DoubleSide),
+    trunk: make(bands.trunk, TREE_VERTEX, TREE_FRAGMENT, THREE.FrontSide),
+    far: make(bands.far, IMPOSTOR_VERTEX, IMPOSTOR_FRAGMENT, THREE.DoubleSide),
+  };
+}

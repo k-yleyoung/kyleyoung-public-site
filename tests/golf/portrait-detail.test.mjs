@@ -8,10 +8,12 @@ const { createPortraits, portraitGeometry, portraitHairGeometry } = await import
 
 const heads = Array.from({ length: 4 }, (_, i) => portraitGeometry(i));
 const styles = Array.from({ length: 4 }, (_, i) => portraitHairGeometry(i));
+const { HAIR_STYLES, hairCardGeometry } = await import('../../public/golf/js/npc-hair.js');
+const cardSets = HAIR_STYLES.map((_, i) => hairCardGeometry(i));
 
 test('all face and hair meshes are finite and keep a modest per-person budget', () => {
   const faces = new Set();
-  for (const { skin, eyes, beard } of heads) {
+  for (const { skin, eyes, beard, brows } of heads) {
     const vertex = new THREE.Vector3();
     for (const geometry of [skin, eyes, beard, ...styles]) {
       const { position, normal, color } = geometry.attributes;
@@ -29,9 +31,13 @@ test('all face and hair meshes are finite and keep a modest per-person budget', 
     faces.add(skin.boundingBox.max.x);
     assert.ok(skin.boundingBox.min.z < -0.114);
     assert.ok(skin.boundingBox.min.y < 0 && skin.boundingBox.max.y > 0.29);
+    // A hero head, drawn only for the nearest four to six people: sculpted skin, eyes, brows and
+    // lashes, the hair shell and its strand cards.
     for (const hair of styles) {
-      const triangles = (hair.index.count + skin.index.count + eyes.index.count) / 3;
-      assert.ok(triangles < 4900);
+      for (const cards of cardSets) {
+        const triangles = (hair.index.count + skin.index.count + eyes.index.count + brows.index.count + cards.index.count) / 3;
+        assert.ok(triangles < 10500);
+      }
     }
   }
   assert.equal(faces.size, 4);

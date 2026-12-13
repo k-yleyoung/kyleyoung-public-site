@@ -150,8 +150,8 @@ export class TownLife {
     r.inside?.updateGarage?.();
   }
   async keep(slot, v) {
-    const source = this.state.bays[slot]?.id ?? v.id;
-    const car = { id: source, kind: v.kind, colour: v.colour, condition: health(v) };
+    const source = this.state.bays[slot]?.id ?? v.licence ?? v.id; // home-life.js: an owned car keeps its licence under a room alias
+    const car = { id: source, kind: v.kind, colour: v.colour, condition: health(v), tune: v.engineTune === true, tires: v.tires === true, brakes: v.brakes === true };
     const result = await this.wallet.keepCar(slot, car, async () => {
       if (!this.atGarage() || this.parkedCar() !== v) return false;
       const net = this.r.net;

@@ -1,12 +1,12 @@
-// Local-only: guns on the street, first-person banks, shops and the Medicine Creek gun store, holdups and loot.
+// Local-only: guns on the street, first-person banks, shops and the Grand River Outfitters gun store, holdups and loot.
 import * as THREE from 'three';
 import { GUNS, GUN, gunModel, hands } from './local-guns.js';
 import { Fires } from './local-fire.js';
 
 const KEY = 'cta.arsenal.v1';
-const BANKS = ['BTC Bank', 'Bank Midwest', 'Investors Community Bank', 'Southern Bank', 'State Bank'];
-const GUNSHOP = { name: 'Medicine Creek Trading Co', at: [348, 1534] }; // 801 Elm Street
-const WEED = { name: 'CODES Dispensary', at: [155, 1310] }; // 941 N Washington Street
+const BANKS = ['Sliced Bread Bank', 'Grand River Trust', 'Locust Street Savings', 'Prairie Bank', 'Courthouse Bank'];
+const GUNSHOP = { name: 'Grand River Outfitters', at: [348, 1534] }; // 801 Elm Street
+const WEED = { name: 'Locust Leaf Dispensary', at: [155, 1310] }; // 941 N Washington Street
 const STRAINS = [['Gush Mints pre-roll', 12], ['Blue Dream eighth', 35], ['Wedding Cake eighth', 40], ['Sour Diesel eighth', 38], ['Gummies (10 pack)', 20]];
 const SHOPPY = /dispensary|cannabis|codes|shop|store|market|super|mart|pharm|dollar|gas|fuel|restaurant|diner|grill|cafe|coffee|bakery|pizza|pawn|parts|salon|hardware|grocer|liquor|bank|dealer|florist|boutique|walmart|casey/i;
 const money = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -112,7 +112,7 @@ export class Crime {
   }
 
   draw(on) {
-    if (on && !this.owned.length) return this.roam.hud.toast('You have no gun. Medicine Creek Trading sells them (Teleport menu).');
+    if (on && !this.owned.length) return this.roam.hud.toast('You have no gun. Grand River Outfitters sells them (Teleport menu).');
     this.armed = on; this.trigger = false; this.armedIn = this.roam.player.mode;
     const cam = this.roam.camera;
     if (on) {
@@ -351,7 +351,7 @@ export class Crime {
     this.roam.wallet.refresh();
     const s = this.shop; s.textContent = ''; s.style.display = 'block';
     const line = (text, fn) => { const b = document.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#2c3324;cursor:pointer' : 'font-size:17px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
-    line(`Medicine Creek Trading · cash ${money(this.roam.wallet.cash)}`);
+    line(`Grand River Outfitters · cash ${money(this.roam.wallet.cash)}`);
     for (const g of GUNS) {
       const have = this.owned.includes(g.id);
       line(`${g.name} — ${have ? 'owned (equip)' : money(g.price)}   ·  ${g.damage}${g.pellets > 1 ? '×' + g.pellets : ''} dmg, ${g.mag} rds${g.auto ? ', full auto' : ''}`, () => {
@@ -370,7 +370,7 @@ export class Crime {
     this.roam.wallet.refresh();
     const s = this.shop; s.textContent = ''; s.style.display = 'block';
     const line = (text, fn) => { const b = document.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#23402c;cursor:pointer' : 'font-size:17px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
-    line(`CODES · cash ${money(this.roam.wallet.cash)} · you have ${this.stash}`);
+    line(`Locust Leaf · cash ${money(this.roam.wallet.cash)} · you have ${this.stash}`);
     for (const [name, price] of STRAINS) line(`${name} — ${money(price)}`, () => {
       if (!this.roam.local.bank.spend(price, name)) return;
       this.stash++; this.save(); this.roam.hud.toast(`${name} bought. Press J to light up.`, 'good'); this.showWeed();
@@ -379,7 +379,7 @@ export class Crime {
   }
 
   smoke() {
-    if (!this.stash) return this.roam.hud.toast('You are out. CODES has more (Teleport menu).');
+    if (!this.stash) return this.roam.hud.toast('You are out. Locust Leaf has more (Teleport menu).');
     this.stash--; this.high = 45; this.save();
     this.talk('Ahh. Everything is a little wavy.', 3);
   }
@@ -408,7 +408,7 @@ export class Crime {
     line('Guns (click to draw)');
     for (const id of this.owned) line(`${GUN[id].name} · ${this.rounds[id] ?? 0}/${GUN[id].mag}${this.gun === id ? '  ◀ in hand' : ''}`, () => { s.style.display = 'none'; this.gun = id; this.draw(true); });
     line('Weed');
-    line(this.stash ? `${this.stash} to smoke (click or press J)` : 'None. CODES sells it.', this.stash ? () => { s.style.display = 'none'; this.smoke(); } : null);
+    line(this.stash ? `${this.stash} to smoke (click or press J)` : 'None. Locust Leaf sells it.', this.stash ? () => { s.style.display = 'none'; this.smoke(); } : null);
     let stocks = {}; try { stocks = JSON.parse(localStorage.getItem('cta.portfolio.v1')) ?? {}; } catch { stocks = {}; }
     if (Object.keys(stocks).length) { line('Stocks'); line(Object.entries(stocks).map(([t, h]) => `${t} ${h.shares.toFixed(3)}`).join(' · ')); }
     line('Close (Tab)', () => { s.style.display = 'none'; });

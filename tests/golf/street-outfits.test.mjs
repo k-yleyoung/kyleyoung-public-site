@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { People } from '../../public/golf/js/people.js';
 import { OUTFIT_NAMES } from '../../public/golf/js/street-outfits.js';
+import { setVegCalendar } from '../../public/golf/js/veg-uniforms.js';
+import { SEASON_PHASE } from '../../public/golf/js/veg-season.js';
 
 const lens = { x: 0, y: 1.5, z: -4 };
 const actor = (id) => ({
@@ -49,6 +51,8 @@ test('near street clothing follows the actual articulated and scaled joints and 
 });
 
 test('reordering the same pedestrians preserves their clothes, within fixed shared geometry budgets', () => {
+  // Layers follow the season: an autumn crowd wears every garment batch.
+  setVegCalendar(SEASON_PHASE.autumn);
   const crowd = new People(64);
   try {
     const collect = (reverse) => {
@@ -57,7 +61,7 @@ test('reordering the same pedestrians preserves their clothes, within fixed shar
       crowd.end();
       const selected = [];
       const { batches } = crowd.outfits;
-      assert.ok(batches.length <= 8);
+      assert.ok(batches.length <= 9); // eight cuts and parts plus the civilian canvas work jacket
       let triangles = 0;
       for (const mesh of batches) {
         assert.ok(mesh.isInstancedMesh && mesh.count > 0);
@@ -82,5 +86,6 @@ test('reordering the same pedestrians preserves their clothes, within fixed shar
     assert.deepEqual(collect(false), collect(true));
   } finally {
     crowd.dispose();
+    setVegCalendar(SEASON_PHASE.summer);
   }
 });

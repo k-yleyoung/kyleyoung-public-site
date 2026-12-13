@@ -124,7 +124,8 @@ export function signalMounts(pos, { head = null, tailY = null } = {}) {
         const z = pos[3 * i + 2];
         if (dir < 0 ? z < best : z > best) best = z;
       }
-      if (Number.isFinite(best)) return best + dir * 0.012;
+      // A lamp sits near its end: a cab's back seen past a taller box behind it does not count.
+      if (Number.isFinite(best) && Math.abs(best - (dir < 0 ? z0 : z1)) < 0.25 * (z1 - z0)) return best + dir * 0.012;
     }
     return dir < 0 ? z0 : z1;
   };

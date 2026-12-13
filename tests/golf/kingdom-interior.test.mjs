@@ -38,7 +38,7 @@ test('identity, profile and frame', () => {
   assert.equal(layout.id, KINGDOM_ID);
   assert.equal(layout.profile, 'kingdom');
   assert.equal(layout.venue, 'coffeehouse');
-  assert.equal(layout.noWeapons, true);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   assert.deepEqual(layout.frame.angle, 0);
   assert.ok(Math.abs(layout.size[0]-6.86) < .2 && Math.abs(layout.size[1]-18.36) < .2, `size ${layout.size}`);
 });

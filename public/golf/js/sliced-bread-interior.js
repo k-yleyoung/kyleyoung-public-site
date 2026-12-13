@@ -118,7 +118,7 @@ export function slicedBreadLayout(building, box) {
   return {
     ...openings, rooms, props,
     id: building.id, kind: building.kind, venue: building.venue, profile: 'sliced-bread-welcome-center',
-    noWeapons: true, houseForm: null, size: [width, depth], height: hallHeight, wallHeight: galleryHeight,
+    noWeapons: false, houseForm: null, size: [width, depth], height: hallHeight, wallHeight: galleryHeight,
     entry: [entryX, south - .80, 0], frame: { origin: [box.cx, box.cz], angle }, parking: null,
     slicedBread: {
       left, right, north, south, publicWest, galleryNorth, galleryHeight, hallHeight,

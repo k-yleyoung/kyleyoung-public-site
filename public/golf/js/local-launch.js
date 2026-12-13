@@ -1,7 +1,7 @@
 // Local-only: board the Starship, a Dragon-style cockpit, countdown, launch to orbit and come home.
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
-const EXOTICS_BASE = document.querySelector('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
+const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STARS = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random() * 1.6 + .4]);

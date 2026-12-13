@@ -55,8 +55,10 @@ test('snow steering keeps parking manoeuvres precise and allows recovery from a 
   assert.ok(snow.heading < rain.heading && Math.abs(snow.slip) > Math.abs(rain.slip));
   const drift = turn(22, packed, true);
   assert.ok(Math.abs(drift.slip) > 0.3);
-  const counter = drive({ ...drift }, { steer: -1, throttle: 0.58 }, 0.65, packed);
-  const released = drive({ ...drift }, { throttle: 0.58 }, 0.65, packed);
+  // Packed snow has about half the grip of a dry road, so catching the slide takes a little longer than on rain
+  // (0.8 s here, 0.65 s on a wet road) since the tyre model replaced the kinematic yaw.
+  const counter = drive({ ...drift }, { steer: -1, throttle: 0.58 }, 0.8, packed);
+  const released = drive({ ...drift }, { throttle: 0.58 }, 0.8, packed);
   assert.ok(Math.abs(counter.slip) < 0.08 && Math.abs(released.slip) > 0.15);
   assert.equal(counter.rearLock, 0);
 });

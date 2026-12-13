@@ -15,15 +15,30 @@ export const AVATAR = Object.freeze({ radius: 0.35, height: 1.8, walk: 2.45, run
 
 const G = 9.81;
 const TERMINAL = 50; // m/s, fastest fall
-const RAMP = 0.15; // s to reach (or lose) the target speed on the ground
-const BRAKE = 31; // m/s2 when slowing or turning on the ground: a run stops in about 0.18 s
+const RAMP = 0.15; // s: the reference for air control and steering across a slide
+const ACCEL = 14; // m/s2 pushing off from a standstill
+const ACCEL_FADE = 0.9; // 1/s: the push weakens as speed builds (walking pace in 0.2 s, a full run in 0.5 s)
+const BRAKE = 14; // m/s2 slowing on the ground: a run stops in 0.4 s over about 1.1 m
+const PLANT = 21; // m/s2 when a runner plants a foot to reverse
+const PIVOT = 1.9; // rad: wanting to go this far from the way it is moving, faster than PIVOT_SPEED, stops first
+const PIVOT_SPEED = 2.8; // m/s
+const GRIP = 25; // m/s2 of sideways grip: how tightly a path can curve (about 4.5 rad/s at a run)
 const SWIM_RAMP = 0.35; // s, the same in water
 const AIR_CONTROL = 0.2; // share of the ground acceleration available in the air
+const AIR_BRAKE = 31; // m/s2, scaled by AIR_CONTROL, when slowing or turning in the air
 const MAX_SLOPE = 0.95; // tan of the steepest walkable slope (about 43.5 degrees)
 const SLOPE_PROBE = 0.3; // m either side of the feet used to judge steepness
 const SLIDE_MAX = 8; // m/s, fastest slide down a too-steep slope
 const MAX_HSPEED = 12; // m/s, any horizontal motion
-const TURN_RATE = 12; // rad/s toward the direction of movement
+const MAX_KNOCK = 16; // m/s, horizontal speed of a body thrown by a vehicle or blast
+const TURN_RATE = 12; // rad/s toward the direction of movement, standing or walking
+const TURN_RUN = 7; // rad/s at a full run: the body follows its curving path
+const LAND_HARD = 0.55; // landing severity (0 hop .. 1 about a 7 m drop) that ends in a roll or a deep crouch
+const ROLL_SPEED = 2.2; // m/s across the ground that turns a hard landing into a forward roll
+const ROLL_TIME = 0.75; // s
+const KNOCK_FRICTION = 7.5; // m/s2 sliding and rolling along the ground (clothing on pavement or grass)
+const KNOCK_BOUNCE = 0.28; // share of the downward speed a thrown body keeps as it bounces
+const GET_UP = 1.15; // s from lying still to standing
 const SWIM_DEPTH = 1.2; // water deeper than this is swum, shallower is waded
 const FLOAT = 1.35; // a swimmer's feet hang this far below the surface (head above water)
 const CLIMB_OUT = 0.6; // a swimmer can haul out onto ground up to this far above the water surface
@@ -57,11 +72,25 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  * @property {boolean} onGround standing on the floor (also while sliding down a too-steep slope)
  * @property {boolean} swimming in water deeper than 1.2 m, or hauling out up a steep bank
  * @property {boolean} sliding on ground too steep to stand on, sliding down it
- * @property {'idle'|'walk'|'run'|'jump'|'fall'|'swim'} anim
+ * @property {'idle'|'walk'|'run'|'jump'|'fall'|'swim'|'down'} anim 'down' while knocked off its feet
  * @property {number} air seconds since leaving the ground; kept on the step that lands, 0 once standing
  * @property {number} impact downward speed (m/s) on the step it landed on solid floor, else 0; never set by water
  * @property {number|null} waterLevel surface height of the water last swum or waded in
  * @property {boolean} stuck true when it started a step inside something solid with no free spot within 3 m
+ * @property {number} landing severity of the last landing, 0 (a hop) .. 1 (about a 7 m drop)
+ * @property {number} recover seconds left absorbing that landing (slowed, no jumping)
+ * @property {number} recoverFor the whole of that recovery, seconds
+ * @property {boolean} rolling the recovery is a forward roll carrying the run's momentum
+ * @property {boolean} knocked thrown off its feet (see knockAvatar): no control until it has got up
+ * @property {number} knockT seconds since it was knocked
+ * @property {number} knockSpeed launch speed, m/s
+ * @property {number} knockX unit direction it was thrown, x
+ * @property {number} knockZ unit direction it was thrown, z
+ * @property {boolean} knockFront it was facing the blow (it tumbles forward; otherwise backward). While
+ *   knocked, heading is the way the body squares up to the push
+ * @property {number} knockHeading the heading held while knocked
+ * @property {number} restT seconds lying still after a knock
+ * @property {number} rise 0..1 progress getting back up
  */
 
 /**
@@ -76,6 +105,8 @@ export function newAvatar([x, z], heading = 0, env, elevation) {
   const a = {
     x, y: 0, z, vx: 0, vy: 0, vz: 0, heading, onGround: true, swimming: false, sliding: false,
     anim: 'idle', air: 0, impact: 0, waterLevel: null, stuck: false,
+    landing: 0, recover: 0, recoverFor: 0, rolling: false,
+    knocked: false, knockT: 0, knockSpeed: 0, knockX: 0, knockZ: 0, knockFront: false, knockHeading: 0, restT: 0, rise: 0,
   };
   if (env) {
     a.y = env.floorAt(x, z, elevation);
@@ -131,7 +162,8 @@ export function worldEnv(world) {
       // The world is a rectangle, so its four axis points decide whether the whole body is inside.
       if (!world.inBounds(x, z) || !world.inBounds(x - radius, z) || !world.inBounds(x + radius, z)
         || !world.inBounds(x, z - radius) || !world.inBounds(x, z + radius)) return true;
-      if (world.bridgeGuardAt?.(x, z, radius, y) || footprints.overlaps(x, z, radius)) return true;
+      // footprintGapAt (destruct-view.js): the body is only in a knocked-down yard fence panel's gap.
+      if (world.bridgeGuardAt?.(x, z, radius, y) || (footprints.overlaps(x, z, radius) && !world.footprintGapAt?.(x, z, radius))) return true;
       if (buildingCells(x, z, radius)) return true;
       if (maxTrunk > 0) {
         for (const n of world.treesNear(x, z, radius + maxTrunk)) {
@@ -410,8 +442,190 @@ function moveBody(a, env, dx, dz) {
 /** Speed share left wading in water of `depth` metres. */
 const wadeFactor = (depth) => 1 - WADE_SLOW * Math.min(1, Math.max(0, (depth - 0.1) / (SWIM_DEPTH - 0.1)));
 
+const wrapAngle = (r) => Math.atan2(Math.sin(r), Math.cos(r));
+
+/**
+ * Feet on the ground: speed and direction change like a person's. Speed builds with a push that
+ * weakens as it rises and falls off at a braking rate; the path curves no tighter than the grip allows,
+ * corners scrub some speed, and asking to go back the way it came at a run plants a foot and stops first.
+ */
+function groundVelocity(a, tx, tz, h) {
+  const v = Math.hypot(a.vx, a.vz);
+  const t = Math.hypot(tx, tz);
+  if (t < 1e-6) {
+    const s = v > 0 ? Math.max(0, v - BRAKE * h) / v : 0;
+    a.vx *= s;
+    a.vz *= s;
+    return;
+  }
+  const want = Math.atan2(tx, -tz);
+  let dir = v > 0.4 ? Math.atan2(a.vx, -a.vz) : want;
+  const diff = wrapAngle(want - dir);
+  let speed = v;
+  if (v > PIVOT_SPEED && Math.abs(diff) > PIVOT) speed = Math.max(0, v - PLANT * h);
+  else {
+    const rate = GRIP / Math.max(v, GRIP / (2 * TURN_RATE));
+    dir += Math.max(-rate * h, Math.min(rate * h, diff));
+    const target = t * (0.6 + 0.4 * Math.max(0, Math.cos(want - dir)));
+    if (speed < target) speed = Math.min(target, speed + Math.max(2, ACCEL - ACCEL_FADE * speed) * h);
+    else speed = Math.max(target, speed - BRAKE * h);
+  }
+  a.vx = Math.sin(dir) * speed;
+  a.vz = -Math.cos(dir) * speed;
+}
+
+/** Severity, slowing and any roll for a landing at `impact` m/s on solid floor. */
+function land(a, impact) {
+  const sev = Math.min(1, Math.max(0, (impact - 4) / 8));
+  const hs = Math.hypot(a.vx, a.vz);
+  a.landing = sev;
+  a.rolling = sev >= LAND_HARD && hs > ROLL_SPEED;
+  if (a.rolling) {
+    a.recover = ROLL_TIME;
+  } else {
+    a.recover = sev < 0.1 ? 0 : 0.1 + 0.9 * sev * sev;
+    const keep = sev >= LAND_HARD ? 0.2 : 1 - 0.5 * sev;
+    a.vx *= keep;
+    a.vz *= keep;
+  }
+  a.recoverFor = a.recover;
+}
+
+/** A thrown body: ballistic in the air, bouncing and sliding along the floor, then lying, then getting up. */
+function knockStep(a, env, h) {
+  a.knockT += h;
+  if (Number.isFinite(a.knockHeading)) a.heading = a.knockHeading; // a body on the ground does not turn to aim
+  let floor = env.floorAt(a.x, a.z, a.y);
+  if (!a.onGround) {
+    a.vy = Math.max(a.vy - G * h, -TERMINAL);
+    moveBody(a, env, a.vx * h, a.vz * h);
+    a.y += a.vy * h;
+    a.air += h;
+    floor = env.floorAt(a.x, a.z, a.y);
+    const water = env.waterAt(a.x, a.z);
+    if (water && water.depth > SWIM_DEPTH && a.y <= water.level - SWIM_DEPTH + 0.05) {
+      a.knocked = false; // thrown into deep water: swim
+      a.swimming = true;
+      a.waterLevel = water.level;
+      return;
+    }
+    if (a.y <= floor) {
+      a.y = floor;
+      a.impact = Math.max(a.impact, -a.vy);
+      // Each contact scrubs speed along the ground, more the harder it comes down.
+      const keep = Math.max(0.55, 0.9 - 0.05 * -a.vy);
+      a.vx *= keep;
+      a.vz *= keep;
+      if (a.vy < -2.5) a.vy *= -KNOCK_BOUNCE;
+      else {
+        a.vy = 0;
+        a.onGround = true;
+      }
+    }
+    return;
+  }
+  const v = Math.hypot(a.vx, a.vz);
+  const s = v > 0 ? Math.max(0, v - KNOCK_FRICTION * h) / v : 0;
+  a.vx *= s;
+  a.vz *= s;
+  moveBody(a, env, a.vx * h, a.vz * h);
+  floor = env.floorAt(a.x, a.z, a.y);
+  if (a.y - floor <= AVATAR.step) {
+    a.y = floor;
+    a.vy = 0;
+  } else {
+    a.onGround = false; // slid off a ledge
+    a.vy = 0;
+    return;
+  }
+  if (Math.hypot(a.vx, a.vz) > 0.05) return;
+  a.restT += h;
+  if (a.restT < 0.6 + 0.5 * Math.min(1, a.knockSpeed / 12)) return;
+  a.rise = Math.min(1, a.rise + h / GET_UP);
+  if (a.rise >= 1) {
+    a.knocked = false;
+    a.vx = a.vz = 0;
+  }
+}
+
+/**
+ * Throw the avatar off its feet, as a vehicle or a blast does: it flies at (vx, vy, vz) m/s
+ * (horizontal speed capped at 16 m/s), bounces and slides to a stop, lies still for a moment and gets up.
+ * It takes no input meanwhile, and its anim is 'down'. In deep water it is only shoved.
+ * @param {Avatar} a
+ * @param {[number, number, number]} velocity m/s, y up
+ * @returns {Avatar} the same object
+ */
+export function knockAvatar(a, [vx, vy, vz]) {
+  if (![vx, vy, vz].every(Number.isFinite)) return a;
+  let hs = Math.hypot(vx, vz);
+  if (hs > MAX_KNOCK) { vx *= MAX_KNOCK / hs; vz *= MAX_KNOCK / hs; hs = MAX_KNOCK; }
+  if (a.swimming) {
+    a.vx += 0.3 * vx;
+    a.vz += 0.3 * vz;
+    return a;
+  }
+  a.knocked = true;
+  a.knockT = 0;
+  a.restT = 0;
+  a.rise = 0;
+  a.recover = a.recoverFor = 0;
+  a.rolling = false;
+  a.sliding = false;
+  a.vx = vx;
+  a.vz = vz;
+  a.knockSpeed = Math.hypot(hs, Math.max(0, vy));
+  if (hs > 1e-3) { a.knockX = vx / hs; a.knockZ = vz / hs; } else { a.knockX = -Math.sin(a.heading); a.knockZ = Math.cos(a.heading); }
+  // The legs are swept along the push and the body pivots over them: it ends up square to the push,
+  // facing whichever way (toward or away from the blow) is nearer to how it stood.
+  const fx = Math.sin(a.heading);
+  const fz = -Math.cos(a.heading);
+  a.knockFront = fx * a.knockX + fz * a.knockZ < 0;
+  a.heading = a.knockFront ? Math.atan2(-a.knockX, a.knockZ) : Math.atan2(a.knockX, -a.knockZ);
+  a.knockHeading = a.heading;
+  if (vy > 0) {
+    a.vy = Math.max(a.vy, vy);
+    a.onGround = false;
+    a.air = 0;
+  }
+  a.anim = 'down';
+  return a;
+}
+
+/**
+ * React to being struck by a moving vehicle box `{x, z, heading, speed}` (speed m/s, negative when
+ * reversing) at `speed` m/s of closing speed. Below 4.5 m/s it is a shove that keeps the avatar on its
+ * feet; above, the bumper sweeps the legs and the body is thrown along the vehicle's travel, a little
+ * away from its centreline, with an upward toss that grows with speed.
+ * @returns {boolean} true when the avatar was knocked down
+ */
+export function struckByVehicle(a, vehicle, speed) {
+  if (!vehicle || !(speed > 0)) return false;
+  const sign = vehicle.speed < 0 ? -1 : 1;
+  const h = Number.isFinite(vehicle.heading) ? vehicle.heading : 0;
+  const fx = Math.sin(h) * sign;
+  const fz = -Math.cos(h) * sign;
+  const side = (a.x - vehicle.x) * Math.cos(h) + (a.z - vehicle.z) * Math.sin(h);
+  const out = side >= 0 ? 1 : -1;
+  if (speed < 4.5) {
+    a.vx += fx * speed * 0.6 + Math.cos(h) * out * 0.8;
+    a.vz += fz * speed * 0.6 + Math.sin(h) * out * 0.8;
+    return false;
+  }
+  const along = 0.72 * speed;
+  const across = 0.2 * speed;
+  knockAvatar(a, [fx * along + Math.cos(h) * out * across, Math.min(4.2, Math.max(1.2, 0.16 * speed)),
+    fz * along + Math.sin(h) * out * across]);
+  return a.knocked;
+}
+
 function substep(a, input, env, h) {
   pushOut(a, env);
+  if (a.knocked && !a.swimming) {
+    knockStep(a, env, h);
+    return;
+  }
+  a.knocked = false;
 
   // Water: start swimming when deep water reaches the chest, stop on ground that is shallow and standable.
   let floor = env.floorAt(a.x, a.z, a.y);
@@ -442,6 +656,18 @@ function substep(a, input, env, h) {
   let speed;
   if (a.swimming) speed = AVATAR.swim;
   else speed = (input?.run ? AVATAR.run : AVATAR.walk) * (water ? wadeFactor(water.depth) : 1);
+  // Absorbing a landing: slowed in proportion to how hard it was, easing off as the legs straighten.
+  let rolling = false;
+  if (a.recover > 0) {
+    if (a.swimming || !a.onGround) a.recover = 0;
+    else {
+      rolling = a.rolling;
+      const left = a.recoverFor > 0 ? a.recover / a.recoverFor : 0;
+      speed *= 1 - 0.9 * a.landing * left;
+      a.recover = Math.max(0, a.recover - h);
+    }
+  }
+  if (!(a.recover > 0)) a.rolling = false;
   let tx = mx * speed;
   let tz = mz * speed;
 
@@ -450,7 +676,12 @@ function substep(a, input, env, h) {
   const t = Math.hypot(tx, tz);
   const slope = a.onGround && !a.swimming ? steepAt(env, a.x, a.z, a.y) : null;
   a.sliding = Boolean(slope);
-  if (a.swimming) {
+  if (rolling && !slope) {
+    // Tucked and rolling: momentum carries on along the ground, the input waits.
+    const s = v > 0 ? Math.max(0, v - 3 * h) / v : 0;
+    a.vx *= s;
+    a.vz *= s;
+  } else if (a.swimming) {
     approach(a, tx, tz, (Math.max(v, t, 1) / SWIM_RAMP) * h);
   } else if (slope) {
     // Too steep: slide downhill; the input only steers across the slope.
@@ -465,9 +696,11 @@ function substep(a, input, env, h) {
     down = Math.min(SLIDE_MAX, Math.max(down, 0) + G * (s / (1 + s * s)) * h);
     a.vx = dx * down + px * side;
     a.vz = dz * down + pz * side;
+  } else if (a.onGround) {
+    groundVelocity(a, tx, tz, h);
   } else {
-    // Speeding up takes RAMP seconds whatever the target speed; slowing and turning use a fixed braking rate.
-    const rate = (t > v ? Math.max(t, 1) / RAMP : BRAKE) * (a.onGround ? 1 : AIR_CONTROL);
+    // In the air only a share of the push is available: a jump keeps the run's momentum.
+    const rate = (t > v ? Math.max(t, 1) / RAMP : AIR_BRAKE) * AIR_CONTROL;
     approach(a, tx, tz, rate * h);
   }
   const hs = Math.hypot(a.vx, a.vz);
@@ -476,17 +709,18 @@ function substep(a, input, env, h) {
     a.vz *= MAX_HSPEED / hs;
   }
 
-  // Facing.
-  if (ml > 0.05) {
+  // Facing: quick standing or walking, steadier at a run so the body follows its path.
+  if (ml > 0.05 && !rolling) {
     const want = Math.atan2(mx, -mz);
     const diff = Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading));
-    const turn = TURN_RATE * h;
+    const pace = Math.min(1, Math.max(0, (hs - AVATAR.walk) / (AVATAR.run - AVATAR.walk)));
+    const turn = (TURN_RATE - (TURN_RATE - TURN_RUN) * pace) * h;
     const next = Math.abs(diff) <= turn ? want : a.heading + Math.sign(diff) * turn;
     a.heading = Math.atan2(Math.sin(next), Math.cos(next));
   }
 
-  // Jump.
-  if (input?.jump && a.onGround && !a.swimming && !a.sliding) {
+  // Jump (not while a landing is still being absorbed).
+  if (input?.jump && a.onGround && !a.swimming && !a.sliding && !(a.recover > 0)) {
     a.vy = AVATAR.jump;
     a.onGround = false;
     a.air = 0;
@@ -532,6 +766,7 @@ function substep(a, input, env, h) {
       a.y = floor;
       a.vy = 0;
       a.onGround = true;
+      land(a, a.impact);
     }
   }
   if (a.y < floor) {
@@ -541,6 +776,7 @@ function substep(a, input, env, h) {
 }
 
 function animFor(a) {
+  if (a.knocked) return 'down';
   if (a.swimming) return 'swim';
   if (!a.onGround) return a.vy > 0 ? 'jump' : 'fall';
   if (a.sliding) return 'fall';
@@ -556,6 +792,11 @@ function animFor(a) {
  *
  * A body found inside something solid (a teleport or spawn) is first pushed to the nearest free spot
  * within 3 m; with none, `stuck` is set and the caller should offer a respawn.
+ *
+ * On the ground, speed builds over about 0.5 s to a run and bleeds off over 0.4 s, paths curve no tighter
+ * than the feet can grip, and reversing at a run plants and stops first. A landing harder than a hop is
+ * absorbed (landing, recover; a forward roll at speed after a big drop). While `knocked` (knockAvatar)
+ * the input is ignored until the body has landed, slid to rest and got up.
  * @param {Avatar} a
  * @param {{move?: [number, number], run?: boolean, jump?: boolean}} input move is a world-space
  *   vector of length 0..1 (see moveFromInput); jump while it is true and the avatar stands (so pass

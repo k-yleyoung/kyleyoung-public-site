@@ -46,7 +46,7 @@ export function nightLayout(b) {
   for (const x of [-1.68,1.68]) block('dancer',x,3.45,.74,.74,1.7);
   return {id:b.id, kind:'commercial', nightclub:b.nightclub, profile:'nightclub',venue:b.venue, venueKey:b.nightclub,
     frame:{origin:[b.door[0]+11.86*Math.sin(yaw),b.door[1]-11.86*Math.cos(yaw)],angle:yaw},
-    size:[18,22],floor:0,levelY:0,height:4.65,wallHeight:4.65,parking:null,houseForm:null,noWeapons:true,
+    size:[18,22],floor:0,levelY:0,height:4.65,wallHeight:4.65,parking:null,houseForm:null,noWeapons:false,
     entry:[0,9.45,0],exit:[0,10.4,0],doors:[exit],props,
     walls:[[-9,-11,9,-11],[-9,-11,-9,11],[9,-11,9,11],[-9,11,-1.1,11],[1.1,11,9,11]],
     rooms:[{x:0,z:0,w:18,d:22,name:'showroom'}]};

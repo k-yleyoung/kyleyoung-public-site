@@ -69,7 +69,8 @@ export function propertyDesk(t, plan = [0, 0, 0], message = '') {
   const content = [
     row(
       button('Close', () => t.close()),
-      button('Home tours', () => t.visit(t.doors.realty), !allowed || !t.doors.realty)
+      button('Home tours', () => t.visit(t.doors.realty), !allowed || !t.doors.realty),
+      r.homes?.homes.length ? button('Homes for sale', () => r.homes.market(), false, true) : null // home-life.js
     ),
     h('p', {
       text:

@@ -1,16 +1,22 @@
 // Drivable vehicles and a helicopter for free roam. Pure: no DOM, no three.js, no clock, no randomness.
 //
 // Coordinates are metres, X east, Y up, Z south. A heading h points along [sin h, 0, -cos h]: 0 is north, +pi/2 east,
-// and steering right increases it. Arcade handling: a bicycle model with speed-dependent steering, lateral grip that
-// lets the rear slide under the handbrake or in sharp fast turns, engine braking and reverse.
+// and steering right increases it. Road cars use a two-axle tyre model with yaw inertia, weight transfer and a
+// friction circle (drive-tyres.js) above walking pace, and a kinematic bicycle model while parking; speed-dependent
+// steering, a handbrake that locks the rear, engine braking and reverse. The golf cart and tracked carrier stay
+// kinematic.
 import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
-import { resolveImpact, settleImpact, vehicleContact, wallContact, wallMaterial } from './vehicle-impact.js';
+import { breakThrough, contactSpeed, resolveImpact, settleImpact, vehicleContact, wallContact, wallMaterial } from './vehicle-impact.js';
 import { absorbTerrain, tyreLoad } from './suspension.js';
 import { driveGears } from './drive-gears.js';
+import { chassisOf, tyreStep, TYRE_MU } from './drive-tyres.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { CART, cartSpeedStep } from './cartmodel.js';
 import { pointInPolygon } from './world.js';
+import { carModel, modelSize } from './vehicle-variants.js';
+import { LOOSE, looseAt, looseGround } from './ground-grip.js';
+import { TUMBLE, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
 const G = 9.81;
 const SUB_DT = 1 / 60;
@@ -25,12 +31,27 @@ const DEEP_WATER_DEPTH = 0.5;
 const HANDBRAKE_GRIP_LOSS = 0.7;
 const HANDBRAKE_YAW_GAIN = 0.6;
 const HANDBRAKE_LOCK_RATE = 9;
-const HANDBRAKE_RELEASE_RATE = 3.6;
+const HANDBRAKE_RELEASE_RATE = 12;
 const HANDBRAKE_SLIDE_START = 4.5;
 const HANDBRAKE_SLIDE_FULL = 11;
 const HANDBRAKE_DECEL = 4;
 const CART_WET_RESPONSE = 0.55;
 const SCRUB = 0.5; // m/s2 of forward speed lost while sliding
+const HANDBRAKE_LOCK = 0.9; // share of the rear wheels' grip the handbrake turns into a slide at speed
+const HANDBRAKE_STEER = 0.5; // extra steering lock (share of the speed limit) allowed while the rear is locked
+const YAW_MARGIN = 1.1; // stability control: yaw rate allowed beyond a steady turn at the tyres' limit
+const SLIDE_GUARD = 0.3; // rad of rear slip, plus the layout's stability slack, before stability control holds a slide
+const HANDBRAKE_YAW_ALLOW = 0.9; // extra yaw (in g of dry grip per m/s) a pulled handbrake may build, on any surface
+const SELF_ALIGN = 0.6; // share of a slide's angle the front wheels follow with the steering centred (caster)
+const COUNTER_LOCK = 1.3; // full opposite lock: wheels turned this far past the slide angle to bring the car back
+const NONE = Object.freeze([]);
+const BREAK_RADIUS = 1.4; // m round a broken part that opens, unless the destruction side gives its own radius
+const KINEMATIC_BELOW = 1.5; // m/s: parking speeds use the kinematic model
+const DYNAMIC_ABOVE = 7; // m/s: the tyre model takes over completely
+const LOAD_LAG = 0.12; // s, pitch of the sprung body before braking or drive moves weight between the axles
+const ABS_RATE = 15; // anti-lock pulses per second
+const TYRE_STATE = { u: 0, vy: 0, r: 0, crash: 0, turn: 0, ay: 0, scrub: 0 };
+const TYRE_INPUT = { delta: 0, mu: 1, muFront: 1, muRear: 1, lock: 0, ax: 0, force: 0, braking: false };
 const WRECK_DRAG = 3;
 const STALL_DRAG = 8;
 const ROLLING = 0.15;
@@ -54,13 +75,13 @@ export const VEHICLES = Object.freeze({
     steerLat: 11, steerRate: 2.2, steerReturn: 3, grip: 10, offroad: 1, seatHeight: 0.55,
   }),
   suv: spec({
-    length: 4.9, width: 1.95, height: 1.75, mass: 2000, topSpeed: 38, accel: 3.4, brake: 8.5, seats: 5, health: 120,
-    wheelbase: 2.85, maxSteer: 0.5, reverseSpeed: 7, reverseAccel: 2.8, fade: 0.85, taper: 0.8, engineBrake: 0.9,
+    length: 4.9, width: 1.95, height: 1.78, mass: 2000, topSpeed: 38, accel: 3.4, brake: 8.5, seats: 5, health: 120,
+    wheelbase: 2.9, maxSteer: 0.5, reverseSpeed: 7, reverseAccel: 2.8, fade: 0.85, taper: 0.8, engineBrake: 0.9,
     steerLat: 10, steerRate: 2, steerReturn: 2.8, grip: 9, offroad: 1.3, seatHeight: 0.7,
   }),
   pickup: spec({
-    length: 5.7, width: 2.0, height: 1.85, mass: 2200, topSpeed: 37, accel: 3.3, brake: 8, seats: 4, health: 130,
-    wheelbase: 3.4, maxSteer: 0.5, reverseSpeed: 7, reverseAccel: 2.8, fade: 0.85, taper: 0.8, engineBrake: 0.9,
+    length: 5.89, width: 2.03, height: 1.96, mass: 2200, topSpeed: 37, accel: 3.3, brake: 8, seats: 4, health: 130,
+    wheelbase: 3.68, maxSteer: 0.5, reverseSpeed: 7, reverseAccel: 2.8, fade: 0.85, taper: 0.8, engineBrake: 0.9,
     steerLat: 9.5, steerRate: 2, steerReturn: 2.8, grip: 8.5, offroad: 1.3, seatHeight: 0.75,
   }),
   truck: spec({
@@ -69,7 +90,7 @@ export const VEHICLES = Object.freeze({
     steerLat: 6, steerRate: 1.4, steerReturn: 2, grip: 7, offroad: 1.1, seatHeight: 1.4,
   }),
   police: spec({
-    length: 4.9, width: 1.9, height: 1.5, mass: 1700, topSpeed: 46, accel: 4.6, brake: 9.5, seats: 4, health: 140,
+    length: 4.9, width: 1.85, height: 1.56, mass: 1700, topSpeed: 46, accel: 4.6, brake: 9.5, seats: 4, health: 140,
     wheelbase: 2.85, maxSteer: 0.5, reverseSpeed: 9, reverseAccel: 3.2, fade: 0.85, taper: 0.8, engineBrake: 0.8,
     steerLat: 12, steerRate: 2.4, steerReturn: 3.2, grip: 11, offroad: 1.1, seatHeight: 0.55,
   }),
@@ -152,6 +173,39 @@ const EXOTIC_TRIMS = Object.fromEntries(Object.entries(EXOTIC_SPECS).map(([n, [m
   ['exotic:' + n, spec({ kind: 'coupe', handling: spec({ ...VEHICLES.coupe, mass, power: kw * 800, cda, topSpeed,
     accel: launch * 9.81, brake: brake * 9.81 * 1.7, grip: Math.max(grip * 1.8, launch * 9.81), steerLat: grip * 1.8, maxSteer: 0.58, steerRate: 5, steerReturn: 6 }) })]));
 
+/** Specs of the road models other than each kind's base (vehicle-variants.js), made on first use. */
+const variantSpecs = new Map(); // kind -> model -> spec or null
+
+/**
+ * The handling of one of a kind's other road models (a minivan or crossover SUV, an extended-cab pickup): the kind's
+ * spec at that model's real length, width, height and wheelbase, with the mass scaled to its footprint. Null for the
+ * base model, an unknown one or a kind without models.
+ * @param {string} kind
+ * @param {string|null|undefined} model
+ */
+export function variantSpec(kind, model) {
+  if (!model) return null;
+  let byModel = variantSpecs.get(kind);
+  if (!byModel) variantSpecs.set(kind, byModel = new Map());
+  let out = byModel.get(model);
+  if (out !== undefined) return out;
+  const size = modelSize(kind, model);
+  const base = VEHICLES[kind];
+  out = null;
+  if (size && !size.base && base) {
+    const k = size.length / base.length;
+    out = spec({ ...base, variant: model, length: size.length, width: size.width, height: size.height,
+      wheelbase: size.wheelbase, mass: Math.round(base.mass * k * size.width / base.width) });
+  }
+  byModel.set(model, out);
+  return out;
+}
+
+/** The spec a vehicle drives with: its trim's, its road model's (`v.variant`), or its kind's. */
+export function vehicleSpec(v) {
+  return vehicleTrim(v.kind, v.trimId ?? v.id)?.handling ?? variantSpec(v.kind, v.variant) ?? VEHICLES[v.kind];
+}
+
 export function vehicleTrim(kind, id) {
   if (EXOTIC_TRIMS[id]) return EXOTIC_TRIMS[id];
   if (kind === PIONEER.kind && typeof id === 'string' && (id === CRAWLER_DEMO_ID || id.startsWith('dealer:crawler-'))) return PIONEER;
@@ -178,7 +232,7 @@ const tractionProfile = (speed, grip, acceleration, drag, braking, wetLoss, snow
   wetGripLoss: grip * wetLoss.lateral, wetDriveLoss: acceleration * wetLoss.drive, wetBrakeLoss: braking * wetLoss.brake,
   snowGripLoss: grip * snowLoss.lateral, snowDriveLoss: acceleration * snowLoss.drive, snowBrakeLoss: braking * snowLoss.brake,
 });
-const PAVEMENT = tractionProfile(1, 1, 1, 0, 1, { lateral: 0.25, drive: 0.12, brake: 0.27 }, PACKED_SNOW);
+const PAVEMENT = tractionProfile(1, 1, 1, 0, 1, { lateral: 0.2, drive: 0.12, brake: 0.27 }, PACKED_SNOW);
 const TUNED_PAVEMENT = {
   ...PAVEMENT,
   grip: PAVEMENT.grip * PERFORMANCE_PARTS.tires.factor,
@@ -187,13 +241,24 @@ const TUNED_PAVEMENT = {
 };
 const GRASS = tractionProfile(0.45, 0.65, 0.7, 1, 0.67, { lateral: 0.42, drive: 0.32, brake: 0.40 });
 const TRAIL_GRASS = tractionProfile(GRASS.speed, 0.76, 0.77, GRASS.drag, 0.71, { lateral: 0.37, drive: 0.29, brake: 0.40 });
+// Loose roads (ground-grip.js): crushed-limestone gravel rolls under the tyres, a worn chip seal sheds stones.
+const GRAVEL = tractionProfile(0.86, 0.66, 0.74, 0.35, 0.72, { lateral: 0.14, drive: 0.12, brake: 0.14 });
+const CHIP_SEAL = tractionProfile(1, 0.92, 0.95, 0.05, 0.93, { lateral: 0.2, drive: 0.13, brake: 0.27 }, PACKED_SNOW);
+const FIRM_TURF = tractionProfile(0.6, 0.75, 0.8, 0.5, 0.8, { lateral: 0.33, drive: 0.24, brake: 0.34 });
+const SAND_PROFILE = tractionProfile(0.25, 0.5, 0.5, 2.5, 0.53, { lateral: 0.085, drive: 0.085, brake: 0.08 },
+  { lateral: .19, drive: .16, brake: .18 });
+// `dig`: how far a sideways-sliding tyre ploughs in (a soft verge trips a slide; vehicle-tumble.js). `mud`: how much
+// a soaking turns the ground to mud that the wheels sink into (extra rolling drag at full wetness, m/s²).
+for (const [row, dig, mud] of [[PAVEMENT, 0, 0], [TUNED_PAVEMENT, 0, 0], [CHIP_SEAL, 0, 0], [GRAVEL, 0.5, 0.15],
+  [GRASS, 1, 1.1], [TRAIL_GRASS, 1, 0.9], [FIRM_TURF, 0.6, 0.45], [SAND_PROFILE, 1.3, 0]]) {
+  row.dig = dig;
+  row.mud = mud;
+}
 const SURF = [];
 const setSurf = (codes, row) => { for (const c of codes) SURF[c] = row; };
 setSurf([SURFACE.ROAD, SURFACE.PATH], PAVEMENT);
-setSurf([SURFACE.FAIRWAY, SURFACE.FRINGE, SURFACE.TEE, SURFACE.GREEN],
-  tractionProfile(0.6, 0.75, 0.8, 0.5, 0.8, { lateral: 0.33, drive: 0.24, brake: 0.34 }));
-setSurf([SURFACE.SAND], tractionProfile(0.25, 0.5, 0.5, 2.5, 0.53, { lateral: 0.085, drive: 0.085, brake: 0.08 },
-  { lateral: .19, drive: .16, brake: .18 }));
+setSurf([SURFACE.FAIRWAY, SURFACE.FRINGE, SURFACE.TEE, SURFACE.GREEN], FIRM_TURF);
+setSurf([SURFACE.SAND], SAND_PROFILE);
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const smoothstep = (a, b, x) => {
@@ -203,10 +268,11 @@ const smoothstep = (a, b, x) => {
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const trunkRadius = (h) => 0.07 + 0.016 * h;
 const dimsOf = (o) => {
-  const s = VEHICLES[o.kind];
+  const s = variantSpec(o.kind, o.variant) ?? VEHICLES[o.kind];
   return [o.length ?? s?.length ?? 4.6, o.width ?? s?.width ?? 1.8];
 };
-const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.mass ?? VEHICLES[o.kind]?.mass ?? 1500;
+const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.mass ?? variantSpec(o.kind, o.variant)?.mass
+  ?? VEHICLES[o.kind]?.mass ?? 1500;
 
 /**
  * A new road vehicle (or golf cart) at rest. y, pitch and roll come from the ground on the first step.
@@ -216,18 +282,111 @@ const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.
  * @param {{id?: *, colour?: number}} [options]
  * @returns {{id:*, kind:string, x:number, y:number, z:number, heading:number, speed:number, lat:number, slip:number,
  *   steer:number, pitch:number, roll:number, health:number, colour:number, driver:*, wrecked:boolean}}
- *   speed is the signed forward speed, lat the sideways speed (+ right) while sliding, slip the angle between the
- *   heading and the direction of travel (+ when sliding to the right), steer the front-wheel angle (+ right), pitch
- *   positive nose up, roll positive when the left side is higher. `rearLock` tracks transient handbrake grip.
+ *   speed is the signed forward speed, lat the sideways speed of the rear axle (+ right) while sliding, slip the
+ *   rear axle's angle between the heading and the direction of travel (+ when sliding to the right), steer the
+ *   front-wheel angle (+ right), yawRate the tyre-driven turning rate (rad/s, + right), pitch positive nose up, roll
+ *   positive when the left side is higher. `rearLock` tracks transient handbrake grip.
  *   After a collision, `crashYaw` is the residual angular velocity (rad/s), `impactMotion` the settling suspension
  *   and `damageZone` holds local dent fractions from 0 to 1 for front, rear, left and right panels.
  */
-export function newVehicle(kind, [x, z], heading = 0, { id = null, colour = 0xb0b4b8 } = {}) {
+export function newVehicle(kind, [x, z], heading = 0, { id = null, colour = 0xb0b4b8, variant = null } = {}) {
   if (!DRIVABLE.has(kind)) throw new Error(`Unknown vehicle kind ${kind}`);
-  return {
-    id, kind, x, y: 0, z, heading, speed: 0, lat: 0, slip: 0, steer: 0, pitch: 0, roll: 0, rearLock: 0,
+  const v = {
+    id, kind, x, y: 0, z, heading, speed: 0, lat: 0, slip: 0, steer: 0, pitch: 0, roll: 0, rearLock: 0, yawRate: 0,
     health: VEHICLES[kind].health, colour, driver: null, wrecked: false,
   };
+  // The road model it is drawn as (car-body.js), so the footprint matches the body.
+  const model = carModel(kind, id, variant, !!vehicleTrim(kind, id));
+  if (variantSpec(kind, model)) v.variant = model;
+  return v;
+}
+
+// ---------- tyres ----------
+
+/** Wheel order for punctures: front left, front right, rear left, rear right. */
+export const WHEELS = Object.freeze(['fl', 'fr', 'rl', 'rr']);
+
+/**
+ * Punctured tyres. A punctured tyre loses its air over a few seconds (faster as it rolls) and then runs on its rim.
+ * `leak`/`roll`: deflation per second at rest and per m/s of speed. `drop`: how far that corner sinks when flat (m).
+ * `grip`: share of its grip a flat tyre loses, `rimGrip` on the bare rim. `drag`/`rimDrag`: rolling drag per tyre
+ * (m/s²), growing by `dragSpeed` per m/s. `pullFront`/`pullRear`: the steer (share of the available lock) the drag of a
+ * flat on one side pulls toward it. `rim`: the deflation from which a tyre runs on its rim.
+ */
+export const PUNCTURE = Object.freeze({
+  leak: 0.2, roll: 0.012, drop: 0.085, grip: 0.4, rimGrip: 0.62, drag: 0.25, rimDrag: 0.35, dragSpeed: 0.06,
+  pullFront: 0.1, pullRear: 0.04, rim: 0.97,
+});
+
+/**
+ * Puncture a tyre (a spike strip, a shot). It goes down over a few seconds, or at once with `blowout`. The state is
+ * `v.punctured` and `v.deflation` (0 full .. 1 flat) per wheel in WHEELS order; vehicleStep sets `v.onRim` (tyres on
+ * their rims), `v.rimScrape` (m/s the rims scrape along the road, for sparks and sound) and `v.rideDrop` (m).
+ * @param {object} v a road vehicle (not a cart or tracked carrier)
+ * @param {number|'fl'|'fr'|'rl'|'rr'} wheel
+ * @param {{blowout?: boolean}} [opts]
+ * @returns {boolean} whether it has such a tyre
+ */
+export function puncture(v, wheel, { blowout = false } = {}) {
+  const i = typeof wheel === 'number' ? wheel : WHEELS.indexOf(wheel);
+  if (!v || !(i >= 0 && i < 4) || !DRIVABLE.has(v.kind)) return false;
+  const s = vehicleSpec(v);
+  if (s.cart || s.tracked) return false;
+  v.punctured ??= [false, false, false, false];
+  v.deflation ??= [0, 0, 0, 0];
+  v.punctured[i] = true;
+  if (blowout) v.deflation[i] = 1;
+  return true;
+}
+
+/** New tyres all round. */
+export function repairTyres(v) {
+  delete v.punctured;
+  delete v.deflation;
+  v.onRim = 0;
+  v.rimScrape = 0;
+  v.rideDrop = 0;
+}
+
+/**
+ * Where a wheel touches the ground, world [x, z] (for spike strips and sparks).
+ * @param {object} v
+ * @param {number|'fl'|'fr'|'rl'|'rr'} wheel
+ * @param {number[]} [out] reused when given
+ */
+export function wheelPoint(v, wheel, out = [0, 0]) {
+  const i = typeof wheel === 'number' ? wheel : WHEELS.indexOf(wheel);
+  const s = vehicleSpec(v);
+  const a = (i < 2 ? 1 : -1) * s.wheelbase / 2, c = (i % 2 ? 1 : -1) * halfTrack(s);
+  out[0] = v.x + Math.sin(v.heading) * a + Math.cos(v.heading) * c;
+  out[1] = v.z - Math.cos(v.heading) * a + Math.sin(v.heading) * c;
+  return out;
+}
+
+const FLAT = { front: 1, rear: 1, grip: 1, pull: 0, drag: 0 };
+
+/** Let punctured tyres down and work out what the flats do this substep (FLAT, reused), or null with none. */
+function flats(v, h) {
+  const d = v.deflation;
+  if (!Array.isArray(d) || d.length !== 4) return null;
+  const p = v.punctured, P = PUNCTURE, sp = Math.abs(v.speed);
+  let rims = 0, drag = 0, lf = 0, lr = 0;
+  for (let i = 0; i < 4; i++) {
+    if (p?.[i] && d[i] < 1) d[i] = Math.min(1, d[i] + h * (P.leak + P.roll * sp));
+    const rim = d[i] >= P.rim;
+    if (rim) rims++;
+    const loss = rim ? P.rimGrip : P.grip * d[i];
+    if (i < 2) lf += loss / 2; else lr += loss / 2;
+    drag += P.drag * d[i] + (rim ? P.rimDrag : 0);
+  }
+  FLAT.front = 1 - lf;
+  FLAT.rear = 1 - lr;
+  FLAT.grip = 1 - (lf + lr) / 2;
+  FLAT.pull = -(P.pullFront * (d[0] - d[1]) + P.pullRear * (d[2] - d[3]));
+  FLAT.drag = drag * (1 + P.dragSpeed * sp);
+  v.onRim = rims;
+  v.rimScrape = rims && sp > 0.5 ? sp : 0;
+  return FLAT;
 }
 
 // ---------- geometry ----------
@@ -249,6 +408,49 @@ function inBox(b, px, pz) {
   const dx = px - b.x;
   const dz = pz - b.z;
   return Math.abs(dx * b.fx + dz * b.fz) <= b.hl && Math.abs(dx * b.rx + dz * b.rz) <= b.hw;
+}
+
+/**
+ * Closest approach of a capsule's axis (segment x1,z1 to x2,z2; a post when both ends match) to a rectangle: the
+ * point qx,qz on the rectangle, the point ox,oz on the axis and the distance between them (0 when they cross).
+ */
+function capsuleOnBox(b, f) {
+  const x1 = f.x1 ?? f.x, z1 = f.z1 ?? f.z;
+  const x2 = f.x2 ?? x1, z2 = f.z2 ?? z1;
+  // In the rectangle's frame: a along its length, c across.
+  const a1 = (x1 - b.x) * b.fx + (z1 - b.z) * b.fz, c1 = (x1 - b.x) * b.rx + (z1 - b.z) * b.rz;
+  const da = (x2 - b.x) * b.fx + (z2 - b.z) * b.fz - a1, dc = (x2 - b.x) * b.rx + (z2 - b.z) * b.rz - c1;
+  // Liang-Barsky clip: if the axis crosses the rectangle the distance is 0 where it enters.
+  let t0 = 0, t1 = 1;
+  const clip = (p, q) => {
+    if (Math.abs(p) < 1e-12) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  let bestT = 0, bestA = 0, bestC = 0, best = Infinity;
+  if (clip(-da, a1 + b.hl) && clip(da, b.hl - a1) && clip(-dc, c1 + b.hw) && clip(dc, b.hw - c1)) {
+    bestT = t0; bestA = a1 + da * t0; bestC = c1 + dc * t0; best = 0;
+  } else {
+    const len2 = da * da + dc * dc;
+    const consider = (t) => {
+      const pa = a1 + da * t, pc = c1 + dc * t;
+      const qa = clamp(pa, -b.hl, b.hl), qc = clamp(pc, -b.hw, b.hw);
+      const d = Math.hypot(pa - qa, pc - qc);
+      if (d < best) { best = d; bestT = t; bestA = qa; bestC = qc; }
+    };
+    consider(0);
+    consider(1);
+    // The rectangle's corners against the axis.
+    if (len2 > 1e-12) {
+      for (let k = 0; k < 4; k++) {
+        const ca = k & 1 ? b.hl : -b.hl, cc = k & 2 ? b.hw : -b.hw;
+        consider(clamp(((ca - a1) * da + (cc - c1) * dc) / len2, 0, 1));
+      }
+    }
+  }
+  const ox = x1 + (x2 - x1) * bestT, oz = z1 + (z2 - z1) * bestT;
+  return { qx: b.x + b.fx * bestA + b.rx * bestC, qz: b.z + b.fz * bestA + b.rz * bestC, ox, oz, d: best };
 }
 
 /** Closest point of a rectangle to a point, and the distance (0 inside). */
@@ -439,12 +641,17 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
   // World edge and building cells, sampled round the outline.
   const nl = Math.ceil(length / SAMPLE);
   const nw = Math.ceil(width / SAMPLE);
+  const open = ctx.passed.length > 0 || ctx.openings.length > 0;
   const test = (a, c) => {
     const px = x + b.fx * a + b.rx * c;
     const pz = z + b.fz * a + b.rz * c;
     if (!world.inBounds(px, pz)) return { px, pz };
     if (world.bridgeGuardAt?.(px, pz, 0, ctx.level)) return { px, pz, material: 'metal' };
-    if (world.surfaceAt(px, pz) === SURFACE.BUILDING) return { px, pz, cell: true, building: world.buildingAt(px, pz) };
+    if (world.surfaceAt(px, pz) === SURFACE.BUILDING) {
+      const building = world.buildingAt(px, pz);
+      if (open && breached(world, ctx, building, px, pz)) return null;
+      return { px, pz, cell: true, building };
+    }
     return null;
   };
   let hit = null;
@@ -463,6 +670,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     for (const bd of buildingsNear(world, x - extentX, z - extentZ, x + extentX, z + extentZ)) {
       cs ??= corners(b);
       const p = boxPolygon(b, bd.poly, cs);
+      if (p && open && breached(world, ctx, bd, p[0], p[1])) continue;
       if (p) { hit = { px: p[0], pz: p[1], building: bd }; break; }
     }
   }
@@ -481,6 +689,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     for (const n of world.treesNear(x, z, Math.hypot(b.hl, b.hw) + maxTrunk)) {
       const tx = t[n * 5];
       const tz = t[n * 5 + 1];
+      if (open && felled(ctx, n, tx, tz)) continue;
       const r = trunkRadius(t[n * 5 + 2]);
       const q = closestOnBox(b, tx, tz);
       if (q.d < r) {
@@ -490,6 +699,18 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
         if (l < 1e-9) { nx = x - tx; nz = z - tz; l = Math.hypot(nx, nz) || 1; }
         return { kind: 'tree', id: n, nx: nx / l, nz: nz / l, x: q.qx, z: q.qz, material: 'bark' };
       }
+    }
+  }
+  // Posts, hydrants, poles and fence runs supplied by the caller, as capsules.
+  for (const f of ctx.fixtures) {
+    if (!f || differentLevels(ctx.level, f.y) || (ctx.passed.length && passedFixture(ctx.passed, f.id))) continue;
+    const q = capsuleOnBox(b, f);
+    if (q.d < f.r) {
+      let nx = q.qx - q.ox;
+      let nz = q.qz - q.oz;
+      let l = Math.hypot(nx, nz);
+      if (l < 1e-9) { nx = x - q.ox; nz = z - q.oz; l = Math.hypot(nx, nz) || 1; }
+      return { kind: 'fixture', id: f.id, nx: nx / l, nz: nz / l, x: q.qx, z: q.qz, material: f.material ?? 'metal' };
     }
   }
   if (withVehicles) {
@@ -504,9 +725,17 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
 
 // ---------- driving ----------
 
-function steerLimit(s, speed, authority) {
+/**
+ * The wheel angle that asks for `steerLat` of cornering at this speed. Tyres need a little more angle than the
+ * geometry (the understeer gradient), so road cars add it: full lock then reaches the tyres' limit at any speed, and
+ * a wheel angle requested for a kinematic path (police pure pursuit) gets the same correction in proportion.
+ * vehicleStep turns the front wheels to `input.steer` times this (exported for drive-pilot.js).
+ */
+export function steerLimit(s, speed, authority = 1, ch = null) {
   const v2 = speed * speed;
-  return v2 < 1e-6 ? s.maxSteer : Math.min(s.maxSteer, Math.atan((s.steerLat * s.wheelbase * authority) / v2));
+  if (v2 < 1e-6) return s.maxSteer;
+  const extra = ch ? ch.understeer / (s.grip * TYRE_MU) * s.steerLat * authority : 0;
+  return Math.min(s.maxSteer, Math.atan((s.steerLat * s.wheelbase * authority) / v2) + extra);
 }
 
 /** Rear grip changes over a few ticks, and the handbrake holds normally below cornering speed. */
@@ -526,11 +755,35 @@ function handbrakeSlide(v, spec, held, dt) {
 const halfTrack = (s) => Math.max(0.4, s.width / 2 - 0.15);
 const drivingSurface = (world, x, z) => world.streetSurfaceAt?.(x, z) ?? world.surfaceAt(x, z);
 
+// Loose road surfaces of each world's course, indexed once (ground-grip.js).
+const LOOSE_INDEX = new WeakMap();
+function looseIndex(world) {
+  const course = world.course;
+  if (!course || typeof course !== 'object') return null;
+  let index = LOOSE_INDEX.get(course);
+  if (index === undefined) LOOSE_INDEX.set(course, index = looseGround(course));
+  return index;
+}
+
 function tireSurface(world, x, z, tuned, trail) {
-  const surface = SURF[drivingSurface(world, x, z)] ?? GRASS;
+  const code = drivingSurface(world, x, z);
+  const surface = SURF[code] ?? GRASS;
   if (trail && surface === GRASS) return TRAIL_GRASS;
+  if (surface === PAVEMENT) {
+    const loose = looseAt(looseIndex(world), x, z);
+    if (loose === LOOSE.GRAVEL) return GRAVEL;
+    if (loose === LOOSE.CHIP) return CHIP_SEAL;
+  }
   return tuned && surface === PAVEMENT ? TUNED_PAVEMENT : surface;
 }
+
+// Front and rear axle grip relative to the four-wheel blend, written by tireTraction.
+const AXLE_GRIP = [1, 1];
+// How far the tyres on each side plough in when sliding sideways (0 on pavement), written by tireTraction.
+const SIDE_DIG = { left: 0, right: 0 };
+// The four-wheel blend tireTraction returns on mixed ground; read within the same substep only.
+const BLEND = { speed: 1, grip: 1, acceleration: 1, drag: 0, braking: 1, dig: 0, mud: 0,
+  wetGripLoss: 0, wetDriveLoss: 0, wetBrakeLoss: 0, snowGripLoss: 0, snowDriveLoss: 0, snowBrakeLoss: 0 };
 
 /** Blend the tire contact patches so a shoulder affects handling as each wheel reaches it. */
 function tireTraction(world, v, spec, fx, fz, wetness, snow) {
@@ -543,14 +796,24 @@ function tireTraction(world, v, spec, fx, fz, wetness, snow) {
   const frontRight = tireSurface(world, v.x + axleX + rightX, v.z + axleZ + rightZ, v.tires, spec.trailTires);
   const rearLeft = tireSurface(world, v.x - axleX - rightX, v.z - axleZ - rightZ, v.tires, spec.trailTires);
   const rearRight = tireSurface(world, v.x - axleX + rightX, v.z - axleZ + rightZ, v.tires, spec.trailTires);
-  if (frontLeft === frontRight && frontLeft === rearLeft && frontLeft === rearRight) return frontLeft;
-  const blend = {
-    speed: (frontLeft.speed + frontRight.speed + rearLeft.speed + rearRight.speed) * 0.25,
-    grip: (frontLeft.grip + frontRight.grip + rearLeft.grip + rearRight.grip) * 0.25,
-    acceleration: (frontLeft.acceleration + frontRight.acceleration + rearLeft.acceleration + rearRight.acceleration) * 0.25,
-    drag: (frontLeft.drag + frontRight.drag + rearLeft.drag + rearRight.drag) * 0.25,
-    braking: (frontLeft.braking + frontRight.braking + rearLeft.braking + rearRight.braking) * 0.25,
-  };
+  SIDE_DIG.left = Math.max(frontLeft.dig, rearLeft.dig);
+  SIDE_DIG.right = Math.max(frontRight.dig, rearRight.dig);
+  if (frontLeft === frontRight && frontLeft === rearLeft && frontLeft === rearRight) {
+    AXLE_GRIP[0] = AXLE_GRIP[1] = 1;
+    return frontLeft;
+  }
+  // Each axle's tyres keep their own share: front wheels on the verge push wide, rear wheels on it step out.
+  const front = frontLeft.grip + frontRight.grip, rear = rearLeft.grip + rearRight.grip;
+  AXLE_GRIP[0] = 2 * front / (front + rear);
+  AXLE_GRIP[1] = 2 * rear / (front + rear);
+  const blend = BLEND;
+  blend.speed = (frontLeft.speed + frontRight.speed + rearLeft.speed + rearRight.speed) * 0.25;
+  blend.grip = (frontLeft.grip + frontRight.grip + rearLeft.grip + rearRight.grip) * 0.25;
+  blend.acceleration = (frontLeft.acceleration + frontRight.acceleration + rearLeft.acceleration + rearRight.acceleration) * 0.25;
+  blend.drag = (frontLeft.drag + frontRight.drag + rearLeft.drag + rearRight.drag) * 0.25;
+  blend.braking = (frontLeft.braking + frontRight.braking + rearLeft.braking + rearRight.braking) * 0.25;
+  blend.dig = (frontLeft.dig + frontRight.dig + rearLeft.dig + rearRight.dig) * 0.25;
+  blend.mud = (frontLeft.mud + frontRight.mud + rearLeft.mud + rearRight.mud) * 0.25;
   if (wetness > 0 || snow > 0) {
     blend.wetGripLoss = (frontLeft.wetGripLoss + frontRight.wetGripLoss + rearLeft.wetGripLoss + rearRight.wetGripLoss) * 0.25;
     blend.wetDriveLoss = (frontLeft.wetDriveLoss + frontRight.wetDriveLoss + rearLeft.wetDriveLoss + rearRight.wetDriveLoss) * 0.25;
@@ -682,7 +945,11 @@ function addHit(hits, kind, id, speed, extra) {
 
 // Calculate the contact patch only for the final swept pose, not for
 // intermediate overlap checks or binary-search probes.
-function respond(v, s, c, hits, world, level, turnRate) {
+function respond(v, s, c, hits, world, ctx, turnRate, rearB = 0) {
+  const level = ctx.level;
+  // The impulse acts on the centre: convert the rear axle's slide to the centre's sideways speed and back.
+  const swing = rearB * (v.yawRate || 0);
+  v.lat += swing;
   let otherSpec;
   if (c.other) {
     const o = c.other;
@@ -692,8 +959,73 @@ function respond(v, s, c, hits, world, level, turnRate) {
   } else if (c.kind === 'wall') {
     Object.assign(c, wallContact(boxOf(v), c, (x, z) => solidAt(world, x, z, level)));
   }
-  const hit = resolveImpact(v, s, c, otherSpec, turnRate);
-  if (hit && hit.speed > HIT_REPORT) addHit(hits, c.kind, c.id, hit.speed, hit);
+  // A breakable obstacle (a door, porch post, fence, pole, small tree) may give way: the caller decides from the
+  // impact, the car shoves through it and carries on with the energy it spent. Anything else is rigid.
+  let hit = null;
+  if (ctx.onImpact && !c.other) {
+    const closing = contactSpeed(v, s, c, turnRate);
+    if (closing.speed > HIT_REPORT) {
+      const event = impactEvent(v, s, c, closing, level);
+      let part = null;
+      try { part = ctx.onImpact(event); } catch { part = null; }
+      if (part?.broke) {
+        hit = breakThrough(v, s, c, part, turnRate);
+        ctx.passed.push({ kind: c.kind, id: c.id, x: c.x, z: c.z, r: Number.isFinite(part.radius) ? part.radius : BREAK_RADIUS });
+        if (hit) Object.assign(hit, { mass: Number.isFinite(part.mass) ? part.mass : null, energy: event.energy });
+      }
+    }
+  }
+  hit ??= resolveImpact(v, s, c, otherSpec, turnRate);
+  v.lat -= swing;
+  if (hit && hit.speed > HIT_REPORT) {
+    const [along, across] = localPoint(v, hit.x, hit.z);
+    addHit(hits, c.kind, c.id, hit.speed, { ...hit, along, across, vehicleId: v.id ?? null, vehicleMass: s.mass });
+  }
+  return hit?.broke === true;
+}
+
+/** Where a world point lies on a vehicle: metres forward of and to the right of its centre. */
+function localPoint(v, x, z) {
+  const dx = x - v.x, dz = z - v.z;
+  const fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
+  return [dx * fx + dz * fz, dz * fx - dx * fz];
+}
+
+function impactEvent(v, s, c, closing, level) {
+  const [along, across] = localPoint(v, c.x, c.z);
+  return {
+    kind: c.kind, id: c.id ?? null, vehicleId: v.id ?? null, vehicleKind: v.kind, mass: s.mass,
+    x: c.x, z: c.z, y: Number.isFinite(level) ? level : v.y, nx: c.nx, nz: c.nz,
+    speed: closing.speed, scrape: Math.abs(closing.slide), energy: 0.5 * closing.mass * closing.speed * closing.speed,
+    material: c.material, along, across,
+  };
+}
+
+// A wall is open where the caller says it was breached (`near.openings`, kept by the destruction side between
+// frames) and, for the rest of this step, round a part that just broke. Only the breach opens, never the building.
+function breached(world, ctx, building, x, z) {
+  for (const o of ctx.openings) {
+    if (o && !differentLevels(ctx.level, o.y) && (x - o.x) ** 2 + (z - o.z) ** 2 <= o.r * o.r) return true;
+  }
+  if (!ctx.passed.length) return false;
+  const id = building ? buildingId(world, building) : null;
+  for (const o of ctx.passed) {
+    if (o.kind === 'wall' && o.id === id && (x - o.x) ** 2 + (z - o.z) ** 2 <= o.r * o.r) return true;
+  }
+  return false;
+}
+
+function felled(ctx, n, x, z) {
+  for (const o of ctx.passed) if (o.kind === 'tree' && o.id === n) return true;
+  for (const o of ctx.openings) {
+    if (o && !differentLevels(ctx.level, o.y) && (x - o.x) ** 2 + (z - o.z) ** 2 <= o.r * o.r) return true;
+  }
+  return false;
+}
+
+function passedFixture(passed, id) {
+  for (const o of passed) if (o.kind === 'fixture' && o.id === id) return true;
+  return false;
 }
 
 /** Move as far along (dx, dz, dh) as the world allows; returns the fraction moved and what stopped it. */
@@ -778,24 +1110,56 @@ function substep(v, s, input, world, h, ctx, hits) {
   if (v.health <= 0) { v.health = 0; v.wrecked = true; }
   const half = s.wheelbase / 2;
   const grade = (world.heightAt(v.x + fx * half, v.z + fz * half, ctx.level) - world.heightAt(v.x - fx * half, v.z - fz * half, ctx.level)) / s.wheelbase;
+  const flat = s.cart ? null : flats(v, h);
+  // Off its wheels (flying, or on a side or the roof): no drive, steering or tyre forces (vehicle-tumble.js).
+  const tumble = tumbles(s);
+  const loose = tumble && looseBody(v, s);
+  const flying = loose && v.air > 0;
 
   const previousSpeed = v.speed;
-  v.speed = longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h);
+  v.speed = loose ? looseSlide(v, flying ? 0 : traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction, h)
+    : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h);
+  if (tumble) driveFeel(v, s, input, traction, wetness, loose, h);
+  if (flat && flat.drag && !loose) {
+    // Flat tyres and bare rims drag.
+    const dv = flat.drag * h;
+    v.speed = Math.abs(v.speed) <= dv ? 0 : v.speed - Math.sign(v.speed) * dv;
+  }
+  const dynamic = !s.cart && !s.tracked;
+  const ch = dynamic ? chassisOf(s, v.kind) : null;
+  const rearB = dynamic ? ch.b : 0;
+  const yawRate = dynamic && Number.isFinite(v.yawRate) ? v.yawRate : 0;
 
   // Steering eases toward the input, scaled to what suits this speed; a wreck's wheels stay where they were.
+  let steerCommand = v.steer;
   if (!v.wrecked) {
-    const steerIn = clamp(num(input.steer), -1, 1);
+    const steerIn = clamp(num(input.steer) + (flat ? flat.pull : 0), -1, 1); // a flat pulls toward its side
     // Rate-limit the fraction of available lock at speed. A constant rad/s
     // limit otherwise reaches full lateral force in one tick on the highway.
-    const limit = s.tracked ? s.maxSteer : steerLimit(s, Math.abs(v.speed), 1 - .46 * (1 - gripRetention));
-    const target = steerIn * limit;
+    // With the rear wheels locked the driver may flick the wheel further: the rear can no longer hold the car straight.
+    const flick = dynamic ? 1 + HANDBRAKE_STEER * (v.rearLock || 0) : 1;
+    const authority = 1 - .46 * (1 - gripRetention);
+    const limit = s.tracked ? s.maxSteer : Math.min(s.maxSteer, flick * steerLimit(s, Math.abs(v.speed), authority, ch));
+    // The wheel is turned at the old pace: the understeer allowance takes a little longer to wind on.
+    let target = steerIn * limit, reach = s.tracked ? limit : Math.min(limit, flick * steerLimit(s, Math.abs(v.speed), authority));
+    steerCommand = target;
+    if (dynamic && v.speed > 0) {
+      // Caster turns the front wheels toward the direction of travel in a slide, and steering against the slide
+      // lines them up with it. Opposite lock is never limited by the speed-sensitive steering. Ordinary cornering
+      // slip at the rear stays with the driver.
+      const angle = Math.atan2(v.lat, v.speed);
+      const drift = Math.sign(angle) * Math.max(0, Math.abs(angle) - ch.peakR);
+      const align = smoothstep(3, 8, v.speed) * (v.lat * steerIn > 0 ? SELF_ALIGN + (COUNTER_LOCK - SELF_ALIGN) * Math.abs(steerIn) : SELF_ALIGN);
+      target = clamp(target + align * drift, -s.maxSteer, s.maxSteer);
+      reach = Math.max(reach, Math.abs(align * drift));
+    }
     let rate = steerIn === 0 ? s.steerReturn : s.steerRate;
     if (!s.cart) {
       const correcting = v.lat * steerIn > .2 || (v.crashYaw || 0) * steerIn < 0;
       const ramp = input.handbrake || correcting ? .064 : steerIn === 0 ? .091 : .154;
       const high = smoothstep(11, 27, Math.abs(v.speed));
       const rise = ramp * clamp(2.2 / s.steerRate, .78, 1.28) * (s.power ? .5 : 1);
-      rate = Math.min(rate, limit / Math.max(.01, high * rise));
+      rate = Math.min(rate, reach / Math.max(.01, high * rise));
     }
     v.steer += clamp(target - v.steer, -rate * h, rate * h);
   }
@@ -809,6 +1173,7 @@ function substep(v, s, input, world, h, ctx, hits) {
   // its sign in reverse. Both belts stop with the parking brake. Above
   // walking speed the safe turning rate tapers with available traction.
   let steeringYaw;
+  const wheelYaw = v.speed * Math.tan(v.steer) / s.wheelbase; // the turn the steered wheels describe without slip
   if (s.tracked) {
     const speed = Math.abs(v.speed);
     const turn = input.handbrake || input.brake || v.wrecked ? 0 : v.steer / s.maxSteer;
@@ -820,52 +1185,124 @@ function substep(v, s, input, world, h, ctx, hits) {
     steeringYaw = v.trackYaw;
     v.speed *= Math.exp(-Math.abs(steeringYaw) * h * .16);
   } else {
-    steeringYaw = (v.speed * Math.tan(v.steer) / s.wheelbase) * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
+    steeringYaw = wheelYaw * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
   }
   // Tyre load from the ground's vertical curvature: light over fast crests, planted in dips.
-  let grip = s.grip * (s.cart ? 1 : traction.grip) * gripRetention * (1 - HANDBRAKE_GRIP_LOSS * rearSlide)
-    * (s.tracked ? 1 : tyreLoad(v));
+  const load = s.tracked ? 1 : tyreLoad(v);
+  let surfaceMu = (s.cart ? 1 : traction.grip) * gripRetention * load;
   if (snow > 0 && !s.cart && !v.wrecked) {
     // On packed snow the driven or braking wheels have less grip left for
     // cornering. Taper the effect at walking pace to keep parking predictable.
     const demand = Math.abs(previousSpeed - v.speed) / (h * s.brake);
-    grip *= 1 - .29 * snow * smoothstep(4, 11, Math.abs(v.speed)) * smoothstep(.1, .56, demand);
+    surfaceMu *= 1 - .29 * snow * smoothstep(4, 11, Math.abs(v.speed)) * smoothstep(.1, .56, demand);
   }
+  const grip = s.grip * surfaceMu * (1 - HANDBRAKE_GRIP_LOSS * rearSlide) * (flat ? flat.grip : 1);
   // A hit turns the chassis under its momentum. Tyres on wet or loose ground
   // take longer to catch it. Steering against the spin helps restore control.
-  let yaw = steeringYaw;
+  const crashYaw = v.crashYaw || 0;
   if (v.crashYaw) {
-    const catchTurn = steeringYaw * v.crashYaw < 0 ? Math.min(1, Math.abs(steeringYaw) * 2) : 0;
-    const damping = .83 + .24 * grip + catchTurn + Math.max(0, 1 - Math.abs(v.speed) / 5);
+    const steered = dynamic ? wheelYaw : steeringYaw;
+    const catchTurn = steered * v.crashYaw < 0 ? Math.min(1, Math.abs(steered) * 2) : 0;
+    const damping = loose ? (flying ? TUMBLE.airYawDamp : 2.5)
+      : .83 + .24 * grip + catchTurn + Math.max(0, 1 - Math.abs(v.speed) / 5);
     v.crashYaw *= Math.exp(-damping * h);
     if (Math.abs(v.crashYaw) < .005) v.crashYaw = 0;
-    yaw += v.crashYaw;
   }
-  // The body turns under the moving car; the tyres pull the velocity round after it as far as their grip allows.
-  const before = Math.hypot(v.speed, v.lat);
-  const gripped = Math.abs(v.lat) < 0.05;
-  const cd = Math.cos(yaw * h);
-  const sd = Math.sin(yaw * h);
-  const f1 = v.speed * cd + v.lat * sd;
-  const l1 = v.lat * cd - v.speed * sd;
-  const hold = grip * h;
-  if (Math.abs(l1) <= hold) {
-    v.lat = 0;
-    // A turn within grip loses no speed (the tyre force is across the direction of travel).
-    v.speed = gripped ? Math.sign(f1 || v.speed) * before : f1;
-  } else {
-    v.lat = l1 - Math.sign(l1) * hold;
-    v.speed = f1;
-    if (Math.abs(v.lat) > 0.3) v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), SCRUB * h);
+  // Kinematic solution: the body turns under the moving car; the tyres pull the velocity round after it as far as
+  // their grip allows. Exact for the cart and the tracked carrier, and for road cars at parking speeds.
+  const k = dynamic && !loose ? smoothstep(KINEMATIC_BELOW, DYNAMIC_ABOVE, Math.abs(v.speed)) : 0;
+  const yaw = loose ? (v.yawRate || 0) + crashYaw : steeringYaw + crashYaw;
+  let speedK = v.speed, latK = v.lat;
+  if (k < 1 && !loose) {
+    const before = Math.hypot(v.speed, v.lat);
+    const gripped = Math.abs(v.lat) < 0.05;
+    const cd = Math.cos(yaw * h);
+    const sd = Math.sin(yaw * h);
+    const f1 = v.speed * cd + v.lat * sd;
+    const l1 = v.lat * cd - v.speed * sd;
+    const hold = grip * h;
+    if (Math.abs(l1) <= hold) {
+      latK = 0;
+      // A turn within grip loses no speed (the tyre force is across the direction of travel).
+      speedK = gripped ? Math.sign(f1 || v.speed) * before : f1;
+    } else {
+      latK = l1 - Math.sign(l1) * hold;
+      speedK = f1;
+      if (Math.abs(latK) > 0.3) speedK -= Math.sign(speedK) * Math.min(Math.abs(speedK), SCRUB * h);
+    }
+  }
+  let dh = yaw * h;
+  if (k > 0) {
+    // Tyre solution: axle slip angles, weight transfer and yaw inertia (drive-tyres.js).
+    const axRaw = (v.speed - previousSpeed) / h + G * (grade / Math.sqrt(1 + grade * grade));
+    const service = !!input.brake || (num(input.throttle) * previousSpeed < -.05);
+    // Rolling drag and the handbrake's locked rear are not drive or service-brake forces on the tyres.
+    const tyreAx = service || axRaw >= 0 ? axRaw : input.handbrake ? 0 : Math.max(axRaw, -1.2 * s.engineBrake);
+    v.axleLoad = (Number.isFinite(v.axleLoad) ? v.axleLoad : 0) * Math.exp(-h / LOAD_LAG)
+      + tyreAx * (1 - Math.exp(-h / LOAD_LAG));
+    const st = TYRE_STATE, c = TYRE_INPUT;
+    st.u = v.speed; st.vy = v.lat + ch.b * yawRate; st.r = yawRate; st.crash = crashYaw;
+    c.delta = v.steer; c.mu = s.grip * TYRE_MU * surfaceMu; c.muFront = AXLE_GRIP[0] * (flat ? flat.front : 1); c.muRear = AXLE_GRIP[1] * (flat ? flat.rear : 1);
+    c.lock = rearSlide * HANDBRAKE_LOCK; c.ax = v.axleLoad; c.force = s.mass * tyreAx; c.braking = service;
+    // Loose ground grips at larger slip angles. Stability control allows a handbrake turn more rotation.
+    c.peak = 1 + 0.5 * (1 - Math.min(1, traction.grip));
+    // Stability control compares the yaw with the turn the driver asks for (the commanded wheel angle on a car with
+    // this understeer) and trims rotation beyond it, so a slide straightens when the driver steers out of it.
+    const reach = Math.max(4, Math.abs(v.speed));
+    const allow = s.grip * HANDBRAKE_YAW_ALLOW * rearSlide / reach;
+    c.yawLimit = c.mu * G * YAW_MARGIN / reach + allow;
+    c.yawRef = v.speed * Math.tan(steerCommand) / (s.wheelbase + ch.understeer / c.mu * v.speed * v.speed);
+    c.yawSlack = c.mu * G * ch.esc / reach + allow;
+    c.slideGuard = rearSlide > 0.05 ? 0 : SLIDE_GUARD + ch.esc;
+    c.assist = surfaceMu;
+    tyreStep(st, ch, c, h);
+    const latD = st.vy - ch.b * st.r;
+    v.speed = k * st.u + (1 - k) * speedK;
+    v.lat = k * latD + (1 - k) * latK;
+    v.yawRate = k * st.r + (1 - k) * steeringYaw;
+    dh = k * st.turn + (1 - k) * dh;
+    if (Math.abs(v.lat) < 1e-6) v.lat = 0;
+    if (Math.abs(v.yawRate) < 1e-7) v.yawRate = 0;
+  } else if (!loose) {
+    v.speed = speedK;
+    v.lat = latK;
+    if (dynamic) { v.yawRate = steeringYaw; v.axleLoad = 0; }
   }
 
-  // Midpoint integration, then sweep the footprint along the move and slide along whatever it meets.
-  const dh = yaw * h;
+  // Roll: the sideways load at the centre of mass tips the body about its edge (vehicle-tumble.js).
+  let rollSlide = 0;
+  if (tumble) {
+    let side = 0;
+    if (loose && !flying) {
+      // Sliding on a side or the roof: the ground's drag on the panels keeps it rolling toward the slide.
+      const mu = traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction;
+      side = Math.sign(v.lat) * mu * G * Math.min(1, Math.abs(v.lat) / 2);
+    } else if (!loose) {
+      // The reaction to the tyres' sideways force, then a slide tripping at the road edge or ploughing into soft ground.
+      side = -(k * TYRE_STATE.ay + (1 - k) * v.speed * yaw);
+      if (Math.abs(v.lat) > TUMBLE.tripSpeed && !v.wrecked !== null) {
+        const lead = v.lat > 0 ? SIDE_DIG.right : SIDE_DIG.left, trail = v.lat > 0 ? SIDE_DIG.left : SIDE_DIG.right;
+        v.lat = edgeTrip(v, s, v.lat, lead, trail);
+        if (lead > 0 && Math.abs(v.lat) > TUMBLE.furrowSpeed) {
+          const plough = lead * TUMBLE.furrow * G * Math.min(1, (Math.abs(v.lat) - TUMBLE.furrowSpeed) / 6) * (1 + 0.4 * wetness);
+          side += Math.sign(v.lat) * plough;
+          v.lat -= Math.sign(v.lat) * plough * h;
+        }
+      }
+    }
+    const lost = rollStep(v, s, side, h, ROLL_OUT);
+    rollSlide = ROLL_OUT.slide;
+    if (ROLL_OUT.face >= 0) faceLanded(v, s, ROLL_OUT.face, lost, hits);
+  }
+
+  // Midpoint integration, then sweep the footprint along the move and slide along whatever it meets. The centre
+  // moves sideways by the rear axle's slide plus its swing about the rear axle.
   const mid = v.heading + dh / 2;
   const mfx = Math.sin(mid);
   const mfz = -Math.cos(mid);
-  let dx = (v.speed * mfx - v.lat * mfz) * h;
-  let dz = (v.speed * mfz + v.lat * mfx) * h;
+  let side = v.lat + rearB * (v.yawRate || 0) + rollSlide;
+  let dx = (v.speed * mfx - side * mfz) * h;
+  let dz = (v.speed * mfz + side * mfx) * h;
   let rot = dh, remaining = h;
   for (let pass = 0; pass < CONTACT_PASSES; pass++) {
     const { frac, contact } = sweep(v, s, world, ctx, dx, dz, rot);
@@ -878,32 +1315,34 @@ function substep(v, s, input, world, h, ctx, hits) {
       v.lat = v.lat * cs - v.speed * sn;
       v.speed = forward;
     }
-    respond(v, s, contact, hits, world, ctx.level, pass === 0 ? steeringYaw : 0);
+    const broke = respond(v, s, contact, hits, world, ctx, pass === 0 ? (dynamic ? v.yawRate : steeringYaw) : 0, rearB);
     // Keep a hair's gap so the next move does not start in exact contact (corners graze past instead of catching).
     const sx = v.x + contact.nx * SKIN;
     const sz = v.z + contact.nz * SKIN;
-    if (!ctx.ghost && !contactAt(world, sx, sz, v.heading, s.length, s.width, ctx, true)) { v.x = sx; v.z = sz; }
+    if (!broke && !ctx.ghost && !contactAt(world, sx, sz, v.heading, s.length, s.width, ctx, true)) { v.x = sx; v.z = sz; }
     // The residual move must use the slowed or rebounding velocity. Keep
     // the heading at contact until the next swept angular substep.
     remaining *= 1 - frac;
     rot = 0;
     const cx = Math.sin(v.heading), cz = -Math.cos(v.heading);
-    dx = (v.speed * cx - v.lat * cz) * remaining;
-    dz = (v.speed * cz + v.lat * cx) * remaining;
+    side = v.lat + rearB * (v.yawRate || 0) + rollSlide;
+    dx = (v.speed * cx - side * cz) * remaining;
+    dz = (v.speed * cz + side * cx) * remaining;
     const dn = dx * contact.nx + dz * contact.nz;
-    if (dn < 0) { dx -= dn * contact.nx; dz -= dn * contact.nz; }
+    if (dn < 0 && !broke) { dx -= dn * contact.nx; dz -= dn * contact.nz; }
     if (Math.hypot(dx, dz) < 1e-6) break;
   }
 
   // Pedestrians and players: never solid; protected ones are not even seen.
   // A body is reported once when the footprint first reaches it, not again while it stays in contact.
   if (ctx.bodies.length) {
-    const sp = Math.hypot(v.speed, v.lat);
+    const sideways = v.lat + rearB * (v.yawRate || 0);
+    const sp = Math.hypot(v.speed, sideways);
     const b = box(v.x, v.z, v.heading, s.length, s.width);
     const vfx = Math.sin(v.heading);
     const vfz = -Math.cos(v.heading);
-    const wx = v.speed * vfx - v.lat * vfz;
-    const wz = v.speed * vfz + v.lat * vfx;
+    const wx = v.speed * vfx - sideways * vfz;
+    const wz = v.speed * vfz + sideways * vfx;
     for (const body of ctx.bodies) {
       if (!body || body.protected || differentLevels(ctx.level, body.y)
           || !Number.isFinite(body.x) || !Number.isFinite(body.z)) continue;
@@ -913,7 +1352,115 @@ function substep(v, s, input, world, h, ctx, hits) {
       if (fresh && sp > BODY_HIT) addHit(hits, 'body', body.id, sp, { dir: [wx / sp, wz / sp] });
     }
   }
+  // Wheels on the ground, hanging off a crest or flying (vehicle-tumble.js).
+  if (tumble) {
+    const cfx = Math.sin(v.heading), cfz = -Math.cos(v.heading), ht = halfTrack(s);
+    const front = world.heightAt(v.x + cfx * half, v.z + cfz * half, ctx.level);
+    const rear = world.heightAt(v.x - cfx * half, v.z - cfz * half, ctx.level);
+    const right = world.heightAt(v.x - cfz * ht, v.z + cfx * ht, ctx.level);
+    const left = world.heightAt(v.x + cfz * ht, v.z - cfx * ht, ctx.level);
+    const ground = world.heightAt(v.x, v.z, ctx.level);
+    const landed = flightStep(v, s, ground, Math.atan2(front - rear, s.wheelbase), Math.atan2(left - right, 2 * ht), v.speed, h);
+    if (landed > 0) touchdown(v, s, landed, hits);
+    if (loose && !flying && Math.hypot(v.speed, v.lat) > 4 && traction.dig <= 0.3) {
+      // Panels and roof grinding along the road: sparks and the scrape.
+      addHit(hits, 'ground', 'scrape', 0.6, { absorbed: 0.6, scrape: Math.hypot(v.speed, v.lat), x: v.x, z: v.z, nx: 0, nz: 0,
+        material: 'metal', along: 0, across: 0, vehicleId: v.id ?? null, vehicleMass: s.mass });
+    }
+  }
   if (v.health <= 0) { v.health = 0; v.wrecked = true; }
+}
+
+const ROLL_OUT = { slide: 0, face: -1, rate: 0 };
+
+/** Off its wheels: the panels drag on the ground (mu, 0 in the air), and only the air slows a flying car. */
+function looseSlide(v, mu, h) {
+  let sp = v.speed, lat = v.lat || 0;
+  sp -= AERO * sp * Math.abs(sp) * h;
+  if (mu > 0) {
+    const vel = Math.hypot(sp, lat);
+    if (vel > 1e-9) {
+      const k = Math.max(0, vel - mu * G * h) / vel;
+      sp *= k;
+      lat *= k;
+    }
+    v.yawRate = (v.yawRate || 0) * Math.exp(-3 * h);
+  } else v.yawRate = (v.yawRate || 0) * Math.exp(-TUMBLE.airYawDamp * h);
+  v.lat = lat;
+  if (v.abs) v.abs = 0;
+  if (v.wheelspin) v.wheelspin = 0;
+  return sp;
+}
+
+/**
+ * What the driver feels and hears from the tyres, not the physics: `wheelspin` (0..1, a burnout on the handbrake, a
+ * launch, or flooring it on loose or soaked ground) and `abs` (0..1, the anti-lock valves chattering under a hard
+ * stop) with its `absPhase` (0..1, about 15 pulses a second).
+ */
+function driveFeel(v, s, input, traction, wetness, loose, h) {
+  if (loose || v.wrecked) {
+    if (v.wheelspin) v.wheelspin = 0;
+    if (v.abs) v.abs = 0;
+    return;
+  }
+  const pedal = clamp(num(input.throttle), -1, 1);
+  const drive = traction.acceleration * (wetness > 0 ? 1 - wetness * traction.wetDriveLoss / traction.acceleration : 1);
+  const loosened = Math.max(0, pedal) * clamp(1 - drive, 0, 1) * (1 - smoothstep(4, 14, Math.abs(v.speed)));
+  const spin = Math.max(v.launchCharge || 0, 0.85 * (v.launchPull || 0), 1.6 * loosened);
+  v.wheelspin = spin > 0.02 ? Math.min(1, spin) : 0;
+  const demand = input.brake ? 1 : pedal * v.speed < 0 ? Math.abs(pedal) : 0;
+  const abs = Math.abs(v.speed) > 2.5 && !input.handbrake ? smoothstep(0.8, 1, demand) : 0;
+  if (abs > 0) {
+    v.abs = abs;
+    v.absPhase = ((v.absPhase || 0) + h * ABS_RATE) % 1;
+  } else if (v.abs) v.abs = 0;
+}
+
+/** Wheels back on the ground after flying: the springs take it, a hard one dents the car and scrubs speed. */
+function touchdown(v, s, landed, hits) {
+  const m = v.impactMotion ??= { pitch: 0, roll: 0, pitchRate: 0, rollRate: 0 };
+  // Whatever pitch it still had in the air is taken up by the springs.
+  m.pitch = clamp(m.pitch + clamp(v.airPitch || 0, -0.16, 0.16), -0.2, 0.2);
+  m.pitchRate -= clamp(0.035 * landed, 0, 0.9);
+  delete v.airPitch;
+  delete v.airPitchRate;
+  const scrub = Math.min(Math.abs(v.speed), TUMBLE.landScrub * landed);
+  v.speed -= Math.sign(v.speed) * scrub;
+  if (landed > TUMBLE.landHard && Number.isFinite(v.health)) {
+    const loss = TUMBLE.landDamage * (landed * landed - TUMBLE.landHard ** 2) * (s.health ?? 100) / 100;
+    v.health = Math.max(0, v.health - loss);
+    if (!v.health) v.wrecked = true;
+  }
+  if (landed > 2.5) {
+    addHit(hits, 'ground', 'landing', landed, { absorbed: landed, scrape: scrub, x: v.x, z: v.z, nx: 0, nz: 0,
+      material: 'metal', along: 0, across: 0, vehicleId: v.id ?? null, vehicleMass: s.mass });
+  }
+}
+
+/** A face of the rolling body came down: panels crumple and it is reported as a hit on the ground. */
+function faceLanded(v, s, face, lost, hits) {
+  const speed = Math.sqrt(2 * Math.max(0, lost));
+  const m = v.impactMotion ??= { pitch: 0, roll: 0, pitchRate: 0, rollRate: 0 };
+  if (face === 3 || face === 4) {
+    // Back on its wheels: the springs bounce the drop.
+    m.rollRate = clamp(m.rollRate - Math.sign(ROLL_OUT.rate) * Math.min(2.5, speed * 0.8), -2.5, 2.5);
+  }
+  if (Number.isFinite(v.health) && lost > 0.4) {
+    const loss = TUMBLE.faceDamage * lost * (s.health ?? 100) / 100 * (face >= 3 ? 0.3 : 1);
+    v.health = Math.max(0, v.health - loss);
+    if (!v.health) v.wrecked = true;
+    if (face < 3) {
+      const zones = v.damageZone ??= { front: 0, rear: 0, left: 0, right: 0 };
+      const dent = Math.min(1, 0.05 * lost);
+      if (face !== 2) zones.right = Math.min(1, zones.right + dent * (face === 1 ? 0.6 : 1));
+      if (face !== 0) zones.left = Math.min(1, zones.left + dent * (face === 1 ? 0.6 : 1));
+    }
+  }
+  if (speed > 1.5) {
+    const rx = Math.cos(v.heading), rz = Math.sin(v.heading), dir = Math.sign(ROLL_OUT.rate) || 1;
+    addHit(hits, 'ground', 'roll', speed, { absorbed: speed, scrape: Math.hypot(v.speed, v.lat), x: v.x, z: v.z,
+      nx: -rx * dir, nz: -rz * dir, material: 'metal', along: 0, across: 0, vehicleId: v.id ?? null, vehicleMass: s.mass });
+  }
 }
 
 /** Put a vehicle on the ground: y from the height under its centre, pitch and roll from under its wheels. */
@@ -931,12 +1478,20 @@ function settle(v, s, world, level, dt = 0) {
   v.gy = ground;
   if (dt > 0 && Number.isFinite(last) && Math.abs(ground - last) < 3) {
     const vy = (v.vy || 0) - 9.81 * dt, y = v.y + vy * dt;
-    if (y > ground + .04) { v.y = y; v.vy = vy; v.air = true; }
+    if (y > ground + .3) { v.y = y; v.vy = vy; v.air = true; }
     else { v.y = ground; v.vy = clamp((ground - last) / dt, -20, 20); v.air = false; }
   } else { v.y = ground; v.vy = 0; v.air = false; }
   if (v.air) { v.pitch = (v.pitch || 0) - .25 * dt; return; } // nose drops slowly in flight
-  const groundPitch = Math.atan2(front - rear, s.wheelbase);
-  const groundRoll = Math.atan2(left - right, 2 * ht);
+  let groundPitch = Math.atan2(front - rear, s.wheelbase);
+  let groundRoll = Math.atan2(left - right, 2 * ht);
+  const d = v.deflation;
+  if (Array.isArray(d) && d.length === 4) {
+    // A flat tyre lets its corner down onto the rim.
+    const k = PUNCTURE.drop;
+    groundPitch -= Math.atan2(k * (d[0] + d[1] - d[2] - d[3]) / 2, s.wheelbase);
+    groundRoll -= Math.atan2(k * (d[0] + d[2] - d[1] - d[3]) / 2, 2 * ht);
+    v.rideDrop = k * (d[0] + d[1] + d[2] + d[3]) / 4;
+  }
   // The sprung body lags sharp ground changes; settleImpact springs it back.
   absorbTerrain(v, s, groundPitch, groundRoll, v.y, dt);
   v.pitch = groundPitch + (v.impactMotion?.pitch ?? 0);
@@ -956,32 +1511,53 @@ function settle(v, s, world, level, dt = 0) {
  *   then reverses), steer -1..1 (+ right)
  * @param {import('./world.js').World} world
  * @param {number} dt seconds; clamped to 0.25 and split into 1/60 s substeps
- * @param {{others?: object[], bodies?: Array<{id:*, x:number, z:number, r:number, protected?:boolean}>, wetness?:number, snow?:number}} [near]
+ * @param {{others?: object[], bodies?: Array<{id:*, x:number, z:number, r:number, protected?:boolean}>, wetness?:number,
+ *   snow?:number, fixtures?: Array<{id:*, x1:number, z1:number, x2?:number, z2?:number, r:number, y?:number,
+ *   material?:string}>, openings?: Array<{x:number, z:number, r:number, y?:number}>,
+ *   onImpact?: (event: object) => ({broke?:boolean, mass?:number, energy?:number, radius?:number}|null|void)}} [near]
  *   `others`: vehicles (newVehicle objects, or anything with x, z, heading and kind or length/width, such as traffic
  *   cars). They are pushed apart from this one by mass and their `speed`/`lat` take a share of a crash when they have
  *   them; one marked `protected` is solid but never moved or damaged. `bodies`: pedestrians and players as discs.
  *   `wetness`: surface moisture from 0 (dry) to 1 (saturated), clamped for finite numbers.
  *   `snow`: local surface cover from 0 (none) to 1 (packed snow).
- * @returns {{hits: Array<{kind:'wall'|'tree'|'vehicle'|'body', id:*, speed:number, dir?:[number, number],
- *   absorbed?:number, scrape?:number, x?:number, z?:number, nx?:number, nz?:number, material?:string}>}}
+ *   `fixtures`: solid street furniture near the car as capsules (posts, hydrants and poles with one point; fences and
+ *   rails from x1,z1 to x2,z2) of radius r; material defaults to 'metal'. Drop one from the list once it is broken.
+ *   `openings`: breaches (discs) where building walls and trees no longer collide, kept by the destruction side.
+ *   `onImpact(event)`: called synchronously when the car closes on a wall, tree or fixture at over 0.5 m/s, before the
+ *   response. event = {kind, id, vehicleId, vehicleKind, mass (kg), x, z, y, nx, nz (unit normal out of the
+ *   obstacle, toward the car), speed (closing m/s), scrape (m/s along the face), energy (J a rigid stop would take),
+ *   material, along/across (contact point in metres forward of and right of the car's centre)}. Return
+ *   {broke: true, mass?, energy?, radius?} when the part gives way: the car shoves the loose part (kg), spends
+ *   `energy` J tearing it free and carries on through an opening of `radius` m (default 1.4) with the rest of its
+ *   speed. Anything else, or an exception, keeps the rigid response (masonry stops the car hard). It must not step
+ *   the vehicle; it is called again on the next frame if the part still collides, so keep broken parts open.
+ * @returns {{hits: Array<{kind:'wall'|'tree'|'fixture'|'vehicle'|'body', id:*, speed:number, dir?:[number, number],
+ *   absorbed?:number, scrape?:number, x?:number, z?:number, nx?:number, nz?:number, material?:string, broke?:boolean,
+ *   along?:number, across?:number, vehicleId?:*, vehicleMass?:number}>}}
  *   For solid contacts, x/z is the contact point, nx/nz the outward unit normal, absorbed the normal speed
  *   change before rebound, and scrape the relative speed along the surface. Both speeds are in metres per second.
+ *   along/across place the contact on this car (a fuel-tank or rear-quarter hit has along < 0), and broke marks a
+ *   part that gave way.
  *   at most one hit per obstacle per call, with the closing speed (bodies: the vehicle's speed and unit direction of
  *   travel [x, z]). Walls are building ids (or indices), null for the world edge; trees are tree indices. A body is
  *   reported when the vehicle first reaches it at over 3 m/s; `v.touching` remembers the ids in contact between calls.
  */
-export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wetness = 0, snow = 0 } = {}) {
-  const s = vehicleTrim(v.kind, v.trimId ?? v.id)?.handling ?? VEHICLES[v.kind];
+export function vehicleStep(v, input, world, dt,
+  { others = [], bodies = [], wetness = 0, snow = 0, fixtures = NONE, openings = NONE, onImpact = null } = {}) {
+  const s = vehicleSpec(v);
   const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
   const n = Math.max(1, Math.ceil(total / SUB_DT - 1e-9));
   const h = total / n;
   const hits = new Map();
   if (!Number.isFinite(v.lat)) v.lat = 0;
-  if (v.damageZone && v.health >= s.health) delete v.damageZone;
+  if (!Number.isFinite(v.yawRate)) v.yawRate = 0;
+  if (v.damageZone && v.health >= s.health) { delete v.damageZone; delete v.lastHit; }
   const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
     snow: Number.isFinite(snow) ? clamp(snow, 0, 1) : 0,
-    ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false };
+    ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false,
+    fixtures: Array.isArray(fixtures) ? fixtures : NONE, openings: Array.isArray(openings) ? openings : NONE,
+    onImpact: typeof onImpact === 'function' ? onImpact : null, passed: [] };
   // New cars start with y=0 until they have sampled the surface. Driven cars retain their current deck.
   ctx.level = v.y || Infinity;
   if (h > 0) {
@@ -1054,7 +1630,7 @@ export function seatPosition(v, seat) {
  * @returns {[number, number]} [x, z]
  */
 export function doorPosition(v, side) {
-  const s = VEHICLES[v.kind];
+  const s = vehicleSpec(v);
   const d = (s.width / 2 + 1.1) * (side === 'right' ? 1 : -1);
   return [v.x + Math.cos(v.heading) * d, v.z + Math.sin(v.heading) * d];
 }

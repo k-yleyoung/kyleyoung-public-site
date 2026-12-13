@@ -15,7 +15,8 @@ test('heat starts cold', () => {
 });
 
 test('events add their documented amounts and map to levels', () => {
-  assert.deepEqual(Object.keys(HEAT.events).sort(), ['hitCar', 'hitPed', 'kill', 'register', 'robbery', 'shot', 'theft']);
+  assert.deepEqual(Object.keys(HEAT.events).sort(), ['brandish', 'hitCar', 'hitPed', 'kill', 'register', 'robbery', 'shot', 'theft']);
+  assert.equal(levelFor(HEAT.events.brandish), 1);
   assert.equal(report(newHeat(), 'robbery'), 18);
   for (const [event, points] of Object.entries(HEAT.events)) {
     const h = newHeat();
@@ -371,7 +372,8 @@ test('units give up when heat reaches 0 and are removed 250 m from every player'
 });
 
 test('units hold at the edge of a safe zone and never drive into it', () => {
-  const zone = { kind: 'church', name: 'Test Church', poly: rect(-130, -75, -50, -5) };
+  // Only school grounds are off limits to police (owner decision, 12 Dec 2026).
+  const zone = { kind: 'school', name: 'Test School', poly: rect(-130, -75, -50, -5) };
   const world = makeWorld({ zones: [zone] });
   const police = newPolice(world);
   const s = suspect({ level: 3 }); // (-87, -40) is inside the zone
@@ -519,4 +521,141 @@ test('an indoor incident dispatches toward the report point without sight or cap
   assert.deepEqual(r.seen, []);
   assert.deepEqual(r.arrests, []);
   assert.equal(police.units[0].path.at(-1)[1], -14);
+});
+
+test('heat and police ignore churches and hospitals: only school grounds are off limits', () => {
+  const church = { kind: 'church', name: 'Test Church', poly: rect(-130, -75, -50, -5) };
+  const world = makeWorld({ zones: [church, ZONE] });
+  const h = newHeat();
+  assert.ok(report(h, 'kill', { world, at: [-87, -40] }) > 0, 'a crime at a church raises heat');
+  assert.equal(report(newHeat(), 'kill', { world, at: [80, 0] }), 0, 'school grounds stay off limits');
+  const police = newPolice(world);
+  let seen = false;
+  run(police, [suspect({ level: 2 })], 60, (r) => { if (r.seen.includes('p1')) seen = true; });
+  assert.ok(seen, 'units reach and see a suspect standing in a church lot');
+});
+
+// --- Stars, unit types and pursuit hooks (police agent, 12 Dec 2026) ---------------------------
+
+test('unit types travel in the unit id and keep the snapshot id format', async () => {
+  const { UNIT_TYPES, unitType } = await import('../../public/golf/js/wanted.js');
+  assert.equal(unitType('police-3'), 'patrol');
+  assert.equal(unitType('police-100007'), 'sheriff');
+  assert.equal(unitType('police-200001'), 'trooper');
+  assert.equal(unitType('police-300042'), 'tactical');
+  assert.equal(unitType('car-3'), 'patrol');
+  for (const [type, spec] of Object.entries(UNIT_TYPES)) {
+    const id = `police-${spec.code * 100000 + 12}`;
+    assert.match(id, /^police-\d{1,9}$/);
+    assert.equal(unitType(id), type);
+  }
+});
+
+test('the response grows by stars: patrol, then sheriff, troopers and tactical units', async () => {
+  const { RESPONSE, nextUnitType } = await import('../../public/golf/js/wanted.js');
+  assert.deepEqual([...RESPONSE[1]], ['patrol']);
+  assert.ok(RESPONSE[3].includes('sheriff') && !RESPONSE[3].includes('trooper'));
+  assert.ok(RESPONSE[4].includes('trooper'));
+  assert.ok(RESPONSE[5].includes('tactical'));
+  for (let s = 1; s < 5; s++) assert.ok(RESPONSE[s + 1].length >= RESPONSE[s].length);
+  assert.equal(nextUnitType(RESPONSE[3], [{ type: 'patrol' }]), 'sheriff');
+  assert.equal(nextUnitType(RESPONSE[3], [{ type: 'patrol' }, { type: 'sheriff' }]), 'patrol');
+});
+
+test('starsOf drives the response: five stars send more cars, of the right types', async () => {
+  const { heatForStars, unitType } = await import('../../public/golf/js/wanted.js');
+  const police = newPolice(plainWorld, 3);
+  police.starsOf = () => 5;
+  const s = suspect({ level: 3, x: -87, z: -40 });
+  police.noteIncident('p1', [s.x, s.z]);
+  run(police, [s], 60);
+  const mine = police.units.filter((u) => u.suspectId === 'p1');
+  assert.ok(mine.length > POLICE.perLevel[3], `${mine.length} units`);
+  const types = new Set(mine.map((u) => unitType(u.id)));
+  assert.ok(types.has('trooper') || types.has('tactical'), [...types].join());
+  assert.ok(heatForStars(5) > heatForStars(4));
+});
+
+test('placeUnit parks a roadblock car up to the cap; tactics hooks see every unit', () => {
+  const police = newPolice(plainWorld, 5);
+  const placed = [];
+  for (let i = 0; i < POLICE.roadblocks + 2; i++) placed.push(police.placeUnit({ type: 'sheriff', x: -87 + i * 4, z: 40, heading: 0, suspectId: 'p1' }));
+  assert.equal(placed.filter(Boolean).length, POLICE.roadblocks);
+  assert.ok(placed[0].parked);
+  assert.match(placed[0].id, /^police-1\d{5}$/);
+  const seen = { assign: 0, steer: 0 };
+  police.tactics = {
+    assign: (p, suspects) => { seen.assign++; assert.equal(p, police); assert.ok(Array.isArray(suspects)); },
+    steer: (u, s, input) => { seen.steer++; return input; },
+  };
+  const [x0, z0] = [placed[0].vehicle.x, placed[0].vehicle.z];
+  run(police, [suspect({ level: 2, x: -87, z: 30 })], 2);
+  assert.ok(seen.assign > 0);
+  assert.ok(Math.hypot(placed[0].vehicle.x - x0, placed[0].vehicle.z - z0) < 0.5, 'a parked unit stays put');
+});
+
+test('a call for service sends a unit to the place, it waits on scene, clears and is never an arrest', async () => {
+  const { CALLS } = await import('../../public/golf/js/wanted.js');
+  const police = newPolice(plainWorld, 4);
+  const res = police.respondTo(0, 0, { nature: 'shots', urgent: true });
+  assert.ok(res?.unit, 'a unit is sent at once');
+  assert.ok(res.eta > 0 && res.eta < 120, `eta ${res.eta}`);
+  assert.equal(res.unit.suspectId, res.call.id);
+  assert.equal(police.respondTo(20, 15, { nature: 'suspicious' }).joined, true, 'a call next to an open one joins it');
+  assert.equal(police.respondTo(NaN, 0), null);
+  const players = [{ id: 'p1', x: 170, z: 170 }];
+  let arrests = 0, arrived = false, siren = false;
+  run(police, [], CALLS.onScene + 90, (result) => {
+    arrests += result.arrests.length;
+    const u = police.units.find((q) => q.id === res.unit.id);
+    if (u?.siren) siren = true;
+    if (u && Math.hypot(u.vehicle.x, u.vehicle.z) < CALLS.arrive) arrived = true;
+  }, { players });
+  assert.equal(arrests, 0, 'nobody is arrested at an empty call');
+  assert.ok(siren, 'an urgent call goes code 3');
+  assert.ok(arrived, 'the unit reaches the scene');
+  assert.equal(police.calls.length, 0, 'the call clears');
+  const u = police.units.find((q) => q.id === res.unit.id);
+  assert.ok(!u || u.state === 'leave', 'and the unit goes back in service');
+});
+
+test('a unit on a call that sees a wanted suspect drops the call and chases', () => {
+  const police = newPolice(plainWorld, 6);
+  const res = police.respondTo(0, 0, { nature: 'check' });
+  assert.ok(res?.unit);
+  const s = suspect({ id: 'p9', level: 2, x: 0, z: 0 });
+  police.noteIncident('p9', [180, 180]);
+  run(police, [s], 30, () => res.unit.suspectId !== 'p9');
+  assert.equal(res.unit.suspectId, 'p9');
+  assert.equal(res.unit.call, null);
+});
+
+test('cover cuts how far units see a suspect; city SUVs fill patrol slots; leaving units wait for their crew', async () => {
+  const { nextUnitType, RESPONSE, UNIT_TYPES, unitType } = await import('../../public/golf/js/wanted.js');
+  assert.equal(unitType(`police-${UNIT_TYPES.city.code * 100000 + 5}`), 'city');
+  assert.equal(UNIT_TYPES.city.kind, 'suv');
+  assert.equal(nextUnitType(RESPONSE[2], [{ type: 'city' }]), 'patrol', 'one more patrol car wanted');
+  assert.equal(nextUnitType(RESPONSE[3], [{ type: 'city' }, { type: 'patrol' }]), 'sheriff');
+  // A unit 60 m away sees a suspect in the open, but not in an alley (30 m).
+  const police = newPolice(plainWorld, 8);
+  const unit = police.placeUnit({ type: 'patrol', x: 0, z: 60, heading: 0, suspectId: 'p1' });
+  const s = suspect({ level: 2, x: 0, z: 0 });
+  let seen = 0;
+  run(police, [s], 0.2, (r) => { seen += r.seen.length; });
+  assert.ok(seen > 0, 'seen in the open');
+  police.coverOf = () => 30;
+  seen = 0;
+  run(police, [s], 0.2, (r) => { seen += r.seen.length; });
+  assert.equal(seen, 0, 'lost in the alley');
+  // Waiting for the crew before driving off.
+  unit.parked = false;
+  let aboard = false;
+  police.crewAboard = () => aboard;
+  const x0 = unit.vehicle.x, z0 = unit.vehicle.z;
+  run(police, [{ ...s, level: 0 }], 3, null, { players: [{ id: 'p1', x: 0, z: 0 }] });
+  assert.equal(unit.state, 'leave');
+  assert.ok(Math.hypot(unit.vehicle.x - x0, unit.vehicle.z - z0) < 0.5, 'held while officers walk back');
+  aboard = true;
+  run(police, [{ ...s, level: 0 }], 4, null, { players: [{ id: 'p1', x: 0, z: 0 }] });
+  assert.ok(Math.hypot(unit.vehicle.x - x0, unit.vehicle.z - z0) > 1, 'then drives off');
 });

@@ -2,14 +2,12 @@
 // Ground heights: USGS 3DEP. Aerial photos: USDA NAIP. Runway and building positions read off the photo.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-const EXOTICS_BASE = document.querySelector('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
+const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
 export const AIRPORT = { x: 5103.5, z: 3018.5, y: 236.3 };
 export const RUNWAY_HEADING = 143.75 * Math.PI / 180;
 // The photographed region, in game metres, and the sharper photo of the field inside it.
 export const REGION = { minX: -1200, maxX: 6200, minZ: -2200, maxZ: 4200 };
-const FIELD_PHOTO = { minX: 4100, maxX: 6100, minZ: 2000, maxZ: 4000 };
-const TOWN = { minX: -1152, maxX: 752, minZ: -2092, maxZ: 1432 }; // the town draws this itself
 const DEM = { w: 740, h: 640, cell: 10 };
 const BASE = EXOTICS_BASE + 'geo/';
 let heights = null;
@@ -75,25 +73,17 @@ function photoMesh(area, photo, cell, lift, hole) {
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, color: 0xe4e4e4 }));
 }
 
-export function airportModel() {
+// Only the country beyond the game's own map: the town, and the airport itself, are drawn by the game.
+export function airportModel(bounds) {
   const root = new THREE.Group();
-  root.add(photoMesh(REGION, 'wide.jpg', 20, -.4, TOWN), photoMesh(FIELD_PHOTO, 'field.jpg', 10, .05));
-  // Hangars and the terminal building, where the photo shows them: [x, z, width, depth, height].
-  for (const [x, z, w, d, h] of [[5093, 3218, 40, 28, 9], [5159, 3310, 28, 20, 6], [5170, 3470, 22, 18, 5], [5225, 3496, 18, 24, 5], [5285, 3506, 46, 20, 6], [5292, 3558, 34, 40, 7]]) {
-    const y = groundAt(x, z);
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: 0xd9dcdf }));
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, .7, d + 1.5), new THREE.MeshLambertMaterial({ color: 0xf4f4f2 }));
-    const door = new THREE.Mesh(new THREE.BoxGeometry(w * .7, h * .75, .3), new THREE.MeshLambertMaterial({ color: 0x6d747b }));
-    wall.position.set(x, y + h / 2, z); roof.position.set(x, y + h + .35, z); door.position.set(x, y + h * .38, z - d / 2 - .1);
-    root.add(wall, roof, door);
-  }
+  root.add(photoMesh(REGION, 'wide.jpg', 20, -.4, bounds));
   return root;
 }
 
 export const mapBounds = () => REGION;
 let mapPhoto = null;
 export function photo() {
-  if (!mapPhoto) { mapPhoto = new Image(); mapPhoto.src = BASE + 'wide.jpg'; }
+  if (!mapPhoto) { mapPhoto = new Image(); mapPhoto.crossOrigin = 'anonymous'; mapPhoto.src = BASE + 'wide.jpg'; }
   return mapPhoto;
 }
 // `at` turns world [x, z] into canvas pixels; only for north-up maps.

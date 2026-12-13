@@ -25,6 +25,8 @@ import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weath
 import { StreetLights } from './street-lights.js';
 import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
+import { buildAirportBuildings } from './airport-buildings-view.js';
+import { buildAirportGround } from './airport-ground-view.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -44,9 +46,10 @@ const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(doc
 
 async function loadAtlasTexture(dataUrl, world, file, options) {
   const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas, outerSouthAtlas, outerEastAtlas } = world.course;
-  const [core, west, east, south, north, outerWest, outerSouth, outerEast] = await Promise.all(
+  const airportAtlas = world.course.airportAtlas;
+  const [core, west, east, south, north, outerWest, outerSouth, outerEast, airport] = await Promise.all(
     [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file],
-      outerWestAtlas?.files[file], outerSouthAtlas?.files[file], outerEastAtlas?.files[file]]
+      outerWestAtlas?.files[file], outerSouthAtlas?.files[file], outerEastAtlas?.files[file], airportAtlas?.files[file]]
       .map(path => path ? loadTexture(dataUrl, path, options) : null),
   );
   if (!west && !east && !south && !north && !outerWest && !outerSouth && !outerEast) return core; // The fine golf masks are independent of this atlas.
@@ -61,13 +64,14 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   const formerEast = outerEastAtlas?.seam ?? maxX;
   const eastWidth = east ? Math.round(widthScale * (formerEast - base.maxX)) : 0;
   const priorWidth = westOffset + width + eastWidth;
-  const outerEastWidth = Math.round(widthScale * (maxX - formerEast));
+  const outerEastWidth = Math.round(widthScale * ((outerEastAtlas?.maxX ?? maxX) - formerEast));
+  const airportWidth = airport ? Math.round(widthScale * (maxX - airportAtlas.seam)) : 0;
   const depth = base.maxZ - base.minZ;
   const formerSouth = outerSouthAtlas?.seam ?? maxZ;
   const downtownHeight = south ? Math.round(height * (formerSouth - base.maxZ) / depth) : 0;
   const southHeight = outerSouth ? Math.round(height * (maxZ - base.maxZ) / depth) : downtownHeight;
   const northHeight = northernAtlas ? Math.round(height * (base.minZ - minZ) / depth) : 0;
-  const canvas = makeCanvas(priorWidth + outerEastWidth, northHeight + height + southHeight);
+  const canvas = makeCanvas(priorWidth + outerEastWidth + airportWidth, northHeight + height + southHeight);
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
   ctx.drawImage(core.image, westOffset, northHeight);
   if (north) ctx.drawImage(north.image, outerWidth, 0, priorWidth - outerWidth, northHeight);
@@ -96,6 +100,11 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
     const last = northHeight + Math.round(height * (outerEastAtlas.maxZ - base.minZ) / depth);
     ctx.drawImage(outerEast.image, priorWidth, first, outerEastWidth, last - first);
   }
+  if (airport) {
+    const first = northHeight + Math.round(height * (airportAtlas.minZ - base.minZ) / depth);
+    const last = northHeight + Math.round(height * (airportAtlas.maxZ - base.minZ) / depth);
+    ctx.drawImage(airport.image, priorWidth + outerEastWidth, first, airportWidth, last - first);
+  }
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();
@@ -105,12 +114,13 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   outerWest?.dispose();
   outerSouth?.dispose();
   outerEast?.dispose();
+  airport?.dispose();
   return core;
 }
 
 async function loadScenicAtlas(dataUrl, course, maxSize) {
   const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery,
-    course.outerSouthScenery, course.outerWestScenery, course.outerEastScenery].filter(Boolean);
+    course.outerSouthScenery, course.outerWestScenery, course.outerEastScenery, course.airportScenery].filter(Boolean);
   if (!regions.length) return null;
   const parts = await Promise.all(regions.map(async bounds => {
     const [heightAt, photo] = await Promise.all([
@@ -403,12 +413,27 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return { ground: scenicBuildings.has(b) ? scenicGround : ground, lod, style, fit: mergeFit(b.fit, over?.fit) };
   };
   let buildMs = 0;
+  // Damaged buildings (destruct-view.js): a builder used instead of buildBuilding, same arguments and result.
+  const replaced = new Map();
+  function replaceBuilding(id, builder) {
+    const cell = where.get(id);
+    if (!cell) return false;
+    if (builder) replaced.set(id, builder); else replaced.delete(id);
+    if (cell.parts.has(id)) {
+      cell.parts.set(id, buildPart(id));
+      if (cell.built) assembleCell(cell);
+    }
+    cell.tile.farDirty = true;
+    cell.tile.farWork = null;
+    last = null;
+    return true;
+  }
   function buildPart(id) {
     const b = byId.get(id);
     const buf = new GeoBuffer();
     const opts = optsFor(b, 'near');
     if (!scenicBuildings.has(b) && !overrides.has(id)) opts.yardWorld = world;
-    const r = buildBuilding(buf, b, opts);
+    const r = (replaced.get(id) ?? buildBuilding)(buf, b, opts);
     buf.signs = r.signs;
     buf.result = r;
     return buf;
@@ -474,7 +499,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       const id = bt.ids[work.index];
       const b = byId.get(id);
       buf.cellId = where.get(id).ci;
-      buildBuilding(buf, b, optsFor(b, 'far'));
+      (replaced.get(id) ?? buildBuilding)(buf, b, optsFor(b, 'far'));
       work.index++;
       const now = performance.now();
       if (now >= deadline) {
@@ -636,11 +661,19 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       streetWind[0] = weather.windX;
       streetWind[1] = weather.windZ;
       base.setWind(streetWind);
+      trees.setWind?.(streetWind);
     }
     ownsWind = !roundWind;
   }
 
   scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, trafficSignals.group);
+  // Airport hangars, terminal and fixtures (airport-buildings-*.js); empty unless the airport tract is loaded.
+  // N5807R itself is the flyable one parked by airport-ground-view.js, so the buildings' static copy stays off.
+  const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
+  sceneryGroup.add(airport.group);
+  // Runway, taxiways, aprons, paint, airfield lights and fence (airport-ground-*.js); empty without the airport tract.
+  const airfield = buildAirportGround(world, { uniforms: sharedSky, anisotropy: renderer?.capabilities?.getMaxAnisotropy?.() });
+  sceneryGroup.add(airfield.group);
 
   function update(x, z, dt = 0) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -655,6 +688,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     buildGeometry(lowEnd ? 4 : 6);
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time);
+    airport.update(dt, camera ?? probe, time);
+    airfield.update(camera ?? probe, time);
   }
 
   function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
@@ -745,6 +780,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     base.water.dispose();
     civic.traverse((o) => o.material?.dispose());
     waterTowers.traverse((o) => o.material?.dispose());
+    airport.dispose();
+    airfield.dispose();
     trees.dispose();
     for (const t of textures) t.dispose();
   }
@@ -753,6 +790,18 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
     // Extras for tools and the dev page.
     busy: () => nextJob < jobs.length || groundPending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
-    setBuilding, clearBuilding, buildingInfo, buildings: byId,
+    setBuilding, clearBuilding, buildingInfo, buildings: byId, replaceBuilding, streetItems,
+    buildingOptions: (id, lod = 'near') => {
+      const b = byId.get(id);
+      if (!b) return null;
+      const opts = optsFor(b, lod);
+      if (lod === 'near' && !scenicBuildings.has(b) && !overrides.has(id)) opts.yardWorld = world;
+      return opts;
+    },
+    // The near buffer already built for an undamaged building ({buf, result}), or null (destruct-view.js).
+    buildingGeometry: (id) => {
+      const part = replaced.has(id) ? null : where.get(id)?.parts.get(id);
+      return part?.result ? { buf: part, result: part.result } : null;
+    },
   };
 }

@@ -2,6 +2,7 @@
 // neck pivot, looking down -Z. These meshes share the crowd material and
 // work without a shader hook, image atlas or per-avatar geometry upload.
 import * as THREE from 'three';
+import { CELLS, Cards, HAIR_STYLES, SHELL_SCALE, STYLE_SHELL, hairCardGeometry } from './npc-hair.js';
 
 const TAU = Math.PI * 2;
 const { sin, cos, max, min, abs, exp, sqrt, pow } = Math;
@@ -54,7 +55,7 @@ class Surface {
 // Horizontal cross sections: elevation, half width, facial plane,
 // occiput, nose bridge relief and its transverse falloff. The closely
 // spaced rows at the nostrils and orbits keep their silhouettes in profile.
-const skull = [
+const skullRows = [
   [73, 19, -85, -53],
   [77, 31, -96, -36],
   [85, 43, -102, -9],
@@ -80,7 +81,13 @@ const skull = [
   [297, 32, -35, 42],
   [302, 10, -10, 16],
 ];
-const widths = [0, 0.064, 0.129, 0.205, 0.302, 0.396, 0.496, 0.602, 0.716, 0.821, 0.912, 0.976, 1];
+const widthSteps = [0, 0.064, 0.129, 0.205, 0.302, 0.396, 0.496, 0.602, 0.716, 0.821, 0.912, 0.976, 1];
+// The face is sampled twice as finely as the measured rows and widths (midpoints, below the
+// hairline), so the orbits, nostrils, lips and jaw angle keep their shape at arm's length.
+const between = (a, b) => [0, 1, 2, 3, 4, 5].slice(0, Math.max(a.length, b.length))
+  .map((k) => ((a[k] ?? (k === 5 ? 1 : 0)) + (b[k] ?? (k === 5 ? 1 : 0))) / 2);
+const skull = skullRows.flatMap((row, i) => (i < skullRows.length - 1 && row[0] < 222 ? [row, between(row, skullRows[i + 1])] : [row]));
+const widths = widthSteps.flatMap((w, i) => (i < widthSteps.length - 1 ? [w, (w + widthSteps[i + 1]) / 2] : [w]));
 const rim = widths.length - 1;
 const faces = [
   // width, jaw, chin, alar width, nose length, eye spacing, eye size,
@@ -323,14 +330,16 @@ function eyeRadius(t, upper) {
   return curve * (upper ? 5.21 - 0.84 * t : -4.06 - 0.35 * t);
 }
 
+// The original eye colour of each structure (linear), as an iris tint for people without genes.
+const LEGACY_IRIS = [
+  [0.294, 0.158, 0.056],
+  [0.21, 0.386, 0.356],
+  [0.156, 0.072, 0.028],
+  [0.438, 0.248, 0.092],
+].map((c) => new THREE.Color(...c));
+
 function buildEyes(m, variant, faceZ, iris = m) {
   const [, , , , , spacing, size] = faces[variant];
-  const colours = [
-    [0.147, 0.079, 0.028],
-    [0.105, 0.193, 0.178],
-    [0.078, 0.036, 0.014],
-    [0.219, 0.124, 0.046],
-  ];
   for (const side of [-1, 1]) {
     const eye = (t, y, offset, c, target = m) => {
       const x = side * (spacing + 15.78 * size * t);
@@ -362,12 +371,14 @@ function buildEyes(m, variant, faceZ, iris = m) {
           184.39 + 1.14 * t + size * eyeRadius(t, true),
           max(184.5 + 1.14 * t + size * eyeRadius(t, false), 184.96 + r * sin(angle)),
         );
+        // The iris is a neutral radial pattern tinted per person (instance colour); the pupil and
+        // limbal ring stay dark under any tint.
         const c =
           j === 0 || j === 1
             ? [0.006, 0.005, 0.004]
             : j === 3
-              ? [0.016, 0.015, 0.013]
-              : scale(colours[variant], 1 - 0.54 * sin(angle) + 0.17 * cos(5 * angle));
+              ? [0.05, 0.05, 0.05]
+              : tone(0.5 * (1 - 0.54 * sin(angle) + 0.17 * cos(5 * angle) + 0.12 * sin(13 * angle)));
         eye(t, y, 0.94 + 0.52 * (1 - v), c, iris);
       },
       side > 0,
@@ -390,8 +401,9 @@ function buildEyes(m, variant, faceZ, iris = m) {
         side < 0 !== !upper,
       );
     }
-    const glint = (x, y) => eye((side * 1.71 + x) / (15.78 * size), 186.71 + y, 2.18, [1.68, 1.71, 1.75], iris);
-    iris.grid(2, 1, (u, v) => glint(1.89 * (u - 0.5), 1.7 * (v - 0.5)), side < 0);
+    // The wet highlight on the cornea, white whatever the eye colour.
+    const glint = (x, y) => eye((side * 1.71 + x) / (15.78 * size), 186.71 + y, 2.18, [1.68, 1.71, 1.75], m);
+    m.grid(2, 1, (u, v) => glint(1.89 * (u - 0.5), 1.7 * (v - 0.5)), side < 0);
   }
 }
 
@@ -431,7 +443,40 @@ export function portraitGeometry(variant = 0, iris) {
   buildEyes(eyes, variant, faceZ, iris);
   const head = skin.build();
   softenPlanes(head);
-  return { skin: head, eyes: eyes.build(), beard: buildBeard(faceZ, frontRows, variant) };
+  return { skin: head, eyes: eyes.build(), beard: buildBeard(faceZ, frontRows, variant), brows: buildBrows(faceZ, variant) };
+}
+
+// Eyebrow hairs and upper lashes as small strand cards (npc-hair.js atlas), tinted with the hair.
+// Brow hairs rise from the inner end and lie outward along the arch; lashes curl forward and up.
+function buildBrows(faceZ, variant) {
+  const [, , , , , spacing, size, brow] = faces[variant];
+  const cards = new Cards();
+  const forward = [0, 0.3, -0.954];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 9; i++) {
+      const u = (i + 0.5) / 9;
+      const x = side * (spacing - 18.8 + u * 41.2);
+      const y = 201.04 + 4.6 * sin(2.93 * u) - 1.95 * pow(u, 4) - 1.6 * brow;
+      const dx = side * mix(0.25, 1, smooth(u / 0.45)), dy = mix(1, 0.2, smooth(u / 0.5)) - 0.35 * u * u;
+      const len = (8.5 - 3 * u) * brow, l = Math.hypot(dx, dy);
+      const path = [0, 0.5, 1].map((t) => {
+        const px = x + (dx / l) * len * t, py = y + (dy / l) * len * t;
+        return [px, py, faceZ(px, py) - 0.9 - 0.4 * t];
+      });
+      cards.strip(path, [forward, forward, forward], 7 + 2 * (1 - u), CELLS.SHORT, 0.78 + 0.08 * ((i * 7) % 3));
+    }
+    for (let i = 0; i < 6; i++) {
+      const t = -0.85 + (1.7 * (i + 0.5)) / 6;
+      const taper = max(0.025, 1 - t * t);
+      const x = side * (spacing + t * 15.74 * size);
+      const y = 184.45 + 1.14 * t + eyeRadius(t, true) * size + 0.2;
+      const z = faceZ(x, y) - 1.42 - 2.8 * taper - 0.3;
+      const reach = 3.4 + 1.6 * taper;
+      const path = [[x, y, z], [x + side * 0.4 * t, y + 0.9, z - reach * 0.55], [x + side * 0.9 * t, y + 2.4, z - reach]];
+      cards.strip(path, [forward, forward, forward], 15.74 * size * 1.8 / 6 + 1.2, CELLS.STRAIGHT, 0.32);
+    }
+  }
+  return cards.build();
 }
 
 export function portraitHairGeometry(cut = 0) {
@@ -460,38 +505,57 @@ function buildSpeech() {
 const white = new THREE.Color(0xffffff);
 
 /** Install before People takes its flat list of meshes. All buffers and
- * materials remain owned by the normal crowd update/disposal paths. */
-export function createPortraits(make, parts) {
+ * materials remain owned by the normal crowd update/disposal paths. With `makeCards` (a maker
+ * using the alpha-tested strand material), hair, brows and lashes are drawn as strand cards. */
+export function createPortraits(make, parts, makeCards = null) {
   const batches = [];
-  const batch = (name, g) => {
-    const key = 'portrait-' + name;
-    const mesh = (parts[key] = make(key, g, 1));
+  const batch = (name, g, maker = make, prefix = 'portrait-') => {
+    const key = prefix + name;
+    const mesh = (parts[key] = maker(key, g, 1));
     batches.push(mesh);
     return mesh;
   };
   const heads = faces.map((_, i) => {
     const pupils = new Surface();
-    const { skin, eyes, beard } = portraitGeometry(i, pupils);
+    const { skin, eyes, beard, brows } = portraitGeometry(i, pupils);
     return { skin: batch('skin-' + i, skin), eyes: batch('eyes-' + i, eyes),
-      iris: batch('iris-' + i, pupils.build()), beard: batch('beard-' + i, beard) };
+      iris: batch('iris-' + i, pupils.build()), beard: batch('beard-' + i, beard),
+      brows: makeCards ? batch('brows-' + i, brows, makeCards) : (brows.dispose(), null) };
   });
   const speech = batch('speech', buildSpeech());
   const glasses = batch('glasses', buildGlasses());
   const cuts = [0, 1, 2, 3].map((i) => batch('hair-' + i, portraitHairGeometry(i)));
+  const cards = makeCards ? HAIR_STYLES.map((name, i) => batch('cards-' + name, hairCardGeometry(i), makeCards, 'hair-')) : null;
   const local = new THREE.Matrix4(),
-    blink = new THREE.Matrix4();
+    blink = new THREE.Matrix4(),
+    shrink = new THREE.Matrix4(),
+    tint = new THREE.Color();
+  // Per-person face shape (npc-face.js morph), written to every head batch a person is drawn in.
+  const ZERO = [0, 0, 0, 0];
+  let morph = ZERO;
   const put = (mesh, matrix, c) => {
-    mesh.setMatrixAt(mesh.count, matrix);
-    mesh.setColorAt(mesh.count++, c);
+    const i = mesh.count++;
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i, c);
+    mesh.geometry.attributes.aBody?.array.set(morph, 4 * i);
+    return i;
   };
+  const trim = (mesh, i, a, b, c, d) => mesh.geometry.attributes.aCloth?.array.set([a, b, c, d], 4 * i);
   return {
     begin() {
       for (const mesh of batches) mesh.count = 0;
     },
-    add(matrix, skin, hair, cut, seed = 0, seconds = 0, speaking = false, attention = 0) {
+    /** `traits` (optional, a civilian's npc-wardrobe.js physique plus `genes` from npc-face.js)
+     * picks the face structure, shape, eye colour, hair style, beard and glasses, and gives the skin
+     * its flush, freckles, stubble and age lines. `capped`: a cap is worn over the hair. */
+    add(matrix, skin, hair, cut, seed = 0, seconds = 0, speaking = false, attention = 0, traits = null, capped = false) {
       const index = seed >>> 0,
-        head = heads[index % heads.length];
-      put(head.skin, matrix, skin);
+        variant = (traits ? traits.face : index) % heads.length,
+        head = heads[variant],
+        genes = traits?.genes;
+      morph = genes ? genes.morph : ZERO;
+      const skinAt = put(head.skin, matrix, skin);
+      trim(head.skin, skinAt, genes ? Math.min(.45, genes.flush) : 0, traits?.stubble ?? 0, traits?.age ?? 0, genes ? genes.freckles : 0);
       const period = 3.71 + ((index * 19) % 41) * 0.047;
       const age = (seconds + ((index * 37) % 97) * 0.071 + 1.1) % period;
       const shut = seconds <= 0 ? 0 : age < 0.074 ? smooth(age / 0.074) : 1 - smooth((age - 0.074) / 0.109);
@@ -505,7 +569,7 @@ export function createPortraits(make, parts) {
       const dx = seconds > 0 ? .00127*mix(sin(n*4.91),sin((n+1)*4.91),f) + .0015*attention : 0;
       const dy = seconds > 0 ? .00042*mix(cos(n*8.16),cos((n+1)*8.16),f) : 0;
       local.setPosition(dx, .182*(1-aperture)+dy*aperture, -.00028-.45*abs(dx));
-      put(head.iris, blink.multiplyMatrices(matrix,local), white);
+      put(head.iris, blink.multiplyMatrices(matrix,local), genes ? tint.setHex(genes.iris).multiplyScalar(1.6) : LEGACY_IRIS[variant]);
       if (speaking && seconds > 0) {
         const phrase = smooth((sin(1.27*seconds)+.26)*1.52);
         const sound = phrase*(.49+.28*sin(17.2*seconds)+.21*cos(25.3*seconds));
@@ -515,10 +579,26 @@ export function createPortraits(make, parts) {
           put(speech,blink.multiplyMatrices(matrix,local),white);
         }
       }
-      put(cuts[cut] ?? cuts[0], matrix, hair);
+      // The shell is the dense under-layer; with cards it is drawn a little closer to the skull.
+      const hairStyle = traits?.style ?? cut;
+      const shellCut = cards ? STYLE_SHELL[hairStyle] ?? cut : cut;
+      if (shellCut >= 0) {
+        const k = cards ? SHELL_SCALE[hairStyle] ?? 1 : 1;
+        if (k === 1) put(cuts[shellCut] ?? cuts[0], matrix, hair);
+        else {
+          local.makeScale(k, k, k).setPosition(0, 0.206 * (1 - k), 0.002 * (1 - k));
+          put(cuts[shellCut] ?? cuts[0], shrink.multiplyMatrices(matrix, local), hair);
+        }
+      }
+      if (cards) {
+        const card = cards[hairStyle] ?? cards[cut] ?? cards[0];
+        trim(card, put(card, matrix, hair), 0, 0, 0, capped ? 1 : 0);
+        put(head.brows, matrix, hair);
+      }
       // The editor reserves the low four bits for four facial structures,
       // glasses and beard choices. Large crowd IDs wear them less often.
-      const style = index < 16 ? index >> 2 : (index % 7 === 2 ? 2 : 0) + (index % 6 === 1 ? 1 : 0);
+      const style = traits ? (traits.glasses ? 1 : 0) + (traits.beard ? 2 : 0)
+        : index < 16 ? index >> 2 : (index % 7 === 2 ? 2 : 0) + (index % 6 === 1 ? 1 : 0);
       if (style & 1) put(glasses, matrix, white);
       if (style & 2) put(head.beard, matrix, hair);
     },

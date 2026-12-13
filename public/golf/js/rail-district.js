@@ -4,6 +4,7 @@ import { MAT } from './houses.js';
 import { SURFACE } from './config.js';
 import { PARAPET_WIDTH } from './bridge.js';
 import { corporateTrackBed } from './outer-roadside-survey.js';
+import { railBed } from './train-corridor.js'; // trains agent: one rail bed for the drawing and the trains
 
 const colour = (hex) => new Color(hex).toArray();
 const BALLAST = colour(0x8f8477);
@@ -64,11 +65,12 @@ export function planRailDistrict(world, add) {
     }
     return path.at(-1).along;
   };
+  const beds = railBed(world); // dips filled, bridges level, crossings in the road (train-corridor.js)
   for (const line of world.course.railway ?? []) {
     const first = line.pts[0], last = line.pts.at(-1);
     const length = line.pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - line.pts[i][0], z - line.pts[i][1]), 0);
     const base = terrain(...first), slope = (terrain(...last) - base) / length;
-    const height = line.bridge ? (x, z, s) => base + s.along * slope : terrain;
+    const height = beds.get(line.pts) ?? (line.bridge ? (x, z, s) => base + s.along * slope : terrain);
     runs(line.pts, (buf, a, b) => {
       const bed = line.corporateCrossing ? corporateTrackBed((a.z + b.z) / 2) : null;
       drawTrack(buf, world, a, b, height, line.bridge, bed);

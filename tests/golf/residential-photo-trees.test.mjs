@@ -61,7 +61,9 @@ test('surveyed crown bounds attach to existing tree records and preserve the tru
   const scene = { course, bounds: { minX: x - 256, minZ: z - 256 }, heightAt: () => 225, trees: original };
   const model = buildTrees(scene, QUALITY.high);
   const matrix = new Matrix4();
-  const meshAt = surface => model.group.children.find(mesh => mesh.count && mesh.geometry.attributes.aFoliage.getX(0) === surface);
+  // Species trees: near and mid crowns are leaf-card models, the trunk a separate instance,
+  // and far trees side/top impostors scaled to the crown footprint and full height.
+  const meshAt = lod => model.group.children.find(mesh => mesh.count && mesh.userData.treeLod === lod);
   const checkFootprint = mesh => {
     assert.ok(mesh);
     mesh.getMatrixAt(0, matrix);
@@ -76,12 +78,20 @@ test('surveyed crown bounds attach to existing tree records and preserve the tru
   };
   try {
     model.refill(x, z);
-    checkFootprint(meshAt(-1));
-    meshAt(-2).getMatrixAt(0, matrix);
+    checkFootprint(meshAt('near'));
+    meshAt('trunk').getMatrixAt(0, matrix);
     const trunk = new Vector3().setFromMatrixPosition(matrix);
     assert.deepEqual([trunk.x, trunk.z], [x, z]);
     model.refill(x + 150, z);
-    checkFootprint(meshAt(0));
+    checkFootprint(meshAt('mid'));
+    model.refill(x + 600, z);
+    const far = meshAt('far');
+    far.getMatrixAt(0, matrix);
+    const base = new Vector3().setFromMatrixPosition(matrix);
+    const size = new Vector3().setFromMatrixScale(matrix);
+    assert.deepEqual([base.x, base.y, base.z], [x, 225, z]);
+    assert.ok(Math.abs(size.x - fit.major) < 1e-5 && Math.abs(size.z - fit.minor) < 1e-5);
+    assert.ok(Math.abs(size.y - original[2]) < 1e-4);
     assert.equal(scene.trees[3], 2);
   } finally {
     model.dispose();

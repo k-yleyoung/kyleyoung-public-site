@@ -29,7 +29,8 @@ export function* photoTiles(course, grid = tileGrid(course), withScenery = false
         const eastTile = { ...tile, x0: Math.max(photoX, outerEast.seam), x1: rawX1, z1: rawEnd, photoZ: z0 };
         const first = Math.max(z0, outerEast.minZ);
         const last = Math.min(rawEnd, outerEast.maxZ);
-        if (last > first) yield { ...eastTile, z0: first, z1: last, path: outerEast.path };
+        const path = grid.airport && photoX >= grid.airport.seam ? grid.airport.path : outerEast.path;
+        if (last > first) yield { ...eastTile, z0: first, z1: last, path };
         if (withScenery && course.outerEastScenery) {
           if (z0 < outerEast.minZ) yield { ...eastTile, z1: Math.min(rawEnd, outerEast.minZ), path: null, scenic: true };
           if (rawEnd > outerEast.maxZ) yield { ...eastTile, z0: Math.max(z0, outerEast.maxZ), path: null, scenic: true };

@@ -36,7 +36,7 @@ test('identity, profile and storefront door alignment at 612', () => {
   assert.equal(layout.id, building.id);
   assert.equal(layout.profile, 'boji');
   assert.equal(layout.venue, 'coffeehouse');
-  assert.equal(layout.noWeapons, true);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   assert.ok(layout.size[0] >= 18 && layout.size[0] <= 22);
   const exit = layout.doors.find(d => d.exit);
   const [wx, wz] = localToWorld(layout, exit.x, exit.z);

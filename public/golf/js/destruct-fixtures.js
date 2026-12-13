@@ -1,0 +1,572 @@
+// Street fixtures that break: utility poles, street lights, signals, hydrants, mailboxes, signs, yard fence panels and
+// small trees. Each is registered with the damage state from the street plan the view already made (it is read, not
+// changed). When one goes down its geometry is taken out of the tile's street mesh and a copy of it falls as a rigid
+// body; poles drag their wires down, hydrants throw a water column, trees topple.
+import * as THREE from 'three';
+import { GeoBuffer } from './houses.js';
+import { buildStreetItems } from './streetkit.js';
+import { FIXTURE } from './destruct-state.js';
+import { pointInPolygon } from './destruct-collide.js';
+
+const WATER_MAX = 220;
+const TREE_LIMIT = 24;
+const SIGNS = /(^|-)(sign|stop|street-name|speed-limit|route-marker|crossbuck)(-|$)/;
+
+/** The damage class of a street item, or null when it does not break. */
+export function fixtureType(it) {
+  switch (it?.type) {
+    case 'pole': return 'pole';
+    case 'light': return it.form === 'lot' ? 'lot-light' : it.style === 'globe' ? 'globe-light' : 'light';
+    case 'signal': return 'signal';
+    case 'hydrant': return 'hydrant';
+    case 'mailbox': return 'mailbox';
+    case 'stop': case 'street-name': case 'school-crossing-sign': case 'rural-speed-limit': return 'sign';
+    case 'surveyed-yard': return /fence/.test(it.feature?.kind ?? '') && it.feature?.path?.length === 2 ? 'fence' : null;
+    default: break;
+  }
+  return typeof it?.type === 'string' && SIGNS.test(it.type) ? 'sign' : null;
+}
+
+function closestOnSegment(x, z, x1, z1, x2, z2) {
+  const dx = x2 - x1, dz = z2 - z1, l2 = dx * dx + dz * dz;
+  const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)) : 0;
+  return [x1 + dx * t, z1 + dz * t];
+}
+
+function circleMeetsPolygon(x, z, r, poly) {
+  if (pointInPolygon(x, z, poly)) return true;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const q = closestOnSegment(x, z, a[0], a[1], b[0], b[1]);
+    if (Math.hypot(q[0] - x, q[1] - z) < r) return true;
+  }
+  return false;
+}
+
+const key3 = (x, y, z) => `${Math.round(x * 400)},${Math.round(y * 400)},${Math.round(z * 400)}`;
+
+export class FixtureView {
+  /** @param {import('./destruct-view.js').DestructionView} dv */
+  constructor(dv) {
+    this.dv = dv;
+    this.world = dv.world;
+    this.state = dv.state;
+    this.view = dv.view;
+    this.scene = dv.scene;
+    this.items = new Map(); // fixture id -> {item, tile}
+    this.nextPole = new Map(); // pole item -> the pole whose wires reach back to it
+    this.hidden = new Map(); // tile key -> {mesh, keys:Set, applied:mesh|null}
+    this.fallen = []; // {fixture, mesh, body, wires?, pivot}
+    this.water = [];
+    this.trees = new Map(); // tree index -> {fixture, body, mesh}
+    this.kitGroup = null;
+    this.material = null;
+    this.checkAt = 0;
+    this.register();
+    this.initWater();
+  }
+
+  register() {
+    const all = this.view?.streetItems;
+    if (!all) return;
+    const list = [];
+    for (const [tile, items] of all) {
+      for (const it of items) {
+        if (it.type === 'pole' && it.prev) this.nextPole.set(it.prev, it);
+        const type = fixtureType(it);
+        if (!type) continue;
+        const spec = FIXTURE[type];
+        const id = `${it.type}:${it.x.toFixed(2)},${it.z.toFixed(2)}${it.feature?.panel != null ? ':' + it.feature.panel : ''}`;
+        if (this.items.has(id)) continue;
+        this.items.set(id, { item: it, tile });
+        const entry = { id, type, x: it.x, z: it.z, heading: it.heading ?? 0, source: 'street' };
+        if (type === 'fence') {
+          const [[x1, z1], [x2, z2]] = it.feature.path;
+          const height = it.feature.height ?? spec.height;
+          // Panels of about 2.4 m; low picket-height runs give way at half the push.
+          Object.assign(entry, { x: x1, z: z1, x2, z2, height, solid: it.feature.kind === 'board-fence',
+            hp: spec.hp * Math.hypot(x2 - x1, z2 - z1) / 2.4 * (height < 1.3 ? 0.45 : 1) });
+        }
+        list.push(entry);
+      }
+    }
+    this.state.registerFixtures(list);
+  }
+
+  /** Capsules for vehicleStep: standing fixtures near a point, reusing each fixture's capsule object. */
+  capsules(x, z, r, out) {
+    for (const f of this.state.fixturesNear(x, z, r, this.near ?? (this.near = []))) {
+      // Board fences are already solid to cars as part of their yard (simpson-pavilions.js collisionBuildings).
+      if (f.type === 'fence' && f.solid) continue;
+      let c = f.capsule;
+      if (!c) {
+        c = f.capsule = { id: f.id, x1: f.x, z1: f.z, r: f.r, material: f.material === 'timber' ? 'timber' : 'metal' };
+        if (f.x2 != null) { c.x2 = f.x2; c.z2 = f.z2; }
+        if (Number.isFinite(f.y)) c.y = f.y;
+      }
+      out.push(c);
+    }
+    return out;
+  }
+
+  /**
+   * The player on foot shouldering a yard fence panel at a run (roam.avatar's velocity): the panel takes about
+   * twice the body's kinetic energy (85 kg); a sprint (5.6 m/s) puts a board panel down, a jog leans it, walking
+   * bumps off. Called each frame by the view.
+   */
+  barge(dt, time) {
+    const roam = this.dv.roam, p = roam.player, a = roam.avatar;
+    if (!p || p.mode !== 'foot' || !a || !Number.isFinite(p.x)) { this.run = 0; return; }
+    const speed = Math.hypot(a.vx ?? 0, a.vz ?? 0);
+    // The run-up: speed decays over a few tenths of a second once the fence stops the body.
+    if (speed > 1) { this.runDir = [(a.vx ?? 0) / speed, (a.vz ?? 0) / speed]; }
+    this.run = Math.max(speed, (this.run ?? 0) - 9 * dt);
+    if (this.run < 3 || !this.runDir) return;
+    const near = this.state.fixturesNear(p.x, p.z, 3.5, this.bargeNear ?? (this.bargeNear = []));
+    for (const f of near) {
+      if (f.type !== 'fence' || f.state === 'down' || f.x2 == null || (f.bargedAt ?? -9) > time - 0.6) continue;
+      const q = closestOnSegment(p.x, p.z, f.x, f.z, f.x2, f.z2);
+      const dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz);
+      if (d > 0.68 || d < 1e-3) continue;
+      if ((dx * this.runDir[0] + dz * this.runDir[1]) / d < 0.45) continue;
+      f.bargedAt = time;
+      const energy = 85 * this.run * this.run;
+      const y = this.world.heightAt(q[0], q[1]) + 1.1;
+      const out = this.state.damageFixture(f.id, [q[0], y, q[1]], energy, 'person', { dir: this.runDir, speed: this.run, time });
+      this.dv.sound([q[0], y, q[1]], out?.broke ? 0.7 : 0.4, 'timber');
+      // Shouldering through costs the runner some of the run (the avatar picks up speed again).
+      if (out?.broke) { this.run *= 0.55; a.vx *= 0.55; a.vz *= 0.55; }
+      else this.dv.dust(q[0], y - 0.6, q[1], 0.4, 0.5);
+      break;
+    }
+  }
+
+  /**
+   * world.footprintGapAt (avatar.js asks before a yard footprint blocks a body): true when the body at (x, z) only
+   * meets yard fence runs where their panels are down, and no standing panel or building wall.
+   */
+  gapAt(x, z, radius) {
+    const near = this.state.fixturesNear(x, z, radius + 2.6, this.gapNear ?? (this.gapNear = []), true);
+    let gap = false;
+    for (const f of near) {
+      if (f.type !== 'fence' || !f.solid || f.x2 == null) continue;
+      const q = closestOnSegment(x, z, f.x, f.z, f.x2, f.z2);
+      if (Math.hypot(q[0] - x, q[1] - z) > radius + 0.1) continue;
+      if (f.state !== 'down') return false;
+      gap = true;
+    }
+    if (!gap) return false;
+    for (const b of this.state.buildingsNear(x, z, radius + 0.5)) {
+      if (Array.isArray(b.poly) && b.poly.length >= 3 && circleMeetsPolygon(x, z, radius, b.poly)) return false;
+    }
+    return true;
+  }
+
+  /** A small tree hit by a car: registered on first contact; big ones stay rigid. */
+  treeFixture(n) {
+    const t = this.world.trees;
+    if (!t || n == null || n * 5 + 4 >= t.length) return null;
+    const id = `tree:${n}`;
+    if (this.state.fixture(id)) return id;
+    const h = t[n * 5 + 2];
+    if (!(h < 9.5)) return null;
+    const trunk = 0.07 + 0.016 * h;
+    this.state.registerFixtures([{ id, type: 'tree', x: t[n * 5], z: t[n * 5 + 1], height: h, r: trunk,
+      hp: FIXTURE.tree.hp * (trunk / 0.17) ** 3, mass: 60 * h * h * trunk, tree: n }]);
+    return id;
+  }
+
+  /** Discs where felled trees no longer block cars. */
+  openings(out) {
+    for (const t of this.trees.values()) out.push(t.opening);
+    return out;
+  }
+
+  // ---------- events ----------
+
+  onFixture(e) {
+    const f = e.fixture;
+    if (!f) return;
+    if (f.tree != null) { if (e.condition === 'down') this.fellTree(f, e); return; }
+    if (f.building != null) { if (e.condition === 'down') this.dv.fixtureDown(f, e); return; }
+    const entry = this.items.get(f.id);
+    if (!entry) return;
+    if (e.condition === 'down') this.knockDown(f, entry, e);
+    else if (e.condition === 'leaning') this.lean(f, entry);
+  }
+
+  /** Geometry of one item on its own (world space). */
+  geometryOf(item) {
+    const buf = new GeoBuffer();
+    try { buildStreetItems(buf, this.world, [item]); } catch { /* an item that needs its neighbours */ }
+    return buf;
+  }
+
+  /** Take an item's triangles out of its tile mesh (now and whenever the tile is rebuilt). */
+  hide(tile, buf) {
+    if (!buf.pos.length) return;
+    let h = this.hidden.get(tile);
+    if (!h) { h = { keys: new Set(), applied: null, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] }; this.hidden.set(tile, h); }
+    for (let i = 0; i < buf.pos.length; i += 3) {
+      const x = buf.pos[i], y = buf.pos[i + 1], z = buf.pos[i + 2];
+      h.keys.add(key3(x, y, z));
+      h.box[0] = Math.min(h.box[0], x); h.box[1] = Math.min(h.box[1], y); h.box[2] = Math.min(h.box[2], z);
+      h.box[3] = Math.max(h.box[3], x); h.box[4] = Math.max(h.box[4], y); h.box[5] = Math.max(h.box[5], z);
+    }
+    h.applied = null;
+    this.applyHides(tile);
+  }
+
+  kitMesh(tile) {
+    if (!this.kitGroup) {
+      this.scene.traverse((o) => { if (!this.kitGroup && o.isMesh && /^street /.test(o.name)) this.kitGroup = o.parent; });
+    }
+    return this.kitGroup?.children.find(o => o.name === `street ${tile}`) ?? null;
+  }
+
+  applyHides(tile) {
+    const h = this.hidden.get(tile);
+    const mesh = this.kitMesh(tile);
+    if (!h || !mesh || h.applied === mesh && h.version === h.keys.size) return;
+    this.material ??= mesh.material;
+    const pos = mesh.geometry.attributes.position;
+    const a = pos.array;
+    const [x0, y0, z0, x1, y1, z1] = h.box;
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 3) {
+      const x = a[i], y = a[i + 1], z = a[i + 2];
+      if (x < x0 - 0.01 || x > x1 + 0.01 || z < z0 - 0.01 || z > z1 + 0.01 || y < y0 - 0.01 || y > y1 + 0.01) continue;
+      if (!h.keys.has(key3(x, y, z))) continue;
+      // Collapse the vertex far below ground (a degenerate triangle draws nothing).
+      a[i] = x0; a[i + 1] = y0 - 50; a[i + 2] = z0;
+      changed++;
+    }
+    if (changed) pos.needsUpdate = true;
+    h.applied = mesh;
+    h.version = h.keys.size;
+  }
+
+  meshFrom(buf, pivot, q = null) {
+    if (!buf.pos.length) return null;
+    for (let i = 0; i < buf.pos.length; i += 3) { buf.pos[i] -= pivot[0]; buf.pos[i + 1] -= pivot[1]; buf.pos[i + 2] -= pivot[2]; }
+    const geometry = buf.toGeometry();
+    if (q) geometry.applyQuaternion(q.clone().invert());
+    const mesh = new THREE.Mesh(geometry, this.material ?? this.dv.debrisMaterial);
+    mesh.castShadow = true;
+    mesh.name = 'fallen fixture';
+    mesh.position.set(pivot[0], pivot[1], pivot[2]);
+    this.dv.group.add(mesh);
+    return mesh;
+  }
+
+  knockDown(f, entry, e) {
+    const it = entry.item;
+    const own = f.type === 'pole' ? { ...it, prev: null } : it;
+    const whole = this.geometryOf(it);
+    this.hide(entry.tile, whole);
+    // What the street lights on its own goes with the post: lamp halos and their pools of light, signal lenses.
+    if (f.type === 'light' || f.type === 'lot-light' || f.type === 'globe-light') this.view?.streetLights?.hide?.(f.x, f.z);
+    if (f.type === 'signal') this.view?.trafficSignals?.hide?.(f.x, f.z);
+    if (f.type === 'pole') {
+      // The next pole's wires reach back to this one: take them down too.
+      const next = this.nextPole.get(it);
+      if (next) {
+        const withWires = this.geometryOf(next), bare = this.geometryOf({ ...next, prev: null });
+        const keep = new Set();
+        for (let i = 0; i < bare.pos.length; i += 3) keep.add(key3(bare.pos[i], bare.pos[i + 1], bare.pos[i + 2]));
+        const wires = new GeoBuffer();
+        for (let i = 0; i < withWires.pos.length; i += 3) {
+          if (!keep.has(key3(withWires.pos[i], withWires.pos[i + 1], withWires.pos[i + 2]))) wires.pos.push(withWires.pos[i], withWires.pos[i + 1], withWires.pos[i + 2]);
+        }
+        const nextTile = [...this.items.values()].find(x => x.item === next)?.tile ?? entry.tile;
+        this.hide(nextTile, wires);
+      }
+    }
+    const geo = this.geometryOf(own);
+    const g = this.world.heightAt(f.x, f.z);
+    const height = f.type === 'fence' ? (f.height ?? 1.2) : f.height;
+    const cx = f.x2 != null ? (f.x + f.x2) / 2 : f.x, cz = f.z2 != null ? (f.z + f.z2) / 2 : f.z;
+    const pivot = [cx, g + height / 2, cz];
+    const len = f.x2 != null ? Math.hypot(f.x2 - f.x, f.z2 - f.z) : 0;
+    const yaw = f.x2 != null ? Math.atan2(-(f.z2 - f.z), f.x2 - f.x) : 0;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const mesh = this.meshFrom(geo, pivot, q);
+    if (!mesh) return;
+    const dir = e.dir ?? [1, 0];
+    const speed = Math.max(2, e.speed ?? 6);
+    const hx = f.x2 != null ? len / 2 : Math.max(0.1, f.r);
+    const mass = f.mass;
+    // Snapped at the base and shoved along: it topples the way it was hit, ahead of the car rather than onto it
+    // (the wires and the bumper riding under it both carry the top forward).
+    const kick = Math.min(speed * (f.type === 'pole' || f.type === 'signal' ? 0.5 : 0.7), 9);
+    const tip = Math.min(2.6, speed / Math.max(1, height) * 1.6);
+    const axis = [dir[1], 0, -dir[0]]; // horizontal, perpendicular to the push: spinning about it carries the top toward dir
+    const body = this.dv.physics.spawn({
+      x: pivot[0], y: pivot[1] + 0.05, z: pivot[2], hx, hy: height / 2, hz: Math.max(0.08, f.x2 != null ? 0.05 : f.r),
+      q: [q.x, q.y, q.z, q.w], mass, vx: dir[0] * kick, vy: f.type === 'mailbox' || f.type === 'sign' ? 1.5 : 0.3, vz: dir[1] * kick,
+      wx: axis[0] * tip, wy: 0, wz: axis[2] * tip, friction: 0.7, restitution: 0.1, source: null,
+      data: { fixture: f.id, keep: true },
+    });
+    if (!body) { mesh.visible = false; return; }
+    mesh.quaternion.copy(q);
+    const fallen = { fixture: f, mesh, body, item: it, top: height / 2 };
+    if (f.type === 'pole') fallen.wires = this.wireMesh(it);
+    this.fallen.push(fallen);
+    if (f.type === 'hydrant') this.geyser(f.x, g + 0.3, f.z);
+    this.dv.dust(f.x, g + 0.4, f.z, f.type === 'pole' ? 2 : 1, f.type === 'hydrant' ? 0.4 : 0.8, [0.44, 0.38, 0.31]);
+    this.dv.sound([f.x, g + 1, f.z], 0.8, f.material === 'metal' ? 'metal' : 'timber');
+    this.powerEffects(f, it, fallen, g);
+    while (this.fallen.length > 40) { const old = this.fallen.shift(); this.dispose(old); }
+  }
+
+  /**
+   * Electricity: a utility pole's transformer can blow as it goes over and the wires it drags down arc where they
+   * lie for several seconds; a street light or signal sparks at its base. Fences splinter.
+   */
+  powerEffects(f, it, fallen, g) {
+    const fx = this.dv.effects;
+    if (!fx) return;
+    if (f.type === 'fence') {
+      const cx = (f.x + f.x2) / 2, cz = (f.z + f.z2) / 2;
+      fx.burst(cx, g + (f.height ?? 1.2) / 2, cz, { n: 12, kind: 'splinter', colors: [[0.55, 0.42, 0.28], [0.68, 0.56, 0.4]], dir: fallen.body ? [fallen.body.vx, fallen.body.vz] : null,
+        speed: 2.5, up: 1.5, spread: 0.6, box: [Math.abs(f.x2 - f.x), 0.8, Math.abs(f.z2 - f.z)], scale: 0.7 });
+      fx.play([cx, g + 0.6, cz], 'crack', 0.8);
+      return;
+    }
+    if (f.type === 'pole') {
+      if (it.transformer || Math.random() < 0.25) {
+        const side = it.transformer === -1 ? -1 : 1;
+        const h = it.heading ?? 0;
+        fx.transformerPop(f.x + Math.cos(h) * 0.45 * side, g + Math.min(8, f.height * 0.8), f.z + Math.sin(h) * 0.45 * side);
+      } else {
+        fx.flash(f.x, g + f.height * 0.85, f.z, 2, 0.12, [0.65, 0.78, 1]);
+        fx.spark(f.x, g + f.height * 0.85, f.z, { n: 24, speed: 5 });
+      }
+      const body = fallen.body, h = f.height * 0.46;
+      // The live wires come down with the top of the pole: they arc where it lies.
+      fx.arc({ point: (out) => {
+        if (!body?.alive) return false;
+        const [x, y, z, w] = body.q;
+        out[0] = body.x + h * 2 * (x * y - w * z);
+        out[1] = Math.max(body.y + h * (1 - 2 * (x * x + z * z)), this.world.heightAt(body.x, body.z) + 0.05);
+        out[2] = body.z + h * 2 * (y * z + w * x);
+        return true;
+      } }, 7 + Math.random() * 5);
+    } else if (f.type === 'light' || f.type === 'lot-light' || f.type === 'globe-light' || f.type === 'signal') {
+      fx.flash(f.x, g + 0.5, f.z, 0.8, 0.1, [0.7, 0.82, 1]);
+      fx.spark(f.x, g + 0.4, f.z, { n: 14, speed: 3.5, up: 1.5 });
+      fx.play([f.x, g + 0.5, f.z], 'arc', 0.7);
+    }
+  }
+
+  lean(f, entry) {
+    if (f.leanMesh || f.type === 'fence') return;
+    const it = entry.item;
+    const own = f.type === 'pole' ? { ...it, prev: null } : it;
+    this.hide(entry.tile, this.geometryOf(own));
+    const g = this.world.heightAt(f.x, f.z);
+    const mesh = this.meshFrom(this.geometryOf(own), [f.x, g, f.z]);
+    if (!mesh) return;
+    const axis = new THREE.Vector3(f.dir[1], 0, -f.dir[0]).normalize();
+    mesh.quaternion.setFromAxisAngle(axis, -f.lean);
+    f.leanMesh = mesh;
+  }
+
+  /** Wires from the neighbouring poles to the fallen one's crossarm, re-hung as it moves. */
+  wireMesh(it) {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
+    mesh.frustumCulled = false;
+    mesh.name = 'downed wires';
+    this.dv.group.add(mesh);
+    return { mesh, ends: [it.prev, this.nextPole.get(it)].filter(Boolean), last: null };
+  }
+
+  hangWires(fallen) {
+    const { body, wires, item } = fallen;
+    const ends = wires.ends;
+    if (!ends.length) return;
+    const R = body.R, top = fallen.top - 1.0;
+    const tipX = body.x + R[1] * top, tipY = body.y + R[4] * top, tipZ = body.z + R[7] * top;
+    if (wires.last && Math.hypot(wires.last[0] - tipX, wires.last[1] - tipY, wires.last[2] - tipZ) < 0.02) return;
+    wires.last = [tipX, tipY, tipZ];
+    const pos = [];
+    for (const p of ends) {
+      const g = this.world.heightAt(p.x, p.z);
+      for (const [across, above] of [[-0.94, 9.41], [0.94, 9.41], [0, 7.25]]) {
+        const a = [p.x + Math.cos(p.heading) * across, g + above, p.z + Math.sin(p.heading) * across];
+        const b = [tipX + Math.cos(item.heading) * across * Math.abs(R[4]), tipY, tipZ + Math.sin(item.heading) * across * Math.abs(R[4])];
+        const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        const sag = span * 0.05 + 0.5;
+        const n = 10;
+        for (let i = 0; i < n; i++) {
+          const P = (t) => {
+            const y = a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t);
+            const gy = this.world.heightAt(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) + 0.03;
+            return [a[0] + (b[0] - a[0]) * t, Math.max(gy, y), a[2] + (b[2] - a[2]) * t];
+          };
+          const p0 = P(i / n), p1 = P((i + 1) / n);
+          const w = 0.025;
+          pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p1[0], p1[1] - w, p1[2],
+            p0[0], p0[1], p0[2], p1[0], p1[1] - w, p1[2], p0[0], p0[1] - w, p0[2]);
+        }
+      }
+    }
+    const geo = wires.mesh.geometry;
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeBoundingSphere();
+  }
+
+  // ---------- trees ----------
+
+  fellTree(f, e) {
+    if (this.trees.has(f.tree)) return;
+    const t = this.world.trees, n = f.tree;
+    const x = t[n * 5], z = t[n * 5 + 1], h = t[n * 5 + 2], cr = t[n * 5 + 3];
+    const g = this.world.heightAt(x, z);
+    const trunkR = 0.07 + 0.016 * h;
+    // The tree's own model from the vegetation (veg-trees.js treeModel: hides the instance by record index), origin
+    // at mid-trunk; a simple proxy when that hook is not there.
+    let group = null;
+    try { group = this.view?.trees?.treeModel?.(n, { origin: 'centre' }) ?? null; } catch { group = null; }
+    if (group) {
+      group.position.set(x, g + h / 2, z);
+      group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    } else {
+      group = new THREE.Group();
+      const bark = new THREE.Mesh(new THREE.CylinderGeometry(trunkR * 0.7, trunkR, h * 0.75, 7), this.dv.barkMaterial);
+      bark.position.y = -h * 0.125;
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), this.dv.leafMaterial);
+      crown.scale.set(Math.min(cr, h * 0.4), h * 0.32, Math.min(cr, h * 0.4));
+      crown.position.y = h * 0.22;
+      bark.castShadow = crown.castShadow = true;
+      group.add(bark, crown);
+      group.position.set(x, g + h / 2, z);
+      group.userData.proxy = true;
+    }
+    this.dv.group.add(group);
+    const dir = e.dir ?? [1, 0];
+    const tip = Math.min(2.2, (e.speed ?? 6) / h * 1.2);
+    const body = this.dv.physics.spawn({ x, y: g + h / 2 + 0.05, z, hx: Math.min(cr, h * 0.3), hy: h / 2, hz: Math.min(cr, h * 0.3),
+      mass: f.mass, vx: dir[0] * 0.8, vy: 0, vz: dir[1] * 0.8, wx: dir[1] * tip, wz: -dir[0] * tip, friction: 0.9, restitution: 0.05,
+      data: { fixture: f.id, keep: true } });
+    const rec = { fixture: f, mesh: group, body, opening: { x, z, r: trunkR + 0.9 }, x, z };
+    this.trees.set(n, rec);
+    if (body) this.fallen.push({ fixture: f, mesh: group, body, top: h / 2 });
+    this.treeVersion = -1;
+    this.dv.dust(x, g + 0.5, z, 1, 0.6);
+    while (this.trees.size > TREE_LIMIT) {
+      const [k, old] = this.trees.entries().next().value;
+      this.trees.delete(k);
+      old.mesh.visible = false;
+    }
+  }
+
+  /** Keep felled trees out of the instanced forest after every refill (they are matched by position). */
+  hideTrees() {
+    if (!this.trees.size) return;
+    // The vegetation hides felled trees itself (treeModel / hideTree); match instances only for proxies.
+    if (this.view?.trees?.hideTree) {
+      for (const [n, t] of this.trees) if (!t.hidden) { t.hidden = true; this.view.trees.hideTree(n); }
+      return;
+    }
+    if (!this.treeMeshes) {
+      this.treeMeshes = [];
+      this.scene.traverse((o) => { if (o.isInstancedMesh && o.parent?.name === 'trees') this.treeMeshes.push(o); });
+    }
+    const version = this.treeMeshes.reduce((s, m) => s + m.instanceMatrix.version, 0);
+    if (version === this.treeVersion) return;
+    for (const m of this.treeMeshes) {
+      const a = m.instanceMatrix.array;
+      let changed = false;
+      for (let i = 0; i < m.count; i++) {
+        const x = a[i * 16 + 12], z = a[i * 16 + 14];
+        for (const t of this.trees.values()) {
+          if (Math.abs(x - t.x) < 0.02 && Math.abs(z - t.z) < 0.02) {
+            for (let k = 0; k < 16; k++) a[i * 16 + k] = 0;
+            changed = true;
+          }
+        }
+      }
+      if (changed) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.needsUpdate = true; }
+    }
+    this.treeVersion = this.treeMeshes.reduce((s, m) => s + m.instanceMatrix.version, 0);
+  }
+
+  // ---------- water ----------
+
+  initWater() {
+    const geo = new THREE.IcosahedronGeometry(1, 0);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xdfeaf0, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false });
+    this.waterMesh = new THREE.InstancedMesh(geo, mat, WATER_MAX);
+    this.waterMesh.count = 0;
+    this.waterMesh.frustumCulled = false;
+    this.waterMesh.name = 'hydrant water';
+    this.dv.group.add(this.waterMesh);
+    this.drops = Array.from({ length: WATER_MAX }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0 }));
+    this.dropAt = 0;
+    this.m4 = new THREE.Matrix4();
+  }
+
+  geyser(x, y, z) {
+    this.water.push({ x, y, z, time: 0, spill: 0 });
+    while (this.water.length > 3) this.water.shift();
+  }
+
+  stepWater(dt) {
+    for (const w of this.water) {
+      w.time += dt;
+      const strength = w.time < 40 ? 1 : Math.max(0, 1 - (w.time - 40) / 8);
+      w.spill += dt * 70 * strength;
+      while (w.spill >= 1) {
+        w.spill -= 1;
+        const d = this.drops[this.dropAt++ % WATER_MAX];
+        const a = Math.random() * Math.PI * 2, s = Math.random() * 0.8;
+        Object.assign(d, { x: w.x, y: w.y, z: w.z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: (8 + Math.random() * 3.5) * strength, life: 1.9, size: 0.08 + Math.random() * 0.1 });
+      }
+    }
+    this.water = this.water.filter(w => w.time < 48);
+    let n = 0;
+    const m4 = this.m4;
+    for (const d of this.drops) {
+      if (d.life <= 0) continue;
+      d.life -= dt;
+      d.vy -= 9.81 * dt;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+      const g = this.world.heightAt(d.x, d.z);
+      if (d.y < g) { d.y = g; d.vy *= -0.15; d.vx *= 0.6; d.vz *= 0.6; d.life = Math.min(d.life, 0.25); }
+      const s = d.size * (1 + (1.9 - d.life) * 0.9);
+      m4.makeScale(s, s * 1.6, s).setPosition(d.x, d.y, d.z);
+      this.waterMesh.setMatrixAt(n++, m4);
+    }
+    this.waterMesh.count = n;
+    if (n) this.waterMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- per frame ----------
+
+  update(dt, time) {
+    for (const fl of this.fallen) {
+      const b = fl.body;
+      if (!b?.alive) continue;
+      if (b.asleep && fl.still) continue;
+      fl.mesh.position.set(b.x, b.y, b.z);
+      fl.mesh.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]);
+      fl.still = b.asleep;
+      if (fl.wires) this.hangWires(fl);
+    }
+    if (this.water.length || this.waterMesh.count) this.stepWater(dt);
+    this.barge(dt, time);
+    if (time > this.checkAt) {
+      this.checkAt = time + 0.5;
+      for (const tile of this.hidden.keys()) this.applyHides(tile);
+    }
+    this.hideTrees();
+  }
+
+  dispose(fl) {
+    this.dv.group.remove(fl.mesh);
+    fl.mesh.traverse?.((o) => o.geometry?.dispose());
+    if (fl.wires) { this.dv.group.remove(fl.wires.mesh); fl.wires.mesh.geometry.dispose(); }
+    if (fl.body?.alive) this.dv.physics.remove(fl.body, 'expired');
+  }
+}

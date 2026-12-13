@@ -105,10 +105,20 @@ export class StreetAccessories {
   wrist(seed, matrix) {
     if ((seed >>> 9) % 5 < 2) this.watch.setMatrixAt(this.watch.count++, matrix);
   }
+  /** A cap on the head joint: `fabric` is an npc-wardrobe.js FABRIC code (trucker, seed-company
+   * style patch, camouflage or plain) and `emblem` picks the generic patch artwork (0..2). */
+  wear(matrix, color, fabric = 0, emblem = 0) {
+    const i = this.cap.count++;
+    this.cap.setMatrixAt(i, matrix);
+    this.cap.setColorAt(i, color);
+    const trim = this.cap.geometry.attributes.aCloth;
+    if (trim) trim.array.set([fabric, emblem, 0, 0], 4 * i);
+  }
+  /** A plain patrol cap in `color` (police officers on foot). */
+  uniformCap(matrix, color) {
+    this.wear(matrix, color);
+  }
   head(seed, cut, matrix) {
-    if (cut <= 1 && (seed >>> 11) % 4 === 1) {
-      this.cap.setMatrixAt(this.cap.count, matrix);
-      this.cap.setColorAt(this.cap.count++, palette[(seed >>> 16) % palette.length]);
-    }
+    if (cut <= 1 && (seed >>> 11) % 4 === 1) this.wear(matrix, palette[(seed >>> 16) % palette.length]);
   }
 }

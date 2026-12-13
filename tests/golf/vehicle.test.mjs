@@ -375,16 +375,21 @@ test('the handbrake builds yaw at speed and keeps the ordinary turning radius in
   const world = flatOf(SURFACE.ROAD);
   const spec = VEHICLES.car;
   const dt = 1 / 60;
-  function firstTurn(speed, steerAngle, throttle) {
+  // The tyre model gives the body yaw inertia, so compare with the same turn without the handbrake rather than with
+  // the wheel angle's kinematic yaw (changed deliberately with the dynamic tyre model).
+  function turn(speed, steerAngle, throttle, handbrake, frames) {
     const v = newVehicle('car', [0, 0]);
     Object.assign(v, { speed, steer: steerAngle });
-    vehicleStep(v, { throttle, steer: 1, handbrake: true }, world, dt);
-    return v.heading / (v.speed * Math.tan(v.steer) / spec.wheelbase * dt);
+    for (let i = 0; i < frames; i++) vehicleStep(v, { throttle, steer: 1, handbrake }, world, dt);
+    return v.heading;
   }
-  const parkingYaw = firstTurn(4, 0.42, 0.16);
-  const firstFastYaw = firstTurn(22, 0.05, 0.67);
+  assert.ok(spec.wheelbase > 0);
+  const parkingYaw = turn(4, 0.42, 0.16, true, 1) / turn(4, 0.42, 0.16, false, 1);
+  const firstFastYaw = turn(22, 0.05, 0.67, true, 1) / turn(22, 0.05, 0.67, false, 1);
+  const builtFastYaw = turn(22, 0.05, 0.67, true, 20) / turn(22, 0.05, 0.67, false, 20);
   assert.ok(Math.abs(parkingYaw - 1) < 0.08, `parking yaw factor ${parkingYaw}`);
-  assert.ok(firstFastYaw > 1 && firstFastYaw < 1.16, `first high-speed yaw factor ${firstFastYaw}`);
+  assert.ok(firstFastYaw > 1 && firstFastYaw < 1.3, `first high-speed yaw factor ${firstFastYaw}`);
+  assert.ok(builtFastYaw > 1.6, `high-speed yaw after a third of a second ${builtFastYaw}`);
 });
 
 test('rear grip returns over multiple frames after a handbrake release', () => {

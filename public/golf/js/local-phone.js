@@ -1,4 +1,5 @@
 import { estateScreen } from './local-estate.js';
+import { SAVE_API, saveCode, makeKey, newAccount, loadCode, startCloud } from './local-cloud.js';
 // Local-only: a phone (N). Have a car brought to you, trade real stocks with game cash, call a ride.
 import { EXOTICS } from './exotics.js';
 
@@ -17,6 +18,7 @@ export class Phone {
   constructor(roam, menu) {
     this.roam = roam; this.menu = menu;
     const el = this.el = (tag, css, text, onclick) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; if (onclick) { e.type = 'button'; e.onclick = () => { onclick(); e.blur(); }; } return e; };
+    startCloud();
     this.button = el('button', 'position:fixed;right:160px;bottom:14px;z-index:1001;padding:8px 14px;background:#1d3129;color:#f3efe2;border:1px solid #4b6a5c;border-radius:6px;font:600 14px system-ui;cursor:pointer', '📱 Phone (N)', () => this.toggle());
     this.body = el('div', 'position:fixed;right:14px;bottom:62px;width:340px;height:min(640px,calc(100vh - 90px));overflow:auto;z-index:1004;display:none;box-sizing:border-box;padding:14px;background:#0d0f12f5;color:#eee;border:8px solid #000;border-radius:30px;font:14px system-ui');
     document.body.append(this.button, this.body);
@@ -55,6 +57,7 @@ export class Phone {
     this.row('🏦 Banking', () => this.menu.bank.screen(this));
     this.row('📈 Stocks', () => this.stocks());
     this.row('🏠 Real estate', () => estateScreen(this));
+    if (SAVE_API) this.row('🔑 Private key', () => this.cloud());
     this.row(this.playing ? `📻 Radio · ${this.playing.name}` : '📻 Radio', () => this.radio());
     this.row('🚕 Call a ride', () => { this.toggle(false); this.menu.toggle(true, true); });
     this.row('⛳ Book a tee time (9 holes)', () => { this.toggle(false); if (!this.roam.startGolf(9)) this.roam.hud.toast('Get out of the car or plane first.'); });
@@ -120,6 +123,27 @@ export class Phone {
     } catch (e) { list.textContent = 'Radio directory unreachable: ' + e.message; }
   }
 
+  cloud() {
+    this.screen('Private key');
+    const key = saveCode();
+    this.note('Your key opens your save on any computer or internet connection. Keep it to yourself: anyone who has it gets your money and stuff.');
+    if (key) {
+      this.body.append(this.el('div', 'margin:8px 0;padding:14px;background:#1f242b;border-radius:10px;font:700 20px ui-monospace,monospace;text-align:center;user-select:all', key));
+      this.row('Copy my key', () => navigator.clipboard.writeText(key).then(() => this.roam.hud.toast('Key copied.'), () => this.roam.hud.toast('Could not copy. Write it down.')));
+    } else this.row('Generate my private key', async () => { if (await makeKey()) this.cloud(); else this.roam.hud.toast('Could not reach the save server. Try again in a minute.'); });
+    this.note('Playing somewhere else? Type your key here. It replaces what this browser has.');
+    const box = this.el('input', 'width:100%;box-sizing:border-box;padding:10px;margin-bottom:6px;border-radius:10px;border:0;background:#1f242b;color:#eee');
+    box.placeholder = 'Paste your 12-character key';
+    this.body.append(box);
+    this.row('Load my save', async () => { try { if (!await loadCode(box.value)) this.roam.hud.toast('No save with that key.'); } catch { this.roam.hud.toast('Could not load. Check the key and try again.'); } });
+    this.note('Starting over, or handing the computer to a friend?');
+    let sure = false;
+    const start = this.row('➕ Start a new account', async () => {
+      if (!sure) { sure = true; start.textContent = 'Tap again. Copy your current key first!'; return; }
+      if (!await newAccount()) this.roam.hud.toast('Could not save your current account, so nothing was changed.');
+    });
+  }
+
   // A station line: tap the name to play, the heart to keep or remove it.
   station(name, url, words) {
     const row = this.el('div', 'display:flex;gap:6px;margin-bottom:6px');
@@ -146,7 +170,7 @@ export class Phone {
   }
 
   async get(url) {
-    const res = await fetch(url);
+    const res = await fetch(SAVE_API + url);
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   }

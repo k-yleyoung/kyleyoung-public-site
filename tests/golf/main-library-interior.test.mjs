@@ -34,7 +34,7 @@ function walkableFrom(layout) {
 test('the Locust Street door aligns with the surveyed Main Branch and opens into its public gallery', () => {
   const layout = layoutFor(building, building.id);
   assert.equal(layout.profile, MAIN_LIBRARY);
-  assert.equal(layout.noWeapons, true);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   assert.ok(canEnter(world, building));
   const door = layout.doors.find(d => d.exit);
   const [x,z] = localToWorld(layout, door.x, door.z);

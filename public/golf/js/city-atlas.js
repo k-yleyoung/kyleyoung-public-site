@@ -2,7 +2,6 @@ import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
-import { mapBounds, onAirport } from './local-airport.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
 import { storefrontFor } from './storefronts.js';
@@ -138,7 +137,7 @@ export class CityAtlas {
     if (Array.isArray(id)) {
       const [x, z] = id;
       const { course, world } = this.town.r;
-      const { minX, maxX, minZ, maxZ } = mapBounds(course.bounds);
+      const { minX, maxX, minZ, maxZ } = course.bounds;
       if (id.length !== 2 || !Number.isFinite(x) || !Number.isFinite(z) ||
           x < minX || x > maxX || z < minZ || z > maxZ ||
           world?.inBounds?.(x, z) === false) return undefined;
@@ -665,7 +664,7 @@ export class CityAtlas {
     const first = !this.width;
     this.width = w;
     this.height = h;
-    const b = mapBounds(this.town.r.course.bounds);
+    const b = this.town.r.course.bounds;
     this.minimum = 0.94 * Math.min(w / (b.maxX - b.minX), h / (b.maxZ - b.minZ));
     if (first) {
       const p = this.town.r.player;
@@ -678,7 +677,7 @@ export class CityAtlas {
     this.schedule();
   }
   constrain() {
-    const b = mapBounds(this.town.r.course.bounds);
+    const b = this.town.r.course.bounds;
     this.scale = clamp(this.scale, this.minimum, 3.5);
     const bound = (v, lo, hi, pixels) => {
       const half = pixels / (2 * this.scale);

@@ -72,7 +72,7 @@ test('Blackwater frontage streams concrete, screened railings, glazing and the m
 test('the fitted vestibule, waiting room, dining and lounge share a walkable public entrance', () => {
   const env=interiorEnv(layout), door=layout.doors.find(d=>d.exit);
   assert.equal(layout.profile,'blackwater');
-  assert.ok(layout.noWeapons);
+  assert.equal(layout.noWeapons,false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   assert.equal(layout.parking,null);
   assert.ok(atExit(layout,...layout.entry));
   const [x,z]=localToWorld(layout,door.x,door.z);

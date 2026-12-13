@@ -38,7 +38,7 @@ export function rollerLayout(building, frame = {}) {
   return {
     id: building?.id ?? ROLLER_ID, kind: 'commercial', venue: 'roller rink', venueKey: 'roller', profile: 'roller',
     frame: { origin, angle: 0 }, size: [2 * W, S - N],
-    floor: 0, levelY: 0, height: ridge, wallHeight, parking: null, houseForm: null, noWeapons: true,
+    floor: 0, levelY: 0, height: ridge, wallHeight, parking: null, houseForm: null, noWeapons: false,
     entry: [entry.x, S - 1.1, 0], exit: [entry.x, S - .6, 0], doors: [entry], walls, props,
     rink: { ...rink },
     rooms: [

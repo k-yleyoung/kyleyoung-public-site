@@ -16,6 +16,7 @@ import { crownColour, makeLeafTexture, nearCrownParts, normalizeCrownEnvelope, t
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { directSun, weatherSurfaceLight } from './weather-light.js';
+import { buildSpeciesTrees } from './veg-trees.js';
 
 const SKY_GLSL = /* glsl */ `
 uniform float uTwilight;
@@ -656,6 +657,8 @@ function treeMaterial(leafTexture, lodRange, bareBark, paleBark, canopyShadows, 
  * comes near it, and only nearby tiles are walked when the instances are refilled.
  */
 export function buildTrees(world, quality, canopyShadows, weather = null, samplePhoto = null) {
+  // Species trees (veg-trees.js). The crowns below remain as the fallback.
+  try { return buildSpeciesTrees(world, quality, canopyShadows, weather, samplePhoto); } catch (error) { console.warn('Species trees unavailable:', error); }
   const t = world.trees;
   const count = t.length / 5;
   const sourceId = (i) => world.treeSourceIds?.[i] ?? i;

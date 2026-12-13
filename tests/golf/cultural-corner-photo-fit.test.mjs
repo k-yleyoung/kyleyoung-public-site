@@ -85,7 +85,7 @@ test('the registered paved Locust frontage has no phantom trees', () => {
 test('the walkable gift area, barrel-vaulted gallery and art workshop are linked in the normal interior', () => {
   const gallery=layout.rooms.find(room=>room.name==='exhibition gallery');
   assert.ok(Math.abs(gallery.w*gallery.d-232.2576)<1);
-  assert.equal(layout.noWeapons,true);
+  assert.equal(layout.noWeapons,false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   const waypoints=[layout.entry,[14.82,-5.86],[14.82,-4.51],[9.1,-4.1],[-5.63,-3.81],
     [-5.63,2.85],[-8.94,2.85],[-8.94,.09],[-13.61,.09]];
   for (let i=1;i<waypoints.length;i++) walkSegment(waypoints[i-1],waypoints[i]);

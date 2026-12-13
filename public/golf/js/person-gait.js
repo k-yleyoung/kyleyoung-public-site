@@ -40,7 +40,9 @@ export function advanceGait(gait, x, y, z, heading, time, scale) {
   }
   gait.weight += (clamp((speed - 0.06) / 1.15, 0, 1) - gait.weight) * response;
   gait.run += (clamp((speed - 2.25) / 3.35, 0, 1) - gait.run) * response;
-  gait.stride = (1.36 + 1.16 * gait.run) * (1 - 0.47 * Math.abs(gait.side));
+  // Cycle length (two steps) grows with pace: about 1.4 m walking, 3.1 m at a 5.6 m/s run (about 215 steps a
+  // minute; a shorter cycle reads as scurrying), and shrinks when stepping sideways.
+  gait.stride = (1.36 + 1.74 * gait.run) * (1 - 0.47 * Math.abs(gait.side));
   const next = gait.phase + distance / (gait.stride * scale);
   const nextStep = Math.floor(next * 2);
   if (gait.weight > 0.48 && speed > 0.65 && nextStep !== Math.floor(gait.phase * 2)) gait.footfall = nextStep % 2;
@@ -50,7 +52,7 @@ export function advanceGait(gait, x, y, z, heading, time, scale) {
 /** Sample an ankle relative to its hip and the ground beneath the body. */
 export function gaitFoot(out, gait, side, heading, scale, floorAt) {
   const phase = (gait.phase + side * 0.5) % 1;
-  const stance = 0.61 - 0.24 * gait.run;
+  const stance = 0.61 - 0.29 * gait.run; // a runner's foot is down for under a third of the cycle
   const swing = Math.max(0, (phase - stance) / (1 - stance));
   const eased = swing * swing * (3 - 2 * swing);
   const travel = (eased - phase + stance * 0.5) * gait.stride * gait.weight;

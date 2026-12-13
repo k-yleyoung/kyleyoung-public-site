@@ -1,0 +1,43 @@
+// Street View frontage passes registered to the assembled atlas (December 2026).
+// Each pass lists its own building ids, returns any other building unchanged,
+// and never replaces an earlier photo fit. finish() may add yard, tree or
+// frontage records once every building has been visited.
+import { mapCorrectionsPass } from './map-corrections.js';
+import { walnutWestPass } from './walnut-west-photo-homes.js';
+import { locustElmPass } from './locust-elm-photo-homes.js';
+import { cherryWilliamsPass } from './cherry-williams-photo-homes.js';
+import { samuelCowgillPass } from './samuel-cowgill-photo-homes.js';
+import { northCentralPass } from './north-central-photo-homes.js';
+import { northWashingtonPass } from './north-washington-fronts.js';
+import { southGreenOlivePass } from './south-green-olive-photo-homes.js';
+import { southJamesonWaplesPass } from './south-jameson-waples-photo-homes.js';
+import { calhounMontgomeryPass } from './calhoun-montgomery-photo-homes.js';
+import { landmarkFrontsPass } from './landmark-photo-fronts.js';
+import { corridorFrontsPass } from './corridor-photo-fronts.js';
+import { streetscapeFixturesPass } from './streetscape-photo-fixtures.js';
+import { westNorthPass } from './west-north-photo-homes.js';
+import { westSouthPass } from './west-south-photo-homes.js';
+import { eastNorthPass } from './east-north-photo-homes.js';
+import { eastSouthPass } from './east-south-photo-homes.js';
+import { midTownPass } from './mid-town-photo-homes.js';
+import { eastTownPass } from './east-town-photo-homes.js';
+
+// Map corrections come first: their finish step removes demolished buildings and
+// adds missing ones before any other pass's finish step looks at the list.
+export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
+  northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
+  landmarkFrontsPass, corridorFrontsPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
+  midTownPass, eastTownPass, streetscapeFixturesPass];
+
+export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
+  if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
+  for (let i = 0; i < course.buildings.length; ++i) {
+    const b = course.buildings[i];
+    if (b.style?.source === 'seen' || b.fit?.streetReference) continue;
+    for (const pass of passes) {
+      const revised = pass.fit(b, course);
+      if (revised !== b) { course.buildings[i] = revised; break; }
+    }
+  }
+  for (const pass of passes) pass.finish?.(course);
+}

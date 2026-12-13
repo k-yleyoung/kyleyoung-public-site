@@ -4,16 +4,26 @@ import { createPortraits } from './portrait-detail.js';
 import { StreetAccessories } from './street-accessories.js';
 import { StreetOutfits } from './street-outfits.js';
 import { StreetProps, streetMotion, streetSeed, waveHello } from './street-gestures.js';
-import { dressMaterial } from './person-material.js';
+import { dressCards, dressMaterial } from './person-material.js';
+import { faceGenes } from './npc-face.js';
+import { strandTexture } from './npc-hair.js';
+import { handGeometry } from './npc-hands.js';
 import { HAIRCUTS, hairColour, haircut } from './appearance.js';
 import { startFall, fallPose, punchPose, staggerPose } from './impact-motion.js';
-import { ARMORY_STYLES, heldArmoryModel } from './armory-models.js';
+import { ARMORY_STYLES, HAND_GRIP, heldArmoryModel, ARMORY_PARTS, ARMORY_PART_KEYS, partPose } from './armory-models.js';
+import { gunArms } from './combat-gun-motion.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { advanceGait, ANKLE_Y, gaitFoot, gaitState, HIP_X, HIP_Y, SHIN, solveLeg, THIGH } from './person-gait.js';
 import { skatePose } from './rink-stride.js';
 import { advanceMotion, applyMotion, motionState } from './human-motion.js';
-import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry,
-  upperArmGeometry, forearmGeometry, fingers, grip, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
+import { PoliceUniform, UNIFORM_CAP, UNIFORM_SHIRT, UNIFORM_TROUSERS, uniformColour } from './npc-uniform.js';
+import { bodyPose } from './human-body.js';
+import { hurtPose } from './gore-pose.js';
+import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry, cigarette,
+  upperArmGeometry, forearmGeometry, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
+import { BARE, FABRIC, LONG_SLEEVE, SHORT_SLEEVE, chillFor, dressZone, physique, wardrobe } from './npc-wardrobe.js';
+import { HABIT, chatHands, idleHabit } from './npc-habits.js';
+import { vegUniforms } from './veg-uniforms.js';
 
 /** Palettes indexed by a person's `look: [skin, top, bottom, hair]`. */
 export const LOOKS = {
@@ -25,11 +35,21 @@ export const LOOKS = {
 
 // Skeleton (metres, standing, feet on y = 0, facing -Z).
 const SHOULDER_Y = 0.49; // above the hip centre
-const SHOULDER_X = 0.212;
+// Shoulder joints at an adult's measured breadth, players included. phone-hand.js reads the drawn
+// right forearm from people.forearmJoint rather than rebuilding the arm from this width.
+const SHOULDER_X = 0.19;
 const NECK_Y = 0.56;
+const SOCKS = new THREE.Color(0xe4e2dc);
+const UPRIGHT = new Set(['idle', 'walk', 'chat', 'browse', 'watch-traffic']);
 const TAU = Math.PI * 2;
 
-const ARMORY_MODELS = Object.keys(ARMORY_STYLES);
+const ARMORY_MODELS = [...Object.keys(ARMORY_STYLES), ...ARMORY_PART_KEYS]; // guns, then their moving parts (slides, bolts, magazines)
+const NO_PARTS = [];
+// Shoe pitch per foot for poses that put the feet flat (or the rear toes) on the ground.
+const PLANT_FLAT = [0, 0];
+const PLANT_KNEEL = [0, -1.25];
+// Street reactions and police stances that keep both soles planted for contact shadows.
+const PLANTED = new Set(['chat', 'browse', 'idle', 'hands-up', 'gawk', 'phone-call', 'cower', 'kneel']);
 
 /** A pose: angles in radians, offsets in metres. Reused for every person. */
 function newPose() {
@@ -39,11 +59,13 @@ function newPose() {
 }
 
 /** Palette entry for an index, wrapping and tolerating missing values. */
+const GREYING = new THREE.Color(0x8c8a86);
 function pick(list, idx) { return list[((Number.isInteger(idx) ? idx : 0) % list.length + list.length) % list.length]; }
 
 /** Fill `p` for an animation at clock `t` (seconds). */
-function pose(p, anim, t, look) {
+function pose(p, anim, t, look, carrying = false) {
   p.bodyY = 0; p.bodyRx = 0; p.torsoRx = 0; p.torsoRy = 0; p.headRx = 0; p.headRy = 0;
+  p.roll = p.headRoll = 0; p.plant = null; p.phone = false;
   p.armL[0] = 0.02; p.armL[1] = -0.08; p.armR[0] = 0.02; p.armR[1] = 0.08; p.elbowL = 0.12; p.elbowR = 0.12;
   p.legL[0] = 0; p.legL[1] = -0.02; p.legR[0] = 0; p.legR[1] = 0.02; p.kneeL = 0.03; p.kneeR = 0.03;
   switch (anim) {
@@ -91,6 +113,63 @@ function pose(p, anim, t, look) {
       p.armL[0] = 0.55 + 0.10 * work;
       p.armR[0] = 0.57 - 0.14 * work;
       p.elbowL = p.elbowR = 0.65;
+      break;
+    }
+    case 'hands-up': {
+      // Held at gunpoint: elbows out at shoulder height, palms forward, a nervous tremble.
+      const shake = .032 * Math.sin(t * 9.3) + .018 * Math.sin(t * 5.1);
+      p.armL[0] = 1.42 + shake; p.armL[1] = -1.3;
+      p.armR[0] = 1.42 - shake; p.armR[1] = 1.3;
+      p.elbowL = 1.66 + shake; p.elbowR = 1.66 - shake;
+      p.torsoRx = .05; p.headRx = -.07 + .03 * Math.sin(t * 1.7); p.headRy = .06 * Math.sin(t * .9);
+      p.legL[1] = -.07; p.legR[1] = .07;
+      break;
+    }
+    case 'cower': {
+      // Crouched low facing away, arms wrapped over the head, trembling.
+      const tremble = .035 * Math.sin(t * 11.3);
+      p.bodyY = -.53;
+      p.legL[0] = p.legR[0] = 1.7; p.legL[1] = -.17; p.legR[1] = .17;
+      p.kneeL = p.kneeR = 2.25;
+      p.torsoRx = -.6 + tremble * .4; p.headRx = -.5;
+      p.armL[0] = 2.5; p.armR[0] = 2.5; p.armL[1] = -.38; p.armR[1] = .38;
+      p.elbowL = 2.25 + tremble; p.elbowR = 2.25 - tremble;
+      p.plant = PLANT_FLAT;
+      break;
+    }
+    case 'phone-call': {
+      // Phone at the right ear, the other forearm across the waist, talking and watching.
+      const talk = Math.sin(t * 1.9);
+      p.armR[0] = .34; p.armR[1] = .5; p.elbowR = 2.45;
+      p.armL[0] = .34; p.armL[1] = .36; p.elbowL = 1.5;
+      p.headRoll = .11; p.headRx = -.04 + .04 * talk; p.headRy = .1 * Math.sin(t * .7);
+      p.torsoRy = .05 * talk; p.legL[1] = -.1; p.legR[1] = .05;
+      p.phone = true;
+      break;
+    }
+    case 'gawk': {
+      // Staring at an incident: a hand over the mouth, or both hands on the head.
+      const v = carrying ? 1 : ((look?.[0] ?? 0) + (look?.[2] ?? 0)) % 2;
+      const shake = Math.sin(t * 2.3) * Math.max(0, Math.sin(t * .45));
+      p.headRy = .17 * shake; p.headRx = -.06;
+      p.legL[1] = -.1; p.legR[1] = .08;
+      if (v) {
+        p.armR[0] = .58; p.armR[1] = -.24; p.elbowR = 2.3;
+        p.armL[0] = .3; p.armL[1] = .38; p.elbowL = 1.5;
+      } else {
+        p.armL[0] = 2.25; p.armL[1] = -.55; p.elbowL = 2.2;
+        p.armR[0] = 2.25; p.armR[1] = .55; p.elbowR = 2.2;
+        p.torsoRx = .04;
+      }
+      break;
+    }
+    case 'kneel': {
+      // Down on the right knee behind cover, left foot planted forward.
+      p.bodyY = -.385;
+      p.legL[0] = 1.45; p.kneeL = 1.45; p.legL[1] = -.12;
+      p.legR[0] = .05; p.kneeR = 1.55; p.legR[1] = .1;
+      p.torsoRx = -.06;
+      p.plant = PLANT_KNEEL;
       break;
     }
     case 'jump':
@@ -232,9 +311,9 @@ export class People {
     this.group.name = 'people';
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     shadeOutdoorInstances(material, shadows, weather);
-    const make = (name, geo, perPerson) => {
+    const make = (name, geo, perPerson, look = material) => {
       const cap = max * perPerson;
-      const mesh = new THREE.InstancedMesh(geo, material, cap);
+      const mesh = new THREE.InstancedMesh(geo, look, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
@@ -245,6 +324,7 @@ export class People {
       return mesh;
     };
     this.make = make;
+    this._lighting = [shadows, weather];
     this.rainUniform = weather?.uRain;
     this.parts = {
       head: make('head', headGeometry(), 1),
@@ -257,7 +337,7 @@ export class People {
       shoe: make('shoe', shoeGeometry(), 2),
       bag: make('shopping-bag', shoppingBag(), 1),
     };
-    for (const id of ARMORY_MODELS) this.parts[id] = make(`held-${id}`, heldArmoryModel(id), 1);
+    for (const id of ARMORY_MODELS) this.parts[id] = make(`held-${id}`, heldArmoryModel(id, { body: true }), 1);
     // Each cut is shared by every person wearing it. Empty cuts are
     // skipped by both renderers and never require frame buffer uploads.
     this.haircuts = [this.parts.hair];
@@ -288,25 +368,70 @@ export class People {
     this._p = new THREE.Vector3();
     this._s = new THREE.Vector3();
     this._c = new THREE.Color();
+    this._shirt = new THREE.Color(UNIFORM_SHIRT);
+    this._trousers = new THREE.Color(UNIFORM_TROUSERS);
+    this._cap = new THREE.Color(UNIFORM_CAP);
     this._up = new THREE.Vector3(0, 1, 0);
+    // Townspeople: body, clothes and habits from npc-wardrobe.js / npc-habits.js, reused per add().
+    this._phys = {};
+    this._plan = {};
+    this._hex = new Map();
+    this._ratio = new THREE.Color();
+    this._limb = new THREE.Matrix4();
+    this._scale = new THREE.Matrix4();
+    this._skinTone = new THREE.Color();
+    this._outfit = { outer: -1, outerColor: new THREE.Color(), outerFabric: 0, boots: false,
+      shoeColor: new THREE.Color(), pack: false, packIndex: 0 };
+    this._traits = { face: 0, beard: false, glasses: false, stubble: 0, age: 0, genes: null, style: 0 };
+    this._genes = {};
+    this._hairTint = new THREE.Color();
+    // Hero LOD: only the nearest few people get the sculpted portrait head, hair cards and
+    // five-finger hands; the range is the n-th nearest distance seen last frame.
+    this.heroes = 6;
+    this.heroRange = Infinity;
+    this._near = new Float32Array(max);
+    this._nearN = 0;
+    this._best = new Float32Array(8);
+    this.chill = 0;
+    this.dressCodes = new Map();
+    this.dressGen = 0;
+    this._seasonChill = NaN;
   }
 
   // Only the street and portrait cameras request the close-up meshes.
   // Course crowds, pilots and distant passersby keep the eight-part rig.
   enableDetail() {
     if (this.portraits) return;
-    this.portraits = createPortraits(this.make, this.parts);
+    // Hair, brows and lashes are strand cards: alpha-tested strips with a drawn strand texture.
+    const cards = (this.cardMaterial = new THREE.MeshLambertMaterial({ map: strandTexture(), vertexColors: true, alphaTest: .42, side: THREE.DoubleSide }));
+    shadeOutdoorInstances(cards, ...this._lighting);
+    const makeCards = (name, geo, perPerson) => {
+      const mesh = this.make(name, geo, perPerson, cards);
+      mesh.castShadow = false;
+      return mesh;
+    };
+    this.portraits = createPortraits(this.make, this.parts, makeCards);
     this.outfits = new StreetOutfits(this.make, this.parts);
     this.items = new StreetProps(this.make, this.parts);
     this.accessories = new StreetAccessories(this.make, this.parts);
-    this.parts.fingersL = this.make('fingers-left', fingers(-1), 1);
-    this.parts.fingersR = this.make('fingers-right', fingers(1), 1);
-    this.parts.gripL = this.make('grip-left', grip(-1), 1);
-    this.parts.gripR = this.make('grip-right', grip(1), 1);
-    this.parts.wave = this.make('wave', fingers(1, true), 1);
+    this.uniform = new PoliceUniform(this.make, this.parts);
+    // Five-finger hands (npc-hands.js), one batch per pose and side.
+    const hand = (key, pose, side) => (this.parts[key] = this.make(key, handGeometry(side, pose), 1));
+    this.hands = [hand('fingersL', 'relaxed', -1), hand('fingersR', 'relaxed', 1), hand('gripL', 'fist', -1),
+      hand('gripR', 'fist', 1), hand('wave', 'open', 1), hand('fingersPhone', 'phone', 1), hand('fingersCup', 'cup', 1),
+      hand('fingersPistol', 'pistol', 1), hand('fingersSupport', 'support', -1), hand('fingersWheelL', 'wheel', -1),
+      hand('fingersWheelR', 'wheel', 1)];
+    this.parts.cigarette = this.make('cigarette', cigarette(), 1);
     this.list = Object.values(this.parts);
     dressMaterial(this.parts.head.material, this.parts, this.rainUniform);
+    dressCards(cards);
+    // Batches whose per-instance body and fabric values are rewritten every frame.
+    const P = this.parts;
+    this.shaped = [P.torso, P.upperArm, P.forearm, P.thigh, P.shin, P.head, P.cap, ...this.outfits.batches,
+      ...Object.keys(P).filter((key) => key.startsWith('portrait-') || key.startsWith('hair-cards-')).map((key) => P[key])];
     this.headJoint = new THREE.Matrix4();
+    // The drawn right forearm (elbow pivot, unscaled) of the last near person added: a hand anchor.
+    this.forearmJoint = new THREE.Matrix4();
     this._dye = new THREE.Color();
     this._pants = new THREE.Color();
   }
@@ -318,11 +443,25 @@ export class People {
     this.rain = rain;
     this.still = reducedMotion;
     this.closeRange = tier === 'low' ? 8 : tier === 'medium' ? 13 : 19;
+    this.heroes = tier === 'low' ? 4 : tier === 'medium' ? 5 : 6;
+    this.heroRange = this.#heroRange();
     this.portraits?.begin();
     this.outfits?.begin();
     this.items?.begin();
     this.accessories?.begin();
-    if (this.items) this.parts.fingersL.count = this.parts.fingersR.count = this.parts.wave.count = this.parts.gripL.count = this.parts.gripR.count = 0;
+    this.uniform?.begin();
+    if (this.items) {
+      for (const mesh of this.hands) mesh.count = 0;
+      this.parts.cigarette.count = 0;
+    }
+    if (this.portraits) {
+      // Season (vegetation calendar, pulled toward winter by snow) and rain set the layers.
+      const season = vegUniforms().uVegSeason.value;
+      this.chill = chillFor(season.x, season.w, rain);
+      // When the season itself turns (not a passing shower), people already on the street re-dress.
+      const seasonal = chillFor(season.x, season.w, 0);
+      if (!(Math.abs(seasonal - this._seasonChill) <= .15)) { this._seasonChill = seasonal; this.dressGen++; }
+    }
     this.count = 0;
     this.n.head = 0; this.n.hair = 0;
     this.parts.bag.count = 0;
@@ -333,6 +472,7 @@ export class People {
       this.pruneAt = time + 2;
       for (const [id, state] of this.falls) if (time - state.seen > 1) this.falls.delete(id);
       for (const [id, state] of this.gaits) if (time - state.time > 1) this.gaits.delete(id);
+      for (const [id, code] of this.dressCodes) if (time - code.seen > 30 || time < code.seen) this.dressCodes.delete(id);
     }
   }
 
@@ -342,6 +482,37 @@ export class People {
     this._tmp.makeRotationFromEuler(this._e);
     this._tmp.setPosition(x, y, z);
     return out.multiplyMatrices(parent, this._tmp);
+  }
+
+  /** A limb's matrix thickened (or thinned) across its length, for drawing only. */
+  #limb(matrix, girth) {
+    if (girth === 1) return matrix;
+    this._scale.makeScale(girth, 1, girth);
+    return this._limb.multiplyMatrices(matrix, this._scale);
+  }
+
+  /** Write a per-instance shader value (person-material.js aBody / aCloth) when detail is on. */
+  #attr(mesh, key, index, a = 0, b = 0, c = 0, d = 0) {
+    const attr = mesh.geometry.attributes[key];
+    if (!attr) return;
+    const o = index * 4, v = attr.array;
+    v[o] = a; v[o + 1] = b; v[o + 2] = c; v[o + 3] = d;
+  }
+
+  /** Shared linear colour for a 0xRRGGBB value. */
+  #colour(hex) {
+    let c = this._hex.get(hex);
+    if (!c) this._hex.set(hex, (c = new THREE.Color(hex)));
+    return c;
+  }
+
+  /** Where and in what weather a townsperson was first seen: it fixes their clothes. */
+  #dressCode(id, x, z) {
+    let code = this.dressCodes.get(id);
+    if (!code) this.dressCodes.set(id, (code = { zone: dressZone(x, z), chill: this.chill, seen: this.clock, gen: this.dressGen }));
+    else if (code.gen !== this.dressGen) { code.chill = this.chill; code.gen = this.dressGen; }
+    code.seen = this.clock;
+    return code;
   }
 
   /**
@@ -370,13 +541,22 @@ export class People {
     const hv = look ? ((((look[0] | 0) * 7 + (look[1] | 0) * 3 + (look[2] | 0) * 5 + hairColour(hair) + 3) % 7) + 7) % 7 - 3 : 0;
     const seed = s.civilian ? streetSeed(s.id) : 0;
     const distance = this.camera ? Math.hypot(this.camera.x - x, this.camera.y - y - 1.4, this.camera.z - z) : Infinity;
-    const portrait = distance < this.closeRange;
+    if (distance < this.closeRange && this._nearN < this._near.length) this._near[this._nearN++] = distance;
+    const portrait = distance < this.closeRange && distance <= this.heroRange;
     const dressed = distance < this.closeRange * 2.6;
-    const k = seed ? .905 + (seed & 255) * (.183 / 255) : 1 + hv * .012;
+    // Townspeople get an adult body (sex, build, height, age) and, with detail on, clothes for
+    // the season and the part of town they were first seen in.
+    const body = seed ? physique(seed, hairColour(hair) === 4, this._phys) : null;
+    const cut = body ? body.cut : haircut(hair);
+    let plan = null;
+    if (body && this.portraits) {
+      const code = this.#dressCode(s.id, x, z);
+      plan = wardrobe(seed, code.zone, code.chill, body, this._plan);
+    }
+    const k = body ? body.k : 1 + hv * .012;
     const p = this._pose;
     const quiet = this.still && seed && (anim === 'chat' || anim === 'browse' || anim === 'idle');
-    pose(p, anim, quiet ? 0 : t, look);
-    p.roll = p.headRoll = 0;
+    pose(p, anim, quiet ? 0 : t, look, carrying);
     const walking = anim === 'walk' || anim === 'run' || anim === 'flee' || anim === 'sidestep' || anim === 'push-bike';
     let gait = this.gaits.get(s.id);
     if (!sk && s.id != null && (walking || anim === 'idle' || anim === 'watch-traffic')) {
@@ -413,6 +593,16 @@ export class People {
       p.armR[1] += .052; p.armL[1] -= .043;
     }
     const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, this.rain) : null;
+    let habit = 0;
+    if (body && !s.weapon && UPRIGHT.has(anim)) {
+      // The old stoop a little and keep their eyes up; idle people fidget, smoke or pocket their hands.
+      p.torsoRx -= body.stoop;
+      p.headRx += body.stoop * .75;
+      p.armL[0] += body.stoop * .3; p.armR[0] += body.stoop * .3;
+      if (plan && !this.still && !prop && !carrying && !(s.greeting > 0) && anim === 'idle' && !(gait?.weight > .25))
+        habit = idleHabit(p, seed, t, plan.smoking, plan.cap >= 0);
+      else if (plan && !this.still && anim === 'chat') chatHands(p, seed, t);
+    }
     if (natural && !seed && s.greeting > 0) waveHello(p,s.greeting,t);
     if (articulated && natural && gait && !dancing) {
       const motion = gait.motion ??= motionState(this.clock, heading);
@@ -429,6 +619,19 @@ export class People {
           if (side) p.kneeR = foot.knee; else p.kneeL = foot.knee;
         }
       }
+    }
+    if (body && gait && walking && !carrying && !s.weapon && UPRIGHT.has(anim) && !this.still) {
+      // Walk by build and age: the elbows bend as each arm swings forward; heavy and muscular
+      // people carry their arms wider and roll more over each step; the old swing less.
+      const w = gait.weight, cycle = gait.phase * TAU;
+      const wide = body.type === 'heavy' ? .085 : body.type === 'muscular' ? .06 : body.female ? .01 : .03;
+      const swing = body.older ? .72 : 1;
+      p.armL[0] *= swing; p.armR[0] *= swing;
+      p.elbowL += w * (.12 + .42 * Math.max(0, p.armL[0]));
+      p.elbowR += w * (.12 + .42 * Math.max(0, p.armR[0]));
+      p.armL[1] -= wide * w; p.armR[1] += wide * w;
+      p.roll += w * (body.type === 'heavy' ? .045 : body.female ? .028 : .016) * Math.sin(cycle);
+      p.torsoRy += w * (body.female ? .025 : 0) * Math.sin(cycle);
     }
     if (carrying) {
       p.armL[0] *= .42;
@@ -473,26 +676,31 @@ export class People {
       heading = fallPose(p, fall, s, this.clock, heading, k);
     } else {
       this.falls.delete(s.id);
-      if (anim === 'stagger') staggerPose(p, s.stagger ?? .25, s.id);
+      if (anim === 'stagger') staggerPose(p, s.stagger ?? .25, s.id, s, heading);
       if (s.punch >= 0 && s.punch < 1) punchPose(p, s.punch, s.leftHand);
       s.ringPose?.(p);
     }
+    // A simulated avatar's whole-body state (jumps, landings, rolls, knockdowns) from human-body.js.
+    if (s.body && !s.staticPose) heading = bodyPose(p, s, heading, articulated);
+    if (s.hurt && !s.staticPose) hurtPose(p, s.hurt, anim, t); // a hand to the wound, a limp (gore-pose.js)
 
-    const armed = Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
+    const armed =Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
+    const inFist = armed && ARMORY_STYLES[s.weapon].grip === 'hand'; // melee weapons and grenades ride in the right fist
     const reload = s.reloadProgress > 0 && s.reloadProgress < 1 ? 0.56 * Math.sin(Math.PI * s.reloadProgress) : 0;
     const propPitch = Math.PI / 2 + pitch - p.torsoRx - reload;
-    if (armed) {
+    if (armed && !inFist) {
       // A short lowering of both hands gives the in-game reload timer a readable silhouette.
       const a = propPitch;
       p.torsoRy = 0;
       p.headRx = pitch * 0.6 - 0.19 * reload;
-      if (s.weapon === 'pistol') {
+      if (ARMORY_STYLES[s.weapon].grip === 'pistol') {
         p.armR[0] = a; p.armR[1] = -0.25; p.elbowR = 0;
         p.armL[0] = a - 0.05; p.armL[1] = 0.42; p.elbowL = 0.15;
       } else {
         p.armR[0] = a - 0.57; p.armR[1] = -0.35; p.elbowR = 1.25;
         p.armL[0] = a - 0.1; p.armL[1] = 0.45; p.elbowL = 0.25;
       }
+      gunArms(p, s.weapon, ARMORY_STYLES[s.weapon].grip ?? 'long', s.gun, s.reloadProgress); // hands to the magazine, pump or bolt (combat-gun-motion.js)
     }
 
     this._q.setFromAxisAngle(this._up, -heading);
@@ -503,54 +711,70 @@ export class People {
     // Body: rotate the whole figure about the hip centre (swim, down), then put the hips back.
     this.#joint(this._tmp2, root, balance, HIP_Y + p.bodyY, 0, p.bodyRx, 0, 0);
     this._tmp.makeTranslation(0, -HIP_Y, 0);
-    const body = this._body.multiplyMatrices(this._tmp2, this._tmp);
+    const frame = this._body.multiplyMatrices(this._tmp2, this._tmp);
 
     // Legs.
     for (let side = 0; side < 2; side++) {
       const leg = side ? p.legR : p.legL;
       const j = i * 2 + side;
-      this.#joint(this._upper, body, side ? HIP_X : -HIP_X, HIP_Y, 0, leg[0], 0, leg[1], articulated ? 'ZXY' : 'XYZ');
-      P.thigh.setMatrixAt(j, this._upper);
+      this.#joint(this._upper, frame, side ? HIP_X : -HIP_X, HIP_Y, 0, leg[0], 0, leg[1], articulated ? 'ZXY' : 'XYZ');
+      P.thigh.setMatrixAt(j, body ? this.#limb(this._upper, body.leg) : this._upper);
       this.#joint(this._lower, this._upper, 0, -THIGH, 0, -(side ? p.kneeR : p.kneeL), 0, 0);
-      P.shin.setMatrixAt(j, this._lower);
+      P.shin.setMatrixAt(j, body ? this.#limb(this._lower, body.shin) : this._lower);
       this._tmp.makeTranslation(0, -SHIN, 0);
       this._upper.multiplyMatrices(this._lower, this._tmp);
-      if (articulated) {
+      if (articulated || p.plant) {
         this._p.setFromMatrixPosition(this._upper);
         this._upper.copy(root).setPosition(this._p);
-        this._tmp.makeRotationX(p.feet[side].shoePitch);
+        this._tmp.makeRotationX(articulated ? p.feet[side].shoePitch : p.plant[side]);
         if (rest) this._tmp.multiply(this._tmp2.makeRotationY((side ? -.108 : .14) * rest));
         this._upper.multiply(this._tmp);
       }
       P.shoe.setMatrixAt(j, this._upper);
-      if (distance < 12 && (articulated || anim === 'chat' || anim === 'browse' || anim === 'idle'))
+      if (distance < 12 && (articulated || PLANTED.has(anim)))
         this.contacts?.sole?.(this._upper, k, lift);
     }
     // Torso, arms, head.
     const pal = this.palette;
     const skin = pick(pal.skin, look?.[0]);
-    const torso = this.#joint(this._torso, body, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, p.roll);
+    const torso = this.#joint(this._torso, frame, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, p.roll);
     // Vary shoulder breadth and chest depth without changing stride or height.
     const build = Math.abs(look?.[2] | 0) % 3;
-    const breadth = seed ? .88 + ((seed >>> 17) & 15) * .018 : 1 + build * .03;
-    const depth = seed ? .925 + ((seed >>> 21) & 15) * .022 : 1 + build * .055;
+    const breadth = body ? body.breadth : 1 + build * .03;
+    const depth = body ? body.depth : 1 + build * .055;
+    const shoulderX = SHOULDER_X;
     this._tmp.makeScale(breadth, 1, depth);
     P.torso.setMatrixAt(i, this._tmp2.multiplyMatrices(torso, this._tmp));
+    const uniform = s.uniform && dressed && this.uniform;
+    if (uniform) this.uniform.torso(this._tmp2, s.dept);
     for (let side = 0; side < 2; side++) {
       const arm = side ? p.armR : p.armL;
       const j = i * 2 + side;
-      this.#joint(this._upper, torso, (side ? SHOULDER_X : -SHOULDER_X) * breadth, SHOULDER_Y, 0, arm[0], 0, arm[1]);
-      P.upperArm.setMatrixAt(j, this._upper);
+      this.#joint(this._upper, torso, (side ? shoulderX : -shoulderX) * breadth, SHOULDER_Y, 0, arm[0], 0, arm[1]);
+      P.upperArm.setMatrixAt(j, body ? this.#limb(this._upper, body.arm) : this._upper);
+      if (uniform) this.uniform.arm(side, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
-      P.forearm.setMatrixAt(j, this._lower);
-      if (portrait && !armed && !s.guard) {
-        if (!side && seed) this.accessories.wrist(seed, this._lower);
-        const wave = side && (s.greeting > .45 || (anim === 'chat' && p.elbowR > .96));
-        const hand = side ? (prop ? P.gripR : wave ? P.wave : P.fingersR) : (carrying ? P.gripL : P.fingersL);
+      P.forearm.setMatrixAt(j, body ? this.#limb(this._lower, body.forearm) : this._lower);
+      if (side && portrait && this.forearmJoint) this.forearmJoint.copy(this._lower);
+      const pocketed = habit & (side ? HABIT.RIGHT_POCKET : HABIT.LEFT_POCKET);
+      if (portrait && !pocketed) {
+        if (!side && seed && !armed) this.accessories.wrist(seed, this._lower);
+        const wave = side && (s.greeting > .45 || anim === 'hands-up' || (anim === 'chat' && p.elbowR > .96));
+        // A grip for whatever the hand holds: gun, wheel, phone, cup, handle; fists up to fight.
+        const hand = anim === 'sit' ? (side ? P.fingersWheelR : P.fingersWheelL)
+          : armed ? (side ? (inFist ? P.gripR : P.fingersPistol) : inFist ? P.fingersL : P.fingersSupport)
+          : s.guard ? (side ? P.gripR : P.gripL)
+          : side ? (prop === 'coffee' ? P.fingersCup : prop === 'phone' || p.phone ? P.fingersPhone : prop ? P.gripR : wave ? P.wave : P.fingersR)
+          : carrying ? P.gripL : P.fingersL;
         hand.setMatrixAt(hand.count, this._lower);
         hand.setColorAt(hand.count++, skin);
       }
+      if (side && (habit & HABIT.CIGARETTE) && distance < 30) P.cigarette.setMatrixAt(P.cigarette.count++, this._lower);
       if (side && prop && distance < 58) this.items.add(prop, this._lower, heading, k, seed, this.still ? 0 : t);
+      if (side && inFist) {
+        P[s.weapon].setColorAt(this.n[s.weapon], this._c.setRGB(1, 1, 1));
+        P[s.weapon].setMatrixAt(this.n[s.weapon]++, this._tmp2.multiplyMatrices(this._lower, HAND_GRIP));
+      }
       if (!side && carrying) {
         // Place both handles in the hand. The bag hangs vertically even
         // when the arm swings, with a little lag from the walking cycle.
@@ -564,33 +788,64 @@ export class People {
       }
     }
     if (!s.noHead) this.#joint(this._upper, torso, 0, NECK_Y, 0, p.headRx, p.headRy, p.headRoll);
+    if (!s.noHead && uniform && this.accessories && !this.uniform.head(this._upper, s.dept)) this.accessories.uniformCap(this._upper, uniformColour(s.dept, 'cap') ?? this._cap);
+    if (!s.noHead && p.phone && this.items && distance < 58) {
+      // Held flat against the right cheek, screen in, tilted from ear to mouth.
+      const phone = this.items.batches.phone;
+      this._tmp.makeRotationY(-Math.PI / 2).premultiply(this._lower.makeRotationX(.5)).setPosition(.1, .128, -.022);
+      phone.setMatrixAt(phone.count++, this._lower.multiplyMatrices(this._upper, this._tmp));
+    }
+    if (!s.noHead && plan && dressed && plan.cap >= 0) {
+      // Farm, seed-company style, camouflage or plain caps, generic and without lettering.
+      this.accessories.wear(this._upper, this.#colour(plan.capHex), plan.cap, (seed >>> 13) % 3);
+    }
+    let traits = null;
+    if (body) {
+      traits = this._traits;
+      traits.face = body.face; traits.beard = body.beard; traits.glasses = body.glasses;
+      traits.stubble = body.stubble; traits.age = body.age;
+      traits.style = body.style;
+      traits.genes = portrait ? faceGenes(seed, body, Math.abs(look?.[0] | 0) % LOOKS.skin.length, this._genes) : null;
+    }
     if (!s.noHead && portrait) {
       this.headJoint.copy(this._upper);
-      if (seed) this.accessories.head(seed, haircut(hair), this._upper);
-      this.portraits.add(this._upper, skin, pal.hair[hair], haircut(hair), seed || s.face || 0,
-        this.still ? 0 : t, anim === 'chat', THREE.MathUtils.clamp(s.glance || 0, -.9, .9));
+      if (seed && !plan) this.accessories.head(seed, cut, this._upper);
+      // Anything worn on the head folds the hair cards in beneath its crown.
+      const capped = !!uniform || !!(plan && plan.cap >= 0) || !!(seed && !plan && cut <= 1 && (seed >>> 11) % 4 === 1);
+      // Salt and pepper through middle age (the old already wear the grey palette).
+      const hairTint = traits?.genes?.grey ? this._hairTint.copy(pal.hair[hair]).lerp(GREYING, traits.genes.grey * .5) : pal.hair[hair];
+      this.portraits.add(this._upper, skin, hairTint, cut, seed || s.face || 0,
+        this.still ? 0 : t, anim === 'chat', THREE.MathUtils.clamp(s.glance || 0, -.9, .9), traits, capped);
     } else if (!s.noHead) {
       P.head.setMatrixAt(this.n.head++, this._upper);
+      this.#attr(P.head, 'aCloth', this.n.head - 1, 0, traits?.stubble ?? 0, traits?.age ?? 0);
       // Compress the swept crown toward the brow for shorter cuts.
-      const batch = this.haircuts[haircut(hair)];
-      const cut = batch === P.hair ? hair % 3 : 0;
-      this._tmp.makeScale(1, 1 - cut * .065, 1);
-      this._tmp.setPosition(0, .218 * cut * .065, 0);
+      const batch = this.haircuts[cut];
+      const crop = batch === P.hair ? hair % 3 : 0;
+      this._tmp.makeScale(1, 1 - crop * .065, 1);
+      this._tmp.setPosition(0, .218 * crop * .065, 0);
       batch.setMatrixAt(batch.count, this._tmp2.multiplyMatrices(this._upper, this._tmp));
       batch.setColorAt(batch.count++, this.palette.hair[hair]);
       this.n.hair++;
     }
-    if (armed) {
+    if (armed && !inFist) {
       const w = ARMORY_STYLES[s.weapon];
       this.#joint(this._upper, torso, 0.09, SHOULDER_Y - 0.03, 0.03, propPitch, 0, 0);
       this._tmp.makeTranslation(0, -w.offset, 0);
       P[s.weapon].setColorAt(this.n[s.weapon], s.finish ? this._c.fromArray(s.finish) : this._c.setRGB(1,1,1));
       P[s.weapon].setMatrixAt(this.n[s.weapon]++, this._lower.multiplyMatrices(this._upper, this._tmp));
+      // Slide, bolt, pump, cylinder and magazine where the action and the reload have them (armory-models.js).
+      for (const part of ARMORY_PARTS[s.weapon] ?? NO_PARTS) {
+        const offset = partPose(part, s, this._tmp);
+        if (!offset) continue;
+        P[part.key].setColorAt(this.n[part.key], s.finish ? this._c.fromArray(s.finish) : this._c.setRGB(1, 1, 1));
+        P[part.key].setMatrixAt(this.n[part.key]++, this._tmp2.multiplyMatrices(this._lower, offset));
+      }
     }
 
     // Colours.
-    let top = Number.isFinite(s.tint) ? this._c.setHex(s.tint) : pick(pal.top, look?.[1]);
-    let bottom = pick(pal.bottom, look?.[2]);
+    let top = s.uniform ? uniformColour(s.dept, 'shirt') ?? this._shirt : Number.isFinite(s.tint) ? this._c.setHex(s.tint) : plan ? this.#colour(plan.top) : pick(pal.top, look?.[1]);
+    let bottom = s.uniform ? uniformColour(s.dept, 'trousers') ?? this._trousers : plan ? this.#colour(plan.bottom) : pick(pal.bottom, look?.[2]);
     if (seed && this.camera) {
       // Vary dye saturation and ageing without modifying shared palette entries.
       top = this._dye.copy(top).offsetHSL(((seed >>> 9) % 17 - 8) * .005, -.075, -.095 + ((seed >>> 3) % 18) * .009);
@@ -599,18 +854,110 @@ export class People {
     if (!s.noHead && !portrait) {
       P.head.setColorAt(this.n.head - 1, skin);
     }
-    P.torso.setColorAt(i, top);
-    for (let side = 0; side < 2; side++) {
-      P.upperArm.setColorAt(i * 2 + side, top);
-      P.forearm.setColorAt(i * 2 + side, skin);
-      P.thigh.setColorAt(i * 2 + side, bottom);
-      P.shin.setColorAt(i * 2 + side, bottom);
+    // Planned civilians: an outer layer covers the shirt; beyond the clothing range its colour
+    // and fabric move onto the base torso and arms so the silhouette keeps its colours.
+    const coat = plan && plan.outer >= 0 ? plan.outer : -1;
+    const coatColour = coat >= 0 ? this.#colour(plan.outerHex) : null;
+    const covered = coat >= 0 && !dressed;
+    const shirt = covered ? coatColour : top;
+    const shirtFabric = plan ? (covered ? plan.outerFabric : plan.topFabric) : 0;
+    const sleeves = covered ? coat !== 2 : plan?.longSleeves;
+    // Players (local and remote) keep their chosen colours, cut and face, worn as a cotton
+    // crew-neck tee with hemmed short sleeves over jeans (Denim) or cotton twill trousers.
+    const mine = !plan && !s.civilian && !s.uniform && s.outfit != null;
+    const legFabric = plan ? plan.bottomFabric : mine ? ((look?.[2] | 0) === 0 ? FABRIC.DENIM : FABRIC.TWILL) : 0;
+    P.torso.setColorAt(i, shirt);
+    if (this.shaped) {
+      const stroll = gait?.weight ?? 0, cycle = (gait?.phase ?? 0) * TAU;
+      const swingX = .012 * stroll * Math.sin(cycle), swingZ = stroll * (.011 + .016 * (gait?.run ?? 0)) + .005 * stroll * Math.cos(2 * cycle);
+      this.#attr(P.torso, 'aBody', i, body?.belly ?? 0, body?.bust ?? 0, body?.hips ?? 0, body?.muscle ?? 0);
+      // Crew necks (tees, scrubs, a hoodie seen from afar) fold away the polo collar and pocket.
+      const crew = mine || plan && (covered ? coat === 0 : plan.crew) ? 1 : 0;
+      const worn = plan || mine;
+      if (plan?.tucked && coat < 0) {
+        // Tucked in at a belt: the trousers' colour over the shirt's rides in the swing slots.
+        this.#ratio(bottom, shirt);
+        this.#attr(P.torso, 'aCloth', i, shirtFabric + SHORT_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
+      } else this.#attr(P.torso, 'aCloth', i, mine ? FABRIC.JERSEY : shirtFabric, worn ? swingX : 0, worn ? swingZ : 0, crew);
     }
-    if (dressed && (seed || s.outfit != null)) {
+    for (let side = 0; side < 2; side++) {
+      const j = i * 2 + side;
+      P.upperArm.setColorAt(j, plan ? (covered && coat === 2 ? top : shirt) : top);
+      P.forearm.setColorAt(j, skin);
+      P.thigh.setColorAt(j, bottom);
+      P.shin.setColorAt(j, plan?.shorts ? skin : bottom);
+      if (!this.shaped) continue;
+      // Elbow and knee bend (deeper folds) and which side (pockets) for the cloth shader.
+      const elbow = side ? p.elbowR : p.elbowL, knee = side ? p.kneeR : p.kneeL, hand = side ? 1 : -1;
+      this.#attr(P.upperArm, 'aBody', j, elbow, hand);
+      this.#attr(P.forearm, 'aBody', j, elbow, hand);
+      this.#attr(P.thigh, 'aBody', j, knee, hand);
+      this.#attr(P.shin, 'aBody', j, knee, hand);
+      if (plan) {
+        const armColour = covered && coat === 2 ? top : shirt;
+        const armFabric = covered && coat === 2 ? plan.topFabric : shirtFabric;
+        const longArm = covered && coat === 2 ? plan.longSleeves : sleeves;
+        this.#ratio(skin, armColour);
+        this.#attr(P.upperArm, 'aCloth', j, armFabric + (longArm ? 0 : SHORT_SLEEVE), this._ratio.r, this._ratio.g, this._ratio.b);
+        this.#ratio(armColour, skin);
+        if (longArm) this.#attr(P.forearm, 'aCloth', j, armFabric + LONG_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
+        else this.#attr(P.forearm, 'aCloth', j);
+        this.#attr(P.thigh, 'aCloth', j, plan.bottomFabric);
+        if (plan.shorts) {
+          this.#ratio(SOCKS, skin);
+          this.#attr(P.shin, 'aCloth', j, BARE + (plan.socks ? 1 : 0), this._ratio.r, this._ratio.g, this._ratio.b);
+        } else this.#attr(P.shin, 'aCloth', j, plan.bottomFabric);
+      } else if (mine) {
+        this.#ratio(skin, top);
+        this.#attr(P.upperArm, 'aCloth', j, FABRIC.JERSEY + SHORT_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
+        this.#attr(P.forearm, 'aCloth', j);
+        this.#attr(P.thigh, 'aCloth', j, legFabric);
+        this.#attr(P.shin, 'aCloth', j, legFabric);
+      } else {
+        this.#attr(P.upperArm, 'aCloth', j);
+        this.#attr(P.forearm, 'aCloth', j);
+        this.#attr(P.thigh, 'aCloth', j);
+        this.#attr(P.shin, 'aCloth', j);
+      }
+    }
+    if (dressed && plan && s.outfit == null) {
+      const seated = anim === 'sit' || anim === 'passenger';
+      const o = this._outfit;
+      o.outer = coat;
+      if (coatColour) o.outerColor.copy(coatColour);
+      o.outerFabric = plan.outerFabric;
+      o.boots = plan.boots;
+      o.shoeColor.copy(this.#colour(plan.shoeHex));
+      o.pack = !seated && (s.pack ?? plan.pack);
+      o.packIndex = seed >>> 7;
+      this.outfits.dress(i, o);
+    } else if (dressed && (seed || s.outfit != null)) {
       const seated = anim === 'sit' || anim === 'passenger';
       this.outfits.add(i, s.civilian ? s.id : 'local-avatar', look, top, bottom, s.outfit, seated ? false : s.pack);
     }
     return gait?.footfall;
+  }
+
+  // The heroes-th smallest camera distance added last frame (plus a margin against flicker), or
+  // Infinity when no more than that many people were in range.
+  #heroRange() {
+    const n = this._nearN, k = this.heroes, best = this._best;
+    this._nearN = 0;
+    if (n <= k) return Infinity;
+    best.fill(Infinity);
+    for (let i = 0; i < n; i++) {
+      const d = this._near[i];
+      if (d >= best[k - 1]) continue;
+      let j = k - 1;
+      while (j > 0 && best[j - 1] > d) { best[j] = best[j - 1]; j--; }
+      best[j] = d;
+    }
+    return best[k - 1] + .4;
+  }
+
+  /** this._ratio = a / b per channel (linear), for regions drawn in another colour. */
+  #ratio(a, b) {
+    this._ratio.setRGB(a.r / Math.max(b.r, .004), a.g / Math.max(b.g, .004), a.b / Math.max(b.b, .004));
   }
 
   /** Finish the frame: set instance counts and flag the buffers for upload. */
@@ -632,12 +979,22 @@ export class People {
         mesh.instanceColor.needsUpdate = true;
       }
     }
+    for (const mesh of this.shaped ?? []) {
+      if (!mesh.count) continue;
+      for (const key of ['aBody', 'aCloth']) {
+        const attr = mesh.geometry.attributes[key];
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, mesh.count * 4);
+        attr.needsUpdate = true;
+      }
+    }
   }
 
   /** Free GPU resources. */
   dispose() {
     const P = Object.values(this.parts);
     P[0].material.dispose();
+    this.cardMaterial?.dispose();
     for (const mesh of P) { mesh.geometry.dispose(); mesh.dispose(); }
   }
 }

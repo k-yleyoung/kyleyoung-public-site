@@ -1,7 +1,9 @@
+import './gfx-environment.js'; // first: the materials' environment probe hook (gfx-lighting)
 import { clearFairways } from './local-fairways.js';
 import { withCalhounSite } from './calhoun-site.js';
 import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
+import { fitStreetViewBlocks } from './street-view-blocks.js';
 import { fitEastonBlocks, withEleventhGreen, clearVacantSite } from './easton-streetscape.js';
 import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
 import { withSouthFronts } from './washington-south.js';
@@ -24,6 +26,7 @@ import { NORTH_CHILLICOTHE, mergeNorthArea } from './north-area.js';
 import { OUTER_WEST, mergeOuterWestArea } from './outer-west-area.js';
 import { OUTER_SOUTH, mergeOuterSouthArea } from './outer-south-area.js';
 import { OUTER_EAST, mergeOuterEastArea } from './outer-east-area.js';
+import { AIRPORT, mergeAirportArea } from './airport-ground-area.js';
 import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
@@ -41,6 +44,7 @@ import { withCherryFirstChristian } from './cherry-first-christian.js';
 import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill-laundry-site.js';
 import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
+import { withRailCorridor } from './train-corridor.js';
 
 export class WorldLoadError extends Error {
   constructor(file, cause) {
@@ -54,7 +58,7 @@ export class WorldLoadError extends Error {
 /** Load the entire shared city using the map release named by the game page. */
 export function loadCityWorld(dataUrl, onProgress, fetchImpl) {
   return loadWorld(dataUrl, onProgress, fetchImpl,
-    GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST, OUTER_SOUTH, OUTER_EAST);
+    GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST, OUTER_SOUTH, OUTER_EAST, AIRPORT);
 }
 
 /** Width in metres over which fine heights fade to the coarse grid at the inner region's edge. */
@@ -127,14 +131,18 @@ export class World {
     fitEastonBlocks(this.course);
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);
+    fitStreetViewBlocks(this.course);
     addCivicParking(this.course);
+    withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     this.trees = vegetation.trees;
-    // Local copy: no trees growing through the parking tower (166, -474).
-    for (let i = 0; i < this.trees.length; i += 5) {
-      if (Math.hypot(this.trees[i] - 166, this.trees[i + 1] + 474) < 25) this.trees[i + 2] = this.trees[i + 3] = 0;
+    if (globalThis.document) { // browser only: clear trees for the tower and fairways (Kyle's tree tests have no browser)
+      // Local copy: no trees growing through the parking tower (166, -474).
+      for (let i = 0; i < this.trees.length; i += 5) {
+        if (Math.hypot(this.trees[i] - 166, this.trees[i + 1] + 474) < 25) this.trees[i + 2] = this.trees[i + 3] = 0;
+      }
+      clearFairways(this.trees, course.holes);
     }
-    clearFairways(this.trees, course.holes);
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
     this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);
@@ -502,8 +510,9 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {string} [outerWestManifest] optional Belair and Fairlane expansion beyond the west strip
  * @param {string} [outerSouthManifest] optional US 65 expansion beyond downtown
  * @param {string} [outerEastManifest] optional State Route V and LIV 247 expansion
+ * @param {string} [airportManifest] optional Chillicothe Municipal Airport expansion east of it
  */
-export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest, outerSouthManifest, outerEastManifest) {
+export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest, outerSouthManifest, outerEastManifest, airportManifest) {
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
   const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
   const areaFiles = ['elevation', 'surface', 'trees'];
@@ -515,6 +524,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
     [eastManifest && southManifest && westManifest && northManifest && outerSouthManifest, mergeOuterSouthArea],
     [westManifest && outerWestManifest, mergeOuterWestArea],
     [eastManifest && outerEastManifest, mergeOuterEastArea],
+    [eastManifest && outerEastManifest && airportManifest, mergeAirportArea],
   ].filter(([manifest]) => manifest);
   let done = 0;
   let total = files.length + expansions.length * (1 + areaFiles.length);
@@ -554,13 +564,15 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
   })() : null;
   const [course, heights, surface, trees, inner, ...areas] = await Promise.all([
     coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise,
-    ...expansions.map(([manifest]) => loadArea(manifest)),
+    // The airport tract is optional: a missing or half-uploaded airport never stops the city from loading.
+    ...expansions.map(([manifest, merge]) => merge === mergeAirportArea ? loadArea(manifest).catch((err) => (console.warn(err), null)) : loadArea(manifest)),
   ]);
   let data = { course, heights: decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: new Float32Array(trees) };
   for (const [index, [manifest, merge]] of expansions.entries()) {
     if (!areas[index]) continue;
     if (merge === mergeNorthArea && !(data.course.eastAtlas && data.course.westernAtlas)) continue;
     if (merge === mergeOuterEastArea && !data.course.eastAtlas) continue;
+    if (merge === mergeAirportArea && !data.course.outerEastAtlas) continue;
     try {
       const [area, elevation, land, areaTrees] = areas[index];
       const downtown = merge === mergeSouthArea;
@@ -568,6 +580,7 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
       const treesForArea = downtown ? filterCulturalCornerTrees(areaTrees) : areaTrees;
       data = merge(data.course, data.heights, data.surface, data.trees, survey, elevation, land, treesForArea);
     } catch (err) {
+      if (merge === mergeAirportArea) { console.warn(new WorldLoadError(manifest, err)); continue; }
       throw new WorldLoadError(manifest, err);
     }
   }
