@@ -1,3 +1,4 @@
+import { drawAirport, airportLabel } from './local-airport.js';
 import { CityAerial } from './city-aerial.js';
 import { MAP_PX } from './roam-map.js';
 import { AtlasGeometry } from './atlas-geometry.js';
@@ -127,6 +128,7 @@ export function drawAtlas(a) {
   g.setTransform(bw / w, 0, 0, bh / h, 0, 0);
   g.fillStyle = '#182b29';
   g.fillRect(0, 0, w, h);
+  drawAirport(g, at);
   const [ox, oy] = at([bounds.minX, bounds.minZ]);
   g.imageSmoothingEnabled = true;
   const aerial = a.layer === 'aerial' && town.r.view?.textures?.aerial?.image;
@@ -144,6 +146,7 @@ export function drawAtlas(a) {
   }
   a.geometry ??= new AtlasGeometry(town.r.course);
   a.geometry.paint(g, a, aerial, at);
+  airportLabel(g, at);
   g.fillStyle = aerial ? 'rgba(15,36,31,.13)' : 'rgba(18,35,36,.10)';
   g.fillRect(0, 0, w, h);
 

@@ -5,6 +5,7 @@ import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE, MIR
 import { addWheelBrake } from './car-detail.js';
 import { vehicleTrim, PUNCTURE } from './vehicle.js';
 import { modelSize } from './vehicle-variants.js';
+import { Exotics } from './exotics.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { ackermann } from './drive-dynamics.js';
@@ -1645,6 +1646,7 @@ export class VehicleViews {
     this.detailWheels = new Map();
     this.group = new THREE.Group();
     this.group.name = 'vehicles';
+    this.exotics = indoor || !globalThis.document ? null : new Exotics(this.group); // no models without a page (tests)
     this.kinds = {};
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const finish = vehiclePaint(indoor, weather);
@@ -1863,6 +1865,7 @@ export class VehicleViews {
   /** Start a frame. */
   begin(eye = null) {
     this.eye = eye;
+    this.exotics?.hide();
     for (const mesh of this.chassisBatches) mesh.count = 0;
     for (const K of Object.values(this.kinds)) K.used = 0;
     for (const wheel of this.detailWheels.values()) wheel.count = 0;
@@ -1914,9 +1917,10 @@ export class VehicleViews {
     this._e.set(pitch, -heading, -roll, 'YXZ');
     this._q.setFromEuler(this._e);
     const lift = v.kind === 'heli' ? 0 : this.streetLift?.(x, z) ?? 0;
-    // Flat tyres let the body down onto the rims (vehicle.js tilts it toward them and reports the mean drop).
     const drop = Number.isFinite(v.rideDrop) ? THREE.MathUtils.clamp(v.rideDrop, 0, 0.2) : 0;
     const root = this._root.compose(this._p.set(x, y + lift - drop, z), this._q, this._one);
+    const model = /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1];
+    if (model && this.exotics?.cars.has(model)) { if (!v.cockpit) this.exotics.place(model, root); return; }
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
     this.#queueSmoke(v, K, k, root);

@@ -1,0 +1,163 @@
+// Local-only: a round three-floor car park beside the Dale Drive house, with a lift to browse the cars.
+import * as THREE from 'three';
+import { SURFACE } from './config.js';
+
+export const TOWER = [166, -474];
+const FLOOR = 4.4, RADIUS = 17, RING = 11.8, EXIT = [TOWER[0], TOWER[1] + RADIUS + 13];
+const PER_FLOOR = [8, 9, 9];
+
+// Where each car stands: nose towards the lift, with a gap on the ground floor for the way in.
+function bays() {
+  const out = [];
+  PER_FLOOR.forEach((count, floor) => {
+    for (let i = 0; i < count; i++) {
+      const gap = floor === 0 ? .7 : 0;
+      const a = Math.PI / 2 + gap + (i + .5) * (Math.PI * 2 - 2 * gap) / count;
+      out.push({ floor, x: TOWER[0] + Math.cos(a) * RING, z: TOWER[1] + Math.sin(a) * RING, heading: Math.atan2(-Math.cos(a), Math.sin(a)), a });
+    }
+  });
+  return out;
+}
+export const BAYS = bays();
+
+const APRON = 23;
+
+// The lot slopes. Put the floor above the highest ground under it, with a ramp all round,
+// and teach the world that this is flat pavement.
+export function towerBase(world) {
+  if (world.towerFloor != null) return world.towerFloor;
+  const ground = world.heightAt.bind(world), surface = world.surfaceAt.bind(world);
+  let high = -Infinity, low = Infinity;
+  for (let x = -APRON; x <= APRON; x += 1) for (let z = -APRON; z <= APRON; z += 1) {
+    if (Math.hypot(x, z) > APRON) continue;
+    const y = ground(TOWER[0] + x, TOWER[1] + z);
+    if (Math.hypot(x, z) <= RADIUS) high = Math.max(high, y);
+    low = Math.min(low, y);
+  }
+  const floor = high + .3;
+  world.towerFloor = floor; world.towerLow = low - .5;
+  const reach = (x, z) => Math.hypot(x - TOWER[0], z - TOWER[1]);
+  const flat = (before) => (x, z, ...rest) => {
+    const r = reach(x, z), y = before(x, z, ...rest);
+    return r >= APRON ? y : r <= RADIUS ? floor : floor + (y - floor) * (r - RADIUS) / (APRON - RADIUS);
+  };
+  for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
+  world.surfaceAt = (x, z, ...rest) => reach(x, z) < APRON ? SURFACE.ROAD : surface(x, z, ...rest);
+  return floor;
+}
+
+export function placeInTower(roam, names) {
+  const base = towerBase(roam.world);
+  names.forEach((name, i) => {
+    const v = roam.vehicles.get('exotic:' + name), b = BAYS[i];
+    if (v && b) Object.assign(v, { x: b.x, z: b.z, heading: b.heading, y: base + b.floor * FLOOR, pitch: 0, roll: 0 });
+  });
+}
+
+function building(y, low, world) {
+  const g = new THREE.Group();
+  const lambert = color => new THREE.MeshLambertMaterial({ color });
+  const put = (geo, mat, x, py, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, py, z); g.add(m); return m; };
+  for (let f = 0; f <= 3; f++) {
+    const top = f === 3;
+    const slab = put(new THREE.RingGeometry(2.6, RADIUS, 64), new THREE.MeshBasicMaterial({ color: top ? 0x6d747b : 0x8a9096, side: THREE.DoubleSide }), 0, f * FLOOR + (f ? -.08 : .04), 0);
+    slab.rotation.x = -Math.PI / 2;
+    if (!f) continue;
+    const edge = put(new THREE.TorusGeometry(RADIUS, .22, 10, 96), lambert(0xc8102e), 0, f * FLOOR - .15, 0);
+    edge.rotation.x = Math.PI / 2;
+    if (!top) { const rail = put(new THREE.TorusGeometry(RADIUS - .1, .06, 8, 96), lambert(0xe8e8e8), 0, f * FLOOR + 1, 0); rail.rotation.x = Math.PI / 2; }
+    // Ceiling lights, so the floor below is not gloomy.
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; put(new THREE.BoxGeometry(.25, .08, 2.6), new THREE.MeshBasicMaterial({ color: 0xfff6dc }), Math.cos(a) * 7, f * FLOOR - .14, Math.sin(a) * 7).rotation.y = Math.PI / 2 - a; }
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = Math.PI / 2 + (i + .5) * Math.PI / 6;
+    put(new THREE.CylinderGeometry(.25, .25, FLOOR * 3, 12), lambert(0xd5d8dc), Math.cos(a) * (RADIUS - .5), FLOOR * 1.5, Math.sin(a) * (RADIUS - .5));
+  }
+  put(new THREE.CylinderGeometry(2.5, 2.5, FLOOR * 3 + 1.4, 32, 1, true), new THREE.MeshLambertMaterial({ color: 0x9fd4ef, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }), 0, FLOOR * 1.5 + .7, 0);
+  const car = put(new THREE.CylinderGeometry(2.2, 2.2, .2, 32), lambert(0xffd400), 0, .15, 0);
+  g.userData.lift = car;
+  // Solid base under the floor, and a concrete ramp down to the grass all the way round.
+  put(new THREE.CylinderGeometry(RADIUS, RADIUS, y - low, 96, 1, true), lambert(0x5c6167), 0, -(y - low) / 2, 0);
+  const ramp = new THREE.RingGeometry(RADIUS, APRON, 96, 8), p = ramp.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    // RingGeometry lies in x/y; lay it flat and follow the same slope the wheels use.
+    const x = p.getX(i), z = -p.getY(i);
+    p.setXYZ(i, x, world.heightAt(TOWER[0] + x, TOWER[1] + z) - y + .16, z);
+  }
+  ramp.computeVertexNormals();
+  g.add(new THREE.Mesh(ramp, new THREE.MeshLambertMaterial({ color: 0x8f9498, side: THREE.DoubleSide })));
+  g.position.set(TOWER[0], y, TOWER[1]);
+  return g;
+}
+
+export class Tower {
+  constructor(roam) {
+    this.roam = roam; this.open = false; this.floor = 0; this.height = 0; this.pick = 0; this.keys = new Set();
+    this.panel = document.createElement('div');
+    this.panel.style.cssText = 'position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:1002;display:none;padding:12px 18px;background:#0f1c17ee;color:#fff;border-radius:12px;font:600 15px system-ui;text-align:center;white-space:pre';
+    this.hint = this.panel.cloneNode();
+    this.hint.textContent = 'Press G for the lift';
+    document.body.append(this.panel, this.hint);
+    addEventListener('keyup', e => this.keys.delete(e.code));
+    addEventListener('keydown', e => {
+      if (e.repeat) return;
+      if (!this.open) { if (e.code === 'KeyG' && this.near) this.start(); return; }
+      const n = this.cars().length;
+      if (e.code === 'KeyG' || e.code === 'Escape') this.close();
+      else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.pick = (this.pick + n - 1) % n;
+      else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.pick = (this.pick + 1) % n;
+      else if (/^Digit[123]$/.test(e.code)) { this.floor = Number(e.code.slice(5)) - 1; this.pick = 0; }
+      else if (e.code === 'Enter') this.drive();
+    });
+    setInterval(() => this.tick(), 150);
+  }
+
+  // Cars still standing on the chosen floor.
+  cars() {
+    const y = this.roam.world.heightAt(...TOWER) + this.floor * FLOOR;
+    return [...this.roam.vehicles.values()].filter(v => v.id.startsWith('exotic:') && Math.abs(v.y - y) < 1.5 && Math.hypot(v.x - TOWER[0], v.z - TOWER[1]) < RADIUS);
+  }
+
+  tick() {
+    const scene = this.roam.vviews?.group.parent;
+    if (scene && !this.model) { this.model = building(towerBase(this.roam.world), this.roam.world.towerLow, this.roam.world); scene.add(this.model); }
+    const p = this.roam.player;
+    this.near = p.mode === 'foot' && Math.hypot(p.x - TOWER[0], p.z - TOWER[1]) < 6;
+    this.hint.style.display = this.near && !this.open ? 'block' : 'none';
+    this.panel.style.display = this.open ? 'block' : 'none';
+    if (!this.open) return;
+    const list = this.cars(), v = list[this.pick % (list.length || 1)];
+    this.panel.textContent = `FLOOR ${this.floor + 1} of 3  ·  ${v ? v.id.slice(7).toUpperCase() : 'empty'}\n1 2 3 floor   A / D car   Enter drive it   G leave`;
+  }
+
+  start() { this.open = true; this.floor = 0; this.pick = 0; this.height = 0; this.angle = null; this.roam.wantLock = false; this.roam.input.unlock(); }
+  close() { this.open = false; this.roam.cam.fresh = true; if (this.model) this.model.userData.lift.position.y = .15; }
+
+  async drive() {
+    const list = this.cars(), v = list[this.pick % (list.length || 1)];
+    if (!v) return;
+    this.close();
+    Object.assign(v, { x: EXIT[0], z: EXIT[1], heading: Math.PI, y: this.roam.world.heightAt(...EXIT), speed: 0 });
+    await this.roam.teleport(EXIT[0] + 2.2, EXIT[1], Math.PI);
+    this.roam.enterVehicle({ id: v.id });
+  }
+
+  // Camera while in the lift: rides between floors and turns to the chosen car. Returns true while open.
+  frame(dt) {
+    if (!this.open) return false;
+    this.roam.input.keys.clear();
+    const base = this.roam.world.heightAt(...TOWER), cam = this.roam.camera;
+    this.height += (this.floor * FLOOR - this.height) * Math.min(1, dt * 2.5);
+    this.model.userData.lift.position.y = this.height + .15;
+    const list = this.cars(), v = list[this.pick % (list.length || 1)];
+    const want = v ? Math.atan2(v.z - TOWER[1], v.x - TOWER[0]) : Math.PI / 2;
+    this.angle = this.angle ?? want;
+    this.angle += Math.atan2(Math.sin(want - this.angle), Math.cos(want - this.angle)) * Math.min(1, dt * 5);
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    cam.up.set(0, 1, 0);
+    cam.position.set(TOWER[0] + c * 3.2, base + this.height + 2.5, TOWER[1] + s * 3.2);
+    cam.lookAt(TOWER[0] + c * RING, base + this.height + .6, TOWER[1] + s * RING);
+    this.roam.setRoamFov(68);
+    return true;
+  }
+}

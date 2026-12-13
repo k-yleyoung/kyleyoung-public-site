@@ -1,0 +1,77 @@
+// Local-only: the Roadster's thrusters. Boost, hover, fly and flip.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// About 5 s of full thrust per tank (Tesla's figure). The real refill takes 2-6 hours; here it is 20 s.
+const TANK = 5, REFILL_SECONDS = 20, GRAVITY = 9.81, LIFT = 18, HOVER_DRAIN = .55;
+
+export class Roadster {
+  constructor(roam) {
+    this.roam = roam; this.keys = new Set(); this.hover = 0; this.climb = 0; this.tank = TANK; this.flip = null; this.car = null;
+    addEventListener('keyup', e => this.keys.delete(e.code));
+    addEventListener('keydown', e => {
+      this.keys.add(e.code);
+      const kind = { Digit1: 'back', Digit2: 'front', Digit3: 'roll' }[e.code];
+      if (kind && !e.repeat && !this.flip && this.driving() && this.hover > 3) this.flip = { kind, t: 0 };
+    });
+    addEventListener('blur', () => this.keys.clear());
+    this.help = document.createElement('div');
+    this.help.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:1001;display:none;padding:7px 14px;background:#000a;color:#fff;border-radius:8px;font:600 13px system-ui;white-space:nowrap';
+    document.body.append(this.help);
+    setInterval(() => {
+      const on = this.driving();
+      this.help.style.display = on ? 'block' : 'none';
+      const gas = `THRUSTERS ${this.tank.toFixed(1)} s`;
+      if (on) this.help.textContent = this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up  ·  Space thrust  Shift hold height  X boost  ·  1 2 3 flips`
+        : `${gas}  ·  Space lift off  X boost`;
+      // Getting out drops the car back onto the ground.
+      else if (this.hover > 0 && this.car) this.land(this.car);
+    }, 150);
+  }
+
+  driving() { return this.roam.myVehicle()?.id === 'exotic:tesla'; }
+
+  land(v) {
+    this.hover = 0; this.climb = 0; this.flip = null;
+    Object.assign(v, { y: this.roam.world.heightAt(v.x, v.z), pitch: 0, roll: 0 });
+  }
+
+  // Returns true when the thrusters are flying the car, so the road physics is skipped.
+  step(v, control, dt) {
+    if (v.id !== 'exotic:tesla') return false;
+    this.car = v;
+    const k = this.keys, hold = k.has('ShiftLeft') || k.has('ShiftRight');
+    const up = k.has('Space') && this.tank > 0, boost = k.has('KeyX') && this.tank > 0;
+    if (this.hover <= 0) this.tank = Math.min(TANK, this.tank + dt * TANK / REFILL_SECONDS);
+    if (boost) this.tank = Math.max(0, this.tank - dt);
+    if (this.hover <= 0 && !up) {
+      if (boost) v.speed = Math.min(111, v.speed + 22 * dt);
+      return false;
+    }
+    // Gravity always pulls; the thrusters fight it while there is gas.
+    if (up) { this.climb += (LIFT - GRAVITY) * dt; this.tank = Math.max(0, this.tank - dt); }
+    else if (hold && this.tank > 0) { this.climb *= Math.exp(-6 * dt); this.tank = Math.max(0, this.tank - HOVER_DRAIN * dt); }
+    else this.climb -= GRAVITY * dt;
+    // A last puff of gas cushions the landing.
+    if (this.climb < -5 && this.hover < -this.climb * .7) this.climb = Math.min(-4, this.climb + 45 * dt);
+    this.hover = Math.max(0, this.hover + this.climb * dt);
+    if (this.hover <= 0 && !up) { this.land(v); return false; }
+    const gas = clamp(control.throttle ?? 0, -1, 1);
+    v.speed = clamp(v.speed + (gas * 8 + (boost ? 45 : 0)) * dt, -20, 111);
+    if (!gas && !boost) v.speed *= Math.exp(-.1 * dt);
+    v.heading += clamp(control.steer ?? 0, -1, 1) * 1.7 * dt;
+    v.lat = 0; v.steer = 0;
+    const b = this.roam.world.course.bounds;
+    const nx = v.x + Math.sin(v.heading) * v.speed * dt, nz = v.z - Math.cos(v.heading) * v.speed * dt;
+    const field = this.roam.world.airport?.(nx, nz);
+    v.x = field ? nx : clamp(nx, b.minX + 5, b.maxX - 5);
+    v.z = field ? nz : clamp(nz, b.minZ + 5, b.maxZ - 5);
+    v.y = this.roam.world.heightAt(v.x, v.z) + this.hover;
+    v.pitch = -.15 * gas; v.roll = .25 * (control.steer ?? 0);
+    if (this.flip) {
+      this.flip.t += dt / 1.1;
+      const a = Math.min(1, this.flip.t) * Math.PI * 2;
+      if (this.flip.kind === 'roll') v.roll = a; else v.pitch = this.flip.kind === 'back' ? a : -a;
+      if (this.flip.t >= 1) this.flip = null;
+    }
+    return true;
+  }
+}

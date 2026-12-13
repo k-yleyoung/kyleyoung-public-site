@@ -1,0 +1,92 @@
+// Local-only: list at the top left of the city map, and a teleport panel at the bottom right.
+import { Extras, GARAGE, ROCKET } from './local-extras.js';
+import { isMuted, setMuted } from './local-mute.js';
+import { Phone } from './local-phone.js';
+import { Banking } from './local-bank.js';
+import { Hoops } from './local-hoops.js';
+import { Crime } from './local-crime.js';
+
+const el = (tag, css, text, onclick) => {
+  const e = document.createElement(tag);
+  e.style.cssText = css;
+  if (text) e.textContent = text;
+  if (onclick) { e.type = 'button'; e.onclick = onclick; }
+  return e;
+};
+const BTN = 'display:block;width:100%;text-align:left;margin:0 0 4px;padding:8px 14px;background:#1d3129;color:#f3efe2;border:1px solid #4b6a5c;border-radius:6px;font:600 14px system-ui;cursor:pointer';
+
+export class LocalMenu {
+  constructor(roam) {
+    this.roam = roam;
+    this.extras = new Extras(roam);
+    this.phone = new Phone(roam, this);
+    this.bank = new Banking(roam);
+    this.hoops = new Hoops(roam);
+    this.crime = new Crime(roam);
+    this.side = el('div', 'position:fixed;left:384px;top:118px;z-index:1000;width:190px;max-height:75vh;overflow:auto;display:none');
+    this.open = el('button', BTN + ';position:fixed;right:14px;bottom:14px;width:auto;z-index:1001', 'Teleport (Y)', () => this.press());
+    this.panel = el('div', 'position:fixed;right:14px;bottom:62px;width:250px;max-height:60vh;overflow:auto;z-index:1001;padding:10px;background:#0f1c17ee;border-radius:10px;display:none');
+    document.body.append(this.side, this.open, this.panel);
+    const act = (label, run) => this.side.append(el('button', BTN, label, run));
+    const leave = name => () => { roam.town.close(); roam.hud.emit(name); };
+    act('Resume', () => roam.town.close());
+    act('Teleport', () => this.toggle(true));
+    act('⛳ Play 9 holes (golf cart)', () => { roam.town.close(); if (!roam.startGolf(9)) roam.hud.toast('Get out of the car or plane first, then pick golf again.'); });
+    act('✈ Show airport on map', () => { const a = roam.town.atlas; a.cx = 5104; a.cz = 3018; a.scale = .45; a.constrain(); a.schedule(); });
+    act(isMuted() ? 'Sound: off' : 'Sound: on', () => {});
+    const sound = this.side.lastChild;
+    sound.onclick = () => { setMuted(!isMuted()); sound.textContent = isMuted() ? 'Sound: off' : 'Sound: on'; };
+    for (const [label, name] of [['Your avatar', 'appearance'], ['Homes & land', 'homes'], ['Town guide & jobs', 'town-guide'], ['Street jobs', 'street-jobs'], ['Game day', 'game-day'], ['City Line', 'city-line'], ['Postcard hunt', 'postcards']]) act(label, leave(name));
+    act('Settings & controls', () => { roam.town.close(); roam.fullMenu = true; roam.setPaused(true); roam.fullMenu = false; });
+    addEventListener('keydown', e => { if (e.code === 'KeyY' && !e.repeat && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) this.press(); });
+    addEventListener('keydown', e => { if (e.code === 'Escape') { this.toggle(false); this.phone.toggle(false); } }, true);
+    setInterval(() => {
+      // A marked spot only lasts while the map is open.
+      if (!roam.town?.atlas?.active) this.spot = null;
+      this.open.textContent = this.spot ? 'Teleport to marked spot (Y)' : 'Teleport (Y)';
+    }, 100);
+    setInterval(() => { this.open.style.bottom = roam.player.mode === 'vehicle' && !roam.town?.atlas?.active ? '150px' : '14px'; this.panel.style.bottom = parseInt(this.open.style.bottom) + 48 + 'px'; this.side.style.display = roam.town?.atlas?.active ? 'block' : 'none'; }, 100);
+  }
+
+  // With a spot marked on the map, go there; otherwise show the list of places.
+  press() {
+    if (this.spot && this.roam.town?.atlas?.active) {
+      const spot = this.spot;
+      this.spot = null;
+      this.go(spot, !this.roam.myVehicle());
+    } else this.toggle();
+  }
+
+  places() {
+    const course = this.roam.course, out = [['Spawn', course.spawn?.pos ?? [160, 215]], ['Parking tower (803 Dale)', [166, -468]], ['Livingston County airport (KCHT)', [5240, 3430]], ['KCHT runway (the planes)', [5160, 3360]]];
+    out.push(['Curnow Garage', [GARAGE[0] - 10, GARAGE[1]]], ['Starship (803 Dale Drive)', [ROCKET[0] - 25, ROCKET[1]]]);
+    for (const s of this.crime?.sites() ?? []) out.push([({ guns: '🔫 ', weed: '🌿 ' }[s.kind] ?? '🏦 ') + s.name, s.pos]);
+    const seen = new Set();
+    for (const p of [...(course.places ?? [])].sort((a, b) => String(a.name).localeCompare(String(b.name)))) {
+      if (p.name && p.pos && !seen.has(p.name)) { seen.add(p.name); out.push([p.name, p.pos]); }
+    }
+    return out;
+  }
+
+  // Land on the nearest road point, facing along it, so it works in a car too.
+  go([x, z], exact = false) {
+    let best = null, d = 150;
+    if (!exact) for (const r of this.roam.course.roads ?? []) (r.pts ?? []).forEach((p, i) => {
+      const k = Math.hypot(p[0] - x, p[1] - z);
+      if (k < d) { d = k; const q = r.pts[i + 1] ?? r.pts[i - 1] ?? p; best = [p[0], p[1], Math.atan2(q[0] - p[0], p[1] - q[1])]; }
+    });
+    if (this.roam.town?.atlas?.active) this.roam.town.close();
+    this.panel.style.display = 'none';
+    this.roam.teleport(...(best ?? [x, z]));
+  }
+
+  toggle(show = this.panel.style.display === 'none', fromPhone = false) {
+    if (!show) { this.panel.style.display = 'none'; return; }
+    this.roam.wantLock = false;
+    this.roam.input.unlock();
+    const back = el('button', BTN + ';position:sticky;top:0;background:#3a2a22', fromPhone ? '‹ Back to phone' : '✕ Close', () => { this.toggle(false); if (fromPhone) this.phone.toggle(true); });
+    this.panel.replaceChildren(back, el('div', 'color:#f3efe2;font:700 15px system-ui;margin:0 0 8px', 'Teleport to'),
+      ...this.places().map(([name, pos]) => el('button', BTN, name, () => this.go(pos))));
+    this.panel.style.display = 'block';
+  }
+}

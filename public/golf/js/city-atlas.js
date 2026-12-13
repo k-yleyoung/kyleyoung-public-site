@@ -180,6 +180,8 @@ export class CityAtlas {
   }
   open() {
     const town = this.town;
+    for (const s of town.r.local?.crime.sites() ?? []) if (!this.places.some(p => p.name === s.name))
+      this.places.push({ id: 'local:' + s.name, name: s.name, type: { guns: 'gun store', weed: 'dispensary', bank: 'bank' }[s.kind], note: 'Walk up and press E.', category: 'town', icon: 'bag', pos: s.pos });
     if (
       this.active ||
       town.r.player.mode === 'golf' ||
@@ -859,8 +861,11 @@ export class CityAtlas {
       const [x, y] = here(e);
       if (Math.hypot(x - p.ox, y - p.oy) > 4) return;
       const target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
+      // Local copy: a click marks the spot; Y (or the button) teleports there.
+      const spot = target?.place.pos ?? this.worldAt(x, y);
       if (target) this.select(target.place, false);
       else this.selectPoint(x, y);
+      if (this.place(spot)) this.town.r.local.spot = spot;
     });
     c.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
   }
