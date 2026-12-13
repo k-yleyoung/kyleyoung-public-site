@@ -30,10 +30,19 @@ function paved(x, z) {
   return (x > 5130 && x < 5340 && z > 3330 && z < 3530) || (z > 3685 && z < 3745);
 }
 
+// Resolves true once the country beyond the map is in, or false if its heights could not be fetched
+// (offline, or a host the model bucket does not serve): the world then stays the town's own map.
 export async function extendWorld(world) {
   if (world.airportReady) return world.airportReady;
   return world.airportReady = (async () => {
-    heights = new Float32Array(await (await fetch(BASE + 'dem.bin')).arrayBuffer());
+    try {
+      const res = await fetch(BASE + 'dem.bin');
+      if (!res.ok) throw new Error('dem.bin ' + res.status);
+      heights = new Float32Array(await res.arrayBuffer());
+    } catch (e) {
+      console.warn('The country around the airport could not load', e);
+      return false;
+    }
     const b = world.course.bounds;
     // Outside the town's own map, the game's world is the real terrain.
     const outside = (x, z) => !within(b, x, z) && within(REGION, x, z);
@@ -47,6 +56,7 @@ export async function extendWorld(world) {
     wrap('terrainHeightAt', groundAt);
     wrap('surfaceAt', (x, z) => paved(x, z) ? SURFACE.ROAD : SURFACE.ROUGH);
     wrap('waterAt', () => null);
+    return true;
   })();
 }
 

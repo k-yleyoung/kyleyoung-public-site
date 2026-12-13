@@ -58,7 +58,8 @@ export class Planes {
     const ready = this.roam.world.airportReady;
     if (!scene || this.loaded || !ready) return;
     // airportReady is a promise: wait until the real ground heights are in before parking anything on them.
-    if (!this.grounded) { ready.then(() => { this.grounded = true; }); return; }
+    // Wait once. The planes park inside the town's map, so they go out whether or not the country beyond loaded.
+    if (!this.grounded) { if (!this.waiting) this.waiting = ready.then(() => { this.grounded = true; }, () => { this.grounded = true; }); return; }
     this.loaded = true;
     this.scene = scene;
     const loader = new GLTFLoader();

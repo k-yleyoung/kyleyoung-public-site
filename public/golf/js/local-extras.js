@@ -122,7 +122,7 @@ export class Extras {
     const scene = this.roam.vviews?.group.parent;
     if (!scene || this.built) return;
     this.built = true;
-    extendWorld(this.roam.world).then(() => scene.add(airportModel(this.roam.world.course.bounds)));
+    extendWorld(this.roam.world).then(ok => { if (ok) scene.add(airportModel(this.roam.world.course.bounds)); });
     this.building = garage(this.roam.world.heightAt(...GARAGE));
     scene.add(this.building);
     new GLTFLoader().load(EXOTICS_BASE + 'starship.glb', ({ scene: model }) => {
