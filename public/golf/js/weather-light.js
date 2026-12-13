@@ -6,9 +6,9 @@ const GREY_HORIZON = new THREE.Color(0xaeb9c2);
 const RAIN_HAZE = new THREE.Color(0xafbdc6);
 const DIFFUSE = new THREE.Color(0.65, 0.70, 0.76);
 const NIGHT_ZENITH = new THREE.Color(0x0c182c);
-const NIGHT_HORIZON = new THREE.Color(0x2b3d56);
+const NIGHT_HORIZON = new THREE.Color(0x3a5070);
 const NIGHT_CLOUD = new THREE.Color(0x253047);
-const NIGHT_FOG = new THREE.Color(0x192b40);
+const NIGHT_FOG = new THREE.Color(0x243a56);
 const TWILIGHT_HORIZON = new THREE.Color(0xefad8d);
 const TWILIGHT_ZENITH = new THREE.Color(0x355687);
 const LOW_SUN = new THREE.Color(1.44, .91, .58);
@@ -20,7 +20,7 @@ export function lowSunDirection(out, night, morning = false) {
   const altitude = .105 + (.42 - night) * .63;
   return out.set(morning ? .99 : -.99, altitude, -.139).normalize();
 }
-const MOONLIGHT = new THREE.Color(0.069, 0.098, 0.151);
+const MOONLIGHT = new THREE.Color(0.17, 0.22, 0.32); // brighter local nights
 const SKY_FOG_SCALE = 0.85;
 
 export function weatherUniforms() {

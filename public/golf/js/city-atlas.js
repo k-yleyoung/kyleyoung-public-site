@@ -2,6 +2,7 @@ import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
+import { mapBounds, onAirport } from './local-airport.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
 import { storefrontFor } from './storefronts.js';
@@ -137,7 +138,7 @@ export class CityAtlas {
     if (Array.isArray(id)) {
       const [x, z] = id;
       const { course, world } = this.town.r;
-      const { minX, maxX, minZ, maxZ } = course.bounds;
+      const { minX, maxX, minZ, maxZ } = mapBounds(course.bounds);
       if (id.length !== 2 || !Number.isFinite(x) || !Number.isFinite(z) ||
           x < minX || x > maxX || z < minZ || z > maxZ ||
           world?.inBounds?.(x, z) === false) return undefined;
@@ -177,6 +178,8 @@ export class CityAtlas {
   }
   open() {
     const town = this.town;
+    for (const s of town.r.local?.crime.sites() ?? []) if (!this.places.some(p => p.name === s.name))
+      this.places.push({ id: 'local:' + s.name, name: s.name, type: { guns: 'gun store', weed: 'dispensary', bank: 'bank' }[s.kind], note: 'Walk up and press E.', category: 'town', icon: 'bag', pos: s.pos });
     if (
       this.active ||
       town.r.player.mode === 'golf' ||
@@ -662,7 +665,7 @@ export class CityAtlas {
     const first = !this.width;
     this.width = w;
     this.height = h;
-    const b = this.town.r.course.bounds;
+    const b = mapBounds(this.town.r.course.bounds);
     this.minimum = 0.94 * Math.min(w / (b.maxX - b.minX), h / (b.maxZ - b.minZ));
     if (first) {
       const p = this.town.r.player;
@@ -675,7 +678,7 @@ export class CityAtlas {
     this.schedule();
   }
   constrain() {
-    const b = this.town.r.course.bounds;
+    const b = mapBounds(this.town.r.course.bounds);
     this.scale = clamp(this.scale, this.minimum, 3.5);
     const bound = (v, lo, hi, pixels) => {
       const half = pixels / (2 * this.scale);
@@ -856,8 +859,11 @@ export class CityAtlas {
       const [x, y] = here(e);
       if (Math.hypot(x - p.ox, y - p.oy) > 4) return;
       const target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
+      // Local copy: a click marks the spot; Y (or the button) teleports there.
+      const spot = target?.place.pos ?? this.worldAt(x, y);
       if (target) this.select(target.place, false);
       else this.selectPoint(x, y);
+      if (this.place(spot)) this.town.r.local.spot = spot;
     });
     c.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
   }

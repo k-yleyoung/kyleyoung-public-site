@@ -33,6 +33,8 @@ import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR } from './avatar.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
+import { LocalMenu } from './local-menu.js';
+import { TOWER, placeInTower } from './local-tower.js';
 import { VEHICLES, CRAWLER_DEMO_ID, PARKED_TRIMS, parkedVehicleKind, newVehicle, newHeli, vehicleStep, heliStep, seatPosition, doorPosition, isDeepVehicleWater } from './vehicle.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { streetStopSigns } from './streetkit.js';
@@ -82,15 +84,15 @@ const CORA_LOOK = [1, 6, 3, 4];
 const CART_COLOUR = 0xf1f0ea;
 // Camera per view: default distance, zoom range, default pitch.
 const CAM = {
-  foot: { dist: 4.6, min: 1.8, max: 12, pitch: 0.22, height: 1.55 },
-  vehicle: { dist: 7.8, min: 4.5, max: 20, pitch: 0.2, height: 1.5 },
+  foot: { dist: 6.2, min: 1.8, max: 14, pitch: 0.2, height: 1.65 },
+  vehicle: { dist: 11, min: 4.5, max: 24, pitch: 0.2, height: 2 },
   heli: { dist: 17, min: 9, max: 40, pitch: 0.24, height: 2.2 },
   interior: { dist: 8, min: 3, max: 14, pitch: 1.15, height: 1.1 },
 };
 const DRIVE_VIEWS = [
   { label: 'Chase camera', distance: CAM.vehicle.dist, tilt: 0 },
-  { label: 'Close chase camera', distance: 5.2, tilt: -0.08 },
-  { label: 'Wide chase camera', distance: 12.4, tilt: 0.09 },
+  { label: 'Close chase camera', distance: 7.8, tilt: -0.04 },
+  { label: 'Wide chase camera', distance: 16, tilt: 0.07 },
   { label: 'Hood camera', distance: CAM.vehicle.dist, tilt: 0, hood: true },
   { label: "Driver's-eye camera", distance: CAM.vehicle.dist, tilt: 0, cockpit: true },
 ];
@@ -375,10 +377,16 @@ export class Roam {
         this.addVehicle(newVehicle(kind, [x,z], heading, { id: 'park:' + (91000+i), colour })));
     }
     for (const v of drivewayParking(w, this.env)) this.addVehicle(v);
+    // Local test cars in a row beside the spawn point.
+    const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
+    // The downloaded cars live in the parking tower by the Dale Drive house.
+    const exotics = ["mclaren", "bolide", "corvette", "divo", "mustang", "mache", "rb22", "alphard", "supra", "gt3rs", "f1", "f40", "huayra", "revuelto", "laferrari", "countach", "fordgt", "amg", "jesko", "attack", "m600lt", "mp45", "mp421", "gt3", "c8", "tesla"];
+    for (const name of exotics) this.addVehicle(Object.assign(newVehicle('coupe', [...TOWER], 0, { id: 'exotic:' + name }), {}));
     for (const v of this.vehicles.values()) {
       if (v.kind === 'heli') heliStep(v, { engine: false }, w, 1 / 60);
-      else vehicleStep(v, {}, w, 1 / 60);
+      else if (!v.id.startsWith('exotic:')) vehicleStep(v, {}, w, 1 / 60);
     }
+    placeInTower(this, exotics);
   }
 
   addVehicle(v) {
@@ -423,6 +431,7 @@ export class Roam {
   bindUi() {
     const hud = this.hud;
     hud.on('pause', () => this.setPaused(true));
+    this.local = new LocalMenu(this);
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
@@ -657,12 +666,15 @@ export class Roam {
     const a = this.avatar;
     const wasZ = a.z;
     const move = moveFromInput({ forward: i.forward, strafe: i.strafe }, this.cam.yaw);
+    // Third-person follow: while moving forward, swing the camera in behind the runner.
+    if (i.forward > 0 && !this.aiming && this.cam.idle > 0.3) this.cam.yaw = wrap(this.cam.yaw + wrap(a.heading - this.cam.yaw) * (1 - Math.exp(-6 * dt)));
     if (env === this.env && !a.swimming) {
       // Moving cars already have their own contact rules. Parked vehicles are solid on foot.
       const parked = [];
       for (const v of this.vehicles.values()) {
         if (Math.abs(v.x - a.x) > 8 || Math.abs(v.z - a.z) > 8 || Math.abs(v.speed) > 0.6 || (v.kind === 'heli' && !v.landed)) continue;
         const s = VEHICLES[v.kind];
+        if (v.y - this.avatar.y > 2) continue;
         parked.push({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, top: v.y + s.height });
       }
       const bike = this.roadside?.footObstacle(a);
@@ -678,7 +690,7 @@ export class Roam {
       if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
-    const input = { move, run: i.run, jump: i.jump };
+    const input = { move, run: !i.run, jump: i.jump }; // run by default, hold Shift to walk
     const glide = this.inside?.rink?.step(a, input, dt);
     if (!glide) avatarStep(a, input, env, dt);
     else if (typeof glide === 'string') this.hud.showNotice(glide, 2);
@@ -745,10 +757,13 @@ export class Roam {
         this.game.sound?.horn?.(v);
         if (this.systems.authority === 'host') this.systems.peds.warnOfHorn(v);
       }
-      const control = core.driveControl(i);
+      let control = core.driveControl(i);
       this.driveLoad = control.throttle;
       this.driveBraking = control.brake || control.handbrake || v.speed * control.throttle < -0.05;
-      hits = vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
+      // Test cars: Space is a real brake, Shift is the handbrake.
+      if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
+      const flown = this.local?.extras.roadster.step(v, control, dt);
+      hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness }).hits;
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
@@ -757,6 +772,7 @@ export class Roam {
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
     }
+    this.local?.extras.collide(v, dt);
     v.moved = true;
     let impact = 0, strongest = null;
     for (const h of hits) {
@@ -768,6 +784,9 @@ export class Roam {
         if (this.systems.authority === 'host') {
           this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: h.speed / 12 });
         }
+        // Thrown: up and along the car's path, the harder the hit the further.
+        if (q) (this.flung ??= new Map()).set(q.id, { t: this.time, up: 2.5 + h.speed * .3,
+          vx: (h.dir?.[0] ?? 0) * h.speed * .85, vz: (h.dir?.[1] ?? 0) * h.speed * .85, at: this.time });
         this.reportHeat(h.speed >= 12 ? 'kill' : 'hitPed');
         // Contract fields (kind, damage, weapon, point, from) plus the collision details.
         this.emit('hit', { by: 'me', target: 'ped', id: h.id, speed: h.speed, vehicleId: v.id,
@@ -811,7 +830,7 @@ export class Roam {
 
   othersNear(v) {
     const out = [];
-    for (const o of this.vehicles.values()) if (o !== v && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
+    for (const o of this.vehicles.values()) if (o !== v && !(Math.abs(o.y - v.y) > 2.5) && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
     for (const c of this.systems.traffic.cars) if (Math.abs(c.x - v.x) < 30 && Math.abs(c.z - v.z) < 30) out.push(c);
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
     return out;
@@ -819,13 +838,13 @@ export class Roam {
 
   bodiesNear(v) {
     const out = [];
-    if (!canDamage(this.world, v)) return out;
+    // Local copy: cars hit walking people everywhere, including safe zones.
     for (const q of this.systems.peds.peds) {
-      if (q.state === 'down' || q.state === 'gone' || !canDamage(this.world, q)) continue;
+      if (q.state === 'down' || q.state === 'gone') continue;
       if (Math.abs(q.x - v.x) < 20 && Math.abs(q.z - v.z) < 20) out.push({ id: q.id, x: q.x, y: this.world.terrainHeightAt?.(q.x, q.z), z: q.z, r: 0.35 });
     }
     // Other players (roam-net.js); golfers carry protected: true and are passed through.
-    for (const b of this.net?.bodies ?? []) if (Math.abs(b.x - v.x) < 20 && Math.abs(b.z - v.z) < 20) out.push(b);
+    if (canDamage(this.world, v)) for (const b of this.net?.bodies ?? []) if (Math.abs(b.x - v.x) < 20 && Math.abs(b.z - v.z) < 20) out.push(b);
     return out;
   }
 
@@ -1895,7 +1914,7 @@ export class Roam {
     }
     for (const v of this.vehicles.values()) {
       if (v.id?.startsWith('garage:') && !v.id.startsWith('garage:' + (this.net?.me ?? 'p1') + ':')) continue;
-      if (v.driver || v.wrecked || !near(v.x, v.z, 12)) continue;
+      if (v.driver || v.wrecked || !near(v.x, v.z, 12) || v.y - p.y > 2) continue;
       const s = VEHICLES[v.kind];
       out.push({ kind: 'vehicle', id: v.id, x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width, vehicleKind: v.kind, trimId: v.trimId });
     }
@@ -2046,6 +2065,7 @@ export class Roam {
   enterInterior(b) {
     const p = this.player;
     if (!b || !this.canEnter(b) || p.mode !== 'foot') return false;
+    if (this.local?.crime.takeOver(b)) return true;
     const exit = this.doorById.get(b.id).exit;
     const layout = layoutFor(b, (b.id ?? 0) >>> 0);
     const env = interiorEnv(layout);
@@ -2057,7 +2077,7 @@ export class Roam {
       const prop = layout.props.find((q) => q.kind === 'counter' && inRoom(q)) ?? layout.props.find((q) => q.kind === 'counter');
       counter = prop ? [prop.x, prop.z] : room ? [room.x, room.z] : null;
     }
-    const eyeLevel = !!b.nightclub || !!b.golfClub || !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
+    const eyeLevel = true || !!b.nightclub || !!b.golfClub || !!b.photoVenue || b.venue === 'supercenter' || storefrontFor(b)?.kind === 'armory';
     this.inside = { b, layout, env, group, counter, exit, eyeLevel, eyePitch: b.nightclub ? .025 : b.photoVenue ? .035 : b.venue==='supercenter' ? -.02 : .08 };
     if (layout.nightclub) this.inside.night=new NightSession(this.inside);
     if (layout.rink) this.inside.rink = new RinkSession(this.inside);
@@ -2257,6 +2277,8 @@ export class Roam {
   setPaused(on) {
     if (on === this.paused) return;
     if (this.player.mode === 'golf') return;
+    const atlas = this.town?.atlas;
+    if (on && !this.fullMenu && atlas && this.player.mode !== 'down') { if (!atlas.active) atlas.open(); if (atlas.active) return; }
     this.paused = on;
     if (on) {
       if (this.town?.game || this.town?.panel?.isConnected) this.town.close();
@@ -2397,6 +2419,10 @@ export class Roam {
   }
 
   updateCamera(dt) {
+    if (this.local?.extras.launch.frame(dt)) return;
+    if (this.local?.extras.frame(dt)) return;
+    if (this.local?.extras.tower.frame(dt)) return;
+    if (this.local?.extras.planes.frame(dt)) return;
     const p = this.player;
     const c = this.cam;
     if (p.mode === 'golf' && !c.cockpitActive) return;
@@ -2421,6 +2447,7 @@ export class Roam {
       c.hoodActive = false;
       c.fresh = true;
     }
+    if (kind === 'interior' && this.local?.hoops.update(dt)) return;
     if (kind === 'interior' && this.inside.eyeLevel) {
       const a=this.avatar;
       c.hideAvatar=true;
@@ -2585,6 +2612,8 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
+    // Local-only: Settings > Night mode. Off (the default) keeps it daytime.
+    if (localStorage.getItem('cta.night') !== '1') weather.night = weather.twilight = 0;
     weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');
@@ -2629,6 +2658,7 @@ export class Roam {
     const inside = p.mode === 'interior' && this.inside;
     this.updateCamera(dt);
     this.postcards?.camera();
+    if (this.local?.crime.render(dt)) return;
     const age = this.time - this.impactAt;
     if (this.crashKick && p.mode === 'vehicle' && age < .55 && !this.reducedMotion?.matches) {
       const scale = this.crashKick.strength * Math.exp(-8.5 * age);
@@ -2734,10 +2764,19 @@ export class Roam {
     }
     if (p.mode !== 'interior') {
       for (const q of this.systems.peds.peds) {
+        const air = this.flung?.get(q.id);
+        let lift = 0;
+        if (air) {
+          const t = this.time - air.t, step = Math.max(0, this.time - air.at);
+          air.at = this.time;
+          lift = air.up * t - 4.9 * t * t;
+          if (lift <= 0 && t > 0) { lift = 0; this.flung.delete(q.id); }
+          else { q.x += air.vx * step; q.z += air.vz * step; q.y = this.world.heightAt(q.x, q.z); }
+        }
         if (q.state === 'gone' || Math.abs(q.x - fx) > 160 || Math.abs(q.z - fz) > 160) continue;
-        people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z), z: q.z, heading: q.heading,
+        people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0,
-          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 14) ? this.env.floorAt : null,
+          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 14)) ? this.env.floorAt : null,
           staticPose: Math.hypot(q.x - fx, q.z - fz) > 70,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q) });
       }

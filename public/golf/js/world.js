@@ -1,3 +1,4 @@
+import { clearFairways } from './local-fairways.js';
 import { withCalhounSite } from './calhoun-site.js';
 import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
@@ -129,6 +130,11 @@ export class World {
     addCivicParking(this.course);
     const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     this.trees = vegetation.trees;
+    // Local copy: no trees growing through the parking tower (166, -474).
+    for (let i = 0; i < this.trees.length; i += 5) {
+      if (Math.hypot(this.trees[i] - 166, this.trees[i + 1] + 474) < 25) this.trees[i + 2] = this.trees[i + 3] = 0;
+    }
+    clearFairways(this.trees, course.holes);
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
     this._bridges = (course.drivableBridges ?? []).map(bridgeFrame);

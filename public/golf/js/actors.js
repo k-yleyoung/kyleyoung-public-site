@@ -34,7 +34,7 @@ export function makeBall() {
     /** Keep the ball visible at range by growing it with distance from the camera. */
     update(camera) {
       const d = camera.position.distanceTo(mesh.position);
-      mesh.scale.setScalar(THREE.MathUtils.clamp(d / 34, 1, 60));
+      mesh.scale.setScalar(THREE.MathUtils.clamp(d / 9, 1.4, 60));
     },
     trailPoint(p) {
       pts.push(p[0], p[1] + 0.03, p[2]);
@@ -43,7 +43,7 @@ export function makeBall() {
       for (let i = 0; i < n; i++) {
         positions[i * 3] = pts[i * 3]; positions[i * 3 + 1] = pts[i * 3 + 1]; positions[i * 3 + 2] = pts[i * 3 + 2];
         const f = i / n;
-        colors[i * 3] = f; colors[i * 3 + 1] = f; colors[i * 3 + 2] = f;
+        colors[i * 3] = 1; colors[i * 3 + 1] = .35 + .55 * f; colors[i * 3 + 2] = .1;
       }
       trailGeo.attributes.position.needsUpdate = true;
       trailGeo.attributes.color.needsUpdate = true;

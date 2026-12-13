@@ -8,6 +8,7 @@ import { streetReadout } from './street-readout.js';
 // Plain DOM and 2D canvas; no game logic lives here.
 
 import { HIT_EFFECTS } from './hit-effects.js';
+import { isMuted, setMuted } from './local-mute.js';
 import { distanceText } from './city-navigation.js';
 import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
@@ -41,7 +42,7 @@ const CITY_CONTROLS = [
   ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
   ['Say hello / get directions', 'H', 'Press left stick', 'Tap the greeting or route'],
   ['Ask for another tip', 'J', 'D-pad right', 'Tap Ask again'],
-  ['Run / jump', 'Shift / Space', 'B / A', 'Run / Jump'],
+  ['Walk / jump', 'Shift / Space', 'B / A', 'Walk / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
   ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
@@ -434,7 +435,7 @@ export class RoamHud {
       this.streetName.textContent = street;
       this.streetName.hidden = !street;
     }
-    const marks = [...this.marks];
+    const marks = [...this.marks, ...(globalThis.localMapMarks ?? [])];
     if (job?.pos) marks.push({ kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 2 });
     for (const p of peers) {
       if (Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: 1 });
@@ -595,6 +596,10 @@ export class RoamHud {
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
           h('small', { id: 'roam-quality-hint', text: 'Changes on reload. Resolution adapts while you play.' })),
         h('label', {}, h('span', { text: 'Hit effects' }), effects),
+        h('label', {}, h('span', { text: 'Mute all sound' }),
+          h('input', { type: 'checkbox', checked: isMuted(), onchange: e => setMuted(e.target.checked) })),
+        h('label', {}, h('span', { text: 'Night mode' }),
+          h('input', { type: 'checkbox', checked: localStorage.getItem('cta.night') === '1', onchange: e => localStorage.setItem('cta.night', e.target.checked ? '1' : '0') })),
         h('label', {}, h('span', { text:'Local sky' }),
           h('select', { class:'field', 'aria-label':'Local sky', onchange:e=>this.emit('sky',e.target.value) },
             ...Object.entries(SKY_OPTIONS).map(([value,text])=>h('option',{value,text,selected:value===sky}))),

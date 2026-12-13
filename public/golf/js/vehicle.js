@@ -134,7 +134,26 @@ export const PIONEER = Object.freeze({
     grip: 10.8, offroad: 2.12 }),
 });
 
+// Local test cars, near the real cars' published figures:
+// [mass kg, engine kW, drag area CdA m2, top speed m/s, launch g, braking g, cornering m/s2]
+const EXOTIC_SPECS = {
+  mclaren: [1420, 530, 0.69, 95, 1.15, 1.20, 12.5], bolide: [1450, 1180, 1.10, 111, 1.45, 1.50, 15],
+  divo: [1960, 1103, 0.80, 106, 1.25, 1.30, 13.5], corvette: [1640, 369, 0.65, 87, 1.10, 1.15, 12],
+  mustang: [1800, 560, 0.75, 80, 0.85, 1.10, 11.5], mache: [2270, 358, 0.74, 56, 0.90, 1.00, 10],
+  rb22: [800, 750, 1.20, 97, 1.60, 4.0, 30], mp45: [500, 500, 1.10, 92, 1.40, 3.0, 24], mp421: [605, 560, 1.15, 95, 1.50, 3.5, 27],
+  alphard: [2200, 184, 0.90, 50, 0.45, 0.95, 8.5], supra: [1560, 239, 0.66, 70, 0.75, 1.05, 10], gt3rs: [1430, 383, 0.80, 87, 1.10, 1.30, 13],
+  f1: [1140, 461, 0.64, 107, 1.00, 1.05, 11], f40: [1250, 352, 0.66, 90, 0.85, 1.05, 11], huayra: [1400, 563, 0.70, 103, 1.10, 1.30, 13],
+  revuelto: [1770, 747, 0.75, 97, 1.30, 1.25, 13], laferrari: [1580, 708, 0.70, 97, 1.25, 1.35, 13.5], countach: [1490, 276, 0.80, 78, 0.80, 0.90, 9.5],
+  fordgt: [1385, 482, 0.70, 97, 1.15, 1.35, 13.5], amg: [1300, 410, 1.00, 80, 1.20, 1.70, 17], jesko: [1420, 955, 0.66, 125, 1.30, 1.40, 14],
+  attack: [1420, 1175, 1.05, 115, 1.40, 1.60, 17], m600lt: [1350, 441, 0.72, 91, 1.15, 1.30, 13], gt3: [1300, 410, 1.00, 78, 1.15, 1.70, 17],
+  c8: [1640, 369, 0.65, 87, 1.10, 1.15, 12], tesla: [2000, 750, 0.60, 111, 1.55, 1.30, 13],
+};
+const EXOTIC_TRIMS = Object.fromEntries(Object.entries(EXOTIC_SPECS).map(([n, [mass, kw, cda, topSpeed, launch, brake, grip]]) =>
+  ['exotic:' + n, spec({ kind: 'coupe', handling: spec({ ...VEHICLES.coupe, mass, power: kw * 800, cda, topSpeed,
+    accel: launch * 9.81, brake: brake * 9.81 * 1.7, grip: Math.max(grip * 1.8, launch * 9.81), steerLat: grip * 1.8, maxSteer: 0.58, steerRate: 5, steerReturn: 6 }) })]));
+
 export function vehicleTrim(kind, id) {
+  if (EXOTIC_TRIMS[id]) return EXOTIC_TRIMS[id];
   if (kind === PIONEER.kind && typeof id === 'string' && (id === CRAWLER_DEMO_ID || id.startsWith('dealer:crawler-'))) return PIONEER;
   if (kind === VESPER.kind && typeof id === 'string' && id.startsWith('dealer:vesper-')) return VESPER;
   const trim = PARKED_TRIMS[id];
@@ -552,6 +571,7 @@ export function isDeepVehicleWater(water) {
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
 function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h) {
+  if (v.air) { v.steer = 0; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
   const deep = isDeepVehicleWater(water);
@@ -573,6 +593,13 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
 
   const { speed: speedShare, acceleration: accelShare, drag: extraDrag, braking } = traction;
   const brake = s.brake * braking * brakeGrip * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1);
+  // Real cars: the pedal takes a moment to build, and downforce adds bite at speed.
+  let bite = brake;
+  if (s.power) {
+    const pressing = input.brake || (throttle < -.01 && sp > 0);
+    v.pedal = pressing ? Math.min(1, (v.pedal || 0) + h / .08) : 0;
+    if (pressing) bite = brake * (Math.max(brakeGrip, .9) / brakeGrip) * (.35 + .65 * v.pedal) * (.92 + .35 * (sp / s.topSpeed) ** 2); // rain barely lengthens the stop
+  }
   const top = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
   const over = 2 + extraDrag + (water ? 10 : 0);
@@ -603,7 +630,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
     v.reverseHold = 0;
   }
   if (input.brake || (s.tracked && input.handbrake)) {
-    return Math.abs(sp) <= brake * h ? 0 : sp - Math.sign(sp) * brake * h;
+    return Math.abs(sp) <= bite * h ? 0 : sp - Math.sign(sp) * bite * h;
   }
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
@@ -613,7 +640,10 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
       // normal launch. It never increases the speed governor or road grip.
       const spare = Math.max(0, s.grip * brakeGrip - motor);
       const boost = Math.min(spare, motor * .41) * (v.launchPull || 0) * (1 - smoothstep(4, 11, sp));
-      const a = (motor + boost) * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2)
+      // Real cars (s.power): tyre-limited off the line, then power / speed, minus rolling and air drag.
+      const a = (s.power
+        ? (Math.min(motor, s.power / (s.mass * Math.max(sp, 1))) - (sp > 1 ? 0.15 + 0.6 * s.cda * sp * sp / s.mass : 0)) * throttle
+        : (motor + boost) * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2))
         * Math.min(1, (cap - sp) / s.taper) + pull;
       sp = Math.min(cap, sp + a * h);
     } else sp = Math.max(cap, sp - over * h);
@@ -621,7 +651,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
     const decel = s.engineBrake + (brake - s.engineBrake) * throttle;
     sp = Math.min(0, sp + decel * h);
   } else if (throttle < -0.01 && sp > 0) {
-    const decel = s.engineBrake + (brake - s.engineBrake) * -throttle;
+    const decel = s.engineBrake + (bite - s.engineBrake) * -throttle;
     sp = Math.max(0, sp - decel * h);
     if (sp === 0) v.reverseHold = .26;
   } else if (throttle < -0.01) {
@@ -764,7 +794,7 @@ function substep(v, s, input, world, h, ctx, hits) {
       const correcting = v.lat * steerIn > .2 || (v.crashYaw || 0) * steerIn < 0;
       const ramp = input.handbrake || correcting ? .064 : steerIn === 0 ? .091 : .154;
       const high = smoothstep(11, 27, Math.abs(v.speed));
-      const rise = ramp * clamp(2.2 / s.steerRate, .78, 1.28);
+      const rise = ramp * clamp(2.2 / s.steerRate, .78, 1.28) * (s.power ? .5 : 1);
       rate = Math.min(rate, limit / Math.max(.01, high * rise));
     }
     v.steer += clamp(target - v.steer, -rate * h, rate * h);
@@ -896,7 +926,15 @@ function settle(v, s, world, level, dt = 0) {
   const rear = world.heightAt(v.x - fx * hw, v.z - fz * hw, level);
   const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
   const left = world.heightAt(v.x + fz * ht, v.z - fx * ht, level);
-  v.y = world.heightAt(v.x, v.z, level);
+  // Gravity: the car follows the ground until the ground drops away faster than it can fall.
+  const ground = world.heightAt(v.x, v.z, level), last = v.gy;
+  v.gy = ground;
+  if (dt > 0 && Number.isFinite(last) && Math.abs(ground - last) < 3) {
+    const vy = (v.vy || 0) - 9.81 * dt, y = v.y + vy * dt;
+    if (y > ground + .04) { v.y = y; v.vy = vy; v.air = true; }
+    else { v.y = ground; v.vy = clamp((ground - last) / dt, -20, 20); v.air = false; }
+  } else { v.y = ground; v.vy = 0; v.air = false; }
+  if (v.air) { v.pitch = (v.pitch || 0) - .25 * dt; return; } // nose drops slowly in flight
   const groundPitch = Math.atan2(front - rear, s.wheelbase);
   const groundRoll = Math.atan2(left - right, 2 * ht);
   // The sprung body lags sharp ground changes; settleImpact springs it back.
@@ -969,6 +1007,8 @@ export function vehicleStep(v, input, world, dt, { others = [], bodies = [], wet
     }
   }
   if (h > 0) v.touching = [...ctx.touching];
+  // Test cars do not wear out; only deep water stops them.
+  if (s.power) { v.health = s.health; v.wrecked = isDeepVehicleWater(world.waterAt(v.x, v.z)); }
   v.heading = Math.atan2(Math.sin(v.heading), Math.cos(v.heading));
   v.slip = Math.abs(v.speed) + Math.abs(v.lat) < 0.5 ? 0 : Math.atan2(v.lat, Math.abs(v.speed));
   settle(v, s, world, ctx.level, total);

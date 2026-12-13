@@ -39,8 +39,8 @@ export class RainAudio {
     this.next = now + 0.055;
     const strength = rain * (0.65 + 0.35 * rain);
     this.air.filter.frequency.setTargetAtTime(3900 - cover * 3200, now, 0.14);
-    this.air.level.gain.setTargetAtTime(strength * (0.245 - cover * 0.16), now, 0.16);
+    this.air.level.gain.setTargetAtTime(.28 * strength * (0.245 - cover * 0.16), now, 0.16);
     this.roof.filter.frequency.setTargetAtTime(1060 - cover * 540, now, 0.14);
-    this.roof.level.gain.setTargetAtTime(strength * cover * (0.16 - 0.105 * cover), now, 0.16);
+    this.roof.level.gain.setTargetAtTime(.28 * strength * cover * (0.16 - 0.105 * cover), now, 0.16);
   }
 }

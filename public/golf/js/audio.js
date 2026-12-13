@@ -160,6 +160,7 @@ export class Sound {
 
   /** One heel strike from the local character's planted foot. */
   footfall(surface, speed, side) {
+    return; // footsteps turned off (local copy)
     const ctx = this.ctx;
     if (!ctx || !this.enabled || ctx.state !== 'running') return;
     let material = 'earth';

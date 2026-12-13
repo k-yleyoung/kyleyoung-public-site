@@ -137,7 +137,7 @@ export class TouchControls {
     };
     add('interact', 'Use', false);
     add('jump', 'Jump', true);
-    add('run', 'Run', true);
+    add('run', 'Walk', true);
     add('gas', 'Gas', true);
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
