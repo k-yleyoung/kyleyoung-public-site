@@ -545,9 +545,42 @@ mtSurvey('Bryan Street', [241.1, 1260.78], [
   }],
 ]);
 
-
-// 975524430 (Locust Street, 2211) is held back until its front gable fits:
-// local/streetview-dec12/mid-town/held-975524430.js.
+// Locust Street, from the 2211 position.
+mtSurvey('Locust Street', [240.84, 1289.99], [
+  // Tan lap-sided two-storey under a brown shingle hip, a front gable over
+  // the north bay faced in blue fish-scale shingles with an arched light.
+  // A wraparound porch on red brick piers and white tapered columns with
+  // white railings and a hipped brown roof runs from the steps (brick
+  // cheeks, concrete treads and walk) round onto the south side; white
+  // storm door, a tall sash and tall upper pairs; stone foundation (2211,
+  // 2196; the 2211 camera sits about 3 m short, so front u are rescaled to
+  // the photographed corners).
+  [975524430, [2211, 2196, 2213], {
+    style: { ...mtSiding('#c9bf98', '#7e5646', '#f4f2ea'), form: 'two-storey', storeys: 2,
+      wall2: { material: 'siding', colour: '#5f7697', where: 'gables' } },
+    fit: { ...mtBase(.5, '#a59c8b', 'stone'), floor: 243.9, parts: [
+      { c: [262.5, 1287.3], w: 14.2, d: 11, angle: 1.6, eave: 7.0, ridge: 9.9, type: 'hip', ridgeDir: 1.6, datum: 242.951 },
+      // The front gable runs from the north corner across the north bay (2196), centred on
+      // the arched light and the upper pair; its ridge height is the measured one. It is one
+      // gable across the outline's step at the bay, so it is kept whole (`continuous`).
+      { c: [257.4, 1284.78], w: 4.2, d: 6.4, angle: 1.6, eave: 7.0, ridge: 9.4, type: 'gable', ridgeDir: 1.6, datum: 242.951, continuous: true }] },
+    add: [
+      mtPorch(.55, 1, 2.4, 'shed', 3, { hipped: true, roofRise: .55, colour: '#f4f2ea', postWidth: .3,
+        postBase: { colour: '#8e4434', material: 'brick', width: .5, height: .9 }, railing: true,
+        deckColour: '#8e8a82', roofColour: '#7e5646', stepAt: .22, concreteColour: '#c8c4bb' }),
+      // The side run takes the open rail (rails and posts) to keep the house inside the near
+      // mesh budget; the street front keeps its balusters.
+      mtPorch(0, .66, 2.4, 'shed', 3, { face: 'right', hipped: true, roofRise: .55, colour: '#f4f2ea', postWidth: .3,
+        postBase: { colour: '#8e4434', material: 'brick', width: .5, height: .9 }, railing: true, railPattern: 'open',
+        deckColour: '#8e8a82', roofColour: '#7e5646', stepWidth: 0 }),
+      mtSash(.27, 1.15, null, .35, 2.05), mtDoor(.69, '#f4f2ea', .35), mtSash(.858, .85, null, 1.6, .5),
+      { ...mtSash(.31, 1.7, null, 3.6, 1.8), panes: [2, 2] }, mtSash(.75, .75, null, 3.45, 1.65),
+      { kind: 'window', u: .3, face: 'front', w: .6, h: 1.1, y: 6.2, style: 'arched', gable: true },
+      ...[[.1, .55], [.348, 1.0], [.541, .9], [.776, .75]].map(([u, w]) => mtSash(u, w, null, 3.35, 1.55, 'right')),
+      mtSash(.482, .5, null, .5, 1.9, 'right'), mtSash(.633, .45, null, .8, 1.5, 'right'), mtSash(.85, .85, null, .8, 1.5, 'right')],
+    planting: [mtBed(.82, 3.2, .9, 4, '#b98fc8'), mtBush(.3, 2.4, .6, '#5b7a3a', .5)],
+  }],
+]);
 
 // ---- group C
 // Group C: Locust, Clay, Vine and Elm around downtown, Walnut 1750-1970, and

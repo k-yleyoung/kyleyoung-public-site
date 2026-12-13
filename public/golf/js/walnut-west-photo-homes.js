@@ -100,6 +100,26 @@ wnwSurvey('Walnut Street', [-42.93, 2061.47], [
   }],
 ]);
 
+// North-west corner of Ann, from the 1163 position looking south-west.
+wnwSurvey('Walnut Street', [-43.54, 2005.9], [
+  // Greige vinyl, brown-grey roof. Front-gable porch at the street end on
+  // round white columns over block piers; the long north wall has two sashes
+  // with black shutters and a third on the low rear wing. The scan's garage
+  // corner is the porch end; the south recess is hidden by the tree.
+  [593997926, [1163, 1165], {
+    style: wnwSiding('#cbc3af', '#857c71'),
+    fit: wnwBase('block', '#8b8378', .45),
+    add: [wnwPorch(.45, 1, 2.4, 'gable', 3, { postWidth: .24, postShape: 'round', colour: wnwWhite, roofRise: 1.35,
+        gableSiding: true, concreteColour: '#9c958b', stepAt: .2,
+        postBase: { colour: '#7f766b', material: 'block', width: .5, height: .95 } }),
+      wnwDoor(.62, '#f1efe8', .5), wnwSash(.86, .8, null, .95, 1.25),
+      wnwSash(.111, .82, '#1f2224', .95, 1.35, 'right'), wnwSash(.42, .82, '#1f2224', .95, 1.35, 'right'),
+      wnwSash(.79, .7, '#1f2224', .95, 1.2, 'right'), wnwDrain(.01, 'right'), wnwDrain(.66, 'right')],
+    planting: [wnwBush(.5, 1.1, .7, '#4b6630', 1.2)],
+    driveway: wnwDrive([[-62, 2017.5], [-54, 2017.5], [-48.2, 2017.5]], 3.4),
+    entryWalk: wnwFootpath([[-53.0, 2026.0], [-50.5, 2026.0], [-48.2, 2026.0]]),
+  }],
+]);
 // Between Elm and Third, west side, from the 1172-1173 positions.
 wnwSurvey('Walnut Street', [-43.52, 2091.93], [
   // No. 312: buff ashlar stone under a brown hip roof. Paired sash with an
@@ -489,9 +509,6 @@ wnwSurvey('Walnut Street', [-43.2, 2394.94], [
 //   mostly behind trunks, canopy, bushes or a fence in every view.
 // - 777705875: behind trees in 1482, the only close view; its scanned
 //   front step does not match the visible wall.
-// - 593997926 (1163): fitted, but held in the evidence folder
-//   (held-593997926.js) because city-detail.test.mjs samples it as an
-//   inferred frontage.
 // - 155171048, 349684545 (142, 145) and 510612339 (2008 views only): no
 //   current clear photo. 323425334, 889037666, 1042230945, 459288268, 73201669:
 //   detached garages. Ann, Bryan and Clay targets away from Walnut are left

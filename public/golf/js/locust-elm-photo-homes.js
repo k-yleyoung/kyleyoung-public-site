@@ -498,11 +498,6 @@ function leCover(b, { street, camera, views, roofColour, trim, posts }) {
   };
 }
 
-// Surveyed but held back: city-detail.test.mjs samples 187468384 as a
-// generated house frontage (walk, drive, mulch, porch lamp). Delete it here
-// once that test samples another inferred house.
-const leHeld = new Set([187468384]);
-for (const id of leHeld) leHomes.delete(id);
 
 export const locustElmPhotoIds = [...leHomes.keys(), ...leCovers.keys()];
 

@@ -38,9 +38,6 @@ test('the Locust/Asher/Henry/Herriford pass fits only its listed ids', () => {
     if (!locustElmPhotoIds.includes(stranger.id)) assert.equal(locustElmPass.fit(stranger), stranger);
   }
   assert.equal(locustElmPass.fit({ id: 1, kind: 'house' }).id, 1);
-  // Held back for the generated-frontage sample in city-detail.test.mjs.
-  const held = { ...live.get(187468384), fit: undefined, style: { ...live.get(187468384).style, source: undefined } };
-  assert.equal(locustElmPass.fit(held), held);
 });
 
 test('each fit is photo-referenced inside the camera guard and keeps the measured outline', () => {

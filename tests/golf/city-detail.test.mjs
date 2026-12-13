@@ -50,7 +50,9 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   const photographed = world.course.buildings.find(b=>b.id===83417808);
   assert.ok(photographed.fit.streetReference.views.includes(2576));
   assert.ok(!build(photographed).mat.includes(MAT.WALK_SLAB));
-  for (const id of [239407051,187468384,593997926,1005343658,657272884]) {
+  // Locust/Elm 187468384 and Walnut 593997926 now have photo surveys. Their places are taken by
+  // 538250616 (two-storey gable) and 141578844 (one-storey gable), still generated.
+  for (const id of [239407051,538250616,141578844,1005343658,657272884]) {
     const b=world.course.buildings.find(b=>b.id===id);
     const buf=build(b);
     for(const mat of [MAT.WALK_SLAB,MAT.DRIVE_SLAB,MAT.MULCH,MAT.PORCH_LAMP]) assert.ok(buf.mat.includes(mat),id+' '+mat);
