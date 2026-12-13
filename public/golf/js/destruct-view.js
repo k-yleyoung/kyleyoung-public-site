@@ -13,10 +13,12 @@ import { buildDamaged, describeGeometry, intactBuilding, paletteOf, forgetBuildi
 import { DestructionEffects } from './destruct-effects.js';
 import { edgeFrames, nearestEdge } from './destruct-collide.js';
 import { FixtureView } from './destruct-fixtures.js';
+import { inSight } from './despawn-sight.js';
 
 const DUST_MAX = 120;
 const RUBBLE_PER_BUILDING = 520;
 const PILE_CELL = 0.5;
+const RESTORE_FAR = 600; // m: damage further than this from the player, out of view, is put back (restoreFar)
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Dust colours (linear): plaster and drywall, brick, earth and roofing, smoke.
 const DUST = { plaster: [0.8, 0.77, 0.72], wall: [0.62, 0.58, 0.52], brick: [0.52, 0.32, 0.25], earth: [0.44, 0.38, 0.31], smoke: [0.16, 0.15, 0.15] };
@@ -1100,6 +1102,37 @@ export class DestructionView {
     this.rebuild();
     this.prepareNearby();
     this.flushShared();
+    this.restoreFar();
+  }
+
+  /**
+   * Damaged buildings far from the player and out of view are put back as they were, a few at a time, so a long
+   * session's damage records, kept intact geometry and rubble stay bounded. Damage near the player stays, and
+   * nothing changes while it could be seen or is still burning or falling.
+   */
+  restoreFar() {
+    if (this.time < (this.restoreAt ?? 0)) return;
+    this.restoreAt = this.time + 2;
+    const p = this.roam.player;
+    if (!p || !Number.isFinite(p.x) || p.mode === 'golf') return;
+    if (this.palettes.size > 600) {
+      for (const id of this.palettes.keys()) if (!this.state.buildings.has(id) && !this.state.prepared.has(id)) this.palettes.delete(id);
+    }
+    if (!this.state.buildings.size) return;
+    const players = [{ x: p.x, z: p.z, heading: p.heading, view: this.roam.cam?.yaw }];
+    let n = 0;
+    for (const [id, r] of [...this.state.buildings]) {
+      if (this.state.busy.has(r) || this.dirty.has(id) || !r.poly0?.length) continue;
+      let cx = 0, cz = 0;
+      for (const q of r.poly0) { cx += q[0]; cz += q[1]; }
+      cx /= r.poly0.length; cz /= r.poly0.length;
+      if (Math.hypot(cx - p.x, cz - p.z) < RESTORE_FAR || inSight(players, cx, cz, RESTORE_FAR * 1.5)) continue;
+      if (this.roam.blaze?.structures?.get?.(id)?.s?.burning > 0) continue;
+      if ([...this.physics.bodies].some((b) => b.source === id && !b.asleep)) continue;
+      this.state.reset(id);
+      this.origin.delete(id);
+      if (++n >= 4) break;
+    }
   }
 
   /** Bodies asleep for a while become part of their building's rubble (drawn with it, no longer simulated). */

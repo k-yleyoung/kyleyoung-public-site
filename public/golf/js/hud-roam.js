@@ -164,6 +164,7 @@ export class RoamHud {
     if (tee) this.marks.push({ pos: tee, kind: 'golf' });
     for (const entry of course.golfCourses ?? []) this.marks.push({ pos: entry.start, kind: 'golf' });
     for (const p of course.helipads ?? []) this.marks.push({ pos: p, kind: 'heli' });
+    if (course.airportMap) this.marks.push({ pos: course.airportMap.terminal, kind: 'airport', mark: '✈', colour: '#9fd3ff' }); // airport-ground-map.js
     for (const b of course.buildings ?? []) {
       const store = storefrontFor(b);
       if (store && Array.isArray(b.door)) this.marks.push({ pos: b.door, ...store });

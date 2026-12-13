@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { ENGINE_START } from './municipal-ramp.js';
 
 const MAX = 192;
+const GROUND_PHASES = ['start', 'taxi', 'roll', 'rotate', 'brake', 'parked', 'ground']; // 'ground': hand-flown taxi (airport-ground-roll.js)
 const VERTEX = /* glsl */ `
 attribute vec4 aData; // size (m), alpha, shade (0 dust .. 1 smoke), warmth (exhaust)
 uniform float uViewport;
@@ -115,7 +116,7 @@ export class FlightFx {
       }
     }
     // Touchdown: tyre smoke off both main wheels and the chirp, harder for a faster or steeper arrival.
-    if (f.phase === 'brake' && last.phase !== 'brake' && last.phase !== 'parked') {
+    if ((f.phase === 'brake' && last.phase !== 'brake' && last.phase !== 'parked') || (f.touchdownAt != null && f.touchdownAt !== last.touchdownAt)) {
       const k = Math.min(1, 0.45 + (f.speed ?? 30) / 90);
       this.chirp(k);
       const track = Math.max(1.3, spec.span * 0.11), back = spec.prop ? 0.4 : spec.span * 0.05;
@@ -128,7 +129,7 @@ export class FlightFx {
       }
     }
     // Prop wash (jet blast for the jets) on the ground with the engine running: dust thrown back along the fuselage.
-    const onGround = f.altitude < 0.4 && ['start', 'taxi', 'roll', 'rotate', 'brake', 'parked'].includes(f.phase);
+    const onGround = f.altitude < 0.4 && GROUND_PHASES.includes(f.phase);
     const running = (f.engine ?? 1) > 0.4;
     const power = f.power ?? 0;
     if (onGround && running && power > 0.12) {
@@ -146,7 +147,8 @@ export class FlightFx {
           rand(0.9, 1.7), 0.5, rand(2.2, 3.8), (paved ? 0.15 : 0.22) * (0.5 + 0.5 * strength), paved ? 0.22 : 0.08);
       }
     } else this.carry = 0;
-    this.last = { phase: f.phase, startT: f.startT ?? 0, engine: f.engine };
+    const last2 = this.last ?? (this.last = {});
+    last2.phase = f.phase; last2.startT = f.startT ?? 0; last2.engine = f.engine; last2.touchdownAt = f.touchdownAt;
     this.uniforms.uLight.value = 1 - 0.72 * (env.night ?? 0);
     this.uniforms.uViewport.value = env.viewport ?? 800;
     this.step(dt);

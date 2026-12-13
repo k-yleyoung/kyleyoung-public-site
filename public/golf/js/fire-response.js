@@ -6,6 +6,7 @@
 // ground from the pump panel; the streams are solid arcs that break up into spray and mist.
 import * as THREE from 'three';
 import { Builder } from './fire-ruins.js';
+import { inSight } from './despawn-sight.js';
 
 export const BRIGADE = Object.freeze({
   callAfter: 14,     // s of a building burning before an engine is sent
@@ -222,6 +223,13 @@ export class FireBrigade {
 
   /** Called a few times a second with the fires worth a response: [{key, x, z, age, kind, target}]. */
   review(incidents) {
+    // A fire that is out and has no engine left on it can be called in again if it flares up later.
+    if (this.called.size) {
+      for (const key of this.called.keys()) {
+        if (incidents.some((i) => i.key === key) || this.engines.some((e) => e.inc.key === key && e.state !== 'leaving')) continue;
+        this.called.delete(key);
+      }
+    }
     for (const inc of incidents) {
       const wait = inc.kind === 'car' ? BRIGADE.carCallAfter : BRIGADE.callAfter;
       if (inc.age < wait || this.called.has(inc.key)) continue;
@@ -308,7 +316,8 @@ export class FireBrigade {
         const dh = Math.atan2(Math.sin(this._v[2] - e.heading), Math.cos(this._v[2] - e.heading));
         e.heading += dh * Math.min(1, dt * 3.5);
         if (e.state === 'driving' && left < 0.6 && e.speed < 0.5) this.park(e);
-        if (e.state === 'leaving' && (e.s >= e.total - 1 || e.age > 120)) { this.remove(i); continue; }
+        // Gone at the end of its run or after two minutes, but only once out of the player's sight.
+        if (e.state === 'leaving' && (e.s >= e.total - 1 || e.age > 120) && (e.age > 600 || !this.seen(e))) { this.remove(i); continue; }
       } else if (e.state === 'parked') {
         this.stepCrew(e, dt);
       }
@@ -416,6 +425,13 @@ export class FireBrigade {
     e.s = 0;
     e.state = 'leaving';
     e.age = 0;
+  }
+
+  /** Whether the player could see this engine (despawn-sight.js). */
+  seen(e) {
+    const p = this.roam.player;
+    if (!p) return false;
+    return inSight([{ x: p.x, z: p.z, heading: p.heading, view: this.roam.cam?.yaw }], e.x, e.z);
   }
 
   remove(i) {

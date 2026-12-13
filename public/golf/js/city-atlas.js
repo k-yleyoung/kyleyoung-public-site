@@ -125,6 +125,9 @@ export class CityAtlas {
       this.places.push({ ...place, id, pos: place.access ?? place.pos,
         type: place.type ?? place.kind.replaceAll('_', ' '), category: 'town', icon: 'pin' });
     }
+    const air = course.airportMap; // airport-ground-map.js: routes end in the terminal car park
+    if (air) this.places.push({ id: 'airport', name: air.name, type: 'airport', category: 'play', icon: 'plane', pos: air.lot,
+      note: 'Terminal, hangars and runway 14/32. Walk up to a parked plane and press E to fly it.' });
     this.landmarks = landmarkLabels(course);
   }
   get active() {

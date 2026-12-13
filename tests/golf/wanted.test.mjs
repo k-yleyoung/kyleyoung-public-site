@@ -337,7 +337,10 @@ test('a wrecked cruiser frees a pursuit slot and cannot see, arrest or sound a s
   assert.deepEqual(result.seen, []);
   assert.deepEqual(result.arrests, []);
   assert.ok(!result.sirens.includes(wreck.id));
+  // 12 Dec 2026: a wreck the player can see stays until they look away (despawn-sight.js), for at most wreckKeep.
   police.step(POLICE.wreckTime, { suspects: [suspect()] });
+  assert.deepEqual(police.units.map((u) => u.id), [mobile.id, wreck.id], 'kept while in view, 4 m away');
+  police.step(1 / 30, { suspects: [suspect()], players: [{ x: 300, z: 300, heading: 0 }] });
   assert.deepEqual(police.units.map((u) => u.id), [mobile.id]);
 });
 
@@ -362,13 +365,25 @@ test('units give up when heat reaches 0 and are removed 250 m from every player'
   run(police, [s], 40);
   assert.equal(police.units.length, 2);
   let gone = null;
-  run(police, [{ ...s, level: 0 }], 240, (r, t) => {
+  // 12 Dec 2026: nothing despawns in view (despawn-sight.js). These fake cars never move, so they stay beside the
+  // player: given up after giveUpAfter, they wait to be out of sight, and go anyway at three times that.
+  run(police, [{ ...s, level: 0 }], 400, (r, t) => {
     assert.deepEqual(r.sirens, []);
     for (const u of police.units) assert.equal(u.state, 'leave');
     if (police.units.length === 0) { gone = t; return false; }
     return true;
   });
   assert.ok(gone != null, 'units never left');
+  assert.ok(gone > POLICE.giveUpAfter * 3 - 1, `gone at ${gone}`);
+  // Out of the player's sight they go at giveUpAfter (or at once 250 m from every player).
+  const again = newPolice();
+  run(again, [s], 40);
+  let left = null;
+  run(again, [{ ...s, level: 0 }], 200, (r, t) => {
+    if (again.units.length === 0) { left = t; return false; }
+    return true;
+  }, { players: [{ x: s.x + 40, z: s.z, heading: 0 }] }); // 40 m off, looking north, away from them
+  assert.ok(left != null && left < POLICE.giveUpAfter + 1, `left at ${left}`);
 });
 
 test('units hold at the edge of a safe zone and never drive into it', () => {

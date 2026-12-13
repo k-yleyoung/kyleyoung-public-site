@@ -30,6 +30,7 @@ import { PoliceAudio } from './police-audio.js';
 import { packScene, unpackScene, shouldSend, sceneBytes, RemoteScenes, PZ, packCall, unpackCall } from './police-net.js';
 import { authorityOf } from './roam-sync.js';
 import { Cover } from './police-cover.js';
+import { inSight } from './despawn-sight.js';
 
 /** Real places in Chillicothe (OpenStreetMap): the police department and the hospital's emergency entrance. */
 export const STATIONS = Object.freeze({
@@ -87,6 +88,7 @@ export class PoliceChase {
     this.roadblocks = [];
     this.roadblockIn = 0;
     this.strips = [];
+    this.leftovers = []; // lifted roadblocks' flares and strips, left lying until nobody can see them
     this.outcome = null; // {kind: 'busted'|'wasted', t, stars}
     this.seenBefore = false;
     this.wasInVehicle = false;
@@ -287,7 +289,11 @@ export class PoliceChase {
     const near = this._nearestUnit(car.x, car.z);
     const away = Math.hypot(p.x - car.x, p.z - car.z) > 45;
     if (near && away && Math.hypot(near.vehicle.x - car.x, near.vehicle.z - car.z) < 25) a.t += dt;
-    if (a.t > 6) { this._impound(a.id, 'abandoned in a pursuit'); this.abandoned = null; }
+    // Towed off once officers have it, but not while the player can see it go (despawn-sight.js).
+    if (a.t > 6 && (a.t > 600 || !inSight([{ x: p.x, z: p.z, heading: p.heading, view: r.cam?.yaw }], car.x, car.z))) {
+      this._impound(a.id, 'abandoned in a pursuit');
+      this.abandoned = null;
+    }
     else if (!stars && a.t === 0) this.abandoned = null; // got away and nobody found it
   }
 
@@ -343,15 +349,42 @@ export class PoliceChase {
     return best;
   }
 
-  /** Roadblocks to draw: mine and the host's. */
+  /** Roadblocks to draw: mine and the host's (and the flares of lifted ones still in sight). */
   allRoadblocks() {
     const remote = this.remote.roadblocks();
-    if (!remote.length) return this.roadblocks;
+    if (!remote.length && !this.leftovers.length) return this.roadblocks;
     const out = this._blockBuf ??= [];
     out.length = 0;
     for (const b of this.roadblocks) out.push(b);
     for (const b of remote) out.push(b);
+    for (const b of this.leftovers) out.push(b);
     return out;
+  }
+
+  /** Strips to draw: those anyone can run over and lifted ones still lying in the road. */
+  drawnStrips() {
+    const live = this.allStrips();
+    if (!this.leftovers.length) return live;
+    const out = this._drawBuf ??= [];
+    out.length = 0;
+    for (const s of live) out.push(s);
+    for (const l of this.leftovers) for (const s of l.strips) out.push(s);
+    return out;
+  }
+
+  /** A lifted roadblock: its flares burn on and its strips lie inert where they were until out of everyone's sight. */
+  _leaveBehind(b) {
+    const strips = this.strips.filter((s) => s.block === b).map((s) => ({ ...s, block: null, inert: true }));
+    if (!b.flares?.length && !strips.length) return;
+    this.leftovers.push({ x: b.x, z: b.z, flares: b.flares ?? [], strips, units: [], age: 0, lifted: true });
+    if (this.leftovers.length > 4) this.leftovers.shift();
+  }
+
+  _stepLeftovers(dt) {
+    if (!this.leftovers.length) return;
+    const r = this.roam, p = r.player;
+    const players = [{ x: p.x, z: p.z, heading: p.heading, view: r.cam?.yaw }];
+    this.leftovers = this.leftovers.filter((l) => (l.age += dt) < 600 && inSight(players, l.x, l.z, 300));
   }
 
   /** Spike strips anyone can run over: mine and the host's. */
@@ -586,6 +619,7 @@ export class PoliceChase {
     } else {
       this.weaponsFree = true;
       if (this.time - last < 2) return;
+      if (this.copHitAt.size > 32) for (const [k, t] of this.copHitAt) if (this.time - t > 30) this.copHitAt.delete(k);
       this.copHitAt.set(id, this.time);
       this.reportCrime('shootCop', u.vehicle.x, u.vehicle.z, 1, { officers: 1 }, { immediate: true });
       this.scanner.say('shots', { unit: id, street: this.places.radioStreet(u.vehicle.x, u.vehicle.z) });
@@ -648,7 +682,7 @@ export class PoliceChase {
   /** Lift everything (arrest, death, cold). */
   _reset(all) {
     const police = this.roam.systems?.police;
-    for (const b of this.roadblocks) for (const u of b.units) u.parked = false;
+    for (const b of this.roadblocks) { for (const u of b.units) u.parked = false; this._leaveBehind(b); }
     this.roadblocks.length = 0;
     this.strips.length = 0;
     if (this.heli) this.heli.leaving = true;
@@ -753,6 +787,7 @@ export class PoliceChase {
     // Escalation.
     this._stepHeli(dt, stars, live, vx, vz);
     if (host) this._stepRoadblocks(dt, stars, live, v, speed);
+    this._stepLeftovers(dt);
     this._stepSpikes(dt, v);
     this.remote.step(this.time, dt);
     this._stepNet(host);
@@ -850,6 +885,7 @@ export class PoliceChase {
       }
     }
     if (this.roadblocks.some((b) => b.done)) {
+      for (const b of this.roadblocks) if (b.done) this._leaveBehind(b);
       this.roadblocks = this.roadblocks.filter((b) => !b.done);
       this.strips = this.strips.filter((s) => this.roadblocks.includes(s.block) || !s.block);
     }

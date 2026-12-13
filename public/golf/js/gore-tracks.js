@@ -12,6 +12,7 @@ const TYRE_STEP = .6; // metres between tread segments
 const TYRE_KEEP = .92; // per segment: dry after about 18 m
 const DRY = .08; // below this strength nothing more is printed
 const MAX_WALKERS = 48;
+const STILL = 8; // s without moving or treading in a pool: a carrier that left the game (despawned) lets go of its slot
 
 const finite = (o) => o && Number.isFinite(o.x) && Number.isFinite(o.z);
 
@@ -82,8 +83,8 @@ export class GoreTracks {
       let c = this.carriers.get(o);
       if (!c) {
         if (this.carriers.size >= MAX_WALKERS) return;
-        c = this.spare.pop() ?? { kind, load: 0, x: 0, z: 0, travel: 0, foot: 0, inside: 0, y: 0, width: 0, seen: 0 };
-        c.kind = kind; c.x = o.x; c.z = o.z; c.travel = 0; c.foot = 0; c.width = width;
+        c = this.spare.pop() ?? { kind, load: 0, x: 0, z: 0, travel: 0, foot: 0, inside: 0, y: 0, width: 0, seen: 0, moved: 0 };
+        c.kind = kind; c.x = o.x; c.z = o.z; c.travel = 0; c.foot = 0; c.width = width; c.moved = time;
         this.carriers.set(o, c);
       }
       c.load = 1;
@@ -98,8 +99,9 @@ export class GoreTracks {
     for (const [o, c] of this.carriers) {
       const gone = !finite(o) || o.state === 'gone' || (c.kind === 'foot' && (o.state === 'down' || o.mode === 'vehicle'));
       const dx = gone ? 0 : o.x - c.x, dz = gone ? 0 : o.z - c.z, d = Math.hypot(dx, dz);
-      if (gone || d > 6 || c.load < DRY) { this.#drop(o, c); continue; }
+      if (gone || d > 6 || c.load < DRY || time - Math.max(c.moved, c.seen) > STILL) { this.#drop(o, c); continue; }
       if (d < 1e-4) continue;
+      c.moved = time;
       const step = c.kind === 'tyre' ? TYRE_STEP : STEP;
       c.travel += d;
       const ux = dx / d, uz = dz / d, angle = Math.atan2(uz, ux);

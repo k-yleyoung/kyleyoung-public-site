@@ -89,6 +89,7 @@ import { FireSystem } from './fire-system.js';
 import { CarTheft } from './car-theft-play.js';
 import { PhoneSystem } from './phone-system.js';
 import { TrainRoam } from './train-roam.js';
+import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -186,9 +187,13 @@ export class Systems {
       for (const u of this.police.units) if (u.siren && u.vehicle) sirens.push(u.vehicle);
       for (const e of ctx.sirens ?? []) sirens.push(e);
       this.traffic.setSirens(sirens);
+      this.traffic.setThreats?.(ctx.threats ?? []); // drivers get clear of gunfire, blasts and fires (traffic.js)
       this.traffic.step(dt, this.weather.wetness, ctx.players);
       this.trafficEvents = this.traffic.drainEvents();
-      for (const e of this.trafficEvents) if (e.type === 'horn') this.peds.warnOfHorn(e);
+      for (const e of this.trafficEvents) {
+        if (e.type === 'horn') this.peds.warnOfHorn(e);
+        else if (e.type === 'crash' && e.impact > 4) this.peds.witnessCrash(e.x, e.z); // onlookers flinch, stare or run
+      }
       this.sampleWeather();
       this.peds.step(dt, { weather: this.weather, players: ctx.players, vehicles: ctx.movers, parked: ctx.parked, threats: ctx.threats ?? [] });
       // Police: suspects carry their own heat level; sight and arrests of the local player are judged locally.
@@ -652,6 +657,39 @@ export class Roam {
     this.roadside?.step(dt);
     this.blaze?.step(dt);
     this.trains?.step(dt); // train-roam.js: scheduled trains, crossings, riders, train collisions
+    this.sweepVehicles(dt);
+  }
+
+  /**
+   * Cars that came out of traffic (stolen, shot, blasted, burnt, crashed and left) are cleared once nobody can
+   * see them: beyond 150 m of every player and out of everyone's view, or past the draw distance. Parked, owned
+   * and fleet vehicles stay where they are; the player's last ride stays until it is past the draw distance.
+   */
+  sweepVehicles(dt) {
+    if ((this.sweepClock = (this.sweepClock ?? 2) - dt) > 0) return;
+    this.sweepClock = 2;
+    const p = this.player;
+    if (p.vehicleId) this.lastRide = p.vehicleId;
+    const players = this.systems.authority === 'host' && this.sightPlayers ? this.sightPlayers
+      : [{ x: p.x, z: p.z, heading: p.heading, view: this.cam.yaw }];
+    let gone = null;
+    for (const v of this.vehicles.values()) {
+      if (v.driver || typeof v.id !== 'string' || !v.id.startsWith('traffic:') || v.id === p.vehicleId) continue;
+      const keep = v.id === this.lastRide ? SIGHT.far : 150;
+      if (nearestPlayer(players, v.x, v.z) < keep || inSight(players, v.x, v.z)) continue;
+      (gone ??= []).push(v.id);
+    }
+    for (const id of gone ?? []) this.dropVehicle(id);
+  }
+
+  /** Forget a vehicle everywhere roam-side modules keep it. */
+  dropVehicle(id) {
+    this.vehicles.delete(id);
+    this.stolen.delete(id);
+    this.carHeatAt?.delete(id);
+    this.carTheft?.cars?.delete(id);
+    this.blaze?.forgetVehicle?.(id);
+    if (this.lastRide === id) this.lastRide = null;
   }
 
   look(i, dt) {
@@ -709,6 +747,7 @@ export class Roam {
       }
       const bike = this.roadside?.footObstacle(a);
       if (bike) parked.push(bike);
+      this.flight?.footObstacles?.(a, parked); // river-air.js: aircraft on the ground are solid on foot
       if (this.teePlan) {
         const [x, z] = this.teePlan.board;
         if (Math.abs(a.x - x) < 4 && Math.abs(a.z - z) < 4) {
@@ -859,6 +898,7 @@ export class Roam {
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
     this.trains?.appendOthers(v, out); // train-roam.js: train cars are solid
     this.ems?.appendOthers(v, out); // ems-system.js: ambulances are solid
+    this.flight?.appendOthers?.(v, out); // river-air.js: aircraft on the ground and their wrecks are solid
     return out;
   }
 
@@ -1005,7 +1045,9 @@ export class Roam {
     const ride = p.mode === 'vehicle' ? this.myVehicle() : null;
     if (ride) i = gunplay.seatIntent(this, i); // drive-bys: mouse, or the pad's bumpers (its triggers drive)
     cmb.loadoutStep(l, dt); // reload sounds: combat-fx.js
-    this.pickups.step(dt);
+    const eye = this._eye ??= [{ x: 0, z: 0, heading: 0, view: 0 }];
+    Object.assign(eye[0], { x: p.x, z: p.z, heading: p.heading, view: this.cam.yaw });
+    this.pickups.step(dt, this._pickupSeen ??= (x, z) => inSight(eye, x, z, 220)); // back only out of view (shown within 220 m)
     for (const t of this.threats) t.t -= dt;
     this.threats = this.threats.filter((t) => t.t > 0);
 
@@ -1136,6 +1178,7 @@ export class Roam {
       for (const c of this.systems.traffic.cars) if (near(c)) copVehicles.push(c);
       for (const u of this.vehicles.values()) if (u !== v && u.kind !== 'heli' && near(u)) copVehicles.push(u);
       for (const q of this.systems.peds.peds) if (q.state !== 'gone' && near(q)) copBodies.push({ id: q.id, x: q.x, z: q.z, r: 0.35 });
+      this.flight?.appendSolids?.(copVehicles, near); // river-air.js: police cars meet aircraft on the ground too
     }
     ctx.copVehicles = copVehicles;
     ctx.copBodies = copBodies;
@@ -1151,9 +1194,25 @@ export class Roam {
       inVehicle: !!v, speed: v ? Math.hypot(v.speed, v.lat ?? 0) : Math.hypot(this.avatar.vx, this.avatar.vz) };
   }
 
+  /**
+   * A danger people and drivers react to. A repeat of the same kind within a few metres refreshes the one listed,
+   * and a full list drops whichever ends soonest, so a fire's steady pulses or a drawn gun never push a gunshot
+   * or a blast out before anyone has heard it.
+   */
   addThreat(x, z, r, t, kind) {
-    if (this.threats.length > 24) this.threats.shift();
-    this.threats.push({ x, z, r, t, kind });
+    const list = this.threats;
+    for (const o of list) {
+      if (o.kind !== kind || Math.abs(o.x - x) > 3 || Math.abs(o.z - z) > 3) continue;
+      if (t >= o.t) { o.x = x; o.z = z; o.r = r; o.t = t; } else o.r = Math.max(o.r, r);
+      return;
+    }
+    if (list.length >= 32) {
+      let k = 0;
+      for (let i = 1; i < list.length; i++) if (list[i].t < list[k].t) k = i;
+      if (list[k].t >= t) return;
+      list.splice(k, 1);
+    }
+    list.push({ x, z, r, t, kind });
   }
 
   /** Targets for a shot from `origin`: pedestrians, traffic, vehicles (not mine), police cars and remote targets. */
@@ -1259,9 +1318,13 @@ export class Roam {
       this.reportHeat(kill ? 'kill' : 'hitPed');
     } else if (!remote && h.kind === 'vehicle') {
       let v = this.vehicles.get(h.id) ?? this.systems.police.units.find((u) => u.id === h.id)?.vehicle ?? null;
-      // A shot traffic car stops where it is and becomes an abandoned car (only the host owns traffic).
-      if (!v && String(h.id).startsWith('traffic:') && host) v = this.takeTraffic(Number(String(h.id).slice(8)));
-      if (v && host) {
+      // A shot traffic car's driver reacts and only a car shot to a wreck is taken over (only the host owns traffic).
+      let inTraffic = false;
+      if (!v && String(h.id).startsWith('traffic:') && host) {
+        v = this.shootTraffic(Number(String(h.id).slice(8)), h.damage, from);
+        inTraffic = !v;
+      }
+      if (v && host && !inTraffic) {
         const before = !!v.wrecked;
         cmb.vehicleDamage(v, h.damage);
         if (this.vehicles.has(v.id)) v.moved = true;
@@ -1563,9 +1626,10 @@ export class Roam {
       const car = this.systems.traffic.cars.find((c) => c.id === id);
       if (!car) return false;
       const target = { x: car.x, y: this.world.heightAt(car.x, car.z), z: car.z };
-      if (!cmb.acceptRemoteHit(hit, target, this.world, 8)) return false;
-      v = this.takeTraffic(id);
-      return !!v && this.damageVehicleFromShot(v, hit);
+      const amount = cmb.acceptRemoteHit(hit, target, this.world, 8);
+      if (!(amount > 0)) return false;
+      v = this.shootTraffic(id, amount, hit.from ?? null);
+      return !v || this.damageVehicleFromShot(v, hit);
     }
     return false;
   }
@@ -2055,9 +2119,30 @@ export class Roam {
     return true;
   }
 
-  /** A traffic car becomes the player's vehicle (it keeps its id with a 'traffic:' prefix). */
-  takeTraffic(id, driving = false) {
-    const st = this.systems.traffic.takeCar(id);
+  /**
+   * A traffic car shot from `from` [x, y, z] (host): the driver reacts (floors it, or stops, gets out and runs:
+   * traffic-drivers.js) and the car takes the damage. Only a car shot to a wreck is taken over, its driver bailing
+   * out first. Returns the taken-over vehicle, or null while the car is still in traffic.
+   */
+  shootTraffic(id, damage, from) {
+    const traffic = this.systems.traffic;
+    const car = traffic.cars.find((c) => c.id === id);
+    if (!car) return null;
+    if (Number.isFinite(car.health) && Number.isFinite(damage) && car.health > damage) {
+      traffic.struck(id, { x: from?.[0], z: from?.[2], armed: true, speed: 0 });
+      car.health -= damage;
+      car._healthSeen = car.health; // already reacted to: not a crash as well
+      return null;
+    }
+    return this.takeTraffic(id, false, true);
+  }
+
+  /**
+   * A traffic car becomes the player's vehicle (it keeps its id with a 'traffic:' prefix). `bail`: it was shot up,
+   * blasted or caught fire, and its driver jumps out and runs (traffic.js takeCar).
+   */
+  takeTraffic(id, driving = false, bail = false) {
+    const st = this.systems.traffic.takeCar(id, { bail });
     if (!st) return null;
     const v = newVehicle(VEHICLES[st.kind] ? st.kind : 'car', [st.x, st.z], st.heading, { id: `traffic:${st.id}`, colour: st.colour });
     v.y = st.y ?? this.world.heightAt(st.x, st.z);
@@ -2373,7 +2458,8 @@ export class Roam {
     const [fx, fz] = this.focusXZ();
     const v = this.myVehicle();
     const players = [{ id: this.playerId, onFoot: p.mode === 'foot', x: fx, y: p.y, z: fz, heading: p.heading,
-      armed: p.mode === 'foot' && !!p.armed, aim: this.aiming ? this.cam.yaw : null }]; // armed/aim: street reactions (peds.js)
+      armed: p.mode === 'foot' && !!p.armed, aim: this.aiming ? this.cam.yaw : null, // armed/aim: street reactions (peds.js)
+      view: Number.isFinite(this.cam.yaw) ? this.cam.yaw : undefined }]; // what the camera faces: nothing despawns there (despawn-sight.js)
     const obstacles = [];
     const movers = [];
     const idle = [];
@@ -2403,6 +2489,7 @@ export class Roam {
       movers.push({ x: vehicle.x, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed, r });
     }
     const ctx = { obstacles, players, movers, idle, parked: authoritative ? this.vehicles : null };
+    this.sightPlayers = players; // with everyone else once roam-net.js adds them below (sweepVehicles)
     if (authoritative) this.combatContext(ctx); // police steering and pedestrian threats are host inputs
     this.net?.context(ctx); // other players (roam-net.js)
     if (authoritative) this.ems?.context(ctx); // ems-system.js: ambulances and the cab, sirens that clear the road

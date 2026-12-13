@@ -749,8 +749,15 @@ export class HitEffects {
     const slots = this.slots.get(batch);
     let slot = slots.take();
     if (slot < 0) {
-      // Budget full: the oldest mark in this batch gives way.
-      const i = this.marks.findIndex((m) => m.batch === batch);
+      // Budget full: the oldest mark in this batch well away from the player gives way, else the oldest.
+      const me = this.playerOf?.();
+      let i = -1;
+      for (let k = 0; k < this.marks.length; k++) {
+        const o = this.marks[k];
+        if (o.batch !== batch) continue;
+        if (i < 0) i = k;
+        if (!me || !Number.isFinite(me.x) || Math.hypot(o.x - me.x, o.z - me.z) > 40) { i = k; break; }
+      }
       if (i < 0) return null;
       this.#retire(this.marks[i]);
       this.marks.splice(i, 1);

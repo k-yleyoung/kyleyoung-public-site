@@ -5,6 +5,8 @@ import { SURFACE } from './config.js';
 import { joinAreaRoads } from './east-area.js';
 import { airportSolids, byId, destructibles, FUEL, rowBays, toWorld } from './airport-buildings-data.js';
 import { FAMILY_HANGAR, FAMILY_PLANE_SOLID, TERMINAL_CARS } from './airport-ground-layout.js';
+import { airportMapFeatures } from './airport-ground-map.js';
+import { fillRoadNotches } from './road-culverts.js';
 
 export const AIRPORT = 'airport/area.json';
 
@@ -213,6 +215,13 @@ export function mergeAirportArea(course, heights, surface, trees, area, elevatio
     }
   }
 
+  // The drive out from town: the country roads east of the city (outer east and airport areas, bare-earth lidar) cross
+  // creek channels on culverts the elevation does not have; fill those notches under the roads (road-culverts.js).
+  const bridged = new Set((course.drivableBridges ?? []).flatMap((b) => [b.road, ...(b.approaches ?? [])]));
+  const countryRoads = [...course.roads, ...area.roads].filter((road) => !bridged.has(road.id) && road.pts?.length > 1
+    && road.pts.every(([x, z]) => x >= east.seam && z >= minZ && z <= maxZ));
+  fillRoadNotches(nextHeights, heightGrid, datum, scale, countryRoads);
+
   const surfaceGrid = { ...oldSurface, w: oldSurface.w + surfaceColumns };
   const nextSurface = new Uint8Array(surfaceGrid.w * surfaceGrid.h);
   nextSurface.fill(SURFACE.OB);
@@ -263,6 +272,8 @@ export function mergeAirportArea(course, heights, surface, trees, area, elevatio
       mownLawns: (course.mownLawns ?? []).concat(area.mownLawns ?? []),
       // their own park:92000+ ids (roam.js), so no index-based park:N id elsewhere in town moves
       airportParked: TERMINAL_CARS,
+      // runway, taxiways, aprons, buildings, label and terminal for the radar and the city map (airport-ground-map.js)
+      airportMap: airportMapFeatures(),
       // the hangars and terminal for the shared damage API (destruct-state.js reads course.destructibles)
       destructibles: (course.destructibles ?? []).concat(destructibles()),
       tiles: { ...course.tiles, cols: Math.ceil((maxX - course.tiles.x0) / course.tiles.size),

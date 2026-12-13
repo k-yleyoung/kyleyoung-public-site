@@ -7,7 +7,9 @@ import { pedestrianAnimation, pedestrianLook } from './peds.js';
 import { VEHICLES } from './vehicle.js';
 import { SURFACE } from './config.js';
 import { FlightFx } from './airport-ground-flightfx.js';
-import { crashLoads, crashProbe, thrownClear } from './airport-ground-crash.js';
+import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
+import { canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary } from './airport-ground-roll.js';
+import { AirportLife } from './airport-life.js';
 
 export const SIGHTS = [
   [1550, 1900, 'East Side'],
@@ -87,8 +89,26 @@ export class RiverAir {
   constructor(r) {
     this.r = r;
     this.active = false;
+    this.life = null; // airport-life.js: the boardable parked fleet and the air traffic, once the airport is on the map
+    this.frame = null; // the fleet airframe being flown
+    r.on?.('tick', (dt) => this.tick(dt));
+    r.on?.('fire', (e) => this.life?.shot(e));
+    r.on?.('hit', (e) => this.life?.rammed(e)); // a car hit a parked or taxiing aircraft
   }
-  available() {
+  /** Aircraft on the ground are solid (airport-life.js): roam.js hands its cars, police cars and walker here. */
+  appendOthers(v, out) { return this.life ? this.life.appendOthers(v, out) : out; }
+  appendSolids(out, near) { return this.life ? this.life.appendSolids(out, near) : out; }
+  footObstacles(a, out) { return this.life ? this.life.footObstacles(a, out) : out; }
+  tick(dt) {
+    const r = this.r;
+    if (this.life === false || !r.scene || !r.world?.course?.outerSouthAtlas) return;
+    if (!this.life) {
+      try { this.life = new AirportLife(r, this); } catch (err) { console.error('Airport life is off:', err); this.life = false; return; }
+    }
+    if (!r.paused && dt > 0) this.life.step(Math.min(dt, 0.1));
+  }
+  /** Hand-flown fleet aircraft may be taken with the police already after the player; the guided flights may not. */
+  available(manual = false) {
     const r = this.r;
     return (
       r.player.mode === 'foot' &&
@@ -99,16 +119,26 @@ export class RiverAir {
       !r.teeFavor?.active &&
       !r.streetJobs?.active &&
       !r.circuit?.active &&
-      !r.heatState?.level &&
+      (manual || !r.heatState?.level) &&
       !!r.world.course.outerSouthAtlas
     );
   }
   // N5807R waits in its hangar bay at the airport: walk up to the pilot's door and press E to taxi out (municipal-ramp.js).
+  // With airport life running, every parked aircraft is boardable at its door (airport-fleet.js).
   candidate(p) {
-    return this.active || !this.available() ? null : boardingCandidate(p, this.r.world);
+    if (this.active || !this.available(true)) return null;
+    const fleet = this.life?.fleet;
+    return fleet ? fleet.candidate(p) : this.available() ? boardingCandidate(p, this.r.world) : null;
   }
   board() {
-    this.start(FLEET[0], true, true);
+    const c = this.candidate(this.r.player);
+    if (!c?.frame) return this.start(FLEET[0], true, true);
+    const book = this.life.fleet.book, frame = book.take(c.frame);
+    if (!frame) return;
+    this.start(frame.spec, true, false, frame);
+    if (!this.active) return book.restore(frame);
+    if (frame.military) this.life.stolen(frame);
+    else this.life.say(`Chillicothe traffic, ${frame.spec.name}, starting up on the ramp, Chillicothe.`);
   }
   /** Optional landing assist (B in flight, or the Assist button): holds the centre stripe on final. Remembered. */
   get assist() {
@@ -123,13 +153,17 @@ export class RiverAir {
     if (this.state) this.state.assist = this._assist;
     this.r.hud.toast(this._assist ? 'Landing assist on' : 'Landing assist off');
   }
-  start(spec = FLEET[0], manual = false, hangar = false) {
-    if (this.active || !this.available()) return;
+  start(spec = FLEET[0], manual = false, hangar = false, frame = null) {
+    if (this.active || !this.available(!!frame)) return;
     const r = this.r;
     r.town.close();
     this.spec = spec;
     this.state = manual ? takeoff(spec) : { ...departure(), speed: spec.speed, tour: spec };
-    if (manual && hangar) Object.assign(this.state, taxiStart());
+    if (frame) Object.assign(this.state, freeStart(frame.x, frame.z, frame.heading));
+    else if (manual && hangar) Object.assign(this.state, taxiStart());
+    // a guided or runway flight in a fleet type takes that airframe off its stand until the flight ends
+    const book = this.life?.fleet?.book;
+    this.frame = frame ?? (manual && book ? book.take(book.frames.find((a) => a.spec === spec && a.home && a.state === 'parked')) : null);
     this.state.assist = this.assist;
     this.ground = (x, z) => r.world.terrainHeightAt(x, z);
     this.fx = manual ? new FlightFx(r.scene, r.game.sound) : null;
@@ -139,13 +173,15 @@ export class RiverAir {
     this.group.add(this.bird.root);
     if (this.gear !== this.bird) this.group.add(this.gear.root);
     if (manual) {
-      this.field = municipalField(spec, this.ground);
+      // the parked visitors are part of the open world when airport life runs (airport-fleet.js)
+      this.field = book ? null : municipalField(spec, this.ground);
       this.shade = shadow(this.gear);
-      this.group.add(this.field, this.shade);
+      this.group.add(this.shade);
+      if (this.field) this.group.add(this.field);
     }
     this.ambient = r.scene.getObjectByName('Grand River Air · municipal flyover');
     if (this.ambient) this.ambient.visible = false;
-    this.parked = spec.id === 'sky' ? r.scene.getObjectByName(FAMILY_PLANE) : null;
+    this.parked = spec.id === 'sky' && !book ? r.scene.getObjectByName(FAMILY_PLANE) : null;
     if (this.parked) this.parked.visible = false;
     r.scene.add(this.group);
     this.display = instruments(this, SIGHTS);
@@ -164,6 +200,15 @@ export class RiverAir {
     if (!this.active) return;
     this.active = false;
     const r = this.r;
+    // the airframe: left where it stopped, lost in a crash, or (ended in the air) back where it was boarded
+    const book = this.life?.fleet?.book, frame = this.frame, f = this.state;
+    this.frame = null;
+    if (book && frame) {
+      if (reason === 'left') book.leave(frame, f.x, f.z, f.heading, r.time);
+      else if (reason === 'crash' || reason === 'eject') book.lose(frame);
+      else book.restore(frame);
+    }
+    this.life?.flying(null);
     r.scene.remove(this.group);
     disposeAircraft(this.group);
     this.fx?.dispose();
@@ -178,18 +223,51 @@ export class RiverAir {
     r.touch?.release();
     r.hud.visible = true;
     r.cam.fresh = true;
-    r.hud.toast(reason === 'crash' ? `${this.spec?.name ?? 'The plane'} went down` : 'Back in Chillicothe');
+    r.hud.toast(reason === 'crash' ? `${this.spec?.name ?? 'The plane'} went down` : reason === 'left' ? `${this.spec?.name ?? 'The plane'} parked` :
+      reason === 'eject' ? 'Ejected' : 'Back in Chillicothe');
+  }
+  /** Stopped on the ground: climb down beside the door and leave the aircraft where it is (airport-fleet.js). */
+  exit() {
+    const r = this.r, f = this.state, spec = this.spec;
+    const [x, z] = doorPoint(spec, f.x, f.z, f.heading);
+    this.end('left');
+    // facing the aircraft, so the camera behind the player looks at it rather than into the fuselage
+    const face = f.heading + Math.PI / 2;
+    Promise.resolve(r.teleport?.(x, z, face)).then(() => { if (r.cam) { r.cam.yaw = face; r.cam.fresh = true; } }).catch(() => {});
+  }
+  /** E in the air in a military jet: the seat fires, the jet goes on without its pilot and comes down. */
+  eject() {
+    const r = this.r, f = this.state, spec = this.spec;
+    const y = fieldLevel(f, this.ground) + f.altitude;
+    this.life?.traffic.debris(spec.id, f, spec.span, y);
+    let x = f.x - Math.cos(f.heading) * 60, z = f.z - Math.sin(f.heading) * 60;
+    for (let d = 0; d < 200 && r.world.buildingAt?.(x, z, true); d += 10) { x += Math.sin(f.heading) * 10; z -= Math.cos(f.heading) * 10; }
+    this.end('eject');
+    r.teleport?.(x, z, f.heading)?.catch?.(() => {});
+  }
+  /** A mid-air collision with traffic (airport-air-traffic.js): the player's aircraft breaks up and falls. */
+  midair(e) {
+    if (!this.active || !this.state.manual) return;
+    const f = this.state, spec = this.spec;
+    this.life?.traffic.debris(spec.id, f, spec.span, e.y);
+    this.crash({ kind: 'midair', point: [e.x, e.y, e.z], parts: ['collision'] }, false);
+  }
+  hint(text) {
+    if (this.r.time - (this.hintAt ?? -9) < 3) return;
+    this.hintAt = this.r.time;
+    this.display?.radio?.(text, true);
   }
   /**
    * The plane met a building or the ground (airport-ground-crash.js): the flight ends, the pilot is thrown clear on
    * the ground beside the wreck, the airframe's energy goes into the wall and the fuel goes up (destruction and fire
    * take it from there), and the pilot does not walk away from it.
    */
-  crash(hit) {
+  crash(hit, blast = true) {
     const r = this.r, f = this.state, spec = this.spec;
     const [x, z] = thrownClear(f, hit, r.world);
     this.end('crash');
     r.teleport?.(x, z, f.heading)?.catch?.(() => {});
+    if (blast && hit.kind !== 'midair') this.life?.addWreck([hit.point[0], (r.world.terrainHeightAt?.(hit.point[0], hit.point[2]) ?? hit.point[1]) + 0.3, hit.point[2]], spec.id, f.heading);
     const loads = crashLoads(f, spec, hit);
     r.blaze?.igniteAt?.(hit.point, 1);
     r.damage?.(500, 'crash', hit.point);
@@ -199,20 +277,64 @@ export class RiverAir {
   }
   step(dt, i) {
     const r = this.r;
-    if (i.interact || i.pause || r.hud.overlayOpen || r.socialOpen || r.player.mode !== 'foot') return this.end();
-    const f = this.state;
+    const f = this.state, manual = !!f.manual;
+    if (r.hud.overlayOpen || r.socialOpen || r.player.mode !== 'foot') return this.end();
+    // a fleet aircraft: E gets out once it has stopped on the ground; in the air a military jet ejects the pilot
+    if (i.pause) return manual && canLeave(f) ? this.exit() : this.end();
+    if (i.interact) {
+      if (!manual) return this.end();
+      if (canLeave(f)) return this.exit();
+      if (isMilitary(this.spec) && f.phase === 'cruise' && f.altitude > 25) return this.eject();
+      this.hint(f.phase === 'cruise' ? 'Land and stop to get out' : 'Stop to get out · S brakes');
+    }
     if (f.spec && i.horn) this.toggleAssist();
-    if (f.spec) fly(f, dt, i);
+    if (manual && f.phase === 'ground') {
+      const [steer, lift] = flightControls(f, dt, i);
+      const x0 = f.x, z0 = f.z;
+      groundRoll(f, this.spec, dt, { steer, lift, boost: !!i.run, brake: !!(i.jumpHeld || i.handbrake) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
+      const hit = f.phase === 'ground' ? this.groundHit(f) : null;
+      if (hit && Math.abs(f.speed) < 6) {
+        Object.assign(f, { x: x0, z: z0, speed: 0 });
+        this.hint('Bumped into a building');
+      } else if (hit) return this.crash(hit);
+      else if (f.phase === 'ground' && r.world.surfaceAt?.(f.x, f.z) === SURFACE.WATER && Math.abs(f.speed) > 2) {
+        return this.crash({ kind: 'ground', point: [f.x, this.ground(f.x, f.z) + 0.3, f.z], parts: ['gear'] });
+      }
+    } else if (f.spec) fly(f, dt, i);
     else pilot(f, dt, i);
+    // hand-flown: no rails after engine start or touchdown, the pilot taxis anywhere on the wheels
+    if (manual && f.phase === 'taxi') Object.assign(f, { phase: 'ground', engine: 1 });
+    if (manual && f.phase === 'brake') Object.assign(f, { phase: 'ground', touchdownAt: f.elapsed, altitude: 0, climb: 0 });
     if (f.spec) {
-      const hit = crashProbe(f, this.spec, r.world, this.ground);
-      if (hit?.kind === 'touchdown') {
+      let hit = crashProbe(f, this.spec, r.world, this.ground);
+      if (manual) hit = classifyArrival(hit, f, this.spec, r.world);
+      if (hit?.kind === 'touchdown' && manual) {
+        // down on the wheels by hand, on runway 14/32 or a gentle field landing: roll out under the pilot's control
+        Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, pitch: 0, bank: 0, touchdownAt: f.elapsed,
+          score: hit.runway ? Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) : null });
+        this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
+      } else if (hit?.kind === 'touchdown') {
         // flown down by hand onto runway 14/32: wheels on, score the centreline, roll out ahead
         Object.assign(f, { phase: 'brake', free: true, altitude: 0, climb: 0, score: Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) });
       } else if (hit) return this.crash(hit);
     }
+    if (f.spec) this.life?.flying(f, this.spec, fieldLevel(f, this.ground) + f.altitude);
     this.audio?.update(f);
     r.systems.update(dt, r.systems.authority === 'host' ? r.systemsContext() : { idle: r.vehicles.values() });
+  }
+  /** A building in the way of the nose or a wingtip on the ground (taxiing into a hangar), as a crash hit. */
+  groundHit(f) {
+    const r = this.r, spec = this.spec, s = Math.sin(f.heading), c = Math.cos(f.heading);
+    const L = spec.span * 0.42, W = spec.span * 0.48;
+    // the building the aircraft stands in (N5807R's hangar bay) does not stop it rolling out of the door
+    const inside = roofAt(r.world, f.x, f.z, this.ground), own = inside && (inside.building ?? inside.record ?? inside.airport);
+    for (let k = 0; k < 3; k++) {
+      const x = k === 0 ? f.x + s * L : f.x + c * W * (k === 1 ? -1 : 1), z = k === 0 ? f.z - c * L : f.z + s * W * (k === 1 ? -1 : 1);
+      const roof = roofAt(r.world, x, z, this.ground);
+      if (!roof || roof.top < this.ground(x, z) + 1.2 || (own && (roof.building ?? roof.record ?? roof.airport) === own)) continue;
+      return { kind: 'building', building: roof.building ?? roof.record ?? null, airport: roof.airport ?? null, point: [x, this.ground(x, z) + 1.5, z], parts: [k ? 'wing' : 'nose'] };
+    }
+    return null;
   }
   // The town keeps moving under the plane: pedestrians, other players and their cars, traffic and police are drawn
   // live around it (the pilot is in the cockpit, so the local avatar is the one person left out).
@@ -273,11 +395,12 @@ export class RiverAir {
     plane.position.x += f.x;
     plane.position.y += y;
     plane.position.z += f.z;
-    if (this.field) {
-      this.field.visible = f.x > 1650;
+    if (this.field) this.field.visible = f.x > 1650;
+    if (this.shade) {
       this.shade.visible = landing && f.view !== 2;
       if (this.shade.visible) {
-        this.shade.material.color.setHex(0x21252b);
+        const m = this.shade.material; // a soft ground shadow (a solid one reads as a hole in the paving)
+        m.color.setHex(0x262b31); m.transparent = true; m.opacity = 0.55; m.depthWrite = false;
         project(this.shade, model, groundLevel(f.x, f.z, this.ground) - 0.03);
       }
     }

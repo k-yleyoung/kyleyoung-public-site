@@ -6,6 +6,7 @@
 import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
 import { carModel, modelSize } from './vehicle-variants.js';
+import { inSight } from './despawn-sight.js';
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
@@ -81,7 +82,11 @@ const KERB_ASIDE = 1.4; // pulled over in the kerb lane
 const INNER_ASIDE = 0.5; // edged over in an inner lane
 const SIREN_RANGE = 120;
 const RTOR_STOP = 1.2; // seconds stopped at a red light before turning right (Missouri allows it)
-const TOW_CLEAR = 120; // a disabled or abandoned car is cleared once nobody is this close
+const TOW_CLEAR = 120; // a disabled or abandoned car is cleared once nobody is this close (and nobody looks at it)
+const THREAT_REACH = 40; // m: furthest a gunshot, blast or fire (setThreats) still sends drivers off
+const THREAT_SPOOK = 8; // s a spooked driver keeps their foot down
+const LOOSE_GONE = 160; // m: drivers on foot are drawn this far (roam.js); they leave the scene out of sight
+const LOOSE_MAX = 24;
 const HORN_GAP = 3;
 const FOUR_WAY_TIE = 0.4; // s: drivers stopping this close together count as arriving together
 const LIMP = 0.6; // pace of a damaged car driving on
@@ -664,6 +669,7 @@ export class Traffic {
     this._taken = [];
     this._clock = 0;
     this._sirens = [];
+    this._threats = NEVER;
     this._extra = []; // parked-aside cars and drivers on foot, as obstacles for the others
     this._loose = []; // drivers on foot whose car is gone (pulled out of it, or fled)
     /** Drivers out of their cars this step: `{id, carId, x, z, heading, anim, look, speed, temper}`. */
@@ -678,7 +684,8 @@ export class Traffic {
     this._hitObs = null;
     this._hitLat = 0;
     this._hitHalf = 0;
-    this._ictx = { players: NEVER, aside: 0, car: null, emit: (type, extra) => this._emit(this._ictx.car, type, extra) };
+    this._ictx = { players: NEVER, aside: 0, car: null, emit: (type, extra) => this._emit(this._ictx.car, type, extra),
+      seen: (x, z) => inSight(this._ictx.players, x, z, LOOSE_GONE) }; // a driver who ran off only leaves out of sight
     /** Drivers react, swerve, honk and keep to temperaments (traffic-drivers.js). */
     this.drivers = !!drivers;
     this._phys = typeof physics?.vehicleStep === 'function' && typeof physics?.newVehicle === 'function' && physics.world
@@ -851,6 +858,38 @@ export class Traffic {
       if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.heading)) continue;
       out.push({ x: s.x, z: s.z, fx: Math.sin(s.heading), fz: -Math.cos(s.heading),
         speed: Number.isFinite(s.speed) ? Math.abs(s.speed) : 0 });
+    }
+  }
+
+  /**
+   * Dangers drivers react to: gunfire, blasts and fires, as the pedestrians' threat list [{x, z, r, t, kind}]
+   * ('drawn' guns are left to the pedestrians). A moving car inside one floors it out of there; a car stopped
+   * inside a gunshot or blast is abandoned (the driver gets out and runs) or, by an aggressive driver, driven off.
+   * @param {Array<{x:number, z:number, r:number, kind?:string}>} list
+   */
+  setThreats(list) {
+    this._threats = Array.isArray(list) ? list : NEVER;
+  }
+
+  _threatCheck(players) {
+    const clock = this._clock;
+    for (const car of this.cars) {
+      if (car._spooked > clock || car._body || car._offroad || car.wrecked || car.disabled) continue;
+      let near = null;
+      for (const t of this._threats) {
+        if (!t || t.kind === 'drawn' || !Number.isFinite(t.x) || !Number.isFinite(t.z) || !(t.r > 0)) continue;
+        const r = Math.min(t.r, THREAT_REACH);
+        const dx = car.x - t.x, dz = car.z - t.z;
+        if (dx * dx + dz * dz < r * r) { near = t; break; }
+      }
+      if (!near) continue;
+      car._spooked = clock + THREAT_SPOOK;
+      if (car.speed > 2.5 || car.incident || near.kind === 'fire' || !this.drivers) {
+        car._fleeUntil = Math.max(car._fleeUntil ?? -1, clock + THREAT_SPOOK);
+        continue;
+      }
+      // Stopped in it (a light, a queue): out and run, or an aggressive driver leaves rubber on the road.
+      startIncident(car, clock, { loss: 0, impact: 0, culprit: { x: near.x, z: near.z, armed: true } });
     }
   }
 
@@ -1693,7 +1732,7 @@ export class Traffic {
             if (p0.lane < 0) car.incident.until += h; // out of the junction before pulling over
           } else still = true;
         }
-        if (r.remove && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+        if (r.remove && !someoneNear(players, car.x, car.z, TOW_CLEAR) && !inSight(players, car.x, car.z)) {
           gone.add(car);
           this.towed++;
           this._emit(car, 'towed');
@@ -1719,7 +1758,7 @@ export class Traffic {
       car.indicator = car.disabled ? undefined : aside > 0.2 && Math.abs(aside - car._shift) > 0.1 ? 1
         : aside === 0 && car._shift > 0.3 ? -1 : undefined;
       if (car.abandoned && !car.driver && !car.incident && v < 0.1 && clock - car._abandonAt > 30
-          && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+          && !someoneNear(players, car.x, car.z, TOW_CLEAR) && !inSight(players, car.x, car.z)) {
         gone.add(car);
         this.towed++;
         this._emit(car, 'towed');
@@ -1894,7 +1933,7 @@ export class Traffic {
         if (now.lane < 0 && !now.holders.has(car)) { now.holders.add(car); car._holds.add(now); }
         this._extend(car);
       }
-      if (car._stuck > STUCK_LIMIT && !gone.has(car)) {
+      if (car._stuck > STUCK_LIMIT && !gone.has(car) && !inSight(players, car.x, car.z)) {
         gone.add(car);
         this.removedStuck++;
       }
@@ -1911,7 +1950,7 @@ export class Traffic {
       }
       this.cars = cars.filter((c) => !gone.has(c));
     }
-    if (this._loose.length) this._stepLoose(h);
+    if (this._loose.length) this._stepLoose(h, players);
 
     this._clock += h;
     if (this._taken.length && this._taken[0].until < this._clock) this._taken = this._taken.filter((t) => t.until >= this._clock);
@@ -2115,7 +2154,7 @@ export class Traffic {
       ictx.aside = 0;
       ictx.car = car;
       const r = stepIncident(car, h, clock, ictx);
-      if (r.remove && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+      if (r.remove && !someoneNear(players, car.x, car.z, TOW_CLEAR) && !inSight(players, car.x, car.z)) {
         gone.add(car);
         this.towed++;
         this._emit(car, 'towed');
@@ -2123,7 +2162,7 @@ export class Traffic {
       if (!r.done) return;
     }
     if (car.abandoned) {
-      if (!car.driver && clock - car._abandonAt > 30 && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+      if (!car.driver && clock - car._abandonAt > 30 && !someoneNear(players, car.x, car.z, TOW_CLEAR) && !inSight(players, car.x, car.z)) {
         gone.add(car);
         this.towed++;
         this._emit(car, 'towed');
@@ -2280,9 +2319,19 @@ export class Traffic {
     this._emit(car, 'horn', { brief });
   }
 
-  /** Drivers on foot without a car: they run from where the trouble was, then are gone. */
-  _stepLoose(h) {
+  /**
+   * Drivers on foot without a car: they run from where the trouble was, or wait a while and then walk off, and are
+   * gone once out of everyone's sight (or past the draw distance). The oldest go first past LOOSE_MAX.
+   */
+  _stepLoose(h, players) {
     const loose = this._loose;
+    if (loose.length > LOOSE_MAX) {
+      // Over the cap: those nobody can see go first, then the oldest.
+      for (let i = 0; i < loose.length && loose.length > LOOSE_MAX;) {
+        if (!inSight(players, loose[i].driver.x, loose[i].driver.z, LOOSE_GONE)) loose.splice(i, 1); else i++;
+      }
+      if (loose.length > LOOSE_MAX) loose.splice(0, loose.length - LOOSE_MAX);
+    }
     for (let i = loose.length - 1; i >= 0; i--) {
       const l = loose[i];
       const d = l.driver;
@@ -2298,10 +2347,19 @@ export class Traffic {
         d.speed = 3.9;
       } else {
         l.t = (l.t ?? 0) + h;
-        d.anim = 'idle';
-        d.speed = 0;
+        if (l.t > 40) {
+          // Nobody is coming back for the car: walk off down the street.
+          d.x += Math.sin(d.heading) * 1.4 * h;
+          d.z -= Math.cos(d.heading) * 1.4 * h;
+          d.anim = 'walk';
+          d.speed = 1.4;
+        } else {
+          d.anim = 'idle';
+          d.speed = 0;
+        }
       }
-      if (Math.hypot(d.x - l.x0, d.z - l.z0) > 55 || (l.t ?? 0) > 40) loose.splice(i, 1);
+      const away = Math.hypot(d.x - l.x0, d.z - l.z0) > 55 || (l.t ?? 0) > 40;
+      if (away && (!inSight(players, d.x, d.z, LOOSE_GONE) || (l.t ?? 0) > 160)) loose.splice(i, 1);
     }
   }
 
@@ -2314,6 +2372,7 @@ export class Traffic {
   step(dt, wetness = 0, players) {
     const me = Array.isArray(players) ? players[0] : null;
     this._local = me && Number.isFinite(me.x) && Number.isFinite(me.z) ? me : null;
+    if (this._threats.length) this._threatCheck(players);
     const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
     const wet = clamp(Number.isFinite(wetness) ? wetness : 0, 0, 1);
     const n = Math.ceil(total / SUB_DT - 1e-9);

@@ -259,7 +259,8 @@ export function shadow(model) {
 }
 export function project(shade, model, level) {
   model.root.updateMatrix();
-  shade.matrix.set(1, 0.61, 0, 0, 0, 0, 0, level + 0.031, 0, 0.77, 1, 0, 0, 0, 0, 1).multiply(model.root.matrix);
+  // the sun's slant applies to the height above the ground (level), not above sea level
+  shade.matrix.set(1, 0.61, 0, -0.61 * level, 0, 0, 0, level + 0.031, 0, 0.77, 1, -0.77 * level, 0, 0, 0, 1).multiply(model.root.matrix);
   shade.matrixWorldNeedsUpdate = true;
 }
 /**

@@ -12,6 +12,7 @@ import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.j
 import { commercialWalks, nearbyStations, SidewalkObstacles, SidewalkFlow } from './sidewalk-life.js';
 import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 import { streetRhythm, densityAt, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
+import { inSight } from './despawn-sight.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -368,7 +369,7 @@ const SPAWN_MIN = 60;
 const SPAWN_MAX = 160;
 const DESPAWN = 220;
 const SPAWN_SPACING = 4;
-const VIEW_HALF_ANGLE = (25 * Math.PI) / 180;
+const VIEW_HALF_ANGLE = (50 * Math.PI) / 180; // the camera's view (players' `view` yaw, else heading) across the screen
 const VIEW_PATIENCE = 3; // s without a spawn before one in plain view is allowed
 const SPAWN_TRIES = 6;
 const SPAWN_STEP = 0.18;
@@ -379,6 +380,13 @@ const SLIDE_DECEL = 6;
 // preferably one out of everyone's close view, is cleared first.
 const HARD_DOWN = 105;
 const BODY_CLEAR_RANGE = 30;
+// ...and never vanishes while someone could be looking at it (despawn-sight.js): past its time it waits until
+// everyone has looked away, for at most this long; over the cap, bodies out of sight are cleared first.
+const BODY_SEEN = 160; // m: people are drawn this far (roam.js)
+const BODY_OVERTIME = 240;
+const BODY_OVER_CAP = 4; // bodies allowed over the cap while every candidate is in view
+const BODY_NOTICE = 9; // m: walkers who come across a body react to it, once
+const BODY_FRESH = 20; // s: a body this fresh sends them running; an older one makes them stop and stare
 // Walking and running speed lost to a wound at full weight (HitEffects.hurtOf: weight 0..1).
 const LIMP = { thigh: .5, shin: .45, torso: .3, head: .25, upperArm: .08, forearm: .06 };
 const GET_UP = 1.2;
@@ -992,6 +1000,9 @@ export class Peds {
       peds[k++] = p;
     }
     peds.length = k;
+    const bodies = this._bodyList ??= [];
+    bodies.length = 0;
+    for (const q of peds) if (q.state === DOWN && q._hard) bodies.push(q);
 
     for (let i = 0; i < peds.length; i++) this._update(peds[i], h);
     this.socialStep(h, this._ctx.observers);
@@ -1060,7 +1071,7 @@ export class Peds {
       if (this.peds.length >= this.max) {
         if (count >= quota / 2) continue;
         reserve = this.peds.findIndex(q => q.state === WALK && !q.memorySeconds && !q.robbed &&
-          !this._ww[q._w]?.crossing && this._playerDist2(q.x, q.z) > 118 ** 2);
+          !this._ww[q._w]?.crossing && this._playerDist2(q.x, q.z) > 118 ** 2 && !inSight(this._ctx.players, q.x, q.z, 160));
         if (reserve < 0) continue;
       }
       for (const { wi, s } of stations) {
@@ -1102,8 +1113,9 @@ export class Peds {
       const dx = x - pl.x, dz = z - pl.z;
       const d = Math.hypot(dx, dz);
       if (d < (arriving ? 6 : 16)) return false;
-      if (!arriving && d < 63 && (!finite(pl.heading) ||
-        dx * Math.sin(pl.heading) - dz * Math.cos(pl.heading) > .12 * d)) return false;
+      const yaw = finite(pl.view) ? pl.view : pl.heading;
+      if (!arriving && d < 63 && (!finite(yaw) ||
+        dx * Math.sin(yaw) - dz * Math.cos(yaw) > .12 * d)) return false;
     }
     if (this._blocked(x, z) || this.world?.buildingAt?.(x, z)) return false;
     if (!this._clearForStop(x, z)) return false;
@@ -1152,9 +1164,10 @@ export class Peds {
     }
     if (this._starve < VIEW_PATIENCE) {
       for (const q of players) {
-        if (!q || !finite(q.heading) || !finite(q.x) || !finite(q.z)) continue;
+        const yaw = finite(q?.view) ? q.view : q?.heading;
+        if (!q || !finite(yaw) || !finite(q.x) || !finite(q.z)) continue;
         const toward = Math.atan2(x - q.x, -(z - q.z));
-        if (Math.abs(wrap(toward - q.heading)) < VIEW_HALF_ANGLE) return false;
+        if (Math.abs(wrap(toward - yaw)) < VIEW_HALF_ANGLE) return false;
       }
     }
     const p = this._newPed(wi, s, dir, x, z);
@@ -1529,6 +1542,7 @@ export class Peds {
         if (known) this._startFlee(p, known.x, known.z);
       }
     }
+    if (this._bodyList?.length && (p.state === WALK || p.state === STAND)) this._noticeBody(p);
     this._armedNearby(p, h);
     // Threats: run from the nearest one within its radius. A drawn gun ('drawn') is handled above
     // from the armed player's own position and aim.
@@ -1948,6 +1962,11 @@ export class Peds {
     p.downFor = Math.max(0, p.downFor - h);
     if (b && !p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
     if (p.downFor > 0) return;
+    if (p._hard && (p._overtime ?? 0) < BODY_OVERTIME && inSight(this._ctx.players, p.x, p.z, BODY_SEEN)) {
+      p._overtime = (p._overtime ?? 0) + 1;
+      p.downFor = 1; // still in someone's view: look again in a second
+      return;
+    }
     p._body = null;
     if (p._hard) { p.state = GONE; p.speed = 0; return; }
     p.state = STAND;
@@ -2083,21 +2102,46 @@ export class Peds {
     return true;
   }
 
-  /** Keep the bodies on the street within budget: clear the oldest once there are too many. */
+  /**
+   * Keep the bodies on the street within budget: clear the oldest once there are too many, those out of
+   * everyone's sight first, then those beyond close range. While every candidate is in view a few extra may stay.
+   */
   _clearBodies(keep) {
     const cap = Math.max(4, Math.ceil(this.max / 4));
     let count = 0;
     for (const q of this.peds) if (q.state === DOWN && q._hard && q.downFor > 0) count++;
-    while (count-- > cap) {
+    while (count > cap) {
       let pick = null;
-      let far = false;
+      let rank = -1;
       for (const q of this.peds) {
         if (q === keep || q.state !== DOWN || !q._hard || q.downFor <= 0) continue;
-        const out = this._playerDist2(q.x, q.z) > BODY_CLEAR_RANGE * BODY_CLEAR_RANGE;
-        if (!pick || out && !far || out === far && q.downFor < pick.downFor) { pick = q; far = out; }
+        const r = !inSight(this._ctx.players, q.x, q.z, BODY_SEEN) ? 2
+          : this._playerDist2(q.x, q.z) > BODY_CLEAR_RANGE * BODY_CLEAR_RANGE ? 1 : 0;
+        if (!pick || r > rank || r === rank && q.downFor < pick.downFor) { pick = q; rank = r; }
       }
-      if (!pick) break;
+      if (!pick || (rank < 2 && count <= cap + BODY_OVER_CAP)) break;
       pick.downFor = 0;
+      pick._overtime = BODY_OVERTIME; // cleared now, seen or not
+      count--;
+    }
+  }
+
+  /** A body on the pavement ahead: a fresh one sends people running, an older one stops them to stare. Once per body. */
+  _noticeBody(p) {
+    if (p._react || p._w < 0 || this._ww[p._w]?.crossing) return;
+    if (p.state === STAND && p._why !== WHY_PAUSE && p._why !== WHY_CHAT && p._why !== WHY_BROWSE && p._why !== WHY_NONE) return;
+    const fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
+    for (const b of this._bodyList) {
+      if (b === p || p._sawBody === b.id || b.state !== DOWN) continue;
+      const dx = b.x - p.x, dz = b.z - p.z;
+      if (dx * dx + dz * dz > BODY_NOTICE * BODY_NOTICE || dx * fx + dz * fz < -1) continue;
+      if (this.world?.buildingAt?.((p.x + b.x) / 2, (p.z + b.z) / 2)) continue;
+      p._sawBody = b.id;
+      if (b.downFor > HARD_DOWN - BODY_FRESH && !b._overtime) { this._alarm(p, b.x, b.z, Math.hypot(dx, dz)); return; }
+      p.state = STAND; p.speed = 0; p._why = WHY_PAUSE; p._react = REACT_GAWK;
+      p._timer = 3 + (p.id % 4); p._friend = 0; p._wary = false;
+      p.heading = p._watchHeading = Math.atan2(dx, -dz);
+      return;
     }
   }
 

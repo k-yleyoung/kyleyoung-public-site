@@ -93,6 +93,11 @@ export class AtlasGeometry {
       this.names.push({ text: name, pos: mid, angle, rank, length: longest });
     }
     this.names.sort((a, b) => b.rank - a.rank || b.length - a.length);
+    const air = course.airportMap; // airport-ground-map.js: aprons, runway and buildings stay crisp when zoomed in
+    if (air) {
+      for (const a of [...air.aprons, ...air.runways]) this.lots.push({ ...shape(a.poly, true), colour: PAVING.concrete });
+      for (const b of air.buildings) this.buildings.push({ ...shape(b.poly, true), height: 6, fill: '#b9baa6' });
+    }
     for (const b of course.buildings ?? []) {
       if (!b.poly?.length) continue;
       for (const walk of museumCampusWalks(b)) this.walks.push({ ...shape(walk.path, false), width: 1.55 });

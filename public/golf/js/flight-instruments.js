@@ -8,7 +8,8 @@ export function instruments(trip, sights) {
   const banner = h('strong'),
     label = h('span'),
     telemetry = h('div'),
-    hint = h('div', { class: 'air-hint' });
+    hint = h('div', { class: 'air-hint' }),
+    radio = h('div', { class: 'air-hint air-radio' }); // air traffic radio and short notes (airport-life.js)
   const panel = h('canvas', { class: 'air-instruments', 'aria-hidden': 'true' });
   const camera = button('View', () => {
     trip.state.view = (trip.state.view + 1) % 4;
@@ -26,6 +27,7 @@ export function instruments(trip, sights) {
     banner,
     telemetry,
     hint,
+    radio,
     h(
       'div',
       { class: 'air-buttons' },
@@ -37,12 +39,21 @@ export function instruments(trip, sights) {
   );
   document.body.append(panel, ui);
   let last = '';
+  let said = -1e9;
+  radio.hidden = true;
   return {
     remove() {
       panel.remove();
       ui.remove();
     },
+    /** One radio line (or a short note) under the hint; it clears after a few seconds. */
+    radio(text, note = false) {
+      radio.textContent = note ? text : `Radio · ${text}`;
+      radio.hidden = false;
+      said = performance.now();
+    },
     update(f, spec, night, still) {
+      if (!radio.hidden && performance.now() - said > 6500) radio.hidden = true;
       const cockpit = f.view === 1;
       panel.hidden = !cockpit;
       if (cockpit) drawPanel(panel, f, spec, night, still);
@@ -72,10 +83,12 @@ export function instruments(trip, sights) {
         f.returning,
         Math.min(8, Math.floor(f.elapsed ?? 0)),
         f.assist,
+        trip.r.heatState?.level ?? 0,
       ].join();
       if (last === now) return;
       last = now;
-      label.textContent = spec.name + '  /  ' + mode;
+      const wanted = Math.min(5, trip.r.heatState?.level ?? 0); // the HUD is hidden in flight: the stars ride on the strip
+      label.textContent = spec.name + '  /  ' + mode + (wanted > 0 ? '  /  ' + '★'.repeat(wanted) + ' Wanted' : '');
       banner.textContent =
         {
           start: 'Engine start',
@@ -85,6 +98,7 @@ export function instruments(trip, sights) {
           final: 'Line up with the stripe',
           brake: 'Touchdown',
           parked: 'Parked',
+          ground: f.speed > 22 ? 'Takeoff roll' : 'Taxi · runway 14/32',
         }[f.phase] || current;
       telemetry.textContent =
         Math.round(f.altitude * 3.281) +
@@ -93,7 +107,7 @@ export function instruments(trip, sights) {
         ' mph · ' +
         String(course).padStart(3, '0') +
         '°';
-      land.hidden = !['cruise', 'parked'].includes(f.phase);
+      land.hidden = !['cruise', 'parked'].includes(f.phase) || (f.manual && f.phase === 'parked');
       land.textContent = f.phase === 'parked' ? 'Again' : 'Land';
       assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
@@ -101,6 +115,9 @@ export function instruments(trip, sights) {
       if (f.phase === 'roll') note = 'Assisted takeoff · V for cockpit';
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
       if (f.phase === 'taxi') note = 'Assisted taxi · W faster · S slower · V for cockpit';
+      if (f.phase === 'ground')
+        note = Math.abs(f.speed) < 1.2 ? 'W taxi · A / D steer · Shift takeoff power · E get out'
+          : f.speed > 22 ? 'Hold Shift · W to lift off · S brakes' : 'W taxi · A / D steer · S brakes · Shift takeoff power';
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'

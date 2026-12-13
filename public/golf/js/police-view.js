@@ -349,7 +349,7 @@ export class PoliceView {
         this.flares.setMatrixAt(nf++, id4.compose(this._p.set(x, y + 0.2, z), this._q.copy(r.camera.quaternion), this._s.set(s, s, 1)));
       }
     }
-    for (const s of chase.allStrips?.() ?? chase.strips) {
+    for (const s of chase.drawnStrips?.() ?? chase.allStrips?.() ?? chase.strips) {
       if (ns >= MAX_STRIPS) break;
       const y = r.world.heightAt(s.x, s.z) + 0.1;
       this._e.set(0, -s.heading + Math.PI / 2, 0, 'XYZ');

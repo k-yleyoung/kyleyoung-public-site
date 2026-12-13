@@ -187,7 +187,8 @@ test('a killed person stays down with their blood for well over a minute, within
   for (let i = 0; i < 9; i++) people.push([10 + i, -40 + i * 9]);
   const peds = crowd(people);
   peds.max = 12; // a body budget of four
-  const far = { id: 'p1', onFoot: true, x: 40, y: 240, z: 120, heading: 0 }; // in range, out of close view
+  // In range but looking the other way (12 Dec 2026: nothing is cleared while a player could be looking at it).
+  const far = { id: 'p1', onFoot: true, x: 40, y: 240, z: 120, heading: Math.PI };
   assert.ok(peds.hit(10, { from: [0, -40], force: 2 }));
   run(peds, 60, { players: [far] });
   assert.equal(byId(peds, 10)?.state, 'down', 'still lying there after a minute');
@@ -198,6 +199,23 @@ test('a killed person stays down with their blood for well over a minute, within
   assert.ok(!byId(peds, 10), 'the oldest body is cleared first');
   run(peds, 50, { players: [far] });
   assert.ok(!peds.peds.some((p) => p.id === 11 && p.state === 'down'), 'cleared within two minutes');
+});
+
+test('bodies in view are not cleared under the player\'s eyes: past their time or over the budget they wait', () => {
+  const people = [];
+  for (let i = 0; i < 9; i++) people.push([10 + i, -40 + i * 9]);
+  const peds = crowd(people);
+  peds.max = 12; // a body budget of four
+  const watching = { id: 'p1', onFoot: true, x: 40, y: 240, z: 60, heading: 0, view: 0 }; // looking at them
+  run(peds, 0.05, { players: [watching] });
+  for (let i = 0; i < 6; i++) peds.hit(10 + i, { from: [0, -40 + i * 9], force: 2 });
+  run(peds, 0.2, { players: [watching] });
+  assert.equal(peds.peds.filter((p) => p.state === 'down').length, 6, 'a few over the budget while all are in view');
+  run(peds, 110, { players: [watching] });
+  assert.equal(peds.peds.filter((p) => p.state === 'down').length, 6, 'past their time, still there while watched');
+  watching.view = Math.PI; // the camera turns away
+  run(peds, 2, { players: [watching] });
+  assert.equal(peds.peds.filter((p) => p.state === 'down').length, 0, 'gone once nobody is looking');
 });
 
 test('a leg wound slows someone to a limp, a light one barely; the unhurt keep their pace', () => {

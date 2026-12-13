@@ -154,7 +154,54 @@ export class FireSystem {
       this.link.on('collapse', (e) => this.onCollapse(e)),
       this.link.on('break', (e) => this.onBreak(e)),
       this.link.on('fall', (e) => this.onFall(e)),
+      this.link.on('reset', (e) => this.onReset(e)), // a far damaged building put back (destruct-view.js restoreFar)
     ];
+    this.pruneIn = 2;
+  }
+
+  // ---------- housekeeping ----------
+
+  /** A vehicle the game has removed (roam.js dropVehicle): its fire goes with it. */
+  forgetVehicle(id) {
+    const c = this.cars.get(id);
+    if (!c) return;
+    this.points.delete(c.p);
+    this.cars.delete(id);
+    if (c.v.burnt) this.decalsDirty = true; // its scorch mark goes too
+  }
+
+  /** The destruction system put a building back as it was: forget its cold fire record and stains. */
+  onReset(e) {
+    const ids = e?.id == null ? [...this.structures.keys(), ...this.stain.keys()] : [e.id];
+    for (const id of ids) {
+      const rec = this.structures.get(id);
+      if (rec?.s.burning > 0) continue;
+      this.structures.delete(id);
+      this.stain.delete(id);
+      this.decalsDirty = true;
+    }
+  }
+
+  /**
+   * Every couple of seconds: car fires whose vehicle is gone or that never caught, and building records that
+   * only ever warmed (nothing to show, idle two minutes), are dropped, so a long session's records stay bounded.
+   */
+  prune() {
+    const live = new Set(this.vehicles());
+    for (const [id, c] of this.cars) {
+      const lit = c.t > 0 || c.p.flame > 0 || c.v.burnt;
+      if (live.has(c.v) && (lit || c.p.heat >= 0.02)) continue;
+      this.points.delete(c.p);
+      this.cars.delete(id);
+      if (c.v.burnt) this.decalsDirty = true;
+    }
+    for (const [id, rec] of this.structures) {
+      const s = rec.s;
+      if (rec.idle < 120 || s.burning > 0 || s.charred > 0.005 || (rec.peak ?? 0) > 0.05 || rec.soot.length
+        || s.collapsed || s.roofCollapsed || s.broken?.some?.((b) => b > 0)) continue;
+      this.structures.delete(id);
+      for (const other of this.structures.values()) other.soak.delete(id);
+    }
   }
 
   // ---------- lookups ----------
@@ -333,16 +380,16 @@ export class FireSystem {
   /** A traffic car becomes a stopped vehicle so it can burn (host only). */
   claimTraffic(car) {
     if (this.roam.systems?.authority !== 'host') return null;
-    return this.roam.takeTraffic?.(car.id) ?? null;
+    return this.roam.takeTraffic?.(car.id, false, true) ?? null; // the driver bails out and runs
   }
 
   carFire(v, create = true) {
     let c = this.cars.get(v.id);
     if (!c && create) {
       const spec = VEHICLES[v.kind] ?? {};
-      if (v.kind === 'cart') return null;
+      if (v.kind === 'cart' || v.burnt) return null; // a burnt-out shell has nothing left to burn
       c = { id: v.id, v, p: newPoint('car', v.x, (v.y ?? 0) + 0.9, v.z, { fuel: 1, r: Math.max(1.6, (spec.length ?? 4.5) / 2), power: 8, ti: 0.5 }),
-        t: 0, owner: null, explodeAt: Math.random() < SPREAD.carExplode ? 18 + Math.random() * 22 : Infinity, exploded: false, doused: 0, length: spec.length ?? 4.5 };
+        t: 0, owner: null, scorch: v.scorch ?? 0, explodeAt: Math.random() < SPREAD.carExplode ? 18 + Math.random() * 22 : Infinity, exploded: false, doused: 0, length: spec.length ?? 4.5 };
       this.cars.set(v.id, c);
     }
     return c ?? null;
@@ -601,6 +648,7 @@ export class FireSystem {
     this.time += dt;
     this.kit.step(dt);
     this.watchVehicles(dt);
+    if ((this.pruneIn -= dt) <= 0) { this.pruneIn = 2; this.prune(); }
     const env = this.env();
     this.simAcc += dt;
     if (this.simAcc >= 1 / 15) { this.simulate(this.simAcc, env); this.simAcc = 0; }

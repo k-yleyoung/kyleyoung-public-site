@@ -35,6 +35,7 @@ export const ICONS = {
   plus: 'M5 12h14 M12 5v14',
   list: 'M8 6h13 M8 12h13 M8 18h13 M3 6h.1 M3 12h.1 M3 18h.1',
   players: 'M14 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M3 20v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2H3Z M17 5a3 3 0 0 1 0 6 M20 14a4 4 0 0 1 2 4v2',
+  plane: 'M12 2q1.4 0 1.4 2.2V9l7.6 4.4v2l-7.6-2.3v4.6l2.4 1.8V21L12 20l-3.8 1v-1.5l2.4-1.8v-4.6L3 15.4v-2L10.6 9V4.2Q10.6 2 12 2Z',
 };
 
 const paths = new Map();
@@ -70,10 +71,12 @@ const anchors = [
   ['Daryl Danner Memorial Park', 'Danner Park'],
 ];
 export function landmarkLabels(course) {
-  return anchors.flatMap(([name, label]) => {
+  const labels = anchors.flatMap(([name, label]) => {
     const place = course.places?.find((p) => p.name === name);
     return place ? [{ text: label, pos: place.pos }] : [];
   });
+  if (course.airportMap) labels.push({ text: course.airportMap.short, pos: course.airportMap.label }); // airport-ground-map.js
+  return labels;
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const arrow = (g, x, y, heading) => {

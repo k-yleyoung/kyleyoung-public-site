@@ -156,7 +156,8 @@ function nearestPlayer(players, x, z, range) {
  * @param {object} car
  * @param {number} h seconds
  * @param {number} clock traffic time
- * @param {{players?:object[], emit:(type:string, extra?:object)=>void, aside:number}} ctx aside: how far right
+ * @param {{players?:object[], emit:(type:string, extra?:object)=>void, aside:number, seen?:(x:number, z:number)=>boolean}} ctx
+ *   seen: whether someone could see that spot (a fleeing driver only leaves out of sight); aside: how far right
  *   the car can pull over where it is (m)
  * @returns {{hold:boolean, aside:number, crawl:number, done:boolean, remove:boolean}} hold: stay stopped; aside:
  *   sideways target (m, + right) while pulling over; crawl: speed cap while pulling over; done: drive on; remove:
@@ -309,7 +310,9 @@ export function stepIncident(car, h, clock, ctx) {
         const dx = d.x - from.x, dz = d.z - from.z, l = Math.hypot(dx, dz) || 1;
         d.anim = 'flee';
         walkTo(d, d.x + dx / l * 5, d.z + dz / l * 5, RUN, h);
-        if (Math.hypot(d.x - inc.fleeFrom[0], d.z - inc.fleeFrom[1]) > FLEE_GONE) car.driver = null;
+        // Out of the scene once out of everyone's sight (ctx.seen), or well down the street.
+        const ran = Math.hypot(d.x - inc.fleeFrom[0], d.z - inc.fleeFrom[1]);
+        if (ran > FLEE_GONE && (ran > FLEE_GONE * 2.5 || !ctx.seen?.(d.x, d.z))) car.driver = null;
       }
       out.remove = !car.driver && at > 60;
       break;

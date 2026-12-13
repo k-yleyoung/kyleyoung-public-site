@@ -209,6 +209,20 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     fill(f.pool, '#60b3c0', '#9bd6cd');
   }
 
+  // Chillicothe Municipal Airport (airport-ground-map.js): turf strip, taxiways, aprons and runway 14/32 with its stripe.
+  const air = course.airportMap;
+  if (air) {
+    fill(air.turf.map((t) => t.poly), '#5f7f55', '#7f9d6c');
+    for (const t of air.taxiways) stroke(t.pts, '#4b4f49', t.width + 3);
+    for (const t of air.taxiways) stroke(t.pts, '#9b9c90', t.width);
+    fill(air.aprons.map((a) => a.poly), '#a3a397', '#5d6159');
+    fill(air.runways.map((r) => r.poly), '#c8c5b6', '#4d5049');
+    g.save();
+    g.setLineDash([18 * MAP_PX, 14 * MAP_PX]);
+    for (const r of air.runways) stroke(r.centre, '#f4f1e4', 1.4);
+    g.restore();
+  }
+
   const roads = Array.from({ length: STREETS.length }, () => []);
   for (const r of course.roads ?? []) roads[mapRoadRank(r.kind)].push(r);
   roads.forEach((rows, rank) => {
@@ -223,6 +237,7 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     else if (!['garage', 'shed'].includes(bd.kind)) color = '#c2b9a4';
     fill([bd.poly], color, '#59665b');
   }
+  if (air) fill(air.buildings.map((b) => b.poly), '#c2b9a4', '#59665b');
   return canvas;
 }
 
@@ -231,6 +246,7 @@ export function collectMapLabels(course) {
     const p = course.places?.find((a) => a.name === name);
     return Array.isArray(p?.pos) ? [{ pos: p.pos, text }] : [];
   });
+  if (course.airportMap) stations.push({ pos: course.airportMap.label, text: course.airportMap.short });
   if (!hasChillicotheCivicMap(course)) return stations;
   for (const b of course.buildings ?? []) {
     if (b.venue && b.door) stations.push({ pos: b.door.slice(0, 2),

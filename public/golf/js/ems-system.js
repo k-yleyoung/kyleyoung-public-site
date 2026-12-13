@@ -22,6 +22,7 @@ import {
 } from './ems-core.js';
 import { EmsView } from './ems-view.js';
 import { EmsAudio } from './ems-audio.js';
+import { inSight } from './despawn-sight.js';
 
 const KIND = 'pickup'; // a van chassis: the closest physics body to a Type III ambulance
 const MEDIC_LOOKS = [[1, 4, 1, 2], [3, 4, 1, 0]];
@@ -242,7 +243,12 @@ export class EmsSystem {
 
   /** Queue or send. Returns {unit} or {queued: true}, or null when no route exists. */
   request(req) {
-    if (this.units.length >= EMS.units) { this.queue.push(req); return { queued: true }; }
+    if (this.units.length >= EMS.units) {
+      // One place in the queue per casualty, and only the most recent few calls wait.
+      if (!req?.patient || !this.queue.some((q) => q.patient?.id === req.patient.id)) this.queue.push(req);
+      if (this.queue.length > 8) this.queue.shift();
+      return { queued: true };
+    }
     const unit = this.dispatch(req);
     return unit ? { unit } : null;
   }
@@ -291,6 +297,11 @@ export class EmsSystem {
       if (!c.called && this.time >= c.callAt) { c.called = true; this.request({ patient: c, from: 'witness' }); }
     }
     for (const [id, c] of this.waiting) if (!seen.has(id) && !c.unit) this.waiting.delete(id);
+    // People already seen to who have since left the crowd will not come back (ids are never reused).
+    if (this.handled.size > 32) {
+      const live = new Set(peds.map((q) => q.id));
+      for (const id of this.handled) if (!live.has(id)) this.handled.delete(id);
+    }
   }
 
   // ---------- units ----------
@@ -412,7 +423,10 @@ export class EmsSystem {
     if (speed < 0.5) u.still += dt; else u.still = 0;
     const arrived = (left < 2.5 && speed < 0.6) || (left < 26 && u.still > 2.5 && input.desired < 1);
     if (u.phase === 'enroute' && arrived) this.arrive(u);
-    else if ((u.phase === 'transport' || u.phase === 'return') && (arrived || this.outOfMind(u))) u.gone = true;
+    else if ((u.phase === 'transport' || u.phase === 'return') && (arrived || this.outOfMind(u))) {
+      if (!this.inView(u)) u.gone = true;
+      else if (arrived) { u.siren = false; u.lights = false; } // parked at the bay until the player looks away
+    }
   }
 
   /** Sitting still with the brakes on (it can still be shoved). */
@@ -483,6 +497,13 @@ export class EmsSystem {
     v.y = this.r.world?.heightAt?.(v.x, v.z) ?? v.y;
     v.speed = 0; v.lat = 0;
     u.tries = 0;
+  }
+
+  /** Whether the player could see this unit: it only goes once out of sight (despawn-sight.js), parked at the bay till then. */
+  inView(u) {
+    const p = this.r.player;
+    if (!p || u.t > 600) return false;
+    return inSight([{ x: p.x, z: p.z, heading: p.heading, view: this.r.cam?.yaw }], u.v.x, u.v.z);
   }
 
   /** A unit leaving with nothing more to do is dropped once well away from the player. */

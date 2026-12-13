@@ -13,6 +13,7 @@ import { drive, backUp, cumulative, pointAt, offsetPath, kerbOffset, headingOf }
 import { StopLines, Pool, gatherAround, roadRoute } from './ems-system.js';
 import { taxiFare, money } from './phone-core.js';
 import { h } from './hud-roam.js';
+import { inSight } from './despawn-sight.js';
 
 export const CAB = Object.freeze({
   name: 'Grand River Cab', kind: 'car', colour: 0xf3c41c,
@@ -315,7 +316,9 @@ export class CabRide {
       }
       return;
     }
-    if (this.state === 'leaving' && (this.t > CAB.leave || Math.hypot(p.x - v.x, p.z - v.z) > 230)) { this.remove(); return; }
+    // Gone once it has driven off, but never in plain view (despawn-sight.js), for at most five minutes.
+    if (this.state === 'leaving' && (this.t > CAB.leave || Math.hypot(p.x - v.x, p.z - v.z) > 230)
+        && (this.t > 300 || !inSight([{ x: p.x, z: p.z, heading: p.heading, view: r.cam?.yaw }], v.x, v.z))) { this.remove(); return; }
     // Driving.
     const route = this.route;
     const before = route.progress;

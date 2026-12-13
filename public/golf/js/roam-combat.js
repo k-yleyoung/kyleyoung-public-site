@@ -527,15 +527,22 @@ function ring(x, z, r, n) {
   return out;
 }
 
-/** Pickups on the ground: taken ones come back after PICKUP_RESPAWN seconds. */
+/**
+ * Pickups on the ground: taken ones come back after PICKUP_RESPAWN seconds, once nobody is looking at the spot
+ * (`seen(x, z)`, optional) so one never pops into view.
+ */
 export class Pickups {
   constructor(spots) {
     this.spots = spots.map((s) => ({ ...s, wait: 0 }));
   }
 
-  step(dt) {
+  step(dt, seen = null) {
     if (!(dt > 0)) return;
-    for (const s of this.spots) if (s.wait > 0) s.wait = Math.max(0, s.wait - dt);
+    for (const s of this.spots) {
+      if (!(s.wait > 0)) continue;
+      const w = Math.max(0, s.wait - dt);
+      s.wait = w > 0 || !seen?.(s.x, s.z) ? w : Math.min(1, dt + 0.5);
+    }
   }
 
   /** The pickup within `r` of (x, z), taken (or null). */

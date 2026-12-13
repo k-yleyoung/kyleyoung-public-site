@@ -64,7 +64,7 @@ export class Shockwave {
     if (host && typeof r.takeTraffic === 'function') {
       for (const c of [...(r.systems?.traffic?.cars ?? [])]) {
         if (Math.hypot(c.x - x, c.z - z) > 5) continue;
-        const v = r.takeTraffic(c.id);
+        const v = r.takeTraffic(c.id, false, true); // the driver scrambles out and runs (traffic.js takeCar)
         if (v) cars.push({ id: v.id, x: v.x, z: v.z, heading: v.heading, length: VEHICLES[v.kind]?.length ?? 4.5, width: VEHICLES[v.kind]?.width ?? 1.8 });
       }
     }

@@ -432,6 +432,7 @@ export class EmsView {
       this.group.remove(u.root, u.cot, u.bag);
       for (const s of u.glows) s.material.dispose();
       u.pool.material.dispose();
+      u.lamps.dispose(); // its own instance buffers (the geometry and material are shared)
       this.units.delete(id);
     }
   }

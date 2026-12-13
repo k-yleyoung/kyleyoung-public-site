@@ -897,7 +897,8 @@ export class CombatFx {
       if (!pool) continue;
       const i = n[g.weapon] = n[g.weapon] ?? 0;
       if (i >= MAGS) continue;
-      pool.setMatrixAt(i, _m.compose(_v.set(g.x, g.y, g.z), g.q, _s.set(1, 1, 1)));
+      const k = Math.max(0.01, Math.min(1, (MAG_LIFE - (time - g.born)) / 1.5)); // shrinks away, like the casings
+      pool.setMatrixAt(i, _m.compose(_v.set(g.x, g.y, g.z), g.q, _s.set(k, k, k)));
       n[g.weapon] = i + 1;
     }
     for (const [weapon, pool] of Object.entries(this.magPool)) {

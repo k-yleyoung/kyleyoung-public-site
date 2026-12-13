@@ -5,6 +5,7 @@
 // zones): crimes anywhere else, indoors included, raise heat, and police go everywhere else.
 
 import { NO_COMBAT_ZONES, noCombatZoneAt } from './combat.js';
+import { inSight } from './despawn-sight.js';
 
 /**
  * Heat tuning. events: points each event adds; levels: the heat at which levels 1, 2 and 3
@@ -43,7 +44,7 @@ export const POLICE = Object.freeze({
   stillSpeed: 0.6,
   pullOverSpeed: 1.5,
   removeAt: 250,
-  giveUpAfter: 120, // a leaving unit still near players is removed after this long
+  giveUpAfter: 120, // a leaving unit still near players is removed after this long, once out of their sight
   chaseSpeed: 22,
   searchSpeed: 12,
   searchArrival: 18,
@@ -57,8 +58,9 @@ export const POLICE = Object.freeze({
   maxSteer: 0.55, // wheel angle at steer = 1 (steer +1 turns right, heading increasing)
   replan: 1.5,
   zoneMargin: 5, // stop this far (centre) before a safe zone
-  wreckTime: 8,
-  wreckLimit: 3, // leave room for five mobile cars in the existing eight-car snapshots
+  wreckTime: 8, // a wreck nobody is looking at is towed off after this long...
+  wreckKeep: 300, // ...one in someone's view stays until they look away, for at most this long
+  wreckLimit: 3, // leave room for five mobile cars in the existing eight-car snapshots (more while all are in view)
   maxPursuit: 9, // mobile units at once when a suspect has four or five stars
   roadblocks: 6, // parked units (roadblocks) at once
   pursuitReplan: 0.9, // seconds between road routes while a unit can see its suspect
@@ -962,7 +964,7 @@ export class Police {
 
     // Requests: one, two or three units per suspect by level, or by RESPONSE when the suspect
     // carries wanted stars. Wrecks and parked roadblock cars do not take a mobile slot.
-    let mobile = this.units.filter((u) => !isWrecked(u.vehicle) && !u.parked).length;
+    let mobile = this.units.filter((u) => !isWrecked(u.vehicle) && !u.parked && !(u.state === 'leave' && u.leaving > POLICE.giveUpAfter)).length;
     const visible = new Set();
     for (const s of suspects) {
       if (!wanted(s)) continue;
@@ -1093,14 +1095,23 @@ export class Police {
         u.state = 'leave';
         u.siren = false;
         u.wreckAge = (u.wreckAge ?? 0) + dt;
-        if (u.wreckAge < POLICE.wreckTime) wrecks.push(u);
+        if (u.wreckAge < POLICE.wreckTime || (u.wreckAge < POLICE.wreckKeep && inSight(players, v.x, v.z))) wrecks.push(u);
         return false;
       }
       if (u.state !== 'leave') return true;
+      // Gone once well away or given up, and only out of everyone's sight (despawn-sight.js).
+      if (inSight(players, v.x, v.z) && u.leaving < POLICE.giveUpAfter * 3) return true;
       const far = players.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > POLICE.removeAt);
       return !far && u.leaving < POLICE.giveUpAfter;
     });
-    this.units.push(...wrecks.slice(-POLICE.wreckLimit));
+    // Over the limit, wrecks out of sight go first; while everyone can see them a few more stay.
+    let kept = wrecks;
+    if (wrecks.length > POLICE.wreckLimit) {
+      const seen = wrecks.filter((u) => inSight(players, u.vehicle.x, u.vehicle.z)).slice(-(POLICE.wreckLimit + 2));
+      const hidden = wrecks.filter((u) => !seen.includes(u)).slice(-Math.max(0, POLICE.wreckLimit - seen.length));
+      kept = wrecks.filter((u) => seen.includes(u) || hidden.includes(u));
+    }
+    this.units.push(...kept);
 
     // Sight, arrests, sirens.
     for (const s of given) {

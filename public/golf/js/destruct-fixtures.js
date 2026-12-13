@@ -260,6 +260,12 @@ export class FixtureView {
   }
 
   knockDown(f, entry, e) {
+    // A leaning post that now goes over: the leaning copy goes, the falling one takes its place.
+    if (f.leanMesh) {
+      this.dv.group.remove(f.leanMesh);
+      f.leanMesh.traverse?.((o) => o.geometry?.dispose());
+      f.leanMesh = null;
+    }
     const it = entry.item;
     const own = f.type === 'pole' ? { ...it, prev: null } : it;
     const whole = this.geometryOf(it);
@@ -316,7 +322,18 @@ export class FixtureView {
     this.dv.dust(f.x, g + 0.4, f.z, f.type === 'pole' ? 2 : 1, f.type === 'hydrant' ? 0.4 : 0.8, [0.44, 0.38, 0.31]);
     this.dv.sound([f.x, g + 1, f.z], 0.8, f.material === 'metal' ? 'metal' : 'timber');
     this.powerEffects(f, it, fallen, g);
-    while (this.fallen.length > 40) { const old = this.fallen.shift(); this.dispose(old); }
+    // Over the budget, the oldest of those well away from the camera goes first (not one lying in plain view).
+    while (this.fallen.length > 40) {
+      const cam = this.dv.roam?.camera?.position;
+      let k = 0, far = -1;
+      for (let i = 0; cam && i < this.fallen.length; i++) {
+        const fx = this.fallen[i].fixture;
+        const d = Math.hypot(fx.x - cam.x, fx.z - cam.z);
+        if (d > far + 40) { far = d; k = i; }
+      }
+      const [old] = this.fallen.splice(k, 1);
+      this.dispose(old);
+    }
   }
 
   /**
@@ -566,7 +583,7 @@ export class FixtureView {
   dispose(fl) {
     this.dv.group.remove(fl.mesh);
     fl.mesh.traverse?.((o) => o.geometry?.dispose());
-    if (fl.wires) { this.dv.group.remove(fl.wires.mesh); fl.wires.mesh.geometry.dispose(); }
+    if (fl.wires) { this.dv.group.remove(fl.wires.mesh); fl.wires.mesh.geometry.dispose(); fl.wires.mesh.material.dispose(); }
     if (fl.body?.alive) this.dv.physics.remove(fl.body, 'expired');
   }
 }

@@ -258,6 +258,18 @@ export class PoliceCrews {
       o.t = 0;
     }
     o.visible = true;
+    if (v.wrecked || v.health <= 0) {
+      // Their car is a wreck: nobody climbs back in. With a suspect still about they fight on foot; otherwise they
+      // wait by it (the wreck and its crew are cleared together, out of sight: wanted.js).
+      crew.out = true;
+      if (o.state === 'return' || o.state === 'enter') { o.state = 'engage'; o.t = 0; }
+      if (!s || s.call || (s.level | 0) <= 0 || s.protected) {
+        o.drawn = false;
+        o.kneel = false;
+        o.speed = 0;
+        return;
+      }
+    }
     if (!crew.out && o.state !== 'enter' && o.state !== 'return') {
       o.state = 'return';
       o.t = 0;
