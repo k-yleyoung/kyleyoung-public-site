@@ -25,7 +25,7 @@ test('the two fictional sites have working street entrances and walking routes t
     const named={...b,door:null,venue:null,name:'A real business',nightclub:null};
     assert.equal(nightBuilding(named),named);
     const layout=layoutFor(b,b.id), env=interiorEnv(layout);
-    assert.equal(layout.noWeapons,true);
+    assert.equal(layout.noWeapons,false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
     const [x,z]=layout.entry, visited=new Set(), queue=[[x,z]];
     for(const [a,c] of queue){
       for(const [u,v] of [[a+.25,c],[a-.25,c],[a,c-.25],[a,c+.25]]){

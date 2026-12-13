@@ -9,6 +9,7 @@ import { QUALITY } from '../../public/golf/js/config.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 import { buildBuilding, GeoBuffer, resolveStyle, rectangles, frontOf, MAT } from '../../public/golf/js/houses.js';
 import { buildTrees } from '../../public/golf/js/scenery.js';
+import { BARK_STYLES } from '../../public/golf/js/veg-species.js';
 import { planStreets, buildStreetItems } from '../../public/golf/js/streetkit.js';
 import { gridGeometry, tileGrid, rectDistance } from '../../public/golf/js/tiles.js';
 import { STYLE_SAMPLES } from '../../public/golf/js/dev-styles.js';
@@ -296,15 +297,17 @@ test('tree streaming keeps surveyed anchors and overlaps detail levels without d
     const near = [], far = [], trunks = [];
     const matrix = new Matrix4();
     for (const mesh of trees.group.children) {
-      const type = mesh.geometry.attributes.aFoliage.getX(0);
+      // Species trees: treeLod names the level; the surveyed sycamore keeps its pale mottled bark.
+      const type = mesh.userData.treeLod;
+      if (!type) continue;
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix);
         const [x, y] = matrix.elements.slice(12, 14);
-        const pale = mesh.geometry.attributes.aPaleBark.getX(i);
-        if (type === -2) {
+        const pale = mesh.geometry.attributes.aBark.getW(i) === BARK_STYLES.indexOf('mottled') ? 1 : 0;
+        if (type === 'trunk') {
           assert.ok(Math.abs(y - 2.7) < 1e-6);
           trunks.push([x, pale]);
-        } else if (type === 0) {
+        } else if (type === 'far') {
           far.push(x);
         } else {
           near.push([x, pale]);
@@ -316,7 +319,8 @@ test('tree streaming keeps surveyed anchors and overlaps detail levels without d
     }
     assert.equal(trees.trees.length, 3);
     assert.deepEqual(near, [[10, 1], [116, 0]]);
-    assert.deepEqual(far.sort((a, b) => a - b), [116, 360]);
+    // The near, mid and far models cross-fade over short bands, so 116 m is mid detail only.
+    assert.deepEqual(far.sort((a, b) => a - b), [360]);
     assert.deepEqual(trunks, [[10, 1], [116, 0]]);
   } finally {
     trees.dispose();
@@ -342,7 +346,8 @@ test('tree streaming keeps crowns across screen edges and responds to camera tur
     trees.update(camera, 0);
     const result = new Set();
     for (const mesh of trees.group.children) {
-      if (mesh.geometry.attributes.aFoliage.getX(0) !== 0 || !mesh.count) continue;
+      // Crowns of every species level (mid-detail models at 180 m, impostors past 230 m); not trunks.
+      if (!['near', 'mid', 'far'].includes(mesh.userData.treeLod) || !mesh.count) continue;
       assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: mesh.count * 16 }]);
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix);

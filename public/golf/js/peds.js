@@ -374,8 +374,23 @@ const SPAWN_TRIES = 6;
 const SPAWN_STEP = 0.18;
 const SPAWN_BACKOFF = 0.45;
 const SLIDE_DECEL = 6;
-const HARD_DOWN = 30;
+// A killed person stays where they fell, with their blood pool, for close to two minutes. At most
+// a quarter of the crowd (at least four) lies on the street at once; beyond that the oldest body,
+// preferably one out of everyone's close view, is cleared first.
+const HARD_DOWN = 105;
+const BODY_CLEAR_RANGE = 30;
+// Walking and running speed lost to a wound at full weight (HitEffects.hurtOf: weight 0..1).
+const LIMP = { thigh: .5, shin: .45, torso: .3, head: .25, upperArm: .08, forearm: .06 };
 const GET_UP = 1.2;
+// Struck by a vehicle (Peds.hit with `vehicle`): a launch from the closing speed and both masses, a
+// ballistic flight, bounces and a slide. human-body.js draws the body from the same state (`_body`).
+export const PED_MASS = 75; // kg
+const THROW_MIN = 4.5; // m/s: a slower bumper knocks someone down but does not throw them
+const THROW_MAX = 22; // m/s of horizontal launch
+const BODY_G = 9.81;
+const BODY_BOUNCE = 0.28; // share of the downward speed kept at a hard contact, as avatar.js
+const BODY_FRICTION = 6.2; // m/s2 tumbling and sliding along pavement (a friction coefficient of about 0.63)
+const BODY_STEP = 1 / 60;
 const SUB_DT = 0.1;
 const MAX_DT = 1;
 const GRID = 20;
@@ -390,6 +405,33 @@ const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
 const WHY_CHAT = 6;
 const WHY_BROWSE = 7;
 export const STAGGER_SECONDS = 0.57;
+
+// A short reaction rides in two spare bits of the existing snapshot flags, which older builds ignore.
+// Standing: REACT_HANDS raises both hands at a gun aimed at them, REACT_GAWK stops to stare at an
+// incident (or warily at an armed person). Alarmed (flee): REACT_COWER crouches and covers the head,
+// REACT_CALL stops at a distance to phone 911, REACT_DODGE is a short sprint clear of a speeding car.
+const REACT_SHIFT = 19;
+// m: passers-by meet a player's eye from this close. Further out, a head-on walker's brief
+// interest ends before they step aside, so they pass without ever turning their head.
+const ATTENTION_RANGE = 4.8;
+const REACT_HANDS = 1;
+const REACT_COWER = 1;
+const REACT_CALL = 2;
+const REACT_GAWK = 3;
+const REACT_DODGE = 3;
+const COWER_RANGE = 12; // gunfire this close makes some people drop and cover instead of running
+const NOTICE_RANGE = 16; // someone on foot with a gun out is noticed this close
+const BACK_AWAY = 9; // ...and walkers this close turn and hurry the other way
+const PANIC_RANGE = 4.2; // a drawn gun this close sends people running
+const AIM_RANGE = 22; // hands go up when a gun is pointed at them from within this range
+const DODGE_SPEED = 17; // m/s: a car this fast (or any fast car off the street) makes people jump clear
+const DODGE_TIME = 0.95; // s to impact
+const DODGE_RUN = 1.1; // s of sprinting clear before turning to stare after the car
+const CALL_AFTER = 3; // s out of danger before a caller stops to phone it in
+const CALL_CLEAR = 16; // m from the incident
+const CALL_REPEAT = 30; // s before another 911 call about the same person counts
+const cowerTime = (p) => 2.6 + (p.id % 5) * 0.55;
+const callTime = (p) => 7 + (p.id % 4) * 1.2;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -446,10 +488,19 @@ export function pedestrianLook(ped) {
 
 export function pedestrianAnimation(ped) {
   const anim = pedestrianPose(ped);
-  return ped._errand && (ped.state === WALK || ped.state === STAND) && anim !== 'stagger' ? 'carry-' + anim : anim;
+  return ped._errand && (ped.state === WALK || ped.state === STAND) && anim !== 'stagger' && anim !== 'hands-up' ? 'carry-' + anim : anim;
 }
 
 function pedestrianPose(ped) {
+  const react = ped._react | 0;
+  if (react && ped.state === STAND) {
+    if (react === REACT_HANDS) return 'hands-up';
+    if (react === REACT_GAWK) return 'gawk';
+  }
+  if (react && ped.state === FLEE) {
+    if (react === REACT_COWER) return 'cower';
+    if (react === REACT_CALL) return 'phone-call';
+  }
   if (ped.state === STAND && ped._why === WHY_CHAT) return 'chat';
   if (ped.state === STAND && ped._why === WHY_BROWSE) return 'browse';
   if (ped.state === STAND && ped._why === WHY_STAGGER) return 'stagger';
@@ -484,6 +535,28 @@ function vehicleArrival(ped, vehicle, horn = false) {
   const clearance = horn ? 2.6 : 0.68 + Math.min(0.25, Math.abs(speed) * 0.012);
   if (lateral >= halfWidth(vehicle) + clearance) return Infinity;
   return Math.max(0, along - length - 0.25) / Math.max(1, Math.abs(speed));
+}
+
+/**
+ * Launch velocity of a pedestrian struck at `speed` m/s by a vehicle of `mass` kg and front `height` m, as
+ * `[along, up, across]` m/s (along the vehicle's travel, upward, outward from its centreline). The body takes the
+ * momentum share M / (M + m) of the closing speed. A low front scoops the legs and wraps the body over the
+ * bonnet, which costs about a tenth and sends it up; a tall flat front (trucks, buses) projects it forward and low.
+ * Below 4.5 m/s nobody leaves the ground. Throw distances (flight, bounces and slide) follow published
+ * reconstructions for cars: about 5 m at 30 km/h, 14 m at 50 km/h and 25 m at 70 km/h.
+ * @param {number} speed closing speed, m/s
+ * @param {number} [mass] vehicle mass, kg
+ * @param {number} [height] vehicle height, m (2.4 or more is a tall flat front)
+ * @returns {[number, number, number]}
+ */
+export function vehicleThrow(speed, mass = 1500, height = 1.5) {
+  const v = Math.abs(finite(speed) ? speed : 0);
+  const share = (finite(mass) && mass > 0 ? mass : 1500) / ((finite(mass) && mass > 0 ? mass : 1500) + PED_MASS);
+  const tall = finite(height) && height >= 2.4;
+  const along = Math.min(THROW_MAX, v * share * (tall ? 0.97 : 0.9));
+  if (v < THROW_MIN) return [along * 0.55, 0, 0];
+  const up = tall ? clamp(0.06 * v, 0.3, 1.4) : clamp(0.22 * v, 1, 5.4);
+  return [along, up, 0.12 * v * share];
 }
 
 /**
@@ -524,9 +597,14 @@ export class Peds {
     this._flow = streetLife ? new SidewalkFlow() : null;
     this._anchors = new Map();
     this._localWait = 0;
+    /** 911 calls placed since the last takeCalls(), and when each person was last reported. */
+    this._calls = [];
+    this._reportedAt = new Map();
     /** Daily rhythm from ctx.weather; neutral until weather is given. */
     this.rhythm = streetRhythm(null);
     this._pace = 1;
+    /** Optional `(ped) => {part, weight}|null` from the host (HitEffects.hurtOf): the wounded slow down. */
+    this.hurtOf = null;
     this._prepare(Array.isArray(walkways) ? walkways : []);
   }
 
@@ -751,10 +829,12 @@ export class Peds {
       _w: -1, _s: 0, _dir: 1, _lat: KEEP_RIGHT, _latT: KEEP_RIGHT,
       _pace: this._parking && id % 8 === 0 ? 2.45 + .55 * u : 1.2 + 0.4 * u, _walkFor: 8, _timer: 0,
       _errand: !!this._parking && id % 3 === 1,
-      _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _bias: id % 2 ? 1 : -1,
+      _why: WHY_NONE, _fx: 0, _fz: 0, _src: false, _fleeT: 0, _hard: false, _vx: 0, _vz: 0, _body: null, _bias: id % 2 ? 1 : -1,
       _hurry: 0, _pending: -1, _waited: 0, _stuck: 0, _goneSeen: false, robbed: false,
       _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
       glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
+      _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
+      _crime: undefined,
     };
   }
 
@@ -807,6 +887,11 @@ export class Peds {
         }
       }
     }
+    // Wounds slow people down: a leg wound to a limp, a bad torso wound to a shuffle.
+    for (const p of this.peds) {
+      const hurt = this.hurtOf && p.state !== DOWN && p.state !== GONE ? this.hurtOf(p) : null;
+      p._limp = hurt ? clamp((LIMP[hurt.part] ?? .2) * (hurt.weight || 0), 0, .6) : 0;
+    }
     const n = Math.ceil(total / SUB_DT - 1e-9);
     for (let i = 0; i < n; i++) this._sub(total / n);
     this.time += total;
@@ -820,7 +905,7 @@ export class Peds {
 
   _attention(p, h, players) {
     const w = this._ww[p._w];
-    const relaxed = w && !w.crossing && p._hurry <= 0 && !p.memorySeconds &&
+    const relaxed = w && !w.crossing && p._hurry <= 0 && !p.memorySeconds && !p._react &&
       ((p.state === WALK && p._pace < 2) || (p.state === STAND && (p._why === WHY_PAUSE || p._why === WHY_BROWSE)));
     if (!relaxed) {
       p.glance = p.greeting = p._interest = 0;
@@ -831,7 +916,7 @@ export class Peds {
     p._cool = Math.max(0, p._cool - h);
     let yaw = 0, wave = 0;
     if (!p._cool || p._interest > 0) {
-      let nearest = 4.8 ** 2, target;
+      let nearest = ATTENTION_RANGE ** 2, target;
       for (const pl of players) {
         if (!pl?.onFoot || (finite(pl.y) && Math.abs(pl.y - p.y) > 1.45)) continue;
         const dx = pl.x - p.x, dz = pl.z - p.z, d = dx * dx + dz * dz;
@@ -857,6 +942,8 @@ export class Peds {
         p._interest = Math.max(0, p._interest - h);
       } else p._interest = 0;
     }
+    // Heads turn to follow a car rushing past, or toward a horn or a crash close by.
+    if (!yaw && !(p._interest > 0)) yaw = this._lookAround(p);
     if (p.state === WALK && p._friend && !yaw && !(p._interest > 0)) {
       const other = this.peds.find(q => q.id === p._friend);
       // Alternate between looking down the sidewalk and at a companion.
@@ -865,6 +952,28 @@ export class Peds {
     }
     p.glance += clamp(yaw - p.glance, -3.4 * h, 3.4 * h);
     p.greeting += clamp(wave - p.greeting, -3.6 * h, 3.6 * h);
+  }
+
+  _lookAround(p) {
+    const e = this._noise;
+    if (e && this.time - e[2] < 2.6 && this.time >= e[2]) {
+      const dx = e[0] - p.x, dz = e[1] - p.z;
+      if (dx * dx + dz * dz < 30 * 30) {
+        const a = wrap(Math.atan2(dx, -dz) - p.heading);
+        if (Math.abs(a) < 2.3) return clamp(a, -.88, .88);
+      }
+    }
+    let best = 12 * 12, yaw = 0;
+    for (const v of this._ctx?.vehicles ?? EMPTY) {
+      if (!v || !finite(v.x) || !finite(v.z) || !(Math.abs(v.speed) > 7)) continue;
+      const dx = v.x - p.x, dz = v.z - p.z, d = dx * dx + dz * dz;
+      if (d >= best || (finite(v.y) && finite(p.y) && Math.abs(v.y - p.y) > 2)) continue;
+      const a = wrap(Math.atan2(dx, -dz) - p.heading);
+      if (Math.abs(a) > 1.5) continue;
+      best = d;
+      yaw = clamp(a, -.88, .88);
+    }
+    return yaw;
   }
 
   _sub(h) {
@@ -1056,6 +1165,7 @@ export class Peds {
 
   _pause(p) {
     p._friend = 0;
+    p._react = 0;
     p.state = STAND;
     p._why = WHY_PAUSE;
     p._timer = (3 + 9 * this.rng()) * (this.rhythm.active ? Math.max(.25, lingerFactor(this.rhythm, this._ww[p._w]?.shop)) : 1);
@@ -1087,6 +1197,8 @@ export class Peds {
     const f = this._nearest(p.x, p.z);
     p.state = WALK;
     p._why = WHY_NONE;
+    p._react = 0;
+    p._wary = false;
     p._walkFor = 8 + 50 * this.rng();
     p._hurry = 0;
     p._stuck = 0;
@@ -1112,6 +1224,56 @@ export class Peds {
     return true;
   }
 
+  /**
+   * A civilian who is the victim of a crime at (x, z), for example a driver pulled from their car: with `id` an
+   * existing person reacts, otherwise a new person appears there (with `look`, or a random one). Bystanders within
+   * 11 m react as witnesses. The victim then, by `react` or else by their id: 'flee' from `from` (default: the
+   * offender's side of them), 'cower' first, 'call' 911 from a safe distance (about one in three; the call names
+   * `offender` and `crime`, a wanted.js HEAT event, and arrives through takeCalls), or 'confront' (square up to the offender for a moment, then run;
+   * a caller that animates a fight can keep them standing by calling again). Host only. Returns the person's id,
+   * or null if nobody could be placed.
+   * @param {number} x
+   * @param {number} z
+   * @param {{id?: number, from?: [number, number], offender?: string|null, crime?: string, look?: number[], heading?: number,
+   *   react?: 'flee'|'cower'|'call'|'confront'}} [crime]
+   * @returns {number|null}
+   */
+  victimOfCrime(x, z, { id, from, offender = null, crime = 'theft', look, heading, react } = {}) {
+    if (!finite(x) || !finite(z)) return null;
+    let p = Number.isInteger(id) ? this.peds.find((o) => o.id === id && o.state !== GONE && o.state !== DOWN) : null;
+    if (!p) {
+      if (this.world && (!this.world.inBounds(x, z) || this._blocked(x, z))) return null;
+      const valid = Array.isArray(look) && look.length === 4 && look.every((v, k) => Number.isInteger(v) && v >= 0 && v < LOOK_SIZES[k]);
+      const own = valid ? look.slice() : LOOK_SIZES.map((n) => Math.floor(this.rng() * n));
+      p = this._makePed(this._id++, x, z, own);
+      if (finite(heading)) p.heading = wrap(heading);
+      this.peds.push(p);
+    }
+    const fx = Array.isArray(from) && finite(from[0]) && finite(from[1]) ? from[0] : p.x - Math.sin(p.heading);
+    const fz = Array.isArray(from) && finite(from[0]) && finite(from[1]) ? from[1] : p.z + Math.cos(p.heading);
+    this._rejoin(p, false);
+    this.witnessIncident(p, fx, fz);
+    const kind = react ?? (p.id % 3 === 0 ? 'call' : p.id % 5 === 1 ? 'confront' : p.id % 4 === 0 ? 'cower' : 'flee');
+    this._startFlee(p, fx, fz);
+    if (kind === 'cower') {
+      p._react = REACT_COWER;
+      p.speed = 0;
+    } else if (kind === 'confront') {
+      p.state = STAND;
+      p._why = WHY_PAUSE;
+      p._react = REACT_GAWK;
+      p._timer = 1.6;
+      p.speed = 0;
+      p.heading = p._watchHeading = Math.atan2(fx - p.x, p.z - fz);
+    }
+    p._confront = kind === 'confront';
+    // Callers run first, then phone it in once clear (see _updateFlee), naming the offender.
+    p._victim = kind === 'call' ? offender ?? null : undefined;
+    p._crime = kind === 'call' && typeof crime === 'string' ? crime : undefined;
+    p._reported = kind !== 'call';
+    return p.id;
+  }
+
   witnessIncident(victim, x, z, identity = 0) {
     for (const witness of this.peds) {
       if (witness === victim || witness.state === DOWN || witness.state === GONE ||
@@ -1119,10 +1281,12 @@ export class Peds {
       const mx = (witness.x + victim.x)/2, mz = (witness.z + victim.z)/2;
       if (this.world?.buildingAt?.(mx,mz)) continue;
       if (identity) { witness.remembers = identity; witness.memorySeconds = 45; }
-      if (witness.id % 3 || witness.state === FLEE) this._startFlee(witness, x, z);
-      else {
-        witness.state = STAND; witness.speed = 0; witness._timer = 1.8;
-        witness.heading = Math.atan2(victim.x-witness.x, -(victim.z-witness.z));
+      if (witness.id % 3 || witness.state === FLEE) this._alarm(witness, x, z, Math.hypot(witness.x - x, witness.z - z));
+      else if (!this._ww[witness._w]?.crossing) {
+        // Onlookers stop and stare at the victim for a while, a hand to the mouth.
+        witness.state = STAND; witness.speed = 0; witness._why = WHY_PAUSE; witness._react = REACT_GAWK;
+        witness._timer = 5 + (witness.id % 5); witness._friend = 0; witness._wary = false;
+        witness.heading = witness._watchHeading = Math.atan2(victim.x-witness.x, -(victim.z-witness.z));
       }
     }
   }
@@ -1131,10 +1295,170 @@ export class Peds {
     if (p.state !== FLEE) p._bias = this.rng() < 0.5 ? 1 : -1;
     p.state = FLEE;
     p._why = WHY_NONE;
+    p._react = 0;
+    p._aimed = 0;
+    p._wary = false;
     p._fx = x;
     p._fz = z;
     p._src = true;
     p._fleeT = 0;
+    p._confront = false;
+  }
+
+  /** Danger at (x, z), d metres away: run, or (some of those close to it) drop and cover first. */
+  _alarm(p, x, z, d) {
+    if (p.state === FLEE && p._react === REACT_COWER) {
+      p._fx = x;
+      p._fz = z;
+      return;
+    }
+    const fresh = p.state !== FLEE;
+    this._startFlee(p, x, z);
+    if (fresh && d < COWER_RANGE && p.id % 4 === 0 && !this._ww[p._w]?.crossing && !this._onStreet(p.x, p.z)) {
+      p._react = REACT_COWER;
+      p.speed = 0;
+    }
+  }
+
+  /**
+   * Someone on foot with a gun out (ctx.players entries with `armed`, and `aim` as a heading while
+   * aiming): people notice and back away, raise their hands when it is pointed at them, and one
+   * in four phones 911 from a safe distance. Gunfire itself arrives as a threat.
+   */
+  _armedNearby(p, h) {
+    if (p.state === DOWN || p.state === GONE || p.state === FLEE && p._react !== REACT_CALL) return;
+    if (p.state === STAND && (p._why === WHY_STAGGER || p._why === WHY_GETUP)) return;
+    let gunman = null, near = NOTICE_RANGE, aimed = false;
+    for (const pl of this._ctx.players) {
+      if (!pl?.armed || pl.onFoot === false || !finite(pl.x) || !finite(pl.z)) continue;
+      if (finite(pl.y) && finite(p.y) && Math.abs(pl.y - p.y) > 2.5) continue;
+      const dx = p.x - pl.x, dz = p.z - pl.z;
+      const d = Math.hypot(dx, dz);
+      if (d > AIM_RANGE || d < 0.2) continue;
+      const onTarget = finite(pl.aim) && Math.abs(wrap(Math.atan2(dx, -dz) - pl.aim)) < Math.atan2(0.8, d) + 0.06;
+      if (!onTarget && (aimed || d >= near)) continue;
+      if (this.world?.buildingAt?.((p.x + pl.x) / 2, (p.z + pl.z) / 2)) continue;
+      if (onTarget && (!aimed || d < near)) { aimed = true; gunman = pl; near = d; }
+      else if (!aimed) { gunman = pl; near = d; }
+    }
+    if (!gunman) { p._aimed = 0; return; }
+    p._fx = gunman.x;
+    p._fz = gunman.z;
+    p._src = true;
+    const facing = Math.atan2(gunman.x - p.x, p.z - gunman.z);
+    if (aimed && !this._ww[p._w]?.crossing) {
+      if (p.state === FLEE) this._rejoin(p, false); // drops the phone
+      if (p._react !== REACT_HANDS || p.state !== STAND) {
+        p.state = STAND;
+        p._why = WHY_PAUSE;
+        p._react = REACT_HANDS;
+        p._friend = 0;
+        p._hurry = 0;
+        p.speed = 0;
+      }
+      // Hands stay up while the gun does; they run once it moves away, and the brave bolt anyway.
+      p._timer = 0.8;
+      p._watchHeading = facing;
+      p._aimed += h;
+      if (p.id % 3 === 0 && p._aimed > 3.5 + (p.id % 5) * 1.3) this._startFlee(p, gunman.x, gunman.z);
+      return;
+    }
+    p._aimed = 0;
+    if (p._react === REACT_HANDS) return; // the stand timer decides when they run
+    if (near < PANIC_RANGE) { this._alarm(p, gunman.x, gunman.z, near); return; }
+    if (!p._reported && p.id % 4 === 1 && near > 6 && p._w >= 0 && !this._ww[p._w].crossing && this._clearForStop(p.x, p.z)) {
+      p._reported = true;
+      p.state = FLEE;
+      p._why = WHY_NONE;
+      p._react = REACT_CALL;
+      p._fleeT = 0;
+      p.speed = 0;
+      p._callFor = gunman.id ?? null;
+      p._called = false;
+      return;
+    }
+    if (p.state === WALK && p._w >= 0 && !this._ww[p._w].crossing) {
+      if (near < BACK_AWAY) {
+        const pt = this._at(this._ww[p._w], p._s, 0);
+        if (((gunman.x - p.x) * pt.tx + (gunman.z - p.z) * pt.tz) * p._dir > 0) {
+          p._dir = -p._dir;
+          p._latT = p._dir * KEEP_RIGHT;
+          p._friend = 0;
+        }
+        p._hurry = Math.max(p._hurry, 1.5);
+      }
+    } else if (p.state === STAND && !p._react && (p._why === WHY_PAUSE || p._why === WHY_CHAT || p._why === WHY_BROWSE)) {
+      // Stop chatting or browsing, watch warily for a moment, then walk off the other way.
+      p._why = WHY_PAUSE;
+      p._react = REACT_GAWK;
+      p._wary = true;
+      p._timer = 1.4 + (p.id % 3) * 0.5;
+      p._watchHeading = facing;
+    }
+  }
+
+  /** A car closing fast on someone off the street or at speed: sprint clear of its path. */
+  _dodge(p, v) {
+    const speed = Math.abs(v.speed ?? 0);
+    if (speed < 6 || !(speed >= DODGE_SPEED || !this._onStreet(v.x, v.z))) return false;
+    if (vehicleArrival(p, v) > DODGE_TIME || this._ww[p._w]?.crossing) return false;
+    const dir = v.speed < 0 ? -1 : 1;
+    const fx = Math.sin(v.heading) * dir, fz = -Math.cos(v.heading) * dir;
+    const along = (p.x - v.x) * fx + (p.z - v.z) * fz;
+    let sx = v.x + fx * along, sz = v.z + fz * along;
+    if (Math.hypot(p.x - sx, p.z - sz) < 0.1) {
+      sx -= fz * p._bias * 0.3;
+      sz += fx * p._bias * 0.3;
+    }
+    this._startFlee(p, sx, sz);
+    p._react = REACT_DODGE;
+    p._src = false;
+    return true;
+  }
+
+  /** A crash nearby (cosmetic): those very close flinch away, others stop and stare for a while. */
+  witnessCrash(x, z) {
+    if (!finite(x) || !finite(z)) return;
+    this._noise = [x, z, this.time];
+    for (const p of this.peds) {
+      if ((p.state !== WALK && p.state !== STAND) || p._react || p._w < 0 || this._ww[p._w].crossing) continue;
+      if (p.state === STAND && p._why !== WHY_PAUSE && p._why !== WHY_CHAT && p._why !== WHY_BROWSE && p._why !== WHY_NONE) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d > 32 || this.world?.buildingAt?.((p.x + x) / 2, (p.z + z) / 2)) continue;
+      if (d < 5) {
+        this._startFlee(p, x, z);
+        p._react = REACT_DODGE;
+        p._src = false;
+        continue;
+      }
+      if (p.id % 3 === 2) continue; // some carry on regardless
+      p.state = STAND;
+      p._why = WHY_PAUSE;
+      p._react = REACT_GAWK;
+      p._wary = false;
+      p._friend = 0;
+      p.speed = 0;
+      p._timer = 4 + (p.id % 6);
+      p._watchHeading = Math.atan2(x - p.x, p.z - z);
+    }
+  }
+
+  /** 911 calls placed since the last call: `{id, x, z, crime}`: who was reported, where, and the wanted.js HEAT event. */
+  takeCalls() {
+    if (!this._calls.length) return EMPTY;
+    const out = this._calls;
+    this._calls = [];
+    return out;
+  }
+
+  _placeCall(p) {
+    p._called = true;
+    if (p._callFor === undefined) return;
+    const key = p._callFor ?? '';
+    if (this.time - (this._reportedAt.get(key) ?? -Infinity) < CALL_REPEAT) return;
+    this._reportedAt.set(key, this.time);
+    this._calls.push({ id: p._callFor, x: p._fx, z: p._fz, crime: p._crime ?? 'brandish' });
+    p._crime = undefined;
   }
 
   /**
@@ -1205,22 +1529,25 @@ export class Peds {
         if (known) this._startFlee(p, known.x, known.z);
       }
     }
-    // Threats: run from the nearest one within its radius.
+    this._armedNearby(p, h);
+    // Threats: run from the nearest one within its radius. A drawn gun ('drawn') is handled above
+    // from the armed player's own position and aim.
     let tx = 0;
     let tz = 0;
     let best = Infinity;
     for (const t of this._ctx.threats) {
-      if (!t || !finite(t.x) || !finite(t.z) || !finite(t.r)) continue;
+      if (!t || t.kind === 'drawn' || !finite(t.x) || !finite(t.z) || !finite(t.r)) continue;
       const d = Math.hypot(p.x - t.x, p.z - t.z);
       if (d < t.r && d < best) { best = d; tx = t.x; tz = t.z; }
     }
-    if (best < Infinity) this._startFlee(p, tx, tz);
+    if (best < Infinity) this._alarm(p, tx, tz, best);
 
     if (p.state === FLEE) { this._updateFlee(p, h); return; }
     if (p._w < 0) { p.speed = 0; return; }
 
     // Look at the closest conflict by time to arrival, not the first mover in the list.
     const coming = p._why === WHY_GETUP ? null : this._vehicleComing(p);
+    if (coming && this._dodge(p, coming)) { this._updateFlee(p, h); return; }
     if (coming) this._giveWay(p, coming);
 
     if (p.state === STAND) this._updateStand(p, h);
@@ -1262,6 +1589,9 @@ export class Peds {
   }
 
   _giveWay(p, vehicle) {
+    // Fear outranks traffic: hands up at a gun, or warily watching an armed person or the offender,
+    // stays in place while queued cars edge past or honk (a car bearing down still triggers _dodge).
+    if (p.state === STAND && (p._react === REACT_HANDS || (p._react === REACT_GAWK && (p._wary || p._confront)))) return;
     const w = this._ww[p._w];
     p._watchHeading = Math.atan2(vehicle.x - p.x, p.z - vehicle.z);
     // Preserve a queued crossing while its signal or traffic still blocks it.
@@ -1281,6 +1611,8 @@ export class Peds {
       p._yieldZ = p.z;
       if (!w.crossing) this._findRefuge(p, vehicle, w);
     }
+    p._react = 0;
+    p._wary = false;
     p.state = STAND;
     p._why = WHY_KERB;
     p._timer = KERB_WAIT;
@@ -1288,6 +1620,7 @@ export class Peds {
 
   /** A beep from a close car gives the same warning as a vehicle approaching the kerb. */
   warnOfHorn(vehicle) {
+    if (finite(vehicle?.x) && finite(vehicle.z)) this._noise = [vehicle.x, vehicle.z, this.time];
     for (const p of this.peds) {
       if ((p.state !== WALK && p.state !== STAND) || p._w < 0 || p._why === WHY_GETUP
           || !finite(vehicleArrival(p, vehicle, true))) continue;
@@ -1335,7 +1668,7 @@ export class Peds {
       q._why === WHY_CHAT && Math.hypot(q.x - p.x, q.z - p.z) < 2.1)) p._timer = 0;
     p._timer -= h;
     let moved = 0;
-    if ((p._why === WHY_KERB || p._why === WHY_CROSS || p._why === WHY_BROWSE) && finite(p._watchHeading)) {
+    if ((p._why === WHY_KERB || p._why === WHY_CROSS || p._why === WHY_BROWSE || p._react) && finite(p._watchHeading)) {
       p.heading = wrap(p.heading + clamp(wrap(p._watchHeading - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
     }
     if (p._why === WHY_KERB && p._w >= 0) {
@@ -1360,6 +1693,25 @@ export class Peds {
     }
     p.speed = moved / h;
     if (p._timer > 0) return;
+    if (p._react === REACT_HANDS) {
+      // The gun moved away: get clear of the person holding it.
+      this._startFlee(p, p._fx, p._fz);
+      return;
+    }
+    if (p._react === REACT_GAWK) {
+      p._react = 0;
+      if (p._confront) {
+        // A crime victim who squared up to the offender thinks better of it.
+        p._confront = false;
+        this._startFlee(p, p._fx, p._fz);
+        return;
+      }
+      if (p._wary) {
+        this._rejoin(p, true);
+        p._hurry = 1.5;
+        return;
+      }
+    }
     if (p._why === WHY_CROSS) {
       const packed = p._pending;
       const w = this._ww[packed >> 1];
@@ -1488,7 +1840,7 @@ export class Peds {
     p._lat += clamp(p._latT - p._lat, -drift, drift);
     if (p._hurry > 0) p._hurry -= h;
     // Purposeful stride in the morning and in rain; joggers keep their own pace.
-    const speed = pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : p._pace < 2 ? this._pace : 1);
+    const speed = pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : p._pace < 2 ? this._pace : 1) * (1 - (p._limp || 0));
     const ahead = clamp(p._s + p._dir * (passing ? .68 : LOOK), 0, w.len);
     const pt = this._at(w, ahead, p._lat);
     const tx = pt.x;
@@ -1514,14 +1866,55 @@ export class Peds {
 
   _updateFlee(p, h) {
     p._fleeT += h;
+    if (p._react === REACT_COWER || p._react === REACT_CALL) {
+      // Crouched with the head covered facing away, or on the phone watching what happens.
+      p.speed = 0;
+      const toward = Math.atan2(p._fx - p.x, p.z - p._fz);
+      const want = p._react === REACT_CALL ? toward : wrap(toward + Math.PI);
+      p.heading = wrap(p.heading + clamp(wrap(want - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
+      if (p._react === REACT_COWER) {
+        if (p._fleeT >= cowerTime(p)) { p._react = 0; p._fleeT = 0; }
+        return;
+      }
+      if (!p._called && p._fleeT > 2.2) this._placeCall(p);
+      if (p._fleeT >= callTime(p)) this._rejoin(p, true);
+      return;
+    }
+    if (p._react === REACT_DODGE && p._fleeT >= DODGE_RUN) {
+      // Clear of the car: stop and stare after it.
+      if (p._w < 0) this._rejoin(p, false);
+      p.state = STAND;
+      p._why = WHY_PAUSE;
+      p._react = REACT_GAWK;
+      p._wary = false;
+      p._timer = 2.2 + (p.id % 3) * 0.6;
+      p._watchHeading = Math.atan2(p._fx - p.x, p.z - p._fz);
+      p.speed = 0;
+      return;
+    }
     let ax = p.x - p._fx;
     let az = p.z - p._fz;
     const d = Math.hypot(ax, az);
     if (d > 0.1) { ax /= d; az /= d; } else { ax = Math.sin(p.heading); az = -Math.cos(p.heading); }
-    const moved = this._steer(p, p.x + ax * 10, p.z + az * 10, FLEE_SPEED, FLEE_TURN, h, p.heading);
+    const run = FLEE_SPEED * (1 - (p._limp || 0));
+    const moved = this._steer(p, p.x + ax * 10, p.z + az * 10, run, FLEE_TURN, h, p.heading);
     p.speed = moved / h;
-    p._stuck = moved < 0.2 * FLEE_SPEED * h ? p._stuck + h : 0;
+    p._stuck = moved < 0.2 * run * h ? p._stuck + h : 0;
     if (p._stuck > 1) { p._stuck = 0; p._bias = -p._bias; } // cornered: try the other way round
+    if (p._react === REACT_DODGE) return;
+    if (!p._reported && (p.id % 4 === 1 || p._victim !== undefined) && p._fleeT >= CALL_AFTER && d >= CALL_CLEAR &&
+        this._clearForStop(p.x, p.z)) {
+      // Out of danger: stop and phone it in while watching. Gunfire and assaults are already reported by the
+      // people who saw them; a crime victim names the offender (victimOfCrime).
+      p._reported = true;
+      p._react = REACT_CALL;
+      p._callFor = p._victim;
+      p._victim = undefined;
+      p._called = false;
+      p._fleeT = 0;
+      p.speed = 0;
+      return;
+    }
     if (p._fleeT >= FLEE_MIN_TIME && d >= FLEE_CLEAR) this._rejoin(p, true);
   }
 
@@ -1546,23 +1939,92 @@ export class Peds {
   }
 
   _updateDown(p, h) {
-    this._slide(p, h);
+    const b = p._body;
+    if (b) {
+      this._fly(p, b, h);
+      // Nobody starts getting up while still airborne or sliding.
+      if (!b.onGround || b.vx || b.vz) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
+    } else this._slide(p, h);
     p.downFor = Math.max(0, p.downFor - h);
+    if (b && !p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
     if (p.downFor > 0) return;
+    p._body = null;
     if (p._hard) { p.state = GONE; p.speed = 0; return; }
     p.state = STAND;
     p._why = WHY_GETUP;
     p._timer = GET_UP;
   }
 
+  /** A thrown body: gravity, a scrub and a bounce at each hard contact, then a slide to rest. Walls stop it. */
+  _fly(p, b, h) {
+    for (let left = h; left > 1e-6;) {
+      const k = Math.min(BODY_STEP, left);
+      left -= k;
+      if (!b.onGround) b.vy -= BODY_G * k;
+      else {
+        const v = Math.hypot(b.vx, b.vz);
+        const keep = v > 0 ? Math.max(0, v - BODY_FRICTION * k) / v : 0;
+        b.vx *= keep;
+        b.vz *= keep;
+        if (Math.hypot(b.vx, b.vz) < 0.05) b.vx = b.vz = 0;
+      }
+      const nx = b.x + b.vx * k, nz = b.z + b.vz * k;
+      if (this._blocked(nx, nz)) b.vx = b.vz = 0;
+      else { b.x = nx; b.z = nz; }
+      const floor = this.world ? this.world.heightAt(b.x, b.z) : b.y;
+      if (b.onGround) { b.y = floor; continue; }
+      b.y += b.vy * k;
+      b.air += k;
+      if (b.y > floor) continue;
+      b.y = floor;
+      b.impact = Math.max(b.impact, -b.vy);
+      const scrub = Math.max(0.55, 0.9 - 0.05 * -b.vy);
+      b.vx *= scrub;
+      b.vz *= scrub;
+      if (b.vy < -2.5) b.vy *= -BODY_BOUNCE;
+      else { b.vy = 0; b.onGround = true; }
+    }
+    p.x = b.x;
+    p.z = b.z;
+    p.y = b.y;
+    p.heading = b.heading;
+    p.speed = Math.hypot(b.vx, b.vz);
+  }
+
+  /** Start (or renew) the flight of someone thrown at (vx, vy, vz) m/s; the body squares up to the push. */
+  _launch(p, vx, vy, vz) {
+    const b = p._body ??= {
+      knocked: true, x: p.x, y: finite(p.y) ? p.y : this.world?.heightAt(p.x, p.z) ?? 0, z: p.z, vx: 0, vy: 0, vz: 0,
+      onGround: true, air: 0, impact: 0, rise: 0, recover: 0, recoverFor: 0, rolling: false, swimming: false,
+      heading: p.heading, knockFront: false, knockSpeed: 0,
+    };
+    const hs = Math.hypot(vx, vz);
+    b.vx = vx;
+    b.vy = vy;
+    b.vz = vz;
+    b.onGround = !(vy > 0);
+    b.air = 0;
+    b.rise = 0;
+    b.knockSpeed = Math.hypot(hs, Math.max(0, vy));
+    if (hs > 1e-3) {
+      const kx = vx / hs, kz = vz / hs;
+      b.knockFront = Math.sin(p.heading) * kx - Math.cos(p.heading) * kz < 0;
+      b.heading = b.knockFront ? Math.atan2(-kx, kz) : Math.atan2(kx, -kz);
+    }
+    p.heading = b.heading;
+    p._vx = p._vz = 0;
+  }
+
   /**
    * Knock someone over. A force below 1 staggers them: down for 6 to 12 s, then up (and away from `from`). A force of
    * 1 or more keeps them down for 30 s, after which they fade away ('gone') and are removed.
    * @param {number} id
-   * @param {{from?: [number, number], force?: number, stagger?: boolean}} [hit] where the blow came from; they slide a little away from it
+   * With `vehicle` ({speed, mass, height, x, z, heading} of the car that struck them) they are thrown by
+   * vehicleThrow and fly, bounce and slide; human-body.js draws the flight from `_body`.
+   * @param {{from?: [number, number], force?: number, stagger?: boolean, vehicle?: object}} [hit] where the blow came from; they slide a little away from it
    * @returns {boolean} false if there is nobody with that id still about
    */
-  hit(id, { from, force, stagger = false } = {}) {
+  hit(id, { from, force, stagger = false, vehicle = null } = {}) {
     const p = this.peds.find((o) => o.id === id);
     if (!p || p.state === GONE) return false;
     const f = finite(force) ? Math.max(0, force) : 0.5;
@@ -1578,11 +2040,28 @@ export class Peds {
       p._fz = from[1];
       p._src = true;
     }
-    const v0 = 1 + 2 * Math.min(f, 2);
+    let v0 = 1 + 2 * Math.min(f, 2);
+    const car = vehicle && finite(vehicle.speed) ? vehicle : null;
+    let thrown = null;
+    if (car) {
+      const [along, up, across] = vehicleThrow(car.speed, car.mass, car.height);
+      v0 = along;
+      if (up > 0) {
+        // Outward from the car's centreline, toward the side of the bonnet they were struck on.
+        let side = 0;
+        if (finite(car.x) && finite(car.z) && finite(car.heading)) {
+          side = (p.x - car.x) * Math.cos(car.heading) + (p.z - car.z) * Math.sin(car.heading) >= 0 ? 1 : -1;
+        }
+        thrown = [dx * along - dz * across * side, up, dz * along + dx * across * side];
+      }
+    }
+    p._react = 0;
+    p._wary = false;
     p._vx = dx * v0;
     p._vz = dz * v0;
+    if (thrown && !stagger) this._launch(p, thrown[0], thrown[1], thrown[2]);
     if (p.state === DOWN) {
-      if (hard && !p._hard) { p._hard = true; p.downFor = HARD_DOWN; }
+      if (hard && !p._hard) { p._hard = true; p.downFor = HARD_DOWN; this._clearBodies(p); }
       return true;
     }
     this.witnessIncident(p, p._src ? p._fx : p.x, p._src ? p._fz : p.z);
@@ -1600,7 +2079,26 @@ export class Peds {
     p._hard = hard;
     p.downFor = hard ? HARD_DOWN : 6 + 6 * this.rng();
     p.speed = 0;
+    if (hard) this._clearBodies(p);
     return true;
+  }
+
+  /** Keep the bodies on the street within budget: clear the oldest once there are too many. */
+  _clearBodies(keep) {
+    const cap = Math.max(4, Math.ceil(this.max / 4));
+    let count = 0;
+    for (const q of this.peds) if (q.state === DOWN && q._hard && q.downFor > 0) count++;
+    while (count-- > cap) {
+      let pick = null;
+      let far = false;
+      for (const q of this.peds) {
+        if (q === keep || q.state !== DOWN || !q._hard || q.downFor <= 0) continue;
+        const out = this._playerDist2(q.x, q.z) > BODY_CLEAR_RANGE * BODY_CLEAR_RANGE;
+        if (!pick || out && !far || out === far && q.downFor < pick.downFor) { pick = q; far = out; }
+      }
+      if (!pick) break;
+      pick.downFor = 0;
+    }
   }
 
   /**
@@ -1613,7 +2111,7 @@ export class Peds {
     return this.peds.map((p) => {
       const timer = p.state === DOWN ? p.downFor : p.state === STAND ? p._timer : p.state === FLEE ? p._fleeT : p._walkFor;
       return [p.id, round(p.x, 100), round(p.z, 100), round(p.heading, 1000), STATE_INDEX[p.state], p.look.slice(),
-        p._w, round(p._s, 100), p._dir, round(Math.max(0, timer), 100), (p._hard ? 1 : 0) | (p._why << 1) | (p.robbed ? 16 : 0) | ((p.remembers || 0) << 5) | (Math.ceil(p.memorySeconds || 0) << 12)];
+        p._w, round(p._s, 100), p._dir, round(Math.max(0, timer), 100), (p._hard ? 1 : 0) | (p._why << 1) | (p.robbed ? 16 : 0) | ((p.remembers || 0) << 5) | (Math.ceil(p.memorySeconds || 0) << 12) | ((p._react & 3) << REACT_SHIFT)];
     });
   }
 
@@ -1643,6 +2141,7 @@ export class Peds {
       p.robbed = (fl & 16) !== 0;
       p.remembers = (fl >> 5) & 127;
       p.memorySeconds = Math.min(90, (fl >> 12) & 127);
+      const react = (fl >> REACT_SHIFT) & 3;
       const walkway = Number.isInteger(wi) ? this._ww[wi] : null;
       const sample = walkway && finite(s) ? this._at(walkway, clamp(s, 0, walkway.len), 0) : null;
       // Older clients can have different indices after the city acquires a new sidewalk.
@@ -1666,6 +2165,14 @@ export class Peds {
         p._why = why === WHY_KERB || why === WHY_GETUP || why === WHY_STAGGER || why === WHY_CHAT || why === WHY_BROWSE
           ? why : WHY_PAUSE;
         if (why === WHY_BROWSE) p._watchHeading = this._shopHeading(p);
+        if ((react === REACT_HANDS || react === REACT_GAWK) && p._why === WHY_PAUSE) {
+          p._react = react;
+          p._watchHeading = p.heading;
+          // A raised pair of hands faces the gun: assume it a few metres in front.
+          p._fx = x + 6 * Math.sin(p.heading);
+          p._fz = z - 6 * Math.cos(p.heading);
+          p._src = true;
+        }
         if (why === WHY_CROSS && p._w >= 0) {
           const pending = this._ww[p._w].links[p._dir > 0 ? 1 : 0].find(link => this._ww[link >> 1].crossing);
           if (pending != null) {
@@ -1675,9 +2182,16 @@ export class Peds {
         }
       } else if (p.state === FLEE) {
         p._fleeT = Math.min(t, FLEE_MIN_TIME);
-        p._fx = x - 15 * Math.sin(p.heading);
-        p._fz = z + 15 * Math.cos(p.heading);
+        // Runners and cowering people face away from the danger, callers watch it.
+        const ahead = react === REACT_CALL ? -15 : 15;
+        p._fx = x - ahead * Math.sin(p.heading);
+        p._fz = z + ahead * Math.cos(p.heading);
         p._src = true;
+        if (react) {
+          p._react = react;
+          if (react === REACT_CALL) { p._reported = true; p._called = true; }
+          else if (react === REACT_DODGE) p._src = false;
+        }
       } else if (p.state === WALK) {
         p._walkFor = t > 0 ? t : 8;
       }

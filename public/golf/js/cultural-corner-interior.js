@@ -52,7 +52,7 @@ export function culturalCornerLayout(building, frame) {
   return {
     id:building.id, kind:'commercial', venue:building.venue, profile:'cultural-corner',
     frame:{origin:[frame.cx,frame.cz],angle:frame.angle}, size:[33.54,13.03],
-    floor:0, levelY:0, height:CROWN, wallHeight:SPRING, parking:null, houseForm:null, noWeapons:true,
+    floor:0, levelY:0, height:CROWN, wallHeight:SPRING, parking:null, houseForm:null, noWeapons:false,
     entry:[EAST-.80,doorZ,entry.heading], doors:[entry,studio], walls, props:fixtures,
     rooms:[room(HALL_FRONT,EAST,-HALF_DEPTH,HALF_DEPTH,'Locust entrance and gift shop'),
       room(HALL_BACK,HALL_FRONT,-HALF_DEPTH,HALF_DEPTH,'exhibition gallery'),

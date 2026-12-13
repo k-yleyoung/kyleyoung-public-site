@@ -85,6 +85,15 @@ from both registered orthophotos and finished against the street-level view. The
 crown measurements use USGS 3DEP returns and the driveway traces use the
 Missouri MSDIS 2023–24 orthophotography.
 
+The Chillicothe Municipal Airport (CHT) tract follows the FAA Airport Master
+Record (Form 5010) for runway and lighting dimensions and the MoDOT aviation
+project 22-015A-1 plans for the fuel system. Runway, taxiway and apron edges
+were traced on Missouri MSDIS 2023–24 and USDA NAIP 2024 orthophotography,
+with OpenStreetMap outlines (ODbL) and FEMA/ORNL USA Structures footprints
+(CC BY 4.0) for the hangars. USGS 3DEP 1 m elevation and 2020 lidar supplied
+the ground and roof heights. Which hangar holds N5807R is a game choice.
+https://adip.faa.gov/agis/public/#/airportData/CHT
+
 Missouri Department of Transportation public traffic counts and intersection
 inventory were spatially matched to the game streets.
 https://www.modot.org/traffic-volume-maps

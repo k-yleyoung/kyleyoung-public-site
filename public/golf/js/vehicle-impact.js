@@ -108,6 +108,13 @@ function damage(b, absorbed, scale, normalForward, normalRight) {
   };
   add(along >= 0 ? 'front' : 'rear', normalForward, 2 * along / spec.length);
   add(across >= 0 ? 'right' : 'left', normalRight, 2 * across / spec.width);
+  // Where the latest damaging blow landed, in the car's own frame (x metres right of centre, z metres forward), so
+  // dents and cracks can start there. energy is the kinetic energy of the speed change, in joules.
+  const last = target.lastHit ??= { x: 0, z: 0, side: 'front', energy: 0 };
+  last.x = across;
+  last.z = along;
+  last.side = Math.abs(normalForward) >= Math.abs(normalRight) ? (along >= 0 ? 'front' : 'rear') : (across >= 0 ? 'right' : 'left');
+  last.energy = 0.5 * spec.mass * absorbed * absorbed;
 }
 
 function apply(b, nx, nz, normal, tangent, absorbed, scale) {
@@ -175,6 +182,48 @@ export function resolveImpact(v, spec, c, otherSpec, turnRate) {
 
 /** A short suspension response layered on terrain orientation, never on
  * terrain height or collision dimensions. Stable at the 1/60 s physics step. */
+/**
+ * How hard the vehicle meets a static obstacle at contact c, before any response: the closing speed of the contact
+ * point (m/s, along the normal), its sliding speed, and the effective mass the obstacle feels there (kg, lower for a
+ * glancing corner hit that spins the car). 0.5·mass·speed² is the energy a rigid stop would take out of the car.
+ */
+export function contactSpeed(v, spec, c, turnRate) {
+  const a = body(v, spec, c, turnRate);
+  const speed = -(c.nx * a.vx + c.nz * a.vz);
+  const slide = c.nx * a.vz - c.nz * a.vx;
+  const nn = a.invMass + a.rn ** 2 * a.invI;
+  return { speed: Math.max(0, speed), slide, mass: nn > 0 ? 1 / nn : spec.mass };
+}
+
+/**
+ * The obstacle at c gave way. The car shoves the broken part (mass kg, if given) up to its own speed and spends
+ * energy J breaking it; whatever normal speed survives both carries on through the gap. Returns a hit like
+ * resolveImpact's, with broke: true, or null if the car was not closing on it.
+ * @param {{mass?:number, energy?:number}} part what the destruction side reports about the piece that broke
+ */
+export function breakThrough(v, spec, c, part, turnRate) {
+  const { nx, nz, material } = c;
+  const finish = FINISH[material] ?? FINISH.timber;
+  const a = body(v, spec, c, turnRate);
+  const speed = -(nx * a.vx + nz * a.vz);
+  if (speed <= 1e-6 || !a.invMass) return null;
+  const slide = nx * a.vz - nz * a.vx;
+  const nn = a.invMass + a.rn ** 2 * a.invI;
+  const m = 1 / nn;
+  const debris = Number.isFinite(part?.mass) && part.mass > 0 ? part.mass : 0;
+  const spent = Number.isFinite(part?.energy) && part.energy > 0 ? part.energy : 0;
+  // Inelastic shove of the loose piece, then the work of tearing it free, both along the normal.
+  const shoved = speed * m / (m + debris);
+  const left = Math.sqrt(Math.max(0, shoved * shoved - 2 * spent / m));
+  const normal = (speed - left) * m;
+  // A little scrape along the face, never enough to reverse the slide.
+  const tt = a.invMass + a.rt ** 2 * a.invI;
+  const tangent = -Math.sign(slide) * Math.min(finish.friction * .5 * normal, Math.abs(slide) / tt);
+  const absorbed = normal * a.invMass;
+  apply(a, nx, nz, normal, tangent, absorbed, finish.damage * .6);
+  return { speed, absorbed, scrape: Math.abs(slide), x: c.x, z: c.z, nx, nz, material, broke: true, through: left };
+}
+
 export function settleImpact(v, dt) {
   const m = v.impactMotion;
   if (!m) return;

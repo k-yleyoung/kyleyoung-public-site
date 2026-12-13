@@ -56,14 +56,15 @@ function lightPools(heads) {
   });
 }
 
-function stampPool(values, width, height, x0, z0, cell, low, heightSpan, pool) {
+function stampPool(values, width, height, x0, z0, cell, low, heightSpan, pool, clip = null) {
   const { x, y, z, fx, fz, along, across, intensity, warm } = pool;
   const channel = warm ? 1 : 0;
   const elevation = (y - low) / heightSpan;
-  const left = Math.max(0, Math.floor((x - along - x0) / cell));
-  const right = Math.min(width, Math.ceil((x + along - x0) / cell));
-  const top = Math.max(0, Math.floor((z - along - z0) / cell));
-  const bottom = Math.min(height, Math.ceil((z + along - z0) / cell));
+  // clip [left, right, top, bottom] (cells) limits the stamp when a patch is redrawn (StreetLights.hide).
+  const left = Math.max(clip ? clip[0] : 0, Math.floor((x - along - x0) / cell));
+  const right = Math.min(clip ? clip[1] : width, Math.ceil((x + along - x0) / cell));
+  const top = Math.max(clip ? clip[2] : 0, Math.floor((z - along - z0) / cell));
+  const bottom = Math.min(clip ? clip[3] : height, Math.ceil((z + along - z0) / cell));
 
   for (let j = top; j < bottom; j++) {
     const dz = z0 + (j + 0.5) * cell - z;
@@ -178,6 +179,8 @@ export class StreetLights {
       if (item.type !== 'light') continue;
       const head = streetLampHead(item, ground);
       if (!Number.isFinite(head.x + head.y + head.z + head.fx + head.fz)) continue;
+      head.px = item.x;
+      head.pz = item.z;
       const cell = key(Math.floor(head.x / BUCKET), Math.floor(head.z / BUCKET));
       let lamps = this.index.get(cell);
       if (!lamps) this.index.set(cell, lamps = []);
@@ -213,6 +216,7 @@ export class StreetLights {
         const bucket = this.index.get(key(i, j));
         if (!bucket) continue;
         for (const head of bucket) {
+          if (head.off) continue;
           const dx = x - head.x, dz = z - head.z;
           const distance2 = dx * dx + dz * dz;
           if (distance2 < range * range) selected.push({ head, distance2 });
@@ -227,6 +231,48 @@ export class StreetLights {
     }
     this.lamps.needsUpdate = count > 0;
     this.mesh.geometry.instanceCount = count;
+  }
+
+  // A lamp post knocked down (destruct-fixtures.js): its halo and the pool of light it casts go out with it.
+  // Heads within `radius` of the post at (x, z); show() relights them (no position: every hidden head).
+  hide(x, z, radius = 1.5) { return this.switchHeads(x, z, radius, true); }
+
+  show(x, z, radius = 1.5) { return this.switchHeads(x, z, radius, false); }
+
+  switchHeads(x, z, radius, off) {
+    const changed = [];
+    for (const bucket of this.index.values()) for (const head of bucket) {
+      if (!!head.off === off || (x != null && Math.hypot(head.px - x, head.pz - z) > radius)) continue;
+      head.off = off;
+      changed.push(head);
+    }
+    if (!changed.length) return 0;
+    this.restamp(changed);
+    this.lastX = this.lastZ = Infinity;
+    return changed.length;
+  }
+
+  // Redraw the light field under the changed heads from the lit heads around them.
+  restamp(changed) {
+    const { tStreetLights, uStreetLightBounds, uStreetLightHeights } = this.uniforms;
+    const texture = tStreetLights.value;
+    const { data: values, width, height } = texture.image;
+    const x0 = uStreetLightBounds.value.x, z0 = uStreetLightBounds.value.y, cell = uStreetLightBounds.value.z / width;
+    const low = uStreetLightHeights.value.x, span = uStreetLightHeights.value.y;
+    const lit = [];
+    for (const bucket of this.index.values()) for (const head of bucket) if (!head.off) lit.push(head);
+    const pools = lightPools(lit);
+    for (const pool of lightPools(changed)) {
+      const clip = [Math.max(0, Math.floor((pool.x - pool.along - x0) / cell)), Math.min(width, Math.ceil((pool.x + pool.along - x0) / cell)),
+        Math.max(0, Math.floor((pool.z - pool.along - z0) / cell)), Math.min(height, Math.ceil((pool.z + pool.along - z0) / cell))];
+      if (clip[0] >= clip[1] || clip[2] >= clip[3]) continue;
+      for (let j = clip[2]; j < clip[3]; j++) values.fill(0, (j * width + clip[0]) * 4, (j * width + clip[1]) * 4);
+      for (const other of pools) {
+        if (Math.abs(other.x - pool.x) > other.along + pool.along + cell || Math.abs(other.z - pool.z) > other.along + pool.along + cell) continue;
+        stampPool(values, width, height, x0, z0, cell, low, span, other, clip);
+      }
+    }
+    texture.needsUpdate = true;
   }
 
   dispose() {

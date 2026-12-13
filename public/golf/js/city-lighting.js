@@ -1,9 +1,26 @@
-// Hybrid path for the existing GLSL city. Transfer the resolved colour and depth on
-// the GPU, without reading pixels into JS. Keep the original canvas as the input
-// surface and as the immediately available fallback after device loss.
+// Frame pipeline for the existing GLSL city. WebGL renders the city once (jittered for
+// temporal anti-aliasing); colour and depth move to WebGPU on the GPU, without reading
+// pixels into JS. WebGPU adds cascaded sun shadows, contact shading, directional aerial
+// perspective and light shafts, resolves TAA, meters exposure, blooms lamps and glints,
+// motion-blurs fast driving and finishes with ACES and a photographic grade. The original
+// canvas stays the input surface and the immediately available fallback. Tiers without
+// WebGPU get the lighter WebGL post (gfx-webgl-post.js).
+// First: registers the environment probe before any material shader is composed.
+import './gfx-environment.js';
 import * as THREE from 'three';
 import { sunlightPass, sunShader } from './sunlight.js';
 import { preferGPU } from './gallery-renderer.js';
+import { gfxPath, gfxSettings, GFX_TIERS, HALTON } from './gfx-quality.js';
+import { ACES_WGSL, GRADE_WGSL, postParameters } from './gfx-post.js';
+import { webglPost } from './gfx-webgl-post.js';
+import { installSky, skyTemporal } from './gfx-sky.js';
+import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList } from './gfx-lights.js';
+
+const FULLSCREEN = /* wgsl */ `
+@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2. - 1., 0., 1.);
+}`;
 
 export const lighting = /* wgsl */ `
 @group(0) @binding(0) var scene: texture_2d<f32>;
@@ -12,12 +29,19 @@ export const lighting = /* wgsl */ `
 
 @group(0) @binding(3) var occlusion: texture_2d<f32>;
 @group(0) @binding(4) var storeAO: texture_storage_2d<rgba16float, write>;
-
+// Bindings 5 to 8 (sun, sunlight, pcf, farlight) are declared in sunlight.js.
+struct Air {
+  fog: vec4f,          // material fog colour (linear), density
+  eye: vec4f,          // golden-hour grade, aerial strength, wetness, debug view
+  haze: vec4f,         // extra aerial extinction per metre (rgb)
+  sunAxis: vec4f,      // sky sun azimuth (x, z) in world space, frame phase, unused
+  toWorld: mat4x4f,    // view to world rotation
+  ring: array<vec4f, 6>, // fog colour ratio from the sun side (0) to the opposite side (5)
+};
+@group(0) @binding(9) var<uniform> air: Air;
 ${sunShader}
-@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-  return vec4f(p * 2. - 1., 0., 1.);
-}
+${LAMPS_WGSL}
+${FULLSCREEN}
 
 fn distanceAt(pixel: vec2i, limit: vec2i) -> f32 {
   let packed = textureLoad(depth, clamp(pixel, vec2i(0), limit), 0);
@@ -67,16 +91,102 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
       let pair = horizon(p, limit, delta, z, 2.4) + horizon(p, limit, -delta, z, 2.4);
       ground += clamp(pair - .1, 0., 1.);
     }
+    // Widest ring (~3 m): porch floors under their roofs, the road under a car body, the
+    // lawn at the foot of a trunk and the band of wall beneath deep eaves.
+    let far = clamp(3.2 / (lens.z * z), 16., 110. * lens.w);
+    var porch = 0.;
+    for (var i = 0; i < 4; i++) {
+      let delta = vec2i(round(rotation * ring[(i + 1) % 4] * far));
+      let pair = horizon(p, limit, delta, z, 4.5) + horizon(p, limit, -delta, z, 4.5);
+      porch += clamp(pair - .12, 0., 1.);
+    }
+    ao += .034 * porch;
     ao = min(ao + .052 * ground, .6) * (1. - smoothstep(30.,75.,z));
   }
   textureStore(storeAO, vec2i(id.xy), vec4f(ao, z, 0., 1.));
 }
 
+fn toLinear(c: vec3f) -> vec3f {
+  return select(pow((c + .055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(.04045));
+}
+fn viewAt(p: vec2i, size: vec2f, z: f32) -> vec3f {
+  return vec3f((vec2f(p) + .5 - size * .5) * vec2f(1., -1.) * lens.z * z, -z);
+}
+// Normals from depth: take the flatter side on each axis so silhouettes stay clean.
+fn normalAt(p: vec2i, limit: vec2i, size: vec2f, centre: vec3f) -> vec3f {
+  let l = viewAt(p - vec2i(1,0), size, distanceAt(p - vec2i(1,0), limit));
+  let r = viewAt(p + vec2i(1,0), size, distanceAt(p + vec2i(1,0), limit));
+  let d = viewAt(p + vec2i(0,1), size, distanceAt(p + vec2i(0,1), limit));
+  let u = viewAt(p - vec2i(0,1), size, distanceAt(p - vec2i(0,1), limit));
+  let dx = select(r - centre, centre - l, abs(centre.z - l.z) < abs(r.z - centre.z));
+  let dy = select(centre - d, u - centre, abs(u.z - centre.z) < abs(centre.z - d.z));
+  return normalize(cross(dx, dy));
+}
+// Fog colour toward this direction: brighter and warmer toward the sun, bluer away.
+fn hazeColour(world: vec3f) -> vec3f {
+  let flat = normalize(world.xz + vec2f(1e-5));
+  let t = clamp(acos(clamp(dot(flat, air.sunAxis.xy), -1., 1.)) / 3.14159, 0., 1.) * 5.;
+  let i = min(u32(t), 4u);
+  return air.fog.rgb * mix(air.ring[i].rgb, air.ring[i + 1u].rgb, t - f32(i));
+}
+
+// Wet ground mirrors the bright lights above it in screen space: street lamps, headlights,
+// light bars, lit windows and signs, smeared toward the viewer as on real wet asphalt.
+fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f) -> vec3f {
+  let v = normalize(centre);
+  let r = reflect(v, n);
+  let fresnel = .02 + .98 * pow(1. - max(dot(-v, n), 0.), 5.);
+  let span = max(.25, -centre.z * .035);
+  // The start jitter turns with the frame so TAA averages it out instead of freezing grain.
+  var t = span * (.5 + fract(52.982 * fract(dot(pos, vec2f(.06711, .00584))) + air.sunAxis.z));
+  var before = 0.;
+  for (var i = 0; i < 16; i++) {
+    let q = centre + r * t;
+    if (q.z > -lens.x) { break; }
+    let px = vec2f(q.x, -q.y) / (-q.z * lens.z) + size * .5;
+    if (any(px < vec2f(0.)) || any(px >= size)) { break; }
+    let behind = -q.z - distanceAt(vec2i(px), limit);
+    if (behind > 0.) {
+      // Far behind the first surface: the ray passed an occluder, no reliable hit.
+      if (behind > t * .25 + span) { break; }
+      // Refine the crossing so the reflection lands on the lamp, not beside it.
+      var lo = before;
+      var hi = t;
+      for (var j = 0; j < 5; j++) {
+        let mid = .5 * (lo + hi);
+        let m = centre + r * mid;
+        let mp = vec2f(m.x, -m.y) / (-m.z * lens.z) + size * .5;
+        if (-m.z - distanceAt(vec2i(mp), limit) > 0.) { hi = mid; } else { lo = mid; }
+      }
+      let e = centre + r * hi;
+      let at = vec2i(vec2f(e.x, -e.y) / (-e.z * lens.z) + size * .5);
+      // A short vertical streak, half peak and half mean: smooth like wet asphalt, no grain.
+      var peak = vec3f(0.);
+      var mean = vec3f(0.);
+      let stride = max(1, i32(2. * lens.w));
+      for (var k = -1; k < 6; k++) {
+        let tap = toLinear(textureLoad(scene, clamp(at - vec2i(0, k * stride), vec2i(0), limit), 0).rgb);
+        peak = max(peak, tap);
+        mean += tap;
+      }
+      let hit = .5 * peak + .5 * mean / 7.;
+      let bright = smoothstep(.18, .6, dot(hit, vec3f(.2126, .7152, .0722)));
+      let edge = max(abs(px.x / size.x * 2. - 1.), abs(px.y / size.y * 2. - 1.));
+      return hit * bright * 1.1 * fresnel * (1. - smoothstep(.75, 1., edge));
+    }
+    before = t;
+    t *= 1.3;
+  }
+  return vec3f(0.);
+}
+
 @fragment fn shade(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy);
   let limit = vec2i(textureDimensions(scene)) - 1;
-  let colour = textureLoad(scene, p, 0).rgb;
+  let size = vec2f(limit + 1);
+  let colour = toLinear(textureLoad(scene, p, 0).rgb);
   let z = distanceAt(p, limit);
+  let sky = z > lens.y * .98;
   var ao = 0.;
   // Depth-aware upsampling preserves window frames and avoids dark outlines
   // behind people or vehicles. Odd viewport dimensions share the last texel.
@@ -95,35 +205,304 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
     }
     ao /= total;
   }
-  // Gently roll off the brightest surfaces, and cool sheltered areas.
-  let shadow = castShade(pos.xy, vec2f(limit + 1), z);
-  // Shadow tint is a mild skylight fill, kept close to neutral so shaded
-  // paint and lawns keep their hue rather than turning blue.
-  let light = colour * (1. - ao * vec3f(1.,.95,.87)) * (1. - shadow * vec3f(1.,.93,.80));
-  // Restrained local contrast brings out distant clapboard, road grain and
-  // foliage. Clamp to the existing colour range to avoid bright silhouette halos.
-  var detail = vec3f(0.);
-  if (z < 95.) {
-    let x = vec2i(1,0);
-    let y = vec2i(0,1);
-    let around = .25 * (textureLoad(scene, max(p-x,vec2i(0)), 0).rgb
-                      + textureLoad(scene, min(p+x,limit), 0).rgb
-                      + textureLoad(scene, max(p-y,vec2i(0)), 0).rgb
-                      + textureLoad(scene, min(p+y,limit), 0).rgb);
-    let high = colour - around;
-    let taper = 1. - smoothstep(.085,.27,max(max(abs(high.r),abs(high.g)),abs(high.b)));
-    detail = .43 * high * taper * (1. - smoothstep(45.,95.,z));
+  let centre = viewAt(p, size, z);
+  let wet = air.eye.z;
+  var normal = vec3f(0., 0., 1.);
+  let night = lamps.info.y > .001 && z < 90.;
+  if (!sky && (sun.power > .001 || wet > .05 || night)) { normal = normalAt(p, limit, size, centre); }
+  var shadow = 0.;
+  if (!sky && sun.power > .001) {
+    // Materials already darken faces turned from the sun; only sunlit faces lose light.
+    let facing = smoothstep(0., .22, dot(normal, vec3f(sun.sx, sun.sy, sun.sz)));
+    if (facing > 0.) { shadow = cascadeShade(pos.xy, size, z) * facing; }
   }
-  let air = scatteredLight(pos.xy,vec2f(limit+1),z);
-  let local = clamp(light + detail + air*(1.-light), vec3f(0.), vec3f(1.));
-  let contrast = local + .51 * local * (local - .435) * (1. - local);
-  let luma = dot(contrast, vec3f(.2126,.7152,.0722));
-  return vec4f(mix(vec3f(luma), contrast, .94), 1.);
+  // Occlusion keeps its display-space strength. Shade is lit by the blue sky: a cool fill,
+  // kept close to neutral so shaded paint and lawns keep their hue.
+  var light = colour * pow(1. - ao * vec3f(1.,.95,.87), vec3f(2.2)) * (1. - shadow * vec3f(1.,.95,.84));
+  if (!sky && air.eye.x > .01 && sun.power > .001) {
+    // Golden hour: faces the low sun reaches glow orange, grazing siding catches a warm
+    // rim, and everything in shade is lit by the blue sky alone (eye.x: golden amount).
+    let ndl = dot(normal, vec3f(sun.sx, sun.sy, sun.sz));
+    let lit = smoothstep(-.04, .3, ndl) * (1. - shadow / max(sun.power, .05));
+    let warm = mix(vec3f(.84, .92, 1.1), vec3f(1.3, 1.03, .74), lit);
+    light *= mix(vec3f(1.), warm, air.eye.x);
+  }
+  if (!sky && night) {
+    // Night lights on every surface within reach. The material's own light at night is
+    // mostly the dim moonlit ambient, so dividing it out recovers a usable albedo.
+    let worldN = (air.toWorld * vec4f(normal, 0.)).xyz;
+    let worldP = (air.toWorld * vec4f(centre, 0.)).xyz + lamps.eye.xyz;
+    let ambient = mix(vec3f(.6, .65, .7), vec3f(.075, .105, .16), lamps.eye.w);
+    let albedo = min(colour / ambient, vec3f(.7));
+    light += albedo * lampLight(worldP, worldN) * (1. - ao) * (1. - smoothstep(60., 90., z));
+  }
+  if (!sky && sun.power > .001 && z < 150.) {
+    // Low sun glare on the road ahead: asphalt and wet pavement mirror a golden-hour sun.
+    let level = (air.toWorld * vec4f(normal, 0.)).y;
+    let v = normalize(centre);
+    let mirror = dot(reflect(v, normal), vec3f(sun.sx, sun.sy, sun.sz));
+    if (level > .9 && mirror > .8) {
+      let fresnel = .04 + .96 * pow(1. - max(dot(-v, normal), 0.), 5.);
+      let lobe = pow(max(mirror, 0.), mix(28., 400., wet)) * mix(.5, 5., wet);
+      light += sun.tint.rgb * (lobe * fresnel * sun.power * (1. - shadow / max(sun.power, .05)) * smoothstep(.9, .97, level));
+    }
+  }
+  if (!sky && wet > .05 && z < 90.) {
+    let level = (air.toWorld * vec4f(normal, 0.)).y;
+    if (level > .85) {
+      light += wetReflection(pos.xy, limit, size, centre, normal) * wet * smoothstep(.85, .97, level) * (1. - smoothstep(50., 90., z));
+    }
+  }
+  if (!sky) {
+    // Aerial perspective: re-tint the materials' flat fog toward the scattered horizon in
+    // this direction, then add the slow Rayleigh bluing the squared material fog leaves out.
+    let world = (air.toWorld * vec4f(centre, 0.)).xyz;
+    let reach = length(centre) * mix(1., .43, smoothstep(32., 205., -world.y));
+    let fogged = 1. - exp(-pow(reach * air.fog.w, 2.));
+    let tint = hazeColour(world);
+    light = max(light + fogged * (tint - air.fog.rgb), vec3f(0.));
+    let through = exp(-air.haze.rgb * reach);
+    light = light * through + tint * (1. - through) * air.eye.y;
+  }
+  light += scatteredLight(pos.xy, size, z);
+  // Debug views (localhost): 1 shadow, 2 occlusion, 3 normals.
+  if (air.eye.w > .5) {
+    if (air.eye.w < 1.5) { light = vec3f(1. - shadow); }
+    else if (air.eye.w < 2.5) { light = vec3f(1. - ao); }
+    else if (!sky) { light = normal * .5 + .5; }
+  }
+  return vec4f(clamp(light, vec3f(0.), vec3f(1.)), z);
 }`;
 
-function transferPass() {
+// Temporal anti-aliasing: reproject history through depth, clip it to the current
+// neighbourhood in YCoCg, and blend with luminance weights. Moving cars and people rely on
+// the clip; disocclusions fall back to the new frame.
+const resolve = /* wgsl */ `
+@group(0) @binding(0) var current: texture_2d<f32>;
+@group(0) @binding(1) var history: texture_2d<f32>;
+@group(0) @binding(2) var linear: sampler;
+struct Frame { reproject: mat4x4f, lens: vec4f, info: vec4f };
+@group(0) @binding(3) var<uniform> frame: Frame;
+${FULLSCREEN}
+fn ycocg(c: vec3f) -> vec3f {
+  return vec3f(dot(c, vec3f(.25,.5,.25)), dot(c, vec3f(.5,0.,-.5)), dot(c, vec3f(-.25,.5,-.25)));
+}
+fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+@fragment fn taa(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let p = vec2i(pos.xy);
+  let limit = vec2i(textureDimensions(current)) - 1;
+  let size = vec2f(limit + 1);
+  let here = textureLoad(current, p, 0);
+  var m1 = vec3f(0.);
+  var m2 = vec3f(0.);
+  var nearest = here.a;
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let t = textureLoad(current, clamp(p + vec2i(x, y), vec2i(0), limit), 0);
+      let c = ycocg(t.rgb);
+      m1 += c;
+      m2 += c * c;
+      nearest = min(nearest, t.a);
+    }
+  }
+  m1 /= 9.;
+  let sigma = sqrt(max(m2 / 9. - m1 * m1, vec3f(0.)));
+  // Reproject the closest surface of the neighbourhood so edges of near objects keep history.
+  let view = vec4f((pos.xy - size * .5) * vec2f(1., -1.) * frame.lens.z * nearest, -nearest, 1.);
+  let clip = frame.reproject * view;
+  let uv = clip.xy / clip.w * vec2f(.5, -.5) + .5;
+  var result = here.rgb;
+  if (frame.info.x > .5 && clip.w > 0. && all(uv > vec2f(0.)) && all(uv < vec2f(1.))) {
+    let old = textureSampleLevel(history, linear, uv, 0.);
+    // A surface that was at another depth last frame is a disocclusion.
+    let same = 1. - smoothstep(.04, .18, abs(old.a - clip.w) / max(clip.w, .5));
+    let gamma = mix(.9, 1.3, same);
+    let lo = m1 - gamma * sigma;
+    let hi = m1 + gamma * sigma;
+    let h = ycocg(old.rgb);
+    // Clip toward the neighbourhood centre rather than clamping per channel.
+    let mid = .5 * (hi + lo);
+    let v = (h - mid) / (.5 * (hi - lo) + 1e-4);
+    let a = max(abs(v.x), max(abs(v.y), abs(v.z)));
+    let clipped = rgb(select(h, mid + (h - mid) / a, a > 1.));
+    let motion = min(length((uv - pos.xy / size) * size), 4.) / 4.;
+    let alpha = mix(.45, frame.info.y + .08 * motion, same);
+    let hw = (1. - alpha) / (1. + dot(clipped, vec3f(.2126,.7152,.0722)));
+    let cw = alpha / (1. + dot(here.rgb, vec3f(.2126,.7152,.0722)));
+    result = (clipped * hw + here.rgb * cw) / (hw + cw);
+  }
+  return vec4f(max(result, vec3f(0.)), here.a);
+}`;
+
+// Exposure from a centre-weighted 48 x 48 grid of the resolved frame, adapted over time.
+const meter = /* wgsl */ `
+${ACES_WGSL}
+@group(0) @binding(0) var frameTex: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> exposure: array<f32, 4>;
+@group(0) @binding(2) var<uniform> meterInfo: vec4f; // dt, key, min, max
+var<workgroup> sums: array<vec2f, 256>;
+@compute @workgroup_size(16, 16)
+fn measure(@builtin(local_invocation_id) id: vec3u, @builtin(local_invocation_index) index: u32) {
+  let size = vec2f(textureDimensions(frameTex));
+  var total = vec2f(0.);
+  for (var j = 0u; j < 3u; j++) {
+    for (var i = 0u; i < 3u; i++) {
+      let uv = (vec2f(id.xy * 3u + vec2u(i, j)) + .5) / 48.;
+      let c = textureLoad(frameTex, vec2i(uv * size), 0).rgb;
+      let l = dot(acesInverse(c), vec3f(.2126, .7152, .0722));
+      let w = 1. - .7 * smoothstep(.2, .7, length(uv - .5));
+      total += vec2f(log2(max(l, .002)) * w, w);
+    }
+  }
+  sums[index] = total;
+  workgroupBarrier();
+  for (var s = 128u; s > 0u; s >>= 1u) {
+    if (index < s) { sums[index] += sums[index + s]; }
+    workgroupBarrier();
+  }
+  if (index == 0u) {
+    let average = exp2(sums[0].x / sums[0].y);
+    // Partial adaptation: night opens up a little, snow and glare close down a little.
+    let goal = clamp(pow(meterInfo.y / average, .42), meterInfo.z, meterInfo.w);
+    var now = exposure[0];
+    if (!(now > 0.) || exposure[2] > .5) { now = goal; }
+    let rate = select(1.4, 2.8, goal < now);
+    exposure[0] = now + (goal - now) * (1. - exp(-meterInfo.x * rate));
+    exposure[1] = average;
+    exposure[2] = 0.;
+  }
+}`;
+
+// Bloom: a 13-tap downsample chain (Karis-weighted first step against fireflies) and a
+// tent-filtered additive upsample.
+const bloom = /* wgsl */ `
+${ACES_WGSL}
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var linear: sampler;
+@group(0) @binding(2) var<uniform> bloomInfo: vec4f; // threshold, knee, radius, first level
+@group(0) @binding(3) var<storage, read> exposure: array<f32, 4>;
+${FULLSCREEN}
+fn tap(uv: vec2f) -> vec3f {
+  let c = textureSampleLevel(source, linear, uv, 0.).rgb;
+  if (bloomInfo.w < .5) { return c; }
+  // First level: back to scene light; keep only what is brighter than the threshold.
+  let hdr = acesInverse(c) * exposure[0];
+  let l = max(hdr.r, max(hdr.g, hdr.b));
+  let soft = clamp(l - bloomInfo.x + bloomInfo.y, 0., 2. * bloomInfo.y);
+  let w = max(soft * soft / (4. * bloomInfo.y + 1e-4), l - bloomInfo.x) / max(l, 1e-4);
+  return hdr * max(w, 0.);
+}
+fn karis(c: vec3f) -> f32 { return 1. / (1. + dot(c, vec3f(.2126,.7152,.0722))); }
+@fragment fn down(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(source));
+  let px = 1. / size;
+  let uv = pos.xy * 2. / size;
+  let a = tap(uv + px * vec2f(-2., -2.)); let b = tap(uv + px * vec2f(0., -2.)); let c = tap(uv + px * vec2f(2., -2.));
+  let d = tap(uv + px * vec2f(-1., -1.)); let e = tap(uv + px * vec2f(1., -1.));
+  let f = tap(uv + px * vec2f(-2., 0.)); let g = tap(uv); let h = tap(uv + px * vec2f(2., 0.));
+  let i = tap(uv + px * vec2f(-1., 1.)); let j = tap(uv + px * vec2f(1., 1.));
+  let k = tap(uv + px * vec2f(-2., 2.)); let l = tap(uv + px * vec2f(0., 2.)); let m = tap(uv + px * vec2f(2., 2.));
+  let g0 = (d + e + i + j) * .25;
+  let g1 = (a + b + f + g) * .25;
+  let g2 = (b + c + g + h) * .25;
+  let g3 = (f + g + k + l) * .25;
+  let g4 = (g + h + l + m) * .25;
+  if (bloomInfo.w > .5) {
+    let w0 = karis(g0) * .5; let w1 = karis(g1) * .125; let w2 = karis(g2) * .125;
+    let w3 = karis(g3) * .125; let w4 = karis(g4) * .125;
+    return vec4f((g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4), 1.);
+  }
+  return vec4f(g0 * .5 + (g1 + g2 + g3 + g4) * .125, 1.);
+}
+@fragment fn up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(source));
+  let uv = pos.xy / (size * 2.);
+  let r = bloomInfo.z / size;
+  var c = textureSampleLevel(source, linear, uv, 0.).rgb * 4.;
+  c += (textureSampleLevel(source, linear, uv + vec2f(-r.x, 0.), 0.).rgb + textureSampleLevel(source, linear, uv + vec2f(r.x, 0.), 0.).rgb
+      + textureSampleLevel(source, linear, uv + vec2f(0., -r.y), 0.).rgb + textureSampleLevel(source, linear, uv + vec2f(0., r.y), 0.).rgb) * 2.;
+  c += textureSampleLevel(source, linear, uv - r, 0.).rgb + textureSampleLevel(source, linear, uv + r, 0.).rgb
+     + textureSampleLevel(source, linear, uv + vec2f(r.x, -r.y), 0.).rgb + textureSampleLevel(source, linear, uv + vec2f(-r.x, r.y), 0.).rgb;
+  return vec4f(c / 16., 1.);
+}`;
+
+// Present: sharpen what TAA softened, motion blur at speed, add bloom, expose, tone map,
+// grade, vignette and dither into the canvas.
+const finish = /* wgsl */ `
+${ACES_WGSL}
+${GRADE_WGSL}
+@group(0) @binding(0) var resolved: texture_2d<f32>;
+@group(0) @binding(1) var glow: texture_2d<f32>;
+@group(0) @binding(2) var linear: sampler;
+@group(0) @binding(3) var<storage, read> exposure: array<f32, 4>;
+struct Frame { reproject: mat4x4f, lens: vec4f, info: vec4f };
+@group(0) @binding(4) var<uniform> frame: Frame;
+@group(0) @binding(5) var<uniform> look: Look;
+${FULLSCREEN}
+fn blur(z: f32) -> f32 { return clamp(look.lens.x * abs(1. - look.lens.z / max(z, .01)), 0., 1.) * 14. * frame.lens.w; }
+@fragment fn present(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let p = vec2i(pos.xy);
+  let limit = vec2i(textureDimensions(resolved)) - 1;
+  let size = vec2f(limit + 1);
+  let here = textureLoad(resolved, p, 0);
+  var c = here.rgb;
+  // Contrast-adaptive sharpening, limited to the local range so edges never ring.
+  let n = textureLoad(resolved, clamp(p - vec2i(0,1), vec2i(0), limit), 0).rgb;
+  let s = textureLoad(resolved, clamp(p + vec2i(0,1), vec2i(0), limit), 0).rgb;
+  let w = textureLoad(resolved, clamp(p - vec2i(1,0), vec2i(0), limit), 0).rgb;
+  let e = textureLoad(resolved, clamp(p + vec2i(1,0), vec2i(0), limit), 0).rgb;
+  let lo = min(c, min(min(n, s), min(w, e)));
+  let hi = max(c, max(max(n, s), max(w, e)));
+  let amount = sqrt(clamp(min(lo, 1. - hi) / max(hi, vec3f(1e-4)), vec3f(0.), vec3f(1.))) * look.lens.w;
+  c = clamp(c + amount * (c - .25 * (n + s + w + e)), lo, hi);
+  // Camera motion blur at speed; the player's own car close to the camera stays sharp.
+  let z = here.a;
+  if (look.lens.y > .001 && z > 7.) {
+    let view = vec4f((pos.xy - size * .5) * vec2f(1., -1.) * frame.lens.z * z, -z, 1.);
+    let clip = frame.reproject * view;
+    let before = (clip.xy / clip.w * vec2f(.5, -.5) + .5) * size;
+    var v = (pos.xy - before) * look.lens.y * smoothstep(7., 14., z);
+    let span = length(v);
+    if (clip.w > 0. && span > 1.5) {
+      v *= min(1., 40. / span);
+      var sum = c;
+      let jitter = fract(52.982 * fract(dot(pos.xy, vec2f(.06711, .00584))));
+      for (var i = 1; i < 7; i++) {
+        let q = vec2i(clamp(pos.xy - v * ((f32(i) + jitter) / 7. - .5), vec2f(0.), size - 1.));
+        sum += textureLoad(resolved, q, 0).rgb;
+      }
+      c = sum / 7.;
+    }
+  }
+  // Depth of field for cutscenes and the phone camera only (lens.x strength, lens.z focus):
+  // a golden-angle disc whose taps join when their own blur reaches here or lie behind.
+  if (look.lens.x > .001) {
+    let radius = blur(z);
+    if (radius > .75) {
+      var sum = c;
+      var total = 1.;
+      for (var i = 0; i < 20; i++) {
+        let r = sqrt((f32(i) + .5) / 20.) * radius;
+        let a = f32(i) * 2.39996;
+        let tap = textureLoad(resolved, vec2i(clamp(pos.xy + vec2f(cos(a), sin(a)) * r, vec2f(0.), size - 1.)), 0);
+        let w = select(smoothstep(r - 1., r + 1., blur(tap.a)), 1., tap.a >= z - .05);
+        sum += tap.rgb * w;
+        total += w;
+      }
+      c = sum / total;
+    }
+  }
+  var hdr = acesInverse(c) * exposure[0];
+  hdr += textureSampleLevel(glow, linear, pos.xy / size, 0.).rgb * look.bloom.x;
+  let out = grade(aces(hdr), pos.xy / size);
+  // Dither hides 8-bit banding in the sky and fog.
+  let dither = fract(52.982 * fract(dot(pos.xy, vec2f(.06711, .00584)))) - .5;
+  return vec4f(out + dither / 255., 1.);
+}`;
+
+function transferPass(samples) {
   const target = new THREE.WebGLRenderTarget(1, 1, {
-    colorSpace: THREE.SRGBColorSpace, samples: 4, depthTexture: new THREE.DepthTexture(1, 1),
+    colorSpace: THREE.SRGBColorSpace, samples, depthTexture: new THREE.DepthTexture(1, 1),
   });
   const material = new THREE.ShaderMaterial({
     uniforms: { colour: { value: target.texture }, depth: { value: target.depthTexture }, pack: { value: false } },
@@ -150,7 +529,13 @@ function transferPass() {
   return { target, quad, material, camera: new THREE.Camera() };
 }
 
-async function startLighting(renderer) {
+/** Every WGSL module of the pipeline, for validation. */
+export const PASSES = Object.freeze({ lighting, resolve, meter, bloom, finish });
+
+const BLOOM_LEVELS = 6;
+const RING = 6;
+
+async function startLighting(renderer, settings) {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter || adapter.info?.isFallbackAdapter) return null;
   const device = await adapter.requestDevice();
@@ -160,7 +545,8 @@ async function startLighting(renderer) {
   output.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
   const context = output.getContext('webgpu');
   const format = navigator.gpu.getPreferredCanvasFormat();
-  let active = true, colour, depth, ao, bindings, computeBindings, pass, lens;
+  let active = true, pass, frames = 0, presented = 0;
+  const focus = { distance: 0, strength: 0 };
   function dispose() {
     if (!active) return;
     active = false;
@@ -179,46 +565,133 @@ async function startLighting(renderer) {
   });
   try {
     const module = device.createShaderModule({ code: lighting });
-    const sunlight = await sunlightPass(device);
-    const contact = await device.createComputePipelineAsync({
-      layout: 'auto', compute: { module, entryPoint: 'contact' },
+    const taaModule = device.createShaderModule({ code: resolve });
+    const meterModule = device.createShaderModule({ code: meter });
+    const bloomModule = device.createShaderModule({ code: bloom });
+    const finishModule = device.createShaderModule({ code: finish });
+    const half = 'rgba16float';
+    const screen = (m, entryPoint, target) => device.createRenderPipelineAsync({
+      layout: 'auto', vertex: { module: m, entryPoint: 'vertex' }, fragment: { module: m, entryPoint, targets: [target] },
     });
-    const pipeline = await device.createRenderPipelineAsync({
-      layout: 'auto', vertex: { module, entryPoint: 'vertex' },
-      fragment: { module, entryPoint: 'shade', targets: [{ format }] },
-    });
+    const add = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
+    const [sunlight, contact, shadePipe, taaPipe, meterPipe, downPipe, upPipe, presentPipe] = await Promise.all([
+      sunlightPass(device),
+      device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'contact' } }),
+      screen(module, 'shade', { format: half }),
+      screen(taaModule, 'taa', { format: half }),
+      device.createComputePipelineAsync({ layout: 'auto', compute: { module: meterModule, entryPoint: 'measure' } }),
+      screen(bloomModule, 'down', { format: half }),
+      screen(bloomModule, 'up', { format: half, blend: add }),
+      screen(finishModule, 'present', { format }),
+    ]);
     if (!active) return null;
+    sunlight.farInterval = settings.farShadowEvery ?? 1;
     context.configure({ device, format, alphaMode: 'opaque' });
-    pass = transferPass();
-    lens = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const params = new Float32Array(4);
+    pass = transferPass(settings.taa ? 0 : 4);
+    const buffer = (size, usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST) => device.createBuffer({ size, usage });
+    const lens = buffer(16), airBuffer = buffer(240), frameBuffer = buffer(96), lookBuffer = buffer(96);
+    const lampData = new Float32Array(8 + 8 * GFX_MAX_LAMPS), lampBuffer = buffer(lampData.byteLength), nightLights = lampList();
+    const meterBuffer = buffer(16), bloomInfo = [buffer(16), buffer(16)];
+    const exposure = buffer(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+    device.queue.writeBuffer(exposure, 0, new Float32Array([1, 0, 1, 0]));
+    const linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    const params = new Float32Array(4), airData = new Float32Array(60), frameData = new Float32Array(24);
+    const meterData = new Float32Array(4), bloomData = new Float32Array(4), lookData = new Float32Array(24);
+    const reset = new Float32Array([1]);
+    let colour, depth, ao, lit, history = [], glow = [], groups = null, current = 0, fresh = true;
     function resize(width, height) {
       const size = { width, height };
       pass.target.setSize(width, height);
       output.width = width;
       output.height = height;
-      colour?.destroy();
-      depth?.destroy();
-      ao?.destroy();
+      for (const t of [colour, depth, ao, lit, ...history, ...glow]) t?.destroy();
       ao = device.createTexture({
         size: [Math.ceil(width / 2), Math.ceil(height / 2)], format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       });
-      const usage = GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
-      colour = device.createTexture({ size, format: 'rgba8unorm', usage });
-      depth = device.createTexture({ size, format: 'rgba8unorm', usage });
-      computeBindings = device.createBindGroup({ layout: contact.getBindGroupLayout(0), entries: [
-        { binding: 1, resource: depth.createView() }, { binding: 2, resource: { buffer: lens } },
-        { binding: 4, resource: ao.createView() },
-      ] });
-      bindings = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: colour.createView() }, { binding: 1, resource: depth.createView() },
-        { binding: 2, resource: { buffer: lens } }, { binding: 3, resource: ao.createView() }, ...sunlight.bindings,
-      ] });
+      const copied = GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
+      colour = device.createTexture({ size, format: 'rgba8unorm', usage: copied });
+      depth = device.createTexture({ size, format: 'rgba8unorm', usage: copied });
+      const drawn = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+      lit = device.createTexture({ size, format: half, usage: drawn });
+      history = [0, 1].map(() => device.createTexture({ size, format: half, usage: drawn }));
+      glow = [];
+      for (let i = 0, w = width, h = height; i < BLOOM_LEVELS; i++) {
+        w = Math.max(1, Math.ceil(w / 2));
+        h = Math.max(1, Math.ceil(h / 2));
+        glow.push(device.createTexture({ size: [w, h], format: half, usage: drawn }));
+      }
+      const group = (pipeline, entries) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
+      const v = texture => texture.createView();
+      groups = {
+        contact: group(contact, [
+          { binding: 1, resource: v(depth) }, { binding: 2, resource: { buffer: lens } }, { binding: 4, resource: v(ao) },
+        ]),
+        shade: group(shadePipe, [
+          { binding: 0, resource: v(colour) }, { binding: 1, resource: v(depth) }, { binding: 2, resource: { buffer: lens } },
+          { binding: 3, resource: v(ao) }, ...sunlight.bindings, { binding: 9, resource: { buffer: airBuffer } },
+          { binding: 10, resource: { buffer: lampBuffer } },
+        ]),
+        taa: [0, 1].map(i => group(taaPipe, [
+          { binding: 0, resource: v(lit) }, { binding: 1, resource: v(history[1 - i]) }, { binding: 2, resource: linear },
+          { binding: 3, resource: { buffer: frameBuffer } },
+        ])),
+        meter: [0, 1].map(i => group(meterPipe, [
+          { binding: 0, resource: v(history[i]) }, { binding: 1, resource: { buffer: exposure } },
+          { binding: 2, resource: { buffer: meterBuffer } },
+        ])),
+        down: [0, 1].map(i => [history[i], ...glow.slice(0, -1)].map((src, level) => group(downPipe, [
+          { binding: 0, resource: v(src) }, { binding: 1, resource: linear },
+          { binding: 2, resource: { buffer: bloomInfo[level ? 1 : 0] } }, { binding: 3, resource: { buffer: exposure } },
+        ]))),
+        up: glow.slice(1).map(src => group(upPipe, [
+          { binding: 0, resource: v(src) }, { binding: 1, resource: linear }, { binding: 2, resource: { buffer: bloomInfo[1] } },
+        ])),
+        present: [0, 1].map(i => group(presentPipe, [
+          { binding: 0, resource: v(history[i]) }, { binding: 1, resource: v(glow[0]) }, { binding: 2, resource: linear },
+          { binding: 3, resource: { buffer: exposure } }, { binding: 4, resource: { buffer: frameBuffer } },
+          { binding: 5, resource: { buffer: lookBuffer } },
+        ])),
+        views: { lit: v(lit), history: history.map(v), glow: glow.map(v) },
+      };
+      fresh = true;
     }
     function hide() {
       output.hidden = true;
       source.dataset.renderer = 'webgl';
+      fresh = true;
+    }
+    const unjittered = new THREE.Matrix4(), viewProjection = new THREE.Matrix4(), reproject = new THREE.Matrix4();
+    const lastPosition = new THREE.Vector3(), lastQuaternion = new THREE.Quaternion(), toWorld = new THREE.Matrix4();
+    let lastTime = performance.now(), speed = 0, skyScene = null, sky = null;
+    function fullPass(encoder, pipeline, group, view, load = false) {
+      const draw = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: load ? 'load' : 'clear', clearValue: [0, 0, 0, 0], storeOp: 'store' }] });
+      draw.setPipeline(pipeline);
+      draw.setBindGroup(0, group);
+      draw.draw(3);
+      draw.end();
+    }
+    function writeAir(scene, camera) {
+      if (skyScene !== scene) { skyScene = scene; sky = scene.getObjectByName?.('daylight sky')?.material?.uniforms ?? null; }
+      const fog = sky?.uFogColor?.value ?? scene.fog?.color;
+      airData[0] = fog?.r ?? .5; airData[1] = fog?.g ?? .6; airData[2] = fog?.b ?? .7;
+      airData[3] = sky?.uFogDensity?.value ?? scene.fog?.density ?? 0;
+      const sunDir = sky?.uGfxSun?.value ?? sunlight.direction;
+      const flat = Math.hypot(sunDir.x, sunDir.z) || 1;
+      airData[12] = sunDir.x / flat; airData[13] = sunDir.z / flat;
+      airData[14] = (frames * .618034) % 1;
+      toWorld.extractRotation(camera.matrixWorld).toArray(airData, 16);
+      // Directional fog as a ratio of the material fog, faded out under cloud and at night.
+      const ring = sky?.uGfxFogRing?.value, clear = sky?.uGfxClear?.value ?? 0;
+      let mr = 0, mg = 0, mb = 0;
+      if (ring) for (const r of ring) { mr += r.x / RING; mg += r.y / RING; mb += r.z / RING; }
+      for (let i = 0; i < RING; i++) {
+        const r = ring?.[i];
+        const ratio = (value, mean) => Math.min(2, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));
+        airData[32 + 4 * i] = ratio(r?.x ?? 0, mr);
+        airData[33 + 4 * i] = ratio(r?.y ?? 0, mg);
+        airData[34 + 4 * i] = ratio(r?.z ?? 0, mb);
+      }
     }
     function render(scene, camera, weather) {
       const { width, height } = source;
@@ -227,37 +700,101 @@ async function startLighting(renderer) {
         return renderer.render(scene, camera);
       }
       const autoReset = renderer.info.autoReset;
+      const now = performance.now();
+      const dt = Math.min(.1, Math.max(.001, (now - lastTime) / 1000));
+      lastTime = now;
       try {
-        if (!bindings || width !== output.width || height !== output.height) resize(width, height);
-        renderer.setRenderTarget(pass.target);
-        renderer.render(scene, camera);
-        renderer.setRenderTarget(null);
+        if (!groups || width !== output.width || height !== output.height) resize(width, height);
+        // Camera cuts and teleports start the history afresh.
+        const moved = camera.position.distanceTo(lastPosition);
+        if (moved > 12 || camera.quaternion.angleTo(lastQuaternion) > .5) fresh = true;
+        speed = fresh ? 0 : speed + (moved / dt - speed) * Math.min(1, dt * 6);
+        lastPosition.copy(camera.position);
+        lastQuaternion.copy(camera.quaternion);
+        unjittered.copy(camera.projectionMatrix);
+        const target = renderer.getRenderTarget();
+        if (settings.taa) {
+          const [jx, jy] = HALTON[frames % HALTON.length];
+          camera.projectionMatrix.elements[8] += 2 * jx / width;
+          camera.projectionMatrix.elements[9] += 2 * jy / height;
+        }
+        try {
+          renderer.setRenderTarget(pass.target);
+          renderer.render(scene, camera);
+        } finally {
+          camera.projectionMatrix.copy(unjittered);
+        }
         renderer.info.autoReset = false;
+        renderer.setRenderTarget(null);
         for (const texture of [depth, colour]) {
           pass.material.uniforms.pack.value = texture === depth;
           renderer.render(pass.quad, pass.camera);
           device.queue.copyExternalImageToTexture({ source }, { texture }, { width, height });
         }
+        renderer.setRenderTarget(target);
         params[0] = camera.near;
         params[1] = camera.far;
         params[2] = 2 / (camera.projectionMatrix.elements[5] * height);
         params[3] = renderer.getPixelRatio();
         device.queue.writeBuffer(lens, 0, params);
+        writeAir(scene, camera);
+        const look = postParameters(weather, settings, speed, sky?.uGfxSunLight?.value, focus);
+        airData[4] = look.golden;
+        airData[5] = look.aerial;
+        airData[6] = weather?.wetness ?? 0;
+        airData[7] = globalThis.__gfxDebugView ?? 0;
+        airData.set(look.haze, 8);
+        device.queue.writeBuffer(airBuffer, 0, airData);
+        nightLights.write(scene, camera, weather?.night ?? 0, lampData);
+        device.queue.writeBuffer(lampBuffer, 0, lampData);
+        // Reprojection from this frame's view space into the last frame's clip space.
+        if (fresh) viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
+        reproject.multiplyMatrices(viewProjection, camera.matrixWorld).toArray(frameData, 0);
+        viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
+        frameData[16] = camera.near; frameData[17] = camera.far; frameData[18] = params[2]; frameData[19] = params[3];
+        frameData[20] = fresh ? 0 : 1; frameData[21] = look.taaBlend;
+        device.queue.writeBuffer(frameBuffer, 0, frameData);
+        lookData.set(look.grade, 0);
+        lookData.set(look.tone, 4);
+        lookData.set(look.bloom, 8);
+        lookData.set(look.lens, 12);
+        lookData.set(look.tint, 16);
+        lookData.set(look.shadowTint, 20);
+        device.queue.writeBuffer(lookBuffer, 0, lookData);
+        meterData[0] = dt; meterData[1] = look.key; meterData[2] = look.exposureMin; meterData[3] = look.exposureMax;
+        device.queue.writeBuffer(meterBuffer, 0, meterData);
+        if (fresh) device.queue.writeBuffer(exposure, 8, reset);
+        bloomData[0] = look.bloom[1]; bloomData[1] = look.bloom[2]; bloomData[2] = 1; bloomData[3] = 1;
+        device.queue.writeBuffer(bloomInfo[0], 0, bloomData);
+        bloomData[2] = look.bloom[3]; bloomData[3] = 0;
+        device.queue.writeBuffer(bloomInfo[1], 0, bloomData);
+
         const encoder = device.createCommandEncoder();
-        sunlight.render(encoder, scene, camera, weather);
+        sunlight.render(encoder, scene, camera, weather, look.sunTint);
         const compute = encoder.beginComputePass();
         compute.setPipeline(contact);
-        compute.setBindGroup(0, computeBindings);
+        compute.setBindGroup(0, groups.contact);
         compute.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(height / 16));
         compute.end();
-        const draw = encoder.beginRenderPass({ colorAttachments: [{
-          view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store',
-        }] });
-        draw.setPipeline(pipeline);
-        draw.setBindGroup(0, bindings);
-        draw.draw(3);
-        draw.end();
+        fullPass(encoder, shadePipe, groups.shade, groups.views.lit);
+        current = 1 - current;
+        fullPass(encoder, taaPipe, groups.taa[current], groups.views.history[current]);
+        const metering = encoder.beginComputePass();
+        metering.setPipeline(meterPipe);
+        metering.setBindGroup(0, groups.meter[current]);
+        metering.dispatchWorkgroups(1);
+        metering.end();
+        for (let level = 0; level < BLOOM_LEVELS; level++) {
+          fullPass(encoder, downPipe, groups.down[current][level], groups.views.glow[level]);
+        }
+        for (let level = BLOOM_LEVELS - 2; level >= 0; level--) {
+          fullPass(encoder, upPipe, groups.up[level], groups.views.glow[level], true);
+        }
+        fullPass(encoder, presentPipe, groups.present[current], context.getCurrentTexture().createView());
         device.queue.submit([encoder.finish()]);
+        fresh = false;
+        frames++;
+        presented++;
         if (!output.isConnected) source.after(output);
         output.hidden = false;
         source.dataset.renderer = 'webgl+webgpu';
@@ -270,19 +807,63 @@ async function startLighting(renderer) {
         renderer.info.autoReset = autoReset;
       }
     }
-    return { render, hide, dispose, canvas: output };
+    async function readExposure() {
+      const read = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(exposure, 0, read, 0, 16);
+      device.queue.submit([encoder.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const [value, average] = new Float32Array(read.getMappedRange());
+      read.destroy();
+      return { value, average };
+    }
+    return {
+      render, hide, dispose, canvas: output, settings, device, readExposure,
+      /** Depth of field for cutscenes and the phone camera: focus distance in metres, strength 0 (off) to 1. */
+      setFocus(distance = 0, strength = 1) {
+        focus.distance = Number.isFinite(distance) && distance > 0 ? distance : 0;
+        focus.strength = focus.distance ? Math.max(0, Math.min(1, strength ?? 0)) : 0;
+      },
+      stats: () => ({ ...sunlight.stats(), frames }),
+      get presented() { return presented; },
+    };
   } catch (error) {
     dispose();
     throw error;
   }
 }
 
+/**
+ * The city's frame pipeline for this tier: the WebGPU passes (high, or ?renderer=webgpu),
+ * the lighter WebGL post (medium, and any tier's fallback when WebGPU is unavailable), or
+ * null for direct rendering (low). Exposes render(scene, camera, weather), hide(),
+ * dispose(), canvas (the WebGPU output, if any) and presented (a frame counter).
+ */
 export async function cityLighting(renderer, tier) {
   renderer.domElement.dataset.renderer = 'webgl';
-  if (!preferGPU() || (tier !== 'high' && new URLSearchParams(globalThis.location?.search).get('renderer') !== 'webgpu')) return null;
-  try { return await startLighting(renderer); }
-  catch (error) {
-    console.warn('City lighting will use WebGL.', error);
-    return null;
+  const settings = gfxSettings(tier);
+  const path = gfxPath(tier, preferGPU(), globalThis.location?.search);
+  let pipeline = null;
+  if (path === 'webgpu') {
+    try { pipeline = await startLighting(renderer, settings.webgpu ?? GFX_TIERS.medium.webgpu); }
+    catch (error) { console.warn('City lighting will use WebGL.', error); }
   }
+  if (!pipeline && settings.webgl && globalThis.document) {
+    try { pipeline = webglPost(renderer, settings.webgl); }
+    catch (error) { console.warn('City post-processing is unavailable.', error); }
+  }
+  if (!pipeline) return null;
+  // Pages that build their own world (dev-world) get the physical sky on first use.
+  const render = pipeline.render;
+  let skyFor = null;
+  const temporal = !!(pipeline.device && pipeline.settings?.taa);
+  const hide = pipeline.hide;
+  pipeline.render = (scene, camera, weather) => {
+    if (skyFor !== scene && installSky(scene, null, tier) && skyTemporal(scene, temporal)) skyFor = scene;
+    if (temporal) skyTemporal(scene, true);
+    return render(scene, camera, weather);
+  };
+  // Direct frames (no TAA) must not jitter the clouds.
+  pipeline.hide = () => { if (skyFor) skyTemporal(skyFor, false); return hide(); };
+  return pipeline;
 }

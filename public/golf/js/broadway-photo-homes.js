@@ -54,7 +54,7 @@ bwySurvey('Broadway Street', [924.16, 1382.83], [
     style: bwyMetal('#eeeee8', '#8f979a'),
     fit: bwyBase(.45, 'concrete', '#9a968c'),
     add: [bwyPorch(.06, .94, 2.2, 'gable', 3, { roofRise: .9, postWidth: .14, colour: bwyWhite,
-        postColour: bwyWhite, deckColour: '#8d8981', gableMaterial: 'siding', gableColour: '#eeeee8' }),
+        postColour: bwyWhite, deckColour: '#8d8981', gableMaterial: 'siding', gableColour: '#eeeee8', gableFill: true }),
       bwyDoor(.5, bwyWhite, .45), bwyLamp(.57), bwySash(.24, .86, null, 1.0, 1.25), bwySash(.76, .86, null, 1.0, 1.25),
       bwyDrain(.01), bwyDrain(.99),
       ...bwyLights('left', [.2, .45, .75]), ...bwyLights('right', [.25, .55, .8]), ...bwyLights('back', [.5])],

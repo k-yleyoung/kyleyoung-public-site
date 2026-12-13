@@ -278,7 +278,50 @@ export function createNightPatrons(layout = {}) {
     arm(c, 0, mix(mix(-.45, -.95 + .2 * osc, shake), -.5, pour), mix(-.05, -.25, shake), mix(mix(-.6, -1.9 - .25 * osc, shake), -.8, pour));
   }
 
-  function update(time = 0, beat = 0, tip = 0) {
+  // Optional fright overlay (interior-fray.js): q = {x, z, yaw: where they are now; stand: up out of
+  // the seat; run: stride phase while running; w: ducking with the arms over the head; hands: hands
+  // up; gone: left the room}. Blends over the pose above.
+  const B = (c, b, x, y, z, w) => { const r = c.rot, i = b * 3; r[i] = mix(r[i], x, w); r[i + 1] = mix(r[i + 1], y, w); r[i + 2] = mix(r[i + 2], z, w); };
+  function fright(c, q) {
+    c.off[0] = Number.isFinite(q.x) ? q.x : c.x; c.off[1] = q.gone ? -60 : 0; c.off[2] = Number.isFinite(q.z) ? q.z : c.z;
+    if (Number.isFinite(q.yaw)) c.rot[1] = q.yaw;
+    c.rot[0] = 0;
+    if (q.gone) return;
+    if (q.down) {
+      // Slumped in the seat, or flat on the floor.
+      if (c.role === 'guest' && !q.stand) {
+        B(c, SPINE, .95, 0, .25, 1); B(c, HEAD, .55, 0, .35, 1);
+        for (let j = 0; j < 2; j++) arm(c, j, -.15, .2, -.25, 0);
+      } else { stand(c, .05); c.rot[0] = -1.5; c.off[1] = .16; for (let j = 0; j < 2; j++) arm(c, j, -.4, .5, -.3, 0); }
+      return;
+    }
+    const run = Number.isFinite(q.run) ? 1 : 0, w = Math.min(1, Math.max(0, q.w || 0)), h = Math.min(1, Math.max(0, q.hands || 0));
+    if (q.stand || run) {
+      stand(c, mix(.1, .9, w));
+      R(c, PELVIS, 0, 0, 0);
+      const s = run ? Math.sin(q.run) : 0;
+      for (let j = 0; j < 2; j++) {
+        const sg = j ? -1 : 1, swing = .62 * s * sg;
+        R(c, TH + j, -mix(.1, .9, w) - swing - .12 * run, 0, 0);
+        R(c, SH + j, 2 * mix(.1, .9, w) + run * (.35 + .75 * Math.max(0, swing)), 0, 0);
+        R(c, FOOT + j, -mix(.1, .9, w) + .2 * run, 0, 0);
+        arm(c, j, -.3 + .7 * s * sg * run, .1, -1.5 * run - .4, 0);
+      }
+      R(c, SPINE, .28 * run, 0, 0);
+      R(c, HEAD, -.1 * run, 0, 0);
+    }
+    if (w > 0) {
+      B(c, SPINE, q.stand || run || c.role !== 'guest' ? .55 : .78, 0, 0, w);
+      B(c, HEAD, .38, 0, 0, w);
+      for (let j = 0; j < 2; j++) { const sg = j ? -1 : 1; B(c, UA + j, -2.75, 0, .2 * sg, w); B(c, FA + j, -2.1, 0, 0, w); }
+    }
+    if (h > 0) {
+      B(c, SPINE, -.08, 0, 0, h);
+      for (let j = 0; j < 2; j++) { const sg = j ? -1 : 1; B(c, UA + j, -2.45, 0, .55 * sg, h); B(c, FA + j, -1.15, 0, 0, h); }
+    }
+  }
+
+  function update(time = 0, beat = 0, tip = 0, react = null) {
     const t = +time || 0, bt = +beat || 0, tp = Math.min(1, Math.max(0, +tip || 0));
     for (let n = 0; n < rigs.length; n++) {
       const c = rigs[n];
@@ -287,6 +330,7 @@ export function createNightPatrons(layout = {}) {
       else if (c.role === 'dj') poseDJ(c, t, bt);
       else poseBartender(c, t, bt);
       c.rot[1] = c.yaw;
+      if (react?.[n]) fright(c, react[n]);
       const { off, rot, world } = c;
       for (let i = 0; i < NB; i++) {
         _L.makeRotationFromEuler(_E.set(rot[i * 3], rot[i * 3 + 1], rot[i * 3 + 2], 'YXZ'));

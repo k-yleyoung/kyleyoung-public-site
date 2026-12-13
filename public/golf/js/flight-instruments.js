@@ -17,6 +17,8 @@ export function instruments(trip, sights) {
     if (trip.state.phase === 'parked') trip.state = takeoff(trip.state.spec);
     else lineUp(trip.state);
   });
+  // blur after the click so Space and the flight keys keep going to the plane, not to the focused button
+  const assist = button('Assist', (e) => { trip.toggleAssist?.(); e?.currentTarget?.blur?.(); });
   const ui = h(
     'aside',
     { class: 'air-strip' },
@@ -29,6 +31,7 @@ export function instruments(trip, sights) {
       { class: 'air-buttons' },
       camera,
       land,
+      assist,
       button('End flight', () => trip.end())
     )
   );
@@ -68,12 +71,15 @@ export function instruments(trip, sights) {
         f.score,
         f.returning,
         Math.min(8, Math.floor(f.elapsed ?? 0)),
+        f.assist,
       ].join();
       if (last === now) return;
       last = now;
       label.textContent = spec.name + '  /  ' + mode;
       banner.textContent =
         {
+          start: 'Engine start',
+          taxi: 'Taxi to runway 32',
           roll: 'Takeoff roll',
           rotate: 'Climbing out',
           final: 'Line up with the stripe',
@@ -89,16 +95,20 @@ export function instruments(trip, sights) {
         '°';
       land.hidden = !['cruise', 'parked'].includes(f.phase);
       land.textContent = f.phase === 'parked' ? 'Again' : 'Land';
+      assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
+      assist.textContent = f.assist ? 'Assist on' : 'Assist off';
       let note = f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
       if (f.phase === 'roll') note = 'Assisted takeoff · V for cockpit';
+      if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
+      if (f.phase === 'taxi') note = 'Assisted taxi · W faster · S slower · V for cockpit';
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'
           : trip.r.input.touch
             ? 'Steer with the stick · Pedals change altitude'
-            : 'Shift faster · Space slower · L to land';
+            : 'Shift faster · Space slower · L to land · B landing assist';
       if (f.phase === 'final')
-        note =
+        note = f.assist && Math.abs(f.side) >= 1 ? 'Landing assist · ' + Math.round(Math.abs(f.side)) + ' m to the stripe' : f.assist ? 'Landing assist · Centered' :
           Math.abs(f.side) < 1
             ? 'Centered · Hold steady'
             : Math.round(Math.abs(f.side)) + ' m ' + (f.side > 0 ? 'right · Move left' : 'left · Move right');
@@ -141,12 +151,14 @@ export function airSound(sound, spec) {
   wind.start();
   return {
     update(f) {
-      const power = f.power ?? 0.74,
+      // silent until the engine catches after the starter (municipal-ramp.js engineStart), then it runs up
+      const run = f.engine ?? 1;
+      const power = (f.power ?? 0.74) * run,
         now = c.currentTime;
       const pitch = spec.prop ? 31 + power * 43 : 56 + power * 80;
       for (const { o, ratio } of voices) o.frequency.setTargetAtTime(ratio * pitch, now, 0.097);
       cut.frequency.setTargetAtTime((f.view === 1 ? 245 : 430) + f.speed * 6, now, 0.12);
-      master.gain.setTargetAtTime(document.hidden ? 0 : (f.view === 1 ? 0.26 : 0.43) * (0.19 + power), now, 0.093);
+      master.gain.setTargetAtTime(document.hidden ? 0 : (f.view === 1 ? 0.26 : 0.43) * (0.19 + power) * run, now, run < 1 ? 0.03 : 0.093);
     },
     stop() {
       const now = c.currentTime;

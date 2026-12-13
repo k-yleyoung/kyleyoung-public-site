@@ -1,11 +1,22 @@
 import * as THREE from 'three';
+import { MAT_PBR_GLSL, matEnvironmentGLSL } from './mat-pbr.js';
 
 export const VEHICLE_LAMP = Object.freeze({ RUNNING: 1, BRAKE: 2, REVERSE: 4 });
 export const VEHICLE_TRIM = 8;
 export const VEHICLE_ROOF = 16;
+/** Someone is at the wheel: the glass shader draws a driver silhouette behind the windscreen. */
+export const VEHICLE_DRIVER = 32;
+/** A charred shell after a fire: no paint, no glass, dead lamps. */
+export const VEHICLE_BURNT = 64;
+/** Burning now: scorch spreads from the engine bay and embers glow. */
+export const VEHICLE_FIRE = 128;
+/** Fixed-colour clearcoat livery (police doors, contrast roofs): glossy paint that ignores the instance tint. */
+export const LIVERY_FINISH = 11;
+/** Door-mirror glass. */
+export const MIRROR_FINISH = 12;
 
 // Body paint, livery and lamp lenses share the same instance.
-export function markFinishes(geometry, { paint, glass, trim, headlamp, tailLamp, reverseLamp, stopLamp, stripe, accessories, roofPane }) {
+export function markFinishes(geometry, { paint, glass, trim, headlamp, tailLamp, reverseLamp, stopLamp, stripe, accessories, roofPane, livery, mirror }) {
   const colours = geometry.getAttribute('color'),
     finishes = new Uint8Array(colours.count);
   const matches = (a, r, g, b) => a && Math.abs(a[0] - r) + Math.abs(a[1] - g) + Math.abs(a[2] - b) < 0.001;
@@ -23,9 +34,132 @@ export function markFinishes(geometry, { paint, glass, trim, headlamp, tailLamp,
     else if (matches(stripe, r, g, b)) finishes[i] = 8;
     else if (matches(roofPane, r, g, b)) finishes[i] = 10;
     else if (accessories?.some((a) => matches(a, r, g, b))) finishes[i] = 9;
+    else if (livery?.some((a) => matches(a, r, g, b))) finishes[i] = LIVERY_FINISH;
+    else if (matches(mirror, r, g, b)) finishes[i] = MIRROR_FINISH;
   }
   geometry.setAttribute('aFinish', new THREE.Uint8BufferAttribute(finishes, 1));
 }
+
+/**
+ * Glass vertices carry the cabin layout instead of a colour (the shader knows the tint), so one shared material
+ * can draw seats, headrests, a wheel and a driver behind every kind's windows. `cabin` is
+ * {front, rear, cushion, half}: seat row z (rear null when there is one row), cushion height and inner half width.
+ */
+export function packCabin(geometry, { front, rear, cushion, half }) {
+  const finish = geometry.getAttribute('aFinish'), colour = geometry.getAttribute('color');
+  const packed = Math.floor(THREE.MathUtils.clamp(half, 0.3, 1.5) * 100) + THREE.MathUtils.clamp(cushion, 0.05, 2.4) * 0.4;
+  const back = Number.isFinite(rear) ? rear : 99;
+  for (let i = 0; i < finish.count; i++) if (finish.getX(i) === 2) colour.setXYZ(i, front, back, packed);
+  colour.needsUpdate = true;
+}
+
+// Analytic surroundings for reflections: the live sky colours, a broken skyline of trees and buildings, the road
+// below the horizon and, after dark, passing street lamps. World space keeps the horizon level on a moving car.
+const ENV_GLSL = /* glsl */ `
+  uniform vec3 uCarZenith, uCarHorizon;
+  float carDay() { return clamp(dot(uCarHorizon, vec3(.2126,.7152,.0722)) / .76, 0.0, 1.0); }
+  vec3 carSky(vec3 r, vec3 at, float blur, float night, float cloud) {
+    float up = r.y;
+    float az = atan(r.z, r.x);
+    vec2 off = at.xz * .021;
+    vec3 sky = mix(uCarHorizon, uCarZenith, smoothstep(.03, .62, up));
+    sky = mix(sky, uCarHorizon * 1.06, (1.0 - smoothstep(0.0, .13, up)) * .45);
+    float streak = .55 + .3 * sin(r.x * 9.0 + r.z * 5.0 + up * 11.0) + .15 * sin(up * 29.0 - r.x * 17.0);
+    sky = mix(sky, vec3(.86, .89, .93) * (.3 + .7 * carDay()), smoothstep(.45, .95, streak) * .32 * (1.0 - cloud) * (1.0 - blur * 2.0) * smoothstep(.08, .3, up));
+    float ridge = .06 + .04 * sin(az * 5.0 + off.x) + .028 * sin(az * 13.0 - off.y * 1.7 + 1.3) + .016 * sin(az * 37.0 + off.x * 2.3 + off.y);
+    float width = .006 + blur * .5;
+    float open = smoothstep(ridge - width, ridge + width, up);
+    vec3 skyline = mix(vec3(.034, .043, .034), uCarHorizon * .26, .3 + .2 * sin(az * 23.0 + off.y * 3.0)) * (.25 + .75 * carDay());
+    vec3 above = mix(skyline, sky, open);
+    vec3 road = mix(vec3(.13, .127, .12) * (.08 + .92 * carDay()), uCarHorizon * .34, exp(min(up, 0.0) * 16.0) * .7);
+    vec3 env = mix(road, above, smoothstep(-width, width, up));
+    // Street lamps sweep across the body at night.
+    float lamps = pow(max(0.0, sin(az * 9.0 + off.x * 4.0 + off.y * 2.0)), 90.0) * smoothstep(.07, .12, up) * (1.0 - smoothstep(.2, .3, up));
+    env += night * lamps * vec3(1.6, 1.18, .72) * (1.0 - blur * 1.6);
+    return env;
+  }
+  vec3 carStudio(vec3 r) {
+    vec3 room = mix(vec3(.16, .135, .095), vec3(.77, .72, .58), smoothstep(-.12, .65, r.y));
+    float panel = smoothstep(.93, .97, .5 + .5 * sin(r.z * 7.0)) * smoothstep(.35, .55, r.y);
+    return room + panel * vec3(.55, .54, .5);
+  }
+  // Ray and box: entry distance, or a large number when missed.
+  float carBox(vec3 o, vec3 d, vec3 lo, vec3 hi) {
+    vec3 s = sign(d) + (1.0 - abs(sign(d)));
+    vec3 inv = s / max(abs(d), vec3(1e-5));
+    vec3 a = (lo - o) * inv, b = (hi - o) * inv;
+    vec3 n = min(a, b), f = max(a, b);
+    float t0 = max(max(n.x, n.y), n.z), t1 = min(min(f.x, f.y), f.z);
+    return t1 >= max(t0, 0.0) ? max(t0, 0.0) : 1e5;
+  }
+  float carBall(vec3 o, vec3 d, vec3 c, float r) {
+    vec3 m = o - c;
+    float b = dot(m, d), q = dot(m, m) - r * r, h = b * b - q;
+    return h < 0.0 ? 1e5 : max(-b - sqrt(h), 0.0);
+  }
+  // What the windows show: seats, headrests, the wheel, the dash, a driver when occupied and, through the
+  // far windows, the street beyond. Model space: x right, y up, forward -z.
+  vec3 carCabin(vec3 P, vec3 E, vec3 cab, float driver, vec3 through, float light, float seed, out float clear) {
+    vec3 d = normalize(P - E);
+    float hw = floor(cab.z + 1e-4) / 100.0;
+    float c = fract(cab.z + 1e-4) / .4;
+    float zF = cab.x, zR = cab.y;
+    float belt = c + .36, roofY = c + .93;
+    float back = zR > 50.0 ? zF + .78 : zR + .64, nose = zF - 1.05;
+    float tEnd = carBox(P + d * 6.0, -d, vec3(-hw, c - .12, nose), vec3(hw, roofY, back));
+    // A ray that misses the cabin (through an open door's window, away from the car) sees the street.
+    clear = 1.0;
+    if (tEnd > 1e4) return through;
+    tEnd = 6.0 - tEnd;
+    vec3 Q = P + d * tEnd;
+    vec3 col = vec3(.03, .03, .032) * light;
+    clear = 0.0;
+    if (Q.y > roofY - .02) col = vec3(.15, .145, .138) * light;
+    else if (Q.y > belt + .04 && Q.y < roofY - .07 && tEnd > .3) { col = through; clear = 1.0; }
+    float best = tEnd > .05 ? tEnd : 1e5;
+    vec3 fabric = mix(vec3(.05, .048, .046), vec3(.13, .115, .095), step(.72, fract(seed * 5.3)));
+    for (int row = 0; row < 2; row++) {
+      float z = row == 0 ? zF : zR;
+      if (z > 50.0) continue;
+      for (int side = 0; side < 2; side++) {
+        float x = side == 0 ? -.42 : .42;
+        float t = carBox(P, d, vec3(x - .25, c - .06, z + .1), vec3(x + .25, c + .6, z + .3));
+        if (t < best) { best = t; col = fabric * light; clear = 0.0; }
+        t = carBox(P, d, vec3(x - .13, c + .64, z + .14), vec3(x + .13, c + .85, z + .27));
+        if (t < best) { best = t; col = fabric * light * 1.2; clear = 0.0; }
+      }
+    }
+    // Dash top and face, then the steering wheel rim in front of the driver.
+    float t = carBox(P, d, vec3(-hw, c - .1, nose), vec3(hw, c + .43, zF - .6));
+    if (t < best) { best = t; col = vec3(.022, .022, .024) * light; clear = 0.0; }
+    t = carBox(P, d, vec3(-.62, c + .25, zF - .6), vec3(-.22, c + .6, zF - .52));
+    if (t < best) {
+      vec3 H = P + d * t;
+      float r = length(vec2(H.x + .42, (H.y - c - .43) * 1.12));
+      if (abs(r - .165) < .022 || (r < .165 && abs(H.y - c - .43) < .016)) { best = t; col = vec3(.012) * light; clear = 0.0; }
+    }
+    if (driver > .5) {
+      vec3 skin = mix(vec3(.24, .14, .09), vec3(.56, .37, .27), fract(seed * 11.7));
+      vec3 shirt = mix(vec3(.05, .07, .12), vec3(.32, .3, .27), fract(seed * 3.9));
+      t = carBall(P, d, vec3(-.42, c + .74, zF + .07), .105);
+      if (t < best) {
+        vec3 H = P + d * t;
+        best = t; clear = 0.0;
+        col = (H.y > c + .78 || H.z > zF + .11 ? vec3(.025, .018, .014) : skin) * light * 1.3;
+      }
+      t = carBox(P, d, vec3(-.62, c + .08, zF - .02), vec3(-.22, c + .56, zF + .14));
+      if (t < best) { best = t; col = shirt * light * 1.2; clear = 0.0; }
+    }
+    return col;
+  }
+  float carHash(vec3 p) {
+    return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+  }
+  float carNoise(vec3 p) {
+    return .5 + .25 * sin(p.x * 3.1 + sin(p.z * 2.3)) + .25 * sin(p.z * 5.7 + p.y * 4.1 + sin(p.x * 1.7));
+  }
+`;
+
 export function vehiclePaint(indoor = false, weather = null) {
   const material = new THREE.MeshPhongMaterial({
     vertexColors: true,
@@ -37,42 +171,129 @@ export function vehiclePaint(indoor = false, weather = null) {
     shader.uniforms.uFinishCloud = weather?.uCloud ?? { value: 0 };
     shader.uniforms.uFinishWetness = weather?.uWetness ?? { value: 0 };
     shader.uniforms.uFinishNight = weather?.uNight ?? { value: 0 };
+    shader.uniforms.uCarZenith = weather?.uZenith ?? { value: new THREE.Color(0x548df0) };
+    shader.uniforms.uCarHorizon = weather?.uHorizon ?? { value: new THREE.Color(0xd0e5fa) };
+    // The city's shared environment hook (mat-pbr.js) reads the same sky.
+    shader.uniforms.uZenith = shader.uniforms.uCarZenith;
+    shader.uniforms.uHorizon = shader.uniforms.uCarHorizon;
     shader.vertexShader =
-      'attribute float aFinish;\nattribute vec2 aVehicleState;\nattribute vec3 aBuckle;\nattribute vec4 aDentZone;\nvarying vec4 vPanel;\nvarying vec3 vFinish;\n' +
+      'attribute float aFinish;\nattribute vec2 aVehicleState;\nattribute vec3 aBuckle;\nattribute vec4 aDentZone;\n' +
+      // Doors and glass (vehicles-view.js): per vertex [door, hinge x, hinge z, pane + 1]; per car the four door
+      // swings and the latest blow [along the side, side, door-pane levels, other broken panes].
+      'attribute vec4 aDoor;\nattribute vec4 aDoorOpen;\nattribute vec4 aCarHit;\n' +
+      'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying vec4 vDent;\nvarying vec4 vGlassHit;\n' +
       shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <color_vertex>',
       `
       float flags=floor(aVehicleState.y*255.0+0.5);
+      float running=mod(flags,2.0);
+      float braking=mod(floor(flags*.5),2.0);
+      float reverse=mod(floor(flags*.25),2.0);
+      bool hasTrim=mod(floor(flags/${VEHICLE_TRIM.toFixed(1)}),2.0)>.5;
+      bool roofGlass=mod(floor(flags/${VEHICLE_ROOF.toFixed(1)}),2.0)>.5;
+      float driver=mod(floor(flags/${VEHICLE_DRIVER.toFixed(1)}),2.0);
+      float burnt=mod(floor(flags/${VEHICLE_BURNT.toFixed(1)}),2.0);
+      float burning=mod(floor(flags/${VEHICLE_FIRE.toFixed(1)}),2.0);
       float lamp=0.0;
       if(aFinish>=4.0 && aFinish<=7.0) {
-        float running=mod(flags,2.0);
-        float braking=mod(floor(flags*0.5),2.0);
-        float reverse=mod(floor(flags*0.25),2.0);
         if(aFinish==4.0) lamp=running;
         else if(aFinish==5.0) lamp=max(running*.27,braking);
         else if(aFinish==6.0) lamp=reverse;
         else lamp=braking;
+        // A hard hit on that end smashes its lamps.
+        if((aFinish==4.0 ? aDentZone.x : aDentZone.y)>.35 || burnt>.5) lamp=0.0;
       }
-      bool hasTrim=mod(flags,${VEHICLE_ROOF.toFixed(1)})>=${VEHICLE_TRIM.toFixed(1)};
+      vDent=aDentZone;
+      // Door swing: the door this vertex hangs on (1-4 hinged, 5-8 sliding) and how far it is open.
+      float carDoorId=floor(aDoor.x+.5);
+      float carOpen=0.0;
+      // A semi's trailer (id 9) swings about its kingpin (aDoor.z) by the hitch angle in aDoorOpen.w (.5 straight).
+      float carHitch=carDoorId>8.5 ? (aDoorOpen.w-.5)*2.2 : 0.0;
+      if(carDoorId>.5 && carDoorId<8.5) {
+        float slot=mod(carDoorId-1.0,4.0);
+        carOpen=slot<.5 ? aDoorOpen.x : slot<1.5 ? aDoorOpen.y : slot<2.5 ? aDoorOpen.z : aDoorOpen.w;
+      }
+      float carSwing=carDoorId<4.5 ? sign(aDoor.y)*carOpen*1.18 : 0.0;
+      // The latest blow: side 1 front, 2 rear, 3 left, 4 right, and where along that side it landed.
+      float hitSide=floor(aCarHit.y*5.0+.5);
+      float hitAlong=(aCarHit.x-.5)*10.0;
+      float carPane=floor(aDoor.w+.5)-1.0;
+      // Which pane a glass vertex belongs to and how hard that side was hit: windscreen and
+      // backlight face along z, side glass along x. y keeps the pane's in-plane axis choice;
+      // w is where a crack starts along the pane, when the blow landed on that side.
+      vGlassHit=vec4(0.0,0.0,0.0,99.0);
+      if(aFinish==2.0) {
+        bool sidePane=abs(normal.x)>.55;
+        float hit=sidePane ? (normal.x<0.0 ? aDentZone.z : aDentZone.w) : (normal.z<0.0 ? aDentZone.x : aDentZone.y);
+        hit=max(hit,.6*max(max(aDentZone.x,aDentZone.y),max(aDentZone.z,aDentZone.w))-.15);
+        // Glass broken by gunfire or a thief: door windows by stage (cracked, crazed, gone), others whole or broken.
+        if(carPane>-.5) {
+          if(carPane>1.5 && carPane<5.5) {
+            float stage=mod(floor(floor(aCarHit.z*255.0+.5)/pow(4.0,carPane-2.0)),4.0);
+            hit=max(hit,stage<.5 ? 0.0 : stage<1.5 ? .45 : stage<2.5 ? .56 : 1.0);
+          } else {
+            float bit=carPane<.5 ? 0.0 : carPane<1.5 ? 1.0 : carPane<6.5 ? 2.0 : 3.0;
+            if(mod(floor(floor(aCarHit.w*255.0+.5)/pow(2.0,bit)),2.0)>.5) hit=max(hit,carPane<.5 ? .62 : 1.0);
+          }
+        }
+        float strike=99.0;
+        if(!sidePane && hitSide>.5 && hitSide<1.5 && normal.z<0.0) strike=hitAlong;
+        if(sidePane && hitSide>2.5 && (hitSide<3.5)==(normal.x<0.0)) strike=hitAlong;
+        vGlassHit=vec4(hit,sidePane ? 1.0 : 0.0,normal.z<0.0 ? 1.0 : 0.0,strike);
+      }
       bool stripe=aFinish==8.0;
-      vFinish=vec3(stripe ? 1.0 : aFinish,aVehicleState.x,lamp);
+      bool livery=aFinish==${LIVERY_FINISH.toFixed(1)};
+      vFinish=vec3(stripe || livery ? 1.0 : aFinish,aVehicleState.x,lamp);
       vColor=vec4(color,1.0);
+      vCabin=vec3(0.0);
+      vCarEye=vec3(0.0);
+      vCarSeed=vec4(.37,driver,burnt,burning);
+      if(aFinish==${MIRROR_FINISH.toFixed(1)}) {
+        vFinish.x=2.0;
+        vCabin=vec3(0.0,0.0,-1.0);
+      }
+      else if(aFinish==2.0) {
+        // Glass vertices carry the cabin layout; the tint is fixed here.
+        vCabin=color;
+        vColor.rgb=vec3(.035,.045,.06);
+        #ifdef USE_INSTANCING
+          vCarEye=(inverse(modelMatrix*instanceMatrix)*vec4(cameraPosition,1.0)).xyz;
+        #else
+          vCarEye=(inverse(modelMatrix)*vec4(cameraPosition,1.0)).xyz;
+        #endif
+      }
       #ifdef USE_INSTANCING_COLOR
+        vCarSeed.x=fract(sin(dot(instanceColor,vec3(12.9898,78.233,45.164)))*43758.5453);
         if(aFinish==10.0) {
-          bool tinted=flags>=${VEHICLE_ROOF.toFixed(1)};
-          vColor.rgb=tinted ? color.rgb*aVehicleState.x : instanceColor;
-          vFinish.x=tinted ? 2.0 : 1.0;
+          vColor.rgb=roofGlass ? color.rgb*aVehicleState.x : instanceColor;
+          vFinish.x=roofGlass ? 2.0 : 1.0;
         }
         else if(stripe && !hasTrim) vColor.rgb=instanceColor;
         else vColor.rgb *= aFinish==1.0 ? instanceColor : vec3(aVehicleState.x);
       #endif`
     );
     shader.vertexShader = shader.vertexShader.replace(
+      '#include <beginnormal_vertex>',
+      `#include <beginnormal_vertex>
+      if(carOpen>0.0 && carDoorId<4.5) {
+        float cs=cos(carSwing), sn=sin(carSwing);
+        objectNormal.xz=vec2(cs*objectNormal.x+sn*objectNormal.z,-sn*objectNormal.x+cs*objectNormal.z);
+      }
+      if(carHitch!=0.0) {
+        float cs=cos(carHitch), sn=sin(carHitch);
+        objectNormal.xz=vec2(cs*objectNormal.x+sn*objectNormal.z,-sn*objectNormal.x+cs*objectNormal.z);
+      }`
+    );
+    shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-      float frontRear = aBuckle.z * (position.z<0.0 ? aDentZone.x : aDentZone.y);
-      float side = aBuckle.x * (position.x<0.0 ? aDentZone.z : aDentZone.w);
+      // A dent is deepest where the blow landed and eases off along that side.
+      float endFocus=1.0, sideFocus=1.0;
+      if(hitSide>.5 && hitSide<2.5 && (hitSide<1.5)==(position.z<0.0)) endFocus=mix(.45,1.35,exp(-pow((position.x-hitAlong)/.7,2.0)));
+      if(hitSide>2.5 && (hitSide<3.5)==(position.x<0.0)) sideFocus=mix(.35,1.4,exp(-pow((position.z-hitAlong)/1.0,2.0)));
+      float frontRear = aBuckle.z * (position.z<0.0 ? aDentZone.x : aDentZone.y) * endFocus;
+      float side = aBuckle.x * (position.x<0.0 ? aDentZone.z : aDentZone.w) * sideFocus;
       float stress=max(abs(frontRear),abs(side));
       transformed.x -= .194 * side;
       transformed.z -= .324 * frontRear;
@@ -82,17 +303,91 @@ export function vehiclePaint(indoor = false, weather = null) {
         transformed.y += .027*abs(frontRear)*rib;
         transformed.x += .041*side*rib;
       }
+      // A heavy blow at either end tears the bumper cover off one clip, so it hangs and gapes.
+      float endDent=position.z<0.0 ? aDentZone.x : aDentZone.y;
+      float hang=smoothstep(.45,.9,endDent)*smoothstep(.8,.97,abs(aBuckle.z))*(1.0-smoothstep(.48,.7,position.y));
+      if(hang>0.0) {
+        float hinge=fract(vCarSeed.x*5.3)>.5 ? 1.0 : -1.0;
+        float lean=clamp(.5+.6*hinge*position.x,0.0,1.0);
+        transformed.y-=min(hang*(.04+.24*lean),max(position.y-.035,0.0));
+        transformed.z+=sign(position.z)*hang*.08*lean;
+        stress=max(stress,hang*.6);
+      }
       vPanel=vec4(position,stress);
-      if(aFinish==9.0 && !hasTrim) transformed=vec3(0.0);`
+      if(aFinish==9.0 && !hasTrim) transformed=vec3(0.0);
+      // Doors swing about their front hinge line; sliding doors step out, then run back along the body.
+      if(carOpen>0.0) {
+        if(carDoorId<4.5) {
+          vec2 arm=transformed.xz-aDoor.yz;
+          float cs=cos(carSwing), sn=sin(carSwing);
+          transformed.xz=aDoor.yz+vec2(cs*arm.x+sn*arm.y,-sn*arm.x+cs*arm.y);
+        } else {
+          transformed.x+=aDoor.y*smoothstep(0.0,.2,carOpen);
+          transformed.z+=aDoor.z*smoothstep(.12,1.0,carOpen);
+        }
+        // An open door's window looks into the cabin from where it now stands.
+        if(aFinish==2.0) vPanel.xyz=transformed;
+      }
+      if(carHitch!=0.0) {
+        vec2 arm=transformed.xz-vec2(0.0,aDoor.z);
+        float cs=cos(carHitch), sn=sin(carHitch);
+        transformed.xz=vec2(0.0,aDoor.z)+vec2(cs*arm.x+sn*arm.y,-sn*arm.x+cs*arm.y);
+      }`
     );
-    shader.fragmentShader = 'varying vec4 vPanel;\nvarying vec3 vFinish;\nuniform float uShowroom, uFinishCloud, uFinishWetness, uFinishNight;\n' + shader.fragmentShader;
+    shader.fragmentShader = 'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying vec4 vDent;\nvarying vec4 vGlassHit;\n' +
+      'uniform float uShowroom, uFinishCloud, uFinishWetness, uFinishNight;\nuniform vec3 uZenith;\nuniform vec3 uHorizon;\n' +
+      MAT_PBR_GLSL + matEnvironmentGLSL() + ENV_GLSL + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+      // Crushed panels ripple: bent normals break up the reflections across a dent.
+      // Accordion creases run across the crushed metal: a height field bump-mapped from screen derivatives.
+      {
+        float crush=smoothstep(.22,.8,vPanel.w);
+        float crease=crush*.011*sin(vPanel.z*19.0+2.2*sin(vPanel.x*3.7+vPanel.y*4.3))*(.6+.4*sin(vPanel.y*23.0+vPanel.x*7.0));
+        vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
+        vec3 r1=cross(sy,normal), r2=cross(normal,sx);
+        float det=dot(sx,r1);
+        if(crush>0.0 && abs(det)>1e-12) normal=normalize(abs(det)*normal-sign(det)*(dFdx(crease)*r1+dFdy(crease)*r2));
+      }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      // Road film collects along the sills and behind the wheels; some cars are cleaner than others.
+      float carGrime=0.0;
+      if(vFinish.x==1.0 && uShowroom<.5) {
+        float amount=.1+.55*fract(vCarSeed.x*7.31);
+        float low=1.0-smoothstep(.12,.58,vPanel.y);
+        float film=carNoise(vPanel.xyz*vec3(7.0,13.0,6.0));
+        carGrime=clamp(amount*low*(.45+.7*film),0.0,.8);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.097,.08),carGrime*.55);
+      }
+      // Fire: scorch spreads back from the engine bay while burning; a burnt shell is bare,
+      // blistered metal in black, rust and grey ash.
+      float broad=carNoise(vPanel.xyz*vec3(1.3,1.7,1.1)+vCarSeed.x*9.0);
+      float fine=carNoise(vPanel.zxy*vec3(4.3,6.1,3.7));
+      float carChar=vCarSeed.z>.5 ? 1.0 : vCarSeed.w>.5 ? .9*(1.0-smoothstep(-1.9,.2,vPanel.z+.9*(broad-.5))) : 0.0;
+      if(carChar>0.0 && uShowroom<.5) {
+        // Soot over everything, burnt paint gone to powdery grey on the flanks, rusting bare steel on top.
+        float top=smoothstep(.72,1.05,vPanel.y);
+        vec3 burnt=mix(vec3(.03,.029,.027),vec3(.2,.19,.175),smoothstep(.5,.78,broad*.65+fine*.35)*(1.0-.6*top));
+        burnt=mix(burnt,vec3(.19,.09,.045),clamp(smoothstep(.45,.75,broad)*top*.85+smoothstep(.72,.92,fine)*.2,0.0,1.0));
+        diffuseColor.rgb=mix(diffuseColor.rgb,burnt,carChar);
+        carGrime=max(carGrime,carChar);
+      }`
+      )
       .replace(
         '#include <lights_phong_fragment>',
         `
       #include <lights_phong_fragment>
-      float coat = vFinish.x == 0.0 ? .07 : (vFinish.x == 1.0 ? .54 : (vFinish.x == 2.0 ? .19 : .80));
-      material.specularStrength *= coat * vFinish.y;
+      float carClass=vFinish.x;
+      bool carLens=carClass>=4.0 && carClass<=7.0;
+      // A hard clearcoat glint from the sun, crisp highlights on glass and chrome, soft sheen on plastics.
+      float carSpec=carClass==0.0 ? .09 : carClass==1.0 ? .9 : carClass==2.0 ? 1.6 : carClass==3.0 ? 1.5 : carLens ? 1.3 : .3;
+      material.specularShininess=carClass==0.0 ? 14.0 : carClass==1.0 ? 120.0 : carClass==2.0 ? 300.0 : carClass==3.0 ? 200.0 : carLens ? 160.0 : 40.0;
+      material.specularStrength*=carSpec*vFinish.y*(1.0-.75*carGrime);
     `
       )
       .replace(
@@ -100,49 +395,134 @@ export function vehiclePaint(indoor = false, weather = null) {
         `
       #include <envmap_fragment>
       vec3 eye=normalize(vViewPosition);
+      vec3 view=inverseTransformDirection(eye,viewMatrix);
       vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-      float horizon=smoothstep(.007,.185,ray.y);
-      vec3 daylight=mix(vec3(.10,.13,.095),mix(vec3(.66,.78,.82),vec3(.32,.49,.70),smoothstep(.20,.90,ray.y)),horizon);
-      vec3 overcast=mix(vec3(.11,.13,.14),mix(vec3(.46,.51,.56),vec3(.31,.36,.42),smoothstep(.20,.90,ray.y)),horizon);
-      daylight=mix(daylight,overcast,uFinishCloud);
-      // Inexpensive distant canopy and sky reflections. World coordinates
-      // keep the horizon fixed as the camera circles a moving car.
-      if(uShowroom<.5 && (vFinish.x==1.0 || vFinish.x==2.0 || vFinish.x==3.0) && dot(vViewPosition,vViewPosition)<1600.0) {
-        vec3 point=cameraPosition - inverseTransformDirection(eye,viewMatrix)*length(vViewPosition);
-        vec2 land=ray.xz+point.xz*.035;
-        float canopy=.109+.059*sin(land.x*8.0+land.y*5.0)+.044*sin(land.y*14.0-land.x*13.0)
-          +.028*sin(land.y*37.0+land.x*27.0);
-        float openSky=smoothstep(canopy-.061,canopy+.051,ray.y);
-        float streak=.55+.3*sin(ray.x*19.0+ray.z*8.0+ray.y*14.0)+.15*sin(ray.y*37.0-ray.x*23.0);
-        float cloud=smoothstep(.42,.92,streak)*.29;
-        vec3 skyLight=mix(daylight,vec3(.84,.87,.91),cloud*(1.0-uFinishCloud));
-        vec3 leaves=mix(vec3(.061,.074,.055),vec3(.15,.18,.148),streak);
-        vec3 envLight=mix(leaves,skyLight,openSky);
-        daylight=mix(daylight,envLight,(1.0-smoothstep(23.0,40.0,length(vViewPosition)))*smoothstep(-.19,.008,ray.y));
-      }
-      vec3 midnight=mix(vec3(.015,.027,.037),vec3(.052,.078,.124),horizon);
-      daylight=mix(daylight,midnight,uFinishNight);
-      vec3 ceiling=mix(vec3(.16,.135,.095),vec3(.77,.72,.58),smoothstep(-.12,.65,ray.y));
-      float angle=clamp(dot(normal,eye),0.0,1.0);
-      float edge=pow(1.0-angle,3.0);
-      float gloss=vFinish.x==2.0 ? .126+.39*edge : (vFinish.x==3.0 ? .23+.29*edge : (vFinish.x==1.0 ? .021+.16*edge : 0.0));
-      // Thin horizon reflections accent the shoulder line. Windscreens pick
-      // up daylight at grazing angles but keep the dark cabin visible.
-      if(vFinish.x==2.0) {
-        outgoingLight*=mix(.27,.72,smoothstep(.87,1.65,vPanel.y));
-        gloss=(.139+.44*edge)*(.78+.22*smoothstep(.7,1.18,vPanel.y));
-      }
-      if(vFinish.x==1.0) {
-        // Ground occlusion along the sill, even when parked on an unlit street.
+      float carDist=length(vViewPosition);
+      float carPx=length(fwidth(vPanel.xyz));
+      vec3 point=cameraPosition-view*carDist;
+      float facing=clamp(dot(normal,eye),0.0,1.0);
+      float grazing=pow(1.0-facing,5.0);
+      float cls=vFinish.x;
+      bool lens=cls>=4.0 && cls<=7.0;
+      float wet=uFinishWetness*(1.0-uShowroom);
+      float blur=cls==1.0 ? .07 : cls==2.0 ? .02 : cls==3.0 ? .035 : lens ? .025 : .3;
+      blur=blur*(1.0-.6*wet)+carGrime*.25;
+      // Outdoors the analytic street goes through the lighting pass's environment probe when one is registered.
+      vec3 env=uShowroom>.5 ? carStudio(ray) : matEnvironment(ray,clamp(blur*1.6,0.0,1.0),carSky(ray,point,blur,uFinishNight,uFinishCloud));
+      float fresnel=.04+.96*grazing*(1.0-blur*1.5);
+      if(cls==1.0) {
+        // Clearcoat over a solid or metallic base. Metallics tint their own reflection and darken off-axis.
+        float metal=fract(vCarSeed.x*3.7)>.36 && carChar<.5 ? 1.0 : 0.0;
+        vec3 base=vColor.rgb;
         outgoingLight*=.70+.30*smoothstep(.146,.68,vPanel.y);
-        gloss+=.027*smoothstep(.31,.88,vPanel.y);
+        outgoingLight*=1.0-metal*.28*(1.0-facing);
+        outgoingLight+=env*clamp(base*1.7,0.0,1.0)*metal*.16*facing*(1.0-carGrime);
+        if(metal>.5 && carDist<9.0 && uShowroom<.5) {
+          // Metallic flake: a fine shimmer around the sun's highlight, fading out before it can alias.
+          vec3 cell=floor(vPanel.xyz*420.0);
+          float flake=fract(sin(dot(cell,vec3(127.1,311.7,74.7)))*43758.5453);
+          vec3 tilt=normalize(normal+.22*(vec3(fract(flake*13.1),fract(flake*7.7),fract(flake*3.3))-.5));
+          #if NUM_DIR_LIGHTS > 0
+            float glint=pow(max(dot(tilt,normalize(directionalLights[0].direction+eye)),0.0),160.0);
+            outgoingLight+=directionalLights[0].color*base*glint*step(.6,flake)*.35*(1.0-smoothstep(4.0,9.0,carDist));
+          #endif
+        }
+        float coat=(.07+.93*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
+        env*=1.25;
+        outgoingLight=mix(outgoingLight,env,clamp(coat,0.0,1.0));
+      } else if(cls==2.0) {
+        // Glass: reflections over the cabin, with the street visible through the far windows.
+        float light=mix(.012,.42,carDay())*(1.0-uShowroom*.3)+uShowroom*.18;
+        vec3 inside=vec3(.012,.014,.017)*light*4.0;
+        float hw=floor(vCabin.z+1e-4)/100.0;
+        float transmit=.62;
+        if(hw>.3 && carDist<70.0) {
+          vec3 seen=uShowroom>.5 ? carStudio(-view) : matEnvironment(-view,.1,carSky(-view,point,.06,uFinishNight,uFinishCloud));
+          float clear;
+          inside=carCabin(vPanel.xyz,vCarEye,vCabin,vCarSeed.y,seen*.62,light,vCarSeed.x,clear);
+          float c=fract(vCabin.z+1e-4)/.4;
+          if(c>.7 && c<1.05 && vPanel.z>vCabin.x+.45) transmit=.3;
+          inside=mix(inside,vec3(.01,.012,.014)*light,smoothstep(45.0,70.0,carDist));
+        }
+        if(vCabin.z<0.0) {
+          inside=env*.8; // door mirror
+          transmit=1.0;
+        }
+        float reflectGlass=.85*vFinish.y;
+        if(vCabin.z>=0.0 && uShowroom<.5 && (vGlassHit.x>.2 || carChar>.5)) {
+          // Damage: a laminated windscreen crazes into a spider web round the strike and stays put;
+          // toughened side and rear glass crumbles out of the frame. Fire takes every pane.
+          vec2 pane=vGlassHit.y>.5 ? vPanel.zy : vPanel.xy;
+          float seat=floor(vCabin.z+1e-4)>30.0 ? fract(vCabin.z+1e-4)/.4 : .5;
+          vec2 strike=vec2((fract(vCarSeed.x*11.3)-.5)*.9,seat+.5+.25*fract(vCarSeed.x*5.9));
+          if(vGlassHit.y>.5) strike.x=vCabin.x+.2+fract(vCarSeed.x*17.1)*.6;
+          if(vGlassHit.w<50.0) strike.x=vGlassHit.w;
+          vec2 d=pane-strike;
+          float r=max(length(d),1e-4);
+          // Spider web: jagged radial cracks, a few of them running right across the pane, joined by
+          // straight chords near the strike, with frosted crazing at the centre.
+          float spokes=15.0;
+          float a=atan(d.y,d.x)/6.2832*spokes+.6*(carNoise(vec3(pane*11.0,vCarSeed.x*7.0))-.5);
+          float id=floor(a), f=fract(a)-.5;
+          float run=.12+(.25+.9*step(.72,carHash(vec3(id,vCarSeed.x*31.0,1.0))))*smoothstep(.2,.8,vGlassHit.x)*1.6;
+          float lineW=carPx*.9+.0015;
+          float spoke=(1.0-smoothstep(lineW*.5,lineW*1.5,abs(f)*6.2832/spokes*r))*(1.0-smoothstep(run*.7,run,r));
+          float chord=0.0;
+          for(int k=0;k<4;k++) {
+            float R=.035*float(k+1)*float(k+1)*.7+.03;
+            float rr=r*cos(f*6.2832/spokes)*(1.0+.15*(carHash(vec3(id,float(k),vCarSeed.x*13.0))-.5));
+            chord=max(chord,(1.0-smoothstep(lineW*.4,lineW*1.3,abs(rr-R)))*step(R*.8,run));
+          }
+          float web=max(spoke,chord*.85);
+          float frost=(1.0-smoothstep(.015,.05+.03*vGlassHit.x,r))*smoothstep(.25,.5,vGlassHit.x);
+          bool tempered=vGlassHit.y>.5 || vGlassHit.z<.5;
+          bool gone=carChar>.5 || (tempered && vGlassHit.x>.62);
+          if(tempered) {
+            // Toughened glass never spider-webs: it crazes into a mesh of small cubes, then drops out.
+            vec2 g=pane*42.0, cell=floor(g);
+            float near=9.0, next=9.0;
+            for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) {
+              vec2 c=cell+vec2(i,j);
+              vec2 o=c+vec2(carHash(vec3(c,3.0)),carHash(vec3(c,7.0)))-g;
+              float q=dot(o,o);
+              if(q<near) { next=near; near=q; } else if(q<next) next=q;
+            }
+            float edge=1.0-smoothstep(.0,.06+carPx*30.0,sqrt(next)-sqrt(near));
+            web=edge*smoothstep(.38,.55,vGlassHit.x)*(1.0-smoothstep(.0,1.2,r)*.6);
+            frost=0.0;
+          }
+          if(gone) {
+            // An empty frame: a ragged rim of crumbs, then straight into the cabin.
+            float rim=carHash(vec3(pane*40.0,2.0));
+            inside=carChar>.5 ? vec3(.012,.01,.009) : inside;
+            transmit=1.0;
+            reflectGlass*=step(.93,rim)*.4;
+            outgoingLight*=.2;
+          } else {
+            vec3 crack=vec3(.6,.63,.65)*mix(.12,.9,carDay())+env*.2;
+            float broken=clamp(web*.8+frost*.85,0.0,1.0);
+            inside=mix(inside,crack,broken);
+            transmit=mix(transmit,1.0,broken);
+            reflectGlass*=1.0-.5*broken;
+          }
+        }
+        outgoingLight=outgoingLight*(1.0-fresnel)+inside*transmit*(1.0-fresnel)+env*fresnel*reflectGlass;
+      } else if(cls==3.0) {
+        outgoingLight=outgoingLight*.3+env*vColor.rgb*1.55*(.8+.2*grazing);
+      } else if(lens) {
+        // Clear lenses over a silvered reflector; red lenses keep their colour under the reflection.
+        float smash=smoothstep(.3,.45,cls==4.0 ? vDent.x : vDent.y)*(1.0-uShowroom);
+        smash=max(smash,carChar);
+        if(cls==4.0 || cls==6.0) outgoingLight+=env*vColor.rgb*.9*(1.0-uFinishNight*.7)*(1.0-smash);
+        outgoingLight=mix(outgoingLight,env,fresnel*(1.0-smash));
+        if(smash>0.0) {
+          // Broken lens: shards round a dark hole into the bare reflector bowl.
+          float shard=carHash(vec3(vPanel.xy*60.0,vPanel.z*9.0));
+          outgoingLight=mix(outgoingLight,shard>.55 ? outgoingLight*.6+env*.15 : vec3(.03,.03,.032),smash);
+        }
+      } else {
+        outgoingLight=mix(outgoingLight,env,fresnel*(cls==9.0 ? .5 : .32));
       }
-      if(vFinish.x==1.0) gloss+=.056*smoothstep(.075,.13,ray.y)*(1.0-smoothstep(.13,.36,ray.y));
-      if(vFinish.x==1.0) gloss+=uFinishWetness*(1.0-uShowroom)*(.035+.063*edge);
-      if(vFinish.x==4.0) gloss=.21+.28*edge;
-      if(vFinish.x==5.0 || vFinish.x==7.0) gloss=.025+.10*edge;
-      if(vFinish.x==6.0) gloss=.12+.20*edge;
-      outgoingLight=mix(outgoingLight,mix(daylight,ceiling,uShowroom),gloss*vFinish.y);
       // Directional scuffing follows the local crushed panels, so it remains
       // locked to the body when the vehicle moves, pitches or turns.
       if(vPanel.w>.018) {
@@ -152,13 +532,15 @@ export function vehiclePaint(indoor = false, weather = null) {
         float chip=fract(52.982*fract(dot(cell,vec3(.06711,.00584,.03404))));
         float rub=smoothstep(.21,.88,vPanel.w+.14*crease)*(1.0-smoothstep(.006,.084,scrape));
         outgoingLight*=1.0-vPanel.w*(.328+.121*crease);
-        if(vFinish.x==1.0) outgoingLight=mix(outgoingLight,vec3(.243,.233,.224),rub*chip);
+        if(vFinish.x==1.0) outgoingLight=mix(outgoingLight,vec3(.243,.233,.224)*mix(.08,1.0,carDay()),rub*chip);
       }
       if(vFinish.z>0.0) {
-        vec3 emission=vec3(.69,.025,.016);
-        if(vFinish.x==4.0) emission=vec3(.71,.69,.57);
-        if(vFinish.x==6.0) emission=vec3(.83,.85,.88)*mix(.72,1.0,angle);
-        if(vFinish.x==7.0) emission=vec3(.90,.024,.013)*mix(.68,1.0,angle);
+        // Lit lamps: a hot core that clips white, falling to the lens colour at the rim.
+        vec3 emission=vec3(1.05,.035,.022);
+        if(vFinish.x==4.0) emission=vec3(1.9,1.85,1.65)*mix(.55,1.0,facing);
+        if(vFinish.x==6.0) emission=vec3(1.5,1.52,1.56)*mix(.6,1.0,facing);
+        if(vFinish.x==7.0) emission=vec3(1.6,.045,.025)*mix(.6,1.0,facing);
+        if(vFinish.x==5.0) emission*=mix(.7,1.25,facing);
         outgoingLight+=vFinish.z*emission*(1.0-smoothstep(.53,.88,vPanel.w));
       }
     `

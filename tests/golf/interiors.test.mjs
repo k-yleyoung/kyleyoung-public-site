@@ -226,7 +226,7 @@ test('the clubhouse has a pro shop, dining room, bar and locker room, and no wea
   const b = { id: 'club', poly: box(140, 190, 36, 22, 0.4), height: 6, kind: 'clubhouse' };
   const layout = layoutFor(b, 1);
   checkLayout(layout, b);
-  assert.equal(layout.noWeapons, true);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   const names = layout.rooms.map((r) => r.name);
   for (const n of ['pro shop', 'dining room', 'bar', 'locker room']) assert.ok(names.includes(n), n);
   for (const k of ['counter', 'rack', 'table', 'bar', 'locker']) assert.ok(layout.props.some((p) => p.kind === k), k);
@@ -298,14 +298,17 @@ test('protected facilities stay closed and safe-zone buffers allow only resident
   assert.equal(canEnter(world, adjacent), true);
   assert.equal(canEnter(world, { ...adjacent, kind: 'commercial' }), false);
   assert.equal(canEnter(world, house({ poly: box(65, 65, 8, 6), kind: 'apartments' })), true);
+  // Weapons can be drawn anywhere in free roam (a playground and interiors included); only
+  // school grounds holster them, and a round of golf stays protected.
   const standing = { mode: 'foot', x: 50.6, z: 65 };
-  const block = fightBlock(standing, world);
-  assert.equal(block?.reason, 'zone');
-  assert.equal(block?.allowDisplay, true);
+  assert.equal(fightBlock(standing, world), null);
   assert.equal(fightBlock({ ...standing, protected: true }, world)?.reason, 'golf');
-  assert.equal(fightBlock({ ...standing, mode: 'golf' }, world)?.allowDisplay, undefined);
-  assert.equal(fightBlock({ ...standing, mode: 'vehicle' }, world)?.allowDisplay, undefined);
-  assert.equal(fightBlock({ mode: 'interior', x: 50.6, z: 65 }, world)?.reason, 'interior');
+  assert.equal(fightBlock({ ...standing, mode: 'golf' }, world)?.reason, 'golf');
+  assert.equal(fightBlock({ ...standing, mode: 'vehicle' }, world)?.reason, 'vehicle');
+  assert.equal(fightBlock({ mode: 'interior', x: 50.6, z: 65 }, world), null);
+  const campus = makeWorld({ zones: [{ ...zone, kind: 'school', name: 'Test High School' }] });
+  assert.equal(fightBlock(standing, campus)?.reason, 'zone');
+  assert.equal(fightBlock({ mode: 'interior', x: 0, z: 0 }, world, { kind: 'school' })?.reason, 'zone');
   assert.equal(canEnter(world, house({ poly: box(0, 0, 3, 3.5), kind: 'shed' })), false, 'tiny');
   assert.equal(canEnter(world, house({ poly: box(0, 0, 4, 3.2), kind: 'shed' })), true);
   assert.equal(canEnter(world, house({ poly: box(0, 0, 4, 3.2), kind: 'shed', closed: true })), false);
@@ -457,7 +460,8 @@ test('published roofs have collision and clear approaches and agree with the map
   }
   const museum = landmark('museum');
   assert.ok(canEnter(world, museum));
-  assert.ok(layoutFor(museum, museum.id).noWeapons);
+  assert.equal(layoutFor(museum, museum.id).noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
+  assert.equal(layoutFor({ ...museum, kind: 'school' }, museum.id).noWeapons, true);
   const alley = landmark('bowling alley');
   assert.equal(alley.venueName, 'The Fast Lane');
   const bowling = layoutFor(alley, alley.id);

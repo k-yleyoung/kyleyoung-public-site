@@ -60,7 +60,7 @@ export function blackwaterLayout(building, frame) {
   return {
     id:building.id,kind:'commercial',venue:building.venue,profile:'blackwater',
     frame:{origin:[frame.cx,frame.cz],angle}, size:[2*rearEast,2*Math.abs(north)],
-    floor:0,levelY:0,height:2.91,wallHeight:2.91,parking:null,houseForm:null,noWeapons:true,
+    floor:0,levelY:0,height:2.91,wallHeight:2.91,parking:null,houseForm:null,noWeapons:false,
     entry:[east-.70,entry.z,entry.heading],doors:[entry,inner,dining,lounge],walls,props,
     rooms:[
       room(vestibuleWest,east,vestibuleNorth,vestibuleSouth,'timber vestibule'),

@@ -188,61 +188,117 @@ export function hairGeometry() {
   return m.build();
 }
 
+/** Torso cross sections from the hip joint (height, half width, half depth, front offset), metres.
+ * Pelvis and seat, a waist drawn in above the belt, ribs, chest, the armpit line, then the
+ * shoulders sloping up the trapezius to the base of the neck. */
+const step = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+/**
+ * How person-material.js reshapes a point on the torso for a body (npc-wardrobe.js physique: belly,
+ * bust, hips, muscle), in the torso frame before the instance's breadth and depth scale: the same
+ * fields as the shader, so marks on the torso (gore-wounds.js) can sit on the reshaped surface.
+ * @returns {number[]} out = [dx, dy, dz] metres
+ */
+export function torsoShift(body, x, y, z, out = [0, 0, 0]) {
+  const b = body?.belly ?? 0, bu = body?.bust ?? 0, hips = body?.hips ?? 0, muscle = body?.muscle ?? 0;
+  const front = step(-.03, .08, -z), ax = Math.abs(x), side = x < 0 ? -1 : 1;
+  const fat = Math.max(b, 0), bs = .12 + .04 * fat, by = (y - .15 + .03 * fat) / bs;
+  const belly = b * Math.exp(-by * by), centre = (.35 + .65 * Math.exp(-x * x / .014)) * front;
+  let dx = side * belly * .011 * step(.06, .16, ax), dy = 0, dz = -belly * .036 * centre;
+  const sy = (y - .37) / .055, sx = (ax - .082) / .055, bust = bu * front * Math.exp(-sy * sy - sx * sx);
+  dz -= bust * .034; dy -= bust * .006;
+  const hipBand = step(.17, -.03, y), wy = (y - .215) / .075;
+  dx += x * hips * (.1 * hipBand - .06 * Math.exp(-wy * wy));
+  dz += hips * .014 * hipBand * step(0, .09, z);
+  const cy = (y - .4) / .075, chest = muscle * Math.exp(-cy * cy);
+  dz -= chest * .012 * front; dx += x * chest * .05;
+  dy += muscle * .011 * step(.5, .575, y) * Math.exp(-x * x / .012);
+  out[0] = dx; out[1] = dy; out[2] = dz;
+  return out;
+}
+
+export const TORSO_SECTIONS = Object.freeze([[-.041, .192, .126], [-.024, .195, .127], [.012, .191, .121],
+  [.042, .188, .122, -.002], [.12, .172, .11], [.235, .174, .116], [.341, .19, .131, -.003],
+  [.418, .2, .135, -.006], [.492, .198, .112, .001], [.531, .17, .094, .005], [.556, .122, .076, .007],
+  [.584, .074, .062, .007]].map(Object.freeze));
+
+/** Front (side -1) or back (side 1) surface depth of the bare torso at (x, y). */
+function torsoSurface(x, y, side = -1) {
+  const rows = TORSO_SECTIONS;
+  let j = 1;
+  while (j < rows.length - 1 && rows[j][0] < y) j++;
+  const [y0, rx0, rz0, z0 = 0] = rows[j - 1], [y1, rx1, rz1, z1 = 0] = rows[j];
+  const t = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+  const rx = rx0 + (rx1 - rx0) * t, rz = rz0 + (rz1 - rz0) * t, z = z0 + (z1 - z0) * t;
+  return z + side * rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2));
+}
+
 export function torsoGeometry() {
   const m = new Mesher();
-  contour(m, [[-.041, .198, .127], [-.024, .201, .127], [.012, .197, .121], [.042, .197, .124, -.002],
-    [.12, .182, .112], [.235, .179, .117], [.341, .192, .131, -.002], [.418, .209, .135, -.005],
-    [.492, .212, .112], [.535, .193, .096, .003], [.558, .15, .078, .004], [.584, .079, .061, .006]],
+  contour(m, TORSO_SECTIONS.map((row) => [...row]),
     16, i => i === 1 || i === 3 ? STITCH : W,
     ([x, y, z], a, i) => {
       // Square off the low hem to clear each trouser leg at the hip.
       const hem = Math.max(0, 1 - i * .24);
       const tuck = i > 1 && i < 7 ? Math.sin(4 * a + i * 1.7) * .006 : 0;
+      // Shoulder blades behind, a pectoral plane in front of the armpits.
+      const relief = i === 7 || i === 8 ? .007 * Math.cos(a) * Math.abs(Math.cos(a)) * Math.sin(a) ** 2 : 0;
       return [x + tuck * Math.sin(a), y + (i < 6 ? .011 * Math.sin(a * 3 + .6 * i) : 0),
-        z * (1 + .65 * hem * Math.sin(a) ** 2) - tuck * Math.cos(a)];
+        z * (1 + .65 * hem * Math.sin(a) ** 2) - tuck * Math.cos(a) - relief];
     });
   dye(m, (x, y, z) => {
-    const underArm = Math.abs(x) > .153 && y > .22 && y < .52;
+    const underArm = Math.abs(x) > .148 && y > .22 && y < .5;
     const folds = y < .29 ? .11 * Math.sin(y * 53 + x * 24) + .06 * Math.cos(x * 43 - z * 21) : 0;
-    return [(underArm ? .69 : .99) + folds];
+    return [(underArm ? .72 : .99) + folds];
   });
+  const front = (x, y, lift = 0) => [x, y, torsoSurface(x, y) - lift];
+  const back = (x, y, lift = 0) => [x, y, torsoSurface(x, y, 1) + lift];
   // Back yoke seam and narrow topstitch follow the slope of the shoulders.
   for (const side of [-1, 1]) {
     for (const [off, shade] of [[0, STITCH], [.005, HIGHLIGHT]]) {
-      m.quad([0, .478 + off, .119], [side * .079, .468 + off, .113],
-        [side * .079, .463 + off, .115], [0, .473 + off, .121], shade, BACK);
-      m.quad([side * .079, .468 + off, .113], [side * .158, .454 + off, .084],
-        [side * .158, .449 + off, .085], [side * .079, .463 + off, .115], shade, BACK);
+      m.quad(back(0, .478 + off, .002), back(side * .079, .468 + off, .002),
+        back(side * .079, .463 + off, .002), back(0, .473 + off, .002), shade, BACK);
+      m.quad(back(side * .079, .468 + off, .002), back(side * .15, .454 + off, .002),
+        back(side * .15, .449 + off, .002), back(side * .079, .463 + off, .002), shade, BACK);
     }
   }
-  // Sewn polo collar, placket and left breast pocket.
-  m.loft([[.56, .115, .086, .006], [.6, .087, .073, .005], [.616, .078, .068, .006]], 12, STITCH, null, false);
+  // Sewn neckband, then the polo collar, placket and breast pocket laid on the chest. The collar
+  // run is recorded so person-material.js can fold it away for crew-neck tees and scrubs.
+  m.loft([[.556, .113, .085, .007], [.598, .086, .072, .006], [.614, .077, .067, .007]], 12, STITCH, null, false);
+  const collarFrom = m.p.length / 3;
   for (const side of [-1, 1]) {
-    m.quad([side * .008, .552, -.09], [side * .076, .609, -.051], [side * .109, .522, -.096],
-      [side * .077, .487, -.116], HIGHLIGHT, FRONT);
+    m.quad(front(side * .008, .55, .005), [side * .055, .598, -.058], front(side * .082, .536, .005),
+      front(side * .056, .5, .005), W, FRONT);
+    m.quad(front(side * .056, .5, .005), front(side * .082, .536, .005), front(side * .082, .536, .001),
+      front(side * .056, .5, .001), FOLD, [side, -1, -1]);
   }
-  m.quad([-.014, .551, -.091], [.014, .551, -.091], [.014, .491, -.118], [-.014, .491, -.118], STITCH, FRONT);
-  m.quad([-.014, .491, -.118], [.014, .491, -.118], [.014, .42, -.144], [-.014, .42, -.144], STITCH, FRONT);
-  for (const [y, z] of [[.527, -.104], [.483, -.124], [.44, -.14]]) {
-    m.quad([-.005, y, z], [0, y + .005, z], [.005, y, z], [0, y - .005, z], [2, 2, 2], FRONT);
+  m.quad(front(-.014, .551, .003), front(.014, .551, .003), front(.014, .491, .004), front(-.014, .491, .004), STITCH, FRONT);
+  m.quad(front(-.014, .491, .004), front(.014, .491, .004), front(.014, .42, .004), front(-.014, .42, .004), STITCH, FRONT);
+  for (const y of [.527, .483, .44]) {
+    m.quad(front(-.005, y, .006), front(0, y + .005, .006), front(.005, y, .006), front(0, y - .005, .006), [2, 2, 2], FRONT);
   }
-  for (const [x0, x1] of [[.043, .08], [.08, .134]]) {
-    const pocket = (x, y) => [x, y, -.145 * Math.sqrt(1 - (x / .211) ** 2) + (.42 - y) * .117];
+  for (const [x0, x1] of [[.043, .08], [.08, .128]]) {
+    const pocket = (x, y) => front(x, y, .003);
     m.quad(pocket(x0, .428), pocket(x1, .428), pocket(x1, .337), pocket(x0, .337), STITCH, FRONT);
-    const edge = (x, y) => { const v = pocket(x, y); v[2] -= .0017; return v; };
+    const edge = (x, y) => front(x, y, .0047);
     m.quad(edge(x0, .418), edge(x1, .418), edge(x1, .414), edge(x0, .414), HIGHLIGHT, FRONT);
     m.tri(pocket(x1, .337), pocket(x0, .337), pocket(.08, .313), STITCH, FRONT);
     m.quad(pocket(x0, .432), pocket(x1, .432), pocket(x1, .428), pocket(x0, .428), FOLD, FRONT);
   }
-  return m.build();
+  const g = m.build();
+  g.userData.shirtCollar = [collarFrom, m.p.length / 3];
+  return g;
 }
 
 export function upperArmGeometry() {
   const m = new Mesher();
-  contour(m, [[-UPPER_ARM + .023, .055, .057], [-.252, .057, .058], [-.216, .055, .055],
-    [-.18, .062, .064], [-.086, .066, .071], [-.012, .068, .076], [.022, .059, .061], [.038, .036, .04], [.045, .002, .002]],
-    10, i => i === 1 ? STITCH : W);
-  m.loft([[-.254, .0585, .0595], [-.249, .0585, .0595]], 10, HIGHLIGHT, null, false);
+  // Deltoid cap over the shoulder joint, biceps in front, triceps behind, narrowing to the elbow.
+  // The sleeve hem stitch sits above the biceps where a tee or polo ends.
+  // The cap stays under the sloping shoulder line rather than standing proud of it. Sleeve
+  // hems are drawn by person-material.js, so a bare upper arm carries no stitched ring.
+  contour(m, [[-UPPER_ARM + .023, .05, .052], [-.252, .051, .054], [-.21, .052, .056],
+    [-.15, .056, .061], [-.09, .058, .065, -.003], [-.03, .061, .066, -.002], [.004, .06, .062],
+    [.022, .047, .049], [.032, .012, .012]],
+    10, W);
   return m.build();
 }
 
@@ -322,8 +378,9 @@ export function shoppingBag() {
 
 export function thighGeometry() {
   const m = new Mesher();
+  // The seat rounds out behind the top of each thigh.
   contour(m, [[-THIGH-.018, .057, .063], [-.38, .066, .068], [-.35, .067, .075], [-.337, .064, .072],
-    [-.22, .078, .091], [-.116, .089, .107, .006], [-.052, .089, .104, .004], [.002, .085, .094], [.039, .066, .082]],
+    [-.22, .078, .091], [-.116, .089, .107, .006], [-.052, .089, .106, .009], [.002, .085, .099, .014], [.039, .066, .086, .016]],
     10, i => i === 3 ? STITCH : W);
   for (const side of [-1, 1]) {
     const edge = side * .046;
@@ -363,5 +420,16 @@ export function shoeGeometry() {
     const z = -.135 + i * .019, y = .016 + (z + .092)*.46;
     m.quad([-.031, y, z], [.031, y, z], [.031, y + .004, z + .007], [-.031, y + .004, z + .007], rubber, [0, 1, -1]);
   }
+  return m.build();
+}
+
+/** A lit cigarette held between the first two fingers of the right hand (forearm frame). */
+export function cigarette() {
+  const m = new Mesher();
+  const y = -.352, z = -.0225;
+  m.beam([-.004, y, z], [.018, y, z], .0042, .0042, [.78, .52, .3], 8);
+  m.beam([.018, y, z], [.07, y + .004, z], .0041, .0041, [1.25, 1.24, 1.2], 8);
+  m.beam([.07, y + .004, z], [.074, y + .0043, z], .0041, .0036, [5.2, 1.5, .4], 8);
+  m.beam([.074, y + .0043, z], [.0755, y + .0044, z], .0036, .002, [1.1, 1.05, 1], 6);
   return m.build();
 }

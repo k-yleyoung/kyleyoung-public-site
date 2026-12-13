@@ -1,15 +1,15 @@
 // The browser owns this wallet. Nothing here modifies the shared-room protocol.
 import { emptyTown, MAX_CASH, readTown, townAction } from './town-progress.js';
 import { WEAPONS } from './combat.js';
-import { giveWeapon, PICKUP_AMMO } from './roam-combat.js';
+import { giveWeapon, reserveOf, setRounds } from './roam-combat.js';
+import { COUNTER, applyPurchase, counterBlock } from './combat-shop.js';
 import { pocketCash } from './street-encounters.js';
 
 export const ECONOMY = Object.freeze({ startingCash: 100, payout: 160, registerSeconds: 2.4, restockMs: 90_000, reach: 1.35 });
 export const WALLET_KEY = 'cta.wallet.v1';
 const GEAR_KEY = 'cta.armory.v1';
-const PRICES = { pistol: 85, shotgun: 165, rifle: 255 };
-export const SHOP_ITEMS = Object.freeze(Object.entries(PRICES).map(([weapon, price]) =>
-  Object.freeze({ weapon, price, label: WEAPONS[weapon].label, rounds: PICKUP_AMMO[weapon] })));
+// Guns, ammunition, armour and tools on the pawn counter (combat-shop.js).
+export const SHOP_ITEMS = COUNTER;
 const SHOP = new Map(SHOP_ITEMS.map((item) => [item.weapon, item]));
 const amount = (value, max, fallback = 0) => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, max) : fallback;
 
@@ -109,9 +109,10 @@ export class LocalWallet {
       this.refresh();
       const item = SHOP.get(weapon);
       if (!item) return { status: 'missing' };
-      if (loadout.owned[weapon]) return { status: 'owned' };
+      const block = counterBlock(item, loadout);
+      if (block) return { status: block };
       if (this.cash < item.price) return { status: 'unaffordable' };
-      giveWeapon(loadout, weapon, item.rounds);
+      applyPurchase(item, loadout);
       this.cash -= item.price;
       this.save();
       return { status: 'bought', item };
@@ -128,14 +129,14 @@ export class ArmoryGear {
 
   restore(loadout) {
     const saved = read(this.storage, GEAR_KEY);
-    for (const { weapon } of SHOP_ITEMS) {
+    for (const { weapon, kind } of SHOP_ITEMS) {
       const rounds = saved?.[weapon];
-      if (!Array.isArray(rounds)) continue;
+      if ((kind !== 'gun' && kind !== 'melee') || !Array.isArray(rounds)) continue;
       this.paid.add(weapon);
       giveWeapon(loadout, weapon, 1);
-      loadout.clip[weapon] = amount(rounds[0], WEAPONS[weapon].clip);
-      loadout.ammo[weapon] = amount(rounds[1], 999_999);
+      if (kind === 'gun') setRounds(loadout, weapon, amount(rounds[0], WEAPONS[weapon].clip), amount(rounds[1], 999_999));
     }
+    if (Number.isFinite(saved?.armor)) loadout.armor = Math.max(loadout.armor ?? 0, amount(saved.armor, 100)); // the vest's armour left
   }
 
   recordPurchase(weapon, loadout) {
@@ -146,9 +147,11 @@ export class ArmoryGear {
   save(loadout) {
     const saved = {};
     for (const weapon of this.paid) {
-      if (loadout.owned[weapon]) saved[weapon] = [loadout.clip[weapon], loadout.ammo[weapon]];
+      if (loadout.owned[weapon] && WEAPONS[weapon]?.melee) saved[weapon] = [0, 0]; // a bat, knife or bar bought here
+      else if (loadout.owned[weapon] && Object.hasOwn(loadout.clip, weapon)) saved[weapon] = [loadout.clip[weapon], reserveOf(loadout, weapon)];
       else this.paid.delete(weapon);
     }
+    if (loadout.armor > 0) saved.armor = Math.round(loadout.armor);
     try { this.storage?.setItem(GEAR_KEY, JSON.stringify(saved)); } catch { /* detached or disabled storage */ }
   }
 }

@@ -171,7 +171,7 @@ test('surveyed public venues have clear entrances and reachable public rooms', (
       disposeInterior(interior);
     }
     if (building.venue === 'welcome center') {
-      assert.equal(plan.noWeapons, true);
+      assert.equal(plan.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
       const [x, z] = building.door;
       assert.ok(worldEnv(city).floorAt(x, z) > city.terrainHeightAt(x, z) + .12);
       const interior = buildInterior(plan);

@@ -7,7 +7,8 @@ import { unpackPlayer, unpackVehicle, packVehicle, Interp, authorityOf, VEHICLE_
 import { newVehicle, newHeli, VEHICLES } from './vehicle.js';
 import { pedestrianMover } from './peds.js';
 import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
-import { canFight, WEAPONS } from './combat.js';
+import { canFight, noCombatZoneAt, WEAPONS } from './combat.js';
+import { poseClass, carrySlot, carriedBy } from './roam-combat.js';
 import { PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
 import { cleanGolfPose } from './clubs.js';
@@ -507,7 +508,8 @@ export class RoamNet {
   // ---------- receiving ----------
 
   protectedState(state) {
-    return !state || state.protected || state.mode >= 3 || !!this.roam.world.safeZoneAt?.(state.x, state.z);
+    // Weapons work anywhere but school grounds (combat.js); interiors, golf and the downed are out of reach.
+    return !state || state.protected || state.mode >= 3 || !!noCombatZoneAt(this.roam.world, state.x, state.z);
   }
 
   onPos(msg) {
@@ -520,6 +522,7 @@ export class RoamNet {
     const pose = st.mode === 0 && st.armed ? st.seat : null;
     if (pose !== r.weaponPose) r.reloadAt = this.roam.time;
     r.weaponPose = pose;
+    r.carry = carriedBy(st); // a bat, knife, bar or grenade in hand (roam-combat.js CARRY)
     const veh = p.length === 11 ? unpackVehicle(p[10], this.bounds) : null;
     const now = this.now();
     const stage = worldGolfStage(p);
@@ -672,6 +675,16 @@ export class RoamNet {
       else this.roam.hud?.toast?.('The pedestrian got away');
     } else if (msg.k === 'fire') {
       this.receiveFire(msg, r);
+    } else if (msg.k === 'in-fire' || msg.k === 'in-blow' || msg.k === 'in-pos') {
+      this.roam.emit?.('remote-interior', { msg, remote: r }); // a player inside a building: shots, blows, where they stand (interior-fray.js checks it)
+    } else if (msg.k === 'pz') {
+      this.roam.emit?.('remote-police', { msg, remote: r }); // roadblocks, spike strips, helicopters (police-net.js checks it)
+    } else if (msg.k === 'destruct') {
+      this.roam.emit?.('remote-destruct', { msg, remote: r }); // walls, roofs and fixtures another player broke (destruct-view.js checks it)
+    } else if (msg.k === 'ct') {
+      this.roam.emit?.('remote-theft', { msg, remote: r }); // car theft: glass, doors, alarms, the thief at the door, people (car-theft-net.js checks it)
+    } else if (msg.k === 'home') {
+      this.roam.emit?.('remote-home', { msg, remote: r }); // their homes and owned cars (home-life.js and home-net.js check it)
     } else if (msg.k === 'ram') {
       if (this.isHost && r.state?.mode === 1 && !this.protectedState(r.state)) this.roam.receiveRam?.(msg, r.vehicleId);
     } else if (msg.k === 'take') {
@@ -707,12 +720,14 @@ export class RoamNet {
   receiveFire(msg, remote) {
     const roam = this.roam;
     if (!vector(msg.at) || !vector(msg.origin) || !vector(msg.dir) || !Array.isArray(msg.hits) || msg.hits.length > 8) return;
-    if (remote.state && (remote.state.mode !== 0 || this.protectedState(remote.state))) return;
+    // On foot or from a vehicle seat (drive-bys).
+    if (remote.state && ((remote.state.mode !== 0 && remote.state.mode !== 1) || this.protectedState(remote.state))) return;
     const shooter = { x: msg.at[0], y: msg.at[1], z: msg.at[2] };
     if (!roam.world.inBounds(shooter.x, shooter.z)
       || !canFight(roam.world, [shooter.x, shooter.z]) || !canFight(roam.world, [msg.origin[0], msg.origin[2]])) return;
     if (!roam.receiveShot?.(msg)) return;
     remote.weapon = msg.weapon;
+    if (WEAPONS[msg.weapon]?.melee && msg.weapon !== 'fist') remote.swingAt = roam.time; // a bat, knife or bar swing to draw
     if (msg.weapon === 'fist') {
       if (roam.time - (remote.punchAt ?? -Infinity) > 1.25) remote.guardAt = roam.time;
       remote.leftHand = roam.time - (remote.punchAt ?? -Infinity) < 0.88 && !remote.leftHand;
@@ -791,7 +806,7 @@ export class RoamNet {
   }
 
   onFire(e) {
-    if (!this.online) return;
+    if (!this.online || e.interior != null) return; // shots inside an interior stay in that interior
     this.syncPosition();
     const rows = e.hits.map((h) => [h.kind, h.id, Math.floor(h.damage * 1000) / 1000, h.pellets, h.point.map(mrad)]);
     this.sendLiveEv({ k: 'fire', weapon: e.weapon, origin: e.origin.map(mrad), dir: e.dir.map((v) => Math.round(v * 1e5) / 1e5), hits: rows });
@@ -843,8 +858,9 @@ export class RoamNet {
     const mode = roam.player.mode;
     if (mode === 'foot' && roam.player.armed) {
       // On foot the seat byte is spare. Old clients ignore it and old senders leave it at -1.
-      const slot = HELD_WEAPONS.indexOf(roam.loadout?.weapon);
+      const slot = HELD_WEAPONS.indexOf(poseClass(roam.loadout?.weapon)); // a revolver holds like a pistol, an SMG or scoped rifle like the rifle
       if (slot >= 0) p[7] = slot + (roam.loadout.reload > 0 ? HELD_WEAPONS.length : 0);
+      else if (carrySlot(roam.loadout) >= 0) p[7] = carrySlot(roam.loadout); // sent unarmed: old clients ignore the byte
     }
     let v = null;
     if (mode === 'vehicle') {
@@ -920,7 +936,7 @@ export class RoamNet {
           speed: v.speed, protected: protectedPlayer || v.protected });
       }
       if (host && r.drawn && r.heat > 0) {
-        const indoors = m === 3 && !r.state.protected && !roam.world.safeZoneAt?.(r.state.x, r.state.z);
+        const indoors = m === 3 && !r.state.protected && !noCombatZoneAt(roam.world, r.state.x, r.state.z);
         if (!protectedPlayer || indoors) {
           const ground = roam.world.heightAt(r.drawn.x, r.drawn.z);
           const grounded = v ? v.kind !== 'heli' || (v.landed && v.y - ground < 1.25) : m === 0 && r.drawn.y - ground < 0.5;
@@ -1018,7 +1034,7 @@ export class RoamNet {
           const pose = r.weaponPose;
           const hasPose = int(pose, 0, HELD_WEAPONS.length * 2 - 1);
           const weapon = st.mode === 0 && st.armed
-            ? hasPose ? HELD_WEAPONS[pose % HELD_WEAPONS.length] : HELD_WEAPONS.includes(r.weapon) ? r.weapon : 'pistol'
+            ? hasPose ? (poseClass(r.weapon) === HELD_WEAPONS[pose % HELD_WEAPONS.length] ? r.weapon : HELD_WEAPONS[pose % HELD_WEAPONS.length]) : HELD_WEAPONS.includes(r.weapon) ? r.weapon : 'pistol'
             : null;
           const reloadProgress = weapon && hasPose && pose >= HELD_WEAPONS.length
             ? clamp((t - r.reloadAt) / WEAPONS[weapon].reload, 0, 1) : 0;
@@ -1026,7 +1042,8 @@ export class RoamNet {
             guard: st.mode === 0 && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
               * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0, leftHand: r.leftHand,
             punch: st.mode === 0 ? (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS : 1,
-            look: r.look, weapon, reloadProgress });
+            look: r.look, weapon: weapon ?? (st.mode === 0 ? r.carry ?? null : null), reloadProgress,
+            ringPose: !weapon && st.mode === 0 && r.carry ? roam.arms?.remotePose?.(r) : undefined });
         }
         tags.push({ id: r.id, name: r.name, color: r.color, x: v?.x ?? d.x, y: y + 2.15, z: v?.z ?? d.z });
       }

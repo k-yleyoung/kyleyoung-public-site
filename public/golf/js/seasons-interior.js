@@ -48,7 +48,7 @@ export function seasonsLayout(building, frame) {
     walls, wallFinishes, doors, props,
     rooms: [{ name: 'event room', x: 0, z: 0, w: DEPTH, d: WIDTH, height: HEIGHT, finish: 'hall' }],
     id: building?.id ?? SEASONS_ID, kind: 'commercial', venue: 'event hall', venueKey: 'seasons', profile: 'seasons',
-    noWeapons: true, floor: 0, houseForm: null, size: [DEPTH, WIDTH], height: HEIGHT, wallHeight: HEIGHT, levelY: 0,
+    noWeapons: false, floor: 0, houseForm: null, size: [DEPTH, WIDTH], height: HEIGHT, wallHeight: HEIGHT, levelY: 0,
     entry: [west + 0.85, doorZ, QUARTER_TURN],
     frame: { origin: [...SEASONS_ORIGIN], angle: 0, source: frame ?? null }, parking: null,
     seasons: { west, east, north, south, doorZ, doorW, doorH, winN, winS, tableZ, tables, tableR, height: HEIGHT,

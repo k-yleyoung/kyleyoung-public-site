@@ -5,7 +5,7 @@ import { venueKey } from './town-stations.js';
 const button = (text, onclick, disabled = false, primary = false) =>
   h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), text, onclick, disabled });
 
-function floorPlan(layout) {
+export function floorPlan(layout) {
   const W = 640,
     H = 285,
     pad = 21;
@@ -184,6 +184,7 @@ export class RealtyDesk {
         )
       );
     }
+    if (!brief && t.r.homes?.homes.length) content.push(button('Homes for sale', () => t.r.homes.market()));
     content.push(button('Leave listing board', () => t.close()));
     t.show('Home tours', content, 'Gaslight Real Estate');
   }
@@ -193,9 +194,10 @@ export class RealtyDesk {
       'Agent desk',
       [
         h('p', {
-          text: 'Preview a home at the listing board. To buy a home in CTA, stand inside it and use Homes & land.',
+          text: 'Houses for sale across Chillicothe, from a single-wide to a farm with a machine shed. Each comes with its garage, and you can tour any of them first.',
         }),
-        button('Browse home tours', () => this.board(), false, true),
+        t.r.homes?.homes.length ? button('Homes for sale', () => t.r.homes.market(), false, true) : null,
+        button('Browse home tours', () => this.board(), false, !t.r.homes?.homes.length),
         button('Homes & land', () => {
           t.close();
           t.r.emit('home-account', {});

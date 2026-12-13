@@ -11,7 +11,8 @@ export const EDITIONS = [
   ['Northern lights', '#91f7b6', [0.54, 3.24, 1.72]],
   ['Blue hour', '#b097ff', [1.86, 0.67, 4]],
 ];
-const names = ['pistol', 'shotgun', 'rifle'];
+/** Every gun the pawn counter sells has the six finishes. */
+const names = ['pistol', 'shotgun', 'rifle', 'revolver', 'rimfire', 'doublebarrel', 'hunting', 'sniper']; // every gun sold at the counter (combat-shop.js)
 export function edition(id) {
   return EDITIONS[Number.isInteger(id) && id >= 0 && id < EDITIONS.length ? id : 0];
 }

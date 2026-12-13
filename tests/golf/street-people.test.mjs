@@ -69,8 +69,11 @@ test('a rainy crowd shares bounded batches and keeps props in the free hand', ()
     assert.equal(p.bag.count, 32);
     assert.equal(p.gripL.count, 32);
     assert.ok(p.umbrella.count > 12 && p.umbrella.count < 32);
-    assert.equal(p.gripR.count, p.umbrella.count + p.coffee.count);
-    assert.ok(a.list.filter((m) => m.count).length < 42);
+    // An umbrella handle sits in a fist; a coffee cup in its own cupped hand (npc-hands.js).
+    assert.equal(p.gripR.count, p.umbrella.count);
+    assert.equal(p.fingersCup.count, p.coffee.count);
+    // Shared per-style hair-card, per-face brow and hand-pose batches: still a fixed set, not per person.
+    assert.ok(a.list.filter((m) => m.count).length < 56);
     populate('idle', 0);
     assert.ok(p.phone.count > 0 && p.coffee.count > 0 && p.umbrella.count === 0);
     populate('flee', 1);

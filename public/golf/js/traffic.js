@@ -4,6 +4,8 @@
 // Traffic drives on the right.
 
 import { trafficRecoil } from './vehicle-impact.js';
+import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
+import { carModel, modelSize } from './vehicle-variants.js';
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
@@ -60,6 +62,7 @@ const WET_SIGNAL_BRAKING = 0.27; // lower comfortable deceleration when approach
 const STOP_APPROACH_TIME = 0.9; // ease off before reaching the distance needed to brake at COMFORT
 const STOP_RESPONSE = 5;
 const LINE_BUFFER = 1; // leave this much between the front bumper and a signal or junction line
+const APPROACH_ROLL = 4; // m/s: slowest a driver eases to for a junction beyond the next one (they stop at its lane)
 const STOP_WINDOW = 0.25; // bumper distance from its stopping point
 const STOP_SPEED = 0.06;
 const STOP_PAUSE = 0.8;
@@ -67,18 +70,55 @@ const STOP_LOOKBACK = 35;
 const SIGN_BUFFER = 0.35;
 const BRAKE_DECEL = 0.55;
 const BRAKE_HOLD = 0.22;
+// Drivers (traffic-drivers.js): hazards, swerves, horns, sirens and crashes.
+const HAZARD = 1.3; // a hazard needs this many times a driver's comfortable braking: they react, then brake hard
+const COAST = 0.6; // m/s² of engine braking while a driver is still reacting
+const WET_BRAKE = 0.27; // share of emergency braking lost on a soaked road
+const SWERVE_GRIP = 0.7; // share of the tyres' grip an evasive swerve uses
+const PASS_ACCEL = 1.6; // m/s² sideways when easing round something parked
+const SHIFT_LEFT = 1.3; // furthest a car moves left of its lane centre to get round something
+const KERB_ASIDE = 1.4; // pulled over in the kerb lane
+const INNER_ASIDE = 0.5; // edged over in an inner lane
+const SIREN_RANGE = 120;
+const RTOR_STOP = 1.2; // seconds stopped at a red light before turning right (Missouri allows it)
+const TOW_CLEAR = 120; // a disabled or abandoned car is cleared once nobody is this close
+const HORN_GAP = 3;
+const FOUR_WAY_TIE = 0.4; // s: drivers stopping this close together count as arriving together
+const LIMP = 0.6; // pace of a damaged car driving on
+const NEVER = Object.freeze([]);
+const EVENT_CAP = 64;
+// Hard knocks: a car shoved sideways (m/s) or spun (rad/s) past these leaves its lane and slides on the tyre model.
+const SLIDE_LAT = 2.2;
+const SLIDE_YAW = 0.7;
+const SLIDE_MAX = 4; // cars sliding at once
+const SLIDE_RANGE = 160; // m from the local player: only crashes the player can see are simulated
+const SLIDE_REST = 0.4; // s at rest before the driver takes stock
+const SLIDE_LONGEST = 15;
+const BREAK_RANGE = 160; // m from the local player for breakable obstacles (destruction)
+const REJOIN_LEFT = 1.5; // m left of the lane centre a car can still pull back in from
+const REJOIN_RIGHT = 4.5; // m right (the verge or a driveway)
+const REJOIN_YAW = 0.7; // rad off the lane's heading
 
 const KINDS = [
-  { kind: 'car', length: 4.6, width: 1.8, p: 0.55 },
-  { kind: 'suv', length: 4.9, width: 1.95, p: 0.27 },
-  { kind: 'pickup', length: 5.7, width: 2.0, p: 0.18 },
+  // Shares from parked cars in Chillicothe Street View (car-looks survey): about a third pickups and vans.
+  { kind: 'car', length: 4.6, width: 1.8, p: 0.45 },
+  { kind: 'suv', length: 4.9, width: 1.95, p: 0.3 },
+  { kind: 'pickup', length: 5.89, width: 2.03, p: 0.25 },
 ];
 const TRUCK = { kind: 'truck', length: 8.5, width: 2.5 };
 const COUPE = { kind: 'coupe', length: 4.48, width: 1.88 };
 const RALLY = { kind: 'rally', length: 4.08, width: 1.80 };
 const SPEC_OF = new Map([...KINDS, TRUCK, COUPE, RALLY].map((k) => [k.kind, k]));
-const COLORS = [0xf2f2f0, 0xe8e8e6, 0x1c1c1e, 0x2b2b2e, 0x9a9da2, 0x6c7077, 0x8b1a1a, 0xa3161d, 0x1f3a6e, 0x2a5caa,
-  0x2f4f3a, 0xc9b38a, 0x6b4a2b, 0x7a1f3d, 0x3d5a73];
+
+/** A traffic car's footprint: the real size of the road model it is drawn as ('traffic:<id>'), else its kind's. */
+function footprint(spec, id) {
+  const size = modelSize(spec.kind, carModel(spec.kind, `traffic:${id}`));
+  return size && !size.base ? size : spec;
+}
+// Weighted by repetition to the survey: ~30% white, 15% black, 15% silver, 12% grey, 12% red, 8% dark blue, rest other.
+const COLORS = [0xf2f2f0, 0xe8e8e6, 0xf4f3ee, 0xf2f2f0, 0xe8e8e6, 0xf4f3ee, 0xeeeeec, 0x1c1c1e, 0x2b2b2e, 0x1c1c1e,
+  0x9a9da2, 0xb4b7ba, 0x9a9da2, 0x6c7077, 0x5d6166, 0x8b1a1a, 0xa3161d, 0xa3161d, 0x1f3a6e, 0x23395d, 0x2a5caa,
+  0x2f4f3a, 0xc9b38a, 0x7a1f3d, 0x3d5a73];
 const TRUCK_COLORS = [0xf4f4f2, 0xf4f4f2, 0xd9d9d6, 0x23395d, 0x8b1a1a];
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -286,9 +326,10 @@ function laneOffsets(road) {
  *   the roads, which reach the world edge wherever they leave it
  * @returns {Array<{id:number, roadId:number, segment:number, name:string, kind:string, dir:1|-1, index:number,
  *   count:number, pts:Array<[number, number]>, length:number, speed:number, from:number, to:number, next:number[],
- *   entry:boolean, exit:boolean}>} lanes, each with its centre line offset to the right of travel and stopped short
+ *   entry:boolean, exit:boolean, edge:number}>} lanes, each with its centre line offset to the right of travel and stopped short
  *   of junctions so turns have room. `segment` indexes `roads`; `index` counts lanes from the left (0) to the
- *   kerb (count - 1). `next` lists the lanes a car may continue into.
+ *   kerb (count - 1). `next` lists the lanes a car may continue into. `edge` is the room from the lane's centre line
+ *   to the kerb, for pulling over.
  */
 export function buildLanes(roads, junctions, bounds) {
   const pts = roads.map((r) => dedupe(r.pts));
@@ -380,6 +421,8 @@ export function buildLanes(roads, junctions, bounds) {
         lanes.push({
           id: lanes.length, roadId: r.id, segment: ri, name: r.name ?? '', kind: r.kind, dir: g.dir, index: k,
           count: g.offsets.length, pts: lp, length: cumulative(lp).at(-1), speed: r.speed, from, to, next: [], entry, exit,
+          // Room from the lane centre to the kerb (m), for pulling over; inner lanes have half a lane.
+          edge: k === g.offsets.length - 1 && Number.isFinite(r.width) ? Math.max(LANE_W / 2, r.width / 2 - Math.abs(off)) : LANE_W / 2,
         });
       });
     }
@@ -498,6 +541,63 @@ function pick(rng, items, weight) {
   return items.at(-1);
 }
 
+/** Whether a car holds, or is in, a turn out of a lane. */
+function commits(car, laneId) {
+  for (const c of car._holds) if (c.fromLane === laneId) return true;
+  return false;
+}
+
+/** A stopped car as an obstacle for the others (the record is kept on the car and reused). */
+function asideObstacle(c) {
+  const o = c._obs ??= { x: 0, y: undefined, z: 0, r: 0, halfWidth: 0, fx: 0, fz: -1, owner: c, speed: 0 };
+  o.x = c.x; o.y = c.y; o.z = c.z;
+  o.r = c.length / 2;
+  o.halfWidth = c.width / 2;
+  o.fx = Math.sin(c.heading);
+  o.fz = -Math.cos(c.heading);
+  o.speed = c.speed;
+  return o;
+}
+
+/** A driver on foot as an obstacle. */
+function walkerObstacle(d, owner) {
+  const o = d._obs ??= { x: 0, y: undefined, z: 0, r: 0.45, owner: null, speed: 0 };
+  o.x = d.x; o.z = d.z;
+  o.owner = owner;
+  return o;
+}
+
+function someoneNear(players, x, z, r) {
+  for (const p of players ?? NEVER) {
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.z) && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r
+        && Math.hypot(p.x - x, p.z - z) < r) return true;
+  }
+  return false;
+}
+
+/**
+ * Driver and body state that is not part of the snapshot: temperament (from the id), damage, swerves, incidents.
+ * Health (as vehicle.js, so collisions dent and smoke the car) only when drivers react to crashes.
+ */
+function driverFields(car, drivers) {
+  car.temperament = temperOf(car.id);
+  car.temper = car.temperament.name;
+  if (drivers) car.maxHealth = car.health = (CLASS[car.kind] ?? CLASS.car).health;
+  car._healthSeen = car.health;
+  car._speedSeen = car.speed; car._latSeen = 0; car._fleeUntil = -1; car._limp = false; car.abandoned = false;
+  car._sirenUntil = -1; car._shiftTo = 0; car._latAccel = PASS_ACCEL; car._aside = false; car.indicator = undefined;
+  car._ds = 0; car._nv = 0;
+  car._shift = 0; car._shiftV = 0; car._evadeTo = 0; car._evadeUntil = -1; car._evadeObs = null;
+  car._hazard = -1; car._reacted = false; car._decel = 0;
+  car._blocked = 0; car._hornAt = 0; car._flashUntil = -1; car._tailgate = 0; car.flashing = false;
+  car._startAt = -1; car._rtor = 0; car._rtorGo = false; car._stopArrived = null;
+  car._holdUntil = -1; car._pull = false; car._yield = false; car._reaction = 1; car._abandonAt = 0;
+  car._heldA = 0; car._lastA = 0; car._leadHard = false; car._leadId = -1; car._cutIn = false;
+  car.incident = null; car.driver = null; car.disabled = false; car._parked = false;
+  car._body = null; car.sliding = false; car._offroad = false; car.stranded = false; car._yawBack = 0;
+  car._slideAt = 0; car._slideReact = 1; car._restFor = 0;
+}
+
 /**
  * Cars driving the lane graph.
  *
@@ -509,6 +609,21 @@ function pick(rng, items, weight) {
  * (players, parked vehicles), `signals` and `stopSigns` control junctions, and `snapshot` /
  * `applySnapshot` hand the traffic to another instance (a new room host). None of them touch the random sequence, so
  * a seed gives the same traffic when they are not used.
+ *
+ * Drivers (traffic-drivers.js) have a temperament from their id (`car.temper`: cautious, normal or aggressive), react
+ * to sudden hazards after a perception-reaction time, brake as hard as their brakes allow, swerve or ease round things
+ * when there is room, honk when blocked and flash their lights when held up. Four-way stops go in arrival order, a
+ * right turn on red follows a full stop, and everyone pulls over for `setSirens`. A car that is hit (`car.health`
+ * drops, or `struck`) stops with its hazards on (`car.disabled`) and its driver may get out (`car.driver`, also in
+ * `walkers`), inspect the damage, argue, call, flee, or drive on damaged; a broken car pulls over and waits.
+ * `drainEvents` lists horns, flashes and drivers getting out for sound and pedestrians. Hooks for other systems:
+ * `carsNear`, `doorOf`, `hold`, `release`, `pullOver`, `ejectDriver`.
+ *
+ * With `physics` (vehicle.js), a car knocked hard sideways or spun near the local player leaves its lane and slides
+ * under `vehicleStep` (`car.sliding`), braking once its driver reacts, through fences, poles and weak walls when
+ * `setBreakables` supplies the destruction view's obstacles. Where it stops, a drivable car near its lane pulls back
+ * in once the incident is over; one off the road, across it or broken stays (`car.stranded`) until it is towed.
+ * `breakables(v, near)` gives other cars driven with `vehicleStep` (police) the same obstacles.
  */
 export class Traffic {
   /**
@@ -516,12 +631,16 @@ export class Traffic {
    * @param {{rng?: () => number, maxCars?: number, signals?: Array<{x:number, z:number, junction?:number,
    *   group?:string, approaches?:Array<{segment:number, dir:number, axis:0|1}>}>,
    *   stopSigns?: Array<{segment:number, dir:number, junction:number, x:number, z:number}>,
-   *   roadHeight?: (x:number, z:number, roadId:number) => number}} [options] a seeded rng
+   *   roadHeight?: (x:number, z:number, roadId:number) => number, drivers?: boolean}} [options] a seeded rng
    *   makes the traffic repeatable. `signals` are junction positions: the lanes entering each such junction take
    *   turns by approach axis, 20 s green each way with a 3 s clearance interval (a 46 s cycle on simulation time,
    *   offset by 7 s per signal). A reserved turn can finish through the clearance interval while other cars stop.
+   *   `drivers` turns on the drivers of traffic-drivers.js (temperaments, reaction times, swerves, horns, four-way
+   *   stop order, right on red, crashes); without it every driver is the same steady one.
+   *   `physics` ({world, newVehicle, vehicleStep} from vehicle.js, with `drivers`) lets hard-hit cars slide off
+   *   their lane on the tyre model.
    */
-  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null, streetLife = false } = {}) {
+  constructor(lanes, { rng = Math.random, maxCars = 30, signals = [], stopSigns = [], performanceCars = false, roadHeight = null, streetLife = false, drivers = false, physics = null } = {}) {
     this.lanes = lanes;
     this.performanceCars = performanceCars;
     this.roadHeight = roadHeight;
@@ -544,6 +663,32 @@ export class Traffic {
     this._obstacles = [];
     this._taken = [];
     this._clock = 0;
+    this._sirens = [];
+    this._extra = []; // parked-aside cars and drivers on foot, as obstacles for the others
+    this._loose = []; // drivers on foot whose car is gone (pulled out of it, or fled)
+    /** Drivers out of their cars this step: `{id, carId, x, z, heading, anim, look, speed, temper}`. */
+    this.walkers = [];
+    /** Horns, flashes, crashes and drivers getting out since the last `drainEvents`. */
+    this.events = [];
+    this._spareEvents = [];
+    /** Disabled or abandoned cars cleared away once nobody was near. */
+    this.towed = 0;
+    this._players = null;
+    this._near = [];
+    this._hitObs = null;
+    this._hitLat = 0;
+    this._hitHalf = 0;
+    this._ictx = { players: NEVER, aside: 0, car: null, emit: (type, extra) => this._emit(this._ictx.car, type, extra) };
+    /** Drivers react, swerve, honk and keep to temperaments (traffic-drivers.js). */
+    this.drivers = !!drivers;
+    this._phys = typeof physics?.vehicleStep === 'function' && typeof physics?.newVehicle === 'function' && physics.world
+      ? physics : null;
+    this._breakables = null;
+    this._local = null; // the local player (first in `players`)
+    this._slides = 0;
+    this._slideOthers = [];
+    this._slideOpts = { others: this._slideOthers, wetness: 0, fixtures: undefined, openings: undefined, onImpact: undefined };
+    this._slideInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
     this._signalOf = this._buildSignals(Array.isArray(signals) ? signals : []);
     this._signalsByApproach = new Map();
     for (const lane of lanes) {
@@ -659,12 +804,26 @@ export class Traffic {
    * Take a car out of the simulation (a player is taking it over). New traffic stays at least 150 m away
    * from the site for two minutes.
    * @param {number} id
+   * @param {{bail?:boolean}} [opts] bail: the driver jumps out and runs (a shot-up or burning car)
    * @returns {{id:number, kind:string, x:number, z:number, heading:number, speed:number, colour:number, color:number,
-   *   length:number, width:number, lane:number} | null} the car's last state, or null if there is no such car
+   *   length:number, width:number, lane:number, health?:number, maxHealth?:number, damageZone?:object,
+   *   wrecked?:boolean} | null} the car's last state (with its damage, when drivers are on), or null if there is no
+   *   such car. A driver standing outside it stays in the street and runs off.
    */
-  takeCar(id) {
+  takeCar(id, { bail = false } = {}) {
     const car = this.cars.find((c) => c.id === id);
     if (!car) return null;
+    // `bail`: the car is shot up or catching fire, and its driver jumps out and runs.
+    if (bail && !car.driver && !car.abandoned) {
+      const [x, z] = doorPoint(car);
+      car.driver = { id: `driver:${car.id}`, carId: car.id, x, z, heading: car.heading - Math.PI / 2, anim: 'flee',
+        look: lookOf(car.id), speed: 0, temper: car.temper };
+    }
+    // A driver standing outside stays in the street, now without a car, and runs off.
+    if (car.driver) {
+      this._loose.push({ driver: car.driver, from: car.incident?.culprit ?? { x: car.x, z: car.z }, x0: car.driver.x, z0: car.driver.z, flee: true });
+      car.driver = null;
+    }
     this._release(car);
     this.cars = this.cars.filter((c) => c !== car);
     for (const p of this._busy ?? []) {
@@ -676,7 +835,167 @@ export class Traffic {
     return {
       id: car.id, kind: car.kind, x: car.x, y: car.y, z: car.z, heading: car.heading, speed: car.speed, colour: car.color,
       color: car.color, length: car.length, width: car.width, lane: car.lane,
+      health: car.health, maxHealth: car.maxHealth, damageZone: car.damageZone, wrecked: car.wrecked,
     };
+  }
+
+  /**
+   * Emergency vehicles with sirens on. Cars ahead of one, or coming towards it, pull over to the kerb and stop until
+   * it has passed; cars about to cross its path wait short of the junction.
+   * @param {Array<{x:number, z:number, heading:number, speed?:number}>} list
+   */
+  setSirens(list) {
+    const out = this._sirens;
+    out.length = 0;
+    for (const s of Array.isArray(list) ? list : []) {
+      if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.heading)) continue;
+      out.push({ x: s.x, z: s.z, fx: Math.sin(s.heading), fz: -Math.cos(s.heading),
+        speed: Number.isFinite(s.speed) ? Math.abs(s.speed) : 0 });
+    }
+  }
+
+  /**
+   * Breakable obstacles for cars driven with vehicleStep: `near(v)` returns `{fixtures, openings, onImpact}` as
+   * vehicleStep's options (destruct-view.js `near`), or null. Only used for cars near the local player.
+   * @param {((v: object) => ({fixtures?:object[], openings?:object[], onImpact?:Function}|null|undefined))|null} near
+   */
+  setBreakables(near) {
+    this._breakables = typeof near === 'function' ? near : null;
+  }
+
+  /**
+   * vehicleStep options for a car this module does not drive (a police unit): adds the breakable obstacles from
+   * `setBreakables` to `near` (in place; a new object when it is missing) for a moving car near the local player.
+   * @param {{x:number, z:number, speed?:number, lat?:number}} v
+   * @param {object} [near] vehicleStep's options
+   * @returns {object|undefined} the options to pass on
+   */
+  breakables(v, near) {
+    const p = this._local;
+    if (!this._breakables || !p || !v || Math.abs((v.speed || 0)) + Math.abs(v.lat || 0) < 0.3
+        || Math.abs(v.x - p.x) > BREAK_RANGE || Math.abs(v.z - p.z) > BREAK_RANGE) return near;
+    const o = this._breakables(v);
+    if (!o) return near;
+    near ??= {};
+    near.fixtures = o.fixtures;
+    near.openings = o.openings;
+    near.onImpact = o.onImpact;
+    return near;
+  }
+
+  /**
+   * The horns, flashes and other driver events since the last call: `{type, id, x, z, heading, speed, kind, ...}`
+   * with type 'horn' (`brief`), 'flash', 'crash', 'skid' (a car sent sliding), 'driver-out', 'driver-in', 'flee' or
+   * 'towed'. The returned array is reused by the next call; read it straight away.
+   */
+  drainEvents() {
+    const out = this.events;
+    this.events = this._spareEvents;
+    this.events.length = 0;
+    this._spareEvents = out;
+    return out;
+  }
+
+  _emit(car, type, extra) {
+    if (this.events.length >= EVENT_CAP) return;
+    const e = { type, id: car.id, x: car.x, y: car.y, z: car.z, heading: car.heading, speed: car.speed, kind: car.kind,
+      length: car.length, width: car.width };
+    if (extra) Object.assign(e, extra);
+    this.events.push(e);
+  }
+
+  _find(id) {
+    for (const c of this.cars) if (c.id === id) return c;
+    return null;
+  }
+
+  /**
+   * Tell a car it was hit (a crash this module could not see, a shot, a shove). It reacts as to a collision.
+   * @param {number} id
+   * @param {{x?:number, z?:number, speed?:number, armed?:boolean, by?:*}} [info] who hit it and how hard
+   * @returns {boolean} whether there is such a car
+   */
+  struck(id, info = {}) {
+    const car = this._find(id);
+    if (!car) return false;
+    if (car.incident) return true;
+    const culprit = Number.isFinite(info.x) && Number.isFinite(info.z) ? { x: info.x, z: info.z, armed: !!info.armed, id: info.by } : null;
+    startIncident(car, this._clock, { loss: 0, impact: Number.isFinite(info.speed) ? info.speed : 3, culprit });
+    this._emit(car, 'crash', { impact: info.speed ?? 0 });
+    return true;
+  }
+
+  /**
+   * Live traffic cars within r metres (read-only for callers; use the methods below to change them).
+   * Useful fields: id, kind, x, z, heading, speed, temper, braking, disabled, incident, driver (on foot), health.
+   */
+  carsNear(x, z, r, out = []) {
+    out.length = 0;
+    for (const c of this.cars) if ((c.x - x) ** 2 + (c.z - z) ** 2 <= r * r) out.push(c);
+    return out;
+  }
+
+  /** Where a driver stands beside their door: side -1 is the driver's (left), 1 the passenger's. */
+  doorOf(idOrCar, side = -1) {
+    const car = typeof idOrCar === 'object' ? idOrCar : this._find(idOrCar);
+    return car ? doorPoint(car, side) : null;
+  }
+
+  /**
+   * Make a driver stop and stay put (held at gunpoint, waved down, a carjacking): they brake firmly to a standstill
+   * where they are. `release` lets them go on.
+   * @returns {boolean}
+   */
+  hold(id, seconds = Infinity) {
+    const car = this._find(id);
+    if (!car) return false;
+    car._holdUntil = this._clock + (Number.isFinite(seconds) ? Math.max(0, seconds) : 1e9);
+    return true;
+  }
+
+  /** End a `hold` or `pullOver`. */
+  release(id) {
+    const car = this._find(id);
+    if (!car) return false;
+    car._holdUntil = -1;
+    car._pull = false;
+    return true;
+  }
+
+  /** A traffic stop: the car pulls over to the kerb and waits until `release`. */
+  pullOver(id) {
+    const car = this._find(id);
+    if (!car) return false;
+    car._pull = true;
+    return true;
+  }
+
+  /**
+   * Get the driver out of a stopped car (a carjacking, an arrest). The car stays where it is, abandoned and held, until
+   * `takeCar` (a player drives it away) or it is towed once nobody is near.
+   * @param {number} id
+   * @param {{flee?:boolean, from?:{x:number,z:number}}} [opts] flee: the driver runs from `from` (default the car) and
+   *   is animated here (in `walkers`) until out of the scene; otherwise the record is only returned for the caller
+   * @returns {{id:string, carId:number, x:number, z:number, heading:number, anim:string, look:number[], speed:number,
+   *   temper:string} | null} the driver at the door, or null if there is no such car or it is still moving (over 2 m/s)
+   */
+  ejectDriver(id, { flee = true, from = null } = {}) {
+    const car = this._find(id);
+    if (!car || Math.abs(car.speed) > 2) return null;
+    const [x, z] = doorPoint(car);
+    const driver = car.driver ?? { id: `driver:${car.id}`, carId: car.id, x, z, heading: car.heading - Math.PI / 2,
+      anim: 'idle', look: lookOf(car.id), speed: 0, temper: car.temper };
+    car.driver = null;
+    car.incident = null;
+    car.disabled = false;
+    car.abandoned = true;
+    car._abandonAt = this._clock;
+    car._holdUntil = 1e9;
+    if (flee) {
+      const f = from && Number.isFinite(from.x) && Number.isFinite(from.z) ? { x: from.x, z: from.z } : { x: car.x, z: car.z };
+      this._loose.push({ driver, from: f, x0: driver.x, z0: driver.z, flee: true });
+    }
+    return driver;
   }
 
   /** A path as a number: lane paths by lane id, junction turns as -2 - their index; -1 is none. */
@@ -751,11 +1070,13 @@ export class Traffic {
     for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
     this._busy = new Set();
     this.cars = built.map((b) => {
+      const size = footprint(b.spec, b.id);
       const car = {
-        id: b.id, x: 0, z: 0, heading: 0, speed: b.speed, kind: b.kind, color: b.color, length: b.spec.length,
-        width: b.spec.width, lane: 0, via: null, _factor: b.factor, _route: b.route, _s: b.s, _back: b.back, _stuck: 0,
+        id: b.id, x: 0, z: 0, heading: 0, speed: b.speed, kind: b.kind, color: b.color, length: size.length,
+        width: size.width, lane: 0, via: null, _factor: b.factor, _route: b.route, _s: b.s, _back: b.back, _stuck: 0,
         _holds: new Set(),
       };
+      driverFields(car, this.drivers);
       if (b.route[0].lane < 0) { b.route[0].holders.add(car); car._holds.add(b.route[0]); }
       if (b.held && b.route[1] && b.route[1].lane < 0) { b.route[1].holders.add(car); car._holds.add(b.route[1]); }
       const route = b.route[0];
@@ -789,9 +1110,17 @@ export class Traffic {
     return closest;
   }
 
-  /** Distance along a car's plan from its centre to the first point within reach of an obstacle, or null. */
-  _obstacleAhead(car, look, obstacles = this._obstacles) {
-    const near = obstacles.filter((o) => Math.hypot(o.x - car.x, o.z - car.z) < look + o.r + car.length + 10);
+  /**
+   * Distance along a car's plan from its centre to the first point within reach of an obstacle, or null. `shift`
+   * moves the plan sideways (m, + right). The obstacle found, its offset to the right of the plan and its half extent
+   * across it are left in `_hitObs`, `_hitLat` and `_hitHalf`.
+   */
+  _obstacleAhead(car, look, obstacles = this._obstacles, shift = 0) {
+    const near = this._near;
+    near.length = 0;
+    for (const o of obstacles) {
+      if (o.owner !== car && Math.hypot(o.x - car.x, o.z - car.z) < look + o.r + car.length + 10) near.push(o);
+    }
     if (!near.length) return null;
     const route = car._route;
     let acc = -car._s;
@@ -804,9 +1133,14 @@ export class Traffic {
         const d1 = acc + p.cum[i + 1];
         if (d1 < 0) continue;
         if (d0 > look || (best != null && d0 > best)) break;
-        const [ax, az] = d0 < 0 ? pointAt(p.pts, p.cum, car._s) : p.pts[i];
+        let [ax, az] = d0 < 0 ? pointAt(p.pts, p.cum, car._s) : p.pts[i];
         const start = Math.max(0, d0);
-        const [bx, bz] = p.pts[i + 1];
+        let [bx, bz] = p.pts[i + 1];
+        if (shift) {
+          const sl = Math.hypot(bx - ax, bz - az) || 1;
+          const sx = (-(bz - az) / sl) * shift, sz = ((bx - ax) / sl) * shift;
+          ax += sx; az += sz; bx += sx; bz += sz;
+        }
         const dx = bx - ax;
         const dz = bz - az;
         const len = Math.hypot(dx, dz);
@@ -827,7 +1161,14 @@ export class Traffic {
           if (this.roadHeight && Number.isFinite(o.y) &&
               Math.abs(o.y - this.roadHeight(ax + t * dx, az + t * dz, road)) > 3) continue;
           const d = start + contact;
-          if (best == null || d < best) best = d;
+          if (best == null || d < best) {
+            best = d;
+            const l = len > 1e-9 ? len : 1;
+            this._hitObs = o;
+            this._hitLat = ((o.x - ax) * -dz + (o.z - az) * dx) / l;
+            this._hitHalf = o.halfWidth !== undefined
+              ? o.halfWidth * Math.abs(o.fx * dx + o.fz * dz) / l + o.r * Math.abs(o.fx * dz - o.fz * dx) / l : o.r;
+          }
         }
       }
       acc += p.length;
@@ -858,7 +1199,7 @@ export class Traffic {
         const junction = a.to >= 0 ? a.to : -1 - a.segment;
         Object.assign(path, {
           lane: -1, fromLane: a.id, toLane: b.id, junction, siblings: [], conflicts: [],
-          yielding: (RANK[a.kind] ?? 1) < (rankAt.get(a.to) ?? 0) || turn < -STRAIGHT,
+          yielding: (RANK[a.kind] ?? 1) < (rankAt.get(a.to) ?? 0) || turn < -STRAIGHT, turn,
           conn: { from: a.id, to: b.id, pts },
         });
         this._links.set(a.id * 100000 + bid, path);
@@ -903,12 +1244,16 @@ export class Traffic {
       if (this.performanceCars && r < 0.12) spec = r < 0.055 ? COUPE : RALLY;
     }
     const palette = spec === TRUCK ? TRUCK_COLORS : COLORS;
+    const id = this._id++;
+    const size = footprint(spec, id);
     const car = {
-      id: this._id++, x: 0, z: 0, heading: 0, speed: 0, kind: spec.kind,
-      color: palette[Math.floor(rng() * palette.length)], length: spec.length, width: spec.width, lane: lane.id, via: null,
+      id, x: 0, z: 0, heading: 0, speed: 0, kind: spec.kind,
+      color: palette[Math.floor(rng() * palette.length)], length: size.length, width: size.width, lane: lane.id, via: null,
       _factor: 0.85 + 0.25 * rng(), _route: [this._paths[lane.id]], _s: s, _back: null, _stuck: 0, _holds: new Set(),
     };
+    driverFields(car, this.drivers);
     car.speed = speed * car._factor;
+    car._speedSeen = car.speed;
     this._extend(car);
     this._pose(car);
     this.cars.push(car);
@@ -951,7 +1296,20 @@ export class Traffic {
       if (c._s < 22) return null;
       if (c._s < 60) speed = Math.min(speed, c.speed);
     }
-    return this._newCar(lane, 0, speed);
+    const car = this._newCar(lane, 0, speed);
+    // The same room to whatever is ahead along its way, which may have left a short entry lane already.
+    const lead = this._leader(car);
+    if (lead && lead.d < 22) {
+      this.cars.pop();
+      return null;
+    }
+    if (lead && lead.d < 60 && car.speed > lead.car.speed) car.speed = car._speedSeen = lead.car.speed;
+    // A short entry lane that ends at a junction: come in slowly enough to stop at its line.
+    if (car._route[1]?.lane < 0) {
+      const v = Math.sqrt(2 * COMFORT * Math.max(0, path.length - car.length / 2 - LINE_BUFFER));
+      if (car.speed > v) car.speed = car._speedSeen = v;
+    }
+    return car;
   }
 
   /** In a populated room, refill along radiating streets instead of waiting for a car to cross the entire atlas. */
@@ -973,6 +1331,15 @@ export class Traffic {
 
     let count = 0;
     for (const car of this.cars) {
+      // A player who has just arrived never saw cars placed blind on top of them: clear those out of the
+      // arrival square unless another, settled player is close enough to be watching them.
+      let arrivalClash = false, watched = false;
+      for (const p of focus) {
+        const d2 = (car.x - p.x) ** 2 + (car.z - p.z) ** 2;
+        if (p.arriving && d2 < 38 ** 2) arrivalClash = true;
+        else if (!p.arriving && d2 < 250 ** 2) watched = true;
+      }
+      if (arrivalClash && !watched) { this._release(car); continue; }
       let nearby = false;
       for (const p of focus) {
         const d2 = (car.x - p.x) ** 2 + (car.z - p.z) ** 2;
@@ -1123,6 +1490,18 @@ export class Traffic {
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
     car.via = p.conn ?? null;
     car.lane = p.lane >= 0 ? p.lane : p.toLane;
+    if (car._shift) {
+      // Pulled over, edging round something or swerving: off the lane centre, turned along the sideways motion.
+      car.x += Math.cos(car.heading) * car._shift;
+      car.z += Math.sin(car.heading) * car._shift;
+      car.heading += Math.atan2(car._shiftV || 0, Math.max(3, car.speed));
+    }
+    if (car._yawBack) {
+      // Pulling back into the lane after a slide: the nose comes round as it drives.
+      car.heading += car._yawBack;
+      car._yawBack *= Math.exp(-(0.4 + 0.25 * car.speed) * dt);
+      if (Math.abs(car._yawBack) < 0.005) car._yawBack = 0;
+    }
     if (car.lat || car.crashYaw || car._sideOffset || car._yawOffset) trafficRecoil(car, dt, LANE_W);
     if (this.roadHeight) car.y = this.roadHeight(car.x, car.z, this.lanes[car.lane]?.roadId);
   }
@@ -1132,14 +1511,22 @@ export class Traffic {
     car._holds.clear();
   }
 
-  /** Claim a turn through a junction, if nothing in its way is using it and nobody it must yield to is coming. */
-  _tryHold(car, conn) {
+  /**
+   * Claim a turn through a junction, if nothing in its way is using it and nobody it must yield to is coming.
+   * `yieldAll` (a right turn on red) gives way to everyone not held at a red light.
+   */
+  _tryHold(car, conn, yieldAll = false) {
     if (conn.holders.has(car)) return true;
     for (const x of conn.conflicts) if (x.holders.size) return false;
     const atStopSign = this._stopAt[conn.fromLane] !== null;
-    if (conn.yielding || atStopSign) {
+    if (conn.yielding || atStopSign || yieldAll) {
       for (const x of conn.conflicts) {
-        if (this._stopAt[x.fromLane] !== null || (!atStopSign && x.yielding)) continue;
+        if (this._stopAt[x.fromLane] !== null) {
+          // A four-way stop goes in the order drivers stopped; at the same moment, the one on the right goes first.
+          if (this.drivers && atStopSign && !this._myTurn(car, x)) return false;
+          continue;
+        }
+        if (!atStopSign && !yieldAll && x.yielding) continue;
         for (const o of x.approach) {
           if (o === car || o._redStop) continue; // held at a red light: not coming
           const dEnd = o._route[0].length - o._s;
@@ -1154,6 +1541,19 @@ export class Traffic {
     return true;
   }
 
+  /** Whether no driver waiting at another stop sign of the junction, on turn `x`, has the right of way. */
+  _myTurn(car, x) {
+    const mine = car._stopArrived;
+    if (mine === null || this._clock - mine > 6 + (car.id % 4) * 0.7) return true; // nobody waits forever
+    const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
+    for (const o of x.approach) {
+      if (o === car || o._stopArrived === null || o._stopArrived === undefined) continue;
+      if (o._stopArrived < mine - FOUR_WAY_TIE) return false;
+      if (o._stopArrived <= mine + FOUR_WAY_TIE && (o.x - car.x) * rx + (o.z - car.z) * rz > 0) return false;
+    }
+    return true;
+  }
+
   /** The nearest car ahead along this car's plan: distance between centres, and that car. */
   _leader(car) {
     const route = car._route;
@@ -1163,7 +1563,7 @@ export class Traffic {
       let best = null;
       let bestD = Infinity;
       const consider = (o) => {
-        if (o === car || (k === 0 && (o._s < car._s || (o._s === car._s && o.id < car.id)))) return;
+        if (o === car || o._aside || (k === 0 && (o._s < car._s || (o._s === car._s && o.id < car.id)))) return;
         const d = acc + o._s;
         if (d < bestD) { bestD = d; best = o; }
       };
@@ -1180,24 +1580,53 @@ export class Traffic {
 
   _sub(h, wetness, players) {
     const cars = this.cars;
+    const D = this.drivers;
+    const clock = this._clock;
     for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
     const busy = new Set();
+    // Cars pulled over or stopped after a crash, and drivers on foot, are things to pass rather than cars to follow.
+    const extra = this._extra;
+    extra.length = 0;
+    let slides = 0;
     for (const c of cars) {
+      if (c._body) slides++;
+      // Sliding or off the lane after a crash: in the way where it is, but nobody's car to follow.
+      c._aside = !!(c._body || c._offroad) || (c.speed < 3 && (c._parked || (Math.abs(c._shift) > 0.9 && c._shiftTo !== 0)
+        || (c.speed < 0.5 && (c.abandoned || (!!c.incident && c.incident.phase !== 'resume')))));
+      if (c._aside) extra.push(asideObstacle(c));
+      if (c.driver) extra.push(walkerObstacle(c.driver, c));
       const p = c._route[0];
-      p.cars.push(c);
+      if (!c._aside) p.cars.push(c);
       busy.add(p);
       const nxt = c._route[1];
-      if (p.lane >= 0 && nxt && nxt.lane < 0) { nxt.approach.push(c); busy.add(nxt); }
+      if (p.lane >= 0 && nxt && nxt.lane < 0 && !c._aside) { nxt.approach.push(c); busy.add(nxt); }
     }
+    for (const l of this._loose) extra.push(walkerObstacle(l.driver, null));
     this._busy = busy;
+    this._slides = slides;
+    const gone = this._gone ??= new Set();
+    gone.clear();
 
-    const moves = [];
     for (const car of cars) {
+      if (car._body || car._offroad || (D && this._phys && this._slideStart(car, clock, players))) {
+        this._offRoad(car, h, clock, players, wetness, gone);
+        continue;
+      }
       const route = car._route;
       const p0 = route[0];
       const v = car.speed;
-      const f = car._factor * (1 - 0.13 * wetness);
+      const tp = D ? car.temperament : null;
+      const accel = (tp ? tp.accel : ACCEL) * (car._fleeUntil > clock ? 1.6 : 1);
+      const comfort = tp ? tp.comfort : COMFORT;
+      const lane = this.lanes[car.lane];
+      const kerbLane = !!lane && lane.index === lane.count - 1;
+      const emergency = Math.min(MAX_DECEL, (CLASS[car.kind] ?? CLASS.car).brake) * (1 - WET_BRAKE * wetness);
+      let pace = tp ? tp.speed : 1;
+      if (car._limp) pace *= LIMP;
+      if (car._fleeUntil > clock) pace *= 1.25;
       // Free-road target, slowed ahead of bends and slower roads.
+      const f = car._factor * pace * (1 - 0.13 * wetness);
+      const bend = tp ? Math.sqrt(tp.bend / LAT_ACCEL) : 1;
       const v0 = Math.max(0.5, p0.speed * f);
       let vcap = Infinity;
       const horizon = (v * v) / (2 * BEND_DECEL) + 12;
@@ -1208,31 +1637,35 @@ export class Traffic {
           const d = acc + p.cum[i];
           if (d < -2) continue;
           if (d > horizon) break;
-          const lim = Math.min(p.vlim[i] * (1 - 0.08 * wetness), p.speed * f);
+          const lim = Math.min(p.vlim[i] * (1 - 0.08 * wetness) * bend, p.speed * f);
           vcap = Math.min(vcap, Math.sqrt(lim * lim + 2 * BEND_DECEL * Math.max(0, d)));
         }
         acc += p.length;
       }
-      const free = ACCEL * (1 - (v / v0) ** 4);
+      const free = accel * (1 - (v / v0) ** 4);
       let a = free;
       if (v > vcap) a = Math.min(a, -Math.min(MAX_DECEL, 2 * (v - vcap) + 0.5));
       else a = Math.min(a, 2 * (vcap - v));
       const lead = this._leader(car);
       let maxDs = Infinity;
       let heldBrake = false;
+      // What the car ahead and things in the road ask for: a driver needs time to notice when it is sudden.
+      let hazard = Infinity;
+      const standstill = tp ? tp.standstill : STANDSTILL;
       if (lead) {
         const gap = lead.d - (car.length + lead.car.length) / 2;
         const closingSpeed = v - lead.car.speed;
-        const want = STANDSTILL + Math.max(0, v * (HEADWAY + 0.33 * wetness)
-          + (v * closingSpeed) / (2 * Math.sqrt(ACCEL * COMFORT)));
-        a = Math.min(a, free - ACCEL * (want / Math.max(gap, 0.1)) ** 2);
+        const want = standstill + Math.max(0, v * ((tp ? tp.headway : HEADWAY) + 0.33 * wetness)
+          + (v * closingSpeed) / (2 * Math.sqrt(accel * comfort)));
+        hazard = free - accel * (want / Math.max(gap, 0.1)) ** 2;
         maxDs = lead.d - Math.max(MIN_CENTRES, (car.length + lead.car.length) / 2 + 1.2);
-        heldBrake = v < 0.4 && lead.car.speed < 0.4 && gap < STANDSTILL + 0.5;
+        heldBrake = v < 0.4 && lead.car.speed < 0.4 && gap < standstill + 0.5;
       }
-      function stopAt(room, deceleration = COMFORT) {
+      function stopAt(room, deceleration = comfort, sudden = false) {
         const space = Math.max(0, room);
         const atRest = space <= STOP_WINDOW && v <= STOP_SPEED;
-        a = Math.min(a, brakeToStop(v, space, deceleration));
+        if (sudden) hazard = Math.min(hazard, brakeToStop(v, space, deceleration));
+        else a = Math.min(a, brakeToStop(v, space, deceleration));
         maxDs = Math.min(maxDs, atRest ? 0 : space);
         heldBrake ||= space < 0.5 && v < 0.4;
       }
@@ -1241,11 +1674,62 @@ export class Traffic {
       const toJunction = p0.length - car._s;
       const laneRoom = toJunction - frontBumper - LINE_BUFFER;
       let wait = false;
+      // ---- Drivers: knocks, crashes, sirens, being held. Sideways targets: pulling over or round something.
+      let aside = 0;
+      let crawl = Infinity;
+      let still = false;
+      if (D) this._knocks(car, clock, players);
+      if (car.incident) {
+        const ictx = this._ictx;
+        ictx.players = players ?? NEVER;
+        ictx.aside = p0.lane >= 0 ? this._pullRoom(car, lane, kerbLane) : 0;
+        ictx.car = car;
+        const r = stepIncident(car, h, clock, ictx);
+        if (r.hold) {
+          wait = true;
+          aside = p0.lane >= 0 ? r.aside : 0;
+          if (r.crawl > 0) {
+            crawl = r.crawl;
+            if (p0.lane < 0) car.incident.until += h; // out of the junction before pulling over
+          } else still = true;
+        }
+        if (r.remove && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+          gone.add(car);
+          this.towed++;
+          this._emit(car, 'towed');
+        }
+      }
+      if (this._sirens.length && !car.incident) {
+        const crossing = this._sirenCheck(car, clock);
+        if (crossing && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) { wait = true; stopAt(laneRoom); }
+      }
+      if (!car.incident && (car._sirenUntil > clock || car._pull)) {
+        wait = true;
+        if (p0.lane >= 0) {
+          aside = this._pullRoom(car, lane, kerbLane);
+          if (Math.abs(aside - car._shift) > 0.15) crawl = Math.min(crawl, car._pull ? 3 : 4);
+          else { still = true; car._parked = car._pull; }
+        }
+      } else if (!car.incident && car._parked) {
+        car._parked = false; // pulling out again
+      }
+      if (car._holdUntil > clock) { wait = true; still = true; }
+      if (still) a = Math.min(a, v > 0.05 ? -Math.min(emergency, Math.max(1.5 * comfort, v / h)) : -v / h);
+      else if (crawl < Infinity) a = Math.min(a, 2 * (crawl - v));
+      car.indicator = car.disabled ? undefined : aside > 0.2 && Math.abs(aside - car._shift) > 0.1 ? 1
+        : aside === 0 && car._shift > 0.3 ? -1 : undefined;
+      if (car.abandoned && !car.driver && !car.incident && v < 0.1 && clock - car._abandonAt > 30
+          && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+        gone.add(car);
+        this.towed++;
+        this._emit(car, 'towed');
+      }
+      // ---- Signals.
       const sig = p0.lane >= 0 && route.length > 1 ? this._signalOf[p0.lane] : null;
       let redStop = false;
       const signalSeconds = sig ? this._signalSeconds(sig) : 0;
       if (signalSeconds >= SIGNAL_GREEN) {
-        const deceleration = COMFORT * (1 - WET_SIGNAL_BRAKING * wetness);
+        const deceleration = comfort * (tp ? tp.amber : 1) * (1 - WET_SIGNAL_BRAKING * wetness);
         const stoppingDistance = v * STOP_APPROACH_TIME + (v * v) / (2 * deceleration);
         // A turn claimed on green can clear if braking would be uncomfortable and it can
         // reach the junction before the opposing green. The existing claim survives snapshots.
@@ -1253,7 +1737,15 @@ export class Traffic {
         const entering = toJunction <= frontBumper;
         const canClear = v >= 2 && laneRoom < stoppingDistance
           && signalSeconds + toJunction / v < SIGNAL_GREEN + SIGNAL_CLEAR;
-        if (!reserved || (!entering && !canClear)) {
+        // Right on red (legal in Missouri): stop at the line first, then go when the way is clear.
+        let rightOnRed = reserved && car._rtorGo;
+        if (D && !rightOnRed && next.lane < 0 && next.turn > STRAIGHT && signalSeconds >= SIGNAL_GREEN + SIGNAL_AMBER) {
+          const first = !p0.cars.some((o) => o !== car && o._s > car._s);
+          if (first && laneRoom <= STOP_WINDOW + 0.3 && v < 0.05) car._rtor += h;
+          else car._rtor = 0;
+          if (car._rtor >= RTOR_STOP && !wait && this._tryHold(car, next, true)) rightOnRed = car._rtorGo = true;
+        }
+        if (!rightOnRed && (!reserved || (!entering && !canClear))) {
           redStop = true;
           wait = true;
           stopAt(laneRoom, deceleration);
@@ -1261,26 +1753,38 @@ export class Traffic {
         }
       }
       car._redStop = redStop;
-      // Obstacles: brake as for a stopped car just short of where the path first comes within reach.
-      if (this._obstacles.length) {
-        const block = this._obstacleAhead(car, (v * v) / (2 * COMFORT) + v * STOP_APPROACH_TIME + OBSTACLE_LOOK);
+      // ---- Obstacles: brake as for a stopped car just short of where the path first comes within reach, unless
+      // there is room to ease round it (or, in an emergency, swerve).
+      let blocked = null;
+      if (this._obstacles.length || extra.length) {
+        const look = (v * v) / (2 * comfort) + v * STOP_APPROACH_TIME + OBSTACLE_LOOK;
+        let block = this._blockAhead(car, look, car._shift);
+        if (block != null) blocked = this._hitObs;
+        if (block != null && D && !car.incident && aside === 0) block = this._evade(car, block, look, v, wetness, clock);
         if (block != null) {
           wait = true;
-          stopAt(block - frontBumper - OBSTACLE_BUFFER);
+          stopAt(block - frontBumper - OBSTACLE_BUFFER, comfort, true);
         }
       }
-      // A roadside stop applies before claiming a turn. The bumper stops beside the sign.
+      // ---- A roadside stop applies before claiming a turn. The bumper stops beside the sign.
       const stop = next && p0.lane >= 0 ? this._stopAt[p0.lane] : null;
       let stopSign = false;
       if (stop !== null && !next.holders.has(car)) {
         const room = stop - frontBumper - SIGN_BUFFER - car._s;
+        const pause = tp ? tp.stopPause : STOP_PAUSE;
+        const roll = tp ? tp.rollSpeed : STOP_SPEED;
+        const window = tp ? Math.max(STOP_WINDOW, (roll * roll) / (2 * comfort) + 0.3) : STOP_WINDOW;
         // A car restored between the sign and the turn has already pulled away from the stop.
-        if (car._stopPath !== p0) { car._stopPath = p0; car._stopWait = room < -STOP_WINDOW ? STOP_PAUSE : 0; }
-        if (car._stopWait < STOP_PAUSE) {
-          car._stopWait = room <= STOP_WINDOW && v <= STOP_SPEED ? car._stopWait + h : 0;
+        if (car._stopPath !== p0) {
+          car._stopPath = p0;
+          car._stopWait = room < -STOP_WINDOW ? pause : 0;
+          car._stopArrived = null;
         }
+        const stopped = room <= window && v <= roll;
+        if (car._stopWait < pause) car._stopWait = stopped ? car._stopWait + h : 0;
+        if (D && stopped && car._stopArrived === null) car._stopArrived = clock;
         const front = !p0.cars.some(o => o !== car && o._s > car._s);
-        const clear = !wait && car._stopWait >= STOP_PAUSE && front && (next.lane >= 0 || this._tryHold(car, next));
+        const clear = !wait && car._stopWait >= pause && front && (next.lane >= 0 || this._tryHold(car, next));
         if (!clear) {
           stopSign = true;
           wait = true;
@@ -1292,10 +1796,58 @@ export class Traffic {
       // Junctions: claim the turn ahead in good time, or stop at the end of the lane.
       if (!redStop && !stopSign && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) {
         const dEnd = p0.length - car._s;
-        const front = !p0.cars.some((o) => o !== car && o._s > car._s);
-        const claim = front && dEnd < (v * v) / (2 * COMFORT) + CLAIM_MARGIN && this._tryHold(car, next);
+        // The first car claims the turn; with drivers, a car close behind one already going through follows it.
+        const front = !p0.cars.some((o) => o !== car && o._s > car._s)
+          || (D && !!lead && lead.d < v * 2.5 + 12 && commits(lead.car, p0.lane));
+        const claim = front && dEnd < (v * v) / (2 * comfort) + CLAIM_MARGIN && this._tryHold(car, next);
         if (!claim) stopAt(laneRoom);
       }
+      if (D) {
+        // A junction just beyond this one (or beyond a short lane): drivers see it coming and slow to a speed they
+        // could stop from at its line, but roll on to the lane before it, where they can claim it.
+        let room = -car._s - frontBumper - LINE_BUFFER;
+        for (let k = 0; k < route.length - 1 && room < (v * v) / (2 * comfort) + CLAIM_MARGIN; k++) {
+          room += route[k].length;
+          const conn = route[k + 1];
+          if (conn.lane >= 0 || (k === 0 && p0.lane >= 0) || route[k].lane < 0) continue;
+          if (!conn.holders.has(car)) {
+            const margin = comfort * STOP_APPROACH_TIME;
+            const target = Math.max(APPROACH_ROLL, Math.sqrt(margin * margin + 2 * comfort * Math.max(0, room)) - margin);
+            if (target < v) a = Math.min(a, STOP_RESPONSE * (target - v));
+            break;
+          }
+        }
+      }
+      // ---- A sudden need to brake hard: nothing happens for a reaction time (the foot comes off the throttle), then
+      // the driver brakes as hard as the brakes and the road allow. A driver already braking reacts at once.
+      if (D) {
+        // Brake lights coming on hard ahead, or something suddenly in the way: until the driver has reacted they
+        // keep what their feet were doing (or just lift off).
+        const leadHard = !!lead && lead.car._decel > 3 && lead.d < 90;
+        if (car._hazard < 0 && v > 2
+            && ((-hazard > HAZARD * comfort && car._decel < 0.5 * comfort) || (leadHard && !car._leadHard))) {
+          car._hazard = clock;
+          car._reaction = reactionTime(car, clock);
+          car._heldA = Math.min(car._lastA, -COAST);
+          car._reacted = false;
+          car._cutIn = !!lead && lead.car.id !== car._leadId && -hazard > HAZARD * comfort;
+        }
+        car._leadHard = leadHard;
+        car._leadId = lead ? lead.car.id : -1;
+        if (car._hazard >= 0) {
+          if (clock - car._hazard < car._reaction) hazard = Math.max(hazard, car._heldA);
+          else {
+            if (!car._reacted) {
+              car._reacted = true;
+              if (car._cutIn && v > 5 && car.temper !== 'cautious') this._horn(car, clock, true); // cut up
+            }
+            if (-hazard < comfort) car._hazard = -1;
+          }
+        }
+        a = Math.max(Math.min(a, hazard), -emergency);
+        car._lastA = a;
+        this._patience(car, lead, blocked, v, v0, h, clock);
+      } else a = Math.min(a, hazard);
       // Feed in throttle gently when a queue starts moving again.
       a = clamp(a, -MAX_DECEL, 0.45 + v);
       let nv = Math.max(0, v + a * h);
@@ -1304,23 +1856,40 @@ export class Traffic {
         ds = Math.max(0, maxDs);
         nv = Math.min(nv, ds / h);
       }
-      if (heldBrake || (v - nv) / h >= BRAKE_DECEL) car._brakeUntil = this._clock + BRAKE_HOLD;
-      car.braking = car._brakeUntil > this._clock;
-      moves.push([car, ds, nv]);
+      if (heldBrake || (v - nv) / h >= BRAKE_DECEL) car._brakeUntil = clock + BRAKE_HOLD;
+      car.braking = car._brakeUntil > clock;
+      car._decel = (v - nv) / h;
+      if (car._evadeObs && car._evadeUntil <= clock) {
+        // Stay out until what was passed is behind the car, then pull back in.
+        const o = car._evadeObs;
+        const along = (o.x - car.x) * Math.sin(car.heading) - (o.z - car.z) * Math.cos(car.heading);
+        if (along > -(o.r + car.length / 2 + 1.5) && along < 30 && !(Math.abs(o.speed || 0) > 1)) car._evadeUntil = clock + h;
+        else car._evadeObs = null;
+      }
+      car._shiftTo = aside !== 0 ? aside : car._evadeUntil > clock ? car._evadeTo : 0;
+      car._ds = ds;
+      car._nv = nv;
     }
 
-    const gone = new Set();
-    for (const [car, ds, nv] of moves) {
+    for (const car of cars) {
+      if (gone.has(car)) continue;
+      if (car._body || car._offroad) {
+        car._speedSeen = car.speed;
+        car._latSeen = car.lat || 0;
+        continue;
+      }
+      const nv = car._nv;
       car.speed = nv;
-      car._s += ds;
+      car._s += car._ds;
       car._stuck = nv < 0.2 && !car._wait ? car._stuck + h : 0;
       while (car._s > car._route[0].length) {
         if (car._route.length === 1) { gone.add(car); break; }
         car._s -= car._route[0].length;
         const left = car._route.shift();
         car._back = left;
-        if (left === car._stopPath) { car._stopPath = null; car._stopWait = 0; }
+        if (left === car._stopPath) { car._stopPath = null; car._stopWait = 0; car._stopArrived = null; }
         if (left.lane < 0) { left.holders.delete(car); car._holds.delete(left); }
+        else { car._rtor = 0; car._rtorGo = false; }
         const now = car._route[0];
         if (now.lane < 0 && !now.holders.has(car)) { now.holders.add(car); car._holds.add(now); }
         this._extend(car);
@@ -1329,12 +1898,20 @@ export class Traffic {
         gone.add(car);
         this.removedStuck++;
       }
-      if (!gone.has(car)) this._pose(car, h);
+      if (gone.has(car)) continue;
+      if (car._shift || car._shiftTo) this._slide(car, h);
+      this._pose(car, h);
+      car._speedSeen = car.speed;
+      car._latSeen = car.lat || 0;
     }
     if (gone.size) {
-      for (const car of gone) this._release(car);
+      for (const car of gone) {
+        this._release(car);
+        if (car.driver) { this._loose.push({ driver: car.driver, from: null, x0: car.driver.x, z0: car.driver.z, flee: false }); car.driver = null; }
+      }
       this.cars = cars.filter((c) => !gone.has(c));
     }
+    if (this._loose.length) this._stepLoose(h);
 
     this._clock += h;
     if (this._taken.length && this._taken[0].until < this._clock) this._taken = this._taken.filter((t) => t.until >= this._clock);
@@ -1346,6 +1923,388 @@ export class Traffic {
     }
   }
 
+  // ---------- drivers (only with `drivers`, or when a hook asks) ----------
+
+  /** The nearest obstacle ahead in either list (`_obstacles`, then pulled-over cars and people on foot). */
+  _blockAhead(car, look, shift) {
+    let best = this._obstacles.length ? this._obstacleAhead(car, look, this._obstacles, shift) : null;
+    if (!this._extra.length) return best;
+    const o = this._hitObs, lat = this._hitLat, half = this._hitHalf;
+    const d = this._obstacleAhead(car, look, this._extra, shift);
+    if (d != null && (best == null || d < best)) return d;
+    this._hitObs = o; this._hitLat = lat; this._hitHalf = half;
+    return best;
+  }
+
+  /**
+   * Ease round a standing obstacle (a parked or pulled-over car, a person) when there is room in the lane, keeping
+   * clear of oncoming traffic; in an emergency swerve as hard as the tyres allow. Returns the distance still to stop
+   * in, or null when the way round is clear in time.
+   */
+  _evade(car, block, look, v, wetness, clock) {
+    const o = this._hitObs;
+    if (!o || (Number.isFinite(o.speed) && Math.abs(o.speed) > 1)) return block;
+    const L = this._hitLat + car._shift; // its offset from the lane centre
+    const reach = this._hitHalf + car.width / 2 + 0.35;
+    const lane = this.lanes[car.lane];
+    const maxRight = lane && lane.index === lane.count - 1 ? Math.max(0, Math.min(0.7, lane.edge - car.width / 2 - 0.2)) : 0.4;
+    const left = L - reach, right = L + reach;
+    let s = null;
+    if (left >= -SHIFT_LEFT && !(right <= maxRight && right < -left)) s = left;
+    else if (right <= maxRight) s = right;
+    if (s == null) return block;
+    if (this._blockAhead(car, look, s) != null) { this._hitObs = o; return block; }
+    if (s < -0.4 && !this._leftClear(car, look)) return block;
+    // Time to get across: comfortable, or a swerve on the edge of grip when there is no time.
+    const dist = Math.max(0, block - car.length / 2 - OBSTACLE_BUFFER);
+    const tHit = dist / Math.max(v, 0.1);
+    const across = Math.abs(s - car._shift);
+    const vMax = Math.min(2.5, 0.3 * v + 0.05);
+    const time = (aLat) => Math.max(2 * Math.sqrt(across / aLat), across / vMax);
+    const grip = (CLASS[car.kind] ?? CLASS.car).grip * SWERVE_GRIP * (1 - 0.3 * wetness);
+    car._evadeTo = s;
+    car._evadeUntil = clock + 0.8;
+    car._evadeObs = o;
+    if (time(PASS_ACCEL) <= tHit) { car._latAccel = PASS_ACCEL; return null; }
+    car._latAccel = grip;
+    if (car._swerveAt === undefined || clock - car._swerveAt > 3) {
+      car._swerveAt = clock;
+      if (v > 6 && o.halfWidth === undefined) this._horn(car, clock, true); // someone stepped out
+    }
+    return time(grip) <= tHit ? null : block;
+  }
+
+  /** Nobody coming the other way, or alongside on the left, within `ahead` metres. */
+  _leftClear(car, ahead) {
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+    for (const c of this.cars) {
+      if (c === car) continue;
+      const rx = c.x - car.x, rz = c.z - car.z;
+      const side = -(rx * Math.cos(car.heading) + rz * Math.sin(car.heading)); // + left
+      if (side < 0.8 || side > 6.5) continue;
+      const along = rx * fx + rz * fz;
+      const oncoming = Math.sin(c.heading) * fx - Math.cos(c.heading) * fz < -0.3;
+      if (oncoming ? along > -6 && along < ahead + 4 * c.speed + 8 : along > -10 && along < 10) return false;
+    }
+    return true;
+  }
+
+  /** Move a car sideways toward its target offset, as fast as its speed and lateral grip allow. */
+  _slide(car, h) {
+    const err = car._shiftTo - car._shift;
+    const aLat = car._latAccel || PASS_ACCEL;
+    const vMax = Math.min(2.5, 0.3 * car.speed + 0.05);
+    const want = Math.sign(err) * Math.min(vMax, Math.sqrt(2 * aLat * Math.abs(err)));
+    car._shiftV += clamp(want - car._shiftV, -aLat * h, aLat * h);
+    car._shift += car._shiftV * h;
+    if (Math.abs(car._shiftTo - car._shift) < 0.02 && Math.abs(car._shiftV) < 0.08) {
+      car._shift = car._shiftTo;
+      car._shiftV = 0;
+      if (!car._shift) car._latAccel = PASS_ACCEL;
+    }
+  }
+
+  /** How far right a car can pull over in its lane. */
+  _pullRoom(car, lane, kerbLane) {
+    if (!lane) return INNER_ASIDE;
+    return kerbLane ? clamp(lane.edge - car.width / 2 - 0.15, 0.2, KERB_ASIDE) : INNER_ASIDE;
+  }
+
+  /** Pull over for a siren behind or ahead; returns true if one is about to cross the car's path. */
+  _sirenCheck(car, clock) {
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+    let crossing = false;
+    for (const s of this._sirens) {
+      const rx = car.x - s.x, rz = car.z - s.z;
+      if (Math.abs(rx) > SIREN_RANGE || Math.abs(rz) > SIREN_RANGE) continue;
+      const ahead = rx * s.fx + rz * s.fz; // car in front of the siren along its travel
+      const lat = -rx * s.fz + rz * s.fx;
+      const same = fx * s.fx + fz * s.fz;
+      if (s.speed < 1.5) {
+        if (Math.hypot(rx, rz) < 30) car._sirenUntil = Math.max(car._sirenUntil, clock + 0.5); // a stopped one: ease past
+        continue;
+      }
+      if (ahead < -4) continue; // it has gone by
+      if (Math.abs(same) < 0.5) {
+        // Heading across its path: wait short of the junction.
+        if (ahead < 70 && Math.abs(lat) < 60 && lat * (-fx * s.fz + fz * s.fx) < 0) crossing = true;
+        continue;
+      }
+      if (Math.abs(lat) > 14) continue;
+      if ((same > 0.5 && ahead < SIREN_RANGE) || (same < -0.5 && ahead < 80)) car._sirenUntil = clock + 2;
+    }
+    return crossing;
+  }
+
+  /** Knocks since the last step: a loss of health, or a shove the car did not make itself. */
+  _knocks(car, clock, players) {
+    const lost = Number.isFinite(car.health) ? car._healthSeen - car.health : 0;
+    const shove = Math.hypot(car.speed - car._speedSeen, (car.lat || 0) - car._latSeen);
+    if (lost <= 0.5 && shove <= 1.2) return;
+    car._healthSeen = car.health;
+    const inc = car.incident;
+    if (inc && car.driver) {
+      // Hit again while standing outside: run.
+      if (inc.phase !== 'flee') {
+        inc.phase = 'flee';
+        inc.fleeFrom = [car.driver.x, car.driver.z];
+        car.abandoned = true;
+        this._emit(car, 'flee');
+      }
+      return;
+    }
+    if (inc && inc.phase !== 'resume' && !(lost > 0.5 && inc.severity === 'minor')) return;
+    let culprit = null, best = 14;
+    for (const p of players ?? NEVER) {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+      const d = Math.hypot(p.x - car.x, p.z - car.z);
+      if (d < best) { best = d; culprit = p; }
+    }
+    startIncident(car, clock, { loss: lost / (car.maxHealth || 100), impact: shove, culprit });
+    this._emit(car, 'crash', { impact: shove, loss: lost });
+  }
+
+  // ---------- crashes off the lane (with `physics`) ----------
+
+  /** A hard sideways knock or spin near the local player: the car leaves its lane and slides on the tyre model. */
+  _slideStart(car, clock, players) {
+    if (Math.abs(car.lat || 0) < SLIDE_LAT && Math.abs(car.crashYaw || 0) < SLIDE_YAW) return false;
+    const me = this._local;
+    if (this._slides >= SLIDE_MAX || !me || Math.abs(car.x - me.x) > SLIDE_RANGE || Math.abs(car.z - me.z) > SLIDE_RANGE) return false;
+    let b;
+    try {
+      b = this._phys.newVehicle(car.kind, [car.x, car.z], car.heading,
+        { id: car.id, colour: car.color, variant: carModel(car.kind, `traffic:${car.id}`) }); // the model it is drawn as
+    } catch {
+      return false;
+    }
+    b.y = Number.isFinite(car.y) ? car.y : 0;
+    if (car.damageZone) b.damageZone = car.damageZone;
+    car._body = b;
+    car.sliding = true;
+    car._slideAt = clock;
+    car._slideReact = reactionTime(car, clock);
+    car._restFor = 0;
+    this._slides++;
+    this._release(car); // its turn through a junction is gone
+    car._shift = car._shiftTo = car._shiftV = car._yawBack = 0; // x, z and heading are where it really is
+    car._sideOffset = car._yawOffset = 0;
+    car._parked = false;
+    car._evadeUntil = -1;
+    car.indicator = undefined;
+    this._emit(car, 'skid', { lat: car.lat || 0, spin: car.crashYaw || 0 });
+    return true;
+  }
+
+  /** A car off its lane: sliding, then where it stopped until it can pull back in or is towed away. */
+  _offRoad(car, h, clock, players, wetness, gone) {
+    car._ds = 0;
+    car._wait = true;
+    if (this.drivers) this._knocks(car, clock, players);
+    if (car._body) {
+      this._slideStep(car, h, clock, wetness);
+      car._nv = car.speed;
+      return;
+    }
+    car.speed = car._nv = 0;
+    car.braking = false;
+    car._decel = 0;
+    if (car.incident) {
+      const ictx = this._ictx;
+      ictx.players = players ?? NEVER;
+      ictx.aside = 0;
+      ictx.car = car;
+      const r = stepIncident(car, h, clock, ictx);
+      if (r.remove && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+        gone.add(car);
+        this.towed++;
+        this._emit(car, 'towed');
+      }
+      if (!r.done) return;
+    }
+    if (car.abandoned) {
+      if (!car.driver && clock - car._abandonAt > 30 && !someoneNear(players, car.x, car.z, TOW_CLEAR)) {
+        gone.add(car);
+        this.towed++;
+        this._emit(car, 'towed');
+      }
+      return;
+    }
+    if (car._holdUntil > clock || this._rejoin(car)) return;
+    if (!car.stranded && !this._laneFit(car)) this._strand(car, clock);
+  }
+
+  /** One step of a sliding car under vehicleStep: the driver brakes once they react; fences and poles can give way. */
+  _slideStep(car, h, clock, wetness) {
+    const b = car._body;
+    // Pushes from other vehicles since the last step are on the car record: carry them into the body.
+    b.x = car.x; b.z = car.z; b.heading = car.heading;
+    b.speed = car.speed; b.lat = car.lat || 0; b.crashYaw = car.crashYaw || 0;
+    if (Number.isFinite(car.health)) b.health = car.health;
+    const others = this._slideOthers;
+    others.length = 0;
+    for (const o of this.cars) if (o !== car && Math.abs(o.x - car.x) < 16 && Math.abs(o.z - car.z) < 16) others.push(o);
+    const opts = this._slideOpts;
+    opts.wetness = wetness;
+    const me = this._local;
+    const brk = this._breakables && me && Math.abs(b.x - me.x) < BREAK_RANGE && Math.abs(b.z - me.z) < BREAK_RANGE
+      ? this._breakables(b) : null;
+    opts.fixtures = brk?.fixtures;
+    opts.openings = brk?.openings;
+    opts.onImpact = brk?.onImpact;
+    const input = this._slideInput;
+    input.brake = !b.wrecked && clock - car._slideAt >= car._slideReact;
+    this._phys.vehicleStep(b, input, this._phys.world, h, opts);
+    car.x = b.x; car.z = b.z; car.heading = b.heading;
+    if (Number.isFinite(b.y)) car.y = b.y;
+    car.speed = b.speed; car.lat = b.lat; car.crashYaw = b.crashYaw || 0;
+    if (Number.isFinite(car.health)) {
+      car.health = b.health;
+      if (b.wrecked) car.wrecked = true;
+    }
+    if (b.damageZone) car.damageZone = b.damageZone;
+    car.braking = input.brake;
+    car._decel = 0;
+    const moving = Math.hypot(b.speed, b.lat) > 0.25 || Math.abs(b.crashYaw || 0) > 0.05;
+    car._restFor = moving ? 0 : car._restFor + h;
+    if (car._restFor >= SLIDE_REST || clock - car._slideAt > SLIDE_LONGEST) this._slideEnd(car, clock);
+  }
+
+  /** Come to rest: from here a drivable car near its lane pulls back in after the incident, any other waits for a tow. */
+  _slideEnd(car, clock) {
+    car._body = null;
+    car.sliding = false;
+    car._offroad = true;
+    car.speed = car._nv = 0;
+    car.lat = car.crashYaw = 0;
+    car._restFor = 0;
+    car.braking = false;
+    const inc = car.incident;
+    if (inc && inc.phase === 'shaken') inc.until = Math.max(inc.until, clock + 1 + idHash(car.id, 24));
+    if (!this._laneFit(car)) this._strand(car, clock);
+  }
+
+  /** Off the road, across it or broken: the driver gets out and waits with the car for a tow. */
+  _strand(car, clock) {
+    car.stranded = true;
+    car.disabled = true;
+    if (car.driver || car.abandoned) return; // already out, or gone
+    if (!car.incident) startIncident(car, clock, { loss: 0, impact: 0 });
+    const inc = car.incident;
+    if (inc.plan !== 'flee') inc.plan = 'disabled';
+    if (inc.phase === 'resume') { inc.phase = 'shaken'; inc.until = clock + 1; }
+    car.disabled = true;
+  }
+
+  /**
+   * Where a car off its lane stands against the lane it was on: `{s, offset (m, + right), yaw (rad)}` when it is
+   * drivable and close enough to pull back in, else null. The record is reused.
+   */
+  _laneFit(car) {
+    const p = car._route[0];
+    if (!p || p.lane < 0 || car.wrecked || car.abandoned) return null;
+    if (Number.isFinite(car.health) && Number.isFinite(car.maxHealth) && car.health < 0.4 * car.maxHealth) return null;
+    const pts = p.pts;
+    let best = Infinity, bs = 0, bh = 0, off = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const ax = pts[i][0], az = pts[i][1], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az;
+      const l2 = dx * dx + dz * dz;
+      if (l2 < 1e-9) continue;
+      const t = clamp(((car.x - ax) * dx + (car.z - az) * dz) / l2, 0, 1);
+      const qx = ax + dx * t, qz = az + dz * t;
+      const d2 = (car.x - qx) ** 2 + (car.z - qz) ** 2;
+      if (d2 >= best) continue;
+      best = d2;
+      bs = p.cum[i] + t * Math.sqrt(l2);
+      bh = Math.atan2(dx, -dz);
+      off = (car.x - qx) * Math.cos(bh) + (car.z - qz) * Math.sin(bh);
+    }
+    const yaw = Math.atan2(Math.sin(car.heading - bh), Math.cos(car.heading - bh));
+    if (off < -REJOIN_LEFT || off > REJOIN_RIGHT || Math.abs(yaw) > REJOIN_YAW
+        || bs < car.length / 2 || bs > p.length - car.length / 2) return null;
+    const fit = car._fit ??= { s: 0, offset: 0, yaw: 0 };
+    fit.s = bs;
+    fit.offset = off;
+    fit.yaw = yaw;
+    return fit;
+  }
+
+  /** Pull back into the lane from where the car stopped, when there is a gap. */
+  _rejoin(car) {
+    const fit = this._laneFit(car);
+    if (!fit) return false;
+    for (const o of car._route[0].cars) {
+      if (o === car) continue;
+      const ahead = o._s - fit.s;
+      if (ahead > -(car.length + 4 + 2 * o.speed) && ahead < car.length + 2) return false;
+    }
+    car._s = fit.s;
+    car._shift = fit.offset;
+    car._shiftTo = car._shiftV = 0;
+    car._yawBack = fit.yaw;
+    car._offroad = false;
+    car.stranded = false;
+    car.disabled = false;
+    car.speed = car._nv = car._ds = 0;
+    car.lat = car.crashYaw = car._sideOffset = car._yawOffset = 0;
+    return true;
+  }
+
+  /** Honking at whoever is in the way, and flashing the lights at a slow car ahead. */
+  _patience(car, lead, blocked, v, v0, h, clock) {
+    const t = car.temperament;
+    const front = lead ? lead.d - (car.length + lead.car.length) / 2 : Infinity;
+    // Stuck behind something that is not going anywhere: a person or car in the road, a driver who stopped dead.
+    const stalled = lead && lead.car.speed < 0.3 && front < 8
+      && (lead.car._holdUntil > clock || (lead.car.incident && !lead.car._aside) || (!lead.car._wait && lead.car._stuck > 2));
+    if (v < 0.5 && (blocked || stalled) && !car.incident) {
+      car._blocked += h;
+      if (car._blocked > t.patience && clock > car._hornAt) {
+        this._horn(car, clock, car._blocked < t.patience + 2);
+        car._hornAt = clock + HORN_GAP * (1 + idHash(car.id, Math.floor(clock)));
+      }
+    } else car._blocked = 0;
+    // Tailgating a slower car on an open road: flash it to move over.
+    if (t.name === 'aggressive' && lead && v > 8 && front < v * 1.1 && lead.car.speed < 0.85 * v0) car._tailgate += h;
+    else car._tailgate = Math.max(0, car._tailgate - h);
+    if (car._tailgate > 4 && clock > car._flashUntil + 8) {
+      car._flashUntil = clock + 0.7;
+      this._emit(car, 'flash');
+    }
+    car.flashing = car._flashUntil > clock && ((car._flashUntil - clock) % 0.35) > 0.15;
+  }
+
+  _horn(car, clock, brief) {
+    if (clock < car._hornAt - HORN_GAP) return;
+    car._hornAt = Math.max(car._hornAt, clock + 1);
+    this._emit(car, 'horn', { brief });
+  }
+
+  /** Drivers on foot without a car: they run from where the trouble was, then are gone. */
+  _stepLoose(h) {
+    const loose = this._loose;
+    for (let i = loose.length - 1; i >= 0; i--) {
+      const l = loose[i];
+      const d = l.driver;
+      if (l.flee) {
+        const from = l.from ?? { x: l.x0, z: l.z0 };
+        let dx = d.x - from.x, dz = d.z - from.z;
+        const n = Math.hypot(dx, dz);
+        if (n < 0.1) { dx = Math.cos(d.heading); dz = Math.sin(d.heading); } else { dx /= n; dz /= n; }
+        d.x += dx * 3.9 * h;
+        d.z += dz * 3.9 * h;
+        d.heading = Math.atan2(dx, -dz);
+        d.anim = 'flee';
+        d.speed = 3.9;
+      } else {
+        l.t = (l.t ?? 0) + h;
+        d.anim = 'idle';
+        d.speed = 0;
+      }
+      if (Math.hypot(d.x - l.x0, d.z - l.z0) > 55 || (l.t ?? 0) > 40) loose.splice(i, 1);
+    }
+  }
+
   /**
    * Advance the traffic. Steps longer than 1 s are clamped; the rest is split into steps of at most 0.05 s.
    * @param {number} dt seconds
@@ -1353,10 +2312,16 @@ export class Traffic {
    * @param {Array<{x:number, z:number, heading?: number}>} [players] host-side focus positions for local spawning
    */
   step(dt, wetness = 0, players) {
+    const me = Array.isArray(players) ? players[0] : null;
+    this._local = me && Number.isFinite(me.x) && Number.isFinite(me.z) ? me : null;
     const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
     const wet = clamp(Number.isFinite(wetness) ? wetness : 0, 0, 1);
     const n = Math.ceil(total / SUB_DT - 1e-9);
     for (let i = 0; i < n; i++) this._sub(total / n, wet, players);
     this.time += total;
+    const w = this.walkers;
+    w.length = 0;
+    for (const c of this.cars) if (c.driver) w.push(c.driver);
+    for (const l of this._loose) w.push(l.driver);
   }
 }

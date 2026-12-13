@@ -1,13 +1,17 @@
 // Instanced vehicle meshes and shared wheel, lamp, rotor and smoke batches.
 import * as THREE from 'three';
-import { markFinishes, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHICLE_ROOF } from './vehicle-paint.js';
-import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE } from './fleet-detail.js';
+import { markFinishes, packCabin, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHICLE_ROOF, VEHICLE_DRIVER, VEHICLE_BURNT, VEHICLE_FIRE } from './vehicle-paint.js';
+import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE, MIRROR_GLASS, LIVERY_WHITE } from './fleet-detail.js';
 import { addWheelBrake } from './car-detail.js';
-import { vehicleTrim } from './vehicle.js';
+import { vehicleTrim, PUNCTURE } from './vehicle.js';
+import { modelSize } from './vehicle-variants.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { ackermann } from './drive-dynamics.js';
 import { normalSignal, signalLit, signalMounts } from './car-signals.js';
+import { LampGlow } from './car-lamp-glow.js';
+import { buildCarBody, carVariant, hasCarBody, BODY_VARIANTS, CAR_EXTRAS, CAR_PANE } from './car-body.js';
+import { markDoorGlass } from './car-theft-glass.js';
 
 /** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
 const SIGNAL_LAMPS = 96;
@@ -42,6 +46,18 @@ export class Mesher {
     /** @type {number[]} */ this.p = [];
     /** @type {number[]} */ this.n = [];
     /** @type {number[]} */ this.c = [];
+    /** Door and glass tags per vertex ([door, hinge x, hinge z, pane + 1]), kept only once a tag is set. */
+    /** @type {number[]} */ this.d = [];
+    /** @type {number[] | null} */ this.tag = null;
+  }
+
+  /** Tag the vertices just added with the current `tag` (zero-filled before the first tag). */
+  #tagLast(count) {
+    if (!this.tag && !this.d.length) return;
+    const before = this.p.length / 3 - count;
+    while (this.d.length < before * 4) this.d.push(0);
+    const t = this.tag ?? [0, 0, 0, 0];
+    for (let i = 0; i < count; i++) this.d.push(t[0], t[1], t[2], t[3]);
   }
 
   /**
@@ -64,6 +80,7 @@ export class Mesher {
     this.p.push(...a, ...b, ...c);
     this.n.push(...(na ?? f), ...(nb ?? f), ...(nc ?? f));
     for (let i = 0; i < 3; i++) this.c.push(shade[0], shade[1], shade[2]);
+    this.#tagLast(3);
     return this;
   }
 
@@ -81,6 +98,7 @@ export class Mesher {
     for (let i = 0; i < pos.length; i++) { this.p.push(pos[i]); this.n.push(nor[i]); }
     if (shade) for (let i = 0; i < pos.length / 3; i++) this.c.push(shade[0], shade[1], shade[2]);
     else for (const v of g.attributes.color.array) this.c.push(v);
+    this.#tagLast(pos.length / 3);
     g.dispose();
     geo.dispose();
     return this;
@@ -168,6 +186,10 @@ export class Mesher {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.d.length) {
+      while (this.d.length < this.p.length / 3 * 4) this.d.push(0);
+      g.setAttribute('aDoor', new THREE.Float32BufferAttribute(this.d, 4));
+    }
     g.computeBoundingBox();
     g.computeBoundingSphere();
     return g;
@@ -430,7 +452,7 @@ function sedanCabin(m, body, police) {
     const nose = [side * .884, .936, -.877];
     const sides = [[0, -1, 0], [side, 0, 0], [0, 1, 0], [-side, 0, 0]];
     for (let i = 0; i < mirror.length; i++) m.tri(nose, mirror[i], mirror[(i + 1) % mirror.length], body, sides[i]);
-    insetPane(m, mirror, GLASS, [0, 0, 1], DARK, .14);
+    insetPane(m, mirror, MIRROR_GLASS, [0, 0, 1], DARK, .14);
   }
   const frontCrown = [0, 1.438, -.431], rearCrown = [0, 1.432, .755];
   const roof = police ? PAINT : body;
@@ -505,7 +527,7 @@ function pickupBody(m) {
     m.box(.076, .039, .116, side * .910, 1.139, -1.205, DARK);
     m.box(.167, .137, .126, side * .971, 1.213, -1.216, PAINT, 0, side * .12);
     m.quad([side * .919, 1.167, -1.148], [side * 1.035, 1.171, -1.133], [side * 1.028, 1.255, -1.131],
-      [side * .923, 1.258, -1.146], GLASS, [0, 0, 1]);
+      [side * .923, 1.258, -1.146], MIRROR_GLASS, [0, 0, 1]);
 
     // Folded bed sides, separate hard cap and dark inner liner.
     const sillSide = [side * .936, .942, 2.83], frontSide = [side * .959, .95, .43];
@@ -596,7 +618,7 @@ function suvBody(m) {
       [side * .849, 1.087, -.811], DARK, [0, 1, 0]);
     m.box(.103, .083, .157, side * .912, 1.137, -.868, PAINT, 0, side * .10);
     m.quad([side * .879, 1.108, -.787], [side * .950, 1.112, -.776], [side * .954, 1.167, -.775],
-      [side * .883, 1.165, -.787], GLASS, [0, 0, 1]);
+      [side * .883, 1.165, -.787], MIRROR_GLASS, [0, 0, 1]);
     for (const z of [-.947, .321, .998]) {
       const shoulder = bodySide(SUV, z)[1][1];
       bodyMark(m, SUV, side, z, z + .012, .501, shoulder, DARK);
@@ -649,7 +671,7 @@ function deliveryCab(m) {
     m.box(.218, .048, .096, side * 1.093, 1.990, -3.087, DARK);
     m.box(.128, .270, .128, side * 1.155, 2.071, -3.110, DARK);
     m.quad([side * 1.117, 1.953, -3.041], [side * 1.200, 1.956, -3.041], [side * 1.200, 2.177, -3.041],
-      [side * 1.117, 2.175, -3.041], GLASS, [0, 0, 1]);
+      [side * 1.117, 2.175, -3.041], MIRROR_GLASS, [0, 0, 1]);
     insetPane(m, [[side * .580, .927, -3.996], [side * .829, .943, -3.996], [side * .844, 1.159, -3.996],
       [side * .579, 1.151, -3.996]], HEAD_LENS, [0, 0, -1], DARK, .098);
     faceStrip(m, side * .626, side * .791, .956, .989, -4, [.49, .27, .071], -1);
@@ -796,7 +818,7 @@ function grandTourer(m) {
     for (const [i,dir] of [[0,[0,-1,0]],[1,out],[2,[0,1,0]],[3,[-s,0,0]]]) {
       m.tri(tip,mirror[i],mirror[(i+1)%4],PAINT,dir);
     }
-    insetPane(m,mirror,GLASS,rear,DARK,.17);
+    insetPane(m,mirror,MIRROR_GLASS,rear,DARK,.17);
     // Hood extractors sit just above the centre deck.
     const outlet = (x,z) => [s*x,bodySection(GT.sections,z)[4]+.005,z];
     m.quad(outlet(.175,-2.07),outlet(.33,-2.07),outlet(.413,-1.65),outlet(.226,-1.65),BLACK,[0,1,0]);
@@ -893,7 +915,7 @@ function vesperBody(m) {
     m.box(.097,.056,1.80,s*.813,.25,0,ink);
     m.beam([s*.735,.842,-.62],[s*.901,.913,-.544],.022,.017,ink);
     m.loft([[.888,.068,.044,-.565,s*.902],[.924,.101,.083,-.603,s*.902],[.965,.074,.053,-.598,s*.902]],10,ink);
-    insetPane(m,[[s*.827,.897,-.52],[s*.978,.9,-.52],[s*.971,.948,-.52],[s*.834,.95,-.52]],GLASS,back);
+    insetPane(m,[[s*.827,.897,-.52],[s*.978,.9,-.52],[s*.971,.948,-.52],[s*.834,.95,-.52]],MIRROR_GLASS,back);
     // Central spine and a pair of tapered channels tracing the hood.
     for (let i=1;i<=6;i++) {
       const a=body.sections[i-1], b=body.sections[i];
@@ -1201,10 +1223,121 @@ const DESIGNS = {
 };
 
 const GLOW_TYPES = { head: 0, tail: 1, red: 2, blue: 3, beacon: 4 };
+/** Struck side of `lastHit` (vehicle-impact.js) as the shader's code. */
+const HIT_SIDES = { front: 1, rear: 2, left: 3, right: 4 };
+const glowsOf = (des, s) => des.glows.map(([x, y, z, w, h, d, type]) =>
+  ({ x: x * s[0], y: y * s[1], z: z * s[2], w: w * s[0], h: h * s[1], d: d * s[2], type: GLOW_TYPES[type] }));
 
-/** Design for a kind at a footprint: semis for long trucks. */
-function designFor(kind, dims) {
+/**
+ * Every chassis carries `aDoor` ([door, hinge x, hinge z, pane + 1]). Lofted bodies author it; older bodies get their
+ * front door windows from the theft module's pane search (car-theft-glass.js) so the same glass state breaks them.
+ */
+function tagDoorGlass(geometry, close = true, kind = null) {
+  if (geometry.getAttribute('aDoor')) return;
+  // Near and mid bodies get their front doors cut out to swing (car-theft-glass.js, which cuts only while a blank aDoor
+  // is present); far bodies keep their triangle budget and only tag the front panes.
+  if (!close) markDoorGlass(geometry);
+  const count = geometry.getAttribute('position').count;
+  const doors = new THREE.Float32BufferAttribute(new Float32Array(count * 4), 4);
+  geometry.setAttribute('aDoor', doors);
+  if (close) markDoorGlass(geometry, { kind }); // car-theft-glass.js cuts doors for the coupe and rally only
+  const mark = geometry.getAttribute('aDoorGlass');
+  if (!mark) return;
+  for (let i = 0; i < count; i++) {
+    const side = mark.getX(i);
+    if (side) doors.setW(i, (side < 0 ? CAR_PANE.FRONT_LEFT : CAR_PANE.FRONT_RIGHT) + 1);
+  }
+  geometry.deleteAttribute('aDoorGlass');
+}
+
+/** A driver sits in traffic, responding cruisers and any vehicle the caller marks `occupied`. */
+/** How far door n is open: `doorOpen` is a number (the driver's door), an array by door or an object by key. */
+function doorAmount(d, n, key) {
+  const u = typeof d === 'number' ? (n === 0 ? d : 0) : Array.isArray(d) ? d[n] : d?.[key];
+  return Number.isFinite(u) ? THREE.MathUtils.clamp(u, 0, 1) : 0;
+}
+/** Whether `glassBroken` (a CAR_PANE bit mask, an array by pane or an object of named panes) marks a pane. */
+function paneBroken(g, pane, k0, k1, k2) {
+  if (Number.isFinite(g)) return (g >> pane) & 1;
+  if (Array.isArray(g)) return g[pane] ? 1 : 0;
+  if (g && ((k0 && g[k0]) || (k1 && g[k1]) || (k2 && g[k2]))) return 1;
+  return 0;
+}
+/** A door window's stage: whole, cracked, crazed or gone, from the broken flag or a theft smash amount. */
+function paneLevel(g, pane, amount, k0, k1, k2) {
+  if (paneBroken(g, pane, k0, k1, k2)) return 3;
+  const a = Number.isFinite(amount) ? amount : 0;
+  return a < .15 ? 0 : a < .45 ? 1 : a < .62 ? 2 : 3;
+}
+const SMASHED_LAMP = .35;
+function occupied(v) {
+  if (typeof v.occupied === 'boolean') return v.occupied;
+  return (typeof v.id === 'string' && v.id.startsWith('traffic:')) || (v.kind === 'police' && v.siren !== undefined);
+}
+
+/**
+ * Seat rows, cushion height and the side-glass half width, packed into the glass vertices for the
+ * glass shader's cabin (seats, wheel, dash and driver seen through the windows).
+ */
+function packChassisCabin(kind, dims, geometry, variant = null) {
+  if (kind === 'cart' || kind === 'heli') return;
+  const { des, s } = designFor(kind, dims, variant);
+  const seats = des.seats ?? [];
+  if (!seats.length) return;
+  const rows = [...new Set(seats.map(([, , z]) => Math.round(z * s[2] * 1000) / 1000))].sort((a, b) => a - b);
+  const finish = geometry.getAttribute('aFinish'), position = geometry.getAttribute('position');
+  let half = 0;
+  for (let i = 0; i < finish.count; i++) if (finish.getX(i) === 2) half = Math.max(half, Math.abs(position.getX(i)));
+  if (!(half > 0.3)) return;
+  packCabin(geometry, { front: rows[0], rear: rows.length > 1 ? rows.at(-1) : null, cushion: seats[0][1] * s[1], half: half * 0.97 });
+}
+
+/**
+ * Layout of a lofted road model (car-body.js) at real size, measured once from its far mesh: the reference size,
+ * wheels, seats, hood eye point and headlamp centre in the same metres the body is authored in.
+ */
+const carDesigns = new Map();
+// Wheels this far behind a semi's kingpin are the trailer's (car-body.js SEMI).
+const TRAILER_AXLES = 5;
+function carDesign(kind, name) {
+  const key = kind + '|' + name;
+  let des = carDesigns.get(key);
+  if (des) return des;
+  const m = new Mesher();
+  const meta = buildCarBody(m, name, 'far');
+  // The beam leaves from the middle of the right lens, at its most forward point (lenses sweep back into the fender).
+  let sx = 0, sy = 0, sz = 0, n = 0;
+  for (let i = 0; i < m.c.length; i += 3) {
+    if (m.c[i] !== HEAD_LENS[0] || m.c[i + 1] !== HEAD_LENS[1] || m.p[i] <= 0 || m.p[i + 2] >= 0) continue;
+    sx += m.p[i]; sy += m.p[i + 1]; sz = Math.min(sz, m.p[i + 2]); n++;
+  }
+  const old = DESIGNS[kind] ?? {};
+  des = {
+    variant: name, ref: [meta.L, meta.W, meta.H], hood: meta.hood, headlamp: n ? [sx / n, sy / n, sz] : old.headlamp,
+    wheels: meta.wheels, seats: meta.seats, smoke: meta.smoke, glows: meta.glows ?? [], pastel: 0,
+    wheelStyle: meta.wheelStyle, hitch: meta.hitch,
+  };
+  // A semi's trailer arm: kingpin to the middle of the trailer's axles.
+  const trailer = meta.hitch === null ? [] : meta.wheels.filter(([, z]) => z > meta.hitch + TRAILER_AXLES);
+  if (trailer.length) des.trailerArm = trailer.reduce((a, [, z]) => a + z, 0) / trailer.length - meta.hitch;
+  carDesigns.set(key, des);
+  return des;
+}
+
+/** Design for a kind at a footprint: lofted models for the road fleet (a semi for a long truck), boxes for the rest. */
+function designFor(kind, dims, variant = null) {
   const d = dims?.[kind] ?? DEFAULT_DIMS[kind] ?? DEFAULT_DIMS.car;
+  if (hasCarBody(kind)) {
+    // The base model fills its kind's footprint. The others are drawn at their real size, which is the size the
+    // physics drives them at (vehicle-variants.js); a semi is 19.6 m (traffic.js).
+    const base = carDesign(kind, BODY_VARIANTS[kind][0][0]);
+    const des = carDesign(kind, kind === 'truck' && d.length > 11 ? 'semi' : variant ?? base.variant);
+    if (des !== base) {
+      const size = modelSize(kind, des.variant);
+      return { des, s: size ? [size.width / des.ref[1], size.height / des.ref[2], size.length / des.ref[0]] : [1, 1, 1], d };
+    }
+    return { des, s: [d.width / des.ref[1], d.height / des.ref[2], d.length / des.ref[0]], d };
+  }
   const key = kind === 'truck' && d.length > 11 ? 'semi' : DESIGNS[kind] ? kind : 'car';
   const des = DESIGNS[key];
   const s = [d.width / des.ref[1], d.height / des.ref[2], d.length / des.ref[0]];
@@ -1259,10 +1392,12 @@ export function vehicleSeatOffsets(kind, dims = DEFAULT_DIMS) {
  * Body geometry for a kind sized to `dims` (exported for tests and previews).
  * @returns {THREE.BufferGeometry}
  */
-export function vehicleGeometry(kind, dims = DEFAULT_DIMS, close = false) {
-  const { des, s } = designFor(kind, dims);
+export function vehicleGeometry(kind, dims = DEFAULT_DIMS, close = false, variant = null) {
+  const { des, s } = designFor(kind, dims, variant);
   const m = new Mesher();
-  if (close && closeBodies.has(kind) && kind !== 'truck') {
+  const lod = close === true ? 'near' : close || 'far';
+  if (des.variant) buildCarBody(m, des.variant, lod);
+  else if (close && closeBodies.has(kind) && kind !== 'truck') {
     buildCloseBody(m, kind);
     smoothPaint(m, true);
     if (kind === 'police') for (let i=0;i<m.c.length;i+=3) {
@@ -1282,15 +1417,18 @@ export function vehicleGeometry(kind, dims = DEFAULT_DIMS, close = false) {
     paint: [PAINT, CART_PAINT, SEDAN_BLACK], glass: GLASS, trim: TRIM,
     headlamp: HEAD_LENS, tailLamp: TAIL_LENS, reverseLamp: REVERSE_LENS, stopLamp: STOP_LENS,
     stripe: CLUBSPORT_STRIPE, roofPane: ROOF_PANE, accessories: [TRAIL_METAL, TRAIL_BOARD, SPRINT_GRAPHIC, SPRINT_AERO],
+    livery: [LIVERY_WHITE], mirror: MIRROR_GLASS,
   });
   g.scale(s[0], s[1], s[2]);
+  const doors = g.getAttribute('aDoor');
+  if (doors) for (let i = 0; i < doors.count; i++) doors.setXYZW(i, doors.getX(i), doors.getY(i) * s[0], doors.getZ(i) * s[2], doors.getW(i));
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
 }
 
-export function vehicleWheelMounts(kind, dims = DEFAULT_DIMS) {
-  const { des, s } = designFor(kind, dims);
+export function vehicleWheelMounts(kind, dims = DEFAULT_DIMS, variant = null) {
+  const { des, s } = designFor(kind, dims, variant);
   const rw = Math.min(s[1], s[2]);
   return des.wheels.map(([x, z, r, w, front]) =>
     ({ x: x * s[0], y: r * rw, z: z * s[2], r: r * rw, w: w * s[0], front: !!front }));
@@ -1336,7 +1474,10 @@ function addCrumpleMask(geometry, spec) {
   geometry.setAttribute('aBuckle',weights);
 }
 
+/** Close wheel styles: the road models' choices (car-body.js) plus the older kinds'. */
+const WHEEL_STYLES = ['steel', 'trail', 'touring', 'sport', 'hubcap', 'offroad', 'split', 'blade'];
 function wheelStyle(kind) {
+  if (hasCarBody(kind)) return carDesign(kind, BODY_VARIANTS[kind][0][0]).wheelStyle;
   if (kind === 'truck' || kind === 'police') return 'steel';
   if (kind === 'suv' || kind === 'pickup') return 'trail';
   if (kind === 'car') return 'touring';
@@ -1347,11 +1488,15 @@ function wheelStyle(kind) {
 // reversed spin on the driver's side let both sides share one geometry.
 export function closeWheel(kind) {
   const m = new Mesher();
-  const style = wheelStyle(kind);
-  const steel = style === 'steel', trail = style === 'trail', sport = style === 'sport';
-  const rim = steel ? .57 : trail ? .614 : sport ? .785 : .694;
+  const style = WHEEL_STYLES.includes(kind) ? kind : wheelStyle(kind);
+  // Hubcaps cover a steel wheel; off-road wheels are black six-spokes in taller, blockier tyres.
+  const cover = style === 'hubcap', offroad = style === 'offroad';
+  const steel = style === 'steel' || cover, trail = style === 'trail' || offroad, sport = style === 'sport';
+  // Current road wheels: split five-spokes with a machined face, and ten twisted blades in gunmetal.
+  const split = style === 'split', blade = style === 'blade';
+  const rim = offroad ? .56 : steel ? .57 : trail ? .614 : sport ? .785 : split ? .76 : blade ? .74 : .694;
   const tyre = [.014,.016,.019], tread = [.006,.008,.011], alloy = [.53,.554,.587];
-  const spoke = trail ? [.18,.19,.202] : alloy;
+  const spoke = offroad ? [.032,.035,.039] : trail ? [.18,.19,.202] : split ? [.6,.62,.64] : blade ? [.15,.16,.17] : alloy;
   const metal = [.059,.065,.071], disk = [.208,.223,.244];
   const profile = [[0,-.45],[rim,-.45],[.889,-.492],[.982,-.417],[1,-.346],
     [1,.346],[.982,.417],[.922,.481],[.846,.506],[rim,.475]];
@@ -1369,28 +1514,44 @@ export function closeWheel(kind) {
   for (let i=0;i<28;i++) {
     const a=i*tau/28;
     for (const s of [-1,1]) {
-      const f=(x,t)=>point(s*x,1.005,t);
-      m.quad(f(.355,a),f(.355,a+.032),f(.032,a+.097),f(.032,a+.074),tread,[0,Math.cos(a),Math.sin(a)]);
+      const f=(x,t)=>point(s*x,1.005,t), w=offroad?.11:.032;
+      m.quad(f(offroad?.43:.355,a),f(offroad?.43:.355,a+w),f(.032,a+.065+w),f(.032,a+.074),tread,[0,Math.cos(a),Math.sin(a)]);
     }
   }
   ring(rim+.058,rim+.071,.5,.5,tread);
-  const count = steel ? 8 : trail ? 6 : sport ? 5 : 7;
+  const count = steel ? 8 : trail ? 6 : sport ? 5 : split || blade ? 10 : 7;
   ring(rim-.052,rim,.483,.498,alloy);
   ring(rim-.069,rim-.052,.458,.483,spoke);
   // Pressed steel wheels are a closed dish. Alloys open onto the barrel and brake disc.
   if (steel) {
     ring(0,rim,.402,.447,metal);
     ring(0,rim*.759,.441,.442,disk);
+    if (cover) {
+      ring(rim*.55,rim-.01,.5,.47,alloy);
+      for (let i=0;i<10;i++) {
+        const a=i*tau/10, slot=(r,t)=>[.505,r*Math.cos(t),r*Math.sin(t)];
+        m.quad(slot(rim*.62,a),slot(rim*.62,a+.18),slot(rim*.86,a+.16),slot(rim*.86,a+.02),tread,facing);
+      }
+    }
   } else addWheelBrake(m, rim, style, count);
   for (let i=0;i<count;i++) {
-    const a=i*tau/count;
+    // Split spokes pair up at the hub and part toward the rim; blades lean round in a twist.
+    const a=split ? Math.floor(i/2)*tau/5+(i%2 ? .05 : -.05) : i*tau/count;
+    const out=split ? (i%2 ? .13 : -.13) : blade ? .2 : 0;
+    if (cover) continue;
     if (steel) {
       const vent=(t,r)=>[.456,.352*Math.cos(a)+r*Math.cos(t),.352*Math.sin(a)+r*Math.sin(t)];
       for (let j=1;j<=8;j++) m.tri(vent(0,0),vent((j-1)*tau/8,.071),vent(j*tau/8,.071),tread,facing);
+    } else if (split || blade) {
+      // Thin spokes: one dished face and the leading flank, so ten cost what five ordinary spokes do.
+      const w0=split?.045:.06, w1=split?.04:.055;
+      const A=point(.52,.19,a-w0), B=point(.468,rim-.041,a+out-w1), C=point(.468,rim-.041,a+out+w1), D=point(.52,.19,a+w0);
+      m.quad(A,B,C,D,spoke,facing);
+      m.quad(D,C,[.441,C[1],C[2]],[.441,D[1],D[2]],metal,[0,-Math.sin(a+out),Math.cos(a+out)]);
     } else for (const s of [-1,1]) {
-      const spread=sport?.194:trail?.098:.068;
-      const A=point(.513,.142,a), B=point(.468,rim-.041,a+s*spread);
-      const C=point(.483,rim-.043,a+s*(spread+.087)), D=point(.52,.207,a+s*.361);
+      const spread=sport?.194:trail?.098:split?.036:blade?.05:.068;
+      const A=point(.513,.142,a), B=point(.468,rim-.041,a+out+s*spread);
+      const C=point(.483,rim-.043,a+out+s*(spread+(split||blade?.04:.087))), D=point(.52,.207,a+s*(split||blade?.16:.361));
       m.quad(A,B,C,D,spoke,facing);
       m.quad(C,D,[.445,D[1],D[2]],[.441,C[1],C[2]],metal,[0,-s*Math.sin(a),s*Math.cos(a)]);
     }
@@ -1431,11 +1592,30 @@ const SMOKE_FRAG = /* glsl */ `
     #include <fog_fragment>
   }`;
 
+// A spark is a hot point that cools from white-yellow through orange as it falls.
+const SPARK_FRAG = /* glsl */ `
+  varying vec4 vColor;
+  #include <fog_pars_fragment>
+  void main() {
+    vec2 c = gl_PointCoord - 0.5;
+    float r = dot(c, c) * 4.0;
+    if (r > 1.0 || vColor.a <= 0.0) discard;
+    gl_FragColor = vec4(vColor.rgb * vColor.a * (1.0 - r * r), 1.0);
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
 const SOOT = new THREE.Color(0.055, 0.05, 0.047);
 const GLOW_ON = [[1, 0.96, 0.82], [1, 0.07, 0.04], [1, 0.08, 0.06], [0.12, 0.3, 1], [1, 0.12, 0.08]];
 const GLOW_OFF = [[0.62, 0.63, 0.62], [0.36, 0.04, 0.03], [0.3, 0.05, 0.05], [0.05, 0.08, 0.3], [0.28, 0.05, 0.04]];
+// Metres beyond a detail radius at which its batch is built ahead, and the idle time one build needs (ms).
+const WARM_AHEAD = 30;
+const WARM_COST = 14;
 const SMOKE_MAX = 72;
 const EMIT_MAX = 24;
+// Rim sparks: live sparks, and wheels that may strike them per frame.
+const SPARK_MAX = 120;
+const SPARK_EMIT_MAX = 12;
 
 /** Upload the active contiguous prefix, excluding the spare instance capacity. */
 function uploadInstances(attribute, count) {
@@ -1459,6 +1639,7 @@ export class VehicleViews {
     this.dims = dims;
     this.indoor = indoor;
     this.bodyRadius = 33;
+    this.midRadius = 60;
     this.wheelRadius = 20;
     this.chassisBatches = [];
     this.detailWheels = new Map();
@@ -1476,11 +1657,12 @@ export class VehicleViews {
     for (const kind of VEHICLE_KINDS) {
       const { des, s } = designFor(kind, dims);
       const cap = kind === 'heli' ? Math.min(max, 4) : max;
-      const mesh = this.#chassis(kind, cap, finish, false);
+      const mesh = this.#chassis({ kind, variant: des.variant ?? null }, cap, finish, false);
       this.kinds[kind] = {
-        mesh, kind, cap, pastel: des.pastel ?? 0, police: kind === 'police',
+        mesh, kind, cap, pastel: des.pastel ?? 0, police: kind === 'police', used: 0,
+        variant: des.variant ?? null, variants: des.variant ? new Map() : null, wheelStyle: des.wheelStyle ?? wheelStyle(kind),
         wheels: vehicleWheelMounts(kind, dims),
-        glows: des.glows.map(([x, y, z, w, h, d, type]) => ({ x: x * s[0], y: y * s[1], z: z * s[2], w: w * s[0], h: h * s[1], d: d * s[2], type: GLOW_TYPES[type] })),
+        glows: glowsOf(des, s),
         smoke: des.smoke.map((v, i) => v * s[i]),
         rotors: des.rotors && {
           main: [des.rotors.main[0] * s[0], des.rotors.main[1] * s[1], des.rotors.main[2] * s[2],
@@ -1488,8 +1670,10 @@ export class VehicleViews {
           tail: [des.rotors.tail[0] * s[0], des.rotors.tail[1] * s[1], des.rotors.tail[2] * s[2], des.rotors.tail[3] * s[1]],
         },
       };
-      wheelCap += cap * des.wheels.length;
-      glowCap += cap * des.glows.length;
+      if (des.variant) this.kinds[kind].variants.set(des.variant, this.kinds[kind]);
+      const models = des.variant ? [...BODY_VARIANTS[kind].map(([name]) => name), ...CAR_EXTRAS[kind] ?? []].map((name) => designFor(kind, dims, name).des) : [des];
+      wheelCap += cap * Math.max(...models.map(m => m.wheels.length));
+      glowCap += cap * Math.max(...models.map(m => m.glows.length));
     }
     this.wheels = new THREE.InstancedMesh(wheelGeometry(), material, wheelCap);
     this.#prepare(this.wheels, wheelCap);
@@ -1511,6 +1695,10 @@ export class VehicleViews {
     this.#prepare(this.signals, SIGNAL_LAMPS);
     this.signals.name = 'vehicle-signals';
     this.nSignals = 0;
+    // Halos over lit lamps; dimmed by day through the shared night uniform.
+    const night = indoor ? { value: 0 } : weather?.uNight ?? null;
+    this.lampGlow = new LampGlow(512, night);
+    this.signalGlow = new LampGlow(SIGNAL_LAMPS, night, 'vehicle-signal-glow');
 
     // Smoke: camera-facing round points that rise, grow and fade.
     const sg = new THREE.BufferGeometry();
@@ -1533,11 +1721,37 @@ export class VehicleViews {
     this.emit = new Float32Array(EMIT_MAX * 5);
     this.emitCount = 0;
     this.nextParticle = 0;
+    // Rim sparks off flat tyres: x, y, z, vx, vy, vz, age, life per spark; emitters x, y, z, vx, vz, rate.
+    const kg = new THREE.BufferGeometry();
+    this.sparkPos = new Float32Array(SPARK_MAX * 3);
+    this.sparkSize = new Float32Array(SPARK_MAX);
+    this.sparkColor = new Float32Array(SPARK_MAX * 4);
+    kg.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3).setUsage(THREE.DynamicDrawUsage));
+    kg.setAttribute('aSize', new THREE.BufferAttribute(this.sparkSize, 1).setUsage(THREE.DynamicDrawUsage));
+    kg.setAttribute('aColor', new THREE.BufferAttribute(this.sparkColor, 4).setUsage(THREE.DynamicDrawUsage));
+    this.sparkMaterial = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 800 } }]),
+      vertexShader: SMOKE_VERT, fragmentShader: SPARK_FRAG, transparent: true, depthWrite: false, fog: true,
+      blending: THREE.AdditiveBlending,
+    });
+    this.sparks = new THREE.Points(kg, this.sparkMaterial);
+    this.sparks.frustumCulled = false;
+    this.sparks.name = 'vehicle-rim-sparks';
+    this.sparks.visible = false;
+    this.sparkState = new Float32Array(SPARK_MAX * 8);
+    this.sparkEmit = new Float32Array(SPARK_EMIT_MAX * 6);
+    this.sparkEmitCount = 0;
+    this.nextSpark = 0;
+    this.sparkAlive = 0;
     this.seed = 12345;
 
-    this.group.add(this.wheels, this.glow, this.signals, this.rotors, this.smoke);
+    this.group.add(this.wheels, this.glow, this.signals, this.rotors, this.smoke, this.sparks, this.lampGlow.mesh, this.signalGlow.mesh);
     this.extras = [this.wheels, this.glow, this.signals, this.rotors];
     this.spins = new Map();
+    // Body batches requested ahead of need: [model, family, level] triples, and what each model has asked for.
+    this.warmQueue = [];
+    this.warmSet = new Map();
+    this.warmDue = -1;
     this.frame = 0;
     this.dt = 0;
     this.lastTime = null;
@@ -1547,6 +1761,8 @@ export class VehicleViews {
     this.nRotors = 0;
     this._root = new THREE.Matrix4();
     this._wheelRoot = new THREE.Matrix4();
+    this._trailerRoot = new THREE.Matrix4();
+    this._hitchTurn = new THREE.Matrix4();
     this._m = new THREE.Matrix4();
     this._t = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
@@ -1557,27 +1773,66 @@ export class VehicleViews {
     this._one = new THREE.Vector3(1, 1, 1);
   }
 
-  #chassis(kind, cap, finish, close) {
-    const geometry = vehicleGeometry(kind, this.dims, close);
+  /** One instanced body batch for a model ({kind, variant}) at a level of detail (false far, true near, or 'mid'). */
+  #chassis(V, cap, finish, close) {
+    const { kind, variant } = V;
+    const geometry = vehicleGeometry(kind, this.dims, close, variant);
+    packChassisCabin(kind, this.dims, geometry, variant);
     const spec = this.dims[kind] ?? DEFAULT_DIMS[kind];
     addCrumpleMask(geometry, spec);
+    tagDoorGlass(geometry, close, kind);
     const attribute = n => new THREE.InstancedBufferAttribute(new Uint8Array(cap * n), n, true).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aVehicleState', attribute(2));
     geometry.setAttribute('aDentZone', attribute(4));
+    // Door swing per door (front left, front right, rear left, rear right), and the latest blow with the glass:
+    // hit coordinate along the struck side, the side, door-pane levels (2 bits each) and other broken panes.
+    geometry.setAttribute('aDoorOpen', attribute(4));
+    geometry.setAttribute('aCarHit', attribute(4));
     const mesh = new THREE.InstancedMesh(geometry, finish, cap);
     this.#prepare(mesh, cap);
     mesh.castShadow = true;
-    mesh.name = 'vehicle-' + kind + (close ? '-close' : '');
+    const base = BODY_VARIANTS[kind]?.[0][0];
+    mesh.name = 'vehicle-' + kind + (variant && variant !== base ? '-' + variant : '') + (close === 'mid' ? '-mid' : close ? '-close' : '');
     this.group.add(mesh);
     this.chassisBatches.push(mesh);
     return mesh;
   }
 
-  #wheelBatch(kind) {
-    const style = wheelStyle(kind);
+  /** Ask for a body batch ahead of need; built by #warmUp() when the main thread is idle. */
+  #want(K, family, close) {
+    const key = close === true ? 'close' : 'mid';
+    if (K[key] || this.warmSet.has(K) && this.warmSet.get(K).includes(key)) return;
+    if (!this.warmSet.has(K)) this.warmSet.set(K, []);
+    this.warmSet.get(K).push(key);
+    this.warmQueue.push(K, family, close);
+    if (this.warmQueue.length === 3) this.#scheduleWarm();
+  }
+
+  #scheduleWarm() {
+    const idle = globalThis.requestIdleCallback;
+    if (typeof idle === 'function') idle((deadline) => this.#warmUp(deadline), { timeout: 1500 });
+    else this.warmDue = this.frame + 6;
+  }
+
+  /** Build queued batches while idle time remains (one at a time without an idle callback). */
+  #warmUp(deadline = null) {
+    if (this.disposed) return;
+    do {
+      if (!this.warmQueue.length) return;
+      const [K, family, close] = this.warmQueue.splice(0, 3);
+      const key = close === true ? 'close' : 'mid';
+      const list = this.warmSet.get(K);
+      list.splice(list.indexOf(key), 1);
+      if (!list.length) this.warmSet.delete(K);
+      if (!K[key]) K[key] = this.#chassis(K, K.variant ? family.cap : K.cap, family.mesh.material, close);
+    } while (deadline && !deadline.didTimeout && deadline.timeRemaining() > WARM_COST);
+    if (this.warmQueue.length) this.#scheduleWarm();
+  }
+
+  #wheelBatch(style) {
     let mesh = this.detailWheels.get(style);
     if (!mesh) {
-      mesh = new THREE.InstancedMesh(closeWheel(kind), this.alloy, 128);
+      mesh = new THREE.InstancedMesh(closeWheel(style), this.alloy, 128);
       this.#prepare(mesh, 128);
       mesh.castShadow = true;
       mesh.name = 'wheels-' + style;
@@ -1598,8 +1853,10 @@ export class VehicleViews {
   /** Viewport scale for smoke puffs: renderer height in pixels / (2 tan(fov / 2)). */
   setPixelScale(px) {
     this.smokeMaterial.uniforms.uScale.value = px;
+    this.sparkMaterial.uniforms.uScale.value = px;
     // Drop the machined rim first, once its radius is only a few pixels.
     this.bodyRadius = THREE.MathUtils.clamp(px / 19, 16, 33);
+    this.midRadius = THREE.MathUtils.clamp(px / 11, 28, 60);
     this.wheelRadius = THREE.MathUtils.clamp(px / 32, 10, 20);
   }
 
@@ -1607,13 +1864,17 @@ export class VehicleViews {
   begin(eye = null) {
     this.eye = eye;
     for (const mesh of this.chassisBatches) mesh.count = 0;
+    for (const K of Object.values(this.kinds)) K.used = 0;
     for (const wheel of this.detailWheels.values()) wheel.count = 0;
     this.tracks?.begin();
+    this.lampGlow.begin();
+    this.signalGlow.begin();
     this.nWheels = 0;
     this.nGlow = 0;
     this.nSignals = 0;
     this.nRotors = 0;
     this.emitCount = 0;
+    this.sparkEmitCount = 0;
     this.frame++;
   }
 
@@ -1642,8 +1903,9 @@ export class VehicleViews {
    */
   add(v) {
     const trim = vehicleTrim(v.kind, v.trimId ?? v.id);
-    const K = this.kinds[trim?.model ?? v.kind] ?? this.kinds.car;
-    if (!v.cockpit && K.mesh.count + (K.close?.count ?? 0) >= K.cap) return;
+    const family = this.kinds[trim?.model ?? v.kind] ?? this.kinds.car;
+    if (!v.cockpit && family.used >= family.cap) return;
+    const K = this.#model(family, v, trim);
     this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
     const x = Number.isFinite(v.x) ? v.x : 0, y = Number.isFinite(v.y) ? v.y : 0, z = Number.isFinite(v.z) ? v.z : 0;
     const heading = Number.isFinite(v.heading) ? v.heading : 0;
@@ -1652,7 +1914,9 @@ export class VehicleViews {
     this._e.set(pitch, -heading, -roll, 'YXZ');
     this._q.setFromEuler(this._e);
     const lift = v.kind === 'heli' ? 0 : this.streetLift?.(x, z) ?? 0;
-    const root = this._root.compose(this._p.set(x, y + lift, z), this._q, this._one);
+    // Flat tyres let the body down onto the rims (vehicle.js tilts it toward them and reports the mean drop).
+    const drop = Number.isFinite(v.rideDrop) ? THREE.MathUtils.clamp(v.rideDrop, 0, 0.2) : 0;
+    const root = this._root.compose(this._p.set(x, y + lift - drop, z), this._q, this._one);
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
     this.#queueSmoke(v, K, k, root);
@@ -1664,15 +1928,26 @@ export class VehicleViews {
       // A pulled handbrake locks the rear axle while the fronts keep rolling.
       if (!v.handbrake || Math.abs(speed) < .3) spin.rear = (spin.rear + turn) % (Math.PI * 2);
     }
+    // A semi's trailer follows its tractor: the hitch angle the tractor opens as it turns closes as the rig rolls on.
+    let hitch = 0;
+    if (K.hitch !== null && K.hitch !== undefined && spin) {
+      const turned = spin.heading === undefined ? 0 : Math.atan2(Math.sin(heading - spin.heading), Math.cos(heading - spin.heading));
+      spin.heading = heading;
+      const was = spin.hitch ?? 0;
+      hitch = spin.hitch = THREE.MathUtils.clamp(was + turned - Math.min(this.dt, .1) * speed / K.trailerArm * Math.sin(was), -1, 1);
+    }
+    const back = hitch ? this.#trailerRoot(root, K.hitch, hitch) : root;
     if (v.cockpit) return; // The local driver sees the separate cabin interior.
 
     // Detail hysteresis avoids cycling meshes when stopped near the boundary.
     // Construct a batch only for styles that have actually approached the camera.
     const distance = this.eye ? (this.eye.x-x)**2 + (this.eye.y-y)**2 + (this.eye.z-z)**2 : Infinity;
     const close = this.indoor || distance < (this.bodyRadius + (spin?.close ? 5 : 0))**2;
+    const mid = !close && distance < (this.midRadius + (spin?.mid ? 6 : 0))**2;
     const closeRim = this.indoor || distance < (this.wheelRadius + (spin?.closeRim ? 3 : 0))**2;
     if (spin) {
       spin.close = close;
+      spin.mid = mid;
       spin.closeRim = closeRim;
     }
     const tracked = K.kind === 'crawler';
@@ -1682,8 +1957,21 @@ export class VehicleViews {
       this.extras.push(...this.tracks.meshes);
     }
     const drawTracks = tracked && close && this.tracks.canAdd();
-    const mesh = drawTracks || (close && closeBodies.has(K.kind))
-      ? (K.close ??= this.#chassis(K.kind, K.cap, K.mesh.material, true)) : K.mesh;
+    const material = family.mesh.material;
+    // Build the next detail level on an idle frame before the vehicle reaches it.
+    if (!close && distance < (this.bodyRadius + WARM_AHEAD) ** 2 && !K.close && (K.variant || closeBodies.has(K.kind))) this.#want(K, family, true);
+    if (K.variant && !close && !mid && distance < (this.midRadius + WARM_AHEAD) ** 2 && !K.mid) this.#want(K, family, 'mid');
+    let mesh;
+    if (K.variant) {
+      // Lofted road models: near, mid and far batches per model, each built the first time it is needed.
+      mesh = close ? (K.close ??= this.#chassis(K, family.cap, material, true))
+        : mid ? (K.mid ??= this.#chassis(K, family.cap, material, 'mid'))
+        : (K.mesh ??= this.#chassis(K, family.cap, material, false));
+    } else {
+      mesh = drawTracks || (close && closeBodies.has(K.kind))
+        ? (K.close ??= this.#chassis(K, K.cap, material, true)) : K.mesh;
+    }
+    family.used++;
     const i = mesh.count++;
     mesh.setMatrixAt(i, root);
     // Paint, darkened by damage; sooty when wrecked.
@@ -1704,8 +1992,12 @@ export class VehicleViews {
     // Forward braking shares the reverse pedal. Allow its reverse lamp only once the vehicle is ready to back up.
     const reversing = speed < -.18 || (speed <= .05 && v.driveLoad < -.12);
     let appearance = trim ? VEHICLE_TRIM : 0;
-    if (mesh === K.close && hasSunroof(K.kind, v.trimId ?? v.id)) appearance |= VEHICLE_ROOF;
-    if (!v.wrecked) {
+    if ((mesh === K.close || mesh === K.mid) && hasSunroof(K.kind, v.trimId ?? v.id)) appearance |= VEHICLE_ROOF;
+    // A wreck is a burnt-out shell; `burnt` and `burning` come from whatever sets cars alight.
+    if (v.wrecked || v.burnt) appearance |= VEHICLE_BURNT;
+    else if (v.burning) appearance |= VEHICLE_FIRE;
+    if (!v.wrecked && !v.burnt) {
+      if (occupied(v)) appearance |= VEHICLE_DRIVER;
       if (v.lights) appearance |= VEHICLE_LAMP.RUNNING;
       if (braking) appearance |= VEHICLE_LAMP.BRAKE;
       if (reversing) appearance |= VEHICLE_LAMP.REVERSE;
@@ -1720,34 +2012,61 @@ export class VehicleViews {
     if (!bent) dents.setXYZW(i,0,0,0,0);
     else if (!zones) dents.setXYZW(i,damage*.65,0,0,0);
     else dents.setXYZW(i,zones.front||0,zones.rear||0,zones.left||0,zones.right||0);
+    this.#doorsAndGlass(mesh.geometry.attributes, i, v, bent);
+    if (K.hitch !== null && K.hitch !== undefined) mesh.geometry.attributes.aDoorOpen.setW(i, .5 + hitch / 2.2);
+    if (!v.wrecked && !v.burnt && (v.lights || braking || reversing)) {
+      // Lamps on a hard-hit end are smashed (the paint shader cuts them at the same threshold).
+      const lit = dents.getX(i) <= SMASHED_LAMP, whole = dents.getY(i) <= SMASHED_LAMP;
+      this.#queueGlow(K, mesh, root, lit && v.lights, whole && v.lights, whole && braking, whole && reversing, back);
+    }
     const wheelAngle = spin ? spin.wheel : 0;
     const steer = THREE.MathUtils.clamp(Number.isFinite(v.steer) ? v.steer : 0, -0.7, 0.7);
-    const nearby = closeRim && K.wheels.length && K.kind !== 'cart' ? this.#wheelBatch(K.kind) : null;
+    const nearby = closeRim && K.wheels.length && K.kind !== 'cart' ? this.#wheelBatch(K.wheelStyle) : null;
     const detailed = nearby && nearby.count + K.wheels.length <= nearby.instanceMatrix.count;
     const wheels = detailed ? nearby : this.wheels;
     // Suspension transfers weight through the shell. Contact patches follow
     // the terrain even as the nose dives under braking or rebounds on impact.
     let axles = root;
-    const grade = Number.isFinite(v.wheelPitch) ? v.wheelPitch : pitch;
-    const bank = Number.isFinite(v.wheelRoll) ? v.wheelRoll : roll;
-    if ((drawTracks || K.wheels.length) && (grade !== pitch || bank !== roll)) {
+    const axle = K.wheels.length ? (K.axle ??= axleLayout(K.wheels)) : null;
+    let grade = Number.isFinite(v.wheelPitch) ? v.wheelPitch : pitch;
+    let bank = Number.isFinite(v.wheelRoll) ? v.wheelRoll : roll;
+    const flat = v.deflation;
+    const flats = axle && Array.isArray(flat) && flat.length === 4 && (flat[0] > 0 || flat[1] > 0 || flat[2] > 0 || flat[3] > 0);
+    if (flats) {
+      // Take back the tilt vehicle.js gives the body for its flats: the wheels stay on the road.
+      grade += Math.atan2(PUNCTURE.drop * (flat[0] + flat[1] - flat[2] - flat[3]) / 2, axle.base || 1);
+      bank += Math.atan2(PUNCTURE.drop * (flat[0] + flat[2] - flat[1] - flat[3]) / 2, axle.track || 1);
+    }
+    if ((drawTracks || K.wheels.length) && (grade !== pitch || bank !== roll || drop)) {
       this._e.set(grade, -heading, -bank, 'YXZ');
       this._q.setFromEuler(this._e);
       axles = this._wheelRoot.compose(this._p.set(x, y + lift, z), this._q, this._one);
     }
     if (drawTracks) this.tracks.add(axles,spin ?? {},v);
-    const axle = K.wheels.length ? (K.axle ??= axleLayout(K.wheels)) : null;
     const toe = axle && steer ? ackermann(steer, axle.base, axle.track) : null;
     const rearAngle = spin ? spin.rear ?? wheelAngle : 0;
-    for (const w of K.wheels) {
+    const scrape = Number.isFinite(v.rimScrape) ? v.rimScrape : 0;
+    for (let n = 0; n < K.wheels.length; n++) {
+      const w = K.wheels[n];
       if (!detailed && this.nWheels >= this.wheels.instanceMatrix.count) break;
       const j = detailed ? nearby.count++ : this.nWheels++;
       const left = detailed && w.x < 0;
       const roll = w.front ? wheelAngle : rearAngle;
       const angle = w.front ? (toe ? (w.x < 0 ? toe.left : toe.right) : steer) : 0;
-      this.#setMatrix(wheels, j, axles, w.x, w.y, w.z, left ? roll : -roll,
-        -angle + (left ? Math.PI : 0), 0, w.w, w.r, w.r);
+      const trailer = hitch && w.z > K.hitch + TRAILER_AXLES;
+      // A flat (vehicle.js WHEELS order: front left, front right, then the rear pair) sits its rim near the road,
+      // the collapsed tyre bulging out and pressed flat where it meets the ground.
+      const d = flats ? THREE.MathUtils.clamp(flat[n < 2 ? n : 2 + (n % 2)] || 0, 0, 1) : 0;
+      this.#setMatrix(wheels, j, trailer ? back : axles, w.x, w.y - PUNCTURE.drop * d, w.z, left ? roll : -roll,
+        -angle + (left ? Math.PI : 0), 0, w.w * (1 + 0.08 * d), w.r, w.r);
       wheels.setColorAt(j, v.wrecked ? c.setRGB(0.35, 0.35, 0.35) : c.setRGB(1, 1, 1));
+      if (d >= PUNCTURE.rim && scrape > 0.5 && this.sparkEmitCount < SPARK_EMIT_MAX) {
+        this._p.set(w.x, 0.03, w.z).applyMatrix4(trailer ? back : axles);
+        const e = this.sparkEmitCount++ * 6, fx = Math.sin(heading), fz = -Math.cos(heading);
+        this.sparkEmit[e] = this._p.x; this.sparkEmit[e + 1] = this._p.y; this.sparkEmit[e + 2] = this._p.z;
+        this.sparkEmit[e + 3] = -fx * speed * 0.35; this.sparkEmit[e + 4] = -fz * speed * 0.35;
+        this.sparkEmit[e + 5] = Math.min(90, 14 + 5 * scrape);
+      }
     }
 
     const t = this.time;
@@ -1761,7 +2080,7 @@ export class VehicleViews {
       else this.glowOn[j] = Number(g.type <= 3 ? !!v.siren : v.rotor > 0.1);
       this.glowPhase[j] = i * 0.37 + (g.type === 4 ? g.y * 0.2 : 0);
     }
-    this.#queueSignals(v, K, root);
+    this.#queueSignals(v, K, root, back);
 
     if (K.rotors) {
       const rotor = THREE.MathUtils.clamp(Number.isFinite(v.rotor) ? v.rotor : 0, 0, 1);
@@ -1783,18 +2102,102 @@ export class VehicleViews {
 
   }
 
+  /** The model a vehicle is drawn as: the kind itself, or one of its lofted variants (car-body.js). */
+  #model(K, v, trim) {
+    if (!K.variants) return K;
+    const name = carVariant(K.kind, v.trimId ?? v.id, K.kind === 'truck' && v.length > 11 ? 'semi' : v.variant, !!trim);
+    let V = K.variants.get(name);
+    if (!V) {
+      const { des, s } = designFor(K.kind, this.dims, name);
+      V = {
+        kind: K.kind, variant: name, cap: K.cap, pastel: K.pastel, police: K.police, mesh: null,
+        wheelStyle: des.wheelStyle, wheels: vehicleWheelMounts(K.kind, this.dims, name),
+        glows: glowsOf(des, s), smoke: des.smoke.map((u, n) => u * s[n]),
+        hitch: des.hitch, trailerArm: des.trailerArm,
+      };
+      K.variants.set(name, V);
+    }
+    return V;
+  }
+
+  /**
+   * Door swing and glass for the paint shader. `doorOpen` is 0..1 for the driver's door, or per door as
+   * [frontLeft, frontRight, rearLeft, rearRight] or an object with those keys. Glass comes from `glassBroken`
+   * (combat-driveby.js: {left, right, front}, also {rear, frontLeft, ...}, a CAR_PANE bit mask or an array by pane)
+   * and the theft smash's `glass` ({left, right} 0..1 as the pane breaks in). `lastHit` aims dents and cracks.
+   */
+  #doorsAndGlass(attrs, i, v, bent) {
+    const d = v.doorOpen;
+    attrs.aDoorOpen.setXYZW(i, doorAmount(d, 0, 'frontLeft'), doorAmount(d, 1, 'frontRight'), doorAmount(d, 2, 'rearLeft'), doorAmount(d, 3, 'rearRight'));
+    const g = v.glassBroken, t = v.glass;
+    // Door windows pass through cracked (1) and crazed (2) to gone (3); the rest are whole or broken.
+    const doors = paneLevel(g, CAR_PANE.FRONT_LEFT, t?.left, 'left', 'frontLeft', 'driver') | paneLevel(g, CAR_PANE.FRONT_RIGHT, t?.right, 'right', 'frontRight') << 2
+      | paneLevel(g, CAR_PANE.REAR_LEFT, 0, 'rearLeft') << 4 | paneLevel(g, CAR_PANE.REAR_RIGHT, 0, 'rearRight') << 6;
+    const others = paneBroken(g, CAR_PANE.WINDSCREEN, 'front', 'windscreen') | paneBroken(g, CAR_PANE.REAR, 'rear', 'back') << 1
+      | paneBroken(g, CAR_PANE.QUARTER_LEFT, 'quarterLeft') << 2 | paneBroken(g, CAR_PANE.QUARTER_RIGHT, 'quarterRight') << 3;
+    // The latest blow in the model frame (x right, z back), as a coordinate along the struck side.
+    const hit = bent ? v.lastHit : null;
+    const side = hit ? HIT_SIDES[hit.side] ?? 0 : 0;
+    const along = !side ? 0 : side <= 2 ? hit.x : -hit.z;
+    attrs.aCarHit.setXYZW(i, THREE.MathUtils.clamp(.5 + (Number.isFinite(along) ? along : 0) / 10, 0, 1), side / 5, doors / 255, others / 255);
+  }
+
   /** Lamp centres for a model, fitted once to its drawn body. */
   #signalMounts(K) {
     if (K.signal !== undefined) return K.signal;
-    const head = vehicleHeadlightMounts(K.kind, this.dims);
+    const head = K.variant ? this.#lampSpots(K, K.mesh ??= this.#chassis(K, K.cap, this.kinds[K.kind].mesh.material, false)).head
+      : vehicleHeadlightMounts(K.kind, this.dims);
     const tail = K.glows.filter(g => g.type === GLOW_TYPES.tail);
-    const tailY = tail.length ? tail.reduce((a, g) => a + g.y, 0) / tail.length : null;
+    const tailY = tail.length ? tail.reduce((a, g) => a + g.y, 0) / tail.length : K.variant ? K.farLamps?.tail[0]?.[1] ?? null : null;
     return (K.signal = K.kind === 'heli' ? null
-      : signalMounts(K.mesh.geometry.attributes.position.array, { head, tailY }));
+      : signalMounts(K.mesh.geometry.attributes.position.array, { head: head?.length === 2 ? head : null, tailY }));
+  }
+
+  /** Lit-lamp centres per side for the halo batch, fitted once to each body (far and close differ slightly). */
+  #lampSpots(K, mesh) {
+    const key = mesh === K.close ? 'closeLamps' : mesh === K.mid ? 'midLamps' : 'farLamps';
+    if (K[key] !== undefined) return K[key];
+    if (K.kind === 'heli' || K.kind === 'cart') return (K[key] = null);
+    const { position, aFinish } = mesh.geometry.attributes;
+    const centres = (finish, rear) => {
+      const sum = [[0, 0, 0, 0], [0, 0, 0, 0]];
+      for (let i = 0; i < aFinish.count; i++) {
+        const z = position.getZ(i);
+        if (aFinish.getX(i) !== finish || (rear ? z <= 0 : z >= 0)) continue;
+        const row = sum[position.getX(i) < 0 ? 0 : 1];
+        row[0] += position.getX(i); row[1] += position.getY(i); row[2] += z; row[3]++;
+      }
+      return sum.filter(row => row[3]).map(([x, y, z, n]) => [x / n, y / n, z / n]);
+    };
+    const stop = centres(7, true);
+    return (K[key] = {
+      head: (!K.variant && vehicleHeadlightMounts(K.kind, this.dims)) || centres(4, false),
+      tail: centres(5, true),
+      reverse: centres(6, true),
+      stop: stop.length ? [stop.reduce((a, p) => a.map((v, i) => v + p[i] / stop.length), [0, 0, 0])] : [],
+    });
+  }
+
+  #queueGlow(K, mesh, root, head, tail, braking, reversing, back = root) {
+    const spots = this.#lampSpots(K, mesh);
+    if (!spots) return;
+    const glow = this.lampGlow;
+    if (head) for (const [x, y, z] of spots.head) glow.add(root, x, y, z - .03, true, 'head');
+    if (braking || tail) for (const [x, y, z] of spots.tail) glow.add(back, x, y, z + .03, false, braking ? 'brake' : 'tail');
+    if (braking) for (const [x, y, z] of spots.stop) glow.add(back, x, y, z + .03, false, 'brake', .55);
+    if (reversing) for (const [x, y, z] of spots.reverse) glow.add(back, x, y, z + .03, false, 'reverse');
+  }
+
+  /** The trailer's frame: the body frame turned by the hitch angle about the kingpin at z = `pin`. */
+  #trailerRoot(root, pin, angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    // Rotation about +y through (0, 0, pin): x' = c x + s (z - pin), z' = pin - s x + c (z - pin).
+    this._hitchTurn.set(c, 0, s, -s * pin, 0, 1, 0, 0, -s, 0, c, pin - c * pin, 0, 0, 0, 1);
+    return this._trailerRoot.multiplyMatrices(root, this._hitchTurn);
   }
 
   /** Indicators requested with `signal` (-1 left, 1 right, 2 hazards); flashed in `end`. */
-  #queueSignals(v, K, root) {
+  #queueSignals(v, K, root, back = root) {
     const signal = normalSignal(v.signal);
     if (!signal) return;
     const at = this.#signalMounts(K);
@@ -1804,10 +2207,59 @@ export class VehicleViews {
       for (const p of [at.front[side], at.rear[side]]) {
         if (this.nSignals >= SIGNAL_LAMPS) return;
         const j = this.nSignals++;
-        this.#setMatrix(this.signals, j, root, p[0], p[1], p[2], 0, 0, 0, w, h, d);
+        const frame = p === at.rear[side] ? back : root;
+        this.#setMatrix(this.signals, j, frame, p[0], p[1], p[2], 0, 0, 0, w, h, d);
+        this.signalGlow.add(frame, p[0], p[1], p[2] + Math.sign(p[2]) * .03, p[2] < 0, 'signal');
         this.signals.setColorAt(j, this._c.setRGB(SIGNAL_AMBER[0], SIGNAL_AMBER[1], SIGNAL_AMBER[2]));
       }
     }
+  }
+
+  /** Strike rim sparks at this frame's scraping wheels, then fly, drop and cool every live spark. */
+  #stepSparks(dt) {
+    const S = this.sparkState;
+    if (!this.sparkEmitCount && !this.sparkAlive) return;
+    for (let e = 0; e < this.sparkEmitCount; e++) {
+      const o = e * 6;
+      let n = this.sparkEmit[o + 5] * dt;
+      while (n > 0) {
+        if (n < 1 && this.#rand() > n) break;
+        n -= 1;
+        const q = this.nextSpark * 8;
+        this.nextSpark = (this.nextSpark + 1) % SPARK_MAX;
+        const spread = (this.#rand() - 0.5) * 2.4;
+        S[q] = this.sparkEmit[o]; S[q + 1] = this.sparkEmit[o + 1]; S[q + 2] = this.sparkEmit[o + 2];
+        S[q + 3] = this.sparkEmit[o + 3] * (0.6 + 0.8 * this.#rand()) + spread * this.sparkEmit[o + 4] * 0.2 + (this.#rand() - 0.5);
+        S[q + 4] = 0.6 + 2.2 * this.#rand();
+        S[q + 5] = this.sparkEmit[o + 4] * (0.6 + 0.8 * this.#rand()) - spread * this.sparkEmit[o + 3] * 0.2 + (this.#rand() - 0.5);
+        S[q + 6] = 0;
+        S[q + 7] = 0.18 + 0.3 * this.#rand();
+      }
+    }
+    let alive = 0;
+    for (let p = 0; p < SPARK_MAX; p++) {
+      const q = p * 8;
+      if (S[q + 7] > 0 && (S[q + 6] += dt) >= S[q + 7]) S[q + 7] = 0;
+      if (S[q + 7] > 0) {
+        S[q + 4] -= 9.8 * dt;
+        S[q] += S[q + 3] * dt; S[q + 1] += S[q + 4] * dt; S[q + 2] += S[q + 5] * dt;
+        const f = S[q + 6] / S[q + 7];
+        this.sparkPos[p * 3] = S[q]; this.sparkPos[p * 3 + 1] = S[q + 1]; this.sparkPos[p * 3 + 2] = S[q + 2];
+        this.sparkSize[p] = 0.05 + 0.03 * (1 - f);
+        this.sparkColor[p * 4] = 1; this.sparkColor[p * 4 + 1] = 0.85 - 0.5 * f; this.sparkColor[p * 4 + 2] = 0.5 * (1 - f) * (1 - f);
+        this.sparkColor[p * 4 + 3] = 2.2 * (1 - f);
+        alive++;
+      } else {
+        this.sparkSize[p] = 0;
+        this.sparkColor[p * 4 + 3] = 0;
+      }
+    }
+    this.sparkAlive = alive;
+    this.sparks.visible = alive > 0;
+    const kg = this.sparks.geometry.attributes;
+    kg.position.needsUpdate = true;
+    kg.aSize.needsUpdate = true;
+    kg.aColor.needsUpdate = true;
   }
 
   #queueSmoke(v, K, k, root) {
@@ -1901,10 +2353,14 @@ export class VehicleViews {
     sg.position.needsUpdate = true;
     sg.aSize.needsUpdate = true;
     sg.aColor.needsUpdate = true;
+    this.#stepSparks(dt);
 
     for (const mesh of this.chassisBatches) {
       uploadInstances(mesh.geometry.attributes.aVehicleState, mesh.count);
       uploadInstances(mesh.geometry.attributes.aDentZone, mesh.count);
+      uploadInstances(mesh.geometry.attributes.aDoorOpen, mesh.count);
+      uploadInstances(mesh.geometry.attributes.aCarHit, mesh.count);
+      mesh.visible = mesh.count > 0;
       uploadInstances(mesh.instanceMatrix, mesh.count);
       uploadInstances(mesh.instanceColor, mesh.count);
     }
@@ -1912,10 +2368,16 @@ export class VehicleViews {
     this.glow.count = this.nGlow;
     // Every indicator flashes on one clock; the dark half of the cycle draws nothing.
     this.signals.count = signalLit(time) ? this.nSignals : 0;
+    this.lampGlow.end();
+    this.signalGlow.end(signalLit(time));
     this.rotors.count = this.nRotors;
     for (const mesh of this.extras) {
       uploadInstances(mesh.instanceMatrix, mesh.count);
       if (mesh.instanceColor) uploadInstances(mesh.instanceColor, mesh.count);
+    }
+    if (this.warmDue >= 0 && this.frame >= this.warmDue) {
+      this.warmDue = -1;
+      this.#warmUp();
     }
     // Forget spin state of vehicles not drawn for a while.
     if (this.frame % 300 === 0) for (const [id, s] of this.spins) if (this.frame - s.seen > 300) this.spins.delete(id);
@@ -1923,6 +2385,8 @@ export class VehicleViews {
 
   /** Free GPU resources. */
   dispose() {
+    this.disposed = true;
+    this.warmQueue.length = 0;
     if (!this.detailWheels.size) this.alloy.dispose();
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();

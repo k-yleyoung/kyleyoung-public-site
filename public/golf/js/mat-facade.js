@@ -1,0 +1,704 @@
+// Physically based facade, roof and street-paving finishes for the building material
+// (houses.js buildingMaterial). The host keeps its own lighting; this chunk supplies
+// per-material albedo detail, a height field for bump lighting, roughness, metalness,
+// rain wetting with puddles on paving, and a sun/sky specular term after lighting.
+//
+// Host contract (houses.js): include after NOISE_GLSL and the host's own helpers and
+// before main(); the host declares vWorld, vEaveDistance, uSunDir, uZenith, uHorizon,
+// uCloud, uNight. Hooks in main():
+//   if (matFacade(m, col, base, uv, N, dist, wallSun)) {} else ...   material chain
+//   N = matFacadeSurface(col, N, V, dist);                            before lighting
+//   col = matFacadeSheen(col, N, V, direct, diffuse, skyOpen, dist);  after lighting
+// Every symbol here starts with `mf` or `matFacade`.
+import { MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from './mat-pbr.js';
+import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
+import { MAT_CONDITION, MAT_CONDITION_GLSL } from './mat-condition.js';
+import { MAT_LIGHTS_GLSL, matLightUniforms } from './mat-lights.js';
+
+/** Preset defines for the building material (see matDefines). */
+export const matFacadeDefines = () => matDefines();
+
+export function matFacadeUniforms(weather = null) {
+  return { uWetness: weather?.uWetness ?? { value: 0 }, ...matWetUniforms(weather ?? {}), ...MAT_CONDITION, ...matLightUniforms() };
+}
+
+export const MAT_FACADE_GLSL = /* glsl */ `
+uniform float uWetness;
+${MAT_PBR_GLSL}
+${matEnvironmentGLSL()}
+${MAT_WET_GLSL}
+${MAT_CONDITION_GLSL}
+${MAT_LIGHTS_GLSL}
+bool mfActive = false;
+float mfRough = 0.85, mfF0 = 0.04, mfMetal = 0.0, mfHeight = 0.0, mfCavity = 0.0;
+float mfPool = -1.0, mfPorosity = 0.0, mfPuddle = 0.0, mfExposure = 0.0;
+vec3 mfAlbedo = vec3(0.5);
+float mfWear = 0.5, mfRunoff = 0.0;
+
+float mfNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(matHash(i), matHash(i + vec2(1.0, 0.0)), f.x),
+             mix(matHash(i + vec2(0.0, 1.0)), matHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Box-filtered repeating strip of the given width at each integer, preserving coverage.
+float mfCourse(float x, float width, float fw) {
+  float span = max(fw, 0.002);
+  vec2 ends = x + vec2(-0.5, 0.5) * span + width * 0.5;
+  vec2 area = floor(ends) * width + min(fract(ends), vec2(width));
+  return clamp((area.y - area.x) / span, 0.0, 1.0);
+}
+// Lap profile: a short step up at the butt (fy < e), then a long taper. Continuous, so the
+// bump shading never sees a jump.
+float mfLap(float fy, float e) {
+  return fy < e ? fy / e : (1.0 - fy) / (1.0 - e);
+}
+// Height above the wall base in metres for wall uvs; large for absolute-height uvs.
+float mfWallHeight(vec2 uv) { return uv.y < -2.0 || uv.y > 40.0 ? 99.0 : uv.y; }
+// Rain runoff streaks hanging down a wall.
+float mfStreaks(float along, float h, float seed) {
+  float s = mfNoise(vec2(along * 2.3 + seed, h * 0.16)) * 0.62 + mfNoise(vec2(along * 9.0 + seed, h * 0.5)) * 0.38;
+  return smoothstep(0.58, 0.86, s);
+}
+// Sunlight blocked by a step of 'depth' metres facing down a vertical wall: the
+// shadow it casts below itself, in metres.
+float mfWallShadow(vec3 N, float depth) {
+  float facing = dot(uSunDir, N);
+  if (facing <= 0.02 || uSunDir.y <= 0.0) return 0.0;
+  return depth * uSunDir.y / facing;
+}
+// Seeds a whole surface from its vertex colour.
+float mfColourSeed(vec3 c) { return fract(dot(c, vec3(91.7, 47.3, 13.1))); }
+
+// ---- masonry ----
+const vec3 MF_LUMA = vec3(0.2126, 0.7152, 0.0722);
+// Mortar for a wall of fitted colour 'base': a lighter, greyer tone of the same colour.
+vec3 mfMortar(vec3 base) {
+  float l = dot(base, MF_LUMA);
+  return min(mix(base, vec3(l), 0.5) * 1.35 + 0.025, vec3(0.62));
+}
+void mfBrick(inout vec3 col, vec3 base, vec2 uv, vec3 N, bool variegated, float dist) {
+  vec2 masonry = variegated ? vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y) : uv;
+  float h = mfWallHeight(uv);
+  // Modular brick: 203 x 57 mm with 10 mm joints.
+  vec2 b = masonry / vec2(0.2135, 0.0677);
+  vec2 fw = fwidth(b);
+  float row = floor(b.y);
+  b.x += mod(row, 2.0) * 0.5;
+  vec2 id = floor(b), f = fract(b);
+  float fade = 1.0 - smoothstep(0.35, 1.0, max(fw.x, fw.y));
+  float bed = mfCourse(b.y, 0.148, fw.y);
+  float head = mix(mfCourse(b.x, 0.047, fw.x), 0.047, smoothstep(0.4, 1.0, fw.y));
+  float mortar = bed + (1.0 - bed) * head;
+  // The fitted colour is the brick. Grey mortar goes on top, about a fifth of the face
+  // (10 mm joints on 57 x 203 mm bricks), at every distance: from the street it mutes the
+  // wall towards the brown-red of the 2026 captures without turning its hue.
+  vec3 mor = mix(vec3(0.40, 0.385, 0.36), base, 0.22) * (0.95 + 0.1 * mfNoise(masonry * 2.1));
+  vec3 body = base;
+  vec2 rnd = matHash2(id + (variegated ? 17.0 : 3.0));
+  // Brightness varies brick to brick; colour only by a few percent.
+  float tone = variegated ? mix(0.82, 1.2, rnd.x) : 0.9 + 0.2 * rnd.x;
+  float flashed = smoothstep(0.82, 0.98, matHash(id + 41.0));
+  tone *= 1.0 - flashed * (0.1 + 0.14 * abs(f.x - 0.5));
+  vec3 brick = body * tone * (1.0 + 0.035 * (rnd.y - 0.5) * vec3(1.0, -0.3, -0.8));
+  float close = 1.0 - smoothstep(0.12, 0.55, max(fw.y, fw.x * 2.8));
+  float sand = mfNoise(masonry * vec2(61.0, 83.0)) - 0.5;
+  brick *= 1.0 + close * sand * 0.22;
+  vec3 wall = mix(mix(base, mor, 0.19), mix(brick, mor, mortar), fade);
+  // Weathering by age: runoff from the top, splash grime and a faint salt bloom low down.
+  float streak = mfStreaks(masonry.x, h, 3.0);
+  float splash = 1.0 - smoothstep(0.0, 0.5 + 0.3 * mfWear, h);
+  // Efflorescence only on old walls, as a bloom along the joints rather than pale blotches.
+  float salts = smoothstep(0.62, 0.85, mfNoise(masonry * vec2(1.4, 3.1) + 7.0) + 0.3 * splash - 0.15)
+    * (1.0 - smoothstep(0.15, 1.2, h)) * smoothstep(0.55, 0.9, mfWear) * (0.25 + 0.75 * mortar * fade);
+  wall *= 1.0 - (0.05 + 0.12 * mfWear) * streak - (0.06 + 0.12 * mfWear) * splash * mfNoise(masonry * vec2(2.0, 6.0));
+  wall = mix(wall, mor * 1.15 + 0.02, salts * 0.3);
+  // Old soft brick: joints eroded deeper, the odd spalled face.
+  float spall = step(0.97 - 0.05 * mfWear, matHash(id + 63.0)) * close;
+  wall *= 1.0 - 0.12 * spall;
+  col = wall;
+  float relief = 1.0 - smoothstep(0.25, 0.8, max(fw.x, fw.y));
+  mfHeight = (-(0.005 + 0.004 * mfWear) * mortar + 0.0006 * sand * close - 0.003 * spall) * relief;
+  mfCavity = (0.45 + 0.2 * mfWear) * mortar * relief;
+  mfRough = mix(0.82, 0.93, mortar);
+  mfPorosity = 0.32;
+}
+
+void mfStone(inout vec3 col, vec3 base, vec2 uv) {
+  float h = mfWallHeight(uv);
+  float row = floor(uv.y / 0.30);
+  float y = uv.y / 0.30;
+  float len = 0.42 + 0.38 * matHash(vec2(row, 1.7));
+  float x = uv.x / len + matHash(vec2(row, 9.2)) * 3.0;
+  vec2 id = vec2(floor(x), row);
+  vec2 f = vec2(fract(x), fract(y));
+  vec2 fw = vec2(fwidth(x), fwidth(y));
+  float fade = 1.0 - smoothstep(0.1, 0.4, max(fw.x, fw.y));
+  // Rough-sawn limestone: pillowed face, chisel marks, recessed joints.
+  vec2 edge = min(f, 1.0 - f) * vec2(len, 0.30);
+  float inset = min(edge.x, edge.y);
+  float joint = 1.0 - smoothstep(0.006, 0.012 + 0.3 * max(fw.x * len, fw.y * 0.30), inset);
+  float pillow = smoothstep(0.0, 0.06, inset);
+  float chisel = mfNoise(uv * vec2(28.0, 9.0) + id * 3.1) - 0.5;
+  vec2 rnd = matHash2(id + 5.3);
+  vec3 stone = base * (0.80 + 0.36 * rnd.x) * mix(vec3(1.0), vec3(1.05, 1.0, 0.9), rnd.y);
+  stone *= 0.92 + 0.16 * mfNoise(uv * 4.0 + id) + 0.12 * chisel * fade;
+  float lichen = smoothstep(0.62, 0.85, mfNoise(uv * 1.7 + 13.0)) * (1.0 - smoothstep(0.0, 2.5, h));
+  stone = mix(stone, stone * vec3(0.78, 0.80, 0.70), lichen * 0.6);
+  stone *= 1.0 - 0.18 * mfStreaks(uv.x, h, 11.0);
+  col = mix(mix(base, stone, fade), base * 0.60, joint * fade);
+  mfHeight = (0.012 * pillow + 0.0025 * chisel - 0.01 * joint) * fade;
+  mfCavity = 0.5 * joint * fade;
+  mfRough = 0.86;
+  mfPorosity = 0.3;
+}
+
+void mfBlock(inout vec3 col, vec3 base, vec2 uv) {
+  float h = mfWallHeight(uv);
+  vec2 b = vec2(uv.x / 0.406, uv.y / 0.203);
+  b.x += mod(floor(b.y), 2.0) * 0.5;
+  vec2 fw = fwidth(b);
+  float fade = 1.0 - smoothstep(0.12, 0.4, max(fw.x, fw.y));
+  float bed = mfCourse(b.y, 0.05, fw.y), head = mfCourse(b.x, 0.025, fw.x);
+  float mortar = bed + (1.0 - bed) * head;
+  float pores = mfNoise(uv * 70.0) - 0.5;
+  float close = 1.0 - smoothstep(0.004, 0.02, length(fwidth(uv)));
+  vec3 block = base * (0.96 + 0.08 * matHash(floor(b) + 2.0)) * (1.0 + 0.18 * pores * close);
+  block *= 1.0 - (0.04 + 0.1 * mfWear) * mfStreaks(uv.x, h, 5.0);
+  col = mix(block, mix(block, mfMortar(base), 0.5) * 0.92, mortar * fade);
+  mfHeight = (-0.004 * mortar + 0.0007 * pores * close) * fade;
+  mfCavity = 0.4 * mortar * fade;
+  mfRough = 0.9;
+  mfPorosity = 0.3;
+}
+
+void mfStucco(inout vec3 col, vec3 base, vec2 uv) {
+  float h = mfWallHeight(uv);
+  float close = 1.0 - smoothstep(0.004, 0.03, length(fwidth(uv)));
+  float trowel = fbm(uv * 3.0);
+  float sand = mfNoise(uv * 55.0) - 0.5;
+  float swirl = mfNoise(uv * vec2(7.0, 5.0)) - 0.5;
+  col = base * (0.92 + 0.12 * trowel + 0.10 * sand * close);
+  col *= 1.0 - (0.04 + 0.12 * mfWear) * mfStreaks(uv.x, h, 7.0);
+  mfHeight = (0.0018 * swirl + 0.0006 * sand) * close;
+  mfRough = 0.92;
+  mfPorosity = 0.25;
+}
+
+// ---- siding ----
+void mfLapSiding(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
+  float h = mfWallHeight(uv);
+  float y = uv.y / 0.145;
+  float fw = fwidth(y);
+  float fy = fract(y);
+  float fade = 1.0 - smoothstep(0.45, 1.0, fw);
+  float detail = 1.0 - smoothstep(0.045, 0.26, fw);
+  // Shadow cast below each butt edge: depth 11 mm, longer when the sun is high.
+  float shadowLength = mfWallShadow(N, 0.011) / 0.145;
+  float shadowed = (1.0 - smoothstep(0.0, max(shadowLength, 0.001) + fw, 1.0 - fy)) * step(0.0005, shadowLength);
+  shadowed = mix(shadowed, min(shadowLength, 0.5) * 0.6, 1.0 - fade);
+  float butt = mfCourse(y - 0.02, 0.05, fw);
+  float face = 0.97 + 0.06 * mfNoise(vec2(uv.x * 1.1, floor(y) * 7.0));
+  float offset = matHash(vec2(floor(y), 18.31));
+  float jointAt = uv.x / 3.66 + offset;
+  float seam = mfCourse(jointAt, 0.0025, fwidth(uv.x) / 3.66);
+  float grain = mfNoise(uv * vec2(2.4, 64.0)) - 0.5;
+  float streak = mfNoise(uv * vec2(1.4, 0.32)) - 0.5;
+  // Mildew and splash on the lowest courses, chalky runoff under the eaves.
+  float splash = 1.0 - smoothstep(-0.2, 0.9, h);
+  float mildew = smoothstep(0.45, 0.8, mfNoise(uv * vec2(0.9, 2.2) + 3.0)) * splash * (0.3 + 0.7 * mfWear);
+  col = base * mix(1.0, face, fade) * (1.04 + 0.09 * streak + 0.07 * grain * detail - 0.22 * seam * fade)
+    * (1.0 - 0.10 * butt * fade);
+  col *= 1.0 - shadowed * 0.5 * wallSun * (1.0 - uCloud);
+  col = mix(col, col * vec3(0.80, 0.84, 0.76), mildew * 0.55);
+  mfHeight = 0.011 * mfLap(fy, 0.06) * fade + 0.0003 * grain * detail;
+  mfCavity = 0.35 * butt * fade;
+  mfRough = 0.55 + 0.2 * mildew;
+  mfPorosity = 0.08;
+}
+
+void mfBoardBatten(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
+  float h = mfWallHeight(uv);
+  float x = uv.x / 0.3;
+  float fw = fwidth(x);
+  float fade = 1.0 - smoothstep(0.2, 0.5, fw);
+  float e = abs(fract(x) - 0.5);
+  float batten = 1.0 - smoothstep(0.085, 0.11 + fw, e);
+  float grain = mfNoise(vec2(uv.x * 40.0, uv.y * 2.2)) - 0.5;
+  float boards = matHash(vec2(floor(x * 2.0), 3.0));
+  // A soft shadow beside each batten, on the side away from the sun.
+  vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
+  float sideSun = dot(uSunDir, T);
+  float s = fract(x) - 0.5;
+  float away = sideSun * s < 0.0 ? 1.0 : 0.0;
+  float shadowWidth = 0.019 * abs(sideSun) / max(dot(uSunDir, N), 0.05) / 0.3;
+  float shadowed = away * (1.0 - batten) * (1.0 - smoothstep(0.11, 0.11 + min(shadowWidth, 0.3) + fw, e));
+  col = base * (0.96 + 0.06 * boards + 0.06 * batten + 0.08 * grain * fade);
+  col *= 1.0 - shadowed * 0.5 * wallSun * (1.0 - uCloud) * fade;
+  col *= 1.0 - (0.04 + 0.1 * mfWear) * mfStreaks(uv.x, h, 2.0);
+  mfHeight = (0.019 * batten + 0.0005 * grain) * fade;
+  mfCavity = 0.2 * (1.0 - smoothstep(0.11, 0.16, e)) * (1.0 - batten) * fade;
+  mfRough = 0.7;
+  mfPorosity = 0.2;
+}
+
+void mfMetalRibs(inout vec3 col, vec3 base, vec2 uv) {
+  float x = uv.x / 0.3;
+  float fw = fwidth(x);
+  float fade = 1.0 - smoothstep(0.2, 0.5, fw);
+  float rib = 1.0 - smoothstep(0.0, 0.12 + fw, abs(fract(x) - 0.5) - 0.32);
+  float h = mfWallHeight(uv);
+  // Rust: a corroded band at the base, runs below each girt's fastener line, more with age.
+  float age = mfWear * mfWear;
+  float girt = h < 90.0 ? fract(h / 1.52) * 1.52 : 9.0;
+  float run = smoothstep(0.55, 0.85, mfNoise(vec2(uv.x * 2.7, 5.0)) * 0.7 + mfNoise(vec2(uv.x * 13.0, h * 0.4)) * 0.3);
+  float drip = run * (1.0 - smoothstep(0.05, 0.25 + 0.9 * mfNoise(vec2(uv.x * 1.3, floor(h / 1.52))), 1.52 - girt));
+  float foot = smoothstep(0.6, 0.85, mfNoise(uv * vec2(3.0, 0.4) + 2.0) + 0.4 * (1.0 - smoothstep(0.0, 0.6, h))) * (1.0 - smoothstep(0.0, 1.2, h));
+  float rust = clamp(age * (0.8 * drip + foot) + 0.25 * foot, 0.0, 1.0);
+  col = base * mix(1.0, 0.86 + 0.18 * rib, fade);
+  col = mix(col, vec3(0.30, 0.15, 0.07) * (0.8 + 0.4 * mfNoise(uv * 9.0)), rust * 0.65);
+  mfHeight = 0.02 * rib * fade;
+  float grey = 1.0 - smoothstep(0.04, 0.14, max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)));
+  mfMetal = 0.6 * grey * (1.0 - rust);
+  mfAlbedo = col;
+  mfRough = 0.42 + 0.4 * rust;
+  mfF0 = 0.05;
+}
+
+// ---- roofs ----
+void mfShingles(inout vec3 col, vec3 base, vec2 uv, vec3 N) {
+  float seed = mfColourSeed(base);
+  bool laminated = seed > 0.3;
+  vec2 s = uv / vec2(laminated ? 0.25 : 0.3048, 0.143);
+  vec2 fw = fwidth(s);
+  float row = floor(s.y);
+  s.x += laminated ? matHash(vec2(row, 2.0)) * 7.0 : mod(row, 2.0) * 0.5 + 0.17 * matHash(vec2(row, 2.0));
+  float fy = fract(s.y);
+  float fade = 1.0 - smoothstep(0.40, 1.1, max(fw.x, fw.y));
+  float close = 1.0 - smoothstep(0.07, 0.27, fw.y);
+  float tab, slot, shadowBand = 0.0;
+  if (laminated) {
+    // Random-width tabs with a darker laminated shadow strip along each butt.
+    float w = 0.55 + 0.9 * matHash(vec2(floor(s.x), row + 3.0));
+    float x = s.x / w;
+    tab = matHash(vec2(floor(x), row));
+    slot = mix(mfCourse(x, 0.035, fwidth(x)), 0.035, smoothstep(0.4, 1.0, fw.y));
+    float bandTop = 0.18 + 0.32 * matHash(vec2(floor(x), row + 9.0));
+    shadowBand = (1.0 - smoothstep(bandTop - fw.y, bandTop + fw.y, fy)) * step(0.35, tab);
+  } else {
+    tab = matHash(floor(s) + 4.0);
+    slot = mix(mfCourse(s.x, 0.02, fw.x), 0.02, smoothstep(0.4, 1.0, fw.y)) * (1.0 - smoothstep(0.86, 0.9, fy));
+  }
+  // Mixed granule colours, speckled at arm's length.
+  float g1 = mfNoise(uv * 160.0), g2 = mfNoise(uv * 97.0 + 5.0);
+  vec3 granules = base * (1.0 + close * (0.55 * (g1 - 0.5)))
+    * mix(vec3(1.0), vec3(1.12, 1.05, 0.92), close * smoothstep(0.75, 0.95, g2))
+    * mix(vec3(1.0), vec3(0.6), close * smoothstep(0.8, 0.97, 1.0 - g2));
+  // Butt edge shadow on the course below and the lap line itself.
+  float lap = mfCourse(s.y, 0.12, fw.y);
+  float under = 1.0 - smoothstep(0.86, 0.995, fy);
+  // Black algae streaks run down some roofs from the ridge; granule loss lightens others.
+  float north = smoothstep(-0.1, 0.5, -N.z);
+  float algae = smoothstep(0.55, 0.82, mfNoise(vec2(uv.x * 0.9 + seed * 50.0, uv.y * 0.11)))
+    * smoothstep(0.3, 0.75, mfWear + 0.15 * north + 0.2 * mfNoise(uv * 0.07));
+  // Moss cushions on old north slopes, thickest along the lower courses and in the valleys.
+  float moss = smoothstep(0.68, 0.84, mfNoise(uv * 1.1 + 31.0) * 0.6 + mfNoise(uv * 4.3) * 0.4)
+    * smoothstep(0.55, 0.9, mfWear) * (0.35 + 0.65 * north);
+  float worn = smoothstep(0.62, 0.9, mfNoise(uv * vec2(0.6, 1.4) + 9.0)) * 0.5;
+  vec3 roof = granules * (1.0 + (tab - 0.5) * (laminated ? 0.30 : 0.18) * fade);
+  roof *= 1.0 - (0.42 * shadowBand + 0.5 * slot) * fade;
+  roof = mix(roof, roof * vec3(0.42, 0.44, 0.42), algae * 0.7);
+  roof *= 1.0 + (0.06 + 0.16 * mfWear) * worn;
+  // Granule loss and sun fade: older roofs go paler and greyer.
+  float lr = dot(roof, MF_LUMA);
+  roof = mix(roof, vec3(lr) * 1.12 + 0.01, 0.3 * mfWear * mfWear);
+  vec3 mossCol = vec3(0.13, 0.16, 0.06) * (0.75 + 0.6 * g2);
+  roof = mix(roof, mossCol, moss * 0.85);
+  float edgeShadow = (1.0 - under) * 0.35 + 0.25 * lap;
+  col = mix(mix(base * (1.0 - 0.06 - 0.12 * algae), mossCol, moss * 0.5), roof * (1.03 - edgeShadow * fade), fade);
+  mfHeight = ((laminated ? 0.007 : 0.004) * mfLap(fy, 0.05) - 0.003 * slot + 0.0004 * (g1 - 0.5) * close + 0.006 * moss) * fade;
+  mfCavity = (0.35 * slot + 0.25 * (1.0 - under)) * fade;
+  mfRough = 0.9;
+  mfPorosity = 0.22;
+}
+
+void mfMetalRoof(inout vec3 col, vec3 base, vec2 uv, float panel) {
+  float x = uv.x / panel;
+  float fw = fwidth(x);
+  float fade = 1.0 - smoothstep(0.24, 0.63, fw);
+  float px = fract(x);
+  float seam = mfCourse(x, 0.052, fw);
+  float shoulder = 1.0 - smoothstep(0.026, 0.07, min(px, 1.0 - px));
+  float stria = mfCourse(x * 3.0 + 0.5, 0.04, fw * 3.0) * (1.0 - seam);
+  // Oil canning: shallow waves across each flat pan.
+  float canning = mfNoise(vec2(x * 3.0, uv.y * 0.9) + floor(x) * 7.0) - 0.5;
+  float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+  float bare = 1.0 - smoothstep(0.03, 0.1, chroma);
+  float pan = 0.96 + 0.08 * matHash(vec2(floor(x), 2.1));
+  col = base * mix(1.0, pan - 0.25 * seam, fade);
+  float chalk = smoothstep(0.5, 0.9, mfNoise(uv * vec2(0.5, 0.2) + 4.0) + 0.3 * mfWear) * (1.0 - bare);
+  col = mix(col, col * 1.12 + 0.03, chalk * (0.15 + 0.4 * mfWear));
+  // Galvanised panels rust from the seams and laps as they age.
+  float rust = bare * mfWear * mfWear * smoothstep(0.55, 0.85, mfNoise(uv * vec2(1.6, 0.5) + 8.0) * 0.6 + seam * 0.6);
+  col = mix(col, vec3(0.28, 0.14, 0.06) * (0.8 + 0.4 * mfNoise(uv * 11.0)), rust * 0.7);
+  mfHeight = (0.022 * shoulder + 0.0012 * stria + 0.0025 * canning * (1.0 - shoulder)) * fade;
+  mfMetal = 0.8 * bare * (1.0 - rust);
+  mfAlbedo = col;
+  mfRough = mix(0.36, 0.5, chalk) + 0.08 * bare * mfNoise(uv * 20.0) + 0.4 * rust;
+  mfF0 = 0.05;
+  mfPorosity = 0.0;
+}
+
+// ---- street paving ----
+vec3 mfGrain(vec2 p) {
+  #ifdef STREET_PAVING
+  return pavingDetail(tPavingGrain, p);
+  #else
+  return vec3(mfNoise(p * 31.0), mfNoise(p * 23.0 + 3.0), mfNoise(p * 17.0 + 7.0)) - 0.5;
+  #endif
+}
+
+void mfConcreteSurface(inout vec3 col, vec3 base, vec2 w, float fw, float age) {
+  vec3 grain = mfGrain(w);
+  float close = 1.0 - smoothstep(0.004, 0.03, fw);
+  float pores = mfNoise(w * 90.0) - 0.5;
+  float mottle = mfNoise(w * 0.9) * 0.6 + mfNoise(w * 3.7) * 0.4;
+  col = base * (0.97 + 0.30 * grain.g + 0.10 * (mottle - 0.5) + 0.16 * pores * close);
+  // Old concrete darkens a little; the cement paste wears off exposing sand.
+  col *= 1.0 - 0.08 * age;
+  mfHeight = 0.0004 * pores * close;
+}
+
+void mfWalk(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
+  // Street walks carry their length in uv.y; uv.x only spans a strip of the mesh, so
+  // everything across the walk is placed in world space.
+  vec2 w = vWorld.xz;
+  float fw = max(length(fwidth(w)), 1e-4);
+  float close = 1.0 - smoothstep(0.003, 0.02, fw);
+  float spacing = 1.52;
+  float along = uv.y / spacing;
+  float slab = floor(along);
+  vec2 id = vec2(slab, floor(base.r * 31.0 + base.b * 7.0));
+  vec2 rnd = matHash2(id + 24.0);
+  float age = 0.35 + 0.65 * rnd.x;
+  bool replaced = rnd.y > 0.9;
+  mfConcreteSurface(col, base, w, fw, replaced ? 0.0 : age);
+  col *= replaced ? 1.1 : 0.95 + 0.1 * rnd.y;
+  // Tooled joints: a smooth margin and a dark groove.
+  float fa = fwidth(along);
+  float joint = mfCourse(along, 0.008 / spacing, fa);
+  float margin = mfCourse(along, 0.06 / spacing, fa) * (1.0 - joint);
+  // Broom finish across the walk.
+  float broom = (mfNoise(vec2(uv.y * 180.0, 0.5)) - 0.5) * (mfNoise(w * 3.0) * 0.5 + 0.5) * close * (1.0 - margin);
+  // Heaving: roots and frost tilt whole slabs; one edge stands proud of the next.
+  float f = fract(along);
+  float heave = smoothstep(0.72, 0.95, matHash(id + 7.0));
+  float tilt = heave * 0.014 * (f - 0.5) * (matHash(id + 9.0) > 0.5 ? 1.0 : -1.0);
+  // Cracks wander across older slabs.
+  float edgeId, cellId;
+  vec2 cw = w / 1.15 + 0.25 * (vec2(mfNoise(w * 1.7), mfNoise(w * 1.7 + 4.0)) - 0.5);
+  float e = matCellEdge(cw, edgeId, cellId) * 1.15;
+  float crack = matBand(e, 0.0016, fw) * step(0.7, edgeId) * step(0.55, age)
+    * (1.0 - smoothstep(0.015, 0.04, fw)) * (1.0 - margin);
+  // Leaf tannin, rust and gum spots; dirt in low corners; weeds in the joints.
+  float spots = smoothstep(0.8, 0.92, mfNoise(w * 3.3 + 1.0)) * close;
+  float tannin = smoothstep(0.7, 0.86, mfNoise(w * 1.1 + 31.0));
+  float dirt = smoothstep(0.5, 0.85, mfNoise(w * 0.6 + 17.0));
+  float weeds = max(joint, crack) * smoothstep(0.6, 0.82, mfNoise(w * 4.0 + 3.0));
+  col *= 1.0 + 0.05 * margin - 0.06 * broom;
+  col = mix(col, col * vec3(0.78, 0.68, 0.55), tannin * 0.3 + 0.25 * spots);
+  col = mix(col, col * vec3(0.76, 0.72, 0.64), dirt * 0.35);
+  col = mix(col, base * 0.42, max(joint, crack) * 0.75);
+  vec3 grass = vec3(0.16, 0.21, 0.08) * (0.8 + 0.4 * mfNoise(w * 20.0));
+  col = mix(col, grass, weeds * 0.8);
+  mfHeight += tilt - 0.004 * joint - 0.003 * crack + 0.00025 * broom;
+  mfCavity = 0.6 * max(joint, crack);
+  mfRough = mix(0.8, 0.68, margin);
+  mfPool = 0.2 * dirt + 0.6 * heave * (1.0 - f) * (1.0 - f) + 0.25 * joint + 0.45 * smoothstep(0.72, 0.92, mfNoise(w * 0.7 + 3.0));
+  mfPorosity = 0.36;
+}
+
+void mfDriveway(inout vec3 col, vec3 base, vec2 uv, vec3 N, int m) {
+  vec2 w = vWorld.xz;
+  float fw = max(length(fwidth(w)), 1e-4);
+  float close = 1.0 - smoothstep(0.003, 0.025, fw);
+  float track = 1.0 - smoothstep(0.12, 0.42, abs(abs(uv.x) - 0.52));
+  float centre = 1.0 - smoothstep(0.0, 0.3, abs(uv.x));
+  float verge = smoothstep(0.77, 1.0, abs(uv.x));
+  vec3 grain = mfGrain(w);
+  // Oil drips where cars stand: near the house end of the drive, between the tracks.
+  float oil = smoothstep(0.62, 0.85, mfNoise(w * 0.8 + 11.0)) * centre;
+  float oilSpots = smoothstep(0.7, 0.88, mfNoise(w * 5.0)) * oil;
+  if (m == 21) {
+    float age = 0.5 + 0.5 * mfNoise(w * 0.05);
+    mfConcreteSurface(col, base, w, fw, age);
+    float along = uv.y / 3.6;
+    float slab = floor(along);
+    float joint = mfCourse(along, 0.006, fwidth(along));
+    float rnd = matHash(vec2(slab, floor(base.g * 53.0)));
+    col *= 0.96 + 0.08 * rnd;
+    float edgeId, cellId;
+    float e = matCellEdge(w / 1.7, edgeId, cellId) * 1.7;
+    float crack = matBand(e, 0.0015, fw) * step(0.7, edgeId) * step(0.5, age + 0.3 * rnd) * (1.0 - smoothstep(0.015, 0.04, fw));
+    col *= 1.0 - 0.12 * track * (0.5 + 0.5 * mfNoise(w * 0.7));
+    col = mix(col, col * vec3(0.45, 0.43, 0.40), oil * 0.45 + oilSpots * 0.4);
+    col = mix(col, base * 0.5, max(joint, crack) * 0.7);
+    mfHeight += -0.004 * joint - 0.003 * crack;
+    mfCavity = 0.5 * max(joint, crack);
+    mfRough = 0.8 - 0.25 * oil;
+    mfPool = 0.3 * track + 0.3 * smoothstep(0.6, 0.85, mfNoise(w * 0.6)) + 0.3 * joint;
+    mfPorosity = 0.36;
+  } else if (m == 22) {
+    float age = mfNoise(w * 0.05 + 3.0);
+    float stones = grain.r;
+    col = base * (0.95 + (0.7 + 0.6 * age) * stones * (0.4 + 0.6 * close) + 0.1 * (mfNoise(w * 1.2) - 0.5));
+    col *= mix(vec3(1.0), vec3(1.12, 1.10, 1.06), age * 0.6);
+    float edgeId, cellId;
+    float e = matCellEdge(w / 1.3 + 0.3 * (vec2(mfNoise(w), mfNoise(w + 9.0)) - 0.5), edgeId, cellId) * 1.3;
+    float crack = matBand(e, 0.002, fw) * step(0.45, edgeId) * smoothstep(0.4, 0.8, age) * (1.0 - smoothstep(0.015, 0.04, fw));
+    float sealed = matBand(e, 0.012, fw) * step(0.45, edgeId) * step(0.8, cellId) * (1.0 - smoothstep(0.03, 0.08, fw));
+    col = mix(col, vec3(0.035), max(crack, sealed * 0.85));
+    col = mix(col, col * 0.55, oil * 0.5 + oilSpots * 0.4);
+    float crumble = verge * smoothstep(0.4, 0.7, mfNoise(w * 3.0));
+    mfHeight = 0.0015 * stones * close - 0.003 * crack + 0.0008 * sealed;
+    mfCavity = 0.5 * crack;
+    mfRough = 0.84 - 0.2 * sealed - 0.25 * oil + 0.1 * crumble;
+    mfPool = 0.45 * track * age + 0.4 * smoothstep(0.58, 0.85, mfNoise(w * 0.45 + 5.0));
+    mfPorosity = 0.45;
+  } else {
+    // Gravel: crushed limestone, compacted in the wheel tracks, loose with grass down the centre.
+    float edgeId, cellId;
+    float e = matCellEdge(w / 0.032, edgeId, cellId);
+    float stoneDetail = 1.0 - smoothstep(0.004, 0.018, fw);
+    float stone = smoothstep(0.03, 0.14, e) * stoneDetail;
+    vec3 tone = mix(vec3(0.86, 0.84, 0.80), vec3(1.12, 1.08, 1.0), cellId)
+      * mix(vec3(1.0), vec3(0.85, 0.80, 0.72), step(0.85, matHash(vec2(cellId * 91.0, 1.0))));
+    col = base * (1.0 + 0.9 * grain.b * (1.0 - stoneDetail)) * mix(vec3(0.92), tone * mix(0.55, 1.0, stone), stoneDetail);
+    col *= 1.0 - 0.18 * track * (0.6 + 0.4 * mfNoise(w * 0.8));
+    float hump = centre * smoothstep(0.45, 0.75, mfNoise(w * 1.6 + 2.0));
+    vec3 grass = vec3(0.17, 0.21, 0.09) * (0.75 + 0.5 * mfNoise(w * 13.0));
+    col = mix(col, grass, hump * 0.8 + verge * 0.5);
+    mfHeight = (0.006 * stone * (1.0 - 0.6 * track) + 0.01 * centre - 0.012 * track) * stoneDetail + 0.002 * hump;
+    mfCavity = 0.4 * (1.0 - stone) * stoneDetail;
+    mfRough = 0.92;
+    mfPool = 0.55 * track * smoothstep(0.45, 0.75, mfNoise(w * 0.4 + 7.0)) + 0.35 * smoothstep(0.65, 0.9, mfNoise(w * 0.8));
+    mfPorosity = 0.3;
+  }
+  col = mix(col, col * vec3(0.77, 0.73, 0.65), verge * 0.4);
+}
+
+// Curbs, gutters and other cast-in-place concrete in world space.
+void mfConcrete(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
+  vec2 w = abs(N.y) > 0.6 ? vWorld.xz : vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
+  float fw = max(length(fwidth(w)), 1e-4);
+  float age = mfNoise(w * 0.08 + 1.0);
+  mfRough = 0.82;
+  mfPorosity = 0.3;
+  if (abs(N.y) <= 0.6) {
+    // Foundation and wall faces keep their fitted colour: only fine variation, no blotches.
+    vec3 grain = mfGrain(w);
+    float close = 1.0 - smoothstep(0.004, 0.03, fw);
+    col = base * (0.98 + 0.10 * grain.g * close + 0.06 * (mfNoise(w * 1.3) - 0.5));
+  } else {
+    mfConcreteSurface(col, base, w, fw, age * 0.7);
+  }
+  if (abs(N.y) > 0.6) {
+    // Flat work: gutter pans and pads collect silt and leaf stains.
+    float silt = smoothstep(0.4, 0.8, mfNoise(w * 0.7 + 2.0));
+    col = mix(col, col * vec3(0.70, 0.66, 0.58), silt * 0.4);
+    mfPool = 0.35 + 0.4 * silt;
+  }
+  #ifdef STREET_PAVING
+  else if (uv.y >= -0.01 && uv.y <= 0.45) {
+    // Kerb faces: contraction joints every 3 m, road grime and tyre scuffs low down.
+    float along = uv.x / 3.0;
+    float joint = mfCourse(along, 0.004, fwidth(along)) * step(0.25, matHash(vec2(floor(along + 0.5), 3.0)));
+    float grime = 1.0 - smoothstep(0.0, 0.12 + 0.08 * mfNoise(w * 2.0), uv.y);
+    float scuff = smoothstep(0.7, 0.9, mfNoise(vec2(uv.x * 0.8, 3.0))) * (1.0 - smoothstep(0.03, 0.14, uv.y));
+    col = mix(col, col * vec3(0.62, 0.60, 0.56), grime * 0.6);
+    col = mix(col, vec3(0.06), scuff * 0.6 + joint * 0.6);
+    mfHeight -= 0.003 * joint;
+    mfCavity = 0.5 * joint;
+  }
+  #endif
+  else {
+    float h = mfWallHeight(uv);
+    col *= 1.0 - (0.04 + 0.08 * mfWear) * mfStreaks(w.x, h, 13.0);
+  }
+}
+
+void mfMulch(inout vec3 col, vec3 base) {
+  vec2 w = vWorld.xz;
+  float fw = max(length(fwidth(w)), 1e-4);
+  float detail = 1.0 - smoothstep(0.006, 0.04, fw);
+  // Shredded hardwood: elongated chips in random directions over dark soil.
+  float a = mfNoise(w * 3.0) * 6.283;
+  vec2 dir = vec2(cos(a), sin(a));
+  vec2 q = vec2(dot(w, dir), dot(w, vec2(-dir.y, dir.x)));
+  float chips = mfNoise(q * vec2(12.0, 45.0)) * 0.6 + mfNoise(w * 30.0 + 3.0) * 0.4;
+  float gaps = smoothstep(0.32, 0.18, chips);
+  vec3 chip = base * (0.78 + 0.5 * chips) * mix(vec3(1.0), vec3(1.1, 1.0, 0.85), smoothstep(0.6, 0.9, mfNoise(w * 6.0)));
+  col = mix(base * (0.9 + 0.2 * mfNoise(w * 2.7)), mix(chip, base * 0.32, gaps), detail);
+  mfHeight = 0.008 * (chips - 0.5) * detail;
+  mfCavity = 0.5 * gaps * detail;
+  mfRough = 0.95;
+  mfPorosity = 0.4;
+}
+
+// Weathering shared by walls, by the building's wear: splashback grime at the base, drip
+// stains and runoff below the eave, mildew on north faces, faded and chalky paint where the
+// sun reaches ('painted' 0..1), peeling on the oldest. Also leaves mfRunoff for the rain.
+void mfWallWeather(inout vec3 col, vec2 uv, vec3 N, float painted) {
+  float wear = mfWear;
+  float h = mfWallHeight(uv);
+  vec2 wp = vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
+  float along = wp.x;
+  if (h < 90.0) {
+    float top = 0.16 + 0.3 * wear + 0.12 * mfNoise(vec2(along * 1.3, 4.0));
+    float splash = (1.0 - smoothstep(top * 0.35, top, h)) * (0.2 + 0.55 * wear);
+    float speck = smoothstep(0.5, 0.8, mfNoise(wp * vec2(9.0, 14.0)));
+    col = mix(col, col * vec3(0.64, 0.58, 0.50), splash * (0.55 + 0.45 * speck));
+  }
+  // Runoff from the eave and gutter: dark tails of varying length, longer on old houses.
+  float e = vEaveDistance;
+  float s = smoothstep(0.48, 0.8, mfNoise(vec2(along * 3.1, 1.0)) * 0.7 + mfNoise(vec2(along * 11.0, 3.0)) * 0.3);
+  float tail = mix(0.35, 2.4, mfNoise(vec2(along * 0.9, 2.0))) * (0.45 + 0.8 * wear);
+  float drip = s * (1.0 - smoothstep(0.1, tail, e)) * smoothstep(0.0, 0.06, e);
+  col *= 1.0 - drip * (0.06 + 0.28 * wear) * (0.75 + 0.25 * mfNoise(vec2(along * 30.0, e * 3.0)));
+  mfRunoff = s * (1.0 - smoothstep(0.2, 1.0 + 2.0 * tail, e));
+  // Mildew and algae on shaded north walls, thickest low down.
+  float north = smoothstep(0.25, 0.85, -N.z);
+  if (north > 0.0) {
+    float low = h < 90.0 ? 1.0 - smoothstep(0.0, 1.6, h) : 0.0;
+    float m = smoothstep(0.42, 0.8, mfNoise(wp * vec2(0.8, 1.6) + 5.0) + 0.3 * low);
+    col = mix(col, col * vec3(0.70, 0.79, 0.64), north * m * wear * 0.75);
+  }
+  if (painted > 0.0) {
+    float sunny = clamp(0.6 * N.z + 0.35 * abs(N.x) + 0.25, 0.0, 1.0);
+    float fade = painted * wear * sunny;
+    float l = dot(col, MF_LUMA);
+    col = mix(col, mix(vec3(l), col, 0.55) * 1.1 + 0.025, fade * 0.55);
+    mfRough = mix(mfRough, 0.92, fade);
+    float peel = smoothstep(0.74, 0.88, mfNoise(wp * vec2(2.5, 5.0) + 9.0)) * smoothstep(0.62, 0.95, wear) * painted;
+    col = mix(col, vec3(0.34, 0.32, 0.29) * (0.8 + 0.4 * mfNoise(wp * 20.0)), peel * 0.75);
+    mfHeight -= 0.0008 * peel;
+  }
+}
+
+// The material chain hook: true when this chunk handled material m.
+bool matFacade(int m, inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist, float wallSun) {
+  #ifdef MAT_OFF
+  return false;
+  #endif
+  // Faces written without uvs carry (0, 0): map them in world space at absolute height.
+  if (length(fwidth(uv)) < 1e-7) uv = abs(N.y) > 0.6 ? vWorld.xz : vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
+  mfWear = matWearAt(vWorld, N);
+  if (m == 1 || m == 20) mfBrick(col, base, uv, N, m == 20, dist);
+  else if (m == 2) mfLapSiding(col, base, uv, N, wallSun);
+  else if (m == 3) mfStone(col, base, uv);
+  else if (m == 4) mfStucco(col, base, uv);
+  else if (m == 5) mfMetalRibs(col, base, uv);
+  else if (m == 6) mfBlock(col, base, uv);
+  else if (m == 7) mfBoardBatten(col, base, uv, N, wallSun);
+  else if (m == 8) mfShingles(col, base, uv, N);
+  else if (m == 13) mfMetalRoof(col, base, uv, 0.45);
+  else if (m == 12) mfConcrete(col, base, uv, N, dist);
+  else if (m == 21 || m == 22 || m == 23) mfDriveway(col, base, uv, N, m);
+  else if (m == 24) mfWalk(col, base, uv, N, dist);
+  else if (m == 35) mfMulch(col, base);
+  else return false;
+  bool wall = (m >= 1 && m <= 7) || m == 20 || (m == 12 && abs(N.y) <= 0.6);
+  #ifdef STREET_PAVING
+  wall = wall && m != 12;
+  #endif
+  if (wall && abs(N.y) < 0.6) mfWallWeather(col, uv, N, m == 2 ? 0.8 : m == 7 ? 1.0 : m == 4 ? 0.6 : m == 5 ? 0.5 : m == 6 ? 0.25 : 0.0);
+  #ifdef STREET_PAVING
+  if (m == 12 || (m >= 21 && m <= 24)) {
+    vec2 groundUV = (vWorld.xz - uGroundBounds.xy) / uGroundBounds.zw;
+    float sun = clamp((texture(tGroundShade, clamp(groundUV, 0.0, 1.0)).r - 0.41) / 0.59, 0.0, 1.0);
+    if (any(lessThan(groundUV, vec2(0))) || any(greaterThan(groundUV, vec2(1)))) sun = 1.0;
+    col *= mix(vec3(0.54, 0.60, 0.68), vec3(1.0), sun);
+  }
+  #endif
+  mfActive = true;
+  return true;
+}
+
+// Before lighting: rain wetting, puddles on paving, and the bumped normal for the host's
+// lighting. Called in uniform control flow (screen derivatives).
+vec3 matFacadeSurface(inout vec3 col, vec3 N, vec3 V, float dist) {
+  #ifdef MAT_OFF
+  return N;
+  #endif
+  float height = mfActive ? mfHeight : 0.0;
+  vec3 bumped = matBump(N, vWorld, height * (1.0 - smoothstep(60.0, 120.0, dist)));
+  if (!mfActive) return N;
+  col *= 1.0 - 0.45 * mfCavity * mfCavity;
+  float wet = clamp(uWetness, 0.0, 1.0);
+  if (wet > 0.001) {
+    if (mfPool >= 0.0) {
+      float f0 = mfF0;
+      mfPuddle = matWetness(col, mfRough, f0, mfPorosity, mfPool, dist);
+      bumped = normalize(mix(bumped, N, mfPuddle));
+      bumped = matWaterNormal(bumped, vWorld.xz, mfPuddle, dist);
+    } else {
+      // Roofs take the full rain, walls mostly the splash zone and runoff, eaves shelter.
+      // Rain soaks roofs fully; walls get the blown rain away from the eaves and dark
+      // streaks where the gutters and eaves shed water.
+      float roof = smoothstep(0.2, 0.5, N.y);
+      float shelter = 1.0 - smoothstep(0.15, 1.6, vEaveDistance);
+      float exposure = mix(0.3 * (1.0 - shelter), 1.0, roof);
+      float soak = wet * max(exposure, 0.95 * mfRunoff * (1.0 - roof));
+      col *= 1.0 - max(mfPorosity, 0.22 * (1.0 - roof)) * soak;
+      mfRough = mix(mfRough, min(mfRough, 0.3), soak * 0.8);
+      mfExposure = soak;
+    }
+  }
+  // Snow and frost: light cover is rime on exposed tops, deeper cover fills roofs and
+  // ledges and drifts thin on steep pitches and under the eaves.
+  float snow = clamp(uSnow, 0.0, 1.0);
+  if (snow > 0.001) {
+    float up = smoothstep(0.3, 0.75, N.y) * (1.0 - 0.8 * (1.0 - smoothstep(0.1, 0.9, vEaveDistance)));
+    float drift = mfNoise(vWorld.xz * 0.35) * 0.5 + mfNoise(vWorld.xz * 1.7) * 0.3 + mfNoise(vWorld.xz * 7.0) * 0.2;
+    float cover = up * smoothstep(0.0, 0.35, snow * 1.3 - 0.45 * (1.0 - drift) - 0.15);
+    float frost = up * smoothstep(0.0, 0.2, snow) * (1.0 - cover);
+    col = mix(col, vec3(0.80, 0.85, 0.92) * (0.93 + 0.1 * drift), cover);
+    col = mix(col, mix(col, vec3(0.74, 0.79, 0.86), 0.6), frost * (0.5 + 0.5 * mfNoise(vWorld.xz * 23.0)));
+    mfRough = mix(mfRough, 0.7, max(cover, frost));
+    mfMetal *= 1.0 - max(cover, frost);
+    mfCavity *= 1.0 - cover;
+    if (mfPool >= 0.0) mfPuddle *= 1.0 - cover;
+  }
+  return bumped;
+}
+
+// After lighting: sun glints and sky reflection through the specular layer.
+vec3 matFacadeSheen(vec3 col, vec3 N, vec3 V, float direct, float diffuse, float skyOpen, float dist) {
+  #ifdef MAT_OFF
+  return col;
+  #endif
+  if (!mfActive) return col;
+  float nv = max(dot(N, V), 1e-3);
+  vec3 f0 = mix(vec3(mfF0), mfAlbedo, mfMetal);
+  float fres = pow(1.0 - nv, 5.0);
+  vec3 F = f0 + (1.0 - f0) * fres;
+  float sunAmount = direct * (1.0 - 0.82 * diffuse);
+  col *= 1.0 - 0.6 * mfMetal;
+  col += vec3(1.0, 0.96, 0.9) * 0.62 * F * matGGX(N, V, uSunDir, mfRough) * sunAmount;
+  float gloss = 1.0 - clamp(mfRough, 0.0, 1.0);
+  gloss *= gloss * gloss;
+  if (gloss * max(F.r, max(F.g, F.b)) < 0.003) return col;
+  vec3 R = reflect(-V, N);
+  vec3 env = matEnvironment(R, mfRough, matSky(R, mfRough));
+  env = mix(env, uHorizon * vec3(0.20, 0.23, 0.20), 0.85 * matSkyline(R, mfRough));
+  #ifndef MAT_NO_PUDDLE_BLOCK
+  if (mfPuddle > 0.02 && dist < 44.0) env = puddleBlock(vWorld + vec3(0.0, 0.02, 0.0), R, env, dist);
+  #endif
+  env *= mix(0.45, 1.0, skyOpen) * (1.0 - 0.85 * uNight) * (1.0 - 0.6 * mfCavity);
+  vec3 k = clamp(F * gloss, 0.0, 1.0);
+  vec3 lit = mfMetal > 0.0 ? col + env * k * mfMetal + (env - col) * k * (1.0 - mfMetal) : mix(col, env, k);
+  // Night: lamps and headlights in wet paving.
+  if (mfPool >= 0.0 && uNight > 0.02) lit += matLampStreaks(vWorld, N, V, mfRough, clamp(uWetness, 0.0, 1.0) * uNight);
+  return lit;
+}
+`;

@@ -281,7 +281,10 @@ test('Traffic: empty optional controls do not change a seeded run', () => {
   // Pin the deterministic route and motion result with the current controller and no optional stops.
   const plain = new Traffic(lanes, { rng: seeded(21), maxCars: 30 });
   for (let i = 0; i < 120 * 30; i++) plain.step(1 / 30);
-  assert.equal(fingerprint(plain), '54ce3a72e6320047');
+  // 12 Dec 2026: traffic cars take the real size of the road model they are drawn as (vehicle-variants.js), and cars
+  // entering at the map edge keep their distance to whatever is ahead along their way. Kind shares and colours follow
+  // the car-looks Street View survey (more pickups and SUVs, mostly white, black, silver, grey, red and dark blue).
+  assert.equal(fingerprint(plain), '53bcb5a5351a3ebd');
   const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [], stopSigns: [] });
   hooked.setObstacles([]);
   hooked.snapshot();

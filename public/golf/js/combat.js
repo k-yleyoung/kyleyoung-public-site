@@ -3,49 +3,150 @@
 //
 // Protection is decided in exactly two predicates, canFight (the attacker) and canDamage (the
 // victim). fire() and applyDamage() call them themselves, so no caller can skip them by mistake.
-// The result of damage is a number and a "down" flag: nothing more.
+// Weapons can be drawn and used anywhere in free roam except on school grounds (campuses and
+// their buildings), and a player in a golf round stays protected. The result of damage is a
+// number and a "down" flag: nothing more.
 import { pointInPolygon } from './world.js';
 
 /** Full health for players and pedestrians. */
 export const MAX_HEALTH = 100;
 
 /**
- * Weapons. damage: per pellet at close range; range: metres, zero damage beyond; near: distance
- * up to which damage is full, falling linearly to `minFactor` of it at range; rate: shots per
- * second; spread: cone half-angle in radians; pellets per shot; clip: rounds per reload
- * (Infinity for fists); reload: seconds. Fists are melee: a cone of `cone` radians half-angle.
+ * Weapons, all generic. damage: per pellet at close range; range: metres, zero damage beyond;
+ * near: distance up to which damage is full, falling linearly to `minFactor` of it at range;
+ * rate: shots per second; spread: cone half-angle in radians; pellets per shot; clip: rounds the
+ * weapon holds (Infinity for melee); reload: seconds for a full reload. Melee weapons strike a
+ * cone of `cone` radians half-angle. Thrown weapons (grenades) never hit-scan: `radius` is the
+ * blast or cloud, `fuse` seconds, `range` how far a throw can land.
+ *
+ * cat: the weapon-wheel category; cal: the ammunition it shares with others; feed: how it reloads
+ * ('magazine' all at once, 'tube' a round at a time every `perRound` s, 'cylinder' a revolver's
+ * speedloader, 'break' a break-action's two shells, 'internal' a bolt rifle loaded a round at a
+ * time); auto: keeps firing while the trigger is held; scope: optical magnification.
  */
+const W = (o) => Object.freeze(o);
 export const WEAPONS = Object.freeze({
-  fist: Object.freeze({ label: 'Fists', damage: 10, range: 1.6, near: 1.6, minFactor: 1, rate: 2.5, spread: 0, pellets: 1, clip: Infinity, reload: 0, melee: true, cone: 0.8 }),
-  pistol: Object.freeze({ label: 'Pistol', damage: 24, range: 60, near: 15, minFactor: 0.4, rate: 3, spread: 0.015, pellets: 1, clip: 12, reload: 1.4 }),
-  shotgun: Object.freeze({ label: 'Shotgun', damage: 11, range: 35, near: 6, minFactor: 0.25, rate: 1, spread: 0.09, pellets: 8, clip: 6, reload: 2.8 }),
-  rifle: Object.freeze({ label: 'Rifle', damage: 30, range: 150, near: 40, minFactor: 0.5, rate: 8, spread: 0.008, pellets: 1, clip: 30, reload: 2.2 }),
+  fist: W({ label: 'Fists', cat: 'melee', damage: 10, range: 1.6, near: 1.6, minFactor: 1, rate: 2.5, spread: 0, pellets: 1, clip: Infinity, reload: 0, melee: true, cone: 0.8, auto: true }),
+  bat: W({ label: 'Baseball bat', cat: 'melee', damage: 27, range: 1.95, near: 1.95, minFactor: 1, rate: 1.2, spread: 0, pellets: 1, clip: Infinity, reload: 0, melee: true, cone: 0.9 }),
+  knife: W({ label: 'Knife', cat: 'melee', damage: 32, range: 1.35, near: 1.35, minFactor: 1, rate: 2, spread: 0, pellets: 1, clip: Infinity, reload: 0, melee: true, cone: 0.55 }),
+  crowbar: W({ label: 'Crowbar', cat: 'melee', damage: 29, range: 1.75, near: 1.75, minFactor: 1, rate: 1.35, spread: 0, pellets: 1, clip: Infinity, reload: 0, melee: true, cone: 0.75 }),
+  pistol: W({ label: 'Pistol', cat: 'handgun', cal: '9mm', feed: 'magazine', damage: 24, range: 60, near: 15, minFactor: 0.4, rate: 3, spread: 0.015, pellets: 1, clip: 12, reload: 1.4 }),
+  revolver: W({ label: 'Revolver', cat: 'handgun', cal: '.357', feed: 'cylinder', damage: 40, range: 70, near: 18, minFactor: 0.4, rate: 1.8, spread: 0.012, pellets: 1, clip: 6, reload: 2.6 }),
+  smg: W({ label: 'SMG', cat: 'smg', cal: '9mm', feed: 'magazine', damage: 17, range: 55, near: 12, minFactor: 0.35, rate: 13, spread: 0.032, pellets: 1, clip: 30, reload: 2.1, auto: true }),
+  shotgun: W({ label: 'Shotgun', cat: 'shotgun', cal: '12ga', feed: 'tube', damage: 11, range: 35, near: 6, minFactor: 0.25, rate: 1, spread: 0.09, pellets: 8, clip: 6, reload: 2.8, perRound: 0.42 }),
+  doublebarrel: W({ label: 'Double-barrel', cat: 'shotgun', cal: '12ga', feed: 'break', damage: 12, range: 32, near: 7, minFactor: 0.25, rate: 3.5, spread: 0.08, pellets: 9, clip: 2, reload: 2.2 }),
+  rimfire: W({ label: '.22 rifle', cat: 'rifle', cal: '.22', feed: 'magazine', damage: 12, range: 100, near: 30, minFactor: 0.35, rate: 4.5, spread: 0.004, pellets: 1, clip: 10, reload: 1.9 }),
+  rifle: W({ label: 'Rifle', cat: 'rifle', cal: '5.56', feed: 'magazine', damage: 30, range: 150, near: 40, minFactor: 0.5, rate: 8, spread: 0.008, pellets: 1, clip: 30, reload: 2.2, auto: true }),
+  compact: W({ label: 'Compact rifle', cat: 'rifle', cal: '5.56', feed: 'magazine', damage: 27, range: 110, near: 30, minFactor: 0.45, rate: 11, spread: 0.014, pellets: 1, clip: 30, reload: 2, auto: true }),
+  hunting: W({ label: 'Hunting rifle', cat: 'sniper', cal: '.30-06', feed: 'internal', damage: 80, range: 320, near: 150, minFactor: 0.7, rate: 0.85, spread: 0.0015, pellets: 1, clip: 4, reload: 2.9, perRound: 0.62, scope: 4 }),
+  sniper: W({ label: 'Sniper rifle', cat: 'sniper', cal: '.308', feed: 'magazine', damage: 105, range: 480, near: 250, minFactor: 0.75, rate: 0.7, spread: 0.001, pellets: 1, clip: 5, reload: 3, scope: 8 }),
+  frag: W({ label: 'Frag grenade', cat: 'thrown', cal: 'frag', feed: 'magazine', damage: 150, range: 42, near: 3, minFactor: 0, rate: 1, spread: 0, pellets: 1, clip: 1, reload: 0.7, thrown: true, radius: 10, fuse: 3.2 }),
+  gas: W({ label: 'Tear gas', cat: 'thrown', cal: 'gas', feed: 'magazine', damage: 0, range: 42, near: 0, minFactor: 0, rate: 1, spread: 0, pellets: 1, clip: 1, reload: 0.7, thrown: true, radius: 6.5, fuse: 1.6, lasts: 20 }),
 });
+
+/** Weapon-wheel categories in wheel order (clockwise from the top). */
+export const CATEGORIES = Object.freeze(['melee', 'handgun', 'smg', 'shotgun', 'rifle', 'sniper', 'thrown', 'special']);
+
+/**
+ * Damage of a blast (a thrown weapon) at `distance` m from its centre: full within `near`, then
+ * falling with the square of the distance to nothing at `radius`.
+ */
+export function blastDamage(weapon, distance) {
+  const w = typeof weapon === 'string' ? WEAPONS[weapon] : weapon;
+  if (!w?.thrown || !(distance >= 0) || distance >= w.radius) return 0;
+  if (distance <= w.near) return w.damage;
+  const k = 1 - (distance - w.near) / (w.radius - w.near);
+  return w.damage * k * k;
+}
+
+/**
+ * Soft body armour (a concealable vest) on a hit to `part`. It covers the torso: it stops most of
+ * a handgun round, shotgun pellets and blast fragments and wears down as it does; a rifle round
+ * goes through it with a little taken off. Head, arm and leg hits are not covered.
+ * @param {number} armor 0..100
+ * @param {number} damage
+ * @param {{part?: string, weapon?: string}} hit
+ * @returns {{damage: number, armor: number}} damage that reaches the body, armour left
+ */
+export function armorAbsorb(armor, damage, { part = 'torso', weapon = null } = {}) {
+  const a = Number.isFinite(armor) ? Math.max(0, Math.min(100, armor)) : 0;
+  if (!(damage > 0) || a <= 0) return { damage: Math.max(0, damage || 0), armor: a };
+  const w = WEAPONS[weapon];
+  const covered = part === 'torso' || (w?.thrown && part !== 'head');
+  if (!covered || w?.melee && weapon !== 'knife') return { damage, armor: a };
+  const rifle = w && (w.cat === 'rifle' || w.cat === 'sniper') && w.cal !== '.22';
+  const share = rifle ? 0.3 : 0.85;
+  const stopped = Math.min(a, damage * share);
+  return { damage: damage - stopped, armor: Math.max(0, a - stopped * (rifle ? 1.6 : 1)) };
+}
 
 /** Where a respawn falls back to without course.spawn: the clubhouse car park. */
 const FALLBACK_SPAWN = [160, 215];
 const MARCH = 0.2; // ray-march step in metres
 const finite = (...v) => v.every(Number.isFinite);
 
+/** Protected-place kinds where nobody may fight and nothing can be damaged: school grounds. */
+export const NO_COMBAT_ZONES = Object.freeze(['school']);
+
 /**
- * May someone at this position fight at all? False inside any safe zone, when the attacker is
- * protected (in a golf round), inside an interior flagged noWeapons, and on any malformed input.
+ * The no-combat zone (a school campus) at a point, or null. Other protected places (hospitals,
+ * churches, playgrounds) no longer stop weapons.
+ * @param {object} world World (needs safeZoneAt)
+ * @returns {object|null}
+ */
+export function noCombatZoneAt(world, x, z) {
+  const zone = world?.safeZoneAt?.(x, z);
+  return zone && NO_COMBAT_ZONES.includes(zone.kind) ? zone : null;
+}
+
+const views = new WeakMap();
+
+/**
+ * The world as the combat rules see it: the same object and methods, except that safeZoneAt
+ * reports only no-combat zones. Give it to shared checks (roam-sync acceptHit, heat reports) so
+ * they follow the same rules as fire() and canDamage(). Cached per world.
+ * @param {object} world
+ * @returns {object}
+ */
+export function combatWorld(world) {
+  if (!world || typeof world !== 'object') return world;
+  let view = views.get(world);
+  if (!view) {
+    const bound = new Map([['safeZoneAt', (x, z) => noCombatZoneAt(world, x, z)]]);
+    view = new Proxy(world, {
+      get(target, key) {
+        if (bound.has(key)) return bound.get(key);
+        const value = Reflect.get(target, key, target);
+        if (typeof value !== 'function') return value;
+        const fn = value.bind(target);
+        bound.set(key, fn);
+        return fn;
+      },
+    });
+    views.set(world, view);
+  }
+  return view;
+}
+
+/**
+ * May someone at this position fight at all? False when the attacker is protected (in a golf
+ * round), inside a school building, on school grounds, and on any malformed input.
  * @param {object} world World (needs safeZoneAt)
  * @param {[number, number]} pos [x, z]
- * @param {{protected?: boolean, interior?: {noWeapons?: boolean}|null}} [state]
+ * @param {{protected?: boolean, interior?: {kind?: string}|null}} [state]
  * @returns {boolean}
  */
 export function canFight(world, pos, state = {}) {
   if (!world || !Array.isArray(pos) || !finite(pos[0], pos[1])) return false;
   if (state?.protected) return false;
-  if (state?.interior?.noWeapons) return false;
-  return world.safeZoneAt(pos[0], pos[1]) == null;
+  if (state?.interior?.kind === 'school') return false;
+  return noCombatZoneAt(world, pos[0], pos[1]) == null;
 }
 
 /**
- * May this target be hurt? False when the target is protected, is a vehicle whose occupants are
- * protected (`occupantsProtected`), is in a noWeapons interior, stands inside a safe zone, or is
- * malformed.
+ * May this target be hurt? False when the target is protected (a player in a golf round), is a
+ * vehicle whose occupants are protected (`occupantsProtected`), is inside a school building,
+ * stands on school grounds, or is malformed.
  * @param {object} world World (needs safeZoneAt)
  * @param {{x: number, z: number, protected?: boolean, occupantsProtected?: boolean, interior?: object}} target
  * @returns {boolean}
@@ -53,8 +154,8 @@ export function canFight(world, pos, state = {}) {
 export function canDamage(world, target) {
   if (!world || !target || !finite(target.x, target.z)) return false;
   if (target.protected || target.occupantsProtected) return false;
-  if (target.interior?.noWeapons) return false;
-  return world.safeZoneAt(target.x, target.z) == null;
+  if (target.interior?.kind === 'school') return false;
+  return noCombatZoneAt(world, target.x, target.z) == null;
 }
 
 /**
@@ -146,11 +247,14 @@ function trunkT(world, ro, rd, n) {
 /** What the march finds at a point: 'zone' (shot ends silently), 'solid' (impact) or null. */
 function probe(world, p) {
   if (!world.inBounds(p[0], p[2])) return 'zone';
-  if (world.safeZoneAt(p[0], p[2])) return 'zone';
+  if (noCombatZoneAt(world, p[0], p[2])) return 'zone';
   if (p[1] < world.heightAt(p[0], p[2])) return 'solid';
   if (world.buildingAt(p[0], p[2]) && p[1] < world.roofHeightAt(p[0], p[2])) return 'solid';
   return null;
 }
+
+/** Ground or building, for a point the march found solid. */
+const solidKind = (world, p) => (p[1] < world.heightAt(p[0], p[2]) ? 'ground' : 'building');
 
 /** March the ray for terrain, buildings, safe-zone edges and the world's edge. */
 function march(world, ro, rd, range) {
@@ -165,7 +269,9 @@ function march(world, ro, rd, range) {
         const mid = (lo + hi) / 2;
         if (probe(world, along(ro, rd, mid))) hi = mid; else lo = mid;
       }
-      return { t: hi, kind: probe(world, along(ro, rd, hi)) ?? kind };
+      const at = along(ro, rd, hi);
+      const found = probe(world, at) ?? kind;
+      return { t: hi, kind: found, surface: found === 'solid' ? solidKind(world, at) : null };
     }
     if (tt >= range) return null;
     prev = tt;
@@ -183,6 +289,35 @@ function treesAlong(world, ro, rd, range) {
   return [...found];
 }
 
+/**
+ * Damage multipliers by where a bullet strikes a person (a vertical capsule): the head and neck
+ * above HEAD_FROM of the body's height, the legs below LEGS_TO, an arm when a shot at chest
+ * height only grazes the outer ARM_FROM of the capsule's radius.
+ */
+export const BODY_PARTS = Object.freeze({ head: 3, torso: 1, arm: 0.75, legs: 0.7 });
+export const HEAD_FROM = 0.84;
+export const LEGS_TO = 0.47;
+export const ARM_FROM = 0.62;
+
+/**
+ * Which part of a person-sized capsule a point at height `y` strikes; `graze` is how far off the
+ * capsule's axis the shot passed, as a fraction of its radius (0 dead centre, 1 the edge).
+ */
+export function bodyPart(target, y, graze = 0) {
+  const h = target.h > 0 ? target.h : 1.8;
+  const base = Number.isFinite(target.y) ? target.y : 0;
+  const f = (y - base) / h;
+  return f >= HEAD_FROM ? 'head' : f < LEGS_TO ? 'legs' : graze >= ARM_FROM ? 'arm' : 'torso';
+}
+
+/** How far off a target's vertical axis a ray passes, as a fraction of its radius. */
+function grazeOf(ro, rd, tg) {
+  const hx = rd[0], hz = rd[2], hl = Math.hypot(hx, hz);
+  if (!(hl > 1e-6)) return 0;
+  const ox = tg.x - ro[0], oz = tg.z - ro[2];
+  return Math.abs(ox * hz - oz * hx) / hl / (tg.r > 0 ? tg.r : 0.35);
+}
+
 /** One pellet: the nearest of terrain/building/trunk/target, or null. */
 function castPellet(world, w, ro, rd, eligible) {
   let bestT = Infinity;
@@ -190,11 +325,11 @@ function castPellet(world, w, ro, rd, eligible) {
   const wall = march(world, ro, rd, w.range);
   if (wall) {
     bestT = wall.t;
-    best = wall.kind === 'solid' ? { id: null, kind: 'world' } : { stop: true };
+    best = wall.kind === 'solid' ? { id: null, kind: 'world', surface: wall.surface } : { stop: true };
   }
   for (const n of treesAlong(world, ro, rd, w.range)) {
     const t = trunkT(world, ro, rd, n);
-    if (t >= 0 && t < bestT && t <= w.range) { bestT = t; best = { id: null, kind: 'world' }; }
+    if (t >= 0 && t < bestT && t <= w.range) { bestT = t; best = { id: null, kind: 'world', surface: 'trunk' }; }
   }
   for (const tg of eligible) {
     const t = targetT(ro, rd, tg);
@@ -202,10 +337,15 @@ function castPellet(world, w, ro, rd, eligible) {
   }
   if (!best || best.stop) return null;
   const point = along(ro, rd, bestT);
+  if (!best.target) return { id: null, kind: 'world', point, distance: bestT, damage: 0, surface: best.surface ?? 'ground' };
   // Belt and braces: the victim is re-checked at the moment of the hit.
-  const damage = best.target && canDamage(world, best.target) ? damageAt(w, bestT) : 0;
-  if (best.target && damage === 0) return null;
-  return { id: best.id, kind: best.kind, point, distance: bestT, damage };
+  if (!canDamage(world, best.target)) return null;
+  const person = best.kind === 'ped' || best.kind === 'player';
+  const part = person ? bodyPart(best.target, point[1], grazeOf(ro, rd, best.target))
+    : best.kind === 'vehicle' && point[1] - (best.target.y ?? 0) > 0.6 * (best.target.h > 0 ? best.target.h : 1.5) ? 'glass' : 'body';
+  const damage = damageAt(w, bestT) * (person ? BODY_PARTS[part] : 1);
+  if (damage === 0) return null;
+  return { id: best.id, kind: best.kind, point, distance: bestT, damage, part };
 }
 
 /** Direction jittered uniformly within a cone of half-angle `spread`. */
@@ -252,9 +392,10 @@ function melee(world, w, ro, rd, eligible) {
 
 /**
  * Fire one shot (or one punch). Returns the hits: for each pellet the nearest thing struck, with
- * its point and distance; targets carry their id and kind and a damage number, world impacts
- * (terrain, buildings, trunks) have id null and damage 0. A pellet that reaches a safe zone's
- * edge or the world's edge ends there silently. Targets that fail canDamage are not hit at all
+ * its point and distance; targets carry their id and kind, a damage number and the `part` struck
+ * (people: 'head' | 'torso' | 'arm' | 'legs', scaled by BODY_PARTS; vehicles: 'glass' | 'body'); world
+ * impacts have id null, damage 0 and a `surface` ('ground' | 'building' | 'trunk'). A pellet that reaches a school
+ * campus's edge or the world's edge ends there silently. Targets that fail canDamage are not hit at all
  * (shots pass them by). When the shooter fails canFight, at its own position or at the muzzle,
  * or no shooter is given, nothing happens and [] is returned.
  *
@@ -266,12 +407,14 @@ function melee(world, w, ro, rd, eligible) {
  * @param {Array<{id, kind: 'player'|'ped'|'vehicle', x, y, z, r, h, protected?, occupantsProtected?}>} targets
  *   vertical capsules with their base at {x, y, z}
  * @param {() => number} rng uniform 0..1
- * @param {{shooter: {x: number, z: number, protected?: boolean, interior?: object|null}}} opts the shooter's own state
- * @returns {Array<{id: *, kind: string, point: number[], distance: number, damage: number}>}
+ * @param {{shooter: {x: number, z: number, protected?: boolean, interior?: object|null}, sway?: number, power?: number}} opts the
+ *   shooter's own state, an optional aim error in radians (recoil bloom, a moving car) that moves the whole shot,
+ *   and for melee a strength multiplier (a combo's finishing blow, up to 3)
+ * @returns {Array<{id: *, kind: string, point: number[], distance: number, damage: number, part?: string, surface?: string}>}
  */
 export function fire(weapon, origin, dir, world, targets, rng, opts) {
   const w = typeof weapon === 'string' ? (Object.hasOwn(WEAPONS, weapon) ? WEAPONS[weapon] : null) : weapon;
-  if (!w || !(w.range > 0) || !(w.damage >= 0)) return [];
+  if (!w || w.thrown || !(w.range > 0) || !(w.damage >= 0)) return [];
   const shooter = opts?.shooter;
   if (!shooter || !canFight(world, [shooter.x, shooter.z], shooter)) return [];
   if (!Array.isArray(origin) || !Array.isArray(dir) || !finite(...origin, ...dir)) return [];
@@ -280,11 +423,18 @@ export function fire(weapon, origin, dir, world, targets, rng, opts) {
   if (!(l > 1e-9)) return [];
   const rd = [dir[0] / l, dir[1] / l, dir[2] / l];
   const eligible = (targets ?? []).filter((tg) => canDamage(world, tg));
-  if (w.melee) return melee(world, w, origin, rd, eligible);
+  if (w.melee) {
+    const hits = melee(world, w, origin, rd, eligible);
+    const power = opts.power > 0 ? Math.min(opts.power, 3) : 1;
+    for (const h of hits) h.damage *= power;
+    return hits;
+  }
   const hits = [];
   const pellets = Math.max(1, Math.floor(w.pellets ?? 1));
+  // Sway (bloom, a moving car) moves the whole shot; spread fans the pellets about it.
+  const aim = opts.sway > 0 ? jitter(rd, Math.min(opts.sway, 0.2), rng) : rd;
   for (let i = 0; i < pellets; i++) {
-    const hit = castPellet(world, w, origin, jitter(rd, w.spread, rng), eligible);
+    const hit = castPellet(world, w, origin, jitter(aim, w.spread, rng), eligible);
     if (hit) hits.push(hit);
   }
   return hits;
@@ -293,7 +443,7 @@ export function fire(weapon, origin, dir, world, targets, rng, opts) {
 /**
  * Take damage off an entity's health (mutates entity.health), clamped to 0..MAX_HEALTH; `down`
  * at 0. Protected entities, vehicles with protected occupants and, when `world` is given,
- * anything standing in a safe zone take nothing. Negative or non-finite amounts do nothing.
+ * anything standing on school grounds take nothing. Negative or non-finite amounts do nothing.
  * @param {{health?: number, protected?: boolean, occupantsProtected?: boolean, x?: number, z?: number}} entity
  * @param {number} amount
  * @param {object} [world] World, to also refuse damage inside safe zones
@@ -342,8 +492,15 @@ export function respawnPoint(course, rng) {
 }
 
 /**
- * Damage from landing: none below 9 m/s (a drop of about 4 m), rising to lethal at 25 m/s
- * (about 32 m) or after 6 s in the air.
+ * Damage by the height of a drop (m): a hop costs nothing, about 4 m hurts, 8-10 m is severe
+ * and about 15 m is fatal. Linear between the rows.
+ */
+export const FALL_DAMAGE = Object.freeze([[2.5, 0], [4, 18], [6, 36], [8, 55], [10, 72], [13, 90], [15, MAX_HEALTH]]);
+
+/**
+ * Damage from landing on solid ground, from the downward speed at impact (the equivalent drop
+ * height is v^2 / 2g; see FALL_DAMAGE), or lethal after 6 s in the air. Water landings never get
+ * here (avatar.js reports no impact for them).
  * @param {number} airSeconds time since leaving the ground
  * @param {number} impactSpeed downward speed at impact, m/s
  * @returns {number}
@@ -351,8 +508,18 @@ export function respawnPoint(course, rng) {
 export function fallDamage(airSeconds, impactSpeed) {
   if (airSeconds >= 6) return MAX_HEALTH;
   const v = Math.abs(impactSpeed);
-  if (!(v > 9)) return 0;
-  return Math.min(MAX_HEALTH, MAX_HEALTH * Math.pow((v - 9) / 16, 1.5));
+  if (!Number.isFinite(v)) return 0;
+  const h = (v * v) / (2 * 9.81);
+  const rows = FALL_DAMAGE;
+  if (h <= rows[0][0]) return 0;
+  for (let i = 1; i < rows.length; i++) {
+    const [h1, d1] = rows[i];
+    if (h <= h1) {
+      const [h0, d0] = rows[i - 1];
+      return Math.round((d0 + (d1 - d0) * (h - h0) / (h1 - h0)) * 1e6) / 1e6;
+    }
+  }
+  return MAX_HEALTH;
 }
 
 /**

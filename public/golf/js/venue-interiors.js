@@ -127,7 +127,7 @@ export function youthLibraryLayout(building, box, entryInset) {
   }
   return {
     id: building.id, kind: building.kind, venue: YOUTH_LIBRARY, profile: YOUTH_LIBRARY,
-    noWeapons: true,
+    noWeapons: false,
     frame: { origin, angle }, size: [width, depth], height: LIBRARY_WALL_HEIGHT, wallHeight: LIBRARY_WALL_HEIGHT,
     entry: [x + nx * entryInset, z + nz * entryInset, heading], rooms, walls, wallFinishes, doors, props,
     library: { left, right, front, back, run, rise, vestibule },

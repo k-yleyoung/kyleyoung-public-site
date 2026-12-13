@@ -130,7 +130,7 @@ wdwSurvey('Woodward Street', [845.97, 1453.35], [
     add: [wdwSash(.13, .8, null, .95, 1.2),
       wdwPorch(.3, .98, 2.3, 'gable', 2, { railing: true, stepRails: true, postWidth: .14, roofRise: .8,
         colour: wdwWhite, postColour: wdwWhite, roofColour: '#5f5c58', deckColour: '#8c887f',
-        gableMaterial: 'siding', gableColour: '#a9b98a' }),
+        gableMaterial: 'siding', gableColour: '#a9b98a', gableFill: true }),
       wdwDoor(.55, wdwWhite, .5), wdwLamp(.62), wdwSash(.8, .9, null, .95, 1.2),
       wdwVent(.5, 3.9), wdwDrain(.01), wdwDrain(.99),
       ...wdwLights('right', [.38, .65, .84], .78, .95, 1.2), ...wdwLights('left', [.4, .7], .78, .95, 1.2)],

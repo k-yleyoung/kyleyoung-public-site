@@ -3,6 +3,7 @@ import { bridgeFrame, bridgeSurface } from './bridge.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
+import { SPECIES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 
 export const CANOPY_SHADOW_GLSL = /* glsl */ `
 uniform float uOutdoorCloud;
@@ -12,6 +13,10 @@ uniform sampler2D tCanopyShadows;
 uniform vec4 uCanopyBounds;
 uniform vec3 uCanopyHeights;
 uniform vec2 uLightSlope;
+// Season and wind from the vegetation (veg-trees.js). Both default to zero: full summer
+// shade and still flecks.
+uniform float uCanopyBare;
+uniform vec3 uCanopySway;
 
 // Interpolate the gaps between leaves in light space. Integer cell colours
 // alone would stamp the same square grid across the lawn, walls and roof.
@@ -35,9 +40,13 @@ float canopyLight(vec3 point) {
   float structureShade = shadow.a * smoothstep(0.48, 1.25, solid - point.y);
   // Resolve small openings in the crown close up and average them in the distance.
   float close = 1.0 - smoothstep(0.115, 0.45, length(fwidth(projected)));
+  // Bare winter crowns only cast the thin shade of their limbs.
+  leafShade *= 1.0 - 0.74 * uCanopyBare;
   if (leafShade > 0.0 && close > 0.0) {
-    vec2 axis = mat2(0.8, -0.6, 0.6, 0.8) * projected;
-    float flecks = mix(canopyGaps(axis * 4.1), canopyGaps(projected * 10.3), 0.36);
+    // Sun flecks drift as gusts move the crown overhead.
+    vec2 sway = uCanopySway.xy * sin(uCanopySway.z + dot(projected, vec2(0.21, 0.17)));
+    vec2 axis = mat2(0.8, -0.6, 0.6, 0.8) * (projected + sway);
+    float flecks = mix(canopyGaps(axis * 4.1), canopyGaps((projected + sway * 0.6) * 10.3), 0.36);
     leafShade *= mix(1.0, mix(1.13, 0.53, smoothstep(0.48, 0.81, flecks)), close);
   }
   leafShade = min(pow(leafShade, 0.88), 1.0);
@@ -141,6 +150,9 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
   const reference = terrain((bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2);
   const crowns = [];
   const crownLookup = residentialCrownLookup(world.course);
+  // The same species choice as the tree models (veg-trees.js): light crowns cast lighter shade.
+  const place = placeGrid(world.course, bounds);
+  const hints = speciesHints(world.course);
   let { minX, minZ, maxX, maxZ } = bounds;
   let low = reference;
   let high = reference + 1;
@@ -173,7 +185,10 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
     const zz = sine ** 2 * invMajor + cosine ** 2 * invMinor;
     const ax = xx * sx + xz * sz, az = xz * sx + zz * sz;
     const lightRay = sx * ax + sz * az + 1 / depth ** 2;
-    crowns.push({ x: px, z: pz, y, rx, rz, xx, xz, zz, ax, az, lightRay, density: conifer ? 0.90 : 0.83 });
+    const index = i / 5;
+    const species = SPECIES[speciesFor(world.treeSourceIds?.[index] ?? index, h, measuredRadius, conifer, place(x, z), fit ?? null, hints.get(hintKey(x, z)))];
+    const density = conifer ? 0.90 : Math.min(0.9, 0.83 * (species?.density ?? 0.82) / 0.82);
+    crowns.push({ x: px, z: pz, y, rx, rz, xx, xz, zz, ax, az, lightRay, density, gaps: conifer ? 0 : (species?.gaps ?? 0.5), seed: index * 0.618 % 1 * 6.283 });
     minX = Math.min(minX, px - rx); maxX = Math.max(maxX, px + rx);
     minZ = Math.min(minZ, pz - rz); maxZ = Math.max(maxZ, pz + rz);
     low = Math.min(low, ground - 1);
@@ -212,7 +227,10 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
         if (d <= 0) continue;
         const receiver = (row * width + col) * 4;
         const leafVariation = ((Math.imul(col, 73856093) ^ Math.imul(row, 19349663)) & 255) / 255;
-        const coverage = Math.round(255 * Math.min(d / a / 0.56, 1) * crown.density * (0.76 + 0.24 * leafVariation));
+        // Sub-crowns and openings a few metres across break up each crown's shade.
+        const clumps = 0.5 + 0.25 * Math.sin(dx * 0.9 + crown.seed) * Math.sin(dz * 1.05 - crown.seed) + 0.25 * Math.sin((dx + dz) * 0.55 + crown.seed * 2);
+        const open = 1 - crown.gaps * 0.55 * (1 - Math.min(1, Math.max(0, (clumps - 0.2) / 0.45)));
+        const coverage = Math.round(255 * Math.min(d / a / 0.56, 1) * crown.density * open * (0.76 + 0.24 * leafVariation));
         if (!coverage) continue;
         const occluder = crown.y + (Math.sqrt(d) - b) / a;
         values[receiver] = Math.max(values[receiver], level(occluder));
@@ -255,6 +273,8 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
       uCanopyHeights: { value: new THREE.Vector3(reference, low, heightRange) },
       uLightSlope: { value: new THREE.Vector2(sx, sz) },
       uOutdoorCloud: cloudCover,
+      uCanopyBare: { value: 0 },
+      uCanopySway: { value: new THREE.Vector3() },
     },
   };
 }

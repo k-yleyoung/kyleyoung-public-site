@@ -331,10 +331,9 @@ function pharmacyArch(m,print,left,right,hex) {
   m.box(width,.195,.162,centre,2.068,z+.392,blueTrim);
   print.face(g,0,2.718,-.288,2.52,.782,-1,'pharmacy',(fill,text,c)=>{
     c.shadowColor='#15151570'; c.shadowOffsetY=2; c.shadowBlur=1.5;
-    text('Walmart',23,27,blue,59,73); text('Pharmacy',62,83,blue);
-    c.save(); c.translate(115,28);
-    for(let k=0;k<6;k++) {fill('#e5a128',-1,-15,2,10);c.rotate(Math.PI/3);}
-    c.restore();
+    // The store's own generic name and a plain pharmacy cross (no chain's wordmark or emblem).
+    text('Graves St.',23,27,blue,63,77); text('Pharmacy',62,83,blue);
+    fill('#2f8a57',103,19,24,8); fill('#2f8a57',111,11,8,24);
   });
   // The two fixtures are separated by a 30 cm join at the wall.
   // A staff divider occupies the existing wall line behind the join.

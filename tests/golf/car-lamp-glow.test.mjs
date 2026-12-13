@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { LAMP_GLOW, LampGlow } from '../../public/golf/js/car-lamp-glow.js';
+
+test('lamp halos are one pooled additive batch that never grows past its cap', () => {
+  const night = { value: 1 };
+  const glow = new LampGlow(3, night);
+  assert.equal(glow.material.blending, THREE.AdditiveBlending);
+  assert.equal(glow.material.depthWrite, false);
+  assert.equal(glow.material.uniforms.uNight, night, 'day and night share the weather uniform');
+  const parent = new THREE.Matrix4().makeTranslation(10, 0, -4);
+  glow.begin();
+  assert.equal(glow.add(parent, .6, .7, -2.2, true, 'head'), true);
+  glow.add(parent, -.6, .7, -2.2, true, 'head');
+  glow.add(parent, 0, .9, 2.3, false, 'brake', .5);
+  assert.equal(glow.add(parent, 0, .9, 2.3, false, 'tail'), false, 'a full batch refuses more');
+  glow.end();
+  assert.equal(glow.mesh.count, 3);
+  assert.deepEqual(glow.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 3 * 16 }]);
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  glow.mesh.getMatrixAt(0, m);
+  m.decompose(p, q, s);
+  assert.deepEqual(p.toArray().map(n => +n.toFixed(3)), [10.6, .7, -6.2]);
+  assert.ok(Math.abs(s.x - LAMP_GLOW.head.size) < 1e-6);
+  const c = new THREE.Color();
+  glow.mesh.getColorAt(2, c);
+  assert.ok(Math.abs(c.r - LAMP_GLOW.brake.colour[0] * .5) < 1e-6, 'strength scales the halo colour');
+  glow.begin();
+  glow.add(parent, 0, 0, 0, true, 'signal');
+  glow.end(false);
+  assert.equal(glow.mesh.count, 0, 'the dark half of an indicator flash draws nothing');
+});

@@ -1051,7 +1051,7 @@ function interiorKind(building) {
  * kitchen, hall, one or two bedrooms, bathroom), garage and shed (one room, shelves and a
  * car-sized `parking` space), apartments (two flats off a corridor), commercial and industrial
  * (shop floor or open floor with a counter, back room), civic (lobby and offices), clubhouse
- * (pro shop, dining room, bar, locker room; noWeapons). Everything is in the local frame (see
+ * (pro shop, dining room, bar, locker room). Everything is in the local frame (see
  * the file header): rooms are rectangles {x, z (centre), w (along X), d (along Z), name} tiling
  * the interior box; walls are segments [x1, z1, x2, z2] with door gaps INTERIOR.door wide;
  * doors are {x, z, heading (the crossing direction; into the building for the exit), width,
@@ -1137,7 +1137,8 @@ export function layoutFor(building, seed, floor = 0) {
       return { x, z, heading: wrap((d.h ? Math.PI : Math.PI / 2) + quarter), width: INTERIOR.door, exit: d.exit };
     }),
     props: props.map((p) => ({ ...rotateRect(k, p), rot: wrap(p.rot + quarter) })),
-    noWeapons: !!service || ['museum', 'library', YOUTH_LIBRARY, 'art gallery', 'welcome center'].includes(venue) || museum || kind === 'clubhouse',
+    // Weapons can be drawn in every interior (owner decision, Dec 2026); only school buildings stay weapon-free.
+    noWeapons: building?.kind === 'school',
     entry: [ex, ez, wrap(Math.PI + quarter)],
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },

@@ -5,6 +5,11 @@ import { GOLF_TURF_GLSL, PAVING_GLSL, WET_PAVEMENT_GLSL } from './surface-materi
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
+import { MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from './mat-pbr.js';
+import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
+import { MAT_GROUND_GLSL } from './mat-ground.js';
+import { matConditionMap } from './mat-condition.js';
+import { MAT_LIGHTS_GLSL, matLightUniforms } from './mat-lights.js';
 import { SUN } from './config.js';
 
 export const SCENIC_EDGE_WIDTH = 13;
@@ -142,6 +147,14 @@ ${NOISE_GLSL}
 ${SCENIC_GLSL}
 ${PAVING_GLSL}
 ${WET_PAVEMENT_GLSL}
+${MAT_PBR_GLSL}
+${matEnvironmentGLSL()}
+// Puddles mirror the block (buildings, crowns) only where a texture unit is free.
+#if !defined(MAT_GROUND_PUDDLE_BLOCK) && !defined(MAT_NO_PUDDLE_BLOCK)
+#define MAT_NO_PUDDLE_BLOCK 1
+#endif
+${MAT_WET_GLSL}
+${MAT_GROUND_GLSL}
 ${LAWN_GLSL}
 ${GOLF_TURF_GLSL}
 ${SCENIC_SURFACE_GLSL}
@@ -149,6 +162,7 @@ ${CANOPY_SHADOW_GLSL}
 ${ATMOSPHERE_GLSL}
 ${HEADLIGHT_GLSL}
 ${STREET_LIGHT_GLSL}
+${MAT_LIGHTS_GLSL}
 float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
 void main() {
   vec2 p = vWorld.xz;
@@ -300,9 +314,11 @@ void main() {
   localTurf = mix(localTurf, field, cover.b);
   #endif
   vec3 lot = lotSurface(finish.g, grit, nMed, p);
-  if (uWetness > 0.0 && hard > 0.0 && dist < 215.0) {
-    float asphalt = 1.0 - smoothstep(0.17, 0.92, finish.g);
-    lot = wetPavement(lot, vWorld, N, dist, asphalt, uSunDir, uSunColor);
+  if (hard > 0.0) {
+    lot = matGroundLot(lot, p, footprint, 1.0 - smoothstep(0.17, 0.92, finish.g), dist);
+    mtPool *= smoothstep(0.0, 0.6, hard);
+    mtRough = mix(0.95, mtRough, hard);
+    mtHeight *= hard;
   }
   vec3 closeGround = mix(localTurf, lot, hard);
   float landBlend = close * smoothstep(0.0, 0.5, finish.b);
@@ -469,6 +485,10 @@ void main() {
     col = mix(col,mown,.90*yard);
     drawn = max(drawn,.68*yard);
   }
+  #ifdef GROUND_MATERIALS
+  // Worn and bare soil in the yards, and the worn strip where turf meets paving.
+  if (yard > .0) col = matGroundLawn(col, p, footprint, dist, hard, cSoil, yard);
+  #endif
   col *= 1.0 - .47*vYard.y*yardFade;
 #ifdef MOWN_LAWNS
   for (int i = 0; i < MOWN_LAWNS; i++) {
@@ -489,6 +509,10 @@ void main() {
     }
   }
 #endif
+  #ifdef GROUND_MATERIALS
+  matGroundWet(col, hard, dist);
+  #endif
+  vec3 Nb = matGroundNormal(N, dist);
   float relief = clamp(1.0 + (dot(N, uSunDir) - uSunDir.y) * 1.8, 0.56, 1.48);
   float sh = clamp((texture2D(tShade, wuv).r - 0.41) / 0.59, 0.0, 1.0);
   float bakedLight = mix(1.0 - 0.75 * mix(0.28, 0.95, drawn), 1.0, sh);
@@ -497,12 +521,37 @@ void main() {
   float cloud = clamp(uCloud, 0.0, 1.0);
   float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
     * mix(0.24 + 0.50 * cloud, 1.0, canopyLight(vWorld));
+  sun *= matGroundRelief(N, Nb);
   vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
   if (uSnow > 0.) {
     float cover = .78+.16*nMed+.11*grain;
+    #ifdef GROUND_MATERIALS
+    // Light cover is frost on the grass; trodden and driven hard ground turns to slush;
+    // crowns hold some snow off the ground beneath them.
+    float sheltered = 1.0 - canopyLight(vWorld);
+    float depth = uSnow * (1.0 - 0.45 * sheltered);
+    cover = smoothstep(0.0, 0.45, depth * 1.35 - 0.35 * (1.0 - nMed) - 0.1) * (1.0 - 0.35 * hard);
+    float frost = smoothstep(0.0, 0.2, uSnow) * (1.0 - cover) * (1.0 - hard) * (0.55 + 0.45 * vnoise(p * 9.0));
+    col = mix(col, mix(col, vec3(.70,.76,.84), .65), frost * (1.0 - 0.6 * sheltered));
+    vec3 slush = vec3(.30,.30,.29) * (.85 + .3 * nMed);
+    col = mix(col, slush, hard * smoothstep(0.1, 0.5, uSnow) * (1.0 - cover) * .7);
+    mtRough = mix(mtRough, 0.35, hard * smoothstep(0.1, 0.5, uSnow) * (1.0 - cover));
+    mtRough = mix(mtRough, 0.75, max(cover, frost));
+    mtPuddle *= 1.0 - cover;
+    col = mix(col, vec3(.78,.83,.9)*(.93+.1*nMed+.12*grain), cover);
+    #else
     col = mix(col, vec3(.76,.82,.9)*(.91+.14*nMed+.22*grain), cover*uSnow);
+    #endif
   }
   col *= uAmbient + uSunColor * sun + lamps;
+  col = matGroundSheen(col, Nb, uSunColor * sun, dist, canopyLight(vWorld));
+  #ifdef GROUND_MATERIALS
+  // Wet lots and drives mirror the street lamps, signals and headlights at night.
+  if (uNight > 0.02 && uWetness > 0.02) {
+    vec3 Vg = normalize(cameraPosition - vWorld);
+    col += matLampStreaks(vWorld, Nb, Vg, mtRough, uWetness * max(hard, mtPuddle) * uNight);
+  }
+  #endif
 
 #ifdef SCENIC_PHOTO
   vec2 edgeM = min(wuv, 1.0 - wuv) * uWorld.zw;
@@ -598,7 +647,14 @@ function patchGeometry(world, x0, z0, size, step) {
 }
 
 /** Uniforms shared by every ground material (the tiled ground clones these per tile). */
+const conditionMapped = new WeakSet();
+
 export function groundUniforms(world, tex, normals) {
+  // The building materials' per-building wear map, made once per world from its footprints.
+  if (world?.course && !conditionMapped.has(world)) {
+    conditionMapped.add(world);
+    matConditionMap(world.course.buildings);
+  }
   const { bounds, inner } = world.course;
   const hi = world.course.height.inner;
   const ho = world.course.height.outer;
@@ -632,14 +688,26 @@ export function groundUniforms(world, tex, normals) {
     cCrop: { value: color(0x626e3c) }, cSoil: { value: color(0x7d6f50) },
     uSnow: { value: 0 }, uWetness: { value: 0 }, uCloud: { value: 0 }, uZenith: { value: SKY.zenith.clone() }, uHorizon: { value: SKY.horizon.clone() },
     ...tex.weatherUniforms,
+    ...matWetUniforms(tex.weatherUniforms ?? {}),
+    ...matLightUniforms(),
   };
+}
+
+/**
+ * Texture units the ground shader samples for a set of defines (WebGL 2 guarantees 16): the
+ * aerial, shade, outer normals, street lights and the tile photo, plus the optional maps.
+ */
+export function groundSamplers(defines) {
+  return 5 + (defines.OUTER ? 0 : 4) + (defines.CANOPY_SHADOWS ? 1 : 0) + (defines.GROUND_COVER ? 1 : 0)
+    + (defines.GROUND_MATERIALS ? 3 : 0) + (defines.PARKING_EDGES ? 1 : 0) + (defines.GOLF_MATERIALS ? 1 : 0)
+    + (defines.SCENIC_PHOTO ? 1 : 0) + (defines.BASIN_CUTOUT ? 1 : 0);
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
 export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicBlend = true, scenicOnly = false, scenicDepth = null, tilledFields = false } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
-  const defines = { TILED: 1 };
+  const defines = { TILED: 1, ...matDefines() };
   if (uniforms.tCanopyShadows) defines.CANOPY_SHADOWS = 1;
   if (outer) defines.OUTER = 1;
   if (!outer && uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
@@ -673,6 +741,7 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
     u.tBasinCutout = { value: texture };
     u.uBasinCutout = { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) };
   }
+  if (groundSamplers(defines) < 16) defines.MAT_GROUND_PUDDLE_BLOCK = 1;
   return new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 
@@ -827,7 +896,7 @@ export function buildTerrain(world, tex, quality) {
     inner: normalTexture(world, hi.x0, hi.z0, hi.w, hi.h, hi.cell),
     outer: normalTexture(world, ho.x0, ho.z0, ho.w, ho.h, ho.cell),
   });
-  const defines = uniforms.tCover.value ? { GROUND_COVER: 1 } : {};
+  const defines = { ...(uniforms.tCover.value ? { GROUND_COVER: 1 } : {}), ...matDefines() };
   if (uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
   const material = new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
   const group = new THREE.Group();

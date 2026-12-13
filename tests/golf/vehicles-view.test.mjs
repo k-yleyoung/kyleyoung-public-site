@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PARKED_TRIMS, VEHICLES } from '../../public/golf/js/vehicle.js';
-import { VEHICLE_LAMP, VEHICLE_TRIM } from '../../public/golf/js/vehicle-paint.js';
+import { VEHICLE_BURNT, VEHICLE_FIRE, VEHICLE_LAMP, VEHICLE_TRIM } from '../../public/golf/js/vehicle-paint.js';
 import { VehicleViews, vehicleGeometry, wheelGeometry } from '../../public/golf/js/vehicles-view.js';
 
 test('road fleet lenses are authored into bounded body meshes', () => {
@@ -71,7 +71,8 @@ test('visible vehicles upload two state bytes each and signal braking and revers
   assert.equal(states.itemSize, 2);
   assert.deepEqual([...states.array.slice(0, 12)],
     [255, BRAKE, 255, RUNNING, 255, REVERSE, 255, BRAKE, 255, RUNNING | BRAKE | REVERSE, 255, REVERSE]);
-  assert.deepEqual([...pickup.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [48, 0]);
+  // A wreck shows as a burnt-out shell with every lamp dark.
+  assert.deepEqual([...pickup.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [48, VEHICLE_BURNT]);
   assert.deepEqual([...views.kinds.suv.mesh.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [255, RUNNING | BRAKE]);
   assert.deepEqual([...views.kinds.truck.mesh.geometry.getAttribute('aVehicleState').array.slice(0, 2)], [255, RUNNING]);
   assert.equal(views.glow.count, 2, 'only the cruiser light bar uses the lamp instance batch');
@@ -117,4 +118,38 @@ test('driver view skips only the local shell and still draws the vehicle shadow 
   assert.ok(views.spins.has('mine'));
   views.end(1);
   views.dispose();
+});
+
+test('crash and fire damage reach the paint shader and the lamp halos', () => {
+  const views = new VehicleViews();
+  const origin = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, wheelSpin: 0 };
+  views.begin(1);
+  views.add({ ...origin, kind: 'car', lights: true, braking: true });
+  views.add({ ...origin, kind: 'car', lights: true, braking: true, health: 40, maxHealth: 100, damageZone: { front: .8, rear: 0, left: .2, right: 0 } });
+  views.add({ ...origin, kind: 'car', lights: true, damageZone: { front: 0, rear: .9, left: 0, right: 0 }, health: 50, maxHealth: 100 });
+  views.add({ ...origin, kind: 'car', lights: true, burning: true });
+  views.add({ ...origin, kind: 'car', lights: true, burnt: true });
+  views.end(1);
+  const car = views.kinds.car.mesh;
+  const flags = car.geometry.getAttribute('aVehicleState').array;
+  assert.equal(flags[7] & VEHICLE_FIRE, VEHICLE_FIRE, 'burning cars scorch');
+  assert.equal(flags[9], VEHICLE_BURNT, 'a burnt shell has no lamps');
+  const dent = car.geometry.getAttribute('aDentZone');
+  assert.deepEqual([dent.getX(1), dent.getY(1), dent.getZ(1), dent.getW(1)].map(n => +n.toFixed(2)), [.8, 0, .2, 0]);
+  // Two head and two tail halos for each intact end, plus the centre stop lamp when braking.
+  const intact = views.lampGlow.count;
+  assert.ok(intact > 0);
+  views.begin(2);
+  views.add({ ...origin, kind: 'car', lights: true, braking: true });
+  views.end(2);
+  const one = views.lampGlow.count;
+  views.begin(3);
+  views.add({ ...origin, kind: 'car', lights: true, braking: true, health: 40, maxHealth: 100, damageZone: { front: .8, rear: 0, left: 0, right: 0 } });
+  views.end(3);
+  assert.equal(views.lampGlow.count, one - 2, 'smashed headlamps lose their halos');
+  views.begin(4);
+  views.add({ ...origin, kind: 'car', lights: true, burnt: true });
+  views.add({ ...origin, kind: 'car', lights: true, wrecked: true });
+  views.end(4);
+  assert.equal(views.lampGlow.count, 0, 'wrecks and burnt shells never glow');
 });

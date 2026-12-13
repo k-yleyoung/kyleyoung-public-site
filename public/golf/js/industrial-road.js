@@ -101,6 +101,7 @@ export function fitIndustrialRoad(course, land, contains) {
 // Use plan metres for the dimensions below. The existing building frame
 // rotates these axis-aligned pieces onto each surveyed wall bearing.
 export function buildIndustrialSite(W,b,{base,ground,detail,signs},M,paint) {
+  if (b.industrialSite.district==='street-view') return streetViewSite(W,b,{ground,detail,signs},M,paint);
   const {cx,cz}=W.fr;
   const kind=b.industrialSite.model;
   const P=(x,y,z)=>[x-cx,y,z-cz];
@@ -174,6 +175,34 @@ export function buildIndustrialSite(W,b,{base,ground,detail,signs},M,paint) {
   if (kind==='gloves') return gloveWorks(opts);
   if (kind==='foods') return foodOffice(opts);
   return metalShop(opts);
+}
+
+// A Street View pass (north-washington-fronts.js) gives its site as data:
+// groups of faces in world metres, y above the grade at the group's anchor
+// (the site floor by default), with painted labels. Groups marked near or far
+// draw at that detail only. Planar uvs in metres keep wall textures to scale;
+// a glass quad spans one pane.
+function streetViewSite(W,b,{ground,detail,signs},M,paint) {
+  const site=b.industrialSite, floor=ground(...site.floorAt)+(site.step??0);
+  const uv=pts=>{
+    let nx=0,ny=0,nz=0;
+    pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length];
+      nx+=(p[1]-q[1])*(p[2]+q[2]);ny+=(p[2]-q[2])*(p[0]+q[0]);nz+=(p[0]-q[0])*(p[1]+q[1]);});
+    const h=Math.hypot(nx,nz);
+    return Math.abs(ny)>h?pts.map(([x,,z])=>[x,z]):pts.map(([x,y,z])=>[(x*nz-z*nx)/h,y]);
+  };
+  for (const g of site.groups) {
+    if (detail ? g.far : g.near) continue;
+    const y0=g.at?ground(...g.at):floor;
+    const at=([x,y,z])=>{const [u,v]=W.fr.toLocal(x,z);return [u,y0+y,v];};
+    for (const [pts,colour,mat] of g.faces??[])
+      W.face(pts.map(at),Array.isArray(colour)?colour:paint(colour),M[mat]??M.PLAIN,
+        mat==='GLASS'&&pts.length===4?[[0,0],[1,0],[1,1],[0,1]]:uv(pts));
+    if (detail) for (const l of g.labels??[])
+      signs.push({painted:true,...l,corners:l.corners.map(([x,y,z])=>[x,y0+y,z])});
+  }
+  const xs=b.poly.map(p=>p[0]), zs=b.poly.map(p=>p[1]), [x0,,z0,x1,,z1]=W.box;
+  return Math.max(1,Math.min(...xs)-x0,x1-Math.max(...xs),Math.min(...zs)-z0,z1-Math.max(...zs))+.05;
 }
 
 function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,zinc,black,tin,white,ivory,yellow,blue,pad}) {

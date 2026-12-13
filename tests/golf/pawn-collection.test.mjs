@@ -32,12 +32,13 @@ test('finishes are independent, local, resettable and validated against malforme
     },
   };
   const c = new Collection(storage);
-  assert.deepEqual(c.selected, { pistol: 5, rifle: 0, shotgun: 0 });
+  const rest = { revolver: 0, rimfire: 0, doublebarrel: 0, hunting: 0, sniper: 0 }; // every gun the counter sells has a finish
+  assert.deepEqual(c.selected, { pistol: 5, rifle: 0, shotgun: 0, ...rest });
   for (const index of [-1, 9, NaN, 0.5, '1']) assert.equal(c.choose('rifle', index), false);
   assert.equal(c.choose('__proto__', 1), false);
   assert.equal(c.choose('shotgun', 2), true);
   assert.equal(c.choose('pistol', 0), true);
-  assert.deepEqual(new Collection(storage).selected, { pistol: 0, rifle: 0, shotgun: 2 });
+  assert.deepEqual(new Collection(storage).selected, { pistol: 0, rifle: 0, shotgun: 2, ...rest });
   saved = 'broken';
   assert.doesNotThrow(() => new Collection(storage));
   assert.equal(edition(-1), EDITIONS[0]);

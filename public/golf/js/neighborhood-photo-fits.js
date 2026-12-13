@@ -676,10 +676,21 @@ export function neighborhoodPhotoFit(b) {
   return applyStreetFit(b, survey);
 }
 
+// A street fit needs its camera within 39 m of the outline. Big-lot
+// commercial, industrial, civic, church and school buildings seen across a
+// parking lot may opt in to a longer reach with streetReference.maxDistance,
+// up to 75 m; any other kind or value keeps the 39 m default.
+const LONG_REACH_KINDS = new Set(['commercial', 'industrial', 'civic', 'church', 'school']);
+export function streetFitReach(b, streetReference) {
+  const m = streetReference?.maxDistance;
+  return LONG_REACH_KINDS.has(b?.kind) && Number.isFinite(m) && m > 39 && m <= 75 ? m : 39;
+}
+
 export function applyStreetFit(b, survey) {
   const { streetReference, planting, style, add = [], amend, keep = () => true } = survey;
   const [x, z] = streetReference.camera;
-  if (!b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < 39)) return b;
+  const reach = streetFitReach(b, streetReference);
+  if (!b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < reach)) return b;
   if (survey.turnWalk && b.entryWalks?.[1]?.path?.length !== 5) return b;
   const existing = (b.fit?.features ?? []).filter(keep);
   const features = [...existing, ...add].map(f => {

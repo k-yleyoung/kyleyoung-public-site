@@ -23,15 +23,17 @@ export class VehicleHeadlights {
       uHeadlightUp: { value: vectors() },
     };
     this.mounts = new Map();
+    const mount = ([left, right]) => ({
+      center: new THREE.Vector3((left[0] + right[0]) / 2, (left[1] + right[1]) / 2, (left[2] + right[2]) / 2),
+      halfSpacing: (right[0] - left[0]) / 2,
+    });
     for (const kind of Object.keys(dims)) {
       const pair = vehicleHeadlightMounts(kind, dims);
-      if (!pair) continue;
-      const [left, right] = pair;
-      this.mounts.set(kind, {
-        center: new THREE.Vector3((left[0] + right[0]) / 2, (left[1] + right[1]) / 2, (left[2] + right[2]) / 2),
-        halfSpacing: (right[0] - left[0]) / 2,
-      });
+      if (pair) this.mounts.set(kind, mount(pair));
     }
+    // A truck longer than 11 m (traffic's semis) is drawn as the 19.6 m tractor and trailer.
+    const semi = dims.truck && vehicleHeadlightMounts('truck', { ...dims, truck: { ...dims.truck, length: 19.6 } });
+    this.semi = semi ? mount(semi) : null;
     this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this.rotation = new THREE.Quaternion();
     this.vector = new THREE.Vector3();
@@ -95,7 +97,7 @@ export class VehicleHeadlights {
   }
 
   #use(index, v, strength, high, local) {
-    const { center, halfSpacing } = this.mounts.get(v.kind);
+    const { center, halfSpacing } = (v.kind === 'truck' && v.length > 11 && this.semi) || this.mounts.get(v.kind);
     const { uHeadlightOrigin, uHeadlightAim, uHeadlightSide, uHeadlightUp } = this.uniforms;
     const cart = v.kind === 'cart';
     const profile = high ? (cart ? HIGH.cart : HIGH.road) : cart ? LOW.cart : local ? LOW.local : LOW.nearby;

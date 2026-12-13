@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { SKY } from './terrain.js';
+import { finishSkyLight, skyLight, skyUniforms } from './gfx-sky.js';
+import { townGlow } from './gfx-environment.js';
 
 const GREY_ZENITH = new THREE.Color(0x768291);
 const GREY_HORIZON = new THREE.Color(0xaeb9c2);
@@ -36,7 +38,19 @@ export function weatherUniforms() {
     uHorizon: { value: SKY.horizon.clone() },
     uFogColor: { value: SKY.fog.clone() },
     uFogDensity: { value: SKY.fogDensity },
+    // Physically based sky, calibrated to the palette above (gfx-sky.js).
+    ...skyUniforms(),
   };
+}
+
+const clearZenith = new THREE.Color(), clearHorizon = new THREE.Color(), clearFog = new THREE.Color();
+const clearSky = { zenith: clearZenith, horizon: clearHorizon, fog: clearFog };
+function addScaled(colour, target, from, weight) {
+  // At noon the calibrated sky is the palette itself; skip rounding noise.
+  if (Math.abs(target[0] - from.r) + Math.abs(target[1] - from.g) + Math.abs(target[2] - from.b) < 1e-4) return;
+  colour.r = Math.max(0, colour.r + weight * (target[0] - from.r));
+  colour.g = Math.max(0, colour.g + weight * (target[1] - from.g));
+  colour.b = Math.max(0, colour.b + weight * (target[2] - from.b));
 }
 
 /** Share weather colours across streamed terrain, buildings and reflective surfaces. */
@@ -53,6 +67,22 @@ export function applyWeatherLight(uniforms, scene, { cloud, rain, wetness, mist,
     .lerp(TWILIGHT_HORIZON, twilight * (0.69 - 0.44 * cloud));
   uniforms.uFogColor.value.copy(SKY.fog).lerp(RAIN_HAZE, cloud).lerp(NIGHT_FOG, night)
     .lerp(TWILIGHT_HORIZON, twilight * (0.35 - 0.21 * cloud));
+  if (uniforms.uGfxSun) {
+    // Replace the clear-sky part of the palette by the scattered sky: same brightness,
+    // physical hue through golden and blue hour. Cloud and night keep the tuned palette.
+    clearZenith.copy(SKY.zenith).lerp(NIGHT_ZENITH, night).lerp(TWILIGHT_ZENITH, twilight * .89);
+    clearHorizon.copy(SKY.horizon).lerp(NIGHT_HORIZON, night).lerp(TWILIGHT_HORIZON, twilight * .69);
+    clearFog.copy(SKY.fog).lerp(NIGHT_FOG, night).lerp(TWILIGHT_HORIZON, twilight * .35);
+    const sky = skyLight(uniforms, { cloud, rain, mist, night, twilight }, uniforms.uLowSun.value, clearSky);
+    // Golden hour keeps part of the warm twilight palette: peach and rose in the low sky.
+    const weight = (1 - cloud) * (1 - sky.dusk) * (1 - .35 * twilight);
+    addScaled(uniforms.uZenith.value, sky.zenith, clearZenith, weight);
+    addScaled(uniforms.uHorizon.value, sky.horizon, clearHorizon, weight);
+    addScaled(uniforms.uFogColor.value, sky.fog, clearFog, weight);
+    finishSkyLight(uniforms, weight);
+    uniforms.uGfxCloud.value = cloud;
+    townGlow(uniforms.uGfxGlow.value, { night, cloud, rain, mist });
+  }
   uniforms.uFogDensity.value = SKY.fogDensity * (1 + cloud * 0.78 + mist * 3.4);
   if (scene.background?.isColor) scene.background.copy(uniforms.uFogColor.value);
   if (scene.fog?.isFogExp2) {

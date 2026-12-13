@@ -79,7 +79,7 @@ kfkSurvey('John F Kennedy Avenue', [851.91, 1226.99], [
     style: kfkSiding('#eceee9', '#7d8075'),
     fit: kfkBase(.22, '#9b988f'),
     add: [kfkPorch(.42, .98, 2.0, 'gable', 2, { roofRise: .9, postWidth: .15, colour: kfkWhite, postColour: kfkWhite,
-        deckColour: '#a29f97', gableMaterial: 'siding', gableColour: '#eceee9' }),
+        deckColour: '#a29f97', gableMaterial: 'siding', gableColour: '#eceee9', gableFill: true }),
       kfkSash(.2, 1.0, null, .9, 1.25), kfkDoor(.6, kfkWhite, 1.15), kfkLamp(.7), kfkSash(.84, .95, null, .9, 1.2),
       kfkDrain(.01), kfkDrain(.99),
       ...kfkLights('left', [.2, .45, .75]), ...kfkLights('right', [.3, .6, .85])],

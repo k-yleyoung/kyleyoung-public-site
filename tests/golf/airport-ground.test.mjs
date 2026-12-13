@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { SURFACE } from '../../public/golf/js/config.js';
+import {
+  APRONS, FAMILY_HANGAR, FAMILY_PLANE, FENCE, HOLDS, RUNWAY, STANDS, TERMINAL_CARS, TURF, runwayFrame, runwayLevel,
+} from '../../public/golf/js/airport-ground-layout.js';
+import {
+  area, buildAirportGround, conePlan, fencePlan, holdInscription, inside, lampPlan, onPavement, pavementPlan,
+} from '../../public/golf/js/airport-ground-view.js';
+import { airportObstacles, paintObstacle } from '../../public/golf/js/airport-ground-area.js';
+import { LIGHT_POLES } from '../../public/golf/js/airport-buildings-data.js';
+import { loadCityWorld } from '../../public/golf/js/world.js';
+
+const MAIN = runwayFrame('14', '32');
+
+test('runway 14/32 matches the FAA 5010: 3899 x 75 ft on a 143.6 degree true heading, falling 5.9 m to the SE', () => {
+  assert.ok(Math.abs(MAIN.length / 0.3048 - 3899) < 3);
+  assert.ok(Math.abs(RUNWAY.width / 0.3048 - 75) < 1e-9);
+  assert.ok(Math.abs(((Math.atan2(MAIN.f[0], -MAIN.f[1]) * 180) / Math.PI) - 143.6) < 0.1);
+  assert.ok(Math.abs(runwayLevel(...RUNWAY.ends[14]) - 238.54) < 0.01 && Math.abs(runwayLevel(...RUNWAY.ends[32]) - 232.64) < 0.01);
+  assert.ok(Math.abs(runwayFrame('2', '20', TURF).length / 0.3048 - 3503) < 3);
+});
+
+test('pavement pieces cover the runway, taxiways and aprons once, by material', () => {
+  const plan = pavementPlan();
+  const total = (pieces) => pieces.reduce((s, p) => s + Math.abs(area(p)), 0);
+  assert.ok(Math.abs(total(plan.runway) - MAIN.length * RUNWAY.width) < 1);
+  const apronArea = APRONS.reduce((s, a) => s + Math.abs(area(a.poly)), 0);
+  assert.ok(total(plan.concrete) > apronArea * 0.9, 'aprons and pads are concrete');
+  assert.ok(total(plan.asphalt) > 9000, 'taxiway A between the holds and the hangar taxilanes are asphalt');
+  // No point is paved in two materials (pieces of one material may meet at joints; they draw identically).
+  let doubled = 0;
+  for (let x = 4700; x < 5470; x += 3.7) {
+    for (let z = 2520; z < 3600; z += 3.7) {
+      const n = ['runway', 'concrete', 'asphalt'].filter((k) => plan[k].some((p) => inside(p, x, z))).length;
+      if (n > 1) doubled++;
+    }
+  }
+  assert.equal(doubled, 0);
+  // Hangar doors open onto paving: the row-hangar pad meets TL1 with no grass strip between them.
+  for (let k = 0.1; k < 1; k += 0.1) {
+    const x = 5264.3 + (5301.8 - 5264.3) * k, z = 3525 + (3497.3 - 3525) * k;
+    for (let d = 0.5; d < 16; d += 0.5) assert.ok(onPavement(x + 0.592 * d, z + 0.806 * d, 0.05), `${k} ${d}`);
+  }
+});
+
+test('hold signs read runway numbers from the pilot side; lights and cones follow the survey', () => {
+  const by = Object.fromEntries(HOLDS.map((h) => [h.id, holdInscription(h)]));
+  assert.equal(by.H14, '14-32');
+  assert.equal(by.H32, '14-32');
+  assert.equal(by.HT2N, '20-2');
+  assert.equal(by.HT2S, '2-20');
+  const lamps = lampPlan();
+  const count = (fn) => lamps.filter(fn).length;
+  assert.equal(count((l) => l.kind === 0 && !l.taxiway && l.y === 0.36 && l.size === 0.55), 38, 'medium-intensity runway edge lights');
+  assert.equal(count((l) => l.reil), 4);
+  assert.equal(count((l) => l.papi), 8);
+  const blue = lamps.filter((l) => l.taxiway);
+  assert.ok(blue.length > 20);
+  for (const l of blue) assert.ok(!onPavement(l.x, l.z, 0.2), 'taxiway edge lights stand beside the paving');
+  const cones = conePlan();
+  assert.ok(cones.length > 30);
+  for (const c of cones) assert.ok(!onPavement(c.x ?? c[0], c.z ?? c[1]), 'turf cones stay off the paving');
+});
+
+test('the property fence keeps the surveyed openings and posts every 4.6 m or less', () => {
+  const { posts, spans, openings } = fencePlan([]);
+  assert.ok(openings.length >= 2 && openings.every((g) => g.offset < 30));
+  assert.ok(openings.some((g) => g.kind === 'open' && g.width > 7));
+  let perimeter = 0;
+  for (let i = 0; i + 1 < FENCE.length; i++) perimeter += Math.hypot(FENCE[i + 1][0] - FENCE[i][0], FENCE[i + 1][1] - FENCE[i][1]);
+  assert.ok(posts.length >= perimeter / 4.6 - FENCE.length && spans.length > 0);
+});
+
+test('visitor stands keep clear of buildings and the runway; the four apron stands are mostly on paving', () => {
+  const layout = JSON.parse(readFileSync(new URL('../../../local/airport-dec12/layout.json', import.meta.url), 'utf8'));
+  const sizes = { twin: [18.8, -19, 19.6], jumbo: [32.9, -35.7, 35.6], falcon: [6.5, -8.9, 8.6], cargo: [20.1, -14.8, 18], wing: [26, -9.9, 11.9], dart: [11.9, -16, 15.7] };
+  for (const [id, [x, z, nose]] of Object.entries(STANDS)) {
+    const [half, front, back] = sizes[id], b = (nose * Math.PI) / 180;
+    let paved = 0, cells = 0;
+    for (let u = -half; u <= half; u += 1) {
+      for (let v = front; v <= back; v += 1) {
+        const px = x + Math.cos(b) * u - Math.sin(b) * v, pz = z + Math.sin(b) * u + Math.cos(b) * v;
+        cells++;
+        if (onPavement(px, pz)) paved++;
+        for (const building of layout.buildings) assert.ok(!inside(building.poly, px, pz), `${id} clear of ${building.id}`);
+        const [s, t] = MAIN.local(px, pz);
+        assert.ok(s < -60 || s > MAIN.length + 60 || Math.abs(t) > 60, `${id} clear of runway 14/32`);
+      }
+    }
+    if (!['wing', 'jumbo'].includes(id)) assert.ok(paved / cells > 0.6, `${id} on the apron (${(paved / cells).toFixed(2)})`);
+  }
+});
+
+test('the ground view builds lit paving, lamps and the parked N5807R only when the airport is on the map', () => {
+  const off = buildAirportGround({ inBounds: () => false, terrainHeightAt: () => 236 });
+  assert.equal(off.active, false);
+  assert.equal(off.group.children.length, 0);
+  const night = { value: 0.8 };
+  const view = buildAirportGround({ inBounds: () => true, terrainHeightAt: () => 236 }, { uniforms: { uNight: night, uRain: { value: 0 } } });
+  assert.ok(view.active && view.stats.triangles > 10000 && view.stats.lamps > 100);
+  const plane = view.group.getObjectByName(FAMILY_PLANE);
+  assert.ok(plane, 'N5807R stands in its bay');
+  plane.updateMatrixWorld(true);
+  const p = plane.getWorldPosition(plane.position.clone());
+  assert.ok(Math.hypot(p.x - FAMILY_HANGAR.parked[0], p.z - FAMILY_HANGAR.parked[1]) < 1e-6);
+  assert.ok(Math.abs(p.y - 236.07) < 1e-6);
+  view.update(null, 3);
+  assert.equal(view.group.getObjectByName('Airfield lamps').material.uniforms.uOn.value, 1);
+  const without = buildAirportGround({ inBounds: () => true, terrainHeightAt: () => 236 }, { familyPlane: false });
+  assert.equal(without.group.getObjectByName(FAMILY_PLANE), undefined);
+  view.dispose();
+  without.dispose();
+});
+
+test('small airport structures and the parked plane paint blocking cells, the bay floor stays open', () => {
+  const grid = { x0: 5000, z0: 3100, cell: 1, w: 500, h: 600 };
+  const surface = new Uint8Array(grid.w * grid.h);
+  for (const poly of airportObstacles()) paintObstacle(surface, grid, poly);
+  const at = (x, z) => surface[Math.floor(z - grid.z0) * grid.w + Math.floor(x - grid.x0)];
+  for (const [x, z] of LIGHT_POLES) if (z < 3700) assert.equal(at(x, z), SURFACE.BUILDING);
+  assert.equal(at(...FAMILY_HANGAR.parked), SURFACE.BUILDING);
+  const b = (FAMILY_HANGAR.heading * Math.PI) / 180;
+  for (const side of [-3.2, 3.2]) assert.equal(at(FAMILY_HANGAR.parked[0] + Math.cos(b) * side, FAMILY_HANGAR.parked[1] + Math.sin(b) * side), 0);
+});
+
+test('the real map reaches the airport by road and paves, blocks and opens the right cells', async () => {
+  const root = new URL('../../public/golf/data2/', import.meta.url);
+  const disk = async (url) => new Response(readFileSync(new URL(url)));
+  const world = await loadCityWorld(root.href, null, disk);
+  assert.equal(world.course.bounds.maxX, 5696);
+  for (const [x, z] of Object.values(RUNWAY.ends)) assert.ok(world.inBounds(x, z));
+  assert.equal(world.surfaceAt(...MAIN.at(600, 0)), SURFACE.PATH);
+  assert.equal(world.surfaceAt(...FAMILY_HANGAR.parked), SURFACE.BUILDING);
+  const b = (FAMILY_HANGAR.heading * Math.PI) / 180;
+  assert.equal(world.surfaceAt(FAMILY_HANGAR.parked[0] - Math.cos(b) * 3, FAMILY_HANGAR.parked[1] - Math.sin(b) * 3), SURFACE.PATH);
+  assert.ok(Math.abs(world.terrainHeightAt(...RUNWAY.ends[32]) - 232.65) < 0.6);
+  // The terminal's cars stay out of the index-numbered parked list (so no park:N id moves) and stand clear of buildings.
+  assert.equal(world.course.airportParked, TERMINAL_CARS);
+  assert.ok(!world.course.parked.some((row) => TERMINAL_CARS.includes(row)));
+  for (const [x, z] of TERMINAL_CARS) assert.notEqual(world.surfaceAt(x, z), SURFACE.BUILDING);
+  // Road graph: the airport access road (OSM 18569745) joins the city's network back to Courthouse Square.
+  const { roads } = world.course;
+  const access = roads.findIndex((r) => r.id === 18569745 || r.name === 'Airport access road (Liv 253)');
+  assert.ok(access >= 0, 'access road on the map');
+  const byJunction = new Map();
+  roads.forEach((r, i) => {
+    for (const j of [r.a, r.b]) if (Number.isInteger(j) && j >= 0) byJunction.set(j, [...(byJunction.get(j) ?? []), i]);
+  });
+  const seen = new Set([access]);
+  const queue = [access];
+  while (queue.length) {
+    const r = roads[queue.shift()];
+    for (const j of [r.a, r.b]) for (const k of byJunction.get(j) ?? []) if (!seen.has(k)) { seen.add(k); queue.push(k); }
+  }
+  const downtown = [...seen].some((i) => roads[i].pts.some(([x, z]) => Math.hypot(x - 168, z - 1730) < 250));
+  assert.ok(downtown, `access road reaches downtown (${seen.size} roads connected)`);
+});

@@ -17,6 +17,7 @@ import { broadwayPhotoIds } from '../../public/golf/js/broadway-photo-homes.js';
 import { woodwardPhotoIds } from '../../public/golf/js/woodward-photo-homes.js';
 import { eastpolkPhotoIds } from '../../public/golf/js/eastpolk-photo-homes.js';
 import { kennedyPhotoIds } from '../../public/golf/js/kennedy-photo-homes.js';
+import { CORRIDOR_TREES } from '../../public/golf/js/train-corridor.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -97,6 +98,8 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   const partial = residentialCrownLookup({...course,outerWestAtlas:null});
   const rows = new Map(CORE_CROWN_FITS.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
   assert.equal(rows.size,9573);
+  // Crowns cleared from the CPKC track clearance (train-corridor.js) no longer survive.
+  for (const [x,z] of CORRIDOR_TREES) rows.delete(Math.fround(x)+','+Math.fround(z));
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
     if (!rows.delete(t[0]+','+t[1])) continue;

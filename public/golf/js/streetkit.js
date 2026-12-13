@@ -32,6 +32,8 @@ import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { streetLampHead } from './street-lights.js';
 import { signalHeads, signalLensVertices } from './traffic-signals.js';
+import { buildRoadSign } from './road-signs.js';
+import { buildSignalSpan, buildSteelPole } from './transmission-poles.js';
 
 import { buildSurveyedPavement, planSurveyedPavement } from './surveyed-pavement.js';
 import { buildLibraryLandmark, planLibraryLandmark } from './youth-library-landmark.js';
@@ -139,8 +141,10 @@ export function streetStopSigns(course, byJunction = endpointArms(drawnRoads(cou
     for (const { road, end, length, dir: [dx, dz] } of arms) {
       if ((RANK[road.kind] ?? 1) >= priority || length < back + 2) continue;
       const verge = road.width / 2 + 1;
+      // The driver arrives along [-dx, -dz]; the sign stands on the driver's right-hand verge
+      // (MUTCD 2A.16), as in the photos (10th & Broadway 2665/2676, Samuel & South 1600).
       signs.push({ segment: segmentOf.get(road), dir: end ? 1 : -1, junction,
-        x: jx + dx * back - dz * verge, z: jz + dz * back + dx * verge, heading: Math.atan2(dx, -dz) });
+        x: jx + dx * back + dz * verge, z: jz + dz * back - dx * verge, heading: Math.atan2(dx, -dz) });
     }
   }
   return signs;
@@ -503,14 +507,27 @@ export function planStreets(world, keyOf) {
   for (const [j, list] of byJunction) {
     if (!signalSet.has(j)) continue;
     const [jx, jz] = course.junctions[j];
+    // Photo-surveyed signal plans (course.signalPlans[j]) place each approach's pole and arm, mark
+    // span-wire rigs, and leave out approaches with no heads (one-way streets).
+    const plan = course.signalPlans?.[j];
     for (const { road: r, end, dir: [dx, dz] } of list) {
       if (r.oneway && !end) continue;
       // The driver approaches along [-dx, -dz].
       const back = r.width / 2 + 5;
       const verge = r.width / 2 + 1.2;
-      add({ type: 'signal', x: jx + dx * back + dz * verge, z: jz + dz * back - dx * verge,
-        heading: Math.atan2(dx, -dz), reach: r.width * 0.6, segment: segmentOf.get(r), dir: end ? 1 : -1, junction: j });
+      const heading = Math.atan2(dx, -dz);
+      const signal = { type: 'signal', x: jx + dx * back + dz * verge, z: jz + dz * back - dx * verge,
+        heading, reach: r.width * 0.6, segment: segmentOf.get(r), dir: end ? 1 : -1, junction: j };
+      if (plan) {
+        const turn = a => Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading)));
+        const arm = plan.arms?.filter(a => turn(a.face) < Math.PI / 4).sort((a, b) => turn(a.face) - turn(b.face))[0];
+        if (!arm && plan.strict) continue;
+        if (arm) Object.assign(signal, { x: arm.x, z: arm.z, reach: arm.reach ?? signal.reach,
+          headCount: arm.heads, hang: arm.hang, mount: arm.mount, wire: arm.wire });
+      }
+      add(signal);
     }
+    if (plan?.span) add({ type: 'signal-span', x: jx, z: jz, junction: j, ...plan.span });
   }
 
   // Mailboxes on a post at the kerb in front of houses without a surveyed exception.
@@ -734,6 +751,16 @@ function buildUtilityPole(buf, ground, pole) {
       }
     }
     box(buf, x, y + 7.19, z, 2.5, 0.04, 0.05, heading, C.wire, MAT.PLAIN);
+  }
+  if (pole.transformer) {
+    // Opt-in pole-top transformer can below the crossarm (photo-fitted poles; 1 or -1 picks the side).
+    const fx = Math.sin(heading) * pole.transformer, fz = -Math.cos(heading) * pole.transformer;
+    const cx = x + fx * .4, cz = z + fz * .4;
+    const rim = (i, h) => [cx + .26 * Math.cos(i * Math.PI / 5), y + h, cz + .26 * Math.sin(i * Math.PI / 5)];
+    for (let i = 0; i < 10; i++) buf.face([rim(i + 1, 7.55), rim(i, 7.55), rim(i, 8.45), rim(i + 1, 8.45)], zinc, MAT.METAL);
+    disc(buf, cx, y + 8.45, cz, .26, 10, zinc, MAT.METAL);
+    buf.face(Array.from({ length: 10 }, (_, i) => rim(i, 7.55)), zinc, MAT.METAL);
+    box(buf, x + fx * .12, y + 7.95, z + fz * .12, .1, .3, .24, heading, C.black, MAT.METAL);
   }
   if (!prev) return;
   const span = Math.hypot(x - prev.x, z - prev.z);
@@ -1148,7 +1175,8 @@ export function buildStreetItems(buf, world, items) {
       buildGlobeLight(buf, it, h);
     } else if (it.type === 'light') {
       const { x, y, z, fx, fz, base } = streetLampHead(it, h);
-      box(buf, it.x, base - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
+      // mount 'pole': a cobra head bracketed to a wooden utility pole, which draws the shaft.
+      if (it.mount !== 'pole') box(buf, it.x, base - 0.2, it.z, 0.16, 8.2, 0.16, it.heading, C.metal, MAT.METAL);
       box(buf, it.x + fx, base + 7.85, it.z + fz, 0.1, 0.1, 2.0, it.heading, C.metal, MAT.METAL);
       box(buf, x, y, z, 0.35, 0.18, 0.7, it.heading, C.lamp, MAT.PLAIN);
       const lens = (u, v) => [x - fz * u + fx * v, y - 0.002, z + fx * u + fz * v];
@@ -1161,16 +1189,27 @@ export function buildStreetItems(buf, world, items) {
       const y = h(it.x, it.z);
       box(buf, it.x, y - .16, it.z, .064, 2.6, .064, 0, zinc, MAT.METAL);
       buildStreetNames(buf, signs, it, y + 2.43);
-    } else if (it.type === 'stop') {
+    } else if (it.type === 'road-sign') {
+      buildRoadSign(buf, signs, it, h, { box, lin, zinc, C, buildStreetNames });
+    } else if (it.type === 'steel-pole') {
+      buildSteelPole(buf, h, it, { box, lin });
+    } else if (it.type === 'signal-span') {
+      buildSignalSpan(buf, h, it, { box, lin, C });
+    } else if (it.type === 'stop' || it.type === 'stop-fixture') {
+      // 'stop-fixture': a photo-surveyed STOP that traffic and the street-name planner leave alone.
       buildStop(buf, signs, it, h(it.x, it.z));
     } else if (it.type === 'signal') {
       const heads = signalHeads(it, h);
       const { base: y, rx: ax, rz: az } = heads[0];
-      box(buf, it.x, y - 0.2, it.z, 0.3, 7.0, 0.3, it.heading, C.metal, MAT.METAL);
-      // Mast arm reaching over the arriving lanes (to the traveller's left, from the right kerb).
-      const reach = Math.max(4, it.reach);
-      box(buf, it.x + ax * reach / 2, y + 6.4, it.z + az * reach / 2, reach, 0.18, 0.18, it.heading, C.metal, MAT.METAL);
+      if (it.mount !== 'span') {
+        box(buf, it.x, y - 0.2, it.z, 0.3, 7.0, 0.3, it.heading, C.metal, MAT.METAL);
+        // Mast arm reaching over the arriving lanes (to the traveller's left, from the right kerb).
+        const reach = Math.max(4, it.reach);
+        box(buf, it.x + ax * reach / 2, y + 6.4, it.z + az * reach / 2, reach, 0.18, 0.18, it.heading, C.metal, MAT.METAL);
+      }
       for (const head of heads) {
+        // Span-wire heads hang on a hanger from the messenger wire above them.
+        if (it.mount === 'span') box(buf, head.x, y + 6.3, head.z, 0.05, Math.max(0.1, (it.wire ?? 7.6) - 6.3), 0.05, it.heading, C.black, MAT.METAL);
         box(buf, head.x, y + 5.2, head.z, 0.36, 1.1, 0.3, it.heading, C.yellow, MAT.PLAIN);
         [C.red, C.amber, C.green].forEach((colour, i) => {
           buf.face(signalLensVertices(head, i), colour.map(v => v * 0.055), MAT.PLAIN);

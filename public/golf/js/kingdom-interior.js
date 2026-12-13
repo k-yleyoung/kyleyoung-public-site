@@ -41,7 +41,7 @@ export function kingdomLayout(building, frame) {
   return {
     id:building.id, kind:'commercial', venue:building.venue ?? 'coffeehouse', profile:'kingdom',
     frame:{ origin:[frame.cx,frame.cz], angle:0 }, size:[2*hx,2*hz],
-    floor:0, levelY:0, height:KINGDOM_HEIGHT, wallHeight:KINGDOM_HEIGHT, parking:null, houseForm:null, noWeapons:true,
+    floor:0, levelY:0, height:KINGDOM_HEIGHT, wallHeight:KINGDOM_HEIGHT, parking:null, houseForm:null, noWeapons:false,
     entry:[door.x,south - .8,0], doors:[door], walls, props,
     rooms:[
       room(west,east,south - 2.6,south,'storefront and window rail'),

@@ -46,7 +46,7 @@ chnSurvey('Calhoun Street', [846.62, 1546.77], [
       chnDrain(.38), chnDrain(.99),
       // Calhoun face (viewer's left is west).
       chnPorch(.72, .96, 1.6, 'gable', 2, { face: 'right', roofRise: .7, postWidth: .16, colour: chnWhite,
-        postColour: chnWhite, deckColour: '#8f8b84', gableMaterial: 'siding', gableColour: '#eeeeea' }),
+        postColour: chnWhite, deckColour: '#8f8b84', gableMaterial: 'siding', gableColour: '#eeeeea', gableFill: true }),
       chnDoor(.84, '#9c2b2b', .5, 'right'), chnLamp(.74, 'right'),
       ...chnLights('right', [.3], .9, .95, 1.4, chnRed), chnSash(.56, 1.3, chnRed, .95, 1.4, 'right'),
       ...chnLights('right', [.3, .58], .9, 3.04, 1.1, chnRed), chnDrain(.01, 'right'),
@@ -134,7 +134,7 @@ chnSurvey('Calhoun Street', [870.35, 1545.03], [
     style: chnSiding('#efefe9', '#7b6a58'),
     fit: { foundation: { height: .38, material: 'concrete', colour: '#9a968d' } },
     add: [chnPorch(.04, .62, 1.7, 'gable', 2, { roofRise: .8, postWidth: .13, colour: chnWhite,
-        postColour: chnWhite, deckColour: '#8a5a48', gableMaterial: 'siding', gableColour: '#efefe9' }),
+        postColour: chnWhite, deckColour: '#8a5a48', gableMaterial: 'siding', gableColour: '#efefe9', gableFill: true }),
       chnSash(.18, .8, null, .95, 1.2), chnDoor(.5, chnWhite, .45), chnLamp(.42),
       chnSash(.8, .8, null, .95, 1.2), chnGableLight(.5, .55, 3.9, .6), chnDrain(.01), chnDrain(.99),
       ...chnLights('left', [.3, .68]), ...chnLights('right', [.3, .68]), ...chnLights('back', [.5])],

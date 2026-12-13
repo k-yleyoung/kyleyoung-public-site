@@ -4,11 +4,11 @@
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export const MOTION_LIMIT = { pitch: 0.16, roll: 0.09, twist: 0.12, dip: 0.035, head: 0.3 };
+export const MOTION_LIMIT = { pitch: 0.16, roll: 0.17, twist: 0.12, dip: 0.035, head: 0.3 };
 
 export function motionState(time, heading) {
   return {
-    time, heading, weight: 0, accel: 0, turn: 0, idle: 0,
+    time, heading, weight: 0, accel: 0, turn: 0, idle: 0, run: 0, brake: 0,
     pitch: 0, pitchV: 0, roll: 0, rollV: 0, twist: 0, twistV: 0, dip: 0, dipV: 0,
   };
 }
@@ -24,7 +24,7 @@ function spring(m, key, vel, target, omega, zeta, dt) {
 export function advanceMotion(m, gait, heading, time) {
   const dt = time - m.time;
   if (!(dt > 0) || dt > 0.25 || !Number.isFinite(heading)) {
-    Object.assign(m, motionState(time, heading), { weight: gait?.weight || 0 });
+    Object.assign(m, motionState(time, heading), { weight: gait?.weight || 0, run: gait?.run || 0 });
     return m;
   }
   m.time = time;
@@ -37,11 +37,15 @@ export function advanceMotion(m, gait, heading, time) {
   m.accel += (accel - m.accel) * (1 - Math.exp(-10 * dt));
   m.turn += (turn - m.turn) * (1 - Math.exp(-7 * dt));
   m.idle = weight < 0.05 ? m.idle + dt : 0;
+  // Braking from a run (the run share falling, in m/s2) sits the body back over the planted foot.
+  const runRate = clamp((run - m.run) / dt, -6, 6);
+  m.run = run;
+  m.brake += (Math.max(0, -runRate) * 3.35 - m.brake) * (1 - Math.exp(-12 * dt));
   // Stopping throws the chest forward; starting leans into the push.
-  const pitch = m.accel < 0 ? 0.07 * m.accel : -0.025 * m.accel;
+  const pitch = (m.accel < 0 ? 0.07 * m.accel : -0.025 * m.accel) + 0.009 * m.brake;
   // Lean into the turn in proportion to speed (centripetal), twist the chest toward it.
   const carried = weight * (1 + run);
-  const roll = -0.03 * m.turn * carried;
+  const roll = -0.03 * m.turn * carried * (1 + 0.6 * run);
   const twist = -0.035 * m.turn * (0.4 + weight);
   const dip = m.accel < 0 ? 0.012 * m.accel : 0;
   const steps = Math.ceil(dt / (1 / 60));

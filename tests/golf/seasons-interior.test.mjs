@@ -26,7 +26,7 @@ function corridor(a, b) {
 test('443 Locust event room: frame, door gap, aisle to lit nook, collisions', () => {
   assert.equal(layout.profile, 'seasons');
   assert.equal(layout.venue, 'event hall');
-  assert.ok(layout.noWeapons);
+  assert.equal(layout.noWeapons, false); // weapons may be drawn in every interior but a school's (owner decision, Dec 2026)
   assert.deepEqual(layout.frame.origin, [267.75, 1897.2]);
   assert.equal(layout.frame.angle, 0);
   assert.ok(Math.abs(s.east - s.west - 20.3) < 1e-6 && Math.abs(s.south - s.north - 5.5) < 1e-6);

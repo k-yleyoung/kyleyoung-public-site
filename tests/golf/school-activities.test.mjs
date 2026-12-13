@@ -40,7 +40,8 @@ test('every gallery has an independent animated cast on a bounded shared rig', (
           assert.ok(part.instanceMatrix.array.every(Number.isFinite));
           triangles += ((part.geometry.index?.count ?? part.geometry.attributes.position.count) * part.count) / 3;
         }
-        assert.ok(triangles < 65000, room.id);
+        // Portrait heads sample the face twice as finely (portrait-detail.js), about 5.9k triangles each.
+        assert.ok(triangles < 92000, room.id);
         assert.notDeepEqual(initial, hands.instanceMatrix.array);
         assert.notDeepEqual(before, pose(group, 'shirt'));
       }

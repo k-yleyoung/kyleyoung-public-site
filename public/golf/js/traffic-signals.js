@@ -11,7 +11,12 @@ export function signalHeads(item, ground) {
   const base = ground(item.x, item.z);
   const reach = Math.max(4, item.reach);
   const rx = Math.cos(item.heading), rz = Math.sin(item.heading);
-  return [0.45, 0.90].map(t => ({
+  // Span-wire heads hang at surveyed points (`hang`); mast arms carry two heads by default, or a
+  // photo-surveyed `headCount` (1-4) spread along the arm.
+  if (Array.isArray(item.hang) && item.hang.length) return item.hang.map(([x, z]) => ({ x, z, base, rx, rz, fx: rz, fz: -rx }));
+  const n = Math.max(1, Math.min(4, Math.round(item.headCount ?? 2)));
+  const stations = n === 1 ? [0.9] : Array.from({ length: n }, (_, i) => 0.45 + 0.45 * i / (n - 1));
+  return stations.map(t => ({
     x: item.x + rx * reach * t, z: item.z + rz * reach * t, base, rx, rz, fx: rz, fz: -rx,
   }));
 }
@@ -50,7 +55,7 @@ export class TrafficSignals {
     geometry.setAttribute('color', new THREE.BufferAttribute(tint, 3));
     const material = new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    const capacity = Math.max(1, this.approaches.length * 2);
+    const capacity = Math.max(1, this.approaches.reduce((n, a) => n + a.heads.length, 0));
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
@@ -75,7 +80,7 @@ export class TrafficSignals {
     if (changed) {
       this.lastX = x;
       this.lastZ = z;
-      this.nearby = this.approaches.filter(item => Math.hypot(item.x - x, item.z - z) <= this.range + 12);
+      this.nearby = this.approaches.filter(item => !item.off && Math.hypot(item.x - x, item.z - z) <= this.range + 12);
     }
     for (const item of this.nearby) {
       const phase = PHASE_INDEX.get(traffic.signalLampAt(item.segment, item.dir)) ?? -1;
@@ -100,6 +105,21 @@ export class TrafficSignals {
       this.mesh.instanceMatrix.needsUpdate = true;
       this.mesh.instanceColor.needsUpdate = true;
     }
+  }
+
+  // A signal pole knocked down (destruct-fixtures.js): its lit lenses go with it; show() puts them back.
+  hide(x, z, radius = 1.5) {
+    let n = 0;
+    for (const item of this.approaches) if (!item.off && Math.hypot(item.x - x, item.z - z) <= radius) { item.off = true; n++; }
+    if (n) this.lastX = this.lastZ = Infinity;
+    return n;
+  }
+
+  show(x, z, radius = 1.5) {
+    let n = 0;
+    for (const item of this.approaches) if (item.off && (x == null || Math.hypot(item.x - x, item.z - z) <= radius)) { item.off = false; n++; }
+    if (n) this.lastX = this.lastZ = Infinity;
+    return n;
   }
 
   dispose() {

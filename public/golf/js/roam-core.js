@@ -151,6 +151,8 @@ function promptFor(c) {
     case 'roadside':
     case 'moonlight':
     case 'boat':
+    case 'plane':
+    case 'train': // train-roam.js
     case 'mission': return c.label;
     default: return '';
   }
@@ -198,6 +200,7 @@ export function neutralIntent() {
     forward: 0, strafe: 0, dpadSteer: 0, run: false, jump: false, jumpHeld: false, handbrake: false, horn: false, greet: false, camera: false, beams: false, interact: false, pause: false,
     lookX: 0, lookY: 0, zoom: 0, throttle: 0, brake: 0, roll: 0, device: null,
     aim: false, fire: false, firePressed: false, reload: false, weaponNext: 0, weaponSlot: 0,
+    driveAim: false, driveFire: false, driveFirePressed: false, // shooting from a vehicle seat
   };
 }
 
@@ -245,8 +248,12 @@ export function intentFrom(src = {}, dt = 0) {
   i.fire = has('Mouse0');
   i.firePressed = hit('Mouse0');
   i.reload = hit('KeyR');
-  for (let n = 1; n <= 4; n++) if (hit(`Digit${n}`, `Numpad${n}`)) i.weaponSlot = n;
+  for (let n = 1; n <= 8; n++) if (hit(`Digit${n}`, `Numpad${n}`)) i.weaponSlot = n; // the wheel's categories (combat.js CATEGORIES)
   i.weaponNext = Math.sign(src.weaponWheel ?? 0);
+  // From a vehicle seat the mouse buttons still aim and fire; a pad uses the bumpers (triggers drive).
+  i.driveAim = i.aim;
+  i.driveFire = i.fire;
+  i.driveFirePressed = i.firePressed;
   const keysActive = k.size > 0 || kp.size > 0 || i.lookX !== 0 || i.lookY !== 0 || i.zoom !== 0 || i.weaponNext !== 0;
 
   let padActive = false;
@@ -274,6 +281,9 @@ export function intentFrom(src = {}, dt = 0) {
     i.aim ||= (pad.lt ?? 0) > 0.5;
     i.fire ||= (pad.rt ?? 0) > 0.5;
     i.firePressed ||= pp.has('rt');
+    i.driveAim ||= !!pad.lb;
+    i.driveFire ||= !!pad.rb;
+    i.driveFirePressed ||= pp.has('rb');
     i.reload ||= pp.has('x');
     if (pp.has('rb')) i.weaponNext = 1;
     else if (pp.has('lb')) i.weaponNext = -1;
@@ -304,6 +314,9 @@ export function intentFrom(src = {}, dt = 0) {
     i.fire ||= held.has('fire');
     i.firePressed ||= tp.has('fire');
     i.aim ||= held.has('aim');
+    i.driveAim ||= held.has('aim');
+    i.driveFire ||= held.has('fire');
+    i.driveFirePressed ||= tp.has('fire');
     i.reload ||= tp.has('reload');
     if (tp.has('weapon')) i.weaponNext = 1;
     if (held.has('gas')) i.throttle = 1;

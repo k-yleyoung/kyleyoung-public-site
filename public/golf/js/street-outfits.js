@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { Mesher } from './vehicles-view.js';
 
 export const OUTFIT_NAMES = ['Hoodie', 'Zip jacket', 'Field vest'];
+/** Civilian-only cut after the selectable ones: a canvas work jacket with no logo. */
+export const CHORE_COAT = 3;
 const CLOTH = [1, 1, 1],
   RIB = [0.62, 0.61, 0.6],
   EDGE = [1.25, 1.25, 1.22];
@@ -248,9 +250,9 @@ function outerwear(cut) {
     [0.21, 0.198, 0.136],
     [0.345, 0.21, 0.151],
     [0.422, 0.222, 0.161],
-    [0.492, 0.235, 0.145],
-    [0.541, 0.208, 0.124],
-    [0.569, 0.155, 0.113],
+    [0.492, 0.227, 0.145],
+    [0.541, 0.2, 0.124],
+    [0.569, 0.15, 0.113],
     [0.617, 0.098, 0.097, cut ? RIB : SHADE],
     [0.623, 0.056, 0.059, SEAM],
   ];
@@ -270,6 +272,77 @@ function outerwear(cut) {
   }
   if (!cut) hood(m);
   else jacket(m, vest, rows);
+  return m.build();
+}
+
+// Front depth of a garment shell (rows as for fabric()) at (x, y).
+function shellFront(rows, x, y) {
+  let j = 1;
+  while (j < rows.length - 1 && rows[j][0] < y) j++;
+  const [y0, rx0, rz0] = rows[j - 1], [y1, rx1, rz1] = rows[j];
+  const t = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+  const rx = rx0 + (rx1 - rx0) * t, rz = rz0 + (rz1 - rz0) * t;
+  return -rz * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2));
+}
+
+// A buttoned canvas work jacket (a chore coat): hip length, a dark corduroy collar, a
+// placket with five buttons, flapped chest pockets and two patch pockets at the hips.
+function choreCoat() {
+  const m = new Mesher();
+  const CORD = [0.3, 0.27, 0.25];
+  const rows = [
+    [-0.13, 0.204, 0.128],
+    [-0.124, 0.214, 0.142, SEAM],
+    [-0.108, 0.217, 0.146],
+    [0.04, 0.223, 0.155],
+    [0.12, 0.209, 0.147],
+    [0.21, 0.2, 0.138],
+    [0.345, 0.212, 0.152],
+    [0.422, 0.224, 0.162],
+    [0.492, 0.228, 0.146],
+    [0.541, 0.2, 0.125],
+    [0.569, 0.15, 0.114],
+    [0.586, 0.118, 0.105, CORD],
+    [0.618, 0.1, 0.095, CORD],
+    [0.624, 0.06, 0.062, SEAM],
+  ];
+  fabric(m, rows, 16, (p, a, i) => {
+    if (i < 4) p.z *= 1 + 0.32 * Math.sin(a) ** 2;
+    if (i >= 3 && i <= 6) p.y += 0.01 * Math.sin(3 * a + i * 1.67);
+  });
+  for (let j = 0; j < m.p.length; j += 3) {
+    const x = m.p[j], y = m.p[j + 1], z = m.p[j + 2];
+    const folds = y < 0.3 ? 0.1 * Math.sin(y * 47 + x * 15) + 0.05 * Math.cos(x * 41 + z * 23) : 0;
+    const ao = Math.abs(x) > 0.15 && y > 0.22 && y < 0.51 ? 0.76 : 1;
+    for (let k = 0; k < 3; k++) m.c[j + k] *= ao + folds;
+  }
+  const at = (x, y, lift = 0) => [x, y, shellFront(rows, x, y) - lift];
+  // Placket and buttons.
+  const placket = [];
+  for (let y = -0.118; y <= 0.56; y += 0.034) placket.push(at(0, y, 0.003));
+  tape(m, placket, 0.036, SHADE);
+  tape(m, placket.map(([x, y, z]) => [x + 0.012, y, z - 0.001]), 0.003, SEAM);
+  for (const y of [0.03, 0.15, 0.27, 0.39, 0.5]) {
+    m.box(0.015, 0.015, 0.006, 0, y, shellFront(rows, 0, y) - 0.007, DARK);
+  }
+  for (const s of [-1, 1]) {
+    // Corduroy collar points lying on the chest.
+    m.quad(at(s * 0.01, 0.53, 0.006), [s * 0.04, 0.628, -0.085], [s * 0.112, 0.618, -0.064], at(s * 0.118, 0.5, 0.006), CORD, FRONT);
+    m.tri(at(s * 0.01, 0.53, 0.007), at(s * 0.118, 0.5, 0.007), at(s * 0.062, 0.488, 0.007), CORD, FRONT);
+    // Chest pockets with flaps, then the hip pockets.
+    for (const [x0, x1, y0, y1, flap] of [[0.045, 0.125, 0.33, 0.43, true], [0.055, 0.165, -0.06, 0.09, false]]) {
+      const p = (x, y, lift = 0.004) => at(s * x, y, lift);
+      m.quad(p(x0, y1), p(x1, y1), p(x1, y0), p(x0, y0), SHADE, FRONT);
+      m.quad(p(x0, y1, 0.0045), p(x1, y1, 0.0045), p(x1, y1 - 0.006, 0.0045), p(x0, y1 - 0.006, 0.0045), SEAM, FRONT);
+      for (const x of [x0, x1]) m.quad(p(x, y1), p(x, y0), p(x, y0, 0.0005), p(x, y1, 0.0005), SEAM, [s * (x === x0 ? -1 : 1), 0, 0]);
+      if (flap) {
+        m.quad(p(x0 - 0.004, y1 + 0.012, 0.008), p(x1 + 0.004, y1 + 0.012, 0.008), p(x1 + 0.004, y1 - 0.024, 0.009),
+          p(x0 - 0.004, y1 - 0.024, 0.009), CLOTH, FRONT);
+        m.quad(p(x0 - 0.004, y1 - 0.024, 0.009), p(x1 + 0.004, y1 - 0.024, 0.009), p(x1 + 0.004, y1 - 0.027, 0.006),
+          p(x0 - 0.004, y1 - 0.027, 0.006), SEAM, [0, -1, -1]);
+      }
+    }
+  }
   return m.build();
 }
 
@@ -478,12 +551,23 @@ function variant(id, look) {
   return (n ^ (n >>> 15)) >>> 0;
 }
 
-function wear(batch, joint, index, tint) {
+// Copy the joint's transform and body shape onto a garment instance, with its own fabric.
+function wear(batch, joint, index, tint, fabric = 0) {
   const count = batch.count++;
   const from = joint.instanceMatrix.array;
   const to = batch.instanceMatrix.array;
   for (let j = 0; j < 16; j++) to[16 * count + j] = from[16 * index + j];
   batch.setColorAt(count, tint);
+  const shape = batch.geometry.attributes.aBody, cloth = batch.geometry.attributes.aCloth;
+  if (!shape || !cloth) return;
+  const body = joint.geometry.attributes.aBody?.array, trim = joint.geometry.attributes.aCloth?.array;
+  for (let k = 0; k < 4; k++) shape.array[4 * count + k] = body ? body[4 * index + k] : 0;
+  cloth.array[4 * count] = fabric;
+  // The torso's hem swing (a tucked shirt, fabric code 32 and up, carries a colour ratio there).
+  const swings = trim && trim[4 * index] < 31.5;
+  cloth.array[4 * count + 1] = swings ? trim[4 * index + 1] : 0;
+  cloth.array[4 * count + 2] = swings ? trim[4 * index + 2] : 0;
+  cloth.array[4 * count + 3] = 0;
 }
 
 export class StreetOutfits {
@@ -497,6 +581,7 @@ export class StreetOutfits {
       return (parts[name] = mesh);
     };
     this.cuts = ['hoodie', 'jacket', 'vest'].map((name, i) => batch(name, outerwear(i)));
+    this.cuts.push(batch('chore', choreCoat()));
     this.sleeve = batch('sleeve', sleeve(false), 2);
     this.cuff = batch('cuff', sleeve(true), 2);
     this.pack = batch('daypack', daypack());
@@ -524,6 +609,25 @@ export class StreetOutfits {
       }
       if (boot) p.upperArm.setColorAt(j, this.lining);
       if (cut >= 0) wear(boot ? this.boot : this.trainer, p.shoe, j, shoeTint);
+    }
+  }
+
+  /**
+   * A planned civilian outfit (npc-wardrobe.js): `outer` cut (-1 none, 0..2 as OUTFIT_NAMES,
+   * 3 the chore coat) in `outerColor`/`outerFabric`, boots or shoes in `shoeColor`, and a pack.
+   */
+  dress(i, plan) {
+    const p = this.parts, cut = plan.outer;
+    const coat = this.cuts[cut];
+    if (coat) wear(coat, p.torso, i, plan.outerColor, plan.outerFabric);
+    if (plan.pack) wear(this.pack, p.torso, i, PACKS[plan.packIndex & 3], 0);
+    const sleeved = cut === 0 || cut === 1 || cut === CHORE_COAT;
+    for (let j = i * 2; j < i * 2 + 2; j++) {
+      if (sleeved) {
+        wear(this.sleeve, p.upperArm, j, plan.outerColor, plan.outerFabric);
+        wear(this.cuff, p.forearm, j, plan.outerColor, plan.outerFabric);
+      }
+      wear(plan.boots ? this.boot : this.trainer, p.shoe, j, plan.shoeColor, 0);
     }
   }
 }

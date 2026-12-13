@@ -1218,7 +1218,7 @@ export function buildInterior(layout) {
   const lanes = fastLane ? layout.props.filter(p => p.kind === 'bowling-lane') : [];
   const wallHeight = layout.wallHeight ?? WALL_H;
   const dale = layout.profile === DALE_INTERIOR;
-  const finish = Object.hasOwn(HOUSE_FINISHES, layout.houseForm) ? HOUSE_FINISHES[layout.houseForm] : null;
+  const finish = layout.homeFinish ?? (Object.hasOwn(HOUSE_FINISHES, layout.houseForm) ? HOUSE_FINISHES[layout.houseForm] : null); // homeFinish: an owned home's chosen decor (home-style.js)
   const interiorWalls = finish?.walls ?? HOUSE_WALLS;
   const photographedVenue = venueFinish(layout);
   const market = layout.venue === 'supercenter' ? new Supercenter(layout) : null;

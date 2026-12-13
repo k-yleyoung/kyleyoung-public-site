@@ -1,6 +1,13 @@
+// First: registers the environment probe before any material shader is composed.
+import './gfx-environment.js';
 import { designedHome } from './property.js';
+import { addHomeSites } from './home-listings.js';
 import { LocalWallet } from './roam-economy.js';
 import { cityLighting } from './city-lighting.js';
+import { installSky } from './gfx-sky.js';
+import { canvasAntialias } from './gfx-quality.js';
+import { watchDirectFrames } from './gfx-canvas-aa.js';
+import { preferGPU } from './gallery-renderer.js';
 import * as THREE from 'three';
 import { QUALITY, graphicsQuality } from './config.js';
 import { DisplayQuality } from './display-quality.js';
@@ -50,7 +57,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     onGraphicsChange(lost);
   };
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // The frame pipelines anti-alias themselves (TAA or a multisampled target); an MSAA
+    // canvas would only make their copies slower. Direct frames get a cheap edge blend.
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: canvasAntialias(tier, preferGPU(), location.search), powerPreference: 'high-performance' });
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view. Close other graphics-heavy tabs or apps and try again.', cause);
   }
@@ -71,6 +80,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(0.4 + 0.48 * f) });
     if (!scene.background) scene.background = SKY.fog.clone();
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
+    installSky(scene, view.textures?.weatherUniforms, tier);
     const [sx, sz] = world.course.spawn?.pos ?? [160, 215];
     onStage('Preparing your starting area…');
     // Open the city once the starting blocks are built. More distant meshes stream during play.
@@ -96,6 +106,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       || ((navigator.maxTouchPoints ?? 0) > 0 && !matchMedia('(pointer: fine)').matches);
     input.touch = touchWanted;
     const hudRoot = el('roam-hud');
+    addHomeSites(world, new LocalWallet().town.property); // home garages, after the city view and before collisions are indexed
     const roamHud = new RoamHud(hudRoot, world.course, world);
     const touch = touchWanted ? new TouchControls(hudRoot) : null;
     document.body.classList.toggle('touch', touchWanted);
@@ -149,6 +160,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     };
     net.onChange(syncPlaying);
     syncPlaying();
+    const directFrames = renderer.getContextAttributes()?.antialias ? null : watchDirectFrames(renderer);
     const timer = new THREE.Timer();
     timer.connect(document);
     renderer.setAnimationLoop(t => {
@@ -168,13 +180,17 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
           roam.setPixelScale();
         }
       }
+      const shown = roam.lighting?.presented;
+      directFrames?.begin();
       roam.frame(Math.max(0, Math.min(seconds, 0.1)));
+      directFrames?.end(roam.lighting?.presented !== shown);
     });
     setTimeout(() => { suggestClub(150); puttPower(5); }, 300);
 
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) window.__golf = {
       world, scene, camera, renderer, view, game, roam, input, quality, tier,
       display: () => ({ ratio: display.ratio, ceiling: display.ceiling, rung: display.rung }),
+      displayQuality: display,
       net: {
         net, link, hud: netHud,
         status: () => ({ status: link.status, room: link.room, me: net.me, ...net.stats() }),

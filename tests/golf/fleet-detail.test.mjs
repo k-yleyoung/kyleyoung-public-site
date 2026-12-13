@@ -17,7 +17,8 @@ test('detailed bodies fit the driving envelope and keep glass, paint, running, b
     for (const finish of [1, 2, 3, 4, 5, 6]) assert.ok(aFinish.array.includes(finish), kind + ' finish ' + finish);
     if (kind !== 'truck') assert.ok(aFinish.array.includes(7), kind + ' upper stop lamp');
     assert.ok(body.boundingBox.min.y >= 0 && body.boundingBox.max.y <= spec.height + 0.032, kind);
-    assert.ok(body.boundingBox.max.x < spec.width / 2 + 0.122, kind + ' mirror reach');
+    // Door mirrors stand out on stalks beyond the body, as on the real cars (car-body.js).
+    assert.ok(body.boundingBox.max.x < spec.width / 2 + 0.21, kind + ' mirror reach');
     assert.ok(body.boundingBox.max.z < spec.length / 2 + 0.088, kind + ' exhaust');
     assert.ok(-body.boundingBox.min.z < spec.length / 2 + 0.106, kind + ' bumper');
     body.dispose();
@@ -106,7 +107,7 @@ test('impact sides use local space, clear after repair, and never leak to the ne
 
 test('the roof option and running lights coexist without enabling the recovery boards', () => {
   const views = new VehicleViews(VEHICLES, { max: 4, indoor: true });
-  const car = { kind: 'suv', id: 'display:0', trimId: 'park:3', lights: true };
+  const car = { kind: 'suv', id: 'display:0', trimId: 'park:3', variant: 'midsuv', lights: true };
   views.begin();
   views.add(car);
   views.add({ ...car, id: 'display:1', trimId: 'park:2' });
@@ -125,7 +126,7 @@ test('smaller viewports drop close wheels before bodies and preserve the number 
   const views = new VehicleViews(VEHICLES, { max: 5 });
   views.setPixelScale(290);
   views.begin({ x: 0, y: 0, z: 0 });
-  for (const x of [4, 14, 29]) views.add({ kind: 'pickup', x, y: 0, z: 0, id: 'park:' + x });
+  for (const x of [4, 14, 29]) views.add({ kind: 'pickup', variant: 'crewcab', x, y: 0, z: 0, id: 'park:' + x });
   views.end();
   assert.equal(views.kinds.pickup.close.count, 2);
   assert.equal(views.kinds.pickup.mesh.count, 1);
@@ -137,7 +138,7 @@ test('smaller viewports drop close wheels before bodies and preserve the number 
 test('the axle follows the same finished pavement as the body while the suspension leans', async () => {
   const { supercenterLift } = await import('../../public/golf/js/retail-frontage.js');
   const views = new VehicleViews(VEHICLES, { max: 3 });
-  const car = { id: 'park:29', kind: 'pickup', x: -29, y: 0, z: 3605, pitch: .08, roll: -.09, wheelPitch: 0, wheelRoll: 0 };
+  const car = { id: 'park:29', kind: 'pickup', variant: 'crewcab', x: -29, y: 0, z: 3605, pitch: .08, roll: -.09, wheelPitch: 0, wheelRoll: 0 };
   const m = new THREE.Matrix4();
   const sample = () => {
     views.begin({ x: -29, y: 1, z: 3607 });

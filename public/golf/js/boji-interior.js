@@ -51,7 +51,7 @@ export function bojiLayout(building, frame) {
   return {
     id:building.id, kind:'commercial', venue:building.venue ?? 'coffeehouse', profile:'boji',
     frame:{ origin, angle }, size:[P, frame.D], floor:0, levelY:0, height:HEIGHT, wallHeight:HEIGHT,
-    parking:null, houseForm:null, noWeapons:true,
+    parking:null, houseForm:null, noWeapons:false,
     entry:[east-.7, entry.z, entry.heading], doors:[entry], walls, props,
     rooms:[
       room(west+3.7,east,north,south,'café and bookstore'),
