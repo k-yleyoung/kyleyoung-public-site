@@ -73,8 +73,11 @@ test('the property fence keeps the surveyed openings and posts every 4.6 m or le
   assert.ok(posts.length >= perimeter / 4.6 - FENCE.length && spans.length > 0);
 });
 
+// Surveyed airport building outlines (world metres) from the airport layout survey, 12 Dec 2026.
+const AIRPORT_BUILDINGS = [{"id":"terminal","poly":[[5146.14,3382.12],[5157.8,3398.56],[5145.68,3407.14],[5143.84,3404.55],[5140.81,3406.69],[5139.28,3404.53],[5144.91,3400.54],[5141.53,3395.79],[5144.56,3393.64],[5139.65,3386.72]]},{"id":"hangar-north","poly":[[5073.6,3234.35],[5070.96,3211.17],[5107.84,3206.96],[5110.49,3230.15]]},{"id":"hangar-fuel","poly":[[5172.45,3319.5],[5144.88,3320.01],[5144.51,3299.86],[5172.08,3299.35]]},{"id":"hangar-south-white","poly":[[5177.78,3463.79],[5178.08,3482.88],[5158.99,3483.18],[5158.7,3464.09]]},{"id":"hangar-green","poly":[[5211.97,3461.44],[5213.82,3466.41],[5215.81,3465.67],[5221.17,3480.09],[5217.19,3481.56],[5197.41,3472.51],[5200.54,3465.69]]},{"id":"hangar-grey","poly":[[5225.62,3499.74],[5221.34,3502.87],[5212.26,3490.47],[5224.67,3481.38],[5235.32,3495.93],[5227.19,3501.88]]},{"id":"hangar-row","poly":[[5264.4,3525],[5255,3512.4],[5292.7,3484.7],[5302.1,3497.3]]},{"id":"storage-1","poly":[[5306.9,3545.7],[5302,3539.6],[5304.5,3537.7],[5301.5,3533.9],[5307.9,3528.8],[5310.8,3532.4],[5313.1,3530.6],[5318.1,3536.8]]},{"id":"storage-2","poly":[[5318.8,3536],[5313.9,3529.9],[5316.4,3527.9],[5313.4,3524.2],[5319.8,3519.1],[5322.7,3522.7],[5325,3520.9],[5330,3527.1]]},{"id":"hangar-maint","poly":[[5290.21,3539.52],[5305,3559.59],[5289.2,3571.23],[5274.41,3551.16]]},{"id":"shed-terminal","poly":[[5132.2,3369.3],[5136.6,3366.6],[5139.4,3371.2],[5135,3373.9]]},{"id":"storage-west","poly":[[5002.65,3503.3],[5002.87,3514.97],[4994.38,3515.12],[4994.17,3503.46]]},{"id":"beacon-shed","poly":[[5070.8,3261],[5075.4,3261],[5075.4,3266],[5070.8,3266]]}];
+
 test('visitor stands keep clear of buildings and the runway; the four apron stands are mostly on paving', () => {
-  const layout = JSON.parse(readFileSync(new URL('../../../local/airport-dec12/layout.json', import.meta.url), 'utf8'));
+  const layout = { buildings: AIRPORT_BUILDINGS };
   const sizes = { twin: [18.8, -19, 19.6], jumbo: [32.9, -35.7, 35.6], falcon: [6.5, -8.9, 8.6], cargo: [20.1, -14.8, 18], wing: [26, -9.9, 11.9], dart: [11.9, -16, 15.7] };
   for (const [id, [x, z, nose]] of Object.entries(STANDS)) {
     const [half, front, back] = sizes[id], b = (nose * Math.PI) / 180;
