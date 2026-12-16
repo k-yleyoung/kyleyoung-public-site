@@ -1,5 +1,6 @@
 // Local-only: list at the top left of the city map, and a teleport panel at the bottom right.
 import { Extras, GARAGE, ROCKET } from './local-extras.js';
+import { WTC } from './local-wtc.js';
 import { isMuted, setMuted } from './local-mute.js';
 import { Phone } from './local-phone.js';
 import { Banking } from './local-bank.js';
@@ -59,7 +60,7 @@ export class LocalMenu {
 
   places() {
     const course = this.roam.course, out = [['Spawn', course.spawn?.pos ?? [160, 215]], ['Parking tower (803 Dale)', [166, -468]], ['Livingston County airport (KCHT)', [5240, 3430]], ['KCHT runway (the planes)', [5160, 3360]]];
-    out.push(['Curnow Garage', [GARAGE[0] - 10, GARAGE[1]]], ['Starship (803 Dale Drive)', [ROCKET[0] - 25, ROCKET[1]]]);
+    out.push(['🏢 Twin Towers (WTC Plaza)', [WTC[0], WTC[1] + 46]], ['Curnow Garage', [GARAGE[0] - 10, GARAGE[1]]], ['Starship (803 Dale Drive)', [ROCKET[0] - 25, ROCKET[1]]]);
     for (const s of this.crime?.sites() ?? []) out.push([({ guns: '🔫 ', weed: '🌿 ' }[s.kind] ?? '🏦 ') + s.name, s.pos]);
     const seen = new Set();
     for (const p of [...(course.places ?? [])].sort((a, b) => String(a.name).localeCompare(String(b.name)))) {

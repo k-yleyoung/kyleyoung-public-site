@@ -845,7 +845,7 @@ export class Roam {
       if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
       const flown = this.local?.extras.roadster.step(v, control, dt);
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
-        snow: this.roadSnow, wetness: this.systems.weather.wetness, ...this.destruct?.near(v) }).hits;
+        snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
@@ -911,7 +911,8 @@ export class Roam {
   }
 
   othersNear(v) {
-    const out = [];
+    const out = this._othersNear ??= [];
+    out.length = 0;
     for (const o of this.vehicles.values()) if (o !== v && !(Math.abs(o.y - v.y) > 2.5) && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
     for (const c of this.systems.traffic.cars) if (Math.abs(c.x - v.x) < 30 && Math.abs(c.z - v.z) < 30) out.push(c);
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
@@ -922,7 +923,8 @@ export class Roam {
   }
 
   bodiesNear(v) {
-    const out = [];
+    const out = this._bodiesNear ??= [];
+    out.length = 0;
     // Local copy: cars hit walking people everywhere, including safe zones.
     for (const q of this.systems.peds.peds) {
       if (q.state === 'down' || q.state === 'gone') continue;

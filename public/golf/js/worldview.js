@@ -358,6 +358,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const where = new Map(); // building id -> cell
   const byId = new Map();
   for (const b of [...(course.buildings ?? []), ...scenicBuildings]) {
+    if (b?.custom) continue;
     const xs = b.poly.map((p) => p[0]);
     const zs = b.poly.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2;

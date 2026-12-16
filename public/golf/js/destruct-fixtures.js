@@ -169,7 +169,7 @@ export class FixtureView {
     const id = `tree:${n}`;
     if (this.state.fixture(id)) return id;
     const h = t[n * 5 + 2];
-    if (!(h < 9.5)) return null;
+    if (!(h < 14)) return null;
     const trunk = 0.07 + 0.016 * h;
     this.state.registerFixtures([{ id, type: 'tree', x: t[n * 5], z: t[n * 5 + 1], height: h, r: trunk,
       hp: FIXTURE.tree.hp * (trunk / 0.17) ** 3, mass: 60 * h * h * trunk, tree: n }]);
@@ -187,12 +187,63 @@ export class FixtureView {
   onFixture(e) {
     const f = e.fixture;
     if (!f) return;
+    if (e.condition === 'reset') { this.restore(f); return; }
     if (f.tree != null) { if (e.condition === 'down') this.fellTree(f, e); return; }
     if (f.building != null) { if (e.condition === 'down') this.dv.fixtureDown(f, e); return; }
     const entry = this.items.get(f.id);
     if (!entry) return;
     if (e.condition === 'down') this.knockDown(f, entry, e);
     else if (e.condition === 'leaning') this.lean(f, entry);
+  }
+
+  /** Put a knocked-down street fixture or tree back in place cleanly. */
+  restore(f) {
+    this.dv.fenceGaps?.delete(f.id);
+    if (f.leanMesh) {
+      this.dv.group.remove(f.leanMesh);
+      f.leanMesh.traverse?.((o) => o.geometry?.dispose());
+      f.leanMesh = null;
+    }
+    for (let i = this.fallen.length - 1; i >= 0; i--) {
+      if (this.fallen[i].fixture === f) {
+        const [old] = this.fallen.splice(i, 1);
+        this.dispose(old);
+      }
+    }
+    if (f.tree != null) {
+      const rec = this.trees.get(f.tree);
+      if (rec) {
+        this.dv.group.remove(rec.mesh);
+        if (rec.mesh.userData.proxy) rec.mesh.traverse?.((o) => o.geometry?.dispose());
+        if (rec.body?.alive) this.dv.physics.remove(rec.body, 'reset');
+        this.trees.delete(f.tree);
+      }
+      this.view?.trees?.showTree?.(f.tree);
+      return;
+    }
+    if (f.type === 'light' || f.type === 'lot-light' || f.type === 'globe-light') this.view?.streetLights?.show?.(f.x, f.z);
+    if (f.type === 'signal') this.view?.trafficSignals?.show?.(f.x, f.z);
+    const list = this.hiddenById?.get(f.id);
+    if (!list) return;
+    this.hiddenById.delete(f.id);
+    for (const { tile, keys } of list) {
+      const h = this.hidden.get(tile);
+      if (!h) continue;
+      for (const k of keys) h.keys.delete(k);
+      const mesh = this.kitMesh(tile);
+      if (mesh && h.orig) {
+        const pos = mesh.geometry.attributes.position, a = pos.array;
+        let changed = 0;
+        for (const [idx, v] of h.orig) {
+          if (h.keys.has(key3(v[0], v[1], v[2]))) continue;
+          a[idx] = v[0]; a[idx + 1] = v[1]; a[idx + 2] = v[2];
+          h.orig.delete(idx);
+          changed++;
+        }
+        if (changed) pos.needsUpdate = true;
+      }
+      h.version = h.keys.size;
+    }
   }
 
   /** Geometry of one item on its own (world space). */
@@ -203,15 +254,23 @@ export class FixtureView {
   }
 
   /** Take an item's triangles out of its tile mesh (now and whenever the tile is rebuilt). */
-  hide(tile, buf) {
+  hide(tile, buf, id = null) {
     if (!buf.pos.length) return;
     let h = this.hidden.get(tile);
-    if (!h) { h = { keys: new Set(), applied: null, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] }; this.hidden.set(tile, h); }
+    if (!h) { h = { keys: new Set(), orig: new Map(), applied: null, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] }; this.hidden.set(tile, h); }
+    const keys = [];
     for (let i = 0; i < buf.pos.length; i += 3) {
       const x = buf.pos[i], y = buf.pos[i + 1], z = buf.pos[i + 2];
-      h.keys.add(key3(x, y, z));
+      const k = key3(x, y, z);
+      h.keys.add(k);
+      if (id != null) keys.push(k);
       h.box[0] = Math.min(h.box[0], x); h.box[1] = Math.min(h.box[1], y); h.box[2] = Math.min(h.box[2], z);
       h.box[3] = Math.max(h.box[3], x); h.box[4] = Math.max(h.box[4], y); h.box[5] = Math.max(h.box[5], z);
+    }
+    if (id != null && keys.length) {
+      this.hiddenById ??= new Map();
+      if (!this.hiddenById.has(id)) this.hiddenById.set(id, []);
+      this.hiddenById.get(id).push({ tile, keys });
     }
     h.applied = null;
     this.applyHides(tile);
@@ -237,6 +296,7 @@ export class FixtureView {
       const x = a[i], y = a[i + 1], z = a[i + 2];
       if (x < x0 - 0.01 || x > x1 + 0.01 || z < z0 - 0.01 || z > z1 + 0.01 || y < y0 - 0.01 || y > y1 + 0.01) continue;
       if (!h.keys.has(key3(x, y, z))) continue;
+      if (h.orig && !h.orig.has(i)) h.orig.set(i, [x, y, z]);
       // Collapse the vertex far below ground (a degenerate triangle draws nothing).
       a[i] = x0; a[i + 1] = y0 - 50; a[i + 2] = z0;
       changed++;
@@ -269,7 +329,7 @@ export class FixtureView {
     const it = entry.item;
     const own = f.type === 'pole' ? { ...it, prev: null } : it;
     const whole = this.geometryOf(it);
-    this.hide(entry.tile, whole);
+    this.hide(entry.tile, whole, f.id);
     // What the street lights on its own goes with the post: lamp halos and their pools of light, signal lenses.
     if (f.type === 'light' || f.type === 'lot-light' || f.type === 'globe-light') this.view?.streetLights?.hide?.(f.x, f.z);
     if (f.type === 'signal') this.view?.trafficSignals?.hide?.(f.x, f.z);
@@ -285,7 +345,7 @@ export class FixtureView {
           if (!keep.has(key3(withWires.pos[i], withWires.pos[i + 1], withWires.pos[i + 2]))) wires.pos.push(withWires.pos[i], withWires.pos[i + 1], withWires.pos[i + 2]);
         }
         const nextTile = [...this.items.values()].find(x => x.item === next)?.tile ?? entry.tile;
-        this.hide(nextTile, wires);
+        this.hide(nextTile, wires, f.id);
       }
     }
     const geo = this.geometryOf(own);

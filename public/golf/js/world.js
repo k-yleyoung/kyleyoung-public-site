@@ -321,7 +321,7 @@ export class World {
   /** Buckets of item indices on a square grid, for quick "what is near here" lookups. */
   _index(name, cell, count, boundsOf) {
     const key = `_${name}Index`;
-    if (this[key]) return this[key];
+    if (this[key]?.count === count) return this[key];
     const map = new Map();
     for (let n = 0; n < count; n++) {
       const [x0, z0, x1, z1] = boundsOf(n);
@@ -333,7 +333,7 @@ export class World {
         }
       }
     }
-    this[key] = { map, cell };
+    this[key] = { map, cell, count };
     return this[key];
   }
 

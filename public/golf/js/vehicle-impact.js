@@ -220,7 +220,7 @@ export function breakThrough(v, spec, c, part, turnRate) {
   const tt = a.invMass + a.rt ** 2 * a.invI;
   const tangent = -Math.sign(slide) * Math.min(finish.friction * .5 * normal, Math.abs(slide) / tt);
   const absorbed = normal * a.invMass;
-  apply(a, nx, nz, normal, tangent, absorbed, finish.damage * .6);
+  apply(a, nx, nz, normal, tangent, absorbed, finish.damage * .35);
   return { speed, absorbed, scrape: Math.abs(slide), x: c.x, z: c.z, nx, nz, material, broke: true, through: left };
 }
 

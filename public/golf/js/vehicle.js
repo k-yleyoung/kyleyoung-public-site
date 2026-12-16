@@ -171,7 +171,7 @@ const EXOTIC_SPECS = {
 };
 const EXOTIC_TRIMS = Object.fromEntries(Object.entries(EXOTIC_SPECS).map(([n, [mass, kw, cda, topSpeed, launch, brake, grip]]) =>
   ['exotic:' + n, spec({ kind: 'coupe', handling: spec({ ...VEHICLES.coupe, mass, power: kw * 800, cda, topSpeed,
-    accel: launch * 9.81, brake: brake * 9.81 * 1.7, grip: Math.max(grip * 1.8, launch * 9.81), steerLat: grip * 1.8, maxSteer: 0.58, steerRate: 5, steerReturn: 6 }) })]));
+    accel: launch * 9.81, brake: brake * 9.81 * 1.9, grip: Math.max(grip * 1.95, launch * 9.81), steerLat: Math.max(grip * 1.95, 22), maxSteer: 0.62, steerRate: 6.5, steerReturn: 8.2 }) })]));
 
 /** Specs of the road models other than each kind's base (vehicle-variants.js), made on first use. */
 const variantSpecs = new Map(); // kind -> model -> spec or null
@@ -534,8 +534,9 @@ const NO_BUILDINGS = Object.freeze([]);
 
 /** Per-world buckets of building outlines, and the largest trunk and crown. */
 function worldIndex(world) {
+  const buildingCount = world.course?.buildings?.length ?? 0;
   let idx = cache.get(world);
-  if (idx) return idx;
+  if (idx && idx.buildingCount === buildingCount) return idx;
   const list = collisionBuildings(world.course?.buildings ?? []);
   const cell = 24;
   const map = new Map();
@@ -557,7 +558,7 @@ function worldIndex(world) {
     maxTrunk = Math.max(maxTrunk, trunkRadius(t[k + 2]));
     maxCrown = Math.max(maxCrown, t[k + 3]);
   }
-  idx = { map, cell, maxTrunk, maxCrown };
+  idx = { map, cell, maxTrunk, maxCrown, buildingCount };
   cache.set(world, idx);
   return idx;
 }
@@ -739,7 +740,7 @@ export function steerLimit(s, speed, authority = 1, ch = null) {
 }
 
 /** Rear grip changes over a few ticks, and the handbrake holds normally below cornering speed. */
-function handbrakeSlide(v, spec, held, dt) {
+function handbrakeSlide(v, spec, held, dt, assist = false) {
   if (spec.cart || spec.tracked || v.wrecked) {
     if (v.rearLock) v.rearLock = 0;
     return 0;
@@ -747,9 +748,9 @@ function handbrakeSlide(v, spec, held, dt) {
   const lock = v.rearLock ?? 0;
   if (!lock && !held) return 0;
   const target = held ? 1 : 0;
-  const change = (held ? HANDBRAKE_LOCK_RATE : HANDBRAKE_RELEASE_RATE) * dt;
+  const change = (held ? (assist ? 14 : HANDBRAKE_LOCK_RATE) : (assist ? 16 : HANDBRAKE_RELEASE_RATE)) * dt;
   v.rearLock = lock + clamp(target - lock, -change, change);
-  return v.rearLock * smoothstep(HANDBRAKE_SLIDE_START, HANDBRAKE_SLIDE_FULL, Math.abs(v.speed));
+  return v.rearLock * smoothstep(assist ? 3.2 : HANDBRAKE_SLIDE_START, assist ? 8.5 : HANDBRAKE_SLIDE_FULL, Math.abs(v.speed));
 }
 
 const halfTrack = (s) => Math.max(0.4, s.width / 2 - 0.15);
@@ -833,7 +834,7 @@ export function isDeepVehicleWater(water) {
 }
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
-function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h) {
+function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, assist = false) {
   if (v.air > 0) { v.steer = 0; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
@@ -855,13 +856,13 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   }
 
   const { speed: speedShare, acceleration: accelShare, drag: extraDrag, braking } = traction;
-  const brake = s.brake * braking * brakeGrip * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1);
+  const brake = s.brake * braking * brakeGrip * (v.brakes ? PERFORMANCE_PARTS.brakes.factor : 1) * (assist ? 1.22 : 1);
   // Real cars: the pedal takes a moment to build, and downforce adds bite at speed.
   let bite = brake;
   if (s.power) {
     const pressing = input.brake || (throttle < -.01 && sp > 0);
-    v.pedal = pressing ? Math.min(1, (v.pedal || 0) + h / .08) : 0;
-    if (pressing) bite = brake * (Math.max(brakeGrip, .9) / brakeGrip) * (.35 + .65 * v.pedal) * (.92 + .35 * (sp / s.topSpeed) ** 2); // rain barely lengthens the stop
+    v.pedal = pressing ? Math.min(1, (v.pedal || 0) + h / .035) : 0;
+    if (pressing) bite = brake * (Math.max(brakeGrip, .9) / brakeGrip) * (.6 + .4 * v.pedal) * (.94 + .35 * (sp / s.topSpeed) ** 2); // rain barely lengthens the stop
   }
   const top = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
@@ -916,7 +917,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   } else if (throttle < -0.01 && sp > 0) {
     const decel = s.engineBrake + (bite - s.engineBrake) * -throttle;
     sp = Math.max(0, sp - decel * h);
-    if (sp === 0) v.reverseHold = .26;
+    if (sp === 0) v.reverseHold = assist ? .08 : .26;
   } else if (throttle < -0.01) {
     const cap = -s.reverseSpeed * -throttle * shallow;
     if (sp > cap) sp = Math.max(cap, sp + (s.reverseAccel * driveGrip * throttle * Math.min(1, (sp - cap) / s.taper) + pull) * h);
@@ -1118,7 +1119,7 @@ function substep(v, s, input, world, h, ctx, hits) {
 
   const previousSpeed = v.speed;
   v.speed = loose ? looseSlide(v, flying ? 0 : traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction, h)
-    : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h);
+    : longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, ctx.assist);
   if (tumble) driveFeel(v, s, input, traction, wetness, loose, h);
   if (flat && flat.drag && !loose) {
     // Flat tyres and bare rims drag.
@@ -1138,7 +1139,7 @@ function substep(v, s, input, world, h, ctx, hits) {
     // limit otherwise reaches full lateral force in one tick on the highway.
     // With the rear wheels locked the driver may flick the wheel further: the rear can no longer hold the car straight.
     const flick = dynamic ? 1 + HANDBRAKE_STEER * (v.rearLock || 0) : 1;
-    const authority = 1 - .46 * (1 - gripRetention);
+    const authority = (1 - .46 * (1 - gripRetention)) * (ctx.assist ? 1.28 : 1);
     const limit = s.tracked ? s.maxSteer : Math.min(s.maxSteer, flick * steerLimit(s, Math.abs(v.speed), authority, ch));
     // The wheel is turned at the old pace: the understeer allowance takes a little longer to wind on.
     let target = steerIn * limit, reach = s.tracked ? limit : Math.min(limit, flick * steerLimit(s, Math.abs(v.speed), authority));
@@ -1153,10 +1154,12 @@ function substep(v, s, input, world, h, ctx, hits) {
       target = clamp(target + align * drift, -s.maxSteer, s.maxSteer);
       reach = Math.max(reach, Math.abs(align * drift));
     }
-    let rate = steerIn === 0 ? s.steerReturn : s.steerRate;
+    let rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * (ctx.assist ? 1.65 : 1);
     if (!s.cart) {
       const correcting = v.lat * steerIn > .2 || (v.crashYaw || 0) * steerIn < 0;
-      const ramp = input.handbrake || correcting ? .064 : steerIn === 0 ? .091 : .154;
+      const ramp = ctx.assist
+        ? (input.handbrake || correcting ? .045 : steerIn === 0 ? .065 : .095)
+        : (input.handbrake || correcting ? .064 : steerIn === 0 ? .091 : .154);
       const high = smoothstep(11, 27, Math.abs(v.speed));
       const rise = ramp * clamp(2.2 / s.steerRate, .78, 1.28) * (s.power ? .5 : 1);
       rate = Math.min(rate, reach / Math.max(.01, high * rise));
@@ -1166,7 +1169,7 @@ function substep(v, s, input, world, h, ctx, hits) {
 
   // The rear brake helps rotate the car into a corner. When it is already broadside, the
   // tyres cannot add much more rotation in that direction. Opposite steering stays available.
-  const rearSlide = handbrakeSlide(v, s, input.handbrake, h);
+  const rearSlide = handbrakeSlide(v, s, input.handbrake, h, ctx.assist);
   const deepeningSlide = !s.cart && v.lat * v.steer < 0 ? Math.abs(v.lat) / Math.max(3, Math.abs(v.speed)) : 0;
   const turnAuthority = 1 - 0.58 * smoothstep(0.30, 0.76, deepeningSlide);
   // Differential steering can turn on the spot. Heading input retains
@@ -1185,11 +1188,11 @@ function substep(v, s, input, world, h, ctx, hits) {
     steeringYaw = v.trackYaw;
     v.speed *= Math.exp(-Math.abs(steeringYaw) * h * .16);
   } else {
-    steeringYaw = wheelYaw * (1 + HANDBRAKE_YAW_GAIN * rearSlide) * turnAuthority;
+    steeringYaw = wheelYaw * (1 + (ctx.assist ? 0.85 : HANDBRAKE_YAW_GAIN) * rearSlide) * turnAuthority;
   }
   // Tyre load from the ground's vertical curvature: light over fast crests, planted in dips.
   const load = s.tracked ? 1 : tyreLoad(v);
-  let surfaceMu = (s.cart ? 1 : traction.grip) * gripRetention * load;
+  let surfaceMu = (s.cart ? 1 : traction.grip) * gripRetention * load * (ctx.assist && !s.cart ? 1.15 : 1);
   if (snow > 0 && !s.cart && !v.wrecked) {
     // On packed snow the driven or braking wheels have less grip left for
     // cornering. Taper the effect at walking pace to keep parking predictable.
@@ -1542,7 +1545,7 @@ function settle(v, s, world, level, dt = 0) {
  *   reported when the vehicle first reaches it at over 3 m/s; `v.touching` remembers the ids in contact between calls.
  */
 export function vehicleStep(v, input, world, dt,
-  { others = [], bodies = [], wetness = 0, snow = 0, fixtures = NONE, openings = NONE, onImpact = null } = {}) {
+  { others = [], bodies = [], wetness = 0, snow = 0, fixtures = NONE, openings = NONE, onImpact = null, assist = false } = {}) {
   const s = vehicleSpec(v);
   const total = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_DT);
   const n = Math.max(1, Math.ceil(total / SUB_DT - 1e-9));
@@ -1556,7 +1559,7 @@ export function vehicleStep(v, input, world, dt,
     snow: Number.isFinite(snow) ? clamp(snow, 0, 1) : 0,
     ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false,
     fixtures: Array.isArray(fixtures) ? fixtures : NONE, openings: Array.isArray(openings) ? openings : NONE,
-    onImpact: typeof onImpact === 'function' ? onImpact : null, passed: [] };
+    onImpact: typeof onImpact === 'function' ? onImpact : null, assist: !!assist, passed: [] };
   // New cars start with y=0 until they have sampled the surface. Driven cars retain their current deck.
   ctx.level = v.y || Infinity;
   if (h > 0) {

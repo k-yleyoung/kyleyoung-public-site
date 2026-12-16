@@ -16,11 +16,11 @@ export function roadCamera(cam,car,dt,reduced,aligning) {
   // rotation. At low speed the chassis is the more reliable heading.
   const slip=clamp(car.slip||0,-.49,.49)*ramp(2,10,speed);
   const heading=car.heading+slip*.61;
-  const turn=aligning?9:3.42+1.67*ramp(4,19,Math.abs(speed));
+  const turn=aligning?9:4.8+2.2*ramp(4,19,Math.abs(speed));
   if(aligning || (follow && Math.abs(speed)>1.5)) {
     const error=wrap(heading-cam.yaw);
     const step=error*(1-Math.exp(-dt*turn));
-    const limit=(reduced?2.18:4.4)*dt;
+    const limit=(reduced?2.18:6.0)*dt;
     cam.yaw=wrap(cam.yaw+clamp(step,-limit,limit));
   }
 

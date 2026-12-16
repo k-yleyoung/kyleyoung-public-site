@@ -19,6 +19,8 @@ const DUST_MAX = 120;
 const RUBBLE_PER_BUILDING = 520;
 const PILE_CELL = 0.5;
 const RESTORE_FAR = 600; // m: damage further than this from the player, out of view, is put back (restoreFar)
+const REBUILD_AFTER = 60; // s: damaged/collapsed houses automatically rebuild after this idle period once clear
+const FIXTURE_REBUILD_AFTER = 55; // s: knocked-down poles/signs/trees stand back up once clear
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Dust colours (linear): plaster and drywall, brick, earth and roofing, smoke.
 const DUST = { plaster: [0.8, 0.77, 0.72], wall: [0.62, 0.58, 0.52], brick: [0.52, 0.32, 0.25], earth: [0.44, 0.38, 0.31], smoke: [0.16, 0.15, 0.15] };
@@ -718,8 +720,9 @@ export class DestructionView {
         }
         return null;
       }
-      if (e.speed < 2.5) return null;
-      const r = st.damageBuilding(e.id, [e.x, (e.y ?? 0) + 0.7, e.z], e.energy, 'vehicle',
+      if (e.speed < 1.8) return null;
+      const energy = this.vehicle?.id && e.vehicleId === this.vehicle.id ? e.energy * 1.65 : e.energy;
+      const r = st.damageBuilding(e.id, [e.x, (e.y ?? 0) + 0.7, e.z], energy, 'vehicle',
         { normal: [e.nx, e.nz], width: spec.width ?? 1.8, time: this.time });
       // The wall comes apart: the bumper shoves about a third of what came loose, the rest falls aside.
       return r?.broke ? { broke: true, mass: r.mass * 0.35, energy: r.consumed, radius: r.radius } : null;
@@ -738,7 +741,8 @@ export class DestructionView {
         return { broke: true, mass: b.m, energy: 0.5 * b.m * k * k, radius: Math.max(b.hx, b.hz) + 0.6 };
       }
       if (st.fixtureState(e.id) === 'down') return { broke: true, mass: 0, energy: 0, radius: 0.8 };
-      const r = st.damageFixture(e.id, [e.x, e.y, e.z], e.energy, 'vehicle', { dir: [-e.nx, -e.nz], speed: e.speed, time: this.time });
+      const energy = e.energy * 1.45;
+      const r = st.damageFixture(e.id, [e.x, e.y, e.z], energy, 'vehicle', { dir: [-e.nx, -e.nz], speed: e.speed, time: this.time });
       // Snapping a post takes the work at its base; only its foot is shoved along with the car.
       return r?.broke ? { broke: true, mass: r.mass * 0.4, energy: r.consumed * 0.6, radius: r.radius } : null;
     }
@@ -1105,10 +1109,21 @@ export class DestructionView {
     this.restoreFar();
   }
 
+  /** Whether a player or nearby moving vehicle overlaps a building's footprint before rebuilding it. */
+  occupied(r, margin = 2.5) {
+    const roam = this.roam, p = roam.player;
+    if (!p) return false;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of r.poly0) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    const hits = (x, z) => x >= x0 - margin && x <= x1 + margin && z >= z0 - margin && z <= z1 + margin;
+    if (hits(p.x, p.z)) return true;
+    for (const v of roam.vehicles?.values?.() ?? []) if (Math.abs(v.speed) > 0.1 || v === roam.myVehicle()) if (hits(v.x, v.z)) return true;
+    return false;
+  }
+
   /**
-   * Damaged buildings far from the player and out of view are put back as they were, a few at a time, so a long
-   * session's damage records, kept intact geometry and rubble stay bounded. Damage near the player stays, and
-   * nothing changes while it could be seen or is still burning or falling.
+   * Automatically rebuilds damaged/collapsed buildings and downed fixtures after REBUILD_AFTER seconds (once clear
+   * of the player and vehicles) or promptly when far out of view, keeping the city alive and debris bounded.
    */
   restoreFar() {
     if (this.time < (this.restoreAt ?? 0)) return;
@@ -1118,20 +1133,31 @@ export class DestructionView {
     if (this.palettes.size > 600) {
       for (const id of this.palettes.keys()) if (!this.state.buildings.has(id) && !this.state.prepared.has(id)) this.palettes.delete(id);
     }
-    if (!this.state.buildings.size) return;
+    const clock = this.state.clock ?? this.time ?? 0;
     const players = [{ x: p.x, z: p.z, heading: p.heading, view: this.roam.cam?.yaw }];
     let n = 0;
     for (const [id, r] of [...this.state.buildings]) {
       if (this.state.busy.has(r) || this.dirty.has(id) || !r.poly0?.length) continue;
+      if (this.roam.blaze?.structures?.get?.(id)?.s?.burning > 0) continue;
       let cx = 0, cz = 0;
       for (const q of r.poly0) { cx += q[0]; cz += q[1]; }
       cx /= r.poly0.length; cz /= r.poly0.length;
-      if (Math.hypot(cx - p.x, cz - p.z) < RESTORE_FAR || inSight(players, cx, cz, RESTORE_FAR * 1.5)) continue;
-      if (this.roam.blaze?.structures?.get?.(id)?.s?.burning > 0) continue;
-      if ([...this.physics.bodies].some((b) => b.source === id && !b.asleep)) continue;
+      const farUnseen = Math.hypot(cx - p.x, cz - p.z) >= RESTORE_FAR && !inSight(players, cx, cz, RESTORE_FAR * 1.5);
+      const expired = r.lastDamageAt != null && clock - r.lastDamageAt >= REBUILD_AFTER && !this.occupied(r);
+      if (!farUnseen && !expired) continue;
+      if (!expired && [...this.physics.bodies].some((b) => b.source === id && !b.asleep)) continue;
       this.state.reset(id);
       this.origin.delete(id);
+      if (expired && !farUnseen) this.dust(cx, r.floor + 1.2, cz, Math.sqrt(r.area) / 3.5, 0.8, DUST.plaster);
       if (++n >= 4) break;
+    }
+    // Restore knocked-down poles, hydrants, lights, trees and fences once their timer expires and the spot is clear.
+    for (const [id, f] of this.state.fixtures ?? []) {
+      if (f.state !== 'down' || f.building != null) continue;
+      if (clock - (f.downAt ?? 0) < FIXTURE_REBUILD_AFTER) continue;
+      if (Math.hypot(p.x - f.x, p.z - f.z) < 3.5) continue;
+      this.state.resetFixture(id);
+      if (++n >= 8) break;
     }
   }
 

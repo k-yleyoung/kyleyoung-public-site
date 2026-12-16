@@ -26,11 +26,11 @@ import {
 /** Wall classes: energy (J) per metre of wall to tear a section open, burn time at full fire, loose mass per metre. */
 export const WALL = Object.freeze({
   frame:    { perMetre: 34e3, burnSeconds: 150, massPerMetre: 55, debris: 'wood', burns: 1 },
-  stucco:   { perMetre: 46e3, burnSeconds: 170, massPerMetre: 80, debris: 'plaster', burns: 1 },
+  stucco:   { perMetre: 36e3, burnSeconds: 170, massPerMetre: 80, debris: 'plaster', burns: 1 },
   veneer:   { perMetre: 80e3, burnSeconds: 190, massPerMetre: 150, debris: 'brick', burns: 0.9 },
-  metal:    { perMetre: 60e3, burnSeconds: 220, massPerMetre: 45, debris: 'metal', burns: 0.7 },
-  masonry:  { perMetre: 230e3, burnSeconds: 420, massPerMetre: 340, debris: 'brick', burns: 0 },
-  concrete: { perMetre: 520e3, burnSeconds: 600, massPerMetre: 520, debris: 'concrete', burns: 0 },
+  metal:    { perMetre: 40e3, burnSeconds: 220, massPerMetre: 45, debris: 'metal', burns: 0.7 },
+  masonry:  { perMetre: 175e3, burnSeconds: 420, massPerMetre: 340, debris: 'brick', burns: 0 },
+  concrete: { perMetre: 320e3, burnSeconds: 600, massPerMetre: 520, debris: 'concrete', burns: 0 },
 });
 /** Openings registered by the view (describe parts): weaker than the wall around them. */
 export const PART = Object.freeze({
@@ -51,24 +51,24 @@ export const BULLET = Object.freeze({
   'garage-door': { through: 250, thick: 0.05 }, glass: { through: 0, thick: 0.02 },
 });
 const CRACK = 0.3; // share of a section's strength taken before it shows cracks
-const INTERIOR = 22e3; // J per metre of car width to push through an interior partition
+const INTERIOR = 16e3; // J per metre of car width to push through an interior partition
 const COLLAPSE_SHARE = 0.4; // share of the weighted wall strength whose loss brings a building down
 const FALLEN_SHARE = 0.6; // share of roof bays down before the rest follows
 
 /** Fixture classes: energy (J) to snap or uproot, mass (kg) the car shoves, collision radius (m), height (m). */
 export const FIXTURE = Object.freeze({
   pole: { hp: 70e3, mass: 550, r: 0.15, height: 10.3, material: 'timber' },
-  light: { hp: 26e3, mass: 170, r: 0.1, height: 8.3, material: 'metal' },
-  'lot-light': { hp: 40e3, mass: 260, r: 0.12, height: 8.8, material: 'metal' },
-  'globe-light': { hp: 9e3, mass: 70, r: 0.09, height: 3.7, material: 'metal' },
-  signal: { hp: 160e3, mass: 700, r: 0.17, height: 7, material: 'metal' },
-  hydrant: { hp: 14e3, mass: 85, r: 0.17, height: 0.66, material: 'metal' },
-  mailbox: { hp: 900, mass: 12, r: 0.12, height: 1.15, material: 'timber' },
-  sign: { hp: 2400, mass: 14, r: 0.06, height: 2.6, material: 'metal' },
-  post: { hp: 3500, mass: 30, r: 0.1, height: 2.6, material: 'timber' },
-  bench: { hp: 5e3, mass: 60, r: 0.3, height: 0.9, material: 'metal' },
-  fence: { hp: 2.2e3, mass: 28, r: 0.06, height: 1.8, material: 'timber' }, // per 2.4 m panel; low pickets about half
-  tree: { hp: 30e3, mass: 400, r: 0.2, height: 6, material: 'bark' },
+  light: { hp: 16e3, mass: 170, r: 0.1, height: 8.3, material: 'metal' },
+  'lot-light': { hp: 24e3, mass: 260, r: 0.12, height: 8.8, material: 'metal' },
+  'globe-light': { hp: 6e3, mass: 70, r: 0.09, height: 3.7, material: 'metal' },
+  signal: { hp: 85e3, mass: 700, r: 0.17, height: 7, material: 'metal' },
+  hydrant: { hp: 8e3, mass: 85, r: 0.17, height: 0.66, material: 'metal' },
+  mailbox: { hp: 700, mass: 12, r: 0.12, height: 1.15, material: 'timber' },
+  sign: { hp: 1500, mass: 14, r: 0.06, height: 2.6, material: 'metal' },
+  post: { hp: 2500, mass: 30, r: 0.1, height: 2.6, material: 'timber' },
+  bench: { hp: 3e3, mass: 60, r: 0.3, height: 0.9, material: 'metal' },
+  fence: { hp: 1.5e3, mass: 28, r: 0.06, height: 1.8, material: 'timber' }, // per 2.4 m panel; low pickets about half
+  tree: { hp: 18e3, mass: 400, r: 0.2, height: 6, material: 'bark' },
 });
 
 // The kinds of damage a remote op may name (anything else becomes 'impact').
@@ -205,7 +205,7 @@ export class DestructionState {
 
   makeRecord(id) {
     const b = this.building(id);
-    if (!b || !Array.isArray(b.poly) || b.poly.length < 3 || b.pavilion) return null;
+    if (!b || !Array.isArray(b.poly) || b.poly.length < 3 || b.pavilion || b.custom) return null;
     const poly0 = b.poly.map(p => [p[0], p[1]]);
     const described = (() => { try { return this.describe?.(b) ?? null; } catch { return null; } })();
     const material = WALL[described?.material] ? described.material : wallClass(b);
@@ -221,7 +221,7 @@ export class DestructionState {
       sections: [], uppers: [], panels: [], porches: [], pending: [],
       parts: (described?.parts ?? []).filter(p => PART[p?.kind] && p.kind !== 'wall'),
       cuts: [], cellChanges: [], panes: [], structural: 0, mechanical: 0, blast: 0, burn: 0, char: 0,
-      collapsed: null, collapsing: false, version: 0, lastChar: 0, capacity: 0, seed: (Math.abs(Number(id) || 0) * 7919) % 9973,
+      collapsed: null, collapsing: false, version: 0, lastChar: 0, lastDamageAt: this.clock, capacity: 0, seed: (Math.abs(Number(id) || 0) * 7919) % 9973,
     };
     this.makeSections(r);
     this.makePanels(r);
@@ -362,11 +362,13 @@ export class DestructionState {
     if (kind === 'bullet') return this.bulletHit(id, point, energy, opts);
     const r = this.record(id);
     if (!r || r.collapsed || !(energy > 0) || !Array.isArray(point)) return null;
+    r.lastDamageAt = this.clock;
     const [x, , z] = point.length >= 3 ? point : [point[0], 0, point[1]];
     const y = point.length >= 3 && Number.isFinite(point[1]) ? point[1] : r.floor + 0.7;
     const width = Number.isFinite(opts.width) ? opts.width : 2;
     const out = { broke: false, consumed: 0, residual: energy, mass: 0, radius: 0, sections: [], collapsed: false };
     if (energy < IGNORE && kind !== 'explosion') return out;
+    r.lastDamageAt = this.clock;
     // A blow from above (falling debris) lands on the roof bays.
     if (kind === 'debris' && y > r.wallTop - 0.3 && pointInPolygon(x, z, r.poly0)) return this.hitRoof(r, x, z, energy, out, opts);
     const near = nearestEdge(r.frames, x, z);
@@ -432,6 +434,7 @@ export class DestructionState {
   bulletHit(id, point, energy, { normal, dir, time, glassOnly = false } = {}) {
     const r = this.record(id);
     if (!r || r.collapsed || !(energy > 0) || !Array.isArray(point)) return null;
+    r.lastDamageAt = this.clock;
     const [x, , z] = point.length >= 3 ? point : [point[0], 0, point[1]];
     const y = point.length >= 3 && Number.isFinite(point[1]) ? point[1] : r.floor + 1.2;
     const near = nearestEdge(r.frames, x, z);
@@ -771,6 +774,7 @@ export class DestructionState {
     if (r.collapsed) return;
     const { kind, style, lean, point } = r.collapsing;
     r.collapsed = { kind, style, lean, time: time ?? null };
+    r.lastDamageAt = this.clock;
     r.structural = Math.max(1, r.structural);
     this.collapsedCount++;
     if (style === 'rubble') {
@@ -1110,9 +1114,23 @@ export class DestructionState {
       emit({ type: 'reset', id: key, state: this });
     }
     if (id == null) {
-      for (const f of this.fixtures.values()) { f.state = 'standing'; f.dealt = 0; }
+      for (const f of this.fixtures.values()) { f.state = 'standing'; f.dealt = 0; f.lean = 0; f.dir = null; delete f.downAt; }
       emit({ type: 'reset', id: null, state: this });
     }
+  }
+
+  /** Put one knocked-down street fixture back in place cleanly. */
+  resetFixture(id) {
+    const f = this.fixtures.get(id);
+    if (!f || f.state === 'standing') return false;
+    f.state = 'standing';
+    f.dealt = 0;
+    f.lean = 0;
+    f.dir = null;
+    delete f.downAt;
+    delete f.gap;
+    emit({ type: 'fixture', id, state: this, fixture: f, condition: 'reset' });
+    return true;
   }
 
   // ---------- fixtures ----------
@@ -1174,6 +1192,7 @@ export class DestructionState {
       f.state = 'down';
       f.dealt = f.hp;
       f.dir = push;
+      f.downAt = this.clock;
       emit({ type: 'fixture', id, state: this, fixture: f, condition: 'down', point, dir: push, energy, kind, speed, time });
       if (f.building != null) {
         const r = this.record(f.building);

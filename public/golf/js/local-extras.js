@@ -9,6 +9,8 @@ import { Roadster } from './local-roadster.js';
 
 import { Tower } from './local-tower.js';
 
+import { WorldTradeCenter } from './local-wtc.js';
+
 import { airportModel, extendWorld } from './local-airport.js';
 
 import { Planes } from './local-planes.js';
@@ -114,6 +116,8 @@ export class Extras {
     this.launch = new Launch(roam, this, ROCKET);
     this.roadster = new Roadster(roam);
     this.tower = new Tower(roam);
+    this.wtc = new WorldTradeCenter(roam);
+    this.wtc.init();
     this.planes = new Planes(roam);
     setInterval(() => this.tick(), 200);
   }
