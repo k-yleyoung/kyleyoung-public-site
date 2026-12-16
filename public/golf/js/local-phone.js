@@ -73,7 +73,7 @@ export class Phone {
     if (p.mode !== 'foot') return this.roam.hud.toast('Stand outside, on foot, to take delivery.');
     if (!v) return this.roam.hud.toast('That car is not available.');
     const h = p.heading, x = p.x + Math.sin(h) * 6, z = p.z - Math.cos(h) * 6;
-    Object.assign(v, { x, z, y: r.world.heightAt(x, z), heading: h + Math.PI / 2, speed: 0, lat: 0, steer: 0, pitch: 0, roll: 0, vy: 0, gy: undefined, air: false, moved: true });
+    Object.assign(v, { x, z, y: r.world.heightAt(x, z), heading: h + Math.PI / 2, speed: 0, lat: 0, steer: 0, pitch: 0, roll: 0, air: 0, tip: 0, tipRate: 0, moved: true });
     this.toggle(false);
     r.hud.toast(`Valet dropped off your ${NAMES[id] ?? id}.`, 'good');
   }

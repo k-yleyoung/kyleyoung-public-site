@@ -19,7 +19,7 @@ const RAIL_TOP = 0.207, PANEL_TOP = 0.093, TIE_TOP = 0.145;
 const JOINT = 11.887; // 39 ft rails, joints staggered half a rail between the two sides
 const NEAR = 62; // plates and joint bars are drawn within this distance
 const CELL = 24;
-const CHUNK = 30; // stations per static chunk
+const CHUNK = 120; // stations per static chunk
 
 const lin = (hex) => new THREE.Color(hex).toArray();
 const BALLAST_SHOULDER = lin(0x7d7468), FILL = lin(0x6c6650), CONCRETE = lin(0xa9a397), CONCRETE_DARK = lin(0x8d887d);

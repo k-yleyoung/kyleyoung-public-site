@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { lowSunDirection, directSun } from './weather-light.js';
 import { sunDirection } from './terrain.js';
 
-const RESOLUTION = 1536;
+const RESOLUTION = 2048;
 const EXTENT = 25;
 // Light-space depth spans the orthographic near/far range (metres).
 const DEPTH_RANGE = 99.9;
@@ -264,8 +264,14 @@ export async function sunlightPass(device) {
   }
   function cast(draw, mesh, c) {
     const { geometry, instanceMatrix } = mesh;
+    if (instanceMatrix && !mesh.count) return;
     // Leaf cards need their atlas coordinates; anything else casts as solid geometry.
     const leaf = mesh.userData.leafShadow && geometry.attributes.uv && geometry.attributes.aFoliage;
+    // The 280 m far map (~14 cm/texel) skips tiny instanced body/wheel pieces that vanish below a texel.
+    if (c.key === 'far' && instanceMatrix && !leaf) {
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      if ((geometry.boundingSphere?.radius ?? 1) < 0.45) return;
+    }
     let count = instanceMatrix ? mesh.count : 1;
     if (leaf) {
       // The visible batch spans hundreds of metres. Only submit crowns
@@ -290,6 +296,8 @@ export async function sunlightPass(device) {
         capacity: instanceMatrix?.count ?? 1,
         transforms: device.createBuffer({ size: 64 * (instanceMatrix?.count ?? 1),
           usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }),
+        staticMatrix: instanceMatrix ? null : new Float32Array(16),
+        staticUploaded: false,
         leafTransforms: {},
       };
       cache.set(mesh, buffers);
@@ -308,8 +316,18 @@ export async function sunlightPass(device) {
       draw.setVertexBuffer(3, buffers.kind);
     } else if (buffers.uploaded !== frame) {
       buffers.uploaded = frame;
-      if (instanceMatrix) device.queue.writeBuffer(buffers.transforms, 0, instanceMatrix.array, 0, 16 * Math.min(count, buffers.capacity));
-      else device.queue.writeBuffer(buffers.transforms, 0, new Float32Array(mesh.matrixWorld.elements));
+      if (instanceMatrix) {
+        device.queue.writeBuffer(buffers.transforms, 0, instanceMatrix.array, 0, 16 * Math.min(count, buffers.capacity));
+      } else {
+        const el = mesh.matrixWorld.elements, cached = buffers.staticMatrix;
+        let same = buffers.staticUploaded;
+        if (same) for (let i = 0; i < 16; i++) if (cached[i] !== el[i]) { same = false; break; }
+        if (!same) {
+          cached.set(el);
+          buffers.staticUploaded = true;
+          device.queue.writeBuffer(buffers.transforms, 0, cached);
+        }
+      }
     }
     count = Math.min(count, buffers.capacity);
     draw.setVertexBuffer(0, buffers.position);

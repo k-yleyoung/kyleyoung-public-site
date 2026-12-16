@@ -834,7 +834,7 @@ export function isDeepVehicleWater(water) {
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
 function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h) {
-  if (v.air) { v.steer = 0; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
+  if (v.air > 0) { v.steer = 0; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
   const deep = isDeepVehicleWater(water);
@@ -1473,18 +1473,16 @@ function settle(v, s, world, level, dt = 0) {
   const rear = world.heightAt(v.x - fx * hw, v.z - fz * hw, level);
   const right = world.heightAt(v.x - fz * ht, v.z + fx * ht, level);
   const left = world.heightAt(v.x + fz * ht, v.z - fx * ht, level);
-  // Gravity: the car follows the ground until the ground drops away faster than it can fall.
-  const ground = world.heightAt(v.x, v.z, level), last = v.gy;
-  v.gy = ground;
-  // Only the phone-valet cars fly; every other car follows the ground exactly as before.
-  if (typeof v.id === 'string' && v.id.startsWith('exotic:') && dt > 0 && Number.isFinite(last) && Math.abs(ground - last) < 3) {
-    const vy = (v.vy || 0) - 9.81 * dt, y = v.y + vy * dt;
-    if (y > ground + .04) { v.y = y; v.vy = vy; v.air = true; }
-    else { v.y = ground; v.vy = clamp((ground - last) / dt, -20, 20); v.air = false; }
-  } else { v.y = ground; v.vy = 0; v.air = false; }
-  if (v.air) { v.pitch = (v.pitch || 0) - .25 * dt; return; } // nose drops slowly in flight
+  const ground = world.heightAt(v.x, v.z, level);
+  const air = v.air > 0 ? v.air : 0;
+  v.y = ground + air + (v.tip ? tipLift(s, v.tip) : 0);
   let groundPitch = Math.atan2(front - rear, s.wheelbase);
   let groundRoll = Math.atan2(left - right, 2 * ht);
+  if (air > 0) {
+    v.pitch = groundPitch + (v.airPitch || 0) + (v.impactMotion?.pitch ?? 0);
+    v.roll = groundRoll + (v.tip || 0) + (v.impactMotion?.roll ?? 0);
+    return;
+  }
   const d = v.deflation;
   if (Array.isArray(d) && d.length === 4) {
     // A flat tyre lets its corner down onto the rim.
@@ -1496,7 +1494,7 @@ function settle(v, s, world, level, dt = 0) {
   // The sprung body lags sharp ground changes; settleImpact springs it back.
   absorbTerrain(v, s, groundPitch, groundRoll, v.y, dt);
   v.pitch = groundPitch + (v.impactMotion?.pitch ?? 0);
-  v.roll = groundRoll + (v.impactMotion?.roll ?? 0);
+  v.roll = groundRoll + (v.tip || 0) + (v.impactMotion?.roll ?? 0);
 }
 
 /**

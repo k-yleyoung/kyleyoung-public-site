@@ -26,22 +26,37 @@ function thin(g, cell) {
 
 function shrink(tex) {
   const img = tex?.image;
-  if (!img?.width || Math.max(img.width, img.height) <= 512) return;
-  const k = 512 / Math.max(img.width, img.height);
+  if (!img?.width || Math.max(img.width, img.height) <= 1024) return;
+  const k = 1024 / Math.max(img.width, img.height);
   const c = document.createElement('canvas');
   c.width = Math.max(1, img.width * k | 0); c.height = Math.max(1, img.height * k | 0);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   tex.image = c; tex.needsUpdate = true;
 }
 
-// Glossy paint needs something to reflect, or black cars render as a flat black shape.
+// Glossy paint needs a sky, horizon and sunlit bounce to reflect cleanly.
 let sky = null;
 function skyReflection() {
   if (sky) return sky;
-  const c = document.createElement('canvas'); c.width = 64; c.height = 32;
-  const g = c.getContext('2d'), fade = g.createLinearGradient(0, 0, 0, 32);
-  for (const [at, colour] of [[0, '#6f97c8'], [0.46, '#e8eef4'], [0.54, '#8a8a84'], [1, '#33332f']]) fade.addColorStop(at, colour);
-  g.fillStyle = fade; g.fillRect(0, 0, 64, 32);
+  const W = 256, H = 128;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const fade = g.createLinearGradient(0, 0, 0, H);
+  for (const [at, colour] of [
+    [0, '#2e5c9e'], [0.28, '#6694cc'], [0.46, '#dce8f4'],
+    [0.50, '#ffffff'], [0.52, '#8b8880'], [0.68, '#464540'], [1, '#1e1e1c'],
+  ]) fade.addColorStop(at, colour);
+  g.fillStyle = fade; g.fillRect(0, 0, W, H);
+  // Soft sunlit glow and cloud bands along the sky hemisphere for realistic clearcoat reflections.
+  const sun = g.createRadialGradient(W * 0.68, H * 0.28, 2, W * 0.68, H * 0.28, W * 0.22);
+  sun.addColorStop(0, 'rgba(255,250,235,0.95)');
+  sun.addColorStop(0.22, 'rgba(255,238,200,0.45)');
+  sun.addColorStop(1, 'rgba(255,238,200,0)');
+  g.fillStyle = sun; g.fillRect(0, 0, W, H * 0.52);
+  g.fillStyle = 'rgba(245,248,252,0.18)';
+  for (const [cx, cy, rx, ry] of [[50, 26, 48, 7], [150, 34, 62, 8], [218, 22, 34, 6], [96, 42, 54, 5]]) {
+    g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  }
   sky = new THREE.CanvasTexture(c);
   sky.mapping = THREE.EquirectangularReflectionMapping;
   sky.colorSpace = THREE.SRGBColorSpace;
@@ -54,16 +69,26 @@ function bake(scene, name) {
   scene.traverse(o => {
     if (!o.isMesh) return;
     if (/^(floor|back|carshadow)$/i.test(o.material?.name ?? '')) return; // studio backdrop and fake shadow
-    const g = new THREE.BufferGeometry();
-    const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const pos = g.getAttribute('position');
+    if (!pos?.count) return;
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') g.deleteAttribute(key);
+    }
     for (const [key, n] of [['position', 3], ['normal', 3], ['uv', 2]]) {
-      const a = src.getAttribute(key), count = src.getAttribute('position').count;
-      const out = new Float32Array(count * n);
-      if (a) for (let i = 0; i < count; i++) for (let j = 0; j < n; j++) out[i * n + j] = a.getComponent(i, j);
-      g.setAttribute(key, new THREE.BufferAttribute(out, n));
+      const a = g.getAttribute(key);
+      if (!a) {
+        if (key === 'uv') g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+        continue;
+      }
+      if (!(a.array instanceof Float32Array) || a.isInterleavedBufferAttribute || a.itemSize !== n) {
+        const out = new Float32Array(pos.count * n);
+        for (let i = 0; i < pos.count; i++) for (let j = 0; j < n; j++) out[i * n + j] = a.getComponent(i, j);
+        g.setAttribute(key, new THREE.BufferAttribute(out, n));
+      }
     }
     g.applyMatrix4(o.matrixWorld);
-    if (!src.getAttribute('normal')) g.computeVertexNormals();
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!groups.has(m)) groups.set(m, []);
     groups.get(m).push(g);
@@ -76,13 +101,18 @@ function bake(scene, name) {
   const body = new THREE.Group();
   for (const [m, list] of groups) {
     for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.emissiveMap, m.aoMap]) shrink(t);
-    if ('metalness' in m) { m.metalness = Math.min(m.metalness, .25); m.roughness = Math.max(m.roughness, .35); m.envMap = skyReflection(); m.envMapIntensity = .7;
-      if (!m.map && m.color.r + m.color.g + m.color.b < .06) m.color.setRGB(.022, .023, .026); }
+    if ('metalness' in m) {
+      m.metalness = Math.min(m.metalness, .45);
+      m.roughness = THREE.MathUtils.clamp(m.roughness, .14, .88);
+      m.envMap = skyReflection();
+      m.envMapIntensity = 1.15;
+      if (!m.map && m.color.r + m.color.g + m.color.b < .06) m.color.setRGB(.022, .023, .026);
+    }
     // The Roadster file marks every part see-through; draw it solid.
     if (name === 'tesla') { m.transparent = false; m.depthWrite = true; m.alphaTest = 0; m.opacity = 1; }
     let g = mergeGeometries(list);
-    if (cell) g = thin(g, cell * unit);
-    if (g.getAttribute('position').count) body.add(new THREE.Mesh(g, m));
+    if (cell && g) g = thin(g, cell * unit);
+    if (g?.getAttribute('position')?.count) body.add(new THREE.Mesh(g, m));
   }
   let box = new THREE.Box3().setFromObject(body);
   let size = box.getSize(new THREE.Vector3());
@@ -99,24 +129,41 @@ function bake(scene, name) {
 
 export class Exotics {
   constructor(parent) {
+    this.parent = parent;
     this.cars = new Map();
-    const loader = new GLTFLoader();
-    // One at a time, so a big download does not freeze the game.
-    const load = i => {
-      const name = EXOTICS[i];
-      if (!name) return;
-      loader.load(EXOTICS_BASE + name + '.glb', g => {
-        const car = bake(g.scene, name);
-        this.cars.set(name, car); parent.add(car);
-        load(i + 1);
-      }, undefined, e => { console.error('car failed', name, e); load(i + 1); });
-    };
-    load(0);
+    this.loader = new GLTFLoader();
+    this.queued = new Set();
+    this.pending = [];
+    this.busy = false;
+  }
+  #pump() {
+    if (this.busy) return;
+    const name = this.pending.shift();
+    if (!name) return;
+    this.busy = true;
+    this.loader.load(EXOTICS_BASE + name + '.glb', g => {
+      const car = bake(g.scene, name);
+      this.cars.set(name, car);
+      this.parent.add(car);
+      this.busy = false;
+      this.#pump();
+    }, undefined, e => {
+      console.error('car failed', name, e);
+      this.busy = false;
+      this.#pump();
+    });
+  }
+  /** Queue a model for on-demand streaming so unvisited cars do not stall startup. */
+  ensure(name) {
+    if (!name || this.cars.has(name) || this.queued.has(name)) return;
+    this.queued.add(name);
+    this.pending.push(name);
+    this.#pump();
   }
   hide() { for (const c of this.cars.values()) c.visible = false; }
   place(name, matrix) {
     const c = this.cars.get(name);
-    if (!c) return false;
+    if (!c) { this.ensure(name); return false; }
     c.matrix.copy(matrix); c.matrixWorldNeedsUpdate = true; c.visible = true;
     return true;
   }

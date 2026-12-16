@@ -1920,7 +1920,10 @@ export class VehicleViews {
     const drop = Number.isFinite(v.rideDrop) ? THREE.MathUtils.clamp(v.rideDrop, 0, 0.2) : 0;
     const root = this._root.compose(this._p.set(x, y + lift - drop, z), this._q, this._one);
     const model = /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1];
-    if (model && this.exotics?.cars.has(model)) { if (!v.cockpit) this.exotics.place(model, root); return; }
+    if (model && this.exotics) {
+      if (v.cockpit) { if (this.exotics.cars.has(model)) return; }
+      else if (this.exotics.place(model, root)) return;
+    }
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
     this.#queueSmoke(v, K, k, root);

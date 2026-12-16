@@ -4,7 +4,7 @@ import { GUNS, GUN, gunModel, hands } from './local-guns.js';
 import { Fires } from './local-fire.js';
 
 const KEY = 'cta.arsenal.v1';
-const BANKS = ['Sliced Bread Bank', 'Grand River Trust', 'Locust Street Savings', 'Prairie Bank', 'Courthouse Bank'];
+const BANKS = ['Southern Bank', 'Investors Community Bank', 'Bank Midwest', 'BTC Bank', 'State Bank'];
 const GUNSHOP = { name: 'Grand River Outfitters', at: [348, 1534] }; // 801 Elm Street
 const WEED = { name: 'Locust Leaf Dispensary', at: [155, 1310] }; // 941 N Washington Street
 const STRAINS = [['Gush Mints pre-roll', 12], ['Blue Dream eighth', 35], ['Wedding Cake eighth', 40], ['Sour Diesel eighth', 38], ['Gummies (10 pack)', 20]];
