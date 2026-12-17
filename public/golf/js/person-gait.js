@@ -70,9 +70,11 @@ export function gaitFoot(out, gait, side, heading, scale, floorAt) {
     const height = floorAt(x, z, gait.y);
     if (Number.isFinite(height)) ground = clamp((height - gait.y) / scale, -0.34, 0.34);
   }
-  out.y = ANKLE_Y + ground + arc * arc * (0.11 + 0.18 * gait.run + 0.11 * sprint) * gait.weight;
+  out.y = ANKLE_Y + ground + arc * arc * (0.11 + 0.21 * gait.run + 0.14 * sprint) * gait.weight;
+  const toePush = swing === 0 && stance > 0.05 ? clamp((phase - stance * 0.62) / (stance * 0.38), 0, 1) : 0;
   out.shoePitch = Math.atan(gait.grade * gait.forward) * 0.65
-    - Math.sin(2 * Math.PI * swing) * arc * (0.34 + 0.18 * gait.run + 0.12 * sprint) * gait.weight * gait.forward;
+    - (Math.sin(2 * Math.PI * swing) * arc * (0.34 + 0.2 * gait.run + 0.14 * sprint)
+      + toePush * toePush * (0.22 + 0.18 * gait.run + 0.12 * sprint)) * gait.weight * gait.forward;
   out.hipLimit = out.y + Math.sqrt(Math.max(0, MAX_REACH ** 2 - out.x ** 2 - out.forward ** 2));
 }
 

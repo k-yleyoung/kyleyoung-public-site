@@ -117,3 +117,10 @@ test('feet take turns landing and one paused render cannot replay a step', () =>
   assert.ok(walking >= 5 && walking <= 7);
   assert.ok(footsteps(5.6) > walking);
 });
+
+test('late-stance running foot pushes off through the ball of the shoe before toe-off', () => {
+  const foot = {};
+  const gait = { x: 0, y: 0, z: 0, time: 1, phase: 0.25, footfall: -1, weight: 1, run: 1, sprint: 0.6, grade: 0, side: 0, forward: 1, stride: 3.4 };
+  gaitFoot(foot, gait, 0, 0, 1, null);
+  assert.ok(foot.shoePitch < -0.05, `expected push-off heel rise pitch < -0.05, got ${foot.shoePitch}`);
+});

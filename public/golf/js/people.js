@@ -298,10 +298,11 @@ function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, res
   p.armR[1] -= tuck * Math.max(0, stride) - 0.19 * Math.abs(gait.side) * weight;
   p.elbowL += (0.12 + 0.94 * run + 0.42 * sprint + 0.24 * Math.max(0, -stride)) * weight;
   p.elbowR += (0.12 + 0.94 * run + 0.42 * sprint + 0.24 * Math.max(0, stride)) * weight;
-  p.torsoRy += stride * (0.065 + 0.095 * run + 0.065 * sprint) * weight;
-  p.torsoRx -= (0.042 + 0.18 * run + 0.11 * sprint) * weight * gait.forward;
-  p.headRx += (0.09 * run + 0.07 * sprint) * weight * gait.forward;
-  p.roll += (0.018 + 0.024 * run) * weight * Math.sin(gait.phase * TAU);
+  p.torsoRy += stride * (0.068 + 0.105 * run + 0.075 * sprint) * weight;
+  p.torsoRx -= (0.042 + 0.19 * run + 0.14 * sprint) * weight * gait.forward;
+  p.headRx += (0.095 * run + 0.09 * sprint) * weight * gait.forward;
+  p.headRy -= stride * (0.042 + 0.06 * run + 0.045 * sprint) * weight;
+  p.roll += (0.018 + 0.026 * run + 0.016 * sprint) * weight * Math.sin(gait.phase * TAU);
   if (anim === 'flee') {
     p.armL[0] += (0.58 + 0.15 * stride) * weight;
     p.armR[0] += (0.36 - 0.15 * stride) * weight;

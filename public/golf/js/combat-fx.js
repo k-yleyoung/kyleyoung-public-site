@@ -785,11 +785,11 @@ export class CombatFx {
         }
       }
     }
-    const sparks = pelletsOf(weapon) ? 7 : 3;
+    const sparks = pelletsOf(weapon) ? 10 : 5;
     for (let i = 0; i < sparks; i++) {
-      const s = 6 + rnd() * 10;
+      const s = 7 + rnd() * 12;
       P.emit(FX.SPARK, x, y, z, (dx + (rnd() - 0.5) * 0.5) * s, (dy + (rnd() - 0.5) * 0.5) * s + 0.5, (dz + (rnd() - 0.5) * 0.5) * s,
-        time, 0.06 + rnd() * 0.08, 0.004, 0.004, 9.8, 3, 1, 1, 1, 1, rnd(), NO_FLOOR, 0.02);
+        time, 0.07 + rnd() * 0.08, 0.0045, 0.004, 9.8, 2.6, 1, 0.86 + rnd() * 0.14, 0.45 + rnd() * 0.35, 1, rnd(), NO_FLOOR, 0.028);
     }
     // Smoke: a quick dense puff at the muzzle, then a slow drifting wisp.
     const smoke = feel.smoke;
@@ -1050,10 +1050,10 @@ export class CombatFx {
       }
     }
     if (look.sparks && rnd() < look.sparks) {
-      for (let i = 0; i < 1 + Math.floor(rnd() * 3); i++) {
-        const s = 4 + rnd() * 7;
+      for (let i = 0; i < 2 + Math.floor(rnd() * 4); i++) {
+        const s = 5 + rnd() * 8;
         P.emit(FX.SPARK, x, y, z, (ex + jitter(1.2)) * s, (ey + jitter(1.2)) * s + 0.8, (ez + jitter(1.2)) * s, time,
-          0.1 + rnd() * 0.18, 0.006, 0.004, 9.8, 1.4, 1, 1, 1, 1, rnd(), floorY + 0.01, 0.02);
+          0.12 + rnd() * 0.18, 0.006, 0.004, 9.8, 1.3, 1, 0.82 + rnd() * 0.18, 0.4 + rnd() * 0.4, 1, rnd(), floorY + 0.01, 0.026);
       }
     }
     if (hole > 0) this.hole(px, py, pz, nx, ny, nz, hole * (look.green || material === 'dirt' || material === 'sand' ? 1.5 : 1), look.hole);

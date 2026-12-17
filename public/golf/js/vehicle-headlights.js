@@ -7,8 +7,8 @@ export { HEADLIGHT_GLSL } from './headlight-shader.js';
 const BUDGET = { low: 1, medium: 2, high: LIMIT };
 const NEARBY_RANGE = 78;
 const NEARBY_FADE = 48;
-const LOW = { local: { range: 59, power: 5.6 }, nearby: { range: 48, power: 4.2 }, cart: { range: 31, power: 3.6 } };
-const HIGH = { road: { range: 106, power: 6.8 }, cart: { range: 47, power: 4.5 } };
+const LOW = { local: { range: 66, power: 6.4 }, nearby: { range: 52, power: 4.6 }, cart: { range: 33, power: 4.0 } };
+const HIGH = { road: { range: 120, power: 8.2 }, cart: { range: 50, power: 5.0 } };
 const finite = value => Number.isFinite(value) ? value : 0;
 const vectors = () => Array.from({ length: LIMIT }, () => new THREE.Vector4());
 

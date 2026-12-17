@@ -32,10 +32,10 @@ export class CrashEffects {
     const tint = wood ? 0x8e6744 : material === 'masonry' ? 0x96928c : 0x728188;
     const sign = Math.sign((v.speed * Math.sin(v.heading) + v.lat * Math.cos(v.heading)) * nz -
       (-v.speed * Math.cos(v.heading) + v.lat * Math.sin(v.heading)) * nx) || 1;
-    const hot = !wood && (absorbed > 8 || scrape > 7);
-    const count = Math.min(40, Math.floor(1.6 * absorbed + .8 * scrape));
+    const hot = !wood && (absorbed > 5.5 || scrape > 5.5);
+    const count = Math.min(48, Math.floor(1.8 * absorbed + 1.0 * scrape));
     for (let i = 0; i < count; i++) {
-      const spark = hot && r() < .55 * (1 - .7 * wetness);
+      const spark = hot && r() < .68 * (1 - .6 * wetness);
       const tangent = (2 * r() - 1) * 3 + sign * Math.min(8, scrape) * (spark ? .83 : .36);
       const normal = .45 + r() * Math.min(7, absorbed * .35);
       this.parts.push({

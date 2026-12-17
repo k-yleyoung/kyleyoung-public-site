@@ -40,9 +40,10 @@ export const STATIONS = Object.freeze({
 
 export const CHASE = Object.freeze({
   fine: [0, 120, 200, 320, 480, 650], // dollars by stars at the arrest
+  evadeBonus: [0, 60, 140, 260, 420, 650], // dollars awarded for shaking a wanted level alive
   hospitalBill: 260,
-  arrestScene: 5.6, // s from the bust to the fade-out
-  wastedScene: 4.2,
+  arrestScene: 4.8, // s from the bust to the fade-out
+  wastedScene: 3.6,
   footArrestHold: 1.1, // s an officer must hold a still suspect on foot
   tackleHold: 0.5, // s of contact before a chasing officer takes a running suspect down
   footArrestStars: 2, // officers on foot cuff at up to this many stars
@@ -679,6 +680,20 @@ export class PoliceChase {
     }).catch(() => {});
   }
 
+  /** Award cash and an adrenaline breather for shaking a wanted level alive. */
+  _rewardEscape(stars) {
+    const r = this.roam;
+    const bonus = CHASE.evadeBonus[clamp(stars | 0, 1, 5)] ?? 0;
+    r.adrenalineHeal?.(6 + stars * 2);
+    if (!(bonus > 0)) return;
+    r.wallet?.awardCash?.(bonus)?.then?.((earned) => {
+      if (earned > 0) {
+        r.hud?.setCash?.(r.wallet.cash);
+        r.hud?.showNotice?.(`Escaped ${stars}★ +$${earned}`, 2.1);
+      }
+    })?.catch?.(() => {});
+  }
+
   /** Lift everything (arrest, death, cold). */
   _reset(all) {
     const police = this.roam.systems?.police;
@@ -723,7 +738,11 @@ export class PoliceChase {
       if (stars === 5) this.scanner.say('escalate5');
       if (stars >= RESPONSE.shootStars && !this.weaponsFree) this.scanner.say('weaponsFree');
     }
-    if (stars === 0 && this.stars > 0 && live) { this.scanner.say('cleared'); this._reset(true); }
+    if (stars === 0 && this.stars > 0 && live) {
+      if (!this.outcome) this._rewardEscape(clamp(Math.max(this.peakStars, this.stars) | 0, 1, 5));
+      this.scanner.say('cleared');
+      this._reset(true);
+    }
     this.stars = stars;
     if (stars > 0) this.peakStars = stars;
     else if (!this.outcome) this.peakStars = 0;

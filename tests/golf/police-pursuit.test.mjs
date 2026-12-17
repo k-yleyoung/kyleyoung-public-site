@@ -9,6 +9,7 @@ import { policeVehicleApi } from '../../public/golf/js/roam-combat.js';
 import { PursuitTactics, PURSUIT, driveToward } from '../../public/golf/js/police-pursuit.js';
 import { chokepoints, chokeAhead, layoutRoadblock, crossesStrip, spikeTyres, Helicopter, HELI, Places, RESPONSE } from '../../public/golf/js/police-response.js';
 import { Scanner, callsign, compass, describeVehicle } from '../../public/golf/js/police-scanner.js';
+import { CHASE, PoliceChase } from '../../public/golf/js/police-chase.js';
 
 const world = makeWorld({ paint: () => SURFACE.ROAD });
 const api = policeVehicleApi({ newVehicle, vehicleStep });
@@ -192,4 +193,28 @@ test('street names and radio chatter use generic callsigns and the real streets'
   let second = null;
   for (let i = 0; i < 100 && !second; i++) second = sc.step(0.1);
   assert.match(second.text, /Unit \d+/);
+});
+
+test('shaking a wanted level alive awards escape cash, HUD notice, and an adrenaline breather', async () => {
+  const notices = [];
+  const healed = [];
+  let cash = 100;
+  const chase = Object.assign(Object.create(PoliceChase.prototype), {
+    roam: {
+      adrenalineHeal: (amt) => healed.push(amt),
+      wallet: {
+        get cash() { return cash; },
+        awardCash: async (bonus) => { cash += bonus; return bonus; },
+      },
+      hud: {
+        setCash: () => {},
+        showNotice: (msg) => notices.push(msg),
+      },
+    },
+  });
+  chase._rewardEscape(3);
+  await Promise.resolve();
+  assert.equal(cash, 100 + CHASE.evadeBonus[3]);
+  assert.deepEqual(healed, [12]);
+  assert.deepEqual(notices, [`Escaped 3★ +$${CHASE.evadeBonus[3]}`]);
 });
