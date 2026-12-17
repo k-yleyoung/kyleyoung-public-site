@@ -853,7 +853,8 @@ export class Roam {
       else if (this.airPeak) {
         const peak = wasAir > 0 ? this.airPeak : 0;
         this.airPeak = 0;
-        if (peak >= 0.85 && !v.wrecked && Math.abs(v.tip || 0) < 0.7) {
+        if (peak >= 0.65 && !v.wrecked && Math.abs(v.tip || 0) < 0.7) {
+          if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.45);
           const bonus = Math.min(500, Math.max(50, Math.round(peak * 4) * 25));
           this.wallet?.awardCash?.(bonus)?.then?.(earned => {
             if (earned > 0) {

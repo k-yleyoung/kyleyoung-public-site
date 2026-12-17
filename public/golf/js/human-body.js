@@ -20,7 +20,7 @@ const states = new WeakMap();
 function fresh(t, heading) {
   return {
     time: t, ground: true, vy: 0, landAt: -Infinity, depth: 0, hold: 0, release: 0.2, hard: 0, run: 0, lead: 0,
-    knock: false, knockAt: 0, yaw: heading, spin: 0, spinV: 0, settled: 0, jolt: -Infinity, seed: 0, flying: false, aimed: false,
+    knock: false, knockAt: 0, yaw: heading, lean: 0, spin: 0, spinV: 0, settled: 0, jolt: -Infinity, seed: 0, flying: false, aimed: false,
   };
 }
 
@@ -421,9 +421,11 @@ export function bodyPose(p, s, heading, articulated) {
     st.ground = a.onGround;
     return knockPose(p, a, st, s, t, dt);
   }
-  if (st.knock) { st.knock = false; st.yaw = heading; }
+  if (st.knock) { st.knock = false; st.yaw = heading; st.lean = 0; }
+  const turnRate = dt > 1e-4 ? wrap(heading - st.yaw) / dt : 0;
+  st.lean = (st.lean ?? 0) + (turnRate - (st.lean ?? 0)) * (1 - Math.exp(-12 * dt));
   st.yaw = heading;
-  if (a.swimming) { st.ground = true; st.landAt = -Infinity; return heading; }
+  if (a.swimming) { st.ground = true; st.landAt = -Infinity; st.lean = 0; return heading; }
 
   if (!a.onGround) {
     if (st.ground) {
@@ -452,6 +454,9 @@ export function bodyPose(p, s, heading, articulated) {
     return heading;
   }
   landPose(p, a, st, t, articulated);
+  const runFactor = sat((Math.hypot(a.vx, a.vz) - 1.6) / 3.8);
+  const bank = clamp(-st.lean * runFactor * 0.026, -0.085, 0.085);
+  if (Math.abs(bank) > 1e-4) { p.roll = (p.roll ?? 0) + bank; p.headRoll = (p.headRoll ?? 0) - bank * 0.65; }
   hitFlinch(p, s, heading); // a bullet's flinch by where it struck (s.hit, roam.js)
   return heading;
 }

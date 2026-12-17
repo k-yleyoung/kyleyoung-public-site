@@ -73,7 +73,7 @@ vec3 matReflect(vec3 lit, vec3 pos, vec3 N, vec3 V, float rough, float f0, float
   float F = matFresnel(f0, nv);
   float gloss = 1.0 - clamp(rough, 0.0, 1.0);
   gloss *= gloss * gloss;
-  if (F * gloss < 0.002) return lit;
+  if (F * gloss < 0.002 || dist > 210.0) return lit;
   vec3 R = reflect(-V, N);
   vec3 env = matEnvironment(R, rough, matSky(R, rough));
   // Distant roofs and crowns: dark, lit by the sky like the facades.
@@ -94,6 +94,6 @@ vec3 matReflect(vec3 lit, vec3 pos, vec3 N, vec3 V, float rough, float f0, float
   }
   #endif
   // Open sky above the surface; tree cover and night darken it through 'sky'.
-  return mix(lit, env * sky, clamp(F * gloss, 0.0, 1.0));
+  return mix(lit, env * sky * (1.0 + 0.14 * smoothstep(0.1, 0.7, puddle)), clamp(F * gloss, 0.0, 1.0));
 }
 `;

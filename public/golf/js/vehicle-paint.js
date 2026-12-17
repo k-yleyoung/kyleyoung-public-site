@@ -386,7 +386,7 @@ export function vehiclePaint(indoor = false, weather = null) {
       bool carLens=carClass>=4.0 && carClass<=7.0;
       // A hard clearcoat glint from the sun, crisp highlights on glass and chrome, soft sheen on plastics.
       float carSpec=carClass==0.0 ? .09 : carClass==1.0 ? .9 : carClass==2.0 ? 1.6 : carClass==3.0 ? 1.5 : carLens ? 1.3 : .3;
-      material.specularShininess=carClass==0.0 ? 14.0 : carClass==1.0 ? 120.0 : carClass==2.0 ? 300.0 : carClass==3.0 ? 200.0 : carLens ? 160.0 : 40.0;
+      material.specularShininess=carClass==0.0 ? 14.0 : carClass==1.0 ? 140.0 : carClass==2.0 ? 300.0 : carClass==3.0 ? 200.0 : carLens ? 160.0 : 40.0;
       material.specularStrength*=carSpec*vFinish.y*(1.0-.75*carGrime);
     `
       )
@@ -417,18 +417,18 @@ export function vehiclePaint(indoor = false, weather = null) {
         outgoingLight*=.70+.30*smoothstep(.146,.68,vPanel.y);
         outgoingLight*=1.0-metal*.28*(1.0-facing);
         outgoingLight+=env*clamp(base*1.7,0.0,1.0)*metal*.16*facing*(1.0-carGrime);
-        if(metal>.5 && carDist<9.0 && uShowroom<.5) {
+        if(metal>.5 && carDist<13.0 && uShowroom<.5) {
           // Metallic flake: a fine shimmer around the sun's highlight, fading out before it can alias.
           vec3 cell=floor(vPanel.xyz*420.0);
           float flake=fract(sin(dot(cell,vec3(127.1,311.7,74.7)))*43758.5453);
           vec3 tilt=normalize(normal+.22*(vec3(fract(flake*13.1),fract(flake*7.7),fract(flake*3.3))-.5));
           #if NUM_DIR_LIGHTS > 0
             float glint=pow(max(dot(tilt,normalize(directionalLights[0].direction+eye)),0.0),160.0);
-            outgoingLight+=directionalLights[0].color*base*glint*step(.6,flake)*.35*(1.0-smoothstep(4.0,9.0,carDist));
+            outgoingLight+=directionalLights[0].color*base*glint*step(.6,flake)*.45*(1.0-smoothstep(5.5,13.0,carDist));
           #endif
         }
         float coat=(.09+.91*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
-        env*=1.34;
+        env*=1.44;
         outgoingLight=mix(outgoingLight,env,clamp(coat,0.0,1.0));
       } else if(cls==2.0) {
         // Glass: reflections over the cabin, with the street visible through the far windows.

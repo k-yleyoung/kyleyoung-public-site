@@ -22,10 +22,10 @@ const NEXT = {
 };
 
 /** Seconds spent down (fading out) before the respawn. */
-export const DOWN_TIME = 3.5;
+export const DOWN_TIME = 3.0;
 /** Seconds after the last hurt before health starts coming back, and how fast (per second). */
-export const REGEN_DELAY = 6;
-export const REGEN_RATE = 8;
+export const REGEN_DELAY = 4.2;
+export const REGEN_RATE = 12;
 
 /** How close (metres) the player must be to use each kind of target. Vehicles: from the body's outline. */
 export const REACH = Object.freeze({ vehicle: 1.8, door: 2.2, golf: 3, exit: 1.2 });

@@ -4,6 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { AVATAR, avatarStep, knockAvatar, newAvatar, struckByVehicle } from '../../public/golf/js/avatar.js';
 import { People } from '../../public/golf/js/people.js';
 import { staggerPose } from '../../public/golf/js/impact-motion.js';
+import { bodyPose, resetBody } from '../../public/golf/js/human-body.js';
 
 const flat = (extra = {}) => ({ floorAt: () => 0, blocked: () => false, waterAt: () => null, inBounds: () => true, ...extra });
 const speed = (a) => Math.hypot(a.vx, a.vz);
@@ -237,4 +238,19 @@ test('a stagger gives way along the blow', () => {
   assert.ok(left.elbowL > left.elbowR, 'the struck side pulls in');
   const legacy = pose(); staggerPose(legacy, 0.15, 2);
   assert.ok(Number.isFinite(legacy.torsoRx) && legacy.torsoRx > 0, 'still works without a direction');
+});
+
+test('a fast turn on foot banks the torso into the corner while stabilizing head roll', () => {
+  const env = flat();
+  const a = newAvatar([0, 0], 0, env);
+  a.vx = 5.4;
+  a.vz = 0;
+  const pose = () => ({ bodyY: 0, bodyRx: 0, torsoRx: 0, torsoRy: 0, headRx: 0, headRy: 0, roll: 0, headRoll: 0,
+    armL: [0, 0], armR: [0, 0], elbowL: 0, elbowR: 0, legL: [0, 0], legR: [0, 0], kneeL: 0, kneeR: 0, feet: [{}, {}] });
+  bodyPose(pose(), { body: a, t: 1.0, anim: 'run' }, 0, false);
+  const banked = pose();
+  bodyPose(banked, { body: a, t: 1.05, anim: 'run' }, 0.2, false);
+  assert.ok(banked.roll < -0.02, `right turn banks into turn (${banked.roll})`);
+  assert.ok(banked.headRoll > 0.01, `head counters body bank (${banked.headRoll})`);
+  resetBody(a);
 });
