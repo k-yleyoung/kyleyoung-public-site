@@ -835,12 +835,13 @@ export function isDeepVehicleWater(water) {
 
 /** New forward speed from the engine, brakes and slope, for one substep. */
 function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, grade, h, assist = false) {
-  if (v.air > 0) { v.steer = 0; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
+  if (v.air > 0) { v.steer = 0; v.boosting = false; return v.speed * (1 - .02 * h); } // no grip, drive or brakes off the ground
   let sp = v.speed;
   const throttle = v.wrecked ? 0 : clamp(num(input.throttle), -1, 1);
   const deep = isDeepVehicleWater(water);
   if (v.wrecked) {
     v.launchPull = v.launchCharge = v.reverseHold = 0;
+    v.boosting = false;
     const drag = (deep ? STALL_DRAG : WRECK_DRAG) * h;
     return Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
@@ -864,7 +865,12 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
     v.pedal = pressing ? Math.min(1, (v.pedal || 0) + h / .035) : 0;
     if (pressing) bite = brake * (Math.max(brakeGrip, .9) / brakeGrip) * (.6 + .4 * v.pedal) * (.94 + .35 * (sp / s.topSpeed) ** 2); // rain barely lengthens the stop
   }
-  const top = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
+  const topBase = s.topSpeed * Math.min(1, speedShare * (speedShare < 1 ? s.offroad : 1)) * shallow;
+  const boostCharge = v.boost ?? 1;
+  const boosting = Boolean(assist && !s.tracked && input.boost && throttle > 0.25 && !input.brake && !input.handbrake && !water && boostCharge > (v.boosting ? 0.01 : 0.08));
+  v.boosting = boosting;
+  if (assist || v.boost !== undefined) v.boost = clamp(boostCharge + (boosting ? -0.36 : 0.18) * h, 0, 1);
+  const top = topBase * (boosting ? 1.28 : 1);
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
   const over = 2 + extraDrag + (water ? 10 : 0);
   // A held rear brake stages a launch only at rest. Keep the existing
@@ -899,14 +905,14 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
     if (sp < cap) {
-      const motor = s.accel * (v.engineTune ? 1.18 : 1) * accelShare * driveGrip;
+      const motor = s.accel * (v.engineTune ? 1.18 : 1) * (boosting ? 1.55 : 1) * accelShare * driveGrip;
       // The staged start fills a little of the tyre capacity unused by the
       // normal launch. It never increases the speed governor or road grip.
       const spare = Math.max(0, s.grip * brakeGrip - motor);
       const boost = Math.min(spare, motor * .41) * (v.launchPull || 0) * (1 - smoothstep(4, 11, sp));
       // Real cars (s.power): tyre-limited off the line, then power / speed, minus rolling and air drag.
       const a = (s.power
-        ? (Math.min(motor, s.power / (s.mass * Math.max(sp, 1))) - (sp > 1 ? 0.15 + 0.6 * s.cda * sp * sp / s.mass : 0)) * throttle
+        ? (Math.min(motor, (s.power * (boosting ? 1.55 : 1)) / (s.mass * Math.max(sp, 1))) - (sp > 1 ? 0.15 + 0.6 * s.cda * sp * sp / s.mass : 0)) * throttle
         : (motor + boost) * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2))
         * Math.min(1, (cap - sp) / s.taper) + pull;
       sp = Math.min(cap, sp + a * h);
@@ -935,7 +941,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
     const drag = HANDBRAKE_DECEL * braking * brakeGrip * h;
     sp = Math.abs(sp) <= drag ? 0 : sp - Math.sign(sp) * drag;
   }
-  return clamp(sp, -s.reverseSpeed, s.topSpeed * 1.15);
+  return clamp(sp, -s.reverseSpeed, s.topSpeed * (boosting ? 1.32 : 1.15));
 }
 
 function addHit(hits, kind, id, speed, extra) {
@@ -1277,12 +1283,22 @@ function substep(v, s, input, world, h, ctx, hits) {
   if (tumble) {
     let side = 0;
     if (loose && !flying) {
-      // Sliding on a side or the roof: the ground's drag on the panels keeps it rolling toward the slide.
+      // Sliding on a side or the roof: the ground's drag on the panels keeps it rolling toward the slide,
+      // and steering with arcade assist rocks an overturned car back onto its wheels.
       const mu = traction.dig > 0.3 ? TUMBLE.softFriction : TUMBLE.bodyFriction;
       side = Math.sign(v.lat) * mu * G * Math.min(1, Math.abs(v.lat) / 2);
+      if (ctx.assist && !v.wrecked && Math.abs(input.steer) > 0.05) {
+        const angle = Math.atan2(Math.sin(v.tip || 0), Math.cos(v.tip || 0));
+        const dir = Math.abs(angle) > 2.9 ? Math.sign(input.steer) : -Math.sign(angle);
+        if (Math.abs(angle) > 0.65 && (v.tipRate || 0) * dir < 5.5) side += dir * 24;
+      }
     } else if (!loose) {
       // The reaction to the tyres' sideways force, then a slide tripping at the road edge or ploughing into soft ground.
       side = -(k * TYRE_STATE.ay + (1 - k) * v.speed * yaw);
+      if (ctx.assist && !v.wrecked && v.tip && Math.abs(input.steer) > 0.05) {
+        const angle = Math.atan2(Math.sin(v.tip), Math.cos(v.tip));
+        if (Math.abs(angle) > 0.25 && (v.tipRate || 0) * -Math.sign(angle) < 2.5) side += -Math.sign(angle) * 8;
+      }
       if (Math.abs(v.lat) > TUMBLE.tripSpeed && !v.wrecked !== null) {
         const lead = v.lat > 0 ? SIDE_DIG.right : SIDE_DIG.left, trail = v.lat > 0 ? SIDE_DIG.left : SIDE_DIG.right;
         v.lat = edgeTrip(v, s, v.lat, lead, trail);
@@ -1296,6 +1312,13 @@ function substep(v, s, input, world, h, ctx, hits) {
     const lost = rollStep(v, s, side, h, ROLL_OUT);
     rollSlide = ROLL_OUT.slide;
     if (ROLL_OUT.face >= 0) faceLanded(v, s, ROLL_OUT.face, lost, hits);
+    if (!loose && ctx.assist && !v.wrecked && v.tip && Math.abs(input.steer) > 0.05) {
+      const angle = Math.atan2(Math.sin(v.tip), Math.cos(v.tip));
+      if (Math.abs(angle) < 0.25) {
+        delete v.tip;
+        delete v.tipRate;
+      }
+    }
   }
 
   // Midpoint integration, then sweep the footprint along the move and slide along whatever it meets. The centre

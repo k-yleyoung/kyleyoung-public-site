@@ -1,7 +1,7 @@
 // Keep 3D rendering responsive on busy screens without changing the simulation or the HUD.
 const PIXEL_LIMIT = { low: 3_686_400, medium: 5_529_600, high: 8_294_400 };
 const SCALE = [1, 0.875, 0.75, 0.625];
-const WINDOW_SECONDS = 1.25;
+const WINDOW_SECONDS = 1.0;
 const MIN_RATIO = 0.72;
 
 export class DisplayQuality {
@@ -52,8 +52,8 @@ export class DisplayQuality {
       return null;
     }
     this.elapsed += seconds;
-    if (seconds > 0.0205) this.slow += seconds;
-    if (seconds <= 0.0185) this.smooth += seconds;
+    if (seconds > 0.0188) this.slow += seconds;
+    if (seconds <= 0.0172) this.smooth += seconds;
     if (this.elapsed < WINDOW_SECONDS) return null;
 
     this.slowWindows = this.slow >= this.elapsed * 0.67 ? this.slowWindows + 1 : 0;

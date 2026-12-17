@@ -908,3 +908,23 @@ test('heli: 6,000 random steps stay out of buildings, crowns, the ground and the
     if (h.wrecked && h.landed) h = newHeli([0, -40], 0);
   }
 });
+
+test('arcade assist: turbo boost surges acceleration and steering rocks an overturned car upright', () => {
+  const world = flatOf(SURFACE.ROAD);
+  const normal = newVehicle('car', [0, 0]);
+  const boosted = newVehicle('car', [0, 0]);
+  for (let i = 0; i < 120; i++) {
+    vehicleStep(normal, { throttle: 1 }, world, 1 / 60, { assist: true });
+    vehicleStep(boosted, { throttle: 1, boost: true }, world, 1 / 60, { assist: true });
+  }
+  assert.ok(boosted.speed > normal.speed + 2, `boosted ${boosted.speed} <= normal ${normal.speed}`);
+  assert.ok(boosted.boost < 0.5 && boosted.boosting, `boost drained to ${boosted.boost}`);
+  for (let i = 0; i < 180; i++) vehicleStep(boosted, { throttle: 0 }, world, 1 / 60, { assist: true });
+  assert.ok(boosted.boost > 0.7 && !boosted.boosting, `boost recharged to ${boosted.boost}`);
+
+  const flipped = newVehicle('car', [0, 0]);
+  flipped.tip = Math.PI;
+  flipped.tipRate = 0;
+  for (let i = 0; i < 150; i++) vehicleStep(flipped, { steer: 1 }, world, 1 / 60, { assist: true });
+  assert.ok(!flipped.tip || Math.abs(Math.sin(flipped.tip)) < 0.05, `still flipped: tip=${flipped.tip}`);
+});

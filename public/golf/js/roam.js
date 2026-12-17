@@ -842,11 +842,28 @@ export class Roam {
       let control = core.driveControl(i);
       this.driveLoad = control.throttle;
       this.driveBraking = control.brake || control.handbrake || v.speed * control.throttle < -0.05;
-      // Test cars: Space is a real brake, Shift is the handbrake.
+      // Test cars: Space is a real brake, Shift is the handbrake; all other cars use Shift for arcade turbo boost.
       if (v.id?.startsWith('exotic:')) control = { ...control, brake: control.brake || !!i.jumpHeld || !!i.handbrake, handbrake: !!i.run };
+      else control = { ...control, boost: !!i.run };
       const flown = this.local?.extras.roadster.step(v, control, dt);
+      const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
+      if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
+      else if (this.airPeak) {
+        const peak = wasAir > 0 ? this.airPeak : 0;
+        this.airPeak = 0;
+        if (peak >= 0.85 && !v.wrecked && Math.abs(v.tip || 0) < 0.7) {
+          const bonus = Math.min(500, Math.max(50, Math.round(peak * 4) * 25));
+          this.wallet?.awardCash?.(bonus)?.then?.(earned => {
+            if (earned > 0) {
+              this.hud.setCash(this.wallet.cash);
+              this.hud.showNotice(`Stunt jump +$${earned}`, 2.1);
+            }
+          });
+          this.sfx?.('pickup', 0.45);
+        }
+      }
       this.tireTrails.observe(v, this.time, this.roadSnow, this.systems.weather.wetness);
       this.driveHandbrake = !!control.handbrake;
       // Grip-aware sprung weight transfer from the simulated motion.
@@ -3076,7 +3093,8 @@ export class Roam {
     const altitude = v?.kind === 'heli' ? ` · ${Math.round((v.y - this.world.heightAt(v.x, v.z)) * 3.281)} ft` : '';
     const wet = v && v.kind !== 'heli' && this.roadSnow > .15 ? ' · Snow' : v && v.kind !== 'heli' && this.systems.weather.wetness > 0.22 ? ' · Wet' : '';
     const gear = v && v.kind !== 'heli' && v.kind !== 'cart' ? gearLabel(v.driveGear) : '';
-    hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
+    const turbo = v && (v.boosting || (v.boost != null && v.boost < 0.99)) ? ` · ${v.boosting ? 'TURBO ' : 'Boost '}${Math.round((v.boost ?? 1) * 100)}%` : '';
+    hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${turbo}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
     hud.showInstruments?.(driving ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
     hud.setDrift?.(v && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);

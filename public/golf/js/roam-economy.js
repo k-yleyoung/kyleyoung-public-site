@@ -103,6 +103,16 @@ export class LocalWallet {
     });
   }
 
+  awardCash(sum) {
+    return this.lock(() => {
+      this.refresh();
+      const earned = Math.max(0, Math.min(Math.round(sum), MAX_CASH - this.cash));
+      this.cash += earned;
+      if (earned > 0) this.save();
+      return earned;
+    });
+  }
+
   purchase(weapon, loadout, available) {
     return this.lock(() => {
       if (!available()) return { status: 'canceled' };

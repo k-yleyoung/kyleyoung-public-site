@@ -76,11 +76,11 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const { bounds, inner } = course;
   const td = quality.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
-  const near = 125 * td;
-  const mid = 290 * td;
-  const chunkRange = lowEnd ? 420 : 620;
-  const farRange = lowEnd ? 1300 : td > 1.2 ? 2600 : 1900;
-  const loadRange = lowEnd ? 380 : td > 1.2 ? 700 : 600;
+  const near = 100 * td;
+  const mid = 230 * td;
+  const chunkRange = lowEnd ? 360 : 500;
+  const farRange = lowEnd ? 1100 : td > 1.2 ? 1750 : 1400;
+  const loadRange = lowEnd ? 340 : td > 1.2 ? 580 : 480;
   const releaseRange = loadRange + 160;
   const ho = course.height.outer;
   const hi = course.height.inner;

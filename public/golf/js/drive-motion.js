@@ -35,10 +35,11 @@ export function roadCamera(cam,car,dt,reduced,aligning) {
   const fast=ramp(6,43,speed);
   const automatic=!reduced && cam.idle>.45;
   const charge=car.launchCharge||0;
-  cam.extension=approach(cam.extension,automatic?.65*fast-.43*charge:0,6);
+  const boost=car.boosting?1:0;
+  cam.extension=approach(cam.extension,automatic?.65*fast-.43*charge+.35*boost:0,6);
   cam.lead=approach(cam.lead,automatic?clamp(speed*.145,0,4.2):0,5);
   return {
-    wide: reduced?0:Math.max(0,9.3*fast+1.1*ramp(0,14,speed)-1.7*charge),
+    wide: reduced?0:Math.max(0,9.3*fast+1.1*ramp(0,14,speed)-1.7*charge+4.5*boost),
     extension:cam.extension+cam.parking*2.8,
     tilt:cam.parking*.58,
     lead:cam.lead-cam.parking*2.88,
