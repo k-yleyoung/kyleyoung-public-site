@@ -490,12 +490,19 @@ export function createLawnBlades(world, tex) {
       && data[at - stride] === 255 && data[at + stride] === 255;
   }
 
+  const _nearLines = [], _nearbyLawns = [];
   // Unmown verges: railway shoulders and creek and pond banks near the player.
   function vergeLines(x, z, reach) {
-    const near = [];
-    rails.forEach((pts, i) => { const b = railBoxes[i]; if (x > b[0] - reach && x < b[2] + reach && z > b[1] - reach && z < b[3] + reach) near.push([pts, 2.6, VERGE_RAIL]); });
-    waters.forEach((pts, i) => { const b = waterBoxes[i]; if (x > b[0] - reach && x < b[2] + reach && z > b[1] - reach && z < b[3] + reach) near.push([pts, 0.6, VERGE_WATER]); });
-    return near;
+    _nearLines.length = 0;
+    for (let i = 0; i < rails.length; i++) {
+      const b = railBoxes[i];
+      if (x > b[0] - reach && x < b[2] + reach && z > b[1] - reach && z < b[3] + reach) _nearLines.push([rails[i], 2.6, VERGE_RAIL]);
+    }
+    for (let i = 0; i < waters.length; i++) {
+      const b = waterBoxes[i];
+      if (x > b[0] - reach && x < b[2] + reach && z > b[1] - reach && z < b[3] + reach) _nearLines.push([waters[i], 0.6, VERGE_WATER]);
+    }
+    return _nearLines;
   }
   function verge(lines, x, z) {
     for (const [pts, inner, outer] of lines) {
@@ -510,7 +517,12 @@ export function createLawnBlades(world, tex) {
     if (cx === oldX && cz === oldZ) return;
     oldX = cx; oldZ = cz;
     lawn?.prepare((cx - RADIUS) * STEP, (cz - RADIUS) * STEP, (cx + RADIUS + 1) * STEP, (cz + RADIUS + 1) * STEP);
-    const nearby = lawns.filter(([l, t, r, b]) => x > l - 11 && x < r + 11 && z > t - 11 && z < b + 11);
+    _nearbyLawns.length = 0;
+    for (let i = 0; i < lawns.length; i++) {
+      const box = lawns[i];
+      if (x > box[0] - 11 && x < box[2] + 11 && z > box[1] - 11 && z < box[3] + 11) _nearbyLawns.push(box);
+    }
+    const nearby = _nearbyLawns;
     const lines = vergeLines(x, z, RADIUS * STEP + VERGE_RAIL);
     let count = 0;
     for (let j = cz - RADIUS; j <= cz + RADIUS; j++) {
@@ -616,7 +628,7 @@ export function createLawnBlades(world, tex) {
     veg.uVegPush.value.set(x, z, 0.7 + 1.5 * moving, 0.25 + 0.75 * moving);
     if (Math.abs(veg.uVegSeason.value.x - lastSeason) > 0.05) { lastSeason = veg.uVegSeason.value.x; cropX = Infinity; }
     mesh.visible = eyeHeight < 18;
-    placeCrops(x, z);
+    if (eyeHeight < 75) placeCrops(x, z);
     if (!mesh.visible) return;
     center.set(x, z);
     placeBlades(x, z);

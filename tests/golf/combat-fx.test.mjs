@@ -131,3 +131,15 @@ test('a bullet flinch follows where it struck and fades', () => {
   assert.deepEqual(late, pose(), 'gone after 0.45 s');
   assert.equal(hitFor(hits, 1, 1), null, 'forgotten after its flinch');
 });
+
+test('melee blow landing adds tactile camera shake and dust burst', () => {
+  const g = new THREE.Group();
+  const fx = new CombatFx(g, { world: combatWorld(), floorAt: () => 0 });
+  const before = fx.particles.next;
+  fx.blow('bat', [1, 1.2, 1], false, 1);
+  assert.equal(fx.shake, 0);
+  assert.equal(fx.particles.next, before);
+  fx.blow('bat', [1, 1.2, 1], true, 2);
+  assert.ok(fx.shake > 0.4 && fx.particles.next > before);
+  fx.dispose();
+});

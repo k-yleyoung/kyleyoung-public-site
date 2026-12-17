@@ -80,7 +80,7 @@ export function swingPose(p, weapon, t) {
   if (w.thrown) {
     // Overarm: arm cocked back high, the off hand pointing at the target, then the release.
     p.torsoRy += mix(-0.5 * wind, 0.4, hit) * on;
-    p.torsoRx += 0.16 * hit * on;
+    p.torsoRx += mix(-0.08 * wind, 0.22, hit) * on;
     p.armR[0] = mix(p.armR[0], mix(2.6, 1.0, hit), on);
     p.armR[1] = mix(p.armR[1], mix(0.55, -0.1, hit), on);
     p.elbowR = mix(p.elbowR, mix(1.9, 0.25, hit), on);
@@ -91,32 +91,34 @@ export function swingPose(p, weapon, t) {
   if (weapon === 'knife') {
     // A short, fast thrust from the hip.
     const ext = smooth(t / k) * (1 - smooth((t - k) / (1 - k)));
-    p.torsoRy += 0.3 * ext;
-    p.torsoRx -= 0.12 * ext;
-    p.armR[0] = mix(p.armR[0], 0.5 + 1.0 * ext, on);
-    p.armR[1] = mix(p.armR[1], -0.2 * ext, on);
+    p.torsoRy += 0.34 * ext;
+    p.torsoRx -= 0.16 * ext;
+    p.headRy -= 0.24 * ext;
+    p.armR[0] = mix(p.armR[0], 0.5 + 1.05 * ext, on);
+    p.armR[1] = mix(p.armR[1], -0.22 * ext, on);
     p.elbowR = mix(p.elbowR, 1.6 * (1 - ext), on);
-    p.armL[0] = mix(p.armL[0], 0.7, on * 0.8);
-    p.elbowL = mix(p.elbowL, 1.6, on * 0.8);
+    p.armL[0] = mix(p.armL[0], 0.82, on * 0.85);
+    p.elbowL = mix(p.elbowL, 1.75, on * 0.85);
     return;
   }
   if (weapon === 'crowbar') {
     // Raised high, brought down diagonally across the body; at the blow the forearm hangs and the
     // bar (square to the fist) points forward and down.
-    p.torsoRy += mix(-0.35 * wind, 0.35, hit) * on;
-    p.torsoRx += mix(-0.1 * wind, 0.28, hit) * on;
+    p.torsoRy += mix(-0.35 * wind, 0.38, hit) * on;
+    p.torsoRx += mix(-0.14 * wind, 0.32, hit) * on;
+    p.headRx += 0.12 * hit * on;
     p.armR[0] = mix(p.armR[0], mix(2.75, 0.45, hit), on);
     p.armR[1] = mix(p.armR[1], mix(0.35, -0.4, hit), on);
     p.elbowR = mix(p.elbowR, mix(1.5, 0.15, hit), on);
-    p.armL[0] = mix(p.armL[0], 0.8, on);
-    p.elbowL = mix(p.elbowL, 1.2, on);
+    p.armL[0] = mix(p.armL[0], 0.88, on);
+    p.elbowL = mix(p.elbowL, 1.35, on);
     return;
   }
   // The bat: both hands, taken back over the right shoulder and swung level across: at the blow the
   // arms are low and the bat (square to the fists) points straight out ahead at hip height.
-  p.torsoRy += mix(-0.75 * wind, 0.85, hit) * on;
-  p.torsoRx += 0.08 * hit * on;
-  p.headRy -= mix(-0.5 * wind, 0.6, hit) * on;
+  p.torsoRy += mix(-0.78 * wind, 0.88, hit) * on;
+  p.torsoRx += 0.12 * hit * on;
+  p.headRy -= mix(-0.55 * wind, 0.65, hit) * on;
   p.armR[0] = mix(p.armR[0], mix(1.6, 0.45, hit), on);
   p.armR[1] = mix(p.armR[1], mix(0.75, -0.5, hit), on);
   p.elbowR = mix(p.elbowR, mix(1.7, 0.3, hit), on);

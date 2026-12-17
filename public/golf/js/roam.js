@@ -43,7 +43,7 @@ import { streetStopSigns } from './streetkit.js';
 import { buildWalkways, Peds, pedestrianAnimation, pedestrianLook, pedestrianMover, STAGGER_SECONDS } from './peds.js';
 import { layoutFor, canEnter, interiorEnv, interiorSightPitch, exitPoint, exteriorAccess } from './interiors.js';
 import { stairLanding } from './dale-interior.js';
-import { respawnPoint, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
+import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import { PoliceCrews } from './npc-officers.js';
 import { PoliceChase } from './police-chase.js';
@@ -1087,8 +1087,15 @@ export class Roam {
     const eye = this._eye ??= [{ x: 0, z: 0, heading: 0, view: 0 }];
     Object.assign(eye[0], { x: p.x, z: p.z, heading: p.heading, view: this.cam.yaw });
     this.pickups.step(dt, this._pickupSeen ??= (x, z) => inSight(eye, x, z, 220)); // back only out of view (shown within 220 m)
-    for (const t of this.threats) t.t -= dt;
-    this.threats = this.threats.filter((t) => t.t > 0);
+    if (this.threats.length) {
+      let live = 0;
+      for (let k = 0; k < this.threats.length; k++) {
+        const t = this.threats[k];
+        t.t -= dt;
+        if (t.t > 0) this.threats[live++] = t;
+      }
+      this.threats.length = live;
+    }
 
     const block = cmb.fightBlock(p, world, this.inside?.layout ?? null, ride, l);
     this.combatBlock = block;
@@ -1265,6 +1272,31 @@ export class Roam {
     });
   }
 
+  /** Restore a small adrenaline burst of health on combat takedowns and vehicle wrecks. */
+  adrenalineHeal(amount) {
+    if (this.player.health > 0 && this.player.health < MAX_HEALTH) {
+      this.player.health = Math.min(MAX_HEALTH, this.player.health + amount);
+      this.player.sinceHurt = Math.max(this.player.sinceHurt ?? 0, core.REGEN_DELAY * 0.5);
+    }
+  }
+
+  /** Snap a melee swing toward the closest standing target within ~60° ahead. */
+  meleeHeading(yaw, reach = 2.6) {
+    const a = this.avatar;
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw);
+    let best = yaw, bestDist = reach;
+    for (const q of this.systems?.peds?.peds ?? []) {
+      if (q.state === 'gone' || q.state === 'down') continue;
+      const dx = q.x - a.x, dz = q.z - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.2 || d > bestDist) continue;
+      if ((dx * fx + dz * fz) / d < 0.5) continue;
+      bestDist = d;
+      best = Math.atan2(dx, -dz);
+    }
+    return best;
+  }
+
   /** How far along a ray before ground or a building, or Infinity within `max`. */
   solidAlong(ro, rd, max) {
     for (let t = 0.5; t <= max; t += 0.5) {
@@ -1290,7 +1322,7 @@ export class Roam {
     if (swung) return swung;
     if (p.mode === 'interior') return gunplay.shootIndoors(this, opts);
     if (p.mode === 'vehicle') return gunplay.shootFromSeat(this, this.myVehicle(), opts);
-    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : c.yaw;
+    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : (w.melee ? this.meleeHeading(c.yaw, w.range + 1.0) : c.yaw);
     a.heading = heading;
     p.heading = heading;
     let origin;
@@ -1329,6 +1361,7 @@ export class Roam {
         a.vx += Math.sin(heading) * lunge;
         a.vz -= Math.cos(heading) * lunge;
       }
+      this.combatFx.blow('fist', hits[0]?.point ?? origin, hits.length > 0, this.time);
       this.sfx(hits.length ? 'punch' : 'swing');
     } else {
       const reach = Math.min(w.range, 120);
@@ -1359,6 +1392,7 @@ export class Roam {
       }
       gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
+      if (kill) this.adrenalineHeal(12);
       this.reportHeat(kill ? 'kill' : 'hitPed');
     } else if (!remote && h.kind === 'vehicle') {
       let v = this.vehicles.get(h.id) ?? this.systems.police.units.find((u) => u.id === h.id)?.vehicle ?? null;
@@ -1374,6 +1408,7 @@ export class Roam {
         if (this.vehicles.has(v.id)) v.moved = true;
         kill = !!v.wrecked && !before;
         if (kill) {
+          this.adrenalineHeal(15);
           this.wallet?.awardCash?.(75)?.then?.(earned => {
             if (earned > 0) { this.hud.setCash(this.wallet.cash); this.hud.showNotice(`Vehicle wrecked +$${earned}`, 1.8); }
           });
@@ -2997,10 +3032,11 @@ export class Roam {
           else { q.x += air.vx * step; q.z += air.vz * step; q.y = this.world.heightAt(q.x, q.z); }
         }
         if (q.state === 'gone' || Math.abs(q.x - fx) > 120 || Math.abs(q.z - fz) > 120) continue;
+        const d2 = (q.x - fx) * (q.x - fx) + (q.z - fz) * (q.z - fz);
         people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
-          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 10)) ? this.env.floorAt : null,
-          staticPose: Math.hypot(q.x - fx, q.z - fz) > 45,
+          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && d2 < 100)) ? this.env.floorAt : null,
+          staticPose: d2 > 2025,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q), hit: gunplay.hitFor(this.pedHits, q.id, this.time), hurt: this.hitEffects?.hurtOf(q) });
       }
       // Police officers on foot around stopped cruisers (npc-officers.js).

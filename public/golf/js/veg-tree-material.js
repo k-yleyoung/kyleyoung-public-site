@@ -123,6 +123,10 @@ vec3 seasonalLeaf(vec3 summer, vec3 autumn, vec4 season, float id, float flags) 
 }
 vec3 barkPattern(vec3 bark, float style, vec2 uv, vec3 world, float trunk, float dist) {
   float fine = 1. - smoothstep(14., 60., dist);
+  if (fine <= 0.001) {
+    float root = trunk * (1. - smoothstep(.02, .16, uv.y));
+    return bark * (1. - .22 * root);
+  }
   float n1 = vnoise(vec2(uv.x * 22., world.y * 1.5));
   float n2 = vnoise(vec2(uv.x * 64., world.y * 6.));
   float pattern = 1.;

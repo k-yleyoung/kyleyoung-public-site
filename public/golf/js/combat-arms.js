@@ -248,7 +248,8 @@ export class CombatArms {
     if (!w || l.weapon === 'fist' || (!w.melee && !w.thrown)) return null;
     if (p.mode === 'vehicle') return { hits: [], origin: null, dir: null };
     const a = r.avatar;
-    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : r.aiming || p.mode === 'foot' ? r.cam.yaw : a.heading;
+    const yaw = !opts.dir && w.melee && r.meleeHeading ? r.meleeHeading(r.cam.yaw, w.range + 0.85) : r.cam.yaw;
+    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : r.aiming || p.mode === 'foot' ? yaw : a.heading;
     if (p.mode === 'interior') {
       if (w.thrown) {
         r.hud?.showNotice?.('No room to throw in here', 1.6);

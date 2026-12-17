@@ -1193,6 +1193,17 @@ export class CombatFx {
     this.audio.effect('whoosh', 0, weapon === 'bat' ? 0.55 : 0.4);
     if (!hit) return;
     this.audio.effect(weapon === 'knife' ? 'impact-flesh' : weapon === 'crowbar' ? 'clang' : 'thud', d, weapon === 'knife' ? 0.45 : 0.6);
+    const t = Number.isFinite(time) ? time : this.lastTime;
+    const force = weapon === 'bat' || weapon === 'crowbar' ? 0.55 : weapon === 'knife' ? 0.3 : 0.38;
+    this.shake = Math.min(1.5, this.shake * Math.exp(-(t - this.shakeAt) * 22) + force);
+    this.shakeAt = t;
+    if (Array.isArray(point) && (weapon === 'bat' || weapon === 'crowbar' || weapon === 'fist')) {
+      const P = this.particles, rnd = this.random;
+      for (let i = 0; i < (weapon === 'fist' ? 2 : 4); i++) {
+        P.emit(FX.PUFF, point[0], point[1], point[2], (rnd() - 0.5) * 1.4, 0.4 + rnd() * 0.8, (rnd() - 0.5) * 1.4,
+          t, 0.25 + rnd() * 0.2, 0.04, 0.18, -0.2, 3, 0.72, 0.7, 0.68, 0.28, rnd());
+      }
+    }
   }
 
   // ---------- drive-bys ----------

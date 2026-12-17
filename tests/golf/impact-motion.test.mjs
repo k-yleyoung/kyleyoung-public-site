@@ -175,4 +175,5 @@ test('punchPose separates jab, cross and hook mechanics with bent elbow sweep on
   punchPose(h, 0.25, true, 'hook');
   assert.ok(Math.abs(c.torsoRy) > Math.abs(j.torsoRy), 'cross drives deeper torso rotation than jab');
   assert.ok(h.elbowL > 0.8 && h.elbowL > j.elbowL + 0.4, `hook keeps elbow bent: hook=${h.elbowL} jab=${j.elbowL}`);
+  assert.ok(j.armR[0] > 0.7 && c.armL[0] > 0.7, 'off-hand rises into chin guard on jab and cross');
 });

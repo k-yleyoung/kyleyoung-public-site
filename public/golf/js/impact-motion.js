@@ -16,10 +16,11 @@ export function punchPose(p, t, left, blow = null) {
   const hook = blow === 'hook';
   const cross = blow === 'cross';
   const extend = smooth(t / (hook ? .26 : cross ? .22 : .18)) * (1 - smooth((t - .28) / .44));
+  const chamber = smooth(t / .08) * (1 - smooth((t - .08) / .14));
   const weight = smooth(t / .1) * (1 - smooth((t - .68) / .32));
-  const twist = (hook ? .78 : cross ? .68 : .44) * extend - .12 * Math.sin(t * Math.PI);
+  const twist = (hook ? .78 : cross ? .68 : .44) * extend - (.16 + (cross ? .08 : 0)) * chamber;
   p.torsoRy += sign * twist;
-  p.torsoRx -= (hook ? .18 : cross ? .27 : .18) * extend;
+  p.torsoRx -= (hook ? .18 : cross ? .27 : .18) * extend - .06 * chamber;
   p.headRy -= sign * twist * .82;
   p.headRx += .09 * extend;
   if (hook) {
@@ -28,14 +29,14 @@ export function punchPose(p, t, left, blow = null) {
     hand[0] += (.95 + .45 * extend - hand[0]) * weight;
     hand[1] += (-sign * .72 * wind + sign * .62 * extend) * weight;
   } else {
-    hand[0] += (.48 + extend * (cross ? 1.44 : 1.28) - hand[0]) * weight;
-    hand[1] += sign * (cross ? .24 : .16) * extend;
+    hand[0] += (.48 - .14 * chamber + extend * (cross ? 1.44 : 1.28) - hand[0]) * weight;
+    hand[1] += sign * ((cross ? .24 : .16) * extend - .12 * chamber);
   }
-  guard[0] += (.72 - guard[0]) * weight;
-  guard[1] -= sign * .18 * weight;
+  guard[0] += (.92 - guard[0]) * weight;
+  guard[1] -= sign * .22 * weight;
   const strikeElbow = hook ? 1.18 : 0;
-  p.elbowR += ((left ? 1.82 : 1.82 - (1.82 - strikeElbow) * extend) - p.elbowR) * weight;
-  p.elbowL += ((left ? 1.82 - (1.82 - strikeElbow) * extend : 1.82) - p.elbowL) * weight;
+  p.elbowR += ((left ? 1.95 : 1.82 - (1.82 - strikeElbow) * extend + .18 * chamber) - p.elbowR) * weight;
+  p.elbowL += ((left ? 1.82 - (1.82 - strikeElbow) * extend + .18 * chamber : 1.95) - p.elbowL) * weight;
 }
 
 /**
