@@ -137,7 +137,7 @@ export function selectWeapon(l, weapon) {
     const w = WEAPONS[weapon];
     l.weapon = weapon;
     l.reload = l.reloadTotal = l.reloadPlan = 0;
-    l.cooldown = Math.max(l.cooldown, w.cat === 'rifle' || w.cat === 'sniper' || w.cat === 'shotgun' ? 0.3 : 0.2);
+    l.cooldown = Math.max(l.cooldown, w.cat === 'rifle' || w.cat === 'sniper' || w.cat === 'shotgun' ? 0.15 : 0.09);
     l.last[w.cat] = weapon;
     // A firearm drawn empty starts loading at once.
     if (firearm(weapon) && l.clip[weapon] === 0) startReload(l);

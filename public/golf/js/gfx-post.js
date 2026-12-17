@@ -98,8 +98,8 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     1 - .08 * golden + .03 * grey + .02 * dark,
     0,
   ];
-  const saturation = 1 - .03 - .08 * grey - .05 * dark + .04 * golden;
-  const contrast = .46 - .12 * grey - .1 * mist + .06 * dark;
+  const saturation = 1.04 - .09 * grey - .05 * dark + .05 * golden;
+  const contrast = .50 - .12 * grey - .1 * mist + .06 * dark;
   const vignette = .16 + .1 * dark;
   // Bloom: only near-white highlights by day; lamps, signs and headlights at night;
   // wider, brighter halos in mist, fog and rain glare.

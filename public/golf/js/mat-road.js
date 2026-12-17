@@ -150,6 +150,12 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
   #ifdef MAT_OFF
   return;
   #endif
+  if (dist > 150.0) {
+    matRough = surf < 1.5 ? 0.80 : 0.92;
+    matF0 = 0.035;
+    matPool = 0.15;
+    return;
+  }
   float ax = abs(x);
   float side = x >= 0.0 ? 1.0 : 0.0;
   float junction = style == 4.0 ? 0.0 : laneFade;
@@ -394,6 +400,7 @@ float matPaintWear(vec2 w, float v, vec3 grit, float fw, float dist) {
   #ifdef MAT_OFF
   return 1.0;
   #endif
+  if (dist > 140.0) return 0.82;
   float repaint = 0.70 + 0.30 * matHash(vec2(floor(v / 45.0), 51.0));
   float micro = 1.0 - smoothstep(0.006, 0.03, fw);
   float speckle = mix(1.0, smoothstep(-0.28, 0.12, grit.r + 0.35 * (vnoise(w * 23.0) - 0.5)), micro);

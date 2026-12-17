@@ -213,7 +213,9 @@ test('the left hand goes to the magazine well and the pouch during a reload', ()
   const well = gunArms(base(), 'rifle', 'long', {}, (s.out + s.gone) / 2);
   assert.ok(well.elbowL > 0.9);
   const bolt = gunArms(base(), 'hunting', 'long', { action: 1 }, 0);
-  assert.ok(bolt.elbowR > 1.25);
+  assert.ok(bolt.elbowR > 1.25 && bolt.armL[0] > 1);
+  const breech = gunArms(base(), 'revolver', 'pistol', { open: 1 }, 0.5);
+  assert.ok(breech.elbowR > 1.25 && breech.armR[1] < -0.35);
 });
 
 // ---------- the carried item on the wire ----------

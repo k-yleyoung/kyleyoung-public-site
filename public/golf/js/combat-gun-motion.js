@@ -110,7 +110,11 @@ export function gunArms(p, weapon, grip, gun, reload = 0) {
       const shuttle = feeding * (0.5 + 0.5 * Math.sin(r * 40));
       p.armL[0] -= 0.25 * feeding + 0.55 * shuttle;
       p.elbowL += 0.7 * feeding - 0.2 * shuttle;
-      if (gun?.open > 0) p.armL[0] -= 0.15 * gun.open; // pressing a breech or cylinder open
+      if (gun?.open > 0) {
+        p.armL[0] -= 0.15 * gun.open; // pressing a breech or cylinder open
+        p.armR[1] -= 0.24 * gun.open;
+        p.elbowR += 0.32 * gun.open;
+      }
     }
   }
   const a = gun?.action ?? 0;
@@ -118,7 +122,9 @@ export function gunArms(p, weapon, grip, gun, reload = 0) {
     const cycle = SHOT_CYCLE[weapon];
     const kick = pistol ? 0.14 : 0.1;
     p.armR[0] += kick * a;
-    p.torsoRx -= 0.045 * a;
+    p.armL[0] += (pistol ? 0.11 : 0.07) * a;
+    if (typeof p.torsoRx === 'number') p.torsoRx -= 0.045 * a;
+    if (typeof p.headRx === 'number') p.headRx -= (pistol ? 0.025 : 0.035) * a;
     if (cycle?.kind === 'pump' || weapon === 'shotgun') { p.elbowL += 0.55 * a; p.armR[0] += 0.08 * a; } // the left hand rides the forend back
     else if (cycle?.kind === 'bolt' || weapon === 'hunting') { p.elbowR += 0.55 * a; p.armR[1] += 0.12 * a; } // up and back on the bolt
   }
