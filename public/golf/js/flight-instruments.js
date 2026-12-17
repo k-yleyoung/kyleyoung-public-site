@@ -116,14 +116,14 @@ export function instruments(trip, sights) {
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
       if (f.phase === 'taxi') note = 'Assisted taxi · W faster · S slower · V for cockpit';
       if (f.phase === 'ground')
-        note = Math.abs(f.speed) < 1.2 ? 'W taxi · A / D steer · Shift takeoff power · E get out'
-          : f.speed > 22 ? 'Hold Shift · W to lift off · S brakes' : 'W taxi · A / D steer · S brakes · Shift takeoff power';
+        note = Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'
+          : f.speed > 22 ? 'Hold W to lift off · Shift boost · S brakes' : 'Hold W for takeoff · A / D steer · S brakes';
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'
           : trip.r.input.touch
             ? 'Steer with the stick · Pedals change altitude'
-            : 'Shift faster · Space slower · L to land · B landing assist';
+            : 'Bank A / D · Climb W / S · Shift boost · E / J bail out';
       if (f.phase === 'final')
         note = f.assist && Math.abs(f.side) >= 1 ? 'Landing assist · ' + Math.round(Math.abs(f.side)) + ' m to the stripe' : f.assist ? 'Landing assist · Centered' :
           Math.abs(f.side) < 1

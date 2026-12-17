@@ -67,41 +67,42 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
   let z = distanceAt(p, limit);
   var ao = 0.;
   if (z < 75.) {
-    let span = clamp(.4 / (lens.z * z), 4., 24. * lens.w);
+    let span = clamp(.4 / (lens.z * z), 4., 22. * lens.w);
     let angle = 3.14159 * fract(52.982 * fract(dot(vec2f(p), vec2f(.06711,.00584))));
     let dir = vec2f(cos(angle),sin(angle));
     let rotation = mat2x2f(dir,vec2f(-dir.y,dir.x));
-    let axis = array<vec2f, 8>(
-      vec2f(.12,0.), vec2f(0.,.12), vec2f(.24,.24), vec2f(-.24,.24),
-      vec2f(.55,.12), vec2f(-.12,.55), vec2f(.84,.54), vec2f(-.54,.84));
-    for (var i = 0; i < 8; i++) {
+    let axis = array<vec2f, 4>(
+      vec2f(.14,0.), vec2f(0.,.18), vec2f(.48,.16), vec2f(-.44,.64));
+    for (var i = 0; i < 4; i++) {
       let delta = vec2i(round(rotation * axis[i] * span));
       let pair = horizon(p, limit, delta, z, .78) + horizon(p, limit, -delta, z, .78);
       ao += clamp(pair - .065, 0., 1.);
     }
-    ao *= .069;
+    ao *= .135;
     // Wider grounding ring (~1.4 m): darkens pavement and lawn where it meets
     // walls, porches, kerbs, parked cars and tree trunks, so assets sit on the
-    // ground instead of floating. Directions bisect the near ring.
-    let wide = clamp(1.4 / (lens.z * z), 10., 64. * lens.w);
-    let ring = array<vec2f, 4>(vec2f(.92,.38), vec2f(-.38,.92), vec2f(.66,-.75), vec2f(.75,.66));
+    // ground instead of floating.
+    let wide = clamp(1.4 / (lens.z * z), 10., 56. * lens.w);
+    let ring = array<vec2f, 2>(vec2f(.92,.38), vec2f(-.38,.92));
     var ground = 0.;
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 2; i++) {
       let delta = vec2i(round(rotation * ring[i] * wide));
       let pair = horizon(p, limit, delta, z, 2.4) + horizon(p, limit, -delta, z, 2.4);
       ground += clamp(pair - .1, 0., 1.);
     }
-    // Widest ring (~3 m): porch floors under their roofs, the road under a car body, the
-    // lawn at the foot of a trunk and the band of wall beneath deep eaves.
-    let far = clamp(3.2 / (lens.z * z), 16., 110. * lens.w);
+    // Widest ring (~3 m): porch floors under their roofs and road under car bodies.
     var porch = 0.;
-    for (var i = 0; i < 4; i++) {
-      let delta = vec2i(round(rotation * ring[(i + 1) % 4] * far));
-      let pair = horizon(p, limit, delta, z, 4.5) + horizon(p, limit, -delta, z, 4.5);
-      porch += clamp(pair - .12, 0., 1.);
+    if (z < 45.) {
+      let far = clamp(3.2 / (lens.z * z), 14., 90. * lens.w);
+      let farRing = array<vec2f, 2>(vec2f(.66,-.75), vec2f(.75,.66));
+      for (var i = 0; i < 2; i++) {
+        let delta = vec2i(round(rotation * farRing[i] * far));
+        let pair = horizon(p, limit, delta, z, 4.5) + horizon(p, limit, -delta, z, 4.5);
+        porch += clamp(pair - .12, 0., 1.);
+      }
     }
-    ao += .034 * porch;
-    ao = min(ao + .052 * ground, .6) * (1. - smoothstep(30.,75.,z));
+    ao += .066 * porch;
+    ao = min(ao + .098 * ground, .6) * (1. - smoothstep(30.,75.,z));
   }
   textureStore(storeAO, vec2i(id.xy), vec4f(ao, z, 0., 1.));
 }
@@ -140,7 +141,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   // The start jitter turns with the frame so TAA averages it out instead of freezing grain.
   var t = span * (.5 + fract(52.982 * fract(dot(pos, vec2f(.06711, .00584))) + air.sunAxis.z));
   var before = 0.;
-  for (var i = 0; i < 16; i++) {
+  for (var i = 0; i < 10; i++) {
     let q = centre + r * t;
     if (q.z > -lens.x) { break; }
     let px = vec2f(q.x, -q.y) / (-q.z * lens.z) + size * .5;
@@ -152,7 +153,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
       // Refine the crossing so the reflection lands on the lamp, not beside it.
       var lo = before;
       var hi = t;
-      for (var j = 0; j < 5; j++) {
+      for (var j = 0; j < 4; j++) {
         let mid = .5 * (lo + hi);
         let m = centre + r * mid;
         let mp = vec2f(m.x, -m.y) / (-m.z * lens.z) + size * .5;
@@ -164,18 +165,18 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
       var peak = vec3f(0.);
       var mean = vec3f(0.);
       let stride = max(1, i32(2. * lens.w));
-      for (var k = -1; k < 6; k++) {
+      for (var k = -1; k < 4; k++) {
         let tap = toLinear(textureLoad(scene, clamp(at - vec2i(0, k * stride), vec2i(0), limit), 0).rgb);
         peak = max(peak, tap);
         mean += tap;
       }
-      let hit = .5 * peak + .5 * mean / 7.;
+      let hit = .5 * peak + .5 * mean / 5.;
       let bright = smoothstep(.18, .6, dot(hit, vec3f(.2126, .7152, .0722)));
       let edge = max(abs(px.x / size.x * 2. - 1.), abs(px.y / size.y * 2. - 1.));
       return hit * bright * 1.1 * fresnel * (1. - smoothstep(.75, 1., edge));
     }
     before = t;
-    t *= 1.3;
+    t *= 1.45;
   }
   return vec3f(0.);
 }
@@ -532,7 +533,7 @@ function transferPass(samples) {
 /** Every WGSL module of the pipeline, for validation. */
 export const PASSES = Object.freeze({ lighting, resolve, meter, bloom, finish });
 
-const BLOOM_LEVELS = 6;
+const BLOOM_LEVELS = 5;
 const RING = 6;
 
 async function startLighting(renderer, settings) {

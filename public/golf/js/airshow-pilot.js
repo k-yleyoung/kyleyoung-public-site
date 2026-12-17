@@ -83,24 +83,28 @@ export function fly(f, dt, input = {}) {
       if (f.altitude > 78) f.phase = 'cruise';
     }
   } else if (f.phase === 'cruise') {
+    const free = !!f.manual;
     // A damped roll drives yaw, with turn drag and energy traded on climb.
-    // A broad automatic turn brings the pilot back before the scenic skirts end.
-    if (f.x > 6420 || f.x < -2380 || f.z < -2540 || f.z > 4570) f.returning = true;
+    // Free GTA flight lets the pilot soar high, bank fast, and punch an afterburner boost with Shift.
+    if (free ? (f.x > 7400 || f.x < -3200 || f.z < -3400 || f.z > 5400) : (f.x > 6420 || f.x < -2380 || f.z < -2540 || f.z > 4570)) f.returning = true;
     const home = wrap(Math.atan2(530 - f.x, f.z - 1650) - f.heading);
     if (Math.abs(home) < 0.26) f.returning = false;
     const stick = f.returning ? clamp(home * 1.75, -1, 1) : steer;
-    const bank = f.returning ? Math.max(0.84, turn) : turn;
-    f.bank = damp(f.bank, stick * bank, 2.27 + turn, dt);
-    f.heading = wrap(f.heading + dt * Math.tan(f.bank) * Math.max(19 / f.speed, 0.245));
-    f.power = damp(f.power, input.run ? 1 : input.jumpHeld || input.handbrake ? 0.18 : 0.7, 2, dt);
-    const target = cruise * (0.47 + f.power * 0.75) - f.climb * 0.48 - cruise * Math.sin(f.bank) ** 2 * 0.084;
-    f.speed = damp(f.speed, Math.max(0.48 * cruise, target), 0.91, dt);
-    f.climb = damp(f.climb, spec.climb * lift, 2, dt);
-    // Down to the ground: low over the town the altitude is height above it, and river-air.js lands or crashes the
-    // plane when it gets there (runway 14/32, or the ground and any building it meets).
-    f.altitude = clamp(f.altitude + f.climb * dt, 0, 550);
-    if (f.altitude === 550) f.climb = 0;
-    f.pitch = damp(f.pitch, Math.atan2(f.climb, f.speed) + 0.013, 3, dt);
+    const bank = f.returning ? Math.max(0.84, turn) : turn * (free ? 1.18 : 1);
+    f.bank = damp(f.bank, stick * bank, (free ? 3.5 : 2.27) + turn * (free ? 1.8 : 1), dt);
+    f.heading = wrap(f.heading + dt * Math.tan(f.bank) * Math.max((free ? 24 : 19) / Math.max(f.speed, 1), free ? 0.34 : 0.245));
+    f.power = damp(f.power, input.run ? 1 : input.jumpHeld || input.handbrake ? 0.18 : (free ? 0.78 : 0.7), free ? 3.2 : 2, dt);
+    const boostTop = free && input.run ? 1.48 : 0.47 + f.power * 0.75;
+    const target = cruise * boostTop - f.climb * (free ? 0.32 : 0.48) - cruise * Math.sin(f.bank) ** 2 * 0.084;
+    f.speed = damp(f.speed, Math.max(0.48 * cruise, target), free ? 1.35 : 0.91, dt);
+    const climbTarget = spec.climb * (free ? 1.3 : 1) * lift;
+    f.climb = damp(f.climb, climbTarget, free ? 3.8 : 2, dt);
+    // Gentle arcade level-off near terrain when flying hands-off with assist enabled.
+    if (free && f.assist && f.altitude < 36 && Math.abs(lift) < 0.05 && f.climb < 0) f.climb = damp(f.climb, 0, 5, dt);
+    const ceiling = free ? 1200 : 550;
+    f.altitude = clamp(f.altitude + f.climb * dt, 0, ceiling);
+    if (f.altitude === ceiling) f.climb = 0;
+    f.pitch = damp(f.pitch, Math.atan2(f.climb, f.speed) + 0.013, free ? 4.2 : 3, dt);
     f.x += dt * f.speed * Math.sin(f.heading);
     f.z -= dt * f.speed * Math.cos(f.heading);
   } else if (f.phase === 'final') {

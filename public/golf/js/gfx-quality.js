@@ -24,8 +24,8 @@ export const GFX_TIERS = Object.freeze({
   // WebGPU: cascaded shadows, AO, aerial perspective, TAA, auto-exposure, bloom, motion blur.
   high: Object.freeze({
     sky: 14,
-    webgpu: Object.freeze({ taa: true, motionBlur: true, farShadowEvery: 2 }),
-    // The WebGL fallback at pixel ratio 2: FXAA in the final pass instead of 4x MSAA.
+    webgpu: Object.freeze({ taa: true, motionBlur: true, farShadowEvery: 3 }),
+    // The WebGL fallback: FXAA in the final pass instead of 4x MSAA.
     webgl: Object.freeze({ samples: 0, bloomLevels: 5, ao: true }),
   }),
 });

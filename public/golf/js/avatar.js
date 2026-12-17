@@ -449,11 +449,16 @@ const wrapAngle = (r) => Math.atan2(Math.sin(r), Math.cos(r));
  * weakens as it rises and falls off at a braking rate; the path curves no tighter than the grip allows,
  * corners scrub some speed, and asking to go back the way it came at a run plants a foot and stops first.
  */
-function groundVelocity(a, tx, tz, h) {
+function groundVelocity(a, tx, tz, h, assist = false) {
   const v = Math.hypot(a.vx, a.vz);
   const t = Math.hypot(tx, tz);
+  const brake = assist ? BRAKE * 1.55 : BRAKE;
+  const accel = assist ? ACCEL * 1.45 : ACCEL;
+  const plant = assist ? PLANT * 1.45 : PLANT;
+  const grip = assist ? GRIP * 1.75 : GRIP;
+  const turn = assist ? 16 : TURN_RATE;
   if (t < 1e-6) {
-    const s = v > 0 ? Math.max(0, v - BRAKE * h) / v : 0;
+    const s = v > 0 ? Math.max(0, v - brake * h) / v : 0;
     a.vx *= s;
     a.vz *= s;
     return;
@@ -462,13 +467,13 @@ function groundVelocity(a, tx, tz, h) {
   let dir = v > 0.4 ? Math.atan2(a.vx, -a.vz) : want;
   const diff = wrapAngle(want - dir);
   let speed = v;
-  if (v > PIVOT_SPEED && Math.abs(diff) > PIVOT) speed = Math.max(0, v - PLANT * h);
+  if (v > PIVOT_SPEED && Math.abs(diff) > PIVOT) speed = Math.max(0, v - plant * h);
   else {
-    const rate = GRIP / Math.max(v, GRIP / (2 * TURN_RATE));
+    const rate = grip / Math.max(v, grip / (2 * turn));
     dir += Math.max(-rate * h, Math.min(rate * h, diff));
     const target = t * (0.6 + 0.4 * Math.max(0, Math.cos(want - dir)));
-    if (speed < target) speed = Math.min(target, speed + Math.max(2, ACCEL - ACCEL_FADE * speed) * h);
-    else speed = Math.max(target, speed - BRAKE * h);
+    if (speed < target) speed = Math.min(target, speed + Math.max(2.5, accel - ACCEL_FADE * 0.72 * speed) * h);
+    else speed = Math.max(target, speed - brake * h);
   }
   a.vx = Math.sin(dir) * speed;
   a.vz = -Math.cos(dir) * speed;
@@ -653,9 +658,13 @@ function substep(a, input, env, h) {
   if (!Number.isFinite(mx) || !Number.isFinite(mz)) { mx = 0; mz = 0; }
   const ml = Math.hypot(mx, mz);
   if (ml > 1) { mx /= ml; mz /= ml; }
+  const assist = !!input?.assist;
   let speed;
-  if (a.swimming) speed = AVATAR.swim;
-  else speed = (input?.run ? AVATAR.run : AVATAR.walk) * (water ? wadeFactor(water.depth) : 1);
+  if (a.swimming) speed = assist ? 2.35 : AVATAR.swim;
+  else {
+    const base = input?.sprint ? 9.2 : input?.run ? (assist ? 6.6 : AVATAR.run) : (assist ? 2.65 : AVATAR.walk);
+    speed = base * (water ? wadeFactor(water.depth) : 1);
+  }
   // Absorbing a landing: slowed in proportion to how hard it was, easing off as the legs straighten.
   let rolling = false;
   if (a.recover > 0) {
@@ -697,10 +706,10 @@ function substep(a, input, env, h) {
     a.vx = dx * down + px * side;
     a.vz = dz * down + pz * side;
   } else if (a.onGround) {
-    groundVelocity(a, tx, tz, h);
+    groundVelocity(a, tx, tz, h, assist);
   } else {
     // In the air only a share of the push is available: a jump keeps the run's momentum.
-    const rate = (t > v ? Math.max(t, 1) / RAMP : AIR_BRAKE) * AIR_CONTROL;
+    const rate = (t > v ? Math.max(t, 1) / RAMP : AIR_BRAKE) * (assist ? AIR_CONTROL * 1.55 : AIR_CONTROL);
     approach(a, tx, tz, rate * h);
   }
   const hs = Math.hypot(a.vx, a.vz);
@@ -714,14 +723,16 @@ function substep(a, input, env, h) {
     const want = Math.atan2(mx, -mz);
     const diff = Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading));
     const pace = Math.min(1, Math.max(0, (hs - AVATAR.walk) / (AVATAR.run - AVATAR.walk)));
-    const turn = (TURN_RATE - (TURN_RATE - TURN_RUN) * pace) * h;
+    const tWalk = assist ? 16 : TURN_RATE;
+    const tRun = assist ? 11.5 : TURN_RUN;
+    const turn = (tWalk - (tWalk - tRun) * pace) * h;
     const next = Math.abs(diff) <= turn ? want : a.heading + Math.sign(diff) * turn;
     a.heading = Math.atan2(Math.sin(next), Math.cos(next));
   }
 
   // Jump (not while a landing is still being absorbed).
   if (input?.jump && a.onGround && !a.swimming && !a.sliding && !(a.recover > 0)) {
-    a.vy = AVATAR.jump;
+    a.vy = assist ? AVATAR.jump * 1.1 : AVATAR.jump;
     a.onGround = false;
     a.air = 0;
   }

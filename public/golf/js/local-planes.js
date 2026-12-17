@@ -106,7 +106,7 @@ export class Planes {
     const me = this.roam.player;
     this.near = !this.flying && !this.chute && me.mode === 'foot' && [...this.planes]
       .map(p => [p, Math.hypot(p.x - me.x, p.z - me.z) - p.spec.length / 2])
-      .filter(([p, d]) => d < 8 && Math.abs(p.y - me.y) < 3).sort((a, b) => a[1] - b[1])[0]?.[0];
+      .filter(([p, d]) => d < 11 && Math.abs(p.y - me.y) < 5).sort((a, b) => a[1] - b[1])[0]?.[0];
     this.hint.style.display = this.near ? 'block' : 'none';
     if (this.near) this.hint.textContent = `Press E to fly the ${this.near.spec.name}`;
   }
@@ -165,6 +165,15 @@ export class Planes {
     return g;
   }
 
+  startChute(x, y, z, heading, speed = 50) {
+    if (!this.scene) return;
+    const cam = this.roam.camera;
+    this.far ??= cam.far; cam.far = 30000; cam.updateProjectionMatrix();
+    this.hud.style.display = 'block';
+    this.chute = { x, y, z, heading, speed: Math.min(60, speed * .3), vy: 0, open: false };
+    this.person().visible = true;
+  }
+
   jump() {
     const p = this.flying;
     if (p.y - this.ground(p.x, p.z) < 30) return;
@@ -215,41 +224,41 @@ export class Planes {
     dt = Math.min(dt, .1);
     if (this.chute) return this.fall(dt);
     const s = p.spec;
-    p.throttle = clamp(p.throttle + (this.held('KeyW') - this.held('KeyS')) * .7 * dt, 0, 1);
+    p.throttle = clamp(p.throttle + (this.held('KeyW') - this.held('KeyS')) * 1.3 * dt, 0, 1);
     const turn = this.held('KeyD', 'ArrowRight') - this.held('KeyA', 'ArrowLeft');
     const nose = this.held('ArrowDown', 'Space') - this.held('ArrowUp', 'ShiftLeft', 'ShiftRight');
     const onGround = !p.air;
     // Thrust, drag that sets the top speed, and weight along the flight path.
     // Holding S at a standstill with no throttle backs up, so you can pull out of a tight spot.
     const backing = onGround && this.held('KeyS') && p.throttle === 0 && p.speed <= .2;
-    p.speed += (s.accel * p.throttle - s.accel * (p.speed / s.top) ** 2 - (onGround ? .4 * Math.sign(p.speed) : 0) - 9.8 * Math.sin(p.pitch) * .5) * dt;
+    p.speed += (s.accel * 1.25 * p.throttle - s.accel * (p.speed / s.top) ** 2 - (onGround ? .4 * Math.sign(p.speed) : 0) - 9.8 * Math.sin(p.pitch) * .35) * dt;
     if (backing) p.speed = Math.max(-4, p.speed - 3 * dt);
-    else if (onGround && p.throttle === 0) p.speed -= Math.sign(p.speed) * Math.min(Math.abs(p.speed), (this.held('KeyS') || p.speed < 0 ? 6 : 0) * dt); // wheel brakes
+    else if (onGround && p.throttle === 0) p.speed -= Math.sign(p.speed) * Math.min(Math.abs(p.speed), (this.held('KeyS') || p.speed < 0 ? 7 : 0) * dt); // wheel brakes
     p.speed = clamp(p.speed, onGround ? -4 : 0, s.top);
     if (onGround) {
-      p.heading += turn * clamp(p.speed / 10, -.7, .7) * dt * (p.speed > 40 ? .3 : 1);
+      p.heading += turn * clamp(p.speed / 8, -.95, .95) * dt * (p.speed > 40 ? .45 : 1.15);
       p.bank = 0;
-      p.pitch = p.speed > s.takeoff * .9 ? clamp(p.pitch + nose * s.pitch * dt, 0, .3) : 0;
+      p.pitch = p.speed > s.takeoff * .82 ? clamp(p.pitch + nose * s.pitch * 1.35 * dt, 0, .35) : 0;
     } else {
-      p.bank += (turn * 1.0 - p.bank) * Math.min(1, dt * 2.5);
-      p.heading += p.bank * s.turn * dt;
-      p.pitch = clamp(p.pitch + nose * s.pitch * dt, -1.2, 1.2);
+      p.bank += (turn * 1.12 - p.bank) * Math.min(1, dt * 4.2);
+      p.heading += p.bank * s.turn * 1.35 * dt;
+      p.pitch = clamp(p.pitch + nose * s.pitch * 1.35 * dt, -1.25, 1.25);
     }
     // Too slow to stay up: the wings give out, the nose drops.
     const lift = clamp(p.speed / s.takeoff, 0, 1);
-    let climb = p.speed * Math.sin(p.pitch) - (onGround ? 0 : (1 - lift) * 30);
-    if (!onGround && lift < .85) p.pitch = Math.max(-.6, p.pitch - .5 * dt);
+    let climb = p.speed * Math.sin(p.pitch) - (onGround ? 0 : (1 - lift) * 24);
+    if (!onGround && lift < .8) p.pitch = Math.max(-.55, p.pitch - .45 * dt);
     p.x += Math.sin(p.heading) * Math.cos(p.pitch) * p.speed * dt;
     p.z -= Math.cos(p.heading) * Math.cos(p.pitch) * p.speed * dt;
     const under = this.ground(p.x, p.z);
     // On the wheels you follow the ground, bumps and all, until you rotate at flying speed.
-    if (!p.air && p.speed >= s.takeoff && p.pitch >= .03) p.air = true;
+    if (!p.air && p.speed >= s.takeoff && p.pitch >= .025) p.air = true;
     if (!p.air) p.y = under;
     else {
       p.y += climb * dt;
       if (p.y <= under) {
         p.y = under;
-        if (climb < -14 || Math.abs(p.bank) > .6 || p.pitch < -.25) { this.roam.hud.toast('Crashed. Back to parking.'); this.park(p); }
+        if (climb < -22 || Math.abs(p.bank) > .85 || p.pitch < -.42) { this.roam.hud.toast('Crashed. Back to parking.'); this.park(p); }
         else if (climb <= 0) { p.air = false; p.pitch = 0; p.bank = 0; }
       }
     }
@@ -261,7 +270,7 @@ export class Planes {
     cam.up.set(0, 1, 0);
     cam.position.set(p.x - fx * back * Math.cos(p.pitch), Math.max(under + 2, p.y + s.length * .28 + 4 - Math.sin(p.pitch) * back), p.z - fz * back * Math.cos(p.pitch));
     cam.lookAt(p.x + fx * s.length * .5, p.y + s.length * .12, p.z + fz * s.length * .5);
-    this.roam.setRoamFov(68);
+    this.roam.setRoamFov(62 + Math.min(14, (p.speed / s.top) * 14));
     this.hud.textContent = `${s.name}   ${Math.round(p.speed * 1.944)} kt   ${Math.round((p.y - under) * 3.281)} ft   throttle ${Math.round(p.throttle * 100)}%   lift off at ${Math.round(s.takeoff * 1.944)} kt\n`
       + 'W/S throttle (hold S when stopped to back up)   A/D turn   Space or ↓ nose up   Shift or ↑ nose down   J jump out   R reset   E get out';
     return true;

@@ -185,14 +185,19 @@ function pose(p, anim, t, look, carrying = false) {
       break;
     }
     case 'swim': {
-      // Face down along the heading, back at the water line (y), head lifted; front crawl and flutter kick.
-      const ph = t * 0.6 * TAU;
-      p.bodyRx = -(Math.PI / 2 - 0.2);
+      // Face down along the heading, back at the water line (y), head lifted; freestyle roll and flutter kick.
+      const ph = t * 0.72 * TAU;
+      const roll = Math.sin(ph);
+      p.bodyRx = -(Math.PI / 2 - 0.18);
       p.bodyY = -HIP_Y - 0.12;
-      p.headRx = 0.65;
-      p.armL[0] = ph % TAU; p.armR[0] = (ph + Math.PI) % TAU; p.armL[1] = -0.12; p.armR[1] = 0.12;
-      p.elbowL = 0.3; p.elbowR = 0.3;
-      p.legL[0] = 0.22 * Math.sin(ph * 3); p.legR[0] = -0.22 * Math.sin(ph * 3); p.kneeL = 0.2; p.kneeR = 0.2;
+      p.headRx = 0.62;
+      p.headRy = -0.14 * roll;
+      p.torsoRy = 0.32 * roll;
+      p.roll = 0.18 * roll;
+      p.armL[0] = ph % TAU; p.armR[0] = (ph + Math.PI) % TAU; p.armL[1] = -0.16; p.armR[1] = 0.16;
+      p.elbowL = 0.32 + 0.72 * Math.max(0, Math.sin(ph));
+      p.elbowR = 0.32 + 0.72 * Math.max(0, -Math.sin(ph));
+      p.legL[0] = 0.24 * Math.sin(ph * 3); p.legR[0] = -0.24 * Math.sin(ph * 3); p.kneeL = 0.24; p.kneeR = 0.24;
       break;
     }
     case 'sit':
@@ -216,9 +221,13 @@ function pose(p, anim, t, look, carrying = false) {
       break;
     }
     default: { // idle, stand
-      const b = Math.sin(t * 1.4);
-      p.armL[0] = 0.02 + 0.025 * b; p.armR[0] = 0.02 - 0.025 * b;
-      p.torsoRx = 0.01 * b;
+      const b = Math.sin(t * 1.65);
+      const sway = Math.sin(t * 0.58);
+      p.armL[0] = 0.03 + 0.03 * b; p.armR[0] = 0.03 - 0.03 * b;
+      p.elbowL = 0.18 + 0.03 * b; p.elbowR = 0.18 - 0.03 * b;
+      p.kneeL = 0.05; p.kneeR = 0.04;
+      p.torsoRx = 0.015 * b;
+      p.headRy = 0.06 * sway;
     }
   }
 }
@@ -269,7 +278,9 @@ function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, res
     }
     f.hipLimit = f.y + Math.sqrt(Math.max(0, (THIGH + SHIN - .002) ** 2 - f.x ** 2 - f.forward ** 2));
   }
-  const hip = Math.min(HIP_Y - 0.014 * gait.run, feet[0].hipLimit, feet[1].hipLimit);
+  const sprint = gait.sprint ?? 0;
+  const bounce = -((0.01 + 0.016 * gait.run + 0.018 * sprint) * (0.5 - 0.5 * Math.cos(gait.phase * TAU * 2))) * gait.weight;
+  const hip = Math.min(HIP_Y - 0.014 * gait.run - 0.018 * sprint + bounce, feet[0].hipLimit, feet[1].hipLimit);
   solveLeg(feet[0], hip);
   solveLeg(feet[1], hip);
   p.bodyY = hip - HIP_Y;
@@ -278,15 +289,19 @@ function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, res
 
   const stride = Math.cos((gait.phase - 0.1) * TAU);
   const { weight, run } = gait;
-  const arm = stride * weight * (0.32 + 0.4 * run) * gait.forward;
+  const arm = stride * weight * (0.38 + 0.50 * run + 0.28 * sprint) * gait.forward;
   p.armL[0] -= arm;
   p.armR[0] += arm;
-  p.armL[1] -= 0.19 * Math.abs(gait.side) * weight;
-  p.armR[1] += 0.19 * Math.abs(gait.side) * weight;
-  p.elbowL += (0.08 + 0.91 * run + 0.17 * Math.max(0, -stride)) * weight;
-  p.elbowR += (0.08 + 0.91 * run + 0.17 * Math.max(0, stride)) * weight;
-  p.torsoRy += stride * (0.05 + 0.07 * run) * weight;
-  p.torsoRx -= (0.04 + 0.16 * run) * weight * gait.forward;
+  // Natural cross-body arm drive when running fast, plus outward clearance on sidestep.
+  const tuck = (0.04 * run + 0.07 * sprint) * weight * Math.max(0, gait.forward);
+  p.armL[1] += tuck * Math.max(0, -stride) - 0.19 * Math.abs(gait.side) * weight;
+  p.armR[1] -= tuck * Math.max(0, stride) - 0.19 * Math.abs(gait.side) * weight;
+  p.elbowL += (0.12 + 0.94 * run + 0.42 * sprint + 0.24 * Math.max(0, -stride)) * weight;
+  p.elbowR += (0.12 + 0.94 * run + 0.42 * sprint + 0.24 * Math.max(0, stride)) * weight;
+  p.torsoRy += stride * (0.065 + 0.095 * run + 0.065 * sprint) * weight;
+  p.torsoRx -= (0.042 + 0.18 * run + 0.11 * sprint) * weight * gait.forward;
+  p.headRx += (0.09 * run + 0.07 * sprint) * weight * gait.forward;
+  p.roll += (0.018 + 0.024 * run) * weight * Math.sin(gait.phase * TAU);
   if (anim === 'flee') {
     p.armL[0] += (0.58 + 0.15 * stride) * weight;
     p.armR[0] += (0.36 - 0.15 * stride) * weight;

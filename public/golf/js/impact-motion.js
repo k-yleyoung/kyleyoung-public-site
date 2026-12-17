@@ -13,19 +13,19 @@ export function punchPose(p, t, left) {
   const hand = left ? p.armL : p.armR;
   const guard = left ? p.armR : p.armL;
   const sign = left ? -1 : 1;
-  const extend = smooth(t / .31) * (1 - smooth((t - .33) / .48));
-  const weight = smooth(t / .14) * (1 - smooth((t - .67) / .33));
-  const twist = .44 * extend - .12 * Math.sin(t * Math.PI);
+  const extend = smooth(t / .24) * (1 - smooth((t - .3) / .45));
+  const weight = smooth(t / .11) * (1 - smooth((t - .68) / .32));
+  const twist = .56 * extend - .14 * Math.sin(t * Math.PI);
   p.torsoRy += sign * twist;
-  p.torsoRx -= .19 * extend;
-  p.headRy -= sign * twist * .78;
-  p.headRx += .075 * extend;
-  hand[0] += (.47 + extend * 1.24 - hand[0]) * weight;
-  hand[1] += sign * .22 * extend;
-  guard[0] += (.65 - guard[0]) * weight;
-  guard[1] -= sign * .16 * weight;
-  p.elbowR += (1.7 * (left ? 1 : 1 - extend) - p.elbowR) * weight;
-  p.elbowL += (1.7 * (left ? 1 - extend : 1) - p.elbowL) * weight;
+  p.torsoRx -= .23 * extend;
+  p.headRy -= sign * twist * .82;
+  p.headRx += .09 * extend;
+  hand[0] += (.48 + extend * 1.32 - hand[0]) * weight;
+  hand[1] += sign * .2 * extend;
+  guard[0] += (.68 - guard[0]) * weight;
+  guard[1] -= sign * .18 * weight;
+  p.elbowR += (1.75 * (left ? 1 : 1 - extend) - p.elbowR) * weight;
+  p.elbowL += (1.75 * (left ? 1 - extend : 1) - p.elbowL) * weight;
 }
 
 /**

@@ -12,7 +12,7 @@ const EXTENT = 25;
 // Light-space depth spans the orthographic near/far range (metres).
 const DEPTH_RANGE = 99.9;
 // The far cascade: 280 m square, centred ahead of the camera.
-export const FAR_RESOLUTION = 2048;
+export const FAR_RESOLUTION = 1536;
 export const FAR_EXTENT = 140;
 const FAR_DEPTH = 420;
 const FAR_AHEAD = 95;
@@ -97,8 +97,8 @@ fn scatteredLight(pixel: vec2f, size: vec2f, z: f32) -> vec3f {
   let distance = min(120., z / max(.01,-view.z));
   let jitter = fract(52.982 * fract(dot(pixel,vec2f(.06711,.00584))));
   var lit = 0.;
-  for (var i=0; i<12; i++) {
-    let t = distance * pow((f32(i)+jitter)/12., 1.6);
+  for (var i=0; i<8; i++) {
+    let t = distance * pow((f32(i)+jitter)/8., 1.6);
     let p = vec4f(view * t, 1.);
     let clip = (sun.fromView * p).xyz;
     if (boxEdge(clip) < .97) {
@@ -110,7 +110,7 @@ fn scatteredLight(pixel: vec2f, size: vec2f, z: f32) -> vec3f {
     }
   }
   let glow = smoothstep(.6,1.,phase) * (.12 + .88*pow(max(phase,0.),10.));
-  return sun.tint.rgb * (glow * lit / 12. * min(distance, 120.) * sun.power * .0062);
+  return sun.tint.rgb * (glow * lit / 8. * min(distance, 120.) * sun.power * .0062);
 }
 // Contact-hardening shade: a four-texel blocker search estimates how far the
 // caster sits above the receiver, so a tyre or wall base stays crisp while
@@ -158,14 +158,13 @@ fn farShade(view: vec4f) -> f32 {
   let uv = clip.xy * vec2f(.5,-.5) + .5;
   let d = clip.z * .5 + .5 - .00012;
   let r = 1.35 / ${FAR_RESOLUTION.toFixed(1)};
-  let disk = array<vec2f, 8>(
-    vec2f(.98,.17), vec2f(-.17,.98), vec2f(-.98,-.17), vec2f(.17,-.98),
-    vec2f(.38,.38), vec2f(-.38,.38), vec2f(-.38,-.38), vec2f(.38,-.38));
+  let disk = array<vec2f, 4>(
+    vec2f(.92,.38), vec2f(-.38,.92), vec2f(-.92,-.38), vec2f(.38,-.92));
   var lit = 0.;
-  for (var i = 0; i < 8; i++) {
+  for (var i = 0; i < 4; i++) {
     lit += textureSampleCompareLevel(farlight, pcf, uv + disk[i] * r, d);
   }
-  return sun.power * fade * (1. - .125 * lit);
+  return sun.power * fade * (1. - .25 * lit);
 }
 // Blend the cascades across the edge of the sharp map.
 fn cascadeShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {

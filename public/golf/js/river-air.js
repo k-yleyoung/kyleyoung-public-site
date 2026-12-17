@@ -85,6 +85,9 @@ export function pilot(f, dt, input) {
   return f;
 }
 
+const TRAFFIC_TO_FLEET = { single: 'sky', turboprop: 'cargo', bizjet: 'twin', airliner: 'twin', heavy: 'jumbo', fighter: 'falcon', bomber: 'wing' };
+const fleetById = (id) => FLEET.find((s) => s.id === id) ?? FLEET[0];
+
 export class RiverAir {
   constructor(r) {
     this.r = r;
@@ -128,17 +131,56 @@ export class RiverAir {
   candidate(p) {
     if (this.active || !this.available(true)) return null;
     const fleet = this.life?.fleet;
-    return fleet ? fleet.candidate(p) : this.available() ? boardingCandidate(p, this.r.world) : null;
+    if (!fleet) return this.available() ? boardingCandidate(p, this.r.world) : null;
+    const direct = fleet.candidate(p);
+    if (direct) return direct;
+    // Also allow easy arcade boarding from either side of parked fleet planes or hijacking grounded AI traffic planes.
+    let best = null, bestD = 5.5;
+    for (const f of fleet.book.frames) {
+      if (f.state !== 'parked') continue;
+      const d = Math.hypot(f.x - p.x, f.z - p.z) - f.spec.span * 0.25;
+      if (d < bestD) { bestD = d; best = { kind: 'plane', id: f.id, x: p.x, z: p.z, reach: 6, frame: f,
+        label: f.military ? `Steal ${f.spec.name}` : `Fly ${f.spec.name}` }; }
+    }
+    for (const q of this.life?.traffic?.planes ?? []) {
+      if (!q.onGround || q.stricken || q.gone || q.speed > 18) continue;
+      const reach = Math.max(4.5, q.span * 0.45);
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < reach + 3 && d - q.span * 0.2 < bestD) {
+        bestD = d - q.span * 0.2;
+        best = { kind: 'plane', id: `traffic:${q.id}`, x: p.x, z: p.z, reach: reach + 4, airTraffic: q,
+          label: `Hijack ${q.callsign || q.kind}` };
+      }
+    }
+    return best;
   }
   board() {
     const c = this.candidate(this.r.player);
+    if (c?.airTraffic) {
+      const q = c.airTraffic, planes = this.life.traffic.planes;
+      const idx = planes.indexOf(q);
+      if (idx >= 0) planes.splice(idx, 1);
+      if (this.life.traffic.runwayOwner === q.id) this.life.traffic.runwayOwner = null;
+      const spec = fleetById(TRAFFIC_TO_FLEET[q.kind]);
+      const synthetic = { id: `hijack:${q.id}`, spec, x: q.x, z: q.z, heading: q.heading, military: isMilitary(spec) };
+      this.start(spec, true, false, synthetic);
+      if (!this.active) return;
+      this.state.phase = 'ground';
+      this.state.engine = 1;
+      this.state.power = 0.45;
+      this.state.speed = Math.max(0, q.speed);
+      this.frame = null;
+      this.life.stolen({ ...synthetic, spec });
+      this.life.say(`Chillicothe traffic, ${q.callsign || spec.name} was just hijacked on the field!`);
+      return;
+    }
     if (!c?.frame) return this.start(FLEET[0], true, true);
     const book = this.life.fleet.book, frame = book.take(c.frame);
     if (!frame) return;
     this.start(frame.spec, true, false, frame);
     if (!this.active) return book.restore(frame);
     if (frame.military) this.life.stolen(frame);
-    else this.life.say(`Chillicothe traffic, ${frame.spec.name}, starting up on the ramp, Chillicothe.`);
+    else this.life.say(`Chillicothe traffic, ${frame.spec.name}, taking off from Chillicothe.`);
   }
   /** Optional landing assist (B in flight, or the Assist button): holds the centre stripe on final. Remembered. */
   get assist() {
@@ -235,15 +277,18 @@ export class RiverAir {
     const face = f.heading + Math.PI / 2;
     Promise.resolve(r.teleport?.(x, z, face)).then(() => { if (r.cam) { r.cam.yaw = face; r.cam.fresh = true; } }).catch(() => {});
   }
-  /** E in the air in a military jet: the seat fires, the jet goes on without its pilot and comes down. */
+  /** Bail out in the air: the seat/pilot jumps with a parachute while the plane comes down. */
   eject() {
     const r = this.r, f = this.state, spec = this.spec;
     const y = fieldLevel(f, this.ground) + f.altitude;
     this.life?.traffic.debris(spec.id, f, spec.span, y);
     let x = f.x - Math.cos(f.heading) * 60, z = f.z - Math.sin(f.heading) * 60;
     for (let d = 0; d < 200 && r.world.buildingAt?.(x, z, true); d += 10) { x += Math.sin(f.heading) * 10; z -= Math.cos(f.heading) * 10; }
+    const chuteStarter = r.local?.extras?.planes?.startChute;
+    const heading = f.heading, speed = f.speed;
     this.end('eject');
-    r.teleport?.(x, z, f.heading)?.catch?.(() => {});
+    if (chuteStarter) chuteStarter.call(r.local.extras.planes, f.x, y, f.z, heading, speed);
+    else r.teleport?.(x, z, heading)?.catch?.(() => {});
   }
   /** A mid-air collision with traffic (airport-air-traffic.js): the player's aircraft breaks up and falls. */
   midair(e) {
@@ -279,19 +324,25 @@ export class RiverAir {
     const r = this.r;
     const f = this.state, manual = !!f.manual;
     if (r.hud.overlayOpen || r.socialOpen || r.player.mode !== 'foot') return this.end();
-    // a fleet aircraft: E gets out once it has stopped on the ground; in the air a military jet ejects the pilot
+    // a fleet aircraft: E gets out on the ground; in the air, E or J bails out with a parachute
+    const bail = i.interact || r.input?.keys?.has?.('KeyJ');
     if (i.pause) return manual && canLeave(f) ? this.exit() : this.end();
-    if (i.interact) {
+    if (bail) {
       if (!manual) return this.end();
       if (canLeave(f)) return this.exit();
-      if (isMilitary(this.spec) && f.phase === 'cruise' && f.altitude > 25) return this.eject();
-      this.hint(f.phase === 'cruise' ? 'Land and stop to get out' : 'Stop to get out · S brakes');
+      if (f.phase === 'cruise' && f.altitude > 16) return this.eject();
+      if (i.interact) this.hint(f.phase === 'cruise' ? 'Land to exit · E / J to bail out' : 'Stop to get out · S brakes');
     }
     if (f.spec && i.horn) this.toggleAssist();
+    if (manual && f.phase === 'start' && (i.forward > 0 || i.throttle > 0 || i.run)) {
+      Object.assign(f, { phase: 'ground', engine: 1, power: 0.4 });
+    }
     if (manual && f.phase === 'ground') {
       const [steer, lift] = flightControls(f, dt, i);
       const x0 = f.x, z0 = f.z;
-      groundRoll(f, this.spec, dt, { steer, lift, boost: !!i.run, brake: !!(i.jumpHeld || i.handbrake) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
+      f.holdW = lift > 0.25 ? (f.holdW ?? 0) + dt : 0;
+      const boost = !!(i.run || f.holdW > 0.45 || f.speed > 11);
+      groundRoll(f, this.spec, dt, { steer, lift, boost, brake: !!(i.jumpHeld || i.handbrake) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
       const hit = f.phase === 'ground' ? this.groundHit(f) : null;
       if (hit && Math.abs(f.speed) < 6) {
         Object.assign(f, { x: x0, z: z0, speed: 0 });
@@ -427,6 +478,7 @@ export class RiverAir {
       const above = d * (0.241 + 0.139 * THREE.MathUtils.smoothstep(f.altitude, 0, 100));
       camera.position.set(f.x - Math.sin(a) * d, y + above, f.z + Math.cos(a) * d);
       camera.lookAt(f.x + Math.sin(a) * d * 0.16, y + f.pitch * d * 0.38, f.z - Math.cos(a) * d * 0.16);
+      r.setRoamFov?.(60 + Math.min(14, (f.speed / 120) * 14));
     }
     r.updateWeatherView(dt, null);
     const night = r.visibleWeather.night || 0;

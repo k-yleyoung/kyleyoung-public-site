@@ -771,7 +771,8 @@ export class Roam {
       if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
-    const input = { move, run: !i.run, jump: i.jump }; // run by default, hold Shift to walk
+    const walk = !!i.walk || !!this.aiming;
+    const input = { move, run: !walk, sprint: !!i.run && !walk, jump: i.jump, assist: true }; // run by default, Shift sprints, Alt walks
     const glide = this.inside?.rink?.step(a, input, dt);
     if (!glide) avatarStep(a, input, env, dt);
     else if (typeof glide === 'string') this.hud.showNotice(glide, 2);
@@ -2968,11 +2969,11 @@ export class Roam {
           if (lift <= 0 && t > 0) { lift = 0; this.flung.delete(q.id); }
           else { q.x += air.vx * step; q.z += air.vz * step; q.y = this.world.heightAt(q.x, q.z); }
         }
-        if (q.state === 'gone' || Math.abs(q.x - fx) > 160 || Math.abs(q.z - fz) > 160) continue;
+        if (q.state === 'gone' || Math.abs(q.x - fx) > 120 || Math.abs(q.z - fz) > 120) continue;
         people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
-          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 14)) ? this.env.floorAt : null,
-          staticPose: Math.hypot(q.x - fx, q.z - fz) > 70,
+          stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && Math.hypot(q.x - fx, q.z - fz) < 10)) ? this.env.floorAt : null,
+          staticPose: Math.hypot(q.x - fx, q.z - fz) > 45,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q), hit: gunplay.hitFor(this.pedHits, q.id, this.time), hurt: this.hitEffects?.hurtOf(q) });
       }
       // Police officers on foot around stopped cruisers (npc-officers.js).
@@ -2994,7 +2995,7 @@ export class Roam {
     vv.begin(this.camera.position);
     if (p.mode !== 'interior') {
       for (const u of this.vehicles.values()) {
-        if (Math.abs(u.x - fx) > 450 || Math.abs(u.z - fz) > 450) continue;
+        if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;
         const lean = u === v && this.vehicleViewLean(u);
         vv.add({ kind: u.kind, x: u.x, y: u.y, z: u.z, heading: u.heading,
           signal: u.wrecked && u.kind !== 'heli' && u.kind !== 'cart' ? 2
@@ -3008,7 +3009,7 @@ export class Roam {
           lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === v && this.highBeams)), id: u.id });
       }
       for (const c of this.systems.traffic.cars) {
-        if (Math.abs(c.x - fx) > 450 || Math.abs(c.z - fz) > 450) continue;
+        if (Math.abs(c.x - fx) > 360 || Math.abs(c.z - fz) > 360) continue;
         vv.add({ kind: c.kind, x: c.x, y: c.y ?? this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed,
           signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
@@ -3016,7 +3017,7 @@ export class Roam {
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;
-        if (Math.abs(pv.x - fx) > 450 || Math.abs(pv.z - fz) > 450) continue;
+        if (Math.abs(pv.x - fx) > 360 || Math.abs(pv.z - fz) > 360) continue;
         vv.add({ kind: pv.kind ?? 'police', colour: this.chase?.unitColour(u.id), x: pv.x, y: pv.y, z: pv.z, heading: pv.heading, pitch: pv.pitch, roll: pv.roll, steer: pv.steer, speed: pv.speed,
           wheelPitch: pv.pitch - (pv.impactMotion?.pitch ?? 0), wheelRoll: pv.roll - (pv.impactMotion?.roll ?? 0),
           deflation: pv.deflation, rimScrape: pv.rimScrape, rideDrop: pv.rideDrop, damageZone: pv.damageZone, lastHit: pv.lastHit, glassBroken: pv.glassBroken, health: pv.health, maxHealth: VEHICLES[pv.kind ?? 'police'].health, wrecked: pv.wrecked, burning: pv.burning, burnt: pv.burnt, siren: u.siren, lights: true, id: u.id });

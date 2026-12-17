@@ -1556,7 +1556,19 @@ export class Traffic {
    */
   _tryHold(car, conn, yieldAll = false) {
     if (conn.holders.has(car)) return true;
-    for (const x of conn.conflicts) if (x.holders.size) return false;
+    const force = this.drivers && (car._jWait ?? 0) > 4.5;
+    for (const x of conn.conflicts) {
+      if (!x.holders.size) continue;
+      if (!force) return false;
+      let active = false;
+      for (const o of x.holders) {
+        if (!o._aside && !o.disabled && !o.wrecked && !o.abandoned && (o._stuck ?? 0) < 3.5 && (o._jam ?? 0) < 4.5) {
+          active = true;
+          break;
+        }
+      }
+      if (active) return false;
+    }
     const atStopSign = this._stopAt[conn.fromLane] !== null;
     if (conn.yielding || atStopSign || yieldAll) {
       for (const x of conn.conflicts) {
@@ -1568,13 +1580,15 @@ export class Traffic {
         if (!atStopSign && !yieldAll && x.yielding) continue;
         for (const o of x.approach) {
           if (o === car || o._redStop) continue; // held at a red light: not coming
+          if (this.drivers && o.speed < 0.7 && (o._wait || (o._stuck ?? 0) > 0.5 || o.incident)) continue;
           const dEnd = o._route[0].length - o._s;
           if (dEnd < 15 || dEnd / Math.max(o.speed, 1) < YIELD_TIME) return false;
         }
       }
     }
     const target = this._paths[conn.toLane];
-    for (const o of target.cars) if (o._s < (o.length + car.length) / 2 + 4 && o.speed < 2) return false;
+    const clearance = force ? 1.5 : 4;
+    for (const o of target.cars) if (o._s < (o.length + car.length) / 2 + clearance && o.speed < 2) return false;
     conn.holders.add(car);
     car._holds.add(conn);
     return true;
@@ -1631,7 +1645,8 @@ export class Traffic {
       if (c._body) slides++;
       // Sliding or off the lane after a crash: in the way where it is, but nobody's car to follow.
       c._aside = !!(c._body || c._offroad) || (c.speed < 3 && (c._parked || (Math.abs(c._shift) > 0.9 && c._shiftTo !== 0)
-        || (c.speed < 0.5 && (c.abandoned || (!!c.incident && c.incident.phase !== 'resume')))));
+        || (c.speed < 0.5 && (c.abandoned || (!!c.incident && c.incident.phase !== 'resume')))))
+        || (D && c.speed < 0.25 && !c._redStop && (c._jam ?? 0) > 4.5 && c._route[0].lane >= 0);
       if (c._aside) extra.push(asideObstacle(c));
       if (c.driver) extra.push(walkerObstacle(c.driver, c));
       const p = c._route[0];
@@ -1833,13 +1848,23 @@ export class Traffic {
       if (lead && lead.car._wait && lead.d < 60) wait = true;
       car._wait = wait;
       // Junctions: claim the turn ahead in good time, or stop at the end of the lane.
+      let waitingJunction = false;
       if (!redStop && !stopSign && p0.lane >= 0 && next && next.lane < 0 && !next.holders.has(car)) {
         const dEnd = p0.length - car._s;
         // The first car claims the turn; with drivers, a car close behind one already going through follows it.
         const front = !p0.cars.some((o) => o !== car && o._s > car._s)
           || (D && !!lead && lead.d < v * 2.5 + 12 && commits(lead.car, p0.lane));
         const claim = front && dEnd < (v * v) / (2 * comfort) + CLAIM_MARGIN && this._tryHold(car, next);
-        if (!claim) stopAt(laneRoom);
+        if (!claim) {
+          stopAt(laneRoom);
+          if (v < 0.5 && dEnd < 16) waitingJunction = true;
+        }
+      }
+      if (D) {
+        car._jWait = waitingJunction ? (car._jWait ?? 0) + h : 0;
+        car._waitingRed = redStop;
+        car._waitingStop = stopSign;
+        car._waitingPull = !!(car.incident || car._pull || blocked);
       }
       if (D) {
         // A junction just beyond this one (or beyond a short lane): drivers see it coming and slow to a speed they
@@ -1921,6 +1946,7 @@ export class Traffic {
       car.speed = nv;
       car._s += car._ds;
       car._stuck = nv < 0.2 && !car._wait ? car._stuck + h : 0;
+      if (D) car._jam = nv < 0.2 && !car._waitingRed && !car._waitingStop && !car._waitingPull ? (car._jam ?? 0) + h : 0;
       while (car._s > car._route[0].length) {
         if (car._route.length === 1) { gone.add(car); break; }
         car._s -= car._route[0].length;
@@ -1933,7 +1959,8 @@ export class Traffic {
         if (now.lane < 0 && !now.holders.has(car)) { now.holders.add(car); car._holds.add(now); }
         this._extend(car);
       }
-      if (car._stuck > STUCK_LIMIT && !gone.has(car) && !inSight(players, car.x, car.z)) {
+      if ((car._stuck > STUCK_LIMIT || (D && players?.length && (car._jam ?? 0) > 18 && !someoneNear(players, car.x, car.z, 45)))
+          && !gone.has(car) && (D && (car._jam ?? 0) > 18 || !inSight(players, car.x, car.z))) {
         gone.add(car);
         this.removedStuck++;
       }
