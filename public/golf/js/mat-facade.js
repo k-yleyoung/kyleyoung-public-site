@@ -590,6 +590,15 @@ bool matFacade(int m, inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist, fl
   #ifdef MAT_OFF
   return false;
   #endif
+  // Distant facades sit well beyond every micro-detail fade; keep macro tinting without heavy noise ALU.
+  if (dist > 180.0 && ((m >= 1 && m <= 8) || m == 12 || m == 13 || m == 20 || m == 24)) {
+    col = base;
+    mfAlbedo = base;
+    mfRough = m == 13 ? 0.45 : m == 2 || m == 7 ? 0.58 : 0.85;
+    mfPorosity = (m == 1 || m == 20 || m == 3 || m == 6 || m == 12 || m == 24) ? 0.28 : 0.1;
+    mfActive = true;
+    return true;
+  }
   // Faces written without uvs carry (0, 0): map them in world space at absolute height.
   if (length(fwidth(uv)) < 1e-7) uv = abs(N.y) > 0.6 ? vWorld.xz : vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
   mfWear = matWearAt(vWorld, N);
@@ -631,7 +640,9 @@ vec3 matFacadeSurface(inout vec3 col, vec3 N, vec3 V, float dist) {
   return N;
   #endif
   float height = mfActive ? mfHeight : 0.0;
-  vec3 bumped = matBump(N, vWorld, height * (1.0 - smoothstep(60.0, 120.0, dist)));
+  vec3 bumped = (dist < 120.0 && height > 1e-5)
+    ? matBump(N, vWorld, height * (1.0 - smoothstep(60.0, 120.0, dist)))
+    : N;
   if (!mfActive) return N;
   col *= 1.0 - 0.45 * mfCavity * mfCavity;
   float wet = clamp(uWetness, 0.0, 1.0);

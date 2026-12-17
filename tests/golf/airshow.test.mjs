@@ -177,3 +177,15 @@ test('the boarding prompt appears only beside N5807R with the airport on the map
   assert.equal(boardingCandidate({ x: BOARDING[0] + 20, z: BOARDING[1] }, world), null);
   assert.equal(boardingCandidate(at, { inBounds: () => false }), null);
 });
+test('jets light metallic paint, anti-collision strobes and afterburner plumes under boost', () => {
+  const dart = FLEET.find((s) => s.id === 'dart');
+  const jet = aircraft(dart, false);
+  assert.ok(jet.body.material.shininess >= 70);
+  const cones = jet.root.children.filter((c) => c.geometry?.type === 'CylinderGeometry');
+  assert.equal(cones.length, 4, 'two nozzles each have an outer and inner afterburner cone');
+  jet.update(1, 0.9, 0.2, true, 0.48, false);
+  assert.ok(cones.every((c) => !c.visible), 'parked still display keeps plumes off');
+  jet.update(2, 0.95, 0.2, false, 0.48, true);
+  assert.ok(cones.every((c) => c.visible && c.scale.z > 3), 'boosted jet extends afterburner plumes');
+  disposeAircraft(jet.root);
+});

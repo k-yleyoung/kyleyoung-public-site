@@ -772,13 +772,21 @@ function visitors(m, id, parked, rotors) {
     );
 }
 
+const JET_PLUMES = {
+  dart: { nozzles: [[-5.012, 2.053, 15.16], [5.012, 2.053, 15.16]], r: 0.62, afterburner: true },
+  falcon: { nozzles: [[-1.057, 2.053, 7.59], [1.057, 2.053, 7.59]], r: 0.38, afterburner: true },
+  twin: { nozzles: [[-6.543, 2.015, 1.12], [6.543, 2.015, 1.12]], r: 0.46, afterburner: false },
+  wing: { nozzles: [[-3.52, 3.412, 2.67], [3.52, 3.412, 2.67]], r: 0.36, afterburner: false },
+  jumbo: { nozzles: [[-10.9, 3.28, -1.62], [10.9, 3.28, -1.62], [-20.79, 4.04, 5.55], [20.79, 4.04, 5.55]], r: 0.62, afterburner: false },
+};
+
 export function aircraft(spec, parked = false) {
   const root = new THREE.Group(),
     m = new Mesher(),
     pivots = [];
   if (spec.id === 'sky') family(m, pivots);
   else if (spec.id !== 'jumbo') visitors(m, spec.id, parked, pivots);
-  const paint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 32, specular: 0x242423 });
+  const paint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 72, specular: 0x626b75 });
   const body = new THREE.Mesh(spec.id === 'jumbo' ? airlinerGeometry(parked, true) : m.build(), paint);
   root.add(body);
   root.name = spec.name;
@@ -803,7 +811,49 @@ export function aircraft(spec, parked = false) {
   );
   beacon.position.set(0, topY, topZ);
   beacon.visible = false;
-  root.add(markers, beacon);
+  const strobeMat = new THREE.MeshBasicMaterial({ color: 0xf4f9ff });
+  const strobeGeo = new THREE.SphereGeometry(radius * 0.72, 7, 5);
+  const strobes = [-1, 1].map((side) => {
+    const s = new THREE.Mesh(strobeGeo, strobeMat);
+    s.position.set(side * wingX, wingY, wingZ);
+    s.visible = false;
+    return s;
+  });
+  const plumeSpec = JET_PLUMES[spec.id];
+  let plumes = null;
+  if (plumeSpec) {
+    const coneGeo = new THREE.CylinderGeometry(plumeSpec.r * 0.85, plumeSpec.r * 0.06, 1, 12, 1, true);
+    coneGeo.translate(0, -0.5, 0);
+    coneGeo.rotateX(Math.PI / 2);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: plumeSpec.afterburner ? 0xff7b28 : 0xffa652,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: plumeSpec.afterburner ? 0xcbe8ff : 0xffe4b8,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const cones = plumeSpec.nozzles.map(([nx, ny, nz]) => {
+      const outer = new THREE.Mesh(coneGeo, outerMat);
+      outer.position.set(nx, ny, nz);
+      outer.visible = false;
+      const inner = new THREE.Mesh(coneGeo, innerMat);
+      inner.position.set(nx, ny, nz);
+      inner.visible = false;
+      root.add(outer, inner);
+      return { outer, inner };
+    });
+    plumes = { ...plumeSpec, outerMat, innerMat, cones };
+  }
+  root.add(markers, beacon, ...strobes);
   const rotors = pivots.map(([x, y, z, r, count]) => {
     const prop = new THREE.Mesh(propeller(r, count, count === 2), paint);
     prop.position.set(x, y, z);
@@ -828,9 +878,28 @@ export function aircraft(spec, parked = false) {
     root,
     body,
     rotors,
-    update(time, power, night, still, elapsed = 0) {
-      beacon.visible = power > 0.15 && (still || elapsed % 1.52 < 0.168);
+    update(time, power, night, still, elapsed = 0, boost = false) {
+      const pulse = elapsed % 1.52;
+      beacon.visible = power > 0.15 && (still || pulse < 0.15 || (pulse > 0.24 && pulse < 0.34));
+      const strobeOn = power > 0.35 && !still && pulse > 0.44 && pulse < 0.52;
+      for (const s of strobes) s.visible = strobeOn;
       paint.emissive.setRGB(0.064 * night, 0.074 * night, 0.093 * night);
+      if (plumes) {
+        const thrust = (!still && power > 0.22) ? Math.min(1.4, Math.max(0, power - 0.18) * (boost ? 1.45 : 1.0)) : 0;
+        const flicker = 0.9 + 0.14 * Math.sin(elapsed * 47.0 + time * 3.0);
+        const len = (plumes.afterburner ? 5.2 : 2.1) * thrust * flicker;
+        const show = len > 0.18;
+        plumes.outerMat.opacity = Math.min(0.82, 0.25 + 0.48 * thrust);
+        plumes.innerMat.opacity = Math.min(0.92, 0.3 + 0.58 * thrust);
+        for (const { outer, inner } of plumes.cones) {
+          outer.visible = show;
+          inner.visible = show && thrust > 0.35;
+          if (show) {
+            outer.scale.set(0.92 + 0.18 * thrust, 0.92 + 0.18 * thrust, len);
+            inner.scale.set(0.55, 0.55, len * 0.62);
+          }
+        }
+      }
       for (const { prop, disc } of rotors) {
         disc.visible = power > 0.22;
         prop.visible = !disc.visible || !still;

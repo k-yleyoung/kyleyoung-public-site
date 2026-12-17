@@ -5450,30 +5450,39 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           #endif
           reflection += uTwilight * (1.-uCloud) * vec3(1.,.45,.15)
             * (.33*openSky + pow(max(0., dot(R,uLowSun)),24.));
+          float glint = pow(max(dot(R, uSunDir), 0.0), 96.0) * (1.0 - 0.85 * uCloud) * (1.0 - uNight);
+          reflection += vec3(1.0, 0.94, 0.82) * 1.15 * glint;
           float nv = max(dot(N, V), 0.0);
           float fres = .26 + .64 * pow(1.0 - nv, 4.0);
           // The glazing colour supplies a constant room seed for the entire window.
           float seed = fract(vCol.b * 13.71);
-          vec2 ray = vec2(dot(V.xz, vec2(N.z, -N.x)), -V.y) / max(nv, .17);
-          vec2 inset = uv + .055 * ray;
-          float detail = 1.0 - smoothstep(21., 52., dist);
-          vec3 inside = roomBehindWindow(uv, ray, seed, detail);
-          float blind = smoothstep(0.0, max(fwidth(inset.y), 0.009), inset.y - (0.42 + seed * 0.32)) * step(0.38, seed);
-          float slats = courseJoint(inset.y * 26.0, .3, fwidth(inset.y) * 26.0);
-          inside = mix(inside, vec3(.34, .32, .265) * (1.0 - .42 * slats), blind);
-          // Inset fabric folds and the room beyond shift behind the fixed
-          // sash at different speeds as the player passes the house.
-          float fold = inset.x * 16.0 + .24 * sin(inset.y * 4.6);
-          float fabric = .72 + .26 * cos(fold * 6.283185) * (1.0 - smoothstep(.16, .64, fwidth(fold)));
-          float width = .07 + .19 * seed + .06 * cos(4.8 * inset.y);
-          float drape = (1.0 - smoothstep(width, width + .025, min(inset.x, 1.0 - inset.x))) * step(.48, seed);
-          inside = mix(inside, vec3(.43, .375, .287) * fabric, drape);
-          // Interior shading around the jamb softly recesses the glazing into the casing.
           vec2 border = min(uv, 1.0 - uv);
+          float detail = 1.0 - smoothstep(21., 52., dist);
+          vec3 inside = vec3(0.06, 0.075, 0.085);
+          float blind = 0.0;
+          float slats = 0.0;
+          float fabric = 0.0;
+          float drape = 0.0;
+          if (dist < 110.0) {
+            vec2 ray = vec2(dot(V.xz, vec2(N.z, -N.x)), -V.y) / max(nv, .17);
+            vec2 inset = uv + .055 * ray;
+            inside = roomBehindWindow(uv, ray, seed, detail);
+            blind = smoothstep(0.0, max(fwidth(inset.y), 0.009), inset.y - (0.42 + seed * 0.32)) * step(0.38, seed);
+            slats = courseJoint(inset.y * 26.0, .3, fwidth(inset.y) * 26.0);
+            inside = mix(inside, vec3(.34, .32, .265) * (1.0 - .42 * slats), blind);
+            // Inset fabric folds and the room beyond shift behind the fixed
+            // sash at different speeds as the player passes the house.
+            float fold = inset.x * 16.0 + .24 * sin(inset.y * 4.6);
+            fabric = .72 + .26 * cos(fold * 6.283185) * (1.0 - smoothstep(.16, .64, fwidth(fold)));
+            float width = .07 + .19 * seed + .06 * cos(4.8 * inset.y);
+            drape = (1.0 - smoothstep(width, width + .025, min(inset.x, 1.0 - inset.x))) * step(.48, seed);
+            inside = mix(inside, vec3(.43, .375, .287) * fabric, drape);
+          }
+          // Interior shading around the jamb softly recesses the glazing into the casing.
           inside *= .54 + .46 * smoothstep(.0, .119, min(border.x, border.y));
           float bevel = smoothstep(.0, .035, min(border.x, border.y));
-          float dust = vnoise(uv * vec2(16., 3.7)) * (.017 + .067 * (1.0 - smoothstep(.0, .12, uv.y)));
-          col = (mix(inside, reflection * vec3(.77, .88, .98), fres) + detail * dust)
+          float dust = detail > 0.001 ? vnoise(uv * vec2(16., 3.7)) * (.017 + .067 * (1.0 - smoothstep(.0, .12, uv.y))) : 0.0;
+          col = (mix(inside, reflection * vec3(.84, .93, 1.02), fres) + detail * dust)
             * (.41 + .59 * bevel);
           float cols = floor(vCol.r * 10.0 + 0.5);
           float rows = floor(vCol.g * 10.0 + 0.5);
@@ -5492,7 +5501,8 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           }
           col = mix(col, vec3(0.77, 0.76, 0.72), bar * (1.0 - smoothstep(30.0, 90.0, dist)));
           float roomLit = smoothstep(0.50, 0.56, seed);
-          vec3 roomGlow = mix(vec3(0.47, 0.235, 0.10), vec3(0.28, 0.29, 0.24), smoothstep(0.73, 0.99, seed));
+          vec3 roomGlow = mix(vec3(0.62, 0.34, 0.13), vec3(0.38, 0.42, 0.40), smoothstep(0.76, 0.99, seed))
+            * (0.78 + 0.42 * smoothstep(0.05, 0.85, uv.y));
           emission = roomGlow * (uNight * uNight * roomLit * (1.0 - 0.77 * fres) * (1.0 - 0.94 * bar))
             * (0.75 + 0.25 * smoothstep(0.0, 0.09, min(border.x, border.y))) * (1.0 - 0.20 * blind * slats - .45 * drape * fabric);
           spec = 0.6;

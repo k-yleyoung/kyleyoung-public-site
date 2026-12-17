@@ -485,7 +485,8 @@ export class RiverAir {
     this.display.update(f, spec, night, still);
     // with the engine running on the ground the prop shows its blur disc even at idle; before the catch it only turns
     const power = f.power ?? 0.81, shown = f.engine === undefined ? power : f.engine > 0.3 ? Math.max(power, 0.24) : Math.min(power, 0.1);
-    model.update(f.angle ?? r.time * 25, shown, night, still, r.time);
+    const boost = !!(r.input.peek().run || shown > 0.85);
+    model.update(f.angle ?? r.time * 25, shown, night, still, r.time, boost);
     this.fx?.update(dt, f, spec, { groundAt: this.ground, paved: this.paved ??= (x, z) => { const k = r.world.surfaceAt?.(x, z); return k === SURFACE.PATH || k === SURFACE.ROAD; },
       night, viewport: r.renderer.domElement?.height ?? 800 });
     r.updateHeadlights(null, 0, true);

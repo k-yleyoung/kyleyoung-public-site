@@ -3032,7 +3032,7 @@ export class Roam {
           wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
           colour: u.colour, trimId: u.trimId, variant: u.variant, deflation: u.deflation, rimScrape: u.rimScrape, rideDrop: u.rideDrop, damageZone: u.damageZone, lastHit: u.lastHit, glassBroken: u.glassBroken, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, burning: u.burning, burnt: u.burnt, rotor: u.rotor,
           braking: u === v ? this.driveBraking : undefined, cockpit: u === v && this.cam.cockpitActive,
-          handbrake: u === v && this.driveHandbrake,
+          handbrake: u === v && this.driveHandbrake, boosting: u === v && !!u.boosting,
           lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === v && this.highBeams)), id: u.id });
       }
       for (const c of this.systems.traffic.cars) {

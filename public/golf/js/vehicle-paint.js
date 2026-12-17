@@ -427,8 +427,8 @@ export function vehiclePaint(indoor = false, weather = null) {
             outgoingLight+=directionalLights[0].color*base*glint*step(.6,flake)*.35*(1.0-smoothstep(4.0,9.0,carDist));
           #endif
         }
-        float coat=(.07+.93*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
-        env*=1.25;
+        float coat=(.09+.91*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
+        env*=1.34;
         outgoingLight=mix(outgoingLight,env,clamp(coat,0.0,1.0));
       } else if(cls==2.0) {
         // Glass: reflections over the cabin, with the street visible through the far windows.
@@ -536,11 +536,11 @@ export function vehiclePaint(indoor = false, weather = null) {
       }
       if(vFinish.z>0.0) {
         // Lit lamps: a hot core that clips white, falling to the lens colour at the rim.
-        vec3 emission=vec3(1.05,.035,.022);
-        if(vFinish.x==4.0) emission=vec3(1.9,1.85,1.65)*mix(.55,1.0,facing);
-        if(vFinish.x==6.0) emission=vec3(1.5,1.52,1.56)*mix(.6,1.0,facing);
-        if(vFinish.x==7.0) emission=vec3(1.6,.045,.025)*mix(.6,1.0,facing);
-        if(vFinish.x==5.0) emission*=mix(.7,1.25,facing);
+        vec3 emission=vec3(1.18,.04,.025);
+        if(vFinish.x==4.0) emission=vec3(2.35,2.28,2.05)*mix(.58,1.0,facing);
+        if(vFinish.x==6.0) emission=vec3(1.85,1.88,1.92)*mix(.62,1.0,facing);
+        if(vFinish.x==7.0) emission=vec3(2.05,.055,.03)*mix(.62,1.0,facing);
+        if(vFinish.x==5.0) emission*=mix(.8,1.45,facing);
         outgoingLight+=vFinish.z*emission*(1.0-smoothstep(.53,.88,vPanel.w));
       }
     `

@@ -1929,6 +1929,7 @@ export class VehicleViews {
     this.#queueSmoke(v, K, k, root);
     const spin = this.#spin(v);
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
+    if (v.boosting && !v.wrecked && !v.burnt && K.kind !== 'heli' && K.kind !== 'cart') this.#queueTurbo(K, root, heading, speed);
     if (spin && K.wheels.length) {
       const turn = (speed * this.dt) / K.wheels[0].r;
       spin.wheel = (spin.wheel + turn) % (Math.PI * 2);
@@ -2276,6 +2277,37 @@ export class VehicleViews {
       this.emit[e] = this._p.x; this.emit[e + 1] = this._p.y; this.emit[e + 2] = this._p.z;
       this.emit[e + 3] = v.wrecked ? 9 : 2 + 9 * (0.35 - k) / 0.35;
       this.emit[e + 4] = v.wrecked ? 0.08 : 0.5 - k;
+    }
+  }
+
+  #queueTurbo(K, root, heading, speed) {
+    const exhaust = K.exhaust ??= (() => {
+      let tailZ = 1.95;
+      if (K.hitch == null && K.glows?.length) {
+        let best = -Infinity;
+        for (const g of K.glows) if (g.type === 1 && g.z > best) best = g.z;
+        if (best > -Infinity) tailZ = best + 0.04;
+      } else if (K.wheels?.length) {
+        let best = -Infinity;
+        for (const w of K.wheels) if ((K.hitch == null || w.z <= K.hitch) && w.z + w.r > best) best = w.z + w.r;
+        if (best > -Infinity) tailZ = best + 0.15;
+      }
+      return [-0.36, 0.28, tailZ];
+    })();
+    this._p.set(exhaust[0], exhaust[1], exhaust[2]).applyMatrix4(root);
+    if (this.sparkEmitCount < SPARK_EMIT_MAX) {
+      const e = this.sparkEmitCount++ * 6;
+      const blast = Math.max(9, Math.abs(speed) * 0.45 + 7);
+      const fx = Math.sin(heading), fz = -Math.cos(heading);
+      this.sparkEmit[e] = this._p.x; this.sparkEmit[e + 1] = this._p.y; this.sparkEmit[e + 2] = this._p.z;
+      this.sparkEmit[e + 3] = -fx * blast; this.sparkEmit[e + 4] = -fz * blast;
+      this.sparkEmit[e + 5] = 44;
+    }
+    if (this.emitCount < EMIT_MAX) {
+      const e = this.emitCount++ * 5;
+      this.emit[e] = this._p.x; this.emit[e + 1] = this._p.y; this.emit[e + 2] = this._p.z;
+      this.emit[e + 3] = 4.5;
+      this.emit[e + 4] = 0.38;
     }
   }
 

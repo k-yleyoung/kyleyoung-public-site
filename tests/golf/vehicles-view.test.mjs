@@ -153,3 +153,18 @@ test('crash and fire damage reach the paint shader and the lamp halos', () => {
   views.end(4);
   assert.equal(views.lampGlow.count, 0, 'wrecks and burnt shells never glow');
 });
+
+test('turbo boost emits rear exhaust sparks and puffs without colliding with engine damage', () => {
+  const views = new VehicleViews(VEHICLES, { max: 4 });
+  const origin = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, wheelSpin: 0, speed: 24, boosting: true };
+  views.begin(0.1);
+  views.end(0.1);
+  views.begin(0.2);
+  views.add({ ...origin, kind: 'car' });
+  assert.equal(views.sparkEmitCount, 1);
+  assert.equal(views.emitCount, 1);
+  assert.ok(views.sparkEmit[2] > 1.5 && views.sparkEmit[4] > 10, 'sparks trail behind tailpipe');
+  views.end(0.2);
+  assert.ok(views.sparks.visible && views.smoke.visible);
+  views.dispose();
+});
