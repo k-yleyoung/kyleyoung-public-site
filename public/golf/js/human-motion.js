@@ -85,13 +85,17 @@ export function applyMotion(p, m, t, seed = 0) {
   p.armR[0] += arm;
   p.elbowL += Math.max(0, arm) * 0.35;
   p.elbowR += Math.max(0, arm) * 0.4;
-  // Standing still: a slow contrapposto with an occasional settle of the shoulders.
+  // Standing still: a slow contrapposto with natural breathing and an occasional settle of the shoulders.
   if (m.idle > 0) {
     const ease = Math.min(1, m.idle / 1.2);
     const phase = (seed & 255) * 0.0245;
+    const breath = Math.sin(1.38 * t + phase);
     const settle = Math.max(0, Math.sin(0.23 * t + phase)) ** 6;
-    p.torsoRx += 0.018 * settle * ease;
-    p.headRx -= 0.03 * settle * ease;
+    p.torsoRx += (0.018 * settle + 0.008 * breath) * ease;
+    p.headRx -= (0.03 * settle + 0.004 * breath) * ease;
+    p.headRy += 0.018 * Math.sin(0.19 * t + phase * 1.7) * ease;
+    p.armL[0] -= 0.008 * breath * ease;
+    p.armR[0] -= 0.008 * breath * ease;
     p.armL[1] -= 0.02 * settle * ease;
     p.armR[1] += 0.02 * settle * ease;
     p.roll += 0.012 * Math.sin(0.31 * t + phase) * ease;

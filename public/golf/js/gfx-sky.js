@@ -195,8 +195,9 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
       n = normalize(n);
       // Domes: wrapped sun on the lit side, sky fill from above, darker toward the base.
       float sun = pow(clamp(dot(n, uGfxSun) * 0.6 + 0.4, 0.0, 1.0), 1.6);
+      float rim = pow(max(c, 0.0), 6.0) * 0.35 * (1.0 - smoothstep(0.0, 0.65, h));
       col = fill * (0.46 + 0.32 * n.y + 0.22 * rise) + vec3(0.04, 0.036, 0.03) * (1.0 - rise)
-        + light * (sun * (0.62 + 0.3 * b0) + silver * exp(-h * 6.0));
+        + light * (sun * (0.62 + 0.3 * b0) + rim + silver * exp(-h * 6.0));
       alpha = smoothstep(0.0, 0.06, h);
     }
   }

@@ -869,8 +869,8 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   const boostCharge = v.boost ?? 1;
   const boosting = Boolean(assist && !s.tracked && input.boost && throttle > 0.25 && !input.brake && !input.handbrake && !water && boostCharge > (v.boosting ? 0.01 : 0.08));
   v.boosting = boosting;
-  if (assist || v.boost !== undefined) v.boost = clamp(boostCharge + (boosting ? -0.36 : 0.18) * h, 0, 1);
-  const top = topBase * (boosting ? 1.28 : 1);
+  if (assist || v.boost !== undefined) v.boost = clamp(boostCharge + (boosting ? -0.34 : (assist ? 0.28 : 0.18)) * h, 0, 1);
+  const top = topBase * (boosting ? (assist ? 1.32 : 1.28) : 1);
   const pull = -G * (grade / Math.sqrt(1 + grade * grade));
   const over = 2 + extraDrag + (water ? 10 : 0);
   // A held rear brake stages a launch only at rest. Keep the existing
@@ -905,14 +905,14 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   if (throttle > 0.01 && sp >= -0.05) {
     const cap = top * throttle;
     if (sp < cap) {
-      const motor = s.accel * (v.engineTune ? 1.18 : 1) * (boosting ? 1.55 : 1) * accelShare * driveGrip;
+      const motor = s.accel * (v.engineTune ? 1.18 : 1) * (boosting ? (assist ? 1.65 : 1.55) : 1) * accelShare * driveGrip;
       // The staged start fills a little of the tyre capacity unused by the
       // normal launch. It never increases the speed governor or road grip.
       const spare = Math.max(0, s.grip * brakeGrip - motor);
       const boost = Math.min(spare, motor * .41) * (v.launchPull || 0) * (1 - smoothstep(4, 11, sp));
       // Real cars (s.power): tyre-limited off the line, then power / speed, minus rolling and air drag.
       const a = (s.power
-        ? (Math.min(motor, (s.power * (boosting ? 1.55 : 1)) / (s.mass * Math.max(sp, 1))) - (sp > 1 ? 0.15 + 0.6 * s.cda * sp * sp / s.mass : 0)) * throttle
+        ? (Math.min(motor, (s.power * (boosting ? (assist ? 1.65 : 1.55) : 1)) / (s.mass * Math.max(sp, 1))) - (sp > 1 ? 0.15 + 0.6 * s.cda * sp * sp / s.mass : 0)) * throttle
         : (motor + boost) * throttle * Math.max(0.05, 1 - s.fade * (sp / s.topSpeed) ** 2))
         * Math.min(1, (cap - sp) / s.taper) + pull;
       sp = Math.min(cap, sp + a * h);
@@ -1160,7 +1160,7 @@ function substep(v, s, input, world, h, ctx, hits) {
       target = clamp(target + align * drift, -s.maxSteer, s.maxSteer);
       reach = Math.max(reach, Math.abs(align * drift));
     }
-    let rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * (ctx.assist ? 1.65 : 1);
+    let rate = (steerIn === 0 ? s.steerReturn : s.steerRate) * (ctx.assist ? 1.8 : 1);
     if (!s.cart) {
       const correcting = v.lat * steerIn > .2 || (v.crashYaw || 0) * steerIn < 0;
       const ramp = ctx.assist

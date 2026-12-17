@@ -907,7 +907,17 @@ export class Roam {
     }
     if (v.kind !== 'heli' && v.kind !== 'cart') {
       const drift = this.driftChain.step(v, dt, { impact: hits.some(h => h.kind === 'body') ? Infinity : impact });
-      if (drift?.type === 'bank' && drift.record) this.sfx?.('pickup', 0.4);
+      if (drift?.type === 'bank' && drift.points >= 25) {
+        if (v.boost !== undefined) v.boost = Math.min(1, v.boost + 0.35);
+        const bonus = Math.min(400, Math.max(25, Math.round(drift.points / 150) * 25));
+        this.wallet?.awardCash?.(bonus)?.then?.(earned => {
+          if (earned > 0) {
+            this.hud.setCash(this.wallet.cash);
+            this.hud.showNotice(`Drift +$${earned}`, 1.7);
+          }
+        });
+        if (drift.record) this.sfx?.('pickup', 0.4);
+      }
     }
     const seat = seatPosition(v, 0);
     p.x = v.x;
@@ -2732,8 +2742,6 @@ export class Roam {
       if (p.mode === 'down' && !this.chase?.frameDown?.(c, focus, dt)) c.pitch += (0.9 - c.pitch) * (1 - Math.exp(-1.5 * dt));
     }
     if (!road) c.roadId = null;
-    const wide = road?.wide ?? 0;
-    this.setRoamFov(lerp(this.camera.fov, this.baseFov + wide, 1 - Math.exp(-5 * dt)));
     // Aiming: an over-the-shoulder camera, close behind the right shoulder; the crosshair is its centre.
     const aim = this.aiming && kind === 'foot';
     if (aim) focus = core.shoulderPoint([focus[0], this.avatar.y + 1.62, focus[2]], c.yaw, 0.55);
@@ -2742,6 +2750,10 @@ export class Roam {
       const seat = gunplay.seatPoint(this, this.myVehicle());
       focus = core.shoulderPoint(seat ? [seat[0], focus[1] + 0.45, seat[2]] : focus, c.yaw, 0.6);
     }
+    const w = this.loadout?.weapon;
+    const aimZoom = aim && w ? (w === 'sniper' || w === 'hunting' ? -14 : w === 'rifle' || w === 'compact' || w === 'rimfire' || w === 'smg' ? -10 : -7) : seatAim ? -5 : 0;
+    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0);
+    this.setRoamFov(lerp(this.camera.fov, this.baseFov + wide + aimZoom, 1 - Math.exp(-(aim || seatAim ? 9 : 5) * dt)));
     let want = aim ? 2.2 : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
     let orbitPitch = c.pitch;
     if (kind === 'vehicle') {

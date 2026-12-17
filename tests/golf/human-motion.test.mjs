@@ -58,3 +58,13 @@ test('a teleport or long pause resets momentum instead of snapping', () => {
   assert.equal(m.turn, 0);
   assert.equal(m.heading, 3);
 });
+
+test('idle breathing gently moves chest and shoulders while staying bounded', () => {
+  const m = motionState(0, 0);
+  for (let i = 1; i <= 120; i++) advanceMotion(m, { weight: 0, run: 0 }, 0, i / 60);
+  const p0 = blank(), p1 = blank();
+  applyMotion(p0, m, 0.5, 1);
+  applyMotion(p1, m, 2.7, 1);
+  assert.notEqual(p0.torsoRx, p1.torsoRx);
+  assert.ok(Math.abs(p0.torsoRx) < 0.06 && Math.abs(p1.torsoRx) < 0.06);
+});

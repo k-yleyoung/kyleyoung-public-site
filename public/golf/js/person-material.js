@@ -451,9 +451,9 @@ if (skinGlow > 0.) {
   vec3 sunDir = directionalLights[0].direction;
   float sunN = dot(normal, sunDir);
   float wrap = max(0., (sunN + .4) / 1.4) - max(0., sunN);
-  reflectedLight.directDiffuse += skinGlow * wrap * min(litSkin * 3., 1.) * directionalLights[0].color * diffuseColor.rgb * vec3(.42, .14, .08);
+  reflectedLight.directDiffuse += skinGlow * wrap * min(litSkin * 3., 1.) * directionalLights[0].color * diffuseColor.rgb * vec3(.46, .16, .09);
   float sheen = pow(max(dot(normal, normalize(sunDir + normalize(vViewPosition))), 0.), 26.);
-  reflectedLight.directDiffuse += skinShine * sheen * .06 * min(litSkin, 1.2) * directionalLights[0].color;
+  reflectedLight.directDiffuse += skinShine * sheen * .085 * min(litSkin, 1.2) * directionalLights[0].color;
   #endif
 }
 #include <aomap_fragment>`;
