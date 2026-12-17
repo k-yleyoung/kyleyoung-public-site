@@ -11,7 +11,7 @@ const clamp01 = (n) => Math.min(1, Math.max(0, n));
 function skidStrength(v) {
   const speed = Math.abs(v.speed);
   if (v.wrecked) return 0;
-  const launch = .89 * (v.launchPull || 0) * clamp01(speed * 1.92);
+  const launch = Math.max(.89 * (v.launchPull || 0) * clamp01(speed * 1.92), .82 * (v.wheelspin || 0) * clamp01(1 - speed / 12));
   if (speed < 4.8) return launch;
   return Math.max(launch, clamp01(Math.max((Math.abs(v.slip ?? 0) - 0.07) * 3.3, ((v.rearLock ?? 0) - 0.28) * 0.73)) *
     clamp01((speed - 4.8) / 4));

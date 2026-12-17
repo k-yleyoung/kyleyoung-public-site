@@ -46,3 +46,17 @@ test('a teleport, different car or ordinary corner cannot connect to an earlier 
     trail.mesh.material.dispose();
   }
 });
+
+test('high wheelspin burnouts mark pavement even during low-speed launches', () => {
+  const trail = new TireTrails({ surfaceAt: () => SURFACE.ROAD, heightAt: () => 235 }, kind, 8);
+  try {
+    const burnout = { kind: 'car', id: 'spin', x: 0, y: 235, z: 0, heading: 0, speed: 3.2, slip: 0, rearLock: 0, wheelspin: 0.9 };
+    trail.observe(burnout, 0);
+    trail.observe({ ...burnout, z: 0.5 }, 0.1);
+    assert.equal(trail.used, 1);
+    assert.ok(trail.marks.getZ(0) > 0.4);
+  } finally {
+    trail.mesh.geometry.dispose();
+    trail.mesh.material.dispose();
+  }
+});

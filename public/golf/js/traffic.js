@@ -1556,7 +1556,7 @@ export class Traffic {
    */
   _tryHold(car, conn, yieldAll = false) {
     if (conn.holders.has(car)) return true;
-    const force = this.drivers && (car._jWait ?? 0) > 4.5;
+    const force = this.drivers && (car._jWait ?? 0) > 2.8;
     for (const x of conn.conflicts) {
       if (!x.holders.size) continue;
       if (!force) return false;
@@ -1587,7 +1587,7 @@ export class Traffic {
       }
     }
     const target = this._paths[conn.toLane];
-    const clearance = force ? 1.5 : 4;
+    const clearance = force ? 1.5 : 3.2;
     for (const o of target.cars) if (o._s < (o.length + car.length) / 2 + clearance && o.speed < 2) return false;
     conn.holders.add(car);
     car._holds.add(conn);
@@ -1597,7 +1597,7 @@ export class Traffic {
   /** Whether no driver waiting at another stop sign of the junction, on turn `x`, has the right of way. */
   _myTurn(car, x) {
     const mine = car._stopArrived;
-    if (mine === null || this._clock - mine > 6 + (car.id % 4) * 0.7) return true; // nobody waits forever
+    if (mine === null || this._clock - mine > 3.6 + (car.id % 4) * 0.45) return true; // nobody waits forever
     const rx = Math.cos(car.heading), rz = Math.sin(car.heading);
     for (const o of x.approach) {
       if (o === car || o._stopArrived === null || o._stopArrived === undefined) continue;

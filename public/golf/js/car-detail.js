@@ -3,10 +3,10 @@
 // with the wheel, so nothing that should stay fixed (caliper) is modelled.
 // Axis is +X (outboard face), matching closeWheel() in vehicles-view.js.
 const tau = Math.PI * 2;
-export const BRAKE_DISC = [0.38, 0.385, 0.392];
+export const BRAKE_DISC = [0.46, 0.47, 0.485];
 export const BRAKE_HAT = [0.16, 0.165, 0.172];
 const shield = [0.03, 0.033, 0.036],
-  barrel = [0.3, 0.31, 0.325],
+  barrel = [0.35, 0.36, 0.38],
   drill = [0.035, 0.037, 0.042],
   valve = [0.02, 0.021, 0.024];
 

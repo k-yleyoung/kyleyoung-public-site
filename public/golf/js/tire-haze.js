@@ -47,7 +47,7 @@ export class TireHaze {
           float d=dot(p,p) + .064*sin(12.3*p.x+seed*9.)*sin(9.7*p.y-3.*seed);
           float coverage=1.-smoothstep(.008,.94,d);
           float haze=density*coverage*(.90+.10*sin(6.7*p.y+seed*31.));
-          gl_FragColor=vec4(.68,.72,.74,.285*haze);
+          gl_FragColor=vec4(.70,.74,.76,.36*haze);
           #include <colorspace_fragment>
         }`,
     }));
@@ -59,7 +59,7 @@ export class TireHaze {
 
   emit(points,v,time,strength,wetness) {
     const density = Math.max(0,strength-.21)*Math.max(0,1-1.55*wetness);
-    if (this.reduced?.matches || density < .06 || time-this.last < .038) return;
+    if (this.reduced?.matches || density < .06 || time-this.last < .028) return;
     const cos = Math.cos(v.heading), sin = Math.sin(v.heading);
     for (let j=0; j<2; j++) {
       const pair=points[j];

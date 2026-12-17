@@ -23,7 +23,7 @@ const MAGS = 12;
 const MAG_LIFE = 45;
 /** Rounds between tracers in a rifle-calibre belt or magazine (one in four, as loaded for spotting). */
 const TRACER_EVERY = 2;
-const TRACER_GUNS = new Set(['rifle', 'compact', 'smg', 'sniper', 'hunting']);
+const TRACER_GUNS = new Set(['rifle', 'compact', 'smg', 'sniper', 'hunting', 'pistol', 'revolver']);
 const NO_FLOOR = -1e5;
 
 /**

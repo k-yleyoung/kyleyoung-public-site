@@ -30,8 +30,8 @@ vec3 matGroundLawn(vec3 turf, vec2 p, float footprint, float dist, float hard, v
   float bare = smoothstep(0.63, 0.77, patchShape + 0.35 * edgeWear) * near;
   float thin = smoothstep(0.48, 0.7, patchShape + 0.25 * edgeWear) * near;
   vec3 soil = soilColour * (0.62 + 0.5 * mtNoise(p * 2.3)) * mix(vec3(1.0), vec3(0.88, 0.86, 0.9), mtNoise(p * 0.5));
-  float clods = (mtNoise(p * 26.0) - 0.5) * detail;
-  float pebbles = smoothstep(0.78, 0.9, mtNoise(p * 41.0 + 5.0)) * detail;
+  float clods = detail > 0.001 ? (mtNoise(p * 26.0) - 0.5) * detail : 0.0;
+  float pebbles = detail > 0.001 ? smoothstep(0.78, 0.9, mtNoise(p * 41.0 + 5.0)) * detail : 0.0;
   soil *= 1.0 + 0.5 * clods;
   soil = mix(soil, vec3(0.42, 0.40, 0.36), pebbles * 0.6);
   vec3 sparse = mix(turf, soil, 0.45) * vec3(1.06, 1.0, 0.86);

@@ -704,21 +704,25 @@ export class People {
     const reload = s.reloadProgress > 0 && s.reloadProgress < 1 ? 0.56 * Math.sin(Math.PI * s.reloadProgress) : 0;
     const propPitch = Math.PI / 2 + pitch - p.torsoRx - reload;
     if (armed && !inFist) {
-      // A short lowering of both hands gives the in-game reload timer a readable silhouette.
-      const a = propPitch;
-      if (s.aiming) p.bodyY -= 0.035;
+      // A short lowering of both hands gives the in-game reload timer a readable silhouette;
+      // while walking or running un-aimed, relax into a natural low-ready stride cant.
+      const moveWeight = gait?.weight ?? 0;
+      const sway = !s.aiming && moveWeight > 0.05 ? 0.042 * moveWeight * Math.sin((gait?.phase ?? 0) * TAU) : 0;
+      const ready = s.aiming ? 0 : 0.2 * Math.min(1, moveWeight * 0.75 + 0.15);
+      const a = propPitch - ready + sway;
+      if (s.aiming) p.bodyY -= 0.042;
       if (ARMORY_STYLES[s.weapon].grip === 'pistol') {
-        p.torsoRy = -0.14;
-        p.headRy = 0.11;
-        p.headRx = pitch * 0.65 - 0.19 * reload;
-        p.armR[0] = a; p.armR[1] = -0.22; p.elbowR = 0.22;
-        p.armL[0] = a - 0.06; p.armL[1] = 0.4; p.elbowL = 0.34;
+        p.torsoRy = -0.14 + ready * 0.2;
+        p.headRy = 0.11 - ready * 0.15;
+        p.headRx = pitch * 0.65 - 0.19 * reload + (s.aiming ? 0.025 : 0);
+        p.armR[0] = a; p.armR[1] = -0.22; p.elbowR = 0.22 + ready * 0.45;
+        p.armL[0] = a - 0.06; p.armL[1] = 0.4; p.elbowL = 0.34 + ready * 0.45;
       } else {
-        p.torsoRy = -0.16;
-        p.headRy = 0.14;
-        p.headRx = pitch * 0.65 + 0.07 - 0.19 * reload;
-        p.armR[0] = a - 0.54; p.armR[1] = -0.32; p.elbowR = 1.32;
-        p.armL[0] = a - 0.08; p.armL[1] = 0.44; p.elbowL = 0.28;
+        p.torsoRy = -0.16 + ready * 0.24;
+        p.headRy = 0.14 - ready * 0.18;
+        p.headRx = pitch * 0.65 + 0.07 - 0.19 * reload + (s.aiming ? 0.03 : 0);
+        p.armR[0] = a - 0.54; p.armR[1] = -0.32; p.elbowR = 1.32 + ready * 0.18;
+        p.armL[0] = a - 0.08; p.armL[1] = 0.44; p.elbowL = 0.28 + ready * 0.25;
       }
       gunArms(p, s.weapon, ARMORY_STYLES[s.weapon].grip ?? 'long', s.gun, s.reloadProgress); // hands to the magazine, pump or bolt (combat-gun-motion.js)
     }
