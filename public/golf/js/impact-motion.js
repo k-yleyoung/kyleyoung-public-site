@@ -9,23 +9,33 @@ function smooth(x) {
   return t * t * (3 - 2 * t);
 }
 
-export function punchPose(p, t, left) {
+export function punchPose(p, t, left, blow = null) {
   const hand = left ? p.armL : p.armR;
   const guard = left ? p.armR : p.armL;
   const sign = left ? -1 : 1;
-  const extend = smooth(t / .24) * (1 - smooth((t - .3) / .45));
-  const weight = smooth(t / .11) * (1 - smooth((t - .68) / .32));
-  const twist = .56 * extend - .14 * Math.sin(t * Math.PI);
+  const hook = blow === 'hook';
+  const cross = blow === 'cross';
+  const extend = smooth(t / (hook ? .26 : cross ? .22 : .18)) * (1 - smooth((t - .28) / .44));
+  const weight = smooth(t / .1) * (1 - smooth((t - .68) / .32));
+  const twist = (hook ? .78 : cross ? .68 : .44) * extend - .12 * Math.sin(t * Math.PI);
   p.torsoRy += sign * twist;
-  p.torsoRx -= .23 * extend;
+  p.torsoRx -= (hook ? .18 : cross ? .27 : .18) * extend;
   p.headRy -= sign * twist * .82;
   p.headRx += .09 * extend;
-  hand[0] += (.48 + extend * 1.32 - hand[0]) * weight;
-  hand[1] += sign * .2 * extend;
-  guard[0] += (.68 - guard[0]) * weight;
+  if (hook) {
+    // Sweeping horizontal hook: elbow stays bent while the fist arcs across the target.
+    const wind = smooth(t / .14) * (1 - smooth((t - .14) / .24));
+    hand[0] += (.95 + .45 * extend - hand[0]) * weight;
+    hand[1] += (-sign * .72 * wind + sign * .62 * extend) * weight;
+  } else {
+    hand[0] += (.48 + extend * (cross ? 1.44 : 1.28) - hand[0]) * weight;
+    hand[1] += sign * (cross ? .24 : .16) * extend;
+  }
+  guard[0] += (.72 - guard[0]) * weight;
   guard[1] -= sign * .18 * weight;
-  p.elbowR += (1.75 * (left ? 1 : 1 - extend) - p.elbowR) * weight;
-  p.elbowL += (1.75 * (left ? 1 - extend : 1) - p.elbowL) * weight;
+  const strikeElbow = hook ? 1.18 : 0;
+  p.elbowR += ((left ? 1.82 : 1.82 - (1.82 - strikeElbow) * extend) - p.elbowR) * weight;
+  p.elbowL += ((left ? 1.82 - (1.82 - strikeElbow) * extend : 1.82) - p.elbowL) * weight;
 }
 
 /**

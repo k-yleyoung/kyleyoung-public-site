@@ -46,11 +46,32 @@ test('road cells cull distant triangles and preserve position and paint at every
       for (const offset of [-0.22, 0.22]) {
         const x = seam + offset;
         const z = 1.72;
-        const hit = new Raycaster(new Vector3(x, 50, z), new Vector3(0, -1, 0)).intersectObjects(group.children);
-        assert.equal(hit.length, 1, 'road and paint geometry have no crack or overlapping strip across the seam');
-        assert.ok(Math.abs(hit[0].point.y - world.heightAt(x, z) - 0.07) < 1e-5);
+      const hit = new Raycaster(new Vector3(x, 50, z), new Vector3(0, -1, 0)).intersectObjects(group.children);
+      assert.equal(hit.length, 1, 'road and paint geometry have no crack or overlapping strip across the seam');
+      assert.ok(Math.abs(hit[0].point.y - world.heightAt(x, z) - 0.07) < 1e-5);
       }
     }
+  } finally {
+    dispose();
+  }
+});
+
+test('roads.update hides chunks beyond farRange and shows nearby chunks', () => {
+  const world = {
+    heightAt: () => 0,
+    course: {
+      bounds: { minX: -1536, maxX: 1536, minZ: -256, maxZ: 256 },
+      junctions: [],
+      roads: [{ kind: 'primary', width: 12, pts: [[-1400, 0], [1400, 0]], a: -1, b: -1 }],
+    },
+  };
+  const { group, update, dispose } = buildRoads(world, {});
+  try {
+    assert.ok(group.children.length >= 4);
+    assert.ok(group.children.every(m => m.castShadow === false));
+    update(-1400, 0, 500);
+    assert.ok(group.children.some(m => m.visible), 'nearby chunks remain visible');
+    assert.ok(group.children.some(m => !m.visible), 'distant chunks are culled');
   } finally {
     dispose();
   }

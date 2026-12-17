@@ -685,6 +685,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
     terrain.update(x, z, dt);
+    roads.update?.(x, z, terrain.ranges?.farRange);
     planStructures(x, z);
     buildGeometry(lowEnd ? 4 : 6);
     base.update(dt, probe, time);
@@ -702,6 +703,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       last = null;
       const step = () => {
         terrain.update(x, z, 0, groundRadius);
+        roads.update?.(x, z, terrain.ranges?.farRange);
         planStructures(x, z, farLimit);
         const left = buildGeometry(12);
         if (left > 0) { setTimeout(step, 0); return; }

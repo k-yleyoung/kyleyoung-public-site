@@ -1324,6 +1324,11 @@ export class Roam {
       if (this.time - this.punchAt > 1.25) this.guardAt = this.time;
       this.leftHand = this.arms?.lastBlow ? this.arms.lastBlow.left : this.time - this.punchAt < .88 && !this.leftHand; // jab, cross, hook (combat-melee.js)
       this.punchAt = this.time;
+      if (p.mode === 'foot' && a.onGround) {
+        const lunge = (this.arms?.lastBlow?.power ?? 1) > 1.1 ? 2.6 : 1.7;
+        a.vx += Math.sin(heading) * lunge;
+        a.vz -= Math.cos(heading) * lunge;
+      }
       this.sfx(hits.length ? 'punch' : 'swing');
     } else {
       const reach = Math.min(w.range, 120);
@@ -1368,6 +1373,11 @@ export class Roam {
         cmb.vehicleDamage(v, h.damage);
         if (this.vehicles.has(v.id)) v.moved = true;
         kill = !!v.wrecked && !before;
+        if (kill) {
+          this.wallet?.awardCash?.(75)?.then?.(earned => {
+            if (earned > 0) { this.hud.setCash(this.wallet.cash); this.hud.showNotice(`Vehicle wrecked +$${earned}`, 1.8); }
+          });
+        }
       }
       // One car's worth of heat every few seconds, not one per bullet.
       if (!(this.carHeatAt.get(h.id) > this.time - 3)) { this.carHeatAt.set(h.id, this.time); this.reportHeat('hitCar'); }
@@ -2900,8 +2910,8 @@ export class Roam {
         z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
         weapon: held, finish: held ? edition(this.collection.selected[held])[2] : null, pitch: this.combatFx?.gunKick ?? 0,
         reloadProgress: held ? cmb.reloadProgress(this.loadout) : 0, gun: held ? this.arms?.gunState() : null,
-        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand,
-        punch: !held ? (this.time - this.punchAt) / PUNCH_SECONDS : 1,
+        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
+        punch: !held ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
         ...(inside.night?.dancing ? { hidden:false, x:0, z:3.65, heading:Math.PI, anim:'dance',
           danceBeat:this.reducedMotion?.matches ? 0 : inside.night.beat } : {}),
         ...(portrait ? { x:portrait.nook[0]-1.38, z:portrait.nook[1], y:0, anim:'idle', heading:-Math.PI/2, hidden:false } : {}) });
@@ -2941,8 +2951,8 @@ export class Roam {
       const reloadProgress = drawn ? cmb.reloadProgress(this.loadout) : 0;
       const steppingOut = p.mode === 'foot' && motion?.vehicle === null;
       const stride = people.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, greeting: this.neighbor.weight(), x: steppingOut ? lerp(motion.at[0], a.x, progress) : a.x,
-        guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand,
-        punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1,
+        guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
+        punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: steppingOut ? lerp(motion.at[2], a.z, progress) : a.z, heading: a.heading,
         anim: p.mode === 'down' ? (this.busted ? this.chase?.arrestAnim() ?? 'idle' : 'down') : steppingOut ? 'walk' : a.anim,
         floorAt: (p.mode === 'foot' || p.mode === 'down') && !steppingOut ? this.env.floorAt : null,

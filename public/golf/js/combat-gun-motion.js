@@ -116,7 +116,10 @@ export function gunArms(p, weapon, grip, gun, reload = 0) {
   const a = gun?.action ?? 0;
   if (a > 0) {
     const cycle = SHOT_CYCLE[weapon];
-    if (cycle?.kind === 'pump' || weapon === 'shotgun') p.elbowL += 0.55 * a; // the left hand rides the forend back
+    const kick = pistol ? 0.14 : 0.1;
+    p.armR[0] += kick * a;
+    p.torsoRx -= 0.045 * a;
+    if (cycle?.kind === 'pump' || weapon === 'shotgun') { p.elbowL += 0.55 * a; p.armR[0] += 0.08 * a; } // the left hand rides the forend back
     else if (cycle?.kind === 'bolt' || weapon === 'hunting') { p.elbowR += 0.55 * a; p.armR[1] += 0.12 * a; } // up and back on the bolt
   }
   if (gun?.charge > 0) { p.elbowL += 0.4 * gun.charge; p.armL[0] -= 0.1 * gun.charge; }

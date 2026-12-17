@@ -6,7 +6,7 @@
 export const THEFT = Object.freeze({
   jackSpeed: 2.6, // m/s: a car rolling faster than a brisk walk cannot be jacked
   reach: 2.4, // m from the body: close enough to start (the interact reach)
-  hotwire: 3.4, // s of work under the column
+  hotwire: 1.35, // s of snappy arcade work under the column
   alarmSeconds: 28, // a tripped alarm sounds this long (it keeps going while the car is driven away)
   hornOn: 0.42, // horn and lamp pulse
   hornOff: 0.38,
@@ -21,19 +21,19 @@ export const THEFT = Object.freeze({
 /** The beats of each kind of theft: [phase, seconds]. Walking to the door comes first and is not timed. */
 export const BEATS = Object.freeze({
   // A locked car: try the handle, look round, drive an elbow through the window, reach in for the lock.
-  locked: Object.freeze([['handle', .62], ['look', .42], ['windup', .34], ['strike', .13], ['recoil', .3], ['reach', .62],
-    ['open', .5], ['crouch', .32], ['hotwire', THEFT.hotwire], ['rise', .3], ['getin', .7], ['close', .34]]),
-  unlocked: Object.freeze([['handle', .45], ['open', .5], ['crouch', .32], ['hotwire', THEFT.hotwire], ['rise', .3], ['getin', .7], ['close', .34]]),
-  keys: Object.freeze([['handle', .45], ['open', .5], ['getin', .7], ['close', .34], ['ignition', .55]]),
+  locked: Object.freeze([['handle', .32], ['look', .2], ['windup', .22], ['strike', .1], ['recoil', .18], ['reach', .34],
+    ['open', .32], ['crouch', .2], ['hotwire', THEFT.hotwire], ['rise', .2], ['getin', .56], ['close', .28]]),
+  unlocked: Object.freeze([['handle', .26], ['open', .32], ['crouch', .2], ['hotwire', THEFT.hotwire], ['rise', .2], ['getin', .56], ['close', .28]]),
+  keys: Object.freeze([['handle', .26], ['open', .32], ['getin', .56], ['close', .28], ['ignition', .34]]),
   // Bodies whose doors cannot swing open yet (vehicles-view.js draws door swing for some kinds only): get in and
   // shut the door first, then hotwire from the driver's seat.
-  lockedIn: Object.freeze([['handle', .62], ['look', .42], ['windup', .34], ['strike', .13], ['recoil', .3], ['reach', .62],
-    ['open', .5], ['getin', .7], ['close', .34], ['hotwire', THEFT.hotwire], ['started', .4]]),
-  unlockedIn: Object.freeze([['handle', .45], ['open', .5], ['getin', .7], ['close', .34], ['hotwire', THEFT.hotwire], ['started', .4]]),
+  lockedIn: Object.freeze([['handle', .32], ['look', .2], ['windup', .22], ['strike', .1], ['recoil', .18], ['reach', .34],
+    ['open', .32], ['getin', .56], ['close', .28], ['hotwire', THEFT.hotwire], ['started', .25]]),
+  unlockedIn: Object.freeze([['handle', .26], ['open', .32], ['getin', .56], ['close', .28], ['hotwire', THEFT.hotwire], ['started', .25]]),
   // Pull the driver out of a car stopped in traffic.
-  jack: Object.freeze([['open', .34], ['grab', .3], ['yank', .38], ['getin', .62], ['close', .3]]),
+  jack: Object.freeze([['open', .24], ['grab', .22], ['yank', .26], ['getin', .56], ['close', .28]]),
   // A gun drawn: they get out themselves with their hands up.
-  gunpoint: Object.freeze([['standoff', .75], ['surrender', 1.45], ['walkin', 0], ['getin', .62], ['close', .3]]),
+  gunpoint: Object.freeze([['standoff', .55], ['surrender', 1.1], ['walkin', 0], ['getin', .56], ['close', .28]]),
 });
 
 /**

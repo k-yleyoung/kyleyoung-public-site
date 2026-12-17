@@ -165,3 +165,14 @@ test('a fire scene fades, releases its three batches and never mutates the saved
   assert.equal(roam.scene.children.length, 0);
   assert.deepEqual(b, before);
 });
+
+test('punchPose separates jab, cross and hook mechanics with bent elbow sweep on hook', async () => {
+  const { punchPose } = await import('../../public/golf/js/impact-motion.js');
+  const pose = () => ({ armL: [0, 0], armR: [0, 0], elbowL: 0, elbowR: 0, torsoRx: 0, torsoRy: 0, headRx: 0, headRy: 0 });
+  const j = pose(), c = pose(), h = pose();
+  punchPose(j, 0.25, true, 'jab');
+  punchPose(c, 0.25, false, 'cross');
+  punchPose(h, 0.25, true, 'hook');
+  assert.ok(Math.abs(c.torsoRy) > Math.abs(j.torsoRy), 'cross drives deeper torso rotation than jab');
+  assert.ok(h.elbowL > 0.8 && h.elbowL > j.elbowL + 0.4, `hook keeps elbow bent: hook=${h.elbowL} jab=${j.elbowL}`);
+});

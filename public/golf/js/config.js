@@ -13,8 +13,8 @@ export const SUN = Object.freeze({ azimuth: 278, elevation: 50 });
 
 export const QUALITY = Object.freeze({
   low: { pixelRatio: 1, terrainDetail: 0.6, treeDistance: 240, cars: 14, aerialSize: 1024, grass: false },
-  medium: { pixelRatio: 1.25, terrainDetail: 1, treeDistance: 360, cars: 22, aerialSize: 2048, grass: true },
-  high: { pixelRatio: 1.5, terrainDetail: 1.5, treeDistance: 520, cars: 32, aerialSize: 4096, grass: true },
+  medium: { pixelRatio: 1.25, terrainDetail: 1, treeDistance: 330, cars: 22, aerialSize: 2048, grass: true },
+  high: { pixelRatio: 1.5, terrainDetail: 1.5, treeDistance: 460, cars: 32, aerialSize: 4096, grass: true },
 });
 
 /** Choose a starting quality tier from what the device reports. */

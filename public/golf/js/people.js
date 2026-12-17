@@ -692,7 +692,7 @@ export class People {
     } else {
       this.falls.delete(s.id);
       if (anim === 'stagger') staggerPose(p, s.stagger ?? .25, s.id, s, heading);
-      if (s.punch >= 0 && s.punch < 1) punchPose(p, s.punch, s.leftHand);
+      if (s.punch >= 0 && s.punch < 1) punchPose(p, s.punch, s.leftHand, s.blow);
       s.ringPose?.(p);
     }
     // A simulated avatar's whole-body state (jumps, landings, rolls, knockdowns) from human-body.js.
@@ -706,14 +706,19 @@ export class People {
     if (armed && !inFist) {
       // A short lowering of both hands gives the in-game reload timer a readable silhouette.
       const a = propPitch;
-      p.torsoRy = 0;
-      p.headRx = pitch * 0.6 - 0.19 * reload;
+      if (s.aiming) p.bodyY -= 0.035;
       if (ARMORY_STYLES[s.weapon].grip === 'pistol') {
-        p.armR[0] = a; p.armR[1] = -0.25; p.elbowR = 0;
-        p.armL[0] = a - 0.05; p.armL[1] = 0.42; p.elbowL = 0.15;
+        p.torsoRy = -0.14;
+        p.headRy = 0.11;
+        p.headRx = pitch * 0.65 - 0.19 * reload;
+        p.armR[0] = a; p.armR[1] = -0.22; p.elbowR = 0.22;
+        p.armL[0] = a - 0.06; p.armL[1] = 0.4; p.elbowL = 0.34;
       } else {
-        p.armR[0] = a - 0.57; p.armR[1] = -0.35; p.elbowR = 1.25;
-        p.armL[0] = a - 0.1; p.armL[1] = 0.45; p.elbowL = 0.25;
+        p.torsoRy = -0.16;
+        p.headRy = 0.14;
+        p.headRx = pitch * 0.65 + 0.07 - 0.19 * reload;
+        p.armR[0] = a - 0.54; p.armR[1] = -0.32; p.elbowR = 1.32;
+        p.armL[0] = a - 0.08; p.armL[1] = 0.44; p.elbowL = 0.28;
       }
       gunArms(p, s.weapon, ARMORY_STYLES[s.weapon].grip ?? 'long', s.gun, s.reloadProgress); // hands to the magazine, pump or bolt (combat-gun-motion.js)
     }

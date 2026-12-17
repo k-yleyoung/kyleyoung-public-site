@@ -591,9 +591,26 @@ export function buildRoads(world, tex) {
   // Rain ripples share one clock with the ground and paving materials.
   // Night reflections read the lamps nearest the camera from the scene, once per frame.
   const tick = (renderer, scene, camera) => { MAT_CLOCK.value = performance.now() / 1000; matCollectLights(renderer, scene, camera); };
-  for (const mesh of group.children) mesh.onBeforeRender = tick;
+  const chunks = group.children.map((mesh) => {
+    mesh.castShadow = false;
+    mesh.onBeforeRender = tick;
+    const s = mesh.geometry.boundingSphere;
+    return { mesh, cx: s?.center.x ?? 0, cz: s?.center.z ?? 0, r: s?.radius ?? 0 };
+  });
+  let lastX = Infinity;
+  let lastZ = Infinity;
+  function update(x, z, farRange = 1750) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 1225) return;
+    lastX = x;
+    lastZ = z;
+    for (const c of chunks) {
+      const limit = farRange + c.r;
+      c.mesh.visible = (c.cx - x) ** 2 + (c.cz - z) ** 2 <= limit * limit;
+    }
+  }
   return {
-    group, material,
+    group, material, update,
     dispose() {
       for (const mesh of group.children) mesh.geometry.dispose();
       material.dispose();
