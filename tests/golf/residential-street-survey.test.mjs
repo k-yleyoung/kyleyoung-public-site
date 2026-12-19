@@ -7,10 +7,12 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { buildBuilding, GeoBuffer, MAT } from '../../public/golf/js/houses.js';
 import { NORTH_CHILLICOTHE } from '../../public/golf/js/north-area.js';
+import { buildWalkways } from '../../public/golf/js/peds.js';
 import { applyResidentialStreetSurvey } from '../../public/golf/js/residential-street-survey.js';
 import { buildRoads } from '../../public/golf/js/roads.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
 import { buildStreetItems, planStreets } from '../../public/golf/js/streetkit.js';
+import { buildLanes } from '../../public/golf/js/traffic.js';
 import { WEST_CHILLICOTHE } from '../../public/golf/js/west-area.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 
@@ -110,6 +112,34 @@ test('rounded corner curbs leave the Ryan crossing and Brunswick drain open', ()
   assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.METAL));
 });
 
+test('Herriman links both T junctions on asphalt and the north sidewalk carries pedestrians', () => {
+  const { roads, junctions, bounds } = world.course;
+  const segment = roads.findIndex(r => r.a === 633 && r.b === 619);
+  assert.ok(segment >= 0);
+  assert.equal(applyResidentialStreetSurvey(world.course).roads.length, roads.length);
+  for (let x = 855; x < 904; x++) for (const offset of [-2.8, 0, 2.8]) {
+    const z = 1986 - .7 * (x - 854.2) / 49.7 + offset;
+    assert.equal(world.surfaceAt(x, z), SURFACE.ROAD, coordinate([x, z]));
+    assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROAD, coordinate([x, z]));
+  }
+  const nav = new CityNavigation(roads);
+  const west = [824, 1985.84], east = [940, 1985];
+  for (const [from, to] of [[west, east], [east, west], [[850.3, 1958], [903.6, 2010.2]]]) {
+    const route = nav.between(from, to);
+    assert.ok(route.distance < 117);
+    for (const j of [633, 619]) assert.ok(route.street.map(coordinate).includes(coordinate(junctions[j])));
+  }
+  const lanes = buildLanes(roads, junctions, bounds);
+  const through = lanes.filter(l => l.segment === segment);
+  assert.equal(through.length, 2);
+  for (const lane of through) {
+    assert.deepEqual(lane.next.map(i => lanes[i].to).sort((a, b) => a - b), lane.to === 619 ? [658, 1061] : [634, 657]);
+  }
+  const walk = buildWalkways(world.course, world).find(w => w.kind === 'sidewalk' && w.pts[0][0] === 856 && w.pts[0][1] === 1979.93);
+  assert.ok(walk.length > 47 && walk.length < 48);
+  for (const [x, z] of walk.pts) assert.equal(world.streetSurfaceAt(x, z), SURFACE.PATH);
+});
+
 test('pavement changes preserve road geometry and the Woodrow–Jennings connection', () => {
   const rawRoads = [...core.roads, ...downtown.roads];
   const geometryOf = ({ id, pts, a, b, kind, speed, oneway }) => ({ id, pts, a, b, kind, speed, oneway });
@@ -148,6 +178,10 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
+  for (const point of [[854.2, 1986], [903.9, 1985.3]]) {
+    const styles = renderedAt(point);
+    assert.ok(styles.has('3,0') && styles.has('4,0') && !styles.has('2,0'), coordinate(point));
+  }
   for (const point of [[586.5, 2062.6], [586.4, 2148.2], [715.8, 2146.7], [806.6, 2145.8],
     [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
     const styles = renderedAt(point);

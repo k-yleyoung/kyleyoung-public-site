@@ -850,12 +850,16 @@ etSurvey('Herriman Street', [814.81, 1986.1], [
   // down toward the street left of centre, flags. Three small sashes high
   // on the Herriman (east) wall, meters and a downspout. (The small pent
   // roof over the door inside the porch is left out.)
-  [300504838, [297, 296], {
+  [300504838, [297, 296, 3101, 3103, 3106], {
+    entryWalk:{path:[[800.78,1980.08],[800.36,1977.69],[800.36,1975.9]],widths:[1.11,1.11,1.08],material:'concrete'},
+    planting:[{kind:'flower-bed',u:.25,w:3.12,out:2.77,depth:.6,clumps:6,bloom:'#a678b6'},
+      {kind:'shrub',u:.39,w:.81,h:.94,colour:'#4d782b',out:2.78}],
     style: { ...etHouse('#8f9cab', '#8f918d'), porch: 'full', porchPosts: '#6e4c36' },
     fit: { ...etBase(.55, '#8f8c86'), outlineWalls: false, floor: 231.8 },
     add: [{ kind: 'porch', face: 'front', roof: 'main', u0: 0, u1: 1, depth: 2.2, columns: 4, surveyedSupports: true,
         railing: true, stepAt: .55, stepWidth: 1.5, stepRails: true, colour: '#6e4c36', postColour: '#6e4c36',
-        deckColour: '#7a5a42', postWidth: .16 },
+        deckColour: '#7a5a42', postWidth: .16, postFlags:[{at:.335,dark:true},{at:.665}],
+        chairs:[{at:.135,out:1.02,angle:.2,colour:'#918573'}] },
       etDoor(.45, '#5a3a2e', .9), etSash(.78, .95, null, .9, 1.3),
       ...etLights('right', [.265, .4, .585], .66, 1.35, .85), etDrain(.01, 'right')],
   }],

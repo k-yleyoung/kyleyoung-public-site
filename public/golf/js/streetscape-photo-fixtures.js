@@ -134,6 +134,23 @@ const POLE_RUNS = [
   // The opposite branch east of Hill is already wired by the Wise survey.
   { street: 'Wise St', views: [670, 3067, 3068],
     from: [581.82, 2058.07], poles: [[561.77, 2067.39]] },
+  // North verge of Herriman. Keep both poles from the previous 294–297
+  // survey at their original positions, now connected to the main line.
+  { street: 'Herriman St', views: [294, 296, 297, 3085, 3088, 3089, 3092, 3096, 3102, 3103, 3106],
+    poles: [[677.6, 1983.69], [704.48, 1983.65], [742.08, 1982.52],
+      [774.5, 1981.9, null, { arm: Math.PI }], [810, 1981.7, 'transformers']] },
+  { street: 'Herriman St', views: [294, 295, 3100, 3104, 3105],
+    from: [810, 1981.7], poles: [[818.1, 1990.5]] },
+  { street: 'Herriman St', views: [3106, 3107, 3109, 3110, 3111, 3112, 3113],
+    from: [810, 1981.7], poles: [[843.84, 1981.28, 'service loops'], [869.75, 1981.1, 'transformers'],
+      [896.55, 1980.72, null, { arm: Math.PI }], [923.12, 1980.39]] },
+  // Martin has two separate poles flanking the walk at its northeast corner.
+  { street: 'Martin St', views: [3085, 3089],
+    from: [677.6, 1983.69], poles: [[677.76, 1980.64, null, { arm: -Math.PI / 2 }], [677.96, 1958.6]] },
+  { street: 'Martin St', views: [3085, 3086],
+    from: [677.6, 1983.69], poles: [[677.38, 2028.27, 'transformers'], [677.14, 2046.36]] },
+  { street: 'Woodward St', views: [3110, 3111],
+    from: [843.84, 1981.28], poles: [[845.35, 1964.87], [845.65, 1946.8]] },
   // Extend the north verge past St Paul, the transformer opposite the shed and the
   // substation. Both sides of Mitchell are visible looking north in 2982.
   { street: 'East 3rd St', views: [2966, 2970, 2971, 2972, 2974, 2976, 2978, 2982],
@@ -206,6 +223,8 @@ const PROPS = [
   { type: 'hydrant', x: 895.51, z: 2150.5, heading: 0, views: [3023, 3028] },
   { type: 'hydrant', x: 675.5, z: 2156.5, heading: -Math.PI / 2, views: [3062] },
   { type: 'hydrant', x: 630.63, z: 2232.19, heading: Math.PI, views: [813, 3053, 3055] },
+  { type: 'hydrant', x: 667.31, z: 1983.74, heading: Math.PI, views: [3089] },
+  { type: 'stop-fixture', x: 680.07, z: 1983.61, heading: Math.PI / 2, junction: 657, views: [3085, 3089, 3093] },
   { type: 'stop-fixture', x: 629.07, z: 2232.92, heading: Math.PI / 2, junction: 858, views: [813, 3051, 3053, 3055] },
   { type: 'stop-fixture', x: 608.3, z: 2244.71, heading: -Math.PI / 2, junction: 858, views: [815, 3052] },
 ];
@@ -229,8 +248,6 @@ const ROUND2_POLE_RUNS = [
   {'street': 'South Brunswick Street (west verge near Lily St)', 'area': 'es', 'views': [1896, 1868, 1870], 'from': null, 'to': null, 'poles': [[798.8, 2823.6, 'service loops', null]]},
   {'street': 'South Brunswick Street / Ryan Lane (NW corner)', 'area': 'es', 'views': [1864, 1866], 'from': null, 'to': null, 'poles': [[805.4, 2946.3, 'service loops', null]]},
   {'street': 'Ryan Lane / South Brunswick Street (SW corner)', 'area': 'es', 'views': [1864, 1866], 'from': null, 'to': null, 'poles': [[799.2, 2972.5, null, 1.5708]]},
-  {'street': 'Herriman Street (north verge at x~810)', 'area': 'es', 'views': [294, 296, 297], 'from': null, 'to': null, 'poles': [[810.0, 1981.7, 'transformers', null]]},
-  {'street': 'Herriman Street (south verge at x~818)', 'area': 'es', 'views': [294, 295], 'from': null, 'to': null, 'poles': [[818.1, 1990.5, null, null]]},
   {'street': 'Raynard Street (east verge at z~1906)', 'area': 'es', 'views': [789, 792], 'from': null, 'to': null, 'poles': [[983.7, 1906.0, null, null]]},
 ];
 const STEEL_RUNS = [
@@ -324,6 +341,14 @@ const SIGNAL_PLANS = [
 
 // Road signs fitted in round 2 by hand (MUTCD panels, road-signs.js).
 const SIGNS = [
+  // Separate white posts carry the smaller no-parking panels beneath the
+  // speed limits. The westbound pair is just east of the streetlight.
+  { type: 'road-sign', sign: 'speed-limit', mph: 25, also: [{ sign: 'no-parking' }], post: 'wood',
+    x: 742.42, z: 1991.54, heading: -Math.PI / 2, base: 1.42, views: [3087, 3095] },
+  { type: 'road-sign', sign: 'speed-limit', mph: 25, also: [{ sign: 'no-parking' }], post: 'wood',
+    x: 775.13, z: 1981.93, heading: Math.PI / 2, base: 1.42, views: [3092, 3102] },
+  { type: 'road-sign', sign: 'two-direction-arrow', post: 'pole', x: 903.86, z: 1980.46,
+    heading: Math.PI, base: 1.72, offset: .04, views: [3113, 3115] },
   // Hill yields to Wise in both directions. The cross-traffic plaque at the
   // Herriman T shares the generated name post, just east of the conduit pole.
   { type: 'road-sign', sign: 'yield', x: 591.02, z: 2067.32, heading: Math.PI,

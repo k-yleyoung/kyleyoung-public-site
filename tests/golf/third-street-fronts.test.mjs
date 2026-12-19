@@ -106,7 +106,7 @@ test('each driveway meets the road and the new paths and drives clear the trunks
 test('parked vehicles retain independent save slots, accessible doors and room to pull away', () => {
   const fleet = world.course.thirdStreetParking.map(([id,x,z,heading,kind,colour,variant]) =>
     newVehicle(kind,[x,z],heading,{ id: 'park:'+id,colour,variant }));
-  assert.equal(new Set(fleet.map(v => v.id)).size, 12);
+  assert.equal(new Set(fleet.map(v => v.id)).size, 16);
   for (const parked of fleet) {
     const v = { ...parked };
     assert.equal(readTown({bays:[v]}).bays[0]?.id,v.id);
@@ -123,7 +123,7 @@ test('parked vehicles retain independent save slots, accessible doors and room t
     clear(x,z,.44);
     assert.deepEqual(vehicleStep(v,{},world,1/60).hits,[],v.id);
     assert.ok(Math.hypot(v.x-parked.x,v.z-parked.z)<.001,v.id);
-    const throttle = ['park:93004','park:93009','park:93010','park:93011'].includes(v.id) ? 1 : -1;
+    const throttle = ['park:93004','park:93009','park:93010','park:93011','park:93012'].includes(v.id) ? 1 : -1;
     for (let i=0;i<14;i++) {
       assert.deepEqual(vehicleStep(v,{throttle},world,.1).hits,[],v.id);
       const {length,width} = vehicleSpec(v);

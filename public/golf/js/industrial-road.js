@@ -517,15 +517,32 @@ function foodOffice({M,detail,paint,base,fill,wall,grade,steel,zinc,black,tin,iv
   return 5;
 }
 
-function trailer({W,M,detail,fill,wall,grade,paint,steel,zinc,black,white,cx,cz,P}) {
+function trailer({W,b,M,detail,fill,wall,grade,paint,steel,zinc,black,white,cx,cz,P}) {
   const y=grade(cx,cz)+.088, red=paint('#b94332');
-  fill(cx,cz,y+1.11,15.68,2.54,2.83,white,M.METAL);
+  const body=b.industrialSite.colour ? paint(b.industrialSite.colour) : white;
+  // The three street-facing trailers on Edgerton are standing open.
+  // Keep the sill and collision footprint continuous below the cargo box.
+  const open=b.industrialSite.open;
+  if (open && detail) {
+    const lining=paint(b.industrialSite.colour?'#785335':'#474441');
+    fill(cx+7.8,cz,y+1.11,.08,2.54,2.83,body,M.METAL);
+    fill(cx+7.74,cz,y+1.2,.05,2.37,2.67,black);
+    fill(cx,cz,y+1.17,15.65,2.4,.07,paint('#594335'),M.WOOD);
+    fill(cx,cz,y+3.82,15.65,2.4,.06,lining);
+    for(const side of [-1,1]){
+      fill(cx,cz+side*1.228,y+1.11,15.68,.084,2.83,body,M.METAL);
+      fill(cx,cz+side*1.18,y+1.2,15.62,.02,2.65,lining);
+      for(let i=0;i<9;i++)fill(cx-7.65+1.71*i,cz+side*1.161,y+1.23,.055,.032,2.62,steel);
+    }
+    for(let i=0;i<9;i++)fill(cx-7.65+1.71*i,cz,y+3.76,.055,2.37,.069,steel);
+  } else fill(cx,cz,y+1.11,15.68,2.54,2.83,body,M.METAL);
   fill(cx,cz,y+.78,15.2,1.96,.35,steel);
   for(const sign of [-1,1]){
-    fill(cx+4.09,cz+sign*.78,grade(cx+4.09,cz)-.12,.16,.16,1.15,steel);
+    const leg=grade(cx+4.09,cz+sign*.78)-.12;
+    fill(cx+4.09,cz+sign*.78,leg,.16,.16,Math.max(.08,y+.93-leg),steel);
     const z=cz+sign*1.06;
     for(const x of [cx-5.19,cx-6.35]) {
-      const center=grade(x,z)+.58;
+      const center=grade(x,z)+.502;
       const count=detail?16:6;
       const ring=(i,r,t)=>P(x+Math.cos(i*2*Math.PI/count)*r,center+Math.sin(i*2*Math.PI/count)*r,z+sign*t);
       for(let i=0;i<count;i++){
@@ -541,9 +558,12 @@ function trailer({W,M,detail,fill,wall,grade,paint,steel,zinc,black,white,cx,cz,
   for(const at of [1.095,3.89])fill(cx,cz,y+at,15.77,2.61,.1,zinc);
   const end=wall(cx-7.84,cz,-1,0,y);
   for(const u of [-.615,.615]){
-    end.box(u,1.28,1.22,2.53,zinc);
-    end.box(u,1.32,1.14,2.45,white,.03,.062);
-    for(const x of [-.32,.32])end.box(u+x,1.23,.041,2.64,steel,.046,.1);
+    if(open) end.box(2*u,1.19,.09,2.74,zinc,.09);
+    else {
+      end.box(u,1.28,1.22,2.53,zinc);
+      end.box(u,1.32,1.14,2.45,white,.03,.062);
+      for(const x of [-.32,.32])end.box(u+x,1.23,.041,2.64,steel,.046,.1);
+    }
     end.box(u,1.03,.46,.12,red,.081);
     end.box(u,.45,.105,.65,steel,.1);
   }

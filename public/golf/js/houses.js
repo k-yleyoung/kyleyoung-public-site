@@ -3929,6 +3929,21 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       stepWidth = Math.min(stepWidth, hi - lo);
     }
     slab(P, s0, s1, 0.02, depth, dy, wood, paint, WALL_MAT[spec.stepMaterial]);
+    // A short angled staff clips to the porch post. The cloth hangs in
+    // folds along the staff and droops toward the lower outside corner.
+    for (const flag of spec.postFlags ?? []) {
+      const centre = s1 - clamp(flag.at, .02, .98) * pw;
+      const side = flag.at < .5 ? 1 : -1;
+      const pole = (t,off) => P(centre+side*.42*t+off,dy+1.55+t*.92,depth+.05+t*.74);
+      W.face([pole(0,-.019),pole(1,-.019),pole(1,.019),pole(0,.019)],lin('#b5b1a5'),MAT.PLAIN);
+      const cloth = (u,v) => P(centre+side*(.414-.29*v+.37*u),dy+2.44-.61*v-1.12*u,
+        depth+.782-.5*v+.22*u+.074*Math.sin(u*9+v*2));
+      for (let k=0;k<8;k++) {
+        const a=k/8,b=(k+1)/8;
+        W.face([cloth(a,0),cloth(b,0),cloth(b,1),cloth(a,1)],
+          flag.dark ? lin('#28262a') : [1,1,1],flag.dark ? MAT.PLAIN : MAT.FLAG,[[a,1],[b,1],[b,0],[a,0]]);
+      }
+    }
     const chairsOn = (chairs, deck, inner) => {
       for (const chair of Array.isArray(chairs) ? chairs : []) {
         const s = deck.s1 - clamp(num(chair.at, 0.5), 0.18, 0.82) * (deck.s1 - deck.s0);
@@ -4455,6 +4470,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
           ...(isHex(f.casingColour) ? { casing: lin(f.casingColour) } : {}),
           glassTint: tint, shutters: isHex(f.shutters) ? lin(f.shutters) : null, arched, fittedCasing: f.projectingCasing === true, casingWidth: f.casingWidth,
           archRise: segmentRise, lowerSash: f.style === 'arched' && f.layout === 'arched-over-three' });
+        if (isHex(f.boarded)) {
+          const paint = lin(f.boarded);
+          const sheet = (a,b,y1,y2,d,c) => W.face([P(s+a,y1,d),P(s+b,y1,d),
+            P(s+b,y2,d),P(s+a,y2,d)],c,MAT.WOOD,[[0,0],[b-a,0],[b-a,y2-y1],[0,y2-y1]]);
+          sheet(-w/2,w/2,y0,y0+h,.121,paint);
+          for (const u of [-.47,.47]) sheet(u*w-.022,u*w+.022,y0,y0+h,.129,scale(paint,.84));
+          if (w>1.5) sheet(-.019,.019,y0,y0+h,.129,scale(paint,.74));
+        }
         if (f.awning && typeof f.awning === 'object') {
           const reach = windowAwning(W, P, s, y0 + h + archRise, w, f.awning, trim);
           if (y0 + h + archRise + 0.2 > e.top + 0.05) warnings.push(`${label} awning is above the eaves`);
@@ -4503,6 +4526,18 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
               W.face(face(half + 0.025, bottom - 0.023, top + 0.024, 0.05), leafTrim, MAT.PLAIN);
               W.face(face(half, bottom, top, 0.059), [0, 0, clamp(num(panel.tint, 0.54), 0, 1)], MAT.GLASS,
                 [[0, 0], [1, 0], [1, 1], [0, 1]]);
+              if (panel.scrolls) {
+                const mid = dy+.85;
+                W.face(face(half,mid-.042,mid+.042,.078),leafTrim,MAT.PLAIN);
+                const curl = (side,t,r) => {
+                  const angle = t*2.22*Math.PI;
+                  return P(centre+side*(half*.51+Math.sin(angle)*r),mid-.25+Math.cos(angle)*r,.081);
+                };
+                for (const side of [-1,1]) for (let n=0;n<16;n++) {
+                  const a=n/16, b=(n+1)/16, r=.213-a*.16, q=.213-b*.16;
+                  W.face([curl(side,a,r),curl(side,b,q),curl(side,b,q+.018),curl(side,a,r+.018)],leafTrim,MAT.PLAIN);
+                }
+              }
               const sign = i === 0 ? 1 : -1;
               const plate = centre + sign * (leaf / 2 - 0.062);
               const latch = (n, y, out) => P(plate + sign * n, dy + y, out);

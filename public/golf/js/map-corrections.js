@@ -14,6 +14,7 @@
 
 // id -> { views, seen: what the photos show instead, at: outline centre [x, z] }
 const GONE = new Map([
+  [506885798, { views: [3109,3114], seen: 'open grass against the east wall at Woodward and Herriman', at: [877.5,1997.61] }],
   [983715809, { views: [815, 3054, 3056], seen: 'lawn and old slab on Ryan', at: [601.3, 2223.94] }],
   [841739217, { views: [2100, 2101, 2136], seen: 'open lawn and bush at Vine', at: [452.85, 2221.69] }],
   [964934965, { views: [1945], seen: 'dirt lot', at: [697.6, 2571.3] }], // Locust Street

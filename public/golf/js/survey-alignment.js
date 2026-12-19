@@ -1,6 +1,10 @@
+import { freightIds, freightTrailers } from './edgerton-freight.js';
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
 // still load independently for golf, rooms and earlier survey comparisons.
+import { edgertonCornerShell, edgertonPhotoIds } from './edgerton-photo-homes.js';
+import { martinHerrimanPhotoIds } from './martin-herriman-photo-homes.js';
+import { herrimanTrailer, herrimanEastGarage, herrimanEastShed, herrimanBungalowIds } from './herriman-bungalows.js';
 import { herrimanCenter, herrimanCottages, herrimanPhotoIds } from './herriman-photo-homes.js';
 import { hillPhotoIds } from './hill-photo-homes.js';
 import { ryanCover, ryanCottage, ryanShed, ryanPhotoIds } from './ryan-photo-fronts.js';
@@ -70,6 +74,23 @@ function separateHerriman(b, buildings, byId) {
   return row;
 }
 
+// A dock trailer can sit inside the bounding box of a stepped warehouse.
+// A rectangle intersects an outline if it sits inside the polygon or a
+// boundary edge crosses the rectangle. Check each edge's separating axes.
+function overlapsLot(poly, west, north, east, south, contains) {
+  if (poly.every(([x]) => x < west) || poly.every(([x]) => x > east) ||
+      poly.every(([,z]) => z < north) || poly.every(([,z]) => z > south)) return false;
+  if (contains(west,north,poly)) return true;
+  const w = east-west, d = south-north;
+  return poly.some(([x,z],i) => {
+    const [u,v] = poly[(i+1)%poly.length];
+    if (Math.max(x,u)<west || Math.min(x,u)>east || Math.max(z,v)<north || Math.min(z,v)>south) return false;
+    const dx = u-x, dz = v-z;
+    const cross = dx*(north+south-2*z)-dz*(west+east-2*x);
+    return Math.abs(cross) <= Math.abs(dx)*d+Math.abs(dz)*w;
+  });
+}
+
 export function alignSurvey(course, land, contains, heights) {
   if (!course.outerEastAtlas || !course.outerSouthAtlas || !course.outerWestAtlas
     || course.origin?.e !== 452450 || course.origin.n !== 4406715 || course.origin.zone !== 15) return;
@@ -96,9 +117,24 @@ export function alignSurvey(course, land, contains, heights) {
       next.push(rebuilt);
     }
   }
+  // The mobile homes' open decks and the covered corner porch were
+  // included in the older footprints. Only enclosed space blocks travel.
+  for (const id of [640794988, 1042226868, 550319375]) {
+    const i = byId.get(id);
+    if (i == null) continue;
+    const current = course.buildings[i];
+    const revised = herrimanTrailer(current) ?? edgertonCornerShell(current);
+    if (!revised) continue;
+    old.push(current);
+    course.buildings[i] = revised;
+    next.push(revised);
+  }
   // Register photo-only buildings with the land and collision masks.
   // Require the same neighbouring outline and defer to newer footprints.
   for (const [anchor, ax, az, create] of [
+    ...freightTrailers,
+    [713129613, 765.42, 1959.57, herrimanEastGarage],
+    [1042226868, 790.1, 2002.8, herrimanEastShed],
     [1053647822, 1265.8, 2152, thirdStreetGarage],
     [619297124, 1289.1, 1918.5, collierGarage],
     [313343327, 1168.6, 2038, turnerMobile],
@@ -114,9 +150,7 @@ export function alignSurvey(course, land, contains, heights) {
     const extra = create();
     if (byId.has(extra.id)) continue;
     const [[west, north], , [east, south]] = extra.poly;
-    const occupied = course.buildings.some(({ poly }) =>
-      !poly.every(([x]) => x < west) && !poly.every(([x]) => x > east) &&
-      !poly.every(([, z]) => z < north) && !poly.every(([, z]) => z > south));
+    const occupied = course.buildings.some(({poly}) => overlapsLot(poly,west,north,east,south,contains));
     if (!occupied) {
       course.buildings.push(extra);
       if (extra.kind !== 'carport') next.push(extra);
@@ -131,7 +165,8 @@ export function alignSurvey(course, land, contains, heights) {
   }, contains);
 }
 
-const refreshedLots = new Set([...hillPhotoIds, ...herrimanPhotoIds, ...ryanPhotoIds, ...brunswickPhotoIds, ...thirdWestPhotoIds,
+const refreshedLots = new Set([...freightIds, ...edgertonPhotoIds, ...martinHerrimanPhotoIds, ...herrimanBungalowIds,
+  ...hillPhotoIds, ...herrimanPhotoIds, ...ryanPhotoIds, ...brunswickPhotoIds, ...thirdWestPhotoIds,
   366739833, 203597851, 810003043, 810003045, 810003056, 810003057]);
 
 // The old surface grid can retain entire demolished buildings or thin

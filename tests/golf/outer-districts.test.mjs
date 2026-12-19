@@ -240,7 +240,14 @@ test('the eastern survey connects the photographed streets and preserves earlier
     assert.ok(Math.abs(full.terrainHeightAt(x, z) - previous.terrainHeightAt(x, z)) < 1e-6, `${x},${z}`);
     if (x < band.seam) assert.equal(full.surfaceAt(x, z), previous.surfaceAt(x, z));
   }
-  for (const road of full.course.roads.slice(previous.course.roads.length)) {
+  // Both maps append Herriman after assembling their respective districts.
+  // Its position in the list moves. Verify it and compare all the added segments.
+  // The airport also extends one existing road south, so compare the first segment.
+  const key = road => JSON.stringify([road.id, road.pts.slice(0,2)]);
+  const earlier = new Set(previous.course.roads.map(key));
+  const added = full.course.roads.filter(road => !earlier.has(key(road)));
+  assert.equal(added.length, full.course.roads.length - previous.course.roads.length);
+  for (const road of added) {
     assert.ok(road.pts.every(([x, z]) => x >= band.seam && x <= band.maxX && z >= band.minZ && z <= band.maxZ));
   }
 });

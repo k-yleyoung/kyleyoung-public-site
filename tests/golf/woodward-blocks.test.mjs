@@ -109,6 +109,12 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   assert.ok(shop.fit.streetReference.views.includes(2813) && shop.fit.features.some(f => f.kind === 'porch'));
   assert.equal(world.treesNear(old[0],old[1],.1).length,0);
   rows.delete('1349.5,1865.5');
+  // View 3114 looks southwest across the now open lot at Edgerton.
+  const former = rows.get('893.5,1994.5');
+  assert.deepEqual(former.slice(0,4), [893.5,1994.5,17.39,4]);
+  assert.ok(course.buildings.find(b => b.id === 550319375).fit.streetReference.views.includes(3114));
+  assert.equal(world.treesNear(former[0],former[1],.1).length,0);
+  rows.delete('893.5,1994.5');
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
     if (!rows.delete(t[0]+','+t[1])) continue;

@@ -27,6 +27,7 @@ test('residential fleet is deterministic, address based and leaves existing lots
     assert.equal(readTown({bays:[v]}).bays[0]?.id,v.id);
     assert.ok(stock.every(u=>u===v||Math.hypot(u.x-v.x,u.z-v.z)>=35));
     assert.ok(original.every(([x,z])=>Math.hypot(x-v.x,z-v.z)>=8));
+    assert.ok(world.course.thirdStreetParking.every(([,x,z])=>Math.hypot(x-v.x,z-v.z)>=8),v.id);
   }
   assert.deepEqual(drivewayParking({course:{}},env),[]);
 });

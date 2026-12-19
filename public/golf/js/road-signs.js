@@ -30,6 +30,7 @@ export const ROAD_SIGNS = {
   'school-speed': { w: 24, h: 48, shape: 'rect', face: 'white', code: 'S5-1' },
   'railroad-advance': { w: 36, h: 36, shape: 'circle', face: 'yellow', code: 'W10-1' },
   'dead-end': { w: 30, h: 30, shape: 'diamond', face: 'yellow', code: 'W14-1' },
+  'two-direction-arrow': { w: 48, h: 24, shape: 'rect', face: 'yellow', code: 'W1-7' },
   'no-outlet': { w: 30, h: 30, shape: 'diamond', face: 'yellow', code: 'W14-2' },
   'stop-ahead': { w: 30, h: 30, shape: 'diamond', face: 'yellow', code: 'W3-1' },
   'warning': { w: 30, h: 30, shape: 'diamond', face: 'yellow' },
@@ -163,6 +164,18 @@ function paint(kind, item) {
       return;
     }
     switch (kind) {
+      case 'two-direction-arrow':
+        border(INK.black, 0.06, 0.04);
+        ctx.fillStyle = INK.black;
+        ctx.fillRect(W * .27, H * .39, W * .46, H * .22);
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(W * (.5 + side * .42), H * .5);
+          ctx.lineTo(W * (.5 + side * .2), H * .16);
+          ctx.lineTo(W * (.5 + side * .2), H * .84);
+          ctx.fill();
+        }
+        break;
       case 'yield':
         path(ctx, pts, W, H, w, h, 0.42); ctx.fillStyle = INK.white; ctx.fill();
         lines(ctx, ['YIELD'], W, H, { top: 0.3, gap: 0, size: 0.12, colour: INK.red });

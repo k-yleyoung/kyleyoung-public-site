@@ -127,7 +127,7 @@ export class World {
    * @param {Uint8Array|null} [surfaceInner] data v2: the course's finer surface grid (course.surfaceInner)
    */
   constructor(course, heights, surface, trees, surfaceInner = null) {
-    course = withCalhounSite(applyResidentialStreetSurvey(course));
+    course = withCalhounSite(applyResidentialStreetSurvey(course, surface));
     course = withResidentialPhotoFits(withEleventhGreen(course));
     course = withCherryFirstChristian(course);
     course = withSpringhillLaundry(course);

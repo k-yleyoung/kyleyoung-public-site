@@ -22,7 +22,8 @@ function isServiceItem(f) {
 }
 
 function isPlayset(f) {
-  return f?.kind === 'yard-playset' && isPlanPoint(f.c);
+  return f?.kind === 'yard-playset' && isPlanPoint(f.c) &&
+    (f.variant !== 'trampoline' || (Number.isFinite(f.radius) && f.radius > 0));
 }
 
 function isYardShrub(f) {
@@ -62,6 +63,16 @@ export function surveyedYardSolids(building) {
     }
     if (isPlayset(feature)) {
       const [x,z] = feature.c;
+      if (feature.variant === 'trampoline') {
+        const poly=Array.from({length:16},(_,i)=>[x+feature.radius*Math.cos(i*Math.PI/8),z+feature.radius*Math.sin(i*Math.PI/8)]);
+        solids.push({ id:building.id, poly });
+        continue;
+      }
+      if (feature.variant === 'slide' || feature.variant === 'ride-on') {
+        const [start,end,half] = feature.variant === 'slide' ? [-.21,1.14,.24] : [-.48,.51,.31];
+        solids.push({id:building.id,poly:fenceCorners([[x,z+start],[x,z+end]],half)});
+        continue;
+      }
       solids.push({ id: building.id, poly: fenceCorners([[x,z-.63],[x,z+.63]],.66) },
         { id: building.id, poly: fenceCorners([[x,z+.63],[x,z+2.74]],.31) },
         { id: building.id, poly: fenceCorners([[x+3.54,z-.97],[x+3.54,z+.97]],.054) });
@@ -92,6 +103,8 @@ export function planSurveyedYards(buildings, add) {
           const [mx, mz] = point(i + 0.5);
           add({ type: 'surveyed-yard', x: mx, z: mz, feature: { ...feature, path: [point(i), point(i + 1)], panel: i } });
         }
+      } else if (isPlayset(feature) && feature.variant === 'trampoline') {
+        add({type:'fairview-yard-fixture',kind:'trampoline',x:feature.c[0],z:feature.c[1],radius:feature.radius});
       } else if (isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) ||
           (dale && isPlanPoint(feature?.c) && ((feature.kind === 'gazebo' && feature.swing === true) || feature.kind === 'topiary-planter'))) {
         add({ type: 'surveyed-yard', x: feature.c[0], z: feature.c[1], feature });
@@ -366,6 +379,56 @@ function buildPoolLounger(W, f, ground, mat, lin, box) {
   sling(-0.91, -0.40, 0.701, 0.31);
 }
 
+// Edgerton, 3115. The steps face the house and the runout faces the walk.
+// Support both ends at their own grade so the lip meets the sloping lawn.
+function smallSlide(W, [x,z], ground, mat, lin, box) {
+  const y=ground(x,z), lip=ground(x,z+1.14)-y+.065;
+  const plastic=lin('#bb4d42'), edge=lin('#f0dab0'), blue=lin('#438195');
+  for (const s of [-1,1]) {
+    const foot=ground(x+s*.21,z-.09)-.025;
+    box(W,x+s*.21,foot,z-.09,.082,y+.87-foot,.12,0,edge,mat.PLAIN);
+    box(W,x+s*.21,y+.79,z-.018,.083,.103,.23,0,blue,mat.PLAIN);
+  }
+  for (const h of [.14,.34,.54]) box(W,x,y+h,z-.12,.42,.058,.19,0,blue,mat.PLAIN);
+  const track=[[-.05,.61],[.17,.58],[.86,lip+.055],[1.14,lip]];
+  for (let i=1;i<track.length;i++) {
+    const point=(j,u,h=0)=>[x+u,y+track[j][1]+h,z+track[j][0]];
+    W.face([point(i-1,-.2),point(i,-.2),point(i,.2),point(i-1,.2)],plastic,mat.PLAIN);
+    for (const u of [-.2,.2]) {
+      W.face([point(i-1,u,-.035),point(i,u,-.035),point(i,u,.07),point(i-1,u,.07)],edge,mat.PLAIN);
+    }
+  }
+}
+
+// Child-size ride-on with a recessed seat and four treaded wheels.
+function rideOn(W, [x,z], ground, mat, lin, box) {
+  const y=ground(x,z), ivory=lin('#e6e5d9'), dark=lin('#2e3336'), hub=lin('#858984');
+  const part=(u,h,v,w,b,d,c)=>box(W,x+u,y+h,z+v,w,b,d,0,c,mat.PLAIN);
+  part(0,.11,0,.51,.14,.96,ivory);
+  part(0,.25,.31,.51,.1,.34,ivory);
+  part(0,.25,-.085,.38,.054,.39,dark);
+  part(0,.29,-.25,.37,.185,.081,dark);
+  part(0,.35,.18,.45,.142,.041,lin('#41525c'));
+  part(0,.15,.493,.28,.09,.035,dark);
+  for (const s of [-1,1]) {
+    part(s*.238,.24,-.125,.042,.089,.56,ivory);
+    part(s*.195,.206,.488,.076,.048,.021,lin('#f2d397'));
+    for (const v of [-.31,.31]) {
+      const ring=(u,r)=>Array.from({length:10},(_,i)=>{
+        const a=s*i*Math.PI/5;
+        return [x+s*u,y+.122+r*Math.cos(a),z+v+r*Math.sin(a)];
+      });
+      const inner=ring(.21,.13), outer=ring(.31,.13);
+      for (let i=0;i<10;i++) {
+        const j=(i+1)%10;
+        W.face([inner[i],inner[j],outer[j],outer[i]],dark,mat.PLAIN);
+      }
+      W.face(outer,dark,mat.PLAIN);
+      W.face(ring(.313,.064),hub,mat.PLAIN);
+    }
+  }
+}
+
 // Second Street, view 2996. The yard slopes away from the street.
 // Level the timber deck and swing beam, then land each support at grade.
 function playset(W, [x,z], ground, mat, lin, box) {
@@ -518,7 +581,11 @@ export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
   if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
   else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
   else if (isServiceItem(f)) serviceItem(W, f, ground, mat, lin, box);
-  else if (isPlayset(f)) playset(W, f.c, ground, mat, lin, box);
+  else if (isPlayset(f)) {
+    if (f.variant === 'slide') smallSlide(W, f.c, ground, mat, lin, box);
+    else if (f.variant === 'ride-on') rideOn(W, f.c, ground, mat, lin, box);
+    else if (!f.variant) playset(W, f.c, ground, mat, lin, box);
+  }
   else if (f.kind === 'pool-lounger') buildPoolLounger(W, f, ground, mat, lin, box);
   else if (f.kind === 'topiary-planter') topiaryPlanter(W, f, ground, mat, lin('#343632'), lin('#294129'), box);
   else if (f.kind === 'yard-shrub') yardShrub(W, f, ground, mat.LEAF, lin(f.colour ?? '#36502c'));

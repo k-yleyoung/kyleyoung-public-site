@@ -1,4 +1,5 @@
 import { WOODWARD_STREETS } from './woodward-streets.js';
+import { SURFACE } from './config.js';
 import { EASTON_STREETS } from './easton-streetscape.js';
 import { WASHINGTON_SURVEY, LOCUST_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
@@ -21,6 +22,12 @@ function ryanCrossing() {
 
 const plainConcrete = { surface: 'concrete', markings: 'none', kerb: 'square', gutter: .2 };
 const grassShoulder = { markings: 'none', kerb: 'none' };
+
+// Use the same stations for the visible concrete, its path surface and
+// pedestrian movement. The north walk breaks across the mouth of Woodward.
+function vergeWalk(side, width, pts) {
+  return { finish: { ...grassShoulder, sidewalkSurvey: { [side]: { width, pts } } }, walks: [[width, pts]] };
+}
 
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
@@ -46,6 +53,25 @@ const streets = [
     finish: { ...grassShoulder, bladeLabels: [null, 'HERRIMAN'] } },
   { road: 18569417, from: [586.5, 1988.6], to: [673.1, 1988.3],
     finish: { ...grassShoulder, bladeLabels: ['HERRIMAN', null] } },
+  // Martin (3085, 3086) and the north side of Herriman (3089–3096,
+  // 3102–3107, 3112–3114). The southern verge has drive crossings only.
+  { road: 18570257, from: [671.9, 2062.2], to: [673.1, 1988.3],
+    ...vergeWalk('right', .98, [[678.18, 2042], [678.45, 2026.4], [678.68, 2011.3], [678.93, 1992.06]]) },
+  { road: 18570257, from: [673.1, 1988.3], to: [673.7, 1946.2],
+    ...vergeWalk('right', .98, [[679.02, 1984.48], [679.14, 1974], [679.28, 1963], [679.41, 1953.3]]) },
+  { road: 18569417, from: [673.1, 1988.3], to: [854.2, 1986],
+    ...vergeWalk('left', 1.04, [[676.8, 1982.16], [678.53, 1982.13], [679.51, 1982.12],
+      [694, 1981.92], [707.2, 1981.73], [720, 1981.56], [733.9, 1981.36], [750, 1981.14],
+      [765.7, 1980.92], [781, 1980.69], [795, 1980.48], [810, 1980.25], [832, 1980.07], [847.79, 1979.93]]) },
+  { road: 18569417, from: [854.2, 1986], to: [903.9, 1985.3],
+    ...vergeWalk('left', 1.04, [[856, 1979.93], [869.2, 1979.83], [884, 1979.62], [897.1, 1979.4], [903.9, 1979.31]]) },
+  { road: 18569418, from: [973.4, 1984.7], to: [903.9, 1985.3],
+    ...vergeWalk('right', 1.04, [[937, 1978.97], [922.1, 1979.12], [903.9, 1979.31]]) },
+  // The crossing blades face the T from the opposite verge in 3108, 3113 and 3115.
+  { road: 18569267, from: [854.2, 1986], to: [850.2, 1942.4],
+    finish: { ...grassShoulder, bladePosts: [[857.42, 1990.53], null] } },
+  { road: 18569118, from: [904.5, 2080], to: [903.9, 1985.3],
+    finish: { ...grassShoulder, bladePosts: [null, [903.86, 1980.46]] } },
   // The paired Wise walks resume west of Hill (670, 3067, 3071).
   // The existing Wise survey covers the east side of this junction.
   {
@@ -429,7 +455,42 @@ function walkSections(points, width) {
   });
 }
 
-export function applyResidentialStreetSurvey(course) {
+// The source stops at two bends. Views 3107, 3109, 3113 and 3114 show
+// continuous asphalt between them. Append one two-way road so all existing
+// road and junction indices survive. Leave new surveys with a third arm alone.
+function connectHerriman(course, roads, surface, surveyedRoadSurfaces) {
+  const west = roads.find(r => r.id === 18569417 && r.pts?.length && near(r.pts.at(-1), [854.2, 1986]));
+  const east = roads.find(r => r.id === 18569418 && r.pts?.length && near(r.pts.at(-1), [903.9, 1985.3]));
+  if (!west || !east) return;
+  const a = west.b, b = east.b;
+  const p = course.junctions?.[a], q = course.junctions?.[b];
+  if (!p || !q || !near(p, west.pts.at(-1)) || !near(q, east.pts.at(-1))) return;
+  const arms = j => roads.filter(r => r.a === j || r.b === j);
+  const woodward = arms(a), edgerton = arms(b);
+  if (woodward.length !== 2 || !woodward.some(r => r.id === 18569267)
+    || edgerton.length !== 2 || !edgerton.some(r => r.id === 18569118)) return;
+  const width = 7;
+  roads.push({ ...west, a, b, pts: [p, q], width, surface: 'asphalt', ...grassShoulder });
+  surveyedRoadSurfaces.push(walkSections([p, q], width));
+
+  // Pedestrian crossings also read the metre grid directly. Repaint only
+  // rough cells under the new ribbon, leaving other ground materials intact.
+  if (!surface || !course.surface) return;
+  const { x0, z0, cell, w, h } = course.surface;
+  const dx = q[0] - p[0], dz = q[1] - p[1], length = Math.hypot(dx, dz);
+  const left = Math.max(0, Math.floor((p[0] - x0) / cell));
+  const right = Math.min(w, Math.ceil((q[0] - x0) / cell));
+  const top = Math.max(0, Math.floor((q[1] - width / 2 - z0) / cell));
+  const bottom = Math.min(h, Math.ceil((p[1] + width / 2 - z0) / cell));
+  for (let j = top; j < bottom; j++) for (let i = left; i < right; i++) {
+    const x = x0 + (i + .5) * cell, z = z0 + (j + .5) * cell;
+    const k = j * w + i;
+    if (surface[k] === SURFACE.ROUGH && x >= p[0] && x <= q[0]
+      && Math.abs((z - p[1]) * dx - (x - p[0]) * dz) <= length * width / 2) surface[k] = SURFACE.ROAD;
+  }
+}
+
+export function applyResidentialStreetSurvey(course, surface) {
   const roads = (course.roads ?? []).slice();
   const frontage = (course.frontagePavement ?? []).slice();
   const mownLawns = [...(course.mownLawns ?? [])];
@@ -437,6 +498,7 @@ export function applyResidentialStreetSurvey(course) {
   const surveyedStreetProps = [];
   const surveyedPavement = [];
   const surveyedRoadSurfaces = [];
+  connectHerriman(course, roads, surface, surveyedRoadSurfaces);
   let found = false;
   for (const { road: id, from, to, finish, transition, walks, poles, lawn, curbReturns, props, paving } of streets) {
     const i = roads.findIndex(road => road.id === id && road.pts?.length >= 2

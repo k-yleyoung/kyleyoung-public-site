@@ -74,7 +74,8 @@ export function drivewayParking(world,env) {
     if(cells.has(key)) continue;
     const v=drivewayCar(world,env,house);
     if(!v || result.some(u=>Math.hypot(v.x-u.x,v.z-u.z)<35) ||
-        world.course.parked?.some(([px,pz])=>Math.hypot(v.x-px,v.z-pz)<8)) continue;
+        world.course.parked?.some(([px,pz])=>Math.hypot(v.x-px,v.z-pz)<8) ||
+        world.course.thirdStreetParking?.some(([,px,pz])=>Math.hypot(v.x-px,v.z-pz)<8)) continue;
     result.push(v);
     cells.add(key);
     if(result.length===132) break;

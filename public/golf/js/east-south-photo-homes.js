@@ -11,7 +11,7 @@
 //
 // Not fitted (evidence in local/streetview-dec12/east-south):
 //  533443682 Reynard - 0790 is cropped at the eaves; only the ridge shows.
-//  1042226868 Herriman "garage" - an old camper trailer, not a building.
+//  1042226868 Herriman - corrected to a mobile home by herriman-bungalows.
 //  348810989 Orchard - a 33 x 28 m two-part hall (blue block, red metal roof,
 //    taller brick and red steel block behind); needs a commercial fit.
 //  892812594 Orchard - long multi-part house only seen obliquely at 22-34 m.
@@ -120,7 +120,8 @@ esSurvey('Herriman Street', [814.81, 1986.1], [
   // body beside it is cut back for an inset porch on square white posts: a
   // black door behind a white storm door, a lantern, a black-shuttered pair;
   // dark stained steps with rails; a low lean-to at the east end; black base.
-  [408699711, [297], {
+  [408699711, [297, 3101, 3103, 3106], {
+    entryWalk:esPave([[820.8,1980.17],[820.62,1978.59],[817.27,1975.43],[817.23,1973.21]],.96),
     style: esSiding('#efefeb', '#4c4e51', '#f3f3ef'),
     fit: { ...esBase(.45, '#3d3d3d'), outlineWalls: false, parts: [
       esBox([813.4, 1963.5], [820.8, 1971.25], 231.248, 2.55, 4.6, 'gable', 'ew', .02),
@@ -131,15 +132,17 @@ esSurvey('Herriman Street', [814.81, 1986.1], [
       { ...esDoor(.52, '#1f2022', 1.05), w: .86 }, { ...esLamp(.585), y: 1.85 },
       { ...esSash(.66, 1.35, '#1f2022', .62, 1.25), panes: [2, 2] },
       esPorch(.452, .77, 1.95, 'shed', 3, { postColour: '#f3f3ef', colour: '#f3f3ef', postWidth: .13, roofColour: '#4c4e51',
-        roofRise: .2, deckColour: '#4b4038', stepAt: .2, stepRails: true, stepRailColour: '#3d342d' }),
-      esDrain(.995)],
+        roofRise: .2, postFlags:[{at:.957}], deckColour: '#4b4038', stepAt: .2, stepRails: true, stepRailColour: '#3d342d' }),
+      esSash(.22,.94,'#1f2022',.63,1.18,'left'),esSash(.46,.81,'#1f2022',.98,.78,'left'),
+      esSash(.805,.92,'#1f2022',.66,1.2,'left'),esDrain(.995)],
   }],
   // Periwinkle lap-sided house under a white standing-seam hip, with a lower,
   // nearly flat hipped wing at the north end. West wall: a low slider, a white
   // half-glazed door, a white entry box with its own window, a small window
   // and a tall sash. South wall: a white panel, a high small window, the door
   // under a white metal hood on two thin posts, and a sash (0294, 0297).
-  [618996035, [294, 297, 298], {
+  [618996035, [294, 297, 298, 3110, 3111], {
+    entryWalk:esPave([[850.08,1966.32],[845.6,1965.68],[840.17,1965.53]],.81),
     style: esMetal('#a7c1e6', '#e0e3e2', '#f2f2ee', .45),
     fit: { ...esBase(.2, '#a3a098'), outlineWalls: false, parts: [
       esBox([829.85, 1964.5], [838.95, 1971.55], 231.289, 3.0, 5.5, 'hip', 'ns', .017),
@@ -152,15 +155,29 @@ esSurvey('Herriman Street', [814.81, 1986.1], [
       { ...esDoor(.49, '#eeeeea', .9, 'left'), w: .85 },
       esPorch(.38, .79, 1.3, 'shed', 2, { face: 'left', postColour: '#f2f2ee', colour: '#f2f2ee', postWidth: .08,
         roofColour: '#e0e3e2', roofRise: .3, deckColour: '#a9a49a' }),
-      esSash(.75, .6, null, 1.0, 1.0, 'left')],
+      esSash(.75, .6, null, 1.0, 1.0, 'left'),
+      // 3110 and 3111 show a second, smaller hood on the Woodward side.
+      esSash(.177,.71,null,.62,1.43),esSash(.337,.72,null,.66,1.4),
+      {...esDoor(.493,'#d4dbdc',.87),w:.86},esLamp(.578),
+      esPorch(.411,.594,1.24,'gable',2,{colour:esWhite,postWidth:.075,roofRise:.38,
+        stepAt:.48,deckColour:'#90867e',roofColour:'#dddede',stepRails:true}),
+      esSash(.733,1.02,null,.94,.95),esSash(.866,.83,null,.83,1.11),esDrain(.943),
+      {kind:'yard-bin',c:[842.36,1963.14]},
+      {kind:'yard-shrub',c:[843.89,1963.12],width:1.08,height:.75,colour:'#586e38'}],
   }],
-  // White vinyl double-wide with its low gable end to Herriman: a blank end
-  // wall over a white metal skirt (0295; the east side is also blank where
-  // 0296 sees it).
-  [282559732, [295, 296], {
-    style: { ...esSiding('#edece7', '#9a9fa2', '#f3f3ef'), form: 'mobile', storeys: 1 },
-    fit: { foundation: { material: 'metal', colour: '#e7e7e2', height: .6 } },
-    add: [esDrain(.02)],
+  // White double-wide. The street gable is blank (0295, 3100). The west
+  // side has dark shutters (3098), the east a raised lattice deck (3105).
+  [282559732, [295, 296, 3098, 3100, 3104, 3105], {
+    style: { ...esSiding('#edece7', '#777675', '#f3f3ef'), form: 'mobile', storeys: 1, roofMaterial: 'shingle' },
+    fit: { floor: 230.99, blankFaces: ['front'], foundation: { material: 'metal', colour: '#e7e7e2', height: .6 } },
+    add: [esDrain(.02), esDrain(.98), esSash(.164, 1.04, '#39443c', .93, 1.07, 'right'),
+      esSash(.509, 1.76, '#39443c', .9, 1.1, 'right'), esSash(.83, 1.01, '#39443c', .89, 1.15, 'right'),
+      esPorch(.359, .646, .38, 'gable', 0, { face: 'right', roofOnly: true, gableSiding: true, roofRise: .54 }),
+      esSash(.807, .78, null, .67, 1.38, 'left'), esSash(.599, .69, null, 1.23, .66, 'left'),
+      { ...esDoor(.293, '#e9e7dc', .74, 'left'), floorOffset: .6 }, esLamp(.22, 'left'),
+      esPorch(.154, .434, 1.94, 'none', 0, { face: 'left', floorOffset: .6, colour: '#66432f', railing: true,
+        railPattern: 'lattice', deckColour: '#75503c', skirt: 'lattice', stepAt: .514, stepRailColour: '#5e412d' }),
+      { kind: 'yard-bin', c: [815.31, 2009.41] }],
   }],
   // Grey-green lap-sided hip-roofed house with brown-grey shingles, in the
   // shade of two big maples: a tall white-trimmed window and a smaller one
@@ -908,6 +925,13 @@ export const eastSouthPass = {
     return esApplyStreetFit(b, spec);
   },
   finish(course) {
+    // The closer of the two 2020 returns sits inside the second porch
+    // in both Woodward views. Keep the larger crown north of the steps.
+    const blue = course.buildings.find(b => b.id === 618996035);
+    if (blue?.fit?.streetReference?.views?.includes(3110) &&
+        !course.photoTreeExclusions?.some(([x,z]) => x === 839.5 && z === 1965.5)) {
+      course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []),[839.5,1965.5,7.654,3.5]];
+    }
     // 3071 shows open lawn immediately below the Hill Street bay. Both
     // short returns are on the roof or against the wall, unlike the maple
     // at the south end which appears in both directions.

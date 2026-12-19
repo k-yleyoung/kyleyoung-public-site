@@ -406,6 +406,7 @@ export function createLawnBlades(world, tex) {
   if (!lawn && !survey) return null;
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const center = new THREE.Vector2();
+  const unmown = world.course.unmownYards ?? [];
   const lawns = (world.course.mownLawns ?? []).map(l => l.bounds);
   // Coarse cells near buildings or on surveyed lawns, where no crop row may stand.
   const yards = new Set();
@@ -490,7 +491,7 @@ export function createLawnBlades(world, tex) {
       && data[at - stride] === 255 && data[at + stride] === 255;
   }
 
-  const _nearLines = [], _nearbyLawns = [];
+  const _nearLines = [], _nearbyLawns = [], _unmown = [];
   // Unmown verges: railway shoulders and creek and pond banks near the player.
   function vergeLines(x, z, reach) {
     _nearLines.length = 0;
@@ -523,6 +524,10 @@ export function createLawnBlades(world, tex) {
       if (x > box[0] - 11 && x < box[2] + 11 && z > box[1] - 11 && z < box[3] + 11) _nearbyLawns.push(box);
     }
     const nearby = _nearbyLawns;
+    _unmown.length = 0;
+    for (const box of unmown) {
+      if (x > box[0]-11 && x < box[2]+11 && z > box[1]-11 && z < box[3]+11) _unmown.push(box);
+    }
     const lines = vergeLines(x, z, RADIUS * STEP + VERGE_RAIL);
     let count = 0;
     for (let j = cz - RADIUS; j <= cz + RADIUS; j++) {
@@ -530,7 +535,16 @@ export function createLawnBlades(world, tex) {
         const rotation = hash(i, j), jitter = hash(j, ~i);
         const px = (i + 0.09 + 0.82 * rotation) * STEP, pz = (j + 0.09 + 0.82 * jitter) * STEP;
         let wild = 0;
-        if (nativeRough(px, pz)) {
+        // Use the same wind-bent stems as native rough. The surface
+        // check below cuts the clumps around foundations and walks.
+        for (let k=0;k<_unmown.length;k++) {
+          const box = _unmown[k];
+          if (px>box[0] && px<box[2] && pz>box[1] && pz<box[3]) {
+            const patch = tuftPatch(px,pz);
+            if (jitter < .39+.59*patch) wild = .71+.29*patch;
+          }
+        }
+        if (!wild && nativeRough(px, pz)) {
           const patch = tuftPatch(px, pz);
           if (jitter < 0.10 + 0.57 * patch * patch) wild = 0.71 + 0.29 * patch;
         }

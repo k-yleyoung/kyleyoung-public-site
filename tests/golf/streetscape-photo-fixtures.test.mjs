@@ -21,6 +21,7 @@ const mine = items.filter(p => p.source === SOURCE);
 const others = items.filter(p => p.source !== SOURCE);
 const ryanBrunswick = mine.filter(p => p.views?.some(ref => ref >= 3019 && ref <= 3062));
 const hill = mine.filter(p => p.views?.some(ref => ref >= 3063 && ref <= 3084));
+const herriman = mine.filter(p => p.views?.some(ref => ref >= 3085 && ref <= 3115));
 const near = (p, x, z, d = .1) => Math.hypot(p.x - x, p.z - z) < d;
 const ground = (x, z) => world.heightAt(x, z);
 const mesh = list => {
@@ -69,7 +70,7 @@ test('photo-fitted fixtures reach the live street plan', () => {
   const count = type => mine.filter(p => p.type === type).length;
   assert.deepEqual(Object.fromEntries(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign', 'surveyed-yard']
     .map(type => [type, count(type)])),
-  { pole: 155, 'steel-pole': 2, light: 31, hydrant: 25, 'stop-fixture': 20, mailbox: 12, 'road-sign': 37, 'surveyed-yard': 15 });
+  { pole: 169, 'steel-pole': 2, light: 34, hydrant: 26, 'stop-fixture': 21, mailbox: 12, 'road-sign': 40, 'surveyed-yard': 15 });
   for (const [type, x, z, sign] of [
     ['pole', 875.5, 1109.9], ['pole', 1014.3, 1105.8], ['pole', 1012.4, 1268.6], ['pole', -194.42, 3340.77],
     ['pole', -48.3, 2310.1], ['pole', 42.7, 2162.6], ['pole', 238.4, 1307.9],
@@ -231,6 +232,20 @@ test('Hill branches off Third, clears the west-side paths, and yields to Wise in
   assert.ok(hill.some(p => p.sign === 'plaque' && p.post === 'pole' && near(p, post.x, post.z, .01)));
 });
 
+test('Herriman wires clear the surveyed walks and the arrow shares the Edgerton signpost', () => {
+  const poles = herriman.filter(p => p.type === 'pole');
+  assert.equal(poles.length, 16);
+  assert.equal(poles.filter(p => p.prev).length, 15);
+  for (const p of herriman) checkClearance(p);
+  const speed = herriman.filter(p => p.sign === 'speed-limit' && p.mph === 25);
+  assert.deepEqual(speed.map(p => p.heading).sort(), [-Math.PI / 2, Math.PI / 2]);
+  for (const p of speed) assert.deepEqual(signPanels(p).map(s => s.sign), ['speed-limit', 'no-parking']);
+  const post = items.find(p => p.junction === 619 && p.blades);
+  assert.deepEqual(post.blades.map(b => b.text), ['HERRIMAN ST', 'EDGERTON ST']);
+  assert.ok(herriman.some(p => p.sign === 'two-direction-arrow' && p.heading === Math.PI && near(p, post.x, post.z, .01)));
+  assert.ok(items.some(p => p.junction === 633 && p.blades && near(p, 857.42, 1990.53)));
+});
+
 test('fixtures stand on open verge without doubling existing ones', () => {
   const stops = streetStopSigns(world.course);
   for (const p of mine) {
@@ -324,14 +339,17 @@ test('the fixtures build finite meshes; signs, steel poles and span wires are re
   // new blocks independently as well as the total for all streamed tiles.
   const added = mesh(ryanBrunswick).buf.triangles;
   const hillTriangles = mesh(hill).buf.triangles;
-  const previous = buf.triangles - added - hillTriangles;
+  const herrimanTriangles = mesh(herriman).buf.triangles;
+  const previous = buf.triangles - added - hillTriangles - herrimanTriangles;
   assert.ok(previous > 12000 && previous < 30000, String(previous));
   assert.ok(added > 0 && added < 3300, String(added));
   assert.ok(previous + added < 31000, String(previous + added));
   assert.ok(hillTriangles > 0 && hillTriangles < 1500, String(hillTriangles));
-  assert.ok(buf.triangles < 32000, String(buf.triangles));
+  assert.ok(previous + added + hillTriangles < 32000, String(previous + added + hillTriangles));
+  assert.ok(herrimanTriangles > 0 && herrimanTriangles < 2450, String(herrimanTriangles));
+  assert.ok(buf.triangles < 34100, String(buf.triangles));
   assert.ok(buf.mat.includes(MAT.WOOD) && buf.mat.includes(MAT.METAL) && buf.mat.includes(MAT.STREET_LAMP));
-  assert.equal(signs.filter(s => s.kind === 'stop').length, 20);
+  assert.equal(signs.filter(s => s.kind === 'stop').length, 21);
   const panels = mine.filter(p => p.type === 'road-sign')
     .reduce((n, p) => n + (p.sign === 'crossbuck' ? 2 + (p.tracks > 1 ? 1 : 0) : signPanels(p).length), 0);
   assert.equal(signs.filter(s => s.kind === 'road-sign').length, panels);

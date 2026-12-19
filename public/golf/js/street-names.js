@@ -74,6 +74,19 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
     const [jx, jz] = course.junctions[junction];
     if (surveyed.some(s => Math.hypot(s.x - jx, s.z - jz) < 16)) continue;
     const { blades, cross } = pair;
+    // A photographed crossing post can stand directly opposite the stem of a T.
+    const measured = arms.find(({ road, end }) => road.bladePosts?.[end]);
+    if (measured) {
+      const [x, z] = measured.road.bladePosts[measured.end];
+      if (clear(x, z)) {
+        // At both surveyed T junctions the stem's blade sits above the through street.
+        if (blades[0].dir === measured.dir) blades.reverse();
+        const post = { type: 'street-name', x, z, blades, junction };
+        reserve(post);
+        add(post);
+        continue;
+      }
+    }
     // A single post carries both blades. Reuse an unobstructed stop post
     // where possible without changing any stop line used by traffic.
     const stop = stops.get(junction)?.find(s => clear(s.x, s.z, s));
