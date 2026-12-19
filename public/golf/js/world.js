@@ -4,6 +4,10 @@ import { withCalhounSite } from './calhoun-site.js';
 import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
+import { fitDaleNeighbors } from './dale-neighbors.js';
+import { fitDaleDrive } from './dale-drive.js';
+import { fitThompsonHomes } from './thompson-photo-homes.js';
+import { withDaleCorridor } from './dale-corridor.js';
 import { fitEastonBlocks, withEleventhGreen, clearVacantSite } from './easton-streetscape.js';
 import { withCivicBlock, civicGround, civicWalk, addCivicParking } from './civic-block.js';
 import { withSouthFronts } from './washington-south.js';
@@ -133,6 +137,7 @@ export class World {
     course = withSpringhillLaundry(course);
     course = withBarnabasWalnut(course);
     course = withVineStreetPhotoFits(course);
+    course = withDaleCorridor(course);
     course = withWiseStreetPhotoFits(course, surface);
     course = withFairviewDrivePhotoFits(withNorthLocust(course));
     course = withGrandDrivePhotoFits(course, surface);
@@ -171,6 +176,9 @@ export class World {
     greenStreet(this.course, this.surface, pointInPolygon);
     fitSouthHomes(this.course);
     fitStreetViewBlocks(this.course);
+    fitDaleNeighbors(this.course);
+    fitThompsonHomes(this.course);
+    fitDaleDrive(this.course);
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
     addCivicParking(this.course);
@@ -213,7 +221,7 @@ export class World {
         const sections = stations.map(p => [-0.5, 0.5].map(side => [p.x + side * p.nx * p.width, p.z + side * p.nz * p.width]));
         return [{ poly: pavementPolygon(sections), surface: SURFACE.PATH }];
       })),
-      ...(course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
+      ...(this.course.frontageGrass ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.ROUGH })),
     ];
   }
 

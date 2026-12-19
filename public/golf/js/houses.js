@@ -12,6 +12,7 @@ import { PAVING_GLSL } from './surface-material.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
+import { daleRecess, daleTrim } from './dale-drive.js';
 import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
@@ -2186,9 +2187,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         if (f.roof === 'gable') {
           const peak = h + clamp(f.roofRise, 0.4, 4) + 0.1;
           const overhang = front + 0.12;
-          W.face([[u0, h, wall], [uMid, peak, wall], [uMid, peak, overhang], [u0, h, overhang]].reverse(), roofCol, roofMat);
-          W.face([[uMid, peak, wall], [u1, h, wall], [u1, h, overhang], [uMid, peak, overhang]].reverse(), roofCol, roofMat);
-          W.face([[u0, h, front], [u1, h, front], [uMid, peak - 0.10, front]], lin(S.wallColour), wallMat);
+          const crest = uMid + (Number.isFinite(f.ridgeOffset) ? clamp(f.ridgeOffset, -(u1-u0)*.3, (u1-u0)*.3) : 0);
+          W.face([[u0, h, wall], [crest, peak, wall], [crest, peak, overhang], [u0, h, overhang]].reverse(), roofCol, roofMat);
+          W.face([[crest, peak, wall], [u1, h, wall], [u1, h, overhang], [crest, peak, overhang]].reverse(), roofCol, roofMat);
+          W.face([[u0, h, front], [u1, h, front], [crest, peak - 0.10, front]], lin(S.wallColour), wallMat);
         } else {
           const runIn = clamp(Number.isFinite(f.roofRunIn) ? f.roofRunIn : 0, 0, 2.8);
           const back = wall - runIn;
@@ -2780,6 +2782,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         W.wall(A, B, Math.min(splitY, top), top, w2.where === 'upper' ? w2Col : wallCol, w2.where === 'upper' ? w2Mat : wallMat, perim, lowY);
         if (detail) W.wall([A[0] + n[0] * 0.03, A[1] + n[1] * 0.03], [B[0] + n[0] * 0.03, B[1] + n[1] * 0.03], splitY - 0.06, splitY + 0.04, trim, MAT.PLAIN);
       }
+    } else if (fit?.daleFront && n[1] > .99 && Math.abs(fr.toWorld(...mid)[1] + 465.02) < .02) {
+      daleRecess(W, A, dir, L, lowY, top, wallCol, wallMat, perim);
     } else {
       W.wall(A, B, lowY, top, wallCol, wallMat, perim, lowY);
     }
@@ -3866,7 +3870,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const rails = fixedRail ? [[s1 - clamp(railing[1], 0, 1) * pw, s1 - clamp(railing[0], 0, 1) * pw]]
       : railing === true && pw >= 3.2
         ? [[s0 + 0.25, stepAt - 0.88], [stepAt + 0.88, s1 - 0.25]].filter(([a, b]) => b - a > 0.14) : [];
-    for (const [a, b] of rails) {
+    // Photo-fitted Dale trim includes the complete railing and newels.
+    if (!spec.daleTrim) for (const [a, b] of rails) {
       const out = depth - 0.2;
       if (spec.solidRail === true) {
         const height = dy + 0.8;
@@ -4201,6 +4206,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const ridge = sc - clamp(num(spec.ridgeOffset, 0), -pw * 0.3, pw * 0.3);
         const back = -clamp(spec.roofTieIn, 0, 8);
         const peak = top + rise;
+        if (spec.daleTrim) daleTrim(W, P, MAT, lin, { s0, s1, depth, floor: dy, top, ridge, peak, rails, trim });
         const inset = fwd - clamp(num(spec.gableInset, 0.25), 0.1, fwd);
         const gableCol = isHex(spec.gableColour) ? lin(spec.gableColour) : vestibule ? vestibule.col : col;
         const gableMat = WALL_MAT[spec.gableMaterial] ?? (vestibule ? vestibule.mat : MAT.PLAIN);

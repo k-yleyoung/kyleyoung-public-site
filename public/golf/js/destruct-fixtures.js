@@ -54,7 +54,7 @@ export class FixtureView {
     this.view = dv.view;
     this.scene = dv.scene;
     this.items = new Map(); // fixture id -> {item, tile}
-    this.nextPole = new Map(); // pole item -> the pole whose wires reach back to it
+    this.nextPoles = new Map(); // pole item -> spans reaching back to it, including branches
     this.hidden = new Map(); // tile key -> {mesh, keys:Set, applied:mesh|null}
     this.fallen = []; // {fixture, mesh, body, wires?, pivot}
     this.water = [];
@@ -72,12 +72,15 @@ export class FixtureView {
     const list = [];
     for (const [tile, items] of all) {
       for (const it of items) {
-        if (it.type === 'pole' && it.prev) this.nextPole.set(it.prev, it);
         const type = fixtureType(it);
         if (!type) continue;
         const spec = FIXTURE[type];
         const id = `${it.type}:${it.x.toFixed(2)},${it.z.toFixed(2)}${it.feature?.panel != null ? ':' + it.feature.panel : ''}`;
         if (this.items.has(id)) continue;
+        if (it.type === 'pole' && it.prev) {
+          if (!this.nextPoles.has(it.prev)) this.nextPoles.set(it.prev, []);
+          this.nextPoles.get(it.prev).push(it);
+        }
         this.items.set(id, { item: it, tile });
         const entry = { id, type, x: it.x, z: it.z, heading: it.heading ?? 0, source: 'street' };
         if (type === 'fence') {
@@ -334,9 +337,8 @@ export class FixtureView {
     if (f.type === 'light' || f.type === 'lot-light' || f.type === 'globe-light') this.view?.streetLights?.hide?.(f.x, f.z);
     if (f.type === 'signal') this.view?.trafficSignals?.hide?.(f.x, f.z);
     if (f.type === 'pole') {
-      // The next pole's wires reach back to this one: take them down too.
-      const next = this.nextPole.get(it);
-      if (next) {
+      // The main line and a side street can share the same crossarm.
+      for (const next of this.nextPoles.get(it) ?? []) {
         const withWires = this.geometryOf(next), bare = this.geometryOf({ ...next, prev: null });
         const keep = new Set();
         for (let i = 0; i < bare.pos.length; i += 3) keep.add(key3(bare.pos[i], bare.pos[i + 1], bare.pos[i + 2]));
@@ -455,7 +457,7 @@ export class FixtureView {
     mesh.frustumCulled = false;
     mesh.name = 'downed wires';
     this.dv.group.add(mesh);
-    return { mesh, ends: [it.prev, this.nextPole.get(it)].filter(Boolean), last: null };
+    return { mesh, ends: [it.prev, ...(this.nextPoles.get(it) ?? [])].filter(Boolean), last: null };
   }
 
   hangWires(fallen) {

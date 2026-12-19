@@ -150,8 +150,9 @@ function boardFence(W, f, ground, material, shade, box) {
     return [x, ground(x, z) + y, z];
   }
   const capped = f.finish === 'panel';
+  const gap = f.finish === 'picket' ? .033 : .004;
   for (let i = 0; i < count; i++) {
-    const a = i * step + 0.004, b = (i + 1) * step - 0.004;
+    const a = i * step + gap, b = (i + 1) * step - gap;
     const shadeStep = (i + (f.panel ?? 0) * 7) * 13 % 17;
     if (capped) {
       const h = f.height - 0.044;
@@ -320,10 +321,12 @@ function yardShrub(W, f, ground, material, shade) {
   const [cx, cz] = f.c;
   const floor = ground(cx, cz);
   const radius = f.width / 2;
-  const clipped = f.shape === 'clipped';
+  const boxwood = f.shape === 'boxwood';
+  const clipped = f.shape === 'clipped' || boxwood;
   const profile = f.shape === 'cone' ? [[-0.018, 0.75], [0.22, 1], [0.64, 0.54]] :
+    boxwood ? [[-.015,.78],[.15,.96],[.8,1],[.96,.81]] :
     clipped ? [[-0.018, 0.76], [0.26, 1], [0.83, 0.89]] : [[-0.018, 0.61], [0.42, 1], [0.79, 0.74]];
-  const sides = clipped ? 8 : 7;
+  const sides = boxwood ? 12 : clipped ? 8 : 7;
   const positions = [], normals = [], indices = [];
   for (let row = 0; row < profile.length; row++) {
     const [y, size] = profile[row];
@@ -335,7 +338,7 @@ function yardShrub(W, f, ground, material, shade) {
       const angle = (side + 0.5) / sides * Math.PI * 2;
       const x = Math.cos(angle), z = Math.sin(angle);
       const ripple = 1 + 0.04 * Math.sin(angle * 3 + row * 1.8 + cx);
-      const shape = (a) => clipped ? Math.sign(a) * Math.abs(a) ** 0.7 : a;
+      const shape = (a) => clipped ? Math.sign(a) * Math.abs(a) ** (boxwood ? .52 : .7) : a;
       positions.push([cx + shape(x) * radius * size * ripple, floor + y * f.height,
         cz + shape(z) * radius * size * ripple]);
       normals.push([x / length, slope / length, z / length]);

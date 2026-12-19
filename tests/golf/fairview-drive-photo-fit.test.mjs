@@ -59,7 +59,10 @@ test('the measured roofs, north deck, yard equipment and street tree load togeth
   assert.ok(geometry.pos.every(Number.isFinite));
 
   const tree = [-155.55, -548.1, 3.45, 2.57, 0].map(Math.fround);
-  const at = world.trees.length - tree.length;
-  assert.deepEqual(Array.from(world.trees.slice(at)), tree);
+  // Later street surveys can append trees elsewhere in town.
+  const matches = world.treesNear(tree[0], tree[1], .01);
+  assert.equal(matches.length, 1);
+  const at = matches[0] * tree.length;
+  assert.deepEqual(Array.from(world.trees.slice(at, at + tree.length)), tree);
   assert.equal(residentialCrownLookup(world.course)(...tree).colour, '#433039');
 });

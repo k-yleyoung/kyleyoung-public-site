@@ -11,6 +11,8 @@ import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from '.
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
+import { buildDaleDetail } from './dale-corridor.js';
+import { daleService } from './dale-drive.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { planRailDistrict } from './rail-district.js';
 import { buildOuterEastLandmark } from './outer-east-street-details.js';
@@ -552,7 +554,7 @@ export function planStreets(world, keyOf) {
 
   // Place signs: a low monument sign near the road for places without a named building close by.
   for (const p of course.places ?? []) {
-    if (!p.name || !Array.isArray(p.pos)) continue;
+    if (!p.name || !Array.isArray(p.pos) || p.monument === false) continue;
     const named = (course.buildings ?? []).some((b) => b.name === p.name && Math.hypot(b.poly[0][0] - p.pos[0], b.poly[0][1] - p.pos[1]) < 120);
     const hit = nearest(p.pos[0], p.pos[1], 90);
     if (!hit) continue;
@@ -1119,6 +1121,10 @@ export function buildStreetItems(buf, world, items) {
       buildKingdomCornerDetail(buf, world, it);
     } else if (it.type === 'wise-street-fixture') {
       buildWiseStreetFixture(buf, world, it, signs);
+    } else if (it.type === 'dale-detail' || (it.type === 'mailbox' && it.brickPier)) {
+      buildDaleDetail(buf, world, it);
+    } else if (it.type === 'dale-service') {
+      daleService(buf, it, h, MAT, lin, box);
     } else if (it.type === 'blackwater-frontage') {
       buildBlackwaterFrontage(buf, world, it);
     } else if (it.type.startsWith('roadside-')) {
@@ -1223,6 +1229,7 @@ export function buildStreetItems(buf, world, items) {
       buildMailbox(buf, it, h(it.x, it.z));
     } else if (it.type === 'pole') {
       buildUtilityPole(buf, h, it);
+      if (it.detail === 'dale guy') daleService(buf, it, h, MAT, lin, box);
     } else if (it.type === 'light' && it.form === 'lot') {
       const y = h(it.x, it.z);
       const fx = Math.sin(it.heading);
