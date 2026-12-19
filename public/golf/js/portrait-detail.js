@@ -2,6 +2,7 @@
 // neck pivot, looking down -Z. These meshes share the crowd material and
 // work without a shader hook, image atlas or per-avatar geometry upload.
 import * as THREE from 'three';
+import { expression } from './npc-face.js';
 import { CELLS, Cards, HAIR_STYLES, SHELL_SCALE, STYLE_SHELL, hairCardGeometry } from './npc-hair.js';
 
 const TAU = Math.PI * 2;
@@ -532,12 +533,14 @@ export function createPortraits(make, parts, makeCards = null) {
     tint = new THREE.Color();
   // Per-person face shape (npc-face.js morph), written to every head batch a person is drawn in.
   const ZERO = [0, 0, 0, 0];
+  const acting = {};
   let morph = ZERO;
   const put = (mesh, matrix, c) => {
     const i = mesh.count++;
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, c);
     mesh.geometry.attributes.aBody?.array.set(morph, 4 * i);
+    mesh.geometry.userData.expression?.setXYZW(i, acting.smile, acting.jaw, acting.brow, acting.shut);
     return i;
   };
   const trim = (mesh, i, a, b, c, d) => mesh.geometry.attributes.aCloth?.array.set([a, b, c, d], 4 * i);
@@ -554,30 +557,18 @@ export function createPortraits(make, parts, makeCards = null) {
         head = heads[variant],
         genes = traits?.genes;
       morph = genes ? genes.morph : ZERO;
+      const { jaw, shut, dx, dy } = expression(acting, index, seconds, speaking, attention, traits);
       const skinAt = put(head.skin, matrix, skin);
       trim(head.skin, skinAt, genes ? Math.min(.45, genes.flush) : 0, traits?.stubble ?? 0, traits?.age ?? 0, genes ? genes.freckles : 0);
-      const period = 3.71 + ((index * 19) % 41) * 0.047;
-      const age = (seconds + ((index * 37) % 97) * 0.071 + 1.1) % period;
-      const shut = seconds <= 0 ? 0 : age < 0.074 ? smooth(age / 0.074) : 1 - smooth((age - 0.074) / 0.109);
-      const aperture = 1 - .968*shut;
+      const aperture = 1 - shut;
       local.makeScale(1, aperture, 1).setPosition(0, .182*(1-aperture), 0);
       put(head.eyes, shut ? blink.multiplyMatrices(matrix,local) : matrix, white);
-      // Hold a fixation between rapid saccades, coordinated with an actual
-      // glance or a conversation. Keep each iris under its blinking lids.
-      const fix = seconds * (speaking ? 1.54 : .817) + (index % 193)*.527;
-      const n = Math.floor(fix), f = smooth((fix-n)*10);
-      const dx = seconds > 0 ? .00127*mix(sin(n*4.91),sin((n+1)*4.91),f) + .0015*attention : 0;
-      const dy = seconds > 0 ? .00042*mix(cos(n*8.16),cos((n+1)*8.16),f) : 0;
       local.setPosition(dx, .182*(1-aperture)+dy*aperture, -.00028-.45*abs(dx));
       put(head.iris, blink.multiplyMatrices(matrix,local), genes ? tint.setHex(genes.iris).multiplyScalar(1.6) : LEGACY_IRIS[variant]);
-      if (speaking && seconds > 0) {
-        const phrase = smooth((sin(1.27*seconds)+.26)*1.52);
-        const sound = phrase*(.49+.28*sin(17.2*seconds)+.21*cos(25.3*seconds));
-        if (sound > .08) {
-          const width = .75+.14*sin(12*seconds)+sound*.12;
-          local.makeScale(width,sound,1).setPosition(0,.1195-.0009*sound,-.1097);
-          put(speech,blink.multiplyMatrices(matrix,local),white);
-        }
+      if (jaw) {
+        const width = .75+.14*sin(12*seconds)+jaw*.12;
+        local.makeScale(width,jaw,1).setPosition(0,.1195-.0025*jaw,-.1097);
+        put(speech,blink.multiplyMatrices(matrix,local),white);
       }
       // The shell is the dense under-layer; with cards it is drawn a little closer to the skull.
       const hairStyle = traits?.style ?? cut;

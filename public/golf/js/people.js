@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createPortraits } from './portrait-detail.js';
 import { StreetAccessories } from './street-accessories.js';
 import { StreetOutfits } from './street-outfits.js';
+import { CivilianShirts } from './civilian-shirts.js';
 import { StreetProps, streetMotion, streetSeed, waveHello } from './street-gestures.js';
 import { dressCards, dressMaterial } from './person-material.js';
 import { faceGenes } from './npc-face.js';
@@ -22,7 +23,7 @@ import { hurtPose } from './gore-pose.js';
 import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry, cigarette,
   upperArmGeometry, forearmGeometry, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
 import { BARE, FABRIC, LONG_SLEEVE, SHORT_SLEEVE, chillFor, dressZone, physique, wardrobe } from './npc-wardrobe.js';
-import { HABIT, chatHands, idleHabit } from './npc-habits.js';
+import { HABIT, idleHabit } from './npc-habits.js';
 import { vegUniforms } from './veg-uniforms.js';
 import { rainPose, rainWeight } from './pedestrian-weather.js';
 
@@ -46,6 +47,8 @@ const TAU = Math.PI * 2;
 
 const ARMORY_MODELS = [...Object.keys(ARMORY_STYLES), ...ARMORY_PART_KEYS]; // guns, then their moving parts (slides, bolts, magazines)
 const NO_PARTS = [];
+const BODY_ATTRS = ['aBody', 'aCloth'];
+const EXPRESSION_ATTRS = [...BODY_ATTRS, 'aExpression'];
 // Shoe pitch per foot for poses that put the feet flat (or the rear toes) on the ground.
 const PLANT_FLAT = [0, 0];
 const PLANT_KNEEL = [0, -1.25];
@@ -437,6 +440,7 @@ export class People {
     };
     this.portraits = createPortraits(this.make, this.parts, makeCards);
     this.outfits = new StreetOutfits(this.make, this.parts);
+    this.shirts = new CivilianShirts(this.make, this.parts);
     this.items = new StreetProps(this.make, this.parts);
     this.accessories = new StreetAccessories(this.make, this.parts);
     this.uniform = new PoliceUniform(this.make, this.parts);
@@ -452,7 +456,7 @@ export class People {
     dressCards(cards);
     // Batches whose per-instance body and fabric values are rewritten every frame.
     const P = this.parts;
-    this.shaped = [P.torso, P.upperArm, P.forearm, P.thigh, P.shin, P.head, P.cap, ...this.outfits.batches,
+    this.shaped = [P.torso, P.upperArm, P.forearm, P.thigh, P.shin, P.head, P.cap, ...this.outfits.batches, ...this.shirts.batches,
       ...Object.keys(P).filter((key) => key.startsWith('portrait-') || key.startsWith('hair-cards-')).map((key) => P[key])];
     this.headJoint = new THREE.Matrix4();
     // The drawn right forearm (elbow pivot, unscaled) of the last near person added: a hand anchor.
@@ -474,6 +478,7 @@ export class People {
     this.heroRange = this.#heroRange();
     this.portraits?.begin();
     this.outfits?.begin();
+    this.shirts?.begin();
     this.items?.begin();
     this.accessories?.begin();
     this.uniform?.begin();
@@ -646,7 +651,7 @@ export class People {
       p.armL[0] -= .065; p.armR[0] -= .11;
       p.armR[1] += .052; p.armL[1] -= .043;
     }
-    const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, wet ? this.rain : 0) : null;
+    const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, wet ? this.rain : 0, this.still) : null;
     let habit = 0;
     if (body && !s.weapon && UPRIGHT.has(anim)) {
       // The old stoop a little and keep their eyes up; idle people fidget, smoke or pocket their hands.
@@ -655,7 +660,6 @@ export class People {
       p.armL[0] += body.stoop * .3; p.armR[0] += body.stoop * .3;
       if (plan && !this.still && !prop && !carrying && !(s.greeting > 0) && anim === 'idle' && !(gait?.weight > .25))
         habit = idleHabit(p, seed, t, plan.smoking, plan.cap >= 0);
-      else if (plan && !this.still && anim === 'chat') chatHands(p, seed, t);
     }
     if (natural && !seed && s.greeting > 0) waveHello(p,s.greeting,t);
     if (articulated && natural && gait && !dancing) {
@@ -819,6 +823,7 @@ export class People {
       P.upperArm.setMatrixAt(j, body ? this.#limb(this._upper, body.arm) : this._upper);
       if (uniform) this.uniform.arm(side, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
+      if (!side && seed && p.wristTurn) this._lower.multiply(this._tmp.makeRotationY(p.wristTurn));
       P.forearm.setMatrixAt(j, body ? this.#limb(this._lower, body.forearm) : this._lower);
       if (side && portrait && this.forearmJoint) this.forearmJoint.copy(this._lower);
       const pocketed = habit & (side ? HABIT.RIGHT_POCKET : HABIT.LEFT_POCKET);
@@ -870,6 +875,11 @@ export class People {
       traits.face = body.face; traits.beard = body.beard; traits.glasses = body.glasses;
       traits.stubble = body.stubble; traits.age = body.age;
       traits.style = body.style;
+      traits.anim = anim;
+      traits.greeting = s.greeting || 0;
+      traits.listening = anim === 'chat' ? p.listening || 0 : 0;
+      traits.reading = p.reading || 0;
+      traits.rain = wet;
       traits.genes = portrait ? faceGenes(seed, body, Math.abs(look?.[0] | 0) % LOOKS.skin.length, this._genes) : null;
     }
     if (!s.noHead && portrait) {
@@ -879,8 +889,9 @@ export class People {
       const capped = !!uniform || !!(plan && plan.cap >= 0) || !!(seed && !plan && cut <= 1 && (seed >>> 11) % 4 === 1);
       // Salt and pepper through middle age (the old already wear the grey palette).
       const hairTint = traits?.genes?.grey ? this._hairTint.copy(pal.hair[hair]).lerp(GREYING, traits.genes.grey * .5) : pal.hair[hair];
+      const speaking = anim === 'chat' && (seed && Number.isFinite(s.chatRemaining) ? p.speech : true);
       this.portraits.add(this._upper, skin, hairTint, cut, seed || s.face || 0,
-        this.still ? 0 : t, anim === 'chat', THREE.MathUtils.clamp(s.glance || 0, -.9, .9), traits, capped);
+        this.still ? 0 : t, speaking, THREE.MathUtils.clamp(s.glance || 0, -.9, .9), traits, capped);
     } else if (!s.noHead) {
       P.head.setMatrixAt(this.n.head++, this._upper);
       this.#attr(P.head, 'aCloth', this.n.head - 1, 0, traits?.stubble ?? 0, traits?.age ?? 0);
@@ -913,8 +924,12 @@ export class People {
     let bottom = s.uniform ? uniformColour(s.dept, 'trousers') ?? this._trousers : plan ? this.#colour(plan.bottom) : pick(pal.bottom, look?.[2]);
     if (seed && this.camera) {
       // Vary dye saturation and ageing without modifying shared palette entries.
-      top = this._dye.copy(top).offsetHSL(((seed >>> 9) % 17 - 8) * .005, -.075, -.095 + ((seed >>> 3) % 18) * .009);
-      bottom = this._pants.copy(bottom).offsetHSL(0, -.03, -.042 + (seed % 12) * .009);
+      // The palette is linear. A fixed lightness offset could crush dark
+      // dyes to zero, erasing weave and the skin colour under short sleeves.
+      const fade = -.095 + ((seed >>> 3) % 18) * .009;
+      const wash = -.042 + (seed % 12) * .009;
+      top = this._dye.copy(top).offsetHSL(((seed >>> 9) % 17 - 8) * .005, -.075, Math.max(fade, -.23 * Math.max(top.r, top.g, top.b)));
+      bottom = this._pants.copy(bottom).offsetHSL(0, -.03, Math.max(wash, -.23 * Math.max(bottom.r, bottom.g, bottom.b)));
     }
     if (!s.noHead && !portrait) {
       P.head.setColorAt(this.n.head - 1, skin);
@@ -956,7 +971,8 @@ export class People {
       const elbow = side ? p.elbowR : p.elbowL, knee = side ? p.kneeR : p.kneeL, hand = side ? 1 : -1;
       this.#attr(P.upperArm, 'aBody', j, elbow, hand);
       this.#attr(P.forearm, 'aBody', j, elbow, hand);
-      this.#attr(P.thigh, 'aBody', j, knee, hand);
+      const hipFlex = side ? p.legR[0] : p.legL[0];
+      this.#attr(P.thigh, 'aBody', j, knee, hand, hipFlex, plan && !plan.tucked ? 1 : 0);
       this.#attr(P.shin, 'aBody', j, knee, hand);
       if (plan) {
         const armColour = covered && coat === 2 ? top : shirt;
@@ -967,11 +983,15 @@ export class People {
         this.#ratio(armColour, skin);
         if (longArm) this.#attr(P.forearm, 'aCloth', j, armFabric + LONG_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
         else this.#attr(P.forearm, 'aCloth', j);
-        this.#attr(P.thigh, 'aCloth', j, plan.bottomFabric);
         if (plan.shorts) {
+          this.#ratio(skin, bottom);
+          this.#attr(P.thigh, 'aCloth', j, plan.bottomFabric + SHORT_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
           this.#ratio(SOCKS, skin);
           this.#attr(P.shin, 'aCloth', j, BARE + (plan.socks ? 1 : 0), this._ratio.r, this._ratio.g, this._ratio.b);
-        } else this.#attr(P.shin, 'aCloth', j, plan.bottomFabric);
+        } else {
+          this.#attr(P.thigh, 'aCloth', j, plan.bottomFabric);
+          this.#attr(P.shin, 'aCloth', j, plan.bottomFabric);
+        }
       } else if (mine) {
         this.#ratio(skin, top);
         this.#attr(P.upperArm, 'aCloth', j, FABRIC.JERSEY + SHORT_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
@@ -996,6 +1016,7 @@ export class People {
       o.pack = !seated && (s.pack ?? plan.pack);
       o.packIndex = seed >>> 7;
       this.outfits.dress(i, o);
+      if (distance < this.closeRange && !s.uniform) this.shirts.dress(i, plan, top, o.pack);
     } else if (dressed && (seed || s.outfit != null)) {
       const seated = anim === 'sit' || anim === 'passenger';
       this.outfits.add(i, s.civilian ? s.id : 'local-avatar', look, top, bottom, s.outfit, seated ? false : s.pack);
@@ -1048,7 +1069,7 @@ export class People {
     }
     for (const mesh of this.shaped ?? []) {
       if (!mesh.count) continue;
-      for (const key of ['aBody', 'aCloth']) {
+      for (const key of mesh.geometry.userData.expression ? EXPRESSION_ATTRS : BODY_ATTRS) {
         const attr = mesh.geometry.attributes[key];
         attr.clearUpdateRanges();
         attr.addUpdateRange(0, mesh.count * 4);

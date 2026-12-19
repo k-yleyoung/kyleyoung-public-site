@@ -58,15 +58,23 @@ function kindOf(name) {
 
 /** Give every part its fabric kind and joint frame, and the two per-instance attributes. */
 export function dressParts(parts) {
+  // The shared shader also draws clothes and hair. One zero record covers
+  // those batches without adding any per-person uploads to the distant rig.
+  const neutral = new THREE.InstancedBufferAttribute(new Float32Array(4), 4, false, 65535);
   for (const [name, mesh] of Object.entries(parts)) {
     const geometry = mesh.geometry;
     const n = geometry.attributes.position.count;
-    const textile = new Uint8Array(n).fill(kindOf(name) + 8 * frameOf(name));
+    const textile = new Uint8Array(n).fill(geometry.userData.shirtDetail ? 9 : kindOf(name) + 8 * frameOf(name));
     // +64 marks the collar, placket and pocket that a crew neck (aCloth.w = 1) folds away.
     const collar = geometry.userData.shirtCollar;
     if (collar) for (let i = collar[0]; i < Math.min(n, collar[1]); i++) textile[i] += 64;
     geometry.setAttribute('aTextile', new THREE.BufferAttribute(textile, 1));
     const count = mesh.instanceMatrix?.count ?? 1;
+    if (/^portrait-(skin|brows|beard)-/.test(name)) {
+      geometry.userData.expression = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4)
+        .setUsage(THREE.DynamicDrawUsage);
+    }
+    geometry.setAttribute('aExpression', geometry.userData.expression ?? neutral);
     for (const key of ['aBody', 'aCloth']) {
       if (geometry.attributes[key]?.count === count) continue;
       geometry.setAttribute(key, new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -77,7 +85,34 @@ export function dressParts(parts) {
 // Face shape in the head frame (metres from the neck pivot, face toward -Z), as smooth fields in
 // millimetres: m = (jaw, nose, fullness, structure). Everything drawn on the head (skin, eyes,
 // lashes, brows, beard, glasses, hair) moves together, so the features stay registered.
-const FACE_MORPH = `float faceBell(float x) { return exp(-x * x); }
+const FACE_MORPH = `attribute vec4 aExpression;
+float faceBell(float x) { return exp(-x * x); }
+
+// Head frame in millimetres. The jaw, lip corners, brow and eyelids drive
+// both the skin and its attached hair, including the lashes and moustache.
+vec3 expressionShift(vec3 q, vec4 e) {
+  float x = abs(q.x);
+  vec3 d = vec3(0.);
+  if (q.z > -40. || q.y < 63. || q.y > 229. || x > 76.) return d;
+  float front = smoothstep(40., 72., -q.z);
+  float smile = e.x, jaw = e.y;
+  float corner = smoothstep(3., 25., x) * (1. - smoothstep(26., 47., x)) *
+    (1. - smoothstep(3., 24., abs(q.y - 120.)));
+  float cheek = (1. - smoothstep(3., 28., abs(x - 42.))) * (1. - smoothstep(5., 33., abs(q.y - 151.)));
+  float hinge = (1. - smoothstep(5., 64., x)) * (1. - smoothstep(116., 122., q.y));
+  float lip = (1. - smoothstep(5., 23., x)) * (1. - smoothstep(2., 11., abs(q.y - 121.)));
+  d.x = sign(q.x) * (3.6 * smile * corner - 1.6 * jaw * corner);
+  d.y = smile * (5.4 * corner + 2.5 * cheek) + jaw * (1.6 * lip - 7.1 * hinge);
+  d.z = smile * (2.2 * corner - 1.9 * cheek) + 2.8 * jaw * hinge;
+  float brow = smoothstep(192., 198., q.y) * (1. - smoothstep(207., 226., q.y))
+    * smoothstep(2., 14., x) * (1. - smoothstep(39., 62., x));
+  d.y += e.z * brow * (q.x > 0. ? 4.5 : 3.7);
+  float lid = smoothstep(13., 22., x) * (1. - smoothstep(42., 52., x)) *
+    smoothstep(174., 180., q.y) * (1. - smoothstep(191., 197., q.y));
+  d.y -= (q.y - 182.) * lid * e.w;
+  d.z -= 1.8 * lid * e.w;
+  return d * front;
+}
 vec3 faceMorph(vec3 position, vec4 m) {
   if (dot(m, m) < 1e-6) return position;
   vec3 q = position * 1000.;
@@ -105,6 +140,7 @@ vec3 faceMorph(vec3 position, vec4 m) {
   d.x += side * 2.5 * m.w * malar;
   d.z -= 2. * m.w * malar * front;
   d.z -= 4. * m.w * faceBell(q.x / 20.) * faceBell((q.y - 90.) / 14.) * front;
+  if (dot(aExpression, aExpression) > 0.) d += expressionShift(q, aExpression);
   return position + d * .001;
 }
 `;
@@ -149,6 +185,16 @@ const VERTEX_SHAPE = `#include <beginnormal_vertex>
     // (A tucked shirt, code 32 and up, carries a colour there instead.)
     if (textileKind > .5 && textileKind < 1.5 && aCloth.x < 31.5) bodyShift.xz += aCloth.yz * smoothstep(.15, -.08, q.y);
     objectNormal = normalize(objectNormal);
+  } else if (textileFrame == 4. && aBody.w > .5 && position.y > -.17) {
+    // Blend the upper thigh back into the pelvis inside a loose shirt.
+    // The knee still follows the full stride and the foot stays planted.
+    float weight = smoothstep(-.17, .012, position.y);
+    float theta = clamp(aBody.z, -1., 1.) * weight * .68;
+    float c = cos(theta), s = sin(theta);
+    vec2 yz = mat2(c, -s, s, c) * position.yz;
+    bodyShift.yz = yz - position.yz;
+    bodyShift.x -= weight * (.012 * aBody.y + .21 * position.x);
+    bodyShift.z -= weight * .23 * yz.y;
   } else if (textileFrame > 6.5) bodyShift = faceMorph(position, aBody) - position;`;
 
 const FRAGMENT_HEAD = 'uniform float uClothRain; varying vec4 vCloth; varying vec4 vTrim; varying vec4 vShape;\n';
@@ -190,8 +236,8 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
   float closeup = 1. - smoothstep(.012, .032, thread);
   float around = atan(seam.x, -seam.z);
   // Short sleeves end above the elbow; long ones run to the wrist; shorts leave bare shins.
-  if (frame > 1.5 && frame < 2.5 && sleeves > .5 && sleeves < 1.5) {
-    float hem = seam.y + .138 - .004 * sin(around * 2.);
+  if ((frame == 2. || frame == 4.) && sleeves > .5 && sleeves < 1.5) {
+    float hem = seam.y + (frame == 2. ? .138 : .34) - .003 * sin(around * 2.);
     if (hem < 0.) { diffuseColor.rgb *= vTrim.yzw; kind = 2.; }
     else {
       float fold = 1. - smoothstep(.006, .012, hem);
@@ -462,7 +508,7 @@ export function dressMaterial(material, parts, rain) {
   dressParts(parts);
   const compile = material.onBeforeCompile,
     key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '|street-weave-4';
+  material.customProgramCacheKey = () => key + '|street-weave-5';
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader
@@ -485,7 +531,7 @@ export function dressMaterial(material, parts, rain) {
 export function dressCards(material) {
   const compile = material.onBeforeCompile,
     key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '|hair-cards-2';
+  material.customProgramCacheKey = () => key + '|hair-cards-3';
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     shader.vertexShader = 'attribute vec4 aBody; attribute vec4 aCloth; varying float vCardEdge;\n' + FACE_MORPH + shader.vertexShader

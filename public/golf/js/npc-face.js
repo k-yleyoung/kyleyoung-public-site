@@ -38,3 +38,46 @@ export function faceGenes(seed, body, skin = 2, out = {}) {
   out.brow = (female ? .7 : 1.05) + .35 * unit(h, 21);
   return out;
 }
+
+const ease = t => {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
+};
+
+// Expressions use the same clock as the hands and head. No random rolls or
+// per-frame integration, so the face stays in sync across camera cuts.
+export function expression(out, seed, t, speaking, attention, traits) {
+  const anim = traits?.anim;
+  const hurt = anim === 'stagger' || anim === 'cower';
+  const startled = anim === 'gawk' || anim === 'hands-up' || anim === 'flee';
+  const alert = anim === 'watch-traffic' || anim === 'sidestep';
+  const greeting = !hurt && !startled && !alert ? ease(traits?.greeting || 0) : 0;
+  const listen = traits?.listening || 0;
+  const read = traits?.reading || 0;
+  const moving = t > 0;
+  const phrase = !moving || !speaking ? 0 : typeof speaking === 'number' ? speaking : ease((Math.sin(1.27*t)+.26)*1.52);
+  const sound = phrase * (.49 + .28*Math.sin(17.2*t) + .21*Math.cos(25.3*t));
+  out.jaw = sound > .08 ? sound : 0;
+  out.smile = hurt ? -.55 : startled ? -.38 : Math.min(1,
+    greeting * (.76 + .03 * (seed & 7)) + .44 * listen + .19 * phrase);
+  out.brow = hurt ? -.86 : startled ? .92 : alert ? -.31 :
+    .47 * greeting + .61 * listen + .52 * sound - .15 * read;
+
+  // Most blinks close faster than they open. A smile lifts the lower lid.
+  const period = 3.71 + ((seed * 19) % 41) * .047;
+  const age = (t + ((seed * 37) % 97) * .071 + 1.1) % period;
+  const blink = !moving ? 0 : age < .074 ? ease(age / .074) : 1 - ease((age - .074) / .109);
+  const squint = anim === 'down' ? .96 : hurt ? .54 : .14 * Math.max(0, out.smile) +
+    .13 * (traits?.rain || 0) + .07 * read;
+  out.shut = Math.min(.975, squint + (.968 - squint) * blink);
+
+  // Fixate between quick eye movements. With a phone held up, follow the
+  // screen until the person looks away. Don't add eye motion to a still pose.
+  const fix = t * (anim === 'chat' || speaking ? 1.54 : .817) + (seed % 193)*.527;
+  const n = Math.floor(fix), f = ease((fix-n)*10);
+  const wander = 1 - .61 * Math.max(read, listen, greeting, Math.abs(attention));
+  out.dx = moving ? .00127 * wander * ((1-f)*Math.sin(n*4.91) + f*Math.sin((n+1)*4.91))
+    + .00155 * attention + .00048 * read : 0;
+  out.dy = moving ? .00042 * wander * ((1-f)*Math.cos(n*8.16) + f*Math.cos((n+1)*8.16)) - .00135 * read : 0;
+  return out;
+}

@@ -192,18 +192,58 @@ export function nearbyStations(peds, focus, size) {
 // People steer in the sidewalk's frame, which stays stable while their
 // shoulders turn. Compare passing lines only when a neighbour is in range.
 // All scratch space belongs to one crowd, reused sequentially by its walkers.
-const LANES = [0, .53, -.53, .93, -.93, 0];
+const LANES = [0, .53, -.53, .72, -.72, .98, -.98, 0];
 export class SidewalkFlow {
   scores = new Float64Array(LANES.length);
+  tracks = new Map();
+  passers = [];
+
+  // A player's facing is unreliable when strafing or backing up. Estimate
+  // travel from successive positions, never altering the player record.
+  observe(players, dt) {
+    const out = this.passers;
+    out.length = 0;
+    if (!players.length) { this.tracks.clear(); return out; }
+    const blend = 1 - Math.exp(-14 * dt);
+    for (let i = 0; i < players.length; i++) {
+      const q = players[i];
+      if (!q?.onFoot || !Number.isFinite(q.x) || !Number.isFinite(q.z)) continue;
+      const key = q.id ?? ~i;
+      let t = this.tracks.get(key);
+      if (!t) {
+        t = { onFoot:true, vx:0, vz:0 };
+        this.tracks.set(key, t);
+      } else {
+        const vx = (q.x - t.x) / dt, vz = (q.z - t.z) / dt;
+        // A warp, change of floor or long interruption starts a new track.
+        if (dt > .25 || vx * vx + vz * vz > 12 ** 2 || Math.abs(t.y - q.y) > 1.5) t.vx = t.vz = 0;
+        else {
+          t.vx += (vx - t.vx) * blend;
+          t.vz += (vz - t.vz) * blend;
+        }
+      }
+      t.x = q.x; t.y = q.y; t.z = q.z;
+      out.push(t);
+    }
+    if (out.length < this.tracks.size) {
+      for (const [id, t] of this.tracks) if (!out.includes(t)) this.tracks.delete(id);
+    }
+    return out;
+  }
 
   plan(crowd, p, w, h, keepRight) {
     const path = crowd._at(w, p._s, 0);
     const rx = path.nx * p._dir, rz = path.nz * p._dir;
     const offset = (p.x - path.x) * rx + (p.z - path.z) * rz;
-    let lane = keepRight, pace = p._pace;
+    let lane = keepRight, pace = p._pace, queued = false;
     this.range = 0;
     this.close = false;
     this.limit = Infinity;
+    this.follow = Infinity;
+    this.meeting = Infinity;
+    this.passTime = 0;
+    this.drift = 1.25;
+    this.look = .68;
     if (p._friend) {
       const q = crowd.peds.find(o => o.id === p._friend);
       const reach = p._file > 0 || q?._file > 0 ? FILE_REACH : PAIR_REACH;
@@ -226,14 +266,18 @@ export class SidewalkFlow {
       if (q === p || q.state === 'down' || q.state === 'gone') continue;
       this.neighbour(p, q, rx, rz, offset, false);
     }
-    for (const q of crowd._ctx.players) {
+    for (const q of crowd._ctx.passers ?? crowd._ctx.players) {
       if (q?.onFoot) this.neighbour(p, q, rx, rz, offset, true);
     }
     if (this.range) {
       let cost = Infinity;
       const at = crowd._at(w, p._s + p._dir * Math.min(2.3, this.range), 0);
+      // A jogger needs enough time to pass and merge back in front. If
+      // someone owns the opposite lane, match the leader's pace first.
+      const yieldLane = this.meeting < this.passTime;
       for (let i = 0; i < LANES.length; i++) {
         const target = i ? LANES[i] : this.base;
+        if (yieldLane && Math.abs(target - this.centre) > .3) continue;
         // Prefer a route already committed to over repeatedly switching sides.
         const score = this.scores[i] + .51 * Math.abs(target - this.base)
           + .31 * Math.abs(target - p._latT * p._dir) + .11 * Math.abs(target - offset);
@@ -246,9 +290,16 @@ export class SidewalkFlow {
       // A narrow sidewalk can be occupied on both sides. Wait behind the
       // closest person rather than walking through them, or into the road.
       if (cost > 2 || Math.abs(lane - offset) < .25) pace = Math.min(pace, this.limit);
+      if (this.follow < Infinity && Math.abs(lane - this.centre) < this.clearance) {
+        // Keep the walking line while queuing. Leave a stride in front,
+        // coming to rest before the contact solver has to slide us sideways.
+        lane = offset;
+        queued = true;
+        pace = Math.min(pace, this.follow < .08 ? 0 : this.follow);
+      }
     }
     p._latT = lane * p._dir;
-    const desired = Math.max(.48, Math.min(pace, this.limit + .62));
+    const desired = Math.max(queued ? 0 : .48, Math.min(pace, this.limit + .62));
     p._cruise = Math.min(desired, (p._cruise ?? p._pace) + h * 1.8);
     return p._cruise;
   }
@@ -256,32 +307,64 @@ export class SidewalkFlow {
   neighbour(p, q, rx, rz, offset, visitor) {
     const dx = q.x - p.x, dz = q.z - p.z;
     const d2 = dx * dx + dz * dz;
-    if (!(d2 < 25) || Math.abs(q.y - p.y) > 1.5) return;
+    const runner = p._pace > 2 && !p._friend;
+    if (!(d2 < (visitor ? 13 ** 2 : runner ? 12 ** 2 : 25)) || Math.abs(q.y - p.y) > 1.5) return;
     if (d2 < 1.45) this.close = true;
     const gap = dx * rz - dz * rx;
     const side = dx * rx + dz * rz;
-    const lateral = side + offset;
-    if (gap < -.58 || Math.abs(lateral) > 1.72) return;
+    let lateral = side + offset;
+    if ((!visitor && gap < -.58) || Math.abs(lateral) > (visitor ? 3 : 1.72)) return;
     const companion = !visitor && q.id === p._friend;
-    const velocity = !visitor && q.state === 'walk' ? q.speed * (rz * Math.sin(q.heading) + rx * Math.cos(q.heading)) : 0;
+    // Immediately after a snapshot, walkers later in the array have no
+    // measured speed yet. Use their walking pace for the first prediction.
+    const stride = !visitor && q.state === 'walk' ? q.speed || (q._cruise == null ? q._pace : 0) : 0;
+    const velocity = visitor ? (q.vx ?? 0) * rz - (q.vz ?? 0) * rx
+      : stride ? stride * (rz * Math.sin(q.heading) + rx * Math.cos(q.heading)) : 0;
+    const closing = p._pace - velocity;
+    if (runner && !visitor && velocity < -.5 && lateral < .15)
+      this.meeting = Math.min(this.meeting, Math.max(0, gap) / closing);
+    const overtaken = visitor && closing < -.4 && gap < .7 && gap >= Math.max(-8, closing * 1.65);
+    if (gap < -.58 && !overtaken) return;
+    if (visitor && ((gap > 0 && closing > .2) || (gap < 0 && overtaken))) {
+      const across = (q.vx ?? 0) * rx + (q.vz ?? 0) * rz;
+      lateral += Math.max(-1.35, Math.min(1.35, across * Math.min(.7, gap / closing)));
+    }
+    if (Math.abs(lateral) > 1.72) return;
     const following = velocity > .7 && gap > .5;
     // A similar-speed walker in front should not make us change lanes.
-    const reach = following ? Math.max(1.3, (p._pace - velocity) * 2 + 1) : Math.min(4.8, 2 + .86 * (p._pace - velocity));
+    const approaching = visitor && (velocity < -.35 || overtaken);
+    const reach = following ? Math.max(1.3, closing * 2 + 1)
+      : approaching ? Math.max(3.5, 1.75 * closing + .6) : Math.min(4.8, 2 + .86 * closing);
     if (!companion && gap > reach) return;
-    const clearance = visitor ? 1.08 : .92;
-    if (gap > 0 && Math.abs(side) < .65) {
+    if (approaching && Math.abs(lateral - offset) < 1.1) {
+      this.drift = 1.65;
+      this.look = .46;
+    }
+    const clearance = approaching ? 1.18 : visitor ? 1.08 : .92;
+    if (!approaching && gap > 0 && Math.abs(side) < .65) {
       const limit = Math.max(0, velocity) + Math.max(0, gap - .71) * 1.16;
       this.limit = Math.min(this.limit, limit);
+      if (!companion && (visitor || following || q.state === 'stand' || (q._dir === p._dir && q._w === p._w))) {
+        const follow = Math.max(0, velocity) + (gap - (visitor ? 1.15 : 1.04) - .16 * Math.max(0, velocity)) * 1.25;
+        if (follow < this.follow) {
+          this.follow = follow;
+          this.centre = lateral;
+          this.clearance = visitor ? .82 : .74;
+          this.passTime = runner && !visitor && following && closing > .4 ? (gap + 1.25) / closing : 0;
+        }
+      }
     }
     // Single file: keep the spacing behind a partner, but don't step around them.
     if (companion && (p._file > 0 || Math.abs(side) > .71)) return;
     this.range = Math.max(this.range, Math.max(.54, gap));
-    const weight = 1 / Math.max(1, gap);
+    // Score the projected encounter at full weight from the start. A late
+    // switch across a running player's path is worse than an early detour.
+    const weight = approaching ? 1 : 1 / Math.max(1, gap);
     for (let i = 0; i < LANES.length; i++) {
       const target = i ? LANES[i] : this.base;
       const shortfall = clearance - Math.abs(target - lateral);
       if (shortfall > 0) this.scores[i] += weight * (companion ? 10 : 16) * shortfall * shortfall;
-      if (velocity < -.5 && target < 0) this.scores[i] += .5;
+      if (velocity < -.5 && target < 0 && (!visitor || lateral < .15)) this.scores[i] += .5;
     }
   }
 
@@ -293,7 +376,7 @@ export class SidewalkFlow {
     for (const q of crowd.peds) {
       if (q !== p && q.state !== 'down' && q.state !== 'gone') this.slide(p, q, .72);
     }
-    for (const q of crowd._ctx.players) if (q?.onFoot) this.slide(p, q, .81);
+    for (const q of crowd._ctx.passers ?? crowd._ctx.players) if (q?.onFoot) this.slide(p, q, .81);
   }
 
   slide(p, q, clearance) {

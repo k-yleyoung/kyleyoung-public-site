@@ -16,6 +16,9 @@ export const SHORT_SLEEVE = 32, LONG_SLEEVE = 64, BARE = 96, CREW_SOCKS = 1;
 /** Outer layers, as StreetOutfits cuts: hoodie, zip jacket, field vest, canvas work jacket. */
 export const OUTER = Object.freeze({ NONE: -1, HOODIE: 0, JACKET: 1, VEST: 2, CHORE: 3 });
 
+// Sewn details for exposed shirts. Polos already have their short placket on the torso.
+export const SHIRT_CUT = Object.freeze({ PLAIN: -1, BUTTON: 0, SCRUB: 1, SPORT: 2 });
+
 // Places that change what people wear (world metres, roam frame).
 const SQUARE = [198.4, 1690.2]; // Livingston County Courthouse
 const HOSPITALS = [[374.7, -871.3], [203, -914]]; // Hedrick Medical Center, county health centre
@@ -203,6 +206,14 @@ export function wardrobe(seed, zone, chill, body, out = {}) {
   }
   // Caps sit on short hair only (appearance cuts Swept and Crop).
   if (body.cut > 1) out.cap = -1;
+  // Keep the cut stable when the same shirt reappears after a change in weather.
+  const trim = mix32(g);
+  out.shirtCut = out.outer !== OUTER.NONE ? SHIRT_CUT.PLAIN
+    : out.topFabric === FABRIC.SCRUBS ? SHIRT_CUT.SCRUB
+    : out.topFabric === FABRIC.FLANNEL || out.topFabric === FABRIC.OXFORD ? SHIRT_CUT.BUTTON
+    : out.topFabric === FABRIC.JERSEY && out.crew && unit(trim, 0) < .38 ? SHIRT_CUT.SPORT
+    : SHIRT_CUT.PLAIN;
+  out.shirtTrim = out.shirtCut === SHIRT_CUT.SPORT ? trim >>> 8 : 0;
   out.smoking = body.smoker && group !== 'business';
   return out;
 }

@@ -552,7 +552,7 @@ function variant(id, look) {
 }
 
 // Copy the joint's transform and body shape onto a garment instance, with its own fabric.
-function wear(batch, joint, index, tint, fabric = 0) {
+export function wear(batch, joint, index, tint, fabric = 0) {
   const count = batch.count++;
   const from = joint.instanceMatrix.array;
   const to = batch.instanceMatrix.array;

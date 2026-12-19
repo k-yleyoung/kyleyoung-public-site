@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Mesher } from './vehicles-view.js';
 import { hasUmbrella } from './pedestrian-weather.js';
+import { chatHands } from './npc-habits.js';
 
 const TAU = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
@@ -113,15 +114,23 @@ function umbrella() {
   return m.build();
 }
 
-// Only play gestures when the right hand is free. A glance may accompany a
-// greeting or a conversation, but never overrides the crossing pose.
-export function streetMotion(p, s, anim, gait, seed, t, rain) {
+// A glance may accompany a greeting or a conversation, but never overrides
+// the crossing pose. The pose is reused for every actor in this batch.
+export function streetMotion(p, s, anim, gait, seed, t, rain, still = false) {
+  p.speech = p.listening = p.reading = p.wristTurn = 0;
   const walking = anim === 'walk';
   const watching = anim === 'watch-traffic';
-  const casual = walking || watching || anim === 'idle' || anim === 'chat' || anim === 'browse';
+  const chatting = anim === 'chat';
+  const casual = walking || watching || anim === 'idle' || chatting || anim === 'browse';
   if (!casual) {
     // Keep the same canopy through a crossing without changing the traffic glance.
     return anim === 'sidestep' && hasUmbrella(seed, rain) ? 'umbrella' : null;
+  }
+  if (still) t = 0;
+  let item = hasUmbrella(seed, rain) ? 'umbrella' : null;
+  if (chatting) {
+    if (s.weapon || s.guard || s.hurt || s.body || s.ringPose || (s.punch >= 0 && s.punch < 1)) return null;
+    chatHands(p, s, seed, t, item === 'umbrella', still);
   }
   const phase = (seed & 1023) * 0.00614;
   const breathe = Math.sin(t * (1.35 + ((seed >>> 10) & 7) * 0.078) + phase);
@@ -134,11 +143,11 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
   p.headRx += 0.065 * lean + 0.014 * Math.sin(t * 2 + phase);
   // People supplies the driver's bearing while stopped. Ease the usual
   // walking head movements back in after that last look down the lane.
-  const casualLook = watching ? 0 : 1 - (gait?.curb || 0);
+  const casualLook = watching ? 0 : chatting ? .32 : 1 - (gait?.curb || 0);
   p.torsoRy += shift * casualLook;
   p.headRy += (0.1 * sway + 0.12 * Math.sin(t * 0.63 + phase * 2) - 0.35 * p.torsoRy) * casualLook;
   p.roll = -0.027 * Math.sin(cycle - 0.25) * stroll + shift * 0.48;
-  p.headRoll = 0.035 * Math.cos(t * 0.71 + phase) - p.roll * 0.78;
+  p.headRoll = (chatting ? p.headRoll : 0) + 0.035 * Math.cos(t * 0.71 + phase) - p.roll * 0.78;
   if (anim === 'idle' || walking || watching) {
     const swing = (lean - 0.5) * 0.22 * stroll * Math.cos(cycle);
     p.elbowL += 0.045 + 0.16 * lean;
@@ -155,22 +164,6 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
   }
   const greet = watching ? 0 : clamp(s.greeting || 0, 0, 1);
   p.headRx -= greet * 0.085;
-  // Each speaker has a different reach and emphasis. Listeners shift
-  // their gaze between the other person's face and their hand gestures.
-  if (anim === 'chat') {
-    const speaking = Math.max(0, Math.sin(1.27*t));
-    const weight = .54 + .46*lean;
-    const nod = Math.sin(t*4.72+phase);
-    p.headRoll += .067*(1-speaking)*sway;
-    p.headRx -= .064*(1-speaking)*(1+nod);
-    p.torsoRy += .105*speaking*nod;
-    p.armR[1] += (.21*lean-.19)*speaking;
-    p.armR[0] *= weight;
-    p.elbowR += .19*speaking*Math.sin(7*t+phase);
-    p.armL[1] -= .15*(1-speaking)*(1+nod);
-    p.elbowL += .29*weight*(1+nod);
-  }
-  let item = hasUmbrella(seed, rain) ? 'umbrella' : null;
   if (!item && (anim === 'idle' || walking || watching || anim === 'browse')) {
     if (seed % 6 === 2) item = 'coffee';
     else if ((seed % 6 === 3 || seed % 6 === 4) && !walking && !watching) item = 'phone';
@@ -184,6 +177,7 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
   } else if (item === 'phone') {
     const check = Math.max(0, Math.cos(.87*t+phase))**3;
     const read = 1 - Math.max(Math.abs(glance),check);
+    p.reading = read;
     p.armR[0] = .18+.17*read;
     p.armR[1] = -.11-.08*read;
     p.elbowR = 1.19+.68*read+.08*sway;

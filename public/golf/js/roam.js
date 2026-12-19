@@ -3054,7 +3054,7 @@ export class Roam {
         people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
           stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && d2 < 100)) ? this.env.floorAt : null,
-          staticPose: d2 > 2025,
+          staticPose: d2 > 2025, chatRemaining: q._timer,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q), hit: gunplay.hitFor(this.pedHits, q.id, this.time), hurt: this.hitEffects?.hurtOf(q) });
       }
       // Police officers on foot around stopped cruisers (npc-officers.js).

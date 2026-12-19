@@ -222,7 +222,7 @@ export const TORSO_SECTIONS = Object.freeze([[-.041, .192, .126], [-.024, .195, 
   [.584, .074, .062, .007]].map(Object.freeze));
 
 /** Front (side -1) or back (side 1) surface depth of the bare torso at (x, y). */
-function torsoSurface(x, y, side = -1) {
+export function torsoSurface(x, y, side = -1) {
   const rows = TORSO_SECTIONS;
   let j = 1;
   while (j < rows.length - 1 && rows[j][0] < y) j++;
@@ -263,10 +263,14 @@ export function torsoGeometry() {
   }
   // Sewn neckband, then the polo collar, placket and breast pocket laid on the chest. The collar
   // run is recorded so person-material.js can fold it away for crew-neck tees and scrubs.
-  m.loft([[.556, .113, .085, .007], [.598, .086, .072, .006], [.614, .077, .067, .007]], 12, STITCH, null, false);
+  // A ribbed band hugging the base of the neck, with the front dipping
+  // toward the sternum. The top row turns in so it has a finished edge.
+  contour(m, [[.561, .117, .083, .007], [.58, .09, .074, .006], [.588, .077, .068, .006],
+    [.588, .061, .058, .007]], 12, i => i === 2 ? HIGHLIGHT : STITCH,
+    ([x,y,z], a) => [x, y - .006 * Math.max(0, Math.cos(a)), z], false);
   const collarFrom = m.p.length / 3;
   for (const side of [-1, 1]) {
-    m.quad(front(side * .008, .55, .005), [side * .055, .598, -.058], front(side * .082, .536, .005),
+    m.quad(front(side * .008, .55, .005), [side * .055, .582, -.049], front(side * .082, .536, .005),
       front(side * .056, .5, .005), W, FRONT);
     m.quad(front(side * .056, .5, .005), front(side * .082, .536, .005), front(side * .082, .536, .001),
       front(side * .056, .5, .001), FOLD, [side, -1, -1]);
@@ -295,20 +299,22 @@ export function upperArmGeometry() {
   // The sleeve hem stitch sits above the biceps where a tee or polo ends.
   // The cap stays under the sloping shoulder line rather than standing proud of it. Sleeve
   // hems are drawn by person-material.js, so a bare upper arm carries no stitched ring.
-  contour(m, [[-UPPER_ARM + .023, .05, .052], [-.252, .051, .054], [-.21, .052, .056],
-    [-.15, .056, .061], [-.09, .058, .065, -.003], [-.03, .061, .066, -.002], [.004, .06, .062],
-    [.022, .047, .049], [.032, .012, .012]],
-    10, W);
+  contour(m, [[-UPPER_ARM - .032, .019, .022, .009], [-.304, .038, .042, .006],
+    [-.251, .044, .05], [-.19, .051, .057, -.004],
+    [-.143, .053, .061, -.004], [-.137, .057, .064, -.004], [-.092, .058, .065, -.003],
+    [-.035, .063, .069, -.002], [.004, .058, .063], [.027, .042, .047],
+    [.038, .009, .013]], 9, W);
   return m.build();
 }
 
 export function forearmGeometry() {
   const m = new Mesher();
-  contour(m, [[-.239, .028, .035], [-.202, .029, .037], [-.083, .043, .051, -.008],
-    [-.035, .046, .054, -.006], [.011, .042, .046], [.045, .025, .033]], 9, W);
+  contour(m, [[-.239, .028, .035], [-.202, .029, .037], [-.085, .043, .051, -.008],
+    [-.045, .045, .052, -.006], [-.008, .042, .045], [.022, .036, .038, .003],
+    [.041, .01, .014]], 9, W);
   contour(m, [[-.339, .008, .015, -.005], [-.329, .022, .032, -.005], [-.292, .029, .042],
     [-.265, .028, .044, -.004], [-.232, .024, .032]], 8, [.96, .94, .92]);
-  ellipsoid(m, 0, -.278, -.045, .014, .03, .013, W, 6, 4);
+  ellipsoid(m, 0, -.278, -.045, .014, .03, .013, W, 5, 3);
   return m.build();
 }
 
@@ -397,10 +403,12 @@ export function thighGeometry() {
 
 export function shinGeometry() {
   const m = new Mesher();
-  m.geometry(new THREE.SphereGeometry(.064, 8, 5).scale(1,1.07,1.08), W);
+  // Round the knee into the same contour as the shin. A separate sphere
+  // poked through the shorts and left an extra seam under the kneecap.
   contour(m, [[-SHIN+.005, .054, .059], [-.404, .055, .058], [-.376, .05, .053], [-.36, .056, .06],
-    [-.31, .05, .055], [-.13, .061, .071, .011], [-.064, .06, .064, .005], [-.044, .063, .07], [.01, .061, .065]],
-    9, i => i === 1 || i === 3 ? STITCH : W);
+    [-.31, .05, .055], [-.13, .061, .071, .011], [-.047, .058, .062, .004],
+    [-.005, .063, .068, -.002], [.031, .054, .058], [.059, .026, .029]],
+    8, i => i === 1 || i === 3 ? STITCH : W);
   return m.build();
 }
 

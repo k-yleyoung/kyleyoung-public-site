@@ -893,6 +893,9 @@ export class Peds {
     c.players = Array.isArray(ctx?.players) ? ctx.players : EMPTY;
     // On clients the host owns spawning. Nearby players can still be seen.
     c.observers = Array.isArray(ctx?.observers) ? ctx.observers : c.players;
+    // Sample actual foot motion once per frame, before the simulation
+    // substeps. Guest walkers pass local observers without spawning a crowd.
+    if (this._flow && total > 0) c.passers = this._flow.observe(c.players.length ? c.players : c.observers, total);
     c.threats = Array.isArray(ctx?.threats) ? ctx.threats : EMPTY;
     c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
     streetRhythm(ctx?.weather, this.rhythm);
@@ -1513,7 +1516,9 @@ export class Peds {
     const dz = tz - p.z;
     const d = Math.hypot(dx, dz);
     let want = d > 0.4 ? Math.atan2(dx, -dz) : fallback;
-    if (!this._open(p.x, p.z, want)) {
+    // A lateral passing target may be much closer than a full stride.
+    // Probing through it into a shop wall rejects a perfectly open lane.
+    if (!this._open(p.x, p.z, want, passing ? clamp(d, .4, .9) : .9)) {
       let found = false;
       for (let k = 1; k <= 7 && !found; k++) {
         for (let side = p._bias, m = 0; m < 2; m++, side = -side) {
@@ -1543,10 +1548,10 @@ export class Peds {
   }
 
   /** Whether the way ahead along heading `a` is free both right in front and a step further on. */
-  _open(x, z, a) {
+  _open(x, z, a, reach = .9) {
     const sx = Math.sin(a);
     const sz = -Math.cos(a);
-    return !this._blocked(x + sx * 0.3, z + sz * 0.3) && !this._blocked(x + sx * 0.9, z + sz * 0.9);
+    return !this._blocked(x + sx * 0.3, z + sz * 0.3) && !this._blocked(x + sx * reach, z + sz * reach);
   }
 
   _update(p, h) {
@@ -1904,12 +1909,12 @@ export class Peds {
     const pace = social ? this._flow.plan(this, p, w, h, KEEP_RIGHT) : p._pace;
     if (!social) this._keepRight(p);
     const passing = social && (this._flow.close || this._flow.range > 0 || !!p._friend);
-    const drift = (passing ? 1.25 : LAT_RATE) * h;
+    const drift = (passing ? this._flow.drift : LAT_RATE) * h;
     p._lat += clamp(p._latT - p._lat, -drift, drift);
     if (p._hurry > 0) p._hurry -= h;
     // Purposeful stride in the morning and in rain; joggers keep their own pace.
     const speed = pace * (p._hurry > 0 && p._pace <= 2 ? HURRY : p._pace < 2 ? this._pace : 1) * (1 - (p._limp || 0));
-    const ahead = clamp(p._s + p._dir * (passing ? .68 : LOOK), 0, w.len);
+    const ahead = clamp(p._s + p._dir * (passing ? this._flow.look : LOOK), 0, w.len);
     const pt = this._at(w, ahead, p._lat);
     const tx = pt.x;
     const tz = pt.z;

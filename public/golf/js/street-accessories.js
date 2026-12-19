@@ -2,6 +2,7 @@
 // single instanced draw across the whole crowd and follows a real joint.
 import * as THREE from 'three';
 import { Mesher } from './vehicles-view.js';
+import { wearsWatch } from './npc-habits.js';
 
 const cloth = [0.91, 0.92, 0.96],
   shadow = [0.42, 0.44, 0.49],
@@ -103,7 +104,7 @@ export class StreetAccessories {
     this.cap.count = this.watch.count = 0;
   }
   wrist(seed, matrix) {
-    if ((seed >>> 9) % 5 < 2) this.watch.setMatrixAt(this.watch.count++, matrix);
+    if (wearsWatch(seed)) this.watch.setMatrixAt(this.watch.count++, matrix);
   }
   /** A cap on the head joint: `fabric` is an npc-wardrobe.js FABRIC code (trucker, seed-company
    * style patch, camouflage or plain) and `emblem` picks the generic patch artwork (0..2). */

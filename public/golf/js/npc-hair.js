@@ -371,16 +371,19 @@ export function hairCardGeometry(style) {
       cards.strip(path, ups, 26, CELLS.WAVY, .8 + .25 * rnd());
     }
   } else if (style === HAIR.BALDING) {
-    // A horseshoe: sides and back only, short, with a thin front tuft.
-    for (const layer of [0, 1]) {
-      roots(80, 3, (a, s) => {
-        const line = hairline(a);
-        const top = mix(line + 28, 252, smooth((-cos(a) + .3) / 1.1));
-        if (cos(a) > .25 && rnd() > .12) return; // the crown and the front have thinned out
-        const y = mix(line + 3, top, s);
-        grow(cards, rnd, { a, y, off: 4 + 4 * layer, lift: 2, length: 18 + rnd() * 14, segs: 2, width: 28,
-          cell: CELLS.SHORT, shade: .85 + .2 * rnd(), flow: crownwise });
-      });
+    // A continuous horseshoe with tapered temples. There is no base shell
+    // on this cut, so every strip should overlap its neighbours at the root.
+    for (let row = 0; row < 5; row++) {
+      for (let i = 0; i < 29; i++) {
+        const t = (i + .4 * (row % 2) + .25 * rnd()) / 29;
+        const a = 1.19 + t * (TAU - 2.38);
+        const line = hairline(a) + 10, rear = smooth((.38 - cos(a)) / 1.25);
+        const top = mix(216, 252, rear);
+        const y = mix(line, top, (row + .28 * rnd()) / 4.3);
+        grow(cards, rnd, { a, y, off: 2.5 + 2 * rnd(), lift: 1.4, length: 16 + rear * 12 + rnd() * 7,
+          segs: 2, width: 21 + rear * 5, cell: CELLS.SHORT, shade: .75 + .26 * rnd(),
+          flow: (p,n) => tangent(p,n,[0,-1,.7]) });
+      }
     }
   }
   return cards.build();
