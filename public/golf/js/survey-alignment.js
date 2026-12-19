@@ -8,6 +8,7 @@ import { herrimanTrailer, herrimanEastGarage, herrimanEastShed, herrimanBungalow
 import { herrimanCenter, herrimanCottages, herrimanPhotoIds } from './herriman-photo-homes.js';
 import { hillPhotoIds } from './hill-photo-homes.js';
 import { ryanCover, ryanCottage, ryanShed, ryanPhotoIds } from './ryan-photo-fronts.js';
+import { thompsonShop } from './thompson-bend.js';
 import { thirdWestPhotoIds } from './third-west-photo-homes.js';
 import { brunswickGarage, brunswickSideGarage, brunswickPhotoIds } from './brunswick-photo-homes.js';
 import { clayCarport, turnerMobile } from './third-street-fronts.js';
@@ -133,6 +134,7 @@ export function alignSurvey(course, land, contains, heights) {
   // Require the same neighbouring outline and defer to newer footprints.
   for (const [anchor, ax, az, create] of [
     ...freightTrailers,
+    [189, 125.4, -563.3, thompsonShop],
     [713129613, 765.42, 1959.57, herrimanEastGarage],
     [1042226868, 790.1, 2002.8, herrimanEastShed],
     [1053647822, 1265.8, 2152, thirdStreetGarage],

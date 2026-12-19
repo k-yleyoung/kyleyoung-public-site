@@ -115,6 +115,24 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   assert.ok(course.buildings.find(b => b.id === 550319375).fit.streetReference.views.includes(3114));
   assert.equal(world.treesNear(former[0],former[1],.1).length,0);
   rows.delete('893.5,1994.5');
+  // The 2026 fronts on Thompson and Doniphan have open lawns or much
+  // smaller plantings. Each retired scan must have its own newer views.
+  for (const [x,z,h,r,id,views] of [
+    [112.5,-547.5,16.4,3,189,[3351,3356]],
+    [-39.5,-596.5,13.05,4.5,180,[3335,3343]],
+    [-43.5,-591.5,12.96,6.5,180,[3335,3343]],
+    [-61.5,-525.5,10.55,4,205,[980,981]],
+    [-62.5,-518.5,10.17,4.5,205,[980,981]],
+    [-44.5,-489.5,12.23,6,217,[3236,3329]],
+    [-45.5,-483.5,11.83,5,217,[3236,3329]],
+  ]) {
+    const row = rows.get(x+','+z);
+    assert.deepEqual(row.slice(0,4),[x,z,h,r]);
+    const ref = course.buildings.find(b => b.id===id).fit.streetReference;
+    assert.ok(views.every(v=>ref.views.includes(v)));
+    assert.equal(world.treesNear(x,z,.1).length,0);
+    rows.delete(x+','+z);
+  }
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
     if (!rows.delete(t[0]+','+t[1])) continue;
