@@ -13,14 +13,14 @@ const building = id => world.course.buildings.find(b => b.id === id);
 const features = (id, kind) => building(id).fit.features.filter(f => f.kind === kind);
 
 test('east residential survey registers distinct fronts on the full atlas and preserves measured data', () => {
-  assert.equal(new Set(eastSideIds).size, 14);
+  assert.equal(new Set(eastSideIds).size, 20);
   const streets = new Set();
   for (const id of eastSideIds) {
     const b = building(id);
     assert.equal(b.style.source, 'seen', String(id));
     const { camera: [x, z], views, street } = b.fit.streetReference;
     streets.add(street);
-    assert.ok(views.length >= 2 && views.every(n => Number.isInteger(n) && n >= 2724 && n <= 2965));
+    assert.ok(views.length >= 2 && views.every(n => Number.isInteger(n) && n >= 2724 && n <= 2983));
     assert.ok(b.poly.some(([u, v]) => Math.hypot(x - u, z - v) < 39));
     const src = { id, kind: b.kind, front: b.front, poly: b.poly, roofParts: b.roofParts };
     const fitted = fitEastSide(src);
@@ -36,7 +36,7 @@ test('east residential survey registers distinct fronts on the full atlas and pr
       assert.equal(fitEastSide(other), other);
     }
   }
-  assert.equal(streets.size, 6);
+  assert.equal(streets.size, 8);
 });
 
 test('upper windows sit over a single garage, with the photographed split ridge and entry wing', () => {
@@ -75,7 +75,7 @@ test('east residential meshes stay inside both geometry budgets without clipping
 test('the new crowns occur once on grass clear of the buildings and road', async () => {
   const { SURFACE } = await import('../../public/golf/js/config.js');
   const trees = eastSideIds.flatMap(id => eastSideTrees(building(id)));
-  assert.equal(trees.length, 22);
+  assert.equal(trees.length, 27);
   for (const [x, z, height, radius] of trees) {
     const label = [x, z].join(',');
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH, label);
@@ -100,5 +100,26 @@ test('driveways reach the road and open decks clear the sloping front yards', as
     const b = building(id);
     const grade = Math.max(...b.poly.map(([x, z]) => world.heightAt(x, z)));
     assert.ok(b.fit.floor >= grade + .25 && b.fit.floor <= grade + b.fit.foundation.height, String(id));
+  }
+});
+
+test('Third Street has one gambrel, a metal shop and a separate single-bay shed on the land mask', async () => {
+  const { SURFACE } = await import('../../public/golf/js/config.js');
+  const green = building(953732225);
+  assert.deepEqual(green.fit.parts[0].gambrelBreak, [.43, .71]);
+  assert.equal(green.fit.parts[0].type, 'gambrel');
+  assert.equal(features(green.id, 'window').filter(f => f.gable).length, 2);
+  assert.equal(building(1053647822).style.wall, 'metal');
+  const b = world.buildingAt(1262.9, 2148.16);
+  assert.equal(b?.id, 810002975);
+  assert.equal(world.surfaceAt(1262.9, 2148.16), SURFACE.BUILDING);
+  assert.equal(features(b.id, 'garage-door').length, 1);
+  assert.deepEqual(b.fit.streetReference.views, [2975, 2977]);
+  assert.ok(!world.buildingAt(1262.9, 2144.2));
+  for (const lod of ['near', 'far']) {
+    const mesh = new GeoBuffer();
+    const result = buildBuilding(mesh, b, { lod, ground: (x, z) => world.heightAt(x, z), yardWorld: world });
+    assert.deepEqual(result.warnings, []);
+    assert.ok(mesh.pos.every(Number.isFinite));
   }
 });

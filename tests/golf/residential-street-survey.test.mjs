@@ -117,7 +117,28 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
+  // The tertiary-road default would paint a double yellow line through these blocks.
+  for (const point of [[1227.3, 2140.3], [1328.3, 2181], [1330.6, 2229.1], [1330.9, 2276.1]]) {
+    const styles = renderedAt(point);
+    assert.ok(styles.has('3,0') && !styles.has('2,0'), coordinate(point));
+  }
   dispose();
+});
+
+test('Third and Mitchell retain routing data and the Second Street sign uses its photographed legends', () => {
+  const roads = world.course.roads;
+  const third = roads.filter(r => r.id === 550185231);
+  assert.equal(third.length, 3);
+  assert.ok(third.every(r => r.markings === 'none' && r.kerb === 'square' && r.gutter > 0));
+  const mitchell = roads.filter(r => r.id === 550185229);
+  assert.equal(mitchell.filter(r => r.markings === 'none').length, 4);
+  assert.ok(mitchell.every(r => r.name === 'North Mitchell Avenue' && r.kind === 'tertiary'));
+  assert.equal(mitchell.find(r => r.pts[0][1] === 2349.5).markings, undefined);
+  const second = roads.find(r => r.id === 18570175 && r.pts[0][0] === 1233);
+  assert.equal(second.name, 'East 2nd Street');
+  const sign = streetItems.find(item => item.junction === second.b && item.blades);
+  assert.deepEqual(sign.blades.map(b => b.text).sort(), ['MITCHELL RD', 'SECOND ST']);
+  assert.equal(streetItems.filter(item => item.blades?.some(b => b.text === 'MITCHELL RD')).length, 1);
 });
 
 test('widened streets retain their junctions and classify the extra pavement as drivable road', () => {

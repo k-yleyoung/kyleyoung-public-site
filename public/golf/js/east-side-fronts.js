@@ -205,6 +205,90 @@ survey('3rd Street', [1179.18, 2137], [
   }],
 ]);
 
+// Third at St Paul. The tall green gambrel faces the side street. Its
+// northern wall has a high paired light and two narrow sashes, not dormers.
+survey('3rd Street', [1262.36, 2136.63], [
+  [953732225, [2975, 2967, 2977], {
+    style: { ...siding('#397765', '#746253', '#efe9db'), roof: 'gambrel' },
+    fit: { ...base(.34), parts: [{
+      ...wing([1251.9, 2154.2], 13, 8.8, 1.597, 3.68, 7.29, 1.597, 234.585, 'gambrel'),
+      gambrelBreak: [.43, .71],
+    }] },
+    add: [sash(.183, 1.66, null, 1.35, 1.04), sash(.504, .8, null, .76, 1.62), sash(.861, .82, null, .76, 1.62),
+      drain(.026), drain(.98),
+      { ...porch(.037, .967, 1.64, 'shed', 3, { colour: white, roofRise: .43, stepAt: .68 }), face: 'right' },
+      door(.676, white, .89, 'right'), lamp(.59, 'right'), sash(.351, 1.01, null, .92, 1.22, 'right'),
+      ...['right', 'left'].map(face => ({ ...sash(.506, .88, null, 3.82, 1.65, face), gable: true })),
+      sash(.625, .86, null, 1.03, 1.1, 'left'), ...side('back', .2, .51, .8)],
+    planting: [{ ...bush(.881, 1.64, 1.54, '#44612b', 2.55), face: 'right' }],
+    driveway: pavement([[1231.05, 2161.28], [1240.04, 2161.28], [1244.7, 2161.36]], 4.34, 'gravel'),
+    entryWalk: pavement([[1242.04, 2161.28], [1242.1, 2155.53], [1243.86, 2155.53]]),
+  }],
+]);
+survey('3rd Street', [1225.66, 2139.79], [
+  [747518214, [2968, 2969, 2967], {
+    style: siding('#b4aa93', '#90806e'), fit: { ...base(.24), blankFaces: ['right'] },
+    add: [porch(.12, .918, 1.83, 'shed', 4, { roofRise: .35, colour: '#efe8d4', postWidth: .104, stepAt: .386 }),
+      sash(.223, 1.03), door(.429, white, .78), lamp(.483), picture(.752, 2.36, .81, 1.3),
+      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82)],
+    planting: [bed(.637, 7.8, 1.96, 6, '#d3a76e', 3.22), ...row([.53, .63, .718], 1.49, 1.27, '#48642f', 2.46)],
+    driveway: pavement([[1227.36, 2168.71], [1216.23, 2168.8], [1207.37, 2168.94]], 3.43),
+    entryWalk: pavement([[1221.23, 2168.71], [1221.21, 2160.02], [1217.91, 2160.02]]),
+  }],
+]);
+
+// A metal outbuilding with a low green skirt is a separate roof from the
+// white shed at the curb. The smaller building has its own collision outline.
+survey('3rd Street', [1293, 2136.68], [
+  [1053647822, [2977, 2975], {
+    style: { ...metal('#e2e3da', '#a5b3b0'), wall: 'metal', trim: '#355144' },
+    fit: { ...base(.1), parts: [wing([1272.1, 2156.9], 12.6, 9.9, 1.562, 4.17, 5.75, 1.562, 233.436)] },
+    add: [...['front', 'left', 'right', 'back'].map(face =>
+      ({ ...cladding(0, 1, 'metal', '#425b49', .93), face })),
+      { ...garage(.807, 2.91, '#e8e6db'), h: 2.75 }, lamp(.653), drain(.01), drain(.99),
+      { ...garage(.532, 3.58, white, 'left'), h: 2.88 }, door(.171, '#d4d7ce', .9, 'left')],
+    driveway: pavement([[1268.14, 2143.38], [1268.16, 2152.1]], 3.45, 'gravel'),
+  }],
+]);
+
+// The Mitchell corner has a steep hip with a narrow service wing, a brick
+// chimney and a freestanding, pale metal garage across the lawn.
+survey('South Mitchell Avenue', [1329.34, 2202.67], [
+  [203871583, [2980, 2979], {
+    style: { ...metal('#deded1', '#b7beb9'), wall: 'metal', trim: '#61716b' },
+    fit: { ...base(.08), parts: [wing([1299.6, 2191.8], 11.1, 8.9, 1.587, 2.77, 4.03, .016, 233.229)] },
+    add: [sash(.602, .76, null, 1.09, .89), garage(.477, 4.91, '#a89b7b', 'right'),
+      { ...vent(.49, 2.86), face: 'right' }, lamp(.77, 'right'), drain(.017), drain(.978), door(.72, white, .91, 'left')],
+    driveway: pavement([[1299.48, 2183.14], [1299.49, 2187.48]], 5.11, 'gravel'),
+  }],
+  [671797576, [2980, 2979, 2982], {
+    style: siding('#eeeae0', '#b5906a'), fit: { ...base(.29), parts: [
+      { ...wing([1307.32, 2211.24], 9.24, 9.28, 3.135, 3.18, 6.19, 3.135, 233.087, 'hip'), continuous: true },
+      wing([1308.84, 2202.49], 8.25, 6.06, 3.135, 2.84, 4.31, 3.135, 233.087),
+    ] },
+    add: [sash(.238, 2.05, '#746145', 1.08, .96), sash(.602, .98, '#796246', .93, 1.14), drain(.014), drain(.967),
+      door(.585, '#674d38', .47, 'right'), lamp(.711, 'right'), ...side('left', .219, .644), ...side('back', .18, .55),
+      { kind: 'chimney', pos: [1306, 2211.83], datum: 233.087, height: 6.73, w: .65, d: .54, material: 'brick', colour: '#914d3a' }],
+    planting: [bush(.824, 1.65, 1.38), bush(.527, .84, .54)],
+    entryWalk: pavement([[1308.36, 2198.43], [1308.31, 2196.48], [1303.9, 2196.48]]),
+  }],
+]);
+survey('2nd Street', [1329.95, 2232.4], [
+  [934793923, [2981, 2983], {
+    style: siding('#b3b8ba', '#81796d'), fit: { ...base(.47), parts: [
+      { ...wing([1312.66, 2253.55], 12.76, 8.5, 3.14, 3.25, 4.67, 3.14, 233.1), continuous: true },
+    ] },
+    add: [porch(.044, .236, 1.6, 'none', 0, { stepRails: true, colour: '#987955', deckColour: '#a68a66' }),
+      door(.143, white, .91), lamp(.204), sash(.328, 1.13, coal, 1.19, 1.06),
+      sash(.55, .94, coal, 1.14, 1.15), sash(.816, .95, coal, 1.15, 1.14),
+      drain(.023), drain(.981), sash(.388, .86, coal, 1.14, 1.06, 'right'),
+      { ...vent(.341, 2.62), face: 'right', colour: coal }, ...side('left', .22, .63), ...side('back', .21, .67)],
+    planting: [bed(.573, 7.71, .79, 5, '#e6bdb1'), bush(.381, 1.33, .64)],
+    driveway: pavement([[1326.19, 2262.4], [1314.92, 2262.46], [1308.21, 2262.5]], 3.61, 'gravel'),
+    entryWalk: pavement([[1320.03, 2262.4], [1320.03, 2258.12], [1318.36, 2258.12]]),
+  }],
+]);
+
 export const eastSideIds = [...homes.keys()];
 export function fitEastSide(b) {
   const spec = homes.get(b?.id);
@@ -215,6 +299,9 @@ export function fitEastSide(b) {
 // Fill gaps in the canopy behind the photographed roofs. Positions, crown
 // heights and radii are approximate. Keep existing lidar trees and their IDs.
 const canopies = new Map([
+  [953732225, [[1243.9, 2144.89, 6.3, 3.22], [1241.5, 2145.46, 2.06, 1.8]]],
+  [1053647822, [[1284.1, 2151.6, 7.32, 3.86]]],
+  [671797576, [[1300, 2221.1, 9.44, 4.15], [1302, 2218.9, 5.47, 3.46]]],
   [1037498065, [[1177, 2146.65, 2.4, 1.58], [1175, 2171, 14.3, 6.4], [1180, 2166.1, 11.5, 5.3],
     [1186.3, 2172.2, 10.2, 4.9], [1193, 2168.8, 9.7, 4.6], [1199, 2166, 8.1, 3.9]]],
   [418691134, [[1163, 2169, 13.5, 6.15], [1157, 2169.2, 10.8, 4.73]]],
@@ -228,4 +315,22 @@ export function eastSideTrees(b) {
   const survey = homes.get(b.id);
   if (!survey || b.fit?.streetReference !== survey.streetReference) return [];
   return (canopies.get(b.id) ?? []).map(tree => [...tree, 0]);
+}
+
+// Missing from the scan. Looking west in 2977 shows the white shed in
+// front of the workshop, while 2975 shows the width of the single bay.
+// The two camera rays constrain the front. The rear wall is inferred.
+export function thirdStreetGarage() {
+  const poly = [[1260.66, 2145.12], [1265.14, 2145.12], [1265.14, 2151.2], [1260.66, 2151.2]];
+  return applyStreetFit({
+    id: 810002975, poly, kind: 'garage', name: '', front: 0, height: 2.48, ridge: 3.53, roof: 'gable',
+    storeys: 1, src: 'street-reference',
+    roofParts: [wing([1262.9, 2148.16], 6.08, 4.48, 0, 2.48, 3.53, 0, undefined)],
+  }, {
+    streetReference: { street: '3rd Street', camera: [1262.36, 2136.63], views: [2975, 2977] },
+    style: { ...metal('#e0ded3', '#c7c6bb'), wall: 'wood', roof: 'gable' },
+    fit: { ...base(.08), blankFaces: ['left', 'right', 'back'] },
+    add: [{ ...garage(.5, 3.04, '#bcae90'), h: 2.03, panels: [1, 7] }, drain(.968)],
+    driveway: pavement([[1262.87, 2143.37], [1262.9, 2145.19]], 3.36, 'gravel'),
+  });
 }

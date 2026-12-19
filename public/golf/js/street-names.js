@@ -18,9 +18,9 @@ function label(name) {
 
 function streetPair(arms) {
   const names = new Map();
-  for (const { road, dir } of arms) {
+  for (const { road, dir, end } of arms) {
     if (!road.name || road.kind === 'trunk' || road.kind?.endsWith('_link')) continue;
-    const text = label(road.name);
+    const text = road.bladeLabels?.[end] ?? label(road.name);
     const blade = names.get(text);
     if (!blade) names.set(text, { text, dir, half: road.width / 2 });
     else blade.half = Math.max(blade.half, road.width / 2);

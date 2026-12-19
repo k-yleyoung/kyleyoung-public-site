@@ -11,6 +11,36 @@ const streets = [
   ...WALNUT_SURVEY,
   ...WASHINGTON_SURVEY,
   ...LOCUST_SURVEY,
+  // Third from the rail crossing to Mitchell. Views 2961, 2964, 2967, 2969, 2972,
+  // 2975 and 2977 show unstriped paving with a narrow light concrete lip.
+  ...[
+    [[1126.8, 2141.2], [1178.3, 2140.4]],
+    [[1178.3, 2140.4], [1227.3, 2140.3]],
+    [[1227.3, 2140.3], [1326.3, 2139.5]],
+  ].map(([from, to]) => ({ road: 550185231, from, to,
+    finish: { markings: 'none', kerb: 'square', gutter: 0.2 } })),
+  // Mitchell has grass shoulders and no yellow paint in both directions (2979–2983).
+  // Match the two physical blades in 2981 without renaming the roads for navigation.
+  {
+    road: 550185229, from: [1328.3, 2181], to: [1326.3, 2139.5],
+    finish: { markings: 'none', kerb: 'none' },
+  },
+  {
+    road: 550185229, from: [1330.6, 2229.1], to: [1328.3, 2181],
+    finish: { markings: 'none', kerb: 'none', bladeLabels: ['MITCHELL RD', null] },
+  },
+  {
+    road: 550185229, from: [1330.9, 2276.1], to: [1330.6, 2229.1],
+    finish: { markings: 'none', kerb: 'none', bladeLabels: [null, 'MITCHELL RD'] },
+  },
+  {
+    road: 550185229, from: [1331.1, 2328.1], to: [1330.9, 2276.1],
+    finish: { markings: 'none', kerb: 'none' },
+  },
+  {
+    road: 18570175, from: [1233, 2230.9], to: [1330.6, 2229.1],
+    finish: { markings: 'none', kerb: 'none', bladeLabels: [null, 'SECOND ST'] },
+  },
   {
     // The June 2026 Fairview views show asphalt inside light, rolled concrete gutters.
     road: 18570088, from: [-143.6, -466.3], to: [-143.6, -610],

@@ -1,6 +1,7 @@
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
 // still load independently for golf, rooms and earlier survey comparisons.
+import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
 import { SURFACE } from './config.js';
 
@@ -63,6 +64,20 @@ export function alignSurvey(course, land, contains, heights) {
       const rebuilt = building(row, b);
       course.buildings[index] = rebuilt;
       next.push(rebuilt);
+    }
+  }
+  // Apply the photo-only shed to the same land mask as the surveyed
+  // buildings. Defer to any more recent footprint on the site.
+  const workshop = course.buildings[byId.get(1053647822)];
+  if (workshop?.poly?.some(([x, z]) => Math.hypot(x - 1265.8, z - 2152) < 1) && !byId.has(810002975)) {
+    const shed = thirdStreetGarage();
+    const [[west, north], , [east, south]] = shed.poly;
+    const occupied = course.buildings.some(({ poly }) =>
+      !poly.every(([x]) => x < west) && !poly.every(([x]) => x > east) &&
+      !poly.every(([, z]) => z < north) && !poly.every(([, z]) => z > south));
+    if (!occupied) {
+      course.buildings.push(shed);
+      next.push(shed);
     }
   }
   // A point vacated by one footprint can belong to another, so repaint last.
