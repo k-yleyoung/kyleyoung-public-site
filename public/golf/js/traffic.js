@@ -207,15 +207,13 @@ function unit(dx, dz) {
 }
 
 /** Direction of travel at the start of a polyline, averaged over the first few metres. */
-function startDir(pts, d = 5) {
-  const cum = cumulative(pts);
+function startDir(pts, d = 5, cum = cumulative(pts)) {
   const p = pointAt(pts, cum, Math.min(d, cum.at(-1)));
   return unit(p[0] - pts[0][0], p[1] - pts[0][1]);
 }
 
 /** Direction of travel at the end of a polyline. */
-function endDir(pts, d = 5) {
-  const cum = cumulative(pts);
+function endDir(pts, d = 5, cum = cumulative(pts)) {
   const p = pointAt(pts, cum, Math.max(0, cum.at(-1) - d));
   return unit(pts.at(-1)[0] - p[0], pts.at(-1)[1] - p[1]);
 }
@@ -288,21 +286,25 @@ function roundCorners(pts) {
 /** Resample to about 1 m and relax the small kinks left by short segments; the ends stay put. */
 function smoothLine(pts) {
   if (pts.length < 3) return pts;
-  let line = [pts[0]];
+  const line = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1];
     const [bx, bz] = pts[i];
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
     for (let k = 1; k <= n; k++) line.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
   }
+  // Save each point before smoothing it. The next point still needs
+  // its left neighbour's position at the start of this pass.
   for (let it = 0; it < 6; it++) {
-    const next = [line[0]];
+    let x = line[0][0], z = line[0][1];
     for (let i = 1; i + 1 < line.length; i++) {
-      next.push([0.25 * line[i - 1][0] + 0.5 * line[i][0] + 0.25 * line[i + 1][0],
-        0.25 * line[i - 1][1] + 0.5 * line[i][1] + 0.25 * line[i + 1][1]]);
+      const p = line[i], next = line[i + 1];
+      const px = p[0], pz = p[1];
+      p[0] = 0.25 * x + 0.5 * px + 0.25 * next[0];
+      p[1] = 0.25 * z + 0.5 * pz + 0.25 * next[1];
+      x = px;
+      z = pz;
     }
-    next.push(line.at(-1));
-    line = next;
   }
   return dedupe(line.map(([x, z]) => [Math.round(x * 1000) / 1000, Math.round(z * 1000) / 1000]));
 }
@@ -349,16 +351,18 @@ export function buildLanes(roads, junctions, bounds) {
   }
   const edgeDist = (p) => Math.min(p[0] - bounds.minX, bounds.maxX - p[0], p[1] - bounds.minZ, bounds.maxZ - p[1]);
   const inside = (p) => edgeDist(p) >= 0.05;
-  const lengths = pts.map((p) => cumulative(p).at(-1));
+  const lengths = [];
   const groups = roads.map(laneOffsets);
 
   // Which road ends meet at each junction, and the direction each road leaves it.
   const inc = junctions.map(() => []);
   roads.forEach((r, ri) => {
     if (pts[ri].length < 2) return;
-    if (r.a >= 0 && r.a < junctions.length) inc[r.a].push({ ri, end: 'a', away: startDir(pts[ri]) });
+    const cum = cumulative(pts[ri]);
+    lengths[ri] = cum.at(-1);
+    if (r.a >= 0 && r.a < junctions.length) inc[r.a].push({ ri, end: 'a', away: startDir(pts[ri], 5, cum) });
     if (r.b >= 0 && r.b < junctions.length) {
-      const d = endDir(pts[ri]);
+      const d = endDir(pts[ri], 5, cum);
       inc[r.b].push({ ri, end: 'b', away: [-d[0], -d[1]] });
     }
   });
@@ -403,6 +407,9 @@ export function buildLanes(roads, junctions, bounds) {
   };
 
   const lanes = [];
+  // A lane's heading is shared by every possible turn. Compute both ends
+  // while we have the distance table and discard them after linking.
+  const starts = [], ends = [];
   roads.forEach((r, ri) => {
     if (pts[ri].length < 2) return;
     for (const g of groups[ri]) {
@@ -423,9 +430,12 @@ export function buildLanes(roads, junctions, bounds) {
         for (let n = 0; n < 40 && lp.length > 1 && !inside(lp.at(-1)); n++) lp = trimEnd(lp, 0.25);
         lp = smoothLine(roundCorners(lp));
         if (lp.length < 2) lp = [lp[0], [lp[0][0] + 1e-3, lp[0][1]]];
+        const cum = cumulative(lp);
+        starts.push(startDir(lp, 5, cum));
+        ends.push(endDir(lp, 5, cum));
         lanes.push({
           id: lanes.length, roadId: r.id, segment: ri, name: r.name ?? '', kind: r.kind, dir: g.dir, index: k,
-          count: g.offsets.length, pts: lp, length: cumulative(lp).at(-1), speed: r.speed, from, to, next: [], entry, exit,
+          count: g.offsets.length, pts: lp, length: cum.at(-1), speed: r.speed, from, to, next: [], entry, exit,
           // Room from the lane centre to the kerb (m), for pulling over; inner lanes have half a lane.
           edge: k === g.offsets.length - 1 && Number.isFinite(r.width) ? Math.max(LANE_W / 2, r.width / 2 - Math.abs(off)) : LANE_W / 2,
         });
@@ -446,7 +456,7 @@ export function buildLanes(roads, junctions, bounds) {
     if (l.to >= 0) {
       const here = startsAt.get(l.to) ?? [];
       const others = here.filter((m) => m.segment !== l.segment);
-      const ahead = others.filter((m) => Math.abs(turnAngle(endDir(l.pts), startDir(m.pts))) < U_TURN);
+      const ahead = others.filter((m) => Math.abs(turnAngle(ends[l.id], starts[m.id])) < U_TURN);
       options = ahead.length ? ahead : others.length ? others : here;
     } else {
       options = l.exit ? [] : reverseOf(l); // a dead end at the edge of the map: turn round
@@ -460,7 +470,7 @@ export function buildLanes(roads, junctions, bounds) {
     const sides = [...bySide.values()].map((g) => g.sort((a, b) => a.index - b.index));
     const fromKerb = l.count - 1 - l.index;
     for (const g of sides) {
-      const turn = turnAngle(endDir(l.pts), startDir(g[0].pts));
+      const turn = turnAngle(ends[l.id], starts[g[0].id]);
       if (Math.abs(turn) < STRAIGHT) l.next.push(g[Math.max(0, g.length - 1 - fromKerb)].id);
       else if (turn > 0 && l.index === l.count - 1) l.next.push(g.at(-1).id); // right turns from the kerb lane
       else if (turn < 0 && l.index === 0) l.next.push(g[0].id); // left turns from the inside lane
@@ -485,18 +495,25 @@ function makePath(pts, speed) {
   const length = cum.at(-1);
   const vlim = new Float64Array(dense.length);
   const c = Math.min(4, length / 2);
+  let lastStart = -1;
   for (let i = 0; i < dense.length; i++) {
     let r = Infinity;
     if (c > 0.2) {
       const s1 = clamp(cum[i] - c, 0, Math.max(0, length - 2 * c));
+      // Near either endpoint, several stations use exactly the same
+      // three samples. Short junction turns often share a single radius.
+      if (s1 === lastStart) { vlim[i] = vlim[i - 1]; continue; }
+      lastStart = s1;
       const a = pointAt(dense, cum, s1);
       const b = pointAt(dense, cum, s1 + c);
       const d = pointAt(dense, cum, s1 + 2 * c);
-      const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const bd = Math.hypot(d[0] - b[0], d[1] - b[1]);
-      const ad = Math.hypot(d[0] - a[0], d[1] - a[1]);
       const area2 = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]));
-      if (area2 > 1e-9) r = (ab * bd * ad) / (2 * area2);
+      if (area2 > 1e-9) {
+        const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const bd = Math.hypot(d[0] - b[0], d[1] - b[1]);
+        const ad = Math.hypot(d[0] - a[0], d[1] - a[1]);
+        r = (ab * bd * ad) / (2 * area2);
+      }
     }
     vlim[i] = Math.min(speed, Math.sqrt(LAT_ACCEL * r));
   }
@@ -1158,7 +1175,10 @@ export class Traffic {
     const near = this._near;
     near.length = 0;
     for (const o of obstacles) {
-      if (o.owner !== car && Math.hypot(o.x - car.x, o.z - car.z) < look + o.r + car.length + 10) near.push(o);
+      if (o.owner === car) continue;
+      const reach = look + o.r + car.length + 10;
+      const dx = o.x - car.x, dz = o.z - car.z;
+      if (Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach) near.push(o);
     }
     if (!near.length) return null;
     const route = car._route;
@@ -1218,15 +1238,23 @@ export class Traffic {
   _buildConnectors() {
     const { lanes } = this;
     const rankAt = new Map();
-    for (const l of lanes) if (l.to >= 0) rankAt.set(l.to, Math.max(rankAt.get(l.to) ?? 0, RANK[l.kind] ?? 1));
+    // Exact end tangents from the original lane polylines join turns
+    // without kinks. Resampling the lane can change its last segment.
+    const starts = [], ends = [];
+    for (const l of lanes) {
+      if (l.to >= 0) rankAt.set(l.to, Math.max(rankAt.get(l.to) ?? 0, RANK[l.kind] ?? 1));
+      const cum = cumulative(l.pts);
+      starts.push(startDir(l.pts, 0.01, cum));
+      ends.push(endDir(l.pts, 0.01, cum));
+    }
     const byJunction = new Map();
     for (const a of lanes) {
       for (const bid of a.next) {
         const b = lanes[bid];
         const p0 = a.pts.at(-1);
         const p3 = b.pts[0];
-        const ta = endDir(a.pts, 0.01); // exact end tangents, so the turn joins the lanes without a kink
-        const tb = startDir(b.pts, 0.01);
+        const ta = ends[a.id];
+        const tb = starts[bid];
         const gap = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
         const turn = turnAngle(ta, tb);
         if (gap < 0.3 && Math.abs(turn) < 0.2) { this._links.set(a.id * 100000 + bid, null); continue; }
@@ -1262,7 +1290,10 @@ export class Traffic {
           let hit = a.toLane === b.toLane;
           for (let p = 0; p < a.pts.length && !hit; p++) {
             for (let q = 0; q < b.pts.length; q++) {
-              if (Math.hypot(a.pts[p][0] - b.pts[q][0], a.pts[p][1] - b.pts[q][1]) < 2.8) { hit = true; break; }
+              const dx = a.pts[p][0] - b.pts[q][0];
+              if (Math.abs(dx) >= 2.8) continue;
+              const dz = a.pts[p][1] - b.pts[q][1];
+              if (Math.abs(dz) < 2.8 && Math.hypot(dx, dz) < 2.8) { hit = true; break; }
             }
           }
           if (hit) {
@@ -1682,7 +1713,7 @@ export class Traffic {
       const f = car._factor * pace * (1 - 0.13 * wetness);
       const bend = tp ? Math.sqrt(tp.bend / LAT_ACCEL) : 1;
       const v0 = Math.max(0.5, p0.speed * f);
-      let vcap = Infinity;
+      let vcap2 = Infinity;
       const horizon = (v * v) / (2 * BEND_DECEL) + 12;
       let acc = -car._s;
       for (let k = 0; k < route.length && acc < horizon; k++) {
@@ -1692,10 +1723,11 @@ export class Traffic {
           if (d < -2) continue;
           if (d > horizon) break;
           const lim = Math.min(p.vlim[i] * (1 - 0.08 * wetness) * bend, p.speed * f);
-          vcap = Math.min(vcap, Math.sqrt(lim * lim + 2 * BEND_DECEL * Math.max(0, d)));
+          vcap2 = Math.min(vcap2, lim * lim + 2 * BEND_DECEL * Math.max(0, d));
         }
         acc += p.length;
       }
+      const vcap = Math.sqrt(vcap2);
       const free = accel * (1 - (v / v0) ** 4);
       let a = free;
       if (v > vcap) a = Math.min(a, -Math.min(MAX_DECEL, 2 * (v - vcap) + 0.5));

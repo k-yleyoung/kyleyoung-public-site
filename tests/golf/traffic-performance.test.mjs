@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildLanes, Traffic } from '../../public/golf/js/traffic.js';
+import { seeded } from './drive-helpers.mjs';
+
+const streets = [
+  [[0,145],[-8,72],[2,16],[0,0]],
+  [[0,0],[2,-16],[0,-140]],
+  [[-140,0],[-19,4],[0,0]],
+  [[0,0],[125,0]],
+].map((pts,id) => ({
+  id, pts, kind:'tertiary', name:id < 2 ? 'Main' : 'Cross',
+  lanes:2, width:7.5, speed:13.4, a:id%2 ? 0 : -1, b:id%2 ? -1 : 0,
+}));
+const graph = () => buildLanes(streets, [[0,0]], { minX:-140,maxX:125,minZ:-140,maxZ:145 });
+
+test('building more turns never rescans the interior of an approach lane for each destination', () => {
+  // Count reads rather than time: the result is independent of CPU and test runner load.
+  const reads = allTurns => {
+    const lanes = graph();
+    let n = 0;
+    for (const lane of lanes) {
+      if (!allTurns) lane.next = lane.next.slice(0,1);
+      const mid = Math.floor(lane.pts.length/2);
+      const point = lane.pts[mid];
+      if (lane.pts.length > 6) Object.defineProperty(lane.pts,mid,{get() { ++n; return point; }});
+    }
+    const traffic = new Traffic(lanes,{maxCars:0});
+    return { reads:n, turns:traffic._conns.length };
+  };
+  const one = reads(false), all = reads(true);
+  assert.ok(all.turns > one.turns * 2 && one.reads > 0);
+  assert.equal(all.reads,one.reads);
+});
+
+test('turn conflict pruning agrees with exhaustive checks at a curved four-way junction', () => {
+  const copy = structuredClone(streets);
+  const lanes = graph();
+  assert.deepEqual(streets,copy);
+  const traffic = new Traffic(lanes,{maxCars:0});
+  let conflicts = 0, clear = 0;
+  for (const a of traffic._conns) {
+    assert.deepEqual(a.pts[0],lanes[a.fromLane].pts.at(-1));
+    assert.deepEqual(a.pts.at(-1),lanes[a.toLane].pts[0]);
+    for (const b of traffic._conns) {
+      if (a === b) continue;
+      const sibling = a.fromLane === b.fromLane;
+      const conflict = !sibling && (a.toLane === b.toLane || a.pts.some(([x,z]) =>
+        b.pts.some(([u,v]) => Math.hypot(x-u,z-v) < 2.8)));
+      assert.equal(a.siblings.includes(b),sibling);
+      assert.equal(a.conflicts.includes(b),conflict);
+      if (conflict) conflicts++;
+      else if (!sibling) clear++;
+    }
+  }
+  assert.ok(conflicts > 0 && clear > 0);
+});
+
+test('reused bend samples preserve speed limits for straightaways, curved approaches and short turns', () => {
+  const traffic = new Traffic(graph(),{maxCars:0});
+  let curves = 0, straight = 0, short = 0;
+  for (const { pts,cum,speed,length,vlim } of [...traffic._paths,...traffic._conns]) {
+    // Independent linear interpolation for each station, including clamped endpoints.
+    const at = s => {
+      const i = cum.findIndex(d => d > s);
+      if (i < 0) return pts.at(-1);
+      const t = (s-cum[i-1])/(cum[i]-cum[i-1]);
+      return pts[i-1].map((p,j) => p+(pts[i][j]-p)*t);
+    };
+    const c = Math.min(4,length/2);
+    if (c < 4) short++;
+    for (const [i,d] of cum.entries()) {
+      const s = Math.max(0,Math.min(d-c,length-2*c));
+      const [x,z] = at(s), [u,v] = at(s+c), [a,b] = at(s+2*c);
+      const area = Math.abs((u-x)*(b-z)-(v-z)*(a-x));
+      const radius = c <= .2 || area <= 1e-9 ? Infinity :
+        Math.hypot(u-x,v-z)*Math.hypot(a-u,b-v)*Math.hypot(a-x,b-z)/(2*area);
+      const limit = Math.min(speed,Math.sqrt(2.8*radius));
+      assert.equal(vlim[i],limit);
+      if (limit < speed) curves++;
+      if (!Number.isFinite(radius)) straight++;
+    }
+  }
+  assert.ok(curves && straight && short);
+});
+
+test('the original wet-road trajectory survives a tight bend, junction and return to full speed', () => {
+  const lanes = graph();
+  const traffic = new Traffic(lanes,{maxCars:0,rng:seeded(97)});
+  const car = traffic._newCar(lanes[0],68,11);
+  // Positions and speeds sampled every two seconds before changing the lane solver.
+  for (const [x,z,speed] of [
+    [-2.844116,53.082845,12.530141], [1.479381,28.871277,11.236432], [2.959536,9.581613,9.158268],
+    [3.031415,-10.16961,10.589793], [3.477236,-32.881612,12.005],
+  ]) {
+    for (let i = 0; i < 60; i++) traffic.step(1/30,.55);
+    assert.ok(Math.hypot(car.x-x,car.z-z) < 1e-5);
+    assert.ok(Math.abs(car.speed-speed) < 1e-5);
+  }
+});
+
+test('the obstacle shortlist retains the exact radial boundary and excludes the driver’s own body', () => {
+  const lanes = graph();
+  const traffic = new Traffic(lanes,{maxCars:0,rng:seeded(5)});
+  const car = traffic._newCar(lanes[6],20,8);
+  const offsets = [[0,0],[20,0],[32,32],[0,42],[-42,-8],[-14,34],[47,0],[11,-50]];
+  const obstacles = offsets.map(([x,z],i) => ({x:car.x+x,z:car.z+z,r:i+1,owner:i ? null : car}));
+  const look = 22;
+  traffic._obstacleAhead(car,look,obstacles);
+  assert.deepEqual(traffic._near,obstacles.filter(o => o.owner !== car &&
+    Math.hypot(o.x-car.x,o.z-car.z) < look+o.r+car.length+10));
+});

@@ -12,11 +12,11 @@ export { tileGrid };
 export function rectDistance(x, z, x0, z0, x1, z1) {
   const dx = Math.max(x0 - x, 0, x - x1);
   const dz = Math.max(z0 - z, 0, z - z1);
-  return Math.hypot(dx, dz);
+  return Math.sqrt(dx * dx + dz * dz);
 }
 
 /** A grid of ground over a rectangle with skirts hiding cracks against coarser neighbours. */
-export function gridGeometry(world, x0, z0, x1, z1, step, yard) {
+export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology) {
   const axis = (a, b) => {
     const out = [];
     for (let v = a; v < b - step * 0.25; v += step) out.push(v);
@@ -40,25 +40,43 @@ export function gridGeometry(world, x0, z0, x1, z1, step, yard) {
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
-  const idx = [];
-  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const a = j * nx + i;
-    idx.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
+  // Neighbouring tiles at the same detail level have identical triangles.
+  // Share the immutable CPU index array, but keep distinct BufferAttributes so
+  // retiring one tile doesn't invalidate another tile's WebGL buffer.
+  const key = nx + ',' + nz;
+  let idx = topology?.get(key);
+  const build = !idx;
+  if (build) {
+    const Index = count > 65535 ? Uint32Array : Uint16Array;
+    idx = new Index(6 * ((nx - 1) * (nz - 1) + 2 * (nx + nz - 2)));
+    topology?.set(key, idx);
+  }
+  let cursor = 0;
+  if (build) {
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i;
+      idx[cursor++] = a; idx[cursor++] = a + nx; idx[cursor++] = a + 1;
+      idx[cursor++] = a + 1; idx[cursor++] = a + nx; idx[cursor++] = a + nx + 1;
+    }
   }
   const drop = 1.5 + step * 0.5;
-  const skirt = (ring) => {
+  const skirt = (first, stride, length) => {
     const start = k / 3;
-    for (const v of ring) { pos[k++] = pos[v * 3]; pos[k++] = pos[v * 3 + 1] - drop; pos[k++] = pos[v * 3 + 2]; }
-    for (let i = 0; i < ring.length - 1; i++) idx.push(ring[i], ring[i + 1], start + i, ring[i + 1], start + i + 1, start + i);
+    for (let i = 0, v = first; i < length; i++, v += stride) {
+      pos[k++] = pos[v * 3]; pos[k++] = pos[v * 3 + 1] - drop; pos[k++] = pos[v * 3 + 2];
+      if (!build || i === length - 1) continue;
+      idx[cursor++] = v; idx[cursor++] = v + stride; idx[cursor++] = start + i;
+      idx[cursor++] = v + stride; idx[cursor++] = start + i + 1; idx[cursor++] = start + i;
+    }
   };
-  skirt(Array.from({ length: nx }, (_, i) => i));
-  skirt(Array.from({ length: nx }, (_, i) => (nz - 1) * nx + i));
-  skirt(Array.from({ length: nz }, (_, j) => j * nx));
-  skirt(Array.from({ length: nz }, (_, j) => j * nx + nx - 1));
+  skirt(0, 1, nx);
+  skirt((nz - 1) * nx, 1, nx);
+  skirt(0, nx, nz);
+  skirt(nx - 1, nx, nz);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('yardProfile', new THREE.BufferAttribute(profiles, 2, true));
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (minY + maxY) / 2, (z0 + z1) / 2), Math.hypot((x1 - x0) / 2, (z1 - z0) / 2, (maxY - minY) / 2 + 3));
   return geo;
 }
@@ -73,6 +91,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const course = world.course;
   const grid = tileGrid(course);
   const yards = neighborhoodGround(world);
+  const topology = new Map();
   const { bounds, inner } = course;
   const td = quality.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
@@ -92,6 +111,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const basinCutout = chilliBayCutout(course);
   const group = new THREE.Group();
   group.name = 'ground';
+  group.matrixAutoUpdate = false;
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
   const { outerWest: west, outerEast: east } = grid;
   const sceneryHeight = tex.scenic?.heightAt;
@@ -150,8 +170,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
 
   function chunkMesh(t, c, level) {
     if (!c.meshes[level]) {
-      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards), t.material);
+      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards, topology), t.material);
       m.visible = false;
+      m.matrixAutoUpdate = false;
       m.name = `ground ${t.col},${t.row}`;
       c.meshes[level] = m;
       group.add(m);
@@ -161,8 +182,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   function farMesh(t) {
     if (!t.far) {
       const source = t.scenic ? sideScenery : world;
-      t.far = new THREE.Mesh(gridGeometry(source, t.x0, t.z0, t.x1, t.z1, t.scenic || lowEnd ? 32 : 16), t.material);
+      t.far = new THREE.Mesh(gridGeometry(source, t.x0, t.z0, t.x1, t.z1, t.scenic || lowEnd ? 32 : 16, null, topology), t.material);
       t.far.visible = false;
+      t.far.matrixAutoUpdate = false;
       group.add(t.far);
     }
     return t.far;
@@ -257,15 +279,23 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         }
         showTile(t, tileReady ? 'chunks' : 'far');
       }
-      if (d < loadRange) want.push([d, t]);
+      if (d < loadRange && t.path && t.state === 'none') {
+        t.priority = d;
+        want.push(t);
+      }
       else if (d > releaseRange && (t.state === 'loaded' || t.state === 'loading')) releasePhoto(t);
       if (t.state === 'loaded' && t.fade < 1) {
         t.fade = Math.min(1, t.fade + Math.max(dt, 1 / 60) * 2.5);
         t.material.uniforms.uHasTile.value = t.fade;
       }
     }
-    want.sort((a, c) => a[0] - c[0]);
-    for (const [, t] of want) requestPhoto(t);
+    if (want.length && loading < maxLoads) {
+      want.sort((a, b) => a.priority - b.priority);
+      for (const t of want) {
+        requestPhoto(t);
+        if (loading >= maxLoads) break;
+      }
+    }
     queue.sort((a, b) => a.distance - b.distance);
   }
 
@@ -288,10 +318,11 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       t.far?.geometry.dispose();
       t.material.dispose();
     }
+    topology.clear();
     normals.inner.dispose();
     normals.outer.dispose();
     basinCutout?.texture.dispose();
-    apron.geometry.dispose();
+    apron.traverse(mesh => mesh.geometry.dispose());
     apron.material.dispose();
   }
 

@@ -104,6 +104,22 @@ test('loadWorld decodes plane-predicted heights (the compact format the course s
 
 const square = (cx, cz, half) => [[cx - half, cz - half], [cx + half, cz - half], [cx + half, cz + half], [cx - half, cz + half]];
 
+test('spatial lookups preserve polygon priority, negative cell boundaries and updated collections', () => {
+  const poly = square(-24, 0, 10);
+  const cover = { id: 1, kind: 'carport', poly };
+  const house = { id: 2, kind: 'house', poly, courtyards: [square(-24, 0, 2)] };
+  const w = makeWorld({ buildings: [cover, house], zones: [{ poly: square(-64, 0, 9), name: 'first' }] });
+  assert.equal(w.buildingAt(-24, 0), null);
+  assert.equal(w.buildingAt(-24, 0, true).id, 1);
+  for (const x of [-28, -20]) for (const z of [-4, 4]) assert.equal(w.buildingAt(x, z, true).id, 2);
+  w.course.buildings.push({ id: 3, kind: 'house', poly: square(96, -80, 5) });
+  assert.equal(w.buildingAt(96, -80).id, 3);
+  assert.equal(w.safeZoneAt(-64, 0).name, 'first');
+  w.course.zones = [{ poly: square(120, 50, 8), name: 'new' }];
+  assert.equal(w.safeZoneAt(120, 50).name, 'new');
+  assert.equal(w.safeZoneAt(-64, 0), null);
+});
+
 test('buildingAt finds the building under a point and roofHeightAt adds its ridge', () => {
   const w = makeWorld({ height: () => 30, buildings: [{ id: 7, poly: square(50, 50, 6), height: 3, ridge: 5.5, kind: 'house' }, { id: 8, poly: square(-80, 20, 10), height: 6, ridge: 6, kind: 'commercial' }] });
   assert.equal(w.buildingAt(50, 50).id, 7);
@@ -140,6 +156,17 @@ test('treesNear returns the trees within a radius', () => {
   assert.deepEqual(w.treesNear(11, 10, 6).sort(), [0, 1]);
   assert.deepEqual(w.treesNear(150, -150, 2), [2]);
   assert.deepEqual(w.treesNear(-100, 0, 30), []);
+});
+
+test('treesNear keeps column, row and record order with exact radius boundaries and a replaced tree buffer', () => {
+  const trees = Float32Array.of(3, 4, 9, 2, 0, -3, 4, 7, 2, 0, 0, -5, 4, 1, 0,
+    -4, -4, 8, 1, 0, -3, -4, 8, 1, 0, -1, -2, 9, 2, 0);
+  const w = makeWorld({ trees });
+  assert.deepEqual(w.treesNear(0, 0, 5), [4, 5, 1, 2, 0]);
+  assert.deepEqual(w.treesNear(-1, -2, 0), [5]);
+  w.trees = trees.slice();
+  w.trees[0] = -40;
+  assert.deepEqual(w.treesNear(-40, 4, 0), [0]);
 });
 
 // ---------- data v2: world surface at 1 m, the course's own surface at 0.5 m in a second file ----------

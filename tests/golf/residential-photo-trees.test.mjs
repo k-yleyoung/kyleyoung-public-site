@@ -11,6 +11,27 @@ import { SOUTHWEST_CROWN_FITS } from '../../public/golf/js/southwest-crown-surve
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 
+test('photo corrections distinguish returns sharing an easting and preserve source order across gaps', () => {
+  const a = [22, 5, 13, 2, 0], b = [22, 8, 12, 2, 1];
+  const course = {
+    version: 2, origin: { e: 452450, n: 4406715, zone: 15 },
+    photoTreeExclusions: [a, b, [22, 5, 14, 2.02], a],
+    photoTrees: [[8, -3, 7, 1, 0]],
+  };
+  const lambert = [-489.5, 189.5, 5.78, 2, 0];
+  const survivors = [[22, 8, 12, 2, 0], [22, 5, 14.1, 2, 0], [22, 5, 14, 2.1, 0], [22, 6, 13, 2, 0]];
+  const records = [a, b, survivors[0], lambert, [22, 5, 14.02, 2, 0], ...survivors.slice(1), b];
+  const trees = Float32Array.from(records.flat());
+  const corrected = applyResidentialPhotoTrees(course, { trees });
+  assert.deepEqual(corrected.treeSourceIds, Uint32Array.of(2, 3, 5, 6, 7, 0x50000000));
+  assert.deepEqual(corrected.trees, Float32Array.from([
+    survivors[0], [...lambert.slice(0, 4), 1], ...survivors.slice(1), ...course.photoTrees,
+  ].flat()));
+  assert.deepEqual(trees, Float32Array.from(records.flat()));
+  const unchanged = { trees: Float32Array.from(survivors.flat()) };
+  assert.equal(applyResidentialPhotoTrees({ ...course, photoTrees: [] }, unchanged), unchanged);
+});
+
 test('residential photo corrections update the surveyed trees and retain their source identities', async () => {
   const course = JSON.parse(await readFile(new URL('course.json', root), 'utf8'));
   const base = gunzipSync(await readFile(new URL('trees.bin.gz', root)));

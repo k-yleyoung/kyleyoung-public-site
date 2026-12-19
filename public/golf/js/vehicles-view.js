@@ -2420,6 +2420,7 @@ export class VehicleViews {
     this.signalGlow.end(signalLit(time));
     this.rotors.count = this.nRotors;
     for (const mesh of this.extras) {
+      mesh.visible = mesh.count > 0;
       uploadInstances(mesh.instanceMatrix, mesh.count);
       if (mesh.instanceColor) uploadInstances(mesh.instanceColor, mesh.count);
     }

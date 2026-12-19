@@ -585,6 +585,7 @@ export function buildRoads(world, tex) {
   });
   const group = new THREE.Group();
   group.name = 'roads';
+  group.matrixAutoUpdate = false;
   buildRoadChunks(group, cells, material, {
     position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 2],
   });
@@ -593,6 +594,7 @@ export function buildRoads(world, tex) {
   const tick = (renderer, scene, camera) => { MAT_CLOCK.value = performance.now() / 1000; matCollectLights(renderer, scene, camera); };
   const chunks = group.children.map((mesh) => {
     mesh.castShadow = false;
+    mesh.matrixAutoUpdate = false;
     mesh.onBeforeRender = tick;
     const s = mesh.geometry.boundingSphere;
     return { mesh, cx: s?.center.x ?? 0, cz: s?.center.z ?? 0, r: s?.radius ?? 0 };

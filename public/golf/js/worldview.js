@@ -351,6 +351,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
   kitGroup.name = 'street';
+  group.matrixAutoUpdate = kitGroup.matrixAutoUpdate = false;
 
   // ---------- buckets ----------
   const btiles = new Map();
@@ -449,6 +450,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (merged.idx.length) {
       cell.mesh = new THREE.Mesh(merged.toGeometry(), nearMat);
       cell.mesh.castShadow = true;
+      cell.mesh.matrixAutoUpdate = false;
       cell.mesh.name = `buildings near ${cell.key}`;
       cell.mesh.visible = cell.shown;
       group.add(cell.mesh);
@@ -516,6 +518,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         bt.material.uniforms.uHide.value = bt.hide;
       }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
+      bt.far.matrixAutoUpdate = false;
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);
     }
@@ -537,6 +540,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (buf.idx.length) {
       bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
       bt.kit.castShadow = true;
+      bt.kit.matrixAutoUpdate = false;
       bt.kit.name = `street ${bt.key}`;
       kitGroup.add(bt.kit);
     }

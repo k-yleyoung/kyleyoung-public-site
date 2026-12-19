@@ -343,6 +343,7 @@ export class People {
       mesh.frustumCulled = false;
       mesh.castShadow = true;
       mesh.count = 0;
+      mesh.visible = false;
       mesh.name = `person-${name}`;
       this.group.add(mesh);
       return mesh;
@@ -1016,7 +1017,9 @@ export class People {
     P.head.count = this.n.head;
     for (const id of ARMORY_MODELS) P[id].count = this.n[id];
     for (const mesh of this.list) {
-      if (!mesh.count) continue;
+      // A zero instance count still pays Three's traversal, sort and material setup.
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, mesh.count * mesh.instanceMatrix.itemSize);
       mesh.instanceMatrix.needsUpdate = true;

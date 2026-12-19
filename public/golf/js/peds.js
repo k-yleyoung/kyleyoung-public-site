@@ -32,6 +32,7 @@ const SIDE_CLEAR = 1.2;
 const CART_CLEAR = 1.2;
 const SAMPLE = 0.5;
 const MIN_PIECE = 3;
+const SEGMENT_CELL = 24;
 
 // ---------- polyline helpers ----------
 
@@ -82,7 +83,9 @@ function segDist(x, z, ax, az, bx, bz) {
   return Math.hypot(x - ax - t * dx, z - az - t * dz);
 }
 
-/** Segments bucketed on a square grid, for "what is near here" lookups. */
+// Expand the segment bounds once by the largest clearance used for it.
+// Each half-metre sample then needs only the bucket underfoot, with
+// each candidate appearing once. segDist still checks the exact distance.
 class SegGrid {
   constructor(cell) {
     this.cell = cell;
@@ -93,11 +96,13 @@ class SegGrid {
     return (i + 32768) * 65536 + (j + 32768);
   }
 
-  add(ax, az, bx, bz, data) {
+  add(ax, az, bx, bz, clearance, data) {
     const c = this.cell;
     const rec = { ax, az, bx, bz, data };
-    for (let i = Math.floor(Math.min(ax, bx) / c); i <= Math.floor(Math.max(ax, bx) / c); i++) {
-      for (let j = Math.floor(Math.min(az, bz) / c); j <= Math.floor(Math.max(az, bz) / c); j++) {
+    const i0 = Math.floor((Math.min(ax, bx) - clearance) / c), i1 = Math.floor((Math.max(ax, bx) + clearance) / c);
+    const j0 = Math.floor((Math.min(az, bz) - clearance) / c), j1 = Math.floor((Math.max(az, bz) + clearance) / c);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
         const k = this._key(i, j);
         let list = this.map.get(k);
         if (!list) this.map.set(k, (list = []));
@@ -106,17 +111,8 @@ class SegGrid {
     }
   }
 
-  /** Records of segments that may lie within r of a point (each at most once per cell; callers dedupe if needed). */
-  near(x, z, r, out) {
-    out.length = 0;
-    const c = this.cell;
-    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) {
-      for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
-        const list = this.map.get(this._key(i, j));
-        if (list) for (const rec of list) out.push(rec);
-      }
-    }
-    return out;
+  near(x, z) {
+    return this.map.get(this._key(Math.floor(x / this.cell), Math.floor(z / this.cell))) ?? EMPTY;
   }
 }
 
@@ -155,25 +151,35 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
       return { poly: z.poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
     });
 
-  const roadGrid = new SegGrid(16);
+  const roadGrid = new SegGrid(SEGMENT_CELL);
   roads.forEach((r, ri) => {
     if (!r || NO_CUT_KINDS.has(r.kind) || !Array.isArray(r.pts)) return;
     const pts = dedupe(r.pts);
     const half = (Number.isFinite(r.width) ? r.width : 6) / 2;
-    for (let i = 0; i + 1 < pts.length; i++) roadGrid.add(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], { ri, half });
+    for (let i = 0; i + 1 < pts.length; i++) {
+      roadGrid.add(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], half + ROAD_CLEAR, { ri, half });
+    }
   });
-  const cartGrid = new SegGrid(16);
+  const cartGrid = new SegGrid(SEGMENT_CELL);
   for (const line of Array.isArray(features.path) ? features.path : []) {
     const pts = dedupe(line ?? []);
-    for (let i = 0; i + 1 < pts.length; i++) cartGrid.add(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], null);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      cartGrid.add(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], CART_CLEAR, null);
+    }
   }
-  const scratch = [];
 
   const blockedCell = (x, z) => {
     if (!world) return false;
     if (!world.inBounds(x, z)) return true;
     const s = world.surfaceAt(x, z);
     return s === SURFACE.BUILDING || s === SURFACE.WATER || s === SURFACE.OB;
+  };
+  const localZones = [];
+  const onCrossing = (x, z) => {
+    for (const mark of marked) {
+      if (x >= mark.west - .4 && x <= mark.east + .4 && Math.abs(z - mark.z) < 2.6) return true;
+    }
+    return false;
   };
   /** Whether a walkway sample is usable; `nx, nz` is the walkway's right normal there, `ri` its own road or -1. */
   const usable = (x, z, nx, nz, ri) => {
@@ -183,14 +189,14 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
       || blockedCell(x - nx * SIDE_CLEAR * 0.5, z - nz * SIDE_CLEAR * 0.5)
       // along the walkway too, so its ends keep clear of a wall across them
       || blockedCell(x + nz * SIDE_CLEAR, z - nx * SIDE_CLEAR) || blockedCell(x - nz * SIDE_CLEAR, z + nx * SIDE_CLEAR)) return false;
-    for (const zone of zones) {
+    for (const zone of localZones) {
       if (x >= zone.x0 && x <= zone.x1 && z >= zone.z0 && z <= zone.z1 && pointInPolygon(x, z, zone.poly)) return false;
     }
-    for (const rec of cartGrid.near(x, z, CART_CLEAR, scratch)) {
+    for (const rec of cartGrid.near(x, z)) {
       if (segDist(x, z, rec.ax, rec.az, rec.bx, rec.bz) < CART_CLEAR) return false;
     }
     if (ri >= 0) {
-      for (const rec of roadGrid.near(x, z, 12, scratch)) {
+      for (const rec of roadGrid.near(x, z)) {
         if (rec.data.ri === ri) continue;
         if (segDist(x, z, rec.ax, rec.az, rec.bx, rec.bz) < rec.data.half + ROAD_CLEAR) return false;
       }
@@ -204,10 +210,10 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
   const cut = (pts, ri, footpath = false) => {
     const pieces = [];
     let run = null;
-    let last = null;
+    let lastX, lastZ;
     const close = () => {
       if (!run) return;
-      if (last && (run.at(-1)[0] !== last[0] || run.at(-1)[1] !== last[1])) run.push(last);
+      if (run.at(-1)[0] !== lastX || run.at(-1)[1] !== lastZ) run.push([lastX, lastZ]);
       pieces.push(run);
       run = null;
     };
@@ -215,21 +221,26 @@ export function buildWalkways(course, world, { stats = {} } = {}) {
       const [ax, az] = pts[i];
       const [bx, bz] = pts[i + 1];
       const [dx, dz] = unit(bx - ax, bz - az);
+      // A whole block usually misses every exclusion. Keep only polygons
+      // whose bounds overlap this leg for the exact point-in-polygon test.
+      localZones.length = 0;
+      for (const zone of zones) {
+        if (Math.max(ax, bx) >= zone.x0 && Math.min(ax, bx) <= zone.x1 &&
+            Math.max(az, bz) >= zone.z0 && Math.min(az, bz) <= zone.z1) localZones.push(zone);
+      }
       const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / SAMPLE));
       for (let k = i === 0 ? 0 : 1; k <= n; k++) {
-        const p = k === 0 ? pts[i] : k === n ? pts[i + 1] : [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        // Allocate points only at corners or the ends of an uninterrupted run.
+        const x = k === 0 ? ax : k === n ? bx : ax + ((bx - ax) * k) / n;
+        const z = k === 0 ? az : k === n ? bz : az + ((bz - az) * k) / n;
         // The source sidewalk centerlines can include the carriageway. Give that part
         // to the surveyed crossing so arrivals use the same kerb check in either direction.
-        const roadCrossing = footpath && marked.some(({ west, east, z }) =>
-          p[0] >= west - 0.4 && p[0] <= east + 0.4 && Math.abs(p[1] - z) < 2.6);
-        if (!roadCrossing && usable(p[0], p[1], -dz, dx, ri)) {
-          if (!run) run = [p];
-          else if (k === n) run.push(p); // keep the original corners
-          last = p;
-        } else {
-          close();
-          last = null;
-        }
+        if ((!footpath || !onCrossing(x, z)) && usable(x, z, -dz, dx, ri)) {
+          if (!run) run = [[x, z]];
+          else if (k === n) run.push(pts[i + 1]); // keep the original corners
+          lastX = x;
+          lastZ = z;
+        } else close();
       }
     }
     close();
@@ -605,7 +616,6 @@ export class Peds {
     this._grid = new Map();
     this._marked = [];
     this._roadGrid = streetLife && pavementRoads.get(walkways);
-    this._nearRoad = [];
     this._square = !!world?.course?.buildings?.some(hasCafe);
     this._parking = streetLife ? new SidewalkObstacles() : null;
     this._flow = streetLife ? new SidewalkFlow() : null;
@@ -745,7 +755,7 @@ export class Peds {
   _clearForStop(x, z) {
     if (this._onStreet(x, z)) return false;
     if (!this._roadGrid) return true;
-    for (const r of this._roadGrid.near(x, z, 12, this._nearRoad)) {
+    for (const r of this._roadGrid.near(x, z)) {
       if (segDist(x, z, r.ax, r.az, r.bx, r.bz) < r.data.half + .38) return false;
     }
     return true;

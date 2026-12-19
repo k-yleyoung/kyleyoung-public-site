@@ -79,6 +79,45 @@ function sampleGrid(heights, g, x, z) {
   return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
 }
 
+// Numeric columns and rows avoid building a coordinate string on every
+// physics query. Keep insertion order within a cell for overlapping polygons.
+function addToGrid(columns, i, j, n) {
+  let column = columns.get(i);
+  if (!column) {
+    column = new Map();
+    columns.set(i, column);
+  }
+  const bucket = column.get(j);
+  if (bucket) bucket.push(n);
+  else column.set(j, [n]);
+}
+
+function polygonGrid(items, cell) {
+  const columns = new Map();
+  for (let n = 0; n < items.length; n++) {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const p of items[n].poly) {
+      left = Math.min(left, p[0]);
+      top = Math.min(top, p[1]);
+      right = Math.max(right, p[0]);
+      bottom = Math.max(bottom, p[1]);
+    }
+    for (let i = Math.floor(left / cell); i <= Math.floor(right / cell); i++) {
+      for (let j = Math.floor(top / cell); j <= Math.floor(bottom / cell); j++) addToGrid(columns, i, j, n);
+    }
+  }
+  return { items, count: items.length, columns };
+}
+
+const TREE_CELL = 20;
+function treeGrid(trees) {
+  const columns = new Map();
+  for (let i = 0; i < trees.length; i += 5) {
+    addToGrid(columns, Math.floor(trees[i] / TREE_CELL), Math.floor(trees[i + 1] / TREE_CELL), i / 5);
+  }
+  return { trees, count: trees.length, columns };
+}
+
 export class World {
   /**
    * @param {object} course parsed course.json
@@ -293,11 +332,9 @@ export class World {
     const base = this.surfaceAt(x, z);
     const surfaces = this._streetSurfaces;
     if (!surfaces.length || (base !== SURFACE.ROUGH && base !== SURFACE.PATH)) return base;
-    const { map, cell } = this._index('streetSurface', 24, surfaces.length, (i) => {
-      const xs = surfaces[i].poly.map(([x]) => x), zs = surfaces[i].poly.map(([, z]) => z);
-      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-    });
-    for (const i of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+    const candidates = this._candidates('_streetSurfaceIndex', surfaces, 24, x, z);
+    if (!candidates) return base;
+    for (const i of candidates) {
       const { poly, holes, surface } = surfaces[i];
       if (pointInPolygon(x, z, poly) && !holes?.some(ring => pointInPolygon(x, z, ring))) return surface;
     }
@@ -320,35 +357,24 @@ export class World {
     return pointInPolygon(x, z, this.course.boundary);
   }
 
-  /** Buckets of item indices on a square grid, for quick "what is near here" lookups. */
-  _index(name, cell, count, boundsOf) {
-    const key = `_${name}Index`;
-    if (this[key]?.count === count) return this[key];
-    const map = new Map();
-    for (let n = 0; n < count; n++) {
-      const [x0, z0, x1, z1] = boundsOf(n);
-      for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
-        for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) {
-          const k = `${i},${j}`;
-          if (!map.has(k)) map.set(k, []);
-          map.get(k).push(n);
-        }
-      }
+  /** Rebuild lazily when a list is replaced or a home or garage is appended. */
+  _candidates(key, items, cell, x, z) {
+    let grid = this[key];
+    if (grid?.items !== items || grid.count !== items.length) {
+      grid = polygonGrid(items, cell);
+      this[key] = grid;
     }
-    this[key] = { map, cell, count };
-    return this[key];
+    return grid.columns.get(Math.floor(x / cell))?.get(Math.floor(z / cell));
   }
 
   /** A closed building at this point, or an open cover if requested by a roof query. */
   buildingAt(x, z, includeOpenCover = false) {
-    const list = this.course.buildings ?? [];
-    const { map, cell } = this._index('building', 24, list.length, (n) => {
-      const xs = list[n].poly.map((p) => p[0]);
-      const zs = list[n].poly.map((p) => p[1]);
-      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-    });
+    const list = this.course.buildings;
+    if (!list?.length) return null;
+    const candidates = this._candidates('_buildingIndex', list, 24, x, z);
+    if (!candidates) return null;
     let cover = null;
-    for (const n of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+    for (const n of candidates) {
       const b = list[n];
       if (b.kind === 'carport' || b.kind === 'pavilion') {
         if (includeOpenCover && cover == null && pointInPolygon(x, z, b.poly)) cover = b;
@@ -389,12 +415,9 @@ export class World {
   safeZoneAt(x, z) {
     const zones = this.course.zones;
     if (!zones?.length) return null;
-    const { map, cell } = this._index('safeZone', 64, zones.length, i => {
-      const xs = zones[i].poly.map(([px]) => px);
-      const zs = zones[i].poly.map(([, pz]) => pz);
-      return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-    });
-    for (const i of map.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+    const candidates = this._candidates('_safeZoneIndex', zones, 64, x, z);
+    if (!candidates) return null;
+    for (const i of candidates) {
       if (pointInPolygon(x, z, zones[i].poly)) return zones[i];
     }
     return null;
@@ -403,12 +426,18 @@ export class World {
   /** Indices of trees (records in this.trees) whose trunks are within `radius` of a point. */
   treesNear(x, z, radius) {
     const t = this.trees;
-    const { map, cell } = this._index('tree', 20, t.length / 5, (n) => [t[n * 5], t[n * 5 + 1], t[n * 5], t[n * 5 + 1]]);
+    if (this._treeIndex?.trees !== t || this._treeIndex.count !== t.length) this._treeIndex = treeGrid(t);
+    const { columns } = this._treeIndex;
     const out = [];
-    for (let i = Math.floor((x - radius) / cell); i <= Math.floor((x + radius) / cell); i++) {
-      for (let j = Math.floor((z - radius) / cell); j <= Math.floor((z + radius) / cell); j++) {
-        for (const n of map.get(`${i},${j}`) ?? []) {
-          if (Math.hypot(t[n * 5] - x, t[n * 5 + 1] - z) <= radius) out.push(n);
+    for (let i = Math.floor((x - radius) / TREE_CELL); i <= Math.floor((x + radius) / TREE_CELL); i++) {
+      const column = columns.get(i);
+      if (!column) continue;
+      for (let j = Math.floor((z - radius) / TREE_CELL); j <= Math.floor((z + radius) / TREE_CELL); j++) {
+        const bucket = column.get(j);
+        if (!bucket) continue;
+        for (const n of bucket) {
+          const dx = t[n * 5] - x, dz = t[n * 5 + 1] - z;
+          if (Math.abs(dx) <= radius && Math.abs(dz) <= radius && Math.hypot(dx, dz) <= radius) out.push(n);
         }
       }
     }

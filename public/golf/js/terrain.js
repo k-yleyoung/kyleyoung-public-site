@@ -783,7 +783,7 @@ export function createTerrainApron(world, uniforms, scenic) {
   });
   const vertices = [];
   const indices = [];
-  rings.forEach((pad, ring) => {
+  rings.forEach(pad => {
     for (const [i, [x, z]] of edge.entries()) {
       const px = x + (x - cx) * (2 * pad / width);
       const pz = z + (z - cz) * (2 * pad / depth);
@@ -807,13 +807,19 @@ export function createTerrainApron(world, uniforms, scenic) {
         y = THREE.MathUtils.lerp(estimate, projected + anchor, blend);
       }
       vertices.push(px, y, pz);
-      if (!ring) continue;
-      const a = (ring - 1) * edge.length + i;
-      const b = a + edge.length;
-      const next = (i + 1) % edge.length - i;
-      indices.push(a, a + next, b + next, a, b + next, b);
     }
   });
+  // Contiguous strips from the playable edge out to the horizon. One range
+  // on each side can be drawn without rebuilding or uploading any indices.
+  const stride = (rings.length - 1) * 6;
+  for (let i = 0; i < edge.length; i++) {
+    const next = (i + 1) % edge.length - i;
+    for (let ring = 1; ring < rings.length; ring++) {
+      const a = (ring - 1) * edge.length + i;
+      const b = a + edge.length;
+      indices.push(a, a + next, b + next, a, b + next, b);
+    }
+  }
   // A coarse backstop also covers real tiles the low quality tier can cull in the distance.
   const base = vertices.length / 3;
   vertices.push(minX, floor, minZ, maxX, floor, minZ, maxX, floor, maxZ, minX, floor, maxZ);
@@ -887,6 +893,58 @@ export function createTerrainApron(world, uniforms, scenic) {
   material.uniforms.uScenicPad = { value: Math.max(1, measuredWidth) };
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'distant landscape';
+  mesh.matrixAutoUpdate = false;
+  // The two backstop triangles remain visible under all four sides. Share
+  // vertex attributes so the normals at strip boundaries stay continuous.
+  geometry.setDrawRange(edge.length * stride, 6);
+  const point = new THREE.Vector3();
+  const clip = new THREE.Matrix4();
+  const frustum = new THREE.Frustum();
+  const nx = Math.ceil(width / step);
+  const nz = Math.ceil(depth / step);
+  let start = 0;
+  for (const length of [nx, nz, nx, nz]) {
+    const side = new THREE.BufferGeometry();
+    side.setAttribute('position', geometry.attributes.position);
+    side.setAttribute('normal', geometry.attributes.normal);
+    side.setIndex(geometry.index);
+    side.setDrawRange(start * stride, length * stride);
+    const parts = [];
+    const bounds = new THREE.Box3();
+    const end = start + length;
+    // Include the shared endpoint of each sector, including the wrap at
+    // the last corner. Test the actual displaced hills, not just the rim.
+    for (let i = start; i < end; i += 32) {
+      const stop = Math.min(i + 32, end);
+      const box = new THREE.Box3();
+      for (let k = i; k <= stop; k++) {
+        for (let v = k % edge.length; v < base; v += edge.length) {
+          box.expandByPoint(point.fromBufferAttribute(geometry.attributes.position, v));
+        }
+      }
+      box.expandByScalar(0.1);
+      bounds.union(box);
+      parts.push({ box, first: i * stride, last: stop * stride });
+    }
+    side.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    const strip = new THREE.Mesh(side, material);
+    strip.matrixAutoUpdate = false;
+    strip.name = 'landscape border';
+    // Use the current render camera, including flight, replays and TAA jitter.
+    // A gap between visible sectors is harmless. Draw through it in one call.
+    strip.onBeforeRender = (_renderer, _scene, camera) => {
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      let first = -1, last = -1;
+      for (const part of parts) {
+        if (!frustum.intersectsBox(part.box)) continue;
+        if (first < 0) first = part.first;
+        last = part.last;
+      }
+      side.setDrawRange(first < 0 ? 0 : first, last - first);
+    };
+    mesh.add(strip);
+    start = end;
+  }
   return mesh;
 }
 

@@ -76,6 +76,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setDrawingBufferSize(innerWidth, innerHeight, display.resize(innerWidth, innerHeight, devicePixelRatio));
     scene = new THREE.Scene();
+    // The city root is always identity. Rebuilding it forces even static child
+    // transforms to be propagated every frame. Moving actors still update normally.
+    scene.matrixAutoUpdate = false;
     camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 7000);
     view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(0.4 + 0.48 * f) });
     if (!scene.background) scene.background = SKY.fog.clone();

@@ -195,7 +195,7 @@ export function waterDepthAtlas(world, bodies, bounds, scenicHeightAt) {
   return { texture, tiles, width, height, dx, dz };
 }
 
-function buildWater(world, tex, managedPools) {
+export function buildWater(world, tex, managedPools) {
   const { features, waterLevels } = world.course;
   const list = world.course.water?.length ? world.course.water
     : [...features.water.map((poly, i) => ({ poly, level: waterLevels[i], kind: 'pond' })), ...(features.pool ?? []).map((poly) => ({ poly, level: null, kind: 'pool' }))];
@@ -318,19 +318,25 @@ function buildWater(world, tex, managedPools) {
       group.add(buildStoneBank(world, ring, widths, bankMat));
     }
   }
+  // Keep separate culling bounds around each neighbourhood. These are disjoint
+  // horizontal surfaces. Bake the height into each island before concatenating
+  // its vertices, preserving its own depth-atlas coordinates and winding.
+  const batches = new Map();
+  const add = (geometry, mat, level, cell) => {
+    const key = mat.id + '/' + cell;
+    let batch = batches.get(key);
+    if (!batch) batches.set(key, batch = { mat, parts: [] });
+    batch.parts.push(level ? geometry.translate(0, level, 0) : geometry);
+  };
   for (const w of list) {
     if (!w.poly || w.poly.length < 3 || managedPools.has(w)) continue;
+    const cell = Math.floor(w.poly[0][0] / 1024) + ',' + Math.floor(w.poly[0][1] / 1024);
     if (w.kind === 'pool') {
       const level = w.level ?? Math.max(...w.poly.map((p) => world.heightAt(p[0], p[1]))) + 0.05;
-      const surface = new THREE.Mesh(shapeGeometry(w.poly), poolMat);
-      surface.position.y = level;
-      surface.renderOrder = 2;
-      const bed = new THREE.Mesh(shapeGeometry(w.poly), floorMat);
-      bed.position.y = level - 1.2;
-      if (w.coping === false) {
-        group.add(bed, surface);
-        continue;
-      }
+      const surface = shapeGeometry(w.poly);
+      add(surface.clone(), floorMat, level - 1.2, cell);
+      add(surface, poolMat, level, cell);
+      if (w.coping === false) continue;
       // Coping around the edge so the basin reads from the side.
       const ring = new THREE.Shape(w.poly.map((p) => new THREE.Vector2(p[0], -p[1])));
       const cx = w.poly.reduce((a, p) => a + p[0], 0) / w.poly.length;
@@ -338,8 +344,7 @@ function buildWater(world, tex, managedPools) {
       const outer = w.poly.map((p) => { const dx = p[0] - cx; const dz = p[1] - cz; const l = Math.hypot(dx, dz) || 1; return [p[0] + (dx / l) * 1.2, p[1] + (dz / l) * 1.2]; });
       const deck = new THREE.Shape(outer.map((p) => new THREE.Vector2(p[0], -p[1])));
       deck.holes.push(ring);
-      const deckMesh = new THREE.Mesh(new THREE.ShapeGeometry(deck).rotateX(-Math.PI / 2), deckMat);
-      deckMesh.position.y = level + 0.12;
+      add(new THREE.ShapeGeometry(deck).rotateX(-Math.PI / 2), deckMat, level + 0.12, cell);
       const walls = [];
       for (let i = 0; i < w.poly.length; i++) {
         const p = w.poly[i];
@@ -349,8 +354,7 @@ function buildWater(world, tex, managedPools) {
       const wg = new THREE.BufferGeometry();
       wg.setAttribute('position', new THREE.Float32BufferAttribute(walls, 3));
       wg.computeVertexNormals();
-      const wall = new THREE.Mesh(wg, wallMat);
-      group.add(bed, wall, surface, deckMesh);
+      add(wg, wallMat, 0, cell);
       continue;
     }
     if (w.level == null) continue;
@@ -361,9 +365,13 @@ function buildWater(world, tex, managedPools) {
       uv.setXY(i, (tile.x + (position.getX(i) - tile.x0) / atlas.dx) / atlas.width,
         (tile.y + (position.getZ(i) - tile.z0) / atlas.dz) / atlas.height);
     }
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = w.level;
-    mesh.renderOrder = 2;
+    add(geometry, material, w.level, cell);
+  }
+  for (const { mat, parts } of batches.values()) {
+    const names = mat === material ? ['position', 'uv'] : ['position', 'normal'];
+    const mesh = new THREE.Mesh(mergeGeometries(parts, names), mat);
+    mesh.matrixAutoUpdate = false;
+    if (mat.transparent) mesh.renderOrder = 2;
     group.add(mesh);
   }
   function setWind([x, z]) {

@@ -214,8 +214,11 @@ export class PoliceView {
     });
     this.beamMat = beamMat;
     this.poolMat = poolMat;
-    for (const m of [this.bars, this.lenses, ...Object.values(this.doors), this.pools, this.streaks, this.flares, this.flareSticks, this.strips, this.spikes, this.sparkMesh]) {
+    this.batches = [this.bars, this.lenses, ...Object.values(this.doors), this.pools, this.streaks,
+      this.flares, this.flareSticks, this.strips, this.spikes, this.sparkMesh];
+    for (const m of this.batches) {
       m.count = 0;
+      m.visible = false;
       m.frustumCulled = false;
       g.add(m);
     }
@@ -331,11 +334,7 @@ export class PoliceView {
     this.lenses.count = nl;
     this.pools.count = np;
     this.streaks.count = nw;
-    for (const [type, m] of Object.entries(this.doors)) { m.count = nd[type]; m.instanceMatrix.needsUpdate = true; }
-    for (const m of [this.bars, this.lenses, this.pools, this.streaks]) m.instanceMatrix.needsUpdate = true;
-    if (this.lenses.instanceColor) this.lenses.instanceColor.needsUpdate = true;
-    if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
-    if (this.streaks.instanceColor) this.streaks.instanceColor.needsUpdate = true;
+    for (const [type, m] of Object.entries(this.doors)) m.count = nd[type];
 
     // Roadblock flares and spike strips.
     let nf = 0, ns = 0, nk = 0;
@@ -365,9 +364,13 @@ export class PoliceView {
     this.flares.count = this.flareSticks.count = nf;
     this.strips.count = ns;
     this.spikes.count = nk;
-    for (const m of [this.flares, this.flareSticks, this.strips, this.spikes]) m.instanceMatrix.needsUpdate = true;
-
     this._sparks(chase, r);
+    for (const mesh of this.batches) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
     this._searchlight(chase, r, night);
   }
 
@@ -404,7 +407,6 @@ export class PoliceView {
       this.sparkMesh.setMatrixAt(n++, this._t.compose(this._p.set(s.x, s.y, s.z), this._q.copy(r.camera.quaternion), this._s.set(1, 0.4 + s.life, 1)));
     }
     this.sparkMesh.count = n;
-    this.sparkMesh.instanceMatrix.needsUpdate = true;
   }
 
   _searchlight(chase, r, night) {
