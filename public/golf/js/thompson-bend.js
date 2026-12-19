@@ -189,11 +189,11 @@ export function thompsonShop() {
 
 // Surveyed grass verges follow the bend. The curb is 3.5 m from the
 // centre line. World tests driveway and footpath strips ahead of grass.
-function verges(pts) {
+export function roadVerges(pts,reach=7.8) {
   return [-1,1].map(side=>({ sections:pts.map(([x,z],i)=>{
     const [ax,az]=pts[Math.max(0,i-1)], [bx,bz]=pts[Math.min(pts.length-1,i+1)];
     const k=side/Math.hypot(bx-ax,bz-az);
-    return [3.69,7.8].map(d=>[x+(az-bz)*k*d,z+(bx-ax)*k*d]);
+    return [3.69,reach].map(d=>[x+(az-bz)*k*d,z+(bx-ax)*k*d]);
   }) }));
 }
 
@@ -203,7 +203,7 @@ function street(course) {
     if (r.width !== 7 || r.sidewalkPaths || r.name !== 'Thompson Drive' || !(r.id===18570675 || r.id===18570678 && r.a===156)) return r;
     // Stop short of the crossing streets at both ends.
     const points = r.id===18570675 ? r.pts.slice(1,-1) : r.pts.slice(1);
-    grass.push(...verges(points));
+    grass.push(...roadVerges(points));
     return {...r,sidewalk:'none'};
   });
   course.frontageGrass = [...(course.frontageGrass ?? []), ...grass];

@@ -31,6 +31,10 @@ function isYardShrub(f) {
     [f.width, f.height].every(value => Number.isFinite(value) && value > 0);
 }
 
+function isPatioTable(f) {
+  return f?.kind === 'patio-table' && isPlanPoint(f.c) && Number.isFinite(f.elevation);
+}
+
 function isDeckChair(f) {
   return f?.kind === 'deck-chair' && isPlanPoint(f.c) && [f.heading, f.elevation].every(Number.isFinite) &&
     [f.width, f.height].every(value => Number.isFinite(value) && value > 0);
@@ -55,6 +59,7 @@ export function surveyedYardSolids(building) {
   const dale = building.fit?.interiorProfile === 'dale-drive';
   const solids = [];
   for (const feature of building.fit?.features ?? []) {
+    if (isPatioTable(feature)) solids.push({ id: building.id, poly: planterCorners(feature.c,.54) });
     if (isServiceItem(feature) && feature.kind !== 'yard-grate') {
       const [x,z] = feature.c;
       const [w,d] = feature.kind === 'yard-bin' ? [.96,.59]
@@ -105,7 +110,7 @@ export function planSurveyedYards(buildings, add) {
         }
       } else if (isPlayset(feature) && feature.variant === 'trampoline') {
         add({type:'fairview-yard-fixture',kind:'trampoline',x:feature.c[0],z:feature.c[1],radius:feature.radius});
-      } else if (isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) ||
+      } else if (isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) || isPatioTable(feature) ||
           (dale && isPlanPoint(feature?.c) && ((feature.kind === 'gazebo' && feature.swing === true) || feature.kind === 'topiary-planter'))) {
         add({ type: 'surveyed-yard', x: feature.c[0], z: feature.c[1], feature });
       }
@@ -580,6 +585,27 @@ function serviceItem(W, f, ground, mat, lin, box) {
   }
 }
 
+// A vented canvas shade, pedestal and round steel table. Use the deck
+// elevation for the whole set so the legs sit level on sloping lots.
+function patioTable(W, f, mat, lin, box) {
+  const [x,z] = f.c, y = f.elevation;
+  const metal = lin('#4d4740'), canvas = lin(f.colour ?? '#b7554d');
+  box(W,x,y,z,.48,.058,.48,0,metal,mat.METAL);
+  box(W,x,y+.058,z,.09,.72,.09,0,metal,mat.METAL);
+  box(W,x,y+.77,z,.043,1.71,.043,0,metal,mat.METAL);
+  const radial = (i,r,h) => [x+Math.cos(i*Math.PI/4)*r,y+h,z-Math.sin(i*Math.PI/4)*r];
+  for (let i=0;i<8;i++) {
+    const a=radial(i,.6,.755), b=radial(i+1,.6,.755);
+    W.face([[x,y+.755,z],a,b],scale(metal,1.43),mat.METAL);
+    W.face([b,a,radial(i,.6,.696),radial(i+1,.6,.696)],metal,mat.METAL);
+    const cloth=scale(canvas,1-.065*(i%2));
+    const u=radial(i,1.36,1.94), v=radial(i+1,1.36,1.94);
+    W.face([radial(i,.2,2.32),u,v,radial(i+1,.2,2.32)],cloth,mat.PLAIN);
+    W.face([[x,y+2.47,z],radial(i,.29,2.35),radial(i+1,.29,2.35)],cloth,mat.PLAIN);
+    W.face([v,u,radial(i,1.36,1.86),radial(i+1,1.36,1.86)],scale(cloth,.77),mat.PLAIN);
+  }
+}
+
 export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
   if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
   else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
@@ -592,6 +618,7 @@ export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
   else if (f.kind === 'pool-lounger') buildPoolLounger(W, f, ground, mat, lin, box);
   else if (f.kind === 'topiary-planter') topiaryPlanter(W, f, ground, mat, lin('#343632'), lin('#294129'), box);
   else if (f.kind === 'yard-shrub') yardShrub(W, f, ground, mat.LEAF, lin(f.colour ?? '#36502c'));
+  else if (isPatioTable(f)) patioTable(W, f, mat, lin, box);
   else if (f.kind === 'deck-chair') {
     const [cx, cz] = f.c;
     const right = Math.cos(f.heading), forward = Math.sin(f.heading);
