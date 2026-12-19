@@ -1,3 +1,4 @@
+import { fitEastSide, eastSideTrees } from './east-side-fronts.js';
 import { fitWoodwardBlocks } from './woodward-blocks.js';
 // Street panorama references, from the 11th Street green
 // south to Mechanic. Verge widths and the locations between views are estimated.
@@ -113,10 +114,15 @@ export function clearVacantSite(grid, ring, raw, contains) {
 // raw rows earlier would stop alignSurvey from installing the LiDAR outlines.
 export function fitEastonBlocks(course) {
   if (!hasChillicotheCivicMap(course) || !course.outerEastAtlas || !course.outerSouthAtlas || !course.outerWestAtlas) return;
+  const trees = [];
   for (const [i,b] of course.buildings.entries()) {
     if ((b.kind !== 'house' && b.kind !== 'garage') || b.fit || b.door || b.venue || b.style?.source === 'seen') continue;
     const home = polkPhotoFit(eastonPhotoFit(northmaplePhotoFit(tenthPhotoFit(b))));
     const fitted = home === b ? fitWoodwardBlocks(b) : home;
-    if (fitted !== b) course.buildings[i] = fitted;
+    const revised = fitted === b ? fitEastSide(b) : fitted;
+    if (revised === b) continue;
+    course.buildings[i] = revised;
+    if (fitted === b) trees.push(...eastSideTrees(revised));
   }
+  if (trees.length) course.photoTrees = [...(course.photoTrees ?? []), ...trees];
 }

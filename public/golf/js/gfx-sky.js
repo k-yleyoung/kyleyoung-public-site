@@ -112,108 +112,99 @@ float gfxStars(vec3 d) {
   float twinkle = 1.0 + 0.35 * sin(uTime * (2.0 + 5.0 * hash21(cell + 3.1)) + seed * 40.0) * (1.0 - smoothstep(0.1, 0.6, d.y));
   return point * step(0.978, seed) * (0.18 + 0.82 * magnitude) * twinkle * smoothstep(0.05, 0.35, d.y);
 }
-// Clouds lit by the same sun and sky as the city. Each cumulus is a dome standing on a flat
-// base at 1.4 km: its height grows with the cover, so the ray is marched to the first point
-// under a dome (refined to the surface), which is shaded from the dome's own normal. That
-// gives flat grey bases, rounded sunlit tops, sides in shadow, crisp cauliflower edges and
-// silver linings toward the sun. High cirrus wisps in fair weather; a low stratus sheet
-// closes in under overcast and rain.
+// Cumulus grows from a common condensation level, with high cirrus behind it
+// and a low stratus sheet in rain. Distances are in kilometres.
 float gfxBillow(vec2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
 float gfxEdge;
-// Cloud thickness (0 at the outline) at a point of the deck, in km.
-float gfxThick(vec2 xz, vec2 wind) {
-  vec2 q = xz * 0.7 + wind;
-  float c = 0.6 * vnoise(q) + 0.27 * vnoise(q * 2.13 + 5.2) + 0.13 * vnoise(q * 4.37 + 1.3);
-  // Cauliflower lumps: billows add bumps to the outline and the domes.
-  c += 0.055 * (gfxBillow(q * 5.3 + 3.7) - 0.62);
-  return clamp((c - gfxEdge) / max(1.0 - gfxEdge, 0.1), 0.0, 1.0);
+// Relative thickness across the deck. Skip high frequencies where even their
+// maximum contribution would leave clear air.
+float gfxThick(vec2 xz, vec2 wind, float rise) {
+  vec2 q = xz * 0.62 + wind;
+  float c = 0.59 * vnoise(q);
+  const float billow = 0.055;
+  if (c + 0.26 + 0.15 + 0.5 * billow < gfxEdge) return 0.0;
+  // Rotate the finer octaves off the lattice axes and shear the small billows
+  // with height so the sides of the cloud don't form vertical walls.
+  vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * q;
+  c += 0.26 * vnoise(r * 2.13 + 5.2);
+  if (c + 0.15 + 0.5 * billow < gfxEdge) return 0.0;
+  c += 0.15 * vnoise(q * 4.37 + 1.3 + rise * vec2(0.42, -0.21));
+  c += billow * (gfxBillow(r * 9.8 + 3.7 + rise * vec2(1.3, 1.7)) - 0.5);
+  return clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
 }
 const float GFX_BASE = 1.4;
 float gfxDepth;
 // Rounded domes: near-vertical at the outline, easing over the top. The square root turns
 // the smooth noise bump of a small fair-weather cloud into a round dome instead of a peak.
 float gfxTop(float thick) { float t = min(thick * 1.6, 1.0); return gfxDepth * sqrt(t) * (1.25 - 0.25 * t); }
+vec2 gfxCumulus(vec3 d, vec2 wind, float t0) {
+  // Anchor samples to horizontal distances from the viewer. With a fixed
+  // vertical step, adjacent rows see unrelated slices of a distant cloud,
+  // leaving horizontal gaps. A geometric progression fits the whole layer
+  // into the same step budget at every elevation.
+  float interval = log2(1.0 + gfxDepth / GFX_BASE) / float(GFX_CLOUD_STEPS);
+  float radius = max(length(d.xz) * t0, 0.5);
+  float phase = log2(radius) / interval;
+#ifdef GFX_TAA
+  phase += fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + fract(uTime * 37.0));
+#endif
+  float t = t0 * exp2((1.0 - fract(phase)) * interval);
+  float stepRatio = exp2(interval) - 1.0;
+  float alpha = 0.0, lit = 0.0;
+  for (int i = 0; i < GFX_CLOUD_STEPS; i++) {
+    float z = d.y * t - GFX_BASE;
+    float rise = z / gfxDepth;
+    float thick = gfxThick(d.xz * t, wind, rise);
+    float inside = gfxTop(thick) - z;
+    float dt = t * stepRatio;
+    t += dt;
+    if (inside <= 0.0) continue;
+    float density = smoothstep(0.0, 0.075, min(z, inside)) * smoothstep(0.0, 0.12, thick);
+    // Front-to-back extinction and shade from the column above each
+    // sample. Fading both boundaries keeps shell entry and exit continuous.
+    float opacity = 1.0 - exp(-density * min(dt, 0.15) * 15.0);
+    float weight = opacity * (1.0 - alpha);
+    lit += weight * (0.78 * exp(-inside * 9.0) + 0.22 * rise);
+    alpha += weight;
+    if (alpha > 0.99) break;
+  }
+  lit /= max(alpha, 0.001);
+  return vec2(alpha * smoothstep(0.02, 0.105, d.y), lit);
+}
 vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   if (d.y <= 0.012) return vec4(0.);
   vec2 wind = vec2(uTime * 0.0045, uTime * 0.0016) + uDrift * 4.0;
   // A few flat fair-weather cumulus when clear, a broken deck of taller ones by half cover,
   // nearly closed at one.
   float cover = smoothstep(0.0, 1.0, uCloud);
-  gfxEdge = mix(0.8, 0.3, cover);
-  gfxDepth = mix(0.75, 1.5, cover);
+  gfxEdge = mix(0.75, 0.3, cover);
+  gfxDepth = mix(0.38, 1.25, cover);
   float t0 = GFX_BASE / d.y;
-  float t1 = min((GFX_BASE + gfxDepth) / d.y, t0 + 9.0);
   float c = dot(d, uGfxSun);
   float skyLuma = dot(uGfxAmbient, vec3(0.2126, 0.7152, 0.0722));
   vec3 fill = mix(vec3(skyLuma), uGfxAmbient, 0.4);
   vec3 light = uGfxSunLight * (1.0 - 0.75 * uCloud);
   float silver = gfxHg(c, 0.75) * 2.2;
-  vec3 col = vec3(0.);
-  float alpha = 0.;
-  float thick = gfxThick(d.xz * t0, wind);
-  if (thick > 0.0) {
-    // The flat base, entered first: sky and ground bounce, brighter where the cloud is thin.
-    // Its soft outline shows the sky behind, not the inside of the dome.
-    float thin = exp(-thick * 4.0);
-    col = mix(vec3(skyLuma), fill, 0.5) * (0.56 + 0.16 * thin) + vec3(0.05, 0.045, 0.038) + light * (0.08 + silver * 0.5) * thin;
-    alpha = smoothstep(0.0, 0.05, thick);
-  } else {
-    // March to the first point under a dome. The start turns with the frame so the steps
-    // average out under TAA instead of leaving terraces on the outlines.
-    float dt = (t1 - t0) / float(GFX_CLOUD_STEPS);
-  #ifdef GFX_TAA
-    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + fract(uTime * 37.0));
-  #else
-    // No temporal pass to average a jitter: sample mid-step (no grain, no shimmer).
-    float jitter = 0.5;
-  #endif
-    float before = t0, t = t0 + dt * (jitter - 0.5);
-    float found = -1.0;
-    for (int i = 0; i < GFX_CLOUD_STEPS; i++) {
-      t += dt;
-      if (gfxTop(gfxThick(d.xz * t, wind)) > d.y * t - GFX_BASE) { found = t; break; }
-      before = t;
-    }
-    if (found > 0.0) {
-      float lo = before, hi = found;
-      for (int j = 0; j < 5; j++) {
-        float mid = 0.5 * (lo + hi);
-        if (gfxTop(gfxThick(d.xz * mid, wind)) > d.y * mid - GFX_BASE) hi = mid; else lo = mid;
-      }
-      vec2 at = d.xz * hi;
-      float h = gfxThick(at, wind);
-      float e = 0.035;
-      float top = gfxTop(h);
-      vec3 n = vec3(-(gfxTop(gfxThick(at + vec2(e, 0.0), wind)) - top) / e, 1.0,
-        -(gfxTop(gfxThick(at + vec2(0.0, e), wind)) - top) / e);
-      // Cauliflower: small billows (varying with height too, so the sides do not streak)
-      // bump the shading only; the outline stays clean.
-      float rise = clamp((d.y * hi - GFX_BASE) / gfxDepth, 0.0, 1.0);
-      vec2 bq = (at * 0.7 + wind) * 11.0 + rise * vec2(6.1, 4.3);
-      float b0 = gfxBillow(bq);
-      n.xz -= vec2(gfxBillow(bq + vec2(0.3, 0.0)) - b0, gfxBillow(bq + vec2(0.0, 0.3)) - b0) * 1.2;
-      n = normalize(n);
-      // Domes: wrapped sun on the lit side, sky fill from above, darker toward the base.
-      float sun = pow(clamp(dot(n, uGfxSun) * 0.6 + 0.4, 0.0, 1.0), 1.6);
-      float rim = pow(max(c, 0.0), 6.0) * 0.35 * (1.0 - smoothstep(0.0, 0.65, h));
-      col = fill * (0.46 + 0.32 * n.y + 0.22 * rise) + vec3(0.04, 0.036, 0.03) * (1.0 - rise)
-        + light * (sun * (0.62 + 0.3 * b0) + rim + silver * exp(-h * 6.0));
-      alpha = smoothstep(0.0, 0.06, h);
-    }
-  }
-  // Overcast: a low stratus sheet, soft grey undulation, darker in rain.
-  vec2 under = d.xz * (0.9 / d.y) * 0.6 + wind * 0.8;
   float sheet = smoothstep(0.55, 0.95, uCloud) * smoothstep(0.012, 0.06, d.y);
-  float rolls = 0.65 * fbm(under) + 0.35 * fbm(under * vec2(3.1, 1.2) + 4.0);
-  vec3 stratus = mix(vec3(skyLuma), fill, 0.5) * mix(0.6, 1.0, rolls) * (1.0 - 0.3 * uRain) + light * 0.08;
-  col = mix(stratus, col, alpha * (1.0 - 0.9 * sheet));
-  alpha = max(alpha, sheet);
+  vec2 cloud = sheet < 1.0 && d.y > 0.02 ? gfxCumulus(d, wind, t0) : vec2(0.0);
+  float alpha = cloud.x, lit = cloud.y;
+  vec3 col = fill * (0.51 + 0.36 * lit) + vec3(0.045, 0.04, 0.035)
+    + light * (0.085 + lit * (1.2 + silver * 0.33));
+  // Overcast: a low stratus sheet, soft grey undulation, darker in rain.
+  if (sheet > 0.0) {
+    vec2 under = d.xz * (0.9 / d.y) * 0.6 + wind * 0.8;
+    float rolls = 0.65 * fbm(under) + 0.35 * fbm(under * vec2(3.1, 1.2) + 4.0);
+    vec3 stratus = mix(vec3(skyLuma), fill, 0.5) * mix(0.6, 1.0, rolls) * (1.0 - 0.3 * uRain) + light * 0.08;
+    col = mix(col, stratus, sheet);
+    alpha = max(alpha, sheet);
+  }
   // A town under low cloud lights the deck from below at night.
   vec3 night = mix(vec3(dot(uHorizon, vec3(0.2126, 0.7152, 0.0722))), uHorizon, 0.5) * 1.1 + vec3(0.018, 0.012, 0.007) * (0.4 + 1.6 * uCloud);
   col = mix(col, night, uGfxDusk);
   // Aerial perspective: distant cloud fades into the horizon haze.
   col = mix(col, sky, (1.0 - exp(-t0 / 38.0)) * 0.75);
   alpha *= fade;
+  if (uCloud >= 0.7 || d.y <= 0.05) return vec4(col, alpha);
   // Cirrus wisps at 9 km in fair weather: patches of fine streaks along the wind.
   vec2 high = d.xz * (9.0 / d.y) * 0.08 + wind * 0.25 + vec2(19.8, 36.4);
   // Curl the streaks with a slow warp so they hook and fray instead of running straight.
@@ -223,8 +214,9 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   float wisps = fbm(comb * 1.7) * smoothstep(0.6, 0.8, fbm(high * 0.4 + 7.0));
   float cirrus = smoothstep(0.3, 0.6, wisps) * smoothstep(0.05, 0.3, d.y) * (1.0 - smoothstep(0.3, 0.7, uCloud)) * 0.26;
   vec3 cirrusCol = mix(fill * 1.2 + light * 0.55, night, uGfxDusk);
-  col = mix(cirrusCol, col, alpha);
-  alpha = 1.0 - (1.0 - alpha) * (1.0 - cirrus * fade);
+  float behind = (1.0 - alpha) * cirrus * fade;
+  alpha += behind;
+  col = mix(col, cirrusCol, behind / max(alpha, 0.001));
   return vec4(col, alpha);
 }
 void main() {
@@ -243,7 +235,7 @@ void main() {
   float limb = sqrt(max(0.0, 1.0 - min(1.0, angle / ATMO_SUN) * min(1.0, angle / ATMO_SUN)));
   vec3 sunDisc = uGfxSunLight / max(max(uGfxSunLight.r, uGfxSunLight.g), max(uGfxSunLight.b, 0.02))
     * disc * (0.55 + 0.45 * limb) * 2.4 * smoothstep(-0.01, 0.005, d.y);
-  float fade = 1.0 - smoothstep(0.012, 0.0, d.y);
+  float fade = smoothstep(0.012, 0.02, d.y);
   vec4 cloud = gfxClouds(d, col, fade);
   col += sunDisc * (1.0 - cloud.a) * (1.0 - uGfxDusk) * (1.0 - 0.9 * uCloud);
   col = mix(col, cloud.rgb, cloud.a);

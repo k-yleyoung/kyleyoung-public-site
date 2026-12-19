@@ -3113,6 +3113,7 @@ export class Roam {
       this.lighting?.hide();
       this.cockpit.render(r, this.scene, this.camera, {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
+        signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
         night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams,
       });

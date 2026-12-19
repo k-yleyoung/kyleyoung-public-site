@@ -2,6 +2,7 @@
 // Stable identity keeps a walker's build and belongings across host transfers.
 import * as THREE from 'three';
 import { Mesher } from './vehicles-view.js';
+import { hasUmbrella } from './pedestrian-weather.js';
 
 const TAU = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
@@ -117,7 +118,10 @@ function umbrella() {
 export function streetMotion(p, s, anim, gait, seed, t, rain) {
   const walking = anim === 'walk';
   const casual = walking || anim === 'idle' || anim === 'chat' || anim === 'browse';
-  if (!casual) return null;
+  if (!casual) {
+    // Keep the same canopy through a crossing without changing the traffic glance.
+    return (anim === 'watch-traffic' || anim === 'sidestep') && hasUmbrella(seed, rain) ? 'umbrella' : null;
+  }
   const phase = (seed & 1023) * 0.00614;
   const breathe = Math.sin(t * (1.35 + ((seed >>> 10) & 7) * 0.078) + phase);
   const stroll = gait?.weight || 0;
@@ -160,17 +164,12 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
     p.armL[1] -= .15*(1-speaking)*(1+nod);
     p.elbowL += .29*weight*(1+nod);
   }
-  const threshold = 0.16 + ((seed >>> 8) % 54) * 0.01;
-  let item = rain > threshold && (seed >>> 23) % 6 !== 1 ? 'umbrella' : null;
+  let item = hasUmbrella(seed, rain) ? 'umbrella' : null;
   if (!item && (anim === 'idle' || walking || anim === 'browse')) {
     if (seed % 6 === 2) item = 'coffee';
     else if ((seed % 6 === 3 || seed % 6 === 4) && !walking) item = 'phone';
   }
-  if (item === 'umbrella') {
-    p.armR[0] = 0.1;
-    p.armR[1] = 0.035;
-    p.elbowR = 1.79 + 0.12 * lean;
-  } else if (item === 'coffee') {
+  if (item === 'coffee') {
     const raise = Math.max(0, Math.sin(.74*t+phase)) ** 4;
     p.armR[0] = .15+.035*sway+.32*raise;
     p.armR[1] = .095-.21*raise;
@@ -185,7 +184,7 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
     p.headRx -= (.47+.03*breathe)*read;
     p.headRy -= .21*read;
     p.headRoll += .065*sway*read;
-  } else if (greet) {
+  } else if (greet && !item) {
     waveHello(p, greet, t);
   }
   return item;
@@ -204,6 +203,9 @@ export class StreetProps {
       this.batches[name] = parts[name] = make(name, build(), 1);
     }
     this.p = new THREE.Vector3();
+    this.axis = new THREE.Vector3();
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.yaw = new THREE.Quaternion();
     this.rotation = new THREE.Euler();
     this.quat = new THREE.Quaternion();
     this.scale = new THREE.Vector3();
@@ -212,19 +214,37 @@ export class StreetProps {
   begin() {
     for (const m of Object.values(this.batches)) m.count = 0;
   }
-  add(item, arm, heading, k, seed, t) {
+  add(item, arm, heading, k, seed, t, torso, wind) {
     const batch = this.batches[item];
     const canopy = item === 'umbrella';
     const screen = item === 'phone';
     const i = batch.count++;
     this.p.set(screen ? -0.034 : canopy ? -0.018 : -0.046, -0.293, screen ? -0.039 : -0.02).applyMatrix4(arm);
-    this.rotation.set(
-      canopy ? 0.255 : screen ? -.56+.082*Math.sin(2*t) : 0.03,
-      -heading + (screen ? -0.34 : 0),
-      canopy ? 0.15 + 0.018 * Math.sin(t * 1.9) : 0.01,
-      'YXZ',
-    );
-    this.mat.compose(this.p, this.quat.setFromEuler(this.rotation), this.scale.setScalar(k));
+    if (canopy) {
+      // Aim above the real head position, allowing for turning, leaning and
+      // different builds. A crosswind from the west always tips the crown west.
+      const toFace = this.axis.set(0, .76, -.04).applyMatrix4(torso).sub(this.p).multiplyScalar(1 / k);
+      const tilt = Math.min(.19, wind.z * .041) * (.91 + .09 * Math.sin(t * 1.9 + (seed & 31)));
+      const { x, y, z } = toFace;
+      const axis = this.axis.set(.83 * x - wind.x * tilt, 0, .83 * z - wind.y * tilt);
+      // At brow height leave 19 cm of horizontal clearance for the face
+      // and hat brim. Limit only the component pointing toward the face.
+      const span = Math.hypot(x, z);
+      if (span > .001 && y > .001) {
+        const excess = (x * axis.x + z * axis.z - span * (span - .19) / y) / (span * span);
+        if (excess > 0) {
+          axis.x -= x * excess;
+          axis.z -= z * excess;
+        }
+      }
+      axis.clampLength(0, .51);
+      axis.y = 1;
+      this.quat.setFromUnitVectors(this.up, axis.normalize()).multiply(this.yaw.setFromAxisAngle(this.up, -heading));
+    } else {
+      this.rotation.set(screen ? -.56 + .082 * Math.sin(2 * t) : .03, -heading + (screen ? -.34 : 0), .01, 'YXZ');
+      this.quat.setFromEuler(this.rotation);
+    }
+    this.mat.compose(this.p, this.quat, this.scale.setScalar(k));
     batch.setMatrixAt(i, this.mat);
     if (canopy) batch.setColorAt(i, berries[(seed >>> 4) % berries.length]);
   }

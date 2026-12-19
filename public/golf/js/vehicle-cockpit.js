@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { VEHICLES } from './vehicle.js';
 import { M, Mesher } from './vehicles-view.js';
 import { buildRainWindshield } from './cockpit-rain.js';
+import { ATLAS_W, ATLAS_H, FACE_H, GEARS, buildReadouts, paintReadouts } from './dash-cluster.js';
 
 // Model coordinates match the exterior fleet. Each windshield is [lower Z, lower Y,
 // header Z, header Y, lower half width, header half width]. All sizes are in metres.
@@ -210,9 +211,6 @@ function steeringWheel(spec, theme) {
   return m.build();
 }
 
-const ATLAS_W = 1024, ATLAS_H = 512, FACE_H = 384;
-const GEARS = '0123456789DRN';
-const GLYPHS = ` ${GEARS}H`;
 const SPEED_CENTER = [.264 * ATLAS_W, .476 * FACE_H];
 const TACH_CENTER = [.738 * ATLAS_W, .476 * FACE_H];
 const GAUGE_START = Math.PI * 1.22, GAUGE_SWEEP = Math.PI * 1.44;
@@ -226,8 +224,13 @@ function drawDial(ctx, centre, max, step, units, ink, warning = false) {
   g.addColorStop(0, '#1d2933');
   g.addColorStop(1, '#0a0e12');
   ctx.fillStyle = g;
-  ctx.strokeStyle = '#48525c';
-  ctx.lineWidth = 4;
+  const bezel = ctx.createLinearGradient(x, y - r, x, y + r);
+  bezel.addColorStop(0, '#a6b2b8');
+  bezel.addColorStop(.34, '#59636b');
+  bezel.addColorStop(.65, '#2b373e');
+  bezel.addColorStop(1, '#748087');
+  ctx.strokeStyle = bezel;
+  ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
@@ -235,6 +238,13 @@ function drawDial(ctx, centre, max, step, units, ink, warning = false) {
   ctx.lineCap = 'round';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  if (warning) {
+    ctx.strokeStyle = '#bc4a39';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(x, y, r - 10, GAUGE_SWEEP * .80 - GAUGE_START, GAUGE_SWEEP - GAUGE_START);
+    ctx.stroke();
+  }
   const small = step / 4;
   for (let tick = 0; tick <= max + 1e-5; tick += small) {
     const major = Math.abs(tick / step - Math.round(tick / step)) < 1e-5;
@@ -246,12 +256,12 @@ function drawDial(ctx, centre, max, step, units, ink, warning = false) {
     ctx.lineTo(...point(r - 10, a));
     ctx.stroke();
     if (major) {
-      ctx.font = '650 23px system-ui, sans-serif';
+      ctx.font = '650 25px system-ui, sans-serif';
       ctx.fillStyle = ink;
       ctx.fillText(String(tick), ...point(r - 45, a));
     }
   }
-  ctx.font = '600 15px system-ui, sans-serif';
+  ctx.font = '600 17px system-ui, sans-serif';
   ctx.fillStyle = '#aab9bc';
   ctx.fillText(units, x, y + 82);
   ctx.fillStyle = '#606b71';
@@ -278,79 +288,11 @@ function paintInstruments(spec, theme) {
   ctx.strokeRect(12, 12, ATLAS_W - 24, FACE_H - 24);
   drawDial(ctx, SPEED_CENTER, spec.speed, 20, 'MPH', theme.ink);
   drawDial(ctx, TACH_CENTER, spec.revs, 1, 'RPM ×1000', theme.ink, true);
-  ctx.fillStyle = '#080f13';
-  ctx.fillRect(.421 * ATLAS_W, .359 * FACE_H, .158 * ATLAS_W, .231 * FACE_H);
-  ctx.strokeStyle = '#425257';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(.421 * ATLAS_W, .359 * FACE_H, .158 * ATLAS_W, .231 * FACE_H);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#9ab0b4';
-  ctx.font = '650 16px system-ui, sans-serif';
-  ctx.fillText('SPEED', .50 * ATLAS_W, .318 * FACE_H);
-  ctx.fillText('MPH', .50 * ATLAS_W, .558 * FACE_H);
-  ctx.fillText('GEAR', .525 * ATLAS_W, .162 * FACE_H);
-  const step = ATLAS_W / GLYPHS.length;
-  ctx.font = '700 73px ui-monospace, monospace';
-  ctx.fillStyle = theme.ink;
-  const beamCell = GLYPHS.indexOf('H');
-  for (let i = 1; i < beamCell; i++) ctx.fillText(GLYPHS[i], (i + .5) * step, FACE_H + 66);
-  const lampX = (beamCell + .5) * step, lampY = FACE_H + 64;
-  // The blue field uses a straight-beam lamp glyph, drawn into the same atlas as the gear readout.
-  ctx.strokeStyle = '#80c8ff';
-  ctx.lineWidth = 5;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(lampX + 2, lampY - 19);
-  ctx.bezierCurveTo(lampX + 34, lampY - 19, lampX + 34, lampY + 19, lampX + 2, lampY + 19);
-  ctx.closePath();
-  for (const offset of [-12, 0, 12]) {
-    ctx.moveTo(lampX - 25, lampY + offset);
-    ctx.lineTo(lampX - 7, lampY + offset);
-  }
-  ctx.stroke();
+  paintReadouts(ctx, theme.ink);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 2;
   return texture;
-}
-
-function instrumentFace(w, h) {
-  const positions = [], indices = [];
-  function quad(x, y, width, height, depth) {
-    const n = positions.length / 3;
-    positions.push(x, y, depth, x + width, y, depth, x + width, y + height, depth, x, y + height, depth);
-    indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
-  }
-  quad(-w / 2, -h / 2, w, h, 0);
-  for (let i = 0; i < 3; i++) quad(w * (.425 + i * .05 - .5), h * (.455 - .5), w * .05, h * .162, .002);
-  quad(w * (.428 - .5), h * (.769 - .5), w * .074, h * .152, .002);
-  quad(w * (.552 - .5), h * (.782 - .5), w * .043, h * .112, .002);
-  const uv = new Float32Array(positions.length / 3 * 2);
-  const faceBottom = 1 - FACE_H / ATLAS_H;
-  uv.set([0, faceBottom, 1, faceBottom, 1, 1, 0, 1]);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
-  geo.setIndex(indices);
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-function setGlyphs(geometry, speed, gear, highBeams) {
-  const label = String(speed).padStart(3, ' ') + (highBeams ? 'H' : ' ') + gear;
-  const uv = geometry.getAttribute('uv');
-  const low = 2 / ATLAS_H, high = (ATLAS_H - FACE_H - 2) / ATLAS_H;
-  for (let i = 0; i < label.length; i++) {
-    const glyph = Math.max(0, GLYPHS.indexOf(label[i]));
-    const left = (glyph + .035) / GLYPHS.length, right = (glyph + .965) / GLYPHS.length;
-    const first = 4 + i * 4;
-    uv.setXY(first, left, low);
-    uv.setXY(first + 1, right, low);
-    uv.setXY(first + 2, right, high);
-    uv.setXY(first + 3, left, high);
-  }
-  uv.needsUpdate = true;
 }
 
 function gaugeNeedles(w, h, colour) {
@@ -466,7 +408,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   gauges.position.set(...panelPoint);
   gauges.rotation.x = -.20;
   shell.add(gauges);
-  const face = instrumentFace(w, h);
+  const readouts = buildReadouts(w, h, size.health);
   const texture = paintInstruments(spec, theme);
   const faceMaterial = new THREE.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : 0x263038, alphaTest: .04, toneMapped: false });
   const backlight = { value: 0 };
@@ -483,7 +425,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
         diffuseColor.rgb = mix(instrument, mix(instrument * 0.27, lit, luminous), uCabinBacklight);
       `);
   };
-  const panel = new THREE.Mesh(face, faceMaterial);
+  const panel = new THREE.Mesh(readouts.geometry, faceMaterial);
   panel.name = 'cockpit instrument atlas';
   const needles = gaugeNeedles(w, h, theme.needle);
   needles.mesh.name = 'cockpit needles';
@@ -493,7 +435,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
 
   const parts = [cabin, hood, wheel, panel, needles.mesh, rear, side].filter(Boolean);
   const matteWhite = new THREE.Color(0xffffff);
-  let inkSpeed = -1, inkGear = '', inkBeams = false, lastPaint = -1, disposed = false;
+  let lastPaint = -1, disposed = false;
   function update(v, telemetry = {}) {
     if (disposed) return;
     windshield.update(telemetry);
@@ -508,14 +450,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
     const shownGear = String(v?.driveGear ?? telemetry?.gear ?? fallbackGear).charAt(0).toUpperCase();
     const gear = shownGear && GEARS.includes(shownGear) ? shownGear : fallbackGear;
     const mph = clamp(Math.abs(speed) * 2.236936, 0, 999);
-    const shownMph = Math.round(mph);
-    const highBeams = !!telemetry.highBeams && !v?.wrecked;
-    if (shownMph !== inkSpeed || gear !== inkGear || highBeams !== inkBeams) {
-      setGlyphs(face, shownMph, gear, highBeams);
-      inkSpeed = shownMph;
-      inkGear = gear;
-      inkBeams = highBeams;
-    }
+    readouts.update(v, telemetry, Math.round(mph), gear);
     const load = speed * throttle < -.15 || telemetry?.braking ? 0 : Math.abs(throttle);
     needles.update(clamp(mph / spec.speed, 0, 1), v?.wrecked ? 0 : v?.engineRate ?? engineRevs(Math.abs(speed), size.topSpeed || 40, load, gear === 'R', spec.revs));
     const paint = kind === 'police' ? 0x30343a : safe(v?.colour, 0x9ba6b0);

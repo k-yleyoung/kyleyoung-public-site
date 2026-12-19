@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   chapman, sunTransmittance, probeSky, hazeFor, duskFade, ATMOSPHERE_GLSL,
 } from '../../public/golf/js/gfx-atmosphere.js';
-import { installSky, skyLight, skyUniforms, SKY_FRAGMENT } from '../../public/golf/js/gfx-sky.js';
+import { installSky, skyLight, skyTemporal, skyUniforms, SKY_FRAGMENT } from '../../public/golf/js/gfx-sky.js';
 import { SKY, sunDirection } from '../../public/golf/js/terrain.js';
 import { aces, acesInverse, postParameters, GRADE_GLSL, ACES_WGSL } from '../../public/golf/js/gfx-post.js';
 import { GFX_TIERS, HALTON, gfxPath, canvasAntialias } from '../../public/golf/js/gfx-quality.js';
@@ -170,18 +170,33 @@ test('golden hour: warm low sun, deep shadows, warm grade', () => {
   assert.ok(evening[0] / evening[2] > 1.5 * noon[0] / noon[2], 'peach horizon opposite the sun');
 });
 
-test('cumulus domes on a flat base, cirrus and stratus, by tier', () => {
+test('cumulus marches a single distance-aligned sample grid per tier, with jitter only for TAA', () => {
   assert.match(SKY_FRAGMENT, /float gfxTop\(float thick\)/);
-  assert.match(SKY_FRAGMENT, /GFX_CLOUD_STEPS/);
+  const march = SKY_FRAGMENT.slice(SKY_FRAGMENT.indexOf('vec2 gfxCumulus'), SKY_FRAGMENT.indexOf('vec4 gfxClouds'));
+  assert.match(march, /length\(d\.xz\) \* t0/);
+  assert.match(march, /log2\(radius\) \/ interval/);
+  assert.match(march, /#ifdef GFX_TAA[^#]+gl_FragCoord[^#]+#endif/);
+  assert.equal(march.match(/gfxThick\(/g)?.length, 1, 'one density lookup per step');
+  assert.match(march, /opacity \* \(1\.0 - alpha\)/, 'blend partial hits along the ray');
   assert.match(SKY_FRAGMENT, /cirrus/);
   assert.match(SKY_FRAGMENT, /stratus/);
-  const scene = new THREE.Scene();
-  const material = new THREE.ShaderMaterial({ uniforms: {}, fragmentShader: 'void main(){}' });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1), material);
-  dome.name = 'daylight sky';
-  scene.add(dome);
-  installSky(scene, null, 'medium');
-  assert.ok(material.defines.GFX_CLOUD_STEPS >= 8 && material.defines.ATMO_STEPS === 10);
+  for (const [tier, count] of Object.entries({ low: 8, medium: 12, high: 16 })) {
+    const scene = new THREE.Scene();
+    const material = new THREE.ShaderMaterial();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1), material);
+    dome.name = 'daylight sky';
+    scene.add(dome);
+    installSky(scene, null, tier);
+    assert.equal(material.defines.GFX_CLOUD_STEPS, count);
+    assert.equal(material.defines.ATMO_STEPS, GFX_TIERS[tier].sky);
+    assert.equal(material.defines.GFX_TAA, undefined);
+    skyTemporal(scene, true);
+    assert.equal(material.defines.GFX_TAA, 1);
+    skyTemporal(scene, false);
+    assert.equal(material.defines.GFX_TAA, undefined);
+    dome.geometry.dispose();
+    material.dispose();
+  }
 });
 
 test('night lights: nearest lamps packed for the deferred pass', () => {

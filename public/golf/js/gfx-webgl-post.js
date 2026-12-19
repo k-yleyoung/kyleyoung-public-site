@@ -9,6 +9,47 @@ import { FXAA_FUNCTION } from './gfx-canvas-aa.js';
 
 const VERTEX = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
+// Downsample in linear light. Only the first pass sees the display-referred
+// scene. Suppress isolated hot pixels before they become large halos.
+const DOWN = /* glsl */ `
+${ACES_GLSL}
+varying vec2 vUv;
+uniform sampler2D tSource;
+uniform vec2 uTexel;
+uniform vec3 uBright; // threshold, knee, first pass exposure (zero on later passes)
+vec4 highlight(vec2 off) {
+  vec3 c = texture2D(tSource, vUv + off).rgb;
+  if (uBright.z == 0.) return vec4(c, 1.);
+  vec3 hdr = acesInverse(c) * uBright.z;
+  float peak = max(hdr.r, max(hdr.g, hdr.b));
+  float excess = peak - uBright.x;
+  float soft = clamp(excess + uBright.y, 0., 2. * uBright.y);
+  float gain = max(soft * soft / (4. * uBright.y + 1e-4), excess) / max(peak, 1e-4);
+  vec3 light = hdr * gain;
+  return vec4(light, 1.) / (1. + dot(light, vec3(.2126, .7152, .0722)));
+}
+void main() {
+  vec2 d = uTexel * .65;
+  vec2 e = vec2(d.x, -d.y);
+  vec4 sum = highlight(d) + highlight(-d) + highlight(e) + highlight(-e);
+  gl_FragColor = vec4(sum.rgb / sum.a, 1.);
+}`;
+
+// Four bilinear samples form a separable tent. Add each blurred level to
+// the previous level without a second full-size colour buffer.
+const UP = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tSource;
+uniform vec2 uTexel;
+uniform float uRadius;
+void main() {
+  vec2 d = .5 * uRadius * uTexel;
+  vec2 e = vec2(d.x, -d.y);
+  vec3 c = texture2D(tSource, vUv + d).rgb + texture2D(tSource, vUv - d).rgb
+         + texture2D(tSource, vUv + e).rgb + texture2D(tSource, vUv - e).rgb;
+  gl_FragColor = vec4(c * .25, 1.);
+}`;
+
 const DEPTH = /* glsl */ `
 uniform sampler2D tDepth;
 uniform vec4 uLens; // near, far, inverse focal length in pixels, pixel ratio
@@ -115,6 +156,8 @@ void main() {
 }`;
 
 export function webglPost(renderer, settings) {
+  if (renderer.extensions && !renderer.extensions.has('EXT_color_buffer_half_float') &&
+      !renderer.extensions.has('EXT_color_buffer_float')) return null;
   const scene = new THREE.WebGLRenderTarget(1, 1, {
     samples: settings.samples ?? 4, colorSpace: THREE.SRGBColorSpace, type: THREE.UnsignedByteType,
     depthTexture: new THREE.DepthTexture(1, 1),
@@ -153,8 +196,8 @@ export function webglPost(renderer, settings) {
     renderer.setRenderTarget(target);
     const autoClear = renderer.autoClear;
     renderer.autoClear = clear;
-    renderer.render(quad, camera);
-    renderer.autoClear = autoClear;
+    try { renderer.render(quad, camera); }
+    finally { renderer.autoClear = autoClear; }
   }
   function render(world, view, weather) {
     renderer.getDrawingBufferSize(size);
@@ -176,7 +219,8 @@ export function webglPost(renderer, settings) {
         pass(contact, ao);
       }
       let source = scene.texture, width = size.x, height = size.y;
-      down.uniforms.uBright.value.set(look.bloom[1], look.bloom[2], 1);
+      const exposure = 1 + .1 * (weather?.night ?? 0);
+      down.uniforms.uBright.value.set(look.bloom[1], look.bloom[2], exposure);
       for (const level of levels) {
         down.uniforms.tSource.value = source;
         down.uniforms.uTexel.value.set(1 / width, 1 / height);
@@ -192,7 +236,7 @@ export function webglPost(renderer, settings) {
       }
       const u = final.uniforms;
       // No metering in this path: a fixed, mild night lift stands in for adaptation.
-      u.uExposure.value = 1 + .1 * (weather?.night ?? 0);
+      u.uExposure.value = exposure;
       u.uBloom.value = look.bloom[0];
       u.uGrade.value.fromArray(look.grade);
       u.uTone.value.fromArray(look.tone);

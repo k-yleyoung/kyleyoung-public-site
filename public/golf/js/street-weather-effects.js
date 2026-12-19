@@ -3,6 +3,7 @@ import { SURFACE } from './config.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { VEHICLES } from './vehicle.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
+import { StreetSplashes, splashShader } from './street-splash.js';
 
 const BUDGETS = {
   low: { drops: 620, puffs: 48, sources: 2, range: 34, rate: 18 },
@@ -40,10 +41,16 @@ vec3 particleLight(vec3 point) { return vec3(1.0); }
 #endif
 `;
 
-function quad() {
+function quad(layers = 1) {
   const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
-  geometry.setIndex([0, 1, 2, 1, 3, 2]);
+  const vertices = [], indices = [];
+  for (let layer = 0; layer < layers; layer++) {
+    const i = layer * 4;
+    vertices.push(-1, -1, layer, 1, -1, layer, -1, 1, layer, 1, 1, layer);
+    indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
   geometry.instanceCount = 0;
   return geometry;
 }
@@ -189,6 +196,10 @@ export class StreetWeatherEffects {
     };
     this.rain = rainBatch(this.budget.drops, this.random, lighting);
     this.spray = sprayBatch(this.budget.puffs, this.budget.range, lighting);
+    const impacts = batch(quad(4), 'Pavement rain impacts', 29,
+      splashShader(PARTICLE_LIGHT_GLSL, this.rain.material.uniforms), lighting);
+    this.splashes = new StreetSplashes(impacts, world, tier);
+    this.rain.add(impacts);
     this.sources = [];
     this.distances = new Float64Array(this.budget.sources);
     this.previousTime = null;
@@ -206,7 +217,7 @@ export class StreetWeatherEffects {
   }
 
   /** Intensities are 0–1, wind is m/s, and time is local simulation seconds. */
-  update({ camera, time, rain = 0, wetness = 0, windX = 0, windZ = 0, cars = [], vehicle = null,
+  update({ camera, time, rain = 0, wetness = 0, snow = 0, windX = 0, windZ = 0, cars = [], vehicle = null,
     graphicsRung = 0, sheltered = false, reducedMotion = false }) {
     const eye = camera?.position;
     const elapsed = this.previousTime === null ? 0 : time - this.previousTime;
@@ -214,11 +225,13 @@ export class StreetWeatherEffects {
     if (sheltered || !eye || !Number.isFinite(time)) {
       this.rain.visible = false;
       this.rain.geometry.instanceCount = 0;
+      this.splashes.clear();
       this.clearSpray();
       this.sprayCredit = 0;
       return;
     }
     if (elapsed < 0 || elapsed > 0.3) {
+      this.splashes.clear();
       this.clearSpray();
       this.sprayCredit = 0;
     }
@@ -228,6 +241,8 @@ export class StreetWeatherEffects {
     const windSouth = Number.isFinite(windZ) ? clamp(windZ, -18, 18) : 0;
     this.updateRain(unit(rain), dt, windEast, windSouth, density, reducedMotion);
     const dampness = unit(wetness);
+    if (reducedMotion || !this.rain.visible || snow > 0.15) this.splashes.clear();
+    else this.splashes.update(camera, time, dt, unit(rain), dampness, density);
     if (reducedMotion || dampness <= 0.12) {
       this.sprayCredit = 0;
       this.clearSpray();
@@ -344,7 +359,7 @@ export class StreetWeatherEffects {
   }
 
   dispose() {
-    for (const mesh of [this.rain, this.spray]) {
+    for (const mesh of [this.splashes.mesh, this.rain, this.spray]) {
       mesh.removeFromParent();
       mesh.geometry.dispose();
       mesh.material.dispose();

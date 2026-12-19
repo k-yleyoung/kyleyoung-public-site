@@ -195,3 +195,14 @@ Local Street View references 2475–2606 and Google Earth aerial views informed
 original modeled street fronts and the tower. No Google images are bundled.
 Porch depths, posts, hidden sides, colors and parts of the sidewalk paths
 between viewpoints are estimates.
+
+East residential streets
+Local Street View references 2724–2729, 2756–2764, 2873–2881, 2892–2906,
+2928–2942 and 2956–2965 span October 2013, July 2023 and May–June 2026.
+The older views include East Bridge and a second Broadway angle.
+The images informed the Broadway, East Bridge,
+Montgomery, Chicago, Herriman and Third Street models. The game uses original
+geometry. Hidden faces, roof divisions, planting, paths and finishes are
+estimates. No reference photographs are included.
+Nearby views also guided the pole runs, street lamps, mailboxes, hydrant
+and tree canopy. Some poles are offset to keep driveways clear.

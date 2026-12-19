@@ -24,6 +24,7 @@ import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry, ciga
 import { BARE, FABRIC, LONG_SLEEVE, SHORT_SLEEVE, chillFor, dressZone, physique, wardrobe } from './npc-wardrobe.js';
 import { HABIT, chatHands, idleHabit } from './npc-habits.js';
 import { vegUniforms } from './veg-uniforms.js';
+import { rainPose, rainWeight } from './pedestrian-weather.js';
 
 /** Palettes indexed by a person's `look: [skin, top, bottom, hair]`. */
 export const LOOKS = {
@@ -258,7 +259,7 @@ function dancePose(p, beat) {
   return hips;
 }
 
-function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, rest = 0) {
+function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, rest = 0, wetStep = 0) {
   const { feet } = p;
   gaitFoot(feet[0], gait, 0, heading, scale, floorAt);
   gaitFoot(feet[1], gait, 1, heading, scale, floorAt);
@@ -280,7 +281,14 @@ function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, res
   }
   const sprint = gait.sprint ?? 0;
   const bounce = -((0.01 + 0.016 * gait.run + 0.018 * sprint) * (0.5 - 0.5 * Math.cos(gait.phase * TAU * 2))) * gait.weight;
-  const hip = Math.min(HIP_Y - 0.014 * gait.run - 0.018 * sprint + bounce, feet[0].hipLimit, feet[1].hipLimit);
+  // A softer knee and flatter toe-off on wet ground. The contact points,
+  // step length, step clock and floor samples are unchanged.
+  const caution = wetStep * gait.weight;
+  if (caution) {
+    feet[0].shoePitch *= 1 - .24 * caution;
+    feet[1].shoePitch *= 1 - .24 * caution;
+  }
+  const hip = Math.min(HIP_Y - 0.014 * gait.run - 0.018 * sprint + bounce, feet[0].hipLimit, feet[1].hipLimit) - .016 * caution;
   solveLeg(feet[0], hip);
   solveLeg(feet[1], hip);
   p.bodyY = hip - HIP_Y;
@@ -457,6 +465,8 @@ export class People {
     if (camera) this.enableDetail();
     this.camera = camera;
     this.rain = rain;
+    this.rainForce = rainWeight(rain);
+    this.wind = this.rainForce ? vegUniforms().uVegWind.value : null;
     this.still = reducedMotion;
     this.closeRange = tier === 'low' ? 8 : tier === 'medium' ? 13 : 19;
     this.heroes = tier === 'low' ? 4 : tier === 'medium' ? 5 : 6;
@@ -597,7 +607,9 @@ export class People {
     const balance = dancing ? dancePose(p,s.danceBeat) : articulated && natural ? .043 * shift * rest -
       .031 * gait.weight * Math.sin(TAU * (gait.phase - .064)) : 0;
     const skateShift = sk ? skatePose(p, sk, k) : 0;
-    if (articulated && !sk && !dancing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest);
+    const wet = seed && !sk && !s.weapon && !s.guard && !s.hurt && !s.body && !s.ringPose &&
+      !(s.punch >= 0 && s.punch < 1) ? this.rainForce : 0;
+    if (articulated && !sk && !dancing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest, anim === 'walk' ? wet : 0);
     if (natural && !seed) {
       p.torsoRx -= .032;
       p.torsoRy += .066 * rest;
@@ -608,7 +620,7 @@ export class People {
       p.armL[0] -= .065; p.armR[0] -= .11;
       p.armR[1] += .052; p.armL[1] -= .043;
     }
-    const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, this.rain) : null;
+    const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, wet ? this.rain : 0) : null;
     let habit = 0;
     if (body && !s.weapon && UPRIGHT.has(anim)) {
       // The old stoop a little and keep their eyes up; idle people fidget, smoke or pocket their hands.
@@ -654,6 +666,7 @@ export class People {
       p.armL[1] = -.19;
       p.elbowL = .088;
     }
+    const shield = wet && !habit ? rainPose(p, seed, t, gait, anim, prop, carrying, s.greeting, wet, this.wind, heading, this.still) : 0;
     let transfer = 0;
     if (s.guard > 0 && (anim === 'walk' || anim === 'idle' || anim === 'run')) {
       const weight = s.guard;
@@ -776,6 +789,7 @@ export class People {
       const arm = side ? p.armR : p.armL;
       const j = i * 2 + side;
       this.#joint(this._upper, torso, (side ? shoulderX : -shoulderX) * breadth, SHOULDER_Y, 0, arm[0], 0, arm[1]);
+      if (side ? shield > 0 : shield < 0) this._upper.multiply(this._tmp.makeRotationY(shield));
       P.upperArm.setMatrixAt(j, body ? this.#limb(this._upper, body.arm) : this._upper);
       if (uniform) this.uniform.arm(side, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
@@ -784,7 +798,7 @@ export class People {
       const pocketed = habit & (side ? HABIT.RIGHT_POCKET : HABIT.LEFT_POCKET);
       if (portrait && !pocketed) {
         if (!side && seed && !armed) this.accessories.wrist(seed, this._lower);
-        const wave = side && (s.greeting > .45 || anim === 'hands-up' || (anim === 'chat' && p.elbowR > .96));
+        const wave = side && (shield > .45 || s.greeting > .45 || anim === 'hands-up' || (anim === 'chat' && p.elbowR > .96));
         // A grip for whatever the hand holds: gun, wheel, phone, cup, handle; fists up to fight.
         const hand = anim === 'sit' ? (side ? P.fingersWheelR : P.fingersWheelL)
           : armed ? (side ? (inFist ? P.gripR : P.fingersPistol) : inFist ? P.fingersL : P.fingersSupport)
@@ -795,7 +809,7 @@ export class People {
         hand.setColorAt(hand.count++, skin);
       }
       if (side && (habit & HABIT.CIGARETTE) && distance < 30) P.cigarette.setMatrixAt(P.cigarette.count++, this._lower);
-      if (side && prop && distance < 58) this.items.add(prop, this._lower, heading, k, seed, this.still ? 0 : t);
+      if (side && prop && distance < 58) this.items.add(prop, this._lower, heading, k, seed, this.still ? 0 : t, torso, this.wind);
       if (side && inFist) {
         P[s.weapon].setColorAt(this.n[s.weapon], this._c.setRGB(1, 1, 1));
         P[s.weapon].setMatrixAt(this.n[s.weapon]++, this._tmp2.multiplyMatrices(this._lower, HAND_GRIP));
