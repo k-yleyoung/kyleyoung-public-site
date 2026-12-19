@@ -3,6 +3,24 @@ import { EASTON_STREETS } from './easton-streetscape.js';
 import { WASHINGTON_SURVEY, LOCUST_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 
+// The walk across Ryan is set back from the Second Street corner (3053–3055,
+// 813, 815). Use the existing 134 mm paint strips in groups of four per bar.
+function ryanCrossing() {
+  const z = 2230.95;
+  const items = [[617.73, 614.8], [624.73, 626.42]].map(([edge, walk]) => ({
+    type: 'crosswalk-ramp', x: (edge + walk) / 2, z, edge: [edge, z], sidewalk: [walk, z], half: 1.03,
+  }));
+  for (const center of [618.55, 619.89, 621.23, 622.57, 623.91]) {
+    for (let i = 0; i < 4; i++) {
+      const x = center + (i - 1.5) * .134;
+      items.push({ type: 'parking-paint', x, z, a: [x, z - .91], b: [x, z + .91], lift: .105 });
+    }
+  }
+  return items;
+}
+
+const plainConcrete = { surface: 'concrete', markings: 'none', kerb: 'square', gutter: .2 };
+
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
 const streets = [
@@ -16,14 +34,36 @@ const streets = [
   // Turner, from the bend at the red shed to Third (818, 2948, 2950–2956, 2964).
   { road: 18570032, from: [1177.8, 2080], to: [1181.1, 1993.9], finish: { markings: 'none', kerb: 'none' } },
   { road: 18570032, from: [1178.3, 2140.4], to: [1177.8, 2080], finish: { markings: 'none', kerb: 'none' } },
+  // West Third. Longitudinal slab joint, narrow concrete lip and separate
+  // walks in 3020, 3023, 3026–3032 and 3062. Break the walks at side streets.
+  {
+    road: 550185230, from: [621, 2148.1], to: [670.6, 2147.3], finish: plainConcrete,
+    walks: [[1.04, [[625.07, 2155.36], [640, 2155.13], [654.5, 2155.96], [666.3, 2154.68]]]],
+  },
+  { road: 550185230, from: [670.6, 2147.3], to: [715.8, 2146.7], finish: plainConcrete },
+  {
+    road: 550185230, from: [715.8, 2146.7], to: [806.6, 2145.8], finish: plainConcrete,
+    walks: [[1, [[771.9, 2138.6], [785.3, 2138.46], [800, 2138.43], [806.6, 2138.32]]]],
+  },
+  {
+    road: 550185230, from: [806.6, 2145.8], to: [906, 2144.7],
+    finish: { ...plainConcrete, bladeLabels: [null, '3RD ST'] },
+    walks: [
+      [1, [[806.6, 2138.32], [823.7, 2138.12], [846.8, 2137.88], [862.9, 2137.48],
+        [878.3, 2137.01], [889.7, 2138.65], [893.73, 2137.88], [901.97, 2137.3]]],
+      [1.13, [[866.3, 2153.53], [872.2, 2153.32], [889.8, 2152.89], [906, 2152.61]]],
+    ],
+  },
   // West on Third, the pale lip at the workshop and pickup drives (3007, 3009,
   // 3017) ends before the railway. Keep concrete out of the track bed (3006).
   {
     road: 550185230, from: [906, 2144.7], to: [1073.4, 2142.3],
-    finish: { markings: 'none', kerb: 'square', gutter: 0.2 },
+    finish: { ...plainConcrete, bladeLabels: ['3RD ST', null] },
     // North walk behind the 25 mph pole. Leave the gate and porch paths
     // as their own slabs where they meet the sidewalk (3013, 3016, 3017).
     walks: [
+      [1.13, [[906, 2152.61], [921, 2152.48], [941, 2152.18], [959.7, 2151.93]]],
+      [1.12, [[910.1, 2137.16], [921.1, 2136.93], [934, 2136.6]]],
       [1.12, [[934, 2136.6], [946.4, 2136.23], [960, 2135.86], [974, 2135.41],
         [984, 2135.11], [998.17, 2134.64]]],
       [1.12, [[999.53, 2134.60], [1011.88, 2134.24]]],
@@ -32,6 +72,62 @@ const streets = [
   },
   { road: 550185230, from: [1073.4, 2142.3], to: [1126.8, 2141.2],
     finish: { markings: 'none', kerb: 'none' } },
+  // Brunswick is unstriped on both sides of Second. Keep the old north-side
+  // walk west of the grass corner, as seen in 3036–3038 and 3040.
+  {
+    road: 18570634, from: [810, 2284.6], to: [809.1, 2237.9], finish: plainConcrete,
+    props: [{ type: 'storm-inlet', x: 805.65, z: 2247.73, width: 2.11, depth: 1.07 }],
+    // Southwest curb stops at the open throat of the inlet by the trailer.
+    curbReturns: [
+      [[800.9, 2241.47], [802.52, 2241.46], [803.67, 2241.71], [804.61, 2242.37],
+        [805.22, 2243.36], [805.57, 2244.41], [805.65, 2246.66]],
+    ],
+  },
+  {
+    road: 18570634, from: [809.1, 2237.9], to: [806.6, 2145.8], finish: plainConcrete,
+    walks: [[1.08, [[801.87, 2209], [802.12, 2220], [802.37, 2229.35]]]],
+    curbReturns: [
+      [[822.42, 2234.28], [816, 2234.34], [814.77, 2234.12], [813.75, 2233.46],
+        [813.03, 2232.49], [812.68, 2231.13], [812.61, 2228.68]],
+    ],
+  },
+  // The paired signs at Herriford use the same legend on the two approaches,
+  // though the road names in routing data differ (3045).
+  { road: 18570031, from: [715.5, 2238.7], to: [715.7, 2285.1],
+    finish: { bladeLabels: ['HERRIFORD', null] } },
+  {
+    road: 18570686, from: [715.5, 2238.7], to: [809.1, 2237.9],
+    finish: { markings: 'none', kerb: 'none', bladeLabels: [null, 'SECOND ST'] },
+    walks: [[1.02, [[719.68, 2230.56], [739.8, 2230.42], [761, 2230.28],
+      [780.3, 2230.14], [802.34, 2229.9], [804.96, 2229.91]]]],
+  },
+  { road: 18570686, from: [809.1, 2237.9], to: [1042.1, 2235.7], finish: { bladeLabels: ['SECOND ST', null] } },
+  // The industrial frontage west of Ryan has concrete paving and a curb.
+  // Stop the east walk at the gravel drive by the red fence (3051–3056).
+  {
+    road: 18570686, from: [528.8, 2240.5], to: [621.1, 2239.6],
+    finish: { ...plainConcrete, bladeLabels: [null, 'SECOND ST'] },
+    walks: [[1.12, [[560.5, 2232.06], [578, 2231.63], [594, 2231.39], [607, 2231.35], [614.8, 2230.95]]]],
+    // Stop the two north returns short of the tactile pads at z = 2230.95.
+    curbReturns: [
+      [[617.72, 2232.12], [617.66, 2233.18], [617.34, 2234.32], [616.61, 2235.27],
+        [615.57, 2235.91], [614.46, 2236.16], [613.37, 2236.18]],
+      [[636.6, 2236], [627.73, 2236.06], [626.51, 2235.83], [625.49, 2235.12],
+        [624.88, 2234.18], [624.7, 2233.05], [624.72, 2232.12]],
+      [[613.44, 2243.17], [614.68, 2243.16], [615.89, 2243.42], [616.9, 2244.14],
+        [617.53, 2245.08], [617.74, 2246.19], [617.81, 2248.01]],
+    ],
+  },
+  {
+    road: 18570686, from: [621.1, 2239.6], to: [669.9, 2239.3],
+    finish: { markings: 'none', kerb: 'none', bladeLabels: ['SECOND ST', null] },
+    walks: [[1.06, [[626.42, 2230.95], [635, 2231.02], [645, 2231.1], [653.7, 2231.21]]]],
+  },
+  {
+    road: 18569086, from: [621.1, 2239.6], to: [621, 2148.1],
+    finish: { markings: 'none', kerb: 'none' }, props: ryanCrossing(),
+    walks: [[1.17, [[614.8, 2196.5], [614.82, 2212.7], [614.8, 2230.43]]]],
+  },
   // Third from the rail crossing to Mitchell. Views 2961, 2964, 2967, 2969, 2972,
   // 2975 and 2977 show unstriped paving with a narrow light concrete lip.
   ...[

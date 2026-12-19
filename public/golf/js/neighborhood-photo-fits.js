@@ -630,11 +630,17 @@ survey('Monroe',[-136.01,1905.39],[
 survey('Ryan',[621.19,2221.19],[
   [203597851,[813,814,816],{
     style:{ ...siding('#929eac','#8f8478'), form:'ranch',storeys:1 },
-    fit:{floor:236.16,foundation:{height:.41}},
+    // Second Street side in views 3051, 3053 and 3055. The lower rear
+    // gable returns behind the long red fence along the south boundary.
+    fit:{floor:236.16,foundation:{height:.41},wallEaves:'split',parts:[
+      {c:[636.29,2222.25],w:12.21,d:9.5,angle:.023,eave:2.86,ridge:4.19,datum:235.535,type:'hip',heading:'compass',continuous:true},
+      {c:[643.89,2221.12],w:9.59,d:6.05,angle:.023,eave:2.86,ridge:4.04,datum:235.535,type:'gable',ridgeDir:1.594,heading:'compass',continuous:true},
+    ]},
     add:[sash(.153,1.05,null,1.22,.68),sash(.378,1.08,null,1.22,.68),door(.548,'#584842',.75),lamp(.617),
       {...picture(.779,2.71,.66,1.27),shutters:dark},drain(.023),drain(.963),
-      porch(.47,.654,1.38,'none',0),plank([628.46,2220.39],[628.43,2222.03],1.27),
-      plank([628.41,2223.47],[628.33,2228.07],1.27),plank([628.33,2228.07],[631.41,2228.15],1.57)],
+      porch(.47,.654,1.38,'none',0),plank([628.43,2222.03],[628.46,2220.39],1.27),
+      plank([628.33,2228.07],[628.41,2223.47],1.27),plank([649.73,2229.66],[628.33,2228.07],1.57),
+      sash(.268,1.21,null,.86,1.15,'right'),sash(.743,.78,null,.96,1.08,'right'),drain(.635,'right')],
     entryWalk:walk([[624.83,2222.79],[631.35,2222.79]],1.17),
     planting:[bed(.277,4.16,1.31,7,'#cf99b2',2.39),...row([.123,.196,.361,.433,.636],.89,.79,'#526332',3.54),
       bush(.213,1.12,.85,'#628242',2.28),bush(.427,1.02,.69,olive,2.32),bed(.827,3.36,.59,4,blush,3.57)],

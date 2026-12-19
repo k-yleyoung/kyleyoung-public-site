@@ -224,44 +224,88 @@ void mfBoardBatten(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
   float fade = 1.0 - smoothstep(0.2, 0.5, fw);
   float e = abs(fract(x) - 0.5);
   float batten = 1.0 - smoothstep(0.085, 0.11 + fw, e);
-  float grain = mfNoise(vec2(uv.x * 40.0, uv.y * 2.2)) - 0.5;
+  // Fence pickets restart their UVs on every board. Anchor the fibres and
+  // water streaks to the wall instead, keeping local UVs for the battens.
+  vec3 T = cross(vec3(0.0, 1.0, 0.0), N);
+  T /= max(length(T), 0.001);
+  float along = abs(N.y) < 0.6 ? dot(T.xz, vWorld.xz) : uv.x;
+  float grain = mfNoise(vec2(along * 37.0, uv.y * 2.2)) - 0.5;
+  float fibres = 0.0;
+  if (fw < 0.07) {
+    fibres = (mfNoise(vec2(along * 124.0 + grain * 1.6, uv.y * 4.7)) - 0.5)
+      * (1.0 - smoothstep(0.014, 0.07, fw));
+  }
   float boards = matHash(vec2(floor(x * 2.0), 3.0));
   // A soft shadow beside each batten, on the side away from the sun.
-  vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
   float sideSun = dot(uSunDir, T);
   float s = fract(x) - 0.5;
   float away = sideSun * s < 0.0 ? 1.0 : 0.0;
   float shadowWidth = 0.019 * abs(sideSun) / max(dot(uSunDir, N), 0.05) / 0.3;
   float shadowed = away * (1.0 - batten) * (1.0 - smoothstep(0.11, 0.11 + min(shadowWidth, 0.3) + fw, e));
-  col = base * (0.96 + 0.06 * boards + 0.06 * batten + 0.08 * grain * fade);
+  float textureFade = 1.0 - smoothstep(0.04, 0.17, fw);
+  float timber = grain * textureFade + fibres;
+  col = base * (1.0 + (0.06 * (boards - 0.5) + 0.06 * batten - 0.01) * fade + 0.19 * timber);
   col *= 1.0 - shadowed * 0.5 * wallSun * (1.0 - uCloud) * fade;
-  col *= 1.0 - (0.04 + 0.1 * mfWear) * mfStreaks(uv.x, h, 2.0);
-  mfHeight = (0.019 * batten + 0.0005 * grain) * fade;
+  col *= 1.0 - (0.04 + 0.1 * mfWear) * mfStreaks(along, h, 2.0);
+  // Worn paint lets the paler timber show through along raised fibres.
+  float worn = smoothstep(0.28, 0.67, timber) * mfWear;
+  col = mix(col, vec3(0.41, 0.31, 0.21), 0.28 * worn);
+  mfHeight = (0.001 + 0.019 * batten) * fade + 0.00045 * timber;
   mfCavity = 0.2 * (1.0 - smoothstep(0.11, 0.16, e)) * (1.0 - batten) * fade;
-  mfRough = 0.7;
+  mfRough = 0.7 + 0.12 * worn;
   mfPorosity = 0.2;
 }
 
 void mfMetalRibs(inout vec3 col, vec3 base, vec2 uv) {
+  // Ryan and Second: three 30 cm bays per sheet, each with two shallow
+  // stiffening beads. Filter the folded edges before they become subpixel.
+  vec2 footprint = max(fwidth(uv), vec2(0.0001));
   float x = uv.x / 0.3;
-  float fw = fwidth(x);
-  float fade = 1.0 - smoothstep(0.2, 0.5, fw);
-  float rib = 1.0 - smoothstep(0.0, 0.12 + fw, abs(fract(x) - 0.5) - 0.32);
+  float fw = footprint.x / 0.3;
+  float fade = 1.0 - smoothstep(0.22, 0.55, fw);
+  float sheet = (matHash(vec2(x / 3.0, 12.0)) - 0.5) * fade;
+  float across = fract(x + 0.5) - 0.5;
+  float rib = 1.0 - smoothstep(0.022 - 0.5 * fw, 0.09 + 0.5 * fw, abs(across));
+  float fold = matBand(abs(across), 0.09, fw) - matBand(abs(across), 0.029, fw);
+  float bead = 0.0;
+  if (fw < 0.15) {
+    bead = mfCourse(x * 3.0, 0.098, fw * 3.0) * (1.0 - rib) * (1.0 - smoothstep(0.04, 0.15, fw));
+  }
   float h = mfWallHeight(uv);
+  // Painted hex heads and sealing washers sit on the flat beside the fold.
+  // Rows start 10 cm above the sill. Unmapped metal trim has absolute heights.
+  float row = (h - 0.10) / 1.52;
+  float pixel = max(footprint.x, footprint.y);
+  float washer = 0.0, head = 0.0;
+  if (pixel < 0.022 && h < 90.0) {
+    vec2 p = abs(vec2(across * 0.3 - 0.043, (fract(row + 0.5) - 0.5) * 1.52));
+    float detail = 1.0 - smoothstep(0.007, 0.022, pixel);
+    washer = matBand(length(p), 0.009, pixel) * detail;
+    head = matBand(max(p.x, dot(p, vec2(0.5, 0.866))), 0.0045, pixel) * detail;
+  }
   // Rust: a corroded band at the base, runs below each girt's fastener line, more with age.
   float age = mfWear * mfWear;
-  float girt = h < 90.0 ? fract(h / 1.52) * 1.52 : 9.0;
-  float run = smoothstep(0.55, 0.85, mfNoise(vec2(uv.x * 2.7, 5.0)) * 0.7 + mfNoise(vec2(uv.x * 13.0, h * 0.4)) * 0.3);
-  float drip = run * (1.0 - smoothstep(0.05, 0.25 + 0.9 * mfNoise(vec2(uv.x * 1.3, floor(h / 1.52))), 1.52 - girt));
+  float below = h < 90.0 ? (1.0 - fract(row)) * 1.52 : 9.0;
+  float streak = mfNoise(vec2(uv.x * 13.0, h * 0.4));
+  float run = smoothstep(0.55, 0.85, mfNoise(vec2(uv.x * 2.7, 5.0)) * 0.7 + streak * 0.3);
+  float drip = run * (1.0 - smoothstep(0.05, 0.25 + 0.9 * mfNoise(vec2(uv.x * 1.3, floor(row))), below));
   float foot = smoothstep(0.6, 0.85, mfNoise(uv * vec2(3.0, 0.4) + 2.0) + 0.4 * (1.0 - smoothstep(0.0, 0.6, h))) * (1.0 - smoothstep(0.0, 1.2, h));
   float rust = clamp(age * (0.8 * drip + foot) + 0.25 * foot, 0.0, 1.0);
-  col = base * mix(1.0, 0.86 + 0.18 * rib, fade);
-  col = mix(col, vec3(0.30, 0.15, 0.07) * (0.8 + 0.4 * mfNoise(uv * 9.0)), rust * 0.65);
-  mfHeight = 0.02 * rib * fade;
+  float mottling = 0.0;
+  if (pixel < 0.04) {
+    mottling = (mfNoise(uv * 31.0) - 0.5) * (1.0 - smoothstep(0.012, 0.04, pixel));
+  }
+  float paint = 1.0 + 0.052 * sheet + (streak - 0.5) * 0.052 * fade + 0.053 * mottling;
+  col = base * (paint + (0.055 * rib - 0.22 * fold) * fade - 0.055 * bead);
+  col = mix(col * (1.0 - 0.54 * washer), base * 1.1 + 0.04, head);
+  col = mix(col, vec3(0.30, 0.15, 0.07) * (1.0 + 0.4 * mottling), rust * 0.65);
+  // Lose relief before colour at oblique angles to avoid sparkling highlights.
+  mfHeight = (0.001 + 0.015 * rib) * (1.0 - smoothstep(0.055, 0.22, fw))
+    + 0.0009 * bead + 0.001 * washer + 0.003 * head;
   float grey = 1.0 - smoothstep(0.04, 0.14, max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)));
   mfMetal = 0.6 * grey * (1.0 - rust);
   mfAlbedo = col;
-  mfRough = 0.42 + 0.4 * rust;
+  mfRough = 0.42 + 0.4 * rust + 0.04 * sheet - 0.1 * head;
   mfF0 = 0.05;
 }
 

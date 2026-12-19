@@ -1,3 +1,6 @@
+import { fitRyanBlocks } from './ryan-photo-fronts.js';
+import { fitThirdWest } from './third-west-photo-homes.js';
+import { fitBrunswickBlocks } from './brunswick-photo-homes.js';
 import { applyEastGardens } from './east-gardens.js';
 import { fitMackBlocks } from './mack-photo-homes.js';
 import { fitJacksonBlocks } from './jackson-photo-homes.js';
@@ -120,8 +123,10 @@ export function clearVacantSite(grid, ring, raw, contains) {
 export function fitEastonBlocks(course) {
   if (!hasChillicotheCivicMap(course) || !course.outerEastAtlas || !course.outerSouthAtlas || !course.outerWestAtlas) return;
   const trees = [], exclusions = [], paul = [];
-  const grounds = { exclusions, paving: [], parked: [] }, gardens = [];
+  const grounds = { exclusions, paving: [], parked: [], trees: [], profiles: [], lawns: [], details: [] }, gardens = [];
   for (const [i,b] of course.buildings.entries()) {
+    const ryan = fitRyanBlocks(b, grounds);
+    if (ryan !== b) { course.buildings[i] = ryan; continue; }
     if ((b.kind !== 'house' && b.kind !== 'garage') || b.fit || b.door || b.venue || b.style?.source === 'seen') continue;
     const home = polkPhotoFit(eastonPhotoFit(northmaplePhotoFit(tenthPhotoFit(b))));
     const fitted = home === b ? fitWoodwardBlocks(b) : home;
@@ -134,6 +139,8 @@ export function fitEastonBlocks(course) {
     if (revised === b) revised = fitJacksonBlocks(b, exclusions);
     if (revised === b) revised = fitMackBlocks(b, exclusions);
     if (revised !== previous) gardens.push(b.id);
+    if (revised === b) revised = fitBrunswickBlocks(b, grounds);
+    if (revised === b) revised = fitThirdWest(b, grounds);
     if (revised !== b) course.buildings[i] = revised;
   }
   if (exclusions.length) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...exclusions];
@@ -141,6 +148,11 @@ export function fitEastonBlocks(course) {
   if (paul.length) applyPaulGardens(course, paul);
   if (grounds.parked.length) course.thirdStreetParking = grounds.parked;
   if (gardens.length) applyEastGardens(course, gardens);
+  if (grounds.trees.length) course.photoTrees = [...(course.photoTrees ?? []), ...grounds.trees];
+  if (grounds.profiles.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...grounds.profiles];
+  if (grounds.lawns.length) course.mownLawns = [...(course.mownLawns ?? []), ...grounds.lawns];
+  if (grounds.details.length) course.features = { ...course.features,
+    brunswickDetails: [...(course.features?.brunswickDetails ?? []), ...grounds.details] };
   if (grounds.paving.length) course.features = { ...course.features,
     surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...grounds.paving] };
 }

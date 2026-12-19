@@ -31,7 +31,11 @@ test('all six Washington crossings connect to walkways and have two clear, paved
     }
   }
   const items = planStreets(city, () => 'city').get('city');
-  const ramps = items.filter(item => item.type === 'crosswalk-ramp');
+  const ramps = crossings.flatMap(({ marking }) => {
+    const pair = items.filter(item => item.type === 'crosswalk-ramp' && item.edge[1] === marking.z);
+    assert.deepEqual(pair.map(ramp => ramp.edge[0]).sort((a, b) => a - b), [marking.west, marking.east]);
+    return pair;
+  });
   assert.equal(ramps.length, 12);
   for (const { edge, sidewalk } of ramps) {
     assert.ok([SURFACE.PATH, SURFACE.ROAD].includes(city.surfaceAt(...edge)));

@@ -57,7 +57,7 @@ test('surveyed utility runs keep the measured poles and carry elevated wires bet
 });
 
 test('photo-matched sidewalk segments appear as walk slabs and register as paths beside the road', () => {
-  const surveyedRoads = [18569448, 18570239, 550186373, 845498169, 550185230];
+  const surveyedRoads = [18569448, 18570239, 550186373, 845498169, 550185230, 18570634, 18570686, 18569086];
   const walks = world.course.frontagePavement.filter(({ kind, road }) => kind === 'sidewalk' && surveyedRoads.includes(road));
   const pavement = new Map(streetItems.filter(item => item.type === 'pavement' && item.kind === 'sidewalk')
     .map(item => [JSON.stringify(item.sections), item]));
@@ -77,6 +77,37 @@ test('photo-matched sidewalk segments appear as walk slabs and register as paths
   assert.ok(slabs.triangles > 0);
   assert.ok(slabs.mat.every(material => material === MAT.WALK_SLAB));
   assert.equal(world.streetSurfaceAt(-762.95, 1958), SURFACE.ROAD);
+});
+
+test('the Ryan walk reaches two tactile ramps and five painted bars across the existing road', () => {
+  const crossing = streetItems.filter(p => p.x > 614 && p.x < 627 && p.z === 2230.95);
+  const ramps = crossing.filter(p => p.type === 'crosswalk-ramp');
+  const paint = crossing.filter(p => p.type === 'parking-paint');
+  assert.equal(ramps.length, 2);
+  assert.equal(paint.length, 20);
+  assert.ok(ramps[0].edge[0] < paint[0].x && ramps[1].edge[0] > paint.at(-1).x);
+  for (const [x, z] of [[614.8, 2200], [614.8, 2226], [611, 2231.1], [633, 2231], [645, 2231.1]]) {
+    assert.equal(world.streetSurfaceAt(x, z), SURFACE.PATH);
+  }
+  for (const bar of paint) assert.equal(world.streetSurfaceAt(bar.x, bar.z), SURFACE.ROAD);
+  const buf = new GeoBuffer();
+  buildStreetItems(buf, world, [...ramps, ...paint]);
+  assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.CONCRETE) && buf.mat.includes(MAT.PARKING_PAINT));
+  assert.ok(buf.triangles < 340);
+});
+
+test('rounded corner curbs leave the Ryan crossing and Brunswick drain open', () => {
+  const returns = streetItems.filter(p => p.type === 'kerb-return' && p.x > 610 && p.x < 824 && p.z > 2227 && p.z < 2249);
+  const ryan = returns.filter(p => p.x < 640);
+  assert.equal(ryan.length, 18);
+  assert.ok(ryan.every(p => Math.min(p.a[1], p.b[1]) > 2230.95 + 1.03));
+  const inlet = streetItems.find(p => p.type === 'storm-inlet' && p.x === 805.65);
+  const south = returns.filter(p => p.x > 800 && p.z > 2240);
+  assert.equal(south.length, 6);
+  assert.ok(south.every(p => Math.max(p.a[1], p.b[1]) <= inlet.z - inlet.width / 2));
+  const buf = new GeoBuffer();
+  buildStreetItems(buf, world, [inlet, ...returns]);
+  assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.METAL));
 });
 
 test('pavement changes preserve road geometry and the Woodrow–Jennings connection', () => {
@@ -117,6 +148,10 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
+  for (const point of [[715.8, 2146.7], [806.6, 2145.8], [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
+    const styles = renderedAt(point);
+    assert.ok(styles.has('3,1') && !styles.has('2,1'), coordinate(point));
+  }
   // The tertiary-road default would paint a double yellow line through these blocks.
   for (const point of [[1073.4, 2142.3], [1126.8, 2141.2], [1177.8, 2080], [1178.3, 2140.4], [1227.3, 2140.3],
     [1328.3, 2181], [1330.6, 2229.1], [1330.9, 2276.1]]) {
@@ -129,7 +164,14 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
 test('Third and Mitchell retain routing data and the Second Street sign uses its photographed legends', () => {
   const roads = world.course.roads;
   const west = roads.filter(r => r.id === 550185230 && r.markings === 'none');
-  assert.deepEqual(west.map(r => [r.pts[0][0], r.kerb]), [[906, 'square'], [1073.4, 'none']]);
+  assert.deepEqual(west.map(r => [r.pts[0][0], r.kerb]), [[621, 'square'], [670.6, 'square'],
+    [715.8, 'square'], [806.6, 'square'], [906, 'square'], [1073.4, 'none']]);
+  assert.ok(west.slice(0, -1).every(r => r.surface === 'concrete' && r.gutter === .2));
+  const blades = junction => streetItems.find(p => p.junction === junction && p.blades).blades.map(b => b.text).sort();
+  assert.deepEqual(blades(858), ['RYAN ST', 'SECOND ST']);
+  assert.deepEqual(blades(869), ['2ND ST', 'HERRIFORD']);
+  assert.deepEqual(blades(860), ['3RD ST', 'EDGERTON ST']);
+  assert.deepEqual(blades(1008), ['N BRUNSWICK ST', 'SECOND ST']);
   const turner = roads.filter(r => r.id === 18570032 && r.markings === 'none');
   assert.deepEqual(turner.map(r => [r.a, r.kerb]), [[1068, 'none'], [969, 'none']]);
   const third = roads.filter(r => r.id === 550185231);

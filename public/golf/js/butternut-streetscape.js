@@ -266,11 +266,132 @@ function motorhome(buf, world, { x, z, heading, length, width, height }) {
   }
 }
 
+// The fifth-wheel on Brunswick (3036, 3040) has a raised nose, a spare
+// on the sloped rear wall and two close axles. Keep its body level and
+// seat each tire and landing leg independently on the sloping verge.
+function parkedTrailer(buf, world, { x, z, heading, length, width, height }) {
+  const dx = Math.sin(heading), dz = -Math.cos(heading);
+  const y = world.terrainHeightAt(x,z);
+  const point = (u,h,v) => [x + dz*u + dx*v, y+h, z - dx*u + dz*v];
+  const grade = (u,v) => {
+    const [a,,b] = point(u,0,v);
+    return world.terrainHeightAt(a,b) - y;
+  };
+  const face = (corners, colour, ribbed = false) => buf.face(corners.map(p => point(...p)), colour,
+    ribbed ? MAT.SIDING : MAT.PLAIN, ribbed ? corners.map(([u,h,v]) => [u+v,h*1.55]) : undefined);
+  const box = (a,b,lo,hi,c,d,colour) => {
+    const ring = [[a,c],[a,d],[b,d],[b,c]];
+    face(ring.map(([u,v]) => [u,hi,v]),colour);
+    for (let i = 0; i < 4; i++) {
+      const [u,v] = ring[i], [s,t] = ring[(i+1)%4];
+      face([[u,lo,v],[s,lo,t],[s,hi,t],[u,hi,v]],colour);
+    }
+  };
+  const half = width/2, end = length/2, neck = end-1.83, roof = height-.16;
+  const red = paint('#a04032'), bronze = paint('#83705a'), glass = paint('#4a5653');
+  // Clockwise around the east side as [distance along body, height].
+  const profile = [[-end+.16,.49],[-end,1.17],[-end+.26,roof],[end-1.45,height],
+    [end-.46,roof],[end,1.52],[neck,1.52],[neck,.49]];
+  for (let i = 0; i < profile.length; i++) {
+    const [a,lo] = profile[i], [b,hi] = profile[(i+1)%profile.length];
+    face([[-half,lo,a],[half,lo,a],[half,hi,b],[-half,hi,b]].reverse(),
+      i===5 || i===7 ? coach.dark : coach.cream, i===0 || i===1 || i===4);
+  }
+  const wheel = (map, spare = false) => {
+    const ring = (at, r, n) => Array.from({length:n},(_,i) => {
+      const angle = 2*Math.PI*i/n;
+      return map(at,r*Math.cos(angle),r*Math.sin(angle));
+    });
+    const outer = ring(0,.365,16), inner = ring(-.205,.365,16);
+    face(outer,coach.rubber);
+    for (let i = 0; i < outer.length; i++) {
+      const j = (i+1)%outer.length;
+      face([inner[i],inner[j],outer[j],outer[i]],coach.rubber);
+    }
+    face(ring(.009,.224,14),spare ? coach.gold : coach.cream);
+    face(ring(.016,.096,8),coach.dark);
+    face(ring(.023,.057,8),coach.trim);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI*i/3, l = .154*Math.cos(a), r = .154*Math.sin(a);
+      face([[.03,0],[0,.029],[-.03,0],[0,-.029]].map(([s,t]) => map(.014,l+s,r+t)),coach.dark);
+    }
+  };
+  const axles = [-1.61,-.77];
+  const wheelU = half+.046;
+  // Compress the 365 mm radius tires by 16 mm at their contact patches.
+  const hub = (u,v) => grade(u,v)+.349;
+  for (const v of axles) {
+    tube(buf,point(-wheelU,hub(-wheelU,v),v),point(wheelU,hub(wheelU,v),v),.06,.06,coach.dark,6);
+  }
+  for (const sign of [-1,1]) {
+    const side = (points,colour,out = 0,ribs = false) => {
+      const q = points.map(([v,h]) => [sign*(half+out),h,v]);
+      face(sign > 0 ? q : q.reverse(),colour,ribs);
+    };
+    const panel = (a,b,lo,hi,colour,out = .012) =>
+      side([[a,lo],[a,hi],[b,hi],[b,lo]],colour,out);
+    const rear = [-end+.26*(1.52-1.17)/(roof-1.17),1.52];
+    side([rear,...profile.slice(2,6)],coach.side,0,true);
+    side([profile[0],profile[1],rear,profile[6],profile[7]],coach.side,0,true);
+    for (const [lo,hi,colour] of [[.99,1.038,coach.navy],[1.065,1.105,coach.gold],[1.13,1.24,coach.navy]]) {
+      panel(-end+.04,neck,lo,hi,colour);
+    }
+    for (const [a,b,lo,hi] of [[-1.17,-.35,1.63,2.15],[.06,1.86,1.48,2.26],[2.54,3.54,1.99,2.61]]) {
+      panel(a-.045,b+.045,lo-.045,hi+.045,bronze,.021);
+      panel(a,b,lo,hi,glass,.027);
+      panel(a,b,hi-.09,hi-.022,coach.glare,.033);
+      if (b-a > .95) panel((a+b)/2-.026,(a+b)/2+.026,lo,hi,bronze,.037);
+      if (hi < 2.5) panel(a,b,(lo+hi)/2-.025,(lo+hi)/2+.025,bronze,.038);
+    }
+    panel(.47,2.19,.56,.97,coach.trim);
+    panel(.54,1.13,.6,.93,coach.lower,.025);
+    panel(1.21,2.09,.6,.93,coach.cream,.025);
+    panel(-2.54,-1.95,1.31,1.68,coach.trim);
+    for (let i = 0; i < 4; i++) panel(-2.48,-2.01,1.35+i*.08,1.38+i*.08,coach.cream,.021);
+    panel(-end+.14,-end+.32,.87,.96,red,.023);
+    panel(end-.89,end-.74,1.65,1.73,coach.lamp,.023);
+    if (sign < 0) {
+      panel(-3.62,-2.8,.55,2.55,coach.trim,.021);
+      panel(-3.57,-2.85,.59,2.51,coach.cream,.028);
+      panel(-3.45,-2.97,1.66,2.29,glass,.034);
+      panel(-3.53,-3.43,1.36,1.49,coach.dark,.034);
+    }
+    panel(-2.14,-.21,.49,.84,coach.dark,.024);
+    panel(-2.19,-.16,.84,.9,coach.trim,.048);
+    for (const v of axles) {
+      const u = sign*wheelU, axle = hub(u,v);
+      wheel((depth,h,t) => [u+sign*depth,axle+h,v+sign*t]);
+    }
+    const leg = sign*(half-.14), foot = grade(leg,neck), beam = sign*.8;
+    box(beam-.063,beam+.063,.34,.49,-end+.18,neck,coach.dark);
+    box(leg-.104,leg+.104,foot-.024,foot+.032,neck-.1,neck+.1,coach.trim);
+    tube(buf,point(leg,foot,neck),point(leg,.56,neck),.048,.048,coach.dark,6);
+  }
+  // Metal bumper, rear clearance lights, small rear pane, and spare.
+  const back = (a,b,lo,hi,colour,out = .013) => {
+    const v = h => -end+(h-1.17)*.26/(roof-1.17)-out;
+    face([[a,lo,v(lo)],[a,hi,v(hi)],[b,hi,v(hi)],[b,lo,v(lo)]],colour);
+  };
+  back(-half,half,1.17,1.24,coach.navy);
+  back(-.399,.399,1.62,2.23,bronze);
+  back(-.35,.35,1.67,2.18,glass,.023);
+  for (const u of [-1.07,-.32,0,.32,1.07]) back(u-.066,u+.066,roof-.19,roof-.117,red);
+  box(-half,half,.38,.495,-end-.065,-end+.23,coach.dark);
+  wheel((depth,h,t) => [t,.86+h,-end-.21-depth],true);
+  tube(buf,point(0,1.53,end-.64),point(0,1.22,end-.36),.11,.09,coach.dark,6);
+  box(-.19,.19,1.18,1.24,end-.52,end-.20,coach.dark);
+  // Low roof vents flank the raised air conditioner.
+  box(-.39,.39,roof-.03,height+.26,-.89,.13,coach.cream);
+  box(-.33,.33,roof+.12,height+.21,-.92,-.88,coach.dark);
+  for (const at of [-2.83,1.73]) box(-.27,.27,roof-.01,height+.09,at-.22,at+.22,coach.roof);
+}
+
 export function buildButternutDetail(buf, world, item) {
   switch (item.kind) {
     case 'garden': garden(buf, world); break;
     case 'wire-fence': fence(buf, world, item.path); break;
     case 'bare-tree': bareTree(buf, world, item); break;
     case 'parked-motorhome': motorhome(buf, world, item); break;
+    case 'parked-trailer': parkedTrailer(buf, world, item); break;
   }
 }

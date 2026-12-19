@@ -572,6 +572,7 @@ export function planStreets(world, keyOf) {
   for (const fixture of course.features?.corporateDriveFixtures ?? []) add(fixture);
   for (const fixture of course.features?.fairviewYardFixtures ?? []) add(fixture);
   for (const fixture of course.features?.grandDriveFrontage ?? []) add(fixture);
+  for (const fixture of course.features?.brunswickDetails ?? []) add(fixture);
   for (const fixture of course.features?.butternutDetails ?? []) add(fixture);
   for (const fixture of course.features?.culturalCornerFrontage ?? []) add(fixture);
   planKingdomCorner(course, add);
@@ -1048,7 +1049,7 @@ export function buildStreetItems(buf, world, items) {
       buildSupercenterLot(buf, world, MAT, signs);
     } else if (it.type === 'grand-drive-frontage') {
       buildGrandDriveFrontage(buf, world, it, signs);
-    } else if (it.type === 'butternut-detail') {
+    } else if (it.type === 'butternut-detail' || it.type === 'brunswick-detail') {
       buildButternutDetail(buf, world, it);
     } else if (it.type === 'cultural-corner-frontage') {
       buildCulturalCornerFrontage(buf, world, it);

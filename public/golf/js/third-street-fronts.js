@@ -141,17 +141,23 @@ survey('West 3rd Street', [1029.93, 2144.15], [
   }],
 ]);
 
-// The cropped 2013 approach shows two low houses and a shared expanse
-// of lawn. Keep their original roof samples where the crop ends.
-survey('West 3rd Street', [970.52, 2144.52], [
-  [366739833, [3017], {
-    style: siding('#d9c8aa', '#706656'), fit: base(.31),
-    add: [picture(.246, 2.51), door(.49, '#554e43', .64), lamp(.55), sash(.757, 1.09, coal), drain(.014), drain(.985),
+// The reverse view of 3017 shows the drive beside the broad picture
+// window, on the west side of the little tan house. Retain the scan roof.
+survey('West 3rd Street', [939.47, 2145.48], [
+  [366739833, [3019,3021,3017], {
+    style: siding('#c6a98d', '#a78b6e'), fit: base(.36),
+    add: [picture(.22, 2.82, .6, 1.44), door(.464, white, .69), lamp(.526), sash(.641,.83),
+      sash(.853,1.38), drain(.014), drain(.985),
+      porch(.392,.537,.93,'none',0,{ concreteColour:'#a19a89', treadWidth:1.41 }),
+      shrub([934.31,2128.51],2.93,3.1,'#4a6036'), shrub([935.18,2130.62],2.14,2.17,'#6b733e'),
       ...side('left', .29, .69), ...side('right', .26, .61), ...side('back', .14, .49, .78)],
-    driveway: walk([[957.19, 2141.18], [956.34, 2127.73], [956.13, 2118.04]], 3.07),
-    entryWalk: walk([[956.27, 2128.13], [946.88, 2128.12], [946.89, 2125.57]]),
-    planting: [bed(.252, 3.1, .83, 5, '#b89463')],
+    parked: [[93008,938.01,2134.42,.012,'pickup',0x953e3b,'extcab']],
+    driveway: walk([[937.94,2140.93],[938.08,2127.35],[938.44,2112.63]], 3.08),
+    entryWalk: walk([[948.48,2136.37],[947.71,2131.67],[946.54,2126.69]]),
+    planting: [bed(.22,3.47,.88,6,'#bc7552'), bush(.696,1.57,.76), bed(.853,2.27,.8,4,'#cf9c58')],
   }],
+]);
+survey('West 3rd Street', [970.52, 2144.52], [
   [417463002, [3017], {
     style: siding('#b19076', '#b2946f'), fit: base(.29),
     add: [picture(.171, 2.54), door(.37, white, .71), lamp(.431), sash(.563, .81),

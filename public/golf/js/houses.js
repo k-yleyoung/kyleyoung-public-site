@@ -4398,7 +4398,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
-      || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair'
+      || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac'
+      || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair'
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
     const label = `${f.kind ?? 'feature'} #${i} (${face})`;
@@ -4615,6 +4616,33 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         }
         top += Math.min(.14, lift);
         bottom += Math.min(.14, lift);
+      }
+      // A timber platform can run back over the adjoining flat roof.
+      // Build it in the stair frame so a low garage eave cannot clamp the
+      // landing below the upper door. Leave the stair mouth clear.
+      if (f.roofLanding) {
+        const deck = f.roofLanding;
+        const wood = isHex(deck.colour) ? lin(deck.colour) : lin('#957d62');
+        const back = -clamp(num(deck.depth, 2), 1, 6);
+        const inner = half + clamp(num(deck.overRoof, 1), .5, 5);
+        slab(P,-half,inner,back,0,top,wood);
+        const edge = (x0,z0,x1,z1) => {
+          const length = Math.hypot(x1-x0,z1-z0);
+          const bays = Math.ceil(length / 1.65);
+          for (let i=0; i<=bays; i++) {
+            const t = i/bays;
+            column(P(x0+(x1-x0)*t,0,z0+(z1-z0)*t), top-.02, top+.96, .049, wood);
+          }
+          for (const h of [.18,.62,.93]) {
+            const a = P(x0,top+h,z0), b = P(x1,top+h,z1);
+            W.wall([a[0],a[2]], [b[0],b[2]], top+h-.031, top+h+.031, wood, MAT.PLAIN);
+          }
+        };
+        edge(inner,back+.05,-half+.05,back+.05);
+        edge(-half+.05,back+.05,-half+.05,0);
+        edge(inner,-.05,half-.05,-.05);
+        const anchor = P(-half,top,back);
+        awningReach = Math.max(awningReach, umin-anchor[0], anchor[0]-umax, vmin-anchor[2], anchor[2]-vmax);
       }
       for (let i = 0; i < count; i++) {
         slab(P, -half, half, run * i / count, run * (i + 1) / count, top - i * rise);
@@ -4880,8 +4908,20 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         const y1 = Math.min(e.top, floor + num(f.y1, e.top - floor));
         if (y1 <= y0) continue;
         const P = PE(e);
-        W.face([P(Math.min(sa, sb), y0, 0.012), P(Math.max(sa, sb), y0, 0.012), P(Math.max(sa, sb), y1, 0.012), P(Math.min(sa, sb), y1, 0.012)], col, mat,
-          [[e.perim + Math.min(sa, sb), y0 - floor], [e.perim + Math.max(sa, sb), y0 - floor], [e.perim + Math.max(sa, sb), y1 - floor], [e.perim + Math.min(sa, sb), y1 - floor]]);
+        const l = Math.min(sa, sb), r = Math.max(sa, sb);
+        const out = clamp(num(f.projection, .012), .012, .18);
+        const a = P(l, y0, out), b1 = P(r, y0, out), c = P(r, y1, out), d = P(l, y1, out);
+        W.face([a, b1, c, d], col, mat,
+          [[e.perim + l, y0 - floor], [e.perim + r, y0 - floor], [e.perim + r, y1 - floor], [e.perim + l, y1 - floor]]);
+        // Shallow pilasters and projecting brick courses need returns for
+        // oblique views. Thin overlays retain the original single quad.
+        if (out > .012) {
+          const edge = [[0,y0-floor],[out,y0-floor],[out,y1-floor],[0,y1-floor]];
+          W.face([P(l,y0,0),a,d,P(l,y1,0)],col,mat,edge);
+          W.face([b1,P(r,y0,0),P(r,y1,0),c],col,mat,edge);
+          W.face([d,c,P(r,y1,0),P(l,y1,0)],col,mat);
+          W.face([P(l,y0,0),P(r,y0,0),b1,a],col,mat);
+        }
         if (f.braces && Math.abs(sb - sa) > 0.45) kneeBraces(P, (sa + sb) / 2, 0.1, y1, col);
         any = true;
       }

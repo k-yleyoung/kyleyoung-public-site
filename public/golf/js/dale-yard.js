@@ -15,8 +15,10 @@ function isPoolLounger(f) {
   return f?.kind === 'pool-lounger' && isPlanPoint(f.c) && Number.isFinite(f.heading) && Number.isFinite(f.level);
 }
 
+const acPadHalf = .56;
 function isServiceItem(f) {
-  return (f?.kind === 'yard-bin' || f?.kind === 'yard-grate' || f?.kind === 'yard-floodlight') && isPlanPoint(f.c);
+  return (f?.kind === 'yard-bin' || f?.kind === 'yard-grate' || f?.kind === 'yard-floodlight' ||
+    f?.kind === 'yard-ac') && isPlanPoint(f.c);
 }
 
 function isPlayset(f) {
@@ -54,7 +56,8 @@ export function surveyedYardSolids(building) {
   for (const feature of building.fit?.features ?? []) {
     if (isServiceItem(feature) && feature.kind !== 'yard-grate') {
       const [x,z] = feature.c;
-      const [w,d] = feature.kind === 'yard-bin' ? [.96,.59] : [.08,.08];
+      const [w,d] = feature.kind === 'yard-bin' ? [.96,.59]
+        : feature.kind === 'yard-ac' ? [acPadHalf,acPadHalf] : [.08,.08];
       solids.push({ id: building.id, poly: fenceCorners([[x,z-d],[x,z+d]], w) });
     }
     if (isPlayset(feature)) {
@@ -62,6 +65,11 @@ export function surveyedYardSolids(building) {
       solids.push({ id: building.id, poly: fenceCorners([[x,z-.63],[x,z+.63]],.66) },
         { id: building.id, poly: fenceCorners([[x,z+.63],[x,z+2.74]],.31) },
         { id: building.id, poly: fenceCorners([[x+3.54,z-.97],[x+3.54,z+.97]],.054) });
+    }
+    if (feature?.kind === 'site-stairs' && feature.roofLanding && isPlanPoint(feature.foot) &&
+        isPlanPoint(feature.landing) && Math.hypot(feature.foot[0]-feature.landing[0],feature.foot[1]-feature.landing[1]) >= .75) {
+      const width = Number.isFinite(feature.width) ? Math.max(.75,Math.min(2.5,feature.width)) : 1.15;
+      solids.push({ id:building.id, poly:fenceCorners([feature.foot,feature.landing], width/2) });
     }
     if (isBoardFence(feature)) solids.push({ id: building.id, poly: fenceCorners(feature.path, 0.075) });
     if (isPoolLounger(feature)) solids.push({ id: building.id, poly: fenceCorners(loungerSpan(feature), 0.33) });
@@ -408,9 +416,64 @@ function playset(W, [x,z], ground, mat, lin, box) {
   }
 }
 
+// Ryan Street, 3056 and 3058. The slab sits above the raised concrete walk.
+// Level it at the high corner so the louvered cabinet stays plumb on a slope.
+function condenser(W, f, ground, mat, lin, box) {
+  const [x,z] = f.c;
+  const grades = planterCorners(f.c,acPadHalf).map(([u,v]) => ground(u,v));
+  const base = Math.min(...grades) - .025, y = Math.max(...grades) + .24;
+  const shell = lin(f.colour ?? '#a3a99c'), coil = lin('#373d3c'), wire = lin('#686d67');
+  const size = 2 * acPadHalf;
+  box(W,x,base,z,size,y-base,size,0,lin('#a39e94'),mat.CONCRETE);
+  box(W,x,y,z,.89,.062,.89,0,coil,mat.PLAIN);
+  box(W,x,y+.062,z,.94,.737,.94,0,shell,mat.METAL);
+  box(W,x,y+.799,z,.968,.057,.968,0,scale(shell,1.12),mat.PLAIN);
+
+  // Fold each bank of fins outward from the dark coil. The gaps between
+  // the four banks expose the painted rails, even viewed from the kerb.
+  for (const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {
+    const p = (u,h,out) => [x+dx*out+dz*u, y+h, z+dz*out-dx*u];
+    const panel = (l,r,a,b,near,far,col) =>
+      W.face([p(l,a,near),p(r,a,far),p(r,b,far),p(l,b,near)],col,mat.PLAIN);
+    for (let j=0; j<4; j++) {
+      const u = -.426 + j*.218;
+      panel(u,u+.198,.103,.773,.474,.474,coil);
+      for (let k=0; k<4; k++) {
+        const s = u + .009 + k*.048;
+        panel(s,s+.025,.104,.772,.475,.486,wire);
+      }
+    }
+    if (dx === 1) {
+      panel(.205,.394,.666,.757,.49,.49,lin('#bcbeb0'));
+      panel(.219,.381,.711,.746,.494,.494,lin('#375459'));
+    }
+  }
+
+  // A recessed fan below a round guard with a rolled rim and cross wires.
+  const polar = (a,r,h) => [x+Math.cos(a)*r, y+h, z-Math.sin(a)*r];
+  const disc = (r,h,n,col) => W.face(Array.from({length:n},(_,i) =>
+    polar(i*2*Math.PI/n,r,h)),col,mat.PLAIN);
+  disc(.399,.859,20,wire);
+  disc(.373,.863,20,lin('#252b2b'));
+  for (let j=0; j<4; j++) {
+    const a = j*Math.PI/2;
+    W.face([polar(a,.043,.871),polar(a+.19,.341,.871),polar(a+.77,.336,.871),
+      polar(a+1.04,.071,.871)],lin('#555952'),mat.PLAIN);
+  }
+  for (let j=-5; j<=5; j++) {
+    const u = j*.067, reach = Math.sqrt(.379**2-u*u);
+    const p = (a,b) => [x+a,y+.88,z+b];
+    W.face([p(u-.005,-reach),p(u-.005,reach),p(u+.005,reach),p(u+.005,-reach)],wire,mat.PLAIN);
+  }
+  for (const v of [-.134,.134])
+    W.face([[-.36,-.007],[-.36,.007],[.36,.007],[.36,-.007]].map(([u,d]) => [x+u,y+.884,z+v+d]),wire,mat.PLAIN);
+  disc(.082,.889,10,shell);
+}
+
 // Third Street workshop yards. The cast iron intake follows the slab
 // height. A narrow square mast and a box flood face into the fenced lot.
 function serviceItem(W, f, ground, mat, lin, box) {
+  if (f.kind === 'yard-ac') return condenser(W, f, ground, mat, lin, box);
   const [x,z] = f.c, y = ground(x,z);
   const steel = lin('#504b44'), dark = lin('#262523'), iron = lin('#645648');
   const block = (u, h, v, w, height, d, paint, surface = mat.PLAIN) =>

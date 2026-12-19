@@ -14,6 +14,8 @@
 
 // id -> { views, seen: what the photos show instead, at: outline centre [x, z] }
 const GONE = new Map([
+  [983715809, { views: [815, 3054, 3056], seen: 'lawn and old slab on Ryan', at: [601.3, 2223.94] }],
+  [841739217, { views: [2100, 2101, 2136], seen: 'open lawn and bush at Vine', at: [452.85, 2221.69] }],
   [964934965, { views: [1945], seen: 'dirt lot', at: [697.6, 2571.3] }], // Locust Street
   [370762294, { views: [1943, 1940], seen: 'lawn', at: [700.6, 2612.2] }], // Locust Street
   [992644033, { views: [1944], seen: 'lawn where the garage stood', at: [692.9, 2619.5] }], // Locust Street
@@ -48,11 +50,14 @@ const sameSite = (b, at) => b.poly?.length > 2 && Math.hypot(...centre(b.poly).m
 
 export const mapCorrectionIds = { gone: [...GONE.keys()], rekind: [...REKIND.keys()], added: ADDED.map(b => b.id) };
 
-export function correctBuildings(buildings) {
+export function correctBuildings(buildings, removed) {
   const kept = [];
   for (const b of buildings) {
     const gone = GONE.get(b?.id);
-    if (gone && sameSite(b, gone.at)) continue;
+    if (gone && sameSite(b, gone.at)) {
+      removed?.push(b);
+      continue;
+    }
     const change = REKIND.get(b?.id);
     kept.push(change && b.kind === change.from ? { ...b, kind: change.kind } : b);
   }
@@ -66,6 +71,24 @@ export const mapCorrectionsPass = {
   fit(b) { return b; },
   finish(course) {
     // In place: anything already holding the list sees the corrected one.
-    if (Array.isArray(course.buildings)) course.buildings.splice(0, Infinity, ...correctBuildings(course.buildings));
+    if (!Array.isArray(course.buildings)) return;
+    const removed = [];
+    const retained = correctBuildings(course.buildings, removed);
+    course.buildings.splice(0, Infinity, ...retained);
+    if (!removed.length) return;
+    course.vacatedLots = removed.map(({id,poly}) => ({id,poly}));
+    if (removed.some(b => b.id === 983715809)) {
+      course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), [607.5,2223.5,4.597,2]];
+      course.mownLawns = [...(course.mownLawns ?? []), { bounds:[586,2197.6,613.8,2232],spacing:1.21 }];
+      // A broken pad beside the Ryan sidewalk is all that shows above the grass.
+      course.features = { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []),
+        {poly:[[610.22,2218.55],[613.51,2218.59],[613.3,2220.36],[613.56,2221.17],
+          [613.49,2223.41],[611.62,2223.43],[610.85,2223.08],[610.19,2223.18]],
+          material:'concrete',colour:'#aaa48e',lift:.06}] };
+    }
+    if (removed.some(b => b.id === 841739217)) {
+      course.mownLawns = [...(course.mownLawns ?? []), { bounds:[441.2,2216,459,2233],spacing:1.47 }];
+      course.photoTrees = [...(course.photoTrees ?? []), [451.6,2222.6,3.87,1.85,0]];
+    }
   },
 };

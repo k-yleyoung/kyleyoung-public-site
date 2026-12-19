@@ -1,6 +1,9 @@
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
 // still load independently for golf, rooms and earlier survey comparisons.
+import { ryanCottage, ryanShed, ryanPhotoIds } from './ryan-photo-fronts.js';
+import { thirdWestPhotoIds } from './third-west-photo-homes.js';
+import { brunswickGarage, brunswickSideGarage, brunswickPhotoIds } from './brunswick-photo-homes.js';
 import { clayCarport, turnerMobile } from './third-street-fronts.js';
 import { collierGarage } from './paul-photo-homes.js';
 import { thirdStreetGarage } from './east-side-fronts.js';
@@ -75,6 +78,10 @@ export function alignSurvey(course, land, contains, heights) {
     [619297124, 1289.1, 1918.5, collierGarage],
     [313343327, 1168.6, 2038, turnerMobile],
     [149361849, 1185.6, 2013, clayCarport],
+    [293071901, 609.53, 2193.22, ryanShed],
+    [254087560, 631.3, 2197.5, ryanCottage],
+    [141086217, 736.6, 2224.9, brunswickGarage],
+    [1073780494, 759.3, 2247.8, brunswickSideGarage],
   ]) {
     const parent = course.buildings[byId.get(anchor)];
     if (!parent?.poly?.some(([x, z]) => Math.hypot(x - ax, z - az) < 1)) continue;
@@ -96,6 +103,43 @@ export function alignSurvey(course, land, contains, heights) {
   for (const b of next) rasterize(b.poly, course.surface, i => {
     if (land[i] === SURFACE.ROUGH || land[i] === SURFACE.PATH) land[i] = SURFACE.BUILDING;
   }, contains);
+}
+
+const refreshedLots = new Set([...ryanPhotoIds, ...brunswickPhotoIds, ...thirdWestPhotoIds,
+  366739833, 203597851, 810003043, 810003045, 810003056, 810003057]);
+
+// The old surface grid can retain entire demolished buildings or thin
+// strips of a realigned footprint across a photographed drive. Reconcile
+// their surroundings with the final outlines, including neighbouring lots.
+// Filter to the updated blocks. Never erase roads, paving or water.
+export function reconcileSurveyLots(course, grid, land, contains, owned = false) {
+  if (!grid || !land || !course.buildings) return land;
+  const blocks = course.buildings.filter(b => refreshedLots.has(b.id) && b.fit?.streetReference);
+  const bounds = ({poly}) => {
+    let l = Infinity, n = Infinity, r = -Infinity, s = -Infinity;
+    for (const [x,z] of poly) {
+      l = Math.min(l,x); n = Math.min(n,z); r = Math.max(r,x); s = Math.max(s,z);
+    }
+    return [l,n,r,s];
+  };
+  const regions = [...(course.vacatedLots ?? []), ...blocks].map(bounds).filter(([l,n,r,s]) =>
+    r+2 > grid.x0 && s+2 > grid.z0 && l-2 < grid.x0+grid.w*grid.cell && n-2 < grid.z0+grid.h*grid.cell);
+  if (!regions.length) return land;
+  const buildings = course.buildings.map(b => ({ poly:b.poly, box:bounds(b) }));
+  let result = land;
+  for (const [l,n,r,s] of regions) {
+    const x0=l-2, x1=r+2, z0=n-2, z1=s+2;
+    const neighbours = buildings.filter(({box}) => box[0]<=x1 && box[2]>=x0 && box[1]<=z1 && box[3]>=z0);
+    rasterize([[x0,z0],[x1,z0],[x1,z1],[x0,z1]], grid, i => {
+      if (result[i] !== SURFACE.BUILDING) return;
+      const x = grid.x0 + (i % grid.w + .5) * grid.cell;
+      const z = grid.z0 + (Math.floor(i / grid.w) + .5) * grid.cell;
+      if (neighbours.some(b => contains(x,z,b.poly))) return;
+      if (!owned && result === land) result = land.slice();
+      result[i] = SURFACE.ROUGH;
+    }, contains);
+  }
+  return result;
 }
 
 // Remove only false trunks enclosed by a new wall. Keep the source slots for
