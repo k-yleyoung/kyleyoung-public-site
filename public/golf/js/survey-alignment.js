@@ -1,6 +1,7 @@
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
 // still load independently for golf, rooms and earlier survey comparisons.
+import { collierGarage } from './paul-photo-homes.js';
 import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
 import { SURFACE } from './config.js';
@@ -66,11 +67,16 @@ export function alignSurvey(course, land, contains, heights) {
       next.push(rebuilt);
     }
   }
-  // Apply the photo-only shed to the same land mask as the surveyed
-  // buildings. Defer to any more recent footprint on the site.
-  const workshop = course.buildings[byId.get(1053647822)];
-  if (workshop?.poly?.some(([x, z]) => Math.hypot(x - 1265.8, z - 2152) < 1) && !byId.has(810002975)) {
-    const shed = thirdStreetGarage();
+  // Register both photo-only garages with the land and collision masks.
+  // Require the same neighbouring outline and defer to newer footprints.
+  for (const [anchor, ax, az, create] of [
+    [1053647822, 1265.8, 2152, thirdStreetGarage],
+    [619297124, 1289.1, 1918.5, collierGarage],
+  ]) {
+    const parent = course.buildings[byId.get(anchor)];
+    if (!parent?.poly?.some(([x, z]) => Math.hypot(x - ax, z - az) < 1)) continue;
+    const shed = create();
+    if (byId.has(shed.id)) continue;
     const [[west, north], , [east, south]] = shed.poly;
     const occupied = course.buildings.some(({ poly }) =>
       !poly.every(([x]) => x < west) && !poly.every(([x]) => x > east) &&

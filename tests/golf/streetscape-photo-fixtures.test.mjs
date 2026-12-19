@@ -67,7 +67,7 @@ test('photo-fitted fixtures reach the live street plan', () => {
   const count = type => mine.filter(p => p.type === type).length;
   assert.deepEqual(Object.fromEntries(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign', 'surveyed-yard']
     .map(type => [type, count(type)])),
-  { pole: 91, 'steel-pole': 2, light: 21, hydrant: 20, 'stop-fixture': 17, mailbox: 4, 'road-sign': 27, 'surveyed-yard': 15 });
+  { pole: 114, 'steel-pole': 2, light: 24, hydrant: 21, 'stop-fixture': 17, mailbox: 10, 'road-sign': 27, 'surveyed-yard': 15 });
   for (const [type, x, z, sign] of [
     ['pole', 875.5, 1109.9], ['pole', 1014.3, 1105.8], ['pole', 1012.4, 1268.6], ['pole', -194.42, 3340.77],
     ['pole', -48.3, 2310.1], ['pole', 42.7, 2162.6], ['pole', 238.4, 1307.9],
@@ -121,6 +121,35 @@ test('east-side spans follow the photographed verges and stay clear of driveways
   for (const light of east.filter(p => p.type === 'light')) {
     assert.equal(light.mount, 'pole');
     assert.ok(poles.some(p => near(p, light.x, light.z)), light.id);
+  }
+});
+
+test('Third feeds the St Paul and Mitchell branches while Paul keeps its independent line', () => {
+  const props = mine.filter(p => p.views?.some(n => (n >= 2966 && n <= 2995) || (n >= 2910 && n <= 2927)));
+  assert.equal(props.length, 33);
+  for (const p of props) {
+    // Include both the new shed approach and the frontage pavement mask.
+    for (const [dx, dz] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) {
+      assert.equal(world.streetSurfaceAt(p.x + dx, p.z + dz), SURFACE.ROUGH, p.id);
+      assert.ok(!world.buildingAt(p.x + dx, p.z + dz), p.id);
+    }
+  }
+  const pole = (x, z) => mine.find(p => p.type === 'pole' && near(p, x, z));
+  for (const [x, z, ax, az] of [
+    [1226.25, 2133.38, 1193.6, 2132.2], [1222.4, 2166.2, 1226.25, 2133.38],
+    [1318.05, 2167.4, 1317.15, 2132.51], [1312.8, 2235.8, 1319.6, 2237],
+    [1215.4, 1849.2, 1214.4, 1806.7]
+  ]) assert.equal(pole(x, z).prev, pole(ax, az));
+  assert.equal(pole(1215.3, 1838.1).prev, null);
+  const spans = props.filter(p => p.type === 'pole' && p.prev);
+  assert.equal(spans.length, 21);
+  for (const p of spans) {
+    const { buf } = mesh([p]);
+    for (let i = 0; i < buf.mat.length; i++) {
+      if (buf.mat[i] !== MAT.PLAIN) continue;
+      const [x, y, z] = buf.pos.slice(3 * i, 3 * i + 3);
+      assert.ok(y - ground(x, z) > 4.5 && !world.buildingAt(x, z), p.id);
+    }
   }
 });
 

@@ -4,6 +4,7 @@ import { markFinishes, packCabin, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHI
 import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE, MIRROR_GLASS, LIVERY_WHITE } from './fleet-detail.js';
 import { addWheelBrake } from './car-detail.js';
 import { vehicleTrim, PUNCTURE } from './vehicle.js';
+import { brokenLampMask } from './vehicle-impact.js';
 import { modelSize } from './vehicle-variants.js';
 import { Exotics } from './exotics.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
@@ -1270,7 +1271,6 @@ function paneLevel(g, pane, amount, k0, k1, k2) {
   const a = Number.isFinite(amount) ? amount : 0;
   return a < .15 ? 0 : a < .45 ? 1 : a < .62 ? 2 : 3;
 }
-const SMASHED_LAMP = .35;
 function occupied(v) {
   if (typeof v.occupied === 'boolean') return v.occupied;
   return (typeof v.id === 'string' && v.id.startsWith('traffic:')) || (v.kind === 'police' && v.siren !== undefined);
@@ -2020,12 +2020,11 @@ export class VehicleViews {
     if (!bent) dents.setXYZW(i,0,0,0,0);
     else if (!zones) dents.setXYZW(i,damage*.65,0,0,0);
     else dents.setXYZW(i,zones.front||0,zones.rear||0,zones.left||0,zones.right||0);
+    const broken = bent ? brokenLampMask(v, max) : 0;
     this.#doorsAndGlass(mesh.geometry.attributes, i, v, bent);
     if (K.hitch !== null && K.hitch !== undefined) mesh.geometry.attributes.aDoorOpen.setW(i, .5 + hitch / 2.2);
     if (!v.wrecked && !v.burnt && (v.lights || braking || reversing)) {
-      // Lamps on a hard-hit end are smashed (the paint shader cuts them at the same threshold).
-      const lit = dents.getX(i) <= SMASHED_LAMP, whole = dents.getY(i) <= SMASHED_LAMP;
-      this.#queueGlow(K, mesh, root, lit && v.lights, whole && v.lights, whole && braking, whole && reversing, back);
+      this.#queueGlow(K, mesh, root, v.lights, braking, reversing, back, broken);
     }
     const wheelAngle = spin ? spin.wheel : 0;
     const steer = THREE.MathUtils.clamp(Number.isFinite(v.steer) ? v.steer : 0, -0.7, 0.7);
@@ -2088,7 +2087,7 @@ export class VehicleViews {
       else this.glowOn[j] = Number(g.type <= 3 ? !!v.siren : v.rotor > 0.1);
       this.glowPhase[j] = i * 0.37 + (g.type === 4 ? g.y * 0.2 : 0);
     }
-    this.#queueSignals(v, K, root, back);
+    this.#queueSignals(v, K, root, back, broken);
 
     if (K.rotors) {
       const rotor = THREE.MathUtils.clamp(Number.isFinite(v.rotor) ? v.rotor : 0, 0, 1);
@@ -2147,7 +2146,10 @@ export class VehicleViews {
     const hit = bent ? v.lastHit : null;
     const side = hit ? HIT_SIDES[hit.side] ?? 0 : 0;
     const along = !side ? 0 : side <= 2 ? hit.x : -hit.z;
-    attrs.aCarHit.setXYZW(i, THREE.MathUtils.clamp(.5 + (Number.isFinite(along) ? along : 0) / 10, 0, 1), side / 5, doors / 255, others / 255);
+    // Non-door panes occupy four bits. The spare nibble holds individual lamp
+    // failures, so a corner strike costs no extra attribute or draw call.
+    const lamps = (hit?.lamps ?? 0) & 15;
+    attrs.aCarHit.setXYZW(i, THREE.MathUtils.clamp(.5 + (Number.isFinite(along) ? along : 0) / 10, 0, 1), side / 5, doors / 255, (others | (lamps << 4)) / 255);
   }
 
   /** Lamp centres for a model, fitted once to its drawn body. */
@@ -2186,14 +2188,20 @@ export class VehicleViews {
     });
   }
 
-  #queueGlow(K, mesh, root, head, tail, braking, reversing, back = root) {
+  #queueGlow(K, mesh, root, lights, braking, reversing, back, broken) {
     const spots = this.#lampSpots(K, mesh);
     if (!spots) return;
     const glow = this.lampGlow;
-    if (head) for (const [x, y, z] of spots.head) glow.add(root, x, y, z - .03, true, 'head');
-    if (braking || tail) for (const [x, y, z] of spots.tail) glow.add(back, x, y, z + .03, false, braking ? 'brake' : 'tail');
-    if (braking) for (const [x, y, z] of spots.stop) glow.add(back, x, y, z + .03, false, 'brake', .55);
-    if (reversing) for (const [x, y, z] of spots.reverse) glow.add(back, x, y, z + .03, false, 'reverse');
+    if (lights) for (const [x, y, z] of spots.head) {
+      if (!(broken & (x < 0 ? 1 : 2))) glow.add(root, x, y, z - .03, true, 'head');
+    }
+    if (braking || lights) for (const [x, y, z] of spots.tail) {
+      if (!(broken & (x < 0 ? 4 : 8))) glow.add(back, x, y, z + .03, false, braking ? 'brake' : 'tail');
+    }
+    if (braking && (broken & 12) !== 12) for (const [x, y, z] of spots.stop) glow.add(back, x, y, z + .03, false, 'brake', .55);
+    if (reversing) for (const [x, y, z] of spots.reverse) {
+      if (!(broken & (x < 0 ? 4 : 8))) glow.add(back, x, y, z + .03, false, 'reverse');
+    }
   }
 
   /** The trailer's frame: the body frame turned by the hitch angle about the kingpin at z = `pin`. */
@@ -2205,7 +2213,7 @@ export class VehicleViews {
   }
 
   /** Indicators requested with `signal` (-1 left, 1 right, 2 hazards); flashed in `end`. */
-  #queueSignals(v, K, root, back = root) {
+  #queueSignals(v, K, root, back, broken) {
     const signal = normalSignal(v.signal);
     if (!signal) return;
     const at = this.#signalMounts(K);
@@ -2213,6 +2221,7 @@ export class VehicleViews {
     const [w, h, d] = at.size;
     for (const side of signal === 2 ? [0, 1] : [signal < 0 ? 0 : 1]) {
       for (const p of [at.front[side], at.rear[side]]) {
+        if (broken & (1 << (side + (p === at.rear[side] ? 2 : 0)))) continue;
         if (this.nSignals >= SIGNAL_LAMPS) return;
         const j = this.nSignals++;
         const frame = p === at.rear[side] ? back : root;

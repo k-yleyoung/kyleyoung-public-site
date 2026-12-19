@@ -813,7 +813,7 @@ export class Traffic {
    * @param {number} id
    * @param {{bail?:boolean}} [opts] bail: the driver jumps out and runs (a shot-up or burning car)
    * @returns {{id:number, kind:string, x:number, z:number, heading:number, speed:number, colour:number, color:number,
-   *   length:number, width:number, lane:number, health?:number, maxHealth?:number, damageZone?:object,
+   *   length:number, width:number, lane:number, health?:number, maxHealth?:number, damageZone?:object, lastHit?:object,
    *   wrecked?:boolean} | null} the car's last state (with its damage, when drivers are on), or null if there is no
    *   such car. A driver standing outside it stays in the street and runs off.
    */
@@ -842,7 +842,7 @@ export class Traffic {
     return {
       id: car.id, kind: car.kind, x: car.x, y: car.y, z: car.z, heading: car.heading, speed: car.speed, colour: car.color,
       color: car.color, length: car.length, width: car.width, lane: car.lane,
-      health: car.health, maxHealth: car.maxHealth, damageZone: car.damageZone, wrecked: car.wrecked,
+      health: car.health, maxHealth: car.maxHealth, damageZone: car.damageZone, lastHit: car.lastHit, wrecked: car.wrecked,
     };
   }
 
@@ -2145,7 +2145,6 @@ export class Traffic {
       return false;
     }
     b.y = Number.isFinite(car.y) ? car.y : 0;
-    if (car.damageZone) b.damageZone = car.damageZone;
     car._body = b;
     car.sliding = true;
     car._slideAt = clock;
@@ -2207,6 +2206,8 @@ export class Traffic {
     b.x = car.x; b.z = car.z; b.heading = car.heading;
     b.speed = car.speed; b.lat = car.lat || 0; b.crashYaw = car.crashYaw || 0;
     if (Number.isFinite(car.health)) b.health = car.health;
+    if (car.damageZone) b.damageZone = car.damageZone;
+    if (car.lastHit) b.lastHit = car.lastHit;
     const others = this._slideOthers;
     others.length = 0;
     for (const o of this.cars) if (o !== car && Math.abs(o.x - car.x) < 16 && Math.abs(o.z - car.z) < 16) others.push(o);
@@ -2229,6 +2230,7 @@ export class Traffic {
       if (b.wrecked) car.wrecked = true;
     }
     if (b.damageZone) car.damageZone = b.damageZone;
+    if (b.lastHit) car.lastHit = b.lastHit;
     car.braking = input.brake;
     car._decel = 0;
     const moving = Math.hypot(b.speed, b.lat) > 0.25 || Math.abs(b.crashYaw || 0) > 0.05;

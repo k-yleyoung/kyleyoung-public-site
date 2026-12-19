@@ -581,8 +581,16 @@ export class People {
     }
     const k = body ? body.k : 1 + hv * .012;
     const p = this._pose;
-    const quiet = this.still && seed && (anim === 'chat' || anim === 'browse' || anim === 'idle');
+    const quiet = this.still && seed && (anim === 'chat' || anim === 'browse' || anim === 'idle' || anim === 'watch-traffic');
     pose(p, anim, quiet ? 0 : t, look, carrying);
+    if (anim === 'watch-traffic' && seed && Number.isFinite(s.glance)) {
+      // The body faces partway into the lane. Lead the remaining turn
+      // with the eyes and neck, leaving the arms free to carry an umbrella.
+      const lookAt = THREE.MathUtils.clamp(s.glance, -.88, .88);
+      const scan = .32 * (1 - Math.abs(lookAt));
+      p.headRy = scan * p.headRy - .78 * lookAt;
+      p.torsoRy = scan * p.torsoRy - .22 * lookAt;
+    }
     const walking = anim === 'walk' || anim === 'run' || anim === 'flee' || anim === 'sidestep' || anim === 'push-bike';
     let gait = this.gaits.get(s.id);
     if (!sk && s.id != null && (walking || anim === 'idle' || anim === 'watch-traffic')) {

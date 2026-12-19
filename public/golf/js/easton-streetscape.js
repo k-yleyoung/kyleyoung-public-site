@@ -1,3 +1,4 @@
+import { applyPaulGardens, fitPaulBlocks } from './paul-photo-homes.js';
 import { fitEastSide, eastSideTrees } from './east-side-fronts.js';
 import { fitWoodwardBlocks } from './woodward-blocks.js';
 // Street panorama references, from the 11th Street green
@@ -114,15 +115,19 @@ export function clearVacantSite(grid, ring, raw, contains) {
 // raw rows earlier would stop alignSurvey from installing the LiDAR outlines.
 export function fitEastonBlocks(course) {
   if (!hasChillicotheCivicMap(course) || !course.outerEastAtlas || !course.outerSouthAtlas || !course.outerWestAtlas) return;
-  const trees = [];
+  const trees = [], exclusions = [], paul = [];
   for (const [i,b] of course.buildings.entries()) {
     if ((b.kind !== 'house' && b.kind !== 'garage') || b.fit || b.door || b.venue || b.style?.source === 'seen') continue;
     const home = polkPhotoFit(eastonPhotoFit(northmaplePhotoFit(tenthPhotoFit(b))));
     const fitted = home === b ? fitWoodwardBlocks(b) : home;
-    const revised = fitted === b ? fitEastSide(b) : fitted;
+    const east = fitted === b ? fitEastSide(b) : fitted;
+    const revised = east === b ? fitPaulBlocks(b, exclusions) : east;
     if (revised === b) continue;
     course.buildings[i] = revised;
-    if (fitted === b) trees.push(...eastSideTrees(revised));
+    if (east !== fitted) trees.push(...eastSideTrees(east));
+    if (revised !== east) paul.push(revised.id);
   }
+  if (exclusions.length) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...exclusions];
   if (trees.length) course.photoTrees = [...(course.photoTrees ?? []), ...trees];
+  if (paul.length) applyPaulGardens(course, paul);
 }

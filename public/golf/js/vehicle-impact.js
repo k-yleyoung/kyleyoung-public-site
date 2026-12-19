@@ -11,6 +11,19 @@ const FINISH = {
 const clamp = (x, limit) => Math.max(-limit, Math.min(x, limit));
 const MAX_SPIN = 4.25;
 
+// Low two bits are the headlights (left 1, right 2), next two the tail lights.
+// Use the paint shader's normalized byte threshold. Old snapshots have only
+// panel damage (or just health), so they retain the whole-end failure.
+const SMASHED = 89.5 / 255;
+export function brokenLampMask(v, maxHealth = v.maxHealth ?? 100) {
+  if (v.kind === 'heli' || v.kind === 'cart' || v.health >= maxHealth) return 0;
+  const zones = v.damageZone;
+  const front = zones ? zones.front : (1 - v.health / maxHealth) * .65;
+  const lost = v.lastHit?.lamps ?? 0;
+  return ((lost & 3) || (front >= SMASHED ? 3 : 0))
+    | ((lost & 12) || (zones?.rear >= SMASHED ? 12 : 0));
+}
+
 export function wallMaterial(building) {
   switch (building?.style?.wall ?? building?.material) {
     case 'wood':
@@ -100,13 +113,15 @@ function damage(b, absorbed, scale, normalForward, normalRight) {
 
   const zones = target.damageZone ??= { front: 0, rear: 0, left: 0, right: 0 };
   const dent = Math.min(1, loss * 1.7 / (spec.health ?? 100) + .012 * (absorbed - deadZone));
+  const end = along >= 0 ? 'front' : 'rear';
+  const prior = zones[end];
   // A corner can crease two panels. A full-width hit shouldn't also
   // crumple a random side depending on which bumper corner was tested first.
   const add = (key, axis, offset) => {
     const contribution = Math.min(1, axis ** 2 + .34 * Math.max(0, (Math.abs(offset) - .68) / .32));
     zones[key] = Math.min(1, zones[key] + dent * contribution);
   };
-  add(along >= 0 ? 'front' : 'rear', normalForward, 2 * along / spec.length);
+  add(end, normalForward, 2 * along / spec.length);
   add(across >= 0 ? 'right' : 'left', normalRight, 2 * across / spec.width);
   // Where the latest damaging blow landed, in the car's own frame (x metres right of centre, z metres forward), so
   // dents and cracks can start there. energy is the kinetic energy of the speed change, in joules.
@@ -115,6 +130,15 @@ function damage(b, absorbed, scale, normalForward, normalRight) {
   last.z = along;
   last.side = Math.abs(normalForward) >= Math.abs(normalRight) ? (along >= 0 ? 'front' : 'rear') : (across >= 0 ? 'right' : 'left');
   last.energy = 0.5 * spec.mass * absorbed * absorbed;
+  // Remember which clip and lens gave way on this end. A later glancing
+  // scrape must neither move the damage nor take out the remaining lamp.
+  if (!cart && Math.abs(along) > spec.length * .36 && zones[end] >= SMASHED && absorbed > 7 && (prior < SMASHED || dent > .24)) {
+    const shift = end === 'front' ? 0 : 2;
+    const pair = 3 << shift;
+    const broad = Math.abs(across) < .16 * spec.width;
+    const inherited = prior >= SMASHED && !(last.lamps & pair);
+    last.lamps |= broad || inherited ? pair : (across < 0 ? 1 : 2) << shift;
+  }
 }
 
 function apply(b, nx, nz, normal, tangent, absorbed, scale) {

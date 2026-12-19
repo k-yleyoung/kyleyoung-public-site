@@ -179,9 +179,9 @@ export function vehiclePaint(indoor = false, weather = null) {
     shader.vertexShader =
       'attribute float aFinish;\nattribute vec2 aVehicleState;\nattribute vec3 aBuckle;\nattribute vec4 aDentZone;\n' +
       // Doors and glass (vehicles-view.js): per vertex [door, hinge x, hinge z, pane + 1]; per car the four door
-      // swings and the latest blow [along the side, side, door-pane levels, other broken panes].
+      // swings and the latest blow [along the side, side, door-pane levels, broken panes and lenses].
       'attribute vec4 aDoor;\nattribute vec4 aDoorOpen;\nattribute vec4 aCarHit;\n' +
-      'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying vec4 vDent;\nvarying vec4 vGlassHit;\n' +
+      'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying float vLampDamage;\nvarying vec4 vGlassHit;\n' +
       shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <color_vertex>',
@@ -195,16 +195,23 @@ export function vehiclePaint(indoor = false, weather = null) {
       float driver=mod(floor(flags/${VEHICLE_DRIVER.toFixed(1)}),2.0);
       float burnt=mod(floor(flags/${VEHICLE_BURNT.toFixed(1)}),2.0);
       float burning=mod(floor(flags/${VEHICLE_FIRE.toFixed(1)}),2.0);
+      // High nibble of the glass byte: a pair of bits per end. Left 1, right 2.
+      float carLost=floor((aCarHit.w*255.0+.5)/16.0);
+      float endLoss=position.z<0.0 ? mod(carLost,4.0) : floor(carLost*.25);
       float lamp=0.0;
+      vLampDamage=0.0;
       if(aFinish>=4.0 && aFinish<=7.0) {
         if(aFinish==4.0) lamp=running;
         else if(aFinish==5.0) lamp=max(running*.27,braking);
         else if(aFinish==6.0) lamp=reverse;
         else lamp=braking;
-        // A hard hit on that end smashes its lamps.
-        if((aFinish==4.0 ? aDentZone.x : aDentZone.y)>.35 || burnt>.5) lamp=0.0;
+        // The centre brake light survives a single torn-off corner. With
+        // only panel damage available, fall back to the entire end.
+        float panel=aFinish==4.0 ? aDentZone.x : aDentZone.y;
+        bool lost=aFinish==7.0 ? endLoss>2.5 : (position.x<0.0 ? mod(endLoss,2.0)>.5 : endLoss>1.5);
+        vLampDamage=endLoss<.5 ? panel : (lost ? 1.0 : 0.0);
+        if(vLampDamage>.35 || burnt>.5) lamp=0.0;
       }
-      vDent=aDentZone;
       // Door swing: the door this vertex hangs on (1-4 hinged, 5-8 sliding) and how far it is open.
       float carDoorId=floor(aDoor.x+.5);
       float carOpen=0.0;
@@ -290,8 +297,18 @@ export function vehiclePaint(indoor = false, weather = null) {
       `#include <begin_vertex>
       // A dent is deepest where the blow landed and eases off along that side.
       float endFocus=1.0, sideFocus=1.0;
-      if(hitSide>.5 && hitSide<2.5 && (hitSide<1.5)==(position.z<0.0)) endFocus=mix(.45,1.35,exp(-pow((position.x-hitAlong)/.7,2.0)));
-      if(hitSide>2.5 && (hitSide<3.5)==(position.x<0.0)) sideFocus=mix(.35,1.4,exp(-pow((position.z-hitAlong)/1.0,2.0)));
+      bool endHit=hitSide>.5 && hitSide<2.5 && (hitSide<1.5)==(position.z<0.0);
+      // A buckled corner stays folded there even after a later scrape elsewhere.
+      float torn=endLoss==1.0 ? -1.0 : endLoss==2.0 ? 1.0 : 0.0;
+      if(endHit || torn!=0.0) {
+        float centre=torn!=0.0 && (!endHit || hitAlong*torn<.25) ? torn*.62 : hitAlong;
+        float dx=(position.x-centre)/.7;
+        endFocus=mix(.45,1.35,exp(-dx*dx));
+      }
+      if(hitSide>2.5 && (hitSide<3.5)==(position.x<0.0)) {
+        float dz=position.z-hitAlong;
+        sideFocus=mix(.35,1.4,exp(-dz*dz));
+      }
       float frontRear = aBuckle.z * (position.z<0.0 ? aDentZone.x : aDentZone.y) * endFocus;
       float side = aBuckle.x * (position.x<0.0 ? aDentZone.z : aDentZone.w) * sideFocus;
       float stress=max(abs(frontRear),abs(side));
@@ -307,7 +324,7 @@ export function vehiclePaint(indoor = false, weather = null) {
       float endDent=position.z<0.0 ? aDentZone.x : aDentZone.y;
       float hang=smoothstep(.45,.9,endDent)*smoothstep(.8,.97,abs(aBuckle.z))*(1.0-smoothstep(.48,.7,position.y));
       if(hang>0.0) {
-        float hinge=fract(vCarSeed.x*5.3)>.5 ? 1.0 : -1.0;
+        float hinge=torn!=0.0 ? torn : (fract(vCarSeed.x*5.3)>.5 ? 1.0 : -1.0);
         float lean=clamp(.5+.6*hinge*position.x,0.0,1.0);
         transformed.y-=min(hang*(.04+.24*lean),max(position.y-.035,0.0));
         transformed.z+=sign(position.z)*hang*.08*lean;
@@ -334,7 +351,7 @@ export function vehiclePaint(indoor = false, weather = null) {
         transformed.xz=vec2(0.0,aDoor.z)+vec2(cs*arm.x+sn*arm.y,-sn*arm.x+cs*arm.y);
       }`
     );
-    shader.fragmentShader = 'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying vec4 vDent;\nvarying vec4 vGlassHit;\n' +
+    shader.fragmentShader = 'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying float vLampDamage;\nvarying vec4 vGlassHit;\n' +
       'uniform float uShowroom, uFinishCloud, uFinishWetness, uFinishNight;\nuniform vec3 uZenith;\nuniform vec3 uHorizon;\n' +
       MAT_PBR_GLSL + matEnvironmentGLSL() + ENV_GLSL + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
@@ -457,27 +474,38 @@ export function vehiclePaint(indoor = false, weather = null) {
           vec2 strike=vec2((fract(vCarSeed.x*11.3)-.5)*.9,seat+.5+.25*fract(vCarSeed.x*5.9));
           if(vGlassHit.y>.5) strike.x=vCabin.x+.2+fract(vCarSeed.x*17.1)*.6;
           if(vGlassHit.w<50.0) strike.x=vGlassHit.w;
-          vec2 d=pane-strike;
-          float r=max(length(d),1e-4);
-          // Spider web: jagged radial cracks, a few of them running right across the pane, joined by
-          // straight chords near the strike, with frosted crazing at the centre.
-          float spokes=15.0;
-          float a=atan(d.y,d.x)/6.2832*spokes+.6*(carNoise(vec3(pane*11.0,vCarSeed.x*7.0))-.5);
-          float id=floor(a), f=fract(a)-.5;
-          float run=.12+(.25+.9*step(.72,carHash(vec3(id,vCarSeed.x*31.0,1.0))))*smoothstep(.2,.8,vGlassHit.x)*1.6;
-          float lineW=carPx*.9+.0015;
-          float spoke=(1.0-smoothstep(lineW*.5,lineW*1.5,abs(f)*6.2832/spokes*r))*(1.0-smoothstep(run*.7,run,r));
-          float chord=0.0;
-          for(int k=0;k<4;k++) {
-            float R=.035*float(k+1)*float(k+1)*.7+.03;
-            float rr=r*cos(f*6.2832/spokes)*(1.0+.15*(carHash(vec3(id,float(k),vCarSeed.x*13.0))-.5));
-            chord=max(chord,(1.0-smoothstep(lineW*.4,lineW*1.3,abs(rr-R)))*step(R*.8,run));
-          }
-          float web=max(spoke,chord*.85);
-          float frost=(1.0-smoothstep(.015,.05+.03*vGlassHit.x,r))*smoothstep(.25,.5,vGlassHit.x);
           bool tempered=vGlassHit.y>.5 || vGlassHit.z<.5;
           bool gone=carChar>.5 || (tempered && vGlassHit.x>.62);
-          if(tempered) {
+          float web=0.0, frost=0.0;
+          if(!tempered && !gone) {
+            // A bumper corner can be wider than the windscreen. Keep the star
+            // inside the pane, allowing for its slope in the projected y axis.
+            float reach=hw>.3 ? .7*hw : .5;
+            strike.x=clamp(strike.x,-reach,reach);
+            vec2 d=(pane-strike)*vec2(1.0,1.7);
+            float r=max(length(d),1e-4);
+            float spokes=16.0;
+            float a=atan(d.y,d.x)/6.283185*spokes;
+            float id=floor(a), f=fract(a)-.5;
+            float seed=vCarSeed.x*31.0;
+            float run=.07+(.2+.86*step(.69,carHash(vec3(id,seed,1.0))))*smoothstep(.2,.8,vGlassHit.x);
+            // Vary direction by spoke, then kink it at irregular short
+            // segments. The offset is in metres so long cracks stay narrow.
+            float stepAt=r*28.0+carHash(vec3(id,seed,2.0));
+            vec3 key=vec3(id,floor(stepAt),seed);
+            float kink=mix(carHash(key),carHash(key+vec3(0.0,1.0,0.0)),fract(stepAt))-.5;
+            float ray=(f+.58*(carHash(vec3(id,seed,3.0))-.5))*6.283185/spokes*r;
+            float offset=ray+kink*min(.013,r*.1);
+            float lineW=clamp(carPx*.38,.0011,.005);
+            web=(1.0-smoothstep(.0,lineW*1.45,abs(offset)))*(1.0-smoothstep(run*.8,run,r));
+            for(int k=0;k<4;k++) {
+              float R=.023+.012*float(k)*float(k+1);
+              float rr=r*cos(f*6.283185/spokes)*(1.0+.26*(carHash(vec3(id,float(k),seed))-.5));
+              web=max(web,.73*(1.0-smoothstep(.0,lineW*1.2,abs(rr-R)))*step(R,run));
+            }
+            frost=(1.0-smoothstep(.005,.034,r))*smoothstep(.25,.5,vGlassHit.x);
+          } else if(!gone) {
+            float r=length(pane-strike);
             // Toughened glass never spider-webs: it crazes into a mesh of small cubes, then drops out.
             vec2 g=pane*42.0, cell=floor(g);
             float near=9.0, next=9.0;
@@ -511,14 +539,15 @@ export function vehiclePaint(indoor = false, weather = null) {
         outgoingLight=outgoingLight*.3+env*vColor.rgb*1.55*(.8+.2*grazing);
       } else if(lens) {
         // Clear lenses over a silvered reflector; red lenses keep their colour under the reflection.
-        float smash=smoothstep(.3,.45,cls==4.0 ? vDent.x : vDent.y)*(1.0-uShowroom);
+        float smash=smoothstep(.3,.45,vLampDamage)*(1.0-uShowroom);
         smash=max(smash,carChar);
         if(cls==4.0 || cls==6.0) outgoingLight+=env*vColor.rgb*.9*(1.0-uFinishNight*.7)*(1.0-smash);
         outgoingLight=mix(outgoingLight,env,fresnel*(1.0-smash));
         if(smash>0.0) {
           // Broken lens: shards round a dark hole into the bare reflector bowl.
-          float shard=carHash(vec3(vPanel.xy*60.0,vPanel.z*9.0));
-          outgoingLight=mix(outgoingLight,shard>.55 ? outgoingLight*.6+env*.15 : vec3(.03,.03,.032),smash);
+          vec2 cut=mat2(.87,.43,-.64,1.15)*vPanel.xy*77.0+vPanel.z*13.0;
+          float shard=carHash(vec3(floor(cut),step(1.0,fract(cut.x)+fract(cut.y))));
+          outgoingLight=mix(outgoingLight,shard>.62 ? outgoingLight*.45+env*(.07+.28*step(.94,shard)) : vec3(.023,.023,.026),smash);
         }
       } else {
         outgoingLight=mix(outgoingLight,env,fresnel*(cls==9.0 ? .5 : .32));
@@ -527,12 +556,15 @@ export function vehiclePaint(indoor = false, weather = null) {
       // locked to the body when the vehicle moves, pitches or turns.
       if(vPanel.w>.018) {
         float crease=sin(8.2*vPanel.x+6.7*vPanel.z+6.9*vPanel.y);
-        float scrape=abs(vPanel.y-.579+.024*crease-.063*vPanel.z);
-        vec3 cell=floor(vPanel.xyz*vec3(35.0,186.0,37.0));
-        float chip=fract(52.982*fract(dot(cell,vec3(.06711,.00584,.03404))));
-        float rub=smoothstep(.21,.88,vPanel.w+.14*crease)*(1.0-smoothstep(.006,.084,scrape));
+        // Broken streaks of exposed primer along the drag direction. Stagger
+        // each row so neighbouring scratches don't form a regular grid.
+        float scrape=vPanel.y-.579+.024*crease-.063*vPanel.z;
+        float row=floor(scrape*310.0);
+        float along=(vPanel.x+.83*vPanel.z)*8.0+fract(row*.618);
+        float chip=carHash(vec3(along,row,vCarSeed.x*16.0));
+        float rub=smoothstep(.21,.88,vPanel.w+.14*crease)*(1.0-smoothstep(.006,.075,abs(scrape)));
         outgoingLight*=1.0-vPanel.w*(.328+.121*crease);
-        if(vFinish.x==1.0) outgoingLight=mix(outgoingLight,vec3(.243,.233,.224)*mix(.08,1.0,carDay()),rub*chip);
+        if(vFinish.x==1.0) outgoingLight=mix(outgoingLight,vec3(.28,.26,.23)*mix(.08,1.0,carDay()),rub*mix(smoothstep(.42,.97,chip),.29,smoothstep(.005,.022,carPx)));
       }
       if(vFinish.z>0.0) {
         // Lit lamps: a hot core that clips white, falling to the lens colour at the rim.

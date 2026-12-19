@@ -2245,6 +2245,7 @@ export class Roam {
     v.speed = driving ? Math.min(st.speed, VEHICLES[v.kind].topSpeed) : 0;
     if (Number.isFinite(st.health) && st.maxHealth > 0) v.health = Math.min(v.health, v.health * st.health / st.maxHealth); // dents carry over
     if (st.damageZone) v.damageZone = { ...st.damageZone };
+    if (st.lastHit) v.lastHit = { ...st.lastHit };
     return this.addVehicle(v);
   }
 
@@ -3089,7 +3090,7 @@ export class Roam {
         vv.add({ kind: c.kind, x: c.x, y: c.y ?? this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed,
           signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
-          damageZone: c.damageZone, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
+          damageZone: c.damageZone, lastHit: c.lastHit, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
       }
       for (const u of this.systems.police.units) {
         const pv = u.vehicle;

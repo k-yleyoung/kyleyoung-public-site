@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VEHICLES } from './vehicle.js';
+import { brokenLampMask } from './vehicle-impact.js';
 import { vehicleHeadlightMounts } from './vehicles-view.js';
 import { MAX_VEHICLE_HEADLIGHTS as LIMIT } from './headlight-shader.js';
 
@@ -15,6 +16,7 @@ const vectors = () => Array.from({ length: LIMIT }, () => new THREE.Vector4());
 /** Reusable world uniforms. A low preset evaluates one pair, medium two and high three. */
 export class VehicleHeadlights {
   constructor(dims = VEHICLES) {
+    this.dims = dims;
     this.uniforms = {
       uHeadlightCount: { value: 0 },
       uHeadlightOrigin: { value: vectors() },
@@ -76,8 +78,13 @@ export class VehicleHeadlights {
   }
 
   #roadVehicle(v) {
-    return v && !v.wrecked && this.mounts.has(v.kind)
-      && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+    return v && !v.wrecked && !v.burnt && this.mounts.has(v.kind)
+      && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
+      && this.#lost(v) !== 3;
+  }
+
+  #lost(v) {
+    return brokenLampMask(v, v.maxHealth ?? this.dims[v.kind]?.health) & 3;
   }
 
   #consider(v, eye, remaining) {
@@ -103,12 +110,20 @@ export class VehicleHeadlights {
     const profile = high ? (cart ? HIGH.cart : HIGH.road) : cart ? LOW.cart : local ? LOW.local : LOW.nearby;
     this.euler.set(finite(v.pitch), -finite(v.heading), -finite(v.roll));
     const q = this.rotation.setFromEuler(this.euler);
-    const p = this.vector.copy(center).applyQuaternion(q);
+    // A lone surviving lens uses the same projection. Collapse both hot
+    // spots onto that mount and halve their combined output, including spill.
+    const lost = this.#lost(v);
+    const p = this.vector.copy(center);
+    if (lost) {
+      p.x += lost === 1 ? halfSpacing : -halfSpacing;
+      strength *= .5;
+    }
+    p.applyQuaternion(q);
     uHeadlightOrigin.value[index].set(v.x + p.x, v.y + p.y, v.z + p.z, strength * profile.power);
     p.set(0, 0, -1).applyQuaternion(q);
     uHeadlightAim.value[index].set(p.x, p.y, p.z, profile.range);
     p.set(1, 0, 0).applyQuaternion(q);
-    uHeadlightSide.value[index].set(p.x, p.y, p.z, halfSpacing);
+    uHeadlightSide.value[index].set(p.x, p.y, p.z, lost ? 0 : halfSpacing);
     p.set(0, 1, 0).applyQuaternion(q);
     uHeadlightUp.value[index].set(p.x, p.y, p.z, Number(high));
   }

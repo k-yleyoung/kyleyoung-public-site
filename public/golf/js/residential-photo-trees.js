@@ -43,6 +43,18 @@ function crownEntries(rows) {
 }
 const crowns = new Map(crownEntries([WOODROW_CROWN, ...SOUTHWEST_CROWN_FITS, ...FOREST_DRIVE_CROWNS]));
 
+// Ground views 2909–2927 and 2966–2983 show utility hardware in the
+// open verge at these specific high returns. Match the original dimensions
+// too, so new trees on the same grid squares survive a later survey.
+const utilityReturns = new Map([
+  [1214.5, 1769.5, 10.052], [1214.5, 1783.5, 9.418], [1214.5, 1800.5, 9.872],
+  [1214.5, 1806.5, 10.164], [1215.5, 1813.5, 9.849], [1215.5, 1818.5, 9.62],
+  [1215.5, 1839.5, 9.751], [1215.5, 1847.5, 10.439], [1215.5, 1873.5, 9.851],
+  [1216.5, 1943.5, 10.151], [1265.5, 2133.5, 10.091], [1319.5, 2133.5, 13.034],
+  [1334.5, 2132.5, 10.429], [1319.5, 2158.5, 10.105], [1319.5, 2167.5, 10.345],
+  [1319.5, 2185.5, 16.527], [1321.5, 2279.5, 12.526],
+].map(([x, z, h]) => [crownKey(x, z), [x, z, h, 2]]));
+
 // Keep the partial course and isolated tiles on their own tree surveys.
 // Build the expanded index once for both the renderer and the shadow pass.
 let coreCrowns;
@@ -76,11 +88,16 @@ export function applyResidentialPhotoTrees(course, vegetation) {
   if (!hasSurvey(course) || !trees?.length) return vegetation;
 
   const obsolete = [...OBSOLETE_TREE_RETURNS, ...(course.photoTreeExclusions ?? [])];
+  const assembled = course.outerEastAtlas && course.outerWestAtlas && course.outerSouthAtlas;
   const kept = [];
   let evergreen = -1;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], height = trees[i + 2], radius = trees[i + 3];
     const kind = trees[i + 4];
+    if (assembled && kind === 0 && radius === 2) {
+      const pole = utilityReturns.get(crownKey(x, z));
+      if (pole && sameReturn(x, z, height, radius, pole)) continue;
+    }
     if (obsolete.some(row => kind === (row[4] ?? 0) && sameReturn(x, z, height, radius, row))) continue;
     if (kind === 0 && sameReturn(x, z, height, radius, LAMBERT_EVERGREEN)) evergreen = kept.length;
     kept.push(i / 5);

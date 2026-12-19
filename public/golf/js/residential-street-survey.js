@@ -11,6 +11,8 @@ const streets = [
   ...WALNUT_SURVEY,
   ...WASHINGTON_SURVEY,
   ...LOCUST_SURVEY,
+  // Unmarked asphalt and grass shoulders on Paul, views 2910–2927.
+  { road: 18570116, from: [1221.8, 1985.2], to: [1215.9, 1739.8], finish: { markings: 'none', kerb: 'none' } },
   // Third from the rail crossing to Mitchell. Views 2961, 2964, 2967, 2969, 2972,
   // 2975 and 2977 show unstriped paving with a narrow light concrete lip.
   ...[
