@@ -117,10 +117,11 @@ function umbrella() {
 // greeting or a conversation, but never overrides the crossing pose.
 export function streetMotion(p, s, anim, gait, seed, t, rain) {
   const walking = anim === 'walk';
-  const casual = walking || anim === 'idle' || anim === 'chat' || anim === 'browse';
+  const watching = anim === 'watch-traffic';
+  const casual = walking || watching || anim === 'idle' || anim === 'chat' || anim === 'browse';
   if (!casual) {
     // Keep the same canopy through a crossing without changing the traffic glance.
-    return (anim === 'watch-traffic' || anim === 'sidestep') && hasUmbrella(seed, rain) ? 'umbrella' : null;
+    return anim === 'sidestep' && hasUmbrella(seed, rain) ? 'umbrella' : null;
   }
   const phase = (seed & 1023) * 0.00614;
   const breathe = Math.sin(t * (1.35 + ((seed >>> 10) & 7) * 0.078) + phase);
@@ -131,11 +132,14 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
   const shift = 0.038 * sway * (1 - stroll);
   p.torsoRx -= 0.012 + 0.099 * lean + 0.011 * breathe;
   p.headRx += 0.065 * lean + 0.014 * Math.sin(t * 2 + phase);
-  p.torsoRy += shift;
-  p.headRy += 0.1 * sway + 0.12 * Math.sin(t * 0.63 + phase * 2) - 0.35 * p.torsoRy;
+  // People supplies the driver's bearing while stopped. Ease the usual
+  // walking head movements back in after that last look down the lane.
+  const casualLook = watching ? 0 : 1 - (gait?.curb || 0);
+  p.torsoRy += shift * casualLook;
+  p.headRy += (0.1 * sway + 0.12 * Math.sin(t * 0.63 + phase * 2) - 0.35 * p.torsoRy) * casualLook;
   p.roll = -0.027 * Math.sin(cycle - 0.25) * stroll + shift * 0.48;
   p.headRoll = 0.035 * Math.cos(t * 0.71 + phase) - p.roll * 0.78;
-  if (anim === 'idle' || walking) {
+  if (anim === 'idle' || walking || watching) {
     const swing = (lean - 0.5) * 0.22 * stroll * Math.cos(cycle);
     p.elbowL += 0.045 + 0.16 * lean;
     p.elbowR += 0.17 - 0.1 * lean;
@@ -145,9 +149,11 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
     p.armL[1] -= 0.026 * (1 + lean);
   }
   const glance = clamp(s.glance || 0, -0.88, 0.88);
-  p.headRy -= glance * 0.84;
-  p.torsoRy -= glance * 0.16;
-  const greet = clamp(s.greeting || 0, 0, 1);
+  if (!watching) {
+    p.headRy -= glance * 0.84;
+    p.torsoRy -= glance * 0.16;
+  }
+  const greet = watching ? 0 : clamp(s.greeting || 0, 0, 1);
   p.headRx -= greet * 0.085;
   // Each speaker has a different reach and emphasis. Listeners shift
   // their gaze between the other person's face and their hand gestures.
@@ -165,9 +171,9 @@ export function streetMotion(p, s, anim, gait, seed, t, rain) {
     p.elbowL += .29*weight*(1+nod);
   }
   let item = hasUmbrella(seed, rain) ? 'umbrella' : null;
-  if (!item && (anim === 'idle' || walking || anim === 'browse')) {
+  if (!item && (anim === 'idle' || walking || watching || anim === 'browse')) {
     if (seed % 6 === 2) item = 'coffee';
-    else if ((seed % 6 === 3 || seed % 6 === 4) && !walking) item = 'phone';
+    else if ((seed % 6 === 3 || seed % 6 === 4) && !walking && !watching) item = 'phone';
   }
   if (item === 'coffee') {
     const raise = Math.max(0, Math.sin(.74*t+phase)) ** 4;

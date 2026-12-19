@@ -282,10 +282,14 @@ export function layoutMapMarks(marks, x, z, yaw, R, k) {
   for (const m of items) {
     const { p: [a, b], d } = m;
     const edge = d > R - 10;
-    const choices = edge
+    // A turn must stay at the junction. Hide it rather than moving it to
+    // another road when it overlaps the driver, compass or destination.
+    const turn = m.kind === 'turn';
+    if (turn && edge) continue;
+    const choices = turn ? [[a, b]] : edge
       ? [R - 10, R - 27].map((r) => [R + (a - R) * r / d, R + (b - R) * r / d])
       : [[a, b], ...(m.priority ? [[a + 20, b], [a, b - 20], [a - 20, b], [a, b + 20]] : [])];
-    const dot = m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
+    const dot = turn ? 8.5 : m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
     const spot = choices.find(([px, py]) => Math.hypot(px - R, py - R) < R - dot && room(px, py, dot));
     if (!spot) continue;
     occupied.push([...spot, dot]);
@@ -379,6 +383,20 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
 
   for (const m of result) {
     const [a, b] = m.spot;
+    if (m.kind === 'turn') {
+      g.save();
+      g.translate(a, b);
+      g.rotate(m.heading - yaw);
+      g.fillStyle = '#152923';
+      g.strokeStyle = '#ffdc9d';
+      g.lineWidth = 1.4;
+      g.beginPath(); g.arc(0, 0, m.dot, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.lineWidth = 2.6;
+      g.lineCap = g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(-4, 2); g.lineTo(0, -3); g.lineTo(4, 2); g.stroke();
+      g.restore();
+      continue;
+    }
     const color = m.colour ?? (m.kind === 'golf' ? '#ffe093' : '#a6cedc');
     g.fillStyle = m.edge ? '#273c34' : color;
     g.strokeStyle = m.edge ? color : '#1a2d28';

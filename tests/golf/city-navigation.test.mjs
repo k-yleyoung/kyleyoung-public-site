@@ -4,6 +4,7 @@ import test from 'node:test';
 import { CityAtlas } from '../../public/golf/js/city-atlas.js';
 import { clusterPlayerPins } from '../../public/golf/js/city-map-view.js';
 import { CityNavigation, distanceText, drivingInstruction } from '../../public/golf/js/city-navigation.js';
+import { layoutMapMarks } from '../../public/golf/js/roam-map.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { GREEN_HILLS } from '../../public/golf/js/east-area.js';
 import { DOWNTOWN } from '../../public/golf/js/south-area.js';
@@ -152,16 +153,30 @@ test('the driving cue counts down to a named turn and recovers after a driver mi
   ]);
   const finish = [68, 0];
   const trip = nav.directions(1, 24, finish, true);
-  assert.deepEqual(drivingInstruction(trip, 1, 24, 0), { kind: 'right', street: 'Fairway Street', distance: 24 });
+  const junction = { street: 'Fairway Street', pos: [0, 0], heading: Math.PI / 2 };
+  assert.deepEqual(drivingInstruction(trip, 1, 24, 0), { ...junction, kind: 'right', distance: 24 });
   assert.equal(nav.directions(1, 15, finish, true), trip);
-  assert.deepEqual(drivingInstruction(trip, 1, 15, 0), { kind: 'right', street: 'Fairway Street', distance: 15 });
+  assert.deepEqual(drivingInstruction(trip, 1, 15, 0), { ...junction, kind: 'right', distance: 15 });
   assert.equal(drivingInstruction(trip, 5, 1, Math.PI / 2), null, 'the driver completed the turn');
   const nearTurn = nav.directions(1, 2, finish, true);
   assert.equal(nav.directions(1, -10, finish), nearTurn, 'the ordinary map still reuses its cached route');
   const missed = nav.directions(1, -10, finish, true);
   assert.notEqual(missed, nearTurn, 'leaving the route can invalidate the driving cache early');
   assert.deepEqual(drivingInstruction(missed, 1, -10, 0), { kind: 'around' });
-  assert.deepEqual(drivingInstruction(missed, 1, -7, Math.PI), { kind: 'left', street: 'Fairway Street', distance: 7 });
+  assert.deepEqual(drivingInstruction(missed, 1, -7, Math.PI), { ...junction, kind: 'left', distance: 7 });
+});
+
+test('a turn stays on the intersection or yields to the driver, compass and destination', () => {
+  const turn = { kind: 'turn', pos: [0, 0], heading: Math.PI / 2, priority: 1.5 };
+  const marks = (distance, yaw = 0, others = []) =>
+    layoutMapMarks([turn, ...others], 0, distance, yaw, 84, .5).result;
+  assert.deepEqual(marks(80)[0].spot, [84, 44]);
+  assert.deepEqual(marks(80, Math.PI / 2)[0].spot, [44, 84]);
+  assert.deepEqual(marks(25), [], 'under the car');
+  assert.deepEqual(marks(142), [], 'under the compass');
+  assert.deepEqual(marks(200, Math.PI / 2), [], 'outside the map');
+  const end = { kind: 'job', pos: [5, 0], priority: 2 };
+  assert.deepEqual(marks(80, 0, [end]).map(m => m.kind), ['job']);
 });
 
 test('a curve that stays on the same road gives no intersection cue', () => {

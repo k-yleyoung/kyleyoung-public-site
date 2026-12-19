@@ -4,6 +4,63 @@ import { PARKED_TRIMS, VEHICLES } from '../../public/golf/js/vehicle.js';
 import { VEHICLE_BURNT, VEHICLE_FIRE, VEHICLE_LAMP, VEHICLE_TRIM } from '../../public/golf/js/vehicle-paint.js';
 import { VehicleViews, vehicleGeometry, wheelGeometry } from '../../public/golf/js/vehicles-view.js';
 
+test('nearby traffic steers into its actual arc, holds at rest and unwinds on the straight', t => {
+  const views = new VehicleViews(VEHICLES, { max: 4 });
+  t.after(() => views.dispose());
+  let clock = 0;
+  function angles(pose, detail = true) {
+    const { x, z, heading } = pose;
+    views.begin({ x, y: 1, z: z + (detail ? 0 : 40) });
+    views.add(Object.freeze({ kind: 'car', speed: 8, y: 0, ...pose }));
+    views.end(clock += 0.05);
+    const mesh = detail ? [...views.detailWheels.values()].find(m => m.count) : views.wheels;
+    // The first matrix column is the axle direction, independent of tyre
+    // spin. Remove body yaw and the half-turn on left-hand detail wheels.
+    const m = mesh.instanceMatrix.array;
+    return Array.from({ length: mesh.count }, (_, i) =>
+      Math.atan(Math.tan(Math.atan2(m[16 * i + 2], m[16 * i]) - heading)));
+  }
+  const straight = a => Math.abs(a) < 1e-5;
+  for (const sign of [1, -1]) {
+    // Turn through the +/-pi heading seam on an eight-metre radius.
+    const id = 'traffic:' + (sign + 5);
+    let pose, wheels;
+    for (let i = 0; i <= 10; i++) {
+      const h = sign * (3 + i * 0.05);
+      pose = { id, x: -8 * sign * Math.cos(h), z: -8 * sign * Math.sin(h), heading: Math.atan2(Math.sin(h), Math.cos(h)) };
+      wheels = angles(pose);
+      assert.equal(wheels.length, 4);
+      assert.ok(wheels.slice(2).every(straight));
+      if (i === 0) assert.ok(wheels.every(straight));
+      else assert.ok(wheels[1] > wheels[0] && wheels[0] * sign > 0 && wheels[1] * sign > 0);
+    }
+    assert.ok(wheels.slice(0, 2).every(a => Math.abs(a) > .23 && Math.abs(a) < .46));
+    const stopped = angles({ ...pose, speed: 0 }, false);
+    assert.ok(stopped.every((a, i) => Math.abs(a - wheels[i]) < 1e-5));
+    for (let i = 1; i <= 10; i++) {
+      pose.x += .4 * Math.sin(pose.heading);
+      pose.z -= .4 * Math.cos(pose.heading);
+      wheels = angles(pose);
+    }
+    assert.ok(wheels.every(straight));
+    assert.ok(angles({ ...pose, x: 100, heading: 0 }).every(straight), 'snapshot jump resets steering');
+    assert.ok(angles({ ...pose, x: 100.05, heading: .1, steer: 0 }).every(straight), 'driver input wins');
+  }
+  // The kingpin articulates independently. In an 18 m turn, the tractor
+  // steers around its tandem, not the midpoint of all four rear axles.
+  let rig;
+  for (let i = 0; i <= 12; i++) {
+    const heading = i * .025;
+    rig = angles({ id: 'traffic:90', kind: 'truck', length: 19.6, speed: 9, heading,
+      x: -18 * Math.cos(heading), z: -18 * Math.sin(heading) });
+  }
+  assert.equal(rig.length, 10);
+  assert.ok(Math.abs(rig[0] - Math.atan(4.65 / (18 + 1.03))) < .005);
+  assert.ok(Math.abs(rig[1] - Math.atan(4.65 / (18 - 1.03))) < .005);
+  assert.ok(rig.slice(2, 6).every(straight));
+  assert.ok(rig.slice(6).every(a => a < -.1));
+});
+
 test('road fleet lenses are authored into bounded body meshes', () => {
   for (const kind of ['car', 'pickup', 'police', 'suv', 'truck']) {
     const geometry = vehicleGeometry(kind, VEHICLES);

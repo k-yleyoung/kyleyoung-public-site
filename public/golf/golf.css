@@ -447,7 +447,7 @@ body.touch .rh-prompt { display: none; }
 body.touch .rh-beams { display: none; }
 body.touch .rh-notice { top: calc(64px + var(--safe-t)); max-width: calc(100% - 150px); left: calc(50% - 60px); }
 @media (orientation: portrait) {
-  body.touch .rh-driver-view .rh-radio { position: absolute; top: -50px; right: 0; }
+  body.touch .rh-driver-view .rh-radio { min-height: 44px; }
   body.touch .rh-driver-view .rh-notice {
     top: auto; bottom: calc(209px + var(--safe-b)); left: calc(12px + var(--safe-l)); transform: none;
     max-width: min(218px, calc(100vw - 24px - var(--safe-l) - var(--safe-r)));
@@ -936,6 +936,39 @@ body.touch .rh-street-name { font-size: 10px; padding: 3px; }
 .rh-speed-compact { position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; border: 0; }
 
 /* The dash stays clear of navigation, walking controls and the minimap. */
+.city-shortcuts {
+  position: fixed; z-index: 1001; display: flex; gap: 8px;
+  bottom: calc(14px + var(--safe-b)); right: calc(14px + var(--safe-r));
+}
+.city-shortcuts > button {
+  padding: 8px 12px; background: var(--panel); color: var(--cream); border: 1px solid var(--border);
+  border-radius: 7px; font: 650 13px/1.3 var(--sans); cursor: pointer;
+}
+.city-shortcuts > button:is(:hover,:focus-visible) { border-color: var(--action); color: var(--action); }
+.city-destinations {
+  position: absolute; right: 0; bottom: calc(100% + 8px); width: 250px; max-height: 60vh;
+  overflow: auto; padding: 10px; background: var(--panel); border-radius: 10px;
+}
+.city-shortcuts[data-mode=golf] { left: calc(14px + var(--safe-l)); right: auto; }
+.city-shortcuts[data-mode=golf] .city-destinations { left: 0; right: auto; }
+.city-shortcuts[data-mode=vehicle] { bottom: calc(166px + var(--safe-b)); right: calc(20px + var(--safe-r)); }
+.city-shortcuts[data-mode=vehicle] .city-destinations { max-height: min(60vh, 100dvh - 225px - var(--safe-b) - var(--safe-t)); }
+/* Keep the touch pad free, including the camera and horn above the pedals. */
+body.touch .city-shortcuts {
+  top: calc(12px + var(--safe-t)); bottom: auto; right: calc(64px + var(--safe-r)); left: auto; gap: 5px;
+}
+body.touch .city-shortcuts > button { min-height: 44px; padding: 6px 6px; font-size: 12px; }
+body.touch .city-shortcuts .city-destinations {
+  left: auto; right: 0; top: calc(100% + 6px); bottom: auto;
+  max-height: calc(100dvh - 76px - var(--safe-t) - var(--safe-b));
+}
+@media (max-height: 460px) {
+  body.touch .city-shortcuts { right: calc(170px + var(--safe-r)); }
+}
+@media (max-width: 389px) and (orientation: portrait) {
+  body.touch .city-shortcuts { right: calc(12px + var(--safe-r)); top: auto; bottom: calc(258px + var(--safe-b)); }
+  body.touch .city-shortcuts .city-destinations { top: auto; bottom: calc(100% + 5px); max-height: calc(100dvh - 325px - var(--safe-t) - var(--safe-b)); }
+}
 .rh-dash { position: absolute; bottom: calc(20px + var(--safe-b)); right: calc(20px + var(--safe-r)); width: 172px; border-radius: 13px; overflow: hidden; font-variant-numeric: tabular-nums; }
 .dash-readout { padding: 13px 15px 9px; }
 .dash-band { height: 6px; overflow: hidden; background: #4c5855; mask: repeating-linear-gradient(90deg,#000 0 5%,transparent 5% 6.25%); }
@@ -1006,7 +1039,7 @@ body.touch .rh-info .rh-toast:not(:last-child) { display: none; }
   body.touch #roam-hud .rh-job-title { font-size: 12px; }
   body.touch #roam-hud .rh-job-task { font-size: 11px; }
   body.touch #roam-hud .rh-mapbox { right: calc(67px + var(--safe-r)); }
-  body.touch #roam-hud .rh-radio { position: absolute; right: -60px; top: 0; padding: 5px; min-height: 44px; }
+  body.touch #roam-hud .rh-radio { position: absolute; right: -60px; top: 55px; padding: 5px; min-height: 44px; }
 }
 @media (max-height: 370px), (max-width: 640px) and (orientation: landscape) {
   body.touch #roam-hud .rh-mapbox { width: 76px; gap: 4px; }

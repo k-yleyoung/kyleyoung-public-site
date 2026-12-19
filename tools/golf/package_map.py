@@ -7,6 +7,30 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 GAME = Path(__file__).resolve().parents[2] / 'public/golf'
+MAP_MODULES = ('civic-data.js', 'south-workshops.js', 'city-footprints.js',
+               'survey-alignment.js', 'south-groves.js')
+# Static imports and re-exports in the overlay sources, including multiline
+# named lists and side-effect imports. Ignore paths in comments and JSDoc.
+MODULE_REF = re.compile(
+    r"""(?:^|;)[ \t]*(?:import|export)\b\s*(?:[\w$*,{}\s]+\bfrom\s*)?['"]([^'"\n]+)['"]""", re.MULTILINE)
+
+
+def map_modules():
+    """Collect the geographic overlays and their shared helpers once, even across cycles."""
+    root = GAME / 'js'
+    pending = [root / name for name in MAP_MODULES]
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for ref in MODULE_REF.findall(path.read_text(encoding='utf-8')):
+            target = (path.parent / ref).resolve()
+            if not ref.startswith(('./', '../')) or root not in target.parents or target.suffix != '.js':
+                raise ValueError(f'Unsupported map dependency in {path.name}: {ref}')
+            pending.append(target)
+    return seen
 
 
 def main():
@@ -15,11 +39,7 @@ def main():
     check = parser.parse_args().check
     inputs = [p for name in ('data', 'data2', 'licenses') for p in (GAME / name).rglob('*')
               if p.is_file() and p.name != '.DS_Store']
-    inputs.append(GAME / 'js/civic-data.js')
-    inputs.append(GAME / "js/south-workshops.js")
-    inputs.append(GAME / "js/city-footprints.js")
-    inputs.append(GAME / "js/survey-alignment.js")
-    inputs.append(GAME / "js/south-groves.js")
+    inputs.extend(map_modules())
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'map.zip'
         with ZipFile(path, 'w') as archive:

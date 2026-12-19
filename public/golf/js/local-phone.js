@@ -19,14 +19,9 @@ export class Phone {
     this.roam = roam; this.menu = menu;
     const el = this.el = (tag, css, text, onclick) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; if (onclick) { e.type = 'button'; e.onclick = () => { onclick(); e.blur(); }; } return e; };
     startCloud();
-    this.button = el('button', 'position:fixed;right:160px;bottom:14px;z-index:1001;padding:8px 14px;background:#1d3129;color:#f3efe2;border:1px solid #4b6a5c;border-radius:6px;font:600 14px system-ui;cursor:pointer', '📱 Phone (N)', () => this.toggle());
+    this.button = el('button', '', roam.touch ? 'Services' : 'Phone (N)', () => this.toggle());
     this.body = el('div', 'position:fixed;right:14px;bottom:62px;width:340px;height:min(640px,calc(100vh - 90px));overflow:auto;z-index:1004;display:none;box-sizing:border-box;padding:14px;background:#0d0f12f5;color:#eee;border:8px solid #000;border-radius:30px;font:14px system-ui');
-    document.body.append(this.button, this.body);
-    // On the golf course both buttons move bottom-left so they don't cover the swing bar.
-    setInterval(() => {
-      const golf = roam.player?.mode === 'golf';
-      for (const [b, normal, away] of [[menu.open, 14, 14], [this.button, 160, 250]]) Object.assign(b.style, { left: golf ? away + 'px' : 'auto', right: golf ? 'auto' : normal + 'px' });
-    }, 300);
+    document.body.append(this.body);
     addEventListener('keydown', e => {
       // Keep typing from driving the game. This runs before the field sees the key, so Enter is handled here.
       if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) { e.stopPropagation(); if (e.code === 'Enter') document.activeElement.onEnter?.(); return; }

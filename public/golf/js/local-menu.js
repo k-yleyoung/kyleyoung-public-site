@@ -25,9 +25,15 @@ export class LocalMenu {
     this.hoops = new Hoops(roam);
     this.crime = new Crime(roam);
     this.side = el('div', 'position:fixed;left:384px;top:118px;z-index:1000;width:190px;max-height:75vh;overflow:auto;display:none');
-    this.open = el('button', BTN + ';position:fixed;right:14px;bottom:14px;width:auto;z-index:1001', 'Teleport (Y)', () => this.press());
-    this.panel = el('div', 'position:fixed;right:14px;bottom:62px;width:250px;max-height:60vh;overflow:auto;z-index:1001;padding:10px;background:#0f1c17ee;border-radius:10px;display:none');
-    document.body.append(this.side, this.open, this.panel);
+    const travel = roam.touch ? 'Travel' : 'Teleport (Y)';
+    const marked = roam.touch ? 'To pin' : 'Teleport to marked spot (Y)';
+    this.open = el('button', '', travel, () => this.press());
+    this.panel = el('div', 'display:none');
+    this.panel.className = 'city-destinations';
+    const shortcuts = el('div', '');
+    shortcuts.className = 'city-shortcuts';
+    shortcuts.append(this.phone.button, this.open, this.panel);
+    document.body.append(this.side, shortcuts);
     const act = (label, run) => this.side.append(el('button', BTN, label, run));
     const leave = name => () => { roam.town.close(); roam.hud.emit(name); };
     act('Resume', () => roam.town.close());
@@ -43,18 +49,22 @@ export class LocalMenu {
     addEventListener('keydown', e => { if (e.code === 'Escape') { this.toggle(false); this.phone.toggle(false); } }, true);
     setInterval(() => {
       // A marked spot only lasts while the map is open.
-      if (!roam.town?.atlas?.active) this.spot = null;
-      this.open.textContent = this.spot ? 'Teleport to marked spot (Y)' : 'Teleport (Y)';
+      const atlas = !!roam.town?.atlas?.active;
+      if (!atlas) this.spot = null;
+      const label = this.spot ? marked : travel;
+      if (this.open.textContent !== label) this.open.textContent = label;
+      const mode = atlas ? 'atlas' : roam.player.mode;
+      if (shortcuts.dataset.mode !== mode) {
+        shortcuts.dataset.mode = mode;
+        this.side.style.display = atlas ? 'block' : 'none';
+      }
     }, 100);
-    setInterval(() => { this.open.style.bottom = roam.player.mode === 'vehicle' && !roam.town?.atlas?.active ? '150px' : '14px'; this.panel.style.bottom = parseInt(this.open.style.bottom) + 48 + 'px'; this.side.style.display = roam.town?.atlas?.active ? 'block' : 'none'; }, 100);
   }
 
   // With a spot marked on the map, go there; otherwise show the list of places.
   press() {
     if (this.spot && this.roam.town?.atlas?.active) {
-      const spot = this.spot;
-      this.spot = null;
-      this.go(spot, !this.roam.myVehicle());
+      this.go(this.spot, !this.roam.myVehicle());
     } else this.toggle();
   }
 
@@ -71,14 +81,29 @@ export class LocalMenu {
 
   // Land on the nearest road point, facing along it, so it works in a car too.
   go([x, z], exact = false) {
+    // Shared vehicles stay in the city. Release the seat at its actual
+    // position before travelling, so peers never see a car jump across town.
+    const r = this.roam;
+    const parked = r.net?.online && r.myVehicle();
+    if (parked) {
+      const hint = r.vehicleExitHint(parked);
+      if (hint) {
+        r.hud.toast(hint);
+        return;
+      }
+      if (!r.exitVehicle()) return;
+      r.seatMotion = null;
+    }
     let best = null, d = 150;
     if (!exact) for (const r of this.roam.course.roads ?? []) (r.pts ?? []).forEach((p, i) => {
       const k = Math.hypot(p[0] - x, p[1] - z);
       if (k < d) { d = k; const q = r.pts[i + 1] ?? r.pts[i - 1] ?? p; best = [p[0], p[1], Math.atan2(q[0] - p[0], p[1] - q[1])]; }
     });
-    if (this.roam.town?.atlas?.active) this.roam.town.close();
+    this.spot = null;
+    if (r.town?.atlas?.active) r.town.close();
     this.panel.style.display = 'none';
-    this.roam.teleport(...(best ?? [x, z]));
+    if (parked) r.hud.toast('Vehicle parked. Arriving on foot.');
+    return r.teleport(...(best ?? [x, z]));
   }
 
   toggle(show = this.panel.style.display === 'none', fromPhone = false) {

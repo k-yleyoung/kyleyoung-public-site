@@ -593,25 +593,42 @@ export class People {
       p.torsoRy = scan * p.torsoRy - .22 * lookAt;
     }
     const walking = anim === 'walk' || anim === 'run' || anim === 'flee' || anim === 'sidestep' || anim === 'push-bike';
+    const watching = anim === 'watch-traffic' && seed && !this.still && distance < 36;
     let gait = this.gaits.get(s.id);
     if (!sk && s.id != null && (walking || anim === 'idle' || anim === 'watch-traffic')) {
-      if (!gait && (walking || s.floorAt)) {
+      if (!gait && (walking || s.floorAt || watching)) {
         gait = gaitState(x, y, z, this.clock);
         this.gaits.set(s.id, gait);
       }
-      if (gait) advanceGait(gait, x, y, z, heading, this.clock, k);
+      if (gait) {
+        // Keep the brake and weight transfer alive through a curb wait.
+        // Release the staggered feet gradually as the stride resumes.
+        if (watching) gait.curb = 1;
+        else if (gait.curb) {
+          const dt = this.clock - gait.time;
+          gait.curb = anim === 'walk' && !this.still && dt >= 0 && dt <= .24 ? Math.max(0, gait.curb - 4 * dt) : 0;
+        }
+        advanceGait(gait, x, y, z, heading, this.clock, k);
+      }
     } else if (gait) {
       this.gaits.delete(s.id);
       gait = null;
     }
     if (s.hidden) return gait?.footfall;
+    if (anim === 'walk' && gait?.curb) {
+      // Fade out the curb stance before resuming the idle head sway.
+      p.headRy *= 1 - gait.curb;
+      p.headRx -= .04 * gait.curb;
+      p.armL[1] -= .06 * gait.curb;
+      p.armR[1] += .06 * gait.curb;
+    }
     this.contacts?.person(s);
     const i = this.count++;
     const P = this.parts;
     const dancing=anim==='dance' && Number.isFinite(s.danceBeat);
-    const articulated = dancing || !!sk || (gait && (gait.weight > 0.008 || s.floorAt));
-    const natural = !sk && this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run');
-    const rest = articulated && natural && !walking ? 1 - gait.weight : 0;
+    const articulated = dancing || !!sk || (gait && (gait.weight > 0.008 || s.floorAt || gait.curb));
+    const natural = !sk && this.camera && !s.weapon && !s.guard && (anim === 'idle' || anim === 'walk' || anim === 'run' || watching);
+    const rest = articulated && natural ? (1 - gait.weight) * (walking ? gait.curb || 0 : 1) : 0;
     const shift = this.still ? 0 : Math.sin(.81*t + .4*Math.sin(.52*t));
     const balance = dancing ? dancePose(p,s.danceBeat) : articulated && natural ? .043 * shift * rest -
       .031 * gait.weight * Math.sin(TAU * (gait.phase - .064)) : 0;

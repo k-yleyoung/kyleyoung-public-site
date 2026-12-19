@@ -4,7 +4,7 @@
 // wrapper on drawMap that paints over the finished minimap.
 
 const STYLE = `
-.pz-radio { position: absolute; left: calc(16px + var(--safe-l, 0px)); bottom: calc(236px + var(--safe-b, 0px)); width: min(360px, 46vw);
+.pz-radio { position: absolute; left: 0; bottom: calc(100% + 10px); width: min(360px, 46vw);
   display: flex; flex-direction: column; gap: 4px; pointer-events: none; font: 600 12px/1.35 var(--sans, system-ui); }
 .pz-radio p { margin: 0; padding: 5px 9px 5px 22px; border-radius: 5px; background: rgba(10, 13, 18, .82); color: #d9e6f2;
   border-left: 3px solid #5aa8ff; position: relative; transition: opacity .6s linear; }
@@ -18,7 +18,8 @@ const STYLE = `
 .pz-outcome.on b { transform: scale(1); }
 .pz-outcome.wasted b { color: #c8282a; }
 .pz-outcome small { display: block; margin-top: 14px; text-align: center; font: 700 15px/1.3 var(--sans, system-ui); color: #e9eef2; -webkit-text-stroke: 0; text-shadow: 0 2px 8px #000; }
-body.touch .pz-radio { bottom: auto; top: calc(150px + var(--safe-t, 0px)); left: calc(12px + var(--safe-l, 0px)); width: min(260px, 44vw); font-size: 10.5px; }
+body.touch .pz-radio { position: static; width: 100%; font-size: 10.5px; }
+body.touch .pz-radio:empty, body.touch .pz-radio p:not(:last-child) { display: none; }
 `;
 
 export class PoliceHud {
@@ -53,7 +54,11 @@ export class PoliceHud {
     this.outcomeNote = document.createElement('small');
     this.outcomeText.append(this.outcomeNote);
     this.outcomeBox.append(this.outcomeText);
-    hud.root.append(this.radio, this.outcomeBox);
+    // The touch layout stacks navigation and messages at the upper left.
+    // On desktop, keep the feed directly above the variable-height radar.
+    if (roam.touch) hud.job.after(this.radio);
+    else hud.mapBox.append(this.radio);
+    hud.root.append(this.outcomeBox);
     this.shownLine = null;
     this.items = [];
     this.outcomeKind = null;

@@ -51,7 +51,7 @@ export async function estateScreen(phone) {
     const row = phone.el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px');
     const button = (text, fn) => row.append(phone.el('button', 'flex:1;padding:8px;border:0;border-radius:16px;background:#2fd07a;color:#000;font:700 12px system-ui;cursor:pointer', text, fn));
     button('Real photos', () => window.open(`https://www.zillow.com/homes/${encodeURIComponent(h.a + ', Chillicothe, MO 64601')}_rb/`, '_blank', 'noopener'));
-    button('Go there', () => { phone.toggle(false); roam.teleport(...h.pos); });
+    button('Go there', () => { phone.toggle(false); phone.menu.go(h.pos, true); });
     const pay = async (amount, loan) => { if (bank.cash < amount) return roam.hud.toast(`You need ${money(amount)} in cash.`); const status = await shared('claim', h.a); if (status !== 200) { roam.hud.toast(status === 409 ? 'Someone just bought it.' : 'Could not reach the ownership record. Try again.'); return estateScreen(phone); } if (mine()[h.a]) return; bank.move(-amount); bank.note(`Home · ${h.a} · ${money(amount)}`); owned[h.a] = { loan }; save(); roam.hud.toast(`${h.a} is yours.`); };
     const other = others?.[h.a];
     if (other && !other.mine) box.append(phone.el('div', 'color:#ff6b7d;font:700 12px system-ui;margin-top:4px', `SOLD · bought by ${other.name}`));

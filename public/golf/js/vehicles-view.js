@@ -20,12 +20,37 @@ const SIGNAL_LAMPS = 96;
 const SIGNAL_AMBER = [1, 0.5, 0.04];
 
 /** Wheelbase and track from a model's wheel layout, used for per-tyre steering. */
-function axleLayout(wheels) {
-  const front = wheels.filter((w) => w.front), rear = wheels.filter((w) => !w.front);
+function axleLayout(wheels, hitch) {
+  // Measure a semi's wheelbase to the tractor's drive axles. The trailer
+  // follows its own arc about the kingpin.
+  const front = wheels.filter((w) => w.front);
+  const rear = wheels.filter((w) => !w.front && (hitch == null || w.z <= hitch + TRAILER_AXLES));
   const mean = (list, key) => list.reduce((sum, w) => sum + w[key], 0) / Math.max(1, list.length);
   const base = front.length && rear.length ? Math.abs(mean(front, 'z') - mean(rear, 'z')) : 0;
   const track = front.length ? Math.max(...front.map((w) => w.x)) - Math.min(...front.map((w) => w.x)) : 0;
   return { base, track };
+}
+
+// Ambient cars follow lane curves without a steering input. Infer the rack
+// angle from signed curvature and ease over distance, so a stopped vehicle
+// holds its lock and a low simulation tick rate doesn't make the tyres twitch.
+function trafficSteer(s, frame, x, z, heading, speed, base, limit, elapsed) {
+  const dx = x - (s.turnX ?? x), dz = z - (s.turnZ ?? z);
+  const travel2 = dx * dx + dz * dz;
+  let yaw = heading - (s.turnHeading ?? heading);
+  yaw -= Math.round(yaw / (2 * Math.PI)) * (2 * Math.PI);
+  // Don't turn a camera cut, snapshot correction or crash spin into full lock.
+  const reset = s.turnFrame !== frame - 1 || elapsed > 0.25 || elapsed < 0
+    || travel2 > 25 || Math.abs(yaw) > 0.6;
+  s.turnX = x; s.turnZ = z; s.turnHeading = heading; s.turnFrame = frame;
+  if (reset) { s.turnAngle = 0; return 0; }
+  if (travel2 < 1e-6 || Math.abs(speed) < 0.05) return s.turnAngle;
+  if (yaw === 0 && s.turnAngle === 0) return 0;
+  const travel = Math.sqrt(travel2);
+  const target = THREE.MathUtils.clamp(Math.atan(base * yaw * Math.sign(speed) / travel), -limit, limit);
+  s.turnAngle += (target - s.turnAngle) * travel / (travel + 0.38);
+  if (Math.abs(s.turnAngle) < 0.001) s.turnAngle = 0;
+  return s.turnAngle;
 }
 
 // ---------- geometry builder ----------
@@ -1990,8 +2015,14 @@ export class VehicleViews {
     if (v.wrecked) c.lerp(SOOT, 0.85);
     mesh.setColorAt(i, c);
 
+    const axle = K.wheels.length ? (K.axle ??= axleLayout(K.wheels, K.hitch)) : null;
+    let steer = THREE.MathUtils.clamp(Number.isFinite(v.steer) ? v.steer : 0, -0.7, 0.7);
     if (spin && (tracked || K.wheels.length)) {
       const elapsed = this.time - spin.lastSample;
+      if (axle && (close || mid || !this.eye) && v.steer == null && !v.wrecked && !v.burnt
+          && typeof v.id === 'string' && v.id.startsWith('traffic:')) {
+        steer = trafficSteer(spin, this.frame, x, z, heading, speed, axle.base, this.dims[v.kind]?.maxSteer ?? 0.5, elapsed);
+      }
       if (elapsed > 0 && elapsed <= 0.25 && spin.lastSpeed - Math.abs(speed) > 2.6 * elapsed) spin.brakeUntil = this.time + 0.22;
       spin.lastSpeed = Math.abs(speed);
       spin.lastSample = this.time;
@@ -2027,14 +2058,12 @@ export class VehicleViews {
       this.#queueGlow(K, mesh, root, v.lights, braking, reversing, back, broken);
     }
     const wheelAngle = spin ? spin.wheel : 0;
-    const steer = THREE.MathUtils.clamp(Number.isFinite(v.steer) ? v.steer : 0, -0.7, 0.7);
     const nearby = closeRim && K.wheels.length && K.kind !== 'cart' ? this.#wheelBatch(K.wheelStyle) : null;
     const detailed = nearby && nearby.count + K.wheels.length <= nearby.instanceMatrix.count;
     const wheels = detailed ? nearby : this.wheels;
     // Suspension transfers weight through the shell. Contact patches follow
     // the terrain even as the nose dives under braking or rebounds on impact.
     let axles = root;
-    const axle = K.wheels.length ? (K.axle ??= axleLayout(K.wheels)) : null;
     let grade = Number.isFinite(v.wheelPitch) ? v.wheelPitch : pitch;
     let bank = Number.isFinite(v.wheelRoll) ? v.wheelRoll : roll;
     const flat = v.deflation;

@@ -315,6 +315,8 @@ export class RoamHud {
     if (this.navArrow.textContent !== arrow) this.navArrow.textContent = arrow;
     if (this.navText.textContent !== text) this.navText.textContent = text;
     if (this.navDistance.textContent !== distance) this.navDistance.textContent = distance;
+    const near = Number.isFinite(guide.distance) && guide.distance <= 35;
+    if (this.navDistance.classList.contains('near') !== near) this.navDistance.classList.toggle('near', near);
   }
 
   showJobLine(text, seconds = 5) {
@@ -437,6 +439,9 @@ export class RoamHud {
     }
     const marks = [...this.marks, ...(globalThis.localMapMarks ?? [])];
     if (job?.pos) marks.push({ kind: 'job', pos: job.pos, colour: job.colour ?? '#f7cf78', mark: '', priority: 2 });
+    const turn = job?.guidance;
+    if (turn?.pos && Number.isFinite(turn.heading))
+      marks.push({ kind: 'turn', pos: turn.pos, heading: turn.heading, priority: 1.5 });
     for (const p of peers) {
       if (Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: 1 });
     }
@@ -775,7 +780,9 @@ body.touch .rh-wslots { display: none; }
 .rh-nav { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 7px; margin-top: 5px; }
 .rh-nav-arrow { color: #f7cf78; font: 750 21px/1 system-ui, sans-serif; text-align: center; }
 .rh-nav-text { color: #f9f6ee; font: 600 13px/1.25 var(--sans); overflow-wrap: anywhere; }
-.rh-nav-distance { color: #ffdc9d; font: 750 11px/1.2 var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rh-nav-distance { color: #ffdc9d; background: #ffdc9d1a; padding: 3px 6px; border-radius: 5px; font: 750 11px/1.2 var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rh-nav-distance:empty { display: none; }
+.rh-nav-distance.near { background: #ffdc9d; color: #162923; }
 .rh-pip { width: 16px; height: 18px; background: rgba(255, 255, 255, .16); clip-path: polygon(50% 0, 100% 18%, 92% 66%, 50% 100%, 8% 66%, 0 18%); }
 .rh-pip.on { background: #5aa8ff; }
 .rh-heat.seen .rh-pip.on { animation: rh-pulse .7s ease-in-out infinite alternate; }

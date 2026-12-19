@@ -936,6 +936,13 @@ export class Peds {
       return;
     }
     const w = this._ww[p._w];
+    // Finish the last lane check over the first step off the curb. The
+    // crossing still has priority over any social attention or greeting.
+    if (p.state === WALK && w?.crossing && !p._react) {
+      p.glance += clamp(-p.glance, -3.4 * h, 3.4 * h);
+      p.greeting = p._interest = 0;
+      return;
+    }
     const relaxed = w && !w.crossing && p._hurry <= 0 && !p.memorySeconds && !p._react &&
       ((p.state === WALK && p._pace < 2) || (p.state === STAND && (p._why === WHY_PAUSE || p._why === WHY_BROWSE)));
     if (!relaxed) {

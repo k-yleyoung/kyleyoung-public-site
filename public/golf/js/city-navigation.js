@@ -46,7 +46,10 @@ function streetTurns(street, ways) {
         || (incoming.name && incoming.name === outgoing.name)) continue;
     const angle = Math.atan2(dx * outZ - dz * outX, dx * outX + dz * outZ);
     if (Math.abs(angle) < Math.PI / 6) continue;
-    turns.push({ kind: angle > 0 ? 'right' : 'left', street: outgoing.name, distance });
+    // Keep the junction and departure bearing with the cue. Cached routes and
+    // long race legs can then share the same turn without a second road scan.
+    turns.push({ kind: angle > 0 ? 'right' : 'left', street: outgoing.name, distance,
+      pos: street[i], heading: Math.atan2(outX, -outZ) });
   }
   return turns;
 }
