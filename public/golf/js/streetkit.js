@@ -31,7 +31,7 @@ import { CIVIC_MAP } from './civic-data.js';
 import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { streetLampHead } from './street-lights.js';
-import { signalHeads, signalLensVertices } from './traffic-signals.js';
+import { signalHeads, signalLensCenter, signalLensVertices } from './traffic-signals.js';
 import { buildRoadSign } from './road-signs.js';
 import { buildSignalSpan, buildSteelPole } from './transmission-poles.js';
 
@@ -524,6 +524,11 @@ export function planStreets(world, keyOf) {
         if (!arm && plan.strict) continue;
         if (arm) Object.assign(signal, { x: arm.x, z: arm.z, reach: arm.reach ?? signal.reach,
           headCount: arm.heads, hang: arm.hang, mount: arm.mount, wire: arm.wire });
+        // On Washington the green blade reads across the approach. Keep
+        // the surveyed pair of names even on the one-way side streets.
+        if (arm && plan.group === 'washington-downtown') {
+          signal.crossStreet = plan.name.split(' & ')[Math.abs(dz) > Math.abs(dx) ? 1 : 0]?.toUpperCase();
+        }
       }
       add(signal);
     }
@@ -627,6 +632,63 @@ function disc(buf, x, y, z, r, n, col, mat) {
 
 const bladeGreen = lin('#236948');
 const zinc = lin('#abb3b5');
+
+// Galvanized mast, flanged base and control access panel. The shaft and
+// tapered arm share the street mesh with the housing and hooded lenses.
+function buildMast(buf, signs, item, head) {
+  const { x, z, heading, crossStreet } = item;
+  const { base:y, rx, rz, fx, fz } = head;
+  const reach = Math.max(4, item.reach);
+  const point = (along, up, front) => [x + rx*along + fx*front, y + up, z + rz*along + fz*front];
+  const tube = (sides, ring) => {
+    let a = ring(0);
+    for (let i=1; i<=sides; i++) {
+      const b = ring(2*Math.PI*i/sides);
+      buf.face([a[0], b[0], b[1], a[1]], C.metal, MAT.METAL);
+      a = b;
+    }
+  };
+  tube(10, a => [point(.15*Math.cos(a), .18, .15*Math.sin(a)), point(.096*Math.cos(a),6.76,.096*Math.sin(a))]);
+  tube(8, a => [point(0,6.47+.116*Math.cos(a),-.116*Math.sin(a)),
+    point(reach,6.39+.06*Math.cos(a),-.06*Math.sin(a))]);
+  disc(buf,x,y+6.76,z,.097,10,zinc,MAT.METAL);
+  box(buf,x,y-.15,z,.54,.34,.54,heading,C.kerb,MAT.CONCRETE);
+  box(buf,x,y+.19,z,.43,.064,.43,heading,zinc,MAT.METAL);
+  box(buf,x+fx*.15,y+.5,z+fz*.15,.135,.32,.026,heading,C.post,MAT.METAL);
+  box(buf,x,y+6.29,z,.276,.34,.27,heading,zinc,MAT.METAL);
+  if (!crossStreet) return;
+  const left = .34, right = Math.min((item.headCount === 1 ? .9 : .45)*reach-.33, left+.19*crossStreet.length+.47);
+  const width = right-left, centre = (right+left)/2;
+  for (const a of [left+.19,right-.19]) {
+    box(buf,x+rx*a,y+6.01,z+rz*a,.055,.42,.07,heading,zinc,MAT.METAL);
+  }
+  box(buf,x+rx*centre,y+5.54,z+rz*centre,width,.54,.08,heading,zinc,MAT.METAL);
+  const panel = (inset, depth) => [point(right-inset,5.54+inset,depth),point(left+inset,5.54+inset,depth),
+    point(left+inset,6.08-inset,depth),point(right-inset,6.08-inset,depth)];
+  buf.face(panel(.017,.043),bladeGreen,MAT.PLAIN);
+  signs.push({kind:'street-name', text:crossStreet, painted:true, ink:'#f6faf5', corners:panel(.055,.052)});
+}
+
+function buildSignalHead(buf, head, heading) {
+  const {x, z, base:y, fx, fz, rx, rz} = head;
+  box(buf,x,y+5.19,z,.366,1.12,.272,heading,C.yellow);
+  box(buf,x+fx*.15,y+5.21,z+fz*.15,.33,1.08,.027,heading,C.black);
+  box(buf,x,y+6.31,z,.094,.14,.094,heading,C.post,MAT.METAL);
+  for (const [i,colour] of [C.red,C.amber,C.green].entries()) {
+    buf.face(signalLensVertices(head,i),colour.map(v=>v*.055),MAT.PLAIN);
+    const [cx, cy, cz] = signalLensCenter(head,i);
+    // Cut the lower half of each visor away to keep a nearby driver's
+    // sight line open. No transparent surfaces or separate draw calls.
+    const rim = (j,d) => {
+      const a = Math.PI*j/6, u = .132*Math.cos(a);
+      return [cx + rx*u + fx*d, cy + .132*Math.sin(a), cz + rz*u + fz*d];
+    };
+    for (let j=0; j<6; ++j) {
+      const q = [rim(j,-.01),rim(j+1,-.01),rim(j+1,.158),rim(j,.158)];
+      buf.face(q,C.black,MAT.PLAIN); // street material is double sided
+    }
+  }
+}
 
 // Blades sit above the bracket, with a bevel at each corner and legible
 // text on both faces. The atlas shares one row across all copies in a tile.
@@ -1201,20 +1263,12 @@ export function buildStreetItems(buf, world, items) {
       buildStop(buf, signs, it, h(it.x, it.z));
     } else if (it.type === 'signal') {
       const heads = signalHeads(it, h);
-      const { base: y, rx: ax, rz: az } = heads[0];
-      if (it.mount !== 'span') {
-        box(buf, it.x, y - 0.2, it.z, 0.3, 7.0, 0.3, it.heading, C.metal, MAT.METAL);
-        // Mast arm reaching over the arriving lanes (to the traveller's left, from the right kerb).
-        const reach = Math.max(4, it.reach);
-        box(buf, it.x + ax * reach / 2, y + 6.4, it.z + az * reach / 2, reach, 0.18, 0.18, it.heading, C.metal, MAT.METAL);
-      }
+      const { base: y } = heads[0];
+      if (it.mount !== 'span') buildMast(buf, signs, it, heads[0]);
       for (const head of heads) {
         // Span-wire heads hang on a hanger from the messenger wire above them.
         if (it.mount === 'span') box(buf, head.x, y + 6.3, head.z, 0.05, Math.max(0.1, (it.wire ?? 7.6) - 6.3), 0.05, it.heading, C.black, MAT.METAL);
-        box(buf, head.x, y + 5.2, head.z, 0.36, 1.1, 0.3, it.heading, C.yellow, MAT.PLAIN);
-        [C.red, C.amber, C.green].forEach((colour, i) => {
-          buf.face(signalLensVertices(head, i), colour.map(v => v * 0.055), MAT.PLAIN);
-        });
+        buildSignalHead(buf,head,it.heading);
       }
     } else if (it.type === 'place') {
       const y = h(it.x, it.z);

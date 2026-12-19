@@ -14,6 +14,7 @@ import { normalSignal, signalLit, signalMounts } from './car-signals.js';
 import { LampGlow } from './car-lamp-glow.js';
 import { buildCarBody, carVariant, hasCarBody, BODY_VARIANTS, CAR_EXTRAS, CAR_PANE } from './car-body.js';
 import { markDoorGlass } from './car-theft-glass.js';
+import { seatDriver } from './car-driver.js';
 
 /** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
 const SIGNAL_LAMPS = 96;
@@ -1486,7 +1487,10 @@ export function wheelGeometry() {
 // axles, and let the hood buckle above the impact instead of scaling the car.
 function addCrumpleMask(geometry, spec) {
   const pos = geometry.attributes.position;
-  const weights = new THREE.Int8BufferAttribute(new Int8Array(pos.count*3),3,true);
+  // Include the finish ID in the fourth byte so the driver can use the
+  // released vertex attribute even on 16-slot WebGL implementations.
+  const weights = new THREE.Int8BufferAttribute(new Int8Array(pos.count*4),4,true);
+  const finish = geometry.attributes.aFinish;
   const smooth = THREE.MathUtils.smoothstep;
   for (let i=0;i<pos.count;i++) {
     const x=pos.getX(i)*2/spec.width, z=pos.getZ(i)*2/spec.length, y=pos.getY(i)/spec.height;
@@ -1495,7 +1499,7 @@ function addCrumpleMask(geometry, spec) {
       (1-smooth(y,.612,.873))*smooth(y,.087,.403);
     const fold = smooth(y,.198,.602)*(1-smooth(y,.627,.888))*
       Math.sin(13.2*Math.abs(z)-2.73);
-    weights.setXYZ(i,flank,fold,end);
+    weights.setXYZW(i,flank,fold,end,finish.getX(i)/127);
   }
   geometry.setAttribute('aBuckle',weights);
 }
@@ -1806,10 +1810,11 @@ export class VehicleViews {
     const geometry = vehicleGeometry(kind, this.dims, close, variant);
     packChassisCabin(kind, this.dims, geometry, variant);
     const spec = this.dims[kind] ?? DEFAULT_DIMS[kind];
-    addCrumpleMask(geometry, spec);
     tagDoorGlass(geometry, close, kind);
+    addCrumpleMask(geometry, spec);
     const attribute = n => new THREE.InstancedBufferAttribute(new Uint8Array(cap * n), n, true).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aVehicleState', attribute(2));
+    geometry.setAttribute('aDriver', attribute(4));
     geometry.setAttribute('aDentZone', attribute(4));
     // Door swing per door (front left, front right, rear left, rear right), and the latest blow with the glass:
     // hit coordinate along the struck side, the side, door-pane levels (2 bits each) and other broken panes.
@@ -1926,6 +1931,7 @@ export class VehicleViews {
    * Queue one vehicle for this frame.
    * @param {{kind: string, x: number, y: number, z: number, heading: number, pitch?: number, roll?: number,
    *   wheelPitch?: number, wheelRoll?: number, steer?: number, speed?: number, colour?: number, health?: number, maxHealth?: number, wrecked?: boolean,
+   *   occupied?: boolean, driverLook?: number[],
    *   siren?: boolean, rotor?: number, lights?: boolean, braking?: boolean, driveLoad?: number, cockpit?: boolean, trimId?: string, damageZone?: object, id?: any}} v
    *   y is the ground under the wheels or skids. `id` keeps wheel and rotor spin continuous.
    */
@@ -2042,6 +2048,10 @@ export class VehicleViews {
       if (reversing) appearance |= VEHICLE_LAMP.REVERSE;
     }
     mesh.geometry.attributes.aVehicleState.setXY(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255);
+    // Zero in the fourth byte keeps distant cars on the simple silhouette.
+    if ((appearance & VEHICLE_DRIVER) && distance < 75 ** 2) {
+      seatDriver(mesh.geometry.attributes.aDriver, i, spin, v, steer, speed, this.time, distance < 16 ** 2);
+    } else mesh.geometry.attributes.aDriver.setXYZW(i, 0, 0, 0, 0);
     // Older snapshots only have health. Estimate a mild frontal bend until a
     // real contact is available. A repaired car always clears the old slot.
     const damage = v.wrecked ? 1 : 1-k;
@@ -2434,6 +2444,7 @@ export class VehicleViews {
 
     for (const mesh of this.chassisBatches) {
       uploadInstances(mesh.geometry.attributes.aVehicleState, mesh.count);
+      uploadInstances(mesh.geometry.attributes.aDriver, mesh.count);
       uploadInstances(mesh.geometry.attributes.aDentZone, mesh.count);
       uploadInstances(mesh.geometry.attributes.aDoorOpen, mesh.count);
       uploadInstances(mesh.geometry.attributes.aCarHit, mesh.count);

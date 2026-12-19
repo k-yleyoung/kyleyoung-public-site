@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MAT_PBR_GLSL, matEnvironmentGLSL } from './mat-pbr.js';
+import { CAR_DRIVER_GLSL } from './car-driver.js';
 
 export const VEHICLE_LAMP = Object.freeze({ RUNNING: 1, BRAKE: 2, REVERSE: 4 });
 export const VEHICLE_TRIM = 8;
@@ -92,6 +93,7 @@ const ENV_GLSL = /* glsl */ `
     float t0 = max(max(n.x, n.y), n.z), t1 = min(min(f.x, f.y), f.z);
     return t1 >= max(t0, 0.0) ? max(t0, 0.0) : 1e5;
   }
+  ${CAR_DRIVER_GLSL}
   float carBall(vec3 o, vec3 d, vec3 c, float r) {
     vec3 m = o - c;
     float b = dot(m, d), q = dot(m, m) - r * r, h = b * b - q;
@@ -125,7 +127,7 @@ const ENV_GLSL = /* glsl */ `
         float x = side == 0 ? -.42 : .42;
         float t = carBox(P, d, vec3(x - .25, c - .06, z + .1), vec3(x + .25, c + .6, z + .3));
         if (t < best) { best = t; col = fabric * light; clear = 0.0; }
-        t = carBox(P, d, vec3(x - .13, c + .64, z + .14), vec3(x + .13, c + .85, z + .27));
+        t = carBox(P, d, vec3(x - .13, c + .59, z + .14), vec3(x + .13, c + .85, z + .27));
         if (t < best) { best = t; col = fabric * light * 1.2; clear = 0.0; }
       }
     }
@@ -138,16 +140,18 @@ const ENV_GLSL = /* glsl */ `
       float r = length(vec2(H.x + .42, (H.y - c - .43) * 1.12));
       if (abs(r - .165) < .022 || (r < .165 && abs(H.y - c - .43) < .016)) { best = t; col = vec3(.012) * light; clear = 0.0; }
     }
-    if (driver > .5) {
-      vec3 skin = mix(vec3(.24, .14, .09), vec3(.56, .37, .27), fract(seed * 11.7));
-      vec3 shirt = mix(vec3(.05, .07, .12), vec3(.32, .3, .27), fract(seed * 3.9));
-      t = carBall(P, d, vec3(-.42, c + .74, zF + .07), .105);
+    if (driver > .5 && vDriver.w > 0.) {
+      carDriver(P-vec3(-.42,c,zF),d,vDriver,light,best,col,clear);
+    } else if (driver > .5) {
+      vec3 skin = driverSkin(vDriver.x);
+      vec3 shirt = driverShirt(vDriver.y);
+      t = carBall(P, d, vec3(-.42, c + .723, zF - .048), .11);
       if (t < best) {
         vec3 H = P + d * t;
         best = t; clear = 0.0;
-        col = (H.y > c + .78 || H.z > zF + .11 ? vec3(.025, .018, .014) : skin) * light * 1.3;
+        col = (H.y > c + .78 || H.z > zF - .045 ? vec3(.025, .018, .014) : skin) * light * 1.3;
       }
-      t = carBox(P, d, vec3(-.62, c + .08, zF - .02), vec3(-.22, c + .56, zF + .14));
+      t = carBox(P, d, vec3(-.62, c + .08, zF - .085), vec3(-.22, c + .62, zF + .1));
       if (t < best) { best = t; col = shirt * light * 1.2; clear = 0.0; }
     }
     return col;
@@ -177,7 +181,8 @@ export function vehiclePaint(indoor = false, weather = null) {
     shader.uniforms.uZenith = shader.uniforms.uCarZenith;
     shader.uniforms.uHorizon = shader.uniforms.uCarHorizon;
     shader.vertexShader =
-      'attribute float aFinish;\nattribute vec2 aVehicleState;\nattribute vec3 aBuckle;\nattribute vec4 aDentZone;\n' +
+      'attribute vec2 aVehicleState;\nattribute vec4 aBuckle;\nattribute vec4 aDentZone;\n' +
+      'attribute vec4 aDriver;\nvarying vec4 vDriver;\n' +
       // Doors and glass (vehicles-view.js): per vertex [door, hinge x, hinge z, pane + 1]; per car the four door
       // swings and the latest blow [along the side, side, door-pane levels, broken panes and lenses].
       'attribute vec4 aDoor;\nattribute vec4 aDoorOpen;\nattribute vec4 aCarHit;\n' +
@@ -186,6 +191,7 @@ export function vehiclePaint(indoor = false, weather = null) {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <color_vertex>',
       `
+      float aFinish=floor(aBuckle.w*127.0+0.5);
       float flags=floor(aVehicleState.y*255.0+0.5);
       float running=mod(flags,2.0);
       float braking=mod(floor(flags*.5),2.0);
@@ -256,6 +262,7 @@ export function vehiclePaint(indoor = false, weather = null) {
       vCabin=vec3(0.0);
       vCarEye=vec3(0.0);
       vCarSeed=vec4(.37,driver,burnt,burning);
+      vDriver=aDriver;
       if(aFinish==${MIRROR_FINISH.toFixed(1)}) {
         vFinish.x=2.0;
         vCabin=vec3(0.0,0.0,-1.0);
@@ -351,7 +358,7 @@ export function vehiclePaint(indoor = false, weather = null) {
         transformed.xz=vec2(0.0,aDoor.z)+vec2(cs*arm.x+sn*arm.y,-sn*arm.x+cs*arm.y);
       }`
     );
-    shader.fragmentShader = 'varying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying float vLampDamage;\nvarying vec4 vGlassHit;\n' +
+    shader.fragmentShader = 'varying vec4 vDriver;\nvarying vec4 vPanel;\nvarying vec3 vFinish;\nvarying vec3 vCabin;\nvarying vec3 vCarEye;\nvarying vec4 vCarSeed;\nvarying float vLampDamage;\nvarying vec4 vGlassHit;\n' +
       'uniform float uShowroom, uFinishCloud, uFinishWetness, uFinishNight;\nuniform vec3 uZenith;\nuniform vec3 uHorizon;\n' +
       MAT_PBR_GLSL + matEnvironmentGLSL() + ENV_GLSL + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader

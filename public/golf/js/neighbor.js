@@ -71,6 +71,38 @@ const leads = [
   ['pizza', 'evening', 'Hungry? Try the carryout counter at Domino’s.'],
 ];
 
+// A visit says nothing about which activities the player finished. Ask
+// about the place, then point out a related stop if it is open and new.
+const followUps = {
+  coffee: ['How was Missouri Coffee?', 'cinema', 'Those matinee posters are for the Grand 6.'],
+  drivein: ['Hear the order bell at Hicks?', 'pizza', 'June picks up recordings at Domino’s.'],
+  welcomeCenter: ['See the old slicer at the Welcome Center?', 'gallery', 'Try the print rack at Cultural Corner.'],
+  gallery: ['Find a favorite print at Cultural Corner?', 'welcomeCenter', 'The Welcome Center has the old bread slicer.'],
+  dealer: ['Get a look at the Wren at Randy’s?', 'lanes', 'The test drive takes you to The Fast Lane.'],
+  careers: ['How’d it go at the Job Center?', 'dealer', 'Randy’s has a test drive you can get paid for.'],
+  resale: ['Meet June at Trader Jon’s?', 'drivein', 'She records the order bell at Hicks.'],
+  ymca: ['How was the Y?', 'careers', 'The Job Center takes those basketball scorecards.'],
+  library: ['Find anything good at the library?', 'welcomeCenter', 'I like the bakery exhibit at the Welcome Center.'],
+  lanes: ['How was The Fast Lane?', 'cinema', 'You can see it from the air on screen one at the Grand 6.'],
+  cinema: ['Catch a short at the Grand 6?', 'dealer', 'Randy’s has a Meridian like the one in Sunday Run.'],
+  pizza: ['Find the carryout shelf at Domino’s?', 'cinema', 'June plays her tapes in the Grand 6 lobby.'],
+};
+
+// Only reorder screened options. If the related stop is closed or already
+// known, prefer another discovery over an immediate return trip.
+function replyAfterVisit(id, options, visited) {
+  const [question, related, hint] = followUps[id];
+  if (!options.length) return question;
+  const next = (!visited.has(related) && options.find(o => o.id === related))
+    || options.find(o => !visited.has(o.id)) || options.find(o => o.id !== id);
+  if (!next) return question + ' I can point you back there.';
+  options.splice(options.indexOf(next), 1);
+  options.unshift(next);
+  if (next.id === related) return question + ' ' + hint;
+  // Keep the opening short and ask just one question.
+  return question + ' I’d try ' + VENUES[next.id].name + ' next.';
+}
+
 function freeToRoute(r) {
   const t = r.town;
   return t?.doors && !t.state?.active && !t.heist?.run && t.waypoint == null && !r.postcards?.tracked &&
@@ -179,8 +211,10 @@ export class NeighborGreeting {
 
   arrive(roam, id) {
     if (!this.route || id !== this.route.id || roam.town.waypoint !== id || !stops.has(id)) return;
+    const speaker = this.visits.get(this.route.speakerId);
     this.route = null;
     if (this.visited.has(id)) return;
+    if (speaker) speaker.followUp = id;
     this.visited.add(id);
     try { globalThis.localStorage?.setItem(stampKey,JSON.stringify([...this.visited])); } catch { /* Keep the session. */ }
     const prefix = this.visited.size === stops.size ? 'All local favorites found' : 'Local favorites ' + this.visited.size + '/' + stops.size;
@@ -189,13 +223,13 @@ export class NeighborGreeting {
 
   // The current conversation is presentation only. Never take over the
   // simulation of a walker, and never replace an objective that won priority.
-  offer(roam) {
+  offer(roam, opening) {
     const option = this.choices[this.choice];
     if (!option) return;
-    this.tip = { ...option, name:this.speaker, number:this.choice+1, total:this.choices.length,
+    this.tip = { ...option, text:opening || option.text, name:this.speaker, number:this.choice+1, total:this.choices.length,
       venue:VENUES[option.id].name, visited:this.visited.has(option.id) };
     this.expires = roam.time + 8;
-    if (!roam.hud.showConversation) roam.hud.showNotice(this.speaker + '  “' + option.text + '”',6);
+    if (!roam.hud.showConversation) roam.hud.showNotice(this.speaker + '  “' + this.tip.text + '”',6);
   }
   cancel() {
     this.tip = this.pending = null;
@@ -220,15 +254,18 @@ export class NeighborGreeting {
         Math.hypot(player.x - p.x, player.z - p.z) < 7 &&
         !hud.overlayOpen
       ) {
-        const visit = this.visits.get(p.id) || 0;
+        const { count: visit = 0, followUp } = this.visits.get(p.id) || {};
         this.speaker = names[(streetSeed(p.id) >>> 5) % names.length];
-        this.choices = suggestions(roam,p,visit,this.visited).slice(0,3);
+        const options = suggestions(roam, p, visit, this.visited);
+        const opening = followUp && replyAfterVisit(followUp, options, this.visited);
+        this.choices = options.slice(0,3);
         this.choice = 0;
         if (this.choices.length) {
-          this.offer(roam);
+          this.offer(roam, opening);
           this.expires = this.start + 6.32;
-        } else hud.showNotice(neighborLine(p,roam.visibleWeather,visit),4);
-        this.visits.set(p.id, visit + 1);
+        } else hud.showNotice(opening ? this.speaker + '  “' + opening + '”' : neighborLine(p,roam.visibleWeather,visit),4);
+        this.visits.delete(p.id);
+        this.visits.set(p.id, { count: visit + 1 });
         if (this.visits.size > 64) this.visits.delete(this.visits.keys().next().value);
       }
     }
@@ -243,7 +280,7 @@ export class NeighborGreeting {
         const door = roam.town.doors[id];
         if (door && door.allowed !== false) {
           roam.town.waypoint = id;
-          this.route = {id};
+          this.route = { id, speakerId: this.id };
           if (!roam.touch) hud.showNotice('Route to ' + VENUES[id].name,2.6);
         }
         this.cancel();

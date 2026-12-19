@@ -696,7 +696,18 @@ export class People {
       p.armL[1] = -.19;
       p.elbowL = .088;
     }
-    const shield = wet && !habit ? rainPose(p, seed, t, gait, anim, prop, carrying, s.greeting, wet, this.wind, heading, this.still) : 0;
+    const thanks = seed && !this.still && anim === 'walk' && !s.hurt && !s.weapon && !s.guard && s.thanks;
+    const shield = wet && !habit ? rainPose(p, seed, t, gait, anim, prop, carrying, s.greeting || thanks, wet, this.wind, heading, this.still) : 0;
+    // Thank the driver without interrupting the stride. The nod leads the
+    // open hand. A cup or umbrella stays in its grip and gets just the nod.
+    const palm = thanks && !prop && seed % 5 !== 0 ? thanks.hand : 0;
+    if (thanks) {
+      p.headRx -= .21 * thanks.nod;
+      p.torsoRy -= .1 * thanks.glance;
+      p.armR[0] += (.64 - p.armR[0]) * palm;
+      p.armR[1] += (.37 + .14 * thanks.glance - p.armR[1]) * palm;
+      p.elbowR += (2.07 - p.elbowR) * palm;
+    }
     let transfer = 0;
     if (s.guard > 0 && (anim === 'walk' || anim === 'idle' || anim === 'run')) {
       const weight = s.guard;
@@ -824,12 +835,13 @@ export class People {
       if (uniform) this.uniform.arm(side, this._upper);
       this.#joint(this._lower, this._upper, 0, -UPPER_ARM, 0, side ? p.elbowR : p.elbowL, 0, 0);
       if (!side && seed && p.wristTurn) this._lower.multiply(this._tmp.makeRotationY(p.wristTurn));
+      if (side && palm) this._lower.multiply(this._tmp.makeRotationY((1.12 + .65 * thanks.glance) * palm));
       P.forearm.setMatrixAt(j, body ? this.#limb(this._lower, body.forearm) : this._lower);
       if (side && portrait && this.forearmJoint) this.forearmJoint.copy(this._lower);
       const pocketed = habit & (side ? HABIT.RIGHT_POCKET : HABIT.LEFT_POCKET);
       if (portrait && !pocketed) {
         if (!side && seed && !armed) this.accessories.wrist(seed, this._lower);
-        const wave = side && (shield > .45 || s.greeting > .45 || anim === 'hands-up' || (anim === 'chat' && p.elbowR > .96));
+        const wave = side && (shield > .45 || palm > .45 || s.greeting > .45 || anim === 'hands-up' || (anim === 'chat' && p.elbowR > .96));
         // A grip for whatever the hand holds: gun, wheel, phone, cup, handle; fists up to fight.
         const hand = anim === 'sit' ? (side ? P.fingersWheelR : P.fingersWheelL)
           : armed ? (side ? (inFist ? P.gripR : P.fingersPistol) : inFist ? P.fingersL : P.fingersSupport)
@@ -876,7 +888,7 @@ export class People {
       traits.stubble = body.stubble; traits.age = body.age;
       traits.style = body.style;
       traits.anim = anim;
-      traits.greeting = s.greeting || 0;
+      traits.greeting = s.greeting || (thanks ? .53 * thanks.hand : 0);
       traits.listening = anim === 'chat' ? p.listening || 0 : 0;
       traits.reading = p.reading || 0;
       traits.rain = wet;

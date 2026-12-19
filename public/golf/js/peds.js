@@ -373,6 +373,8 @@ const VEHICLE_WARNING_TIME = 1.85;
 const HORN_REACH = 12;
 const KERB_WAIT = 1.5;
 const CROSS_LOOK = 25; // look this far up the road before stepping onto a crossing
+const CROSS_FORECAST = 9; // seconds, capped at 90 m along an approaching lane
+const RAMP_TURN = .8; // seconds to turn from the sidewalk and step down
 const MARKED_YIELD_WAIT = 1.5;
 const CROSS_GIVE_UP = 20;
 const HURRY = 1.6;
@@ -460,10 +462,12 @@ const round = (v, k) => Math.round(v * k) / k;
 const halfLength = (v) => finite(v.r) ? clamp(v.r, 0.3, 8) : 1;
 const halfWidth = (v) => finite(v.width) ? clamp(v.width * 0.5, 0.25, 4) : clamp(halfLength(v), 0.65, 1.15);
 
-/** Distance before the leading bumper reaches an unmarked crossing. Clip each
+/** Distance to the first conflict on an unmarked crossing. Clip each
  * segment to the car's swept width, then test only that part along its travel.
  * This also handles a reversing van, or a car already stopped across the path. */
-function crossingGap(w, v, fx, fz) {
+function crossingGap(w, v, immediate, sight, secondsPerMetre, fromEnd) {
+  const direction = v.speed < 0 ? -1 : 1;
+  const fx = Math.sin(v.heading) * direction, fz = -Math.cos(v.heading) * direction;
   const length = halfLength(v) + .35, width = halfWidth(v) + .35;
   let nearest = Infinity;
   let side = (w.xs[0] - v.x) * -fz + (w.zs[0] - v.z) * fx;
@@ -476,7 +480,26 @@ function crossingGap(w, v, fx, fz) {
       const a = Math.abs(span) < 1e-9 ? 0 : clamp((-width - side) / span, 0, 1);
       const b = Math.abs(span) < 1e-9 ? 1 : clamp((width - side) / span, 0, 1);
       const first = along + a * (forward - along), last = along + b * (forward - along);
-      if (Math.max(first, last) >= -length) nearest = Math.min(nearest, Math.min(first, last) - length);
+      const gap = Math.min(first, last) - length;
+      if (Math.max(first, last) >= -length && gap <= sight && gap < nearest) {
+        // Keep an immediate buffer at either curb. Farther out, project
+        // the driver to the instants the walker enters and leaves this
+        // lane. Relative travel is linear between these clipped endpoints.
+        if (gap <= immediate) nearest = gap;
+        else {
+          const segment = w.cum[i] - w.cum[i - 1];
+          const entry = w.cum[i - 1] + a * segment;
+          const exit = w.cum[i - 1] + b * segment;
+          const speed = Math.abs(v.speed);
+          const travel = speed * secondsPerMetre;
+          const before = first - travel * (fromEnd ? w.len - entry : entry);
+          const after = last - travel * (fromEnd ? w.len - exit : exit);
+          // Allow for the turn off the ramp and a short clearance after
+          // the rear bumper. A car clearing a different lane can pass.
+          if (Math.min(before, after) <= length + speed * RAMP_TURN &&
+              Math.max(before, after) >= -length - speed * .5) nearest = gap;
+        }
+      }
     }
     side = end;
     along = forward;
@@ -1678,23 +1701,29 @@ export class Peds {
     }
   }
 
-  _crossingClear(w, expectingYield, watcher) {
+  _crossingClear(w, expectingYield, watcher, fromEnd) {
     // Reuse the curb decision for the eye line. Rank both directions by
     // arrival time so a distant queue cannot distract from a closer conflict.
     let first = null, earliest = Infinity;
     const y = this.world?.heightAt(w.mx, w.mz);
+    let secondsPerMetre = 0;
+    if (watcher && !w.marking) {
+      const pace = watcher._pace * (watcher._pace < 2 ? this._pace : 1) * (1 - (watcher._limp || 0));
+      secondsPerMetre = 1 / Math.max(.4, pace);
+    }
+    const horizon = Math.min(CROSS_FORECAST, w.len * secondsPerMetre + RAMP_TURN);
     for (const v of this._ctx.vehicles) {
       if (!v || !finite(v.x) || !finite(v.z) || !finite(v.heading) || !finite(v.speed)
           || !sameLevel(v, w.mx, y, w.mz)) continue;
       const r = halfLength(v);
       const speed = Math.abs(v.speed);
-      const direction = v.speed < 0 ? -1 : 1;
-      const fx = Math.sin(v.heading);
-      const fz = -Math.cos(v.heading);
       let arrival = 0;
       if (w.marking) {
         const { west, east, z } = w.marking;
         if (!onMarkedCrossing(w.marking, v)) {
+          const direction = v.speed < 0 ? -1 : 1;
+          const fx = Math.sin(v.heading);
+          const fz = -Math.cos(v.heading);
           if (speed < 0.5 || Math.abs(fz) < 0.08) continue;
           const approach = (z - v.z) / (fz * direction);
           if (approach < 0 || approach > Math.max(CROSS_LOOK, speed * 1.15 + speed * speed / 6) + r) continue;
@@ -1708,10 +1737,11 @@ export class Peds {
         // Look four seconds ahead of a rolling car. At speed, keep at
         // least 2.5 seconds of warning even beyond the normal sight line.
         const reach = Math.max(Math.min(CROSS_LOOK, speed * 4), speed * 2.5);
-        const range = reach + w.len * .5 + r + halfWidth(v) + 1;
+        const sight = Math.max(reach, Math.min(90, speed * horizon));
+        const range = sight + w.len * .5 + r + halfWidth(v) + 1;
         if (Math.abs(v.x - w.mx) > range || Math.abs(v.z - w.mz) > range) continue;
-        const gap = crossingGap(w, v, fx * direction, fz * direction);
-        if (gap > reach) continue;
+        const gap = crossingGap(w, v, reach, sight, secondsPerMetre, fromEnd);
+        if (gap > sight) continue;
         if (gap > 0) arrival = gap / speed;
       }
       if (arrival > earliest) continue;
@@ -1789,7 +1819,7 @@ export class Peds {
       const packed = p._pending;
       const w = this._ww[packed >> 1];
       p._waited += KERB_WAIT / 3;
-      if (w && this._crossingClear(w, p._waited >= MARKED_YIELD_WAIT, p)) {
+      if (w && this._crossingClear(w, p._waited >= MARKED_YIELD_WAIT, p, packed & 1)) {
         this._enter(p, packed); p.state = WALK; p._why = WHY_NONE; return;
       }
       if (p._waited > CROSS_GIVE_UP) { p._dir = -p._dir; p.state = WALK; p._why = WHY_NONE; p._pending = -1; return; }
@@ -1853,7 +1883,7 @@ export class Peds {
     if (!links.length) { p._dir = -p._dir; p._latT = p._dir * KEEP_RIGHT; return; }
     const packed = links[Math.floor(this.rng() * links.length)];
     const next = this._ww[packed >> 1];
-    if (next.crossing && !this._crossingClear(next, false, p)) {
+    if (next.crossing && !this._crossingClear(next, false, p, packed & 1)) {
       p.state = STAND;
       p._why = WHY_CROSS;
       p._timer = KERB_WAIT / 3;

@@ -2,6 +2,7 @@ import { readComfort, saveComfort, tuneMovement, comfortSettings } from './playe
 import { trafficSignalList } from './streetscape-photo-fixtures.js';
 import { Indicators } from './road-instruments.js';
 import { trafficSignalSide } from './car-signals.js';
+import { CrossingCourtesy } from './crossing-courtesy.js';
 import { NightSession } from './night-session.js';
 import { printPortrait } from './square-activities.js';
 import { RinkSession } from './rink-session.js';
@@ -3039,6 +3040,8 @@ export class Roam {
       }
     }
     if (p.mode !== 'interior') {
+      const courtesy = this.courtesy ??= new CrossingCourtesy();
+      courtesy.begin(this.time, v, v && VEHICLES[v.kind].length, this.systems.traffic.cars);
       for (const q of this.systems.peds.peds) {
         const air = this.flung?.get(q.id);
         let lift = 0;
@@ -3051,7 +3054,8 @@ export class Roam {
         }
         if (q.state === 'gone' || Math.abs(q.x - fx) > 120 || Math.abs(q.z - fz) > 120) continue;
         const d2 = (q.x - fx) * (q.x - fx) + (q.z - fz) * (q.z - fz);
-        people.add({ id: q.id, civilian: true, glance: q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
+        const thanks = !air && !people.still && d2 < 36*36 && courtesy.sample(q, this.systems.peds._ww);
+        people.add({ id: q.id, civilian: true, thanks, glance: thanks?.glance ?? q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
           vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
           stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && d2 < 100)) ? this.env.floorAt : null,
           staticPose: d2 > 2025, chatRemaining: q._timer,
@@ -3079,6 +3083,7 @@ export class Roam {
         if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;
         const lean = u === v && this.vehicleViewLean(u);
         vv.add({ kind: u.kind, x: u.x, y: u.y, z: u.z, heading: u.heading,
+          occupied: !!u.driver, driverLook: u === v ? look : undefined,
           signal: u.wrecked && u.kind !== 'heli' && u.kind !== 'cart' ? 2
             : u === v ? this.indicators.side : u.remote ? u.remoteSignal : 0,
           driveLoad: u === v ? this.driveLoad : undefined,
@@ -3092,6 +3097,7 @@ export class Roam {
       for (const c of this.systems.traffic.cars) {
         if (Math.abs(c.x - fx) > 360 || Math.abs(c.z - fz) > 360) continue;
         vv.add({ kind: c.kind, x: c.x, y: c.y ?? this.world.heightAt(c.x, c.z), z: c.z, heading: c.heading, speed: c.speed,
+          occupied: !c.driver && !c.abandoned,
           signal: c.indicator ?? trafficSignalSide(c,this.systems.traffic),
           braking: c.braking, lights: lampStrength > 0 || c.flashing, colour: c.color, id: `traffic:${c.id}`, length: c.length,
           damageZone: c.damageZone, lastHit: c.lastHit, health: c.health, maxHealth: c.maxHealth, wrecked: c.wrecked });
@@ -3100,6 +3106,7 @@ export class Roam {
         const pv = u.vehicle;
         if (Math.abs(pv.x - fx) > 360 || Math.abs(pv.z - fz) > 360) continue;
         vv.add({ kind: pv.kind ?? 'police', colour: this.chase?.unitColour(u.id), x: pv.x, y: pv.y, z: pv.z, heading: pv.heading, pitch: pv.pitch, roll: pv.roll, steer: pv.steer, speed: pv.speed,
+          occupied: this.policeCrews.crews.get(u.id)?.officers[0]?.state === 'seated',
           wheelPitch: pv.pitch - (pv.impactMotion?.pitch ?? 0), wheelRoll: pv.roll - (pv.impactMotion?.roll ?? 0),
           deflation: pv.deflation, rimScrape: pv.rimScrape, rideDrop: pv.rideDrop, damageZone: pv.damageZone, lastHit: pv.lastHit, glassBroken: pv.glassBroken, health: pv.health, maxHealth: VEHICLES[pv.kind ?? 'police'].health, wrecked: pv.wrecked, burning: pv.burning, burnt: pv.burnt, siren: u.siren, lights: true, id: u.id });
       }
@@ -3230,6 +3237,7 @@ export class Roam {
     }
     Object.assign(this.cam, { yaw: heading, fresh: true });
     await this.view.ready(x, z);
+    this.mapClock = 0;
     this.render(0);
     return this.state();
   }
