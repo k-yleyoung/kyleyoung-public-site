@@ -133,9 +133,9 @@ class Group {
     return out;
   }
 }
-const group = (options) => new Group(options);
+export const group = (options) => new Group(options);
 /** Rectangle in plan: centre, half sizes along and across a heading. */
-function rect([x, z], along, across, heading = 0) {
+export function rect([x, z], along, across, heading = 0) {
   const c = Math.cos(heading), s = Math.sin(heading);
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + c * along * i - s * across * j, z + s * along * i + c * across * j]);
 }

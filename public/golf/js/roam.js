@@ -418,7 +418,7 @@ export class Roam {
       this.addVehicle(newVehicle(parkedVehicleKind(kind) ?? 'car', [x, z], heading, { id: 'park:' + (92000 + i), colour })));
     // Surveyed bays keep their own save IDs even if a lot is replaced.
     for (const [id, x, z, heading, kind, colour, variant] of [
-      ...(this.course.thirdStreetParking ?? []), ...(this.course.residentialParking ?? []),
+      ...(this.course.thirdStreetParking ?? []), ...(this.course.residentialParking ?? []), ...(this.course.siteParking ?? []),
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }

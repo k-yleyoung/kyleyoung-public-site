@@ -17,6 +17,10 @@ import { fitFairStreet } from './fair-street.js';
 import { fitShawneeDrive } from './shawnee-drive.js';
 import { fitMohawkFronts } from './mohawk-fronts.js';
 import { fitOaklawnHomes } from './oaklawn-homes.js';
+import { fitClubVerges } from './club-verges.js';
+import { fitTomahawkYards } from './tomahawk-yards.js';
+import { fitBlackhawkVerges } from './blackhawk-verges.js';
+import { fitNorthHighwaySites } from './north-highway-sites.js';
 import { fitLowerThompson } from './lower-thompson.js';
 import { fitFairwayFronts } from './fairway-fronts.js';
 import { fitThompsonHomes } from './thompson-photo-homes.js';
@@ -205,6 +209,10 @@ export class World {
     fitOaklawnHomes(this.course);
     fitFairwayFronts(this.course);
     fitLowerThompson(this.course);
+    fitNorthHighwaySites(this.course);
+    fitBlackhawkVerges(this.course);
+    fitTomahawkYards(this.course);
+    fitClubVerges(this.course);
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
     addCivicParking(this.course);
@@ -216,7 +224,7 @@ export class World {
       for (let i = 0; i < this.trees.length; i += 5) {
         if (Math.hypot(this.trees[i] - 166, this.trees[i + 1] + 474) < 25) this.trees[i + 2] = this.trees[i + 3] = 0;
       }
-      clearFairways(this.trees, course.holes);
+      clearFairways(this.trees, course.holes, this.course);
     }
     this.treeSourceIds = vegetation.treeSourceIds;
     this.bounds = course.bounds;
@@ -238,7 +246,7 @@ export class World {
       ...(course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
       ...(course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
         .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
-      ...(course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
+      ...(this.course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
       ...(this.course.buildings ?? []).flatMap(building => buildingPavements(building).flatMap(([, spec, minWidth]) => {

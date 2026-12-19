@@ -11,6 +11,7 @@ import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from '.
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
+import { buildClubMarker } from './club-verges.js';
 import { buildDaleDetail } from './dale-corridor.js';
 import { daleService } from './dale-drive.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
@@ -319,6 +320,7 @@ function planUtilityRun(world, points, add) {
     }
     const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
     const pole = { type: 'pole', x, z, heading: Math.atan2(b[0] - a[0], a[1] - b[1]), prev: previous, detail };
+    if (detail === 'transformer') pole.transformer = 1;
     add(pole);
     previous = pole;
   }
@@ -1121,6 +1123,8 @@ export function buildStreetItems(buf, world, items) {
       buildKingdomCornerDetail(buf, world, it);
     } else if (it.type === 'wise-street-fixture') {
       buildWiseStreetFixture(buf, world, it, signs);
+    } else if (it.type === 'club-marker') {
+      buildClubMarker(buf,it,h,MAT,lin,box);
     } else if (it.type === 'dale-detail' || (it.type === 'mailbox' && it.brickPier)) {
       buildDaleDetail(buf, world, it);
     } else if (it.type === 'dale-service') {

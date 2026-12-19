@@ -5901,6 +5901,18 @@ export function buildSigns(signs, makeCanvas) {
     const used = Math.min(W, rowH * aspect);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
+    if (s.lettering === 'marquee' || s.lettering === 'market') {
+      const marquee = s.lettering === 'marquee';
+      ctx.font = marquee ? `300 ${rowH*.84}px "Arial Narrow", Helvetica, sans-serif` :
+        `italic bold ${rowH*.87}px Georgia, serif`;
+      const baseline = y + rowH * .55;
+      ctx.fillStyle = marquee ? '#293946' : '#942623';
+      ctx.fillText(s.text, used*.5 + rowH*.023, baseline + rowH*.047, used*.96);
+      ctx.fillStyle = s.ink ?? '#fff';
+      ctx.fillText(s.text, used*.5, baseline, used*.96);
+      ctx.restore();
+      return;
+    }
     if (s.drawLettering) {
       ctx.translate(0, y);
       s.drawLettering(ctx, used, rowH);

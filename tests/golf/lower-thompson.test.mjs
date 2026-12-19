@@ -99,7 +99,7 @@ test('the patio table has a collision footprint, and the hoops, pole and mailbox
 });
 
 test('the five photographed parking spaces have independent saves, clear doors and reversing room',()=>{
-  const fleet=course.residentialParking.map(([id,x,z,yaw,kind,colour,variant])=>
+  const fleet=course.residentialParking.filter(([id])=>id>=94000 && id<94005).map(([id,x,z,yaw,kind,colour,variant])=>
     newVehicle(kind,[x,z],yaw,{id:'park:'+id,colour,variant}));
   const nearby=drivewayParking(world,env);
   assert.equal(new Set(fleet.map(v=>v.id)).size,5);
