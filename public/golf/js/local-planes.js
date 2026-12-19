@@ -1,6 +1,7 @@
 // Local-only: the downloaded aircraft, parked on runway 14/32 at KCHT and flyable.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { AIRPORT } from './local-airport.js';
 import { Gps } from './local-gps.js';
 const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
@@ -14,6 +15,15 @@ const FLEET = [
   { id: 'gripen', name: 'Saab Gripen', length: 14.1, yaw: Math.PI / 2, takeoff: 68, top: 610, accel: 10, turn: 1, pitch: .85, at: [5111, 2870], face: 233.75 },
 ];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// A long street sightline can put distant airport meshes in the frustum.
+// Start fetching on approach, then submit each parked model only within
+// visual range. The hysteresis keeps a circling camera from toggling it.
+const APPROACH = 3200;
+function parkedInView(plane, eye) {
+  const range = clamp(plane.spec.length * 42, 950, 2350) + (plane.root.visible ? 180 : 0);
+  return (plane.x-eye.x)**2 + (plane.z-eye.z)**2 < range*range;
+}
 
 const at = new THREE.Vector3();
 // The lowest point of the model in every 2 m square of its footprint.
@@ -56,14 +66,19 @@ export class Planes {
   load() {
     const scene = this.roam.vviews?.group.parent;
     const ready = this.roam.world.airportReady;
-    if (!scene || this.loaded || !ready) return;
+    if (!scene || this.loaded) return;
+    this.scene = scene; // The parachute can be deployed anywhere, even before the aircraft load.
+    const eye = this.roam.camera.position;
+    if (!ready || (eye.x-AIRPORT.x)**2 + (eye.z-AIRPORT.z)**2 > APPROACH**2) return;
     // airportReady is a promise: wait until the real ground heights are in before parking anything on them.
     // Wait once. The planes park inside the town's map, so they go out whether or not the country beyond loaded.
     if (!this.grounded) { if (!this.waiting) this.waiting = ready.then(() => { this.grounded = true; }, () => { this.grounded = true; }); return; }
-    this.loaded = true;
-    this.scene = scene;
-    const loader = new GLTFLoader();
-    for (const spec of FLEET) loader.load(EXOTICS_BASE + spec.id + '.glb', gltf => {
+    // Stagger model decoding instead of scheduling the whole fleet on one frame.
+    this.loader ??= new GLTFLoader();
+    this.pending ??= FLEET.slice();
+    const spec = this.pending.shift();
+    this.loaded = this.pending.length === 0;
+    this.loader.load(EXOTICS_BASE + spec.id + '.glb', gltf => {
       const model = spec.only ? gltf.scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(spec.only)) ?? gltf.scene : gltf.scene;
       model.removeFromParent();
       const turned = new THREE.Group(); turned.add(model); turned.rotation.y = spec.yaw;
@@ -76,10 +91,10 @@ export class Planes {
       model.traverse(o => { if (o.isMesh && 'metalness' in o.material) { o.material.metalness = Math.min(o.material.metalness, .35); o.material.roughness = Math.max(o.material.roughness, .4); } });
       const root = new THREE.Group(); root.add(scaled); root.rotation.order = 'YXZ';
       const under = underside(root);
-      scene.add(root);
       const plane = { spec, root, under };
-      this.planes.push(plane);
       this.park(plane);
+      scene.add(root);
+      this.planes.push(plane);
     }, undefined, e => console.error('plane failed', spec.id, e));
   }
 
@@ -87,6 +102,7 @@ export class Planes {
     const [x, z] = plane.spec.at;
     Object.assign(plane, { x, z, y: this.ground(x, z), heading: plane.spec.face * Math.PI / 180, air: false, pitch: 0, bank: 0, speed: 0, throttle: 0 });
     this.place(plane);
+    plane.root.visible = plane === this.flying || parkedInView(plane,this.roam.camera.position);
   }
 
   place(p) {
@@ -104,14 +120,20 @@ export class Planes {
   tick() {
     this.load();
     const me = this.roam.player;
-    this.near = !this.flying && !this.chute && me.mode === 'foot' && [...this.planes]
-      .map(p => [p, Math.hypot(p.x - me.x, p.z - me.z) - p.spec.length / 2])
-      .filter(([p, d]) => d < 11 && Math.abs(p.y - me.y) < 5).sort((a, b) => a[1] - b[1])[0]?.[0];
+    this.near = null;
+    let best = 11;
+    for (const plane of this.planes) {
+      plane.root.visible = plane === this.flying || parkedInView(plane,this.roam.camera.position);
+      if (this.flying || this.chute || me.mode !== 'foot' || Math.abs(plane.y-me.y) >= 5) continue;
+      const gap = Math.hypot(plane.x-me.x,plane.z-me.z) - plane.spec.length / 2;
+      if (gap < best) { this.near = plane; best = gap; }
+    }
     this.hint.style.display = this.near ? 'block' : 'none';
     if (this.near) this.hint.textContent = `Press E to fly the ${this.near.spec.name}`;
   }
 
   board(plane) {
+    plane.root.visible = true;
     this.flying = plane; this.keys.clear(); this.near = null;
     this.hint.style.display = 'none';
     this.roam.wantLock = false; this.roam.input.unlock();
