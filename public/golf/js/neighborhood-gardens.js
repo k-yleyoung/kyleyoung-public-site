@@ -52,6 +52,13 @@ export function ringBeds(b) {
 // Dimensions in metres. Separated steel frame, target, hoop and braided net.
 export function drivewayGoal(buf,world,it,box,mat,paint) {
   const {x,z}=it,y=world.heightAt(x,z);
+  // Existing courts face west. Rotate the entire frame and net about
+  // the foot of the post when a surveyed driveway faces another way.
+  if (Number.isFinite(it.heading)) {
+    const out=buf, c=-Math.sin(it.heading), s=Math.cos(it.heading);
+    const rotate=([a,b,d])=>[x+c*(a-x)-s*(d-z),b,z+s*(a-x)+c*(d-z)];
+    buf={face:(points,...args)=>out.face(points.map(rotate),...args)};
+  }
   const steel=paint('#34383b'),white=paint('#e6e4da'),red=paint('#be5129');
   function spar(a,b,r,colour) {
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];

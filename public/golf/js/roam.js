@@ -2878,6 +2878,7 @@ export class Roam {
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
     // Local-only: Settings > Night mode. Off (the default) keeps it daytime.
     if (globalThis.localStorage?.getItem('cta.night') !== '1') weather.night = weather.twilight = 0;
+    weather.manualSky = sky !== 'auto';
     weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
     this.particles?.update(dt,mode!=='interior' && mode!=='golf');

@@ -29,3 +29,16 @@ test('a streamed move updates the same cloud uniform used by outdoor shadows', (
   assert.equal(shadows.uniforms.uOutdoorCloud.value, cloudCoverAt(course, 2995.95, 3796.93));
   shadows.texture.dispose();
 });
+
+test('manual skies override the northern cloud bank until the automatic forecast resumes', () => {
+  const weather = createOutdoorWeather(course);
+  const x = -143.5, z = -535.1;
+  weather.update(x, z, .05);
+  assert.equal(weather.cover.value, .05);
+  weather.update(174, -1252, .05);
+  assert.equal(weather.cover.value, .05);
+  weather.update(x, z, .91);
+  assert.equal(weather.cover.value, .91);
+  weather.update(x, z);
+  assert.equal(weather.cover.value, cloudCoverAt(course, x, z));
+});

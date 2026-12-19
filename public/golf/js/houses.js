@@ -2869,6 +2869,12 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
       const dir = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
       const n = [dir[1], -dir[0]];
+      // A surveyed upper storey with its own base already has four
+      // walls. Expose them to wallAt without drawing a second skin.
+      if (Number.isFinite(r.wallBase)) {
+        stepEdges.push({ A, B, L, dir, n, top: r.eY, isFront: false, garagePart: false, perim: 0, localFloor: r.wallBase, step: true });
+        continue;
+      }
       const heights = [0.1, 0.5, 0.9].map(t => below(A[0] + dir[0] * L * t + n[0] * reach, A[1] + dir[1] * L * t + n[1] * reach));
       if (heights.some(h => h == null)) continue;
       const bottom = Math.min(...heights) - 0.05;
@@ -4852,9 +4858,13 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       const hw = clamp(num(f.w, 0.56), 0.3, 1.4) / 2;
       const hd = clamp(num(f.d, 0.60), 0.3, 1.8) / 2;
       const uv = [[0, 0], [0, 1], [1, 1], [1, 0]];
+      // Rotation of the pane on the map. This keeps its sill level
+      // even on steep, oblique roof planes.
+      const rotation = num(f.rotation, 0);
+      const ca = Math.cos(rotation), sa = Math.sin(rotation);
       const panel = (inset, lift) => [[-hw + inset, -hd + inset], [-hw + inset, hd - inset],
         [hw - inset, hd - inset], [hw - inset, -hd + inset]].map(([x, z]) => {
-        const [u, v] = fr.toLocal(point[0] + x, point[1] + z);
+        const [u, v] = fr.toLocal(point[0] + x * ca - z * sa, point[1] + x * sa + z * ca);
         const y = roofHeight(u, v);
         return [u, Number.isFinite(y) ? y + lift : null, v];
       });

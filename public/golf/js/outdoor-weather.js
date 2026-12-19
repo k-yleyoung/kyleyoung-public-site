@@ -35,9 +35,12 @@ export function createOutdoorWeather(course) {
   return {
     cover,
     drift,
-    update(x, z) {
+    update(x, z, selectedCloud) {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-      cover.value = cloudCoverAt(course, x, z);
+      // The regional cloud banks belong to the automatic forecast. A
+      // selected sky drives the canopy shade as well as the visible sky.
+      cover.value = Number.isFinite(selectedCloud)
+        ? MathUtils.clamp(selectedCloud, 0, 1) : cloudCoverAt(course, x, z);
       drift.value.set(x * .00025, z * .00025);
     },
   };
