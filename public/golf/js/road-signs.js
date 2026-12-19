@@ -318,15 +318,21 @@ function buildCrossbuck(buf, signs, item, y, point, { box, lin, zinc, C }) {
   const flashers = item.flashers ?? /flash|gate/i.test(String(item.note ?? '') + String(item.text ?? ''));
   const centre = y + (flashers ? 3.75 : 2.9);
   const [w, h] = signSize('crossbuck');
+  const bracket = flashers ? .254 : 0;
   for (const [side, word] of [[1, 'RAILROAD'], [-1, 'CROSSING']]) {
     const a = side * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
     const rot = ([u, v]) => [u * c - v * s, u * s + v * c];
     const pts = outline('rect', w, h).map(rot);
-    const d = side > 0 ? 0.03 : 0.018;
+    const d = bracket + (side > 0 ? 0.03 : 0.018);
     buf.face(pts.map(([u, v]) => point(u, centre + v, d)), lin(INK.white), MAT.PLAIN);
     buf.face(pts.map(([u, v]) => point(u, centre + v, d - 0.008)).reverse(), lin(INK.aluminium), MAT.METAL);
     // The legend quad follows the blade (atlas quads only need their four corners).
     const q = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(rot);
+    if (flashers) for (let i = 0; i < q.length; i++) {
+      const [a,b] = q[i], [c,e] = q[(i+1)%4];
+      buf.face([point(a,centre+b,d-.008),point(c,centre+e,d-.008),
+        point(c,centre+e,d),point(a,centre+b,d)], zinc, MAT.METAL);
+    }
     signs.push({ kind: 'road-sign', text: 'crossbuck', painted: true, drawLettering: paint('crossbuck', { text: [word] }),
       corners: q.map(([u, v]) => point(u, centre + v, d + 0.004)) });
   }
@@ -335,30 +341,111 @@ function buildCrossbuck(buf, signs, item, y, point, { box, lin, zinc, C }) {
     const [tw, th] = signSize('tracks');
     const cy = low - th / 2;
     const pts = outline('rect', tw, th);
-    buf.face(pts.map(([u, v]) => point(u, cy + v, 0.03)), lin(INK.white), MAT.PLAIN);
-    buf.face(pts.map(([u, v]) => point(u, cy + v, 0.022)).reverse(), lin(INK.aluminium), MAT.METAL);
+    buf.face(pts.map(([u, v]) => point(u, cy + v, bracket + 0.03)), lin(INK.white), MAT.PLAIN);
+    buf.face(pts.map(([u, v]) => point(u, cy + v, bracket + 0.022)).reverse(), lin(INK.aluminium), MAT.METAL);
     signs.push({ kind: 'road-sign', text: 'tracks', painted: true, drawLettering: paint('tracks', item),
-      corners: [point(-tw / 2, cy - th / 2, .034), point(tw / 2, cy - th / 2, .034), point(tw / 2, cy + th / 2, .034), point(-tw / 2, cy + th / 2, .034)] });
+      corners: [[-tw/2,-th/2],[tw/2,-th/2],[tw/2,th/2],[-tw/2,th/2]].map(([u,v]) => point(u,cy+v,bracket+.034)) });
     low -= th + 0.08;
   }
-  box(buf, x, y - 0.6, z, 0.11, centre - y + 1.25, 0.11, heading, zinc, MAT.METAL);
-  if (!flashers) return;
-  // Active crossing (photos at W 3rd St): a crossarm with two flashing-light units on black
-  // backgrounds, a bell on top and a gate mechanism with its arm raised.
-  const lampY = y + 2.75;
-  const fx = Math.sin(heading), fz = -Math.cos(heading);
-  box(buf, x + fx * 0.1, lampY, z + fz * 0.1, 1.7, 0.08, 0.08, heading, zinc, MAT.METAL);
-  for (const u of [-0.66, 0.66]) {
-    const [px, , pz] = point(u, 0, 0.16);
-    box(buf, px, lampY - 0.3, pz, 0.6, 0.6, 0.04, heading, C.black, MAT.PLAIN);
-    const r = 0.15, lens = [];
-    for (let i = 0; i < 12; i++) lens.push(point(u + r * Math.cos(i * Math.PI / 6), lampY + r * Math.sin(i * Math.PI / 6), 0.19));
-    buf.face(lens, lin('#7a1010'), MAT.PLAIN);
+  if (!flashers) {
+    box(buf, x, y - 0.6, z, 0.11, centre - y + 1.25, 0.11, heading, zinc, MAT.METAL);
+    return;
   }
-  box(buf, x, centre + 0.85, z, 0.22, 0.2, 0.22, heading, C.black, MAT.METAL);
+
+  // West Third, views 3006 (along the rails) and 3007 (road approach).
+  // Match CrossingView's local axes: u right, a toward approaching traffic.
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
   const rx = Math.cos(heading), rz = Math.sin(heading);
-  const gx = x - rx * 0.55 - fx * 0.25, gz = z - rz * 0.55 - fz * 0.25;
-  box(buf, gx, y - 0.1, gz, 0.4, 1.3, 0.4, heading, zinc, MAT.METAL);
+  const P = (u, v, a) => [x + rx*u + fx*a, y + v, z + rz*u + fz*a];
+  const part = (u, v, a, width, height, depth, colour = zinc) => {
+    const [px, py, pz] = P(u, v, a);
+    box(buf, px, py, pz, width, height, depth, heading, colour, MAT.METAL);
+  };
+  const steel = lin('#727c82'), edge = lin('#b3b9ba'), hood = lin('#25282c'), lens = lin('#781917');
+  const ring = (n, at) => Array.from({ length: n }, (_, i) => {
+    const angle = i * Math.PI * 2 / n;
+    return at(Math.cos(angle), Math.sin(angle));
+  });
+  const skin = (start, end, colour, count = start.length) => {
+    for (let i = 0; i < count; i++) {
+      const j = (i+1) % start.length;
+      buf.face([start[i], start[j], end[j], end[i]], colour, MAT.METAL);
+    }
+  };
+
+  // Galvanised pipe with clamp bands, a flared foot, and a bell seated
+  // directly on the cap. Nothing on the mast goes below the surveyed base.
+  const collar = (v, r) => ring(8, (c,s) => P(c*r, v, s*r));
+  skin(collar(-.6,.056), collar(4.57,.056), zinc);
+  skin(collar(.03,.132), collar(.4,.067), steel);
+  for (const v of [.38, .97, 1.51, 3.03, 3.65, 4.34]) skin(collar(v,.07), collar(v+.063,.07), steel);
+  skin(collar(4.48,.156), collar(4.54,.156), C.black);
+  skin(collar(4.54,.148), collar(4.7,.105), steel);
+  const lid = collar(4.76,.05);
+  skin(collar(4.7,.105), lid, edge);
+  buf.face(lid, zinc, MAT.METAL);
+  const postFace = bracket + (item.offset ?? .03);
+  part(0,3.48,postFace-.014,.061,.53,.041);
+  for (const v of [3.52, 3.922]) part(0,v,postFace/2,.059,.055,postFace,steel);
+  if (item.tracks > 1) part(0,2.8,postFace/2,.059,.058,postFace+.045,steel);
+
+  // Offset the returning crossarm behind the moving blade. Its connecting
+  // brace passes around the outside of the hinge, clear of the whole sweep.
+  part(-.12,3.04,.025,1.68,.066,.067);
+  part(-.12,3.04,-.405,1.68,.066,.067);
+  part(-.927,3.04,-.19,.067,.067,.43);
+  for (const u of [-.66, .66]) {
+    for (const direction of [1, -1]) {
+      const a = direction > 0 ? .19 : -.53;
+      const hub = a - direction*.15;
+      part(u,2.76,hub,.058,.32,.065,steel);
+      part(u,3.017,hub,.096,.104,.098);
+      // A shallow cast housing behind the black target disc. The front
+      // lens lies on the same plane as the animated train warning.
+      const circle = (r, d) => ring(12, (c,s) => P(u-direction*c*r, 2.75+s*r, a+direction*d));
+      const rear = circle(.072,-.187);
+      buf.face(rear.slice().reverse(), steel, MAT.METAL);
+      const shoulder = circle(.159,-.128);
+      skin(rear, shoulder, steel);
+      skin(shoulder, circle(.211,-.034), zinc);
+      const back = circle(.304,-.034), front = circle(.304,-.011);
+      buf.face(back.slice().reverse(), steel, MAT.METAL);
+      skin(back, front, edge);
+      buf.face(front, C.black, MAT.PLAIN);
+      buf.face(circle(.151,0), lens, MAT.PLAIN);
+      // Rolled visor, open underneath. Both faces are visible when looking
+      // across the road from the tracks. A longer crown shades the lens.
+      const root = circle(.186,-.01);
+      const lip = ring(12, (c,s) => P(u-direction*c*.186, 2.75+s*.186, a+direction*(.28+.145*s)));
+      skin(root, lip, hood, 6);
+      skin(lip, root, C.black, 6);
+    }
+  }
+
+  // Motor cabinet, pivot cheeks, fasteners and the blue reference plate.
+  // The small white lines are paint in the street mesh, not another sign.
+  part(-.55,-.1,-.25,.39,1.22,.38);
+  part(-.55,.22,-.25,.424,.09,.404,steel);
+  part(-.55,1.105,-.25,.52,.08,.52,edge);
+  part(-.29,.86,-.086,.57,.125,.12,steel);
+  for (const a of [-.424, -.076]) {
+    part(-.55,1.18,a,.235,.198,.064,steel);
+    part(-.55,1.206,a,.089,.089,.094,edge);
+  }
+  for (const u of [-.691,-.409]) {
+    part(u,.4,-.041,.033,.62,.048,steel);
+    part(u,.96,-.009,.06,.051,.025,edge);
+  }
+  // Plate faces along the rails so it reads in profile from the crossing.
+  const plate = (a, v, width, height, at, colour) => {
+    buf.face([P(at,v,a),P(at,v,a+width),P(at,v+height,a+width),P(at,v+height,a)], colour, MAT.PLAIN);
+  };
+  part(0,.77,0,.16,.205,.349,steel);
+  plate(-.169,.774,.338,.197,.087,lin('#24518b'));
+  for (const [v, width] of [[.815,.18],[.865,.273],[.918,.249]]) plate(-width/2,v,width,.018,.091,edge);
+
+  // TrainRoam.adoptSurveyed replaces just these six fixed sections.
+  const [gx, , gz] = P(-.55,1.25,-.25);
   for (let i = 0; i < 6; i++) {
     box(buf, gx, y + 1.2 + i * 1.0, gz, 0.1, 1.0, 0.1, heading, i % 2 ? lin(INK.red) : lin(INK.white), MAT.PLAIN);
   }

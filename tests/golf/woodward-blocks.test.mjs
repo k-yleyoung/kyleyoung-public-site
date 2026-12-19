@@ -100,6 +100,15 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   assert.equal(rows.size,9573);
   // Crowns cleared from the CPKC track clearance (train-corridor.js) no longer survive.
   for (const [x,z] of CORRIDOR_TREES) rows.delete(Math.fround(x)+','+Math.fround(z));
+  // The 2020 canopy south of the Mack shop is gone in the 2026 Linn
+  // view (2813). Verify the measured return, the replacement and the
+  // clearance explicitly. No other exclusions bypass the scan check.
+  const old = rows.get('1349.5,1865.5');
+  assert.deepEqual(old.slice(0,4), [1349.5,1865.5,16.71,3.5]);
+  const shop = course.buildings.find(b => b.id === 871125722);
+  assert.ok(shop.fit.streetReference.views.includes(2813) && shop.fit.features.some(f => f.kind === 'porch'));
+  assert.equal(world.treesNear(old[0],old[1],.1).length,0);
+  rows.delete('1349.5,1865.5');
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
     if (!rows.delete(t[0]+','+t[1])) continue;

@@ -73,6 +73,23 @@ const POLE_RUNS = [
   // the junction, with the transformer to the west and the streetlight to the east.
   { street: 'East 3rd St', views: [2961, 2964],
     poles: [[1158, 2132.5, 'transformers'], [1193.6, 2132.2, null, { arm: Math.PI }]] },
+  // East side of Turner. Keep this span independent: a diagonal link to the
+  // nearest pole along Third would cross the white house on the corner.
+  { street: 'Turner St', views: [818, 2964, 3002],
+    poles: [[1182.8, 2114.3], [1182.4, 2092.35, 'transformers']] },
+  // Continue to the lamp at the bend by the red shed. Set the pole by the
+  // white porch just south of the entry walk to clear both the walk and road.
+  { street: 'Turner St', views: [2948, 2949, 2950, 2951, 2952, 2953, 2955],
+    from: [1182.4, 2092.35], poles: [[1181.6, 2060.06], [1181.7, 2018],
+      [1180.6, 1982.55, null, { arm: 2.65 }]] },
+  // South side of Third over the tracks to Ashley. The two adjacent poles on
+  // the west bank are visible from both the crossing and the workshop gate.
+  { street: 'West 3rd St / Ashley Ave', views: [903, 904, 905, 2963, 3000, 3006, 3007],
+    poles: [[1090.1, 2148.1, 'service loops'], [1093.4, 2147.55], [1122.18, 2146.72], [1132.4, 2146.5]] },
+  // North verge, west of the shops. The transformer carries the 25 mph sign
+  // at the pickup drive in 3017. Its range is estimated from the panel width.
+  { street: 'West 3rd St', views: [3009, 3012, 3013, 3016, 3017],
+    poles: [[946.4, 2137.6, 'transformers'], [1014.8, 2135.65, 'service loops']] },
   // Extend the north verge past St Paul, the transformer opposite the shed and the
   // substation. Both sides of Mitchell are visible looking north in 2982.
   { street: 'East 3rd St', views: [2966, 2970, 2971, 2972, 2974, 2976, 2978, 2982],
@@ -125,8 +142,13 @@ const PROPS = [
   // Herriman's south verge, beside the shade tree at Collier and east of the transformer.
   { type: 'mailbox', x: 1307.1, z: 1987.5, heading: 0, views: [2932, 2939] },
   { type: 'mailbox', x: 1347, z: 1987, heading: 0, views: [2936, 2942] },
+  // The hydrant off the shed's gravel apron faces the bend on Turner.
+  { type: 'hydrant', x: 1171.9, z: 1980.35, heading: 2.8, views: [2949, 2954] },
   // Red hydrant in the open grass northwest of Turner and Third.
   { type: 'hydrant', x: 1171.2, z: 2123.3, heading: Math.PI / 2, views: [2956, 2964] },
+  { type: 'mailbox', x: 1168.9, z: 2106.9, heading: Math.PI / 2, views: [2956, 2964] },
+  { type: 'mailbox', x: 1170.8, z: 2109.55, heading: Math.PI / 2, views: [2956, 2964] },
+  { type: 'stop-fixture', x: 1172.9, z: 2128.3, heading: 0, junction: 969, views: [2956, 2964] },
   // Facing Third, at the tan porch house, white shed and metal workshop. Set back
   // from the photographed rays just enough to clear the atlas curb and driveway lips.
   { type: 'mailbox', x: 1215.2, z: 2145.5, heading: 0, views: [2968, 2969, 2970] },
@@ -253,6 +275,11 @@ const SIGNAL_PLANS = [
 
 // Road signs fitted in round 2 by hand (MUTCD panels, road-signs.js).
 const SIGNS = [
+  // Both westbound signs are bolted to the photographed north-side transformers.
+  { type: 'road-sign', sign: 'railroad-advance', x: 1158, z: 2132.5, heading: Math.PI / 2,
+    post: 'pole', base: 1.73, views: [2964, 3002] },
+  { type: 'road-sign', sign: 'speed-limit', mph: 25, x: 946.4, z: 2137.6, heading: Math.PI / 2,
+    post: 'pole', base: 2.13, views: [3017] },
   // Cherry St & W 3rd: CHILDREN AT PLAY diamond on the corner transformer pole, for southbound Cherry.
   { type: 'road-sign', sign: 'children-at-play', x: 43.5, z: 2084.2, heading: Math.PI, post: 'pole', views: [1314, 1316, 1317] },
   // Locust St north of Polk: NO PARKING ANY TIME on its own U-channel post, for northbound Locust.

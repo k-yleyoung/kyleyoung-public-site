@@ -415,6 +415,10 @@ export class Roam {
     // Cars at the airport terminal (airport-ground-layout.js TERMINAL_CARS), with their own ids
     (this.course.airportParked ?? []).forEach(([x, z, heading, kind, colour], i) =>
       this.addVehicle(newVehicle(parkedVehicleKind(kind) ?? 'car', [x, z], heading, { id: 'park:' + (92000 + i), colour })));
+    // Surveyed bays keep their own save IDs even if a lot is replaced.
+    for (const [id, x, z, heading, kind, colour, variant] of this.course.thirdStreetParking ?? []) {
+      this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
+    }
     for (const v of drivewayParking(w, this.env)) this.addVehicle(v);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };

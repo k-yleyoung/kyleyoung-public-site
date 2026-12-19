@@ -4135,6 +4135,25 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       panel([P(s0, dy, 0), P(s0, dy, depth), P(s0, top, depth), P(s0, top, 0)], dy, top, depth);
       panel([P(s1, dy, depth), P(s1, dy, 0), P(s1, top, 0), P(s1, top, depth)], dy, top, depth);
       const left = ds - doorW / 2, right = ds + doorW / 2;
+      // A glazed porch has sash windows on both returns as well as the
+      // exposed wall. Leave the storm door and a full corner stile clear.
+      if (spec.porchWindows === true && top - dy > 1.82) {
+        const row = (start, dir, normal, width) => {
+          if (width < .88) return;
+          const count = Math.max(1, Math.floor((width - .2) / 1.04));
+          const pitch = (width - .24) / count;
+          for (let i = 0; i < count; i++) {
+            windowAt(W, [start[0], start[2]], normal, .12 + (i + .5) * pitch, dy + .74,
+              pitch - .17, Math.min(1.31, top - dy - .95),
+              { dir, frame: col, glassTint: [.1, .2, .32], fittedCasing: true, casingWidth: .061 });
+          }
+        };
+        const reverse = v => [-v[0], -v[1]];
+        row(P(s0, dy, depth), e.dir, e.n, left - s0);
+        row(P(right, dy, depth), e.dir, e.n, s1 - right);
+        row(P(s0, dy, 0), e.n, reverse(e.dir), depth);
+        row(P(s1, dy, depth), reverse(e.n), e.dir, depth);
+      }
       panel([P(s0, dy, depth), P(left, dy, depth), P(left, top, depth), P(s0, top, depth)], dy, top, left - s0);
       panel([P(right, dy, depth), P(s1, dy, depth), P(s1, top, depth), P(right, top, depth)], dy, top, s1 - right);
       panel([P(left, dy + doorH, depth), P(right, dy + doorH, depth), P(right, top, depth), P(left, top, depth)], dy + doorH, top, doorW);
@@ -4378,7 +4397,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   }
   let patioReach = 0;
   features.forEach((f, i) => {
-    if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair'
+    if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
+      || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair'
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
     const label = `${f.kind ?? 'feature'} #${i} (${face})`;
@@ -4614,6 +4634,19 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
             P(side + .024, bottom + .89, run), P(side + .024, top + .89, 0)], col, MAT.PLAIN);
         }
       }
+    } else if (f.kind === 'service-meter') {
+      const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
+      if (!hit || hit.s < .18 || hit.s > hit.e.L - .18) {
+        warnings.push(`${label} is off the face`); return;
+      }
+      const P = PE(hit.e);
+      const [x,,z] = P(hit.s, 0, .12);
+      const grade = ground(...fr.toWorld(x,z));
+      if (grade + 1.87 > hit.e.top) {
+        warnings.push(`${label} is above the eaves`); return;
+      }
+      occupy(hit.e, hit.s - .15, hit.s + .15, grade, grade + 1.66, label);
+      meter(W, P, hit.s, grade, MAT);
     } else if (f.kind === 'lantern') {
       const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
       const y = floor + num(f.y, 1.65);

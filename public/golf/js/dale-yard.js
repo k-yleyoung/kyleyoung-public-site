@@ -15,6 +15,14 @@ function isPoolLounger(f) {
   return f?.kind === 'pool-lounger' && isPlanPoint(f.c) && Number.isFinite(f.heading) && Number.isFinite(f.level);
 }
 
+function isServiceItem(f) {
+  return (f?.kind === 'yard-bin' || f?.kind === 'yard-grate' || f?.kind === 'yard-floodlight') && isPlanPoint(f.c);
+}
+
+function isPlayset(f) {
+  return f?.kind === 'yard-playset' && isPlanPoint(f.c);
+}
+
 function isYardShrub(f) {
   return f?.kind === 'yard-shrub' && isPlanPoint(f.c) &&
     [f.width, f.height].every(value => Number.isFinite(value) && value > 0);
@@ -44,6 +52,17 @@ export function surveyedYardSolids(building) {
   const dale = building.fit?.interiorProfile === 'dale-drive';
   const solids = [];
   for (const feature of building.fit?.features ?? []) {
+    if (isServiceItem(feature) && feature.kind !== 'yard-grate') {
+      const [x,z] = feature.c;
+      const [w,d] = feature.kind === 'yard-bin' ? [.96,.59] : [.08,.08];
+      solids.push({ id: building.id, poly: fenceCorners([[x,z-d],[x,z+d]], w) });
+    }
+    if (isPlayset(feature)) {
+      const [x,z] = feature.c;
+      solids.push({ id: building.id, poly: fenceCorners([[x,z-.63],[x,z+.63]],.66) },
+        { id: building.id, poly: fenceCorners([[x,z+.63],[x,z+2.74]],.31) },
+        { id: building.id, poly: fenceCorners([[x+3.54,z-.97],[x+3.54,z+.97]],.054) });
+    }
     if (isBoardFence(feature)) solids.push({ id: building.id, poly: fenceCorners(feature.path, 0.075) });
     if (isPoolLounger(feature)) solids.push({ id: building.id, poly: fenceCorners(loungerSpan(feature), 0.33) });
     if (dale && feature?.kind === 'topiary-planter') {
@@ -65,7 +84,7 @@ export function planSurveyedYards(buildings, add) {
           const [mx, mz] = point(i + 0.5);
           add({ type: 'surveyed-yard', x: mx, z: mz, feature: { ...feature, path: [point(i), point(i + 1)], panel: i } });
         }
-      } else if (isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) ||
+      } else if (isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) ||
           (dale && isPlanPoint(feature?.c) && ((feature.kind === 'gazebo' && feature.swing === true) || feature.kind === 'topiary-planter'))) {
         add({ type: 'surveyed-yard', x: feature.c[0], z: feature.c[1], feature });
       }
@@ -339,9 +358,98 @@ function buildPoolLounger(W, f, ground, mat, lin, box) {
   sling(-0.91, -0.40, 0.701, 0.31);
 }
 
+// Second Street, view 2996. The yard slopes away from the street.
+// Level the timber deck and swing beam, then land each support at grade.
+function playset(W, [x,z], ground, mat, lin, box) {
+  const timber = lin('#976540'), post = lin('#916e49'), roof = lin('#73513e');
+  const chain = lin('#9c9e99'), belt = lin('#2d544b'), slide = lin('#62877d');
+  const deck = ground(x,z) + 1.18;
+  const block = (u, h, v, w, height, d, paint, surface = mat.WOOD) =>
+    box(W, x+u, deck+h, z+v, w, height, d, 0, paint, surface);
+  const pt = (u, h, v) => [x+u, deck+h, z+v];
+  for (const u of [-.61,.61]) for (const v of [-.58,.58]) {
+    const foot = ground(x+u, z+v) - .08;
+    block(u, foot-deck, v, .091, deck+1.21-foot, .091, post);
+  }
+  block(0,-.13,0,1.35,.13,1.28,timber);
+  for (const s of [-1,1]) {
+    block(.61*s,.71,0,.084,.092,1.23,timber);
+    for (let i=-2; i<=2; i++) block(.61*s,0,i*.179,.058,.74,.066,post);
+    // Two overlapping roof slopes and barge boards.
+    const eave = u => pt(u,1.09,.83*s), ridge = u => pt(u,1.64,0);
+    W.face([ridge(-.8*s),eave(-.8*s),eave(.8*s),ridge(.8*s)], roof, mat.WOOD);
+    for (const end of [-.8,.8]) W.face([ridge(end),eave(end),pt(end,1.003,.83*s),pt(end,1.552,0)],timber,mat.WOOD);
+  }
+  for (let i=1;i<=4;i++) block(0, -.24*i, -.59, .74, .052, .095, timber);
+  for (const u of [-.36,.36]) block(u,-1.17,-.59,.058,1.19,.077,post);
+
+  // The two fabric seats hang clear of the inclined frame.
+  block(2.08,.92,0,3.22,.13,.12,timber);
+  for (const u of [1.47,2.67]) {
+    const seat = ground(x+u,z) - deck + .46;
+    for (const dx of [-.225,.225]) block(u+dx,seat,0,.018,.92-seat,.018,chain,mat.METAL);
+    block(u,seat,0,.49,.044,.218,belt,mat.PLAIN);
+  }
+  for (const v of [-.97,.97]) {
+    const foot = ground(x+3.54,z+v)-deck-.05;
+    for (const d of [-.043,.043]) {
+      W.face([pt(3.54+d,foot,v-.052),pt(3.54+d,foot,v+.052),pt(3.54+d,1,.052),pt(3.54+d,1,-.052)],post,mat.WOOD);
+      W.face([pt(3.497,foot,v+d),pt(3.583,foot,v+d),pt(3.583,1,d),pt(3.497,1,d)],post,mat.WOOD);
+    }
+  }
+  block(3.54,-.25,0,.069,.069,1.18,timber);
+  const end = ground(x,z+2.74) - deck + .13;
+  const track = [[.59,.01],[.93,-.084],[1.59,end*.56],[2.26,end+.054],[2.74,end]];
+  for (let i=1;i<track.length;i++) {
+    const rail = ([v,y],u,h) => pt(u, y+h, v);
+    const a=track[i-1], b=track[i];
+    W.face([rail(a,-.31,0),rail(b,-.31,0),rail(b,.31,0),rail(a,.31,0)],slide,mat.PLAIN);
+    for (const u of [-.31,.31]) W.face([rail(a,u,0),rail(b,u,0),rail(b,u,.13),rail(a,u,.13)],belt,mat.PLAIN);
+  }
+}
+
+// Third Street workshop yards. The cast iron intake follows the slab
+// height. A narrow square mast and a box flood face into the fenced lot.
+function serviceItem(W, f, ground, mat, lin, box) {
+  const [x,z] = f.c, y = ground(x,z);
+  const steel = lin('#504b44'), dark = lin('#262523'), iron = lin('#645648');
+  const block = (u, h, v, w, height, d, paint, surface = mat.PLAIN) =>
+    box(W, x+u, y+h, z+v, w, height, d, 0, paint, surface);
+  if (f.kind === 'yard-grate') {
+    const plate = (u, w, d, lift, colour) => {
+      const p = (a,b) => [x+a, ground(x+a,z+b)+lift, z+b];
+      W.face([p(u, -d),p(u, d),p(u+w, d),p(u+w, -d)], colour, mat.PLAIN);
+    };
+    plate(-.68,1.36,.37,.117,iron);
+    plate(-.635,1.27,.32,.121,dark);
+    for (let i=1;i<17;i++) plate(-.65+i*.079,.031,.32,.126,steel);
+  } else if (f.kind === 'yard-floodlight') {
+    block(0,-.1,0,.16,.38,.16,steel);
+    block(0,.26,0,.081,4.94,.081,iron);
+    block(0,5.08,.13,.36,.2,.44,dark);
+    block(0,5.066,.18,.302,.018,.3,lin('#efe8d6'),mat.STREET_LAMP);
+    block(0,1.24,0,.15,.26,.13,steel);
+  } else {
+    // Front-loader with fork pockets, a split lid and rolled edges.
+    const brown = lin('#57443a');
+    block(0,.19,0,1.81,1.06,1.12,brown);
+    block(0,1.19,0,1.94,.09,1.21,iron);
+    for (const s of [-1,1]) {
+      block(.47*s,1.28,0,.92,.076,1.18,dark);
+      block(.963*s,.81,0,.158,.18,1.17,iron);
+      block(.963*s,.838,.588,.111,.111,.012,dark);
+      for (const v of [-.42,.42]) block(.77*s,.078,v,.11,.139,.16,dark);
+      for (const u of [.14,.38,.62,.81]) block(u*s,1.355,0,.045,.024,1.12,steel);
+      block(.71*s,.22,.575,.048,.91,.05,iron);
+    }
+  }
+}
+
 export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
   if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
   else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
+  else if (isServiceItem(f)) serviceItem(W, f, ground, mat, lin, box);
+  else if (isPlayset(f)) playset(W, f.c, ground, mat, lin, box);
   else if (f.kind === 'pool-lounger') buildPoolLounger(W, f, ground, mat, lin, box);
   else if (f.kind === 'topiary-planter') topiaryPlanter(W, f, ground, mat, lin('#343632'), lin('#294129'), box);
   else if (f.kind === 'yard-shrub') yardShrub(W, f, ground, mat.LEAF, lin(f.colour ?? '#36502c'));

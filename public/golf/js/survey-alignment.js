@@ -1,6 +1,7 @@
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
 // still load independently for golf, rooms and earlier survey comparisons.
+import { clayCarport, turnerMobile } from './third-street-fronts.js';
 import { collierGarage } from './paul-photo-homes.js';
 import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
@@ -59,7 +60,7 @@ export function alignSurvey(course, land, contains, heights) {
       const extra = building(row);
       byId.set(extra.id,course.buildings.length);
       course.buildings.push(extra);
-      next.push(extra);
+      if (extra.kind !== 'carport') next.push(extra);
     } else if (b && !b.alignment && !b.door && !b.fit && !b.venue && !b.frontage && !b.workshop) {
       old.push(b);
       const rebuilt = building(row, b);
@@ -67,23 +68,25 @@ export function alignSurvey(course, land, contains, heights) {
       next.push(rebuilt);
     }
   }
-  // Register both photo-only garages with the land and collision masks.
+  // Register photo-only buildings with the land and collision masks.
   // Require the same neighbouring outline and defer to newer footprints.
   for (const [anchor, ax, az, create] of [
     [1053647822, 1265.8, 2152, thirdStreetGarage],
     [619297124, 1289.1, 1918.5, collierGarage],
+    [313343327, 1168.6, 2038, turnerMobile],
+    [149361849, 1185.6, 2013, clayCarport],
   ]) {
     const parent = course.buildings[byId.get(anchor)];
     if (!parent?.poly?.some(([x, z]) => Math.hypot(x - ax, z - az) < 1)) continue;
-    const shed = create();
-    if (byId.has(shed.id)) continue;
-    const [[west, north], , [east, south]] = shed.poly;
+    const extra = create();
+    if (byId.has(extra.id)) continue;
+    const [[west, north], , [east, south]] = extra.poly;
     const occupied = course.buildings.some(({ poly }) =>
       !poly.every(([x]) => x < west) && !poly.every(([x]) => x > east) &&
       !poly.every(([, z]) => z < north) && !poly.every(([, z]) => z > south));
     if (!occupied) {
-      course.buildings.push(shed);
-      next.push(shed);
+      course.buildings.push(extra);
+      if (extra.kind !== 'carport') next.push(extra);
     }
   }
   // A point vacated by one footprint can belong to another, so repaint last.

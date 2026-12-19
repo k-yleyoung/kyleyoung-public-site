@@ -139,7 +139,8 @@ export class TrainRoam {
           if (arm.length < 6 * 8 * 3) return; // not the shape expected: leave both as they are
           fv.hide(tile, { pos: arm });
           this.crossView.adopt(si, di, { x: it.x, z: it.z, facing: h, y, pivot: [gx, y + 1.25, gz], arm: spot.arm + 0.95,
-            lamps: [{ x: -0.66, y: 2.75, a: 0.19, dir: 1 }, { x: 0.66, y: 2.75, a: 0.19, dir: 1 }] });
+            lamps: [{ x: -0.66, y: 2.75, a: 0.19, dir: 1 }, { x: 0.66, y: 2.75, a: 0.19, dir: 1 },
+              { x: -0.66, y: 2.75, a: -0.53, dir: -1 }, { x: 0.66, y: 2.75, a: -0.53, dir: -1 }] });
         }));
       }
     }

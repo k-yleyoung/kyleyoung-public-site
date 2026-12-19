@@ -67,7 +67,7 @@ test('photo-fitted fixtures reach the live street plan', () => {
   const count = type => mine.filter(p => p.type === type).length;
   assert.deepEqual(Object.fromEntries(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign', 'surveyed-yard']
     .map(type => [type, count(type)])),
-  { pole: 114, 'steel-pole': 2, light: 24, hydrant: 21, 'stop-fixture': 17, mailbox: 10, 'road-sign': 27, 'surveyed-yard': 15 });
+  { pole: 125, 'steel-pole': 2, light: 25, hydrant: 22, 'stop-fixture': 18, mailbox: 12, 'road-sign': 29, 'surveyed-yard': 15 });
   for (const [type, x, z, sign] of [
     ['pole', 875.5, 1109.9], ['pole', 1014.3, 1105.8], ['pole', 1012.4, 1268.6], ['pole', -194.42, 3340.77],
     ['pole', -48.3, 2310.1], ['pole', 42.7, 2162.6], ['pole', 238.4, 1307.9],
@@ -108,20 +108,47 @@ test('photo-fitted fixtures reach the live street plan', () => {
 });
 
 test('east-side spans follow the photographed verges and stay clear of driveways', () => {
-  const east = mine.filter(p => p.views?.some(ref => [2759, 2905, 2932, 2936, 2964].includes(ref)));
-  assert.equal(east.length, 15);
+  const east = mine.filter(p => p.views?.some(ref => [2759, 2905, 2932, 2936, 2949, 2964, 3007, 3017].includes(ref)));
+  assert.equal(east.length, 33);
   for (const p of east) {
     for (const [dx, dz] of [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]]) {
       assert.equal(world.streetSurfaceAt(p.x + dx, p.z + dz), SURFACE.ROUGH, p.id);
     }
   }
   const poles = east.filter(p => p.type === 'pole');
-  assert.equal(poles.filter(p => p.prev).length, 5);
-  assert.equal(poles.filter(p => p.transformer).length, 3);
+  assert.equal(poles.filter(p => p.prev).length, 13);
+  assert.equal(poles.filter(p => p.transformer).length, 5);
   for (const light of east.filter(p => p.type === 'light')) {
     assert.equal(light.mount, 'pole');
     assert.ok(poles.some(p => near(p, light.x, light.z)), light.id);
   }
+});
+
+test('Turner and Third signs face the approaches and wires clear the railway and homes', () => {
+  const turner = mine.filter(p => p.views?.includes(2964));
+  assert.ok(turner.some(p => p.type === 'stop-fixture' && p.junction === 969 && p.heading === 0));
+  assert.equal(turner.filter(p => p.type === 'mailbox' && p.x < 1178 && p.heading === Math.PI / 2).length, 2);
+  assert.ok(mine.some(p => p.type === 'hydrant' && near(p, 1171.9, 1980.35)));
+  for (const [x, z, kind] of [[1158, 2132.5, 'railroad-advance'], [946.4, 2137.6, 'speed-limit']]) {
+    const panel = mine.find(p => near(p, x, z) && p.sign === kind);
+    assert.ok(panel.post === 'pole' && panel.heading === Math.PI / 2);
+    assert.ok(mine.some(p => near(p, x, z) && p.transformer));
+    if (kind === 'speed-limit') assert.equal(panel.mph, 25);
+  }
+  const spans = mine.filter(p => p.type === 'pole' && p.prev && p.views.some(ref => [2949, 3002, 3007, 3017].includes(ref)));
+  assert.equal(spans.length, 8);
+  let overRail = 0;
+  for (const p of spans) {
+    const { buf } = mesh([p]);
+    for (let i = 0; i < buf.mat.length; i++) {
+      if (buf.mat[i] !== MAT.PLAIN) continue;
+      const [x, y, z] = buf.pos.slice(3 * i, 3 * i + 3);
+      const crossing = x >= 1099 && x <= 1113;
+      if (crossing) overRail++;
+      assert.ok(y - ground(x, z) > (crossing ? 6 : 4.5) && !world.buildingAt(x, z), p.id);
+    }
+  }
+  assert.ok(overRail > 0);
 });
 
 test('Third feeds the St Paul and Mitchell branches while Paul keeps its independent line', () => {
@@ -244,7 +271,7 @@ test('the fixtures build finite meshes; signs, steel poles and span wires are re
   const { buf, signs } = mesh(mine);
   assert.ok(buf.triangles > 12000 && buf.triangles < 30000, String(buf.triangles));
   assert.ok(buf.mat.includes(MAT.WOOD) && buf.mat.includes(MAT.METAL) && buf.mat.includes(MAT.STREET_LAMP));
-  assert.equal(signs.filter(s => s.kind === 'stop').length, 17);
+  assert.equal(signs.filter(s => s.kind === 'stop').length, 18);
   const panels = mine.filter(p => p.type === 'road-sign')
     .reduce((n, p) => n + (p.sign === 'crossbuck' ? 2 + (p.tracks > 1 ? 1 : 0) : signPanels(p).length), 0);
   assert.equal(signs.filter(s => s.kind === 'road-sign').length, panels);

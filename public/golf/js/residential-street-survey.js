@@ -13,6 +13,25 @@ const streets = [
   ...LOCUST_SURVEY,
   // Unmarked asphalt and grass shoulders on Paul, views 2910–2927.
   { road: 18570116, from: [1221.8, 1985.2], to: [1215.9, 1739.8], finish: { markings: 'none', kerb: 'none' } },
+  // Turner, from the bend at the red shed to Third (818, 2948, 2950–2956, 2964).
+  { road: 18570032, from: [1177.8, 2080], to: [1181.1, 1993.9], finish: { markings: 'none', kerb: 'none' } },
+  { road: 18570032, from: [1178.3, 2140.4], to: [1177.8, 2080], finish: { markings: 'none', kerb: 'none' } },
+  // West on Third, the pale lip at the workshop and pickup drives (3007, 3009,
+  // 3017) ends before the railway. Keep concrete out of the track bed (3006).
+  {
+    road: 550185230, from: [906, 2144.7], to: [1073.4, 2142.3],
+    finish: { markings: 'none', kerb: 'square', gutter: 0.2 },
+    // North walk behind the 25 mph pole. Leave the gate and porch paths
+    // as their own slabs where they meet the sidewalk (3013, 3016, 3017).
+    walks: [
+      [1.12, [[934, 2136.6], [946.4, 2136.23], [960, 2135.86], [974, 2135.41],
+        [984, 2135.11], [998.17, 2134.64]]],
+      [1.12, [[999.53, 2134.60], [1011.88, 2134.24]]],
+      [1.12, [[1013.03, 2134.21], [1015.48, 2134.14]]],
+    ],
+  },
+  { road: 550185230, from: [1073.4, 2142.3], to: [1126.8, 2141.2],
+    finish: { markings: 'none', kerb: 'none' } },
   // Third from the rail crossing to Mitchell. Views 2961, 2964, 2967, 2969, 2972,
   // 2975 and 2977 show unstriped paving with a narrow light concrete lip.
   ...[
@@ -40,8 +59,22 @@ const streets = [
     finish: { markings: 'none', kerb: 'none' },
   },
   {
-    road: 18570175, from: [1233, 2230.9], to: [1330.6, 2229.1],
+    // Both approaches share the blades at St Paul. Views 624, 2988 and
+    // 2992 show the abbreviated street name and SECOND spelled out.
+    road: 18570175, from: [1141.3, 2227.4], to: [1233, 2230.9],
     finish: { markings: 'none', kerb: 'none', bladeLabels: [null, 'SECOND ST'] },
+  },
+  {
+    road: 18570175, from: [1233, 2230.9], to: [1330.6, 2229.1],
+    finish: { markings: 'none', kerb: 'none', bladeLabels: ['SECOND ST', 'SECOND ST'] },
+  },
+  {
+    road: 18570194, from: [1233.6, 2278.5], to: [1233, 2230.9],
+    finish: { bladeLabels: [null, 'ST PAUL ST'] },
+  },
+  {
+    road: 18570194, from: [1233, 2230.9], to: [1231.8, 2181.8],
+    finish: { bladeLabels: ['ST PAUL ST', null] },
   },
   {
     // The June 2026 Fairview views show asphalt inside light, rolled concrete gutters.
