@@ -20,6 +20,7 @@ const items = planStreets(world, () => 'city').get('city');
 const mine = items.filter(p => p.source === SOURCE);
 const others = items.filter(p => p.source !== SOURCE);
 const ryanBrunswick = mine.filter(p => p.views?.some(ref => ref >= 3019 && ref <= 3062));
+const hill = mine.filter(p => p.views?.some(ref => ref >= 3063 && ref <= 3084));
 const near = (p, x, z, d = .1) => Math.hypot(p.x - x, p.z - z) < d;
 const ground = (x, z) => world.heightAt(x, z);
 const mesh = list => {
@@ -68,7 +69,7 @@ test('photo-fitted fixtures reach the live street plan', () => {
   const count = type => mine.filter(p => p.type === type).length;
   assert.deepEqual(Object.fromEntries(['pole', 'steel-pole', 'light', 'hydrant', 'stop-fixture', 'mailbox', 'road-sign', 'surveyed-yard']
     .map(type => [type, count(type)])),
-  { pole: 145, 'steel-pole': 2, light: 29, hydrant: 25, 'stop-fixture': 20, mailbox: 12, 'road-sign': 34, 'surveyed-yard': 15 });
+  { pole: 155, 'steel-pole': 2, light: 31, hydrant: 25, 'stop-fixture': 20, mailbox: 12, 'road-sign': 37, 'surveyed-yard': 15 });
   for (const [type, x, z, sign] of [
     ['pole', 875.5, 1109.9], ['pole', 1014.3, 1105.8], ['pole', 1012.4, 1268.6], ['pole', -194.42, 3340.77],
     ['pole', -48.3, 2310.1], ['pole', 42.7, 2162.6], ['pole', 238.4, 1307.9],
@@ -181,6 +182,20 @@ test('Third feeds the St Paul and Mitchell branches while Paul keeps its indepen
   }
 });
 
+function checkClearance(p) {
+  for (const [dx, dz] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) {
+    assert.equal(world.streetSurfaceAt(p.x + dx, p.z + dz), SURFACE.ROUGH, p.id);
+  }
+  if (p.type !== 'pole' || !p.prev) return;
+  const { buf } = mesh([p]);
+  assert.ok(buf.mat.includes(MAT.PLAIN), p.id);
+  for (let i = 0; i < buf.mat.length; i++) {
+    if (buf.mat[i] !== MAT.PLAIN) continue;
+    const [x, y, z] = buf.pos.slice(i * 3, i * 3 + 3);
+    assert.ok(y - ground(x, z) > 5.5 && !world.buildingAt(x, z), p.id);
+  }
+}
+
 test('Second serves Ryan and Brunswick from the north verge without clipping frontages', () => {
   const poles = ryanBrunswick.filter(p => p.type === 'pole');
   assert.equal(poles.length, 20);
@@ -191,24 +206,29 @@ test('Second serves Ryan and Brunswick from the north verge without clipping fro
     assert.equal(branch(x, z).prev, branch(803.7, 2232.4));
   }
   for (const p of ryanBrunswick) {
-    for (const [dx, dz] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) {
-      assert.equal(world.streetSurfaceAt(p.x + dx, p.z + dz), SURFACE.ROUGH, p.id);
-    }
+    checkClearance(p);
     if (p.type === 'light') assert.ok(p.mount === 'pole' && branch(p.x, p.z), p.id);
-    if (p.type !== 'pole' || !p.prev) continue;
-    const { buf } = mesh([p]);
-    assert.ok(buf.mat.includes(MAT.PLAIN), p.id);
-    for (let i = 0; i < buf.mat.length; i++) {
-      if (buf.mat[i] !== MAT.PLAIN) continue;
-      const [x, y, z] = buf.pos.slice(i * 3, i * 3 + 3);
-      assert.ok(y - ground(x, z) > 5.5 && !world.buildingAt(x, z), p.id);
-    }
   }
   const stops = ryanBrunswick.filter(p => p.type === 'stop-fixture' && p.junction === 858);
   assert.deepEqual(stops.map(p => p.heading).sort(), [-Math.PI / 2, Math.PI / 2]);
   assert.equal(ryanBrunswick.filter(p => p.sign === 'speed-limit' && p.mph === 25).length, 2);
   assert.equal(ryanBrunswick.filter(p => p.sign === 'dead-end').length, 2);
   assert.ok(ryanBrunswick.some(p => p.sign === 'no-parking' && p.heading === Math.PI));
+});
+
+test('Hill branches off Third, clears the west-side paths, and yields to Wise in both directions', () => {
+  const poles = hill.filter(p => p.type === 'pole');
+  assert.equal(poles.length, 10);
+  assert.equal(poles[0].prev, ryanBrunswick.find(p => near(p, 624.6, 2142.4)));
+  for (const p of poles) {
+    assert.ok(p.prev, p.id);
+    checkClearance(p);
+  }
+  const yields = hill.filter(p => p.sign === 'yield');
+  assert.deepEqual(yields.map(p => p.heading).sort(), [0, Math.PI]);
+  assert.equal(ROAD_SIGNS.yield.face, 'red', 'white inset needs a red triangle underneath');
+  const post = items.find(p => p.junction === 620 && p.blades);
+  assert.ok(hill.some(p => p.sign === 'plaque' && p.post === 'pole' && near(p, post.x, post.z, .01)));
 });
 
 test('fixtures stand on open verge without doubling existing ones', () => {
@@ -303,10 +323,13 @@ test('the fixtures build finite meshes; signs, steel poles and span wires are re
   // Retain the original citywide limit for the earlier surveys. Check the
   // new blocks independently as well as the total for all streamed tiles.
   const added = mesh(ryanBrunswick).buf.triangles;
-  const previous = buf.triangles - added;
+  const hillTriangles = mesh(hill).buf.triangles;
+  const previous = buf.triangles - added - hillTriangles;
   assert.ok(previous > 12000 && previous < 30000, String(previous));
   assert.ok(added > 0 && added < 3300, String(added));
-  assert.ok(buf.triangles < 31000, String(buf.triangles));
+  assert.ok(previous + added < 31000, String(previous + added));
+  assert.ok(hillTriangles > 0 && hillTriangles < 1500, String(hillTriangles));
+  assert.ok(buf.triangles < 32000, String(buf.triangles));
   assert.ok(buf.mat.includes(MAT.WOOD) && buf.mat.includes(MAT.METAL) && buf.mat.includes(MAT.STREET_LAMP));
   assert.equal(signs.filter(s => s.kind === 'stop').length, 20);
   const panels = mine.filter(p => p.type === 'road-sign')

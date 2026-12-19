@@ -20,6 +20,7 @@ function ryanCrossing() {
 }
 
 const plainConcrete = { surface: 'concrete', markings: 'none', kerb: 'square', gutter: .2 };
+const grassShoulder = { markings: 'none', kerb: 'none' };
 
 // Street-level observations registered against the map's leaf-off orthophotos.
 // Each record identifies one surveyed part of a road, since multiple blocks can share an OSM ID.
@@ -34,6 +35,38 @@ const streets = [
   // Turner, from the bend at the red shed to Third (818, 2948, 2950–2956, 2964).
   { road: 18570032, from: [1177.8, 2080], to: [1181.1, 1993.9], finish: { markings: 'none', kerb: 'none' } },
   { road: 18570032, from: [1178.3, 2140.4], to: [1177.8, 2080], finish: { markings: 'none', kerb: 'none' } },
+  // Hill has dark unstriped pavement with grass to both edges, including
+  // the short links at the alley (3065–3066, 3071–3074). Herriman is
+  // lighter but likewise has no verge walk in 3075–3084.
+  { road: 18569163, from: [586.5, 1988.6], to: [586.5, 2062.6], finish: grassShoulder },
+  { road: 18569163, from: [586.5, 2062.6], to: [586.5, 2080], finish: grassShoulder },
+  { road: 18569163, from: [586.5, 2080], to: [586.5, 2104.4], finish: grassShoulder },
+  { road: 18569163, from: [586.5, 2104.4], to: [586.4, 2148.2], finish: grassShoulder },
+  { road: 18569417, from: [502.9, 1985], to: [586.5, 1988.6],
+    finish: { ...grassShoulder, bladeLabels: [null, 'HERRIMAN'] } },
+  { road: 18569417, from: [586.5, 1988.6], to: [673.1, 1988.3],
+    finish: { ...grassShoulder, bladeLabels: ['HERRIMAN', null] } },
+  // The paired Wise walks resume west of Hill (670, 3067, 3071).
+  // The existing Wise survey covers the east side of this junction.
+  {
+    road: 18569173, from: [503.2, 2062.9], to: [586.5, 2062.6], finish: plainConcrete,
+    walks: [
+      [1.05, [[541, 2057.16], [555.2, 2057.08], [568.3, 2056.99], [577.7, 2056.92], [582.98, 2056.9]]],
+      [1.02, [[542, 2068.89], [558, 2068.75], [574, 2068.64], [581.7, 2068.58], [582.98, 2068.32]]],
+    ],
+  },
+  // The jointed concrete continues past the church and the Hill T.
+  // A separate walk crosses the bungalow frontage on the north (2115, 3063–3064).
+  {
+    road: 550185230, from: [528.2, 2149.3], to: [586.4, 2148.2],
+    finish: { ...plainConcrete, bladeLabels: [null, 'THIRD ST'] },
+    walks: [[1.06, [[550.1, 2141.62], [561.31, 2141.34], [573.4, 2141.08], [582.84, 2140.84]]]],
+  },
+  {
+    road: 550185230, from: [586.4, 2148.2], to: [621, 2148.1],
+    finish: { ...plainConcrete, bladeLabels: ['THIRD ST', null] },
+    walks: [[1.06, [[590.12, 2140.76], [602, 2140.7], [613, 2140.64], [625.5, 2140.57]]]],
+  },
   // West Third. Longitudinal slab joint, narrow concrete lip and separate
   // walks in 3020, 3023, 3026–3032 and 3062. Break the walks at side streets.
   {

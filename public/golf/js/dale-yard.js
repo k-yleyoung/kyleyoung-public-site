@@ -18,7 +18,7 @@ function isPoolLounger(f) {
 const acPadHalf = .56;
 function isServiceItem(f) {
   return (f?.kind === 'yard-bin' || f?.kind === 'yard-grate' || f?.kind === 'yard-floodlight' ||
-    f?.kind === 'yard-ac') && isPlanPoint(f.c);
+    f?.kind === 'yard-ac' || f?.kind === 'yard-cross') && isPlanPoint(f.c);
 }
 
 function isPlayset(f) {
@@ -478,7 +478,13 @@ function serviceItem(W, f, ground, mat, lin, box) {
   const steel = lin('#504b44'), dark = lin('#262523'), iron = lin('#645648');
   const block = (u, h, v, w, height, d, paint, surface = mat.PLAIN) =>
     box(W, x+u, y+h, z+v, w, height, d, 0, paint, surface);
-  if (f.kind === 'yard-grate') {
+  if (f.kind === 'yard-cross') {
+    const timber=lin('#72563c');
+    block(0,-.07,0,.178,4.51,.16,timber,mat.WOOD);
+    block(0,3.06,-.107,1.72,.176,.128,scale(timber,.94),mat.WOOD);
+    block(0,-.04,0,.31,.18,.29,lin('#948b77'),mat.CONCRETE);
+    for (const h of [3.104,3.192]) block(0,h,-.181,.026,.026,.022,steel);
+  } else if (f.kind === 'yard-grate') {
     const plate = (u, w, d, lift, colour) => {
       const p = (a,b) => [x+a, ground(x+a,z+b)+lift, z+b];
       W.face([p(u, -d),p(u, d),p(u+w, d),p(u+w, -d)], colour, mat.PLAIN);

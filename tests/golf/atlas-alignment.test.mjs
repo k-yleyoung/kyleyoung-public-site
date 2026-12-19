@@ -150,3 +150,18 @@ test('the south groves leave the Mitchell road clear and the running surface abo
     assert.ok(world.heightAt(x+6,z) < h);
   }
 });
+
+test('the Herriman correction defers to a newer footprint or a reused id on the same block', () => {
+  const grid = { cell:1, x0:560, z0:1965, w:40, h:20 };
+  for (const id of [810003076, 910234561]) {
+    const x = id === 810003076 ? 563 : 571;
+    const other = { id, kind:'shed', poly:[[x,1971],[x+1,1971],[x+1,1973],[x,1973]] };
+    const course = { origin:{e:452450,n:4406715,zone:15}, outerEastAtlas:true,outerSouthAtlas:true,
+      outerWestAtlas:true,bounds:{},buildings:[other],surface:grid };
+    alignSurvey(course,new Uint8Array(grid.w*grid.h),pointInPolygon);
+    assert.equal(course.buildings.find(b=>b.id===823000990)?.kind,'garage');
+    assert.equal(course.buildings.filter(b=>b.id===id).length,1);
+    assert.equal(course.buildings.find(b=>b.id===id),other);
+    assert.ok(!course.buildings.some(b=>b.id===810003079));
+  }
+});

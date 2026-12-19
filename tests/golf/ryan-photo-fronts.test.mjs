@@ -36,6 +36,10 @@ test('Ryan fits require the right kind, location and an unclaimed facade', () =>
 });
 
 test('the two shops, church, workshops and cottage have distinct surveyed openings and roofs', () => {
+  assert.equal(building(166970353).fit.parts.length,2);
+  assert.equal(details(166970353,'board-fence').length,2);
+  for (const x of [596,607]) assert.ok(env.blocked(x,2118.86,.3));
+  assert.ok(!env.blocked(602.76,2118.86,1.3));
   assert.equal(building(441080311).kind,'commercial');
   assert.equal(details(441080311,'cladding').filter(f=>f.projection>.1).length,7);
   assert.ok(building(441080311).fit.signText[0].includes('HESS'));
@@ -46,12 +50,21 @@ test('the two shops, church, workshops and cottage have distinct surveyed openin
   assert.ok(stair.roofLanding && env.blocked(505,2179,.3));
   assert.ok(Math.abs(door.elevation + building(487811925).fit.floor - stair.top) < .001);
   assert.ok(stair.top > building(487811925).fit.parts[1].datum + building(487811925).fit.parts[1].eave);
+  const cover = w.buildingAt(579.10,2174,true);
+  assert.equal(cover.id,810003064);
+  assert.equal(cover.coverPosts.length,6);
+  for (const [x,z] of cover.coverPosts) assert.ok(env.blocked(x,z,.28));
+  for (const x of [577.42,581.07]) for (let z=2169.5;z<2177;z+=.5) {
+    assert.ok(!env.blocked(x,z,1.14));
+    assert.equal(w.streetSurfaceAt(x,z),SURFACE.PATH);
+  }
+  assert.ok(env.blocked(587.36,2155.63,.28));
   assert.equal(building(293071901).fit.parts.length,3);
   assert.equal(details(293071901,'yard-ac').length,2);
   assert.equal(building(810003056).fit.parts[0].type,'gambrel');
   for (const id of [285830913,540508148,735503651]) assert.equal(building(id).kind,'industrial');
   assert.equal(details(735503651,'garage-door').length,2);
-  for (const id of [...ryanPhotoIds,810003056,810003057,203597851]) for (const lod of ['near','far']) {
+  for (const id of [...ryanPhotoIds,810003056,810003057,810003064,203597851]) for (const lod of ['near','far']) {
     const mesh = new GeoBuffer();
     const {warnings,triangles} = buildBuilding(mesh, building(id), {ground,lod,yardWorld:w});
     assert.deepEqual(warnings, [], String(id));

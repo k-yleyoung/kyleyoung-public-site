@@ -119,6 +119,21 @@ const POLE_RUNS = [
   { street: 'Ryan St', views: [816, 3053, 3056, 3057, 3059, 3060, 3061],
     from: [627.44, 2232.48], poles: [[626.33, 2204.9, 'transformers'], [626.5, 2184.46],
       [627, 2156.3], [624.6, 2142.4]] },
+  // The line from Ryan continues west along Third and branches north
+  // beside Hill's grassy shoulder. The opposite lamp stands by the church.
+  { street: 'West 3rd St', views: [2115, 3063, 3065, 3071],
+    from: [624.6, 2142.4], poles: [[580.1, 2142.47, 'transformers'], [550.4, 2143.8]] },
+  { street: 'West 3rd St', views: [2117, 3064],
+    from: [580.1, 2142.47], poles: [[580.12, 2153.4, null, { arm: 0 }]] },
+  { street: 'Hill St', views: [669, 671, 3065, 3067, 3068, 3071, 3072, 3073, 3077, 3079],
+    from: [580.1, 2142.47], poles: [[581.62, 2112.28, 'service loops'], [581.8, 2083.65],
+      [581.82, 2058.07, null, { arm: Math.PI / 2 }], [581.92, 2010.7, 'transformers'],
+      [579.86, 1983.57]] },
+  { street: 'Herriman St', views: [3076, 3078, 3079, 3082],
+    from: [579.86, 1983.57], poles: [[551.25, 1984.05]] },
+  // The opposite branch east of Hill is already wired by the Wise survey.
+  { street: 'Wise St', views: [670, 3067, 3068],
+    from: [581.82, 2058.07], poles: [[561.77, 2067.39]] },
   // Extend the north verge past St Paul, the transformer opposite the shed and the
   // substation. Both sides of Mitchell are visible looking north in 2982.
   { street: 'East 3rd St', views: [2966, 2970, 2971, 2972, 2974, 2976, 2978, 2982],
@@ -309,6 +324,14 @@ const SIGNAL_PLANS = [
 
 // Road signs fitted in round 2 by hand (MUTCD panels, road-signs.js).
 const SIGNS = [
+  // Hill yields to Wise in both directions. The cross-traffic plaque at the
+  // Herriman T shares the generated name post, just east of the conduit pole.
+  { type: 'road-sign', sign: 'yield', x: 591.02, z: 2067.32, heading: Math.PI,
+    post: 'u-channel', base: 1.54, views: [671, 3066, 3072] },
+  { type: 'road-sign', sign: 'yield', x: 581.88, z: 2055.67, heading: 0,
+    post: 'u-channel', base: 1.54, views: [3067, 3068] },
+  { type: 'road-sign', sign: 'plaque', text: ['CROSS TRAFFIC', '←   →'],
+    x: 581.65, z: 1983.83, heading: Math.PI, post: 'pole', base: 1.51, offset: .04, views: [3076, 3079] },
   // Eastbound Third. Both panels read 25 mph, including the one beyond
   // the red pickup's driveway, opposite the westbound pole-mounted sign.
   { type: 'road-sign', sign: 'speed-limit', mph: 25, x: 956.9, z: 2150.65, heading: -Math.PI / 2,

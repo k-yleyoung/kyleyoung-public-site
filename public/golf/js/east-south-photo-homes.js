@@ -465,17 +465,29 @@ esSurvey('Hill Street', [587.48, 2071.32], [
   // Tall white lap-sided house under pale grey shingles, its long side to
   // Hill: tall grey-blue framed sashes either side of a box bay with two
   // sashes; the main gable ends short of the north end, where a low wing
-  // carries a pair of sashes (0670, 0669).
-  [451958111, [670, 669], {
+  // carries a pair of sashes (0670, 0669). The reverse view (3071)
+  // shows the shed roof, glazed north porch and tall attic window.
+  [451958111, [670, 669, 3071, 3065], {
     style: esSiding('#eceeeb', '#9c9a95', '#f3f3f1'),
     fit: { ...esBase(.35, '#a19d95'), outlineWalls: false, parts: [
       esBox([564.3, 2077.1], [572.7, 2092.85], 237.006, 4.0, 6.7, 'gable', 'ns', -.011),
-      esBox([564.3, 2074.5], [572.6, 2077.1], 237.006, 2.6, 3.6, 'gable', 'ew', -.011),
+      { ...esBox([564.3, 2074.5], [572.6, 2077.1], 237.006, 2.65, 3.37, 'shed', 'ew', -.011),
+        continuous: true, eaves: [3.37, 2.65] },
     ] },
     add: [esFramed(.243, 1.0, 1.1, 1.75, 'front', null, '#7d8b99'),
       { kind: 'window', u: .45, w: 2.4, face: 'front', y: .95, h: 1.65, style: 'bay', frame: '#7d8b99' },
       esFramed(.725, 1.0, 1.1, 1.75, 'front', null, '#7d8b99'), { ...esFramed(.907, 1.1, .55, 1.3, 'front', null, '#7d8b99'), panes: [2, 2] },
-      esDrain(.86)],
+      esDrain(.86), esDrain(.027), esDrain(.988),
+      esFramed(.183, 1.47, .71, 1.39, 'right', null, '#81929b'),
+      esFramed(.334, .77, .71, 1.39, 'right', null, '#81929b'),
+      esDoor(.496, '#545f61', .65, 'right'),
+      esFramed(.7, 1.78, .71, 1.39, 'right', null, '#81929b'),
+      esFramed(.877, .8, .71, 1.39, 'right', null, '#81929b'),
+      { ...esGableLight(.5, .84, 3.62, 1.57, 'right'), wallAt: [568.45,2077.13], frame: '#83929d' },
+      esPorch(.387, .606, .78, 'none', 0, { face: 'right' }),
+      esFramed(.37, 1.13, .93, 1.33, 'left'), esFramed(.681, .94, .93, 1.33, 'left')],
+    planting: [.135,.302,.72,.894].map((u,i) => ({ ...esFrontage.bush(u, 1.46, i%2 ? 1.21 : 1.47, '#42612e'), face:'right' })),
+    entryWalk: esPave([[568.48,2065.84],[568.44,2068.63],[568.46,2073.64]], 1.05),
   }],
 ]);
 
@@ -894,5 +906,15 @@ export const eastSouthPass = {
     const spec = esHomes.get(b.id);
     if (!spec || b.kind !== 'house') return b;
     return esApplyStreetFit(b, spec);
+  },
+  finish(course) {
+    // 3071 shows open lawn immediately below the Hill Street bay. Both
+    // short returns are on the roof or against the wall, unlike the maple
+    // at the south end which appears in both directions.
+    const home = course.buildings.find(b => b.id === 451958111);
+    if (!home?.fit?.streetReference?.views?.includes(3071)) return;
+    const excluded = course.photoTreeExclusions ?? [];
+    if (excluded.some(([x,z]) => x === 573.5 && z === 2081.5)) return;
+    course.photoTreeExclusions = [...excluded, [573.5,2081.5,6.214,2.5], [570.5,2079.5,6.549,4]];
   },
 };

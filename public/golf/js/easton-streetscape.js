@@ -1,3 +1,5 @@
+import { fitHerrimanBlocks } from './herriman-photo-homes.js';
+import { fitHillBlocks } from './hill-photo-homes.js';
 import { fitRyanBlocks } from './ryan-photo-fronts.js';
 import { fitThirdWest } from './third-west-photo-homes.js';
 import { fitBrunswickBlocks } from './brunswick-photo-homes.js';
@@ -141,6 +143,8 @@ export function fitEastonBlocks(course) {
     if (revised !== previous) gardens.push(b.id);
     if (revised === b) revised = fitBrunswickBlocks(b, grounds);
     if (revised === b) revised = fitThirdWest(b, grounds);
+    if (revised === b) revised = fitHillBlocks(b, grounds);
+    if (revised === b) revised = fitHerrimanBlocks(b, grounds);
     if (revised !== b) course.buildings[i] = revised;
   }
   if (exclusions.length) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...exclusions];

@@ -17,7 +17,7 @@ const INK = {
 
 // w/h in inches. Diamonds give the side length; the panel is the rotated square.
 export const ROAD_SIGNS = {
-  'yield': { w: 36, h: 31.2, shape: 'triangle', face: 'white', code: 'R1-2' },
+  'yield': { w: 36, h: 31.2, shape: 'triangle', face: 'red', code: 'R1-2' },
   'speed-limit': { w: 24, h: 30, shape: 'rect', face: 'white', code: 'R2-1' },
   'one-way': { w: 36, h: 12, shape: 'rect', face: 'black', code: 'R6-1' },
   'do-not-enter': { w: 30, h: 30, shape: 'rect', face: 'white', code: 'R5-1' },

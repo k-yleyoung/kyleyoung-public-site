@@ -57,7 +57,7 @@ test('surveyed utility runs keep the measured poles and carry elevated wires bet
 });
 
 test('photo-matched sidewalk segments appear as walk slabs and register as paths beside the road', () => {
-  const surveyedRoads = [18569448, 18570239, 550186373, 845498169, 550185230, 18570634, 18570686, 18569086];
+  const surveyedRoads = [18569448, 18570239, 550186373, 845498169, 550185230, 18570634, 18570686, 18569086, 18569173];
   const walks = world.course.frontagePavement.filter(({ kind, road }) => kind === 'sidewalk' && surveyedRoads.includes(road));
   const pavement = new Map(streetItems.filter(item => item.type === 'pavement' && item.kind === 'sidewalk')
     .map(item => [JSON.stringify(item.sections), item]));
@@ -148,12 +148,14 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
-  for (const point of [[715.8, 2146.7], [806.6, 2145.8], [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
+  for (const point of [[586.5, 2062.6], [586.4, 2148.2], [715.8, 2146.7], [806.6, 2145.8],
+    [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
     const styles = renderedAt(point);
     assert.ok(styles.has('3,1') && !styles.has('2,1'), coordinate(point));
   }
   // The tertiary-road default would paint a double yellow line through these blocks.
-  for (const point of [[1073.4, 2142.3], [1126.8, 2141.2], [1177.8, 2080], [1178.3, 2140.4], [1227.3, 2140.3],
+  for (const point of [[586.5, 1988.6], [586.5, 2080], [586.5, 2104.4],
+    [1073.4, 2142.3], [1126.8, 2141.2], [1177.8, 2080], [1178.3, 2140.4], [1227.3, 2140.3],
     [1328.3, 2181], [1330.6, 2229.1], [1330.9, 2276.1]]) {
     const styles = renderedAt(point);
     assert.ok(styles.has('3,0') && !styles.has('2,0'), coordinate(point));
@@ -164,10 +166,12 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
 test('Third and Mitchell retain routing data and the Second Street sign uses its photographed legends', () => {
   const roads = world.course.roads;
   const west = roads.filter(r => r.id === 550185230 && r.markings === 'none');
-  assert.deepEqual(west.map(r => [r.pts[0][0], r.kerb]), [[621, 'square'], [670.6, 'square'],
+  assert.deepEqual(west.map(r => [r.pts[0][0], r.kerb]), [[528.2, 'square'], [586.4, 'square'], [621, 'square'], [670.6, 'square'],
     [715.8, 'square'], [806.6, 'square'], [906, 'square'], [1073.4, 'none']]);
   assert.ok(west.slice(0, -1).every(r => r.surface === 'concrete' && r.gutter === .2));
   const blades = junction => streetItems.find(p => p.junction === junction && p.blades).blades.map(b => b.text).sort();
+  assert.deepEqual(blades(865), ['HILL ST', 'THIRD ST']);
+  assert.deepEqual(blades(620), ['HERRIMAN', 'HILL ST']);
   assert.deepEqual(blades(858), ['RYAN ST', 'SECOND ST']);
   assert.deepEqual(blades(869), ['2ND ST', 'HERRIFORD']);
   assert.deepEqual(blades(860), ['3RD ST', 'EDGERTON ST']);

@@ -1,7 +1,9 @@
 // A geographically registered outline drives rendering, surface codes and collision.
 // Restrict the overlay to the assembled atlas. The original and partial game maps
 // still load independently for golf, rooms and earlier survey comparisons.
-import { ryanCottage, ryanShed, ryanPhotoIds } from './ryan-photo-fronts.js';
+import { herrimanCenter, herrimanCottages, herrimanPhotoIds } from './herriman-photo-homes.js';
+import { hillPhotoIds } from './hill-photo-homes.js';
+import { ryanCover, ryanCottage, ryanShed, ryanPhotoIds } from './ryan-photo-fronts.js';
 import { thirdWestPhotoIds } from './third-west-photo-homes.js';
 import { brunswickGarage, brunswickSideGarage, brunswickPhotoIds } from './brunswick-photo-homes.js';
 import { clayCarport, turnerMobile } from './third-street-fronts.js';
@@ -49,6 +51,25 @@ function rasterize(poly, grid, visit, contains) {
   }
 }
 
+// In the 2026 views, three separate gables and two strips of grass
+// replace a single garage in the older roof overlay. Only split that
+// exact generated footprint, and never cover a newer neighbouring lot.
+function separateHerriman(b, buildings, byId) {
+  if (b.id !== 823000990 || b.alignment !== 'orthophoto' || b.poly.length !== 4) return null;
+  const ring = [[590.89,1970.35],[590.78,1979.37],[576.99,1979.2],[577.1,1970.18]];
+  if (!b.poly.every(([x,z],i) => x === ring[i][0] && z === ring[i][1])) return null;
+  const center = herrimanCenter(b);
+  if (!center) return null;
+  const row = [{ ...center, alignment:'street-reference' }, ...herrimanCottages()];
+  for (const item of row) {
+    const [[l,n],,[r,s]] = item.poly;
+    if (byId.has(item.id) || buildings.some(({poly}) =>
+      !poly.every(([x]) => x < l) && !poly.every(([x]) => x > r) &&
+      !poly.every(([,z]) => z < n) && !poly.every(([,z]) => z > s))) return null;
+  }
+  return row;
+}
+
 export function alignSurvey(course, land, contains, heights) {
   if (!course.outerEastAtlas || !course.outerSouthAtlas || !course.outerWestAtlas
     || course.origin?.e !== 452450 || course.origin.n !== 4406715 || course.origin.zone !== 15) return;
@@ -60,10 +81,14 @@ export function alignSurvey(course, land, contains, heights) {
     const b = course.buildings[index];
     if (id < 0) {
       if (b) continue;
-      const extra = building(row);
-      byId.set(extra.id,course.buildings.length);
-      course.buildings.push(extra);
-      if (extra.kind !== 'carport') next.push(extra);
+      const original = building(row);
+      const cottages = separateHerriman(original, course.buildings, byId);
+      if (cottages) old.push(original);
+      for (const extra of cottages ?? [original]) {
+        byId.set(extra.id,course.buildings.length);
+        course.buildings.push(extra);
+        if (extra.kind !== 'carport') next.push(extra);
+      }
     } else if (b && !b.alignment && !b.door && !b.fit && !b.venue && !b.frontage && !b.workshop) {
       old.push(b);
       const rebuilt = building(row, b);
@@ -79,6 +104,7 @@ export function alignSurvey(course, land, contains, heights) {
     [313343327, 1168.6, 2038, turnerMobile],
     [149361849, 1185.6, 2013, clayCarport],
     [293071901, 609.53, 2193.22, ryanShed],
+    [293071901, 589.54, 2159.28, ryanCover],
     [254087560, 631.3, 2197.5, ryanCottage],
     [141086217, 736.6, 2224.9, brunswickGarage],
     [1073780494, 759.3, 2247.8, brunswickSideGarage],
@@ -105,7 +131,7 @@ export function alignSurvey(course, land, contains, heights) {
   }, contains);
 }
 
-const refreshedLots = new Set([...ryanPhotoIds, ...brunswickPhotoIds, ...thirdWestPhotoIds,
+const refreshedLots = new Set([...hillPhotoIds, ...herrimanPhotoIds, ...ryanPhotoIds, ...brunswickPhotoIds, ...thirdWestPhotoIds,
   366739833, 203597851, 810003043, 810003045, 810003056, 810003057]);
 
 // The old surface grid can retain entire demolished buildings or thin

@@ -32,7 +32,7 @@ function survey(id,street,camera,views,spec) {
 
 // Soul's Harbor. Two metal gables, lower entry wing on the south. The
 // low band wraps the sides and the parking bays meet the concrete curb.
-survey(293071901,'Ryan Street',[621.39,2180.06],[3058,3056,3054],{
+survey(293071901,'Ryan Street',[621.39,2180.06],[3058,3056,3054,3064],{
   from:'civic', front: Math.PI/2-.002, style: sheet('#d1d0ca','#bab8af','#aaa9a2'),
   fit:{ ...base(236.82,.17,
     shell([599.56,2170.14],21.74,20.08,.002,4.71,6.6,236.56),
@@ -41,6 +41,7 @@ survey(293071901,'Ryan Street',[621.39,2180.06],[3058,3056,3054],{
     noSign:true, blankFaces:['back','right'] },
   add:[
     ...band('#74777c',.9),
+    {kind:'yard-cross',c:[587.36,2155.63]},
     sash(.208,1.08,null,.95,1.07,'left'), sash(.298,1.1,null,.95,1.07,'left'),
     sash(.095,1.14,null,.92,1.1), sash(.181,1.14,null,.92,1.1),
     { ...door(.254,'#514e44',.24), double:true, w:1.76 }, lamp(.29),
@@ -49,7 +50,19 @@ survey(293071901,'Ryan Street',[621.39,2180.06],[3058,3056,3054],{
     {kind:'yard-ac',c:[610.24,2188.51],colour:'#817f74'},{kind:'yard-ac',c:[610.36,2180.35]},
     bushAt([610.12,2181.57],1.07,1.36,'#47632a'), bushAt([610.12,2175.25],.64,.6,'#564830'),
   ],
+  parked:[[93010,577.42,2173.56,.002,'pickup',0xdddcd3,'crewcab'],
+    [93011,581.07,2173.52,-.02,'suv',0x222627]],
   paving:[
+    // The west lot faces Third. Keep the gravel lane clear between
+    // the mobile home steps and the row of concrete wheel stops.
+    { ...patch([[574.5,2152.12],[579.34,2152.12],[579.82,2157.35],[583.67,2162.62],
+      [584.92,2169.9],[575.78,2169.91],[574.08,2164.49]],'#b4ac9b','gravel'), traction:'path' },
+    { ...slab(575.42,2169.92,584.92,2177.4,'#b4ad9d'), traction:'path' },
+    { ...patch([[579.81,2157.35],[589.54,2157.37],[589.54,2169.94],[584.92,2169.9],[583.67,2162.62]],
+      '#c0b8a8'), traction:'path' },
+    ...Array.from({length:4},(_,i)=>({ ...stripe(583.94,2158.58+i*2.89,588.88,2158.66+i*2.89) })),
+    ...Array.from({length:4},(_,i)=>({ ...slab(588.43,2159.21+i*2.89,588.64,2160.89+i*2.89,'#cac7bc'),
+      material:'kerb',lift:.17 })),
     slab(609.49,2159.24,617.98,2193.41,'#bbb4a5'), slab(609.56,2193.41,617.83,2196.5,'#c4beaf'),
     { ...slab(609.6,2159.27,611.14,2193.33,'#cec7b8'), material:'kerb' },
     ...Array.from({length:12},(_,i)=>stripe(611.21,2160.24+i*2.91,616.43,2160.327+i*2.91)),
@@ -108,16 +121,27 @@ survey(206231188,'West 2nd Street',[673.03,2237.48],[3048,3049],{
 
 // Front stoop on Third. The tree stands to the right of the railings,
 // while the narrow utility return at the curb belongs to the power line.
-survey(166970353,'West 3rd Street',[625.66,2146.29],[3061],{
+survey(166970353,'West 3rd Street',[625.66,2146.29],[3061,3063],{
   front:Math.PI-.012, style:siding('#d6ceaa','#907c63'),
-  fit:base(236.51,.62,shell([616.13,2126.45],15.6,7.81,3.129,3.49,5.02,235.8)),
+  fit:base(236.51,.62,
+    shell([616.13,2126.45],15.6,7.81,3.129,3.49,5.02,235.8),
+    shell([614.16,2129.88],6.68,3.91,3.129,3.49,5.13,235.8,'gable',1.558)),
   add:[sash(.24,1.06,coal,.86,1.25),door(.467,'#665944',.54),lamp(.546),sash(.701,1.07,coal,.87,1.23),
     porch(.042,.952,2.22,'gable',4,{gableFill:true,gableColour:'#eeede4',roofRise:1.33,colour:cream,
       railing:true,stepAt:.472,stepRails:true,deckColour:'#968772',skirtColour:'#7e7567'}),
-    drain(.012),drain(.982),...[.23,.57,.79].flatMap(u=>[sash(u,.91,null,.87,1.28,'left'),sash(u,.91,null,.87,1.28,'right')]),
+    drain(.012),drain(.982),...[.23,.57,.79].map(u=>sash(u,.91,null,.87,1.28,'right')),
+    // The reverse view from Hill shows a blank gable, then paired sashes,
+    // three slim saplings and an older board fence behind the truck.
+    sash(.226,.91,null,.83,1.36,'left'),sash(.302,.91,null,.83,1.36,'left'),drain(.051,'left'),
+    {kind:'board-fence',path:[[611.96,2118.84],[604.88,2118.86]],height:1.74,colour:'#928773'},
+    {kind:'board-fence',path:[[600.67,2118.86],[592.35,2118.83]],height:1.74,colour:'#7e705f'},
     bushAt([612.11,2136.43],1.09,.78,'#70793f')],
+  driveway:strip([[602.64,2104.83],[602.76,2113.56],[602.84,2124.41]],3.05,'gravel'),
+  parked:[[93009,602.79,2121.93,-.013,'pickup',0x98a7ad,'extcab']],
+  lawn:[590.04,2119.22,613.04,2140.13,1.51],
   entryWalk:strip([[616.02,2144.42],[615.94,2137.04]],1.13),
-  trees:[[620.96,2136.14,8.76,3.89,4.71,3.97,93,1.67],[609.88,2134.41,4.17,1.49,1.91,1.49,42,1.32]],
+  trees:[[620.96,2136.14,8.76,3.89,4.71,3.97,93,1.67],[608.83,2133.58,5.12,1.12,1.43,1.14,42,.91],
+    [608.67,2127.23,3.25,.91,1.24,1.06,12,.81],[608.46,2122.59,3.82,1.01,1.25,1.01,13,.86]],
   remove:[[624.5,2141.5,11.007,2]],
 });
 survey(588050728,'West 3rd Street',[625.66,2146.29],[3062],{
@@ -233,6 +257,22 @@ survey(487811925,'West 3rd Street',[491.55,2151.49],[2116,2125],{
   remove:[[512.5,2157.5,8.467,1.5,1],[517.5,2161.5,8.643,3],[517.5,2168.5,8.462,3.5]],
 });
 
+// View 3064 looks across the gravel drive toward the church parking
+// shelter. Leave the two bays open and collide only with the steel posts.
+export function ryanCover() {
+  const id=810003064;
+  const posts=[575.71,582.47].flatMap(x=>[2170.21,2174.58,2177.03].map(z=>[x,z]));
+  return {
+    id,kind:'carport',src:'street-reference',front:0,name:'',height:2.84,ridge:3.33,roof:'gable',storeys:1,closed:true,
+    poly:[[575.59,2170.09],[582.59,2170.09],[582.59,2177.15],[575.59,2177.15]],
+    roofParts:[shell([579.09,2173.62],7,7.06,Math.PI/2,2.84,3.33,236.95)],
+    coverPosts:posts, coverPostWidth:.092, coverThickness:.08,
+    coverSolids:posts.map(([x,z])=>({id,poly:[[x-.046,z-.046],[x+.046,z-.046],[x+.046,z+.046],[x-.046,z+.046]]})),
+    style:{source:'seen',form:'carport',roof:'gable',roofMaterial:'metal',roofColour:'#c6c6b2',trim:'#646152',metalPanelWidth:.33},
+    fit:{continuousCover:true,streetReference:{street:'West 3rd Street',camera:[588.44,2145.43],views:[3064]}},
+  };
+}
+
 export const ryanPhotoIds = [...sites.keys()];
 export function fitRyanBlocks(b, grounds) {
   const spec=sites.get(b?.id);
@@ -240,6 +280,7 @@ export function fitRyanBlocks(b, grounds) {
   const fitted=applyStreetFit(b,spec);
   if (fitted===b) return b;
   if (grounds) {
+    if (spec.lawn) grounds.lawns?.push({bounds:spec.lawn.slice(0,4),spacing:spec.lawn[4]});
     if (spec.parked) grounds.parked?.push(...spec.parked);
     if (spec.remove) grounds.exclusions.push(...spec.remove);
     if (spec.paving) grounds.paving.push(...spec.paving);

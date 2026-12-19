@@ -885,8 +885,8 @@ etSurvey('Hill Street', [587.48, 2071.32], [
   // white tapered square posts over red-brick piers, a brick skirt below
   // the porch floor, a tall sash and a white half-glazed door behind it.
   // On the north side, toward the street, a raised wood deck under its own
-  // small shingled gable.
-  [570801968, [668], {
+  // sloping roof. The side elevations and fenced yard show in 3066 and 3072.
+  [570801968, [668, 3066, 3072], {
     style: { ...etHouse('#e8e2c4', '#9a7f6a'), porch: 'full', porchPosts: '#f0eee6' },
     // Parts: the 4.4 m gable wing (its peak at the scanned 4.6 m ridge) and
     // the lower hip over the porch half.
@@ -898,8 +898,17 @@ etSurvey('Hill Street', [587.48, 2071.32], [
         postWidth: .26, postColour: '#f0eee6', colour: '#f0eee6', concreteColour: '#bdb8ac', stepAt: .5,
         postBase: { colour: '#8e4c3e', material: 'brick', width: .56, height: .95, toGrade: true } },
       etSash(.63, .66, null, .7, 1.45), etDoor(.76, '#f2f0ea', .95),
-      etPorch(.68, .97, 2.4, 'gable', 2, { face: 'left', railing: true, colour: '#8a6040', postColour: '#8a6040',
-        deckColour: '#8a6040', skirtColour: '#7d5a3e', gableSiding: true, roofRise: .6, stepSide: 'right' })],
+      etSash(.19, 1.02, null, .74, 1.23, 'left'), etDoor(.395, '#f6f1e7', .82, 'left'),
+      etSash(.556, .92, null, .74, 1.23, 'left'), etSash(.85, .7, null, 1.13, .98, 'left'),
+      etPorch(.071, .705, 2.07, 'shed', 3, { face: 'left', railing: true, colour: '#875137',
+        postColour: '#875137', deckColour: '#865537', skirtColour: '#774331', roofRise: .37,
+        eaveDrop: .25, stepAt: .51, stepRails: true, treadWidth: 1.21 }),
+      ...etLights('right', [.214,.422], .92, .67, 1.32),
+      etSash(.707, 1.56, null, .56, 1.46, 'right'), etSash(.877, .57, null, 1.13, .72, 'right'),
+      etFence([[594.91,2082.09],[611.84,2081.66]], 1.72, '#865a43'),
+      etDrain(.021), etDrain(.98)],
+    entryWalk: etWalk([[598.84,2065.21],[598.82,2066.02],[598.8,2067.16]]),
+    driveway: etDrive([[589.84,2084.37],[594.33,2084.25],[601.42,2083.92]], 3.27, 'gravel'),
   }],
 ]);
 
@@ -929,11 +938,17 @@ etSurvey('Slack Street', [527.81, 2179.19], [
   // its south end), a sash, a white door up wood steps, and a short high
   // window. The stepped scanned outline has no roof part, so one gabled
   // block is fitted to it.
-  [6081779, [2112], {
+  [6081779, [2112,3064], {
     style: { ...etHouse('#ecece8', '#6e716d'), form: 'mobile' },
     fit: { ...etBase(.75, '#e4e4e0', 'metal'), outlineWalls: false, parts: [
       { ...etPart('gable', [565.83, 2171.84], 7.6, 13.9, 1.6749, 236.9, 3.35, 4.05, 3.2457), continuous: true }] },
-    add: [etSash(.11, .62, null, .9, .95, 'right'), etDoor(.37, '#e8e8e4', .9, 'right'),
+    // The reverse side is visible from Hill. Timber steps rise to
+    // the white metal canopy across the gravel from the church lot.
+    add: [etSash(.14,.91,'#303434',.82,1.17,'left'),etSash(.329,1.03,null,.83,1.16,'left'),
+      etDoor(.57,'#c3c3bc',.82,'left'),etSash(.819,.93,'#3e403e',.81,1.16,'left'),
+      etPorch(.432,.699,1.95,'shed',3,{face:'left',railing:[0,1],stepSide:'right',stepRails:true,
+        postWidth:.081,deckColour:'#8c7b6a',colour:'#bfb6a9',roofColour:'#e6e3dc',roofRise:.32}),
+      etSash(.11, .62, null, .9, .95, 'right'), etDoor(.37, '#e8e8e4', .9, 'right'),
       etPorch(.125, .49, 2.8, 'flat', 3, { face: 'right', railing: true, stepSide: 'right', colour: '#ecebe6',
         postColour: '#ecebe6', deckColour: '#8f8678', roofColour: '#eeeeea' }),
       etSash(.525, .72, null, 1.0, .75, 'right'), etDoor(.765, '#efefeb', 1.0, 'right'),
