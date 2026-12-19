@@ -58,10 +58,9 @@ float viewZ(vec2 uv) {
   return uLens.x * uLens.y / (uLens.y - d * (uLens.y - uLens.x));
 }`;
 
-// Cheap contact occlusion at half resolution: six horizon pairs in fixed directions, three at
-// half a metre and three at 1.4 m, as in the WebGPU contact pass. A flat road or wall cancels;
-// eaves, porches, kerbs, car sills, trunks and wall-ground joins darken. Fixed directions (no
-// per-pixel rotation) keep it free of grain without a temporal pass.
+// Half-resolution horizon pairs. Stagger the six axes within each 2x2
+// neighbourhood so a railing or pole can't stamp six displaced copies
+// of its silhouette. Fixed in screen space for this non-temporal path.
 const AO = /* glsl */ `
 ${DEPTH}
 uniform vec2 uTexel;
@@ -72,20 +71,26 @@ float horizon(float z, float tap, float radius, float reach) {
   return gap * inversesqrt(radius * radius + gap * gap) * w;
 }
 void main() {
-  float z = viewZ(vUv);
+  vec2 centre = (floor(vUv / uTexel) + .5) * uTexel;
+  float z = viewZ(centre);
   float ao = 0.;
   if (z < 60.) {
     float perMetre = 1. / (uLens.z * z);
+    vec2 cell = floor(gl_FragCoord.xy);
+    float phase = fract(52.982 * fract(dot(cell, vec2(.06711, .00584))));
+    float a = 1.0472 * phase;
+    vec2 d = vec2(cos(a), sin(a));
+    const mat2 turn = mat2(.8660254, .5, -.5, .8660254);
     for (int i = 0; i < 6; i++) {
-      bool near = i < 3;
-      float angle = float(i) * 1.0472 + (near ? 0. : .5236);
-      vec2 d = vec2(cos(angle), sin(angle));
-      float px = clamp((near ? .5 : 1.4) * perMetre, 3. * uLens.w, 70. * uLens.w);
-      vec2 off = d * px * uTexel;
-      float radius = px * uLens.z * z;
-      float reach = near ? .8 : 2.4;
-      float pair = horizon(z, viewZ(vUv + off), radius, reach) + horizon(z, viewZ(vUv - off), radius, reach);
-      ao += clamp(pair - (near ? .07 : .1), 0., 1.) * (near ? .34 : .2);
+      bool close = (i % 2) == 0;
+      float span = clamp((close ? .46 : 1.4) * perMetre, 3. * uLens.w, 70. * uLens.w);
+      vec2 delta = round(d * span);
+      vec2 off = delta * uTexel;
+      float radius = max(.001, length(delta) * uLens.z * z);
+      float reach = close ? .8 : 2.4;
+      float pair = horizon(z, viewZ(centre + off), radius, reach) + horizon(z, viewZ(centre - off), radius, reach);
+      ao += clamp(pair - (close ? .07 : .1), 0., 1.) * (close ? .20 : .09);
+      d = turn * d;
     }
     ao = min(ao, .55) * (1. - smoothstep(28., 60., z));
   }
@@ -104,13 +109,16 @@ uniform vec2 uFocus; // focus distance (m), depth-of-field strength (0 off)
 varying vec2 vUv;
 // Depth-aware upsampling of the half-resolution occlusion: no dark outlines on silhouettes.
 float occlusion(float z) {
-  vec2 st = vUv * uAoSize - .5;
-  vec2 f = fract(st), base = (floor(st) + .5) / uAoSize;
-  float sum = 0., total = 1e-4;
-  for (int i = 0; i < 4; i++) {
-    vec2 o = vec2(float(i - 2 * (i / 2)), float(i / 2));
-    vec2 t = texture2D(tAO, base + o / uAoSize).rg;
-    float w = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y) / (1. + abs(t.y * uLens.y - z) * 8. / max(z, 1.));
+  if (z >= 60.) return 0.;
+  vec2 st = vUv * uAoSize;
+  vec2 base = floor(st) + .5;
+  float reach = max(.04, 4. * uLens.z * z);
+  float sum = 0., total = .15;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 q = base + vec2(i, j);
+    vec2 t = texture2D(tAO, q / uAoSize).rg;
+    vec2 delta = q - st;
+    float w = (1. - smoothstep(reach, 3. * reach, abs(t.y * uLens.y - z))) / (1. + dot(delta, delta));
     sum += t.x * w;
     total += w;
   }

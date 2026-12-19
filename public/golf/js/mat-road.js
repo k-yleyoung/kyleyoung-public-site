@@ -29,27 +29,27 @@ void matCrackField(vec2 w, float x, float v, float hw, float laneFade, float age
                    float detail, float pass, out float open, out float seal) {
   open = 0.0; seal = 0.0;
   float ax = abs(x);
-  // Thermal cracks across the lane every 9-25 m, most of them sealed.
-  float period = mix(24.0, 11.0, age);
-  float cellT = floor(v / period);
-  vec3 h = vec3(matHash(vec2(cellT, 91.0 + pass)), matHash(vec2(cellT, 92.0 + pass)), matHash(vec2(cellT, 93.0)));
-  float at = (cellT + 0.2 + 0.6 * h.y) * period;
-  if (h.x < 0.35 + 0.6 * age && abs(v - at) < 1.2) {
+  // A fixed cell with a jittered centre places candidates 9-25 m apart.
+  // Age controls the chance of a crack, never its position across the crown.
+  float cellT = floor(v / 17.0);
+  vec3 h = vec3(matHash(vec2(cellT, 91.0)), matHash(vec2(cellT, 92.0)), matHash(vec2(cellT, 93.0)));
+  float at = (cellT + 0.27 + 0.46 * h.y) * 17.0;
+  if (laneFade > 0.0 && h.x < 0.35 + 0.6 * age && abs(v - at) < 1.2) {
     float bend = (vnoise(vec2(x * 0.8, cellT * 3.1)) - 0.5) * 0.7 + x * (h.z - 0.5) * 0.16
       + (vnoise(vec2(x * 7.3, cellT)) - 0.5) * 0.05;
     float d = abs(v - at - bend);
-    float reach = 1.0 - smoothstep(0.80, 1.02, ax / hw + 0.5 * (h.z - 0.35));
+    float reach = laneFade * (1.0 - smoothstep(0.80, 1.02, ax / hw + 0.5 * (h.z - 0.35)));
     if (h.y < 0.62) seal = max(seal, matSealBand(d, x, cellT, fw) * reach);
     else open = max(open, matBand(d, 0.004 + 0.003 * h.z, fw) * reach * detail);
   }
   // A longitudinal paving joint at the crown, opening up in segments.
-  if (ax < 0.75) {
-  float joint = abs(x - 0.32 * (vnoise(vec2(v * 0.13, pass)) - 0.5) - 0.12 * (vnoise(vec2(v * 0.9, 7.0)) - 0.5)
-    - 0.025 * (vnoise(vec2(v * 6.1, 3.0)) - 0.5));
-  float segment = smoothstep(0.50, 0.62, vnoise(vec2(v * 0.06, 3.0 + pass)));
-  float sealedJoint = step(0.45, matHash(vec2(floor(v / 60.0), 17.0)));
-  seal = max(seal, matSealBand(joint, v, 2.0, fw) * segment * sealedJoint * laneFade);
-  open = max(open, matBand(joint, 0.004, fw) * segment * (1.0 - sealedJoint) * laneFade * detail);
+  if (ax < 0.75 && laneFade > 0.0) {
+    float joint = abs(x - 0.32 * (vnoise(vec2(v * 0.13, 0.0)) - 0.5) - 0.12 * (vnoise(vec2(v * 0.9, 7.0)) - 0.5)
+      - 0.025 * (vnoise(vec2(v * 6.1, 3.0)) - 0.5));
+    float segment = smoothstep(0.50, 0.62, vnoise(vec2(v * 0.06, 3.0)));
+    float sealedJoint = step(0.45, matHash(vec2(floor(v / 60.0), 17.0)));
+    seal = max(seal, matSealBand(joint, v, 2.0, fw) * segment * sealedJoint * laneFade);
+    open = max(open, matBand(joint, 0.004, fw) * segment * (1.0 - sealedJoint) * laneFade * detail);
   }
 
   // Block cracking: an irregular world-space network, warped so the edges wander.
@@ -133,6 +133,8 @@ void matGrate(inout vec3 col, vec2 d, float fw) {
 }
 
 vec3 matStones(vec2 w, float cellSize, float fw, out float height) {
+  // At this footprint the packed grain already carries the averaged colour.
+  if (fw >= 0.7 * cellSize) { height = 0.0; return vec3(1.0); }
   float id, cell;
   float e = matCellEdge(w / cellSize, id, cell);
   float visible = 1.0 - smoothstep(0.25, 0.7, fw / cellSize);
@@ -163,7 +165,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
   float near = 1.0 - smoothstep(60.0, 120.0, dist);
   float detail = 1.0 - smoothstep(0.035, 0.09, fw);
   float micro = 1.0 - smoothstep(0.004, 0.018, fw);
-  float crown = smoothstep(0.35, 1.0, ax / max(hw, 0.5));
+  float crown = smoothstep(0.35, 1.0, ax / max(hw, 0.5)) * junction;
   float basin = 0.68 * vnoise(w * vec2(0.23, 0.29) + 3.1) + 0.32 * vnoise(w * 0.93 + 8.0);
   float dip = smoothstep(0.55, 0.85, basin);
   matPool = 0.22 * crown * crown + 0.20 * basin + 0.62 * dip;
@@ -203,31 +205,33 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
       matHeight += grit.r * 0.003 * micro;
       matRough = 0.84 - 0.14 * wheel;
       col *= 1.0 - wheel * (0.10 - 0.06 * age);
-      if (style > 2.5 && style < 3.5) {
+      if (style > 2.5 && style < 3.5 && junction > 0.0) {
         // Town residential streets are seal-coated over old asphalt (sampled from the 2026
         // captures: brown-grey, R:G:B about 1.07:1:0.90): sections sealed in different years,
         // a dusty ravelled edge, and wide bands of crack sealant ("tar snakes").
-        float section = matHash(vec2(floor(v / 38.0), floor(hw) + 41.0));
-        float fresh = step(0.72, section);
-        col *= vec3(1.10, 1.0, 0.88) * mix(0.9 + 0.16 * section, 0.72, fresh) * (0.93 + 0.14 * vnoise(w * 0.17 + 9.0));
+        // Coarse age and compacted aggregate follow the block through a
+        // bend. Do not reset the colour abruptly on a 38 m repeating grid.
+        float fresh = 1.0 - smoothstep(0.02, 0.25, age);
+        vec3 binder = mix(vec3(1.09, 1.01, 0.93), vec3(0.84, 0.82, 0.79), fresh);
+        col *= mix(vec3(1.0), binder * (0.94 + 0.12 * vnoise(w * 0.17 + 9.0)), junction);
         // Exposed chips from the grain texture already sampled (no cellular noise: budget).
         float chipsUp = smoothstep(0.05, 0.35, grit.b) * micro * (1.0 - fresh);
-        col *= 1.0 + 0.45 * chipsUp - 0.12 * micro * (1.0 - fresh);
-        matHeight += 0.004 * chipsUp;
+        col *= 1.0 + junction * (0.45 * chipsUp - 0.12 * micro * (1.0 - fresh));
+        matHeight += 0.004 * chipsUp * junction;
         float ravel = smoothstep(hw - 1.1 - 0.5 * vnoise(vec2(v * 0.3, side)), hw - 0.15, ax) * junction;
         col = mix(col, col * vec3(1.32, 1.28, 1.2) + vec3(0.025, 0.021, 0.015), ravel * (0.55 + 0.45 * vnoise(w * 2.3)));
         matRough = mix(matRough, 0.93, ravel);
         // Sealant: the paving joint near the crown, longitudinal cracks and transverse ones.
-        float meander = 0.18 * (vnoise(vec2(v * 0.09, 17.0 + side)) - 0.5) + 0.05 * (vnoise(vec2(v * 0.7, 3.0)) - 0.5);
-        float wide = 0.045 + 0.05 * vnoise(vec2(v * 0.21, 5.0));
+        float meander = 0.29 * (vnoise(vec2(v * 0.09, 17.0)) - 0.5) + 0.12 * (vnoise(vec2(v * 0.7, 3.0)) - 0.5);
+        float wide = 0.022 + 0.037 * vnoise(vec2(v * 0.35, 5.0));
         float tar = matBand(abs(x - meander), wide, fw) * step(0.35, matHash(vec2(floor(v / 23.0), 61.0)));
-        float lon = matBand(abs(ax - laneC - 0.9 + 0.25 * vnoise(vec2(v * 0.13, side + 8.0))), 0.035, fw)
+        float lon = matBand(abs(ax - laneC - 0.9 + 0.32 * vnoise(vec2(v * 0.26, side + 8.0))), 0.024, fw)
           * smoothstep(0.55, 0.7, vnoise(vec2(v * 0.05, side + 2.0)));
         float cellT = floor(v / 9.0);
         float tv = (cellT + 0.5 + 0.35 * (matHash(vec2(cellT, 71.0)) - 0.5)) * 9.0 + 0.6 * (vnoise(vec2(x * 0.8, cellT)) - 0.5);
         float trans = matBand(abs(v - tv), 0.05, fw) * step(0.45, matHash(vec2(cellT, 72.0)));
         float sealant = clamp(max(tar, max(lon, trans)) * junction * (1.0 - fresh * 0.7), 0.0, 1.0);
-        col = mix(col, vec3(0.032, 0.03, 0.028), 0.85 * sealant);
+        col = mix(col, vec3(0.037, 0.035, 0.033), (0.72 + 0.25 * grit.r) * sealant);
         matRough = mix(matRough, 0.32, sealant);
         matPool += 0.15 * sealant;
       }
@@ -244,9 +248,9 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
 
     // Patches: utility cuts and skin patches with sealed seams, fewer cracks inside.
     float inside = 0.0;
-    if (near > 0.0 && style != 4.0) {
+    if (near > 0.0 && junction > 0.0) {
       float cellP = floor(v / 21.0);
-      vec4 ph = vec4(matHash(vec2(cellP, 3.0 + side)), matHash(vec2(cellP, 4.0)), matHash(vec2(cellP, 5.0)), matHash(vec2(cellP, 6.0)));
+      vec4 ph = vec4(matHash(vec2(cellP, 3.0)), matHash(vec2(cellP, 4.0)), matHash(vec2(cellP, 5.0)), matHash(vec2(cellP, 6.0)));
       if (ph.x < 0.40) {
         float len = mix(1.0, 7.5, ph.y * ph.y);
         float wid = mix(0.8, min(3.6, 2.0 * hw), ph.z);
@@ -254,12 +258,12 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
         float cv = (cellP + 0.5) * 21.0 + (ph.y - 0.5) * (21.0 - len) * 0.8;
         vec2 dd = abs(vec2(x - cx, v - cv)) - 0.5 * vec2(wid, len);
         float sd = max(dd.x, dd.y) + 0.03 * (vnoise(vec2(x, v) * 2.7) - 0.5);
-        inside = (1.0 - smoothstep(-fw, fw, sd)) * junction;
+        inside = (1.0 - smoothstep(-fw, fw, sd)) * junction * near;
         float fresh = step(0.5, ph.w);
         vec3 patchCol = col * mix(1.18, 0.62, fresh) * (1.0 + 0.25 * grit.g);
         col = mix(col, patchCol, inside);
         matHeight += inside * 0.004;
-        float seam = matSealBand(abs(sd), v + x, cellP, fw) * junction * step(0.3, ph.z);
+        float seam = matSealBand(abs(sd), v + x, cellP, fw) * junction * near * step(0.3, ph.z);
         col = mix(col, vec3(0.03, 0.029, 0.028), seam);
         matRough = mix(matRough, 0.34, seam);
         matRough = mix(matRough, 0.80, inside * fresh);
@@ -282,7 +286,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
     }
 
     // Potholes, mostly where old pavement meets the wheel paths and edges.
-    if (near > 0.0 && style != 4.0) {
+    if (near > 0.0 && junction > 0.0) {
       float cellH = floor(v / 31.0);
       vec4 hh = vec4(matHash(vec2(cellH, 7.0 + side)), matHash(vec2(cellH, 8.0)), matHash(vec2(cellH, 9.0)), matHash(vec2(cellH, 10.0)));
       if (hh.x < 0.04 + 0.30 * age * age) {
@@ -294,7 +298,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
         float r = length(d * vec2(1.0, 0.82)) - radius * (0.75 + 0.5 * vnoise(d * 6.0 + cellH));
         float hole = (1.0 - smoothstep(-0.02, 0.012, r)) * junction;
         if (hole > 0.0) {
-          float depth = smoothstep(0.012, -0.06, r);
+          float depth = 1.0 - smoothstep(-0.06, 0.012, r);
           vec3 base = vec3(0.13, 0.12, 0.105) * (0.65 + 0.9 * (grit.b + 0.5));
           col = mix(col, base * (1.0 - 0.45 * depth), hole);
           matHeight -= 0.045 * depth * hole;
@@ -310,7 +314,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
   } else if (surf < 1.5) {
     // Jointed concrete: slabs of slightly different pours, sealed joints, spalls and faulting.
     float slabV = floor((v + 0.02) / 4.5);
-    float slab = matHash(vec2(slabV, side + 2.0 * floor(hw)));
+    float slab = mix(0.5, matHash(vec2(slabV, side + 2.0 * floor(hw))), junction);
     col *= (0.92 + 0.14 * slab) * mix(vec3(1.0), vec3(1.04, 1.02, 0.97), age);
     float jv = abs(mod(v + 0.02, 4.5) - 2.25);
     float jointV = abs(jv - 2.25);
@@ -323,20 +327,21 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
     matCavity = max(matCavity, joints * 0.6);
     matPool += 0.25 * joints + 0.15 * slab;
     // Broom finish across the slab, and tyre polish.
-    float broom = (vnoise(vec2(v * 140.0, x * 3.0)) - 0.5) * micro;
+    float broom = micro > 0.0 ? (vnoise(vec2(v * 140.0, x * 3.0)) - 0.5) * micro * junction : 0.0;
     col *= 1.0 + 0.10 * broom - 0.05 * wheel;
     matHeight += broom * 0.0006;
     matRough = 0.80 - 0.16 * wheel;
     // Corner breaks and a few slabs patched with asphalt.
     if (near > 0.0) {
-      float id, cell;
-      float e = matCellEdge(vec2(x, v) / vec2(1.7, 2.1) + slabV * 3.1, id, cell) * 1.8;
-      float broken = step(0.8, slab) * step(id, 0.5);
-      float crack = matBand(e, 0.003, fw) * broken * detail * near;
-      col *= 1.0 - 0.6 * crack;
-      matCracks = crack;
-      matCavity = max(matCavity, crack);
-      float patched = step(0.93, matHash(vec2(slabV, 13.0 + side))) * junction;
+      if (slab >= 0.8 && detail > 0.0) {
+        float id, cell;
+        float e = matCellEdge(vec2(x, v) / vec2(1.7, 2.1) + slabV * 3.1, id, cell) * 1.8;
+        float crack = matBand(e, 0.003, fw) * step(id, 0.5) * detail * near * junction;
+        col *= 1.0 - 0.6 * crack;
+        matCracks = crack;
+        matCavity = max(matCavity, crack);
+      }
+      float patched = step(0.93, matHash(vec2(slabV, 13.0 + side))) * junction * near;
       col = mix(col, vec3(0.07, 0.068, 0.066) * (1.0 + 0.6 * grit.r), patched);
       matRough = mix(matRough, 0.85, patched);
     }

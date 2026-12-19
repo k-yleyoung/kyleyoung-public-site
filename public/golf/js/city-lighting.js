@@ -34,7 +34,7 @@ struct Air {
   fog: vec4f,          // material fog colour (linear), density
   eye: vec4f,          // golden-hour grade, aerial strength, wetness, debug view
   haze: vec4f,         // extra aerial extinction per metre (rgb)
-  sunAxis: vec4f,      // sky sun azimuth (x, z) in world space, frame phase, unused
+  sunAxis: vec4f,      // sky sun azimuth (x, z) in world space, frame phase, temporal AO phase
   toWorld: mat4x4f,    // view to world rotation
   ring: array<vec4f, 6>, // fog colour ratio from the sun side (0) to the opposite side (5)
 };
@@ -68,7 +68,11 @@ fn contact(@builtin(global_invocation_id) id: vec3u) {
   var ao = 0.;
   if (z < 75.) {
     let span = clamp(.4 / (lens.z * z), 4., 22. * lens.w);
-    let angle = 3.14159 * fract(52.982 * fract(dot(vec2f(p), vec2f(.06711,.00584))));
+    // Sample the actual half-resolution grid. Taking every other point of
+    // the full-resolution sequence produced diagonal bands on planar walls.
+    // Vary the pattern only when temporal accumulation can integrate it.
+    let phase = fract(52.982 * fract(dot(vec2f(id.xy), vec2f(.06711,.00584))) + air.sunAxis.w);
+    let angle = 3.14159 * phase;
     let dir = vec2f(cos(angle),sin(angle));
     let rotation = mat2x2f(dir,vec2f(-dir.y,dir.x));
     let axis = array<vec2f, 4>(
@@ -627,6 +631,7 @@ async function startLighting(renderer, settings) {
       groups = {
         contact: group(contact, [
           { binding: 1, resource: v(depth) }, { binding: 2, resource: { buffer: lens } }, { binding: 4, resource: v(ao) },
+          { binding: 9, resource: { buffer: airBuffer } },
         ]),
         shade: group(shadePipe, [
           { binding: 0, resource: v(colour) }, { binding: 1, resource: v(depth) }, { binding: 2, resource: { buffer: lens } },
@@ -681,6 +686,7 @@ async function startLighting(renderer, settings) {
       const flat = Math.hypot(sunDir.x, sunDir.z) || 1;
       airData[12] = sunDir.x / flat; airData[13] = sunDir.z / flat;
       airData[14] = (frames * .618034) % 1;
+      airData[15] = settings.taa ? airData[14] : 0;
       toWorld.extractRotation(camera.matrixWorld).toArray(airData, 16);
       // Directional fog as a ratio of the material fog, faded out under cloud and at night.
       const ring = sky?.uGfxFogRing?.value, clear = sky?.uGfxClear?.value ?? 0;

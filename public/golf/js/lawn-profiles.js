@@ -4,7 +4,7 @@
 import { SURFACE } from './config.js';
 
 const span = 128, margin = 20;
-export function neighborhoodGround(world) {
+export function neighborhoodGround(world, { roadUnderlay = false } = {}) {
   const cells = new Map();
   for (const b of world.course.buildings ?? []) {
     if (!b.poly || b.closed === false || b.kind === 'carport' || b.kind === 'pavilion') continue;
@@ -39,8 +39,15 @@ export function neighborhoodGround(world) {
         if (b.home && d<lawn) lawn=d;
       }
     }
-    if (lawn<margin*margin && world.surfaceAt(x,z)===SURFACE.ROUGH)
-      data[offset]=Math.round(255*Math.min(1,(margin-Math.sqrt(lawn))/8));
+    if (lawn < margin * margin) {
+      const surface = world.surfaceAt(x, z);
+      // The raster road can extend roughly half a cell beyond the raised
+      // street mesh. Continue the yard beneath that mesh so interpolation
+      // cannot leave an exposed band of satellite soil along its edge.
+      // Paths, parking and the actual driving surface stay independent.
+      if (surface === SURFACE.ROUGH || (roadUnderlay && surface === SURFACE.ROAD))
+        data[offset] = Math.round(255 * Math.min(1, (margin - Math.sqrt(lawn)) / 8));
+    }
     data[offset+1]=Math.round(255*(1-Math.sqrt(wall)/3)**1.6);
   };
 }

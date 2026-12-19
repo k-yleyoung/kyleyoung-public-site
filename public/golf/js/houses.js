@@ -2221,6 +2221,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const roofMat = ROOF_MAT[S.roofMaterial] ?? MAT.SHINGLE;
   const foundation = lin(fit?.foundation?.colour, '#a19d94');
   const foundationMat = WALL_MAT[fit?.foundation?.material] ?? MAT.CONCRETE;
+  // Metal skirting weathers at grade. Starting its UVs at the living
+  // floor would put every rib in the rust and splash zone.
+  const foundationDatum = form === 'mobile' && foundationMat === MAT.METAL ? gmed : floor;
   const gableCol = w2?.where === 'gables' ? w2Col : wallCol;
   const gableMat = w2?.where === 'gables' ? w2Mat : wallMat;
 
@@ -2649,7 +2652,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const isFront = n[1] > 0.7;
     // Bands: foundation, then the wall, split by wall2.
     const localFloor = seg.part?.localFloor;
-    const lowY = localFloor ?? floor - raised;
+    // The mobile home's skirting runs all the way to its raised floor.
+    // A raised ranch has a lower storey instead. Give the foundation and
+    // wall a single shared edge so those bands never fight for depth.
+    const lowY = localFloor ?? (form === 'mobile' ? floor : floor - raised);
     if (garageRecesses.length) {
       const face = Math.abs(n[1]) >= Math.abs(n[0]) ? (n[1] > 0 ? 'front' : 'back') : (n[0] < 0 ? 'left' : 'right');
       const at = (s, inset = 0) => [A[0] + dir[0] * s - n[0] * inset, A[1] + dir[1] * s - n[1] * inset];
@@ -2684,11 +2690,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         bays.push(bay);
       }
       if (bays.length) {
-        const surface = (a, b, lower, upper, colour, material, inset = 0) =>
-          W.wall(at(a, inset), at(b, inset), lower, upper, colour, material, perim + a, floor);
+        const surface = (a, b, lower, upper, colour, material, inset = 0, datum = floor) =>
+          W.wall(at(a, inset), at(b, inset), lower, upper, colour, material, perim + a, datum);
         const full = (a, b) => {
           if (b - a < 0.004) return;
-          surface(a, b, base, localFloor ?? floor, foundation, foundationMat);
+          surface(a, b, base, lowY, foundation, foundationMat, 0, foundationDatum);
           surface(a, b, lowY, top, wallCol, wallMat);
         };
         const point = (s, y, inset) => {
@@ -2698,7 +2704,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         let cursor = 0;
         for (const { feature, a, b, depth, sill, head } of bays) {
           full(cursor, a);
-          surface(a, b, base, sill, foundation, foundationMat);
+          surface(a, b, base, sill, foundation, foundationMat, 0, foundationDatum);
           surface(a, b, head, top, wallCol, wallMat);
           surface(a - 0.075, a, sill, head + 0.08, trim, MAT.PLAIN, -0.024);
           surface(b, b + 0.075, sill, head + 0.08, trim, MAT.PLAIN, -0.024);
@@ -2754,11 +2760,11 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         continue;
       }
     }
-    W.wall(A, B, seg.base ?? base, localFloor ?? floor, foundation, foundationMat, perim, floor);
+    W.wall(A, B, seg.base ?? base, lowY, foundation, foundationMat, perim, foundationDatum);
     // Check the roof over this wall, so a raked gable never acquires a horizontal stripe.
     const roofAbove = segFlat ? null : roofHeight(mid[0] - n[0] * 0.08, mid[1] - n[1] * 0.08);
     W.eaveY = mansardTop ? top : roofAbove != null && Math.abs(roofAbove - top) < 0.35 ? top : null;
-    if (raised && detail) {
+    if (form === 'raised-ranch' && detail) {
       // The raised ranch's lower level: brick (or wall2 lower) with small windows.
       W.wall(A, B, lowY, floor + 0.15, w2?.where === 'lower' ? w2Col : wallCol, w2?.where === 'lower' ? w2Mat : wallMat, perim, lowY);
       W.wall(A, B, floor + 0.15, top, w2?.where === 'upper' ? w2Col : wallCol, w2?.where === 'upper' ? w2Mat : wallMat, perim, lowY);
@@ -5548,20 +5554,30 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           // Break the reflected horizon with a distant tree line. Project the
           // reflection ray so adjacent panes see the same moving canopy.
           vec2 reach = R.xz * 18.0 + vWorld.xz;
-          float crown = vnoise(reach * .23) * .32 + vnoise(reach * 1.65) * .085 - .133;
+          // Sample the reflected canopy in elevation, too. Horizontal
+          // projection alone stretches the foliage into vertical streaks.
+          vec2 treePlane = vec2(dot(reach, vec2(N.z, -N.x)), vWorld.y + R.y * 18.);
+          float leaves = vnoise(treePlane * 3.9);
+          float crown = vnoise(reach * .23) * .32 + vnoise(treePlane * 1.65) * .085
+            + (leaves - .5) * .068 - .133;
           float openSky = smoothstep(crown - .035, crown + .026, R.y);
-          vec3 leaf = mix(vec3(.044, .072, .061), vec3(.194, .237, .14), vnoise(reach * 2.4));
+          vec3 leaf = mix(vec3(.031, .051, .039), vec3(.194, .237, .14), leaves);
           float meadow = 1.0 - smoothstep(-.22, -.09, R.y);
           vec3 reflection = mix(mix(leaf, sky, openSky), vec3(.14, .155, .107), meadow);
           #ifdef STREET_REFLECTION
-          reflection = reflectedStreet(vWorld, R, reflection, sky, dist);
+          // Up close a 50 cm block-map texel spans much of a pane. Ease
+          // into the fine canopy instead of magnifying stair-stepped hits.
+          float blockWeight = smoothstep(5.5, 12.0, dist);
+          if (blockWeight > 0.0 && dist < 36.0)
+            reflection = mix(reflection, reflectedStreet(vWorld, R, reflection, sky, dist), blockWeight);
           #endif
           reflection += uTwilight * (1.-uCloud) * vec3(1.,.45,.15)
             * (.33*openSky + pow(max(0., dot(R,uLowSun)),24.));
           float glint = pow(max(dot(R, uSunDir), 0.0), 96.0) * (1.0 - 0.85 * uCloud) * (1.0 - uNight);
           reflection += vec3(1.0, 0.94, 0.82) * 1.15 * glint;
-          float nv = max(dot(N, V), 0.0);
-          float fres = .26 + .64 * pow(1.0 - nv, 4.0);
+          float nv = clamp(dot(N, V), 0.0, 1.0);
+          float grazing = (1.0 - nv) * (1.0 - nv);
+          float fres = .26 + .64 * grazing * grazing;
           // The glazing colour supplies a constant room seed for the entire window.
           float seed = fract(vCol.b * 13.71);
           vec2 border = min(uv, 1.0 - uv);
@@ -5586,11 +5602,20 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
             drape = (1.0 - smoothstep(width, width + .025, min(inset.x, 1.0 - inset.x))) * step(.48, seed);
             inside = mix(inside, vec3(.43, .375, .287) * fabric, drape);
           }
-          // Interior shading around the jamb softly recesses the glazing into the casing.
-          inside *= .54 + .46 * smoothstep(.0, .119, min(border.x, border.y));
-          float bevel = smoothstep(.0, .035, min(border.x, border.y));
-          float dust = detail > 0.001 ? vnoise(uv * vec2(16., 3.7)) * (.017 + .067 * (1.0 - smoothstep(.0, .12, uv.y))) : 0.0;
-          col = (mix(inside, reflection * vec3(.84, .93, 1.02), fres) + detail * dust)
+          // Daylight through a recessed sash. The outside block and sky
+          // read more strongly in upper panes, with darker rooms behind
+          // them. Keep night emission independent of this daylight tint.
+          float daylight = detail * (1.0 - uNight);
+          float upper = smoothstep(-.115, .14, R.y);
+          float reflectance = fres + (1.0 - fres) * daylight * (.19 * upper + .065 * seed);
+          float reveal = min(border.x, border.y);
+          inside *= (.54 + .46 * smoothstep(.0, .119, reveal))
+            * (1.0 - daylight * (.47 - .19 * seed));
+          float bevel = smoothstep(.0, .035, reveal);
+          // Dust collects on the sill. Leave the rest of the pane clear.
+          float dust = detail > 0.001 && uv.y < .12
+            ? vnoise(uv * vec2(16., 3.7)) * .067 * (1.0 - smoothstep(.0, .12, uv.y)) : 0.0;
+          col = (mix(inside, reflection * vec3(.84, .93, 1.02), reflectance) + detail * dust)
             * (.41 + .59 * bevel);
           float cols = floor(vCol.r * 10.0 + 0.5);
           float rows = floor(vCol.g * 10.0 + 0.5);

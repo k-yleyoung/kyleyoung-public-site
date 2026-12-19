@@ -34,6 +34,7 @@ float mfRough = 0.85, mfF0 = 0.04, mfMetal = 0.0, mfHeight = 0.0, mfCavity = 0.0
 float mfPool = -1.0, mfPorosity = 0.0, mfPuddle = 0.0, mfExposure = 0.0;
 vec3 mfAlbedo = vec3(0.5);
 float mfWear = 0.5, mfRunoff = 0.0;
+float mfLapTilt = 0.0;
 
 float mfNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -190,28 +191,29 @@ void mfLapSiding(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
   float h = mfWallHeight(uv);
   float y = uv.y / 0.145;
   float fw = fwidth(y);
-  float fy = fract(y);
   float fade = 1.0 - smoothstep(0.45, 1.0, fw);
   float detail = 1.0 - smoothstep(0.045, 0.26, fw);
-  // Shadow cast below each butt edge: depth 11 mm, longer when the sun is high.
-  float shadowLength = mfWallShadow(N, 0.011) / 0.145;
-  float shadowed = (1.0 - smoothstep(0.0, max(shadowLength, 0.001) + fw, 1.0 - fy)) * step(0.0005, shadowLength);
-  shadowed = mix(shadowed, min(shadowLength, 0.5) * 0.6, 1.0 - fade);
-  float butt = mfCourse(y - 0.02, 0.05, fw);
+  // Integrate the lip and its shadow across the pixel. Sampling a steep
+  // 9 mm return with dFdx/dFdy darkens whole 2x2 quads on oblique walls.
+  float shadowLength = min(mfWallShadow(N, 0.011) / 0.145, 0.58);
+  float shadowed = mfCourse(y + 0.5 * shadowLength, shadowLength, fw);
+  float butt = mfCourse(y - 0.03, 0.06, fw);
+  // A long outward-facing taper and a rounded underside, expressed as
+  // the vertical component of the surface gradient on the wall.
+  mfLapTilt = (0.078 - 0.75 * butt) * (1.0 - smoothstep(0.14, 0.59, fw));
   float face = 0.97 + 0.06 * mfNoise(vec2(uv.x * 1.1, floor(y) * 7.0));
   float offset = matHash(vec2(floor(y), 18.31));
   float jointAt = uv.x / 3.66 + offset;
   float seam = mfCourse(jointAt, 0.0025, fwidth(uv.x) / 3.66);
-  float grain = mfNoise(uv * vec2(2.4, 64.0)) - 0.5;
+  float grain = detail > 0.0 ? mfNoise(uv * vec2(2.4, 64.0)) - 0.5 : 0.0;
   float streak = mfNoise(uv * vec2(1.4, 0.32)) - 0.5;
   // Mildew and splash on the lowest courses, chalky runoff under the eaves.
   float splash = 1.0 - smoothstep(-0.2, 0.9, h);
   float mildew = smoothstep(0.45, 0.8, mfNoise(uv * vec2(0.9, 2.2) + 3.0)) * splash * (0.3 + 0.7 * mfWear);
   col = base * mix(1.0, face, fade) * (1.04 + 0.09 * streak + 0.07 * grain * detail - 0.22 * seam * fade)
-    * (1.0 - 0.10 * butt * fade);
-  col *= 1.0 - shadowed * 0.5 * wallSun * (1.0 - uCloud);
+    * (1.0 - 0.23 * butt * fade);
+  col *= 1.0 - mix(shadowLength, shadowed, fade) * 0.35 * wallSun * (1.0 - uCloud);
   col = mix(col, col * vec3(0.80, 0.84, 0.76), mildew * 0.55);
-  mfHeight = 0.011 * mfLap(fy, 0.06) * fade + 0.0003 * grain * detail;
   mfCavity = 0.35 * butt * fade;
   mfRough = 0.55 + 0.2 * mildew;
   mfPorosity = 0.08;
@@ -427,34 +429,45 @@ void mfWalk(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
   float age = 0.35 + 0.65 * rnd.x;
   bool replaced = rnd.y > 0.9;
   mfConcreteSurface(col, base, w, fw, replaced ? 0.0 : age);
-  col *= replaced ? 1.1 : 0.95 + 0.1 * rnd.y;
-  // Tooled joints: a smooth margin and a dark groove.
+  col *= replaced ? 1.09 : 0.89 + 0.16 * rnd.y;
+  // Wider expansion gaps interrupt the run of fine tooled joints. Filter
+  // the full width of each groove so the rows don't shimmer down the block.
   float fa = fwidth(along);
-  float joint = mfCourse(along, 0.008 / spacing, fa);
-  float margin = mfCourse(along, 0.06 / spacing, fa) * (1.0 - joint);
+  float expansion = 1.0 - step(0.5, mod(floor(along + 0.5), 6.0));
+  float joint = mfCourse(along, (0.010 + 0.012 * expansion) / spacing, fa);
+  float margin = mfCourse(along, 0.085 / spacing, fa) * (1.0 - joint);
   // Broom finish across the walk.
-  float broom = (mfNoise(vec2(uv.y * 180.0, 0.5)) - 0.5) * (mfNoise(w * 3.0) * 0.5 + 0.5) * close * (1.0 - margin);
+  float broom = 0.0;
+  if (close > 0.0) {
+    broom = (mfNoise(vec2(uv.y * 180.0, 0.5)) - 0.5) * (mfNoise(w * 3.0) * 0.5 + 0.5) * close * (1.0 - margin);
+  }
   // Heaving: roots and frost tilt whole slabs; one edge stands proud of the next.
   float f = fract(along);
   float heave = smoothstep(0.72, 0.95, matHash(id + 7.0));
   float tilt = heave * 0.014 * (f - 0.5) * (matHash(id + 9.0) > 0.5 ? 1.0 : -1.0);
   // Cracks wander across older slabs.
-  float edgeId, cellId;
-  vec2 cw = w / 1.15 + 0.25 * (vec2(mfNoise(w * 1.7), mfNoise(w * 1.7 + 4.0)) - 0.5);
-  float e = matCellEdge(cw, edgeId, cellId) * 1.15;
-  float crack = matBand(e, 0.0016, fw) * step(0.7, edgeId) * step(0.55, age)
-    * (1.0 - smoothstep(0.015, 0.04, fw)) * (1.0 - margin);
+  float crack = 0.0;
+  if (fw < 0.04 && age >= 0.55 && !replaced) {
+    float edgeId, cellId;
+    vec2 cw = w / 1.15 + 0.25 * (vec2(mfNoise(w * 1.7), mfNoise(w * 1.7 + 4.0)) - 0.5);
+    float e = matCellEdge(cw, edgeId, cellId) * 1.15;
+    crack = matBand(e, 0.0022, fw) * step(0.7, edgeId)
+      * (1.0 - smoothstep(0.015, 0.04, fw)) * (1.0 - margin);
+  }
   // Leaf tannin, rust and gum spots; dirt in low corners; weeds in the joints.
-  float spots = smoothstep(0.8, 0.92, mfNoise(w * 3.3 + 1.0)) * close;
+  float spots = close > 0.0 ? smoothstep(0.8, 0.92, mfNoise(w * 3.3 + 1.0)) * close : 0.0;
   float tannin = smoothstep(0.7, 0.86, mfNoise(w * 1.1 + 31.0));
   float dirt = smoothstep(0.5, 0.85, mfNoise(w * 0.6 + 17.0));
-  float weeds = max(joint, crack) * smoothstep(0.6, 0.82, mfNoise(w * 4.0 + 3.0));
+  float stain = margin * (replaced ? 0.0 : age * dirt);
   col *= 1.0 + 0.05 * margin - 0.06 * broom;
-  col = mix(col, col * vec3(0.78, 0.68, 0.55), tannin * 0.3 + 0.25 * spots);
-  col = mix(col, col * vec3(0.76, 0.72, 0.64), dirt * 0.35);
+  col = mix(col, col * vec3(0.78, 0.68, 0.55), tannin * 0.4 + 0.25 * spots);
+  col = mix(col, col * vec3(0.76, 0.72, 0.64), dirt * 0.44 + 0.52 * stain);
   col = mix(col, base * 0.42, max(joint, crack) * 0.75);
-  vec3 grass = vec3(0.16, 0.21, 0.08) * (0.8 + 0.4 * mfNoise(w * 20.0));
-  col = mix(col, grass, weeds * 0.8);
+  if (!replaced && max(joint, crack) + stain > 0.01) {
+    float weeds = max(joint, crack) + 0.62 * stain;
+    vec3 grass = vec3(0.16, 0.21, 0.08) * (0.8 + 0.4 * mfNoise(w * 20.0));
+    col = mix(col, grass, weeds * 0.8 * smoothstep(0.6, 0.82, mfNoise(w * 4.0 + 3.0)));
+  }
   mfHeight += tilt - 0.004 * joint - 0.003 * crack + 0.00025 * broom;
   mfCavity = 0.6 * max(joint, crack);
   mfRough = mix(0.8, 0.68, margin);
@@ -684,9 +697,10 @@ vec3 matFacadeSurface(inout vec3 col, vec3 N, vec3 V, float dist) {
   return N;
   #endif
   float height = mfActive ? mfHeight : 0.0;
-  vec3 bumped = (dist < 120.0 && height > 1e-5)
-    ? matBump(N, vWorld, height * (1.0 - smoothstep(60.0, 120.0, dist)))
-    : N;
+  vec3 bumped = N;
+  if (mfLapTilt != 0.0) bumped = normalize(N + vec3(0.0, mfLapTilt, 0.0));
+  else if (dist < 120.0 && height > 1e-5)
+    bumped = matBump(N, vWorld, height * (1.0 - smoothstep(60.0, 120.0, dist)));
   if (!mfActive) return N;
   col *= 1.0 - 0.45 * mfCavity * mfCavity;
   float wet = clamp(uWetness, 0.0, 1.0);

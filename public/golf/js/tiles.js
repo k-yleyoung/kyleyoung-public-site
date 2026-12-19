@@ -15,6 +15,31 @@ export function rectDistance(x, z, x0, z0, x1, z1) {
   return Math.sqrt(dx * dx + dz * dz);
 }
 
+// Prepare the other nearby ground programs on the first city render.
+// The pool cutout, detailed parking edges and mown lawns each use different
+// shaders. Turning to their tiles for the first time could stall for 200 ms.
+// Reuse the tile materials and geometry. No photos or extra meshes are drawn.
+export function prepareGroundPrograms(scene, tiles) {
+  const seen = new Set(), batch = new THREE.Group();
+  for (const tile of tiles) {
+    if (tile.mode === 'hidden') continue;
+    const key = JSON.stringify(tile.material.defines);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    batch.add(new THREE.Mesh(tile.far.geometry, tile.material));
+  }
+  if (!batch.children.length) return;
+  // Program keys include the active render target and light counts.
+  // Compiling before the first frame would include inactive vehicle lights
+  // and the wrong colour space. Restore any existing handler immediately.
+  const previous = scene.onAfterRender;
+  scene.onAfterRender = function(renderer, world, camera, ...args) {
+    scene.onAfterRender = previous;
+    previous.call(this, renderer, world, camera, ...args);
+    renderer.compile(batch, camera, scene);
+  };
+}
+
 /** A grid of ground over a rectangle with skirts hiding cracks against coarser neighbours. */
 export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology) {
   const axis = (a, b) => {
@@ -90,7 +115,7 @@ export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology) {
 export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6 } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
-  const yards = neighborhoodGround(world);
+  const yards = neighborhoodGround(world, { roadUnderlay: true });
   const topology = new Map();
   const { bounds, inner } = course;
   const td = quality.terrainDetail ?? 1;

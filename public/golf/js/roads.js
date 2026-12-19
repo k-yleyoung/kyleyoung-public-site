@@ -170,7 +170,13 @@ export function buildRoads(world, tex) {
   }
   const signals = new Set(world.course.signals ?? []);
   const deckJoins = bridgeJoins(world.course, junctionRoads, signals);
-  const paintClearance = j => (junctionRoads.get(j)?.length ?? 0) >= 3 || signals.has(j) ? (junctionWidth.get(j)?.width ?? 0) / 2 : 0;
+  // The infill also overlaps unmarked street ends and bends. Preserve
+  // paint through two-arm junctions and exclude continuous bridge decks.
+  const paintClearance = (j, style) => {
+    const width = junctionWidth.get(j)?.width ?? 0;
+    if (width === 0 || deckJoins.has(j)) return 0;
+    return style === 3 || junctionRoads.get(j).length >= 3 || signals.has(j) ? width / 2 : 0;
+  };
   const pos = [];
   const uv = [];
   const style = [];
@@ -191,8 +197,14 @@ export function buildRoads(world, tex) {
     const concreteEdge = surf === SURFACES.brick && Number.isFinite(road.concreteEdge)
       ? Math.max(-road.width, Math.min(road.width, road.concreteEdge)) : 0;
     const length = pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - pts[i][0], z - pts[i][1]), 0);
-    const clearStart = paintClearance(road.a);
-    const clearEnd = paintClearance(road.b);
+    const clearStart = paintClearance(road.a, st);
+    const clearEnd = paintClearance(road.b, st);
+    // Different streets used to repeat the same patch and drain at identical
+    // distances from each junction. Shift wear by whole 4.5 m pours, keeping
+    // the same joint spacing, paint phase and brick bonds.
+    const [ox, oz] = road.pts[0];
+    const phase = st === 3 && surf <= 1
+      ? 4.5 * ((Math.imul(Math.round(ox * 10), 31) ^ Math.round(oz * 10)) & 511) : 0;
     const startSurface = surfaceOf(junctionWidth.get(road.a) ?? road);
     const endSurface = surfaceOf(junctionWidth.get(road.b) ?? road);
     let along = 0;
@@ -217,7 +229,7 @@ export function buildRoads(world, tex) {
         const x = centerX + nx * half * t;
         const z = centerZ + nz * half * t;
         pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift, z);
-        uv.push(half * t, along, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
+        uv.push(half * t, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
         style.push(st, half, surf, concreteEdge);
         joinSurface.push(startSurface, endSurface);
       }
@@ -439,7 +451,10 @@ export function buildRoads(world, tex) {
         vec2 worldStep = fwidth(vWorld.xz);
         float fw = max(max(worldStep.x, worldStep.y), 1e-4);
         float surface = paintFade > 0.5 ? surf : join;
-        matRoadSurface(col, vWorld.xz, x, v, hw, surface, style, paintFade, dist, fw, grit);
+        // At the join, use only world-space wear. Neither lane coordinates nor
+        // the local road axis are shared between the overlapping strips.
+        float laneFade = smoothstep(0.35, 4.0, clearance);
+        matRoadSurface(col, vWorld.xz, x, v, hw, surface, style, laneFade, dist, fw, grit);
         #ifdef WASHINGTON_CROSSINGS
         // Dated ground photography shows longitudinal paving seams near the lane stripes.
         // Stylize their weathering, not their exact course; retain the surveyed marking layout.
@@ -456,7 +471,6 @@ export function buildRoads(world, tex) {
         }
         #endif
         // Rural seal coats and county gravel fade into a loose shoulder and the grass verge.
-        float wheelPath = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
         if (surf > 2.5 && surf < 4.5 && style != 4.0) {
           float waviness = (vnoise(vWorld.xz * 0.94) - 0.5) * 0.22;
           float edge = smoothstep(hw - .63, hw - .08, abs(x) + waviness);
@@ -475,7 +489,7 @@ export function buildRoads(world, tex) {
         white *= 1.0 - 0.32 * clamp(uWetness, 0.0, 1.0);
         yellow *= 1.0 - 0.32 * clamp(uWetness, 0.0, 1.0);
         // Thin film: aggregate peaks, cracks and repaint age break it up at walking distance.
-        float paintWear = matPaintWear(vWorld.xz, v, grit, fw, dist);
+        float paintWear = (style == 3.0 || style == 4.0) ? 1.0 : matPaintWear(vWorld.xz, v, grit, fw, dist);
         paintFade = clamp(paintFade * (0.96 + 0.06 * weathering) * mix(paintWear, 1.0, 0.35 * smoothstep(60.0, 160.0, dist)), 0.0, 1.0);
         #ifdef WASHINGTON_CROSSINGS
         // Leave a continuous paint gap through each surveyed crossing and stop bar.
@@ -528,7 +542,9 @@ export function buildRoads(world, tex) {
         if (uSnow > 0.) {
           // Packed snow between and outside the wheel paths and brown slush in them; a light
           // fall leaves frost on the crown and glassy black ice in the polished paths.
-          float packed = .25+.42*smoothstep(hw-1.8,hw,abs(x))+.15*weathering+.2*grit.g;
+          float tracks = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
+          float wheelPath = mix(0.36 + 0.18 * weathering, tracks, laneFade);
+          float packed = .25+.42*smoothstep(hw-1.8,hw,abs(x))*laneFade+.15*weathering+.2*grit.g;
           float depth = smoothstep(0.15, 0.7, uSnow);
           snowCover = clamp(uSnow * 1.2 * clamp(packed, 0., .9) * (1. - .9 * wheelPath) + depth * .35 * (1. - wheelPath), 0., 1.);
           float slush = wheelPath * smoothstep(0.1, 0.6, uSnow) * (1.0 - snowCover);
@@ -562,7 +578,7 @@ export function buildRoads(world, tex) {
         col *= uAmbient * (1.0 - 0.6 * matCavity) + uSunColor * sun * relief + lamps;
         vec3 V = normalize(cameraPosition - vWorld);
         col += uSunColor * sun * matFresnel(matF0, max(dot(N, V), 0.0)) * matGGX(N, V, uSunDir, matRough);
-        matCorridor = roadAxis;
+        matCorridor = roadAxis * laneFade;
         col = matReflect(col, vWorld, N, V, matRough, matF0, puddle, dist, mix(0.45, 1.0, open) * (1.0 - 0.6 * matCavity));
         // Lamps, signals and oncoming headlights streak across the wet film at night.
         col += matLampStreaks(vWorld, N, V, matRough, clamp(uWetness, 0.0, 1.0) * mix(0.2, 1.0, clamp(uNight, 0.0, 1.0)) * (1.0 - snowCover));

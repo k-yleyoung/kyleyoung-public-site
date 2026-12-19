@@ -177,6 +177,40 @@ fn cascadeShade(pixel: vec2f, size: vec2f, z: f32) -> f32 {
   return shade;
 }`;
 
+// Both cascades see the same moving batches, but only a fraction of those
+// people, wheels and trees can shadow each one. Use light space (offscreen
+// objects can still cast onto the street), never the player's view frustum.
+// writeBuffer copies the selected prefix immediately, so reuse one scratch
+// array across mesh types and across cascades.
+export class ShadowInstances {
+  constructor() {
+    this.data = new Float32Array(16 * 64);
+    this.matrix = new THREE.Matrix4();
+    this.identity = new THREE.Matrix4();
+    this.sphere = new THREE.Sphere();
+  }
+  select(mesh, frustum, limit = Infinity, padding = 0) {
+    const { geometry, matrixWorld } = mesh;
+    const n = Math.min(mesh.count, mesh.instanceMatrix.count);
+    const capacity = Math.min(limit, n);
+    if (capacity * 16 > this.data.length) this.data = new Float32Array(16 * 2 ** Math.ceil(Math.log2(capacity)));
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    const local = !matrixWorld.equals(this.identity);
+    const { matrix, sphere } = this;
+    let count = 0;
+    for (let i = 0; i < n && count < capacity; i++) {
+      mesh.getMatrixAt(i, matrix);
+      sphere.copy(geometry.boundingSphere).applyMatrix4(matrix);
+      if (local) sphere.applyMatrix4(matrixWorld);
+      sphere.radius += padding;
+      if (!frustum.intersectsSphere(sphere)) continue;
+      if (local) matrix.premultiply(matrixWorld);
+      matrix.toArray(this.data, count++ * 16);
+    }
+    return count;
+  }
+}
+
 export async function sunlightPass(device) {
   const streams = [
     { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
@@ -221,7 +255,6 @@ export async function sunlightPass(device) {
     c.projection = new THREE.Matrix4();
     c.frustum = new THREE.Frustum();
     c.windData = new Float32Array(20);
-    c.nearTrees = new Float32Array(16 * c.limit);
     c.leafBindings = null;
   }
   const bindings = [{ binding: 5, resource: { buffer: sun } }, { binding: 6, resource: view },
@@ -233,8 +266,7 @@ export async function sunlightPass(device) {
   const cache = new Map();
   let frame = 0;
   let leafTexture, leafData;
-  const treeMatrix = new THREE.Matrix4();
-  const crown = new THREE.Sphere();
+  const instances = new ShadowInstances();
   const leafSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   function leafGroup(uniforms, c) {
     const { data, width, height } = uniforms.tLeaves.value.image;
@@ -271,18 +303,8 @@ export async function sunlightPass(device) {
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       if ((geometry.boundingSphere?.radius ?? 1) < 0.45) return;
     }
-    let count = instanceMatrix ? mesh.count : 1;
-    if (leaf) {
-      // The visible batch spans hundreds of metres. Only submit crowns
-      // that can cast onto this light volume.
-      count = 0;
-      for (let i = 0; i < mesh.count && count < c.limit; i++) {
-        mesh.getMatrixAt(i, treeMatrix);
-        crown.copy(geometry.boundingSphere).applyMatrix4(treeMatrix);
-        if (!c.frustum.intersectsSphere(crown)) continue;
-        treeMatrix.toArray(c.nearTrees, count++ * 16);
-      }
-    }
+    // Allow for the vertex shader's wind sway at the light volume edge.
+    const count = instanceMatrix ? instances.select(mesh, c.frustum, leaf ? c.limit : Infinity, leaf ? .15 : 0) : 1;
     if (!count || (!instanceMatrix && !c.frustum.intersectsObject(mesh))) return;
     let buffers = cache.get(mesh);
     if (!buffers) {
@@ -292,43 +314,41 @@ export async function sunlightPass(device) {
         uv: leaf && upload(geometry.attributes.uv.array, GPUBufferUsage.VERTEX),
         kind: leaf && upload(geometry.attributes.aFoliage.array, GPUBufferUsage.VERTEX),
         index: geometry.index && upload(geometry.index.array, GPUBufferUsage.INDEX),
-        capacity: instanceMatrix?.count ?? 1,
-        transforms: device.createBuffer({ size: 64 * (instanceMatrix?.count ?? 1),
-          usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }),
+        transforms: {},
         staticMatrix: instanceMatrix ? null : new Float32Array(16),
-        staticUploaded: false,
-        leafTransforms: {},
       };
       cache.set(mesh, buffers);
     }
     buffers.used = frame;
-    let transforms = buffers.transforms;
+    // Both depth passes execute after all queue writes. A shared instance
+    // buffer would leave the near pass reading the far pass's transforms.
+    const key = instanceMatrix ? c.key : 'static';
+    let transforms = buffers.transforms[key];
+    const fresh = !transforms || transforms.size < 64 * count;
+    if (fresh) {
+      transforms?.destroy();
+      const capacity = 2 ** Math.ceil(Math.log2(count));
+      transforms = buffers.transforms[key] = device.createBuffer({
+        size: 64 * capacity, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+      });
+    }
+    if (instanceMatrix) {
+      device.queue.writeBuffer(transforms, 0, instances.data, 0, count * 16);
+    } else {
+      const el = mesh.matrixWorld.elements, cached = buffers.staticMatrix;
+      let changed = fresh;
+      for (let i = 0; i < 16 && !changed; i++) changed = cached[i] !== Math.fround(el[i]);
+      if (changed) {
+        cached.set(el);
+        device.queue.writeBuffer(transforms, 0, cached);
+      }
+    }
     if (leaf) {
-      // Each cascade keeps its own crown list; queue writes land before either pass runs.
-      const size = 64 * Math.min(c.limit, buffers.capacity);
-      transforms = buffers.leafTransforms[c.key] ??= device.createBuffer({ size, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-      count = Math.min(count, size / 64);
-      device.queue.writeBuffer(transforms, 0, c.nearTrees, 0, 16 * count);
       draw.setPipeline(c.trees);
       draw.setBindGroup(0, leafGroup(mesh.material.uniforms, c));
       draw.setVertexBuffer(2, buffers.uv);
       draw.setVertexBuffer(3, buffers.kind);
-    } else if (buffers.uploaded !== frame) {
-      buffers.uploaded = frame;
-      if (instanceMatrix) {
-        device.queue.writeBuffer(buffers.transforms, 0, instanceMatrix.array, 0, 16 * Math.min(count, buffers.capacity));
-      } else {
-        const el = mesh.matrixWorld.elements, cached = buffers.staticMatrix;
-        let same = buffers.staticUploaded;
-        if (same) for (let i = 0; i < 16; i++) if (cached[i] !== el[i]) { same = false; break; }
-        if (!same) {
-          cached.set(el);
-          buffers.staticUploaded = true;
-          device.queue.writeBuffer(buffers.transforms, 0, cached);
-        }
-      }
     }
-    count = Math.min(count, buffers.capacity);
     draw.setVertexBuffer(0, buffers.position);
     draw.setVertexBuffer(1, transforms);
     if (buffers.index) {
@@ -388,9 +408,8 @@ export async function sunlightPass(device) {
     for (const [mesh, buffers] of cache) {
       if (frame - buffers.used < 24) continue;
       buffers.position.destroy();
-      buffers.transforms.destroy();
       buffers.index?.destroy();
-      for (const b of Object.values(buffers.leafTransforms)) b.destroy();
+      for (const b of Object.values(buffers.transforms)) b.destroy();
       if (buffers.uv) { buffers.uv.destroy(); buffers.kind.destroy(); }
       cache.delete(mesh);
     }

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { crownColour, treeRandom } from './tree-foliage.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
-import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
+import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
 import { impostorAtlas, impostorGeometry } from './veg-tree-impostors.js';
 import { treeMaterials } from './veg-tree-material.js';
 import { vegUniforms, applySeason, setVegWind, setVegCalendar } from './veg-uniforms.js';
@@ -68,10 +68,11 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   };
   const veg = vegUniforms();
   const leafAtlas = makeLeafDetailTexture();
+  const bark = makeBarkTexture();
   let shadowLeaf = veg.uVegSeason.value.y;
   const shadowLeaves = new THREE.DataTexture(shadowLeafData(shadowLeaf), ATLAS_SIZE, ATLAS_SIZE);
   shadowLeaves.needsUpdate = true;
-  const materials = treeMaterials({ shadowLeaves, leafAtlas, impostor: { texture: impostor.texture, columns: templates.length },
+  const materials = treeMaterials({ shadowLeaves, leafAtlas, bark, impostor: { texture: impostor.texture, columns: templates.length },
     canopyShadows, weather, veg: { uVegWind: veg.uVegWind, uVegSeason: veg.uVegSeason, uVegTime: veg.uVegTime }, bands,
     sunDirection: sunDirection() });
   const trunkGeo = trunkGeometry();
@@ -218,9 +219,19 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const frustum = new THREE.Frustum();
   const padded = new THREE.Sphere();
   const refillDistance = 12;
-  const turnAngle = THREE.MathUtils.degToRad(5);
-  const turnCos = Math.cos(turnAngle / 2);
-  const turnMargin = 2 * Math.sin(turnAngle / 2);
+  // A sphere centre can move by at most the chord of the camera rotation
+  // times its distance. Keep that margin and the translation allowance until
+  // the next refill. While panning, widen the margin instead of drawing 360°.
+  const margin = degrees => {
+    const half = THREE.MathUtils.degToRad(degrees) * .5;
+    return { cos: Math.cos(half), chord: 2 * Math.sin(half) };
+  };
+  // For a small standalone grove, a single resident batch costs less
+  // than uploading a few transforms on every turn. City views retain
+  // only the padded sector, even during a continuous spin.
+  const resting = margin(5);
+  const panning = count <= 32 ? { cos: 0, chord: 2 } : margin(24);
+  let resident = resting;
   const movingCos = Math.cos(THREE.MathUtils.degToRad(0.5) / 2);
   let culled = false;
   let turningFrames = 0;
@@ -243,7 +254,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
 
   function inView(bounds) {
     padded.copy(bounds);
-    padded.radius += refillDistance + turnMargin * padded.center.distanceTo(position);
+    padded.radius += refillDistance + resident.chord * padded.center.distanceTo(position);
     return frustum.intersectsSphere(padded);
   }
 
@@ -263,6 +274,8 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   }
 
   function refill(x, z, camera = null) {
+    hiddenDirty = false;
+    resident = sweeping ? panning : resting;
     culled = !!camera;
     if (camera) frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const mesh of all) mesh.count = 0;
@@ -431,23 +444,17 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     veg.uVegTime.value = time;
     updateSeason();
     if (falling.length) stepFalling(time);
-    if (hiddenDirty && Number.isFinite(last.x)) {
-      hiddenDirty = false;
-      refill(last.x, last.z, culled && camera.isCamera ? camera : null);
-    }
     const sway = canopyShadows?.uniforms?.uCanopySway?.value;
     if (sway) {
       const wind = veg.uVegWind.value, reach = Math.min(0.5, 0.05 * wind.z * (0.6 + wind.w));
       sway.set(wind.x * reach, wind.y * reach, time * (0.9 + 0.12 * wind.z));
     }
-    let useFrustum = false;
     if (camera.isCamera) {
       camera.updateWorldMatrix(true, false);
       position.setFromMatrixPosition(camera.matrixWorld);
       rotation.setFromRotationMatrix(camera.matrixWorld);
       hedges?.update(position);
-      // During a continuous pan keep one surround batch resident. Rewriting GPU buffers on every
-      // small turn costs more than drawing those trees until the camera settles.
+      // Allow brief head movements without switching margins or uploading.
       if (Math.abs(rotation.dot(previousRotation)) < movingCos) {
         steadyFrames = 0;
         if (++turningFrames >= 3) sweeping = true;
@@ -456,17 +463,17 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
         if (++steadyFrames >= 6) sweeping = false;
       }
       previousRotation.copy(rotation);
-      useFrustum = !sweeping;
-      if (culled === useFrustum && last.distanceToSquared(position) < refillDistance ** 2
-        && (!useFrustum || (Math.abs(rotation.dot(lastRotation)) >= turnCos && lastProjection.equals(camera.projectionMatrix)))) return;
+      if (!hiddenDirty && culled && (sweeping || resident === resting)
+        && last.distanceToSquared(position) < refillDistance ** 2
+        && Math.abs(rotation.dot(lastRotation)) >= resident.cos && lastProjection.equals(camera.projectionMatrix)) return;
       lastRotation.copy(rotation);
       lastProjection.copy(camera.projectionMatrix);
     } else {
       position.copy(camera.position);
-      if (!culled && last.distanceToSquared(position) < refillDistance ** 2) return;
+      if (!hiddenDirty && !culled && last.distanceToSquared(position) < refillDistance ** 2) return;
     }
     last.copy(position);
-    refill(position.x, position.z, useFrustum ? camera : null);
+    refill(position.x, position.z, camera.isCamera ? camera : null);
   }
 
   // worldview exposes this object as view.trees: the removal API rides along with it.
@@ -481,7 +488,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     speciesOf: (i) => SPECIES[kinds[i]]?.id,
     speciesCounts,
     dispose() {
-      leafAtlas.dispose(); shadowLeaves.dispose(); impostor.texture.dispose();
+      leafAtlas.dispose(); bark.dispose(); shadowLeaves.dispose(); impostor.texture.dispose();
       for (const m of Object.values(materials)) m.dispose?.();
       for (const mesh of all) mesh.geometry.dispose();
       for (const tp of templates) { tp.mid.dispose(); tp.near.forEach(g => g.dispose()); }

@@ -56,6 +56,58 @@ test('road cells cull distant triangles and preserve position and paint at every
   }
 });
 
+test('overlapping junctions share a finish and leave local wear outside the infill', () => {
+  const streets = [
+    { pts: [[-30, 0], [0, 0]], a: -1, b: 0 },
+    { pts: [[0, 0], [30, 0]], a: 0, b: -1 },
+    { pts: [[0, -24], [0, 0]], a: 1, b: 0 },
+  ];
+  const world = {
+    heightAt: (x, z) => 5 + 0.025 * x + 0.01 * z,
+    course: {
+      bounds: { minX: -60, maxX: 60, minZ: -60, maxZ: 60 },
+      junctions: [[0, 0], [0, -24]],
+      roads: streets.map((s, i) => ({ ...s, kind: 'residential', width: 7, surface: i === 2 ? 'concrete' : 'asphalt' })),
+    },
+  };
+  const { group, material, dispose } = buildRoads(world, {});
+  try {
+    assert.equal(group.children.length, 1);
+    const { geometry } = group.children[0];
+    assert.equal(geometry.index.count / 3, 28 * 8 + 2 * 14, 'same three ribbons and two fans');
+    const { position, aRoad, aStyle, aJoinSurface } = geometry.attributes;
+    const wear = new Set();
+    let atT = 0, endCap = 0;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), z = position.getZ(i);
+      if (aStyle.getX(i) === 3 && aRoad.getX(i) === 0 && z === 0 && x <= 0) {
+        // Each approach gets its own wear pattern without moving concrete pour lines.
+        if (x === -30 || (x === 0 && aRoad.getZ(i) < 0)) {
+          wear.add(aRoad.getY(i));
+          assert.equal(aRoad.getY(i) % 4.5, 0);
+        }
+      }
+      if (Math.hypot(x, z) <= 3.501) {
+        const start = aRoad.getZ(i) <= aRoad.getW(i);
+        assert.equal(start ? aJoinSurface.getX(i) : aJoinSurface.getY(i), 0);
+        assert.ok(Math.min(aRoad.getZ(i), aRoad.getW(i)) <= 0);
+        atT++;
+      }
+      if (Math.hypot(x, z + 24) <= 3.501) {
+        assert.equal(aJoinSurface.getX(i), 1);
+        assert.ok(aRoad.getZ(i) <= 0);
+        endCap++;
+      }
+    }
+    assert.equal(wear.size, 2);
+    assert.ok(atT > 30 && endCap > 20);
+    assert.match(material.fragmentShader, /matCorridor = roadAxis \* laneFade/);
+    assert.match(material.fragmentShader, /wheelPath = mix\([^;]+laneFade\)/);
+  } finally {
+    dispose();
+  }
+});
+
 test('roads.update hides chunks beyond farRange and shows nearby chunks', () => {
   const world = {
     heightAt: () => 0,

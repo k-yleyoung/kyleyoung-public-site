@@ -306,6 +306,53 @@ export function makeLeafDetailTexture() {
   return detailTexture;
 }
 
+// Ridged bark, baked once. Periodic noise lets the pattern meet at the
+// trunk's UV seam. Each species mixes a different amount of the elongated
+// furrows (R), finer broken scales (G) and patches of lichen (B). The
+// transverse slope in A catches light on one edge of each furrow.
+let barkTexture;
+export function makeBarkTexture() {
+  if (barkTexture) return barkTexture;
+  const size = 256, mask = size - 1;
+  const data = new Uint8Array(size * size * 4);
+  const random = vegRandom(41829);
+  const grid = Float32Array.from({ length: size * size }, random);
+  const field = (x, y, nx, ny) => {
+    const u = x * nx, v = y * ny, i = Math.floor(u), j = Math.floor(v);
+    const a = i & (nx - 1), b = (i + 1) & (nx - 1);
+    const c = (j & (ny - 1)) * size, d = ((j + 1) & (ny - 1)) * size;
+    const tx = smooth(u - i, 0, 1), ty = smooth(v - j, 0, 1);
+    return (grid[a+c] * (1-tx) + grid[b+c] * tx) * (1-ty)
+      + (grid[a+d] * (1-tx) + grid[b+d] * tx) * ty;
+  };
+  for (let j = 0; j < size; j++) {
+    const row = j * size;
+    for (let i = 0; i < size; i++) {
+      const u = i / size, v = j / size, k = (row + i) * 4;
+      const coarse = field(u, v, 8, 8), fine = field(u, v, 128, 64);
+      const x = u + .022 * coarse + .008 * field(u, v, 32, 16) + .004 * fine;
+      const grain = field(x, v, 128, 32);
+      const furrow = Math.abs(field(x, v, 64, 8) - .52 + .24 * (grain - .5));
+      const scale = field(x, v + .025 * coarse, 64, 64);
+      data[k] = Math.round(255 * smooth(furrow, .008, .144) * (.62 + .26 * grain + .12 * fine));
+      data[k+1] = Math.round(255 * (.49 * grain + .32 * scale + .19 * fine));
+      data[k+2] = Math.round(255 * (.6 * coarse + .28 * scale + .12 * fine));
+    }
+    for (let i = 0; i < size; i++) {
+      const slope = data[(row + ((i+1) & mask)) * 4] - data[(row + ((i-1) & mask)) * 4];
+      data[(row + i) * 4 + 3] = 128 + Math.round(slope * .49);
+    }
+  }
+  barkTexture = new THREE.DataTexture(data, size, size);
+  barkTexture.name = 'tree bark relief';
+  barkTexture.wrapS = barkTexture.wrapT = THREE.RepeatWrapping;
+  barkTexture.magFilter = THREE.LinearFilter;
+  barkTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  barkTexture.generateMipmaps = true;
+  barkTexture.needsUpdate = true;
+  return barkTexture;
+}
+
 /**
  * Coverage for the WebGPU sun pass, which alpha-tests R (broad leaves) or B
  * (needles) at the same UVs. In leaf-off seasons only twigs and the leaves an
@@ -690,23 +737,30 @@ export function midTreeGeometry(skeleton, species) {
 /** Shared trunk: a ribbed root flare tapering into a gently bowed bole, 0..1 tall. */
 export function trunkGeometry() {
   const b = new Builder();
-  const profile = [[1.7, 0], [1.18, .06], [1, .16], [.9, .42], [.8, .72], [.66, 1]];
+  const profile = [[1.7, 0], [1.29, .06], [1.05, .16], [.9, .42], [.8, .72], [.66, 1]];
   const sides = 10;
-  const first = 0;
-  for (let k = 0; k < profile.length; k++) {
-    const [r, y] = profile[k];
-    for (let j = 0; j <= sides; j++) {
+  // The first ring is buried. Carry the root flutes up through the next
+  // two rings, shading them from the actual taper and uneven cross-section.
+  const rings = profile.map(([r, y]) =>
+    Array.from({ length: sides }, (_, j) => {
       const a = j / sides * TAU;
-      const rib = 1 + (Math.cos(4 * a) * .22 + Math.sin(3 * a) * .08) * Math.max(0, 1 - y * 5);
+      const rib = 1 + (Math.cos(4 * a) * .22 + Math.sin(3 * a) * .08) * Math.max(0, 1 - y * 3);
       const bow = y * (1 - y);
-      const p = new THREE.Vector3(Math.cos(a) * r * rib + .19 * y - .5 * bow, y, Math.sin(a) * r * rib - .14 * y + .26 * bow);
-      const n = new THREE.Vector3(Math.cos(a), k === 0 ? .6 : .08, Math.sin(a)).normalize();
-      b.vertex(p, n, j / sides, y, -2, 1, [y, 0, 0, 0], 0);
+      return new THREE.Vector3(Math.cos(a) * r * rib + .19 * y - .5 * bow, y, Math.sin(a) * r * rib - .14 * y + .26 * bow);
+    }));
+  const n = new THREE.Vector3(), around = new THREE.Vector3();
+  for (const [k, ring] of rings.entries()) {
+    const below = rings[k - 1] ?? ring, above = rings[k + 1] ?? ring;
+    for (let j = 0; j <= sides; j++) {
+      const i = j % sides, p = ring[i];
+      around.subVectors(ring[(j + 1) % sides], ring[(j + sides - 1) % sides]);
+      n.subVectors(above[i], below[i]).cross(around).normalize();
+      b.vertex(p, n, j / sides, p.y, -2, 1, [p.y, 0, 0, 0], 0);
     }
   }
   for (let k = 0; k < profile.length - 1; k++) {
     for (let j = 0; j < sides; j++) {
-      const a = first + k * (sides + 1) + j, c = a + sides + 1;
+      const a = k * (sides + 1) + j, c = a + sides + 1;
       b.index.push(a, c, a + 1, a + 1, c, c + 1);
     }
   }

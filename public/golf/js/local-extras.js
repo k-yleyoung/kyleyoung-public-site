@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VEHICLES } from './vehicle.js';
 
 import { Launch } from './local-launch.js';
+import { launchLevels } from './launch-lod.js';
 
 import { Roadster } from './local-roadster.js';
 
@@ -119,7 +120,17 @@ export class Extras {
     this.wtc = new WorldTradeCenter(roam);
     this.wtc.init();
     this.planes = new Planes(roam);
+    // Add the garage light before the first frame. Introducing a new
+    // light count on the first timer tick invalidates the scene programs.
+    this.addGarage();
     setInterval(() => this.tick(), 200);
+  }
+
+  addGarage() {
+    const scene = this.roam.vviews?.group.parent;
+    if (!scene || this.building) return;
+    this.building = garage(this.roam.world.heightAt(...GARAGE));
+    scene.add(this.building);
   }
 
   build() {
@@ -127,8 +138,7 @@ export class Extras {
     if (!scene || this.built) return;
     this.built = true;
     extendWorld(this.roam.world).then(ok => { if (ok) scene.add(airportModel(this.roam.world.course.bounds)); });
-    this.building = garage(this.roam.world.heightAt(...GARAGE));
-    scene.add(this.building);
+    this.addGarage();
     new GLTFLoader().load(EXOTICS_BASE + 'starship.glb', ({ scene: model }) => {
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
@@ -137,7 +147,7 @@ export class Extras {
       model.position.set(-mid.x * k, -box.min.y * k, -mid.z * k);
       model.traverse(o => { if (o.isMesh && 'metalness' in o.material) { o.material.metalness = Math.min(o.material.metalness, .35); o.material.roughness = Math.max(o.material.roughness, .4); } });
       const rocket = new THREE.Group();
-      rocket.add(model);
+      rocket.add(launchLevels(model));
       rocket.position.set(ROCKET[0], this.roam.world.heightAt(...ROCKET), ROCKET[1]);
       scene.add(rocket);
       this.rocket = rocket;

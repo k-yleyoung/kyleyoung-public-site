@@ -22,10 +22,13 @@ varying vec2 vLod;
 varying float vFlags, vStyle, vBurn;
 ${VEG_SEASON_GLSL}
 float flagBit(float flags, float bit) { return mod(floor(flags / bit), 2.); }
-void treeCommon(vec3 origin) {
+bool treeCommon(vec3 origin) {
   float d = distance(cameraPosition.xz, origin.xz);
   float fadeIn = uLodBand.y > uLodBand.x ? smoothstep(uLodBand.x, uLodBand.y, d) : 1.;
   float fadeOut = uLodBand.w > uLodBand.z ? smoothstep(uLodBand.z, uLodBand.w, d) : 0.;
+  // Neighbouring levels stay resident while the camera travels the refill
+  // margin. Outside the actual fade the entire instance has zero coverage.
+  if (fadeIn <= fadeOut) return false;
   vLod = vec2(fadeIn, fadeOut);
   vFlags = mod(aTree.w, 16.);
   vBurn = floor(aTree.w / 16.) / 15.;
@@ -36,15 +39,15 @@ void treeCommon(vec3 origin) {
   if (flagBit(vFlags, 1.) > .5) vSeason = vec4(1., 0., 0., vSeason.w * .4);
   // Fire strips the leaves (and blossom) in proportion to the damage.
   vSeason.xz *= 1. - vBurn;
+  return true;
 }
 // Whole-tree sway grows with the square of height; it leans downwind with the
 // square of wind speed and oscillates slower for taller trees.
-vec2 treeSway(vec3 world, vec3 origin) {
+vec2 treeSway(vec3 world, float gust) {
   float hgt = max(aTree.y, 1.5);
   float above = clamp((world.y - aTree.x) / hgt, 0., 1.2);
   vec2 dir = uVegWind.xy;
   float speed = uVegWind.z;
-  float gust = vegGust(origin.xz);
   float t = uVegTime + aTree.z * 37.;
   float f = 2.9 / sqrt(hgt);
   float lean = speed * speed * .00045 * (.55 + .9 * gust);
@@ -62,30 +65,35 @@ varying vec2 vLeafUv;
 varying float vKind, vShade, vSeed;
 ${COMMON_VERTEX}
 void main() {
-  vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vec3 origin = (modelMatrix * instanceMatrix[3]).xyz;
-  treeCommon(origin);
-  wp.xz += treeSway(wp.xyz, origin);
-  // Branch tips bob and swing in gusts; leaves flutter about their twig.
-  float speed = uVegWind.z;
+  if (!treeCommon(origin)) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   float gust = vegGust(origin.xz);
-  float flex = aWind.y * aWind.y;
-  float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283;
-  float reach = min(max(aTree.y, 2.), 22.);
-  float amp = speed * (.008 + .016 * gust) * flex * reach * .06;
-  wp.xz += uVegWind.xy * amp * (.55 + .45 * sin(bt)) + vec2(-uVegWind.y, uVegWind.x) * amp * .35 * sin(bt * .83 + 2.);
-  wp.y += amp * .45 * sin(bt * 1.27 + 1.);
-  float flutter = aWind.w * (.006 + .005 * speed) * (.5 + gust) * sin(uVegTime * (6.5 + 5. * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
-  wp.xz += uVegWind.xy * flutter;
-  wp.y += flutter * 1.4;
+  wp.xz += treeSway(wp.xyz, gust);
+  // Trunks are a separate draw and only need whole-tree sway.
+  if (aFoliage > -1.5) {
+    float speed = uVegWind.z;
+    float flex = aWind.y * aWind.y;
+    float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283;
+    float reach = min(max(aTree.y, 2.), 22.);
+    float amp = speed * (.008 + .016 * gust) * flex * reach * .06;
+    wp.xz += uVegWind.xy * amp * (.55 + .45 * sin(bt)) + vec2(-uVegWind.y, uVegWind.x) * amp * .35 * sin(bt * .83 + 2.);
+    wp.y += amp * .45 * sin(bt * 1.27 + 1.);
+    if (aWind.w > 0.) {
+      float flutter = aWind.w * (.006 + .005 * speed) * (.5 + gust) * sin(uVegTime * (6.5 + 5. * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
+      wp.xz += uVegWind.xy * flutter;
+      wp.y += flutter * 1.4;
+    }
+  }
   mat3 axes = mat3(instanceMatrix);
   vN = normalize(mat3(modelMatrix) * axes * (normal / vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]))));
   vCol = instanceColor;
   vShade = aShade;
   vKind = aFoliage;
-  vSeed = aSeed;
+  vSeed = aFoliage > .5 ? aSeed : aTree.z;
   vLeafUv = uv;
-  vLocal = position;
+  // Turn the crown gradient with the instance before testing the world sun.
+  vLocal = mat3(modelMatrix) * axes * (position + vec3(0., .25, 0.));
   vWorld = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
@@ -121,14 +129,20 @@ vec3 seasonalLeaf(vec3 summer, vec3 autumn, vec4 season, float id, float flags) 
   fall = mix(fall, vec3(.30, .19, .085), smoothstep(.7, 1., season.y) * step(.62, fract(id * 3.71)) * .7);
   return mix(leaf, fall, turn);
 }
-vec3 barkPattern(vec3 bark, float style, vec2 uv, vec3 world, float trunk, float dist) {
+uniform sampler2D tBark;
+vec3 barkPattern(vec3 bark, float style, vec2 uv, vec3 world, float trunk, float dist, float seed, float sideLight) {
   float fine = 1. - smoothstep(14., 60., dist);
   if (fine <= 0.001) {
     float root = trunk * (1. - smoothstep(.02, .16, uv.y));
     return bark * (1. - .22 * root);
   }
-  float n1 = vnoise(vec2(uv.x * 22., world.y * 1.5));
-  float n2 = vnoise(vec2(uv.x * 64., world.y * 6.));
+  // Across the trunk the texture wraps once. Keep the grain scale in metres
+  // up the stem and vary the wrapping origin between neighbours.
+  float height = mix(world.y * .11 + uv.y * .46, world.y * .34, trunk);
+  vec4 grain = texture2D(tBark, vec2(uv.x + seed, height + seed * 17.));
+  float n1 = grain.b, n2 = grain.g;
+  // Limb rings wind the other way around from the main trunk.
+  float ridge = grain.r + (grain.a - .5) * sideLight * mix(.55, -.55, trunk);
   float pattern = 1.;
   vec3 colour = bark;
   if (style < .5) {
@@ -136,13 +150,11 @@ vec3 barkPattern(vec3 bark, float style, vec2 uv, vec3 world, float trunk, float
     pattern = .94 + .08 * n2 - .1 * smoothstep(.8, .9, vnoise(vec2(uv.x * 110., world.y * 34.)));
   } else if (style < 1.5) {
     // Long shaggy plates that lift at the ends (silver maple, locust, crabapple).
-    float plate = vnoise(vec2(uv.x * 13., world.y * .85 + n1 * .8));
-    pattern = mix(.58, 1.2, smoothstep(.36, .68, plate)) * (.9 + .2 * n2);
+    pattern = .50 + .36 * ridge + .46 * smoothstep(.26, .69, n2);
   } else if (style < 2.5) {
-    // Interlacing ridges in a diamond net (ash, walnut, bur oak, elm).
-    float a = abs(sin((uv.x * 9. + world.y * .5 + n1 * .5) * 3.1416));
-    float b = abs(sin((uv.x * 9. - world.y * .5 + n1 * .5) * 3.1416));
-    pattern = mix(.42, 1.16, smoothstep(.1, .48, min(a, b))) * (.9 + .2 * n2);
+    // Broken deep furrows in mature ash, walnut, bur oak and elm.
+    pattern = .35 + .64 * ridge + .35 * n2;
+    colour = mix(bark, bark * vec3(1.18, 1.23, 1.06), smoothstep(.60, .80, grain.b));
   } else if (style < 3.5) {
     // Hackberry: grey with corky warts and ridges.
     float w = vnoise(vec2(uv.x * 34., world.y * 7.));
@@ -163,10 +175,9 @@ vec3 barkPattern(vec3 bark, float style, vec2 uv, vec3 world, float trunk, float
     pattern = mix(.66, 1.16, smoothstep(.3, .62, vnoise(vec2(uv.x * 20., world.y * 3.2)))) * (.92 + .16 * n2);
   } else {
     // Long vertical ridges over dark furrows (pin oak, cottonwood).
-    float r = abs(sin((uv.x * 11. + n1 * .9) * 3.1416));
-    pattern = mix(.4, 1.14, smoothstep(.08, .44, r)) * (.9 + .2 * vnoise(vec2(uv.x * 40., world.y * 2.)));
+    pattern = .32 + .84 * ridge + .19 * n2;
   }
-  pattern = mix(1., pattern, .35 + .65 * fine);
+  pattern = mix(1., pattern, fine);
   // A damp, mossy collar at the root.
   float root = trunk * (1. - smoothstep(.02, .16, uv.y));
   colour = mix(colour, colour * vec3(.62, .78, .45), root * smoothstep(.4, .8, n1) * .8);
@@ -194,12 +205,16 @@ varying float vKind, vShade, vSeed, vFlags, vStyle, vBurn;
 ${SHARED_FRAGMENT}
 void main() {
   float dist = distance(cameraPosition, vWorld);
-  float dither = pixelNoise(gl_FragCoord.xy);
-  if (dither >= vLod.x || dither < vLod.y) discard;
+  if (vLod.x < 1. || vLod.y > 0.) {
+    float dither = pixelNoise(gl_FragCoord.xy);
+    if (dither >= vLod.x || dither < vLod.y) discard;
+  }
   // The chase camera may pass through a crown. Keep roadside trunks solid at sidewalk distance.
   bool trunk = vKind < -1.5;
-  float near = pixelNoise(gl_FragCoord.yx + 19.7);
-  if (dist < (trunk ? 1.75 : 4.15) && near > (trunk ? (dist - .71) / 1.04 : (dist - 2.4) / 1.75)) discard;
+  if (dist < (trunk ? 1.75 : 4.15)) {
+    float near = pixelNoise(gl_FragCoord.yx + 19.7);
+    if (near > (trunk ? (dist - .71) / 1.04 : (dist - 2.4) / 1.75)) discard;
+  }
 
   vec3 normal = normalize(vN);
   vec3 L = sunDirection();
@@ -210,6 +225,8 @@ void main() {
   float ao = vShade;
   if (leafCard) {
     vec4 leaf = texture2D(tLeafAtlas, vLeafUv, -.35);
+    // Reject empty parts of the card before any seasonal work.
+    if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;
     float id = leaf.g;
     bool twig = leaf.a > .5;
     float alive = vSeason.x;
@@ -219,8 +236,6 @@ void main() {
     bool brown = !green && id > 1. - kept;
     bool bloom = flowering && !green && id < vSeason.z * .92;
     if (!twig && !green && !brown && !bloom) discard;
-    // Fine leaves stay crisp near the camera; distant sprays fill in a little.
-    if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;
     // B holds each leaf's light and relief, about .65 on average.
     float relief = clamp(.36 + leaf.b, .62, 1.32);
     if (twig) {
@@ -251,7 +266,8 @@ void main() {
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
   } else {
     // Skylight under a crown is green-filtered, not blue: keep shaded bark brown-grey.
-    pigment = barkPattern(vBark, vStyle, vLeafUv, vWorld, trunk ? 1. : 0., dist) * (trunk ? vec3(1.06, 1., .86) : vec3(1.16, 1.02, .74));
+    float sideLight = dot(vec2(-normal.z, normal.x), L.xz);
+    pigment = barkPattern(vBark, vStyle, vLeafUv, vWorld, trunk ? 1. : 0., dist, vSeed, sideLight) * (trunk ? vec3(1.06, 1., .86) : vec3(1.16, 1.02, .74));
     pigment = mix(pigment, vec3(.035, .03, .027), smoothstep(.15, .85, vBurn));
     if (uSnow > 0.) pigment = mix(pigment, vec3(.8, .84, .9), uSnow * smoothstep(.15, .7, normal.y) * (trunk ? .4 : .85));
   }
@@ -259,7 +275,7 @@ void main() {
   float wrap = clamp(ndl * .55 + .45, 0., 1.);
   float shade = mix(.5, 1., canopyLight(vWorld));
   // The crown shades its own far side: darken where the crown-space position faces away from the sun.
-  float crownSide = leafCard ? smoothstep(-.9, .7, dot(normalize(vLocal + vec3(0., .25, 0.)), L)) : 1.;
+  float crownSide = leafCard ? smoothstep(-.9, .7, dot(normalize(vLocal), L)) : 1.;
   // Sky light from above, warm light bounced off the lawn from below.
   float upness = clamp(normal.y * .5 + .5, 0., 1.);
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
@@ -291,11 +307,16 @@ varying float vTop, vView;
 ${COMMON_VERTEX}
 void main() {
   vec3 base = (modelMatrix * instanceMatrix[3]).xyz;
-  treeCommon(base);
+  if (!treeCommon(base)) { gl_Position = vec4(2., 2., 2., 1.); return; }
   float rx = length(instanceMatrix[0].xyz), h = length(instanceMatrix[1].xyz), rz = length(instanceMatrix[2].xyz);
   vec3 toCam = cameraPosition - base;
   float horizontal = max(length(toCam.xz), .001);
   float elevation = atan(toCam.y - h * .6, horizontal);
+  // Each view is a separate quad. At street height the entire horizontal
+  // card has zero coverage, and directly overhead the vertical card does.
+  if (position.z < .5 ? elevation >= .95 : elevation <= .4) {
+    gl_Position = vec4(2., 2., 2., 1.); return;
+  }
   vec3 wp;
   float column = aImp.x;
   vTop = position.z;
@@ -313,7 +334,7 @@ void main() {
     vView = smoothstep(.4, .75, elevation);
     vNormal = vec3(0., 1., 0.);
   }
-  wp.xz += treeSway(wp, base) * .7;
+  wp.xz += treeSway(wp, vegGust(base.xz)) * .7;
   vCol = instanceColor;
   vWorld = wp;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
@@ -328,9 +349,12 @@ varying vec4 vSeason;
 varying float vTop, vView, vFlags, vStyle, vBurn;
 ${SHARED_FRAGMENT}
 void main() {
-  float dither = pixelNoise(gl_FragCoord.xy);
-  if (dither >= vLod.x || dither < vLod.y || dither >= vView) discard;
+  if (vLod.x < 1. || vLod.y > 0. || vView < 1.) {
+    float dither = pixelNoise(gl_FragCoord.xy);
+    if (dither >= vLod.x || dither < vLod.y || dither >= vView) discard;
+  }
   vec4 t = texture2D(tImpostor, vUv);
+  if (max(t.a, t.b) < .42) discard;
   float id = fract(sin(dot(floor(vUv * vec2(uImpostor.x * 128., 512.)), vec2(12.9898, 78.233))) * 43758.5453);
   bool leafPixel = t.g > .5;
   float alive = vSeason.x;
@@ -361,7 +385,7 @@ void main() {
 }`;
 
 /** Materials sharing one uniform set. `lod` gives each its fade band. */
-export function treeMaterials({ shadowLeaves, leafAtlas, impostor, canopyShadows, weather, veg, bands, sunDirection }) {
+export function treeMaterials({ shadowLeaves, leafAtlas, bark, impostor, canopyShadows, weather, veg, bands, sunDirection }) {
   const shared = {
     ...canopyShadows?.uniforms,
     uTime: { value: 0 },
@@ -375,6 +399,7 @@ export function treeMaterials({ shadowLeaves, leafAtlas, impostor, canopyShadows
     // The WebGPU sun pass alpha-tests near crowns with this texture (R broad, B needles).
     tLeaves: { value: shadowLeaves },
     tLeafAtlas: { value: leafAtlas },
+    tBark: { value: bark },
     tImpostor: { value: impostor.texture },
     uImpostor: { value: new THREE.Vector4(impostor.columns, 256 / 512, 128 / 512, 0) },
     ...weather,

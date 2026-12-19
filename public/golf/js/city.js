@@ -13,6 +13,7 @@ import { QUALITY, graphicsQuality } from './config.js';
 import { DisplayQuality } from './display-quality.js';
 import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
+import { prepareGroundPrograms } from './tiles.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
@@ -118,7 +119,10 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
-    cityLighting(renderer, tier).then(lighting => { roam.lighting = lighting; });
+    cityLighting(renderer, tier).then(lighting => {
+      roam.lighting = lighting;
+      prepareGroundPrograms(scene, view.terrain.tiles);
+    });
     addEventListener('resize', resize);
     resize();
 

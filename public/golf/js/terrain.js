@@ -227,8 +227,26 @@ void main() {
   #endif
   // Streaks between cut blades add near-field detail without a repeating grass image.
   vec2 bladeGrid = vec2(dot(p, vec2(0.91, 0.41)), dot(p, vec2(-0.41, 0.91)));
-  float blades = (vnoise(bladeGrid * vec2(12.0, 22.0)) - 0.5)
-    * (1.0 - smoothstep(0.022, 0.092, footprint)) * nearGround;
+  float blades = 0.;
+  if (footprint < .092 && nearGround > 0.) {
+    blades = (vnoise(bladeGrid * vec2(12., 22.)) - .5)
+      * (1. - smoothstep(.022, .092, footprint)) * nearGround;
+  }
+  // Reuse the close turf atlas in the residential and surveyed lawn layers.
+  // These used to cover up the blade relief with pavement grain, then run
+  // two more sets of procedural grass noise over the same fragment.
+  float cutDetail = 0., clumps = 0., tips = 0.;
+  #ifdef GROUND_MATERIALS
+  cutDetail = .42 * (lawn.x - 1.) + .64 * (lawn.y - 1.);
+  #endif
+  if (footprint < .55 && nearGround > 0.) {
+    float tuftShape = vnoise(bladeGrid * vec2(4.6, 6.8) + nMed);
+    clumps = (tuftShape - .5) * (1. - smoothstep(.12, .55, footprint));
+    if (footprint < .14) {
+      tips = (vnoise(bladeGrid * vec2(22., 31.) + tuftShape * 2.5) - .5)
+        * (1. - smoothstep(.027, .14, footprint));
+    }
+  }
   vec3 cover;
 #ifdef GROUND_COVER
   cover = texture2D(tCover, wuv).rgb;
@@ -300,11 +318,7 @@ void main() {
   // Broken tufts and straw at an intermediate scale keep the lawn from looking
   // like a series of identical texture tiles between the camera and the porch.
   if (dist < 45.0 && lush > 0.0 && hard < 1.0) {
-    float grassPatch = vnoise(bladeGrid * vec2(4.6, 6.8) + nMed);
-    float tuft = vnoise(bladeGrid * vec2(22.0, 31.0) + grassPatch * 2.5);
     float closeLawn = lush * (1.0 - smoothstep(15.0,45.0,dist));
-    float clumps = (grassPatch - .5) * (1. - smoothstep(.12,.55,footprint));
-    float tips = (tuft - .5) * (1. - smoothstep(.027,.14,footprint));
     localTurf *= 1. + closeLawn * (.38 * clumps + .53 * tips + .25 * blades);
     localTurf *= mix(vec3(1.), vec3(1.15,1.01,.81), closeLawn * smoothstep(.06,.39,clumps));
   }
@@ -466,22 +480,23 @@ void main() {
   // Cut residential lawns, including the outlying blocks where the mosaic
   // loses the short grass seen in the street references. Keep measured paving.
   float yardFade = 1. - smoothstep(38.,83.,dist);
-  float yard = smoothstep(.05,.84,vYard.x) * yardFade * (1.-cover.b) * (1.-.79*cover.g);
+  // A terrain triangle often straddles the hard road mask and the
+  // boulevard grass. Keep the transition narrow and irregular so a
+  // straight strip of aerial soil does not run along the road mesh.
+  float verge = smoothstep(.01, .43 + .17 * (nMed - .5) + .12 * clumps, vYard.x);
+  float yard = verge * yardFade * (1.-cover.b) * (1.-.79*cover.g);
   #ifdef GROUND_MATERIALS
     yard *= 1. - hard;
   #endif
   if (yard > .0) {
-    float cuts = (vnoise(bladeGrid * vec2(4.25,6.1))-.5)*visibleClumps;
-    float tips = (vnoise(bladeGrid * vec2(21.,31.) + cuts*3.)-.5)*visibleGrain;
+    float cuts = clumps * visibleClumps;
     float bands = sin((p.y + .04*p.x)*2.38 + nLarge*.24) * (1.-smoothstep(.23,1.1,footprint));
-    vec3 mown = mix(vec3(.083,.144,.033),vec3(.187,.261,.069),turfCondition);
-    mown *= .97+.08*nLarge+.072*bands+.56*grain+.22*speckle+.47*blades+.62*cuts+.61*tips;
+    vec3 mown = mix(vec3(.102,.177,.042),vec3(.211,.301,.078),turfCondition);
+    mown *= .97+.08*nLarge+.049*bands+.2*grain+.1*speckle+.52*blades+.45*cuts+.57*tips+cutDetail;
     // Cured edges and individual cut ends catch more light than the
     // dark bases of the blades. Fade both before they alias in motion.
-    float dry = smoothstep(.53,.81,nMed + cuts*.31 + .08*bands);
-    float tufts = smoothstep(.18,.85,vnoise(bladeGrid*vec2(13.,16.)+cuts))-.5;
-    mown *= mix(vec3(.85,.99,1.09),vec3(1.32,1.08,.89),dry)
-            * (1.+.32*tufts*visibleClumps+.25*tips);
+    float dry = smoothstep(.51,.87,nMed + cuts*.27 + .08*bands + .23*(1.-verge));
+    mown *= mix(vec3(.88,.99,1.05),vec3(1.27,1.06,.87),dry);
     col = mix(col,mown,.90*yard);
     drawn = max(drawn,.68*yard);
   }
@@ -508,10 +523,9 @@ void main() {
       float row = along.y + along.x * .035 + .14 * nLarge;
       float passes = sin(row * 3.141593 / uLawnSpacing[i]);
       passes *= (1.0 - smoothstep(.40, 1.55, footprint)) * smoothstep(.2, 1.6, edge);
-      float cuts = (vnoise(bladeGrid * vec2(5.7, 8.4)) - .5) * visibleClumps;
-      float tips = (vnoise(bladeGrid * vec2(21., 31.) + 3.2 * cuts) - .5) * visibleGrain;
+      float cuts = clumps * visibleClumps;
       vec3 mown = mix(vec3(.112, .182, .044), vec3(.212, .285, .091), turfCondition)
-        * (.94 + .12 * nLarge + .058 * passes + .55 * grain + .21 * speckle + .49 * blades + .43 * cuts + .65 * tips);
+        * (.94 + .12 * nLarge + .058 * passes + .21 * grain + .1 * speckle + .49 * blades + .43 * cuts + .56 * tips + cutDetail);
       float cured = smoothstep(.49,.87,nMed + .21 * cuts + .11 * (1. - edgeBlend));
       mown *= mix(vec3(.93,1.,1.02), vec3(1.23,1.06,.87), cured);
       col = mix(col, mown, edgeBlend * mix(0.62, 1.0, nearGround));
