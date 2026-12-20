@@ -23,7 +23,9 @@ const build=(b,lod='near')=>{
 
 test('southern storage courts use street-facing doors and graded gravel',()=>{
   const sites=world.course.buildings.filter(b=>b.workshop);
-  assert.ok(sites.length>=60);
+  // Eleven southern works now carry their photographed walls instead (December 20 south,
+  // southwest and downtown passes), so they leave the inferred roll-up model.
+  assert.ok(sites.length>=55);
   for(const b of sites) {
     assert.equal(b.kind,'industrial');
     const buf=build(b);
