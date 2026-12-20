@@ -17,6 +17,14 @@ import { fitFairStreet } from './fair-street.js';
 import { fitShawneeDrive } from './shawnee-drive.js';
 import { fitMohawkFronts } from './mohawk-fronts.js';
 import { fitOaklawnHomes } from './oaklawn-homes.js';
+import { fitCedarInfill } from './cedar-infill.js';
+import { fitMohawkInfill } from './mohawk-infill.js';
+import { fitCountryInfill } from './country-infill.js';
+import { fitAdamInfill } from './adam-infill.js';
+import { fitCedarReaches } from './cedar-reaches.js';
+import { fitClubReaches } from './club-reaches.js';
+import { fitTimberCourt } from './timber-court.js';
+import { fitWashingtonCourt } from './washington-court.js';
 import { fitClubVerges } from './club-verges.js';
 import { fitTomahawkYards } from './tomahawk-yards.js';
 import { fitBlackhawkVerges } from './blackhawk-verges.js';
@@ -213,6 +221,14 @@ export class World {
     fitBlackhawkVerges(this.course);
     fitTomahawkYards(this.course);
     fitClubVerges(this.course);
+    fitTimberCourt(this.course);
+    fitWashingtonCourt(this.course);
+    fitCountryInfill(this.course);
+    fitMohawkInfill(this.course);
+    fitCedarInfill(this.course);
+    fitAdamInfill(this.course);
+    fitCedarReaches(this.course);
+    fitClubReaches(this.course);
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
     addCivicParking(this.course);
@@ -243,7 +259,7 @@ export class World {
     this._ix1 = inner.x0 + (inner.w - 1) * inner.cell;
     this._iz1 = inner.z0 + (inner.h - 1) * inner.cell;
     this._streetSurfaces = [
-      ...(course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
+      ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
       ...(course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
         .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
       ...(this.course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),

@@ -217,7 +217,12 @@ export class Crime {
     const all = this.roam.course.buildings; this.count = all.length;
     const middle = poly => poly.reduce((m, [x, z]) => [m[0] + x / poly.length, m[1] + z / poly.length], [0, 0]);
     const list = [];
-    for (const name of BANKS) { const b = all.find(q => q.name === name || q.venueName === name); if (b?.poly) list.push({ name, kind: 'bank', poly: b.poly, pos: middle(b.poly) }); }
+    // Some surveyed banks have their own lettering. Keep their entrances
+    // and map markers without suspending another sign above the roof.
+    for (const name of BANKS) {
+      const b = all.find(q => q.name === name || q.venueName === name);
+      if (b?.poly) list.push({ name, kind: 'bank', poly: b.poly, pos: middle(b.poly), noSign: b.fit?.noSign });
+    }
     const [gx, gz] = GUNSHOP.at;
     const home = all.filter(b => b.poly).sort((a, b) => polyDist(gx, gz, a.poly) - polyDist(gx, gz, b.poly))[0];
     const poly = home && polyDist(gx, gz, home.poly) < 60 ? home.poly : [[gx - 7, gz - 5], [gx + 7, gz - 5], [gx + 7, gz + 5], [gx - 7, gz + 5]];
@@ -226,7 +231,7 @@ export class Crime {
     const near = all.filter(b => b.poly).sort((a, b) => polyDist(wx, wz, a.poly) - polyDist(wx, wz, b.poly))[0];
     const lot = near && polyDist(wx, wz, near.poly) < 40 ? near.poly : [[wx - 7, wz - 5], [wx + 7, wz - 5], [wx + 7, wz + 5], [wx - 7, wz + 5]];
     list.push({ name: WEED.name, kind: 'weed', poly: lot, pos: middle(lot) });
-    for (const p of list) if (!this.signs?.has(p.name)) {
+    for (const p of list) if (!p.noSign && !this.signs?.has(p.name)) {
       const board = new THREE.Group();
       for (const turn of [0, Math.PI]) { const s = sign(p.name.toUpperCase(), 11, 1.7); s.rotation.y = turn; board.add(s); }
       board.position.set(p.pos[0], this.roam.world.heightAt(...p.pos) + 11, p.pos[1]);

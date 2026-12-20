@@ -228,7 +228,10 @@ export function treatmentOf(b, style) {
   if (kind === 'shed') return 'shed';
   if (kind === 'apartments') return 'apartments';
   if (style?.form === 'commercial') return 'commercial';
-  if (!style && area > MAX_HOUSE_AREA) return 'commercial';
+  // A supplied house palette can also be previewed on a warehouse or
+  // civic footprint. Keep the same area limit as commercial conversions
+  // so we never repeat domestic trim around a full city block.
+  if (area > MAX_HOUSE_AREA) return 'commercial';
   return 'residential';
 }
 

@@ -77,7 +77,7 @@ export function parkShelter(building) {
 export function collisionBuildings(buildings) {
   return buildings.flatMap((b) => (b.pavilion ? b.pavilion.solids
     : b.kind === 'carport' ? b.coverSolids ?? [] : hasCafe(b) ? [b, ...SQUARE_SOLIDS]
-    : b.clubMarkerSolids ? [b, ...b.clubMarkerSolids, ...surveyedYardSolids(b)] : [b, ...surveyedYardSolids(b)]));
+    : [b, ...(b.clubMarkerSolids ?? []), ...(b.venueSolids ?? []), ...surveyedYardSolids(b)]));
 }
 
 // Painted cells under the four open roofs used to block movement. Keep other buildings' pixels intact.

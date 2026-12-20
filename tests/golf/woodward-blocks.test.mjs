@@ -118,6 +118,11 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   // The 2026 fronts on Thompson and Doniphan have open lawns or much
   // smaller plantings. Each retired scan must have its own newer views.
   for (const [x,z,h,r,id,views] of [
+    // The new brick-and-stone frontage and paved drive occupy three
+    // former tree positions in the 2026 view from North Washington.
+    [200.5,-671.5,18.87,6,890006501,[3853]],
+    [205.5,-669.5,17.23,5,890006501,[3853]],
+    [198.5,-679.5,14.29,5,890006501,[3853]],
     [112.5,-547.5,16.4,3,189,[3351,3356]],
     [-39.5,-596.5,13.05,4.5,180,[3335,3343]],
     [-43.5,-591.5,12.96,6.5,180,[3335,3343]],
@@ -133,6 +138,10 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
     assert.equal(world.treesNear(x,z,.1).length,0);
     rows.delete(x+','+z);
   }
+  // The leaf-off survey places the fork beside the driveway, not on it.
+  assert.deepEqual(rows.get('-285.5,14.5').slice(0,4),[-285.5,14.5,17.68,8]);
+  assert.equal(world.treesNear(-285.5,14.5,.1).length,0);
+  rows.delete('-285.5,14.5');
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
     if (!rows.delete(t[0]+','+t[1])) continue;

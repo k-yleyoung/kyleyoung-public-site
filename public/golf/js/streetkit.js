@@ -11,6 +11,7 @@ import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from '.
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
+import { buildMohawkCourts } from './mohawk-infill.js';
 import { buildClubMarker } from './club-verges.js';
 import { buildDaleDetail } from './dale-corridor.js';
 import { daleService } from './dale-drive.js';
@@ -1123,6 +1124,8 @@ export function buildStreetItems(buf, world, items) {
       buildKingdomCornerDetail(buf, world, it);
     } else if (it.type === 'wise-street-fixture') {
       buildWiseStreetFixture(buf, world, it, signs);
+    } else if (it.type === 'mohawk-courts') {
+      buildMohawkCourts(buf,world,it,MAT);
     } else if (it.type === 'club-marker') {
       buildClubMarker(buf,it,h,MAT,lin,box);
     } else if (it.type === 'dale-detail' || (it.type === 'mailbox' && it.brickPier)) {
