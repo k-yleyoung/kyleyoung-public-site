@@ -1108,7 +1108,7 @@ export function buildStreetItems(buf, world, items) {
       buildHighviewMilwaukeeFixture(buf, world, it, signs);
     } else if (it.type === 'walnut-porch-star') {
       buildWalnutPorchStar(buf, it, MAT);
-    } else if (it.type === 'walnut-fixture') {
+    } else if (it.type === 'walnut-fixture' || it.type === 'drainage-marker') {
       buildWalnutFixture(buf, h, it, signs, box, MAT, lin);
     } else if (it.type === 'corporate-drive-fixture') {
       buildCorporateDriveFixture(buf, world, it);

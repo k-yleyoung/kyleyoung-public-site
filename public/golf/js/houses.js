@@ -4461,7 +4461,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
-      || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
+      || f.kind === 'travel-trailer' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
       || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair' || f.kind === 'patio-table'
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);
@@ -4806,12 +4806,14 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       if (head < toe + 0.75) { warnings.push(`${label} has insufficient clearance`); return; }
       const colour = isHex(f.colour) ? lin(f.colour) : trim;
       const half = 0.037;
-      const profile = [[toe + 0.13, 0.24], [toe + 0.29, 0.085], [head - 0.24, 0.085], [head, reach]];
+      // The straight run sits flush against the wall. Only the elbows need a back face.
+      const profile = [[toe + 0.13, 0.24], [toe + 0.29, half], [head - 0.24, half], [head, reach]];
       const rings = profile.map(([y, out]) => [[-half, -half], [-half, half], [half, half], [half, -half]]
         .map(([across, depth]) => P(s + across, y, out + depth)));
       for (let i = 1; i < rings.length; i++) {
         for (let j = 0; j < 4; j++) {
           const k = (j + 1) % 4;
+          if (i === 2 && j === 3) continue;
           W.face([rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]], colour, MAT.PLAIN);
         }
       }

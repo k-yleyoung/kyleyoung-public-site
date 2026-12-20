@@ -94,7 +94,9 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
     for (const [type, spec, minWidth] of buildingPavements(building)) {
       const stations = pavementStations(spec, minWidth);
       if (stations.length < 2) continue;
-      const joints = type === 'driveway' && spec.material === 'concrete' ? spec.joints : null;
+      // A photo can establish finish and slab seams independently of the surveyed path.
+      const finish = type === 'driveway' && spec === building.driveway ? building.drivewayFinish ?? spec : spec;
+      const joints = type === 'driveway' && finish.material === 'concrete' ? finish.joints : null;
       const herringbone = type === 'entry-walk' && spec.material === 'paved' && spec.finish === 'herringbone'
         ? { length: stations.at(-1).along, inlay: spec.inlay } : null;
       for (let i = 1; i < stations.length; i++) {
@@ -113,7 +115,7 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
             entrances.push({ x: b.x, z: b.z, radius: b.width / 2 + 0.10, dx: -b.nz, dz: b.nx });
           }
         }
-        surfaces.push([key, { type, a, b, material: spec.material, brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
+        surfaces.push([key, { type, a, b, material: finish.material, brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
       }
     }
   }

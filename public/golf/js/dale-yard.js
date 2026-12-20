@@ -1,4 +1,5 @@
 // Surveyed yard fixtures, including the posts and furniture from the Dale Drive photos.
+import {buildTrailer, isTrailer, trailerOutlines} from './yard-trailer.js';
 const scale = (colour, value) => colour.map(channel => channel * value);
 const isPlanPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 
@@ -55,10 +56,48 @@ function planterCorners([x, z], half) {
   return [[x - half, z - half], [x - half, z + half], [x + half, z + half], [x + half, z - half]];
 }
 
+// Open-front corrugated shelter at the end of the twin tracks in photo 3374.
+// Only the steel posts obstruct a vehicle. The rear fence is surveyed separately.
+const isCarport = f => f?.kind === 'yard-carport' && isPlanPoint(f.c);
+function carportLegs([x,z]) {
+  return [-2.4, 0, 2.4].flatMap(u => [[x+u,z-1.81], [x+u,z+1.81]]);
+}
+function carport(W, f, ground, M, paint, box) {
+  const [x,z] = f.c, y = ground(x,z) + 2.61;
+  const steel = paint('#797a71'), rim = paint('#cbcabc'), tin = paint('#9f9f93');
+  const block = (a,b,c,w,h,d,col) => box(W,a,b,c,w,h,d,0,col,M.METAL);
+  for (const [a,b] of carportLegs(f.c)) {
+    const foot = ground(a,b)-.06;
+    block(a,foot,b,.106,y-foot,.106,steel);
+    block(a,foot,b,.18,.23,.18,rim);
+  }
+  for (const side of [-1,1]) {
+    const eave = z + 2.01*side, end = x + 2.63*side;
+    block(x,y-.12,z+1.81*side,5.24,.19,.12,rim);
+    block(x+2.4*side,y-.14,z,.115,.17,3.75,steel);
+    const panel = [[x-2.63,y+.54,z],[x+2.63,y+.54,z],[x+2.63,y+.03,eave],[x-2.63,y+.03,eave]];
+    if (side > 0) panel.reverse();
+    W.face(panel,tin,M.METAL);
+    W.face(panel.map(([a,b,c])=>[a,b-.034,c]).reverse(),steel,M.METAL);
+    const gable = [[end,y-.15,z-2],[end,y+.035,z-2],[end,y+.54,z],[end,y+.035,z+2],[end,y-.15,z+2]];
+    if (side > 0) gable.reverse();
+    W.face(gable,rim,M.METAL);
+    W.face(gable.slice().reverse(),steel,M.METAL);
+    for (let i=-8; i<=8; i++) {
+      const off=i*.21, a=end+.009*side, b=y-.131, h=y+.504-Math.abs(off)*.25;
+      const seam = [[a,b,z+off],[a,h,z+off],[a,h,z+off+.024],[a,b,z+off+.024]];
+      W.face(side > 0 ? seam : seam.reverse(),tin,M.METAL);
+    }
+  }
+  block(x,y+.5,z,5.36,.09,.16,steel);
+}
+
 export function surveyedYardSolids(building) {
   const dale = building.fit?.interiorProfile === 'dale-drive';
   const solids = [];
   for (const feature of building.fit?.features ?? []) {
+    if (isCarport(feature)) for (const c of carportLegs(feature.c)) solids.push({id:building.id,poly:planterCorners(c,.087)});
+    if (isTrailer(feature)) for (const poly of trailerOutlines(feature)) solids.push({id:building.id,poly});
     if (isPatioTable(feature)) solids.push({ id: building.id, poly: planterCorners(feature.c,.54) });
     if (isServiceItem(feature) && feature.kind !== 'yard-grate') {
       const [x,z] = feature.c;
@@ -110,7 +149,7 @@ export function planSurveyedYards(buildings, add) {
         }
       } else if (isPlayset(feature) && feature.variant === 'trampoline') {
         add({type:'fairview-yard-fixture',kind:'trampoline',x:feature.c[0],z:feature.c[1],radius:feature.radius});
-      } else if (isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) || isPatioTable(feature) ||
+      } else if (isCarport(feature) || isTrailer(feature) || isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) || isPatioTable(feature) ||
           (dale && isPlanPoint(feature?.c) && ((feature.kind === 'gazebo' && feature.swing === true) || feature.kind === 'topiary-planter'))) {
         add({ type: 'surveyed-yard', x: feature.c[0], z: feature.c[1], feature });
       }
@@ -607,7 +646,9 @@ function patioTable(W, f, mat, lin, box) {
 }
 
 export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
-  if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
+  if (isCarport(f)) carport(W,f,ground,mat,lin,box);
+  else if (isTrailer(f)) buildTrailer(W,f,ground,mat,lin,box);
+  else if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
   else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
   else if (isServiceItem(f)) serviceItem(W, f, ground, mat, lin, box);
   else if (isPlayset(f)) {
