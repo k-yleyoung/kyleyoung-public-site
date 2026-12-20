@@ -3080,7 +3080,8 @@ export class Roam {
     people.end();
     // Vehicles.
     const vv = this.vviews;
-    vv.begin(this.camera.position);
+    const tower = this.local?.extras?.tower;
+    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id);
     if (p.mode !== 'interior') {
       for (const u of this.vehicles.values()) {
         if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;

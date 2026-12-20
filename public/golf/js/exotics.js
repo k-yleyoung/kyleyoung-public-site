@@ -132,39 +132,79 @@ export class Exotics {
     this.parent = parent;
     this.cars = new Map();
     this.loader = new GLTFLoader();
-    this.queued = new Set();
-    this.pending = [];
+    this.direction = new THREE.Vector3();
+    this.failed = new Set();
     this.busy = false;
+    this.last = null;
+    this.begin();
   }
-  #pump() {
-    if (this.busy) return;
-    const name = this.pending.shift();
-    if (!name) return;
-    this.busy = true;
-    this.loader.load(EXOTICS_BASE + name + '.glb', g => {
-      const car = bake(g.scene, name);
-      this.cars.set(name, car);
-      this.parent.add(car);
-      this.busy = false;
-      this.#pump();
-    }, undefined, e => {
-      console.error('car failed', name, e);
-      this.busy = false;
-      this.#pump();
-    });
+
+  // A vehicle in the simulation's 360 m window can be behind a wall, on
+  // another deck or several blocks away. Choose one subject per frame.
+  // Never retain a queue of cars that the player has already passed.
+  begin(eye, orientation, focus) {
+    for (const car of this.cars.values()) car.visible = false;
+    this.eye = eye;
+    this.focus = typeof focus === 'string' && focus.startsWith('exotic:') ? focus : null;
+    this.subject = null;
+    this.score = Infinity;
+    this.direction.set(0, 0, -1);
+    if (orientation) this.direction.applyQuaternion(orientation);
   }
-  /** Queue a model for on-demand streaming so unvisited cars do not stall startup. */
-  ensure(name) {
-    if (!name || this.cars.has(name) || this.queued.has(name)) return;
-    this.queued.add(name);
-    this.pending.push(name);
-    this.#pump();
-  }
-  hide() { for (const c of this.cars.values()) c.visible = false; }
-  place(name, matrix) {
-    const c = this.cars.get(name);
-    if (!c) { this.ensure(name); return false; }
-    c.matrix.copy(matrix); c.matrixWorldNeedsUpdate = true; c.visible = true;
+
+  place(name, matrix, cockpit = false) {
+    const selected = this.focus === 'exotic:' + name;
+    const car = this.cars.get(name);
+    if (selected) {
+      this.subject = name;
+    } else if (this.eye) {
+      const p = matrix.elements;
+      const dx = p[12] - this.eye.x, dy = p[13] - this.eye.y, dz = p[14] - this.eye.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      // Leave the ordinary instanced coupe in distant views. At street
+      // level consider cars on this deck and in the forward view only.
+      if (d2 > 90 * 90) return false;
+      if (!this.focus && d2 <= 26 * 26 && dy < .6 && dy > -4.4) {
+        const dir = this.direction;
+        const ahead = dx * dir.x + (dy + .7) * dir.y + dz * dir.z;
+        if (ahead > 0 && ahead * ahead > .45 * d2) {
+          const score = d2 / ahead;
+          if (score < this.score) { this.score = score; this.subject = name; }
+        }
+      }
+    }
+    if (!car) return false;
+    if (!cockpit) {
+      car.matrix.copy(matrix);
+      car.matrixWorldNeedsUpdate = true;
+      car.visible = true;
+    }
     return true;
+  }
+
+  end(time) {
+    const name = this.subject;
+    if (name !== this.last || time < this.since) {
+      this.last = name;
+      this.since = time;
+    }
+    // Brief glimpses while rotating the camera or cycling the lift should
+    // not start a large download. A car already being driven takes priority.
+    if (!name || this.busy || this.cars.has(name) || this.failed.has(name) ||
+        time - this.since < .16) return;
+    this.busy = true;
+    const fail = error => {
+      this.failed.add(name);
+      this.busy = false;
+      console.error('car failed', name, error);
+    };
+    this.loader.load(EXOTICS_BASE + name + '.glb', g => {
+      try {
+        const car = bake(g.scene, name);
+        this.cars.set(name, car);
+        this.parent.add(car);
+        this.busy = false;
+      } catch (error) { fail(error); }
+    }, undefined, fail);
   }
 }

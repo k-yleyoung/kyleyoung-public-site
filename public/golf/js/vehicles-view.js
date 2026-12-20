@@ -1893,9 +1893,9 @@ export class VehicleViews {
   }
 
   /** Start a frame. */
-  begin(eye = null) {
+  begin(eye = null, orientation = null, focus = null) {
     this.eye = eye;
-    this.exotics?.hide();
+    this.exotics?.begin(eye, orientation, focus);
     for (const mesh of this.chassisBatches) mesh.count = 0;
     for (const K of Object.values(this.kinds)) K.used = 0;
     for (const wheel of this.detailWheels.values()) wheel.count = 0;
@@ -1951,10 +1951,7 @@ export class VehicleViews {
     const drop = Number.isFinite(v.rideDrop) ? THREE.MathUtils.clamp(v.rideDrop, 0, 0.2) : 0;
     const root = this._root.compose(this._p.set(x, y + lift - drop, z), this._q, this._one);
     const model = /^exotic:(\w+)$/.exec(v.id ?? v.trimId ?? '')?.[1];
-    if (model && this.exotics) {
-      if (v.cockpit) { if (this.exotics.cars.has(model)) return; }
-      else if (this.exotics.place(model, root)) return;
-    }
+    if (model && this.exotics?.place(model, root, v.cockpit)) return;
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
     this.#queueSmoke(v, K, k, root);
@@ -2369,6 +2366,7 @@ export class VehicleViews {
    * @param {number} time seconds, monotonic (drives flashing, smoke and spin rates)
    */
   end(time = 0) {
+    this.exotics?.end(time);
     this.dt = this.lastTime === null ? 0 : THREE.MathUtils.clamp(time - this.lastTime, 0, 0.1);
     this.lastTime = time;
     this.time = time;

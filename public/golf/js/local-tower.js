@@ -150,6 +150,7 @@ export class Tower {
     this.height += (this.floor * FLOOR - this.height) * Math.min(1, dt * 2.5);
     this.model.userData.lift.position.y = this.height + .15;
     const list = this.cars(), v = list[this.pick % (list.length || 1)];
+    this.previewId = v?.id;
     const want = v ? Math.atan2(v.z - TOWER[1], v.x - TOWER[0]) : Math.PI / 2;
     this.angle = this.angle ?? want;
     this.angle += Math.atan2(Math.sin(want - this.angle), Math.cos(want - this.angle)) * Math.min(1, dt * 5);
