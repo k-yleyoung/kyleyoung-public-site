@@ -60,9 +60,13 @@ test('courthouse sidewalk trees stay on the west walk, clear of lamps and buildi
 });
 
 test('south Washington keeps the two homes, service court and five rows of metal storage distinct', () => {
-  assert.equal(south.length, 9);
+  // The old filling station by the canopy (426380081, the 'garage' plan) is
+  // photo-fitted from 1332, 1331, 1337 and 1339 and leaves this renderer.
+  assert.equal(south.length, 8);
+  assert.ok(!south.some((b) => b.id === 426380081));
+  assert.ok(buildings.find((b) => b.id === 426380081).fit.streetReference);
   assert.equal(south.filter((b) => b.kind === 'house').length, 2);
-  assert.equal(south.filter((b) => b.kind === 'industrial').length, 6);
+  assert.equal(south.filter((b) => b.kind === 'industrial').length, 5);
   let bays = 0;
   for (const b of south) {
     const near = mesh(b),

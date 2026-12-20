@@ -104,7 +104,9 @@ export function alignSurvey(course, land, contains, heights) {
     const id = row[0], index = byId.get(Math.abs(id));
     const b = course.buildings[index];
     if (id < 0) {
-      if (b) continue;
+      // A footprint the map corrections removed as demolished stays removed
+      // when the survey is resolved again (map-corrections.js vacatedLots).
+      if (b || course.vacatedLots?.some(lot => lot.id === -id)) continue;
       const original = building(row);
       const cottages = separateHerriman(original, course.buildings, byId);
       if (cottages) old.push(original);

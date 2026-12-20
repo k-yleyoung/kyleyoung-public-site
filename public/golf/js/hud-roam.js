@@ -44,6 +44,10 @@ const CITY_CONTROLS = [
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
   ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
+  // Brett's street guns, smoke and fire (local-crime.js KEYS) answer the keyboard only.
+  ['Draw or holster your gun / next gun', 'U / . (period)', 'Keyboard only', 'Keyboard only'],
+  ['Inventory / smoke', '` (backtick) / ; (semicolon)', 'Keyboard only', 'Keyboard only'],
+  ['Light a fire (on foot)', 'I', 'Keyboard only', 'Keyboard only'],
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Left pad to steer. Slide between Gas, Brake / Reverse and Handbrake.'],
   ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'Camera'],
   ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'Camera'],

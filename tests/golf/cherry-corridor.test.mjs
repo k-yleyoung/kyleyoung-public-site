@@ -23,7 +23,11 @@ function draw(b, lod = 'near') {
 }
 
 test('Cherry corridor retains its hand-fitted elevations after the city atlas is assembled', (t) => {
-  assert.equal(blocks.length, 8);
+  // The eighth site, the Polk Street "shed" 55682955, is the open canopy on one
+  // row of posts that 1103 and 1101 show; its photo fit replaces the corridor renderer.
+  assert.equal(blocks.length, 7);
+  assert.equal(byKey('shed'), undefined);
+  assert.equal(world.course.buildings.find((b) => b.id === 55682955)?.kind, 'carport');
   let near = 0,
     far = 0;
   for (const b of blocks) {

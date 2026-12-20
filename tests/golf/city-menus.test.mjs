@@ -140,3 +140,12 @@ test('the .city-shortcuts bar and Brett\'s menu modules are gone', () => {
   for (const gone of ['local-mute.js', 'local-hoops.js', 'local-fairways.js', 'local-planes.js', 'local-airport.js', 'local-gps.js'])
     assert.throws(() => source(gone), /ENOENT/);
 });
+
+test('the Controls guide lists Brett\'s keyboard keys for his gun, inventory, smoke and fire', async () => {
+  const { KEYS } = await import('../../public/golf/js/local-crime.js');
+  const guide = source('hud-roam.js').match(/const CITY_CONTROLS = \[([\s\S]*?)\n\];/)[1];
+  const shown = { KeyU: "'U / ", KeyI: "'I'", Semicolon: '; (semicolon)', Backquote: '` (backtick)', Period: '. (period)' };
+  assert.deepEqual(Object.values(KEYS).sort(), Object.keys(shown).sort());
+  for (const code of Object.values(KEYS)) assert.ok(guide.includes(shown[code]), code);
+  for (const text of ['Draw or holster your gun / next gun', 'Inventory / smoke', 'Light a fire']) assert.ok(guide.includes(text), text);
+});

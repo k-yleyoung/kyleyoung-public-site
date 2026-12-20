@@ -1,5 +1,6 @@
 // Downtown area (December 20 pass): the Springhill Hy-Vee, the car lot
-// office on North Washington and the Irving Avenue church outbuildings,
+// office and the U-Haul shop on North Washington, the Irving Avenue church
+// outbuildings, the Ann Street filling station and the Polk Street canopy,
 // fitted to Chillicothe Street References. The first listed view of each building is the principal photo it was compared
 // against. Footprints, measured roof parts and fronts are kept; where the
 // photos show massing the single scanned roof part cannot (a raised entry
@@ -16,10 +17,10 @@
 // 1118, 1119-1120 and 1121/1141); 458498309 dental office (cherry-corridor
 // matches 1115); 625987948 telephone exchange (landmark module matches 138);
 // 235620253 roller rink (hidden behind the temple in 1121, 1141 and 1124).
-// Measured but held back because existing tests pin what they carry:
-// 426380081 (washington-south site), 893 (the Orbit Goods arcade tenant
-// needs an unfitted lot) and 55682955 (cherry-corridor shed); see
-// local/fleet-dec20/downtown/held-fits.mjs.
+// The former filling station 426380081 leaves the washington-south garage
+// elevation, the U-Haul shop 893 keeps its Orbit Goods arcade tenant (retail.js
+// accepts a photo-fitted lot) and the Polk Street "shed" 55682955 leaves the
+// cherry-corridor renderer as the open canopy 1103 and 1101 show.
 import { applyStreetFit } from './neighborhood-photo-fits.js';
 
 const DT = new Map();
@@ -188,9 +189,108 @@ dtSurvey('Irving Avenue', [-136.07, 974.28], [
   }],
 ]);
 
-const KINDS = { 892: 'commercial', 866: 'commercial', 777: 'church', 776: 'church' };
+// ---- Former service station, Ann Street at Washington (426380081) ----
+const asCharcoal = '#404346', asWhite = '#ecebe6';
+dtSurvey('Ann Street', [122.19, 2037.55], [
+  // White painted block former filling station under a flat roof with a
+  // deep charcoal fascia on the Ann and Washington walls and a thin dark
+  // coping elsewhere. Ann wall: a three-pane storefront in white frames
+  // wrapping the north-east corner, a small window and a white door at the
+  // west end. Washington wall: two charcoal overhead doors with a row of
+  // lights, a glass door and a two-pane black-framed storefront at the
+  // corner. West wall: a small window, a barred window and a dark block
+  // chimney stack near the north end (1332, 1331, 1337, 1339).
+  [426380081, [1332, 1331, 1337, 1339], {
+    style: { wall: 'stucco', wallColour: asWhite, trim: asCharcoal, roof: 'flat', roofColour: '#8d918f', roofMaterial: 'membrane', form: 'commercial' },
+    fit: {
+      noSign: true, blankFaces: ['back'],
+      foundation: { height: .08, material: 'concrete', colour: '#b9b6ae' },
+      parts: [{ c: [115.24, 2053.35], w: 13.504, d: 7.503, angle: .059, type: 'flat', eave: 4.44, ridge: 4.44, datum: 236.01 }],
+    },
+    add: [
+      dtBand('front', 0, 1, 3.88, 4.44, asCharcoal, 'stucco', .08),
+      dtBand('left', 0, 1, 3.88, 4.44, asCharcoal, 'stucco', .08),
+      dtBand('right', 0, 1, 4.28, 4.44, asCharcoal, 'stucco', .04),
+      dtBand('back', 0, 1, 4.28, 4.44, asCharcoal, 'stucco', .04),
+      // Ann (north) wall, from the corner.
+      { kind: 'window', face: 'front', u: .245, w: 3.3, y: .2, h: 2.8, style: 'picture', panes: [3, 1], frame: '#f2f2ee', casingColour: '#f2f2ee' },
+      { kind: 'window', face: 'front', u: .72, w: .55, y: 1.6, h: .7, style: 'picture', panes: [1, 1], frame: '#f2f2ee' },
+      { kind: 'door', face: 'front', u: .935, w: .9, h: 2.1, colour: '#efeee9' },
+      // Washington (east) wall, from the south.
+      ...[.185, .481].map(u => ({ kind: 'garage-door', face: 'left', u, w: 3.0, h: 3.0, colour: '#55585b', panels: [4, 6], windows: 4 })),
+      { kind: 'door', face: 'left', u: .656, w: .95, h: 2.25, glass: true, colour: '#2f3133' },
+      { kind: 'window', face: 'left', u: .846, w: 3.85, y: .2, h: 2.8, style: 'picture', panes: [2, 1], frame: '#2f3133', casingColour: '#2f3133' },
+      // West wall, from the north.
+      { kind: 'window', face: 'right', u: .08, w: .5, y: 1.5, h: .7, style: 'picture', panes: [1, 1], frame: '#f2f2ee' },
+      { kind: 'window', face: 'right', u: .33, w: 1.0, y: 1.0, h: 1.1, style: 'picture', panes: [4, 3], frame: '#3a3a3a' },
+      { kind: 'chimney', pos: [112.45, 2048.3], aboveRoof: .9, w: .62, d: .62, material: 'block', colour: '#6d6e6c' },
+    ],
+  }],
+]);
 
-export const dec20DowntownIds = [...DT.keys()];
+// ---- U-Haul dealer, North Washington Street (893) ----
+const uhCream = '#e4dec8';
+dtSurvey('North Washington Street', [137.02, 1104.14], [
+  // Cream ribbed-steel gabled shop whose Washington end is squared off by
+  // a false front standing above the ridge, with a brown-grey shingled pent
+  // band and a white sign board under it. North eave wall: a white steel
+  // door on a raised concrete loading pad with a white wall light above;
+  // a lattice screen east of it (2230; 2228 shows only the roof behind
+  // Trader Jon's).
+  [893, [2230, 2228], {
+    style: { wall: 'metal', wallColour: uhCream, trim: '#efede4', roof: 'gable', roofColour: '#bac3c4', roofMaterial: 'metal', form: 'commercial', metalPanelWidth: .3 },
+    fit: {
+      noSign: true, wallEaves: 'split', blankFaces: ['back', 'right'],
+      foundation: { height: .1, material: 'concrete', colour: '#a7a398' },
+      parts: [
+        { c: [176.225, 1122.792], w: 19.75, d: 16.8, angle: 1.556, eave: 4.28, ridge: 6.73, type: 'gable', ridgeDir: 1.556,
+          datum: 235.996, ridgeAt: [175.689, 1122.05] },
+        { c: [165.845, 1122.942], w: 1.05, d: 16.8, angle: 1.556, eave: 5.95, ridge: 5.95, type: 'flat', datum: 235.996,
+          continuous: true, stepWalls: true },
+      ],
+    },
+    add: [
+      { kind: 'awning', roofColour: '#6e665c', roofMaterial: 'shingle', trim: '#d9d3bf',
+        poly: [[165.22, 1114.5], [164.47, 1114.5], [164.67, 1131.3], [165.42, 1131.3]],
+        plane: { origin: [165.32, 1122.9], gradient: [1.36, -.02], elevation: 240.22 } },
+      dtBand('front', .054, .5, 2.2, 3.3, '#f4f4f0', 'stucco', .05),
+      // The Washington wall below the board is hidden by parked trucks in
+      // 2230: only the customer door is drawn, at the lot's mapped entrance
+      // (the Orbit Goods arcade tenant enters there), not a guessed shopfront.
+      { kind: 'door', face: 'front', u: .30, w: .95, h: 2.1, glass: true, colour: '#efeee8' },
+      // North wall, from the east end.
+      { kind: 'porch', face: 'left', u0: .005, u1: .3, depth: 2.0, roof: 'none', columns: 0, floorOffset: .85,
+        concreteColour: '#aaa69c', deckColour: '#aaa69c' },
+      { kind: 'door', face: 'left', u: .195, w: .95, h: 2.1, colour: '#efeee8', plain: true, floorOffset: .85, coveredByPorch: true },
+      dtBox('left', .17, 20.8, .32, 3.85, .24, '#f4f4f0'),
+    ],
+    amend: dtPlain,
+  }],
+]);
+
+// ---- Polk Street canopy (55682955) ----
+// The scanned "shed" is a long flat white canopy on a single row of dark
+// steel posts in front of a metal building and a brick one (1103, 1101).
+const PK = { id: 55682955, street: 'Polk Street', camera: [60.22, 1348.13], views: [1103, 1101],
+  posts: [1318.8, 1321.5, 1324.3, 1327.3, 1330.05, 1332.9, 1336.0].map(z => [+(79.2 - .0147 * (z - 1314.6)).toFixed(2), z]) };
+function pkCanopy(b) {
+  if (!b.poly?.some(([x, z]) => Math.hypot(x - PK.camera[0], z - PK.camera[1]) < 39)) return b;
+  return {
+    ...b, cherryBlock: undefined, kind: 'carport', door: null, closed: true,
+    coverPosts: PK.posts, coverPostWidth: .14, coverThickness: .25,
+    style: { ...b.style, source: 'seen', form: 'carport', roof: 'flat', roofMaterial: 'metal', roofColour: '#d9dad6', trim: '#c9cac6',
+      metalPanelWidth: .6 },
+    fit: { ...b.fit, continuousCover: true, streetReference: { street: PK.street, camera: PK.camera, views: PK.views },
+      // Weathered dog-eared board fence screening the lot west of the
+      // canopy, from the brick office's corner to the gravel drive (1103, 1101).
+      features: [{ kind: 'board-fence', path: [[72.8, 1319.2], [72.8, 1339.3]], height: 1.72, colour: '#a39a8b' }] },
+  };
+}
+
+const KINDS = { 892: 'commercial', 866: 'commercial', 777: 'church', 776: 'church', 893: 'commercial',
+  426380081: 'industrial', 55682955: 'commercial' };
+
+export const dec20DowntownIds = [...DT.keys(), PK.id];
 
 // A scanned "tree" standing on the Hy-Vee pavilion's roof edge (its height
 // is the pavilion's); 1084 shows bare pavement and the pavilion there.
@@ -200,10 +300,14 @@ export const dec20DowntownPass = {
   name: 'Downtown commercial fronts: Locust, Cherry, Washington, Calhoun, Irving',
   fit(b) {
     if (!b || b.style?.source === 'seen' || b.fit?.streetReference) return b;
+    if (b.id === PK.id) return b.kind === KINDS[PK.id] ? pkCanopy(b) : b;
     const spec = DT.get(b.id);
     if (!spec || b.kind !== KINDS[b.id]) return b;
     const fitted = applyStreetFit(b, spec);
-    return fitted.fit?.streetReference ? fitted : b;
+    if (!fitted.fit?.streetReference) return b;
+    // The photo fit replaces the washington-south garage elevation and the
+    // generic workshop walls the lidar pass gave the old filling station.
+    return b.id === 426380081 ? { ...fitted, washingtonSouth: undefined, workshop: undefined } : fitted;
   },
   finish(course) {
     const hyVee = DT.get(892).streetReference;

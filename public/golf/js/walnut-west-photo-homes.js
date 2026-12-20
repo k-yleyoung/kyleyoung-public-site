@@ -391,7 +391,7 @@ wnwSurvey('Walnut Street', [-45.51, 1855.39], [
       wnwSash(.79, .9, null, .95, 1.15, 'left'),
       wnwStack([-34.5, 1823.3], .9, '#8a4c3c'), wnwStack([-33.0, 1824.4], 1.2, '#8a4c3c'),
       wnwDrain(.01), wnwDrain(.99)],
-    planting: [wnwBush(.3, 1.8, 1.0, '#4a6a30', 1.0, 'right')],
+    planting: [wnwBush(.3, 1.8, 1.0, '#4a6a30', 2.4, 'right')],
     entryWalk: wnwFootpath([[-28.7, 1830.4], [-28.7, 1834], [-28.7, 1836.6]]),
   }],
   // No. 456 on the Walnut side: white vinyl cape. A red door in a black
