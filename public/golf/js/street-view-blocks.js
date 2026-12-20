@@ -36,6 +36,8 @@ import { dec20bEastPass } from './dec20b-east-photo-homes.js';
 import { dec20bWestPass } from './dec20b-west-photo-homes.js';
 import { dec20bSouthPass } from './dec20b-south-photo-homes.js';
 import { dec20bNorthPass } from './dec20b-north-photo-homes.js';
+import { dec21SouthPass } from './dec21-south-photo-scenes.js';
+import { dec21NorthPass } from './dec21-north-photo-scenes.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
@@ -44,7 +46,8 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElm
   landmarkFrontsPass, corridorFrontsPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
   dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass,
-  dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass, streetscapeFixturesPass];
+  dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass,
+  dec21SouthPass, dec21NorthPass, streetscapeFixturesPass];
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
