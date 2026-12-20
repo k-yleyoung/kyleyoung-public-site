@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VEHICLES } from './vehicle.js';
 
 import { Launch } from './local-launch.js';
-import { launchLevels } from './launch-lod.js';
+import { launchLevels, padSilhouette } from './launch-lod.js';
 
 import { Roadster } from './local-roadster.js';
 
@@ -139,6 +139,20 @@ export class Extras {
     this.built = true;
     extendWorld(this.roam.world).then(ok => { if (ok) scene.add(airportModel(this.roam.world.course.bounds)); });
     this.addGarage();
+    const rocket = this.rocket = new THREE.Group();
+    rocket.add(padSilhouette());
+    rocket.position.set(ROCKET[0], this.roam.world.heightAt(...ROCKET), ROCKET[1]);
+    scene.add(rocket);
+  }
+
+  // Request the detailed stack before reaching its 380 m LOD threshold.
+  // Keep the same transform and boarding state if it arrives during launch.
+  loadStack() {
+    const rocket = this.rocket;
+    if (!rocket || this.stackRequested) return;
+    const { x, z } = this.roam.player;
+    if (Math.hypot(x - ROCKET[0], z - ROCKET[1]) > 600 && !this.launch.state) return;
+    this.stackRequested = true;
     new GLTFLoader().load(EXOTICS_BASE + 'starship.glb', ({ scene: model }) => {
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
@@ -146,12 +160,12 @@ export class Extras {
       model.scale.setScalar(k);
       model.position.set(-mid.x * k, -box.min.y * k, -mid.z * k);
       model.traverse(o => { if (o.isMesh && 'metalness' in o.material) { o.material.metalness = Math.min(o.material.metalness, .35); o.material.roughness = Math.max(o.material.roughness, .4); } });
-      const rocket = new THREE.Group();
+      const preview = rocket.children[0];
       rocket.add(launchLevels(model));
-      rocket.position.set(ROCKET[0], this.roam.world.heightAt(...ROCKET), ROCKET[1]);
-      scene.add(rocket);
-      this.rocket = rocket;
-    }, undefined, e => console.error('rocket failed', e));
+      rocket.remove(preview);
+      preview.geometry.dispose();
+      preview.material.dispose();
+    }, undefined, e => console.warn('Keeping the launch pad model', e));
   }
 
   paint(hex) {
@@ -271,6 +285,7 @@ export class Extras {
 
   tick() {
     this.build();
+    this.loadStack();
     // Cars load one at a time, so apply each saved colour once its model exists.
     for (const [name, car] of this.roam.vviews?.exotics?.cars ?? []) {
       if (this.painted.has(name)) continue;

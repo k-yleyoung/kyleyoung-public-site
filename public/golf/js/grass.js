@@ -97,7 +97,7 @@ function lawnMask(cover, finish, { minX, minZ, maxX, maxZ }, margin = MASK_MARGI
     return area.density[(r - area.z) * area.width + c - area.x];
   }
 
-  return { prepare, densityAt };
+  return { prepare, densityAt, invalidate() { area = null; } };
 }
 
 function blades() {
@@ -473,6 +473,7 @@ export function createLawnBlades(world, tex) {
   const waters = (world.course.water ?? []).map(w => w?.poly ?? w).filter(p => Array.isArray(p) && p.length > 2).map(p => [...p, p[0]]);
   const bbox = (pts) => pts.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
   const railBoxes = rails.map(bbox), waterBoxes = waters.map(bbox);
+  let coverVersion = tex.cover?.version, finishVersion = tex.finish?.version;
   let oldX, oldZ, cropX = Infinity, cropZ = Infinity;
   let lastSeason = -1;
   let lastTime = 0, lastX = NaN, lastZ = NaN, pushSpeed = 0;
@@ -631,6 +632,15 @@ export function createLawnBlades(world, tex) {
   }
 
   function update(x, z, eyeHeight) {
+    // A distant surface can finish streaming after a fast travel. Refresh
+    // both density windows even if the player hasn't moved since arrival.
+    if (coverVersion !== tex.cover?.version || finishVersion !== tex.finish?.version) {
+      coverVersion = tex.cover?.version;
+      finishVersion = tex.finish?.version;
+      lawn?.invalidate();
+      fields?.invalidate();
+      oldX = cropX = Infinity;
+    }
     // The player (or their car) pushes the nearby blades aside; faster means wider.
     const now = (globalThis.performance?.now?.() ?? Date.now()) / 1000;
     if (Number.isFinite(lastX) && now > lastTime) {

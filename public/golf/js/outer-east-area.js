@@ -6,7 +6,7 @@ import { withCorporateDrivePhotoFits } from './corporate-drive-photo-fits.js';
 import { withOuterRoadsideSurvey, withOuterRoadsideTrees } from './outer-roadside-survey.js';
 import { withHighviewMilwaukee, withHighviewMilwaukeeSurface } from './highview-milwaukee.js';
 
-export const OUTER_EAST = 'outer-east/area.json';
+export { OUTER_EAST } from './map-files.js';
 
 export function mergeOuterEastArea(course, heights, surface, trees, source, elevation, land, newTrees) {
   const streetFit = withHighviewMilwaukee(withOuterEastPhotoFits(source));

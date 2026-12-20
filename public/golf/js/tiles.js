@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { addBatch, batchCityMesh } from './city-batches.js';
 import { neighborhoodGround } from './lawn-profiles.js';
 import { chilliBayCutout } from './aquatic-park.js';
-import { createTerrainApron, groundUniforms, groundMaterial, normalTexture, SCENIC_EDGE_WIDTH } from './terrain.js';
+import { createTerrainApron, groundUniforms, groundMaterial, groundNormals, SCENIC_EDGE_WIDTH } from './terrain.js';
 import { photoTiles, tileGrid } from './tile-layout.js';
 
 export { tileGrid };
@@ -132,9 +132,9 @@ export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology, batche
  * @param {import('./world.js').World} world
  * @param {{aerial, shade, m0, m1, m2}} tex
  * @param {object} quality a QUALITY entry
- * @param {{dataUrl: string, renderer?: THREE.WebGLRenderer, maxLoads?: number, loadImage?: Function}} opts
+ * @param {{dataUrl: string, renderer?: THREE.WebGLRenderer, maxLoads?: number, normals?: object}} opts
  */
-export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6 } = {}) {
+export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads = 6, normals = groundNormals(world) } = {}) {
   const course = world.course;
   const grid = tileGrid(course);
   const yards = neighborhoodGround(world, { roadUnderlay: true });
@@ -148,12 +148,6 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const farRange = lowEnd ? 1100 : td > 1.2 ? 1750 : 1400;
   const loadRange = lowEnd ? 340 : td > 1.2 ? 580 : 480;
   const releaseRange = loadRange + 160;
-  const ho = course.height.outer;
-  const hi = course.height.inner;
-  const normals = {
-    inner: normalTexture(world, hi.x0, hi.z0, hi.w, hi.h, hi.cell),
-    outer: normalTexture(world, ho.x0, ho.z0, ho.w, ho.h, ho.cell),
-  };
   const uniforms = groundUniforms(world, tex, normals);
   const basinCutout = chilliBayCutout(course);
   const group = new THREE.Group();

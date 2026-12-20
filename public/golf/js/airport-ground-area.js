@@ -8,7 +8,7 @@ import { FAMILY_HANGAR, FAMILY_PLANE_SOLID, TERMINAL_CARS } from './airport-grou
 import { airportMapFeatures } from './airport-ground-map.js';
 import { fillRoadNotches } from './road-culverts.js';
 
-export const AIRPORT = 'airport/area.json';
+export { AIRPORT } from './map-files.js';
 
 const JOIN = 0.7;
 

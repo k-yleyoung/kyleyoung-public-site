@@ -597,6 +597,19 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// At an outer-grid vertex each of the four finite differences lies on a
+// grid line. Precompute the 1D interpolation weights once per row/column,
+// using the same world-coordinate arithmetic as sampleGrid.
+function normalWeights(origin, count, cell, eps) {
+  const weights = new Float64Array(count * 2);
+  for (let i = 1; i < count - 1; i++) {
+    const p = origin + i * cell;
+    weights[2 * i] = (p - eps - origin) / cell - (i - 1);
+    weights[2 * i + 1] = (p + eps - origin) / cell - i;
+  }
+  return weights;
+}
+
 export function normalTexture(world, x0, z0, w, h, cell) {
   const data = new Uint8Array(w * h * 4);
   // Match the ground mesh. Elevated bridge decks have their own geometry and lighting.
@@ -604,12 +617,37 @@ export function normalTexture(world, x0, z0, w, h, cell) {
   const eps = cell * 0.6;
   const span = 2 * eps;
   const spanSquared = span * span;
+  const { outer, inner, min, scale: metres } = world.terrainGrid?.() ?? {};
+  // Keep the general sampler for custom grids, clamped borders, and the
+  // whole inner course (including the 8 m blend between resolutions).
+  const grid = outer && inner &&
+    outer.x0 === x0 && outer.z0 === z0 && outer.w === w && outer.h === h && outer.cell === cell &&
+    Number.isInteger(cell) && Number.isInteger(x0) && Number.isInteger(z0);
+  const heights = grid ? world.heights : null;
+  const wx = grid && normalWeights(x0, w, cell, eps);
+  const wz = grid && normalWeights(z0, h, cell, eps);
+  const fineRight = grid && inner.x0 + (inner.w - 1) * inner.cell + eps;
+  const fineBottom = grid && inner.z0 + (inner.h - 1) * inner.cell + eps;
   for (let j = 0, k = 0; j < h; j++) {
     const z = z0 + j * cell;
+    const direct = grid && j > 0 && j < h - 1;
+    const fineRow = direct && z >= inner.z0 - eps && z <= fineBottom;
+    const row = direct && outer.offset + j * w;
+    const up = direct && wz[j * 2], down = direct && wz[j * 2 + 1];
     for (let i = 0; i < w; i++, k += 4) {
       const x = x0 + i * cell;
-      const nx = heightAt(x - eps, z) - heightAt(x + eps, z);
-      const nz = heightAt(x, z - eps) - heightAt(x, z + eps);
+      let nx, nz;
+      if (direct && i > 0 && i < w - 1 && !(fineRow && x >= inner.x0 - eps && x <= fineRight)) {
+        const n = row + i, center = heights[n];
+        const left = wx[i * 2], right = wx[i * 2 + 1];
+        nx = (min + metres * (heights[n - 1] * (1 - left) + center * left))
+           - (min + metres * (center * (1 - right) + heights[n + 1] * right));
+        nz = (min + metres * (heights[n - w] * (1 - up) + center * up))
+           - (min + metres * (center * (1 - down) + heights[n + w] * down));
+      } else {
+        nx = heightAt(x - eps, z) - heightAt(x + eps, z);
+        nz = heightAt(x, z - eps) - heightAt(x, z + eps);
+      }
       // Bounded elevation deltas need no overflow rescaling inside this per-texel loop.
       const scale = 0.5 / Math.sqrt(nx * nx + spanSquared + nz * nz);
       data[k] = Math.round((nx * scale + 0.5) * 255);
@@ -624,6 +662,12 @@ export function normalTexture(world, x0, z0, w, h, cell) {
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
   return tex;
+}
+
+export function groundNormals(world) {
+  const { inner, outer } = world.course.height;
+  const make = g => normalTexture(world, g.x0, g.z0, g.w, g.h, g.cell);
+  return { inner: make(inner), outer: make(outer) };
 }
 
 /** A square patch of ground on a regular grid, with a skirt that hides gaps between detail levels. */
@@ -972,12 +1016,7 @@ const STEPS = [1, 2, 4];
  */
 export function buildTerrain(world, tex, quality) {
   const { bounds, inner } = world.course;
-  const hi = world.course.height.inner;
-  const ho = world.course.height.outer;
-  const uniforms = groundUniforms(world, tex, {
-    inner: normalTexture(world, hi.x0, hi.z0, hi.w, hi.h, hi.cell),
-    outer: normalTexture(world, ho.x0, ho.z0, ho.w, ho.h, ho.cell),
-  });
+  const uniforms = groundUniforms(world, tex, groundNormals(world));
   const defines = { ...(uniforms.tCover.value ? { GROUND_COVER: 1 } : {}), ...matDefines() };
   if (uniforms.uMowing?.value.length) defines.COURSE_CUTS = uniforms.uMowing.value.length;
   const material = new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });

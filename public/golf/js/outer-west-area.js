@@ -1,6 +1,6 @@
 import { joinAreaRoads } from './east-area.js';
 
-export const OUTER_WEST = 'outer-west/area.json';
+export { OUTER_WEST } from './map-files.js';
 
 export function mergeOuterWestArea(course, heights, surface, trees, area, elevation, land, newTrees) {
   const { origin, bounds } = course;

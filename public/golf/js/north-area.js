@@ -1,7 +1,7 @@
 // The northern strip shares the combined west-to-east grid and leaves the existing atlas in place.
 import { joinAreaRoads } from './east-area.js';
 
-export const NORTH_CHILLICOTHE = 'north-chillicothe/area.json';
+export { NORTH_CHILLICOTHE } from './map-files.js';
 
 export function mergeNorthArea(course, heights, surface, trees, area, northernHeights, northernSurface, northernTrees) {
   const outer = course.height.outer;

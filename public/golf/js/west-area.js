@@ -1,7 +1,7 @@
 // Add a western survey without rebuilding the base atlas or changing property IDs.
 import { joinAreaRoads } from './east-area.js';
 
-export const WEST_CHILLICOTHE = 'west-chillicothe/area.json';
+export { WEST_CHILLICOTHE } from './map-files.js';
 
 const count = grid => grid.w * grid.h;
 

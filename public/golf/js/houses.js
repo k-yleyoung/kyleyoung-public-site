@@ -4468,7 +4468,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   let patioReach = 0;
   features.forEach((f, i) => {
     if (f.kind === 'awning' || f.kind === 'clerestory' || f.kind === 'site-wall' || f.kind === 'board-fence' || f.kind === 'yard-playset'
-      || f.kind === 'travel-trailer' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
+      || f.kind === 'boat-trailer' || f.kind === 'travel-trailer' || f.kind === 'motorhome' || f.kind === 'yard-carport' || f.kind === 'yard-bin' || f.kind === 'yard-grate' || f.kind === 'yard-floodlight' || f.kind === 'yard-ac' || f.kind === 'yard-cross'
       || f.kind === 'topiary-planter' || f.kind === 'yard-shrub' || f.kind === 'deck-chair' || f.kind === 'patio-table'
         || (f.kind === 'cladding' && f.fullHeight === true && f.face === 'front')) return;
     const face = fitFace(f);

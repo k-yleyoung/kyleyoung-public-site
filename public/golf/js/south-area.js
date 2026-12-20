@@ -1,6 +1,6 @@
 import { joinedRoads } from './east-area.js';
 
-export const DOWNTOWN = 'downtown/area.json';
+export { DOWNTOWN } from './map-files.js';
 
 function centroidInBand(building, seam, end) {
   const z = building.poly.reduce((sum, point) => sum + point[1], 0) / building.poly.length;

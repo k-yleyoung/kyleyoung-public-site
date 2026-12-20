@@ -49,15 +49,21 @@ function progress(fraction) {
   percent.textContent = value + '%';
 }
 
+// Keep every map and renderer request behind admission. Read the surveys
+// without waiting for Three and the city geometry modules to arrive.
+async function prepareWorld(dataUrl) {
+  const [files, { assembleWorld }] = await Promise.all([
+    import('./map-files.js').then(({ readMapFiles }) => readMapFiles(dataUrl, fraction => progress(0.4 * fraction))),
+    import('./world.js'),
+  ]);
+  return assembleWorld(files);
+}
+
 async function prepare() {
   preparing = true;
   try {
     const dataUrl = document.querySelector('meta[name="golf-data"]')?.content ?? '/golf/data2/';
-    // Both requests are gated by admission. Begin the map download while the rest of the game loads.
-    const [{ startGame }, world] = await Promise.all([
-      import('./city.js'),
-      import('./world.js').then(({ loadCityWorld }) => loadCityWorld(dataUrl, fraction => progress(0.4 * fraction))),
-    ]);
+    const [world, { startGame }] = await Promise.all([prepareWorld(dataUrl), import('./city.js')]);
     await startGame(link, {
       world, dataUrl, onProgress: progress,
       onStage(text) { stage = text; showStatus(); },

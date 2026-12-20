@@ -19,7 +19,7 @@ import { buildCivicSurfaces } from './civic-surfaces.js';
 import { buildRoads, makePavementGrain } from './roads.js';
 import { GeoBuffer, buildBuilding, buildingMaterial, buildSigns, resolveStyle, NEAR_DISTANCE } from './houses.js';
 import { planStreets, buildStreetItems } from './streetkit.js';
-import { sunDirection } from './terrain.js';
+import { groundNormals, sunDirection } from './terrain.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
@@ -67,12 +67,46 @@ export function paintGrassVerges(ctx, world) {
   ctx.restore();
 }
 
-async function loadAtlasTexture(dataUrl, world, file, options) {
+// The far fields and airfield keep their aerial, terrain, shadows and
+// collision map on first draw. Fetch the close-up masks on approach.
+export function surfaceStream(load) {
+  const pending = [];
+  let disposed = false;
+  function add(region, file, paint) {
+    pending.push({ region, file, paint, retryAt: 0 });
+  }
+  function update(x, z) {
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const job = pending[i];
+      const { seam, maxX, minX, minZ, maxZ } = job.region;
+      if (rectDistance(x, z, minX ?? seam, minZ, maxX ?? seam, maxZ) > 1050 ||
+          (job.retryAt && performance.now() < job.retryAt)) continue;
+      pending.splice(i, 1);
+      load(job.file).then(texture => {
+        try {
+          if (!disposed) job.paint(texture.image);
+        } finally {
+          texture.dispose();
+        }
+      }).catch(() => {
+        // Keep the aerial fallback and allow one retry on a weak connection.
+        if (!disposed && !job.retryAt) {
+          job.retryAt = performance.now() + 15000;
+          pending.push(job);
+        }
+      });
+    }
+  }
+  return { add, update, dispose() { disposed = true; pending.length = 0; } };
+}
+
+async function loadAtlasTexture(dataUrl, world, file, options, stream) {
   const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas, outerSouthAtlas, outerEastAtlas } = world.course;
   const airportAtlas = world.course.airportAtlas;
   const [core, west, east, south, north, outerWest, outerSouth, outerEast, airport] = await Promise.all(
     [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file],
-      outerWestAtlas?.files[file], outerSouthAtlas?.files[file], outerEastAtlas?.files[file], airportAtlas?.files[file]]
+      !stream && outerWestAtlas?.files[file], outerSouthAtlas?.files[file],
+      !stream && outerEastAtlas?.files[file], !stream && airportAtlas?.files[file]]
       .map(path => path ? loadTexture(dataUrl, path, options) : null),
   );
   if (!west && !east && !south && !north && !outerWest && !outerSouth && !outerEast) return core; // The fine golf masks are independent of this atlas.
@@ -88,7 +122,7 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   const eastWidth = east ? Math.round(widthScale * (formerEast - base.maxX)) : 0;
   const priorWidth = westOffset + width + eastWidth;
   const outerEastWidth = Math.round(widthScale * ((outerEastAtlas?.maxX ?? maxX) - formerEast));
-  const airportWidth = airport ? Math.round(widthScale * (maxX - airportAtlas.seam)) : 0;
+  const airportWidth = airportAtlas ? Math.round(widthScale * (maxX - airportAtlas.seam)) : 0;
   const depth = base.maxZ - base.minZ;
   const formerSouth = outerSouthAtlas?.seam ?? maxZ;
   const downtownHeight = south ? Math.round(height * (formerSouth - base.maxZ) / depth) : 0;
@@ -98,11 +132,6 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
   ctx.drawImage(core.image, westOffset, northHeight);
   if (north) ctx.drawImage(north.image, outerWidth, 0, priorWidth - outerWidth, northHeight);
-  if (outerWest) {
-    const first = northHeight + Math.round(height * (outerWestAtlas.minZ - base.minZ) / depth);
-    const last = northHeight + Math.round(height * (outerWestAtlas.maxZ - base.minZ) / depth);
-    ctx.drawImage(outerWest.image, 0, first, outerWidth, last - first);
-  }
   if (west) {
     const surveyedEnd = Math.min(maxZ, westernAtlas.maxZ);
     const sourceHeight = west.image.height * (surveyedEnd - base.minZ) / (westernAtlas.maxZ - base.minZ);
@@ -118,16 +147,30 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
   if (south) ctx.drawImage(south.image, westOffset, northHeight + height, width + eastWidth, downtownHeight);
   if (outerSouth) ctx.drawImage(outerSouth.image, outerWidth, northHeight + height + downtownHeight,
     priorWidth - outerWidth, southHeight - downtownHeight);
-  if (outerEast) {
-    const first = northHeight + Math.round(height * (outerEastAtlas.minZ - base.minZ) / depth);
-    const last = northHeight + Math.round(height * (outerEastAtlas.maxZ - base.minZ) / depth);
-    ctx.drawImage(outerEast.image, priorWidth, first, outerEastWidth, last - first);
+  function band(region, texture, x, w) {
+    if (!region?.files[file]) return;
+    const first = northHeight + Math.round(height * (region.minZ - base.minZ) / depth);
+    const last = northHeight + Math.round(height * (region.maxZ - base.minZ) / depth);
+    const draw = image => ctx.drawImage(image, x, first, w, last - first);
+    if (texture) draw(texture.image);
+    else stream.add(region, region.files[file], image => {
+      draw(image);
+      // Repaint only the replaced strip. Painting the whole city again
+      // would darken the antialiased edges of previously drawn verges.
+      if (file === world.course.groundFinish) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, first, w, last - first);
+        ctx.clip();
+        paintGrassVerges(ctx, world);
+        ctx.restore();
+      }
+      core.needsUpdate = true;
+    });
   }
-  if (airport) {
-    const first = northHeight + Math.round(height * (airportAtlas.minZ - base.minZ) / depth);
-    const last = northHeight + Math.round(height * (airportAtlas.maxZ - base.minZ) / depth);
-    ctx.drawImage(airport.image, priorWidth + outerEastWidth, first, airportWidth, last - first);
-  }
+  band(outerWestAtlas, outerWest, 0, outerWidth);
+  band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
+  band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
   if (file === world.course.groundFinish) paintGrassVerges(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
@@ -253,12 +296,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
+  const surfaces = surfaceStream(file => loadTexture(dataUrl, file));
   const coverFile = world.course.groundCover;
-  const coverPromise = coverFile ? loadAtlasTexture(dataUrl, world, coverFile).catch(() => null) : null;
+  const coverPromise = coverFile ? loadAtlasTexture(dataUrl, world, coverFile, {}, surfaces).catch(() => null) : null;
   const edges = world.course.parkingEdges;
   const edgePromise = edges?.regions?.length ? loadTexture(dataUrl, edges.file).catch(() => null) : null;
   const finishFile = world.course.groundFinish;
-  const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile).catch(() => null) : null;
+  const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile, {}, surfaces).catch(() => null) : null;
   const materialUrl = new URL('./materials/', import.meta.url).href;
   const lawnPromise = loadTexture(materialUrl, 'terrain-detail.webp').catch(() => null);
   const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
@@ -268,13 +312,23 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   // This photo is for distant scenery. The city aerial and surveyed tiles keep their native size.
   const scenicSize = Math.min(q.aerialSize ?? 4096, renderer?.capabilities?.maxTextureSize ?? 4096);
   const scenicPromise = loadScenicAtlas(dataUrl, world.course, scenicSize);
+  // Count optional scenery too. Previously the bar sat at 80% while big
+  // height and surface files were still being transferred.
+  const layers = [
+    ...files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts)),
+    coverPromise, scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise, golfPromise,
+  ];
   let done = 0;
-  const [textures, cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = await Promise.all([
-    Promise.all(files.map(([, file, opts]) => loadAtlasTexture(dataUrl, world, file, opts).then((t) => { onProgress?.(++done / (files.length + 1)); return t; }))),
-    coverPromise,
-    scenicPromise, finishPromise, lawnPromise, pavingPromise, edgePromise,
-    golfPromise,
-  ]);
+  const loading = Promise.all(layers.map(async layer => {
+    const texture = await layer;
+    onProgress?.(++done / (layers.length + 2));
+    return texture;
+  }));
+  // Build the two normal maps while the browser fetches the imagery.
+  const normals = groundNormals(world);
+  const loaded = await loading;
+  const textures = loaded.slice(0, files.length);
+  const [cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
     golf = new THREE.DataTexture(golfData.data, golfData.width, golfData.height, THREE.RGBAFormat);
@@ -328,7 +382,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
 
   // Ground, roads, sky, water, course furniture.
-  const terrain = createGround(world, tex, q, { dataUrl, renderer });
+  const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
   const grass = q.grass ? createLawnBlades(world, tex) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
@@ -720,6 +774,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   function update(x, z, dt = 0) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    surfaces.update(x, z);
     time += dt;
     const grade = world.heightAt(x, z);
     probe.position.set(x, grade + 2, z);
@@ -738,6 +793,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
     return new Promise((resolve) => {
+      surfaces.update(x, z);
       const groundRadius = Math.min(radius, 300);
       reflected?.update(x, z);
       trees.refill(x, z);
@@ -804,6 +860,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
 
   function dispose() {
+    surfaces.dispose();
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
     streetLights.dispose();
     trafficSignals.dispose();

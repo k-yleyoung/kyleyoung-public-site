@@ -1,6 +1,6 @@
 import { mergeSouthArea } from './south-area.js';
 
-export const OUTER_SOUTH = 'outer-south/area.json';
+export { OUTER_SOUTH } from './map-files.js';
 
 export function mergeOuterSouthArea(course, heights, surface, trees, area, elevation, land, newTrees) {
   const { min, scale } = course.height;

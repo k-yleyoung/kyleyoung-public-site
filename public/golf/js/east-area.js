@@ -1,7 +1,7 @@
 // The east survey uses the existing CTA coordinates and leaves the west atlas on disk.
 import { SURFACE } from './config.js';
 
-export const GREEN_HILLS = 'green-hills/area.json';
+export { GREEN_HILLS } from './map-files.js';
 
 const count = (grid) => grid.w * grid.h;
 const center = (poly) => poly.reduce(([x, z], p) => [x + p[0] / poly.length, z + p[1] / poly.length], [0, 0]);

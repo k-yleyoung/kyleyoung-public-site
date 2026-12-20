@@ -57,7 +57,7 @@ import { greenStreet } from './green-street.js';
 import { fitSouthHomes } from './south-photo-homes.js';
 import { alignSurvey, clearRoofReturns, reconcileSurveyLots } from './survey-alignment.js';
 import { southGroves } from './south-groves.js';
-import { DOWNTOWN, mergeSouthArea } from './south-area.js';
+import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE } from './config.js';
@@ -65,13 +65,13 @@ import { bridgeCoordinates, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
-import { GREEN_HILLS, mergeEastArea } from './east-area.js';
-import { WEST_CHILLICOTHE, mergeWestArea } from './west-area.js';
-import { NORTH_CHILLICOTHE, mergeNorthArea } from './north-area.js';
-import { OUTER_WEST, mergeOuterWestArea } from './outer-west-area.js';
-import { OUTER_SOUTH, mergeOuterSouthArea } from './outer-south-area.js';
-import { OUTER_EAST, mergeOuterEastArea } from './outer-east-area.js';
-import { AIRPORT, mergeAirportArea } from './airport-ground-area.js';
+import { mergeEastArea } from './east-area.js';
+import { mergeWestArea } from './west-area.js';
+import { mergeNorthArea } from './north-area.js';
+import { mergeOuterWestArea } from './outer-west-area.js';
+import { mergeOuterSouthArea } from './outer-south-area.js';
+import { mergeOuterEastArea } from './outer-east-area.js';
+import { mergeAirportArea } from './airport-ground-area.js';
 import { applyResidentialStreetSurvey } from './residential-street-survey.js';
 import { withResidentialPhotoFits, withWoodrowShed } from './residential-photo-fits.js';
 import { applyResidentialPhotoTrees } from './residential-photo-trees.js';
@@ -91,38 +91,16 @@ import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
 
-export class WorldLoadError extends Error {
-  constructor(file, cause) {
-    super(`Could not load ${file}`);
-    this.name = 'WorldLoadError';
-    this.file = file;
-    this.cause = cause;
-  }
-}
+import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
+export { WorldLoadError, loadScenicHeight } from './map-files.js';
 
 /** Load the entire shared city using the map release named by the game page. */
-export function loadCityWorld(dataUrl, onProgress, fetchImpl) {
-  return loadWorld(dataUrl, onProgress, fetchImpl,
-    GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST, OUTER_SOUTH, OUTER_EAST, AIRPORT);
+export async function loadCityWorld(dataUrl, onProgress, fetchImpl) {
+  return assembleWorld(await readMapFiles(dataUrl, onProgress, fetchImpl));
 }
 
 /** Width in metres over which fine heights fade to the coarse grid at the inner region's edge. */
 const BLEND = 8;
-
-function sampleGrid(heights, g, x, z) {
-  const u = Math.min(Math.max((x - g.x0) / g.cell, 0), g.w - 1.000001);
-  const v = Math.min(Math.max((z - g.z0) / g.cell, 0), g.h - 1.000001);
-  const i = Math.floor(u);
-  const j = Math.floor(v);
-  const fu = u - i;
-  const fv = v - j;
-  const k = g.offset + j * g.w + i;
-  const a = heights[k];
-  const b = heights[k + 1];
-  const c = heights[k + g.w];
-  const d = heights[k + g.w + 1];
-  return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv;
-}
 
 // Numeric columns and rows avoid building a coordinate string on every
 // physics query. Keep insertion order within a cell for overlapping polygons.
@@ -378,6 +356,11 @@ export class World {
     return ground;
   }
 
+  // A custom terrain sampler cannot be replaced by direct DEM reads.
+  terrainGrid() {
+    return this.terrainHeightAt === World.prototype.terrainHeightAt ? this.course.height : null;
+  }
+
   /** Bare-earth height, used by terrain meshes and tracks beneath the road bridge. */
   terrainHeightAt(x, z) {
     const { min, scale } = this.course.height;
@@ -566,60 +549,6 @@ export function pointInPolygon(x, z, poly) {
 }
 
 /**
- * Heights ship as the difference from a plane through each sample's left, upper and upper-left
- * neighbours (zigzag-coded), which compresses far better than raw values. Undo that in place.
- */
-function decodeHeights(course, data) {
-  if (course.height.encoding !== 'plane16') return data;
-  for (const grid of [course.height.inner, course.height.outer]) decodeHeightGrid(grid, data);
-  return data;
-}
-
-function decodeHeightGrid(g, data) {
-  for (let j = 0; j < g.h; j++) {
-    for (let i = 0; i < g.w; i++) {
-      const k = g.offset + j * g.w + i;
-      const z = data[k];
-      const residual = (z >>> 1) ^ -(z & 1);
-      const left = i > 0 ? data[k - 1] : 0;
-      const up = j > 0 ? data[k - g.w] : 0;
-      const upLeft = i > 0 && j > 0 ? data[k - g.w - 1] : 0;
-      data[k] = (residual + left + up - upLeft) & 0xffff;
-    }
-  }
-}
-
-async function fetchFile(baseUrl, file, fetchImpl) {
-  let response;
-  try {
-    response = await fetchImpl(baseUrl + file);
-  } catch (err) {
-    throw new WorldLoadError(file, err);
-  }
-  if (!response.ok) throw new WorldLoadError(file, new Error(`HTTP ${response.status}`));
-  return response;
-}
-
-async function gunzip(response, file) {
-  try {
-    const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-    return await new Response(stream).arrayBuffer();
-  } catch (err) {
-    throw new WorldLoadError(file, err);
-  }
-}
-
-/** Load the optional elevation layer used by the backdrop outside the playable map. */
-export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fetch.bind(globalThis)) {
-  const data = await gunzip(await fetchFile(baseUrl, grid.file, fetchImpl), grid.file);
-  if (data.byteLength !== 2 * grid.w * grid.h || grid.w < 2 || grid.h < 2 || grid.cell <= 0) {
-    throw new WorldLoadError(grid.file, new Error('Unexpected scenic elevation grid'));
-  }
-  const heights = new Uint16Array(data);
-  return (x, z) => grid.min + grid.scale * sampleGrid(heights, grid, x, z);
-}
-
-/**
  * Load the course data directory.
  * @param {string} baseUrl directory URL ending in '/'
  * @param {(fraction: number) => void} [onProgress]
@@ -634,62 +563,20 @@ export async function loadScenicHeight(baseUrl, grid, fetchImpl = globalThis.fet
  * @param {string} [airportManifest] optional Chillicothe Municipal Airport expansion east of it
  */
 export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), eastManifest, southManifest, westManifest, northManifest, outerWestManifest, outerSouthManifest, outerEastManifest, airportManifest) {
-  // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
-  const files = ['course.json', 'height.bin.gz', 'surface.bin.gz', 'trees.bin.gz', 'surface_inner.bin.gz'];
-  const areaFiles = ['elevation', 'surface', 'trees'];
-  const expansions = [
-    [eastManifest, mergeEastArea],
-    [southManifest, mergeSouthArea],
-    [westManifest, mergeWestArea],
-    [eastManifest && westManifest && northManifest, mergeNorthArea],
-    [eastManifest && southManifest && westManifest && northManifest && outerSouthManifest, mergeOuterSouthArea],
-    [westManifest && outerWestManifest, mergeOuterWestArea],
-    [eastManifest && outerEastManifest, mergeOuterEastArea],
-    [eastManifest && outerEastManifest && airportManifest, mergeAirportArea],
-  ].filter(([manifest]) => manifest);
-  let done = 0;
-  let total = files.length + expansions.length * (1 + areaFiles.length);
-  const tick = (value) => {
-    done += 1;
-    onProgress?.(Math.min(1, done / total));
-    return value;
-  };
-  const binary = (file) => fetchFile(baseUrl, file, fetchImpl).then((r) => gunzip(r, file)).then(tick);
-  const coursePromise = fetchFile(baseUrl, files[0], fetchImpl).then((r) => r.json()).catch((err) => {
-    throw err instanceof WorldLoadError ? err : new WorldLoadError(files[0], err);
-  });
-  const innerPromise = coursePromise.then((course) => {
-    if (course.surfaceInner) return binary(files[4]);
-    total--;
-    return null;
-  });
-  const loadArea = (manifest) => manifest ? (async () => {
-    try {
-      const response = await fetchImpl(baseUrl + manifest);
-      if (response.status === 404) {
-        total -= areaFiles.length;
-        return tick(null);
-      }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const area = tick(await response.json());
-      const [elevation, surface, trees] = await Promise.all(areaFiles.map(key => binary(area[key].file)));
-      const heights = new Uint16Array(elevation);
-      const grid = area.elevation;
-      if (grid.encoding === 'plane16' && Number.isInteger(grid.w) && Number.isInteger(grid.h) && grid.w * grid.h === heights.length) {
-        decodeHeightGrid({ ...grid, offset: 0 }, heights);
-      }
-      return [area, heights, new Uint8Array(surface), new Float32Array(trees)];
-    } catch (err) {
-      throw err instanceof WorldLoadError ? err : new WorldLoadError(manifest, err);
-    }
-  })() : null;
-  const [course, heights, surface, trees, inner, ...areas] = await Promise.all([
-    coursePromise.then(tick), binary(files[1]), binary(files[2]), binary(files[3]), innerPromise,
-    // The airport tract is optional: a missing or half-uploaded airport never stops the city from loading.
-    ...expansions.map(([manifest, merge]) => merge === mergeAirportArea ? loadArea(manifest).catch((err) => (console.warn(err), null)) : loadArea(manifest)),
-  ]);
-  let data = { course, heights: decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: new Float32Array(trees) };
-  for (const [index, [manifest, merge]] of expansions.entries()) {
+  return assembleWorld(await readMapFiles(baseUrl, onProgress, fetchImpl, {
+    east: eastManifest, south: southManifest, west: westManifest, north: northManifest,
+    outerWest: outerWestManifest, outerSouth: outerSouthManifest, outerEast: outerEastManifest, airport: airportManifest,
+  }));
+}
+
+const mergers = {
+  east: mergeEastArea, south: mergeSouthArea, west: mergeWestArea, north: mergeNorthArea,
+  outerWest: mergeOuterWestArea, outerSouth: mergeOuterSouthArea, outerEast: mergeOuterEastArea, airport: mergeAirportArea,
+};
+
+export function assembleWorld({ data, inner, expansions, areas }) {
+  for (const [index, [key, manifest]] of expansions.entries()) {
+    const merge = mergers[key];
     if (!areas[index]) continue;
     if (merge === mergeNorthArea && !(data.course.eastAtlas && data.course.westernAtlas)) continue;
     if (merge === mergeOuterEastArea && !data.course.eastAtlas) continue;
@@ -705,10 +592,9 @@ export async function loadWorld(baseUrl, onProgress, fetchImpl = globalThis.fetc
       throw new WorldLoadError(manifest, err);
     }
   }
-  if (done >= total) onProgress?.(1);
   if (data.course.eastParked?.length) {
     data.course.parked = [...(data.course.parked ?? []), ...data.course.eastParked];
   }
   if (data.course.outerSouthAtlas) southWorkshops(data.course, data.surface, pointInPolygon);
-  return new World(data.course, data.heights, data.surface, data.trees, inner ? new Uint8Array(inner) : null);
+  return new World(data.course, data.heights, data.surface, data.trees, inner);
 }
