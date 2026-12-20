@@ -29,6 +29,13 @@ import { dec20EastPass } from './dec20-east-photo-homes.js';
 import { dec20WestPass } from './dec20-west-photo-homes.js';
 import { dec20SouthPass } from './dec20-south-photo-homes.js';
 import { dec20NorthPass } from './dec20-north-photo-homes.js';
+import { dec20bCentralNorthPass } from './dec20b-central-north-photo-homes.js';
+import { dec20bCentralSouthPass } from './dec20b-central-south-photo-homes.js';
+import { dec20bSouthwestPass } from './dec20b-southwest-photo-homes.js';
+import { dec20bEastPass } from './dec20b-east-photo-homes.js';
+import { dec20bWestPass } from './dec20b-west-photo-homes.js';
+import { dec20bSouthPass } from './dec20b-south-photo-homes.js';
+import { dec20bNorthPass } from './dec20b-north-photo-homes.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
@@ -36,7 +43,8 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElm
   northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
   landmarkFrontsPass, corridorFrontsPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
-  dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass, streetscapeFixturesPass];
+  dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass,
+  dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass, streetscapeFixturesPass];
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
