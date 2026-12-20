@@ -138,6 +138,22 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
     assert.equal(world.treesNear(x,z,.1).length,0);
     rows.delete(x+','+z);
   }
+  // Broken Arrow 3317 and 938 put this oak on the lawn, west of the
+  // garage drive. Its measured crown must survive the trunk correction.
+  const oak = rows.get('-236.5,-621.5');
+  assert.deepEqual(oak,[-236.5,-621.5,22.34,6,10.22,7.66,45.1,8.43]);
+  const ranch = course.buildings.find(b=>b.id===173);
+  assert.ok([3317,938].every(v=>ranch.fit.detailViews.includes(v)));
+  assert.equal(world.treesNear(oak[0],oak[1],.1).length,0);
+  assert.equal(world.streetSurfaceAt(oak[0],oak[1]),SURFACE.PATH);
+  const moved = world.treesNear(-241.64,-617.64,.1);
+  assert.equal(moved.length,1);
+  const tree = world.trees.subarray(5*moved[0],5*moved[0]+5);
+  assert.equal(world.streetSurfaceAt(tree[0],tree[1]),SURFACE.ROUGH);
+  const crown = lookup(...tree);
+  assert.deepEqual([crown.height,crown.radius,crown.major,crown.minor,crown.angle,crown.base],
+    [oak[2],oak[3],oak[4],oak[5],oak[6]*Math.PI/180,oak[7]]);
+  rows.delete('-236.5,-621.5');
   // The leaf-off survey places the fork beside the driveway, not on it.
   assert.deepEqual(rows.get('-285.5,14.5').slice(0,4),[-285.5,14.5,17.68,8]);
   assert.equal(world.treesNear(-285.5,14.5,.1).length,0);

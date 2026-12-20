@@ -11,6 +11,7 @@ import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from '.
 import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
+import { buildShawneeCourt } from './shawnee-details.js';
 import { buildMohawkCourts } from './mohawk-infill.js';
 import { buildClubMarker } from './club-verges.js';
 import { buildDaleDetail } from './dale-corridor.js';
@@ -366,7 +367,7 @@ export function planStreets(world, keyOf) {
   planSurveyedPavement(course, add);
   for (const item of course.features?.supercenterLot ?? []) add(item);
   for (const post of course.features?.southUs65SpeedSigns ?? []) add({ ...post, type: 'rural-speed-limit' });
-  for (const prop of course.surveyedStreetProps ?? []) add(prop);
+  for (const prop of course.surveyedStreetProps ?? []) add(prop.nameJunction != null ? { ...prop } : prop);
   planLibraryLandmark(course, add);
   planSimpsonPark(course, add);
   const signalSet = new Set(course.signals ?? []);
@@ -1124,6 +1125,8 @@ export function buildStreetItems(buf, world, items) {
       buildKingdomCornerDetail(buf, world, it);
     } else if (it.type === 'wise-street-fixture') {
       buildWiseStreetFixture(buf, world, it, signs);
+    } else if (it.type === 'shawnee-court') {
+      buildShawneeCourt(buf,world,it,MAT);
     } else if (it.type === 'mohawk-courts') {
       buildMohawkCourts(buf,world,it,MAT);
     } else if (it.type === 'club-marker') {
@@ -1236,6 +1239,11 @@ export function buildStreetItems(buf, world, items) {
       buildMailbox(buf, it, h(it.x, it.z));
     } else if (it.type === 'pole') {
       buildUtilityPole(buf, h, it);
+      if (it.blades) {
+        const y = h(it.x, it.z) + 2.34;
+        box(buf, it.x, y - .063, it.z + .422, .064, .071, .896, 0, zinc, MAT.METAL);
+        buildStreetNames(buf, signs, { ...it, z: it.z + .84 }, y);
+      }
       if (it.detail === 'dale guy') daleService(buf, it, h, MAT, lin, box);
     } else if (it.type === 'light' && it.form === 'lot') {
       const y = h(it.x, it.z);

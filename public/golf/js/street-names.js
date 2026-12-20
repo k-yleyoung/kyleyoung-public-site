@@ -41,6 +41,7 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
   const { course } = world;
   const occupied = new Map();
   const stops = new Map();
+  const namePoles = new Map();
   const reserve = item => {
     const key = Math.floor(item.x / 8) + ',' + Math.floor(item.z / 8);
     if (!occupied.has(key)) occupied.set(key, []);
@@ -49,6 +50,7 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
   const obstacles = new Set(['pole', 'signal', 'stop', 'light', 'mailbox', 'hydrant', 'place', 'school-crossing-sign']);
   for (const list of items.values()) for (const item of list) {
     if (obstacles.has(item.type) || item.type.endsWith('-fixture')) reserve(item);
+    if (item.type === 'pole' && item.nameJunction != null) namePoles.set(item.nameJunction, item);
     if (item.type === 'stop') {
       if (!stops.has(item.junction)) stops.set(item.junction, []);
       stops.get(item.junction).push(item);
@@ -74,6 +76,14 @@ export function planStreetNames(world, byJunction, nearest, items, add) {
     const [jx, jz] = course.junctions[junction];
     if (surveyed.some(s => Math.hypot(s.x - jx, s.z - jz) < 16)) continue;
     const { blades, cross } = pair;
+    // A sign clamped to a surveyed utility pole shares its location and
+    // breakaway behaviour. Keep the labels derived from the road names.
+    const pole = namePoles.get(junction);
+    if (pole && clear(pole.x, pole.z, pole)) {
+      pole.blades = blades.reverse();
+      pole.junction = junction;
+      continue;
+    }
     // A photographed crossing post can stand directly opposite the stem of a T.
     const measured = arms.find(({ road, end }) => road.bladePosts?.[end]);
     if (measured) {

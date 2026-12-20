@@ -29,7 +29,9 @@ const houses = new Map([
       { ...door(.527,'#b7542e',.54), sidelights: true }, lamp(.474),
       porch(.455,.6,1.17,'none',0,{ railing: true, colour: white, stepRailColour: white }),
       ...[.686,.891].map(u => ({ ...pane(u,.83,.88,1.22), shutters: white })),
-      { kind: 'chimney', u: .315, at: 'ridge', material: 'brick', colour: '#865039' },
+      { kind: 'chimney', pos: [173.81,-406.06], w: .86, d: .77, aboveRoof: 1.13,
+        material: 'brick', colour: '#865039', capColour: '#aba090' },
+      drain(.12,'right'), drain(.935,'right'),
       { kind: 'service-meter', face: 'right', u: .39 }, drain(.013,'left'), drain(.985),
     ],
     planting: [

@@ -31,7 +31,7 @@ import { buildBarnabasHome } from './barnabas-home.js';
 import { COURTHOUSE_ID, buildCourthouseFacade, buildCourthouseSilhouette } from './courthouse-landmark.js';
 import { unsurveyed, localFinish, lotSeed, landingHeight, porchGuard, porchPier, stormDoor, meter } from './residential-carpentry.js';
 import { finishYard } from './neighborhood-yards.js';
-import { buildIndustrialSite } from './industrial-road.js';
+import { buildIndustrialSite, drawStreetGroups } from './industrial-road.js';
 import { buildGreenSite } from './green-street.js';
 import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
@@ -1681,6 +1681,9 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     return result({ floor, ...geometry });
   }
 
+  if (detail && fit?.streetDetails) {
+    drawStreetGroups(W,fit.streetDetails,{floor,ground,detail,signs},MAT,lin);
+  }
   if (b.industrialSite) {
     const allowance = buildIndustrialSite(W, b, { floor, base, ground, detail, signs }, MAT, lin);
     return result({ floor, allowance });

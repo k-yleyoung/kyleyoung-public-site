@@ -11,7 +11,7 @@ import { buildWaterTowers } from './water-towers.js';
 import { buildCanopyShadows } from './canopy-shadows.js';
 import { QUALITY } from './config.js';
 import { createLawnBlades } from './grass.js';
-import { loadScenicHeight, WorldLoadError } from './world.js';
+import { loadScenicHeight, pavementPolygon, WorldLoadError } from './world.js';
 import { createGround, rectDistance, tileGrid } from './tiles.js';
 import { buildScenery, buildTrees } from './scenery.js';
 import { buildCivicSurfaces } from './civic-surfaces.js';
@@ -43,6 +43,28 @@ function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
 
 const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a tile)
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
+
+// The low-resolution finish atlas still has concrete under some former
+// sidewalks. Reuse the gameplay verge outlines once at load. Road, apron
+// and drive meshes sit above this surface, including their cut edges.
+export function paintGrassVerges(ctx, world) {
+  const strips = world.course.frontageGrass;
+  if (!strips?.length) return;
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  ctx.save();
+  ctx.scale(ctx.canvas.width / (maxX - minX), ctx.canvas.height / (maxZ - minZ));
+  ctx.translate(-minX, -minZ);
+  ctx.fillStyle = '#0080ff'; // tFinish: no hard surface, neutral grain, full turf
+  for (const { sections } of strips) {
+    const poly = pavementPolygon(sections);
+    if (poly.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(...poly[0]);
+    for (let i = 1; i < poly.length; i++) ctx.lineTo(...poly[i]);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 async function loadAtlasTexture(dataUrl, world, file, options) {
   const { eastAtlas, southAtlas, westernAtlas, northernAtlas, outerWestAtlas, outerSouthAtlas, outerEastAtlas } = world.course;
@@ -105,6 +127,7 @@ async function loadAtlasTexture(dataUrl, world, file, options) {
     const last = northHeight + Math.round(height * (airportAtlas.maxZ - base.minZ) / depth);
     ctx.drawImage(airport.image, priorWidth + outerEastWidth, first, airportWidth, last - first);
   }
+  if (file === world.course.groundFinish) paintGrassVerges(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
   west?.dispose();

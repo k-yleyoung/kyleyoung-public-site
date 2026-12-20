@@ -184,6 +184,14 @@ export function buildIndustrialSite(W,b,{base,ground,detail,signs},M,paint) {
 // a glass quad spans one pane.
 function streetViewSite(W,b,{ground,detail,signs},M,paint) {
   const site=b.industrialSite, floor=ground(...site.floorAt)+(site.step??0);
+  drawStreetGroups(W,site.groups,{ground,detail,signs,floor},M,paint);
+  const xs=b.poly.map(p=>p[0]), zs=b.poly.map(p=>p[1]), [x0,,z0,x1,,z1]=W.box;
+  return Math.max(1,Math.min(...xs)-x0,x1-Math.max(...xs),Math.min(...zs)-z0,z1-Math.max(...zs))+.05;
+}
+
+// Small measured features can share the same face and UV conventions
+// as a complete building, while keeping its original house generator.
+export function drawStreetGroups(W,groups,{ground,detail,signs,floor},M,paint) {
   const uv=pts=>{
     let nx=0,ny=0,nz=0;
     pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length];
@@ -191,7 +199,7 @@ function streetViewSite(W,b,{ground,detail,signs},M,paint) {
     const h=Math.hypot(nx,nz);
     return Math.abs(ny)>h?pts.map(([x,,z])=>[x,z]):pts.map(([x,y,z])=>[(x*nz-z*nx)/h,y]);
   };
-  for (const g of site.groups) {
+  for (const g of groups) {
     if (detail ? g.far : g.near) continue;
     const y0=g.at?ground(...g.at):floor;
     const at=([x,y,z])=>{const [u,v]=W.fr.toLocal(x,z);return [u,y0+y,v];};
@@ -201,8 +209,6 @@ function streetViewSite(W,b,{ground,detail,signs},M,paint) {
     if (detail) for (const l of g.labels??[])
       signs.push({painted:true,...l,corners:l.corners.map(([x,y,z])=>[x,y0+y,z])});
   }
-  const xs=b.poly.map(p=>p[0]), zs=b.poly.map(p=>p[1]), [x0,,z0,x1,,z1]=W.box;
-  return Math.max(1,Math.min(...xs)-x0,x1-Math.max(...xs),Math.min(...zs)-z0,z1-Math.max(...zs))+.05;
 }
 
 function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,zinc,black,tin,white,ivory,yellow,blue,pad}) {
