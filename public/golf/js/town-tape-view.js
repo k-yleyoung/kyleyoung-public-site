@@ -433,7 +433,9 @@ export class TapeView {
     const audio = new Audio(trackUrl(side));
     audio.preload = 'metadata';
     audio.volume = 0.46;
-    audio.muted = !t.r.game.sound?.enabled;
+    const sound = t.r.game.sound;
+    if (sound?.attachMedia) sound.attachMedia(audio); // audio.js: muted with the game's sound switch
+    else audio.muted = !sound?.enabled;
     audio.hidden = true;
     audio.setAttribute('aria-label', cut.title + ' master');
     const keys = new AbortController(),
@@ -524,6 +526,7 @@ export class TapeView {
     );
     this.cleanup = () => {
       keys.abort();
+      sound?.detachMedia?.(audio);
       audio.pause();
       audio.removeAttribute('src');
       audio.load();

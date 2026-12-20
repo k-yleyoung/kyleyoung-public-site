@@ -997,14 +997,20 @@ export class PhoneSystem {
     return out.filter((d) => Math.hypot(d.pos[0] - p.x, d.pos[1] - p.z) > 60);
   }
 
-  taxi(call, dest) {
+  /** Book Grand River Cab to `dest` ({name, pos}) from the phone or the city map. Returns {ok, message}. */
+  bookCab(dest) {
     const reason = this.taxiReason();
-    if (reason) { call.say(reason); call.end(2); return; }
+    if (reason) return { ok: false, reason: true, message: reason };
     const res = this.cab.book(dest);
-    if (!res.ok) { call.say(res.message); call.end(2.2); return; }
+    if (!res.ok) return res;
     const est = taxiFare(Math.hypot(dest.pos[0] - this.r.player.x, dest.pos[1] - this.r.player.z) * 1.3);
-    call.say(res.message + ` About ${money(est)} to ${dest.name} on the meter, charged to your card when you get out.`);
-    call.end(2.4);
+    return { ...res, message: res.message + ` About ${money(est)} to ${dest.name} on the meter, charged to your card when you get out.` };
+  }
+
+  taxi(call, dest) {
+    const res = this.bookCab(dest);
+    call.say(res.message);
+    call.end(res.ok ? 2.4 : res.reason ? 2 : 2.2);
   }
 
   /** The meter at the end of a ride, charged to the card (the wallet is the game's, not the phone's). */

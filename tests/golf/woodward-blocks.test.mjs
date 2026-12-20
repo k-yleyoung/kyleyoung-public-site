@@ -18,6 +18,7 @@ import { woodwardPhotoIds } from '../../public/golf/js/woodward-photo-homes.js';
 import { eastpolkPhotoIds } from '../../public/golf/js/eastpolk-photo-homes.js';
 import { kennedyPhotoIds } from '../../public/golf/js/kennedy-photo-homes.js';
 import { CORRIDOR_TREES } from '../../public/golf/js/train-corridor.js';
+import { TOWER, TOWER_CLEARING } from '../../public/golf/js/local-tower.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -100,6 +101,8 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   assert.equal(rows.size,9573);
   // Crowns cleared from the CPKC track clearance (train-corridor.js) no longer survive.
   for (const [x,z] of CORRIDOR_TREES) rows.delete(Math.fround(x)+','+Math.fround(z));
+  // Nor do the crowns on the paved lot of the Dale Drive car park (local-tower.js clearTowerTrees).
+  for (const [x,z] of CORE_CROWN_FITS) if (Math.hypot(x-TOWER[0],z-TOWER[1])<TOWER_CLEARING) rows.delete(Math.fround(x)+','+Math.fround(z));
   // The 2020 canopy south of the Mack shop is gone in the 2026 Linn
   // view (2813). Verify the measured return, the replacement and the
   // clearance explicitly. No other exclusions bypass the scan check.

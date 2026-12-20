@@ -20,13 +20,6 @@ const cedars = [
   [196.5,-262.5,4.78,1.07,1],[198.75,-262.5,4.15,.88,1],
   [201,-262.5,4.9,1.05,1],[203.25,-262.5,4.63,.96,1],[205.75,-262.5,3.98,.89,1],
 ];
-// Retain the measured stems with their original multi-echo crown profiles.
-// In the browser the default clearance would otherwise erase the entire row.
-const courseEdge = [
-  [219.5,-254.5,10.12,5],[219.5,-241.5,13.63,5.5],
-  [219.5,-219.5,14.26,6],[220.5,-194.5,14.64,6],
-  [219.5,-149.5,14.94,6],[220.5,-130.5,15.06,6],
-];
 // The narrow LiDAR peaks follow the wires on the west side. The street
 // views show bare grass between the broad crowns and the carriageway.
 const poleReturns = [
@@ -69,7 +62,6 @@ export function fitClubVerges(course) {
   course.photoTreeExclusions=[...(course.photoTreeExclusions??[]),...poleReturns];
   course.photoTrees=[...(course.photoTrees??[]),...cedars];
   course.treeSpecies=[...(course.treeSpecies??[]),...cedars.map(([x,z])=>[x,z,'red-cedar'])];
-  course.fairwayMarginTrees=[...(course.fairwayMarginTrees??[]),...courseEdge,...cedars];
   course.surveyedStreetProps=[...(course.surveyedStreetProps??[]),...furnishings()];
 
   // The beam sits below head height. The two pier bases project beyond it.

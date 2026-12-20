@@ -61,9 +61,8 @@ export class Roadster {
     v.lat = 0; v.steer = 0;
     const b = this.roam.world.course.bounds;
     const nx = v.x + Math.sin(v.heading) * v.speed * dt, nz = v.z - Math.cos(v.heading) * v.speed * dt;
-    const field = this.roam.world.airport?.(nx, nz);
-    v.x = field ? nx : clamp(nx, b.minX + 5, b.maxX - 5);
-    v.z = field ? nz : clamp(nz, b.minZ + 5, b.maxZ - 5);
+    v.x = clamp(nx, b.minX + 5, b.maxX - 5);
+    v.z = clamp(nz, b.minZ + 5, b.maxZ - 5);
     v.y = this.roam.world.heightAt(v.x, v.z) + this.hover;
     v.pitch = -.15 * gas; v.roll = .25 * (control.steer ?? 0);
     if (this.flip) {

@@ -3,11 +3,44 @@ import { drawPanel } from './flight-panel.js';
 import { lineUp, takeoff } from './airshow-pilot.js';
 import { FIELD } from './municipal-ramp.js';
 
+/**
+ * Where the flight GPS can point: the runway at Chillicothe Municipal (course.airportMap, airport-ground-map.js)
+ * and the town's spawn by the Country Club. Each is {name, x, z}.
+ */
+export function gpsDestinations(course) {
+  const out = [];
+  const air = course?.airportMap;
+  const [a, b] = air?.runways?.[0]?.centre ?? [];
+  const field = a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : air?.lot;
+  if (field) out.push({ name: air.short ?? air.name ?? 'Airport', x: field[0], z: field[1] });
+  const spawn = course?.spawn?.pos ?? [160, 215];
+  out.push({ name: 'Town', x: spawn[0], z: spawn[1] });
+  return out;
+}
+
+/** Distance and the turn to fly toward `goal` from (x, z) on `heading` (radians, 0 north, clockwise). */
+export function gpsGuidance(x, z, heading, goal) {
+  const away = Math.hypot(goal.x - x, goal.z - z);
+  const bearing = Math.atan2(goal.x - x, z - goal.z);
+  const turn = Math.round((Math.atan2(Math.sin(bearing - heading), Math.cos(bearing - heading)) * 180) / Math.PI);
+  const miles = (away / 1609.344).toFixed(1);
+  const steer = away < 120 ? 'overhead' : Math.abs(turn) < 6 ? 'straight ahead' : `turn ${turn > 0 ? 'right' : 'left'} ${Math.abs(turn)}°`;
+  return { miles: +miles, turn, text: `GPS · ${goal.name} ${miles} mi · ${steer}` };
+}
+
+/** Of the GPS destinations, the farther one from (x, z): where a flight or a jump from here is probably going. */
+export function gpsFirstGoal(goals, x, z) {
+  let best = 0;
+  goals.forEach((g, i) => { if (Math.hypot(g.x - x, g.z - z) > Math.hypot(goals[best].x - x, goals[best].z - z)) best = i; });
+  return best;
+}
+
 export function instruments(trip, sights) {
   const button = (text, onclick) => h('button', { class: 'btn', type: 'button', text, onclick });
   const banner = h('strong'),
     label = h('span'),
     telemetry = h('div'),
+    gps = h('div'),
     hint = h('div', { class: 'air-hint' }),
     radio = h('div', { class: 'air-hint air-radio' }); // air traffic radio and short notes (airport-life.js)
   const panel = h('canvas', { class: 'air-instruments', 'aria-hidden': 'true' });
@@ -20,12 +53,17 @@ export function instruments(trip, sights) {
   });
   // blur after the click so Space and the flight keys keep going to the plane, not to the focused button
   const assist = button('Assist', (e) => { trip.toggleAssist?.(); e?.currentTarget?.blur?.(); });
+  const goals = gpsDestinations(trip.r.world?.course ?? trip.r.course);
+  let goal = gpsFirstGoal(goals, trip.state?.x ?? 0, trip.state?.z ?? 0);
+  const route = button('Route', (e) => { goal = (goal + 1) % goals.length; e?.currentTarget?.blur?.(); });
+  route.hidden = goals.length < 2;
   const ui = h(
     'aside',
     { class: 'air-strip' },
     label,
     banner,
     telemetry,
+    gps,
     hint,
     radio,
     h(
@@ -34,6 +72,7 @@ export function instruments(trip, sights) {
       camera,
       land,
       assist,
+      route,
       button('End flight', () => trip.end())
     )
   );
@@ -70,7 +109,10 @@ export function instruments(trip, sights) {
       if (f.x > 3120) current = 'East of town';
       if (f.x > 3980 && Math.abs(f.z - FIELD.z) < 980) current = 'Municipal airport';
       const course = (Math.round((f.heading * 180) / Math.PI) + 360) % 360;
+      const guide = gpsGuidance(f.x, f.z, f.heading, goals[goal]);
+      route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
       const now = [
+        guide.text,
         spec.id,
         f.phase,
         mode,
@@ -107,6 +149,7 @@ export function instruments(trip, sights) {
         ' mph · ' +
         String(course).padStart(3, '0') +
         '°';
+      gps.textContent = guide.text;
       land.hidden = !['cruise', 'parked'].includes(f.phase) || (f.manual && f.phase === 'parked');
       land.textContent = f.phase === 'parked' ? 'Again' : 'Land';
       assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
@@ -131,6 +174,39 @@ export function instruments(trip, sights) {
             : Math.round(Math.abs(f.side)) + ' m ' + (f.side > 0 ? 'right · Move left' : 'left · Move right');
       if (f.score !== null && f.score !== undefined) note = 'Centerline score  ' + f.score + ' / 100';
       hint.textContent = note;
+    },
+  };
+}
+
+/** The flight strip for a parachute descent (parachute.js): height, sink rate, course and the GPS. */
+export function chuteStrip(r, c) {
+  const label = h('span', { text: 'Parachute' }),
+    banner = h('strong'),
+    telemetry = h('div'),
+    gps = h('div'),
+    hint = h('div', { class: 'air-hint' });
+  const goals = gpsDestinations(r.world?.course ?? r.course);
+  let goal = gpsFirstGoal(goals, c.x, c.z);
+  const route = h('button', { class: 'btn', type: 'button', text: 'Route', onclick: (e) => { goal = (goal + 1) % goals.length; e?.currentTarget?.blur?.(); } });
+  route.hidden = goals.length < 2;
+  const ui = h('aside', { class: 'air-strip' }, label, banner, telemetry, gps, hint, h('div', { class: 'air-buttons' }, route));
+  document.body.append(ui);
+  let last = '';
+  return {
+    remove() { ui.remove(); },
+    update(c, height) {
+      const course = (Math.round((c.heading * 180) / Math.PI) + 360) % 360;
+      const guide = gpsGuidance(c.x, c.z, c.heading, goals[goal]);
+      const now = [c.open, c.auto, Math.round(height * 3.281 / 10), Math.round(-c.vy * 2.237), course, guide.text, goal].join();
+      if (now === last) return;
+      last = now;
+      banner.textContent = c.open ? (c.auto ? 'Canopy open · automatic opener' : 'Canopy open') : 'Freefall';
+      telemetry.textContent = Math.max(0, Math.round(height * 3.281)) + ' ft · ' + Math.round(-c.vy * 2.237) + ' mph down · ' + String(course).padStart(3, '0') + '°';
+      gps.textContent = guide.text;
+      route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
+      hint.textContent = c.open
+        ? (r.input?.touch ? 'Steer with the stick · Up glides faster, down slows you' : 'A / D steer · W glide faster · S slow down')
+        : (r.input?.touch ? 'Open canopy or Jump · Steer with the stick' : 'Space or E opens the canopy · A / D steer · W track forward');
     },
   };
 }

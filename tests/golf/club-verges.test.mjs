@@ -5,7 +5,7 @@ import { loadCityWorld } from '../../public/golf/js/world.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { fitClubVerges } from '../../public/golf/js/club-verges.js';
-import { clearFairways } from '../../public/golf/js/local-fairways.js';
+import { TOWER, TOWER_CLEARING } from '../../public/golf/js/local-tower.js';
 import { planStreets, buildStreetItems } from '../../public/golf/js/streetkit.js';
 import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
 import { collisionBuildings } from '../../public/golf/js/simpson-pavilions.js';
@@ -29,12 +29,11 @@ test('the Country Club pass preserves the clubhouse, its entrance, tee lines and
   assert.deepEqual(course.holes.map(h=>h.path),raw.holes.map(h=>h.path));
   const repeat={...course};
   fitClubVerges(repeat);
-  for(const k of ['roads','buildings','photoTreeExclusions','photoTrees','surveyedStreetProps','frontageGrass','fairwayMarginTrees'])
+  for(const k of ['roads','buildings','photoTreeExclusions','photoTrees','surveyedStreetProps','frontageGrass'])
     assert.equal(repeat[k],course[k]);
   for(const patch of [{origin:null},{roads:[]},{buildings:[{...before,poly:[[0,0]]}]}]){
     const other={...raw,...patch};
     fitClubVerges(other);
-    assert.equal(other.fairwayMarginTrees,undefined);
     assert.equal(other.photoTrees,raw.photoTrees);
   }
 });
@@ -76,14 +75,18 @@ test('the overhead run stands on the grass west of Washington and leaves Fairway
   for(const key of ['pos','nrm','col','uv']) assert.ok(buf[key].every(Number.isFinite),key);
 });
 
-test('the browser retains all six photographed crowns and five cedars outside every tee corridor',()=>{
-  const trees=world.trees.slice();
-  clearFairways(trees,course.holes,course);
-  assert.equal(course.fairwayMarginTrees.length,11);
-  for(const [x,z,h,r] of course.fairwayMarginTrees){
+// The measured stems along the club's road edge and the cedar row behind the rear tee (club-verges.js).
+const courseEdge=[[219.5,-254.5,10.12,5],[219.5,-241.5,13.63,5.5],[219.5,-219.5,14.26,6],[220.5,-194.5,14.64,6],
+  [219.5,-149.5,14.94,6],[220.5,-130.5,15.06,6]];
+const cedars=[[196.5,-262.5,4.78,1.07],[198.75,-262.5,4.15,.88],[201,-262.5,4.9,1.05],[203.25,-262.5,4.63,.96],[205.75,-262.5,3.98,.89]];
+
+test('all six photographed crowns and five cedars stand where they were surveyed, outside every tee corridor',()=>{
+  for(const [x,z,h,r] of [...courseEdge,...cedars]){
     const i=world.treesNear(x,z,.05)[0]*5;
-    assert.deepEqual([...trees.slice(i,i+5)],[...world.trees.slice(i,i+5)]);
-    assert.ok(Math.abs(trees[i+2]-h)<.05);
+    assert.ok(i>=0,x+' '+z);
+    assert.deepEqual([world.trees[i],world.trees[i+1]],[x,z]);
+    assert.ok(Math.abs(world.trees[i+2]-h)<.05);
+    assert.ok(Math.abs(world.trees[i+3]-r)<.05);
     assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH);
     for(const hole of course.holes) for(const tee of hole.tees??[hole]){
       const path=tee.path??hole.path;
@@ -96,12 +99,11 @@ test('the browser retains all six photographed crowns and five cedars outside ev
   }
 });
 
-test('a new shot line or larger crown cannot inherit an unsafe clearance override',()=>{
-  const tree=[12,6,14,4,0], map={fairwayMarginTrees:[tree]};
-  const holes=z=>[{path:[[0,z],[20,z]]}];
-  const check=(row,paths,course)=>clearFairways([...row],paths,course);
-  assert.equal(check(tree,holes(-3),map).moved,0);
-  assert.equal(check(tree,holes(-3)).moved,1);
-  assert.equal(check(tree,[...holes(-3),...holes(4)],map).removed,1);
-  assert.equal(check([12,6,14,4.1,0],holes(-3),map).moved,1);
+test('players and tests get the same trees: no browser-only pass moves or removes them',async()=>{
+  const source=await readFile(new URL('../../public/golf/js/world.js',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/local-fairways|clearFairways|globalThis\.document/);
+  // The Dale Drive car park's lot is cleared in every environment.
+  for(let i=0;i<world.trees.length;i+=5)
+    if(Math.hypot(world.trees[i]-TOWER[0],world.trees[i+1]-TOWER[1])<TOWER_CLEARING) assert.equal(world.trees[i+3],0);
 });
+

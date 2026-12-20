@@ -56,14 +56,17 @@ export class Launch {
   start() {
     if (this.state !== 'ready') return;
     this.state = 'count'; this.t = 10; this.launchBtn.style.display = 'none';
-    // Engine rumble: looped noise through a low-pass filter.
-    const ctx = this.audio = new AudioContext();
+    // Engine rumble: looped noise through a low-pass filter, into the game's master gain so the Sound switch
+    // (audio.js) silences it too.
+    const sound = this.roam.game?.sound, master = sound?.ctx && sound.master;
+    const ctx = master ? sound.ctx : (this.audio = new AudioContext());
     const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0, last = 0; i < d.length; i++) d[i] = last = (last + .03 * (Math.random() * 2 - 1)) / 1.03;
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 420;
     this.gain = ctx.createGain(); this.gain.gain.value = 0;
-    src.connect(low).connect(this.gain).connect(ctx.destination); src.start();
+    src.connect(low).connect(this.gain).connect(master || ctx.destination); src.start();
+    this.rumble = src;
   }
 
   // A plain capsule with three parachutes; exotics/dragon.glb replaces the capsule if present.
@@ -121,6 +124,7 @@ export class Launch {
     this.state = null;
     if (this.pod) this.pod.visible = false;
     this.ejectBtn.style.display = 'none';
+    this.rumble?.stop(); this.rumble = null;
     this.audio?.close(); this.audio = null;
     this.extras.rocket.position.set(this.pad[0], this.base, this.pad[1]);
     this.extras.rocket.rotation.set(0, 0, 0);

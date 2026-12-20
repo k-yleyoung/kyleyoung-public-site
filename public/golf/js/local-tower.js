@@ -22,6 +22,17 @@ export const BAYS = bays();
 
 const APRON = 23;
 
+/** Radius of the paved lot, ramp and lift around TOWER, in metres. */
+export const TOWER_CLEARING = 25;
+
+/** No trees grow through the car park or its ramp: hide every tree (flat records [x, z, height, crown, ...]) on it. */
+export function clearTowerTrees(trees) {
+  for (let i = 0; i < trees.length; i += 5) {
+    if (Math.hypot(trees[i] - TOWER[0], trees[i + 1] - TOWER[1]) < TOWER_CLEARING) trees[i + 2] = trees[i + 3] = 0;
+  }
+  return trees;
+}
+
 // The lot slopes. Put the floor above the highest ground under it, with a ramp all round,
 // and teach the world that this is flat pavement.
 export function towerBase(world) {

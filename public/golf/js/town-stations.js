@@ -116,7 +116,7 @@ export function townStations(building, layout, env) {
     parts: [['parts department', 'parts-counter', 'parts', 'Visit the parts counter']],
     realty: [['listing gallery', 'listing-board', 'listings', 'Browse home tours'],
       ['agent office', 'sales-desk', 'broker', 'Visit the agent desk']],
-    ymca: [['gymnasium', 'basketball-hoop', 'hoops', 'Shoot hoops']],
+    ymca: [['gymnasium', 'basketball-hoop', 'hoops', 'Play Around the Key']],
   };
   for (const [name, fixture, id, prompt] of desks[key] ?? []) {
     const room = layout.rooms.find(r => r.name === name);

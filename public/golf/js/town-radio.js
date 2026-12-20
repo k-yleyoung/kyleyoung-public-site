@@ -44,6 +44,7 @@ export class CarRadio {
     if (!Object.hasOwn(PROGRAMS, station)) return;
     if (!this.audio) {
       this.audio = new Audio();
+      this.sound?.attachMedia?.(this.audio); // audio.js: the game's sound switch mutes it at once
       this.audio.loop = true;
       this.audio.volume = 0.3;
       this.audio.addEventListener('error', () => {

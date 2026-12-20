@@ -83,9 +83,9 @@ export class Crime {
     addEventListener('keydown', e => {
       if (typing()) return;
       const c = e.code, onFoot = this.roam.player?.mode === 'foot';
-      // Flying or parachuting: the keys belong to the plane (J jumps out, K opens the chute).
-      const air = this.roam.local?.extras.planes;
-      if (air?.flying || air?.chute) return;
+      // Flying or parachuting: the keys belong to the aircraft (river-air.js, J bails out) or the canopy (parachute.js).
+      const air = this.roam.flight;
+      if (air?.active || air?.chute?.active) return;
       if (this.shop.style.display === 'block') { if (c === 'Escape' || c === 'KeyE' || c === 'Tab') this.shop.style.display = 'none'; return eat(e); }
       if (c === 'Tab' && this.roam.player?.mode !== 'golf') { if (!e.repeat) this.inventory(); return eat(e); }
       if (c === 'KeyH' && !e.repeat && (onFoot || this.room || this.roam.player?.mode === 'vehicle')) { this.draw(!this.armed); return eat(e); }
@@ -121,7 +121,7 @@ export class Crime {
   }
 
   draw(on) {
-    if (on && !this.owned.length) return this.roam.hud.toast('You have no gun. Grand River Outfitters sells them (Teleport menu).');
+    if (on && !this.owned.length) return this.roam.hud.toast('You have no gun. Grand River Outfitters sells them.');
     this.armed = on; this.trigger = false; this.armedIn = this.roam.player.mode;
     const cam = this.roam.camera;
     if (on) {
@@ -397,7 +397,7 @@ export class Crime {
   }
 
   smoke() {
-    if (!this.stash) return this.roam.hud.toast('You are out. Locust Leaf has more (Teleport menu).');
+    if (!this.stash) return this.roam.hud.toast('You are out. Locust Leaf has more.');
     this.stash--; this.high = 45; this.save();
     this.talk('Ahh. Everything is a little wavy.', 3);
   }

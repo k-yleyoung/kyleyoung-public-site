@@ -481,6 +481,7 @@ export class Roam {
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
+    hud.on('sound', on => this.game.setSound(on)); // the one master switch (audio.js), shared with the golf menu
     hud.on('sky', value => {
       if (!Object.hasOwn(SKY_OPTIONS,value)) return;
       this.sky=value;
@@ -638,6 +639,7 @@ export class Roam {
     intent = this.trains?.intercept(dt, intent) ?? intent; // train-roam.js: the locomotive's controls while in the cab
     this.roadSnow = snowCover(this.roadSnow, this.sky === 'snow' && this.player.mode !== 'golf', dt);
     if (this.flight?.active) return this.flight.step(dt, intent);
+    if (this.flight?.chute?.active) return this.flight.chute.step(dt, intent);
     if (this.boat?.active) return this.boat.step(dt, intent);
     const p = this.player;
     if (p.mode === 'golf') {
@@ -879,7 +881,6 @@ export class Roam {
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
     }
-    this.local?.extras.collide(v, dt);
     v.moved = true;
     let impact = 0, strongest = null;
     for (const h of hits) {
@@ -2526,8 +2527,6 @@ export class Roam {
   setPaused(on) {
     if (on === this.paused) return;
     if (this.player.mode === 'golf') return;
-    const atlas = this.town?.atlas;
-    if (on && !this.fullMenu && atlas && this.player.mode !== 'down') { if (!atlas.active) atlas.open(); if (atlas.active) return; }
     this.paused = on;
     if (on) {
       if (this.town?.game || this.town?.panel?.isConnected) this.town.close();
@@ -2535,7 +2534,7 @@ export class Roam {
       this.input.unlock();
       this.touch?.release();
       this.neighbor.cancel();
-      this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), jobActive: this.teeFavor?.active,
+      this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), sound: this.game.settings?.sound !== false, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
@@ -2675,9 +2674,8 @@ export class Roam {
 
   updateCamera(dt) {
     if (this.local?.extras.launch.frame(dt)) return;
-    if (this.local?.extras.frame(dt)) return;
     if (this.local?.extras.tower.frame(dt)) return;
-    if (this.local?.extras.planes.frame(dt)) return;
+    if (this.flight?.chute?.camera(dt)) return; // parachute.js: a bail-out from river-air.js
     const p = this.player;
     const c = this.cam;
     if (p.mode === 'golf' && !c.cockpitActive) return;
@@ -2702,7 +2700,6 @@ export class Roam {
       c.hoodActive = false;
       c.fresh = true;
     }
-    if (kind === 'interior' && this.local?.hoops.update(dt)) return;
     if (kind === 'interior' && this.inside.fray?.camera(dt)) return; // aiming indoors: over the shoulder (interior-fray.js)
     if (kind === 'interior' && this.inside.eyeLevel) {
       const a=this.avatar;
@@ -2868,7 +2865,6 @@ export class Roam {
   playFootfall(side, live, indoors = false) {
     const a = this.avatar;
     if (!live || !(side >= 0) || !a.onGround || a.swimming || !this.game.sound?.footfall) return;
-    if (globalThis.localStorage?.getItem('cta.footsteps') !== '1') return; // footsteps are off unless switched on
     const surface = indoors ? SURFACE.BUILDING
       : this.world.streetSurfaceAt?.(a.x, a.z) ?? this.world.surfaceAt(a.x, a.z);
     this.game.sound.footfall(surface, Math.hypot(a.vx, a.vz), side);
@@ -2878,8 +2874,6 @@ export class Roam {
     const { mode } = this.player;
     const sky = mode==='golf'?'auto':this.sky;
     const weather = blendStreetWeather(this.visibleWeather, localForecast(this.systems.sampleWeather(),sky), dt);
-    // Local-only: Settings > Night mode. Off (the default) keeps it daytime.
-    if (globalThis.localStorage?.getItem('cta.night') !== '1') weather.night = weather.twilight = 0;
     weather.manualSky = sky !== 'auto';
     weather.morning = sky === 'dawn' || (sky === 'auto' && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
     weather.snow = mode === 'golf' ? 0 : (this.roadSnow ?? 0);
