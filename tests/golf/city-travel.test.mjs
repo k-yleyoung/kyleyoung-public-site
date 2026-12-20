@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LocalMenu } from '../../public/golf/js/local-menu.js';
+import { devTravel } from '../../public/golf/js/city-atlas.js';
 
+// The developer-only teleport on the city map (shown on the street-view host only). Players travel by cab.
 function driver({ online = true, hint = '' } = {}) {
-  const events = [], menu = Object.create(LocalMenu.prototype);
+  const events = [];
   const vehicle = { x: 2, z: 3 };
-  menu.panel = { style: { display: 'block' } };
-  menu.roam = {
+  const r = {
     course: { roads: [{ pts: [[100, 200], [100, 160]] }] },
     net: { online }, myVehicle: () => vehicle, vehicleExitHint: () => hint,
     exitVehicle: () => { events.push('exit'); return true; },
@@ -14,36 +14,30 @@ function driver({ online = true, hint = '' } = {}) {
     town: { atlas: { active: true }, close: () => events.push('close') },
     teleport: (...at) => events.push(at),
   };
-  return { menu, events, vehicle };
+  return { r, events, vehicle };
 }
 
-test('fast travel releases a shared car in place before the player moves', () => {
-  const { menu, events, vehicle } = driver();
-  menu.spot = [105, 200];
-  menu.press();
+test('developer travel releases a shared car in place before the player moves', () => {
+  const { r, events, vehicle } = driver();
+  devTravel(r, [105, 200]);
   assert.deepEqual(events, ['exit', 'close', 'Vehicle parked. Arriving on foot.', [100, 200, 0]]);
   assert.deepEqual(vehicle, { x: 2, z: 3 });
-  assert.equal(menu.spot, null);
-  assert.equal(menu.panel.style.display, 'none');
 });
 
-test('a moving vehicle keeps its driver and selected destination', () => {
+test('a moving vehicle keeps its driver', () => {
   for (const hint of ['Slow down to exit', 'Land on open ground to exit']) {
-    const { menu, events } = driver({ hint });
-    menu.spot = [105, 200];
-    menu.press();
+    const { r, events } = driver({ hint });
+    assert.equal(devTravel(r, [105, 200]), null);
     assert.deepEqual(events, [hint]);
-    assert.deepEqual(menu.spot, [105, 200]);
   }
 });
 
 test('offline road travel keeps the car and foot travel keeps the precise pin', () => {
-  const { menu, events } = driver({ online: false });
-  menu.go([105, 200]);
+  const { r, events } = driver({ online: false });
+  devTravel(r, [105, 200]);
   assert.deepEqual(events, ['close', [100, 200, 0]]);
-  menu.roam.myVehicle = () => null;
-  menu.roam.net.online = true;
-  menu.spot = [106, 199];
-  menu.press();
+  r.myVehicle = () => null;
+  r.net.online = true;
+  devTravel(r, [106, 199], true);
   assert.deepEqual(events.slice(2), ['close', [106, 199]]);
 });

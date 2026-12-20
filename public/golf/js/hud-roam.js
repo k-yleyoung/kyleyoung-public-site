@@ -7,7 +7,6 @@ import { streetReadout } from './street-readout.js';
 // weapon and ammo, crosshair and hit marker, heat pips, the pause menu and the golf panel.
 // Plain DOM and 2D canvas; no game logic lives here.
 
-import { isMuted, setMuted } from './local-mute.js';
 import { distanceText } from './city-navigation.js';
 import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
@@ -53,8 +52,8 @@ const CITY_CONTROLS = [
   ['High beams / automatic headlights', 'L', 'View / Select', 'High beams'],
   ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude.'],
   ['Helicopter', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
-  ['City map', 'M or click the minimap', 'Start, then City map', 'Tap the minimap'],
-  ['Menu', 'Esc', 'Start', 'Pause'],
+  ['City map', 'M, click the minimap, or Esc then City map', 'Start, then City map', 'Tap the minimap, or Pause then City map'],
+  ['Menu', 'Esc or P', 'Start', 'Pause'],
 ];
 
 function controlGuide(device) {
@@ -70,6 +69,7 @@ function controlGuide(device) {
   select(devices.includes(device) ? device : 'keys');
   return h('details', { class: 'control-guide' }, h('summary', { text: 'Controls' }), choices, rows,
     h('p', { text: 'Colored diamonds on the radar mark nearby players. Open the city map to see friends across town. On the radar, P marks Simpson Park, W marks Chilli Bay, A marks Rogers Pawn & Gun and F marks Waystop Fuel. Golf starts at the clubhouse counter or the first tee.' }),
+    h('p', { text: 'To cross town without driving, pick a place or a pin on the city map and choose Call a cab here. Grand River Cab picks you up at the curb and charges the meter to your card.' }),
     h('p', { text: 'Find equipment in crates and at the armory. Lose police by getting out of sight. Protected places allow weapon display and disable firing.' }));
 }
 
@@ -556,7 +556,7 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
+  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
     const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
@@ -600,14 +600,13 @@ export class RoamHud {
       h('div',{class:'menu-settings'},movement),
       h('p',{text:'At full stride, hold Run to walk instead. Reduced motion steadies the camera. Device motion limits always apply.'}),
       reset,
-      h('h2',{text:'Graphics & weather'}),
+      h('h2',{text:'Sound, graphics & weather'}),
       h('div', { class: 'menu-settings' },
+        h('label', {}, h('span', { text: 'Sound' }),
+          h('input', { type: 'checkbox', checked: sound, onchange: e => this.emit('sound', e.target.checked) }),
+          h('small', { text: 'Every game sound, the car radio and the tape deck. The golf menu shares this switch.' })),
         h('label', {}, h('span', { text: 'Graphics quality' }), qualitySelect,
           h('small', { id: 'roam-quality-hint', text: 'Changes on reload. Resolution adapts while you play.' })),
-        h('label', {}, h('span', { text: 'Mute all sound' }),
-          h('input', { type: 'checkbox', checked: isMuted(), onchange: e => setMuted(e.target.checked) })),
-        h('label', {}, h('span', { text: 'Night mode' }),
-          h('input', { type: 'checkbox', checked: globalThis.localStorage?.getItem('cta.night') === '1', onchange: e => localStorage.setItem('cta.night', e.target.checked ? '1' : '0') })),
         h('label', {}, h('span', { text:'Local sky' }),
           h('select', { class:'field', 'aria-label':'Local sky', onchange:e=>this.emit('sky',e.target.value) },
             ...Object.entries(SKY_OPTIONS).map(([value,text])=>h('option',{value,text,selected:value===sky}))),

@@ -10,6 +10,7 @@ import { FlightFx } from './airport-ground-flightfx.js';
 import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
 import { canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
+import { Parachute } from './parachute.js';
 
 export const SIGHTS = [
   [1550, 1900, 'East Side'],
@@ -94,6 +95,7 @@ export class RiverAir {
     this.active = false;
     this.life = null; // airport-life.js: the boardable parked fleet and the air traffic, once the airport is on the map
     this.frame = null; // the fleet airframe being flown
+    this.chute = new Parachute(r); // parachute.js: after a bail-out, roam.js steps it and lets it hold the camera
     r.on?.('tick', (dt) => this.tick(dt));
     r.on?.('fire', (e) => this.life?.shot(e));
     r.on?.('hit', (e) => this.life?.rammed(e)); // a car hit a parked or taxiing aircraft
@@ -284,10 +286,11 @@ export class RiverAir {
     this.life?.traffic.debris(spec.id, f, spec.span, y);
     let x = f.x - Math.cos(f.heading) * 60, z = f.z - Math.sin(f.heading) * 60;
     for (let d = 0; d < 200 && r.world.buildingAt?.(x, z, true); d += 10) { x += Math.sin(f.heading) * 10; z -= Math.cos(f.heading) * 10; }
-    const chuteStarter = r.local?.extras?.planes?.startChute;
     const heading = f.heading, speed = f.speed;
     this.end('eject');
-    if (chuteStarter) chuteStarter.call(r.local.extras.planes, f.x, y, f.z, heading, speed);
+    // out of the aircraft into freefall, then the canopy (parachute.js) down to wherever it is steered;
+    // without a scene (scripts) straight to the ground beside the wreck
+    if (r.scene && r.world?.heightAt) this.chute.start(f.x, y, f.z, heading, speed);
     else r.teleport?.(x, z, heading)?.catch?.(() => {});
   }
   /** A mid-air collision with traffic (airport-air-traffic.js): the player's aircraft breaks up and falls. */

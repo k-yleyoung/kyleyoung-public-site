@@ -349,7 +349,6 @@ export class TownLife {
       inside.night.open(this,target);
       return;
     }
-    if (key === 'hoops' && venueKey(inside?.b) === 'ymca') { this.r.local.hoops.start(); return; }
     if (squareActivity(this, target)) return;
     if (retailCounter(this, key)) return;
     if (key === 'service-counter') {

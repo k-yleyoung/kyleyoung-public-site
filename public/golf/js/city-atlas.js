@@ -4,6 +4,38 @@ import { CityNavigation, distanceText } from './city-navigation.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
+
+const DEV_HOST = globalThis.location?.origin === 'http://127.0.0.1:4187'; // the same gate as Street view (hud-roam.js)
+
+/**
+ * Developer teleport from the city map: lands on the nearest road point, facing along it (in a car), or on the exact
+ * spot (on foot). A shared car is first released where it stands, so other players never see it jump across town.
+ */
+export function devTravel(r, [x, z], exact = false) {
+  const parked = r.net?.online && r.myVehicle();
+  if (parked) {
+    const hint = r.vehicleExitHint(parked);
+    if (hint) {
+      r.hud.toast(hint);
+      return null;
+    }
+    if (!r.exitVehicle()) return null;
+    r.seatMotion = null;
+  }
+  let best = null,
+    d = 150;
+  if (!exact) for (const road of r.course.roads ?? []) (road.pts ?? []).forEach((p, i) => {
+    const k = Math.hypot(p[0] - x, p[1] - z);
+    if (k < d) {
+      d = k;
+      const q = road.pts[i + 1] ?? road.pts[i - 1] ?? p;
+      best = [p[0], p[1], Math.atan2(q[0] - p[0], p[1] - q[1])];
+    }
+  });
+  if (r.town?.atlas?.active) r.town.close();
+  if (parked) r.hud.toast('Vehicle parked. Arriving on foot.');
+  return r.teleport(...(best ?? [x, z]));
+}
 import { storefrontFor } from './storefronts.js';
 
 const LEGACY_NORTHERN_PLACE_IDS = new Map([
@@ -648,6 +680,21 @@ export class CityAtlas {
         isMarked ? clearLabel : setLabel
       );
     }
+    // Travel across town: Grand River Cab (phone-taxi.js) comes to the curb and drives you there.
+    let cab;
+    if (sel && !sel.peerId && t.r.phone?.bookCab) {
+      cab = h('button', { type: 'button', class: 'at-action', 'data-action': 'cab', onclick: () => {
+        const res = t.r.phone.bookCab({ name: point ? 'your pin' : sel.name, pos: sel.pos });
+        if (!res.ok) { this.notice.textContent = res.message; return; }
+        t.close();
+        t.hud.toast(res.message);
+      } }, icon('car'), 'Call a cab here');
+    }
+    // Developers only, on the street-view host (hud-roam.js): jump straight there.
+    const jump = sel && DEV_HOST && !sel.peerId ? h('button', { type: 'button', class: 'at-action', onclick: () => {
+      t.close();
+      void devTravel(t.r, sel.pos, !t.r.myVehicle?.());
+    } }, icon('locate'), 'Teleport (dev)') : null;
     let feedback;
     if (sel && !sel.peerId) {
       const place = point ? `City map pin (${sel.pos.map(n => n.toFixed(1)).join(', ')})` : sel.name;
@@ -655,9 +702,9 @@ export class CityAtlas {
       feedback = h('a', { class: 'at-feedback', target: '_blank', rel: 'noopener',
         href: `/golf/feedback.html?${params}`, text: 'Send map feedback' });
     }
-    if (route || feedback) parts.push(h('div', { class: 'at-detail-actions' }, route, feedback));
+    if (route || cab || jump || feedback) parts.push(h('div', { class: 'at-detail-actions' }, route, cab, jump, feedback));
     this.detail.replaceChildren(...parts);
-    if (focused) ((focused.matches('.at-feedback') ? feedback : route) ?? this.canvas).focus({ preventScroll: true });
+    if (focused) ((focused.matches('.at-feedback') ? feedback : focused.dataset.action === 'cab' ? cab : route) ?? this.canvas).focus({ preventScroll: true });
   }
   resize() {
     const box = this.stage.getBoundingClientRect(),
@@ -861,11 +908,8 @@ export class CityAtlas {
       const [x, y] = here(e);
       if (Math.hypot(x - p.ox, y - p.oy) > 4) return;
       const target = this.hits.find((h) => Math.hypot(h.x - x, h.y - y) <= h.r);
-      // Local copy: a click marks the spot; Y (or the button) teleports there.
-      const spot = target?.place.pos ?? this.worldAt(x, y);
       if (target) this.select(target.place, false);
       else this.selectPoint(x, y);
-      if (this.place(spot)) this.town.r.local.spot = spot;
     });
     c.addEventListener('pointercancel', (e) => this.pointers.delete(e.pointerId));
   }

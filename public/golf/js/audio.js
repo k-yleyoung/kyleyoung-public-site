@@ -39,6 +39,19 @@ export class Sound {
     this.streetMixer = null;
     this.rainMix = null;
     this.stepBuffers = new Map();
+    this.media = new Set(); // <audio> players outside the Web Audio graph (the car radio, the Grand 6 tape deck)
+  }
+
+  /** Put an audio element under the master switch: muted now if sound is off, and whenever it is turned off. */
+  attachMedia(el) {
+    if (!el) return el;
+    this.media.add(el);
+    el.muted = !this.enabled;
+    return el;
+  }
+
+  detachMedia(el) {
+    this.media.delete(el);
   }
 
   /** Browsers only allow audio after a tap or key press; call this from one. */
@@ -56,6 +69,7 @@ export class Sound {
 
   setEnabled(on) {
     this.enabled = on;
+    for (const el of this.media) el.muted = !on;
     if (!this.master) return;
     const now = this.ctx.currentTime;
     if (!on) {

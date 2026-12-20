@@ -1,5 +1,4 @@
 // Free-roam atlas. Draw the georeferenced background once, then rotate and label the local view.
-import { photo, REGION } from './local-airport.js';
 import { CIVIC_MAP } from './civic-data.js';
 import { fieldRing, hasChillicotheCivicMap, trackLoop } from './civic-geometry.js';
 import { museumCampusWalks } from './museum-campus.js';
@@ -322,7 +321,6 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   g.scale(k / MAP_PX, k / MAP_PX);
   g.translate(-(x - b.minX) * MAP_PX, -(z - b.minZ) * MAP_PX);
   g.imageSmoothingEnabled = true;
-  if (photo().complete && photo().width) g.drawImage(photo(), (REGION.minX - b.minX) * MAP_PX, (REGION.minZ - b.minZ) * MAP_PX, (REGION.maxX - REGION.minX) * MAP_PX, (REGION.maxZ - REGION.minZ) * MAP_PX);
   g.drawImage(base, 0, 0);
   g.restore();
 

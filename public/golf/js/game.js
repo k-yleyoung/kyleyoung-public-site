@@ -44,6 +44,16 @@ const store = {
   set(key, value) { try { localStorage.setItem(`golf.${key}`, JSON.stringify(value)); } catch { /* private mode */ } },
 };
 
+/** A browser that used the old separate city mute (cta.mute) keeps its choice, once, as the game's sound setting. */
+export function migrateMute() {
+  try {
+    const old = localStorage.getItem('cta.mute');
+    if (old == null) return;
+    if (old === '1') store.set('sound', false);
+    localStorage.removeItem('cta.mute');
+  } catch { /* private mode */ }
+}
+
 export class Game {
   /**
    * @param {object} deps
@@ -63,6 +73,7 @@ export class Game {
     this.round = null;
     this.time = 0;
     this.meter = createMeter();
+    migrateMute();
     this.settings = { sound: store.get('sound', true), skipDrive: store.get('skipDrive', false) };
     this.sound.setEnabled(this.settings.sound);
     this.guide = makeAimGuide(world);
@@ -121,9 +132,9 @@ export class Game {
     hud.on('again', () => this.leave(true));
     hud.on('setting', ({ key, value }) => {
       if (key === 'quality') { saveGraphicsQuality(value); return; }
+      if (key === 'sound') { this.setSound(value); return; }
       this.settings[key] = value;
       store.set(key, value);
-      if (key === 'sound') this.sound.setEnabled(value);
     });
     hud.on('swing', time => this.tap(time));
     addEventListener('blur', () => this.cancelSwing());
@@ -166,6 +177,13 @@ export class Game {
       else if (pressed.has('b')) this.backToCart();
       else if (pressed.has('lb') || pressed.has('rb')) this.changeClub(pressed.has('lb') ? -1 : 1);
     }
+  }
+
+  /** The game's one sound switch: golf and city menus both use it, and it is remembered (golf.sound). */
+  setSound(on) {
+    this.settings.sound = !!on;
+    store.set('sound', !!on);
+    this.sound.setEnabled(!!on);
   }
 
   togglePause() {
