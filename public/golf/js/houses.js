@@ -1128,12 +1128,15 @@ function windowAt(W, A, n, s, y0, w, h, o) {
   };
   const inner = outline(0);
   const outer = outline(fw);
+  // Terminate the two jambs on the sill. Its top, nose and underside also
+  // form the lower casing, avoiding a second frame buried in the ledge.
+  if (fittedCasing) outer[0][1] = outer[1][1] = y0;
   const rim = outer.map(([a, y]) => P(a, y, rimDepth));
   const glass = inner.map(([a, y]) => P(a, y, glassDepth));
   if (fittedCasing) {
     const edge = scale(casing, 0.73);
     const back = outer.map(([a, y]) => P(a, y, 0.004));
-    for (let i = 0; i < inner.length; i++) {
+    for (let i = 1; i < inner.length; i++) {
       const j = (i + 1) % inner.length;
       const start = P(...inner[i], rimDepth);
       const end = P(...inner[j], rimDepth);
@@ -1176,10 +1179,14 @@ function windowAt(W, A, n, s, y0, w, h, o) {
       rail(l, r, at - sash, at + sash);
     }
   }
-  // A shallow projecting sill with a top that connects to the casing.
-  const left = l - 0.09; const right = r + 0.09; const sy = y0 - fw + 0.025;
-  W.face([P(left, sy, 0.018), P(right, sy, 0.018), P(right, sy, 0.095), P(left, sy, 0.095)], casing, MAT.PLAIN);
-  W.face([P(left, sy - 0.055, 0.095), P(right, sy - 0.055, 0.095), P(right, sy, 0.095), P(left, sy, 0.095)], scale(casing, 0.90), MAT.PLAIN);
+  const overhang = fittedCasing ? Math.max(.09, fw + .017) : .09;
+  const left = l - overhang, right = r + overhang;
+  const sy = fittedCasing ? y0 : y0 - fw + .025;
+  const bottom = y0 - fw - .03, backDepth = fittedCasing ? .004 : .018;
+  W.face([P(left, sy, backDepth), P(right, sy, backDepth), P(right, sy, .095), P(left, sy, .095)], casing, MAT.PLAIN);
+  W.face([P(left, bottom, .095), P(right, bottom, .095), P(right, sy, .095), P(left, sy, .095)], scale(casing, .90), MAT.PLAIN);
+  if (fittedCasing) W.face([P(left, bottom, .095), P(right, bottom, .095),
+    P(right, bottom, backDepth), P(left, bottom, backDepth)], scale(casing, .73), MAT.PLAIN);
   // Keep the sill, drip cap and shutter fasteners in the facade batch.
   // A cast lintel bears on the masonry beyond the window opening. Painted
   // wood heads instead have a thinner projecting lip with a sloping top.

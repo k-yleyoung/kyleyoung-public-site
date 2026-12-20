@@ -7,6 +7,7 @@ const pane = (u, w, y, h, face, divisions = 1) => ({
   ...picture(u, w, y, h, face), style: 'picture', panes: [divisions, 1],
 });
 const strip = (path, widths) => ({ material: 'concrete', path, widths });
+const shrub=(x,z,width,height,colour='#4d652e')=>({kind:'yard-shrub',c:[x,z],width,height,colour});
 const houses = new Map([
   // Red storm door with sidelights, white rail and shutters, four lights
   // high in the garage door. The low hip continues across the entry.
@@ -49,8 +50,10 @@ const houses = new Map([
     lawn: [118,-435.8,148.9,-417.4],
     fit: { mailbox: false },
     mailbox: { x: 151.34, z: -432.66, heading: .329 },
-    trees: [[134.78,-429.52,4.18,1.94,1.98,1.82,7,1.66,'#6c4144']],
+    trees: [[134.78,-429.52,4.87,2.65,3.19,2.74,34,1.16,'#57333a']],
     add: [
+      shrub(135.64,-423.63,2.51,1.45,'#472a2c'),shrub(137,-423.05,2.13,1.15,'#502633'),
+      shrub(134.12,-429.34,1.54,.95),shrub(136.42,-428.12,2.01,1.04),shrub(124.43,-428.76,2.48,1.22,'#533733'),
       garage(.123,4.94,'#e7e2d6'), lamp(.016), lamp(.232), door(.36,cream,.95,'left'),
       pane(.375,1.27,.57,1.58,'front',2), pane(.504,2.3,.54,1.61,'front',3),
       door(.662,'#513729',.45), lamp(.619), pane(.772,1.54,.56,1.59,'front',2),
@@ -78,8 +81,10 @@ const houses = new Map([
     // sits just above the door and both pairs of shuttered windows.
     mainRoof: { eave: 3.37 },
     lawn: [80,-449.7,111,-436],
-    trees: [[98.64,-445.93,4.09,2.21,2.08,1.97,38,1.22,'#6c873b']],
+    trees: [[98.64,-445.93,4.84,2.19,2.72,2.24,41,1.31,'#5d7136']],
     add: [
+      shrub(93.69,-443.36,1.67,.84,'#44592a'),shrub(95.2,-442.62,1.79,.91,'#485f2c'),
+      shrub(96.83,-441.68,1.67,.81,'#46552d'),shrub(86.25,-446.68,1.71,1.02,'#4e6532'),
       garage(.103,2.55,'#2f3435'), garage(.222,2.55,'#2f3435'), lamp(.163), lamp(.286),
       sash(.344,.78,coal,.84,1.26), sash(.482,2.16,coal,.68,1.42),
       door(.605,'#342f2c',.14), lamp(.651),

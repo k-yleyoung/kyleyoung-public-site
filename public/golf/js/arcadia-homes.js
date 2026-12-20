@@ -57,7 +57,12 @@ const homes = new Map([
     style:siding('#ebece8','#635d55',white),
     add:[
       ...[.308,.748].map(u=>sash(u,1.06,coal,3.41,1.09,'left')),
-      ...[.273,.706].map(u=>sash(u,.82,null,-.24,.73,'left')),
+      sash(.273,.82,null,-.24,.73,'left'),
+      // 3246 resolves the other low opening as a stairwell with a glazed door.
+      {kind:'yard-bin',variant:'cart',c:[-204.13,-455.68]},
+      {kind:'yard-shrub',c:[-212.23,-448.58],width:2.13,height:2.35,colour:'#374628',shape:'cone'},
+      {kind:'yard-shrub',c:[-212.15,-449.76],width:2.26,height:1.15,colour:'#673b42'},
+      {kind:'yard-shrub',c:[-201.54,-449.39],width:1.75,height:2.55,colour:'#425833',shape:'cone'},
       ...[.13,.351,.552].map(u=>sash(u,1.09,coal,3.36,1.15)),
       picture(.183,2.46,.77,1.23),door(.47301,'#675040',.66),lamp(.418),
       garage(.76365,4.63,white),

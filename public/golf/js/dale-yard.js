@@ -101,7 +101,7 @@ export function surveyedYardSolids(building) {
     if (isPatioTable(feature)) solids.push({ id: building.id, poly: planterCorners(feature.c,.54) });
     if (isServiceItem(feature) && feature.kind !== 'yard-grate') {
       const [x,z] = feature.c;
-      const [w,d] = feature.kind === 'yard-bin' ? [.96,.59]
+      const [w,d] = feature.kind === 'yard-bin' ? (feature.variant === 'cart' ? [.33,.39] : [.96,.59])
         : feature.kind === 'yard-ac' ? [acPadHalf,acPadHalf] : [.08,.08];
       solids.push({ id: building.id, poly: fenceCorners([[x,z-d],[x,z+d]], w) });
     }
@@ -608,6 +608,15 @@ function serviceItem(W, f, ground, mat, lin, box) {
     block(0,5.08,.13,.36,.2,.44,dark);
     block(0,5.066,.18,.302,.018,.3,lin('#efe8d6'),mat.STREET_LAMP);
     block(0,1.24,0,.15,.26,.13,steel);
+  } else if (f.variant === 'cart') {
+    block(0,.117,0,.59,.87,.706,steel);
+    block(0,.935,0,.654,.055,.747,iron);
+    block(0,.99,0,.669,.07,.769,dark);
+    block(0,1.027,.372,.71,.054,.074,iron);
+    for (const side of [-1,1]) {
+      block(.288*side,.026,.248,.079,.216,.216,dark);
+      block(.226*side,.19,-.354,.037,.732,.037,iron);
+    }
   } else {
     // Front-loader with fork pockets, a split lid and rolled edges.
     const brown = lin('#57443a');
