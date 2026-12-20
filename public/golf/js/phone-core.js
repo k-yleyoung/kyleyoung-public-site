@@ -20,6 +20,7 @@ export const APPS = Object.freeze([
   { id: 'autos', name: 'Autos', tile: ['#ffb45e', '#e86a1c'] },
   { id: 'homes', name: 'Homes', tile: ['#7fd6c7', '#228f86'] },
   { id: 'bank', name: 'Bank', tile: ['#3d4e7e', '#17223f'] },
+  { id: 'stocks', name: 'Stocks', tile: ['#38d07f', '#10713f'] },
   { id: 'contacts', name: 'Contacts', tile: ['#d7d9dd', '#9da3ad'] },
   { id: 'clock', name: 'Clock', tile: ['#2a2d33', '#0b0c0f'] },
   { id: 'settings', name: 'Settings', tile: ['#a7adb6', '#5d646f'] },
@@ -39,7 +40,7 @@ export const SITES = Object.freeze({
 
 export const CONTACTS = Object.freeze([
   { id: '911', name: 'Emergency 911', number: '911', note: 'Police, ambulance and fire' },
-  { id: 'mechanic', name: 'Mechanic · Dale', number: '660-555-0148', note: 'Brings your personal car' },
+  { id: 'mechanic', name: 'Mechanic · Dale', number: '660-555-0148', note: 'Brings your car, or one from the Dale Drive tower' },
   { id: 'taxi', name: 'Grand River Cab', number: '660-555-0193', note: 'Rides across town' },
   { id: 'dealer', name: 'Grand River Autos', number: '660-555-0120', note: 'Online dealer' },
   { id: 'realty', name: 'Hearthline Realty', number: '660-555-0177', note: 'Homes for sale' },
@@ -139,6 +140,19 @@ export function phoneIntent(i, { driving = false } = {}) {
 }
 
 export const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n || 0)).toLocaleString('en-US');
+
+/** The downloaded cars in the Dale Drive parking tower (roam vehicles 'exotic:<id>'), by their showroom names. */
+export const EXOTIC_NAMES = Object.freeze({
+  mclaren: 'McLaren 720S', bolide: 'Bugatti Bolide', divo: 'Bugatti Divo', corvette: 'Corvette Stingray', mustang: 'Mustang RTR',
+  mache: 'Mustang Mach-E', rb22: 'Red Bull RB22', alphard: 'Toyota Alphard', supra: 'Supra MK4', gt3rs: 'Porsche GT3 RS', f1: 'McLaren F1',
+  f40: 'Ferrari F40', huayra: 'Pagani Huayra', revuelto: 'Lamborghini Revuelto', laferrari: 'LaFerrari', countach: 'Countach',
+  fordgt: 'Ford GT', amg: 'AMG GT3', jesko: 'Koenigsegg Jesko', attack: 'Jesko Attack', m600lt: 'McLaren 600LT', mp45: 'McLaren MP4/5',
+  mp421: 'McLaren MP4-21', gt3: 'Mustang GT3', c8: 'Corvette C8', tesla: 'Tesla Roadster',
+});
+export const exoticName = (vehicleId) => {
+  const id = String(vehicleId ?? '').replace(/^exotic:/, '');
+  return EXOTIC_NAMES[id] ?? id.replace(/^\w/, (c) => c.toUpperCase());
+};
 
 /** Taxi fare in dollars for a straight-line distance in metres: flag fall plus distance, capped. */
 export function taxiFare(metres) {

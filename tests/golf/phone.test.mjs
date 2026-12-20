@@ -88,7 +88,7 @@ test('home grid navigation wraps sideways and stops at the top and bottom rows',
 
 test('apps, sites and contacts are fictional and complete', () => {
   const ids = APPS.map((a) => a.id);
-  for (const id of ['phone', 'messages', 'browser', 'maps', 'camera', 'music', 'settings', 'autos', 'homes', 'bank']) assert.ok(ids.includes(id), id);
+  for (const id of ['phone', 'messages', 'browser', 'maps', 'camera', 'music', 'settings', 'autos', 'homes', 'bank', 'stocks']) assert.ok(ids.includes(id), id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(APPS.filter((a) => a.dock).length, 4);
   for (const s of Object.values(SITES)) assert.match(s.host, /\.cta$/, 'no real domains');

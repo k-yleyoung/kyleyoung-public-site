@@ -2,8 +2,6 @@
 import { Extras, GARAGE, ROCKET } from './local-extras.js';
 import { WTC } from './local-wtc.js';
 import { isMuted, setMuted } from './local-mute.js';
-import { Phone } from './local-phone.js';
-import { Banking } from './local-bank.js';
 import { Hoops } from './local-hoops.js';
 import { Crime } from './local-crime.js';
 
@@ -20,8 +18,6 @@ export class LocalMenu {
   constructor(roam) {
     this.roam = roam;
     this.extras = new Extras(roam);
-    this.phone = new Phone(roam, this);
-    this.bank = new Banking(roam);
     this.hoops = new Hoops(roam);
     this.crime = new Crime(roam);
     this.side = el('div', 'position:fixed;left:384px;top:118px;z-index:1000;width:190px;max-height:75vh;overflow:auto;display:none');
@@ -32,7 +28,7 @@ export class LocalMenu {
     this.panel.className = 'city-destinations';
     const shortcuts = el('div', '');
     shortcuts.className = 'city-shortcuts';
-    shortcuts.append(this.phone.button, this.open, this.panel);
+    shortcuts.append(this.open, this.panel);
     document.body.append(this.side, shortcuts);
     const act = (label, run) => this.side.append(el('button', BTN, label, run));
     const leave = name => () => { roam.town.close(); roam.hud.emit(name); };
@@ -46,7 +42,7 @@ export class LocalMenu {
     for (const [label, name] of [['Your avatar', 'appearance'], ['Homes & land', 'homes'], ['Town guide & jobs', 'town-guide'], ['Street jobs', 'street-jobs'], ['Game day', 'game-day'], ['City Line', 'city-line'], ['Postcard hunt', 'postcards']]) act(label, leave(name));
     act('Settings & controls', () => { roam.town.close(); roam.fullMenu = true; roam.setPaused(true); roam.fullMenu = false; });
     addEventListener('keydown', e => { if (e.code === 'KeyY' && !e.repeat && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) this.press(); });
-    addEventListener('keydown', e => { if (e.code === 'Escape') { this.toggle(false); this.phone.toggle(false); } }, true);
+    addEventListener('keydown', e => { if (e.code === 'Escape') this.toggle(false); }, true);
     setInterval(() => {
       // A marked spot only lasts while the map is open.
       const atlas = !!roam.town?.atlas?.active;
@@ -106,11 +102,11 @@ export class LocalMenu {
     return r.teleport(...(best ?? [x, z]));
   }
 
-  toggle(show = this.panel.style.display === 'none', fromPhone = false) {
+  toggle(show = this.panel.style.display === 'none') {
     if (!show) { this.panel.style.display = 'none'; return; }
     this.roam.wantLock = false;
     this.roam.input.unlock();
-    const back = el('button', BTN + ';position:sticky;top:0;background:#3a2a22', fromPhone ? '‹ Back to phone' : '✕ Close', () => { this.toggle(false); if (fromPhone) this.phone.toggle(true); });
+    const back = el('button', BTN + ';position:sticky;top:0;background:#3a2a22', '✕ Close', () => this.toggle(false));
     this.panel.replaceChildren(back, el('div', 'color:#f3efe2;font:700 15px system-ui;margin:0 0 8px', 'Teleport to'),
       ...this.places().map(([name, pos]) => el('button', BTN, name, () => this.go(pos))));
     this.panel.style.display = 'block';

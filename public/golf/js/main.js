@@ -1,6 +1,7 @@
 // Admit the guest before requesting the city, renderer or map.
 import { RoomSession, roomUrl } from './net.js';
 import { NetLink, WORLD_STATUS } from './city-link.js';
+import { startCloud } from './cloud-save.js';
 
 const gate = document.getElementById('loading');
 const label = document.getElementById('loading-text');
@@ -71,6 +72,7 @@ async function prepare() {
     });
     ready = true;
     showStatus();
+    startCloud(); // the online save (cloud-save.js): uploads progress under this browser's private key
   } catch (err) {
     console.error(err);
     link.stop();

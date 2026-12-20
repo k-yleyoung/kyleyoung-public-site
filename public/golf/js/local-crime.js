@@ -65,7 +65,16 @@ export class Crime {
   }
 
   save() { localStorage.setItem(KEY, JSON.stringify({ owned: this.owned, gun: this.gun, rounds: this.rounds, stash: this.stash })); }
-  pay(n) { const w = this.roam.wallet; w.refresh(); w.cash = Math.max(0, Math.round((w.cash + n) * 100) / 100); w.save(); this.roam.hud.setCash(w.cash); }
+  pay(n) { const w = this.roam.wallet; Promise.resolve(w.awardCash(n)).then(() => this.roam.hud.setCash(w.cash), () => {}); }
+  // Shops take whole dollars from the game wallet, under its lock. Resolves true when paid.
+  spend(price) {
+    const w = this.roam.wallet;
+    return Promise.resolve(w.spend(price)).then(paid => {
+      this.roam.hud.setCash(w.cash);
+      if (paid !== 'paid') this.roam.hud.toast('Not enough cash.');
+      return paid === 'paid';
+    }, () => false);
+  }
   talk(text, s = 2.5) { this.say.textContent = text; this.say.style.display = 'block'; this.sayFor = s; }
 
   listen() {
@@ -360,11 +369,13 @@ export class Crime {
     for (const g of GUNS) {
       const have = this.owned.includes(g.id);
       line(`${g.name} — ${have ? 'owned (equip)' : money(g.price)}   ·  ${g.damage}${g.pellets > 1 ? '×' + g.pellets : ''} dmg, ${g.mag} rds${g.auto ? ', full auto' : ''}`, () => {
-        if (!have) {
-          if (!this.roam.local.bank.spend(g.price, g.name)) return;
-          this.owned.push(g.id); this.rounds[g.id] = g.mag;
-        }
-        this.gun = g.id; this.save(); this.draw(true); this.showShop();
+        const equip = () => { this.gun = g.id; this.save(); this.draw(true); this.showShop(); };
+        if (have) return equip();
+        this.spend(g.price).then(ok => {
+          if (!ok) return;
+          if (!this.owned.includes(g.id)) { this.owned.push(g.id); this.rounds[g.id] = g.mag; }
+          equip();
+        });
       });
     }
     line('Done (E)', () => { s.style.display = 'none'; });
@@ -377,8 +388,10 @@ export class Crime {
     const line = (text, fn) => { const b = document.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#23402c;cursor:pointer' : 'font-size:17px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
     line(`Locust Leaf · cash ${money(this.roam.wallet.cash)} · you have ${this.stash}`);
     for (const [name, price] of STRAINS) line(`${name} — ${money(price)}`, () => {
-      if (!this.roam.local.bank.spend(price, name)) return;
-      this.stash++; this.save(); this.roam.hud.toast(`${name} bought. Press J to light up.`, 'good'); this.showWeed();
+      this.spend(price).then(ok => {
+        if (!ok) return;
+        this.stash++; this.save(); this.roam.hud.toast(`${name} bought. Press J to light up.`, 'good'); this.showWeed();
+      });
     });
     line('Done (E)', () => { s.style.display = 'none'; });
   }
@@ -406,10 +419,9 @@ export class Crime {
     document.exitPointerLock?.();
     this.roam.wallet.refresh();
     s.textContent = ''; s.style.display = 'block';
-    const bank = this.roam.local.bank; bank.accrue();
     const line = (text, fn) => { const b = document.createElement(fn ? 'button' : 'div'); b.textContent = text; b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 12px;border:0;border-radius:8px;color:#fff;font:600 14px system-ui;' + (fn ? 'background:#2c3324;cursor:pointer' : 'font-size:16px;margin-top:8px'); if (fn) { b.type = 'button'; b.onclick = () => { fn(); b.blur(); }; } s.append(b); };
     line('Your stuff');
-    line(`Cash ${money(this.roam.wallet.cash)} · savings ${money(bank.savings)}${bank.card ? ` · card debt ${money(bank.owed)}` : ''}`);
+    line(`Cash ${money(this.roam.wallet.cash)}`);
     line('Guns (click to draw)');
     for (const id of this.owned) line(`${GUN[id].name} · ${this.rounds[id] ?? 0}/${GUN[id].mag}${this.gun === id ? '  ◀ in hand' : ''}`, () => { s.style.display = 'none'; this.gun = id; this.draw(true); });
     line('Weed');

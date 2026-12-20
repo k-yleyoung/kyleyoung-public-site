@@ -1,7 +1,12 @@
+import { CODE_KEY, RETIRED_KEYS, clearProgress } from './cloud-save.js';
+
 const reset = document.getElementById('reset');
 const confirmation = document.getElementById('confirm');
 const cancel = document.getElementById('cancel');
 const status = document.getElementById('result');
+// Settings and device-only data. The progress itself is the online save's key list (cloud-save.js).
+const SETTINGS = ['cta.comfort.v1', 'cta.phone.photos.v1', 'cta.chop.v1', 'cta.mute', 'cta.night', 'cta.footsteps', 'cta.paint', 'cta-landing-assist',
+  'golf.hitEffects', 'golf.sound', 'golf.skipDrive', 'golf.name', 'golf.key', 'golf.quality'];
 function confirmReset(show) {
   confirmation.hidden = !show;
   reset.hidden = show;
@@ -11,14 +16,12 @@ reset.onclick = () => { status.textContent = ''; confirmReset(true); };
 cancel.onclick = () => confirmReset(false);
 document.getElementById('erase').onclick = () => {
   try {
-    for (const key of ['cta.comfort.v1', 'cta.localFavorites.v1', 'cta.pawn-paint.v1', 'cta.appearance.v1', 'cta.wardrobe.v1', 'cta.shop-hangers.v1', 'cta.wallet.v1', 'cta.homes.v1', 'cta.vehicles.v1', 'cta.first-tee-favor.v1', 'golf.hitEffects', 'golf.sound', 'golf.skipDrive', 'golf.name', 'golf.key', 'golf.quality']) localStorage.removeItem(key);
+    clearProgress(localStorage); // money, homes, cars, looks, phone, stocks, unlocks, records (and retired keys)
+    for (const key of [...SETTINGS, ...RETIRED_KEYS]) localStorage.removeItem(key);
+    // This browser forgets its private key, so the online copy is not overwritten by a fresh start; the key still opens it.
+    localStorage.removeItem(CODE_KEY);
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith('cta.postcard.v1.')) localStorage.removeItem(key);
-    }
-    for (const id of ['park-lane-circuit', 'polk-street-loop', 'lakeview-grand-prix']) {
-      const key = `cta.${id}.v1`;
-      localStorage.removeItem(key);
-      localStorage.removeItem(key + '.replay');
+      if (/^cta\.[a-z-]+\.v1\.replay$/.test(key)) localStorage.removeItem(key);
     }
     for (const key of ['golf.seat', 'cta.armory.v1']) sessionStorage.removeItem(key);
     status.textContent = 'Game data cleared.';

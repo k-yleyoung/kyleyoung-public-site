@@ -216,7 +216,7 @@ export class PhoneHomes {
         return { id: l.id, name: l.name, address: l.street ? l.typeLabel + ' · ' + l.street : l.name, price: l.price, beds: l.beds, baths: l.baths,
           floors: b?.style?.form === 'two-storey' || l.type === 'victorian' || l.type === 'farmhouse' ? 2 : 1, sqft: l.sqft,
           garage: l.garage?.bays ?? 0, garageLabel: l.garage?.label ?? null, blurb: l.blurb, features: l.features ?? [], built: l.built, acres: l.acres,
-          x: l.pos?.[0], z: l.pos?.[1], owned: l.status === 'owned', building: b, layout, rooms: layout?.rooms.map((x) => x.name) ?? [] };
+          x: l.pos?.[0], z: l.pos?.[1], owned: l.status === 'owned', sellPrice: l.sellPrice ?? null, building: b, layout, rooms: layout?.rooms.map((x) => x.name) ?? [] };
       });
     }
     this.wallet?.refresh?.();
@@ -260,6 +260,13 @@ export class PhoneHomes {
     this.r.hud?.setCash?.(w.cash);
     if (res.status === 'purchased') this.changed({ kind: 'home', id: listing.id });
     return { status: res.status, ok: res.status === 'purchased', paid: -res.delta };
+  }
+
+  /** Sell an owned home back to Hearthline (Homes API only; the older Homes & land houses cannot be sold). */
+  async sellHome(listing) {
+    if (!this.api?.sellHome) return { status: 'unavailable', ok: false, message: 'Selling is not available.' };
+    const res = await this.api.sellHome(listing.id);
+    return { ...res, ok: res?.ok === true || res?.status === 'sold' };
   }
 
   /** Route the map to a listing or an owned car (Homes API), else a plain map point. */

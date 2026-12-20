@@ -106,6 +106,33 @@ export const PHONE_CSS = `
 .ph-toggle { width: 46px; height: 28px; border-radius: 14px; background: #e5e5ea; position: relative; flex: none; transition: background .2s; }
 .ph-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px #0003; transition: left .2s; }
 .ph-toggle.ph-on { background: #34c759; } .ph-toggle.ph-on::after { left: 20px; }
+/* Text boxes (stock search, amounts, a private key) */
+.ph-field { display: block; width: calc(100% - 24px); box-sizing: border-box; margin: 12px 12px 0; border: 1px solid #c7c7cc; border-radius: 12px; padding: 10px 12px; font: 15px inherit; background: #fff; color: #111; pointer-events: auto; }
+.ph-dark .ph-field { background: #1c1c1e; color: #fff; border-color: #3a3a3c; }
+.ph-keybox { margin: 12px 12px 0; padding: 14px 10px; border-radius: 12px; background: #fff; text-align: center; font: 700 19px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em; user-select: all; -webkit-user-select: all; }
+.ph-dark .ph-keybox { background: #1c1c1e; }
+/* Stocks */
+.st-head { padding: 12px 18px 2px; }
+.st-name { margin: 0; font-size: 13px; color: #6d6d72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-total { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.st-change { font-size: 12.5px; color: #6d6d72; white-space: pre-line; }
+.st-row .st-spark { width: 56px; height: 26px; flex: none; }
+.st-row .st-price { width: 78px; flex: none; text-align: right; display: flex; flex-direction: column; font-size: 14px; }
+.st-row .st-price small { font-size: 12px; }
+.st-svg { display: block; width: 100%; height: 100%; }
+.st-graph { height: 120px; margin: 10px 12px 0; }
+.st-tabs { display: flex; gap: 4px; margin: 8px 12px 0; }
+.st-tabs button, .st-chip { flex: 1; border: 0; border-radius: 9px; padding: 7px 0; background: #e5e5ea; color: #111; font: 600 12.5px inherit; cursor: pointer; }
+.ph-dark .st-tabs button, .ph-dark .st-chip { background: #2c2c2e; color: #fff; }
+.st-tabs button[aria-pressed="true"], .st-chip[aria-pressed="true"] { background: #111; color: #fff; }
+.ph-dark .st-tabs button[aria-pressed="true"], .ph-dark .st-chip[aria-pressed="true"] { background: #fff; color: #111; }
+.st-hold { margin: 12px 12px 0; padding: 10px 12px; border-radius: 12px; background: #fff; font-size: 13px; white-space: pre-line; }
+.ph-dark .st-hold { background: #1c1c1e; }
+.st-chips { display: flex; gap: 5px; margin: 0 12px; }
+.st-trade { display: flex; gap: 8px; margin: 12px 12px 0; }
+.st-trade .ph-pill { flex: 1; padding: 12px; font-size: 15px; border-radius: 13px; }
+.st-buy { background: #1fae5b; } .st-sell { background: #e0483d; }
+.st-status { min-height: 16px; }
 /* Messages */
 .ph-thread { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px 18px; }
 .ph-bubble { max-width: 78%; padding: 8px 12px; border-radius: 18px; background: #e9e9eb; color: #111; font-size: 14px; line-height: 1.32; align-self: flex-start; border-bottom-left-radius: 5px; white-space: pre-line; }
@@ -205,6 +232,9 @@ export const PHONE_CSS = `
 .hl-plan { display: block; margin: 0 12px; width: calc(100% - 24px); height: auto; border-radius: 10px; border: 1px solid #e6e1d8; background: #f2efe6; }
 .hl-buy { display: block; width: calc(100% - 24px); margin: 12px; padding: 13px; border: 0; border-radius: 10px; background: #1f5f56; color: #fff; font: 700 15px inherit; cursor: pointer; }
 .hl-buy:disabled { background: #b9bdb8; }
+.hl-buy.hl-sell { margin-top: 0; background: #fff; color: #b3261e; box-shadow: inset 0 0 0 1.5px #b3261e; }
+.hl-buy.hl-sell[data-sure="1"] { background: #b3261e; color: #fff; }
+.hl-buy.hl-sell:disabled { background: #eee; color: #999; box-shadow: none; }
 /* Bluestem Savings */
 .bs { background: #eef1f6; color: #16213d; min-height: 100%; }
 .bs-head { padding: 14px; background: linear-gradient(135deg, #17223f, #2d4277); color: #fff; }

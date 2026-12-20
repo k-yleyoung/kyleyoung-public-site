@@ -90,6 +90,25 @@ export class HomeStore {
       return true;
     });
   }
+  /**
+   * A home sold: it is no longer owned nor the place you wake up, and its door colour and decor go with it.
+   * Returns {id, stash, spawn} (the safe's contents, and whether it was the respawn point), or null if not owned.
+   */
+  removeOwned(id) {
+    let removed = null;
+    this.change((s) => {
+      const i = s.owned.indexOf(id);
+      if (i < 0) return false;
+      s.owned.splice(i, 1);
+      removed = { id, stash: s.stash[id] ?? {}, spawn: s.spawn === id };
+      if (s.spawn === id) s.spawn = null;
+      delete s.stash[id];
+      delete s.door[id];
+      delete s.decor[id];
+      return true;
+    });
+    return removed;
+  }
   setSpawn(id) {
     return this.change((s) => {
       const next = id && s.owned.includes(id) ? id : null;

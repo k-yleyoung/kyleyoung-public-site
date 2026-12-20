@@ -5,7 +5,9 @@
 import { VEHICLES, VESPER, PIONEER, newVehicle, vehicleStep, vehicleTrim } from './vehicle.js';
 import { layoutFor as interiorLayout, INTERIOR } from './interiors.js';
 import { nearestRoadSpot, distToBox } from './roam-core.js';
-import { MAX_HEALTH } from './combat.js';
+import { MAX_HEALTH, WEAPONS } from './combat.js';
+import { giveWeapon } from './roam-combat.js';
+import { MAX_CASH } from './town-progress.js';
 import { DAY_CYCLE, streetWeatherAt } from './street-weather.js';
 import { HomeStore, DOOR_COLOURS } from './home-store.js';
 import {
@@ -34,6 +36,9 @@ const NET_STALE = 70;
 const now = () => Date.now();
 const token = () => (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2))
   .replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 16);
+/** Hearthline buys a home back for this share of its listed price. */
+export const SELL_SHARE = 0.7;
+export const sellPrice = (home) => Math.floor((home?.price ?? 0) * SELL_SHARE);
 const healthOf = (v) => (v.wrecked ? 0 : Math.max(0, Math.min(100, Math.round((v.health * 100) / VEHICLES[v.kind].health))));
 
 export class HomeLife {
@@ -147,6 +152,7 @@ export class HomeLife {
       id, buildingId, name, type, typeLabel, street, price, beds, baths, sqft, acres, built,
       garage: { ...home.garage }, blurb, features: this.features(home), pos: home.pos.slice(),
       status: this.owns(id) ? 'owned' : 'for-sale',
+      sellPrice: home.market && this.store.owns(id) ? sellPrice(home) : null,
     };
   }
   listings() {
@@ -175,6 +181,91 @@ export class HomeLife {
     this.hud.toast(home.name + ' · yours', 'good');
     this.changed('home', id);
     return this.res(true, 'purchased', home.name + ' is yours. Your keys work on the front door and the garage.', { listing: this.publicListing(home) });
+  }
+  /** Sell a home you bought back to Hearthline for SELL_SHARE of its price, paid into the wallet under its lock. */
+  async sellHome(id) {
+    const home = this.byId.get(id);
+    if (!home) return this.res(false, 'missing', 'That home is not listed.');
+    if (!home.market) return this.res(false, 'invalid', 'This home cannot be sold.');
+    if (!this.store.owns(id)) return this.res(false, 'invalid', 'You do not own this home.');
+    const why = this.blocked();
+    if (why) return this.res(false, 'unavailable', why);
+    if (this.r.player.mode === 'interior' && this.r.inside?.layout?.home === id) return this.res(false, 'unavailable', 'Step outside before you sell it.');
+    const price = sellPrice(home);
+    const w = this.wallet;
+    let removed = null, paid = 0;
+    const outcome = await w.lock(async () => {
+      w.refresh();
+      removed = this.store.removeOwned(id);
+      if (!removed) return 'unavailable';
+      paid = Math.max(0, Math.min(price, MAX_CASH - w.cash));
+      w.cash += paid;
+      w.save();
+      return 'paid';
+    });
+    this.hud.setCash?.(w.cash);
+    if (outcome !== 'paid') return this.res(false, 'unavailable', 'That sale did not go through.');
+    const notes = this.afterSale(home, removed);
+    this.scenery?.rebuild(id);
+    this.r.sfx?.('pickup');
+    this.hud.toast(home.name + ' sold · $' + paid.toLocaleString('en-US'), 'good');
+    this.changed('home', id);
+    return this.res(true, 'sold', [home.name + ' sold for $' + paid.toLocaleString('en-US') + '.', ...notes].join(' '), { paid, listing: this.publicListing(home) });
+  }
+  /** After a sale: the gun safe, the cars in its garage and curb deliveries to that address. Returns notes for the player. */
+  afterSale(home, removed) {
+    const notes = [];
+    if (removed.spawn) notes.push('It was where you wake up; pick another home for that.');
+    const guns = Object.entries(removed.stash ?? {});
+    if (guns.length) {
+      // The movers take the safe to another home you own; with none left, you take the guns with you.
+      const other = this.ownedList().find((x) => x.id !== home.id);
+      if (other) {
+        if (!other.market && !this.store.owns(other.id)) this.store.addOwned(other.id); // as setSpawnHome does
+        const merged = { ...this.store.stash(other.id) };
+        for (const [gun, [n, rounds]] of guns) { const had = merged[gun] ?? [0, 0]; merged[gun] = [had[0] + n, had[1] + rounds]; }
+        this.store.setStash(other.id, merged);
+        notes.push('The movers took your gun safe to ' + other.name + '.');
+      } else if (this.r.loadout) {
+        const l = this.r.loadout;
+        for (const [gun, [, rounds]] of guns) {
+          const w = WEAPONS[gun];
+          if (!w) continue;
+          if (w.melee || rounds > 0) giveWeapon(l, gun, w.melee ? 1 : rounds);
+          else { l.owned[gun] = true; l.clip[gun] = l.clip[gun] ?? 0; }
+        }
+        this.r.armoryGear?.save(l);
+        this.r.updateCombatHud?.();
+        notes.push('You took the guns from its safe with you.');
+      }
+    }
+    let rehomed = 0, outside = 0, coming = 0;
+    for (const car of this.cars.list()) {
+      if (car.status === 'delivering' && car.home === home.id) this.cars.update(car.id, { home: null });
+      if (car.status !== 'garage' || car.home !== home.id || this.veh(car)?.driver) continue;
+      this.despawn(car.id);
+      const dest = this.nearestHome(car.kind);
+      const bay = dest ? this.freeBay(dest, car.kind, car.id) : -1;
+      const spot = bay < 0 ? this.roadSpot(home.pos[0], home.pos[1], car.kind, 80) : null;
+      if (bay >= 0) {
+        this.cars.update(car.id, { status: 'garage', home: dest.id, bay, pos: null, via: 'garage' });
+        this.spawn(this.cars.get(car.id));
+        rehomed++;
+      } else if (spot) {
+        this.cars.update(car.id, { status: 'street', home: null, bay: null, pos: [spot[0], spot[1]], heading: spot[2] });
+        const v = this.spawn(this.cars.get(car.id), spot);
+        if (v) v.moved = true;
+        outside++;
+      } else {
+        this.cars.update(car.id, { status: 'delivering', via: 'mechanic', eta: now() + MECHANIC_ETA, home: null, bay: null, drop: null });
+        coming++;
+      }
+      this.changed('vehicle', car.id);
+    }
+    if (rehomed) notes.push((rehomed > 1 ? 'Your cars were' : 'Your car was') + ' moved to the garage at another home you own.');
+    if (outside) notes.push((outside > 1 ? 'Your cars are' : 'Your car is') + ' parked on the street outside.');
+    if (coming) notes.push('Dale will bring ' + (coming > 1 ? 'your cars' : 'your car') + ' round to you.');
+    return notes;
   }
   setSpawnHome(id) {
     if (id != null && !this.owns(id)) return false;

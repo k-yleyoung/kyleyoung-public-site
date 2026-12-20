@@ -291,6 +291,21 @@ export class PhoneBrowser {
       if (res.ok) this.render(true);
       else { status.textContent = res.message || (res.status === 'unaffordable' || res.status === 'insufficient' ? 'Not enough funds.' : 'This home is unavailable.'); buy.disabled = false; }
     }, { disabled: l.owned || cash < l.price, 'data-primary': '' });
+    // Hearthline buys back a home you bought; two taps, so a stray press never sells your house.
+    const share = l.price > 0 && l.sellPrice != null ? Math.round((l.sellPrice / l.price) * 100) : 0;
+    const sell = l.owned && l.sellPrice != null ? btn('hl-buy hl-sell', 'Sell to Hearthline · ' + money(l.sellPrice), async () => {
+      if (sell.dataset.sure !== '1') {
+        sell.dataset.sure = '1';
+        sell.textContent = 'Tap again to sell for ' + money(l.sellPrice);
+        status.textContent = 'Hearthline pays ' + share + '% of the listed price. Cars in its garage and guns in its safe move out.';
+        return;
+      }
+      sell.disabled = true;
+      status.textContent = 'Closing…';
+      const res = await ph.sellHome(l);
+      if (res.ok) this.render(true);
+      else { status.textContent = res.message || 'The sale did not go through.'; sell.disabled = false; }
+    }) : null;
     const plan = l.layout ? floorPlan(l.layout) : null;
     return h('div', { class: 'hl hl-detail' },
       h('div', { class: 'hl-head' }, h('div', { class: 'hl-logo' }, 'Hearth', h('span', { text: 'line' })), h('small', { text: 'Balance ' + money(cash) })),
@@ -299,7 +314,7 @@ export class PhoneBrowser {
         .map(([v, k]) => h('div', {}, h('b', { text: String(v) }), h('small', { text: k })))),
       l.blurb ? h('p', { class: 'ph-note', text: l.blurb }) : null,
       h('p', { class: 'ph-note', text: [l.sqft && l.sqft.toLocaleString('en-US') + ' sq ft', l.built && 'Built ' + l.built, l.acres && l.acres + ' acres', l.garageLabel, ...(l.features ?? []).filter((f) => f !== l.garageLabel)].filter(Boolean).join(' · ') || (l.rooms?.length ? [...new Set(l.rooms)].join(', ') : '') }),
-      plan, buy, status,
+      plan, buy, sell, status,
       h('p', { class: 'ph-note', text: 'Show yourself around any time. Your homes are listed on the map.' }),
       btn('ph-pill ph-wide ph-quiet', 'Show on map', () => ph.markOnMap([l.x, l.z], l.name, l.id)));
   }

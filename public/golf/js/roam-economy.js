@@ -12,6 +12,9 @@ const GEAR_KEY = 'cta.armory.v1';
 export const SHOP_ITEMS = COUNTER;
 const SHOP = new Map(SHOP_ITEMS.map((item) => [item.weapon, item]));
 const amount = (value, max, fallback = 0) => Number.isSafeInteger(value) && value >= 0 ? Math.min(value, max) : fallback;
+// The balance is whole dollars. An older save with cents in it (Brett's bank and stocks wrote them) keeps its
+// dollars instead of falling back to the starting cash.
+const dollars = (value, max, fallback) => Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), max) : fallback;
 
 function browserStorage(name) {
   try { return globalThis[name] ?? null; } catch { return null; }
@@ -40,7 +43,7 @@ export class LocalWallet {
     const saved = read(this.storage, WALLET_KEY);
     if (!saved) return;
     this.town = readTown(saved.town);
-    this.cash = amount(saved.cash, MAX_CASH, ECONOMY.startingCash);
+    this.cash = dollars(saved.cash, MAX_CASH, ECONOMY.startingCash);
     this.readyAt = amount(saved.readyAt, Number.MAX_SAFE_INTEGER);
   }
 
@@ -103,6 +106,19 @@ export class LocalWallet {
     });
   }
 
+  /** Pay a whole-dollar price and apply the purchase under the lock: 'paid', 'unaffordable' or 'unavailable'. */
+  spend(price, apply = () => true) {
+    return this.lock(async () => {
+      this.refresh();
+      const sum = Math.round(price);
+      if (!(sum >= 0) || this.cash < sum) return 'unaffordable';
+      if (await apply() === false) return 'unavailable';
+      this.cash -= sum;
+      this.save();
+      return 'paid';
+    });
+  }
+
   awardCash(sum) {
     return this.lock(() => {
       this.refresh();
@@ -128,6 +144,33 @@ export class LocalWallet {
       return { status: 'bought', item };
     });
   }
+}
+
+/** Brett's separate bank (removed) kept savings and a credit card beside the wallet in this key. */
+export const LEGACY_BANK_KEY = 'cta.bank.v1';
+
+/**
+ * Close the old bank once: its savings, less any card debt, are paid into the wallet under its lock (a larger debt
+ * is forgiven, never taken from cash), and the old record is removed. Resolves to the dollars paid in.
+ */
+export async function closeLegacyBank(wallet, storage = browserStorage('localStorage')) {
+  let raw = null;
+  try { raw = storage?.getItem(LEGACY_BANK_KEY) ?? null; } catch { raw = null; }
+  if (raw == null || !wallet) return 0;
+  let saved = null;
+  try { saved = JSON.parse(raw); } catch { saved = null; }
+  const savings = Number.isFinite(saved?.savings) && saved.savings > 0 ? saved.savings : 0;
+  const owed = Number.isFinite(saved?.owed) && saved.owed > 0 ? saved.owed : 0;
+  const net = Math.max(0, Math.floor(savings) - Math.ceil(owed));
+  const run = () => {
+    if (storage.getItem(LEGACY_BANK_KEY) == null) return 0; // another tab closed it first
+    wallet.refresh();
+    const paid = Math.min(net, MAX_CASH - wallet.cash);
+    if (paid > 0) { wallet.cash += paid; wallet.save(); }
+    storage.removeItem(LEGACY_BANK_KEY);
+    return paid;
+  };
+  return typeof wallet.lock === 'function' ? wallet.lock(run) : run();
 }
 
 // Paid gear survives a same-tab reload with its actual ammo. Pickups keep their ordinary lifetime.

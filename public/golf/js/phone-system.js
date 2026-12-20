@@ -5,7 +5,7 @@
 // placeHand() for the local avatar. Everything else hangs off events and DOM listeners owned here.
 import * as THREE from 'three';
 import { APPS, SHORTCUTS, CONTACTS, EMERGENCY, PHONE_KEY, PAD_HOLD, phoneAllowed, gameClock, signalBars, batteryStep, phoneIntent,
-  pushMessage, unreadCount, ledgerEntry, money, stamp, taxiFare, PHOTO_LIMIT, keepPhoto, photosFrom } from './phone-core.js';
+  pushMessage, unreadCount, ledgerEntry, money, stamp, taxiFare, PHOTO_LIMIT, keepPhoto, photosFrom, exoticName } from './phone-core.js';
 import { PhoneView, glyph } from './phone-view.js';
 import { PhoneAudio } from './phone-audio.js';
 import { PhoneHand } from './phone-hand.js';
@@ -22,8 +22,13 @@ import { streetJobCount } from './street-jobs.js';
 import { LOOKS } from './people.js';
 import { EmsSystem } from './ems-system.js';
 import { CabRide } from './phone-taxi.js';
+import { trade } from './phone-stocks.js';
+import { closeLegacyBank } from './roam-economy.js';
+import { vehicleStep } from './vehicle.js';
 
 const SAVE_KEY = 'cta.phone.v1';
+const VALET_SECONDS = 8; // Dale's valet driving a car down from the Dale Drive tower
+const AIRPORT_LOT = [5152, 3414.6]; // the KCHT terminal car park (airport-ground-map.js), when the atlas has no airport
 const PASS_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'F5', 'F11', 'F12']);
 const DEFAULT_PREFS = { sounds: true, vibrate: true, appearance: 'auto', wallpaper: 'river', ringtone: 'riverside', station: 'county' };
 const COLOURS = ['linear-gradient(#7aa0c8,#3c5f86)', 'linear-gradient(#f28a3d,#c4521a)', 'linear-gradient(#2c7a6f,#1f5f56)', 'linear-gradient(#a78bfa,#6d28d9)', 'linear-gradient(#5fd16f,#2aa44a)'];
@@ -92,6 +97,12 @@ export class PhoneSystem {
         { type: 'site', site: 'autos', label: 'Visit the showroom' }, { silent: true });
     }
     this.updateBadge();
+    // Brett's separate bank is gone: its savings (less any card debt) were paid into this account once.
+    Promise.resolve(closeLegacyBank(roam.wallet, this.storage)).then((paid) => {
+      if (!(paid > 0)) return;
+      roam.hud?.setCash?.(roam.wallet.cash);
+      this.text('Bluestem Savings', `Your old savings account is closed. ${money(paid)} was moved into your checking account.`);
+    }).catch(() => {});
   }
 
   // ---------- persistence (phone-owned: settings, texts, call log, observed bank history) ----------
@@ -223,7 +234,7 @@ export class PhoneSystem {
       browser: () => this.browser.page(opts.site ?? 'start', opts.params ?? {}),
       messages: () => apps.messagesPage(this), phone: () => apps.phonePage(this), contacts: () => apps.contactsPage(this),
       maps: () => apps.mapsPage(this), camera: () => apps.cameraPage(this), music: () => apps.musicPage(this), photos: () => apps.galleryPage(this, { app: true }),
-      clock: () => apps.clockPage(this), settings: () => apps.settingsPage(this),
+      clock: () => apps.clockPage(this), settings: () => apps.settingsPage(this), stocks: () => apps.stocksPage(this),
     };
     if (!builders[id]) return false;
     if (this.activeCall?.state === 'ringing') this.activeCall.hangup();
@@ -706,6 +717,31 @@ export class PhoneSystem {
     return res;
   }
 
+  /** Sell an owned home back to Hearthline (home-life.js sellHome); the ledger labels the payment. */
+  async sellHome(listing) {
+    this.watchWallet();
+    this.nextLabel = 'Hearthline Realty · sold ' + listing.name;
+    const res = await this.homes.sellHome(listing);
+    this.r.wallet?.refresh?.();
+    this.r.hud?.setCash?.(this.r.wallet?.cash ?? 0);
+    this.watchWallet();
+    this.nextLabel = null;
+    if (res.ok) this.text('Hearthline Realty', res.message || `${listing.name} is sold.`, null, { silent: this.isOpen });
+    return res;
+  }
+
+  /** Buy or sell shares (phone-stocks.js trade, under the wallet lock); the ledger labels the payment. */
+  async tradeStock(order) {
+    const w = this.r.wallet;
+    this.watchWallet();
+    this.nextLabel = 'Stocks · ' + (order.side === 'buy' ? 'bought ' : 'sold ') + String(order.symbol ?? '').toUpperCase();
+    const res = await trade(w, this.storage, order);
+    this.r.hud?.setCash?.(w?.cash ?? 0);
+    this.watchWallet();
+    this.nextLabel = null;
+    return res;
+  }
+
   homesChanged(e) {
     if (e?.kind === 'vehicle' || e?.kind === 'delivery') this.watchDeliveries();
   }
@@ -878,6 +914,61 @@ export class PhoneSystem {
     });
   }
 
+  // ---------- valet: the downloaded cars in the Dale Drive parking tower ----------
+
+  /** The tower's cars nobody is driving: [{id, name}]. */
+  valetCars() {
+    const out = [];
+    for (const v of this.r.vehicles?.values?.() ?? []) {
+      if (typeof v.id === 'string' && v.id.startsWith('exotic:') && !v.driver && !v.wrecked) out.push({ id: v.id, name: exoticName(v.id) });
+    }
+    return out;
+  }
+
+  valetReason() {
+    const r = this.r, p = r.player;
+    if (r.heatState?.level) return 'Not with the police around. Call me when it’s quiet.';
+    if (p.mode === 'interior') return 'Head outside to the street and call me again.';
+    if (p.mode === 'vehicle') return 'Park and step out, and I’ll bring it to you.';
+    if (p.mode !== 'foot') return 'I can’t get a car to you there.';
+    return '';
+  }
+
+  valet(call, car) {
+    const reason = this.valetReason();
+    if (reason) { call.say(reason); call.end(2.2); return; }
+    call.say(`Sure thing. My valet will bring the ${car.name} down from the tower on Dale Drive and park it near you.`);
+    call.end(2.4);
+    this.later(VALET_SECONDS, () => this.valetArrive(car.id));
+  }
+
+  /** A safe place for the car near the player: a clear parking spot in front (walls, water, other cars), else the nearest clear road. */
+  valetSpot(v) {
+    const r = this.r, p = r.player;
+    const heading = p.heading ?? r.avatar?.heading ?? r.cam?.yaw ?? 0;
+    let spot = null;
+    try { spot = r.town?.parkingSpot?.({ x: p.x, z: p.z, heading: heading + Math.PI }, 'coupe', v) ?? null; } catch { spot = null; }
+    if (!spot) { try { spot = r.homes?.roadSpot?.(p.x, p.z, 'coupe', 120) ?? null; } catch { spot = null; } }
+    return spot;
+  }
+
+  valetArrive(id, tries = 0) {
+    const r = this.r, v = r.vehicles?.get(id), name = exoticName(id);
+    if (!v || v.driver) { this.text('Mechanic · Dale', `Someone has the ${name} out right now. Try another car.`); return; }
+    if (r.player.mode !== 'foot') {
+      if (tries < 6) this.later(5, () => this.valetArrive(id, tries + 1));
+      else this.text('Mechanic · Dale', `I couldn’t find you to hand over the ${name}. Call me again from the street.`);
+      return;
+    }
+    const spot = this.valetSpot(v);
+    if (!spot) { this.text('Mechanic · Dale', `I couldn’t find a safe place to leave the ${name} near you. Walk to an open street and call me again.`); return; }
+    const [x, z, heading] = spot;
+    Object.assign(v, { x, z, heading, y: r.world?.heightAt?.(x, z) ?? v.y, speed: 0, lat: 0, steer: 0, pitch: 0, roll: 0, air: 0, tip: 0, tipRate: 0, moved: true });
+    try { vehicleStep(v, {}, r.world, 1 / 60); } catch { /* settles on the next step */ }
+    v.speed = 0;
+    this.text('Mechanic · Dale', `Your ${name} is parked near you. Keys are in it.`, { type: 'map', pos: [x, z], name });
+  }
+
   // ---------- cab ----------
 
   taxiReason() {
@@ -897,9 +988,12 @@ export class PhoneSystem {
     if (wp) out.push({ name: 'My waypoint', pos: wp });
     for (const l of this.homes.ownedHomes().slice(0, 2)) out.push({ name: 'Home · ' + l.name, pos: l.pos });
     const places = (r.town?.atlas?.places ?? []).filter((x) => x.pos && Math.hypot(x.pos[0] - p.x, x.pos[1] - p.z) > 220);
+    // The airport: Livingston County's KCHT, out past the east edge of town (the terminal car park).
+    const airport = places.find((x) => x.id === 'airport');
+    out.push({ name: 'Airport · KCHT', pos: airport?.pos ?? AIRPORT_LOT });
     const wanted = ['dealer', 'garage', 'realty', 'park', 'courthouse', 'hospital', 'club'];
     places.sort((a, b) => (wanted.findIndex((w) => String(a.id).toLowerCase().includes(w)) + 1 || 99) - (wanted.findIndex((w) => String(b.id).toLowerCase().includes(w)) + 1 || 99) || a.name.localeCompare(b.name));
-    for (const pl of places) if (out.length < 6 && !out.some((o) => o.name === pl.name)) out.push({ name: pl.name, pos: pl.pos });
+    for (const pl of places) if (out.length < 6 && pl !== airport && !out.some((o) => o.name === pl.name)) out.push({ name: pl.name, pos: pl.pos });
     return out.filter((d) => Math.hypot(d.pos[0] - p.x, d.pos[1] - p.z) > 60);
   }
 
