@@ -24,7 +24,7 @@ const cladding = (u0, u1, material, colour, y1, y0 = -.08) =>
   ({ kind: 'cladding', u0, u1, material, colour, y0, y1 });
 const bed = (u, w, depth, clumps, bloom, out = depth / 2 + .16) =>
   ({ kind: 'flower-bed', u, w, depth, clumps, bloom, out });
-const bush = (u, w, h, colour = olive, out = .92) => ({ kind: 'shrub', u, w, h, colour, out });
+const bush = (u, w, h, colour = olive, out = .92, face = front) => ({ kind: 'shrub', u, w, h, colour, out, face });
 const row = (us, w, h, colour, out) => us.map(u => bush(u, w, h, colour, out));
 const siding = (wallColour, roofColour, trim = white) => ({ wall: 'siding', wallColour, roofColour, trim });
 const brick = (wallColour, roofColour, trim = white) => ({ wall: 'brick', wallColour, roofColour, trim });

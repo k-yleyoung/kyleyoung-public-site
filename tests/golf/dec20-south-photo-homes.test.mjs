@@ -16,7 +16,7 @@ const live = new Map(w.course.buildings.map(b => [b.id, b]));
 const MAPPED = {
   1026501641: 'house', 177905283: 'house', 360287731: 'house', 72795455: 'house', 264941344: 'house',
   10121912: 'house', 478049675: 'house', 677286834: 'house', 554564783: 'house', 573014743: 'house',
-  910007212: 'house', 299054384: 'garage', 570287853: 'commercial',
+  910007212: 'house', 299054384: 'garage', 570287853: 'commercial', 951370401: 'house',
 };
 // The live map already carries the photo layer; strip it to refit the measured building.
 const unfitted = id => {
@@ -79,6 +79,7 @@ test('shops mapped as houses are re-kinded, the rest keep their kind', () => {
   assert.equal(byId(72795455).kind, 'garage');
   assert.equal(byId(299054384).kind, 'garage');
   assert.equal(byId(570287853).kind, 'commercial');
+  assert.equal(byId(951370401).kind, 'commercial');
   for (const id of [823003973, 154577821, 893066924, 823000741, 823001290]) assert.equal(byId(id).kind, 'industrial', String(id));
 });
 
@@ -90,6 +91,21 @@ test('the street hook really reaches every listed building in the live world', (
     assert.deepEqual(b.fit.streetReference, byId(id).fit.streetReference, String(id));
     assert.equal(b.kind, byId(id).kind, String(id));
   }
+});
+
+test('the animal hospital stands at its Washington front grade, not 2 m into the slope', () => {
+  // The lot falls about 2.7 m to the east; 1792 shows the front wall and door
+  // at the walk, so the floor follows the front corners, not the median corner.
+  const b = live.get(951370401);
+  const front = [[242.66, 3647.63], [242.88, 3633.31]].map(([x, z]) => ground(x, z));
+  const built = buildBuilding(new GeoBuffer(), b, { ground, lod: 'near', yardWorld: w });
+  assert.deepEqual(built.warnings, []);
+  for (const g of front) assert.ok(built.floor >= g && built.floor - g < .5, built.floor + ' ' + g);
+  assert.ok(Math.min(...b.poly.map(([x, z]) => ground(x, z))) < built.floor - 2.4);
+  const kinds = kind => b.fit.features.filter(f => f.kind === kind && f.face === 'front');
+  assert.equal(kinds('door').length, 1);
+  assert.equal(kinds('window').length, 2);
+  assert.equal(b.fit.noSign, true);
 });
 
 test('photo details survive into the fits', () => {

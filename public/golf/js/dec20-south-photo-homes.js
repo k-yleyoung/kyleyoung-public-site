@@ -25,9 +25,6 @@
 //   6066600, 695491910: hidden behind trees, fences or other buildings.
 // - 152650262 Country Carpet: the south-workshops dock model from 621 stands;
 //   2013 and 621 show only its blank east wall and one man door.
-// - 951370401 animal hospital: in the game it stands about 2.5 m into the
-//   terrain (only its roof shows in a 1792 render), so a wall fit would not
-//   be seen; the ground there needs fixing first.
 // - 933777003 Big O Tires: the 1-2 storey false front (about 8.5 m in 2021)
 //   is far above the measured 5.2 m roof, and the open service bays need
 //   interiors; 525247376 bank: 36 m away behind a tree, and its drive-through
@@ -40,7 +37,7 @@
 //   hiding the front, or seen only obliquely.
 import { frontage as dsFrontage, applyStreetFit as dsApplyStreetFit } from './neighborhood-photo-fits.js';
 
-const { white: dsWhite, door: dsDoor, drain: dsDrain, cladding: dsCladding } = dsFrontage;
+const { white: dsWhite, door: dsDoor, drain: dsDrain, cladding: dsCladding, bush: dsBush } = dsFrontage;
 
 // Ribbed steel walls under a steel roof.
 const dsSteel = (wallColour, roofColour, trim = wallColour, metalPanelWidth = .91) =>
@@ -224,6 +221,41 @@ dsSurvey('North Washington Street', [208.92, 3543.6], [
         plane: { origin: [234.37, 3534.6], elevation: 222.43, gradient: [1.67, 0] } },
       ...[.1035, .2985, .501].map(u => dsWin(u, 2.2, .86, 1.7, 'front', '#f2f2ee')),
       dsDrain(.985, 'front')],
+  }],
+]);
+
+// North Washington Street at the animal hospital, from the 1792 position (west).
+// The lot falls about 2.7 m from the Washington front to the east wall. Without
+// a door the generic floor took the median corner height, 1.9 m below the front
+// grade, so only the roof showed; the photographed floor sits at the front walk.
+const AH_FLOOR = 220.2, AH_ANGLE = .0154;
+const ahBand = face => ({ kind: 'cladding', face, u0: 0, u1: 1, y0: 2.72, y1: 3.3, material: 'siding', colour: '#e8e4d4', projection: .3 });
+const ahWin = (u, w, face = 'front') =>
+  ({ kind: 'window', face, u, w, y: 1.22, h: 1.06, style: 'picture', panes: [1, 1], frame: '#ecebe6', casingColour: '#ecebe6' });
+dsSurvey('North Washington Street', [212.22, 3641.84], [
+  // Red brick single storey under a low white standing-seam hip roof with a
+  // deep cream ribbed soffit and fascia all round. Washington front, from
+  // the north: the lettering (left blank), a picture window, a white-framed
+  // glass door and a second picture window, a low bush bed left of the door
+  // and a big bush at the south corner (1792, 1789, 1790). South wall: a
+  // window near the front corner and a narrower one further back, the brick
+  // running down with the falling ground (1795). North and east walls unseen.
+  [951370401, [1792, 1789, 1790, 1795], {
+    kind: 'commercial',
+    style: { wall: 'brick', wallColour: '#94503f', trim: '#e8e4d4', roof: 'hip', roofColour: '#e2e4e1', roofMaterial: 'metal',
+      form: 'commercial', condition: 'good' },
+    fit: {
+      noSign: true, floor: AH_FLOOR, blankFaces: ['back', 'left'],
+      foundation: { height: .25, material: 'brick', colour: '#8a4636' },
+      parts: [
+        { c: [248.85, 3640.58], w: 14.32, d: 12.15, angle: AH_ANGLE, type: 'hip', ridgeDir: AH_ANGLE, eave: 3.3, ridge: 4.55, datum: AH_FLOOR },
+        { c: [257.9, 3636.72], w: 6.36, d: 5.93, angle: AH_ANGLE, type: 'hip', ridgeDir: AH_ANGLE, eave: 3.3, ridge: 4.3, datum: AH_FLOOR }],
+    },
+    add: [
+      ahBand('front'), ahBand('right'), ahBand('back'), ahBand('left'),
+      ahWin(.556, 1.4), { kind: 'door', face: 'front', u: .702, w: .95, h: 2.15, glass: true, colour: '#ecebe6' }, ahWin(.856, 1.39),
+      ahWin(.06, 1.3, 'right'), ahWin(.33, 1.0, 'right')],
+    planting: [dsBush(.42, 1.6, .9, '#3f5a2c', 1.0), dsBush(.53, 1.3, .8, '#4a6a30', 1.0), dsBush(.95, 3.0, 2.4, '#3f5f2c', 1.7)],
   }],
 ]);
 

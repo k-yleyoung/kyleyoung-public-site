@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import './three-register.mjs';
 import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
-import { neighborhoodPhotoFit } from '../../public/golf/js/neighborhood-photo-fits.js';
+import { frontage, neighborhoodPhotoFit } from '../../public/golf/js/neighborhood-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -107,4 +107,23 @@ test('procedural bungalow heads distinguish masonry lintels, wood cornices and t
   assert.ok(projects(wood, .116, MAT.PLAIN));
   assert.ok(projects(plain, .082, MAT.PLAIN));
   assert.deepEqual(render(1001, 'siding').pos, wood.pos);
+});
+
+test('a shrub given a face is planted on that wall, otherwise on the front', () => {
+  assert.equal(frontage.bush(.5, 1, .8).face, 'front');
+  assert.equal(frontage.bush(.5, 1, .8, '#4a6a30', 1.2, 'left').face, 'left');
+  assert.ok(frontage.row([.2, .4], 1, .7).every(f => f.face === 'front'));
+  // Photo fits that pass the face: the side shrubs of 1145, 1146, 4346 and 4353
+  // stand beside those walls in the live world, not along the street front.
+  const faces = id => world.course.buildings.find(b => b.id === id).fit.planting
+    .filter(f => f.kind === 'shrub').map(f => f.face);
+  assert.deepEqual(faces(604461235), ['left']);
+  assert.deepEqual(faces(686030197), ['right']);
+  assert.deepEqual(faces(667335402), ['right']);
+  assert.deepEqual(faces(19632499), ['left', 'left']);
+  for (const id of [604461235, 686030197, 667335402, 19632499]) {
+    const b = world.course.buildings.find(b => b.id === id);
+    const built = buildBuilding(new GeoBuffer(), b, { ground, lod: 'near', yardWorld: world });
+    assert.deepEqual(built.warnings, [], String(id));
+  }
 });

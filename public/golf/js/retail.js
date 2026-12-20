@@ -27,9 +27,14 @@ export const TENANTS = [
   },
 ];
 
+// A Street View photo fit only redraws the walls of the same lot (style.source 'seen' with a
+// streetReference), so the tenant stays; any other fit or style source still rejects it.
+const photoFitted = (b) => b.style?.source === 'seen' && !!b.fit?.streetReference;
+
 export function arcadeTenant(b) {
-  if (b?.kind !== 'commercial' || b.closed || b.name || b.venue || b.fit || b.style?.source !== 'rule' || !b.door)
-    return null;
+  if (b?.kind !== 'commercial' || b.closed || b.name || b.venue || !b.door) return null;
+  const unfitted = !b.fit && b.style?.source === 'rule';
+  if (!unfitted && !photoFitted(b)) return null;
   return (
     TENANTS.find((shop) => shop.id === b.id && Math.hypot(b.door[0] - shop.door[0], b.door[1] - shop.door[1]) < 1) ?? null
   );

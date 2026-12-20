@@ -37,10 +37,17 @@ const GONE = new Map([
   [309620300, { views: [1504], seen: 'overgrown empty lot with debris', at: [-578.8, 3481.7] }], // 5th Avenue
   [623253982, { views: [2172], seen: 'lawn with trees', at: [272.7, 1760.2] }], // Locust Street
   [756, { views: [2247], seen: 'gravel lot with display sheds and a parked semi trailer', at: [174.1, 900.0] }], // Washington Street
+  // December 2026 checks of the Street View fitting round (photo dates in brackets).
+  [986154332, { views: [4348, 4339], seen: 'empty treed lawn south of Calhoun (May 2026)', at: [658.07, 1571.16] }], // Calhoun Street
+  [128223171, { views: [1252, 1253, 1250], seen: 'lawn east of Cherry (Jun 2026)', at: [65.41, 2405.11] }], // Cherry Street
+  [823003980, { views: [1252, 1250], seen: 'lawn and bushes east of Cherry (Jun 2026)', at: [70.61, 2393.68] }], // Cherry Street
+  [823003518, { views: [1253, 1250], seen: 'lawn with mower displays east of Cherry (Jun 2026)', at: [81.32, 2411.87] }], // Cherry Street
 ]);
 
-// id -> { from, kind, views, seen }
+// id -> { from, kind, views, seen, at: outline centre [x, z] }
 const REKIND = new Map([
+  // A stone-fronted cottage with a porch under a hip roof, not a shed (May 2026).
+  [1583874202, { from: 'shed', kind: 'house', views: [429], seen: 'stone-front cottage on Clay Street', at: [-1192.93, 1889.79] }],
 ]);
 
 // New outlines, each a complete photo-fitted building (see the rows below).
@@ -60,7 +67,8 @@ export function correctBuildings(buildings, removed) {
       continue;
     }
     const change = REKIND.get(b?.id);
-    kept.push(change && b.kind === change.from ? { ...b, kind: change.kind } : b);
+    const rekind = change && b.kind === change.from && (!change.at || sameSite(b, change.at));
+    kept.push(rekind ? { ...b, kind: change.kind } : b);
   }
   const ids = new Set(kept.map(b => b?.id));
   for (const b of ADDED) if (!ids.has(b.id)) kept.push(b);

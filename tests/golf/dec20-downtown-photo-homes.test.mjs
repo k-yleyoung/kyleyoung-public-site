@@ -15,7 +15,12 @@ const live = new Map(w.course.buildings.map(b => [b.id, b]));
 // The live map already carries the photo layer; strip it to refit the measured building.
 const unfitted = id => {
   const b = live.get(id);
-  return { ...b, fit: undefined, style: { ...b.style, source: undefined } };
+  const open = { ...b, fit: undefined, style: { ...b.style, source: undefined } };
+  // The Polk Street canopy was the cherry-corridor "shed" before its fit.
+  if (id !== 55682955) return open;
+  const { coverPosts, coverPostWidth, coverThickness, closed, ...rest } = open;
+  return { ...rest, kind: 'commercial', door: undefined, style: { roofColour: '#aab0ae' },
+    cherryBlock: { kind: 'cherryBlock', key: 'shed', ref: 1103, height: 3.3, material: 'METAL', tint: 13420724 } };
 };
 const raw = new Map(dec20DowntownIds.map(id => [id, unfitted(id)]));
 const fitted = dec20DowntownIds.map(id => dec20DowntownPass.fit(raw.get(id)));
@@ -23,7 +28,7 @@ const byId = id => fitted[dec20DowntownIds.indexOf(id)];
 const LONG_REACH = ['commercial', 'industrial', 'civic', 'church', 'school'];
 
 test('the downtown pass fits only its listed ids', () => {
-  assert.deepEqual([...dec20DowntownIds].sort((a, b) => a - b), [776, 777, 866, 892]);
+  assert.deepEqual([...dec20DowntownIds].sort((a, b) => a - b), [776, 777, 866, 892, 893, 55682955, 426380081]);
   let untouched = 0;
   for (const b of w.course.buildings) {
     if (dec20DowntownIds.includes(b.id)) continue;
@@ -43,11 +48,23 @@ test('the downtown pass fits only its listed ids', () => {
   assert.equal(dec20DowntownPass.fit(null), null);
 });
 
-test('buildings held back keep the bespoke markers and tenant other tests rely on', () => {
-  for (const id of [893, 426380081, 55682955]) assert.ok(!dec20DowntownIds.includes(id), String(id));
-  assert.equal(arcadeTenant(live.get(893))?.key, 'orbit');
-  assert.ok(live.get(426380081).washingtonSouth);
-  assert.equal(live.get(55682955).cherryBlock?.key, 'shed');
+test('the formerly held fits replace their bespoke renderers and keep the arcade tenant', () => {
+  // The U-Haul shop stays the Orbit Goods arcade lot, entered at its mapped door.
+  const shop = live.get(893);
+  assert.equal(shop.style.source, 'seen');
+  assert.equal(arcadeTenant(shop)?.key, 'orbit');
+  assert.deepEqual(shop.door, [164.65, 1119.55, 1.556]);
+  // The old filling station no longer carries the washington-south garage or workshop walls.
+  const station = live.get(426380081);
+  assert.equal(station.washingtonSouth, undefined);
+  assert.equal(station.workshop, undefined);
+  assert.equal(station.kind, 'industrial');
+  // The Polk Street "shed" is the open canopy of 1103 and 1101, outside the cherry corridor.
+  const canopy = live.get(55682955);
+  assert.equal(canopy.cherryBlock, undefined);
+  assert.equal(canopy.kind, 'carport');
+  assert.equal(canopy.closed, true);
+  assert.equal(canopy.coverPosts.length, 7);
 });
 
 test('each fit is photo-referenced inside the camera guard, keeps the measured outline and is idempotent', () => {
@@ -66,9 +83,9 @@ test('each fit is photo-referenced inside the camera guard, keeps the measured o
     assert.equal(b.poly, src.poly, String(id));
     assert.equal(b.roofParts, src.roofParts, String(id));
     assert.equal(b.front, src.front, String(id));
-    assert.equal(b.kind, src.kind, String(id));
+    assert.equal(b.kind, id === 55682955 ? 'carport' : src.kind, String(id));
     assert.equal(b.style.source, 'seen', String(id));
-    assert.ok(b.style.wallColour && b.style.roofColour, String(id));
+    assert.ok((id === 55682955 || b.style.wallColour) && b.style.roofColour, String(id));
     assert.equal(dec20DowntownPass.fit(b), b, 'idempotent ' + id);
     // A building already fitted by another pass is never replaced.
     const other = { ...src, fit: { streetReference: { street: 'Other', camera: [x, z], views: [1] } } };
@@ -120,6 +137,20 @@ test('photo details survive into the fits', () => {
   assert.equal(kinds(777, 'service-meter').length, 1);
   assert.equal(byId(777).style.wall, 'metal');
   assert.equal(kinds(776, 'garage-door')[0].windows, 3);
+  // U-Haul shop (2230): the false front over the ridge, the north loading pad
+  // and steel door, and only the customer door on the hidden Washington wall.
+  assert.deepEqual(byId(893).fit.parts.map(p => p.type), ['gable', 'flat']);
+  assert.deepEqual(kinds(893, 'door').map(f => f.face).sort(), ['front', 'left']);
+  assert.equal(kinds(893, 'awning').length, 1);
+  // Ann Street filling station (1332, 1331, 1337, 1339): two charcoal overhead
+  // doors on Washington, the corner storefronts and the west chimney stack.
+  assert.equal(kinds(426380081, 'garage-door').filter(f => f.face === 'left').length, 2);
+  assert.equal(kinds(426380081, 'chimney').length, 1);
+  assert.equal(byId(426380081).style.wall, 'stucco');
+  // Polk Street canopy (1103, 1101): seven posts in one row and the board fence.
+  assert.equal(byId(55682955).coverPosts.length, 7);
+  assert.equal(new Set(byId(55682955).coverPosts.map(([x]) => Math.round(x))).size, 1);
+  assert.deepEqual(kinds(55682955, 'board-fence').map(f => f.height), [1.72]);
   // Steel doors stay unglazed.
   for (const b of fitted) for (const f of b.fit.features ?? []) if (f.plain) assert.equal(f.glazedPanel, null, String(b.id));
 });
