@@ -142,7 +142,7 @@ function fitSite(b,site){
     if(east){
       for(const u of [front.L*.22,front.L*.5])planter(g,front,u,'#ba4638');
       extra.push(chair(-351.23,-819.69,234.477,.15,'#6e614c'));
-      props.push({type:'stop-fixture',x:-338.41,z:-829.19,heading:-1.58,blades:[
+      props.push({type:'stop-fixture',junction:69,x:-338.41,z:-829.19,heading:-1.58,blades:[
         {text:'N FAIR',dir:[0,1]},{text:'BLACKHAWK',dir:[1,0]}]});
     }else{
       extra.push(chair(-382.24,-804.84,234.813,3.42,'#634a38'),
@@ -166,7 +166,8 @@ function fitSite(b,site){
     }
     mulch(-425.81,-825.02);
     addTree(-411.49,-824.81,4.83,1.67,61);
-    props.push({type:'street-name',x:-439.42,z:-827.52,blades:[
+    // The surveyed turn changes street names between road graph junctions.
+    props.push({type:'street-name',junction:'blackhawk-arrowhead-bend',x:-439.42,z:-827.52,blades:[
       {text:'BLACKHAWK',dir:[1,0]},{text:'ARROWHEAD',dir:[0,1]}]});
   }else if(b.id===128){
     // Gravel garden and rocking chairs on the north return in 3547.
