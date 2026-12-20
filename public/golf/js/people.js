@@ -49,6 +49,32 @@ const ARMORY_MODELS = [...Object.keys(ARMORY_STYLES), ...ARMORY_PART_KEYS]; // g
 const NO_PARTS = [];
 const BODY_ATTRS = ['aBody', 'aCloth'];
 const EXPRESSION_ATTRS = [...BODY_ATTRS, 'aExpression'];
+
+// Townspeople normally keep both their palette and their place in a batch.
+// Compare the final active prefix because LOD switches, outfit edits and
+// changing uniforms can all reshuffle slots even when the crowd is unchanged.
+// Three's WebGPU backend uploads DynamicDrawUsage unconditionally, so these
+// attributes use versioned updates. Joint matrices remain streaming buffers.
+const previousValues = new WeakMap();
+function updateInstances(attr, instances) {
+  const length = instances * attr.itemSize;
+  const values = attr.array;
+  let prev = previousValues.get(attr);
+  if (!prev) {
+    prev = { values: new Float32Array(values.length), length: 0 };
+    previousValues.set(attr, prev);
+  }
+  let i = 0;
+  const shared = Math.min(length, prev.length);
+  while (i < shared && values[i] === prev.values[i]) i++;
+  prev.length = length;
+  if (i === length) return;
+  for (; i < length; i++) prev.values[i] = values[i];
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, length);
+  attr.needsUpdate = true;
+}
+
 // Shoe pitch per foot for poses that put the feet flat (or the rear toes) on the ground.
 const PLANT_FLAT = [0, 0];
 const PLANT_KNEEL = [0, -1.25];
@@ -342,7 +368,7 @@ export class People {
       const cap = max * perPerson;
       const mesh = new THREE.InstancedMesh(geo, look, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
       mesh.frustumCulled = false;
       mesh.castShadow = true;
       mesh.count = 0;
@@ -402,7 +428,6 @@ export class People {
     this._up = new THREE.Vector3(0, 1, 0);
     // Townspeople: body, clothes and habits from npc-wardrobe.js / npc-habits.js, reused per add().
     this._phys = {};
-    this._plan = {};
     this._hex = new Map();
     this._ratio = new THREE.Color();
     this._limb = new THREE.Matrix4();
@@ -411,7 +436,6 @@ export class People {
     this._outfit = { outer: -1, outerColor: new THREE.Color(), outerFabric: 0, boots: false,
       shoeColor: new THREE.Color(), pack: false, packIndex: 0 };
     this._traits = { face: 0, beard: false, glasses: false, stubble: 0, age: 0, genes: null, style: 0 };
-    this._genes = {};
     this._hairTint = new THREE.Color();
     // Hero LOD: only the nearest few people get the sculpted portrait head, hair cards and
     // five-finger hands; the range is the n-th nearest distance seen last frame.
@@ -458,6 +482,10 @@ export class People {
     const P = this.parts;
     this.shaped = [P.torso, P.upperArm, P.forearm, P.thigh, P.shin, P.head, P.cap, ...this.outfits.batches, ...this.shirts.batches,
       ...Object.keys(P).filter((key) => key.startsWith('portrait-') || key.startsWith('hair-cards-')).map((key) => P[key])];
+    for (const { geometry } of this.shaped) {
+      for (const key of geometry.userData.expression ? EXPRESSION_ATTRS : BODY_ATTRS)
+        geometry.attributes[key].setUsage(THREE.StaticDrawUsage);
+    }
     this.headJoint = new THREE.Matrix4();
     // The drawn right forearm (elbow pivot, unscaled) of the last near person added: a hand anchor.
     this.forearmJoint = new THREE.Matrix4();
@@ -538,13 +566,39 @@ export class People {
     return c;
   }
 
-  /** Where and in what weather a townsperson was first seen: it fixes their clothes. */
-  #dressCode(id, x, z) {
+  /** Keep the first-seen zone and weather, even after a wardrobe or look change. */
+  #dressCode(id, x, z, seed, older) {
     let code = this.dressCodes.get(id);
-    if (!code) this.dressCodes.set(id, (code = { zone: dressZone(x, z), chill: this.chill, seen: this.clock, gen: this.dressGen }));
-    else if (code.gen !== this.dressGen) { code.chill = this.chill; code.gen = this.dressGen; }
+    if (!code) {
+      code = { zone: dressZone(x, z), chill: this.chill, gen: this.dressGen,
+        dye: new THREE.Color(), pants: new THREE.Color() };
+      this.dressCodes.set(id, code);
+    }
+    if (code.gen !== this.dressGen) {
+      code.chill = this.chill;
+      code.gen = this.dressGen;
+      code.plan = null;
+    }
+    if (!code.body || code.seed !== seed || code.body.older !== older) {
+      code.seed = seed;
+      code.body = physique(seed, older);
+      code.plan = code.genes = null;
+    }
+    if (!code.plan) {
+      const plan = code.plan = wardrobe(seed, code.zone, code.chill, code.body);
+      this.#dye(seed, this.#colour(plan.top), this.#colour(plan.bottom), code.dye, code.pants);
+    }
     code.seen = this.clock;
     return code;
+  }
+
+  // Vary dye saturation and ageing without modifying shared palette entries.
+  // Bound the lightness shift so dark dyes retain weave and skin under short sleeves.
+  #dye(seed, top, bottom, dye, pants) {
+    const fade = -.095 + ((seed >>> 3) % 18) * .009;
+    const wash = -.042 + (seed % 12) * .009;
+    dye.copy(top).offsetHSL(((seed >>> 9) % 17 - 8) * .005, -.075, Math.max(fade, -.23 * Math.max(top.r, top.g, top.b)));
+    pants.copy(bottom).offsetHSL(0, -.03, Math.max(wash, -.23 * Math.max(bottom.r, bottom.g, bottom.b)));
   }
 
   /**
@@ -578,13 +632,11 @@ export class People {
     const dressed = distance < this.closeRange * 2.6;
     // Townspeople get an adult body (sex, build, height, age) and, with detail on, clothes for
     // the season and the part of town they were first seen in.
-    const body = seed ? physique(seed, hairColour(hair) === 4, this._phys) : null;
+    const older = hairColour(hair) === 4;
+    const code = seed && this.portraits ? this.#dressCode(s.id, x, z, seed, older) : null;
+    const body = code ? code.body : seed ? physique(seed, older, this._phys) : null;
     const cut = body ? body.cut : haircut(hair);
-    let plan = null;
-    if (body && this.portraits) {
-      const code = this.#dressCode(s.id, x, z);
-      plan = wardrobe(seed, code.zone, code.chill, body, this._plan);
-    }
+    const plan = code?.plan;
     const k = body ? body.k : 1 + hv * .012;
     const p = this._pose;
     const quiet = this.still && seed && (anim === 'chat' || anim === 'browse' || anim === 'idle' || anim === 'watch-traffic');
@@ -892,7 +944,14 @@ export class People {
       traits.listening = anim === 'chat' ? p.listening || 0 : 0;
       traits.reading = p.reading || 0;
       traits.rain = wet;
-      traits.genes = portrait ? faceGenes(seed, body, Math.abs(look?.[0] | 0) % LOOKS.skin.length, this._genes) : null;
+      if (portrait) {
+        const tone = Math.abs(look?.[0] | 0) % LOOKS.skin.length;
+        if (!code.genes || code.tone !== tone) {
+          code.genes = faceGenes(seed, body, tone);
+          code.tone = tone;
+        }
+      }
+      traits.genes = portrait ? code.genes : null;
     }
     if (!s.noHead && portrait) {
       this.headJoint.copy(this._upper);
@@ -932,16 +991,18 @@ export class People {
     }
 
     // Colours.
-    let top = s.uniform ? uniformColour(s.dept, 'shirt') ?? this._shirt : Number.isFinite(s.tint) ? this._c.setHex(s.tint) : plan ? this.#colour(plan.top) : pick(pal.top, look?.[1]);
-    let bottom = s.uniform ? uniformColour(s.dept, 'trousers') ?? this._trousers : plan ? this.#colour(plan.bottom) : pick(pal.bottom, look?.[2]);
-    if (seed && this.camera) {
-      // Vary dye saturation and ageing without modifying shared palette entries.
-      // The palette is linear. A fixed lightness offset could crush dark
-      // dyes to zero, erasing weave and the skin colour under short sleeves.
-      const fade = -.095 + ((seed >>> 3) % 18) * .009;
-      const wash = -.042 + (seed % 12) * .009;
-      top = this._dye.copy(top).offsetHSL(((seed >>> 9) % 17 - 8) * .005, -.075, Math.max(fade, -.23 * Math.max(top.r, top.g, top.b)));
-      bottom = this._pants.copy(bottom).offsetHSL(0, -.03, Math.max(wash, -.23 * Math.max(bottom.r, bottom.g, bottom.b)));
+    let top, bottom;
+    if (code && this.camera && !s.uniform && !Number.isFinite(s.tint)) {
+      top = code.dye;
+      bottom = code.pants;
+    } else {
+      top = s.uniform ? uniformColour(s.dept, 'shirt') ?? this._shirt : Number.isFinite(s.tint) ? this._c.setHex(s.tint) : plan ? this.#colour(plan.top) : pick(pal.top, look?.[1]);
+      bottom = s.uniform ? uniformColour(s.dept, 'trousers') ?? this._trousers : plan ? this.#colour(plan.bottom) : pick(pal.bottom, look?.[2]);
+      if (seed && this.camera) {
+        this.#dye(seed, top, bottom, this._dye, this._pants);
+        top = this._dye;
+        bottom = this._pants;
+      }
     }
     if (!s.noHead && !portrait) {
       P.head.setColorAt(this.n.head - 1, skin);
@@ -1073,19 +1134,12 @@ export class People {
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, mesh.count * mesh.instanceMatrix.itemSize);
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh !== P.shoe) {
-        mesh.instanceColor.clearUpdateRanges();
-        mesh.instanceColor.addUpdateRange(0, mesh.count * mesh.instanceColor.itemSize);
-        mesh.instanceColor.needsUpdate = true;
-      }
+      if (mesh !== P.shoe) updateInstances(mesh.instanceColor, mesh.count);
     }
     for (const mesh of this.shaped ?? []) {
       if (!mesh.count) continue;
       for (const key of mesh.geometry.userData.expression ? EXPRESSION_ATTRS : BODY_ATTRS) {
-        const attr = mesh.geometry.attributes[key];
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, mesh.count * 4);
-        attr.needsUpdate = true;
+        updateInstances(mesh.geometry.attributes[key], mesh.count);
       }
     }
   }

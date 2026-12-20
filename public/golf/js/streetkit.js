@@ -12,6 +12,7 @@ import { curbRuns, pavementFaces } from './pavement.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
 import { buildShawneeCourt } from './shawnee-details.js';
+import { buildNorthApproachDetail } from './north-approach-detail.js';
 import { buildMohawkCourts } from './mohawk-infill.js';
 import { buildClubMarker } from './club-verges.js';
 import { buildDaleDetail } from './dale-corridor.js';
@@ -1127,6 +1128,8 @@ export function buildStreetItems(buf, world, items) {
       buildWiseStreetFixture(buf, world, it, signs);
     } else if (it.type === 'shawnee-court') {
       buildShawneeCourt(buf,world,it,MAT);
+    } else if (it.type === 'north-approach') {
+      buildNorthApproachDetail(buf,world,it,MAT);
     } else if (it.type === 'mohawk-courts') {
       buildMohawkCourts(buf,world,it,MAT);
     } else if (it.type === 'club-marker') {

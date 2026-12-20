@@ -1,6 +1,7 @@
 // Streamed ground: 256 m tiles (course.tiles), each in 2 x 2 chunks whose grid step follows the
 // distance to the camera. A tile shows the 2 m world photo until its own 0.3 m photo has loaded.
 import * as THREE from 'three';
+import { addBatch, batchCityMesh } from './city-batches.js';
 import { neighborhoodGround } from './lawn-profiles.js';
 import { chilliBayCutout } from './aquatic-park.js';
 import { createTerrainApron, groundUniforms, groundMaterial, normalTexture, SCENIC_EDGE_WIDTH } from './terrain.js';
@@ -40,8 +41,41 @@ export function prepareGroundPrograms(scene, tiles) {
   };
 }
 
+// Keep the skirts beside the patch that owns them. A camera looking
+// across a field only needs a slice of this grid, even on steep slopes.
+// The layout (including patch boundaries) is shared by same-size grids.
+function gridIndices(nx, nz, count) {
+  const Index = count > 65535 ? Uint32Array : Uint16Array;
+  const idx = new Index(6 * ((nx - 1) * (nz - 1) + 2 * (nx + nz - 2)));
+  const ends = [];
+  let cursor = 0;
+  const edge = (a, b, k) => {
+    idx[cursor++] = a; idx[cursor++] = b; idx[cursor++] = k;
+    idx[cursor++] = b; idx[cursor++] = k + 1; idx[cursor++] = k;
+  };
+  const top = nx * nz, bottom = top + nx, left = bottom + nx, right = left + nz;
+  const patch = Math.max(16, Math.ceil(Math.max(nx - 1, nz - 1) / 8));
+  for (let row = 0; row < nz - 1; row += patch) {
+    const j1 = Math.min(nz - 1, row + patch);
+    for (let col = 0; col < nx - 1; col += patch) {
+      const i1 = Math.min(nx - 1, col + patch);
+      for (let j = row; j < j1; j++) for (let i = col; i < i1; i++) {
+        const a = j * nx + i;
+        idx[cursor++] = a; idx[cursor++] = a + nx; idx[cursor++] = a + 1;
+        idx[cursor++] = a + 1; idx[cursor++] = a + nx; idx[cursor++] = a + nx + 1;
+      }
+      if (row === 0) for (let i = col; i < i1; i++) edge(i, i + 1, top + i);
+      if (j1 === nz - 1) for (let i = col; i < i1; i++) edge(top - nx + i, top - nx + i + 1, bottom + i);
+      if (col === 0) for (let j = row; j < j1; j++) edge(j * nx, (j + 1) * nx, left + j);
+      if (i1 === nx - 1) for (let j = row; j < j1; j++) edge((j + 1) * nx - 1, (j + 2) * nx - 1, right + j);
+      ends.push(cursor);
+    }
+  }
+  return { idx, ends };
+}
+
 /** A grid of ground over a rectangle with skirts hiding cracks against coarser neighbours. */
-export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology) {
+export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology, batches) {
   const axis = (a, b) => {
     const out = [];
     for (let v = a; v < b - step * 0.25; v += step) out.push(v);
@@ -69,29 +103,17 @@ export function gridGeometry(world, x0, z0, x1, z1, step, yard, topology) {
   // Share the immutable CPU index array, but keep distinct BufferAttributes so
   // retiring one tile doesn't invalidate another tile's WebGL buffer.
   const key = nx + ',' + nz;
-  let idx = topology?.get(key);
-  const build = !idx;
-  if (build) {
-    const Index = count > 65535 ? Uint32Array : Uint16Array;
-    idx = new Index(6 * ((nx - 1) * (nz - 1) + 2 * (nx + nz - 2)));
-    topology?.set(key, idx);
+  let layout = topology?.get(key);
+  if (!layout) {
+    layout = gridIndices(nx, nz, count);
+    topology?.set(key, layout);
   }
-  let cursor = 0;
-  if (build) {
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i;
-      idx[cursor++] = a; idx[cursor++] = a + nx; idx[cursor++] = a + 1;
-      idx[cursor++] = a + 1; idx[cursor++] = a + nx; idx[cursor++] = a + nx + 1;
-    }
-  }
+  const { idx, ends } = layout;
+  if (batches && ends.length > 1) for (const end of ends) addBatch(batches, end);
   const drop = 1.5 + step * 0.5;
   const skirt = (first, stride, length) => {
-    const start = k / 3;
     for (let i = 0, v = first; i < length; i++, v += stride) {
       pos[k++] = pos[v * 3]; pos[k++] = pos[v * 3 + 1] - drop; pos[k++] = pos[v * 3 + 2];
-      if (!build || i === length - 1) continue;
-      idx[cursor++] = v; idx[cursor++] = v + stride; idx[cursor++] = start + i;
-      idx[cursor++] = v + stride; idx[cursor++] = start + i + 1; idx[cursor++] = start + i;
     }
   };
   skirt(0, 1, nx);
@@ -195,7 +217,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
 
   function chunkMesh(t, c, level) {
     if (!c.meshes[level]) {
-      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards, topology), t.material);
+      const batches = [];
+      const m = new THREE.Mesh(gridGeometry(world, c.x0, c.z0, c.x1, c.z1, c.steps[level], yards, topology, batches), t.material);
+      if (batches.length) batchCityMesh(m, batches);
       m.visible = false;
       m.matrixAutoUpdate = false;
       m.name = `ground ${t.col},${t.row}`;

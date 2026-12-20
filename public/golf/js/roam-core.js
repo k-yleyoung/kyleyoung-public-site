@@ -163,15 +163,19 @@ function promptFor(c) {
  * @param {object} p player (mode, x, z; in an interior pass candidates in its local frame and p.local)
  * @param {Array<{kind: 'vehicle'|'door'|'golf'|'range'|'putting'|'exit'|'register'|'armory'|'mission'|'elevator'|'roadside'|'moonlight'|'boat', id: *, x: number, z: number, reach?: number,
  *   heading?: number, length?: number, width?: number, vehicleKind?: string, label?: string, allowed?: boolean}>} candidates
+ * @param {number} [viewYaw] horizontal camera angle in radians
  * @returns {{kind, id, prompt, allowed, target}|null}
  */
-export function pickInteraction(p, candidates) {
+export function pickInteraction(p, candidates, viewYaw) {
   if (p.mode === 'vehicle') return { kind: 'exit-vehicle', id: p.vehicleId, prompt: 'Get out', allowed: true, target: null };
   if (p.mode !== 'foot' && p.mode !== 'interior') return null;
   const px = p.mode === 'interior' && p.local ? p.local[0] : p.x;
   const pz = p.mode === 'interior' && p.local ? p.local[1] : p.z;
   let best = null;
   let bestKey = Infinity;
+  let facing = null, facingKey = Infinity;
+  const useView = p.mode === 'foot' && finite(viewYaw);
+  const fx = useView ? Math.sin(viewYaw) : 0, fz = useView ? -Math.cos(viewYaw) : 0;
   for (const c of candidates ?? []) {
     if (!c || !finite(c.x) || !finite(c.z)) continue;
     const indoor = c.kind === 'register' || c.kind === 'armory' || c.kind === 'activity' || c.kind === 'elevator';
@@ -180,8 +184,16 @@ export function pickInteraction(p, candidates) {
     if (d > (c.reach ?? REACH[c.kind] ?? 2)) continue;
     const key = d + (PRIORITY[c.kind] ?? 3) * 0.75;
     if (key < bestKey) { bestKey = key; best = c; }
+    if (useView && c.kind === 'vehicle' && key < facingKey) {
+      const dx = c.x - px, dz = c.z - pz;
+      if (dx * fx + dz * fz > .5 * Math.hypot(dx, dz)) { facingKey = key; facing = c; }
+    }
   }
   if (!best) return null;
+  // Between adjacent bays the closest door can be just behind the player.
+  // Break close vehicle ties only after resolving all other prompt priorities.
+  if (best.kind === 'vehicle' && facing && facingKey <= bestKey + .55 &&
+      (best.x - px) * fx + (best.z - pz) * fz < 0) best = facing;
   return { kind: best.kind, id: best.id, prompt: promptFor(best), allowed: best.allowed !== false, target: best };
 }
 

@@ -1,3 +1,4 @@
+import { addBatch, batchCityMesh, streetOrder } from './city-batches.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -465,13 +466,16 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   function assembleCell(cell) {
     const list = cell.ids.map((id) => cell.parts.get(id)).filter(Boolean);
-    const merged = GeoBuffer.merge(list);
+    const batches = [];
+    let indexCount = 0;
+    for (const part of list) addBatch(batches, indexCount += part.idx.length);
     if (cell.mesh) { group.remove(cell.mesh); cell.mesh.geometry.dispose(); }
     if (cell.signs) { group.remove(cell.signs); cell.signs.geometry.dispose(); cell.signs.material.map?.dispose(); cell.signs.material.dispose(); }
     cell.mesh = null;
     cell.signs = null;
-    if (merged.idx.length) {
-      cell.mesh = new THREE.Mesh(merged.toGeometry(), nearMat);
+    if (indexCount) {
+      cell.mesh = new THREE.Mesh(GeoBuffer.geometryFromParts(list), nearMat);
+      batchCityMesh(cell.mesh, batches);
       cell.mesh.castShadow = true;
       cell.mesh.matrixAutoUpdate = false;
       cell.mesh.name = `buildings near ${cell.key}`;
@@ -519,14 +523,19 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function buildFar(bt, deadline) {
     const t0 = performance.now();
     // A dense tile can take several frames. Keep its current mesh until the replacement is complete.
-    const work = bt.farWork ??= { buffer: new GeoBuffer(), index: 0 };
+    const work = bt.farWork ??= {
+      buffer: new GeoBuffer(), index: 0, batches: [],
+      ids: [...bt.ids].sort((a,b) => where.get(a).ci - where.get(b).ci),
+    };
     const buf = work.buffer;
-    while (work.index < bt.ids.length) {
-      const id = bt.ids[work.index];
+    while (work.index < work.ids.length) {
+      const id = work.ids[work.index];
       const b = byId.get(id);
       buf.cellId = where.get(id).ci;
       (replaced.get(id) ?? buildBuilding)(buf, b, optsFor(b, 'far'));
       work.index++;
+      if (where.get(work.ids[work.index])?.ci !== buf.cellId)
+        addBatch(work.batches, buf.idx.length, 1 << buf.cellId);
       const now = performance.now();
       if (now >= deadline) {
         buildMs += now - t0;
@@ -541,6 +550,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         bt.material.uniforms.uHide.value = bt.hide;
       }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
+      batchCityMesh(bt.far, work.batches);
       bt.far.matrixAutoUpdate = false;
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);
@@ -551,17 +561,21 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     buildMs += performance.now() - t0;
   }
   function buildKit(bt, deadline) {
-    const items = streetItems.get(bt.key) ?? [];
-    const work = bt.kitWork ??= { buf: new GeoBuffer(), index: 0, signs: [] };
-    const { buf, signs } = work;
+    const work = bt.kitWork ??= {
+      buf: new GeoBuffer(), index: 0, signs: [], batches: [],
+      items: streetOrder(streetItems.get(bt.key) ?? [], bt),
+    };
+    const { buf, signs, items } = work;
     while (work.index < items.length) {
       const end = Math.min(work.index + 16, items.length);
       signs.push(...buildStreetItems(buf, world, items.slice(work.index, end)));
       work.index = end;
+      addBatch(work.batches, buf.idx.length);
       if (performance.now() >= deadline) return false;
     }
     if (buf.idx.length) {
       bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
+      batchCityMesh(bt.kit, work.batches);
       bt.kit.castShadow = true;
       bt.kit.matrixAutoUpdate = false;
       bt.kit.name = `street ${bt.key}`;

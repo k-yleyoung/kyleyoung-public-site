@@ -138,6 +138,19 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
     assert.equal(world.treesNear(x,z,.1).length,0);
     rows.delete(x+','+z);
   }
+  // 3254 and 3255 look across the same front lawn from opposite sides.
+  // The smaller return behind the fork belongs to the same crown. Retain
+  // the surveyed trunk beside the flag and its full canopy dimensions.
+  const flagHouse = course.buildings.find(b=>b.id===250);
+  assert.ok([3254,3255,3257].every(v=>flagHouse.fit.clubGardenViews.includes(v)));
+  assert.deepEqual(rows.get('-252.5,-387.5'),[-252.5,-387.5,13.7,5,8.27,4.76,73.2,4.31]);
+  assert.equal(world.treesNear(-252.5,-387.5,.75).length,0);
+  const fork = world.treesNear(-246.5,-386.5,.75);
+  assert.equal(fork.length,1);
+  const retained = lookup(...world.trees.subarray(fork[0]*5,fork[0]*5+5));
+  assert.deepEqual([retained.height,retained.radius,retained.major,retained.minor,retained.base],
+    [14.1,7.5,9.18,5.89,4.71]);
+  rows.delete('-252.5,-387.5');
   // Broken Arrow 3317 and 938 put this oak on the lawn, west of the
   // garage drive. Its measured crown must survive the trunk correction.
   const oak = rows.get('-236.5,-621.5');

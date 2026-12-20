@@ -651,7 +651,7 @@ export class Roam {
       else if (p.mode === 'vehicle') this.stepVehicle(i, dt);
       else if (p.mode === 'down' && core.stepDown(p, dt)) this.respawnAt(this.chase?.respawnPoint(this.busted) ?? respawnPoint(this.course, this.rng), this.busted ? 'busted' : 'down');
       if (p.mode === 'down' && this.avatar.knocked && !(this.avatar.restT > 0)) avatarStep(this.avatar, {}, this.env, dt); // a thrown body lands and slides
-      this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates());
+      this.target = this.postcards?.target() ?? core.pickInteraction(p, this.candidates(), this.cam.yaw);
       this.town?.tick();
       this.stepRegister(dt, i.pause || this.hud.overlayOpen);
       this.neighbor.update(this, i);

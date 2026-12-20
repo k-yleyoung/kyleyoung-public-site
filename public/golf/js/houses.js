@@ -408,6 +408,12 @@ function makeFrame(b) {
 
 // ---------- geometry buffer ----------
 
+const GEOMETRY_ATTRIBUTES = [
+  ['pos', 'position', 3, Float32Array], ['nrm', 'normal', 3, Float32Array],
+  ['col', 'color', 3, Float32Array], ['uv', 'uv', 2, Float32Array],
+  ['mat', 'aMat', 1, Uint8Array], ['cell', 'aCell', 1, Uint8Array], ['eave', 'aEave', 1, Uint8Array],
+];
+
 /** Growable vertex store shared by many buildings; becomes one BufferGeometry. */
 export class GeoBuffer {
   constructor() {
@@ -472,20 +478,38 @@ export class GeoBuffer {
     return out;
   }
 
-  toGeometry() {
+  // Write straight into the final GPU arrays. The editable part buffers
+  // stay in local index space for damage, fire and single-building updates.
+  static geometryFromParts(parts) {
+    let vertices = 0, indexCount = 0;
+    for (const part of parts) {
+      vertices += part.pos.length / 3;
+      indexCount += part.idx.length;
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aMat', new THREE.Uint8BufferAttribute(this.mat, 1));
-    g.setAttribute('aCell', new THREE.Uint8BufferAttribute(this.cell, 1));
-    g.setAttribute('aEave', new THREE.Uint8BufferAttribute(this.eave, 1));
-    const vc = this.pos.length / 3;
-    g.setIndex(vc > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    for (const [key, name, size, Type] of GEOMETRY_ATTRIBUTES) {
+      const values = new Type(vertices * size);
+      let offset = 0;
+      for (const part of parts) {
+        values.set(part[key], offset);
+        offset += part[key].length;
+      }
+      g.setAttribute(name, new THREE.BufferAttribute(values, size));
+    }
+    const indices = vertices > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+    let base = 0, dst = 0;
+    for (const part of parts) {
+      if (base === 0) indices.set(part.idx);
+      else for (let i = 0; i < part.idx.length; i++) indices[dst + i] = part.idx[i] + base;
+      base += part.pos.length / 3;
+      dst += part.idx.length;
+    }
+    g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.computeBoundingSphere();
     return g;
   }
+
+  toGeometry() { return GeoBuffer.geometryFromParts([this]); }
 }
 
 /** Writes local-frame geometry ([u, y, v]) into a GeoBuffer in world space. */

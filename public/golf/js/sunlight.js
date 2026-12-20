@@ -5,6 +5,7 @@
 // Instance transforms are compacted every frame by the existing crowd and traffic batches.
 import * as THREE from 'three';
 import { lowSunDirection, directSun } from './weather-light.js';
+import { shadowBatch } from './city-batches.js';
 import { sunDirection } from './terrain.js';
 
 const RESOLUTION = 2048;
@@ -306,6 +307,8 @@ export async function sunlightPass(device) {
     // Allow for the vertex shader's wind sway at the light volume edge.
     const count = instanceMatrix ? instances.select(mesh, c.frustum, leaf ? c.limit : Infinity, leaf ? .15 : 0) : 1;
     if (!count || (!instanceMatrix && !c.frustum.intersectsObject(mesh))) return;
+    const range = !instanceMatrix && geometry.index ? shadowBatch(mesh, c.frustum) : null;
+    if (range?.count === 0) return;
     let buffers = cache.get(mesh);
     if (!buffers) {
       const { position } = geometry.attributes;
@@ -353,7 +356,7 @@ export async function sunlightPass(device) {
     draw.setVertexBuffer(1, transforms);
     if (buffers.index) {
       draw.setIndexBuffer(buffers.index, geometry.index.array instanceof Uint16Array ? 'uint16' : 'uint32');
-      draw.drawIndexed(geometry.index.count, count);
+      draw.drawIndexed(range?.count ?? geometry.index.count, count, range?.start ?? 0);
     } else draw.draw(geometry.attributes.position.count, count);
     if (leaf) {
       draw.setPipeline(c.pipeline);
