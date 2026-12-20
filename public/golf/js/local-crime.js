@@ -2,6 +2,10 @@
 import * as THREE from 'three';
 import { GUNS, GUN, gunModel, hands } from './local-guns.js';
 import { Fires } from './local-fire.js';
+import { storefrontFor } from './storefronts.js';
+import { arcadeTenant } from './retail.js';
+import { selectWeapon } from './roam-combat.js';
+import { canDamage } from './combat.js';
 
 const KEY = 'cta.arsenal.v1';
 const BANKS = ['Southern Bank', 'Investors Community Bank', 'Bank Midwest', 'BTC Bank', 'State Bank'];
@@ -48,6 +52,58 @@ function person(shirt, pants = 0x26303c) {
   return g;
 }
 
+// The game opens its own interior in every building it can enter (roam.js canEnter, then
+// interiors.js layoutFor). That room is the business's own when the building carries a venue
+// (Walmart, grocery, general store, diner, salon, coffeehouse, shopping center), a service venue
+// (CODES and the fast food), a photo venue (Kingdom Coffee, Boji Stone), a storefront (Waystop
+// Fuel's register, Rogers Pawn & Gun), a nightclub, a golf club, a measured interior or an arcade
+// tenant. Anywhere else it is a plain room for the building's kind (the banks are mapped as houses
+// and offices), and only there may Brett's room stand in.
+export const gameRoom = b => !!b && !!(b.venue || b.serviceVenue || b.photoVenue || b.nightclub || b.golfClub
+  || b.fit?.interiorProfile || storefrontFor(b) || arcadeTenant(b));
+
+// Brett's keys, clear of every game binding (roam-core.js intentFrom, roam.js, input.js and the
+// controls in hud-roam.js): H greets, J asks for another tip and jabs, Tab is the scorecard and menu
+// focus, E and F use, Q, R, 1-8 and the wheel pick and load the game's weapons.
+export const KEYS = { draw: 'KeyU', fire: 'KeyI', smoke: 'Semicolon', stuff: 'Backquote', next: 'Period' };
+const CAP = { KeyU: 'U', KeyI: 'I', Semicolon: ';', Backquote: '`', Period: '.' };
+
+/**
+ * What Brett's module does with a key, or null when the key is the game's. It takes a key only to act
+ * on it; in his room (its own scene, with the player left standing at the door outside) the keyboard is his.
+ * @param {string} code KeyboardEvent.code
+ * @param {{repeat?, panel?, room?, foot?, mode?, armed?, guns?, reload?, game?}} s panel: one of his lists
+ *   is open; foot: the player is on foot; guns: guns owned; reload: his gun can reload; game: the game
+ *   has its own E target
+ */
+export function routeKey(code, s) {
+  const once = !s.repeat;
+  if (s.panel) {
+    if (once && (code === 'Escape' || code === KEYS.stuff || (s.room && code === 'KeyE'))) return 'close';
+    return s.room ? 'hold' : null;
+  }
+  if (once) {
+    if (code === KEYS.stuff && s.mode !== 'golf') return 'stuff';
+    if (code === KEYS.draw && (s.foot || s.mode === 'vehicle' || s.room)) return 'draw';
+    if (code === KEYS.fire && s.foot && !s.room) return 'fire';
+    if (code === KEYS.smoke) return 'smoke';
+    if (code === KEYS.next && s.armed && s.guns > 1) return 'next';
+    // In the city E is the game's whenever it has something to use (its door into one of his
+    // places opens it through takeOver); his own E only fills in where the game's would do nothing.
+    if (code === 'KeyE' && (s.room || (s.foot && !s.game))) return 'use';
+  }
+  if (code === 'KeyR' && s.armed && s.reload) return 'reload';
+  if (!s.room) return null;
+  if (once && s.armed && /^Digit\d$/.test(code)) return 'pick';
+  return code === 'Escape' ? 'leave' : 'hold';
+}
+
+/** What Brett does with a mouse press on the city canvas: 'room' (his room owns the mouse), 'shoot', or null. */
+export function routePointer(button, s) {
+  if (s.room) return 'room';
+  return s.armed && button === 0 && !s.panel && !s.wheel ? 'shoot' : null;
+}
+
 export class Crime {
   constructor(roam) {
     this.roam = roam;
@@ -77,33 +133,39 @@ export class Crime {
       // Flying or parachuting: the keys belong to the plane (J jumps out, K opens the chute).
       const air = this.roam.local?.extras.planes;
       if (air?.flying || air?.chute) return;
-      if (this.shop.style.display === 'block') { if (c === 'Escape' || c === 'KeyE' || c === 'Tab') this.shop.style.display = 'none'; return eat(e); }
-      if (c === 'Tab' && this.roam.player?.mode !== 'golf') { if (!e.repeat) this.inventory(); return eat(e); }
-      if (c === 'KeyH' && !e.repeat && (onFoot || this.room || this.roam.player?.mode === 'vehicle')) { this.draw(!this.armed); return eat(e); }
-      if (c === 'KeyI' && !e.repeat && !this.room && onFoot) { this.fires.light(); return eat(e); }
-      if (c === 'KeyJ' && !e.repeat) { this.smoke(); return eat(e); }
-      if (c === 'KeyE' && !e.repeat && this.use()) return eat(e);
-      if (this.armed) {
-        if (c === 'KeyR') { this.reload(); return eat(e); }
-        const n = /^Digit(\d)$/.exec(c);
-        if (n) { const id = this.owned[(+n[1] + 9) % 10]; if (id) this.equip(id); return eat(e); }
-      }
-      if (this.room) { this.held.add(c); if (c === 'Escape') this.leave(); eat(e); }
+      const g = GUN[this.gun], act = routeKey(c, { repeat: e.repeat, panel: this.shop.style.display === 'block', room: !!this.room,
+        foot: onFoot, mode: this.roam.player?.mode, armed: this.armed, guns: this.owned.length, game: !!this.roam.target,
+        reload: !!g && !this.reloading && (this.rounds[g.id] ?? 0) < g.mag });
+      if (!act || (act === 'use' && !this.use() && !this.room)) return; // the game's key
+      if (act === 'close') this.shop.style.display = 'none';
+      else if (act === 'stuff') this.inventory();
+      else if (act === 'draw') this.draw(!this.armed);
+      else if (act === 'fire') this.fires.light();
+      else if (act === 'smoke') this.smoke();
+      else if (act === 'next') this.equip(this.owned[(this.owned.indexOf(this.gun) + 1) % this.owned.length]);
+      else if (act === 'reload') this.reload();
+      else if (act === 'pick') { const id = this.owned[(+c.slice(5) + 9) % 10]; if (id) this.equip(id); }
+      else if (act === 'leave') this.leave();
+      else if (act === 'hold') this.held.add(c);
+      eat(e);
     }, true);
     addEventListener('keyup', e => this.held.delete(e.code), true);
     for (const type of ['pointerdown', 'mousedown']) addEventListener(type, e => {
-      if (!(this.armed || this.room) || e.target.tagName !== 'CANVAS') return;
+      if (e.target.tagName !== 'CANVAS') return;
+      const act = routePointer(e.button, { room: !!this.room, armed: this.armed, panel: this.shop.style.display === 'block', wheel: !!this.roam.arms?.wheel?.open });
+      if (!act) return;
       e.stopImmediatePropagation();
       if (type === 'mousedown') { if (!document.pointerLockElement) e.target.requestPointerLock?.(); if (e.button === 0 && this.armed) { this.trigger = true; this.shoot(); } }
     }, true);
     addEventListener('mouseup', () => { this.trigger = false; });
     addEventListener('mousemove', e => {
-      if (!(this.armed || this.room) || !(document.pointerLockElement || e.buttons)) return;
+      if (!(this.armed || this.room) || this.roam.arms?.wheel?.open || !(document.pointerLockElement || e.buttons)) return;
       this.look.yaw += e.movementX * .0022;
       this.look.pitch = Math.max(-1.2, Math.min(1.2, this.look.pitch - e.movementY * .0022));
     }, true);
     addEventListener('wheel', e => {
-      if (!this.armed || this.shop.style.display === 'block' || !this.owned.length) return;
+      // Outside his room the wheel zooms or switches the game's weapons.
+      if (!this.room || !this.armed || this.shop.style.display === 'block' || !this.owned.length) return;
       e.stopImmediatePropagation();
       const i = this.owned.indexOf(this.gun);
       this.equip(this.owned[(i + Math.sign(e.deltaY) + this.owned.length) % this.owned.length]);
@@ -118,13 +180,26 @@ export class Crime {
     if (on) {
       this.look = { yaw: this.room ? this.look.yaw : this.roam.cam.yaw, pitch: 0 };
       this.near ??= cam.near; this.equip(this.gun ?? this.owned[0]);
+      this.holsterGame();
     } else {
       this.model?.removeFromParent(); this.model = null; this.ammo.style.display = 'none';
       this.roam.cam.hideAvatar = false; this.roam.cam.fresh = true;
-      if (!this.room) document.exitPointerLock?.();
+      // Release only his own pointer lock: the game pauses when its lock is taken away.
+      if (!this.room && !this.roam.wantLock && !this.gameDrawn()) document.exitPointerLock?.();
     }
     if (this.near != null) { cam.near = on ? .03 : this.near; cam.updateProjectionMatrix(); }
     this.cross.style.display = on || this.room ? 'block' : 'none';
+  }
+
+  // One gun at a time. Drawing Brett's puts the game's weapon (or fire kit item) away; any game
+  // draw (the Q wheel, 1-8, the wheel, a pickup, a drive-by aim) puts his away in render().
+  gameDrawn() { return (!!this.roam.loadout && this.roam.loadout.weapon !== 'fist') || !!this.roam.blaze?.kit?.item; }
+  holsterGame() {
+    const l = this.roam.loadout, kit = this.roam.blaze?.kit;
+    if (kit?.item) kit.select(null);
+    if (!l || l.weapon === 'fist') return;
+    if (this.roam.arms) this.roam.arms.prev = l.weapon; // a quick tap of Q brings it back
+    selectWeapon(l, 'fist');
   }
 
   equip(id) {
@@ -190,6 +265,8 @@ export class Crime {
       if (p.hp <= 0 && !p.dead) { p.dead = true; p.fall = 0; this.drop(x, 0, z + .5, pick(20, 140), this.scene); this.crime('kill'); }
       return;
     }
+    // School grounds stay a no-combat zone for this gun too, as for the game's own weapons (combat.js).
+    if (!canDamage(this.roam.world, { x, z }) || !canDamage(this.roam.world, { x: from.x, z: from.z })) return;
     const hp = (this.hp.get(p.id) ?? 100) - damage;
     this.hp.set(p.id, hp);
     this.roam.systems.peds.hit(p.id, { from: [from.x, from.z], force: hp <= 0 ? 2 : .6, stagger: hp > 50 });
@@ -231,6 +308,8 @@ export class Crime {
     const near = all.filter(b => b.poly).sort((a, b) => polyDist(wx, wz, a.poly) - polyDist(wx, wz, b.poly))[0];
     const lot = near && polyDist(wx, wz, near.poly) < 40 ? near.poly : [[wx - 7, wz - 5], [wx + 7, wz - 5], [wx + 7, wz + 5], [wx - 7, wz + 5]];
     list.push({ name: WEED.name, kind: 'weed', poly: lot, pos: middle(lot) });
+    // Where the game has its own interior for the building, its door wins over the place.
+    for (const s of list) s.gameRoom = all.some(b => b.poly === s.poly && gameRoom(b));
     for (const p of list) if (!p.noSign && !this.signs?.has(p.name)) {
       const board = new THREE.Group();
       for (const turn of [0, Math.PI]) { const s = sign(p.name.toUpperCase(), 11, 1.7); s.rotation.y = turn; board.add(s); }
@@ -245,11 +324,15 @@ export class Crime {
 
   nearSite() {
     const p = this.roam.player;
-    return p.mode === 'foot' && this.sites().find(s => polyDist(p.x, p.z, s.poly) < 6);
+    return p.mode === 'foot' && this.sites().find(s => !s.gameRoom && polyDist(p.x, p.z, s.poly) < 6);
   }
 
-  // Called when the game is about to open one of its own interiors. True if we take it over.
+  // Called when the game is about to open one of its own interiors. True if we take it over:
+  // only one of his places or a shop the game would give a plain room (see gameRoom).
   takeOver(b) {
+    if (gameRoom(b)) return false;
+    const site = this.sites().find(s => s.poly === b.poly);
+    if (site) { this.enter(site); return true; }
     const name = b.venueName || b.name || '';
     if (!SHOPPY.test(`${name} ${b.venue ?? ''}`) || /ymca|clubhouse|golf|bowling|cinema|library|museum|skat|night/i.test(`${name} ${b.venue ?? ''}`)) return false;
     this.enter({ name: name || String(b.venue), kind: /dispensary|cannabis|codes/i.test(name) ? 'weed' : /bank/i.test(name) ? 'bank' : /pawn|armory|gun/i.test(name) ? 'guns' : 'store' });
@@ -311,7 +394,7 @@ export class Crime {
     this.held.clear(); this.roam.input.keys?.clear();
     this.roam.wantLock = false;
     this.cross.style.display = 'block';
-    this.talk(`${site.name} · H draws your gun · E talks / robs`, 4);
+    this.talk(`${site.name} · ${CAP[KEYS.draw]} draws your gun · E talks / robs`, 4);
   }
 
   leave() {
@@ -326,7 +409,13 @@ export class Crime {
 
   // What E would do right now.
   option() {
-    if (!this.room) { const s = this.nearSite(); return s ? { text: `E · go into ${s.name}`, run: () => this.enter(s) } : null; }
+    if (!this.room) {
+      const s = this.nearSite(), t = this.roam.target;
+      if (!s) return null;
+      // The game's own target takes E. When that is its door into this place, E opens it (takeOver).
+      if (t) return t.kind === 'door' && t.allowed && t.target?.building?.poly === s.poly ? { text: `E · go into ${s.name}` } : null;
+      return { text: `E · go into ${s.name}`, run: () => this.enter(s) };
+    }
     const r = this.room;
     if (r.z > r.D / 2 - 1.6 && Math.abs(r.x) < 1.6) return { text: 'E · leave', run: () => this.leave() };
     const clerk = r.people.filter(p => p.role === 'clerk' && !p.dead).map(p => ({ p, d: Math.hypot(p.mesh.position.x - r.x, p.mesh.position.z - r.z) })).sort((a, b) => a.d - b.d)[0];
@@ -336,10 +425,10 @@ export class Crime {
       if (wait > 0) return { text: `Drawer is empty · restocks in ${wait} s`, run: () => {} };
       return { text: 'E · "Give me the money!"', run: () => this.rob() };
     }
-    return r.site.kind === 'weed' ? { text: 'E · buy weed', run: () => this.showWeed() } : r.site.kind === 'guns' ? { text: 'E · buy guns', run: () => this.showShop() } : { text: 'H to draw your gun, then E to rob', run: () => {} };
+    return r.site.kind === 'weed' ? { text: 'E · buy weed', run: () => this.showWeed() } : r.site.kind === 'guns' ? { text: 'E · buy guns', run: () => this.showShop() } : { text: `${CAP[KEYS.draw]} to draw your gun, then E to rob`, run: () => {} };
   }
 
-  use() { const o = this.option(); if (!o) return false; o.run(); return true; }
+  use() { const o = this.option(); if (!o?.run) return false; o.run(); return true; }
 
   rob() {
     const r = this.room, bank = r.site.kind === 'bank';
@@ -378,7 +467,7 @@ export class Crime {
     line(`Locust Leaf · cash ${money(this.roam.wallet.cash)} · you have ${this.stash}`);
     for (const [name, price] of STRAINS) line(`${name} — ${money(price)}`, () => {
       if (!this.roam.local.bank.spend(price, name)) return;
-      this.stash++; this.save(); this.roam.hud.toast(`${name} bought. Press J to light up.`, 'good'); this.showWeed();
+      this.stash++; this.save(); this.roam.hud.toast(`${name} bought. Press ${CAP[KEYS.smoke]} to light up.`, 'good'); this.showWeed();
     });
     line('Done (E)', () => { s.style.display = 'none'; });
   }
@@ -399,7 +488,7 @@ export class Crime {
     canvas.style.transform = this.high ? `rotate(${Math.sin(this.wave * .9) * 1.2 * k}deg) scale(${1 + .04 * k})` : '';
   }
 
-  // Tab: everything you are carrying.
+  // ` (backquote): everything you are carrying.
   inventory() {
     const s = this.shop;
     if (s.style.display === 'block') { s.style.display = 'none'; return; }
@@ -413,10 +502,10 @@ export class Crime {
     line('Guns (click to draw)');
     for (const id of this.owned) line(`${GUN[id].name} · ${this.rounds[id] ?? 0}/${GUN[id].mag}${this.gun === id ? '  ◀ in hand' : ''}`, () => { s.style.display = 'none'; this.gun = id; this.draw(true); });
     line('Weed');
-    line(this.stash ? `${this.stash} to smoke (click or press J)` : 'None. Locust Leaf sells it.', this.stash ? () => { s.style.display = 'none'; this.smoke(); } : null);
+    line(this.stash ? `${this.stash} to smoke (click or press ${CAP[KEYS.smoke]})` : 'None. Locust Leaf sells it.', this.stash ? () => { s.style.display = 'none'; this.smoke(); } : null);
     let stocks = {}; try { stocks = JSON.parse(localStorage.getItem('cta.portfolio.v1')) ?? {}; } catch { stocks = {}; }
     if (Object.keys(stocks).length) { line('Stocks'); line(Object.entries(stocks).map(([t, h]) => `${t} ${h.shares.toFixed(3)}`).join(' · ')); }
-    line('Close (Tab)', () => { s.style.display = 'none'; });
+    line(`Close (${CAP[KEYS.stuff]})`, () => { s.style.display = 'none'; });
   }
 
   // ---- every frame, after the game has placed its camera -------------------
@@ -425,6 +514,7 @@ export class Crime {
     const roam = this.roam, r = this.room;
     this.haze(dt);
     if (this.armed && !r && roam.player.mode !== this.armedIn) this.draw(false);
+    if (this.armed && this.gameDrawn()) this.draw(false); // a game weapon came out
     this.fires.update(dt);
     this.cool -= dt; this.kick *= Math.exp(-10 * dt);
     if (this.sayFor != null && (this.sayFor -= dt) <= 0) { this.say.style.display = 'none'; this.sayFor = null; }
@@ -468,7 +558,7 @@ export class Crime {
       this.model.quaternion.copy(cam.quaternion); this.model.rotateX(this.kick * 1.4 - dip * .7); this.model.rotateZ(dip * .5);
       if (this.model.userData.spin && this.trigger) this.model.userData.spin.rotation.z += dt * 30;
       this.flash.visible = this.cool > 1 / g.rate - .04;
-      this.ammo.textContent = `${g.name}\n${this.reloading ? 'reloading…' : `${this.rounds[g.id] ?? 0} / ${g.mag}`}`; this.ammo.style.whiteSpace = 'pre-line';
+      this.ammo.textContent = `${g.name}\n${this.reloading ? 'reloading…' : `${this.rounds[g.id] ?? 0} / ${g.mag}`}${this.owned.length > 1 ? `\n"${CAP[KEYS.next]}" next gun` : ''}`; this.ammo.style.whiteSpace = 'pre-line';
     }
     this.tracers = this.tracers.filter(t => (t.t -= dt) > 0 || (t.line.removeFromParent(), false));
     const here = r ? [r.x, r.z] : [roam.player.x, roam.player.z];
