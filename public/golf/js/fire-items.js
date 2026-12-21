@@ -56,7 +56,7 @@ export class FireKit {
     if (typeof addEventListener !== 'function') return;
     const surface = this.roam.input?.surface;
     this.onKey = (e) => {
-      if (e.repeat || e.code !== 'KeyG' || !this.ready()) return;
+      if (e.repeat || e.defaultPrevented || e.code !== 'KeyG' || !this.ready()) return; // G at a lift or elevator is theirs
       const control = e.target instanceof Element && e.target.closest('button, input, select, textarea, [contenteditable="true"]');
       if (control) return;
       this.cycle();

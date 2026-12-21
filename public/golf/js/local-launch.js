@@ -1,9 +1,11 @@
 // Local-only: board the Starship, a Dragon-style cockpit, countdown, launch to orbit and come home.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ignoreKey, menuOpen, screenBusy, show } from './local-gate.js';
 const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const GAME_KEYS = /^(?:Escape|Tab|Key[PMNO])$/; // pause, map, phone and social stay the game's (the phone binds its own key)
 const STARS = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random() * 1.6 + .4]);
 
 export class Launch {
@@ -25,22 +27,50 @@ export class Launch {
     this.help = make('div', 'position:fixed;left:20px;top:20px;z-index:1101;display:none;color:#fff;font:600 14px system-ui;background:#000a;padding:8px 12px;border-radius:8px;white-space:pre');
     this.exitBtn = make('button', btn + 'right:20px;top:20px;background:#222c', 'Exit capsule', () => this.leave());
     this.keys = new Set();
+    // A touch screen has no keys: hold buttons press the same keys the flight reads (climb, dive, speed, turn).
+    this.touch = !!roam.input?.touch;
+    if (this.touch) {
+      this.touchPad = make('div', 'position:fixed;z-index:1101;display:none;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));justify-content:space-between;pointer-events:none');
+      const group = () => { const g = document.createElement('div'); g.style.cssText = 'display:grid;grid-template-columns:repeat(2,64px);gap:8px;pointer-events:auto'; this.touchPad.append(g); return g; };
+      const pad = (parent, label, code, tap) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label;
+        b.style.cssText = 'height:56px;border-radius:14px;border:2px solid #fff;background:#000a;color:#fff;font:700 15px system-ui;touch-action:none;user-select:none;-webkit-user-select:none';
+        if (tap) b.onclick = tap;
+        else {
+          const up = () => this.keys.delete(code);
+          b.onpointerdown = e => { e.preventDefault(); this.keys.add(code); b.setPointerCapture?.(e.pointerId); };
+          b.onpointerup = b.onpointercancel = b.onlostpointercapture = up;
+        }
+        parent.append(b);
+      };
+      const left = group(), right = group();
+      pad(left, '◀', 'KeyA'); pad(left, '▶', 'KeyD'); pad(left, 'Faster', 'KeyW'); pad(left, 'Slower', 'KeyS');
+      pad(right, 'Up', 'Space'); pad(right, 'Down', 'ShiftLeft');
+      pad(right, 'View', null, () => { if (this.state && this.state !== 'eject') this.outside = !this.outside; });
+    }
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('keydown', e => {
       this.keys.add(e.code);
       if (this.state && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
-      if (e.repeat) return;
+      if (e.repeat || ignoreKey(roam, e)) return; // not behind the City menu, the map or the phone, nor while typing
       if (e.code === 'KeyK' && this.state === 'eject') this.deploy();
       if (e.code === 'KeyL' && this.state && this.state !== 'eject') this.outside = !this.outside;
       if (!this.state && this.near && e.code === 'KeyE') this.board();
       else if (this.state === 'ready' && e.code === 'Space') { e.preventDefault(); this.start(); }
       else if (e.code === 'KeyJ' && (this.state === 'fly' || this.state === 'orbit')) this.eject();
     });
+    // In the capsule the keys fly the Starship: the game behind must not also jump, use a door or a car on the ground
+    // under the craft (E), tip (J), pick a weapon or flash the lamps. Menu keys and browser shortcuts still get through.
+    addEventListener('keydown', e => {
+      if (!this.state || this.hidden || e.metaKey || e.ctrlKey || e.altKey || GAME_KEYS.test(e.code) || ignoreKey(roam, e)) return;
+      e.preventDefault();
+    }, true);
     setInterval(() => {
       const p = roam.player;
       this.near = !!extras.rocket && p.mode === 'foot' && Math.hypot(p.x - pad[0], p.z - pad[1]) < 11
         && ![...roam.vehicles.values()].some(v => Math.hypot(v.x - p.x, v.z - p.z) < 4.5);
-      this.boardBtn.style.display = this.near && !this.state ? 'block' : 'none';
+      show(this.boardBtn, this.near && !this.state && !screenBusy(roam));
     }, 200);
   }
 
@@ -120,6 +150,15 @@ export class Launch {
     return y;
   }
 
+  /** Show or hide the cockpit screen and its buttons (frame() shows the eject, parachute and help as they apply). */
+  cockpit(on) {
+    show(this.canvas, on);
+    show(this.exitBtn, on);
+    show(this.launchBtn, on && this.state === 'ready');
+    show(this.touchPad, on && ['fly', 'orbit', 'eject'].includes(this.state), 'flex');
+    if (!on) for (const e of [this.ejectBtn, this.chuteBtn, this.help]) show(e, false);
+  }
+
   leave() {
     this.state = null;
     if (this.pod) this.pod.visible = false;
@@ -129,6 +168,8 @@ export class Launch {
     this.extras.rocket.position.set(this.pad[0], this.base, this.pad[1]);
     this.extras.rocket.rotation.set(0, 0, 0);
     this.chuteBtn.style.display = this.help.style.display = 'none';
+    show(this.touchPad, false);
+    this.keys.clear();
     this.roam.camera.far = this.far; this.roam.camera.updateProjectionMatrix();
     this.roam.cam.fresh = true;
     for (const e of [this.canvas, this.launchBtn, this.exitBtn]) e.style.display = 'none';
@@ -137,6 +178,15 @@ export class Launch {
   // Called by the game in place of its own camera. Returns true while flying.
   frame(dt) {
     if (!this.state) return false;
+    // Paused or a menu in front: the flight waits with the game and the cockpit steps aside, so the menu is
+    // visible and clickable (the cockpit canvas covers the whole screen above the HUD). With the phone out
+    // the flight carries on behind it.
+    this.hidden = screenBusy(this.roam);
+    this.cockpit(!this.hidden);
+    if (menuOpen(this.roam)) {
+      if (this.gain) this.gain.gain.value = 0; // the engines go quiet with the rest of the game
+      return true;
+    }
     this.roam.input.keys.clear();
     dt = Math.min(dt, .1);
     if (this.state === 'count') {
@@ -145,9 +195,10 @@ export class Launch {
       if (this.t <= 0) { this.state = 'fly'; this.t = 0; }
     }
     const turn = this.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
-    this.ejectBtn.style.display = this.state === 'fly' || this.state === 'orbit' ? 'block' : 'none';
-    this.help.style.display = 'block';
-    this.help.textContent = this.state === 'eject' ? 'Space thrusters (slow the fall)   Shift down\nW forward   S brake   A/D steer   K parachutes'
+    show(this.ejectBtn, !this.hidden && (this.state === 'fly' || this.state === 'orbit'));
+    show(this.help, !this.hidden);
+    this.help.textContent = this.touch ? (this.state === 'eject' ? 'Up slows the fall · Down dives\n◀ ▶ steer · Faster / Slower' : 'Up climb · Down descend\n◀ ▶ turn · Faster / Slower')
+      : this.state === 'eject' ? 'Space thrusters (slow the fall)   Shift down\nW forward   S brake   A/D steer   K parachutes'
       : 'Space climb   Shift descend   W/S speed   A/D turn\nJ eject Dragon   L outside view';
     if (this.state === 'eject') return this.descend(dt, turn);
     if (this.state === 'fly' || this.state === 'orbit') {
@@ -207,7 +258,7 @@ export class Launch {
     this.pod.position.set(this.x, y, this.z);
     this.pod.rotation.set(0, -this.heading, this.open ? Math.sin(this.t * 1.3) * .08 : Math.sin(this.t * 6) * .12);
     this.chutes.visible = this.open && this.alt > .5;
-    this.chuteBtn.style.display = this.open ? 'none' : 'block';
+    show(this.chuteBtn, !this.open && !this.hidden);
     if (this.gain) this.gain.gain.value = thrust > 0 ? .9 : this.open ? .05 : .4;
     const cam = this.roam.camera, fx = Math.sin(this.heading), fz = -Math.cos(this.heading);
     cam.position.set(this.x - fx * 30, y + 12, this.z - fz * 30);

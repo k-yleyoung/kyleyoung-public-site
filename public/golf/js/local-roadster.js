@@ -1,4 +1,6 @@
 // Local-only: the Roadster's thrusters. Boost, hover, fly and flip.
+import { ignoreKey, screenBusy, show } from './local-gate.js';
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // About 5 s of full thrust per tank (Tesla's figure). The real refill takes 2-6 hours; here it is 20 s.
 const TANK = 5, REFILL_SECONDS = 20, GRAVITY = 9.81, LIFT = 18, HOVER_DRAIN = .55;
@@ -7,18 +9,23 @@ export class Roadster {
   constructor(roam) {
     this.roam = roam; this.keys = new Set(); this.hover = 0; this.climb = 0; this.tank = TANK; this.flip = null; this.car = null;
     addEventListener('keyup', e => this.keys.delete(e.code));
+    // Capture, so that in the Roadster X boosts without also flashing the hazards, and 1 2 3 flip without also
+    // picking a weapon (the game's input skips keys whose default was prevented).
     addEventListener('keydown', e => {
+      if (ignoreKey(roam, e)) return;
       this.keys.add(e.code);
       const kind = { Digit1: 'back', Digit2: 'front', Digit3: 'roll' }[e.code];
-      if (kind && !e.repeat && !this.flip && this.driving() && this.hover > 3) this.flip = { kind, t: 0 };
-    });
+      const mine = this.driving();
+      if (mine && (e.code === 'KeyX' || (kind && this.hover > 3))) e.preventDefault();
+      if (kind && !e.repeat && !this.flip && mine && this.hover > 3) this.flip = { kind, t: 0 };
+    }, true);
     addEventListener('blur', () => this.keys.clear());
     this.help = document.createElement('div');
-    this.help.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:1001;display:none;padding:7px 14px;background:#000a;color:#fff;border-radius:8px;font:600 13px system-ui;white-space:nowrap';
+    this.help.style.cssText = 'position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:1001;display:none;padding:7px 14px;background:#000a;color:#fff;border-radius:8px;font:600 13px system-ui;text-align:center;max-width:calc(100vw - 200px);box-sizing:border-box;pointer-events:none';
     document.body.append(this.help);
     setInterval(() => {
       const on = this.driving();
-      this.help.style.display = on ? 'block' : 'none';
+      show(this.help, on && !screenBusy(this.roam)); // not over the City menu or the phone
       const gas = `THRUSTERS ${this.tank.toFixed(1)} s`;
       if (on) this.help.textContent = this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up  ·  Space thrust  Shift hold height  X boost  ·  1 2 3 flips`
         : `${gas}  ·  Space lift off  X boost`;
