@@ -60,6 +60,9 @@ export const CHASE = Object.freeze({
   boloLife: 600, // s police keep looking for a car named in a report
   boloRange: 45, // m a unit or officer recognises a wanted car from (a clear line of sight)
   boloAgain: 60, // s before the same car can start another chase
+  callerSight: 220, // m: a caller still sees the suspect leave this far from the crime (the search drifts that way)
+  // s out of sight before heat starts to cool, by stars: a big response keeps looking longer.
+  grace: Object.freeze([10, 10, 12, 15, 18, 22]),
 });
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -150,6 +153,8 @@ export class PoliceChase {
     // Alleys and parking lots cut how far ground units can see a suspect.
     this.cover ??= new Cover(r.course);
     police.coverOf = (s) => this.cover.sight(s.x, s.z);
+    // Out of sight, units make for the search area's centre: it drifts the way the suspect was going.
+    police.searchOf = (s) => (s.id === r.playerId && this.stars > 0 && this.search.active ? this.search : null);
     // A unit drives off only once its officers are back in.
     police.crewAboard = (u) => !(crews.crews.get(u.id)?.officers.some((o) => !o.down && o.state !== 'seated'));
     this.attached = true;
@@ -537,7 +542,7 @@ export class PoliceChase {
     const added = reportPoints(r.heatState, rep.points, { protected: r.player.protected || r.player.mode === 'golf', world: combatWorld(r.world), at: [rep.x, rep.z] });
     if (!(added > 0)) return;
     r.systems?.police?.noteIncident(r.playerId, [rep.x, rep.z]);
-    this.lastReport = [rep.x, rep.z];
+    this.lastReport = [rep.x, rep.z, ...this._seenLeaving(rep)];
     // The suspect's car: from the report, or the one the car-theft module pinned on the call.
     const car = rep.vehicle ?? (typeof rep.theftCar === 'string' ? reportVehicle({ id: rep.theftCar, ...this._carOf(rep.theftCar) }) : null);
     if (car) this._lookout(car, rep.kind, rep.label);
@@ -547,6 +552,21 @@ export class PoliceChase {
     this.scanner.say(kind, { label: rep.label, place: this.places.radioPlace(rep.x, rep.z), street: this.places.radioStreet(rep.x, rep.z),
       unit: rep.unit ?? this._nearestUnit(rep.x, rep.z)?.id, dir: rep.dir ?? '',
       vehicle: described ? describeVehicle(car.kind, car.colour) : '', plate: car?.plate ? `plate ${car.plate}` : '' });
+  }
+
+  /**
+   * [vx, vz] of the suspect as a caller watched them go (the search area drifts that way, police-crime.js),
+   * or [] for an alarm, a discovery or a suspect already out of the caller's sight.
+   */
+  _seenLeaving(rep) {
+    const r = this.roam;
+    if (rep.by === 'alarm' || rep.by === 'discovery') return [];
+    const p = r.player;
+    const v = r.myVehicle?.();
+    const vx = v ? Math.sin(v.heading) * v.speed : r.avatar?.vx ?? 0;
+    const vz = v ? -Math.cos(v.heading) * v.speed : r.avatar?.vz ?? 0;
+    if (!(Math.hypot(vx, vz) > 3) || Math.hypot(p.x - rep.x, p.z - rep.z) > CHASE.callerSight) return [];
+    return [vx, vz];
   }
 
   /** {kind, colour} of a world vehicle by id, for a description. */
@@ -602,6 +622,8 @@ export class PoliceChase {
       const o = crews?.find(id);
       if (!o) return;
       const res = crews.hit(id, e.damage ?? 0, { from: e.from ? [e.from[0], e.from[2]] : null });
+      // roam.js marks the hit before the officer's own health is known here: a takedown shows as one.
+      if (res?.killed && e.weapon !== 'vehicle') r.hud?.hitMarker?.(true, e.part);
       this.weaponsFree = this.weaponsFree || e.weapon !== 'fist';
       const kind = res?.killed ? 'killCop' : e.weapon === 'fist' ? 'assault' : e.weapon === 'vehicle' ? 'hitCop' : 'shootCop';
       this.reportCrime(kind, o.x, o.z, 1, { officers: 1 }, { immediate: true });
@@ -752,7 +774,8 @@ export class PoliceChase {
       const unit = this._nearestUnit(p.x, p.z)?.id;
       const street = this.places.radioStreet(p.x, p.z);
       if (seen && !this.seenBefore) {
-        this.scanner.say(v ? 'pursuit' : 'onFoot', { unit, street, dir: compass(heading), vehicle: v ? describeVehicle(v.kind, v.colour) : '', speed: speedCall(speed) });
+        // A car sitting still is not yet "failing to yield".
+        this.scanner.say(v ? (speed < 3 ? 'stopped' : 'pursuit') : 'onFoot', { unit, street, dir: compass(heading), vehicle: v ? describeVehicle(v.kind, v.colour) : '', speed: speedCall(speed) });
         this.updateIn = 14;
       } else if (!seen && this.seenBefore) {
         // Lost in an alley or a parking lot, or just lost.
@@ -799,6 +822,7 @@ export class PoliceChase {
     // hides inside it and faster once they slip out of it.
     this.search.update(dt, { stars, seen: seen || this.heliSees, suspect: { x: p.x, z: p.z, vx, vz }, report: this.lastReport });
     this.lastReport = null;
+    heat.grace = CHASE.grace[stars] ?? CHASE.grace[0];
     if (!stars || seen || this.heliSees) heat.cool = 1;
     else if (this.search.contains(p.x, p.z)) heat.cool = 0.4;
     else heat.cool = this.search.outside >= SEARCH.outsideGrace ? 1 + SEARCH.outsideCool : 1;
@@ -925,7 +949,7 @@ export class PoliceChase {
     if (!live || !v || v.kind === 'heli' || stars < RESPONSE.roadblockStars || speed < 10 || this.roadblockIn > 0) return;
     if (this.roadblocks.length >= RESPONSE.maxRoadblocks) return;
     this.roadblockIn = RESPONSE.roadblockEvery;
-    const c = chokeAhead(this.chokes, { x: p.x, z: p.z, heading: v.heading, speed }, used);
+    const c = chokeAhead(this.chokes, { x: p.x, z: p.z, heading: v.heading, speed }, used, (x, z) => this.clear(p.x, p.z, x, z));
     if (c) this.placeRoadblock(c, { x: p.x, z: p.z }, stars);
   }
 

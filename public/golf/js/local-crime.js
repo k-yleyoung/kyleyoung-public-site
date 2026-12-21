@@ -244,7 +244,8 @@ export class Crime {
     for (let k = 0; k < g.pellets; k++) {
       const dir = aim.clone().add(new THREE.Vector3((Math.random() - .5) * 2 * g.spread, (Math.random() - .5) * 2 * g.spread, (Math.random() - .5) * 2 * g.spread)).normalize();
       let best = this.room ? 60 : Math.min(400, this.roam.solidAlong(from.toArray(), dir.toArray(), 300) || 400), target = null;
-      const list = this.room ? this.room.people.filter(p => !p.dead) : this.roam.systems.peds.peds.filter(p => p.state !== 'gone' && !this.dead.has(p.id));
+      // Never a child, indoors or out (rooms and pedestrians mark them `child`).
+      const list = this.room ? this.room.people.filter(p => !p.dead && !p.child) : this.roam.systems.peds.peds.filter(p => p.state !== 'gone' && !p.child && !this.dead.has(p.id));
       for (const p of list) {
         const x = this.room ? p.mesh.position.x : p.x, z = this.room ? p.mesh.position.z : p.z, y = this.room ? 0 : this.roam.world.heightAt(x, z);
         const t = ((x - from.x) * dir.x + (z - from.z) * dir.z) / (dir.x * dir.x + dir.z * dir.z || 1);
@@ -269,6 +270,7 @@ export class Crime {
   }
 
   hit({ p, x, y, z }, damage, from) {
+    if (p?.child) return;
     if (this.room) {
       p.hp -= damage; p.flinch = .15;
       if (p.hp <= 0 && !p.dead) { p.dead = true; p.fall = 0; this.drop(x, 0, z + .5, pick(20, 140), this.scene); this.crime('kill'); }

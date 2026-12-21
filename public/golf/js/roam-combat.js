@@ -361,7 +361,8 @@ export function shotTargets({ peds = [], cars = [], vehicles = [], remote = [], 
   const reach = (range ?? 0) + 6;
   const near = (x, z) => Math.abs(x - origin[0]) <= reach && Math.abs(z - origin[2]) <= reach;
   for (const q of peds) {
-    if (!q || q.state === 'down' || q.state === 'gone' || !finite(q.x, q.z) || !near(q.x, q.z)) continue;
+    // A child is never a target, whatever the weapon (pedestrians and interiors mark them `child`).
+    if (!q || q.child || q.state === 'down' || q.state === 'gone' || !finite(q.x, q.z) || !near(q.x, q.z)) continue;
     out.push({ id: q.id, kind: 'ped', x: q.x, y: finite(q.y) ? q.y : heightAt(q.x, q.z), z: q.z, r: 0.35, h: 1.8 });
   }
   // A vehicle as a row of overlapping capsules along its length (a capsule is round in plan).

@@ -388,12 +388,14 @@ export class RoamHud {
       { duration: 640, easing: 'ease-out' });
   }
 
-  /** Flash the hit marker (`kill` draws it in the warning colour). */
-  hitMarker(kill = false) {
+  /** Flash the hit marker: it pops out and settles; `kill` draws it in the warning colour, a head hit wider. */
+  hitMarker(kill = false, part = null) {
     const m = this.hitMark;
     m.classList.toggle('kill', kill);
+    const big = kill ? 1.9 : part === 'head' ? 1.65 : 1.4, rest = kill || part === 'head' ? 1.2 : 1;
     this.hitAnimation?.cancel();
-    this.hitAnimation = m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'ease-out' });
+    this.hitAnimation = m.animate([{ opacity: 1, transform: `scale(${big})` }, { opacity: 1, transform: `scale(${rest})`, offset: 0.3 },
+      { opacity: 0, transform: `scale(${rest})` }], { duration: kill ? 560 : 380, easing: 'ease-out' });
   }
 
   /** Three heat levels, clearance time while searching, and arrest progress. */
@@ -808,7 +810,7 @@ body.touch .rh-wslots { display: none; }
 .rh-hurt { position: absolute; inset: 0; opacity: 0; pointer-events: none;
   background: radial-gradient(ellipse 76% 76% at var(--x,50%) var(--y,50%), transparent 51%, #9f1a1830 76%, #b0211bc9 105%, #58100e 124%); }
 .rh-hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; }
-.rh-hitmark i { position: absolute; width: 9px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; left: -4px; top: -1px; }
+.rh-hitmark i { position: absolute; width: 10px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; left: -5px; top: -1px; }
 .rh-hitmark i:nth-child(1) { transform: rotate(45deg) translateX(9px); } .rh-hitmark i:nth-child(2) { transform: rotate(135deg) translateX(9px); }
 .rh-hitmark i:nth-child(3) { transform: rotate(225deg) translateX(9px); } .rh-hitmark i:nth-child(4) { transform: rotate(315deg) translateX(9px); }
 .rh-hitmark.kill i { background: #ff5a6a; }

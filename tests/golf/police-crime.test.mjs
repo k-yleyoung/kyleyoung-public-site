@@ -175,3 +175,17 @@ test('a late 911 call joins the report already sent (no second heat) and can add
   assert.equal(d2.pending.length, 1);
   assert.equal(d2.pending[0].vehicle.kind, 'coupe');
 });
+
+test('a report that says which way the suspect went drifts the search area that way', () => {
+  const still = new SearchArea();
+  const told = new SearchArea();
+  still.update(0.1, { stars: 3, seen: false, report: [0, 0] });
+  told.update(0.1, { stars: 3, seen: false, report: [0, 0, 25, 0] });
+  for (let i = 0; i < 100; i++) {
+    still.update(0.1, { stars: 3, seen: false, suspect: { x: 400, z: 0 } });
+    told.update(0.1, { stars: 3, seen: false, suspect: { x: 400, z: 0 } });
+  }
+  assert.ok(Math.abs(still.x) < 1e-9, 'no direction: stays on the report');
+  assert.ok(told.x > 100, `drifted east to ${told.x.toFixed(0)}`);
+  assert.ok(told.contains(250, 0));
+});
