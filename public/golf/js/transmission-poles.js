@@ -6,6 +6,7 @@
 // 'signal-span' items: { x, z (junction), a: [x, z], b: [x, z], height } — two wood poles with a
 //   messenger and tether wire across the junction; the heads hang from it ('signal' mount 'span').
 import { MAT } from './houses.js';
+import { poleTimber } from './utility-lines.js';
 
 const GALV = '#9ea5a8';
 const CONCRETE = '#a3a198';
@@ -99,7 +100,7 @@ export function buildSignalSpan(buf, ground, span, { box, lin, C }) {
   const ya = ground(ax, az), yb = ground(bx, bz);
   const heading = Math.atan2(bx - ax, az - bz);
   for (const [px, pz, py] of [[ax, az, ya], [bx, bz, yb]]) {
-    box(buf, px, py - 0.3, pz, 0.3, 11.3, 0.3, heading, C.wood, MAT.WOOD);
+    box(buf, px, py - 0.3, pz, 0.3, 11.3, 0.3, heading, poleTimber(0.35), MAT.WOOD);
   }
   const wire = lin('#1d1d1d');
   const h = span.height ?? 8.2;

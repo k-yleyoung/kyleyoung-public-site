@@ -18,6 +18,7 @@ import { buildClubMarker } from './club-verges.js';
 import { buildDaleDetail } from './dale-corridor.js';
 import { daleService } from './dale-drive.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
+import { LINE_ROADS, buildWoodPole, planUtilityLines, poleTimber } from './utility-lines.js';
 import { planRailDistrict } from './rail-district.js';
 import { buildOuterEastLandmark } from './outer-east-street-details.js';
 import { buildHighviewMilwaukeeFixture } from './highview-milwaukee.js';
@@ -87,7 +88,7 @@ export function roadIndex(roads, cell = 40) {
       const [bx, bz] = r.pts[i + 1];
       for (let x = Math.floor(Math.min(ax, bx) / cell); x <= Math.floor(Math.max(ax, bx) / cell); x++) {
         for (let z = Math.floor(Math.min(az, bz) / cell); z <= Math.floor(Math.max(az, bz) / cell); z++) {
-          const k = `${x},${z}`;
+          const k = (x + 32768) * 65536 + z + 32768;
           if (!map.has(k)) map.set(k, []);
           map.get(k).push([ri, i]);
         }
@@ -98,7 +99,9 @@ export function roadIndex(roads, cell = 40) {
     let best = null;
     for (let i = Math.floor((x - radius) / cell); i <= Math.floor((x + radius) / cell); i++) {
       for (let j = Math.floor((z - radius) / cell); j <= Math.floor((z + radius) / cell); j++) {
-        for (const [ri, si] of map.get(`${i},${j}`) ?? []) {
+        const list = map.get((i + 32768) * 65536 + j + 32768);
+        if (!list) continue;
+        for (const [ri, si] of list) {
           const r = roads[ri];
           const [ax, az] = r.pts[si];
           const [bx, bz] = r.pts[si + 1];
@@ -108,7 +111,10 @@ export function roadIndex(roads, cell = 40) {
           const px = ax + t * dx;
           const pz = az + t * dz;
           const d = Math.hypot(x - px, z - pz);
-          if (d <= radius && (!best || d < best.d)) best = { d, road: r, p: [px, pz], dir: [dx, dz].map((v) => v / (Math.hypot(dx, dz) || 1)) };
+          if (d <= radius && (!best || d < best.d)) {
+            const length = Math.hypot(dx, dz) || 1;
+            best = { d, road: r, p: [px, pz], dir: [dx / length, dz / length] };
+          }
         }
       }
     }
@@ -467,7 +473,8 @@ export function planStreets(world, keyOf) {
       planSidewalks(world, r, d.sidewalk, add, surveyedWalks.get(r.id));
     }
     if (r.utilityPoles) planUtilityRun(world, r.utilityPoles, add);
-    const placePoles = d.poles && !r.utilityPoles;
+    // Pole lines along town streets come from the photo survey (planUtilityLines, below).
+    const placePoles = d.poles && !r.utilityPoles && !LINE_ROADS.has(r.kind);
     if (placePoles || d.lights) {
       const pts = resample(r.pts, 1);
       let along = 0;
@@ -603,6 +610,7 @@ export function planStreets(world, keyOf) {
     }
   }
 
+  planUtilityLines(world, { roads, items, add, nearest, byJunction, signals: signalSet });
   planSurveyedYards(course.buildings, add);
   planStreetNames(world, byJunction, nearest, items, add);
   return items;
@@ -784,16 +792,17 @@ function buildMailbox(buf, { x, z, heading }, y) {
 function buildUtilityPole(buf, ground, pole) {
   const { x, z, heading, prev } = pole;
   const y = ground(x, z);
+  const wood = poleTimber(pole.tone ?? ((Math.abs(Math.round(x * 7 + z * 13)) % 10) / 10));
   const shaft = (i, height, radius) => {
     const angle = (i / 8) * 2 * Math.PI;
     return [x + radius * Math.cos(angle), y + height, z + radius * Math.sin(angle)];
   };
   for (let i = 0; i < 8; i++) {
     buf.face([shaft(i + 1, -0.15, 0.145), shaft(i, -0.15, 0.145), shaft(i, 10.3, 0.085),
-      shaft(i + 1, 10.3, 0.085)], C.wood, MAT.WOOD, [[0, 0], [0.13, 0], [0.13, 10.45], [0, 10.45]]);
+      shaft(i + 1, 10.3, 0.085)], wood, MAT.WOOD, [[0.5, 0], [0.5, 0], [0.5, 10.45], [0.5, 10.45]]);
   }
-  disc(buf, x, y + 10.3, z, 0.085, 8, C.wood, MAT.WOOD);
-  box(buf, x, y + 9.15, z, 2.2, 0.14, 0.15, heading, C.wood, MAT.WOOD);
+  disc(buf, x, y + 10.3, z, 0.085, 8, wood, MAT.WOOD);
+  box(buf, x, y + 9.15, z, 2.2, 0.14, 0.15, heading, wood, MAT.WOOD);
 
   const attachments = [[-0.94, 9.41], [0.94, 9.41], [0, 7.25]];
   const attachment = (p, [across, above]) => [
@@ -1241,7 +1250,8 @@ export function buildStreetItems(buf, world, items) {
     } else if (it.type === 'mailbox') {
       buildMailbox(buf, it, h(it.x, it.z));
     } else if (it.type === 'pole') {
-      buildUtilityPole(buf, h, it);
+      if (it.source === 'utility-lines') buildWoodPole(buf, h, it);
+      else buildUtilityPole(buf, h, it);
       if (it.blades) {
         const y = h(it.x, it.z) + 2.34;
         box(buf, it.x, y - .063, it.z + .422, .064, .071, .896, 0, zinc, MAT.METAL);
