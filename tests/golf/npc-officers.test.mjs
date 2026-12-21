@@ -112,6 +112,30 @@ test('when the cruiser pulls away the crew runs back and climbs in', () => {
   assert.equal(play(crews, units, [suspect(0, -12)], 0.3).length, 0);
 });
 
+test('an officer the cruiser leaves behind is not put back in their seat in plain view', () => {
+  const crews = new PoliceCrews(world);
+  let watched = true;
+  crews.seen = () => watched;
+  const units = [unit('u1', 0, 0)];
+  // Out and chasing a runner up the road, well away from the car.
+  play(crews, units, [suspect(0, -12)], 3);
+  const runner = suspect(0, -12, 1, { speed: 4 });
+  for (let t = 0; t < 4; t++) { runner.z -= 4; play(crews, units, [runner], 1); }
+  const far = crews.officers.filter((o) => Math.hypot(o.x, o.z) > CREW.board + 2);
+  assert.ok(far.length > 0, 'someone is out of reach of the car');
+  // The car drives off while the player is looking: they stay out and run after it.
+  units[0].vehicle.speed = 9;
+  const before = far.map((o) => [o.x, o.z]);
+  let out = play(crews, units, [{ ...runner, level: 0 }], 1);
+  for (const o of far) assert.ok(out.includes(o) && o.state !== 'seated', 'still out where the player can see');
+  far.forEach((o, i) => assert.ok(Math.hypot(o.x - before[i][0], o.z - before[i][1]) < 7, 'no jump'));
+  // The player looks away: now they are back in.
+  watched = false;
+  out = play(crews, units, [{ ...runner, level: 0 }], 0.2);
+  assert.equal(out.length, 0);
+  assert.ok(far.every((o) => o.state === 'seated'));
+});
+
 test('officers keep out of buildings and off the cruiser body', () => {
   const crews = new PoliceCrews(world);
   const units = [unit('u1', 36, 0)];
