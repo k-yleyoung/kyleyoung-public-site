@@ -1078,9 +1078,9 @@ export class PhoneSystem {
     for (const c of this.homes.cars()) if (c.pos && c.status !== 'garage') list.push({ id: c.id, name: c.name, sub: c.where, pos: c.pos, icon: 'Car', colour: 'linear-gradient(#f28a3d,#c4521a)' });
     for (const l of this.homes.ownedHomes()) list.push({ id: l.id, name: l.name, sub: 'Your home', pos: l.pos, icon: 'Home', colour: 'linear-gradient(#2c7a6f,#1f5f56)' });
     const doors = r.town?.doors ?? {};
-    if (doors.dealer) list.push({ name: 'Grand River Autos', sub: 'Car dealer', pos: [doors.dealer.x, doors.dealer.z], icon: 'Autos', colour: 'linear-gradient(#f28a3d,#c4521a)' });
+    if (doors.dealer) list.push({ name: 'Randy’s Auto Sales', sub: 'Car lot and test drives', pos: [doors.dealer.x, doors.dealer.z], icon: 'Autos', colour: 'linear-gradient(#f28a3d,#c4521a)' });
     if (doors.garage) list.push({ name: 'Prenger’s garage', sub: 'Workshop and storage', pos: [doors.garage.x, doors.garage.z], icon: 'Garage', colour: 'linear-gradient(#7aa0c8,#3c5f86)' });
-    if (doors.realty) list.push({ name: 'Hearthline Realty', sub: 'Real estate office', pos: [doors.realty.x, doors.realty.z], icon: 'Realty', colour: 'linear-gradient(#2c7a6f,#1f5f56)' });
+    if (doors.realty) list.push({ name: 'Gaslight Real Estate', sub: 'Home tours and listings', pos: [doors.realty.x, doors.realty.z], icon: 'Realty', colour: 'linear-gradient(#2c7a6f,#1f5f56)' });
     for (const x of list) x.metres = near(x.pos);
     return list;
   }
@@ -1149,6 +1149,7 @@ export class PhoneSystem {
 
   acceptJob(id) {
     const jobs = this.r.streetJobs;
+    if (jobs?.available) try { jobs.plans ??= streetJobPlans(this.r.world, this.r.env); } catch { /* no stops in this build */ }
     const plan = jobs?.plans?.find((p) => p.id === id);
     if (!plan) return this.view.showHint('That job has been taken.');
     const reason = jobs.active ? 'You are already on a job.' : jobs.startReason?.();

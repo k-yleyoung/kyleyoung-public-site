@@ -9,7 +9,19 @@ const STOPS = {
   coffee: { name: 'Missouri Coffee Company', pos: [385.98, 284.92], contact: [389.4, 280.4] },
   greenHills: { name: 'Green Hills', pos: [553, -1007.5], contact: [547.5, -1007.1] },
   downtown: { name: 'Locust Street', pos: [202.27, 1576.56], contact: [207.6, 1577.2] },
+  // Surveyed on the assembled city (loadCityWorld): the nearest clear, level, paved bay to each place.
+  hyvee: { name: 'Hy-Vee', pos: [4, 1130], contact: [8.5, 1130] },
+  slicedBread: { name: 'Home of Sliced Bread', pos: [330, 2332], contact: [325.7, 2330.8] },
+  hedrick: { name: 'Hedrick Medical Center', pos: [269, -961], contact: [267.8, -956.7] },
+  jobCenter: { name: 'Chillicothe Job Center', pos: [382, -1135], contact: [386.3, -1133.8] },
+  fastLane: { name: 'The Fast Lane', pos: [162, -1275], contact: [158.8, -1271.8] },
+  airport: { name: 'Chillicothe Municipal Airport', pos: [5152, 3415], contact: [5155.2, 3418.2] },
 };
+
+/** A stop's surveyed bay by id ({name, pos, contact}), or null. */
+export function streetJobStop(id) {
+  return Object.hasOwn(STOPS, id) ? STOPS[id] : null;
+}
 
 const PAVING = new Set([SURFACE.ROAD, SURFACE.PATH]);
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);

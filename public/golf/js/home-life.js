@@ -469,6 +469,7 @@ export class HomeLife {
       out.push({ kind: 'shelter', id: 'biz:' + biz.buildingId, home: true, action: 'business', bizId: biz.id, x: door[0], z: door[1], reach: 1.8,
         label: own ? biz.name + (cash > 0 ? ' · collect $' + cash.toLocaleString('en-US') : ' · the safe is empty') : biz.typeLabel + ' for sale · $' + biz.price.toLocaleString('en-US') });
     }
+    out.push(...(r.town?.lotCandidates?.(p) ?? [])); // town-life.js: the sales desk on Randy’s lot
     const pick = this.pickCar(p);
     if (pick) out.push(pick);
     return out;
@@ -528,6 +529,7 @@ export class HomeLife {
       case 'safe': this.panels.safe(home); return true;
       case 'menu': this.panels.home(home); return true;
       case 'business': this.panels.business(this.bizById.get(t.bizId)); return true;
+      case 'lot': this.r.town?.use(t); return !!this.r.town;
       default: return false;
     }
   }
