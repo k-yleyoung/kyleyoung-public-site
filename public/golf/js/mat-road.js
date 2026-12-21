@@ -7,10 +7,12 @@
 //
 // Outputs (globals): matRough, matF0, matHeight (bump, metres), matPool (where water
 // collects, 0..1), matCavity (ambient occlusion in cracks and holes).
+// Input (global): matCovers, 0 on county roads without sewers (no manholes or inlet grates).
 // Needs NOISE_GLSL and MAT_PBR_GLSL.
 
 export const MAT_ROAD_GLSL = /* glsl */ `
 float matRough, matF0, matHeight, matPool, matCavity, matCracks;
+float matCovers = 1.0;
 
 // Gutter, crown and age shared by the paved surfaces.
 float matRoadAge(vec2 w) {
@@ -19,7 +21,7 @@ float matRoadAge(vec2 w) {
 
 // Hand-poured crack sealant: a wobbly band, wider where it was overbanded.
 float matSealBand(float d, float along, float seed, float fw) {
-  float width = 0.007 + 0.010 * vnoise(vec2(along * 2.3, seed)) + 0.018 * smoothstep(0.72, 0.95, vnoise(vec2(along * 0.45, seed + 4.0)));
+  float width = 0.006 + 0.008 * vnoise(vec2(along * 2.3, seed)) + 0.011 * smoothstep(0.72, 0.95, vnoise(vec2(along * 0.45, seed + 4.0)));
   float edge = 0.004 * vnoise(vec2(along * 19.0, seed + 9.0));
   return matBand(d + edge, width, fw);
 }
@@ -223,15 +225,15 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
         matRough = mix(matRough, 0.93, ravel);
         // Sealant: the paving joint near the crown, longitudinal cracks and transverse ones.
         float meander = 0.29 * (vnoise(vec2(v * 0.09, 17.0)) - 0.5) + 0.12 * (vnoise(vec2(v * 0.7, 3.0)) - 0.5);
-        float wide = 0.022 + 0.037 * vnoise(vec2(v * 0.35, 5.0));
+        float wide = 0.016 + 0.022 * vnoise(vec2(v * 0.35, 5.0));
         float tar = matBand(abs(x - meander), wide, fw) * step(0.35, matHash(vec2(floor(v / 23.0), 61.0)));
-        float lon = matBand(abs(ax - laneC - 0.9 + 0.32 * vnoise(vec2(v * 0.26, side + 8.0))), 0.024, fw)
+        float lon = matBand(abs(ax - laneC - 0.9 + 0.32 * vnoise(vec2(v * 0.26, side + 8.0))), 0.018, fw)
           * smoothstep(0.55, 0.7, vnoise(vec2(v * 0.05, side + 2.0)));
         float cellT = floor(v / 9.0);
         float tv = (cellT + 0.5 + 0.35 * (matHash(vec2(cellT, 71.0)) - 0.5)) * 9.0 + 0.6 * (vnoise(vec2(x * 0.8, cellT)) - 0.5);
-        float trans = matBand(abs(v - tv), 0.05, fw) * step(0.45, matHash(vec2(cellT, 72.0)));
+        float trans = matBand(abs(v - tv), 0.03, fw) * step(0.45, matHash(vec2(cellT, 72.0)));
         float sealant = clamp(max(tar, max(lon, trans)) * junction * (1.0 - fresh * 0.7), 0.0, 1.0);
-        col = mix(col, vec3(0.037, 0.035, 0.033), (0.72 + 0.25 * grit.r) * sealant);
+        col = mix(col, vec3(0.045, 0.043, 0.040), (0.62 + 0.25 * grit.r) * sealant);
         matRough = mix(matRough, 0.32, sealant);
         matPool += 0.15 * sealant;
       }
@@ -240,11 +242,12 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
     matHeight -= wheel * age * 0.004;
     matPool += 0.28 * wheel * age;
 
-    // Oil drips down the middle of each lane, in blotches.
+    // Oil drips down the middle of each lane: a faint strip with soft blotches. The mean
+    // darkening matches the old blotchy version, so the street grey stays where it was.
     float spots = smoothstep(0.45, 0.85, vnoise(vec2(v * 0.8, ax * 2.6 + side * 5.0)) + 0.25 * vnoise(w * 3.1));
-    float oil = drip * (0.35 + 0.65 * spots) * (chip ? 0.6 : 1.0);
-    col *= 1.0 - 0.30 * oil;
-    matRough = mix(matRough, 0.55, oil * spots);
+    float oil = drip * (0.62 + 0.38 * spots) * (chip ? 0.6 : 1.0);
+    col *= 1.0 - 0.24 * oil;
+    matRough = mix(matRough, 0.55, oil * spots * 0.6);
 
     // Patches: utility cuts and skin patches with sealed seams, fewer cracks inside.
     float inside = 0.0;
@@ -252,19 +255,19 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
       float cellP = floor(v / 21.0);
       vec4 ph = vec4(matHash(vec2(cellP, 3.0)), matHash(vec2(cellP, 4.0)), matHash(vec2(cellP, 5.0)), matHash(vec2(cellP, 6.0)));
       if (ph.x < 0.40) {
-        float len = mix(1.0, 7.5, ph.y * ph.y);
-        float wid = mix(0.8, min(3.6, 2.0 * hw), ph.z);
+        float len = mix(1.0, 5.0, ph.y * ph.y);
+        float wid = mix(0.8, min(3.0, 2.0 * hw), ph.z);
         float cx = (ph.w - 0.5) * max(0.0, 2.0 * hw - wid);
         float cv = (cellP + 0.5) * 21.0 + (ph.y - 0.5) * (21.0 - len) * 0.8;
         vec2 dd = abs(vec2(x - cx, v - cv)) - 0.5 * vec2(wid, len);
         float sd = max(dd.x, dd.y) + 0.03 * (vnoise(vec2(x, v) * 2.7) - 0.5);
         inside = (1.0 - smoothstep(-fw, fw, sd)) * junction * near;
         float fresh = step(0.5, ph.w);
-        vec3 patchCol = col * mix(1.18, 0.62, fresh) * (1.0 + 0.25 * grit.g);
+        vec3 patchCol = col * mix(1.12, 0.80, fresh) * (1.0 + 0.25 * grit.g);
         col = mix(col, patchCol, inside);
         matHeight += inside * 0.004;
         float seam = matSealBand(abs(sd), v + x, cellP, fw) * junction * near * step(0.3, ph.z);
-        col = mix(col, vec3(0.03, 0.029, 0.028), seam);
+        col = mix(col, vec3(0.045, 0.043, 0.040), seam * 0.85);
         matRough = mix(matRough, 0.34, seam);
         matRough = mix(matRough, 0.80, inside * fresh);
       }
@@ -277,7 +280,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
       open *= near * (1.0 - 0.85 * inside);
       seal *= near * (1.0 - 0.6 * inside);
       matCracks = open;
-      col = mix(col, vec3(0.028, 0.027, 0.026), seal * 0.92);
+      col = mix(col, vec3(0.045, 0.043, 0.040), seal * 0.85);
       matRough = mix(matRough, 0.30, seal);
       matHeight += seal * 0.0015 - open * 0.006;
       col *= 1.0 - 0.72 * open;
@@ -341,8 +344,9 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
         matCracks = crack;
         matCavity = max(matCavity, crack);
       }
-      float patched = step(0.93, matHash(vec2(slabV, 13.0 + side))) * junction * near;
-      col = mix(col, vec3(0.07, 0.068, 0.066) * (1.0 + 0.6 * grit.r), patched);
+      // Rare, and weathered grey rather than fresh black (photos 3203, 3218).
+      float patched = step(0.975, matHash(vec2(slabV, 13.0 + side))) * junction * near;
+      col = mix(col, vec3(0.12, 0.116, 0.11) * (1.0 + 0.6 * grit.r), patched);
       matRough = mix(matRough, 0.85, patched);
     }
   } else if (surf < 3.5) {
@@ -372,8 +376,8 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
     matPool = max(matPool, 0.55 + 0.5 * holes * step(0.01, holes));
   }
 
-  // Covers and inlets on town streets.
-  if (near > 0.0 && style != 4.0 && style < 4.5 && surf < 1.5 && hw >= 2.6 && junction > 0.9) {
+  // Covers and inlets on town streets (county roads have no sewers).
+  if (near > 0.0 && style != 4.0 && style < 4.5 && surf < 1.5 && hw >= 2.6 && junction > 0.9 && matCovers > 0.5) {
     float cellM = floor(v / 47.0);
     vec2 mh = vec2(matHash(vec2(cellM, 21.0 + floor(hw * 4.0))), matHash(vec2(cellM, 22.0)));
     if (mh.x < 0.55) {

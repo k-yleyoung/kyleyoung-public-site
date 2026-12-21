@@ -7,7 +7,8 @@ import { MAT } from './houses.js';
 import { clearVerge } from './street-names.js';
 
 const COLORS = Object.fromEntries(Object.entries({
-  concrete: 0xbdb7aa, asphalt: 0x6d6c65, gravel: 0xa49a84, paved: 0xa9a498,
+  // Gravel is pale crushed limestone in the 2026 captures (photos 1662, 2744, 2892), close to the concrete.
+  concrete: 0xbdb7aa, asphalt: 0x6d6c65, gravel: 0xc0b8a6, paved: 0xa9a498,
 }).map(([material, color]) => [material, new THREE.Color(color).toArray()]));
 const HERRINGBONE_CLAY = new THREE.Color(0xad9e8b).toArray();
 const HERRINGBONE_CHARCOAL = new THREE.Color(0x686964).toArray();
