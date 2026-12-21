@@ -55,6 +55,7 @@ const TYRE_INPUT = { delta: 0, mu: 1, muFront: 1, muRear: 1, lock: 0, ax: 0, for
 const WRECK_DRAG = 3;
 const STALL_DRAG = 8;
 const ROLLING = 0.15;
+const IDLE_HOLD = 0.45; // m/s²: slope pull (about a 5% grade) an idling car at rest holds against
 const AERO = 0.0004;
 
 const spec = (s) => Object.freeze(s);
@@ -931,7 +932,8 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   } else {
     // Coasting: rolling resistance, engine braking that fades at walking pace, air drag, and the slope.
     const drag = ROLLING + extraDrag + s.engineBrake * Math.min(1, Math.abs(sp) / 5) + AERO * sp * sp + (water ? 5 : 0);
-    if (Math.abs(sp) < 0.1 && Math.abs(pull) < ROLLING + extraDrag) sp = 0;
+    // At rest, an automatic's idle (or Park) holds it on a gentle grade; it only rolls back down a steep one.
+    if (Math.abs(sp) < 0.1 && Math.abs(pull) < ROLLING + extraDrag + IDLE_HOLD) sp = 0;
     else {
       const next = sp + (pull - Math.sign(sp) * drag) * h;
       sp = Math.sign(next) !== Math.sign(sp) && sp !== 0 ? 0 : next;

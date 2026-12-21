@@ -284,7 +284,10 @@ test('Traffic: empty optional controls do not change a seeded run', () => {
   // 12 Dec 2026: traffic cars take the real size of the road model they are drawn as (vehicle-variants.js), and cars
   // entering at the map edge keep their distance to whatever is ahead along their way. Kind shares and colours follow
   // the car-looks Street View survey (more pickups and SUVs, mostly white, black, silver, grey, red and dark blue).
-  assert.equal(fingerprint(plain), '53bcb5a5351a3ebd');
+  // 21 Dec 2026: drivers on blocks longer than their 160 m plan keep planning instead of vanishing at the block's end,
+  // a car following another through the same turn keeps its distance along the turn, and waiting at a junction is
+  // not a jam.
+  assert.equal(fingerprint(plain), '0fac06f3ec6abd4c');
   const hooked = new Traffic(lanes, { rng: seeded(21), maxCars: 30, signals: [], stopSigns: [] });
   hooked.setObstacles([]);
   hooked.snapshot();
