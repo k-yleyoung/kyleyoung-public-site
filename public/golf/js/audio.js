@@ -3,6 +3,7 @@
 import { SURFACE } from './config.js';
 import { RainAudio } from './rain-audio.js';
 import { StreetAudio } from './street-audio.js';
+import { TownAmbience } from './ambient-audio.js';
 import { VehicleAudio } from './vehicle-audio.js';
 
 // [duration, heel frequency, heel weight, scuff level, scuff bandwidth]
@@ -38,6 +39,7 @@ export class Sound {
     this.roadSound = null;
     this.streetMixer = null;
     this.rainMix = null;
+    this.ambience = null; // birds, insects, wind, dogs, bells (ambient-audio.js)
     this.stepBuffers = new Map();
     this.media = new Set(); // <audio> players outside the Web Audio graph (the car radio, the Grand 6 tape deck)
   }
@@ -76,6 +78,7 @@ export class Sound {
       this.motor?.g.gain.setTargetAtTime(0, now, 0.06);
       this.roadSound?.silence();
       this.streetMixer?.update(null);
+      this.ambience?.silence();
       this.rainMix?.update(0);
     }
     this.master.gain.setTargetAtTime(on ? 0.5 : 0, now, 0.025);
@@ -158,6 +161,18 @@ export class Sound {
     if (!this.ctx || !this.enabled || (!listener && !this.streetMixer)) return;
     const street = this.streetMixer ??= new StreetAudio(this.ctx, this.master);
     street.update(listener, cars, responders, voiceLimit);
+    // The town under the traffic; roam's listener carries the visible weather and the world.
+    if (listener?.weather || this.ambience) (this.ambience ??= new TownAmbience(this.ctx, this.master)).update(listener, cars);
+  }
+
+  /** Something in the world made a sound (a flock taking off, a dog in its yard): ambient-audio.js SYNTH names. */
+  ambientCue(name, x, z, gain = 1) {
+    if (this.ctx && this.enabled) this.ambience?.cue(name, x, z, gain);
+  }
+
+  /** Continuous ambient sources this frame, e.g. [{id, kind: 'mower', x, z, load}]. */
+  ambientSources(list) {
+    this.ambience?.setSources(list);
   }
 
   rain(intensity, shelter = 0) {

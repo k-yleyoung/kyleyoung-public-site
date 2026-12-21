@@ -37,7 +37,8 @@ export const CREW = Object.freeze({
   flank: 6.5, // m from the suspect at levels 1 and 2 (wider at 3)
   flankAngle: 1.15, // rad off the car-suspect line
   catchUp: 2.2, // a chasing officer holds this far behind a suspect
-  board: 4.5, // the car pulls away: officers this close to their door climb in, the rest are left out of sight
+  board: 4.5, // the car pulls away: officers this close to their door climb in, the rest are left behind
+  stranded: 40, // m: an officer left this far behind by the car gives up running after it and walks
   still: 0.8, // m/s: a suspect slower than this is standing still
   running: 2.2, // m/s: a suspect faster than this on foot is running
   turn: 9, // rad/s
@@ -105,6 +106,12 @@ export class PoliceCrews {
      * service (wanted.js respondTo) a unit is on. Its crew gets out and checks the area.
      */
     this.sceneOf = null;
+    /**
+     * Optional `(x, z) => boolean`: could a player see this spot (despawn-sight.js inSight)? An officer the car
+     * left behind is put back in their seat only when neither they nor the car can be seen; until then they run
+     * (then walk) after it. Without it they are put back at once, as before.
+     */
+    this.seen = null;
     /** @type {Map<string, {officers: object[], still: number, out: boolean}>} */
     this.crews = new Map();
     this.time = null;
@@ -288,7 +295,12 @@ export class PoliceCrews {
         o.drawn = false;
         o.kneel = false;
         const gap = Math.hypot(door.x - o.x, door.z - o.z);
-        if (carSpeed > 3 && gap > CREW.board) { this._seat(o); return; }
+        if (carSpeed > 3 && gap > CREW.board) {
+          // Left behind as the car pulls away: back in their seat only where nobody would see them vanish.
+          if (!this.seen || (!this.seen(o.x, o.z) && !this.seen(v.x, v.z))) { this._seat(o); return; }
+          this._move(o, door.x, door.z, gap > CREW.stranded ? CREW.walk : CREW.run, dt, units, unit);
+          break;
+        }
         if (gap < 0.45 || carSpeed > 3) { o.state = 'enter'; o.t = 0; }
         else this._move(o, door.x, door.z, gap > 3 ? CREW.run : CREW.jog, dt, units, unit);
         break;

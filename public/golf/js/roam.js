@@ -92,6 +92,7 @@ import { FireSystem } from './fire-system.js';
 import { CarTheft } from './car-theft-play.js';
 import { PhoneSystem } from './phone-system.js';
 import { TrainRoam } from './train-roam.js';
+import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
@@ -375,6 +376,7 @@ export class Roam {
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
+    try { this.ambientLife = new AmbientLife(this); } catch (err) { console.error('Ambient life is off:', err); } // birds, fireflies, yards (ambient-life.js)
   }
 
   // ---------- events (seams for networking, weapons and police) ----------
@@ -2857,6 +2859,7 @@ export class Roam {
       ...(this.systems.peds ? { walkers: this.systems.peds.peds } : {}),
       x: ear?.x ?? p.x, y: ear?.y ?? p.y + (driving ? 0.7 : 1.55), z: ear?.z ?? p.z, yaw: this.cam.yaw, vx, vz,
       groundY: this.world.heightAt(p.x, p.z), cabin: driving && !VEHICLES[vehicle.kind]?.openCabin,
+      weather: this.visibleWeather, world: this.world, // the town's birds, insects and bells (ambient-audio.js)
     };
     const budget = this.tier === 'low' ? 2 : this.tier === 'high' ? 4 : 3;
     sound.street(listener, this.systems.traffic.cars, this.chase ? [] : this.systems.police.units, budget);
@@ -3062,6 +3065,7 @@ export class Roam {
       // Police officers on foot around stopped cruisers (npc-officers.js).
       const units = this.systems.police.units;
       const crews = this.policeCrews ??= new PoliceCrews(this.world, VEHICLES.police);
+      crews.seen ??= (x, z) => inSight([{ x: this.camera.position.x, z: this.camera.position.z, view: this.cam.yaw }], x, z); // officers left behind get back in out of view
       for (const o of crews.update(this.time, units, units.length ? [this.policeSuspect(), ...this.remoteSuspects] : [])) people.add(o);
       // Traffic drivers out of their cars after a crash or a carjacking (traffic-drivers.js).
       for (const d of this.systems.traffic.walkers) {
