@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { newHeli } from './vehicle.js';
+import { ignoreKey, screenBusy, show } from './local-gate.js';
 
 export const WTC = [-100, 600];
 const NORTH = [WTC[0] - 25, WTC[1]];
@@ -271,13 +272,16 @@ export class WorldTradeCenter {
     this.model = null;
     this.nearDoor = false;
     this.onRoof = false;
-    this.hint = document.createElement('div');
-    this.hint.style.cssText = 'position:fixed;left:50%;bottom:130px;transform:translateX(-50%);z-index:1002;display:none;padding:10px 18px;background:#0f1c17ee;color:#f3efe2;border:1px solid #f7cf78aa;border-radius:20px;font:700 15px system-ui;white-space:nowrap';
+    // The elevator prompt is also a button, so a tap or a click rides it as G does.
+    this.hint = document.createElement('button');
+    this.hint.type = 'button';
+    this.hint.style.cssText = 'position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1002;display:none;padding:10px 18px;background:#0f1c17ee;color:#f3efe2;border:1px solid #f7cf78aa;border-radius:20px;font:700 15px system-ui;max-width:calc(100vw - 24px);box-sizing:border-box;cursor:pointer;touch-action:manipulation';
+    this.hint.onclick = () => { if (this.nearDoor || this.onRoof) this.rideElevator(); this.hint.blur(); };
     document.body.append(this.hint);
     addEventListener('keydown', e => {
-      if (e.repeat || e.code !== 'KeyG') return;
-      if (this.nearDoor || this.onRoof) this.rideElevator();
-    });
+      if (e.repeat || e.code !== 'KeyG' || ignoreKey(this.roam, e)) return;
+      if (this.nearDoor || this.onRoof) { e.preventDefault(); this.rideElevator(); } // ahead of the fire kit's G
+    }, true);
     setInterval(() => this.tick(), 200);
   }
 
@@ -342,14 +346,9 @@ export class WorldTradeCenter {
     const base = this.roam.world.wtcFloor ?? 230;
     this.nearDoor = p?.mode === 'foot' && Math.hypot(p.x - ELEVATOR[0], p.z - ELEVATOR[1]) < 6 && Math.abs(p.y - base) < 4;
     this.onRoof = p?.mode === 'foot' && Math.hypot(p.x - SOUTH[0], p.z - SOUTH[1]) < HALF && p.y > base + SOUTH_H - 4;
-    if (this.nearDoor) {
-      this.hint.textContent = 'Press G for Express Sky-Lobby Elevator (2 WTC Roof)';
-      this.hint.style.display = 'block';
-    } else if (this.onRoof) {
-      this.hint.textContent = 'Press G for Express Elevator to Plaza';
-      this.hint.style.display = 'block';
-    } else {
-      this.hint.style.display = 'none';
-    }
+    const press = this.roam.input?.touch ? 'Tap' : 'Press G';
+    const text = this.nearDoor ? press + ' for Express Sky-Lobby Elevator (2 WTC Roof)' : this.onRoof ? press + ' for Express Elevator to Plaza' : '';
+    if (text && this.hint.textContent !== text) this.hint.textContent = text;
+    show(this.hint, !!text && !screenBusy(this.roam)); // not over the City menu or the phone
   }
 }

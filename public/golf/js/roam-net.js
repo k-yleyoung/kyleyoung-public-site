@@ -3,7 +3,7 @@ import { cleanStyle, validLook } from './appearance.js';
 // player and their vehicle, draws and collides with everyone else, runs or follows the host's
 // traffic and pedestrians, keeps one driver per vehicle, and carries golf invitations. No DOM and no
 // three.js here (hud-net.js draws the panel and name tags), so it runs under node:test with fakes.
-import { unpackPlayer, unpackVehicle, packVehicle, Interp, authorityOf, VEHICLE_KINDS } from './roam-sync.js';
+import { unpackPlayer, unpackVehicle, packVehicle, Interp, authorityOf, VEHICLE_KINDS, ANIMS } from './roam-sync.js';
 import { newVehicle, newHeli, VEHICLES } from './vehicle.js';
 import { pedestrianMover } from './peds.js';
 import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
@@ -865,6 +865,12 @@ export class RoamNet {
     let v = null;
     if (mode === 'vehicle') {
       const w = roam.vehicleWire();
+      if (w && !WORLD_VEHICLE_ID.test(w[0])) {
+        // A car the relay does not track (the car park's exotics, the Twin Towers helicopter): it refuses that position
+        // and others would see me frozen where I got in, so I travel as a seated walker at the car's position instead.
+        Object.assign(p, { 4: 0, 5: ANIMS.indexOf('sit'), 6: null, 7: -1 });
+        return p;
+      }
       if (w) {
         const [id, kind, x, y, z, heading, pitch, roll, speed, steer, health] = w;
         const car = roam.vehicles?.get(id);

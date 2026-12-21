@@ -1,6 +1,7 @@
 // Local-only: a round three-floor car park beside the Dale Drive house, with a lift to browse the cars.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
+import { ignoreKey, screenBusy, show, typing } from './local-gate.js';
 
 export const TOWER = [166, -474];
 const FLOOR = 4.4, RADIUS = 17, RING = 11.8, EXIT = [TOWER[0], TOWER[1] + RADIUS + 13];
@@ -104,24 +105,65 @@ function building(y, low, world) {
 export class Tower {
   constructor(roam) {
     this.roam = roam; this.open = false; this.floor = 0; this.height = 0; this.pick = 0; this.keys = new Set();
+    const box = 'position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1002;display:none;'
+      + 'padding:12px 18px;background:#0f1c17ee;color:#fff;border-radius:12px;font:600 15px system-ui;text-align:center;';
+    // The lift's panel: what is on this floor, then buttons for a mouse or a finger (the keys still work).
     this.panel = document.createElement('div');
-    this.panel.style.cssText = 'position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:1002;display:none;padding:12px 18px;background:#0f1c17ee;color:#fff;border-radius:12px;font:600 15px system-ui;text-align:center;white-space:pre';
-    this.hint = this.panel.cloneNode();
-    this.hint.textContent = 'Press G for the lift';
+    this.panel.style.cssText = box + 'max-width:calc(100vw - 24px);box-sizing:border-box';
+    this.label = document.createElement('div');
+    this.label.style.cssText = 'white-space:pre-line;margin-bottom:8px';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:6px';
+    const button = (text, title, run) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.title = title; b.setAttribute('aria-label', title);
+      b.style.cssText = 'min-width:44px;min-height:40px;padding:6px 12px;border:1px solid #f7cf78aa;border-radius:9px;background:#1d3329;color:#fff;font:700 14px system-ui;cursor:pointer;touch-action:manipulation';
+      b.onclick = (e) => { e.stopPropagation(); run(); b.blur(); };
+      row.append(b);
+      return b;
+    };
+    this.floorButtons = [0, 1, 2].map((f) => button(String(f + 1), 'Floor ' + (f + 1), () => this.goFloor(f)));
+    button('‹', 'Previous car', () => this.step(-1));
+    button('›', 'Next car', () => this.step(1));
+    button('Drive it', 'Drive this car', () => this.drive());
+    button('Leave', 'Leave the lift', () => this.close());
+    this.panel.append(this.label, row);
+    // Near the lift: a prompt that is also a button, so a tap or a click calls the lift as G does.
+    this.hint = document.createElement('button');
+    this.hint.type = 'button';
+    this.hint.style.cssText = box + 'border:1px solid #f7cf78aa;cursor:pointer;touch-action:manipulation';
+    this.hint.onclick = () => { if (this.near && !this.open) this.start(); this.hint.blur(); };
     document.body.append(this.panel, this.hint);
     addEventListener('keyup', e => this.keys.delete(e.code));
+    // Capture: while the lift is open its keys (Esc, 1-3, A/D, arrows, Enter) must not also pause the game,
+    // pick a weapon or walk the player; the game's input skips keys whose default was prevented.
     addEventListener('keydown', e => {
+      if (!this.open) {
+        if (!e.repeat && e.code === 'KeyG' && this.near && !ignoreKey(this.roam, e)) { e.preventDefault(); this.start(); } // not also the fire kit's G
+        return;
+      }
+      if (typing(e)) return;
+      const used = ['KeyG', 'Escape', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'Digit1', 'Digit2', 'Digit3', 'Enter'].includes(e.code);
+      if (!used) return;
+      e.preventDefault();
       if (e.repeat) return;
-      if (!this.open) { if (e.code === 'KeyG' && this.near) this.start(); return; }
-      const n = this.cars().length;
       if (e.code === 'KeyG' || e.code === 'Escape') this.close();
-      else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.pick = (this.pick + n - 1) % n;
-      else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.pick = (this.pick + 1) % n;
-      else if (/^Digit[123]$/.test(e.code)) { this.floor = Number(e.code.slice(5)) - 1; this.pick = 0; }
+      else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this.step(-1);
+      else if (e.code === 'KeyD' || e.code === 'ArrowRight') this.step(1);
+      else if (/^Digit[123]$/.test(e.code)) this.goFloor(Number(e.code.slice(5)) - 1);
       else if (e.code === 'Enter') this.drive();
-    });
+    }, true);
     setInterval(() => this.tick(), 150);
   }
+
+  /** The next (1) or previous (-1) car on this floor. */
+  step(by) {
+    const n = this.cars().length;
+    this.pick = n ? (((this.pick + by) % n) + n) % n : 0;
+    this.tick();
+  }
+
+  goFloor(floor) { this.floor = floor; this.pick = 0; this.tick(); }
 
   // Cars still standing on the chosen floor.
   cars() {
@@ -134,11 +176,19 @@ export class Tower {
     if (scene && !this.model) { this.model = building(towerBase(this.roam.world), this.roam.world.towerLow, this.roam.world); scene.add(this.model); }
     const p = this.roam.player;
     this.near = p.mode === 'foot' && Math.hypot(p.x - TOWER[0], p.z - TOWER[1]) < 6;
-    this.hint.style.display = this.near && !this.open ? 'block' : 'none';
-    this.panel.style.display = this.open ? 'block' : 'none';
+    const busy = screenBusy(this.roam);
+    if (busy && this.open) this.close(); // the City menu or the phone closes the lift
+    const touch = !!this.roam.input?.touch;
+    const call = touch ? 'Tap for the lift' : 'Press G for the lift';
+    if (this.hint.textContent !== call) this.hint.textContent = call;
+    show(this.hint, this.near && !this.open && !busy);
+    show(this.panel, this.open);
     if (!this.open) return;
     const list = this.cars(), v = list[this.pick % (list.length || 1)];
-    this.panel.textContent = `FLOOR ${this.floor + 1} of 3  ·  ${v ? v.id.slice(7).toUpperCase() : 'empty'}\n1 2 3 floor   A / D car   Enter drive it   G leave`;
+    const keys = touch ? '' : '\n1 2 3 floor   A / D car   Enter drive it   G leave';
+    const text = `FLOOR ${this.floor + 1} of 3  ·  ${v ? v.id.slice(7).toUpperCase() : 'empty'}${keys}`;
+    if (this.label.textContent !== text) this.label.textContent = text;
+    this.floorButtons.forEach((b, f) => b.setAttribute('aria-pressed', String(f === this.floor)));
   }
 
   start() { this.open = true; this.floor = 0; this.pick = 0; this.height = 0; this.angle = null; this.roam.wantLock = false; this.roam.input.unlock(); }
