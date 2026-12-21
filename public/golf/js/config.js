@@ -8,8 +8,12 @@ export const SURFACE_NAMES = ['Rough', 'Fairway', 'Green', 'Fringe', 'Tee', 'Bun
 
 export const YARD = 0.9144;
 
-/** Sun direction used for baked shade and lighting; matches the shadows in the aerial photo. */
-export const SUN = Object.freeze({ azimuth: 278, elevation: 50 });
+/**
+ * Sun direction used for baked shade and lighting. The azimuth matches the shadows in the
+ * aerial photo; the elevation is the high summer sun of the street photos (May to August,
+ * late morning to early afternoon: 65 to 73 degrees at 39.8 N), with short, dark shade.
+ */
+export const SUN = Object.freeze({ azimuth: 278, elevation: 66 });
 
 export const QUALITY = Object.freeze({
   low: { pixelRatio: 1, terrainDetail: 0.6, treeDistance: 240, cars: 14, aerialSize: 1024, grass: false },

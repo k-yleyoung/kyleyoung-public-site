@@ -18,8 +18,10 @@ export const OZONE = [0.65e-3, 1.881e-3, 0.085e-3];
 const OZONE_COLUMN = 15;
 const OZONE_LAYER = 25;
 // Multiple scattering, approximated as isotropic light from a sun lifted a few degrees:
-// it keeps the anti-solar sky and Earth's shadow blue-grey through twilight.
-export const MULTIPLE = 0.18;
+// it keeps the anti-solar sky and Earth's shadow blue-grey through twilight, and evens the
+// clear day sky round the horizon (the street photos show the blue away from the sun nearly
+// as bright as toward it).
+export const MULTIPLE = 0.4;
 export const MULTIPLE_LIFT = 0.1;
 const SKYLIGHT = [0.72, 0.86, 1.0];
 // Share of the multiply scattered light that keeps the colour of the sunlight feeding it:

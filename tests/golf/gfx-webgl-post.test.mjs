@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { webglPost } from '../../public/golf/js/gfx-webgl-post.js';
 import { GFX_TIERS } from '../../public/golf/js/gfx-quality.js';
-import { postParameters } from '../../public/golf/js/gfx-post.js';
+import { DAY_GRADE, postParameters } from '../../public/golf/js/gfx-post.js';
 
 // Keep the real render targets and materials. Snapshot uniforms at draw time
 // because the same downsample and upsample quads service every bloom level.
@@ -47,8 +47,8 @@ for (const tier of ['medium', 'high']) {
     for (const [w, h, night] of [[960, 640, 0], [755, 413, 1], [3, 5, .4]]) {
       renderer.size.set(w, h);
       const weather = { night, mist: night / 2 };
-      const { bloom, grade } = postParameters(weather, settings, 0);
-      const exposure = 1 + .1 * night;
+      const { bloom, grade, exposure } = postParameters(weather, settings, 0);
+      assert.ok(Math.abs(exposure - DAY_GRADE.exposure * (1 + .1 * night)) < 1e-12, 'the day exposure with a mild night lift');
       const calls = draw(weather);
       assert.deepEqual(calls.map(c => c.pass), ['scene', 'ao', ...Array(n).fill('down'), ...Array(n - 1).fill('up'), 'final']);
       const [scene, ao] = calls, final = calls.at(-1);

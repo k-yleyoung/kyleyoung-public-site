@@ -1,0 +1,116 @@
+// The clear sky, haze, sun and camera grade are fitted to the Chillicothe Street View photos
+// (round three audit). These checks keep the fit's structure: photo colours stored as
+// display values and inverted through the grade, no cyan band, grey haze, a high summer sun.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SUN } from '../../public/golf/js/config.js';
+import { PHOTO_HAZE, PHOTO_SKY, SKY, SKY_FRAME_GAIN, photoSkyAt, sunDirection } from '../../public/golf/js/terrain.js';
+import { AERIAL_EXTINCTION, DAY_GRADE, gradeColour, postParameters, ungradeColour } from '../../public/golf/js/gfx-post.js';
+import { SKY_FRAGMENT, SKY_KNOTS, knotSine, skyUniforms, skyWhite } from '../../public/golf/js/gfx-sky.js';
+import { hazeFor, skyRadiance } from '../../public/golf/js/gfx-atmosphere.js';
+
+const rgb = hex => [16, 8, 0].map(s => ((hex >> s) & 255) / 255);
+const hue = ([r, g, b]) => {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (max === b) return 60 * (r - g) / d + 240;
+  if (max === g) return 60 * (b - r) / d + 120;
+  return (60 * (g - b) / d + 360) % 360;
+};
+const saturation = c => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+
+test('the day grade is a small set of named constants that drive both pipelines', () => {
+  assert.deepEqual(Object.keys(DAY_GRADE).sort(), ['contrast', 'exposure', 'pivot', 'saturation', 'vignette']);
+  const day = postParameters({});
+  assert.deepEqual(day.grade, [DAY_GRADE.saturation, DAY_GRADE.contrast, DAY_GRADE.vignette, DAY_GRADE.pivot]);
+  assert.equal(day.exposure, DAY_GRADE.exposure, 'the unmetered WebGL frame');
+  assert.ok(postParameters({ night: 1 }).exposure > day.exposure, 'a mild night lift');
+  // The WebGPU meter aims at clamp((key / average)^.42, min, max): the bias scales that goal.
+  const goal = (look, average) => Math.min(look.exposureMax, Math.max(look.exposureMin, Math.pow(look.key / average, .42)));
+  for (const average of [.05, .17, .6]) {
+    const ratio = goal(day, average) / goal({ key: .165, exposureMin: .86, exposureMax: 1.2 }, average);
+    assert.ok(Math.abs(ratio - DAY_GRADE.exposure) < 1e-9, `average ${average}`);
+  }
+  assert.ok(DAY_GRADE.saturation < 1 && DAY_GRADE.vignette < .1, 'muted like the street photos, almost no vignette');
+});
+
+test('the CPU grade mirrors the shader finish and inverts exactly', () => {
+  const look = postParameters({});
+  for (const c of [[.05, .1, .02], [.3, .3, .3], [.45, .6, .9], [.8, .85, .9]]) {
+    const back = ungradeColour(gradeColour(c, look), look);
+    c.forEach((v, i) => assert.ok(Math.abs(back[i] - v) < 1e-5, `${c} -> ${back}`));
+  }
+  const grey = gradeColour([.214, .214, .214], look);
+  assert.ok(Math.abs(grey[0] - grey[2]) < .02, 'neutral stays neutral by day');
+});
+
+test('the clear sky is the photographed one: steady blue, no cyan band, paler toward the horizon', () => {
+  const look = postParameters({});
+  let lastSaturation = 0;
+  for (const [degrees] of PHOTO_SKY) {
+    const c = rgb(photoSkyAt(degrees));
+    assert.ok(hue(c) > 204 && hue(c) < 224, `${degrees} deg hue ${hue(c).toFixed(0)}`);
+    if (degrees >= 3) {
+      assert.ok(saturation(c) >= lastSaturation - 1e-9, 'deepens with elevation');
+      lastSaturation = saturation(c);
+    }
+  }
+  // Scene colours are the photo colours inverted through the camera grade, with the small,
+  // measured frame compensation (a few percent bluer, never a different hue family).
+  const target = (degrees) => rgb(photoSkyAt(degrees)).map((v, i) => Math.round(Math.min(.985, v * SKY_FRAME_GAIN[i]) * 255));
+  SKY_FRAME_GAIN.forEach(g => assert.ok(Math.abs(g - 1) <= .1));
+  assert.ok(hue(SKY_FRAME_GAIN.map((g, i) => g * rgb(photoSkyAt(22))[i])) < 224);
+  // Within a level: the deepest blue sits at the edge of what the graded frame can show.
+  const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= 1, `${a} vs ${b}`));
+  near(gradeColour(SKY.zenith.toArray(), look).map(v => Math.round(v * 255)), target(90));
+  near(gradeColour(SKY.horizon.toArray(), look).map(v => Math.round(v * 255)), target(3));
+  const between = rgb(photoSkyAt(4.5)), [lo, hi] = [rgb(photoSkyAt(3)), rgb(photoSkyAt(6))];
+  between.forEach((v, i) => assert.ok(v >= Math.min(lo[i], hi[i]) - 1e-9 && v <= Math.max(lo[i], hi[i]) + 1e-9, 'interpolated'));
+});
+
+test('far haze is grey-white, a little darker than the low sky: no blue hills', () => {
+  const haze = rgb(PHOTO_HAZE), low = rgb(photoSkyAt(1));
+  assert.ok(saturation(haze) < saturation(low), 'greyer than the sky above it');
+  const lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+  assert.ok(lum(haze) < lum(low) && lum(haze) > .85 * lum(low), 'just darker than the horizon sky');
+  const shown = gradeColour(SKY.fog.toArray(), postParameters({}));
+  assert.ok(shown.every((v, i) => Math.abs(v - haze[i]) < 1 / 255));
+  // The aerial extinction is mostly grey: a little Rayleigh blue, not a blue range.
+  assert.ok(AERIAL_EXTINCTION[2] > AERIAL_EXTINCTION[0] && AERIAL_EXTINCTION[2] / AERIAL_EXTINCTION[0] < 1.6);
+});
+
+test('the dome is white balanced per elevation band to the photographed sky', () => {
+  const white = skyWhite();
+  assert.equal(white.length, SKY_KNOTS);
+  const haze = hazeFor({}), sun = sunDirection();
+  for (const k of [2, 4, 6, SKY_KNOTS - 1]) {
+    const y = knotSine(k), c = Math.sqrt(1 - y * y);
+    const mean = [0, 0, 0];
+    for (let i = 0; i < 12; i++) {
+      const a = 2 * Math.PI * (i + .5) / 12;
+      skyRadiance({ x: Math.cos(a) * c, y, z: Math.sin(a) * c }, sun, haze).forEach((v, j) => { mean[j] += v * white[k][j] / 12; });
+    }
+    const target = SKY.at(Math.asin(y) * 180 / Math.PI);
+    mean.forEach((v, j) => assert.ok(Math.abs(v / target[j] - 1) < 1e-6, `knot ${k}`));
+  }
+  const u = skyUniforms();
+  assert.equal(u.uGfxWhite.value.length, SKY_KNOTS);
+  assert.match(SKY_FRAGMENT, new RegExp(`uniform vec3 uGfxWhite\\[${SKY_KNOTS}\\]`));
+  assert.match(SKY_FRAGMENT, /mix\(uGfxWhite\[knot\], uGfxWhite\[knot \+ 1\]/);
+});
+
+test('fair-weather cumulus: broad, irregular, world-anchored, varying cover', () => {
+  const march = SKY_FRAGMENT.slice(SKY_FRAGMENT.indexOf('vec2 gfxCumulus'), SKY_FRAGMENT.indexOf('vec4 gfxClouds'));
+  const loop = march.slice(march.indexOf('for (int i'));
+  assert.equal((march.match(/gfxBend\(/g) ?? []).length, 2, 'the field bend is taken twice per ray');
+  assert.doesNotMatch(loop, /gfxBend\(/, 'not per step');
+  assert.match(loop, /gfxThick\(d\.xz \* t \+ origin, rise\)/, 'world-anchored samples');
+  const field = SKY_FRAGMENT.match(/const vec2 GFX_FIELD = vec2\(([\d.]+), ([\d.]+)\)/);
+  assert.ok(field && +field[1] < +field[2] && +field[2] < .4, 'kilometre-wide clouds strung out along the wind');
+  assert.match(SKY_FRAGMENT, /float region = vnoise\(/, 'regional cover');
+  assert.match(SKY_FRAGMENT, /gfxEdge = mix\([\d.]+, 0\.3, cover\) - [\d.]+ \* region/);
+});
+
+test('a high summer sun', () => {
+  assert.ok(SUN.elevation >= 64 && SUN.elevation <= 74, `${SUN.elevation}`);
+  assert.ok(Math.abs(sunDirection().y - Math.sin(SUN.elevation * Math.PI / 180)) < 1e-9);
+});

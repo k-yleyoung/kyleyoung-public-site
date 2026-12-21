@@ -7,6 +7,29 @@
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 
+/**
+ * The clear-day camera grade, fitted to the Chillicothe Street View photos with the audit's
+ * pixel metrics (mean and ground luminance, saturation, contrast). These are the knobs to
+ * retune when scene colours change. The sky palette in terrain.js is stored as photo
+ * colours and inverted through this grade, so the sky stays on its photographs when they move.
+ */
+export const DAY_GRADE = Object.freeze({
+  // Scene light ahead of tone mapping, both pipelines (the WebGPU meter's target scales with it).
+  // A little over 1: sunlit lawns and walls were dim against the photos; roads move ~3 levels.
+  exposure: 1.04,
+  // Display-space saturation of a clear day (the street photos are a little muted).
+  saturation: .9,
+  // Film S-curve strength round the pivot (display value).
+  contrast: .44,
+  pivot: .435,
+  // Corner darkening. Street View frames have next to none.
+  vignette: .07,
+});
+
+// Clear-day aerial extinction per metre (r, g, b) in the WebGPU pass. A strongly blue
+// extinction turned the far farmland into blue hills; the photos show grey-white haze.
+export const AERIAL_EXTINCTION = Object.freeze([2.5e-5, 2.9e-5, 3.5e-5]);
+
 // Narkowicz's ACES fit: y = x(ax+b) / (x(cx+d)+e).
 export const ACES = Object.freeze({ a: 2.51, b: .03, c: 2.43, d: .59, e: .14 });
 // The brightest display value the inverse expands; 5x scene white.
@@ -98,9 +121,9 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     1 - .08 * golden + .03 * grey + .02 * dark,
     0,
   ];
-  const saturation = 1.04 - .09 * grey - .05 * dark + .05 * golden;
-  const contrast = .50 - .12 * grey - .1 * mist + .06 * dark;
-  const vignette = .16 + .1 * dark;
+  const saturation = DAY_GRADE.saturation - .09 * grey - .05 * dark + .05 * golden;
+  const contrast = DAY_GRADE.contrast - .12 * grey - .1 * mist + .06 * dark;
+  const vignette = DAY_GRADE.vignette + .1 * dark;
   // Bloom: only near-white highlights by day; lamps, signs and headlights at night;
   // wider, brighter halos in mist, fog and rain glare.
   const humid = Math.max(mist, .6 * rain);
@@ -110,21 +133,26 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     .55,
     1 + 1.1 * humid,
   ];
-  // Rayleigh-like extinction per metre, bluer than the squared material fog: far
-  // buildings lose contrast and pick up the sky. Mist and rain thicken it.
+  // Extinction per metre beyond the squared material fog: far buildings lose contrast and
+  // pick up the sky. Humid Missouri summer air is mostly grey-white haze with a little
+  // Rayleigh blue; mist and rain thicken it.
   const thick = (1 + 2.2 * mist + 1.2 * rain) * (1 - .5 * dark);
-  const haze = [2.2e-5 * thick, 3.1e-5 * thick, 4.8e-5 * thick, 0];
+  const haze = [...AERIAL_EXTINCTION.map(v => v * thick), 0];
   const motion = settings.motionBlur ? .5 * smooth(12, 30, speed) : 0;
   const s = sunLight ?? { x: 1, y: 1, z: 1 };
   const m = Math.max(s.x, s.y, s.z, 1e-3);
+  const bias = DAY_GRADE.exposure;
   return {
-    // Partial eye adaptation: night opens up a little, snow and glare close down.
-    key: .165 * (1 - .3 * dark),
-    exposureMin: mix(.86, .9, dark),
-    exposureMax: mix(1.2, 1.38, dark),
+    // Partial eye adaptation: night opens up a little, snow and glare close down. The
+    // meter's goal is (key / average)^.42 within [min, max]; the day exposure scales all three.
+    key: .165 * (1 - .3 * dark) * Math.pow(bias, 1 / .42),
+    exposureMin: mix(.86, .9, dark) * bias,
+    exposureMax: mix(1.2, 1.38, dark) * bias,
+    // The unmetered WebGL frame: a fixed, mild night lift stands in for adaptation.
+    exposure: bias * (1 + .1 * night),
     aerial: 1 - .85 * dark,
     haze,
-    grade: [saturation, contrast, vignette, .435],
+    grade: [saturation, contrast, vignette, DAY_GRADE.pivot],
     tone: [.03 * golden, .012 * golden, -.015 * golden + .006 * dark, 0],
     bloom,
     // Depth of field only when a cutscene or the phone camera sets a focus.
@@ -136,4 +164,50 @@ export function postParameters(weather = {}, settings = {}, speed = 0, sunLight 
     taaBlend: .09,
     sunTint: { x: s.x / m, y: .79 * s.y / m, z: .53 * s.z / m },
   };
+}
+
+const toSrgb = c => (c <= .0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - .055);
+const toLinear = c => (c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4));
+
+/**
+ * The frame's finish on the CPU: a linear scene colour (what the city renders, 0..1) to the
+ * display sRGB value (0..1) the camera shows at the centre of the frame, through exposure,
+ * ACES and the grade. Mirrors GRADE_BODY without the vignette.
+ */
+export function gradeColour(rgb, look = postParameters({}), exposure = look.exposure) {
+  const [saturation, contrast, , pivot] = look.grade;
+  const c = rgb.map((v, i) => toSrgb(Math.max(0, aces(acesInverse(v) * exposure) * look.tint[i])))
+    .map(v => v + contrast * v * (v - pivot) * (1 - v));
+  const l = .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+  const shade = smooth(0, .1, l) - smooth(.1, .5, l), high = smooth(.55, 1, l);
+  return c.map((v, i) => Math.min(1, Math.max(0, l + (v - l) * saturation + look.shadowTint[i] * shade + look.tone[i] * high)));
+}
+
+/**
+ * The linear scene colour that the frame shows as this display sRGB colour (0..1): photo
+ * colours measured from the street references become scene colours for the sky and haze.
+ */
+export function ungradeColour(display, look = postParameters({}), exposure = look.exposure) {
+  const x = display.map(toLinear);
+  const h = 1e-5;
+  for (let iteration = 0; iteration < 40; iteration++) {
+    const f = gradeColour(x, look, exposure).map((v, i) => v - display[i]);
+    if (Math.max(...f.map(Math.abs)) < 1e-7) break;
+    // Newton step with a numerical Jacobian (the grade is nearly diagonal).
+    const J = [0, 1, 2].map(j => {
+      const y = x.slice(); y[j] += h;
+      return gradeColour(y, look, exposure).map((v, i) => (v - display[i] - f[i]) / h);
+    });
+    // J[j][i] = d f_i / d x_j; solve sum_j J[j][i] dx_j = f_i by Cramer's rule.
+    const a = [0, 1, 2].map(i => [J[0][i], J[1][i], J[2][i]]);
+    const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+      + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const d = det(a);
+    if (!Number.isFinite(d) || Math.abs(d) < 1e-12) break;
+    for (let j = 0; j < 3; j++) {
+      const m = a.map((row, i) => row.map((v, k) => (k === j ? f[i] : v)));
+      x[j] = Math.min(INVERSE_LIMIT, Math.max(0, x[j] - det(m) / d));
+    }
+  }
+  return x;
 }

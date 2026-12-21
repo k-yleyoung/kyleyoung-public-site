@@ -11,6 +11,7 @@ import { MAT_GROUND_GLSL } from './mat-ground.js';
 import { matConditionMap } from './mat-condition.js';
 import { MAT_LIGHTS_GLSL, matLightUniforms } from './mat-lights.js';
 import { SUN } from './config.js';
+import { postParameters, ungradeColour } from './gfx-post.js';
 
 export const SCENIC_EDGE_WIDTH = 13;
 
@@ -21,12 +22,52 @@ export function sunDirection() {
   return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 
+/**
+ * The clear summer sky as the Chillicothe Street View photos show it: display sRGB by
+ * elevation in degrees, averaged round the horizon (audit-dec20 clear pairs; open-field
+ * frames for the lowest degrees). Pale haze at the horizon, a steady blue (hue ~215) that
+ * deepens overhead; no cyan band.
+ */
+export const PHOTO_SKY = Object.freeze([
+  [0, 0xd0dbe5], [1, 0xd4e0eb], [3, 0xccddf0], [6, 0xbed4f0], [10, 0xb1cdf0],
+  [15, 0xa5c4f1], [22, 0x99bbf1], [30, 0x92b4f1], [40, 0x8eb0f0], [90, 0x80a3ec],
+]);
+// Fully hazed far farmland: a little darker and greyer than the low sky, never a blue range of hills.
+export const PHOTO_HAZE = 0xc6d0d8;
+
+// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome warmer
+// and greyer than the grade alone predicts, as if through a faint veil. Measured against the
+// photos (clear pairs, 7-32 degrees; local/r3/sky/suggest.py), the dome's targets are
+// pre-compensated by this display gain. The unveiled WebGL frame shows a slightly deeper blue.
+export const SKY_FRAME_GAIN = Object.freeze([.93, .96, 1.04]);
+const DAY_LOOK = postParameters({});
+const photoColour = (hex, gain = [1, 1, 1]) => {
+  const display = [16, 8, 0].map((s, i) => Math.min(.985, ((hex >> s) & 255) / 255 * gain[i]));
+  const rgb = ungradeColour(display, DAY_LOOK);
+  return new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], THREE.LinearSRGBColorSpace);
+};
+const domeColour = (hex) => photoColour(hex, SKY_FRAME_GAIN);
+
+/** Display sRGB hex of the photographed clear sky at this elevation (degrees). */
+export function photoSkyAt(degrees) {
+  const table = PHOTO_SKY;
+  let i = 0;
+  while (i < table.length - 2 && degrees > table[i + 1][0]) i++;
+  const [a, ca] = table[i], [b, cb] = table[i + 1];
+  const t = Math.min(1, Math.max(0, (degrees - a) / (b - a)));
+  const ch = (c, s) => (c >> s) & 255;
+  return [16, 8, 0].reduce((hex, s) => hex | (Math.round(ch(ca, s) + (ch(cb, s) - ch(ca, s)) * t) << s), 0);
+}
+
+// Scene-linear colours that the camera grade (gfx-post.js DAY_GRADE) shows as the photos.
 export const SKY = {
-  zenith: new THREE.Color(0x548df0),
-  horizon: new THREE.Color(0xd0e5fa),
-  fog: new THREE.Color(0xb8d1e2),
+  zenith: domeColour(photoSkyAt(90)),
+  horizon: domeColour(photoSkyAt(3)),
+  fog: photoColour(PHOTO_HAZE),
   sun: new THREE.Color(0xfff0d8),
   fogDensity: 0.00088,
+  /** Scene-linear clear sky [r, g, b] at this elevation (degrees). */
+  at: (degrees) => domeColour(photoSkyAt(degrees)).toArray(),
 };
 
 export const NOISE_GLSL = /* glsl */ `
