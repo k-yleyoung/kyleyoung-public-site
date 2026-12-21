@@ -13,19 +13,21 @@ import { lowSunDirection, directSun } from '../../public/golf/js/weather-light.j
 import { POSTCARDS, PostcardTrail, composition } from '../../public/golf/js/postcard-trail.js';
 import { CityNavigation } from '../../public/golf/js/city-navigation.js';
 import { mapCorrectionIds } from '../../public/golf/js/map-corrections.js';
+import { dec21NorthGoneIds } from '../../public/golf/js/dec21-north-photo-scenes.js';
+import { DEC21_SOUTH_GONE } from '../../public/golf/js/dec21-south-photo-scenes.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const mapped = world.course.buildings.filter(b => b.alignment);
-// Footprints the Street View map corrections remove as demolished (photos show a lawn or lot).
-const gone = new Set(mapCorrectionIds.gone);
+// Footprints the Street View map corrections and photo scenes remove (photos show a lawn or lot).
+const gone = new Set([...mapCorrectionIds.gone, ...dec21NorthGoneIds, ...DEC21_SOUTH_GONE]);
 const standing = cityFootprints.filter(row => !gone.has(Math.abs(row[0])));
 
 test('full-city roof overlay resolves once and protects photographed entries', () => {
   const ids = new Set(world.course.buildings.map(b => b.id));
   assert.equal(ids.size, world.course.buildings.length);
   assert.equal(standing.length, mapped.length);
-  assert.ok(mapped.length >= 950);
+  assert.ok(mapped.length >= 940);
   for (const row of standing) assert.ok(ids.has(Math.abs(row[0])));
   for (const id of [85223066,203597851]) {
     const b = world.course.buildings.find(b => b.id === id);
