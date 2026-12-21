@@ -1,0 +1,191 @@
+// Round-three ground cover: photo-matched lawn grade, rare bare soil, tall grass on rural
+// verges and banks, and thickets under tree rows away from town.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import './three-register.mjs';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { LAWN, MAT_GROUND_GLSL } from '../../public/golf/js/mat-ground.js';
+import { TALL, TALL_RANGE, createTallGrass, groundContext, tallGrassAtlas, tallPlant } from '../../public/golf/js/grass.js';
+import { THICKET_RANGE, createThickets, thicketChunk } from '../../public/golf/js/veg-hedges.js';
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// JS mirror of matHash (mat-pbr.js) and mtNoise (mat-ground.js).
+function matHash(x, y) {
+  const qx = (Math.floor(x) + 65536) >>> 0, qy = (Math.floor(y) + 65536) >>> 0;
+  let h = (Math.imul(qx, 1597334677) ^ Math.imul(qy, 3812015801 | 0)) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0; h = Math.imul(h, 0x7feb352d) >>> 0;
+  h = (h ^ (h >>> 15)) >>> 0; h = Math.imul(h, 0x846ca68b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967295;
+}
+function mtNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  let fx = x - ix, fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = matHash(ix, iy), b = matHash(ix + 1, iy), c = matHash(ix, iy + 1), d = matHash(ix + 1, iy + 1);
+  return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+}
+
+const toSrgb = c => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function hueSat(rgb) {
+  const [r, g, b] = rgb.map(toSrgb), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  const hue = mx === g ? 60 * (b - r) / d + 120 : mx === r ? 60 * (g - b) / d : 240 + 60 * (r - g) / d;
+  return { hue, sat: d / mx, value: mx };
+}
+
+test('lawn grade targets the photos: a light yellow-green family between lush and cured', () => {
+  const base = hueSat(LAWN.base), lush = hueSat(LAWN.lush), cured = hueSat(LAWN.cured);
+  assert.ok(base.hue > 60 && base.hue < 78, `base hue ${base.hue}`);
+  assert.ok(lush.hue > base.hue && cured.hue < base.hue, 'variation runs from lush to cured through the base');
+  for (const tone of [base, lush, cured]) {
+    assert.ok(tone.sat > 0.4 && tone.sat < 0.6, `saturation ${tone.sat}`);
+    assert.ok(tone.value > 130 && tone.value < 160, `value ${tone.value}`);
+  }
+  assert.ok(LAWN.keep > 0.5 && LAWN.keep <= 1 && LAWN.stripe > 0 && LAWN.stripe <= 0.15 && LAWN.open > 0.5 && LAWN.open <= 1);
+});
+
+test('the grass grade runs on every ground layer before wetness, sparing soil, paving, crops and golf turf', () => {
+  const glsl = MAT_GROUND_GLSL;
+  const wet = glsl.slice(glsl.indexOf('void matGroundWet('));
+  assert.ok(wet.indexOf('matGroundTurf(col, hard);') < wet.indexOf('#ifdef MAT_OFF'), 'grade before the compiled-out path');
+  const turf = glsl.slice(glsl.indexOf('void matGroundTurf('), glsl.indexOf('// Lots and hard standing'));
+  assert.ok(turf.indexOf('dFdx(p)') < turf.indexOf('return;'), 'derivatives before any early return');
+  for (const guard of ['(1.0 - hard)', '(1.0 - mtBare)', 'mtGolfTurf(p)']) assert.ok(turf.includes(guard), guard);
+  const golf = glsl.slice(glsl.indexOf('float mtGolfTurf('), glsl.indexOf('void matGroundTurf('));
+  assert.ok(golf.indexOf('#ifndef OUTER') < golf.indexOf('tM0') && golf.includes('#ifdef GOLF_MATERIALS'));
+  assert.ok(/#ifdef GROUND_COVER[\s\S]*tCover[\s\S]*\.b\);/.test(turf), 'crop fields keep the field colour');
+  assert.ok(!/uniform\s+\w+\s+(uWorld|uInner|tM0|tM2|tCover)/.test(glsl), 'masks and cover come from the host shader');
+});
+
+test('lot oil stains stay small and skip ground the cover map calls vegetation', () => {
+  const lot = MAT_GROUND_GLSL.slice(MAT_GROUND_GLSL.indexOf('vec3 matGroundLot('), MAT_GROUND_GLSL.indexOf('void matGroundWet('));
+  assert.match(lot, /float oil = smoothstep\(0\.74, 0\.9, mtNoise\(p \* 0\.8 /);
+  assert.match(lot, /#ifdef GROUND_COVER[\s\S]*tCover[\s\S]*oil \*= 1\.0 - smoothstep/);
+  assert.match(lot, /oil \* 0\.4\)/);
+});
+
+test('bare soil in lawns is rare and small (was blotches over a tenth of the yard)', () => {
+  let bareNew = 0, bareOld = 0, n = 0;
+  for (let x = 0; x < 400; x += 0.7) {
+    for (let y = 0; y < 400; y += 0.7) {
+      const rare = smooth(0.80, 0.93, mtNoise(x * 0.031 + 17, y * 0.031 + 17));
+      const shape = mtNoise(x * 0.62 + 3, y * 0.62 + 3) * 0.62 + mtNoise(x * 2.4 + 11, y * 2.4 + 11) * 0.38;
+      if (smooth(0.64, 0.76, shape) * rare > 0.5) bareNew++;
+      const old = mtNoise(x * 0.21 + 3, y * 0.21 + 3) * 0.55 + mtNoise(x * 0.9 + 11, y * 0.9 + 11) * 0.3 + mtNoise(x * 3.7, y * 3.7) * 0.15;
+      if (smooth(0.63, 0.77, old) > 0.5) bareOld++;
+      n++;
+    }
+  }
+  assert.ok(bareNew / n < 0.01, `bare share ${bareNew / n}`);
+  assert.ok(bareOld / n > 5 * bareNew / n, `old ${bareOld / n} vs new ${bareNew / n}`);
+});
+
+// A highway with a house-lined street north of it, a pond, a swimming pool, a railway, a
+// park, a surveyed lawn and a row of trees across open land.
+function townEdge({ rowZ = -150 } = {}) {
+  const buildings = [];
+  for (let x = -200; x <= 200; x += 25) buildings.push({ poly: [[x, 315], [x + 10, 315], [x + 10, 325], [x, 325]] });
+  const trees = [];
+  for (let k = 0; k < 8; k++) trees.push(-60 + 9 * k, rowZ + (k % 2), 9, 3.5, 0);
+  const t = new Float32Array(trees);
+  return {
+    course: {
+      roads: [{ kind: 'primary', width: 8, pts: [[-600, 0], [600, 0]] }, { kind: 'residential', width: 7, pts: [[-600, 300], [600, 300]] }],
+      buildings,
+      water: [{ kind: 'pond', poly: [[400, -200], [440, -200], [440, -160], [400, -160]] },
+        { kind: 'pool', poly: [[-400, -500], [-390, -500], [-390, -490], [-400, -490]] }],
+      railway: [{ pts: [[-600, -400], [600, -400]] }],
+      mownLawns: [{ bounds: [-100, 20, -60, 40], spacing: 1.4 }],
+      places: [{ pos: [0, -280], kind: 'park' }],
+    },
+    trees: t,
+    treesNear(x, z, r) {
+      const out = [];
+      for (let n = 0; n < t.length / 5; n++) if (Math.hypot(t[n * 5] - x, t[n * 5 + 1] - z) <= r) out.push(n);
+      return out;
+    },
+    streetSurfaceAt: (x, z) => (Math.abs(z) < 4 || Math.abs(z - 300) < 3.5 ? SURFACE.ROAD : SURFACE.ROUGH),
+    heightAt: () => 0,
+  };
+}
+
+test('long grass grows in rural ditches, on banks and by the railway, not in town or mown ground', () => {
+  const ctx = groundContext(townEdge());
+  const at = (x, z, field = 0) => tallPlant(ctx, x, z, 0.3, 0.5, field);
+  assert.ok(at(0, 7), 'highway ditch past the mown shoulder');
+  assert.equal(at(0, 4.6), null, 'mown shoulder strip');
+  assert.equal(at(0, 290), null, 'town street verge in front of the houses');
+  assert.equal(at(-80, 30), null, 'surveyed mown lawn');
+  assert.equal(at(420, -201)?.cell, TALL.REEDS, 'reeds at the pond edge');
+  assert.equal(at(-395, -501), null, 'not around a swimming pool');
+  assert.ok(at(0, -405), 'rail corridor');
+  assert.ok(at(300, -300, 1), 'open land well away from houses');
+  assert.equal(at(0, -290, 1), null, 'park grounds stay mown');
+  assert.equal(at(100, 250, 1), null, 'no meadow within 100 m of a row of houses');
+});
+
+test('tall grass atlas: tussocks with a ragged dome, flowers and cattails in their cells', () => {
+  const a = tallGrassAtlas(), size = 512;
+  assert.equal(a, tallGrassAtlas(), 'painted once');
+  const cover = (x0, x1, y0, y1) => {
+    let n = 0, c = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { c += a[(y * size + x) * 4] > 127 ? 1 : 0; n++; }
+    return c / n;
+  };
+  const middle = cover(96, 160, 60, 200), side = cover(8, 30, 60, 200);
+  assert.ok(middle > 2 * side, `middle ${middle} side ${side}`);
+  const codes = new Set();
+  for (let i = 3; i < a.length; i += 4) if (a[i - 3] > 127) codes.add(a[i]);
+  for (const code of [0, 60, 120, 200, 250]) assert.ok(codes.has(code), `code ${code}`);
+});
+
+test('thickets fill tree rows in open country and stay out of town and off paving', () => {
+  const world = townEdge();
+  const ctx = groundContext(world);
+  const ci = Math.floor(-30 / 32), cj = Math.floor(-150 / 32);
+  let clumps = [];
+  for (const i of [ci - 1, ci, ci + 1]) for (const j of [cj - 1, cj, cj + 1]) clumps.push(...thicketChunk(world, ctx, i, j));
+  assert.ok(clumps.length / 5 >= 20, `${clumps.length / 5} clumps under the row`);
+  for (let k = 0; k < clumps.length; k += 5) {
+    assert.ok(Math.abs(clumps[k + 1] + 150) < 6, 'clumps hug the row');
+    assert.ok(clumps[k + 3] >= 1 && clumps[k + 3] <= 4, 'brush and sapling heights');
+  }
+  const paved = [];
+  for (const i of [ci - 1, ci, ci + 1]) paved.push(...thicketChunk(world, ctx, i, cj, { skip: () => true }));
+  assert.equal(paved.length, 0, 'nothing on paved ground');
+  // The same row in the back gardens of the street: lawn under the trees, no brush.
+  const town = townEdge({ rowZ: 345 });
+  const townCtx = groundContext(town);
+  const inTown = [];
+  for (const i of [ci - 1, ci, ci + 1]) for (const j of [10, 11]) inTown.push(...thicketChunk(town, townCtx, i, j));
+  assert.equal(inTown.length, 0, 'yard trees keep mown grass beneath');
+  // Pond banks get brush; the swimming pool does not.
+  const bank = [...thicketChunk(world, ctx, 12, -7), ...thicketChunk(world, ctx, 13, -7)];
+  assert.ok(bank.length > 0, 'pond bank brush');
+  assert.equal(thicketChunk(world, ctx, -13, -16).length, 0, 'no brush at a pool');
+});
+
+test('tall grass and thicket layers: one draw each, nearest first, culled from the air', () => {
+  const world = townEdge();
+  const ctx = groundContext(world);
+  const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
+  const tall = createTallGrass(world, ctx, common);
+  const brush = createThickets(world, ctx, common, { capacity: 12 });
+  try {
+    tall.update(0, 10, 1.7);
+    assert.ok(tall.mesh.count > 50 && tall.mesh.visible, `${tall.mesh.count} cards`);
+    assert.ok(tall.mesh.geometry.index.count / 3 === 4, 'two crossed cards per instance');
+    tall.update(0, 10, 60);
+    assert.equal(tall.mesh.visible, false, 'not drawn from a helicopter');
+    brush.update(-30, -140, 1.7);
+    assert.equal(brush.mesh.count, 12, 'capacity bounds the layer');
+    const m = brush.mesh.instanceMatrix.array;
+    // With a full buffer the nearest chunks are the ones kept.
+    for (let k = 0; k < 12; k++) assert.ok(Math.hypot(m[k * 16 + 12] + 30, m[k * 16 + 14] + 140) < 45);
+    assert.ok(TALL_RANGE <= 60 && THICKET_RANGE <= 150);
+  } finally {
+    tall.dispose();
+    brush.dispose();
+  }
+});
