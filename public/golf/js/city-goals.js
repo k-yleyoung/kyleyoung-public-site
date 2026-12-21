@@ -1,0 +1,206 @@
+// City goals: the guided start and the progression ladder over CTA's existing activities, plus the
+// landmark discoveries around real Chillicothe places. Pure rules; city-goals-view.js wires them to the
+// game (HUD objective, GPS route, phone texts, the Goals page). Progress lives in the wallet's town save
+// (town-progress.js `goals`), so a goal's reward and a landmark's finder's fee are each paid once.
+
+/**
+ * `done(s)` reads a snapshot of the player's progress (see `goalSnapshot` in city-goals-view.js).
+ * `where` is a place the HUD marks and routes to: an atlas place id (`place`), a landmark (`landmark`)
+ * or a street-job stop (`stop`). Starter goals are tracked on the HUD in order without being asked.
+ */
+export const GOALS = Object.freeze([
+  { id: 'cora', title: 'Help Cora at the clubhouse', reward: 50, starter: true,
+    hint: 'Walk to Cora at the Park & Putt sign and press E. Take the club pickup to Simpson Park and bring the sign kit back.',
+    done: (s) => s.teeDone },
+  { id: 'phone', title: 'Check your phone', reward: 20, starter: true,
+    hint: 'Press N (or the phone button) to take out your phone. Messages, Maps, cabs and the bank live there.',
+    done: (s) => s.phoneOpened },
+  { id: 'map', title: 'Open the city map', reward: 20, starter: true,
+    hint: 'Press M or click the minimap. Pick any place to set a GPS route or call a cab there.',
+    done: (s) => s.mapOpened },
+  { id: 'fare', title: 'Earn your first fare', reward: 40, starter: true, where: { stop: 'club' },
+    hint: 'Open Menu → Street jobs, or accept a Grand River Courier text, and drive the Park Shuttle.',
+    done: (s) => s.streetTrips >= 1 },
+  { id: 'slicedBread', title: 'Visit the Home of Sliced Bread', reward: 50, starter: true, where: { landmark: 'slicedBread' },
+    hint: 'Chillicothe sold the world’s first sliced bread in 1928. Find the welcome center downtown.',
+    done: (s) => s.landmarks.has('slicedBread') },
+  { id: 'townJob', title: 'Finish a town job', reward: 60, starter: true,
+    hint: 'The Job Center posts paid town jobs: deliveries, scorecards, a park passport and more. Take one in the Jobs tab here, or at a Job Center computer.',
+    done: (s) => s.townJobs >= 1 },
+  { id: 'fastLane', title: 'Play a game at The Fast Lane', reward: 40, where: { place: 'lanes' },
+    hint: 'Ten-pin bowling, three-ball pool and three arcade cabinets. Finish any game.',
+    done: (s) => ['bowling', 'pool', 'river', 'signal'].some((id) => s.best[id] > 0) },
+  { id: 'postcard', title: 'Frame a postcard', reward: 40, where: { landmark: 'courthouse' },
+    hint: 'Menu → Postcard hunt. Line up the courthouse clock on the square and take the shot.',
+    done: (s) => s.postcards >= 1 },
+  { id: 'wheels', title: 'Own a car', reward: 75, where: { place: 'dealer' },
+    hint: 'Buy one at Randy’s Auto Sales on Washington Street, or order online in the phone’s Autos app.',
+    done: (s) => s.carsOwned >= 1 },
+  { id: 'regular', title: 'Drive five street fares', reward: 100, where: { stop: 'club' },
+    hint: 'Each trip opens longer routes: Green Hills, the hospital, downtown and the airport.',
+    done: (s) => s.streetTrips >= 5 },
+  { id: 'story', title: 'Meet June Avery at Trader Jon’s', reward: 60, where: { place: 'resale' },
+    hint: 'Start The Washington Street Tape in Menu → Town guide → Story and finish its first chapter.',
+    done: (s) => s.tapeChapter >= 1 },
+  { id: 'circuit', title: 'Earn a time-trial medal', reward: 50, where: { place: 'circuit' },
+    hint: 'Menu → Park Lane Circuit. Beat the bronze time through every gate.',
+    done: (s) => s.circuits >= 1 },
+  { id: 'home', title: 'Get the keys to a home', reward: 150, where: { place: 'realty' },
+    hint: 'Browse listings in the phone’s Homes app or at Gaslight Real Estate, then buy your first place.',
+    done: (s) => s.homesOwned >= 1 },
+  { id: 'explorer', title: 'Discover six landmarks', reward: 120,
+    hint: 'Real Chillicothe landmarks pay a finder’s fee the first time you reach them. The Goals page has clues.',
+    done: (s) => s.landmarks.size >= 6 },
+  { id: 'jobs5', title: 'Finish five town jobs', reward: 150, where: { place: 'careers' },
+    hint: 'Every Job Center dispatch counts, replays included.',
+    done: (s) => s.townJobs >= 5 },
+]);
+
+/**
+ * Real places in Chillicothe. `place` names the mapped place (course.places, by name) the discovery
+ * ring sits on; `atlas` an atlas place id used when there is no mapped place. Facts stay short.
+ */
+export const LANDMARKS = Object.freeze([
+  { id: 'courthouse', name: 'Livingston County Courthouse', place: 'Livingston County Courthouse', atlas: 'courthouse',
+    radius: 45,
+    clue: 'The county’s seat of justice, in the middle of the downtown square.',
+    fact: 'The courthouse stands in the middle of the downtown square, ringed by shops and cafés.' },
+  { id: 'slicedBread', name: 'Home of Sliced Bread', place: 'Home of Sliced Bread Welcome Center', atlas: 'welcomeCenter',
+    clue: 'Where the greatest thing since… well, you know, was first sold.',
+    fact: 'In July 1928 the Chillicothe Baking Company sold the first commercially sliced bread.' },
+  { id: 'museum', name: 'Grand River Historical Society Museum', place: 'Grand River Historical Society Museum', atlas: 'museum',
+    clue: 'Local history on the west side of town, not far from Hy-Vee.',
+    fact: 'The historical society keeps the town’s photographs, tools and stories from the Grand River country.' },
+  { id: 'bethel', name: 'Bethel AME Black History Museum', place: 'Bethel AME Black History Museum',
+    clue: 'A church-turned-museum a short walk west of the historical society.',
+    fact: 'The museum tells the history of Chillicothe’s Black community.' },
+  { id: 'simpsonPark', name: 'Simpson Park', place: 'Simpson Park',
+    radius: 70,
+    clue: 'Four picnic pavilions just down the road from the Country Club.',
+    fact: 'Simpson Park hosts Chautauqua in the Park and the town’s summer car show.' },
+  { id: 'chilliBay', name: 'Chilli Bay Water Park', place: 'Chilli Bay Waterpark',
+    radius: 50,
+    clue: 'Slides and a pool beside Simpson Park.',
+    fact: 'The city water park opens for the summer season next to Simpson Park.' },
+  { id: 'hedrick', name: 'Hedrick Medical Center', place: 'Hedrick Medical Center',
+    radius: 50,
+    clue: 'Where the ambulances start, on the north side of town.',
+    fact: 'Chillicothe’s hospital. In the game its emergency bay sends out Medic 2.' },
+  { id: 'litton', name: 'Jerry Litton Memorial Stadium', place: 'Jerry Litton Memorial Stadium',
+    radius: 60,
+    clue: 'Friday-night lights beside the high school on the north side.',
+    fact: 'The stadium is named for Jerry Litton, the Chillicothe congressman.' },
+  { id: 'library', name: 'Livingston County Library', place: 'Livingston County Library', atlas: 'library',
+    clue: 'Books and a local history room, a short walk from the courthouse square.',
+    fact: 'The county library has a reading room and a local history collection.' },
+  { id: 'edgewood', name: 'Edgewood Cemetery', place: 'Edgewood Cemetery', atlas: 'edgewoodCemetery',
+    radius: 40,
+    clue: 'Old lanes and old names, west of town off Old Highway 190.',
+    fact: 'One of Chillicothe’s historic cemeteries.' },
+  { id: 'danner', name: 'Danner Park', place: 'Daryl Danner Memorial Park', atlas: 'dannerPark',
+    radius: 40,
+    clue: 'Ballfields and a walking trail on the east side, off Litton Road.',
+    fact: 'Daryl Danner Memorial Park has ballfields, courts and a walking trail.' },
+  { id: 'greenHills', name: 'Green Hills Golf Course', place: 'Green Hills Golf Course', atlas: 'greenHills',
+    radius: 45,
+    clue: 'Eighteen holes on the far north-east edge of town.',
+    fact: 'Green Hills is the public course; its clubhouse books rounds.' },
+  { id: 'airport', name: 'Chillicothe Municipal Airport', atlas: 'airport',
+    radius: 40,
+    clue: 'A runway, hangars and planes you can fly.',
+    fact: 'Walk up to a parked plane and press E to fly over town.' },
+]);
+
+export const LANDMARK_FEE = 25;
+export const LANDMARK_RADIUS = 32;
+export const RANKS = Object.freeze([
+  { points: 0, name: 'Newcomer' },
+  { points: 3, name: 'Visitor' },
+  { points: 7, name: 'Local' },
+  { points: 12, name: 'Regular' },
+  { points: 18, name: 'Townie' },
+  { points: 24, name: 'Hometown legend' },
+]);
+
+const GOAL_IDS = new Set(GOALS.map((g) => g.id));
+const LANDMARK_IDS = new Set(LANDMARKS.map((l) => l.id));
+
+export function emptyGoals() {
+  return { claimed: [], landmarks: [], tracked: null };
+}
+
+/** Validate a saved goals record (unknown ids and duplicates are dropped). */
+export function readGoals(data) {
+  const pick = (list, ids) => Array.isArray(list) ? [...new Set(list.filter((id) => typeof id === 'string' && ids.has(id)))] : [];
+  return {
+    claimed: pick(data?.claimed, GOAL_IDS),
+    landmarks: pick(data?.landmarks, LANDMARK_IDS),
+    tracked: typeof data?.tracked === 'string' && GOAL_IDS.has(data.tracked) ? data.tracked : null,
+  };
+}
+
+/** Wallet actions for goals: 'goal-reward', 'landmark-found' and 'goal-track'. `room` is the cash the wallet can still take. */
+export function goalAction(goals, action, room) {
+  const { type, id } = action;
+  if (type === 'goal-track') {
+    if (id !== null && !GOAL_IDS.has(id)) return { status: 'unavailable', delta: 0 };
+    goals.tracked = id;
+    return { status: 'tracked', delta: 0 };
+  }
+  if (type === 'goal-reward') {
+    const goal = GOALS.find((g) => g.id === id);
+    if (!goal) return { status: 'unavailable', delta: 0 };
+    if (goals.claimed.includes(id)) return { status: 'already-paid', delta: 0 };
+    goals.claimed.push(id);
+    if (goals.tracked === id) goals.tracked = null;
+    return { status: 'goal-paid', delta: Math.max(0, Math.min(room, goal.reward)) };
+  }
+  if (type === 'landmark-found') {
+    if (!LANDMARK_IDS.has(id)) return { status: 'unavailable', delta: 0 };
+    if (goals.landmarks.includes(id)) return { status: 'already-paid', delta: 0 };
+    goals.landmarks.push(id);
+    return { status: 'landmark-paid', delta: Math.max(0, Math.min(room, LANDMARK_FEE)) };
+  }
+  return { status: 'unavailable', delta: 0 };
+}
+
+export function goalPoints(goals) {
+  return goals.claimed.length + goals.landmarks.length;
+}
+
+/** The rank for a points total, with the next rank and how far away it is. */
+export function rankFor(points) {
+  let index = 0;
+  for (let i = 0; i < RANKS.length; i++) if (points >= RANKS[i].points) index = i;
+  const next = RANKS[index + 1] ?? null;
+  return { index, name: RANKS[index].name, next: next?.name ?? null, toNext: next ? next.points - points : 0 };
+}
+
+/** Goals that are done by the snapshot but not paid yet, in list order. */
+export function newlyDone(goals, snapshot) {
+  return GOALS.filter((g) => !goals.claimed.includes(g.id) && safeDone(g, snapshot));
+}
+
+function safeDone(goal, snapshot) {
+  try { return !!goal.done(snapshot); } catch { return false; }
+}
+
+/**
+ * The goal the HUD follows: the one the player tracks, else the first unpaid starter goal (the guided
+ * start). Once the starter goals are done the HUD stays quiet unless the player tracks a goal.
+ */
+export function currentGoal(goals) {
+  if (goals.tracked && !goals.claimed.includes(goals.tracked)) return GOALS.find((g) => g.id === goals.tracked) ?? null;
+  return GOALS.find((g) => g.starter && !goals.claimed.includes(g.id)) ?? null;
+}
+
+/** Undiscovered landmarks within reach of [x, z]; `spots` maps landmark id to [x, z, radius?]. */
+export function landmarksNear(goals, spots, x, z, radius = LANDMARK_RADIUS) {
+  const out = [];
+  for (const [id, pos] of spots) {
+    if (goals.landmarks.includes(id)) continue;
+    const reach = pos[2] ?? radius;
+    if (Math.abs(pos[0] - x) < reach && Math.abs(pos[1] - z) < reach && Math.hypot(pos[0] - x, pos[1] - z) <= reach) out.push(id);
+  }
+  return out;
+}

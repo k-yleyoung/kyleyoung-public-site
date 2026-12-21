@@ -6,8 +6,16 @@ export const STREET_JOBS = Object.freeze({
     stops: ['coffee', 'club'], pay: 39, bonus: 26, unlock: 0 },
   greenHillsShuttle: { name: 'Green Hills Shuttle', type: 'ride', rider: 'Eli', look: [5, 2, 4, 1],
     stops: ['club', 'greenHills'], pay: 84, bonus: 44, unlock: 1 },
+  breadRun: { name: 'Sliced Bread Run', type: 'cargo',
+    stops: ['hyvee', 'slicedBread'], pay: 76, bonus: 40, unlock: 1 },
+  leagueShuttle: { name: 'League Night Shuttle', type: 'ride', rider: 'Dot', look: [2, 1, 3, 4],
+    stops: ['jobCenter', 'fastLane'], pay: 44, bonus: 30, unlock: 2 },
   downtownRelay: { name: 'Downtown Relay', type: 'cargo',
     stops: ['coffee', 'downtown', 'park'], pay: 118, bonus: 66, unlock: 2 },
+  pharmacyRun: { name: 'Pharmacy Run', type: 'cargo',
+    stops: ['hyvee', 'hedrick'], pay: 100, bonus: 56, unlock: 3 },
+  airportShuttle: { name: 'Airport Shuttle', type: 'ride', rider: 'Mae', look: [4, 3, 1, 0],
+    stops: ['club', 'airport'], pay: 250, bonus: 130, unlock: 5 },
 });
 
 export const STREET_JOB_RADIUS = 5.2;

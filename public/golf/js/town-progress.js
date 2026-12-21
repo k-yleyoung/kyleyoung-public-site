@@ -11,6 +11,7 @@ import { readCircuitAwards, recordCircuitAward } from './circuit-awards.js';
 import { readRoadsideProgress, recordRoadsideAssist } from './roadside-assist.js';
 import { SERVICE_VENUES, venueFood } from './service-venues.js';
 import { CHAPTERS, DIAL, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
+import { emptyGoals, goalAction, readGoals } from './city-goals.js';
 
 export const MAX_CASH = 999_999;
 export const ROAD_CARS = ['car', 'suv', 'pickup', 'truck', 'coupe', 'rally', 'roadster'];
@@ -296,7 +297,7 @@ export class LapSwim {
 }
 export function emptyTown() {
   return { dance:{rail:0,glow:0}, moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
-    streetJobs: readStreetJobs(), circuits: {}, roadside: {} };
+    streetJobs: readStreetJobs(), circuits: {}, roadside: {}, goals: emptyGoals() };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
 const has = (object, key) => Object.hasOwn(object, key);
@@ -327,6 +328,7 @@ export function readTown(data) {
   t.streetJobs = readStreetJobs(data.streetJobs);
   t.circuits = readCircuitAwards(data.circuits);
   t.roadside = readRoadsideProgress(data.roadside);
+  t.goals = readGoals(data.goals);
   t.radio = canTuneRadio(data.radio, t.tape) ? data.radio : 'off';
   const a = data.active;
   if (
@@ -377,6 +379,7 @@ export function townAction(t, cash, action) {
   if (type === 'street-job-result') return recordStreetJob(t.streetJobs, action, MAX_CASH - cash);
   if (type === 'circuit-finish') return recordCircuitAward(t.circuits, action, MAX_CASH - cash);
   if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);
+  if (type === 'goal-reward' || type === 'landmark-found' || type === 'goal-track') return goalAction(t.goals, action, MAX_CASH - cash);
   if (type === 'dance-result' || type === 'stage-tip') return nightAction(t,cash,action);
   if (type === 'venue-food') {
     const order = venueFood(action.venue, id);

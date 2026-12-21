@@ -22,12 +22,14 @@ function steps(run, v, frames = 30, options) {
   return event;
 }
 
-test('the city supplies four street jobs with paved stops and successful road routing', async () => {
+test('the downtown and north areas supply the first four street jobs with paved stops and road routing', async () => {
   const root = new URL('../../public/golf/data2/', import.meta.url);
   const disk = async (url) => new Response(await readFile(new URL(url)));
   const world = await loadWorld(root.href, null, disk, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE);
   const plans = streetJobPlans(world, worldEnv(world));
-  assert.deepEqual(plans.map(job => job.id), ['parkShuttle', 'coffeeDelivery', 'greenHillsShuttle', 'downtownRelay']);
+  // The full city (city-goals-world.test.mjs) adds the Hy-Vee, hospital, Job Center and airport routes.
+  const first = ['parkShuttle', 'coffeeDelivery', 'greenHillsShuttle', 'downtownRelay'];
+  assert.deepEqual(plans.map(job => job.id).filter(id => first.includes(id)), first);
   assert.ok(plans.every(job => job.limit >= 50 && job.distance > 300));
   assert.equal(plans.find(job => job.id === 'downtownRelay').stops.length, 3);
 });

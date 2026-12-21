@@ -577,6 +577,7 @@ export class RoamHud {
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
     const actions = h('div', { class: 'menu-actions' },
         h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
+        h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Postcard hunt', onclick: () => this.emit('postcards') }),

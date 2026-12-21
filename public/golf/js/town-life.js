@@ -42,6 +42,8 @@ import { openServiceCounter } from './service-venue-menu.js';
 import { arcadeTenant } from './retail.js';
 import { attachRetailDisplays } from './retail-displays.js';
 import { retailCounter, shopDirectory } from './retail-view.js';
+import { CityGoals } from './city-goals-view.js';
+import { dealerLot } from './town-dealer-lot.js';
 
 const btn = (text, onclick, disabled = false, primary = false) =>
   h('button', { type: 'button', class: 'btn' + (primary ? ' primary' : ''), text, disabled, onclick });
@@ -50,13 +52,14 @@ const health = (v) =>
   v.wrecked ? 0 : Math.max(0, Math.min(100, Math.round((v.health * 100) / VEHICLES[v.kind].health)));
 const xy = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const keyIsGarage = (b) => venueKey(b) === 'garage';
+const LOT_REACH = 2.4;
 
 export class TownLife {
   constructor(roam) {
     this.r = roam;
     this.wallet = roam.wallet;
     this.hud = roam.hud;
-    this.guidePage = 'places';
+    this.guidePage = 'goals';
     this.heist = new MoonlightRun(this);
     this.issued = new Map();
     this.laps = new LapSwim();
@@ -75,9 +78,15 @@ export class TownLife {
       const key = venueKey(door.b);
       if (key && door.allowed && !this.doors[key]) this.doors[key] = door;
     }
+    if (!this.doors.dealer) {
+      const lot = dealerLot(roam);
+      if (lot) this.doors.dealer = lot;
+    }
     this.parkPassport = new ParkPassport(this);
     this.atlas = new CityAtlas(this);
     this.hud.on('city-map', () => this.atlas.open());
+    try { this.goals = new CityGoals(this); } catch (err) { console.error('City goals are off:', err); } // city-goals-view.js
+    this.hud.on('city-goals', () => { this.guidePage = 'goals'; this.guide(); });
     this.workshop = new TownWorkshop(this);
     this.realty = new RealtyDesk(this);
     this.prepareDemonstrator();
@@ -342,8 +351,28 @@ export class TownLife {
         return s;
       });
   }
+  /**
+   * The sales desk on Randy’s lot, outdoors. Offered through home-life.js with the other outdoor property
+   * prompts (kind 'shelter', home: true), which routes the press back to use().
+   */
+  lotCandidates(player) {
+    const lot = this.doors.dealer;
+    if (!lot?.lot || Math.abs(lot.x - player.x) > 4 || Math.abs(lot.z - player.z) > 4) return [];
+    if (this.waypoint === 'dealer' && Math.hypot(lot.x - player.x, lot.z - player.z) < 3) {
+      this.waypoint = null;
+      this.r.neighbor?.arrive?.(this.r, 'dealer');
+    }
+    const task = this.task;
+    const job = task?.[0] === 'dealer' && task[1] === 'counter' && task[3];
+    return [{ kind: 'shelter', home: true, action: 'lot', id: job ? 'job:counter' : 'lot:dealer', x: lot.x, z: lot.z, reach: LOT_REACH,
+      label: job ? task[3] : 'Talk to Randy · cars for sale' }];
+  }
   use(target) {
     const key = target.id;
+    if (key === 'lot:dealer') {
+      this.showroom();
+      return;
+    }
     const inside=this.r.inside;
     if (inside?.night && ['floor','dj','revue','lounge'].includes(key)) {
       inside.night.open(this,target);
@@ -414,7 +443,7 @@ export class TownLife {
     const driving = !!vehicle && vehicle.kind !== 'heli' && !vehicle.wrecked;
     if (!door) {
       const site = this.atlas?.place(key);
-      if (!site) return null;
+      if (!site) return a ? null : this.goals?.objective() ?? null;
       const direct = Math.hypot(p.x-site.pos[0], p.z-site.pos[1]);
       if (direct < 8) {
         if (p.mode === 'foot' || (point && vehicle && vehicle.kind !== 'heli')) {
@@ -506,6 +535,7 @@ export class TownLife {
     );
   }
   tick() {
+    this.goals?.tick();
     this.heist?.tick();
     if (this.screening && !this.screening.video.isConnected) this.endScreening();
     this.r.inside?.projector?.follow(this.r.avatar.x, this.r.avatar.z);
@@ -545,8 +575,12 @@ export class TownLife {
   }
   jobNotice(id, result) {
     if (result.status === 'completed') {
-      this.hud.toast((JOBS[id] ?? CHAPTERS[id]).name + ' complete · +$' + result.delta, 'good');
-      if (CHAPTERS[id]) this.hud.showNotice(id === 'signOn' ? 'Your master is on the car radio' : 'Next chapter available in the Story journal', 5);
+      const name = (JOBS[id] ?? CHAPTERS[id]).name;
+      // The pay-off: a banner and the completion sting, then what opens next.
+      this.hud.showNotice(name + ' complete · +$' + result.delta, 4);
+      this.r.game?.sound?.play?.('city-complete');
+      if (CHAPTERS[id]) setTimeout(() => this.hud.showNotice(id === 'signOn' ? 'Your master is on the car radio' : 'Next chapter available in the Story journal', 5), 4000);
+      else this.hud.toast('Completed ' + (this.state.jobs[id] ?? 1) + '× · more jobs in Menu → Town guide & jobs', 'good');
       this.r.sfx('pickup');
     } else if (result.status === 'advanced') {
       this.hud.toast(this.task?.[2] ?? 'Objective complete', 'good');
@@ -606,7 +640,7 @@ export class TownLife {
     this.game?.dispose();
     this.game = null;
     this.wallet.refresh();
-    const tabs = ['places','jobs','garage','shops','airport'];
+    const tabs = [...(this.goals ? ['goals'] : []), 'places','jobs','garage','shops','airport'];
     if (this.r.boat?.available) tabs.push('boating');
     if (this.r.world.course.outerEastAtlas) tabs.push('wildlife');
     if (this.tapeView.available) tabs.push('story');
@@ -615,6 +649,7 @@ export class TownLife {
       this.guide();
     }, false, this.guidePage === id)), btn('Sparring',()=>openSparring(this)), btn('Close', () => this.close()))];
     for (const tab of content[0].children) tab.style.paddingInline = '10px';
+    if (this.guidePage === 'goals' && this.goals) return this.goals.page(content);
     if (this.guidePage === 'shops') return shopDirectory(this, content);
     if (this.guidePage === 'boating' && this.r.boat?.available) return this.r.boat.guide(this, content);
     if (this.guidePage === 'wildlife') return wildlifeJournal(this,content);
@@ -1058,7 +1093,9 @@ export class TownLife {
     return null;
   }
   atDealer() {
-    return this.r.player.mode === 'interior' && venueKey(this.r.inside?.b) === 'dealer';
+    const r = this.r, lot = this.doors.dealer;
+    if (r.player.mode === 'interior') return venueKey(r.inside?.b) === 'dealer';
+    return !!lot?.lot && r.player.mode === 'foot' && Math.hypot(r.player.x - lot.x, r.player.z - lot.z) < 6;
   }
   prepareDemonstrator(replace = null, id = DEMO_ID) {
     const r = this.r,
@@ -1158,7 +1195,7 @@ export class TownLife {
       !r.env.blocked(x,z,0.35) && !r.world.waterAt(x,z) && !r.vehicleAt(x,z,v));
     if (!approach) return this.showroom(kind, 'Both doors are blocked. Move the obstruction and try again.');
     this.close();
-    if (!r.leaveInterior()) return;
+    if (r.player.mode === 'interior' && !r.leaveInterior()) return;
     await r.teleport(approach[0], approach[1], v.heading);
     if (r.player.mode !== 'foot' || r.vehicles.get(id) !== v || v.wrecked ||
         xy(v,r.avatar) > VEHICLES[v.kind].length) return;
