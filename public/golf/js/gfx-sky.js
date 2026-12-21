@@ -5,7 +5,8 @@
 // every material that reads uZenith, uHorizon or uFogColor follows the real sky.
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skyRadiance, skySun, sunTransmittance } from './gfx-atmosphere.js';
-import { NOISE_GLSL, SKY, sunDirection } from './terrain.js';
+import { NOISE_GLSL, OVERCAST_FRAME_GAIN, PHOTO_OVERCAST, SKY, sunDirection } from './terrain.js';
+import { postParameters, ungradeColour } from './gfx-post.js';
 
 const RING = 6;
 const NOON = sunDirection();
@@ -48,6 +49,11 @@ export function skyWhite() {
 
 /** Uniforms shared through the weather uniforms (unique names: they are spread into many materials). */
 export function skyUniforms() {
+  const u = baseUniforms();
+  u.uGfxOvercast = { value: new THREE.Vector3(...overcastWhite()) };
+  return u;
+}
+function baseUniforms() {
   const u = {
     uGfxSun: { value: NOON.clone() },
     uGfxSunLight: { value: new THREE.Vector3(1, 1, 1) },
@@ -64,6 +70,23 @@ export function skyUniforms() {
   skyLight(u, {}, NOON, { zenith: SKY.zenith, horizon: SKY.horizon, fog: SKY.fog });
   u.uGfxAmbient.value.set(SKY.zenith.r + SKY.horizon.r, SKY.zenith.g + SKY.horizon.g, SKY.zenith.b + SKY.horizon.b).multiplyScalar(0.5);
   return u;
+}
+
+// The overcast deck is the photographed one (terrain.js PHOTO_OVERCAST) at noon: its colour per
+// unit of sky light, so it still dims through dusk. The target is taken through the overcast
+// grade at the meter's floor, where a frame under a bright deck settles, with the measured gain.
+export const OVERCAST = Object.freeze({ cloud: .9 });
+const DECK_MEAN = .885; // mean of the deck's roll shading, mix(.78, 1, rolls)
+let deck = null;
+export function overcastWhite() {
+  if (deck) return deck;
+  const u = baseUniforms();
+  skyLight(u, OVERCAST, NOON, { zenith: SKY.zenith, horizon: SKY.horizon, fog: SKY.fog });
+  const a = u.uGfxAmbient.value, light = .2126 * a.x + .7152 * a.y + .0722 * a.z;
+  const look = postParameters(OVERCAST);
+  const shown = [16, 8, 0].map(s => Math.min(.985, ((PHOTO_OVERCAST >> s) & 255) / 255 * OVERCAST_FRAME_GAIN));
+  const target = ungradeColour(shown, look, look.exposureMin);
+  return deck = target.map(v => v / (light * DECK_MEAN));
 }
 
 const sun = { x: 0, y: 0, z: 0 };
@@ -123,7 +146,7 @@ export const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uFogColor, uMoonDir;
 uniform float uTime, uCloud, uNight, uRain;
 uniform vec2 uDrift;
-uniform vec3 uGfxSun, uGfxSunLight, uGfxAmbient;
+uniform vec3 uGfxSun, uGfxSunLight, uGfxAmbient, uGfxOvercast;
 uniform vec3 uGfxWhite[${SKY_KNOTS}];
 uniform float uGfxHaze, uGfxClear, uGfxDusk;
 varying vec3 vDir;
@@ -240,11 +263,11 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   float alpha = cloud.x, lit = cloud.y;
   vec3 col = fill * (0.51 + 0.36 * lit) + vec3(0.045, 0.04, 0.035)
     + light * (0.085 + lit * (1.2 + silver * 0.33));
-  // Overcast: a low stratus sheet, soft grey undulation, darker in rain.
+  // Overcast: a low stratus sheet, the photographed bright grey-white with soft rolls, darker in rain.
   if (sheet > 0.0) {
     vec2 under = d.xz * (0.9 / d.y) * 0.6 + wind * 0.8;
     float rolls = 0.65 * fbm(under) + 0.35 * fbm(under * vec2(3.1, 1.2) + 4.0);
-    vec3 stratus = mix(vec3(skyLuma), fill, 0.5) * mix(0.6, 1.0, rolls) * (1.0 - 0.3 * uRain) + light * 0.08;
+    vec3 stratus = uGfxOvercast * skyLuma * mix(0.78, 1.0, rolls) * (1.0 - 0.3 * uRain) + light * 0.08;
     col = mix(col, stratus, sheet);
     alpha = max(alpha, sheet);
   }
@@ -252,7 +275,7 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   vec3 night = mix(vec3(dot(uHorizon, vec3(0.2126, 0.7152, 0.0722))), uHorizon, 0.5) * 1.1 + vec3(0.018, 0.012, 0.007) * (0.4 + 1.6 * uCloud);
   col = mix(col, night, uGfxDusk);
   // Aerial perspective: distant cloud fades into the horizon haze.
-  col = mix(col, sky, (1.0 - exp(-t0 / 24.0)) * 0.85);
+  col = mix(col, sky, (1.0 - exp(-t0 / 24.0)) * 0.85 * (1.0 - sheet));
   alpha *= fade;
   if (uCloud >= 0.7 || d.y <= 0.05) return vec4(col, alpha);
   // Cirrus wisps at 9 km in fair weather: patches of fine streaks along the wind.
@@ -308,12 +331,28 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// The sky dome, cached per scene: a lookup by name walks the whole scene graph (0.1-0.15 ms a
+// frame). The cache is checked to still be the named dome in that scene, else looked up again.
+const domes = new WeakMap();
+function skyDome(scene) {
+  if (!scene?.getObjectByName) return null;
+  const cached = domes.get(scene);
+  if (cached?.name === 'daylight sky') {
+    let root = cached;
+    while (root.parent) root = root.parent;
+    if (root === scene) return cached;
+  }
+  const mesh = scene.getObjectByName('daylight sky') ?? null;
+  if (mesh) domes.set(scene, mesh); else domes.delete(scene);
+  return mesh;
+}
+
 /**
  * Whether a temporal pass (TAA) follows: the cloud march then jitters its steps per frame.
  * Returns true when the sky dome was found.
  */
 export function skyTemporal(scene, on) {
-  const material = scene?.getObjectByName?.('daylight sky')?.material;
+  const material = skyDome(scene)?.material;
   if (!material?.userData?.gfxSky) return false;
   if (!!material.defines.GFX_TAA !== !!on) {
     if (on) material.defines.GFX_TAA = 1; else delete material.defines.GFX_TAA;
@@ -327,7 +366,7 @@ export function skyTemporal(scene, on) {
  * returns false when the scene has no sky dome yet.
  */
 export function installSky(scene, weatherUniforms, tier = 'high') {
-  const mesh = scene?.getObjectByName?.('daylight sky');
+  const mesh = skyDome(scene);
   if (!mesh?.material?.isShaderMaterial) return false;
   const material = mesh.material;
   if (material.userData.gfxSky) return true;

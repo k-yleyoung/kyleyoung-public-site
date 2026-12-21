@@ -46,7 +46,19 @@ export function acesInverse(y0) {
   return (-B + Math.sqrt(B * B + 4 * A * e * y)) / (2 * A);
 }
 
+// Bloom brightness: luminance, with the strongest channel given only a partial say. Judged on
+// the strongest channel alone, the clear sky's saturated blue (near full scale before tone
+// mapping) glowed onto dark trunks, poles, wires and fascia seen against it. Lamps, headlights
+// and saturated signs at night still pass the lower night threshold.
+export const BLOOM_CHANNEL = .28;
+export function bloomLevel([r, g, b]) {
+  return Math.max(.2126 * r + .7152 * g + .0722 * b, BLOOM_CHANNEL * Math.max(r, g, b));
+}
+
 export const ACES_WGSL = /* wgsl */ `
+fn bloomLevel(c: vec3f) -> f32 {
+  return max(dot(c, vec3f(.2126, .7152, .0722)), ${BLOOM_CHANNEL} * max(c.r, max(c.g, c.b)));
+}
 fn aces(x: vec3f) -> vec3f {
   return clamp(x * (${ACES.a} * x + ${ACES.b}) / (x * (${ACES.c} * x + ${ACES.d}) + ${ACES.e}), vec3f(0.), vec3f(1.));
 }
@@ -58,6 +70,9 @@ fn acesInverse(y0: vec3f) -> vec3f {
 }`;
 
 export const ACES_GLSL = /* glsl */ `
+float bloomLevel(vec3 c) {
+  return max(dot(c, vec3(.2126, .7152, .0722)), ${BLOOM_CHANNEL} * max(c.r, max(c.g, c.b)));
+}
 vec3 aces(vec3 x) {
   return clamp(x * (${ACES.a} * x + ${ACES.b}) / (x * (${ACES.c} * x + ${ACES.d}) + ${ACES.e}), 0., 1.);
 }

@@ -214,6 +214,39 @@ export class ShadowInstances {
   }
 }
 
+/**
+ * Visible shadow-casting meshes of a scene, as `scene.traverseVisible` would find them, without
+ * walking the whole scene every frame (that cost 0.1-0.26 ms). The candidate list is rebuilt
+ * when any object in the scene gains or loses a child (tiles streaming in, buildings built,
+ * props added or removed); visibility and castShadow are read every call.
+ * Returns collect(scene, out): appends the casters to `out`.
+ */
+export function casterCache() {
+  let cachedScene = null, list = [], stale = true;
+  const changed = () => { stale = true; };
+  const shown = (mesh, scene) => {
+    for (let o = mesh; o; o = o.parent) {
+      if (!o.visible) return false;
+      if (o === scene) return true;
+    }
+    return false;
+  };
+  return (scene, out) => {
+    if (stale || cachedScene !== scene) {
+      list = [];
+      scene.traverse(object => {
+        object.addEventListener('childadded', changed);
+        object.addEventListener('childremoved', changed);
+        if (object.isMesh) list.push(object);
+      });
+      cachedScene = scene;
+      stale = false;
+    }
+    for (const mesh of list) if (mesh.castShadow && shown(mesh, scene)) out.push(mesh);
+    return out;
+  };
+}
+
 export async function sunlightPass(device) {
   const streams = [
     { arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
@@ -380,6 +413,7 @@ export async function sunlightPass(device) {
     device.queue.writeBuffer(c.matrix, 0, c.windData, 0, 16);
   }
   const casters = [];
+  const collectCasters = casterCache();
   let farEvery = 1;
   function render(encoder, scene, camera, weather, tint) {
     frame++;
@@ -398,9 +432,7 @@ export async function sunlightPass(device) {
     data[36] = tint?.x ?? 1; data[37] = tint?.y ?? .79; data[38] = tint?.z ?? .53; data[39] = 1;
     device.queue.writeBuffer(sun, 0, data);
     casters.length = 0;
-    if (power > .001) scene.traverseVisible(mesh => {
-      if (mesh.isMesh && mesh.castShadow) casters.push(mesh);
-    });
+    if (power > .001) collectCasters(scene, casters);
     for (const c of farFrame ? cascades : [near]) {
       const draw = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
         view: c.view, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store',

@@ -392,7 +392,8 @@ fn tap(uv: vec2f) -> vec3f {
   if (bloomInfo.w < .5) { return c; }
   // First level: back to scene light; keep only what is brighter than the threshold.
   let hdr = acesInverse(c) * exposure[0];
-  let l = max(hdr.r, max(hdr.g, hdr.b));
+  // Luminance-led (gfx-post.js bloomLevel), so the blue sky does not glow onto dark edges.
+  let l = bloomLevel(hdr);
   let soft = clamp(l - bloomInfo.x + bloomInfo.y, 0., 2. * bloomInfo.y);
   let w = max(soft * soft / (4. * bloomInfo.y + 1e-4), l - bloomInfo.x) / max(l, 1e-4);
   return hdr * max(w, 0.);
