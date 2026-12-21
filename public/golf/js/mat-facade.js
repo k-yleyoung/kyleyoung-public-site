@@ -205,6 +205,10 @@ void mfLapSiding(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
   float offset = matHash(vec2(floor(y), 18.31));
   float jointAt = uv.x / 3.66 + offset;
   float seam = mfCourse(jointAt, 0.0025, fwidth(uv.x) / 3.66);
+  // Ageing: each 3.66 m panel has faded and gathered dirt a little differently (and the odd
+  // replaced one is fresher), so an old wall reads as a patchwork of near-equal tones.
+  float panelAge = (matHash(vec2(floor(jointAt), floor(y) + 41.0)) - 0.5) * (0.02 + 0.06 * mfWear);
+  face *= 1.0 - panelAge;
   float grain = detail > 0.0 ? mfNoise(uv * vec2(2.4, 64.0)) - 0.5 : 0.0;
   float streak = mfNoise(uv * vec2(1.4, 0.32)) - 0.5;
   // Mildew and splash on the lowest courses, chalky runoff under the eaves.
@@ -305,9 +309,12 @@ void mfMetalRibs(inout vec3 col, vec3 base, vec2 uv) {
   mfHeight = (0.001 + 0.015 * rib) * (1.0 - smoothstep(0.055, 0.22, fw))
     + 0.0009 * bead + 0.001 * washer + 0.003 * head;
   float grey = 1.0 - smoothstep(0.04, 0.14, max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b)));
-  mfMetal = 0.6 * grey * (1.0 - rust);
+  // Factory paint is a satin dielectric that chalks with age, and only unpainted grey sheet is
+  // metal, dulled by its oxide. The folds scatter what is left of the sky reflection, so an old
+  // shop wall never mirrors the sky as a blue sheen.
+  mfMetal = 0.3 * grey * (1.0 - 0.6 * mfWear) * (1.0 - rust);
   mfAlbedo = col;
-  mfRough = 0.42 + 0.4 * rust + 0.04 * sheet - 0.1 * head;
+  mfRough = 0.58 + 0.18 * mfWear + 0.3 * rust + 0.04 * sheet - 0.08 * head;
   mfF0 = 0.05;
 }
 
@@ -388,9 +395,10 @@ void mfMetalRoof(inout vec3 col, vec3 base, vec2 uv, float panel) {
   float rust = bare * mfWear * mfWear * smoothstep(0.55, 0.85, mfNoise(uv * vec2(1.6, 0.5) + 8.0) * 0.6 + seam * 0.6);
   col = mix(col, vec3(0.28, 0.14, 0.06) * (0.8 + 0.4 * mfNoise(uv * 11.0)), rust * 0.7);
   mfHeight = (0.022 * shoulder + 0.0012 * stria + 0.0025 * canning * (1.0 - shoulder)) * fade;
-  mfMetal = 0.8 * bare * (1.0 - rust);
+  // Weathered galvanising and chalked paint: a dull sheen, not a mirror of the sky.
+  mfMetal = 0.55 * bare * (1.0 - 0.5 * mfWear) * (1.0 - rust);
   mfAlbedo = col;
-  mfRough = mix(0.36, 0.5, chalk) + 0.08 * bare * mfNoise(uv * 20.0) + 0.4 * rust;
+  mfRough = mix(0.5, 0.64, chalk) + 0.12 * mfWear + 0.08 * bare * mfNoise(uv * 20.0) + 0.3 * rust;
   mfF0 = 0.05;
   mfPorosity = 0.0;
 }
@@ -530,13 +538,15 @@ void mfDriveway(inout vec3 col, vec3 base, vec2 uv, vec3 N, int m) {
     float stone = smoothstep(0.03, 0.14, e) * stoneDetail;
     vec3 tone = mix(vec3(0.86, 0.84, 0.80), vec3(1.12, 1.08, 1.0), cellId)
       * mix(vec3(1.0), vec3(0.85, 0.80, 0.72), step(0.85, matHash(vec2(cellId * 91.0, 1.0))));
-    col = base * (1.0 + 0.9 * grain.b * (1.0 - stoneDetail)) * mix(vec3(0.92), tone * mix(0.55, 1.0, stone), stoneDetail);
-    col *= 1.0 - 0.18 * track * (0.6 + 0.4 * mfNoise(w * 0.8));
+    // The fines between the stones are limestone dust, only a little darker than the stones, so a
+    // drive stays pale (the 2026 captures) and the close-up stays near the distant tone (no ring).
+    col = base * (1.0 + 0.9 * grain.b * (1.0 - stoneDetail)) * mix(vec3(0.92), tone * mix(0.8, 1.0, stone), stoneDetail);
+    col *= 1.0 - 0.08 * track * (0.6 + 0.4 * mfNoise(w * 0.8));
     float hump = centre * smoothstep(0.45, 0.75, mfNoise(w * 1.6 + 2.0));
     vec3 grass = vec3(0.17, 0.21, 0.09) * (0.75 + 0.5 * mfNoise(w * 13.0));
     col = mix(col, grass, hump * 0.8 + verge * 0.5);
     mfHeight = (0.006 * stone * (1.0 - 0.6 * track) + 0.01 * centre - 0.012 * track) * stoneDetail + 0.002 * hump;
-    mfCavity = 0.4 * (1.0 - stone) * stoneDetail;
+    mfCavity = 0.25 * (1.0 - stone) * stoneDetail;
     mfRough = 0.92;
     mfPool = 0.55 * track * smoothstep(0.45, 0.75, mfNoise(w * 0.4 + 7.0)) + 0.35 * smoothstep(0.65, 0.9, mfNoise(w * 0.8));
     mfPorosity = 0.3;
@@ -602,6 +612,20 @@ void mfMulch(inout vec3 col, vec3 base) {
   mfPorosity = 0.4;
 }
 
+// Soiling film of a lived-in wall (the 2026 captures): dust, pollen and traffic film grey and
+// darken it unevenly in metre-scale clouds, heaviest in the splash zone near the ground and in
+// the sheltered band under the eave that rain never rinses. White walls go warm grey; colours
+// lose part of their saturation. h: height above the wall base (99 when unknown); e: distance
+// below the eave in metres.
+void mfSoil(inout vec3 col, vec2 wp, float h, float e, float wear) {
+  float low = h < 90.0 ? 1.0 - smoothstep(0.0, 1.3 + 0.9 * wear, h) : 0.0;
+  float sheltered = (1.0 - smoothstep(0.06, 0.5 + 0.5 * wear, e)) * smoothstep(0.0, 0.04, e);
+  float cloud = mfNoise(wp * vec2(0.42, 0.75) + 21.0);
+  float soil = clamp(wear * (0.42 + 0.36 * cloud + 0.5 * low + 0.65 * sheltered), 0.0, 0.85);
+  vec3 film = mix(vec3(dot(col, MF_LUMA)), col, 0.62) * vec3(0.86, 0.845, 0.80);
+  col = mix(col, film, soil);
+}
+
 // Weathering shared by walls, by the building's wear: splashback grime at the base, drip
 // stains and runoff below the eave, mildew on north faces, faded and chalky paint where the
 // sun reaches ('painted' 0..1), peeling on the oldest. Also leaves mfRunoff for the rain.
@@ -636,6 +660,9 @@ void mfWallWeather(inout vec3 col, vec2 uv, vec3 N, float painted) {
     float l = dot(col, MF_LUMA);
     col = mix(col, mix(vec3(l), col, 0.55) * 1.1 + 0.025, fade * 0.55);
     mfRough = mix(mfRough, 0.92, fade);
+  }
+  mfSoil(col, wp, h, e, wear);
+  if (painted > 0.0) {
     float peel = smoothstep(0.74, 0.88, mfNoise(wp * vec2(2.5, 5.0) + 9.0)) * smoothstep(0.62, 0.95, wear) * painted;
     col = mix(col, vec3(0.34, 0.32, 0.29) * (0.8 + 0.4 * mfNoise(wp * 20.0)), peel * 0.75);
     mfHeight -= 0.0008 * peel;
