@@ -199,7 +199,8 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
 
 test('Third and Mitchell retain routing data and the Second Street sign uses its photographed legends', () => {
   const roads = world.course.roads;
-  const west = roads.filter(r => r.id === 550185230 && r.markings === 'none');
+  // The blocks west of 528 m are unmarked too (road-survey.js, photos 398, 2124); this survey covers the concrete east end.
+  const west = roads.filter(r => r.id === 550185230 && r.markings === 'none' && r.pts[0][0] >= 528);
   assert.deepEqual(west.map(r => [r.pts[0][0], r.kerb]), [[528.2, 'square'], [586.4, 'square'], [621, 'square'], [670.6, 'square'],
     [715.8, 'square'], [806.6, 'square'], [906, 'square'], [1073.4, 'none']]);
   assert.ok(west.slice(0, -1).every(r => r.surface === 'concrete' && r.gutter === .2));

@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import './three-register.mjs';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { GRAVEL_LOTS, gravelLotPavement } from '../../public/golf/js/gravel-lots.js';
+import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
+import { ROAD_SURVEY, surveyRoads, withRoadSurvey } from '../../public/golf/js/road-survey.js';
+import { drawnRoads, hasSewers, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
+import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const fromMap = async url => new Response(await readFile(new URL(url)));
+const world = await loadCityWorld(data.href, null, fromMap);
+const roads = world.course.roads;
+const segments = id => roads.filter(road => road.id === id);
+const nearest = (id, x, z) => {
+  let best = null, bestDistance = Infinity;
+  for (const road of segments(id)) {
+    for (let k = 0; k < road.pts.length - 1; k++) {
+      const [ax, az] = road.pts[k], [bx, bz] = road.pts[k + 1];
+      const dx = bx - ax, dz = bz - az, span = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / span));
+      const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+      if (d < bestDistance) { best = road; bestDistance = d; }
+    }
+  }
+  return best;
+};
+const area = poly => Math.abs(poly.reduce((sum, [x, z], i) => {
+  const [nx, nz] = poly[(i + 1) % poly.length];
+  return sum + x * nz - nx * z;
+}, 0)) / 2;
+
+test('the survey covers at least 40 streets, each with photo evidence and known values', () => {
+  const streets = new Set(ROAD_SURVEY.map(record => record.street.replace(/ (concrete|kerbs|concrete and kerbs)$/, '')));
+  assert.ok(streets.size >= 40, `${streets.size} streets`);
+  for (const record of ROAD_SURVEY) {
+    assert.ok(record.ids.length && record.ids.every(Number.isInteger), record.street);
+    assert.ok(record.photos.length && record.photos.every(n => Number.isInteger(n) && n >= 0 && n < 10000), record.street);
+    assert.ok(record.markings || record.surface || record.kerb, record.street);
+    if (record.markings) assert.ok(['none', 'centre', 'rural'].includes(record.markings), record.street);
+    if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel'].includes(record.surface), record.street);
+    if (record.kerb) assert.ok(['none', 'square', 'roll'].includes(record.kerb), record.street);
+    // Every surveyed way is in the city.
+    assert.ok(record.ids.every(id => segments(id).length), record.street);
+  }
+});
+
+test('survey records apply per segment, keep earlier block surveys and map chip seal', () => {
+  const a = { id: 1, kind: 'tertiary', surface: 'asphalt', kerb: 'none', pts: [[0, 0], [100, 0]] };
+  const b = { id: 1, kind: 'tertiary', surface: 'asphalt', kerb: 'none', pts: [[100, 0], [200, 0]] };
+  const prior = { id: 2, kind: 'residential', surface: 'concrete', kerb: 'roll', markings: 'none', pts: [[0, 50], [100, 50]] };
+  const survey = [
+    { street: 'A', ids: [1], markings: 'none', photos: [1] },
+    { street: 'A east', ids: [1], at: [[150, 3]], surface: 'chipseal', kerb: 'square', photos: [2] },
+    { street: 'B', ids: [2], surface: 'gravel', kerb: 'none', photos: [3] },
+    { street: 'B kerb', ids: [2], kerb: 'square', override: ['kerb'], photos: [4] },
+    { street: 'far', ids: [1], at: [[50, 40]], surface: 'gravel', photos: [5] },
+  ];
+  const input = [a, b, prior];
+  const out = surveyRoads(input, survey);
+  assert.equal(out[0].markings, 'none');
+  assert.equal(out[0].surface, 'asphalt');
+  assert.equal(out[1].markings, 'none');
+  assert.equal(out[1].seal, 'chip');
+  assert.equal(out[1].kerb, 'square');
+  assert.equal(surfaceOf(out[1]), 4);
+  // The earlier survey keeps its surface; only the explicit override lands.
+  assert.equal(out[2].surface, 'concrete');
+  assert.equal(out[2].kerb, 'square');
+  // Inputs are not mutated, and a point far from every segment changes nothing.
+  assert.equal(a.markings, undefined);
+  assert.equal(out[0].surface, 'asphalt');
+});
+
+test('markings map to the painted styles; county roads have no sewers', () => {
+  assert.equal(styleOf({ kind: 'tertiary' }), 2);
+  assert.equal(styleOf({ kind: 'tertiary', markings: 'none' }), 3);
+  assert.equal(styleOf({ kind: 'residential', markings: 'two-lane' }), 2);
+  assert.equal(styleOf({ kind: 'residential', markings: 'double-yellow' }), 2);
+  assert.equal(styleOf({ kind: 'secondary', markings: 'rural-two-lane' }), 8);
+  assert.equal(styleOf({ kind: 'tertiary', markings: 'yellow-dashed' }), 9);
+  assert.equal(styleOf({ kind: 'secondary', markings: 'yellow-dashed-edges' }), 10);
+  assert.equal(hasSewers({ kind: 'unclassified' }), false);
+  assert.equal(hasSewers({ kind: 'residential' }), true);
+  assert.equal(hasSewers({ kind: 'unclassified', sewers: true }), true);
+  assert.match(MAT_ROAD_GLSL, /matCovers > 0\.5/);
+});
+
+test('photo-surveyed streets lose the centre line and take their paving in the city', () => {
+  // Jackson Street (photo 4229) and the other tertiary town streets are unmarked.
+  for (const id of [845498159, 18570558, 550186379, 550186374, 550185230, 550186376, 18570025]) {
+    for (const road of segments(id)) assert.equal(styleOf(road), 3, `${road.name} ${id}`);
+  }
+  // MO 190 and US 36 Business keep a double yellow centre line with white edge lines.
+  for (const id of [18570528, 142747266]) {
+    assert.ok(segments(id).some(road => styleOf(road) === 8), String(id));
+  }
+  assert.ok(segments(18570528).some(road => styleOf(road) === 10), 'MO 190 passing zone');
+  // Old Highway 190: unmarked east of the bridge (photos 235, 237), dashed further west.
+  assert.equal(styleOf(nearest(18569633, -683, 711)), 3);
+  assert.ok(segments(18569633).some(road => styleOf(road) === 9));
+  // Concrete blocks with square kerbs (photos 3203, 4367, 1740, 1896, 2050).
+  for (const [id, x, z] of [[18568197, 599, 1765], [18568197, 597.5, 1570], [18570444, 1, 3300], [845498158, 810.5, 2799], [18569599, 49, 2965]]) {
+    const road = nearest(id, x, z);
+    assert.equal(road.surface, 'concrete', `${road.name} at ${x},${z}`);
+    assert.equal(road.kerb, 'square', `${road.name} at ${x},${z}`);
+  }
+  // Ryan Lane is concrete without kerbs; the gravel blocks of Liberia and Church Streets.
+  assert.equal(nearest(18569284, 722, 2966.5).surface, 'concrete');
+  assert.equal(nearest(18569284, 722, 2966.5).kerb, 'none');
+  assert.equal(nearest(18569335, 469, 2700).surface, 'gravel');
+  assert.equal(nearest(18569246, 298.5, 2715).surface, 'gravel');
+  // Only the photographed block changes: the asphalt block of Liberia Street stays.
+  assert.equal(nearest(18569335, 469, 2600).surface, 'asphalt');
+  // Only South Mitchell (2008 captures only) and a 21 m stub of North Mitchell kept by the block survey
+  // still carry the default centre line among the tertiary and secondary streets.
+  const centre = drawnRoads(world.course).filter(road => styleOf(road) === 2 && ['tertiary', 'secondary'].includes(road.kind));
+  assert.deepEqual([...new Set(centre.map(road => road.name))].sort(), ['North Mitchell Avenue', 'South Mitchell Avenue']);
+});
+
+test('gravel lots are real outlines off the buildings, driveable and grip as paths', () => {
+  const rows = gravelLotPavement();
+  assert.equal(rows.length, GRAVEL_LOTS.length);
+  for (const lot of GRAVEL_LOTS) {
+    assert.ok(lot.poly.length >= 4 && area(lot.poly) > 300, lot.name);
+    assert.ok(lot.photos.length, lot.name);
+    for (const building of world.course.buildings ?? []) {
+      if (!building.poly) continue;
+      assert.ok(!building.poly.some(([x, z]) => pointInPolygon(x, z, lot.poly)), `${lot.name} covers ${building.id}`);
+    }
+    const [cx, cz] = lot.poly.reduce(([sx, sz], [x, z]) => [sx + x / lot.poly.length, sz + z / lot.poly.length], [0, 0]);
+    assert.equal(world.streetSurfaceAt(cx, cz), SURFACE.PATH, lot.name);
+  }
+  const added = world.course.features.surveyedPavement.filter(row => row.source === 'gravel-lots');
+  assert.equal(added.length, GRAVEL_LOTS.length);
+  assert.ok(added.every(row => row.material === 'gravel' && row.driveable));
+  // The hook is idempotent on roads and only appends lots.
+  const course = { roads: [{ id: 845498159, kind: 'tertiary', pts: [[0, 0], [1, 0]] }], features: {} };
+  withRoadSurvey(course);
+  assert.equal(course.roads[0].markings, 'none');
+  assert.equal(course.features.surveyedPavement.length, GRAVEL_LOTS.length);
+});

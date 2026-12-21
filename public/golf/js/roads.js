@@ -13,13 +13,19 @@ import { MAT_ROAD_GLSL } from './mat-road.js';
 import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
 import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-lights.js';
 
-/** Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked. */
-function styleOf(road) {
+/**
+ * Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked,
+ * 8 rural two-lane (double yellow and white edge lines), 9 dashed yellow centre line, 10 dashed yellow and white edges.
+ * Surveyed markings come from road-survey.js and the area surveys.
+ */
+export function styleOf(road) {
   if (road.markings === 'none') return 3;
   if (road.markings === 'rural-two-lane') return 8;
+  if (road.markings === 'yellow-dashed') return 9;
+  if (road.markings === 'yellow-dashed-edges') return 10;
   if (road.kind === 'trunk') return 5;
   if (road.kind === 'trunk_link') return 6;
-  if (road.markings === 'two-lane') return 2;
+  if (road.markings === 'two-lane' || road.markings === 'double-yellow') return 2;
   if (road.kind === 'primary') return road.oneway ? 1 : 0;
   if (road.kind === 'secondary' || road.kind === 'tertiary') return 2;
   return 3;
@@ -96,9 +102,15 @@ function buildRoadChunks(group, cells, material, attributes) {
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2, brick: 5 };
 
-function surfaceOf(road) {
+/** Town streets carry manholes and inlet grates; county roads (OSM unclassified) do not (photo 226, Litton Road). */
+export function hasSewers(road) {
+  return road.sewers ?? road.kind !== 'unclassified';
+}
+
+export function surfaceOf(road) {
   if (road.vergeProfile === 'county-gravel') return 3;
   if (road.vergeProfile === 'worn-seal') return 4;
+  if (road.seal === 'chip' && (road.surface ?? 'asphalt') === 'asphalt') return 4;
   return SURFACES[road.surface] ?? 0;
 }
 
@@ -194,8 +206,10 @@ export function buildRoads(world, tex) {
     const st = styleOf(road);
     const half = road.width / 2;
     const surf = surfaceOf(road);
-    const concreteEdge = surf === SURFACES.brick && Number.isFinite(road.concreteEdge)
-      ? Math.max(-road.width, Math.min(road.width, road.concreteEdge)) : 0;
+    // aStyle.w: the concrete edge strip on brick streets; elsewhere 1 marks a county road without sewers.
+    const concreteEdge = surf === SURFACES.brick
+      ? (Number.isFinite(road.concreteEdge) ? Math.max(-road.width, Math.min(road.width, road.concreteEdge)) : 0)
+      : hasSewers(road) ? 0 : 1;
     const length = pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - pts[i][0], z - pts[i][1]), 0);
     const clearStart = paintClearance(road.a, st);
     const clearEnd = paintClearance(road.b, st);
@@ -454,6 +468,7 @@ export function buildRoads(world, tex) {
         // At the join, use only world-space wear. Neither lane coordinates nor
         // the local road axis are shared between the overlapping strips.
         float laneFade = smoothstep(0.35, 4.0, clearance);
+        matCovers = surf < 4.5 && vStyle.w > 0.5 ? 0.0 : 1.0;
         matRoadSurface(col, vWorld.xz, x, v, hw, surface, style, laneFade, dist, fw, grit);
         #ifdef WASHINGTON_CROSSINGS
         // Dated ground photography shows longitudinal paving seams near the lane stripes.
@@ -515,9 +530,16 @@ export function buildRoads(world, tex) {
             stripe(x, hw - 0.45, w) * paintFade);
         } else if (style < 2.5) {
           yellowPaint = max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade;
+        } else if (style > 8.5) {
+          // A single dashed centre line where passing is allowed; white edge lines on the open road.
+          yellowPaint = stripe(x, 0.0, 0.057) * dash(v, 3.0, 9.0) * paintFade;
+          float edgeLine = min(3.60, hw - 0.30);
+          if (style > 9.5) whitePaint = max(stripe(x, edgeLine, 0.064), stripe(x, -edgeLine, 0.064)) * paintFade;
         } else if (style > 7.5) {
+          // Edge lines sit inside narrow ribbons (MO 190 is mapped at 7.3 m).
+          float edgeLine = min(3.60, hw - 0.30);
           yellowPaint = max(stripe(x, 0.128, 0.057), stripe(x, -0.128, 0.057)) * paintFade;
-          whitePaint = max(stripe(x, 3.60, 0.064), stripe(x, -3.60, 0.064)) * paintFade;
+          whitePaint = max(stripe(x, edgeLine, 0.064), stripe(x, -edgeLine, 0.064)) * paintFade;
         } else if (style > 6.5) {
           col = mix(col, vec3(0.74, 0.73, 0.67), paintFade);
         } else if (style > 4.5) {

@@ -90,6 +90,7 @@ import { withSpringhillLaundry, withSpringhillLaundryGround } from './springhill
 import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
+import { withRoadSurvey } from './road-survey.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
@@ -243,6 +244,7 @@ export class World {
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
+    withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
     const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
     this.trees = vegetation.trees;
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
