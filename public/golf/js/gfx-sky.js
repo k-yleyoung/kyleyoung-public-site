@@ -4,7 +4,7 @@
 // to the existing noon palette and feeds the shared fog, reflection and sun colours, so
 // every material that reads uZenith, uHorizon or uFogColor follows the real sky.
 import * as THREE from 'three';
-import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skySun, sunTransmittance } from './gfx-atmosphere.js';
+import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skyRadiance, skySun, sunTransmittance } from './gfx-atmosphere.js';
 import { NOISE_GLSL, SKY, sunDirection } from './terrain.js';
 
 const RING = 6;
@@ -15,13 +15,43 @@ function noonProbe() {
 }
 const mean = (list) => [0, 1, 2].map(c => list.reduce((s, v) => s + v[c], 0) / list.length);
 
+// The clear sky is white balanced per elevation band: the dome reads a table of colour
+// weights at even steps of g = y^0.35 (y the sine of the elevation) so that, averaged round
+// the horizon, the scattered noon sky has the photographed colours (terrain.js PHOTO_SKY).
+// The scattering keeps everything else: the brighter sun side, the deeper sky opposite and
+// every other hour, which are not calibrated.
+export const SKY_KNOTS = 8;
+const G = 0.35;
+export const knotSine = (k) => Math.max(Math.pow(k / (SKY_KNOTS - 1), 1 / G), 0.0015);
+const RING_AROUND = 12;
+function ringRadiance(sun, y, haze) {
+  const out = [0, 0, 0], c = Math.sqrt(1 - y * y);
+  for (let i = 0; i < RING_AROUND; i++) {
+    const a = 2 * Math.PI * (i + .5) / RING_AROUND;
+    const r = skyRadiance({ x: Math.cos(a) * c, y, z: Math.sin(a) * c }, sun, haze);
+    for (let k = 0; k < 3; k++) out[k] += r[k] / RING_AROUND;
+  }
+  return out;
+}
+let knots = null;
+/** Colour weights per knot that turn the noon scattering into the photographed sky. */
+export function skyWhite() {
+  if (knots) return knots;
+  const haze = hazeFor({});
+  return knots = Array.from({ length: SKY_KNOTS }, (_, k) => {
+    const y = knotSine(k);
+    const target = SKY.at(Math.asin(y) * 180 / Math.PI);
+    const sky = ringRadiance(NOON, y, haze);
+    return target.map((v, c) => v / Math.max(sky[c], 1e-9));
+  });
+}
+
 /** Uniforms shared through the weather uniforms (unique names: they are spread into many materials). */
 export function skyUniforms() {
   const u = {
     uGfxSun: { value: NOON.clone() },
     uGfxSunLight: { value: new THREE.Vector3(1, 1, 1) },
-    uGfxWhiteZenith: { value: new THREE.Vector3(1, 1, 1) },
-    uGfxWhiteHorizon: { value: new THREE.Vector3(1, 1, 1) },
+    uGfxWhite: { value: Array.from({ length: SKY_KNOTS }, () => new THREE.Vector3(1, 1, 1)) },
     uGfxAmbient: { value: new THREE.Vector3(0.5, 0.6, 0.8) },
     uGfxHaze: { value: hazeFor({}) },
     uGfxClear: { value: 1 },
@@ -67,8 +97,8 @@ export function skyLight(u, weather, low, clear) {
   const dusk = duskFade(sun.y);
   if (u) {
     u.uGfxSun.value.set(sun.x, sun.y, sun.z);
-    u.uGfxWhiteZenith.value.set(wz[0] * exposure, wz[1] * exposure, wz[2] * exposure);
-    u.uGfxWhiteHorizon.value.set(wh[0] * exposure, wh[1] * exposure, wh[2] * exposure);
+    const white = skyWhite();
+    for (let k = 0; k < SKY_KNOTS; k++) u.uGfxWhite.value[k].set(...white[k]).multiplyScalar(exposure);
     u.uGfxHaze.value = haze;
     u.uGfxDusk.value = dusk;
     const t = sunTransmittance(sun.y, 1.6, haze), t0 = noonLight ??= sunTransmittance(NOON.y, 1.6, hazeFor({}));
@@ -93,7 +123,8 @@ export const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uFogColor, uMoonDir;
 uniform float uTime, uCloud, uNight, uRain;
 uniform vec2 uDrift;
-uniform vec3 uGfxSun, uGfxSunLight, uGfxWhiteZenith, uGfxWhiteHorizon, uGfxAmbient;
+uniform vec3 uGfxSun, uGfxSunLight, uGfxAmbient;
+uniform vec3 uGfxWhite[${SKY_KNOTS}];
 uniform float uGfxHaze, uGfxClear, uGfxDusk;
 varying vec3 vDir;
 ${NOISE_GLSL}
@@ -113,31 +144,45 @@ float gfxStars(vec3 d) {
   return point * step(0.978, seed) * (0.18 + 0.82 * magnitude) * twinkle * smoothstep(0.05, 0.35, d.y);
 }
 // Cumulus grows from a common condensation level, with high cirrus behind it
-// and a low stratus sheet in rain. Distances are in kilometres.
-float gfxBillow(vec2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
+// and a low stratus sheet in rain. Distances are in kilometres; the cloud field is anchored
+// to the world (uDrift carries the camera position) and drifts with the wind.
 float gfxEdge;
-// Relative thickness across the deck. Skip high frequencies where even their
+// Field coordinates per kilometre: broad fair-weather cumulus strung out along the wind.
+const vec2 GFX_FIELD = vec2(0.18, 0.25);
+// A slow bend of the field, taken where the ray enters and leaves the layer, so outlines are
+// irregular instead of round (two lookups per ray, not per step).
+vec2 gfxBend0, gfxBend1;
+vec2 gfxBend(vec2 q) { return 1.4 * (vec2(vnoise(q * 0.5 + 3.1), vnoise(q * 0.5 + 8.7)) - 0.5); }
+// Relative thickness across the deck at p (km). Skip high frequencies where even their
 // maximum contribution would leave clear air.
-float gfxThick(vec2 xz, vec2 wind, float rise) {
-  vec2 q = xz * 0.62 + wind;
-  float c = 0.59 * vnoise(q);
-  const float billow = 0.055;
-  if (c + 0.26 + 0.15 + 0.5 * billow < gfxEdge) return 0.0;
-  // Rotate the finer octaves off the lattice axes and shear the small billows
+// gfxCalm is the same thickness without the turrets: heights follow it mostly, so the
+// turrets roughen outlines and tops as bulges instead of standing up as fins.
+float gfxCalm;
+float gfxThick(vec2 p, float rise) {
+  vec2 q = p * GFX_FIELD + mix(gfxBend0, gfxBend1, clamp(rise, 0.0, 1.0));
+  float c = 0.56 * vnoise(q);
+  const float turrets = 0.1;
+  gfxCalm = 0.0;
+  if (c + 0.25 + 0.13 + turrets < gfxEdge) return 0.0;
+  // Rotate the finer octaves off the lattice axes and shear the small lumps
   // with height so the sides of the cloud don't form vertical walls.
-  vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * q;
-  c += 0.26 * vnoise(r * 2.13 + 5.2);
-  if (c + 0.15 + 0.5 * billow < gfxEdge) return 0.0;
-  c += 0.15 * vnoise(q * 4.37 + 1.3 + rise * vec2(0.42, -0.21));
-  c += billow * (gfxBillow(r * 9.8 + 3.7 + rise * vec2(1.3, 1.7)) - 0.5);
+  vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  c += 0.25 * vnoise(r * 0.95 + 5.2);
+  if (c + 0.13 + turrets < gfxEdge) return 0.0;
+  c += 0.13 * vnoise(p * 2.3 + 1.3 + rise * vec2(0.3, -0.2));
+  gfxCalm = clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
+  // Cauliflower turrets on the tops and crisp, lumpy outlines (~200 m).
+  c += turrets * (2.0 * vnoise(r * 5.1 + 3.7 + rise * vec2(0.5, 0.7)) - 1.0);
   return clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
 }
 const float GFX_BASE = 1.4;
 float gfxDepth;
-// Rounded domes: near-vertical at the outline, easing over the top. The square root turns
-// the smooth noise bump of a small fair-weather cloud into a round dome instead of a peak.
-float gfxTop(float thick) { float t = min(thick * 1.6, 1.0); return gfxDepth * sqrt(t) * (1.25 - 0.25 * t); }
-vec2 gfxCumulus(vec3 d, vec2 wind, float t0) {
+// Flat bases, then steep sides easing over a domed top. The power below one turns the
+// smooth noise bump of a fair-weather cloud into a dome instead of a peak, while small
+// fragments stay low and flat; the offset drops the thinnest fringe, which would otherwise
+// stand up as droplet-shaped wisps.
+float gfxTop(float thick) { float t = clamp(thick * 1.6 - 0.06, 0.0, 1.0); return gfxDepth * pow(t, 0.75) * (1.25 - 0.25 * t); }
+vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
   // Anchor samples to horizontal distances from the viewer. With a fixed
   // vertical step, adjacent rows see unrelated slices of a distant cloud,
   // leaving horizontal gaps. A geometric progression fits the whole layer
@@ -148,21 +193,23 @@ vec2 gfxCumulus(vec3 d, vec2 wind, float t0) {
 #ifdef GFX_TAA
   phase += fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + fract(uTime * 37.0));
 #endif
+  gfxBend0 = gfxBend((d.xz * t0 + origin) * GFX_FIELD);
+  gfxBend1 = gfxBend((d.xz * t0 * (1.0 + gfxDepth / GFX_BASE) + origin) * GFX_FIELD);
   float t = t0 * exp2((1.0 - fract(phase)) * interval);
   float stepRatio = exp2(interval) - 1.0;
   float alpha = 0.0, lit = 0.0;
   for (int i = 0; i < GFX_CLOUD_STEPS; i++) {
     float z = d.y * t - GFX_BASE;
     float rise = z / gfxDepth;
-    float thick = gfxThick(d.xz * t, wind, rise);
-    float inside = gfxTop(thick) - z;
+    float thick = gfxThick(d.xz * t + origin, rise);
+    float inside = gfxTop(mix(gfxCalm, thick, 0.35)) - z;
     float dt = t * stepRatio;
     t += dt;
     if (inside <= 0.0) continue;
-    float density = smoothstep(0.0, 0.075, min(z, inside)) * smoothstep(0.0, 0.12, thick);
+    float density = smoothstep(0.0, 0.04, min(z, inside)) * smoothstep(0.0, 0.04, thick);
     // Front-to-back extinction and shade from the column above each
     // sample. Fading both boundaries keeps shell entry and exit continuous.
-    float opacity = 1.0 - exp(-density * min(dt, 0.15) * 15.0);
+    float opacity = 1.0 - exp(-density * min(dt, 0.15) * 26.0);
     float weight = opacity * (1.0 - alpha);
     lit += weight * (0.78 * exp(-inside * 9.0) + 0.22 * rise);
     alpha += weight;
@@ -173,13 +220,16 @@ vec2 gfxCumulus(vec3 d, vec2 wind, float t0) {
 }
 vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   if (d.y <= 0.012) return vec4(0.);
-  vec2 wind = vec2(uTime * 0.0045, uTime * 0.0016) + uDrift * 4.0;
-  // A few flat fair-weather cumulus when clear, a broken deck of taller ones by half cover,
-  // nearly closed at one.
-  float cover = smoothstep(0.0, 1.0, uCloud);
-  gfxEdge = mix(0.75, 0.3, cover);
-  gfxDepth = mix(0.38, 1.25, cover);
+  // World kilometres; the fixed phase starts the town under a typical fair-weather field.
+  vec2 wind = vec2(uTime * 0.0045 + 6.0, uTime * 0.0016 + 6.0) + uDrift * 4.0;
   float t0 = GFX_BASE / d.y;
+  // Flat fair-weather cumulus when clear (about a tenth of the sky 15-40 degrees up, as in the
+  // street photos), a broken deck of taller ones by half cover, nearly closed at one.
+  // Fair-weather cover varies across the region (~12 km): clear stretches and cloudier patches.
+  float cover = smoothstep(0.0, 1.0, uCloud);
+  float region = vnoise((d.xz * t0 + wind) * 0.08 + 17.3) - 0.5;
+  gfxEdge = mix(0.55, 0.3, cover) - 0.16 * region * (1.0 - cover);
+  gfxDepth = mix(0.38, 1.25, cover);
   float c = dot(d, uGfxSun);
   float skyLuma = dot(uGfxAmbient, vec3(0.2126, 0.7152, 0.0722));
   vec3 fill = mix(vec3(skyLuma), uGfxAmbient, 0.4);
@@ -202,7 +252,7 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   vec3 night = mix(vec3(dot(uHorizon, vec3(0.2126, 0.7152, 0.0722))), uHorizon, 0.5) * 1.1 + vec3(0.018, 0.012, 0.007) * (0.4 + 1.6 * uCloud);
   col = mix(col, night, uGfxDusk);
   // Aerial perspective: distant cloud fades into the horizon haze.
-  col = mix(col, sky, (1.0 - exp(-t0 / 38.0)) * 0.75);
+  col = mix(col, sky, (1.0 - exp(-t0 / 24.0)) * 0.85);
   alpha *= fade;
   if (uCloud >= 0.7 || d.y <= 0.05) return vec4(col, alpha);
   // Cirrus wisps at 9 km in fair weather: patches of fine streaks along the wind.
@@ -222,9 +272,11 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 up = normalize(vec3(d.x, max(d.y, 0.0015), d.z));
-  float g = pow(clamp(d.y, 0.0, 1.0), 0.35);
-  // Physically scattered clear sky, white balanced to the noon palette at zenith and horizon.
-  vec3 clear = atmoSky(up, uGfxSun, uGfxHaze) * mix(uGfxWhiteHorizon, uGfxWhiteZenith, g);
+  float g = pow(clamp(d.y, 0.0, 1.0), ${G});
+  // Physically scattered clear sky, white balanced per elevation band to the photographed noon sky.
+  float band = g * ${(SKY_KNOTS - 1).toFixed(1)};
+  int knot = int(min(band, ${(SKY_KNOTS - 2).toFixed(1)}));
+  vec3 clear = atmoSky(up, uGfxSun, uGfxHaze) * mix(uGfxWhite[knot], uGfxWhite[knot + 1], band - float(knot));
   vec3 palette = mix(uHorizon, uZenith, g);
   vec3 col = mix(palette, clear, uGfxClear);
   // The sun's disc, limb darkened, reddened by the same air.

@@ -227,7 +227,8 @@ export function webglPost(renderer, settings) {
         pass(contact, ao);
       }
       let source = scene.texture, width = size.x, height = size.y;
-      const exposure = 1 + .1 * (weather?.night ?? 0);
+      // No metering in this path: the day exposure with a fixed, mild night lift (gfx-post.js).
+      const exposure = look.exposure;
       down.uniforms.uBright.value.set(look.bloom[1], look.bloom[2], exposure);
       for (const level of levels) {
         down.uniforms.tSource.value = source;
@@ -243,7 +244,6 @@ export function webglPost(renderer, settings) {
         pass(up, levels[i - 1], false);
       }
       const u = final.uniforms;
-      // No metering in this path: a fixed, mild night lift stands in for adaptation.
       u.uExposure.value = exposure;
       u.uBloom.value = look.bloom[0];
       u.uGrade.value.fromArray(look.grade);
