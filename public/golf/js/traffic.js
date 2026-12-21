@@ -6,7 +6,7 @@
 import { trafficRecoil } from './vehicle-impact.js';
 import { CLASS, idHash, lookOf, reactionTime, startIncident, stepIncident, doorPoint, temperOf } from './traffic-drivers.js';
 import { carModel, modelSize } from './vehicle-variants.js';
-import { inSight } from './despawn-sight.js';
+import { inSight, SIGHT } from './despawn-sight.js';
 
 const LANE_W = 3.5;
 const SERVICE_OFFSET = 1.1;
@@ -47,6 +47,7 @@ const SPAWN_FRONT = 235;
 const SPAWN_SPACING = 22;
 const LOCAL_CULL = 650; // outside the render square of every player
 const SPAWN_TRIES = 12;
+const SPAWN_VIEW_COS2 = Math.cos(SIGHT.halfAngle) ** 2;
 const FOCUS_TRIES = 4;
 
 // Free-roam hooks.
@@ -63,6 +64,9 @@ const WET_SIGNAL_BRAKING = 0.27; // lower comfortable deceleration when approach
 const STOP_APPROACH_TIME = 0.9; // ease off before reaching the distance needed to brake at COMFORT
 const STOP_RESPONSE = 5;
 const LINE_BUFFER = 1; // leave this much between the front bumper and a signal or junction line
+const HOLD_CLEAR = 2.3; // m: a waiting car's front stays this far from other movements' ways through the junction
+const HOLD_OUT = 14; // m of each lane leaving the junction that counts as part of the way through it
+const HOLD_MAX = 14; // m: furthest a stop line is pulled back
 const APPROACH_ROLL = 4; // m/s: slowest a driver eases to for a junction beyond the next one (they stop at its lane)
 const STOP_WINDOW = 0.25; // bumper distance from its stopping point
 const STOP_SPEED = 0.06;
@@ -81,6 +85,10 @@ const SHIFT_LEFT = 1.3; // furthest a car moves left of its lane centre to get r
 const KERB_ASIDE = 1.4; // pulled over in the kerb lane
 const INNER_ASIDE = 0.5; // edged over in an inner lane
 const SIREN_RANGE = 120;
+const DODGE_TIME = 2.4; // s: a vehicle driving at a car (head on, across or swerving into it) this close to impact
+const DODGE_CLOSING = 6; // m/s: slower closing speeds are ordinary traffic
+const DODGE_MARGIN = 0.7; // m beyond both half-widths that still counts as a near miss
+const DODGE_ASIDE = 1.6; // m: furthest a car swerves right, its wheels just over the kerb lane's edge
 const RTOR_STOP = 1.2; // seconds stopped at a red light before turning right (Missouri allows it)
 const TOW_CLEAR = 120; // a disabled or abandoned car is cleared once nobody is this close (and nobody looks at it)
 const THREAT_REACH = 40; // m: furthest a gunshot, blast or fire (setThreats) still sends drivers off
@@ -88,6 +96,7 @@ const THREAT_SPOOK = 8; // s a spooked driver keeps their foot down
 const LOOSE_GONE = 160; // m: drivers on foot are drawn this far (roam.js); they leave the scene out of sight
 const LOOSE_MAX = 24;
 const HORN_GAP = 3;
+const HORN_HOLD = 1.2; // s between one driver's horn blasts
 const FOUR_WAY_TIE = 0.4; // s: drivers stopping this close together count as arriving together
 const LIMP = 0.6; // pace of a damaged car driving on
 const NEVER = Object.freeze([]);
@@ -184,6 +193,15 @@ function firstStation(cum, station) {
     else high = mid;
   }
   return low;
+}
+
+/** Squared distance from (x, z) to the segment a-b. */
+function segDist2(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+  const px = ax + dx * t - x, pz = az + dz * t - z;
+  return px * px + pz * pz;
 }
 
 function pointAt(pts, cum, s) {
@@ -611,7 +629,7 @@ function driverFields(car, drivers) {
   car._ds = 0; car._nv = 0;
   car._shift = 0; car._shiftV = 0; car._evadeTo = 0; car._evadeUntil = -1; car._evadeObs = null;
   car._hazard = -1; car._reacted = false; car._decel = 0;
-  car._blocked = 0; car._hornAt = 0; car._flashUntil = -1; car._tailgate = 0; car.flashing = false;
+  car._blocked = 0; car._hornAt = 0; car._honked = -Infinity; car._flashUntil = -1; car._tailgate = 0; car.flashing = false;
   car._startAt = -1; car._rtor = 0; car._rtorGo = false; car._stopArrived = null;
   car._holdUntil = -1; car._pull = false; car._yield = false; car._reaction = 1; car._abandonAt = 0;
   car._heldA = 0; car._lastA = 0; car._leadHard = false; car._leadId = -1; car._cutIn = false;
@@ -683,6 +701,7 @@ export class Traffic {
     this._entries = lanes.filter((l) => l.entry);
     this._spawnGrid = null;
     this._obstacles = [];
+    this._fast = [];
     this._taken = [];
     this._clock = 0;
     this._sirens = [];
@@ -822,6 +841,40 @@ export class Traffic {
         }
         return obstacle;
       });
+    // Vehicles on the move (players): drivers see them coming and get out of the way (`_dodgeThreat`).
+    const fast = this._fast = [];
+    for (const o of Array.isArray(list) ? list : []) {
+      if (!o || !Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.heading) || !Number.isFinite(o.speed)
+        || Math.abs(o.speed) < 4 || o.airborne) continue;
+      fast.push({ x: o.x, y: o.y, z: o.z, vx: Math.sin(o.heading) * o.speed, vz: -Math.cos(o.heading) * o.speed,
+        half: Number.isFinite(o.width) ? o.width / 2 : Math.min(1.2, o.r ?? 1) });
+    }
+  }
+
+  /**
+   * Something driving at this car: the soonest near miss (or hit) within DODGE_TIME, from the motion of both.
+   * @returns {{t:number, ahead:number, side:number}|null} seconds to closest approach, where the threat is now along
+   *   the car (+ ahead) and across it (+ right)
+   */
+  _dodgeThreat(car, v) {
+    let best = null;
+    const fx = Math.sin(car.heading), fz = -Math.cos(car.heading);
+    for (const o of this._fast) {
+      const rx = o.x - car.x, rz = o.z - car.z;
+      if (Math.abs(rx) > 90 || Math.abs(rz) > 90) continue;
+      if (Number.isFinite(o.y) && Number.isFinite(car.y) && Math.abs(o.y - car.y) > 3) continue;
+      const wx = o.vx - fx * v, wz = o.vz - fz * v;
+      const w2 = wx * wx + wz * wz;
+      if (w2 < DODGE_CLOSING * DODGE_CLOSING) continue;
+      const t = -(rx * wx + rz * wz) / w2;
+      if (!(t > 0) || t > DODGE_TIME || (best && t >= best.t)) continue;
+      const mx = rx + wx * t, mz = rz + wz * t;
+      // The miss distance between the two footprints, taken across this car: its length only matters along it.
+      const along = Math.abs(mx * fx + mz * fz), across = Math.abs(mx * -fz + mz * fx);
+      if (across > car.width / 2 + o.half + DODGE_MARGIN || along > car.length / 2 + o.half + 2.5) continue;
+      best = { t, ahead: rx * fx + rz * fz, side: rx * -fz + rz * fx };
+    }
+    return best;
   }
 
   /**
@@ -1303,6 +1356,52 @@ export class Traffic {
         }
       }
     }
+    // Stop-line hold-backs are worked out per lane the first time a car needs one (`_holdBackOf`): nothing at load.
+    this._laneGroup = new Array(this.lanes.length);
+    for (const group of byJunction.values()) for (const c of group) this._laneGroup[c.fromLane] = group;
+    this._holdBack = new Float32Array(this.lanes.length).fill(NaN);
+  }
+
+  /**
+   * Where two carriageways meet at a sharp angle, the end of one lane can sit on another movement's way through the
+   * junction (or on the first metres of a lane leaving it). For each such lane: how far short of its end a car waiting
+   * to go has to stop so its front is clear of everyone else's way.
+   */
+  _holdBackOf(id) {
+    const known = this._holdBack[id];
+    if (known === known) return known; // not NaN
+    const lane = this.lanes[id], group = this._laneGroup[id];
+    let d = 0;
+    if (group && lane.kind !== 'service') { // car parks and drives: rare traffic, tight by nature
+      const approach = (l) => l.segment * 2 + (l.dir > 0 ? 1 : 0); // lanes side by side on one approach
+      const own = approach(lane), clear2 = HOLD_CLEAR * HOLD_CLEAR;
+      // Every other approach's way through the junction and the first metres of the lane it leaves by.
+      const ways = [];
+      for (const c of group) {
+        if (approach(this.lanes[c.fromLane]) === own) continue;
+        ways.push([c.pts, c.pts.length]);
+        const out = this._paths[c.toLane];
+        ways.push([out.pts, Math.min(out.pts.length, firstStation(out.cum, HOLD_OUT) + 1)]);
+      }
+      const near = (x, z) => {
+        for (const [pts, n] of ways) {
+          for (let i = 0; i + 1 < n; i++) {
+            const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+            if (segDist2(x, z, ax, az, bx, bz) < clear2) return true;
+          }
+        }
+        return false;
+      };
+      const path = this._paths[id];
+      const end = Math.max(0, path.length - LINE_BUFFER);
+      for (; d < HOLD_MAX; d += 0.5) {
+        const [x, z] = pointAt(path.pts, path.cum, Math.max(0, end - d));
+        if (!near(x, z)) break;
+      }
+      d = Math.min(d, Math.max(0, path.length - 20));
+    }
+    this._holdBack[id] = d;
+    return d;
   }
 
   _newCar(lane, s, speed) {
@@ -1388,7 +1487,8 @@ export class Traffic {
     const next = this._lastFocus ? new Map() : null;
     for (const p of players) {
       if (!Number.isFinite(p?.x) || !Number.isFinite(p?.z)) continue;
-      const heading = Number.isFinite(p.heading) ? p.heading : null;
+      // Where the camera looks (despawn-sight.js), else the way the player faces.
+      const heading = Number.isFinite(p.view) ? p.view : Number.isFinite(p.heading) ? p.heading : null;
       const key = p.id ?? focus.length;
       const previous = this._lastFocus?.get(key);
       next?.set(key, { x: p.x, z: p.z });
@@ -1492,7 +1592,8 @@ export class Traffic {
               continue;
             }
             const ahead = vx * p.fx + vz * p.fz;
-            const visible = ahead > 0 && ahead * ahead > 0.45 * d;
+            // The same cone as despawn-sight.js: the screen's width and a margin, so nothing pops in at its edge.
+            const visible = ahead > 0 && ahead * ahead >= SPAWN_VIEW_COS2 * d;
             if (d < SPAWN_MIN ** 2 || (visible && d < SPAWN_FRONT ** 2)) { weight = 0; break; }
             if (visible && d < SPAWN_MAX ** 2) weight *= 0.25;
           }
@@ -1654,6 +1755,9 @@ export class Traffic {
       for (const o of p.cars) consider(o);
       if (p.siblings) for (const sib of p.siblings) for (const o of sib.cars) consider(o);
       if (best) {
+        // Ahead on the same way the distance along it is the gap; the straight line is shorter round a tight turn
+        // and would close in on a car that is pulling away. On a diverging sibling turn the straight line is the gap.
+        if (best._route[0] === p) return { d: bestD, car: best };
         const euclid = Math.hypot(best.x - car.x, best.z - car.z);
         return { d: Math.min(bestD, euclid), car: best };
       }
@@ -1758,7 +1862,7 @@ export class Traffic {
       const next = route[1];
       const frontBumper = car.length / 2;
       const toJunction = p0.length - car._s;
-      const laneRoom = toJunction - frontBumper - LINE_BUFFER;
+      const laneRoom = toJunction - frontBumper - LINE_BUFFER - (p0.lane >= 0 ? this._holdBackOf(p0.lane) : 0);
       let wait = false;
       // ---- Drivers: knocks, crashes, sirens, being held. Sideways targets: pulling over or round something.
       let aside = 0;
@@ -1850,6 +1954,24 @@ export class Traffic {
         if (block != null) {
           wait = true;
           stopAt(block - frontBumper - OBSTACLE_BUFFER, comfort, true);
+        }
+      }
+      // ---- Someone driving at the car (head on, across its path or swerving into it): a long blast of the horn, and
+      // unless it is coming from behind, hard on the brakes and over to the right, onto the shoulder if need be.
+      if (D && this._fast.length && !car.incident && !(car._holdUntil > clock)) {
+        const threat = this._dodgeThreat(car, v);
+        if (threat) {
+          this._horn(car, clock, false);
+          if (threat.ahead > -car.length / 2) {
+            hazard = Math.min(hazard, -emergency);
+            if (p0.lane >= 0 && aside === 0 && threat.side < car.width) {
+              const room = kerbLane ? clamp(lane.edge - car.width / 2 + 0.3, 0.4, DODGE_ASIDE) : INNER_ASIDE;
+              car._evadeTo = room;
+              car._evadeUntil = clock + 0.9;
+              car._evadeObs = null;
+              car._latAccel = (CLASS[car.kind] ?? CLASS.car).grip * SWERVE_GRIP * (1 - 0.3 * wetness);
+            }
+          }
         }
       }
       // ---- A roadside stop applies before claiming a turn. The bumper stops beside the sign.
@@ -1978,7 +2100,8 @@ export class Traffic {
       car.speed = nv;
       car._s += car._ds;
       car._stuck = nv < 0.2 && !car._wait ? car._stuck + h : 0;
-      if (D) car._jam = nv < 0.2 && !car._waitingRed && !car._waitingStop && !car._waitingPull ? (car._jam ?? 0) + h : 0;
+      // Waiting for a gap at a junction is not a jam: such a car is in the queue, not parked in the way.
+      if (D) car._jam = nv < 0.2 && !car._waitingRed && !car._waitingStop && !car._waitingPull && !(car._jWait > 0) ? (car._jam ?? 0) + h : 0;
       while (car._s > car._route[0].length) {
         if (car._route.length === 1) { gone.add(car); break; }
         car._s -= car._route[0].length;
@@ -1997,6 +2120,9 @@ export class Traffic {
         this.removedStuck++;
       }
       if (gone.has(car)) continue;
+      // A block longer than the plan: plan on before its end, so the driver sees the junction (and its signal) coming
+      // and drives on through it instead of reaching the end of the plan and vanishing.
+      if (car._route.length < 3) this._extend(car);
       if (car._shift || car._shiftTo) this._slide(car, h);
       this._pose(car, h);
       car._speedSeen = car.speed;
@@ -2375,7 +2501,9 @@ export class Traffic {
   }
 
   _horn(car, clock, brief) {
-    if (clock < car._hornAt - HORN_GAP) return;
+    // Not straight after a patience horn, and one blast at a time: a horn held for a second, not one every frame.
+    if (clock < car._hornAt - HORN_GAP || clock < car._honked + HORN_HOLD) return;
+    car._honked = clock;
     car._hornAt = Math.max(car._hornAt, clock + 1);
     this._emit(car, 'horn', { brief });
   }

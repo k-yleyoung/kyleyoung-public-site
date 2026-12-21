@@ -45,6 +45,53 @@ function circleMeetsPolygon(x, z, r, poly) {
 
 const key3 = (x, y, z) => `${Math.round(x * 400)},${Math.round(y * 400)},${Math.round(z * 400)}`;
 
+// Where the wires meet a pole of the older street kit (streetkit.js): [across the crossarm, above grade].
+const KIT_WIRES = [[-0.94, 9.41], [0.94, 9.41], [0, 7.25]];
+
+/**
+ * Wire anchors on a standing pole, for the wires it keeps to a fallen neighbour: [{x, y, z, across}] in world space,
+ * `across` along its crossarm. Poles of the surveyed lines (utility-lines.js) give theirs through
+ * `attachments` (its poleAttachments); other poles use the street kit's crossarm.
+ */
+export function wireAnchors(pole, ground, attachments = null) {
+  const h = pole.heading ?? 0, cx = Math.cos(h), cz = Math.sin(h);
+  if (pole.source === 'utility-lines' && typeof attachments === 'function') {
+    const at = attachments(pole, ground);
+    const out = [];
+    for (const k of ['p1', 'p0', 'p2', 'n', 's', 'c']) {
+      const a = at?.[k];
+      if (a) out.push({ x: a[0], y: a[1], z: a[2], across: (a[0] - pole.x) * cx + (a[2] - pole.z) * cz });
+    }
+    if (out.length) return out;
+  }
+  const g = ground(pole.x, pole.z);
+  return KIT_WIRES.map(([across, above]) => ({ x: pole.x + cx * across, y: g + above, z: pole.z + cz * across, across }));
+}
+
+/** Street lights bracketed to a pole (mount 'pole', standing on it): pole item -> [light items]. */
+export function poleLamps(items) {
+  const poles = new Map();
+  const cell = (x, z) => `${Math.round(x)},${Math.round(z)}`;
+  for (const it of items) if (it?.type === 'pole') poles.set(cell(it.x, it.z), [...(poles.get(cell(it.x, it.z)) ?? []), it]);
+  const out = new Map();
+  for (const it of items) {
+    if (it?.type !== 'light' || it.mount !== 'pole') continue;
+    let best = null, bestD = 0.75;
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        for (const p of poles.get(cell(it.x + i, it.z + j)) ?? []) {
+          const d = Math.hypot(p.x - it.x, p.z - it.z);
+          if (d < bestD) { best = p; bestD = d; }
+        }
+      }
+    }
+    if (!best) continue;
+    if (!out.has(best)) out.set(best, []);
+    out.get(best).push(it);
+  }
+  return out;
+}
+
 export class FixtureView {
   /** @param {import('./destruct-view.js').DestructionView} dv */
   constructor(dv) {
@@ -55,6 +102,8 @@ export class FixtureView {
     this.scene = dv.scene;
     this.items = new Map(); // fixture id -> {item, tile}
     this.nextPoles = new Map(); // pole item -> spans reaching back to it, including branches
+    this.lamps = new Map(); // pole item -> cobra heads bracketed to it (they come down with the pole)
+    this.attachments = null; // utility-lines.js poleAttachments, once a pole of the surveyed lines is registered
     this.hidden = new Map(); // tile key -> {mesh, keys:Set, applied:mesh|null}
     this.fallen = []; // {fixture, mesh, body, wires?, pivot}
     this.water = [];
@@ -69,9 +118,17 @@ export class FixtureView {
   register() {
     const all = this.view?.streetItems;
     if (!all) return;
+    // A cobra head bracketed to a pole is part of that pole: it stands and falls with it, not on its own.
+    const mounted = [];
+    for (const items of all.values()) for (const it of items) if (it.type === 'pole' || (it.type === 'light' && it.mount === 'pole')) mounted.push(it);
+    this.lamps = poleLamps(mounted);
+    const carried = new Set();
+    for (const list of this.lamps.values()) for (const it of list) carried.add(it);
+    this.lampTile = new Map(); // lamp item -> its tile
     const list = [];
     for (const [tile, items] of all) {
       for (const it of items) {
+        if (carried.has(it)) { this.lampTile.set(it, tile); continue; }
         const type = fixtureType(it);
         if (!type) continue;
         const spec = FIXTURE[type];
@@ -80,6 +137,10 @@ export class FixtureView {
         if (it.type === 'pole' && it.prev) {
           if (!this.nextPoles.has(it.prev)) this.nextPoles.set(it.prev, []);
           this.nextPoles.get(it.prev).push(it);
+        }
+        // Only the surveyed lines' own module draws such a pole, so it is already loaded: this fetches nothing.
+        if (it.source === 'utility-lines' && !this.attachmentsLoad) {
+          this.attachmentsLoad = import('./utility-lines.js').then((m) => { this.attachments = m.poleAttachments ?? null; }, () => {});
         }
         this.items.set(id, { item: it, tile });
         const entry = { id, type, x: it.x, z: it.z, heading: it.heading ?? 0, source: 'street' };
@@ -226,6 +287,7 @@ export class FixtureView {
     }
     if (f.type === 'light' || f.type === 'lot-light' || f.type === 'globe-light') this.view?.streetLights?.show?.(f.x, f.z);
     if (f.type === 'signal') this.view?.trafficSignals?.show?.(f.x, f.z);
+    if (f.type === 'pole') for (const lamp of this.lamps.get(this.items.get(f.id)?.item) ?? []) this.view?.streetLights?.show?.(lamp.x, lamp.z);
     const list = this.hiddenById?.get(f.id);
     if (!list) return;
     this.hiddenById.delete(f.id);
@@ -350,7 +412,8 @@ export class FixtureView {
         this.hide(nextTile, wires, f.id);
       }
     }
-    const geo = this.geometryOf(own);
+    let geo = this.geometryOf(own);
+    if (f.type === 'pole') geo = this.withLamps(it, geo, f.id);
     const g = this.world.heightAt(f.x, f.z);
     const height = f.type === 'fence' ? (f.height ?? 1.2) : f.height;
     const cx = f.x2 != null ? (f.x + f.x2) / 2 : f.x, cz = f.z2 != null ? (f.z + f.z2) / 2 : f.z;
@@ -438,13 +501,30 @@ export class FixtureView {
     }
   }
 
+  /**
+   * The cobra heads bracketed to a pole go with it: out of their tile mesh (under the pole's id, so putting the pole
+   * back puts them back), their light out, and their geometry added to the pole's.
+   */
+  withLamps(pole, geo, id = null) {
+    const lamps = this.lamps.get(pole);
+    if (!lamps?.length) return geo;
+    const parts = [geo];
+    for (const lamp of lamps) {
+      const own = this.geometryOf(lamp);
+      this.hide(this.lampTile.get(lamp), own, id);
+      if (id != null) this.view?.streetLights?.hide?.(lamp.x, lamp.z);
+      parts.push(this.geometryOf(lamp));
+    }
+    return GeoBuffer.merge(parts);
+  }
+
   lean(f, entry) {
     if (f.leanMesh || f.type === 'fence') return;
     const it = entry.item;
     const own = f.type === 'pole' ? { ...it, prev: null } : it;
     this.hide(entry.tile, this.geometryOf(own));
     const g = this.world.heightAt(f.x, f.z);
-    const mesh = this.meshFrom(this.geometryOf(own), [f.x, g, f.z]);
+    const mesh = this.meshFrom(f.type === 'pole' ? this.withLamps(it, this.geometryOf(own)) : this.geometryOf(own), [f.x, g, f.z]);
     if (!mesh) return;
     const axis = new THREE.Vector3(f.dir[1], 0, -f.dir[0]).normalize();
     mesh.quaternion.setFromAxisAngle(axis, -f.lean);
@@ -469,11 +549,11 @@ export class FixtureView {
     if (wires.last && Math.hypot(wires.last[0] - tipX, wires.last[1] - tipY, wires.last[2] - tipZ) < 0.02) return;
     wires.last = [tipX, tipY, tipZ];
     const pos = [];
+    const ground = (x, z) => this.world.heightAt(x, z);
     for (const p of ends) {
-      const g = this.world.heightAt(p.x, p.z);
-      for (const [across, above] of [[-0.94, 9.41], [0.94, 9.41], [0, 7.25]]) {
-        const a = [p.x + Math.cos(p.heading) * across, g + above, p.z + Math.sin(p.heading) * across];
-        const b = [tipX + Math.cos(item.heading) * across * Math.abs(R[4]), tipY, tipZ + Math.sin(item.heading) * across * Math.abs(R[4])];
+      for (const { x, y, z, across } of wireAnchors(p, ground, this.attachments)) {
+        const a = [x, y, z];
+        const b = [tipX + Math.cos(item.heading ?? 0) * across * Math.abs(R[4]), tipY, tipZ + Math.sin(item.heading ?? 0) * across * Math.abs(R[4])];
         const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
         const sag = span * 0.05 + 0.5;
         const n = 10;

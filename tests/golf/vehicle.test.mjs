@@ -475,6 +475,12 @@ test('follows the ground: height, pitch and roll from the wheels; rolls back dow
   const held = newVehicle('car', [0, 0], EAST);
   drive(held, { brake: true }, world, 3);
   assert.equal(held.speed, 0);
+  // On a gentle grade (3%) a car at rest stays put with nobody on the pedals, as an automatic at idle does.
+  const gentle = flat(SURFACE.ROAD, (x) => 10 + 0.03 * x);
+  const idle = newVehicle('car', [0, 0], EAST);
+  drive(idle, {}, gentle, 5);
+  assert.equal(idle.speed, 0);
+  assert.ok(Math.abs(idle.x) < 0.01, `stays where it stopped: ${idle.x}`);
 });
 
 // ---------- collisions ----------
