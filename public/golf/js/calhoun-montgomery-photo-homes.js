@@ -22,7 +22,7 @@
 //   592415322, 253592445, 545932439 - not visible or hidden by trees.
 //   2467027576 - behind 2269649895 in 368/370.
 //   820994131, 274137520, 288353898, 729597331 - too distant or tree-covered in 518/521, 59 and 218.
-//   936154917, 979181677, 274932141, 835286048, 309056374, 400008718, 728192797,
+//   936154917, 274932141, 835286048, 309056374, 400008718, 728192797,
 //   823004174 - garages.
 import { frontage as cmFrontage, applyStreetFit as cmApplyStreetFit } from './neighborhood-photo-fits.js';
 
@@ -549,6 +549,21 @@ cmSurvey('Montgomery Street', [1216.8, 1592.7], [
       cmDoor(.72, cmWhite, .45, 'left'), cmSash(.3, .85, null, .9, 1.2, 'left'),
       ...cmLights('right', [.3, .65], .85, .9, 1.2), cmDrain(.01), cmDrain(.99)],
   }],
+  // Mapped as a garage, but a white single-wide mobile home with maroon trim
+  // bands and a low pale roof: white sashes and a white door at the west
+  // half, then sashes between maroon shutters, a storm door and a white
+  // lattice deck at the east end, on grey skirting (521, December 21).
+  [979181677, [521], {
+    from: 'garage', kind: 'house',
+    style: cmHouse('#eeeeea', '#c4c6c3', '#8c3b36', { form: 'mobile', storeys: 1 }),
+    fit: cmBase('block', '#8d8b86', .35),
+    add: [cmSash(.05, .9, null, .9, 1.0), cmSash(.14, .9, null, .9, 1.0), cmSash(.47, .8, null, 1.0, .7),
+      cmDoor(.545, cmWhite, .35), cmSash(.645, 1.0, '#8c3b36', .9, 1.0), cmSash(.8, 1.0, '#8c3b36', .9, 1.0),
+      cmDoor(.9, '#d9d9d4', .35),
+      cmPorch(.84, 1, 1.6, 'none', 0, { skirt: 'lattice', skirtColour: cmWhite, deckColour: '#b3afa6' }),
+      { kind: 'cladding', u0: 0, u1: 1, material: 'siding', colour: '#8c3b36', y0: 2.42, y1: 2.7 },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'siding', colour: '#8c3b36', y0: -.08, y1: .12 }],
+  }],
 ]);
 
 // ----------------------------------------------------------- Dickinson, 59-60
@@ -572,8 +587,11 @@ export const calhounMontgomeryIds = [...cmHomes.keys()];
 
 export function calhounMontgomeryPhotoFit(b) {
   const spec = cmHomes.get(b?.id);
-  if (!spec || b.kind !== 'house' || b.style?.source === 'seen' || b.fit?.streetReference) return b;
-  return cmApplyStreetFit(b, spec);
+  if (!spec || (b.kind !== (spec.from ?? 'house') && b.kind !== spec.kind) || b.style?.source === 'seen' || b.fit?.streetReference) return b;
+  // `from`/`kind` re-kind a building the map types wrongly, only from the kind it was mapped with.
+  const { from, kind, ...survey } = spec;
+  const fitted = cmApplyStreetFit(b, survey);
+  return fitted === b || !kind ? fitted : { ...fitted, kind };
 }
 
 export const calhounMontgomeryPass = {

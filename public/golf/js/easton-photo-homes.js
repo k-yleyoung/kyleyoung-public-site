@@ -230,13 +230,17 @@ survey([695.5, 1437.47], [
   }],
 ]);
 // North end, west side: white hipped bungalow on a brick base, with the gabled
-// porch and railed steps at the north end and the chimney to the rear.
+// porch and railed steps at the north end and the chimney to the rear. From the
+// north-west (2637, June 2026) the porch also runs along the north side under
+// the main eave: white rails over a white lattice skirt, posts on stone piers.
 survey([592.07, 1233.48], [
-  [827678029, [2414, 2413], {
+  [827678029, [2414, 2413, 2637], {
     style: siding('#efeee8', '#5f625f'),
     fit: { foundation: found(.7, '#8a5b44', 'brick') },
     add: [sash(.09, .78), sash(.23, .86), sash(.4, .86), door(.73, white, .6), lamp(.66),
       porch(.58, .99, 2, 'gable', 2, { colour: white, roofRise: 1.1, ...rails, gableSiding: true }),
+      porch(.02, .34, 1.8, 'shed', 2, { face: 'right', colour: white, roofRise: .25, railing: true, balusterColour: white,
+        skirt: 'lattice', skirtColour: white, postBase: { colour: '#8c8170', material: 'stone', width: .42, height: .9, toGrade: true } }),
       vent(.79, 3.3), drain(.012), drain(.988), chimney([555.8, 1259.2], 240.3, 7.8)],
     planting: [bush(.62, 2.4, 1.3, '#4d6a31', 1.6), bush(.92, 1.2, .9, '#45602d', 1.2)],
   }],

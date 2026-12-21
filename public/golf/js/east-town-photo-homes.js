@@ -636,8 +636,9 @@ etSurvey('Comstock Street', [1007.31, 1265.86], [
 //   garage with an arched carport, behind 1055776895 from the street.
 // - Ghosts: 597015750 [2709, 2711] (trampoline yard) and 973534127 [2711]
 //   (empty lot by the overpass) are not there.
-// - Demolished: 73896519, a derelict two-storey in July 2023 [2513], is gone
-//   in June 2026 [2507].
+// - Not demolished: 73896519, a derelict two-storey in July 2023 [2513], is a
+//   white one-storey house with a lattice porch in June 2026 [2510] (2507 only
+//   shows trees in front of it); it is drawn, fitted in dec21-north-photo-scenes.js.
 // - Map mismatch: 133924603 [2648] is a white metal shop with three overhead
 //   doors, drawn as a house.
 // ==== B END
