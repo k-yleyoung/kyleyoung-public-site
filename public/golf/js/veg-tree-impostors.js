@@ -1,10 +1,12 @@
 // Far trees: a side view and a top view of every species, painted from the same
-// skeleton and leaf clusters as the near model. One instanced draw shows them all.
+// skeleton, crown hull and leaf clusters as the near model. One instanced draw shows them all.
+// The hull is painted first as a solid, shaded mass of leaves, so a far crown is a full
+// dome lit on its sunny side rather than a few discs on sticks.
 // Atlas: one 128 px column per species; rows 0-255 side view (ground at the bottom),
 // rows 256-383 top view. RGBA: R light, G leaf (255) or wood (0), B wood and winter
 // twigs, A leaves and wood.
 import * as THREE from 'three';
-import { ATLAS_SIZE, atlasCell, leafAtlasData } from './veg-tree-models.js';
+import { ATLAS_SIZE, atlasCell, leafAtlasData, hullHit } from './veg-tree-models.js';
 
 export const IMPOSTOR_W = 128;
 export const IMPOSTOR_SIDE = 256;
@@ -44,9 +46,11 @@ export function impostorAtlas(templates) {
     const cell = atlasCell(species.leaf, true);
     const views = [
       // side: across = x, up = y, toward the viewer = z
-      { top: 0, rows: IMPOSTOR_SIDE, map: (p) => [(p.x * sx / HALF * .5 + .5) * IMPOSTOR_W, (1 - (base + (p.y + 1) / 2 * (1 - base))) * IMPOSTOR_SIDE], depth: p => p.z, scale: IMPOSTOR_W / (2 * HALF) * sx },
+      { top: 0, rows: IMPOSTOR_SIDE, map: (p) => [(p.x * sx / HALF * .5 + .5) * IMPOSTOR_W, (1 - (base + (p.y + 1) / 2 * (1 - base))) * IMPOSTOR_SIDE], depth: p => p.z, scale: IMPOSTOR_W / (2 * HALF) * sx,
+        unmap: (px, py) => [(px / IMPOSTOR_W - .5) * 2 * HALF / sx, ((1 - py / IMPOSTOR_SIDE - base) / (1 - base)) * 2 - 1] },
       // top: across = x, down the image = z, toward the viewer = y
-      { top: IMPOSTOR_SIDE, rows: IMPOSTOR_TOP, map: (p) => [(p.x * sx / HALF * .5 + .5) * IMPOSTOR_W, (p.z * sz / HALF * .5 + .5) * IMPOSTOR_TOP], depth: p => p.y, scale: IMPOSTOR_W / (2 * HALF) * sx },
+      { top: IMPOSTOR_SIDE, rows: IMPOSTOR_TOP, map: (p) => [(p.x * sx / HALF * .5 + .5) * IMPOSTOR_W, (p.z * sz / HALF * .5 + .5) * IMPOSTOR_TOP], depth: p => p.y, scale: IMPOSTOR_W / (2 * HALF) * sx,
+        unmap: (px, py) => [(px / IMPOSTOR_W - .5) * 2 * HALF / sx, (py / IMPOSTOR_TOP - .5) * 2 * HALF / sz] },
     ];
     for (const [v, view] of views.entries()) {
       const clipY0 = view.top, clipY1 = view.top + view.rows;
@@ -73,7 +77,77 @@ export function impostorAtlas(templates) {
       for (const branch of skeleton.branches) {
         for (let k = 0; k < branch.pts.length - 1; k++) line(branch.pts[k], branch.pts[k + 1], branch.radii[k], branch.radii[k + 1]);
       }
-      const clusters = [...skeleton.clusters].sort((a, b) => view.depth(a.p) - view.depth(b.p));
+      // The hull: for each pixel, the nearest hull surface along the view.
+      const hull = skeleton.hull;
+      const axis = v === 0 ? 'z' : 'y';
+      if (hull) {
+        const spheres = hull.type === 'spheres';
+        const toA = 2 * HALF / sx / IMPOSTOR_W;
+        const nearest = new Float32Array(IMPOSTOR_W), owner = new Int32Array(IMPOSTOR_W);
+        // The clump cell tiled five times across the column.
+        const texU = Int32Array.from({ length: IMPOSTOR_W }, (_, x) => Math.floor((cell[0] + (.28 + .44 * ((x * 5 / IMPOSTOR_W) % 1)) * .25) * ATLAS_SIZE));
+        for (let y = 0; y < view.rows; y++) {
+          const [, b] = view.unmap(.5, y + .5);
+          if (b < -1.3 || b > 1.3) continue;
+          nearest.fill(-Infinity);
+          owner.fill(-1);
+          if (spheres) {
+            // Rasterise each sub-crown's span on this row, keeping the nearest surface.
+            for (let k = 0; k < hull.spheres.length; k++) {
+              const s = hull.spheres[k];
+              const db = b - (v === 0 ? s.c.y : s.c.z), cz = v === 0 ? s.c.z : s.c.y;
+              const w2 = s.r * s.r - db * db;
+              if (w2 <= 0) continue;
+              const w = Math.sqrt(w2);
+              const xa = Math.max(0, Math.ceil((s.c.x - w) / toA + IMPOSTOR_W / 2 - .5));
+              const xb = Math.min(IMPOSTOR_W - 1, Math.floor((s.c.x + w) / toA + IMPOSTOR_W / 2 - .5));
+              for (let x = xa; x <= xb; x++) {
+                const da = (x + .5 - IMPOSTOR_W / 2) * toA - s.c.x;
+                const disc = w2 - da * da;
+                if (disc <= 0) continue;
+                const depth = cz + Math.sqrt(disc);
+                if (depth > nearest[x]) { nearest[x] = depth; owner[x] = k; }
+              }
+            }
+          }
+          const w = Math.floor((cell[1] + (.28 + .44 * (((y + 3 * v) * 5 / IMPOSTOR_W) % 1)) * .25) * ATLAS_SIZE);
+          for (let x = 0; x < IMPOSTOR_W; x++) {
+            const a = (x + .5 - IMPOSTOR_W / 2) * toA;
+            let nx, ny, nz, depth;
+            if (spheres) {
+              if (owner[x] < 0) continue;
+              const hit = hull.spheres[owner[x]];
+              depth = nearest[x];
+              // Normal in (across, up, toward the viewer) for the side view, (x, up, z) for the top.
+              const da = (a - hit.c.x) / hit.r, db = (b - (v === 0 ? hit.c.y : hit.c.z)) / hit.r, dc = (depth - (v === 0 ? hit.c.z : hit.c.y)) / hit.r;
+              if (v === 0) { nx = da; ny = db; nz = dc; } else { nx = da; ny = dc; nz = db; }
+            } else {
+              const hit = hullHit(hull, a, b, axis);
+              if (!hit) continue;
+              depth = hit.depth; nx = hit.normal.x; ny = hit.normal.y; nz = hit.normal.z;
+            }
+            const height = v === 0 ? (b + 1) / 2 : (depth + 1) / 2;
+            // Facing the viewer and the sky is lit; the rim and underside fall into shade.
+            const facing = v === 0 ? Math.max(0, nz) : Math.max(0, ny);
+            const light = .3 + .2 * facing + .14 * Math.max(0, ny) + .14 * height;
+            const i = (w * ATLAS_SIZE + texU[x]) * 4;
+            const leafy = leaves[i] > 100 && leaves[i + 3] < 128;
+            // A solid leaf texel (as put() with full cover), with the winter twig haze.
+            const o = ((view.top + y) * width + x0 + x) * 4;
+            data[o] = Math.max(0, Math.min(255, Math.round(light * (leafy ? .8 + .45 * leaves[i + 2] / 255 : .62) * 255)));
+            data[o + 1] = 255;
+            if (hash(x0 + x, view.top + y) < .3) data[o + 2] = Math.max(data[o + 2], 210);
+            data[o + 3] = 255;
+          }
+        }
+      }
+      // Sprays behind the hull's front surface are hidden by it.
+      const front = (cl) => {
+        if (!hull) return -Infinity;
+        const p = cl.p, hit = hullHit(hull, p.x, v === 0 ? p.y : p.z, axis);
+        return hit ? hit.depth - .12 : -Infinity;
+      };
+      const clusters = skeleton.clusters.filter(cl => view.depth(cl.p) >= front(cl)).sort((a, b) => view.depth(a.p) - view.depth(b.p));
       for (const cl of clusters) {
         const [cx, cy] = view.map(cl.p);
         const r = cl.size * view.scale * .62;

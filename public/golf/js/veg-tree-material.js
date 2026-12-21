@@ -223,12 +223,29 @@ void main() {
   vec3 pigment;
   float translucent = 0.;
   float ao = vShade;
+  // The crown hull (kind 3): a solid body of leaves inside the cards.
+  bool hull = vKind > 2.5;
+  float gap = 0.;
   if (leafCard) {
-    vec4 leaf = texture2D(tLeafAtlas, vLeafUv, -.35);
-    // Reject empty parts of the card before any seasonal work.
-    if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;
+    vec2 leafUv = vLeafUv;
+    if (hull) {
+      // Hull facets span the middle of a clump cell; tile it three times across each
+      // facet (a mirrored, seamless triangle wave) so its leaves match the cards' size.
+      vec2 cell = floor(vLeafUv * 4.) * .25;
+      vec2 t = clamp((vLeafUv - cell) / .25 - .28, 0., .44) / .44 * 3.;
+      leafUv = cell + .25 * (.28 + .44 * (1. - abs(mod(t, 2.) - 1.)));
+    }
+    vec4 leaf = texture2D(tLeafAtlas, leafUv, -.35);
     float id = leaf.g;
     bool twig = leaf.a > .5;
+    if (hull) {
+      // Never see-through: gaps in the leaf texture read as deeper foliage. Only the rim,
+      // where the hull turns away from the view, frays so the outline stays leafy.
+      gap = 1. - smoothstep(.3, .6, leaf.r);
+      if (gap > .5 && 1. - abs(dot(normal, V)) > .64) discard;
+      if (twig || id < .004) id = fract(sin(dot(floor(leafUv * 512.), vec2(12.9898, 78.233))) * 43758.5453);
+      twig = false;
+    } else if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;  // empty parts of the card
     float alive = vSeason.x;
     float kept = flagBit(vFlags, 8.) > .5 ? (1. - alive) * .4 * (1. - vBurn) : 0.;
     bool flowering = flagBit(vFlags, 2.) + flagBit(vFlags, 4.) > .5;
@@ -263,11 +280,17 @@ void main() {
     }
     // Outer sprays are lit; inner ones sit in the shade of the crown.
     ao *= mix(.88, 1.06, leaf.b);
+    if (hull) {
+      // The leaf masses are the crown's inner, shaded layer behind the sprays.
+      pigment *= mix(.94, .66, gap);
+      ao *= mix(.94, .72, gap);
+      translucent *= .35;
+    }
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
   } else {
     // Skylight under a crown is green-filtered, not blue: keep shaded bark brown-grey.
     float sideLight = dot(vec2(-normal.z, normal.x), L.xz);
-    pigment = barkPattern(vBark, vStyle, vLeafUv, vWorld, trunk ? 1. : 0., dist, vSeed, sideLight) * (trunk ? vec3(1.06, 1., .86) : vec3(1.16, 1.02, .74));
+    pigment = barkPattern(vBark, vStyle, vLeafUv, vWorld, trunk ? 1. : 0., dist, vSeed, sideLight) * (trunk ? vec3(1., .98, .9) : vec3(.96, .95, .86));
     pigment = mix(pigment, vec3(.035, .03, .027), smoothstep(.15, .85, vBurn));
     if (uSnow > 0.) pigment = mix(pigment, vec3(.8, .84, .9), uSnow * smoothstep(.15, .7, normal.y) * (trunk ? .4 : .85));
   }
@@ -279,8 +302,8 @@ void main() {
   // Sky light from above, warm light bounced off the lawn from below.
   float upness = clamp(normal.y * .5 + .5, 0., 1.);
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
-  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? ao * 1.08 : .92);
-  vec3 direct = uSunColor * wrap * wrap * 1.5 * mix(.28, 1., crownSide) * mix(.45, 1., ao) * shade;
+  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? ao * 1.3 : .92);
+  vec3 direct = uSunColor * wrap * wrap * (leafCard ? 2.5 : 1.5) * mix(leafCard ? .42 : .28, 1., crownSide) * mix(.45, 1., ao) * shade;
   // Bark under the crown also loses most of its skylight.
   if (trunk) sky *= mix(.55, 1., shade);
   // Backlit leaves glow yellow-green.
@@ -288,7 +311,7 @@ void main() {
   direct += uSunColor * back * vec3(.95, 1.1, .5) * .9 * shade * ao;
   // Limbs inside the crown sit in its shade, but not near-black: the post-process glare from
   // the sky behind them would turn them purple.
-  if (!leafCard && !trunk) { direct *= .8; sky *= 1.12; }
+  if (!leafCard && !trunk) { direct *= .55; sky *= 1.05; }
   // Skylight reaching bark through leaves is filtered green-grey, not sky blue.
   if (!leafCard) sky = mix(sky, vec3(dot(sky, vec3(.3333))) * vec3(.96, 1., .9), .7);
   float spec = leafCard ? pow(max(dot(reflect(-L, normal), V), 0.), 14.) * .09 * shade : 0.;
