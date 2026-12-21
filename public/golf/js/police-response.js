@@ -13,6 +13,7 @@ export const RESPONSE = Object.freeze({
   shootStars: 3,
   roadblockAhead: Object.freeze([150, 560]), // m ahead of the suspect
   roadblockCone: 0.55, // rad either side of the suspect's way
+  roadblockHidden: 330, // m: closer than this, a chokepoint in the suspect's clear view is the last choice
   roadblockLife: 75, // s before units give up on a roadblock
   roadblockPassed: 90, // m beyond it before it is lifted
   maxRoadblocks: 2,
@@ -229,7 +230,7 @@ export function chokepoints(course) {
  * @param {{x, z, heading, speed}} s
  * @param {Set<*>} [skip] chokepoints already in use (by road id)
  */
-export function chokeAhead(chokes, s, skip = null) {
+export function chokeAhead(chokes, s, skip = null, seen = null) {
   const [lo, hi] = RESPONSE.roadblockAhead;
   const fx = Math.sin(s.heading), fz = -Math.cos(s.heading);
   let best = null, bestScore = Infinity;
@@ -240,7 +241,9 @@ export function chokeAhead(chokes, s, skip = null) {
     if (along < lo || along > hi) continue;
     const side = Math.abs(dx * fz * -1 + dz * fx);
     if (side > along * Math.tan(RESPONSE.roadblockCone) + 20) continue;
-    const score = along + side * 2.5 - (c.kind === 'bridge' ? 120 : 0);
+    // A block the suspect can already see would pop up in front of them: one out of sight is set up first.
+    const inView = along < RESPONSE.roadblockHidden && !!seen?.(c.x, c.z);
+    const score = along + side * 2.5 - (c.kind === 'bridge' ? 120 : 0) + (inView ? 400 : 0);
     if (score < bestScore) { best = c; bestScore = score; }
   }
   return best;

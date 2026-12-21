@@ -276,7 +276,7 @@ export class SearchArea {
 
   /**
    * @param {number} dt
-   * @param {{stars: number, seen: boolean, suspect?: {x, z, vx?, vz?}, report?: [number, number]|null}} ctx
+   * @param {{stars: number, seen: boolean, suspect?: {x, z, vx?, vz?}, report?: number[]|null}} ctx report: [x, z] or [x, z, vx, vz]
    */
   update(dt, { stars = 0, seen = false, suspect = null, report = null }) {
     const s = clamp(Math.round(stars) || 0, 0, 5);
@@ -301,7 +301,9 @@ export class SearchArea {
       if (!this.active || Math.hypot(report[0] - this.x, report[1] - this.z) > this.r * 0.5) {
         this.x = report[0];
         this.z = report[1];
-        this.vx = this.vz = 0;
+        // A caller who saw which way the suspect went ([x, z, vx, vz]): the search drifts that way.
+        this.vx = finite(report[2]) ? report[2] : 0;
+        this.vz = finite(report[3]) ? report[3] : 0;
         this.age = 0;
       }
       this.active = true;

@@ -182,3 +182,12 @@ test('department uniforms: city navy, sheriff tan and brown, troopers grey and b
   assert.equal(DEPARTMENTS.tactical.head, 'helmet');
   assert.equal(DEPARTMENTS.trooper.head, 'hat');
 });
+
+test('first sight of a suspect in a stopped car is not called a pursuit', () => {
+  const sc = new Scanner({ rng: () => 0 });
+  sc.say('stopped', { unit: 'police-4', street: 'Cherry', vehicle: 'a red sedan' });
+  const line = sc.step(0.1);
+  assert.equal(line.kind, 'stopped');
+  assert.match(line.text, /a red sedan, stopped on Cherry\. Approaching\.$/, line.text);
+  assert.doesNotMatch(line.text, /yield|pursuit/);
+});

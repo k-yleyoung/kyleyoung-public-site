@@ -674,3 +674,140 @@ test('cover cuts how far units see a suspect; city SUVs fill patrol slots; leavi
   run(police, [{ ...s, level: 0 }], 4, null, { players: [{ id: 'p1', x: 0, z: 0 }] });
   assert.ok(Math.hypot(unit.vehicle.x - x0, unit.vehicle.z - z0) > 1, 'then drives off');
 });
+
+// --- Chase tension (action agent, Dec 21) ------------------------------------------------------
+
+test('a suspect driving away fast gets units sent in on the roads ahead, not from behind', () => {
+  let ahead = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const police = newPolice(plainWorld, seed);
+    const s = suspect({ level: 3, heading: Math.PI / 2, inVehicle: true, speed: 25 }); // driving east
+    // Nobody watching (in town, side streets ahead are hidden by buildings; the next test is open country).
+    police.step(1 / 30, { suspects: [s], players: [] });
+    for (const u of police.units) {
+      const d = Math.hypot(u.vehicle.x - s.x, u.vehicle.z - s.z);
+      assert.ok(d >= POLICE.spawnMin && d <= POLICE.spawnMax, `spawned ${d.toFixed(1)} m away`);
+      total++;
+      if (u.vehicle.x > s.x) ahead++;
+    }
+  }
+  assert.ok(total > 0);
+  assert.ok(ahead / total > 0.7, `${ahead} of ${total} ahead`);
+});
+
+test('in open country a fleeing driver still never sees a unit pop up ahead', async () => {
+  const { inSight } = await import('../../public/golf/js/despawn-sight.js');
+  let inView = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const police = newPolice(plainWorld, seed);
+    const s = suspect({ level: 3, heading: Math.PI / 2, inVehicle: true, speed: 25 });
+    const players = [{ id: 'p1', x: s.x, z: s.z, heading: s.heading, view: s.heading }];
+    police.step(1 / 30, { suspects: [s], players });
+    for (const u of police.units) { total++; if (inSight(players, u.vehicle.x, u.vehicle.z)) inView++; }
+  }
+  assert.ok(total > 0);
+  assert.equal(inView, 0, `${inView} of ${total} in view`);
+});
+
+test('units do not pop into the camera view: spawn points the player is looking at are a last resort', async () => {
+  const { inSight } = await import('../../public/golf/js/despawn-sight.js');
+  let inView = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const police = newPolice(plainWorld, seed);
+    // Standing still facing east, but the camera looks back west, where spawns are usually preferred.
+    const s = suspect({ level: 3, heading: Math.PI / 2 });
+    const players = [{ id: 'p1', x: s.x, z: s.z, heading: s.heading, view: -Math.PI / 2 }];
+    police.step(1 / 30, { suspects: [s], players });
+    for (const u of police.units) {
+      total++;
+      if (inSight(players, u.vehicle.x, u.vehicle.z)) inView++;
+    }
+  }
+  assert.ok(total > 0);
+  assert.ok(inView / total < 0.2, `${inView} of ${total} appeared in view`);
+});
+
+test('a unit closing on a runner pulls up so its officers can get out, waits for them, then drives on', () => {
+  const police = newPolice(plainWorld, 5);
+  // A runner heading east along the z = 0 road, a cruiser 30 m behind them on it.
+  const unit = police.placeUnit({ type: 'patrol', x: -60, z: 0, heading: Math.PI / 2, suspectId: 'p1' });
+  unit.parked = false;
+  let aboard = true;
+  police.crewAboard = () => aboard;
+  const runner = (t) => [suspect({ level: 2, x: -30 + 5.6 * t, z: 0, heading: Math.PI / 2 })];
+  let still = 0;
+  let stoppedAt = null;
+  run(police, runner, 12, (r, t) => {
+    still = Math.abs(unit.vehicle.speed) < 1.1 ? still + 1 / 30 : 0;
+    if (still > 0.4 && stoppedAt == null) { stoppedAt = t; return false; }
+  });
+  assert.ok(stoppedAt != null, 'stopped long enough for the doors to open (npc-officers.js needs < 1.1 m/s for 0.35 s)');
+  assert.equal(unit.state, 'hold');
+  assert.ok(unit.siren, 'lights stay on');
+  // The officers are out: the car waits for them even once the runner is past the stopping distance.
+  aboard = false;
+  const x0 = unit.vehicle.x;
+  const later = (t) => runner(stoppedAt + 6 + t);
+  run(police, later, 4);
+  assert.ok(Math.abs(unit.vehicle.x - x0) < 1.5, 'held while its officers are out');
+  // Back in: it drives on after the suspect.
+  aboard = true;
+  run(police, (t) => runner(stoppedAt + 10 + t), 4);
+  assert.ok(unit.vehicle.x - x0 > 3, `drove on (${(unit.vehicle.x - x0).toFixed(1)} m)`);
+});
+
+test('the foot hold is only for a runner: never a driver or someone standing still, and gives up after footHoldMax', () => {
+  const police = newPolice(plainWorld, 5);
+  const unit = police.placeUnit({ type: 'patrol', x: -40, z: 0, heading: Math.PI / 2, suspectId: 'p1' });
+  unit.parked = false;
+  const driver = suspect({ level: 2, x: -25, z: 0, heading: Math.PI / 2, inVehicle: true, speed: 6 });
+  assert.equal(police._footHold(unit, driver, true, 1 / 30), false);
+  const standing = suspect({ level: 2, x: -25, z: 0, speed: 0 });
+  assert.equal(police._footHold(unit, standing, true, 1 / 30), false, 'driven up to and arrested from the car instead');
+  const runner = suspect({ level: 2, x: -25, z: 0, speed: 5.6 });
+  assert.equal(police._footHold(unit, runner, false, 1 / 30), false, 'not while out of sight');
+  police.crewAboard = () => false;
+  assert.equal(police._footHold(unit, runner, true, 1 / 30), true);
+  unit.footHold = POLICE.footHoldMax;
+  assert.equal(police._footHold(unit, runner, true, 1 / 30), false, 'capped');
+});
+
+test('out of sight, units follow the drifting search centre (searchOf) instead of the stale last sighting', () => {
+  const police = newPolice(plainWorld, 3, { vehicleApi: stationaryVehicles });
+  const s = suspect({ level: 2, x: -90, z: 0 });
+  const area = { x: -90, z: 0 };
+  police.searchOf = () => area;
+  police.noteIncident('p1', [-90, 0]);
+  run(police, [s], 0.5);
+  const t = police._track.get('p1');
+  assert.deepEqual(t.lastKnown, [-90, 0]);
+  area.x = -90 + POLICE.searchFollow - 5; // small drift: no re-aim
+  run(police, [s], 0.2);
+  assert.deepEqual(t.lastKnown, [-90, 0]);
+  area.x = 60; // dispatch now predicts the suspect is up the road
+  run(police, [s], 0.2);
+  assert.deepEqual(t.lastKnown, [60, 0]);
+});
+
+test('heat.grace and heat.cool (set by police-chase.js) drive both the decay and the clearance countdown', () => {
+  const heat = newHeat();
+  report(heat, 'kill');
+  report(heat, 'kill');
+  heat.grace = 18;
+  const start = heat.value;
+  for (let i = 0; i < 17; i++) heatStep(heat, 1);
+  assert.equal(heat.value, start, 'nothing lost inside the longer grace');
+  assert.equal(Math.round(timeToClearHeat(heat)), Math.round(1 + (start - HEAT.levels[0]) / HEAT.decay));
+  heat.cool = 2;
+  assert.equal(Math.round(timeToClearHeat(heat)), Math.round(1 + (start - HEAT.levels[0]) / (2 * HEAT.decay)));
+  heatStep(heat, 3);
+  assert.ok(Math.abs(heat.value - (start - 2 * 2 * HEAT.decay)) < 1e-9);
+  // Without the override the documented grace applies.
+  const plain = newHeat();
+  report(plain, 'kill');
+  for (let i = 0; i < HEAT.grace; i++) heatStep(plain, 1);
+  assert.equal(plain.value, HEAT.events.kill);
+});

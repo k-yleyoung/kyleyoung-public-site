@@ -218,3 +218,15 @@ test('shaking a wanted level alive awards escape cash, HUD notice, and an adrena
   assert.deepEqual(healed, [12]);
   assert.deepEqual(notices, [`Escaped 3★ +$${CHASE.evadeBonus[3]}`]);
 });
+
+test('a roadblock goes up out of the suspect\'s view when there is a choice', () => {
+  const chokes = [
+    { kind: 'ramp', road: 1, x: 0, z: -200, heading: 0, name: 'near' },
+    { kind: 'ramp', road: 2, x: 30, z: -420, heading: 0, name: 'far' },
+  ];
+  const s = { x: 0, z: 0, heading: 0, speed: 25 };
+  assert.equal(chokeAhead(chokes, s)?.name, 'near', 'nearest by default');
+  assert.equal(chokeAhead(chokes, s, null, () => true)?.name, 'far', 'the near one is in plain view');
+  assert.equal(chokeAhead(chokes, s, null, (x, z) => z < -300)?.name, 'near', 'hidden near one still wins');
+  assert.equal(chokeAhead([chokes[0]], s, null, () => true)?.name, 'near', 'in view only as a last resort');
+});

@@ -215,6 +215,11 @@ const SOUNDS = {
   }),
   hiss: (ctx) => synth(ctx, 3.2, 101, (t, w, s, r) => { s.h = (s.h ?? 0) + (w - (s.h ?? 0)) * pole(2200, r); return (w - s.h) * Math.min(1, t / 0.08) * (t < 2.6 ? 1 : Math.max(0, 1 - (t - 2.6) / 0.6)) * (0.85 + 0.15 * Math.sin(t * 37)); }),
   dump: (ctx) => synth(ctx, 0.5, 103, (t) => { let v = 0; for (let k = 0; k < 6; k++) { const at = 0.02 + k * 0.035 + (k % 2) * 0.012; if (t > at) v += ring(t - at, [[4100 + k * 210, 0.4], [6700 - k * 150, 0.3]], 0.025); } return v; }),
+  // The shooter's hit confirmation (felt more than heard): a dull body thwack, a sharper knock for the
+  // head, and a heavier drop for a takedown.
+  'confirm-body': (ctx) => synth(ctx, 0.09, 127, (t, w, s, r) => { s.b = (s.b ?? 0) + (w - (s.b ?? 0)) * pole(1800, r); return s.b * 2.2 * Math.exp(-t / 0.006) + 0.9 * Math.sin(2 * Math.PI * (210 + 140 * Math.exp(-t / 0.008)) * t) * Math.exp(-t / 0.018); }),
+  'confirm-head': (ctx) => synth(ctx, 0.1, 131, (t, w, s, r) => { s.h = (s.h ?? 0) + (w - (s.h ?? 0)) * pole(3200, r); return (w - s.h) * 0.6 * Math.exp(-t / 0.002) + s.h * 1.4 * Math.exp(-t / 0.005) + ring(t, [[1350, 0.55], [2050, 0.3]], 0.016); }),
+  'confirm-kill': (ctx) => synth(ctx, 0.28, 137, (t, w, s, r) => { s.l = (s.l ?? 0) + (w - (s.l ?? 0)) * pole(600, r); return s.l * 2.4 * Math.exp(-t / 0.02) + 1.1 * Math.sin(2 * Math.PI * (62 + 70 * Math.exp(-t / 0.03)) * t) * Math.exp(-t / 0.08); }),
   whiz: (ctx) => synth(ctx, 0.22, 61, (t, w, s, r) => { s.b = (s.b ?? 0) + (w - (s.b ?? 0)) * pole(900 + 2600 * Math.exp(-t / 0.05), r); return s.b * 3 * Math.exp(-((t - 0.05) ** 2) / 0.0012) + (t < 0.003 ? w * 0.8 : 0); }),
 };
 
@@ -364,6 +369,15 @@ export class CombatAudio {
   effect(name, distance = 0, gain = 0.5) {
     if (distance > 60) return;
     this.play(name, { gain: gain / (1 + distance / 6), distance, wet: name === 'hiss' ? 0.2 : 0.08, rate: 0.93 + Math.random() * 0.14 });
+  }
+
+  /** My shot or blow landed on a person: a dry confirmation for the shooter alone ('head', a kill). */
+  confirm({ head = false, kill = false } = {}) {
+    const now = this.ctx?.currentTime ?? 0;
+    // Shotgun pellets land together: one confirmation for the volley.
+    if (now - (this.lastConfirm ?? -1) < 0.05) return;
+    this.lastConfirm = now;
+    this.play(kill ? 'confirm-kill' : head ? 'confirm-head' : 'confirm-body', { gain: kill ? 0.42 : head ? 0.3 : 0.26, wet: 0.02, rate: 0.97 + Math.random() * 0.06 });
   }
 
   dry() { this.play('click', { gain: 0.35, wet: 0.04 }); }

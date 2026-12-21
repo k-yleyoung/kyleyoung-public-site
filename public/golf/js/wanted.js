@@ -66,6 +66,13 @@ export const POLICE = Object.freeze({
   pursuitReplan: 0.9, // seconds between road routes while a unit can see its suspect
   boardWait: 20, // s a leaving unit waits for its officers to get back in
   suvShare: 0.45, // share of patrol cars sent as the city's SUVs
+  interceptSpeed: 8, // m/s: a suspect driving away this fast gets units sent in on the roads ahead
+  interceptCone: 0.35, // cos of the half-angle ahead that counts as "ahead"
+  spawnSeen: 320, // m of score added to a spawn point the player could watch a car appear at
+  footStop: 22, // m: a unit that sees its suspect running on foot this close stops so its officers get out
+  footRunning: 2, // m/s: faster than this on foot counts as running away
+  footHoldMax: 40, // s: the longest a unit waits for its officers on foot before driving on
+  searchFollow: 30, // m the predicted search centre must move before units re-aim at it
 });
 
 /**
@@ -166,9 +173,20 @@ export function heatForStars(stars) {
 /** Seconds until the alert clears if contact stays broken. */
 export function timeToClearHeat(heat, { dispatching = false } = {}) {
   if (heat.level === 0) return 0;
-  const grace = Math.max(0, (dispatching ? HEAT.dispatchGrace : HEAT.grace) - heat.quiet);
-  const decay = Math.max(0, heat.value - HEAT.levels[0]) / HEAT.decay;
+  const grace = Math.max(0, graceOf(heat, dispatching) - heat.quiet);
+  const decay = Math.max(0, heat.value - HEAT.levels[0]) / (HEAT.decay * coolOf(heat));
   return grace + decay;
+}
+
+/** Seconds out of sight before heat starts to fall: `heat.grace` (a controller's override, police-chase.js) or HEAT.grace. */
+function graceOf(heat, dispatching = false) {
+  const base = Number.isFinite(heat.grace) && heat.grace >= 0 ? heat.grace : HEAT.grace;
+  return dispatching && heat.level > 0 ? Math.max(base, HEAT.dispatchGrace) : base;
+}
+
+/** `heat.cool` (optional, default 1) scales the decay: slower hiding inside the search area, faster outside it. */
+function coolOf(heat) {
+  return Number.isFinite(heat.cool) && heat.cool > 0 ? heat.cool : 1;
 }
 
 /**
@@ -219,7 +237,7 @@ export function heatStep(heat, dt, { seen = false, dispatching = false } = {}) {
   }
   const before = heat.quiet;
   heat.quiet += dt;
-  const grace = dispatching && heat.level > 0 ? HEAT.dispatchGrace : HEAT.grace;
+  const grace = graceOf(heat, dispatching);
   const decaying = Math.max(0, heat.quiet - Math.max(before, grace));
   // `heat.cool` (optional, default 1) scales the decay: slower hiding inside the search area, faster outside it.
   const cool = Number.isFinite(heat.cool) && heat.cool >= 0 ? heat.cool : 1;
@@ -740,6 +758,11 @@ export class Police {
     const headed = Number.isFinite(s.heading);
     const fx = headed ? Math.sin(s.heading) : 0;
     const fz = headed ? -Math.cos(s.heading) : 0;
+    // A suspect driving away: units come in on the roads ahead of them (an intercept), not from behind
+    // where they could never catch up. Otherwise they come from behind, out of the suspect's way.
+    const fleeing = headed && Math.abs(s.speed ?? 0) >= POLICE.interceptSpeed;
+    // Players who could watch a car appear (the camera's view, despawn-sight.js): such points are a last resort.
+    const viewers = this._viewers ?? null;
     const byRoad = new Map();
     for (const p of this.graph.nearbySamples(s.x, s.z, POLICE.spawnMax)) {
       const dx = p.x - s.x, dz = p.z - s.z;
@@ -747,20 +770,25 @@ export class Police {
       if (distance < POLICE.spawnMin || distance > POLICE.spawnMax) continue;
       if (!this.world.inBounds(p.x, p.z) || this._zoneAt(p.x, p.z) || this.world.buildingAt(p.x, p.z)
           || this.units.some((u) => Math.hypot(u.vehicle.x - p.x, u.vehicle.z - p.z) < 25)) continue;
-      const facing = headed && dx * fx + dz * fz >= 0 ? 55 : 0;
+      const cos = headed ? (dx * fx + dz * fz) / distance : 0;
+      const facing = !headed ? 0 : fleeing ? (cos >= POLICE.interceptCone ? -90 * cos : cos < -0.2 ? 70 : 0) : cos >= 0 ? 55 : 0;
       const major = highway && MAJOR_ROADS.has(this.graph.edges[p.edge].kind) ? highway : 0;
-      const score = distance + facing - major;
+      // In someone's view with no building in between (a coarse check here, a fine one for the shortlist).
+      const open = !!viewers && inSight(viewers, p.x, p.z) && viewers.some((w) => Number.isFinite(w?.x) && clearLine(this.world, w.x, w.z, p.x, p.z, 12));
+      const score = distance + facing - major + (open ? POLICE.spawnSeen : 0);
       const old = byRoad.get(p.edge);
-      if (!old || score < old.score) byRoad.set(p.edge, { p, facing, score });
+      if (!old || score < old.score) byRoad.set(p.edge, { p, facing, open, score });
     }
     const pool = [...byRoad.values()].sort((a, b) => a.score - b.score || a.p.edge - b.p.edge).slice(0, SHORTLIST);
     let best = null;
-    for (const { p, facing } of pool) {
+    for (const { p, facing, open } of pool) {
       const path = this.graph.roadPath([p.x, p.z], [goal.x, goal.z], p, goal, POLICE.dispatchRouteMax);
       if (!path) continue;
       const cum = cumulative(path);
       if (cum.at(-1) > POLICE.dispatchRouteMax) continue;
-      const score = cum.at(-1) + facing + this.rng() * 10;
+      // In the view cone and with nothing in between: the car would pop into sight.
+      const seen = open && viewers.some((w) => Number.isFinite(w?.x) && clearLine(this.world, w.x, w.z, p.x, p.z, 4));
+      const score = cum.at(-1) + facing + (seen ? POLICE.spawnSeen : 0) + this.rng() * 10;
       if (!best || score < best.score) best = { p, path, cum, score };
     }
     if (!best) return null;
@@ -965,6 +993,7 @@ export class Police {
     // Requests: one, two or three units per suspect by level, or by RESPONSE when the suspect
     // carries wanted stars. Wrecks and parked roadblock cars do not take a mobile slot.
     let mobile = this.units.filter((u) => !isWrecked(u.vehicle) && !u.parked && !(u.state === 'leave' && u.leaving > POLICE.giveUpAfter)).length;
+    this._viewers = players.length ? players : null; // spawn points out of everyone's view (_spawn)
     const visible = new Set();
     for (const s of suspects) {
       if (!wanted(s)) continue;
@@ -982,6 +1011,13 @@ export class Police {
           }
         }
       }
+      // Out of sight, units head for where dispatch predicts the suspect went (the drifting search area of
+      // police-crime.js, through the `searchOf` hook), not only the spot they were last seen at.
+      if (!visible.has(s.id) && !s.call && t.lastKnown && this.searchOf) {
+        const area = this.searchOf(s);
+        if (area && Number.isFinite(area.x) && Number.isFinite(area.z)
+          && Math.hypot(area.x - t.lastKnown[0], area.z - t.lastKnown[1]) > POLICE.searchFollow) t.lastKnown = [area.x, area.z];
+      }
       const list = Number.isFinite(s.stars) && s.stars > 0 ? RESPONSE[Math.min(5, Math.max(1, Math.round(s.stars)))] : null;
       const want = list ? list.length : POLICE.perLevel[Math.min(3, s.level | 0)];
       const mine = this.units.filter((u) => u.suspectId === s.id && activePolice(u) && !u.parked);
@@ -989,7 +1025,8 @@ export class Police {
       if (mine.length < want && mobile < cap && t.spawnIn <= 0) {
         t.spawnIn = POLICE.spawnEvery;
         const [x, z] = t.lastKnown;
-        const u = this._spawn({ id: s.id, x, z, heading: t.observed ? t.lastHeading : s.heading }, s.call ? 'patrol' : list ? nextUnitType(list, mine) : null);
+        const u = this._spawn({ id: s.id, x, z, heading: t.observed ? t.lastHeading : s.heading, speed: s.inVehicle ? s.speed : 0 },
+          s.call ? 'patrol' : list ? nextUnitType(list, mine) : null);
         if (u) {
           mobile++;
           if (s.call) this._fitCall(u, s);
@@ -1063,6 +1100,15 @@ export class Police {
         }
       }
       const others = [...this.units.filter((o) => o !== u).map((o) => o.vehicle), ...(ctx.vehicles ?? [])];
+      // A suspect running on foot: a unit that gets close pulls up so its officers can get out after them
+      // (npc-officers.js only opens the doors of a car that has stopped), waits while they are out and picks
+      // them up again before it drives on. Without this it trails a runner at walking pace for ever.
+      if (u.state !== 'leave' && this._footHold(u, suspect, visible.has(u.suspectId), dt)) {
+        u.state = 'hold';
+        u.siren = true;
+        this.api.vehicleStep(v, PARKED_INPUT, this.world, dt, { others, bodies: footBodies, wetness: ctx.wetness });
+        continue;
+      }
       const obstacles = [
         ...footBodies,
         ...this.units.filter((o) => o !== u).map((o) => ({ id: o.id, x: o.vehicle.x, z: o.vehicle.z, r: 1.2 })),
@@ -1130,6 +1176,27 @@ export class Police {
     }
     for (const u of this.units) if (u.siren) result.sirens.push(u.id);
     return result;
+  }
+
+  /**
+   * Should this unit stand on its brakes for a suspect on foot? True while the suspect runs in sight within
+   * POLICE.footStop with a clear line, and afterwards while its officers are still out of the car
+   * (crewAboard hook), up to POLICE.footHoldMax seconds in all.
+   */
+  _footHold(u, s, seen, dt) {
+    const v = u.vehicle;
+    // Only a runner: a suspect standing still is driven up to and arrested from the car (arrestStep).
+    const running = !!s && Math.max(this._track.get(s.id)?.moved ?? 0, Math.abs(s.speed ?? 0)) > POLICE.footRunning;
+    const onFoot = !!s && !s.inVehicle && !s.call && !s.protected;
+    const close = onFoot && running && seen && Math.hypot(s.x - v.x, s.z - v.z) < POLICE.footStop && clearLine(this.world, v.x, v.z, s.x, s.z);
+    const out = this.crewAboard ? !this.crewAboard(u) : false;
+    const held = u.footHold ?? 0;
+    if (held < POLICE.footHoldMax && (close || (held > 0 && out))) {
+      u.footHold = held + dt;
+      return true;
+    }
+    if (!out) u.footHold = 0;
+    return false;
   }
 
   /**

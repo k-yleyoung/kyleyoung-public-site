@@ -992,6 +992,7 @@ export class Roam {
     if (p.mode === 'vehicle') this.leaveSeat();
     if (p.mode === 'interior') this.dropInterior(true);
     if (!core.transition(p, 'down')) return;
+    this.wantLock = false; // a deliberate release: no pause menu over the busted or wasted scene
     this.input.unlock();
     this.emit('down', { cause });
   }
@@ -1437,7 +1438,7 @@ export class Roam {
       if (!(this.carHeatAt.get(h.id) > this.time - 3)) { this.carHeatAt.set(h.id, this.time); this.reportHeat('hitCar'); }
       if (this.carHeatAt.size > 64) this.carHeatAt.clear();
     }
-    this.hud.hitMarker(kill);
+    this.hud.hitMarker(kill, h.part);
     this.emit('hit', { kind: h.kind, id: h.id, damage: h.damage, weapon, point: h.point, from, intense: kill, part: h.part });
   }
 

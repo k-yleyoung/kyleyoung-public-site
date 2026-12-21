@@ -69,6 +69,13 @@ export class CombatArms {
     roam.on?.('tick', (dt) => this.step(dt));
     roam.on?.('respawn', ({ reason } = {}) => { if (reason === 'down') roam.loadout.armor = 0; this.swing = null; });
     roam.on?.('enter', ({ building } = {}) => this.openSporting(building));
+    roam.on?.('hit', (e) => this.confirmHit(e));
+  }
+
+  /** My shot or blow landed on a person (roam.js applyMyHit): the shooter's own confirmation sound. */
+  confirmHit(e) {
+    if (!e || (e.kind !== 'ped' && e.kind !== 'player') || e.weapon === 'vehicle') return;
+    this.roam.combatFx?.audio?.confirm?.({ head: e.part === 'head', kill: !!e.intense });
   }
 
   /**

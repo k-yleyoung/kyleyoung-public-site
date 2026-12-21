@@ -235,3 +235,21 @@ test("Brett's gun hurts nobody on school grounds, as with the game's weapons", (
   crime.hit({ p: { id: 3, x: 90, z: 90 }, x: 90, y: 0, z: 90 }, 30, { x: 80, z: 80 });
   assert.deepEqual(hits, [3], 'off school grounds the gun works as before');
 });
+
+test("Brett's gun never hurts a child, outdoors or in his rooms", () => {
+  const world = { course: { buildings: [] }, heightAt: () => 0, safeZoneAt: () => null };
+  const roam = fakeRoam(world);
+  const hits = [];
+  roam.systems = { peds: { peds: [], hit: (id) => hits.push(id), witnessIncident() {} } };
+  roam.reportHeat = () => {};
+  roam.time = 0;
+  const crime = make(roam);
+  crime.hit({ p: { id: 7, x: 90, z: 90, child: true }, x: 90, y: 0, z: 90 }, 300, { x: 80, z: 80 });
+  assert.deepEqual(hits, [], 'a child outdoors');
+  const kid = { child: true, hp: 100, mesh: { position: { x: 0, z: 0 } } };
+  crime.room = { people: [kid] };
+  crime.hit({ p: kid, x: 0, y: 0, z: 0 }, 300, { x: 1, z: 1 });
+  assert.equal(kid.hp, 100, 'a child in a room');
+  assert.equal(kid.dead, undefined);
+  crime.room = null;
+});
