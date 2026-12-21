@@ -1,2 +1,8 @@
 // Round four: south buildings matched to the street photos, one by one.
-export const dec21bSouthPass = { name: 'south homes (round four)', fit(b) { return b; } };
+import { photoPass } from './photo-kit.js';
+
+const homes = [];
+const light = [];
+const gone = [];
+
+export const dec21bSouthPass = photoPass({ name: 'South homes (round four)', homes, light, gone });
