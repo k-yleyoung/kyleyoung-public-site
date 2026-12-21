@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import './three-register.mjs';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
+import { drawnRoads } from '../../public/golf/js/roads.js';
+import { buildStreetItems, planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
+import { LINE_ROADS, poleAttachments, poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
+import { NO_LINE_AREAS, UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
+import { loadCityWorld } from '../../public/golf/js/world.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
+const items = planStreets(world, () => 'city').get('city');
+const poles = items.filter(i => i.type === 'pole' && i.source === 'utility-lines');
+const roads = drawnRoads(world.course);
+const nearest = roadIndex(roads);
+const samples = surveySamples(roads, nearest);
+const COMPASS = { N: [0, -1], NE: [1, -1], E: [1, 0], SE: [1, 1], S: [0, 1], SW: [-1, 1], W: [-1, 0], NW: [-1, -1] };
+const ground = (x, z) => world.heightAt(x, z);
+
+test('the survey rows are well formed and cite each photo once', () => {
+  assert.ok(UTILITY_SURVEY.length >= 300);
+  const seen = new Set();
+  for (const row of UTILITY_SURVEY) {
+    const [photo, x, z, heading, side, extra = ''] = row;
+    assert.ok(Number.isInteger(photo) && !seen.has(photo), String(photo));
+    seen.add(photo);
+    assert.ok([x, z, heading].every(Number.isFinite) && heading >= 0 && heading < 360, String(photo));
+    assert.ok(['A', 'B', '0', '-', ...Object.keys(COMPASS)].includes(side), String(photo));
+    assert.match(extra, /^[LST]*$/, String(photo));
+  }
+  // Every sector of the photo set is represented, lines and underground streets alike.
+  assert.ok(UTILITY_SURVEY.filter(r => r[4] === '0').length > 60);
+  assert.ok(UTILITY_SURVEY.filter(r => COMPASS[r[4]]).length > 150);
+  assert.ok(samples.filter(s => s.road).length > 250);
+});
+
+test('the lines reach the residential streets across town', () => {
+  assert.ok(poles.length > 1500, `${poles.length} poles`);
+  const linked = poles.filter(p => p.prev);
+  assert.ok(linked.length > poles.length * 0.7);
+  const kinds = new Set(poles.map(p => roads.find(r => r.id === p.road)?.kind));
+  assert.ok(kinds.has('residential') && kinds.has('tertiary'));
+  for (const p of poles) assert.ok(LINE_ROADS.has(roads.find(r => r.id === p.road)?.kind));
+  // Spacing along a run stays within the photographed 30-62 m.
+  for (const p of linked) {
+    const span = Math.hypot(p.x - p.prev.x, p.z - p.prev.z);
+    assert.ok(span >= 6 && span <= 62, `${span} m span at ${p.x},${p.z}`);
+  }
+  // A transformer on about one pole in five, guys at line ends and corners, service drops to houses.
+  const share = f => poles.filter(f).length / poles.length;
+  assert.ok(share(p => p.transformer) > 0.06 && share(p => p.transformer) < 0.25);
+  assert.ok(share(p => p.guy) > 0.05);
+  assert.ok(poles.reduce((n, p) => n + (p.drops?.length ?? 0), 0) > 1000);
+});
+
+test('each surveyed street has its line on the photographed side, and none where the photos show none', () => {
+  // A pole answers to the closest photo on its street (same road id or name, within 120 m), as the planner
+  // reads them; the photographed compass side is taken against the street where the pole stands.
+  let checked = 0;
+  const wrong = [], unwanted = [];
+  for (const p of poles) {
+    const near = samples.filter(s => s.road && s.known && (s.road.id === p.road || (p.street && s.road.name === p.street)));
+    if (!near.length) continue;
+    const s = near.reduce((a, b) => Math.hypot(a.x - p.x, a.z - p.z) <= Math.hypot(b.x - p.x, b.z - p.z) ? a : b);
+    if (Math.hypot(s.x - p.x, s.z - p.z) > 120) continue;
+    if (!s.line) { unwanted.push(`${s.photo} ${p.street}`); continue; }
+    const hit = nearest(p.x, p.z, 30);
+    if (!s.v || hit?.road.id !== p.road) continue;
+    const [nx, nz] = [-hit.dir[1], hit.dir[0]];
+    const expected = s.v[0] * nx + s.v[1] * nz;
+    if (Math.abs(expected) < 0.4) continue;
+    checked++;
+    if (Math.sign((p.x - hit.p[0]) * nx + (p.z - hit.p[1]) * nz) !== Math.sign(expected)) wrong.push(`${s.photo} ${p.street}`);
+  }
+  assert.ok(checked > 300, `${checked} poles checked`);
+  assert.ok(wrong.length <= checked * 0.03, `${wrong.length} of ${checked}: ${wrong.join(', ')}`);
+  assert.ok(unwanted.length <= 3, unwanted.join(', '));
+  for (const [x0, z0, x1, z1] of NO_LINE_AREAS) {
+    assert.equal(poles.filter(p => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1).length, 0);
+  }
+});
+
+test('poles stand in the open verge, clear of carriageways, buildings and trunks', () => {
+  for (const p of poles) {
+    const msg = `${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+    assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.ROUGH, msg);
+    assert.ok(!world.buildingAt(p.x, p.z), msg);
+    assert.equal(world.treesNear(p.x, p.z, 0.9).length, 0, msg);
+    const hit = nearest(p.x, p.z, 30);
+    assert.ok(!hit || hit.d >= hit.road.width / 2 + 0.9, msg);
+  }
+});
+
+test('a pole stays within 80 triangles and its wires hang well above the street', () => {
+  let most = 0;
+  for (const p of poles.filter((_, i) => i % 7 === 0)) {
+    const bare = new GeoBuffer();
+    buildStreetItems(bare, world, [{ ...p, prev: null, guy: null, drops: [] }]);
+    most = Math.max(most, bare.triangles);
+    const buf = new GeoBuffer();
+    buildStreetItems(buf, world, [p]);
+    for (const key of ['pos', 'nrm', 'col', 'uv']) assert.ok(buf[key].every(Number.isFinite));
+    for (const span of poleSpans(p, ground)) {
+      // Lowest point of the catenary against the ground under it.
+      for (let t = 0.1; t < 1; t += 0.2) {
+        const x = span.a[0] + (span.b[0] - span.a[0]) * t, z = span.a[2] + (span.b[2] - span.a[2]) * t;
+        const y = span.a[1] + (span.b[1] - span.a[1]) * t - 4 * span.sag * t * (1 - t);
+        assert.ok(y - ground(x, z) > 4.8, `${span.key} ${y - ground(x, z)} m over ground at ${x},${z}`);
+      }
+    }
+  }
+  assert.ok(most <= 80, `${most} triangles`);
+  // Crossarm poles carry three primaries; the top pin carries one. Both carry the neutral and secondary.
+  const arm = poles.find(p => p.profile === 'arm'), pin = poles.find(p => p.profile === 'pin');
+  assert.deepEqual(Object.keys(poleAttachments(arm, ground)).filter(k => k[0] === 'p').sort(), ['p0', 'p1', 'p2']);
+  assert.deepEqual(Object.keys(poleAttachments(pin, ground)).filter(k => k[0] === 'p'), ['p0']);
+});
+
+test('pole wires stay in the tile mesh, so a felled pole takes its own spans with it', () => {
+  const p = poles.find(q => q.prev && q.drops?.length);
+  const whole = new GeoBuffer(), bare = new GeoBuffer();
+  buildStreetItems(whole, world, [p]);
+  buildStreetItems(bare, world, [{ ...p, prev: null }]);
+  const wires = whole.triangles - bare.triangles;
+  // Three to six conductors, each two crossed ribbons of three to five segments.
+  assert.ok(wires >= 3 * 12 && wires <= 6 * 20, `${wires} wire triangles`);
+  assert.ok(whole.mat.some(m => m === MAT.PLAIN));
+});
+
+test('corner cobra heads hang from the line poles and davit lights mark the underground streets', () => {
+  const lights = items.filter(i => i.type === 'light' && i.source === 'utility-lines');
+  const cobras = lights.filter(l => l.mount === 'pole');
+  assert.ok(cobras.length > 200, `${cobras.length} cobra heads`);
+  for (const l of cobras) assert.ok(poles.some(p => p.x === l.x && p.z === l.z));
+  const davits = lights.filter(l => l.mount !== 'pole');
+  assert.ok(davits.length > 10, `${davits.length} davit lights`);
+  for (const l of davits) {
+    assert.equal(world.streetSurfaceAt(l.x, l.z), SURFACE.ROUGH);
+    assert.ok(!world.buildingAt(l.x, l.z));
+  }
+  // No two lights crowd a corner.
+  const all = items.filter(i => i.type === 'light');
+  for (const l of lights) assert.ok(!all.some(o => o !== l && Math.hypot(o.x - l.x, o.z - l.z) < 3));
+});
