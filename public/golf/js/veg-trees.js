@@ -21,6 +21,17 @@ import { weatherSurfaceLight } from './weather-light.js';
 import { createHedgeLeaves } from './veg-hedges.js';
 
 const FLAG = { conifer: 1, redbud: 2, crabapple: 4, keeps: 8 };
+
+// Leaf albedo calibration (linear RGB gains on the species, aerial and survey colour).
+// Street View canopies in Chillicothe read olive and fairly light: (92, 107, 72) sRGB on
+// average against (52, 80, 49) before this. Broadleaves gain most red and blue, so they
+// read yellow-green rather than blue-green; conifers stay darker and cooler.
+export const LEAF_GAIN = { broad: [1.71, 1.16, 1.77], conifer: [1.42, 1.1, 1.42] };
+export function leafAlbedo(colour, conifer = false) {
+  const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : 'broad'];
+  colour.r *= r; colour.g *= g; colour.b *= b;
+  return colour;
+}
 const TRUNK_GIRTH = { 'bur-oak': 1.2, cottonwood: 1.25, sycamore: 1.18, 'silver-maple': 1.1, redbud: .72, crabapple: .75, 'red-cedar': .9, spruce: .85, pine: .9 };
 
 /** Species, crown and trunk for one record. Shared with the canopy shade bake and tests. */
@@ -139,10 +150,11 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const aerial = crownColour(samplePhoto, x, z, cr, conifer, r);
       if (samplePhoto) col.lerp(aerial, .3);
       if (fit?.colour) col.lerp(new THREE.Color(fit.colour), .5);
+      leafAlbedo(col, conifer);
       const autumn = new THREE.Color(species.autumn[Math.floor(r() * species.autumn.length)]);
       autumn.offsetHSL((r() - .5) * .04, 0, (r() - .5) * .08);
       const bark = new THREE.Color(species.bark).multiplyScalar(.68 + .2 * r());
-      bark.r *= 1.06; bark.b *= .9; // weathered bark reads warmer than its grey in photographs
+      bark.b *= .95; // weathered grey-brown, never pink or purple
       const timing = THREE.MathUtils.clamp(species.turn + (r() - .5) * .5, 0, 1);
       const flags = (conifer ? FLAG.conifer : 0) + (species.id === 'redbud' ? FLAG.redbud : 0)
         + (species.id === 'crabapple' ? FLAG.crabapple : 0) + (species.retain > 0 && !conifer ? FLAG.keeps : 0);
