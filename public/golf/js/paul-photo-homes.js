@@ -69,8 +69,11 @@ survey('2nd Street', [1258.55, 2230.84], [
 // line as a sequence of narrow, equally high trees. Only remove matching
 // returns on the open verge shown in 2910–2917. Keep the shade tree opposite.
 survey('Paul Street', [1217.99, 1799.37], [
+  // Sage grey-green siding with pale trim under a dark grey roof; the east
+  // gable is weathered grey boards over faded red paint (2912, December 21).
   [985526401, [2912, 2913, 2917, 2916], {
-    style: siding('#b9b98a', '#65655a', '#d9d4bd'), fit: base(.19),
+    style: { ...siding('#85907b', '#5a5c59', '#d6d5cd'), wall2: { where: 'gables', material: 'wood', colour: '#c4c1b8' } },
+    fit: base(.19),
     add: [sash(.185, .85, '#474d45', .76, 1.12), door(.423, '#5d5146', .82), lamp(.486), sash(.729, 1.21, '#535346'),
       drain(.012), drain(.986), ...side('left', .29, .68), ...side('right', .18, .73), ...side('back', .27, .71)],
     driveway: strip([[1216.28, 1818.16], [1204.71, 1818.19], [1190.77, 1818.06]], 3.25, 'gravel'),

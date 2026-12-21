@@ -810,6 +810,20 @@ r3Scene(4141, 'Wise Street', [528.04, 2063.6], [
   }],
 ]);
 
+// Scene 2510, Woodward Street, looking south-east (June 2026).
+r3Scene(2510, 'Woodward Street', [846.91, 1390.99], [
+  // White lap-sided one-storey house under a grey roof, mostly behind street
+  // trees: a white sash at the north end of its Woodward side and a white
+  // lattice-screened deck at the south end. The derelict two-storey of July
+  // 2023 (2513) is not on this lot any more, but this house is (2510).
+  [73896519, [2510], {
+    style: r3Siding('#efefea', '#7d8180', '#f3f3f0'),
+    fit: r3Base(.45, '#a3a097'),
+    add: [r3Sash(.08, .8, null, 1.0, 1.2),
+      r3Porch(.86, 1, 1.8, 'none', 0, { railing: true, balusterColour: '#f3f3f0', skirt: 'lattice', skirtColour: '#f3f3f0', deckColour: '#a3a097' })],
+  }],
+]);
+
 // Steel carports mapped as closed garages: id -> roof on slim posts.
 const r3Covers = new Map([
   // White arched steel carport on square posts east of the steel garage,
@@ -893,15 +907,9 @@ export const dec21NorthPass = {
 //   982065957 (2659, tenth-photo-homes).
 // - 834730990, a blue steel bus barn with white sliding doors 60 m behind
 //   916883634, is drawn as a house; no photo is within the camera guard (4497).
-// - 73896519 (Woodward) is not removed: east-town notes it as demolished from
-//   2507, but 2510 (June 2026) shows a white one-storey house with a lattice
-//   porch on that lot.
 // - 635255533 (4273): the 8 x 6.75 m outline covers only part of a large white
 //   L-plan house; fitted for colour and openings only.
 // - 1025194482 (1125 Cherry) is a modern brick and EIFS civic building with a
 //   sally port, drawn as a house; its outline is unknown.
-// - 979181677 (0521, calhoun-montgomery) is a white ranch drawn as a red-brown
-//   metal building; 985526401 (2912, paul-photo-homes) has the wrong colour;
-//   827678029 (2637, easton-photo-homes) misses its porch; 133924603 (2648) is
-//   a white metal shop with three overhead doors drawn as a house.
-// - 3121: the recycling centre's sign is missing (edgerton-freight).
+// - Fixed in their own modules on December 21: 979181677 (0521), 985526401
+//   (2912), 827678029 (2637), 133924603 (2648) and the Hope Haven sign (3121).

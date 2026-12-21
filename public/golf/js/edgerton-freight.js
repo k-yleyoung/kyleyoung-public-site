@@ -29,8 +29,13 @@ const floor = (level,parts) => ({floor:level,foundation:{height:.18,colour:'#938
 const sites = new Map([
   [hall,{
     anchor:[924.4,1999.8],front:Math.PI-.011,style:sheet('#e1e2dc'),
-    fit:floor(234.43,[roof(940.2,2009.81,31.42,20.38,1.56,5.37,7.31,234.18),
+    // Hope Haven's white board with teal lettering stands on two posts 1.3 m off the north
+    // wall (3121, December 21). The fitted sign builder draws boards, not posts, so the board
+    // is drawn on the wall behind where it stands.
+    fit:{...floor(234.43,[roof(940.2,2009.81,31.42,20.38,1.56,5.37,7.31,234.18),
       roof(981.19,2011.23,51.13,24.02,1.56,5.54,7.99,234.18)]),
+      signText:['Hope Haven Recycling Center','A division of Hope Haven Industries, Inc.'],
+      signAt:{face:'back',u0:.372,u1:.426,y0:1.1,y1:2.6,out:.06,board:'#f3f4f1',ink:'#1f4f5c'}},
     streetReference:{street:'Herriman Street',camera:[855.27,1985.49],views:[3109,3108,663,660],maxDistance:73},
     add:[...bands,...docks.map(x=>shutter((x-924.6)/82.2,3.21,4.47)),
       shutter(.475,4.2,4.57),shutter(.868,4.2,4.57),

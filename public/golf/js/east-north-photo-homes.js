@@ -686,8 +686,11 @@ enSurvey('Maple Street', [700.6, 1177.91], [
   // Not a house: a white ribbed-steel shop under a silver standing-seam gable,
   // its long east eave wall to Maple. A small gabled white-steel entry with
   // brown trim and a white door, a wide white roll-up door, a red banner sign,
-  // a second roll-up door with a brown panel above (2648).
+  // a second roll-up door with a brown panel above (2648). Mapped as a house;
+  // drawn as the industrial shop it is (December 21). Only these two overhead
+  // doors and the entry show in 2648.
   [133924603, [2648], {
+    from: 'house', kind: 'industrial',
     style: enMetalRoof('metal', '#eef0ee', '#b9bcbc', '#f2f2ef', { form: 'other', storeys: 1, metalPanelWidth: .9 }),
     fit: enBase(.1, '#a29f98'),
     keep: () => false,
@@ -845,6 +848,11 @@ export const eastNorthPass = {
   fit(b) {
     if (!b || b.style?.source === 'seen' || b.fit?.streetReference) return b;
     const spec = enHomes.get(b.id);
-    return spec ? enApplyStreetFit(b, { amend: enPlain, ...spec }) : b;
+    if (!spec) return b;
+    // `from`/`kind` re-kind a building the map types wrongly, only from the kind it was mapped with.
+    const { from, kind, ...survey } = spec;
+    if (from && b.kind !== from && b.kind !== kind) return b;
+    const fitted = enApplyStreetFit(b, { amend: enPlain, ...survey });
+    return fitted === b || !kind ? fitted : { ...fitted, kind };
   },
 };
