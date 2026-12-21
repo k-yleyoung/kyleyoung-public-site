@@ -21,14 +21,7 @@ export function rectDistance(x, z, x0, z0, x1, z1) {
 // shaders. Turning to their tiles for the first time could stall for 200 ms.
 // Reuse the tile materials and geometry. No photos or extra meshes are drawn.
 export function prepareGroundPrograms(scene, tiles) {
-  const seen = new Set(), batch = new THREE.Group();
-  for (const tile of tiles) {
-    if (tile.mode === 'hidden') continue;
-    const key = JSON.stringify(tile.material.defines);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    batch.add(new THREE.Mesh(tile.far.geometry, tile.material));
-  }
+  const batch = groundProgramBatch(tiles);
   if (!batch.children.length) return;
   // Program keys include the active render target and light counts.
   // Compiling before the first frame would include inactive vehicle lights
@@ -39,6 +32,19 @@ export function prepareGroundPrograms(scene, tiles) {
     previous.call(this, renderer, world, camera, ...args);
     renderer.compile(batch, camera, scene);
   };
+}
+
+/** One mesh per distinct ground program among the shown tiles, for compiling ahead of their first draw. */
+export function groundProgramBatch(tiles) {
+  const seen = new Set(), batch = new THREE.Group();
+  for (const tile of tiles) {
+    if (tile.mode === 'hidden') continue;
+    const key = JSON.stringify(tile.material.defines);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    batch.add(new THREE.Mesh(tile.far.geometry, tile.material));
+  }
+  return batch;
 }
 
 // Keep the skirts beside the patch that owns them. A camera looking

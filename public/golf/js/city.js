@@ -5,7 +5,7 @@ import { addHomeSites } from './home-listings.js';
 import { LocalWallet } from './roam-economy.js';
 import { cityLighting } from './city-lighting.js';
 import { installSky } from './gfx-sky.js';
-import { canvasAntialias } from './gfx-quality.js';
+import { canvasAntialias, gfxPath } from './gfx-quality.js';
 import { watchDirectFrames } from './gfx-canvas-aa.js';
 import { preferGPU } from './gallery-renderer.js';
 import * as THREE from 'three';
@@ -13,7 +13,8 @@ import { QUALITY, graphicsQuality } from './config.js';
 import { DisplayQuality } from './display-quality.js';
 import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
-import { prepareGroundPrograms } from './tiles.js';
+import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
+import { warmPrograms, within } from './program-warmup.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
@@ -27,6 +28,12 @@ import { RoamNet } from './roam-net.js';
 import { NetHud, NameTags } from './hud-net.js';
 
 const el = (id) => document.getElementById(id);
+// How long the loading screen waits for the frame pipeline, the shader programs and the first frame. Past these
+// the city opens anyway and the rest finishes during play, as before.
+const LIGHTING_WAIT_MS = 8000;
+const PROGRAM_WAIT_MS = 25000;
+const FIRST_FRAME_WAIT_MS = 15000;
+const LATE = Symbol('late');
 class GraphicsError extends Error {
   constructor(message, cause) {
     super(message, { cause });
@@ -72,9 +79,24 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   });
   canvas.addEventListener('webglcontextrestored', () => updateGraphics(false));
 
+  // Start the frame pipeline (WebGPU device and passes, or the WebGL post) while the city is built, so the first
+  // frame the player sees already uses it and its programs. A failure leaves direct rendering, as before.
+  const lightingStart = cityLighting(renderer, tier).catch(error => {
+    console.warn('City lighting is unavailable.', error);
+    return null;
+  });
+  let lightingSettled = null;
+  lightingStart.then(value => { lightingSettled = { value }; });
+  // Shader warm-up (program-warmup.js). The pipelines draw offscreen unless this tier draws directly (or WebGPU failed).
+  let predicted = false;
+  const warmFor = offscreen => warmPrograms(renderer, scene, camera, {
+    offscreen, extra: [groundProgramBatch(view.terrain.tiles)], timeoutMs: PROGRAM_WAIT_MS,
+  });
   try {
     onStage('Preparing streets and buildings…');
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Link shader programs on the driver's worker threads (see program-warmup.js).
+    renderer.extensions.get('KHR_parallel_shader_compile');
     renderer.setDrawingBufferSize(innerWidth, innerHeight, display.resize(innerWidth, innerHeight, devicePixelRatio));
     scene = new THREE.Scene();
     // The city root is always identity. Rebuilding it forces even static child
@@ -82,13 +104,20 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     scene.matrixAutoUpdate = false;
     camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 7000);
     view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl, onProgress: f => onProgress(0.4 + 0.48 * f) });
+    performance.mark('cta:view-built');
     if (!scene.background) scene.background = SKY.fog.clone();
     if (!scene.fog) scene.fog = new THREE.FogExp2(SKY.fog.getHex(), SKY.fogDensity * 0.85);
     installSky(scene, view.textures?.weatherUniforms, tier);
     const [sx, sz] = world.course.spawn?.pos ?? [160, 215];
     onStage('Preparing your starting area…');
+    // Hand the city's programs to the driver now: they link on its threads while the starting area and the player are
+    // built below. Light counts are part of every program key; this pass has the world's own lights, which is what
+    // the first frames draw with (fire-fx.js hides its firelights while nothing burns).
+    predicted = lightingSettled ? !!lightingSettled.value : gfxPath(tier, preferGPU(), location.search) !== null;
+    warmFor(predicted);
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350 });
+    performance.mark('cta:city-built');
     onProgress(1);
   } catch (cause) {
     if (cause?.name === 'WorldLoadError') throw cause;
@@ -119,12 +148,24 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       embedded: { onExit: (message) => roam?.endGolf(message) },
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
-    cityLighting(renderer, tier).then(lighting => {
+    // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects),
+    // with its firelights still lit, the state a fire draws with.
+    let warming = warmFor(predicted);
+    const attachLighting = lighting => {
       roam.lighting = lighting;
       prepareGroundPrograms(scene, view.terrain.tiles);
-    });
+    };
+    // A slow graphics device joins later, as it always did, instead of holding the loading screen.
+    const lighting = await within(lightingStart, LIGHTING_WAIT_MS, LATE);
+    if (lighting === LATE) lightingStart.then(attachLighting);
+    else attachLighting(lighting);
     addEventListener('resize', resize);
     resize();
+    // The pipeline started otherwise than expected (or is still starting): the first frames draw to the canvas.
+    if (!!roam.lighting !== predicted) warming = warmFor(!!roam.lighting);
+    // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
+    const warm = await warming;
+    performance.mark('cta:programs-ready', { detail: warm });
 
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
@@ -170,6 +211,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const directFrames = renderer.getContextAttributes()?.antialias ? null : watchDirectFrames(renderer);
     const timer = new THREE.Timer();
     timer.connect(document);
+    // The first frame still uploads the city's buffers and textures: draw it behind the loading screen.
+    let firstFrame;
+    const firstFrameDrawn = new Promise(resolve => { firstFrame = resolve; });
     renderer.setAnimationLoop(t => {
       timer.update(t);
       if (link.status !== 'online' || graphicsLost) return;
@@ -191,6 +235,11 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       directFrames?.begin();
       roam.frame(Math.max(0, Math.min(seconds, 0.1)));
       directFrames?.end(roam.lighting?.presented !== shown);
+      if (firstFrame) {
+        firstFrame();
+        firstFrame = null;
+        performance.mark('cta:first-frame');
+      }
     });
     setTimeout(() => { suggestClub(150); puttPower(5); }, 300);
 
@@ -208,6 +257,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
         stats: () => net.stats(),
       },
     };
+    await within(firstFrameDrawn, FIRST_FRAME_WAIT_MS);
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }

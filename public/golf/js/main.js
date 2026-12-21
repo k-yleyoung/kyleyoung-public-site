@@ -22,6 +22,8 @@ function showStatus() {
   if (link.stopped) return;
   const online = link.status === 'online';
   gate.hidden = online && ready && !graphicsLost;
+  // Load milestones for local/play/perf/bench.mjs: cta:map-files … cta:city-shown.
+  if (gate.hidden && !performance.getEntriesByName('cta:city-shown').length) performance.mark('cta:city-shown');
   if (gate.hidden) return;
   if (graphicsLost) {
     gate.dataset.phase = 'graphics';
@@ -57,7 +59,10 @@ async function prepareWorld(dataUrl) {
     import('./map-files.js').then(({ readMapFiles }) => readMapFiles(dataUrl, fraction => progress(0.4 * fraction))),
     import('./world.js'),
   ]);
-  return assembleWorld(files);
+  performance.mark('cta:map-files');
+  const world = assembleWorld(files);
+  performance.mark('cta:world-assembled');
+  return world;
 }
 
 async function prepare() {
