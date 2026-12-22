@@ -33,7 +33,7 @@ const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.min(255, Math.round(pars
 
 /** A clipped evergreen: a low dome with a lumpy surface, widest near the ground. */
 function bush([cx, cz, w, h, colour]) {
-  const g = group({ near: true, at: [cx, cz] }), sides = 11, rows = [[-.03, .84], [.24, 1], [.56, .91], [.83, .6]];
+  const g = group({ near: true, at: [cx, cz] }), sides = 10, rows = [[-.03, .84], [.24, 1], [.56, .91], [.83, .6]];
   const at = (i, k) => {
     const a = k % sides / sides * Math.PI * 2, [y, r] = rows[i], lump = 1 + .1 * (noise(i * 31 + k % sides + cz) - .5) * 2;
     return [cx + Math.cos(a) * w / 2 * r * lump, h * (y + (i ? .05 * (noise(i * 17 + k % sides + cx) - .5) : 0)), cz + Math.sin(a) * w / 2 * r * lump];
@@ -46,15 +46,14 @@ function bush([cx, cz, w, h, colour]) {
   return g.data();
 }
 
-/** Tall ornamental grass: green blades that turn to straw above the middle and lean out of the clump. */
+/** Tall ornamental grass: a low green core, and thin straw blades that lean out of it. */
 function grass([cx, cz, w, h]) {
-  const g = group({ near: true, at: [cx, cz] }), straw = ['#b09a5c', '#a08a4c', '#bda768', '#8f8148'], n = Math.round(w * 17);
+  const g = group({ near: true, at: [cx, cz] }), straw = ['#b09a5c', '#a08a4c', '#bda768', '#8f8148', '#7f7d45'], n = Math.round(w * 32);
   for (let i = 0; i < n; i++) {
-    const a = i * 2.39996, far = Math.sqrt((i + .5) / n), tall = h * (.72 + .28 * noise(i + cz)) * (1 - .22 * far), r = w * .33 * far, lean = (.12 + .3 * far) * w * .5;
-    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, turn = a + 1.57 + (noise(i * 3 + cx) - .5) * 2, [bx, bz] = [Math.cos(turn) * .05, Math.sin(turn) * .05];
-    const p = (t, side) => [x + Math.cos(a) * lean * t * t + bx * side, tall * t - .04, z + Math.sin(a) * lean * t * t + bz * side];
-    g.face([p(0, -1), p(0, 1), p(.5, 1.1), p(.5, -1.1)], i % 3 ? '#6d7440' : '#586b36');
-    g.face([p(.5, -1.1), p(.5, 1.1), p(1, 0)], straw[i % 4]);
+    const a = i * 2.39996, far = Math.sqrt((i + .5) / n), low = h * (.42 - .3 * far), tall = h * (.74 + .26 * noise(i + cz)) * (1 - .2 * far);
+    const r = w * .4 * far, lean = (.05 + .2 * far) * w * .5, turn = a + 1.57 + (noise(i * 3 + cx) - .5) * 2, [bx, bz] = [Math.cos(turn) * .05, Math.sin(turn) * .05];
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    g.face([[x - bx, low, z - bz], [x + bx, low, z + bz], [x + Math.cos(a) * lean, tall, z + Math.sin(a) * lean]], straw[i % 5]);
   }
   return g.data();
 }
@@ -132,7 +131,7 @@ export function withCourthouseLawn(course) {
   const i = course.buildings.findIndex(b => b?.id === COURTHOUSE);
   const b = course.buildings[i];
   if (!b || b.fit?.streetDetails || Math.hypot(b.poly[0][0] - 210.5, b.poly[0][1] - 1675.1) > 3) return;
-  details ??= [kiosk(), memorial(), ...LAWN_BUSHES.map(bush), ...LAWN_GRASS.map(grass)];
+  details ??= [kiosk(), memorial(), ...LAWN_BUSHES.map(bush), ...LAWN_GRASS.flatMap(row => [bush([row[0], row[1], row[2] * .86, row[3] * .5, '#6b7340']), grass(row)])];
   solids ??= [square(KIOSK, .95), ...STONES.map(slabOf), ...FLAGS.map(f => square(f.c, .16))].map(poly => ({ id: COURTHOUSE, poly }));
   course.buildings[i] = { ...b, fit: { ...b.fit, features: [...(b.fit?.features ?? []), ...LAWN_SHRUBS], streetDetails: details }, venueSolids: [...(b.venueSolids ?? []), ...solids] };
   course.photoTrees = [...(course.photoTrees ?? []), ...LAWN_TREES];
