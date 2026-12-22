@@ -102,6 +102,16 @@ function writeBack(f, a) {
   f.stall = a.stall;
 }
 
+/** A knock: `slow` of the speed goes, it rolls by `roll` (radians a second), and with `up` it leaves the ground at that speed. */
+export function knock(f, { slow = 0, roll = 0, up = null } = {}) {
+  const a = airframe(f);
+  for (let k = 0; k < 3; k++) a.v[k] *= 1 - slow;
+  a.p += roll;
+  a.hold = null;
+  if (up !== null) { a.v[1] = up; f.altitude += 0.05; if (f.y != null) f.y += 0.05; }
+  writeBack(f, a);
+}
+
 /**
  * What the pilot wants, from the game's intent. `back`: climb by pulling back (comfort setting) instead of pushing up.
  * The touch pedals say Up and Down and a pad's triggers work the lever in full flight, so those never turn over.
@@ -154,8 +164,8 @@ export function airStep(f, dt, s, env = {}) {
     } else {
       const spare = 0.86 * lifting, most = spare > 1.03 ? Math.acos(1 / Math.min(12, spare)) : 0.1;
       let lean = Math.min(env.lean ?? t.lean * (0.66 + 0.34 * a.held), most);
-      if (alt < 45) lean = Math.min(lean, 0.12 + (alt / 45) * 1.1 * Math.min(1, 26 / f.spec.span) + alt / (f.spec.span * 0.9)); // the wingtips stay off the ground
-      const off = clamp(s.bank ?? s.steer * lean, -most, most) - bank, turn = Math.atan2(Math.sin(off), Math.cos(off));
+      if (alt < 45) lean = Math.min(lean, 0.8 * Math.asin(Math.min(1, (f.spec.height * (f.spec.prop ? 1.3 : 0.7) + alt) / (f.spec.span * 0.5)))); // the wingtips stay off the ground
+      const off = clamp(s.bank ?? s.steer * lean, -lean, lean) - bank, turn = Math.atan2(Math.sin(off), Math.cos(off));
       roll = clamp(turn * (3.6 / (1 + 3 * t.lag)), -t.roll * 0.85 * grip, t.roll * 0.85 * grip);
       let want = s.lift > 0 ? s.lift * t.climb * 1.2 : s.lift * Math.min(t.climb * 1.4, speed * 0.5);
       if (s.climb !== undefined) { want = s.climb; a.hold = null; } else if (Math.abs(s.lift) < 0.05) { // let go: it keeps the height it had, and clear of the ground

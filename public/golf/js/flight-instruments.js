@@ -1,5 +1,6 @@
 import { h } from './hud-roam.js';
 import { approachTo } from './airshow-pilot.js';
+import { hurtNote } from './flight-damage.js';
 import { FIELD } from './municipal-ramp.js';
 
 /**
@@ -40,6 +41,7 @@ export function instruments(trip, sights) {
     label = h('span'),
     telemetry = h('div'),
     gps = h('div'),
+    damage = h('div', { class: 'air-hint' }), // flight-damage.js
     hint = h('div', { class: 'air-hint' }),
     radio = h('div', { class: 'air-hint air-radio' }); // air traffic radio and short notes (airport-life.js)
   const camera = button('View', () => {
@@ -60,6 +62,7 @@ export function instruments(trip, sights) {
     banner,
     telemetry,
     gps,
+    damage,
     hint,
     radio,
     h(
@@ -76,7 +79,7 @@ export function instruments(trip, sights) {
   document.body.append(ui);
   let last = '';
   let said = -1e9;
-  radio.hidden = true;
+  radio.hidden = damage.hidden = true;
   return {
     remove() {
       ui.remove();
@@ -109,8 +112,10 @@ export function instruments(trip, sights) {
       route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
       const full = !!f.manual && !!trip.full, coming = f.manual && f.phase === 'cruise' ? approachNote(f, trip.ground) : null;
       const lever = full && f.phase === 'cruise' ? Math.round((f.lever ?? 0.75) * 20) * 5 : null;
+      const hurt = f.hurt ? hurtNote(f.hurt) : null;
       const now = [
         full,
+        hurt,
         coming,
         lever,
         f.stall > 0.3,
@@ -153,10 +158,12 @@ export function instruments(trip, sights) {
         String(course).padStart(3, '0') +
         '°' + (lever === null ? '' : ' · Power ' + lever + '%') + (f.load > 1.8 && f.phase === 'cruise' ? ` · ${Math.round(f.load)} g` : '');
       gps.textContent = guide.text;
+      damage.hidden = !hurt;
+      damage.textContent = hurt ?? '';
       land.hidden = (!['cruise', 'parked'].includes(f.phase) && !trip.atRest) || (f.manual && f.phase === 'parked');
       land.textContent = trip.atRest ? 'To the runway' : f.phase === 'parked' ? 'Again' : 'Land';
       assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
-      controls.hidden = !f.manual;
+      controls.hidden = !f.manual || !!trip.r.input?.touch; // on a phone it is in the pause menu's control settings
       controls.textContent = full ? 'Full control' : 'Simple';
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
       const touch = !!trip.r.input?.touch; // a phone has the stick and the Up / Down pedals, not keys
@@ -177,7 +184,7 @@ export function instruments(trip, sights) {
           : f.stall > 0.3 && f.altitude > 0.3 ? (touch ? 'Stalling · Nose down, Boost' : `Stalling · ${trip.r.comfort?.pitch === 'back' ? 'W' : 'S'} lowers the nose · Shift power`)
           : coming ? coming
           : full
-            ? touch ? 'Stick rolls and pulls · Boost and Slow set the power' : `A / D roll · W / S ${trip.r.comfort?.pitch === 'back' ? 'down / up' : 'up / down'} · Shift / Space power · H simple`
+            ? touch ? 'Stick rolls and pulls · Up / Down too · Boost and Slow set the power' : `A / D roll · W / S ${trip.r.comfort?.pitch === 'back' ? 'down / up' : 'up / down'} · Shift / Space power · H simple`
           : touch
             ? 'Steer with the stick · Pedals change altitude'
             : 'Bank A / D · Climb W / S · Shift fast · Space slow · L land · H full control';
@@ -186,7 +193,8 @@ export function instruments(trip, sights) {
           Math.abs(f.side) < 1
             ? 'Centered · Hold steady'
             : Math.round(Math.abs(f.side)) + ' m ' + (f.side > 0 ? 'right · Move left' : 'left · Move right');
-      if (f.score !== null && f.score !== undefined) note = 'Centerline score  ' + f.score + ' / 100';
+      if (f.phase === 'ground' && f.hurt?.engine <= 0) note = touch ? 'The engine is dead · Get out' : 'The engine is dead · E get out';
+      else if (f.score !== null && f.score !== undefined) note = (f.arrived ? f.arrived + ' · ' : '') + 'Centerline ' + f.score + ' / 100';
       hint.textContent = note;
     },
   };
@@ -242,12 +250,14 @@ export function chuteStrip(r, c) {
 export function airSound(sound, spec) {
   const mix = sound?.air?.(spec) ?? null;
   if (!mix) return null;
-  let horn = 0, shudder = 0;
+  let horn = 0, shudder = 0, miss = 0;
   return {
     ...mix,
     update(f, dt = 1 / 60) {
       mix.update(f);
       const k = f.phase === 'cruise' && f.altitude > 0.3 ? f.stall ?? 0 : 0;
+      const h = f.hurt;
+      if (h && h.engine > 0 && h.engine < 0.72 && (miss -= dt) <= 0) { miss = 0.12 + Math.random() * h.engine * 0.7; sound.noise?.(0.09, { type: 'lowpass', freq: 260, q: 1.2, gain: 0.4 }); } // it misses
       horn = k > 0.2 ? horn - dt : 0;
       shudder = k > 0.4 ? shudder - dt : 0;
       if (k > 0.2 && horn <= 0) { horn = spec.prop ? 0.21 : 0.3; sound.tone?.(spec.prop ? 610 + 120 * k : 940, spec.prop ? 0.25 : 0.16, { type: spec.prop ? 'sawtooth' : 'square', gain: 0.03 + 0.03 * k }); }

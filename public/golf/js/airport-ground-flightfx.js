@@ -148,11 +148,39 @@ export class FlightFx {
       }
     } else if (f.phase === 'cruise' && f.air) this.aloft(dt, f, spec, env, ground);
     else this.carry = 0;
+    if (f.hurt) this.trouble(dt, f, spec, ground);
     const last2 = this.last ?? (this.last = {});
     last2.phase = f.phase; last2.startT = f.startT ?? 0; last2.engine = f.engine; last2.touchdownAt = f.touchdownAt; last2.bounceAt = f.bounceAt;
     this.uniforms.uLight.value = 1 - 0.72 * (env.night ?? 0);
     this.uniforms.uViewport.value = env.viewport ?? 800;
     this.step(dt);
+  }
+
+  /** What a knocked engine trails, and the sparks and dirt of a slide on the belly. */
+  trouble(dt, f, spec, ground) {
+    const h = f.hurt, s = Math.sin(f.heading), c = Math.cos(f.heading), y = ground + f.altitude + spec.height * 0.95;
+    if (h.engine < 0.72 && (h.engine > 0 || f.speed > 8)) {
+      this.oil = (this.oil ?? 0) + dt * (h.engine > 0 ? 24 : 9);
+      const from = spec.prop ? spec.span * 0.24 : -spec.span * 0.34;
+      while (this.oil >= 1) {
+        this.oil -= 1;
+        const back = from - rand(0, f.speed * dt);
+        this.spawn(f.x + s * back + rand(-0.2, 0.2), y + Math.sin(f.pitch) * back, f.z - c * back + rand(-0.2, 0.2), s * f.speed * 0.25, rand(0, 0.7) + f.climb * 0.2, -c * f.speed * 0.25,
+          rand(1.1, 2), 0.35, rand(2.2, 3.8), h.engine > 0 ? 0.52 : 0.28, 0.4, h.engine > 0 ? 0.95 : 0.7);
+      }
+    }
+    if (h.gear < 0.5 && f.phase === 'ground' && f.speed > 2) {
+      this.scrape = (this.scrape ?? 0) + dt * Math.min(60, 14 + f.speed * 1.2);
+      while (this.scrape >= 1) {
+        this.scrape -= 1;
+        const along = rand(-spec.span * 0.3, spec.span * 0.2), side = rand(-0.9, 0.9);
+        this.spawn(f.x + s * along + c * side, ground + 0.1, f.z - c * along + s * side, s * f.speed * 0.4 + c * side, rand(0.6, 2.2), -c * f.speed * 0.4 + s * side, rand(0.7, 1.5), 0.4, rand(1.8, 3.6), 0.36, 0.15);
+      }
+    }
+  }
+  /** Leaves, twigs and dirt thrown up where something was hit, or a splash. */
+  burst(x, y, z, vx = 0, vz = 0, k = 1) {
+    for (let n = 0; n < 16 * k; n++) this.spawn(x + rand(-1, 1), y + rand(-0.8, 0.8), z + rand(-1, 1), vx * rand(0.1, 0.5) + rand(-3, 3), rand(-1, 3), vz * rand(0.1, 0.5) + rand(-3, 3), rand(0.7, 1.5), 0.3, rand(0.8, 2.2), 0.55, 0.05);
   }
 
   /** In the air: what the aircraft stirs up below it and pulls out of the air. */

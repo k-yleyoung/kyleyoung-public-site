@@ -13,7 +13,9 @@ import { FlightMotion } from './aircraft-motion.js';
 import { COCKPIT, SEATS } from './aircraft-cockpit.js';
 import { FlightPanel } from './flight-panel.js';
 import { FlightFx } from './airport-ground-flightfx.js';
-import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
+import { brushWith, crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
+import { arrival, isHurt, lostParts, soundAirframe, strike, wear } from './flight-damage.js';
+import { knock } from './flight-model.js';
 import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron, toRunway } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
@@ -240,15 +242,18 @@ export class RiverAir {
     const book = this.life?.fleet?.book;
     this.frame = frame ?? (manual && book ? book.take(book.frames.find((a) => a.spec === spec && a.home && a.state === 'parked')) : null);
     this.state.assist = this.assist;
+    if (manual) this.state.hurt = frame?.hurt ?? soundAirframe(); // as it was left (flight-damage.js)
     // what is under the wheels: the country, or a bridge deck when they are above it
     this.wheels = Infinity;
     this.ground = (x, z, y = this.wheels) => (r.world.heightAt ? r.world.heightAt(x, z, y + 0.5) : r.world.terrainHeightAt(x, z));
     this.fx = manual ? new FlightFx(r.scene, r.game.sound) : null;
+    if (manual && r.scene) this.chute.person(); // ready before anybody jumps
     this.eye = new FlightEye();
     this.veil ??= new Veil();
     this.group = new THREE.Group();
     this.bird = aircraft(spec, false);
     prepare(spec.id, 2); prepare(spec.id, COCKPIT); // made while the engine starts
+    if (this.state.hurt) lostParts(this.state.hurt, this.bird.rig.lost);
     this.motion = new FlightMotion(this.bird); // controls, gear, wheels and the bumps on the way (aircraft-motion.js)
     if (!manual) Object.assign(this.bird.rig, { gear: 0, dirty: true });
     this.group.add(this.bird.root);
@@ -278,7 +283,7 @@ export class RiverAir {
   /** The leave button says what it does now; in the air it bails out, so touch.js makes it a long press. */
   touchButtons() {
     const f = this.state, high = !!f.manual && f.phase === 'cruise' && f.altitude > 16;
-    this.r.touch?.setMode('vehicle', !f.manual ? 'End flight' : high ? 'Jump out' : 'Get out', 'plane', null, { guard: high });
+    this.r.touch?.setMode('vehicle', !f.manual ? 'End flight' : high ? 'Jump out' : 'Get out', 'plane', null, { guard: high, fullFlight: !!f.manual && this.full }); // touch-layout.js: full control needs the stick both ways
   }
   end(reason = null) {
     if (!this.active) return;
@@ -314,9 +319,10 @@ export class RiverAir {
   }
   /** Stopped on the ground: climb down beside the door and leave the aircraft where it is (airport-fleet.js). */
   exit() {
-    const r = this.r, f = this.state, spec = this.spec;
+    const r = this.r, f = this.state, spec = this.spec, frame = this.frame;
     const [x, z] = doorPoint(spec, f.x, f.z, f.heading);
     this.end('left');
+    if (frame) frame.hurt = isHurt(f.hurt) && !frame.home ? f.hurt : null; // back on its own stand it is put right
     // facing the aircraft, so the camera behind the player looks at it rather than into the fuselage
     const face = f.heading + Math.PI / 2;
     Promise.resolve(r.teleport?.(x, z, face)).then(() => { if (r.cam) { r.cam.yaw = face; r.cam.fresh = true; } }).catch(() => {});
@@ -341,6 +347,49 @@ export class RiverAir {
     const f = this.state, spec = this.spec;
     this.life?.traffic.debris(spec.id, f, spec.span, e.y);
     this.crash({ kind: 'midair', point: [e.x, e.y, e.z], parts: ['collision'] }, false);
+  }
+  /** Something the pilot has to know now, whatever was said a moment ago. */
+  tell(text) { if (!text) return; this.hintAt = -9; this.hint(text); }
+  /** The airframe's own troubles after a flight step: what it brushes low down, and an engine running out of oil. Returns a crash, or null. */
+  trouble(dt) {
+    const f = this.state, h = f.hurt, sound = this.r.game?.sound;
+    this.tell(wear(h, dt));
+    if (h.engine <= 0) f.engine = Math.max(0, (f.engine ?? 1) - dt * 0.8);
+    const met = brushWith(f, this.spec, this.r.world, this.ground, h.tree);
+    if (!met) return null;
+    if (met.crash) return met.crash;
+    if (met.tree < 0 && h.scrape > 0) return null;
+    h.scrape = 0.4;
+    h.tree = met.tree;
+    if (h[met.part] >= 1) return { kind: met.tree < 0 ? 'ground' : 'tree', point: met.at, parts: [met.part === 'nose' ? 'nose' : 'wing'] };
+    this.tell(strike(h, met.part, met.amount) ?? (met.tree < 0 ? 'Wingtip on the ground' : 'Clipped a tree'));
+    lostParts(h, this.bird.rig.lost);
+    this.bird.rig.dirty = true;
+    knock(f, { slow: 0.05 + 0.1 * met.amount, roll: (met.part === 'right' ? 1 : met.part === 'left' ? -1 : 0) * (0.4 + met.amount) * (met.tree < 0 ? -1 : 1) });
+    this.fx?.burst(met.at[0], met.at[1], met.at[2], Math.sin(f.heading) * f.speed, -Math.cos(f.heading) * f.speed);
+    sound?.noise?.(0.34, { type: 'bandpass', freq: 520, q: 0.7, gain: 0.5 });
+    sound?.noise?.(0.2, { type: 'lowpass', freq: 150, q: 1, gain: 0.7 });
+    return null;
+  }
+  /** The wheels meet the ground by hand: how it went, what it broke, and whether it stays down. */
+  touchdown(hit) {
+    const f = this.state, h = f.hurt, sink = Math.max(0, -f.climb), a = arrival(sink, !!hit.field), folded = h ? h.gear < 0.5 : false;
+    if (h && a.gear) {
+      strike(h, 'gear', a.gear);
+      lostParts(h, this.bird.rig.lost);
+      this.bird.rig.dirty = true;
+    }
+    if (this.full && a.bounce && !folded && (!h || h.gear >= 0.5) && f.speed > 15) { // full control: too hard and it is in the air again
+      f.bounceAt = f.elapsed;
+      knock(f, { up: sink * a.bounce });
+      this.tell(`${a.name} · It bounced · Hold it off`);
+      return;
+    }
+    const offset = hit.runway ? Math.abs(hit.runway.offset) : null;
+    Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, y: null, air: null, touchdownAt: f.elapsed, arrived: folded ? 'Down on its belly' : a.name,
+      score: offset === null ? null : Math.max(0, Math.round(100 - 5.7 * offset)) });
+    this.tell(folded || a.gear >= 1 ? `${f.arrived} · Stay in until it stops` : `${a.name}${offset === null ? '' : ` · ${offset < 1 ? 'on the centerline' : `${Math.round(offset)} m off the centerline`}`}`);
+    this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
   }
   hint(text) {
     if (this.r.time - (this.hintAt ?? -9) < 3) return;
@@ -414,11 +463,9 @@ export class RiverAir {
     if (f.spec) {
       let hit = crashProbe(f, this.spec, r.world, this.ground);
       if (manual) hit = classifyArrival(hit, f, this.spec, r.world);
+      if (f.hurt && (!hit || hit.kind === 'touchdown')) hit = this.trouble(dt) ?? hit;
       if (hit?.kind === 'touchdown' && manual) {
-        // down on the wheels by hand, on runway 14/32 or a gentle field landing: roll out under the pilot's control
-        Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, y: null, air: null, touchdownAt: f.elapsed,
-          score: hit.runway ? Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) : null });
-        this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
+        this.touchdown(hit); // on runway 14/32 or a field: it rolls out under the pilot's control
       } else if (hit?.kind === 'touchdown') {
         // flown down by hand onto runway 14/32: wheels on, score the centreline, roll out ahead
         Object.assign(f, { phase: 'brake', free: true, altitude: 0, climb: 0, y: null, air: null, score: Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) });
@@ -498,7 +545,8 @@ export class RiverAir {
     const model = this.bird,
       plane = model.root;
     plane.visible = f.view !== 2;
-    this.motion.place(dt, f, { y: height + f.altitude, bank, still, wind: Math.hypot(r.visibleWeather?.windX ?? 2, r.visibleWeather?.windZ ?? 2) });
+    const belly = f.hurt?.gear < 0.5 && f.altitude < 0.3 ? 0.42 * spec.height : 0; // no legs under it
+    this.motion.place(dt, f, { y: height + f.altitude - belly, bank, still, wind: Math.hypot(r.visibleWeather?.windX ?? 2, r.visibleWeather?.windZ ?? 2) });
     if (this.field) this.field.visible = f.x > 1650;
     if (this.shade) {
       this.shade.visible = landing && f.view !== 2;
