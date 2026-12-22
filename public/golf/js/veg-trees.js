@@ -26,7 +26,7 @@ const FLAG = { conifer: 1, redbud: 2, crabapple: 4, keeps: 8 };
 // Street View canopies in Chillicothe read olive and fairly light: (92, 107, 72) sRGB on
 // average against (52, 80, 49) before this. Broadleaves gain most red and blue, so they
 // read yellow-green rather than blue-green; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [1.71, 1.16, 1.77], conifer: [1.42, 1.1, 1.42] };
+export const LEAF_GAIN = { broad: [1.6, 1.16, 1.6], conifer: [1.35, 1.1, 1.32] };
 export function leafAlbedo(colour, conifer = false) {
   const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;

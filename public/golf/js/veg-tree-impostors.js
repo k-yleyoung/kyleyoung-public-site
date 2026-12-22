@@ -121,6 +121,13 @@ export function impostorAtlas(templates) {
               // Normal in (across, up, toward the viewer) for the side view, (x, up, z) for the top.
               const da = (a - hit.c.x) / hit.r, db = (b - (v === 0 ? hit.c.y : hit.c.z)) / hit.r, dc = (depth - (v === 0 ? hit.c.z : hit.c.y)) / hit.r;
               if (v === 0) { nx = da; ny = db; nz = dc; } else { nx = da; ny = dc; nz = db; }
+              // As on the near model: mostly the crown's own roundness, a quarter the mass's.
+              const px = a, py = v === 0 ? b : depth, pz = v === 0 ? depth : b;
+              let ox = px - hull.centre.x, oy = (py - hull.centre.y) * 1.25, oz = pz - hull.centre.z;
+              const ol = Math.hypot(ox, oy, oz) || 1;
+              nx = .75 * ox / ol + .25 * nx; ny = .75 * oy / ol + .25 * ny; nz = .75 * oz / ol + .25 * nz;
+              const nl = Math.hypot(nx, ny, nz) || 1;
+              nx /= nl; ny /= nl; nz /= nl;
             } else {
               const hit = hullHit(hull, a, b, axis);
               if (!hit) continue;
