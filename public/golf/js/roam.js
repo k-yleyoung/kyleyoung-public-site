@@ -2058,9 +2058,16 @@ export class Roam {
     let pos = board;
     let route = null;
     let text = job.unlocked ? 'Talk to Cora to replay.' : 'Talk to Cora at clubhouse check-in.';
-    if (job.stage === 'ride') {
-      const truck = this.vehicles.get(loanerId);
-      if (truck && !truck.driver && !truck.wrecked) {
+    const truck = this.vehicles.get(loanerId);
+    const truckFree = truck && !truck.driver && !truck.wrecked;
+    // On foot with a drive ahead and the pickup wrecked or gone: another car is lent, as on every other job (town-tape-field.js car).
+    const walking = p.mode === 'foot' && (job.stage === 'ride' ? !truckFree : job.stage === 'return' || (job.stage === 'pickup' && Math.hypot(p.x - pickup[0], p.z - pickup[1]) > 120));
+    const lent = walking ? (truckFree && Math.hypot(truck.x - p.x, truck.z - p.z) < 120 ? truck : this.town?.tapeField?.car()) : null;
+    if (lent) {
+      pos = [lent.x, lent.z];
+      text = lent === truck ? 'Get back in the club pickup.' : 'Take the marked car, it is lent to you.';
+    } else if (job.stage === 'ride') {
+      if (truckFree) {
         pos = [truck.x, truck.z];
         text = 'Get in the marked club pickup.';
       } else {
@@ -2300,6 +2307,7 @@ export class Roam {
     const p = this.player;
     if (p.mode !== 'vehicle') return false;
     const v = this.leaveSeat();
+    if (v && v.kind !== 'heli' && Math.hypot(v.speed, v.lat ?? 0) < 1.2) v.speed = v.lat = 0; // parked: the brake is on, so it stays put on a hill
     core.transition(p, this.avatar.swimming ? 'swim' : 'foot');
     this.syncFromAvatar();
     this.seatMotion = this.avatar.onGround && v ? getOut(v, this.avatar, this.time) : null;
