@@ -59,7 +59,8 @@ test('Webster and Locust corner, framed by its bank pediment, has two original w
 });
 test('Locust frontage lamps and trees stay off the carriageway and clear of buildings', () => {
   const props = LOCUST_SURVEY.flatMap((s) => s.props);
-  assert.equal(props.filter((p) => p.type === 'light').length, 12);
+  // Photos 5606 and 2178 show no lamp at (253.9, 1627.2) and (252, 1578.5), where two more once stood.
+  assert.equal(props.filter((p) => p.type === 'light').length, 10);
   for (const p of props) {
     assert.ok(world.course.surveyedStreetProps.includes(p));
     assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.PATH);

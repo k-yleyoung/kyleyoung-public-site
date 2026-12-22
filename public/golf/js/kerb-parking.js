@@ -374,7 +374,7 @@ export function withKerbParking(course) {
           lampsAt.add(index);
           for (let s = s0 + 4; s < s1; s += 35) {
             const [x, z] = line.at(s, sign * (outer + .7));
-            props.push({ type: 'light', x, z, heading: line.heading(s) + Math.PI / 2, style: road.lightStyle });
+            if (!course.noLamps?.(x, z)) props.push({ type: 'light', x, z, heading: line.heading(s) + Math.PI / 2, style: road.lightStyle });
           }
         }
         walks.push({ index, sign, line, outer, off: outer + Math.min(1.3, kerb.walk / 2 + .3) });

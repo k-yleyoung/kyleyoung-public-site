@@ -5,7 +5,7 @@
 // from its finish(), after the earlier fits it must leave alone.
 import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
 import { PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
-  PHOTO_NAME_POSTS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
+  PHOTO_NAME_POSTS, PHOTO_NO_LAMPS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
 export const PHOTO_SOURCE = 'street-photos';
 const SIDE = { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 };
@@ -123,7 +123,7 @@ export function photoYards() {
 
 /** Adds everything to the course. */
 export function applyStreetPhotos(course) {
-  const props = course.surveyedStreetProps ?? [];
+  let props = course.surveyedStreetProps ?? [];
   if (props.some(p => p?.survey === PHOTO_SOURCE)) return;
   // Poles of earlier runs (`utilityPoles`) that a photo from close by shows elsewhere, or not at all.
   const shown = new Map([...PHOTO_MOVED.map(([x, z, tx, tz]) => [at(x, z), [tx, tz]]), ...PHOTO_CLEAR.map(([x, z]) => [at(x, z), null])]);
@@ -133,6 +133,9 @@ export function applyStreetPhotos(course) {
       return to === undefined ? [p] : to ? [[...to, ...p.slice(2)]] : [];
     });
   }
+  // Also asked by planStreets for the lamps it spaces along a lit street.
+  course.noLamps = (x, z) => PHOTO_NO_LAMPS.some(([px, pz]) => Math.hypot(px - x, pz - z) < .1);
+  props = props.filter(p => p?.type !== 'light' || !course.noLamps(p.x, p.z));
   const standing = props.filter(p => p?.type === 'pole');
   const { poles, lights } = photoPoles(standing, (course.roads ?? []).map(r => r.utilityPoles).filter(Boolean));
   course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoFixtures()];

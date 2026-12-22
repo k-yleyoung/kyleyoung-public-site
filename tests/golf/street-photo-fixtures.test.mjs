@@ -42,8 +42,13 @@ test('each row names a photo and stands on its own spot', () => {
 test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk, drive, wall and trunk', () => {
   for (const i of [...poles, ...small]) {
     if (i.type === 'light' && i.mount === 'pole') continue;
-    // A parking-lot lamp stands on the lot itself, everything else on grass.
-    assert.equal(world.streetSurfaceAt(i.x, i.z), i.form === 'lot' && world.streetSurfaceAt(i.x, i.z) === SURFACE.PATH ? SURFACE.PATH : SURFACE.ROUGH, where(i));
+    // A parking-lot lamp stands on the lot itself, everything else but a downtown lamp on grass.
+    // Downtown the street lamps stand on the walk, at its kerb, with room to pass between them and the wall.
+    const surface = world.streetSurfaceAt(i.x, i.z), ring = (r) => Array.from({ length: 16 }, (_, k) => [i.x + r * Math.cos(k * Math.PI / 8), i.z + r * Math.sin(k * Math.PI / 8)]);
+    if (i.type === 'light' && i.form !== 'lot' && surface === SURFACE.PATH) {
+      assert.ok(ring(2).some(p => world.streetSurfaceAt(...p) === SURFACE.ROAD), `${where(i)}: away from the kerb`);
+      assert.ok(ring(.35).every(p => world.streetSurfaceAt(...p) !== SURFACE.ROAD) && ring(1.1).every(p => !world.buildingAt(...p)), where(i));
+    } else assert.equal(surface, i.form === 'lot' && surface === SURFACE.PATH ? SURFACE.PATH : SURFACE.ROUGH, where(i));
     assert.ok(!world.buildingAt(i.x, i.z), where(i));
     assert.equal(world.treesNear(i.x, i.z, i.type === 'pole' ? .9 : .5).length, 0, where(i));
     const hit = nearest(i.x, i.z, 16);
@@ -130,6 +135,14 @@ test('poles of earlier runs stand where the nearer photo shows them, and not whe
     assert.ok(Math.hypot(tx - x, tz - z) < 25, `${photo} moves a pole along its own verge`);
     assert.equal(standing(tx, tz, .3).length, 1, `${photo} pole at ${tx},${tz}`);
   }
+});
+
+test('no lamp is left where a photo shows none, and the photographed ones stand there instead', () => {
+  assert.ok(rows.PHOTO_NO_LAMPS.length > 40);
+  for (const [x, z, photo] of rows.PHOTO_NO_LAMPS) assert.ok(photo > 0 && !items.some(i => i.type === 'light' && Math.hypot(i.x - x, i.z - z) < .1), `${photo} ${x},${z}`);
+  // Around the courthouse square: globes on both sides of Washington, Locust and Webster Streets.
+  const globes = items.filter(i => i.type === 'light' && i.style === 'globe' && i.x > 120 && i.x < 270 && i.z > 1560 && i.z < 1830);
+  assert.ok(globes.length >= 16, `${globes.length} globe lamps`);
 });
 
 test('a corrected older pole has no second one read beside it', () => {

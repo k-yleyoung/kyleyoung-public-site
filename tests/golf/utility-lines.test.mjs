@@ -162,9 +162,10 @@ test('corner cobra heads hang from the line poles and davit lights mark the unde
   const davits = lights.filter(l => l.mount !== 'pole');
   assert.ok(davits.length > 10, `${davits.length} davit lights`);
   for (const l of davits) {
-    // A parking-lot lamp stands on its lot or in a bed there, every other one on grass.
+    // A parking-lot lamp stands on its lot or in a bed there, a downtown one on the walk at the kerb, every other one on grass.
     const ground = world.streetSurfaceAt(l.x, l.z);
-    assert.ok(ground === SURFACE.ROUGH || l.form === 'lot' && ground === SURFACE.PATH, `${l.x},${l.z}`);
+    const kerb = Array.from({ length: 16 }, (_, k) => k * Math.PI / 8).some(a => world.streetSurfaceAt(l.x + 2 * Math.cos(a), l.z + 2 * Math.sin(a)) === SURFACE.ROAD);
+    assert.ok(ground === SURFACE.ROUGH || ground === SURFACE.PATH && (l.form === 'lot' || kerb), `${l.x},${l.z}`);
     assert.ok(!world.buildingAt(l.x, l.z));
   }
   // No two lights crowd a corner.
