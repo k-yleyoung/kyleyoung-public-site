@@ -114,7 +114,7 @@ vec3 aerialHaze(float range, float eyeHeight, float surfaceHeight, float density
 export const FAR_LAND = Object.freeze({
   height: 228, // m: the plain round Chillicothe, between its creeks and its ridges
   from: 4600, to: 6700, // m over the ground from the eye: the drawn land turns into farFields
-  field: [0.144, 0.166, 0.072], // linear albedo: the mean of farFields' pattern, which it fades to
+  field: [0.145, 0.168, 0.072], // linear albedo: the mean of farFields' pattern, which it fades to
 });
 export const FAR_LAND_GLSL = /* glsl */ `
 // Fields of 40 and 80 acres between hedgerows, and woods along the creeks. blur: metres of land under a pixel.
@@ -124,7 +124,7 @@ vec3 farFields(vec2 p, float blur) {
   vec2 cell = floor(p / size), at = p - cell * size;
   vec2 side = min(at, size - at);
   vec3 land = mix(vec3(0.120, 0.160, 0.052), vec3(0.262, 0.262, 0.128), hash21(cell));
-  float wood = smoothstep(0.52, 0.62, 0.62 * vnoise(p * 0.0019) + 0.38 * vnoise(p * 0.0091 + 3.7));
+  float wood = smoothstep(0.555, 0.59 + 0.0004 * blur, 0.62 * vnoise(p * 0.0019) + 0.38 * vnoise(p * 0.0091 + 3.7));
   wood = max(wood, 0.45 * (1.0 - smoothstep(6.0, 14.0 + blur, min(side.x, side.y))));
   land = mix(land, vec3(0.068, 0.094, 0.042), wood);
   return mix(land, vec3(${FAR_LAND.field.join(', ')}), smoothstep(60.0, 420.0, blur));

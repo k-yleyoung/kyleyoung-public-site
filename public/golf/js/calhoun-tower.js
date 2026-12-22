@@ -170,7 +170,7 @@ export function towerMaterial(lighting, lettering, site = CALHOUN_TOWER) {
       uSun: { value: sunDirection() },
       uFog: lighting?.ambient?.uFogColor ?? { value: SKY.fog },
       uOutdoorTint: lighting?.ambient?.uOutdoorTint ?? { value: new THREE.Color(1, 1, 1) },
-      uFogDensity: { value: SKY.fogDensity },
+      uFogDensity: lighting?.ambient?.uFogDensity ?? { value: SKY.fogDensity },
     },
     vertexShader: /* glsl */ `
       attribute vec3 tint;

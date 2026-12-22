@@ -279,17 +279,17 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     }
   }
   let world = (air.toWorld * vec4f(centre, 0.)).xyz;
-  if (!sky || world.y < 0.) {
+  var reach = length(centre);
+  if (!sky || world.y < .02 * reach) {
     // Aerial perspective: the materials fade into one flat colour (terrain.js aerialHaze); turn that
-    // into the scattered horizon of this direction, on the land the sky dome shows (farView) as well.
-    var reach = length(centre);
+    // into the scattered horizon of this direction. The same for the land that the sky dome shows
+    // (farView) and the lowest degree of its sky, where that colour fades out (gfx-sky.js main).
     var above = -world.y;
     var share = 1.;
     if (sky) {
-      let down = max(-world.y / reach, 1e-4);
-      share = 1. - smoothstep(-.03, .02, -down);
+      share = 1. - smoothstep(-.03, .02, world.y / reach);
       above = air.eye.y;
-      reach = above / down;
+      reach = above / max(-world.y / reach, 1e-4);
     }
     let fog = reach * air.fog.w * mix(1., .43, smoothstep(32., 205., above));
     let fogged = share * (1. - exp(-reach * air.haze.rgb - fog * fog));

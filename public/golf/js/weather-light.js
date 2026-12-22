@@ -46,6 +46,8 @@ export function weatherUniforms() {
     uHorizon: { value: SKY.horizon.clone() },
     uFogColor: { value: SKY.fog.clone() },
     uFogDensity: { value: SKY.fogDensity },
+    // Light out of doors relative to a clear noon, for paint that is tuned to noon (the water towers).
+    uOutdoorTint: { value: new THREE.Color(1, 1, 1) },
     // Physically based sky, calibrated to the palette above (gfx-sky.js).
     ...skyUniforms(),
   };
@@ -100,7 +102,8 @@ export function applyWeatherLight(uniforms, scene, { cloud, rain, wetness, mist,
     townGlow(uniforms.uGfxGlow.value, { night, cloud, rain, mist });
     farGround ??= levelGround();
     farGround.setCloud(cloud, night, twilight);
-    uniforms.uGfxLand.value.copy(farGround.uAmbient.value).add(farGround.uSunColor.value);
+    const land = uniforms.uGfxLand.value.copy(farGround.uAmbient.value).add(farGround.uSunColor.value);
+    uniforms.uOutdoorTint?.value.setRGB(land.r / farGround.noon.r, land.g / farGround.noon.g, land.b / farGround.noon.b, THREE.LinearSRGBColorSpace);
   }
   // Dry cloud thickens the air a little; rain, mist and snow bring the fog.
   uniforms.uFogDensity.value = WEATHER_FOG * (.35 * cloud * (1 - foul) + foul * (1 + cloud * 0.78 + mist * 3.4));
@@ -138,7 +141,8 @@ export function weatherSurfaceLight(uniforms) {
 /** Level land in the light of the ground shader, for the sky dome's far view. */
 function levelGround() {
   const light = { uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } };
-  return { ...light, setCloud: weatherSurfaceLight(light) };
+  const setCloud = weatherSurfaceLight(light); // which also brings the light of a clear noon
+  return { ...light, setCloud, noon: light.uSunColor.value.clone().add(light.uAmbient.value) };
 }
 
 // The compact WebGPU shadow map and the directional light turn together.
