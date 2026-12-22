@@ -113,18 +113,20 @@ vec3 aerialHaze(float range, float eyeHeight, float surfaceHeight, float density
 // its last kilometres, so the place where one takes over from the other can't be seen.
 export const FAR_LAND = Object.freeze({
   height: 228, // m: the plain round Chillicothe, between its creeks and its ridges
-  from: 4600, to: 6700, // m from the eye: the drawn land turns into farFields
-  field: [0.178, 0.196, 0.094], // linear albedo, the mean of data2/scenic-aerial.webp through landColour
+  from: 4600, to: 6700, // m over the ground from the eye: the drawn land turns into farFields
+  field: [0.144, 0.166, 0.072], // linear albedo: the mean of farFields' pattern, which it fades to
 });
 export const FAR_LAND_GLSL = /* glsl */ `
-// Quarter-mile fields between hedgerows, and woods along the creeks. blur: metres of land under a pixel.
+// Fields of 40 and 80 acres between hedgerows, and woods along the creeks. blur: metres of land under a pixel.
 vec3 farFields(vec2 p, float blur) {
-  vec2 at = p / 402.0, cell = floor(at), side = 0.5 - abs(at - cell - 0.5);
-  float tone = hash21(cell);
-  vec3 land = mix(vec3(0.128, 0.168, 0.055), vec3(0.268, 0.262, 0.150), tone * tone);
-  float hedge = 1.0 - smoothstep(0.0, 0.03 + blur / 402.0, min(side.x, side.y));
-  float wood = max(smoothstep(0.56, 0.70, vnoise(p * 0.0021)), 0.55 * hedge);
-  land = mix(land, vec3(0.072, 0.098, 0.044), wood);
+  float lie = hash21(floor(p / 804.0) + 40.0);
+  vec2 size = lie < 0.3 ? vec2(402.0, 804.0) : lie < 0.6 ? vec2(804.0, 402.0) : vec2(402.0);
+  vec2 cell = floor(p / size), at = p - cell * size;
+  vec2 side = min(at, size - at);
+  vec3 land = mix(vec3(0.120, 0.160, 0.052), vec3(0.262, 0.262, 0.128), hash21(cell));
+  float wood = smoothstep(0.52, 0.62, 0.62 * vnoise(p * 0.0019) + 0.38 * vnoise(p * 0.0091 + 3.7));
+  wood = max(wood, 0.45 * (1.0 - smoothstep(6.0, 14.0 + blur, min(side.x, side.y))));
+  land = mix(land, vec3(0.068, 0.094, 0.042), wood);
   return mix(land, vec3(${FAR_LAND.field.join(', ')}), smoothstep(60.0, 420.0, blur));
 }`;
 const LAND_SNOW_GLSL = /* glsl */ `
@@ -1079,7 +1081,7 @@ export function createTerrainApron(world, uniforms, scenic) {
         col = mix(col, observed * photoLight, photographed);
         #endif
         // The sky dome carries on where the camera's range or the last of these hills ends.
-        col = mix(col, far, max(smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, range), smoothstep(2600.0, 4300.0, outside)));
+        col = mix(col, far, max(smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, distance(cameraPosition.xz, vWorld.xz)), smoothstep(2600.0, 4300.0, outside)));
         col = mix(landLit(col), uFogColor, aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>

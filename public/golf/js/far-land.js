@@ -341,7 +341,8 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
         float blur = length(dx) + length(dy);
         if (vCrown > 0.0) land = farWood(p, face, blur);
         // Near the end of the camera's range: the fields that the sky dome goes on with.
-        if (range > ${FAR_LAND.from.toFixed(1)}) land = mix(land, farFields(p, blur), smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, range));
+        float away = distance(cameraPosition.xz, p);
+        if (away > ${FAR_LAND.from.toFixed(1)}) land = mix(land, farFields(p, blur), smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, away));
         gl_FragColor = vec4(mix(landLit(land), uFogColor, aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity)), 1.0);
         #include <colorspace_fragment>
       }`,

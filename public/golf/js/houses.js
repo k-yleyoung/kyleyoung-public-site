@@ -5867,7 +5867,7 @@ export function allowanceOf(S, detail = true, fit) {
 export function buildingMaterial(street = null, canopyShadows = null, weather = null, reflected = null) {
   const b = street?.bounds;
   return new THREE.ShaderMaterial({
-    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}), ...matFacadeDefines() },
+    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}), ...(canopyShadows && !street ? { MAT_WALLS: 1 } : {}), ...matFacadeDefines() },
     uniforms: {
       ...reflected?.uniforms, ...canopyShadows?.uniforms,
       uSunDir: { value: sunDirection() }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },

@@ -6,6 +6,8 @@ import { loadCityWorld } from '../../public/golf/js/world.js';
 import { photoTiles, tileGrid } from '../../public/golf/js/tile-layout.js';
 import { farLandGeometry, outerWoods, plantedWoods } from '../../public/golf/js/far-land.js';
 import { landFields } from '../../public/golf/js/land-fields.js';
+import { ATMOSPHERE_GLSL, FAR_LAND, FAR_LAND_GLSL } from '../../public/golf/js/terrain.js';
+import { SKY_FRAGMENT } from '../../public/golf/js/gfx-sky.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -61,4 +63,21 @@ test('woods stand where the photo has them: on creeks and hedgerows, not on fiel
   const downtown = planted.filter(h => h.x1 > -200 && h.x0 < 300 && h.z1 > 1800 && h.z0 < 2500);
   assert.ok(downtown.length < 12, `${downtown.length} hulls downtown`);
   assert.ok(crops.length > 50);
+});
+
+test('the drawn land turns into the fields of the sky dome before the camera stops drawing it', async () => {
+  const reach = [];
+  for (const file of ['city.js', 'dev-world.js']) {
+    const source = await readFile(new URL(`../../public/golf/js/${file}`, import.meta.url), 'utf8');
+    reach.push(+source.match(/new THREE\.PerspectiveCamera\([^)]*, (\d+)\)/)[1]);
+  }
+  assert.ok(FAR_LAND.from < FAR_LAND.to && FAR_LAND.to < Math.min(...reach), `${reach}`);
+  const handOver = `smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, `;
+  for (const file of ['far-land.js', 'terrain.js']) {
+    const source = await readFile(new URL(`../../public/golf/js/${file}`, import.meta.url), 'utf8');
+    assert.ok(source.replaceAll('${FAR_LAND.from.toFixed(1)}', FAR_LAND.from.toFixed(1)).replaceAll('${FAR_LAND.to.toFixed(1)}', FAR_LAND.to.toFixed(1)).includes(handOver), file);
+  }
+  // The dome draws the same fields, in the same haze, as the land it carries on from.
+  assert.ok(SKY_FRAGMENT.includes(FAR_LAND_GLSL) && SKY_FRAGMENT.includes(ATMOSPHERE_GLSL));
+  assert.match(SKY_FRAGMENT, /if \(d\.y < 0\.0\) col = farView\(d, pixel, col\);/);
 });
