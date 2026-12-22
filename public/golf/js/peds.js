@@ -13,6 +13,7 @@ import { commercialWalks, nearbyStations, SidewalkObstacles, SidewalkFlow } from
 import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
 import { streetRhythm, densityAt, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 import { inSight } from './despawn-sight.js';
+import { StreetVisits, seatAt } from './street-visits.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
 const SIDEWALK_OFFSET = 1.6;
@@ -520,7 +521,13 @@ function onMarkedCrossing(mark, vehicle) {
 export function pedestrianMover(vehicle, size = vehicle) {
   return { x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed ?? 0,
     width: size.width, r: size.length / 2, airborne: vehicle.kind === 'heli' && !vehicle.landed,
-    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true };
+    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle) };
+}
+
+// Hard driving turns heads: 0 at town speeds, 1 for a car flat out or sliding with its tyres squealing.
+function loudness(v) {
+  const speed = Math.abs(v.speed ?? 0), squeal = speed > 5 && Math.abs(v.slip ?? 0) > .25 ? .8 : 0;
+  return clamp(Math.max((speed - 14) / 11, squeal) || 0, 0, 1);
 }
 
 /** The visible response uses the existing pedestrian state and reason from the snapshot. */
@@ -549,6 +556,7 @@ function pedestrianPose(ped) {
     if (react === REACT_COWER) return 'cower';
     if (react === REACT_CALL) return 'phone-call';
   }
+  if (ped.state === STAND && ped._seat) return ped._seat;
   if (ped.state === STAND && ped._why === WHY_CHAT) return 'chat';
   if (ped.state === STAND && ped._why === WHY_BROWSE) return 'browse';
   if (ped.state === STAND && ped._why === WHY_STAGGER) return 'stagger';
@@ -642,6 +650,7 @@ export class Peds {
     this._square = !!world?.course?.buildings?.some(hasCafe);
     this._parking = streetLife ? new SidewalkObstacles() : null;
     this._flow = streetLife ? new SidewalkFlow() : null;
+    this._visits = streetLife ? new StreetVisits(world) : null; // benches, stools and shop doors
     this._anchors = new Map();
     this._localWait = 0;
     /** 911 calls placed since the last takeCalls(), and when each person was last reported. */
@@ -881,7 +890,7 @@ export class Peds {
       _yieldX: x, _yieldZ: z, _watchHeading: null, stepSide: 1,
       glance: 0, greeting: 0, _friend: 0, _file: 0, _cool: 0, _interest: 0, _visitor: null, _wave: false,
       _react: 0, _aimed: 0, _wary: false, _reported: false, _callFor: undefined, _called: false, _victim: undefined, _confront: false,
-      _crime: undefined,
+      _crime: undefined, _visit: null, _visitIn: 4 + id % 9, _seat: null, _inside: false, _heard: 0,
     };
   }
 
@@ -971,8 +980,12 @@ export class Peds {
     }
     const relaxed = w && !w.crossing && p._hurry <= 0 && !p.memorySeconds && !p._react &&
       ((p.state === WALK && p._pace < 2) || (p.state === STAND && (p._why === WHY_PAUSE || p._why === WHY_BROWSE)));
+    p._heard = 0;
     if (!relaxed) {
-      p.glance = p.greeting = p._interest = 0;
+      p.greeting = p._interest = 0;
+      // Even mid-conversation people look round at a car tearing past.
+      const yaw = p.state === STAND && p._why === WHY_CHAT && !p._react ? this._lookAround(p, .25) : 0;
+      p.glance = yaw || p.state === STAND && p._why === WHY_CHAT ? p.glance + clamp(yaw - p.glance, -3.4 * h, 3.4 * h) : 0;
       return;
     }
     // Brief eye contact, not continuous tracking. Only acknowledge someone
@@ -1018,7 +1031,7 @@ export class Peds {
     p.greeting += clamp(wave - p.greeting, -3.6 * h, 3.6 * h);
   }
 
-  _lookAround(p) {
+  _lookAround(p, quietest = 0) {
     const e = this._noise;
     if (e && this.time - e[2] < 2.6 && this.time >= e[2]) {
       const dx = e[0] - p.x, dz = e[1] - p.z;
@@ -1027,15 +1040,18 @@ export class Peds {
         if (Math.abs(a) < 2.3) return clamp(a, -.88, .88);
       }
     }
-    let best = 12 * 12, yaw = 0;
+    let best = Infinity, yaw = 0;
     for (const v of this._ctx?.vehicles ?? EMPTY) {
       if (!v || !finite(v.x) || !finite(v.z) || !(Math.abs(v.speed) > 7)) continue;
       const dx = v.x - p.x, dz = v.z - p.z, d = dx * dx + dz * dz;
-      if (d >= best || (finite(v.y) && finite(p.y) && Math.abs(v.y - p.y) > 2)) continue;
+      // A loud one is heard from further off, and from behind.
+      const loud = v.loud || 0;
+      if (d >= best || d >= (12 + 26 * loud) ** 2 || loud < quietest || (finite(v.y) && finite(p.y) && Math.abs(v.y - p.y) > 2 + 2 * loud)) continue;
       const a = wrap(Math.atan2(dx, -dz) - p.heading);
-      if (Math.abs(a) > 1.5) continue;
+      if (Math.abs(a) > 1.5 + 1.2 * loud) continue;
       best = d;
       yaw = clamp(a, -.88, .88);
+      p._heard = loud > .3 ? a : 0;
     }
     return yaw;
   }
@@ -1053,9 +1069,11 @@ export class Peds {
       if (p.state === GONE && p._goneSeen) continue;
       if (p.state === GONE) p._goneSeen = true;
       if (anyPlayer && this._playerDist2(p.x, p.z) > DESPAWN * DESPAWN) continue;
+      if (p._inside) continue; // out of sight in a shop (street-visits.js)
       peds[k++] = p;
     }
     peds.length = k;
+    this._visits?.tick(this, h);
     const bodies = this._bodyList ??= [];
     bodies.length = 0;
     for (const q of peds) if (q.state === DOWN && q._hard) bodies.push(q);
@@ -1068,11 +1086,13 @@ export class Peds {
     }
 
     this._spawnWait = Math.max(0, this._spawnWait - h);
-    if (anyPlayer && peds.length < this.max && this._ww.length) {
+    // Keep room for a few of those indoors to come out again.
+    const room = this.max - Math.min(3, this._visits?.indoors.length ?? 0);
+    if (anyPlayer && peds.length < room && this._ww.length) {
       this._starve += h;
       if (this._spawnWait > 0) return;
       let made = 0;
-      for (let t = 0; t < SPAWN_TRIES && peds.length < this.max && made < 2; t++) if (this._trySpawn()) made++;
+      for (let t = 0; t < SPAWN_TRIES && peds.length < room && made < 2; t++) if (this._trySpawn()) made++;
       if (made) this._starve = 0;
       this._spawnWait = this._starve >= VIEW_PATIENCE ? SPAWN_BACKOFF : SPAWN_STEP;
     } else {
@@ -1579,6 +1599,7 @@ export class Peds {
 
   _update(p, h) {
     if (p.state === GONE) { p.speed = 0; return; }
+    if (p._visit && (p._react || p.state === FLEE || p.state === DOWN || p._why === WHY_STAGGER)) this._visits.cancel(p);
     if (p.state === DOWN) { this._updateDown(p, h); return; }
     if (p.state === STAND && p._why === WHY_STAGGER) {
       this._slide(p, h);
@@ -1620,6 +1641,7 @@ export class Peds {
     // Look at the closest conflict by time to arrival, not the first mover in the list.
     const coming = p._why === WHY_GETUP ? null : this._vehicleComing(p);
     if (coming && this._dodge(p, coming)) { this._updateFlee(p, h); return; }
+    if (p._visit && !p._react) { this._visits.step(this, p, h); return; }
     if (coming) this._giveWay(p, coming);
 
     if (p.state === STAND) this._updateStand(p, h);
@@ -1772,8 +1794,11 @@ export class Peds {
       const facing = across + .42 * wrap(p._watchHeading - across);
       p.heading = wrap(p.heading + clamp(wrap(facing - p.heading), -2.1 * h, 2.1 * h));
     } else if ((p._why === WHY_KERB || p._why === WHY_BROWSE || p._react) && finite(p._watchHeading)) {
-      p.heading = wrap(p.heading + clamp(wrap(p._watchHeading - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
+      if (!p._heard || p._why !== WHY_BROWSE) p.heading = wrap(p.heading + clamp(wrap(p._watchHeading - p.heading), -FLEE_TURN * h, FLEE_TURN * h));
     }
+    // Someone idling turns toward a loud car as far as the neck cannot reach.
+    if ((p._why === WHY_PAUSE || p._why === WHY_BROWSE) && !p._react && Math.abs(p._heard) > .8)
+      p.heading = wrap(p.heading + clamp(p._heard - Math.sign(p._heard) * .7, -1.6 * h, 1.6 * h));
     if (p._why === WHY_KERB && p._w >= 0) {
       // Step along a sampled verge while watching the actual vehicle.
       const dx = p._yieldX - p.x;
@@ -1853,7 +1878,7 @@ export class Peds {
       p._walkFor = 8 + 50 * this.rng();
       if (p._why !== WHY_CHAT && this.rng() < 0.15) p._dir = -p._dir;
     }
-    p._watchHeading = null;
+    p._watchHeading = p._seat = null;
     p.state = WALK;
     p._why = WHY_NONE;
   }
@@ -1921,6 +1946,10 @@ export class Peds {
   _updateWalk(p, h) {
     p._walkFor -= h;
     const w = this._ww[p._w];
+    if (this._visits && !w.crossing && (p._visitIn -= h) <= 0) {
+      p._visitIn = 5 + p.id % 6;
+      if (p._hurry <= 0 && this._visits.offer(this, p, !(this.rhythm.rain > .15))) return;
+    }
     if (p._walkFor <= 0 && !w.crossing) {
       // Clear the landing before stopping. A shared stroll can end just as
       // one of the pair enters a crossing or the other reaches a storefront.
@@ -2298,6 +2327,8 @@ export class Peds {
         p._why = why === WHY_KERB || why === WHY_GETUP || why === WHY_STAGGER || why === WHY_CHAT || why === WHY_BROWSE
           ? why : WHY_PAUSE;
         if (why === WHY_BROWSE) p._watchHeading = this._shopHeading(p);
+        const seat = this._visits && p._why === WHY_PAUSE && !react ? seatAt(x, z) : null;
+        if (seat) { p._seat = seat.kind; p.y += seat.h; }
         if ((react === REACT_HANDS || react === REACT_GAWK) && p._why === WHY_PAUSE) {
           p._react = react;
           p._watchHeading = p.heading;

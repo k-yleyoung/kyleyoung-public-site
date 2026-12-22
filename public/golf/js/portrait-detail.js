@@ -181,8 +181,9 @@ function buildSkin(m, variant) {
   // Neck taper into the back of the jaw. Narrow, slightly shaded under
   // the chin with a warmer highlight along each sternomastoid.
   const neck = [
-    [-27, 61, 54, 14],
-    [15, 54, 48, 15],
+    [-42, 71, 60, 13],
+    [-12, 60, 53, 14],
+    [22, 54, 49, 15],
     [53, 45, 47, 13],
     [84, 44, 47, 10],
     [121, 51, 52, 12],
@@ -290,7 +291,7 @@ function buildSkin(m, variant) {
           const y =
             184.45 + 1.14 * t + edge + (upper ? 1 : -1) * v * (upper ? 1.27 + 5.06 * taper : 0.94 + 3.28 * taper);
           const z = faceZ(x, y) - mix(1.42 + 2.8 * taper, 0.082, v) - (upper ? 0.91 : 0.17) * sin(v * Math.PI) * taper;
-          const s = upper ? [0.7, 0.93, 0.68, 0.91] : [0.8, 1.04, 1.02, 1.07];
+          const s = upper ? [0.62, 0.86, 0.66, 0.92] : [0.74, 0.97, 0.98, 1.05];
           m.add(x, y, z, tone(s[Math.round(v * 3)], 1, 0.89, 0.84));
         },
         side < 0 !== !upper,
@@ -328,7 +329,7 @@ function buildSkin(m, variant) {
 
 function eyeRadius(t, upper) {
   const curve = pow(max(0.002, 1 - t * t), 0.82);
-  return curve * (upper ? 5.21 - 0.84 * t : -4.06 - 0.35 * t);
+  return curve * (upper ? 4.55 - 0.75 * t : -3.55 - 0.3 * t);
 }
 
 // The original eye colour of each structure (linear), as an iris tint for people without genes.
@@ -354,8 +355,9 @@ function buildEyes(m, variant, faceZ, iris = m) {
       (u, v) => {
         const t = 2 * u - 1,
           y = 184.45 + 1.14 * t + size * mix(eyeRadius(t, false), eyeRadius(t, true), v);
-        const s = 0.782 - 0.357 * pow(v, 3) - 0.402 * t * t;
-        eye(t, y, 0, tone(s, 1, 0.964, 0.908));
+        // Shaded by the upper lid and lashes, pinker toward the corners.
+        const s = 0.66 - 0.36 * pow(v, 2.2) - 0.3 * t * t;
+        eye(t, y, 0, tone(s, 1, 0.955 - 0.05 * t * t, 0.9 - 0.08 * t * t));
       },
       side < 0,
     );
@@ -459,12 +461,12 @@ function buildBrows(faceZ, variant) {
       const x = side * (spacing - 18.8 + u * 41.2);
       const y = 201.04 + 4.6 * sin(2.93 * u) - 1.95 * pow(u, 4) - 1.6 * brow;
       const dx = side * mix(0.25, 1, smooth(u / 0.45)), dy = mix(1, 0.2, smooth(u / 0.5)) - 0.35 * u * u;
-      const len = (8.5 - 3 * u) * brow, l = Math.hypot(dx, dy);
+      const len = (6.6 - 2.4 * u) * brow, l = Math.hypot(dx, dy);
       const path = [0, 0.5, 1].map((t) => {
         const px = x + (dx / l) * len * t, py = y + (dy / l) * len * t;
         return [px, py, faceZ(px, py) - 0.9 - 0.4 * t];
       });
-      cards.strip(path, [forward, forward, forward], 7 + 2 * (1 - u), CELLS.SHORT, 0.78 + 0.08 * ((i * 7) % 3));
+      cards.strip(path, [forward, forward, forward], 6 + 1.6 * (1 - u), CELLS.SHORT, 0.86 + 0.08 * ((i * 7) % 3));
     }
     for (let i = 0; i < 6; i++) {
       const t = -0.85 + (1.7 * (i + 0.5)) / 6;
@@ -644,7 +646,9 @@ function buildHair(m, cut) {
     const backTaper = bob ? 0 : 10 * smooth((194 - y) / 57) * smooth((0.5 - f) / 0.53);
     // Leave clearance at the temples even for the widest face and
     // deepest curl valleys. A thinner radius clips the upper forehead.
-    const radius = max(98, base + fullness + 8.1 * bobEnd - backTaper) * r * (inside ? (bob ? 0.66 : 0.59) : 1);
+    // Short cuts lie close at the hairline and gain their body above it.
+    const rooted = crop ? mix(91.5, 98, smooth(v / 0.34)) : swept ? mix(93, 98, smooth(v / 0.25)) : 98;
+    const radius = max(rooted, base + fullness + 8.1 * bobEnd - backTaper - (98 - rooted) * 1.1) * r * (inside ? (bob ? 0.66 : 0.59) : 1);
     const x = radius * wrap - (swept ? 17 : 3) * growth ** 2 + (bob ? 6 * bell((y - 168) / 56) * wrap : 0);
     const z = 5 - forward * (radius + r * (swept ? 19 : crop ? 21.4 : 19)) + 15 * bobEnd;
     const value = inside
