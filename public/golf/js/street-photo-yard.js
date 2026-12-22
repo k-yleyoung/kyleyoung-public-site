@@ -19,6 +19,12 @@ export function streetYardSolid({ variant, c: [x, z], heading, size: [w, d] }) {
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [x + a * s * w / 2 - b * t * d / 2, z + b * s * w / 2 + a * t * d / 2]);
 }
 
+/** How high it is for whoever climbs it (avatar.js), and whether one can stand up there; a flagpole can't be climbed. */
+export function streetYardTop({ variant, size: [, d, h] }) {
+  if (variant === 'flagpole') return null;
+  return variant === 'tank' ? { top: d + .35, stand: false } : { top: h, stand: variant !== 'bench' };
+}
+
 const shade = (colour, k) => colour.map(v => v * k);
 
 const DRAW = {
