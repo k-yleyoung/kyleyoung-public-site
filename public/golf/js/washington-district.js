@@ -95,7 +95,7 @@ export const LOCUST_SURVEY = [
     paving(200.55,1617.5,217.81,1636.16,'#baaa98'),
     paving(200.55,1636.16,217.81,1642.92,'#716f6d'),
     paving(217.81,1636.16,235.54,1642.92,'#706e69'),paving(248.22,1593.9,256.04,1635),
-   ],[...lamps(236.82,1605.43,1630.75),...lamps(253.9,1599.91),...lamps(232.93,1635.35).concat(lamps(214,1634.52)).map(lamp => ({...lamp, banner:true})),
+   ],[...lamps(236.82,1630.75),...lamps(232.93,1635.35).map(lamp => ({...lamp, banner:true})),
     ...Array.from({length:6},(_,i)=>{const x=218.63+3.127*i;return {type:'parking-paint',lift:.111,x,z:1639.04,a:[x,1636.54],b:[x,1641.52]}})
    ],18568646),
    finish:{lights:false,markings:'none',kerb:'square',gutter:.2},poles:[],
@@ -150,7 +150,7 @@ export const WASHINGTON_SURVEY = [
     [148.7, 1643.9],
     [147.7, 1548.5],
     [paving(131, 1559, 139, 1618), paving(158, 1593, 163, 1613)],
-    lamps(137.8, 1569, 1605),
+    lamps(137.8, 1605),
   ),
   segment([148.6, 1741.4], [148.7, 1643.9], [paving(131, 1653, 139.4, 1726)], lamps(138, 1657, 1680, 1698.02, 1722)),
   segment([149, 1839.4], [148.6, 1741.4], [paving(131, 1757, 139.5, 1818)], lamps(138, 1763, 1787, 1811)),

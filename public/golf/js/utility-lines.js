@@ -519,8 +519,12 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
   const targets = new Grid(32);
   for (const p of poles) if (chainOf.has(p)) targets.add(p);
   for (const p of fittedPoles) targets.add(p);
-  const clearSpan = (a, b) => {
-    for (const t of [0.25, 0.5, 0.75]) if (world.buildingAt?.(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false;
+  // `arm`: half the crossarm, for the outer wires of a span that runs close along a wall.
+  const clearSpan = (a, b, n = 4, arm = 0) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, ox = (a.z - b.z) / l * arm, oz = (b.x - a.x) / l * arm;
+    for (let k = 1; k < n; k++) for (const s of arm ? [-1, 0, 1] : [0]) {
+      if (world.buildingAt?.(a.x + (b.x - a.x) * k / n + ox * s, a.z + (b.z - a.z) * k / n + oz * s)) return false;
+    }
     return true;
   };
   const candidates = [];
@@ -557,7 +561,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     let best = null;
     for (const q of targets.near(p.x, p.z, MAX_SPAN, [])) {
       const d = Math.hypot(q.x - p.x, q.z - p.z);
-      if (q === p || d < 6 || best && d >= best.d || !clearSpan(p, q)) continue;
+      if (q === p || d < 6 || best && d >= best.d || !clearSpan(p, q, 24, 1.1)) continue;
       best = { q, d };
     }
     if (!best) continue;

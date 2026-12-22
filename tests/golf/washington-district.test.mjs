@@ -88,7 +88,7 @@ test('BP and MFA are open forecourts with collision only on their pump islands',
 
 test('surveyed walks carry the street lamps and obsolete roof peaks no longer sprout trees', () => {
   const lamps = WASHINGTON_SURVEY.flatMap((item) => item.props?.filter((p) => p.type === 'light') ?? []);
-  assert.equal(lamps.length, 10);
+  assert.equal(lamps.length, 9); // 5850 shows none at (137.8, 1569)
   for (const p of lamps) {
     assert.ok(world.course.surveyedStreetProps.includes(p));
     assert.equal(world.streetSurfaceAt(p.x, p.z), SURFACE.PATH);
