@@ -276,6 +276,7 @@ body.gta-ui .gta-radio {
 body.gta-ui .gta-radio-head { padding: clamp(16px, 3vh, 32px) 4vw 0; text-align: center; text-shadow: 0 2px 4px #000; }
 body.gta-ui .gta-radio-head p { margin: 0; font: 600 0.75rem/1.3 var(--gta-condensed); letter-spacing: .16em; text-transform: uppercase; color: #c9cac3; }
 body.gta-ui .gta-radio-head h1 { margin: 2px 0 0; font: 800 clamp(2.125rem, 4.4vw, 3.5rem)/1 var(--gta-display); letter-spacing: .02em; text-transform: uppercase; color: #fff; text-shadow: 3px 3px 0 #000; }
+body.gta-ui:has(.gta-radio) .ph-hint { visibility: hidden; } /* it stands where the wheel's buttons are */
 body.gta-ui .gta-radio-stage { position: relative; width: min(74vmin, 610px); aspect-ratio: 1; justify-self: center; align-self: center; }
 body.gta-ui .gta-radio-stage::before {
   content: ""; position: absolute; inset: 16%; border-radius: 50%; border: 1px solid rgba(255,255,255,.12);
@@ -394,7 +395,10 @@ body.gta-ui .gta-pause-content .control-rows dt { color: #f2f2ec; font: 600 0.75
 body.gta-ui .gta-pause-content .control-rows dd { color: #c9c9c2; font: 500 0.75rem/1.35 var(--gta-body); }
 body.gta-ui .gta-pause-content .city-places summary { color: #f0d060; font: 600 0.8125rem var(--gta-condensed); letter-spacing: .06em; text-transform: uppercase; }
 body.gta-ui .gta-pause-map { position: relative; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: #1a1b1a; border: 1px solid rgba(255,255,255,.22); box-shadow: 0 10px 34px rgba(0,0,0,.4); }
-body.gta-ui .gta-map-top, body.gta-ui .gta-map-top i {
+body.gta-ui .gta-map-top {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 9px 5px 11px; color: #fff; font: 600 0.75rem/1.2 var(--gta-condensed); letter-spacing: .08em;
+}
+body.gta-ui .gta-map-top i {
   width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.5); border-radius: 50%;
   font: 600 0.75rem/1 var(--gta-condensed); font-style: normal; color: #fff;
 }
@@ -640,16 +644,22 @@ body.gta-ui .rh-drift { border-radius: 0 !important; background: rgba(8,9,9,.78)
   body.gta-ui .gta-pause-content { order: 1; }
   body.gta-ui .gta-profile-face { width: 44px; height: 44px; font-size: 1.625rem; }
   body.gta-ui .gta-tabs button { padding: 9px 2px; font-size: 0.75rem; letter-spacing: 0; }
-  body.gta-ui .gta-pause-foot { padding-block: 6px 8px; }
+  body.gta-ui .gta-pause-foot { padding-block: 6px max(8px, var(--safe-b)); }
   body.gta-ui .gta-foot-keys { display: none; }
-  body.gta-ui .gta-fact-grid { grid-template-columns: 1fr; }
+  body.gta-ui:not(.touch) .gta-fact-grid { grid-template-columns: 1fr; } /* on a phone the three stay in a row, so that Resume shows */
   body.gta-ui .gta-radio-stage { width: min(86vw, 500px); }
   body.gta-ui .gta-radio-centre { width: 50%; }
   body.gta-ui .gta-radio-centre span { display: none; }
+  body.gta-ui .gta-radio-bigbadge { width: 15vmin; margin-bottom: 7px; box-shadow: 0 0 0 3px var(--gta-cyan), 0 0 0 7px rgba(0,0,0,.55); } /* clear of the stations above and below */
+  body.gta-ui .gta-radio-bigbadge b { font-size: 1.125rem; }
+  body.gta-ui .gta-radio-bigbadge small { display: none; }
+  body.gta-ui .gta-radio-centre em { margin-top: 5px; }
 }
 /* Touch: every control at least 44 px. */
 body.gta-ui.touch :is(.btn, .field, .gta-tabs button, .choice-strip button, .rh-replies button, .rh-equipment-slot) { min-height: 44px; }
 body.gta-ui.touch .rh-close { border-radius: 0; background: #f2f2ec; color: #0b0c0d; }
+body.gta-ui.touch .gta-pause-head { padding-right: calc(66px + var(--safe-r)); } /* the close button */
+body.gta-ui.touch:has(.cw-wheel.open) .rh-mapbox { visibility: hidden; } /* the weapon's figures take the radar's corner */
 body.gta-ui.touch .cw-stats { right: calc(66px + var(--safe-r)); }
 body.gta-ui.touch .cw-sector { width: 23%; height: auto; margin: 0; padding: 0; } /* golf.css still places the wheel before this one */
 /* Touch layout: the radar top right, free-roam messages top left. */
@@ -657,6 +667,7 @@ body.gta-ui.touch .rh-mapbox {
   left: auto; right: calc(12px + var(--safe-r)); top: calc(62px + var(--safe-t)); bottom: auto; width: 132px;
 }
 body.gta-ui.touch .rh-map { width: 132px !important; height: 88px !important; }
+body.gta-ui.touch .rh-info { width: min(262px, calc(100vw - 162px - var(--safe-l) - var(--safe-r))); } /* clear of the radar and the Radio button */
 body.gta-ui.touch .rh-job {
   left: calc(12px + var(--safe-l)); top: calc(60px + var(--safe-t)); width: min(236px, calc(100vw - 156px - var(--safe-l) - var(--safe-r))); padding: 8px 10px 9px;
 }
@@ -665,6 +676,8 @@ body.gta-ui.touch .rh-job-task { font-size: 0.8125rem; }
 body.gta-ui.touch .rh-combat { position: static; }
 body.gta-ui.touch .rh-cash strong { font-size: 1.625rem; }
 body.gta-ui.touch .rh-wammo { font-size: 1.5625rem; }
+/* The September 11 caption: under the radar and the job in portrait, between them in landscape. */
+body.gta-ui.touch > div[style*="z-index: 1004"] { width: max-content; top: 41% !important; max-width: 84vw !important; font-size: 0.8125rem !important; padding: 6px 12px !important; }
 body.gta-ui.touch .rh-notice { left: 50%; top: calc(64px + var(--safe-t)); max-width: calc(100% - 160px); }
 @media (max-height: 460px) {
   body.gta-ui.touch .rh-mapbox { top: calc(8px + var(--safe-t)); right: calc(64px + var(--safe-r)); width: 100px; }
@@ -676,10 +689,11 @@ body.gta-ui.touch .rh-notice { left: 50%; top: calc(64px + var(--safe-t)); max-w
   body.gta-ui.touch #roam-hud .rh-info .rh-toasts { top: calc(60px + var(--safe-t)); }
   body.gta-ui.touch .ph-hint { bottom: auto; top: calc(104px + var(--safe-t)); } /* above the driving and golf buttons */
   body.gta-ui > div[style*="z-index: 1004"] { width: max-content; max-width: 44vw !important; font-size: 0.8125rem !important; padding: 6px 12px !important; }
+  body.gta-ui.touch > div[style*="z-index: 1004"] { top: calc(104px + var(--safe-t)) !important; max-width: calc(100vw - 2 * (262px + var(--safe-l))) !important; }
 }
 @media (max-height: 560px) {
   body.gta-ui .gta-pause-head { align-items: center; padding-top: 6px; padding-bottom: 5px; }
-  body.gta-ui.touch .gta-pause-head { padding-right: 66px; } /* the close button */
+  body.gta-ui.touch .rh-overlay:has(.gta-pause) > .rh-close { top: 2px; height: 44px; } /* above the tabs */
   body.gta-ui .gta-pause-brand { display: flex; align-items: baseline; gap: 12px; }
   body.gta-ui .gta-pause-brand h1 { font-size: 2.125rem; }
   body.gta-ui .gta-pause-brand p { margin: 0; font-size: 0.75rem; }

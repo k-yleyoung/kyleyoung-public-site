@@ -1,7 +1,7 @@
 // Local-only: board the Starship, a Dragon-style cockpit, countdown, launch to orbit and come home.
 import * as THREE from 'three';
 import { ModelLoader } from './model-loader.js';
-import { ignoreKey, menuOpen, screenBusy, show } from './local-gate.js';
+import { ignoreKey, menuOpen, padButton, screenBusy, show } from './local-gate.js';
 const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -34,22 +34,11 @@ export class Launch {
       for (const b of [this.boardBtn, this.launchBtn, this.ejectBtn, this.chuteBtn]) b.textContent = b.textContent.replace(/ \(\w+\)$/, '');
       this.touchPad = make('div', 'position:fixed;z-index:1101;display:none;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));justify-content:space-between;pointer-events:none');
       const group = () => { const g = document.createElement('div'); g.style.cssText = 'display:grid;grid-template-columns:repeat(2,64px);gap:8px;pointer-events:auto'; this.touchPad.append(g); return g; };
-      const pad = (parent, label, code, tap) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = label;
-        b.style.cssText = 'height:56px;border-radius:14px;border:2px solid #fff;background:#000a;color:#fff;font:700 15px system-ui;touch-action:none;user-select:none;-webkit-user-select:none';
-        if (tap) b.onclick = tap;
-        else {
-          const up = () => this.keys.delete(code);
-          b.onpointerdown = e => { e.preventDefault(); this.keys.add(code); b.setPointerCapture?.(e.pointerId); };
-          b.onpointerup = b.onpointercancel = b.onlostpointercapture = up;
-        }
-        parent.append(b);
-      };
+      const pad = (parent, label, press) => parent.append(padButton(label, press, this.keys));
       const left = group(), right = group();
       pad(left, '◀', 'KeyA'); pad(left, '▶', 'KeyD'); pad(left, 'Faster', 'KeyW'); pad(left, 'Slower', 'KeyS');
       pad(right, 'Up', 'Space'); pad(right, 'Down', 'ShiftLeft');
-      pad(right, 'View', null, () => { if (this.state && this.state !== 'eject') this.outside = !this.outside; });
+      pad(right, 'View', () => { if (this.state && this.state !== 'eject') this.outside = !this.outside; });
     }
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('keydown', e => {
