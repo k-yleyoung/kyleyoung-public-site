@@ -180,7 +180,7 @@ empty(273523647, 6229, 'open lawn', [1201.6, 1358.6]);
 // ================================================= Two buildings the map lacks
 
 P = lot(230, 2414.9, 0, 237.45, 12);
-picture(6232, '', [235.97, 2404.76], [
+picture(6232, 'Lot east of North Washington Street', [235.97, 2404.76], [
   // Little white sales office on the gravel lot: steel gable roof, a pair of wide windows, a nine-light door, a barred slider and a window air conditioner.
   [-23022415, {
     parts: [P(-3.3, 3.3, -2, 2, 2.7, 3.2, 'gable', 'u')], style: steelRoof(siding('#eeefed', '#c9c5b8', trim)),
