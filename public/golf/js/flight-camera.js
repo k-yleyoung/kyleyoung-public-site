@@ -116,6 +116,21 @@ export class FlightEye {
   }
 }
 
+/**
+ * The helicopter's follow camera (roam.js), after it has been placed: it leans a little with the roll, widens with speed,
+ * and trembles when the rotor bites near the ground. `m` keeps what it needs between frames.
+ */
+export function heliLean(camera, v, m, dt, still) {
+  const k = 1 - Math.exp(-dt * 5);
+  m.lean = (m.lean ?? 0) + ((still ? 0 : (v.roll ?? 0) * 0.42) - (m.lean ?? 0)) * k;
+  if (Math.abs(m.lean) > 1e-4) camera.rotateZ(-m.lean);
+}
+/** How much further down the helicopter's camera looks when it is coming down to land (radians). */
+export function heliLook(v, m, dt) {
+  const height = v.y - (v.floor ?? v.y), want = !v.landed && height < 32 && v.vy < -0.4 && Math.abs(v.speed) < 14 ? 0.42 : 0;
+  return (m.look = (m.look ?? 0) + (want - (m.look ?? 0)) * (1 - Math.exp(-dt * (want ? 1.6 : 0.9))));
+}
+
 /** Dark edges for a hard pull: one plain element over the picture, there only while it is needed. */
 export class Veil {
   constructor() { this.shown = 0; this.el = null; }
