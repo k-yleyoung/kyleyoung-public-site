@@ -7,6 +7,7 @@ import { WEAPONS, fire } from './combat.js';
 import { aimDir, groupHits, muzzleFrom, nearestTargetT, witnessed } from './roam-combat.js';
 import { VEHICLES, seatPosition } from './vehicle.js';
 import { DRIVEBY, breakOwnGlass, drivebyAim, drivebyBlock, drivebyMuzzle, drivebyPitch, drivebySway } from './combat-driveby.js';
+import { bodyHeight } from './avatar.js';
 import { castInterior } from './interior-combat.js';
 import { aimStep, clearOfBody, crosshairGap, crosshairPoint, shotCone } from './combat-handling.js';
 
@@ -23,7 +24,7 @@ const drawnGun = (roam) => { const l = roam.loadout, w = WEAPONS[l.weapon]; retu
 /**
  * Every step before the trigger: how far the aim is up (`roam.aimK`, 0..1), how long the camera stays
  * over the shoulder for hip fire (`roam.hipAim`, s) and how long a fight holds back a sprint
- * (`roam.fightBusy`, s); roam.js updateCamera and stepFoot read the last two.
+ * (`roam.fightBusy`, s); foot-moves.js reads the last two. `roam.gunUp` (0..1) raises the gun along the view.
  */
 export function stepAim(roam, i, dt) {
   const id = roam.loadout.weapon, onFoot = roam.player.mode === 'foot' || roam.player.mode === 'interior';
@@ -31,6 +32,7 @@ export function stepAim(roam, i, dt) {
   roam.aimK = aimStep(roam.aimK, roam.aiming, id, dt);
   const pulling = onFoot && !roam.combatBlock && (i.fire || i.firePressed);
   roam.fightBusy = pulling ? BUSY : Math.max(0, (roam.fightBusy ?? 0) - dt);
+  roam.gunUp = roam.aiming ? 1 : (roam.gunUp ?? 0) + ((roam.hipAim > 0 ? 1 : 0) - (roam.gunUp ?? 0)) * (1 - Math.exp(-18 * dt));
   roam.hipAim = !onFoot || roam.aiming || !drawnGun(roam) ? 0 : pulling ? HIP_HOLD : Math.max(0, (roam.hipAim ?? 0) - dt);
 }
 
@@ -60,7 +62,7 @@ function solidFrom(roam, o, f, max) {
 /** Where the crosshair points: {point, distance}, or null while the camera looks at the player's own back. */
 function underCrosshair(roam, range) {
   const cp = roam.camera.position, ro = [cp.x, cp.y, cp.z], f = aimDir(roam.cam.yaw, roam.cam.pitch);
-  const { from, through } = clearOfBody(ro, f, roam.avatar);
+  const { from, through } = clearOfBody(ro, f, roam.avatar, bodyHeight(roam.avatar));
   if (through && !roam.aiming) return null;
   return { f, ...crosshairPoint(ro, f, from, range, (o, max) => solidFrom(roam, o, f, max), (o, max) => nearestTargetT(o, f, roam.shotTargetsFor(o, max), max)) };
 }

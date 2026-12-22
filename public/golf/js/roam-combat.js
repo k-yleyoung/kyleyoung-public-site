@@ -14,6 +14,7 @@ import { throughWallsWorld } from './combat-penetration.js';
 import { COMBO } from './combat-melee.js';
 import { RELOAD_STEPS } from './combat-gun-motion.js';
 import { drawTime } from './combat-handling.js';
+import { AVATAR, bodyHeight } from './avatar.js';
 import { hypot, hypot3 } from './object-shape.js';
 
 const HARDEST_BLOW = Math.max(...COMBO.blows.map((b) => b.power));
@@ -676,11 +677,11 @@ export function aimDir(yaw, pitch) {
   return [Math.sin(yaw) * c, -Math.sin(pitch), -Math.cos(yaw) * c];
 }
 
-/** The muzzle of a weapon held by someone standing at {x, y, z} facing `heading`: chest high, right hand. */
+/** The muzzle of a weapon held by someone standing at {x, y, z} facing `heading`: chest high (lower crouched), right hand. */
 export function muzzleFrom(a, heading) {
   const fx = Math.sin(heading);
   const fz = -Math.cos(heading);
-  return [a.x + fx * 0.45 + Math.cos(heading) * 0.22, a.y + 1.4, a.z + fz * 0.45 + Math.sin(heading) * 0.22];
+  return [a.x + fx * 0.45 + Math.cos(heading) * 0.22, a.y + 1.4 - (AVATAR.height - bodyHeight(a)), a.z + fz * 0.45 + Math.sin(heading) * 0.22];
 }
 
 /**

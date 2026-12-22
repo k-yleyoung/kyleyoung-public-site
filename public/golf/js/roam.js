@@ -3053,7 +3053,7 @@ export class Roam {
         z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
         weapon: held, finish: held ? edition(this.collection.selected[held])[2] : null, pitch: this.combatFx?.gunKick ?? 0,
         reloadProgress: held ? cmb.reloadProgress(this.loadout) : 0, gun: held ? this.arms?.gunState() : null,
-        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
+        guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming || this.hipAim > 0,
         punch: !held ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
         ...(inside.night?.dancing ? { hidden:false, x:0, z:3.65, heading:Math.PI, anim:'dance',
           danceBeat:this.reducedMotion?.matches ? 0 : inside.night.beat } : {}),
@@ -3098,7 +3098,7 @@ export class Roam {
       const reloadProgress = drawn ? cmb.reloadProgress(this.loadout) : 0;
       const steppingOut = p.mode === 'foot' && !!boarding;
       const stride = people.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, greeting: this.neighbor.weight(), x: a.x,
-        guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
+        guard: p.mode === 'foot' && !drawn ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming || this.hipAim > 0,
         punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: a.z, heading: a.heading,
         anim: p.mode === 'down' ? (this.busted ? this.chase?.arrestAnim() ?? 'idle' : 'down') : a.anim,
@@ -3106,7 +3106,7 @@ export class Roam {
         vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches, body: a,
         hit: gunplay.hitFor(this.pedHits, 'local-avatar', this.time), hurt: this.hitEffects?.hurtOf(this.player),
         t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
-        pitch: (this.aiming ? -this.cam.pitch : 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : this.together?.mine()), ...this.carTheft?.avatarPose() });
+        pitch: -this.cam.pitch * (this.gunUp ?? 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : this.together?.mine()), ...this.carTheft?.avatarPose() });
       this.phone?.placeHand(people, this.scene); // phone-system.js: handset in the avatar's hand
       if (!steppingOut && p.mode === 'foot' && !a.slide && !a.dodge) this.playFootfall(stride, live);
     } else if (v && !this.cam.cockpitActive && boarding) {
