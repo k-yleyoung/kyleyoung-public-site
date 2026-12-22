@@ -3,6 +3,7 @@
 // only what the photo shows. Ids fitted or listed by earlier modules (1606882406, 428684132) are left to them.
 import { photoPass, sash, door, drain, porch, bush, siding, brick, base, overhead, man, vent, gableLight, stack,
   wainscot, frame, at } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const WHITE = '#eeeeea', TRIM = '#f1f0eb';
 // Roof sections in the building's own frame (metres from its box centre, u to the viewer's right, v to the front).
@@ -16,22 +17,6 @@ const seen = (style, condition = 'good') => ({ ...style, condition });
 const solidDoors = ([id, row]) => [id, { amend: f => f.kind === 'door' && f.glazedPanel === null ? { glazedPanel: null } : null, ...row }];
 
 const homes = [
-  // First Baptist Church: long two-storey brown-brick wing with a deep flat-looking eave, a gabled brick pier with a diamond
-  // light, a band of upper windows over white panels, brick fins between dark lights, and a canopy on brick piers (0916).
-  [961, { street: 'Edgewood Dr', camera: [-715.92, 1235.17], views: [916],
-    style: seen(brick('#86705a', '#8a7a6c', '#6b564b', { windows: 'mixed', roof: 'hip', porch: 'none', garage: { type: 'none' }, chimney: 'none', shutters: null })),
-    fit: { noSign: true, parts: roofs(-777.3, 1226.5, Math.PI / 2, 235.5, [
-      [4.4, 22.2, -47.5, 39.6, 6.6, 8.1, 'hip', 'v'], [20.4, 26.5, -31.6, -8.8, 5.6, 5.6, 'flat', 'v'],
-      [-26.6, 5, 18.9, 40.9, 6.5, 10.8, 'gable', 'u'], [-17.8, 4.5, -9.9, 7.4, 6.2, 8.8, 'hip', 'u'],
-      [.2, 5, 34, 40.9, 6.5, 9.2, 'gable', 'v'],
-      [6, 11.3, 39.4, 47.6, 3.3, 3.5, 'flat', 'v', { roofColour: '#7d6a5d', open: { postWidth: .85, colour: '#86705a' } }]]) },
-    add: [glass(.47, 1.7, .5, 2.3, 'front', [2, 1]), glass(.47, 1.7, 3.5, 2.3, 'front', [2, 1]), wall('front', .453, .487, 2.85, 3.45, WHITE),
-      glass(.33, 1.7, .5, 2.3, 'front', [2, 1]), glass(.33, 1.7, 3.5, 2.3, 'front', [2, 1]), wall('front', .313, .347, 2.85, 3.45, WHITE),
-      glass(.19, 1.7, .5, 2.3, 'front', [2, 1]), glass(.19, 1.7, 3.5, 2.3, 'front', [2, 1]), wall('front', .173, .207, 2.85, 3.45, WHITE),
-      ...[0, 1, 2, 3, 4, 5].map(i => glass(.629 + .0144 * i, .68, 3.75, 1.45)), wall('front', .622, .708, 2.65, 3.7, WHITE),
-      { ...door(.655, '#4a4340', .3), w: 1.7 }, glass(.63, .9, .3, 2),
-      ...[.735, .764, .793, .822, .851, .88].map(u => glass(u, .75, 3.55, 2.5)),
-      ...[.75, .793, .836, .88].map(u => glass(u, .75, .35, 1.9))] }],
   // Red-brick house whose garage end faces Westview: white-sided gable with three small lights over a brick base,
   // white overhead door, long white awning on red posts, and a taller east wing (0717, 0720).
   [627783948, { street: 'Westview', camera: [-946.54, 1703.96], views: [717, 720],
@@ -280,7 +265,8 @@ const light = [
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#8e8c89', trim: '#f0efea', form: 'ranch', garage: { type: 'attached', doors: 1, side: 'left', faces: 'street', colour: '#f1f0eb' }, porch: 'portico', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],
   // Tan siding, red-brown roof, brick chimney.
   [1626259057, { street: 'Jennings Ave', camera: [-926.43, 2019.68], views: [934, 933],
-    style: { wall: 'siding', wallColour: '#c2ad8c', roofColour: '#8a5a4a', trim: '#f0efea', form: 'ranch', chimney: 'brick', dormers: { count: 0 }, condition: 'good' } }],
+    style: { wall: 'siding', wallColour: '#cfc293', roofColour: '#97796a', trim: '#f0efea', form: 'ranch', chimney: 'brick', dormers: { count: 0 }, condition: 'good' },
+    parts: sections(-1.6418, 225.26, [-964.75, 1973.18, 16.4, 8.2, 2.8, 4.7], [-967.39, 1977.63, 10.5, 6.3, 2.8, 4.3, 'gable', 'd'], [-967.02, 1970.09, 2.9, 2.7, 2.8, 3.7, 'gable', 'd']),  }],
   // Pale green-white siding, dark green shutters, grey roof.
   [301927336, { street: 'Woodrow Ave', camera: [-761.76, 1958.68], views: [44],
     style: { wall: 'siding', wallColour: '#dfe3dc', roofColour: '#8d8c8a', trim: '#f0efea', form: 'ranch', garage: { type: 'none' }, porch: 'stoop', shutters: '#2f5a48', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],

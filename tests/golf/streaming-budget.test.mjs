@@ -8,6 +8,7 @@ import { makeCourse, makeWorld } from './helpers.mjs';
 const { createGround } = await import('../../public/golf/js/tiles.js');
 const { normalTexture } = await import('../../public/golf/js/terrain.js');
 const { buildRoads } = await import('../../public/golf/js/roads.js');
+const { viewHeight } = await import('../../public/golf/js/worldview.js');
 
 test('ground streaming holds a coarse tile when its detailed chunks cannot all be built', () => {
   const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/' });
@@ -40,6 +41,23 @@ test('ground streaming holds a coarse tile when its detailed chunks cannot all b
   } finally {
     ground.dispose();
   }
+});
+
+test('ground detail follows the true distance, so a view from the air uses coarser grids', () => {
+  const triangles = up => {
+    const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/' });
+    try {
+      for (let i = 0; i < 2; i++) { ground.update(0, 0, 0, Infinity, up); ground.build(Infinity); }
+      ground.update(0, 0, 0, Infinity, up);
+      let sum = 0;
+      ground.group.traverse(o => { if (o.isMesh && o.visible) sum += (o.geometry.index?.count ?? 0) / 3; });
+      return sum;
+    } finally { ground.dispose(); }
+  };
+  assert.equal(viewHeight(104, 100), 0, 'a chase camera or a balcony keeps street detail');
+  assert.equal(viewHeight(262, 100), 150);
+  const street = triangles(0), air = triangles(200);
+  assert.ok(air > 0 && air < street * .5, `${air} of ${street} triangles from 200 m up`);
 });
 
 test('the terrain texture samples the ground under a road deck', () => {

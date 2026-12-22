@@ -50,9 +50,10 @@ test('lanterns, shutters, fascia and planting batch into the near mesh alone', (
     for (const key of ['pos', 'nrm', 'col', 'uv']) assert.ok(near[key].every(Number.isFinite));
     assert.ok(near.idx.every(i => i >= 0 && i < near.mat.length));
     if (id === 492) {
-      // Only the main hip should draw a fascia along the street-facing wall.
-      const gutter = near.mat.filter((m, i) => m === MAT.FASCIA && near.pos[i * 3] > -514);
-      assert.equal(gutter.length, 4);
+      // Only the main hip should hang a gutter along the street-facing wall: one face with all its corners there.
+      const corners = near.mat.flatMap((m, i) => m === MAT.FASCIA ? [near.pos[i * 3]] : []);
+      const fronts = corners.filter((_, i) => i % 4 === 0).map((_, k) => corners.slice(4 * k, 4 * k + 4));
+      assert.equal(fronts.filter(xs => xs.every(x => x > -514)).length, 1);
       assert.deepEqual(house(id).fit.parts.map(p => p.ridge), house(id).roofParts.map(p => p.ridge));
       const crowns = near.mat.flatMap((m, i) => m === MAT.LEAF ? [near.nrm.slice(i * 3, i * 3 + 3)] : []);
       assert.ok(crowns.length > 64);

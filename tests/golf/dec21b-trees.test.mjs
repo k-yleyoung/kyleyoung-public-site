@@ -3,23 +3,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
+import { Color } from 'three';
 import { SURFACE } from '../../public/golf/js/config.js';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const {
-  correctPhotoTrees, settleUnseenConifers, TREE_CORRECTIONS, FALSE_TREES, BROADLEAF_TREES, REFITTED_TREES, MISSED_TREES, CONIFER_SHARE, KEPT_CONIFERS,
+  clearSurveyedDrives, correctPhotoTrees, settleUnseenConifers, DRIVE_RETURNS, TREE_CORRECTIONS, FALSE_TREES, BROADLEAF_TREES, REFITTED_TREES, MISSED_TREES, STREET_PEARS, PHOTO_CROWNS, CONIFER_SHARE, KEPT_CONIFERS,
 } = await import('../../public/golf/js/dec21b-trees.js');
-const { treeResolver } = await import('../../public/golf/js/veg-trees.js');
+const { buildingPavements, pavementStations } = await import('../../public/golf/js/pavement.js');
+const { purpleLeaf, treeResolver } = await import('../../public/golf/js/veg-trees.js');
 const { SPECIES } = await import('../../public/golf/js/veg-species.js');
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const city = () => loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 
-const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), share = { ...CONIFER_SHARE };
+const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), pears = STREET_PEARS.splice(0), share = { ...CONIFER_SHARE };
 Object.assign(CONIFER_SHARE, { small: 1, large: 1 });
+const { reach } = DRIVE_RETURNS;
+DRIVE_RETURNS.reach = 0;
 const before = await city();
 TREE_CORRECTIONS.push(...all);
 MISSED_TREES.push(...unscanned);
+STREET_PEARS.push(...pears);
 Object.assign(CONIFER_SHARE, share);
+DRIVE_RETURNS.reach = reach;
 const after = await city();
 
 const spot = (x, z) => Math.fround(x) + ',' + Math.fround(z);
@@ -60,23 +66,39 @@ test('every row matches exactly one scanned tree that no other pass placed, shap
   }
 });
 
+const strips = after.course.buildings.flatMap(b => buildingPavements(b).flatMap(([, spec, least]) => {
+  const s = pavementStations(spec, least);
+  return s.slice(1).map((q, i) => [s[i], q]);
+}));
+const onPavement = ({ row: [x, z] }) => strips.some(([a, b]) => {
+  if (Math.abs(a.x - x) > 9 || Math.abs(a.z - z) > 9) return false;
+  const dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a.x - dx * u, z - a.z - dz * u) < (a.width + (b.width - a.width) * u) / 2 - 1e-4;
+});
+
 // What the conifer share may touch: a survey conifer (they stand at the middle of 1 m cells) on none of the lists.
 const settled = new Set(Object.values(KEPT_CONIFERS).flat().concat(before.course.treeSpecies ?? []).map(r => spot(...r)));
 const unseen = t => t.row[4] === 1 && t.id < 0x40000000 && t.row.slice(0, 2).every(v => Math.abs(v % 1) === .5) && !settled.has(spot(...t.row));
 
 test('only the listed trees and unseen conifers change: the rest keep their record, order, source id and species', () => {
-  const gone = new Set(due.map(c => matches(oldAt, c.from)[0].i));
-  const fresh = new Set(planted.map(c => matches(nowAt, c.to)[0]?.i));
-  assert.equal(fresh.size, planted.length);
+  const placed = STREET_PEARS.map(([, at, to]) => ({ was: oldAt.get(spot(...at))[0], is: matches(nowAt, to)[0] }));
+  for (const { was, is } of placed) assert.equal(is.id, was.id, 'a pear takes over the id of the tree it replaces');
+  const gone = new Set([...due.map(c => matches(oldAt, c.from)[0].i), ...placed.map(p => p.was.i)]);
+  const fresh = new Set([...planted.map(c => matches(nowAt, c.to)[0]?.i), ...placed.map(p => p.is.i)]);
+  assert.equal(fresh.size, planted.length + placed.length);
   assert.ok(!fresh.has(undefined));
   const was = treeResolver(before), is = treeResolver(after);
-  const kept = old.filter(t => !gone.has(t.i)), left = now.filter(t => !fresh.has(t.i));
+  // Trees the survey marked on a drive: the low ones are gone, the others stand a little aside. Their own test is below.
+  const drive = new Set(old.filter(onPavement).map(t => t.id)), ids = new Set(now.map(t => t.id));
+  const kept = old.filter(t => !gone.has(t.i) && (!drive.has(t.id) || ids.has(t.id))), left = now.filter(t => !fresh.has(t.i));
   assert.equal(left.length, kept.length);
   kept.forEach((t, k) => {
     const u = left[k];
-    assert.deepEqual([u.id, ...u.row.slice(0, 4)], [t.id, ...t.row.slice(0, 4)]);
+    if (drive.has(t.id)) assert.ok(Math.hypot(u.row[0] - t.row[0], u.row[1] - t.row[1]) <= DRIVE_RETURNS.reach, String(t.row));
+    else assert.deepEqual(u.row.slice(0, 2), t.row.slice(0, 2));
+    assert.deepEqual([u.id, ...u.row.slice(2, 4)], [t.id, ...t.row.slice(2, 4)]);
     if (u.row[4] !== t.row[4]) assert.ok(unseen(t), t.row + ' is settled and may not change type');
-    else assert.equal(is(u.i).species, was(t.i).species, String(t.row));
+    else if (!drive.has(t.id)) assert.equal(is(u.i).species, was(t.i).species, String(t.row)); // a moved tree is of the kind that grows where it stands now
   });
 });
 
@@ -105,6 +127,10 @@ test('collision loses the false trees and gains the corrected ones, clear of wal
     assert.notEqual(after.streetSurfaceAt(to[0], to[1]), SURFACE.ROAD, String(to));
   }
   for (const [, to] of MISSED_TREES) assert.equal(after.treesNear(to[0], to[1], .05).length, 1, String(to));
+  for (const [, , to] of STREET_PEARS) {
+    assert.equal(after.treesNear(to[0], to[1], .05).length, 1, String(to));
+    assert.ok(!after.buildingAt(to[0], to[1]) && after.streetSurfaceAt(to[0], to[1]) !== SURFACE.ROAD, to + ' stands on the sidewalk');
+  }
 });
 
 test('the renderer draws the photographed type', () => {
@@ -114,6 +140,37 @@ test('the renderer draws the photographed type', () => {
     assert.equal(conifers.has(id), to[4] === 1, to + ' ' + id);
     if (species) assert.equal(id, species, String(to));
   }
+  for (const [, , to] of STREET_PEARS) assert.equal(SPECIES[resolve(matches(nowAt, to)[0].i).species].id, 'callery-pear', String(to));
+});
+
+test('a crown whose base or colour a photo shows belongs to a listed tree and reaches the renderer', () => {
+  const rows = after.course.treeCrownProfiles.map(r => r.join());
+  for (const row of PHOTO_CROWNS) {
+    const tree = planted.find(c => spot(...c.to) === spot(...row));
+    assert.ok(tree, String(row));
+    assert.deepEqual(row.slice(2, 4), tree.to.slice(2, 4), 'the crown has the height and radius of its tree');
+    assert.equal(rows.filter(r => r === row.join()).length, 1, String(row));
+  }
+  const maples = PHOTO_CROWNS.filter(r => purpleLeaf(new Color(r[8])));
+  assert.equal(maples.length, 4, 'the purple maples of Cooper Street and 10th Street');
+  const greens = after.course.treeCrownProfiles.filter(r => r[8] != null && !purpleLeaf(new Color(r[8]))).length;
+  assert.ok(greens > 150, 'green crowns keep the blend with their species: ' + greens);
+});
+
+test('no tree stands on a surveyed drive or walk: low returns go, tall trees move beside it', () => {
+  assert.ok(strips.length > 20000, String(strips.length));
+  assert.ok(old.filter(onPavement).length > 30, 'the survey does mark trees on drives');
+  assert.deepEqual(now.filter(onPavement).map(t => t.row), []);
+  const course = { ...after.course, treeCrownProfiles: [], treeSpecies: [] }, [a, b] = strips.find(([a, b]) => a.width > 3 && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > .5);
+  const x = Math.floor((a.x + b.x) / 2) + .5, z = Math.floor((a.z + b.z) / 2) + .5, far = [x + 3000, z + 3000, 9, 3, 0];
+  const given = { trees: Float32Array.from([x, z, 5, 2, 0, x, z, 15, 4, 0, ...far]), treeSourceIds: Uint32Array.from([7, 8, 9]) };
+  const got = clearSurveyedDrives(course, given);
+  assert.deepEqual([...got.treeSourceIds], [8, 9], 'the low return is gone, ids stay with their trees');
+  const moved = Math.hypot(got.trees[0] - x, got.trees[1] - z);
+  assert.ok(moved > 0 && moved <= DRIVE_RETURNS.reach, 'moved ' + moved);
+  assert.deepEqual([...got.trees.slice(2, 5)], [15, 4, 0]);
+  assert.deepEqual([...got.trees.slice(5)], far.map(Math.fround));
+  assert.deepEqual([...given.trees.slice(5, 7)], [x, z].map(Math.fround), 'the input is not written to');
 });
 
 test('a second call changes nothing, and other maps and trees already settled are left alone', () => {

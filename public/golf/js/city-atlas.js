@@ -1,6 +1,7 @@
 import { h } from './hud-roam.js';
 import { VENUES } from './town-progress.js';
 import { CityNavigation, distanceText } from './city-navigation.js';
+import { drivableStreets } from './drivable-streets.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
@@ -159,7 +160,7 @@ export class CityAtlas {
     }
     const air = course.airportMap; // airport-ground-map.js: routes end in the terminal car park
     if (air) this.places.push({ id: 'airport', name: air.name, type: 'airport', category: 'play', icon: 'plane', pos: air.lot,
-      note: 'Terminal, hangars and runway 14/32. Walk up to a parked plane and press E to fly it.' });
+      note: 'Terminal, hangars and runway 14/32. Walk up to a parked plane to fly it.' });
     this.landmarks = landmarkLabels(course);
   }
   get active() {
@@ -181,7 +182,7 @@ export class CityAtlas {
     return this.places.find((p) => p.id === id);
   }
   directions(x, z, pos, driving = false) {
-    this.navigation ??= new CityNavigation(this.town.r.course.roads);
+    this.navigation ??= new CityNavigation(drivableStreets(this.town.r.course.roads));
     return this.navigation.directions(x, z, pos, driving);
   }
   routeFor(player, pos) {
@@ -213,7 +214,7 @@ export class CityAtlas {
   open() {
     const town = this.town;
     for (const s of town.r.local?.crime.sites() ?? []) if (!this.places.some(p => p.name === s.name))
-      this.places.push({ id: 'local:' + s.name, name: s.name, type: { guns: 'gun store', weed: 'dispensary', bank: 'bank' }[s.kind], note: 'Walk up and press E.', category: 'town', icon: 'bag', pos: s.pos });
+      this.places.push({ id: 'local:' + s.name, name: s.name, type: { guns: 'gun store', weed: 'dispensary', bank: 'bank' }[s.kind], note: 'Walk up to the door.', category: 'town', icon: 'bag', pos: s.pos });
     if (
       this.active ||
       town.r.player.mode === 'golf' ||

@@ -44,19 +44,21 @@ const CELL_ORIGIN = [[0, CELL], [CELL, CELL], [0, 0], [CELL, 0]];
 function drawCell(data, cell, rnd) {
   const [ox, oy] = CELL_ORIGIN[cell];
   const short = cell === CELLS.SHORT, curly = cell === CELLS.CURLY, wavy = cell === CELLS.WAVY;
-  const strands = short ? 150 : curly ? 85 : 120;
+  const strands = short ? 270 : curly ? 150 : 230;
   // Strands gather into clumps, as real hair does.
   const clumps = Array.from({ length: short ? 14 : 9 }, () => 4 + rnd() * (CELL - 8));
   for (let s = 0; s < strands; s++) {
     const clump = clumps[(rnd() * clumps.length) | 0];
-    const x0 = clamp(clump + (rnd() - .5) * (short ? 22 : 30), 3, CELL - 4);
+    // Most strands lie in clumps over an even bed, so a card is solid at its heart and only its
+    // edges and tips break into hairs.
+    const x0 = s % 3 ? clamp(clump + (rnd() - .5) * (short ? 22 : 30), 3, CELL - 4) : 8 + rnd() * (CELL - 16);
     const width = (short ? 1.1 : curly ? 1.5 : .85) + rnd() * (short ? 1 : .9);
     const root = short ? .45 + .55 * rnd() : .97 + .03 * rnd();
-    const length = short ? .18 + .3 * rnd() : curly ? .55 + .4 * rnd() : .6 + .4 * rnd();
+    const length = short ? .3 + .4 * rnd() : curly ? .62 + .36 * rnd() : .78 + .22 * rnd();
     const amp = curly ? 3 + 4 * rnd() : wavy ? 2 + 3.5 * rnd() : short ? 1.4 * rnd() : .8 * rnd();
     const freq = curly ? 5 + 5 * rnd() : wavy ? 1.2 + 1.2 * rnd() : .5 + rnd();
     const phase = rnd() * TAU, lean = (rnd() - .5) * (short ? 14 : 6);
-    const shade = .58 + .42 * rnd();
+    const shade = .66 + .34 * rnd();
     const top = Math.round(root * (CELL - 3)), bottom = Math.round((root - length) * (CELL - 3));
     for (let row = max(1, bottom); row <= top; row++) {
       const along = (top - row) / max(1, top - bottom); // 0 at the root, 1 at the tip
@@ -149,7 +151,7 @@ export class Cards {
       let ax = up[1] * dz - up[2] * dy, ay = up[2] * dx - up[0] * dz, az = up[0] * dy - up[1] * dx;
       const l = Math.hypot(ax, ay, az) || 1;
       const along = k / (n - 1);
-      const w = width * (1 - .45 * along * along) / 2 / l;
+      const w = width * (1 - .3 * along * along) / 2 / l;
       ax *= w; ay *= w; az *= w;
       const v = (cy + 1 + (CELL - 2) * (1 - along * .97)) / SIZE;
       const tone = shade * (.78 + .22 * along);
@@ -229,7 +231,7 @@ function clearBody(p) {
  * Grow one card from a root on the scalp. Flow sets the direction it combs in; once it leaves the
  * scalp (below the hairline or past `fall` mm of length) gravity takes over for long hair.
  */
-function grow(cards, rnd, { a, y, off, lift, length, segs, width, cell, shade, flow, fall = Infinity, droop = 0 }) {
+function grow(cards, rnd, { a, y, off, lift, length, segs, width, cell, shade, flow, fall = Infinity, droop = 0, pinned = false }) {
   const path = [], ups = [];
   let [p, n] = scalp(a, y, off);
   let free = false, travelled = 0;
@@ -242,7 +244,7 @@ function grow(cards, rnd, { a, y, off, lift, length, segs, width, cell, shade, f
     travelled += step;
     const height = q[1];
     const qa = Math.atan2((q[0] - C[0]) / R[0], -(q[2] - C[2]) / R[2]);
-    if (!free && (travelled > fall || height < hairline(qa) - 6)) free = true;
+    if (!free && !pinned && (travelled > fall || height < hairline(qa) - 6)) free = true;
     if (free) {
       // Falling: mostly down, keeping a little of the comb direction and swinging out.
       const d = norm3([t[0] * .35 + n[0] * .12, -1 - droop, t[2] * .35 + n[2] * .12 + .12]);
@@ -292,8 +294,8 @@ export function hairCardGeometry(style) {
       roots(buzz ? 70 : 92, 5, (a, s) => {
         const line = hairline(a);
         const y = mix(line + 4, 300, s * s * .96);
-        grow(cards, rnd, { a, y, off: (buzz ? 3 : 8) + layer * (buzz ? 2 : 5), lift: buzz ? 1 : 3, length: (buzz ? 11 : 26) + rnd() * (buzz ? 6 : 16),
-          segs: 2, width: buzz ? 26 : 30, cell: buzz || layer ? CELLS.SHORT : CELLS.STRAIGHT,
+        grow(cards, rnd, { a, y, off: (buzz ? 3 : mix(3.5, 8, smooth((y - 190) / 60))) + layer * (buzz ? 2 : 4), lift: buzz ? 1 : 3, length: (buzz ? 13 : mix(14, 30, smooth((y - 190) / 70))) + rnd() * (buzz ? 6 : 10),
+          segs: 2, width: buzz ? 30 : 32, cell: buzz || layer ? CELLS.SHORT : CELLS.STRAIGHT,
           shade: .86 + .2 * rnd() - .1 * (1 - layer), flow: (p, n) => {
             const d = crownwise(p, n);
             // The front lies forward to the brow; the rest combs down and back.
@@ -310,9 +312,12 @@ export function hairCardGeometry(style) {
         const y = mix(line + 3, 300, s * .95);
         const [p] = scalp(a, y, 0);
         const left = p[0] < partX && p[2] < 40;
-        grow(cards, rnd, { a, y, off: 9 + layer * 7, lift: 6 + 4 * layer, length: 52 + rnd() * 30, segs: 3,
-          width: 34, cell: rnd() < .6 ? CELLS.STRAIGHT : CELLS.WAVY, shade: .85 + .22 * rnd() - .08 * (1 - layer),
-          fall: 75, flow: (q, n) => {
+        // Long over the brow, scissor-cut short around the ears and tapered into the nape.
+        const top = smooth((y - 205) / 55), front = smooth((cos(a) - .1) / .6);
+        const length = mix(15, 34, top) + 34 * front * top + rnd() * mix(7, 18, top);
+        grow(cards, rnd, { a, y, off: mix(3.5, 8, top) + layer * mix(3, 6, top), lift: mix(1.5, 6, top) + 3 * layer * top, length, segs: 3,
+          width: mix(27, 36, top), cell: top < .35 ? CELLS.SHORT : rnd() < .7 ? CELLS.STRAIGHT : CELLS.WAVY, shade: .85 + .22 * rnd() - .08 * (1 - layer),
+          fall: 90, flow: (q, n) => {
             if (left) return tangent(q, n, [-1, -.45, .25]);
             if (q[2] < -30 && q[1] > 228) return tangent(q, n, [1, -.12, .55]); // over the brow, toward the right
             return crownwise(q, n);
@@ -334,10 +339,10 @@ export function hairCardGeometry(style) {
     const long = style === HAIR.LONG;
     const part = [0, 300, -40];
     for (const layer of [0, 1]) {
-      roots(long ? 74 : 66, 4, (a, s) => {
+      roots(long ? 84 : 74, 4, (a, s) => {
         const y = mix(hairline(a) + 3, 298, s * .9);
-        grow(cards, rnd, { a, y, off: 10 + layer * 7, lift: 5, length: (long ? 230 : 140) + rnd() * (long ? 70 : 40),
-          segs: long ? 6 : 5, width: 38, cell: rnd() < .55 ? CELLS.STRAIGHT : CELLS.WAVY,
+        grow(cards, rnd, { a, y, off: 10 + layer * 7, lift: 5, length: (long ? 235 : 142) + rnd() * (long ? 38 : 20),
+          segs: long ? 6 : 5, width: 40, cell: rnd() < .55 ? CELLS.STRAIGHT : CELLS.WAVY,
           shade: .84 + .22 * rnd() - .08 * (1 - layer), fall: 70, droop: .1,
           flow: (p, n) => {
             // From a centre part, down over the crown and behind the face.
@@ -348,9 +353,9 @@ export function hairCardGeometry(style) {
     }
   } else if (style === HAIR.PONYTAIL) {
     const tie = [0, 206, 104];
-    roots(96, 5, (a, s) => {
+    roots(104, 5, (a, s) => {
       const y = mix(hairline(a) + 3, 300, s * .95);
-      grow(cards, rnd, { a, y, off: 7, lift: 2, length: 150, segs: 4, width: 32, cell: CELLS.STRAIGHT,
+      grow(cards, rnd, { a, y, off: 5, lift: 3, pinned: true, length: 120, segs: 4, width: 38, cell: CELLS.STRAIGHT,
         shade: .86 + .2 * rnd(), flow: (p, n) => {
           const d = [tie[0] - p[0], tie[1] - p[1], tie[2] - p[2]];
           if (Math.hypot(d[0], d[1], d[2]) < 14) return [0, -.4, 1];
@@ -358,9 +363,9 @@ export function hairCardGeometry(style) {
         } });
     });
     // The tail: a bundle hanging from the tie, swinging a little away from the neck.
-    for (let i = 0; i < 16; i++) {
-      const b = (i / 16) * TAU, path = [], ups = [];
-      const len = 170 + rnd() * 80;
+    for (let i = 0; i < 18; i++) {
+      const b = (i / 18) * TAU, path = [], ups = [];
+      const len = 185 + rnd() * 45;
       for (let k = 0; k <= 5; k++) {
         const t = k / 5;
         const spread = 9 + 14 * sin(PI * min(1, t * 1.4));
@@ -368,20 +373,20 @@ export function hairCardGeometry(style) {
         path.push(clearBody(p));
         ups.push(norm3([cos(b), .2, .6 + sin(b) * .4]));
       }
-      cards.strip(path, ups, 26, CELLS.WAVY, .8 + .25 * rnd());
+      cards.strip(path, ups, 34, CELLS.WAVY, .8 + .25 * rnd());
     }
   } else if (style === HAIR.BALDING) {
     // A continuous horseshoe with tapered temples. There is no base shell
     // on this cut, so every strip should overlap its neighbours at the root.
     for (let row = 0; row < 5; row++) {
-      for (let i = 0; i < 29; i++) {
-        const t = (i + .4 * (row % 2) + .25 * rnd()) / 29;
+      for (let i = 0; i < 34; i++) {
+        const t = (i + .4 * (row % 2) + .25 * rnd()) / 34;
         const a = 1.19 + t * (TAU - 2.38);
         const line = hairline(a) + 10, rear = smooth((.38 - cos(a)) / 1.25);
         const top = mix(216, 252, rear);
         const y = mix(line, top, (row + .28 * rnd()) / 4.3);
-        grow(cards, rnd, { a, y, off: 2.5 + 2 * rnd(), lift: 1.4, length: 16 + rear * 12 + rnd() * 7,
-          segs: 2, width: 21 + rear * 5, cell: CELLS.SHORT, shade: .75 + .26 * rnd(),
+        grow(cards, rnd, { a, y, off: 2.5 + 2 * rnd(), lift: 1.4, length: 20 + rear * 12 + rnd() * 6,
+          segs: 2, width: 27 + rear * 6, cell: CELLS.SHORT, shade: .75 + .26 * rnd(),
           flow: (p,n) => tangent(p,n,[0,-1,.7]) });
       }
     }

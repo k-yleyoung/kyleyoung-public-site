@@ -213,59 +213,10 @@ export function chuteStrip(r, c) {
       route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
       hint.textContent = c.open
         ? (r.input?.touch ? 'Steer with the stick · Up glides faster, down slows you' : 'A / D steer · W glide faster · S slow down')
-        : (r.input?.touch ? 'Open canopy or Jump · Steer with the stick' : 'Space or E opens the canopy · A / D steer · W track forward');
+        : (r.input?.touch ? 'Tap Open canopy · Steer with the stick' : 'Space or E opens the canopy · A / D steer · W track forward');
     },
   };
 }
 
-// A low propeller pulse or turbine chord over filtered wind. Use the existing
-// master gain so the game's mute control and the browser's audio policy apply.
-export function airSound(sound, spec) {
-  const c = sound?.ctx;
-  if (!c || !sound.master || !sound.enabled) return null;
-  const master = c.createGain(),
-    cut = c.createBiquadFilter();
-  master.gain.value = 0;
-  cut.type = 'lowpass';
-  cut.frequency.value = 900;
-  cut.Q.value = 0.32;
-  cut.connect(master);
-  master.connect(sound.master);
-  const voices = (spec.prop ? [1, 2.031, 3.97] : [1, 1.41, 5.08]).map((ratio, i) => {
-    const o = c.createOscillator(),
-      v = c.createGain();
-    o.type = i === 0 ? 'triangle' : 'sine';
-    v.gain.value = [0.062, 0.031, 0.012][i];
-    o.connect(v);
-    v.connect(cut);
-    o.start();
-    return { o, ratio };
-  });
-  const buff = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
-  const samples = buff.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() - 0.5;
-  const wind = c.createBufferSource();
-  wind.buffer = buff;
-  wind.loop = true;
-  wind.connect(cut);
-  wind.start();
-  return {
-    update(f) {
-      // silent until the engine catches after the starter (municipal-ramp.js engineStart), then it runs up
-      const run = f.engine ?? 1;
-      const power = (f.power ?? 0.74) * run,
-        now = c.currentTime;
-      const pitch = spec.prop ? 31 + power * 43 : 56 + power * 80;
-      for (const { o, ratio } of voices) o.frequency.setTargetAtTime(ratio * pitch, now, 0.097);
-      cut.frequency.setTargetAtTime((f.view === 1 ? 245 : 430) + f.speed * 6, now, 0.12);
-      master.gain.setTargetAtTime(document.hidden ? 0 : (f.view === 1 ? 0.26 : 0.43) * (0.19 + power) * run, now, run < 1 ? 0.03 : 0.093);
-    },
-    stop() {
-      const now = c.currentTime;
-      master.gain.setTargetAtTime(0, now, 0.035);
-      for (const { o } of voices) o.stop(now + 0.19);
-      wind.onended = () => master.disconnect();
-      wind.stop(now + 0.2);
-    },
-  };
-}
+// Propeller or jet, wind and wheels, through the game's own vehicle mixer (audio.js air).
+export const airSound = (sound, spec) => sound?.air?.(spec) ?? null;

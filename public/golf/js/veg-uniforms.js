@@ -63,10 +63,13 @@ vec4 vegSeasonAt(float timing) {
   float fresh = smoothstep(.12, .4, p) * (1. - smoothstep(.85, 1.3, p));
   return vec4(leaf, turn, bloom, fresh);
 }
-// Gusts travel downwind across town, so neighbouring trees move together.
+// Gusts travel downwind across town, so neighbouring trees move together. Three waves of about 10, 6
+// and 4 seconds ride on a slow swell that stretches and squeezes them, so the pattern does not come round again.
 float vegGust(vec2 world) {
-  float along = dot(world, uVegWind.xy);
+  float along = dot(world, uVegWind.xy), across = dot(world, vec2(-uVegWind.y, uVegWind.x));
   float t = uVegTime;
-  return .55 + .3 * sin(t * .63 - along * .045) + .15 * sin(t * 1.71 - along * .11 + 1.3);
+  float swell = 1.9 * sin(t * .083 + across * .013) + 1.3 * sin(t * .0371 - along * .004);
+  return .52 + .23 * sin(t * .63 - along * .045 + swell) + .15 * sin(t * 1.03 - along * .07 + across * .031 + 4.1)
+    + .12 * sin(t * 1.71 - along * .11 + 1.3 - swell);
 }
 `;

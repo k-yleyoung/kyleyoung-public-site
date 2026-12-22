@@ -19,5 +19,5 @@ export function clubBuilding(b) {
       path:[[573.48,-996.74],[570.37,-994.93],[563.66,-991.02]] },
     entryWalk: { material:'concrete', widths:[2.18,2.18], path:[[573.55,-998.34],[565.14,-993.44]] },
     style:{ ...b.style, wall:'metal', wallColour:'#e8e8df', trim:'#ecede5', roof:'hip',
-      roofColour:'#305349', roofMaterial:'metal', source:'seen' } };
+      roofColour:'#6d9184', roofMaterial:'metal', source:'seen' } };
 }

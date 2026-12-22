@@ -6,6 +6,7 @@
 // roof form disagrees with the photos, `roofType` re-types the scanned
 // sections in fit.parts (the measured eaves, ridges and datum are kept).
 import { frontage as ncFrontage, applyStreetFit as ncApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: ncWhite, sash: ncSash, door: ncDoor, lamp: ncLamp, drain: ncDrain,
   porch: ncPorch, picture: ncPicture, garage: ncGarage, bed: ncBed, bush: ncBush,
@@ -140,7 +141,7 @@ ncSurvey('10th Street', [1012.5, 1113.1], [
   // scanned east end (likely a set-back wing) is left plain.
   [37078184, [2687, 2684, 2685], {
     style: ncSiding('#d9d0b0', '#76574c'),
-    fit: ncBase(.12, '#9d988f'),
+    fit: { ...ncBase(.12, '#9d988f'), parts: sections(1.5641, 239.12, [1007.42, 1089.95, 15.93, 9.38, 4.82, 5.46]) },
     add: [ncClad(.002, .998, 'brick', '#8b4c3c', 1.3), ncClad(.48, .57, 'brick', '#8b4c3c', 3.0),
       ncDoor(.525, '#ecece7', .95), ncPorch(.48, .57, 1.2, 'none', 0, { elevation: .25, deckColour: '#b4afa6' }),
       ncSash(.41, .75, null, 1.95, 1.1), ncSash(.71, 2.6, null, 1.8, 1.3),
@@ -440,9 +441,8 @@ ncSurvey('Comstock Street', [1007.3, 1265.9], [
   // shutters on a single sash, a three-part window and a small sash; white
   // storm door with a lantern, concrete stoop and steps; no planting.
   [961755068, [2707, 2701, 2709], {
-    roofType: 'hip',
     style: ncSiding('#ecece8', '#b1b2ae'),
-    fit: ncBase(.42, '#a19e96'),
+    fit: { ...ncBase(.42, '#a19e96'), parts: sections(1.4267, 242.16, [1024.78, 1265.41, 8.48, 12.72, 2.98, 4.65, 'gable', 'd']) },
     add: [ncShut(ncSash(.09, .72, null, 1.0, 1.1), '#272727'), ncShut(ncPicture(.375, 2.2, .85, 1.3), '#272727'),
       ncDoor(.57, ncWhite, .45), ncLamp(.625),
       ncPorch(.48, .665, 1.3, 'none', 0, { concreteColour: '#b3afa6' }),
@@ -461,9 +461,8 @@ ncSurvey('Comstock Street', [1007.5, 1297.2], [
   // south half on three white posts. Brick-edged bed under the north
   // windows, a red-leaved shrub at the south corner.
   [718792430, [2709, 2703, 2705], {
-    roofType: 'hip',
     style: ncSiding('#e1e5e4', '#56595b'),
-    fit: ncBase(.35, '#a19e96'),
+    fit: { ...ncBase(.35, '#a19e96'), parts: sections(1.5473, 241.93, [1023.96, 1289.17, 10, 14.06, 3.08, 3.85, 'gable', 'd']) },
     add: [ncShut(ncSash(.088, .75, null, 1.25, 1.0), '#6b2b2e'), ncShut(ncSash(.354, 1.65, null, 1.25, 1.0), '#6b2b2e'),
       ncPorch(.385, .995, 1.9, 'shed', 3, { roofRise: .22, postWidth: .14, colour: ncWhite, postColour: ncWhite,
         roofColour: '#56595b', deckColour: '#a9a59c' }),

@@ -84,12 +84,12 @@ test('digits pick a wheel category, cycling inside it; a grenade is gone once th
   const l = owning('pistol', 'revolver', 'shotgun', 'frag');
   cmb.giveWeapon(l, 'bat', 1);
   cmb.selectWeapon(l, 'fist');
-  assert.equal(cmb.selectSlot(l, 2), 'pistol', 'the handgun last drawn');
-  assert.equal(cmb.selectSlot(l, 2), 'revolver', 'again: the next handgun');
-  assert.equal(cmb.selectSlot(l, 1), 'fist');
-  assert.equal(cmb.selectSlot(l, 1), 'bat');
-  assert.equal(cmb.selectSlot(l, 6), null, 'no scoped rifle owned');
-  cmb.selectSlot(l, 7);
+  assert.equal(cmb.selectSlot(l, 1), 'pistol', 'the handgun last drawn (GTA V top slot)');
+  assert.equal(cmb.selectSlot(l, 1), 'revolver', 'again: the next handgun');
+  assert.equal(cmb.selectSlot(l, 5), 'fist', 'GTA V melee slot');
+  assert.equal(cmb.selectSlot(l, 5), 'bat');
+  assert.equal(cmb.selectSlot(l, 3), null, 'no scoped rifle owned');
+  cmb.selectSlot(l, 8);
   assert.equal(l.weapon, 'frag');
   const n = cmb.roundsOf(l, 'frag');
   l.cooldown = 0;
@@ -111,10 +111,10 @@ test('the wheel maps the pointer to eight categories and eases time only offline
   const kit = { category: 'special', list: () => [{ id: 'lighter', label: 'Lighter' }], select() {} };
   const entries = wheelEntries(l, [kit]);
   assert.deepEqual(entries.map((e) => e.cat), CATEGORIES);
-  assert.deepEqual(entries[1].items.map((i) => i.id), ['pistol', 'revolver']);
-  assert.equal(entries[7].items[0].source, kit);
+  assert.deepEqual(entries[0].items.map((i) => i.id), ['pistol', 'revolver']);
+  assert.equal(entries[6].items[0].source, kit);
   const w = new WheelState().show(l, [kit]);
-  assert.equal(w.hover, 1, 'opens on the drawn weapon');
+  assert.equal(w.hover, 0, 'opens on the drawn weapon (handguns at the top)');
   w.cycle(1);
   assert.equal(w.choice().id, 'revolver');
   let s = 1;
@@ -152,10 +152,10 @@ test('hold Q for the wheel, point and release to draw; tap Q to swap back; Molot
   for (let k = 0; k < 4; k++) frame();
   assert.equal(arms.wheel.open, true);
   assert.ok(arms.timeScale(0.5) < 0.6, 'time slows offline');
-  // Point at the shotgun sector (index 3, down and right) with the mouse; the trigger is held back.
-  const a = (3 / 8) * Math.PI * 2;
+  // Point at the shotgun sector (GTA V index 5, bottom-left) with the mouse; the trigger is held back.
+  const a = (5 / 8) * Math.PI * 2;
   const i = frame({ lookX: Math.sin(a) * 100 * MOUSE_SENS, lookY: -Math.cos(a) * 100 * MOUSE_SENS, fire: true, firePressed: true });
-  assert.equal(arms.wheel.hover, 3);
+  assert.equal(arms.wheel.hover, 5);
   assert.ok(!i.fire && !i.firePressed && i.lookX === 0, 'the wheel takes the mouse and trigger');
   keys.clear();
   frame();
@@ -167,10 +167,10 @@ test('hold Q for the wheel, point and release to draw; tap Q to swap back; Molot
   // The fire agent's kit: Molotovs with the thrown weapons, the gas can and lighter as specials.
   const sources = fireKitSources(() => r.blaze.kit);
   assert.deepEqual(sources.map((s) => s.category), ['thrown', 'special']);
-  assert.equal(arms.slot(7), 'molotov');
+  assert.equal(arms.slot(8), 'molotov');
   assert.equal(r.blaze.kit.item, 'molotov');
   assert.equal(r.loadout.weapon, 'fist', 'the gun goes away for the kit');
-  assert.equal(arms.slot(4), 'shotgun');
+  assert.equal(arms.slot(6), 'shotgun');
   assert.equal(r.blaze.kit.item, null, 'and the kit for a gun');
   r.net.online = true;
   arms.openWheel('toggle');

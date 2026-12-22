@@ -22,7 +22,8 @@ import { isBlackwater, blackwaterLayout } from './blackwater-interior.js';
 import { SERVICE_VENUES, serviceVenue } from './service-venues.js';
 import { serviceFurniture } from './service-venue-layout.js';
 import { storefrontFor } from './storefronts.js';
-import { retailFurniture } from './retail.js';
+import { arcadeTenant, retailFurniture } from './retail.js';
+import { placeBands, placeFor, placeFurniture, typedFinish, typedFurniture } from './place-rooms.js';
 
 /** Interior tuning (metres). */
 export const INTERIOR = Object.freeze({
@@ -75,6 +76,8 @@ export const PROP_KINDS = Object.freeze([
   'steam-table',
   'pie-counter',
   'dining-set',
+  // Furniture of the plain public rooms (place-rooms.js); `look` on the prop says which piece it is.
+  'back-bar', 'bench-press', 'car', 'case', 'flag', 'forklift', 'machine', 'plant', 'service counter', 'stair', 'treadmill',
   'pawn-guitars', 'pawn-records', 'armory-feature-wall', 'armory-wall-display', 'armory-showcase', 'armory-stock-shelf',
 ]);
 
@@ -340,14 +343,17 @@ const toWorld = (f, x, z) => {
 const SIDES = { '-Z': 0, '+X': 1, '+Z': 2, '-X': 3 }; // quarter turns from the canonical front (-Z)
 const OUTWARD = { '-Z': [0, -1], '+X': [1, 0], '+Z': [0, 1], '-X': [-1, 0] };
 
+/** The way in: where the room is entered when that is not the drawn front's surveyed door. */
+const doorOf = (building) => building.roomDoor ?? building.door;
+
 function validDoor(door) {
   return Array.isArray(door) && door.length >= 3 && finite(door[0], door[1], door[2]);
 }
 
 /** Which side of the oriented box holds the door, and where along it (local coordinates). */
 function doorSide(building, f) {
-  if (validDoor(building.door)) {
-    const [x, z, h] = building.door;
+  if (validDoor(doorOf(building))) {
+    const [x, z, h] = doorOf(building);
     const [lx, lz] = toLocal(f, x, z);
     const ox = -Math.sin(h - f.angle); // outward = opposite of the inward heading, in local axes
     const oz = Math.cos(h - f.angle);
@@ -563,7 +569,7 @@ function wallLine(out, horizontal, fixed, from, to, gaps) {
 }
 
 /** Canonical layout: front wall at z = -B/2 with the exit at x = doorX. */
-function canonical(kind, A, B, doorX, rng) {
+function canonical(kind, A, B, doorX, rng, planned = null) {
   const rooms = [];
   const doors = [];
   const walls = [];
@@ -575,7 +581,7 @@ function canonical(kind, A, B, doorX, rng) {
     bands = [{ depth: B, spine: false, rooms: [{ name: 'flat', w: cx - 0.8 + A / 2 }, { name: 'corridor', w: 1.6 }, { name: 'flat', w: A / 2 - cx - 0.8 }] }];
     exitX = cx;
   } else {
-    bands = plan(kind, A, B, rng);
+    bands = planned ?? plan(kind, A, B, rng);
   }
   // Rooms.
   let z0 = -B / 2;
@@ -584,7 +590,7 @@ function canonical(kind, A, B, doorX, rng) {
     band.z1 = z0 + band.depth;
     let x0 = -A / 2;
     band.rects = band.rooms.map((r) => {
-      const rect = { x: x0 + r.w / 2, z: z0 + band.depth / 2, w: r.w, d: band.depth, name: r.name, x0, x1: x0 + r.w };
+      const rect = { x: x0 + r.w / 2, z: z0 + band.depth / 2, w: r.w, d: band.depth, name: r.name, ...(r.use ? { use: r.use } : {}), x0, x1: x0 + r.w };
       x0 += r.w;
       rooms.push(rect);
       return rect;
@@ -1093,7 +1099,7 @@ export function layoutFor(building, seed, floor = 0) {
   const B = k & 1 ? W : D;
   const doorX = clamp(k < 2 ? along : -along, -A / 2, A / 2);
   const venue = VENUE_ROOMS.has(building.venue) ? building.venue : null;
-  const service = serviceVenue(building.serviceVenue);
+  const counter = serviceVenue(building.serviceVenue), service = counter?.place ? null : counter; // a place with a counter is furnished as a place
   let program = venue ?? kind;
   if (A >= 12 && B >= 8 && storefrontFor(building)?.kind === 'armory') program = RIDGE_RAIL_ARMORY;
   if (building.id === CHILLICOTHE_CLUBHOUSE_ID && kind === 'clubhouse' && A >= 18 && B >= 16) program = CHILLICOTHE_CLUBHOUSE;
@@ -1101,14 +1107,20 @@ export function layoutFor(building, seed, floor = 0) {
   if (ymca && A >= 34 && B >= 28) program = 'ymca';
   if (museum && A >= 20 && B >= 18) program = GRAND_RIVER_GALLERIES;
   if (parkCenter && A >= 18 && B >= 12) program = building.parkFitness && A >= 22 ? PARK_CENTER_GYM : PARK_CENTER;
-  const c = canonical(program, A, B, doorX, rng);
+  // Ordinary shops, offices and public buildings get a room of their own kind (place-rooms.js).
+  const plain = program === kind && !service && !arcadeTenant(building) ? placeFor(building, { kind, store: storefrontFor(building) }) : null;
+  const typed = venue && program === venue && !service && !arcadeTenant(building) ? typedFinish(venue, building.id) : null;
+  const place = plain ?? typed;
+  const c = canonical(program, A, B, doorX, rng, plain && placeBands(plain, A, B, doorX));
   const parking = kind === 'garage' || kind === 'shed' ? parkingFor(A, B, c.exitX) : null;
   const fastLane = isFastLane(building) && A >= 40 && B >= 31.5;
   const roomProfile = program === PARK_CENTER_GYM ? PARK_CENTER : program;
   const photoProgram = [GRAND_RIVER_GALLERIES, 'ymca', CHILLICOTHE_CLUBHOUSE, GREEN_HILLS_CLUBHOUSE, PARK_CENTER, RIDGE_RAIL_ARMORY].includes(roomProfile);
   const profile = fastLane ? FAST_LANE : photoProgram ? roomProfile : undefined;
   const props = service ? serviceFurniture(service, c.rooms[0], c.exitX)
+    : plain ? placeFurniture(plain, c.rooms, c.doors)
     : furnish(c.rooms, c.doors, parking, rng, program, profile);
+  if (typed) typedFurniture(venue, typed, c.rooms[0], c.doors, props);
   // Keep cross aisles clear between the checkout bank and the stock gondolas.
   if (venue === 'supercenter' && A >= 30 && B >= 20) {
     const front = c.rooms[0];
@@ -1126,11 +1138,12 @@ export function layoutFor(building, seed, floor = 0) {
     kind,
     venue,
     ...(service ? { serviceVenue: building.serviceVenue } : {}),
-    ...(profile ? { profile } : {}),
+    ...(profile ? { profile } : counter?.place ? { profile: building.serviceVenue } : {}),
+    ...(place ? { place, wallHeight: Math.max(INTERIOR.wallHeight, place.finish.tall ?? INTERIOR.wallHeight), cutaway: INTERIOR.wallHeight } : {}),
     houseForm: kind === 'house' ? building.style?.form ?? null : null,
     size: [W, D],
     height: clamp(Number.isFinite(building.height) ? building.height : 3, 2.6, BIG_KINDS.has(kind) ? 4.5 : 3),
-    rooms: c.rooms.map((r) => rotateRect(k, { x: r.x, z: r.z, w: r.w, d: r.d, name: r.name })),
+    rooms: c.rooms.map((r) => rotateRect(k, { x: r.x, z: r.z, w: r.w, d: r.d, name: r.name, ...(r.use ? { use: r.use } : {}) })),
     walls: c.walls.map(([x1, z1, x2, z2]) => [...rotatePoint(k, x1, z1), ...rotatePoint(k, x2, z2)]),
     doors: c.doors.map((d) => {
       const [x, z] = rotatePoint(k, d.x, d.z);
@@ -1140,6 +1153,8 @@ export function layoutFor(building, seed, floor = 0) {
     // Weapons can be drawn in every interior (owner decision, Dec 2026); only school buildings stay weapon-free.
     noWeapons: building?.kind === 'school',
     entry: [ex, ez, wrap(Math.PI + quarter)],
+    // From a door in the corner the first look is across the room, not along the side wall.
+    ...(place && Math.min(c.exitX + A / 2, A / 2 - c.exitX) < 3 && A > 9 ? { look: wrap(Math.PI + quarter + (c.exitX > 0 ? 0.62 : -0.62)) } : {}),
     parking: parking ? rotateRect(k, parking) : null,
     frame: { origin: [f.cx, f.cz], angle: f.angle },
   };
@@ -1153,12 +1168,19 @@ export function layoutFor(building, seed, floor = 0) {
   }
   // Keep every room and the exit reachable. Reinsert individual furnishings when a path is blocked.
   if (!reachable(layout)) {
+    // (in halves: a run of furniture that leaves every path open goes back in one step)
     const all = layout.props;
     layout.props = [];
-    for (const p of all) {
-      layout.props.push(p);
-      if (!reachable(layout)) layout.props.pop();
-    }
+    const restore = (list) => {
+      const before = layout.props;
+      layout.props = [...before, ...list];
+      if (reachable(layout)) return;
+      layout.props = before;
+      if (list.length < 2) return;
+      restore(list.slice(0, list.length >> 1));
+      restore(list.slice(list.length >> 1));
+    };
+    restore(all);
   }
   let cabinet = 0;
   for (const fixture of layout.props) {
@@ -1192,7 +1214,7 @@ export function interiorSightPitch(layout, focus, yaw, pitch, distance) {
     clear=Math.max(clear,Math.atan2(top+.09-eye,near));
   }
   const t = INTERIOR.wall/2;
-  const wallHeight = layout.wallHeight ?? INTERIOR.wallHeight;
+  const wallHeight = layout.cutaway ?? layout.wallHeight ?? INTERIOR.wallHeight;
   for (const [index, [x0,z0,x1,z1]] of layout.walls.entries()) {
     const eave = layout.wallFinishes?.[index]?.endsWith('-eave');
     box(Math.min(x0,x1)-t,Math.max(x0,x1)+t,Math.min(z0,z1)-t,Math.max(z0,z1)+t,eave ? 1.4 : wallHeight);
@@ -1236,7 +1258,7 @@ export function atExit(layout, x, z) {
  */
 export function canEnter(world, building) {
   if (!building || !validPoly(building.poly)) return false;
-  if (building.closed === true || CLOSED_KINDS.has(building.kind)) return false;
+  if ((building.closed === true && !building.roomDoor) || CLOSED_KINDS.has(building.kind)) return false;
   if (polyArea(building.poly) < INTERIOR.minArea) return false;
   if (RESIDENTIAL_KINDS.has(building.kind)) return true;
   const center = centroid(building.poly);
@@ -1244,7 +1266,7 @@ export function canEnter(world, building) {
   // Check the museum's public entrance and hall center.
   const points = isGrandRiverMuseum(building) && validDoor(building.door)
     ? [center] : [center, ...building.poly];
-  if (validDoor(building.door)) points.push(building.door);
+  if (validDoor(doorOf(building))) points.push(doorOf(building));
   return points.every(([x, z]) => world.safeZoneAt(x, z) == null);
 }
 
@@ -1256,7 +1278,8 @@ export function canEnter(world, building) {
  * @returns {[number, number, number]}
  */
 export function exitPoint(building) {
-  if (validDoor(building.door)) return [building.door[0], building.door[1], wrap(building.door[2] + Math.PI)];
+  const door = doorOf(building);
+  if (validDoor(door)) return [door[0], door[1], wrap(door[2] + Math.PI)];
   const f = orientedBox(building.poly);
   const { side, along } = doorSide(building, f);
   const [ox, oz] = OUTWARD[side];

@@ -1,0 +1,160 @@
+// The traced lots, lanes, sidewalks, drives and walks: the row format, the builder, and what paving must never cover.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { decodeInts, decodeLine, decodePaving, encodeInts, encodeLine, pavingSurvey, stripPolygon } from '../../public/golf/js/paving-survey.js';
+import { PAVING_TREES } from '../../public/golf/js/paving-survey-data.js';
+import { streetEdge, streetFirst } from '../../public/golf/js/drive-direction.js';
+import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { planStreets } from '../../public/golf/js/streetkit.js';
+import { buildDrivewaySurface } from '../../public/golf/js/driveways.js';
+import { pavementStations } from '../../public/golf/js/pavement.js';
+import { GeoBuffer } from '../../public/golf/js/houses.js';
+
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const load = () => loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
+let town;
+const world = () => town ??= load();
+const area = p => Math.abs(p.reduce((a, [x, z], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * z; }, 0) / 2);
+const inside = (x, z, row) => pointInPolygon(x, z, row.poly) && !(row.holes ?? []).some(h => pointInPolygon(x, z, h));
+/** Points through a polygon, `step` apart and at least `margin` from its edges. */
+function* within(row, step, margin = 0) {
+  const xs = row.poly.map(p => p[0]), zs = row.poly.map(p => p[1]);
+  const d = (x, z, [a, b], [c, e]) => { const u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(x - a - u * t, z - b - v * t); };
+  for (let x = Math.min(...xs) + step / 2; x < Math.max(...xs); x += step) for (let z = Math.min(...zs) + step / 2; z < Math.max(...zs); z += step) {
+    if (inside(x, z, row) && [row.poly, ...(row.holes ?? [])].every(ring => ring.every((p, i) => d(x, z, p, ring[(i + 1) % ring.length]) >= margin))) yield [x, z];
+  }
+}
+const rowsOf = w => w.course.features.surveyedPavement.filter(row => row.source === 'paving-survey');
+
+test('numbers and lines survive the compact text', () => {
+  const ints = [0, 1, -1, 15, -16, 16, 31, -32, 1023, -5000, 57344];
+  assert.deepEqual(decodeInts(encodeInts(ints)), ints);
+  const line = [[-1200.4, 33.1], [-1198.2, 33.1], [5321.9, -2600.7]];
+  assert.deepEqual(decodeLine(encodeLine(line)), line);
+});
+
+test('each kind of row decodes to paving with a finish', () => {
+  const lot = decodePaving(`la0${encodeLine([[0, 0], [9, 0], [9, 9], [0, 9]])} ${encodeLine([[3, 3], [4, 3], [4, 4]])}`);
+  assert.equal(lot.material, 'asphalt');
+  assert.equal(lot.holes.length, 1);
+  const drive = decodePaving(`Dc1${encodeLine([[0, 0], [0, 12]])} ${encodeInts([40, 30])} ${encodeInts([77])}`);
+  assert.deepEqual([drive.id, drive.likely, drive.widths], [77, true, [4, 3]]);
+  const lane = decodePaving(`ka2${encodeLine([[0, 0], [20, 0]])} ${encodeLine([[0, 4], [20, 4]])} -`);
+  assert.deepEqual([lane.side, area(lane.poly)], [-1, 80]);
+  assert.equal(area(stripPolygon([[0, 0], [10, 0]], [2, 2])), 20);
+});
+
+test('every row of the table is a sound shape', () => {
+  for (const row of pavingSurvey()) {
+    assert.ok(/^#[0-9a-f]{6}$/.test(row.colour) && row.material, 'finish');
+    if (row.poly) assert.ok(row.poly.length >= 3 && area(row.poly) > .5 && row.poly.flat().every(Number.isFinite), `ring near ${row.poly[0]}`);
+    else assert.ok(row.path.length >= 2 && row.path.length <= 12 && row.path.length === row.widths.length && row.widths.every(w => w >= .7 && w <= 14), `strip at ${row.path[0]}`);
+  }
+});
+
+test('traced paving never lies on a building, a road or a surveyed tree', async () => {
+  const w = await world(), rows = rowsOf(w);
+  assert.ok(rows.length > 2500, `${rows.length} rows`);
+  let points = 0;
+  const wall = [], road = [], tree = [];
+  // Every piece as the town has it (paving-clear.js cuts the table back from what was built since the tracing), the
+  // drives of houses included. A drive's mouth meets the road's edge, often at an angle: its corners may tuck under the
+  // road there and nowhere else.
+  const homes = w.course.buildings.flatMap(b => [b.driveway, b.entryWalk].filter(spec => spec?.source === 'paving-survey'));
+  assert.ok(homes.length > 900, `${homes.length} drives and walks`);
+  for (const row of [...rows, ...homes]) {
+    const strip = row.poly ? row : { ...row, poly: stripPolygon(row.path, row.widths) };
+    const mouth = row.widths ? [...row.path[0], Math.max(...row.widths) / 2 + .6] : [0, 0, -1];
+    for (const [x, z] of within(strip, 1.5, .45)) {
+      points++;
+      if (w.buildingAt(x, z)) wall.push([x, z]);
+      if (w.surfaceAt(x, z) === SURFACE.ROAD && Math.hypot(x - mouth[0], z - mouth[1]) > mouth[2]) road.push([x, z]);
+    }
+  }
+  const boxes = rows.map(row => [Math.min(...row.poly.map(p => p[0])), Math.min(...row.poly.map(p => p[1])), Math.max(...row.poly.map(p => p[0])), Math.max(...row.poly.map(p => p[1]))]);
+  for (let i = 0; i < w.trees.length; i += 5) {
+    const x = w.trees[i], z = w.trees[i + 1];
+    if (rows.some((row, k) => x > boxes[k][0] && x < boxes[k][2] && z > boxes[k][1] && z < boxes[k][3] && inside(x, z, row))) tree.push([x, z]);
+  }
+  assert.ok(points > 200000, `${points} points`);
+  assert.deepEqual({ wall: wall.slice(0, 5), road: road.slice(0, 5), tree: tree.slice(0, 5) }, { wall: [], road: [], tree: [] }, `${wall.length} on walls, ${road.length} on roads, ${tree.length} trees`);
+});
+
+test('feet, tyres and lawns read every traced piece as paving', async () => {
+  const w = await world();
+  let checked = 0;
+  for (const row of rowsOf(w)) for (const [x, z] of within(row, 3, .3)) {
+    if (w.surfaceAt(x, z) !== SURFACE.ROUGH) continue;
+    checked++;
+    assert.equal(w.streetSurfaceAt(x, z), SURFACE.PATH, `${x},${z}`);
+  }
+  assert.ok(checked > 50000, `${checked} points`);
+});
+
+test('a house keeps the drive it had, and none gains two', async () => {
+  const w = await world(), laid = w.course.buildings.filter(b => b.driveway?.source === 'paving-survey');
+  // Photo-matched homes bring their own drives, so the count is held against the houses that still have none.
+  const byId = new Map(w.course.buildings.map(b => [b.id, b])), plain = b => !b.fit && !b.door && !b.frontage && !b.venue && !b.style?.source;
+  const owed = pavingSurvey().filter(row => 'dD'.includes(row.kind) && row.id != null).filter(row => {
+    const b = byId.get(row.id);
+    return b?.kind === 'house' && (b.driveway?.source === 'paving-survey' || !b.driveway && !b.driveways?.length && (!row.likely || plain(b)));
+  });
+  assert.ok(laid.length > 400 && laid.length > owed.length * .9, `${laid.length} drives of ${owed.length}`);
+  assert.ok(laid.every(b => b.kind === 'house' && !b.driveways?.length));
+  const again = await load(); // a second world from the same files is not built on the first
+  assert.equal(rowsOf(again).length, rowsOf(w).length);
+});
+
+test('no kerb stands across the mouth of a traced lot', async () => {
+  const w = await world(), rows = rowsOf(w).filter(row => row.driveable), grid = new Map();
+  for (const row of rows) for (const [x, z] of within(row, .5)) { const k = `${Math.floor(x)},${Math.floor(z)}`; if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(row); }
+  const across = [];
+  for (const items of planStreets(w, () => 'all').values()) for (const item of items) {
+    if (item.type !== 'kerb' || !(item.half > 0)) continue;
+    const [ax, az] = item.a, [bx, bz] = item.b, l = Math.hypot(bx - ax, bz - az);
+    for (const side of item.sides ?? [-1, 1]) {
+      const x = (ax + bx) / 2 - (bz - az) / l * (item.half + .4) * side, z = (az + bz) / 2 + (bx - ax) / l * (item.half + .4) * side;
+      if ([...grid.get(`${Math.floor(x)},${Math.floor(z)}`) ?? []].some(row => inside(x, z, row))) across.push([x, z]);
+    }
+  }
+  assert.deepEqual(across.slice(0, 4), [], `${across.length} kerbs across lots`);
+});
+
+test('a traced front walk climbs a bank in level concrete steps', () => {
+  for (const uphill of [1, -1]) {
+    const world = { heightAt: (x, z) => uphill * z * .2 };
+    const [a, b] = pavementStations({ path: [[0, 0], [0, .9]], widths: [1, 1], material: 'concrete' }, .65);
+    const buf = new GeoBuffer();
+    buildDrivewaySurface(buf, world, { a, b, type: 'entry-walk', material: 'concrete', steps: true });
+    const treads = new Set();
+    for (let i = 0; i < buf.pos.length / 3; i++) {
+      const [x, y, z] = buf.pos.slice(i * 3, i * 3 + 3), up = buf.nrm[i * 3 + 1];
+      assert.ok(Math.abs(x) <= .501 && z >= -.001 && z <= .901);
+      assert.ok(up === 0 || up > .999, 'treads are level and face up, risers stand');
+      if (up) { treads.add(y.toFixed(3)); assert.ok(y >= world.heightAt(x, z) && y - world.heightAt(x, z) < .2, 'no tread is buried or floats'); }
+      else assert.ok(Math.abs(buf.nrm[i * 3]) > .99 || Math.sign(buf.nrm[i * 3 + 2]) === -uphill, 'risers face down the bank');
+    }
+    assert.equal(treads.size, 2);
+  }
+});
+
+test('roof edges scanned as trees are gone, and every tree left keeps its survey id', async () => {
+  const w = await world(), gone = new Set(decodeLine(PAVING_TREES).map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`));
+  assert.ok(gone.size > 100 && gone.size < 400, `${gone.size}`);
+  for (let i = 0; i < w.trees.length; i += 5) assert.ok(!gone.has(`${w.trees[i].toFixed(1)},${w.trees[i + 1].toFixed(1)}`));
+  assert.ok(!w.treeSourceIds || w.treeSourceIds.length === w.trees.length / 5);
+});
+
+test('traced drives run from the street to the house, short of the walls', async () => {
+  const w = await world(), edge = streetEdge(w.course.roads);
+  for (const b of w.course.buildings) {
+    const drive = b.driveway;
+    if (drive?.source !== 'paving-survey') continue;
+    assert.equal(streetFirst(drive, edge), drive, String(b.id));
+    // The last half metre may meet the garage door.
+    const [[ax, az], [bx, bz]] = drive.path.slice(-2), l = Math.hypot(bx - ax, bz - az), t = 1 - Math.min(1, .5 / l);
+    assert.ok(drive.path.length <= 12 && [...drive.path.slice(0, -1), [ax + (bx - ax) * t, az + (bz - az) * t]].every(([x, z]) => !w.buildingAt(x, z)), `${b.id} ends in a wall`);
+  }
+});

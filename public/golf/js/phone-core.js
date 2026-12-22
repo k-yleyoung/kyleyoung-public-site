@@ -1,5 +1,6 @@
 // The player's smartphone: pure rules shared by the phone UI, apps and tests.
 // No DOM, no three.js, no clock: time and positions are passed in.
+import { SHOWROOM_CARS } from './car-models.js';
 
 /** Keyboard key that takes the phone out and puts it away (customisable later; N is free in free roam). */
 export const PHONE_KEY = 'KeyN';
@@ -141,13 +142,10 @@ export function phoneIntent(i, { driving = false } = {}) {
 
 export const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n || 0)).toLocaleString('en-US');
 
-/** The downloaded cars in the Dale Drive parking tower (roam vehicles 'exotic:<id>'), by their showroom names. */
+/** The downloaded cars in the Dale Drive parking tower (roam vehicles 'exotic:<id>'). */
 export const EXOTIC_NAMES = Object.freeze({
-  mclaren: 'McLaren 720S', bolide: 'Bugatti Bolide', divo: 'Bugatti Divo', corvette: 'Corvette Stingray', mustang: 'Mustang RTR',
-  mache: 'Mustang Mach-E', rb22: 'Red Bull RB22', alphard: 'Toyota Alphard', supra: 'Supra MK4', gt3rs: 'Porsche GT3 RS', f1: 'McLaren F1',
-  f40: 'Ferrari F40', huayra: 'Pagani Huayra', revuelto: 'Lamborghini Revuelto', laferrari: 'LaFerrari', countach: 'Countach',
-  fordgt: 'Ford GT', amg: 'AMG GT3', jesko: 'Koenigsegg Jesko', attack: 'Jesko Attack', m600lt: 'McLaren 600LT', mp45: 'McLaren MP4/5',
-  mp421: 'McLaren MP4-21', gt3: 'Mustang GT3', c8: 'Corvette C8', tesla: 'Tesla Roadster',
+  ...Object.fromEntries(Object.entries(SHOWROOM_CARS).map(([id, car]) => [id, car.name])),
+  corvette: 'Chevrolet Corvette Stingray', alphard: 'Toyota Alphard',
 });
 export const exoticName = (vehicleId) => {
   const id = String(vehicleId ?? '').replace(/^exotic:/, '');

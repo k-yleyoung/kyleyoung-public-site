@@ -17,7 +17,7 @@ const ground = (x, z) => w.heightAt(x, z);
 // Churches, civic buildings, schools and businesses fitted from Street View.
 const expected = new Map([
   [196821727, 'Elm Street'], [17212116, 'Waples Street'], [878723407, 'Herriford Street'],
-  [947, 'John F Kennedy Avenue'], [672, 'Snow Street'], [788, 'Irving Avenue'], [239772032, 'Oak Street'],
+  [947, 'John F Kennedy Avenue'], [672, 'Snow Street'], [788, 'Irving Avenue'],
   [1066146741, 'Green Street'], [1071969586, 'Green Street'], [676049670, 'Green Street'],
   [87529062, 'Jackson Street'], [1041371776, 'Waples Street'], [653911667, 'Jameson Street'],
 ]);

@@ -2,6 +2,7 @@
 // occasionally differs from the atlas's nearest road on a corner. Only the
 // geometry and the camera/view indices are used. Distances are in metres.
 import { frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding, brick } = frontage;
@@ -56,14 +57,15 @@ export function numberedStreetHomes(block) {
       planting:[bed(.686,2.75,.91,4,'#b78765',2.96)],
     }],
     [241458235,[2120,2121,2125,2127,2128],{
-      style:cottage('#d9d7c8','#847468'),fit:{...raised(239.09),parts:roof([496.13,2168.52],15.73,8.98,-3.019,238.63,3.39,5.94)},
+      style:cottage('#d9d7c8','#847468'),fit:{...raised(239.09),parts:sections(-1.583, 239.09, [496.22, 2165.55, 9, 4.8, 3.1, 5.1], [495.98, 2170.65, 7, 7.4, 2.7, 4.8, 'gable', 'd'], [496.41, 2164.25, 2.8, 2.6, 3.1, 5, 'gable', 'd'], [495.39, 2175.06, 5.7, 1.8, 2.3, 2.7])},
       add:[sash(.148,1.02),door(.401,'#453931',.52),lamp(.492),sash(.667,1.12),drain(.96),
-        peak(.535,.586,3.21,.77),{kind:'chimney',at:'ridge',u:.625,colour:'#794f3f'},
+        peak(.48,.55,2.9,.6),{kind:'chimney',at:'ridge',u:.625,colour:'#794f3f'},
         porch(.075,.974,2.47,'shed',4,{postBase:{material:'block',height:1.04,width:.64,colour:'#969487'},
-          postWidth:.245,roofRise:.53,chairs:[{at:.174,out:1.08},{at:.69,out:1.02}]}),
-        sash(.142,.74,null,.69,1.58,'left'),sash(.204,.75,null,.69,1.58,'left'),sash(.682,.92,null,.76,1.31,'left')],
+          postWidth:.245,roofRise:.95,chairs:[{at:.174,out:1.08},{at:.69,out:1.02}], eave: 2.35, datum: 238.63}),
+        sash(.17,.74,null,.69,1.58,'left'),sash(.25,.75,null,.69,1.58,'left'),sash(.682,.92,null,.76,1.31,'left')],
       entryWalk:path([[496.94,2154.55],[496.82,2158.74]]),
       planting:[flag(.727,4.46,6.3),bush(.988,1.43,1.01,'#596b39',1.79)],
+      outline: [[500.75, 2167.9], [499.45, 2167.91], [499.53, 2174.31], [498.23, 2174.33], [498.25, 2175.93], [492.55, 2176.0], [492.45, 2168.0], [491.75, 2168.01], [491.69, 2163.21], [500.69, 2163.1]],
     }],
   ]);
 
@@ -112,10 +114,10 @@ export function numberedStreetHomes(block) {
       planting:[bush(.107,1.94,1.32,'#52733c',2.72),bed(.341,2.33,.72,4,'#c88761',2.91)],
     }],
     [995267269,[2131,2141,2142],{
-      style:{...cottage('#e2e4dc','#d8d8ca'),wall:'metal',roofMaterial:'metal'},
+      style:{...cottage('#eceeec','#eceeee'),wall:'metal',roofMaterial:'metal',trim:'#eceeec',condition:'excellent'},
       fit:{blankFaces:['left','right','back']},
-      add:[garage(.139,3.39,'#deded6'),garage(.377,3.54,'#e4e3df'),garage(.621,3.52,'#dddcd6'),garage(.858,3.44,'#e1dfd8'),
-        drain(.025),drain(.974)],
+      add:[...[.105,.303,.501,.699,.897].map((u,i)=>garage(u,2.72,i%2?'#eceeed':'#e6e8e7')),
+        {kind:'wall-trim',face:'front',from:[0,2.33],to:[1,2.33],w:.16,colour:'#26292b'}],
       driveway:drive([[414.52,2156.03],[414.64,2163.78],[414.77,2168.14]],[10.94,13.29,13.95]),
     }],
   ]);
@@ -243,11 +245,11 @@ export function numberedStreetHomes(block) {
   ]);
   block('2nd Street',[-70.62,2246.15],[
     [9994376,[1274,1275],{
-      style:{...brick('#c39777','#b99470'),form:'ranch',storeys:1,roof:'gable'},
+      style:{...brick('#c39777','#b99470'),form:'ranch',storeys:1,roof:'gable', wallColour: '#a68c70'},
       add:[sash(.168,1.06,coal),sash(.537,1.07,coal),sash(.849,1.08,coal),lamp(.731),
-        porch(.694,.992,.62,'gable',0,{roofOnly:true,gableMaterial:'brick',gableColour:'#bd936f',roofRise:1.57,apron:.38}),
+        porch(.694,.992,.62,'gable',0,{roofOnly:true,gableMaterial:'brick',gableColour:'#a68c70',roofRise:1.57,apron:.38}),
         door(.401,cream,.57,'right'),drain(.028)],
-      planting:[...row([.089,.198,.308,.429,.552,.672,.791,.904],.93,.54,'#655738',.8)],
+      planting:[...row([.089,.198,.308,.429,.552,.672,.791,.904],.93,.54,'#655738',.8)], fit: { parts: sections(1.5614, 232.42, [-65.78, 2229.4, 16.97, 6.5, 3.34, 4.76], [-69.5, 2228.24, 9.55, 9.55, 2.56, 3.68, 'hip', 'd'], [-61.03, 2226.83, 7.43, 12.2, 3.08, 5.18, 'gable', 'd']) },
     }],
     [1067175828,[1277],{
       style:cottage('#c9b196','#ac7d56'),fit:{blankFaces:['left','right','back']},
@@ -294,7 +296,7 @@ export function numberedStreetHomes(block) {
   ]);
   block('1st Street',[-207.39,2339.78],[
     [271262143,[1221,1222],{
-      style:cottage('#e8e8e4','#cccec6'),fit:{parts:roof([-203.03,2318.65],17.97,7.49,-.108,229.83,3.02,4.62,'hip')},
+      style:cottage('#e8e8e4','#cccec6'),fit:{parts:sections(-1.4633, 229.9, [-203.03, 2318.75, 7.49, 18, 2.67, 4.38])},
       add:[sash(.126,1.16,null,.87,1.26),sash(.354,1.19,null,.87,1.26),sash(.586,1.13,null,.87,1.26),
         sash(.784,.93,null,.87,1.26),door(.923,white,.64),drain(.028),sash(.347,.94,null,.79,1.25,'right'),
         sash(.623,.98,null,.81,1.26,'right')],
@@ -325,9 +327,9 @@ export function numberedStreetHomes(block) {
       entryWalk:path([[-117.72,2338.31],[-117.71,2334.65],[-117.71,2329.31]],1.16),
     }],
     [817447,[1226,1233],{
-      front:north,style:cottage('#e2e0d3','#8b8d86'),fit:{...raised(234.39),parts:roof([-119.85,2361.66],9.5,8.48,1.525,233.87,3.61,5.75,'gable',-.045)},
+      front:north,style:cottage('#e2e0d3','#8b8d86'),fit:{...raised(234.39),parts:sections(-1.5708, 234.39, [-119.6, 2361.82, 9.3, 8.1, 2.65, 5.5, 'hip'], [-122.65, 2361.77, 3.8, 8.8, 2.6, 4.5, 'gable', 'd'])},
       add:[sash(.112,.87),door(.427,'#643a2a'),lamp(.504),sash(.811,1.15),drain(.938),
-        porch(.167,.774,2.49,'shed',3,{postWidth:.17,postColour:white,roofRise:.54,chairs:[{at:.745,out:1.41}]}),
+        porch(.167,.774,2.49,'shed',3,{postWidth:.17,postColour:white,roofRise:.45,chairs:[{at:.745,out:1.41}], eave: 2.15, datum: 234.39}),
         {kind:'chimney',at:'ridge',u:.758,colour:'#a06c51'}],
       entryWalk:path([[-120.21,2344.84],[-120.31,2355.46]],.93),
       planting:[bush(.093,1.31,.78),bush(.846,1.18,1.37,'#37552e',1.62),bed(.628,3.41,.78,5,'#c98351',2.96)],

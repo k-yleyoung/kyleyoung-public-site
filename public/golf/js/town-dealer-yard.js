@@ -38,6 +38,8 @@ export function yardPlan(poly) {
     office,
     sign: { x: x0 + 0.7, z: z0 + 0.9, width: 3.4 },
     randy: { x: office.x + 0.35, z: office.z + office.depth + 0.95 },
+    // Where a customer pulls in: straight off the street, clear of the desk, the stock and the demonstrators east of it.
+    bay: { x: x0 + 0.6, z: office.z + office.depth / 2 + 2.6 },
     // Cars for sale beyond the two on the floor (town-life.js): nose to the street, clear of the desk and sheds.
     stock: [
       { kind: 'coupe', x: x0 + 4.0, z: z1 - 3.4 },

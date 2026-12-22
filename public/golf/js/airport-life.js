@@ -368,7 +368,7 @@ export class AirportLife {
     this.lineAt = this.time;
     this.last = text;
     if (this.air.active) this.air.display?.radio?.(text);
-    else if (Math.hypot(this.focus[0] - AIRPORT_CENTRE[0], this.focus[1] - AIRPORT_CENTRE[1]) < 5000) this.r.hud?.toast?.(`Radio · ${text}`);
+    else if (Math.hypot(this.focus[0] - AIRPORT_CENTRE[0], this.focus[1] - AIRPORT_CENTRE[1]) < 1500) this.r.hud?.toast?.(`Radio · ${text}`);
   }
 
   dispose() {

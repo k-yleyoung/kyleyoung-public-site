@@ -24,6 +24,8 @@ import { fire, canFight, combatWorld, vehicleHitDamage } from './combat.js';
 import { drivebySway } from './combat-driveby.js';
 import { VEHICLES, puncture, wheelPoint } from './vehicle.js';
 import * as cmb from './roam-combat.js';
+import { SHOPS } from './car-theft-shops.js';
+import { LOSS_SHARE, feeFor, getawayCard } from './police-getaway.js';
 import { PoliceView, liveryColour } from './police-view.js';
 import { PoliceHud } from './police-hud.js';
 import { PoliceAudio } from './police-audio.js';
@@ -39,7 +41,7 @@ export const STATIONS = Object.freeze({
 });
 
 export const CHASE = Object.freeze({
-  fine: [0, 120, 200, 320, 480, 650], // dollars by stars at the arrest
+  fine: [0, 120, 200, 320, 480, 650], // dollars by stars at the arrest, at most (police-getaway.js feeFor)
   evadeBonus: [0, 60, 140, 260, 420, 650], // dollars awarded for shaking a wanted level alive
   hospitalBill: 260,
   arrestScene: 4.8, // s from the bust to the fade-out
@@ -682,7 +684,7 @@ export class PoliceChase {
     if (this.impoundAfter) { this._impound(this.impoundAfter, 'seized at your arrest'); this.impoundAfter = null; }
     if (!o) return;
     const fee = o.kind === 'busted' ? CHASE.fine[clamp(o.stars | 0, 1, 5)] : e?.reason === 'down' ? CHASE.hospitalBill : 0;
-    if (fee > 0) this._charge(fee, o.kind === 'busted' ? 'Fine' : 'Hospital bill');
+    if (fee > 0) this._charge(feeFor(fee, r.wallet?.cash ?? 0, o.kind === 'busted' ? LOSS_SHARE.fine : LOSS_SHARE.hospital), o.kind === 'busted' ? 'Fine' : 'Hospital bill');
     this.hud?.outcome(null);
   }
 
@@ -716,6 +718,20 @@ export class PoliceChase {
         r.hud?.showNotice?.(`Escaped ${stars}★ +$${earned}`, 2.1);
       }
     })?.catch?.(() => {});
+  }
+
+  /** What the HUD shows someone police are after (city-goals-view.js, town-tape-field.js). */
+  getaway() {
+    return getawayCard(this, SHOPS.spray.at);
+  }
+
+  /** The street route to the body shop, refreshed once a second. */
+  shopRoute(shop) {
+    const r = this.roam, c = this._shopRoute;
+    if (c && this.time - c.t < 1) return c.nav;
+    const nav = r.town?.atlas?.routeFor(r.player, [shop[0], shop[1]]) ?? null;
+    this._shopRoute = { t: this.time, nav };
+    return nav;
   }
 
   /** Lift everything (arrest, death, cold). */
@@ -763,11 +779,17 @@ export class PoliceChase {
       if (stars >= RESPONSE.shootStars && !this.weaponsFree) this.scanner.say('weaponsFree');
     }
     if (stars === 0 && this.stars > 0 && live) {
-      if (!this.outcome) this._rewardEscape(clamp(Math.max(this.peakStars, this.stars) | 0, 1, 5));
+      // Escape money is for a chase: police have to have seen you.
+      if (!this.outcome && this.contact) {
+        this._rewardEscape(clamp(Math.max(this.peakStars, this.stars) | 0, 1, 5));
+        r.town?.update?.({ type: 'police-shaken' })?.catch?.(() => {});
+      }
       this.scanner.say('cleared');
       this._reset(true);
     }
     this.stars = stars;
+    if (!stars) { this.contact = false; this.coldFrom = 0; }
+    else if (seen || this.heliSees) this.contact = true;
     if (stars > 0) this.peakStars = stars;
     else if (!this.outcome) this.peakStars = 0;
 

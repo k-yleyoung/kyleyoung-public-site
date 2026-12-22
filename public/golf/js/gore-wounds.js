@@ -11,8 +11,8 @@ import { goreArt, goreMaterial, goreBatch } from './gore-art.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { TORSO_SECTIONS } from './person-shapes.js';
 
-const MAX_WOUNDS = 120;
-const PER_OWNER = 14;
+const MAX_WOUNDS = 180;
+const PER_OWNER = 20;
 const MAX_OWNERS = 32;
 const SOAK_PER_WOUND = 5;
 const LOST_AFTER = 1.5; // seconds unseen before a person's wounds are dropped
@@ -38,8 +38,8 @@ const PARTS = ['torso', 'head', 'upperArm', 'forearm', 'thigh', 'shin'];
 // combat.js body parts to the parts drawn.
 const HINT = { head: ['head'], torso: ['torso'], arm: ['upperArm', 'forearm'], legs: ['thigh', 'shin'], leg: ['thigh', 'shin'] };
 
-// torsoGeometry squares off the low hem toward the corners: depth * (1 + .65 hem sin^2 a).
-const hem = (i) => Math.max(0, 1 - i * .24);
+// The hem is a plain ellipse now that the seat belongs to the legs (person-shapes.js).
+const hem = () => 0;
 
 /** Half width, half depth, front offset and hem squaring of the torso at height y. */
 function torsoAt(y, out) {
@@ -303,7 +303,7 @@ export class GoreWounds {
     if (!owner) return null;
     if (owner.child) return { child: true };
     if (owner.idx < 0) return null;
-    owner.bleed = Math.min(1.6, owner.bleed + profile.bleed);
+    owner.bleed = Math.min(2.4, owner.bleed + profile.bleed);
     owner.hitAt = time;
     owner.kill ||= intense;
     // Cast the shot through this person's parts: the part combat.js reported first, then any.

@@ -26,7 +26,7 @@ const DECK = [0.84, 0.85, 0.84];
 const CONCRETE = [0.6, 0.58, 0.54];
 const NAVY = [0.07, 0.1, 0.23];
 
-class Mesher {
+export class Mesher {
   constructor() { this.pos = []; this.nrm = []; this.tint = []; }
   vert(p, n, c) {
     this.pos.push(p[0], p[1], p[2]);
@@ -98,11 +98,14 @@ export const GLYPHS = {
   L: { w: 0.72, strokes: [[[0, 1], [0, 0], [0.72, 0]]] },
   T: { w: 0.9, strokes: [[[0, 1], [0.9, 1]], [[0.45, 1], [0.45, 0]]] },
   E: { w: 0.72, strokes: [[[0.72, 1], [0, 1], [0, 0], [0.72, 0]], [[0, 0.5], [0.6, 0.5]]] },
+  N: { w: 0.85, strokes: [[[0, 0], [0, 1]], [[0, 1], [0.85, 0]], [[0.85, 0], [0.85, 1]]] },
+  R: { w: 0.78, strokes: [[[0, 0], [0, 1], [0.5, 1], [0.72, 0.9], [0.78, 0.76], [0.72, 0.6], [0.5, 0.5], [0, 0.5]], [[0.42, 0.5], [0.78, 0]]] },
+  S: { w: 0.78, strokes: [[[0.76, 0.82], [0.62, 0.96], [0.39, 1], [0.14, 0.95], [0.02, 0.77], [0.12, 0.6], [0.39, 0.5], [0.66, 0.4], [0.77, 0.23], [0.64, 0.05], [0.39, 0], [0.14, 0.04], [0, 0.19]]] },
 };
 
 const TEXT = { height: 2.1, xScale: 1.15, stroke: 0.3, gap: 0.36, radius: 6.06, centre: 42.55 };
 
-function textLayout(text) {
+function textLayout(text, TEXT) {
   let u = 0;
   const glyphs = [];
   for (const ch of text) {
@@ -116,12 +119,13 @@ function textLayout(text) {
   return { glyphs, length };
 }
 
-function addLettering(mesher, text, cx, cz, datum, facingAngle, side, letters) {
-  const { glyphs } = textLayout(text);
+/** Letters wrapped round a tank; `radiusAt(height)` follows a bowl whose wall is not upright. */
+export function addLettering(mesher, text, cx, cz, datum, facingAngle, side, letters, spec = TEXT) {
+  const TEXT = spec, { glyphs } = textLayout(text, TEXT);
   const R = TEXT.radius, hw = TEXT.stroke / 2, base = datum + TEXT.centre - TEXT.height / 2;
   const map = (u, v) => {
-    const a = facingAngle - u / R;
-    return [cx + R * Math.cos(a), base + v, cz + R * Math.sin(a)];
+    const a = facingAngle - u / R, r = TEXT.radiusAt ? TEXT.radiusAt(base + v - datum) : R;
+    return [cx + r * Math.cos(a), base + v, cz + r * Math.sin(a)];
   };
   const normalAt = (u) => {
     const a = facingAngle - u / R;
@@ -154,15 +158,15 @@ function addLettering(mesher, text, cx, cz, datum, facingAngle, side, letters) {
   });
 }
 
-function towerMaterial(lighting, lettering) {
+export function towerMaterial(lighting, lettering, site = CALHOUN_TOWER) {
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     polygonOffset: lettering,
     polygonOffsetFactor: lettering ? -2 : 0,
     polygonOffsetUnits: lettering ? -2 : 0,
     uniforms: {
-      uDatum: { value: CALHOUN_TOWER.datum },
-      uCenter: { value: new THREE.Vector2(...CALHOUN_TOWER.center) },
+      uDatum: { value: site.datum },
+      uCenter: { value: new THREE.Vector2(...site.center) },
       uSun: { value: sunDirection() },
       uFog: lighting?.ambient?.uFogColor ?? { value: SKY.fog },
       uOutdoorTint: lighting?.ambient?.uOutdoorTint ?? { value: new THREE.Color(1, 1, 1) },

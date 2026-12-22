@@ -4,27 +4,42 @@
 // (town-progress.js `goals`), so a goal's reward and a landmark's finder's fee are each paid once.
 
 /**
+ * What to press, by device. Mission text says {use}, {horn}, {phone} or {map} ({Use} to open a sentence) and
+ * forDevice() fills it in. On a phone the action button carries the prompt itself, so it has no name of its own (touch.js).
+ */
+const CONTROLS = Object.freeze({
+  keys: { use: 'press E', horn: 'honk (B)', phone: 'press N', map: 'press M or click the minimap' },
+  pad: { use: 'press Y', horn: 'honk (press the left stick)', phone: 'hold up on the D-pad', map: 'press Start, then City map' },
+  touch: { use: 'tap the action button', horn: 'tap Horn', phone: 'tap the phone button', map: 'tap the minimap' },
+});
+export const forDevice = (text, device) => text.replace(/\{(\w)(\w*)\}/g, (all, first, rest) => {
+  const words = (CONTROLS[device] ?? CONTROLS.keys)[first.toLowerCase() + rest];
+  return !words ? all : first < 'a' ? words[0].toUpperCase() + words.slice(1) : words;
+});
+
+/**
  * `done(s)` reads a snapshot of the player's progress (see `goalSnapshot` in city-goals-view.js).
  * `where` is a place the HUD marks and routes to: an atlas place id (`place`), a landmark (`landmark`)
- * or a street-job stop (`stop`). Starter goals are tracked on the HUD in order without being asked.
+ * or a street-job stop (`stop`), the nearest open fare (`fare`) or the nearest town job (`job`). Starter
+ * goals are tracked on the HUD in order without being asked; after them the HUD suggests one (suggestGoal).
  */
 export const GOALS = Object.freeze([
   { id: 'cora', title: 'Help Cora at the clubhouse', reward: 50, starter: true,
-    hint: 'Walk to Cora at the Park & Putt sign and press E. Take the club pickup to Simpson Park and bring the sign kit back.',
+    hint: 'Walk to Cora at the Park & Putt sign and {use}. Take the club pickup to Simpson Park and bring the sign kit back.',
     done: (s) => s.teeDone },
   { id: 'phone', title: 'Check your phone', reward: 20, starter: true,
-    hint: 'Press N (or the phone button) to take out your phone. Messages, Maps, cabs and the bank live there.',
+    hint: '{Phone} to take out your phone. Messages, Maps, cabs and the bank live there.',
     done: (s) => s.phoneOpened },
   { id: 'map', title: 'Open the city map', reward: 20, starter: true,
-    hint: 'Press M or click the minimap. Pick any place to set a GPS route or call a cab there.',
+    hint: '{Map}. Pick any place to set a GPS route or call a cab there.',
     done: (s) => s.mapOpened },
   { id: 'fare', title: 'Earn your first fare', reward: 40, starter: true, where: { stop: 'club' },
-    hint: 'Open Menu → Street jobs, or accept a Grand River Courier text, and drive the Park Shuttle.',
+    hint: 'Walk up to Nora by the Country Club bay and {use}, or stop a car in the marked bay and {horn}. Menu → Street jobs lists every fare.',
     done: (s) => s.streetTrips >= 1 },
   { id: 'slicedBread', title: 'Visit the Home of Sliced Bread', reward: 50, starter: true, where: { landmark: 'slicedBread' },
     hint: 'Chillicothe sold the world’s first sliced bread in 1928. Find the welcome center downtown.',
     done: (s) => s.landmarks.has('slicedBread') },
-  { id: 'townJob', title: 'Finish a town job', reward: 60, starter: true,
+  { id: 'townJob', title: 'Finish a town job', reward: 60, starter: true, where: { job: true },
     hint: 'The Job Center posts paid town jobs: deliveries, scorecards, a park passport and more. Take one in the Jobs tab here, or at a Job Center computer.',
     done: (s) => s.townJobs >= 1 },
   { id: 'fastLane', title: 'Play a game at The Fast Lane', reward: 40, where: { place: 'lanes' },
@@ -36,15 +51,27 @@ export const GOALS = Object.freeze([
   { id: 'wheels', title: 'Own a car', reward: 75, where: { place: 'dealer' },
     hint: 'Buy one at Randy’s Auto Sales on Washington Street, or order online in the phone’s Autos app.',
     done: (s) => s.carsOwned >= 1 },
-  { id: 'regular', title: 'Drive five street fares', reward: 100, where: { stop: 'club' },
+  { id: 'regular', title: 'Drive five street fares', reward: 100, where: { fare: true },
     hint: 'Each trip opens longer routes: Green Hills, the hospital, downtown and the airport.',
     done: (s) => s.streetTrips >= 5 },
+  { id: 'trusted', title: 'Earn a rider’s trust', reward: 90, where: { fare: 'rider' },
+    hint: 'Nora, Eli, June, Dot, Walt and Mae remember how you drive. Two or three good rides with one of them open a story, a price or a new fare.',
+    done: (s) => s.gifts >= 1 },
   { id: 'story', title: 'Meet June Avery at Trader Jon’s', reward: 60, where: { place: 'resale' },
     hint: 'Start The Washington Street Tape in Menu → Town guide → Story and finish its first chapter.',
     done: (s) => s.tapeChapter >= 1 },
+  { id: 'golf', title: 'Play a hole of golf', reward: 50, where: { place: 'firstTee' },
+    hint: 'Three holes at the Country Club take a few minutes. The club pays for every hole you finish, and more under par.',
+    done: (s) => s.holes >= 1 },
   { id: 'circuit', title: 'Earn a time-trial medal', reward: 50, where: { place: 'circuit' },
     hint: 'Menu → Park Lane Circuit. Beat the bronze time through every gate.',
     done: (s) => s.circuits >= 1 },
+  { id: 'escape', title: 'Shake a police chase', reward: 60,
+    hint: 'If police see you, break their line of sight, then leave the red search circle. Waples Street Body & Paint gives a car new plates for $40.',
+    done: (s) => s.escapes >= 1 },
+  { id: 'flight', title: 'Fly over Chillicothe', reward: 60, where: { place: 'airport' },
+    hint: 'Menu → Town guide → Airport takes you straight up, or walk up to a parked plane at the airport and {use}.',
+    done: (s) => s.flights >= 1 },
   { id: 'home', title: 'Get the keys to a home', reward: 150, where: { place: 'realty' },
     hint: 'Browse listings in the phone’s Homes app or at Gaslight Real Estate, then buy your first place.',
     done: (s) => s.homesOwned >= 1 },
@@ -54,6 +81,9 @@ export const GOALS = Object.freeze([
   { id: 'jobs5', title: 'Finish five town jobs', reward: 150, where: { place: 'careers' },
     hint: 'Every Job Center dispatch counts, replays included.',
     done: (s) => s.townJobs >= 5 },
+  { id: 'tape', title: 'Finish The Washington Street Tape', reward: 150, where: { place: 'resale' },
+    hint: 'Five chapters with June Avery, from a dead receiver to a reel the police want. Menu → Town guide → Story.',
+    done: (s) => s.tapeChapter >= 5 },
 ]);
 
 /**
@@ -108,7 +138,7 @@ export const LANDMARKS = Object.freeze([
   { id: 'airport', name: 'Chillicothe Municipal Airport', atlas: 'airport',
     radius: 40,
     clue: 'A runway, hangars and planes you can fly.',
-    fact: 'Walk up to a parked plane and press E to fly over town.' },
+    fact: 'Walk up to a parked plane and {use} to fly over town.' },
 ]);
 
 export const LANDMARK_FEE = 25;
@@ -192,6 +222,23 @@ function safeDone(goal, snapshot) {
 export function currentGoal(goals) {
   if (goals.tracked && !goals.claimed.includes(goals.tracked)) return GOALS.find((g) => g.id === goals.tracked) ?? null;
   return GOALS.find((g) => g.starter && !goals.claimed.includes(g.id)) ?? null;
+}
+
+/** How many open goals, in list order, the HUD chooses its suggestion from. */
+const SUGGEST_FROM = 4;
+
+/**
+ * What to do next when nothing is tracked: the closest of the next few open goals. `reach(goal)` is the
+ * distance to it in metres, or null when it has no place; `skip` holds the ids the player passed over.
+ */
+export function suggestGoal(goals, reach, skip = new Set()) {
+  const open = GOALS.filter((g) => !g.starter && !goals.claimed.includes(g.id) && !skip.has(g.id));
+  let best = null, shortest = Infinity;
+  for (const goal of open.slice(0, SUGGEST_FROM)) {
+    const far = reach(goal) ?? 4000;
+    if (far < shortest) { shortest = far; best = goal; }
+  }
+  return best;
 }
 
 /** Undiscovered landmarks within reach of [x, z]; `spots` maps landmark id to [x, z, radius?]. */

@@ -26,6 +26,7 @@
 //  Outbuildings in targets.json (garages, sheds, carport) are left to the
 //    generator; this pass only takes kind 'house'.
 import { frontage as esFrontage, applyStreetFit as esApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: esWhite, sash: esSash, door: esDoor, lamp: esLamp, drain: esDrain, porch: esPorch,
   picture: esPicture, garage: esGarage, cladding: esCladding, siding: esSiding } = esFrontage;
@@ -123,18 +124,18 @@ esSurvey('Herriman Street', [814.81, 1986.1], [
   [408699711, [297, 3101, 3103, 3106], {
     entryWalk:esPave([[820.8,1980.17],[820.62,1978.59],[817.27,1975.43],[817.23,1973.21]],.96),
     style: esSiding('#efefeb', '#4c4e51', '#f3f3ef'),
-    fit: { ...esBase(.45, '#3d3d3d'), outlineWalls: false, parts: [
-      esBox([813.4, 1963.5], [820.8, 1971.25], 231.248, 2.55, 4.6, 'gable', 'ew', .02),
-      esBox([811.0, 1963.5], [816.5, 1973.2], 231.248, 2.6, 4.95, 'gable', 'ns', .02),
-      esBox([820.8, 1963.75], [824.0, 1968.05], 231.248, 2.5, 3.8, 'gable', 'ew', .02),
-    ] },
-    add: [esSash(.257, .9, '#1f2022', .65, 1.35), esVent(.25, 3.25, 'front', .32, .48),
-      { ...esDoor(.52, '#1f2022', 1.05), w: .86 }, { ...esLamp(.585), y: 1.85 },
-      { ...esSash(.66, 1.35, '#1f2022', .62, 1.25), panes: [2, 2] },
-      esPorch(.452, .77, 1.95, 'shed', 3, { postColour: '#f3f3ef', colour: '#f3f3ef', postWidth: .13, roofColour: '#4c4e51',
-        roofRise: .2, postFlags:[{at:.957}], deckColour: '#4b4038', stepAt: .2, stepRails: true, stepRailColour: '#3d342d' }),
-      esSash(.22,.94,'#1f2022',.63,1.18,'left'),esSash(.46,.81,'#1f2022',.98,.78,'left'),
-      esSash(.805,.92,'#1f2022',.66,1.2,'left'),esDrain(.995)],
+    fit: { ...esBase(.45, '#3d3d3d'), outlineWalls: false, parts: sections(1.5462, 231.58, [817.38, 1967.96, 11.9, 6.7, 2.5, 4.5], [813.93, 1970.35, 4.7, 5.9, 2.45, 4.15, 'gable', 'd']) },
+    add: [
+      
+      
+      
+      
+      esDrain(.995),
+      esSash(.2, .9, '#1f2022', .65, 1.35), esVent(.2, 3.05, 'front', .32, .48), { ...esDoor(.49, '#1f2022', 1.05), w: .86 }, { ...esLamp(.55), y: 1.85 }, { ...esSash(.71, 1.7, '#1f2022', .62, 1.25), panes: [2, 2] },
+      esPorch(.4, 1, 1.85, 'shed', 3, { postColour: '#f3f3ef', colour: '#f3f3ef', postWidth: .13, roofColour: '#4c4e51', roofRise: .55, eave: 2.05, datum: 231.58, railing: true, balusterColour: '#1f2022',
+        postFlags: [{ at: .957 }], deckColour: '#4b4038', stepAt: .94, stepRails: true, stepRailColour: '#f3f3ef' }),
+      esSash(.22, .94, '#1f2022', .63, 1.18, 'left'), esSash(.46, .81, '#1f2022', .98, .78, 'left'), esSash(.805, .92, '#1f2022', .66, 1.2, 'left')],
+    outline: [[811.45, 1964.86], [823.14, 1964.57], [823.31, 1971.17], [816.21, 1971.34], [816.25, 1973.14], [811.65, 1973.26]],
   }],
   // Periwinkle lap-sided house under a white standing-seam hip, with a lower,
   // nearly flat hipped wing at the north end. West wall: a low slider, a white
@@ -781,13 +782,14 @@ esSurvey('Jackson Street', [1249.01, 1737.59], [
   // a tall window behind; two shuttered sashes down the west side (2792, 10 m).
   [808969518, [2792, 2795], {
     style: { ...esSiding('#e3d9bb', '#9a7a5e', '#f3f1ea'), shutters: '#5b4a3c' },
-    fit: esBase(.9, '#a39d90', 'block'),
+    fit: { ...esBase(.9, '#a39d90', 'block'), parts: sections(1.5582, 241.17, [1256.6, 1719.98, 9.7, 15.8, 3.1, 5.8, 'hip', 'd']), roofOutline: [[1251.85, 1727.65], [1261.49, 1727.6], [1261.41, 1710.9], [1251.77, 1710.94]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.0, u0: 0, u1: 1, columns: 4, surveyedSupports: true,
         postWidth: .24, postColour: '#ece3c8', colour: '#8e8578', railing: true, deckColour: '#9a958c', stepAt: .47,
         postBase: { colour: '#a39d90', material: 'stone', width: .5, height: 1.0, toGrade: true } },
       esSash(.223, 1.0, '#5b4a3c', .8, 1.45), { ...esDoor(.377, '#f1eee6', .9), w: .85 }, esSash(.697, .9, null, .6, 1.65),
       esSash(.53, .9, '#5b4a3c', .8, 1.4, 'left'), esSash(.79, .9, '#5b4a3c', .8, 1.4, 'left'),
       esStack([1254.3, 1722.0], 240.974, 6.5, .55, '#9b5a45')],
+    outline: [[1251.82, 1725.65], [1261.46, 1725.6], [1261.41, 1710.9], [1251.77, 1710.94]],
   }],
 ]);
 esSurvey('Jackson Street', [992.86, 1741.02], [
@@ -831,9 +833,7 @@ esSurvey('Jackson Street', [992.86, 1741.02], [
   // white lap siding at the east corner (2779, 9-14 m).
   [504111994, [2779, 2774], {
     style: { ...esSiding('#b3b8bc', '#3f3f40', '#f2f2ee'), form: 'other', storeys: 1 },
-    fit: { ...esBase(.1, '#a5a39e'), outlineWalls: false, parts: [
-      { c: [988.7, 1758.6], w: 9.3, d: 7.9, angle: .026, eave: 2.25, ridge: 3.5, type: 'gable', ridgeDir: .026, datum: 234.949 },
-    ] },
+    fit: { ...esBase(.1, '#a5a39e'), outlineWalls: false, parts: sections(-1.5449, 235.25, [988.74, 1758.55, 7.94, 9.26, 2.97, 4.03, 'gable', 'd']) },
     add: [{ ...esGarage(.263, 2.7, '#f2f2ee'), h: 2.0, windows: 2 }, { ...esGarage(.664, 2.65, '#f2f2ee'), h: 2.0, windows: 2 },
       esVent(.465, 2.6, 'front', .55, .55), { ...esCladding(0, .07, 'siding', '#e9e9e5', 2.15), face: 'front' }],
   }],
@@ -884,9 +884,10 @@ esSurvey('Jackson Street', [1023.15, 1741.2], [
   // Not a house: a long white ribbed-steel shed under a single-pitch white
   // steel roof, its south end blank but for a downspout (2784, 13-16 m).
   [352866771, [2784], {
-    style: { wall: 'metal', wallColour: '#eeeeea', trim: '#f4f4f0', roofColour: '#e4e4e0', roofMaterial: 'metal', metalPanelWidth: .45, form: 'other', storeys: 1 },
-    fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a39e' }, blankFaces: ['front'] },
-    add: [esDrain(.03)],
+    style: { wall: 'metal', wallColour: '#c9d0da', trim: '#d5dae2', roofColour: '#e4e4e0', roofMaterial: 'metal', metalPanelWidth: .45, form: 'other', storeys: 1 },
+    fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a39e' }, blankFaces: ['front'], parts: sections(1.5572, 236.6, [1023.19, 1708.02, 5.3, 30.7, 2.75, 3.5, 'shed', 'd', { eaves: [2.75, 3.5] }]) },
+    add: [esDrain(.03),
+      ...Array.from({ length: 10 }, (_, i) => ({ kind: 'garage-door', face: 'right', u: +(.05 + i * .1).toFixed(3), w: 2.35, h: 2.2, colour: '#b9c1cc', panel: 'roll-up' }))],
   }],
 ]);
 esSurvey('Jackson Street', [1170.45, 1741.03], [

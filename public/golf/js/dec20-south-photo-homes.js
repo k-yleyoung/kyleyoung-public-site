@@ -36,7 +36,9 @@
 //   792850426: stepped or L outlines whose photographed roofs (catslide, front
 //   gable bay, tarp lean-to) differ from the measured parts, a car-lot sign
 //   hiding the front, or seen only obliquely.
+import { frame, group } from './corridor-photo-fronts.js';
 import { frontage as dsFrontage, applyStreetFit as dsApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: dsWhite, door: dsDoor, drain: dsDrain, cladding: dsCladding, bush: dsBush } = dsFrontage;
 
@@ -87,18 +89,18 @@ dsSurvey('Conn Street', [584.24, 2524.0], [
   [1026501641, [1950, 1953], {
     kind: 'industrial',
     style: dsSteel('#7e7777', '#c9cbca', '#7e7777'),
-    fit: { ...dsBase(.12, '#a8a49c'), blankFaces: dsAll, noSign: true },
+    fit: { ...dsBase(.12, '#a8a49c'), blankFaces: dsAll, noSign: true, parts: sections(-1.609, 230.67, [574.13, 2554.42, 8.5, 11.7, 4.7, 5.8, 'gable', 'd', { stepWalls: true }], [573.72, 2543.87, 8.5, 9.6, 3.7, 4.7, 'gable', 'd', { stepWalls: true }], [567.87, 2550.4, 3.9, 19.8, 2, 3, 'shed', 'd', { eaves: [3.0, 2.0] }], [567.47, 2540.06, 4.3, 2.9, 2.2, 3.1, 'gable', 'd']) },
     add: [
       dsWin(.028, .42, 1.25, .65), dsWin(.131, .42, 1.25, .65),
       dsWin(.339, 1.2, .98, 1.33, 'front', '#f2f2ee', [2, 1]),
-      dsOverhead(.632, 3.25, 2.85, 'front', '#f1f1ec', { panels: [1, 8] }),
+      dsOverhead(.54, 3.25, 2.85, 'front', '#f1f1ec', { panels: [1, 8] }),
       ...dsBoard('front', .425, .588, 2.95, 4.05, '#f3f2ec'),
       dsWin(.843, .78, .95, .85),
       { kind: 'door', u: .104, w: 1.4, h: 2.1, face: 'right', double: true, glass: true, colour: '#3b3d40' },
       dsWin(.212, .45, 1.16, .78, 'right'),
       { ...dsDoor(.29, '#f2f2ee', 1.0, 'right'), w: .9, h: 2.05 },
-      dsLight(.622, 1.9, 'right'),
-      dsWin(.29, .8, .94, .87, 'back'), dsWin(.59, .8, 1.05, .95, 'back'), dsLight(.504, 2.9, 'back')],
+      dsWin(.16, .8, .94, .87, 'back'), dsWin(.59, .8, 1.05, .95, 'back'), dsLight(.504, 2.9, 'back')],
+    outline: [[578.39, 2559.91], [570.09, 2560.22], [570.08, 2559.92], [566.39, 2560.07], [565.59, 2539.18], [569.29, 2539.04], [569.3, 2539.44], [577.59, 2539.12]],
   }],
 ]);
 
@@ -141,7 +143,8 @@ dsSurvey('Violet Street', [672.65, 2687.78], [
   // east wall has a white-framed glazed double door under a lamp (657, 1938).
   [823003973, [657, 1938, 1889], {
     style: { ...dsSteel('#eeeeec', '#a9adae', '#7f8283', .3) },
-    fit: { ...dsBase(.1, '#a5a29a'), blankFaces: dsAll, noSign: true },
+    fit: { ...dsBase(.1, '#a5a29a'), blankFaces: dsAll, noSign: true, outlineWalls: false,
+      parts: [{ c: [681.4, 2716.6], w: 16, d: 17, angle: -.046, type: 'gable', ridgeDir: -.046, eave: 4.75, ridge: 6.75, datum: 229.66, continuous: true }] },
     add: [{ kind: 'door', face: 'right', u: .149, w: 1.8, h: 2.1, double: true, glass: true, colour: '#f2f2ee' },
       dsLight(.149, 2.55, 'right')],
   }],
@@ -230,24 +233,35 @@ dsSurvey('North Washington Street', [208.92, 3543.6], [
 // a door the generic floor took the median corner height, 1.9 m below the front
 // grade, so only the roof showed; the photographed floor sits at the front walk.
 const AH_FLOOR = 220.2, AH_ANGLE = .0154;
+// White letters on the brick: "Chillicothe" on an arc over "Animal Hospital" (1790, 1788, June 2026).
+const ahLetters = () => {
+  const f = frame([242.88, 3633.31], [242.66, 3647.63]), g = group({ near: true });
+  return g.label(f, 2.3, 1.3, 3.1, 1.15, .08, 'Chillicothe Animal Hospital', '#e9e8e2', { drawLettering(c, w, h) {
+    c.fillStyle = '#e9e8e2'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${h * .3}px Georgia, "Times New Roman", serif`;
+    c.fillText('Animal  Hospital', w / 2, h * .82, w * .98);
+    const word = 'Chillicothe', r = w * .52;
+    for (let i = 0; i < word.length; i++) { const a = (i - 5) * .115; c.save(); c.translate(w / 2 + r * Math.sin(a), h * .2 + r * (1 - Math.cos(a))); c.rotate(a); c.fillText(word[i], 0, 0); c.restore(); }
+    c.fillRect(w * .495, h * .38, w * .012, h * .24); c.beginPath(); c.arc(w * .5, h * .43, h * .05, 0, 7); c.fill();
+  } }).data();
+};
 const ahBand = face => ({ kind: 'cladding', face, u0: 0, u1: 1, y0: 2.72, y1: 3.3, material: 'siding', colour: '#e8e4d4', projection: .3 });
 const ahWin = (u, w, face = 'front') =>
   ({ kind: 'window', face, u, w, y: 1.22, h: 1.06, style: 'picture', panes: [1, 1], frame: '#ecebe6', casingColour: '#ecebe6' });
 dsSurvey('North Washington Street', [212.22, 3641.84], [
   // Red brick single storey under a low white standing-seam hip roof with a
   // deep cream ribbed soffit and fascia all round. Washington front, from
-  // the north: the lettering (left blank), a picture window, a white-framed
+  // the north: the white lettering, a picture window, a white-framed
   // glass door and a second picture window, a low bush bed left of the door
   // and a big bush at the south corner (1792, 1789, 1790). South wall: a
   // window near the front corner and a narrower one further back, the brick
   // running down with the falling ground (1795). North and east walls unseen.
   [951370401, [1792, 1789, 1790, 1795], {
     kind: 'commercial',
-    style: { wall: 'brick', wallColour: '#94503f', trim: '#e8e4d4', roof: 'hip', roofColour: '#e2e4e1', roofMaterial: 'metal',
+    style: { wall: 'brick', wallColour: '#74473a', trim: '#e8e4d4', roof: 'hip', roofColour: '#eceeec', roofMaterial: 'metal',
       form: 'commercial', condition: 'good' },
     fit: {
-      noSign: true, floor: AH_FLOOR, blankFaces: ['back', 'left'],
-      foundation: { height: .25, material: 'brick', colour: '#8a4636' },
+      noSign: true, floor: AH_FLOOR, blankFaces: ['back', 'left'], streetDetails: [ahLetters()],
+      foundation: { height: .25, material: 'brick', colour: '#6c4236' },
       parts: [
         { c: [248.85, 3640.58], w: 14.32, d: 12.15, angle: AH_ANGLE, type: 'hip', ridgeDir: AH_ANGLE, eave: 3.3, ridge: 4.55, datum: AH_FLOOR },
         { c: [257.9, 3636.72], w: 6.36, d: 5.93, angle: AH_ANGLE, type: 'hip', ridgeDir: AH_ANGLE, eave: 3.3, ridge: 4.3, datum: AH_FLOOR }],
