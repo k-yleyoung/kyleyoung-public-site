@@ -139,15 +139,17 @@ vec3 groomedBunker(vec3 base, vec2 p, vec2 along, float coverage, vec3 normal, v
 }
 `;
 
-// Packed scans are linear data: asphalt, exposed-aggregate concrete and gravel.
+// The generated paving tile (paving-texture.js) as plain stone speckle, one scale: for the low preset, distant
+// ground and the grit in soil and leaf litter. mat-paving.js has the full set of finishes.
 export const PAVING_GLSL = /* glsl */ `
 vec3 pavingDetail(sampler2D grain, vec2 p) {
-  return texture2D(grain, p * 0.48).rgb - 0.5;
+  vec2 stone = texture2D(grain, p * 0.48).rb - 0.5;
+  return vec3(stone.x, 0.7 * stone.x, stone.y);
 }
 vec3 lotSurface(float finish, vec3 grit, float variation, vec2 p) {
   float concrete = smoothstep(0.17, 0.92, finish);
-  vec3 asphalt = vec3(0.095, 0.105, 0.115) * (1.0 + 0.54 * grit.r);
-  vec3 cement = vec3(0.35, 0.342, 0.314) * (1.0 + 0.33 * grit.g);
+  vec3 asphalt = vec3(0.176, 0.163, 0.148) * (1.0 + 0.54 * grit.r);
+  vec3 cement = vec3(0.392, 0.372, 0.334) * (1.0 + 0.33 * grit.g);
   // Survey-grey concrete lots have sawn panel joints. Filter the physical groove at shallow angles.
   vec2 panel = mat2(0.9996, -0.028, 0.028, 0.9996) * p / vec2(5.1, 5.8);
   vec2 footprint = max(fwidth(panel), vec2(0.0001));

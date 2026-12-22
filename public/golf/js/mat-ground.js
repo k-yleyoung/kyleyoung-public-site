@@ -9,6 +9,8 @@
 // OUTER tiles), the cover atlas (tCover, with GROUND_COVER) and the golf material uniforms
 // (with GOLF_MATERIALS).
 // Every symbol here starts with `mt` or `matGround`.
+import { MAT_PAVING_GLSL } from './mat-paving.js';
+
 // Grass albedo (linear) for the grade below. base: the average mown lawn; lush and cured:
 // the ends of its natural variation. keep: how much of the incoming brightness pattern
 // survives (1 = all); tufts: close clump relief; stripe: mowing-stripe sheen; open: grade
@@ -145,40 +147,59 @@ void matGroundTurf(inout vec3 col, float hard) {
   col = mix(col, graded, w * mix(${LAWN.open.toFixed(2)}, 1.0, mtYard));
 }
 
-// Lots and hard standing seen from the street: block and joint cracks, oil, patches.
-vec3 matGroundLot(vec3 lot, vec2 p, float fw, float asphalt, float dist) {
+${MAT_PAVING_GLSL}
+// The finish map is a soft metre-wide ramp from lawn to paving: break its edge up into tufts and crumbs.
+float matGroundEdge(float cover, float fw) {
+  #ifdef MAT_OFF
+  return cover;
+  #endif
+  float hold = (1.0 - smoothstep(0.05, 0.22, fw)) * smoothstep(0.02, 0.30, cover) * (1.0 - smoothstep(0.75, 0.98, cover));
+  return cover + hold * (0.62 * matP2.g + 0.32 * matP3.g + 0.22 * matP1.b);
+}
+// Lots, alleys and hard standing on the ground tiles, with the same stones, stains, cracks and oil as
+// the streets. The host reads the paving tile first (matPavingReadGrad).
+vec3 matGroundLot(vec3 lot, vec2 p, float fw, float asphalt, float cover, float dist) {
   #ifdef MAT_OFF
   return lot;
   #endif
-  float near = 1.0 - smoothstep(40.0, 120.0, dist);
-  mtRough = mix(0.82, 0.88, asphalt);
+  float near = 1.0 - smoothstep(60.0, 130.0, dist);
+  mtRough = mix(0.84, 0.88, asphalt);
   mtF0 = 0.03;
-  mtPool = 0.25 + 0.55 * smoothstep(0.55, 0.85, mtNoise(p * 0.18 + 2.0)) + 0.2 * mtNoise(p * 0.9);
+  mtPool = 0.27 + 0.95 * matP4.g + 0.8 * matP3.g;
   if (near <= 0.0) return lot;
-  #ifdef MAT_LITE
-  return lot;
+  float age = clamp(0.58 + 1.3 * matP4.g, 0.0, 1.0), stones = 0.0, sand = 0.0, open, seal;
+  vec3 tar = vec3(0.176, 0.163, 0.148) * mix(0.86, 1.18, age) * matAsphalt(age, stones);
+  // Panels of slightly different pours between sawn joints (the grid of lotSurface).
+  vec2 panel = mat2(0.9996, -0.028, 0.028, 0.9996) * p / vec2(5.1, 5.8);
+  vec2 toJoint = abs(fract(panel + 0.5) - 0.5) * vec2(5.1, 5.8);
+  float joint = max(matBand(toJoint.x + 0.006 * matP2.g, 0.0065, fw), matBand(toJoint.y + 0.006 * matP2.g, 0.0065, fw));
+  vec3 cement = vec3(0.392, 0.372, 0.334) * matConcrete(0.35 + 0.5 * age, sand) * (0.93 + 0.13 * matHash(floor(panel) + 3.0));
+  cement = mix(cement, mix(vec3(0.115, 0.099, 0.077), vec3(0.140, 0.160, 0.060), smoothstep(0.08, 0.18, matP3.g)), 0.8 * joint);
+  matBlockCracks(age * mix(0.55, 1.0, asphalt), fw, open, seal);
+  #ifndef MAT_LITE
+  open = max(open, 0.8 * asphalt * matFatigue(smoothstep(0.42, 0.85, 1.5 * matP3.g + 1.0 * matP4.g + 0.5 * age), fw));
   #endif
-  float edgeId, cellId;
-  vec2 cw = p / mix(4.5, 2.4, asphalt) + 0.3 * (vec2(mtNoise(p * 0.6), mtNoise(p * 0.6 + 9.0)) - 0.5);
-  float e = matCellEdge(cw, edgeId, cellId) * mix(4.5, 2.4, asphalt);
-  float age = mtNoise(p * 0.03 + 1.0);
-  float crack = matBand(e, 0.0022, fw) * step(0.5 - 0.3 * age, edgeId) * (1.0 - smoothstep(0.015, 0.05, fw));
-  float sealed = matBand(e, 0.015, fw) * step(0.75, cellId) * asphalt * (1.0 - smoothstep(0.03, 0.09, fw));
+  vec3 ground = mix(cement, tar, asphalt);
+  // Old utility cuts and overlays: whole areas a shade darker or paler.
+  ground *= 1.0 + 0.16 * asphalt * (step(0.0, matP4.a) - 0.5);
+  ground = mix(ground, vec3(0.070, 0.065, 0.060) * (1.0 + 0.8 * matP1.r), 0.8 * seal * asphalt);
+  ground *= 1.0 - 0.66 * max(open, seal * (1.0 - asphalt));
   // Oil drips: small, faint, and none where the cover map sees vegetation (a grass bank the
   // finish map reads as paved, as north of MO 190 at photo 3971, gets no stains).
-  float oil = smoothstep(0.74, 0.9, mtNoise(p * 0.8 + 13.0)) * (0.6 + 0.4 * mtNoise(p * 3.0));
+  float oil = smoothstep(0.20, 0.38, matP3.g + 0.45 * matP2.g + 0.3 * matP4.g);
   #ifdef GROUND_COVER
   vec3 green = textureLod(tCover, (p - uWorld.xy) / uWorld.zw, 0.0).rgb;
   oil *= 1.0 - smoothstep(0.2, 0.55, max(max(green.r, green.g), green.b));
   #endif
-  float patchArea = step(0.86, matHash(floor(p / 3.7) + 3.0)) * asphalt;
-  vec3 ground = lot * (1.0 - 0.1 * patchArea) * mix(vec3(1.0), vec3(0.55, 0.53, 0.5), oil * 0.4);
-  ground = mix(ground, vec3(0.035), max(crack, sealed * 0.8) * near);
-  mtHeight = (-0.003 * crack + 0.0008 * sealed) * near;
-  mtCavity = 0.5 * crack * near;
-  mtRough -= 0.2 * sealed + 0.3 * oil;
-  mtPool += 0.3 * patchArea + 0.25 * crack;
-  return ground;
+  ground *= mix(vec3(1.0), vec3(0.60, 0.58, 0.55), oil * 0.6);
+  mtHeight = (mix(sand - 0.004 * joint, stones, asphalt) + 0.0012 * seal * asphalt - 0.005 * open) * near;
+  mtCavity = 0.5 * max(open, 0.6 * joint * (1.0 - asphalt)) * near;
+  mtRough -= 0.22 * seal * asphalt + 0.2 * oil;
+  mtPool += 0.2 * open + 0.2 * joint * (1.0 - asphalt);
+  // Grit and washed-in soil along the ragged edge.
+  float rim = 1.0 - smoothstep(0.50, 0.80, cover + 0.3 * matP2.b);
+  ground = mix(ground, mix(vec3(0.158, 0.132, 0.096), vec3(0.262, 0.232, 0.190), step(0.02, matP1.b)) * (1.0 + 0.9 * matP1.b), 0.75 * rim);
+  return mix(lot, ground, near);
 }
 
 // Rain: soak and puddles on hard ground and bare soil, darker grass elsewhere.

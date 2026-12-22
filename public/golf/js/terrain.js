@@ -357,6 +357,10 @@ void main() {
     }
   }
   #endif
+  if (finish.r > 0.02) {
+    matPavingReadGrad(tGrain, p, dx, dy);
+    finish.r = matGroundEdge(finish.r, footprint);
+  }
   float hard = hardCoverage(finish.r);
   float close = 1.0 - smoothstep(62.0, 245.0, dist);
   // The near surface is made from grass, soil or a measured paving finish. Imagery supplies the
@@ -382,7 +386,7 @@ void main() {
   #endif
   vec3 lot = lotSurface(finish.g, grit, nMed, p);
   if (hard > 0.0) {
-    lot = matGroundLot(lot, p, footprint, 1.0 - smoothstep(0.17, 0.92, finish.g), dist);
+    lot = matGroundLot(lot, p, footprint, 1.0 - smoothstep(0.17, 0.92, finish.g), finish.r, dist);
     mtPool *= smoothstep(0.0, 0.6, hard);
     mtRough = mix(0.95, mtRough, hard);
     mtHeight *= hard;
