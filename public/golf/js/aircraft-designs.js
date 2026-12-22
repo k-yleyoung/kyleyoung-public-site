@@ -76,6 +76,7 @@ function leg(m, { at, top, r, wheels, part, spin, brace = null, thick = 0.09, do
       m.rod([x, y + 0.05 + k * 0.5, z + thick + k * 0.55], [x, mid + 0.02, z + thick], thick * 0.24, thick * 0.24, steel, 5);
       m.with({ finish: F.RUBBER }, () => m.rod([x + thick * 1.1, y + 0.1, z], [x + thick * 1.2, top - 0.1, z], 0.012, 0.012, black, 5)); // brake line
     }
+    if (door && m.level && door[3]) for (const k of [-0.28, 0.28]) m.rod([x, door[4] + k * door[1], z], [x + door[3], door[4] + k * door[1], z + (door[5] ?? 0)], 0.018, 0.018, steel, 5); // the links that carry the door
     if (door && m.level) m.box(door[0], door[1], door[2], x + (door[3] ?? 0), door[4], z + (door[5] ?? 0), door[6] ?? paint);
   });
   for (const w of wheels) m.wheel(x + w, y, z, r, door?.wide ?? r * 0.62, Math.sign(w) || 1, spin, TYRE);
@@ -522,7 +523,7 @@ function* cargo(m, g, frame) {
     if (t > -0.1 && t < 0.03 && z > -13 && z < 7) return [grey, F.STEALTH, film, P.TRANSPORT];
     return [slate, t > 0.05 && t < 0.4 && z > -9.6 && z < 5.6 ? F.PORTS : F.STEALTH, film, P.TRANSPORT];
   }, { holes });
-  frame.ports = [[2.473, 4.18, 0.17, 0.19]];
+  frame.ports = [[2.473, 4.18, -0.17, 0.19]]; // negative: portholes without shades, in matt paint
   yield;
   for (const s of [-1, 1]) {
     const at = skinOf(CARGO, s);
@@ -652,7 +653,7 @@ function* falcon(m, g) {
     m.wing([{ at: [1.15, 2.5, 2.7], chord: 3.6, thick: 0.05, camber: 0 }, { at: [1.15 + lean * 2.05, 4.55, 4.75], chord: 1.95, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.2, 4.7, 4.92], chord: 1.8, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.45, 4.95, 5.18], chord: 1.55, thick: 0.045, camber: 0 }], [0.922, -0.387, 0], body, { moving: [{ part: PART.RUD_R, from: 0.1, to: 0.72, hinge: 0.74 }], gap: 0.012, stripe: { from: 0.9, to: 0.97, colour: gold } });
     // intake: a raked rounded box beside the fuselage, dark inside
     m.tube([1.15, 1.95, 0], [[-1.75, 0.46, 0.56, 0, 0, 4], [-1.2, 0.5, 0.6, 0, 0, 4], [1, 0.52, 0.62, 0, 0.02, 3.4], [3.5, 0.55, 0.62, -0.05, 0.05, 2.6], [5.6, 0.6, 0.6, -0.1, 0.1, 2.1], [6.6, 0.6, 0.6, -0.1, 0.1, 2]], m.pick(28, 14, 8), body);
-    m.with({ finish: F.MATTE, panel: 0, ao: 0.4 }, () => { if (L) m.tube([1.15, 1.95, 0], [[-1.75, 0.45, 0.55, 0, 0, 4], [-0.2, 0.4, 0.46, 0, 0, 2.6]], m.pick(28, 14), C(0xa6b0b3), { inside: true }); m.pad(1.15, 1.95, L ? -0.2 : -1.74, 0.44, 0.52, 0.02, DARK); });
+    m.with({ finish: F.MATTE, panel: 0, ao: 0.4 }, () => { if (L) m.tube([1.15, 1.95, 0], [[-1.75, 0.45, 0.55, 0, 0, 4], [-0.2, 0.4, 0.46, 0, 0, 2.6]], m.pick(28, 14), C(0x5b6468), { inside: true }); m.pad(1.15, 1.95, L ? -0.2 : -1.74, 0.44, 0.52, 0.02, DARK); });
   }));
   yield;
   for (const s of [-1, 1]) nozzle(m, s * 1.05, 2.05, 6.6, 0.6, 1.2);

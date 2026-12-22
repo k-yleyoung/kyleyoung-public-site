@@ -163,14 +163,15 @@ const SKIN_SURFACE = /* glsl */ `
         for (int i = 0; i < 2; i++) {
           vec4 w = uPorts[i];
           float n = floor(vAirAt.z / w.x + 0.5);
-          vec2 p = vec2(vAirAt.z - n * w.x, vAirAt.y - w.y), b = w.zw;
+          vec2 p = vec2(vAirAt.z - n * w.x, vAirAt.y - w.y), b = abs(w.zw);
+          if (w.z < 0.0) { airRough = 0.58; airF0 = 0.04; } // windows in a matt fuselage
           float round_ = b.x * 0.72, fw = max(fwidth(p.x) + fwidth(p.y), 1e-4) * 0.6;
           vec2 e = abs(p) - b + round_;
           float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - round_;
           float pane = 1.0 - smoothstep(-fw, fw, d), rim = (1.0 - smoothstep(-fw, fw, d - 0.022)) - pane;
           if (pane + rim <= 0.0) continue;
           float shade = matHash(vec2(n, 5.0 + float(i) + step(0.0, vAirAt.x) * 9.0));
-          float blind = smoothstep(-fw, fw, p.y - b.y * (shade < 0.45 ? 9.0 : 2.4 * shade - 2.0));
+          float blind = w.z < 0.0 ? 0.0 : smoothstep(-fw, fw, p.y - b.y * (shade < 0.45 ? 9.0 : 2.4 * shade - 2.0));
           vec3 cabin = mix(vec3(0.018, 0.02, 0.022), vec3(0.42, 0.41, 0.38), blind);
           airTone = mix(airTone, airTone * 0.62, clamp(rim, 0.0, 1.0));
           airTone = mix(airTone, cabin, pane);
