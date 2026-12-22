@@ -244,3 +244,43 @@ test('a rider complains about the driving three times at most, never in the same
   assert.ok(!rough.some((t) => t.includes(tender.lines[1])));
   assert.ok(smooth.some((t) => t.includes(tender.lines[1])));
 });
+
+test('the price of a rush starts at the plain fare, which is what arriving late pays', () => {
+  const { jobs } = game();
+  const plain = jobs.pays(PLANS[0]), rush = jobs.pays({ ...PLANS[0], situation: 'hurry' }), tender = jobs.pays({ ...PLANS[0], situation: 'tender' });
+  assert.equal(rush[0], plain[0]);
+  assert.ok(rush[1] > plain[1] && tender[0] > plain[0]);
+});
+
+test('a job taken at the wheel of a wreck still lends you a car, and says why you need one', () => {
+  const { r, jobs } = game([{ id: 'park:4', x: 12, z: 0 }]);
+  r.town.atlas = { routeFor: () => null };
+  r.player.mode = 'vehicle';
+  r.car = { id: 'own:5', kind: 'car', x: 90, z: 1, y: 0, heading: 0, speed: 0, health: 0, wrecked: true, driver: 'me' };
+  r.vehicles.set('own:5', r.car);
+  r.lastRide = 'own:5';
+  Object.assign(r.player, { x: 90 });
+  jobs.run = { active: true, phase: 'pickup', plan: PLANS[0], stop: PLANS[0].stops[0], index: 0, hold: 0, away: 0, condition: 100, secondsLeft: 90 };
+  jobs.lend();
+  assert.equal(jobs.lent, 'park:4');
+  assert.deepEqual(jobs.objective().pos, [12, 0]);
+  assert.match(jobs.objective().text, /^This car is wrecked\. Take the marked car, it is lent to you/);
+  Object.assign(r.car, { kind: 'cart', wrecked: false, health: 100 });
+  assert.match(jobs.objective().text, /^This will not do for the job\. /);
+  // In a car that will do, nothing is lent and the way leads to the rider.
+  jobs.lent = null;
+  Object.assign(r.car, { kind: 'car' });
+  jobs.lend();
+  assert.equal(jobs.lent, null);
+});
+
+test('a trip that breaks off also moves the complaints on, so the next try does not repeat them', () => {
+  const { r, jobs } = game([{ id: 'own:5', x: 0, z: 0 }]);
+  Object.assign(r.town, { atlas: { routeFor: () => null } });
+  jobs.lapse = () => {};
+  jobs.run = { plan: PLANS[0], stop: PLANS[0].stops[1], vehicleId: 'own:5' };
+  jobs.changed({ type: 'ended', reason: 'expired' });
+  jobs.run = { plan: PLANS[0], stop: PLANS[0].stops[0], vehicleId: null };
+  jobs.changed({ type: 'ended', reason: 'canceled' });
+  assert.equal(jobs.broken, 1, 'only the one with the rider aboard was heard');
+});

@@ -2,7 +2,7 @@
 // Kennedy south to Clay, between Vine and Montgomery. Photo numbers are in the comments; u runs from the viewer's
 // left while facing each wall. A row's extra.front turns a building toward the street its photos show it facing.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, wainscot, sash, door, lamp, drain,
-  porch, bush, frame, at, boards, pair } from './photo-kit.js';
+  porch, bush, frame, at, boards, pair, glass } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
@@ -320,10 +320,10 @@ const homes = [
       { ...stack(jacksonStack.at(2.55, 11.62), 234.537, 6.6, '#6f4436', 1.05, .6), base: 234.3 }, sash(.72, .85, null, .95, 1.25, LEFT), sash(.9, 1.2, null, .95, 1.25, LEFT)])],
   // White lap L with black shutters: picture window over a balustraded deck, brick planter, grey-brown roofs (4245, 4251).
   [811147870, full(jacksonDeck, 'Jackson Street', [778.27, 1737.95], [4245, 4251], { ...siding('#e9ebeb', '#8a847e'), form: 'ranch' },
-    on([whole(jacksonDeck(-5.6, 4.4, -5.6, 3.7, 3.6, 6.0, 'gable', 'u')), whole(jacksonDeck(1.4, 6.13, 1.5, 6.96, 3.2, 4.8, 'gable', 'v')),
-      lean(jacksonDeck(-4.89, 1.4, 3.7, 6.96, 2.45, 3.4, 'shed', 'u'), 3.4, 2.45)], .35),
-    [grid(sash(.285, 1.75, null, .85, 1.35), [3, 1]), man(.485, 'front', '#26292e'), wainscot('front', .6, .97, 1.1, '#5a3a32'), sash(.78, 1.0, '#26282b', 1.2, 1.25),
-      porch(.11, .56, 1.6, 'none', 0, { railing: true, colour: '#8b8477', deckColour: '#8f887c', stepAt: .82 }), sash(.3, .85, '#26282b', 1.05, 1.3, LEFT), sash(.56, .85, '#26282b', 1.05, 1.3, LEFT)])],
+    { ...on([], .35), outlineWalls: true, roofOutline: [[788.88, 1773.95], [781.88, 1773.95], [781.88, 1770.95], [779.88, 1770.95], [779.88, 1766.55], [777.78, 1766.55], [777.78, 1759.95], [788.88, 1759.95]], parts: sections(-1.5708, 235.86, [784.38, 1768.55, 9, 10.8, 2.7, 6, 'gable', 'w', { eaves: [2.7, 4.0], ridgeAt: [784.78, 1766.75] }], [780.58, 1763.25, 5.6, 6.6, 3.7, 5.2, 'gable', 'd'], [784.48, 1770.6, 4.8, 6.9, 3.2, 5, 'gable', 'd'], [785.98, 1761.65, 5.8, 3.4, 2.8, 4.05, 'shed', 'w', { eaves: [4.05, 2.8] }]) },
+    [grid(sash(.28, 1.75, null, .85, 1.35), [3, 1]), man(.485, 'front', '#26292e'), wainscot('front', .545, .99, 1.1, '#5a3a32'), sash(.775, 1.0, '#26282b', 1.2, 1.25),
+      porch(.02, .54, 1.6, 'none', 0, { railing: true, colour: '#8b8477', deckColour: '#8f887c', stepAt: .82 }), sash(.32, .85, '#26282b', 1.05, 1.3, LEFT), sash(.68, .85, '#26282b', 1.05, 1.3, LEFT), glass('left', .92, .8, 1.5, .45)],
+    { outline: [[788.48, 1773.55], [782.28, 1773.55], [782.28, 1770.55], [780.28, 1770.55], [780.28, 1766.15], [778.18, 1766.15], [778.18, 1760.45], [788.48, 1760.45]] })],
   // White lap garage behind it, gabled to Jackson with a white overhead door; mapped as a house (4245).
   [874273121, full(jacksonGarage, 'Jackson Street', [778.27, 1737.95], [4245], siding('#eceeee', '#b9bcbc'),
     on([jacksonGarage(-4.4, 1.6, -1.3, 4.35, 2.45, 3.75, 'gable', 'v'), jacksonGarage(1.6, 5.96, -4.35, 4.0, 2.2, 3.2, 'gable', 'v')], .08),
@@ -436,7 +436,7 @@ const light = [
   // Beige vinyl building with two white overhead doors between its gabled ends, grey shingles (4459).
   [100674113, seen('Vine Street', [433.36, 1654.42], [4459],
     { ...siding('#c9bfab', '#8f8c86', '#efeee8'), chimney: 'none', shutters: null, form: 'ranch', porch: 'none', windows: 'small', frontWindows: 1,
-      garage: { type: 'attached', doors: 2, wide: false, side: 'left', colour: '#f2f2ef' } })],
+      garage: { type: 'none' } }, { parts: sections(-2.5247, 236.15, [450.49, 1715.57, 8.6, 15.3, 2.95, 4.6, 'gable', 'd'], [452.99, 1710.48, 10, 8.1, 3, 4.65]), add: [{ ...overhead(.116, 2.5, 2.1, 'front', '#f2f2ef'), wallAt: [451.72, 1706.14] }, { ...overhead(.32, 2.5, 2.1, 'front', '#f2f2ef'), wallAt: [450.1, 1708.43] }, sash(.54, .8, null, 1, 1.1, 'left')], outline: [[458.43, 1708.95], [454.85, 1714.0], [458.44, 1716.55], [454.04, 1722.75], [442.54, 1714.59], [446.94, 1708.39], [449.06, 1709.9], [452.64, 1704.84]], fit: { roofOutline: [[459.19, 1708.75], [455.54, 1713.88], [459.22, 1716.49], [454.24, 1723.5], [441.76, 1714.65], [446.74, 1707.64], [448.94, 1709.2], [452.58, 1704.06]] } })],
   // White house with a sea-green steel roof up the bank from Easton (4483).
   [593233345, seen('Easton Street', [595.02, 1710.93], [4483], { ...siding('#e6e8e6', '#7db5a0'), roofMaterial: 'metal', garage: { type: 'none' }, shutters: null })],
 
