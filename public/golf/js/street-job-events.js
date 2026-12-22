@@ -40,22 +40,16 @@ export function situationFor(id, type, completed, trips) {
 }
 
 // Said when the trip passes each share of the way. Riders talk; deliveries get the dispatcher.
+// The people you drive again and again have their own (street-riders.js); these are for one-off passengers.
 const RIDES = {
-  parkShuttle: [
-    ['Thanks for coming out. Simpson Park, and I am in no rush to be cold.', 'My sister swears the best table is under the Rotary pavilion. I have a system.', 'That is it up ahead. You can let me out right in the bay.'],
-    ['You again! Good. The last driver took the scenic route through a ditch.', 'I brought enough potato salad for forty. There are six of us.', 'Nearly there. I can smell the charcoal.'],
+  any: [
+    ['Thanks for coming out. No rush, but I will not complain.', 'You know your way around. I still get turned around by the square.', 'That is it up ahead. Right in the bay is fine.'],
+    ['Good timing. I was about to start walking.', 'Quiet today. I like it quiet.', 'Nearly there. This will do nicely.'],
   ],
-  greenHillsShuttle: [
-    ['Green Hills, please. My tee time is a suggestion, but it is a strong one.', 'I shot a ninety once. I also shot a one-twenty. We do not talk about that one.', 'There is the clubhouse. Wish me luck off the first tee.'],
-    ['Same place as last time. New putter, same hands.', 'The trick is to aim at the trouble. I never hit where I aim.', 'Here we are. If you see a ball on the road, it is mine.'],
-  ],
-  leagueShuttle: [
-    ['The Fast Lane. It is league night and I have the good shoes.', 'We are called the Gutter Gals. We earned it.', 'Pull right up. If they started without me I will hear about it.'],
-    ['Back to the lanes. We won last week. Do not ask by how much.', 'A strike is mostly confidence. The rest is physics, and I skip that part.', 'There it is. Save me a lane if you come in.'],
-  ],
-  airportShuttle: [
-    ['The airport, please. It is a long way out, so I brought crossword clues.', 'Seven letters, first sold sliced right here in town. Never mind, it is five.', 'You can see the hangars now. I always look for the windsock first.'],
-    ['Airport again. My cousin flies the little red one. Badly.', 'I like this road. Nothing on it but sky.', 'Right up by the terminal is perfect.'],
+  hangarRide: [
+    ['You are Mae’s driver! Wes. Library, please. I have been in the air since breakfast.', 'Did she say I fly badly? She says that. I have only ever landed in one field.', 'That is the place. Tell Mae I was on time.'],
+    ['Same again. I brought the plane down without a single bounce. Nearly.', 'From up there this town is one long street and a water tower.', 'Right here. Good landing.'],
+    ['Library, please. They are holding a book on engines for me.', 'I read them in the air. No, I do not. Mostly I do not.', 'Down safe. I say that every time.'],
   ],
 };
 const CARGO = [
@@ -67,7 +61,7 @@ const AT = [0.04, 0.45, 0.82];
 
 /** Lines for a trip, [{ at, text }]: the situation's own opening, then the rider's or the dispatcher's. */
 export function tripLines(id, type, completed, situation) {
-  const sets = type === 'ride' ? RIDES[id] ?? RIDES.parkShuttle : CARGO;
+  const sets = type === 'ride' ? RIDES[id] ?? RIDES.any : CARGO;
   const set = sets[completed % sets.length];
   return AT.map((at, i) => ({ at, text: i === 0 && situation ? SITUATIONS[situation][type] : set[i] }));
 }
@@ -75,8 +69,8 @@ export function tripLines(id, type, completed, situation) {
 /** What the rider makes of the driving; null when there is nothing to say. */
 export function rideRemark(kind, seed = 0) {
   const lines = {
-    bump: ['Hey! I would like to arrive in one piece.', 'Was that the curb? That was the curb.', 'My coffee was in that cup holder.'],
-    swerve: ['Easy on the corners!', 'Whoa. I am holding the door handle now.'],
+    bump: ['Hey! I would like to arrive in one piece.', 'Was that the curb? That was the curb.', 'My coffee was in that cup holder.', 'I felt that one in my teeth.'],
+    swerve: ['Easy on the corners!', 'Whoa. I am holding the door handle now.', 'Everything I own is on the other side of the seat now.', 'There is a brake too, you know. In the middle.'],
     great: ['That was a lovely ride. Best one all week.', 'Smooth as anything. Keep the change.'],
     late: ['We got here. That is the main thing.', 'I will tell them there was a train.'],
     rough: ['I am going to go stand on something that does not move.', 'Next time I am calling my nephew.'],

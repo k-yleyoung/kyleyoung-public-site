@@ -5,6 +5,7 @@ import {
   DIALOGUE,
   DIAL,
   EDITION_END,
+  RIDER_CHAPTERS,
   TAPE_CHAPTERS,
   TAPE_TITLE,
   canTuneRadio,
@@ -13,6 +14,7 @@ import {
   matchesTake,
 } from './town-tape.js';
 import { PROGRAMS, trackUrl } from './town-radio.js';
+import { RIDERS, giftOpen } from './street-riders.js';
 import { stationRoom, venueKey } from './town-stations.js';
 
 const button = (text, onclick, disabled = false, primary = false) =>
@@ -91,6 +93,20 @@ export class TapeView {
         )
       );
     });
+    // Chapters that riders bring, once they trust you.
+    for (const id of RIDER_CHAPTERS) {
+      const chapter = CHAPTERS[id], rider = RIDERS[chapter.rider], here = active?.id === id, done = tape.extras.includes(id);
+      const trust = this.state.streetJobs.riders[chapter.rider]?.trust ?? 0, open = giftOpen(this.state.streetJobs.riders, chapter.rider);
+      content.push(h('article', { class: 'town-row' },
+        h('div', {}, h('strong', { text: rider.name + ' · ' + chapter.name + ' · $' + chapter.pay }),
+          line(here ? t.task[2] : open || done ? chapter.intro : 'Opens when ' + rider.name + ' trusts you: ' + trust + ' of ' + rider.need + '. Drive ' + rider.name + ' from Menu → Street jobs.')),
+        button(done ? 'Completed' : here ? 'Abandon chapter' : open ? 'Start chapter' : 'Locked', async () => {
+          if (here) {
+            await t.update({ type: 'job-cancel', id, run: active.run });
+            if (t.panel?.isConnected) t.guide();
+          } else await this.start(id);
+        }, done || !open || (!here && (!!active || !!t.r.teeFavor?.active)), !active && open && !done)));
+    }
     if (tape.side) content.push(line('This edition · ' + CUTS[tape.side].title));
     if (tape.aired.length)
       content.push(line('On your car radio · ' + tape.aired.map((id) => CUTS[id].title).join(' and ')));
@@ -233,7 +249,7 @@ export class TapeView {
       );
     } else {
       const action = {
-        producer: ticket.id === 'deadAir' ? 'Take the cue card' : ticket.stage ? 'Hand over the reel' : 'Take the recorder',
+        producer: ticket.id === 'deadAir' ? 'Take the cue card' : ticket.id === 'sisterTape' ? 'Play the tape' : ticket.stage ? 'Hand over the reel' : 'Take the recorder',
         handoff: 'Hand over the reel',
         master: 'Collect the master',
       };

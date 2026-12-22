@@ -2,6 +2,7 @@
 // goal), landmark discoveries, rewards and rank-ups, texts from townspeople that point at the next fun
 // thing, and the Goals page in the town guide. Rules are pure in city-goals.js; progress is in the
 // wallet's town save (town-progress.js), so every payment goes through TownLife.update.
+import { RIDERS, giftOpen } from './street-riders.js';
 import { h } from './hud-roam.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
 import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, goalPoints, landmarksNear, newlyDone, rankFor, suggestGoal } from './city-goals.js';
@@ -32,6 +33,7 @@ const TASKS = {
   postcard: 'Menu → Postcard hunt, then frame the courthouse.',
   wheels: 'Buy a car at Randy’s lot or in the phone’s Autos app.',
   regular: 'Finish street fares. Each one unlocks longer routes.',
+  trusted: 'Drive the same rider well two or three times.',
   story: 'Meet June Avery at Trader Jon’s.',
   circuit: 'Beat the bronze time on the Park Lane Circuit.',
   home: 'Buy a home in the phone’s Homes app or at Gaslight.',
@@ -59,6 +61,7 @@ export function goalSnapshot(goals, roam, town, session, found = []) {
     get streetTrips() { return streetJobCount(t.streetJobs); },
     // The Moonlight Bank heads the same list, so cracking it counts as a job (once).
     get townJobs() { return Object.values(t.jobs ?? {}).reduce((sum, n) => sum + (n || 0), 0) + (t.moonlight ? 1 : 0); },
+    get gifts() { return Object.keys(RIDERS).filter((id) => giftOpen(t.streetJobs?.riders, id)).length; },
     get holes() { return t.tally?.holes ?? 0; },
     get flights() { return t.tally?.flights ?? 0; },
     get escapes() { return t.tally?.escapes ?? 0; },
@@ -355,30 +358,36 @@ export class CityGoals {
     if (w.stop) return streetJobStop(w.stop)?.pos ?? null;
     if (w.fare || w.job) {
       // The nearest one moves with the player; hold each answer a while so the marker does not hop about.
-      const key = w.fare ? 'fare' : 'job';
-      this.near ??= {};
-      const held = this.near[key];
-      if (held && this.r.time < held.until) return held.pos;
-      const { x, z } = this.r.player;
-      const pos = w.fare ? this.r.streetJobs?.nearestOffer?.(x, z)?.stops[0].pos ?? null : this.town.nearestJob?.()?.pos ?? null;
-      this.near[key] = { pos, until: this.r.time + 45 };
-      return pos;
+      const { fare, job } = this.nearest(w);
+      return fare ? fare.stops[0].pos : job?.pos ?? null;
     }
     if (w.place === 'moonlight') return MOONLIGHT;
     if (w.place === 'circuit') return this.r.circuit?.plan?.gates?.[0]?.pos ?? null;
+    // At the wheel, Randy’s customer bay; on foot, his desk.
+    if (w.place === 'dealer' && this.r.player.mode === 'vehicle' && this.town.doors.dealer?.forecourt) return this.town.doors.dealer.forecourt;
     return this.town.atlas?.place(w.place)?.pos ?? null;
+  }
+
+  /** The nearest fare or town job a goal means, held a while: the marker and the words are about the same one. */
+  nearest(w) {
+    const key = w.fare ? 'fare:' + w.fare : 'job';
+    this.near ??= {};
+    const held = this.near[key], { x, z } = this.r.player, trips = streetJobCount(this.town.state.streetJobs);
+    if (held && this.r.time < held.until && held.trips === trips && Math.hypot(held.x - x, held.z - z) < 400) return held;
+    return this.near[key] = { x, z, trips, until: this.r.time + 45,
+      ...(w.fare ? { fare: this.r.streetJobs?.nearestOffer?.(x, z, w.fare === 'rider') ?? null } : { job: this.town.nearestJob?.() ?? null }) };
   }
 
   task(goal) {
     if (goal.where?.job) {
-      const job = this.town.nearestJob?.();
+      const { job } = this.nearest(goal.where);
       if (job) return 'Nearest: ' + job.name + ' at ' + job.place + ', $' + job.pay + '. Take it in Menu → Goals → Jobs.';
     }
     if (goal.where?.fare) {
-      const plan = this.r.streetJobs?.nearestOffer?.(this.r.player.x, this.r.player.z);
+      const { fare: plan } = this.nearest(goal.where);
       if (plan) {
         const how = { pad: 'press Y', touch: 'tap Use' }[this.r.device] ?? 'press E';
-        return 'Nearest: ' + plan.name + ' at ' + plan.stops[0].name + ', $' + this.r.streetJobs.pays(this.r.streetJobs.trip(plan)).join('–$')
+        return 'Nearest: ' + (goal.where.fare === 'rider' ? plan.rider + ', ' : '') + plan.name + ' at ' + plan.stops[0].name + ', $' + this.r.streetJobs.pays(this.r.streetJobs.trip(plan)).join('–$')
           + '. Walk up and ' + how + ', or stop in the bay and honk.';
       }
     }

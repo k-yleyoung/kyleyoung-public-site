@@ -88,6 +88,7 @@ test('goals read real progress: trips, town jobs, scores, cars, homes, the tape 
   town.tape.chapter = 5;
   town.circuits.parkLane = { tier: 1 };
   Object.assign(town.tally, { holes: 3, escapes: 1, flights: 1 });
+  town.streetJobs.riders.nora = { rides: 2, trust: 6, heard: [], last: null };
   const snap = goalSnapshot(goals, roam(true), town, session({ phoneOpened: true, mapOpened: true, postcards: 1, phoneHomes: () => 1 }),
     ['slicedBread', 'courthouse', 'museum', 'simpsonPark', 'chilliBay', 'library']);
   const done = newlyDone(goals, snap).map((g) => g.id);
