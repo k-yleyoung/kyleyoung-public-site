@@ -259,9 +259,4 @@ picture(5836, 'McCormick Street', [551.65, 3462.49], [
   }],
 ]);
 
-picture(5824, 'Harvester Road', [931.96, 3718.28], [], [
-  // Tan ribbed steel under a white roof (yard of the Harvester Road shops).
-  [324568306, steel('#cbb596', '#eceeee', '#b7a183'), {}],
-]);
-
 export const dec21cRoute15Pass = photoPass({ name: 'Route 15 landmarks (round five)', homes, light, gone });
