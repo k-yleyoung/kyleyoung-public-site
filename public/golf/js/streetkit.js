@@ -9,6 +9,7 @@ import { SURFACE } from './config.js';
 import * as THREE from 'three';
 import { planMeasuredDriveways, buildDrivewaySurface, pavementStations } from './driveways.js';
 import { curbRuns, pavementFaces } from './pavement.js';
+import { paintedLine } from './painted-lines.js';
 import { pavementPolygon } from './world.js';
 import { buildSurveyedYardItem, planSurveyedYards } from './dale-yard.js';
 import { buildShawneeCourt } from './shawnee-details.js';
@@ -1193,14 +1194,7 @@ export function buildStreetItems(buf, world, items) {
       }
     } else if (it.type === 'parking-paint') {
       if (it.road) continue; // painted by roads.js
-      const [ax, az] = it.a, [bx, bz] = it.b;
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length < 0.1) continue;
-      const nx = -(bz - az) * 0.067 / length, nz = (bx - ax) * 0.067 / length;
-      const section = ([x, z]) => [[x - nx, z - nz], [x + nx, z + nz]];
-      pavementFaces([section(it.a), section(it.b)], h, it.lift ?? 0.046, (quad) => {
-        buf.face(quad, C.parkingPaint, MAT.PARKING_PAINT, quad.map(([x, , z]) => [x, z]));
-      });
+      paintedLine(buf, h, it.a, it.b, 0.067, it.lift ?? 0.046, C.parkingPaint, MAT.PARKING_PAINT);
     } else if (it.type === 'pavement') {
       const lift = it.kind === 'sidewalk' ? 0.039 : 0.048;
       pavementFaces(it.sections, h, lift, (quad, start, end, u0, u1) => {
