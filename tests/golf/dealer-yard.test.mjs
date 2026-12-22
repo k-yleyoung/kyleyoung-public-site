@@ -37,6 +37,19 @@ test('the yard fits the lot: sheds, office, sign and three more cars, none on th
   }
 });
 
+test('a customer has a bay straight off the street, clear of the desk, the stock and the demonstrators', () => {
+  const plan = yardPlan(LOT), solids = yardSolids(plan), { bay } = plan;
+  const { length, width } = VEHICLES.car, half = length / 2;
+  // nose to the desk, and all the way in from N Washington St (its edge is at x 154)
+  for (let x = 156; x <= bay.x + half; x += 0.5) for (const dz of [-1, 0, 1]) {
+    assert.equal(yardBlocked(solids, x, bay.z + dz * width / 2, 0.3), false, 'open at ' + x);
+  }
+  assert.ok(DESK[0] - (bay.x + half) > 1.5, 'room to stand at the desk');
+  assert.ok(Math.hypot(bay.x - DESK[0], bay.z - DESK[1]) < 9, 'and a short walk to it');
+  // the demonstrator town-life parks by the same lot, where the marker used to stand
+  for (const [x, z] of [...plan.stock.map((s) => [s.x, s.z]), [176.3, 901.4]]) assert.ok(Math.hypot(bay.x - x, bay.z - z) > length + 1);
+});
+
 test('placeYard makes the sheds solid to walkers and cars, once, and draws Randy by the office', () => {
   const buildings = [];
   const handlers = {};

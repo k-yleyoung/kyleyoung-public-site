@@ -8,9 +8,10 @@
 // First: registers the environment probe before any material shader is composed.
 import './gfx-environment.js';
 import * as THREE from 'three';
-import { sunlightPass, sunShader } from './sunlight.js';
+import { SHADOW_STRENGTH, SHADOW_TINT, sunlightPass, sunShader } from './sunlight.js';
 import { preferGPU } from './gallery-renderer.js';
-import { gfxPath, gfxSettings, GFX_TIERS, HALTON } from './gfx-quality.js';
+import { gfxPath, gfxSettings, GFX_TIERS, HALTON, JITTER } from './gfx-quality.js';
+import { movers, MOVER_FLOATS, MOVERS_WGSL } from './gfx-movers.js';
 import { ACES_WGSL, GRADE_WGSL, postParameters } from './gfx-post.js';
 import { webglPost } from './gfx-webgl-post.js';
 import { installSky, skyTemporal } from './gfx-sky.js';
@@ -221,6 +222,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   let night = lamps.info.y > .001 && z < 90.;
   if (!sky && (sun.power > .001 || wet > .05 || night)) { normal = normalAt(p, limit, size, centre); }
   var shadow = 0.;
+  var shut = 0.;
   if (!sky && sun.power > .001) {
     // Materials already darken faces turned from the sun; only sunlit faces lose light, and
     // only the sun's share of it: steep walls under a high sun get less of their light from
@@ -228,13 +230,19 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     let toSun = vec3f(sun.sx, sun.sy, sun.sz);
     let ndl = dot(normal, toSun);
     let ground = max((air.toWorld * vec4f(toSun, 0.)).y, .05);
+    // A clear day, not golden hour, which has its own grade below.
+    let clear = min(sun.power * ${(1 / SHADOW_STRENGTH).toFixed(4)}, 1.) * (1. - air.eye.x);
     // Grazing faces keep no shadow (acne on the ground under a low sun).
     let facing = smoothstep(0., .22, ndl) * min(1., (ndl / (ndl * ${SUN_SHARE.toFixed(2)} + 1.)) / (ground / (ground * ${SUN_SHARE.toFixed(2)} + 1.)));
-    if (facing > 0.) { shadow = cascadeShade(pos.xy, size, z) * facing; }
+    var blocked = 0.;
+    if (facing > 0.) { blocked = cascadeShade(pos.xy, size, z); shadow = blocked * facing; }
+    let lit = smoothstep(0., .25, ndl) * (1. - min(blocked / sun.power, 1.));
+    shut = clear * (1. - lit);
   }
-  // Occlusion keeps its display-space strength. Shade is lit by the blue sky: a cool fill,
-  // kept close to neutral so shaded paint and lawns keep their hue.
-  var light = colour * pow(1. - ao * vec3f(1.,.95,.87), vec3f(2.2)) * (1. - shadow * vec3f(1.,.95,.84));
+  // Occlusion keeps its display-space strength in the sun and bites deeper in shade, which only
+  // the sky lights: porches, the ground under cars and hedges. Shade is a cool fill, kept close
+  // to neutral so shaded paint and lawns keep their hue.
+  var light = colour * pow(1. - ao * vec3f(1.,.95,.87), vec3f(2.2 + 1.2 * shut)) * (1. - shadow * vec3f(1.,${SHADOW_TINT[1]},${SHADOW_TINT[2]}));
   if (!sky && air.eye.x > .01 && sun.power > .001) {
     // Golden hour: faces the low sun reaches glow orange, grazing siding catches a warm
     // rim, and everything in shade is lit by the blue sky alone (eye.x: golden amount).
@@ -259,7 +267,7 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
     let mirror = dot(reflect(v, normal), vec3f(sun.sx, sun.sy, sun.sz));
     if (level > .9 && mirror > .8) {
       let fresnel = .04 + .96 * pow(1. - max(dot(-v, normal), 0.), 5.);
-      let lobe = pow(max(mirror, 0.), mix(28., 400., wet)) * mix(.5, 5., wet);
+      let lobe = pow(max(mirror, 0.), mix(28., 400., wet)) * mix(.435, 4.35, wet);
       light += sun.tint.rgb * (lobe * fresnel * sun.power * (1. - shadow / max(sun.power, .05)) * smoothstep(.9, .97, level));
     }
   }
@@ -291,45 +299,87 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
 }`;
 
 // Temporal anti-aliasing: reproject history through depth, clip it to the current
-// neighbourhood in YCoCg, and blend with luminance weights. Moving cars and people rely on
-// the clip; disocclusions fall back to the new frame.
+// neighbourhood in YCoCg, and blend with luminance weights. Nearby cars and people bring their
+// own way back (gfx-movers.js); what else moves relies on the clip; disocclusions fall back to the new frame.
+// The scene may be drawn smaller than the picture. Every drawn pixel then shows the scene at its own centre plus the
+// camera's jitter; a pixel of the picture gathers the drawn ones around it by their true distance, and trusts a frame
+// as far as it has a sample close by. Over the jitter's cycle each pixel gets several.
 const resolve = /* wgsl */ `
 @group(0) @binding(0) var current: texture_2d<f32>;
 @group(0) @binding(1) var history: texture_2d<f32>;
 @group(0) @binding(2) var linear: sampler;
-struct Frame { reproject: mat4x4f, lens: vec4f, info: vec4f };
+struct Frame { reproject: mat4x4f, lens: vec4f, info: vec4f }; // info: history valid, blend, jitter in drawn pixels
 @group(0) @binding(3) var<uniform> frame: Frame;
+@group(0) @binding(4) var<uniform> movers: Movers;
+${MOVERS_WGSL}
 ${FULLSCREEN}
+// Catmull-Rom in five bilinear taps: history keeps its edges while the camera moves, instead of softening every frame.
+fn sharpHistory(uv: vec2f, size: vec2f) -> vec4f {
+  let at = uv * size;
+  let c = floor(at - .5) + .5;
+  let f = at - c;
+  let w0 = f * (-.5 + f * (1. - .5 * f));
+  let w1 = 1. + f * f * (-2.5 + 1.5 * f);
+  let w2 = f * (.5 + f * (2. - 1.5 * f));
+  let w3 = f * f * (-.5 + .5 * f);
+  let w = w1 + w2;
+  let near = (c - 1.) / size;
+  let mid = (c + w2 / w) / size;
+  let far = (c + 2.) / size;
+  let centre = textureSampleLevel(history, linear, mid, 0.);
+  let sum = centre.rgb * (w.x * w.y)
+    + textureSampleLevel(history, linear, vec2f(mid.x, near.y), 0.).rgb * (w.x * w0.y)
+    + textureSampleLevel(history, linear, vec2f(near.x, mid.y), 0.).rgb * (w0.x * w.y)
+    + textureSampleLevel(history, linear, vec2f(far.x, mid.y), 0.).rgb * (w3.x * w.y)
+    + textureSampleLevel(history, linear, vec2f(mid.x, far.y), 0.).rgb * (w.x * w3.y);
+  let total = w.x * w.y + w.x * w0.y + w0.x * w.y + w3.x * w.y + w.x * w3.y;
+  return vec4f(max(sum / total, vec3f(0.)), centre.a);
+}
 fn ycocg(c: vec3f) -> vec3f {
   return vec3f(dot(c, vec3f(.25,.5,.25)), dot(c, vec3f(.5,0.,-.5)), dot(c, vec3f(-.25,.5,-.25)));
 }
 fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 @fragment fn taa(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let p = vec2i(pos.xy);
   let limit = vec2i(textureDimensions(current)) - 1;
-  let size = vec2f(limit + 1);
-  let here = textureLoad(current, p, 0);
+  let size = vec2f(textureDimensions(history));
+  let ratio = vec2f(limit + 1) / size;
+  // This pixel's place among the drawn samples, and the closest one.
+  let at = pos.xy * ratio - frame.info.zw;
+  let p = clamp(vec2i(floor(at)), vec2i(0), limit);
+  let closest = textureLoad(current, p, 0);
+  var gathered = vec3f(0.);
+  var total = 0.;
+  var trust = 0.;
   var m1 = vec3f(0.);
   var m2 = vec3f(0.);
-  var nearest = here.a;
+  var nearest = closest.a;
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
       let t = textureLoad(current, clamp(p + vec2i(x, y), vec2i(0), limit), 0);
+      // Distance in pixels of the picture.
+      let off = (vec2f(p + vec2i(x, y)) + .5 - at) / ratio;
+      let near = exp(-2.3 * dot(off, off));
+      gathered += t.rgb * near;
+      total += near;
+      trust = max(trust, near);
       let c = ycocg(t.rgb);
       m1 += c;
       m2 += c * c;
       nearest = min(nearest, t.a);
     }
   }
+  // At full size every pixel has its own sample: taking in the neighbours would only blur it.
+  let full = ratio.x > .999;
+  let here = vec4f(select(gathered / total, closest.rgb, full), closest.a);
   m1 /= 9.;
   let sigma = sqrt(max(m2 / 9. - m1 * m1, vec3f(0.)));
   // Reproject the closest surface of the neighbourhood so edges of near objects keep history.
   let view = vec4f((pos.xy - size * .5) * vec2f(1., -1.) * frame.lens.z * nearest, -nearest, 1.);
-  let clip = frame.reproject * view;
+  let clip = wayBack(view, frame.reproject) * view;
   let uv = clip.xy / clip.w * vec2f(.5, -.5) + .5;
   var result = here.rgb;
   if (frame.info.x > .5 && clip.w > 0. && all(uv > vec2f(0.)) && all(uv < vec2f(1.))) {
-    let old = textureSampleLevel(history, linear, uv, 0.);
+    let old = sharpHistory(uv, size);
     // A surface that was at another depth last frame is a disocclusion.
     let same = 1. - smoothstep(.04, .18, abs(old.a - clip.w) / max(clip.w, .5));
     let gamma = mix(.9, 1.3, same);
@@ -342,7 +392,7 @@ fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y -
     let a = max(abs(v.x), max(abs(v.y), abs(v.z)));
     let clipped = rgb(select(h, mid + (h - mid) / a, a > 1.));
     let motion = min(length((uv - pos.xy / size) * size), 4.) / 4.;
-    let alpha = mix(.45, frame.info.y + .08 * motion, same);
+    let alpha = mix(.45, frame.info.y + .08 * motion, same) * select(mix(.5, 1.25, trust), 1., full);
     let hw = (1. - alpha) / (1. + dot(clipped, vec3f(.2126,.7152,.0722)));
     let cw = alpha / (1. + dot(here.rgb, vec3f(.2126,.7152,.0722)));
     result = (clipped * hw + here.rgb * cw) / (hw + cw);
@@ -607,6 +657,7 @@ async function startLighting(renderer, settings) {
     pass = transferPass(settings.taa ? 0 : 4);
     const buffer = (size, usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST) => device.createBuffer({ size, usage });
     const lens = buffer(16), airBuffer = buffer(240), frameBuffer = buffer(96), lookBuffer = buffer(96);
+    const moverData = new Float32Array(MOVER_FLOATS), moverBuffer = buffer(moverData.byteLength);
     const lampData = new Float32Array(8 + 8 * GFX_MAX_LAMPS), lampBuffer = buffer(lampData.byteLength), nightLights = lampList();
     const meterBuffer = buffer(16), bloomInfo = [buffer(16), buffer(16)];
     const exposure = buffer(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
@@ -616,27 +667,33 @@ async function startLighting(renderer, settings) {
     const meterData = new Float32Array(4), bloomData = new Float32Array(4), lookData = new Float32Array(24);
     const reset = new Float32Array([1]);
     let colour, depth, ao, lit, history = [], glow = [], groups = null, current = 0, fresh = true;
+    // `drawn`: the scene and the passes that light it. The history, bloom and the canvas have the picture's full size.
+    let scale = settings.taa ? settings.scale ?? 1 : 1;
+    const drawn = { width: 0, height: 0 }, corner = new THREE.Vector4(), kept = new THREE.Vector4();
+    const drawnSize = full => Math.max(1, Math.round(full * scale));
     function resize(width, height) {
       const size = { width, height };
-      pass.target.setSize(width, height);
+      drawn.width = drawnSize(width);
+      drawn.height = drawnSize(height);
+      pass.target.setSize(drawn.width, drawn.height);
       output.width = width;
       output.height = height;
       for (const t of [colour, depth, ao, lit, ...history, ...glow]) t?.destroy();
       ao = device.createTexture({
-        size: [Math.ceil(width / 2), Math.ceil(height / 2)], format: 'rgba16float',
+        size: [Math.ceil(drawn.width / 2), Math.ceil(drawn.height / 2)], format: 'rgba16float',
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       });
       const copied = GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
-      colour = device.createTexture({ size, format: 'rgba8unorm', usage: copied });
-      depth = device.createTexture({ size, format: 'rgba8unorm', usage: copied });
-      const drawn = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
-      lit = device.createTexture({ size, format: half, usage: drawn });
-      history = [0, 1].map(() => device.createTexture({ size, format: half, usage: drawn }));
+      colour = device.createTexture({ size: drawn, format: 'rgba8unorm', usage: copied });
+      depth = device.createTexture({ size: drawn, format: 'rgba8unorm', usage: copied });
+      const painted = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+      lit = device.createTexture({ size: drawn, format: half, usage: painted });
+      history = [0, 1].map(() => device.createTexture({ size, format: half, usage: painted }));
       glow = [];
       for (let i = 0, w = width, h = height; i < BLOOM_LEVELS; i++) {
         w = Math.max(1, Math.ceil(w / 2));
         h = Math.max(1, Math.ceil(h / 2));
-        glow.push(device.createTexture({ size: [w, h], format: half, usage: drawn }));
+        glow.push(device.createTexture({ size: [w, h], format: half, usage: painted }));
       }
       const group = (pipeline, entries) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
       const v = texture => texture.createView();
@@ -652,7 +709,7 @@ async function startLighting(renderer, settings) {
         ]),
         taa: [0, 1].map(i => group(taaPipe, [
           { binding: 0, resource: v(lit) }, { binding: 1, resource: v(history[1 - i]) }, { binding: 2, resource: linear },
-          { binding: 3, resource: { buffer: frameBuffer } },
+          { binding: 3, resource: { buffer: frameBuffer } }, { binding: 4, resource: { buffer: moverBuffer } },
         ])),
         meter: [0, 1].map(i => group(meterPipe, [
           { binding: 0, resource: v(history[i]) }, { binding: 1, resource: { buffer: exposure } },
@@ -723,7 +780,7 @@ async function startLighting(renderer, settings) {
       const dt = Math.min(.1, Math.max(.001, (now - lastTime) / 1000));
       lastTime = now;
       try {
-        if (!groups || width !== output.width || height !== output.height) resize(width, height);
+        if (!groups || width !== output.width || height !== output.height || drawn.width !== drawnSize(width)) resize(width, height);
         // Camera cuts and teleports start the history afresh.
         const moved = camera.position.distanceTo(lastPosition);
         if (moved > 12 || camera.quaternion.angleTo(lastQuaternion) > .5) fresh = true;
@@ -732,10 +789,12 @@ async function startLighting(renderer, settings) {
         lastQuaternion.copy(camera.quaternion);
         unjittered.copy(camera.projectionMatrix);
         const target = renderer.getRenderTarget();
+        let jx = 0, jy = 0;
         if (settings.taa) {
-          const [jx, jy] = HALTON[frames % HALTON.length];
-          camera.projectionMatrix.elements[8] += 2 * jx / width;
-          camera.projectionMatrix.elements[9] += 2 * jy / height;
+          const steps = scale < 1 ? JITTER : HALTON;
+          [jx, jy] = steps[frames % steps.length];
+          camera.projectionMatrix.elements[8] += 2 * jx / drawn.width;
+          camera.projectionMatrix.elements[9] += 2 * jy / drawn.height;
         }
         try {
           renderer.setRenderTarget(pass.target);
@@ -748,16 +807,22 @@ async function startLighting(renderer, settings) {
         }
         renderer.info.autoReset = false;
         renderer.setRenderTarget(null);
-        for (const texture of [depth, colour]) {
-          pass.material.uniforms.pack.value = texture === depth;
-          renderer.render(pass.quad, pass.camera);
-          device.queue.copyExternalImageToTexture({ source }, { texture }, { width, height });
-        }
+        // The top left corner of the canvas, where a copy starts.
+        const ratio = renderer.getPixelRatio();
+        renderer.getViewport(kept);
+        renderer.setViewport(corner.set(0, (height - drawn.height) / ratio, drawn.width / ratio, drawn.height / ratio));
+        try {
+          for (const texture of [depth, colour]) {
+            pass.material.uniforms.pack.value = texture === depth;
+            renderer.render(pass.quad, pass.camera);
+            device.queue.copyExternalImageToTexture({ source }, { texture }, drawn);
+          }
+        } finally { renderer.setViewport(kept); }
         renderer.setRenderTarget(target);
         params[0] = camera.near;
         params[1] = camera.far;
-        params[2] = 2 / (camera.projectionMatrix.elements[5] * height);
-        params[3] = renderer.getPixelRatio();
+        params[2] = 2 / (camera.projectionMatrix.elements[5] * drawn.height);
+        params[3] = ratio * drawn.height / height;
         device.queue.writeBuffer(lens, 0, params);
         writeAir(scene, camera);
         const look = postParameters(weather, settings, speed, sky?.uGfxSunLight?.value, focus);
@@ -772,9 +837,14 @@ async function startLighting(renderer, settings) {
         // Reprojection from this frame's view space into the last frame's clip space.
         if (fresh) viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
         reproject.multiplyMatrices(viewProjection, camera.matrixWorld).toArray(frameData, 0);
+        movers.noteAircraft(scene);
+        movers.write(camera, viewProjection, moverData);
+        device.queue.writeBuffer(moverBuffer, 0, moverData);
         viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
-        frameData[16] = camera.near; frameData[17] = camera.far; frameData[18] = params[2]; frameData[19] = params[3];
+        frameData[16] = camera.near; frameData[17] = camera.far; frameData[18] = params[2] * drawn.height / height; frameData[19] = ratio;
         frameData[20] = fresh ? 0 : 1; frameData[21] = look.taaBlend;
+        // Where a drawn pixel's sample lies from its centre: the jitter moves the picture left and, on screen, down.
+        frameData[22] = jx; frameData[23] = -jy;
         device.queue.writeBuffer(frameBuffer, 0, frameData);
         lookData.set(look.grade, 0);
         lookData.set(look.tone, 4);
@@ -796,7 +866,7 @@ async function startLighting(renderer, settings) {
         const compute = encoder.beginComputePass();
         compute.setPipeline(contact);
         compute.setBindGroup(0, groups.contact);
-        compute.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(height / 16));
+        compute.dispatchWorkgroups(Math.ceil(drawn.width / 16), Math.ceil(drawn.height / 16));
         compute.end();
         fullPass(encoder, shadePipe, groups.shade, groups.views.lit);
         current = 1 - current;
@@ -846,7 +916,12 @@ async function startLighting(renderer, settings) {
         focus.distance = Number.isFinite(distance) && distance > 0 ? distance : 0;
         focus.strength = focus.distance ? Math.max(0, Math.min(1, strength ?? 0)) : 0;
       },
-      stats: () => ({ ...sunlight.stats(), frames }),
+      stats: () => ({ ...sunlight.stats(), frames, drawn: { ...drawn } }),
+      /** Share of the picture's width and height the scene is drawn at. Changing it makes no shader program. */
+      get scale() { return scale; },
+      set scale(value) { if (settings.taa) scale = Math.min(1, Math.max(.5, +value || 1)); },
+      /** A device that can't keep up (display-quality.js, rung 1) gets the smaller scene; rung 0 the full one. */
+      ease(rung) { this.scale = (rung > 0 ? settings.easedScale : settings.scale) ?? 1; },
       get presented() { return presented; },
     };
   } catch (error) {

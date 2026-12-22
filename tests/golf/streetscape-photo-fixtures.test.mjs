@@ -30,6 +30,10 @@ const mesh = list => {
   for (const key of ['pos', 'nrm', 'col', 'uv']) assert.ok(buf[key].every(Number.isFinite), key);
   return { buf, signs };
 };
+// The open ends of these runs now carry a wire on to the next photographed pole (street-photo-rows.js). That wire
+// belongs to those rows and is counted in street-photo-fixtures.test.mjs; `ownSpan` is the runs' own wiring.
+const ownSpan = p => Boolean(p.prev && p.prev.survey !== 'street-photos');
+const ownWires = list => list.map(p => p.prev && !ownSpan(p) ? { ...p, prev: null } : p);
 const NEW_SIGNALS = [874, 781, 780, 726, 773, 1024];
 
 test('the pass leaves buildings alone and adds its fixtures once, with stable ids', () => {
@@ -119,7 +123,7 @@ test('east-side spans follow the photographed verges and stay clear of driveways
     }
   }
   const poles = east.filter(p => p.type === 'pole');
-  assert.equal(poles.filter(p => p.prev).length, 13);
+  assert.equal(poles.filter(ownSpan).length, 13);
   assert.equal(poles.filter(p => p.transformer).length, 5);
   for (const light of east.filter(p => p.type === 'light')) {
     assert.equal(light.mount, 'pole');
@@ -138,7 +142,7 @@ test('Turner and Third signs face the approaches and wires clear the railway and
     assert.ok(mine.some(p => near(p, x, z) && p.transformer));
     if (kind === 'speed-limit') assert.equal(panel.mph, 25);
   }
-  const spans = mine.filter(p => p.type === 'pole' && p.prev && p.views.some(ref => [2949, 3002, 3007, 3017].includes(ref)));
+  const spans = mine.filter(p => p.type === 'pole' && ownSpan(p) && p.views.some(ref => [2949, 3002, 3007, 3017].includes(ref)));
   assert.equal(spans.length, 8);
   let overRail = 0;
   for (const p of spans) {
@@ -187,7 +191,7 @@ function checkClearance(p) {
   for (const [dx, dz] of [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]]) {
     assert.equal(world.streetSurfaceAt(p.x + dx, p.z + dz), SURFACE.ROUGH, p.id);
   }
-  if (p.type !== 'pole' || !p.prev) return;
+  if (p.type !== 'pole' || !ownSpan(p)) return;
   const { buf } = mesh([p]);
   assert.ok(buf.mat.includes(MAT.PLAIN), p.id);
   for (let i = 0; i < buf.mat.length; i++) {
@@ -200,7 +204,7 @@ function checkClearance(p) {
 test('Second serves Ryan and Brunswick from the north verge without clipping frontages', () => {
   const poles = ryanBrunswick.filter(p => p.type === 'pole');
   assert.equal(poles.length, 20);
-  assert.equal(poles.filter(p => p.prev).length, 18);
+  assert.equal(poles.filter(ownSpan).length, 18);
   const branch = (x, z) => poles.find(p => near(p, x, z));
   assert.equal(branch(626.33, 2204.9).prev, branch(627.44, 2232.48));
   for (const [x, z] of [[803.2, 2197.1], [801.25, 2243.15], [829.2, 2231.3]]) {
@@ -235,7 +239,7 @@ test('Hill branches off Third, clears the west-side paths, and yields to Wise in
 test('Herriman wires clear the surveyed walks and the arrow shares the Edgerton signpost', () => {
   const poles = herriman.filter(p => p.type === 'pole');
   assert.equal(poles.length, 16);
-  assert.equal(poles.filter(p => p.prev).length, 15);
+  assert.equal(poles.filter(ownSpan).length, 15);
   for (const p of herriman) checkClearance(p);
   const speed = herriman.filter(p => p.sign === 'speed-limit' && p.mph === 25);
   assert.deepEqual(speed.map(p => p.heading).sort(), [-Math.PI / 2, Math.PI / 2]);
@@ -334,12 +338,12 @@ test('every confirmed signalised junction has its surveyed mast arms, span wire 
 });
 
 test('the fixtures build finite meshes; signs, steel poles and span wires are real-sized', () => {
-  const { buf, signs } = mesh(mine);
+  const { buf, signs } = mesh(ownWires(mine));
   // Retain the original citywide limit for the earlier surveys. Check the
   // new blocks independently as well as the total for all streamed tiles.
-  const added = mesh(ryanBrunswick).buf.triangles;
-  const hillTriangles = mesh(hill).buf.triangles;
-  const herrimanTriangles = mesh(herriman).buf.triangles;
+  const added = mesh(ownWires(ryanBrunswick)).buf.triangles;
+  const hillTriangles = mesh(ownWires(hill)).buf.triangles;
+  const herrimanTriangles = mesh(ownWires(herriman)).buf.triangles;
   const previous = buf.triangles - added - hillTriangles - herrimanTriangles;
   assert.ok(previous > 12000 && previous < 30000, String(previous));
   assert.ok(added > 0 && added < 3300, String(added));

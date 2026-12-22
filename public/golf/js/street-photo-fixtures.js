@@ -1,0 +1,143 @@
+// The roadside of the photographed streets: poles, lamps, signs, hydrants, mailboxes, hoops, fences and low walls,
+// from the rows in street-photo-rows.js. Everything goes out as the ordinary items of the street kit, through
+// `course.surveyedStreetProps` and the yard features of the house beside it, so it is drawn in the tile's one street
+// mesh and breaks, falls and blocks the way the same things do elsewhere. streetscape-photo-fixtures.js calls this
+// from its finish(), after the earlier fits it must leave alone.
+import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
+import { PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_NAME_POSTS, PHOTO_POLES,
+  PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, NO_KERB_MAILBOX } from './street-photo-rows.js';
+
+export const PHOTO_SOURCE = 'street-photos';
+const SIDE = { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 };
+const AWAY = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+const FINISH = { board: undefined, panel: 'panel', picket: 'picket', rail: 'picket', iron: 'woven-wire', wire: 'woven-wire' };
+const WALL = 0.3;
+
+const at = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
+// A steady 0..1 for a spot: pole heights, tones and leans.
+function chance(x, z, k) {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/**
+ * The poles of PHOTO_POLES as items for buildWoodPole (utility-lines.js), each hung on the one it names, plus the
+ * lights on them. `standing` holds the surveyed poles already in the course, `runs` the pole lists kept with roads.
+ */
+export function photoPoles(standing = [], runs = []) {
+  const poles = [], lights = [], byPlace = new Map(), links = [];
+  for (const [street, side, road, rows] of PHOTO_POLES) {
+    let last = null;
+    for (const [x, z, photo, marks = '', px, pz] of rows) {
+      const lean = chance(x, z, 3) * Math.PI * 2, tilt = 0.012 * chance(x, z, 4);
+      const [ox, oz] = AWAY[side];
+      const pole = { type: 'pole', source: 'utility-lines', survey: PHOTO_SOURCE, id: `sp:pole:${at(x, z)}`, photo, street, road, x, z,
+        heading: ox ? 0 : Math.PI / 2, prev: null, profile: 'arm', comm: true, height: 10.6 + chance(x, z, 1),
+        tone: chance(x, z, 2), lean: [Math.cos(lean) * tilt, Math.sin(lean) * tilt], toRoad: [-ox, -oz] };
+      if (marks.includes('t')) pole.transformer = true;
+      poles.push(pole);
+      byPlace.set(at(x, z), pole);
+      if (px == null) pole.prev = px === null ? null : last;
+      else links.push([pole, px, pz]);
+      if (marks.includes('l')) {
+        lights.push({ type: 'light', source: PHOTO_SOURCE, id: `sp:light:${at(x, z)}`, photo, x, z, mount: 'pole', heading: Math.atan2(-ox, oz) });
+      }
+      last = pole;
+    }
+  }
+  // A span may end on a pole of an earlier run listed with its road (`utilityPoles`): planStreets draws that one, so
+  // only its place, crossarm and wire height are needed here.
+  const find = (x, z) => {
+    const pole = byPlace.get(at(x, z)) ?? standing.find(p => Math.hypot(p.x - x, p.z - z) < 0.6);
+    if (pole) return pole;
+    for (const run of runs) {
+      const i = run.findIndex(p => Math.hypot(p[0] - x, p[1] - z) < 0.6);
+      if (i < 0) continue;
+      const a = run[Math.max(0, i - 1)], b = run[Math.min(run.length - 1, i + 1)];
+      return { type: 'pole', x: run[i][0], z: run[i][1], heading: Math.atan2(b[0] - a[0], a[1] - b[1]), height: 9.74, profile: 'arm', prev: null };
+    }
+    return null;
+  };
+  for (const [pole, x, z] of links) pole.prev = find(x, z);
+  for (const [x, z, tx, tz] of PHOTO_SPANS) {
+    const pole = find(x, z), to = find(tx, tz);
+    if (pole && to && !pole.prev) pole.prev = to;
+  }
+  // Crossarms stand square to the wires: along the run at each pole, or its only span.
+  const next = new Map();
+  for (const p of poles) if (p.prev && !next.has(p.prev)) next.set(p.prev, p);
+  for (const p of poles) {
+    const a = p.prev ?? p, b = next.get(p) ?? p;
+    if (a !== b) {
+      const straight = a === p || b === p || (p.x - a.x) * (b.x - p.x) + (p.z - a.z) * (b.z - p.z) > 0;
+      const [from, to] = straight ? [a, b] : [a, p];
+      p.heading = Math.atan2(to.x - from.x, from.z - to.z);
+    }
+    // A pole on its own branch across the street carries one wire on a top pin.
+    if (p.prev && !next.has(p) && p.prev.toRoad && p.toRoad[0] * p.prev.toRoad[0] + p.toRoad[1] * p.prev.toRoad[1] < 0) p.profile = 'pin';
+  }
+  return { poles, lights };
+}
+
+/** Lamps, signs, hydrants, mailboxes and hoops, one item each. */
+export function photoFixtures() {
+  const out = [];
+  const add = (type, x, z, photo, side, extra) => out.push({ type, source: PHOTO_SOURCE, id: `sp:${type}${extra?.sign ? '-' + extra.sign : ''}:${at(x, z)}`,
+    photo, x, z, heading: SIDE[side], ...extra });
+  for (const [x, z, photo, side, style] of PHOTO_LAMPS) add('light', x, z, photo, side, style && { style });
+  for (const [x, z, photo, side, junction] of PHOTO_STOPS) add('stop-fixture', x, z, photo, side, { junction });
+  for (const [x, z, photo, side] of PHOTO_HYDRANTS) add('hydrant', x, z, photo, side);
+  for (const [x, z, photo, side] of PHOTO_MAILBOXES) add('mailbox', x, z, photo, side);
+  for (const [x, z, photo, side, sign, mph] of PHOTO_SIGNS) add('road-sign', x, z, photo, side, { sign, post: 'u-channel', ...(mph && { mph }) });
+  for (const [x, z, photo, side] of PHOTO_HOOPS) add('park-drive-goal', x, z, photo, side);
+  return out;
+}
+
+/** Yard features by house id: fences as fence runs, walls as `site-wall` blocks. */
+export function photoYards() {
+  const yards = new Map();
+  const add = (id, feature) => { if (!yards.has(id)) yards.set(id, []); yards.get(id).push(feature); };
+  for (const [id, photo, finish, colour, height, x0, z0, x1, z1] of PHOTO_FENCES) {
+    add(id, { kind: 'board-fence', path: [[x0, z0], [x1, z1]], height, colour, photo, source: PHOTO_SOURCE,
+      ...(FINISH[finish] && { finish: FINISH[finish] }) });
+  }
+  for (const [id, photo, material, colour, height, x0, z0, x1, z1] of PHOTO_WALLS) {
+    // In lengths of about 3 m, so the top steps down a slope with the ground.
+    const l = Math.hypot(x1 - x0, z1 - z0), nx = (z0 - z1) / l * WALL / 2, nz = (x1 - x0) / l * WALL / 2, n = Math.ceil(l / 3.2);
+    const on = (t, s) => [x0 + (x1 - x0) * t + nx * s, z0 + (z1 - z0) * t + nz * s];
+    for (let i = 0; i < n; i++) {
+      add(id, { kind: 'site-wall', poly: [on(i / n, 1), on((i + 1) / n, 1), on((i + 1) / n, -1), on(i / n, -1)],
+        height, material, colour, photo, nearOnly: true, source: PHOTO_SOURCE });
+    }
+  }
+  return yards;
+}
+
+/** Adds everything to the course. */
+export function applyStreetPhotos(course) {
+  const props = course.surveyedStreetProps ?? [];
+  if (props.some(p => p?.survey === PHOTO_SOURCE)) return;
+  const standing = props.filter(p => p?.type === 'pole');
+  const { poles, lights } = photoPoles(standing, (course.roads ?? []).map(r => r.utilityPoles).filter(Boolean));
+  course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoFixtures()];
+  for (const [x, z, , junction] of PHOTO_NAME_POSTS) {
+    const road = course.roads.find(r => r.name && (r.a === junction || r.b === junction));
+    if (!road) continue;
+    road.bladePosts = [...(road.bladePosts ?? [null, null])];
+    road.bladePosts[road.a === junction ? 0 : 1] = [x, z];
+  }
+  course.buildings = withPhotoSheds(course.buildings);
+  const yards = photoYards(), bare = new Set(NO_KERB_MAILBOX.map(([id]) => id));
+  course.buildings = course.buildings.map(b => {
+    const features = yards.get(b.id), beds = PHOTO_BEDS.filter(([id]) => id === b.id);
+    if (!b.fit || !(features || beds.length || bare.has(b.id))) return b;
+    const next = { ...b, fit: { ...b.fit, ...(bare.has(b.id) && { mailbox: false }) } };
+    if (beds.length) next.fit.gardenBeds = [...(b.fit.gardenBeds ?? []), ...beds.map(([, photo, cover, poly]) => ({ cover, poly, photo, source: PHOTO_SOURCE }))];
+    if (features) {
+      next.fit.features = [...(b.fit.features ?? []), ...features];
+      const walls = features.filter(f => f.kind === 'site-wall' && f.height >= .35);
+      if (walls.length) next.venueSolids = [...(b.venueSolids ?? []), ...walls.map(f => ({ id: b.id, poly: f.poly }))];
+    }
+    return next;
+  });
+}

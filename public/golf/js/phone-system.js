@@ -18,7 +18,8 @@ import { canTuneRadio } from './town-tape.js';
 import { nearestRoadSpot } from './roam-core.js';
 import { selectWeapon } from './roam-combat.js';
 import { streetJobPlans } from './street-job-plans.js';
-import { streetJobCount } from './street-jobs.js';
+import { streetJobOpen } from './street-jobs.js';
+import { riderCall, riderContacts } from './street-riders.js';
 import { LOOKS } from './people.js';
 import { EmsSystem } from './ems-system.js';
 import { CabRide } from './phone-taxi.js';
@@ -291,6 +292,7 @@ export class PhoneSystem {
     if (top) top.el = page;
     const dark = this.dark();
     if (dark && top && top.id !== 'call') page.classList.add('ph-dark');
+    if (top) page.classList.toggle('ph-lit', this.prefs.appearance === 'light'); // chosen, not just daytime
     const has = (sel) => page.matches(sel) || !!page.querySelector(sel);
     const light = !!top && ((!page.classList.contains('ph-dark') && has('.ph-appbar')) || has('.ph-browser'));
     const full = top?.id === 'camera' && page.classList.contains('ph-cam');
@@ -779,15 +781,18 @@ export class PhoneSystem {
 
   // ---------- calls ----------
 
+  /** The fixed numbers, then the riders who gave you theirs (street-riders.js). */
+  contacts() { return [...CONTACTS, ...riderContacts(this.r.wallet?.town)]; }
+
   call(id) {
-    const contact = CONTACTS.find((c) => c.id === id) ?? { id: 'unknown', name: String(id), number: String(id), note: '' };
+    const contact = this.contacts().find((c) => c.id === id) ?? { id: 'unknown', name: String(id), number: String(id), note: '' };
     return this.startCall(contact, { script: apps.callScript(this, contact.id) });
   }
 
   dial(number) {
     const digits = String(number).replace(/\D/g, '');
     if (!digits) return false;
-    const contact = CONTACTS.find((c) => c.number.replace(/\D/g, '') === digits);
+    const contact = this.contacts().find((c) => c.number.replace(/\D/g, '') === digits);
     if (contact) return this.call(contact.id);
     return this.startCall({ id: 'unknown', name: number, number, note: '' }, { script: apps.callScript(this, 'unknown') });
   }
@@ -811,7 +816,7 @@ export class PhoneSystem {
   }
 
   incoming(id, script) {
-    const contact = CONTACTS.find((c) => c.id === id);
+    const contact = this.contacts().find((c) => c.id === id);
     if (!contact || this.activeCall) return false;
     if (!this.isOpen && !this.allowed().ok) {
       this.recents.unshift({ id, name: contact.name, at: stamp(this.clock()), missed: true });
@@ -1140,12 +1145,13 @@ export class PhoneSystem {
     let plans;
     try { plans = jobs.plans ??= streetJobPlans(r.world, r.env); } catch { return; }
     r.wallet?.refresh?.();
-    const count = streetJobCount(r.wallet?.town?.streetJobs ?? { records: {} });
-    const open = (plans ?? []).filter((plan) => plan.unlock <= count);
+    const open = (plans ?? []).filter((plan) => streetJobOpen(plan, r.wallet?.town?.streetJobs ?? { records: {} }));
     if (!open.length) return;
     const plan = open[Math.floor(Math.random() * open.length)];
-    const stops = plan.stops.map((s) => s.name).join(' → ');
-    this.text('Grand River Courier', `${plan.type === 'ride' ? 'Passenger waiting' : 'Delivery ready'}: ${plan.name}, ${stops}. Pays ${money(plan.pay)}–${money(plan.pay + plan.bonus)}.`,
+    const trip = jobs.trip(plan), pays = jobs.pays(trip).map(money).join('–');
+    const known = riderCall(plan, trip.visit, r.wallet?.town); // riders who gave you their number ask you themselves
+    if (known) this.text(known.from, `${known.text} From ${trip.stops[0].name}. It pays ${pays}.`, { type: 'job', id: plan.id });
+    else this.text('Grand River Courier', `${plan.type === 'ride' ? 'Passenger waiting' : 'Delivery ready'}: ${plan.name}, ${trip.stops.map((s) => s.name).join(' → ')}. Pays ${pays}.`,
       { type: 'job', id: plan.id });
   }
 

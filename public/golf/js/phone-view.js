@@ -73,8 +73,8 @@ export class PhoneView {
     this.banner = h('button', { type: 'button', class: 'ph-banner', tabindex: -1, 'aria-live': 'polite', onclick: () => this.bannerAction?.() },
       this.bannerIcon, this.bannerTitle, this.bannerText);
     this.homebar = h('button', { type: 'button', class: 'ph-homebar', tabindex: -1, 'aria-label': 'Home', onclick: () => hooks.onHome() });
-    this.screen = h('div', { class: 'ph-screen' }, this.wall, this.view, this.status, this.island, this.banner, this.homebar);
-    this.device = h('div', { class: 'ph-device', role: 'dialog', 'aria-label': 'Phone', 'aria-hidden': 'true' }, this.screen);
+    this.screen = h('div', { class: 'ph-screen' }, this.wall, this.view, this.status, this.island, this.banner);
+    this.device = h('div', { class: 'ph-device', role: 'dialog', 'aria-label': 'Phone', 'aria-hidden': 'true' }, this.screen, this.homebar);
     this.fpBack = h('div', { class: 'ph-fp ph-fp-back', 'aria-hidden': 'true' });
     this.fpFront = h('div', { class: 'ph-fp ph-fp-front', 'aria-hidden': 'true' });
     this.holder = h('div', { class: 'ph-holder' }, this.fpBack, this.device, this.fpFront);
@@ -115,6 +115,7 @@ export class PhoneView {
     const deep = side ? Math.min(vw * 0.72, 660) / 0.9 : 300;
     const s = side ? 0.9 : Math.max(0.42, Math.min(1.12, (vh * (touch ? 0.86 : 0.8)) / 640, (vw * 0.92) / 300));
     this.scale = s;
+    this.el.style.setProperty('--ph-grow', Math.max(1, Math.min(1.25, 1.0125 / s)).toFixed(3)); // small print on a phone drawn small
     this.el.classList.toggle('ph-side', side);
     this.holder.style.width = side ? deep + 'px' : '';
     this.holder.style.height = side ? (vh - 14) / s + 'px' : '';

@@ -1,11 +1,12 @@
-// What the air traffic (airport-air-traffic.js) looks and sounds like: the fleet models (airshow-fleet.js) cloned from
-// one prototype per type, cruise traffic drawn on a 3 km shell around the camera at the same angle and angular size
+// What the air traffic (airport-air-traffic.js) looks and sounds like: the fleet models (airshow-fleet.js), whose shapes
+// every copy shares, with their gear, flaps and controls moving as they fly; cruise traffic drawn on a 3 km shell around the camera at the same angle and angular size
 // (the camera's far plane is 7 km; an airliner at 10.5 km is scaled down about the camera, which is exact for the eye)
 // with a contrail ribbon that spreads and fades, smoke and fire from damaged aircraft, parachutes, and up to three
 // pooled engine voices whose level, muffling and pitch follow distance and the Doppler shift. No allocation per frame
 // once a plane's model exists; planes too small to see are hidden.
 import * as THREE from 'three';
-import { FLEET, aircraft } from './airshow-fleet.js';
+import { FLEET, aircraft, disposeAircraft, prepare } from './airshow-fleet.js';
+import { project, shadow } from './municipal-ramp.js';
 import { FlightFx } from './airport-ground-flightfx.js';
 import { KINDS } from './airport-air-traffic.js';
 
@@ -35,7 +36,7 @@ class Trail {
     const index = [];
     for (let i = 0; i < TRAIL; i++) { const a = i * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     g.setIndex(index);
-    this.mesh = new THREE.Mesh(g, Trail.material ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(g, Trail.material ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     this.mesh.name = 'contrail';
@@ -158,7 +159,6 @@ export class AirTrafficView {
     this.group = new THREE.Group();
     this.group.name = 'Air traffic';
     scene.add(this.group);
-    this.protos = new Map();
     this.slots = new Map();
     this.smoke = new FlightFx(scene, null);
     this.smoke.points.name = 'air traffic smoke';
@@ -174,36 +174,27 @@ export class AirTrafficView {
     this.camVel = new THREE.Vector3();
     this.time = 0;
   }
-  /** One prototype model per fleet type, gear and drawing mode (the shell copies ignore fog). */
-  proto(id, gear, shell) {
-    const key = `${id}:${gear ? 1 : 0}:${shell ? 1 : 0}`;
-    let m = this.protos.get(key);
-    if (!m) {
-      m = aircraft(SPEC[id] ?? SPEC.sky, gear).root;
-      if (shell) m.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.fog = false; } });
-      this.protos.set(key, m);
-    }
-    return m;
-  }
+  /** The drawn side of one plane, or null while its shape is still being made. */
   slot(p) {
     let s = this.slots.get(p.id);
-    const id = LOOK[p.kind]?.[0] ?? p.model;
-    const shell = !!KINDS[p.kind].cruiseLevel;
-    const gear = !!(p.gear || p.onGround);
-    if (s && s.gear !== gear) { this.group.remove(s.root); s.root = null; }
-    if (!s || !s.root) {
-      const root = this.proto(id, gear, shell).clone(true);
-      root.name = `traffic ${p.kind} ${p.callsign}`;
-      if (!s) s = { root: null, gear, trail: null, smokeT: 0, fire: null };
-      s.root = root;
-      s.gear = gear;
-      this.group.add(root);
-      if (shell && p.contrail && !s.trail) { s.trail = new Trail(); this.group.add(s.trail.mesh); }
-      this.slots.set(p.id, s);
+    if (s) return s;
+    const id = LOOK[p.kind]?.[0] ?? p.model, spec = SPEC[id] ?? SPEC.sky, shell = !!KINDS[p.kind].cruiseLevel;
+    if (!prepare(spec.id)) return null;
+    const model = aircraft(spec, false), down = p.gear || p.onGround ? 1 : 0;
+    model.root.name = `traffic ${p.kind} ${p.callsign}`;
+    model.rig.gear = model.rig.want.gear = down;
+    model.rig.dirty = true;
+    if (shell) { // drawn on the shell, so the haze over 3 km would be wrong for it, and it is far above any shadow
+      model.state.uAir.value.y = 0;
+      model.caster.visible = false;
     }
+    s = { model, root: model.root, shell, trail: null, smokeT: 0, fire: null, bank: p.bank ?? 0, shade: null };
+    this.group.add(s.root);
+    if (shell && p.contrail) { s.trail = new Trail(); this.group.add(s.trail.mesh); }
+    this.slots.set(p.id, s);
     return s;
   }
-  /** Draw the traffic as the camera sees it. env: {night}. */
+  /** Draw the traffic as the camera sees it. env: {night, viewport, groundAt(x, z)}. */
   update(dt, traffic, camera, env = {}) {
     this.time += dt;
     const cam = camera.position;
@@ -216,6 +207,7 @@ export class AirTrafficView {
     for (const p of live) {
       const kind = KINDS[p.kind];
       const s = this.slot(p);
+      if (!s) continue;
       s.seen = frame;
       const scale = LOOK[p.kind]?.[1] ?? 1;
       _v.set(p.x, p.y, p.z);
@@ -234,15 +226,20 @@ export class AirTrafficView {
       s.root.position.copy(_c);
       s.root.scale.setScalar(k * scale);
       s.root.rotation.set(p.pitch, -p.heading, -p.bank, 'YXZ');
-      // props blur when running; the beacon flashes
-      const ch = s.root.children;
-      if (ch[2]) ch[2].visible = (this.time + p.id * 0.37) % 1.5 < 0.15;
-      for (let i = 3; i + 1 < ch.length; i += 2) {
-        const run = (p.power ?? 0) > 0.05 && !p.engineOut;
-        ch[i + 1].visible = run;
-        ch[i].visible = !run;
-        if (!run) ch[i].rotation.z += dt * (p.speed > 20 ? 2 : 0);
-      }
+      // gear, flaps and ailerons as the plane flies; props blur when running, the lamps flash
+      const { rig } = s.model, run = (p.power ?? 0) > 0.05 && !p.engineOut, down = p.gear || p.onGround ? 1 : 0;
+      if (d < 1500 * scale && dt > 0) {
+        rig.want.gear = down;
+        rig.want.flap = down && !p.onGround ? 1 : p.onGround && p.speed > 20 ? 0.5 : 0;
+        rig.want.roll = Math.max(-1, Math.min(1, ((p.bank - s.bank) / dt) * 3));
+        rig.want.pitch = Math.max(-0.6, Math.min(0.6, p.pitch * 2.5));
+        rig.step(dt);
+        if (p.onGround) rig.advance((p.speed * dt) / scale);
+      } else if (rig.gear !== down) { rig.gear = rig.want.gear = down; rig.dirty = true; }
+      s.bank = p.bank;
+      s.model.state.uAir.value.w = p.onGround ? 1 : 0.2;
+      s.model.update(this.time * (run ? 60 : 2) + p.id, run ? Math.max(0.36, p.power) : p.speed > 20 ? 0.05 : 0, env.night ?? 0, false, this.time + p.id * 0.37);
+      this.ground(s, p, d, env);
       // smoke and fire from a damaged airframe
       if (p.smoke > 0 && k === 1 && d < 4500) {
         s.smokeT -= dt;
@@ -267,6 +264,13 @@ export class AirTrafficView {
     this.smoke.uniforms.uViewport.value = env.viewport ?? 800;
     this.smoke.step(Math.min(dt, 0.1));
     this.voices.update(live, cam, this.camVel);
+  }
+  /** A soft shadow under traffic near the ground, close enough to see. */
+  ground(s, p, d, env) {
+    const level = env.groundAt?.(p.x, p.z), show = !s.shell && Number.isFinite(level) && d < 700 && p.y - level < 40;
+    if (show && !s.shade) this.group.add((s.shade = shadow(s.model)));
+    if (s.shade) s.shade.visible = show;
+    if (show) project(s.shade, s.model, level + 0.03);
   }
   drawChutes(list) {
     while (this.chutes.length < list.length) {
@@ -293,7 +297,10 @@ export class AirTrafficView {
     }
   }
   drop(id, s) {
-    if (s.root) this.group.remove(s.root);
+    this.group.remove(s.root);
+    if (s.fire) s.root.remove(s.fire); // its flame belongs to all of them
+    disposeAircraft(s.root);
+    if (s.shade) { this.group.remove(s.shade); s.shade.material.dispose(); }
     if (s.trail) { this.group.remove(s.trail.mesh); s.trail.mesh.geometry.dispose(); }
     this.slots.delete(id);
   }

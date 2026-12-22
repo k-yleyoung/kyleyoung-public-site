@@ -7,6 +7,7 @@ import { photoPass, siding, brick, base, lights, overhead, man, vent, stack, box
 
 import { group, frame as wall } from './north-washington-fronts.js';
 import { roundCarport } from './landmark-business-fronts.js';
+import { sections } from './photo-kit.js';
 
 // ---------------------------------------------------------------------------
 // Shops and quonsets the house builder cannot draw (canopies, mansards, service
@@ -432,7 +433,7 @@ const homes = [
     add: [...lights('front', [.17, .37, .72, .88], .95, .45, .85), ...lights('front', [.17, .37, .72, .88], .95, 2.75, 1.1), door(.55, '#eeeeea', .5), lamp(.6),
       { kind: 'cladding', face: 'left', u0: .02, u1: .98, y0: 0, y1: 4.7, colour: '#b3b5b5', material: 'siding' }] }],
   // Beige lap trailer-type house, white gable, brown-cased window with a cooler in the end, a small entry addition at the left (1459, 1462).
-  [145683280, { street: 'Cowgill Street', camera: [-100, 3303.72], views: [1459, 1462], style: siding('#c9bfab', '#5b5b5d', '#eeeeea', { ...none, wall2: { material: 'metal', colour: '#e6e6e1', where: 'gables' } }),
+  [145683280, { street: 'Cowgill Street', camera: [-100, 3303.72], views: [1459, 1462], style: siding('#e3ddcf', '#8f8e8d', '#eeeeea', { ...none, wall2: { material: 'metal', colour: '#eeeeea', where: 'gables' } }),
     parts: [[-1.05, 3.2, -7.05, 7.05, 2.55, 3.8, 'gable', 'v'], [-3.2, -1.05, 1.1, 7.0, 2.35, 2.35, 'flat', 'v']].map(p => frame(-130.17, 3301.15, 1.552, 230.0)(...p)), fit: { wallEaves: 'split' },
     add: [{ kind: 'cladding', face: 'front', u0: .49, u1: .8, y0: 1.25, y1: 2.2, colour: '#6d4e3d', material: 'wood' }, { ...sash(.645, .85, null, 1.35, .75), casing: '#6d4e3d' }, vent(.665, 2.95, 'front', .4, .4, '#8c8a84'),
       { kind: 'cladding', face: 'front', u0: .02, u1: .31, y0: 0, y1: 2.3, colour: '#eceae5', material: 'metal' }, man(.17, 'front', '#dcdad4'), ...lights('left', [.2, .4], .75, 1.1, 1.0)] }],
@@ -496,6 +497,20 @@ const homes = [
     parts: [box([591, 2661.8], [606.5, 2671.1], 228.7, 2.85, 5.0, 'gable', 'ew'), box([606.5, 2661.8], [609.1, 2671.1], 228.7, 2.85, 5.0, 'gable', 'ew', { open: { postWidth: .16, colour: '#f2f1ec', between: 2 } })],
     extra: { poly: [[591, 2671], [606.5, 2671.05], [609, 2671.06], [609.07, 2661.9], [606.5, 2661.88], [591.03, 2661.8]] }, fit: { ...base(.35, '#bdb9ae'), wallEaves: 'split' },
     add: [{ ...sash(.55, 1.5, null, .85, 1.25), panes: [2, 2] }, { ...sash(.22, 1.6, null, .6, 1.5, 'right'), panes: [2, 2] }, door(.5, '#eeeeea', .3, 'right'), { ...sash(.8, 1.6, null, .6, 1.5, 'right'), panes: [2, 2] }] }],
+  // Pale blue house with a steep gable front to back and a shed dormer on each slope, brown roof (0847, 1453).
+  [111608994, { street: 'Cowgill Street', camera: [-46.52, 3260.88], views: [847, 1453, 1449], storeys: 1.5,
+    outline: [[-76.59, 3236.51], [-76.5, 3244.61], [-86.8, 3244.72], [-86.89, 3236.62]],
+    style: siding('#9fb0c6', '#75614f', '#f1f1ee', { form: 'one-and-half', garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none', dormers: { count: 0 } }),
+    fit: { ...base(.4), parts: sections(3.1302, 229.72, [-81.65, 3240.62, 8.7, 11, 2.7, 5.6, 'gable', 'd']) },
+    add: [{ kind: 'dormer', face: 'right', pos: [-80.31, 3243.95], style: 'shed', w: 3.4, wallHeight: 1.7, rise: .3, windows: 1 },
+      { kind: 'dormer', face: 'left', pos: [-80.38, 3237.25], style: 'shed', w: 3.4, wallHeight: 1.7, rise: .3, windows: 1 },
+      { ...sash(.46, .8, null, 3.4, 1.05, 'back'), gable: true }, sash(.18, .9, null, 1, 1.15, 'back'), sash(.78, .9, null, 1, 1.15, 'back'),
+      sash(.8, .9, null, .8, 1.3, 'right'), man(.55, 'right'), sash(.25, .9, null, .8, 1.3, 'right'), sash(.3, .9, null, .8, 1.3, 'left'), sash(.7, .9, null, .8, 1.3, 'left'),
+      { ...sash(.5, .8, null, 3.4, 1.05), gable: true }, sash(.25, 1, null, .8, 1.3), sash(.75, 1, null, .8, 1.3)] }],
+  // White lap ranch under a white metal roof with an attached garage wing (1409, 1410, 1411).
+  [723161206, { street: 'Williams Street', camera: [-1.73, 2962.62], views: [1409, 1410, 1411],
+    style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#d3d5d5', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f3f2ee', garage: { type: 'attached', doors: 1, colour: '#f1f0ec' }, porch: 'none', form: 'ranch', shutters: null, chimney: 'none' },
+    fit: base(.2), add: [sash(.13, 1.3, null, .7, 1.3), sash(.4, 1.3, null, .7, 1.3), overhead(.8, 2.6), ...[.3, .55, .8].map(u => sash(u, .9, null, 1, .9, 'right')), man(.12, 'right'), ...[.2, .5, .8].map(u => sash(u, .9, null, 1, 1, 'left'))] }],
 ];
 
 const light = [
@@ -504,7 +519,7 @@ const light = [
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#85837e', trim: '#f2f1ed', garage: { type: 'none' }, chimney: 'brick', shutters: null, dormers: { count: 0 } } }],
   // Small house in tan vertical panels with white trim, grey shingles, open steps to the door (1927, 1928, 1930).
   [984558772, { street: 'Henry Street', camera: [623.31, 2564.19], views: [1927, 1928, 1930],
-    style: { wall: 'siding', wallColour: '#c3b091', roofColour: '#87857f', trim: '#f0efea', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' } }],
+    style: { wall: 'siding', wallColour: '#c3b091', roofColour: '#87857f', trim: '#f0efea', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' }, outline: [[651.67, 2574.18], [651.72, 2583.38], [645.12, 2583.42], [645.07, 2574.22]], parts: sections(3.1362, 231.92, [648.4, 2578.8, 9.2, 6.6, 2.75, 4.15]) }],
   // Sage-grey lap ranch, light grey roof, white trim, a dark screened recess and a bay window at the right (516, 1944).
   [131754957, { street: 'Herriford Street', camera: [717.46, 2659.15], views: [516, 1944], parts: [{ c: [687.12, 2643.41], w: 20.16, d: 8.49, angle: 0.04, eave: 2.5, ridge: 3.6, type: 'gable', ridgeDir: 0.04, datum: 231.4 }, { c: [692.8, 2644.96], w: 4.9, d: 3.6, angle: 0.04, eave: 2.4, ridge: 3.1, type: 'gable', ridgeDir: 1.61, datum: 231.4 }], extra: { height: 2.5, ridge: 3.6 },
     style: { wall: 'siding', wallColour: '#a9aca0', roofColour: '#a7a5a0', trim: '#f2f1ed', garage: { type: 'none' }, porch: 'recessed', bay: 'right', shutters: null, chimney: 'none' } }],
@@ -532,9 +547,6 @@ const light = [
   // Dark red-brown brick house with dark trim, tall under the trees (322).
   [993148180, { street: 'South Street', camera: [-81.39, 2956.51], views: [322],
     style: { wall: 'brick', wallColour: '#6f463b', trim: '#4a3f39', garage: { type: 'none' }, shutters: null } }],
-  // White lap ranch under a white metal roof with an attached garage wing (1409, 1410, 1411).
-  [723161206, { street: 'Williams Street', camera: [-1.73, 2962.62], views: [1409, 1410, 1411],
-    style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#d3d5d5', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f3f2ee', garage: { type: 'attached', doors: 1, colour: '#f1f0ec' }, shutters: null, chimney: 'none' } }],
   // White lap house, light metal roof, wood steps to the door (2054, 1407, 2057).
   [438779736, { street: 'East Street', camera: [30.78, 2956.34], views: [2054, 1407, 2057],
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#b9bcbc', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f2f1ed', garage: { type: 'none' }, porch: 'stoop', porchPosts: '#8f7458', shutters: null, chimney: 'none' } }],
@@ -556,9 +568,6 @@ const light = [
   // Charcoal vertical steel siding, white trim, silver-white steel roof (1572).
   [574633199, { street: 'Samuel Street', camera: [-201.74, 3201.45], views: [1572],
     style: { wall: 'metal', wallColour: '#4c5054', roofColour: '#d0d3d3', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f1f1ee', garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none' } }],
-  // Storey-and-a-half in light blue lap, brown shingles, white trim, a shed dormer (1453, 847, 1449).
-  [111608994, { street: 'Cowgill Street', camera: [-98.46, 3260.97], views: [1453, 847, 1449],
-    style: { wall: 'siding', wallColour: '#9fb0c6', roofColour: '#75614f', trim: '#f1f1ee', form: 'one-and-half', garage: { type: 'none' }, shutters: null, chimney: 'none', dormers: { count: 1, style: 'shed' } } }],
   // Tan lap house with a cream gable, white steel roof, gabled porch over a brown wood deck (845, 848, 1734).
   [695491910, { street: 'Smith Street', camera: [-46.52, 3260.88], views: [845, 848, 1734],
     style: { wall: 'siding', wallColour: '#c5b593', wall2: { material: 'siding', colour: '#e6ddc4', where: 'gables' }, roofColour: '#d9dad7', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f1f0ea', garage: { type: 'none' }, porch: 'portico', porchPosts: '#6d4b38', shutters: null, chimney: 'none' } }],
@@ -567,7 +576,8 @@ const light = [
     style: { wall: 'siding', wallColour: '#dfe3dc', roof: 'gable', roofColour: '#b7b3a8', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f2f2ee', garage: { type: 'none' }, shutters: '#33373a', frontWindows: 4, chimney: 'none' } }],
   // Not a garage: the cream end of a mobile home with a porch addition (1556).
   [823001186, { street: 'Samuel Street', camera: [-202.21, 3308.45], views: [1556], from: 'garage', kind: 'house',
-    style: { wall: 'metal', wallColour: '#e3ddcd', roof: 'flat', form: 'mobile', trim: '#eeeae0', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' } }],
+    style: { wall: 'metal', wallColour: '#e3ddcd', roof: 'gable', form: 'mobile', trim: '#eeeae0', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none', roofColour: '#cfcac0' },
+    parts: sections(3.1314, 228.4, [-171.22, 3323.01, 4.5, 8.3, 2.7, 3.1, 'gable', 'd'], [-170.5, 3319.85, 2.4, 5.8, 2.25, 2.5, 'gable', 'd']),  }],
   // White vertical ribbed siding, light grey shingles, behind the trees (1460, 1464).
   [594689172, { street: 'Cowgill Street', camera: [-99.92, 3334.58], views: [1460, 1464],
     style: { wall: 'metal', wallColour: '#e8e8e4', roofColour: '#a7a59f', roofMaterial: 'shingle', trim: '#f0efeb', garage: { type: 'none' }, porch: 'none', door: '#e8e8e4', shutters: null, chimney: 'none' } }],

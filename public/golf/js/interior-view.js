@@ -4,6 +4,7 @@ import { createRevue } from './revue.js';
 import { buildSeasons } from './seasons-view.js';
 import { buildRoller } from './roller-view.js';
 import { buildBoji } from './boji-view.js';
+import { evenLamps } from './interior-lights.js';
 import { buildKingdom } from './kingdom-view.js';
 // Interior meshes from an interiors.js layout: floors, walls, door frames and props, merged by material.
 import * as THREE from 'three';
@@ -32,6 +33,7 @@ import { Supercenter, marketFloor, marketMaterial } from './supercenter-interior
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
 import { serviceVenue } from './service-venues.js';
 import { serviceInteriorDetails, serviceMenuBoard, serviceProp } from './service-venue-view.js';
+import { buildPlace } from './place-view.js';
 import { bakeServiceLight, serviceCeiling, serviceInteriorMaterial, serviceLights } from './service-venue-lighting.js';
 
 const WALL_H = INTERIOR.wallHeight;
@@ -1056,16 +1058,23 @@ function publicCeiling(layout, museum, serviceFixtures) {
       }
     }
   }
+  const mesh = new THREE.Mesh(cover.build(), publicCeilingMaterial());
+  mesh.name = 'Public room ceilings and lights';
+  return mesh;
+}
+
+function publicCeilingMaterial() {
   const material = new THREE.MeshBasicMaterial({ vertexColors: true });
   // Preserve the overhead cutaway used for play and the museum guide.
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>',
       '#include <clipping_planes_fragment>\nif (cameraPosition.y > 2.61) discard;');
   };
-  const mesh = new THREE.Mesh(cover.build(), material);
-  mesh.name = 'Public room ceilings and lights';
-  return mesh;
+  return material;
 }
+
+/** The special materials more than a room or two of those below use, for interior-warmup.js. */
+export const roomMaterials = () => ({ ceiling: publicCeilingMaterial(), service: serviceInteriorMaterial({}, { size: [1, 2] }), market: marketMaterial() });
 
 function poolDeck(m, room, pool) {
   const x0 = room.x - room.w / 2,
@@ -1183,9 +1192,12 @@ function poolDeck(m, room, pool) {
  *   props: {kind: string, x: number, z: number, w: number, d: number, h: number, rot: number}[],
  *   pool?: {x: number, z: number, alongX: boolean, length: number, width: number, level: number},
  *   parking?: {x: number, z: number, w: number, d: number}|null}} layout
+ * @param {{world?: object, night?: number, exit?: number[]}} around the city outside (place-view.js draws it in the windows)
  * @returns {THREE.Group}
  */
-export function buildInterior(layout) {
+export function buildInterior(layout, around = {}) { return evenLamps(buildRoom(layout, around)); }
+
+function buildRoom(layout, around) {
   if (layout.mainLibrary) return buildMainLibrary(layout);
   if (layout.murrays) return buildMurrays(layout);
   if (layout.nightclub) {
@@ -1203,6 +1215,7 @@ export function buildInterior(layout) {
   if (layout.profile === 'roller') return buildRoller(layout);
   if (layout.profile === 'seasons') return buildSeasons(layout);
   if (layout.blackwater) return buildBlackwater(layout);
+  if (layout.place) return buildPlace(layout, around, PROPS);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();

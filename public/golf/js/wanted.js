@@ -6,6 +6,7 @@
 
 import { NO_COMBAT_ZONES, noCombatZoneAt } from './combat.js';
 import { inSight } from './despawn-sight.js';
+import { settleShape } from './object-shape.js';
 
 /**
  * Heat tuning. events: points each event adds; levels: the heat at which levels 1, 2 and 3
@@ -367,6 +368,20 @@ function pointAt(pts, cum, s) {
   return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
 }
 
+/** pointAt written into `out`, looking from the point `from` on (the points before it lie short of s). Returns where it was. */
+function spotAt(pts, cum, s, from, out) {
+  let p = null, i = from;
+  if (s <= 0) p = pts[0];
+  else if (s >= cum[cum.length - 1]) p = pts[pts.length - 1];
+  if (p) { out[0] = p[0]; out[1] = p[1]; return from; }
+  while (cum[i] < s) i++;
+  const a = pts[i - 1], b = pts[i], t = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+  out[0] = a[0] + (b[0] - a[0]) * t;
+  out[1] = a[1] + (b[1] - a[1]) * t;
+  return i;
+}
+const AT_A = [0, 0], AT_B = [0, 0], AT_C = [0, 0], AT_D = [0, 0];
+
 /** Points of a polyline between arc lengths s0 and s1 (either direction), ends included. */
 function subPath(pts, cum, s0, s1) {
   const out = [pointAt(pts, cum, s0)];
@@ -583,6 +598,17 @@ class RoadGraph {
 
 // --- Police ----------------------------------------------------------------------------------
 
+/** Every property a police unit ever has (object-shape.js says why); undefined means "not so far". */
+function unitRecord(id, vehicle, type) {
+  return {
+    id, vehicle, suspectId: null, state: 'chase', siren: true, path: null, cum: null, progress: 0,
+    replanIn: POLICE.replan, dest: null, leaving: 0, offRoad: false, type, maxHealth: vehicle.health,
+    parked: undefined, role: undefined, cap: undefined, slot: undefined, call: undefined, boxed: undefined, ramming: undefined,
+    blockAt: undefined, footHold: undefined, pit: undefined, pitCool: undefined, searchAim: undefined, sweep: undefined, wreckAge: undefined,
+  };
+}
+settleShape(unitRecord('', { health: 0 }, 'patrol'));
+
 /**
  * The police response. Units are police cars from the injected vehicle API, requested per
  * suspect by heat level (1, 2 or 3 cars, at most POLICE.max in all). They spawn on a road 150 to
@@ -702,8 +728,7 @@ export class Police {
   }
 
   _unit(id, vehicle, type, extra) {
-    return { id, vehicle, suspectId: null, state: 'chase', siren: true, path: null, cum: null, progress: 0,
-      replanIn: POLICE.replan, dest: null, leaving: 0, offRoad: false, type, maxHealth: vehicle.health, ...extra };
+    return Object.assign(unitRecord(id, vehicle, type), extra);
   }
 
   /**
@@ -726,8 +751,18 @@ export class Police {
 
   /** Safe zone at a point (bounding boxes first, then the world's own test). */
   _zoneAt(x, z) {
-    if (!this._zones.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) return null;
-    return noCombatZoneAt(this.world, x, z);
+    const zones = this._zones;
+    for (let i = 0; i < zones.length; i++) {
+      const b = zones[i];
+      if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) return noCombatZoneAt(this.world, x, z);
+    }
+    return null;
+  }
+
+  /** Whether any zone's box comes within `reach` of a point. */
+  _zoneNear(x, z, reach) {
+    for (const b of this._zones) if (x + reach >= b[0] && x - reach <= b[2] && z + reach >= b[1] && z - reach <= b[3]) return true;
+    return false;
   }
 
   _tracker(id) {
@@ -888,7 +923,10 @@ export class Police {
     if (near) u.progress = Math.max(u.progress, near.s);
     const speed = Math.max(0, v.speed);
     const L = Math.min(16, Math.max(5, 3 + 0.5 * speed));
-    const [lx, lz] = pointAt(u.path, u.cum, u.progress + L);
+    const { path, cum, progress } = u, a = AT_A, b = AT_B, c = AT_C, d = AT_D;
+    const from = spotAt(path, cum, progress, 1, a), startX = a[0], startZ = a[1];
+    spotAt(path, cum, progress + L, from, a);
+    const lx = a[0], lz = a[1];
     const alpha = wrap(headingOf(lx - v.x, lz - v.z) - v.heading);
     const dist = Math.max(1e-3, Math.hypot(lx - v.x, lz - v.z));
     const wheel = Math.atan((POLICE.wheelbase * 2 * Math.sin(alpha)) / dist);
@@ -897,11 +935,10 @@ export class Police {
 
     let desired = cap;
     // Corners ahead: heading change over 10 m spans.
-    for (let s = u.progress; s < Math.min(total, u.progress + 60); s += 5) {
-      const a = pointAt(u.path, u.cum, s);
-      const b = pointAt(u.path, u.cum, s + 5);
-      const c = pointAt(u.path, u.cum, s + 10);
-      const d = pointAt(u.path, u.cum, s + 15);
+    const bends = Math.min(total, progress + 60);
+    for (let s = progress, i = from; s < bends; s += 5) {
+      i = spotAt(path, cum, s, i, a);
+      spotAt(path, cum, s + 15, spotAt(path, cum, s + 10, spotAt(path, cum, s + 5, i, b), c), d);
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1 || Math.hypot(d[0] - c[0], d[1] - c[1]) < 1) continue;
       const turn = Math.abs(wrap(headingOf(d[0] - c[0], d[1] - c[1]) - headingOf(b[0] - a[0], b[1] - a[1])));
       if (turn > 0.05) desired = Math.min(desired, reach(s - u.progress, Math.sqrt(POLICE.lateral / (turn / 10))));
@@ -912,11 +949,14 @@ export class Police {
     // Safe zones ahead, along the path and straight ahead: stop before them.
     const horizon = (speed * speed) / (2 * POLICE.decel) + POLICE.zoneMargin + 12;
     let zoneAhead = Infinity;
-    for (let s = 0; s <= horizon; s += 1.5) {
-      const [px, pz] = pointAt(u.path, u.cum, u.progress + s);
-      const hx = v.x + Math.sin(v.heading) * s;
-      const hz = v.z - Math.cos(v.heading) * s;
-      if (this._zoneAt(px, pz) || this._zoneAt(hx, hz)) { zoneAhead = s; break; }
+    // No point of either line is further than the horizon from where it starts: usually no zone is that near.
+    if (this._zoneNear(startX, startZ, horizon + 0.1) || this._zoneNear(v.x, v.z, horizon + 0.1)) {
+      for (let s = 0, i = from; s <= horizon; s += 1.5) {
+        i = spotAt(path, cum, progress + s, i, a);
+        const hx = v.x + Math.sin(v.heading) * s;
+        const hz = v.z - Math.cos(v.heading) * s;
+        if (this._zoneAt(a[0], a[1]) || this._zoneAt(hx, hz)) { zoneAhead = s; break; }
+      }
     }
     let holding = false;
     if (zoneAhead < Infinity) {
@@ -926,12 +966,12 @@ export class Police {
     // Anyone in the way: never run people down on purpose.
     const fx = Math.sin(v.heading);
     const fz = -Math.cos(v.heading);
-    for (const b of ctx.bodies) {
-      const dx = b.x - v.x;
-      const dz = b.z - v.z;
+    for (const body of ctx.bodies) {
+      const dx = body.x - v.x;
+      const dz = body.z - v.z;
       const ahead = dx * fx + dz * fz;
       const side = Math.abs(dx * -fz + dz * fx);
-      if (ahead > 0 && ahead < horizon + 10 && side < 1.6 + (b.r ?? 0.35)) desired = Math.min(desired, reach(ahead - 4));
+      if (ahead > 0 && ahead < horizon + 10 && side < 1.6 + (body.r ?? 0.35)) desired = Math.min(desired, reach(ahead - 4));
     }
     const err = desired - speed;
     const input = { throttle: 0, brake: 0, steer, handbrake: false };
@@ -1044,6 +1084,12 @@ export class Police {
     // Pursuit roles (follow, PIT, block, box) are shared out before anyone drives.
     this.tactics?.assign?.(this, given.filter(wanted), dt);
 
+    // Lists every unit shares: the vehicles about (vehicleStep leaves out the one it drives) and who is in the way.
+    const others = this.units.map((u) => u.vehicle);
+    if (ctx.vehicles) for (const o of ctx.vehicles) others.push(o);
+    const marks = this.units.map((unit) => ({ id: unit.id, x: 0, z: 0, r: 1.2, unit }));
+    const obstacles = [...footBodies];
+
     for (const u of this.units) {
       const v = u.vehicle;
       if (isWrecked(v)) continue;
@@ -1052,7 +1098,6 @@ export class Police {
         // Officers walking back to the car: wait with the brakes on.
         u.leaving += dt;
         u.siren = false;
-        const others = [...this.units.filter((o) => o !== u).map((o) => o.vehicle), ...(ctx.vehicles ?? [])];
         this.api.vehicleStep(v, PARKED_INPUT, this.world, dt, { others, bodies: footBodies, wetness: ctx.wetness });
         continue;
       }
@@ -1060,7 +1105,6 @@ export class Police {
         // A roadblock car: lights on, brakes set; it can still be shoved.
         u.siren = true;
         u.state = 'chase';
-        const others = [...this.units.filter((o) => o !== u).map((o) => o.vehicle), ...(ctx.vehicles ?? [])];
         this.api.vehicleStep(v, PARKED_INPUT, this.world, dt, { others, bodies: footBodies, wetness: ctx.wetness });
         continue;
       }
@@ -1104,7 +1148,6 @@ export class Police {
           u.offRoad = false;
         }
       }
-      const others = [...this.units.filter((o) => o !== u).map((o) => o.vehicle), ...(ctx.vehicles ?? [])];
       // A suspect running on foot: a unit that gets close pulls up so its officers can get out after them
       // (npc-officers.js only opens the doors of a car that has stopped), waits while they are out and picks
       // them up again before it drives on. Without this it trails a runner at walking pace for ever.
@@ -1114,10 +1157,13 @@ export class Police {
         this.api.vehicleStep(v, PARKED_INPUT, this.world, dt, { others, bodies: footBodies, wetness: ctx.wetness });
         continue;
       }
-      const obstacles = [
-        ...footBodies,
-        ...this.units.filter((o) => o !== u).map((o) => ({ id: o.id, x: o.vehicle.x, z: o.vehicle.z, r: 1.2 })),
-      ];
+      // People on foot, then the other units where they are now.
+      obstacles.length = footBodies.length;
+      for (const o of marks) {
+        if (o.unit === u) continue;
+        o.x = o.unit.vehicle.x; o.z = o.unit.vehicle.z;
+        obstacles.push(o);
+      }
       let { input, holding } = this._drive(u, { bodies: obstacles }, cap);
       if (u.state !== 'leave') u.state = holding || searching ? 'hold' : 'chase';
       u.siren = u.state === 'chase' && (!suspect?.call || suspect.urgent);
@@ -1250,7 +1296,7 @@ export class Police {
       vehicle.health = Math.min(maxHealth, Math.max(0, scaled));
       vehicle.wrecked = vehicle.health === 0;
       if (vehicle.wrecked) vehicle.speed = 0;
-      units.push({ id, vehicle, suspectId, state: STATES[state], siren: state === 0 && !vehicle.wrecked, path: null, cum: null, progress: 0, replanIn: 0, dest: null, leaving: 0, offRoad: false, type, maxHealth });
+      units.push(this._unit(id, vehicle, type, { suspectId, state: STATES[state], siren: state === 0 && !vehicle.wrecked, replanIn: 0, maxHealth }));
       const n = Number(/^police-(\d+)$/.exec(id)?.[1]);
       if (Number.isFinite(n)) this._nextId = Math.max(this._nextId, (n % ID_BLOCK) + 1);
     }

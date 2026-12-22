@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import test from 'node:test';
 import './three-register.mjs';
 import { MAT_CLOCK, MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from '../../public/golf/js/mat-pbr.js';
@@ -52,8 +53,13 @@ test('road material keeps geometry and wires rain, ripples and the shared clock'
     }
     assert.deepEqual(Object.keys(group.children[0].geometry.attributes).sort(), ['aJoinSurface', 'aRoad', 'aStyle', 'position']);
     MAT_CLOCK.value = 0;
-    group.children[0].onBeforeRender();
+    // As three calls it: with the camera, whose distance picks the near or the far triangles.
+    const [road] = group.children, camera = new THREE.PerspectiveCamera(), { near } = road.geometry.userData;
+    const seenFrom = (y) => { camera.position.set(0, y, 0); camera.updateMatrixWorld(); road.onBeforeRender(null, new THREE.Scene(), camera); return { ...road.geometry.drawRange }; };
+    assert.deepEqual(seenFrom(12), { start: 0, count: near });
     assert.ok(MAT_CLOCK.value > 0);
+    assert.deepEqual(seenFrom(2000), { start: near, count: road.geometry.index.count - near });
+    assert.ok(road.geometry.index.count - near < near / 2, 'far away it takes fewer triangles');
   } finally {
     dispose();
   }
@@ -71,7 +77,9 @@ test('building material shares the weather wetness and hooks the facade finishes
   const fs = material.fragmentShader;
   assert.ok(fs.indexOf('bool matFacade(') < fs.indexOf('void main()'));
   assert.match(fs, /if \(matFacade\(m, col, base, uv, N, dist, wallSun\)\) \{\s*\} else if \(m == 1 \|\| m == 20\)/);
-  assert.ok(fs.indexOf('N = matFacadeSurface(') < fs.indexOf('float ndl'));
+  // (The daylight helpers before main() have a parameter of the same name.)
+  assert.ok(fs.indexOf('N = matFacadeSurface(') > fs.indexOf('void main()'));
+  assert.ok(fs.indexOf('N = matFacadeSurface(') < fs.indexOf('float ndl = '));
   assert.ok(fs.indexOf('col = matFacadeSheen(') > fs.indexOf('if (lit) col *= light + lamps;'));
   assert.equal(buildingMaterial().uniforms.uWetness.value, 0);
   assert.deepEqual(Object.keys(matFacadeUniforms()).sort(), ['tMatCondition', 'tPuddleBlock', 'uMatClock', 'uMatCondition',
