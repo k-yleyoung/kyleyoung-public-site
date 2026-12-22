@@ -6,6 +6,16 @@ import { inside, nearestBuilding, buildingAt, P, L, S } from './geo.mjs';
 import { strip } from './strip.mjs';
 const SHOWN = .62; // from here on the picture itself shows the drive; weaker ones lay on lawn in half of a sample
 export const DRIVE_SHARE = +(process.env.SHARE ?? .68);
+const WALK_SHARE = .27; // of the photographed houses, 767 of 2,803 have a front walk
+/** How much of a walk shows on the aerial as a line paler than the lawn on both sides, and how much lies in the dark. */
+export function paleLine(path) {
+  let n = 0, seen = 0, dim = 0;
+  for (const p of resample(path, .4)) {
+    const at = d => L(p.x - p.tz * d, p.z + p.tx * d), mid = Math.max(at(-.35), at(0), at(.35)), side = Math.max(Math.min(at(-1.3), at(-1.8)), Math.min(at(1.3), at(1.8)));
+    n++; if (mid < 88) dim++; else if (mid > side + 9) seen++;
+  }
+  return { seen: seen / n, dim: dim / n };
+}
 const hash = id => { const n = Math.imul(id ^ 0x5f356495, 0x9e3779b1); return ((Math.imul(n ^ (n >>> 15), 0x85ebca6b) >>> 8) & 4095) / 4096; };
 export function likely(out, { clearStrip, per, tick, shadeC, taken, walked }) {
   const used = new Map(), K = (x, z) => Math.floor(x / 12) * 100003 + Math.floor(z / 12);
@@ -41,6 +51,8 @@ export function likely(out, { clearStrip, per, tick, shadeC, taken, walked }) {
   const rest = options.filter(o => !taken.has(o.b.id) && !o.b.seen && !o.b.fit && // a photo of the house that shows no drive settles it
     !(o.off && o.m.ev < .12 && o.m.dim < .25)); rest.sort((a, b) => hash(a.b.id) - hash(b.b.id));
   for (const o of rest) { if (have >= target) break; if (share(o.c.path).have > .3) continue; add(o.b, o.c, o.m.ev); tick('likely drive'); }
-  let walks = 0; for (const b of houses) { if (b.walks || walked.has(b.id)) continue; const y = yards.get(b.id); if (!y?.walk) continue; const c0 = line({ ...y.door, width: y.walk.width }, y.walk.end), s = share(c0.path); if (s.have > .5) { tick('walk already paved'); continue; } const c = clearStrip(c0.path, c0.widths, .8, .5); if (!c) { tick('likely walk blocked'); continue; } out.walks.push({ ...c, id: b.id, likely: true }); walks++; }
+  let walks = 0; for (const b of houses) { if (b.walks || walked.has(b.id)) continue; const y = yards.get(b.id); if (!y?.walk) continue; const c0 = line({ ...y.door, width: y.walk.width }, y.walk.end), s = share(c0.path); if (s.have > .5) { tick('walk already paved'); continue; } const c = clearStrip(c0.path, c0.widths, .8, .5); if (!c) { tick('likely walk blocked'); continue; }
+    const { seen, dim } = paleLine(c.path), photo = b.seen || b.fit; // a guess needs the picture, or the dark under a tree at a house no photo shows
+    if (seen < .5 && (photo || dim < .5 || hash(b.id) > WALK_SHARE)) { tick(photo ? 'walk no photo shows' : 'walk the aerial does not show'); continue; } out.walks.push({ ...c, id: b.id, likely: true }); walks++; }
   console.log('houses', houses.length, 'with a drive', have, (100 * have / houses.length).toFixed(1) + '%', 'likely walks', walks, 'options', options.length);
 }

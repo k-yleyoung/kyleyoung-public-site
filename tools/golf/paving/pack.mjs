@@ -5,7 +5,7 @@ import { inside, nearestBuilding, buildingAt, P, L, S, edgeDistance } from './ge
 import { strip, simplify } from './strip.mjs';
 import { js } from './load.mjs';
 import { trimLot, trimLane, fewer } from './trim.mjs';
-import { ADD, DROP, KEEP } from './hand.mjs';
+import { ADD, DRIVES, DROP, KEEP } from './hand.mjs';
 import { gravelled as gravel, settled, shadeA, shadeC } from './finish.mjs';
 const dropped = poly => DROP.some(([x, z]) => inside(x, z, poly));
 const Q = JSON.parse(readFileSync(`${W}/strips.json`)), lots = JSON.parse(readFileSync(`${W}/tidy.json`)), roof = new Set(JSON.parse(readFileSync(`${W}/rooftrees.json`)).map(String));
@@ -53,5 +53,8 @@ for (const l of lots) { if (dropped(l.poly)) { tick('dropped by hand'); continue
   mat: as?.[0] ?? mat, shade: as?.[1] ?? (mat === 'asphalt' ? shadeA(l.L, l.off) : shadeC(l.L, l.off)), m2: l.m2, home: l.home }); }
 out.rows = out.rows.flatMap(r => { const xs = r.poly.map(p => p[0]), zs = r.poly.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, near = treesNear(cx, cz, Math.hypot(Math.max(...xs) - cx, Math.max(...zs) - cz) + 1.5), t = trimLot(r.poly, r.holes, near); if (!t) { tick('lot trimmed away'); return []; } if (t.poly !== r.poly) tick('lot trimmed'); return [{ ...r, ...t }]; });
 const { likely } = await import('./likely.mjs'); likely(out, { clearStrip, per, tick, shadeC, taken, walked });
+const beside = (path, d) => path.map((p, i) => { const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - (b[1] - a[1]) / l * d, p[1] + (b[0] - a[0]) / l * d]; });
+const byHand = DRIVES.flatMap(([mat, shade, width, path, tracks]) => (tracks ? [-1, 1] : [0]).map(k => ({ mat, shade, path: k ? beside(path, k * (width - .9) / 2) : path, widths: path.map(() => k ? .9 : width) })));
 for (const d of out.drives) delete d.poly; out.drives = out.drives.map(d => fewer(d)).filter(leads).filter(d => !DROP.some(([x, z]) => inside(x, z, strip(d.path, d.widths))));
+out.drives.push(...byHand);
 writeFileSync(`${W}/packed.json`, JSON.stringify(out)); console.log(stat, Object.entries(out).map(([k, v]) => k + ' ' + v.length).join(', '), 'kinds', [...new Set(M.buildings.map(b => b.kind))].join(' '));

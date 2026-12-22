@@ -15,6 +15,12 @@ export const ADD = [
   ['gravel', 0, [[388.5, 2522.8], [405, 2525], [405, 2528.5], [409, 2531], [406, 2537.5], [399, 2537], [392, 2532], [387, 2526]]], // photo 5649
   ['asphalt', 0, [[270.4, 3307.5], [291.5, 3307.5], [291.5, 3347], [275.6, 3347], [275.6, 3325.6], [270.4, 3325.6]]], // the restaurant's lot behind the mapped part, photo 5000
 ];
+/** Drives trees hide from the air: finish, shade, width, path from the street, and 'tracks' for two wheel tracks with grass between. */
+export const DRIVES = [
+  ['concrete', 2, 3, [[43.5, 1382], [31, 1381]]], // Cherry Street, photo 1104
+  ['gravel', 2, 2.8, [[713, -1970], [735, -1970], [757, -1971], [765, -1965]], 'tracks'], // photo 3696
+  ['gravel', 2, 2.8, [[1951, 2941], [1953, 2925]], 'tracks'], ['gravel', 2, 2.8, [[1972, 2940], [1977, 2923]], 'tracks'], // photo 5556
+];
 /** Points in pieces the tracer should not have found: nothing is laid there. */
 export const DROP = [[779.5, 2001], [510.5, 721], // lawn in photos 3098 and 427
   [-605.2, 1189.3], [-678.8, -574.2], [1518.7, 1773.9]]; // drives: mown grass in photo 4684, a planted bed (the real drive is on the north side), lawn before the brick wall between two front walks (photo 2837)
