@@ -25,7 +25,8 @@ const CROP_VERTEX = /* glsl */ `
   void main() {
     vec3 root = instanceMatrix[3].xyz;
     float phase = uVegSeason.x;
-    float growth = smoothstep(0.35, 1.05, phase) * (1.0 - smoothstep(2.35, 2.6, phase));
+    // Late in June corn is head high and beans reach the knee; both are full grown by August.
+    float growth = smoothstep(0.45, 1.65, phase) * (1.0 - smoothstep(2.35, 2.6, phase));
     float stubble = smoothstep(2.4, 2.6, phase) * (1.0 - smoothstep(3.6, 3.95, phase));
     float tall = aCrop.x < 0.5 ? 2.5 : 0.85;
     float height = max(tall * growth, (aCrop.x < 0.5 ? 0.28 : 0.12) * stubble);
@@ -74,28 +75,32 @@ const CROP_FRAGMENT = /* glsl */ `
     float along = vAlong;
     float y = vUv.y;
     if (vKind < 0.5) {
-      // Corn: a stalk every 0.2 m with long arching leaves and a tassel on top.
+      // Corn: a stalk every 0.2 m, each to its own height, with long leaves arching over its
+      // neighbours, and from July a tassel on top.
       float slot = along / 0.2 + vSeed * 7.0;
-      float id = floor(slot);
-      float x = (fract(slot) - 0.5) * 0.2;
-      float r = fract(sin(id * 12.9898 + vSeed * 78.2) * 43758.5);
-      bool keep = abs(x) < 0.011 + 0.006 * (1.0 - y);
-      for (int k = 0; k < 6; k++) {
-        float hk = 0.22 + 0.12 * float(k) + 0.04 * r;
-        float side = mod(float(k) + r * 2.0, 2.0) < 1.0 ? 1.0 : -1.0;
-        float dx = x * side;
-        float reach = 0.34 + 0.12 * r;
-        float curve = hk + 0.55 * dx - 0.9 * dx * dx / reach;
-        float width = 0.016 * (1.0 - dx / reach);
-        if (dx > 0.0 && dx < reach && abs(y - curve) < width) keep = true;
+      float r = 0.0, shade = 1.0;
+      bool keep = false;
+      for (int n = -1; n <= 1; n++) {
+        float id = floor(slot) + float(n);
+        float x = (fract(slot) - 0.5 - float(n)) * 0.2;
+        float own = fract(sin(id * 12.9898 + vSeed * 78.2) * 43758.5);
+        float top = 0.80 + 0.20 * own;
+        if (abs(x) < 0.011 + 0.006 * (1.0 - y) && y < top - 0.05) { keep = true; r = own; shade = 0.86; }
+        for (int k = 0; k < 6; k++) {
+          float hk = top * (0.20 + 0.135 * float(k)) + 0.03 * own;
+          float side = mod(float(k) + floor(own * 2.0), 2.0) < 1.0 ? 1.0 : -1.0;
+          float dx = x * side, reach = 0.24 + 0.08 * own;
+          float curve = hk + 0.75 * dx - 2.3 * dx * dx;
+          float width = 0.021 * sqrt(max(0.0, 1.0 - dx / reach));
+          if (dx > 0.0 && dx < reach && abs(y - curve) < width) { keep = true; r = own; shade = 0.80 + 1.3 * dx; }
+        }
+        if (phase > 1.4 && y > top - 0.09 && y < top && abs(x) < 0.03 * (top - y) * 8.0 && fract(x * 90.0) < 0.5) { keep = true; r = own; shade = 2.0; }
       }
-      if (y > 0.9 && abs(x) < 0.03 * (1.0 - (y - 0.9) * 8.0) && fract(x * 90.0) < 0.5) keep = true;
-      if (harvested > 0.5) keep = abs(x) < 0.02 && y < 0.95;
+      if (harvested > 0.5) keep = abs(fract(slot) - 0.5) < 0.1 && y < 0.95;
       if (!keep) discard;
       vec3 green = mix(vec3(0.16, 0.27, 0.07), vec3(0.24, 0.33, 0.09), r);
       vec3 dry = mix(vec3(0.45, 0.38, 0.22), vec3(0.55, 0.47, 0.3), r);
-      col = mix(green, dry, max(ripe, harvested));
-      if (y > 0.9) col = mix(col, vec3(0.55, 0.45, 0.25), 0.6);
+      col = shade > 1.9 ? vec3(0.50, 0.42, 0.22) : mix(green, dry, max(ripe, harvested)) * shade;
     } else {
       // Soybeans: rounded plants about 0.34 m apart along the row, each a little different in
       // height, with leafy rims from two overlapping tiles of the broad clump leaf cell.

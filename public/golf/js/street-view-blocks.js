@@ -62,6 +62,7 @@ import { dec21cRoute7Pass } from './dec21c-route7-photo-homes.js';
 import { dec21cRoute8Pass } from './dec21c-route8-photo-homes.js';
 import { dec21cRoute11Pass } from './dec21c-route11-photo-homes.js';
 import { dec21cRoute12Pass } from './dec21c-route12-photo-homes.js';
+import { dec21dAirPass } from './dec21d-from-the-air.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
@@ -75,6 +76,7 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, atlasHomeFixesPass, stora
   dec21bNorthwestPass, dec21bNortheastPass, dec21bMidnorthPass, dec21bWestPass, dec21bMidwestPass, dec21bMideastPass, dec21bCenterPass, dec21bEastPass, dec21bSouthPass, dec21bSitesPass,
   dec21cRoute1Pass, dec21cRoute2Pass, dec21cRoute3Pass, dec21cRoute4Pass, dec21cRoute5Pass, dec21cRoute6Pass, dec21cRoute7Pass, dec21cRoute8Pass,
   dec21cRoute11Pass, dec21cRoute12Pass,
+  dec21dAirPass, // after every photo pass: a street photo always wins over the view from the air
   streetscapeFixturesPass];
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {

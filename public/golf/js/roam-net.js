@@ -3,7 +3,7 @@ import { cleanStyle, validLook } from './appearance.js';
 // player and their vehicle, draws and collides with everyone else, runs or follows the host's
 // traffic and pedestrians, keeps one driver per vehicle, and carries golf invitations. No DOM and no
 // three.js here (hud-net.js draws the panel and name tags), so it runs under node:test with fakes.
-import { unpackPlayer, unpackVehicle, packVehicle, Interp, authorityOf, VEHICLE_KINDS, ANIMS } from './roam-sync.js';
+import { unpackPlayer, unpackVehicle, packVehicle, Interp, Glide, authorityOf, VEHICLE_KINDS, ANIMS } from './roam-sync.js';
 import { newVehicle, newHeli, VEHICLES } from './vehicle.js';
 import { pedestrianMover } from './peds.js';
 import { MatchSession, WORLD_PLAYER_LIMIT } from './net.js';
@@ -16,6 +16,7 @@ import { courseId, golfCourse, teeSet, COUNTRY_CLUB, GREEN_HILLS_COURSE } from '
 import { GOLF_MODE, GOLF_STAGE, golfStage, worldGolfStage } from './golf-presence.js';
 import { golfTravelAllowed } from './roam-core.js';
 import { PlayerSocial } from './player-social.js';
+import { GRACE_MS } from './city-link.js';
 
 export const NET = Object.freeze({
   posHz: 10, // my player (and vehicle) per second
@@ -24,6 +25,9 @@ export const NET = Object.freeze({
   inviteMs: 30000,
   releaseGraceMs: 3000, // after I leave a vehicle, the host's copy does not pull mine back for this long
   caps: Object.freeze({ tr: 60, pd: 60, mv: 40, cp: 8, ph: 60 }),
+  areaMetres: 350, // players further apart than this see different streets
+  areaShare: 0.35, // a host that runs well adds this share of its cars and people for every further part of town in use
+  drawMetres: 450, // nobody makes out a person further away than this
 });
 
 const MARGIN = 50;
@@ -281,7 +285,9 @@ export class InviteFlow {
 
 // ---------- the shared world ----------
 
-const newInterp = () => new Interp({ cadence: 1000 / NET.posHz, max: 12, angles: [3] });
+// Of a vehicle's values, the speed and the steering angle need no curve.
+const newInterp = () => new Interp({ cadence: 1000 / NET.posHz, angles: [3], linear: [6, 7] });
+const nowhere = [];
 const HELD_WEAPONS = ['pistol', 'shotgun', 'rifle'];
 
 /**
@@ -302,6 +308,7 @@ export class RoamNet {
     this.tags = tags;
     this.session = null;
     this.reconnecting = false;
+    this.lostAt = null; // when the connection dropped, while the others are still kept
     this.offs = [];
     /** @type {Map<string, object>} other players by seat id */
     this.remote = new Map();
@@ -324,6 +331,8 @@ export class RoamNet {
     this.sentGolfPose = null;
     this.sentGolfPoseAt = -Infinity;
     this.traffic = { in: 0, out: 0, since: now(), inBps: 0, outBps: 0 };
+    // A hidden tab stops running the city; tell the relay at once so that another player takes over.
+    globalThis.document?.addEventListener?.('visibilitychange', () => this.session?.beatNow?.());
     roam.net = this;
     roam.on('tick', (dt) => this.tick(dt));
     roam.on('draw-people', (people) => this.drawPeople(people));
@@ -359,11 +368,13 @@ export class RoamNet {
     if (this.session) this.detach();
     this.session = session;
     this.reconnecting = false;
+    this.lostAt = null;
     this.sentPosAt = this.sentEntAt = -Infinity;
     this.sentGolfStage = this.sentGolfPose = null;
     this.sentGolfPoseAt = -Infinity;
     this.invites = new InviteFlow({ me: session.me });
-    const on = (t, fn) => this.offs.push(session.on(t, (m) => { this.count('in', m); fn(m); }));
+    session.report = () => this.report();
+    const on = (t, fn) => this.offs.push(session.on(t, fn));
     on('players', () => this.syncPlayers());
     on('pos', (m) => this.onPos(m));
     on('ent', (m) => this.onEnt(m));
@@ -373,17 +384,18 @@ export class RoamNet {
     on('new-seat', () => { this.invites.end(); this.changed(); });
     on('reconnecting', () => {
       this.reconnecting = true;
-      this.clearFollowedWorld();
-      this.roam.setPlayerId?.('me');
-      this.setAuthority('host');
+      this.lostAt = this.now(); // everyone stays for a moment: most connections are back at once
       this.changed();
     });
     on('reconnected', () => {
+      if (this.now() - this.lostAt > GRACE_MS) this.lose();
+      const kept = this.lostAt !== null;
+      this.lostAt = null;
       this.reconnecting = false;
       this.sentPosAt = this.sentEntAt = -Infinity;
       this.sentGolfStage = this.sentGolfPose = null;
       this.sentGolfPoseAt = -Infinity;
-      this.syncSnapshot();
+      this.syncSnapshot(kept);
       this.changed();
     });
     this.social.attach(session);
@@ -391,16 +403,29 @@ export class RoamNet {
     this.changed();
   }
 
-  syncSnapshot() {
+  /** The connection has been gone too long to keep the others standing about: play alone until it is back. */
+  lose() {
+    if (this.lostAt === null) return;
+    this.lostAt = null;
+    this.clearFollowedWorld();
+    this.roam.setPlayerId?.('me');
+    this.setAuthority('host');
+  }
+
+  /** Take over what the room knows. `kept`: after a drop too short for this copy to have lost anything. */
+  syncSnapshot(kept = false) {
     this.sentLook = null;
     const session = this.session;
+    const ran = kept && this.authority === 'host'; // my own city has gone on meanwhile: the room's copy is older
     this.syncPlayers();
     const snap = session.snapshot ?? {};
-    for (const [from, p] of Object.entries(snap.pos ?? {})) this.onPos({ from, p });
+    for (const [from, p] of Object.entries(snap.pos ?? {})) {
+      if (!this.remote.get(from)?.state) this.onPos({ from, p }); // those kept through a short drop are at least as new
+    }
     if (snap.ent) {
       const snapshot = unpackEnt(snap.ent, this.bounds);
-      if (snapshot && this.isHost) this.applyEnt(snapshot);
-      else this.pendingEnt = snapshot;
+      if (!snapshot || !this.isHost) this.pendingEnt = snapshot;
+      else if (!ran) this.applyEnt(kept ? this.withRest(snapshot) : snapshot);
     }
   }
 
@@ -435,7 +460,8 @@ export class RoamNet {
     this.reconnecting = false;
     this.roam.setPlayerId?.('me');
     this.setAuthority('host');
-    this.pendingEnt = null;
+    this.ownSize();
+    this.pendingEnt = this.handEnt = null;
     this.lastEntAt = null;
     this.changed();
   }
@@ -450,6 +476,9 @@ export class RoamNet {
       // Carry on from the newest snapshot held, spawning again from where the last host left off.
       if (this.pendingEnt) this.applyEnt(this.pendingEnt);
       this.pendingEnt = null;
+      if (this.handEnt) this.applyEnt(this.withRest(this.handEnt));
+      this.handEnt = null;
+      this.glides = null;
       if (this.savedMaxCars !== null) sys.traffic.maxCars = this.savedMaxCars;
       this.savedMaxCars = null;
       for (const id of this.roam.vehicles.keys()) {
@@ -457,11 +486,27 @@ export class RoamNet {
       }
       sys.setAuthority('host');
     } else {
+      this.ownSize();
       this.savedMaxCars = sys.traffic.maxCars;
       sys.traffic.maxCars = 0; // between snapshots the client moves cars on but never makes its own
       sys.setAuthority('client');
     }
     this.changed();
+  }
+
+  /**
+   * The whole city as the last host had it, for a client taking over that only knew its own part of town. What it does
+   * know has moved on since that snapshot, so it stays as it is here and only the rest is added.
+   */
+  withRest(whole) {
+    const sys = this.roam.systems;
+    const here = sys.snapshot();
+    const add = (mine = [], theirs) => {
+      const known = new Set(mine.map((e) => e[0]));
+      return [...mine, ...theirs.filter((e) => !known.has(e[0]))];
+    };
+    return { t: here.time, n: Math.max(here.nextCar ?? 1, whole.n ?? 1), mv: whole.mv, tr: add(here.cars, whole.tr),
+      pd: add(here.peds, whole.pd), cp: add(here.police, whole.cp), ph: add([...(this.roam.pedHealth ?? [])], whole.ph) };
   }
 
   /** Bring remote players in line with the room's seats (seat order, at most NET.maxRemote). */
@@ -516,18 +561,28 @@ export class RoamNet {
     return !state || state.protected || state.mode >= 3 || !!noCombatZoneAt(this.roam.world, state.x, state.z);
   }
 
+  /** The same for a remote player's newest state, worked out once for each. */
+  guarded(r) {
+    if (r.guardOf !== r.state) {
+      r.guardOf = r.state;
+      r.guard = this.protectedState(r.state);
+    }
+    return r.guard;
+  }
+
+  /** `msg.p` may be reused by the session, so nothing here keeps it. `msg.ts` is when the sender measured it. */
   onPos(msg) {
     const r = this.remote.get(msg?.from);
     if (!r || !r.connected) return;
     const p = msg.p;
-    if (!Array.isArray(p) || (p.length !== 10 && p.length !== 11)) return;
-    const st = unpackPlayer(p.length === 11 ? p.slice(0, 10) : p, this.bounds);
+    const st = unpackPlayer(p, this.bounds, true, r.row ??= {});
     if (!st) return;
+    r.guardOf = null;
     const pose = st.mode === 0 && st.armed ? st.seat : null;
     if (pose !== r.weaponPose) r.reloadAt = this.roam.time;
     r.weaponPose = pose;
     r.carry = carriedBy(st); // a bat, knife, bar or grenade in hand (roam-combat.js CARRY)
-    const veh = p.length === 11 ? unpackVehicle(p[10], this.bounds) : null;
+    const veh = p.length === 11 ? unpackVehicle(p[10], this.bounds, r.vehicleRow ??= {}) : null;
     const now = this.now();
     const stage = worldGolfStage(p);
     if (stage !== r.golfStage) {
@@ -539,12 +594,15 @@ export class RoamNet {
     r.state = st;
     r.heat = (p[9] >> 2) & 3;
     r.lastAt = now;
-    r.interp.push(now, [st.x, st.y, st.z, st.heading]);
+    const at = r.at ??= [0, 0, 0, 0];
+    at[0] = st.x; at[1] = st.y; at[2] = st.z; at[3] = st.heading;
+    const ts = num(msg.ts) ? msg.ts : undefined;
+    r.interp.push(now, at, ts);
     let want = null;
     if (st.mode === 1 && st.vehicleId !== null) want = String(st.vehicleId);
     else if (st.mode === GOLF_MODE && veh?.kind === 'cart' && veh.id === `golf:${r.id}`) want = veh.id;
     if (r.vehicleId && r.vehicleId !== want) this.release(r);
-    if (want) this.claim(r, want, veh && String(veh.id) === want ? veh : null);
+    if (want) this.claim(r, want, veh && String(veh.id) === want ? veh : null, ts);
   }
 
   /**
@@ -558,7 +616,7 @@ export class RoamNet {
   }
 
   /** Apply the first driver accepted by the relay, displacing any optimistic local entry. */
-  claim(r, id, veh) {
+  claim(r, id, veh, ts) {
     const roam = this.roam;
     if (!VEHICLE_ID.test(id)) return;
     const golf = id.startsWith('golf:');
@@ -589,13 +647,16 @@ export class RoamNet {
     v.driver = r.id;
     v.remote = true;
     v.remoteSignal = !golf && v.kind !== 'cart' && v.kind !== 'heli' ? r.state?.signal ?? 0 : 0;
-    v.protected = golf || this.protectedState(r.state);
+    v.protected = golf || this.guarded(r);
     v.moved = true;
     r.vehicleId = id;
     this.releasedAt.delete(id);
     if (veh) {
       if (int(veh.colour, 0, 0xffffff)) v.colour = veh.colour;
-      r.vinterp.push(this.now(), [veh.x, veh.y, veh.z, veh.heading, veh.pitch, veh.roll, veh.speed, veh.steer]);
+      const at = r.vat ??= [0, 0, 0, 0, 0, 0, 0, 0];
+      at[0] = veh.x; at[1] = veh.y; at[2] = veh.z; at[3] = veh.heading;
+      at[4] = veh.pitch; at[5] = veh.roll; at[6] = veh.speed; at[7] = veh.steer;
+      r.vinterp.push(this.now(), at, ts);
       v.health = (veh.health / 100) * maxHealth(v.kind);
       v.wrecked = veh.health <= 0;
     }
@@ -629,7 +690,9 @@ export class RoamNet {
   onEnt(msg) {
     if (!this.session || msg?.from !== this.session.host || this.isHost) return;
     const e = unpackEnt(msg.e, this.bounds);
-    if (e) this.pendingEnt = e;
+    if (!e) return;
+    if (msg.hand) this.handEnt = e; // the relay is about to make me the host
+    else this.pendingEnt = e;
   }
 
   /** Client: take the host's world (minus cars players have taken), and the vehicles players have moved. */
@@ -669,7 +732,7 @@ export class RoamNet {
     if (msg.k === 'tg') { this.roam.emit?.('remote-together', { msg, remote: r }); return; } // together.js checks it
     if ((msg.k === 'inv' || msg.k === 'inv-re') && this.social?.isBlocked(r.socialId)) return;
     if (msg.k === 'appearance') {
-      if (validLook(msg.look)) { r.look = msg.look.slice(); r.wardrobe = cleanStyle(msg.style); }
+      if (validLook(msg.look)) { r.look = msg.look.slice(); r.wardrobe = cleanStyle(msg.style); r.person = null; }
     } else if (msg.k === 'golf-pose') {
       if (r.golfStage !== msg.stage || (r.golfStage !== GOLF_STAGE.address && r.golfStage !== GOLF_STAGE.flight)) return;
       const pose = cleanGolfPose(msg.club, msg.swing);
@@ -783,16 +846,20 @@ export class RoamNet {
     const peds = new Set(sys.peds.peds.map((p) => p.id));
     const ph = [...(this.roam.pedHealth ?? [])].filter(([id]) => peds.has(id));
     const e = packEnt(sys.snapshot(), this.movedList(), ph);
+    // Where the cars of `e.tr` are: their rows only say how far along which lane.
+    const cars = sys.traffic.cars ?? nowhere, places = this.places ??= [];
+    places.length = Math.min(cars.length, e.tr.length);
+    for (let i = 0; i < places.length; i++) {
+      const at = places[i] ??= [0, 0];
+      at[0] = cars[i].x; at[1] = cars[i].z;
+    }
     this.sentEntAt = this.now();
-    if (immediate) this.session.sendEntNow(e);
-    else this.session.sendEnt(e);
-    this.count('out', { t: 'ent', e });
+    if (immediate) this.session.sendEntNow(e, places);
+    else this.session.sendEnt(e, places);
   }
 
   sendLiveEv(payload) {
-    if (!this.session?.sendLive('ev', payload)) return false;
-    this.count('out', { t: 'ev', ...payload });
-    return true;
+    return !!this.session?.sendLive('ev', payload);
   }
 
   syncPosition() {
@@ -801,7 +868,6 @@ export class RoamNet {
     this.sentGolfStage = worldGolfStage(p);
     this.sentPosAt = this.now();
     this.session.sendPosNow(p);
-    this.count('out', { t: 'pos', p });
   }
 
   publishGolfPose(now) {
@@ -920,57 +986,65 @@ export class RoamNet {
 
   tick(dt) {
     const s = this.session;
-    if (!this.online) return;
-    const roam = this.roam;
-    const host = this.isHost;
     const now = this.now();
-    if (this.invites.tick(now)) { roam.hud?.toast?.('The golf invitation ran out'); this.changed(); }
-    // Everyone else, smoothed.
-    this.bodies = [];
-    const targets = [];
-    const suspects = [];
+    if (this.reconnecting && this.lostAt !== null && now - this.lostAt > GRACE_MS) this.lose();
+    if (!s || (this.reconnecting && this.lostAt === null)) return;
+    const roam = this.roam;
+    const live = this.online;
+    const host = live ? this.isHost : this.authority === 'host';
+    if (live && this.invites.tick(now)) { roam.hud?.toast?.('The golf invitation ran out'); this.changed(); }
+    // Everyone else, smoothed. Each player's rows in these lists are made once and filled in again every frame.
+    const bodies = this.bodies ??= [], targets = this.targets ??= [], suspects = this.suspects ??= [];
+    bodies.length = targets.length = suspects.length = 0;
     let others = 0;
     for (const r of this.remote.values()) {
       if (!r.connected || !r.state) { r.drawn = null; continue; }
       others += 1;
       const a = r.interp.sample(now);
-      if (a) r.drawn = { x: a[0], y: a[1], z: a[2], heading: a[3] };
-      if (r.vehicleId) {
-        const v = roam.vehicles.get(r.vehicleId);
+      if (a) place(r.drawn ??= {}, a[0], a[1], a[2], a[3]);
+      const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) ?? null : null;
+      if (v && v.driver === r.id) {
         const b = r.vinterp.sample(now);
-        if (v && b && v.driver === r.id) {
-          Object.assign(v, { x: b[0], y: b[1], z: b[2], heading: b[3], pitch: b[4], roll: b[5], speed: b[6], steer: b[7] });
+        if (b) {
+          v.x = b[0]; v.y = b[1]; v.z = b[2]; v.heading = b[3]; v.pitch = b[4]; v.roll = b[5]; v.speed = b[6]; v.steer = b[7];
           if (v.kind === 'heli') { v.rotor = 1; v.landed = b[1] - roam.world.heightAt(b[0], b[2]) < 0.4 && Math.abs(b[6]) < 0.5; }
           if (r.golfStage !== GOLF_STAGE.address && r.golfStage !== GOLF_STAGE.flight) {
-            r.drawn = { x: b[0], y: r.drawn?.y ?? b[1], z: b[2], heading: b[3] };
+            place(r.drawn ??= { y: b[1] }, b[0], r.drawn.y, b[2], b[3]);
           }
         }
       }
       const m = r.state.mode;
-      const protectedPlayer = this.protectedState(r.state);
-      if (r.drawn && (m === 0 || m === 2 || m === GOLF_MODE)) {
+      const d = r.drawn;
+      const protectedPlayer = this.guarded(r);
+      if (d && (m === 0 || m === 2 || m === GOLF_MODE)) {
         if (m !== GOLF_MODE) {
-          this.bodies.push({ id: `player:${r.id}`, x: r.drawn.x, y: r.drawn.y, z: r.drawn.z, r: 0.4, protected: protectedPlayer });
+          const body = place(r.body ??= { id: `player:${r.id}`, r: 0.4 }, d.x, d.y, d.z);
+          body.protected = protectedPlayer;
+          bodies.push(body);
         }
-        targets.push({ id: r.id, kind: 'player', ...r.drawn, r: 0.36, h: m === 2 ? 0.8 : 1.8, protected: protectedPlayer });
+        const t = place(r.target ??= { id: r.id, kind: 'player', r: 0.36 }, d.x, d.y, d.z, d.heading);
+        t.h = m === 2 ? 0.8 : 1.8;
+        t.protected = protectedPlayer;
+        targets.push(t);
       }
-      const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
       if (v) {
         const size = VEHICLES[v.kind];
-        targets.push({ id: v.id, kind: 'vehicle', x: v.x, y: v.y, z: v.z, r: size.width / 2, h: size.height,
-          speed: v.speed, protected: protectedPlayer || v.protected });
+        const t = place(r.car ??= { kind: 'vehicle' }, v.x, v.y, v.z);
+        t.id = v.id; t.r = size.width / 2; t.h = size.height; t.speed = v.speed;
+        t.protected = protectedPlayer || v.protected;
+        targets.push(t);
       }
-      if (host && r.drawn && r.heat > 0) {
+      if (host && d && r.heat > 0) {
         const indoors = m === 3 && !r.state.protected && !noCombatZoneAt(roam.world, r.state.x, r.state.z);
         if (!protectedPlayer || indoors) {
-          const ground = roam.world.heightAt(r.drawn.x, r.drawn.z);
-          const grounded = v ? v.kind !== 'heli' || (v.landed && v.y - ground < 1.25) : m === 0 && r.drawn.y - ground < 0.5;
-          suspects.push({ id: r.id, ...r.drawn, level: r.heat, inVehicle: !!v, indoors, grounded, speed: v?.speed ?? 0 });
+          const ground = roam.world.heightAt(d.x, d.z);
+          const grounded = v ? v.kind !== 'heli' || (v.landed && v.y - ground < 1.25) : m === 0 && d.y - ground < 0.5;
+          suspects.push({ id: r.id, x: d.x, y: d.y, z: d.z, heading: d.heading, level: r.heat, inVehicle: !!v, indoors, grounded, speed: v?.speed ?? 0 });
         }
       }
     }
     // Send the four palette indices separately so old clients still understand positions.
-    if (others && roam.cityLook && roam.cityLook !== this.sentLook && now >= (this.nextLookAt ?? 0)) {
+    if (live && others && roam.cityLook && roam.cityLook !== this.sentLook && now >= (this.nextLookAt ?? 0)) {
       this.nextLookAt = now + 500;
       if (this.sendLiveEv({ k: 'appearance', look: roam.cityLook, style: roam.wardrobe })) this.sentLook = roam.cityLook;
     }
@@ -979,12 +1053,29 @@ export class RoamNet {
     // The ambient world.
     const sys = roam.systems;
     if (!host) {
-      if (this.pendingEnt) { this.applyEnt(this.pendingEnt); this.pendingEnt = null; }
+      const glides = this.glides ??= { cars: new Glide(), peds: new Glide(), police: new Glide(), units: [] };
+      glides.cars.lift(sys.traffic.cars);
+      glides.peds.lift(sys.peds.peds);
+      glides.police.lift(this.policeCars());
+      if (this.pendingEnt) {
+        this.applyEnt(this.pendingEnt);
+        this.pendingEnt = null;
+        glides.cars.replaced(sys.traffic.cars);
+        glides.peds.replaced(sys.peds.peds);
+        glides.police.replaced(this.policeCars());
+      }
       const ctx = roam.systemsContext();
       sys.traffic.setObstacles(ctx.obstacles);
       sys.traffic.step(dt);
       sys.peds.step(dt, { players: [], observers: ctx.players, vehicles: ctx.movers });
-    } else {
+      glides.cars.lay(sys.traffic.cars, dt);
+      glides.peds.lay(sys.peds.peds, dt);
+      glides.police.lay(glides.units, dt);
+      glides.cars.end();
+      glides.peds.end();
+      glides.police.end();
+    } else if (live) {
+      this.fitCity(now);
       if (others && roam.paused) sys.update(dt, roam.systemsContext());
       // With one guest, the relay still needs world updates for the next visit.
       const interval = others ? 1000 / NET.entHz : 2000;
@@ -992,6 +1083,7 @@ export class RoamNet {
         this.publishEntities();
       }
     }
+    if (!live) return;
     if (now - this.sentPosAt >= 1000 / NET.posHz - 0.5) {
       this.sentPosAt = now;
       const p = this.myWire();
@@ -999,9 +1091,83 @@ export class RoamNet {
       if (stage !== this.sentGolfStage) this.sentGolfPose = null;
       this.sentGolfStage = stage;
       s.sendPos(p);
-      this.count('out', { t: 'pos', p });
     }
     this.publishGolfPose(now);
+    this.measure(now, dt);
+  }
+
+  /** The police cars as last drawn, in one reused list. */
+  policeCars() {
+    const list = this.glides.units;
+    list.length = 0;
+    for (const u of this.roam.systems.police?.units ?? nowhere) if (u.vehicle) list.push(u.vehicle);
+    return list;
+  }
+
+  /** Back from fitCity's numbers to this device's own. */
+  ownSize() {
+    const { traffic, peds } = this.roam.systems;
+    if (!this.ownCity) return;
+    traffic.maxCars = this.ownCity.cars;
+    peds.max = this.ownCity.peds;
+    this.areas = 1;
+  }
+
+  /**
+   * As the host: cars and people for every part of town in use, not one town's worth shared out among all. Only a
+   * computer that runs its own city well takes on more; when it stops doing so, the extra ones drive home.
+   */
+  fitCity(now) {
+    if (now < (this.nextFit ?? 0)) return;
+    this.nextFit = now + 2000;
+    const { traffic, peds } = this.roam.systems;
+    if (!num(traffic.maxCars) || !num(peds.max)) return;
+    const own = this.ownCity ??= { cars: traffic.maxCars, peds: peds.max };
+    let areas = 1;
+    const h = this.health, well = !!h && h.fps >= 45 && h.rough < 0.15;
+    if (!well && this.areas > 1) this.fitAgain = now + 60000; // too much for this computer: not again for a while
+    if (own.cars >= 20 && well && now >= (this.fitAgain ?? 0)) {
+      const p = this.roam.player, seen = [[p.x, p.z]];
+      for (const r of this.remote.values()) {
+        if (!r.connected || !r.drawn || !r.state || r.state.mode === 3) continue;
+        const { x, z } = r.drawn;
+        if (!seen.some((q) => Math.hypot(q[0] - x, q[1] - z) < NET.areaMetres)) seen.push([x, z]);
+      }
+      areas = Math.min(seen.length, (this.areas ?? 1) + 1); // one part of town at a time
+    }
+    this.areas = areas;
+    const more = 1 + NET.areaShare * (areas - 1);
+    traffic.maxCars = Math.min(Math.max(own.cars, NET.caps.tr), Math.round(own.cars * more));
+    peds.max = Math.min(Math.max(own.peds, NET.caps.pd), Math.round(own.peds * more));
+  }
+
+  /** How this device keeps up, over the last few seconds, and what the connection carries. */
+  measure(now, dt) {
+    const m = this.run ??= { since: now, last: now, frames: 0, long: 0, time: 0 };
+    const gap = now - m.last;
+    m.last = now;
+    if (gap > 1000) { m.since = now; m.frames = m.long = m.time = 0; return; } // the tab was hidden or the device asleep
+    m.frames += 1;
+    m.time += dt * 1000;
+    if (gap > 60) m.long += gap;
+    const span = now - m.since;
+    if (span < 2000) return;
+    this.health = { fps: Math.round(m.frames * 1000 / span), rough: Math.round(m.long / span * 100) / 100, pace: Math.round(m.time / span * 100) / 100 };
+    m.since = now;
+    m.frames = m.long = m.time = 0;
+    const bytes = this.session.bytes, t = this.traffic;
+    if (!bytes || !t) return;
+    t.inBps = Math.max(0, Math.round((bytes.in - t.in) * 1000 / span));
+    t.outBps = Math.max(0, Math.round((bytes.out - t.out) * 1000 / span));
+    t.in = bytes.in;
+    t.out = bytes.out;
+  }
+
+  /** For the heartbeat (net.js): the relay lets a device that runs the city well run it for everyone. */
+  report() {
+    const hidden = globalThis.document?.visibilityState === 'hidden';
+    if (!this.health && !hidden) return null;
+    return { fps: 0, ...this.health, hidden, cars: this.ownCity?.cars ?? this.savedMaxCars ?? this.roam.systems.traffic.maxCars };
   }
 
   /** Roam's systemsContext seam: remote players matter to traffic and pedestrians as the local one does. */
@@ -1010,15 +1176,17 @@ export class RoamNet {
     for (const r of this.remote.values()) {
       const d = r.drawn;
       if (!d || !r.connected || !r.state || r.state.mode === 3) continue;
-      ctx.players.push({ id: r.id, onFoot: r.state?.mode === 0, x: d.x, y: d.y, z: d.z, heading: d.heading });
+      const seen = place(r.seen ??= { id: r.id }, d.x, d.y, d.z, d.heading);
+      seen.onFoot = r.state.mode === 0;
+      ctx.players.push(seen);
       const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
       if (v) {
         const size = VEHICLES[v.kind] ?? VEHICLES.car;
-        const mover = pedestrianMover(v, size);
+        const mover = r.mover = pedestrianMover(v, size, r.mover);
         if (!mover.airborne) ctx.obstacles.push(mover);
         ctx.movers.push(mover);
       } else if (r.state.mode !== 5) {
-        ctx.obstacles.push({ x: d.x, y: d.y, z: d.z, r: 0.6 });
+        ctx.obstacles.push(place(r.mass ??= { r: 0.6 }, d.x, d.y, d.z));
       }
     }
   }
@@ -1026,8 +1194,15 @@ export class RoamNet {
   /** Roam's draw seam: add everyone else to the people batch; name tags follow. */
   drawPeople(people) {
     const roam = this.roam;
-    const tags = [];
-    const golfers = [];
+    const tags = this.tagRows ??= [], golfers = this.golfers ??= [];
+    tags.length = golfers.length = 0;
+    const eye = roam.camera?.position ?? roam.player;
+    const tag = (r, x, y, z) => {
+      const row = place(r.tag ??= { id: r.id }, x, y, z);
+      row.name = r.name;
+      row.color = r.color;
+      tags.push(row);
+    };
     if (this.session && roam.player.mode !== 'interior') {
       const t = roam.time ?? 0;
       for (const r of this.remote.values()) {
@@ -1035,24 +1210,31 @@ export class RoamNet {
         const st = r.state;
         if (!r.connected || !d || !st || st.mode === 3) continue;
         if (roam.player.mode === 'golf' && this.match?.members.has(r.id)) continue;
-        const id = 'remote:' + r.id;
+        const distance = Math.sqrt((d.x - eye.x) ** 2 + (d.z - eye.z) ** 2);
+        if (distance > NET.drawMetres) continue;
+        const who = r.person ??= { ...r.wardrobe, id: 'remote:' + r.id };
+        who.look = r.look;
+        who.greeting = who.danceBeat = undefined; // of an emote in an earlier frame
         const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
         let y = d.y;
         if (r.golfStage === GOLF_STAGE.address || r.golfStage === GOLF_STAGE.flight) {
-          const eye = roam.camera?.position ?? roam.player;
-          const distance = Math.hypot(d.x - eye.x, d.z - eye.z);
           if (distance <= GOLF_VIEW_DISTANCE) golfers.push({ id: r.id, color: r.color, ...d, distance,
-            club: r.golfPose?.club ?? 0, swing: r.golfPose?.swing ?? 0, who: { ...r.wardrobe, id, look: r.look, t } });
-          tags.push({ id: r.id, name: r.name, color: r.color, x: d.x, y: y + 2.03, z: d.z });
+            club: r.golfPose?.club ?? 0, swing: r.golfPose?.swing ?? 0, who: { ...r.wardrobe, id: who.id, look: r.look, t } });
+          tag(r, d.x, y + 2.03, d.z);
           continue;
         }
         if (v) {
-          if (!VEHICLES[v.kind]?.openCabin) { tags.push({ id: r.id, name: r.name, color: r.color, x: v.x, y: v.y + 2.4, z: v.z }); continue; }
+          if (!VEHICLES[v.kind]?.openCabin) { tag(r, v.x, v.y + 2.4, v.z); continue; }
           const [sx, sy, sz] = roam.seatOffsets?.[v.kind]?.[0] ?? [0.3, 0.9, 0.2];
           const c = Math.cos(v.heading);
           const sn = Math.sin(v.heading);
-          people.add({ ...r.wardrobe, id, x: v.x + sx * c - sz * sn, y: v.y + sy, z: v.z + sx * sn + sz * c, heading: v.heading, anim: 'sit', lowSeat: VEHICLES[v.kind].seatHeight < .4, t, look: r.look });
           y = v.y + sy;
+          place(who, v.x + sx * c - sz * sn, y, v.z + sx * sn + sz * c, v.heading);
+          who.anim = 'sit';
+          who.lowSeat = VEHICLES[v.kind].seatHeight < .4;
+          who.t = t;
+          who.guard = who.leftHand = who.punch = who.weapon = who.reloadProgress = who.ringPose = undefined;
+          people.add(who);
         } else {
           if (st.mode === 2) y = roam.world.waterAt?.(d.x, d.z)?.level ?? d.y;
           const anim = st.mode === 5 ? 'down' : st.anim === 'sit' && st.mode !== 1 ? 'idle' : st.anim;
@@ -1063,18 +1245,26 @@ export class RoamNet {
             : null;
           const reloadProgress = weapon && hasPose && pose >= HELD_WEAPONS.length
             ? clamp((t - r.reloadAt) / WEAPONS[weapon].reload, 0, 1) : 0;
-          people.add({ ...r.wardrobe, id, x: d.x, y, z: d.z, heading: d.heading, anim, t: t + r.seat * 0.41,
-            guard: st.mode === 0 && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
-              * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0, leftHand: r.leftHand,
-            punch: st.mode === 0 ? (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS : 1,
-            look: r.look, weapon: weapon ?? (st.mode === 0 ? r.carry ?? null : null), reloadProgress,
-            ringPose: !weapon && st.mode === 0 && r.carry ? roam.arms?.remotePose?.(r) : undefined, ...roam.together?.theirs(r, anim) });
+          const standing = st.mode === 0;
+          place(who, d.x, y, d.z, d.heading);
+          who.anim = anim;
+          who.lowSeat = undefined;
+          who.t = t + r.seat * 0.41;
+          who.guard = standing && !weapon && r.punchAt != null ? clamp((t - (r.guardAt ?? t)) / .12, 0, 1)
+            * clamp((1.35 - (t - r.punchAt)) / .45, 0, 1) : 0;
+          who.leftHand = r.leftHand;
+          who.punch = standing ? (t - (r.punchAt ?? -Infinity)) / PUNCH_SECONDS : 1;
+          who.weapon = weapon ?? (standing ? r.carry ?? null : null);
+          who.reloadProgress = reloadProgress;
+          who.ringPose = !weapon && standing && r.carry ? roam.arms?.remotePose?.(r) : undefined;
+          Object.assign(who, roam.together?.theirs(r, anim)); // a wave, a dance (emotes.js)
+          people.add(who);
         }
-        tags.push({ id: r.id, name: r.name, color: r.color, x: v?.x ?? d.x, y: y + 2.15, z: v?.z ?? d.z });
+        tag(r, v?.x ?? d.x, y + 2.15, v?.z ?? d.z);
       }
       roam.together?.ride.draw(people, tags);
     }
-    golfers.sort((a, b) => a.distance - b.distance);
+    if (golfers.length > 1) golfers.sort((a, b) => a.distance - b.distance);
     roam.game?.drawObservedGolfers?.(golfers.slice(0, MAX_GOLF_OBSERVERS), roam.time);
     for (const g of golfers) roam.game?.observers?.get(g.id)?.person(people, g.who); // golfer.js
     this.tags?.update(tags, roam.player, roam.camera?.position);
@@ -1236,24 +1426,20 @@ export class RoamNet {
     }).sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0));
   }
 
-  count(dir, msg) {
-    const t = this.traffic;
-    try { t[dir] += JSON.stringify(msg).length; } catch { /* not serialisable: ignore */ }
-    const now = this.now();
-    if (now - t.since >= 2000) {
-      const s = (now - t.since) / 1000;
-      t.inBps = Math.round(t.in / s);
-      t.outBps = Math.round(t.out / s);
-      t.in = 0;
-      t.out = 0;
-      t.since = now;
-    }
-  }
-
   stats() {
     return { online: this.online, host: this.isHost, remotes: this.remotes().length, inBps: this.traffic.inBps, outBps: this.traffic.outBps,
+      pingMs: num(this.session?.ping) ? Math.round(this.session.ping) : null,
       snapshotAgeMs: this.lastEntAt === null ? null : Math.round(this.now() - this.lastEntAt) };
   }
+}
+
+/** Fill in where a reused row stands. */
+function place(row, x, y, z, heading) {
+  row.x = x;
+  row.y = y;
+  row.z = z;
+  if (heading !== undefined) row.heading = heading;
+  return row;
 }
 
 /** A stable look for a seat, indexed modulo the people palette sizes. */

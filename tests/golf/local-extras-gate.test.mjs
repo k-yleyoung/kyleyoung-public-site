@@ -239,6 +239,55 @@ test('in the Roadster, X boosts without flashing the hazards and the help hides 
   assert.equal(key('KeyX').defaultPrevented, false, 'other cars keep X for the hazards');
 });
 
+test('on a touch screen the Roadster flies with Lift, Hold, Boost and Flip above the pedals', () => {
+  const r = fakeRoam(), car = { id: 'exotic:tesla', x: 0, z: 0, y: 0, speed: 0, heading: 0 };
+  let mine = car;
+  r.input.touch = true;
+  r.touch = { plan: { top: 200, buttons: { gas: { x: 310, w: 66 } }, dash: { x: 14, w: 150, up: 120 } }, held: new Set(), lefty: false };
+  r.myVehicle = () => mine;
+  const roadster = new Roadster(r), press = (name) => roadster.pad.children.find((b) => b.textContent === name);
+  const finger = { pointerId: 1, preventDefault() {} };
+  const fly = (seconds) => { for (let t = 0; t < seconds; t += 1 / 60) roadster.step(car, {}, 1 / 60); };
+  tick();
+  assert.equal(roadster.pad.style.display, 'grid');
+  assert.equal(roadster.pad.style.bottom, '200px');
+  assert.equal(roadster.pad.style.gridTemplateColumns, 'repeat(4,47px)', 'the row ends where the dash begins');
+  r.touch.plan.buttons.gas = { x: 280, w: 66 }; // a 360 px phone: no room for four fingers side by side
+  tick();
+  assert.equal(roadster.pad.style.gridTemplateColumns, 'repeat(2,58px)');
+  r.touch.plan.dash = { x: 338, w: 168, up: 9 }; // landscape: the dash is below
+  tick();
+  assert.equal(roadster.pad.style.gridTemplateColumns, 'repeat(4,58px)');
+  press('Lift').onpointerdown(finger);
+  fly(2);
+  press('Lift').onpointerup(finger);
+  assert.ok(roadster.hover > 10, `${roadster.hover} m`);
+  press('Hold').onpointerdown(finger);
+  fly(0.5);
+  const height = roadster.hover;
+  fly(0.5);
+  assert.ok(Math.abs(roadster.hover - height) < 1);
+  // Browsers send no click for a finger that joins others: the press itself has to do it, and once.
+  press('Flip').onpointerdown(finger);
+  press('Flip').onclick({ detail: 1 });
+  assert.equal(roadster.flip.kind, 'back');
+  assert.equal(roadster.flips, 1);
+  assert.ok(roadster.keys.has('ShiftLeft'), 'Hold is still held');
+  press('Flip').onclick({ detail: 0 }); // a keyboard or a screen reader
+  assert.equal(roadster.flips, 2);
+  tick();
+  assert.doesNotMatch(roadster.help.textContent, /Space|Shift/, 'no key names on a phone');
+  r.paused = true;
+  tick();
+  assert.equal(roadster.pad.style.display, 'none');
+  assert.equal(roadster.keys.size, 0, 'a button hidden under a finger lets go');
+  r.paused = false;
+  mine = null;
+  tick();
+  assert.equal(roadster.pad.style.display, 'none');
+  assert.equal(car.y, 0, 'getting out drops the car back onto the ground');
+});
+
 test('city toasts: at most three at once and no repeat of the one on screen', () => {
   const hud = Object.create(RoamHud.prototype);
   hud.toasts = new El('div');

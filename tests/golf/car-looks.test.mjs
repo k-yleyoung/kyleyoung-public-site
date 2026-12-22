@@ -204,3 +204,14 @@ test('every closed cabin shows its roof edge above the windscreen, with the mirr
     cockpit.dispose();
   }
 });
+
+test('trim, hands, wheel and hood of a cabin share one shader', () => {
+  const cockpit = buildVehicleCockpit('pickup'), keys = new Set();
+  for (const name of ['cockpit trim', 'cockpit steering wheel', 'cockpit hood']) {
+    const { material } = cockpit.group.getObjectByName(name);
+    assert.equal(material.type, 'MeshPhongMaterial');
+    keys.add(`${material.customProgramCacheKey()} ${material.vertexColors} ${material.onBeforeCompile}`);
+  }
+  assert.equal(keys.size, 1);
+  cockpit.dispose();
+});

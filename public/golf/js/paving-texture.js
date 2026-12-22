@@ -7,7 +7,7 @@
 //   B  crushed stone: angular pieces, each with its own tone and tilt, dark gaps
 //   A  signed distance to a wandering crack network, +-PAVING_CRACK texels over the full range
 //
-// Every channel averages 0.5. mat-paving.js reads it at several turned scales.
+// R, G and B average 0.5, and A has about as much of one sign as of the other. mat-paving.js reads it at several turned scales.
 import * as THREE from 'three';
 
 export const PAVING_CRACK = 6;
@@ -138,7 +138,7 @@ function cracks(size, rnd) {
     for (let i = 0; i < size; i++) secant[i] = 1 / Math.hypot(1, (path[(i + 3) % size] - path[(i - 3 + size) % size]) / 6);
     for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) {
       const o = i * step + j * stride, d = j - path[i];
-      if (d > 0) side[o] = -side[o];
+      if (Math.floor(d / size) & 1) side[o] = -side[o]; // a line that wanders over the tile's edge comes back on the other side
       const near = Math.abs(d - size * Math.round(d / size)) * secant[i];
       if (near < out[o]) out[o] = near;
     }
