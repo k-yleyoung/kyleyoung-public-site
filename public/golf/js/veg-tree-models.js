@@ -399,6 +399,9 @@ export function envelopeRadius(envelope, y) {
 //            the middle of the crown (broadleaves and pines)
 //   bands    stacked frustums about the leader: spruce tiers, the cedar column
 export const HULL_INSET = .74;
+// Crowns are wider than tall in crown units' terms of shading: squash y a little when
+// taking the direction from the crown centre.
+const CROWN_SQUASH = new THREE.Vector3(1, 1.25, 1);
 
 /** Distance from the hull centre to its surface along a unit direction (0 if it misses). */
 export function hullRadius(hull, dir) {
@@ -683,10 +686,12 @@ export function treeSkeleton(species, variant = 0, density = 1) {
     p.y = THREE.MathUtils.clamp(p.y, -.97, .97);
     let lobe = lobes[0], near = Infinity;
     for (const l of lobes) { const d = l.centre.distanceToSquared(p); if (d < near) { near = d; lobe = l; } }
-    // Below the middle, sprays hang out flat so their leaves face the ground.
-    const up = dir.y < 0 ? dir.clone().setY(dir.y * .2 - .15).normalize()
+    // Below the middle, sprays hang out and down, smaller: their leaves face the ground
+    // without one broad flat sheet showing from below.
+    const up = dir.y < 0 ? dir.clone().setY(dir.y * .6 - .1).normalize()
       : dir.clone().addScaledVector(new THREE.Vector3(0, 1, 0), .5).normalize();
-    clusters.push({ p, up, flex: 1, phase: lobe.phase, size: species.card * (1.1 + .45 * random()), out: dir.clone(), lobe });
+    const size = species.card * (1.1 + .45 * random()) * (dir.y < -.2 ? .8 : 1);
+    clusters.push({ p, up, flex: 1, phase: lobe.phase, size, out: dir.clone(), lobe });
   }
   return { branches, clusters, lobes, hull };
 }
@@ -808,30 +813,39 @@ class Builder {
         best.r = r;
       });
       const axes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-      const corner = [[.28, .5], [.72, .5], [.5, .28], [.5, .72], [.72, .72], [.28, .28]];
       const faces = [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [0, 4, 3], [4, 1, 3], [1, 5, 3], [5, 0, 3]];
+      // Each face has its own three corners, at fixed places in the clump cell's dense
+      // middle: the shader reads them back as the distance to the face's edges and frays
+      // the edges that turn away from the view.
+      const corners = [[.28, .28], [.72, .28], [.28, .72]];
       for (const { sphere, k } of masses) {
         const turn = (k * 2.39996) % TAU, cos = Math.cos(turn), sin = Math.sin(turn);
-        const ids = axes.map(([x, y, z], v) => {
-          const n = new THREE.Vector3(x * cos - z * sin, y, x * sin + z * cos);
+        // Each mass is tipped and its corners pulled in or out a little, so the masses do
+        // not repeat one diamond outline across the crown.
+        const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.cos(k * 1.7), 0, Math.sin(k * 1.7)), .45 * Math.sin(k * 4.1));
+        const tips = axes.map(([x, y, z], t) => {
+          const n = new THREE.Vector3(x * cos - z * sin, y, x * sin + z * cos).applyQuaternion(tilt);
+          const reach = 1.3 * (.82 + .36 * ((Math.sin(k * 12.9898 + t * 78.233) * 43758.5453) % 1 + 1) % 1);
           // Tips at 1.3 r put the faces about at the sphere: the mass is as large as its lobe.
           // The lower tip is shallower, so a crown's underside is a gently domed ceiling
           // of masses rather than a row of hanging diamonds.
-          const p = sphere.c.clone().addScaledVector(n, sphere.r * 1.3).setY(sphere.c.y + n.y * sphere.r * (n.y < 0 ? .86 : 1.12));
+          const p = sphere.c.clone().addScaledVector(n, sphere.r * reach).setY(sphere.c.y + n.y * sphere.r * reach * (n.y < 0 ? .66 : .86));
           p.x = THREE.MathUtils.clamp(p.x, -1, 1); p.z = THREE.MathUtils.clamp(p.z, -1, 1);
           p.y = THREE.MathUtils.clamp(p.y, -.98, .99);
-          // Deeper masses and their undersides sit in the crown's own shade.
-          const depth = Math.min(1, sphere.c.clone().sub(hull.centre).length() / .8);
+          // The shader lights the masses mostly by the whole crown's roundness, so they meet
+          // without creases; shade follows where a corner is in the crown, not its mass.
+          const out = p.clone().sub(hull.centre).multiply(CROWN_SQUASH);
+          const smooth = out.lengthSq() > 1e-6 ? out.normalize().multiplyScalar(.75).addScaledVector(n, .25).normalize() : n;
+          const depth = Math.min(1, p.clone().sub(hull.centre).length() / .9);
           const height = (p.y + 1) / 2;
-          return this.vertex(p, n, u0 + .25 * corner[v][0], v0 + .25 * corner[v][1], 3,
-            (.5 + .22 * depth + .2 * Math.max(0, n.y) - .12 * Math.max(0, -n.y)) * (.85 + .2 * height),
-            [height, .5 * height, phase + k * .13, 0], (k * .618) % 1);
+          return { p, n, height, shade: (.46 + .3 * depth + .16 * Math.max(0, smooth.y) - .1 * Math.max(0, -smooth.y)) * (.85 + .2 * height) };
         });
-        for (const [a, b, c] of faces) {
-          const pa = new THREE.Vector3().fromArray(this.pos, ids[a] * 3);
-          const n = new THREE.Vector3().fromArray(this.pos, ids[b] * 3).sub(pa).cross(new THREE.Vector3().fromArray(this.pos, ids[c] * 3).sub(pa));
-          const out = pa.clone().sub(sphere.c);
-          if (n.dot(out) < 0) this.index.push(ids[a], ids[c], ids[b]); else this.index.push(ids[a], ids[b], ids[c]);
+        for (let [a, b, c] of faces) {
+          const n = tips[b].p.clone().sub(tips[a].p).cross(tips[c].p.clone().sub(tips[a].p));
+          if (n.dot(tips[a].p.clone().sub(sphere.c)) < 0) [b, c] = [c, b];
+          const ids = [a, b, c].map((t, j) => this.vertex(tips[t].p, tips[t].n, u0 + .25 * corners[j][0], v0 + .25 * corners[j][1], 3,
+            tips[t].shade, [tips[t].height, .5 * tips[t].height, phase + k * .13, 0], (k * .618) % 1));
+          this.index.push(...ids);
         }
       }
       return this.pos.length / 3 - first;
@@ -877,12 +891,22 @@ class Builder {
   }
 }
 
-// Scale the template so its widest leaves reach x, z = +-1 and it stays within y -1..1.
-function normalize(geometry) {
+// Scale the template so its leaves fill the unit circle in plan, the surveyed crown radius,
+// and it stays within y -1..1. Fitting broadleaf crowns to a box instead let them reach 1.4
+// radii on their diagonals; only the tips of the outermost sprays (the last 2 % of leaf
+// corners, mostly the cut-out ends of their cards) now pass the radius. Conifers, already
+// round in plan and capped below their surveyed radius, keep the box fit. `fit` reuses
+// another level of detail's scale.
+function normalize(geometry, fit = null, round = true) {
+  const pos = geometry.attributes.position, nrm = geometry.attributes.normal, kind = geometry.attributes.aFoliage;
+  const reach = [];
+  for (let i = 0; i < pos.count; i++) if (kind.getX(i) > .5) reach.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+  reach.sort((a, b) => a - b);
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox;
-  const sx = 1 / Math.max(-min.x, max.x, .2), sz = 1 / Math.max(-min.z, max.z, .2);
-  const pos = geometry.attributes.position, nrm = geometry.attributes.normal;
+  const widest = reach.length ? reach[Math.floor(reach.length * .98)] : Math.max(-min.x, max.x, -min.z, max.z);
+  const [sx, sz] = fit ?? (round ? [1 / Math.max(widest, .2), 1 / Math.max(widest, .2)]
+    : [1 / Math.max(-min.x, max.x, .2), 1 / Math.max(-min.z, max.z, .2)]);
   for (let i = 0; i < pos.count; i++) {
     pos.setX(i, pos.getX(i) * sx);
     pos.setZ(i, pos.getZ(i) * sz);
@@ -918,13 +942,7 @@ export function nearTreeGeometry(skeleton, species, lowDetail = false) {
   const clump = atlasCell(species.leaf, true);
   b.hull(skeleton.hull, skeleton.hull.type === 'spheres' ? (lowDetail ? 18 : 64) : (lowDetail ? 8 : 10), clump);
   const outward = new THREE.Vector3();
-  // Dense clump cards on every sub-crown give the surface its larger leaf masses.
-  skeleton.lobes.forEach((lobe, i) => {
-    const out = new THREE.Vector3(lobe.centre.x, .25, lobe.centre.z).normalize();
-    const p = lobe.centre.clone().addScaledVector(out, lobe.radius * .25);
-    const up = new THREE.Vector3(out.x * .5, 1, out.z * .5).normalize();
-    b.sprays(p, up, lobe.radius * 2.1, clump, out, clusterLight(species, p) * .9, 1, lobe.phase, (i * .37) % 1, 2, needle);
-  });
+  // The hull is the crown's body; no large clump cards cut through it in flat panels.
   skeleton.clusters.forEach((cl, i) => {
     if (lowDetail && i % 3 === 2) return;
     if (cl.out) outward.copy(cl.out);
@@ -933,7 +951,36 @@ export function nearTreeGeometry(skeleton, species, lowDetail = false) {
     const seed = ((i * 0.6180339887) % 1);
     b.sprays(cl.p, cl.up, cl.size * (lowDetail ? 1.25 : 1), cell, outward, clusterLight(species, cl.p, cl.out), cl.flex, cl.phase, seed, 2, needle);
   });
-  return normalize(b.geometry());
+  if (!lowDetail && skeleton.hull.type === 'spheres') veil(b, skeleton, species, cell, needle);
+  return normalize(b.geometry(), null, !species.conifer);
+}
+
+// Near crowns spend what is left of their triangles on a veil of smaller sprays lying on the
+// leaf masses, most on the sides and underside a passer-by looks at: up close the masses'
+// faces then show leaf clumps with their own outlines, not flat planes.
+const NEAR_VEIL_BUDGET = 1900;
+function veil(b, skeleton, species, cell, needle) {
+  const { hull } = skeleton;
+  const room = Math.floor((NEAR_VEIL_BUDGET - b.index.length / 3) / 4);
+  const dir = new THREE.Vector3(), up = new THREE.Vector3();
+  let seed = (skeleton.clusters.length * 7919 + hull.spheres.length * 104729) % 2147483647 || 1;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let k = 0, made = 0; k < room * 3 && made < room; k++) {
+    // Even directions on the sphere (golden spiral), the top third skipped half the time:
+    // the outer sprays already crowd the sunlit top.
+    const y = 1 - 2 * (k + .5) / (room * 3), s = Math.sqrt(1 - y * y), az = k * 2.39996;
+    dir.set(s * Math.cos(az), y, s * Math.sin(az));
+    if ((y > .45 && random() < .6) || random() < .55) continue;
+    const reach = hullRadius(hull, dir);
+    if (reach <= 0) continue;
+    const p = hull.centre.clone().addScaledVector(dir, reach * (.98 + .08 * random()));
+    p.x = THREE.MathUtils.clamp(p.x, -1, 1); p.z = THREE.MathUtils.clamp(p.z, -1, 1);
+    p.y = THREE.MathUtils.clamp(p.y, -.97, .97);
+    // The sprays lean out from the mass, so they are seen face on from below and the side.
+    up.copy(dir).addScaledVector(new THREE.Vector3(0, 1, 0), .35).normalize();
+    b.sprays(p, up, species.card * (.75 + .3 * random()), cell, dir, clusterLight(species, p, dir) * .92, 1, random(), random(), 2, needle);
+    made++;
+  }
 }
 
 // Every other point of a branch: mid-distance limbs need only their bends.
@@ -945,7 +992,8 @@ function thin(branch) {
 
 const MID_BUDGET = 316;
 /** Mid model: leaders, a coarse crown hull and large clump cards on the sub-crowns. */
-export function midTreeGeometry(skeleton, species) {
+// `fit`: the near tree's scale, so the two levels of detail are the same size.
+export function midTreeGeometry(skeleton, species, fit = null) {
   const b = new Builder();
   const triangles = () => b.index.length / 3;
   for (const branch of skeleton.branches) if (branch.order === 0) b.tube(thin(branch), 3);
@@ -953,18 +1001,15 @@ export function midTreeGeometry(skeleton, species) {
   const cell = atlasCell(species.leaf, true);
   const outward = new THREE.Vector3();
   if (skeleton.hull.type === 'spheres') {
-    // Leaf masses for the largest sub-crowns, then clump cards for the outermost.
-    b.hull(skeleton.hull, Math.min(skeleton.lobes.length, Math.floor((MID_BUDGET - triangles()) * .75 / 8)), cell);
+    // Leaf masses for the sub-crowns, then the near model's outer sprays, thinned evenly
+    // and enlarged, so the outline stays ragged without large flat panels.
+    b.hull(skeleton.hull, Math.min(skeleton.hull.spheres.length, Math.floor((MID_BUDGET - triangles()) * .6 / 8)), cell);
     const room = Math.max(0, Math.floor((MID_BUDGET - triangles()) / 4));
-    const ranked = skeleton.lobes.map((lobe, i) => ({ lobe, i, rank: lobe.radius * (.6 + Math.hypot(lobe.centre.x, lobe.centre.z) + .5 * Math.max(0, lobe.centre.y)) }))
-      .sort((p, q) => q.rank - p.rank).slice(0, room);
-    for (const { lobe, i } of ranked) {
-      const a = i * 2.1 + Math.atan2(lobe.centre.z, lobe.centre.x);
-      const dir = new THREE.Vector3(Math.cos(a) * .7, .55, Math.sin(a) * .7).normalize();
-      const p = lobe.centre.clone().addScaledVector(dir, lobe.radius * .45);
-      outward.set(p.x, p.y * .3 + .3, p.z).normalize();
-      const up = dir.clone().add(new THREE.Vector3(0, .6, 0)).normalize();
-      b.sprays(p, up, lobe.radius * 2.2, cell, outward, clusterLight(species, p), 1, lobe.phase, (i * .37) % 1, 2, needle);
+    const step = skeleton.clusters.length / Math.max(1, room);
+    for (let k = 0; k < room && Math.floor(k * step) < skeleton.clusters.length; k++) {
+      const cl = skeleton.clusters[Math.floor(k * step)];
+      outward.copy(cl.out ?? cl.up);
+      b.sprays(cl.p, cl.up, cl.size * 1.7, cell, outward, clusterLight(species, cl.p, cl.out), cl.flex, cl.phase, (k * .37) % 1, 2, needle);
     }
   } else {
     // Conifers: the tiers or the column without their undersides, and clump cards on the rims.
@@ -983,7 +1028,7 @@ export function midTreeGeometry(skeleton, species) {
       }
     });
   }
-  return normalize(b.geometry());
+  return normalize(b.geometry(), fit, !species.conifer);
 }
 
 /** Shared trunk: a ribbed root flare tapering into a gently bowed bole, 0..1 tall. */
@@ -1026,11 +1071,12 @@ export function speciesTemplates(lowDetail = false) {
   return SPECIES.map((species) => {
     const variants = lowDetail ? 1 : (species.conifer || species.envelope === 'round' ? 1 : 2);
     const skeletons = Array.from({ length: variants }, (_, v) => treeSkeleton(species, v, lowDetail ? .7 : 1));
+    const near = skeletons.map(s => nearTreeGeometry(s, species, lowDetail));
     return {
       species,
       skeletons,
-      near: skeletons.map(s => nearTreeGeometry(s, species, lowDetail)),
-      mid: midTreeGeometry(skeletons[0], species),
+      near,
+      mid: midTreeGeometry(skeletons[0], species, near[0].userData.unitScale),
     };
   });
 }

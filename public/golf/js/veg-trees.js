@@ -22,11 +22,12 @@ import { createHedgeLeaves } from './veg-hedges.js';
 
 const FLAG = { conifer: 1, redbud: 2, crabapple: 4, keeps: 8 };
 
-// Leaf albedo calibration (linear RGB gains on the species, aerial and survey colour).
-// Street View canopies in Chillicothe read olive and fairly light: (92, 107, 72) sRGB on
-// average against (52, 80, 49) before this. Broadleaves gain most red and blue, so they
-// read yellow-green rather than blue-green; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [1.71, 1.16, 1.77], conifer: [1.42, 1.1, 1.42] };
+// Leaf albedo calibration (linear RGB gains on the species, aerial and survey colour), for
+// the clear-day sun and sky of terrain.js. Street View canopies in Chillicothe read mid,
+// fairly deep green, (92, 107, 72) sRGB on average, yellow-green only on sunlit tops.
+// Broadleaves gain most red and blue, so their shade reads green rather than blue-green
+// and their sun not acid yellow; conifers stay darker and cooler.
+export const LEAF_GAIN = { broad: [1.78, 1.24, 1.9], conifer: [1.44, 1.15, 1.56] };
 export function leafAlbedo(colour, conifer = false) {
   const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;

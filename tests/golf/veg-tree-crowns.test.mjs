@@ -123,3 +123,51 @@ test('summer leaf albedo is yellow-green and lighter than the old blue-green, co
   assert.ok(conifer / nc < broad / nb);
   for (const gain of Object.values(LEAF_GAIN)) assert.ok(gain[0] >= gain[1] && gain[2] >= gain[1], 'warmer and less saturated');
 });
+
+test('each leaf-mass face has its own three corners, so the shader can fray its edges', () => {
+  for (const { species, near, mid } of templates) {
+    for (const g of [near[0], mid]) {
+      const kind = g.attributes.aFoliage, uv = g.attributes.uv, index = g.index.array;
+      let faces = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        if (kind.getX(index[i]) !== 3 || species.conifer) continue;
+        faces++;
+        const corners = [0, 1, 2].map(k => {
+          const u = uv.getX(index[i + k]), v = uv.getY(index[i + k]);
+          return [((u * 4) % 1 - .28) / .44, ((v * 4) % 1 - .28) / .44].map(x => Math.round(x * 100) / 100).join(',');
+        }).sort();
+        assert.deepEqual(corners, ['0,0', '0,1', '1,0'], `${species.id} face corners ${corners}`);
+        assert.equal(new Set([index[i], index[i + 1], index[i + 2]]).size, 3);
+      }
+      if (!species.conifer) assert.ok(faces >= 8, species.id);
+    }
+  }
+});
+
+test('no large flat clump cards cut through the crown: every leaf card is spray-sized', () => {
+  for (const { species, near } of templates) {
+    const g = near[0], kind = g.attributes.aFoliage, pos = g.attributes.position;
+    let largest = 0;
+    for (let i = 0; i + 3 < pos.count; i++) {
+      if (![1, 2].includes(kind.getX(i))) continue;
+      // Cards are written as four consecutive corners.
+      if ([1, 2, 3].every(k => kind.getX(i + k) === kind.getX(i))) {
+        const a = new Vector3().fromBufferAttribute(pos, i), c = new Vector3().fromBufferAttribute(pos, i + 2);
+        largest = Math.max(largest, a.distanceTo(c));
+        i += 3;
+      }
+    }
+    // Sprays are at most about half a crown unit across; the old clump cards were twice that.
+    assert.ok(largest > 0 && largest < .9, `${species.id} card diagonal ${largest.toFixed(2)}`);
+  }
+});
+
+test('crowns are lit by the same clear-day sun and sky as the ground', async () => {
+  const { treeMaterials } = await import('../../public/golf/js/veg-tree-material.js');
+  const { GROUND_SUN, GROUND_AMBIENT } = await import('../../public/golf/js/terrain.js');
+  const band = [0, 80, 0, 1];
+  const materials = treeMaterials({ impostor: { texture: null, columns: 16 }, bands: { near: band, mid: band, trunk: band, far: band }, sunDirection: new Vector3(0, 1, 0) });
+  const u = materials.near.uniforms;
+  assert.deepEqual(u.uSunColor.value.toArray().map(v => +v.toFixed(4)), [...GROUND_SUN]);
+  assert.deepEqual(u.uAmbient.value.toArray().map(v => +v.toFixed(4)), [...GROUND_AMBIENT]);
+});

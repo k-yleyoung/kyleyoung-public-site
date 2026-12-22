@@ -8,7 +8,7 @@
 //                  leaves) plus 16 x fire damage level (0..15, see setTreeBurn)
 import * as THREE from 'three';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
-import { ATMOSPHERE_GLSL, NOISE_GLSL } from './terrain.js';
+import { ATMOSPHERE_GLSL, GROUND_AMBIENT, GROUND_SUN, NOISE_GLSL } from './terrain.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
@@ -226,24 +226,47 @@ void main() {
   // The crown hull (kind 3): a solid body of leaves inside the cards.
   bool hull = vKind > 2.5;
   float gap = 0.;
+  // Light the leaf masses mostly by the whole crown's roundness (from the crown centre),
+  // so neighbouring masses shade alike; their own normal only frays their outlines.
+  vec3 massN = normal;
+  if (hull) normal = normalize(mix(normalize(vLocal * vec3(1., 1.25, 1.)), normal, .3));
   if (leafCard) {
     vec2 leafUv = vLeafUv;
+    vec4 leaf;
     if (hull) {
-      // Hull facets span the middle of a clump cell; tile it three times across each
-      // facet (a mirrored, seamless triangle wave) so its leaves match the cards' size.
+      // The leaf masses take their leaves from the crown's own space, projected in the plane
+      // of each face, so no face shows its leaves stretched into streaks; the faces' seams
+      // lie on their frayed edges. A mirrored wave tiles the clump cell's dense middle
+      // about every 0.8 m.
       vec2 cell = floor(vLeafUv * 4.) * .25;
-      vec2 t = clamp((vLeafUv - cell) / .25 - .28, 0., .44) / .44 * 3.;
-      leafUv = cell + .25 * (.28 + .44 * (1. - abs(mod(t, 2.) - 1.)));
+      vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+      vec3 across = normalize(abs(faceN.y) < .9 ? cross(faceN, vec3(0., 1., 0.)) : cross(faceN, vec3(1., 0., 0.)));
+      vec2 q = vec2(dot(vLocal, across), dot(vLocal, cross(faceN, across))) * 1.25 + vSeed * 7.;
+      leaf = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q, 2.) - 1.))), -.35);
+      leafUv = vLocal.xz;
+    } else {
+      leaf = texture2D(tLeafAtlas, leafUv, -.35);
     }
-    vec4 leaf = texture2D(tLeafAtlas, leafUv, -.35);
     float id = leaf.g;
     bool twig = leaf.a > .5;
     if (hull) {
-      // Never see-through: gaps in the leaf texture read as deeper foliage. Only the rim,
-      // where the hull turns away from the view, frays so the outline stays leafy.
+      // Never see-through: gaps in the leaf texture read as deeper foliage. Toward the rim of
+      // each mass, where it turns away from the view, ever more of the leaves' own outline
+      // is cut out, so no mass ends in a straight edge.
       gap = 1. - smoothstep(.3, .6, leaf.r);
-      if (gap > .5 && 1. - abs(dot(normal, V)) > .64) discard;
-      if (twig || id < .004) id = fract(sin(dot(floor(leafUv * 512.), vec2(12.9898, 78.233))) * 43758.5453);
+      // Distance to the nearest edge of this face (0 on it, 1 in the middle), from the
+      // face's own corner coordinates, and how far the face itself turns from the view.
+      vec2 bc = (vLeafUv - floor(vLeafUv * 4.) * .25) / .25 - .28;
+      float edge = clamp(3. * min(min(bc.x, bc.y), .44 - bc.x - bc.y) / .44, 0., 1.);
+      vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+      float turned = 1. - abs(dot(faceN, V));
+      float cut = max(smoothstep(.42, .92, 1. - abs(dot(massN, V))),
+                      (1. - smoothstep(0., .55, edge)) * smoothstep(.15, .75, turned));
+      // Up close a mass is no flat sheet: the gaps between its leaves open, showing the
+      // darker far side of the mass and the masses behind it, as in the photos of near crowns.
+      cut = max(cut, .55 * (1. - smoothstep(16., 40., dist)));
+      if (leaf.r < cut * 1.15) discard;
+      if (twig || id < .004) id = fract(sin(dot(floor(leafUv * 40.), vec2(12.9898, 78.233))) * 43758.5453);
       twig = false;
     } else if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;  // empty parts of the card
     float alive = vSeason.x;
@@ -281,9 +304,15 @@ void main() {
     // Outer sprays are lit; inner ones sit in the shade of the crown.
     ao *= mix(.88, 1.06, leaf.b);
     if (hull) {
-      // The leaf masses are the crown's inner, shaded layer behind the sprays.
+      // The leaf masses are the crown's inner, shaded layer behind the sprays. Clumps of a
+      // metre or two, lit and shaded in turn, break up the masses' large faces.
+      vec3 c = vLocal + vSeed * 13.;
+      float clump = .5 + .25 * sin(dot(c, vec3(1.9, 1.3, -1.6))) * sin(dot(c, vec3(-1.2, 2.1, 1.4)))
+                       + .25 * sin(dot(c, vec3(3.7, -2.9, 2.3)) + 1.3);
       pigment *= mix(.94, .66, gap);
-      ao *= mix(.94, .72, gap);
+      ao *= mix(.94, .72, gap) * mix(.74, 1.12, clump);
+      // The inside of a mass, seen through its gaps, is in the crown's own shade.
+      if (!gl_FrontFacing) ao *= .6;
       translucent *= .35;
     }
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
@@ -302,8 +331,8 @@ void main() {
   // Sky light from above, warm light bounced off the lawn from below.
   float upness = clamp(normal.y * .5 + .5, 0., 1.);
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
-  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? ao * 1.3 : .92);
-  vec3 direct = uSunColor * wrap * wrap * (leafCard ? 2.5 : 1.5) * mix(leafCard ? .42 : .28, 1., crownSide) * mix(.45, 1., ao) * shade;
+  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? ao * 1.15 : .92);
+  vec3 direct = uSunColor * wrap * wrap * (leafCard ? 3.8 : 1.5) * mix(leafCard ? .3 : .28, 1., crownSide) * mix(.45, 1., ao) * shade;
   // Bark under the crown also loses most of its skylight.
   if (trunk) sky *= mix(.55, 1., shade);
   // Backlit leaves glow yellow-green.
@@ -413,8 +442,9 @@ export function treeMaterials({ shadowLeaves, leafAtlas, bark, impostor, canopyS
     ...canopyShadows?.uniforms,
     uTime: { value: 0 },
     uSunDir: { value: sunDirection },
-    uSunColor: { value: new THREE.Color(0.7, 0.66, 0.56) },
-    uAmbient: { value: new THREE.Color(0.4, 0.44, 0.48) },
+    // The same clear-day sun and sky as the ground (terrain.js), so crowns and lawns agree.
+    uSunColor: { value: new THREE.Color(...GROUND_SUN) },
+    uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) },
     uFogColor: { value: new THREE.Color(0xb8d1e2) },
     uFogDensity: { value: 0.00088 },
     uSnow: { value: 0 }, uTwilight: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },

@@ -21,7 +21,16 @@ test('species templates stay inside the instance budget and the unit crown', () 
       assert.ok(triangles(g) <= 2000, `${species.id} near ${triangles(g)}`);
       g.computeBoundingBox();
       assert.ok(g.boundingBox.max.y <= 1 && g.boundingBox.min.y >= -1, species.id);
-      assert.ok(Math.max(-g.boundingBox.min.x, g.boundingBox.max.x) <= 1.0001, species.id);
+      if (species.conifer) assert.ok(Math.max(-g.boundingBox.min.x, g.boundingBox.max.x) <= 1.0001, species.id);
+      else {
+        // Broadleaf crowns fill the surveyed radius in plan: all but the outermost spray tips
+        // lie within the unit circle, on the diagonals as well as along x and z.
+        const pos = g.attributes.position, kind = g.attributes.aFoliage, reach = [];
+        for (let i = 0; i < pos.count; i++) if (kind.getX(i) > .5) reach.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+        reach.sort((a, b) => a - b);
+        assert.ok(reach[Math.floor(reach.length * .98)] <= 1.0001 && reach.at(-1) < 1.3, `${species.id} reach ${reach.at(-1)}`);
+        assert.ok(reach[Math.floor(reach.length * .9)] > .8, `${species.id} fills its radius`);
+      }
       const kinds = new Set(g.attributes.aFoliage.array);
       assert.ok(kinds.has(-1) && (kinds.has(1) || kinds.has(2)), `${species.id} has limbs and leaf cards`);
       assert.equal(g.attributes.aWind.itemSize, 4);
