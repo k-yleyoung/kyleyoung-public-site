@@ -256,7 +256,7 @@ export function settleImpact(v, dt) {
   m.pitch += m.pitchRate * dt;
   m.roll += m.rollRate * dt;
   if (Math.abs(m.pitchRate) + Math.abs(m.rollRate) + 12 * (Math.abs(m.pitch) + Math.abs(m.roll)) < .008) {
-    delete v.impactMotion;
+    v.impactMotion = undefined;
   }
 }
 

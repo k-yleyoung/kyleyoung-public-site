@@ -117,11 +117,10 @@ block('Cowgill Street',[-105.61,2771.19],[
     driveway:drive([[-109.1,2779.7],[-117.1,2779.8],[-124.6,2779.7],[-143.4,2779.9]],[4.45,3.18,3.04,3.51]),
   }],
   [500510248,[1672,1676,1678],{
-    style:steel('#d1cabc','#b8afa5'),fit:skirt(233.69,'#bcb8a6'),
-    add:[slider('front',.501,1.36,'#765f51'),slider('right',.217,1.43),slider('right',.657,.82),
-      door(.415,cream,.74,'right'),porch(.207,.603,2.19,'shed',4,{face:'right',postColour:'#685338',railing:true,railPattern:'open'}),
-      sash(.806,.67,null,.96,.92,'right')],
-    planting:[bush(.008,1.37,1.15),bush(.27,1.39,1.33),bush(.91,1.57,1.1)],
+    style:{ ...steel('#eef0ec', '#5d5d60'), wall: 'siding', roofMaterial: 'shingle', form: 'cottage', porch: 'none' },fit:{ ...skirt(233.69,'#bcb8a6'), parts: sections(-0.0088, 233.69, [-141.29, 2786.07, 5.3, 13.1, 2, 3, 'gable', 'd']), blankFaces: ['front'] },
+    add:[...[.12,.35,.55,.78].map(u=>sash(u,.7,null,.55,1.05,'left')),...[.25,.6].map(u=>sash(u,.7,null,.55,1.05,'right')),
+      door(.43,'#e6e8e4',.3,'right')],
+    outline: [[-147.61, 2788.52], [-147.66, 2783.72], [-134.96, 2783.61], [-134.91, 2788.41]],
   }],
 ]);
 block('Cowgill Street',[-104.71,2801.7],[
@@ -379,9 +378,10 @@ block('Jameson Street',[-5.83,2852.01],[
 ]);
 block('Williams Street',[-3.97,2864.55],[
   [774747030,[1400,1404],{
-    style:cottage('#ddd9cb','#aba99c'),add:[slider('front',.185,1.64),sash(.392,1.21),door(.706,'#bcb399',.4),lamp(.772),
-      porch(.293,.958,2.36,'shed',4,{railing:[0,.469],postWidth:.166,postBase:{width:.41,height:.81,material:'brick',colour:'#a16550'}}),
-      ...[.215,.514,.798].map(u=>sash(u,.91,null,.61,1.69,'left')),drain(.96)],
+    style:cottage('#e9e6da','#c3beb2'),add:[
+      
+      drain(.96),
+      ...[.33,.58,.8].map(u=>sash(u,.95,null,.6,1.7)),sash(.14,.95,null,.6,1.7,'left'),door(.55,'#bcb399',.4,'left'),sash(.8,1.0,null,.6,1.7,'left'),porch(.32,1,2.3,'main',4,{face:'left',surveyedSupports:true,railing:[0,.6],stepAt:.72,postWidth:.24,colour:'#efece2',postColour:'#efece2',postBase:{width:.45,height:.95,material:'brick',colour:'#a16550'}}),sash(.7,.95,null,.6,1.6,'back')], fit: { parts: sections(-1.582, 233.22, [-22.44, 2875.79, 12.8, 10.4, 3, 5.4, 'hip']), roofOutline: [[-16.29, 2880.36], [-28.48, 2880.66], [-28.72, 2871.12], [-16.53, 2870.82]] }, outline: [[-18.83, 2870.85], [-18.66, 2877.44], [-16.36, 2877.42], [-16.29, 2880.36], [-28.48, 2880.66], [-28.72, 2871.12]],
   }],
 ]);
 block('Williams Street',[-2.9,2924.22],[

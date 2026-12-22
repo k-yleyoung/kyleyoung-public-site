@@ -46,7 +46,7 @@ export const SQUARE_VENUES = Object.freeze({
   },
   donutPalace: {
     id: 203179482, name: 'Donut Palace', type: 'donut shop', address: 'Washington Street', place: 'donuts', room: 'shop floor',
-    note: 'A long glass case of donuts and kolaches', door: [123.14, 1621.78, -Math.PI / 2], shell: [98.18, 1633.08], serve: 'Everything in the case was made this morning.',
+    note: 'A long glass case of donuts and kolaches', door: [123.14, 1620.9, -Math.PI / 2], shell: [98.18, 1633.08], serve: 'Everything in the case was made this morning.',
     food: [{ id: 'glazed', name: 'Glazed donut', price: 1, health: 5 }, { id: 'kolache', name: 'Sausage kolache', price: 3, health: 11 },
       { id: 'half-dozen', name: 'Half dozen assorted', price: 6, health: 22 }],
   },

@@ -122,7 +122,8 @@ function radialTexture(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,
 
 function additive(map, opacity = 1) {
   return new THREE.MeshBasicMaterial({ map, color: 0xffffff, transparent: true, opacity, depthWrite: false,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    forceSinglePass: true }); // light adds up in any order, so both sides go in one draw
 }
 
 export class PoliceView {

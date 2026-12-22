@@ -3,6 +3,7 @@
 // u runs from the viewer's left along the front face. Measured footprints
 // are retained. A hip roof and two front bearings are corrected from the views.
 import { frontage as eastonKit, applyStreetFit as applyEastonFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white, coal, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = eastonKit;
@@ -189,16 +190,16 @@ survey([593.22, 1454.15], [
   // navy base band, black-shuttered side lights.
   [342994442, [2445, 2444], {
     style: siding('#eeeeea', '#4a514e'),
-    fit: { foundation: found(.72, navy) },
+    fit: { foundation: found(.72, navy), parts: sections(-0.2788, 236.6, [576.37, 1469.82, 10.6, 12.4, 3.55, 6.5, 'hip', 'd']), roofOutline: [[572.07, 1476.26], [569.35, 1466.74], [580.79, 1463.46], [583.51, 1472.98]] },
     add: [door(.38, white, .62), lamp(.3), sash(.2, .86, coal), sash(.75, .92, coal),
-      porch(.03, .56, 2.3, 'shed', 3, { colour: white, postWidth: .2, railing: [0, 1],
-        postBase: { colour: redBrick, material: 'brick', width: .62, height: 1.02, toGrade: true },
-        deckColour: '#7b6a5c', stepAt: .88, stepRailColour: coal }),
+      
       drain(.985), drain(.015),
       sash(.42, .86, coal, .9, 1.22, 'right'), sash(.72, .86, coal, .9, 1.22, 'right'),
-      sash(.5, .7, null, -.44, .42, 'right')],
+      sash(.5, .7, null, -.44, .42, 'right'),
+      porch(0, 1, 2.2, 'main', 4, { surveyedSupports: true, colour: white, postWidth: .2, railing: [0, 1], postBase: { colour: '#a9a69e', material: 'stone', width: .5, height: 1.02, toGrade: true }, deckColour: '#7b6a5c', stepAt: .3, stepRailColour: coal })],
     entryWalk:walk([[592.91,1466.8],[586,1467.4],[583.6,1469.5]]),
     planting: [bush(.6, 1.1, .7, '#4f6a33', 1)],
+    outline: [[572.07, 1476.26], [569.35, 1466.74], [578.67, 1464.07], [581.4, 1473.59]],
   }],
   // Two-storey grey gable front toward Mechanic, mostly behind a privacy fence and cedars.
   [297023477, [2448, 2447], {
