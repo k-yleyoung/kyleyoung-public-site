@@ -116,6 +116,7 @@ function floors({ rooms, fins, m, A, B, exit, print }) {
     if (r.d > r.w && /board|plank/.test(name)) m.surface([x0, 0, z0], [0, 0, 1], [1, 0, 0], r.d, r.w, name, size, hex, [0, 1, 0]);
     else m.surface([x0, 0, z0], [1, 0, 0], [0, 0, 1], r.w, r.d, name, size * big, hex, [0, 1, 0]);
     if (name === 'mosaic' && second) border(m, r, second);
+    if (!i && fins[i].stripe) m.surface([exit.x + 0.7, 0.003, r.z - r.d / 2 + T], [1, 0, 0], [0, 0, 1], 0.95, r.d - 2 * T, 'plain', 1, fins[i].stripe, [0, 1, 0]);
     if (i || !fins[i].path) return;
     // A tiled walk from the door to the back, with cream diamonds at the joints.
     m.surface([exit.x - 1.1, 0.003, z0], [1, 0, 0], [0, 0, 1], Math.min(2.2, r.x + r.w / 2 - exit.x + 1.1), r.d, 'tiles', 1.8, fins[i].path, [0, 1, 0]);
@@ -157,7 +158,7 @@ function wallsOf(S, walls) {
       if (i < 0) { m.quad([o[0], opts.from ?? 0, o[2]], [o[0] + u[0] * len, opts.from ?? 0, o[2] + u[2] * len], [o[0] + u[0] * len, holes.length ? 0.4 : CUT, o[2] + u[2] * len], [o[0], holes.length ? 0.4 : CUT, o[2]], 0x8d877c, n); continue; }
       const fin = fins[i], outer = i === main && !flat && Math.abs(Math.abs(fixed) - A / 2) < 0.05;
       const brick = outer && fin.brick === (fixed < 0 ? 'right' : 'left'), rear = i === main && flat && s < 0 && fixed > 0 && place.finish.ceiling !== 'open';
-      face(S, o, u, len, n, fin, holes, { ...opts, brick, accent: rear && fin.accent ? fin.accent : null });
+      face(S, o, u, len, n, fin, holes, { ...opts, brick, accent: rear && fin.accent && fin.rear !== false ? fin.accent : null });
       // Skirting, cap rail, and a painted band round the big stores.
       const box = (to, y, h, t, hex) => { const cx = flat ? mid : fixed + s * (T + t / 2), cz = flat ? fixed + s * (T + t / 2) : mid; to.box(flat ? len : t, h, flat ? t : len, cx, y, cz, hex); };
       if (!opts.header && !brick) { box(m, 0.055, 0.11, 0.016, fin.wains?.cap && !fin.trim ? dim(fin.wains.cap, 0.7) : fin.trim ?? 0x6d665c); if (fin.wains && !holes.some((h) => h[2] < fin.wains.h)) box(m, fin.wains.h, 0.06, 0.03, fin.wains.cap ?? fin.trim ?? 0xe9e6df); }

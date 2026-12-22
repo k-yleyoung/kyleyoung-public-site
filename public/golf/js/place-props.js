@@ -195,9 +195,10 @@ export const LOOKS = {
 
   // ----- shop shelving -----
   gondola(m, L, D, h, p) {
-    if (D < 0.7) return shelves(m, L, D, h, { goods: p.goods ?? 'pantry', frame: 0xeceae3, tags: true, n: p.n });
-    for (const r of [0, Math.PI]) m.within(0, 0, r, () => m.within(0, -D / 4, 0, () => shelves(m, L, D / 2, h, { goods: p.goods ?? 'pantry', frame: 0xeceae3, tags: true, top: false, n: (p.n ?? 0) + (r ? 3 : 0) })));
-    for (const s of [-1, 1]) m.within(s * (L / 2 + 0.01), 0, s * Math.PI / 2, () => { m.box(D, h, 0.02, 0, h / 2, 0.01, 0xdfe0dc); const n = Math.max(2, Math.floor((h - 0.3) / 0.36)); for (let k = 0; k < n; k++) { m.box(D - 0.06, 0.02, 0.2, 0, 0.14 + k * 0.36, -0.1, 0xeceae3); row(m, D - 0.1, 0.155 + k * 0.36, -0.14, 0.26, p.goods ?? 'pantry', 5); } });
+    const frame = p.dark ? 0x26292c : 0xeceae3, back = p.dark ? { back: 0x1c1f21 } : {};
+    if (D < 0.7) return shelves(m, L, D, h, { goods: p.goods ?? 'pantry', frame, ...back, tags: true, n: p.n });
+    for (const r of [0, Math.PI]) m.within(0, 0, r, () => m.within(0, -D / 4, 0, () => shelves(m, L, D / 2, h, { goods: p.goods ?? 'pantry', frame, ...back, tags: true, top: false, n: (p.n ?? 0) + (r ? 3 : 0) })));
+    for (const s of [-1, 1]) m.within(s * (L / 2 + 0.01), 0, s * Math.PI / 2, () => { m.box(D, h, 0.02, 0, h / 2, 0.01, p.dark ? 0x2b2e31 : 0xdfe0dc); const n = Math.max(2, Math.floor((h - 0.3) / 0.36)); for (let k = 0; k < n; k++) { m.box(D - 0.06, 0.02, 0.2, 0, 0.14 + k * 0.36, -0.1, frame); row(m, D - 0.1, 0.155 + k * 0.36, -0.14, 0.26, p.goods ?? 'pantry', 5); } });
   },
   hutch(m, L, D, h, p) { const c = [WALNUT, 0x7c5a3a, 0xe9e3d3, 0x7f9a8c][(p.n ?? 0) % 4]; m.box(L, 0.78, D, 0, 0.39, 0, c); m.box(L + 0.03, 0.04, D + 0.02, 0, 0.8, 0, dim(c, 0.8)); for (const s of [-1, 1]) { m.box(L / 2 - 0.08, 0.6, 0.015, s * L / 4, 0.42, -D / 2 - 0.005, dim(c, 1.18)); m.box(0.03, 0.03, 0.03, s * 0.06, 0.5, -D / 2 - 0.02, 0xb08a48); } m.within(0, 0.05, 0, () => shelves(m, L, D - 0.1, h - 0.82, { goods: p.goods ?? ['gifts', 'antiques'], frame: c, back: dim(c, 0.8), levels: 3, y0: 0.01, n: p.n }), 0.82); },
   cabinet(m, L, D, h, p) { const c = [0x4a2c1a, 0x6b4327, 0x8a5a2c][(p.n ?? 0) % 3]; shelves(m, L, D, h, { goods: 'antiques', frame: c, back: dim(c, 0.7), levels: 4, y0: 0.34, n: p.n }); m.box(L + 0.06, 0.07, D + 0.04, 0, h, 0, dim(c, 1.2)); m.box(0.04, h - 0.4, 0.02, 0, h / 2 + 0.15, -D / 2, c); },

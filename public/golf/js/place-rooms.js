@@ -41,7 +41,7 @@ export const PLACE_KINDS = {
   insurance: { room: 'front office', back: 'private office', label: 'agency office', finishes: [fin('officeBlue', { accent: 0x8c2a2f }), fin('office', { accent: 0x2f5b86 })], sign: ['AUTO · HOME · FARM', 'ASK FOR A QUOTE', 'CLAIMS'] },
   clinic: { room: 'waiting room', back: 'exam room', split: 3, label: 'clinic', finishes: [fin('clinic'), fin('clinic', { wall: 0xe8e4d8, wains: { h: 0.95, colour: 0x8ba3b7, cap: 0xf0efe9 } })], sign: ['CHECK IN HERE', 'PATIENTS', 'THANK YOU'] },
   vet: { room: 'waiting room', back: 'exam room', split: 3, label: 'animal clinic', finishes: [fin('shop', { wall: 0xd9d5c6, floor: [0xb8b3a4, 'tile', 0xaaa596], mat: 0x6b2723, trim: 0x8d5a34 })], sign: ['NO SMOKING', 'OFFICE HOURS', 'FLEA & TICK'] },
-  dealer: { room: 'showroom', back: 'service bay', label: 'car dealer', finishes: [fin('big', { wall: 0xeceae4, floor: [0xdad9d3, 'tile', 0xcfcec8], tall: 3.6, ceiling: 'grid', windows: 'shop', wains: { h: 1.0, colour: 0x1f4f9e, cap: 0x1f4f9e }, trim: 0x1f4f9e }), fin('big', { tall: 3.6, ceiling: 'grid', windows: 'shop', accent: 0x3c4a57 })], sign: ['NEW ARRIVALS', 'CASHIER', 'FINANCE'] },
+  dealer: { room: 'showroom', back: 'service bay', label: 'car dealer', finishes: [fin('big', { wall: 0xeceae4, floor: [0xdad9d3, 'tile', 0xcfcec8], tall: 3.6, ceiling: 'grid', windows: 'shop', wains: { h: 1.0, colour: 0x1f4f9e, cap: 0x1f4f9e }, trim: 0x1f4f9e, stripe: 0x2560b4 }), fin('big', { tall: 3.6, ceiling: 'grid', windows: 'shop', accent: 0x3c4a57 })], sign: ['NEW ARRIVALS', 'CASHIER', 'FINANCE'] },
   garage: { room: 'service floor', back: 'parts room', label: 'garage', finishes: [fin('shed', { wall: 0xd9d8d2, tall: 4.2 }), fin('shed', { wall: 0xcfd3d6, tall: 4.2, wains: { h: 1.2, colour: 0x8e2b26, cap: 0x55585b } })], sign: ['OIL CHANGE', 'TIRES', 'CUSTOMERS WAIT HERE'] },
   hardware: { room: 'shop floor', back: 'stockroom', label: 'hardware store', finishes: [fin('big', { accent: 0xb4231f }), fin('big', { accent: 0x1d4f86, wall: 0xe5e6e4 })], goods: ['tools', 'electrical', 'paint', 'plumbing', 'garden'], sign: ['ELECTRICAL', 'PAINT', 'TOOLS'] },
   farm: { room: 'shop floor', back: 'feed store', label: 'farm store', finishes: [fin('big', { accent: 0x9a2f22, wall: 0xe7e1d2, tall: 4.2 }), fin('big', { accent: 0x2f6a3a, tall: 4 })], goods: ['feed', 'tools', 'workwear', 'garden', 'auto'], sign: ['FEED & SEED', 'WORKWEAR', 'FENCING'] },
@@ -50,7 +50,7 @@ export const PLACE_KINDS = {
   phones: { room: 'shop floor', back: 'back room', label: 'phone store', finishes: [fin('shop', { wall: 0xf0efec, floor: [0x8b8378, 'board'], accent: 0xb4287a }), fin('shop', { wall: 0xf0efec, floor: [0x9b978f, 'board'], accent: 0xb3261e })], sign: ['UPGRADE TODAY', 'PLANS', 'REPAIRS'] },
   furniture: { room: 'showroom', back: 'warehouse', label: 'furniture store', finishes: [fin('shop', { wall: 0xe9e3d3, floor: [0x8f8371, 'carpet'], tall: 3.1 }), fin('mainPlaster', { floor: [0x7d6f60, 'carpet'] })], sign: ['SALE', 'FLOORING', 'FREE DELIVERY'] },
   carpet: { room: 'showroom', back: 'warehouse', label: 'carpet and furniture store', finishes: [fin('shop', { wall: 0xe9e3d3, floor: [0x8f8371, 'carpet'], path: 0x5b4333, tall: 3.1 })], sign: ['FLOORING', 'FURNITURE', 'SALE'] },
-  mexican: { room: 'dining room', back: 'kitchen', label: 'Mexican restaurant', finishes: [fin('shop', { wall: 0x7fa03c, upper: { y: 2.35, colour: 0xe9e6dc }, wains: { h: 1.0, colour: 0x9a6b4a, pattern: 'tiles', alt: 0x7d5a45, cap: 0x5b3324 }, accent: 0xe0b63c, floor: [0x5f4535, 'plank', 0x73553f], sponge: true, tall: 3.4 })], sign: ['BIENVENIDOS', 'FAJITAS', 'CERVEZAS'] },
+  mexican: { room: 'dining room', back: 'kitchen', label: 'Mexican restaurant', finishes: [fin('shop', { wall: 0x7fa03c, upper: { y: 2.35, colour: 0xe9e6dc }, wains: { h: 1.0, colour: 0x9a6b4a, pattern: 'tiles', alt: 0x7d5a45, cap: 0x5b3324 }, accent: 0xe0b63c, floor: [0x5f4535, 'plank', 0x73553f], sponge: true, rear: false, tall: 3.4 })], sign: ['BIENVENIDOS', 'FAJITAS', 'CERVEZAS'] },
   buffet: { room: 'buffet floor', back: 'kitchen', label: 'buffet', finishes: [fin('shop', { wall: 0xe6d6b8, floor: [0x7c7f80, 'slate'], ceiling: 'tray', cove: [0xc8323a, 0x2f8f5e], trim: 0x5a2a22, tall: 3.1 })], sign: ['BUFFET', 'PLEASE TAKE A CLEAN PLATE', 'HIBACHI'] },
   grill: { room: 'dining room', back: 'kitchen', label: 'bar and grill', finishes: [fin('main', { wall: 0xd8c8a4, wains: { h: 1.1, colour: 0x23272b, pattern: 'bead', cap: 0x23272b }, ceiling: 'black', floor: [0x4b4540, 'slab'], tall: 3.4 }), fin('shop', { wall: 0xc9b48c, wains: { h: 1.05, colour: 0x5a3322, pattern: 'bead', cap: 0x3c2217 }, floor: [0x6a4a33, 'board'], tall: 3 })], sign: ['TONIGHT’S SPECIAL', 'WINGS', 'ON TAP'] },
   cafe: { room: 'cafe floor', back: 'kitchen', label: 'café', finishes: [fin('main', { accent: 0x55706b }), fin('mainPlaster', { wall: 0xe9dcc6, floor: [0xd9d3c7, 'tile', 0x4a4d50], accent: 0xa3352e })], sign: ['TODAY’S SOUP', 'PIE', 'BREAKFAST ALL DAY'] },
@@ -278,12 +278,12 @@ class Fit {
     return n;
   }
   /** Shelving lines running away from the door, with a cross aisle every few metres. */
-  aisles(place, h, { x = [0, 1], z = [0, 1], dep = 0.92, gap = 1.7, seg = 3.6, max = 14 } = {}) {
+  aisles(place, h, { x = [0, 1], z = [0, 1], dep = 0.92, gap = 1.7, seg = 3.6, max = 14, dark = false } = {}) {
     const goods = place.goods ?? ['pantry'];
     const c = this.z0 + this.d * z[0], e = this.z0 + this.d * z[1], span = e - c;
     const rows = Math.max(1, Math.round(span / (seg + 1.6))), len = Math.min(seg, (span - (rows - 1) * 1.6) / rows);
     if (len < 1.4) return 0;
-    return this.grid('rack', 'gondola', len, dep, h, { x, z, gapX: gap, gapZ: 1.6, rot: Math.PI / 2, max, more: (i, j) => ({ goods: goods[(i + j * 2) % goods.length] }) });
+    return this.grid('rack', 'gondola', len, dep, h, { x, z, gapX: gap, gapZ: 1.6, rot: Math.PI / 2, max, more: (i, j) => ({ goods: goods[(i + j * 2) % goods.length], ...(dark && { dark }) }) });
   }
 }
 
@@ -587,7 +587,7 @@ const MORE = {
     const s = f.exitX > f.cx ? -1 : 1;
     for (let i = 0; i < 4; i++) f.at('counter', 'checkout', f.exitX + s * (3.2 + i * 2.7), f.z0 + 1.9, 2.0, 0.8, 0.95, Math.PI / 2, { colour: 0xa9231f });
     for (const w of ['left', 'right']) f.run(w, 'fridge', 'cooler', 0.95, 0.72, 2.1, { from: 0.2, more: { goods: 'dairy' } });
-    f.aisles(p, 1.95, { x: [0.1, 0.72], z: [0.42, 0.9], gap: 1.85, max: 8, seg: 5 });
+    f.aisles(p, 2.1, { x: [0.1, 0.72], z: [0.42, 0.9], gap: 1.85, max: 8, seg: 5, dark: true });
     f.grid('steam-table', 'cold-island', 2.6, 1.2, 0.95, { x: [0.74, 0.94], z: [0.44, 0.9], gapX: 1.6, gapZ: 1.5, max: 4 });
   },
   'general store'(f, p) { store(f, { ...p, goods: ['household', 'pantry', 'snacks', 'care', 'candy', 'garden'] }, 1.7, 0xd9a51f); },
