@@ -115,7 +115,7 @@ function floors({ rooms, fins, m, A, B, exit, print }) {
     const x0 = r.x - r.w / 2, z0 = r.z - r.d / 2, big = r.w * r.d > 330 && size < 1 ? 2 : 1;
     if (r.d > r.w && /board|plank/.test(name)) m.surface([x0, 0, z0], [0, 0, 1], [1, 0, 0], r.d, r.w, name, size, hex, [0, 1, 0]);
     else m.surface([x0, 0, z0], [1, 0, 0], [0, 0, 1], r.w, r.d, name, size * big, hex, [0, 1, 0]);
-    if (name === 'mosaic' && second) border(m, r, second);
+    if (second && (name === 'mosaic' || name === 'plain')) border(m, r, second, name === 'plain' ? 'plain' : 'bead', name === 'plain' ? 1.1 : 0.35);
     if (!i && fins[i].stripe) m.surface([exit.x + 0.7, 0.003, r.z - r.d / 2 + T], [1, 0, 0], [0, 0, 1], 0.95, r.d - 2 * T, 'plain', 1, fins[i].stripe, [0, 1, 0]);
     if (i || !fins[i].path) return;
     // A tiled walk from the door to the back, with cream diamonds at the joints.
@@ -125,9 +125,9 @@ function floors({ rooms, fins, m, A, B, exit, print }) {
   const mat = fins[rooms.findIndex((r) => Math.abs(exit.x - r.x) <= r.w / 2 && Math.abs(r.z - r.d / 2 + B / 2) < 0.2)]?.mat ?? 0x2b2d2f;
   m.box(1.5, 0.014, 1.0, exit.x, 0.007, exit.z + 0.72, mat); m.box(1.38, 0.016, 0.88, exit.x, 0.008, exit.z + 0.72, dim(mat, 1.35));
 }
-function border(m, r, hex) {
-  const a = 0.35, b = 0.3, X = r.w / 2 - a, Z = r.d / 2 - a;
-  for (const s of [-1, 1]) { m.surface([r.x - X, 0.003, r.z + s * Z - b / 2], [1, 0, 0], [0, 0, 1], 2 * X, b, 'bead', 0.6, hex, [0, 1, 0]); m.surface([r.x + s * X - b / 2, 0.003, r.z - Z], [0, 0, 1], [1, 0, 0], 2 * Z, b, 'bead', 0.6, hex, [0, 1, 0]); }
+function border(m, r, hex, pattern, a) {
+  const b = 0.3, X = r.w / 2 - a, Z = r.d / 2 - a;
+  for (const s of [-1, 1]) { m.surface([r.x - X, 0.003, r.z + s * Z - b / 2], [1, 0, 0], [0, 0, 1], 2 * X, b, pattern, 0.6, hex, [0, 1, 0]); m.surface([r.x + s * X - b / 2, 0.003, r.z - Z], [0, 0, 1], [1, 0, 0], 2 * Z, b, pattern, 0.6, hex, [0, 1, 0]); }
 }
 
 /** One face of a wall run: patterned bands from the floor to the ceiling, with openings left out. */

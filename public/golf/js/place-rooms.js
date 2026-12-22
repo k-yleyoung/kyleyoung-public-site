@@ -69,6 +69,7 @@ export const PLACE_KINDS = {
   depot: { room: 'open floor', back: 'office', label: 'trade shop', finishes: [fin('shed', { wall: 0xdedbd0, tall: 4 }), fin('shed', { wall: 0xd2d8da, tall: 4 })], sign: ['DISPATCH', 'PARTS', 'SAFETY FIRST'] },
   hall: { room: 'lobby', label: 'public office', finishes: [fin('office', { wall: 0xe6e0d0, floor: [0xcfc9bb, 'tile', 0xbfb9ab], wains: { h: 1.0, colour: 0x7a5232, pattern: 'panel', cap: 0x5a3a24 }, tall: 3 })], sign: ['INFORMATION', 'UTILITY BILLS', 'CLERK'] },
   police: { room: 'lobby', label: 'police lobby', finishes: [fin('officeBlue', { wall: 0xd8dcdf, floor: [0xb9bbb9, 'tile', 0xa9abab], wains: { h: 1.0, colour: 0x2b3e5c, cap: 0x2b3e5c }, tall: 3 })], sign: ['RECORDS', 'RING FOR SERVICE', 'NOTICE'] },
+  hotel: { room: 'hotel lobby', back: 'linen store', label: 'hotel', finishes: [fin('mainPlaster', { wall: 0xdcc894, wains: { h: 1.2, colour: 0x7a4a24, pattern: 'bead', cap: 0x5e3819 }, floor: [0xbfb49e, 'plain', 0x7a4636], ceiling: 'plaster', trim: 0x6e4220, tall: 3.4 })], sign: ['HOTEL OFFICE', 'COFFEE SHOP'] },
   courthouse: { room: 'entrance hall', label: 'courthouse', finishes: [{ wall: 0xeee9da, floor: [0xd9d6c8, 'mosaic', 0x6f8a78], ceiling: 'plaster', trim: 0xa5692e, tall: 3.9, wains: { h: 1.35, colour: 0xb9b19a, pattern: 'marble', cap: 0xa79f88 }, windows: 'office' }], sign: ['RECORDER OF DEEDS', 'COLLECTOR', 'CIRCUIT CLERK'] },
 };
 
@@ -94,7 +95,7 @@ const BY_ID = new Map([
   [192479683, 'cafe'], [628793519, 'office'], [68913671, 'office'], [813781062, 'garage'], [807907856, 'furniture'],
   [778750936, 'office'], [625987948, 'phones'], [695738044, 'office'], [597931264, 'gifts'], [180556277, 'boutique'],
   [396332311, 'books'], [994151741, 'antiques'], [357559889, 'office'], [352523547, 'office'], [991000055, 'music'],
-  [564517815, 'hall'], [209164303, 'office'],
+  [1011393046, 'hotel'], [564517815, 'hall'], [209164303, 'office'],
 ]);
 
 const DOWNTOWN = ['gifts', 'antiques', 'office', 'boutique', 'barber', 'books', 'insurance', 'cafe', 'quilts', 'law', 'music', 'salon'];
@@ -504,6 +505,15 @@ const ROOMS = {
   },
   police(f) {
     f.near('counter', 'reception', f.cx, f.z1 - 1.7, 3.2, 0.75, 1.12, 0, { colour: 0x2b3e5c }); chairs(f, 'front', 0x2b3e5c, { to: 0.42 }); chairs(f, 'front', 0x2b3e5c, { from: 0.58 }); f.side(-1, 'shelf', 'brochures', f.cz, 0.8, 0.4, 1.4); f.side(1, 'case', 'trophies', f.cz, 1.6, 0.4, 1.9);
+  },
+  hotel(f) {
+    // The Strand's lobby from its postcard and the 1942 photographs: the oak office with its pigeonholes and
+    // longcase clock, square pillars, leather chairs and rockers round a terrazzo floor with a dark band.
+    f.near('counter', 'oak-counter', f.cx - 3.2, f.z1 - 2.4, 3.8, 0.85, 1.1, 0); f.back('shelf', 'pigeonholes', f.cx - 3.2, 2.6, 0.34, 2.1); f.back('shelf', 'hall-clock', f.cx - 0.6, 0.5, 0.36, 2.2);
+    for (const u of [0.27, 0.73]) for (const v of [0.36, 0.7]) f.near('table', 'pillar', f.x0 + f.w * u, f.z0 + f.d * v, 0.62, 0.62, 2.2, 0, { tall: 3.4 });
+    for (const s of [-1, 1]) for (const v of [0.3, 0.44, 0.58]) f.side(s, 'sofa', 'armchair', f.z0 + f.d * v, 0.95, 0.9, 0.95, { colour: 0x4a2318 });
+    f.grid('chair', 'rocker', 0.72, 0.8, 1.05, { x: [0.36, 0.64], z: [0.3, 0.62], gapX: 1.6, gapZ: 1.8, max: 4, more: { colour: 0x5b3217 } });
+    f.grid('table', 'side-table', 0.7, 0.7, 0.7, { x: [0.12, 0.2], z: [0.3, 0.7], gapX: 1, gapZ: 2.4, max: 2 }); f.front('chair', 'oak-bench', f.x0 + 3, 2.2, 0.55, 0.98); f.front('chair', 'oak-bench', f.x1 - 3, 2.2, 0.55, 0.98); corners(f);
   },
   courthouse(f) {
     // Two iron stairs climb the back wall either side of the courtroom door; the vending machines,

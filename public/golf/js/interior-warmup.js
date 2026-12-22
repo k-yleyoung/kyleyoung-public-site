@@ -20,7 +20,7 @@ const vertexColors = true, clear = { transparent: true, depthWrite: false };
 // geometry carries as well: 'bare' has no normals (the baked rooms), 'fade' has four-part colours.
 /** In any room: shoppers' shadows and badges, markers, the lid over a cutaway, and the furniture's own materials. */
 function sharedMaterials(map) {
-  const list = [[basic({ color: 0xb4afa5 })], [basic({ map })], [basic({ map, ...clear })], [basic({ ...clear })], [basic({ ...clear }), 'full', true], [basic({ vertexColors, ...clear }), 'fade', true], [lambert({ vertexColors }), 'full', true]];
+  const list = [[basic({ color: 0xb4afa5 })], [basic({ map })], [basic({ map, ...clear })], [basic({ ...clear })], [basic({ ...clear }), 'full', true], [basic({ vertexColors, ...clear })], [basic({ vertexColors, ...clear }), 'fade', true], [lambert({ vertexColors }), 'full', true]];
   for (const side of [FrontSide, DoubleSide]) list.push([basic({ vertexColors, side })], [phong({ vertexColors, side })]);
   list.push([lambert({ vertexColors })], [phong({ vertexColors, side: DoubleSide, ...clear })]);
   return list;
@@ -28,7 +28,9 @@ function sharedMaterials(map) {
 /** Only in rooms lit by the ceiling alone. */
 function plainMaterials(map) {
   const { lit, over, shade } = placeMaterials(map);
-  return [[lit, 'bare'], [over, 'bare'], [shade, 'bareFade'], [basic({ map, side: DoubleSide })], [lambert({ map })], [lambert({ map, side: DoubleSide })], [lambert({ color: 0xffffff })], ...specialMaterials().map((m) => [m])];
+  return [[lit, 'bare'], [over, 'bare'], [shade, 'bareFade'], [basic({ map, side: DoubleSide })], [lambert({ map })], [lambert({ map, side: DoubleSide })], [lambert({ color: 0xffffff })],
+    [basic({ map, alphaTest: 0.45 }), 'bare'], [standard({ vertexColors })], [standard({ ...clear })], // the supercenter's shelf labels and its sporting goods case
+    ...specialMaterials().map((m) => [m])];
 }
 /** The clubs' own (nightclub-view.js, revue.js). */
 const clubMaterials = (map) => [[standard({ vertexColors })], [standard({ vertexColors, side: DoubleSide })], [standard({ map })], [standard({}), 'full', true], [standard({ ...clear }), 'full', true], [basic({ vertexColors, side: DoubleSide, ...clear })]];
@@ -61,6 +63,7 @@ export function warmInteriors(renderer, scene, camera, people = null) {
   const shapes = { full: geometry(true, 3), fade: geometry(true, 4), bare: geometry(false, 3), bareFade: geometry(false, 4) };
   const meshes = (rows) => rows.map(([m, shape = 'full', many = false]) => many ? new THREE.InstancedMesh(shapes[shape], m, 1) : new THREE.Mesh(shapes[shape], m));
   group.add(...meshes(sharedMaterials(map)));
+  people?.enableDetail?.(); // otherwise made as the first room is drawn: a long frame, and four more programs in each set
   // The effects of an indoor gunfight, with the lamp they bring.
   new InteriorFx(group, {});
   new HitEffects(group, () => 0, { people });
