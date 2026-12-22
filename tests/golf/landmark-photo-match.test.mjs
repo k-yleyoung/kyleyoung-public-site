@@ -7,6 +7,7 @@ import { buildingWear } from '../../public/golf/js/mat-condition.js';
 import { buildWaterTowers } from '../../public/golf/js/water-towers.js';
 import { HORNETS_TOWER } from '../../public/golf/js/hornets-tower.js';
 import { landmarkBusinessIds } from '../../public/golf/js/landmark-business-fronts.js';
+import { GRAIN_YARDS } from '../../public/golf/js/grain-yards.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -21,7 +22,7 @@ function mesh(id, lod = 'near') {
   assert.ok(buf.pos.every(Number.isFinite), 'finite ' + id);
   return { b, buf, ...r, words: r.signs.map(s => s.text) };
 }
-const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021];
+const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021, ...GRAIN_YARDS.map(r => r.id)];
 // Whole campuses drawn as one building: the brief allows a big one 2,500 triangles.
 const CAMPUS = new Set([50202561]);
 
