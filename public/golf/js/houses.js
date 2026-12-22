@@ -556,11 +556,42 @@ class Writer {
     // houses with many openings; 2 also without gutters, for the few that would pass the triangle limit.
     this.lean = 0;
     this.windows = 0;
+    this.glazed = false;
+    // Joinery held back until the rest of the building stands: only then is it known how much there is room for.
+    this.waiting = null;
     // Metres the eaves gutters stand out from the fascia; 0 without gutters.
     this.gutter = 0;
     // What the window sills are made of: 'flat' trim, 'wood', 'rowlock' brick or 'stone'.
     this.sill = 'wood';
     this.box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  }
+
+  /** Draws windows, casings' side edges and the like: now, or with the other joinery at the end. */
+  joinery(draw) {
+    if (this.waiting) this.waiting.push(draw, this.eaveY, this.wallDatum); else draw();
+  }
+
+  /** Draws the joinery held back, plainer from the moment `heavy` finds the building too large for all of it. */
+  fitJoinery(heavy) {
+    const waiting = this.waiting, { buf, box, eaveY, wallDatum } = this;
+    this.waiting = null;
+    if (!waiting?.length) return;
+    const sizes = GEOMETRY_ATTRIBUTES.map(([key]) => buf[key].length), indices = buf.idx.length, bounds = [...box], windows = this.windows;
+    if (this.lean === 0 && heavy()) this.lean = 1;
+    for (let i = 0; i < waiting.length; i += 3) {
+      this.eaveY = waiting[i + 1];
+      this.wallDatum = waiting[i + 2];
+      waiting[i]();
+      if (this.lean > 0 || !heavy()) continue;
+      GEOMETRY_ATTRIBUTES.forEach(([key], k) => { buf[key].length = sizes[k]; });
+      buf.idx.length = indices;
+      bounds.forEach((v, k) => { box[k] = v; });
+      this.windows = windows;
+      this.lean = 1;
+      i = -3;
+    }
+    this.eaveY = eaveY;
+    this.wallDatum = wallDatum;
   }
 
   w(p) {
@@ -1242,7 +1273,12 @@ function sillStreaks(W, P, left, right, y, wall) {
   }
 }
 
-function windowAt(W, A, n, s, y0, w, h, o) {
+function windowAt(...window) {
+  window[0].glazed = true;
+  window[0].joinery(() => drawWindow(...window));
+}
+
+function drawWindow(W, A, n, s, y0, w, h, o) {
   // A: wall start (local 2D), dir: along wall, n: outward normal. s: centre distance along the wall.
   const { dir, frame, glassTint, shutters, arched, lowerSash, casingWidth } = o;
   // Every window has a casing standing proud of the wall with the glass set back inside it. Where the frame is
@@ -1371,7 +1407,7 @@ function windowAt(W, A, n, s, y0, w, h, o) {
     if (W.wallDatum === null || bottom > W.wallDatum + 0.9) {
       quad([[right, bottom, out], [left, bottom, out], [left, bottom, 0], [right, bottom, 0]], .62);
     }
-    if (o.wall?.streaks > 0) sillStreaks(W, P, left, right, bottom, o.wall);
+    if (o.wall?.streaks > 0 && !W.lean) sillStreaks(W, P, left, right, bottom, o.wall);
   } else {
     const left = l - .09, right = r + .09;
     const sy = y0 - fw + .025, bottom = y0 - fw - .03;
@@ -1442,9 +1478,11 @@ function openingCasing(W, P, left, right, bottom, top, width, proud, inner, colo
   quad([[left, bottom, proud], [left, bottom, inner], [left, top, inner], [left, top, proud]], edge);
   quad([[right, bottom, inner], [right, bottom, proud], [right, top, proud], [right, top, inner]], edge);
   quad([[left, top, inner], [right, top, inner], [right, top, proud], [left, top, proud]], scale(colour, 0.6));
-  if (W.lean) return;
-  quad([[left - width, bottom, 0], [left - width, bottom, proud], [left - width, top + head, proud], [left - width, top + head, 0]], edge);
-  quad([[right + width, bottom, proud], [right + width, bottom, 0], [right + width, top + head, 0], [right + width, top + head, proud]], edge);
+  W.joinery(() => {
+    if (W.lean) return;
+    quad([[left - width, bottom, 0], [left - width, bottom, proud], [left - width, top + head, proud], [left - width, top + head, 0]], edge);
+    quad([[right + width, bottom, proud], [right + width, bottom, 0], [right + width, top + head, 0], [right + width, top + head, proud]], edge);
+  });
 }
 // Doors hang behind the face of their casing. Whatever is fixed to a door moves back with it.
 const DOOR_CASING = 0.066, DOOR_LEAF = 0.018, GARAGE_CASING = 0.052, GARAGE_LEAF = 0.012;
@@ -1862,13 +1900,13 @@ export function buildBuilding(buf, b, options = {}) {
   const from = GEOMETRY_ATTRIBUTES.map(([key]) => buf[key].length), indices = buf.idx.length;
   const service = options.lod === 'far' ? null : serviceEntry(b);
   let built = drawBuilding(buf, b, options, 0);
-  // Joinery goes by the house itself, so that yard and porch pieces photographed there never cost it a window.
-  const heavy = r => r.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit || r.triangles - r.extra >= LEAN_TRIANGLES;
   const limit = ['residential', 'garage', 'shed'].includes(built.style?.treatment) ? NEAR_HOUSE_TRIANGLES : NEAR_BUILDING_TRIANGLES;
-  for (let lean = 1; lean <= 2 && built.windows > 0 && (lean > 1 ? built.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit : heavy(built)); lean++) {
+  // Rarely, what is drawn after the joinery takes the building over a limit: then all of it is drawn again.
+  const over = r => r.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit || r.lean === 0 && r.triangles - r.extra >= LEAN_TRIANGLES;
+  while (built.lean < 2 && built.windows > 0 && over(built)) {
     GEOMETRY_ATTRIBUTES.forEach(([key], i) => { buf[key].length = from[i]; });
     buf.idx.length = indices;
-    built = drawBuilding(buf, b, options, lean);
+    built = drawBuilding(buf, b, options, built.lean + 1);
   }
   if (service) {
     built.triangles += drawServiceEntry(buf, service, options.ground, MAT, limit - 1 - built.triangles);
@@ -1920,7 +1958,13 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   ring = ring.filter((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05; });
   const signs = [];
   let extra = 0; // triangles of the pieces photographed about the house, not of the house
-  const result = (more = {}) => ({ triangles: W.triangles, windows: W.windows, extra, bounds: W.box, style: S, signs, warnings, ...more });
+  if (detail) W.waiting = [];
+  // Joinery goes by the house itself, so that yard and porch pieces photographed there never cost it a window.
+  const fitJoinery = () => W.fitJoinery(() => W.glazed && W.triangles - extra >= LEAN_TRIANGLES);
+  const result = (more = {}) => {
+    fitJoinery();
+    return { triangles: W.triangles, windows: W.windows, lean: W.lean, extra, bounds: W.box, style: S, signs, warnings, ...more };
+  };
   if (ring.length < 3) return result();
   const treat = S.treatment;
   const area = polyArea(ring);
@@ -3342,9 +3386,12 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         const out = turn < 0 ? 0.012 : proud;
         const [left, right] = inward > 0 ? [near, far] : [far, near];
         W.wall(P(left, out), P(right, out), bottomTrim, top, trim, MAT.PLAIN);
-        if (lean || turn < 0) continue;
-        if (inward > 0) W.wall(P(far, out), P(far, 0), bottomTrim, top, returned, MAT.PLAIN);
-        else W.wall(P(far, 0), P(far, out), bottomTrim, top, returned, MAT.PLAIN);
+        if (turn < 0) continue;
+        W.joinery(() => {
+          if (W.lean > (treat === 'residential' || treat === 'garage' || treat === 'shed' || treat === 'church' ? 0 : 1)) return;
+          if (inward > 0) W.wall(P(far, out), P(far, 0), bottomTrim, top, returned, MAT.PLAIN);
+          else W.wall(P(far, 0), P(far, out), bottomTrim, top, returned, MAT.PLAIN);
+        });
       }
     }
   }
@@ -3384,7 +3431,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const wallAt = (e, y) => {
     const datum = e.localFloor ?? (form === 'mobile' ? floor : floor - raised);
     return { u: e.perim, datum, col: wallCol, mat: wallMat, eaveY: e.eaveY, brick: S.wall === 'brick' ? wallCol : undefined,
-      streaks: plainWall && residential && wear > 0.42 && !W.lean && wallMat !== MAT.METAL ? 0.10 + 0.30 * (wear - 0.42) : 0 };
+      streaks: plainWall && residential && wear > 0.42 && wallMat !== MAT.METAL ? 0.10 + 0.30 * (wear - 0.42) : 0 };
   };
   const oldHouse = ['bungalow', 'one-and-half', 'two-storey'].includes(form);
   W.sill = S.wall === 'brick' ? (treat !== 'residential' || (oldHouse && b.id % 3 !== 0) ? 'stone' : 'rowlock')
@@ -5443,7 +5490,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       if (!any) warnings.push(`${label} covers no wall`);
     } else warnings.push(`${label}: unknown kind`);
   });
-  if (detail && residential && form !== 'mobile' && lean === 0 && !b.likely) plumbing();
+  if (detail && residential && form !== 'mobile' && !b.likely) W.joinery(() => { if (!W.lean) plumbing(); });
+  fitJoinery();
   // Spend the near mesh budget on the measured architecture first. Dense
   // beds keep their footprint, bloom colours and spacing even on large lots.
   const compactPlanting = fit?.streetReference && planting.reduce((cost, p) => {
@@ -5697,7 +5745,11 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
   }
   if (b.workshop && detail) workshopCourt(W, b, ground, MAT);
-  if (yardWorld && detail && residential && !fit) finishYard(buf, yardWorld, fr, b, S, doorSpots[0], yardGarage, MAT);
+  if (yardWorld && detail && residential && !fit) {
+    const start = W.triangles;
+    finishYard(buf, yardWorld, fr, b, S, doorSpots[0], yardGarage, MAT);
+    extra += W.triangles - start;
+  }
   const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o) : 0;
   const finished = result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach, annexReach, turnedReach), faces: describeFaces(),
     eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
