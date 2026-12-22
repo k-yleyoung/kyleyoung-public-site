@@ -11,7 +11,7 @@ export const GLASS = [0.035, 0.045, 0.06], CHROME = [0.5, 0.51, 0.53], HEAD = [0
   REVERSE = [0.214, 0.229, 0.236], STOP = [0.185, 0.018, 0.026];
 // Plain finishes (plastic class).
 export const BLACK = [0.011, 0.014, 0.018], SATIN = [0.24, 0.26, 0.29], STEEL = [0.089, 0.106, 0.123], AMBER = [0.81, 0.274, 0.021],
-  REFLECTOR = [0.385, 0.018, 0.015], SEAM = [0.007, 0.008, 0.01], SCOOP = [0.03, 0.031, 0.034], UNDER = [0.03, 0.03, 0.034], LINER = [0.016, 0.017, 0.02],
+  REFLECTOR = [0.385, 0.018, 0.015], SEAM = [0.007, 0.008, 0.01], SCOOP = [0.03, 0.031, 0.034], BARS_FAR = [0.14, 0.146, 0.155], UNDER = [0.03, 0.03, 0.034], LINER = [0.016, 0.017, 0.02],
   CLAD = [0.042, 0.044, 0.048], CABIN = [0.058, 0.056, 0.055], SEAT = [0.05, 0.047, 0.046], MESH = [0.017, 0.019, 0.022],
   BEDLINER = [0.033, 0.034, 0.037], DECK = [0.12, 0.115, 0.11], DIAMOND = [0.3, 0.315, 0.33];
 
@@ -83,7 +83,8 @@ export function lamp(B, corners, shade, finish, style, { rear = false, lift = .0
 /** An opening in the nose: bars, mesh or slats over a dark hole. Corners as for `lamp`, from the centre line out. */
 export function grille(B, corners, style, { rear = false, both = false, shade = MESH } = {}) {
   const O = onBody(B, corners, rear), size = sizeOf(B.byY, quadOf(O));
-  if (B.far) { B.skin.patch(B.byY, quadOf(O), 1, 1, { shade }, { lift: .012 }); return; }
+  // Far off, bright bars and the dark between them make one grey.
+  if (B.far) { B.skin.patch(B.byY, quadOf(O), 1, 1, { shade: style === GRILLE.BARS || style === GRILLE.EGG ? BARS_FAR : shade }, { lift: .012 }); return; }
   B.skin.lay(B.net, O, { shade, finish: FINE.GRILLE }, { lift: B.near ? .003 : .005, detail: both ? fine(size, style) : halved(fine([size[0] * 2, size[1]], style)) });
 }
 

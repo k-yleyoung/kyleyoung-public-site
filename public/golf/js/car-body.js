@@ -188,7 +188,9 @@ function greenhouse(B) {
   const to = (sb, st, kind) => { if (lines.length) kinds.push(kind); lines.push([sb, st]); };
   const z = (zb, zt, kind) => to(cab.sz(0, zb), cab.sz(1, zt), kind);
   const seal = far ? 0 : .02;
-  for (const f of near ? [0, .3, .56, .78, 1] : far ? [0, 1] : [0, .5, 1]) to(f * G.screen, f * G.screen, { is: 'screen' });
+  // Away from up close the glass takes in its seals, so the posts stay as slim.
+  const glassTo = G.screen + (near ? 0 : .035);
+  for (const f of near ? [0, .3, .56, .78, 1] : far ? [0, 1] : [0, .5, 1]) to(f * glassTo, f * glassTo, { is: 'screen' });
   if (near) to(G.screen + .03, G.screen + .03, { is: 'seal' });
   let door = 0;
   for (const p of G.panes) {
@@ -196,7 +198,7 @@ function greenhouse(B) {
     // A post between two doors parts in the middle; so does the frame ahead of the first one.
     if (door && own && own !== door && !far) z((p.a[0] + lines.end[0]) / 2, (p.a[1] + lines.end[1]) / 2, { is: 'post', door });
     if (near && p.pane) { z(p.a[0] - seal, p.a[1] - seal, { is: door ? 'post' : 'pillar', door: door ? own : 0 }); z(p.a[0], p.a[1], { is: 'seal', door: own }); }
-    else z(p.a[0], p.a[1], { is: door ? 'post' : 'pillar', door: door ? own : 0 });
+    else { const d = door ? 0 : .025; z(p.a[0] - d, p.a[1] - d, { is: door ? 'post' : 'pillar', door: door ? own : 0 }); }
     const n = far ? 1 : Math.max(1, Math.round((p.b[0] - p.a[0]) / (near ? .45 : .8)));
     for (let k = 1; k <= n; k++) z(lerp(p.a[0], p.b[0], k / n), lerp(p.a[1], p.b[1], k / n), { is: 'pane', pane: PANE_OF[p.pane], door: own });
     if (near && p.pane) z(p.b[0] + seal, p.b[1] + seal, { is: 'seal', door: own });
