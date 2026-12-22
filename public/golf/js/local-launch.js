@@ -1,6 +1,6 @@
 // Local-only: board the Starship, a Dragon-style cockpit, countdown, launch to orbit and come home.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from './model-loader.js';
 import { ignoreKey, menuOpen, screenBusy, show } from './local-gate.js';
 const EXOTICS_BASE = globalThis.document?.querySelector?.('meta[name="golf-exotics"]')?.content || '/golf/exotics/'; // set the meta tag to a bucket address to host the models elsewhere
 
@@ -119,7 +119,7 @@ export class Launch {
       chutes.add(line);
     }
     pod.add(body, chutes);
-    new GLTFLoader().load(EXOTICS_BASE + 'dragon.glb', ({ scene }) => {
+    new ModelLoader().load(EXOTICS_BASE + 'dragon.glb', ({ scene }) => {
       const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), k = 4 / Math.max(size.x, size.z);
       scene.scale.setScalar(k); scene.position.set(-mid.x * k, -box.min.y * k, -mid.z * k);
       body.clear(); body.add(scene);
