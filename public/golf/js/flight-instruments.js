@@ -162,7 +162,9 @@ export function instruments(trip, sights) {
       if (f.phase === 'roll') note = touch ? 'Assisted takeoff · Camera for cockpit' : 'Assisted takeoff · V for cockpit';
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
       if (f.phase === 'taxi') note = touch ? 'Assisted taxi · Up faster · Down slower' : 'Assisted taxi · W faster · S slower · V for cockpit';
-      if (f.phase === 'ground')
+      if (f.phase === 'ground' && f.apron) // airport-ground-roll.js onApron: W taxis here
+        note = touch ? 'Taxi to the runway · Up taxis · Steer with the stick' : 'Taxi to the runway · W taxi · Shift full power · A / D steer';
+      else if (f.phase === 'ground')
         note = touch ? (f.speed > 22 ? 'Hold Up to lift off · Down brakes' : 'Hold Up for takeoff · Steer with the stick · Down brakes')
           : Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'
           : f.speed > 22 ? 'Hold W to lift off · Shift boost · S brakes' : 'Hold W for takeoff · A / D steer · S brakes';

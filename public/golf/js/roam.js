@@ -71,6 +71,7 @@ import { counterBlock } from './combat-shop.js';
 import * as driveby from './combat-driveby.js';
 import { LocalSession, WORLD_PLAYER_LIMIT } from './net.js';
 import * as core from './roam-core.js';
+import { nearTrunks, trunkHit, settleArm } from './camera-occluders.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCheckoutView } from './economy-view.js';
@@ -2730,8 +2731,9 @@ export class Roam {
       const base = t.y ?? this.world.heightAt(t.x, t.z);
       boxes.push({ x: t.x, z: t.z, heading: t.heading, length: t.length, width: t.width, base, top: base + 1.9 });
     }
-    let solid = boxes.length
-      ? (x, y, z) => this.solidAt(x, y, z) || boxes.some((b) => y >= b.base - 0.2 && y < b.top + 0.2 && core.distToBox(b, x, z) < 0.25)
+    const trunks = nearTrunks(this.world, p.x, p.z, 16, this._camTrunks ??= []); // camera-occluders.js
+    let solid = boxes.length || trunks.length
+      ? (x, y, z) => this.solidAt(x, y, z) || trunkHit(trunks, x, y, z) || boxes.some((b) => y >= b.base - 0.2 && y < b.top + 0.2 && core.distToBox(b, x, z) < 0.25)
       : this.solidAt;
     if (kind === 'vehicle' || kind === 'heli') {
       const v = this.myVehicle();
@@ -2798,7 +2800,7 @@ export class Roam {
     }
     const off = core.orbitOffset(c.yaw - .49 * c.spar, orbitPitch, want);
     const d = core.cameraDistance(focus, off, solid);
-    c.dist = c.fresh || d < c.dist ? d : c.dist + (d - c.dist) * (1 - Math.exp(-5 * dt));
+    settleArm(c, d, want, this.time, dt); // in at once, held a moment, then out (camera-occluders.js)
     // When a wall pushes the camera against the avatar, keep the sightline clear.
     c.hideAvatar = (kind === 'foot' || kind === 'interior') && p.mode !== 'down'
       && c.dist < (c.hideAvatar ? 1.35 : 1.1);

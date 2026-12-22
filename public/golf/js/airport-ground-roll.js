@@ -4,6 +4,7 @@
 // model (airshow-pilot.js 'cruise'). Touching down again returns the plane to the ground phase; stopped, E gets out
 // and the plane stays where it was left. Pure: no three.js, no DOM, no clock.
 import { SURFACE } from './config.js';
+import { FENCE, RUNWAY, TURF, runwayFrame } from './airport-ground-layout.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -68,6 +69,29 @@ export function freeStart(x, z, heading) {
   return { phase: 'start', manual: true, startT: 0, engine: 0, angle: 0.37, x, z, heading, speed: 0, power: 0, altitude: 0, climb: 0,
     bank: 0, pitch: 0, side: 0, lateral: 0, orbit: Math.PI * 0.86, orbitHold: 5.5, score: null, returning: false, airborne: 0 };
 }
+
+const STRIPS = [[runwayFrame('14', '32'), RUNWAY.width], [runwayFrame('2', '20', TURF), TURF.width]];
+function insideFence(x, z) {
+  let hit = false;
+  for (let i = 0, j = FENCE.length - 1; i < FENCE.length; j = i++) {
+    const [xi, zi] = FENCE[i], [xj, zj] = FENCE[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+}
+/**
+ * Inside the airport fence but off both runways: the ramp, taxiways and hangar rows. Holding W there taxis; full power
+ * comes only with Shift (or once on a runway), so a pilot rolling out of the hangar is not run into the row opposite.
+ */
+export function onApron(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !insideFence(x, z)) return false;
+  return !STRIPS.some(([frame, width]) => {
+    const [s, t] = frame.local(x, z);
+    return s >= -30 && s <= frame.length + 30 && Math.abs(t) <= width / 2 + 3;
+  });
+}
+/** Below this (m/s) an aircraft on its wheels that meets a building is stopped by it; faster, it crashes. */
+export const GROUND_BUMP = 12;
 
 /** True when the pilot can climb down: on the wheels, (nearly) stopped. */
 export const canLeave = (f) => !!f && (f.phase === 'ground' || f.phase === 'start' || f.phase === 'parked') && Math.abs(f.speed ?? 0) < 1.2;
