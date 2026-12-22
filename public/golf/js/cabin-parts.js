@@ -68,13 +68,13 @@ export function windshieldAndDoors(m, spec, theme) {
     const face = halfW - .034;
     m.quad([side * (face - .014), beltY - .058, eyeZ - .47], [side * (face + .002), beltY - .062, eyeZ + .1], [side * (face - .001), beltY - .072, eyeZ + .1], [side * (face - .017), beltY - .068, eyeZ - .47], theme.accent, [-side, 0, 0]);
     // Door handle and its cup, window switches on the armrest.
-    m.box(.012, .036, .1, side * (face - .016), beltY - .106, eyeZ - .33, DARK);
+    m.quad([side * (face - .022), beltY - .124, eyeZ - .38], [side * (face - .022), beltY - .124, eyeZ - .28], [side * (face - .022), beltY - .088, eyeZ - .28], [side * (face - .022), beltY - .088, eyeZ - .38], DARK, [-side, 0, 0]);
     m.box(.012, .014, .078, side * (face - .024), beltY - .1, eyeZ - .33, theme.accent);
     m.quad([side * (face - .024), beltY - .155, eyeZ - .36], [side * (face - .062), beltY - .156, eyeZ - .36], [side * (face - .066), beltY - .156, eyeZ - .22], [side * (face - .026), beltY - .155, eyeZ - .22], DARK, UP);
 
     // A shaded glass face remains until there is a fresh image from the driver-side camera.
     const mx = side * (halfW + (spec.wideWheel ? .19 : .057));
-    const my = eyeY + (spec.wideWheel ? .038 : -.248), mz = baseZ + .158;
+    const my = eyeY + (spec.wideWheel ? .038 : -.248), mz = baseZ + (spec.wideWheel ? .34 : .25); // clear of the pillar, seen from the seat
     const halfHeight = spec.wideWheel ? .117 : .049;
     const halfWidth = spec.wideWheel ? .091 : .108;
     m.beam([side * halfW, baseY + .062, mz - .034], [mx, my - halfHeight * .52, mz], .016, .020, trim, 4);
@@ -187,7 +187,7 @@ export const wheelRadius = (spec) => (spec.wideWheel ? .2 : .176);
 /** Rim, three spokes with switch pods and the airbag pad, turning as one. */
 export function steeringWheel(spec, theme) {
   const m = new Mesher(), radius = wheelRadius(spec), tau = Math.PI * 2;
-  m.geometry(new THREE.TorusGeometry(radius, .0155, 6, 24), HARD_RUBBER);
+  m.geometry(new THREE.TorusGeometry(radius, .0155, 5, 24), HARD_RUBBER);
   for (const [angle, w0, w1] of [[0, .036, .021], [Math.PI, .036, .021], [-Math.PI / 2, .03, .019]]) {
     const c = Math.cos(angle), s = Math.sin(angle), p = (r, o, z) => [c * r - s * o, s * r + c * o, z];
     sheet(m, [[.05, w0, .014], [(radius + .05) / 2, w1 * 1.15, .006], [radius - .006, w1, .004]].map(([r, w, z]) => [[-1, -.012], [-.8, 0], [.8, 0], [1, -.012]].map(([u, d]) => p(r, u * w, z + d))), theme.vinyl, FRONT);
@@ -205,33 +205,42 @@ export function steeringWheel(spec, theme) {
 
 /**
  * A hand on the rim and its forearm, in the wheel's own frame (x right, y up, z to the driver). `side` -1 is the left.
- * Calls part(kind, weights) after each piece: weights(i) is how far vertex i follows the wheel.
+ * Calls part(kind, weight) after each piece: a number, or weight(x, y, z), says how far a vertex follows the wheel.
  */
 export function driverHand(m, spec, side, part) {
-  const R = wheelRadius(spec), a = Math.PI / 2 - side * 1.22, rim = [Math.cos(a) * R, Math.sin(a) * R, 0];
-  const out = [Math.cos(a), Math.sin(a), 0], along = [-Math.sin(a) * -side, Math.cos(a) * -side, 0]; // along the rim, upward
+  const R = wheelRadius(spec), a = Math.PI / 2 - side * .98, rim = [Math.cos(a) * R, Math.sin(a) * R, 0];
+  const out = [Math.cos(a), Math.sin(a), 0], along = [-Math.sin(a) * side, Math.cos(a) * side, 0]; // along the rim, upward
   const at = (o, l, z) => [rim[0] + out[0] * o + along[0] * l, rim[1] + out[1] * o + along[1] * l, z];
-  const SKIN = [1, 1, 1], CREASE = [.72, .68, .66];
-  // Four fingers curl over the rim from the outside; the knuckles face the driver.
-  const curl = [[.034, .008], [.022, .027], [-.008, .025], [-.021, .004]];
+  const SKIN = [1, 1, 1], JOINT = [.86, .81, .79];
+  // A tube along centres [point, half width, half thickness]. Its width always lies towards `along`, so it never twists.
+  // With `seen`, only the side facing that way: nobody looks at a finger's underside.
+  const sweep = (rings, shade, seg, seen) => {
+    const frames = rings.map(([c], i) => {
+      const p = rings[Math.max(0, i - 1)][0], q = rings[Math.min(rings.length - 1, i + 1)][0], t = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+      const lt = Math.hypot(...t), d = (along[0] * t[0] + along[1] * t[1] + along[2] * t[2]) / lt / lt;
+      const u = [0, 1, 2].map((k) => along[k] - t[k] * d), lu = Math.hypot(...u);
+      for (let k = 0; k < 3; k++) { u[k] /= lu; t[k] /= lt; }
+      return [c, u, [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]]];
+    });
+    const v0 = frames[0][2], from = seen ? (v0[0] * seen[0] + v0[1] * seen[1] + v0[2] * seen[2] < 0 ? Math.PI : 0) - .25 : 0, turn = seen ? Math.PI + .5 : Math.PI * 2;
+    const ring = (i, a, x, y) => { const [, u, v] = frames[i], cu = Math.cos(a) * x, sv = Math.sin(a) * y; return [0, 1, 2].map((k) => u[k] * cu + v[k] * sv); };
+    sheet(m, frames.map(([c], i) => Array.from({ length: seg + 1 }, (_, j) => ring(i, from + j / seg * turn, rings[i][1], rings[i][2]).map((q, k) => q + c[k]))), shade, (i, j) => ring(i, from + j / seg * turn, 1, 1));
+  };
+  // Four fingers from the knuckles over the outside of the rim and round behind it.
   for (let f = 0; f < 4; f++) {
-    const l0 = -.034 + f * .0195, w = f === 3 ? .0098 : .0108, k = f === 0 || f === 3 ? .95 : 1.04;
-    sheet(m, curl.map(([o, z]) => [[-1, -.006], [0, .0025], [1, -.006]].map(([u, d]) => at(o * k + (o > .02 ? d : 0), l0 + u * w, z * k + d))), SKIN, (i) => (i < 1 ? [out[0], out[1], .4] : [0, 0, 1]));
+    const l = -.031 + f * .0207, k = [.9, 1, 1.04, .98][f];
+    sweep([[at(.028, l * .9, .022), .007 * k, .004], [at(.031, l, -.008), .0108 * k, .0125], [at(-.006 * k, l, -.026), .0094 * k, .0088]], (i) => (i ? SKIN : JOINT), f === 3 ? 6 : 3, f === 3 ? null : out);
   }
+  // Thumb over the driver's side of the rim, pointing along it.
+  sweep([[at(.008, -.032, .046), .0145, .0125], [at(-.004, -.008, .032), .0122, .0112], [at(-.010, .016, .025), .0108, .0095], [at(-.012, .037, .018), .005, .004]], SKIN, 3, FRONT);
   part(CABIN_PART.SKIN, 1);
-  // Back of the hand down to the wrist, then the sleeve to the elbow.
-  const tube = (rings, shade, seg = 6) => sheet(m, rings.map(([c, u, v, ru, rv]) => Array.from({ length: seg + 1 }, (_, i) => {
-    const t = i / seg * Math.PI * 2, cu = Math.cos(t) * ru, sv = Math.sin(t) * rv;
-    return [0, 1, 2].map((q) => c[q] + u[q] * cu + v[q] * sv);
-  })), shade, (i, j) => { const [, u, v] = rings[i], t = j / seg * Math.PI * 2; return [0, 1, 2].map((q) => u[q] * Math.cos(t) + v[q] * Math.sin(t)); });
-  const flat = [out[0] * .75, out[1] * .75, .66], wrist = [rim[0] + out[0] * .05 + side * .012, rim[1] - .055, .085], elbow = [rim[0] + side * .085, rim[1] - .24, .36];
-  const across = [side * .25, .9, .35], thick = [side * .9, -.2, .3];
-  tube([[at(.03, -.004, .012), along, flat, .042, .013], [at(.044, -.018, .038), along, flat, .041, .0165], [wrist, across, thick, .027, .021], [[wrist[0] + side * .012, wrist[1] - .03, wrist[2] + .045], across, thick, .028, .023]], SKIN);
-  part(CABIN_PART.SKIN, (z) => 1 - Math.min(1, Math.max(0, z - .03) / .3));
-  // Thumb along the inside of the rim.
-  tube([[at(.024, -.036, .03), along, [0, 0, 1], .012, .012], [at(-.014, -.006, .03), along, [0, 0, 1], .0105, .010], [at(-.021, .024, .019), along, [0, 0, 1], .005, .006]], SKIN, 5);
-  part(CABIN_PART.SKIN, 1);
-  const cuff = [wrist[0] + side * .01, wrist[1] - .024, wrist[2] + .035], mid = [0, 1, 2].map((q) => lerp(cuff[q], elbow[q], .5));
-  tube([[cuff, across, thick, .034, .03], [mid, across, thick, .042, .038], [elbow, across, thick, .055, .05]], SKIN);
-  part(CABIN_PART.SLEEVE, (z) => 1 - Math.min(1, Math.max(0, z - .03) / .3));
+  // The back of the hand, wrist and bare forearm in one, then the sleeve to the elbow.
+  const wrist = [rim[0] + side * .012, rim[1] - .050, .092], elbow = [rim[0] + side * .085, rim[1] - .25, .37];
+  const arm = [0, 1, 2].map((k) => elbow[k] - wrist[k]), long = arm[0] ** 2 + arm[1] ** 2 + arm[2] ** 2, down = (t) => wrist.map((w, k) => w + arm[k] * t);
+  // The wrist goes round with the wheel, the elbow stays where it is.
+  const weight = (x, y, z) => 1 - Math.min(1, Math.max(0, ((x - wrist[0]) * arm[0] + (y - wrist[1]) * arm[1] + (z - wrist[2]) * arm[2]) / long));
+  sweep([[at(.031, 0, -.007), .036, .006], [at(.033, 0, .009), .0425, .0115], [at(.021, -.004, .034), .042, .0145], [at(.004, -.022, .060), .034, .018], [wrist, .0265, .02], [down(.4), .034, .029]], SKIN, 6);
+  part(CABIN_PART.SKIN, weight);
+  sweep([[down(.32), .031, .026], [down(.34), .04, .035], [elbow, .056, .052]], SKIN, 6);
+  part(CABIN_PART.SLEEVE, weight);
 }

@@ -7,7 +7,7 @@ import { VEHICLES } from '../../public/golf/js/vehicle.js';
 import { VehicleViews, vehicleGeometry, vehicleWheelMounts } from '../../public/golf/js/vehicles-view.js';
 import { hasCarBody } from '../../public/golf/js/car-body.js';
 import { showroomCar } from '../../public/golf/js/garage-model.js';
-import { buildVehicleCockpit } from '../../public/golf/js/vehicle-cockpit.js';
+import { buildVehicleCockpit, vehicleCockpitMount } from '../../public/golf/js/vehicle-cockpit.js';
 import { CABIN_PART } from '../../public/golf/js/cabin-parts.js';
 
 test('every road car, the sports cars too, has a near, a middle and a far body, each a fraction of the one before', () => {
@@ -134,4 +134,73 @@ test('the driver has two hands on the wheel that go round with it, let go on a l
   cockpit.update({ speed: 6, steer: 0, colour: 1 }, { time: time += 5 });
   assert.ok(Math.abs(grip.x) < 1e-9 && Math.abs(grip.y) < 1e-9, 'back at rest after a pause');
   cockpit.dispose();
+});
+
+test('only a door swings with a door: wipers, roof fin and the other body parts stay where they are', () => {
+  for (const [kind, variant] of [['car', 'compact'], ['car', 'evsedan'], ['police'], ['suv', 'midsuv'], ['suv', 'offroad'], ['pickup', 'crewcab'], ['coupe'], ['rally']]) {
+    const g = vehicleGeometry(kind, undefined, true, variant), { position, aDoor } = g.attributes, doors = new Set();
+    for (let i = 0; i < position.count; i++) {
+      const id = aDoor.getX(i);
+      if (!(id > 0 && id < 5)) continue;
+      doors.add(id);
+      assert.ok(Math.abs(position.getX(i)) > .5, `${kind} ${variant}: door ${id} reaches x ${position.getX(i)}`);
+      assert.ok(position.getZ(i) > aDoor.getZ(i) - .05, `${kind} ${variant}: door ${id} starts ahead of its hinge`);
+    }
+    assert.ok(doors.has(1) && doors.has(2), `${kind} ${variant}`);
+    g.dispose();
+  }
+});
+
+test('no light falls through a car: seen from above its floor, body and wheel housings leave no gap', () => {
+  const S = .025, W = 128, H = 720, grid = new Uint8Array(W * H);
+  for (const [kind, variant] of [['car', 'midsize'], ['suv', 'crossover'], ['pickup', 'crewcab'], ['pickup', 'extcab'], ['roadster']]) for (const close of [true, 'mid', false]) {
+    const g = vehicleGeometry(kind, undefined, close, variant), p = g.attributes.position, index = g.index;
+    grid.fill(0);
+    for (let t = 0, n = index?.count ?? p.count; t < n; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => { const i = index ? index.getX(t + k) : t + k; return [p.getX(i) / S + W / 2, p.getZ(i) / S + H / 2]; });
+      const side = (q, r, x, z) => (r[0] - q[0]) * (z - q[1]) - (r[1] - q[1]) * (x - q[0]);
+      for (let z = Math.ceil(Math.min(a[1], b[1], c[1])); z <= Math.max(a[1], b[1], c[1]); z++) for (let x = Math.ceil(Math.min(a[0], b[0], c[0])); x <= Math.max(a[0], b[0], c[0]); x++) {
+        const s = [side(a, b, x, z), side(b, c, x, z), side(c, a, x, z)];
+        if (Math.min(...s) >= -1e-6 || Math.max(...s) <= 1e-6) grid[z * W + x] = 1;
+      }
+    }
+    let area = 0, open = 0;
+    for (let z = 0; z < H; z++) {
+      const row = grid.subarray(z * W, z * W + W), from = row.indexOf(1), to = row.lastIndexOf(1);
+      for (let x = from; from >= 0 && x <= to; x++) { area++; if (!row[x]) open++; }
+    }
+    // What is left is the slot between a door and its mirror, and at the far level the corners of the bumpers.
+    assert.ok(open < area * (close ? .003 : .02), `${kind} ${variant} ${close}: ${open} of ${area} cells open`);
+    g.dispose();
+  }
+});
+
+test('the forearm stretches from a hand on the wheel to an elbow that stays, without tearing', () => {
+  const cockpit = buildVehicleCockpit('car'), { position, aCabin } = cockpit.group.getObjectByName('cockpit trim').geometry.attributes, seen = new Map();
+  let least = 1, most = 0;
+  for (let i = 0; i < position.count; i++) {
+    const part = aCabin.getX(i), grip = Math.abs(aCabin.getY(i));
+    if (part !== CABIN_PART.SKIN && part !== CABIN_PART.SLEEVE) continue;
+    const key = `${part} ${position.getX(i).toFixed(4)} ${position.getY(i).toFixed(4)} ${position.getZ(i).toFixed(4)}`;
+    if (seen.has(key)) assert.ok(Math.abs(seen.get(key) - grip) < .01, 'one place, one grip');
+    seen.set(key, grip);
+    if (part === CABIN_PART.SLEEVE) least = Math.min(least, grip); else most = Math.max(most, grip);
+  }
+  assert.ok(most === 1 && least < .1, `${most} ${least}`);
+  cockpit.dispose();
+});
+
+test('every closed cabin shows its roof edge above the windscreen, with the mirror hanging from it', () => {
+  for (const kind of ['car', 'police', 'suv', 'pickup', 'coupe', 'rally']) {
+    const eye = vehicleCockpitMount(kind), cockpit = buildVehicleCockpit(kind), trim = cockpit.group.getObjectByName('cockpit trim'), at = new THREE.Vector3();
+    cockpit.group.updateMatrixWorld(true);
+    let edge = Math.PI;
+    const { position, aCabin } = trim.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      at.fromBufferAttribute(position, i).applyMatrix4(trim.matrixWorld);
+      if (aCabin.getX(i) === CABIN_PART.TRIM && at.y > eye[1] + .1 && Math.abs(at.x - eye[0]) > .3 && Math.abs(at.x) < .3 && at.z < eye[2] - .2) edge = Math.min(edge, Math.atan2(at.y - eye[1], eye[2] - at.z));
+    }
+    assert.ok(edge > .15 && edge < .5, `${kind}: roof edge ${(edge * 57.3).toFixed(0)} degrees up`);
+    cockpit.dispose();
+  }
 });
