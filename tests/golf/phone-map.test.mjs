@@ -59,6 +59,16 @@ test('a phone asks for its own pictures, all of them exist and together they are
   assert.equal(phonePicture('tiles/a_3_4.jpg'), 'tiles/a_3_4.jpg');
 });
 
+test('the ground materials keep every channel at full size: each is a pattern of its own', () => {
+  for (const name of ['paving', 'terrain-detail']) {
+    const jpeg = Buffer.from(buffer(`phone/materials/${name}.jpg`));
+    let at = 2;
+    while (![0xc0, 0xc1, 0xc2].includes(jpeg[at + 1])) at += 2 + jpeg.readUInt16BE(at + 2);
+    assert.equal(jpeg[at + 9], 3);
+    assert.deepEqual([0, 1, 2].map(i => jpeg[at + 11 + 3 * i]), [0x11, 0x11, 0x11], name);
+  }
+});
+
 test('the far hills keep their shape in 25 cm steps', () => {
   const grid = full.areas.map(area => area[0].scenicTerrain).find(Boolean).height, raw = new Uint16Array(buffer(grid.file));
   const hills = unpackHills(buffer('phone/' + grid.file), grid);

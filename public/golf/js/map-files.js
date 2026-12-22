@@ -189,7 +189,7 @@ export function pictureFiles({ data: { course }, expansions, areas }) {
   for (const hills of scenic.values()) if (hills) files.push([hills.photo, 'image'], [hills.height.file, 'fetch']);
   if (course.phone) {
     return [...files.map(([file, kind]) => [kind === 'image' ? phonePicture(file) : PHONE + file, kind]),
-      ...['paving', 'terrain-detail'].map(name => [`${PHONE}materials/${name}.webp`, 'image'])];
+      ...['paving', 'terrain-detail'].map(name => [`${PHONE}materials/${name}.jpg`, 'image'])];
   }
   return files;
 }

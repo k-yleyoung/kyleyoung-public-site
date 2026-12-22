@@ -315,8 +315,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     nextChunk = 0;
     want.length = 0;
     played += dt;
-    // On a phone's connection only the photos close by are worth waiting for; the others follow in the first seconds.
-    const photoRange = world.course.phone && played < 2 ? 150 : loadRange;
+    // On a phone's connection only the photos around the player are worth waiting for; the others follow once the city shows.
+    const photoRange = world.course.phone && played < 0.3 ? 60 : loadRange;
     for (const t of tiles) {
       const d = dist(t, x, z);
       if (d > farRange) {

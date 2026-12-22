@@ -329,8 +329,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile, {}, surfaces).catch(() => null) : null;
   const { phone } = world.course;
   const materialUrl = phone ? dataUrl + 'phone/materials/' : new URL('./materials/', import.meta.url).href;
-  const lawnPromise = loadTexture(materialUrl, 'terrain-detail.webp').catch(() => null);
-  const pavingPromise = loadTexture(materialUrl, phone ? 'paving.webp' : 'paving.jpg').catch(() => null);
+  const lawnFile = phone ? 'terrain-detail.jpg' : 'terrain-detail.webp';
+  const lawnPromise = loadTexture(materialUrl, lawnFile).catch(() => null);
+  const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
@@ -436,8 +437,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       releasePicture(texture, () => loadAtlasTexture(dataUrl, world, file, options).then(finish), () => surfaces.busy(texture));
     for (const [name, file, options] of files) atlas(tex[name], file, options, name === 'shade' ? redTexture : undefined);
     if (!grass) { atlas(cover, coverFile); atlas(finish, finishFile); }
-    releasePicture(lawn, () => loadTexture(materialUrl, 'terrain-detail.webp'));
-    releasePicture(paving, () => loadTexture(materialUrl, 'paving.webp'));
+    releasePicture(lawn, () => loadTexture(materialUrl, lawnFile));
+    releasePicture(paving, () => loadTexture(materialUrl, 'paving.jpg'));
     releasePicture(tex.scenic?.photo, () => loadScenicAtlas(dataUrl, course, scenicSize).then(({ photo }) => photo));
   }
   const waterTowers = buildWaterTowers(world);
