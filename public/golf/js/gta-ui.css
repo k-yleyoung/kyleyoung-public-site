@@ -39,6 +39,15 @@ body.gta-ui :is(button, a, select, input, textarea, summary, [tabindex="0"]):foc
   outline: 3px solid var(--gta-focus) !important; outline-offset: 2px; box-shadow: 0 0 0 2px #000;
 }
 
+/* Small labels from the older sheets and the phone's apps: never under 12 px, and they grow with the browser's text size.
+   First in the file and light in weight, so a size set below wins. */
+body.gta-ui.gta-ui :where(.eyebrow, .loading-brand span, .tee-meta, .strokes, .wind-text, .shot-feedback-label, .city-players, .club-carry, .swing-readout span, .credits, .card th, .card td, .chart-north, .name-label,
+  .nh-count, .nh-unread, .nh-meta, .nh-label, .nh-chat-log li strong, .air-strip, .air-strip span, .air-hint, .pawn-row small, .nc-tag, .nc-readout, .dash-line span, .dash-base,
+  .rh-beams, .rh-keys thead th, .rh-cash span, .rh-wname, .rh-wslots, .rh-equipment-slot small, .rh-heat-status, .rh-heat-timer, .rh-job-line, .rh-job-distance, .rh-job-pace, .rh-nav-distance, .rh-byline span,
+  .ph-status-right, .ph-label, .ph-stamp, .ph-roundbtn small, .gra-head small, .gra-card small, .gra-angles button, .gra-specs dt, .gra-h, .gra-opt small, .gra-garage small, .cw-sector small) { font-size: 0.75rem; }
+body.gta-ui.touch #roam-hud :is(.rh-info .rh-notice, .rh-info .rh-toast, .rh-job-task) { font-size: 0.8125rem; }
+body.gta-ui.touch :is(.dash-line span, .dash-base, .rh-byline span, .cw-sector small) { font-size: 0.75rem; }
+
 /* ---------- 2. Loading screen --------------------------------------------------------------- */
 body.gta-ui #loading { color: #fff; background: #070808; }
 body.gta-ui .loading-art img { filter: saturate(.78) contrast(1.08) brightness(.82) sepia(.08); object-position: 68% 42%; }
