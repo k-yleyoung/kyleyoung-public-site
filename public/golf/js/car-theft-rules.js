@@ -286,15 +286,8 @@ export class HotList {
  */
 export const OWNER = Object.freeze({
   temper: Object.freeze([['fighter', 0.3], ['chaser', 0.3], ['caller', 0.25], ['timid', 0.15]]),
-  run: 4.5, // m/s, peds.js FLEE_SPEED
-  close: 3.3, // m: near enough to square up (running, peds.js keeps people and parked cars at a distance)
-  reach: 1.0, // m: they step in to this and swing
-  lands: 1.4, // m: a punch thrown at this range connects
-  swing: 0.95, // s between punches
-  damage: 6,
-  punches: 4, // a fighter gives up after landing this many
-  chaseFor: 14, // s before anyone gives up running
-  gone: 18, // m: the car drove off
+  // How those who come after the thief fight (combat-foes.js start): a fighter for longer, a chaser until they land one.
+  fight: Object.freeze({ fighter: Object.freeze({ nerve: 0.7, skill: 0.5, punches: 4 }), chaser: Object.freeze({ nerve: 0.45, skill: 0.25, punches: 1 }) }),
 });
 
 export function ownerTemper(id) {

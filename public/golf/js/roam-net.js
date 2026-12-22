@@ -820,7 +820,7 @@ export class RoamNet {
       const hit = { kind, id, damage, pellets, point, shooter, weapon: msg.weapon, from: msg.origin };
       if (kind === 'player' && id === this.me) roam.receiveHit?.(hit);
       if (kind === 'vehicle' && roam.player.mode === 'vehicle' && roam.player.vehicleId === id) roam.receiveVehicleHit?.(hit);
-      else if (kind !== 'player' && this.isHost) roam.applyHit?.(hit);
+      else if (kind !== 'player' && this.isHost) roam.applyHit?.(hit, remote.id);
     }
   }
 

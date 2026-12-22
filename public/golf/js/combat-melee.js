@@ -25,7 +25,7 @@ export const COMBO = Object.freeze({
 export const HARDEST_BLOW = Math.max(...COMBO.blows.map((b) => b.power));
 
 /** Seconds and the landing fraction of each blow of the fists (impact-motion.js punchPose reaches out at the same moment). */
-const FIST_BLOWS = Object.freeze({
+export const FIST_BLOWS = Object.freeze({
   jab: Object.freeze({ length: 0.3, strike: 0.2 }),
   cross: Object.freeze({ length: 0.34, strike: 0.23 }),
   hook: Object.freeze({ length: 0.42, strike: 0.27 }),

@@ -53,6 +53,7 @@ import { stairLanding } from './dale-interior.js';
 import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, combatWorld, noCombatZoneAt, bodyPart } from './combat.js';
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import { PoliceCrews } from './npc-officers.js';
+import { StreetFoes } from './combat-foes.js';
 import { PoliceChase } from './police-chase.js';
 import * as cmb from './roam-combat.js';
 import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, starterLook, validLook, VOLUNTEER_LOOK } from './appearance.js';
@@ -390,6 +391,7 @@ export class Roam {
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
     try { this.arms = new CombatArms(this); } catch (err) { console.error('Weapon wheel is off:', err); } // combat-arms.js
+    this.foes = new StreetFoes(this); // people on the street who fight back (combat-foes.js)
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
     try { this.trains = new TrainRoam(this); } catch (err) { console.error('Trains are off:', err); } // train-roam.js
@@ -1150,6 +1152,7 @@ export class Roam {
     this.aiming = !block && seatReady && !!(i.aim || this.holdAim) && (p.mode === 'foot' || p.mode === 'interior' || !!ride) && !WEAPONS[l.weapon]?.melee; // with fists or a melee weapon, aim is the block
     if (this.aiming && ride) this.cam.idle = 0; // the chase camera holds still while aiming from a seat
     gunplay.stepAim(this, i, dt); // the aim coming up, the camera for hip fire, no sprint while fighting (combat-play.js)
+    this.foes?.step(dt); // passers-by and owners who fight back (combat-foes.js)
     const hands = this.arms?.brawl.step(i, dt, !!block); // blows, the block and takedowns (combat-brawl.js)
     if (!block && seatReady && !hands && !(p.mode === 'foot' && this.avatar.climb)) { // both hands are on the wall while climbing
       const r = cmb.pullTrigger(l, { pressed: i.firePressed, held: i.fire });
@@ -1371,10 +1374,12 @@ export class Roam {
     const host = this.systems.authority === 'host';
     let kill = false;
     if (!remote && h.kind === 'ped') {
-      const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage, { part: h.part, weapon, heavy, speed: this.systems.peds.peds.find((q) => q.id === h.id)?.speed });
+      const share = host ? this.foes?.guards(h.id, { weapon, heavy, from }) ?? 1 : 1; // someone in a fight may block it
+      const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage * share, { part: h.part, weapon, heavy, speed: this.systems.peds.peds.find((q) => q.id === h.id)?.speed });
       if (host) {
         this.pedHealth.set(h.id, r.health);
-        this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force, stagger: r.stagger });
+        if (share === 1) this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force, stagger: r.stagger });
+        this.foes?.struck(h.id, this.playerId, { weapon, part: h.part, kill: r.kill });
       }
       gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
@@ -1686,7 +1691,7 @@ export class Roam {
    * Host: apply a hit another player's shot landed on a pedestrian, a traffic car or an
    * unattended vehicle (their 'hit' event). Players never go through here. Returns true when applied.
    */
-  applyHit(hit) {
+  applyHit(hit, by = null) {
     if (!hit || this.systems.authority !== 'host') return false;
     if (hit.kind === 'ped') {
       const q = this.systems.peds.peds.find((o) => o.id === hit.id);
@@ -1695,11 +1700,14 @@ export class Roam {
       const amount = cmb.acceptRemoteHit(hit, target, this.world);
       if (!(amount > 0)) return false;
       const part = hit.weapon === 'fist' ? 'torso' : bodyPart({ ...target, h: 1.8 }, hit.point[1]);
-      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount, { part, weapon: hit.weapon, speed: q.speed });
+      const share = this.foes?.guards(q.id, { weapon: hit.weapon, from: hit.from }) ?? 1;
+      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount * share, { part, weapon: hit.weapon, speed: q.speed });
       this.pedHealth.set(q.id, r.health);
       this.hitEffects?.burst([q.x, target.y + 1.12, q.z], hit.from, this.time, { intense: r.kill, body: q, light: hit.weapon === 'fist', weapon: hit.weapon, part });
       gunplay.recordHit(this.pedHits, q.id, part, hit.from, hit.point, this.time);
-      return this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force, stagger: r.stagger });
+      const moved = share < 1 || this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force, stagger: r.stagger });
+      if (by) this.foes?.struck(q.id, by, { weapon: hit.weapon, part, kill: r.kill });
+      return moved;
     }
     if (hit.kind === 'vehicle') {
       let v = this.vehicles.get(hit.id) ?? this.systems.police.units.find((u) => u.id === hit.id)?.vehicle ?? null;

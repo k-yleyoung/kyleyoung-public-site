@@ -520,7 +520,7 @@ const WHY_PAUSE = 1;
 const WHY_KERB = 2;
 const WHY_CROSS = 3;
 const WHY_GETUP = 4;
-const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
+export const WHY_STAGGER = 5; // existing three-bit stand reason, including on the wire
 const WHY_CHAT = 6;
 const WHY_BROWSE = 7;
 export const STAGGER_SECONDS = 0.57;
@@ -764,6 +764,7 @@ export class Peds {
    *   randomness (required: share a seeded one to make the crowd repeatable)
    */
   constructor(walkways, world, { rng, max = 30, streetLife = false } = {}) {
+    this.leads = new Map(); // people somebody else walks: id -> {move(peds, person, seconds)} (combat-foes.js)
     if (typeof rng !== 'function') throw new TypeError('Peds needs an rng function');
     this.world = world;
     this.rng = rng;
@@ -1736,9 +1737,17 @@ export class Peds {
       this._slide(p, h);
       p._timer -= h;
       if (p._timer <= 0) {
-        if (p._src) this._startFlee(p, p._fx, p._fz);
+        if (this.leads.has(p.id)) this.stand(p);
+        else if (p._src) this._startFlee(p, p._fx, p._fz);
         else this._rejoin(p, false);
       }
+      return;
+    }
+
+    const lead = this.leads.get(p.id);
+    if (lead) {
+      if (p.state === STAND && p._why === WHY_GETUP && (p._timer -= h) > 0) return;
+      lead.move(this, p, h);
       return;
     }
 
@@ -2352,6 +2361,29 @@ export class Peds {
     p.speed = 0;
     if (hard) this._clearBodies(p);
     return true;
+  }
+
+  /** Someone `leads` walks runs at (x, z), round what is in the way. */
+  runTo(p, x, z, h) {
+    if (p.state !== FLEE) this._startFlee(p, p.x, p.z);
+    p._react = 0;
+    p._fleeT = 0;
+    p._src = false;
+    const run = FLEE_SPEED * (1 - (p._limp || 0)), moved = this._steer(p, x, z, run, FLEE_TURN, h, p.heading);
+    p.speed = moved / h;
+    p._stuck = moved < 0.2 * run * h ? p._stuck + h : 0;
+    if (p._stuck > 0.6) { p._stuck = 0; p._bias = -p._bias; }
+  }
+
+  /** ...or stands, with their hands up or not. */
+  stand(p, hands = false) {
+    p.state = STAND;
+    p._why = WHY_PAUSE;
+    p._react = hands ? REACT_HANDS : 0;
+    p._timer = 1;
+    p.speed = 0;
+    p._watchHeading = null;
+    p._friend = 0;
   }
 
   /** Someone held from behind (combat-brawl.js): they stand where the arms put them, and run if let go. */
