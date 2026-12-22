@@ -397,8 +397,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
-  // The lawn atlas copy is full on high and compact on medium (phones): grass.js atlasPixels.
-  const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: q !== QUALITY.high }) : null;
+  // The compact copy of the lawn atlas (grass.js atlasPixels) sorts the lawns the same as the full one.
+  const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: true, tier: q === QUALITY.high ? 'high' : 'medium' }) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
   releaseGroup(roads.group, () => {
