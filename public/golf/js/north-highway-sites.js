@@ -341,8 +341,9 @@ const fixtures=[
   [92,lotLight(307.13,-885.12,.12,[3840,3841])],
   [92,lotLight(308.66,-864.73,.12,[3840,3841])],
   [129,lotLight(319.81,-752.06,.17,[3850,3851])],
-  ...[[291.25,-993.2],[277.94,-949.2],[271.23,-891.61],[267.35,-843.82],[263.61,-806.96],[258.7,-738.7]]
-    .map(([x,z],i)=>[i>3?129:92,{type:'light',style:'globe',heading:-1.49,x,z,views:[[3835,3837,3839,3844,3847,3850][i]]}]),
+  // Behind the walk, 36 m apart; the feet cast onto the ground from the photo named, 22 Dec.
+  ...[[293.4,-1009.4,3835],[285.2,-971.7,3837],[279.3,-935.5,3838],[276,-900.1,3840],[271.9,-863.8,3844],[269.2,-825.8,5866],[266.6,-791.5,3847],[260.4,-754.1,3850]]
+    .map(([x,z,photo])=>[z>-820?129:92,{type:'light',style:'globe',heading:-1.49,x,z,views:[photo]}]),
 ];
 
 // Parking rows along the cinema, the front counter, and the upper
