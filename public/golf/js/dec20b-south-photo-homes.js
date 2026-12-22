@@ -189,7 +189,7 @@ dbSurvey('Brunswick Street', [807.31, 2930.79], [
   // and east gable end are blank (1867, 280).
   [96246093, [1867, 280], {
     kind: 'garage',
-    style: dbSteel('#eceeec', '#e6e8e6', '#3e4143'),
+    style: dbSteel('#eceeec', '#e6e8e6', '#5a6675'),
     fit: { ...dbBase(.05, '#a9a59c'), blankFaces: dbAll, outlineWalls: false, parts: [
       { c: [775.4, 2917.9], w: 9.6, d: 4.3, angle: 1.54, ridgeDir: 1.54, type: 'gable', eave: 2.5, ridge: 3.1, datum: 232.104 }] },
   }],
