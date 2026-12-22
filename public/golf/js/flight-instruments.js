@@ -93,7 +93,10 @@ export function instruments(trip, sights) {
     },
     update(f, spec, night, still) {
       if (!radio.hidden && performance.now() - said > 6500) radio.hidden = true;
-      const cockpit = f.view === 1;
+      // paused in the air (Esc): the strip and the cockpit panel sit above the HUD, so they step aside for the menu
+      const away = !!(trip.r.paused || trip.r.hud?.overlayOpen);
+      if (ui.hidden !== away) ui.hidden = away;
+      const cockpit = f.view === 1 && !away;
       panel.hidden = !cockpit;
       if (cockpit) drawPanel(panel, f, spec, night, still);
       const mode = ['Chase', 'Cockpit', 'Overlook', 'Wing'][f.view];
@@ -154,17 +157,19 @@ export function instruments(trip, sights) {
       land.textContent = f.phase === 'parked' ? 'Again' : 'Land';
       assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
-      let note = f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
-      if (f.phase === 'roll') note = 'Assisted takeoff · V for cockpit';
+      const touch = !!trip.r.input?.touch; // a phone has the stick and the Up / Down pedals, not keys
+      let note = touch ? 'Steer with the stick · Up / Down climb' : f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
+      if (f.phase === 'roll') note = touch ? 'Assisted takeoff · Camera for cockpit' : 'Assisted takeoff · V for cockpit';
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
-      if (f.phase === 'taxi') note = 'Assisted taxi · W faster · S slower · V for cockpit';
+      if (f.phase === 'taxi') note = touch ? 'Assisted taxi · Up faster · Down slower' : 'Assisted taxi · W faster · S slower · V for cockpit';
       if (f.phase === 'ground')
-        note = Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'
+        note = touch ? (f.speed > 22 ? 'Hold Up to lift off · Down brakes' : 'Hold Up for takeoff · Steer with the stick · Down brakes')
+          : Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'
           : f.speed > 22 ? 'Hold W to lift off · Shift boost · S brakes' : 'Hold W for takeoff · A / D steer · S brakes';
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'
-          : trip.r.input.touch
+          : touch
             ? 'Steer with the stick · Pedals change altitude'
             : 'Bank A / D · Climb W / S · Shift boost · E / J bail out';
       if (f.phase === 'final')

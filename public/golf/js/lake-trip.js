@@ -85,6 +85,7 @@ export class LakeTrip {
     this.active=false;
     this.lake=r.world.course?.water?.find(w=>w.kind==='lake'&&pointInPolygon(...LAKE.start,w.poly));
     this.available=!!this.lake && navigable(r.world,this.lake.level,...LAKE.start,LAKE.heading);
+    r.on?.('respawn',()=>this.end()); // Respawn from the pause menu on the water: the outing ends with the walker
   }
 
   prepare() {
@@ -199,6 +200,9 @@ export class LakeTrip {
 
   step(dt,i) {
     const {state:b,r,route}=this;
+    // Esc / P pauses: the City menu opens and the runabout waits on the water until Resume (it used to put you back
+    // at the dock and lose the run). E, the touch Ashore button and Return to dock still go ashore.
+    if(i.pause&&r.setPaused) return r.setPaused(true);
     if(i.interact||i.pause||r.hud.overlayOpen||r.socialOpen||r.player.mode!=='foot') return this.end();
     if(i.camera) this.far=!this.far;
     if(i.lookX) { this.orbit+=i.lookX; this.orbitTime=1.4; }
@@ -241,7 +245,10 @@ export class LakeTrip {
     people.begin(t);
     people.add({id:'local-avatar',x:seat.x,y:seat.y,z:seat.z,heading:b.heading,anim:'sit',look:r.cityLook,t});
     people.end();
-    this.display.update(b,t);
+    // The gate panel and its Return to dock button stay out of the way of the pause menu.
+    const away=!!(r.paused||r.hud.overlayOpen);
+    this.display.frame.style.visibility=away?'hidden':'';
+    if(!away) this.display.update(b,t);
     if(r.lighting&&(r.weatherFrame.graphicsRung??0)<2) r.lighting.render(scene,camera,r.visibleWeather);
     else { r.lighting?.hide(); r.renderer.render(scene,camera); }
   }

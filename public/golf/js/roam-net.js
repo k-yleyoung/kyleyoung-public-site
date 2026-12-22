@@ -30,8 +30,11 @@ const MARGIN = 50;
 const TAU = Math.PI * 2;
 const CART_COLOUR = 0xf1f0ea;
 const MATCH_ID = /^[A-Za-z0-9_-]{1,24}$/;
-const VEHICLE_ID = /^(?:(?:park|cart|heli|traffic):\d{1,9}|golf:p\d{1,2}|garage:p[1-9]\d?:[0-3])$/;
+const VEHICLE_ID = /^(?:(?:park|cart|heli|traffic):\d{1,9}|golf:p\d{1,2}|garage:p[1-9]\d?:[0-3]|exotic:[a-z0-9]{1,16}|wtc:heli)$/;
 const WORLD_VEHICLE_ID = /^(?:(?:park|cart|heli|traffic):\d{1,9}|garage:p[1-9]\d?:[0-3])$/;
+// In every copy of the game but not in the shared world list: the car park's exotics and the Twin Towers helicopter.
+// A relay that knows them carries them as vehicles; an older one answers bad-request (see onRefused).
+const LOCAL_VEHICLE_ID = /^(?:exotic:[a-z0-9]{1,16}|wtc:heli)$/;
 const COP_ID = /^police-\d{1,9}$/;
 const REMOTE_ID = /^p\d{1,2}$/;
 const GOLF_POSE_PERIOD = 125;
@@ -365,6 +368,7 @@ export class RoamNet {
     on('pos', (m) => this.onPos(m));
     on('ent', (m) => this.onEnt(m));
     on('ev', (m) => this.onEv(m));
+    on('error', (m) => this.onRefused(m));
     on('match', (m) => this.onMatch(m));
     on('new-seat', () => { this.invites.end(); this.changed(); });
     on('reconnecting', () => {
@@ -541,6 +545,16 @@ export class RoamNet {
     else if (st.mode === GOLF_MODE && veh?.kind === 'cart' && veh.id === `golf:${r.id}`) want = veh.id;
     if (r.vehicleId && r.vehicleId !== want) this.release(r);
     if (want) this.claim(r, want, veh && String(veh.id) === want ? veh : null);
+  }
+
+  /**
+   * The relay refused a message. Right after I sent a car park exotic or the Twin Towers helicopter, that was an older
+   * relay that only knows the world's own vehicles: from then on those go out as a seated walker (myWire).
+   */
+  onRefused(m) {
+    if (m?.reason !== 'bad-request' || this.localRefused || !(this.now() - (this.sentLocalAt ?? -Infinity) < 1500)) return;
+    this.localRefused = true;
+    this.sentPosAt = -Infinity; // resend at once as a walker
   }
 
   /** Apply the first driver accepted by the relay, displacing any optimistic local entry. */
@@ -865,12 +879,14 @@ export class RoamNet {
     let v = null;
     if (mode === 'vehicle') {
       const w = roam.vehicleWire();
-      if (w && !WORLD_VEHICLE_ID.test(w[0])) {
-        // A car the relay does not track (the car park's exotics, the Twin Towers helicopter): it refuses that position
-        // and others would see me frozen where I got in, so I travel as a seated walker at the car's position instead.
+      const local = w && LOCAL_VEHICLE_ID.test(w[0]);
+      if (w && !WORLD_VEHICLE_ID.test(w[0]) && (!local || this.localRefused)) {
+        // A car this relay does not carry: it would refuse the position and others would see me frozen where I got
+        // in, so I travel as a seated walker at the car's position instead.
         Object.assign(p, { 4: 0, 5: ANIMS.indexOf('sit'), 6: null, 7: -1 });
         return p;
       }
+      if (local) this.sentLocalAt = this.now();
       if (w) {
         const [id, kind, x, y, z, heading, pitch, roll, speed, steer, health] = w;
         const car = roam.vehicles?.get(id);

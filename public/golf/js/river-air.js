@@ -99,6 +99,7 @@ export class RiverAir {
     r.on?.('tick', (dt) => this.tick(dt));
     r.on?.('fire', (e) => this.life?.shot(e));
     r.on?.('hit', (e) => this.life?.rammed(e)); // a car hit a parked or taxiing aircraft
+    r.on?.('respawn', () => { if (this.active) this.end(); }); // Respawn from the pause menu mid-flight: back on the ground
   }
   /** Aircraft on the ground are solid (airport-life.js): roam.js hands its cars, police cars and walker here. */
   appendOthers(v, out) { return this.life ? this.life.appendOthers(v, out) : out; }
@@ -329,7 +330,10 @@ export class RiverAir {
     if (r.hud.overlayOpen || r.socialOpen || r.player.mode !== 'foot') return this.end();
     // a fleet aircraft: E gets out on the ground; in the air, E or J bails out with a parachute
     const bail = i.interact || r.input?.keys?.has?.('KeyJ');
-    if (i.pause) return manual && canLeave(f) ? this.exit() : this.end();
+    // Esc / P pauses: the City menu opens and the aircraft waits where it is until Resume. E, J, the touch Return
+    // button or End flight still leave it.
+    if (i.pause) return r.setPaused?.(true);
+    this.run = !!i.run;
     if (bail) {
       if (!manual) return this.end();
       if (canLeave(f)) return this.exit();
@@ -488,7 +492,9 @@ export class RiverAir {
     this.display.update(f, spec, night, still);
     // with the engine running on the ground the prop shows its blur disc even at idle; before the catch it only turns
     const power = f.power ?? 0.81, shown = f.engine === undefined ? power : f.engine > 0.3 ? Math.max(power, 0.24) : Math.min(power, 0.1);
-    const boost = !!(r.input.peek().run || shown > 0.85);
+    // the step's own intent (Shift, the touch Run button, a pad's B): input.js has no peek(), so this threw every frame
+    // and froze the picture for the whole flight
+    const boost = !!(this.run || shown > 0.85);
     model.update(f.angle ?? r.time * 25, shown, night, still, r.time, boost);
     this.fx?.update(dt, f, spec, { groundAt: this.ground, paved: this.paved ??= (x, z) => { const k = r.world.surfaceAt?.(x, z); return k === SURFACE.PATH || k === SURFACE.ROAD; },
       night, viewport: r.renderer.domElement?.height ?? 800 });

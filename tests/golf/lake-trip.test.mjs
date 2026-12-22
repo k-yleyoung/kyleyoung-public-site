@@ -68,3 +68,21 @@ test('a long frame cannot carry the bow through a bank and reverse frees the ste
   assert.ok(b.z<stop-2);
   assert.ok(navigable(city,lakeLevel,b.x,b.z,b.heading));
 });
+
+test('Esc on the water pauses and keeps the outing; E still goes ashore',()=>{
+  // Esc used to end the run ("Back at Waters Edge") and put the player back on the dock.
+  const calls={paused:[],ended:0};
+  const trip=Object.create(LakeTrip.prototype);
+  const state=launch(LAKE);
+  Object.assign(trip,{active:true,state,route:LAKE,world:{waterAt:()=>200,heightAt:()=>190},level:200,
+    r:{hud:{overlayOpen:false},socialOpen:false,player:{mode:'foot'},systems:{update(){},authority:'host'},systemsContext:()=>({}),
+      setPaused:(on)=>calls.paused.push(on)}});
+  trip.end=()=>{calls.ended++;trip.active=false;};
+  const before=JSON.stringify(state);
+  trip.step(1/60,{pause:true});
+  assert.deepEqual(calls.paused,[true],'the City menu opens');
+  assert.equal(calls.ended,0,'the outing is not ended');
+  assert.equal(JSON.stringify(state),before,'the runabout waits where it is, the clock stopped');
+  trip.step(1/60,{interact:true});
+  assert.equal(calls.ended,1,'E goes ashore');
+});
