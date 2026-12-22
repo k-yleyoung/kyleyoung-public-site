@@ -5,17 +5,14 @@ import { WASHINGTON_SURVEY, LOCUST_SURVEY } from './washington-district.js';
 import { WALNUT_SURVEY, walnutApproaches } from './walnut-street-details.js';
 
 // The walk across Ryan is set back from the Second Street corner (3053–3055,
-// 813, 815). Use the existing 134 mm paint strips in groups of four per bar.
+// 813, 815): five bars, 54 cm wide, painted on the road by roads.js.
 function ryanCrossing() {
   const z = 2230.95;
   const items = [[617.73, 614.8], [624.73, 626.42]].map(([edge, walk]) => ({
     type: 'crosswalk-ramp', x: (edge + walk) / 2, z, edge: [edge, z], sidewalk: [walk, z], half: 1.03,
   }));
   for (const center of [618.55, 619.89, 621.23, 622.57, 623.91]) {
-    for (let i = 0; i < 4; i++) {
-      const x = center + (i - 1.5) * .134;
-      items.push({ type: 'parking-paint', x, z, a: [x, z - .91], b: [x, z + .91], lift: .105 });
-    }
+    items.push({ type: 'parking-paint', road: true, width: .536, x: center, z, a: [center, z - .91], b: [center, z + .91] });
   }
   return items;
 }
