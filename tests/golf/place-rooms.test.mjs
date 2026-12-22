@@ -4,15 +4,16 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
-import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { buildInterior, disposeInterior, interiorSteps } from '../../public/golf/js/interior-view.js';
 import { buildInterior as enterRoom } from '../../public/golf/js/rooms.js';
-import { PLACE_KINDS, isMain, placeFor } from '../../public/golf/js/place-rooms.js';
+import { PLACE_KINDS, isMain, knownTrade, placeFor } from '../../public/golf/js/place-rooms.js';
 import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
 import { serviceVenue } from '../../public/golf/js/service-venues.js';
 import { newLook } from '../../public/golf/js/service-venue-menu.js';
 import { townStations } from '../../public/golf/js/town-stations.js';
 import { validLook } from '../../public/golf/js/appearance.js';
 import { RoomPrograms, interiorsReady, roomSet, warmInteriors } from '../../public/golf/js/interior-warmup.js';
+import { LISTINGS } from '../../public/golf/js/home-listings.js';
 import { KINGDOM_ID } from '../../public/golf/js/kingdom-interior.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import { LAMPS, evenLamps } from '../../public/golf/js/interior-lights.js';
@@ -20,7 +21,7 @@ import { Print } from '../../public/golf/js/interior-stock.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(await readFile(new URL(url))));
-const rooms = world.course.buildings.filter((b) => ['commercial', 'industrial', 'civic'].includes(b.kind) && canEnter(world, b))
+const rooms = world.course.buildings.filter((b) => (['commercial', 'industrial', 'civic'].includes(b.kind) || (b.kind === 'house' && knownTrade(b))) && canEnter(world, b))
   .map((b) => ({ b, l: layoutFor(b, (b.id ?? 0) >>> 0) })).filter(({ l }) => l.place);
 
 test('every shop, office and hall is some kind of place, furnished and the same on each visit', () => {
@@ -35,6 +36,49 @@ test('every shop, office and hall is some kind of place, furnished and the same 
   }
   const kinds = new Set(rooms.map(({ l }) => l.place.key));
   assert.ok(kinds.size >= 30, `${kinds.size} kinds`);
+});
+
+test('a business opens into the kind of room its name or its painted sign promises', () => {
+  const by = new Map(rooms.map((r) => [r.b.id, r])), kind = (id) => by.get(id)?.l.place.key;
+  for (const [id, key, what] of [[831041775, 'motel', 'Days Inn'], [1465172215, 'motel', 'Super 8'], [973222365, 'motel', 'Fairfield Inn'], [842972618, 'motel', 'Comfort Inn'],
+    [6309284, 'steak', 'Elkhorn Steakhouse'], [890006501, 'bank', 'BTC Bank'], [339525867, 'bank', 'BTC Bank branch'], [6511563, 'liquor', "Rudy's smoke shop"], [-2112004, 'liquor', '7th Heaven'],
+    [827499463, 'workwear', 'Parsons Creek Workwear'], [124526699, 'insurance', 'State Farm'], [275700734, 'lodge', 'Masonic Temple'], [775221644, 'lodge', 'Elks Lodge'], [68583614, 'barber', "TP's Barber Shop"],
+    [266463290, 'phones', 'Cricket'], [951370401, 'vet', 'Animal Hospital'], [616722624, 'garage', 'Chillicothe Diesel'], [751337852, 'quilts', 'Cuts & Bolts Fabrics'], [8909734, 'insurance', 'Farm Bureau'],
+    [104748739, 'firehouse', 'Fire Department'], [46801552, 'billiards', 'Rack N Roll'], [1014092373, 'radio', 'KULH'], [40772028, 'mall', 'Country Corner'], [564517815, 'hall', 'City Hall']]) assert.equal(kind(id), key, what);
+  const promise = [[/\bInn\b|Motel|Suites/, 'motel'], [/\bBank\b/, 'bank'], [/Insurance/, 'insurance'], [/Storage/, 'storage'], [/Barber/, 'barber'], [/Tires?\b/, 'garage'], [/Lodge|Legion/, 'lodge']];
+  for (const { b, l } of rooms) if (l.place.key !== 'typed') for (const [re, key] of promise) if (re.test(b.venueName || b.name || '')) assert.equal(l.place.key, key, b.venueName || b.name);
+  const used = new Set(rooms.map(({ l }) => l.place.key)); // a room nobody can reach is a slip in a table
+  assert.deepEqual(Object.keys(PLACE_KINDS).filter((k) => !used.has(k) && k !== 'grocery'), []);
+});
+
+test('a flat over a shop, and every home for sale, stays a home inside', () => {
+  const lofts = LISTINGS.filter((l) => l.type === 'loft'), poly = [[0, 0], [12, 0], [12, 9], [0, 9]];
+  assert.ok(lofts.length > 0);
+  for (const { building: id } of lofts) assert.equal(layoutFor({ id, kind: 'house', poly, height: 3.2, style: { form: 'bungalow' }, homeLoft: true }, id >>> 0).kind, 'house', `loft ${id}`);
+  for (const l of LISTINGS) if (l.type !== 'loft') { const b = world.course.buildings.find((q) => q.id === l.building); if (b) assert.equal(layoutFor(b, b.id >>> 0).kind, 'house', `home ${b.id}`); }
+  // Homes & land also sells any nameless house that has a drawn door: no business may be among them.
+  assert.deepEqual(world.course.buildings.filter((b) => b.kind === 'house' && !b.name && b.door && knownTrade(b)).map((b) => b.id), []);
+});
+
+test('nobody walks into a fuel canopy, a park shelter or a billboard', () => {
+  const roofs = world.course.buildings.filter((b) => ['carport', 'pavilion'].includes(b.kind) || b.name === 'Billboard');
+  assert.ok(roofs.length > 15);
+  assert.deepEqual(roofs.filter((b) => canEnter(world, b)).map((b) => b.id), []);
+});
+
+test('a motel has a desk, keys, breakfast and guest rooms that can all be walked to', () => {
+  const inns = rooms.filter(({ l }) => l.place.key === 'motel');
+  assert.equal(inns.length, 4);
+  for (const { b, l } of inns) {
+    const looks = l.props.map((p) => p.look), guest = l.rooms.filter((r) => r.use === 'guest room'), env = interiorEnv(l), step = 0.25, seen = new Set(), queue = [[Math.round(l.entry[0] / step), Math.round(l.entry[1] / step)]];
+    for (const look of ['motel-desk', 'key-rack', 'breakfast-bar']) assert.ok(looks.includes(look), `${b.name ?? b.id} has no ${look}`);
+    while (queue.length) { const [i, j] = queue.pop(), k = i + ',' + j; if (seen.has(k) || Math.abs(i * step) > 16 || Math.abs(j * step) > 16 || env.blocked(i * step, j * step, 0.3)) continue; seen.add(k); queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+    assert.ok(guest.length >= 4, `${guest.length} guest rooms`);
+    for (const r of guest) {
+      assert.equal(l.props.filter((p) => p.kind === 'bed' && Math.abs(p.x - r.x) < r.w / 2 && Math.abs(p.z - r.z) < r.d / 2).length, 2, `${b.name ?? b.id}: beds`);
+      assert.ok([...seen].some((k) => { const [i, j] = k.split(',').map(Number); return Math.hypot(i * step - r.x, j * step - r.z) < 1.2; }), `${b.name ?? b.id}: a guest room is shut off`);
+    }
+  }
 });
 
 test('one room of each kind builds whole, on two or three meshes, with sound numbers', () => {
@@ -115,7 +159,7 @@ function standIn({ parallel = true } = {}) {
   const r = { linked: false, target: 'post', programs, lights, info: { programs }, properties: { get: (m) => ({ currentProgram: seen.get(m) }) }, extensions: { get: () => parallel ? {} : null },
     getRenderTarget: () => r.target, setRenderTarget: (t) => { r.target = t; }, compile(object, camera, stage) {
       assert.equal(r.target, null, 'rooms are drawn to the canvas, not into the post pipeline');
-      const lamps = [0, 0, 0], found = new Set(); stage.traverseVisible((o) => { if (o.isPointLight) lamps[0]++; if (o.isSpotLight) lamps[1]++; if (o.isHemisphereLight) lamps[2]++; });
+      const lamps = [0, 0, 0], found = new Set(); stage.traverseVisible((o) => { if (!o.layers.test(camera.layers)) return; if (o.isPointLight) lamps[0]++; if (o.isSpotLight) lamps[1]++; if (o.isHemisphereLight) lamps[2]++; });
       if (`${lamps}` !== `${lights.at(-1)}`) lights.push(lamps);
       object.traverse((o) => { if (!o.material) return; found.add(o.material); const key = `${o.material.uuid} ${lamps}`; let p = programs.find((q) => q.key === key); if (!p) programs.push(p = { key, asked: 0, used: 0, isReady: () => (p.asked++, r.linked), getUniforms: () => p.used++ }); seen.set(o.material, p); });
       return found;
@@ -180,6 +224,53 @@ test('a room is drawn once its programs have linked; until then nothing waits an
   assert.equal(plain.show(room), true);
   assert.ok(old.programs.every((p) => !p.asked));
 }));
+
+test('a big room is built over several street frames, drawn once out of sight and only then entered', () => withPen(async () => {
+  const r = standIn(), rooms = new RoomPrograms(r, roomScene(), new THREE.PerspectiveCamera()), drawn = [];
+  let view = new THREE.Vector4(0, 0, 1280, 760), clock = 0;
+  Object.assign(r, { getViewport: (v) => v.copy(view), getScissor: (v) => v.copy(view), getScissorTest: () => false, setScissor() {}, setScissorTest() {},
+    setViewport: (x, y, w, h) => { view = x.isVector4 ? x.clone() : new THREE.Vector4(x, y, w, h); },
+    render: (stage, eye) => stage.traverse((o) => { if (o.isMesh && o.layers.test(eye.layers)) drawn.push([o.name, view.z, r.target]); }) });
+  const steps = function* (n) {
+    const group = new THREE.Group(); group.add(new THREE.PointLight());
+    for (let i = 0; i < n; i++) { clock += 5; const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()); mesh.name = `part ${i}`; group.add(mesh); yield; }
+    return { group };
+  };
+  const entered = [], player = { x: 5, z: 5 }, roam = (n) => ({ player, interiorWarmup: rooms, roomSteps: () => steps(n), enterInterior: (b, room) => { entered.push([b, room.group.children.length]); return true; } });
+  const open = (b, n) => Roam.prototype.openRoom.call(roam(n), b), frame = async () => { rooms.near(player.x, player.z, []); await null; }, now = performance.now;
+  performance.now = () => clock;
+  try {
+    const small = { id: 1 }, big = { id: KINGDOM_ID }, left = { id: 3 };
+    assert.equal(open(small, 2), true);
+    assert.deepEqual(entered, [[small, 3]], 'a small one in the frame its door is opened');
+    assert.equal(open(big, 9), true);
+    assert.equal(open(big, 9), true, 'pressing again changes nothing');
+    assert.equal(entered.length, 1);
+    let frames = 0; while (!r.programs.length && frames < 20) { await frame(); frames++; }
+    assert.ok(frames >= 3 && frames < 9, `${frames} frames to build it`);
+    assert.deepEqual(r.lights.at(-1), [1 + LAMPS[0], 0, 1], 'lit as its set is; its own lamp is not counted twice');
+    await frame(); assert.equal(drawn.length, 0, 'nothing is drawn before its program has linked');
+    r.linked = true; let most = 0;
+    for (let i = 0; i < 20 && rooms.door; i++) { const before = drawn.length; await frame(); most = Math.max(most, drawn.length - before); }
+    assert.equal(most, 1, 'one new program a frame');
+    assert.deepEqual(drawn.map(([name]) => name).sort(), Array.from({ length: 9 }, (_, i) => `part ${i}`), 'each object once');
+    assert.ok(drawn.every(([, width, target]) => width === 2 && target === null), 'into a corner of the canvas');
+    assert.deepEqual([view.z, r.target], [1280, 'post']);
+    assert.deepEqual(entered.at(-1), [big, 10]);
+    // Somebody who walks off is not pulled back in, and a driver that never answers does not keep the door shut.
+    r.linked = false; open(left, 9); for (let i = 0; i < 8; i++) await frame();
+    clock += 1100; player.x = 40; for (let i = 0; i < 12; i++) await frame();
+    assert.ok(rooms.door === null, 'the door is still opening'); assert.equal(entered.length, 2);
+  } finally { performance.now = now; }
+}));
+
+test('the biggest rooms are built in many steps', () => {
+  for (const id of [855101782, 754552199, 389998617, 382]) {
+    const b = world.course.buildings.find((q) => q.id === id), steps = interiorSteps(layoutFor(b, id >>> 0), { world, exit: exitPoint(b), night: 0 });
+    let n = 0, step; do { step = steps.next(); n++; } while (!step.done);
+    assert.ok(n >= 40, `${b.venueName ?? b.name}: ${n}`); disposeInterior(step.value);
+  }
+});
 
 test('every room built by hand has the lamps its set of programs is made for', () => {
   const want = { common: [0, 0], market: [0, 0], few: [LAMPS[0], 0], many: [LAMPS[1], 0], club: [1, 2] }, seen = new Set();

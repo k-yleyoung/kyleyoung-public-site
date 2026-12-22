@@ -791,9 +791,10 @@ export class VehicleViews {
     for (const kind of VEHICLE_KINDS) {
       const { des, s } = designFor(kind, dims);
       const cap = kind === 'heli' ? Math.min(max, 4) : max;
-      const mesh = this.#chassis({ kind, variant: des.variant ?? null }, cap, finish, false);
+      // Indoors every car is drawn as its close body: a road model's distant one is only made if something asks for it.
+      const mesh = indoor && des.variant ? null : this.#chassis({ kind, variant: des.variant ?? null }, cap, finish, false);
       this.kinds[kind] = {
-        mesh, kind, cap, pastel: des.pastel ?? 0, police: kind === 'police', used: 0,
+        mesh, material: finish, kind, cap, pastel: des.pastel ?? 0, police: kind === 'police', used: 0,
         variant: des.variant ?? null, variants: des.variant ? new Map() : null, wheelStyle: des.wheelStyle ?? wheelStyle(kind),
         wheels: vehicleWheelMounts(kind, dims),
         glows: glowsOf(des, s),
@@ -979,7 +980,7 @@ export class VehicleViews {
     for (let n = 1; this.warmQueue.length; n++) {
       const job = this.warmQueue[0], [K, family, close] = job, key = close === true ? 'close' : 'mid';
       // Built in the meantime because it was needed at once.
-      const step = K[key] ? { done: true, value: K[key] } : (job[3] ??= this.#chassisSteps(K, K.variant ? family.cap : K.cap, family.mesh.material, close)).next();
+      const step = K[key] ? { done: true, value: K[key] } : (job[3] ??= this.#chassisSteps(K, K.variant ? family.cap : K.cap, family.material, close)).next();
       if (step.done) {
         K[key] ??= step.value;
         this.warmQueue.shift();
@@ -994,7 +995,7 @@ export class VehicleViews {
 
   /** The body to draw a model with now: the wanted one, or in the game the best one ready while that is being built. */
   #body(K, family, close) {
-    const key = close ? 'close' : 'mid', material = family.mesh.material;
+    const key = close ? 'close' : 'mid', material = family.material;
     if (K[key] || !this.patient) return (K[key] ??= this.#chassis(K, family.cap, material, close || 'mid'));
     this.#want(K, family, close || 'mid');
     return K.mid ?? K.close ?? (K.mesh ??= this.#chassis(K, family.cap, material, false));
@@ -1145,7 +1146,7 @@ export class VehicleViews {
       this.group.add(...this.tracks.meshes);
       this.extras.push(...this.tracks.meshes);
     }
-    const material = family.mesh.material;
+    const { material } = family;
     // Build the next detail level on an idle frame before the vehicle reaches it.
     if (!close && distance < (this.bodyRadius + WARM_AHEAD) ** 2 && !K.close && K.variant) this.#want(K, family, true);
     if (K.variant && !close && !mid && distance < (this.midRadius + WARM_AHEAD) ** 2 && !K.mid) this.#want(K, family, 'mid');
@@ -1384,7 +1385,7 @@ export class VehicleViews {
   /** Lamp centres for a model, fitted once to its drawn body. */
   #signalMounts(K) {
     if (K.signal !== undefined) return K.signal;
-    const head = K.variant ? this.#lampSpots(K, K.mesh ??= this.#chassis(K, K.cap, this.kinds[K.kind].mesh.material, false)).head
+    const head = K.variant ? this.#lampSpots(K, K.mesh ??= this.#chassis(K, K.cap, this.kinds[K.kind].material, false)).head
       : vehicleHeadlightMounts(K.kind, this.dims);
     const tail = K.glows.filter(g => g.type === GLOW_TYPES.tail);
     const tailY = tail.length ? tail.reduce((a, g) => a + g.y, 0) / tail.length : K.variant ? K.farLamps?.tail[0]?.[1] ?? null : null;

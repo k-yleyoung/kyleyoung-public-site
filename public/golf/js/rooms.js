@@ -17,6 +17,8 @@ export const roomsReady = () => rooms !== null;
 
 /** `around`: the city outside the windows (interior-view.js). */
 export const buildInterior = (layout, around) => rooms.buildInterior(layout, around);
+/** buildInterior a step at a time, for a room too big for one frame. */
+export const interiorSteps = (layout, around) => rooms.interiorSteps(layout, around);
 export const disposeInterior = group => rooms.disposeInterior(group);
 export const createFray = (roam, inside) => new rooms.InteriorFray(roam, inside);
 /**

@@ -68,11 +68,11 @@ test('what is loaded late gets every argument the real function takes', async ()
   const real = { ...await import('../../public/golf/js/interior-view.js'), ...await import('../../public/golf/js/interior-fray.js') };
   const calls = (file, pattern) => [...source(file).matchAll(pattern)].map(m => [m[1], split(m.input.slice(m.index + m[0].length)).length]);
   const late = calls('rooms.js', /\brooms\.(\w+)\(/g);
-  assert.deepEqual([...new Set(late.map(([name]) => name))].sort(), ['InteriorFray', 'buildInterior', 'disposeInterior', 'interiorRemote']);
+  assert.deepEqual([...new Set(late.map(([name]) => name))].sort(), ['InteriorFray', 'buildInterior', 'disposeInterior', 'interiorRemote', 'interiorSteps']);
   for (const [name, given] of late) assert.equal(given, parameters(real[name]), name);
   assert.deepEqual(calls('model-loader.js', /\bgltf\.(load)\(/g), [['load', parameters(GLTFLoader.prototype.load)]]);
   // The wrappers themselves take as many, so that a caller's last argument is not lost on the way in.
-  for (const name of ['buildInterior', 'disposeInterior', 'interiorRemote']) assert.equal(rooms[name].length, parameters(real[name]), name);
+  for (const name of ['buildInterior', 'disposeInterior', 'interiorRemote', 'interiorSteps']) assert.equal(rooms[name].length, parameters(real[name]), name);
   assert.equal(rooms.createFray.length, parameters(real.InteriorFray));
   assert.equal(ModelLoader.prototype.load.length, parameters(GLTFLoader.prototype.load));
 });
