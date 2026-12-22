@@ -436,8 +436,7 @@ ncSurvey('Comstock Street', [1003.4, 1228.6], [
 
 // South of Kennedy, from the 2707 position (heading 89).
 ncSurvey('Comstock Street', [1007.3, 1265.9], [
-  // White vinyl hipped ranch (the scan's gable is the hipped roof seen
-  // face-on), pale grey shingles, short brick flue behind the ridge. Black
+  // White vinyl ranch with gable ends (2709), pale grey shingles, short brick flue behind the ridge. Black
   // shutters on a single sash, a three-part window and a small sash; white
   // storm door with a lantern, concrete stoop and steps; no planting.
   [961755068, [2707, 2701, 2709], {
@@ -455,7 +454,7 @@ ncSurvey('Comstock Street', [1007.3, 1265.9], [
 
 // From the 2709 position (heading 67).
 ncSurvey('Comstock Street', [1007.5, 1297.2], [
-  // Very pale blue-grey hipped ranch, dark grey shingles. Maroon shutters
+  // Very pale blue-grey ranch with gable ends, dark grey shingles. Maroon shutters
   // on a single sash, a paired sash and the picture window; maroon door
   // behind a white storm door; the main roof carries a porch over the
   // south half on three white posts. Brick-edged bed under the north
