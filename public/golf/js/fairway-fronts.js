@@ -76,16 +76,19 @@ const sites = new Map([
     style:{...brick('#955b41','#756e62',cream),roof:'mixed'},
     fit:{blankFaces:['left'],floor:236.17,parts:[
       {c:[-310.22,-286.89],w:9.12,d:8.89,angle:3.503,heading:'compass',ridgeDir:3.503,
-        type:'gambrel',datum:236.17,eave:2.86,ridge:6.83,gambrelBreak:[.26,.77]},
-      {c:[-298,-282.94],w:16.76,d:10.32,angle:1.932,heading:'compass',ridgeDir:1.932,
-        type:'gable',datum:236.17,eave:2.86,ridge:5.57},
+        type:'gambrel',datum:236.17,eave:2.86,ridge:6.83,gambrelBreak:[.2,.8],
+        gableColour:'#6f6459',gableMaterial:'siding'}, // the front is shingled like the slopes
+      {c:[-299.33,-283.64],w:16.1,d:10.6,angle:1.932,heading:'compass',ridgeDir:1.932,
+        type:'hip',datum:236.17,eave:2.86,ridge:5.4},
+      {c:[-290.9,-281.47],w:2,d:8.7,angle:1.932,heading:'compass',ridgeDir:1.932,
+        type:'flat',datum:236.17,eave:2.8,ridge:3},
     ]},
     add:[
-      {...sash(.176,2.03,undefined,4.25,1.2),gable:true,panes:[3,1]},
-      ...[[-314.26,-286.35],[-312.82,-290.14]].map(pos=>({
-        kind:'skylight',pos,w:1.21,d:.46,rotation:1.932,
+      {...sash(.13,1.9,undefined,4.2,1.2),gable:true,panes:[3,1]},
+      ...[[-314.37,-286.39],[-312.93,-290.18]].map(pos=>({
+        kind:'skylight',pos,w:1.21,d:.36,rotation:1.932,
       })),
-      drain(.014),lamp(.269),drain(.99),...side('left',[drain(.086),drain(.977)]),
+      drain(.014),lamp(.269),drain(.99),...side('left',[drain(.977)]),
     ],
   }],
   // A two-level brick office above the parking lot. Along Fairway the

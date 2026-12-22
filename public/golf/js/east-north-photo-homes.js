@@ -293,10 +293,11 @@ enSurvey('Lakeview Terrace', [1089.91, 126.35], [
   // double garage doors with a round vent, the north entry in a shaded porch
   // with a lantern; most of it behind a young tree and a parked car (769, 770).
   [968778712, [769, 770], {
-    style: enHouse('brick', '#82594a', '#a89c88', '#ece9e2'),
+    style: enHouse('brick', '#94705c', '#a89c88', '#ece9e2'),
     fit: { ...enBase(.15, '#9b9387'), blankFaces: ['front'], parts: [
-      enGable([1117.4, 151.5], 31.2, 18.6, 3.137, 237.865, 2.85, 7.0, 3.137, 'hip'),
-      enGable([1112.32, 151.07], 12.35, 9, 3.137, 237.865, 2.85, 5.6, 1.566)] },
+      enGable([1117.4, 151.5], 31.2, 18.6, 3.137, 237.865, 2.85, 6.7, 3.137, 'hip'),
+      enGable([1113.6, 151.07], 13, 11.6, 3.137, 237.865, 2.85, 6.9, 1.566),
+      enGable([1110.2, 148.0], 6.9, 5.6, 3.137, 237.865, 2.85, 5.1, 1.566)] },
     add: [enOverhead(.39, 4.6, 2.15, 'right', '#e9e4da'), enOverhead(.552, 4.6, 2.15, 'right', '#e9e4da'),
       { kind: 'window', style: 'round-louvre', face: 'right', u: .47, w: .5, h: .5, y: 3.1, gable: true },
       enLamp(.235, 'right'), enDoor(.26, '#e9e6de', .25, 'right'), enLamp(.71, 'right')],

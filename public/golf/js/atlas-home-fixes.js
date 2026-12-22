@@ -1,6 +1,6 @@
 // Corrections to homes whose photo fit is baked into the area data (data2/*/area.json, course.json), found by
 // comparing every matched home with its street photo. Homes with a row of their own are corrected in that row.
-import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent, man, dormer } from './photo-kit.js';
+import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent, man, dormer, glass } from './photo-kit.js';
 
 // Nineteen homes north of the square whose mapped outline takes in the open front porch.
 // Their photo fits were measured against the enclosed rooms: every front opening names the wall it stands on
@@ -176,6 +176,31 @@ const REVISED = new Map([
   // The same brown shingles as its garage.
   [301, { views: [3269],
     style: { roofColour: '#8c8078', wallColour: '#bfae9a' } }],
+  // Tudor front: half-timbered garage gable and tall gable, a stone gable between them, boarded side wing with an arched window.
+  [227, { views: [542, 543],
+    style: { wall: 'siding', wallColour: '#bba98e' },
+    parts: sections(-2.378, 239.83, [49.15, -461.87, 20.2, 13.2, 2.9, 7.9, 'hip'], [50.61, -469.18, 5.95, 5.2, 3, 6.5, 'gable', 'd'], [46.73, -465.56, 4.9, 4.6, 2.9, 6, 'gable', 'd', { gableColour: '#9b9080', gableMaterial: 'stone' }], [46.89, -463.13, 12.5, 6.2, 5.4, 7.9, 'hip', 'w', { stepWalls: true }], [46.19, -462.9, 4.6, 5.9, 5.3, 8.2, 'gable', 'd', { stepWalls: true, gableColour: '#bba98e', gableMaterial: 'stucco' }]),
+    fit: { gableTimber: { colour: '#85593f', layout: 'vertical', centres: [[50.61, -469.18], [46.19, -462.9]] } },
+    keep: f => f.kind !== 'cladding',
+    add: [boards('front', .31, 1, 0, 2.85, '#9a8f7e', 'stone'), porch(.3, .46, .6, 'shed', 0, { roofOnly: true, eave: 2.55, datum: 239.83, roofRise: .9, roofColour: '#3e3f4c', colour: '#85593f' }), { ...sash(.6, 1.2, null, 3.9, 1), gable: true, wallAt: [43.51, -464.36] }] }],
+  // The garage door is at the street end of the side wall, the shuttered window at the back.
+  [286, { views: [3909, 3906],
+    keep: f => f.face !== 'left' || !['window', 'garage-door'].includes(f.kind),
+    add: [{ kind: 'garage-door', face: 'left', u: .73, w: 4.9, h: 2.1, colour: '#7e878e', windows: true }, sash(.3, 1.28, '#dedbca', .79, 1.25, 'left')] }],
+  // The third window stands further left, and the railed deck is before the door and the second window.
+  [275, { views: [3307, 3502],
+    keep: f => !(f.kind === 'window' && f.u > .7) && f.kind !== 'porch',
+    add: [{ ...sash(.7, 2.5, '#515554', .58, 1.22), layout: 'triple-vertical' }, porch(.16, .42, 1.9, 'none', 0, { railing: true, colour: '#f0f0ec', deckColour: '#b9b2a4' })] }],
+  // A lower wing at the right whose roof runs down over the porch; its end wall is cream.
+  [539679655, { views: [55, 5550],
+    style: { wallColour: '#8b8171', roofColour: '#7f776c', porch: 'none', shutters: '#ded9cb' },
+    parts: sections(-1.577, 227.66, [-642.02, 1667.56, 8.1, 8.5, 3, 4.45], [-648.62, 1667, 5.7, 9.7, 2.45, 4.15, 'gable', 'w', { eaves: [3.05, 2.45], ridgeAt: [-648.77, 1668.25], gableColour: '#e3dfd2' }]),
+    outline: [[-638.35, 1671.39], [-651.05, 1671.47], [-651.09, 1664.67], [-645.79, 1664.63], [-645.79, 1663.73], [-638.39, 1663.69]],
+    fit: { outlineWalls: true, openings: 'full', roofOutline: [[-637.94, 1671.78], [-651.44, 1671.87], [-651.5, 1662.17], [-645.8, 1662.13], [-645.8, 1663.33], [-638.0, 1663.28]] },
+    add: [porch(.585, 1, 2.2, 'main', 3, { surveyedSupports: true, eave: 2.4, datum: 227.66, colour: '#ede8dd', postWidth: .13, railing: true, deckColour: '#a39c8f', stepAt: .18 }), sash(.16, .9, '#ded9cb', .85, 1.2), sash(.43, .9, '#ded9cb', .85, 1.2), kitDoor(.68, '#3a3530', .5), glass('front', .85, 1.9, .8, 1.4), boards('right', 0, 1, -.1, 3.0, '#e3dfd2'), lights('back', [.3, .7])[0], lights('back', [.3, .7])[1]] }],
+  // Cream siding down to the drive round the garage; brick only under the bedrooms.
+  [158, { views: [3375, 3380],
+    add: [boards('front', 0, .47, -1.5, .3, '#ece3b7'), boards('left', 0, 1, -1.5, .3, '#ece3b7')] }],
 ]);
 
 export function reviseHome(b) {

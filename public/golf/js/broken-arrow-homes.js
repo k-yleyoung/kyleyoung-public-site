@@ -1,6 +1,7 @@
 // Broken Arrow Road, the bend into Comanche and the long Cedar Crest lots.
 // Positions in core metres, views from Chillicothe Street References.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white,cream,sash,picture,door,lamp,garage,drain,porch,cladding,bed,bush,row,siding,brick } = frontage;
 const broken = 'Broken Arrow Road', cedar = 'Cedar Crest Lane';
@@ -16,7 +17,7 @@ const homes = new Map([
     add:[
       garage(.126,2.93,white),garage(.303,2.93,white),lamp(.033),lamp(.215),lamp(.395),
       door(.443,cream,.79),door(.548,'#523726',.32),lamp(.585),
-      porch(.409,.588,1.02,'flat',2,{height:2.53,colour:white,postWidth:.108}),
+      porch(.48,.6,1.3,'none',0),
       sash(.648,1.62,'#7c897c',.72,1.42),sash(.895,1.02,'#7c897c',.82,1.32),
       sash(.694,.72,null,.97,1.15,'left'),drain(.012),drain(.988),
       {kind:'chimney',at:'left-end',u:.61,colour:'#aaa9a2',material:'brick',w:1.29},
@@ -26,7 +27,7 @@ const homes = new Map([
       ...flank('left',[bed(.84,2.42,1,4,'#bf6452'),bush(.766,1.45,.81)])],
     drive:strip([[-281.66,-608.56],[-282.1,-611.67],[-283.86,-617.58],[-283.88,-620.92]],[7.13,6.65,6.76,6.86]),
     walk:strip([[-280.82,-619.38],[-278.4,-619.57],[-277.26,-620.34]],[1.48,1.38,1.24]),
-    lawn:[-300,-636,-265,-608.9],
+    lawn:[-300,-636,-265,-608.9], fit: { parts: sections(1.5642, 227.86, [-278.27, -627.43, 20.4, 10.1, 2.6, 4.45, 'hip'], [-283.41, -625.55, 10.1, 9.8, 2.6, 4.3, 'hip', 'd'], [-278.75, -632.63, 6.9, 10.3, 2.6, 4.1, 'gable', 'd']) }, outline: [[-282.03, -637.36], [-282.0, -632.06], [-288.2, -632.12], [-288.13, -621.12], [-278.73, -621.18], [-278.74, -622.78], [-268.44, -622.85], [-268.4, -632.75], [-275.6, -632.6], [-275.64, -637.5]],
   }],
   // Upper siding projects over the white basement. Two pairs of sashes
   // on the return are visible past the line pole in the westward view.
@@ -69,19 +70,19 @@ const homes = new Map([
   }],
   [72749043,{
     anchor:[-438.93,-672.76],street:cedar,camera:[-421.35,-620.03],views:[3513,3515],
-    style:siding('#485969','#545652'),
+    style:siding('#4b5660','#545652'),
     amend:f=>f.kind==='garage-door'?{colour:white,panels:[4,4]}:
-      f.kind==='window'&&f.u>.8?{w:2.53,panes:[3,2],style:'picture-group'}:
+      f.kind==='window'&&f.u>.8?{w:1.7,panes:[2,2]}:
       f.kind==='door'?{colour:'#544133'}:null,
     add:[lamp(.033),lamp(.213),lamp(.389),lamp(.703),drain(.014),drain(.981),
-      cladding(.742,.999,'stone','#afa995',.72),
+      cladding(.742,.999,'stone','#afa995',.72),cladding(0,.035,'stone','#afa995',.72),cladding(.39,.42,'stone','#afa995',.72),
       sash(.672,.93,null,.95,1.14,'left')],
     planting:[bush(.721,.86,.71),bed(.857,3.12,.91,4,'#cea075')],
     drive:strip([[-438.77,-624.43],[-438.41,-631.36],[-438.63,-644.95],[-437.72,-652.5],[-437.65,-655.54]],
       [9.65,7.08,7.06,7.17,7.42]),
     walk:strip([[-434.78,-653.45],[-430.3,-653.67],[-429.02,-655.07]],[1.6,1.33,1.44]),
     lawn:[-468,-673,-406,-624.87],
-    trees:[[-425.44,-640.87,5.47,2.09,2.02,1.89,64,1.26,'#68813d']],
+    trees:[[-425.44,-640.87,5.47,2.09,2.02,1.89,64,1.26,'#68813d']], fit: { parts: sections(1.5462, 227.68, [-430.52, -665.21, 17, 16.1, 2.95, 7.6, 'hip'], [-437.7, -660.04, 9, 9.3, 2.95, 6, 'gable', 'd'], [-424.87, -659.3, 6.2, 7.2, 2.95, 5.4, 'gable', 'd']), outlineWalls: true },
   }],
   [159,{
     anchor:[-550.9,-652.9],street:cedar,camera:[-565.81,-621.91],views:[3525,3519,3521,3522,3532],

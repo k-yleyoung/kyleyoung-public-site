@@ -20,7 +20,14 @@ test('nearby photo fits retain geometry, earlier fits and original camera positi
   for (const id of ids) {
     const b = house(id);
     const before = raw.buildings.find(other=>other.id === id);
-    for (const key of ['poly','front','door','roofParts']) assert.deepEqual(b[key],before[key],id+' '+key);
+    // Photo 3506: the entry and the rooms at the right of 175 stand back 1.6 m behind the garages; its other walls are the surveyed ones.
+    const keys = id===175 ? ['front','door','roofParts'] : ['poly','front','door','roofParts'];
+    for (const key of keys) assert.deepEqual(b[key],before[key],id+' '+key);
+    if (id===175) {
+      const off = b.poly.filter(p=>!before.poly.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.1));
+      assert.equal(b.poly.length,before.poly.length+2);
+      assert.equal(off.length,3);
+    }
     if (id===187 || id===190) {
       assert.deepEqual(b.fit.features,before.fit.features);
       assert.ok(b.fit.gardenViews.length);
