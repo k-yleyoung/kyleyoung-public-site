@@ -379,6 +379,7 @@ export const CITY_MODULES = [
   './gfx-lights.js',
   './gfx-atmosphere.js',
   './city-batches.js',
+  './behind-buildings.js',
   './gpu-release.js',
   './water-towers.js',
   './grass.js',

@@ -2,6 +2,7 @@
 // ranges together so the camera and each sun cascade can independently
 // skip the ends of the index buffer, without rewriting or uploading indices.
 import { Box3, Frustum, Matrix4 } from 'three';
+import { hiddenBox } from './behind-buildings.js';
 import { finish } from './stream-work.js';
 
 const batches = new WeakMap();
@@ -36,15 +37,16 @@ export function addBatch(parts, end, mask = 0) {
   if (end > start) parts.push({ start, end, mask, box: new Box3() });
 }
 
-function findRange(data, frustum, hidden) {
+const never = () => false;
+function findRange(data, frustum, hidden, behind = never) {
   const parts = data.parts;
   let i = 0;
   let j = parts.length - 1;
-  while (i <= j && ((parts[i].mask & hidden) || !frustum.intersectsBox(parts[i].box))) i++;
+  while (i <= j && ((parts[i].mask & hidden) || !frustum.intersectsBox(parts[i].box) || behind(parts[i].box))) i++;
   if (i > j) {
     data.start = data.count = 0;
   } else {
-    while (j > i && ((parts[j].mask & hidden) || !frustum.intersectsBox(parts[j].box))) j--;
+    while (j > i && ((parts[j].mask & hidden) || !frustum.intersectsBox(parts[j].box) || behind(parts[j].box))) j--;
     data.start = parts[i].start;
     data.count = parts[j].end - data.start;
   }
@@ -54,7 +56,7 @@ function findRange(data, frustum, hidden) {
 function drawVisible(_renderer, _scene, camera) {
   const data = batches.get(this);
   planes.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld));
-  const range = findRange(data, planes, this.material.uniforms?.uHide?.value ?? 0);
+  const range = findRange(data, planes, this.material.uniforms?.uHide?.value ?? 0, hiddenBox);
   this.geometry.setDrawRange(range.start, range.count);
 }
 
@@ -65,6 +67,7 @@ export function* batchSteps(mesh, parts) {
   const { index, attributes } = mesh.geometry;
   if (!index?.count || parts.at(-1)?.end !== index.count) return;
   const pos = attributes.position.array, indices = index.array;
+  const whole = new Box3();
   let measured = 0;
   for (const { start, end, box } of parts) {
     const { min, max } = box;
@@ -79,8 +82,10 @@ export function* batchSteps(mesh, parts) {
       if (z > max.z) max.z = z;
     }
     box.expandByScalar(.1);
+    whole.union(box);
     if ((measured += end - start) > 30000) { measured = 0; yield; }
   }
+  mesh.geometry.boundingBox = whole;
   batches.set(mesh, { parts, start: 0, count: index.count });
   mesh.onBeforeRender = drawVisible;
 }
