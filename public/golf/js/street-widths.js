@@ -33,6 +33,11 @@ export const WIDTH_SURVEY = Object.freeze([
   ['Elm Street', 18569729, 9.4, [[340.5, 1937]]],
   ['Elm Street', 18569729, 10, [[341.5, 2058], [342, 2116]]],
   ['Cherry Street', 18569507, 11.5, [[49.8, 1693]]],
+  // The one-way pair: two lanes and paved shoulders; wider parts are in side-paving.js.
+  ['North Washington Street', 550181766, 9.8],
+  ['North Washington Street', 550181767, 10],
+  ['US 65', 550179262, 15.6],
+  ['US 65', 550179261, 15.6, [[221.8, 4220]]],
   // The rest of town.
   ['11th Street', 18569025, 9.4, [[862, 1005.6]]],
   ['16th Street', 18569624, 8.4, [[594, 526.5]]],
@@ -56,5 +61,7 @@ export const WIDTH_SURVEY = Object.freeze([
   ['Trenton Road', 845498162, 8.9, [[1333, 725]]],
   ['US 36 Business', 142747266, 11.6], // two lanes with paved shoulders
   ['US 36 Business', 1528753109, 10.2],
-  ['West Old Highway 36', 116656658, 10.6],
+  ['US 36 Business', 1529362718, 12.4], // two lanes to the signal, one away from it
+  ['West Old Highway 36', 116656658, 10.6, [[142, 3790]]],
+  ['West Old Highway 36', 116656658, 12.4, [[199, 3786.6]]],
 ]);

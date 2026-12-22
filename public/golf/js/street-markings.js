@@ -50,7 +50,9 @@ export const CROSSINGS = Object.freeze([
 ]);
 
 /** Stop bars: [ax, az, bx, bz, width]. */
-export const STOP_BARS = Object.freeze([[138.6, 1537.9, 146.4, 1537.9, 0.45]]);
+export const STOP_BARS = Object.freeze([[138.6, 1537.9, 146.4, 1537.9, 0.45],
+  // Business 36 at South Washington, both legs
+  [230.0, 3780.9, 230.0, 3784.5, 0.5], [234.0, 3784.5, 234.0, 3787.9, 0.5], [199.7, 3785.0, 199.7, 3789.0, 0.5], [203.0, 3789.3, 203.0, 3792.3, 0.5]]);
 
 /** Lane lines before the signals: yellow pairs and the white line between Jackson's two westbound lanes. */
 export const LANE_LINES = Object.freeze([
@@ -60,6 +62,10 @@ export const LANE_LINES = Object.freeze([
   { line: [109.4, 1841.4, 132.0, 1841.4], yellow: true, pair: true },
   { line: [162.4, 1840.7, 184.0, 1840.7], yellow: true, pair: true },
   { line: [164.0, 1735.2, 180.0, 1735.2] },
+  { line: [234.3, 3788.2, 258.9, 3787.6], yellow: true, pair: true },
+  { line: [234.3, 3784.3, 258.9, 3783.6] },
+  { line: [199.4, 3785.0, 181.5, 3786.2], yellow: true, pair: true },
+  { line: [199.4, 3789.2, 181.5, 3790.0] },
 ]);
 
 /** Lane arrows: the middle of the shaft, the heading of the traffic (0 north, clockwise) and the ways it may go. */
@@ -67,6 +73,7 @@ export const ARROWS = Object.freeze([
   { x: 170.6, z: 1733.4, heading: -Math.PI / 2, ways: 'r' },
   { x: 170.6, z: 1738.0, heading: -Math.PI / 2, ways: 'sl' },
   { x: 122.7, z: 1744.4, heading: Math.PI / 2, ways: 'sr' },
+  { x: 239.7, z: 3786.1, heading: -Math.PI / 2, ways: 'L' }, { x: 192.5, z: 3787.4, heading: Math.PI / 2, ways: 'L' },
 ]);
 
 // Arrow outlines in metres, [right, forward], as convex pieces: about nine feet long, as on city streets.

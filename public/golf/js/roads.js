@@ -321,12 +321,12 @@ export function buildRoads(world, tex) {
     return cells.get(key);
   };
   const lift = 0.07;
-  const bays = world.course.parkingBays ?? [];
+  const bays = [...(world.course.parkingBays ?? []), ...(world.course.sidePaving ?? [])];
   // Lines painted across a ribbon: parking stalls and a school crossing. They are drawn here because the ribbons are
   // pulled towards the camera (polygonOffset below), which hid any line that another mesh laid a centimetre over them.
   const lines = (world.course.surveyedStreetProps ?? []).filter(({ type, road }) => type === 'parking-paint' && road);
   const lined = new Map(); // line -> the ribbon under it, the topmost one
-  const surveyed = [], arrows = [];
+  const surveyed = [], arrows = [], shapes = [];
   for (const road of [...roads, ...bays]) {
     // Where a street begins under Washington Street's lines, its hidden first metres are left out.
     const under = [road.a, road.b].map((j) => (through.has(j) && !through.get(j).arms.includes(road) ? through.get(j) : null));
@@ -371,6 +371,13 @@ export function buildRoads(world, tex) {
     }
     let along = drawn[0];
     const base = pos.length / 3, sections = [];
+    // A turning bay or shoulder has its own half width at each of its points (side-paving.js).
+    const own = road.halves && road.pts.map((p, i) => [cumulativeLength(road.pts.slice(0, i + 1)), road.halves[i]]);
+    const halfAt = (s) => {
+      if (!own) return half;
+      const i = Math.max(1, own.findIndex(([at], k) => k && at >= s - .001)), [[a, u], [b, v]] = [own[i - 1], own[i]];
+      return u + (v - u) * Math.max(0, Math.min(1, (s - a) / (b - a || 1)));
+    };
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
@@ -388,7 +395,7 @@ export function buildRoads(world, tex) {
       if (i > 0) along += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
       const [centerX, centerZ] = join?.point ?? p;
       sections.push({ x: centerX, z: centerZ, nx, nz, along });
-      const own = Math.max(-0.2, Math.min(0.2, inSurvey(along) / 16));
+      const surveyedHere = Math.max(-0.2, Math.min(0.2, inSurvey(along) / 16)), reach = halfAt(along);
       // Beside other paving the edge is a worn joint, not a ragged one over soil.
       if (fray && i % 2 === 0) open = [-1, 1].map((side) => {
         const at = side * (half + 0.45);
@@ -398,12 +405,12 @@ export function buildRoads(world, tex) {
       for (const t of ACROSS) {
         // Open edges run a little wide; the shader breaks them up inside that margin.
         // Where the paving changes along a street both parts end on one line, so neither runs wide there.
-        const across = Math.abs(t) === 1 && !tangent ? (half + fray) * t : half * t;
+        const across = Math.abs(t) === 1 && !tangent ? (reach + fray) * t : reach * t;
         const x = centerX + nx * across;
         const z = centerZ + nz * across;
-        pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift, z);
+        pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift + (road.raised ?? 0), z);
         uv.push(across, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
-        style.push(st + own, half, stone, concreteEdge);
+        style.push(st + surveyedHere, half, stone, concreteEdge);
         joinSurface.push(startSurface, endSurface, open[0], open[1]);
       }
       if (i > 0) {
@@ -419,6 +426,7 @@ export function buildRoads(world, tex) {
     if (bay) continue;
     const paint = lanePaint(road, half, sections);
     arrows.push(...paint.arrows);
+    shapes.push(...paint.shapes);
     for (const line of paint.lines) surveyed.push({ line, road, half, stone, concreteEdge, phase, length, clearStart, clearEnd });
   }
   // Surveyed lane lines, stop bars and median bars: strips of the street like the parking lines below, near and far.
@@ -510,7 +518,7 @@ export function buildRoads(world, tex) {
     };
     for (const { west, east, crossings } of washington) for (const { stripes } of crossings) for (const z of stripes) paint(west, east, z, 0.16);
   }
-  for (const { poly, yellow } of [...streetMarkings(world.course, [...roads, ...bays]), ...arrows.flatMap((arrow) => arrowShapes(arrow)).map((poly) => ({ poly }))]) {
+  for (const { poly, yellow } of [...streetMarkings(world.course, [...roads, ...bays]), ...arrows.flatMap((arrow) => arrowShapes(arrow)).map((poly) => ({ poly })), ...shapes]) {
     const { near, far } = cellAt(...poly[0]), base = pos.length / 3;
     const worn = 45 * Math.floor((poly[0][0] + poly[0][1]) / 14); // each corner was last painted in its own year
     for (const [x, z] of poly) {

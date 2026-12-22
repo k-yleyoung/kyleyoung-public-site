@@ -10,8 +10,8 @@ import { NORTH_WASHINGTON } from './washington-crossings.js';
 const FIVE_LANES = Object.freeze({ centre: 1.95, lane: 5.8 });
 const NARROW_FIVE = Object.freeze({ centre: 1.45, lane: 4.9 }); // Polk Street to the split, z 501 to 1347
 
-const PAIR = [550181766, 550181767]; // the one-way pair north of the split
-const NORTH = [550181770], MIDDLE = [550181765], DOWNTOWN = [NORTH_WASHINGTON], SOUTH = [550181763, 550181762, 550181761, 550180640, 1529362719];
+const NORTHBOUND = [550181766], SOUTHBOUND = [550181767], PAIR = [...NORTHBOUND, ...SOUTHBOUND]; // the one-way pair, z 49 to 432
+const NORTH = [550181770], MIDDLE = [550181765], DOWNTOWN = [NORTH_WASHINGTON], HIGHWAY = [550179262, 550179261], SOUTH = [550181763, 550181762, 550181761, 550180640, 1529362719];
 
 /**
  * The surveyed stretches. Places are [z, e]: e is metres east of the drawn centre line, or the world x with `world`.
@@ -20,21 +20,34 @@ const NORTH = [550181770], MIDDLE = [550181765], DOWNTOWN = [NORTH_WASHINGTON], 
  * two centre lines, wl and el the lane lines, ws and es the outer edges.
  *
  *   own     true: the shader's own paint stays, these lines are added
- *   lines   [kind, ...places]: 'w' white, 'wd' white dashed, 'wo' white dotted, 'yy' double yellow, 'te' and 'tw' the
+ *   lines   [kind, ...places]: 'w' white, 'y' yellow, 'wd' white dashed, 'wo' white dotted, 'yy' double yellow, 'te' and 'tw' the
  *           two lines of a centre turn lane, the broken one on the east or the west
  *   bars    [z, e0, e1, z at e1]: stop bars
  *   arrows  [z, e, traffic heading 'n' or 's', 'l' or 'r']
+ *   beside  [colour, width, ...places]: paint on the paving beside the drawn street (side-paving.js)
  *   hatch   { from, to, every, west, east, lean, width }: yellow bars across a median, counted by their east ends, which
  *           lie `lean` further south than the west ends
  */
 export const LANE_SURVEY = Object.freeze([
+  // The one-way pair: two lanes each, edge lines inside wide shoulders, and the left and right bays of the signal at z 293.
+  { ids: SOUTHBOUND, from: 48.6, to: 432.2, middle: [[48.6, 0], [432.2, 0]],
+    lines: [['y', [48.7, 3.7], [197, 3.7]], ['y', [313, 3.7], [432.2, 3.7]], ['wd', [48.7, 0], [285, 0]], ['wd', [313, 0], [432.2, 0]],
+      ['w', [161, -3.75], [195, -3.75]], ['w', [214, -3.75], [413, -3.75]], ['w', [253.5, 3.8], [287.8, 3.8]]],
+    bars: [[288, 4.7, -3.6]], arrows: [[256, 5.7, 's', 'l']],
+    beside: [['y', 0.13, [214, 4.3], [222, 4.7], [240, 6.6], [282, 9.0]], ['w', 0.5, [288, 4.7], [288, 9.4]], ['w', 0.3, [278, 3.9], [287.7, 8.7]],
+      ['y', 0.3, [53, 8.0], [59.5, 3.9]], ['y', 0.3, [65, 8.2], [72, 3.9]]] },
+  { ids: NORTHBOUND, from: 48.6, to: 432.2, middle: [[48.6, 0], [432.2, 0]],
+    lines: [['y', [48.7, -3.5], [197, -3.5]], ['y', [214, -3.5], [283, -3.5]], ['y', [304, -3.5], [432.2, -3.5]], ['wd', [48.7, 0], [280, 0]], ['wd', [308, 0], [432.2, 0]],
+      ['w', [48.7, 3.5], [197, 3.5]], ['w', [214, 3.5], [277, 3.5]], ['w', [307, 3.3], [330, 4.2], [354, 3.7]], ['w', [413, 3.5], [432.2, 3.5]]],
+    bars: [[307, 3.3, -3.8]], arrows: [[311.5, 5.7, 'n', 'r'], [348.5, 5.8, 'n', 'r']],
+    beside: [['w', 0.13, [309, 7.3], [330, 7.9], [360, 7.9], [385, 5.9], [400, 4.6], [413, 3.5]], ['w', 0.2, [299, 7.6], [299, 2.7]], ['w', 0.2, [299, 7.6], [307, 3.3]], ['w', 0.2, [299, 2.7], [307, 3.3]]] },
   // The shops' signal at the north end.
   { ids: NORTH, from: -2010, to: -1876, middle: [[-2010, -0.2], [-1966, 0], [-1940, 1.1], [-1876, 1.2]],
     lines: [['te', [-2010, 'w'], [-1966.5, 'w']], ['tw', [-2010, 'e'], [-1963, 'e']], ['wd', [-2010, 'wl'], [-1966.5, 'wl']], ['wd', [-2010, 'el'], [-1963, 'el']],
       ['yy', [-1940, -1.2], [-1915, -0.7], [-1892, -1.0]], ['te', [-1892, -1.0], [-1876, 'w']], ['w', [-1940, 3.0], [-1892.5, 3.4]], ['tw', [-1880, 3.1], [-1876, 'e']],
       ['wd', [-1938, 6.9], [-1876, 'el']], ['wd', [-1938, -4.7], [-1876, 'wl']]],
-    bars: [[-1966, -1.8, -9.2], [-1939.6, -1.0, 10.1]],
-    arrows: [[-1901, 1.4, 'n', 'l']] },
+    bars: [[-1966, -1.8, -9.2], [-1939.6, -1.0, 10.1]], beside: [['w', 0.5, [-1966, -9], [-1966, -12.9]], ['w', 0.13, [-1996.5, -9.2], [-1966, -9.2]]],
+    arrows: [[-1901, 1.4, 'n', 'l'], [-1995, -10.9, 's', 'r'], [-1974, -11.0, 's', 'r']] },
   // Highway 190.
   { ids: NORTH, from: -1215, to: -950, middle: [[-1215, -3.4], [-1160, -3.2], [-1095, -1.7], [-1065, -1.1], [-1000, -1.5], [-950, -1.2]],
     lines: [['te', [-1215, 'w'], [-1182, 'w']], ['tw', [-1215, 'e'], [-1180, -1.3]], ['yy', [-1180, -1.3], [-1120, 0], [-1095, 0.7]], ['w', [-1159.5, -5.4], [-1095, -3.6]],
@@ -100,11 +113,15 @@ export const LANE_SURVEY = Object.freeze([
   // Business 36.
   { ids: SOUTH, from: 3670, to: 3785.8, middle: [[3670, -0.7], [3737, -0.3], [3785.8, -0.2]],
     lines: [['te', [3670, 'w'], [3690, 'w']], ['tw', [3670, 'e'], [3690, 1.7]], ['yy', [3690, 1.7], [3772.5, 1.9]], ['w', [3718, -2.3], [3776, -2.2]], ['wd', [3670, 'wl'], [3775.5, -6.1]], ['wd', [3670, 'el'], [3778, 5.5]]],
-    bars: [[3772, 1.7, -2.1], [3776, -2.2, -9.4]], arrows: [[3722, -0.3, 's', 'l'], [3765, -0.2, 's', 'l']] },
+    bars: [[3772, 1.7, -2.1], [3776, -2.2, -9.4]], arrows: [[3722, -0.3, 's', 'l'], [3765, -0.2, 's', 'l'], [3734, -11.2, 's', 'r']] },
   { ids: SOUTH, from: 3785.8, to: 3916, middle: [[3785.8, -0.3], [3916, -0.6]],
     lines: [['yy', [3801, -2.4], [3914, -2.4]], ['w', [3797.5, 1.4], [3840, 1.2]], ['yy', [3866, -1.0], [3876, 1.0], [3914, 1.4]], ['wd', [3797.5, 5.4], [3914, 4.9]], ['wd', [3795, -6.2], [3914, -6.0]], ['w', [3822, 'es'], [3900, 'es']]],
     bars: [[3797.5, 8.6, 1.5], [3800.8, 1.2, -2.2]], arrows: [[3843, -0.4, 'n', 'l'], [3808, -0.4, 'n', 'l']],
     hatch: { from: 3880, to: 3912, every: 12.4, west: -2.4, east: 1.2, lean: -4, width: 0.3 } },
+  // US 65 south of US 36: two lanes each way beside a concrete median.
+  { ids: HIGHWAY, from: 4060, to: 4305, middle: [[4060, -0.2], [4305, -0.2]],
+    lines: [['y', [4070, -1.6], [4305, -1.6]], ['y', [4070, 1.2], [4305, 1.2]], ['wd', [4070, 4.3], [4305, 4.3]], ['wd', [4070, -4.7], [4305, -4.7]],
+      ['w', [4074, 7.3], [4305, 7.3]], ['w', [4074, -7.7], [4305, -7.7]]] },
 ]);
 
 /** Pairs of left arrows in the centre turn lane: z of the southbound one; the northbound one lies five metres on. */
@@ -119,7 +136,7 @@ const LANE_CENTRES = Object.freeze([
   { ids: DOWNTOWN, from: 1741.4, to: 1839.4, south: [141.7, 145.0], north: [151.7, 155.3] },
 ]);
 
-const WASHINGTON = new Set([...NORTH, ...MIDDLE, ...DOWNTOWN, ...SOUTH, ...PAIR]);
+const WASHINGTON = new Set([...NORTH, ...MIDDLE, ...DOWNTOWN, ...SOUTH, ...PAIR, ...HIGHWAY]);
 const span = (pts) => { const z = pts.map((p) => p[1]); return [Math.min(...z), Math.max(...z)]; };
 const lerp = (table, at) => {
   let i = 1;
@@ -133,6 +150,7 @@ export function surveyLanes(roads) {
   return roads.map((road) => {
     if (!WASHINGTON.has(road.id) || !(road.pts?.length >= 2)) return road;
     const [z0, z1] = span(road.pts), middle = (z0 + z1) / 2;
+    if (road.id === 550179261 && z1 < 4305) return { ...road, lanes: 4, turnLane: true, markings: undefined }; // four lanes as far as the merge
     if (MIDDLE.includes(road.id) && z0 > 501) return { ...road, markings: 'narrow-five' };
     const block = LANE_CENTRES.find(({ ids, from, to }) => ids.includes(road.id) && middle > from && middle < to);
     if (!block) return road;
@@ -157,7 +175,8 @@ export function surveyedStretches(road) {
   return out.sort((a, b) => a[0] - b[0]);
 }
 
-function stationOf(pts, z) {
+/** How far along the points (m) a line that runs north or south crosses z. */
+export function stationOf(pts, z) {
   let along = 0;
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], length = Math.hypot(bx - ax, bz - az);
@@ -174,11 +193,12 @@ const REACH = { yy: 0.13, te: 0.15, tw: 0.15 }; // how far the two lines of a pa
  * The surveyed paint on one drawn piece of road. `sections` are its cross-sections, `{ x, z, nx, nz, along }` with the
  * normal to the right of the points' direction. `lines` are strips for the shader, `{ kind, width, reach, bar, at }`: `at`
  * is the middle of the strip, `{ x, z, across, along, ox, oz, side }`, with the unit vector that crosses it, which is
- * the ribbon's normal times `side`, or its direction for a `bar` across the street. `arrows` go to street-markings.js.
+ * the ribbon's normal times `side`, or its direction for a `bar` across the street. `arrows` go to street-markings.js,
+ * `shapes` are painted polygons like the ones from there.
  */
 export function lanePaint(road, half, sections) {
-  const lines = [], arrows = [];
-  if (!WASHINGTON.has(road.id) || sections.length < 2) return { lines, arrows };
+  const lines = [], arrows = [], shapes = [];
+  if (!WASHINGTON.has(road.id) || sections.length < 2) return { lines, arrows, shapes };
   const southward = sections.at(-1).z > sections[0].z, list = southward ? sections : sections.slice().reverse();
   const z0 = list[0].z, z1 = list.at(-1).z, side = southward ? -1 : 1; // east is on the right of a northward road
   const five = road.markings === 'narrow-five' ? NARROW_FIVE : FIVE_LANES;
@@ -194,7 +214,7 @@ export function lanePaint(road, half, sections) {
     const p = place(z), bend = Math.atan2(p.nz, p.nx);
     arrows.push({ x: p.x + p.nx * e, z: p.z + p.nz * e, heading: (heading === 's' ? Math.PI : 0) + bend, ways: ways === 'l' ? 'L' : 'R' });
   };
-  for (const { ids, from, to, middle, world, lines: painted = [], bars = [], arrows: turns = [], hatch } of LANE_SURVEY) {
+  for (const { ids, from, to, middle, world, lines: painted = [], bars = [], arrows: turns = [], hatch, beside = [] } of LANE_SURVEY) {
     if (!ids.includes(road.id) || to <= z0 || from >= z1) continue;
     const reach = half - 0.3;
     const across = (z, e) => {
@@ -224,7 +244,17 @@ export function lanePaint(road, half, sections) {
     };
     for (const [z, e0, e1] of bars) bar(z, e0, e1, z, 0.5, KINDS.w);
     if (hatch) for (let z = hatch.from; z <= hatch.to; z += hatch.every) bar(z - hatch.lean, hatch.west, hatch.east, z, hatch.width, KINDS.y, 0.18);
-    for (const [z, e, heading, ways] of turns) if (inside(z)) arrow(z, across(z, e), heading, ways);
+    for (const [z, e, heading, ways] of turns) if (inside(z)) arrow(z, world || typeof e === 'string' ? across(z, e) : e - lerp(middle, z), heading, ways);
+    // Beside the drawn street the paint is laid as shapes: the strips of the shader end with the ribbon.
+    for (const [colour, width, ...places] of beside) for (let i = 1; i < places.length; i++) {
+      const [[za, ea], [zb, eb]] = [places[i - 1], places[i]], steps = Math.max(1, Math.ceil(Math.hypot(zb - za, eb - ea) / 2.5));
+      const at = (t) => { const z = za + (zb - za) * t, p = place(z), e = ea + (eb - ea) * t - lerp(middle, z); return [p.x + p.nx * e, p.z + p.nz * e]; };
+      for (let k = 0; k < steps; k++) {
+        if (!inside(za + (zb - za) * (k + .5) / steps)) continue;
+        const [p, q] = [at(k / steps), at((k + 1) / steps)], d = Math.hypot(q[0] - p[0], q[1] - p[1]), ox = (q[1] - p[1]) / d * width / 2, oz = -(q[0] - p[0]) / d * width / 2;
+        shapes.push({ poly: [[p[0] + ox, p[1] + oz], [q[0] + ox, q[1] + oz], [q[0] - ox, q[1] - oz], [p[0] - ox, p[1] - oz]].reverse(), yellow: colour === 'y' });
+      }
+    }
   }
   if (!PAIR.includes(road.id)) {
     for (const z of ARROW_PAIRS) {
@@ -232,5 +262,5 @@ export function lanePaint(road, half, sections) {
       if (inside(z + 5)) arrow(z + 5, 0, 'n', 'l');
     }
   }
-  return { lines, arrows };
+  return { lines, arrows, shapes };
 }

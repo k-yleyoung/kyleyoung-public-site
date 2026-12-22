@@ -3,6 +3,7 @@
 // the middle of town. Records are read as in road-survey.js; `kerb` is 'square', 'roll' (sloped, or a flat concrete gutter),
 // 'low' (an old square kerb worn and sunk to a few centimetres) or 'none' (grass or gravel up to the asphalt).
 export const KERB_SURVEY = [
+  { street: 'North Washington Street', ids: [550181766, 550181767], kerb: 'none', photos: [5718] }, // the pair: asphalt shoulders
   { street: 'Lane without a name', ids: [142747306], at: [[1495.9, 3737.3]], kerb: 'square', photos: [5669] },
   { street: '10th Street', ids: [18568184], at: [[647.2, 1117.6]], kerb: 'low', photos: [5228] },
   { street: '11th Street', ids: [18569023], kerb: 'square', photos: [4676, 4677, 4962] },
@@ -28,6 +29,9 @@ export const KERB_SURVEY = [
   { street: 'Grandview Street', ids: [550186384], kerb: 'roll', photos: [4929, 5022, 5023] },
   { street: 'Graves Street', ids: [18569547], at: [[100.7, 3208.2], [101.2, 3324.4], [101.2, 3589.0], [101.4, 3450.2]], kerb: 'square', photos: [4771, 4774, 5187, 5189, 5491] },
   { street: 'Hickory Drive', ids: [18569869], at: [[629.1, 354.1]], kerb: 'square', photos: [4725, 4726, 4884, 4885] },
+  { street: 'John F Kennedy Avenue', ids: [845498172], at: [[269.5, 1237.8], [246, 1243]], kerb: 'none', photos: [2204] },
+  { street: 'John F Kennedy Avenue', ids: [845498172], at: [[315.5, 1234.9], [362, 1234], [407, 1233.3], [465, 1232.2], [530, 1231.4], [577, 1230.7], [648, 1230.5]], kerb: 'low', photos: [2632, 2645, 5387] },
+  { street: 'John F Kennedy Avenue', ids: [18569453], at: [[757, 1229.8], [864, 1228.1]], kerb: 'low', photos: [5957] },
   { street: 'Hickory Street', ids: [18570025], at: [[-131.5, 2225.8]], kerb: 'square', photos: [1190] },
   { street: 'Hillcrest Street', ids: [18568160], at: [[-1076.5, 2319.7], [-1077.9, 2122.7]], kerb: 'roll', photos: [474, 4641, 4796, 4798] },
   { street: 'Hillside Drive', ids: [18570426], at: [[-1021.9, 1145.7]], kerb: 'roll', photos: [5197] },

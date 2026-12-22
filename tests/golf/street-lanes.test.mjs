@@ -4,13 +4,16 @@ import test from 'node:test';
 import './three-register.mjs';
 import { buildRoads, drawnRoads, styleOf } from '../../public/golf/js/roads.js';
 import { LANE_SURVEY, lanePaint, surveyedStretches } from '../../public/golf/js/street-lanes.js';
+import { SIDE_PAVING, sideStrips, straightenPair } from '../../public/golf/js/side-paving.js';
+import { SURFACE } from '../../public/golf/js/config.js';
+import { buildLanes } from '../../public/golf/js/traffic.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const city = await loadCityWorld(root.href, null, async url => new Response(await readFile(new URL(url))));
 const { group, dispose } = buildRoads(city, {});
 test.after(dispose);
-const NAMES = { 14: 'white', 15: 'white dashed', 16: 'white dotted', 22: 'yellow bar', 25: 'double yellow', 26: 'turn lane, broken on the east', 27: 'turn lane, broken on the west' };
+const NAMES = { 14: 'white', 15: 'white dashed', 16: 'white dotted', 22: 'yellow', 25: 'double yellow', 26: 'turn lane, broken on the east', 27: 'turn lane, broken on the west' };
 
 /** The surveyed strips a line at z crosses between two x, west to east: [name, x of the middle]. `list` 0 near, 1 far. */
 function across(z, x0, x1, list = 0) {
@@ -34,8 +37,8 @@ function across(z, x0, x1, list = 0) {
   }
   return out.map(([kind, a, b]) => [NAMES[kind], (a + b) / 2]).sort((p, q) => p[1] - q[1]);
 }
-const check = (z, expected, list) => {
-  const found = across(z, 130, 170, list);
+const check = (z, expected, list, x0 = 130, x1 = 170) => {
+  const found = across(z, x0, x1, list);
   assert.deepEqual(found.map(([name]) => name), expected.map(([name]) => name), `z ${z}: ${found.map(([n, x]) => `${n} ${x.toFixed(1)}`).join(', ')}`);
   found.forEach(([name, x], i) => assert.ok(Math.abs(x - expected[i][1]) < .2, `${name} at z ${z}: x ${x.toFixed(2)}, not ${expected[i][1]}`));
 };
@@ -52,7 +55,7 @@ test('the downtown blocks have the lines of the photos and the orthophoto, near 
 });
 
 test('surveyed paint lies on the streets it belongs to, just above them', () => {
-  const paved = [...drawnRoads(city.course), ...city.course.parkingBays].filter(({ name, width }) => !name || width < 5 || /Washington/.test(name))
+  const paved = [...drawnRoads(city.course), ...city.course.parkingBays, ...city.course.sidePaving].filter(({ name, width }) => !name || width < 5 || /Washington|US 65/.test(name))
     .flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, road.width / 2 + .45]));
   let count = 0;
   for (const { geometry: { attributes: { position: p, aStyle, aRoad } } } of group.children) for (let i = 0; i < p.count; i++) {
@@ -87,7 +90,7 @@ test('Washington Street\'s lines run past the side streets that end at it, and n
   const { roads, junctions, signals } = city.course, passed = [];
   junctions.forEach(([x, z], j) => {
     if (signals.includes(j)) return;
-    const arms = drawnRoads(city.course).filter(({ a, b }) => a === j || b === j), main = arms.filter((road) => [0, 11].includes(styleOf(road)));
+    const arms = drawnRoads(city.course).filter(({ a, b }) => a === j || b === j), main = arms.filter((road) => [0, 11].includes(styleOf(road)) && /Washington/.test(road.name));
     if (main.length === 2 && arms.length > 2) passed.push([x, z, arms.find((road) => !main.includes(road))]);
   });
   assert.ok(passed.length > 20 && roads.length, `${passed.length} side streets`);
@@ -108,5 +111,58 @@ test('arrows point where their traffic goes, in the middle lane', () => {
   const { arrows, lines } = lanePaint(road, 9.3, sections);
   assert.deepEqual(arrows.map(({ x, z, heading, ways }) => [x, z, +Math.cos(heading).toFixed(3), ways]), [[200, 2862, -1, 'L'], [200, 2867, 1, 'L']], 'one for each direction');
   assert.equal(lines.length, 0, 'an ordinary stretch');
-  assert.deepEqual(lanePaint({ ...road, id: 1 }, 9.3, sections), { lines: [], arrows: [] });
+  assert.deepEqual(lanePaint({ ...road, id: 1 }, 9.3, sections), { lines: [], arrows: [], shapes: [] });
+});
+
+test('the one-way pair and US 65 south of the bridge have the lanes of the orthophoto', () => {
+  for (const list of [0, 1]) {
+    // The left bay before the signal, with the yellow edge line on the paving beside it; two lanes with shoulders beyond it.
+    check(262, [['white', 235.35], ['white dashed', 239.1], ['white', 242.9]], list, 228, 250);
+    check(180, [['white', 235.55], ['white dashed', 239.3], ['yellow', 243.0]], list, 228, 250);
+    check(4214, [['white', 214.4], ['white dashed', 217.4], ['yellow', 220.5], ['yellow', 223.3], ['white dashed', 226.4], ['white', 229.4]], list, 205, 240);
+  }
+  const lanes = buildLanes(city.course.roads, city.course.junctions, city.course.bounds);
+  const crossing = (z, x0, x1) => lanes.flatMap(({ pts }) => pts.slice(1).flatMap(([bx, bz], i) => {
+    const [ax, az] = pts[i], x = ax + (bx - ax) * (z - az) / (bz - az || 1);
+    return (az - z) * (bz - z) < 0 && x > x0 && x < x1 ? [Math.sign(bz - az)] : [];
+  }));
+  assert.deepEqual(crossing(4220, 205, 240).sort(), [-1, -1, 1, 1], 'two lanes each way');
+  assert.deepEqual(crossing(120, 230, 245), [1, 1]);
+  assert.deepEqual(crossing(120, 250, 275), [-1, -1]);
+});
+
+test('turning bays and shoulders join the street, are road underfoot and keep their shape', () => {
+  const strips = sideStrips(city.course.roads);
+  assert.ok(strips.length >= SIDE_PAVING.length, `${strips.length} strips`);
+  for (const { road, side, sections, ribbon } of strips) {
+    assert.equal(ribbon.halves.length, ribbon.pts.length);
+    for (const [k, [inner, outer]] of sections.entries()) {
+      const wide = Math.hypot(outer[0] - inner[0], outer[1] - inner[1]);
+      assert.ok(wide > .05 && wide < 9, `${road.name} ${wide}`);
+      assert.ok((outer[0] - inner[0]) * side > 0, 'on its own side');
+      if (k && k < sections.length - 1 && wide > 1.5) {
+        const x = inner[0] + (outer[0] - inner[0]) * .7, z = inner[1] + (outer[1] - inner[1]) * .7;
+        assert.equal(city.surfaceAt(x, z), SURFACE.ROAD, `${road.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+  }
+  // The ribbon of a bay is as wide at each point as the survey says.
+  const bay = strips.find(({ road, side }) => road.id === 550181770 && side < 0).ribbon, at = bay.pts.length - 1;
+  const near = group.children.flatMap(({ geometry: { attributes: { position: p } } }) => Array.from({ length: p.count }, (_, i) => Math.hypot(p.getX(i) - bay.pts[at][0], p.getZ(i) - bay.pts[at][1])))
+    .filter(d => Math.abs(d - bay.halves[at]) < .02);
+  assert.ok(near.length >= 2);
+});
+
+test('the pair leaves and joins the two-way street in line with its lanes', () => {
+  const pieces = id => city.course.roads.filter(road => road.id === id).sort((a, b) => Math.min(...a.pts.map(p => p[1])) - Math.min(...b.pts.map(p => p[1])));
+  for (const [id, first, last] of [[550181767, 240.4, 219.4], [550181766, 252.4, 230.9]]) {
+    const lines = pieces(id).map(({ pts }) => (pts[0][1] < pts.at(-1)[1] ? pts : pts.slice().reverse()));
+    assert.ok(Math.abs(lines[0][0][0] - first) < .01 && Math.abs(lines.at(-1).at(-1)[0] - last) < .01);
+    lines.forEach((pts, i) => {
+      if (i) assert.ok(Math.hypot(pts[0][0] - lines[i - 1].at(-1)[0], pts[0][1] - lines[i - 1].at(-1)[1]) < .01, 'no gap');
+      for (let k = 1; k < pts.length; k++) assert.ok(pts[k][1] > pts[k - 1][1] && Math.abs(pts[k][0] - pts[k - 1][0]) < 1.2 * (pts[k][1] - pts[k - 1][1]), 'and no fold');
+    });
+  }
+  const other = { id: 1, pts: [[0, 0], [0, 50]] };
+  assert.equal(straightenPair([other])[0], other);
 });

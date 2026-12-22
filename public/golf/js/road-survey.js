@@ -17,9 +17,10 @@
 //   photos    reference photos that show the finish
 import { gravelLotPavement } from './gravel-lots.js';
 import { KERB_SURVEY } from './kerb-survey.js';
-import { outside } from './kerb-parking.js';
+import { openKerb, outside } from './kerb-parking.js';
 import { toneRoads } from './road-tones.js';
-import { surveyLanes } from './street-lanes.js';
+import { ISLANDS, medianRibbons, sideStrips, straightenPair } from './side-paving.js';
+import { stationOf, surveyLanes } from './street-lanes.js';
 import { WIDTH_SURVEY } from './street-widths.js';
 
 export const ROAD_SURVEY = [
@@ -261,10 +262,10 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
 export function withRoadSurvey(course) {
   if (!Array.isArray(course?.roads)) return course;
   const before = course.roads;
-  course.roads = surveyLanes(toneRoads(surveyRoads(before))); // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes
+  course.roads = surveyLanes(toneRoads(surveyRoads(straightenPair(before)))); // road-tones.js: how worn each block is; street-lanes.js: Washington Street's lanes
   course.features = {
     ...course.features,
-    surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement()],
+    surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...gravelLotPavement(), ...(course.roads.some((road) => road.id === 1529362718) ? ISLANDS : [])],
   };
   widen(course, before);
   return course;
@@ -273,6 +274,21 @@ export function withRoadSurvey(course) {
 /** A wider street is a street underfoot too, and other paving gives way to it: tyres, steps and kerbs all agree. */
 function widen(course, before) {
   const quads = [], sections = [];
+  // Turning bays and shoulders beside the main streets (side-paving.js), with the kerb of the street moved out to their edge.
+  const strips = sideStrips(course.roads);
+  if (strips.length) {
+    course.sidePaving = [...strips.map((strip) => strip.ribbon), ...medianRibbons(course.roads)];
+    const roads = course.roads.slice();
+    for (const { road, index, side, from, to, kerb, sections: ends } of strips) {
+      sections.push(ends);
+      for (let k = 1; k < ends.length; k++) quads.push([ends[k - 1][0], ends[k][0], ends[k][1], ends[k - 1][1]]);
+      if (!kerb) continue;
+      const south = road.pts.at(-1)[1] > road.pts[0][1];
+      roads[index] = openKerb(roads[index], [{ s0: stationOf(road.pts, south ? from : to), s1: stationOf(road.pts, south ? to : from), sign: south ? -side : side }]);
+      course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), { path: ends.map(([, outer]) => outer), side: -side, roll: kerb === 'roll', gutter: .2 }];
+    }
+    course.roads = roads;
+  }
   course.roads.forEach((road, i) => {
     if (!(road.width > before[i].width + .2)) return;
     const across = (half) => road.pts.map(([x, z], k) => {

@@ -446,15 +446,7 @@ export function withKerbParking(course) {
   if (!stalls.length) return course;
 
   // Cut the carriageway's own kerb along each bay: extra vertices on the straight line, then a kerb change at each.
-  for (const [index, runs] of cuts) {
-    const road = roads[index], line = frame(road.pts);
-    const marks = [...new Set(runs.flatMap(({ s0, s1 }) => [s0, s1]))].sort((a, b) => a - b);
-    const stations = [...new Set([...line.cum, ...marks])].sort((a, b) => a - b);
-    const pts = stations.map((s) => { const i = line.cum.indexOf(s); return i >= 0 ? road.pts[i] : line.at(s); });
-    const sidesAfter = (s) => [-1, 1].filter((side) => !runs.some((r) => r.sign === side && s > r.s0 - .01 && s < r.s1 - .01));
-    roads[index] = { ...road, pts, lights: lampsAt.has(index) ? false : road.lights, ...(sidesAfter(0).length < 2 ? { kerbSides: sidesAfter(0) } : {}),
-      surfaceChanges: marks.map((s) => ({ at: stations.indexOf(s), surface: road.surface, kerbSides: sidesAfter(s) })) };
-  }
+  for (const [index, runs] of cuts) roads[index] = { ...openKerb(roads[index], runs), lights: lampsAt.has(index) ? false : roads[index].lights };
   // The walk follows the bay's kerb for the whole block, for the slabs and for the people on them.
   for (const { index, sign, line, off } of walks) {
     const road = roads[index], survey = { ...road.sidewalkSurvey };
@@ -513,6 +505,17 @@ export function withKerbParking(course) {
   course.surveyedStreetProps = [...(course.surveyedStreetProps ?? []).map(moved), ...props];
   course.features = { ...course.features, surveyedPavement: [...elsewhere, ...paving] };
   return course;
+}
+
+/** A road without its own kerb from s0 to s1 (m along its points) on the side `sign` of each run. */
+export function openKerb(road, runs) {
+  const line = frame(road.pts);
+  const marks = [...new Set(runs.flatMap(({ s0, s1 }) => [s0, s1]))].sort((a, b) => a - b);
+  const stations = [...new Set([...line.cum, ...marks])].sort((a, b) => a - b);
+  const pts = stations.map((s) => { const i = line.cum.indexOf(s); return i >= 0 ? road.pts[i] : line.at(s); });
+  const sidesAfter = (s) => [-1, 1].filter((side) => !runs.some((r) => r.sign === side && s > r.s0 - .01 && s < r.s1 - .01));
+  return { ...road, pts, ...(sidesAfter(0).length < 2 ? { kerbSides: sidesAfter(0) } : {}),
+    surfaceChanges: marks.map((s) => ({ at: stations.indexOf(s), surface: road.surface, kerbSides: sidesAfter(s) })) };
 }
 
 /** Whether two rings share ground: a vertex of either in the other, or crossing edges. */
