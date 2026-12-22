@@ -2,6 +2,7 @@
 // ranges together so the camera and each sun cascade can independently
 // skip the ends of the index buffer, without rewriting or uploading indices.
 import { Box3, Frustum, Matrix4 } from 'three';
+import { finish } from './stream-work.js';
 
 const batches = new WeakMap();
 const clip = new Matrix4();
@@ -57,10 +58,14 @@ function drawVisible(_renderer, _scene, camera) {
   this.geometry.setDrawRange(range.start, range.count);
 }
 
-export function batchCityMesh(mesh, parts) {
+export function batchCityMesh(mesh, parts) { finish(batchSteps(mesh, parts)); }
+
+/** The same, in slices for a block that streams in: pauses after every 30,000 corners. */
+export function* batchSteps(mesh, parts) {
   const { index, attributes } = mesh.geometry;
   if (!index?.count || parts.at(-1)?.end !== index.count) return;
   const pos = attributes.position.array, indices = index.array;
+  let measured = 0;
   for (const { start, end, box } of parts) {
     const { min, max } = box;
     for (let i = start; i < end; i++) {
@@ -74,6 +79,7 @@ export function batchCityMesh(mesh, parts) {
       if (z > max.z) max.z = z;
     }
     box.expandByScalar(.1);
+    if ((measured += end - start) > 30000) { measured = 0; yield; }
   }
   batches.set(mesh, { parts, start: 0, count: index.count });
   mesh.onBeforeRender = drawVisible;

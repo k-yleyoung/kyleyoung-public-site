@@ -1,6 +1,7 @@
 // Small mapped lots, curbs and painted markings share the streamed street mesh.
 import * as THREE from 'three';
 import { MAT } from './houses.js';
+import { finish } from './stream-work.js';
 
 const SURFACES = {
   asphalt: { tint: '#717277', mat: MAT.ASPHALT, lift: 0.064, paving: true },
@@ -27,7 +28,13 @@ export function planSurveyedPavement(course, add) {
   }
 }
 
-export function buildSurveyedPavement(buf, world, item) {
+// Three times the largest surveyed lot. A shape that would split for ever stops here and lies a little flatter.
+const MOST_PIECES = 120000;
+
+export function buildSurveyedPavement(buf, world, item) { finish(pavementSteps(buf, world, item)); }
+
+/** The same, in slices for a lot that streams in: a large one takes 20 to 40 ms. Pauses every 250 pieces. */
+export function* pavementSteps(buf, world, item) {
   const style = SURFACES[item.material];
   const lift = item.lift ?? style.lift;
   const colour = new THREE.Color(item.colour ?? style.tint).toArray();
@@ -48,28 +55,35 @@ export function buildSurveyedPavement(buf, world, item) {
     }
     return false;
   };
-  function drape(a, b, c) {
-    const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
-    const sliver = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.02;
-    const splitAB = needsSplit(a, b, ab, sliver) ? ab : 0;
-    const splitBC = needsSplit(b, c, bc, sliver) ? bc : 0;
-    const splitCA = needsSplit(c, a, ca, sliver) ? ca : 0;
-    if (!splitAB && !splitBC && !splitCA) {
-      buf.face([at(a), at(c), at(b)], colour, style.mat, [a, c, b]);
-      return;
+  let pieces = 0;
+  // Halve the longest edge that needs it until none does, first half first.
+  function* drape(...corners) {
+    const left = [corners];
+    while (left.length) {
+      let [a, b, c] = left.pop();
+      const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
+      const sliver = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.02;
+      const whole = pieces >= MOST_PIECES;
+      const splitAB = !whole && needsSplit(a, b, ab, sliver) ? ab : 0;
+      const splitBC = !whole && needsSplit(b, c, bc, sliver) ? bc : 0;
+      const splitCA = !whole && needsSplit(c, a, ca, sliver) ? ca : 0;
+      if (++pieces % 250 === 0) yield;
+      if (!splitAB && !splitBC && !splitCA) {
+        buf.face([at(a), at(c), at(b)], colour, style.mat, [a, c, b]);
+        continue;
+      }
+      if (splitBC > splitAB && splitBC >= splitCA) [a, b, c] = [b, c, a];
+      else if (splitCA > splitAB) [a, b, c] = [c, a, b];
+      const mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+      left.push([mid, b, c], [a, mid, c]);
     }
-    if (splitBC > splitAB && splitBC >= splitCA) [a, b, c] = [b, c, a];
-    else if (splitCA > splitAB) [a, b, c] = [c, a, b];
-    const mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-    drape(a, mid, c);
-    drape(mid, b, c);
   }
   const { poly, holes = [] } = item;
   const contour = poly.map(p => new THREE.Vector2(...p));
   const islands = holes.map(ring => ring.map(p => new THREE.Vector2(...p)));
   const faces = THREE.ShapeUtils.triangulateShape(contour, islands);
   const vertices = islands.length ? [contour, ...islands].flat().map(p => p.toArray()) : poly;
-  for (const [a, b, c] of faces) drape(vertices[a], vertices[b], vertices[c]);
+  for (const [a, b, c] of faces) yield* drape(vertices[a], vertices[b], vertices[c]);
 
   if (item.material !== 'kerb') return;
   const edge = colour.map(c => c * 0.85);

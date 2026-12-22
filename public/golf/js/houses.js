@@ -35,6 +35,7 @@ import { buildIndustrialSite, drawStreetGroups } from './industrial-road.js';
 import { buildGreenSite } from './green-street.js';
 import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
+import { finish } from './stream-work.js';
 
 // ---------- materials (aMat codes) ----------
 
@@ -414,6 +415,8 @@ const GEOMETRY_ATTRIBUTES = [
   ['mat', 'aMat', 1, Uint8Array], ['cell', 'aCell', 1, Uint8Array], ['eave', 'aEave', 1, Uint8Array],
 ];
 
+const COPY_SLICE = 120000; // numbers copied between two pauses of geometrySteps, about half a millisecond
+
 /** Growable vertex store shared by many buildings; becomes one BufferGeometry. */
 export class GeoBuffer {
   constructor() {
@@ -480,19 +483,24 @@ export class GeoBuffer {
 
   // Write straight into the final GPU arrays. The editable part buffers
   // stay in local index space for damage, fire and single-building updates.
-  static geometryFromParts(parts) {
+  static geometryFromParts(parts) { return finish(GeoBuffer.geometrySteps(parts)); }
+
+  /** The same, in slices for a block that streams in: pauses after each array of a large part. */
+  static *geometrySteps(parts) {
     let vertices = 0, indexCount = 0;
     for (const part of parts) {
       vertices += part.pos.length / 3;
       indexCount += part.idx.length;
     }
     const g = new THREE.BufferGeometry();
+    let copied = 0;
     for (const [key, name, size, Type] of GEOMETRY_ATTRIBUTES) {
       const values = new Type(vertices * size);
       let offset = 0;
       for (const part of parts) {
         values.set(part[key], offset);
         offset += part[key].length;
+        if ((copied += part[key].length) > COPY_SLICE) { copied = 0; yield; }
       }
       g.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -503,6 +511,7 @@ export class GeoBuffer {
       else for (let i = 0; i < part.idx.length; i++) indices[dst + i] = part.idx[i] + base;
       base += part.pos.length / 3;
       dst += part.idx.length;
+      if ((copied += part.idx.length) > COPY_SLICE) { copied = 0; yield; }
     }
     g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.computeBoundingSphere();
@@ -5918,7 +5927,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
 }
 
 /** Canvas atlas of sign boards; returns a mesh drawing them all. */
-export function buildSigns(signs, makeCanvas) {
+export function buildSigns(signs, makeCanvas) { return finish(signSteps(signs, makeCanvas)); }
+
+/** The same, in slices for a block that streams in: pauses every few signs. */
+export function* signSteps(signs, makeCanvas) {
   if (!signs.length || !makeCanvas) return null;
   // All blades carrying the same street name have the same aspect and
   // lettering. Share their ink, retaining every front and back quad, even
@@ -5951,7 +5963,8 @@ export function buildSigns(signs, makeCanvas) {
   const pos = [];
   const uv = [];
   const idx = [];
-  rows.forEach(({ s, y, height: rowH, aspect }) => {
+  for (const { s, y, height: rowH, aspect, index } of rows) {
+    if (index % 4 === 3) yield;
     const [bg, fg] = s.board ? [s.board, s.ink ?? '#22262c'] : s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
       ctx.fillStyle = bg;
@@ -5974,13 +5987,13 @@ export function buildSigns(signs, makeCanvas) {
       ctx.fillStyle = s.ink ?? '#fff';
       ctx.fillText(s.text, used*.5, baseline, used*.96);
       ctx.restore();
-      return;
+      continue;
     }
     if (s.drawLettering) {
       ctx.translate(0, y);
       s.drawLettering(ctx, used, rowH);
       ctx.restore();
-      return;
+      continue;
     }
     let size = rowH * (s.kind === 'street-name' || s.kind === 'stop' ? .91 : .62);
     ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
@@ -6006,7 +6019,7 @@ export function buildSigns(signs, makeCanvas) {
       ctx.fillText(label, used / 2, baseline);
     }
     ctx.restore();
-  });
+  }
   signs.forEach((s, i) => {
     const { y, height: rowH, aspect } = faces[i];
     const used = Math.min(W, rowH * aspect);
