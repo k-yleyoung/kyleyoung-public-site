@@ -9,7 +9,7 @@
 // near crowns and trunks only.
 import * as THREE from 'three';
 import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
-import { residentialCrownLookup } from './residential-photo-trees.js';
+import { crownStart, residentialCrownLookup } from './residential-photo-trees.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
 import { impostorAtlas, impostorGeometry } from './veg-tree-impostors.js';
@@ -31,11 +31,17 @@ const photographed = new THREE.Color();
 // fairly deep green, (92, 107, 72) sRGB on average, yellow-green only on sunlit tops.
 // Broadleaves gain most red and blue, so their shade reads green rather than blue-green
 // and their sun not acid yellow; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56], purple: [1.36, 1.36, 1.36] };
+export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56], purple: [1.2, 1.2, 1.5] };
 export function leafAlbedo(colour, conifer = false) {
-  // Purple leaves keep their measured hue: the red gain is there to take the blue out of green ones.
+  // Purple leaves are photographed in the sun already: 3252's red maple reads (94, 75, 58).
   const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : purpleLeaf(colour) ? 'purple' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;
+  // Crowns of every species in the photos hold green to red at 1.25 to 1.3 (linear); beyond that it reads as paint.
+  const vivid = colour.g / (colour.r * 1.3);
+  if (!conifer && vivid > 1) colour.g /= vivid ** .8;
+  // Red maples and plums likewise: red at 1.6 of green, not 2.9.
+  const red = colour.r / (colour.g * 1.3);
+  if (!conifer && red > 1) colour.r /= red ** .7;
   return colour;
 }
 const TRUNK_GIRTH = { 'bur-oak': 1.2, cottonwood: 1.25, sycamore: 1.18, 'silver-maple': 1.1, redbud: .72, crabapple: .75, 'red-cedar': .9, spruce: .85, pine: .9 };
@@ -46,12 +52,32 @@ export function treeResolver(world) {
   const hints = speciesHints(world.course);
   const place = placeGrid(world.course, world.bounds);
   const sourceId = (i) => world.treeSourceIds?.[i] ?? i;
-  return (i) => {
+  const resolve = (i) => {
     const t = world.trees;
     const x = t[i * 5], z = t[i * 5 + 1], h = t[i * 5 + 2], cr = t[i * 5 + 3], kind = t[i * 5 + 4];
     const fit = lookup?.(x, z, h, cr, kind) ?? null;
     const species = speciesFor(sourceId(i), h, cr, kind > 0.5, place(x, z), fit, hints.get(hintKey(x, z)));
     return { x, z, h, cr, kind, fit, species };
+  };
+  resolve.place = place;
+  return resolve;
+}
+
+/**
+ * Whether a tree stands in a wood or an overgrown fence row, off any street: there the crowns meet and hang to the brush on
+ * the ground. Four trees or more on the 36 m around it and few houses.
+ */
+export function woodsGrid(trees, place, cell = 12, least = 4) {
+  const counts = new Map(), key = (i, j) => i * 100003 + j;
+  for (let i = 0; i < trees.length; i += 5) {
+    const k = key(Math.floor(trees[i] / cell), Math.floor(trees[i + 1] / cell));
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return (x, z) => {
+    const c = Math.floor(x / cell), r = Math.floor(z / cell);
+    let n = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += counts.get(key(c + i, r + j)) ?? 0;
+    return n >= least && !place(x, z).town;
   };
 }
 
@@ -103,6 +129,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const fitted = new Map();
   const TILE = 256;
   const b = world.bounds;
+  const inWoods = woodsGrid(t, resolve.place);
   const buckets = new Map();
   for (let i = 0; i < count; i++) {
     const info = resolve(i);
@@ -150,8 +177,10 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const conifer = !!species.conifer;
       const fit = fitted.get(i);
       const baseFraction = species.base * (.82 + .36 * r());
+      const wild = !fit && !conifer && inWoods(x, z);
+      const start = wild ? h * .04 : Math.min(h * baseFraction, crownStart(h) * baseFraction / species.base);
       const crownH = fit ? h - fit.base
-        : conifer ? h * (1 - baseFraction) : THREE.MathUtils.clamp(h * (1 - baseFraction), Math.min(2.2, h * .8), h - .9);
+        : conifer ? h * (1 - baseFraction) : THREE.MathUtils.clamp(h - start, Math.min(2.2, h * .8), h - (wild ? .3 : .9));
       const radius = conifer ? Math.min(cr, h * (species.envelope === 'column' ? .2 : .3)) : cr;
       const rotation = new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283);
       const crownRotation = fit ? new THREE.Quaternion().setFromAxisAngle(up, fit.angle) : rotation;
@@ -161,7 +190,9 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const girth = (0.07 + h * 0.018) * (TRUNK_GIRTH[species.id] ?? 1);
       const trunkTop = h - crownH + crownH * (conifer ? .3 : species.leaders > 1 ? .04 : .18) + .3;
       const trunk = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.3, z), rotation, new THREE.Vector3(girth, trunkTop, girth));
-      const far = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), crownRotation, new THREE.Vector3(rx, h, rz));
+      // The far picture has the species' usual clear trunk; sink its foot so that its crown starts where this one does.
+      const farH = conifer || fit ? h : Math.max(h * .7, crownH / (1 - THREE.MathUtils.clamp(species.base, .06, .4)));
+      const far = new THREE.Matrix4().compose(new THREE.Vector3(x, y + h - farH, z), crownRotation, new THREE.Vector3(rx, farH, rz));
       // Summer colour: the species, nudged toward the registered aerial photo and the survey.
       col.set(species.summer);
       col.offsetHSL((r() - .5) * .03, (r() - .5) * .08, (r() - .5) * .06);
@@ -185,7 +216,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
         season: [autumn.r, autumn.g, autumn.b, timing],
         bark: [bark.r, bark.g, bark.b, BARK_STYLES.indexOf(species.barkStyle)],
         tree: [y, h, r(), flags],
-        imp: [s, (h - crownH * .45) / h, 0, 0],
+        imp: [s, 1 - crownH * .45 / farH, 0, 0],
       };
   }
   const records = (bucket) => {
