@@ -346,6 +346,11 @@ picture(5408, 'Sunset Avenue', [-1090.74, 1666.41], [
 
 P = lot(311.8, 1687.19, 1.5702, 240.15, 24, [310.3, 1684.6]);
 Q = lot(305.53, 1677.53, -.0019, 240.68, 30, [303.5, 1676]);
+// The screen beside the brick building behind: flat brown boards laid level between black posts, about two metres a bay, on its three open sides.
+const screen = [[[316.4, 1677.1], [327, 1677.1]], [[327, 1677.1], [326.15, 1671.2]], [[326.15, 1671.2], [316.4, 1671.3]]];
+const panels = ([a, b]) => { const f = wall(a, b), g = group({ near: true, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }), n = Math.max(1, Math.round(f.L / 1.98)), s = f.L / n, black = '#26272a';
+  for (let i = 0; i < n; i++) { g.quad(f, i * s, .06, s, 1.8, .1, '#5f4a39', 'PLAIN'); for (let k = 1; k < 9; k++) g.quad(f, i * s, .06 + k * .2, s, .014, .105, '#4a392c'); g.quad(f, i * s, 1.84, s, .05, .11, black, 'METAL'); }
+  for (let i = 0; i <= n; i++) g.box(f, i * s - .05, -.1, .1, 2.08, .14, .1, black, 'METAL'); return g.data(); };
 picture(5409, 'Elm Street', [339.81, 1690.28], [
   // Narrow two-storey red brick front: three tall dark upper windows over a white stone sill, corbelled brick bands, black
   // shopfront frames with transoms, a white dog-and-shop badge on the door and white-painted corner bases.
@@ -359,8 +364,8 @@ picture(5409, 'Elm Street', [339.81, 1690.28], [
   // Behind it a plain flat-topped red brick building with a dark coping line, a boarded opening (5852), a vine up its north-east corner and a screen of brown composite
   // boards on black posts in front.
   [153006745, {
-    kind: 'commercial', parts: [Q(-10.5, 10.5, -6.2, 6.2, 6.1, 6.1, 'flat', 'u')], style: brick('#8a4a3d', '#8d8b87', '#6d3a31'), fit: { ...inside(base(.1)), ...shop, streetDetails: [side(Q, 'left', -10.52, -6.2, 6.2, (g, f) => { g.quad(f, 0, 5.1, 12.4, .12, .03, '#74392f', 'BRICK'); for (const [u, y, w, h] of [[10.2, 0, 1.5, 2], [9.8, 1.8, 2.2, 1.6], [10.1, 3.2, 1.9, 1.5], [10.5, 4.5, 1.2, .9]]) g.box(f, u, y, w, h, .3, .3, '#5f7d3c', 'LEAF'); g.quad(f, 5.3, .35, 2.8, 2.85, .05, '#c49f69', 'WOOD').quad(f, 6.68, .35, .03, 2.85, .06, '#8f7145').quad(f, 5.3, 2.3, 2.8, .03, .06, '#8f7145'); })] }, maxDistance: 48,
-    add: [...[[[316.4, 1677.1], [327, 1677.1]], [[327, 1677.1], [326.15, 1671.2]], [[326.15, 1671.2], [316.4, 1671.3]]].map(p => fence(p, 1.95, '#5f4a39'))],
+    kind: 'commercial', parts: [Q(-10.5, 10.5, -6.2, 6.2, 6.1, 6.1, 'flat', 'u')], style: brick('#8a4a3d', '#8d8b87', '#6d3a31'), fit: { ...inside(base(.1)), ...shop, streetDetails: [side(Q, 'left', -10.52, -6.2, 6.2, (g, f) => { g.quad(f, 0, 5.1, 12.4, .12, .03, '#74392f', 'BRICK'); for (const [u, y, w, h] of [[10.2, 0, 1.5, 2], [9.8, 1.8, 2.2, 1.6], [10.1, 3.2, 1.9, 1.5], [10.5, 4.5, 1.2, .9]]) g.box(f, u, y, w, h, .3, .3, '#5f7d3c', 'LEAF'); g.quad(f, 5.3, .35, 2.8, 2.85, .05, '#c49f69', 'WOOD').quad(f, 6.68, .35, .03, 2.85, .06, '#8f7145').quad(f, 5.3, 2.3, 2.8, .03, .06, '#8f7145'); }), ...screen.map(panels), panels([[327.3, 1683.5], [327.3, 1682.2]])] }, maxDistance: 48,
+    add: screen.map(p => fence(p, 1.85, '#5f4a39', 'panel')),
   }, 4554],
 ]);
 
