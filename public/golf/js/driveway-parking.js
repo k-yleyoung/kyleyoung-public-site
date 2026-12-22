@@ -139,7 +139,8 @@ function apronCar(world,env,house) {
 /** Whether a car can roll 3 m forward (way 1) or back (way -1) without its body meeting a building or tree. */
 function clearRun(env,v,way) {
   const spec=VEHICLES[v.kind],c=Math.cos(v.heading),s=Math.sin(v.heading);
-  for(let d=.5;d<=3;d+=.5) for(const side of [-1,0,1]) for(const end of [-1,1]) {
+  // Five points across the body: a slim trunk stands between three.
+  for(let d=.5;d<=3;d+=.5) for(const side of [-1,-.5,0,.5,1]) for(const end of [-1,1]) {
     const u=side*(spec.width*.5+.1),f=end*(spec.length*.5+.1)+way*d;
     if(env.blocked(v.x+c*u+s*f,v.z+s*u-c*f,.15)) return false;
   }
