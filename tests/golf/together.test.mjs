@@ -142,6 +142,20 @@ test('a car that is run into is pushed and damaged in its own driver’s game', 
   for (const bad of [{ v: 'park:2', s: 5000, n: 0 }, { v: 'x', s: 100, n: 0 }, { v: 'park:2', s: 100, n: 9000 }]) assert.equal(tg({ a: 'bump', to: 'p2', ...bad }), null);
 });
 
+test('the relay is told who is blocked, again after a new connection, and an older relay never', () => {
+  const { a, step } = pair(), sent = [];
+  a.net.sent = (m) => { if (m.a === 'block') sent.push([m.who, m.on]); };
+  a.net.social.blocked.add('guest-p2');
+  a.net.social.onBlocked('guest-p2', true);
+  assert.deepEqual(sent, [['guest-p2', 1]]);
+  a.net.online = false; a.net.changed();
+  a.net.online = true; a.net.changed(); step();
+  assert.deepEqual(sent, [['guest-p2', 1], ['guest-p2', 1]]);
+  a.net.session.togetherSupported = false;
+  a.net.social.onBlocked('guest-p2', false);
+  assert.equal(sent.length, 2);
+});
+
 test('a horn is heard near its car only, and never from a blocked player', () => {
   const { a, b, step } = pair();
   car('park:1', 'p2', a, b);

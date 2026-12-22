@@ -58,6 +58,7 @@ export class Together {
     roam.on('job-paid', (e) => this.shareJob(e));
     roam.on('remote-together', ({ msg, remote }) => this.receive(msg, remote));
     net.onChange(() => this.roster());
+    if (net.social) net.social.onBlocked = (id, on) => this.tellBlock(id, on);
     this.roster();
   }
 
@@ -100,7 +101,13 @@ export class Together {
       if (!first && !was.told && !net.social?.isBlocked(id)) this.toast(was.name + ' left the city');
     }
     for (const id of [...this.peers.keys()]) if (!net.remote.get(id)?.connected || !this.peer(id)) this.forget(id);
+    if (first) for (const id of net.social?.blocked ?? []) this.tellBlock(id, true); // a new connection
     this.known = true;
+  }
+
+  /** For the relay alone: a relay that would pass it on is not told. */
+  tellBlock(who, on) {
+    if (this.net.session?.togetherSupported === true) this.send({ a: 'block', who, on: on ? 1 : 0 });
   }
 
   forget(id) {
