@@ -23,22 +23,83 @@ export const SQUARE_VENUES = Object.freeze({
     id: 104326408, name: 'Joyful Seasons', type: 'event hall', address: '443 Locust Street',
     note: 'The banquet room and its illuminated photo nook', door: [256.84, 1896.5, Math.PI / 2],
   },
+  // Rooms furnished by kind (place-rooms.js `place`) with a counter that sells something. `room` is where
+  // the counter stands, `serve` what the clerk says. Their fronts are drawn elsewhere and stay as they are.
+  courthouse: {
+    id: 204437145, name: 'Livingston County Courthouse', type: 'county courthouse', address: 'Washington Street, on the square', place: 'courthouse', room: 'lobby',
+    note: 'Marble hall, iron stairs and the snack machines', door: [185.42, 1687.8, Math.PI / 2], serve: 'The machines take cash.',
+    food: [{ id: 'cola', name: 'Cold cola', price: 2, health: 7 }, { id: 'peanuts', name: 'Salted peanuts', price: 1, health: 5 },
+      { id: 'crackers', name: 'Cheese crackers', price: 2, health: 8 }],
+  },
+  friends: {
+    id: 309186818, name: 'Friends Clothing', type: 'clothing shop', address: 'Washington Street, on the square', place: 'boutique', room: 'shop floor',
+    note: 'Sweaters, scarves and handbags. Buy an outfit and wear it out', door: [132.8, 1696.05, -Math.PI / 2], serve: 'Pick an outfit and wear it out of the shop.',
+    food: [{ id: 'turtleneck', name: 'Red turtleneck and jeans', price: 24, wear: [1, 1, 0, false] },
+      { id: 'gold-knit', name: 'Gold knit and brown cords', price: 28, wear: [0, 5, 2, false] },
+      { id: 'forest-coat', name: 'Forest layers with a bag', price: 36, wear: [2, 3, 1, true] }],
+  },
+  countryCorner: {
+    id: 40772028, name: 'Country Corner', type: 'gift shop', address: 'Washington Street, on the square', place: 'antiques', room: 'shop floor',
+    note: 'Antiques, a window sleigh and homemade fudge', door: [133.43, 1799.95, -Math.PI / 2], serve: 'Fudge is cut fresh at the counter.',
+    food: [{ id: 'fudge', name: 'Walnut fudge', price: 4, health: 12 }, { id: 'cider', name: 'Hot cider', price: 3, health: 9 },
+      { id: 'brittle', name: 'Peanut brittle', price: 3, health: 9 }],
+  },
+  donutPalace: {
+    id: 203179482, name: 'Donut Palace', type: 'donut shop', address: 'Washington Street', place: 'donuts', room: 'shop floor',
+    note: 'A long glass case of donuts and kolaches', door: [123.14, 1620.9, -Math.PI / 2], shell: [98.18, 1633.08], serve: 'Everything in the case was made this morning.',
+    food: [{ id: 'glazed', name: 'Glazed donut', price: 1, health: 5 }, { id: 'kolache', name: 'Sausage kolache', price: 3, health: 11 },
+      { id: 'half-dozen', name: 'Half dozen assorted', price: 6, health: 22 }],
+  },
+  elToro: {
+    id: 133910660, name: 'El Toro', type: 'mexican restaurant', address: 'South Washington Street', place: 'mexican', room: 'shop floor',
+    note: 'Fajitas under the tile roof', door: [115.87, 2293.51, Math.PI], serve: 'Eat at the counter to regain health.',
+    food: [{ id: 'chips', name: 'Chips and salsa', price: 4, health: 12 }, { id: 'tacos', name: 'Three tacos', price: 9, health: 26 },
+      { id: 'fajitas', name: 'Steak fajitas', price: 13, health: 36 }],
+  },
+  chinaGarden: {
+    id: 57214533, name: 'China Garden Buffet', type: 'chinese buffet', address: 'South Washington Street', place: 'buffet', room: 'shop floor',
+    note: 'Two sides of hot dishes under the wooden ring', door: [263.26, 3698.54, 0], serve: 'Pay here, then help yourself.',
+    food: [{ id: 'egg-roll', name: 'Two egg rolls', price: 3, health: 9 }, { id: 'lunch', name: 'Lunch buffet', price: 11, health: 32 },
+      { id: 'tea', name: 'Hot tea', price: 2, health: 6 }],
+  },
+  images: {
+    id: 658491041, name: 'Images Hair & Tanning Salon', type: 'hair salon', address: 'South Washington Street', place: 'salon', room: 'shop floor',
+    note: 'A cut or a new colour at the black styling stations', door: [89.5, 2329.5, 0], shell: [81.48, 2327.55], serve: 'Take a seat and leave with a new look.',
+    food: [{ id: 'cut', name: 'New haircut', price: 18, hair: 'cut' }, { id: 'colour', name: 'New hair colour', price: 30, hair: 'colour' }],
+  },
 });
+// Street doors drawn on fronts whose outline alone would put the way in down the alley.
+const ROOM_DOORS = new Map([[353727776, [132.57, 1657.21, -Math.PI / 2]]]);
 const byId = new Map(Object.entries(SQUARE_VENUES).map(([key, v]) => [v.id, key]));
 
-// Validate the shell as well as its ID. In particular, never apply the
-// storefront to an unrelated house when using an alternate map.
-export function squareVenue(b) {
-  const key = byId.get(b.id);
-  if (!key || b.door || b.venue || b.closed || b.fit || b.venueKey) return b;
-  const v = SQUARE_VENUES[key];
-  const [x, z, yaw] = v.door;
-  const front = b.poly?.some(([a,c],i) => {
+/** Does this door stand 0.8 m outside one of the building's walls, facing it? */
+function atWall(b, [x, z, yaw]) {
+  return !!b.poly?.some(([a,c],i) => {
     const [d,e] = b.poly[(i+1)%b.poly.length];
     const u = Math.max(0,Math.min(1,((x-a)*(d-a)+(z-c)*(e-c))/((d-a)**2+(e-c)**2)));
     return Math.hypot(a+u*(d-a)-x-.8*Math.sin(yaw), c+u*(e-c)-z+.8*Math.cos(yaw)) < .12;
   });
-  if (!front || (key === 'kingdom' && b.locustRow?.key !== 'coffee')) return b;
+}
+
+/** A place with a counter: the tags its room and station need, with the outside of the building untouched. */
+function placeVenue(b, key) {
+  const v = SQUARE_VENUES[key];
+  // Later passes set two of them on their surveyed ground (civic-block.js the Donut Palace, dec21b-midwest-sites.js the salon): those are known by their mapped corner.
+  const here = v.shell ? Math.hypot((b.poly?.[0]?.[0] ?? 0) - v.shell[0], (b.poly?.[0]?.[1] ?? 0) - v.shell[1]) < .15 : atWall(b, v.door);
+  if (b.door || b.venue || !here) return b;
+  return { ...b, venue: v.type, venueName: v.name, serviceVenue: key, placeKind: v.place, roomDoor: [...v.door] };
+}
+
+// Validate the shell as well as its ID. In particular, never apply the
+// storefront to an unrelated house when using an alternate map.
+export function squareVenue(b) {
+  const key = byId.get(b.id), door = ROOM_DOORS.get(b.id);
+  if (door && !b.door && atWall(b, door)) return { ...b, roomDoor: [...door] };
+  if (key && SQUARE_VENUES[key].place) return placeVenue(b, key);
+  if (!key || b.door || b.venue || b.closed || b.fit || b.venueKey) return b;
+  const v = SQUARE_VENUES[key];
+  const yaw = v.door[2];
+  if (!atWall(b, v.door) || (key === 'kingdom' && b.locustRow?.key !== 'coffee')) return b;
   const fields = { kind: 'commercial', venue: v.type, venueName: v.name, photoVenue: key, door: [...v.door], front: yaw + Math.PI };
   if (key === 'seasons') Object.assign(fields, { roof: 'flat', roofParts: [], height: 9.3, ridge: 9.3, storeys: 2 });
   return { ...b, ...fields };

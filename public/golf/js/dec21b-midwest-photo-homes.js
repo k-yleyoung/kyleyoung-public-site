@@ -1,6 +1,7 @@
 // Round four: midwest buildings (Directory Street to Locust Street, with the west half of downtown) matched to the street photos, one by one.
 import { photoPass, siding, steelRoof, base, lights, grid, overhead, man, vent, gableLight, wainscot, box, frame, at, sash, door, drain, porch } from './photo-kit.js';
 import { finishMidwestSites } from './dec21b-midwest-sites.js';
+import { sections } from './photo-kit.js';
 
 const seen = (wallColour, roofColour, trim, more) => ({ wall: 'siding', wallColour, roofColour, trim,
   garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none', frontGable: false, dormers: { count: 0 }, ...more });
@@ -231,8 +232,10 @@ const light = [
   [728484952, { street: 'Cherry Street', camera: [50.6, 1812.73], views: [139], storeys: 2,
     style: seen('#7d4b3c', '#6d6b69', '#e4e0d6', { wall: 'brick', form: 'two-storey', frontGable: true, chimney: 'brick', porch: 'portico' }) }],
   // Tan storey-and-a-half under brown-grey shingles, a wide shed dormer, full porch and a white door (0831).
-  [772630660, { street: 'Directory Street', camera: [-335.15, 2004.38], views: [831], extra: { front: 1.608 },
-    style: seen('#cbbd9f', '#7a7066', '#eeeeea', { form: 'one-and-half', porch: 'full', dormers: { count: 1, style: 'shed' } }) }],
+  [772630660, { street: 'Directory Street', camera: [-335.15, 2004.38], views: [831], extra: { front: 1.608, height: 5.9 }, storeys: 2,
+    style: { ...seen('#cbbd9f', '#7a7066', '#eeeeea', { form: 'one-and-half', porch: 'full', dormers: { count: 1, style: 'shed' } }), form: 'two-storey', wallColour: '#d6d2c8', dormers: { count: 0 } },
+    parts: sections(0.0372, 237.15, [-381.98, 1987.45, 9.4, 8.5, 2.9, 6.95, 'gable', 'w', { eaves: [2.9, 5.6], ridgeAt: [-381.93, 1987.45] }], [-383.44, 1992.9, 1.8, 4.6, 2.9, 3.2, 'flat']),
+    outline: [[-386.4, 1991.99], [-386.05, 1982.6], [-377.56, 1982.91], [-377.91, 1992.31], [-381.21, 1992.18], [-381.27, 1993.78], [-385.66, 1993.62], [-385.6, 1992.02]] }],
   // Weathered cream outbuilding, a broad brown gable to the east and old board doors round the corner (0831).
   [834273711, { street: 'Directory Street', camera: [-335.15, 2004.38], views: [831], from: 'house', kind: 'shed', extra: { front: 1.571 },
     parts: [box([-383.4, 2013.45], [-373.3, 2027.25], 236.33, 3.02, 5.47, 'gable', 'ew'), box([-386.55, 2013.45], [-383.4, 2016.6], 236.33, 2.5, 3.0, 'shed', 'ns')],
@@ -285,7 +288,8 @@ const light = [
     style: seen('#4b4747', '#6d6a68', '#4b4747', { form: 'commercial', wall: 'metal', ...metal }) }],
   // White stuccoed shop with a dark awning, beyond the blue restaurant (1349).
   [184998395, { street: 'Second Street', camera: [252.26, 2246.2], views: [1349], from: 'house', kind: 'commercial', storeys: 1,
-    style: seen('#e6e5df', '#d8d9d8', '#e6e5df', { form: 'commercial', wall: 'stucco' }) }],
+    style: { ...seen('#e6e5df', '#d8d9d8', '#e6e5df', { form: 'commercial', wall: 'stucco' }), wallColour: '#3a5290', roofColour: '#8b8680', wall: 'siding' },
+    parts: sections(-1.579, 237.47, [300.56, 2260.2, 7.3, 11.6, 3.6, 4.9, 'gable', 'd'], [300.5, 2253.75, 7.2, 1.1, 5.5, 5.5, 'flat', 'w', { stepWalls: true }]),  }],
   // Long white mobile home, dark grey roof, dark shutters (0438, 1228).
   [1054931432, { street: 'Hickory Street', camera: [-131.35, 2387.66], views: [438, 1228],
     style: seen('#e7e6df', '#53575a', '#eeeeea', { form: 'mobile', shutters: '#34383c' }) }],

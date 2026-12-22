@@ -17,6 +17,8 @@ const keyStore = {
 let preparing = false;
 let ready = false;
 let graphicsLost = false;
+let graphicsGone = false; // lost for longer than a phone needs to give it back
+let goneTimer = null;
 let stage = 'Loading the city map…';
 const link = new NetLink(null, { url: roomUrl(), RoomSession, keyStore, onStatus: showStatus });
 
@@ -29,7 +31,8 @@ function showStatus() {
   if (gate.hidden) return;
   if (graphicsLost) {
     gate.dataset.phase = 'graphics';
-    label.textContent = 'Graphics paused. Waiting for the 3D view to recover…';
+    label.textContent = graphicsGone ? 'The 3D view stopped and did not come back. Your progress is saved: tap Reload game.'
+      : 'Graphics paused. Waiting for the 3D view to recover…';
     retry.hidden = false;
     retry.textContent = 'Reload game';
     return;
@@ -58,7 +61,15 @@ function progress(fraction) {
 // without waiting for Three and the city geometry modules to arrive.
 async function prepareWorld(dataUrl) {
   const [files, { assembleWorld }] = await Promise.all([
-    import('./map-files.js').then(({ readMapFiles }) => readMapFiles(dataUrl, fraction => progress(0.4 * fraction))),
+    import('./map-files.js').then(async ({ readMapFiles, pictureFiles }) => {
+      const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction));
+      for (const [file, as] of pictureFiles(read)) {
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
+      }
+      // The requests only leave the page between tasks, and assembling the map is one long task.
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return read;
+    }),
     import('./world.js'),
   ]);
   performance.mark('cta:map-files');
@@ -91,7 +102,13 @@ async function prepare() {
     await startGame(link, {
       world, dataUrl, onProgress: progress,
       onStage(text) { stage = text; showStatus(); },
-      onGraphicsChange(lost) { graphicsLost = lost; showStatus(); },
+      onGraphicsChange(lost) {
+        graphicsLost = lost;
+        graphicsGone = false;
+        clearTimeout(goneTimer);
+        if (lost) goneTimer = setTimeout(() => { graphicsGone = true; showStatus(); }, 6000);
+        showStatus();
+      },
     });
     ready = true;
     showStatus();

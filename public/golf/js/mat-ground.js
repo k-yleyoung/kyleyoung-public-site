@@ -9,25 +9,27 @@
 // OUTER tiles), the cover atlas (tCover, with GROUND_COVER) and the golf material uniforms
 // (with GOLF_MATERIALS).
 // Every symbol here starts with `mt` or `matGround`.
-// Grass albedo (linear) for the grade below. base: the average mown lawn; lush and cured:
-// the ends of its natural variation. keep: how much of the incoming brightness pattern
-// survives (1 = all); tufts: close clump relief; stripe: mowing-stripe sheen; open: grade
-// strength away from the yards.
-export const LAWN = Object.freeze({
-  base: [0.246, 0.287, 0.067],
-  lush: [0.212, 0.287, 0.067],
-  cured: [0.287, 0.287, 0.072],
-  keep: 0.7,
-  tufts: 0.2,
-  stripe: 0.12,
-  open: 0.85,
-});
+import { LAWN, LAWN_TONE_GLSL } from './lawn-ground.js';
+export { LAWN };
 const v3 = c => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`;
 
 export const MAT_GROUND_GLSL = /* glsl */ `
 float mtHeight = 0.0, mtRough = 0.95, mtF0 = 0.02, mtPuddle = 0.0, mtPool = 0.0, mtCavity = 0.0;
 // Left by matGroundLawn for the grass grade: yard weight, bare soil and mowing-stripe sheen.
 float mtYard = 0.0, mtBare = 0.0, mtStripe = 0.0;
+// The patch fields of lawn-ground.js at this spot, read once by whichever function needs them.
+vec3 mtWide = vec3(0.5), mtClose = vec3(0.5);
+bool mtPatched = false;
+#ifdef GROUND_MATERIALS
+// Tells turf-detail.js that the atlas is declared, and to leave its two reads here (centred
+// on zero: blades at 1.55 m and 0.53 m a tile, and fallen bits) for the lawn below.
+#define MT_TURF_ATLAS 1
+uniform sampler2D tLawn;
+vec3 mtBroad = vec3(0.0);
+float mtFine = 0.0, mtTuftLod = 9.0;
+#endif
+// Tufts: the same grass at four times the size, centred on zero.
+vec3 mtTufts = vec3(0.0);
 
 float mtNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -35,54 +37,78 @@ float mtNoise(vec2 p) {
   return mix(mix(matHash(i), matHash(i + vec2(1.0, 0.0)), f.x),
              mix(matHash(i + vec2(0.0, 1.0)), matHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+${LAWN_TONE_GLSL}
+void mtPatches(vec2 p) {
+  if (mtPatched) return;
+  mtPatched = true;
+  mtWide = mtWideField(p);
+  mtClose = mtCloseField(p);
+  #ifdef MT_TURF_ATLAS
+  // Pushed about by the wide field, so no two tiles line up, and read at the mip of the
+  // pixel's mean width. The tufts also fray the edges of every patch.
+  vec2 q = vec2(0.616 * p.x + 0.788 * p.y, 0.616 * p.y - 0.788 * p.x) / 5.9 + 0.32 * mtWide.rg;
+  mtTufts = (textureLod(tLawn, (fract(q) * 384.0 + 32.0) / vec2(768.0, 448.0), mtTuftLod).rgb - 0.5)
+    * (1.0 - smoothstep(3.6, 5.2, mtTuftLod));
+  #endif
+  mtClose = mtClose + 0.42 * mtTufts;
+}
+// How dry this yard is (lawn-profiles.js): both bytes of the yard profile carry it, each where
+// the other is busy with the edge of the grounds or the foot of a wall. Three levels, with
+// the property line drawn crisp but a little uneven, as two mowers leave it.
+float mtLot() {
+  return mtLotLevel(min(vYard.y * 5.0, (1.0 - vYard.x) * 3.3333) + 0.10 * (mtClose.b - 0.5));
+}
 
-// Lawns, as the Street View photos show them: even mown turf with stripes from the mower
-// and only the odd small bare patch. Bare soil sits in rare spots and in a thin worn strip
-// where turf meets paving; elsewhere the turf only thins and cures a little.
+// Lawns, as the Street View photos show them: mown turf with stripes from the mower, thin
+// and bare where big trees shade it and along the paving, and now and then in the open.
 vec3 matGroundLawn(vec3 turf, vec2 p, float footprint, float dist, float hard, vec3 soilColour, float weight) {
   mtYard = weight;
   #ifdef MAT_OFF
   return turf;
   #endif
   float near = (1.0 - smoothstep(25.0, 70.0, dist)) * weight;
+  mtPatches(p);
   // Alternate passes lean their blades opposite ways along the cut: a pass leaning away
   // from the eye (or the sun) shows the lit blade sides, one leaning toward it the darker
-  // bases. Each ~50 m cell is mown one way or the other, crossfading over a few metres.
+  // bases. A yard is mown one way; the next one often the other.
   float stripeFade = (1.0 - smoothstep(0.2, 0.75, footprint)) * (1.0 - smoothstep(50.0, 90.0, dist));
   if (stripeFade > 0.0) {
-    vec2 cell = p / 52.0 + 0.2 * vec2(mtNoise(p * 0.05), mtNoise(p * 0.05 + 7.0));
-    vec2 f = abs(fract(cell) - 0.5);
-    float pick = matHash(floor(cell) + 41.0);
-    float seam = smoothstep(0.42, 0.5, max(f.x, f.y));
+    float pick = step(0.5, fract(matHash(floor(p / 52.0) + 41.0) + 0.5 * step(0.25, mtLot())));
     vec2 eye = normalize(cameraPosition.xz - p + 1e-4);
     float grazing = 1.0 - abs(cameraPosition.y - vWorld.y) * inversesqrt(dot(cameraPosition - vWorld, cameraPosition - vWorld) + 1e-4);
     float sharp = clamp(0.8 / max(footprint * 3.3069, 1e-3), 1.0, 4.0);
-    float alongX = clamp(sin((p.y + 0.03 * p.x) * 3.3069) * sharp, -1.0, 1.0) * (eye.x + 0.6 * uSunDir.x);
-    float alongZ = clamp(sin((p.x - 0.03 * p.y) * 3.3069) * sharp, -1.0, 1.0) * (eye.y + 0.6 * uSunDir.z);
-    float ways = pick < 0.5 ? alongX : alongZ;
-    mtStripe = clamp(mix(ways, 0.5 * (alongX + alongZ), seam), -1.0, 1.0) * (0.45 + 0.55 * grazing) * stripeFade * weight;
+    // No mower keeps a straight line: passes wander and fade in and out.
+    float wander = 0.9 * mtWide.b;
+    float alongX = clamp(sin((p.y + 0.03 * p.x + wander) * 3.3069) * sharp, -1.0, 1.0) * (eye.x + 0.6 * uSunDir.x);
+    float alongZ = clamp(sin((p.x - 0.03 * p.y + wander) * 3.3069) * sharp, -1.0, 1.0) * (eye.y + 0.6 * uSunDir.z);
+    mtStripe = clamp(mix(alongX, alongZ, pick), -1.0, 1.0) * (0.45 + 0.55 * grazing) * (0.35 + 0.9 * mtWide.g) * stripeFade * weight;
   }
   if (near <= 0.0) return turf;
-  float detail = 1.0 - smoothstep(0.01, 0.05, footprint);
-  float rare = smoothstep(0.80, 0.93, mtNoise(p * 0.031 + 17.0));
-  float patchShape = mtNoise(p * 0.62 + 3.0) * 0.62 + mtNoise(p * 2.4 + 11.0) * 0.38;
+  float crown = 0.0;
+  #ifdef GROUND_COVER
+  crown = smoothstep(0.25, 0.8, textureLod(tCover, (p - uWorld.xy) / uWorld.zw, 0.0).g);
+  #endif
   float edgeWear = smoothstep(0.03, 0.3, hard) * (1.0 - smoothstep(0.55, 0.95, hard));
-  float bare = max(smoothstep(0.64, 0.76, patchShape) * rare, smoothstep(0.55, 0.8, edgeWear) * 0.55) * near;
-  float thin = max(smoothstep(0.5, 0.7, patchShape) * rare, 0.6 * edgeWear) * near;
-  vec3 soil = soilColour * (0.62 + 0.5 * mtNoise(p * 2.3)) * mix(vec3(1.0), vec3(0.88, 0.86, 0.9), mtNoise(p * 0.5));
-  float clods = detail > 0.001 ? (mtNoise(p * 26.0) - 0.5) * detail : 0.0;
-  float pebbles = detail > 0.001 ? smoothstep(0.78, 0.9, mtNoise(p * 41.0 + 5.0)) * detail : 0.0;
-  soil *= 1.0 + 0.5 * clods;
-  soil = mix(soil, vec3(0.42, 0.40, 0.36), pebbles * 0.6);
-  vec3 cured = turf * vec3(1.12, 1.03, 0.8);
-  vec3 ground = mix(mix(turf, cured, 0.55 * thin), soil, bare);
+  // Bare soil is rare in the open and small; under crowns it takes more of the lawn.
+  float shape = 0.45 * mtWide.b + 0.40 * mtClose.b + 0.15 * mtClose.r + 0.12 * crown - 0.035;
+  #ifdef MT_TURF_ATLAS
+  shape += 0.13 * mtTufts.r - 0.12 * mtBroad.r - 0.05 * mtFine;  // single tufts hold out in the bare spots
+  #endif
+  float bare = max(0.8 * smoothstep(0.755, 0.845, shape), smoothstep(0.55, 0.8, edgeWear) * 0.55) * near;
+  float worn = max(smoothstep(0.66, 0.78, shape), 0.6 * edgeWear) * near;
+  vec3 soil = soilColour * (0.72 + 0.5 * mtClose.g);
+  float clods = 0.0;
+  #ifdef MT_TURF_ATLAS
+  clods = mtBroad.g;
+  #endif
+  soil = mix(soil * (1.0 + 0.9 * clods), vec3(0.42, 0.40, 0.36), 0.5 * smoothstep(0.33, 0.45, clods));
+  soil = mix(soil, ${v3(LAWN.straw)}, 0.3);  // dry clippings and dead stems lie on it
   mtBare = bare;
-  float clumps = mtNoise(p * 7.0) - 0.5;
-  mtHeight = mix(mtHeight, (0.004 * clumps * (1.0 - bare) + 0.002 * clods * bare + 0.003 * pebbles) * detail, near);
-  mtPool = mix(mtPool, 0.3 * bare + 0.6 * smoothstep(0.62, 0.86, mtNoise(p * 0.33 + 7.0)) * (0.4 + 0.6 * bare), weight);
+  mtHeight = mix(mtHeight, 0.004 * clods * bare, near);
+  mtPool = mix(mtPool, 0.3 * bare + 0.6 * smoothstep(0.62, 0.86, mtWide.r) * (0.4 + 0.6 * bare), weight);
   mtRough = mix(mtRough, mix(0.92, 0.97, bare), weight);
   mtCavity = mix(mtCavity, 0.25 * bare * (0.5 - clods), near);
-  return mix(turf, ground, weight);
+  return mix(turf, mix(mix(turf, soil * 1.1, 0.45 * worn), soil, bare), weight);
 }
 
 // Golf turf keeps its own surveyed cuts and colours (fairway, rough, greens, native areas).
@@ -106,17 +132,17 @@ float mtGolfTurf(vec2 p) {
   return smoothstep(0.1, 0.45, golf) * max(golf, 0.5);
 }
 
-// Grass colour as the street photos show it. Lawns there are an even, light yellow-green
-// (sRGB 112,123,77 on average in the round-three audit); the render came out darker, bluer
-// and blotched with olive aerial tints and soil mixes. Every grass-coloured albedo (lawns,
-// verges, lots, fields, aerial-tinted land) is mapped onto one hue family with gentle
-// natural variation; its brightness pattern is kept but pulled toward the target level.
+// Grass colour as the street photos show it (lawn-ground.js). Every grass-coloured albedo
+// (lawns, verges, lots, fields, aerial-tinted land) is mapped onto one hue family; far away
+// its brightness pattern is kept but pulled toward the target level, and nearer the lawn has
+// its own: blades from the turf atlas, tufts, and patches of clover, straw and thin turf.
 // Soil, litter, paving, crop fields and golf turf keep their colours.
 void matGroundTurf(inout vec3 col, float hard) {
   vec2 p = vWorld.xz;
   // Footprint before any branch: derivatives need uniform control flow.
   vec2 dpx = dFdx(p), dpy = dFdy(p);
-  float footprint = sqrt(max(dot(dpx, dpx), dot(dpy, dpy)));
+  float sx = dot(dpx, dpx), sy = dot(dpy, dpy);
+  float footprint = sqrt(max(sx, sy));
   float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b)), d = mx - mn;
   if (mx < 1e-4 || d < 0.08 * mx) return;
   float hue = mx == col.r ? 60.0 * (col.g - col.b) / d
@@ -131,17 +157,37 @@ void matGroundTurf(inout vec3 col, float hard) {
   #endif
   const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
   float l = dot(col, luma);
-  float broad = mtNoise(p * 0.043 + 5.0), patchy = mtNoise(p * 0.29 + 9.0);
-  vec3 tone = mix(${v3(LAWN.lush)}, ${v3(LAWN.cured)}, smoothstep(0.2, 0.9, 0.62 * broad + 0.38 * patchy));
-  tone = mix(tone, ${v3(LAWN.base)}, 0.45);
-  float target = dot(tone, luma);
+  mtPatches(p);
+  float clover, thin;
+  vec3 tone = mtLawnTone(mtWide, mtClose, mtLot(), clover, thin);
+  const float target = ${(0.2126 * LAWN.base[0] + 0.7152 * LAWN.base[1] + 0.0722 * LAWN.base[2]).toFixed(4)};
   // The darkest aerial (crowns and their shadows seen from above) keeps its depth.
   w *= smoothstep(0.18, 0.42, l / target);
-  float level = pow(clamp(l / target, 0.05, 4.0), ${LAWN.keep.toFixed(2)});
-  // Tufts a hand to a stride across, faded before they shimmer.
-  float tufts = (mtNoise(p * 2.9 + 1.7) - 0.5) * (1.0 - smoothstep(0.12, 0.45, footprint))
-    + 0.7 * (mtNoise(p * 9.3 + 4.2) - 0.5) * (1.0 - smoothstep(0.035, 0.14, footprint));
-  vec3 graded = tone * level * (1.0 + ${LAWN.tufts.toFixed(3)} * tufts) * (1.0 + ${LAWN.stripe.toFixed(3)} * mtStripe);
+  float away = smoothstep(0.03, 0.5, footprint);
+  float level = pow(clamp(l / target, 0.05, 4.0), mix(${LAWN.near.toFixed(2)}, ${LAWN.keep.toFixed(2)}, away));
+  float lawn = 0.0;
+  #ifdef MT_TURF_ATLAS
+  lawn = ${LAWN.tufts.toFixed(2)} * (mtTufts.r + 0.6 * mtTufts.g);
+  float blade = 0.62 * mtBroad.r + 0.38 * mtFine;
+  lawn += ${LAWN.blades.toFixed(2)} * blade * (1.0 - 0.35 * clover);
+  // Dry stems and leaves lying in the grass, more of them where it is thin.
+  float stems = smoothstep(0.16, 0.42, mtBroad.b + 0.10 * mtTufts.b) * (0.22 + 0.6 * thin);
+  tone = mix(tone, ${v3(LAWN.straw)}, stems);
+  if (clover > 0.0 && footprint < 0.035) {
+    // White clover heads, a centimetre or two across, in loose clusters.
+    vec2 g = floor(p * 8.3), o = p * 8.3 - g - 0.5;
+    float r = matHash(g), size = 0.045 + 0.05 * fract(r * 31.0);
+    o += 0.7 * (vec2(r, fract(r * 57.0)) - 0.5);
+    float head = 1.0 - smoothstep(size, size + 0.03 + 4.0 * footprint, length(o));
+    tone = mix(tone, vec3(0.50, 0.50, 0.42), 0.85 * head * clover * step(fract(r * 13.0), 0.8 * mtClose.b)
+      * (1.0 - smoothstep(0.012, 0.035, footprint)));
+  }
+  #else
+  lawn = 0.3 * (vnoise(p * 9.3) - 0.5) * (1.0 - smoothstep(0.035, 0.14, footprint));
+  #endif
+  // Between the blades it is dark and green; their tips are pale and yellow.
+  vec3 graded = tone * max(0.12, 1.0 + lawn) * mix(vec3(1.0), vec3(1.10, 1.0, 0.86), clamp(1.6 * lawn, -1.0, 1.0));
+  graded *= level * (1.0 + ${LAWN.stripe.toFixed(3)} * mtStripe);
   col = mix(col, graded, w * mix(${LAWN.open.toFixed(2)}, 1.0, mtYard));
 }
 

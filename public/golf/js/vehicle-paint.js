@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAT_PBR_GLSL, matEnvironmentGLSL } from './mat-pbr.js';
 import { CAR_DRIVER_GLSL } from './car-driver.js';
+import { CAR_LENS_GLSL } from './car-lens.js';
 
 export const VEHICLE_LAMP = Object.freeze({ RUNNING: 1, BRAKE: 2, REVERSE: 4 });
 export const VEHICLE_TRIM = 8;
@@ -16,27 +17,45 @@ export const LIVERY_FINISH = 11;
 /** Door-mirror glass. */
 export const MIRROR_FINISH = 12;
 
+/** Finishes only the shader knows, given by a body's own details (car-parts.js FINE): white livery paint, grilles, plates. */
+const WHITE_FINISH = 13, GRILLE_FINISH = 14, PLATE_FINISH = 15;
+
 // Body paint, livery and lamp lenses share the same instance.
 export function markFinishes(geometry, { paint, glass, trim, headlamp, tailLamp, reverseLamp, stopLamp, stripe, accessories, roofPane, livery, mirror }) {
   const colours = geometry.getAttribute('color'),
     finishes = new Uint8Array(colours.count);
   const matches = (a, r, g, b) => a && Math.abs(a[0] - r) + Math.abs(a[1] - g) + Math.abs(a[2] - b) < 0.001;
+  const finishOf = (r, g, b) => {
+    if (paint.some((a) => matches(a, r, g, b))) return 1;
+    if (matches(glass, r, g, b)) return 2;
+    if (matches(trim, r, g, b)) return 3;
+    if (matches(headlamp, r, g, b)) return 4;
+    if (matches(tailLamp, r, g, b)) return 5;
+    if (matches(reverseLamp, r, g, b)) return 6;
+    if (matches(stopLamp, r, g, b)) return 7;
+    if (matches(stripe, r, g, b)) return 8;
+    if (matches(roofPane, r, g, b)) return 10;
+    if (accessories?.some((a) => matches(a, r, g, b))) return 9;
+    if (livery?.some((a) => matches(a, r, g, b))) return LIVERY_FINISH;
+    return matches(mirror, r, g, b) ? MIRROR_FINISH : 0;
+  };
+  // A part's vertices share one colour, so it is looked up where the colour changes, not per vertex.
+  let last = -1;
   for (let i = 0; i < colours.count; i++) {
-    const r = colours.getX(i),
-      g = colours.getY(i),
-      b = colours.getZ(i);
-    if (paint.some((a) => matches(a, r, g, b))) finishes[i] = 1;
-    else if (matches(glass, r, g, b)) finishes[i] = 2;
-    else if (matches(trim, r, g, b)) finishes[i] = 3;
-    else if (matches(headlamp, r, g, b)) finishes[i] = 4;
-    else if (matches(tailLamp, r, g, b)) finishes[i] = 5;
-    else if (matches(reverseLamp, r, g, b)) finishes[i] = 6;
-    else if (matches(stopLamp, r, g, b)) finishes[i] = 7;
-    else if (matches(stripe, r, g, b)) finishes[i] = 8;
-    else if (matches(roofPane, r, g, b)) finishes[i] = 10;
-    else if (accessories?.some((a) => matches(a, r, g, b))) finishes[i] = 9;
-    else if (livery?.some((a) => matches(a, r, g, b))) finishes[i] = LIVERY_FINISH;
-    else if (matches(mirror, r, g, b)) finishes[i] = MIRROR_FINISH;
+    if (last < 0 || colours.getX(i) !== colours.getX(last) || colours.getY(i) !== colours.getY(last) || colours.getZ(i) !== colours.getZ(last)) {
+      last = i;
+      finishes[i] = finishOf(colours.getX(i), colours.getY(i), colours.getZ(i));
+    } else finishes[i] = finishes[last];
+  }
+  // Parts drawn by the shader (car-parts.js FINE) name their finish, and their details travel in the vertex colour.
+  const detail = geometry.getAttribute('aDetail');
+  if (detail) {
+    for (let i = 0; i < finishes.length; i++) {
+      if (!detail.getX(i)) continue;
+      finishes[i] = detail.getX(i);
+      colours.setXYZ(i, detail.getY(i), detail.getZ(i), detail.getW(i));
+    }
+    geometry.deleteAttribute('aDetail');
   }
   geometry.setAttribute('aFinish', new THREE.Uint8BufferAttribute(finishes, 1));
 }
@@ -56,7 +75,7 @@ export function packCabin(geometry, { front, rear, cushion, half }) {
 
 // Analytic surroundings for reflections: the live sky colours, a broken skyline of trees and buildings, the road
 // below the horizon and, after dark, passing street lamps. World space keeps the horizon level on a moving car.
-const ENV_GLSL = /* glsl */ `
+export const CAR_SKY_GLSL = /* glsl */ `
   uniform vec3 uCarZenith, uCarHorizon;
   float carDay() { return clamp(dot(uCarHorizon, vec3(.2126,.7152,.0722)) / .76, 0.0, 1.0); }
   vec3 carSky(vec3 r, vec3 at, float blur, float night, float cloud) {
@@ -84,6 +103,8 @@ const ENV_GLSL = /* glsl */ `
     float panel = smoothstep(.93, .97, .5 + .5 * sin(r.z * 7.0)) * smoothstep(.35, .55, r.y);
     return room + panel * vec3(.55, .54, .5);
   }
+`;
+const ENV_GLSL = CAR_SKY_GLSL + /* glsl */ `
   // Ray and box: entry distance, or a large number when missed.
   float carBox(vec3 o, vec3 d, vec3 lo, vec3 hi) {
     vec3 s = sign(d) + (1.0 - abs(sign(d)));
@@ -94,6 +115,7 @@ const ENV_GLSL = /* glsl */ `
     return t1 >= max(t0, 0.0) ? max(t0, 0.0) : 1e5;
   }
   ${CAR_DRIVER_GLSL}
+  ${CAR_LENS_GLSL}
   float carBall(vec3 o, vec3 d, vec3 c, float r) {
     vec3 m = o - c;
     float b = dot(m, d), q = dot(m, m) - r * r, h = b * b - q;
@@ -120,25 +142,36 @@ const ENV_GLSL = /* glsl */ `
     else if (Q.y > belt + .04 && Q.y < roofY - .07 && tEnd > .3) { col = through; clear = 1.0; }
     float best = tEnd > .05 ? tEnd : 1e5;
     vec3 fabric = mix(vec3(.05, .048, .046), vec3(.13, .115, .095), step(.72, fract(seed * 5.3)));
+    vec3 mid = vec3(0.0), size = vec3(0.0); // the box in view
+    float t;
+    #define CAR_SOLID(M, S, C) t = carBox(P, d, (M) - (S), (M) + (S)); if (t < best) { best = t; mid = M; size = S; col = C; clear = 0.0; }
     for (int row = 0; row < 2; row++) {
       float z = row == 0 ? zF : zR;
       if (z > 50.0) continue;
       for (int side = 0; side < 2; side++) {
         float x = side == 0 ? -.42 : .42;
-        float t = carBox(P, d, vec3(x - .25, c - .06, z + .1), vec3(x + .25, c + .6, z + .3));
-        if (t < best) { best = t; col = fabric * light; clear = 0.0; }
-        t = carBox(P, d, vec3(x - .13, c + .59, z + .14), vec3(x + .13, c + .85, z + .27));
-        if (t < best) { best = t; col = fabric * light * 1.2; clear = 0.0; }
+        CAR_SOLID(vec3(x, c + .27, z + .2), vec3(.25, .33, .1), fabric * light)
+        CAR_SOLID(vec3(x, c - .03, z - .07), vec3(.25, .09, .25), fabric * light)
+        CAR_SOLID(vec3(x, c + .72, z + .205), vec3(.13, .13, .065), fabric * light * 1.2)
       }
     }
-    // Dash top and face, then the steering wheel rim in front of the driver.
-    float t = carBox(P, d, vec3(-hw, c - .1, nose), vec3(hw, c + .43, zF - .6));
-    if (t < best) { best = t; col = vec3(.022, .022, .024) * light; clear = 0.0; }
+    // Dash with its instrument hood and screen, console, then the steering wheel rim in front of the driver.
+    CAR_SOLID(vec3(0.0, c + .165, (nose + zF - .6) * .5), vec3(hw, .265, (zF - .6 - nose) * .5), vec3(.03, .03, .032) * light)
+    CAR_SOLID(vec3(-.42, c + .46, zF - .68), vec3(.17, .035, .09), vec3(.024) * light)
+    CAR_SOLID(vec3(.0, c + .45, zF - .62), vec3(.13, .075, .012), vec3(.012, .016, .024) * light)
+    CAR_SOLID(vec3(0.0, c - .02, zF - .1), vec3(.1, .12, .5), vec3(.028) * light)
+    if (size.x > 0.0) {
+      // Daylight falls on what faces up; backs and sides sit in the shade of the roof.
+      vec3 q = (P + d * best - mid) / size, a = abs(q);
+      float up = a.y > max(a.x, a.z) ? sign(q.y) : 0.0;
+      col *= up > .5 ? 1.75 : up < -.5 ? .35 : a.x > a.z ? 1.05 : .8;
+      col *= .72 + .28 * smoothstep(c - .1, c + .5, P.y + d.y * best);
+    }
     t = carBox(P, d, vec3(-.62, c + .25, zF - .6), vec3(-.22, c + .6, zF - .52));
     if (t < best) {
       vec3 H = P + d * t;
       float r = length(vec2(H.x + .42, (H.y - c - .43) * 1.12));
-      if (abs(r - .165) < .022 || (r < .165 && abs(H.y - c - .43) < .016)) { best = t; col = vec3(.012) * light; clear = 0.0; }
+      if (abs(r - .165) < .016 || r < .05 || (r < .165 && abs(H.y - c - .43) < .014)) { best = t; col = vec3(.02) * light * (H.y > c + .56 ? 1.8 : 1.0); clear = 0.0; }
     }
     if (driver > .5 && vDriver.w > 0.) {
       carDriver(P-vec3(-.42,c,zF),d,vDriver,light,best,col,clear);
@@ -181,6 +214,7 @@ export function vehiclePaint(indoor = false, weather = null) {
     shader.uniforms.uZenith = shader.uniforms.uCarZenith;
     shader.uniforms.uHorizon = shader.uniforms.uCarHorizon;
     shader.vertexShader =
+      // Per car: health and state flags.
       'attribute vec2 aVehicleState;\nattribute vec4 aBuckle;\nattribute vec4 aDentZone;\n' +
       'attribute vec4 aDriver;\nvarying vec4 vDriver;\n' +
       // Doors and glass (vehicles-view.js): per vertex [door, hinge x, hinge z, pane + 1]; per car the four door
@@ -192,6 +226,14 @@ export function vehiclePaint(indoor = false, weather = null) {
       '#include <color_vertex>',
       `
       float aFinish=floor(aBuckle.w*127.0+0.5);
+      // The paint colour in ten bits a channel; the car's own seed and its age (0 new, 1 old) travel below them.
+      #ifdef USE_INSTANCING_COLOR
+        vec3 carTint=floor(instanceColor*1024.0)/1024.0;
+        float carOwn=fract(instanceColor.x*1024.0), carAge=fract(instanceColor.y*1024.0);
+      #else
+        vec3 carTint=vec3(1.0);
+        float carOwn=.37, carAge=.25;
+      #endif
       float flags=floor(aVehicleState.y*255.0+0.5);
       float running=mod(flags,2.0);
       float braking=mod(floor(flags*.5),2.0);
@@ -257,11 +299,17 @@ export function vehiclePaint(indoor = false, weather = null) {
       }
       bool stripe=aFinish==8.0;
       bool livery=aFinish==${LIVERY_FINISH.toFixed(1)};
-      vFinish=vec3(stripe || livery ? 1.0 : aFinish,aVehicleState.x,lamp);
+      bool white=aFinish==${WHITE_FINISH.toFixed(1)};
+      vFinish=vec3(stripe || livery || white ? 1.0 : aFinish,aVehicleState.x,lamp);
       vColor=vec4(color,1.0);
-      vCabin=vec3(0.0);
+      // Paint: how far off a shut line (-1 to 1 across it, 1 clear of any), and the car's age. Lamps, grilles and
+      // plates: the place on the part and its style (car-lens.js). Shapes without these keep their plain colours.
+      bool detailed=aFinish>=4.0 && aFinish<=7.0 ? color.b>1.5 : aFinish>=${WHITE_FINISH.toFixed(1)} || (aFinish==1.0 && color.b>.999);
+      vCabin=vFinish.x==1.0 ? vec3(detailed ? color.r : 1.0,1.0,carAge) : detailed ? color : vec3(0.0);
+      if(detailed) vColor.rgb=white ? vec3(.8,.82,.83) : aFinish==4.0 ? vec3(.24,.28,.31) : aFinish==5.0 ? vec3(.33,.025,.034) :
+        aFinish==6.0 ? vec3(.214,.229,.236) : aFinish==7.0 ? vec3(.185,.018,.026) : vec3(1.0);
       vCarEye=vec3(0.0);
-      vCarSeed=vec4(.37,driver,burnt,burning);
+      vCarSeed=vec4(carOwn,driver,burnt,burning);
       vDriver=aDriver;
       if(aFinish==${MIRROR_FINISH.toFixed(1)}) {
         vFinish.x=2.0;
@@ -278,13 +326,13 @@ export function vehiclePaint(indoor = false, weather = null) {
         #endif
       }
       #ifdef USE_INSTANCING_COLOR
-        vCarSeed.x=fract(sin(dot(instanceColor,vec3(12.9898,78.233,45.164)))*43758.5453);
         if(aFinish==10.0) {
-          vColor.rgb=roofGlass ? color.rgb*aVehicleState.x : instanceColor;
+          vColor.rgb=roofGlass ? color.rgb*aVehicleState.x : carTint;
           vFinish.x=roofGlass ? 2.0 : 1.0;
+          if(!roofGlass) vCabin=vec3(1.0,1.0,carAge);
         }
-        else if(stripe && !hasTrim) vColor.rgb=instanceColor;
-        else vColor.rgb *= aFinish==1.0 ? instanceColor : vec3(aVehicleState.x);
+        else if(stripe && !hasTrim) vColor.rgb=carTint;
+        else vColor.rgb *= aFinish==1.0 ? carTint : vec3(aVehicleState.x);
       #endif`
     );
     shader.vertexShader = shader.vertexShader.replace(
@@ -369,24 +417,67 @@ export function vehiclePaint(indoor = false, weather = null) {
       // Accordion creases run across the crushed metal: a height field bump-mapped from screen derivatives.
       {
         float crush=smoothstep(.22,.8,vPanel.w);
-        float crease=crush*.011*sin(vPanel.z*19.0+2.2*sin(vPanel.x*3.7+vPanel.y*4.3))*(.6+.4*sin(vPanel.y*23.0+vPanel.x*7.0));
+        // Panel edges roll into their shut lines.
+        float seamPx=fwidth(vCabin.x);
+        float roll=vFinish.x==1.0 ? 1.0-smoothstep(.05,.13,seamPx) : 0.0;
+        float crease=roll*.0022*smoothstep(.1,.55,abs(vCabin.x))+crush*.011*sin(vPanel.z*19.0+2.2*sin(vPanel.x*3.7+vPanel.y*4.3))*(.6+.4*sin(vPanel.y*23.0+vPanel.x*7.0));
         vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
         vec3 r1=cross(sy,normal), r2=cross(normal,sx);
         float det=dot(sx,r1);
-        if(crush>0.0 && abs(det)>1e-12) normal=normalize(abs(det)*normal-sign(det)*(dFdx(crease)*r1+dFdy(crease)*r2));
+        if((crush>0.0 || roll>0.0) && abs(det)>1e-12) normal=normalize(abs(det)*normal-sign(det)*(dFdx(crease)*r1+dFdy(crease)*r2));
       }`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
       // Road film collects along the sills and behind the wheels; some cars are cleaner than others.
-      float carGrime=0.0;
-      if(vFinish.x==1.0 && uShowroom<.5) {
-        float amount=.1+.55*fract(vCarSeed.x*7.31);
-        float low=1.0-smoothstep(.12,.58,vPanel.y);
+      float carGrime=0.0, partMirror=0.0, partGlow=1.0;
+      float carCls=vFinish.x, partPx=length(fwidth(vPanel.xyz))*.7;
+      if(carCls>=4.0 && vCabin.z>.5 && carCls!=9.0) {
+        // Lamps and grilles are looked into: the place seen lies behind the lens, along the line of sight.
+        vec3 P1=dFdx(-vViewPosition), P2=dFdy(-vViewPosition), N=normalize(vNormal), toEye=normalize(vViewPosition);
+        vec2 u1=dFdx(vCabin.xy), u2=dFdy(vCabin.xy);
+        vec3 r1=cross(P2,N), r2=cross(N,P1);
+        float det=dot(P1,r1), square=max(abs(dot(N,toEye)),.3);
+        vec2 slope=abs(det)>1e-12 ? vec2(dot(r1*u1.x+r2*u2.x,toEye),dot(r1*u1.y+r2*u2.y,toEye))/det/square : vec2(0.0);
+        slope=clamp(slope,vec2(-1.5),vec2(1.5))*(gl_FrontFacing ? 1.0 : -1.0);
+        float code=floor(vCabin.z+.5)-2.0, style=mod(code,8.0);
+        vec2 size=vec2(mod(floor(code/8.0),64.0),floor(code/512.0))*.01;
+        if(carCls==${PLATE_FINISH.toFixed(1)}) diffuseColor.rgb=carPlate(vCabin.xy,vCarSeed.x,partPx);
+        else if(carCls==${GRILLE_FINISH.toFixed(1)}) carGrille(vCabin.xy-slope*.004,vCabin.xy-slope*.05,size,style,partPx,diffuseColor.rgb,partMirror);
+        else {
+          vec2 p=vCabin.xy-slope*(carCls==4.0 ? .03 : .014);
+          // The rim of the lens stays where it is.
+          p=mix(p,vCabin.xy,smoothstep(-.012,0.0,carRect(vCabin.xy,size)));
+          carLamp(p,size,style,carCls,vFinish.z,partPx,diffuseColor.rgb,partMirror,partGlow);
+        }
+        diffuseColor.rgb*=vFinish.y;
+      }
+      if((carCls==1.0 || carCls==0.0 || carCls>=${GRILLE_FINISH.toFixed(1)}) && uShowroom<.5) {
+        float age=carCls==1.0 ? vCabin.z : .3;
+        float amount=.08+.4*fract(vCarSeed.x*7.31)+.3*age;
+        float low=1.0-smoothstep(.1,.62,vPanel.y);
         float film=carNoise(vPanel.xyz*vec3(7.0,13.0,6.0));
-        carGrime=clamp(amount*low*(.45+.7*film),0.0,.8);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.097,.08),carGrime*.55);
+        carGrime=clamp(amount*low*(.45+.7*film)+.05*amount,0.0,.8);
+        if(carCls==1.0 && age>.45) {
+          // Old clearcoat goes chalky on the panels the sun reaches, and the sills rust from the inside out.
+          float top=smoothstep(.45,.9,inverseTransformDirection(normalize(vNormal),viewMatrix).y);
+          float worn=smoothstep(.45,1.0,age)*top*(.35+.65*smoothstep(.35,.75,carNoise(vPanel.xyz*vec3(1.9,1.0,1.4)+vCarSeed.x*31.0)));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2)))*.8+.09,worn*.45);
+          carGrime=max(carGrime,worn*.7);
+          float bite=carNoise(vPanel.xyz*vec3(17.0,23.0,19.0)+vCarSeed.x*47.0)*.6+carNoise(vPanel.zyx*vec3(41.0,53.0,37.0))*.4;
+          float rust=smoothstep(.6,.72,bite+.5*(age-.8))*(1.0-smoothstep(.24,.46,vPanel.y+.1*bite))*smoothstep(.62,.8,age);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.05,.022)*(.6+.8*bite),rust);
+          carGrime=max(carGrime,rust*.95);
+        }
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.132,.108),carGrime*(carCls==1.0 ? .5 : .4));
+      }
+      if(carCls==1.0) {
+        // Shut lines: a dark gap 4.5 mm wide, fading to its share of a pixel in the distance.
+        float seamW=max(fwidth(vCabin.x),1e-4);
+        float gap=clamp((.16+.5*seamW-abs(vCabin.x))/seamW,0.0,1.0)*min(1.0,.32/seamW);
+        diffuseColor.rgb*=1.0-.94*gap;
+        carGrime=max(carGrime,gap);
       }
       // Fire: scorch spreads back from the engine bay while burning; a burnt shell is bare,
       // blistered metal in black, rust and grey ash.
@@ -424,7 +515,8 @@ export function vehiclePaint(indoor = false, weather = null) {
       float carDist=length(vViewPosition);
       float carPx=length(fwidth(vPanel.xyz));
       vec3 point=cameraPosition-view*carDist;
-      float facing=clamp(dot(normal,eye),0.0,1.0);
+      // A smoothed normal can point away from a face that is plainly in view; that must not turn it into a mirror.
+      float facing=clamp(max(dot(normal,eye),.55*abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),eye))),0.0,1.0);
       float grazing=pow(1.0-facing,5.0);
       float cls=vFinish.x;
       bool lens=cls>=4.0 && cls<=7.0;
@@ -452,15 +544,15 @@ export function vehiclePaint(indoor = false, weather = null) {
           #endif
         }
         // Real clearcoat mirrors 4-5 percent face on; more, with the zenith's full blue, turned red roofs pink.
-        float coat=(.05+.95*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
-        env=mix(env,vec3(dot(env,vec3(.2126,.7152,.0722)))*vec3(1.04,1.0,.94),.72)*1.2;
+        float coat=(.04+.96*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
+        env=mix(env,vec3(dot(env,vec3(.2126,.7152,.0722)))*vec3(1.04,1.0,.94),.5)*1.1;
         outgoingLight=mix(outgoingLight,env,clamp(coat,0.0,1.0));
       } else if(cls==2.0) {
         // Glass: reflections over the cabin, with the street visible through the far windows.
-        float light=mix(.012,.42,carDay())*(1.0-uShowroom*.3)+uShowroom*.18;
+        float light=mix(.012,.5,carDay())*(1.0-uShowroom*.3)+uShowroom*.18;
         vec3 inside=vec3(.012,.014,.017)*light*4.0;
         float hw=floor(vCabin.z+1e-4)/100.0;
-        float transmit=.62;
+        float transmit=.74;
         if(hw>.3 && carDist<70.0) {
           vec3 seen=uShowroom>.5 ? carStudio(-view) : matEnvironment(-view,.1,carSky(-view,point,.06,uFinishNight,uFinishCloud));
           float clear;
@@ -549,7 +641,11 @@ export function vehiclePaint(indoor = false, weather = null) {
         // Clear lenses over a silvered reflector; red lenses keep their colour under the reflection.
         float smash=smoothstep(.3,.45,vLampDamage)*(1.0-uShowroom);
         smash=max(smash,carChar);
-        if(cls==4.0 || cls==6.0) outgoingLight+=env*vColor.rgb*.9*(1.0-uFinishNight*.7)*(1.0-smash);
+        if(vCabin.z>.5) {
+          // Silver behind the lens gathers light from all round.
+          vec3 round=mix(uCarHorizon,uCarZenith,.35)*.55+env*.45;
+          outgoingLight+=round*(cls==5.0 || cls==7.0 ? vec3(.9,.1,.09) : vec3(.95,.97,1.0))*partMirror*(1.0-uFinishNight*.6)*(1.0-smash);
+        } else if(cls==4.0 || cls==6.0) outgoingLight+=env*vColor.rgb*.9*(1.0-uFinishNight*.7)*(1.0-smash);
         outgoingLight=mix(outgoingLight,env,fresnel*(1.0-smash));
         if(smash>0.0) {
           // Broken lens: shards round a dark hole into the bare reflector bowl.
@@ -557,6 +653,8 @@ export function vehiclePaint(indoor = false, weather = null) {
           float shard=carHash(vec3(floor(cut),step(1.0,fract(cut.x)+fract(cut.y))));
           outgoingLight=mix(outgoingLight,shard>.62 ? outgoingLight*.45+env*(.07+.28*step(.94,shard)) : vec3(.023,.023,.026),smash);
         }
+      } else if(cls==${GRILLE_FINISH.toFixed(1)}) {
+        outgoingLight+=env*partMirror*(1.0-.7*carGrime);
       } else {
         outgoingLight=mix(outgoingLight,env,fresnel*(cls==9.0 ? .5 : .32));
       }
@@ -581,7 +679,7 @@ export function vehiclePaint(indoor = false, weather = null) {
         if(vFinish.x==6.0) emission=vec3(1.85,1.88,1.92)*mix(.62,1.0,facing);
         if(vFinish.x==7.0) emission=vec3(2.05,.055,.03)*mix(.62,1.0,facing);
         if(vFinish.x==5.0) emission*=mix(.8,1.45,facing);
-        outgoingLight+=vFinish.z*emission*(1.0-smoothstep(.53,.88,vPanel.w));
+        outgoingLight+=vFinish.z*partGlow*emission*(1.0-smoothstep(.53,.88,vPanel.w));
       }
     `
       );

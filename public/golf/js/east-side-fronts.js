@@ -2,6 +2,7 @@
 // Fit the assembled atlas only. The street-facing elevations are observed,
 // while obscured sides, drive runs, roof breaks and heights are estimates.
 import { frontage, applyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white, coal, cedar, sash, picture, door, lamp, drain, garage, porch, cladding,
   bed, bush, row, siding } = frontage;
@@ -57,8 +58,8 @@ survey('Chicago Avenue', [1424.93, 1682.51], [
     entryWalk: pavement([[1413.1, 1682.45], [1408.9, 1682.55]]),
   }],
   [799352141, [2905, 2895, 2904], {
-    style: metal('#ece9db', '#758573'),
-    fit: { ...base(.28), parts: [wing([1406.25, 1668.28], 8.5, 6.92, 3.124, 3.11, 4.52, 1.553, 237.84)] },
+    style: { ...metal('#ece9db', '#758573'), roofColour: '#c9ccc6' },
+    fit: { ...base(.28), parts: sections(-1.5402, 238.1, [1406.27, 1668.25, 6.9, 8.49, 2.87, 4.15, 'gable', 'd']) },
     add: [porch(.025, .975, 1.95, 'shed', 4, { postWidth: .104, postColour: '#51463d', roofColour: '#bcbba8',
       roofRise: .46, deckColour: '#9c988f', railing: [.79, .98], stepAt: .415 }),
       sash(.18, .92, wine), door(.416, white, .6), lamp(.485), picture(.726, 2.18),

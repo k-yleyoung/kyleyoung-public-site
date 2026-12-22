@@ -32,6 +32,16 @@ varying vec2 vUv;
 ${FXAA_FUNCTION}
 void main() { gl_FragColor = vec4(gfxFxaa(tFrame, vUv, uTexel), 1.); }`;
 
+/** Hand the program of `material` on `quad` to the driver now, as it is drawn into `target` (null: the canvas). */
+export function compileFor(renderer, target, quad, camera, material = quad.material) {
+  if (!renderer.compile) return;
+  const previous = renderer.getRenderTarget();
+  quad.material = material;
+  renderer.setRenderTarget(target);
+  try { renderer.compile(quad, camera); }
+  finally { renderer.setRenderTarget(previous); }
+}
+
 export function createCanvasAA(renderer) {
   let frame = null;
   const material = new THREE.ShaderMaterial({
@@ -43,6 +53,8 @@ export function createCanvasAA(renderer) {
   quad.frustumCulled = false;
   const camera = new THREE.Camera();
   const size = new THREE.Vector2();
+  // Made while the city loads, not in the frame that first enters a cockpit or a room.
+  compileFor(renderer, null, quad, camera);
   return {
     /** Smooth the edges of what is on the canvas now. `render` is the unwrapped renderer.render. */
     apply(render = renderer.render.bind(renderer)) {

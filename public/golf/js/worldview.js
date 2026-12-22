@@ -1,4 +1,5 @@
 import { addBatch, batchCityMesh, streetOrder } from './city-batches.js';
+import { forgetGroup, releaseGeometry, releaseGroup, releaseTexture, restoreGraphics } from './gpu-release.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -22,12 +23,17 @@ import { planStreets, buildStreetItems } from './streetkit.js';
 import { groundNormals, sunDirection } from './terrain.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
+import { SurfaceTiles } from './surface-tiles.js';
+import { bigShapes, farShapes } from './far-shape.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
 import { StreetLights } from './street-lights.js';
+import { FarLamps } from './far-lamps.js';
+import { StreetBuffer, WIRE_RANGE, wireMaterial, wireMesh, wireSample } from './power-lines.js';
 import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
 import { buildAirportGround } from './airport-ground-view.js';
+import { packedPhoto, redTexture, unpackPhoto } from './atlas-memory.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -41,6 +47,9 @@ function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
     }, undefined, () => reject(new WorldLoadError(file)));
   });
 }
+
+/** Height of the camera above its street that counts as distance: nothing for a chase camera or a balcony. */
+export const viewHeight = (cameraY, grade) => Math.max(0, cameraY - grade - 12);
 
 const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a tile)
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
@@ -229,7 +238,7 @@ async function loadScenicAtlas(dataUrl, course, maxSize) {
 }
 
 /** Sample the registered summer atlas for roofs and tree colour. */
-function worldPhotoSampler(world, image) {
+function worldPhotoSampler(world, image, compact) {
   if (!image || !makeCanvas) return null;
   const b = world.bounds;
   const W = world.course.eastAtlas ? image.width : Math.min(760, image.width || 760);
@@ -237,13 +246,16 @@ function worldPhotoSampler(world, image) {
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, W, H);
-  const px = ctx.getImageData(0, 0, W, H).data;
+  const packed = compact ? packedPhoto(ctx, W, H) : null;
+  const px = compact ? null : ctx.getImageData(0, 0, W, H).data;
+  canvas.width = canvas.height = 0;
   const scaleX = W / (b.maxX - b.minX), scaleZ = H / (b.maxZ - b.minZ);
   const rgb = new Uint8Array(3);
   return (x, z) => {
     const i = Math.floor((x - b.minX) * scaleX);
     const j = Math.floor((z - b.minZ) * scaleZ);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    if (packed) return unpackPhoto(packed[j * W + i], rgb);
     const k = (j * W + i) * 4;
     if (!px[k + 3]) return null;
     // Roof and crown colour consume the sample immediately.
@@ -325,9 +337,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return texture;
   }));
   // Build the two normal maps while the browser fetches the imagery.
-  const normals = groundNormals(world);
+  const makeNormals = () => groundNormals(world); // again after a lost graphics context, with the same arguments
+  const normals = makeNormals();
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
+  textures[1] = redTexture(textures[1]); // shade.jpg
   const [cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
@@ -359,7 +373,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
   tex.weather = createOutdoorWeather(world.course);
-  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image);
+  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image, q !== QUALITY.high);
   tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover);
   if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
 
@@ -380,18 +394,28 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const trafficSignals = new TrafficSignals(world, streetItems, q);
   const headlights = new VehicleHeadlights();
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
+  const farLamps = new FarLamps(streetLights, tex.weatherUniforms);
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
-  // The lawn atlas copy is full on high and compact on medium (phones): grass.js atlasPixels.
-  const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: q !== QUALITY.high }) : null;
+  // The compact copy of the lawn atlas (grass.js atlasPixels) sorts the lawns the same as the full one.
+  const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: true, tier: q === QUALITY.high ? 'high' : 'medium' }) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
+  releaseGroup(roads.group, () => {
+    const again = buildRoads(world, tex);
+    again.material.dispose();
+    return again.group;
+  });
   const groundLight = weatherSurfaceLight(terrain.uniforms);
   const roadLight = weatherSurfaceLight(roads.material.uniforms);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
   const trees = buildTrees(world, q, tex.canopyShadows, tex.weatherUniforms, tex.samplePhoto);
   const civic = buildCivicSurfaces(world);
+  // 180 MB of pixels that only the GPU reads.
+  releaseTexture(normals.outer, makeNormals, (n) => n.outer.image.data);
+  releaseTexture(normals.inner, makeNormals, (n) => n.inner.image.data);
+  releaseTexture(tex.canopyShadows?.texture, () => buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover).texture.image.data);
   const waterTowers = buildWaterTowers(world);
   base.group.add(trees.group, civic, waterTowers);
   onProgress?.(1);
@@ -418,7 +442,33 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const shift = ground(edgeX, edgeZ) - sampleScenic(edgeX, edgeZ) - 0.18;
     return sampleScenic(x, z) + shift * (1 - THREE.MathUtils.smoothstep(pad, 0, 35));
   };
-  const roofColourAt = roofSampler(tex.samplePhoto);
+  // Roof and tree colours come from the aerial photo, a copy of 62 MB. They are read once, in quiet frames (readPhoto),
+  // and then the copy goes.
+  let sampleRoof = roofSampler(tex.samplePhoto);
+  const roofColours = new Map();
+  const roofColourAt = (b) => {
+    if (!roofColours.has(b.id)) roofColours.set(b.id, sampleRoof?.(b) ?? null);
+    return roofColours.get(b.id);
+  };
+  let roofsLeft = null;
+  function readPhoto(until) {
+    roofsLeft ??= byId.values();
+    for (let next = roofsLeft.next(); !next.done; next = roofsLeft.next()) {
+      roofColourAt(next.value);
+      if (performance.now() >= until) return false;
+    }
+    if (trees.readPhoto?.(until) === false) return false;
+    tex.samplePhoto = sampleRoof = null;
+    return true;
+  }
+  // Memory to give back in frames that have nothing to build, a millisecond at a time.
+  const quietWork = [readPhoto];
+  if (world.surface instanceof Uint8Array && course.surface) {
+    world.surface = new SurfaceTiles(world.surface, course.surface.w, course.surface.h);
+    quietWork.push((until) => world.surface.pack(until));
+  }
+  let stopShapes = null; // the big still things of the town get a far list from a worker (far-shape.js)
+  quietWork.push(() => { stopShapes = farShapes(bigShapes(sceneryGroup)); return true; });
   // Only the close building draw samples the block. Low quality and
   // distant tiles keep the original analytic sky without a texture cost.
   const reflected = td >= 1.5 ? streetReflections(world, b => optsFor(b, 'near').style) : null;
@@ -426,10 +476,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms, reflected);
   const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds },
     tex.canopyShadows, tex.weatherUniforms);
+  const wireMat = wireMaterial(tex.weatherUniforms);
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
   kitGroup.name = 'street';
+  kitGroup.add(wireSample(wireMat));
   group.matrixAutoUpdate = kitGroup.matrixAutoUpdate = false;
 
   // ---------- buckets ----------
@@ -529,7 +581,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     cell.mesh = null;
     cell.signs = null;
     if (indexCount) {
-      cell.mesh = new THREE.Mesh(GeoBuffer.geometryFromParts(list), nearMat);
+      cell.mesh = new THREE.Mesh(GeoBuffer.geometryFromParts(list, true), nearMat);
       batchCityMesh(cell.mesh, batches);
       cell.mesh.castShadow = true;
       cell.mesh.matrixAutoUpdate = false;
@@ -606,6 +658,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       }
       bt.far = new THREE.Mesh(buf.toGeometry(), bt.material);
       batchCityMesh(bt.far, work.batches);
+      releaseGeometry(bt.far.geometry);
       bt.far.matrixAutoUpdate = false;
       bt.far.name = `buildings far ${bt.key}`;
       group.add(bt.far);
@@ -617,7 +670,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   function buildKit(bt, deadline) {
     const work = bt.kitWork ??= {
-      buf: new GeoBuffer(), index: 0, signs: [], batches: [],
+      buf: new StreetBuffer(), index: 0, signs: [], batches: [],
       items: streetOrder(streetItems.get(bt.key) ?? [], bt),
     };
     const { buf, signs, items } = work;
@@ -631,10 +684,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     if (buf.idx.length) {
       bt.kit = new THREE.Mesh(buf.toGeometry(), streetMat);
       batchCityMesh(bt.kit, work.batches);
+      releaseGeometry(bt.kit.geometry, ['position', 'index']);
       bt.kit.castShadow = true;
       bt.kit.matrixAutoUpdate = false;
       bt.kit.name = `street ${bt.key}`;
       kitGroup.add(bt.kit);
+      bt.wires = wireMesh(buf, bt.kit.geometry, wireMat);
+      if (bt.wires) kitGroup.add(bt.wires);
     }
     if (signs.length) {
       bt.kitSigns = buildSigns(signs, makeCanvas);
@@ -644,6 +700,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     bt.kitWork = null;
   }
   function releaseKit(bt) {
+    if (bt.wires) { kitGroup.remove(bt.wires); bt.wires.geometry.dispose(); bt.wires = null; }
     if (bt.kit) { kitGroup.remove(bt.kit); bt.kit.geometry.dispose(); bt.kit = null; }
     if (bt.kitSigns) { kitGroup.remove(bt.kitSigns); bt.kitSigns.geometry.dispose(); bt.kitSigns.material.map?.dispose(); bt.kitSigns.material.dispose(); bt.kitSigns = null; }
     bt.kitBuilt = false;
@@ -661,9 +718,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let groundPending = 0;
   let last = null;
   let groundFirst = true;
-  function planStructures(x, z, farLimit = Infinity) {
-    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4) return;
-    last = [x, z, farLimit];
+  // `up` (viewHeight) makes detail follow the true distance: from a helicopter, doorknobs and kerb
+  // furniture below are as far away as those down the block.
+  function planStructures(x, z, farLimit = Infinity, up = 0) {
+    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4 && Math.abs(up - last[3]) <= 4) return;
+    last = [x, z, farLimit, up];
     jobs.length = 0;
     nextJob = 0;
     for (const bt of btiles.values()) {
@@ -674,14 +733,16 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         if (bt.far) bt.far.visible = d < farRange;
         if (d > farRange + 400 && bt.farBuilt) { if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; } bt.farBuilt = false; }
       }
-      if (d < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
-      else if (d > kitRelease) {
+      const seen = Math.hypot(d, up);
+      if (seen < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
+      else if (seen > kitRelease) {
         bt.kitWork = null;
         if (bt.kitBuilt) releaseKit(bt);
       }
+      if (bt.wires) bt.wires.visible = seen < WIRE_RANGE;
     }
     for (const cell of cells.values()) {
-      const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
+      const d = Math.hypot(rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1), up);
       if (d < nearIn && !cell.built) {
         jobs.push([d, deadline => {
           if (buildCell(cell, deadline) === false) return false;
@@ -764,7 +825,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     ownsWind = !roundWind;
   }
 
-  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, trafficSignals.group);
+  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, farLamps.mesh, trafficSignals.group);
   // Airport hangars, terminal and fixtures (airport-buildings-*.js); empty unless the airport tract is loaded.
   // N5807R itself is the flyable one parked by airport-ground-view.js, so the buildings' static copy stays off.
   const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
@@ -780,12 +841,14 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const grade = world.heightAt(x, z);
     probe.position.set(x, grade + 2, z);
     streetLights.update(x, z, sharedSky.uNight.value);
+    farLamps.update();
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
-    terrain.update(x, z, dt);
+    const up = camera ? viewHeight(camera.position.y, grade) : 0;
+    terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
-    planStructures(x, z);
-    buildGeometry(lowEnd ? 4 : 6);
+    planStructures(x, z, Infinity, up);
+    if (!buildGeometry(lowEnd ? 4 : 6) && quietWork.length && quietWork[0](performance.now() + 1)) quietWork.shift();
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time);
     airport.update(dt, camera ?? probe, time);
@@ -812,6 +875,18 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       step();
     });
   }
+
+  // The browser took the graphics away and gave them back: what was let go after its upload is made again.
+  function refillGraphics() {
+    restoreGraphics();
+    for (const bt of btiles.values()) {
+      if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; }
+      bt.farBuilt = false;
+      if (bt.kitBuilt) releaseKit(bt);
+    }
+    last = null;
+  }
+  renderer?.domElement?.addEventListener?.('webglcontextrestored', refillGraphics);
 
   // ---------- matcher hooks: one building at a time ----------
   function setBuilding(id, { style, fit } = {}) {
@@ -861,8 +936,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
 
   function dispose() {
+    renderer?.domElement?.removeEventListener?.('webglcontextrestored', refillGraphics);
+    forgetGroup(roads.group);
     surfaces.dispose();
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+    farLamps.dispose();
     streetLights.dispose();
     trafficSignals.dispose();
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
@@ -877,7 +955,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     nearMat.dispose();
     streetMat.dispose();
+    wireMat.dispose();
     roads.dispose();
+    stopShapes?.();
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
     base.disposeFurniture();
     base.water.dispose();
@@ -904,7 +984,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     // The near buffer already built for an undamaged building ({buf, result}), or null (destruct-view.js).
     buildingGeometry: (id) => {
       const part = replaced.has(id) ? null : where.get(id)?.parts.get(id);
-      return part?.result ? { buf: part, result: part.result } : null;
+      // Its own copy: the part looks into its whole cell's arrays, and damage keeps this for as long as the ruin stands.
+      return part?.result ? { buf: Object.assign(new GeoBuffer(), part, Object.fromEntries(Object.entries(part).filter(([, v]) => ArrayBuffer.isView(v)).map(([k, v]) => [k, v.slice()]))), result: part.result } : null;
     },
   };
 }
