@@ -97,11 +97,11 @@ void mfBrick(inout vec3 col, vec3 base, vec2 uv, vec3 N, bool variegated, bool b
   float mortar = bed + (1.0 - bed) * head;
   // The fitted colour is the brick. Grey mortar goes on top, about a fifth of the face
   // (10 mm joints on 57 x 203 mm bricks), at every distance: from the street it mutes the
-  // wall towards the brown-red of the 2026 captures. It is the buff of river sand: a neutral
-  // grey turned red walls purple. Tones, tints and patches below are fitted to 21 photographed
-  // walls at 33, 66, 132 and 264 mm.
+  // wall towards the brown-red of the 2026 captures. It is the buff of river sand, set so that
+  // a sunlit wall keeps the average of 112 photographed ones; tones, tints and patches below are
+  // fitted to the spread inside 21 of them at 33, 66, 132 and 264 mm.
   float blot = mfNoise(masonry * 2.1) - 0.5;
-  vec3 mor = mix(vec3(0.47, 0.42, 0.30), base, 0.12) * (1.0 + 0.1 * blot);
+  vec3 mor = mix(vec3(0.38, 0.35, 0.27), base, 0.12) * (1.0 + 0.1 * blot);
   vec3 body = base;
   vec2 rnd = matHash2(id + (variegated ? 17.0 : 3.0));
   // Brightness and warmth vary brick to brick. In a blend one brick in five came out of the
