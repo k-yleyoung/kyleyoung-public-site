@@ -62,7 +62,7 @@ export const GRAIN_YARDS = [
   ...ROUND.map(([x, z, r, eave, peak, head], i) => ({ ...base, id: -2112301 - i, poly: ring([x, z], r, 16).map(p => p.map(v => +v.toFixed(2))), height: eave, ridge: peak, roof: 'cone', model: 'yard-bin-' + i, build: () => steelBin([x, z, r, eave, peak, head]), ref: ROAD })),
   { ...base, id: -2112310, poly: square(1048.3, 3632, 1.7), height: 5.4, ridge: 33.8, roof: 'flat', model: 'west-leg', build: westLeg, ref: ROAD },
   { ...base, id: -2112311, poly: square(1092.8, 3633.2, 1.2), height: 37, ridge: 37, roof: 'flat', model: 'east-leg', build: eastLeg, ref: ROAD },
-  { ...base, id: -2112312, by: 947729457, at: [972.9, 3295.1], poly: [[955.4, 3308.9], [968.2, 3308.8], [968.27, 3317.9], [955.47, 3318]], height: 14.4, ridge: 16.4, roof: 'gable', model: 'mill-tower', build: millTower, ref: { street: 'Harvester Road', camera: [927.12, 3298], views: [5353, 5019, 5314], maxDistance: 75 } },
+  { ...base, id: -2112512, by: 947729457, at: [972.9, 3295.1], poly: [[955.4, 3308.9], [968.2, 3308.8], [968.27, 3317.9], [955.47, 3318]], height: 14.4, ridge: 16.4, roof: 'gable', model: 'mill-tower', build: millTower, ref: { street: 'Harvester Road', camera: [927.12, 3298], views: [5353, 5019, 5314], maxDistance: 75 } },
 ];
 /** Survey returns off the elevator's steel: raw records [x, z, height, radius, kind if not 0]. */
 export const ELEVATOR_RETURNS = [[1093.5, 3633.5, 37.116, 4], [1100.5, 3635.5, 29.3528, 7], [1101.5, 3647.5, 24.8886, 5], [1100.5, 3623.5, 23.8511, 5], [1048.5, 3632.5, 33.8773, 2.5], [1067.5, 3648.5, 16.0196, 2, 1], [1035.5, 3641.5, 20.5605, 3], [1043.5, 3635.5, 27.7485, 4], [1028.5, 3635.5, 12.8101, 1.5], [1061.5, 3627.5, 10.3048, 6],
