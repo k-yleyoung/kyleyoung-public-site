@@ -1028,7 +1028,7 @@ export function tallGrassAtlas() {
     const base = y0 + TALL_CELL - 6, left = x0 + 10, span = TALL_CELL - 20;
     const tall = TALL_CELL - 14;
     const sward = cell === TALL.MEADOW || cell === TALL.FLOWERS;
-    const count = cell === TALL.REEDS ? 46 : sward ? 230 : 110;
+    const count = cell === TALL.REEDS ? 46 : sward ? 140 : 110;
     for (let i = 0; i < count; i++) {
       // Roots crowd the middle; blades shorten and lean out toward the sides, so a card is a
       // tussock with a ragged dome, not a rectangle.
@@ -1038,7 +1038,8 @@ export function tallGrassAtlas() {
       const h = tall * dome * (cell === TALL.REEDS ? 0.55 + 0.45 * random() : 0.3 + 0.7 * random() ** 0.8);
       const lean = (random() - 0.5) * (cell === TALL.REEDS ? 0.18 : 0.45) + (across - 0.5) * (cell === TALL.REEDS ? 0.2 : 0.9);
       const w = cell === TALL.REEDS ? 4 + 3 * random() : sward ? 1.6 + 1.5 * random() : 2.2 + 2.2 * random();
-      const [tx, ty] = blade(x, base, h, w, lean, id, clip);
+      // Grass stands on uneven feet: on one line they would show as the lower edge of a panel.
+      const [tx, ty] = blade(x, sward ? base - 0.13 * tall * random() ** 1.5 : base, h, w, lean, id, clip);
       if ((cell === TALL.MEADOW || cell === TALL.FLOWERS) && random() < 0.12) {
         // A seed head: a short spike of grains along the tip.
         for (let g = 0; g < 7; g++) blob(tx - lean * g * 1.6, ty + g * 2.2, 1.6, 2.2, id, 120, clip, 0.95);
@@ -1159,7 +1160,7 @@ const TALL_FRAGMENT = /* glsl */ `
     if (t.r < mix(0.5, 0.26, smoothstep(6.0, 40.0, vDist))) discard;
     float tone = t.g, id = fract(t.b * 7.31 + vSeed * 3.7);
     float green = uVegSeason.z;
-    vec3 leaf = mix(vec3(0.105, 0.180, 0.046), vec3(0.185, 0.250, 0.070), id);
+    vec3 leaf = mix(vec3(0.115, 0.185, 0.045), vec3(0.265, 0.315, 0.088), id);
     vec3 col = mix(vec3(0.088, 0.132, 0.036), leaf, smoothstep(0.0, 0.45, tone)); // the foot is the lawn's tone: no dark rim round a clump
     col = mix(col, vec3(0.265, 0.300, 0.110), smoothstep(0.65, 1.0, tone) * (0.15 + 0.3 * fract(id * 5.3)));
     vec3 straw = mix(vec3(0.16, 0.12, 0.06), vec3(0.44, 0.36, 0.18), tone);
