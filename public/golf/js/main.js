@@ -93,7 +93,14 @@ async function prepare() {
   try {
     const dataUrl = document.querySelector('meta[name="golf-data"]')?.content ?? '/golf/data2/';
     preloadModules(WORLD_MODULES);
-    const city = import('./world.js').catch(() => {}).then(() => { preloadModules(CITY_MODULES); return import('./city.js'); });
+    const city = import('./world.js').catch(() => {}).then(() => {
+      preloadModules(CITY_MODULES);
+      // The trees' pictures need nothing of the map: a worker paints them while the map files are still coming in.
+      Promise.all([import('./veg-trees.js'), import('./config.js')])
+        .then(([{ speciesKit }, { QUALITY, graphicsQuality }]) => speciesKit((QUALITY[graphicsQuality()].terrainDetail ?? 1) < 1))
+        .catch(() => {}); // createWorldView asks again
+      return import('./city.js');
+    });
     const worldReady = prepareWorld(dataUrl);
     // A first visit waits here for its downloads: make the page's first AudioContext (audio-warmup.js) once the map
     // requests are out, rather than while the shader programs link.

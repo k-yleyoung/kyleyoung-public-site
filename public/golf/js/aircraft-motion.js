@@ -52,6 +52,8 @@ export class Rig {
   }
   /** The hinges of the level of detail now drawn. */
   use(hinges) { this.hinges = hinges; this.dirty = true; }
+  /** True once the legs and wheels are inside and out of sight. */
+  get folded() { return !!FOLD[this.spec.id] && 1 - smooth(this.gear) > 0.985; }
   /** Where the main wheels stand: [metres out, metres aft] of each pair. */
   get mains() {
     return [PART.AXLE_R, PART.AXLE_R3].map((p) => this.hinges[p]?.at).filter(Boolean).map(([x, , z]) => [Math.abs(x), z]);

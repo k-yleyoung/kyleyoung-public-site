@@ -3,6 +3,7 @@
 // them through buildWalkways keeps the same entrance, water and zone checks.
 import { VEHICLES } from './vehicle.js';
 import { FILE_REACH, PAIR_LANE, PAIR_REACH, pairFormation, pairSqueezed } from './civilian-pairs.js';
+import { hypot } from './object-shape.js';
 
 const fronts = new Map([
   [
@@ -95,7 +96,7 @@ export function commercialWalks(course) {
     const site = fronts.get(b.id);
     if (!site) continue;
     const [x, z] = site[0][0];
-    if (b.poly?.some(([a, c]) => Math.hypot(a - x, c - z) < 29)) paths.push(...site);
+    if (b.poly?.some(([a, c]) => hypot(a - x, c - z) < 29)) paths.push(...site);
   }
   return paths;
 }
@@ -125,7 +126,7 @@ export class SidewalkObstacles {
       const shape = VEHICLES[car.kind];
       const w = (car.width ?? shape?.width ?? 1.9) * 0.5 + 0.34;
       const l = (car.length ?? shape?.length ?? 4.6) * 0.5 + 0.34;
-      const r = Math.hypot(w, l);
+      const r = hypot(w, l);
       const item = { x: car.x, z: car.z, c: Math.cos(car.heading), s: Math.sin(car.heading), l, w };
       for (let i = Math.floor((car.x - r) / 12); i <= Math.floor((car.x + r) / 12); i++)
         for (let j = Math.floor((car.z - r) / 12); j <= Math.floor((car.z + r) / 12); j++) {
@@ -177,7 +178,7 @@ export function nearbyStations(peds, focus, size) {
           const p = peds._at(w, s, 0);
           const dx = p.x - x,
             dz = p.z - z,
-            d = Math.hypot(dx, dz);
+            d = hypot(dx, dz);
           if (d > r || d < 6) continue;
           const front = (dx * fx + dz * fz) / d;
           const weight = ((w.shop ? 1.8 : 1) * (front > 0.75 ? 1.85 : 1)) / (1 + d / 18);

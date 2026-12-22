@@ -212,15 +212,15 @@ float atmoMiePhase(float nu) {
   const float g = ${MIE_G.toFixed(3)};
   return .1193662 * (1. - g * g) * (1. + nu * nu) / ((2. + g * g) * pow(1. + g * g - 2. * g * nu, 1.5));
 }
-// Linear single-scattered radiance along d (unit) with the sun at s (unit).
-vec3 atmoSky(vec3 d, vec3 s, float haze) {
+// Single scattering along a ray of elevation sine mu, nu the cosine of its angle to a sun of elevation
+// sine sunUp. 'broad' changes slowly across the sky; 'glow' is the dust's, still to be multiplied by its phase.
+void atmoScatter(float mu, float nu, float sunUp, float haze, out vec3 broad, out vec3 glow) {
   float r0 = ATMO_EARTH + ATMO_EYE;
-  float mu = max(d.y, -.02);
   float b = r0 * mu;
   float len = -b + sqrt(b * b - r0 * r0 + ATMO_TOP * ATMO_TOP);
-  float nu = dot(d, s);
-  float pr = .0596831 * (1. + nu * nu), pm = atmoMiePhase(nu);
-  vec3 view = vec3(0.), sum = vec3(0.);
+  float pr = .0596831 * (1. + nu * nu);
+  vec3 view = vec3(0.);
+  broad = glow = vec3(0.);
   float previous = 0.;
   for (int i = 0; i < ATMO_STEPS; i++) {
     float f = float(i + 1) / float(ATMO_STEPS);
@@ -234,15 +234,23 @@ vec3 atmoSky(vec3 d, vec3 s, float haze) {
     float dust = exp(-h / ${f(MIE_HEIGHT)}) * haze;
     float ozone = max(0., 1. - abs(h - ${f(OZONE_LAYER)}) / 15.);
     vec3 extinction = ATMO_RAYLEIGH * air + ${MIE_EXTINCTION.toExponential(4)} * dust + ATMO_OZONE * ozone;
-    vec3 scatter = ATMO_RAYLEIGH * (air * pr) + ${MIE.toExponential(4)} * dust * pm;
-    float muSun = (r0 * s.y + t * nu) / r;
+    float muSun = (r0 * sunUp + t * nu) / r;
     vec3 lifted = atmoSunDepth(h, min(1., muSun + ${MULTIPLE_LIFT.toFixed(2)}), haze);
-    vec3 source = scatter * exp(-atmoSunDepth(h, muSun, haze))
+    vec3 sunlight = exp(-atmoSunDepth(h, muSun, haze));
+    vec3 source = ATMO_RAYLEIGH * (air * pr) * sunlight
       + ${(MULTIPLE / (4 * Math.PI)).toFixed(5)} * (ATMO_RAYLEIGH * air + ${MIE.toExponential(4)} * dust)
       * mix(exp(-(lifted.x + lifted.y + lifted.z) / 3.) * ${v3(SKYLIGHT)}, exp(-lifted), ${MULTIPLE_WARM.toFixed(2)});
-    sum += exp(-view) * source * (1. - exp(-extinction * dt)) / max(extinction, vec3(1e-9));
+    vec3 seen = exp(-view) * (1. - exp(-extinction * dt)) / max(extinction, vec3(1e-9));
+    broad += seen * source;
+    glow += seen * sunlight * (${MIE.toExponential(4)} * dust);
     view += extinction * dt;
   }
-  return sum;
+}
+// Linear single-scattered radiance along d (unit) with the sun at s (unit).
+vec3 atmoSky(vec3 d, vec3 s, float haze) {
+  vec3 broad, glow;
+  float nu = dot(d, s);
+  atmoScatter(max(d.y, -.02), nu, s.y, haze, broad, glow);
+  return broad + atmoMiePhase(nu) * glow;
 }
 `;

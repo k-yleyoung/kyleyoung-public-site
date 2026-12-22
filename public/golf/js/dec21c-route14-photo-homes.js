@@ -758,10 +758,6 @@ picture(5795, 'East Bridge Street', [1674.68, 1432.6], [
     })] },
   }],
 ]);
-picture(5790, '10th Street', [674.57, 1117.91], [], [
-  // White lap garage end-on behind the yard, brown-grey shingles (2008; the white steel cover before it came later).
-  [180527369, siding('#dcddda', '#a19a92', '#e6e6e2')],
-]);
 empty(614832029, 5793, 'open lawn, June 2026', [1144.82, 930.18]);
 
 // Buildings the map calls houses or garages that are pictured from farther off than a house may be: their real kind is put right first.
