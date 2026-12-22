@@ -1,6 +1,6 @@
 // Round four: northeast buildings matched to the street photos, one by one.
 // Photo numbers are in the rows; u runs from the viewer's left while facing each wall.
-import { photoPass, siding, brick, steelRoof, sash, door, lamp, drain, porch, bush, base, lights, shut, overhead, man, vent, gableLight, stack, shrub, wainscot, box, frame, at } from './photo-kit.js';
+import { photoPass, siding, brick, steelRoof, sash, door, lamp, drain, porch, bush, base, lights, shut, overhead, man, vent, gableLight, stack, shrub, wainscot, box, frame, at, pair, boards, triple } from './photo-kit.js';
 import { churchYard } from './landmark-business-fronts.js';
 import { sections } from './photo-kit.js';
 
@@ -115,13 +115,14 @@ const homes = [
   })],
   // Taupe vertical siding and brown brick under an orange-tan roof: double garage in the gable at the left, porch and white
   // windows in the brick, brick chimney at the right end; side door and one small window in the long west wall (712, 987).
-  [600596650, seen('Villa St', [760.29, 776.76], [712, 987], { ...brick('#94705f', '#c09a78', '#efede6'), wall2: { material: 'siding', colour: '#a39c92', where: 'gables' } }, {
-    extra: { front: 2.87 }, parts: [vi(-8.6, 8.5, -1.6, 6, 3.26, 5.3, 'gable', 'u'), vi(-8.6, -1.2, 2.5, 6.1, 3.26, 5.0, 'gable', 'v'), vi(-1.1, 8.5, -5.2, -1.4, 3.1, 4.2, 'gable', 'u')],
+  [600596650, seen('Villa St', [760.29, 776.76], [712, 987], { ...brick('#94705f', '#c09a78', '#efede6'), wall2: { material: 'siding', colour: '#8a8b84', where: 'gables' } }, {
+    extra: { front: 2.87 }, parts: sections(1.2992, 246.87, [801.92, 763.09, 15.8, 10.1, 3.2, 5.35], [798.94, 768.23, 7.3, 6.8, 3.2, 4.4, 'gable', 'd']),
     fit: { ...base(.15) },
-    add: [panel('front', 0, .72, '#a39c92', 3.4, 'wood'), panel('left', 0, 1, '#a39c92', 3.4, 'wood'), overhead(.215, 5.2, 2.15, 'front', '#57504c'), { ...door(.485, '#efeeea', .35), w: .95 },
-      { ...sash(.62, 1.3, null, .7, 1.4), panes: [2, 2] }, { ...sash(.85, 1.5, null, .7, 1.4), panes: [2, 2] }, porch(.43, .72, 1.4, 'none', 2, { colour: '#efede6' }),
-      { ...man(.49, 'left', '#3b2f2b'), w: .95 }, plain(.735, .55, 1.45, .95, 'left'), sash(.1, .9, null, .9, 1.25, 'left'), drain(.985, 'left'), stack([810.4, 764.9], 246.65, 6.3, '#8a4f3f', 1.5, .7)],
+    add: [panel('front', 0, .72, '#8a8b84', 3.4, 'wood'), panel('left', 0, 1, '#8a8b84', 3.4, 'wood'), overhead(.215, 5.2, 2.15, 'front', '#57504c'), { ...door(.53, '#efeeea', .35), w: .95 },
+      { ...sash(.62, 1.3, null, .7, 1.4), panes: [2, 2] }, { ...sash(.85, 1.5, null, .7, 1.4), panes: [2, 2] }, porch(.475, .72, 1.4, 'none', 2, { colour: '#efede6' }),
+      { ...man(.49, 'left', '#3b2f2b'), w: .95 }, plain(.735, .55, 1.45, .95, 'left'), sash(.1, .9, null, .9, 1.25, 'left'), drain(.985, 'left'), { ...stack([809.86, 764.36], 246.65, 6.3, '#8a4f3f', 1.5, .7), base: 246.6 }],
     planting: [shrub(.38, 3.2, 1.3, 'left', '#33472a'), { kind: 'cone', face: 'left', u: .69, w: 1.2, h: 1.8, colour: '#5f7a72', out: 1.6 }, bush(.45, 1.2, .8, '#6b8238'), bush(.74, 1.4, .7, '#5d7534')],
+    outline: [[800.18, 758.33], [808.18, 756.11], [810.89, 765.84], [802.7, 768.12], [803.37, 770.53], [796.34, 772.48], [793.93, 763.81], [801.15, 761.8]],
   })],
   // Low white house under a near-white hip roof: dark shutters on every window, storm door in the corner,
   // garage door with two small lights in the right wing (2672, 2674).
@@ -216,8 +217,10 @@ const light = [
   // White garage, grey roof.
   [364863167, seen('Harvest Dr', [680.4, -1618.49], [3649], { ...siding('#eaebe8', '#8c8a92'), ...own('#f1f1ed') })],
   // Tan siding with two brick front gables, arched entry between them, two white garage doors at the left.
-  [235008601, seen('Harvest Dr', [949.59, -1696.66], [3676], { ...siding('#cbb795', '#857565'), ...bare, wall2: { material: 'brick', colour: '#8a4d40', where: 'gables' }, frontGable: true,
-    garage: attached('left', 2, '#efeee8'), porch: 'portico', door: '#6b2f2a', doorPos: 'centre', shutters: '#6d675d' })],
+  [235008601, seen('Harvest Dr', [949.59, -1696.66], [3676], { ...siding('#cbb795', '#857565'), ...bare, frontGable: true,
+    garage: { type: 'none' }, porch: 'none', door: '#6b2f2a', doorPos: 'centre', shutters: '#6d675d' }, { parts: sections(2.2312, 247.89, [986.54, -1733.12, 28.4, 9.6, 2.9, 5.5], [977.62, -1737.46, 8.6, 8.5, 2.9, 5.5, 'gable', 'd'], [993.58, -1725.56, 8, 7.7, 2.9, 5.7, 'gable', 'd'], [985.42, -1729.56, 5, 5.4, 2.9, 4.9, 'gable', 'd'], [990.83, -1724.72, 4.5, 4.4, 2.9, 4.7, 'gable', 'd']),
+    add: [overhead(.09, 2.6, 2.2, 'front', '#e6ddc8'), overhead(.215, 2.6, 2.2, 'front', '#e6ddc8'), pair(.385, 1.7, .9, 1.4), boards('front', .4545, .629, -.1, 4.9, '#7d5249', 'brick'), { ...triple(.542, 2.6, .6, 2.1), style: 'fixed' }, door(.67, '#6b2f2a', .5), boards('front', .7165, .874, -.1, 4.7, '#7d5249', 'brick'), pair(.795, 1.8, .8, 1.5), pair(.937, 1.8, .8, 1.5), vent(.158, 4.2), ...lights('left', [.4, .7]), ...lights('right', [.3, .6]), ...lights('back', [.2, .5, .8])],
+    outline: [[978.3, -1745.35], [991.61, -1735.26], [992.9, -1736.92], [1002.09, -1730.16], [994.38, -1720.07], [991.69, -1722.16], [991.26, -1721.6], [987.71, -1724.36], [988.63, -1725.55], [986.65, -1727.08], [985.73, -1725.9], [981.78, -1728.96], [982.7, -1730.15], [979.39, -1732.73], [978.41, -1731.46], [971.61, -1736.74]] })],
   // Barn-red steel shed with pale grey door bays, light steel roof; drawn as a house.
   [879501995, seen('Harvest Dr', [680.4, -1618.49], [3647, 506, 507], metal('#8a3a34', '#b4bcc4', '#b9bfc4', { ...bare }),
     { kind: 'industrial', from: 'house', extra: { fit: { features: [

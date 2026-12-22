@@ -6,6 +6,7 @@
 // 2386 shows a cleared lot with only a slab. 357217706 is seen only past
 // 45 m, outside the street fit's distance guard.
 import { frontage as nmFrontage, applyStreetFit as nmApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: nmWhite, coal: nmCoal, sash: nmSash, door: nmDoor, lamp: nmLamp,
   drain: nmDrain, garage: nmGarage, porch: nmPorch, cladding: nmCladding, bed: nmBed,
@@ -35,11 +36,11 @@ function nmSurvey(street, camera, rows) {
 nmSurvey('11th Street', [812.31, 1006.69], [
   [449954380, [2382], {
     style: metal('#a9aba4', '#6a7073'),
-    fit: { foundation: { height: .46, material: 'concrete', colour: '#8f8c84' } },
-    add: [nmSash(.36, .84, umber, .86, 1.31), gableLight(.5, .74, 3.18, 1.02, umber),
+    fit: { foundation: { height: .46, material: 'concrete', colour: '#8f8c84' }, parts: sections(-3.14, 245.01, [830.64, 1025.72, 10, 5.9, 2.6, 5.6, 'gable', 'd', { eaves: [2.6, 2.9], ridgeAt: [830.79, 1026.02], continuous: true }], [824.84, 1024.71, 8, 6.1, 3.7, 5.95, 'gable', 'w', { stepWalls: true }], [829.09, 1024.72, 3.2, 2.6, 4.3, 5.65, 'gable', 'w', { stepWalls: true }], [826.33, 1029.61, 2.2, 3.1, 2.9, 4.1, 'shed', 'd', { eaves: [4.1, 2.9] }]), wallEaves: 'split' },
+    add: [nmSash(.36, .84, umber, .86, 1.31), { ...nmSash(.77, .95, umber, 3.55, 1.3, 'left'), gable: true }, nmSash(.77, .95, umber, .8, 1.45, 'left'), { ...nmSash(.45, .85, umber, 3.35, 1.2, 'left'), gable: true, wallAt: [829.09, 1023.12] },
       nmDoor(.66, nmWhite, .42), nmLamp(.72), nmPorch(.58, .76, 1.25, 'none', 0, { deckColour: '#9a978e' }),
       nmSash(.88, .84, umber, .86, 1.31), nmDrain(.015), nmDrain(.985),
-      ...lights('right', [.32, .7], .86, .98, 1.3), ...lights('left', [.45], .86, .98, 1.3)],
+      ...lights('right', [.32, .7], .86, .98, 1.3), ...lights('left', [.2], .86, .7, 1.15)],
     planting: [nmBush(.12, 1.7, 1.4, '#3f5a2f', 1.1), nmBush(.94, 1.3, 1.1, '#4a6334', 1.0)],
   }],
 ]);
@@ -49,12 +50,12 @@ nmSurvey('11th Street', [812.31, 1006.69], [
 nmSurvey('Maple Street', [698.93, 1035.13], [
   [56405436, [2389, 2387, 2393], {
     style: nmSiding('#d5c8b1', '#9b9b95'),
-    fit: { foundation: { height: .34, material: 'concrete', colour: '#a8a294' } },
-    add: [{ ...nmGarage(.3, 4.9, '#bcae98'), h: 2.15 }, nmLamp(.13), nmLamp(.475),
-      { ...nmCladding(.475, .5, 'brick', '#8c6f58', 2.1), face: 'front' },
-      { ...nmCladding(.5, .79, 'siding', '#d9ccb5', 2.1), vertical: true, face: 'front' },
-      nmDoor(.585, '#8b7760', .32), nmSash(.74, .72, null, .78, 1.24),
-      nmSash(.91, .86, null, .78, 1.24), nmDrain(.792), nmDrain(.985),
+    fit: { foundation: { height: .34, material: 'concrete', colour: '#a8a294' }, parts: sections(-0.0108, 244.67, [673.78, 1029.12, 9.9, 14.1, 2.35, 5.7, 'gable', 'd', { continuous: true }], [672.66, 1031.78, 5.4, 8.6, 4.3, 5.6, 'shed', 'd', { eaves: [4.3, 5.65], stepWalls: true }], [679.8, 1030.76, 3.9, 6.1, 2.3, 4.3, 'gable', 'd'], [677.41, 1036.33, 7.6, 11, 2.75, 2.95, 'flat']), wallEaves: 'split' },
+    add: [{ ...nmGarage(.265, 5.2, '#bcae98'), h: 2.15 }, nmLamp(.075), nmLamp(.44),
+      { ...nmCladding(.45, .475, 'brick', '#8c6f58', 2.1), face: 'front' },
+      { ...nmCladding(.48, .7, 'siding', '#d9ccb5', 2.2), vertical: true, face: 'front' },
+      nmDoor(.585, '#8b7760', .32), nmSash(.8, .72, null, .78, 1.24),
+      nmSash(.905, .86, null, .78, 1.24), nmDrain(.792), nmDrain(.985),
       ...lights('left', [.4, .62], .9, .8, 1.22), ...lights('right', [.4, .75], .9, .8, 1.22)],
     planting: [nmBush(.6, .8, 2.2, '#2f4a2a', 1.0), nmBed(.83, 4.6, 1.5, 7, '#e2b5c4', 1.1)],
     driveway: pave([[696.3, 1037.1], [690.2, 1037.1], [683.6, 1037.1]], [5.6, 5.4, 5.3]),
@@ -66,17 +67,18 @@ nmSurvey('Maple Street', [698.93, 1035.13], [
 nmSurvey('11th Street', [642.68, 1006.14], [
   [481134152, [2396, 2388, 2394], {
     style: nmSiding('#eef0ec', '#8d9296'),
-    fit: { foundation: { height: .55, material: 'concrete', colour: '#7f8c9b' } },
-    add: [{ ...nmGarage(.27, 4.3, nmWhite), h: 2.1 }, nmSash(.47, 1.58, null, .98, 1.05),
-      nmDoor(.62, nmWhite, .55), nmLamp(.655),
-      nmPorch(.585, .745, 1.85, 'none', 0, { railing: true, stepRails: true, stepRailColour: deckWood,
+    fit: { foundation: { height: .55, material: 'concrete', colour: '#7f8c9b' }, parts: sections(1.5662, 244.91, [668.79, 980.32, 8.9, 11.7, 3, 4.95, 'gable', 'd'], [663.98, 979.09, 8.1, 8.4, 3, 5], [657.08, 979.32, 6.1, 8, 2.3, 4.3]) },
+    add: [{ ...nmGarage(.16, 4.6, nmWhite), h: 2.1 }, nmSash(.42, 1.5, null, 1.1, 1.1),
+      nmDoor(.505, nmWhite, .55),
+      nmPorch(.44, .53, 1.85, 'none', 0, { railing: true, stepRails: true, stepRailColour: deckWood,
         colour: deckWood, deckColour: deckWood }),
-      nmSash(.72, .72, null, 1.02, 1.0), nmSash(.8, 1.0, null, .98, 1.12), nmSash(.95, .9, null, .98, 1.12),
-      stack([667.2, 979.4], 244.68, 6.75),
+      nmSash(.62, 1.0, null, .98, 1.12), nmSash(.93, 1.0, null, .98, 1.12),
+      stack([664.03, 978.79], 244.68, 6.75),
       nmDrain(.012), nmDrain(.535), nmDrain(.99),
       ...lights('left', [.3, .7]), ...lights('right', [.35, .75])],
     planting: [nmBush(.985, 1.6, 1.7, '#466a35', 1.4)],
     driveway: pave([[658.6, 1002.48], [658.6, 994.8], [658.7, 984.2]], [4.4, 4.2, 4.2]),
+    outline: [[654.01, 975.44], [660.01, 975.41], [660.01, 974.91], [673.11, 974.45], [673.26, 986.15], [664.36, 986.19], [664.35, 983.19], [654.05, 983.34]],
   }],
   // South side. Grey duplex with the vertical-siding centre gable, black
   // shutters, two wood ramps, and the east unit's recessed carport bay.
@@ -106,7 +108,7 @@ nmSurvey('11th Street', [642.68, 1006.14], [
 nmSurvey('11th Street', [613.44, 1006.21], [
   [78180668, [2397, 2402, 2394], {
     style: nmSiding('#e6dfca', '#867c72'),
-    fit: { foundation: { height: .38, material: 'concrete', colour: '#a29d90' } },
+    fit: { foundation: { height: .38, material: 'concrete', colour: '#a29d90' }, parts: sections(1.5662, 244.6, [634.23, 981.55, 12.6, 9.4, 2.9, 5.25], [625.68, 981.59, 4.9, 9.4, 2.6, 4.9], [638.94, 984.73, 3.2, 3.8, 2.9, 4.25, 'gable', 'd']) },
     add: [{ ...nmGarage(.13, 2.6, nmWhite), h: 2.05 }, nmLamp(.215),
       nmSash(.43, 2.05, '#5d636b', .88, 1.2), nmDoor(.6, nmWhite, .4), nmLamp(.635),
       nmSash(.885, .92, '#5d636b', .92, 1.28),
@@ -115,6 +117,7 @@ nmSurvey('11th Street', [613.44, 1006.21], [
     planting: [nmBush(.97, 1.2, 1.0, '#4d6a36', 1.0)],
     driveway: pave([[625.6, 1002.46], [625.6, 996.2], [625.6, 986.9]], [3.3, 3.1, 3.1]),
     entryWalk: footpath([[633.9, 1002.5], [633.8, 996.5], [633.7, 987.0]]),
+    outline: [[623.21, 976.9], [640.51, 976.82], [640.55, 986.62], [637.35, 986.63], [637.35, 986.23], [623.25, 986.3]],
   }],
   // The source puts the front on Easton. The photos show the south-facing
   // red gable, entry and flat-roofed garage on 11th.

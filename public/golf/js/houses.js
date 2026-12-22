@@ -2337,6 +2337,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
           measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds, fascia: p.fascia,
           eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null,
+          // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
+          ...(isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : {}),
           // `stepWalls: true`: a part that rises above its neighbours inside the outline (a set-back
           // upper room) gets walls from the roof below it up to its own eave.
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
@@ -2930,7 +2932,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
     for (const r of parts) {
       roofs.push(roofOver(W, r, { type: r.type, axis: r.axis, eY: r.eY, pitch: r.pitch, o: r.type === 'flat' ? 0 : o,
-        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol, gableMat, trim: r.fasciaColour ?? trim, detail: true,
+        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol: r.gableCol ?? gableCol, gableMat: r.gableMat ?? gableMat, trim: r.fasciaColour ?? trim, detail: true,
         openEnds: r.openEnds, fascia: r.fascia !== false, closeHipSoffits: fit?.closeHipSoffits === true }));
       if (r.stepWalls === true) roofs[roofs.length - 1].part = r;
       if (Number.isFinite(r.wallBase)) {
@@ -5185,7 +5187,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           f, details.has('garage-windows'));
       }
     } else if (f.kind === 'gable-vent') {
-      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1));
+      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
       if (!hit) { warnings.push(`${label} is off the face`); return; }
       const { e, s } = hit;
       const P = PE(e);

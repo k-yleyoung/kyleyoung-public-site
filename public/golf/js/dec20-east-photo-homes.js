@@ -7,7 +7,7 @@
 // scan). u runs from the viewer's left while facing each wall (left wall:
 // from the back corner, right wall: from the front corner).
 import { frontage as e20Frontage, applyStreetFit as e20ApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, door as kitDoor, sash as kitSash } from './photo-kit.js';
 
 const { white: e20White, sash: e20Sash, door: e20Door, lamp: e20Lamp, drain: e20Drain, porch: e20Porch,
   picture: e20Picture, garage: e20Garage, bed: e20Bed, bush: e20Bush } = e20Frontage;
@@ -71,23 +71,11 @@ e20Survey('Broadway Street', [919.08, 1280.18], [
   // maple hides most of the front).
   [249774141, [2571, 135, 2574, 2572], {
     style: e20Siding('#eeeeea', '#55575b', '#f4f4f0'),
-    fit: { ...e20Base(.55, '#a19d95'), outlineWalls: false, parts: [
-      { n: 1, c: [889.83, 1269.64], w: 12.0, d: 7.6, angle: .134, type: 'gable', ridgeDir: .134, eave: 3.6, ridge: 7.6, datum: 244.81 },
-      { n: 1, c: [891.85, 1268.7], w: 3.9, d: 5.0, angle: 1.705, type: 'gable', ridgeDir: 1.705, eave: 3.6, ridge: 7.0, datum: 244.81 },
-      { n: 1, c: [883.59, 1268.8], w: 5.0, d: 12.0, angle: 1.705, type: 'hip', ridgeDir: .134, eave: 2.9, ridge: 4.3, datum: 244.81 }] },
-    add: [e20Porch(.03, .97, 2.5, 'shed', 5, { hipped: true, roofRise: .45, postShape: 'round', postWidth: .16, braces: true,
-        colour: '#f4f4f0', roofColour: '#3b3d41', deckColour: '#8d8a84', stepAt: .2 }),
-      e20Porch(.45, .98, 2.0, 'shed', 3, { face: 'left', hipped: true, roofRise: .45, postShape: 'round', postWidth: .16, braces: true,
-        colour: '#f4f4f0', roofColour: '#3b3d41', deckColour: '#8d8a84' }),
-      e20Sash(.15, .8, null, .7, 1.75), e20Door(.3, '#efeee8', .6), e20Sash(.45, .8, null, .7, 1.75),
-      e20Door(.65, '#efeee8', .5), e20Sash(.85, .8, null, .7, 1.75), { ...e20Sash(.6, .7, null, 3.6, 1.1), gable: true },
-      { kind: 'window', style: 'bay', u: .22, w: 2.0, y: .55, h: 1.6, face: 'left' }, e20Sash(.62, .8, null, .7, 1.75, 'left'),
-      e20Sash(.82, .8, null, .7, 1.75, 'left'), { ...e20Sash(.7, .7, null, 3.7, 1.1), face: 'left', gable: true },
-      e20Sash(.26, .7, null, .85, 1.5, 'right'), e20Sash(.34, .7, null, .85, 1.5, 'right'),
-      { ...e20Sash(.3, .5, null, 3.8, .8), face: 'right', gable: true }, e20Sash(.82, .8, null, .9, 1.2, 'right'),
-      e20Drain(.01), e20Drain(.99), e20Drain(.6, 'right')],
+    fit: { ...e20Base(.55, '#a19d95'), parts: sections(-0.0098, 245.05, [888.49, 1268.12, 7.6, 15.9, 3.4, 6.35, 'gable', 'd'], [889.05, 1269.02, 11, 5.2, 3.5, 6.3], [883.84, 1273.17, 2.8, 5.7, 2.6, 3.4, 'shed', 'd'], [883.74, 1263.62, 1.9, 5.7, 2.6, 3.4, 'shed', 'd']) },
+    add: [kitPorch(.23, .85, 2.3, 'shed', 4, { hipped: true, roofRise: .45, postShape: 'round', postWidth: .16, braces: true, colour: '#f4f4f0', roofColour: '#3b3d41', deckColour: '#8d8a84', stepAt: .8 }), kitPorch(.69, 1, 2.2, 'shed', 3, { face: 'left', hipped: true, roofRise: .45, postShape: 'round', postWidth: .16, braces: true, steps: 0, colour: '#f4f4f0', roofColour: '#3b3d41', deckColour: '#8d8a84' }), kitPorch(0, .31, 2, 'shed', 3, { face: 'right', hipped: true, roofRise: .45, postShape: 'round', postWidth: .16, braces: true, steps: 0, colour: '#f4f4f0', roofColour: '#3b3d41', deckColour: '#8d8a84' }), kitDoor(.33, '#efeee8', .6), kitSash(.5, .8, null, .7, 1.75), kitSash(.72, .8, null, .7, 1.75), { ...kitSash(.538, .7, null, 4.2, 1), gable: true }, { kind: 'window', style: 'bay', u: .53, w: 2.4, y: .55, h: 1.7, face: 'left' }, kitSash(.2, .8, null, .8, 1.3, 'left'), kitSash(.85, .8, null, .7, 1.75, 'left'), { ...kitSash(.52, .6, null, 4.2, .9), face: 'left', gable: true }, kitSash(.44, .7, null, .7, 1.7, 'right'), kitSash(.51, .7, null, .7, 1.7, 'right'), { ...kitSash(.475, .6, null, 4.2, .9), face: 'right', gable: true }, kitSash(.8, .8, null, .9, 1.2, 'right'), ...[.3, .7].map(u => kitSash(u, .8, null, .9, 1.3, 'back'))],
     planting: [e20Bush(.15, 1.4, 1.0, '#4a6a31', 2.6), e20Bush(.5, 1.8, 1.1, '#3f5f2c', 2.6), e20Bush(.98, 2.4, 1.6, '#4b6a31', 1.4)],
     entryWalk: e20Walk([[897.4, 1273.4], [906, 1273.4], [914.6, 1273.4]]),
+    outline: [[881.0, 1274.6], [880.88, 1262.7], [886.48, 1262.64], [886.49, 1263.54], [891.49, 1263.49], [891.5, 1264.39], [896.3, 1264.35], [896.37, 1271.75], [891.57, 1271.79], [891.6, 1274.49]],
   }],
 ]);
 
@@ -525,8 +513,8 @@ e20Survey('2nd Street', [990.47, 2236.35], [
   // Blue corrugated-steel shop under a low blue-grey metal gable to 2nd
   // Street, a cream steel west wall; behind a clipped hedge (4533, 4534).
   [611167468, [4533, 4534, 4537], {
-    style: { ...e20Steel('#5d86b8', '#7a8ca3', '#e7e5dc', .25), form: 'ranch' },
-    fit: { ...e20Base(.1, '#a8a59d'), blankFaces: ['front'] },
+    style: { ...e20Steel('#8ea8ca', '#94a1b0', '#e7e5dc', .25), form: 'ranch' },
+    fit: { ...e20Base(.1, '#a8a59d'), blankFaces: ['front'], parts: sections(1.5612, 231.75, [995.41, 2214.66, 7.3, 12.1, 2.8, 4, 'gable', 'd', { gableColour: '#a9b5c2', gableMaterial: 'metal' }]) },
     add: [e20Clad('left', 0, 1, 'metal', '#d8d1bd', 2.75), e20Man(.25, 'right', '#e7e5dc')],
     planting: [{ kind: 'hedge', u: .75, w: 11.0, h: 1.7, out: 1.8, colour: '#4d6a2e' }],
   }],

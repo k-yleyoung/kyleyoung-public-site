@@ -2,6 +2,7 @@
 import { group, frame as wall } from './north-washington-fronts.js';
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, drain, porch, bush, bed, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -140,7 +141,7 @@ P = lot(-720.20, 1824.79, 3.119, 229.69, 229.69, 19.5);
 picture(5233, 'Clay Street', [-698.45, 1845.88], [
   // Beige vinyl ranch, taupe roof: a white-posted porch in front of a grilled window, two white garage doors, side door at the corner.
   [1046274585, {
-    parts: [P(-8.5, 8.5, -5, 8.7, 3.1, 5.9, 'hip', 'u'), P(-8.5, 2.2, -8.8, -4, 3, 4.6, 'gable', 'v')], style: siding('#cfc6bb', '#918279', trim), fit: inside(P.raise(.55)), driveway: P.drive(3.8, 8.7, 6),
+    parts: sections(1.5482, 230.24, [-720.21, 1826.65, 17.1, 13.7, 2.8, 5.9], [-723.47, 1819.97, 10.7, 8, 2.8, 5.3, 'gable', 'd']), style: siding('#cfc6bb', '#918279', trim), fit: inside(P.raise(.55)), driveway: P.drive(3.8, 8.7, 6),
     add: [grid(sash(.4, 1.7, null, .75, 1.4), [4, 3]), door(.53, white, .6), overhead(.69, 2.7, 2.1), overhead(.875, 2.7, 2.1), porch(.02, .57, 1.7, 'shed', 4, { roofRise: .3, colour: trim, railing: [0, .3], stepAt: .84 }), man(.2, 'right'), pair(.6, 1.5, .9, 1.2, 'right')],
   }, 5052],
 ]);

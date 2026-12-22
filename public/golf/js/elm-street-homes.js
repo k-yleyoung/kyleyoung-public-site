@@ -2,6 +2,8 @@
 // principal view first. Adjacent obliques locate projections and side lights.
 // Keep surveyed entries, foundations, approaches and dormer dimensions.
 import { frontage, applyStreetFit } from './neighborhood-photo-fits.js';
+import { vent as kitVent, lights as kitLights, gableLight } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const { white, cream, coal, siding, brick, sash, lamp, door, garage, drain,
   porch, row, bed, bush } = frontage;
@@ -219,14 +221,11 @@ export function southElmHomes(block) {
   block(street,[341.16,2064.36],[
     [776990514,[2149,2147],{
       style:siding('#ebe9e4','#767574'),
-      fit:{parts:[gable([316.93,2072.21],14.26,6,-1.239,240.66,3.55,6.23),
-        gable([320.27,2073.29],5.93,5.93,-1.239,240.66,3.55,6.11,.332)]},
-      add:[sash(.246,1.29,null,.85,1.43),top(.41,.99,3.81,.86),door(.718,'#634432',.59),
-        lamp(.864),porch(.481,.986,2.15,'shed',3,{postWidth:.165,postBase:pier('#797973'),
-          roofRise:.84,colour:'#89938a',railing:true}),
-        ...lights('left',[.175,.377,.633],1.04,.88,1.46),drain(.035),drain(.971)],
+      fit:{parts:sections(-0.0218, 240.65, [320.82, 2072.91, 5, 7.2, 4.3, 6.9, 'gable', 'd'], [316.22, 2073.16, 8.3, 6.6, 4.6, 8], [312.91, 2072.58, 6.6, 6.6, 4.6, 7.9, 'gable', 'd'])},
+      add:[sash(.52, 1.15, null, .9, 1.55), gableLight(.52, 1.2, 4.3, 1.1), { ...kitVent(.52, 6), h: .5 }, door(.12, '#eeeeea', .5), porch(.03, .33, 2.3, 'shed', 4, { face: 'right', postWidth: .165, colour: '#89938a', railing: true, roofRise: .8, stepAt: .5 }), door(.2, '#634432', .59, 'right'), sash(.29, .8, null, .9, 1.4, 'right'), ...kitLights('right', [.48, .72], .9, .9, 1.4), ...kitLights('left', [.18, .42, .56], .95, .9, 1.45), gableLight(.55, .9, 5.2, 1.1, 'right'), gableLight(.445, 1.1, 5.1, 1.1, 'left')],
       planting:[bed(.226,2.65,.98,6,rose,1.05),bush(.873,1.29,1.12,'#406138',2.59)],
       entryWalk:walk([[336.32,2071.88],[331.57,2072.14],[325.84,2072.86]]),
+      outline: [[324.47, 2075.33], [319.57, 2075.44], [319.61, 2077.24], [313.01, 2077.38], [312.98, 2075.88], [309.68, 2075.95], [309.54, 2069.35], [319.43, 2069.04], [319.46, 2070.44], [324.36, 2070.33]],
     }],
   ]);
 }
