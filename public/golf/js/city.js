@@ -284,7 +284,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
 function warmClubTables() {
   const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 50));
   let i = CLUBS.length - 2; // the putter is last and never suggested
-  const next = () => idle(step, { timeout: 3000 });
+  const next = () => idle(step, { timeout: 250 }); // a slow phone is never idle: about 200 shots, done in the first minute
   const step = () => {
     if (i >= 0) {
       if (warmCarry(CLUBS[i].id) && fullCarry(CLUBS[i--].id) >= 150) i = -1;

@@ -1067,3 +1067,9 @@ body.touch .overlay .toggle input { width: 26px; height: 26px; accent-color: var
 body.touch .pawn-colors { flex-wrap: wrap; gap: 0; margin-top: 2px; } /* finishes: the same dots in a thumb's worth of room */
 body.touch .pawn-colors button { width: 44px; height: 44px; border: 8px solid transparent; background-clip: padding-box; }
 body.touch .pawn-colors button[aria-pressed=true] { outline-offset: -8px; }
+@media (max-width: 480px) { body.touch .pawn-row:has(> .pawn-colors) { flex-wrap: wrap; gap: 0; } body.touch .pawn-row > .pawn-colors { flex: 0 0 auto; flex-wrap: nowrap; } } /* rounds above, all six dots in one row */
+@media (max-height: 350px) and (pointer: coarse) { /* a small phone sideways, with the browser's bars */
+  .loading-destination { padding-top: 4px; }
+  .loading-destination p { margin-block: 6px; }
+  .loading-footer { margin-top: 4px; }
+}
