@@ -273,12 +273,14 @@ function twins(ctx, f, left, right, ramps, shrub) {
   const w = f.L,
     y = ctx.top,
     deck = ramps ? 0.44 : 0.34,
-    paint = ramps ? 0xc7b698 : 0xeee0ae,
-    roof = 0xa59886;
+    paint = ramps ? 0xa1957e : 0xe2dccb,
+    rail = 0x8f8272,
+    roof = 0x9b948a;
   pitched(ctx, right, 0, 15.9, y, ramps ? 5.71 : 5.54, 0.08, w + 0.25, paint, roof, 0.43);
   basement(ctx, f, deck);
   for (const a of [4.17, w - 6.33]) {
-    sash(ctx, f, a, 0.93, 2.16, 1.51, 0.116, 2);
+    if (ramps) for (const x of [a - 0.1, a + 1.24]) sash(ctx, f, x, 0.86, 1.02, 1.62, 0.116);
+    else sash(ctx, f, a, 0.93, 2.16, 1.51, 0.116, 2);
     if (!ramps) for (const x of [a - 0.43, a + 2.17]) f.panel(x, 0.94, 0.43, 1.48, 0.158, 0x3c4e43, ctx.mat.LOUVER);
   }
   for (const side of [left, right]) {
@@ -287,23 +289,24 @@ function twins(ctx, f, left, right, ramps, shrub) {
   }
   for (const sign of [-1, 1]) {
     const center = sign < 0 ? 1.97 : w - 1.97;
-    entry(ctx, f, center, deck, 0.13, cream);
+    // The door stands toward the middle of the house in each porch.
+    entry(ctx, f, center - sign * 0.62, deck, 0.13, cream);
     const depth = ramps ? 2.27 : 1.32;
     if (ramps) pitched(ctx, f, center - 1.91, 3.82, 2.78, 3.66, depth, 3.54, paint, roof, 0.18);
     else f.box(center - 1.72, 2.83, 3.44, 0.116, depth + 0.19, depth + 0.22, cream);
-    f.box(center - 1.73, -1, 3.46, deck + 1, depth, depth, stone, ctx.mat.CONCRETE, true);
+    f.box(center - 1.73, -1, 3.46, deck + 1, depth, depth, ramps ? 0x8b7263 : stone, ramps ? ctx.mat.BLOCK : ctx.mat.CONCRETE, true);
     for (const u of [center - 1.63, center + 1.63])
-      f.box(u, deck, 0.088, 2.79 - deck, depth - 0.043, 0.096, ramps ? cream : iron, ctx.mat.PLAIN, true);
+      f.box(u, deck, 0.088, 2.79 - deck, depth - 0.043, 0.096, iron, ctx.mat.PLAIN, true);
     if (!ctx.near) continue;
     const outside = center + sign * 1.54;
-    lantern(ctx, f, center + sign * 0.77, 2.19, 0.116);
-    f.box(center + sign * 1.05 - 0.23, 1.26, 0.45, 0.186, 0.24, 0.21, white);
+    lantern(ctx, f, center + sign * 0.52, 2.19, 0.116);
+    f.box(center + sign * 0.98 - 0.23, 1.26, 0.45, 0.186, 0.24, 0.21, white);
     const length = ramps ? 5.1 : 0.93;
     for (let i = 0; i <= Math.round(length / 0.174); i++) {
       const t = i / Math.round(length / 0.174),
         u = outside - sign * length * t,
         top = deck + 0.87 - (ramps ? 0.26 * t : 0);
-      f.box(u, -0.3, 0.034, top + 0.3, depth, 0.048, iron, ctx.mat.PLAIN, true);
+      f.box(u, deck - 0.35, 0.05, top + 0.35 - deck, depth, 0.048, rail, ctx.mat.PLAIN, true);
     }
     const end = outside - sign * length;
     const v = [
@@ -312,8 +315,8 @@ function twins(ctx, f, left, right, ramps, shrub) {
       f.p(end, deck + (ramps ? 0.69 : 0.95), depth),
       f.p(outside, deck + 0.95, depth),
     ];
-    f.face(v, iron);
-    f.face(v.reverse(), iron);
+    f.face(v, rail);
+    f.face(v.reverse(), rail);
     if (ramps) {
       const a = center - sign * 1.73;
       const ramp = [f.p(a, deck, depth), f.p(end, 0.14, depth), f.p(end, 0.14, 0.31), f.p(a, deck, 0.31)];
@@ -340,15 +343,27 @@ function brickPair(ctx, f, left, right, west) {
   const base = west ? 0.09 : 0.11;
   f.panel(center - 3.74, -0.82, 7.48, y + 0.82, 0.05, 0xcebeaa, ctx.mat.SIDING);
   for (const a of [center - 3.54, center + 0.115]) garage(ctx, f, a, 3.41, base);
-  for (const side of [left, right]) for (const a of [3.1, 7.7]) sash(ctx, side, a, 1.01, 1.21, 1.44);
+  for (const side of [left, right]) {
+    if (west || side === right) for (const a of [3.1, 7.7]) sash(ctx, side, a, 1.01, 1.21, 1.44);
+    else {
+      // The south wall has a white door over a low wooden deck, and one window.
+      entry(ctx, side, 6.3, 0.3, 0.05, white);
+      sash(ctx, side, 7.55, 0.85, 1.0, 1.55);
+      side.box(4.7, -0.7, 3.4, 0.98, 2.3, 2.3, 0x8a5a40, ctx.mat.WOOD, true);
+    }
+  }
   for (const sign of [-1, 1]) {
     const start = sign < 0 ? 0 : center + 3.74;
     const span = center - 3.74;
-    f.box(start, -0.84, span, y + 0.84, 0.55, 0.603, 0xad6d51, ctx.mat.VARIEGATED_BRICK);
-    const door = center + sign * 4.48;
-    entry(ctx, f, door, 0.29, 0.65, cream);
-    steps(ctx, f, door, 1.32, 0.29, 0.58, 2);
-    sash(ctx, f, sign < 0 ? 0.48 : w - 3.03, 0.92, 2.52, 1.67, 0.64, 3);
+    f.box(start, -0.84, span, y + 0.84, 0.55, 0.603, west ? 0xad6d51 : 0xb98a72, ctx.mat.VARIEGATED_BRICK);
+    // The east house has one street door, right of its garages; the left half is brick around its window.
+    const door = center + sign * 4.48, blank = !west && sign < 0;
+    if (!blank) {
+      entry(ctx, f, door, 0.29, 0.65, cream);
+      steps(ctx, f, door, 1.32, 0.29, 0.58, 2);
+    }
+    if (west) sash(ctx, f, sign < 0 ? 0.48 : w - 3.03, 0.92, 2.52, 1.67, 0.64, 3);
+    else sash(ctx, f, blank ? 2.05 : w - 2.75, blank ? 0.62 : 0.95, 1.85, blank ? 1.85 : 1.6, 0.64, 3);
     if (!ctx.near) continue;
     lantern(ctx, f, door + sign * 0.78, 2.12, 0.63);
     f.box(door + sign * 0.82 - 0.16, 1.06, 0.32, 0.186, 0.77, 0.22, cream);
@@ -357,7 +372,9 @@ function brickPair(ctx, f, left, right, west) {
 function cottage(ctx, f, left, right, shrub) {
   const w = f.L,
     deck = 0.73,
-    navy = 0x637889;
+    navy = 0x6b7379,
+    slate = 0x82867b,
+    black = 0x2c2c2f;
   pitched(ctx, f, 2.85, w - 2.85, 4.03, 7.01, 0.14, 14.83, navy, slate, 0.28);
   pitched(ctx, left, -4.4, 10.71, 4.03, 6.93, -2.25, 8.25, navy, slate, 0.32);
   chimney(ctx, f, 6.54, -5.46, 5.68, 1.84);
@@ -369,6 +386,9 @@ function cottage(ctx, f, left, right, shrub) {
     wall.box(wall.L - 0.14, 0.023, 0.116, 3.99, 0.155, 0.18, cream);
   }
   sash(ctx, f, 4.33, 0.923, 2.21, 2.16, 0.125, 3);
+  for (const u of [3.9, 6.6]) f.panel(u, 0.95, 0.38, 2.1, 0.15, black, ctx.mat.LOUVER);
+  // Black band between the white mouldings at the foot of the gable.
+  f.box(2.95, 3.36, w - 2.98, 0.62, 0.13, 0.12, black);
   sash(ctx, f, 4.93, 4.36, 1.07, 1.54, 0.19);
   sash(ctx, right, 8.66, 4.36, 1.22, 1.56, 2.46);
   for (const u of [1.51, 5.06, 8.08, 11.61]) sash(ctx, right, u, 1.05, 1.01, 1.95, u > 4 ? 2.46 : 0.126);
@@ -381,6 +401,8 @@ function cottage(ctx, f, left, right, shrub) {
   left.box(3.35, 0.15, 3.24, 3.22, 1.03, 1.12, navy, ctx.mat.SIDING, true);
   hip(ctx, left, 3.17, 3.56, 3.47, 4.19, 1.28, 1.46, [1.69, 0.69], slate);
   for (let i = 0; i < 3; i++) sash(ctx, left, 3.47 + i, 1.04, 0.95, 2.15, 1.098);
+  left.box(3.33, 0.12, 3.28, 0.3, 1.06, 1.1, white, ctx.mat.PLAIN, true);
+  for (let i = 0; i < 4; i++) left.box(3.35 + i * 1.03, 0.4, 0.15, 2.97, 1.07, 0.1, white);
   if (!ctx.near) return;
   for (let i = 0; i < 6; i++) shrub(ctx, f, 3.98 + i * 0.57, 0.7, 0.69);
   for (const x of [1.08, 2.42]) shrub(ctx, left, x, 0.61, 0.52);
@@ -389,7 +411,7 @@ function cottage(ctx, f, left, right, shrub) {
   sash(ctx, left, 7.62, 4.63, 1.25, 1.11, -3.21);
 }
 function ranch(ctx, f, left, right, shrub) {
-  pitched(ctx, right, 0, 10.78, 3.08, 5.17, 0.16, f.L + 0.29, cream, 0xa17961, 0.38);
+  pitched(ctx, right, 0, 10.78, 3.08, 5.17, 0.16, f.L + 0.29, 0xf0efe9, 0x8a6a5a, 0.38);
   sash(ctx, f, 1.27, 0.85, 1.11, 1.77);
   for (const u of [0.83, 2.45]) f.panel(u, 0.87, 0.398, 1.73, 0.17, 0x41323a, ctx.mat.LOUVER);
   entry(ctx, f, 3.78, 0.43, 0.114, cream);
@@ -397,6 +419,7 @@ function ranch(ctx, f, left, right, shrub) {
   f.box(5.35, -0.55, 3.93, 1.87, 0.29, 0.31, brick, ctx.mat.VARIEGATED_BRICK);
   sash(ctx, f, 5.55, 1.32, 3.52, 1.24, 0.129, 3);
   garage(ctx, f, 9.65, 2.98);
+  for (let i = 0; i < 4; i++) f.panel(9.98 + i * 0.62, 1.42, 0.46, 0.3, 0.165, 0x2c3036);
   for (const e of [left, right]) for (const u of [3.7, 7.5]) sash(ctx, e, u, 1.13, 1.04, 1.32);
   if (!ctx.near) return;
   f.box(4.39, 1.38, 0.38, 0.27, 0.27, 0.29, iron);
@@ -440,11 +463,12 @@ export function buildWalnutRow(ctx, site, elevation, shrub) {
     case 'ranch':
       return ranch(ctx, f, l, r, shrub);
     case 'hip':
+      // Photo 5869: two single windows in the street end, the porch round the south corner on a white post.
       hip(ctx, f, -0.34, f.L + 0.68, 2.96, 4.64, 0.37, 26.25, [5.07, 5.06], slate);
-      entry(ctx, f, 2.24, 0.32, 0.12, cream);
-      sash(ctx, f, 4.11, 0.88, 3.87, 1.52, 0.1, 3);
+      for (const x of [2.3, 5.75]) sash(ctx, f, x, 1.02, 1.02, 1.42);
       for (const e of [l, r]) for (const x of [3.79, 8.84, 14.13, 20.06]) sash(ctx, e, x, 1.14, 1.17, 1.31);
-      hip(ctx, f, -0.16, f.L + 0.32, 2.74, 3.21, 2.23, 2.57, [2.19, 1.21], slate);
-      for (const x of [0.15, 4.26, 9.54]) porchPost(ctx, f, x, 2, -0.24, 2.69);
+      entry(ctx, l, l.L - 3.1, 0.32, 0.12, cream);
+      hip(ctx, l, l.L - 5.2, 5.2, 2.74, 3.14, 1.55, 1.7, [1.6, 1.2], slate);
+      for (const x of [l.L - 5, l.L - 0.14]) porchPost(ctx, l, x, 1.32, -0.24, 2.69);
   }
 }

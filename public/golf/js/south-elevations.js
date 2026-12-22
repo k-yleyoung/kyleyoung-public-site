@@ -203,7 +203,8 @@ function house(ctx, s, f, edge) {
     box(w * 0.5 - 2.05, 4.82, 4.1, 0.106, -0.85, 0.18, chalk);
     box(-0.19, 3.53, w + 0.38, 0.18, 0.41, 0.52, chalk);
   }
-  for (const u of [0.27, step - 1.21, step + 1.21, w - 0.27]) {
+  // Photo 5884: the white house has a brick pier at each end, one midway along the rail and one left of the steps.
+  for (const u of [0.27, step - 1.21, azure ? step + 1.21 : 3.62, w - 0.27]) {
     const brick = azure ? 0xaeafa1 : 0x7e483c;
     box(u - 0.271, deck - 0.03, 0.542, 1.14, 0.263, 0.55, brick, azure ? M.BLOCK : M.BRICK, true);
     box(u - 0.34, deck + 1.08, 0.68, 0.122, 0.331, 0.67, chalk, M.STONE, true);
@@ -239,9 +240,13 @@ function house(ctx, s, f, edge) {
     f.face(rail, dark);
     f.face(rail.reverse(), dark);
   }
-  for (const [u, v] of [
+  for (const [u, v] of azure ? [
     [0.32, step - 1.21],
     [step + 1.21, w - 0.25],
+  ] : [
+    [0.32, 3.36],
+    [3.88, step - 1.21],
+    [step + 1.08, w - 0.25],
   ]) {
     box(u, deck + 0.84, v - u, 0.113, 0.041, 0.11, chalk, M.WOOD, true);
     box(u, deck + 0.14, v - u, 0.093, 0.032, 0.09, chalk, M.WOOD, true);
@@ -251,14 +256,19 @@ function house(ctx, s, f, edge) {
       for (let i = u + 0.21; i < v - 0.31; i += 0.461) panel(i, deck + 0.493, 0.238, 0.211, 0.056, 0xa7b1ba);
       panel(u, 0.014, v - u, deck - 0.207, 0.057, 0x2e3c54, M.LATTICE);
     } else {
-      panel(u, 0.043, v - u, deck - 0.24, 0.016, 0x755140, M.LATTICE);
+      panel(u, 0.043, v - u, deck - 0.24, 0.016, 0x4f433c, M.LATTICE);
+      box(u, deck - 0.15, v - u, 0.24, 0.05, 0.08, chalk, M.WOOD, true);
       for (let a = u + 0.19; a < v - 0.06; a += 0.173) box(a, deck + 0.23, 0.074, 0.64, 0.01, 0.066, chalk, M.WOOD);
     }
   }
   door(step - 0.54, deck, 1.06, 2.23, 0.189 - recess, azure ? 0x4f453a : chalk);
   window(step - 1.02, deck + 0.13, 0.41, 2.07, 0.108 - recess, chalk, 1, 4, 0.29);
   window(step + 0.61, deck + 0.13, 0.41, 2.07, 0.108 - recess, chalk, 1, 4, 0.29);
-  window(1.05, deck + 0.64, 3.41, 1.55, 0.128 - recess, chalk, 3, 2, 0.32);
+  if (azure) window(1.05, deck + 0.64, 3.41, 1.55, 0.128 - recess, chalk, 3, 2, 0.32);
+  else {
+    window(3.35, deck + 0.52, 1.75, 1.78, 0.128 - recess, chalk, 2, 2, 0.32);
+    for (const side of [-1, 1]) box(step + side * 1.24 - 0.25, -0.33, 0.5, deck + 0.2, 1.05, 1.02, 0x7e483c, M.BRICK, true);
+  }
   for (const side of [l, right]) {
     const a = side === l ? d - recess - 1.65 : recess + 0.33;
     side.box(a - 0.18, deck + 0.49, 1.63, 1.82, 0.22, 0.24, chalk, M.WOOD, true);
@@ -377,7 +387,7 @@ function storage(ctx, f, s, edge) {
   } else if (key === 'south') {
     f.box(x - 1.35, 3.19, 2.7, 0.88, 0.11, 0.124, 0x18251b);
     f.panel(x - 1.32, 3.87, 2.64, 0.033, 0.133, 0x82ad46);
-    f.panel(x - 1.32, 3.24, 2.64, 0.054, 0.133, 0xc4bd54);
+    f.panel(x - 1.32, 3.21, 2.64, 0.13, 0.133, 0x7fbf3f);
     letters(ctx, f, x - 1.3, 3.36, 2.6, 0.49, 0.127, 'LAUHOFF', '#94db54');
     plant(ctx, f, -0.47, 0.38, false);
   } else {

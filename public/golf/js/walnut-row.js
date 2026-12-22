@@ -1,15 +1,15 @@
-// Eight street elevations on the 400 block of Walnut. The desktop panoramas
+// Eight street elevations on the 400 block of Walnut, colours and openings from photos 5867 to 5870. The desktop panoramas
 // are references only. The first ring vertex identifies the correct extract.
 // Preserve the city's survey alignment pass for the two shifted duplexes.
 const plans = new Map([
   [772384786, ['gallery', 1148, 1151, -14.68, 1889.51, 7.07, 10.91, 0xf6f3e9]],
-  [620407968, ['yellow', 1152, 1155, -14.54, 1923.4, 3.02, 5.54, 0xeee0ae]],
-  [137629916, ['ramps', 1155, 1156, -29.93, 1941.38, 3.33, 5.71, 0xc7b698]],
-  [909470855, ['brick', 1160, 1161, -16.17, 1961.13, 3.14, 5.74, 0xc1ab8b]],
-  [329521647, ['indigo', 1153, 1158, -65.72, 1925.25, 4.03, 7.01, 0x687989]],
+  [620407968, ['yellow', 1152, 1155, -14.54, 1923.4, 3.02, 5.54, 0xe2dccb]],
+  [137629916, ['ramps', 1155, 1156, -29.93, 1941.38, 3.33, 5.71, 0xa1957e]],
+  [909470855, ['brick', 1160, 1161, -16.17, 1961.13, 3.14, 5.74, 0xb3a58e]],
+  [329521647, ['indigo', 1153, 1158, -65.72, 1925.25, 4.03, 7.01, 0x6b7379]],
   [174180727, ['ranch', 1157, 1158, -63.01, 1959.03, 3.08, 5.17, 0xefede3]],
-  [826946724, ['hip', 1159, 1164, -66.48, 1977.2, 2.95, 4.64, 0x999d8f]],
-  [132074920, ['double', 1164, 1162, -65.2, 1994.34, 3.41, 5.47, 0xb27657]],
+  [826946724, ['hip', 1159, 1164, -66.48, 1977.2, 2.95, 4.64, 0x868a84]],
+  [132074920, ['double', 1164, 1162, -65.2, 1994.34, 3.41, 5.47, 0x8f8478]],
 ]);
 export function fitWalnutRow(b) {
   const plan = plans.get(b.id);
@@ -41,7 +41,7 @@ export function fitWalnutRow(b) {
       reverse,
       height,
       tint,
-      material: model === 'double' ? 'VARIEGATED_BRICK' : 'SIDING',
+      material: 'SIDING',
     },
   };
 }

@@ -2438,13 +2438,14 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     const postCol = isHex(b.coverPostColour) ? lin(b.coverPostColour) : trim;
     if (plane && isHex(b.coverCapColour)) planeCover(W, ring, { ...plane, elevation: plane.elevation + .1 }, { col, mat: roofMaterial, trim: lin(b.coverCapColour), thickness: .1 });
     if (detail) {
-      if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'));
+      if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'),
+        (u, v) => Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness)));
       // Modeled posts stay at the recorded cover perimeter, clear of the central bay.
       const halfPost = Number.isFinite(b.coverPostWidth) ? clamp(b.coverPostWidth, 0.07, 0.45) / 2 : 0.05;
       for (const point of b.coverPosts ?? []) {
         if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) continue;
         const [u, v] = fr.toLocal(...point);
-        const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness));
+        const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness)) - (b.pavilion?.look ? .06 : 0);
         const foot = ground(...point);
         if (top > foot + 0.1) W.box3(u - halfPost, u + halfPost, foot - 0.07, top, v - halfPost, v + halfPost, postCol, MAT.PLAIN, { top: false });
       }

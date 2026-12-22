@@ -9,6 +9,22 @@ export const PARK_PAVILIONS = {
   jaycee: 'Jaycee Pavilion',
 };
 
+// Two shelters as photographed from Walnut Street (5854) and Fourth Street (5855); u runs along the roof, v toward the
+// street, in metres. walls: low block walls [u, v, width, depth]. braces: struts from the posts to the eaves, along u or v.
+const LOOKS = {
+  rotary: {
+    columns: [-4.6, -1.55, 1.55, 4.6], tableU: 0.29, post: '#8a5a35', postWidth: 0.2, gable: '#7c5236', emblem: '#d8c34a',
+    walls: [[-3.05, 3.6, 3.7, 0.2], [3.15, 3.6, 3.5, 0.2], [-3.05, -3.62, 3.7, 0.2], [3.15, -3.62, 3.5, 0.2],
+      [4.88, 2.6, 0.2, 1.9], [-4.88, 2.6, 0.2, 1.9], [4.88, -3.15, 0.2, 0.8], [-4.88, -3.15, 0.2, 0.8]],
+    wallTop: 0.75, wall: '#a68f66', hearth: [0, 0.1, 1.7, 0.95], chimney: 0.55, brick: '#6d4338',
+  },
+  kiwanisWest: { columns: [-5.4, -1.8, 1.8, 5.4], ends: [[-5.4, 0], [5.4, 0]], post: '#2f2723', postWidth: 0.17 },
+};
+const srgb = (hex) => [1, 3, 5].map((i) => {
+  const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
 export function pavilionPoint(p, u, v) {
   return [p.x + p.ux * u - p.uz * v, p.z + p.uz * u + p.ux * v];
 }
@@ -50,19 +66,21 @@ export function parkShelter(building) {
     v = (v0 + v1) / 2;
   const p = { key, x: u * ux - v * uz, z: u * uz + v * ux, ux, uz, length: u1 - u0, width: v1 - v0 };
   if (p.length < 5 || p.width < 4) return null;
-  const columns = p.length > 12 ? [-1, 0, 1] : [-1, 1];
-  const posts = columns.flatMap((a) =>
-    [-1, 1].map((b) => [a * (p.length / 2 - 0.42), b * (p.width / 2 - 0.44)])
-  );
-  const tables = [-1, 1].map((side) => [side * p.length * 0.23, p.width * 0.08]);
+  const look = LOOKS[key];
+  const columns = look?.columns ?? (p.length > 12 ? [-1, 0, 1] : [-1, 1]).map((a) => a * (p.length / 2 - 0.42));
+  const posts = [...columns.flatMap((a) => [-1, 1].map((b) => [a, b * (p.width / 2 - 0.44)])), ...(look?.ends ?? [])];
+  const tables = [-1, 1].map((side) => [side * p.length * (look?.tableU ?? 0.23), p.width * 0.08]);
   const solid = (u, v, w, d) => ({ id: building.id, poly: rectangle(p, u, v, w, d) });
   p.solids = [
     ...tables.map(([x, z]) => solid(x, z, 2.12, 1.48)),
-    ...posts.map(([x, z]) => solid(x, z, 0.13, 0.13)),
+    ...posts.map(([x, z]) => solid(x, z, look?.postWidth ?? 0.13, look?.postWidth ?? 0.13)),
+    ...(look?.walls ?? []).map((wall) => solid(...wall)),
+    ...(look?.hearth ? [solid(...look.hearth)] : []),
   ];
   p.stamp = [0, -p.width * 0.28];
   p.solids.push(solid(0, p.stamp[1] - 0.76, 0.59, 0.085));
   p.tables = tables;
+  if (look) Object.assign(p, { look, posts });
   return {
     ...building,
     kind: 'pavilion',
@@ -70,6 +88,7 @@ export function parkShelter(building) {
     door: null,
     pavilion: p,
     coverPosts: posts.map(([x, z]) => pavilionPoint(p, x, z)),
+    ...(look ? { coverPostColour: look.post, coverPostWidth: look.postWidth } : {}),
   };
 }
 
@@ -121,7 +140,8 @@ export function pavilionGround(grid, course, raw, contains) {
 
 // Geometry uses the same oriented rectangles as the physics. Near meshes include the tabletop,
 // slatted seats and a small green passport sign at the edge of the open aisle.
-export function furnishPavilion(W, fr, p, ground, material, wood, steel, green, concrete) {
+// roofAt gives the underside of the roof in the building's own frame.
+export function furnishPavilion(W, fr, p, ground, material, wood, steel, green, concrete, roofAt) {
   const nx = Math.ceil(p.length / 2),
     nz = Math.ceil(p.width / 2);
   const padPoint = (i, j) => {
@@ -166,4 +186,45 @@ export function furnishPavilion(W, fr, p, ground, material, wood, steel, green, 
   box(u, signV, 0.065, 0.065, h - 0.08, h + 1.25, steel);
   box(u, signV, 0.59, 0.065, h + 0.86, h + 1.21, green);
   box(u, signV, 0.37, 0.078, h + 1.036, h + 1.062, wood);
+  if (p.look && roofAt) dressPavilion(W, fr, p, ground, material, box, roofAt);
+}
+
+function dressPavilion(W, fr, p, ground, material, box, roofAt) {
+  const { look } = p, at = (u, v, y) => { const [a, b] = fr.toLocal(...pavilionPoint(p, u, v)); return [a, y, b]; };
+  const roof = (u, v) => { const [a, , b] = at(u, v, 0); return roofAt(a, b); };
+  const both = (points, colour) => { W.face(points, colour, material); W.face([...points].reverse(), colour, material); };
+  const post = srgb(look.post);
+  // Struts from each post up to the eave beam.
+  for (const [u, v] of p.posts)
+    for (const side of [-1, 1]) {
+      const end = u + side * 0.62;
+      if (Math.abs(end) > p.length / 2) continue;
+      const top = Math.min(roof(u, v), roof(end, v)) - 0.07;
+      if (Number.isFinite(top)) both([at(u, v, top - 0.72), at(u, v, top - 0.58), at(end, v, top + 0.02), at(end, v, top - 0.12)], post);
+    }
+  for (const side of [-1, 1]) {
+    const v = side * (p.width / 2 - 0.44), top = roof(0, v);
+    if (Number.isFinite(top)) box(0, v, p.length - 0.3, 0.12, top - 0.2, top - 0.05, post);
+  }
+  for (const [u, v, w, d] of look.walls ?? []) {
+    const h = ground(...pavilionPoint(p, u, v));
+    box(u, v, w, d, h - 0.35, h + look.wallTop, srgb(look.wall));
+  }
+  const eave = p.width / 2 - 0.05;
+  if (look.gable) for (const side of [-1, 1]) {
+    const u = side * (p.length / 2 - 0.12), low = roof(u, eave), high = roof(u, 0);
+    if (!(high > low)) continue;
+    both([at(u, -eave, low - 0.05), at(u, eave, low - 0.05), at(u, 0, high - 0.03)], srgb(look.gable));
+    const y = low + (high - low) * 0.42, disc = Array.from({ length: 10 }, (_, i) => {
+      const a = (i * Math.PI) / 5;
+      return at(u + side * 0.03, Math.cos(a) * 0.32, y + Math.sin(a) * 0.38);
+    });
+    if (side === 1) both(disc, srgb(look.emblem));
+  }
+  if (look.hearth) {
+    const [u, v, w, d] = look.hearth, h = ground(...pavilionPoint(p, u, v)), ridge = roof(u, 0), brick = srgb(look.brick);
+    box(u, v, w, d, h - 0.1, h + 1.35, brick);
+    box(u, 0, 1.4, 0.8, h + 1.35, ridge + look.chimney, brick);
+    box(u, 0, 1.5, 0.9, ridge + look.chimney, ridge + look.chimney + 0.07, srgb('#8b8378'));
+  }
 }

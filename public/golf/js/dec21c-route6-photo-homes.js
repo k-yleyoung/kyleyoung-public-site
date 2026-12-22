@@ -885,10 +885,13 @@ picture(5304, 'Ryan Lane', [1047.0, 2964.57], [
   }],
 ]);
 picture(5305, 'Ryan Lane', [1047.0, 2964.57], [
-  // Pale blue-grey ribbed steel shed at the lane bend (2013): dark open bay in the gable, a dark sliding door at the far end of the side wall.
+  // Horton Auto Repair at the lane bend (2013, 5858): pale blue-grey ribbed steel, the red lettering and a dark board over a plain door, two small windows, the tall
+  // open bay right of the middle, a dark sliding door at the far end of the side wall.
   [926663158, {
-    extra: { workshop: null }, maxDistance: 68, parts: [S(-9.5, 9.6, -11.8, 11.8, 5.1, 7.9, 'gable', 'v')], style: steel('#b9c2cd', '#d9dcdf', '#a7afb8'), fit: { ...base(.15), ...shop },
-    add: [overhead(.73, 3.2, 3.5, 'front', '#34373b'), glass('front', .43, 1.6, .9, .8, '#5a5f66', [2, 1]), boards('front', .49, .61, 2.1, 3.3, '#cdbfb7', 'plain'), ...[.37, .9].map(u => ({ ...glass('front', u, .8, 4.7, .7, '#dfe3e6'), gable: true })), overhead(.93, 2.4, 3.6, 'right', '#54555a')],
+    extra: { workshop: null }, maxDistance: 68, parts: [S(-9.5, 9.6, -11.8, 11.8, 5.1, 7.9, 'gable', 'v')], style: steel('#b9c2cd', '#d9dcdf', '#a7afb8'), fit: { ...base(.15), ...shop, streetDetails: [front(S, -9.5, 9.6, 11.82, (g, f) => {
+      g.quad(f, 6.35, 3.02, 2.75, .8, .02, '#cbced2').label(f, 6.75, 3.42, 1.95, .36, .04, 'HORTON', '#8c3b35').label(f, 6.42, 3.04, 2.6, .34, .04, 'AUTO REPAIR', '#8c3b35').box(f, 6.15, 2.5, 3.15, .45, .05, .05, '#33363d');
+      g.quad(f, 3.75, 5.25, .85, .9, .02, '#8f979f').quad(f, 3.8, 5.3, .75, .8, .03, '#b9c2cd', 'METAL'); }, { at: null })] },
+    add: [overhead(.63, 4.3, 4.3, 'front', '#2b2d30'), glass('front', .075, .6, 1.6, .45, '#e3e6e8', [2, 1]), glass('front', .272, 1.8, 1.15, .9, '#5a5f66', [2, 1]), man(.425, 'front', '#c4ccd4'), overhead(.93, 2.4, 3.6, 'right', '#54555a')],
   }],
 ]);
 
