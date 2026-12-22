@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
-import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { buildInterior, disposeInterior, interiorSteps } from '../../public/golf/js/interior-view.js';
 import { buildInterior as enterRoom } from '../../public/golf/js/rooms.js';
 import { PLACE_KINDS, isMain, placeFor } from '../../public/golf/js/place-rooms.js';
 import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
@@ -115,7 +115,7 @@ function standIn({ parallel = true } = {}) {
   const r = { linked: false, target: 'post', programs, lights, info: { programs }, properties: { get: (m) => ({ currentProgram: seen.get(m) }) }, extensions: { get: () => parallel ? {} : null },
     getRenderTarget: () => r.target, setRenderTarget: (t) => { r.target = t; }, compile(object, camera, stage) {
       assert.equal(r.target, null, 'rooms are drawn to the canvas, not into the post pipeline');
-      const lamps = [0, 0, 0], found = new Set(); stage.traverseVisible((o) => { if (o.isPointLight) lamps[0]++; if (o.isSpotLight) lamps[1]++; if (o.isHemisphereLight) lamps[2]++; });
+      const lamps = [0, 0, 0], found = new Set(); stage.traverseVisible((o) => { if (!o.layers.test(camera.layers)) return; if (o.isPointLight) lamps[0]++; if (o.isSpotLight) lamps[1]++; if (o.isHemisphereLight) lamps[2]++; });
       if (`${lamps}` !== `${lights.at(-1)}`) lights.push(lamps);
       object.traverse((o) => { if (!o.material) return; found.add(o.material); const key = `${o.material.uuid} ${lamps}`; let p = programs.find((q) => q.key === key); if (!p) programs.push(p = { key, asked: 0, used: 0, isReady: () => (p.asked++, r.linked), getUniforms: () => p.used++ }); seen.set(o.material, p); });
       return found;
@@ -180,6 +180,51 @@ test('a room is drawn once its programs have linked; until then nothing waits an
   assert.equal(plain.show(room), true);
   assert.ok(old.programs.every((p) => !p.asked));
 }));
+
+test('a big room is built over several street frames, drawn once out of sight and only then entered', () => withPen(async () => {
+  const r = standIn(), rooms = new RoomPrograms(r, roomScene(), new THREE.PerspectiveCamera()), drawn = [];
+  let view = new THREE.Vector4(0, 0, 1280, 760), clock = 0;
+  Object.assign(r, { getViewport: (v) => v.copy(view), getScissor: (v) => v.copy(view), getScissorTest: () => false, setScissor() {}, setScissorTest() {},
+    setViewport: (x, y, w, h) => { view = x.isVector4 ? x.clone() : new THREE.Vector4(x, y, w, h); },
+    render: (stage, eye) => stage.traverse((o) => { if (o.isMesh && o.layers.test(eye.layers)) drawn.push([o.name, view.z, r.target]); }) });
+  const steps = function* (n) {
+    const group = new THREE.Group(); group.add(new THREE.PointLight());
+    for (let i = 0; i < n; i++) { clock += 5; const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()); mesh.name = `part ${i}`; group.add(mesh); yield; }
+    return { group };
+  };
+  const entered = [], player = { x: 5, z: 5 }, roam = (n) => ({ player, interiorWarmup: rooms, roomSteps: () => steps(n), enterInterior: (b, room) => { entered.push([b, room.group.children.length]); return true; } });
+  const open = (b, n) => Roam.prototype.openRoom.call(roam(n), b), frame = async () => { rooms.near(player.x, player.z, []); await null; }, now = performance.now;
+  performance.now = () => clock;
+  try {
+    const small = { id: 1 }, big = { id: KINGDOM_ID }, left = { id: 3 };
+    assert.equal(open(small, 2), true);
+    assert.deepEqual(entered, [[small, 3]], 'a small one in the frame its door is opened');
+    assert.equal(open(big, 9), true);
+    assert.equal(open(big, 9), true, 'pressing again changes nothing');
+    assert.equal(entered.length, 1);
+    let frames = 0; while (!r.programs.length && frames < 20) { await frame(); frames++; }
+    assert.ok(frames >= 3 && frames < 9, `${frames} frames to build it`);
+    assert.deepEqual(r.lights.at(-1), [1 + LAMPS[0], 0, 1], 'lit as its set is; its own lamp is not counted twice');
+    await frame(); assert.equal(drawn.length, 0, 'nothing is drawn before its program has linked');
+    r.linked = true; await frame();
+    assert.deepEqual(drawn.map(([name]) => name).sort(), Array.from({ length: 9 }, (_, i) => `part ${i}`), 'each object once');
+    assert.ok(drawn.every(([, width, target]) => width === 2 && target === null), 'into a corner of the canvas');
+    assert.deepEqual([view.z, r.target], [1280, 'post']);
+    assert.deepEqual(entered.at(-1), [big, 10]);
+    // Somebody who walks off is not pulled back in, and a driver that never answers does not keep the door shut.
+    r.linked = false; open(left, 9); for (let i = 0; i < 8; i++) await frame();
+    clock += 1100; player.x = 40; await frame();
+    assert.equal(rooms.door, null); assert.equal(entered.length, 2);
+  } finally { performance.now = now; }
+}));
+
+test('the biggest rooms are built in many steps', () => {
+  for (const id of [855101782, 754552199, 389998617, 382]) {
+    const b = world.course.buildings.find((q) => q.id === id), steps = interiorSteps(layoutFor(b, id >>> 0), { world, exit: exitPoint(b), night: 0 });
+    let n = 0, step; do { step = steps.next(); n++; } while (!step.done);
+    assert.ok(n >= 40, `${b.venueName ?? b.name}: ${n}`); disposeInterior(step.value);
+  }
+});
 
 test('every room built by hand has the lamps its set of programs is made for', () => {
   const want = { common: [0, 0], market: [0, 0], few: [LAMPS[0], 0], many: [LAMPS[1], 0], club: [1, 2] }, seen = new Set();

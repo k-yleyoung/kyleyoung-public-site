@@ -57,7 +57,7 @@ const LEGACY_LOOK = { rack: 'gondola', fridge: 'cooler', counter: 'till', booth:
  * @param {{world?: object, night?: number, exit?: number[]}} around the city outside: its world, how dark it is, the real way out
  * @param {object} legacy interior-view.js's older prop builders by kind, for fixtures without a look
  */
-export function buildPlace(layout, around = {}, legacy = {}) {
+export function* placeSteps(layout, around = {}, legacy = {}) {
   const place = layout.place, H = layout.wallHeight ?? CUT, night = Math.min(1, Math.max(0, around?.night ?? 0));
   const print = new Print(layout.props.some((p) => p.look === 'gondola' || p.look === 'cooler'));
   const m = new RoomMesher(print), over = new RoomMesher(print), glow = new RoomMesher(print), overGlow = new RoomMesher(print);
@@ -76,15 +76,16 @@ export function buildPlace(layout, around = {}, legacy = {}) {
   const panes = storefront({ doors, walls }, shopFront.windows ?? 'shop').filter((p) => p.head < H - 0.1);
   const S = { layout, place, H, A, B, Q, rooms, props, doors, exit, fins, panes, main, print, m, over, glow, overGlow, night };
   home();
-  floors(S); wallsOf(S, walls); ceilings(S); fronts(S); dress(S);
+  yield; floors(S); yield; wallsOf(S, walls); yield; ceilings(S); fronts(S); yield; dress(S);
 
   // Furniture, in its own frame.
-  layout.props.forEach((p, n) => {
+  for (const [n, p] of layout.props.entries()) {
+    yield;
     const side = Math.abs(Math.sin(p.rot)) > 0.5, L = side ? p.d : p.w, Dp = side ? p.w : p.d;
     const look = LOOKS[p.look] ?? LOOKS[LEGACY_LOOK[p.kind]];
     m.at(p.x, p.z, p.rot); glow.at(p.x, p.z, p.rot);
     if (look) { const q = { n, goods: p.kind === 'rack' ? place.goods?.[n % place.goods.length] : undefined, ...p }; if (q.goods === undefined) delete q.goods; look(m, L, Dp, p.h, q, glow); } else { const sub = new Mesher(), make = legacy[p.kind]; if (make) make(sub, L, Dp, p.h, place.seed + n, null, p); else sub.box(L, p.h, Dp, 0, p.h / 2, 0, tone(0x9a6b45)); m.take(sub, p.x, p.z, p.rot); }
-  });
+  }
   home();
 
   const plan = lightPlan(rooms, fins.map((f) => f.ceiling ?? 'grid'));
@@ -92,10 +93,14 @@ export function buildPlace(layout, around = {}, legacy = {}) {
   drawFittings(over, overGlow, plan.filter((q) => { const r = rooms[q.room]; return fins[q.room].ceiling !== 'tray' || Math.abs(q.x - r.x) > r.w * 0.26 + q.w / 2 || Math.abs(q.z - r.z) > r.d * 0.26 + q.d / 2; }), H);
   const placed = (q) => ({ ...q, x: q.x * qc - q.z * qs, z: q.x * qs + q.z * qc }), facing = (q) => ({ ...placed(q), fx: q.fx * qc - q.fz * qs, fz: q.fx * qs + q.fz * qc });
   const lights = plan.map(placed), day = panes.map(facing), light = { fill: place.finish.ceiling === 'black' ? 0.4 : 0.57, day: 1 - night };
+  yield;
   bakeFittings(m, lights, H, day, light);
+  yield;
   bakeFittings(over, lights, H, day, { ...light, ceiling: 0.17 });
+  yield;
   m.append(glow); over.append(overGlow);
   street(S, over, around, back);
+  yield;
 
   const group = new THREE.Group(), map = print.texture(), mats = placeMaterials(map);
   group.name = 'interior';
