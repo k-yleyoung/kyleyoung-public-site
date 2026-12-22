@@ -644,9 +644,11 @@ export function buildRoads(world, tex) {
         float laneFade = smoothstep(0.35, 4.0, clearance);
         // Where no kerb holds the pavement its edge is broken: leave the ragged margin to the ground.
         float fray = 9.0;
-        float openEdge = (x < 0.0 ? vJoinSurface.z : vJoinSurface.w) / 255.0 * smoothstep(0.0, 1.5, clearance);
+        float beside = (x < 0.0 ? vJoinSurface.z : vJoinSurface.w) / 255.0, openEdge = beside * smoothstep(0.0, 1.5, clearance);
         if (!lined && openEdge > 0.02 && style != 4.0 && style != 7.0) {
           float loose = surf > 1.5 && surf < 4.5 ? (surf < 2.5 ? 0.30 : surf < 3.5 ? 0.34 : 0.24) : surf < 0.5 ? 0.17 : 0.05;
+          // Against other paving (a lot, a drive) it keeps its whole width: that paving ends at the mapped edge.
+          loose = mix(0.03, loose, smoothstep(0.35, 0.95, beside));
           fray = matFray(hw - abs(x), loose, fw);
           if (fray < 0.0) discard;
           fray = mix(3.0, fray, openEdge);

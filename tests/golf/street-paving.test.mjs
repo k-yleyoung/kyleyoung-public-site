@@ -11,6 +11,7 @@ import { buildRoads, drawnRoads, surfaceOf } from '../../public/golf/js/roads.js
 import { ARROWS, CROSSINGS, LANE_LINES, STOP_BARS, streetMarkings } from '../../public/golf/js/street-markings.js';
 import { washingtonMarkings } from '../../public/golf/js/washington-crossings.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { paintServiceLanes } from '../../public/golf/js/worldview.js';
 
 const city = await loadCityWorld(new URL('../../public/golf/data2/', import.meta.url).href, null, async url => new Response(await readFile(new URL(url))));
 
@@ -202,4 +203,21 @@ test('the shared paving code reads one texture, and the cheap path skips it', ()
   const turns = [...MAT_PAVING_GLSL.matchAll(/matP3 = texture(?:Grad)?\(tile, (mat2\(0\.9231, 0\.3846,|m3) /g)];
   assert.equal(turns.length, 2);
   assert.match(MAT_ROAD_GLSL, /#ifdef MAT_OFF/);
+});
+
+test('lanes behind shops keep their mapped width on the ground, whatever the coarse atlas says', () => {
+  const strokes = [], calls = [];
+  let line = [];
+  const ctx = { canvas: { width: 2048, height: 1024 }, save: () => calls.push('save'), restore: () => calls.push('restore'),
+    scale: (...v) => calls.push(v), translate: (...v) => calls.push(v), beginPath: () => { line = []; }, moveTo: (...p) => line.push(p), lineTo: (...p) => line.push(p),
+    stroke() { strokes.push({ line, width: ctx.lineWidth, how: `${ctx.globalCompositeOperation} ${ctx.strokeStyle}` }); } };
+  paintServiceLanes(ctx, { course: { roads: [{ kind: 'residential', pts: [[0, 0], [9, 0]], width: 7 }] } });
+  assert.deepEqual(calls, [], 'streets have their own mesh');
+  paintServiceLanes(ctx, city);
+  const lanes = city.course.roads.filter(({ kind }) => kind === 'service'), { minX, minZ, maxX, maxZ } = city.bounds;
+  assert.ok(lanes.length > 500);
+  assert.deepEqual(calls, ['save', [2048 / (maxX - minX), 1024 / (maxZ - minZ)], [-minX, -minZ], 'restore']);
+  // Hard surface goes up and turf goes down; neither touches the green channel, the atlas's tone of the paving.
+  assert.deepEqual([...new Set(strokes.map(({ how }) => how))], ['lighten #ff0000', 'darken #ffff80']);
+  for (const pass of [strokes.slice(0, lanes.length), strokes.slice(lanes.length)]) assert.deepEqual(pass.map(({ line, width }) => [line, width]), lanes.map(({ pts, width }) => [pts, width]));
 });

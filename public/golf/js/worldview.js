@@ -81,6 +81,31 @@ export function paintGrassVerges(ctx, world) {
   ctx.restore();
 }
 
+// Lanes behind shops and through lots have no mesh of their own. The atlas holds 2 m a pixel, so
+// it lost their edges: lawn showed between a lane and the lot beside it. Paint them at their mapped width.
+export function paintServiceLanes(ctx, world) {
+  const lanes = world.course.roads?.filter(({ kind, pts }) => kind === 'service' && pts?.length > 1) ?? [];
+  if (!lanes.length) return;
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  ctx.save();
+  ctx.scale(ctx.canvas.width / (maxX - minX), ctx.canvas.height / (maxZ - minZ));
+  ctx.translate(-minX, -minZ);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  // tFinish: hard surface, then no turf. The atlas's own tone of the paving stays.
+  for (const [operation, colour] of [['lighten', '#ff0000'], ['darken', '#ffff80']]) {
+    ctx.globalCompositeOperation = operation;
+    ctx.strokeStyle = colour;
+    for (const { pts, width } of lanes) {
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(...pts[0]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // The far fields and airfield keep their aerial, terrain, shadows and
 // collision map on first draw. Fetch the close-up masks on approach.
 export function surfaceStream(load) {
@@ -193,6 +218,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
         ctx.rect(x, first, w, last - first);
         ctx.clip();
         paintFields(ctx, world, null, true);
+        paintServiceLanes(ctx, world);
         paintGrassVerges(ctx, world);
         ctx.restore();
       } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
@@ -201,7 +227,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
-  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintGrassVerges(ctx, world); }
+  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintServiceLanes(ctx, world); paintGrassVerges(ctx, world); }
   if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;
