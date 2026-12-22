@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { asBuilt } from '../../public/golf/js/gpu-release.js';
 import { buildCanopyShadows } from '../../public/golf/js/canopy-shadows.js';
+import { SurfaceTiles } from '../../public/golf/js/surface-tiles.js';
 import { addHomeSites } from '../../public/golf/js/home-listings.js';
 import { towerBase } from '../../public/golf/js/local-tower.js';
 import { wtcBase } from '../../public/golf/js/local-wtc.js';
@@ -39,4 +40,14 @@ test('what lost graphics build again equals the first, although the game has cha
   });
   // The fault this guards against: from the changed city the picture has another scale.
   assert.notDeepEqual(shade(world).uniforms.uCanopyHeights.value, first.shade.uniforms.uCanopyHeights.value);
+});
+
+test('the copy kept for lost graphics does not hold on to the plain ground grid once the game has packed it', () => {
+  const plain = new Uint8Array(64 * 32).fill(3), world = { surface: plain, course: { buildings: [] } }, built = asBuilt(world);
+  assert.equal(built.surface, plain);
+  world.surface = new SurfaceTiles(plain, 64, 32);
+  assert.equal(built.surface, world.surface);
+  assert.ok(built.surface.pack());
+  assert.equal(built.surface.raw, null);
+  assert.equal(built.surface.at(40, 20), 3);
 });

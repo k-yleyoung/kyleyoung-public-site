@@ -754,7 +754,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       if (items[i].type === 'surveyed-pavement') yield* pavementSteps(buf, world, items[i]);
       else signs.push(...buildStreetItems(buf, world, [items[i]]));
       if (i % 16 === 15 || i === items.length - 1) addBatch(batches, buf.idx.length);
-      if (i % 4 === 3) yield;
+      yield; // most take microseconds, a playground 10 ms
     }
     const kit = buf.idx.length ? yield* meshSteps([buf], streetMat, batches, `street ${bt.key}`, true) : null;
     const lettering = yield* signSteps(signs, makeCanvas);

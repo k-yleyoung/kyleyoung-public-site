@@ -65,7 +65,7 @@ import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
-import { buildInterior, disposeInterior } from './interior-view.js';
+import { buildInterior, createFray, disposeInterior, interiorRemote, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -92,7 +92,6 @@ import { CircuitTrial, circuitGap, circuitGoalText, circuitVehicle, formatCircui
 import { CircuitView } from './circuit-view.js';
 import { canRobPedestrian, PED_REACH, PUNCH_SECONDS } from './street-encounters.js';
 import { roundLength } from './rules.js';
-import { InteriorFray, interiorRemote } from './interior-fray.js';
 import { DestructionView } from './destruct-view.js';
 import { FireSystem } from './fire-system.js';
 import { CarTheft } from './car-theft-play.js';
@@ -981,7 +980,7 @@ export class Roam {
   othersNear(v) {
     const out = this._othersNear ??= [];
     out.length = 0;
-    for (const o of this.vehicles.values()) if (o !== v && !(Math.abs(o.y - v.y) > 2.5) && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
+    for (const o of this.vehicles.values()) if (Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30 && o !== v && !(Math.abs(o.y - v.y) > 2.5)) out.push(o);
     for (const c of this.systems.traffic.cars) if (Math.abs(c.x - v.x) < 30 && Math.abs(c.z - v.z) < 30) out.push(c);
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
     this.trains?.appendOthers(v, out); // train-roam.js: train cars are solid
@@ -1271,7 +1270,10 @@ export class Roam {
     const copVehicles = [];
     const copBodies = [];
     if (units.length) {
-      const near = (o) => units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; // round all the units: most of the town is out at once
+      for (const { vehicle: { x, z } } of units) { x0 = Math.min(x0, x - 46); x1 = Math.max(x1, x + 46); z0 = Math.min(z0, z - 46); z1 = Math.max(z1, z + 46); }
+      const near = (o) => !(o.x < x0 || o.x > x1 || o.z < z0 || o.z > z1)
+        && units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
       if (v && v.kind !== 'heli') copVehicles.push(v);
       for (const c of this.systems.traffic.cars) if (near(c)) copVehicles.push(c);
       for (const u of this.vehicles.values()) if (u !== v && u.kind !== 'heli' && near(u)) copVehicles.push(u);
@@ -2379,6 +2381,7 @@ export class Roam {
     const p = this.player;
     if (!b || !this.canEnter(b) || p.mode !== 'foot') return false;
     if (this.local?.crime.takeOver(b)) return true;
+    if (!roomsReady()) return this.enterWhenLoaded(b);
     const exit = this.doorById.get(b.id).exit;
     const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
     const env = interiorEnv(layout);
@@ -2415,6 +2418,15 @@ export class Roam {
       const viewKey = this.input.touch ? 'Camera' : this.device === 'pad' ? 'Right stick' : 'V';
       this.hud.showNotice((b.golfClub ? b.name : core.buildingLabel(b)) + ' · ' + viewKey + ' for overhead view');
     }
+    return true;
+  }
+
+  /** In the first seconds of a visit the rooms can still be downloading (rooms.js): go in then, unless the player left. */
+  enterWhenLoaded(b) {
+    const { x, z } = this.player;
+    this.hud.showNotice('Opening the door…');
+    loadRooms().then(() => { if (Math.hypot(this.player.x - x, this.player.z - z) < 3) this.enterInterior(b); },
+      () => this.hud.showNotice('The door will not open. Check your connection and try again.'));
     return true;
   }
 
@@ -3048,7 +3060,7 @@ export class Roam {
         inside.visitorLayout = inside.layout;
       }
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
-      (inside.fray ??= new InteriorFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
+      (inside.fray ??= createFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
       gunplay.frameGunfire(this, inside);
       if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
@@ -3206,8 +3218,18 @@ export class Roam {
     this.postcards?.finishFrame();
   }
 
+  /**
+   * Height in pixels of what the city is drawn into, for effects that size themselves in pixels. The pipeline may draw it
+   * smaller than the canvas (city-lighting.js); the driver's-eye view and rung 2 draw at the canvas's own size.
+   */
+  get drawnHeight() {
+    const own = this.cam?.cockpitActive || (this.weatherFrame?.graphicsRung ?? 0) >= 2;
+    return (this.renderer?.domElement?.height || innerHeight) * (own ? 1 : this.lighting?.scale ?? 1);
+  }
+
   setPixelScale() {
-    const h = this.renderer.domElement.height || innerHeight;
+    this.lighting?.ease?.(this.weatherFrame.graphicsRung); // city.js calls this when the rung changes
+    const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
 

@@ -252,6 +252,8 @@ test('on a touch screen the Roadster flies with Lift, Hold, Boost and Flip above
   assert.equal(roadster.pad.style.display, 'grid');
   assert.equal(roadster.pad.style.bottom, '200px');
   assert.equal(roadster.pad.style.gridTemplateColumns, 'repeat(4,47px)', 'the row ends where the dash begins');
+  assert.match(roadster.pad.style.cssText, /pointer-events:none/, 'the Radio button under the row can be tapped');
+  assert.match(press('Lift').style.cssText, /pointer-events:auto/);
   r.touch.plan.buttons.gas = { x: 280, w: 66 }; // a 360 px phone: no room for four fingers side by side
   tick();
   assert.equal(roadster.pad.style.gridTemplateColumns, 'repeat(2,58px)');

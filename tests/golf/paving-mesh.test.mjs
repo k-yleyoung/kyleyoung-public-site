@@ -23,9 +23,9 @@ const cases = [
   ['an island', box(0, 0, 40), [box(11.3, 12.4, 9)]], ['openings over the rim and each other', angle, [box(-5, 10, 12), box(3, 14, 9, 14), box(20.2, 7.1, 1), box(17, 19, 4)]],
   ['a building with a wing', box(-2, -2, 44), [[[5, 5], [25, 5], [25, 14], [15, 14], [15, 30], [5, 30]]]],
 ];
-function build(world, poly, openings) {
+function build(world, poly, openings, lift = LIFT) {
   const top = [], edge = [];
-  broadPaving((points, uvs, down) => { assert.equal(uvs.length, points.length); assert.ok(points.flat().every(Number.isFinite)); (down ? edge : top).push(points); }, world, poly, openings, LIFT);
+  broadPaving((points, uvs, down) => { assert.equal(uvs.length, points.length); assert.ok(points.flat().every(Number.isFinite)); (down ? edge : top).push(points); }, world, poly, openings, lift);
   return { top, edge };
 }
 const area = p => p.reduce((s, [x, , z], i) => { const q = p[(i + 1) % p.length]; return s + x * q[2] - q[0] * z; }, 0) / 2;
@@ -53,14 +53,15 @@ test('it follows the lawn within a few centimetres, on a bank and on rough groun
   }
 });
 
-test('the open edge is closed into the ground all the way round, facing out', () => {
+test('an edge that stands high is closed into the ground all the way round, facing out', () => {
+  const HIGH = .12;
   for (const world of [flat, slope]) for (const [name, poly, openings] of cases) {
-    const { edge } = build(world, poly, openings);
+    const { edge } = build(world, poly, openings, HIGH);
     let length = 0;
     for (const [a, b, c, d] of edge) {
       const l = Math.hypot(b[0] - a[0], b[2] - a[2]), nx = -(b[2] - a[2]) / l, nz = (b[0] - a[0]) / l, x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2;
       length += l;
-      assert.ok(Math.abs(a[1] - lawn(world, a[0], a[2]) - LIFT) < .03 && c[1] < lawn(world, c[0], c[2]) - .05 && d[1] < lawn(world, d[0], d[2]) - .05, name);
+      assert.ok(Math.abs(a[1] - lawn(world, a[0], a[2]) - HIGH) < .03 && c[1] < lawn(world, c[0], c[2]) - .015 && d[1] < lawn(world, d[0], d[2]) - .015, name);
       const paved = (x, z) => inside(x, z, poly) && !openings.some(o => inside(x, z, o));
       const sign = (b[2] - a[2]) * (d[1] - a[1]) !== 0 || (b[0] - a[0]) !== 0 ? 1 : 0;
       assert.ok(sign && paved(x + nx * .03, z + nz * .03) !== paved(x - nx * .03, z - nz * .03), `${name}: an edge stands inside the paving`);
@@ -88,5 +89,6 @@ test('squares of different sizes share their corners, so no crack opens between 
 test('flat ground costs next to nothing', () => {
   const { top, edge } = build(flat, box(0, 0, 64), []);
   assert.equal(top.length, 16);
-  assert.equal(edge.length, 16);
+  assert.equal(edge.length, 0, 'an edge of a few centimetres needs no side');
+  assert.equal(build(flat, box(0, 0, 64), [], .12).edge.length, 16);
 });

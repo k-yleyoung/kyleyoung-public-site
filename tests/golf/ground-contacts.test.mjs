@@ -51,4 +51,5 @@ test('prints turn with a low sun and stop before they outgrow a soft edge', () =
   assert.ok(Math.hypot(evening.x, evening.z) <= 3.2 * 1.5 * .74 + 1e-4, 'but never past three body heights');
   assert.equal(noon.weight, 3, 'a car is marked as a closed body');
   assert.match(contacts.mesh.material.fragmentShader, /daylight=.*\*vPrint;/, 'the cascades replace the print, not the contact');
+  assert.match(contacts.mesh.material.fragmentShader, /gl_FragColor=vec4\(0\.0,0\.0,0\.0,/, 'shade never lightens a dark road');
 });

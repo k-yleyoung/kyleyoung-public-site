@@ -106,6 +106,7 @@ test('the ground view builds lit paving, lamps and the parked N5807R only when t
   assert.ok(view.active && view.stats.triangles > 10000 && view.stats.lamps > 100);
   const plane = view.group.getObjectByName(FAMILY_PLANE);
   assert.ok(plane, 'N5807R stands in its bay');
+  plane.traverse((o) => assert.ok(!o.castShadow, 'no sun shadow on the floor of a hangar whose roof casts none'));
   plane.updateMatrixWorld(true);
   const p = plane.getWorldPosition(plane.position.clone());
   assert.ok(Math.hypot(p.x - FAMILY_HANGAR.parked[0], p.z - FAMILY_HANGAR.parked[1]) < 1e-6);

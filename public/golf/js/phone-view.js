@@ -123,7 +123,21 @@ export class PhoneView {
     this.portrait = portrait;
     this.holder.style.right = touch && !portrait ? (vw * 0.5 - deep / 2 * s) + 'px' : this.firstPerson && !portrait ? (vw * 0.1) + 'px' : '';
     this.holder.style.bottom = side ? '7px' : this.firstPerson && !portrait ? (vh * 0.07) + 'px' : '';
+    this.makeRoom(vw, vh, s, touch, side, portrait);
     this.place();
+  }
+
+  /**
+   * Where the city's banner can stand while the phone is out (golf.css, gta-ui.css): on a computer it ends left of
+   * the phone, `--ph-beside` from the window's right side; on a touch screen it goes above, if it fits (`ph-above`).
+   */
+  makeRoom(vw, vh, s, touch, side, portrait) {
+    const css = globalThis.getComputedStyle?.(document.body), safe = (edge) => parseFloat(css?.getPropertyValue('--safe-' + edge)) || 0;
+    const held = this.firstPerson && !portrait, lean = held ? 0.1 : 0.03; // the phone leans: its top reaches further left
+    const right = held ? vw * 0.1 : 26 + safe('r'), bottom = held ? vh * 0.07 : 18 + safe('b');
+    document.body.style.setProperty('--ph-beside', Math.ceil(right + s * (300 + 640 * lean) + 16) + 'px');
+    const free = vh - bottom - s * (640 + (held ? 24 : 0)) - safe('t');
+    document.body.classList.toggle('ph-above', touch && !side && free >= (vw >= 700 ? 44 : 73)); // one line, or three on a phone
   }
 
   /** Hand-held sway while walking (pixels and degrees); cheap: only rewritten when it moves. */

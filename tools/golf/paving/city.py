@@ -1,11 +1,13 @@
 """Helpers: read the exported map (export.mjs) and mosaic any rectangle of aerial and surface codes at 3 px/m."""
-import json, os
+import gzip, json, os
 import numpy as np
 from PIL import Image, ImageDraw
 W=os.environ.get('PAVING_DIR','/tmp/paving')+'/before'
 G=os.path.dirname(os.path.abspath(__file__))+'/../../../public/golf/data2/'
 M=json.load(open(W+'/world.json')); PX=3
 _im={}
+def raster(f):   # the exports may lie compressed
+    p=f'{W}/{f}'; return np.fromfile(p,np.uint8) if os.path.exists(p) else np.frombuffer(gzip.open(p+'.gz').read(),np.uint8)
 def tile_rgb(t):
     f=t['file']
     if f not in _im:
@@ -23,7 +25,7 @@ def mosaic(x0,z0,x1,z1):
         ph=tile_rgb(t); top=t['photoZ'] if t.get('photoZ') is not None else t['row']*256-1900
         px,py=int(round((a0-t['photoX'])*PX)),int(round((b0-top)*PX))
         blk=ph[py:py+m,px:px+n]; rgb[dy:dy+blk.shape[0],dx:dx+blk.shape[1]]=blk
-        s=np.fromfile(f"{W}/{t['raster']}",np.uint8).reshape(t['h'],t['w']); sx,sy=int(round((a0-t['x0'])*PX)),int(round((b0-t['z0'])*PX))
+        s=raster(t['raster']).reshape(t['h'],t['w']); sx,sy=int(round((a0-t['x0'])*PX)),int(round((b0-t['z0'])*PX))
         blk=s[sy:sy+m,sx:sx+n]; sf[dy:dy+blk.shape[0],dx:dx+blk.shape[1]]=blk
     return rgb,sf
 def overlay(x0,z0,x1,z1,scale=1,extra=None,rows=False):

@@ -1,7 +1,8 @@
 """Takes the old grey patches out of the 2 m ground-finish maps. They stood in for paving before it was surveyed; now every
 piece is drawn to its own outline, and a patch beside it shows on the lawn. A hard cell goes where
   - a drawn piece of paving touches it but does not cover it, or
-  - it lies within 4 m of one, uncovered, and the aerial shows no paving there, or
+  - it lies within 4 m of one, uncovered, and is no paved gap between two pieces, or
+  - it is part of a small island joined to no paving, road or building, or
   - it lies on its own with neither the survey nor the aerial to back it,
 unless it lies amid open paving that has not been drawn yet.
 Run it again after outlines change:  node --import ./tests/golf/three-register.mjs tools/golf/paving/cells.mjs /tmp/cells.bin
@@ -9,6 +10,7 @@ Run it again after outlines change:  node --import ./tests/golf/three-register.m
 aerial-paving.png is the share of paving the aerial survey shows (classify.py), white where it is half a cell or more."""
 import os, sys, numpy as np
 from PIL import Image
+from scipy import ndimage
 HERE = os.path.dirname(os.path.abspath(__file__)); D = os.environ.get('MAPS', HERE + '/../../../public/golf/data2/')
 X0, Z0, X1, Z1 = -2752, -2924, 5696, 4756; W, H = (X1 - X0) // 2, (Z1 - Z0) // 2
 MAPS = [('ground-finish.webp', -960, -1900, 560, 1240), ('west-chillicothe/ground-finish.webp', -1472, -1900, -960, 2708), ('green-hills/ground-finish.webp', 560, -1900, 1440, 1240),
@@ -25,10 +27,19 @@ for f, x0, z0, x1, z1 in MAPS:
 # Cars, shade and stacked goods hide paving from the aerial: what lies amid open paving that nobody has drawn stays grey.
 bare = np.pad((paved & ~covered).astype(np.int32), ((5, 4), (5, 4))).cumsum(0).cumsum(1); amid = bare[9:, 9:] - bare[:-9, 9:] - bare[9:, :-9] + bare[:-9, :-9]
 yard = np.zeros((H, W), bool); yard[:amid.shape[0], :amid.shape[1]] = amid[:H, :W] > 20
-rim = touched & ~covered & ~road; beside = near & ~touched & ~covered & ~paved & ~yard
+# A gap of a few metres between two pieces, or a piece and the road, that the aerial shows paved is paving too.
+def reach(m, axis, way):
+    r = np.zeros_like(m)
+    for k in (1, 2, 3): r |= np.roll(m, way * k, axis)
+    return r
+firm = covered | road; gap = paved & ((reach(firm, 0, 1) & reach(firm, 0, -1)) | (reach(firm, 1, 1) & reach(firm, 1, -1)))
+rim = touched & ~covered & ~road & ~gap; beside = near & ~touched & ~covered & ~gap & ~yard
 alone = (F > 96) & ~grow(known) & ~near & ~paved & ~yard; alone = grow(alone) & ~known & ~near
 clear = (rim | beside | alone) & (F > 24)
-for name, m in (('rim', rim), ('beside', beside), ('alone', alone)): print(name, int((m & (F > 127)).sum()) * 4, 'm2 of grey')
+# An island of paving in a lawn, up to 200 m2 and joined to nothing, is a parked trailer, a pool or bare soil.
+lab, n = ndimage.label((F > 96) & ~clear & ~covered, np.ones((3, 3))); size = np.bincount(lab.ravel(), minlength=n + 1); joined = np.zeros(n + 1, bool); joined[np.unique(lab[grow(covered | road | known)])] = True
+island = (~joined & (size <= 50))[lab] & (lab > 0); clear |= grow(island) & ~covered & ~known & (F > 24)
+for name, m in (('rim', rim), ('beside', beside), ('alone', alone), ('island', island)): print(name, int((m & (F > 127)).sum()) * 4, 'm2 of grey')
 if len(sys.argv) > 2:
     for f, x0, z0, x1, z1 in MAPS:
         a = images[f]; w, h = (x1 - x0) // 2, (z1 - z0) // 2; m = clear[(z0 - Z0) // 2:(z0 - Z0) // 2 + h, (x0 - X0) // 2:(x0 - X0) // 2 + w]

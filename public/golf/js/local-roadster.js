@@ -27,7 +27,8 @@ export class Roadster {
     // A touch screen has no keys: Lift, Hold and Boost press the same ones, in a row above the driving buttons.
     if (roam.input?.touch) {
       this.pad = document.createElement('div');
-      this.pad.style.cssText = 'position:fixed;z-index:1001;display:none;gap:6px';
+      // Taps between the buttons go to what lies under the row: the Radio button on a phone held sideways.
+      this.pad.style.cssText = 'position:fixed;z-index:1001;display:none;gap:6px;pointer-events:none';
       this.pad.append(this.help); // what is left in the tank, over the buttons
       Object.assign(this.help.style, { position: 'static', transform: 'none', gridColumn: '1 / -1', maxWidth: 'none' });
       for (const [label, press] of [['Lift', 'Space'], ['Hold', 'ShiftLeft'], ['Boost', 'KeyX'], ['Flip', () => this.turnOver(FLIPS[this.flips++ % FLIPS.length])]]) {
@@ -38,7 +39,7 @@ export class Roadster {
     setInterval(() => {
       const on = this.driving();
       show(this.help, on && !screenBusy(this.roam)); // not over the City menu or the phone
-      const gas = `THRUSTERS ${this.tank.toFixed(1)} s`;
+      const gas = `${this.pad ? 'THRUST' : 'THRUSTERS'} ${this.tank.toFixed(1)} s`;
       if (this.pad) this.placePad(on);
       if (on && this.pad) this.help.textContent = this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up` : gas;
       else if (on) this.help.textContent = this.hover > 0 ? `${gas}  ·  ${Math.round(this.hover)} m up  ·  Space thrust  Shift hold height  X boost  ·  1 2 3 flips`
@@ -66,6 +67,7 @@ export class Roadster {
     // Beside the dash where that leaves four fingers' room, else two by two.
     const room = dash.up > plan.top / 2 ? (touch.lefty ? dash.x - x : x + w - dash.x - dash.w) - 6 : Infinity;
     const wide = Math.min(58, Math.floor((room - 18) / 4)), four = wide >= 44;
+    this.help.style.justifySelf = innerWidth > innerHeight && !touch.lefty ? 'start' : ''; // the Radio button is at the other end
     Object.assign(this.pad.style, { gridTemplateColumns: four ? `repeat(4,${wide}px)` : 'repeat(2,58px)', bottom: `${Math.round(plan.top)}px`, left: touch.lefty ? `${Math.round(x)}px` : 'auto', right: touch.lefty ? 'auto' : `calc(100% - ${Math.round(x + w)}px)` });
   }
 
