@@ -3,7 +3,7 @@
    Fonts are ones the player's own device has; no game's fonts or pictures are used.
    1. Fonts         2. Loading screen   3. Radar + bars     4. Right stack
    5. Prompts/feed  6. Weapon wheel     7. Radio wheel      8. Pause menu
-   9. Shared sheets 10. Wasted/Busted  11. Phone (iFruit)  12. Touch / golf
+   9. Shared sheets 10. Wasted/Busted  11. Phone           12. Touch / golf
    ========================================================================== */
 
 
@@ -458,6 +458,34 @@ body.gta-ui .town-row { border-top-color: rgba(255,255,255,.12); }
 body.gta-ui .town-row strong { font-family: var(--gta-condensed); letter-spacing: .04em; text-transform: uppercase; }
 body.gta-ui .town-row p, body.gta-ui .town-hint { color: #c8c8c1; font-family: var(--gta-body); }
 body.gta-ui .tape-tuner, body.gta-ui .tape-deck { border-radius: 0; border-color: rgba(255,255,255,.18); background: #171818; color: #f0d060; font-family: var(--gta-condensed); }
+
+/* The large city map: the same panels, letters and button sizes as the pause menu. */
+body.gta-ui .city-atlas { --ink: #0c0d0d; --type: #f4f4ee; --quiet: #c4c5be; --line: rgba(255,255,255,.18); --gold: #f0d060; font: 0.875rem/1.35 var(--gta-body); }
+body.gta-ui .at-directory { border-color: rgba(255,255,255,.2); background: #111212; box-shadow: none; }
+body.gta-ui .city-atlas .at-title { font: 800 clamp(2rem, 3.4vw, 3.125rem)/.95 var(--gta-display); letter-spacing: .015em; text-transform: uppercase; }
+body.gta-ui .city-atlas .at-detail h2 { font: 700 clamp(1.25rem, 1.8vw, 1.75rem)/1.1 var(--gta-condensed); letter-spacing: .02em; }
+body.gta-ui :is(.at-locator, .at-kicker, .at-list-head, .at-map-heading, .at-distance) { font: 600 0.75rem/1.3 var(--gta-condensed); letter-spacing: .06em; }
+body.gta-ui :is(.at-search, .at-filters button, .at-action, .at-feedback, .at-map-heading, .at-school-link, .at-roster, .at-top-actions button, .at-map-tools button, .at-layers, .at-notice, .at-photo-credit, .at-peer-name) { border-radius: 0; }
+body.gta-ui .at-search { background: #1b1c1c; border-color: #6d6f68; color: #d8d9d2; }
+body.gta-ui .at-filters button { font: 600 0.8125rem/1.2 var(--gta-condensed); }
+body.gta-ui :is(.at-filters, .at-layers) button[aria-pressed=true] { background: #f2f2ec; border-color: #f2f2ec; color: #0b0c0d; }
+body.gta-ui .at-place { border-bottom-color: rgba(255,255,255,.12); }
+body.gta-ui .at-place:is(:hover, [aria-pressed=true]) { background: #2a2c2b; }
+body.gta-ui .at-place strong { font: 600 0.9375rem/1.24 var(--gta-condensed); }
+body.gta-ui :is(.at-place small, .at-peer-name, .at-photo-credit, .at-legend, .city-atlas .at-description) { font-size: 0.75rem; }
+body.gta-ui .city-atlas .at-description { color: #d2d3cc; }
+body.gta-ui .city-atlas .at-action { background: #f2f2ec; color: #0b0c0d !important; font-family: var(--gta-condensed); }
+body.gta-ui .city-atlas .at-action:is(:hover, :focus-visible) { background: #8fd284; }
+body.gta-ui .at-stage { background: #161817; }
+body.gta-ui :is(.at-map-heading, .at-school-link, .at-roster, .at-notice, .at-photo-credit, .at-layers, .at-top-actions button, .at-map-tools button) { background: rgba(12,13,13,.92); border-color: rgba(255,255,255,.34); }
+body.gta-ui .at-top-actions .at-layers button { background: transparent; font: 600 0.8125rem/1 var(--gta-condensed); }
+body.gta-ui .at-top-actions .at-layers button[aria-pressed=true] { background: #f2f2ec; }
+body.gta-ui :is(.at-top-actions button, .at-map-tools button, .at-online-button, .at-place):hover { background: #333534; }
+body.gta-ui .at-school-link { font: 600 0.75rem/1.2 var(--gta-condensed); }
+body.gta-ui .at-north { font: 700 0.75rem/1 var(--gta-condensed); }
+/* The map itself shows the keyboard's aim with a cross in its middle, and a thin frame. */
+body.gta-ui .at-canvas:focus-visible { outline-offset: -3px; box-shadow: none; }
+body.gta-ui.touch :is(.at-search, .at-filters button, .at-action, .at-feedback, .at-school-link, .at-map-heading, .at-roster header button, .at-map-tools button, .at-top-actions button, .at-top-actions .at-layers button, .city-atlas .at-online-button) { min-height: 44px; min-width: 44px; }
 
 /* Golf / non-roam HUD adopts the same white-on-black language. */
 body.gta-ui .golf-top .panel { background: rgba(8,9,9,.82); border-radius: 0; border-color: rgba(255,255,255,.16); }
