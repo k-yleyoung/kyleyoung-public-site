@@ -4,6 +4,7 @@ import test from 'node:test';
 import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
 import { withResidentialPhotoFits } from '../../public/golf/js/residential-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -18,8 +19,8 @@ test('Fairchild photo fronts keep the survey and route while the apron reaches t
     for (const key of ['poly', 'door', 'front', 'roofParts', 'ridge', 'height', 'entryWalk']) {
       assert.deepEqual(after[key], before[key], id + ' ' + key);
     }
-    assert.deepEqual(after.driveway.path.slice(0, -1), before.driveway.path.slice(0, -1));
-    assert.deepEqual(after.driveway.widths, before.driveway.widths);
+    // All but the garage end.
+    assertSameDrive({ path: after.driveway.path.slice(0, -1), widths: after.driveway.widths }, { path: before.driveway.path.slice(0, -1), widths: before.driveway.widths }, id);
     assert.equal(after.style.source, 'seen');
   }
   const split = house(478);

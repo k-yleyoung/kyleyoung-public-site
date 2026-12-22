@@ -464,7 +464,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     releasePicture(lawn, () => loadTexture(materialUrl, lawnFile));
     releasePicture(tex.scenic?.photo, () => loadScenicAtlas(dataUrl, course, scenicSize).then(({ photo }) => photo));
   }
-  const waterTowers = buildWaterTowers(world);
+  const waterTowers = buildWaterTowers(world, { ambient: tex.weatherUniforms });
+  // Civic paving and planting are built without the weather: give them the city's haze, cloud and night.
+  civic.traverse(({ material }) => {
+    for (const name in material?.uniforms) if (tex.weatherUniforms[name]) material.uniforms[name] = tex.weatherUniforms[name];
+  });
   base.group.add(trees.group, civic, waterTowers);
   onProgress?.(1);
 

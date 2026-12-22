@@ -105,15 +105,16 @@ epSurvey('Polk Street', [786.12, 1340.14], [
   // chimney up the west wall, shed porch across the forward block.
   [397134267, [2482, 2484, 2483], {
     style: epSiding('#efefea', '#7a7c72'),
-    fit: { foundation: epFound(.5) },
-    add: [epPorch(.02, .6, 2.2, 'shed', 3, { postWidth: .15, roofRise: .35, colour: epWhite, postColour: epWhite,
+    fit: { foundation: epFound(.5), parts: sections(1.5522, 244.0, [807.34, 1310.62, 9.4, 14.2, 6.1, 8.6, 'gable', 'd'], [814.17, 1309.5, 4.7, 12.2, 2.8, 3.85, 'shed', 'd', { eaves: [3.85, 2.8] }]), roofOutline: [[802.41, 1303.51], [816.51, 1303.25], [816.74, 1315.65], [812.24, 1315.73], [812.28, 1317.73], [802.68, 1317.91]] },
+    add: [epPorch(0, .66, 2.8, 'shed', 4, { postWidth: .15, roofRise: .35, colour: epWhite, postColour: epWhite,
         roofColour: '#7a7c72', deckColour: '#8c887f' }),
-      epDoor(.3, epWhite, .5), epLamp(.36), epSash(.12, .85, null, .95, 1.25), epSash(.5, .85, null, .95, 1.25),
-      epSash(.82, .85, null, .95, 1.25), epTop(.3, .8, 3.3, 1.1), epVent(.3, 5.8),
-      epStack([801.3, 1309.0], 243.67, 9.7, .7),
-      epDrain(.01), epDrain(.62), epDrain(.99),
-      ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7])],
+      epDoor(.36, epWhite, .5), epLamp(.43), epSash(.13, .85, null, .95, 1.4), epSash(.54, .85, null, .95, 1.4),
+      epSash(.84, .85, null, .95, 1.25), epSash(.15, .85, null, 3.9, 1.35), epSash(.51, .85, null, 3.9, 1.35), epVent(.33, 7.2),
+      epStack([803.58, 1312.69], 243.67, 9.2, .8),
+      epDrain(.01), epDrain(.655), epDrain(.99),
+      ...epLights('left', [.4, .75]), ...epLights('left', [.3, .7], .85, 3.9, 1.35), ...epLights('right', [.3, .7])],
     planting: [epBush(.7, 1.6, 1.1, '#4a6731', 1.0)],
+    outline: [[802.92, 1303.9], [815.91, 1303.66], [816.13, 1315.16], [811.73, 1315.24], [811.77, 1317.24], [803.17, 1317.4]],
   }],
 ]);
 

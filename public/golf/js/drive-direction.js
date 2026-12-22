@@ -1,6 +1,8 @@
 // A driveway's path runs from the street to the garage or parking place: curb cuts, parked cars and pavement stations
 // all count from its first point. Some rows were written the other way round; this turns them, geometry unchanged.
 const CELL = 60, REACH = 40;
+// A street end may lie behind a verge and a sidewalk; the garage end of a drive written backwards is at least 2 m further off.
+const VERGE = 7;
 export const NOT_STREETS = new Set(['footway', 'path', 'steps', 'cycleway', 'track']);
 
 /** Distance (m) from a point to the edge of the nearest street, Infinity beyond REACH. */
@@ -32,7 +34,7 @@ export function streetFirst(drive, edge) {
   const path = drive?.path;
   if (!(path?.length > 1)) return drive;
   const from = edge(path[0]), to = edge(path.at(-1));
-  if (!(to < 2.5 && from > to + 2)) return drive;
+  if (!(to < VERGE && from > to + 2)) return drive;
   const turned = { ...drive, path: [...path].reverse() };
   if (Array.isArray(drive.widths)) turned.widths = [...drive.widths].reverse();
   return turned;

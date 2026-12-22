@@ -5,6 +5,7 @@ import './three-register.mjs';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { tenthTrentonFit, tenthTrentonIds } from '../../public/golf/js/tenth-trenton-homes.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
 const old = JSON.parse(readFileSync(new URL('course.json', root)));
@@ -20,7 +21,7 @@ test('10th/Trenton photo homes keep measured roofs, outlines and drives', () => 
     const s = source(id);
     for (const key of ['roofParts', 'poly', 'front']) assert.deepEqual(b[key], s[key], `${id} ${key}`);
     if (s.door) assert.deepEqual(b.door, s.door);
-    if (s.driveway) assert.deepEqual(b.driveway, s.driveway);
+    if (s.driveway) assertSameDrive(b.driveway, s.driveway, id);
     assert.equal(b.style.source, 'seen');
     assert.deepEqual(b.fit.streetReference.views, views[id]);
     assert.equal(tenthTrentonFit(b), b, 'idempotent');

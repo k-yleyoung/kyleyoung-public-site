@@ -50,11 +50,12 @@ export function fiveHundred(ctx, f, s, elevation) {
   if (ctx.near) return draw(ctx, f, s, elevation);
   // Silhouette: shopfront tone, upper openings and the parapet line only.
   const { L, panel, box } = f, H = ctx.top, bank = s.front === 'fiveBroad' || s.front === 'fiveEnd';
-  const low = { fiveCorner: 0xb6ab98, fiveRed: 0xc9c5bd, fiveMall: maroon, fiveSlate: 0x3f4d5d, fiveStone: 0xaab09f, fiveGold: 0x252b38 }[s.front] ?? 0xcfcbcd;
-  panel(0, -0.3, L, bank ? 5.1 : 4.7, 0.06, low, ctx.mat.PLAIN);
+  const low = { fiveCorner: 0xb6ab98, fiveRed: 0xc9c5bd, fiveMall: maroon, fiveSlate: 0x3f4d5d, fiveStone: 0xaab09f, fiveGold: 0x494c51 }[s.front] ?? 0xd9d5d0;
+  panel(0, -0.3, L, bank ? 4.8 : 4.7, 0.06, low, ctx.mat.PLAIN);
   if (s.front === 'fiveSlate') panel(0, 4.6, L, H - 4.6, 0.05, 0x8fa4b6);
   const n = Math.max(1, Math.round(L / 2.1));
-  for (let i = 0; i < n; i++) panel(((i + 0.5) * L) / n - 0.4, 5.2, 0.8, 1.8, 0.09, ink);
+  if (s.front === 'fiveBroad') { for (const [u, w] of [...BANK_UP.slice(0, 3), [7.05, 2.38]]) panel(u, 4.84, w, 2.08, 0.09, ink); for (const [u, w] of BANK_SHOP.slice(0, 2)) panel(u, 1.4, w, 2.1, 0.09, ink); }
+  else for (let i = 0; i < n; i++) panel(((i + 0.5) * L) / n - 0.4, 5.2, 0.8, 1.8, 0.09, ink);
   box(0, H - 0.2, L, 0.3, 0.3, 0.35, s.front === 'fiveMall' ? maroon : s.front === 'fiveSlate' ? 0x8fa4b6 : stone);
   if (s.front === 'fiveStone') gable(ctx, f, 0.6, L - 0.6);
 }
@@ -235,66 +236,96 @@ function fiveStone(ctx, f, s) {
   planter(ctx, f, 1.45, 0.7); planter(ctx, f, 3.4, 0.7);
 }
 
+// Beltone, October 2025 (5620): buff brick with a faded name panel, a slate awning over the whole front, white board.
 function fiveGold(ctx, f, s) {
-  const { L, panel, box, p, face } = f, M = ctx.mat, H = ctx.top, brick = 0x8f5745;
+  const { L, panel, box, p, face } = f, M = ctx.mat, H = ctx.top, brick = 0x8d4a3c, slate = 0x494c51, navy = '#2b3d86';
   box(0, H - 0.04, L, 0.16, 0.1, 0.34, 0xcfc0a2, M.STONE);
-  panel(1.75, 7.72, 2.0, 0.42, 0.04, 0xd9ccb1, M.STONE);
-  for (const x of [0.6, 1.6, 3.9, 4.9]) face([p(x - 0.14, 7.3, 0.04), p(x, 7.16, 0.04), p(x + 0.14, 7.3, 0.04), p(x, 7.44, 0.04)], 0xddd1b8);
-  for (const [u, w] of [[0.38, 0.95], [1.98, 1.28], [4.0, 0.95]]) sash(ctx, f, u, 5.12, w, 1.68, 0.05, 0x2a2622, [1, 1], 0.05, 0.12);
-  box(0, 4.86, L, 0.16, 0.1, 0.12, 0xd6c7a8, M.STONE);
-  box(0, 3.02, L, 1.86, 0.7, 0.72, 0x262b35); box(0, 2.94, L, 0.1, 0.74, 0.76, 0x4a4f58);
-  f.label(L / 2 - 1.3, 3.72, 2.6, 0.62, 0.715, s.text, '#f0eee8');
-  f.label(L / 2 - 1.5, 3.4, 3.0, 0.24, 0.715, 'HEARING CARE CENTER', '#d9d6cd');
-  panel(0, -0.3, L, 3.3, 0.05, brick, M.BRICK);
-  sash(ctx, f, 0.35, 0.95, 1.3, 1.45, 0.08, 0x2a2622, [2, 1]); box(0.25, 0.78, 1.5, 0.12, 0.13, 0.14, 0x7a4a3a, M.BRICK);
-  panel(1.95, -0.05, 2.1, 2.75, 0.06, 0x3a2923); f.door(2.3, 0.02, 1.05, 2.4, 0.09, 0x6f4431); f.door(4.35, 0.02, 0.85, 2.5, 0.09, 0x23262b);
-  for (const u of [0, 1.75, 4.05, L - 0.24]) box(u, -0.3, 0.22, 3.3, 0.14, 0.14, brick, M.BRICK);
-  planter(ctx, f, 1.9, 0.55);
+  box(2.1, H, 0.27, 1.1, -0.9, 0.27, 0x8a4f3c, M.METAL, true);
+  panel(2.0, 7.55, 1.7, 0.45, 0.03, 0xc79a80, M.BRICK);
+  for (const x of [0.38, 1.9, 3.8, 5.2]) face([p(x - 0.13, 7.05, 0.04), p(x, 6.92, 0.04), p(x + 0.13, 7.05, 0.04), p(x, 7.18, 0.04)], 0xddd1b8);
+  for (const [u, w] of [[0.66, 0.8], [2.17, 1.23], [4.1, 0.78]]) sash(ctx, f, u, 5.05, w, 1.68, 0.05, 0x33302e, [1, 1], 0.05, 0.12);
+  face([p(0, 3.0, 0.42), p(L, 3.0, 0.42), p(L, 4.9, 0.12), p(0, 4.9, 0.12)], slate);
+  for (const [x, flip] of [[0, false], [L, true]]) { const t = [p(x, 3.0, 0), p(x, 3.0, 0.42), p(x, 4.9, 0.12), p(x, 4.9, 0)]; face(flip ? t.reverse() : t, slate); }
+  box(0, 2.84, L, 0.16, 0.42, 0.42, 0x6c6a5e); face([p(0, 2.84, 0), p(L, 2.84, 0), p(L, 2.84, 0.42), p(0, 2.84, 0.42)], 0x3a3b3d);
+  // The board hangs on the awning's slope.
+  const out = (y) => 0.42 - 0.3 * (y - 3.0) / 1.9 + 0.03, rect = (u, y, w, h, e = 0) => [p(u, y, out(y) + e), p(u + w, y, out(y) + e), p(u + w, y + h, out(y + h) + e), p(u, y + h, out(y + h) + e)];
+  face(rect(1.65, 3.5, 2.13, 0.86), white);
+  lettered(ctx, rect(1.7, 3.53, 2.03, 0.8, 0.015), s.text, (g, w, h) => {
+    write(g, 'Beltone', w * 0.59, h * 0.36, h * 0.56, 'italic 700', 'Arial, Helvetica, sans-serif', navy, w * 0.76);
+    for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#8fa3cf' : navy; g.beginPath(); g.ellipse(w * 0.1, h * (0.2 + i * 0.08), w * (0.045 + 0.035 * Math.sin((i + 0.5) * Math.PI / 5)), h * 0.03, 0, 0, 7); g.fill(); }
+    write(g, 'HEARING AID CENTER', w / 2, h * 0.84, h * 0.25, '600', 'Arial, Helvetica, sans-serif', navy, w * 0.95);
+  });
+  panel(0, -0.3, L, 3.25, 0.05, brick, M.BRICK);
+  box(0, -0.3, 0.42, 3.15, 0.14, 0.14, brick, M.BRICK); box(3.5, -0.3, 0.12, 3.15, 0.14, 0.14, brick, M.BRICK); box(4.2, -0.3, 0.26, 3.15, 0.14, 0.14, brick, M.BRICK);
+  sash(ctx, f, 2.05, 0.95, 1.36, 1.35, 0.07, 0x33302e, [1, 1]);
+  panel(2.35, 1.0, 0.75, 0.5, 0.115, white);
+  f.door(3.64, 0.02, 0.54, 2.35, 0.07, 0x5d2f26);
+  panel(4.5, -0.05, 0.92, 2.8, 0.06, 0x3c3a39); f.door(4.56, 0.02, 0.8, 2.35, 0.08, 0x4b4a48);
+  box(4.46, 2.5, 1.0, 0.1, 0.12, 0.1, 0x77736b);
 }
 
-// The bank: dark brown brick over a pale stone ground floor, one band stepping up round the windows, a
-// balustraded arch in the middle, and the entrance across the clipped corner of the end parcel.
-const PALE = 0xd3cfd0, BAND = 0xe0d9c8;
-function bankWall(ctx, f, windows, plates) {
-  const { L, panel, box } = f, M = ctx.mat, H = ctx.top;
-  box(0, H - 0.1, L, 0.22, 0.12, 0.34, BAND, M.STONE); box(0, H - 0.5, L, 0.07, 0.05, 0.06, 0x5f3930, M.BRICK);
-  let from = 0;
-  for (const [u, w] of windows) {
-    panel(from, 5.98, u - 0.24 - from, 0.17, 0.06, BAND, M.STONE);
-    for (const a of [u - 0.24, u + w + 0.06]) panel(a, 5.98, 0.18, 1.08, 0.06, BAND, M.STONE);
-    panel(u - 0.4, 7.0, w + 0.8, 0.24, 0.075, BAND, M.STONE);
-    sash(ctx, f, u, 5.02, w, 1.96, 0.05, 0x35302e, [1, 1], 0.05, 0.12);
-    from = u + w + 0.24;
+// The bank (5620, October 2025): red-brown brick over a pale stone ground floor, one stone band stepping up round the
+// windows, a balustraded arch, and the entrance between columns across the clipped corner. The street front runs over
+// two plots, so it is measured as one 16 m wall and each plot draws its own stretch, `lo` to `hi`.
+const PALE = 0xdedad6, BAND = 0xe0d9c8;
+function bankWall(ctx, f, windows, plates, lo = 0, hi = f.L, arch = null) {
+  const { panel, box } = f, M = ctx.mat, H = ctx.top, W = hi - lo, mine = (u) => u >= lo && u < hi;
+  const band = (a, b) => { const u = Math.max(a, lo), v = Math.min(b, hi); if (v - u > 0.02) panel(u, 6.3, v - u, 0.17, 0.06, BAND, M.STONE); };
+  box(lo, H - 0.1, W, 0.22, 0.12, 0.34, BAND, M.STONE);
+  box(lo, H - 0.42, W, 0.07, 0.05, 0.06, 0x5f3930, M.BRICK); panel(lo, H - 1.05, W, 0.2, 0.03, 0x8a5446, M.BRICK);
+  const stops = [...windows.map(([u, w]) => [u - 0.24, u + w + 0.24]), ...(arch ? [[arch - 1.4, arch + 1.4]] : [])].sort((a, b) => a[0] - b[0]);
+  let from = lo;
+  for (const [a, b] of stops) { band(from, a); from = b; }
+  band(from, hi);
+  for (const [u, w] of windows) if (mine(u + w / 2)) {
+    for (const a of [u - 0.24, u + w + 0.06]) panel(a, 6.3, 0.18, 0.82, 0.06, BAND, M.STONE);
+    panel(u - 0.4, 7.1, w + 0.8, 0.2, 0.075, BAND, M.STONE);
+    sash(ctx, f, u, 4.84, w, 2.08, 0.05, 0x35302e, [1, 1], 0.05, 0.12);
   }
-  panel(from, 5.98, Math.max(0.01, L - from), 0.17, 0.06, BAND, M.STONE);
-  panel(0, -0.4, L, 5.25, 0.06, PALE, M.PLAIN); box(0, 4.8, L, 0.2, 0.16, 0.18, 0xdcd8d6, M.STONE);
-  for (const y of [1.3, 1.95, 2.6, 3.25, 3.9, 4.4]) panel(0, y, L, 0.035, 0.066, 0xaaa5a9);
-  box(0, -0.4, L, 1.3, 0.1, 0.1, 0xc6c1c1);
-  for (const [u, w] of plates) sash(ctx, f, u, 1.55, w, 2.05, 0.09, 0x1b1e22, [w > 2.6 ? 3 : 2, 1], 0.07, 0.12);
+  panel(lo, -0.6, W, 4.95, 0.06, PALE, M.PLAIN); box(lo, 4.3, W, 0.2, 0.16, 0.18, 0xe3dfd6, M.STONE); box(lo, 4.68, W, 0.13, 0.08, 0.09, BAND, M.STONE);
+  for (const y of [1.0, 1.4, 1.85, 2.3, 2.75, 3.2, 3.55, 3.95]) panel(lo, y, W, 0.03, 0.066, 0xb5b0ab);
+  for (const [u, w] of plates) if (mine(u + w / 2)) sash(ctx, f, u, 1.4, w, 2.1, 0.09, 0x1b1e22, [w > 3.22 ? 2 : Math.max(1, Math.round(w)), 1], 0.07, 0.12);
 }
-function fiveBroad(ctx, f, s) {
-  const { panel, box, p, face } = f, M = ctx.mat, x = 7.5;
-  bankWall(ctx, f, [[0.45, 0.78], [2.6, 0.78], [11.55, 0.72]], [[0.35, 3.1], [6.05, 2.9], [11.45, 1.1]]);
-  panel(x - 1.05, 5.02, 2.1, 1.2, 0.07, BAND, M.STONE); fan(f, x, 6.2, 1.05, 1.0, 0.072, [BAND], 16);
-  glass(ctx, f, x - 0.8, 5.05, 1.6, 1.15, 0.09, 0.14); fan(f, x, 6.2, 0.8, 0.76, 0.092, [0x31373e], 16);
-  for (const [u, y, w, h] of [[-0.82, 5.05, 0.06, 1.2], [0.76, 5.05, 0.06, 1.2], [-0.03, 5.05, 0.06, 1.9], [-0.8, 6.16, 1.6, 0.06]]) panel(x + u, y, w, h, 0.1, 0x25282c);
-  box(4.6, 4.95, 5.9, 0.16, 0.55, 0.5, BAND, M.STONE, true); box(4.6, 5.62, 5.9, 0.14, 0.55, 0.3, BAND, M.STONE, true);
-  for (let i = 0; i < 22; i++) box(4.85 + i * 0.255, 5.1, 0.12, 0.54, 0.46, 0.12, BAND, M.STONE, true);
-  for (const u of [4.55, 10.25]) box(u, 4.9, 0.32, 0.95, 0.6, 0.55, BAND, M.STONE, true);
-  // Gold emblem and name on the stone between the windows.
-  for (const [dx, h] of [[-0.3, 0.42], [0, 0.72], [0.3, 0.42]]) face([p(10.1 + dx - 0.13, 3.35, 0.08), p(10.1 + dx + 0.13, 3.35, 0.08), p(10.1 + dx * 1.7, 3.35 + h, 0.08)], 0xc99a3f);
-  lettered(ctx, f.rect(9.2, 2.45, 1.85, 0.72, 0.08), s.text, (g, w, h) => {
-    write(g, 'INVESTORS', w / 2, h * 0.28, h * 0.36, 'bold', SERIF, '#b98a35', w * 0.94); write(g, 'Community Bank', w / 2, h * 0.7, h * 0.27, '', SERIF, '#b98a35', w * 0.94);
+/** Stone rails on turned balusters, a square post at each end. */
+function balustrade(ctx, f, u, w, d) {
+  const M = ctx.mat, n = Math.round((w - 0.7) / 0.27);
+  f.box(u, 4.5, w, 0.1, d, d - 0.05, BAND, M.STONE, true); f.box(u, 4.98, w, 0.1, d, 0.26, BAND, M.STONE, true);
+  for (let i = 0; i < n; i++) f.box(u + 0.4 + (i + 0.5) * (w - 0.8) / n - 0.06, 4.6, 0.12, 0.38, d - 0.06, 0.12, BAND, M.STONE, true);
+  for (const a of [u - 0.02, u + w - 0.34]) f.box(a, 4.5, 0.36, 0.64, d + 0.04, 0.34, BAND, M.STONE, true);
+}
+const BANK_UP = [[0.88, 0.78], [3.0, 0.78], [12.43, 0.8], [14.5, 0.76]], BANK_SHOP = [[0.57, 3.26], [6.58, 3.26], [12.38, 3.2]], BANK_ARCH = 8.24, BANK_SEAM = 12.62;
+function fiveBroad(ctx, f, s, elevation) {
+  const x = BANK_ARCH, M = ctx.mat, { panel, box } = f;
+  bankWall(ctx, f, BANK_UP, BANK_SHOP, 0, f.L, x);
+  fan(f, x, 6.3, 1.4, 0.95, 0.072, [BAND], 16);
+  glass(ctx, f, x - 1.17, 4.84, 2.34, 1.46, 0.09, 0.14); fan(f, x, 6.3, 1.17, 0.74, 0.092, [0x31373e], 16);
+  for (const [u, y, w, h] of [[-1.2, 4.84, 0.06, 1.46], [1.14, 4.84, 0.06, 1.46], [-0.03, 4.84, 0.06, 2.18], [-1.17, 5.75, 2.34, 0.06]]) panel(x + u, y, w, h, 0.1, 0x25282c);
+  balustrade(ctx, f, 5.02, 6.12, 0.5);
+  // Gold bird and name on the stone between the windows.
+  lettered(ctx, f.rect(10.12, 1.92, 2.05, 1.98, 0.08), s.text, (g, w, h) => {
+    const gold = '#b8934a', q = (x, y) => [x * w, y * h]; g.fillStyle = gold;
+    for (const c of [[[0.43, 0.05], [0.37, 0.24, 0.5, 0.33], [0.55, 0.36, 0.6, 0.44], [0.62, 0.36, 0.58, 0.28], [0.44, 0.22, 0.43, 0.05]], [[0.8, 0.12], [0.76, 0.24, 0.62, 0.27], [0.55, 0.32, 0.62, 0.44], [0.68, 0.32, 0.76, 0.27], [0.8, 0.21, 0.8, 0.12]], [[0.42, 0.41], [0.52, 0.4, 0.56, 0.36], [0.62, 0.38, 0.65, 0.43], [0.58, 0.48, 0.42, 0.41]]]) {
+      g.beginPath(); g.moveTo(...q(...c[0])); for (const [a, b, x, y] of c.slice(1)) g.quadraticCurveTo(...q(a, b), ...q(x, y)); g.fill();
+    }
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 ${h * 0.155}px Verdana, Arial, sans-serif`;
+    ['Investors', 'Community', 'Bank'].forEach((t, i) => g.fillText(t, w * 0.02, h * (0.61 + i * 0.155), w * 0.96));
   });
 }
 function fiveEnd(ctx, f, s, elevation) {
-  const q = ctx.b.poly, M = ctx.mat;
-  bankWall(ctx, f, [[0.75, 0.8]], [[0.15, 1.9]]);
-  const clip = elevation(ctx, q[3], q[2]), side = elevation(ctx, q[2], q[1]);
+  const q = ctx.b.poly, M = ctx.mat, dir = [q[3][0] - q[4][0], q[3][1] - q[4][1]], len = Math.hypot(...dir), t = BANK_SEAM / len;
+  // The same wall as the plot to the south, measured from that plot's far end.
+  bankWall(ctx, elevation(ctx, [q[4][0] - dir[0] * t, q[4][1] - dir[1] * t], q[3]), BANK_UP, BANK_SHOP, BANK_SEAM, BANK_SEAM + len);
+  const clip = elevation(ctx, q[3], q[2]), side = elevation(ctx, q[2], q[1]), mid = clip.L / 2, stone = 0xd6cebd;
   bankWall(ctx, clip, [], []);
-  clip.box(0.2, 3.35, clip.L - 0.4, 0.3, 1.0, 1.0, 0x3d3a3a, M.PLAIN, true);
-  clip.panel(0.5, -0.1, clip.L - 1.0, 3.3, 0.09, 0x1b1e22); clip.door(clip.L / 2 - 0.55, 0.02, 1.1, 2.4, 0.12, 0x35302e);
-  sash(ctx, clip, clip.L / 2 - 0.42, 5.02, 0.84, 1.96, 0.05, 0x35302e, [1, 1], 0.05, 0.12);
+  clip.panel(mid - 0.62, 4.84, 1.24, 2.3, 0.045, BAND, M.STONE); sash(ctx, clip, mid - 0.42, 4.84, 0.84, 2.08, 0.06, 0x35302e, [1, 1], 0.05, 0.12);
+  clip.panel(0.55, -0.1, clip.L - 1.1, 3.75, 0.09, 0x1b1e22); clip.door(mid - 0.55, 0.02, 1.1, 2.4, 0.12, 0x35302e);
+  clip.box(0.05, 3.78, clip.L - 0.1, 0.42, 0.72, 0.68, stone, M.STONE, true); clip.box(-0.05, 4.2, clip.L + 0.1, 0.3, 0.9, 0.86, BAND, M.STONE, true);
+  balustrade(ctx, clip, 0.1, clip.L - 0.2, 0.7);
+  for (const u of [0.36, clip.L - 0.36]) {
+    clip.box(u - 0.26, -0.3, 0.52, 0.5, 0.68, 0.52, stone, M.STONE); clip.box(u - 0.25, 3.56, 0.5, 0.22, 0.67, 0.5, BAND, M.STONE, true);
+    const ring = Array.from({ length: 9 }, (_, i) => [u - 0.19 * Math.cos(i * Math.PI / 4), 0.42 + 0.19 * Math.sin(i * Math.PI / 4)]);
+    for (let i = 0; i < 8; i++) { const [a, c] = [ring[i], ring[i + 1]]; clip.face([clip.p(a[0], 0.2, a[1]), clip.p(c[0], 0.2, c[1]), clip.p(c[0], 3.56, c[1]), clip.p(a[0], 3.56, a[1])], stone, M.STONE); }
+  }
   const n = 5, bay = side.L / n;
   bankWall(ctx, side, Array.from({ length: n }, (_, i) => [bay * (i + 0.5) - 0.4, 0.8]), Array.from({ length: n }, (_, i) => [bay * (i + 0.5) - 1.2, 2.4]));
 }
