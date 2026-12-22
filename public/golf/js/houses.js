@@ -5256,7 +5256,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       occupy(hit.e, hit.s - .15, hit.s + .15, grade, grade + 1.66, label);
       meter(W, P, hit.s, grade, MAT);
-    } else if (f.kind === 'lantern') {
+    } else if (f.kind === 'lantern' || f.kind === 'wall-light') {
       const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
       const y = floor + num(f.y, 1.65);
       if (!hit || hit.s < .11 || hit.s > hit.e.L - .11 || y + .23 > hit.e.top) {
