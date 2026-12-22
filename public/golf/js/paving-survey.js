@@ -55,6 +55,8 @@ const FINISH = {
   g: { material: 'gravel', colours: ['#a89f8d', '#b7af9f', '#c0b8a6'] },
   b: { material: 'concrete', colours: ['#8d5646', '#99604e'] }, // brick paving
 };
+// How far each lies above the lawn: a few centimetres, a little apart so that two finishes that meet do not flicker.
+const LIFT = { gravel: 0.042, asphalt: 0.047, concrete: 0.056 };
 const finish = (letter, shade) => ({ material: FINISH[letter].material, colour: FINISH[letter].colours[shade] });
 
 
@@ -95,8 +97,8 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const pavement = [], owned = new Map(), strips = [];
   for (const row of rows) {
     const { kind, material, colour } = row;
-    if (kind === 'l') pavement.push({ poly: row.poly, ...(row.holes ? { holes: row.holes } : {}), material, colour, driveable: true, venueLot: true, source: SOURCE });
-    else if (kind === 'k') pavement.push({ poly: row.poly, material, colour, driveable: true, source: SOURCE, broad: true, lane: { outer: row.outer, side: row.side } });
+    if (kind === 'l') pavement.push({ poly: row.poly, ...(row.holes ? { holes: row.holes } : {}), material, colour, driveable: true, venueLot: true, source: SOURCE, lift: LIFT[material] });
+    else if (kind === 'k') pavement.push({ poly: row.poly, material, colour, driveable: true, source: SOURCE, broad: true, lift: LIFT[material], lane: { outer: row.outer, side: row.side } });
     else if (kind === 's') pavement.push({ poly: row.poly, material, colour, traction: 'path', source: SOURCE, broad: true, lift: 0.045 });
     else {
       const drive = kind === 'd' || kind === 'D', spec = { path: row.path, widths: row.widths, material, source: SOURCE, ...(row.likely ? { likely: true } : {}) };
@@ -120,7 +122,7 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
     const spec = cleared.specs[i];
     if (!spec) return;
     if (house !== undefined) laid.set(house, { ...laid.get(house), [use === 'drive' ? 'driveway' : 'entryWalk']: spec });
-    else cleared.rows.push({ poly: stripPolygon(spec.path, spec.widths), material: row.material, colour: row.colour, source: SOURCE, broad: true,
+    else cleared.rows.push({ poly: stripPolygon(spec.path, spec.widths), path: spec.path, widths: spec.widths, material: row.material, colour: row.colour, source: SOURCE, broad: true,
       ...(use === 'drive' ? { lift: 0.052, driveable: true } : { lift: 0.05, traction: 'path' }) });
   });
   course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b));
