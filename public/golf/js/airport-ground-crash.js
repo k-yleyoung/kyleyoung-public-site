@@ -71,7 +71,8 @@ export function brushWith(f, spec, world, groundAt, last = -1) {
   const wheels = fieldLevel(f, groundAt) + f.altitude, probes = reach(f, spec), size = spec.span * 0.48;
   for (const [part, x, z, up] of probes) {
     const y = wheels + up;
-    if (world.bridgeSolidAt?.(x, y, z)) return { crash: { kind: 'bridge', point: [x, y, z], parts: [part] } };
+    const over = world.bridgeCeilingAt?.(x, z, wheels + 0.2); // under a deck: a fin or a wing that stands higher than it does not go through
+    if ((over != null && y > over) || world.bridgeSolidAt?.(x, y, z)) return { crash: { kind: 'bridge', point: [x, y, z], parts: [part] } };
     if (part.endsWith('wing') && f.altitude > 0.05 && y < world.terrainHeightAt(x, z) - 0.05) {
       const deep = Math.abs(f.bank);
       if (deep > 0.75) return { crash: { kind: 'ground', point: [x, y + 0.3, z], parts: [part] } };

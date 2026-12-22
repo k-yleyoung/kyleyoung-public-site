@@ -55,11 +55,15 @@ export function instruments(trip, sights) {
   let goal = gpsFirstGoal(goals, trip.state?.x ?? 0, trip.state?.z ?? 0);
   const route = button('Route', (e) => { goal = (goal + 1) % goals.length; e?.currentTarget?.blur?.(); });
   route.hidden = goals.length < 2;
+  const runs = trip.runs?.buttons(), task = h('strong', { class: 'air-task' }), score = h('div', { class: 'air-score' }); // flight-runs-view.js
+  task.hidden = score.hidden = true;
   const ui = h(
     'aside',
     { class: 'air-strip' },
     label,
     banner,
+    task,
+    score,
     telemetry,
     gps,
     damage,
@@ -68,6 +72,7 @@ export function instruments(trip, sights) {
     h(
       'div',
       { class: 'air-buttons' },
+      runs?.all ?? null,
       camera,
       land,
       assist,
@@ -114,6 +119,7 @@ export function instruments(trip, sights) {
       const lever = full && f.phase === 'cruise' ? Math.round((f.lever ?? 0.75) * 20) * 5 : null;
       const hurt = f.hurt ? hurtNote(f.hurt) : null;
       const now = [
+        trip.runs?.stamp,
         full,
         hurt,
         coming,
@@ -137,6 +143,11 @@ export function instruments(trip, sights) {
       ].join();
       if (last === now) return;
       last = now;
+      const words = trip.runs?.words() ?? null, on = !!words;
+      runs?.update();
+      task.hidden = score.hidden = !on;
+      banner.hidden = gps.hidden = on;
+      if (on) { task.textContent = words.head; score.textContent = words.line; }
       const wanted = Math.min(5, trip.r.heatState?.level ?? 0); // the HUD is hidden in flight: the stars ride on the strip
       label.textContent = spec.name + '  /  ' + mode + (wanted > 0 ? '  /  ' + '★'.repeat(wanted) + ' Wanted' : '');
       banner.textContent =
@@ -161,11 +172,14 @@ export function instruments(trip, sights) {
       damage.hidden = !hurt;
       damage.textContent = hurt ?? '';
       land.hidden = (!['cruise', 'parked'].includes(f.phase) && !trip.atRest) || (f.manual && f.phase === 'parked');
+      if (on) land.hidden = true;
       land.textContent = trip.atRest ? 'To the runway' : f.phase === 'parked' ? 'Again' : 'Land';
-      assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
-      controls.hidden = !f.manual || !!trip.r.input?.touch; // on a phone it is in the pause menu's control settings
+      assist.hidden = on || !f.spec || !['cruise', 'final'].includes(f.phase);
+      controls.hidden = on || !f.manual || !!trip.r.input?.touch; // on a phone it is in the pause menu's control settings
       controls.textContent = full ? 'Full control' : 'Simple';
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
+      camera.hidden = on || !!trip.r.input?.touch; // on a phone View is beside the pedals
+      route.hidden = on || goals.length < 2;
       const touch = !!trip.r.input?.touch; // a phone has the stick and the Up / Down pedals, not keys
       let note = touch ? 'Steer with the stick · Up / Down climb' : f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
       if (f.phase === 'roll') note = touch ? 'Assisted takeoff · Camera for cockpit' : 'Assisted takeoff · V for cockpit';
@@ -187,7 +201,7 @@ export function instruments(trip, sights) {
             ? touch ? 'Stick rolls and pulls · Up / Down too · Boost and Slow set the power' : `A / D roll · W / S ${trip.r.comfort?.pitch === 'back' ? 'down / up' : 'up / down'} · Shift / Space power · H simple`
           : touch
             ? 'Steer with the stick · Pedals change altitude'
-            : 'Bank A / D · Climb W / S · Shift fast · Space slow · L land · H full control';
+            : 'Bank A / D · Climb W / S · Shift fast · Space slow · L land · R challenges · H full control';
       if (f.phase === 'final')
         note = f.assist && Math.abs(f.side) >= 1 ? 'Landing assist · ' + Math.round(Math.abs(f.side)) + ' m to the stripe' : f.assist ? 'Landing assist · Centered' :
           Math.abs(f.side) < 1
@@ -195,6 +209,7 @@ export function instruments(trip, sights) {
             : Math.round(Math.abs(f.side)) + ' m ' + (f.side > 0 ? 'right · Move left' : 'left · Move right');
       if (f.phase === 'ground' && f.hurt?.engine <= 0) note = touch ? 'The engine is dead · Get out' : 'The engine is dead · E get out';
       else if (f.score !== null && f.score !== undefined) note = (f.arrived ? f.arrived + ' · ' : '') + 'Centerline ' + f.score + ' / 100';
+      if (on && !(f.stall > 0.3)) note = (coming && !words.top && trip.runs.busy ? coming : words.hint) || '';
       hint.textContent = note;
     },
   };

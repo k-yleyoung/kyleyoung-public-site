@@ -659,6 +659,7 @@ export class Roam {
     intent = this.carTheft?.step(dt, intent) ?? intent; // car-theft-play.js: walk to the door, break in, hotwire, carjack
     intent = this.trains?.intercept(dt, intent) ?? intent; // train-roam.js: the locomotive's controls while in the cab
     this.roadSnow = snowCover(this.roadSnow, this.sky === 'snow' && this.player.mode !== 'golf', dt);
+    intent = this.flight?.runs?.step(dt, intent) ?? intent; // flight-runs-view.js: things to do in an aircraft, the helicopter or under a parachute
     if (this.flight?.active) return this.flight.step(dt, intent);
     if (this.flight?.chute?.active) return this.flight.chute.step(dt, intent);
     if (this.boat?.active) return this.boat.step(dt, intent);

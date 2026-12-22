@@ -1839,10 +1839,11 @@ export function newHeli([x, z], heading = 0, { id = null, colour = 0x2a4a6a } = 
 
 /**
  * What the helicopter would rest on at (x, z): the ground under its centre, and the highest roof or tree crown under
- * its footprint (`obstacle`, with what it is).
+ * its footprint (`top`, with what it is). Below a bridge deck the ground is the road down there and `over` its underside.
  */
-function heliFloor(world, x, z) {
-  const ground = world.heightAt(x, z);
+function heliFloor(world, x, z, y = Infinity) {
+  const ground = world.heightAt(x, z, y + 0.6);
+  const over = world.bridgeCeilingAt?.(x, z, y) ?? Infinity;
   let top = -Infinity;
   let kind = null;
   let id = null;
@@ -1865,7 +1866,7 @@ function heliFloor(world, x, z) {
       if (crown > top) { top = crown; kind = 'tree'; id = n; }
     }
   }
-  return { ground, top, kind, id };
+  return { ground, top, kind, id, over };
 }
 
 function heliSub(c, input, world, h, hits) {
@@ -1951,14 +1952,14 @@ function heliSub(c, input, world, h, hits) {
   const m = HELI_R + 0.5;
   if (nx < b.minX + m || nx > b.maxX - m) { nx = clamp(nx, b.minX + m, b.maxX - m); c.vx = 0; }
   if (nz < b.minZ + m || nz > b.maxZ - m) { nz = clamp(nz, b.minZ + m, b.maxZ - m); c.vz = 0; }
-  let here = heliFloor(world, nx, nz);
-  if (here.top > c.y + STEP_UP) {
+  let here = heliFloor(world, nx, nz, c.y);
+  if (here.top > c.y + STEP_UP || here.over < c.y + HELI.height || here.ground > c.y + STEP_UP + 1) {
     const strike = hypot(c.vx, c.vz);
-    if (strike > HIT_REPORT) addHit(hits, here.kind, here.id, strike);
+    if (strike > HIT_REPORT) addHit(hits, here.top > c.y + STEP_UP ? here.kind : 'wall', here.top > c.y + STEP_UP ? here.id : null, strike);
     if (strike > STRIKE_FROM) c.health = Math.max(0, c.health - STRIKE_K * (strike * strike - STRIKE_FROM * STRIKE_FROM));
     c.vx *= -0.2;
     c.vz *= -0.2;
-    here = heliFloor(world, c.x, c.z);
+    here = heliFloor(world, c.x, c.z, c.y);
   } else {
     c.x = nx;
     c.z = nz;
@@ -1966,6 +1967,7 @@ function heliSub(c, input, world, h, hits) {
 
   // Vertical move: land on the ground, a roof or a crown, whichever is highest; never above the ceiling.
   c.y += c.vy * h;
+  if (c.y + HELI.height > here.over) { c.y = Math.min(c.y, Math.max(here.ground, here.over - HELI.height)); c.vy = Math.min(c.vy, 0); }
   const floor = (c.floor = Math.max(here.ground, here.top));
   if (c.y <= floor) {
     const impact = Math.max(0, -c.vy);
