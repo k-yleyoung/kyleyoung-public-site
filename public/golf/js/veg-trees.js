@@ -202,17 +202,33 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const group = new THREE.Group();
   group.name = 'trees';
   group.userData.vegetation = true;
-  const make = (geo, capacity, material, lod, withImp = false) => {
-    capacity = Math.max(1, capacity);
-    const g = geo.clone();
-    for (const [name, size] of [['aTreeSeason', 4], ['aBark', 4], ['aTree', 4], ...(withImp ? [['aImp', 4]] : [])]) {
-      g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage));
-    }
+  // Room for the trees in view, not for every tree of its kind in town: doubled when a view needs more, up to `most`.
+  const FIRST_ROOM = 256;
+  const instanced = (room, size, from = null) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(room * size), size).setUsage(THREE.DynamicDrawUsage);
+    if (from) a.array.set(from.array);
+    return a;
+  };
+  const PER_TREE = ['aTreeSeason', 'aBark', 'aTree', 'aImp'];
+  function grow(mesh) {
+    const room = Math.min(mesh.instanceMatrix.count * 2, mesh.userData.most);
+    if (room <= mesh.instanceMatrix.count) return false;
+    const g = mesh.geometry;
+    for (const name of PER_TREE) if (g.attributes[name]) g.setAttribute(name, instanced(room, 4, g.attributes[name]));
+    mesh.instanceMatrix = instanced(room, 16, mesh.instanceMatrix);
+    mesh.instanceColor = instanced(room, 3, mesh.instanceColor);
+    return true;
+  }
+  const make = (geo, most, material, lod, withImp = false) => {
+    most = Math.max(1, most);
+    const capacity = Math.min(most, FIRST_ROOM), g = geo.clone();
+    for (const name of PER_TREE) if (name !== 'aImp' || withImp) g.setAttribute(name, instanced(capacity, 4));
     g.boundingSphere = geo.boundingSphere?.clone() ?? null;
     g.userData = { ...geo.userData };
     const m = new THREE.InstancedMesh(g, material, capacity);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor = instanced(capacity, 3);
+    m.userData.most = most;
     m.frustumCulled = false;
     m.count = 0;
     m.visible = false;
@@ -291,7 +307,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
 
   function put(mesh, tree, matrix) {
     const i = mesh.count;
-    if (i >= mesh.instanceMatrix.count) return false;
+    if (i >= mesh.instanceMatrix.count && !grow(mesh)) return false;
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, tree.color);
     const a = mesh.geometry.attributes;
@@ -332,7 +348,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     shown.near = shown.mid = 0;
     for (const mesh of all) {
       mesh.visible = mesh.count > 0;
-      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, ...['aTreeSeason', 'aBark', 'aTree', 'aImp'].map(n => mesh.geometry.attributes[n])]) {
+      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, ...PER_TREE.map(n => mesh.geometry.attributes[n])]) {
         if (attribute) uploadUsed(attribute, mesh.count);
       }
     }
