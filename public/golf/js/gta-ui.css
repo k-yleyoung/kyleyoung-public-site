@@ -42,11 +42,11 @@ body.gta-ui :is(button, a, select, input, textarea, summary, [tabindex="0"]):foc
 /* Small labels from the older sheets and the phone's apps: never under 12 px, and they grow with the browser's text size.
    First in the file and light in weight, so a size set below wins. */
 body.gta-ui.gta-ui :where(.eyebrow, .loading-brand span, .tee-meta, .strokes, .wind-text, .shot-feedback-label, .city-players, .club-carry, .swing-readout span, .credits, .card th, .card td, .chart-north, .name-label,
-  .nh-count, .nh-unread, .nh-meta, .nh-label, .nh-chat-log li strong, .air-strip, .air-strip span, .air-hint, .pawn-row small, .nc-tag, .nc-readout, .dash-line span, .dash-base,
+  .nh-count, .nh-unread, .nh-meta, .nh-label, .nh-chat-log li strong, .air-strip, .air-strip span, .air-hint, .pawn-row small, .nc-tag, .nc-readout, .dash-line span, .dash-base, .dash-condition,
   .rh-beams, .rh-keys thead th, .rh-cash span, .rh-wname, .rh-wslots, .rh-equipment-slot small, .rh-heat-status, .rh-heat-timer, .rh-job-line, .rh-job-distance, .rh-job-pace, .rh-nav-distance, .rh-byline span,
   .ph-status-right, .ph-label, .ph-stamp, .ph-roundbtn small, .gra-head small, .gra-card small, .gra-angles button, .gra-specs dt, .gra-h, .gra-opt small, .gra-garage small, .cw-sector small) { font-size: 0.75rem; }
 body.gta-ui.touch #roam-hud :is(.rh-info .rh-notice, .rh-info .rh-toast, .rh-job-task) { font-size: 0.8125rem; }
-body.gta-ui.touch :is(.dash-line span, .dash-base, .rh-byline span, .cw-sector small) { font-size: 0.75rem; }
+body.gta-ui.touch :is(.dash-line span, .dash-base, .dash-condition, .rh-byline span, .cw-sector small, .pz-radio) { font-size: 0.75rem; }
 
 /* ---------- 2. Loading screen --------------------------------------------------------------- */
 body.gta-ui #loading { color: #fff; background: #070808; }
@@ -332,7 +332,7 @@ body.gta-ui .rh-sheet:has(.gta-pause) {
   width: 100%; height: 100%; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden;
 }
 body.gta-ui .gta-pause {
-  width: 100%; height: 100%; display: flex; flex-direction: column; color: #f3f3ed; text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  width: 100%; height: 100%; padding-inline: var(--safe-l) var(--safe-r); display: flex; flex-direction: column; color: #f3f3ed; text-shadow: 0 1px 2px rgba(0,0,0,.8);
 }
 body.gta-ui .gta-pause-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: clamp(16px, 3.2vh, 34px) 3.4vw 12px; }
 body.gta-ui .gta-pause-brand h1 { margin: 0; font: 800 clamp(2.875rem, 5.6vw, 5rem)/.86 var(--gta-display); letter-spacing: .015em; text-transform: uppercase; color: #f6f6f0; text-shadow: 3px 4px 0 rgba(0,0,0,.72); }
@@ -568,6 +568,9 @@ body.gta-ui .ph-side .ph-widget { margin-bottom: 8px; padding-block: 5px; }
 body.gta-ui .ph-side .ph-icon { width: 46px; height: 46px; }
 body.gta-ui .ph-side .ph-grid { gap: 6px 8px; }
 body.gta-ui .ph-side .ph-dock { bottom: 10px; height: 62px; }
+/* Sideways the phone is drawn a tenth smaller: letters and rows are set that much larger. */
+body.gta-ui .ph-side :is(.ph-app, .ph-status, .ph-status-right, .ph-w-date, .ph-w-wx, .ph-label, .ph-note, .ph-meta, .ph-stamp, .ph-row small, .ph-row .ph-grow small, .ph-grow span, .st-change, .hl-search, .gra-head small, .gra-card small, .gra-angles button, .gra-specs dt, .gra-h, .gra-opt small, .gra-garage small, .bs-tx, .bs-tx small, .bs-card small, .bs-card span) { font-size: 0.84375rem; }
+body.gta-ui.touch .ph-side :is(.ph-row, .ph-field, .ph-backbtn, .ph-url) { min-height: 50px; }
 /* The round button under the screen is the Home button itself, so it goes away with the phone. */
 body.gta-ui .ph-homebar {
   left: 50%; bottom: 8px; width: 30px; height: 30px; margin-left: -15px; border: 2px solid #a7abaf; border-radius: 50%;
@@ -669,11 +672,12 @@ body.gta-ui.touch .rh-notice { left: 50%; top: calc(64px + var(--safe-t)); max-w
   body.gta-ui.touch #roam-hud .rh-info :is(.rh-notice, .rh-toasts) { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * (190px + var(--safe-r))); text-align: center; }
   body.gta-ui.touch #roam-hud .rh-info .rh-notice { top: calc(8px + var(--safe-t)); }
   body.gta-ui.touch #roam-hud .rh-info .rh-toasts { top: calc(60px + var(--safe-t)); }
+  body.gta-ui.touch .ph-hint { bottom: auto; top: calc(104px + var(--safe-t)); } /* above the driving and golf buttons */
   body.gta-ui > div[style*="z-index: 1004"] { width: max-content; max-width: 44vw !important; font-size: 0.8125rem !important; padding: 6px 12px !important; }
 }
 @media (max-height: 560px) {
   body.gta-ui .gta-pause-head { align-items: center; padding-top: 6px; padding-bottom: 5px; }
-  body.gta-ui.touch .gta-pause-head { padding-right: calc(66px + var(--safe-r)); } /* the close button */
+  body.gta-ui.touch .gta-pause-head { padding-right: 66px; } /* the close button */
   body.gta-ui .gta-pause-brand { display: flex; align-items: baseline; gap: 12px; }
   body.gta-ui .gta-pause-brand h1 { font-size: 2.125rem; }
   body.gta-ui .gta-pause-brand p { margin: 0; font-size: 0.75rem; }
