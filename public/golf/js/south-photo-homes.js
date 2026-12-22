@@ -4,7 +4,7 @@
 import { southElmHomes } from './elm-street-homes.js';
 import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
-import { sections, base as kitBase, triple, lights, gableLight, pair } from './photo-kit.js';
+import { sections, base as kitBase, triple, lights, gableLight, pair, stack } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = frontage;
@@ -289,9 +289,9 @@ block('Waples Street',[32.32,2672.63],[
 ]);
 block('Williams Street',[-6.32,2707.16],[
   [617035837,[1383,1387],{
-    style:steel('#b6bcb9','#a39a87','#d5d3c9'),add:[sash(.148,1.15),door(.643,'#817967',.82),sash(.823,1.44),
-      porch(.348,.983,2.06,'shed',3,{postColour:'#777974',postWidth:.074,roofRise:.52}),drain(.96)],
-    planting:[bush(.198,2.59,2.69,'#62823f',2.58),bush(.281,1.48,1.52,'#6c8844',3.42)],
+    style:siding('#dcdad4','#aaa69d'),add:[sash(.88,.8,null,1,1.2,'left'),stack([10.68, 2724.98],234.54,5.6,'#8d7f74',.7,.6),door(.62,'#817967',.82),sash(.823,1.44),
+      porch(.42,.99,2.06,'shed',3,{postColour:'#777974',postWidth:.074,roofRise:.52}),drain(.96)],
+    planting:[bush(.198,2.59,2.69,'#62823f',2.58),bush(.281,1.48,1.52,'#6c8844',3.42)], fit: { parts: sections(3.1322, 234.54, [10.63, 2724.28, 9.4, 5.1, 2.7, 4.75], [21.62, 2723.88, 8.4, 17.5, 2.4, 4.35, 'gable', 'd', { eaves: [2.9, 2.4], ridgeAt: [22.06, 2722.38] }], [21.07, 2717.83, 3.9, 17.9, 2.1, 2.35, 'shed', 'd', { eaves: [2.1, 2.4] }]), roofOutline: [[30.3, 2715.7], [30.41, 2728.0], [13.21, 2728.16], [13.22, 2728.96], [8.12, 2729.01], [8.03, 2719.61], [11.83, 2719.57], [11.8, 2715.57]] }, outline: [[30.0, 2715.9], [30.11, 2727.6], [12.81, 2727.76], [12.82, 2728.66], [8.52, 2728.7], [8.44, 2720.0], [12.04, 2719.97], [12.0, 2715.77]],
   }],
   [528172463,[1384,1386],{
     style:{...cottage('#b4a285','#996f57','#e0d4bb'),wall:'wood',roof:'hip'},
