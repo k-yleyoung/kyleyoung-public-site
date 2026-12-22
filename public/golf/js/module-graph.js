@@ -106,6 +106,7 @@ export const WORLD_MODULES = [
   './mat-pbr.js',
   'three',
   './local-gate.js',
+  './still-meshes.js',
   './golf-courses.js',
   './drive-direction.js',
   './map-corrections.js',
