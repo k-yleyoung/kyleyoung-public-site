@@ -322,7 +322,7 @@ export class Roam {
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
     this.inView = new InView();
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
-    this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
+    this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
     this.people.contacts = this.vviews.contacts = this.contacts;
     this.tireTrails = new TireTrails(world, this.vviews.kinds, tier === 'low' ? 80 : 160);
     scene.add(this.people.group, this.vviews.group, this.contacts.mesh, this.tireTrails.mesh);
