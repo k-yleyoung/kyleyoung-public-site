@@ -79,11 +79,11 @@ export const ROOM_DOORS = new Map([
   // Washington Street, north of the square: the garage's side door, and the glass door under the blue roof
   [86373853, [162.5, 1968.04, WEST]], [472827175, [162.67, 1978.8, WEST]], // 5615
   // Locust Street, the east side of the square
-  [243711446, [254.99, 1608.49, WEST]], [776226163, [255.03, 1612.27, WEST]], // 5392
+  [243711446, [254.99, 1608.49, WEST]], [776226163, [255.05, 1614.7, WEST]], // 5392
   [5138079, [255.16, 1628.01, WEST]], // 5606
   [782667166, [255.36, 1656.69, WEST]], // 2175
-  [11333234, [255.13, 1680.73, WEST]], [934141412, [255.06, 1686.75, WEST]], [701122951, [254.99, 1695.21, WEST]], // 5616
-  [517044497, [254.92, 1704.65, WEST]], // 5617
+  [11333234, [255.13, 1680.35, WEST]], [934141412, [255.05, 1687.72, WEST]], [701122951, [255, 1694.52, WEST]], // 5616
+  [517044497, [254.92, 1703.39, WEST]], // 5617
   // Jackson Street: the gym's eastern door, and the carved doors under the arch
   [1009731876, [308.87, 1756, NORTH]], [187463858, [316.7, 1756.01, NORTH]], // 5226
   // Webster Street
