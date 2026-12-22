@@ -980,7 +980,7 @@ export class Roam {
   othersNear(v) {
     const out = this._othersNear ??= [];
     out.length = 0;
-    for (const o of this.vehicles.values()) if (o !== v && !(Math.abs(o.y - v.y) > 2.5) && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
+    for (const o of this.vehicles.values()) if (Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30 && o !== v && !(Math.abs(o.y - v.y) > 2.5)) out.push(o);
     for (const c of this.systems.traffic.cars) if (Math.abs(c.x - v.x) < 30 && Math.abs(c.z - v.z) < 30) out.push(c);
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
     this.trains?.appendOthers(v, out); // train-roam.js: train cars are solid
@@ -1270,7 +1270,10 @@ export class Roam {
     const copVehicles = [];
     const copBodies = [];
     if (units.length) {
-      const near = (o) => units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; // round all the units: most of the town is out at once
+      for (const { vehicle: { x, z } } of units) { x0 = Math.min(x0, x - 46); x1 = Math.max(x1, x + 46); z0 = Math.min(z0, z - 46); z1 = Math.max(z1, z + 46); }
+      const near = (o) => !(o.x < x0 || o.x > x1 || o.z < z0 || o.z > z1)
+        && units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
       if (v && v.kind !== 'heli') copVehicles.push(v);
       for (const c of this.systems.traffic.cars) if (near(c)) copVehicles.push(c);
       for (const u of this.vehicles.values()) if (u !== v && u.kind !== 'heli' && near(u)) copVehicles.push(u);
@@ -3215,8 +3218,18 @@ export class Roam {
     this.postcards?.finishFrame();
   }
 
+  /**
+   * Height in pixels of what the city is drawn into, for effects that size themselves in pixels. The pipeline may draw it
+   * smaller than the canvas (city-lighting.js); the driver's-eye view and rung 2 draw at the canvas's own size.
+   */
+  get drawnHeight() {
+    const own = this.cam?.cockpitActive || (this.weatherFrame?.graphicsRung ?? 0) >= 2;
+    return (this.renderer?.domElement?.height || innerHeight) * (own ? 1 : this.lighting?.scale ?? 1);
+  }
+
   setPixelScale() {
-    const h = this.renderer.domElement.height || innerHeight;
+    this.lighting?.ease?.(this.weatherFrame.graphicsRung); // city.js calls this when the rung changes
+    const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
 
