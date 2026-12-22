@@ -693,6 +693,8 @@ function driverFields(car, drivers) {
   car.incident = null; car.driver = null; car.disabled = false; car._parked = false;
   car._body = null; car.sliding = false; car._offroad = false; car.stranded = false; car._yawBack = 0;
   car._slideAt = 0; car._slideReact = 1; car._restFor = 0;
+  car._redStop = false; car._wait = false; car._waitingRed = false; car._waitingStop = false; car._waitingPull = false;
+  car.braking = false; car._brakeUntil = -Infinity; car._jam = 0; car._jWait = 0; car._stopPath = null; car._stopWait = 0;
 }
 
 /**
