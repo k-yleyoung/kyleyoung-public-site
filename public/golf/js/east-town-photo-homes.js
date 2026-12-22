@@ -9,7 +9,7 @@
 // form the scanned part does not. u runs from the viewer's left while facing
 // each wall (left wall: from the back corner, right wall: from the front).
 import { frontage as etFrontage, applyStreetFit as etApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, boards } from './photo-kit.js';
 
 const { white: etWhite, sash: etSash, door: etDoor, lamp: etLamp, drain: etDrain, porch: etPorch,
   picture: etPicture, garage: etGarage, bed: etBed, bush: etBush, row: etRow, siding: etSiding,
@@ -497,11 +497,8 @@ etSurvey('John F Kennedy Avenue', [623.52, 1228.91], [
   // white columns with a rail; two sashes down the west wall. In 2026 a
   // timber ramp runs west along the front from the porch (2645, 2646).
   [911364552, [302, 2645, 2646], {
-    style: etMetal('#ecedea', '#8e9293'),
-    fit: { ...etBase(.45, '#9e9a91', 'block'), parts: [
-      etBWhole(etPart('hip', [644.56, 1210.10], 14.6, 7.58, 1.598, 240.223, 3.0, 4.9)),
-      etBWhole(etPart('hip', [646.65, 1205.10], 10.7, 2.5, 1.598, 240.223, 3.0, 3.9)),
-      etBWhole(etPart('gable', [642.37, 1211.33], 5.0, 7.7, -3.114, 240.223, 3.0, 5.1))] },
+    style: etMetal('#ecedea', '#5f6266'),
+    fit: { ...etBase(.45, '#9e9a91', 'block'), parts: sections(1.5542, 240.48, [644.6, 1210.07, 15.1, 7.9, 3, 4.75], [644.48, 1211.62, 4.6, 5, 3.35, 4.85, 'gable', 'd'], [646.67, 1204.98, 10.8, 2.8, 2.5, 3.1, 'shed', 'w', { eaves: [2.5, 3.1] }]) },
     add: [etSash(.21, 1.45, null, 1.0, 1.25), etSash(.41, .75, null, 1.0, 1.25), etSash(.515, .75, null, 1.0, 1.25),
       etDoor(.7, etWhite, .5), etSash(.84, .8, null, 1.0, 1.25),
       etPorch(.62, .995, 2.0, 'shed', 3, { postWidth: .24, colour: etWhite, postColour: etWhite, roofColour: '#2f3032',
@@ -594,18 +591,19 @@ etSurvey('Comstock Street', [1007.31, 1265.86], [
   // brown shingles with a paired and a single sash, its north gable end
   // carrying a white glazed door and a sash. Brown gutters and downspouts.
   [414096345, [2704, 2710], {
-    style: { ...etSiding('#c4bba2', '#86684d'), form: 'split-level' },
+    style: { ...etSiding('#bcc3c2', '#86684d'), form: 'split-level' },
     fit: { ...etBase(.3, '#a29d93'), outlineWalls: false, parts: [
       { ...etPart('hip', [990.20, 1284.12], 6.37, 8.44, -0.010, 242.508, 3.9, 4.8), fasciaColour: '#6b4e38' },
       { ...etPart('gable', [990.12, 1276.15], 9.57, 8.44, -0.010, 242.508, 2.75, 4.4), fasciaColour: '#6b4e38' }] },
     add: [etClad(.03, .41, 'stone', '#8d7865', .85), etClad(.41, .56, 'stone', '#8d7865', 2.4),
-      etClad(.03, .41, 'siding', '#aca88f', 3.6, .85),
+      etClad(.03, .41, 'siding', '#bcc3c2', 3.6, .85),
       etSash(.115, .62, null, 2.05, 1.1), etSash(.285, .62, null, 2.05, 1.1),
       etSash(.15, .6, null, .05, .6), etSash(.32, .6, null, .05, .6),
       etDoor(.485, '#f3f3ef', .35), etLamp(.53),
       { ...etSash(.655, 1.6, null, .85, 1.2), panes: [2, 2] }, etSash(.88, .95, null, .85, 1.2),
       etDoor(.12, '#f3f3ef', .35, 'right'), etSash(.5, .6, null, .95, 1.0, 'right'),
-      etDrain(.59), etDrain(.99)],
+      etDrain(.59), etDrain(.99),
+      boards('front', .56, 1, -.1, 2.7, '#cdc0a6'), boards('left', 0, 1, -.1, 1.85, '#e6e6e0'), boards('right', 0, 1, -.1, 2.7, '#cdc0a6')],
     planting: [etBush(.63, 1.4, .8, '#5d7d3c', .8), etBush(.74, 1.0, 1.0, '#4f6f2e', .6),
       { ...etBush(.05, 1.4, 1.9, '#3f5f2c', 1.6), face: 'right' }],
   }],
@@ -1035,7 +1033,7 @@ const etEDouble = (u, w, y, h, face = 'front', frame) =>
 // north gable end (1991) has one brown-framed double window.
 etSurvey('Liberia Street', [468.43, 2611.94], [
   [178632838, [587, 1991, 1987], {
-    style: etHouse('#e9e3c9', '#68635c'),
+    style: etHouse('#ece8d8', '#736d65'),
     fit: etBase(.25, '#a39f96'),
     add: [etEDouble(.096, 1.25, .95, 1.15, 'front', etEBrown), etEntryGable(.135, .245, .65),
       etDoor(.19, '#f2f2ee', 1.62), etLamp(.235), etEDouble(.38, 1.25, .95, 1.15, 'front', etEBrown),

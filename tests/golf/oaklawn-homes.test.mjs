@@ -50,7 +50,10 @@ test('Oaklawn gable garages and Meadowlane recesses render at both detail levels
   assert.ok(end.some(f=>f.gable && f.shutters && f.kind==='window'));
   for (const id of [320,329]) assert.ok(get(id).fit.features.some(f=>
     f.kind==='garage-door' && f.openDepth>=4 && f.wallAt?.length===2));
-  assert.deepEqual(get(294).fit.features,raw.buildings.find(b=>b.id===294).fit.features);
+  // 294 keeps its surveyed features; its two dormers and the pale board between them are redrawn from photo 3883.
+  const own=f=>f.kind!=='dormer'&&f.kind!=='cladding';
+  assert.deepEqual(get(294).fit.features.filter(own),raw.buildings.find(b=>b.id===294).fit.features.filter(own));
+  assert.equal(get(294).fit.features.filter(f=>f.kind==='dormer').length,2);
 });
 
 test('Every drive connects to the road and all pavement edges clear trees and buildings',()=>{

@@ -278,8 +278,9 @@ export function clearPaving(world, rows, strips, mine) {
     if (b.kind === 'carport' || b.kind === 'pavilion') continue; // open: paving runs under the roof
     const wall = { ring: b.poly, box: boxOf(b.poly) }, found = all.meeting(wall.box);
     if (!found.size) continue;
-    const walls = rim(b.poly, 1.2, .35);
-    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item))) item.walls.push(wall);
+    // Along the wall, and at the piece's own corners: a small piece may lie wholly within, where no wall meets it.
+    const walls = rim(b.poly, 1.2, .35), deep = grow(b.poly, -.35);
+    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => holds(wall.box, x, z) && inside(x, z, deep))) item.walls.push(wall);
   }
   for (const road of course.roads ?? []) {
     if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;

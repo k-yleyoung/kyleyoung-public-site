@@ -64,7 +64,7 @@ cwSurvey('East Street', [-211.89, 2962.61], [
   // skirt; one sash with dark green shutters. A flat dark green carport with
   // a maroon corner post stands on its left.
   [762250856, [1609, 1607, 1604], {
-    style: { ...cwMetal('#b9c4c7', '#b4b8b5', '#2e4a3d'), wall: 'metal', form: 'mobile', storeys: 1 },
+    style: { ...cwMetal('#dbe1e3', '#c9cdca', '#2e4a3d'), wall: 'metal', form: 'mobile', storeys: 1 },
     fit: { outlineWalls: false, foundation: { material: 'metal', colour: '#e2e4df', height: .8 }, parts: [
       { c: [-221.88, 2941.55], angle: .837, w: 4.51, d: 17.5, eave: 3.05, ridge: 3.4, datum: 231.17, type: 'gable', ridgeDir: 2.408 },
     ] },
@@ -169,12 +169,13 @@ cwSurvey('Williams Street', [-2.18, 3170.78], [
   // with a black lantern; bare wood steps with side rails up to the door.
   [97360947, [1723, 1719], {
     style: cwMetal('#ecece8', '#8e8d89'),
-    fit: cwBase('concrete', '#a5a39b', .35),
-    add: [cwSash(.195, .85, '#1d1d1f', .95, 1.35, 'right'), cwDoor(.462, '#f2f2ee', .45, 'right'), cwLamp(.537, 'right'),
-      cwSash(.65, .75, '#1d1d1f', .95, 1.35, 'right'), cwDrain(.796, 'right'),
-      cwPorch(.37, .7, 1.4, 'none', 0, { face: 'right', stepAt: .5, stepRails: true, deckColour: '#a99474', colour: '#a99474' }),
+    fit: { ...cwBase('concrete', '#a5a39b', .35), parts: sections(-1.583, 226.71, [17.36, 3174.05, 8.6, 8, 3.4, 4.7, 'gable', 'd'], [21.85, 3174, 8, 8, 3.3, 4.65]) },
+    add: [cwSash(.33, .95, '#1d1d1f', .95, 1.35, 'right'), cwDoor(.63, '#f2f2ee', .45, 'right'), cwLamp(.71, 'right'),
+      cwSash(.84, .85, '#1d1d1f', .95, 1.35, 'right'), cwDrain(.99, 'right'),
+      cwPorch(.52, .77, 1.4, 'none', 0, { face: 'right', stepAt: .5, stepRails: true, deckColour: '#a99474', colour: '#a99474' }),
       cwStack([17.89, 3173.81], 226.45, 5.9, .62, '#9a4b3a')],
     planting: [cwBush(.33, .6, .5, cwGreen, .5)],
+    outline: [[25.9, 3177.95], [13.3, 3178.1], [13.21, 3170.1], [25.81, 3169.95]],
   }],
   // Pale grey corrugated single-wide under a blue standing-seam roof, with
   // pale blue shutters on a slider, two sash, a triple window and the white

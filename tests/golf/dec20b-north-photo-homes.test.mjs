@@ -106,7 +106,7 @@ test('round-two north photo details: garages, the Elm cottage and carport, the P
   assert.equal(fit(865).style.roofMaterial, 'metal');
   // Parkview: a two-storey block, a one-storey wing with two front gables, split walls, round vent.
   assert.equal(fit(315318048).fit.wallEaves, 'split');
-  assert.equal(fit(315318048).fit.parts.length, 3);
+  assert.equal(fit(315318048).fit.parts.length, 7); // the laser scan's roofs
   assert.ok(kinds(315318048, 'gable-vent').some(f => f.shape === 'round' && f.face === 'right'));
   assert.ok(kinds(315318048, 'cladding').every(f => f.material === 'stone'));
   assert.equal(fit(315318048).fit.planting.length, 1);

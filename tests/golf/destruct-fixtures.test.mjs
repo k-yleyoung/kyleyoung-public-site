@@ -90,3 +90,15 @@ test('a felled lamp goes dark: its lens no longer carries the material the stree
     fv.onFixture({ fixture: f, condition: 'reset' });
   }
 });
+
+test('downed wires are drawn once they hang, not before', () => {
+  const { fv } = view([POLE]), next = { ...POLE, x: POLE.x + 40 };
+  const body = { x: POLE.x, y: 240, z: POLE.z, R: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+  for (const [prev, shown] of [[next, true], [null, false]]) {
+    const item = { ...POLE, prev }, wires = fv.wireMesh(item);
+    assert.equal(wires.mesh.visible, false);
+    fv.hangWires({ body, wires, item, top: 9 });
+    assert.equal(wires.mesh.visible, shown, prev ? 'to the next pole' : 'a pole by itself has none');
+    assert.equal(!!wires.mesh.geometry.attributes.position?.count, shown);
+  }
+});

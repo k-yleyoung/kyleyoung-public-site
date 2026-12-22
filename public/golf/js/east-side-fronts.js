@@ -182,11 +182,11 @@ survey('3rd Street', [1179.18, 2137], [
   [1037498065, [2962, 2965], {
     style: siding('#ede5cb', '#836955', pine),
     fit: { ...base(.1), outlineWalls: false, parts: third, gableTimber: { centres: [third[0].c], colour: pine } },
-    add: [cladding(0, .5, 'brick', '#765044', 2.12), cladding(.5, 1, 'brick', '#7e493b', 2.67),
+    add: [cladding(0, .5, 'brick', '#e3d8ba', 2.12), cladding(.5, 1, 'brick', '#6b483c', 2.67),
       cladding(0, .5, 'wood', pine, 2.28, 2.12), cladding(0, .5, 'wood', pine, 4.39, 4.26),
       ...[.044, .25, .46].map(u => cladding(u - .006, u + .006, 'wood', pine, 4.26, 2.28)),
       garage(.245, 3.14, '#c9c7b9'), sash(.146, .86, null, 2.85, 1.21), sash(.348, .86, null, 2.85, 1.21),
-      door(.565, white, .68), lamp(.619), picture(.793, 2.82, .91, 1.33), drain(.013), drain(.986),
+      door(.565, white, .68), lamp(.619), { ...picture(.77, 1.7, .95, 1.15), shutters: pine }, drain(.013), drain(.986),
       sash(.49, 1.15, null, 2.81, 1.23, 'left'), ...side('right', .28, .71), ...side('back', .31, .72)],
     planting: [bed(.78, 4.32, 1.3, 5, '#e3c7bd'), bush(.939, 1.39, 1.09, '#456132')],
     driveway: pavement([[1189.72, 2141], [1189.83, 2151.79]], 4.42),
