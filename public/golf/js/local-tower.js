@@ -87,7 +87,11 @@ function building(y, low, world) {
     const a = Math.PI / 2 + (i + .5) * Math.PI / 6;
     put(new THREE.CylinderGeometry(.25, .25, FLOOR * 3, 12), lambert(0xd5d8dc), Math.cos(a) * (RADIUS - .5), FLOOR * 1.5, Math.sin(a) * (RADIUS - .5));
   }
-  put(new THREE.CylinderGeometry(2.5, 2.5, FLOOR * 3 + 1.4, 32, 1, true), new THREE.MeshLambertMaterial({ color: 0x9fd4ef, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }), 0, FLOOR * 1.5 + .7, 0);
+  // The far wall of the glass shaft, then the near one: one two-sided material would be looked up again twice a frame.
+  const shaft = new THREE.CylinderGeometry(2.5, 2.5, FLOOR * 3 + 1.4, 32, 1, true);
+  for (const side of [THREE.BackSide, THREE.FrontSide]) {
+    put(shaft, new THREE.MeshLambertMaterial({ color: 0x9fd4ef, transparent: true, opacity: .22, side, depthWrite: false }), 0, FLOOR * 1.5 + .7, 0);
+  }
   const car = put(new THREE.CylinderGeometry(2.2, 2.2, .2, 32), lambert(0xffd400), 0, .15, 0);
   g.userData.lift = car;
   // Solid base under the floor, and a concrete ramp down to the grass all the way round.
