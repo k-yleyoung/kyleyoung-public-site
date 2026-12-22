@@ -69,6 +69,50 @@ function staveSilo() {
 }
 missing.push([88542186, { id: -2114002, kind: 'industrial', name: '', height: 20.1, ridge: 22.5, roof: 'cone', style: { source: 'seen', wall: 'concrete' }, fit: { streetReference: { street: 'Liv 237', camera: [-1085.72, -2661.12], views: [5787], maxDistance: 110 } }, ...staveSilo() },
   [[-1021.5, -2629.5, 20.4426, 2, 0], [-1021.5, -2623.5, 20.6692, 2, 0], [-1019.5, -2626.5, 20.5209, 2, 0]]]);
+// The Toppan plant's west hall on Corporate Drive, which the map leaves out (5753, June 2026; the aerial picture for the plan, the scan for the
+// roof): grey ribbed steel, a block that comes forward at the west end, a low link to the plant beside it, and six truck docks. The plant's own
+// north wall (corporate-drive-photo-fits.js leaves it plain) gets its docks, entrance and name board here too, so the yard is drawn as one.
+function plantHall() {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), X = [1436.1, 1482.2, 1511, 1515.4], Z = [2987.6, 3010.5, 3036, 3086.2], steelWall = '#b5b4a4', trimLine = '#d9d6ca', roof = '#a9b5b8', black = '#1f2226', low = -1.2;
+  const eave = 8.66, dock = 9.15, ridge = 9.7, back = 8.58, link = 7.5, linkTop = 8.1;
+  const north = wall([X[1], Z[0]], [X[0], Z[0]]), step = wall([X[1], Z[1]], [X[1], Z[0]]), docks = wall([X[3], Z[1]], [X[1], Z[1]]), west = wall([X[0], Z[0]], [X[0], Z[3]]), south = wall([X[0], Z[3]], [X[3], Z[3]]), run = X[3] - X[2];
+  both.quad(north, 0, low, north.L, eave - low, 0, steelWall, 'METAL').quad(docks, run, low, docks.L - run, dock - low, 0, steelWall, 'METAL').quad(docks, 0, low, run, link - low, 0, steelWall, 'METAL');
+  both.face([step.p(0, low, 0), step.p(step.L, low, 0), step.p(step.L, eave, 0), step.p(0, dock, 0)], steelWall, 'METAL', step.n);
+  both.face([west.p(0, low, 0), west.p(west.L, low, 0), west.p(west.L, back, 0), west.p(Z[2] - Z[0], ridge, 0), west.p(0, eave, 0)], steelWall, 'METAL', west.n);
+  both.quad(south, 0, low, X[2] - X[0], back - low, 0, steelWall, 'METAL').quad(south, X[2] - X[0], low, run, link - low, 0, steelWall, 'METAL');
+  // The hall's east side where it stands over the link's roof.
+  both.face([[X[2], link, Z[1]], [X[2], link, Z[3]], [X[2], back, Z[3]], [X[2], ridge, Z[2]], [X[2], dock, Z[1]]], steelWall, 'METAL', [1, 0, 0]);
+  const slope = (x0, x1, z0, z1, y0, y1) => both.face([[x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]], roof, 'METALROOF', [0, 1, 0]);
+  slope(X[0], X[1], Z[0], Z[1], eave, dock); slope(X[0], X[2], Z[1], Z[2], dock, ridge); slope(X[0], X[2], Z[2], Z[3], ridge, back); slope(X[2], X[3], Z[1], Z[2], link, linkTop); slope(X[2], X[3], Z[2], Z[3], linkTop, link);
+  // Pale gutter lines, downpipes at the frames, and the stained foot of the wall.
+  near.box(north, -.1, eave - .2, north.L + .2, .22, .12, .12, trimLine, 'METAL', { bottom: true }).box(docks, run, dock - .2, docks.L - run, .22, .12, .12, trimLine, 'METAL', { bottom: true }).box(docks, 0, link - .18, run, .2, .1, .1, trimLine, 'METAL', { bottom: true });
+  for (const u of [.12, 7.9, 15.6, 23.3, 31, 38.6, north.L - .12]) near.box(north, u - .06, 0, .12, eave - .2, .1, .1, '#c6c3b6', 'METAL');
+  for (const u of [run, 12.1, 21.8]) near.box(docks, u - .06, 0, .12, dock - .2, .1, .1, '#c6c3b6', 'METAL');
+  near.quad(north, 0, low, north.L, .5 - low, .03, '#7d7c75', 'CONCRETE').box(north, 4.4, 5.9, .5, .25, .22, .2, '#e8e6dc', 'METAL', { bottom: true });
+  // One truck dock centred on u: a black seal round a white door, its number plate and the rubber bumpers on the sill.
+  const bay = (f, u, open) => {
+    far.quad(f, u - 1.75, 1.3, 3.5, 3.5, .05, black).quad(f, u - 1.25, 1.5, 2.5, 2.6, .07, open ? '#2b2d2f' : '#e9e9e4');
+    near.quad(f, u - 1.3, 1.45, 2.6, 2.75, .05, open ? '#2b2d2f' : '#ecece7', 'METAL').box(f, u - 1.8, 4.05, 3.6, .75, .6, .6, black, 'PLAIN', { bottom: true });
+    for (const k of [-1.75, 1.3]) near.box(f, u + k, 1.35, .45, 2.75, .5, .5, black, 'PLAIN');
+    near.box(f, u - 1.4, 1.1, 2.8, .32, .16, .16, '#8b8c88', 'CONCRETE'); for (const k of [-1.25, .85]) near.box(f, u + k, .75, .4, .6, .3, .3, black, 'PLAIN');
+    if (!open) for (const y of [2.15, 2.85, 3.5]) near.quad(f, u - 1.3, y, 2.6, .03, .06, '#c9c9c3');
+    near.quad(f, u + 2.05, 2.3, .3, .75, .05, '#4a4d4f');
+  };
+  for (const x of [1488.1, 1492.9, 1497.6, 1502.4, 1507.1, 1513.1]) bay(docks, X[3] - x);
+  // The plant's north wall, east of the link: six more docks (the nearest stands open), the entrance hut, a door and the board.
+  const plant = wall([1593.78, 3009.7], [1515.44, 3011.19]), at = x => 1593.78 - x;
+  for (let i = 0; i < 6; i++) bay(plant, at(1536.7 + 5.5 * i), i === 0);
+  near.box(plant, at(1527.1), 4.2, 4, .7, .6, .6, black, 'PLAIN', { bottom: true }).box(plant, at(1518.1), 4.35, 1.6, .95, .9, .9, '#4d6076', 'METAL', { bottom: true });
+  both.box(plant, at(1529.2), -.4, 3.5, 4.4, 2.6, 2.6, '#e6e5de', 'METAL', { bottom: true }); near.box(plant, at(1529.5), 4, 4.1, .22, 2.95, 2.95, '#f1f0ea', 'METAL', { bottom: true }).quad(plant, at(1528.2), 2, .7, 1.2, 2.62, [0, 0, .2], 'GLASS');
+  near.quad(plant, at(1533.4), 1.5, 1, 2.1, .05, '#eeede7', 'DOOR').box(plant, at(1533.6), .2, 1.4, 1.25, 1.1, 1.1, '#a9a8a1', 'CONCRETE').box(plant, at(1592.6), .2, 2.4, 3.4, .2, .2, '#2f78c4', 'METAL');
+  both.box(plant, at(1521.7), 4.5, 3.1, 1.8, .1, .1, '#eef0f3', 'PLAIN'); near.label(plant, at(1521.45), 5.42, 2.6, .55, .12, 'TOPPAN', '#26418f');
+  // Yellow stands that hold up the parked trailers' noses.
+  for (const [x, z] of [[1486.5, 2996.8], [1490.8, 2997], [1496.3, 2997.3], [1501, 2997.9], [1506.2, 2997.9]]) near.post(x, z, .16, -.1, .95, '#d8b93c', 'METAL').post(x, z, .5, -.1, .1, '#8f4a38', 'METAL');
+  const plan = [[X[0], Z[0]], [X[1], Z[0]], [X[1], Z[1]], [X[3], Z[1]], [X[3], Z[3]], [X[0], Z[3]]];
+  return { industrialSite: { district: 'street-view', model: 'plant-west-hall', floorAt: [1498, 3006], step: 0, groups: [both.data(), near.data(), far.data()] }, poly: plan };
+}
+missing.push([199073868, { id: -2114006, kind: 'industrial', name: '', height: 9.2, ridge: 9.7, roof: 'gable', front: Math.PI, style: { source: 'seen', wall: 'metal', roofMaterial: 'metal' }, fit: { streetReference: { street: 'Corporate Drive', camera: [1474.25, 2952.72], views: [5753], maxDistance: 75 } }, ...plantHall() },
+  [[1439.5, 3037.5, 6.3804, 3, 0], [1439.5, 3045.5, 6.2596, 3, 0], [1439.5, 3024.5, 6.0013, 3, 0], [1439.5, 3059.5, 5.8967, 3, 0], [1439.5, 3066.5, 5.7712, 2.5, 0], [1439.5, 2995.5, 5.4451, 4.4208, 0], [1439.5, 3075.5, 5.5181, 3, 0], [1439.5, 3083.5, 5.2852, 3, 0]]]);
 // The school's red barn-shaped shed by the tennis courts (5801): shingled barn roof, white gable tops, a white roll-up door in the south end
 // and black letters on the road side.
 P = lot(1281.4, 377, 1.5708, 243.72, 243.72, 20);

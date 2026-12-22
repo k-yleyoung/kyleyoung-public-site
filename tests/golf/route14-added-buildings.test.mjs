@@ -12,7 +12,7 @@ import { dec21cRoute14Pass } from '../../public/golf/js/dec21c-route14-photo-hom
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
-const ADDED = [[-2114001, -313.4, 1869.2], [-2114002, -1020.9, -2626.5], [-2114003, 1281.4, 377], [-2114004, 1675.8, 1390.4], [-2114005, 1679.8, 1390.4]];
+const ADDED = [[-2114001, -313.4, 1869.2], [-2114002, -1020.9, -2626.5], [-2114003, 1281.4, 377], [-2114004, 1675.8, 1390.4], [-2114005, 1679.8, 1390.4], [-2114006, 1470, 3040]];
 
 test('each added building stands in the city once, solid and within budget', () => {
   for (const [id, x, z] of ADDED) {
@@ -21,9 +21,9 @@ test('each added building stands in the city once, solid and within budget', () 
     assert.equal(b.style.source, 'seen', String(id));
     assert.ok(w.buildingAt(x, z), `${id} can be walked through`);
     for (const lod of ['near', 'far']) {
-      const mesh = new GeoBuffer(), built = buildBuilding(mesh, b, { ground: (x, z) => w.heightAt(x, z), lod, yardWorld: w });
+      const mesh = new GeoBuffer(), built = buildBuilding(mesh, b, { ground: (x, z) => w.heightAt(x, z), lod, yardWorld: w }), hall = id === -2114006;
       assert.deepEqual(built.warnings, [], `${id} ${lod}`);
-      assert.ok(built.triangles > 12 && built.triangles <= (lod === 'near' ? 1500 : 60), `${id} ${lod} ${built.triangles}`);
+      assert.ok(built.triangles > 12 && built.triangles <= (lod === 'near' ? (hall ? 2500 : 1500) : hall ? 120 : 60), `${id} ${lod} ${built.triangles}`);
       assert.ok(mesh.pos.every(Number.isFinite), String(id));
     }
   }
@@ -32,7 +32,7 @@ test('each added building stands in the city once, solid and within budget', () 
 test('the scan trees on them are out, and running the pass again adds nothing', () => {
   // The trees really planted, not the list of what should go: a wrong crown radius in that list leaves the tree standing.
   const planted = new Set(); for (let i = 0; i < w.trees.length; i += 5) planted.add(w.trees[i] + ',' + w.trees[i + 1]);
-  for (const at of ['-314.5,1875.5', '-1021.5,-2629.5', '-1021.5,-2623.5', '-1019.5,-2626.5']) assert.ok(!planted.has(at), at);
+  for (const at of ['-314.5,1875.5', '-1021.5,-2629.5', '-1021.5,-2623.5', '-1019.5,-2626.5', '1439.5,3037.5', '1439.5,2995.5', '1439.5,3083.5']) assert.ok(!planted.has(at), at);
   const course = { buildings: [...w.course.buildings], photoTreeExclusions: w.course.photoTreeExclusions };
   dec21cRoute14Pass.finish(course);
   assert.equal(course.buildings.length, w.course.buildings.length);
