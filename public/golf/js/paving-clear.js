@@ -307,17 +307,19 @@ export function clearPaving(world, rows, strips, mine) {
   for (const p of course.surveyedStreetProps ?? []) if (POSTS.has(p.type) && Number.isFinite(p.x) && Number.isFinite(p.z)) post(p.x, p.z);
   for (const road of course.roads ?? []) for (const [x, z] of road.utilityPoles ?? []) post(x, z);
 
-  const laid = (ring, lotsOnly) => {
-    const found = all.meeting(boxOf(ring)).filter(item => !lotsOnly || item.row?.driveable);
+  const laid = (ring, use) => {
+    const found = all.meeting(boxOf(ring)).filter(use);
     if (!found.length) return;
     let edge; // walked only for a lot
     const grown = grow(ring, .06);
     for (const item of found) if (item.spec || (edge ??= rim(ring, 1)).some(([x, z]) => onPiece(x, z, item)) || ring.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => within(x, z, ring))) item.laid.push(grown);
   };
-  for (const row of course.features?.surveyedPavement ?? []) if (PAVED.has(row.material) && row.poly?.length >= 3) laid(row.poly, false);
+  for (const row of course.features?.surveyedPavement ?? []) if (PAVED.has(row.material) && row.poly?.length >= 3) laid(row.poly, () => true);
+  // Kerb-side bays and the shoulders of a street are drawn with it (kerb-parking.js, road-survey.js). A drive may cross them.
+  for (const { pts, width, halves } of [...course.parkingBays ?? [], ...course.sidePaving ?? []]) if (pts?.length > 1) laid(stripPolygon(pts, pts.map((_, i) => halves ? 2 * halves[i] : width)), item => item.row);
   for (const b of course.buildings) {
     if (!(b.poly?.length >= 3)) continue;
-    for (const [, spec] of buildingPavements(b)) if (spec.source !== mine && spec.path?.length > 1) laid(stripPolygon(spec.path, spec.path.map((_, i) => spec.widths?.[i] ?? spec.width ?? 1.2)), true);
+    for (const [, spec] of buildingPavements(b)) if (spec.source !== mine && spec.path?.length > 1) laid(stripPolygon(spec.path, spec.path.map((_, i) => spec.widths?.[i] ?? spec.width ?? 1.2)), item => item.row?.driveable);
     if (b.kind === 'carport' || b.kind === 'pavilion') continue; // open: paving runs under the roof
     const wall = { ring: b.poly, box: boxOf(b.poly) }, found = all.meeting(wall.box);
     // Along the wall, and at the piece's own corners: a small piece may lie wholly within, where no wall meets it.

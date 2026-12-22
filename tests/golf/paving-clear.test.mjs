@@ -121,6 +121,18 @@ test('hand-laid paving wins over a traced lot, and is never laid twice', () => {
   assert.equal(clear(town({ rows: [hand] }), [], [drive([[30, 9], [30, 22]])]).specs[0], null);
 });
 
+test('a lot and a sidewalk end at a kerb-side bay and at the shoulder of a street, a drive runs across them', () => {
+  const w = town();
+  w.course.parkingBays = [{ pts: [[5, 2.2], [25, 2.2]], width: 2.4 }];
+  w.course.sidePaving = [{ pts: [[28, 1.5], [38, 1.5]], halves: [.5, 2] }]; // widens from 1 m to 4 m
+  const side = { poly: square(4, 2.6, 40, 1.35), material: 'concrete', traction: 'path', source: 'paving-survey' };
+  const { rows: [row, path], specs: [across] } = clear(w, [lot(), side], [drive([[15, -.4], [15, 12]])]);
+  for (const [x, z] of [[6, 1.2], [15, 2.2], [24.8, 3.3], [28.5, 1.4], [37, 3]]) assert.ok(!on(x, z, row), `lot at ${x},${z}`);
+  for (const [x, z] of [[2, 2.2], [15, 3.7], [26.5, 2], [28.5, 2.6], [39, 3]]) assert.ok(on(x, z, row), `no lot at ${x},${z}`);
+  assert.ok(!on(15, 3, path) && on(26.5, 3, path) && on(42, 3, path));
+  assert.ok(across.path[0][1] < 0 && across.path.at(-1)[1] > 11.9);
+});
+
 test('a drive reaches its road, stops short of walls and narrows past a trunk', () => {
   const at = (w, strip) => clear(w, [], [strip]).specs[0];
   // Two metres of verge between the traced mouth and the road.
