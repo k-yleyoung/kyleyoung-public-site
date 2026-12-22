@@ -330,6 +330,7 @@ vec3 seedHeads(vec3 col, float blue, vec3 toEye, float dist, float wide, float m
   float season = smoothstep(0.85, 1.15, uVegSeason.x) * (1.0 - smoothstep(3.7, 3.95, uVegSeason.x));
   float across = 1.0 - smoothstep(0.02, 0.45, toEye.y);
   float amount = seeded * season * mix(0.16, 0.72, across) * smoothstep(14.0, 55.0, dist);
+  col *= 1.0 - 0.42 * seeded * (1.0 - smoothstep(38.0, 58.0, dist)); // shade between the standing stems
   return mix(col, vec3(0.315, 0.262, 0.112) * (0.84 + 0.32 * medium), amount * (0.45 + 0.75 * wide));
 }
 vec3 landField(vec2 p, vec3 cover, float footprint, float dist, float wide, float medium, float speckle) {

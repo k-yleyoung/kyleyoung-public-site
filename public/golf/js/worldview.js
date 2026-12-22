@@ -159,6 +159,19 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
       ctx.drawImage(south.image, 0, from, south.image.width * westWidth / (width + eastWidth), south.image.height - from,
         0, northHeight + destHeight, westWidth, height + downtownHeight - destHeight);
       ctx.restore();
+      // Only its colours, away from the seam: a mirrored pond or road would be a false one.
+      const soft = makeCanvas(16, 64), sc = soft.getContext('2d', { colorSpace: 'srgb' });
+      sc.imageSmoothingQuality = 'high';
+      sc.drawImage(ctx.canvas, outerWidth, northHeight + destHeight, westWidth, height + downtownHeight - destHeight, 0, 0, 16, 64);
+      const wash = makeCanvas(westWidth, height + downtownHeight - destHeight), wc = wash.getContext('2d', { colorSpace: 'srgb' });
+      wc.drawImage(soft, 0, 0, 16, 64, 0, 0, wash.width, wash.height);
+      const fade = wc.createLinearGradient(wash.width * 0.88, 0, wash.width, 0);
+      fade.addColorStop(0, '#000f');
+      fade.addColorStop(1, '#0000');
+      wc.globalCompositeOperation = 'destination-in';
+      wc.fillStyle = fade;
+      wc.fillRect(0, 0, wash.width, wash.height);
+      ctx.drawImage(wash, outerWidth, northHeight + destHeight);
     }
   }
   if (east) ctx.drawImage(east.image, westOffset + width, northHeight, eastWidth, height);

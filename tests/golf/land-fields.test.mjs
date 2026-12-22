@@ -141,6 +141,16 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
   const hay = heights('hay');
   assert.ok(hay.length > 20 && hay.at(-1) - hay[0] < 0.15, 'a hayfield stands even');
   assert.equal(heights('mown').length, 0, 'golf course and grounds stay mown');
+  // A traced pasture is one closed stand, also where houses are near: photos 3741 and 3755.
+  for (const [ex, ez] of [[1302, -1029], [1304, -835]]) {
+    let stands = 0, spots = 0;
+    for (let d = 20; d < 50; d += 1.15) for (let s = -8; s <= 8; s += 1.15) {
+      if (ctx.field(ex + d, ez + s) !== 'pasture') continue;
+      spots++;
+      if (tallPlant(ctx, ex + d, ez + s, 0.5, 0.5, 0.05)?.seeded) stands++;
+    }
+    assert.ok(spots > 200 && stands > spots * 0.95, `${stands} of ${spots} at ${ex}, ${ez}`);
+  }
   let margins = 0, tall = 0;
   for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
     if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;
