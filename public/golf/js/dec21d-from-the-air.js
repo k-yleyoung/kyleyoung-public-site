@@ -10,6 +10,7 @@
 // This pass runs after every photo pass: a later street photo of one of these buildings, given a row in any of those,
 // takes its place without touching this file.
 import { photoPass } from './photo-kit.js';
+import { applyStreetFit } from './neighborhood-photo-fits.js';
 import { airRows, airGone } from './dec21d-air-rows.js';
 import { farPhotos } from './dec21d-far-photos.js';
 
@@ -57,14 +58,32 @@ function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, 
   return next;
 }
 
+// The roof of an open shelter needs something under it: a post at each corner and, on longer sides, one every four metres or so.
+// Where they really stand no picture shows.
+function onPosts(b) {
+  if (b.kind !== 'pavilion' || b.coverPosts || b.pavilion) return b;
+  const turn = Math.sign(b.poly.reduce((sum, [x, z], i) => { const [p, q] = b.poly[(i + 1) % b.poly.length]; return sum + x * q - p * z; }, 0)), coverPosts = [];
+  const way = i => { const [x, z] = b.poly.at(i), [p, q] = b.poly[(i + 1 + b.poly.length) % b.poly.length], l = Math.hypot(p - x, q - z); return [(p - x) / l, (q - z) / l, l]; };
+  for (let i = 0; i < b.poly.length; i++) {
+    const [x, z] = b.poly[i], [a, c, length] = way(i), [e, g] = way(i - 1), inset = .3, n = Math.ceil(length / 4.6);
+    const corner = [x + inset * (a - e), z + inset * (c - g)];
+    coverPosts.push(corner);
+    for (let k = 1; k < n; k++) coverPosts.push([x + a * length * k / n - turn * c * inset, z + c * length * k / n + turn * a * inset]);
+  }
+  return { ...b, coverPosts: coverPosts.map(p => p.map(v => +v.toFixed(2))), coverPostWidth: .14, coverThickness: .12 };
+}
+
 function fit(b) {
   if (!b || b.fit?.streetReference || b.style?.source === 'seen') return b;
   const row = rows.get(b.id), far = farPhotos.get(b.id);
   const drawn = row ? fromTheAir(b, row) : b;
-  if (!far || (row && drawn === b)) return drawn;
-  const { street, camera, view, distance } = far;
-  return { ...drawn, ...(far.kind ? { kind: far.kind } : {}), ...(far.storeys ? { storeys: far.storeys } : {}),
-    style: { ...drawn.style, ...plain, ...far.style, source: 'seen', photoReference: { street, camera, views: [view], distance } } };
+  if (!far || (row && drawn === b)) return row && drawn !== b ? onPosts(drawn) : drawn;
+  const { street, camera, view, distance, add, fit: walls } = far, photoReference = { street, camera, views: [view], distance };
+  const seen = { ...drawn, ...(far.kind ? { kind: far.kind } : {}), ...(far.storeys ? { storeys: far.storeys } : {}) }, style = { ...plain, ...far.style };
+  if (!add) return onPosts({ ...seen, style: { ...drawn.style, ...style, source: 'seen', photoReference } });
+  // The picture shows the doors and windows too: they replace the ones guessed for its kind.
+  const { workshop, ...shown } = applyStreetFit(seen, { keep: () => false, style, add, fit: walls, streetReference: { street, camera, views: [view] } }, distance + 15);
+  return { ...shown, style: { ...shown.style, photoReference } };
 }
 
 const empty = photoPass({ name: 'Lots empty from the air', gone: airGone.map(([id, at, imagery, seen]) => [id, { views: [], imagery: IMAGERY[imagery], seen, at }]) });

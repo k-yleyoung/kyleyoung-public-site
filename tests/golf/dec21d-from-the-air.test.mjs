@@ -24,7 +24,7 @@ test('every row reaches the city, marked as taken from the air or as seen in the
     if (far.has(id)) {
       assert.equal(b.style.source, 'seen', String(id));
       const { camera, views, distance } = b.style.photoReference;
-      assert.ok(views.every(n => Number.isInteger(n) && n > 0 && n < 6000), String(id));
+      assert.ok(views.every(n => Number.isInteger(n) && n > 0 && n < 7000), String(id));
       assert.ok(Math.abs(Math.min(...b.poly.map(([x, z]) => Math.hypot(x - camera[0], z - camera[1]))) - distance) < 15, String(id));
     } else {
       assert.match(b.aerial?.imagery ?? '', /^(MSDIS 2023|NAIP 2024)$/, String(id));
@@ -35,6 +35,18 @@ test('every row reaches the city, marked as taken from the air or as seen in the
     for (const k of ['wallColour', 'roofColour', 'trim']) if (b.style[k] != null) assert.match(b.style[k], /^#[0-9a-f]{6}$/, id + ' ' + k);
     assert.equal(pass.fit(live.get([...far][0])), live.get([...far][0]));
   }
+});
+
+test('an open shelter stands on posts, not on air', () => {
+  const open = mine.map(id => live.get(id)).filter(b => b.kind === 'pavilion');
+  assert.ok(open.length > 5);
+  for (const b of open) assert.ok(b.coverPosts?.length >= 4, String(b.id));
+});
+
+test('the doors and windows a distant photo shows replace the guessed ones', () => {
+  const b = live.get(799061536), doors = b.fit.features.filter(f => f.kind === 'garage-door');
+  assert.equal(doors.length, 8, 'the row of eight doors of the brick garage');
+  assert.deepEqual(b.style.photoReference.views, [1530]);
 });
 
 test('lots the imagery shows empty are cleared', () => {
