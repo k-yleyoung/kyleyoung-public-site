@@ -281,11 +281,18 @@ export class UploadFeed {
     }
   }
 
-  /** Everything that is left counts as done; it goes up when it is first in view, as three.js does by itself. */
+  /**
+   * Everything that is left counts as done; it goes up when it is first in view, as three.js does by itself. Textures
+   * go up here: `done` may close their picture (tiles.js), and a closed one would be black.
+   */
   flush() {
     this.waiting = this.stalled = 0;
     this.mesh.geometry.attributes = {};
-    for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) this.complete(entry);
+    for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) {
+      if (entry.texture) this.renderer?.initTexture(entry.texture);
+      entry.texture = null;
+      this.complete(entry);
+    }
   }
 
   dispose() {
