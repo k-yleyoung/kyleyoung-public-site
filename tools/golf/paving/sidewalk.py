@@ -19,7 +19,7 @@ def look(x, z, want):
     for i in np.flatnonzero((TB[:, 0] < x.max()) & (TB[:, 2] > x.min()) & (TB[:, 1] < z.max()) & (TB[:, 3] > z.min())):
         t = T[i]; m = np.flatnonzero((x >= t['x0']) & (x < t['x1']) & (z >= t['z0']) & (z < t['z1']))
         if not len(m): continue
-        top = t['photoZ']; B, G = grey(i)
+        top = t['photoZ'] if t.get('photoZ') is not None else t['row'] * 256 - 1900; B, G = grey(i)
         j, k = np.clip(((z[m] - top) * PX).astype(int), 0, B.shape[0] - 1), np.clip(((x[m] - t['photoX']) * PX).astype(int), 0, B.shape[1] - 1); b[m] = B[j, k]; g[m] = G[j, k]
         R = surf(i); s[m] = R[np.clip(((z[m] - t['z0']) * PX).astype(int), 0, R.shape[0] - 1), np.clip(((x[m] - t['x0']) * PX).astype(int), 0, R.shape[1] - 1)]
     return b.reshape(shape), g.reshape(shape), s.reshape(shape)
