@@ -3114,6 +3114,8 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
       if (yardWorld && e.isFront && e.L >= total + .35) {
         const s = s0 + total/2;
         yardGarage = { P, s, u: P(s,0,0)[0], width: total+.24 };
+      } else if (yardWorld && b.likely && g.faces === 'side' && treat !== 'garage') {
+        yardGarage = { P, s: s0 + total/2, u: e.A[0], width: total+.24, side: true };
       }
       const gwMat = details.has('garage-windows') ? MAT.GARAGEWIN : MAT.GARAGE;
       for (const w of widths) {
