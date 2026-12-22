@@ -32,7 +32,8 @@ test('southern storage courts use street-facing doors and graded gravel',()=>{
   for(const b of sites) {
     assert.equal(b.kind,'industrial');
     const buf=build(b);
-    assert.ok(buf.mat.includes(MAT.ROLL_UP));
+    // A photographed front (Waples, 1372) has sliding doors instead of roll-ups.
+    if (!b.workshop.front) assert.ok(buf.mat.includes(MAT.ROLL_UP));
     assert.ok(!buf.mat.includes(MAT.WALK_SLAB));
     if (!buf.mat.includes(MAT.GRAVEL)) continue;
     courts++;

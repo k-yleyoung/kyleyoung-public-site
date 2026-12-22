@@ -415,21 +415,35 @@ function animalHospital() {
     near.box(front, u, -0.2, 0.55, 1.15, 0.1, 0.55, '#7b6552', 'STONE');
     near.box(front, u + 0.13, 0.95, 0.28, 1.6, -0.03, 0.28, '#3e3430', 'WOOD', { top: false });
   }
-  // Monument sign by the drive: timber posts, a gabled cap and a white board.
-  const sf = frame([542.4, 3755.2], [545.0, 3754.6]);
-  sign.box(sf, -0.15, 0, 0.18, 2.7, 0.09, 0.18, '#4b3a2e', 'WOOD').box(sf, sf.L - 0.03, 0, 0.18, 2.7, 0.09, 0.18, '#4b3a2e', 'WOOD');
-  sign.box(sf, 0, 0.5, sf.L, 1.9, 0.04, 0.08, '#4b3a2e', 'WOOD');
-  sign.quad(sf, 0.1, 0.62, sf.L - 0.2, 1.66, 0.045, '#eceeea').quad(sf, 0.1, 0.62, sf.L - 0.2, 1.66, -0.045, '#eceeea');
-  sign.face([sf.p(-0.35, 2.7, 0.05), sf.p(sf.L + 0.35, 2.7, 0.05), sf.p(sf.L / 2, 3.1, 0.05)], '#4b3a2e', 'WOOD');
-  sign.face([sf.p(sf.L + 0.35, 2.7, -0.05), sf.p(-0.35, 2.7, -0.05), sf.p(sf.L / 2, 3.1, -0.05)], '#4b3a2e', 'WOOD');
+  // Monument sign by the drive: two dark timber posts about 2.1 m apart under a
+  // gabled cap (apex about 2.95 m), a white board with the barn mark and name,
+  // and a blank white strip under it. The posts are triangulated from 1801
+  // (face-on) and 1803 (about 74 degrees off, so it reads narrow there); the
+  // face turns south-west to the highway.
+  const sf = frame([543.08, 3753.95], [544.17, 3755.77]);
+  const timber = '#3f3a35', face = '#eceeea';
+  for (const u of [-0.09, sf.L - 0.09]) sign.box(sf, u, 0, 0.18, 2.42, 0.09, 0.18, timber, 'WOOD');
+  // The panel's faces stand 3 cm off its thin timber core: at 5 mm the core
+  // showed through them from 1801.
+  sign.box(sf, 0, 0.55, sf.L, 1.82, 0.02, 0.04, timber, 'WOOD');
+  for (const d of [0.05, -0.05]) {
+    sign.quad(sf, 0.08, 1.05, sf.L - 0.16, 1.2, d, face).quad(sf, 0.08, 0.68, sf.L - 0.16, 0.26, d, face);
+  }
+  const cap = (d, inset, colour) => {
+    const s0 = Math.sign(d);
+    const pts = [sf.p(-0.4 + inset, 2.37 + inset * 0.5, d), sf.p(sf.L + 0.4 - inset, 2.37 + inset * 0.5, d), sf.p(sf.L / 2, 2.95 - inset, d)];
+    sign.face(s0 > 0 ? pts : [pts[1], pts[0], pts[2]], colour, 'WOOD');
+  };
+  cap(0.05, 0, timber); cap(-0.05, 0, timber);
+  cap(0.08, 0.14, '#d8d3c6'); cap(-0.08, 0.14, '#d8d3c6');
   // Barn mark: a small dark gabled shape with a white window band, then the name.
   const barn = (d, u0) => {
-    sign.face([sf.p(u0, 1.75, d), sf.p(u0 + 0.42, 1.75, d), sf.p(u0 + 0.42, 2.0, d), sf.p(u0 + 0.21, 2.17, d), sf.p(u0, 2.0, d)], '#243a54');
-    sign.quad(sf, u0 + 0.1, 1.86, 0.22, 0.06, d + Math.sign(d) * 0.005, '#eceeea');
+    sign.face([sf.p(u0, 1.68, d), sf.p(u0 + 0.56, 1.68, d), sf.p(u0 + 0.56, 1.98, d), sf.p(u0 + 0.28, 2.18, d), sf.p(u0, 1.98, d)], '#243a54');
+    sign.quad(sf, u0 + 0.13, 1.8, 0.3, 0.07, d + Math.sign(d) * 0.015, face);
   };
-  barn(0.055, sf.L / 2 - 0.21);
-  sign.label(sf, 0.22, 1.28, sf.L - 0.44, 0.38, 0.06, 'CHILLICOTHE', '#243a54');
-  sign.label(sf, 0.4, 1.02, sf.L - 0.8, 0.2, 0.06, 'ANIMAL HOSPITAL', '#243a54');
+  barn(0.07, sf.L / 2 - 0.28);
+  sign.label(sf, (sf.L - 1.3) / 2, 1.36, 1.3, 0.22, 0.08, 'CHILLICOTHE', '#243a54');
+  sign.label(sf, (sf.L - 1.06) / 2, 1.2, 1.06, 0.12, 0.08, 'ANIMAL HOSPITAL', '#243a54');
   return { floorAt: [542, 3705], step: 0, groups: [both.data(), far.data(), near.data(), sign.data()] };
 }
 site(591237501, { height: [4.2, 7.9], street: 'E Business Highway 36', camera: [549.0, 3775.48], maxDistance: 75, views: [1803, 1801, 293],
@@ -519,7 +533,11 @@ site(618715458, { height: [4.4, 5.5], street: 'North Washington Street', camera:
 
 function cenexCanopy() {
   const both = group(), near = group({ near: true });
-  const red = '#c7252d';
+  // Matte paint: the ribbed metal finish's sheen turned this red pink. (Seen
+  // as a thin band against a bright sky, 1791 still shows it raspberry: the
+  // same red reads red against a wall, and an unlit board of it reads just as
+  // pink there, so the rest comes from the frame's sky glow, not the paint.)
+  const red = '#c22a2c';
   const f0 = [166.5, 3620.5], f1 = [190.5, 3600.5];
   const front = frame(f0, f1), n = [front.t[2], -front.t[0]]; // toward the back (north-west)
   const back = q => [q[0] + n[0] * 13, q[1] + n[1] * 13];
@@ -528,7 +546,7 @@ function cenexCanopy() {
   near.slab(ring, 4.95, '#f2f2ef', 'PLAIN', [0, -1, 0]);
   ring.forEach((a, i) => {
     const f = frame(a, ring[(i + 1) % 4]);
-    both.quad(f, 0, 4.95, f.L, 1.05, 0, red, 'METAL');
+    both.quad(f, 0, 4.95, f.L, 1.05, 0, red, 'PLAIN');
     near.quad(f, 0, 5.38, f.L, 0.12, 0.012, '#f4f4f1');
   });
   // Mark on the street face: a white field with a blue sweep and the name.
@@ -799,11 +817,12 @@ const TREE_RETURNS = new Map([
   // Henry Street elevator: the head house (28.7 m), bin caps and edges, the
   // spout over the east bin and the long shed's roof; the NAIP tiles and
   // 1920 show no trees inside the complex. The return against the crib's west
-  // wall (682.5, 2386.5) is a surveyed crown (core-crown-survey.js) and stays.
+  // wall (682.5, 2386.5) is a surveyed crown (core-crown-survey.js); it is
+  // listed as retired in woodward-blocks.test.mjs with view 1920.
   [1027039046, [
     [696.5, 2387.5, 28.7399, 2, 0], [705.5, 2399.5, 22.0059, 1.5, 1], [710.5, 2406.5, 19.8304, 2.5, 0],
     [712.5, 2381.5, 19.9486, 6, 0], [704.5, 2413.5, 19.6469, 3.5, 0], [707.5, 2386.5, 16.4586, 3, 0],
-    [707.5, 2378.5, 16.2159, 3, 1], [659.5, 2387.5, 10.7188, 5.903, 0],
+    [707.5, 2378.5, 16.2159, 3, 1], [682.5, 2386.5, 13.1996, 6, 0], [659.5, 2387.5, 10.7188, 5.903, 0],
     [664.5, 2385.5, 8.1547, 5.606, 0], [650.5, 2387.5, 8.1519, 5.581, 0], [637.5, 2388.5, 8.1197, 5.58, 0],
     [674.5, 2385.5, 8.0833, 5.552, 0]]],
   // Quonset on North Washington: the arch crown at the west end and three
@@ -824,6 +843,14 @@ const TREE_RETURNS = new Map([
   // McCormick shop: crowns above the shop and storage row where 1835 shows
   // sky, and the shop's own roof and ridge.
   [1063050483, [[513.5, 3499.5, 21.1756, 7, 0], [507.5, 3505.5, 21.5936, 6.5, 0], [533.5, 3502.5, 5.7576, 3, 0], [528.5, 3515.5, 7.0721, 2.5, 0]]],
+  // Foster: 1776 shows parked cars on white rock and only low, distant trees
+  // behind the shop where these 14-22 m crowns stood (the lot is not in the
+  // NAIP 2024 canopy either).
+  [144788504, [[267.5, 3577.5, 22.0043, 4, 0], [257.5, 3575.5, 20.3431, 7, 0], [261.5, 3572.5, 21.3414, 5.5, 0], [296.5, 3574.5, 20.0679, 5.5, 0],
+    [279.5, 3572.5, 19.6423, 4.5, 0], [281.5, 3580.5, 17.9001, 3, 0], [287.5, 3578.5, 14.5411, 3.5, 0]]],
+  // Botts & Tye: 1796 shows the pole and the Taco Bell sign by the street, not
+  // a tree, and nothing under the porch.
+  [878826963, [[235.5, 3679.5, 11.8164, 2, 0], [247.5, 3666.5, 4.6455, 1.5, 0]]],
 ]);
 
 // ---------------------------------------------------------------------------
@@ -873,12 +900,201 @@ function addedBuilding(row) {
   };
 }
 
+// ---- Scene: Botts & Tye heating and air conditioning, North Washington
+// Street (1796 principal; 1794, 1795, 1797). A one-storey tan stucco shop, its
+// long west front under a brown shingle porch roof on red-brown timber posts
+// with knee braces, four broad windows and two doors in red-brown frames,
+// brick-edged planters, a teal fascia with the web address, the teal Heating /
+// Air Conditioning board on the roof edge, the white Botts and Tye board with
+// its letters in red squares, and the red Lennox sign on a post. Positions are
+// the bearings of their edges in 1796 projected onto the front wall; heights
+// scale from the 35 m range. The map had a grey steel shop with two roll-up
+// doors (south-workshops' inferred model). The house number over the door is
+// left off.
+function bottsTye() {
+  const both = group(), far = group({ far: true }), near = group({ near: true });
+  const tan = '#d9cdb1', trimC = '#7a3a2d', teal = '#2f8a83', shingle = '#7b6f66', white = '#f4f4ef', red = '#c8312d';
+  const box = [[248.56, 3659.86], [286.65, 3660.13], [286.51, 3679.0], [248.42, 3678.73]];
+  const windows = [[1.0, 3.2], [7.6, 9.75], [11.85, 14.2], [15.9, 18.1]], doors = [[4.85, 5.85, GLASS], [14.5, 15.45, '#e9e8e3']];
+  const s = shed(both, far, near, box, { type: 'flat', eave: 3.95, wall: tan, roof: '#8d8c88', wallMat: 'STUCCO', fascia: false,
+    holes: { w: [...windows.map(([a, b]) => [a, b, 0.85, 2.15]), ...doors.map(([a, b]) => [a, b, 0, 2.2])] } });
+  const W = s.walls.w;
+  for (const [u0, u1] of windows) {
+    opening(near, W, u0, u1 - u0, 1.3, GLASS, 'GLASS', trimC, 0.85);
+    near.box(W, u0 - 0.1, 0.75, u1 - u0 + 0.2, 0.1, 0.06, 0.1, trimC, 'PLAIN');
+  }
+  for (const [u0, u1, c] of doors) opening(near, W, u0, u1 - u0, 2.2, c, c === GLASS ? 'GLASS' : 'DOOR', trimC);
+  // Porch: shingle roof from 3.36 m at the wall down to a 2.48 m beam 2.5 m out.
+  both.face([W.p(-0.6, 2.48, 2.6), W.p(W.L + 0.6, 2.48, 2.6), W.p(W.L + 0.6, 3.36, 0.02), W.p(-0.6, 3.36, 0.02)], shingle, 'SHINGLE');
+  near.face([W.p(-0.6, 3.34, 0.02), W.p(W.L + 0.6, 3.34, 0.02), W.p(W.L + 0.6, 2.46, 2.6), W.p(-0.6, 2.46, 2.6)], '#d6cfc0', 'PLAIN');
+  near.box(W, -0.6, 2.3, W.L + 1.2, 0.18, 2.6, 0.2, trimC, 'WOOD');
+  for (const u of [1.6, 4.44, 7.28, 10.18, 13.2, 16.09, 18.6]) {
+    near.box(W, u - 0.1, 0, 0.2, 2.3, 2.5, 0.2, trimC, 'WOOD');
+    for (const k of [-1, 1]) if (u + k * 0.6 > -0.5 && u + k * 0.6 < W.L + 0.5) beam(near, W.p(u, 1.75, 2.4), W.p(u + k * 0.6, 2.3, 2.4), 0.1, trimC, 'WOOD');
+  }
+  for (const [u0, u1] of [[0.9, 4.6], [8.2, 12.4]]) near.box(W, u0, 0, u1 - u0, 0.38, 3.5, 0.9, '#8c6c58', 'BRICK', { top: true });
+  // Teal fascia over the porch with the web address. Painted letters are
+  // 0.62 of their box tall, so the boxes are taller than the bands they
+  // letter (transparent round the text).
+  both.quad(W, -0.3, 3.38, W.L + 0.6, 0.57, 0.1, teal, 'PLAIN');
+  near.label(W, 0.25, 3.29, 6.2, 0.75, 0.11, 'bottsandtye.com', white);
+  // Heating / Air Conditioning board standing on the roof edge.
+  far.quad(W, 1.4, 3.95, 15.1, 1.03, 0.1, teal, 'PLAIN');
+  near.box(W, 1.4, 3.95, 15.1, 1.03, 0.1, 0.12, teal, 'PLAIN', { top: true });
+  near.label(W, 12.6, 4.27, 3.6, 0.94, 0.11, 'HEATING', white);
+  near.label(W, 4.4, 3.76, 12.0, 0.94, 0.12, 'AIR CONDITIONING', white);
+  // Botts and Tye board: a white panel with a sloping top in front of it, the
+  // letters white in red squares.
+  const board = [W.p(1.45, 4.41, 0.3), W.p(9.86, 4.41, 0.3), W.p(9.86, 6.13, 0.3), W.p(1.45, 6.51, 0.3)];
+  far.face(board, '#f2f1ed', 'PLAIN');
+  near.face(board, '#f2f1ed', 'PLAIN');
+  near.face([W.p(1.45, 4.41, 0.22), W.p(1.45, 6.51, 0.22), W.p(9.86, 6.13, 0.22), W.p(9.86, 4.41, 0.22)], '#d9d7d1', 'PLAIN');
+  [['B', 1.85], ['O', 2.75], ['T', 3.63], ['T', 4.54], ['S', 5.42], ['T', 7.16], ['Y', 8.0], ['E', 8.9]].forEach(([ch, u]) => {
+    near.quad(W, u, 4.79, 0.66, 1.05, 0.31, red);
+    near.label(W, u + 0.06, 4.88, 0.54, 0.87, 0.32, ch, white);
+  });
+  near.quad(W, 6.28, 5.0, 0.57, 0.62, 0.31, red);
+  near.label(W, 6.31, 5.06, 0.51, 0.5, 0.32, 'and', white);
+  near.label(W, 5.25, 4.47, 0.9, 0.24, 0.31, 'CORP', red);
+  // Lennox sign on a post set back on the roof.
+  const [lx, , lz] = W.p(13.0, 0, -0.6);
+  near.post(lx, lz, 0.14, 3.9, 6.0, '#4a4b4c', 'METAL');
+  near.box(W, 11.6, 5.97, 2.8, 1.03, -0.45, 0.12, red, 'PLAIN', { top: true });
+  near.quad(W, 11.7, 6.07, 2.6, 0.83, -0.445, white);
+  near.quad(W, 11.78, 6.15, 2.44, 0.67, -0.44, red);
+  near.label(W, 11.9, 6.04, 2.2, 0.9, -0.43, 'LENNOX', white);
+  return { floorAt: [249, 3669], step: 0, groups: [both.data(), far.data(), near.data()] };
+}
+site(878826963, { height: [3.95, 3.95], street: 'North Washington Street', camera: [213.68, 3669.99], views: [1796, 1794, 1795, 1797],
+  kind: 'commercial', at: [267.54, 3669.43], build: bottsTye });
+
+// ---- Scene: the red steel shop on Birch Drive (0993 principal; 0992). A red
+// ribbed-steel post-frame shop with a brown wainscot, white trim and brown
+// steel roofs. Its gabled east end faces the drive with a window, a white man
+// door, a brown sectional garage door and a gable window (positions from their
+// bearings in 0993); the taller two-storey part to the west has a white upper
+// door reached by an outside timber stair and deck on its north side (0992,
+// seen only obliquely, so the stair is placed approximately). The map had a
+// white steel shop with four roll-up doors (south-workshops' inferred model).
+function birchShop() {
+  const both = group(), far = group({ far: true }), near = group({ near: true });
+  const red = '#9b3a31', brown = '#5e4136', roof = '#6c4a3d', white = '#f1f0ec', wood = '#9c7a56';
+  const NE = [2951.17, 3670.65], SE = [2956.4, 3683.89], S1 = [2948.26, 3687.08], N1 = [2943.03, 3673.84], SW = [2929.21, 3694.54], NW = [2923.97, 3681.31];
+  const east = shed(both, far, near, [NE, SE, S1, N1], { type: 'gable', eave: 3.6, ridge: 6.6, ridgeAlong: 'bc', wall: red, roof, trim: white, fascia: white, ov: 0.35,
+    holes: { e: [[1.1, 2.1, 0.95, 2.1], [7.95, 8.9, 0, 2.0], [9.55, 13.45, 0, 2.75]] } });
+  const west = shed(both, far, near, [N1, S1, SW, NW], { type: 'gable', eave: 6.6, ridge: 7.5, ridgeAlong: 'ab', wall: red, roof, trim: white, fascia: white, ov: 0.35,
+    holes: { n: [[2.6, 3.4, 0.9, 2.1], [7.2, 8.2, 3.35, 5.4], [8.4, 9.3, 0, 2.05]] } });
+  const E = east.walls.e, N = west.walls.n;
+  // Wainscot, broken at the doors.
+  for (const [f, gaps] of [[E, [[7.95, 8.9], [9.55, 13.45]]], [N, [[8.4, 9.3]]], [east.walls.n, []], [east.walls.s, []], [west.walls.s, []], [west.walls.w, []]]) {
+    if (!f) continue;
+    let u = 0;
+    for (const [a, b] of [...gaps, [f.L, f.L]]) { if (a > u) band(near, f, u, a, -0.4, 0.9, brown, 'METAL'); u = b; }
+  }
+  // East end: window, man door, garage door, gable window.
+  opening(near, E, 1.1, 1.0, 1.15, GLASS, 'GLASS', white, 0.95);
+  near.box(E, 1.0, 0.85, 1.2, 0.1, 0.06, 0.1, white, 'PLAIN');
+  for (const u of [1.43, 1.77]) near.quad(E, u, 0.95, 0.04, 1.15, -0.05, white);
+  near.quad(E, 1.1, 1.5, 1.0, 0.04, -0.05, white);
+  opening(near, E, 7.95, 0.95, 2.0, white, 'DOOR', white);
+  near.quad(E, 8.15, 1.15, 0.55, 0.6, -0.05, GLASS, 'GLASS');
+  opening(near, E, 9.55, 3.9, 2.75, '#6a4b3e', 'SECTIONAL_GARAGE', white);
+  near.quad(E, 6.6, 4.3, 1.4, 1.05, 0.03, white);
+  near.quad(E, 6.68, 4.38, 1.24, 0.89, 0.04, GLASS, 'GLASS');
+  for (const u of [7.06, 7.48]) near.quad(E, u, 4.38, 0.05, 0.89, 0.045, white);
+  near.quad(E, 6.68, 4.8, 1.24, 0.05, 0.045, white);
+  // North side of the two-storey part: lower window and door, upper door,
+  // timber stair rising west to a deck on posts.
+  opening(near, N, 2.6, 0.8, 1.2, GLASS, 'GLASS', white, 0.9);
+  opening(near, N, 7.2, 1.0, 2.05, white, 'DOOR', white, 3.35);
+  opening(near, N, 8.4, 0.9, 2.05, white, 'DOOR', white);
+  beam(near, N.p(1.0, 0.15, 0.65), N.p(6.4, 3.15, 0.65), 0.9, wood, 'WOOD');
+  for (const d of [0.2, 1.1]) beam(near, N.p(1.0, 1.05, d), N.p(6.4, 4.1, d), 0.07, wood, 'WOOD');
+  near.box(N, 6.4, 3.1, 3.3, 0.22, 2.2, 2.2, wood, 'WOOD', { top: true });
+  for (const u of [6.45, 9.55]) near.box(N, u, 0, 0.15, 3.1, 2.15, 0.15, wood, 'WOOD');
+  near.box(N, 6.4, 4.1, 3.3, 0.08, 2.2, 0.08, wood, 'WOOD');
+  for (const u of [6.45, 7.5, 8.55, 9.6]) near.box(N, u, 3.32, 0.06, 0.8, 2.18, 0.06, wood, 'WOOD');
+  return { floorAt: [2950, 3678], step: 0, groups: [both.data(), far.data(), near.data()] };
+}
+site(2463374475, { height: [3.6, 7.5], street: 'Birch Drive', camera: [2974.38, 3649.64], views: [993, 992],
+  kind: 'industrial', at: [2940.76, 3680.85], build: birchShop });
+
+// ---- Paved lots and yards around the scenes. The photos show concrete or
+// gravel where the map had lawn. Outlines are traced from the NAIP 2024 tiles
+// (3 px/m), kept at least 0.5 m off the mapped road ribbons, other surveyed
+// pavement and closed building walls (footprints inside a lot are holes; the
+// rings step round footprints on their edges). Each lot is added only while its
+// scene is fitted. They join `features.surveyedPavement` as driveable rows.
+const LOTS = [
+  // Eagle Stop: concrete from North Washington Street to the store and round
+  // the pumps, with the planted islands left as lawn: the long one by the
+  // price sign (1791, 1793) and the oval one north of the drive (1791 right).
+  { site: 618715458, name: 'Eagle Stop forecourt', photos: [1791, 1793, 1782], material: 'concrete', colour: '#cdc8bd',
+    poly: [[129, 3571.5], [141.5, 3571.5], [141.5, 3566], [195.4, 3566], [195.4, 3570.3], [204.7, 3570.3], [204.7, 3632], [192, 3632],
+      [192, 3673], [133, 3673], [133, 3613], [139.5, 3613], [139.5, 3594.6], [129, 3594.6]],
+    holes: [
+      [[148.1, 3661.6], [148.5, 3624.6], [168.1, 3624.7], [170.9, 3622.0], [174.0, 3625.2], [174.5, 3625.7], [171.5, 3628.7],
+        [171.4, 3637.7], [167.1, 3637.7], [166.9, 3651.6], [171.9, 3651.6], [171.8, 3661.8]],
+      [[197.6, 3611.5], [201.4, 3611.5], [202, 3612.5], [202, 3624], [201.4, 3625], [197.6, 3625], [197, 3624], [197, 3612.5]]] },
+  // State Bank: the drive from the street through the lanes under its canopy,
+  // and the lot round the back; the lawn in front (1764) and the grass strip
+  // east of the bank stay.
+  { site: 525247376, name: 'State Bank drive and lot', photos: [1764, 1765], material: 'concrete', colour: '#cbc6bb',
+    poly: [[224, 3418.6], [299.5, 3418.6], [299.5, 3457.2], [224, 3457.2], [224, 3456.4], [242.6, 3456.4], [242.6, 3441.6], [224, 3441.6]],
+    holes: [
+      [[243.4, 3441.8], [257.6, 3441.8], [257.6, 3456.6], [243.4, 3456.6]],
+      [[258.4, 3440.2], [294, 3440.2], [296.5, 3445], [294, 3450.8], [258.4, 3450.8]]] },
+  { site: 525247376, name: 'Lot between the bank and the quonset', photos: [1770, 1764], material: 'concrete', colour: '#c7c2b7',
+    poly: [[224, 3457.2], [303, 3457.2], [303, 3483.7], [224, 3483.7]],
+    // The tree in this lot is real (NAIP 2024); it keeps a small bed.
+    holes: [ring([258.5, 3465.5], 1.3, 8)] },
+  // The quonset, the brick shop and Foster share one concrete lot behind the
+  // grass strip along the street (1770, 1776, 1778); the small trees in the
+  // quonset's inner corner and the shrub by the brick shop keep their ground.
+  { site: 144788504, name: 'Foster and quonset lot', photos: [1776, 1778, 1770], material: 'concrete', colour: '#c4c0b6',
+    poly: [[232.4, 3506.5], [276, 3506.5], [276, 3522.8], [288.7, 3522.8], [288.7, 3500.9], [298.6, 3500.9], [298.6, 3483.7],
+      [303, 3483.7], [303, 3542.6], [286.5, 3542.6], [286.5, 3561.4], [246, 3561.4], [246, 3581.2], [232.4, 3581.2]],
+    holes: [
+      [[234.9, 3541.6], [234.7, 3527.7], [270.5, 3527.2], [270.6, 3533.5], [273.2, 3533.5], [273.2, 3537.5], [270.7, 3537.5], [270.7, 3541.1]],
+      [[241.6, 3546.7], [241.8, 3558.5], [266.2, 3558.1], [265.9, 3546.2]],
+      [[234.8, 3578.4], [234.8, 3572.8], [245, 3573], [244.9, 3578.5]]] },
+  // Behind Foster the parked cars stand on crushed white rock (1776).
+  { site: 144788504, name: 'Gravel lot behind Foster', photos: [1776, 1778], material: 'gravel', colour: '#cdc7b8',
+    poly: [[246, 3561.4], [303, 3561.4], [303, 3581.2], [246, 3581.2]] },
+  // 7th Heaven: concrete in front of the store between it and the alley (1305
+  // parked cars; 1308 right). The NAIP 2024 tiles predate the store.
+  { site: -2112004, name: '7th Heaven lot', photos: [1305, 1308], material: 'concrete', colour: '#d1cdc4',
+    poly: [[87.9, 2201], [94.8, 2201], [94.8, 2240.5], [87.9, 2240.5]] },
+  // Stow-Away Storage: a gravel yard from 2nd Street to the units (0241),
+  // round the clump of trees on its east side.
+  { site: 748493050, name: 'Stow-Away gravel yard', photos: [241], material: 'gravel', colour: '#c3bba9',
+    poly: [[392, 2190], [431.6, 2190], [431.6, 2204], [423.5, 2204], [423.5, 2221], [431.6, 2221], [431.6, 2237.4], [392, 2237.4]],
+    holes: [
+      [[418.3, 2210.7], [418.2, 2204.3], [397.4, 2204.5], [397.6, 2227.7], [408.6, 2227.6], [408.4, 2210.8]],
+      [[414.3, 2203.1], [423.9, 2202.9], [423.8, 2195.8], [414.1, 2196]]] },
+  // McCormick shop: the gravel of the yard east of it runs on round its front
+  // to the street (1835), short of the tree west of the shop.
+  { site: 1063050483, name: 'McCormick shop apron', photos: [1835, 1833], material: 'gravel', colour: '#c6beae',
+    poly: [[513.5, 3465.5], [534.9, 3465.1], [534.9, 3498], [523.6, 3498], [523.6, 3472.2], [513.5, 3472.2]] },
+  // Green Street works: gravel round the building behind the fence (1757).
+  { site: 249172246, name: 'Green Street works yard', photos: [1757, 1760], material: 'gravel', colour: '#bfb8a8',
+    poly: [[113, 3394.3], [146.4, 3394.3], [146.4, 3445], [113, 3445]],
+    holes: [[[128.4, 3418.7], [128.2, 3407.5], [144.7, 3407.2], [144.9, 3419.4], [124.8, 3419.8], [124.6, 3412.4], [125.1, 3412.3], [125.3, 3418.7]]] },
+  // Animal hospital: the parking round the building, north of its drive loop (1803, 1801).
+  { site: 591237501, name: 'Animal hospital parking', photos: [1803, 1801], material: 'concrete', colour: '#cfcbc2',
+    poly: [[520.5, 3682.4], [569, 3682.4], [569, 3725.6], [520.5, 3725.6]],
+    holes: [[[531.3, 3691.2], [530.7, 3718.1], [536.6, 3718.2], [536.5, 3721.9], [547.9, 3722.2], [548.0, 3719.8], [554.6, 3720.0],
+      [554.9, 3709.6], [552.9, 3709.5], [553.4, 3688.2], [545.1, 3688], [545.0, 3691.5]]] },
+];
+const LOT_SOURCE = 'dec21-south-photo-scenes';
+
 export const DEC21_SOUTH_SITES = [...SITES.keys()];
 export const DEC21_SOUTH_FITS = [...FITS.keys()];
 export const dec21SouthIds = [...SITES.keys(), ...FITS.keys()];
 export const DEC21_SOUTH_GONE = [...GONE.keys()];
 export const DEC21_SOUTH_ADDED = ADDED.map(b => b.id);
 export const DEC21_SOUTH_TREE_RETURNS = [...TREE_RETURNS.values()].flat();
+export const DEC21_SOUTH_LOTS = LOTS;
 
 export const dec21SouthPass = {
   name: 'South side (south residential, south industrial, south-west, Business 36 and the south edge) (round three)',
@@ -913,5 +1129,12 @@ export const dec21SouthPass = {
     const seen = new Set(have.map(key));
     const add = [...TREE_RETURNS].filter(([id]) => fitted.has(id)).flatMap(([, rows]) => rows).filter(r => !seen.has(key(r)));
     if (add.length) course.photoTreeExclusions = [...have, ...add];
+    const pavement = course.features?.surveyedPavement ?? [];
+    if (!pavement.some(row => row?.source === LOT_SOURCE)) {
+      const rows = LOTS.filter(l => fitted.has(l.site)).map(({ site, name, photos, poly, holes, ...row }) => ({
+        ...row, source: LOT_SOURCE, site, poly: poly.map(p => p.slice()), ...(holes ? { holes: holes.map(h => h.map(p => p.slice())) } : {}), driveable: true,
+      }));
+      if (rows.length) course.features = { ...course.features, surveyedPavement: [...pavement, ...rows] };
+    }
   },
 };

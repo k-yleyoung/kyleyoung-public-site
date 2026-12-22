@@ -563,8 +563,8 @@ sgoSurvey('Madison Street', [337.7, 2457.65], [
 //   shop.   177905283 [1955] workshop.   910007212 [696] metal building.   554564783 [403]
 //   storage.   541864515 [1258] Quonset.   780096023 [1704 1708] pole building.
 //   1058940106 [1708] and 41509119 [1479] sheds.   650169326 [653 1428] metal garage.
-//   249172246 [1757] brick commercial.   184131555 and 586722573 [2134 2137] metal
-//   storage.   517004320 [2138] alley garage.   1070412482 [1469] garage.   72795455
+//   249172246 [1757] brick works (dec21-south-photo-scenes.js).   184131555 and
+//   586722573 [2134 2137] metal storage.   517004320 [2138] alley garage.   1070412482 [1469] garage.   72795455
 //   [848] white pole barn.   703693265 [210] brick apartment block.   106979106 [454]
 //   flat metal box whose outline takes in its carports; its use is unclear.
 // Hidden: 1040018100 [695], 163182940 [1498 1497], 324735702 [1751], 453514270
