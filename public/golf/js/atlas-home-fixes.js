@@ -131,6 +131,18 @@ const REVISED = new Map([
     style: { porch: 'none', roofColour: '#606368' },
     keep: f => f.face !== 'front' && f.face !== 'back',
     add: [...lights('back', [.4, .6]), porch(.2, .63, 2.2, 'none', 0, { railing: true, colour: '#f2f2ee', deckColour: '#c9c6be', stepAt: .97 }), sash(.3, 1.1, '#26292c', .85, 1.3), kitDoor(.575, '#f0eee6', .4), sash(.84, 1.1, '#26292c', .85, 1.3)] }],
+  // Pale shingles, a low screened porch at the left end and the front gable right of the middle.
+  [868, { views: [2276],
+    style: { roofColour: '#aaa59c', wallColour: '#e2dfd4' },
+    parts: sections(-0.0168, 236.94, [218.62, 1091.08, 3.5, 8.7, 2.7, 3.6, 'shed', 'd', { eaves: [2.75, 3.6] }], [218.55, 1083.93, 11.2, 8.8, 3.2, 5.95], [220.5, 1084.09, 3.4, 5.1, 3.3, 5.35, 'gable', 'd']),
+    keep: f => !(f.gable && f.face === 'front'),
+    add: [boards('front', .015, .11, .75, 2.4, '#4f4c47'), boards('front', .13, .225, .75, 2.4, '#4f4c47'), boards('left', .55, .75, .75, 2.3, '#4f4c47'), boards('left', .78, .98, .75, 2.3, '#4f4c47'), { ...sash(.6, .6, null, 3.4, .7), gable: true }] }],
+  // Dark brown brick under grey shingles.
+  [846, { views: [2260],
+    style: { wallColour: '#74574b', roofColour: '#736e69' } }],
+  // Brown brick under mid-grey shingles.
+  [314, { views: [105],
+    style: { wallColour: '#856758', roofColour: '#7f807c' } }],
 ]);
 
 export function reviseHome(b) {

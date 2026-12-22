@@ -53,14 +53,15 @@ kfkSurvey('North Broadway Street', [908.87, 1229.81], [
   // side steps; dark grey roof, shrubs along the parapet.
   [83417808, [2576, 2574], {
     style: kfkSiding('#efefea', '#4d5656'),
-    fit: kfkBase(.4, '#a19e96'),
-    add: [kfkPorch(.08, .92, 2.4, 'none', 3, { railing: true, postWidth: .32, postTrim: false, colour: kfkWhite,
-        postColour: kfkWhite, deckColour: '#8f8a80', stepAt: .12, stepRailColour: '#7a2f2a' }),
+    fit: { ...kfkBase(.4, '#a19e96'), roofOutline: [[938.37, 1235.87], [938.37, 1236.89], [931.71, 1236.88], [931.71, 1246.95], [947.56, 1246.95], [947.55, 1240.32], [948.02, 1240.32], [948.02, 1235.87]] },
+    add: [kfkPorch(0, 1, 2.8, 'main', 3, { surveyedSupports: true, eave: 2.95, datum: 244.97, solidRail: true, railing: true, postWidth: .5, postTrim: false, colour: kfkWhite,
+        postColour: kfkWhite, deckColour: '#8f8a80', stepAt: .06 }),
       kfkDoor(.5, kfkWhite, .45), kfkLamp(.58), kfkSash(.24, .95), kfkSash(.76, .95),
       kfkVent(.5, 4.6), kfkDrain(.01), kfkDrain(.99),
       ...kfkLights('left', [.3, .55, .8]), ...kfkLights('right', [.25, .6])],
     planting: [kfkBed(.5, 5.2, .7, 6, '#d65d6a', .6), kfkBush(.1, 1.0, .7, '#4a6833', .7)],
     entryWalk: kfkWalk([[928.4, 1238.9], [924.6, 1238.9], [920.9, 1238.9]]),
+    outline: [[938.37, 1235.87], [938.37, 1236.89], [934.51, 1236.85], [934.51, 1246.92], [947.56, 1246.95], [947.55, 1240.32], [948.02, 1240.32], [948.02, 1235.87]],
   }],
 ]);
 

@@ -268,9 +268,9 @@ wnwSurvey('Walnut Street', [-44.99, 2278.58], [
   // front has a sash under an aluminium awning and a small shed porch with
   // steps at the south end. Exposed block foundation.
   [532336667, [1269, 1268], {
-    style: { ...wnwSiding('#e4e6e3', '#6d3943'), roofMaterial: 'metal', metalPanelWidth: .42 },
-    fit: wnwBase('block', '#9a968e', .65),
-    add: [wnwSash(.05, .8, null, 1.0, 1.35), wnwSash(.44, .85, null, 1.0, 1.4),
+    style: { ...wnwSiding('#e4e6e3', '#8d6a74'), roofMaterial: 'metal', metalPanelWidth: .42 },
+    fit: { ...wnwBase('block', '#9a968e', .65), parts: sections(-3.131, 236.11, [-22.88, 2293.18, 8.6, 9.1, 3.2, 5.5], [-25.27, 2291.8, 6.1, 4.7, 3.2, 4.75, 'gable', 'd']) },
+    add: [wnwSash(.05, .8, null, 1.0, 1.35), { ...wnwSash(.46, .85, null, 1.0, 1.4), awning: { colour: '#dddcd6' } },
       wnwPorch(.66, 1, 1.8, 'shed', 2, { colour: wnwWhite, railing: [0, .5], roofColour: '#6d3943', deckColour: '#8c8a84',
         stepRailColour: wnwWhite }),
       wnwDoor(.83, '#ecece6', .5),
@@ -315,15 +315,16 @@ wnwSurvey('Walnut Street', [-43.2, 2394.94], [
   // a pair. Porch under the eave across the front on white corner columns
   // and cedar posts, wood deck, centred steps and a white storm door.
   [237173593, [1263, 1261], {
-    style: wnwSiding('#a7a192', '#6f7173'),
-    fit: wnwBase('concrete', '#9b978e', .45),
-    add: [wnwPorch(.03, .97, 2.0, 'shed', 5, { colour: wnwWhite, postColour: '#9d6b3e', postWidth: .16, roofRise: .3,
+    style: wnwSiding('#ada698', '#8b8d8d'),
+    fit: { ...wnwBase('concrete', '#9b978e', .45), roofOutline: [[-29.84, 2399.97], [-16.64, 2399.63], [-16.89, 2390.38], [-30.08, 2390.72]] },
+    add: [wnwPorch(0, 1, 2.3, 'main', 4, { surveyedSupports: true, eave: 2.95, datum: 233.97, colour: wnwWhite, postColour: '#efefe9', postWidth: .16, roofRise: .3,
         roofColour: '#6f7173', deckColour: '#a88b6c', stepAt: .41, skirtColour: '#8b8b87' }),
       wnwSash(.25, 1.05, null, .9, 1.25), wnwDoor(.42, '#efefe9', .55), wnwSash(.64, 1.05, null, .9, 1.25),
-      { kind: 'dormer', face: 'front', u: .44, style: 'hip', w: 2.6, wallHeight: 1.1, windowPanes: [2, 2] },
+      { kind: 'dormer', face: 'front', u: .44, style: 'hip', w: 3.1, wallHeight: 1.1, rise: .8, windowPanes: [2, 2] },
       wnwDrain(.01), wnwDrain(.99), ...wnwLights('left', [.3, .6]), ...wnwLights('right', [.3, .6])],
     driveway: wnwDrive([[-30.6, 2387.0], [-35, 2387.0], [-38.8, 2387.0]], 3.0, 'gravel'),
     entryWalk: wnwFootpath([[-32.2, 2394.5], [-36, 2394.5], [-38.8, 2394.5]]),
+    outline: [[-27.78, 2390.67], [-27.54, 2399.92], [-16.64, 2399.63], [-16.89, 2390.38]],
   }],
 ]);
 

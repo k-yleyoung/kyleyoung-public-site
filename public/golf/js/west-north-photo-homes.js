@@ -20,7 +20,7 @@
 //     the frame edge of 89 behind a tree; its brick east gable, raised
 //     siding block and upper gable cannot be placed from one oblique view).
 import { frontage as wnFrontage, applyStreetFit as wnApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, door as kitDoor, sash } from './photo-kit.js';
+import { sections, door as kitDoor, sash, three } from './photo-kit.js';
 
 const { white: wnWhite, door: wnDoor, lamp: wnLamp, bed: wnBed } = wnFrontage;
 
@@ -289,11 +289,13 @@ wnSurvey('Bryan Street', [-623.92, 1275.01], [
   [24189847, [61, 62], {
     style: { wall: 'metal', wallColour: '#c9ccca', roof: 'gable', roofColour: '#6b7074', roofMaterial: 'metal',
       metalPanelWidth: .91, trim: '#5b5f62' },
-    fit: wnBase(.1, '#aeaaa2'),
+    fit: { ...wnBase(.1, '#aeaaa2'), parts: sections(1.5532, 235.22, [-636.56, 1245.98, 8.7, 11.6, 2.6, 4.3, 'gable', 'd', { gableColour: '#a3adb2', gableMaterial: 'metal' }]) },
     add: [wnClad('front', 0, 1, 'metal', '#5d6265', .9), wnClad('right', 0, 1, 'metal', '#5d6265', .9),
-      wnSash(.22, .8, .75, 1.1), { kind: 'door', u: .46, face: 'front', colour: '#f2f2ee', w: .9, h: 2.0, plain: true },
-      wnSash(.75, 1.8, .75, 1.1), wnPorch(0, 1, 2.2, 'shed', 5, { postWidth: .14, colour: '#7d8183', concreteColour: '#b8b4ab' }),
-      wnDrain(.03, 'right', '#5b5f62')],
+      wnSash(.24, .8, .75, 1.1), { kind: 'door', u: .5, face: 'front', colour: '#f2f2ee', w: .9, h: 2.0, plain: true },
+      three(.77, 2.3, .75, 1.15), wnPorch(0, 1, 2.2, 'shed', 5, { postWidth: .14, colour: '#7d8183', concreteColour: '#b8b4ab' }),
+      wnDrain(.03, 'right', '#5b5f62'),
+      sash(.8, .8, null, .85, 1.1, 'right')],
+    outline: [[-640.81, 1240.35], [-632.51, 1240.21], [-632.31, 1251.61], [-640.61, 1251.75]],
   }],
   // Cream clapboard bungalow under a brown-grey shingled hip with a hipped
   // three-light dormer: a full-width porch under the main roof on three

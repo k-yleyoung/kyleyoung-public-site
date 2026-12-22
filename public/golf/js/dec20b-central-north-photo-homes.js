@@ -9,7 +9,7 @@
 // from the viewer's left while facing each wall (left wall: from the back
 // corner, right wall: from the front).
 import { frontage as cbFrontage, applyStreetFit as cbApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, vent, porch as kitPorch, door as kitDoor, glass, sash as kitSash, boards, lights, stack } from './photo-kit.js';
+import { sections, vent, porch as kitPorch, door as kitDoor, glass, sash as kitSash, boards, lights, stack, three, man } from './photo-kit.js';
 
 const { white: cbWhite, sash: cbSash, door: cbDoor, lamp: cbLamp, drain: cbDrain, porch: cbPorch,
   picture: cbPicture, cladding: cbClad } = cbFrontage;
@@ -424,10 +424,11 @@ cbSurvey('Trenton Street', [498.9, 1519.5], [
   // with a metal flue: three sashes along the street wall, one in the north
   // gable end, a block base with basement lights (4427).
   [181580951, [4427], {
-    style: { ...cbHouse('#ddd6b0', '#e6e2cf', '#f4f4f0'), roofMaterial: 'metal', metalPanelWidth: .45 },
-    fit: cbBase(.5, '#a19d95', 'block'),
+    style: { ...cbHouse('#e3e3df', '#d9d8d0', '#f4f4f0'), roofMaterial: 'metal', metalPanelWidth: .45 },
+    fit: { ...cbBase(.5, '#a19d95', 'block'), parts: sections(-0.0318, 236.98, [488.78, 1529.1, 11.8, 8.2, 3.05, 5.05], [483.56, 1533.22, 4.3, 2.9, 2.4, 2.95, 'shed', 'w', { eaves: [2.35, 2.95] }]) },
     add: [cbSash(.2, .8, null, .95, 1.45), cbSash(.57, .8, null, .95, 1.45), cbSash(.84, .85, null, .95, 1.5),
-      cbSash(.2, .8, null, .95, 1.5, 'right'), cbFlue([489.3, 1526.5], 236.7, 6.0), cbDrain(.01), cbDrain(.99)],
+      cbSash(.2, .8, null, .95, 1.5, 'right'), cbFlue([489.3, 1526.5], 236.7, 6.0), cbDrain(.01), cbDrain(.99),
+      three(.09, 1.6, .9, 1.1, 'left'), man(.23, 'left', '#eeeeea'), kitSash(.5, .8, null, .95, 1.45, 'left'), kitSash(.8, .95, null, .95, 1.5, 'left')],
   }],
 ]);
 

@@ -253,13 +253,14 @@ cnSurvey('Calhoun Street', [533.1, 1547.77], [
   // white storm door, a double sash with grids east of it; the west half is
   // behind a tree (4433, 4436). The scanned outline is turned to the street.
   [1052808090, [4433, 4436], {
-    style: { ...cnHouse('#8f4a3b', '#a6a7a4', '#f1f0ea'), wall: 'brick', roof: 'hip' },
-    fit: cnBase(.45, '#8a8178'),
-    add: [cnPorch(.55, .72, 1.6, 'gable', 2, { postWidth: .18, roofRise: .9, gableSiding: true, colour: '#f1f0ea',
+    style: { ...cnHouse('#9c6450', '#b4b5b3', '#f1f0ea'), wall: 'brick', roof: 'hip' },
+    fit: { ...cnBase(.45, '#8a8178'), parts: sections(1.5672, 237.5, [541.34, 1524.12, 12.7, 6.9, 3.1, 5.1, 'hip'], [542.42, 1517.42, 8.5, 13.5, 3.1, 5.1, 'hip', 'd']) },
+    add: [cnPorch(.46, .7, 1.6, 'gable', 2, { postWidth: .18, roofRise: .9, gableSiding: true, gableFill: true, colour: '#f1f0ea',
         gableColour: '#f1f0ea', gableMaterial: 'siding',
         railing: true, balusterColour: '#f1f0ea', deckColour: '#a3a099', stepAt: .5, roofColour: '#a6a7a4' }),
-      cnDoor(.635, '#f1f0ea', .45), { ...cnSash(.86, 1.35, null, .9, 1.25), panes: [2, 2] },
-      { ...cnSash(.28, 1.35, null, .9, 1.25), panes: [2, 2] }, cnDrain(.99)],
+      cnDoor(.575, '#f1f0ea', .45), { ...cnSash(.82, 1.4, null, .9, 1.25), panes: [2, 2] },
+      { ...cnSash(.3, 1.35, null, .9, 1.25), panes: [2, 2] }, cnDrain(.99)],
+    outline: [[538.35, 1510.88], [546.35, 1510.85], [546.38, 1520.95], [547.38, 1520.95], [547.41, 1527.25], [535.31, 1527.29], [535.28, 1520.99], [538.38, 1520.98]],
   }],
   // White painted two-storey prairie box under a near-flat hip with deep
   // eaves; a red-brick chimney up the street wall between paired upper

@@ -2,7 +2,7 @@
 // Kennedy south to Clay, between Vine and Montgomery. Photo numbers are in the comments; u runs from the viewer's
 // left while facing each wall. A row's extra.front turns a building toward the street its photos show it facing.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, wainscot, sash, door, lamp, drain,
-  porch, bush, frame, at, boards } from './photo-kit.js';
+  porch, bush, frame, at, boards, pair } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
@@ -383,7 +383,9 @@ const light = [
     add: [overhead(.5, 5.2, 2.05, 'front', '#d9d1b6'), boards('right', 0, 1, -.1, 2.25, '#bcc5ca'), door(.3, '#eeeeea', .3, 'left')] })],
   // Tan vinyl ranch under brown shingles, small white sashes to the north (2450, 2449).
   [1035616204, seen('Clinefelter Lane', [653.73, 1458.75], [2450, 2449],
-    { ...siding('#b3a78f', '#8c6f5b', '#eeeeea'), ...plain, form: 'ranch', dormers: { count: 0 }, porch: 'none', windows: 'small', frontWindows: 3, shrubs: 'none' })],
+    { ...siding('#c3b698', '#97735a', '#eeeeea'), ...plain, form: 'ranch', dormers: { count: 0 }, porch: 'none', windows: 'small', frontWindows: 3, shrubs: 'none' }, { parts: sections(-1.5583, 237.6, [653.46, 1495.55, 6.4, 11.2, 3.2, 6.1, 'gable', 'd', { continuous: true }], [654.91, 1497.94, 4.2, 6.6, 3.2, 6], [647.76, 1497.95, 7.1, 6.8, 5.9, 8, 'hip', 'w', { stepWalls: true }], [641.36, 1497.97, 6.1, 6.6, 2.9, 4.6], [648.48, 1492.51, 3.4, 4.3, 2.6, 4, 'shed', 'd', { eaves: [4.0, 2.6] }]), fit: { wallEaves: 'split' },
+    add: [{ ...sash(.18, .85, null, 3.45, 1.25), gable: true }, sash(.12, .8, null, .8, 1.2), sash(.25, .8, null, .8, 1.2), sash(.44, .8, null, .8, 1.2), sash(.75, 1.1, null, .9, 1.2), door(.86, '#eeeeea', .5), { ...sash(.3, .8, null, 3.6, 1.3, 'left'), gable: true }, sash(.3, .8, null, .9, 1.2, 'left'), sash(.68, .7, null, .6, .9, 'left'), sash(.78, .7, null, .6, .9, 'left'), { kind: 'dormer', face: 'left', pos: [655.28, 1492.84], style: 'shed', w: 1.4, wallHeight: 1.1, rise: .3 }],
+    outline: [[656.77, 1501.26], [651.17, 1501.19], [651.17, 1501.29], [638.37, 1501.13], [638.45, 1494.73], [646.85, 1494.84], [646.91, 1490.44], [650.21, 1490.48], [650.21, 1489.78], [656.91, 1489.86]] })],
   // White hip-roofed garage, its blank north wall over the lawn; mapped as a house (4413).
   [452538201, seen('Mechanic Street', [554.63, 1453.7], [4413], { ...siding('#eef0f1', '#565b60') }, { kind: 'garage', from: 'house' })],
   // Old white garage under a grey hip, a sliding door half open toward Calhoun (4333).
@@ -394,7 +396,9 @@ const light = [
     { wall: 'wood', wallColour: '#c8c9c0', roofColour: '#77746f', trim: '#c4c4bb', ...plain, windows: 'small', porch: 'none' })],
   // Taupe-green bungalow in white trim: two street gables and a dark shaded porch behind the bushes (4445).
   [818105503, seen('Calhoun Street', [467, 1548.58], [4445],
-    { ...siding('#8d8a78', '#6f7073', '#efeee8'), garage: { type: 'none' }, shutters: null, form: 'bungalow', frontGable: true, dormers: { count: 0 }, porch: 'full', chimney: 'brick', chimneySide: 'right' })],
+    { ...siding('#b1afa4', '#6f7073', '#efeee8'), garage: { type: 'none' }, shutters: null, form: 'bungalow', frontGable: false, dormers: { count: 0 }, porch: 'none', chimney: 'brick', chimneySide: 'right' }, { parts: sections(-1.574, 236.4, [468.98, 1571.44, 13.2, 12.6, 3.45, 6.6, 'hip', 'd', { ridgeEnds: [[468.98, 1572.74], [468.98, 1570.54]] }], [465.77, 1568.2, 4.4, 6.3, 3.6, 5.7, 'gable', 'd'], [469.1, 1579.34, 4, 6, 3.4, 5.1, 'gable', 'd'], [464.5, 1579.15, 5.6, 5.6, 3.1, 3.5, 'shed', 'w', { eaves: [3.1, 3.5] }]),
+    add: [porch(.285, 1, 2.3, 'main', 5, { face: 'left', surveyedSupports: true, eave: 3.2, datum: 236.4, colour: '#e9e8e2', railing: true, postWidth: .3, deckColour: '#9b978d', stepAt: .66 }), { kind: 'dormer', face: 'left', pos: [471.38, 1571.73], style: 'gable', w: 3, wallHeight: .7, rise: 1 }, sash(.38, 1, null, .8, 1.5, 'left'), door(.66, '#e9e8e2', .5, 'left'), sash(.53, 1.1, null, .8, 1.5, 'left'), sash(.82, 1.1, null, .8, 1.5, 'left'), pair(.7, 1.6, .85, 1.4), sash(.3, .9, null, .85, 1.4), ...lights('right', [.45, .7, .9])],
+    outline: [[470.91, 1582.13], [467.21, 1582.14], [467.21, 1581.74], [461.91, 1581.76], [461.9, 1577.56], [462.6, 1577.56], [462.56, 1565.36], [473.06, 1565.32], [473.1, 1577.52], [470.9, 1577.53]], fit: { roofOutline: [[471.11, 1582.33], [467.11, 1582.34], [467.11, 1581.94], [461.71, 1581.96], [461.7, 1577.66], [462.4, 1577.66], [462.36, 1565.16], [475.46, 1565.11], [475.5, 1577.61], [471.1, 1577.63]] } })],
   // White gable garage end behind the pale green house (4434).
   [786784171, seen('Calhoun Street', [533.1, 1547.77], [4434, 4435], { ...siding('#d9dbd8', '#8a847c') })],
   // Red-brown brick house under a brown hip roof, two small low windows in its north wall (4432).

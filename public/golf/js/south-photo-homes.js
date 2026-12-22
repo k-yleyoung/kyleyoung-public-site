@@ -4,7 +4,7 @@
 import { southElmHomes } from './elm-street-homes.js';
 import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
-import { sections, base as kitBase, triple, lights, gableLight } from './photo-kit.js';
+import { sections, base as kitBase, triple, lights, gableLight, pair } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = frontage;
@@ -154,7 +154,7 @@ block('Samuel Street',[-185.34,2681.22],[
 ]);
 block('Samuel Street',[-204.69,2691.02],[
   [825677339,[1651,1653],{
-    style:cottage('#d6d6d1','#938e81'),fit:{blankFaces:['left','right','back']},
+    style:cottage('#d6d6d1','#938e81'),fit:{blankFaces:['left','right','back'], parts: sections(-0.3775, 228.19, [-223.09, 2702.65, 6.3, 12.7, 2.55, 3.85, 'hip', 'd'])},
     add:[garage(.504,4.43,'#cececa'),drain(.034)],
     driveway:drive([[-209.18,2709.4],[-213.45,2708.86],[-217.31,2703.06]],[4.1,5.4,5.06],'concrete'),
   }],
@@ -246,10 +246,11 @@ block('Samuel Street',[-204.26,2804.33],[
 
 block('Samuel Street',[-203.74,2825.65],[
   [907588969,[1628,1630,1638],{
-    style:cottage('#b9a98d','#917868'),
+    style:cottage('#b0a796','#8d8078'),
     add:[garage(.205,3.26,cream),drain(.023),lamp(.361),slider('front',.675,1.86,coal,.76,1.19),door(.904,white,.58),
-      porch(.803,.984,1.68,'shed',2,{postColour:coal,postWidth:.068}),sash(.359,1.22,null,.94,1.2,'left')],
-    driveway:drive([[-200.6,2822.63],[-195.38,2822.13],[-188.53,2821.46]],[4.71,3.99,3.6]),
+      porch(.803,.984,1.68,'shed',2,{postColour:coal,postWidth:.068}),sash(.359,1.22,null,.94,1.2,'left'),
+      { ...pair(.38, 1.2, 2.9, 1.2, 'left'), gable: true }],
+    driveway:drive([[-200.6,2822.63],[-195.38,2822.13],[-188.53,2821.46]],[4.71,3.99,3.6]), fit: { parts: sections(3.1322, 233.32, [-185.26, 2825.19, 14.1, 7.4, 2.9, 5.15], [-187.19, 2821.66, 3.4, 3.8, 3.2, 4.9, 'gable', 'd'], [-189.17, 2829.38, 6.4, 3.1, 2.6, 3.5, 'shed', 'w', { eaves: [3.5, 2.6] }]) },
   }],
   [470874661,[1629,1634],{
     style:steel('#d2d0c3','#9a998d'),fit:{blankFaces:['left','right','back']},
