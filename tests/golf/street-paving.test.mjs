@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import './three-register.mjs';
+import { MAT_PAVING_GLSL } from '../../public/golf/js/mat-paving.js';
+import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
+import { PAVING_CRACK, pavingTexels } from '../../public/golf/js/paving-texture.js';
+import { LOT_ASPHALT, PAVED_BASE_GLSL, PAVING } from '../../public/golf/js/paving-colours.js';
+import { roadRed, roadTone, toneRoads } from '../../public/golf/js/road-tones.js';
+import { buildRoads, drawnRoads, surfaceOf } from '../../public/golf/js/roads.js';
+import { ARROWS, CROSSINGS, LANE_LINES, STOP_BARS, streetMarkings } from '../../public/golf/js/street-markings.js';
+import { washingtonMarkings } from '../../public/golf/js/washington-crossings.js';
+import { loadCityWorld } from '../../public/golf/js/world.js';
+
+const city = await loadCityWorld(new URL('../../public/golf/data2/', import.meta.url).href, null, async url => new Response(await readFile(new URL(url))));
+
+test('the paving tile is seamless, neutral and has no tone of its own to repeat', () => {
+  const size = 256, texels = pavingTexels(size);
+  assert.equal(texels.length, size * size * 4);
+  const at = (x, y, c) => texels[(((y + size) % size) * size + (x + size) % size) * 4 + c];
+  for (let c = 0; c < 4; c++) {
+    let sum = 0, inside = 0, across = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) sum += at(x, y, c);
+    assert.ok(Math.abs(sum / size / size / 255 - 0.5) < 0.02, `channel ${c} averages ${sum / size / size / 255}`);
+    // The step over the tile's edge is no larger than a step anywhere else.
+    for (let i = 0; i < size; i++) {
+      across += Math.abs(at(size - 1, i, c) - at(0, i, c)) + Math.abs(at(i, size - 1, c) - at(i, 0, c));
+      inside += Math.abs(at(99, i, c) - at(100, i, c)) + Math.abs(at(i, 99, c) - at(i, 100, c));
+    }
+    assert.ok(across < inside * 1.35 + size, `channel ${c}: ${across} over the edge, ${inside} inside`);
+  }
+  // Stones: any eighth of the tile has the same tone, so a street shows no grid of blotches.
+  for (const c of [0, 2]) for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
+    let sum = 0;
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) sum += at(bx * 32 + x, by * 32 + y, c);
+    assert.ok(Math.abs(sum / 1024 / 255 - 0.5) < 0.03, `channel ${c}, block ${bx},${by}`);
+  }
+  // Cracks are where the signed distance crosses zero: both signs, a small part of the tile.
+  let near = 0;
+  for (let i = 3; i < texels.length; i += 4) near += Math.abs(texels[i] / 255 - 0.5) * 2 * PAVING_CRACK < 1;
+  assert.ok(near / size / size > 0.01 && near / size / size < 0.2, `${near / size / size}`);
+  assert.deepEqual(pavingTexels(64), pavingTexels(64), 'the same tile on every machine');
+});
+
+test('each block keeps its measured tone, old and pale unless the street was laid new', () => {
+  const streets = drawnRoads(city.course), tones = streets.map(roadTone);
+  assert.ok(tones.every(tone => tone === null || (tone >= 0 && tone <= 1)));
+  assert.ok(tones.filter(tone => tone !== null).length > 1000, 'nearly every block was measured');
+  const asphalt = streets.filter(road => surfaceOf(road) === 0 && roadTone(road) !== null);
+  const dark = new Set(asphalt.filter(road => roadTone(road) < 0.28).map(road => road.id));
+  assert.deepEqual([...dark].sort((a, b) => a - b), [18569633, 18570115, 18570528, 550181764], 'only downtown Washington, Saint Louis Avenue north of Bridge, MO 190 and Old Highway 190 are dark');
+  const blocks = city.course.roads.filter(road => road.id === 845498153).map(roadTone);
+  assert.ok(Math.max(...blocks) - Math.min(...blocks) > 0.2, '3rd Street changes from block to block');
+  assert.equal(roadTone({ id: 550181764 }), null, 'the tone is data on the block, not on the name');
+  assert.equal(roadTone({ id: -5, tone: 0.7 }), 0.7);
+  const given = [{ id: 45 }, { id: 9 }, { id: 45 }, { id: 45, tone: 0.2 }, { id: 46 }];
+  assert.deepEqual(toneRoads(given, '19_V-0A 1_G').map(roadTone), [1, null, null, 0.2, 16 / 31]);
+  assert.equal(roadRed({ id: 18570528 }), 1);
+  assert.equal(roadRed({ id: 550181764 }), 0);
+  assert.equal(roadRed(undefined), 0);
+});
+
+test('streets have the surface their newest photos show', () => {
+  const near = (id, x, z) => city.course.roads.filter(road => road.id === id)
+    .map(road => [Math.min(...road.pts.slice(1).map(([bx, bz], i) => {
+      const [ax, az] = road.pts[i], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
+      return Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az));
+    })), road]).sort((a, b) => a[0] - b[0])[0][1];
+  const seen = [ // photo, way, x, z, surface code
+    [4657, 18569808, -1523, 1436, 1], [5174, 18570415, null, null, 1], [5269, 550185228, null, null, 1], [5194, 18570056, 700, 914, 1],
+    [4654, 845498169, -1031, 1246, 4], [4978, 845498169, -837, 1264, 1], [4824, 18570115, 1532, 1640, 4], [4649, 18570371, null, null, 4], [5569, 18569513, null, null, 4],
+    [5582, 18569260, null, null, 2], [5121, 18570004, null, null, 0], [3319, 18569608, -140, -612, 0], [5292, 18569503, null, null, 0], [4895, 550186374, -900, 1370, 0],
+  ];
+  for (const [photo, id, x, z, code] of seen) {
+    const roads = x === null ? city.course.roads.filter(road => road.id === id) : [near(id, x, z)];
+    assert.ok(roads.length && roads.every(road => surfaceOf(road) === code), `photo ${photo}: ${roads.map(surfaceOf)}`);
+  }
+});
+
+test('one palette: old asphalt is tan and pale, concrete paler, new asphalt dark', () => {
+  const y = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  assert.ok(y(PAVING.asphaltNew) < 0.14 && y(LOT_ASPHALT) > 0.25 && y(LOT_ASPHALT) < 0.33);
+  assert.ok(y(PAVING.asphaltOld) < y(PAVING.sealBare) && y(PAVING.sealBare) < y(PAVING.concrete));
+  for (const [name, [r, g, b]] of Object.entries(PAVING)) assert.ok(r > g && g > b, `${name} is warm`);
+  for (const m of [21, 22, 23, 24]) assert.match(PAVED_BASE_GLSL, new RegExp(`m == ${m}`));
+});
+
+test('surface, tone and stone survive packing into the vertex data', () => {
+  const road = (extra) => ({ kind: 'residential', width: 7, pts: [[-40, 0], [40, 0]], a: -1, b: -1, ...extra });
+  const style = (extra) => {
+    const world = { heightAt: () => 0, course: { bounds: { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, junctions: [], roads: [road(extra)] } };
+    const { group, dispose } = buildRoads(world, {});
+    const { aStyle } = group.children[0].geometry.attributes, out = [aStyle.getZ(0), aStyle.getW(0)];
+    dispose();
+    return out;
+  };
+  for (const tone of [0, 0.4, 1]) for (const [surface, code] of [['asphalt', 0], ['concrete', 1], ['gravel', 2]]) {
+    const [z, w] = style({ tone, surface });
+    assert.equal(Math.floor(z + 0.5), code);
+    assert.ok(Math.abs((w - (w > 0.7 ? 1 : 0)) / 0.45 - tone) < 1e-5, `${surface} ${tone}: ${w}`);
+  }
+  // The junction's byte: surface, tone and red stone of its widest street, unknown tones as zero.
+  const join = (extra) => {
+    const world = { heightAt: () => 0, course: { bounds: { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, junctions: [[-40, 0]], roads: [road({ a: 0, ...extra })] } };
+    const { group, dispose } = buildRoads(world, {}), code = group.children[0].geometry.attributes.aJoinSurface.getX(0);
+    dispose();
+    return code;
+  };
+  assert.equal(join({ surface: 'concrete' }), 1);
+  assert.equal(join({ surface: 'asphalt', tone: 0.01 }), 8, 'a black street is not an unknown one');
+  assert.equal(join({ surface: 'concrete', tone: 1 }), 1 + 8 * 15);
+  assert.equal(join({ id: 18570528, surface: 'asphalt', tone: 1 }), 128 + 8 * 15);
+  const [red] = style({ id: 18570528, surface: 'asphalt' });
+  assert.ok(Math.abs(red - 0.4) < 1e-6 && Math.floor(red + 0.5) === 0);
+});
+
+test('downtown crossings, stop lines and arrows are painted on the drawn streets only', () => {
+  const shapes = streetMarkings(city.course);
+  assert.ok(shapes.length > 300, `${shapes.length} painted pieces`);
+  assert.ok(shapes.some(({ yellow }) => yellow) && shapes.some(({ yellow }) => !yellow));
+  for (const { poly } of shapes) {
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length];
+      area += ax * bz - bx * az;
+      assert.ok(Math.hypot(bx - ax, bz - az) < 1.9, 'short enough to follow the ground');
+    }
+    assert.ok(area > 0, 'every piece is wound the same way, so it faces up');
+  }
+  // Nothing lies across North Washington's own crossings.
+  for (const { minX, maxX, minZ, maxZ } of washingtonMarkings(city.course).flatMap(({ crossings }) => crossings ?? []).filter(row => row?.minX !== undefined)) {
+    assert.ok(!shapes.some(({ poly }) => poly.some(([x, z]) => x > minX && x < maxX && z > minZ && z < maxZ)));
+  }
+  assert.deepEqual(streetMarkings({ roads: [] }), [], 'other maps have none');
+  assert.ok(CROSSINGS.length > 12 && STOP_BARS.length && LANE_LINES.length && ARROWS.length === 3);
+
+  const { group, dispose } = buildRoads(city, {});
+  const ribbons = drawnRoads(city.course).flatMap(road => road.pts.slice(1).map((b, i) => [...road.pts[i], ...b, road.width / 2 + 0.3]));
+  const onStreet = (x, z) => ribbons.some(([ax, az, bx, bz, reach]) => {
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
+    return Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)) < reach;
+  });
+  let painted = 0, up = 0, off = 0;
+  for (const { geometry: { index, attributes: { position, aStyle } } } of group.children) {
+    for (let i = 0; i < position.count; i++) if (aStyle.getX(i) === 12) {
+      painted++;
+      const x = position.getX(i), z = position.getZ(i);
+      off += !onStreet(x, z);
+    }
+    for (let i = 0; i < index.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => index.getX(i + k));
+      if (aStyle.getX(a) !== 12) continue;
+      const ny = (position.getZ(b) - position.getZ(a)) * (position.getX(c) - position.getX(a)) - (position.getX(b) - position.getX(a)) * (position.getZ(c) - position.getZ(a));
+      up += ny > 0 ? 1 : -1;
+    }
+  }
+  dispose();
+  assert.equal(off, 0, 'no paint beside a street');
+  assert.equal(painted, shapes.reduce((n, { poly }) => n + poly.length, 0));
+  assert.equal(up, shapes.reduce((n, { poly }) => n + poly.length - 2, 0), 'all paint faces up');
+});
+
+test('the shared paving code reads one texture, and the cheap path skips it', () => {
+  assert.match(MAT_PAVING_GLSL, /void matPavingReadGrad/);
+  assert.ok(!/uniform sampler2D/.test(MAT_PAVING_GLSL), 'no sampler of its own');
+  assert.match(MAT_ROAD_GLSL, /#ifdef MAT_OFF/);
+});
