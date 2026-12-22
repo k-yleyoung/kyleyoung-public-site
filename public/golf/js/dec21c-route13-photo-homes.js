@@ -417,7 +417,7 @@ picture(5683, 'South Washington Street', [206.01, 3348.6], [
 P = lot(819.57, 3817.21, 6.2856, 222.15, 222.15, 20.25);
 picture(5684, 'International Road', [852.43, 3767.11], [], [
   // Health clinic below the road: grey-white steel boxes under white membrane roofs, dark corner trim, the left one set back and a little taller.
-  [328210160, steel('#cfcfc6', '#eceeee', '#66635c'), { extra: { front: 6.2856 }, from: 'house', kind: 'civic', parts: [P(-6, 16.5, -9.75, 9.75, 3.35, 3.35, 'flat', 'u'), P(-16.5, -5.95, -9.75, .15, 3.85, 3.85, 'flat', 'u')] }],
+  [328210160, steel('#cfcfc6', '#eceeee', '#66635c', { canopy: false }), { extra: { front: 6.2856 }, from: 'house', kind: 'civic', parts: [P(-6, 16.5, -9.75, 9.75, 3.35, 3.35, 'flat', 'u'), P(-16.5, -5.95, -9.75, .15, 3.85, 3.85, 'flat', 'u')] }],
 ]);
 
 // ================================================= South Washington Street, north of the highway
