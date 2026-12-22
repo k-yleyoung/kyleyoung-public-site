@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 export const W = `${process.env.PAVING_DIR ?? '/tmp/paving'}/before`;
 export const M = JSON.parse(readFileSync(`${W}/world.json`));
 const cells = new Map(); const K = (i, j) => (i + 512) * 4096 + j + 512;
@@ -9,7 +10,9 @@ export function tileAt(x, z) {
   for (const t of cells.get(K(Math.floor(x / 64), Math.floor(z / 64))) ?? []) if (x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) return last = t;
   return null;
 }
-export const raster = (t, kind) => t.data[kind] ??= readFileSync(`${W}/${kind}${t.raster.slice(1)}`);
+/** A tile's picture, packed or not. */
+const bytes = f => existsSync(f) ? readFileSync(f) : gunzipSync(readFileSync(f + '.gz'));
+export const raster = (t, kind) => t.data[kind] ??= bytes(`${W}/${kind}${t.raster.slice(1)}`);
 export function px(kind, x, z, none = 0) {
   const t = tileAt(x, z); if (!t) return none;
   const i = Math.min(t.w - 1, Math.floor((x - t.x0) * 3)), j = Math.min(t.h - 1, Math.floor((z - t.z0) * 3));

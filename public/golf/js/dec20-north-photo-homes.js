@@ -5,6 +5,7 @@
 // (left wall: from the back corner, right wall: from the front corner). Opening
 // positions were found by casting the photo's pixel rays onto the measured walls.
 import { frontage as nFrontage, applyStreetFit as nApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections, boards, sash as kitSash, lights } from './photo-kit.js';
 
 const { white: nWhite, sash: nSash, door: nDoor, lamp: nLamp, drain: nDrain, porch: nPorch,
   picture: nPicture, bed: nBed, bush: nBush } = nFrontage;
@@ -291,7 +292,7 @@ nSurvey('10th Street', [655.53, 1117.67], [
   // window in its gable (2359).
   [1007709076, [2359, 2651], {
     style: nSiding('#c06a62', '#a3a8ab', '#4d6a8f'),
-    fit: nBase(.7, '#cfc9b8', 'stone'),
+    fit: { ...nBase(.7, '#cfc9b8', 'stone'), parts: sections(-0.0208, 242.22, [682.82, 1140.99, 15, 12.3, 2.9, 3.7, 'hip'], [683.36, 1140.58, 10.6, 10.6, 3.4, 8.2, 'hip'], [679.02, 1140.97, 4.8, 5.1, 3.2, 5.7, 'gable', 'd'], [678.27, 1136.08, 5, 3.4, 3.2, 5.4], [684.27, 1135.96, 5, 3.4, 3.2, 5.9], [687.08, 1138.8, 4.4, 4.1, 3.2, 5.9, 'gable', 'd']) },
     add: [nPorch(0, .835, 2.4, 'shed', 3, { face: 'right', colour: '#4d6a8f', postColour: '#c06a62', postWidth: .16,
         roofColour: '#a3a8ab', railing: true, railPattern: 'open', stepAt: .42, deckColour: '#8d6e5c' }),
       { ...nDoor(.79, '#6b4a3a', .55, 'right'), w: .9 }, nSash(.58, .75, null, .8, 1.45, 'right'), nSash(.64, .75, null, .8, 1.45, 'right'),
@@ -301,7 +302,7 @@ nSurvey('10th Street', [655.53, 1117.67], [
       { ...nSash(.39, .85, null, .85, 1.2, 'back'), frame: '#4d6a8f' },
       { ...nSash(.56, 1.5, null, .8, 1.3, 'back'), panes: [2, 2], frame: '#4d6a8f' },
       { ...nSash(.70, .6, null, .85, 1.2, 'back'), frame: '#4d6a8f' },
-      { kind: 'window', face: 'back', u: .26, w: .55, y: 4.0, h: .8, gable: true, style: 'double-hung', panes: [1, 2], frame: '#4d6a8f' }],
+      { kind: 'window', face: 'back', u: .49, w: .55, y: 4.0, h: .8, gable: true, style: 'double-hung', panes: [1, 2], frame: '#4d6a8f' }],
   }],
 ]);
 
@@ -510,13 +511,15 @@ nSurvey('Sunnyview Drive', [-2600.07, 1578.11], [
   // wing is in shade behind a clipped hedge (0488).
   [1861030459, [488, 487], {
     style: nSiding('#d8d0b8', '#837466', '#f1efe8'),
-    fit: nBase(.2, '#a5a196'),
-    add: [...[[.65, .705], [.947, 1]].map(([u0, u1]) => ({ kind: 'cladding', face: 'front', u0, u1, y0: -.08, y1: 2.45,
+    fit: { ...nBase(.2, '#a5a196'), parts: sections(-0.0527, 228.25, [-2621.75, 1589.31, 12, 7.8, 5.2, 6.9, 'gable', 'w', { stepWalls: true }], [-2626.75, 1589.57, 12, 2.6, 2.9, 4.6, 'shed', 'w', { eaves: [2.9, 4.6] }], [-2622.5, 1598.86, 7.4, 9.9, 2.7, 4.95], [-2615.63, 1586.78, 7.8, 7.1, 2.85, 4.5, 'gable', 'd']), wallEaves: 'split' },
+    add: [...[[.6, .67], [.94, .998]].map(([u0, u1]) => ({ kind: 'cladding', face: 'front', u0, u1, y0: -.08, y1: 2.45,
         material: 'brick', colour: '#8a4535' })),
-      nOverhead(.826, 4.8, 2.1, 'front', '#f2f1ec'), nLamp(.678), nLamp(.973), nDrain(.997),
-      { ...nVent(.826, 3.8, 'front', .55, .55), shape: 'round' },
-      nSash(.2, 1.0, null, .9, 1.2)],
+      nOverhead(.805, 4.9, 2.1, 'front', '#f2f1ec'), nLamp(.645), nLamp(.973), nDrain(.997),
+      { ...nVent(.8, 3.45, 'front', .55, .55), shape: 'round' },
+      nSash(.2, 1.0, null, .9, 1.2),
+      boards('front', 0, .598, -.1, 2.5, '#8d6d60', 'brick'), kitSash(.55, 1, null, 3.7, 1.2, 'right'), kitSash(.47, 1, null, .9, 1.2), ...lights('back', [.2, .5, .8])],
     planting: [nHedge(.42, 3.6, 1.0, .9, '#3f5a2c')],
+    outline: [[-2627.25, 1602.81], [-2628.26, 1583.64], [-2612.38, 1582.8], [-2611.98, 1590.49], [-2617.87, 1590.8], [-2617.36, 1602.29]],
   }],
 ]);
 

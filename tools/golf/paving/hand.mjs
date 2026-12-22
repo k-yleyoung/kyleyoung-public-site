@@ -9,13 +9,19 @@ export const ADD = [
   ['brick', 0, [[377.4, 1539.2], [383.6, 1539.2], [383.6, 1543.8], [377.4, 1543.8]]], // old brick crossing, photo 4767
   ['brick', 1, [[398.2, 2380.2], [430, 2372.8], [424.5, 2387.8], [400, 2398.8]]], // the depot's brick platform
   ['gravel', 1, [[430.1, 2372.8], [452, 2368.6], [470, 2366], [470, 2380], [424.6, 2388.2]]], // and the ground east of it
+  ['concrete', 1, [[1482, 2959.5], [1508, 2959.5], [1508, 2990], [1504, 3011], [1484, 3011], [1484, 2974], [1482, 2972]]], // the factory's yard across the spur, west of its lane
+  ['concrete', 1, [[-1022.2, 1343.5], [-1019.2, 1343.5], [-1018.8, 1321], [-1021.8, 1321]]], // the lane at photo 5681, on between the houses
+  ['gravel', 1, [[103.4, 3230.5], [117, 3230.5], [117, 3232.5], [126.2, 3232.5], [126.2, 3248], [110, 3248], [109.5, 3242], [103.4, 3240]]], // photo 5696
+  ['gravel', 0, [[388.5, 2522.8], [405, 2525], [405, 2528.5], [409, 2531], [406, 2537.5], [399, 2537], [392, 2532], [387, 2526]]], // photo 5649
   ['asphalt', 0, [[270.4, 3307.5], [291.5, 3307.5], [291.5, 3347], [275.6, 3347], [275.6, 3325.6], [270.4, 3325.6]]], // the restaurant's lot behind the mapped part, photo 5000
 ];
 /** Points in pieces the tracer should not have found: nothing is laid there. */
 export const DROP = [[779.5, 2001], [510.5, 721], // lawn in photos 3098 and 427
   [-605.2, 1189.3], [-678.8, -574.2], [1518.7, 1773.9]]; // drives: mown grass in photo 4684, a planted bed (the real drive is on the north side), lawn before the brick wall between two front walks (photo 2837)
 /** Middles of patches the filter in pick.mjs would drop, seen to be real yards and lots on the aerial. */
-export const KEEP = [[381, 3759], [1489, 4046], [1535, 4068], [1618, 4100], [247, 3253], [-252, 3576]];
+export const KEEP = [[381, 3759], [1489, 4046], [1535, 4068], [1618, 4100], [247, 3253], [-252, 3576],
+// big yards beside a building the map calls a house, a dealer's and a factory's among them; some with their finish
+  [-830.7, 1215.3], [996.7, -2563.4, 'concrete', 0], [1027.3, -2582.3], [1404.0, 4357.2], [-357.0, 1201.2], [117.8, -1850.6], [1231.8, 3439.5, 'gravel', 2], [1460.5, 3880.4], [-1273.5, -702.2], [102.8, 1363.2], [251.4, 3174.0], [-1826.7, 1106.2, 'gravel', 1], [5487.5, 1290.8, 'gravel', 2], [1897.4, 746.5, 'gravel', 1], [782.3, 3916.8], [4565.6, 2856.0, 'gravel', 1], [278.0, 3343.9], [1606.5, 3787.6], [1254.6, 3115.7], [1179.7, 855.2], [3263.0, 1349.7, 'gravel', 1], [-1154.9, 254.4, 'gravel', 1], [5151.0, 1540.6, 'gravel', 2], [2052.9, 3390.2], [732.0, 2907.7, 'gravel', 2], [3628.1, 3041.8, 'gravel', 1], [1254.9, 763.1, 'gravel', 1], [-359.3, 1191.8], [1490.1, 1287.8, 'gravel', 1], [2497.4, 1094.8, 'gravel', 1], [1155.1, -1557.8], [-671.3, -2703.1, 'gravel', 1], [314.9, 3510.2], [3212.1, 2771.4, 'gravel', 1], [-1145.4, -2839.4], [1585.4, 3779.5], [442.4, 2551.0, 'gravel', 2], [1558.7, 3762.0, 'gravel', 2], [1029.0, -2685.8, 'concrete', 0], [1008.6, -1582.4, 'gravel', 1], [-1251.0, 1044.7], [1396.5, -2714.9], [56.3, 1376.2]];
 /** Finish of the traced patch under a point, where the aerial's tone misleads. */
 export const AS = [['gravel', 0, [375, 1532]], ['gravel', 1, [88, 1575]]]; // photos 4767 and 5005
 /** Sidewalks the photos show whole although trees hide them from above: boxes round the walk [x0, z0, x1, z1]. */

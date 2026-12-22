@@ -4,6 +4,7 @@
 //
 // Players are {x, z, view?, heading?}. `view` is the camera yaw (forward = [sin, -cos], the game's heading
 // convention); without it the heading stands in. A player with neither only "sees" what is within `close`.
+import { hypot } from './object-shape.js';
 
 export const SIGHT = Object.freeze({
   far: 460, // m: beyond this nothing is drawn (the vehicle draw square is 450 m)
@@ -43,7 +44,7 @@ export function nearestPlayer(players, x, z) {
   let best = Infinity;
   for (const p of players ?? []) {
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-    const d = Math.hypot(p.x - x, p.z - z);
+    const d = hypot(p.x - x, p.z - z);
     if (d < best) best = d;
   }
   return best;
