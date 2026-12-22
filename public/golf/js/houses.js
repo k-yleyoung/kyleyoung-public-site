@@ -3707,10 +3707,25 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     const vf = Number.isFinite(fit.frontV) ? mv(fit.frontV) : v1 - clamp(num(fit.setback, 0.9), 0.2, 2.6);
     const yb = yAt(u, vf);
     if (yb == null) return false;
-    const fh = clamp(num(fit.wallHeight, 1.35), 0.6, 2.8);
+    let fh = clamp(num(fit.wallHeight, 1.35), 0.6, 2.8);
+    let rise = Number.isFinite(fit.rise) ? clamp(fit.rise, 0.35, 2.4) : (dwid / 2 + 0.15) * 0.9;
+    // A dormer stays under the ridge behind it. One drawn taller found no roof to end on, and
+    // its own roof ran on over the whole house.
+    let top = yb, vr = vf;
+    for (let v = vf - 0.2; v > v0; v -= 0.2) {
+      const y = yAt(u, v);
+      if (y == null || y < top - 0.02) break;
+      if (y > top) [top, vr] = [y, v];
+    }
+    const tall = fh + (style === 'shed' ? 0.25 : rise);
+    if (fh > top - yb - 0.05 || (style === 'hip' && tall > top - yb + 0.15)) {
+      const k = (top - yb) / tall;
+      fh = Math.max(0.6, fh * k);
+      rise = Math.max(0.35, rise * k);
+    }
     const yt = yb + fh;
     let vb = vf;
-    while (vb > v0 && (yAt(u, vb) ?? 0) < yt) vb -= 0.2;
+    while (vb > vr && (yAt(u, vb) ?? 0) < yt) vb -= 0.2;
     const l = u - dwid / 2;
     const r = u + dwid / 2;
     const dw = isHex(fit.colour) ? lin(fit.colour) : w2?.where === 'gables' ? w2Col : S.wall === 'brick' ? lin('#e8e2d0') : wallCol;
@@ -3763,7 +3778,7 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     if (style === 'shed') {
       W.face(D([[l - 0.15, yt + 0.1, nose], [r + 0.15, yt + 0.1, nose], [r + 0.15, yt + 0.25, vb], [l - 0.15, yt + 0.25, vb]]), cap, roofMat);
     } else {
-      const peak = yt + (Number.isFinite(fit.rise) ? clamp(fit.rise, 0.35, 2.4) : (dwid / 2 + 0.15) * 0.9);
+      const peak = yt + rise;
       let ridgeBack = vb;
       if (Number.isFinite(fit.ridgeDepth)) {
         ridgeBack = clamp(vf - fit.ridgeDepth, v0, vb);
