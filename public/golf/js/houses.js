@@ -9,6 +9,7 @@ import { buildRollerFront } from './roller-front.js';
 import * as THREE from 'three';
 import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
+import { PAVED_BASE_GLSL } from './paving-colours.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -36,6 +37,7 @@ import { buildIndustrialSite, drawStreetGroups } from './industrial-road.js';
 import { buildGreenSite } from './green-street.js';
 import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
+import { finish } from './stream-work.js';
 import { LAP_CLASS_STEP, lapClass } from './siding-courses.js';
 import { buildingWear } from './mat-condition.js';
 import { SERVICE_TRIANGLES, drawServiceEntry, serviceEntry } from './service-drops.js';
@@ -441,6 +443,8 @@ const GEOMETRY_ATTRIBUTES = [
   ['mat', 'aMat', 1, Uint8Array], ['cell', 'aCell', 1, Uint8Array], ['eave', 'aEave', 1, Uint8Array],
 ];
 
+const COPY_SLICE = 120000; // numbers copied between two pauses of geometrySteps, about half a millisecond
+
 /** Growable vertex store shared by many buildings; becomes one BufferGeometry. */
 export class GeoBuffer {
   constructor() {
@@ -510,13 +514,17 @@ export class GeoBuffer {
   // Write straight into the final GPU arrays. The part buffers stay in local
   // index space for damage, fire and single-building updates; with `share`
   // they keep no numbers of their own but look into the final arrays.
-  static geometryFromParts(parts, share = false) {
+  static geometryFromParts(parts, share = false) { return finish(GeoBuffer.geometrySteps(parts, share)); }
+
+  /** The same, in slices for a block that streams in: pauses after each array of a large part. */
+  static *geometrySteps(parts, share = false) {
     let vertices = 0, indexCount = 0;
     for (const part of parts) {
       vertices += part.pos.length / 3;
       indexCount += part.idx.length;
     }
     const g = new THREE.BufferGeometry();
+    let copied = 0;
     for (const [key, name, size, Type] of GEOMETRY_ATTRIBUTES) {
       const values = new Type(vertices * size);
       let offset = 0;
@@ -525,6 +533,7 @@ export class GeoBuffer {
         values.set(part[key], offset);
         if (share) part[key] = values.subarray(offset, offset + count);
         offset += count;
+        if ((copied += count) > COPY_SLICE) { copied = 0; yield; }
       }
       g.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -536,6 +545,7 @@ export class GeoBuffer {
       base += part.pos.length / 3;
       dst += part.idx.length;
       if (share && Array.isArray(part.idx)) part.idx = part.pos.length / 3 > 65535 ? Uint32Array.from(part.idx) : Uint16Array.from(part.idx);
+      if ((copied += part.idx.length) > COPY_SLICE) { copied = 0; yield; }
     }
     g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.computeBoundingSphere();
@@ -839,7 +849,7 @@ function fitEaveOpening(points, frame, limits, axis) {
  * A roof over a local rectangle. `axis` is the ridge direction ('u' or 'v'). Returns a function
  * giving the roof height over a local point (for walls and dormers), or null outside.
  */
-function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, gableCol, gableMat, trim, fascia = true, openEnds = [false, false], detail = true, coverThickness = 0, fillEaves = true, closeHipSoffits = false }) {
+function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, gableCol, gableMat, trim, fascia = true, openEnds = [false, false], detail = true, coverThickness = 0, fillEaves = true, gableEnd = null, closeHipSoffits = false }) {
   if (type === 'spire') {
     const u = (r.u0 + r.u1) / 2;
     const v = (r.v0 + r.v1) / 2;
@@ -1049,7 +1059,13 @@ function roofOver(W, r, { type, axis, eY, pitch, o, col, mat, wallCol, wallMat, 
         // the hairline between them.
         const lap = 0.01, tip = [[0, e0 - lap, b0], [0, e1 - lap, b1], [0, yR, bm]];
         if ((k === 0) === (axis === 'u')) tip.reverse();
-        F(tip.map(p => [a, p[1], p[2]]), gableCol, gableMat, tip.map(p => [p[2] - b0, p[1] - datum]));
+        const end = () => F(tip.map(p => [a, p[1], p[2]]), gableCol, gableMat, tip.map(p => [p[2] - b0, p[1] - datum]));
+        // Far wings hand their gable ends over: some stand inside another wing (farBuilding).
+        if (gableEnd) {
+          const [ou, , ov] = map(k === 0 ? -0.02 : 0.02, 0, 0);
+          gableEnd([ou, ov], tip.map(([, y, b]) => map(a, y, b)), end);
+        }
+        else end();
         if (detail && axis === 'v' && k === 1 && r.gableTimber) {
           drawGableTimbers(F, a, b0, b1, bm, e0, e1, yR, r.gableTimber);
         }
@@ -1346,7 +1362,8 @@ function drawWindow(W, A, n, s, y0, w, h, o) {
       W.face([rim[i], rim[j], end, start], casing, MAT.PLAIN);
       W.face([start, end, glass[j], glass[i]], edge, MAT.PLAIN);
       // The top edge of the head casing faces the eave, where nobody sees it.
-      if (Math.min(outer[i][1], outer[j][1]) < y0 + h) W.face([back[i], back[j], rim[j], rim[i]], edge, MAT.PLAIN);
+      // Large buildings keep the side edges on the street front alone.
+      if ((!W.lean || o.front) && Math.min(outer[i][1], outer[j][1]) < y0 + h) W.face([back[i], back[j], rim[j], rim[i]], edge, MAT.PLAIN);
     }
   } else {
     W.face(rim, casing, MAT.PLAIN);
@@ -1642,7 +1659,10 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
     const wing = parts.filter(r => !list.includes(r)).reduce((best, r) => extension(r) > extension(best) ? r : best);
     list.push(wing);
   }
-  const roofs = list.map((r, i) => {
+  // Wings meet and overlap, so many of their walls and gable ends stand inside a neighbouring wing or in the plane of its
+  // wall: those are never seen. No roof dips between two points under it, so the top corners of each settle it.
+  const faces = [], roofs = [], boxes = [];
+  list.forEach((r, i) => {
     const top = r.eY ?? eY;
     // An annex wing stands outside the surveyed walls and keeps its own sides.
     const bounds = r.annex === true ? null : wallBounds;
@@ -1664,14 +1684,27 @@ function farBuilding(W, { ring, rects, parts, base, floor, eY, pitch, roofType, 
         if (at === end) return e1;
         return e0 + (e1 - e0) * ((at - start) / (end - start));
       };
+      boxes[i] = [u0, v0, u1, v1];
       for (let k = 0; k < 4; k++) {
-        const next = (k + 1) % 4;
-        W.wall(c[k], c[next], r.base ?? base, eaveAt(c[k]), wallCol, wallMat, 0, floor, eaveAt(c[next]));
+        const a = c[k], b = c[(k + 1) % 4], [ou, ov] = [[0, -0.02], [0.02, 0], [0, 0.02], [-0.02, 0]][k];
+        const foot = r.base ?? base, y0 = eaveAt(a), y1 = eaveAt(b);
+        faces.push({ i, foot, out: [ou, ov], tops: [[a[0], y0, a[1]], [b[0], y1, b[1]]],
+          draw: () => W.wall(a, b, foot, y0, wallCol, wallMat, 0, floor, y1) });
       }
     }
-    return roofOver(W, r, { type: ft === 'gambrel' && !r.measuredGambrel ? 'gable' : ft, axis, eY: top, pitch: r.pitch ?? pitch, o: FAR_EAVE_OVERHANG, col: r.roofCol ?? roofCol, mat: roofMat,
-      wallCol, wallMat, gableCol: wallCol, gableMat: wallMat, trim: wallCol, detail: false, fillEaves: false });
+    roofs.push(roofOver(W, r, { type: ft === 'gambrel' && !r.measuredGambrel ? 'gable' : ft, axis, eY: top, pitch: r.pitch ?? pitch, o: FAR_EAVE_OVERHANG, col: r.roofCol ?? roofCol, mat: roofMat,
+      wallCol, wallMat, gableCol: wallCol, gableMat: wallMat, trim: wallCol, detail: false, fillEaves: false,
+      gableEnd: (out, tops, draw) => faces.push({ i, foot: Math.min(...tops.map(p => p[1])), out, tops, draw }) }));
   });
+  // Wing j hides a face when the space 2 cm before it is inside the wing. Of two faces in one plane the earlier stays.
+  const inside = (j, tops, ou, ov, e) => {
+    const [u0, v0, u1, v1] = boxes[j];
+    return tops.every(([u, y, v]) => u + ou > u0 - e && u + ou < u1 + e && v + ov > v0 - e && v + ov < v1 + e
+      && (roofs[j].heightAt(u + ou, v + ov) ?? -Infinity) >= y - 1e-6);
+  };
+  const hides = (j, { i, foot, out, tops }) => (list[j].base ?? base) <= foot
+    && (inside(j, tops, ...out, 1e-6) || (j < i && inside(j, tops, 0, 0, 0.02)));
+  for (const face of faces) if (!boxes.some((_, j) => j !== face.i && hides(j, face))) face.draw();
   return { roofs, roofRects: list };
 }
 
@@ -1709,9 +1742,7 @@ function octagonalVent(W, P, s, y, width, height, rim) {
     [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42]];
   for (const [ratio, depth, colour] of [[1, 0.047, rim], [0.76, 0.052, scale(rim, 0.58)]]) {
     const points = corners.map(([a, b]) => P(s + a * width * ratio, y + b * height * ratio, depth));
-    for (let i = 0; i < points.length; ++i) {
-      W.face([P(s, y, depth), points[i], points[(i + 1) % points.length]], colour, MAT.PLAIN);
-    }
+    W.face(points, colour, MAT.PLAIN);
   }
   for (const fraction of [-0.45, -0.15, 0.15, 0.45]) {
     const yy = y + height * fraction;
@@ -1730,7 +1761,7 @@ function roundVent(W, P, s, y, width, height, rim) {
       const a = i * 2 * Math.PI / SEG;
       return P(s + Math.cos(a) * width * ratio, y + Math.sin(a) * height * ratio, depth);
     });
-    for (let i = 0; i < SEG; i++) W.face([P(s, y, depth), points[i], points[(i + 1) % SEG]], colour, MAT.PLAIN);
+    W.face(points, colour, MAT.PLAIN);
   }
   for (const fraction of [-0.48, -0.16, 0.16, 0.48]) {
     const yy = y + height * 0.8 * fraction;
@@ -5264,7 +5295,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
       }
       occupy(hit.e, hit.s - .15, hit.s + .15, grade, grade + 1.66, label);
       meter(W, P, hit.s, grade, MAT);
-    } else if (f.kind === 'lantern' || f.kind === 'wall-light') {
+    } else if (f.kind === 'lantern' || f.kind === 'wall-light') { // 'wall-light': the name the first photo fits used
       const hit = faceSpot(face, clamp(num(f.u, .5), 0, 1), f.wallAt);
       const y = floor + num(f.y, 1.65);
       if (!hit || hit.s < .11 || hit.s > hit.e.L - .11 || y + .23 > hit.e.top) {
@@ -5782,7 +5813,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     finishYard(buf, yardWorld, fr, b, S, doorSpots[0], yardGarage, MAT);
     extra += W.triangles - start;
   }
-  const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o) : 0;
+  const roofReach = hasRoofOutline && parts ? surveyedRoofReach(parts, fr, b.poly, o + W.gutter) : 0;
   const finished = result({ floor, allowance: Math.max(allowanceOf(S, detail, fit), patioReach, awningReach, roofReach, annexReach, turnedReach), faces: describeFaces(),
     eave: +(eY - floor).toFixed(2), ridge: +(ridgeY - floor).toFixed(2) });
   return detail && storefront?.kind === 'armory' ? pawnFront(buf,b,finished,MAT) : finished;
@@ -5935,9 +5966,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         return wall;
       }
       ${MAT_FACADE_GLSL}
+      ${PAVED_BASE_GLSL}
       void main() {
         int m = int(vMat + 0.5);
-        vec3 base = vCol;
+        vec3 base = pavedBase(vCol, m);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -6459,7 +6491,43 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
 }
 
 /** Canvas atlas of sign boards; returns a mesh drawing them all. */
-export function buildSigns(signs, makeCanvas) {
+export function buildSigns(signs, makeCanvas) { return finish(signSteps(signs, makeCanvas)); }
+
+const SIGN_GAP = 8; // pixels between neighbours, so that a distant sign doesn't pick up the one beside it
+
+/**
+ * Places the signs of a block side by side on shelves, on a sheet of at most 1024 by 2048, and returns its size. Mural
+ * illustrations stay legible at sidewalk distance without a draw call of their own.
+ */
+function packSigns(rows) {
+  for (let scale = 1; ; scale *= .9) {
+    let widest = 1, area = 0;
+    for (const row of rows) {
+      row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
+      row.used = Math.min(1024, row.height * row.aspect);
+      widest = Math.max(widest, Math.ceil(row.used));
+      area += (row.used + SIGN_GAP) * row.height;
+    }
+    const W = Math.max(widest, Math.min(1024, Math.ceil(Math.sqrt(area))));
+    const shelves = [];
+    let H = 0;
+    for (const row of [...rows].sort((a, b) => b.height - a.height || b.used - a.used)) {
+      let shelf = shelves.find(o => o.height === row.height && o.x + row.used <= W);
+      if (!shelf) {
+        shelves.push(shelf = { x: 0, y: H, height: row.height });
+        H += row.height;
+      }
+      row.x = shelf.x;
+      row.y = shelf.y;
+      shelf.x += Math.ceil(row.used) + SIGN_GAP;
+    }
+    // No wider than the longest shelf turned out.
+    if (H <= 2048 || scale < .1) return [Math.max(...shelves.map(shelf => shelf.x)) - SIGN_GAP, H];
+  }
+}
+
+/** The same, in slices for a block that streams in: pauses every few signs. */
+export function* signSteps(signs, makeCanvas) {
   if (!signs.length || !makeCanvas) return null;
   // All blades carrying the same street name have the same aspect and
   // lettering. Share their ink, retaining every front and back quad, even
@@ -6476,52 +6544,43 @@ export function buildSigns(signs, makeCanvas) {
     if (key) shared.set(key, row);
     return row;
   });
-  // Keep mural illustrations legible at sidewalk distance without increasing
-  // the cost of lettering in other cells or allocating another draw call.
-  const total = rows.reduce((h, row) => h + (row.s.mural ? 512 : 64), 0);
-  const scale = Math.min(1, 2048 / total);
-  let H = 0;
-  for (const row of rows) {
-    row.y = H;
-    row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
-    H += row.height;
-  }
-  const W = Math.min(1024, Math.ceil(Math.max(1, ...rows.map(r => r.aspect * r.height))));
+  const [W, H] = packSigns(rows);
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const pos = [];
   const uv = [];
   const idx = [];
-  rows.forEach(({ s, y, height: rowH, aspect }) => {
+  for (const { s, x, y, height: rowH, used, index } of rows) {
+    if (index % 4 === 3) yield;
     const [bg, fg] = s.board ? [s.board, s.ink ?? '#22262c'] : s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
       ctx.fillStyle = bg;
-      ctx.fillRect(0, y, W, rowH);
+      ctx.fillRect(Math.max(0, x - SIGN_GAP / 2), y, used + SIGN_GAP, rowH);
     }
     ctx.fillStyle = s.painted ? (s.ink ?? '#f7edda') : fg;
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const used = Math.min(W, rowH * aspect);
+    const middle = x + used / 2;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
+    ctx.beginPath(); ctx.rect(x, y, used, rowH); ctx.clip();
     if (s.lettering === 'marquee' || s.lettering === 'market') {
       const marquee = s.lettering === 'marquee';
       ctx.font = marquee ? `300 ${rowH*.84}px "Arial Narrow", Helvetica, sans-serif` :
         `italic bold ${rowH*.87}px Georgia, serif`;
       const baseline = y + rowH * .55;
       ctx.fillStyle = marquee ? '#293946' : '#942623';
-      ctx.fillText(s.text, used*.5 + rowH*.023, baseline + rowH*.047, used*.96);
+      ctx.fillText(s.text, middle + rowH*.023, baseline + rowH*.047, used*.96);
       ctx.fillStyle = s.ink ?? '#fff';
-      ctx.fillText(s.text, used*.5, baseline, used*.96);
+      ctx.fillText(s.text, middle, baseline, used*.96);
       ctx.restore();
-      return;
+      continue;
     }
     if (s.drawLettering) {
-      ctx.translate(0, y);
+      ctx.translate(x, y);
       s.drawLettering(ctx, used, rowH);
       ctx.restore();
-      return;
+      continue;
     }
     let size = rowH * (s.kind === 'street-name' || s.kind === 'stop' ? .91 : .62);
     ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
@@ -6530,7 +6589,7 @@ export function buildSigns(signs, makeCanvas) {
       if (s.frame !== false) {
         ctx.strokeStyle = fg;
         ctx.lineWidth = 1.45;
-        ctx.strokeRect(3, y + 3, used - 6, rowH - 6);
+        ctx.strokeRect(x + 3, y + 3, used - 6, rowH - 6);
       }
       size = rowH * 0.285;
       ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
@@ -6542,21 +6601,20 @@ export function buildSigns(signs, makeCanvas) {
       if (s.halo) {
         ctx.strokeStyle = s.halo;
         ctx.lineWidth = 3.3;
-        ctx.strokeText(label, used / 2, baseline);
+        ctx.strokeText(label, middle, baseline);
       }
-      ctx.fillText(label, used / 2, baseline);
+      ctx.fillText(label, middle, baseline);
     }
     ctx.restore();
-  });
+  }
   signs.forEach((s, i) => {
-    const { y, height: rowH, aspect } = faces[i];
-    const used = Math.min(W, rowH * aspect);
+    const { x, y, height: rowH, used } = faces[i];
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);
-    const u1 = used / W;
+    const u0 = x / W, u1 = (x + used) / W;
     const v0 = 1 - (y + rowH) / H;
     const v1 = 1 - y / H;
-    uv.push(0, v0, u1, v0, u1, v1, 0, v1);
+    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   });
   const geo = new THREE.BufferGeometry();

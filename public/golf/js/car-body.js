@@ -34,6 +34,7 @@ export const curve = spline;
 
 const paintOf = (shade) => (shade === PAINT ? FINE.PAINT : shade === LIVERY_WHITE ? FINE.WHITE : 0);
 const LOD_ROWS = { near: [0, 1, 2, 3, 4, 5, 6, 7], mid: [0, 1, 3, 5, 7], far: [0, 3, 5, 7] };
+const ARCH_STEPS = { near: 8, mid: 6 };
 const SHOULDER = { near: [1.5, 2], mid: [2], far: [2] };
 const SIDE_ROWS = [0, .07, .16, .36, .58, .73, .82, 1];
 
@@ -50,15 +51,24 @@ const TURNS = { near: [0, 13, 27, 42, 57, 72], mid: [0, 24, 48, 70], far: [0, 45
  */
 function columns(B, shell, arches, fixed, seams) {
   const { near, far } = B, lod = near ? 'near' : far ? 'far' : 'mid', list = [];
+  // Far off two columns make the opening: a straight top between them and sides that just clear the tyre.
+  if (far) arches = arches.map(([za, R, ya]) => [za, R * 1.05, ya]);
   const archY = (z) => {
     for (const [za, R, ya] of arches) if (Math.abs(z - za) < R - 1e-4) return ya + Math.sqrt(R * R - (z - za) ** 2);
     return null;
   };
-  const put = (z, rank, seam = 1) => { const y = archY(z), q = shell.qz(z, y ?? shell.foot(z) * .7 + shell.low(z) * .3); list.push({ q, yb: y, seam, rank, z }); };
-  for (const q of corner(shell.eF, TURNS[lod])) list.push({ q, yb: null, seam: 1, rank: q ? 1 : 9, z: shell.refZ(q) });
-  for (const q of corner(shell.eR, TURNS[lod])) list.push({ q: 3 - q, yb: null, seam: 1, rank: q ? 1 : 9, z: shell.refZ(3 - q) });
-  const n = near ? 9 : far ? 4 : 6;
-  for (const [za, R] of arches) for (let k = 0; k <= n; k++) put(za - R * Math.cos(Math.PI * k / n), k === 0 || k === n ? 9.2 : 3);
+  const put = (z, rank, seam = 1, h = shell.foot(z) * .7 + shell.low(z) * .3) => { const y = archY(z), q = shell.qz(z, y ?? h); list.push({ q, yb: y, seam, rank, z }); };
+  // Round the corners the skin leans, so whether a column stands over an arch depends on where it is at that height.
+  const over = (q) => { let y = archY(shell.refZ(q)); for (let k = 0; k < 3 && y !== null; k++) y = archY(shell.at(q, shell.v(q, y), [0, 0, 0])[2]); return y; };
+  for (const q of corner(shell.eF, TURNS[lod])) list.push({ q, yb: over(q), seam: 1, rank: q ? 1 : 9, z: shell.refZ(q) });
+  for (const q of corner(shell.eR, TURNS[lod])) list.push({ q: 3 - q, yb: over(3 - q), seam: 1, rank: q ? 1 : 9, z: shell.refZ(3 - q) });
+  // A wheel opening has upright ends: a full column and, right beside it, the first one over the arch.
+  const n = ARCH_STEPS[lod];
+  for (const [za, R, ya] of arches) {
+    for (const d of [-R, R]) put(za + d, 9.2, 1, ya);
+    if (far) for (const k of [-.6, .6]) put(za + k * R, 9.1);
+    else for (let k = 0; k <= n; k++) put(za - (R - .003) * Math.cos(Math.PI * k / n), 9.1);
+  }
   for (const z of fixed) put(z, 7);
   if (near) for (const z of seams) { put(z, 10, 0); put(z - .014, 9.5); put(z + .014, 9.5); }
   else if (!far) for (const z of seams) put(z, 10);
@@ -99,12 +109,22 @@ function rowHeights(S, shell, col, rows) {
   return out;
 }
 
+const between = (n, m) => {
+  const s = [n[0] + m[0], n[1] + m[1], n[2] + m[2]], l = Math.hypot(s[0], s[1], s[2]) || 1;
+  return [s[0] / l, s[1] / l, s[2] / l];
+};
+/** Normal along the shoulder's top edge. Where the hood or deck begins there, both share one, so light runs on over the edge. */
+function rimNormal(B, q) {
+  const { S, shell } = B, n = shell.normal(q, 2), z = shell.refZ(q), lid = z < S.hood.end ? B.hood : S.deck && z > S.deck.start ? B.deck : null;
+  return lid ? between(n, lid.normal(q, 0)) : n;
+}
+
 /** The painted lower body between columns, both sides. `look(q, z, row, col)` gives {shade, finish, tag}. */
 function skinShell(B, shell, cols, look) {
   const { skin, S } = B, lod = B.near ? 'near' : B.far ? 'far' : 'mid', rows = LOD_ROWS[lod], over = SHOULDER[lod];
   const P = cols.map((c) => {
     const e = c.seam ? PLAIN : [0, 1, 1];
-    const V = (v) => ({ p: shell.at(c.q, v, [0, 0, 0]), n: shell.normal(c.q, v), e });
+    const V = (v) => ({ p: shell.at(c.q, v, [0, 0, 0]), n: v === 2 ? rimNormal(B, c.q) : shell.normal(c.q, v), e });
     const col = rowHeights(S, shell, c, rows).map((y) => V(shell.v(c.q, y)));
     for (const v of over) col.push(V(v));
     return col;
@@ -130,7 +150,7 @@ function topSkin(B, cols) {
   const { S, shell, cab, skin, near, far } = B, body = S.body ?? PAINT, paint = { shade: body, finish: paintOf(body) };
   const fs = near ? [0, .1, .34, .66, 1] : far ? [0, 1] : [0, .4, 1];
   const lidGrid = (lid, list, look) => {
-    const P = list.map((c) => fs.map((f) => ({ p: lid.at(c.q, f, [0, 0, 0]), n: lid.normal(c.q, f), e: PLAIN })));
+    const P = list.map((c) => fs.map((f) => ({ p: lid.at(c.q, f, [0, 0, 0]), n: f ? lid.normal(c.q, f) : rimNormal(B, c.q), e: PLAIN })));
     lid.net = { P, way: (q) => shell.way(q), A: list.map((c) => shell.way(c.q)), C: P.map(() => fs) };
     skin.grid(P, look);
   };
@@ -171,7 +191,9 @@ function greenhouse(B) {
   const to = (sb, st, kind) => { if (lines.length) kinds.push(kind); lines.push([sb, st]); };
   const z = (zb, zt, kind) => to(cab.sz(0, zb), cab.sz(1, zt), kind);
   const seal = far ? 0 : .02;
-  for (const f of near ? [0, .3, .56, .78, 1] : far ? [0, 1] : [0, .5, 1]) to(f * G.screen, f * G.screen, { is: 'screen' });
+  // Away from up close the glass takes in its seals, so the posts stay as slim.
+  const glassTo = G.screen + (near ? 0 : .035);
+  for (const f of near ? [0, .3, .56, .78, 1] : far ? [0, 1] : [0, .5, 1]) to(f * glassTo, f * glassTo, { is: 'screen' });
   if (near) to(G.screen + .03, G.screen + .03, { is: 'seal' });
   let door = 0;
   for (const p of G.panes) {
@@ -179,7 +201,7 @@ function greenhouse(B) {
     // A post between two doors parts in the middle; so does the frame ahead of the first one.
     if (door && own && own !== door && !far) z((p.a[0] + lines.end[0]) / 2, (p.a[1] + lines.end[1]) / 2, { is: 'post', door });
     if (near && p.pane) { z(p.a[0] - seal, p.a[1] - seal, { is: door ? 'post' : 'pillar', door: door ? own : 0 }); z(p.a[0], p.a[1], { is: 'seal', door: own }); }
-    else z(p.a[0], p.a[1], { is: door ? 'post' : 'pillar', door: door ? own : 0 });
+    else { const d = door ? 0 : .025; z(p.a[0] - d, p.a[1] - d, { is: door ? 'post' : 'pillar', door: door ? own : 0 }); }
     const n = far ? 1 : Math.max(1, Math.round((p.b[0] - p.a[0]) / (near ? .45 : .8)));
     for (let k = 1; k <= n; k++) z(lerp(p.a[0], p.b[0], k / n), lerp(p.a[1], p.b[1], k / n), { is: 'pane', pane: PANE_OF[p.pane], door: own });
     if (near && p.pane) z(p.b[0] + seal, p.b[1] + seal, { is: 'seal', door: own });
@@ -195,7 +217,9 @@ function greenhouse(B) {
     for (const f of near ? [.35, .7, 1] : [1]) to(lerp(back, 3, f), lerp(back, 3, f), { is: 'back' });
   } else for (const q of [...corner(cab.loops[0].eR, near ? [66, 45, 24] : far ? [45] : [55, 30]).map((a) => 3 - a), 3]) to(q, q, { is: 'pillar' });
   const ts = near ? [0, .05, .5, .94, 1, 1.5, 2] : [0, 1, 2];
-  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: cab.normal(s, t), e: PLAIN }; }));
+  B.roofLid = new Lid((s, out) => cab.at(s, 2, out), { z: (s, zE) => zE, y: spline(S.cab.crest), curl: 2 });
+  const rail = (s) => between(cab.normal(s, 2), B.roofLid.normal(s, 0)); // the glass and the roof skin meet in one normal
+  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: t === 2 ? rail(s) : cab.normal(s, far && t === 1 ? .5 : t), e: PLAIN }; }));
   const post = S.post ?? BLACK, painted = { shade: S.pillar ?? body, finish: paintOf(S.pillar ?? body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
   skin.grid(P, (i, j) => {
     const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = !far && k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
@@ -209,8 +233,7 @@ function greenhouse(B) {
   });
   // The roof skin shares the greenhouse's stations, so their edges meet.
   const fs = near ? [0, .28, .62, 1] : far ? [0, 1] : [0, .45, 1];
-  B.roofLid = new Lid((s, out) => cab.at(s, 2, out), { z: (s, zE) => zE, y: spline(S.cab.crest), curl: 2 });
-  skin.grid(lines.map(([, s]) => fs.map((f) => ({ p: B.roofLid.at(s, f, [0, 0, 0]), n: B.roofLid.normal(s, f), e: PLAIN }))), top);
+  skin.grid(lines.map(([, s]) => fs.map((f) => ({ p: B.roofLid.at(s, f, [0, 0, 0]), n: f ? B.roofLid.normal(s, f) : rail(s), e: PLAIN }))), top);
   if (S.sunroof && !far) {
     const [z0, z1] = S.sunroof, L = cab.loops[2];
     skin.patch(B.roofLid, (u, v) => { const zz = lerp(z0, z1, u), s = cab.sz(2, zz); return [s, lerp(1 - .43 / L.half(zz), 1, v)]; }, 2, 1, { shade: ROOF_PANE }, { lift: near ? .003 : .006 });
@@ -233,14 +256,16 @@ function openDoors(B, cols) {
   m.box(half * 2, .04, (rear ?? front) - dash + .75, 0, floor, (dash + (rear ?? front) + .45) / 2, CABIN);
   m.box(half * 2, .3, .42, 0, floor + .5, dash + .1, CABIN);
   m.box(R.half(0) * 1.9, .02, R.zB - R.zA, 0, R.y((R.zA + R.zB) / 2) - .05, (R.zA + R.zB) / 2, [.17, .165, .155]);
+  const zs = Math.min(front, S.cab.base.z1 - .62); // clear of the back wall in a single cab
   for (const x of [-.4, .4]) {
-    m.box(.5, .13 * k, .5, x, floor + .22 * k, front + .1, SEAT);
-    m.box(.48, .62 * k, .13, x, floor + .58 * k, front + .38, SEAT, -.2);
-    m.box(.26, .19 * k, .1, x, floor + .98 * k, front + .46, SEAT, -.15);
+    m.box(.5, .13 * k, .5, x, floor + .22 * k, zs + .1, SEAT);
+    m.box(.48, .62 * k, .13, x, floor + .58 * k, zs + .38, SEAT, -.2);
+    m.box(.26, .19 * k, .1, x, floor + .98 * k, zs + .46, SEAT, -.15);
   }
   if (rear) {
-    m.box(half * 2 - .2, .13, .5, 0, floor + .24, rear + .1, SEAT);
-    m.box(half * 2 - .2, .58, .13, 0, floor + .58, rear + .4, SEAT, -.24);
+    const zb = Math.min(rear + .4, S.cab.base.z1 - .18); // a pickup's bench stands close to the back wall
+    m.box(half * 2 - .2, .13, .5, 0, floor + .24, zb - .3, SEAT);
+    m.box(half * 2 - .2, .58, .13, 0, floor + .58, zb, SEAT, -.24);
   }
   m.box(.2, .22, .7, 0, floor + .2, front + .05, CABIN);
   m.geometry(new THREE.TorusGeometry(.18, .016, 5, 14), BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-.4, floor + .66 * k, dash + .42), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.42, 0, 0)), new THREE.Vector3(1, 1, 1)));
@@ -298,7 +323,7 @@ function shutLines(B) {
   const along2 = (z0, z1, y0, y1, n, opt = {}) => shutLine(B, B.net, (u) => { const h = lerp(y0, y1, u); return [shell.qz(lerp(z0, z1, u), h), h]; }, n, [0, 1], opt);
   const over = (lid, q0, q1, f, n) => shutLine(B, lid.net, (u) => [lerp(q0, q1, u), f], n, (u) => [0, 1 / Math.max(.2, lid.edge(lerp(q0, q1, u), [0, 0, 0])[0])]);
   const qh = shell.qz(S.hood.end, shell.edge(S.hood.end));
-  over(B.hood, L.hood ?? .42, qh, S.hood.cut ?? .1, 8);
+  over(B.hood, L.hood ?? 0, qh, S.hood.cut ?? .1, 12);
   if (S.deck) over(B.deck, shell.qz(S.deck.start, shell.edge(S.deck.start)) + .03, 2.6, .1, 6);
   if (!near) for (const z of S.doors) {
     const shade = S.bodyAt?.(z, 3) ?? PAINT;
@@ -422,6 +447,12 @@ function shapeOf(S) {
   return (S.shape = { shell, hood, deck, cab });
 }
 
+/** The underside. It follows every column round the corners: a gap there lets a line of sun through the car's shadow. */
+function floorPan(B, shell, cols) {
+  const list = cols.filter((c, i) => c.q < .9 || c.q > 2.1 || i === 0 || i % (B.near ? 4 : 3) === 0);
+  B.skin.grid(list.map((c) => { const p = shell.at(c.q, 0, [0, 0, 0]); return [{ p, n: [0, -1, 0] }, { p: [0, p[1], p[2]], n: [0, -1, 0] }]; }), { shade: UNDER });
+}
+
 /** The front or whole body: skin, top panels, greenhouse and their parts, a piece at a time. */
 function* buildBody(B) {
   const { S, shell, far } = B, body = S.body ?? PAINT, arches = S.arches.filter(([z]) => z < shell.z1);
@@ -430,11 +461,13 @@ function* buildBody(B) {
   B.doors = doorsOf(B);
   B.tagAt = (z, row) => (far || row < 0 ? null : B.doors.find((d) => z > d.z0 && z < d.z1)?.tag ?? null);
   const F = S.front, T = S.rear;
-  skinShell(B, shell, cols, (q, z, row) => {
+  skinShell(B, shell, cols, (q, z, row, i) => {
     let shade = S.bodyAt?.(z, row) ?? body;
     if (row < (S.rockerRows ?? 1)) shade = S.rocker ?? shade;
-    if (F && q < (F.to ?? .8)) shade = F.shade[row] ?? shade;
-    if (T && q > 3 - (T.to ?? .8)) shade = T.shade[row] ?? shade;
+    // The bumpers' own colours stop at the wheel openings, where the rows bunch up over the arch.
+    const open = cols[i].yb !== null || cols[i + 1].yb !== null;
+    if (F && !open && q < (F.to ?? .8)) shade = F.shade[row] ?? shade;
+    if (T && !open && q > 3 - (T.to ?? .8)) shade = T.shade[row] ?? shade;
     return { shade, finish: paintOf(shade), tag: row > 0 ? B.tagAt(z, row) : null };
   });
   yield;
@@ -442,7 +475,7 @@ function* buildBody(B) {
   yield;
   (S.open ? openTop : greenhouse)(B);
   yield;
-  const n = B.near ? 9 : far ? 4 : 6;
+  const n = ARCH_STEPS[B.near ? 'near' : 'mid'];
   for (const [za, R, ya] of arches) {
     arch(B, za, R, ya, shell.low(za), n);
     if (S.flare) flare(B, za, R, ya, shell.low(za), n, S.flare);
@@ -450,11 +483,15 @@ function* buildBody(B) {
   // Floor pan.
   if (far) return;
   yield;
-  const under = cols.filter((c, i) => i % (B.near ? 3 : 2) === 0 || i === cols.length - 1).map((c) => { const p = shell.at(c.q, 0, [0, 0, 0]); return [{ p, n: [0, -1, 0] }, { p: [0, p[1], p[2]], n: [0, -1, 0] }]; });
-  B.skin.grid(under, { shade: UNDER });
+  floorPan(B, shell, cols);
   shutLines(B);
   yield;
-  if (B.near && !S.open) openDoors(B, cols);
+  if (S.open) return;
+  if (B.near) openDoors(B, cols);
+  else { // something dark to see behind a door that stands open
+    const { floor, front, rear, half } = S.seats, z0 = S.cab.base.zA, z1 = Math.min((rear ?? front) + .4, S.cab.base.z1 - .1);
+    B.m.box(half * 1.7, .42, z1 - z0, 0, floor + .22, (z0 + z1) / 2, CABIN);
+  }
 }
 
 /**
@@ -477,6 +514,14 @@ export function* carBodySteps(m, name, lod = 'near') {
   yield;
   S.bed?.build(B, S.bed);
   m.tag = null;
+  // Far off a grille stands a centimetre proud of the bumper so the two never flicker; the whole still ends at the car's length.
+  // A semi is left alone: the same fit would pull its lamps back from its nose.
+  if (B.far && S.L < 12) {
+    let front = 0, back = 0;
+    for (let i = 2; i < m.p.length; i += 3) { front = Math.min(front, m.p[i]); back = Math.max(back, m.p[i]); }
+    const [f, b] = [front, back].map((z) => (Math.abs(Math.abs(z) - S.L / 2) < .02 ? S.L / 2 / Math.abs(z) : 1));
+    for (let i = 2; i < m.p.length; i += 3) m.p[i] *= m.p[i] < 0 ? f : b;
+  }
   const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];
   const track = (i) => S.tracks?.[i] ?? S.W / 2 - tyre(i)[1] / 2 - .03;
   const zh = S.hood.end - .35;
@@ -501,7 +546,7 @@ export function* carBodySteps(m, name, lod = 'near') {
 // line [z at the belt, z at the roof] at both ends; doors: shut line depths; face: lamps, grilles and parts.
 // Corners of a part are [half width or depth, height]: bottom inner, bottom outer, top outer, top inner.
 
-const FLANK = [[0, .06], [.06, .022], [.14, .004], [.36, .02], [.6, .008], [.73, 0], [.82, .006], [1, .032]];
+const FLANK = [[0, .06], [.06, .022], [.14, .004], [.36, .024], [.58, .014], [.73, 0], [.76, 0], [.82, .013], [1, .036]];
 const FLANK_OLD = [[0, .045], [.1, .014], [.4, .001], [.62, 0], [.8, .008], [1, .034]];
 
 // Honda Civic sedan (2025): a long level hood, the windscreen set well back, one straight line from lamp to lamp, a
@@ -509,9 +554,9 @@ const FLANK_OLD = [[0, .045], [.1, .014], [.4, .001], [.62, 0], [.8, .008], [1, 
 const COMPACT = {
   name: 'compact', kind: 'car', L: 4.63, W: 1.8, H: 1.435,
   axles: [-1.39, 1.31], arch: { r: .35, y: .33, out: .012 }, tyre: { r: .318, w: .225 }, wheelStyle: 'split',
-  plan: { zA: -1.2, zB: 1.2, nF: 2.5, nR: 2.7 }, half: .888,
+  plan: { zA: -1.3, zB: 1.3, nF: 3.1, nR: 3.2 }, half: .888,
   low: [[-2.31, .2], [-1.8, .172], [-1, .165], [1, .17], [1.8, .2], [2.31, .27]],
-  edge: [[-2.31, .705], [-2.05, .775], [-1.6, .845], [-1.2, .885], [-.8, .912], [.2, .942], [1, .966], [1.5, .984], [2, .986], [2.31, .968]],
+  edge: [[-2.31, .72], [-2.05, .785], [-1.6, .85], [-1.2, .887], [-.8, .912], [.2, .942], [1, .966], [1.5, .984], [2, .986], [2.31, .968]],
   side: FLANK,
   nose: [[.18, .13], [.25, .045], [.36, .008], [.46, 0], [.56, .014], [.65, .04], [.72, .08]],
   tail: [[.24, .16], [.33, .06], [.46, .01], [.58, 0], [.7, .012], [.84, .045], [.95, .06]],
@@ -521,21 +566,21 @@ const COMPACT = {
   cab: {
     ledge: .028,
     base: { z0: -.97, zA: -.48, zB: 1.12, z1: 1.72, nF: 2.7, nR: 2.7 },
-    top: { z0: -.2, zA: .04, zB: .6, z1: .95, nF: 2.8, nR: 2.8, half: [[0, .6], [.6, .585]], y: [[-.2, 1.352], [.15, 1.382], [.6, 1.358], [.95, 1.292]] },
-    roof: { z0: -.11, zA: .12, zB: .54, z1: .85, nF: 2.8, nR: 2.8, half: [[0, .535], [.6, .52]], y: [[-.11, 1.386], [.2, 1.412], [.55, 1.394], [.85, 1.34]] },
-    crest: [[-.11, 1.386], [.12, 1.424], [.32, 1.435], [.58, 1.42], [.85, 1.34]],
+    top: { z0: -.27, zA: -.04, zB: .78, z1: 1.1, nF: 2.8, nR: 2.8, half: [[0, .605], [.78, .58]], y: [[-.27, 1.345], [.15, 1.384], [.7, 1.362], [1.1, 1.286]] },
+    roof: { z0: -.18, zA: .05, zB: .72, z1: 1.0, nF: 2.8, nR: 2.8, half: [[0, .54], [.72, .515]], y: [[-.18, 1.38], [.2, 1.412], [.65, 1.394], [1.0, 1.332]] },
+    crest: [[-.18, 1.38], [.08, 1.422], [.32, 1.435], [.65, 1.42], [1.0, 1.332]],
   },
   glass: {
     screen: .82, back: 2.24,
-    panes: [{ pane: 'front', door: 1, a: [-.56, .0], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.84, .68] }, { pane: 'quarter', a: [.89, .725], b: [1.12, .8] }],
+    panes: [{ pane: 'front', door: 1, a: [-.56, -.1], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.86, .78] }, { pane: 'quarter', a: [.91, .83], b: [1.16, .93] }],
   },
   doors: [-.79, .2, 1],
   front: { rows: [.235, .32, .42, .52, .59, .645], shade: { 0: BLACK }, to: .95 },
-  rear: { rows: [.33, .42, .55, .68, .8, .88], shade: { 0: BLACK }, to: .9 },
+  rear: { rows: [.33, .42, .55, .68, .8, .88], shade: { 0: BLACK, 1: BLACK }, to: .95 },
   sunroof: [.02, .5],
   seats: { front: .06, rear: .86, cushion: .44, floor: .28, half: .71 },
   lines: {
-    hood: .4, side: [[-1.93, -1.72, .655, .66], [1.66, 2.02, .66, .7]],
+    side: [[-1.93, -1.72, .655, .66], [1.66, 2.02, .66, .7]],
     back: [[.48, .5, .985, .66], [0, .5, .66, .66]], fuel: [1.42, .84],
   },
   face: {
@@ -549,7 +594,7 @@ const COMPACT = {
     stop: { t: .93 },
     pipes: [-.5],
     plates: [{ at: [[.68, .4], [.8, .4], [.8, .425], [.68, .425]], shade: REFLECTOR, rear: true }],
-    mirror: { at: [.83, .985, -.6], size: [.17, .115, .11] }, handles: [[.02, .83], [.8, .85]], wiper: .55, blade: .56, fin: .62,
+    mirror: { at: [.83, .985, -.6], size: [.17, .115, .11] }, handles: [[.02, .83], [.8, .85]], wiper: .55, blade: .56, fin: .82,
     markers: [[-2.02, .56, AMBER], [2.12, .56, REFLECTOR]],
   },
 };
@@ -877,7 +922,7 @@ const FULLSIZE = derive(MIDSUV, {
 
 // Jeep Wrangler Rubicon, four doors (2024): a flat tub with bolt-on fenders, seven slots between round lamps, a short
 // upright windscreen, black hard top, and the spare on the tailgate.
-const slot = (k) => ({ at: [[k * .088 - (k ? .029 : 0), .86], [k * .088 + .029, .86], [k * .088 + .029, 1.115], [k * .088 - (k ? .029 : 0), 1.115]], style: GRILLE.HOLE, both: k > 0 });
+const slot = (k) => ({ at: [[k * .098 - (k ? .033 : 0), .85], [k * .098 + .033, .85], [k * .098 + .033, 1.12], [k * .098 - (k ? .033 : 0), 1.12]], style: GRILLE.HOLE, both: k > 0 });
 const OFFROAD = {
   name: 'offroad', kind: 'suv', L: 4.88, W: 1.9, H: 1.85, z1: 2.18,
   axles: [-1.52, 1.49], arch: { r: .49, y: .46, out: 0, k: .02 }, tyre: { r: .415, w: .275 }, wheelStyle: 'offroad',
@@ -988,11 +1033,12 @@ function pickupBed(B, bed) {
     return { shade, finish: paintOf(shade) };
   });
   for (const [za, R, ya] of arches) {
-    arch(D, za, R, ya, shell.low(za), near ? 9 : far ? 4 : 6);
-    if (S.flare) flare(D, za, R, ya, shell.low(za), near ? 9 : 6, S.flare);
+    arch(D, za, R, ya, shell.low(za), ARCH_STEPS[lod]);
+    if (S.flare) flare(D, za, R, ya, shell.low(za), ARCH_STEPS[lod], S.flare);
   }
+  if (!far) floorPan(D, shell, cols);
   // Dark between cab and bed.
-  blocks(B, [0, S.half - .07], [S.low[1][1] + .06, bed.rail - .06], [bed.z0 - .035, bed.z0 + .03], UNDER, [UNDER, null, far ? null : UNDER, null, null, null]);
+  blocks(B, [0, S.half - .035], [S.low[1][1] + .03, bed.rail - .03], [bed.z0 - .035, bed.z0 + .03], UNDER, [UNDER, null, far ? null : UNDER, null, null, null]);
   // Rail caps, then the liner: sides, floor, bulkhead and the back of the tailgate.
   const w = bed.wall, floor = bed.floor, hw = shell.half(0) - .06, xi = hw - w + .02, z0 = bed.z0 + .05, z1 = bed.z1 - .055, y = bed.rail;
   const cap = { shade: bed.cap ?? BLACK, finish: paintOf(bed.cap ?? BLACK) }, rail = cols.filter((c) => c.q < 2.98);
@@ -1264,6 +1310,12 @@ function vanDoors(B) {
   if (!near) return;
   for (const [x0, x1, t0, t1] of [[.03, .85, .25, .3], [.03, .85, .86, .91], [.8, .85, .3, .86], [.03, .075, .3, .86]]) skin.patch(cab, (u, v) => [lerp(sx(x1), sx(x0), u), lerp(t0, t1, v)], 1, 1, { shade: BLACK }, { lift: .007 });
   skin.patch(cab, (u, v) => [lerp(sx(.02), 3, u), lerp(0, 1, v)], 1, 2, { shade: SEAM }, { lift: .004 });
+  // The hold behind the sliding doors: plywood floor, lined sides clear of the wheels, back and ceiling.
+  const { m } = B, x = .67, y0 = .56, y1 = 1.98, z0 = -.4, z1 = 2.6, wall = [.2, .195, .185];
+  m.quad([-.88, y0, z0], [.88, y0, z0], [.88, y0, z1], [-.88, y0, z1], [.16, .125, .085], [0, 1, 0]);
+  m.quad([-.8, y1, z0], [.8, y1, z0], [.8, y1, z1], [-.8, y1, z1], wall, [0, -1, 0]);
+  m.quad([-x, y0, z1], [x, y0, z1], [x, y1, z1], [-x, y1, z1], wall, [0, 0, -1]);
+  for (const sd of [1, -1]) m.quad([sd * x, y0, .7], [sd * x, y0, z1], [sd * x, y1, z1], [sd * x, y1, .7], wall, [-sd, 0, 0]);
 }
 
 // Isuzu NPR box truck: a flat-faced tilt cab over the front axle, a huge windscreen, and a 6 m box as wide as the truck.
@@ -1453,11 +1505,11 @@ const ROMA = {
   cab: {
     ledge: .075,
     base: { z0: -.88, zA: -.44, zB: .98, z1: 1.72, nF: 2.5, nR: 2.4 },
-    top: { z0: -.02, zA: .16, zB: .44, z1: .98, nF: 2.6, nR: 2.4, half: [[0, .575], [.5, .54]], y: [[-.02, 1.16], [.2, 1.19], [.5, 1.175], [.98, 1.075]] },
-    roof: { z0: .06, zA: .22, zB: .4, z1: .84, nF: 2.6, nR: 2.4, half: [[0, .5], [.5, .47]], y: [[.06, 1.192], [.22, 1.22], [.5, 1.206], [.84, 1.13]] },
-    crest: [[.06, 1.192], [.2, 1.242], [.34, 1.26], [.52, 1.246], [.84, 1.13]],
+    top: { z0: -.08, zA: .12, zB: .6, z1: 1.28, nF: 2.6, nR: 2.4, half: [[0, .575], [.6, .54]], y: [[-.08, 1.155], [.2, 1.192], [.6, 1.176], [1.28, 1.03]] },
+    roof: { z0: 0, zA: .2, zB: .54, z1: 1.12, nF: 2.6, nR: 2.4, half: [[0, .5], [.6, .47]], y: [[0, 1.188], [.22, 1.22], [.6, 1.205], [1.12, 1.092]] },
+    crest: [[0, 1.188], [.17, 1.243], [.33, 1.26], [.6, 1.245], [1.12, 1.092]],
   },
-  glass: { screen: .82, back: 2.3, panes: [{ pane: 'front', door: 1, a: [-.44, .12], b: [.5, .43] }, { pane: 'quarter', a: [.57, .49], b: [.96, .66] }] },
+  glass: { screen: .82, back: 2.3, panes: [{ pane: 'front', door: 1, a: [-.44, .08], b: [.5, .47] }, { pane: 'quarter', a: [.57, .53], b: [1.04, .84] }] },
   doors: [-.68, .56],
   front: { rows: [.19, .25, .33, .41, .48, .54], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.3, .38, .48, .58, .68, .75], shade: { 0: BLACK, 1: BLACK }, to: .92 },
   rocker: BLACK, sunroof: null,

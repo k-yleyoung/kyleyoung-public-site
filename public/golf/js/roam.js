@@ -66,7 +66,6 @@ import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, disposeInterior } from './interior-view.js';
-import { warmInteriors } from './interior-warmup.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -101,6 +100,7 @@ import { PhoneSystem } from './phone-system.js';
 import { TrainRoam } from './train-roam.js';
 import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
+import { drawFrame, drawOwn } from './linear-frame.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -338,7 +338,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
-    this.interiorWarmup = warmInteriors(renderer, this.interiorScene, camera, this.interiorPeople); // rooms' programs, behind the loading screen
+    this.interiorWarmup = null; // interior-warmup.js: the rooms' programs; city.js loads it once the city is showing
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
     this.cockpitMounts = Object.fromEntries(Object.keys(VEHICLES).map(kind => [kind, vehicleCockpitMount(kind, VEHICLES)]));
@@ -888,6 +888,7 @@ export class Roam {
       const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
+      if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
       if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
       else if (this.airPeak) {
         const peak = wasAir > 0 ? this.airPeak : 0;
@@ -933,7 +934,7 @@ export class Roam {
         const strength = Math.max(h.absorbed ?? h.speed, (h.scrape ?? 0) * .32);
         if (strength > impact) { impact = strength; strongest = h; }
         this.emit('hit', { by: 'me', target: h.kind, id: h.id, speed: h.speed, vehicleId: v.id,
-          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
+          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', nx: h.nx, nz: h.nz, point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
       }
     }
     if (impact > 0 && this.time >= this.impactAt + 0.23) {
@@ -1004,8 +1005,9 @@ export class Roam {
 
   /** Lose health; at zero, go down. Nothing happens to a golfer (protected). */
   damage(amount, cause, from, hit = null) {
-    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const p = this.player;
+    if (this.inside && this.interiorWarmup?.holding) return { health: p.health, down: false }; // they can't see the room yet (interior-warmup.js)
+    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const before = p.health;
     const r = core.hurt(p, amount);
     if (r.health < before) {
@@ -1641,24 +1643,32 @@ export class Roam {
    * shot: `{id, kind: 'player'|'vehicle', x, y, z, r, h, protected}`. Protected ones take nothing.
    */
   setRemoteTargets(list) {
-    const out = [];
+    // Called every frame: the same list and rows are filled in again.
+    const out = this.remoteTargets, rows = this.remoteTargetRows ??= [];
+    out.length = 0;
     // A remote golfer can contribute both a body and a cart.
-    for (const t of Array.isArray(list) ? list.slice(0, 2 * (WORLD_PLAYER_LIMIT - 1)) : []) {
+    for (const t of Array.isArray(list) ? list : []) {
+      if (out.length >= 2 * (WORLD_PLAYER_LIMIT - 1)) break;
       if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.z) || (t.kind !== 'player' && t.kind !== 'vehicle')) continue;
-      out.push({ id: t.id, kind: t.kind, x: t.x, y: Number.isFinite(t.y) ? t.y : this.world.heightAt(t.x, t.z), z: t.z,
-        r: t.r > 0 ? Math.min(t.r, 3) : t.kind === 'vehicle' ? 1.1 : 0.35, h: t.h > 0 ? Math.min(t.h, 4) : 1.8, protected: !!t.protected,
-        speed: Number.isFinite(t.speed) ? t.speed : undefined });
+      const row = rows[out.length] ??= {};
+      out.push(row);
+      row.id = t.id; row.kind = t.kind; row.x = t.x; row.y = Number.isFinite(t.y) ? t.y : this.world.heightAt(t.x, t.z); row.z = t.z;
+      row.r = t.r > 0 ? Math.min(t.r, 3) : t.kind === 'vehicle' ? 1.1 : 0.35;
+      row.h = t.h > 0 ? Math.min(t.h, 4) : 1.8;
+      row.protected = !!t.protected;
+      row.speed = Number.isFinite(t.speed) ? t.speed : undefined;
       if (t.kind === 'vehicle') {
         const m = this.remoteMotion.get(t.id);
         if (!m) this.remoteMotion.set(t.id, { x: t.x, z: t.z, t: this.time, speed: 0, heading: 0 });
         else if (this.time - m.t > 1e-3) {
           const d = Math.hypot(t.x - m.x, t.z - m.z);
           const sp = d / (this.time - m.t);
-          Object.assign(m, { speed: sp < 90 ? sp : 0, heading: d > 0.01 ? Math.atan2(t.x - m.x, -(t.z - m.z)) : m.heading, x: t.x, z: t.z, t: this.time });
+          m.speed = sp < 90 ? sp : 0;
+          if (d > 0.01) m.heading = Math.atan2(t.x - m.x, -(t.z - m.z));
+          m.x = t.x; m.z = t.z; m.t = this.time;
         }
       }
     }
-    this.remoteTargets = out;
     if (this.remoteMotion.size > 128) this.remoteMotion.clear();
   }
 
@@ -3043,12 +3053,14 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       (inside.fray ??= new InteriorFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
+      gunplay.frameGunfire(this, inside);
+      if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
-      gunplay.frameGunfire(this, inside);
       this.renderer.render(this.interiorScene, this.camera);
       return;
     }
+    this.interiorWarmup?.near(this.player.x, this.player.z, this.doors);
     this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan);
     this.circuitView?.updateGhost(jobVisible ? this.circuit.ghost() : null, p, this.circuit.plan.colour);
     const atCheckIn = this.target?.kind === 'mission' && this.target.id === 'brief' && job === first;
@@ -3183,18 +3195,16 @@ export class Roam {
       const sound = this.game.sound;
       const reverse = v.speed < -0.30 || (Math.abs(v.speed) < 0.20 && this.driveLoad < -0.12);
       const gear = reverse ? 'R' : sound?.enabled && sound.roadSound?.vehicle === v ? sound.roadSound.gear + 1 : null;
-      this.lighting?.hide();
-      this.cockpit.render(r, this.scene, this.camera, {
+      // linear-frame.js: into a linear target, so the city keeps the programs it was prepared with
+      drawOwn(r, this.lighting, () => this.cockpit.render(r, this.scene, this.camera, {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
         night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams, look: this.cityLook,
-      });
-    } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
-      this.lighting.render(this.scene, this.camera, this.visibleWeather);
+      }));
     } else {
-      this.lighting?.hide();
-      r.render(this.scene, this.camera);
+      // linear-frame.js: rung 2 and up keep the pipeline's programs instead of drawing straight to the canvas
+      drawFrame(r, this.lighting, this.scene, this.camera, this.visibleWeather, this.weatherFrame.graphicsRung);
     }
     this.postcards?.finishFrame();
   }

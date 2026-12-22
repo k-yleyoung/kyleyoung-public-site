@@ -85,8 +85,14 @@ test('photo details: replaced roofs, dormers, chimneys, garages and porches', ()
   for (const id of [404797611, 221374907, 168723810, 74339259, 841527944, 614297, 2291427727, 2269649895])
     assert.ok(fit(id).fit.parts.length >= 1 && fit(id).fit.parts.every(p => p.continuous), String(id));
   assert.equal(fit(221374907).fit.parts[0].type, 'hip');
-  assert.equal(fit(168723810).fit.parts[0].ridgeDir, 3.139);
-  for (const id of [221374907, 404797611, 74339259, 841527944]) assert.equal(kinds(id, 'dormer').length, 1, String(id));
+  assert.equal(fit(168723810).fit.parts[0].ridgeDir, 3.129);
+  for (const id of [221374907, 74339259, 841527944]) assert.equal(kinds(id, 'dormer').length, 1, String(id));
+  // 404797611: photo 2569 shows a full cross gable over the long porch, the highest of its roofs, not a dormer.
+  const cross = fit(404797611).fit.parts;
+  assert.equal(kinds(404797611, 'dormer').length, 0);
+  assert.equal(cross.length, 4);
+  assert.ok(cross[1].type === 'gable' && cross.every((p, i) => i === 1 || p.ridge < cross[1].ridge - .5));
+  assert.ok(kinds(404797611, 'porch').some(p => p.face === 'right' && p.u0 === 0 && p.u1 === .75));
   assert.equal(kinds(225482298, 'dormer').length, 2);
   for (const id of [593591317, 168723810, 409891570, 74339259, 221374907, 505626483]) assert.equal(kinds(id, 'chimney').length, 1, String(id));
   for (const id of [225482298, 577651107, 666705107]) assert.equal(kinds(id, 'garage-door').length, 1, String(id));

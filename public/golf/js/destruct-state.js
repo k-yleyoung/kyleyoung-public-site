@@ -135,6 +135,10 @@ const segmentDistance = (x, z, a, b) => {
 
 // ---------- the session ----------
 
+// Untouched records kept ready: more than stand within the view's 30 m (prepareNearby) in the densest block. Each
+// is about 28 kB, so the ones left behind along a drive are let go.
+const PREPARED = 80;
+
 /**
  * Damage state for one world. Create one per game session with bindDestruction(world) (the view does this); the
  * module-level helpers below forward to it.
@@ -198,7 +202,7 @@ export class DestructionState {
     const r = this.makeRecord(id);
     if (!r) return false;
     this.prepared.set(id, r);
-    while (this.prepared.size > 400) this.prepared.delete(this.prepared.keys().next().value);
+    while (this.prepared.size > PREPARED) this.prepared.delete(this.prepared.keys().next().value);
     return true;
   }
 

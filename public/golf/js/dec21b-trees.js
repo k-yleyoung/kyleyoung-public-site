@@ -11,6 +11,7 @@
 // them: it leaves alone any tree they have dealt with, and their added trees keep the ids that pick species. Rows are [x, z, height, radius, 1 if the survey said conifer].
 
 import { buildingPavements, pavementStations } from './pavement.js';
+import { residentialCrownLookup } from './residential-photo-trees.js';
 import { pointInPolygon } from './world.js';
 
 /** Nothing there in the photos: open air, a pole, a sign, a wall, or a real tree already drawn by its neighbour. */
@@ -99,7 +100,7 @@ export const FALSE_TREES = [
     [366.5,2519.5,3.59,2], [406.5,2465.5,10.02,2], [350.5,2708.5,5.9,4], [368.5,2502.5,3.74,3],
   ]],
   ["Woodward St", [2506, 2508, 2510, 2518, 2521, 4256, 4267, 4269, 4271, 4284, 4287, 4290], [
-    [871.5,1576.5,18.88,5], [868.5,1698.5,15.56,6], [884.5,1394.5,18.45,6], [873.5,1694.5,15.02,2.5], [836.5,1621.5,8.39,3.5],
+    [871.5,1576.5,18.88,5], [868.5,1698.5,15.56,6], [884.5,1394.5,18.45,6], [873.5,1694.5,15.02,2.5],
     [873.5,1699.5,15.47,4], [829.5,1615.5,16.7,2,1], [843.5,1736.5,9.55,2], [821.5,1618.5,11.74,3], [867.5,1703.5,14.36,5], [853.5,1573.5,13.4,3],
     [863.5,1452.5,7.4,2], [875.5,1703.5,14.37,4.5], [882.5,1578.5,15.32,1.5,1], [863.5,1460.5,6.87,1.5,1], [880.5,1377.5,11.9,3],
     [862.5,1389.5,6.06,2],
@@ -550,6 +551,10 @@ export const FALSE_TREES = [
   ['Hillcrest Street', [4796], [[-1068.5,2399.5,8.54,2]]],
   ['Open drives', [3169, 3185, 4568, 4581], [[790.5,1816.5,7.35,2,1],[711.5,1819.5,6.52,2,1],[-28.5,1580.5,15.46,3.5],[353.5,1279.5,14.22,3]]],
   ['West Calhoun Street porches', [4867, 4943, 4944], [[-570.5,1568.5,4.36,1.5],[-565.5,1572.5,5.09,4.04],[-1383.5,1565.5,12.46,2],[-1353.5,1581.5,15.63,2]]],
+  ['Jackson Street shops', [5226], [[290.5,1765.5,6.5,2.5], [291.5,1769.5,7.69,2], [309.5,1753.5,4.61,1.5,1], [317.5,1753.5,5.96,1.5,1]]],
+  ['Jansen Street', [4744], [[-1498.5,1628.5,14.99,2]]], // the north tip of the maple below
+  ['Morningside Drive', [5116], [[855.5,428.5,9.22,4]]], // two trees on this lawn, not three
+  ['Webster Street drive', [4949], [[-1197.5,1679.5,17.8,2]]],
   ['Webster Street walls', [4864, 4938], [[-116.5,1625.5,5.94,3.5],[-116.5,1622.5,6.48,3],[-135.5,1616.5,15.32,4]]],
   ['Mansur Street', [4878], [[-189.5,2122.5,5.87,4],[-186.5,2133.5,5.88,1.5,1]]],
   ['10th and 11th Street', [4903, 4964], [[1195.5,961.5,20.31,3.5],[1199.5,954.5,22.99,5],[1222.5,965.5,19.03,6],[1045.5,969.5,13.53,5]]],
@@ -897,6 +902,9 @@ export const REFITTED_TREES = [
   [4983, [680.5,2118.5,15.08,6], [675.2,2119.5,19,4.2], 'silver-maple'],
   [4983, [692.5,2113.5,12.3,6], [692.5,2113.5,8,2.8]],
   [4986, [-973.5,2168.5,14.49,2], [-973.5,2168.5,14.49,4.6]],
+  [4949, [-1198.5,1666.5,21.32,2], [-1197,1668.6,21.3,9], 'bur-oak'], // the great tree by the drive: PHOTO_CROWNS
+  [4744, [-1506.5,1640.5,11.48,2], [-1505,1636.5,15,7], 'sugar-maple'],
+  [5116, [859.5,426.5,9.48,5], [857.4,423.9,9.5,5], 'green-ash'], [5116, [853.5,435.5,10.62,5], [854.6,436.3,10.6,4.7], 'green-ash'], // both fork at a man's height
 ];
 
 /** Real trees the survey has no return for: [photos, row, species]. */
@@ -931,6 +939,8 @@ export const PHOTO_CROWNS = [
   [-1069, 2121.3, 15.5, 7.5, 7.8, 7.2, 30, 5.2, 0x436a31],
   [-453, 1468.3, 7.8, 3.1, 3.2, 3, 40, .9, 0x32241f], [-459.5, 1479.5, 8.8, 2.8, 2.9, 2.7, 10, 1.5, 0x32241f], [-466.2, 1471.3, 8, 3.1, 3.2, 3, 70, .9, 0x32241f],
   [-601.75, 1561.6, 5, 2.8, 2.9, 2.7, 30, .2, 0x41602f], [-1392.8, 1561, 13, 7, 7.4, 6.5, 80, 2.6, 0x48652f], [-1380.3, 1586.8, 15, 8.5, 9, 8, 20, 4.4, 0x3f5f2c],
+  [-1505, 1636.5, 15, 7, 7.4, 6.6, 20, 5.2, 0x3f5c2a], [857.4, 423.9, 9.5, 5, 5.2, 4.8, 40, 2.4, 0x55752f], [854.6, 436.3, 10.6, 4.7, 5, 4.4, 100, 2.6, 0x4a692d],
+  [-1197, 1668.6, 21.3, 9, 9.4, 8.6, 30, 5, 0x45622f],
   [1165.4, 957.5, 11, 7.2, 7.4, 7, 60, 1.8, 0x32241f], [-955.6, 2166.2, 6, 5, 5.2, 4.7, 10, 1.1, 0x54713a],
 ];
 
@@ -1082,6 +1092,7 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
   };
   const walls = (x, z) => course.buildings.some(b => b.poly?.length && Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly));
   const moved = new Float32Array(trees), gone = new Set(), profiles = [], species = [];
+  let crowns;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], strips = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!strips?.some(s => depth(s, x, z) > 0 && drawn(s))) continue;
@@ -1098,9 +1109,14 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     for (const [rows, out] of [[course.treeCrownProfiles, profiles], [course.treeSpecies, species]]) {
       const row = rows?.find(r => Math.fround(r[0]) === x && Math.fround(r[1]) === z);
       if (row) out.push([moved[i], moved[i + 1], ...row.slice(2)]);
+      else if (out === profiles) {
+        // A crown measured in one of the scans' own tables goes along with its tree.
+        const c = (crowns ??= residentialCrownLookup(course))?.(x, z, trees[i + 2], trees[i + 3], trees[i + 4]);
+        if (c) out.push([moved[i], moved[i + 1], c.height, c.radius, c.major, c.minor, c.angle * 180 / Math.PI, c.base]);
+      }
     }
   }
-  if (profiles.length) course.treeCrownProfiles = [...course.treeCrownProfiles, ...profiles];
+  if (profiles.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...profiles];
   if (species.length) course.treeSpecies = [...course.treeSpecies, ...species];
   return { ...vegetation, trees: moved.filter((_, i) => !gone.has(Math.floor(i / 5))), treeSourceIds: treeSourceIds.filter((_, i) => !gone.has(i)) };
 }

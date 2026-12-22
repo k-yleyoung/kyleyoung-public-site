@@ -275,10 +275,9 @@ export function leafAtlasData() {
       const clip = [x0 + 5, y0 + 5, x0 + CELL - 5, y0 + CELL - 5];
       const random = vegRandom(7919 * (index + 1) + (clump ? 101 : 0));
       // [x offset, y offset, scale, rotation] of each spray in the cell, base at the bottom.
-      // Clumps: sprays radiating from the middle of the cell, like a sub-crown seen from outside.
+      // Clumps: a bough of small sprays standing off one stem, sky between them at the rim and closed at the middle.
       const sprays = clump
-        ? [...Array.from({ length: 8 }, (_, k) => [0, .42, .4 + .06 * (k % 2), k * TAU / 8 + .2]),
-          ...Array.from({ length: 5 }, (_, k) => [0, .42, .3, k * TAU / 5 + .7])]
+        ? [[0, .1, .4, -1.22], [0, .16, .42, 1.12], [0, .27, .45, -.7], [0, .37, .45, .62], [0, .5, .46, -.14], [0, .24, .34, .1]]
         : [[0, 0, 1, 0]];
       for (const [ox, oy, s, rot] of sprays) {
         const cos = Math.cos(rot), sin = Math.sin(rot);
@@ -288,7 +287,7 @@ export function leafAtlasData() {
           return [x0 + CELL / 2 + (ox + lx * s) * span, y0 + CELL - 11 - (oy + ly * s) * span];
         };
         map.angle = rot;
-        paintSpray(paint, type, random, map, s * (clump ? 1.08 : 1), clip, clump ? 1.55 : 1);
+        paintSpray(paint, type, random, map, s * (clump ? 1.08 : 1), clip, clump ? 1.2 : 1);
       }
     }
   });
@@ -872,10 +871,16 @@ class Builder {
     const lit = new THREE.Vector3();
     const [u0, v0] = cell, inset = .004, mirror = seed * 7 % 1 < .5;
     const first = this.pos.length / 3;
-    for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => {
       const p = c.clone().addScaledVector(right, (x - .5) * size).addScaledVector(up, (y - .08) * size);
       // Folded along the diagonal, so it is never flat and never seen exactly edge-on.
-      if (x !== y) p.addScaledVector(normal, -size * .2);
+      return x === y ? p : p.addScaledVector(normal, -size * .2);
+    });
+    // One that stands over the top of the crown moves down whole; cut to the height it would shear the crown off flat.
+    const over = needle ? 0 : Math.max(0, ...corners.map(p => p.y - CARD_MAX.y));
+    for (const [k, [x, y]] of [[0, 0], [1, 0], [1, 1], [0, 1]].entries()) {
+      const p = corners[k];
+      p.y -= over * (1 + .3 * (seed * 5 % 1));
       p.clamp(CARD_MIN, CARD_MAX);
       lit.copy(normal).multiplyScalar(.3).addScaledVector(outward, .85).addScaledVector(right, (x - .5) * .4).normalize();
       const u = u0 + (inset + (mirror ? 1 - x : x) * (.25 - 2 * inset)), v = v0 + (inset + (1 - y) * (.25 - 2 * inset));

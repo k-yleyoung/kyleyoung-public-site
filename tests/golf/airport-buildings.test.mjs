@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Geo, yawFor } from '../../public/golf/js/airport-buildings-geo.js';
 import {
-  BEACON, BUILDINGS, FAMILY_BAY, FUEL, TIE_DOWNS, airportOnMap, airportSolids, byId, rectangle, toWorld,
+  BEACON, BUILDINGS, FAMILY_BAY, FITTINGS, FUEL, GEAR, TIE_DOWNS, airportOnMap, airportSolids, byId, openBays, rectangle, toWorld,
 } from '../../public/golf/js/airport-buildings-data.js';
-import { CLUSTERS, NEAR_RANGE, buildAirportBuildings, buildCluster, floorOf } from '../../public/golf/js/airport-buildings-view.js';
+import { CLUSTERS, NEAR_RANGE, buildAirportBuildings, buildCluster, buildRoom, floorOf } from '../../public/golf/js/airport-buildings-view.js';
 
 // Surveyed footprints and the family hangar from the airport ground agent's layout.json (local/airport-dec12, 12 Dec 2026).
 const LAYOUT = {
@@ -98,7 +98,7 @@ test('fixtures sit where the MoDOT plans and the orthophoto put them', () => {
   const run = Math.hypot(FUEL.bollards.to[0] - FUEL.bollards.from[0], FUEL.bollards.to[1] - FUEL.bollards.from[1]);
   assert.ok(Math.abs(run / 28 - 4 * 0.3048) < 0.05, 'bollards 4 ft apart');
   assert.ok(Math.hypot(LAYOUT.beacon[0] - BEACON.at[0], LAYOUT.beacon[1] - BEACON.at[1]) < 3);
-  assert.equal(TIE_DOWNS.length, 11);
+  assert.equal(TIE_DOWNS.length, 14);
   for (const t of TIE_DOWNS) assert.ok([53.6, 233.6].includes(t.tail));
 });
 
@@ -106,7 +106,7 @@ test('every cluster builds finite near and far geometry, and far is cheaper', ()
   let near = 0;
   for (const c of CLUSTERS) {
     const n = buildCluster(c, 'near', flat), f = buildCluster(c, 'far', flat);
-    for (const geo of [n.geo, f.geo, n.paint].filter(Boolean)) {
+    for (const geo of [n.geo, f.geo]) {
       const a = geo.arrays();
       for (const [k, v] of Object.entries(a)) assert.ok(v.every(Number.isFinite), `${c.id} ${k}`);
       assert.equal(a.position.length / 3, a.aSurf.length / 4);
@@ -118,13 +118,13 @@ test('every cluster builds finite near and far geometry, and far is cheaper', ()
     const [x0, , z0, x1, , z1] = n.geo.bounds();
     assert.ok(Math.hypot((x0 + x1) / 2 - c.at[0], (z0 + z1) / 2 - c.at[1]) < 120, `${c.id} geometry away from its cluster`);
   }
+  for (const bay of openBays()) near += buildRoom(bay, flat).triangles;
   assert.ok(near < 60000, `near detail ${near} triangles`);
   // the open bay has lit fixtures and the terminal its lettering
-  const row = buildCluster(CLUSTERS.find((c) => c.id === 'row'), 'near', flat);
-  assert.ok(row.geo.g.some((v, i) => i % 4 === 3 && v > 0.5), 'LED strips stay lit by day');
+  const row = buildRoom(openBays().find((b) => b.id === 'hangar-row'), flat);
+  assert.ok(row.g.some((v, i) => i % 4 === 3 && v > 0.5), 'LED strips stay lit by day');
   const term = buildCluster(CLUSTERS.find((c) => c.id === 'terminal'), 'near', flat);
   assert.ok(term.geo.signs.some((s) => s.text === 'Chillicothe Municipal Airport'));
-  assert.ok(term.paint.triangles > 0, 'tie-down T marks');
 });
 
 test('floors follow the highest ground under a footprint', () => {
@@ -208,4 +208,48 @@ test('N5807R stands nose-out inside the open family bay, clear of every wall, an
   assert.equal(none.familyPlane, null);
   assert.equal(none.group.getObjectByName('airport-family-plane'), undefined);
   none.dispose();
+});
+
+test('open hangars: solid walls and fittings where they are drawn, a clear way in, and light kept out of the corners', () => {
+  const solids = airportSolids();
+  assert.deepEqual(openBays().map((b) => b.id), ['hangar-row', 'hangar-maint']);
+  for (const bay of openBays()) {
+    const b = byId(bay.id), blocked = (x, z) => solids.find((s) => inside(...toWorld(b, x, z), s.poly));
+    const xc = (bay.x0 + bay.x1) / 2;
+    // From outside the door to the middle of the floor nothing is in the way; the back and side walls are solid.
+    for (let z = bay.z1 + 1; z > 0; z -= 0.5) assert.equal(blocked(xc, z), undefined, `${bay.id} way in at ${z}`);
+    assert.ok(blocked(xc, bay.z0 + 0.12), `${bay.id} back wall`);
+    for (const x of [bay.x0 + 0.05, bay.x1 - 0.05]) assert.ok(blocked(x, 1), `${bay.id} side wall`);
+    for (const [what, x, z, sx, sz] of FITTINGS[bay.id]) {
+      assert.match(blocked(x, z)?.id ?? '', new RegExp(`${bay.id}-`), `${bay.id} ${what} is solid`);
+      assert.ok(x - sx / 2 > bay.x0 && x + sx / 2 < bay.x1 && z - sz / 2 > bay.z0 && z + sz / 2 < bay.z1, `${what} stands inside`);
+    }
+    // Indoor vertices carry the daylight share as a negative second meta value, brightest at the door.
+    const g = buildRoom(bay, flat), day = [];
+    for (let i = 1; i < g.b.length; i += 2) if (g.b[i] < 0) day.push(-g.b[i]);
+    assert.ok(Math.min(...day) < 0.12 && Math.max(...day) > 0.7, 'daylight falls off into the room');
+  }
+});
+
+test('rooms are drawn only from the door side, and nothing at all is drawn once haze hides the field', () => {
+  const uniforms = { uNight: { value: 0 }, uFogDensity: { value: 0.00088 } };
+  const view = buildAirportBuildings({ inBounds: () => true, heightAt: flat }, { force: true, familyPlane: false, uniforms });
+  const room = view.group.getObjectByName('airport-room-hangar-maint'), b = byId('hangar-maint');
+  const look = (x, z) => view.update(0, { position: { x, y: 240, z } }, 0);
+  look(...toWorld(b, 0, 40));
+  assert.equal(room.visible, true);
+  look(...toWorld(b, 0, -40));
+  assert.equal(room.visible, false);
+  look(1000, 1000);
+  for (const c of view.clusters) assert.ok(!c.detail.visible && !c.far.visible, `${c.id} still drawn from across town`);
+  view.dispose();
+});
+
+test('ground gear is solid in the box it is drawn in and stays off the buildings, cars and tie-downs', () => {
+  const solids = airportSolids();
+  for (const [what, x, z, , cluster, w, d, , solid] of GEAR) {
+    assert.ok(CLUSTERS.some((c) => c.id === cluster), `${what} has a cluster`);
+    for (const b of BUILDINGS) assert.ok(!inside(x, z, rectangle(b)), `${what} at ${x}, ${z} is inside ${b.id}`);
+    if (solid) assert.ok(solids.some((s) => s.id === `gear-${what}` && inside(x, z, s.poly)) && w > 0 && d > 0, `${what} is solid`);
+  }
 });

@@ -2,12 +2,19 @@
 // world); MatchSession is one golf match inside a bigger room; LocalSession is pass-and-play on one device.
 // All three expose { code, me, host, isHost, players, started, settings, snapshot, send, on, sendPos, leave }.
 import { matchGolfPosition } from './golf-presence.js';
+import { WIRE, FrameReader, packUpload } from './net-wire.js';
 
 const POS_INTERVAL_MS = 1000 / 12;
 const ENT_INTERVAL_MS = 1000 / 8;
+const BLIP_MS = 100; // the first retry after a healthy connection drops: most drops are over at once
 const RETRY_FIRST_MS = 500;
-const RETRY_MAX_MS = 8000;
+const RETRY_MAX_MS = 4000;
 const GIVE_UP_MS = 60000;
+// The heartbeat, with relays that answer it. A silent connection is replaced instead of waiting minutes for the
+// browser to notice, which is how a laptop that has slept or changed networks gets back into the city.
+const BEAT_MS = 2500;
+const SILENT_MS = 7000;
+const WOKEN_MS = 4500; // the same after this page was held up, by a sleep, a hidden tab or a long load
 const MAX_QUEUE = 200;
 const KEY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const MATCH_ID = /^[A-Za-z0-9_-]{1,24}$/;
@@ -34,19 +41,24 @@ function randomId(length) {
   return id;
 }
 
+const seatIds = []; // 'p7' for seat 7, made once
+const seatId = (n) => (seatIds[n] ??= 'p' + n);
+
 const emptySnapshot = () => ({ pos: {}, rest: {}, hole: null, state: {} });
 
 /** Minimal event emitter shared by both session types. */
 class Emitter {
   constructor() { this._handlers = new Map(); }
+  // Each type's handlers are an array that is replaced, never changed, so a message can walk it without a copy.
   on(type, fn) {
-    if (!this._handlers.has(type)) this._handlers.set(type, new Set());
-    this._handlers.get(type).add(fn);
-    return () => this._handlers.get(type)?.delete(fn);
+    this._handlers.set(type, [...(this._handlers.get(type) ?? []).filter((f) => f !== fn), fn]);
+    return () => this._handlers.set(type, (this._handlers.get(type) ?? []).filter((f) => f !== fn));
   }
   _emit(type, msg) {
-    for (const fn of [...(this._handlers.get(type) ?? [])]) {
-      try { fn(msg); } catch (err) { console.error(`golf net: '${type}' handler failed`, err); }
+    const list = this._handlers.get(type);
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      try { list[i](msg); } catch (err) { console.error(`golf net: '${type}' handler failed`, err); }
     }
   }
 }
@@ -100,14 +112,15 @@ export class RoomSession extends Emitter {
 
   /**
    * Join the shared open world: the server picks a public room (or returns this key to its seat).
-   * Resolves with a session whose `public` is true.
+   * Resolves with a session whose `public` is true. `was` is the seat this player had before the connection was lost,
+   * for a relay that has restarted and remembers nobody.
    * @param {string} url
    * @param {{name: string, key: string, WebSocketImpl?: typeof WebSocket, clock?: object}} opts
    */
-  static world(url, { name, key, WebSocketImpl = globalThis.WebSocket, clock, onQueue } = {}) {
+  static world(url, { name, key, WebSocketImpl = globalThis.WebSocket, clock, onQueue, was } = {}) {
     const session = new RoomSession(url, { name, key, WebSocketImpl, clock });
     session.onQueue = onQueue;
-    return session._open({ t: 'world', name, key, ...(onQueue && { wait: true }) });
+    return session._open({ t: 'world', name, key, ...(was && { was }), ...(onQueue && { wait: true }) });
   }
 
   /**
@@ -139,10 +152,26 @@ export class RoomSession extends Emitter {
     this._queue = [];
     // Newest-only outgoing streams: my position and (as host) the entity snapshot.
     this._out = {
-      pos: { interval: POS_INTERVAL_MS, wrap: (p) => ({ t: 'pos', p }), value: undefined, timer: null, sentAt: -Infinity },
-      ent: { interval: ENT_INTERVAL_MS, wrap: (e) => ({ t: 'ent', e }), value: undefined, timer: null, sentAt: -Infinity },
+      pos: { interval: POS_INTERVAL_MS, wrap: (p) => JSON.stringify(this.wire ? { t: 'pos', p, ts: this._stamp } : { t: 'pos', p }),
+        value: undefined, timer: null, sentAt: -Infinity },
+      ent: { interval: ENT_INTERVAL_MS, wrap: (e) => (this.wire ? packUpload(e, this._places) : JSON.stringify({ t: 'ent', e })),
+        value: undefined, timer: null, sentAt: -Infinity },
     };
+    this._stamp = 0; // when the position waiting to go was measured, on this device's clock
+    this._places = []; // where the cars of the snapshot waiting to go are
     this._retryTimer = null;
+    /** The relay's frame protocol (net-wire.js), 0 for a relay that only speaks JSON. */
+    this.wire = 0;
+    /** Bytes received and sent, for the panel. */
+    this.bytes = { in: 0, out: 0 };
+    /** Round trip to the relay in ms, smoothed; null until measured. */
+    this.ping = null;
+    /** () => extra fields for the heartbeat: how well this device could run the city (roam-net.js). */
+    this.report = null;
+    this._posMsg = { t: 'pos', from: null, p: null, ts: 0 };
+    this._sink = { player: (seat, time, p) => this._player(seat, time, p), entities: (e) => this._receive({ t: 'ent', e, from: this.host }) };
+    this._beatTimer = null;
+    this._beatAt = 0; // when the last unanswered heartbeat went out (wall clock); 0 when none is waiting
   }
 
   get isHost() { return this.me !== null && this.me === this.host; }
@@ -157,24 +186,29 @@ export class RoomSession extends Emitter {
     if (type === 'm' && msg.store === true && typeof msg.k === 'string' && this.me !== null) {
       (this.snapshot.match ??= {})[msg.k] = { m: msg.m, k: msg.k, v: msg.v ?? null, from: this.me };
     }
-    if (this._live) this._ws.send(JSON.stringify(msg));
+    if (this._live) this._write(JSON.stringify(msg));
     else if (this._queue.length < MAX_QUEUE) this._queue.push(msg);
   }
 
   /** An action for the current world only. Never replay it after reconnecting. */
   sendLive(type, payload = {}) {
     if (!this._live || this._closed) return false;
-    this._ws.send(JSON.stringify({ ...payload, t: type }));
+    this._write(JSON.stringify({ ...payload, t: type }));
     return true;
   }
 
+  _write(data) {
+    this._ws.send(data);
+    this.bytes.out += typeof data === 'string' ? data.length : data.byteLength;
+  }
+
   /** Share my position; only the newest value is kept and at most 12 frames a second go out. */
-  sendPos(p) { this._throttle('pos', p); }
+  sendPos(p) { this._stamp = Math.floor(performance.now()); this._throttle('pos', p); }
 
   /** Deliver a mode change before the action that relies on it. */
-  sendPosNow(p) { return this._sendNow('pos', p); }
+  sendPosNow(p) { this._stamp = Math.floor(performance.now()); return this._sendNow('pos', p); }
 
-  sendEntNow(snapshot) { return this._sendNow('ent', snapshot); }
+  sendEntNow(snapshot, places = []) { this._places = places; return this._sendNow('ent', snapshot); }
 
   _sendNow(kind, value) {
     if (this._closed) return false;
@@ -186,8 +220,11 @@ export class RoomSession extends Emitter {
     return this._live;
   }
 
-  /** As the room host, share the traffic/pedestrian/police snapshot; newest only, at most 8 a second. */
-  sendEnt(snapshot) { this._throttle('ent', snapshot); }
+  /**
+   * As the room host, share the traffic/pedestrian/police snapshot; newest only, at most 8 a second. `places` are the
+   * cars' [x, z], in order: the relay sends each player the cars near them.
+   */
+  sendEnt(snapshot, places = []) { this._places = places; this._throttle('ent', snapshot); }
 
   _throttle(kind, value) {
     if (this._closed) return;
@@ -202,7 +239,7 @@ export class RoomSession extends Emitter {
   _flush(kind) {
     const o = this._out[kind];
     if (o.value === undefined || !this._live) return;
-    this._ws.send(JSON.stringify(o.wrap(o.value)));
+    this._write(o.wrap(o.value));
     o.value = undefined;
     o.sentAt = this._clock.now();
   }
@@ -210,7 +247,7 @@ export class RoomSession extends Emitter {
   /** Leave the room on purpose (the seat is freed) and close for good. */
   leave() {
     if (this._closed) return;
-    if (this._live) this._ws.send(JSON.stringify({ t: 'leave' }));
+    if (this._live) this._write(JSON.stringify({ t: 'leave' }));
     this._shutdown();
   }
 
@@ -219,6 +256,7 @@ export class RoomSession extends Emitter {
     this._closed = true;
     this._live = false;
     clearTimeout(this._retryTimer);
+    this._stopBeat();
     for (const o of Object.values(this._out)) if (o.timer !== null) { this._clock.clearTimeout(o.timer); o.timer = null; }
     this._queue = [];
     if (this._ws) {
@@ -244,6 +282,9 @@ export class RoomSession extends Emitter {
     let ws;
     try { ws = new this._WS(this.url); } catch { cb.lost(); return; }
     this._ws = ws;
+    ws.binaryType = 'arraybuffer';
+    const frames = new FrameReader(); // it remembers what this connection has said
+    this._stopBeat();
     let seated = false;
     let done = false;
     // A proxy can accept the connection without ever returning a seat.
@@ -254,9 +295,17 @@ export class RoomSession extends Emitter {
       try { ws.close(); } catch { /* already closed */ }
       cb.lost();
     }, 12000);
-    ws.onopen = () => ws.send(JSON.stringify(hello));
+    ws.onopen = () => ws.send(JSON.stringify({ ...hello, net: WIRE }));
     ws.onmessage = (ev) => {
-      if (done || typeof ev.data !== 'string') return;
+      if (done) return;
+      this._beatAt = 0; // anything heard means the connection is alive
+      if (typeof ev.data !== 'string') {
+        this.bytes.in += ev.data.byteLength ?? 0;
+        if (!seated) return;
+        try { frames.read(ev.data, this._sink); } catch (err) { console.error('golf net: unreadable frame', err); }
+        return;
+      }
+      this.bytes.in += ev.data.length;
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (!msg || typeof msg.t !== 'string') return;
@@ -272,13 +321,15 @@ export class RoomSession extends Emitter {
           }
           this._applyRoom(msg);
           this._live = true;
+          if (this.wire) this._startBeat(ws, lose);
           const queued = this._queue.splice(0);
-          for (const m of queued) ws.send(JSON.stringify(m));
+          for (const m of queued) this._write(JSON.stringify(m));
           this._flush('pos');
           this._flush('ent');
           cb.seated(msg);
         } else if (msg.t === 'queued' && hello.wait && Number.isInteger(msg.position) && msg.position > 0) {
           clearTimeout(deadline); // The open socket now holds our place until the relay admits us.
+          if (msg.net >= WIRE && !this._beatTimer) this._startBeat(ws, lose);
           this.onQueue?.(msg.position);
         } else if (msg.t === 'error' && msg.reason !== 'rate') {
           clearTimeout(deadline);
@@ -295,39 +346,78 @@ export class RoomSession extends Emitter {
       clearTimeout(deadline);
       if (done) return;
       done = true;
+      this._stopBeat();
       if (!seated) { cb.lost(); return; }
       this._live = false;
       if (this._closed) return;
       if (ev && ev.code === 4000) { this._shutdown('replaced'); return; } // seat taken over by another tab
-      this._reconnect();
+      this._reconnect(ev?.code === 1012);
     };
+    // The heartbeat gave up on this socket: carry on as if it had closed.
+    const lose = () => { ws.onclose = null; ended(null); try { ws.close(); } catch { /* already closed */ } };
     // Some implementations (Node's undici) fire only 'error' when the connection is refused.
     ws.onerror = () => { ended(null); try { ws.close(); } catch { /* not open */ } };
     ws.onclose = ended;
   }
 
-  _reconnect() {
+  /**
+   * Say every few seconds that this device is here and how well it runs. When neither the answer nor anything else has
+   * come for a while, or straight after a sleep, the connection is dead: `lose` it and join again.
+   */
+  _startBeat(ws, lose) {
+    this._stopBeat();
+    let last = Date.now();
+    let patience = SILENT_MS;
+    const beat = () => {
+      const now = Date.now();
+      if (now - last > 1.6 * BEAT_MS) { this._beatAt = 0; patience = WOKEN_MS; } // an answer may be waiting behind this timer: ask again
+      last = now;
+      if (this._beatAt && now - this._beatAt >= patience) { lose(); return; }
+      if (!this._beatAt) this._beatAt = now;
+      if (ws.readyState !== 1) return;
+      let extra = null;
+      if (this._live) { try { extra = this.report?.(); } catch (err) { console.error(err); } }
+      ws.send(JSON.stringify({ ...extra, t: 'beat', at: Math.floor(performance.now()), ...(this.ping !== null && { ping: Math.round(this.ping) }) }));
+    };
+    this._beatTimer = setInterval(beat, BEAT_MS);
+    this._beatTimer.unref?.();
+    this._beatNow = beat;
+    beat();
+  }
+
+  _stopBeat() {
+    clearInterval(this._beatTimer);
+    this._beatTimer = null;
+    this._beatNow = null;
+    this._beatAt = 0;
+  }
+
+  /** Something changed that the relay should know at once, such as this tab being hidden. */
+  beatNow() { this._beatNow?.(); }
+
+  /** `restart`: the relay said it is stopping to start again. */
+  _reconnect(restart = false) {
     const startedAt = Date.now();
     let delay = RETRY_FIRST_MS;
-    this._emit('reconnecting', { t: 'reconnecting' });
+    this._emit('reconnecting', { t: 'reconnecting', restart });
     const attempt = () => {
       if (this._closed) return;
       // A world seat is found again by its key (the server returns it to its seat, or to another public
       // room if the seat has lapsed); a private room is rejoined by code.
-      const hello = this.public ? { t: 'world', name: this.name, key: this.key, ...(this.onQueue && { wait: true }) } : { t: 'join', code: this.code, name: this.name, key: this.key };
+      const hello = this.public ? { t: 'world', name: this.name, key: this.key, was: this.me, ...(this.onQueue && { wait: true }) } : { t: 'join', code: this.code, name: this.name, key: this.key };
       this._connect(hello, {
         seated: (msg) => this._emit('reconnected', msg),
         refused: (reason) => this._shutdown(reason),
         lost: () => {
           if (this._closed) return;
           if (Date.now() - startedAt + delay > GIVE_UP_MS) { this._shutdown(); return; }
-          this._retryTimer = setTimeout(attempt, delay);
+          // Spread out, or a whole city would come back in the same instant after a restart.
+          this._retryTimer = setTimeout(attempt, delay * (0.75 + 0.5 * Math.random()));
           delay = Math.min(delay * 2, RETRY_MAX_MS);
         },
       });
     };
-    this._retryTimer = setTimeout(attempt, delay);
-    delay = Math.min(delay * 2, RETRY_MAX_MS);
+    this._retryTimer = setTimeout(attempt, BLIP_MS);
   }
 
   _applyRoom(msg) {
@@ -338,14 +428,30 @@ export class RoomSession extends Emitter {
     this.host = msg.host;
     this.players = msg.players ?? [];
     this.socialSupported = this.public && msg.social === 1;
+    this.wire = msg.net >= WIRE ? WIRE : 0;
     this.togetherSupported = this.public && msg.together === 1; // it keeps a crew's marks within the crew (together.js)
     this.started = !!msg.started;
     this.settings = msg.settings ?? null;
     this.snapshot = { ...emptySnapshot(), ...(msg.snapshot ?? {}) };
   }
 
+  /** A player's row from a frame. The message and its array are reused, so handlers copy what they keep. */
+  _player(seat, time, p) {
+    const msg = this._posMsg;
+    msg.from = seatId(seat);
+    msg.p = p;
+    msg.ts = time;
+    if (this.snapshot.pos[msg.from] !== p) this.snapshot.pos[msg.from] = p;
+    this._emit('pos', msg);
+  }
+
   _receive(msg) {
     switch (msg.t) {
+      case 'beat': {
+        const trip = performance.now() - msg.at;
+        if (trip >= 0 && trip < 60000) this.ping = this.ping === null ? trip : this.ping + (trip - this.ping) * 0.3;
+        return;
+      }
       case 'players':
         this.players = msg.players ?? [];
         this.host = msg.host ?? null;

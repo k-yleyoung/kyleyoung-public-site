@@ -228,11 +228,12 @@ picture(4552, 'Webster Street', [328.17, 1644], [
   // with a long low shed dormer; dark red shingled gables, white sashes and a big
   // stone chimney on the south end.
   [498395810, {
-    parts: [P(-6.4, 6.4, -6.9, 6.9, 4, 8.6, 'gable', 'u')], storeys: 1.5,
-    style: { wall: 'stone', wallColour: '#cbc2b0', roofColour: '#8d7869', trim, form: 'one-and-half', wall2: { where: 'gables', material: 'siding', colour: '#7d352e' } },
+    // The roof runs lower and longer over the street side (the scan).
+    parts: sections(-3.14, 241.17, [358.59, 1621.38, 13.2, 14.2, 2.9, 8.1, 'gable', 'w', { eaves: [3.4, 2.9], ridgeAt: [359.99, 1621.48] }]), storeys: 1.5,
+    style: { wall: 'stone', wallColour: '#cbc2b0', roofColour: '#8d7869', trim, form: 'one-and-half', wall2: { where: 'gables', material: 'siding', colour: '#75604f' } },
     fit: P.raise(.9, '#a59c8b', 'stone'), entryWalk: P.walk(3.6, 8.5),
     add: [sash(.36, .9, null, .8, 1.5), sash(.56, .9, null, .8, 1.5), door(.78, '#5f4031', .3), sash(.93, .8, null, .8, 1.4), stoop(.68, .88, 1.3, { concreteColour: '#dcd8cd' }),
-      { kind: 'dormer', face: 'front', u: .53, style: 'shed', w: 3, wallHeight: .7, colour: '#7d352e' },
+      { kind: 'dormer', face: 'front', pos: [356.29, 1621.88], style: 'shed', w: 3, wallHeight: .8, colour: '#75604f' },
       sash(.12, .9, null, .8, 1.5, 'right'), sash(.55, .9, null, .8, 1.5, 'right'), pair(.8, 1.7, .8, 1.5, 'right'), gableLight(.36, .8, 3.5, 1.3, 'right'), gableLight(.64, .8, 3.5, 1.3, 'right')],
     planting: [bush(.86, 1.8, 1.1, '#56713a', 1.5), bush(.98, 1.2, .8, '#56713a', 1.2)],
   }],
@@ -1300,9 +1301,14 @@ picture(4612, 'Jackson Street', [-184.42, 1741.25], [
       { kind: 'site-wall', poly: [[-6.6, 12.6], [-1.4, 12.6], [-1.4, 13], [-6.6, 13]].map(p => Q.world(...p)), height: .7, colour: '#93604f', material: 'brick', nearOnly: true }],
     planting: [bush(.1, 2, 1.5, '#4a6630', 2.6), ...[.32, .5, .68, .86].map(u => bush(u, 2.1, 1.1, '#5a7a33', 2.7))],
   }],
-], [
-  // White two-storey corner house: sleeping porches, brown roof, maroon shutters, brick chimney.
-  [429279636, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f776c', trim, shutters: '#7f565b', porch: 'full', porchPosts: trim, chimney: 'brick' }, { storeys: 2 }],
+  // White two-storey corner house: screened sleeping porches on both floors at the near corner, brown roof, maroon shutters.
+  [429279636, {
+    storeys: 2, style: siding(white, '#7b6259', trim, { ...plain, form: 'two-storey', storeys: 2 }),
+    fit: { ...base(.5), parts: sections(-0.0148, 234.94, [-144.72, 1719.45, 13, 9.9, 6.2, 9.2], [-149.86, 1723.32, 5, 4.7, 5.8, 7.15, 'gable', 'd'], [-139.16, 1723.31, 5.1, 2.5, 5.8, 6.6, 'gable', 'd']) },
+    add: [...[[.81, 3.5, 'back', [4, 1]], [.095, 1.9, 'left', [3, 1]], [.935, 1.5, 'left', [2, 1]]].flatMap(([u, w, face, panes]) => [.75, 3.85].map(y => ({ ...framed(sash(u, w, null, y, y > 2 ? 1.45 : 1.9, face), trim), panes }))),
+      ...[.75, 3.75].flatMap(y => [sash(.42, .9, '#7f565b', y, 1.4, 'back'), sash(.55, .9, null, y, 1.4, 'back'), pair(.3, 1.5, y, 1.4, 'left'), sash(.76, .85, '#7f565b', y, 1.4, 'left'), sash(.5, .9, null, y, 1.4), sash(.82, .9, null, y, 1.4)]),
+      door(.62, white, .7)],
+  }],
 ]);
 
 P = lot(-183.79, 1772.86, .095, 234.99, 234.99, 27.25); Q = lot(-166.33, 1771.59, .007, 235.358, 235.43, 25.75);

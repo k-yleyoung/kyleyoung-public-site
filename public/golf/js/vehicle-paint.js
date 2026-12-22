@@ -86,8 +86,10 @@ export const CAR_SKY_GLSL = /* glsl */ `
     sky = mix(sky, uCarHorizon * 1.06, (1.0 - smoothstep(0.0, .13, up)) * .45);
     float streak = .55 + .3 * sin(r.x * 9.0 + r.z * 5.0 + up * 11.0) + .15 * sin(up * 29.0 - r.x * 17.0);
     sky = mix(sky, vec3(.86, .89, .93) * (.3 + .7 * carDay()), smoothstep(.45, .95, streak) * .32 * (1.0 - cloud) * (1.0 - blur * 2.0) * smoothstep(.08, .3, up));
-    float ridge = .06 + .04 * sin(az * 5.0 + off.x) + .028 * sin(az * 13.0 - off.y * 1.7 + 1.3) + .016 * sin(az * 37.0 + off.x * 2.3 + off.y);
-    float width = .006 + blur * .5;
+    // Roofs and trees on the horizon. Where a panel's curve squeezes them together they melt into one line.
+    float squeeze = length(fwidth(r)), calm = max(0.0, 1.0 - blur * 11.0) * (1.0 - smoothstep(.012, .06, squeeze));
+    float ridge = .06 + .03 * sin(az * 5.0 + off.x) + (.014 * sin(az * 13.0 - off.y * 1.7 + 1.3) + .007 * sin(az * 37.0 + off.x * 2.3 + off.y)) * calm;
+    float width = .014 + blur * .5 + squeeze;
     float open = smoothstep(ridge - width, ridge + width, up);
     vec3 skyline = mix(vec3(.034, .043, .034), uCarHorizon * .26, .3 + .2 * sin(az * 23.0 + off.y * 3.0)) * (.25 + .75 * carDay());
     vec3 above = mix(skyline, sky, open);
@@ -113,6 +115,16 @@ const ENV_GLSL = CAR_SKY_GLSL + /* glsl */ `
     vec3 n = min(a, b), f = max(a, b);
     float t0 = max(max(n.x, n.y), n.z), t1 = min(min(f.x, f.y), f.z);
     return t1 >= max(t0, 0.0) ? max(t0, 0.0) : 1e5;
+  }
+  // The same with its corners rounded off, for seats: the ray's place on the middle plane has to lie in a squircle.
+  float carPad(vec3 o, vec3 d, vec3 mid, vec3 size) {
+    float t = carBox(o, d, mid - size, mid + size);
+    if (t > 1e4) return t;
+    bool side = abs(d.x) > abs(d.z);
+    vec3 q = (o + d * (side ? (mid.x - o.x) / d.x : (mid.z - o.z) / d.z) - mid) / size;
+    vec2 k = side ? q.zy : q.xy;
+    k *= k; k *= k;
+    return k.x + k.y > 1.1 ? 1e5 : t;
   }
   ${CAR_DRIVER_GLSL}
   ${CAR_LENS_GLSL}
@@ -144,15 +156,19 @@ const ENV_GLSL = CAR_SKY_GLSL + /* glsl */ `
     vec3 fabric = mix(vec3(.05, .048, .046), vec3(.13, .115, .095), step(.72, fract(seed * 5.3)));
     vec3 mid = vec3(0.0), size = vec3(0.0); // the box in view
     float t;
-    #define CAR_SOLID(M, S, C) t = carBox(P, d, (M) - (S), (M) + (S)); if (t < best) { best = t; mid = M; size = S; col = C; clear = 0.0; }
+    #define CAR_SOLID(M, S, C) t = carBox(P, d, (M) - (S), (M) + (S)); if (t < best) { best = t; mid = M; size = S; col = C; clear = 0.0; pad = false; }
+    // Seats lean back: the ray is sheared instead.
+    vec3 Ps = vec3(P.xy, P.z - .2 * (P.y - c)), ds = vec3(d.xy, d.z - .2 * d.y);
+    bool pad = false;
+    #define CAR_SEAT(M, S, C) t = carPad(Ps, ds, M, S); if (t < best) { best = t; mid = M; size = S; col = C; clear = 0.0; pad = true; }
     for (int row = 0; row < 2; row++) {
       float z = row == 0 ? zF : zR;
       if (z > 50.0) continue;
       for (int side = 0; side < 2; side++) {
         float x = side == 0 ? -.42 : .42;
-        CAR_SOLID(vec3(x, c + .27, z + .2), vec3(.25, .33, .1), fabric * light)
-        CAR_SOLID(vec3(x, c - .03, z - .07), vec3(.25, .09, .25), fabric * light)
-        CAR_SOLID(vec3(x, c + .72, z + .205), vec3(.13, .13, .065), fabric * light * 1.2)
+        CAR_SEAT(vec3(x, c + .27, z + .17), vec3(.25, .34, .085), fabric * light)
+        CAR_SEAT(vec3(x, c - .03, z - .07), vec3(.25, .09, .27), fabric * light)
+        CAR_SEAT(vec3(x, c + .73, z + .15), vec3(.14, .1, .055), fabric * light * 1.2)
       }
     }
     // Dash with its instrument hood and screen, console, then the steering wheel rim in front of the driver.
@@ -162,7 +178,7 @@ const ENV_GLSL = CAR_SKY_GLSL + /* glsl */ `
     CAR_SOLID(vec3(0.0, c - .02, zF - .1), vec3(.1, .12, .5), vec3(.028) * light)
     if (size.x > 0.0) {
       // Daylight falls on what faces up; backs and sides sit in the shade of the roof.
-      vec3 q = (P + d * best - mid) / size, a = abs(q);
+      vec3 q = ((pad ? Ps + ds * best : P + d * best) - mid) / size, a = abs(q);
       float up = a.y > max(a.x, a.z) ? sign(q.y) : 0.0;
       col *= up > .5 ? 1.75 : up < -.5 ? .35 : a.x > a.z ? 1.05 : .8;
       col *= .72 + .28 * smoothstep(c - .1, c + .5, P.y + d.y * best);
@@ -279,7 +295,8 @@ export function vehiclePaint(indoor = false, weather = null) {
       // w is where a crack starts along the pane, when the blow landed on that side.
       vGlassHit=vec4(0.0,0.0,0.0,99.0);
       if(aFinish==2.0) {
-        bool sidePane=abs(normal.x)>.55;
+        // A tagged pane knows its side: a windscreen that wraps round the corner stays a windscreen there.
+        bool sidePane=carPane>1.5 || (carPane<-.5 && abs(normal.x)>.55);
         float hit=sidePane ? (normal.x<0.0 ? aDentZone.z : aDentZone.w) : (normal.z<0.0 ? aDentZone.x : aDentZone.y);
         hit=max(hit,.6*max(max(aDentZone.x,aDentZone.y),max(aDentZone.z,aDentZone.w))-.15);
         // Glass broken by gunfire or a thief: door windows by stage (cracked, crazed, gone), others whole or broken.
@@ -419,7 +436,7 @@ export function vehiclePaint(indoor = false, weather = null) {
         float crush=smoothstep(.22,.8,vPanel.w);
         // Panel edges roll into their shut lines.
         float seamPx=fwidth(vCabin.x);
-        float roll=vFinish.x==1.0 && abs(vCabin.x)<.6 ? 1.0-smoothstep(.25,.8,seamPx) : 0.0;
+        float roll=vFinish.x==1.0 ? 1.0-smoothstep(.05,.13,seamPx) : 0.0;
         float crease=roll*.0022*smoothstep(.1,.55,abs(vCabin.x))+crush*.011*sin(vPanel.z*19.0+2.2*sin(vPanel.x*3.7+vPanel.y*4.3))*(.6+.4*sin(vPanel.y*23.0+vPanel.x*7.0));
         vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
         vec3 r1=cross(sy,normal), r2=cross(normal,sx);
@@ -501,7 +518,7 @@ export function vehiclePaint(indoor = false, weather = null) {
       bool carLens=carClass>=4.0 && carClass<=7.0;
       // A hard clearcoat glint from the sun, crisp highlights on glass and chrome, soft sheen on plastics.
       float carSpec=carClass==0.0 ? .09 : carClass==1.0 ? .9 : carClass==2.0 ? 1.6 : carClass==3.0 ? 1.5 : carLens ? 1.3 : .3;
-      material.specularShininess=carClass==0.0 ? 14.0 : carClass==1.0 ? 140.0 : carClass==2.0 ? 300.0 : carClass==3.0 ? 200.0 : carLens ? 160.0 : 40.0;
+      material.specularShininess=carClass==0.0 ? 14.0 : carClass==1.0 ? 140.0 : carClass==2.0 ? 1500.0 : carClass==3.0 ? 260.0 : carLens ? 160.0 : 40.0;
       material.specularStrength*=carSpec*vFinish.y*(1.0-.75*carGrime);
     `
       )

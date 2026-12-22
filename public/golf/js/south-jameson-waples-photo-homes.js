@@ -12,6 +12,7 @@
 //   (half behind trees), 641910506 (blurred), 704937732 and 854015814 (dark, blurred 2008 frames only).
 // - Photo disagrees with the measured roof: 202676834 and 815487751 (street gable against an east-west
 //   ridge), 280839823 (east-west gable against an L-shaped north-south wing).
+import { sections } from './photo-kit.js';
 import { frontage as sjwFrontage, applyStreetFit as sjwApplyStreetFit } from './neighborhood-photo-fits.js';
 
 const { white: sjwWhite, sash: sjwSash, door: sjwDoor, lamp: sjwLamp, drain: sjwDrain, porch: sjwPorch,
@@ -229,12 +230,14 @@ sjwSurvey('1st Street', [-44.06, 2343.54], [
   // on white posts, a shuttered window, and a cross gable with a shuttered upper window.
   [443716686, [1239], {
     style: sjwWall('siding', '#7b6152', '#4a4a4b', '#e8e6df', { form: 'one-and-half' }),
-    fit: sjwBase('concrete', '#8e8a82', .35),
+    // The cross gable stands as high as the front one (photo 1239 and the scan).
+    fit: { ...sjwBase('concrete', '#8e8a82', .35), parts: sections(-1.752, 234.9, [-24.27, 2356.44, 3.55, 9.3, 4.3, 6.7, 'gable', 'd'],
+      [-22.98, 2354.48, 7.0, 5.9, 3.9, 6.6, 'gable', 'w', { eaves: [4, 3.9], ridgeAt: [-22.83, 2355.01] }], [-20.39, 2358.73, 3.45, 3.4, 2.7, 3.6]) },
     add: [{ ...sjwDoor(.35, '#f0efea', .5), w: .8, gableHood: true }, sjwSash(.66, 1.0, null, .85, 1.25),
       { ...sjwSash(.67, .7, '#f0efea', 3.9, 1.05), gable: true },
-      sjwPorch(.28, .97, 2.2, 'shed', 3, { face: 'right', postColour: '#f0efea', roofColour: '#4a4a4b', deckColour: '#8e8a82' }),
+      sjwPorch(.28, .97, 2.2, 'shed', 3, { face: 'right', roofRise: .4, postColour: '#f0efea', roofColour: '#4a4a4b', deckColour: '#8e8a82' }),
       sjwSash(.55, .85, null, .85, 1.3, 'right'), sjwSash(.83, .85, '#f0efea', .85, 1.3, 'right'),
-      { kind: 'dormer', face: 'right', pos: [-24.11, 2356.83], w: 3.6, style: 'gable', windows: 1, colour: '#7b6152' }],
+      { ...sjwSash(.38, .8, '#f0efea', 4.15, 1.05, 'right'), gable: true }],
     entryWalk: sjwPave([[-22.67, 2350.6], [-23.58, 2345.68]], .9),
   }],
 ]);

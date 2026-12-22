@@ -82,8 +82,10 @@ export function wtcGround(world) {
   world.wtcLow = low - 0.8;
 
   const boxDist = (x, z) => Math.max(Math.abs(x - WTC[0]) - PLAZA_W, Math.abs(z - WTC[1]) - PLAZA_D);
-  // Every height and surface query in the game comes through here, and nearly all are elsewhere in town.
-  const elsewhere = (x, z) => x - WTC[0] >= REACH_X || WTC[0] - x >= REACH_X || z - WTC[1] >= REACH_Z || WTC[1] - z >= REACH_Z;
+  // Every height and surface query in the game comes through here, and nearly all are elsewhere in town. Comparing with
+  // fixed edges, instead of subtracting, leaves no number behind for the collector.
+  const x0 = WTC[0] - REACH_X, x1 = WTC[0] + REACH_X, z0 = WTC[1] - REACH_Z, z1 = WTC[1] + REACH_Z;
+  const elsewhere = (x, z) => x >= x1 || x <= x0 || z >= z1 || z <= z0;
   const flat = (before) => (x, z, e) => {
     if (elsewhere(x, z)) return before(x, z, e);
     const d = boxDist(x, z), y = before(x, z, e);
@@ -95,7 +97,7 @@ export function wtcGround(world) {
     return floor + (y - floor) * ease;
   };
   for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
-  world.surfaceAt = (x, z) => boxDist(x, z) < 2 ? SURFACE.ROAD : surface(x, z);
+  world.surfaceAt = (x, z) => !elsewhere(x, z) && boxDist(x, z) < 2 ? SURFACE.ROAD : surface(x, z);
   world.surfaceAt.pavedOver = true; // still the map's raster, with pavement on top (vehicle.js openGround)
 
   const inTower = (cx, cz, x, z, pad = 0) => Math.abs(x - cx) <= HALF + pad && Math.abs(z - cz) <= HALF + pad;

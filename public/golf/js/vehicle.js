@@ -1099,6 +1099,20 @@ function respond(v, s, c, hits, world, ctx, turnRate, rearB = 0) {
   return hit?.broke === true;
 }
 
+/**
+ * Another player's car ran into `v` in their game, where only their car gives way: the same crash solved for this one.
+ * (nx, nz) points from their car `other` to this one; `speed` is how fast they closed along it (m/s).
+ * @returns {object[]} hits like vehicleStep's
+ */
+export function struckBy(v, other, nx, nz, speed) {
+  const fx = Math.sin(v.heading), fz = -Math.cos(v.heading), h = other.heading ?? 0, ox = Math.sin(h), oz = -Math.cos(h);
+  const vx = v.speed * fx - (v.lat || 0) * fz + nx * speed, vz = v.speed * fz + (v.lat || 0) * fx + nz * speed;
+  const o = { ...other, speed: vx * ox + vz * oz, lat: vz * ox - vx * oz, yawRate: 0, crashYaw: 0, health: NaN };
+  const hits = new Map();
+  respond(v, vehicleSpec(v), { kind: 'vehicle', id: other.id, nx, nz, other: o, material: 'vehicle' }, hits, null, { level: v.y }, 0);
+  return [...hits.values()];
+}
+
 /** Where a world point lies on a vehicle: metres forward of and to the right of its centre. */
 function localPoint(v, x, z) {
   const dx = x - v.x, dz = z - v.z;
