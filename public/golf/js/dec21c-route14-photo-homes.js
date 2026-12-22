@@ -14,6 +14,7 @@ function picture(photo, street, camera, full = [], far = []) {
 // A lot the picture shows empty.
 const empty = (id, photo, seen, at) => gone.push([id, { views: [photo], seen, at }]);
 let P, Q, S, U;
+const hedge = (u, w, h, out = 1.2, colour = '#3b5230') => ({ kind: 'hedge', u, w, h, out, colour });
 // Upper half of a barn-shaped shop front over a flat lower storey: lap end walls with two raised blocks each, steep shingled slopes
 // and a flat deck between them, drawn near and far. a and b: the walls' ends; v1 the street wall and v0 the back one.
 function barnRoof(L, a, b, v1, v0) {
@@ -25,14 +26,14 @@ function barnRoof(L, a, b, v1, v0) {
   for (const u of [2.55, w - 4.25]) g.box(f, u, 6, 1.28, .72, .04, .7, lap, 'SIDING', { back: true });
   return g.data();
 }
-// A square glazed cupola with a low pyramid roof at u, v; y0: the height of the main ridge under it.
-function cupola(L, u, v, y0) {
-  const g = group({ at: L.world(u, v) }), sq = r => [[u - r, v + r], [u + r, v + r], [u + r, v - r], [u - r, v - r]].map(p => L.world(...p)), base = sq(1.15), eave = sq(1.5), faces = [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]];
-  g.prism(sq(1.3), y0 - .7, y0 + .45, '#e9e6da', 'PLAIN'); g.prism(base, y0 + .45, y0 + 1.6, '#e9e6da', 'PLAIN');
-  for (const [a, b, c, d] of faces) {
-    const f = wall(L.world(u + a * 1.15, v + b * 1.15), L.world(u + c * 1.15, v + d * 1.15)), e = wall(L.world(u + a * 1.5, v + b * 1.5), L.world(u + c * 1.5, v + d * 1.5));
-    for (const s of [.25, 1.25]) g.quad(f, s, y0 + .65, .8, .8, .02, '#5d7280', 'GLASS');
-    g.face([e.p(0, y0 + 1.6, 0), e.p(3, y0 + 1.6, 0), e.p(1.5, y0 + 2.6, -1.5)], '#94796a', 'SHINGLE', [e.n[0] * .55, .83, e.n[2] * .55]);
+// A square glazed cupola with a low pyramid roof at u, v; y0: the height of the main ridge under it; k: its size.
+function cupola(L, u, v, y0, k = 1, wallColour = '#e9e6da', top = '#94796a') {
+  const g = group({ at: L.world(u, v) }), sq = r => [[u - r, v + r], [u + r, v + r], [u + r, v - r], [u - r, v - r]].map(p => L.world(...p)), a = 1.15 * k, e = 1.5 * k, faces = [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]];
+  g.prism(sq(1.3 * k), y0 - .7, y0 + .45 * k, wallColour, 'PLAIN'); g.prism(sq(a), y0 + .45 * k, y0 + 1.6 * k, wallColour, 'PLAIN');
+  for (const [p, q, r, t] of faces) {
+    const f = wall(L.world(u + p * a, v + q * a), L.world(u + r * a, v + t * a)), o = wall(L.world(u + p * e, v + q * e), L.world(u + r * e, v + t * e));
+    for (const x of [.25, 1.25]) g.quad(f, x * k, y0 + .65 * k, .8 * k, .8 * k, .02, '#5d7280', 'GLASS');
+    g.face([o.p(0, y0 + 1.6 * k, 0), o.p(2 * e, y0 + 1.6 * k, 0), o.p(e, y0 + 2.6 * k, -e)], top, 'SHINGLE', [o.n[0] * .55, .83, o.n[2] * .55]);
   }
   return g.data();
 }
@@ -102,7 +103,7 @@ picture(5710, 'Liv 237', [-945.29, -1450.79], [
   // Long red-brown brick ranch under a brown hip roof, the yard falling away to the right: two garage doors at the left end, a
   // recessed brick entry, and at the low end a brick wall with two white windows over a pale block basement.
   [14, {
-    extra: { ...P.outline([-11.9, -3.2], [11, -3.2], [11, 5.6], [-11.9, 5.6]) }, parts: [P(-11.9, 11, -3.2, 5.6, 4, 5.6, 'hip', 'u', roofed), ...rooms(P, 4, [-11.9, -3.2, -3.2, 5.6], [-3.3, .1, -3.2, 4], [0, 11, -3.2, 5.6])], style: brick('#8f5d47', '#8c7467', '#e6e2d8'),
+    extra: { ...P.outline([-11.9, -3.2], [11, -3.2], [11, 5.6], [-11.9, 5.6]) }, parts: [P(-11.9, 11, -3.2, 5.6, 4, 5.6, 'hip', 'u', roofed), ...rooms(P, 4, [-11.9, -3.2, -3.2, 5.6], [-3.2, 0, -3.2, 4], [0, 11, -3.2, 5.6])], style: brick('#8f5d47', '#8c7467', '#e6e2d8'),
     fit: inside(P.raise(1.2, '#d2cbb4', 'block')),
     add: [overhead(.153, 2.8, 2.15), overhead(.306, 2.6, 2.15, 'front', '#3c3a3a'), { ...door(.467, '#7c2f31', .4), wallAt: P.world(-1.2, 4) }, sash(.576, 1, null, .95, 1.3), sash(.764, 1, null, .95, 1.3), sash(.952, .85, null, .95, 1.3), sash(.398, .75, null, 1.15, 1.2, 'right'), sash(.824, .75, null, 1.15, 1.2, 'right'), drain(.996)],
     planting: [bush(.41, 3, .9, '#4b5a33', 1.6), bush(.878, 3, 1.3, '#475c31', 1.5), shrub(.273, 3.4, 1.4, 'right', '#5a4a38', 1.3), shrub(.909, 1.8, .9, 'right', '#48602f', 1.2)],
@@ -161,6 +162,9 @@ picture(5716, 'Springhill Road', [-522.88, 878.41], [
     add: [{ ...glass('front', .149, 1.75, .95, 1.2, '#75706a', [2, 1]), wallAt: P.world(-4.75, 4.75) }, { ...man(.322, 'front', '#6d2a2c', .8), wallAt: P.world(-2.35, 4.75), coveredByPorch: true }, glass('front', .518, 1.25, .8, 1.3, '#f1f1ea'), sash(.446, .5, null, .8, 1.3), sash(.591, .5, null, .8, 1.3), sash(.848, .8, null, .8, 1.2), { ...sash(.413, .55, null, 1.05, .95, 'left'), wallAt: P.world(-6.8, -.5) }, { ...sash(.764, .7, null, 1.05, 1.05, 'left'), wallAt: P.world(-6.8, 2.85) }],
     planting: [bush(.681, 2.2, 1.8, '#8fae4f', 1.3)],
   }],
+], [
+  // Cream house with a bay window on the lane beside it.
+  [769, siding('#dcc9a2', '#93847a', '#f0efe9')],
 ]);
 P = lot(285.65, 382.9, 4.7, 226.33, 226.33, 13.25);
 picture(5718, 'North Washington Street', [244.38, 390.44], [
@@ -207,7 +211,7 @@ picture(5731, 'US 36 Business', [668.1, 3772.59], [
   // Cream bank beside the hotel: grey stone to the sills, one big brown hip roof meeting under a white cupola, a gabled entry on
   // stone piers toward the road, and a drive-through roof behind.
   [339525867, {
-    extra: { workshop: undefined }, maxDistance: 60, parts: [P(-10.1, 10.1, -3.2, 7.8, 3.4, 8, 'hip', 'u', roofed), P(-7.9, 8.75, -7.2, 12.4, 3.4, 8, 'hip', 'v', roofed), P(-3.4, 4.5, 11, 15.1, 3.4, 5.7, 'gable', 'v', roofed), P(-3.8, 4.5, -15.1, -7, 3.7, 6.1, 'gable', 'v', open('#d9d2bd', 1, .45)), ...rooms(P, 3.4, [-7.9, 8.75, 7.7, 12.4], [-10.1, 10.1, -3.2, 7.8], [-7.9, 8.75, -7.2, -3.1])], style: { ...siding('#e6dfc6', '#94796a', '#eceadf'), form: 'commercial' },
+    extra: { workshop: undefined }, maxDistance: 60, parts: [P(-10.1, 10.1, -3.2, 7.8, 3.4, 8, 'hip', 'u', roofed), P(-7.9, 8.75, -7.2, 12.4, 3.4, 8, 'hip', 'v', roofed), P(-3.4, 4.5, 11, 15.1, 3.4, 5.7, 'gable', 'v', roofed), P(-3.8, 4.5, -15.1, -7, 3.7, 6.1, 'gable', 'v', open('#d9d2bd', 1, .45)), ...rooms(P, 3.4, [-7.9, 8.75, 7.8, 12.4], [-10.1, 10.1, -3.2, 7.8], [-7.9, 8.75, -7.2, -3.2])], style: { ...siding('#e6dfc6', '#94796a', '#eceadf'), form: 'commercial' },
     fit: { ...inside(base(.2)), ...shop, noSign: true, streetDetails: [cupola(P, .3, 2, 7.75), front(P, -3.4, 4.5, 15.1, (g, f) => {
       for (const u of [.15, 7]) { g.box(f, u, 0, .75, 1.7, -.1, .75, '#a8a196', 'STONE', { back: true }); g.box(f, u + .1, 1.7, .55, 1.6, -.2, .55, '#8d8a86', 'STONE', { back: true }); }
       g.box(f, 0, 3.2, 7.9, .3, 0, .4, '#eceadf', 'PLAIN', { back: true }); peakFace(3.5, 5.6, '#e6dfc6')(g, f); g.box(f, 3, 4.1, 1.9, .5, .07, .05, '#8b7d72', 'PLAIN');
@@ -224,7 +228,7 @@ picture(5735, 'Old Highway 190', [-1306.01, -369.16], [
   // Pale grey lap ranch behind the maples: a white-railed porch step at the corner, a grey roof, and a garage wing toward the road
   // with a wide white door.
   [74055769, {
-    extra: { front: 1.25, ...P.outline([-12, -10.5], [7.9, -10.5], [7.9, 0], [11.4, 0], [11.4, 9.3], [.5, 9.3], [.5, 0], [-12, 0]) }, parts: [P(-12, 7.9, -10.5, 0, 2.95, 5.6, 'gable', 'u'), P(.5, 11.4, -1.5, 9.3, 2.8, 5, 'gable', 'u')], style: siding('#d8d8d4', '#8b8681', '#f0f0ec'), fit: inside(base(.35)),
+    extra: { front: 1.25, ...P.outline([-12, -10.5], [7.9, -10.5], [7.9, 0], [11.4, 0], [11.4, 9.3], [.5, 9.3], [.5, 0], [-12, 0]) }, parts: [P(-12, 7.9, -10.5, 0, 2.95, 5.6, 'gable', 'u'), P(.5, 11.4, 0, 9.3, 2.8, 5, 'gable', 'u')], style: siding('#d8d8d4', '#8b8681', '#f0f0ec'), fit: inside(base(.35)),
     add: [{ ...overhead(.855, 4.9, 2.15), wallAt: P.world(8, 9.3) }, { ...sash(.641, 1, null, .8, 1.25), wallAt: P.world(3, 9.3) }, { ...door(.444, '#e9e9e4', .4), wallAt: P.world(-1.6, 0) }, porch(.359, .5, 1.4, 'none', 0, { railing: true, colour: '#f0f0ec' }), ...[.256, .094].map(u => ({ ...pair(u, 1.7, .8, 1.25), wallAt: P.world((u * 23.4) - 12, 0) }))],
     planting: [bush(.299, 1.6, 1, '#b08a3c', 1.2)],
   }],
@@ -254,6 +258,168 @@ P = lot(886.1, 1180.45, 1.5647, 244.4, 244.4, 27);
 picture(5720, 'Broadway Street', [917.23, 1202.01], [], [
   // Only the low pale tin roof and a weathered open end show behind the bushes and a parked truck.
   [274335522, { wall: 'wood', wallColour: '#8f897c', roofColour: '#d3d6d5', trim: '#9a9488', roofMaterial: 'metal' }],
+]);
+
+
+// ================================================= Old Highway 190, North Washington Street and the north county roads
+
+P = lot(-1063.95, 235.62, 3.834, 220.35, 220.35, 39);
+picture(5738, 'Old Highway 190', [-1074.52, 277.13], [
+  // Long white-painted brick ranch under three grey hips: a wide garage standing open at the left end, a recessed porch on three
+  // posts with a shuttered window and a half-glass door, and shuttered windows behind clipped green shrubs.
+  [78009419, {
+    extra: { front: 3.834, ...P.outline([-12.4, -4.2], [9, -4.2], [9, 5.3], [2.1, 5.3], [2.1, 6], [-4.7, 6], [-4.7, 8.2], [-12.4, 8.2]) }, parts: [P(-12.4, 9, -4.2, 5.3, 2.8, 6.3, 'hip', 'u', roofed), P(-12.4, -4.7, -1.5, 8.2, 2.8, 5.8, 'hip', 'v', roofed), P(-6.4, 2.1, -3, 6, 2.8, 6.8, 'hip', 'u', roofed), ...rooms(P, 2.95, [-12.4, -4.7, -4.2, 8.2], [-4.7, 2.1, -4.2, 3.8], [2.1, 9, -4.2, 5.3])],
+    style: brick('#eeede8', '#9a999c', '#f2f1ec'), driveway: P.drive(-8.3, 8.3, 5.2, 38.4, -4.7),
+    fit: { ...inside(P.raise(.35, '#dcdad3', 'block')), streetDetails: [front(P, -4.7, 2.2, 5.9, (g, f) => {
+      for (const u of [1.2, 4, 6.55]) g.box(f, u, 0, .24, 2.62, 0, .24, '#f2f1ec', 'PLAIN', { back: true }); g.box(f, 0, 0, 6.9, .34, .15, 2.2, '#cfcabd', 'CONCRETE');
+      g.box(f, 4.55, 1.45, .2, .42, -2.02, .12, '#2f2f2f', 'PLAIN'); g.box(f, 6.35, 1.45, .2, .42, -2.02, .12, '#2f2f2f', 'PLAIN');
+    })] },
+    add: [overhead(.206, 4.7, 2.1, 'front', '#3a3631', { openDepth: 5.4 }), { ...shut(pair(.46, 2.1, .45, 1.65), '#55585e'), wallAt: P.world(-2.55, 3.8) }, { ...door(.607, '#efeee9', .35), glazedPanel: 'half', wallAt: P.world(.6, 3.8) }, shut(sash(.776, .95, null, 1.05, .95), '#55585e'), shut(pair(.911, 1.75, .85, 1.25), '#55585e'), shut(sash(.347, .6, null, .85, 1.3, 'right'), '#55585e'), shut(sash(.508, .6, null, .85, 1.3, 'right'), '#55585e'), drain(.991)],
+    planting: [bush(.407, 1.5, .95, '#5a3533', 1.2), bush(.645, 1.5, .75, '#8c7a3f', 1.6), bush(.734, 1.9, 1, '#4c7a37', 1.2), ...[4.9, 6.1, 7.3].map(u => bush((u + 12.4) / 21.4, 1.4, .85, '#4c7a37', 1.2)), bush(.972, 1.6, .9, '#4c7a37', 1.2)],
+  }],
+]);
+empty(71571266, 5738, 'walled garden bed beside the house, June 2026 and in the aerial picture', [-1046.1, 240.3]);
+P = lot(-1429.86, 84.0, -.0062, 222.11, 222.11, 37.5);
+picture(5739, 'Old Highway 190', [-1395.25, 58.05], [
+  // Dark brown brick ranch under one long brown hip roof, seen across the lawn from its corner: a recessed porch on four white
+  // posts, white casement pairs, and three sets of white glass doors across the end wall.
+  [74453398, {
+    extra: { front: -.0062, ...P.outline([-5.7, -9.5], [5.6, -9.5], [5.6, 10.9], [-5.7, 10.9]) }, parts: [P(-5.7, 5.6, -9.5, 10.9, 2.75, 5.95, 'hip', 'v', roofed), ...rooms(P, 2.9, [-5.7, 5.6, 4.6, 10.9], [-5.7, 5.6, -9.5, -4], [-4.1, 5.6, -4, 4.6])], style: brick('#75604f', '#7d6f66', '#ecebe5'),
+    fit: { ...inside(P.raise(.2)), streetDetails: [side(P, 'left', -5.7, -4, 4.6, (g, f) => { for (const u of [.15, 2.95, 5.5, 8.25]) g.box(f, u, 0, .2, 2.6, 0, .2, '#eeede8', 'PLAIN', { back: true }); g.box(f, 0, 0, 8.6, .2, .1, 1.7, '#b9b2a6', 'CONCRETE'); })] },
+    add: [boards('front', 0, 1, 0, 2.75, '#6d655f'), ...[[.133, 2.4], [.381, 2.2], [.642, 2.4]].map(([u, w]) => glass('front', u, w, .05, 2.05, '#eef0f1', [3, 1])), pair(.181, 1.1, .75, 1.35, 'left'), { ...pair(.338, 1.2, .75, 1.35, 'left'), wallAt: P.world(-4.1, -2.6) }, { ...door(.48, '#5b3a2c', .3, 'left'), wallAt: P.world(-4.1, .3) }, { ...three(.623, 1.7, .75, 1.4, 'left'), wallAt: P.world(-4.1, 3.2) }, pair(.777, 1.05, .75, 1.35, 'left'), pair(.877, 1.05, .75, 1.35, 'left'), { ...drain(.99), face: 'left' }],
+    planting: [shrub(.422, .8, 1.5, 'left', '#2f3d2a', .5), shrub(.549, .8, 1.5, 'left', '#2f3d2a', .5)],
+  }],
+]);
+P = lot(-380.16, -2794.84, 1.603, 239.41, 239.41, 32);
+picture(5741, '239th', [-344.8, -2763.95], [
+  // Cream lap house behind a big shade tree, its long low roof of dark red steel; white-cased windows and a narrow door trim show
+  // above the parked trucks.
+  [81817898, {
+    extra: { front: 1.603, ...P.outline([-9.9, -3.6], [-1.5, -3.6], [-1.5, -1.3], [10.6, -1.3], [10.6, 6.1], [-9.9, 6.1]) }, parts: [P(-9.9, 10.6, -1.3, 6.1, 2.95, 4.5, 'gable', 'u'), P(-9.9, -1.5, -3.6, -1.3, 2.7, 2.9, 'flat', 'u')], style: steelRoof(siding('#d3cab4', '#9a5450', '#efeee6')), fit: inside(P.raise(.35)),
+    add: [pair(.527, 1.6, .85, 1.25), man(.712), sash(.893, .85, null, 1.1, .95), sash(.288, .9, null, .85, 1.25), sash(.122, .9, null, .85, 1.25)],
+    planting: [bush(.19, 3.4, 1.8, '#48602f', 4)],
+  }],
+], [
+  // The steel shed across the yard: tan ribbed walls, dark red corner and eave trim, a pale blue-grey roof.
+  [89195094, { ...steel('#c9b799', '#b9c3cc', '#8c4134') }],
+]);
+P = lot(798.68, -2024.82, 4.6929, 249.26, 249.26, 41.75);
+picture(5742, 'North Washington Street', [762.93, -2051.37], [
+  // Sand-brown brick ranch, an L under grey-brown hips: tall narrow windows with dark frames behind a long clipped dark hedge that
+  // turns the corner; the garage pad opens off the north drive.
+  [82279367, {
+    extra: { front: 4.6929, ...P.outline([-8.9, 0], [.4, 0], [.4, -12.2], [8, -12.2], [8, 0], [9.7, 0], [9.7, 9.5], [-8.9, 9.5]) }, parts: [P(-8.9, 9.7, 0, 9.5, 2.75, 4.7, 'hip', 'u'), P(.4, 8, -12.2, 4.75, 2.75, 4.4, 'hip', 'v')], style: brick('#a48c78', '#9c8f86', '#e4ddd0'), fit: inside(P.raise(.3)), driveway: P.drive(-2.6, -4.8, 9.6, -4.8, -17.2),
+    add: [...[.306, .651, .833].map(u => framed(sash(u, .75, null, .35, 1.75), '#4a4038')), framed(pair(.511, 1.6, .9, 1.2), '#4a4038'), { ...overhead(.392, 4.8, 2.1, 'left', '#e7e1d5'), wallAt: P.world(.4, -3.7) }],
+    planting: [hedge(.199, 6.4, 1.15, 1.5, '#2f3f28'), hedge(.554, 6, 1.15, 1.5, '#2f3f28'), hedge(.887, 5.4, 1.15, 1.5, '#2f3f28')],
+  }],
+], [
+  // White lap house next door under a brown-grey roof, seen between the trees.
+  [83804329, siding('#dcdeda', '#94867b', '#eeeeea')],
+]);
+P = lot(858.98, -2138.41, 5.0125, 252.93, 252.93, 29.5);
+picture(5743, 'North Washington Street', [823.12, -2142.41], [
+  // Double-wide in pale blue-grey lap under a grey roof: a white gable over the entry with a dark red deck rail, a pair of
+  // arched-top windows with blue shutters on one side and one on the other, and tall shrubs across the front.
+  [86158466, {
+    extra: { front: 5.0125, ...P.outline([-12.1, -5.5], [11.8, -5.5], [11.8, 3.6], [-12.1, 3.6]) }, parts: [P(-12.1, 11.8, -5.5, 3.6, 2.8, 3.95, 'gable', 'u'), P(1.1, 6.3, -.9, 3.95, 2.8, 3.95, 'gable', 'v')], style: siding('#aab3bc', '#8f8c89', '#eeeeea'), fit: { ...inside(base(.45, '#8d8f8c', 'block')), streetDetails: [front(P, 1.1, 3.4, 3.6, (g, f) => {
+      const c = '#6a322c'; g.box(f, 0, .3, 2.3, .16, 1.75, 1.4, c, 'WOOD', { bottom: true }); for (const u of [0, .75, 1.5, 2.2]) g.box(f, u, 0, .09, 1.4, 1.75, .09, c, 'WOOD', { back: true }); for (const y of [.7, .95, 1.2, 1.38]) g.box(f, 0, y, 2.3, .07, 1.75, .05, c, 'WOOD', { back: true });
+      for (let i = 0; i < 3; i++) g.box(f, 2.3 + i * .3, 0, .3, .42 - i * .13, 1.75, 1.3, c, 'WOOD');
+      g.box(f, -.15, 2.5, 2.6, .16, 1.2, 1.2, '#eeeeea', 'PLAIN'); peakFace(2.66, 3.25, '#eeeeea', 'PLAIN')(g, { ...f, L: 2.3, p: (u, y, d) => f.p(u, y, d + 1.15) });
+    })] },
+    add: [...[.467, .51].map(u => ({ ...glass('front', u, .85, .55, 1.85, '#eeeeea', [2, 3]), style: 'arched' })), boards('front', .433, .446, .55, 2.05, '#4d6484', 'plain', { projection: .03 }), boards('front', .531, .544, .55, 2.05, '#4d6484', 'plain', { projection: .03 }), man(.588), { ...glass('front', .674, .85, .55, 1.85, '#eeeeea', [2, 3]), style: 'arched' }],
+    planting: [bush(.188, 4.6, 3.6, '#65744a', 3.4), bush(.515, 3, 1.6, '#6f8147', 3.6)],
+  }],
+]);
+P = lot(1169.85, -2605.59, 5.1368, 256.01, 256.01, 31.25);
+picture(5745, 'US 65', [1145.72, -2627.56], [
+  // Two long office trailers side by side north of town: the near one white with a red band under its flat roof, a blue band along the
+  // bottom and two plain doors, the one behind it cream and standing out past its end.
+  [89849062, {
+    extra: { front: 5.1368, ...P.outline([-9.4, -3], [9, -3], [9, 6.4], [-8, 6.4], [-8, 1.2], [-9.4, 1.2]) }, parts: [P(-8, 9, 2.1, 6.4, 2.85, 2.85, 'flat', 'u'), P(-9.4, 9, -3, 1.2, 2.65, 2.65, 'flat', 'u')], style: { ...steel('#e9ebec', '#e6e7e6', '#e9ebec') }, fit: { ...inside(P.raise(.45, '#4b4a47', 'metal')), ...shop },
+    add: [boards('front', .076, 1, 2, 2.36, '#b2453f', 'metal', { projection: .02 }), boards('front', .076, 1, -.02, .16, '#33518f', 'metal', { projection: .02 }), man(.182, 'front', '#dfe3e6'), man(.791, 'front', '#dfe3e6')],
+  }],
+]);
+P = lot(-2276.12, 1378.8, 3.0967, 224.85, 224.85, 28.75);
+picture(5746, 'Polk Street', [-2243.32, 1410.01], [
+  // Weathered shed in the woods: a long pale tin roof over plain tan walls, seen through bare trunks.
+  [2022043984, {
+    kind: 'garage', from: 'house', extra: { ...P.outline([-5.4, -4], [8, -4], [8, 4.1], [-5.4, 4.1]) }, parts: [P(-5.4, 8, -4, 4.1, 3.2, 4.7, 'gable', 'u')], style: { ...steelRoof(siding('#8c8069', '#cabfb1', '#a59a86', { condition: 'worn' })), wall: 'wood' }, fit: { ...inside(base(.1)), ...shop }, add: [],
+  }],
+]);
+
+
+// ================================================= East of town: Route V, Birch Drive, Liv 238 and East 10th Street
+
+P = lot(2952.1, 2881.51, 3.7857, 230.09, 230.09, 43.25);
+picture(5748, 'Liv 238', [2944.97, 2924.49], [
+  // White lap ranch under a grey hip roof in 2013: a wide window with narrow lights at both sides, a wooden door behind a storm door, a
+  // pair and a single sash, and two long clipped hedges with a tall shrub between the windows.
+  [2306240913, {
+    extra: { front: 3.7857, ...P.outline([-11.4, -4], [11, -4], [11, 4], [-11.4, 4]) }, parts: [P(-11.4, 11, -4, 4, 2.6, 4.2, 'hip', 'u')], style: siding('#edeeec', '#6d6d70', '#f2f2ee'), fit: inside(base(.25)),
+    add: [triple(.509, 2.4, .8, 1.35), { kind: 'lantern', face: 'front', u: .598 }, door(.641, '#7d4a2f', .25), pair(.737, 1.95, .95, 1.1), sash(.929, .85, null, .95, 1.1), sash(.263, .5, null, 1, .8, 'right'), sash(.588, .5, null, 1, .8, 'right'), drain(.991)],
+    planting: [hedge(.433, 5.4, 1.05, 1.5, '#33482a'), hedge(.67, 3.9, 1.05, 1.5, '#33482a'), bush(.83, 1.9, 2.1, '#5a5a3c', 1.3), { ...hedge(.375, 5, 1.05, 1.4, '#33482a'), face: 'right' }],
+  }],
+]);
+empty(2330363270, 5747, 'open meadow beside a path, June 2026, and rubble-strewn ground in the aerial picture', [3035.78, 3675.31]);
+empty(2286048034, 5750, 'fenced pasture beside a farm lane, May 2026 and in the aerial picture', [3278.43, 1258.95]);
+empty(2220218060, 5753, "concrete yard of the plant's loading docks with parked trailers, June 2026", [1498.93, 2993.02]);
+P = lot(1474.48, 1088.26, 3.1098, 225.65, 225.65, 33.75);
+picture(5751, 'East 10th Street', [1456.68, 1129.43], [
+  // White lap house deep in the shade of old trees, grey gable roof: a sash and a storm door at the left, a three-part window in the
+  // middle and a narrow window by the far corner.
+  [2442122611, {
+    extra: { front: 3.1098, ...P.outline([-5.8, -5.6], [8, -5.6], [8, 5.4], [-5.8, 5.4]) }, parts: [P(-5.8, 8, -5.6, 5.4, 2.6, 4.95, 'gable', 'u')], style: siding('#eff0ed', '#a5a6a8', '#f3f3ef'), fit: inside(base(.2, '#9a8f86', 'block')),
+    add: [sash(.091, .75, null, .75, 1.35), man(.185, 'front', '#e4e5e0', .8), triple(.475, 2.1, .85, 1.3), sash(.851, .7, null, .85, 1.3), sash(.291, .8, null, .85, 1.3, 'left'), sash(.727, .8, null, .85, 1.3, 'left')],
+    planting: [bush(.08, .7, .45, '#5b4a3a', .5), bush(.283, .9, .4, '#5b4a3a', .5)],
+  }],
+], [
+  // White steel building at the end of the gravel lane, its gable toward the road.
+  [2444277740, steel('#e4e7e8', '#85766d', '#5a5856')],
+]);
+P = lot(2679.43, 3628.7, -3.1122, 225.55, 225.55, 38.5);
+picture(5755, 'Birch Drive', [2689.13, 3670.8], [
+  // Red-brown brick ranch, tan gable roof stepping down over the left end: a recessed porch in sage lap with white posts and rail, a
+  // wide white garage door, pale siding in the gable end, and a pale gravel drive.
+  [2273866899, {
+    extra: { front: -3.1122, ...P.outline([-9.8, -5.3], [9.3, -5.3], [9.3, 5.1], [-9.8, 5.1]) }, parts: [P(-9.8, -3.7, -5.3, 5.1, 2.95, 4.45, 'gable', 'u'), P(-3.7, 9.3, -5.3, 5.1, 2.95, 4.9, 'gable', 'u', roofed), ...rooms(P, 3.1, [-3.7, 2.3, -5.3, 3.5], [2.3, 9.3, -5.3, 5.1])], style: brick('#96553f', '#a8917f', '#f0efe9'), driveway: P.gravel(5.6, 5.3, 6.4, 38.3, 4.4),
+    fit: { ...inside(base(.3)), streetDetails: [side(P, 'right', 9.3, -5.3, 5.1, peakFace(2.8, 4.85, '#d5d9cf'), { near: false }), front(P, -3.7, 2.3, 5.05, (g, f) => {
+      const c = '#f0efe9'; g.box(f, 0, 0, 6, .28, .45, 2, '#c8b3a0', 'CONCRETE'); for (const u of [.65, 3.1, 5.65]) g.box(f, u, .28, .2, 2.5, 0, .2, c, 'PLAIN', { back: true });
+      for (const y of [.42, 1.15]) g.box(f, .85, y, 2.25, .08, -.05, .07, c, 'PLAIN', { back: true }); for (let i = 0; i < 9; i++) g.box(f, 1 + i * .24, .5, .07, .65, -.05, .05, c, 'PLAIN');
+      for (const [a, b] of [[3.3, 3.75], [5.65, 5.2]]) g.face([f.p(a, 2.78, 0), f.p(b, 2.78, 0), f.p(a, 2.3, 0)], c, 'PLAIN', f.n);
+    })] },
+    add: [boards('front', .319, .634, 0, 2.7, '#8d9586'), { ...pair(.455, 2, .6, 1.5), wallAt: P.world(-1.1, 3.5) }, { ...door(.552, '#eceae4', .4), wallAt: P.world(.75, 3.5) }, overhead(.832, 4.8, 2.15), shut(sash(.168, 1.1, null, .8, 1.25), '#54483f')],
+    planting: [bush(.168, 3.2, 2.3, '#4f7a35', 2.4)],
+  }],
+]);
+P = lot(5554.55, 1201.47, 1.5339, 243.74, 243.74, 30.75);
+picture(5757, 'State Route V', [5595.19, 1244.72], [], [
+  // White farmhouse on a dark basement wall, storey-and-a-half gable toward the road with three narrow windows, a dormer standing on
+  // the long east wall and a hipped porch across the front.
+  [2345841646, { ...mainPorch(siding('#e6e9ec', '#7f7f84', '#f0f1ef')), storeys: 2 }, { outline: P.outline([-10, -8.6], [-7.2, -8.6], [-7.2, -8.8], [3.2, -8.8], [3.2, -5], [6, -5], [6, 1], [3.2, 1], [3.2, 1.5], [-10, 1.5]).poly, parts: [P(-7.2, 3.2, -8.8, 1.5, 4.7, 8.3, 'gable', 'u'), P(-2.6, .4, -3, 1.5, 4.9, 7.5, 'gable', 'v'), P(-10, -7, -8.6, 1.5, 3.3, 4.6, 'hip', 'v', open('#eef0ee', 3, .3)), P(3.1, 6, -5, 1, 3.4, 4, 'hip', 'u')] }],
+]);
+P = lot(4324.28, 1323.31, .999, 235.5, 235.5, 42.75);
+picture(5759, 'State Route V', [4311.98, 1279.51], [], [
+  // Behind the street trees: cream lap and tan stone walls under a low brown roof, white porch posts, and a wing at the back.
+  [2443885913, { ...siding('#cdc3b0', '#6f635b', '#ece7db') }, { outline: P.outline([-10.6, -7], [-6, -7], [-6, -1.5], [11.8, -1.5], [11.8, 6.8], [-10.6, 6.8]).poly, parts: [P(-10.6, 11.8, -1.5, 6.8, 3.1, 5.4, 'hip', 'u'), P(-10.6, -4, -7, 3, 3.1, 5, 'hip', 'v')] }],
+]);
+P = lot(4379.66, 1317.84, .2761, 233.6, 233.6, 37.75);
+picture(5760, 'State Route V', [4351.91, 1278.91], [
+  // White ribbed-steel shop with a white steel roof, grey along the bottom of the walls, small sliding windows and a square
+  // cupola with a weathervane on the ridge.
+  [2333035193, {
+    kind: 'garage', from: 'house', extra: { front: .2761, ...P.outline([-14.9, -6.7], [5.4, -6.7], [5.4, 6.7], [-14.9, 6.7]) }, parts: [P(-14.9, 5.4, -6.7, 6.7, 4, 6.1, 'gable', 'u')], style: steel('#e8eaeb', '#eceded', '#f2f2f0'), fit: { ...inside(base(.12)), ...shop, streetDetails: [cupola(P, -4.6, 0, 6, .62, '#eceeee', '#e4e6e6')] },
+    add: [...['front', 'back', 'left', 'right'].map(f => wainscot(f, 0, 1, .95, '#8d949b', 'metal')), ...[.172, .458, .847].map(u => glass('front', u, 1.1, 1.25, .95, '#d9dcdd', [2, 1])), glass('right', .306, 1.4, 1.25, .95, '#d9dcdd', [2, 1])],
+  }],
+]);
+P = lot(4739.19, 1310.01, .0185, 233.62, 233.62, 35.5);
+picture(5761, 'State Route V', [4720.44, 1271.21], [
+  // Low white-sided house hidden by a hedge and a big oak: tan-grey roof with a red brick chimney through it, white-cased windows
+  // and a strip of brown brick between them.
+  [2362285369, {
+    extra: { front: .0185, ...P.outline([-9.5, -6.8], [11.6, -6.8], [11.6, 5.6], [-9.5, 5.6]) }, parts: [P(-9.5, 11.6, -6.8, 5.6, 3.1, 5.4, 'gable', 'u')], style: siding('#dde2e4', '#a49a8f', '#f0f0ec'), fit: { ...inside(P.raise(.35)), chimneys: [P.chimney(3, -.6, 6.4, '#a05a46', 1, .7)] },
+    add: [boards('front', .393, .464, 0, 3.1, '#83604a', 'brick'), boards('front', 0, .393, 0, 2.95, '#6d737c'), pair(.261, 2.4, .8, 1.3), door(.36, '#ecebe5', .35), triple(.545, 2.8, .8, 1.35), pair(.758, 1.7, 1, 1.15), sash(.915, .9, null, 1, 1.15)],
+    planting: [hedge(.261, 6, 1.6, 9, '#6f8449'), hedge(.592, 6, 1.6, 9, '#6f8449')],
+  }],
 ]);
 
 // Buildings the map calls houses that are pictured from farther off than a house may be: their real kind is put right first.
