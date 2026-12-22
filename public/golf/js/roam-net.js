@@ -667,7 +667,7 @@ export class RoamNet {
     const r = this.remote.get(msg.from);
     if (!r?.connected) return;
     if (msg.k === 'tg') { this.roam.emit?.('remote-together', { msg, remote: r }); return; } // together.js checks it
-    if ((msg.k === 'inv' || msg.k === 'inv-re') && this.social.isBlocked(r.socialId)) return;
+    if ((msg.k === 'inv' || msg.k === 'inv-re') && this.social?.isBlocked(r.socialId)) return;
     if (msg.k === 'appearance') {
       if (validLook(msg.look)) { r.look = msg.look.slice(); r.wardrobe = cleanStyle(msg.style); }
     } else if (msg.k === 'golf-pose') {
