@@ -178,7 +178,7 @@ const homes = new Map([
     // ridge survey. Carry the low roof back over this corner to the eave.
     geometry: parts => [{ c: [-29.94, 1156.39], w: 3.84, d: 2.29, angle: .0348, ridgeDir: .0348,
       datum: 236.283, type: 'shed', eave: 3.78, continuous: true, eaves: [3.96, 3.78], wallBase: 238.95 }, ...parts],
-    style: { wallColour: '#b4b8af', roofColour: '#726b61', trim: '#eee9da' },
+    style: { wallColour: '#b4b8af', roofColour: '#89837a', trim: '#eee9da' },
     add: [bay(.495, 2.67, .53, 2.06), entry(.862, '#655443', .5), lamp(.802),
       { kind: 'dormer', pos: [-28.34, 1156.44], w: 1.46, wallHeight: 1.27, windowPanes: [1, 2] },
       porch(.674, .99, 2.12, 'shed', 2, { eaveDrop: .20, roofRise: .7, stepAt: .58, stepRailColour: iron }),

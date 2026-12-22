@@ -125,7 +125,7 @@ cnSurvey('Calhoun Street', [684.65, 1546.32], [
   // screens and a white lattice skirt at the east end; a white one-storey
   // rear wing; grey shingles and a chimney on the wing ridge (4337, 4346).
   [397882272, [4337, 4346, 4338, 4341], {
-    style: cnHouse('#e7e7e7', '#6a6c6d', '#f2f2ee', { form: 'two-storey', storeys: 2 }),
+    style: cnHouse('#a9adb1', '#6a6c6d', '#f2f2ee', { form: 'two-storey', storeys: 2 }),
     fit: { ...cnBase(.55, '#9a978f'), outlineWalls: false, useSimplifiedRoof: true, parts: [
       cnPart('gable', [668.6, 1522.05], 11.1, 4.9, .027, 238.441, 5.7, 8.4),
       cnPart('gable', [673.85, 1521.4], 9.6, 5.7, .027, 238.441, 5.7, 7.6, 1.598),
@@ -309,7 +309,7 @@ cnSurvey('Calhoun Street', [563.63, 1548.37], [
   // white door with a fan light, a dark sash beyond; a concrete patio across
   // the front (4442, 4439).
   [920797393, [4442, 4439], {
-    style: cnHouse('#e7e7e4', '#a7a49d', '#f4f2ea'),
+    style: cnHouse('#e9dc9c', '#a7a49d', '#f4f2ea'),
     fit: cnBase(.2, '#9b968c'),
     add: [cnClad(.25, 1, 'variegated-brick', '#6e5547', 1.0), cnOverhead(.12, 2.6, 2.1, 'front', '#f1f0ea'),
       cnSash(.36, 1.0, '#1f1f20', 1.0, 1.0), cnPorch(.42, .6, 1.8, 'gable', 1, { postWidth: .14, roofRise: .55,

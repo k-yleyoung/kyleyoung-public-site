@@ -83,7 +83,7 @@ bwySurvey('Broadway Street', [924.16, 1382.83], [
   // white balusters, square white posts on block piers and a lattice skirt;
   // black-shuttered front window.
   [217299855, [2559, 2561, 2554], {
-    style: bwyMetal('#c4c9c6', '#6f8a72'),
+    style: bwyMetal('#e4dfcd', '#6f8a72'),
     fit: bwyBase(.55, 'concrete', '#c9c6bd'),
     add: [bwyPorch(.02, .74, 2.3, 'shed', 3, { roofRise: .35, postWidth: .2, railing: true, skirt: 'lattice',
         colour: bwyWhite, postColour: bwyWhite, deckColour: '#9a8f82', roofColour: '#6f8a72',
@@ -150,7 +150,7 @@ bwySurvey('Broadway Street', [924.84, 1444.4], [
   // window trim, a paired sash, white door left of centre and a white
   // service door at the north end.
   [479770713, [2550, 2556, 2552], {
-    style: bwyMetal('#b8bcbb', '#4f655d'),
+    style: bwyMetal('#b8bcbb', '#63776e'),
     fit: bwyBase(.25, 'concrete', '#9c988f'),
     add: [bwyDoor(.07, bwyWhite, 1.2), bwySash(.18, .7, null, 1.0, 1.15), bwySash(.24, .7, null, 1.0, 1.15),
       bwyDoor(.35, bwyWhite, .45), bwyLamp(.39), bwySash(.52, .75, null, 1.0, 1.15), bwySash(.68, .75, null, 1.0, 1.15),

@@ -58,7 +58,7 @@ ncSurvey('10th Street', [866.5, 1116.0], [
   // right; a wood deck with railed steps at the east end, the whole front
   // behind a long clipped hedge.
   [417241531, [2662, 2664], {
-    style: ncSiding('#c5b499', '#90837e'),
+    style: ncSiding('#e3cfb5', '#90837e'),
     fit: ncBase(.45, '#a29d92'),
     add: [ncSash(.21, 1.15, null, .95, 1.3), ncDoor(.44, ncWhite, .55), ncLamp(.52),
       ncShut(ncSash(.755, 1.0, null, .95, 1.3), '#24252a'), ncDrain(.01), ncDrain(.99),
@@ -71,7 +71,7 @@ ncSurvey('10th Street', [866.5, 1116.0], [
   // upper sashes and a triple window below on the 10th Street wall, no door;
   // three upper and two lower sashes down the shaded west wall (2665).
   [176933146, [2665, 2664], {
-    style: { ...ncSiding('#9ea790', '#767674'), form: 'two-storey' },
+    style: { ...ncSiding('#b3b993', '#767674'), form: 'two-storey' },
     // The mapped outline took in the side porch and sat two metres off the scanned walls.
     outline: [[882.39, 1092.93], [892.29, 1092.8], [892.41, 1102.4], [882.51, 1102.52]],
     fit: { ...ncBase(.5, '#6f6a63'), parts: [

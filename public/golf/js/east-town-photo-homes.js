@@ -284,10 +284,10 @@ etSurvey('15th Terrace', [750.82, 609.15], [
   // behind shrubs below the pair.
   [407549252, [738, 737], {
     style: { ...etHouse('#e5d6ad', '#5a4b42'), form: 'raised-ranch', storeys: 2,
-      wall2: { material: 'brick', colour: '#8c4537', where: 'lower' } },
-    fit: { floor: 243.7, foundation: { height: 1.2, material: 'brick', colour: '#8c4537' } },
+      wall2: { material: 'brick', colour: '#764131', where: 'lower' } },
+    fit: { floor: 243.7, foundation: { height: 1.2, material: 'brick', colour: '#764131' } },
     add: [etShut(etSash(.221, 1.55, null, .6, 1.75), '#6e2b30'), { ...etLamp(.33), y: .95 }, etDoor(.44, '#efeee8', .45),
-      etClad(.376, .49, 'brick', '#8c4537', 2.75, -2.2), { ...etLamp(.52), y: .95 },
+      etClad(.376, .49, 'brick', '#764131', 2.75, -2.2), { ...etLamp(.52), y: .95 },
       etShut(etSash(.58, .85, null, 1.2, 1.15), '#6e2b30'), etShut(etSash(.88, .85, null, 1.2, 1.15), '#6e2b30'),
       etSash(.22, 1.5, null, -1.0, .75), etOverhead(.671, 2.55, 1.9, 'front', '#efeee8'),
       etOverhead(.877, 2.55, 1.9, 'front', '#efeee8'), etDrain(.08), etDrain(.995)],

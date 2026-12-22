@@ -818,7 +818,7 @@ picture(4760, 'Dickinson Street', [-406.67, 1699.94], [
   // left, a second garage door, a hipped dormer, a railed deck and a brick-buttressed gable.
   [357745563, {
     parts: [P(-12.3, -7.3, -5.2, 4.3, 2.65, 5.8, 'gable', 'u'), P(-7.3, 8, -5.1, 4.6, 2.65, 6.8, 'gable', 'u'), P(5.6, 11.3, -5, 5.3, 2.7, 5.6, 'gable', 'v')],
-    style: siding('#e9dfc3', '#4d3f38', trim), fit: base(.25, '#9c5f4c', 'brick'), driveway: P.drive(-6.6, 4.6, 8),
+    style: siding('#e9dfc3', '#574c46', trim), fit: base(.25, '#9c5f4c', 'brick'), driveway: P.drive(-6.6, 4.6, 8),
     add: [overhead(.11, 3, 2.15), overhead(.26, 2.7, 2.15), door(.345, white, .3), sash(.41, .75, null, 1.15, .8), sash(.49, .75, null, 1.15, .8), triple(.6, 2.1, .75, 1.4), pair(.7, .9, 1.4, .5), sash(.8, .6, null, 1.35, .55), sash(.855, .6, null, 1.35, .55), gableLight(.86, .5, 3.6, .7),
       { kind: 'dormer', face: 'front', u: .335, style: 'hip', w: 3.1, wallHeight: 1.2, rise: .8, layout: 'double-vertical' }, porch(.33, .64, 2.6, 'none', 0, { railing: [.42, 1], stepAt: .15, treadWidth: 3, colour: '#4b382f', deckColour: '#6b5143', skirtColour: '#4b382f' }),
       boards('front', .755, .78, -.1, 2, '#96604e', 'brick', { projection: .3 }), boards('front', .925, .955, -.1, 2, '#96604e', 'brick', { projection: .3 })],
@@ -1475,7 +1475,7 @@ picture(4808, 'Commercial Street', [1206.55, 1511.03], [
   // casings, an open deck on block piers and a gable on the south side.
   [666756532, {
     extra: { front: 1.4354 }, parts: [P(-4.2, 4.2, -7.4, 7.4, 3.1, 6.9, 'hip', 'v'), P(0, 4.25, -3.6, 1.8, 3.05, 5.6, 'gable', 'u')],
-    style: siding('#cbccce', '#756f6d', trim), fit: base(.6, '#8f8c88', 'block'),
+    style: siding('#cbccce', '#888279', trim), fit: base(.6, '#8f8c88', 'block'),
     add: [framed(sash(.22, .85, null, .6, 1.6), '#4a4a4e'), { ...door(.48, '#3f4347', .3), trim: '#4a4a4e' }, framed(sash(.78, .85, null, .6, 1.6), '#4a4a4e'), porch(.12, .95, 2, 'none', 0, { deckColour: '#b7b1a6', skirtColour: '#9a958c', stepAt: .1 }), sash(.13, .8, null, .7, 1.5, 'right'), man(.62, 'right', '#7a7672'), stack(P.world(0, 0), 240.42, 7.7, '#b5afa6', .7, .7)],
   }],
   // Putty wide-lap cottage, brown shingles, sashes cased in dark green: a little

@@ -105,7 +105,7 @@ survey([593.04, 1342.39], [
   // Ranch with a front gable over the garage, dark shake gable and round vent,
   // a raised cedar deck to the south and a brick-trimmed stoop by the garage.
   [1068982003, [2430, 2433, 2434], {
-    style: { ...siding('#76808f', '#9c7664'), gableColour: '#47506a' },
+    style: { ...siding('#76808f', '#8a746a'), gableColour: '#47506a' },
     fit: { floor:238.41, foundation: found(.47, '#7d7466', 'stone') },
     add: [sash(.16, .74, null, .82, 1.32), sash(.27, .62, null, .82, 1.32), sash(.36, .62, null, .82, 1.32),
       door(.6, '#5b4838', .7), lamp(.66), garage(.83, 2.95, white),
@@ -122,7 +122,7 @@ survey([593.04, 1342.39], [
   }],
   // White side-gable cottage with black shutters, a railed porch at the west end, brick base.
   [737856591, [2433, 2430, 2434], {
-    style: siding('#c2c3cf', '#917c6b'),
+    style: siding('#ecebe4', '#917c6b'),
     fit: { foundation: found(.62, redBrick, 'brick') },
     add: [sash(.12, .9, coal), sash(.31, .9, coal), sash(.5, .9, coal), door(.74, white, .62),
       lamp(.8), porch(.64, .985, 1.9, 'none', 0, { colour: white, ...rails, railing: [0, 1] }),

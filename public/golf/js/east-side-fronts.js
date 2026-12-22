@@ -122,7 +122,7 @@ survey('East Bridge Street', [991.06, 1442.16], [
 // out the different porches on five neighbouring shallow rooflines.
 survey('Herriman Street', [1300.06, 1975.84], [
   [710546434, [2932, 2928, 2939], {
-    style: metal('#716763', '#96a593'), fit: { ...base(.64), floor: 236.31 },
+    style: metal('#734f3e', '#96a593'), fit: { ...base(.64), floor: 236.31 },
     add: [sash(.142, 1.22, '#354b3b'), door(.493, '#6a4030', .76), lamp(.427), sash(.763, 1.96, '#384e3e'),
       porch(.398, .97, 1.95, 'none', 0, { railing: true, stepRails: true, stepAt: .822,
         colour: '#8f6243', deckColour: '#9f7150' }), drain(.014), drain(.984),
@@ -132,7 +132,7 @@ survey('Herriman Street', [1300.06, 1975.84], [
     entryWalk: pavement([[1283.25, 1999.4], [1287.1, 1999.22], [1287.15, 2001.25]]),
   }],
   [612854755, [2932, 2939, 2938], {
-    style: siding('#d1c3aa', '#8a7f7a'), fit: base(.24),
+    style: siding('#d1c3aa', '#797169'), fit: base(.24),
     add: [cladding(.568, 1, 'brick', '#7f5342', .73), sash(.18, 1.04, coal), door(.466, '#664734', .8),
       lamp(.518), picture(.771, 2.63, .76), drain(.013), drain(.986),
       porch(.365, .585, 1.39, 'shed', 2, { roofRise: .28, postColour: '#75644f', postWidth: .11 }),
@@ -144,7 +144,7 @@ survey('Herriman Street', [1300.06, 1975.84], [
 ]);
 survey('Herriman Street', [1332.32, 1979.71], [
   [527532821, [2938, 2939], {
-    style: siding('#73797b', '#655e57'), fit: base(.31),
+    style: siding('#4d5e66', '#655e57'), fit: base(.31),
     add: [sash(.213, 1.06), door(.48, '#59382b', .86), lamp(.539), picture(.755, 2.61),
       porch(.388, .581, 1.57, 'gable', 2, { gableFill: true, gableColour: '#505d61', roofRise: .85,
         colour: '#926143', postColour: '#906344', deckColour: '#a38260', postWidth: .166 }),

@@ -127,7 +127,7 @@ for(const [id,anchor,camera,views,parking,screen] of [
   [118,[-199.2,-840],[-231.19,-841.55],[833,3465,3466,3460,3461]],
 ]) record(id,anchor,camera,views,{
   wing:!parking,driveways:parking,fit:{mailbox:false},
-  style:brick('#98735d',id<74?'#6a645a':'#635e56','#e2e2d9'),
+  style:brick('#98735d',id<74?'#716d63':'#635e56','#e2e2d9'),
   amend:f=>f.kind==='cladding'?{colour:'#d1d3cb'}:
     f.kind==='door'?{colour:white,glazedPanel:{sill:.37,tint:.3}}:null,
   add:[drain(.017),drain(.983),...(parking?[]:[

@@ -47,7 +47,7 @@ plkSurvey('Maple Street', [697.31, 1383.93], [
   // 2462 shows the east gable end with a single small window; the north
   // front is inferred from the regular window rhythm.
   [560239664, [2462, 2469], {
-    style: plkSiding('#e6d7ae', '#7c6d64'),
+    style: plkSiding('#e6d7ae', '#95847c'),
     fit: { foundation: { height: .26, material: 'concrete', colour: '#a29c8e' } },
     add: [plkSash(.12, 1.0, null, .95, 1.15), plkSash(.27, 1.0, null, .95, 1.15),
       plkDoor(.4, plkWhite, .3), plkLamp(.43), plkSash(.55, 1.4, null, .95, 1.15),

@@ -928,7 +928,7 @@ wnSurvey('Olive Street', [-68.18, 3060.07], [
   // deck with railed steps down to the west, a sash in the east gable end and
   // a shed-roofed carport on white posts against the west end (655, 654).
   [421266971, [655, 654], {
-    style: { wall: 'siding', wallColour: '#98a29e', roof: 'gable', roofColour: '#a3aab2', roofMaterial: 'metal',
+    style: { wall: 'siding', wallColour: '#b5bfc7', roof: 'gable', roofColour: '#a3aab2', roofMaterial: 'metal',
       metalPanelWidth: .3, trim: '#f1f1ee' },
     fit: wnBase(.45, '#8f8c86', 'block'),
     add: [wnSash(.196, .75, .85, 1.3), wnSash(.566, .95, 1.35, .7, 'front', { panes: [2, 1] }),

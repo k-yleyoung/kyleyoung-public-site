@@ -45,7 +45,7 @@ survey(373537229,[3068,3067],{
 // wooden stair rails face Wise below the large surveyed maple.
 const timber = '#815c42';
 survey(80654899,[3069,3070,3073,3074],{
-  style:{ ...siding('#e8e7da','#494f5c','#d4c5aa'), roofMaterial:'metal',metalPanelWidth:.43 },
+  style:{ ...siding('#e8e7da','#797774','#d4c5aa'), roofMaterial:'metal',metalPanelWidth:.43 },
   fit:base(236.86,.99,'#554b45'),
   add:[door(.514,white,.73),sash(.211,1.22,null,.79,1.23),sash(.776,1.19,null,.82,1.2),lamp(.593),
     porch(.034,.952,2.04,'shed',4,{postWidth:.22,postTrim:true,postColour:white,colour:white,

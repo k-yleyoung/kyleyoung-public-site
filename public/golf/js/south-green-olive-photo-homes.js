@@ -447,11 +447,11 @@ sgoSurvey('Smith Street', [-3.24, 3261.61], [
 // front behind the porch is red brick. Two sashes on the north side.
 sgoSurvey('Church Street', [297.32, 2483.97], [
   [246139388, [2089, 2087, 2090], {
-    style: sgoHouse('#b9bfb3', '#8f9686'),
+    style: sgoHouse('#b9bfb3', '#7c7f74'),
     fit: sgoBase(.5, '#8f8c84'),
     add: [sgoSash(.18, 1.1, null, .9, 1.4), sgoDoor(.34, '#3d3d3a', .45), sgoSash(.56, .9, null, .9, 1.4),
       sgoCladding(.74, 1.0, 'brick', '#8c4a3c', 2.45), sgoVent(.34, 3.85, 'front', .3, .35), sgoDrain(.39),
-      sgoPorch(0, .86, 2.0, 'shed', 4, { postWidth: .1, colour: sgoWhite, postColour: '#45443f', roofColour: '#8f9686',
+      sgoPorch(0, .86, 2.0, 'shed', 4, { postWidth: .1, colour: sgoWhite, postColour: '#45443f', roofColour: '#7c7f74',
         roofRise: .45, concreteColour: '#aaa79f', hipped: true }),
       ...sgoLights('left', [.25, .745], .85, .9, 1.4)],
     planting: [sgoBush(.5, .8, .5, '#5b7a3a', .3)],

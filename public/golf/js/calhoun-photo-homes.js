@@ -137,7 +137,7 @@ chnSurvey('Calhoun Street', [870.35, 1545.03], [
   // sides. Gabled entry porch with white posts on the east half, brick steps,
   // walk straight to the sidewalk.
   [558740915, [2533, 2530, 2537, 2539], {
-    style: chnSiding('#efefe9', '#a19282'),
+    style: chnSiding('#efefe9', '#6b6562'),
     fit: { foundation: { height: .38, material: 'concrete', colour: '#9a968d' } },
     add: [chnPorch(.04, .62, 1.7, 'gable', 2, { roofRise: .8, postWidth: .13, colour: chnWhite,
         postColour: chnWhite, deckColour: '#8a5a48', gableMaterial: 'siding', gableColour: '#efefe9', gableFill: true }),

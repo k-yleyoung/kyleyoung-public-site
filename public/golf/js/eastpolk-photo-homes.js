@@ -233,7 +233,7 @@ epSurvey('Woodward Street', [847.36, 1361.39], [
   // Green metal-clad workshop house under a red standing-seam gable with
   // red-orange trim. Overhead door and side door in the north gable to Polk.
   [281050553, [2502, 2499, 2501], {
-    style: epMetal('#5c6865', '#ac7870', '#c2532f'),
+    style: epMetal('#657574', '#ac7870', '#c2532f'),
     fit: { foundation: epFound(.15) },
     add: [epSash(.88, .9, null, 2.1, .7), epDrain(.01), epDrain(.99),
       epGarage(.56, 2.8, epWhite, 'left'), epDoor(.14, '#b0452f', .9, 'left'),

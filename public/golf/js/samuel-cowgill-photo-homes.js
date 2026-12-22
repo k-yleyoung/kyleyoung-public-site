@@ -290,7 +290,7 @@ scwSurvey('Samuel Street', [-202.17, 3267.81], [
 // one sash in the south end. Flower beds and a wagon wheel in front.
 scwSurvey('Samuel Street', [-198.93, 3255.13], [
   [259344817, [1559, 1565, 378], {
-    style: { ...scwHouse('#525a53', '#5e5f61', '#efefeb'), wall: 'wood' },
+    style: { ...scwHouse('#4f575e', '#5e5f61', '#efefeb'), wall: 'wood' },
     fit: { ...scwBase('metal', '#ecece6', .7),
       parts: [scwGable({ c: [-184.7, 3239.88], w: 15.913, d: 6.364, angle: -.163, eave: 3.3, ridge: 4.12, datum: 227.53 })] },
     add: [scwSash(.06, .9, null, .9, 1.1), scwSash(.46, 1.0, null, .9, 1.1), scwDoor(.585, '#c4492c', .7),
@@ -434,7 +434,7 @@ scwSurvey('2nd Street', [-264.7, 2252.47], [
 // a window air conditioner in the south gable wall, white corner trim.
 scwSurvey('2nd Street', [-131.85, 2248.14], [
   [1042705260, [1190], {
-    style: { ...scwMetalRoof('#d8c59c', '#aea491'), roof: 'gable' },
+    style: { ...scwMetalRoof('#d8c59c', '#cdc1a6'), roof: 'gable' },
     fit: { ...scwBase('concrete', '#b7b2a6', .2),
       parts: [scwGable({ c: [-118.57, 2212.78], w: 14.251, d: 8.251, angle: .012, eave: 2.49, ridge: 3.68, datum: 229.86 })] },
     add: [scwDoor(.58, '#f1f1ec', .3), scwSash(.77, .55, null, .95, 1.05), scwDrain(.99),

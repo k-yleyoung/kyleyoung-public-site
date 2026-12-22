@@ -155,7 +155,7 @@ function daleWalk(b,g){
   g.box(f,11.85,.06,4.79,.079,.6,.66,'#cfc4ad','STONE');
   const low=edge(b,4);
   g.box(low,.03,2.21,low.L+.28,.128,.41,.46,cream,'WOOD');
-  return {style:{roofColour:'#6c6c6a'},profiles:[[91.5,-449.5,4.65437,3,3.05,2.59,72,1.56,'#526b32']]};
+  return {style:{roofColour:'#575958'},profiles:[[91.5,-449.5,4.65437,3,3.05,2.59,72,1.56,'#526b32']]};
 }
 function burgundy(b,g){
   const f=edge(b,9);

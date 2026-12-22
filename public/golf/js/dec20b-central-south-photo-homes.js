@@ -99,7 +99,7 @@ cbSurvey('Clay Street', [589.31, 1837.85], [
   // showed a long side-gabled box; the porch posts sit on the outline's
   // corners there and the gable's eaves land over x 577-582.
   [830151328, [3209, 3203], {
-    style: cbSiding('#ecedea', '#635f5e'),
+    style: cbSiding('#ecedea', '#6d6e6e'),
     // Walls follow these sections (the outline's south edge is the porch front).
     fit: { ...cbBase(.7, '#9c988f'), outlineWalls: false,
       parts: [cbBox([574.36, 1806.14], [584.67, 1821.0], 232.499, 3.3, 6.6, 'hip', 'ns'),
@@ -361,7 +361,7 @@ cbSurvey('Vine Street', [431.87, 2036.51], [
   // the street wall and a stained wood stoop with steps at the north end; a
   // small sash in the north gable (4158, 4161, 4163).
   [1002726996, [4158, 4161, 4163], {
-    style: cbSiding('#ebe3bf', '#9a7f68'),
+    style: cbSiding('#ebe3bf', '#94897d'),
     fit: cbBase(.5, '#a19e96'),
     add: [cbDoor(.12, '#efeee8', .5), cbPorch(.02, .24, 1.6, 'none', 0, { railing: [0, 1], colour: '#6b4a35', deckColour: '#6b4a35',
         balusterColour: '#6b4a35', stepAt: .5 }),

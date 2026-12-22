@@ -422,7 +422,7 @@ dsSurvey('Henry Street', [621.86, 2432.11], [
   // and a tall brick chimney behind (1923).
   [573014743, [1923], {
     kind: 'industrial',
-    style: { wall: 'brick', wallColour: '#d9704f', roofColour: '#d4d7d6', trim: '#d8d7d1' },
+    style: { wall: 'brick', wallColour: '#c87457', roofColour: '#d4d7d6', trim: '#d8d7d1' },
     fit: { ...dsBase(.15, '#8e877c'), blankFaces: dsAll, noSign: true },
     add: [
       ...[[.849, 1.1, .95, 2.65], [.9085, 1.1, .96, 1.0], [.971, 1.1, .99, 2.65]].map(([u, w, y, h]) =>

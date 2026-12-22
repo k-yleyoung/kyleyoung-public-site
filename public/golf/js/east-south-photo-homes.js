@@ -102,10 +102,10 @@ esSurvey('Reynard Street', [973.08, 1915.77], [
   // with a white lattice skirt and white steps at the east end (0792; the
   // west half is behind the elm).
   [390474417, [792], {
-    style: esMetal('#5d3d34', '#687866', '#ecece6', .45),
+    style: esMetal('#5d3d34', '#7e8d84', '#ecece6', .45),
     fit: esBase(.5, '#8d8a83'),
     add: [esPorch(.03, .99, 2.4, 'shed', 5, { face: 'left', postColour: '#4a3a33', colour: '#4a3a33', postWidth: .14,
-        roofColour: '#687866', roofRise: .4, skirt: 'lattice', skirtColour: '#efefea', deckColour: '#8f8a82', stepAt: .06 }),
+        roofColour: '#7e8d84', roofRise: .4, skirt: 'lattice', skirtColour: '#efefea', deckColour: '#8f8a82', stepAt: .06 }),
       esSash(.757, .8, null, .95, 1.1, 'left'), { ...esDoor(.93, '#efefea', .5, 'left'), w: .85 },
       esSash(.35, .9, null, .95, 1.2, 'left'), esSash(.55, .9, null, .95, 1.2, 'left')],
   }],
@@ -560,7 +560,7 @@ esSurvey('Mack Street', [1396.89, 1875.83], [
   // roll-up door at its south end, a lower one, a red-framed walk door with
   // two small windows and a lamp (0447, 24-42 m off).
   [726218712, [447, 591], {
-    style: { wall: 'metal', wallColour: '#d8cfb4', trim: '#b23a2e', roofColour: '#a97a72', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
+    style: { wall: 'metal', wallColour: '#d8cfb4', trim: '#b23a2e', roofColour: '#dd8f85', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
     fit: { foundation: { height: .1, material: 'concrete', colour: '#a9a69d' }, blankFaces: ['front'], outlineWalls: false, parts: [
       { c: [1414.1, 1842.9], w: 18.3, d: 13, angle: 3.134, eave: 4.9, ridge: 6.2, type: 'gable', ridgeDir: 3.134, datum: 238.915 },
     ] },
@@ -871,7 +871,7 @@ esSurvey('Jackson Street', [961.9, 1740.49], [
   // under blue-grey shingles: a louvred vent at the peak, a blue-shuttered
   // sash in the half storey and two shuttered sashes below (2772, 17 m).
   [106187736, [2772, 2773], {
-    style: { ...esSiding('#b9ae98', '#526985', '#f4f4f0'), shutters: '#4f7391' },
+    style: { ...esSiding('#b9ae98', '#425d7d', '#f4f4f0'), shutters: '#4f7391' },
     fit: esBase(.3, '#9a968e'),
     add: [esVent(.522, 5.55, 'front', .3, .35), { ...esSash(.527, .75, '#4f7391', 3.26, 1.2), gable: true },
       esSash(.35, .75, '#4f7391', .85, 1.18), esSash(.715, .75, '#4f7391', .85, 1.18)],

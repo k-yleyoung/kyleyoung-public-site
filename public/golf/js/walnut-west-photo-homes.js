@@ -236,7 +236,7 @@ wnwSurvey('Walnut Street', [-44.99, 2278.58], [
   // Paired sash with black shutters, the black door in a brick-lined entry,
   // a narrow sash and a large single window; boxwood hedges along the front.
   [316536733, [1270, 1267], {
-    style: wnwSiding('#a7a592', '#9e9d97'),
+    style: wnwSiding('#a7a592', '#c2c3c5'),
     fit: wnwBase('brick', '#7e4434', .3),
     add: [{ kind: 'cladding', u0: 0, u1: 1, material: 'brick', colour: '#7e4434', y0: -.08, y1: .95 },
       { kind: 'cladding', u0: .43, u1: .47, material: 'brick', colour: '#7e4434', y0: .95, y1: 2.45 },

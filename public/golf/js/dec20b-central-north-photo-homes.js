@@ -101,12 +101,12 @@ cbSurvey('Jefferson Street', [770.9, 1431.63], [
   // shutters on the north sashes, a metal flue on the north slope and a
   // block base (4317, 4308).
   [498491535, [4317, 4308], {
-    style: cbHouse('#eeeeea', '#8a8b89', '#f4f4f0'),
+    style: cbHouse('#eeeeea', '#56585b', '#f4f4f0'),
     fit: { ...cbBase(.55, '#9b978f', 'block'), parts: [
       cbPart('gable', [749.8, 1446.3], 16.5, 8.5, 1.56, 241.75, 3.2, 6.6, 1.56)] },
     add: [cbVent(.5, 5.4, 'front', .45, .55),
       cbPorch(0, 1, 2.2, 'gable', 3, { postWidth: .16, roofRise: 1.3, gableSiding: true, colour: '#b8959a', postColour: '#5f4b3d',
-        roofColour: '#8a8b89', railing: true, balusterColour: '#5f4b3d', deckColour: '#6f5a48', skirt: 'lattice',
+        roofColour: '#56585b', railing: true, balusterColour: '#5f4b3d', deckColour: '#6f5a48', skirt: 'lattice',
         skirtColour: '#5f4b3d', stepAt: .45 }),
       { ...cbDoor(.6, '#f4f4f0', .9), panes: [3, 3] }, cbSash(.86, .8, null, .95, 1.3),
       cbSash(.26, .8, '#9e8296', .95, 1.4, 'right'), cbSash(.38, .55, null, 1.2, .9, 'right'), cbSash(.6, .8, '#3a3a3c', .95, 1.3, 'right'),

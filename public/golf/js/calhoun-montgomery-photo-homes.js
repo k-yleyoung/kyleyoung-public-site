@@ -63,14 +63,14 @@ cmSurvey('Polk Street', [532.4, 1342.3], [
   // and centre-right steps with black iron rails; glazed entry pair on the
   // left, door at the right end. Brick chimney behind the ridge.
   [221374907, [2617, 2619, 2613], {
-    style: cmHouse('#d7dbe7', '#7b7c7e', cmWhite, { form: 'two-storey', storeys: 2 }),
+    style: cmHouse('#a7b5c7', '#55585b', cmWhite, { form: 'two-storey', storeys: 2 }),
     fit: { ...cmBase('concrete', '#c9c6bd', .9, 239.6),
       parts: sections(-1.583, 239.6, [540.98, 1363, 7.6, 9.6, 6.25, 8.4, 'hip', 'd']) },
     add: [cmSash(.27, .95, null, 3.55, 1.35), cmSash(.75, .95, null, 3.55, 1.35),
       cmPicture(.3, 1.6, .75, 1.6), cmDoor(.73, cmWhite, .5), cmLamp(.63),
       cmPorch(0, .84, 2.5, 'shed', 3, { railing: true, balusterColour: '#262626', stepAt: .66, stepRails: true,
         stepRailColour: '#262626', postWidth: .42, roofRise: .85, colour: cmWhite, postColour: cmWhite,
-        roofColour: '#7b7c7e', deckColour: '#a9a59c', skirt: 'lattice', skirtColour: '#efefe9', hipped: true, eave: 2.75, datum: 239.6 }),
+        roofColour: '#55585b', deckColour: '#a9a59c', skirt: 'lattice', skirtColour: '#efefe9', hipped: true, eave: 2.75, datum: 239.6 }),
       
       cmStack(.5, '#87473a'), cmDrain(.02), cmDrain(.98),
       ...cmLights('right', [.12, .4, .72], .85, 3.55, 1.3), ...cmLights('right', [.45, .75], .7, 1.1, .9),
@@ -108,7 +108,7 @@ cmSurvey('Polk Street', [562.8, 1342.3], [
   // bases with the steps at the east end, brick chimney on the ridge.
   // Four sashes along the east wall; a shallow bay on the west side.
   [168723810, [2614, 2616, 2620, 2615], {
-    style: { ...cmHouse('#ebe2cc', '#9a5444'), roofColour: '#6d5849' },
+    style: { ...cmHouse('#ebe2cc', '#9a5444'), roofColour: '#947e6f' },
     fit: { ...cmBase('stone', '#8f877a', .6, 240.7),
       parts: sections(1.5582, 240.7, [548.51, 1319.92, 8.8, 10, 3.2, 6.15, 'gable', 'd'], [548.43, 1313.72, 8.4, 2.8, 2.3, 3]) },
     add: [{ ...cmGableLight(.5, 1.4, 3.05, 1.0), panes: [2, 2] },

@@ -32,7 +32,7 @@ const homes = [
   // A painted-block hall, not a house: low blue block with a coral steel roof, and an older brick and red steel building
   // with a white bowed roof behind its north end (0841, 0844).
   [348810989, { street: 'Orchard St', camera: [1273.49, 1802.63], views: [841, 844], from: 'house', kind: 'commercial', storeys: 1,
-    style: seen(steel('#a8443a', '#b8786f', TRIM, { form: 'commercial', roof: 'gable', wall2: { material: 'siding', colour: '#e6e8ea', where: 'gables' } })),
+    style: seen(steel('#a8443a', '#d0948d', TRIM, { form: 'commercial', roof: 'gable', wall2: { material: 'siding', colour: '#e6e8ea', where: 'gables' } })),
     fit: { noSign: true, wallEaves: 'split', ...base(.1), parts: roofs(1301.14, 1776.45, -1.5788, 240.4, [
       [-5.3, 16.4, -8, 13.8, 2.5, 4.7, 'gable', 'u'], [-16.5, -5.3, -8, 10.4, 5.1, 6.5, 'hip', 'v', { roofColour: '#dcdcd8', stepWalls: true }]]) },
     add: [wall('front', .341, 1, -.08, 2.5, '#4f7ecb', 'block'), wall('right', 0, 1, -.08, 2.5, '#5f8dd2', 'block'),

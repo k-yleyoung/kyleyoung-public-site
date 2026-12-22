@@ -211,7 +211,7 @@ export function numberedStreetHomes(block) {
   // service door to the street. Its short return has a recessed entrance.
   block('2nd Street',[-202.95,2246.99],[
     [215055416,[1191,1193,1195],{
-      style:{...cottage('#e04544','#dad8cc'),wall:'metal',roofMaterial:'metal'},
+      style:{...cottage('#d64b48','#dad8cc'),wall:'metal',roofMaterial:'metal'},
       fit:{blankFaces:['left']},
       add:[sash(.103,1.3,null,.97,.89),door(.504,'#e5e2d4',.87),lamp(.549),drain(.013),drain(.975),
         sash(.169,1.4,coal,1.01,.96,'right'),sash(.58,1.32,coal,.99,.96,'right'),door(.787,white,.41,'right'),

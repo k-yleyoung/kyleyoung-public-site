@@ -101,7 +101,7 @@ mtSurvey('Ann Street', [122.19, 2037.55], [
   // The walls stop at x 113.4 and 125.5 in 1334; the scanned outline also
   // holds the east porch and back porch.
   [118331346, [1334, 1333, 1338], {
-    style: mtSiding('#bcae90', '#978274', '#ebe7cf'),
+    style: mtSiding('#c9c1a9', '#978274', '#ebe7cf'),
     fit: { ...mtBase(1.0, '#b9b19d', 'stone'), floor: 237.45, outlineWalls: false,
       roofOutline: [[113.3, 2006.5], [125.65, 2006.65], [125.6, 2018.05], [113.25, 2017.95]], parts: [
       { n: 1, c: [119.45, 2012.25], w: 12.1, d: 11.3, angle: -1.559, type: 'hip', ridgeDir: -1.559, eave: 4.4, ridge: 7.95,
@@ -672,7 +672,7 @@ mtSurvey('Olive Street', [-68.18, 3060.07], [
   // centre, a dark round vent at the west corner. A man door on the west
   // wall beside the concrete walk; the east wall is blank (1428, 1424).
   [650169326, [1428, 1424, 653], {
-    style: mtShop('#e8e9e5', '#ad9f97', '#6a3f2b'),
+    style: mtShop('#e8e9e5', '#c5b9b1', '#6a3f2b'),
     fit: { floor: 229.45, ...mtBase(.1, '#8a6f58', 'wood'), blankFaces: ['back'], parts: [
       { n: 1, c: [-59.44, 3077.8], w: 13.79, d: 9.55, angle: -3.135, type: 'gable', eave: 2.62, ridge: 3.82, datum: 229.46, ridgeDir: -3.135 }] },
     add: [

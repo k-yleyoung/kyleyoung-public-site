@@ -197,7 +197,7 @@ survey('East 3rd Street', [1148.61, 2138.47], [
     remove: [[1136.5, 2119.5, 3.03, 1.5]],
   }],
   [225671291, [3005, 3002, 3003, 2964], {
-    front: Math.PI + .032, style: siding('#f2f1e9', '#737171'), fit: base(.19),
+    front: Math.PI + .032, style: siding('#f2f1e9', '#5f5c5f'), fit: base(.19),
     add: [porch(.012, .979, .92, 'shed', 0, { roofRise: .46, hipped: true, roofColour: '#737572',
         concreteColour: '#b3b1a5' }),
       picture(.276, 3.29, .09, 2.04), sash(.764, .94, '#353a38', .74, 1.34),

@@ -379,7 +379,7 @@ r3Scene(4201, 'Jackson Street', [534.64, 1738.85], [
   // under it; two sashes down the west side (4201).
   [765800696, [4201], {
     roofType: 'gable',
-    style: r3SteelRoof(r3Siding('#dddddb', '#6f5d4c', '#f1efe8')),
+    style: r3SteelRoof(r3Siding('#dbd6c9', '#6f5d4c', '#f1efe8')),
     fit: r3Base(.8, '#a8a49b'),
     add: [r3Porch(0, .8, 2.6, 'gable', 3, { colour: '#f1efe8', roofColour: '#6f5d4c', gableSiding: true, braces: true,
         railing: true, solidRail: true, deckColour: '#9b9488' }),

@@ -257,11 +257,11 @@ e20Survey('Jackson Street', [930.2, 1735.2], [
   // sash on the Jackson end; an inset porch at the north-east corner under
   // the main roof on white posts with steps and a rail (2775, 2768, 2776).
   [1012434056, [2775, 2768, 2776], {
-    style: e20Siding('#9f9e9f', '#494a51', '#f2f2ee'),
+    style: e20Siding('#9f9e9f', '#5f6061', '#f2f2ee'),
     fit: { ...e20Base(.5, '#9e9a91'), outlineWalls: false, parts: [
       { n: 1, c: [953.3, 1761.75], w: 12.5, d: 5.9, angle: 3.118, type: 'gable', ridgeDir: 3.118, eave: 3.1, ridge: 5.6, datum: 234.939 },
       { n: 1, c: [957.85, 1762.5], w: 11.0, d: 3.3, angle: 3.118, type: 'hip', ridgeDir: 3.118, eave: 2.6, ridge: 4.0, datum: 234.939 }] },
-    add: [e20Porch(.02, .34, 1.5, 'shed', 2, { colour: '#f2f2ee', postWidth: .14, roofRise: .2, roofColour: '#494a51',
+    add: [e20Porch(.02, .34, 1.5, 'shed', 2, { colour: '#f2f2ee', postWidth: .14, roofRise: .2, roofColour: '#5f6061',
         railing: [0, .45], stepAt: .7, deckColour: '#8f8a82', stepRailColour: '#2b2b2d' }),
       e20Door(.22, '#efeee8', .5), e20Sash(.1, .7, null, .9, 1.3),
       e20Sash(.66, 1.5, null, .9, 1.4), e20Vent(.66, 4.1, 'front', .35, .35), e20Sash(.9, .6, null, .9, 1.4),
@@ -301,11 +301,11 @@ e20Survey('Webster Street', [898.63, 1640.83], [
   // shed porch roof across the front over a stained-wood deck with rails and
   // steps at the west end; sashes in white trim, one in each gable (4282, 4279).
   [1023012249, [4282, 4279, 2758], {
-    style: { ...e20Siding('#cfc6ae', '#7f9884', '#f2f2ee'), roofMaterial: 'metal', metalPanelWidth: .42 },
+    style: { ...e20Siding('#cfc6ae', '#929e91', '#f2f2ee'), roofMaterial: 'metal', metalPanelWidth: .42 },
     fit: { ...e20Base(.5, '#a19c92'), parts: [
       { n: 1, c: [893.755, 1623.34], w: 9.5, d: 7.4, angle: -1.537, type: 'gable', ridgeDir: -1.537, eave: 2.75, ridge: 4.57, datum: 238.99 }] },
     add: [e20Porch(.01, .99, 2.2, 'shed', 4, { roofRise: .25, colour: '#7a4f3a', postColour: '#efefea', postWidth: .14,
-        roofColour: '#7f9884', railing: true, railPattern: 'open', stepAt: .1, deckColour: '#7a4f3a', stepRailColour: '#7a4f3a' }),
+        roofColour: '#929e91', railing: true, railPattern: 'open', stepAt: .1, deckColour: '#7a4f3a', stepRailColour: '#7a4f3a' }),
       e20Sash(.24, .85, null, .9, 1.3), e20Door(.42, '#eef0ee', .5), e20Sash(.62, .85, null, .9, 1.3), e20Sash(.82, .85, null, .9, 1.3),
       e20Sash(.5, .8, null, .9, 1.2, 'left'), e20Sash(.45, .8, null, .9, 1.2, 'right'), e20Drain(.01), e20Drain(.99)],
   }],

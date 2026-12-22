@@ -386,7 +386,7 @@ const homes = [
   // Galvanised quonset behind the tractor yard (1255).
   [541864515, { street: 'Madison Street', camera: [49.93, 2441.4], views: [1255], from: 'house', kind: 'industrial', style: { ...siding('#aeb4b7', '#bcc1c3', '#d9dcdc'), wall: 'metal', form: 'commercial', roof: 'gable' }, extra: steelQuonset() }],
   // Weathered white clapboard former shop, grey shingles, a low lean-to on its east side (2057, 2058, 2050).
-  [260294624, { street: 'East Street', camera: [65.29, 2958.6], views: [2057, 2058, 2050], style: siding('#e2e1da', '#6f7175', '#e9e8e3', { ...none, gableTrim: true }),
+  [260294624, { street: 'East Street', camera: [65.29, 2958.6], views: [2057, 2058, 2050], style: siding('#e2e1da', '#565b64', '#e9e8e3', { ...none, gableTrim: true }),
     parts: [[-4.24, .4, -3.71, 3.71, 2.75, 5.0, 'gable', 'v'], [.4, 4.24, -3.71, 3.71, 2.62, 2.62, 'flat', 'u']].map(p => frame(57.17, 2945.39, 3.1146, 232.5)(...p)),
     fit: { ...base(.18, '#8d887d', 'stone'), wallEaves: 'split' },
     add: [{ ...sash(.25, 1.0, null, 1.2, .72), panes: [2, 1] }, sash(.63, .85, null, 1.1, .95), sash(.84, .65, null, 1.4, .65),
@@ -463,7 +463,7 @@ const homes = [
     parts: [frame(-364.25, 3733.15, 1.5767, 213)(-6.89, 6.89, -9.54, 9.54, 3.5, 5.6, 'gable', 'v')],
     add: [overhead(.49, 5.4, 3.35, 'front', '#ecebe6')] }],
   // Not a house: a dark green steel shop with white trim and a white steel roof on a concrete base; two overhead doors on its west side (862, 907).
-  [225767466, { street: 'Meyers Street', camera: [848.33, 2656.89], views: [862, 907], from: 'house', kind: 'industrial', maxDistance: 74, style: metal('#7f8f74', '#dfe1e0', '#eceded', { ...none, form: 'commercial', roof: 'gable' }), fit: { ...base(.9, '#b3b0a8'), streetDetails: cellMast() },
+  [225767466, { street: 'Meyers Street', camera: [848.33, 2656.89], views: [862, 907], from: 'house', kind: 'industrial', maxDistance: 74, style: metal('#43604f', '#dfe1e0', '#eceded', { ...none, form: 'commercial', roof: 'gable' }), fit: { ...base(.9, '#b3b0a8'), streetDetails: cellMast() },
     add: [overhead(.3, 4.2, 3.9, 'back', '#ecebe6'), overhead(.75, 4.2, 3.9, 'back', '#ecebe6'), man(.52, 'back', '#ecebe6'), man(.5, 'front', '#ecebe6')] }],
   // TP's Barber Shop: long brown-brick building under brown hipped roofs, sign board by the west end, draped windows, a wing at the east (1531, 1535).
   [68583614, { street: 'US Highway 36 Bus', camera: [-128.95, 3802.9], views: [1531, 1535], maxDistance: 45, kind: 'commercial', style: { ...brick('#b07c5c', '#94735f', '#c9b49a', none), form: 'commercial', roof: 'hip' },

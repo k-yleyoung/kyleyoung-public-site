@@ -57,7 +57,7 @@ leSurvey('Asher Street', [378.37, 2457.5], [
   // wood deck, rails and steps, a dark lit door and shuttered windows (2093);
   // the Asher wall has paired windows and side steps at its south end (2094).
   [955991519, [2093, 2094, 1998], {
-    style: { ...leMetalRoof('siding', '#95968b', '#7b8083'), shutters: null },
+    style: { ...leMetalRoof('siding', '#b1b9a5', '#7b8083'), shutters: null },
     fit: { ...leBase(.75, '#8f8a80', 'block'),
       parts: [leGable([367.2, 2478.3], 15.3, 9.1, 3.132, 233.828, 3.95, 6.1)] },
     add: [
