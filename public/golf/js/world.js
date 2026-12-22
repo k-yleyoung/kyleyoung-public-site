@@ -4,7 +4,7 @@ import { withCalhounSite } from './calhoun-site.js';
 import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
-import { correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
+import { clearSurveyedDrives, correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
 import { applyPavingSurvey } from './paving-survey.js';
 import { fitDaleNeighbors } from './dale-neighbors.js';
 import { fitDaleDrive } from './dale-drive.js';
@@ -256,7 +256,8 @@ export class World {
     withKerbParking(this.course); // kerb-parking.js: downtown parking lanes from the street photos, after every street survey
     correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
     const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
-    const vegetation = settleUnseenConifers(this.course, planted); // dec21b-trees.js: the survey called too many broadleaf trees conifers
+    // dec21b-trees.js: the survey called too many broadleaf trees conifers, and marked some on driveways
+    const vegetation = clearSurveyedDrives(this.course, settleUnseenConifers(this.course, planted));
     this.trees = vegetation.trees;
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;
@@ -279,7 +280,7 @@ export class World {
     this._streetSurfaces = [
       ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
-        .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
+        .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
       ...(this.course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),

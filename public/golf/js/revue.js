@@ -124,6 +124,17 @@ const LOOKS = {
       suit: 0x0fb4d0, trim: 0xb040ff, glove: 0x0fb4d0, gloveLen: 'opera', boot: 0xf0f0ff, bootLen: 'knee', stock: 0x10303a, neck: 'high',
       skirt: 'peplum', skirtCol: 0x6020c0, layer: 'jacket', layerCol: 0xe8f6ff },
   ],
+  gilt: [
+    { name: 'Sable', age: 32, s: 1.01, skin: 0x9a6548, hair: 0x1b120e, hairStyle: 'wave', eyes: 0x3a2416, lips: 0x9a1a30, shadow: 0x2a3a2a,
+      suit: 0x145c3a, trim: 0xf0cc70, glove: 0xf0cc70, gloveLen: 'opera', boot: 0x12100c, bootLen: 'thigh', stock: 0x1a1a16, neck: 'sweetheart',
+      skirt: 'fringe', skirtCol: 0xf0cc70, layer: 'cape', layerCol: 0x0b2a1e },
+    { name: 'Cordelia', age: 35, s: 1.0, skin: 0xe6bfa0, hair: 0x6a4a1e, hairStyle: 'pony', eyes: 0x335a44, lips: 0xa01838, shadow: 0x4a3a1e,
+      suit: 0xc79a3a, trim: 0x11251c, glove: 0xc79a3a, gloveLen: 'wrist', boot: 0x11251c, bootLen: 'knee', stock: null, neck: 'halter',
+      skirt: 'peplum', skirtCol: 0x11251c, layer: 'boa', layerCol: 0xf5e6c0 },
+    { name: 'Ivy', age: 28, s: 0.99, skin: 0xf0cdb4, hair: 0x15151c, hairStyle: 'bob', eyes: 0x4a6a3a, lips: 0xb01840, shadow: 0x2a4a3a,
+      suit: 0x111111, trim: 0xd9b45a, glove: 0x145c3a, gloveLen: 'opera', boot: 0x111111, bootLen: 'knee', stock: 0x2a2620, neck: 'high',
+      skirt: 'tulle', skirtCol: 0x0b2a1e, layer: 'jacket', layerCol: 0x145c3a },
+  ],
 };
 function palette(look) {
   const k = { ...look };
@@ -620,12 +631,12 @@ function stageContacts(group, performers) {
 }
 
 export function createRevue(layout = {}) {
-  const venue = layout.nightclub === 'glow' ? 'glow' : 'rail';
+  const venue = LOOKS[layout.nightclub] ? layout.nightclub : 'rail';
   const group = new THREE.Group(); group.name = `revue-${venue}`;
   const performers = LOOKS[venue].map((look, i) => buildPerformer(look, i, venue));
   performers.forEach((pf, i) => { pf.root.position.set(REVUE_POLES[i][0], STAGE_TOP, REVUE_POLES[i][1]); group.add(pf.root); });
   // Afterglow hits land hard on the beat; The Velvet Rail lingers between beats.
-  const swing = venue === 'glow' ? -0.075 : 0.06;
+  const swing = venue === 'glow' ? -0.075 : venue === 'gilt' ? -0.02 : 0.06;
   const updateContacts = stageContacts(group, performers);
   group.userData.revue = { venue, performers };
   function update(time = 0, beat = 0, tip = 0) {

@@ -7,6 +7,7 @@
 // left while facing each wall (left wall: from the back corner, right wall:
 // from the front corner).
 import { frontage as csFrontage, applyStreetFit as csApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: csWhite, sash: csSash, door: csDoor, drain: csDrain, porch: csPorch,
   garage: csGarage, cladding: csCladding, bed: csBed, bush: csBush } = csFrontage;
@@ -453,15 +454,16 @@ csSurvey('Jackson Street', [687.2, 1738.4], [
   // shutters, a blue-roofed porch on white posts with a white rail, a
   // blue-framed lattice skirt and blue steps at the west end (4220, 4222, 4231).
   [889407119, [4220, 4222, 4231], {
-    style: csMetal('#efefeb', '#4b6a98', csWhite, .45),
-    fit: csBase(.7, '#a6a39b'),
-    add: [csPorch(0, 1, 2.3, 'shed', 4, { hipped: true, postWidth: .16, roofRise: .45, colour: csWhite, railing: [0, .88],
-        roofColour: '#3f62a3', skirt: 'lattice', skirtColour: '#2f4f8a', deckColour: '#8f8a80', stepAt: .94, stepRailColour: '#2f4f8a' }),
+    style: { ...csMetal('#efefeb', '#4b6a98', csWhite, .45), roofColour: '#a7b1b8' },
+    fit: { ...csBase(.7, '#a6a39b'), parts: sections(-1.5708, 235.7, [689.28, 1765.21, 7.1, 10.6, 6.9, 9.75, 'hip', 'd']) },
+    add: [csPorch(0, 1, 2.3, 'shed', 4, { hipped: true, postWidth: .16, roofRise: .8, colour: csWhite, railing: [0, .88],
+        roofColour: '#b6bfc4', skirt: 'lattice', skirtColour: '#e9e9e4', deckColour: '#8f8a80', stepAt: .94, stepRailColour: '#e9e9e4', eave: 2.75, datum: 235.7 }),
       csSash(.16, .85, '#2a3a5e', .8, 1.4), csDoor(.45, '#efefeb', .6), csSash(.74, .85, '#2a3a5e', .8, 1.4),
       csSash(.3, .85, '#2a3a5e', 3.2, 1.25), csSash(.75, .85, '#2a3a5e', 3.2, 1.25),
       csDrain(.01), csDrain(.99), ...csLights('left', [.3, .65], .8, 3.2, 1.25), ...csLights('right', [.3, .65], .8, 3.2, 1.25)],
     planting: [csBush(.6, 1.2, .9, '#4d6a2f', .5)],
     entryWalk: csWalk([[682.9, 1754.0], [682.9, 1750.0], [682.9, 1746.6]]),
+    outline: [[692.83, 1770.51], [685.73, 1770.51], [685.73, 1759.91], [692.83, 1759.91]],
   }],
 ]);
 
@@ -593,7 +595,7 @@ csSurvey('Clay Street', [821.5, 1839.3], [
   // single garage door at the west end; a long hedge across the front (3159, 3160).
   [193300267, [3159, 3160], {
     style: { ...csSiding('#ebe5d2', '#77797a'), roof: 'hip', form: 'ranch' },
-    fit: csBase(.3, '#a6a39b'),
+    fit: { ...csBase(.3, '#a6a39b'), parts: sections(-1.436, 233.66, [817.95, 1859.69, 16.5, 7.5, 3.04, 4.19]) },
     add: [{ ...csSash(.12, 1.3, null, .8, 1.25), panes: [2, 1] }, { ...csSash(.3, 1.3, null, .8, 1.25), panes: [2, 1] },
       { ...csSash(.5, 1.3, null, .8, 1.25), panes: [2, 1] }, csSash(.58, .55, null, .9, 1.15), csDoor(.67, '#efefeb', .5),
       csPorch(.61, .74, 1.4, 'shed', 2, { postWidth: .1, roofRise: .25, colour: csWhite, deckColour: '#9a968e' }),

@@ -235,11 +235,15 @@ export class RiverAir {
     r.input.unlock();
     r.input.keys.clear();
     r.hud.visible = false;
-    r.touch?.setMode('vehicle', 'Return', 'plane');
     r.touch?.setCombat({ show: false });
-    r.touch?.showButton('horn', false);
+    this.touchButtons();
     r.updateCityAudio(null, false);
     this.active = true;
+  }
+  /** The leave button says what it does now; in the air it bails out, so touch.js makes it a long press. */
+  touchButtons() {
+    const f = this.state, high = !!f.manual && f.phase === 'cruise' && f.altitude > 16;
+    this.r.touch?.setMode('vehicle', !f.manual ? 'End flight' : high ? 'Jump out' : 'Get out', 'plane', null, { guard: high });
   }
   end(reason = null) {
     if (!this.active) return;
@@ -334,6 +338,7 @@ export class RiverAir {
     // button or End flight still leave it.
     if (i.pause) return r.setPaused?.(true);
     this.run = !!i.run;
+    this.touchButtons();
     if (bail) {
       if (!manual) return this.end();
       if (canLeave(f)) return this.exit();

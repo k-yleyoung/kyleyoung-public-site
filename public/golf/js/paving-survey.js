@@ -2,6 +2,10 @@
 // photos (tools/golf/paving). One row a piece in paving-survey-data.js; this module turns the rows into the paving the
 // rest of the game already knows: `features.surveyedPavement`, `building.driveway` and `building.entryWalk`.
 import { PAVING_ROWS, PAVING_TREES } from './paving-survey-data.js';
+import { clearPaving, stripPolygon } from './paving-clear.js';
+import { inside } from './kerb-parking.js';
+
+export { stripPolygon };
 
 const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VALUE = new Map([...DIGITS].map((c, i) => [c, i]));
@@ -53,18 +57,6 @@ const FINISH = {
 };
 const finish = (letter, shade) => ({ material: FINISH[letter].material, colour: FINISH[letter].colours[shade] });
 
-/** Both edges of a strip of given widths along a path, as one ring. */
-export function stripPolygon(path, widths) {
-  const left = [], right = [];
-  path.forEach(([x, z], i) => {
-    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, h = widths[i] / 2;
-    const nx = (a[1] - b[1]) / l * h, nz = (b[0] - a[0]) / l * h;
-    left.push([x + nx, z + nz]);
-    right.push([x - nx, z - nz]);
-  });
-  return [...left, ...right.reverse()];
-}
 
 const SIDEWALK_WIDTH = 1.35;
 
@@ -99,30 +91,45 @@ const hasWalk = b => !!(b.entryWalk || b.entryWalks?.length);
 export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const course = world.course;
   if (!course.outerEastAtlas) return; // the full town only
-  const pavement = [], owned = new Map();
+  clearRoofEdges(world);
+  const pavement = [], owned = new Map(), strips = [];
   for (const row of rows) {
     const { kind, material, colour } = row;
     if (kind === 'l') pavement.push({ poly: row.poly, ...(row.holes ? { holes: row.holes } : {}), material, colour, driveable: true, venueLot: true, source: SOURCE });
-    else if (kind === 'k') pavement.push({ poly: row.poly, material, colour, driveable: true, source: SOURCE, lane: { outer: row.outer, side: row.side } });
-    else if (kind === 's') pavement.push({ poly: row.poly, material, colour, traction: 'path', source: SOURCE, lift: 0.045 });
+    else if (kind === 'k') pavement.push({ poly: row.poly, material, colour, driveable: true, source: SOURCE, broad: true, lane: { outer: row.outer, side: row.side } });
+    else if (kind === 's') pavement.push({ poly: row.poly, material, colour, traction: 'path', source: SOURCE, broad: true, lift: 0.045 });
     else {
-      const drive = kind === 'd' || kind === 'D', spec = { path: row.path, widths: row.widths, material, source: SOURCE };
-      if (row.id == null) pavement.push({ poly: stripPolygon(row.path, row.widths), material, colour, source: SOURCE, lift: drive ? 0.052 : 0.05, ...(drive ? { driveable: true } : { traction: 'path' }) });
-      else { const own = owned.get(row.id) ?? {}; owned.set(row.id, { ...own, [drive ? 'driveway' : 'entryWalk']: spec, [drive ? 'likelyDrive' : 'likelyWalk']: row.likely }); }
+      const drive = kind === 'd' || kind === 'D', spec = { path: row.path, widths: row.widths, material, source: SOURCE, ...(row.likely ? { likely: true } : {}) };
+      const use = drive ? 'drive' : 'walk';
+      if (row.id == null) strips.push({ use, spec, row, poly: stripPolygon(row.path, row.widths) });
+      else { const own = owned.get(row.id) ?? {}; owned.set(row.id, { ...own, [use]: spec }); }
     }
   }
-  course.buildings = course.buildings.map(b => {
+  // Which houses take their traced drive or walk: never one that has its own.
+  for (const b of course.buildings) {
     const own = b.kind === 'house' && owned.get(b.id);
-    if (!own) return b;
-    const plain = plainHouse(b), fitted = { ...b };
-    if (own.driveway && !hasDrive(b) && (!own.likelyDrive || plain)) fitted.driveway = own.driveway;
-    if (own.entryWalk && !hasWalk(b) && (!own.likelyWalk || plain)) fitted.entryWalk = own.entryWalk;
-    return fitted.driveway === b.driveway && fitted.entryWalk === b.entryWalk ? b : fitted;
+    if (!own) continue;
+    const plain = plainHouse(b);
+    for (const use of ['drive', 'walk']) {
+      const spec = own[use];
+      if (spec && !(use === 'drive' ? hasDrive(b) : hasWalk(b)) && (!spec.likely || plain)) strips.push({ use, spec, house: b.id, poly: stripPolygon(spec.path, spec.widths) });
+    }
+  }
+  const cleared = clearPaving(world, pavement, strips, SOURCE), laid = new Map();
+  strips.forEach(({ use, row, house }, i) => {
+    const spec = cleared.specs[i];
+    if (!spec) return;
+    if (house !== undefined) laid.set(house, { ...laid.get(house), [use === 'drive' ? 'driveway' : 'entryWalk']: spec });
+    else cleared.rows.push({ poly: stripPolygon(spec.path, spec.widths), material: row.material, colour: row.colour, source: SOURCE, broad: true,
+      ...(use === 'drive' ? { lift: 0.052, driveable: true } : { lift: 0.05, traction: 'path' }) });
   });
-  // Older rows that draw paving without saying so: feet, tyres and lawns read them as paving too.
-  const drawn = (course.features?.surveyedPavement ?? []).map(row => row.driveable || row.traction || !['asphalt', 'concrete', 'gravel'].includes(row.material) ? row : { ...row, traction: 'path' });
-  course.features = { ...course.features, surveyedPavement: [...drawn, ...pavement] };
-  clearRoofEdges(world);
+  course.buildings = course.buildings.map(b => (laid.has(b.id) && b.kind === 'house' ? { ...b, ...laid.get(b.id) } : b));
+  // Older rows that draw paving without saying so: feet, tyres and lawns read them as paving too. The edging of a
+  // planted bed (chips laid over it) stays a bed.
+  const older = course.features?.surveyedPavement ?? [], beds = older.filter(row => row.material === 'park-chips' && !row.traction && !row.driveable);
+  const bed = ({ poly }) => beds.some(b => inside(poly.reduce((sum, p) => sum + p[0], 0) / poly.length, poly.reduce((sum, p) => sum + p[1], 0) / poly.length, b.poly));
+  const drawn = older.map(row => row.driveable || row.traction || !['asphalt', 'concrete', 'gravel'].includes(row.material) || bed(row) ? row : { ...row, traction: 'path' });
+  course.features = { ...course.features, surveyedPavement: [...drawn, ...cleared.rows] };
 }
 
 /** Scanned "trees" that are the edges of commercial roofs over paved ground: photos 4554 to 4559 show bare walls there. */

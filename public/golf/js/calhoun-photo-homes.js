@@ -5,6 +5,7 @@
 // (corner lots), it is placed on that physical face rather than re-labelling.
 // Not fitted: 987175151 (fully screened by the trees in 2532).
 import { frontage as chnFrontage, applyStreetFit as chnApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: chnWhite, sash: chnSash, door: chnDoor, lamp: chnLamp, drain: chnDrain,
   porch: chnPorch, cladding: chnCladding, bed: chnBed, bush: chnBush, siding: chnSiding } = chnFrontage;
@@ -148,8 +149,8 @@ chnSurvey('Calhoun Street', [846.62, 1546.77], [
   // chimney (2530/2533). Its shed-roof entry porch and brown-shuttered sashes
   // face Calhoun (north, viewer's left is east); a tall hedge fills the corner.
   [293335930, [2530, 2533], {
-    style: chnSiding('#d6c9a6', '#6e6a62'),
-    fit: { foundation: { height: .5, material: 'concrete', colour: '#9a968c' } },
+    style: { ...chnSiding('#d6c9a6', '#6e6a62'), form: 'two-storey', roofColour: '#8a7a63' },
+    fit: { foundation: { height: .5, material: 'concrete', colour: '#9a968c' }, parts: sections(3.1382, 240.88, [864.47, 1569.24, 11.3, 9.6, 6.5, 9.2, 'hip']) },
     add: [chnPorch(.03, .4, 2.0, 'shed', 3, { face: 'left', roofRise: .35, postWidth: .14, colour: chnWhite,
         postColour: chnWhite, roofColour: '#6e6a62', deckColour: '#8d877d' }),
       chnDoor(.22, '#6a4a38', .45, 'left'), chnLamp(.3, 'left'),
@@ -159,8 +160,11 @@ chnSurvey('Calhoun Street', [846.62, 1546.77], [
       ...chnLights('front', [.3, .72], .9, 1.0, 1.35, chnBrown),
       ...chnLights('front', [.3, .72], .9, 3.6, 1.2, chnBrown),
       ...chnLights('right', [.3, .7], .9, 1.0, 1.3), ...chnLights('back', [.4], .9, 3.6, 1.2),
-      chnDrain(.01), chnDrain(.99), chnDrain(.01, 'left')],
+      chnDrain(.01), chnDrain(.99), chnDrain(.01, 'left'),
+      chnPorch(.02, .98, 2.6, 'shed', 3, { face: 'right', roofRise: .35, railing: true, postWidth: .12, colour: '#9a7a58', postColour: '#9a7a58',
+        roofColour: '#8a7a63', deckColour: '#9a7a58', stepAt: .06 })],
     planting: [chnBush(.1, 2.6, 2.2, '#3f5d2c', 1.3), chnBush(.5, 2.0, 1.6, '#456331', 1.1)],
+    outline: [[869.25, 1563.57], [869.29, 1574.87], [859.69, 1574.9], [859.65, 1563.6]],
   }],
   // White two-storey house west of Woodward (2529). The ridge runs north-south
   // with the gable to Calhoun (paired upper sash, attic light), not across

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLUBS, launchFor, lieEffect, suggestClub, powerForCarry, puttPower, PUTT_MAX_SPEED } from '../../public/golf/js/clubs.js';
+import { CLUBS, fullCarry, launchFor, lieEffect, suggestClub, powerForCarry, puttPower, PUTT_MAX_SPEED, warmCarry, warmPutts } from '../../public/golf/js/clubs.js';
 import { simulateShot, BALL } from '../../public/golf/js/physics.js';
 import { SURFACE, YARD } from '../../public/golf/js/config.js';
 import { flatWorld, flatDist } from './physics-helpers.mjs';
@@ -107,4 +107,18 @@ test('a bad lie with an rng spreads shots out', () => {
   assert.ok(Math.max(...xs) - Math.min(...xs) > 0.03);
   const clean = launchFor('7I', { power: 1, aim: 0, lie: SURFACE.FAIRWAY, rng });
   assert.ok(Math.abs(clean.vel[0]) < 1e-9);
+});
+
+test('warming a table one shot at a time ends with the same table, however far it got', async () => {
+  const whole = await import('../../public/golf/js/clubs.js?whole');
+  let shots = 0;
+  while (!warmCarry('8I', SURFACE.ROUGH)) shots++;
+  assert.equal(shots, 22, 'one shot a call');
+  for (let i = 0; i < 7; i++) warmCarry('GW', SURFACE.ROUGH);
+  for (let i = 0; i < 9; i++) warmPutts();
+  for (const id of ['8I', 'GW']) {
+    assert.equal(fullCarry(id, SURFACE.ROUGH), whole.fullCarry(id, SURFACE.ROUGH));
+    for (const metres of [5, 40, 90, 200]) assert.equal(powerForCarry(id, metres, SURFACE.ROUGH), whole.powerForCarry(id, metres, SURFACE.ROUGH));
+  }
+  for (const metres of [0, 1, 6, 25]) assert.equal(puttPower(metres), whole.puttPower(metres));
 });

@@ -496,9 +496,15 @@ function foodOffice({M,detail,paint,base,fill,wall,grade,steel,zinc,black,tin,iv
     fill(x,z,base,w,d,y+h-base,c,M.METAL);
     fill(x,z,y+h,w+.29,d+.26,.123,steel,M.MEMBRANE);
   }
-  block(1050.46,3255.11,38.8,30.93,4.74,tin);
+  // The shop wing beside the office is buff brick (1848), with the taller steel buildings behind it.
+  const brick=paint('#ab8f63');
+  if(detail){
+    block(1050.46,3250.7,38.8,22.1,4.74,tin); block(1053.96,3266.2,31.8,8.95,4.74,tin);
+    fill(1034.4,3269,base,6.8,14.6,y+3.75-base,brick,M.BRICK); fill(1034.4,3269,y+3.75,7,14.8,.16,steel,M.MEMBRANE);
+  }else{
+    block(1050.46,3255.11,38.8,30.93,4.74,tin); fill(1034,3269,base,6.1,14.6,y+3.75-base,brick,M.BRICK);
+  }
   block(1062.8,3278.98,25.53,16.68,5.99,tin);
-  block(1034.02,3273.34,6.1,5.95,3.85,tin);
   block(1072.64,3250.5,8.3,20.45,4.64,tin);
   block(1074.08,3235.32,12.74,10.18,4.7,tin);
   block(1027.48,3249.06,7.49,25.23,3.46,wallTin);
@@ -515,6 +521,11 @@ function foodOffice({M,detail,paint,base,fill,wall,grade,steel,zinc,black,tin,iv
   f.box(2.71,2.26,2.11,.066,ivory,.061,.13);
   f.box(2.85,1.07,.076,.31,steel,.14,.135);
   f.label(10.89,2.44,1.02,.62,["McG's"],'#454744','#dbdcc5',.147);
+  // Three boards on the brick: menus, the round red McG's plate, and food service.
+  const shop=wall(1031,3269,-1,0,y);
+  shop.label(-4.9,2.25,4.3,.5,['Custom Menu Solutions'],'#2f5a40','#e9ecdf',.06);
+  shop.label(-1.25,2.0,2.5,.95,["McG's"],'#f6efe2','#a8322c',.07);
+  shop.label(3.1,2.25,5.1,.5,['Foodservice & Retail'],'#2f5a40','#e9ecdf',.06);
   const side=wall(1027.48,3261.675,0,1,y);
   side.window(1.33,.97,2.69,1.21,zinc);
   side.box(1.33,1.551,2.63,.047,zinc,.074,.123);

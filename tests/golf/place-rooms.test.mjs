@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import * as THREE from 'three';
+import { loadCityWorld } from '../../public/golf/js/world.js';
+import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
+import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { PLACE_KINDS, isMain, placeFor } from '../../public/golf/js/place-rooms.js';
+import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
+import { serviceVenue } from '../../public/golf/js/service-venues.js';
+import { newLook } from '../../public/golf/js/service-venue-menu.js';
+import { townStations } from '../../public/golf/js/town-stations.js';
+import { validLook } from '../../public/golf/js/appearance.js';
+import { warmInteriors } from '../../public/golf/js/interior-warmup.js';
+import { LAMPS, evenLamps } from '../../public/golf/js/interior-lights.js';
+
+const root = new URL('../../public/golf/data2/', import.meta.url);
+const world = await loadCityWorld(root.href, null, async (url) => new Response(await readFile(new URL(url))));
+const rooms = world.course.buildings.filter((b) => ['commercial', 'industrial', 'civic'].includes(b.kind) && canEnter(world, b))
+  .map((b) => ({ b, l: layoutFor(b, (b.id ?? 0) >>> 0) })).filter(({ l }) => l.place);
+
+test('every shop, office and hall is some kind of place, furnished and the same on each visit', () => {
+  assert.ok(rooms.length > 400, `${rooms.length} rooms`);
+  for (const { b, l } of rooms) {
+    assert.ok(l.place.key === 'typed' || Object.hasOwn(PLACE_KINDS, l.place.key), `${b.id} ${l.place.key}`);
+    const main = l.rooms.find((r, i) => isMain(l.place, r, i)), env = interiorEnv(l);
+    assert.ok(main, `${b.id} has a public room`);
+    assert.ok(l.props.filter((p) => Math.abs(p.x - main.x) < main.w / 2 && Math.abs(p.z - main.z) < main.d / 2).length >= 2, `${b.id} ${l.place.key} is bare`);
+    assert.equal(env.blocked(l.entry[0], l.entry[1], 0.3), false, `${b.id} opens onto furniture`);
+    assert.deepEqual(layoutFor(b, (b.id ?? 0) >>> 0), l);
+  }
+  const kinds = new Set(rooms.map(({ l }) => l.place.key));
+  assert.ok(kinds.size >= 30, `${kinds.size} kinds`);
+});
+
+test('one room of each kind builds whole, on two or three meshes, with sound numbers', () => {
+  const one = new Map(rooms.map((r) => [r.l.place.key === 'typed' ? r.l.venue : r.l.place.key, r]));
+  for (const [key, { b, l }] of one) {
+    const g = buildInterior(l, { world, exit: exitPoint(b), night: 0 });
+    let meshes = 0, tris = 0;
+    g.traverse((o) => { if (!o.isMesh) return; meshes++; const p = o.geometry.attributes.position; tris += p.count / 3; assert.ok(p.array.every(Number.isFinite), `${key} ${o.name}`); });
+    assert.ok(g.getObjectByName('Public room ceilings and lights'), key);
+    assert.ok(meshes <= 4, `${key} draws ${meshes} meshes`);
+    assert.ok(tris > 1500 && tris < 30000, `${key} has ${tris} triangles`);
+    disposeInterior(g);
+  }
+});
+
+test('each new counter sells something that can be paid for and used', () => {
+  let counters = 0;
+  for (const [key, spec] of Object.entries(SQUARE_VENUES)) {
+    if (!spec.place) continue;
+    counters++;
+    assert.equal(serviceVenue(key).food, spec.food);
+    const { b, l } = rooms.find((r) => r.b.id === spec.id), at = townStations(b, l, interiorEnv(l));
+    assert.equal(at.filter((p) => p.id === 'service-counter').length, 1, key);
+    for (const item of spec.food) {
+      assert.ok(Number.isInteger(item.price) && item.price > 0, item.id);
+      if (!item.wear && !item.hair) { assert.ok(item.health > 0, `${key} ${item.id} does nothing`); continue; }
+      const look = [2, 4, 1, 7], draft = newLook(item, look, { face: 0, outfit: -1, pack: false });
+      assert.ok(draft && validLook(draft.look), item.id);
+      assert.equal(draft.look[0], look[0], 'a shop never changes who the player is');
+      assert.notDeepEqual([draft.look, draft.style.outfit], [look, -1], item.id);
+    }
+  }
+  assert.equal(counters, 7);
+  assert.equal(newLook({ id: 'coffee', health: 5 }, [0, 0, 0, 0], {}), null);
+});
+
+test('plain buildings of one trade do not all look alike', () => {
+  const looks = (key) => new Set(rooms.filter((r) => r.l.place.key === key).map((r) => JSON.stringify([r.l.place.finish.wall, r.l.place.finish.floor])));
+  for (const key of ['office', 'clinic', 'insurance', 'cafe']) if (rooms.filter((r) => r.l.place.key === key).length > 6) assert.ok(looks(key).size > 1, key);
+  assert.equal(placeFor({ id: 5, kind: 'house' }, { kind: 'house' }), null);
+});
+
+test('rooms with lamps of their own count one of two numbers', () => {
+  const lamps = (g) => { let n = 0; g.traverse((o) => { if (o.isPointLight) n++; }); return n; };
+  const g = new THREE.Group(); assert.equal(lamps(evenLamps(g)), 0, 'a room lit by its ceiling needs none');
+  g.add(new THREE.PointLight()); assert.equal(lamps(evenLamps(g)), LAMPS[0]);
+  for (let i = 0; i < 3; i++) g.add(new THREE.PointLight()); assert.equal(lamps(evenLamps(g)), LAMPS[1]);
+  for (const { b, l } of world.course.buildings.filter((b) => ['kingdom', 'boji', 'roller'].includes(b.photoVenue)).map((b) => ({ b, l: layoutFor(b, b.id >>> 0) }))) {
+    const room = buildInterior(l, { world, exit: exitPoint(b), night: 0 }); assert.equal(lamps(room), LAMPS[0], `${b.venueName} keeps to the phone budget`); disposeInterior(room);
+  }
+});
+
+test('the warm-up compiles against the lit room scene and leaves nothing in it', async () => {
+  assert.equal(warmInteriors({}, new THREE.Scene(), null), null);
+  const scene = new THREE.Scene(), had = globalThis.document, seen = [], sets = [];
+  const pen = new Proxy({}, { set: () => true, get: (_, k) => /Gradient/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 9 })
+    : /ImageData/.test(k) ? (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) : () => {} });
+  globalThis.document ??= { createElement: () => ({ getContext: () => pen, style: {} }) };
+  try {
+    const target = {}; let now = target;
+    const renderer = { getRenderTarget: () => now, setRenderTarget: (t) => { now = t; }, compileAsync: async (s) => { let lamps = 0; s.traverse((o) => { if (o.material) seen.push(o.material); if (o.isPointLight) lamps++; }); sets.push(lamps); assert.equal(now, null); } };
+    const warm = warmInteriors(renderer, scene, new THREE.PerspectiveCamera());
+    assert.equal(await warm.ready, true);
+    assert.equal(scene.children.length, 0);
+    assert.equal(now, target);
+    assert.deepEqual(sets, [1, LAMPS[0] + 1, LAMPS[1] + 1, 2], 'plain rooms, rooms with a few or a lot of lamps, the clubs');
+    assert.ok(seen.length > 60, `${seen.length} materials`);
+  } finally { if (had === undefined) delete globalThis.document; }
+});
