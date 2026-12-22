@@ -99,6 +99,17 @@ test('surface, tone and stone survive packing into the vertex data', () => {
     assert.equal(Math.floor(z + 0.5), code);
     assert.ok(Math.abs((w - (w > 0.7 ? 1 : 0)) / 0.45 - tone) < 1e-5, `${surface} ${tone}: ${w}`);
   }
+  // The junction's byte: surface, tone and red stone of its widest street, unknown tones as zero.
+  const join = (extra) => {
+    const world = { heightAt: () => 0, course: { bounds: { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, junctions: [[-40, 0]], roads: [road({ a: 0, ...extra })] } };
+    const { group, dispose } = buildRoads(world, {}), code = group.children[0].geometry.attributes.aJoinSurface.getX(0);
+    dispose();
+    return code;
+  };
+  assert.equal(join({ surface: 'concrete' }), 1);
+  assert.equal(join({ surface: 'asphalt', tone: 0.01 }), 8, 'a black street is not an unknown one');
+  assert.equal(join({ surface: 'concrete', tone: 1 }), 1 + 8 * 15);
+  assert.equal(join({ id: 18570528, surface: 'asphalt', tone: 1 }), 128 + 8 * 15);
   const [red] = style({ id: 18570528, surface: 'asphalt' });
   assert.ok(Math.abs(red - 0.4) < 1e-6 && Math.floor(red + 0.5) === 0);
 });

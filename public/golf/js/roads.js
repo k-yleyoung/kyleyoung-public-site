@@ -102,8 +102,11 @@ export function surfaceOf(road) {
 // How far (m) the edge of each surface code frays past its mapped width where no kerb holds it.
 const FRAY = [0.17, 0.05, 0.3, 0.34, 0.24, 0.05];
 
-// A junction's surface code and its street's tone share one byte; tone 0 stands for the middle.
-const joinCode = (road) => surfaceOf(road) + 8 * (surfaceOf(road) === 5 ? 0 : Math.round(31 * (roadTone(road) ?? 0)));
+// One byte for a junction's paving: surface code, four bits of its street's tone (0: unknown, the middle) and one for red stone.
+function joinCode(road) {
+  const surf = surfaceOf(road), tone = surf === 5 ? null : roadTone(road);
+  return surf + 8 * (tone === null ? 0 : Math.max(1, Math.round(15 * tone))) + (surf !== 5 && roadRed(road) >= 0.5 ? 128 : 0);
+}
 
 /** Roads drawn as ribbons: the ground material covers service ways and lots, and surveyed drives have their own surfaces. */
 export function drawnRoads(course) {
@@ -427,8 +430,10 @@ export function buildRoads(world, tex) {
         float clearance = min(vRoad.z, vRoad.w);
         float paintFade = smoothstep(0.0, 2.5, clearance);
         float joinCode = floor((vRoad.z <= vRoad.w ? vJoinSurface.x : vJoinSurface.y) + 0.5);
+        float joinRed = step(127.5, joinCode);
+        joinCode -= 128.0 * joinRed;
         float joinTone = floor(joinCode * 0.125), join = joinCode - 8.0 * joinTone;
-        joinTone = joinTone < 0.5 ? 0.5 : joinTone / 31.0;
+        joinTone = joinTone < 0.5 ? 0.5 : joinTone / 15.0;
         vec2 uvWorld = (vWorld.xz - uWorld.xy) / uWorld.zw;
         vec2 worldStep = fwidth(vWorld.xz);
         float fw = max(max(worldStep.x, worldStep.y), 1e-4);
@@ -449,7 +454,7 @@ export function buildRoads(world, tex) {
         if (surf > 4.5 || join > 4.5) {
           brick = matBrick(style == 4.0 ? vWorld.xz : vec2(x, v), (1.0 - smoothstep(0.2, 0.8, abs(abs(x) - 0.5 * hw + 0.4) - 0.3)) * laneFade);
         }
-        float red = clamp((vStyle.z - surf) * 2.5, 0.0, 1.0);
+        float red = mix(0.65 * joinRed, clamp((vStyle.z - surf) * 2.5, 0.0, 1.0), paintFade);
         vec3 joined = pavement(join, tone, red, brick);
         vec3 finish = pavement(surf, tone, red, brick);
         if (surf > 4.5 && abs(vStyle.w) > 0.05 && style != 4.0) {

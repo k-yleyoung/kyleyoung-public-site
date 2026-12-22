@@ -10,6 +10,7 @@
 // Input (global): matCovers, 0 on county roads without sewers (no manholes or inlet grates).
 // Needs NOISE_GLSL, MAT_PBR_GLSL and the host's paving tile, tGrain.
 import { MAT_PAVING_GLSL } from './mat-paving.js';
+import { LOT_ASPHALT, PAVING, paveVec } from './paving-colours.js';
 
 export const MAT_ROAD_GLSL = /* glsl */ `
 float matRough, matF0, matHeight, matPool, matCavity, matCracks;
@@ -168,7 +169,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
         inside = (1.0 - smoothstep(-0.02 - fw, 0.02 + fw, sd)) * junction * near;
         // Most are old hot mix, a shade darker or paler than the street; a few are concrete.
         float kind = matHash(vec2(cellP, 77.0));
-        vec3 fill = kind < 0.16 ? vec3(0.36, 0.335, 0.295) * (1.0 + 0.35 * matP1.r) : col * (kind < 0.6 ? 0.78 : 1.14);
+        vec3 fill = kind < 0.16 ? ${paveVec(PAVING.concrete.map((v) => v * 0.9))} * (1.0 + 0.35 * matP1.r) : col * (kind < 0.6 ? 0.78 : 1.14);
         col = mix(col, fill, inside * 0.9);
         matHeight += inside * 0.005;
         float seam = matSeal(sd, fw) * junction * near * step(0.55, ph.z);
@@ -263,7 +264,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
       float patched = set * step(0.965, matHash(vec2(slabV, 13.0 + side))) * junction * near
         * (1.0 - smoothstep(-0.03, 0.03, max(cut.x, cut.y - 0.25) + 0.3 * matP3.g + 0.1 * matP2.g));
       float bump = 0.0;
-      col = mix(col, vec3(0.165, 0.153, 0.140) * matAsphalt(0.6, bump), patched);
+      col = mix(col, ${paveVec(LOT_ASPHALT.map((v) => v * 0.85))} * matAsphalt(0.6, bump), patched);
       matRough = mix(matRough, 0.86, patched);
     }
   } else if (surf < 3.5) {
