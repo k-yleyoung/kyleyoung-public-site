@@ -10,6 +10,8 @@ import { LAND_GRADE_GLSL } from '../../public/golf/js/land-grade.js';
 import { createFieldCrops } from '../../public/golf/js/field-crops.js';
 import { SCENIC_GLSL } from '../../public/golf/js/terrain.js';
 import { createTallGrass, groundContext, tallPlant } from '../../public/golf/js/grass.js';
+import { TURF, runwayFrame } from '../../public/golf/js/airport-ground-layout.js';
+import { SURFACE } from '../../public/golf/js/config.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -199,4 +201,21 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
     if (along > 0 && along < length && Math.abs(x * (bz - az) - z * (bx - ax)) / length < 0.12) fringe++;
   }
   assert.ok(fringe > length, `${fringe} tufts along ${length.toFixed(1)} m`);
+});
+
+test('the airfield is kept mown: no tall grass on its runways, beside its pavement or in front of its sign', () => {
+  const ctx = groundContext(world), tall = [];
+  const look = (what, x, z) => {
+    if (world.streetSurfaceAt(x, z) !== SURFACE.ROUGH) return;
+    for (const field of [0.3, 0.9]) if (tallPlant(ctx, x, z, 0.3, 0.5, field)) { tall.push(`${what} at ${x.toFixed(0)}, ${z.toFixed(0)}`); break; }
+  };
+  const main = runwayFrame(), turf = runwayFrame('2', '20', TURF);
+  for (let s = -40; s <= main.length + 30; s += 12) for (const t of [-55, -40, -25, -13, 13, 25, 40, 60, 80]) look('main runway', ...main.at(s, t));
+  for (let s = -10; s <= turf.length + 10; s += 12) for (const t of [-20, -10, 0, 10, 20]) look('grass runway', ...turf.at(s, t));
+  // Between the main apron and the taxiway, round the hangars, the park by the terminal and the lawn of the entrance sign.
+  for (const [x, z] of [[5220, 3386], [5240, 3400], [5210, 3360], [5110, 3240], [5130, 3350], [5040, 3460], [5230, 3590], [5210, 3600], [5270, 3630]]) look('grounds', x, z);
+  assert.deepEqual(tall.slice(0, 5), [], `${tall.length} places`);
+  for (const [x, z] of [[5230, 3590], [5210, 3600], [5270, 3630]]) assert.equal(ctx.field(x, z), 'mown', 'lawn, not corn, behind the entrance sign');
+  // The land beyond is hay and stands tall, as in the aerial of August 2024.
+  assert.ok(tallPlant(ctx, 5030, 2700, 0.3, 0.5, 0.9), 'hay between the runways');
 });

@@ -19,6 +19,7 @@ import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { vegUniforms, VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { createFieldCrops } from './field-crops.js';
 import { hasLandFields, landFields } from './land-fields.js';
+import { MOWN } from './airport-ground-layout.js';
 import { createThickets } from './veg-hedges.js';
 
 // One tuft per STEP cell. Every tuft has its own reach, between NEAR and FAR metres from the
@@ -859,6 +860,7 @@ export function groundContext(world) {
   if (Array.isArray(course.boundary) && course.boundary.length > 2) managedRings.push(course.boundary);
   for (const g of course.golfCourses ?? []) if (Array.isArray(g?.boundary) && g.boundary.length > 2) managedRings.push(g.boundary);
   for (const z of course.zones ?? []) if (Array.isArray(z?.poly) && z.poly.length > 2) managedRings.push(z.poly);
+  if (course.airportAtlas) managedRings.push(...MOWN);
   for (const ring of managedRings) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -952,7 +954,7 @@ export function groundContext(world) {
       for (const [l, t, r, b] of at('m', x, z) ?? []) if (x > l && x < r && z > t && z < b) return true;
       return false;
     },
-    /** Golf courses, school and church grounds, parks and cemeteries: kept mown. */
+    /** Golf courses, school and church grounds, parks, cemeteries and the airfield: kept mown. */
     managed(x, z) {
       for (const [px, pz] of at('p', x, z) ?? []) if ((x - px) ** 2 + (z - pz) ** 2 < MANAGED_RADIUS * MANAGED_RADIUS) return true;
       for (const ring of at('g', x, z) ?? []) if (insideRing(x, z, ring)) return true;
