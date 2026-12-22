@@ -1,9 +1,10 @@
 """A sidewalk that stops under a tree and goes on in the same line farther along is one sidewalk: the gap is laid too, unless
 the aerial shows lawn there or a street runs through. Reads and rewrites walklines.json (refine.py) and looks at the walks of
 the other surveys (kerbside.json) as well; adds { path, width, joined: metres }."""
-import json, numpy as np
+import json, os, numpy as np
 import city, refine, tidy
 FAR, NEAR = 120, 8   # metres: the longest gap, and the longest that needs no look at the aerial (a drive, a front walk)
+OPEN = np.array(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand-walks.json')))['open'])
 T = np.array(city.M['trees'], float).reshape(-1, 5); TREES = T[:, :2]; CROWN = T[:, 3]
 def outward(p):
     """The end of a line and the way it runs there, over its last 8 m."""
@@ -31,7 +32,7 @@ def main():
     walks = [w for w in json.load(open(city.W + '/walklines.json')) if not w.get('joined')]; other = json.load(open(city.W + '/kerbside.json'))['mapped']; lines = [w['path'] for w in walks] + other; ends = []
     for i, p in enumerate(lines):
         if len(p) > 1: ends += [(i, *outward(p)), (i, *outward(p[::-1]))]
-    P = np.array([e[1] for e in ends]); found = []; no = dict(street=0, laid=0, lawn=0); segs = np.array([[*a, *b] for p in lines for a, b in zip(p, p[1:])], float)
+    P = np.array([e[1] for e in ends]); found = []; no = dict(hand=0, street=0, laid=0, lawn=0); segs = np.array([[*a, *b] for p in lines for a, b in zip(p, p[1:])], float)
     for k, (i, a, u) in enumerate(ends):
         best = None
         for m in np.flatnonzero(np.hypot(*(P - a).T) < FAR):
@@ -45,6 +46,7 @@ def main():
     for (k, m), g in sorted(pairs.items(), key=lambda e: e[1]):
         i, a, _ = ends[k]; j, b, _ = ends[m]
         if i >= len(walks) and j >= len(walks): continue   # both another survey's: theirs to join
+        if np.hypot(*(OPEN - (a + b) / 2).T).min() < 3: no['hand'] += 1; continue
         if street_between(a, b): no['street'] += 1; continue
         if laid(a, b, segs) > .5: no['laid'] += 1; continue
         path = [a.round(2).tolist(), b.round(2).tolist()]; open_, seen = lawn(path) if g > NEAR else (0, 1)
