@@ -24,6 +24,7 @@ import { h as makeHudElement } from './hud-roam.js';
 import * as THREE from 'three';
 import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
+import { DrivePlay } from './drive-play.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { parkStreets } from './parked-streets.js';
 import { trafficLevel } from './town-clock.js';
@@ -262,6 +263,7 @@ export class Roam {
     this.driveLean = { pitch: 0, roll: 0 };
     this.chassis = new ChassisLean();
     this.driftChain = new DriftChain();
+    this.drivePlay = new DrivePlay(this); // the feel of speed (drive-play.js)
     this.driveHandbrake = false;
     this.seatMotion = null;
     this.impactAt = -1;
@@ -911,6 +913,7 @@ export class Roam {
       this.chassis.step(v, dt, { grip: surfaceGrip(this.systems.weather.wetness, this.roadSnow), feel: vehicleFeel(v) });
       this.driveLean.pitch = this.chassis.pitch;
       this.driveLean.roll = this.chassis.roll;
+      this.drivePlay.step(v, dt, this._othersNear);
     }
     v.moved = true;
     let impact = 0, strongest = null;
@@ -3030,6 +3033,7 @@ export class Roam {
       this.camera.rotateX(.056 * scale * Math.sin(32 * age));
       this.camera.rotateZ(.065 * scale * this.crashKick.side * Math.sin(26 * age));
     }
+    this.drivePlay.frame(dt);
     const v = this.seatedIn();
     this.updateWeatherView(dt, v);
     if (this.houseFire && !this.houseFire.update()) this.houseFire = null;
