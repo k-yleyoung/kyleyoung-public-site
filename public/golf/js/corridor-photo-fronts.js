@@ -739,50 +739,58 @@ function mccormickTanShop() {
   return { floorAt: [596.0, 3497.0], step: 0.05, groups: [shop.shell.data(), shop.far.data(), near.data()] };
 }
 
-// CPS Kitchen & Bath, Harvester Road (1850 principal). The tall north block
-// is red brick with a sage-green ribbed steel band to a flat roof; the
-// lower south wing has a grey shingle gable to the street with the CPS
-// letters; the entry bump between is cream under its own shingle gable,
-// with the white door and the KITCHEN & BATH SHOWROOM panel. Tall brick
-// chimney behind, flagpole on the lawn.
+// CPS Kitchen & Bath, Harvester Road (1850 from the north-east, 5810 from the
+// south-east). One long flat-roofed red-brick block with a sage-grey ribbed
+// steel band along the street side only; its short ends are brick to a thin
+// white coping, with a tall dark dock at the north and a glazed entry in cream
+// pilasters at the south. In front, a low brick wing under a tan steel gable
+// with the CPS letters, white panels between brick piers, and a small cream
+// piece under its own low slope on its north side. Square brick chimney.
 function cpsKitchenBath() {
   const g = grid([890.9, 3240.4], 0);
-  const brick = '#9a3f2f', green = '#9fa47c', shingle = '#77777a', cream = '#e1d9c6';
-  const north = rectShop(g, [0, 0, 12.8, 28.3], {
-    eave: 4.5, wall: brick, wallMat: 'BRICK', roofColour: '#8f8d88', roofMat: 'MEMBRANE', fascia: '#c9cbb4', ov: 0.05,
+  const brick = '#94483a', sage = '#a9a994', tan = '#b9ab97', cream = '#dcd8ca', dark = '#26282b';
+  const main = rectShop(g, [0, 0, 12.8, 43.0], {
+    eave: 4.5, wall: brick, wallMat: 'BRICK', roofColour: '#c9c4b8', roofMat: 'MEMBRANE', fascia: '#e4e4df', ov: 0.06,
   });
-  for (const f of Object.values(north.faces)) north.near.quad(f, -0.05, 3.1, f.L + 0.1, 1.4, 0.05, green, 'METAL');
-  const south = rectShop(g, [0, 28.3, 12.8, 43.0], {
-    eave: 2.9, wall: brick, wallMat: 'BRICK', roofColour: shingle, roofMat: 'SHINGLE', fascia: '#efede6', ov: 0.4,
-    roof: { type: 'gable', along: 'a', top: 4.6 }, gableColour: cream, gableMat: 'SIDING',
+  const { e: me, n: mn, s: ms } = main.faces;
+  main.near.quad(me, 0, 3.35, me.L, 1.13, 0.06, sage, 'METAL'); main.far.quad(me, 0, 3.35, me.L, 1.15, 0.06, sage, 'METAL');
+  main.near.box(mn, 7.2, 0, 3.2, 3.6, 0.06, 0.06, '#1c1c1e'); main.near.quad(mn, 7.4, 0, 2.8, 3.45, 0.07, dark);
+  // South entry: dark glass to 3.6 m between cream pilasters.
+  main.near.box(ms, 4.0, 0, 5.1, 3.75, 0.08, 0.08, cream); main.near.quad(ms, 4.75, 0.05, 3.5, 3.5, 0.09, '#1f2123');
+  for (const [u, w, y, h] of [[4.85, 1.05, 2.35, 1.1], [5.98, 1.05, 2.35, 1.1], [7.1, 1.05, 2.35, 1.1], [4.85, 1.05, 0.15, 2.1], [5.98, 1.05, 0.15, 2.1], [7.1, 1.05, 0.15, 2.1]]) main.near.quad(ms, u, y, w, h, 0.1, glass(0.4), 'GLASS');
+  const wing = rectShop(g, [12.8, 14.7, 17.9, 28.3], {
+    eave: 3.25, wall: brick, wallMat: 'BRICK', roofColour: tan, roofMat: 'METALROOF', fascia: '#d9d8cd', ov: 0.4,
+    roof: { type: 'gable', along: 'a', top: 5.1 }, gableColour: cream, gableMat: 'SIDING',
   });
-  const bump = rectShop(g, [12.8, 12.3, 17.9, 28.3], {
-    eave: 2.8, wall: cream, wallMat: 'SIDING', roofColour: shingle, roofMat: 'SHINGLE', fascia: '#efede6', ov: 0.35,
-    roof: { type: 'gable', along: 'a', top: 4.3 },
+  const we = wing.faces.e, ws = wing.faces.s;
+  wing.near.quad(we, 0, 3.0, we.L, 0.32, 0.05, sage, 'METAL');
+  wing.near.box(we, 2.2, 0.55, 3.05, 1.95, 0.05, 0.05, '#eef0ee'); wing.near.quad(we, 6.35, 0.05, 1.1, 2.2, 0.04, '#5a4a42'); wing.near.quad(we, 6.47, 0.55, 0.86, 1.6, 0.05, glass(0.45), 'GLASS');
+  wing.near.quad(we, 6.35, 2.25, 1.1, 0.72, 0.04, cream);
+  wing.near.quad(we, 8.05, 0.45, 4.95, 2.55, 0.04, cream); wing.near.quad(we, 8.15, 0.95, 1.75, 1.2, 0.05, dark); wing.near.quad(we, 8.22, 1.02, 0.78, 1.06, 0.06, glass(0.4), 'GLASS'); wing.near.quad(we, 9.05, 1.02, 0.78, 1.06, 0.06, glass(0.45), 'GLASS');
+  wing.near.label(we, 10.35, 2.25, 2.0, 0.42, 0.06, 'KITCHEN', '#262628').label(we, 10.45, 1.8, 1.8, 0.36, 0.06, '& BATH', '#262628').label(we, 10.15, 1.3, 2.5, 0.42, 0.06, 'SHOWROOM', '#262628');
+  wing.near.label(we, 5.95, 3.62, 1.7, 0.72, 0.06, 'CPS', '#232325');
+  for (const y of [3.78, 3.95, 4.12]) { wing.near.quad(we, 4.95 + (y > 4 ? 0.3 : y > 3.9 ? 0 : 0.2), y, 0.75, 0.035, 0.06, '#232325'); wing.near.quad(we, 7.85, y, 0.75 - (y > 4 ? 0.2 : 0), 0.035, 0.06, '#232325'); }
+  windowOn(wing.near, ws, 1.1, 1.0, 1.0, 1.2, '#e8e6de'); wing.near.box(ws, 3.0, 0.92, 1.85, 0.1, 0.08, 0.08, '#d8d4c8'); wing.near.quad(ws, 3.05, 1.02, 1.75, 1.15, 0.04, dark); wing.near.quad(ws, 3.12, 1.09, 1.61, 1.01, 0.05, glass(0.45), 'GLASS');
+  wing.near.box(ws, 4.9, 0, 0.12, 3.1, 0.12, 0.1, '#d8cfbf'); wing.near.box(wing.faces.n, 0.55, 0, 0.12, 3.1, 0.12, 0.1, '#d8cfbf');
+  // The cream piece north of the wing, its steel roof falling to the lawn.
+  const annex = rectShop(g, [12.8, 12.3, 15.9, 14.7], {
+    eave: 3.0, wall: cream, wallMat: 'SIDING', roofColour: tan, roofMat: 'METALROOF', fascia: '#d9d8cd', ov: 0.2, roof: { type: 'shed', high: 'w', top: 3.55 },
   });
-  const be = bump.faces.e, se = south.faces.e;
-  doorOn(bump.near, be, 6.6, 1.0, 2.2, '#f2f1ec');
-  bump.near.quad(be, 6.7, 0.9, 0.8, 1.2, 0.05, glass(0.3), 'GLASS');
-  bump.near.box(be, 8.2, 0.9, 0.9, 1.3, 0.05, 0.04, '#f4f3ef');
-  bump.near.label(be, 8.25, 1.6, 0.8, 0.5, 0.06, 'KITCHEN & BATH', '#7a2a24');
-  bump.near.label(be, 8.25, 1.05, 0.8, 0.4, 0.06, 'SHOWROOM', '#7a2a24');
-  windowOn(bump.near, be, 2.0, 0.9, 1.4, 1.2, '#efede6');
-  windowOn(bump.near, be, 12.0, 0.9, 1.4, 1.2, '#efede6');
-  windowOn(south.near, se, 3.2, 0.8, 1.1, 1.3, '#efede6');
-  windowOn(south.near, se, 10.4, 0.8, 1.1, 1.3, '#efede6');
-  south.near.label(se, 6.3, 3.25, 2.1, 0.7, 0.06, 'CPS', '#8a2c24');
-  doorOn(north.near, north.faces.n, 1.2, 1.0, 2.2, '#3f3a36');
+  const an = annex.faces.n, ae = annex.faces.e;
+  annex.near.quad(an, 0, 0, an.L, 0.75, 0.04, sage, 'METAL').quad(ae, 0, 0, ae.L, 0.75, 0.04, sage, 'METAL');
+  annex.near.box(an, 0.75, 0.8, 1.35, 2.1, 0.05, 0.05, '#35393f').quad(an, 0.82, 0.87, 1.21, 1.96, 0.06, '#f0f1ef').label(an, 0.98, 1.35, 0.9, 0.34, 0.07, 'CPS', '#2b3340').label(an, 0.92, 1.92, 1.0, 0.18, 0.07, 'KITCHEN & BATH', '#2b3340');
+  annex.near.quad(ae, 0.55, 1.2, 0.95, 1.2, 0.04, dark).quad(ae, 0.62, 1.27, 0.81, 1.06, 0.05, glass(0.45), 'GLASS').box(ae, 1.55, 0.1, 0.8, 1.1, 0.75, 0.7, '#dcddd8', 'METAL');
   const extra = group();
-  const [cx, cz] = g(6.0, 21.5);
-  extra.post(cx, cz, 0.85, 4.0, 9.6, brick, 'BRICK');
-  extra.post(cx, cz, 0.95, 9.6, 9.75, '#8e8a82', 'CONCRETE');
+  const [cx, cz] = g(7.6, 15.2);
+  extra.post(cx, cz, 0.95, 4.0, 10.4, brick, 'BRICK');
+  extra.post(cx, cz, 1.05, 10.4, 10.55, '#8e8a82', 'CONCRETE');
   const flag = group({ near: true, at: [915.5, 3262.0] });
   flag.post(915.5, 3262.0, 0.1, -0.2, 8.5, '#d4d6d6', 'METAL');
   const cloth = frame([915.56, 3262.0], [915.7, 3263.8]);
   for (let i = 0; i < 5; i++) flag.quad(cloth, 0, 7.3 + i * 0.22, cloth.L, 0.22, 0, i % 2 ? '#efefe9' : '#b8323a');
   flag.quad(cloth, 0, 7.85, 0.75, 0.55, 0.01, '#2b3a67');
-  return { floorAt: [897.0, 3262.0], step: 0.05, groups: [north.shell.data(), north.far.data(), north.near.data(),
-    south.shell.data(), south.far.data(), south.near.data(), bump.shell.data(), bump.far.data(), bump.near.data(), extra.data(), flag.data()] };
+  return { floorAt: [897.0, 3262.0], step: 0.05, groups: [main.shell.data(), main.far.data(), main.near.data(),
+    wing.shell.data(), wing.far.data(), wing.near.data(), annex.shell.data(), annex.far.data(), annex.near.data(), extra.data(), flag.data()] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1214,7 +1222,7 @@ function hickoryRedShop() {
   overheadOn(near, e, 3.62, 4.36, 3.6, '#f4f4f1', red);
   doorOn(near, e, 8.06, 1.0, 2.05, '#f4f4f1');
   near.box(e, 8.0, 2.05, 1.12, 0.06, 0.06, 0.06, red);
-  boardOn(near, e, 8.12, 2.3, 0.85, 0.16, '#f6f6f2', ['85 HICKORY ST'], '#222222', 0.04);
+  boardOn(near, e, 8.12, 2.3, 0.85, 0.16, '#f6f6f2', ['HICKORY ST'], '#222222', 0.04);
   near.box(e, 5.9, 3.95, 0.22, 0.26, 0.18, 0.16, '#3d3d3b');
   return site([-150.0, 2418.0], shop);
 }
@@ -1803,7 +1811,7 @@ siteSurvey(264701126, 'McCormick Street', [756.1, 3458.8], [1820, 1819, 665], mc
 siteSurvey(515083311, 'McCormick Street', [695.4, 3459.1], [1824], mccormickCanopyShop, 'metal-shop');
 siteSurvey(214225917, 'McCormick Street', [634.5, 3459.4], [1828, 1831], mccormickBlueShop, 'metal-shop');
 siteSurvey(529816449, 'McCormick Street', [572.9, 3459.9], [1831, 1828], mccormickTanShop, 'metal-shop');
-siteSurvey(402009066, 'Harvester Road', [927.1, 3235.9], [1850], cpsKitchenBath, 'showroom');
+siteSurvey(402009066, 'Harvester Road', [927.1, 3235.9], [1850, 5810], cpsKitchenBath, 'showroom');
 siteSurvey(840005546, 'Liv 238', [875.4, 2964.0], [1860, 1858], rowSite([859.8, 2928.6], eliteWest), 'storage-row');
 siteSurvey(553133720, 'Liv 238', [875.4, 2964.0], [1860], rowSite([906.1, 2932.6], eliteSouth), 'storage-row');
 siteSurvey(680973619, 'Liv 238', [875.4, 2964.0], [1860], rowSite([908.0, 2946.0], eliteFront), 'storage-row');

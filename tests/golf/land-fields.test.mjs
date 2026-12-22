@@ -162,11 +162,30 @@ test('grass stands in seed in pasture and hay, tall on margins, and is left alon
   }
   let margins = 0, tall = 0;
   for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
-    if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;
+    if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z)) continue;
+    if (ctx.road(x, z).edge < 15 || ctx.field(x, z) === 'mown') continue; // towards a road the edge is mown: photos 4057 and 0357
     margins++;
     if (tallPlant(ctx, x, z, 0.3, 0.5, 0)?.height > 0.5) tall++;
   }
   assert.ok(margins > 100 && tall === margins, `${tall} of ${margins}`);
+  // What street photos show, by place and heading: mown ground, and grass left to grow.
+  const share = ([px, pz, heading]) => {
+    let tall = 0, spots = 0;
+    for (let a = -24; a <= 24; a += 4) for (let d = 6; d < 45; d *= 1.15) {
+      const t = (heading + a) * Math.PI / 180, x = px + Math.sin(t) * d, z = pz - Math.cos(t) * d;
+      spots++;
+      if (tallPlant(ctx, x, z, 0.5, 0.5, 0.6)) tall++;
+    }
+    return tall / spots;
+  };
+  // 4066, 3796, 3602, 5741, 4070, 4016
+  for (const at of [[163, -1219, 104], [1305, -209, 270], [-141, -1594, 74], [-345, -2764, 309], [150, -1160, 99], [168, -1097, 8]]) {
+    assert.ok(share(at) < 0.03, `${share(at).toFixed(2)} of the mown ground at ${at} stands tall`);
+  }
+  // 3751 and 3757 along the big pasture, 3767 along the hayfield, 0629
+  for (const at of [[1304, -865, 90], [1304, -806, 90], [1303, -660, 90], [1866, 3192, 270]]) {
+    assert.ok(share(at) > 0.4, `${share(at).toFixed(2)} of the meadow at ${at}`);
+  }
   // A house with a surveyed yard fence has a low fringe standing within a hand of it.
   const yard = world.course.buildings.find(b => b.id === 553603176);
   const { path } = yard.fit.features.find(f => f.kind === 'board-fence');

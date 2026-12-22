@@ -861,14 +861,18 @@ vec3 matFacadeSheen(vec3 col, vec3 N, vec3 V, float direct, float diffuse, float
   vec3 R = reflect(-V, N);
   vec3 env = matEnvironment(R, mfRough, matSky(R, mfRough));
   env = mix(env, uHorizon * vec3(0.20, 0.23, 0.20), 0.85 * matSkyline(R, mfRough));
-  #ifndef MAT_NO_PUDDLE_BLOCK
+  // Walls leave out the two loops for puddles, which cost them about 2 ms a frame just by being in
+  // the program, wet or dry. Their wet steps and porches still mirror the sky.
+  #if !defined(MAT_WALLS) && !defined(MAT_NO_PUDDLE_BLOCK)
   if (mfPuddle > 0.02 && dist < 44.0) env = puddleBlock(vWorld + vec3(0.0, 0.02, 0.0), R, env, dist);
   #endif
   env *= mix(0.45, 1.0, skyOpen) * (1.0 - 0.85 * uNight) * (1.0 - 0.6 * mfCavity);
   vec3 k = clamp(F * gloss, 0.0, 1.0);
   vec3 lit = mfMetal > 0.0 ? col + env * k * mfMetal + (env - col) * k * (1.0 - mfMetal) : mix(col, env, k);
+  #ifndef MAT_WALLS
   // Night: lamps and headlights in wet paving.
   if (mfPool >= 0.0 && uNight > 0.02) lit += matLampStreaks(vWorld, N, V, mfRough, clamp(uWetness, 0.0, 1.0) * uNight);
+  #endif
   return lit;
 }
 `;
