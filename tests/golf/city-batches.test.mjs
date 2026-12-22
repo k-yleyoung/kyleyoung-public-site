@@ -183,3 +183,23 @@ test('several visible stretches go out in one draw call, and only for the mesh t
   assert.deepEqual({ ...mesh.geometry.drawRange }, { start: seen[0].start, count: seen.at(-1).end - seen[0].start });
   mesh.geometry.dispose();
 });
+
+test('a block with no piece in sight takes no draw call, whatever its own box says', () => {
+  const near = panel(-40, -60, 0), far = panel(40, -60, 1), spans = [], uHide = { value: 0 };
+  addBatch(spans, 6, 1); addBatch(spans, 12, 2);
+  const mesh = new Mesh(GeoBuffer.geometryFromParts([near, far]), { uniforms: { uHide } }), camera = new PerspectiveCamera(30, 1, .05, 500);
+  batchCityMesh(mesh, spans);
+  const between = aim(camera, 0, 0, 0, -1);
+  assert.ok(between.intersectsBox(mesh.geometry.boundingBox), 'its box is in the picture');
+  assert.equal(mesh.intersectsFrustum(between), false);
+  const left = aim(camera, 0, 0, -.55, -.83);
+  assert.equal(mesh.intersectsFrustum(left), true);
+  uHide.value = 1; // drawn in detail by another block instead
+  assert.equal(mesh.intersectsFrustum(left), false);
+  uHide.value = 2;
+  assert.equal(mesh.intersectsFrustum(left), true);
+  uHide.value = 0;
+  mesh.position.x = 80; mesh.updateMatrixWorld(); // not in world coordinates: only its own box counts
+  assert.equal(mesh.intersectsFrustum(aim(camera, 80, 0, 0, -1)), true);
+  mesh.geometry.dispose();
+});

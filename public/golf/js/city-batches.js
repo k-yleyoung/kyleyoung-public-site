@@ -1,13 +1,14 @@
 // Static city meshes still use one draw per cell or tile. Keep contiguous
 // ranges together so the camera can pick the ones in sight, and each sun cascade
 // can skip the ends of the index buffer, without rewriting or uploading indices.
-import { Box3, Frustum, Matrix4, Sphere, Vector3 } from 'three';
+import { Box3, Frustum, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 import { hiddenBox } from './behind-buildings.js';
 import { finish } from './stream-work.js';
 
 const batches = new WeakMap();
 const clip = new Matrix4();
 const planes = new Frustum();
+const identity = new Matrix4();
 const eye = new Vector3();
 
 // Morton order keeps adjacent street furniture together in both axes.
@@ -120,6 +121,15 @@ function drawVisible(renderer, _scene, camera) {
 
 function drawn() { pieces = 0; }
 
+// A block's own box can be in sight while none of its pieces is. A draw call of no triangles costs as much as any other.
+function anyInSight(frustum) {
+  if (!Mesh.prototype.intersectsFrustum.call(this, frustum)) return false; // with what stands behind buildings left out
+  if (!this.matrixWorld.equals(identity)) return true;
+  const hidden = this.material.uniforms?.uHide?.value ?? 0;
+  for (const { mask, from, box } of batches.get(this).parts) if (!from && !(mask & hidden) && frustum.intersectsBox(box) && !hiddenBox(box)) return true;
+  return false;
+}
+
 export function batchCityMesh(mesh, parts) { finish(batchSteps(mesh, parts)); }
 
 /** The same, in slices for a block that streams in: pauses after every 30,000 corners. */
@@ -150,11 +160,11 @@ export function* batchSteps(mesh, parts) {
   batches.set(mesh, { parts, start: 0, count: index.count });
   mesh.onBeforeRender = drawVisible;
   mesh.onAfterRender = drawn;
+  mesh.intersectsFrustum = anyInSight;
 }
 
 // Only the world-space static meshes opt in. Shadows must never inherit
 // geometry.drawRange from the last colour pass (including mirror cameras).
-const identity = new Matrix4();
 export function shadowBatch(mesh, frustum) {
   const data = batches.get(mesh);
   if (!data || !mesh.matrixWorld.equals(identity)) return null;
