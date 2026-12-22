@@ -5,6 +5,22 @@ from PIL import Image, ImageDraw
 W=os.environ.get('PAVING_DIR','/tmp/paving')+'/before'
 G=os.path.dirname(os.path.abspath(__file__))+'/../../../public/golf/data2/'
 M=json.load(open(W+'/world.json')); PX=3
+# The picture lies a little beside the road map (shift.py): a place in the game is looked up that much farther east and south.
+_s=os.path.dirname(os.path.abspath(__file__))+'/shift.json'; SHIFT=json.load(open(_s)) if os.path.exists(_s) and not os.environ.get('PAVING_RAW') else {}
+for t in M['tiles']:
+    if t.get('photoZ') is None: t['photoZ']=t['row']*256-1900
+    e,s=SHIFT.get(t['file'],(0,0)); t['photoX']-=e; t['photoZ']-=s
+leaf_off=lambda t: t['file'].startswith(('downtown/','outer-south/'))
+def tile_at(x,z): return min(M['tiles'],key=lambda t:max(t['x0']-x,x-t['x1'],0)+max(t['z0']-z,z-t['z1'],0))
+def to_game(path):   # a line drawn on the picture
+    out=[]
+    for x,z in path: e,s=SHIFT.get(tile_at(x,z)['file'],(0,0)); out.append([round(x-e,2),round(z-s,2)])
+    return out
+def patch(t,a0,b0,n,m):
+    """n by m pixels of a tile's picture from (a0, b0) on; past its edge the last pixels go on."""
+    ph=tile_rgb(t); px,py=int(round((a0-t['photoX'])*PX)),int(round((b0-t['photoZ'])*PX))
+    if px>=0 and py>=0 and px+n<=ph.shape[1] and py+m<=ph.shape[0]: return ph[py:py+m,px:px+n]
+    return ph[np.clip(np.arange(py,py+m),0,ph.shape[0]-1)[:,None],np.clip(np.arange(px,px+n),0,ph.shape[1]-1)]
 _im={}
 def raster(f):   # the exports may lie compressed
     p=f'{W}/{f}'; return np.fromfile(p,np.uint8) if os.path.exists(p) else np.frombuffer(gzip.open(p+'.gz').read(),np.uint8)
@@ -22,9 +38,7 @@ def mosaic(x0,z0,x1,z1):
         if a1<=a0 or b1<=b0: continue
         dx,dy=int(round((a0-x0)*PX)),int(round((b0-z0)*PX)); n,m=int(round((a1-a0)*PX)),int(round((b1-b0)*PX))
         n=min(n,w-dx); m=min(m,h-dy)
-        ph=tile_rgb(t); top=t['photoZ'] if t.get('photoZ') is not None else t['row']*256-1900
-        px,py=int(round((a0-t['photoX'])*PX)),int(round((b0-top)*PX))
-        blk=ph[py:py+m,px:px+n]; rgb[dy:dy+blk.shape[0],dx:dx+blk.shape[1]]=blk
+        blk=patch(t,a0,b0,n,m); rgb[dy:dy+blk.shape[0],dx:dx+blk.shape[1]]=blk
         s=raster(t['raster']).reshape(t['h'],t['w']); sx,sy=int(round((a0-t['x0'])*PX)),int(round((b0-t['z0'])*PX))
         blk=s[sy:sy+m,sx:sx+n]; sf[dy:dy+blk.shape[0],dx:dx+blk.shape[1]]=blk
     return rgb,sf

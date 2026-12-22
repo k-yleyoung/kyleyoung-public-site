@@ -17,8 +17,7 @@ def layers(x0, z0, w, h):
         sx, sy = int(round((a0 - t['x0']) * PX)), int(round((b0 - t['z0']) * PX))
         for o, k in ((s, 's'), (p, 'p'), (l, 'l')):
             q = city.raster(k + t['raster'][1:]).reshape(t['h'], t['w'])[sy:sy + m, sx:sx + n]; o[dy:dy + q.shape[0], dx:dx + q.shape[1]] = q
-        top = t['photoZ'] if t.get('photoZ') is not None else t['row'] * 256 - 1900; px, py = int(round((a0 - t['photoX']) * PX)), int(round((b0 - top) * PX))
-        q = city.tile_rgb(t)[py:py + m, px:px + n].astype(np.float32); g[dy:dy + q.shape[0], dx:dx + q.shape[1]] = q[..., 1] - (q[..., 0] + q[..., 2]) / 2; b[dy:dy + q.shape[0], dx:dx + q.shape[1]] = q.mean(2)
+        q = city.patch(t, a0, b0, n, m).astype(np.float32); g[dy:dy + q.shape[0], dx:dx + q.shape[1]] = q[..., 1] - (q[..., 0] + q[..., 2]) / 2; b[dy:dy + q.shape[0], dx:dx + q.shape[1]] = q.mean(2)
     return s, p, l, g, b
 def fill(m, polys, x0, z0, v=1):
     for q in polys: cv2.fillPoly(m, [np.round((np.array(q, float) - [x0, z0]) * PX * 16 - 8).astype(np.int32)], v, shift=4)
