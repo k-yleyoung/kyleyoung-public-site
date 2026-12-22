@@ -137,7 +137,7 @@ export class PhoneView {
     const right = held ? vw * 0.1 : 26 + safe('r'), bottom = held ? vh * 0.07 : 18 + safe('b');
     document.body.style.setProperty('--ph-beside', Math.ceil(right + s * (300 + 640 * lean) + 16) + 'px');
     const free = vh - bottom - s * (640 + (held ? 24 : 0)) - safe('t');
-    document.body.classList.toggle('ph-above', touch && !side && free >= (vw >= 700 ? 44 : vw >= 380 ? 62 : 80)); // one line, two or three
+    document.body.classList.toggle('ph-above', touch && !side && free >= (vw >= 700 ? 44 : 73)); // one line, or three on a phone
   }
 
   /** Hand-held sway while walking (pixels and degrees); cheap: only rewritten when it moves. */

@@ -147,20 +147,7 @@ picture(5325, 'West Calhoun Street', [-191.78, 1549.97], [
 
 // ================================================= Highway 36 east, the home lot
 
-P = lot(4756.32, 3759.69, 3.2117, 227.8, 227.8, 24.75);
-Q = lot(4731.41, 3762.72, 3.2212, 228.23, 228.23, 22.25);
-picture(5326, 'Chicago-Kansas City Expressway', [4745.95, 3729.58], [
-  // Charcoal lap display home on blocks, grey roof: white sashes with navy shutters, a timber landing at the white door.
-  [2382083236, {
-    from: 'commercial', kind: 'house', extra: { front: 3.2117 }, parts: [P(-9.4, 9.4, -4.9, 4.9, 3.5, 5.3, 'gable', 'u')], style: siding('#55585a', '#8b8d88', trim), fit: base(.9, '#5f5b55', 'block'),
-    add: [...[.092, .3].map(u => shut(sash(u, 1, null, .9, 1.35, 'back'), '#2b3a55')), shut(three(.575, 2.9, .9, 1.35, 'back'), '#2b3a55'), door(.741, '#eceeee', .6, 'back'), shut(pair(.89, 1.8, .9, 1.35, 'back'), '#2b3a55'), porch(.69, .8, 1.6, 'none', 0, { face: 'back', railing: true, colour: '#a99a85', deckColour: '#a99a85', stepAt: .5 })],
-  }],
-  // White lap display home beside it, charcoal roof: dark sashes with navy shutters, a timber deck at the door.
-  [2354345650, {
-    from: 'commercial', kind: 'house', extra: { front: 3.2212 }, parts: [Q(-8.9, 8.4, -9, 2.3, 3.5, 5.6, 'gable', 'u'), Q(3.9, 8.4, 2.2, 9, 3.4, 4.6, 'gable', 'v')], style: siding('#eceded', '#6b6b6d', '#3a3c40'), fit: base(.9, '#5f5b55', 'block'),
-    add: [...[.1, .26, .66, .79, .92].map(u => framed(shut(sash(u, 1.1, null, .9, 1.3, 'back'), '#2b3a4d'), '#33363b')), framed(shut(pair(.51, 1.8, .9, 1.3, 'back'), '#2b3a4d'), '#33363b'), door(.39, '#33363b', .6, 'back'), porch(.34, .54, 2, 'none', 0, { face: 'back', railing: true, colour: '#a08d78', deckColour: '#a08d78', stepAt: .1 })],
-  }],
-]);
+// The two display homes on this lot are in route 9, which measured them again from the same photo.
 empty(2326924251, 5326, 'bare gravel between the display homes', [4745.8, 3777.3]);
 
 // ================================================= Trenton Road
@@ -225,8 +212,8 @@ picture(5334, 'East Ryan Lane', [1329.05, 2963.05], [
   [4100704, {
     maxDistance: 66, parts: [P(-18.6, 18.6, -11.3, 11.3, 4.6, 6.5, 'gable', 'u')], style: steel('#d9dcde', '#e3e5e6', '#dfe1e2'), extra: { workshop: null },
     fit: { ...base(.12), ...shop, noSign: true, streetDetails: [side(P, 'left', -18.62, -11.3, 11.3, (g, f) => { g.box(f, 14.8, 2.95, 3.5, .14, .05, .05, '#2f3134'); ['S', 'M', 'C'].forEach((t, i) => g.label(f, 14.7 + 1.25 * i, 3.02, 1.5, 1.75, .06, t, '#a8493c')); })] },
-    add: [boards('left', 0, 1, -.05, 2.35, '#c79f80', 'brick'), boards('front', 0, .2, -.05, 2.35, '#c79f80', 'brick'), glass('left', .11, 2.3, .95, 1.15, '#6e5f52', [2, 1]), glass('left', .57, 1.1, .95, 1.15, '#6e5f52'), porch(.28, .52, 1.9, 'gable', 2, { face: 'left', roofRise: .55, gableSiding: true, colour: '#c79f80', postColour: '#c79f80', postWidth: .45, postTrim: false, steps: 0, concreteColour: '#c9c1b4' }),
-      { ...man(.43, 'left', '#4b3a36'), glazedPanel: .15 }, glass('front', .055, 2.4, .95, 1.15, '#6e5f52', [2, 1]), ...[.135, .335, .53, .73].map(u => boards('front', u, u + .009, 0, 4.4, '#7d858c', 'plain'))],
+    add: [boards('left', 0, 1, -.05, 2.35, '#b9946b', 'brick'), boards('front', 0, .296, -.05, 2.35, '#b9946b', 'brick'), glass('left', .11, 2.3, .95, 1.15, '#6e5f52', [2, 1]), glass('left', .57, 1.1, .95, 1.15, '#6e5f52'), porch(.28, .52, 1.9, 'gable', 2, { face: 'left', roofRise: .55, gableSiding: true, colour: '#b9946b', postColour: '#b9946b', postWidth: .45, postTrim: false, steps: 0, concreteColour: '#c9c1b4' }),
+      { ...man(.43, 'left', '#4b3a36'), glazedPanel: .15 }, /* 5834 */ glass('front', .092, .9, .9, 1.3, '#6e5f52'), glass('front', .145, 2.3, .9, 1.3, '#6e5f52', [2, 1]), ...[.005, .22, .434, .646, .864].map(u => boards('front', u, u + .0045, 0, 4.4, '#e6e8e8', 'plain')), boards('front', .37, .4, .65, 1.2, '#9ea5a8', 'metal', { projection: .06 }), { kind: 'service-meter', face: 'front', u: .312 }],
     planting: [[.19, '#7a4a4a'], [.24, '#c2b84a'], [.6, '#c2b84a'], [.74, '#7a4a4a']].map(([u, c]) => ({ ...bush(u, 1, .8, c, 1.4), face: 'left' })),
   }],
 ]);

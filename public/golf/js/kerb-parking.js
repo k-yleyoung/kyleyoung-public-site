@@ -267,8 +267,8 @@ function wallAhead(buildings, [ax, az], [bx, bz]) {
   return best;
 }
 
-const PAINT_LIFT = .083; // just over the road ribbon (0.07)
-const paint = (a, b) => ({ type: 'parking-paint', kerb: true, lift: PAINT_LIFT, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b });
+// `road`: roads.js draws them with the ribbon they lie on.
+const paint = (a, b) => ({ type: 'parking-paint', kerb: true, road: true, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, a, b });
 
 /** World-build hook: lay the surveyed kerb parking. Mutates and returns the course. */
 export function withKerbParking(course) {
@@ -333,7 +333,7 @@ export function withKerbParking(course) {
           return [line.at(s, sign * l0), line.at(p, sign * l1)];
         });
         const middle = (inner + outer) / 2;
-        bays.push({ id: road.id, kind: 'residential', markings: 'none', surface: road.surface, a: -1, b: -1,
+        bays.push({ id: road.id, kind: 'residential', markings: 'none', surface: road.surface, tone: road.tone, a: -1, b: -1,
           width: outer - inner + .04, pts: at.map((s) => line.at(s, sign * middle)) });
         course.surveyedRoadSurfaces = [...(course.surveyedRoadSurfaces ?? []), strip(inner - .1, outer, CHAMFER)];
         const kerbLine = [line.at(s0, sign * inner), line.at(s0 + CHAMFER, sign * outer),
@@ -394,7 +394,7 @@ export function withKerbParking(course) {
     if (lot.paint) {
       for (let i = 0; i <= lot.count; i++) {
         const x = lot.x + lot.dx * (i - .5);
-        props.push({ ...paint([x, lot.paint[0]], [x, lot.paint[1]]), lift: .111 });
+        props.push({ ...paint([x, lot.paint[0]], [x, lot.paint[1]]), road: false, lift: .111 }); // on a lot, not on a ribbon
       }
     }
   }

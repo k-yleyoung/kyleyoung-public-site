@@ -64,6 +64,7 @@ const LIGHT_REACH = 75;
  * light: [id, { street, camera, views, kind, from, storeys, roofType, parts, style }]: seen from up to 75 m or partly
  *   hidden. The measured outline and roof and the generated openings stay; style sets only what the photo shows.
  * gone: [id, { views, seen, at }]: the photos show a lawn or lot there. at: the outline centre.
+ * again: true on a row: the first survey had styled this building by eye; the row's clearer picture replaces that.
  */
 export function photoPass({ name, homes = [], light = [], gone = [] }) {
   const table = rows => new Map(rows);
@@ -77,7 +78,7 @@ export function photoPass({ name, homes = [], light = [], gone = [] }) {
     if (!b || b.fit?.streetReference || b.style?.source === 'seen') return b;
     const row = full.get(b.id) ?? far.get(b.id);
     if (!row || (row.from && b.kind !== row.from)) return b;
-    const { street, camera, views, kind, from, roofType, parts, storeys, extra, keepFeatures, maxDistance, ...survey } = row;
+    const { street, camera, views, kind, from, roofType, parts, storeys, extra, keepFeatures, maxDistance, again: redone, ...survey } = row;
     const facts = { ...(kind ? { kind } : {}), ...(storeys ? { storeys } : {}), ...extra };
     const measured = roof(b, row);
     if (far.has(b.id)) {
@@ -94,10 +95,19 @@ export function photoPass({ name, homes = [], light = [], gone = [] }) {
     return { ...seen, ...facts };
   }
 
+  const again = new Set([...full, ...far].filter(([, row]) => row.again).map(([id]) => id));
+
   return {
     name, fit, homeIds: [...full.keys()], lightIds: [...far.keys()], goneIds: [...out.keys()],
     finish(course) {
-      if (!out.size || !Array.isArray(course.buildings)) return;
+      if (!Array.isArray(course.buildings)) return;
+      // street-view-blocks.js leaves buildings with a surveyed style alone, so these are refitted here.
+      if (again.size) course.buildings.forEach((b, i) => {
+        if (!again.has(b?.id) || b.fit?.streetReference || b.style?.photoReference) return;
+        const bare = { ...b, style: { ...b.style, source: undefined } }, fitted = fit(bare);
+        if (fitted !== bare) course.buildings[i] = fitted;
+      });
+      if (!out.size) return;
       const removed = course.buildings.filter(b => out.has(b?.id) && sameSite(b, out.get(b.id).at));
       if (!removed.length) return;
       const drop = new Set(removed);

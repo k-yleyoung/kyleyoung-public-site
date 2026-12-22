@@ -1,4 +1,5 @@
 import { fashion, team } from './locust-murals.js';
+import { buildEastFront } from './locust-east-fronts.js';
 const ivory = 0xf2ead8,
   iron = 0x24242d,
   slate = 0x526072,
@@ -328,19 +329,17 @@ function amocoIsland(ctx, f) {
 function east(ctx, f, key, edge) {
   const { L, box, panel, label } = f,
     { top: t, near } = ctx;
-  const limestone = ['stone', 'portico'].includes(key),
-    salmon = key.startsWith('salmon'),
+  const limestone = key === 'portico',
     corner = key === 'oriels';
   if (limestone) {
     // Cut-stone bank front (photo 2174, June 2026): entablature and plain parapet above fluted piers.
     box(0, t - 1.15, L, 0.4, 0.42, 0.46, tan);
     box(-0.03, t - 0.79, L + 0.06, 0.12, 0.55, 0.6, 0xb9a98a);
     box(0, t - 0.1, L, 0.12, 0.16, 0.24, tan);
-  } else if (salmon && !near) box(0, 7.0, L, 3.76, 0.2, 0.45, 0xcd8478, ctx.mat.METALROOF, true);
-  else if (!salmon && key !== 'jewelry') cornice(f, t, dark, near);
+  } else cornice(f, t, dark, near);
   if (!near) return;
   if (limestone) {
-    const first = key === 'stone', n = first ? 2 : 3;
+    const n = 3;
     panel(0, -0.46, L, t + 0.4, 0.015, 0xd9cbb0, ctx.mat.STONE);
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) * L) / n;
@@ -365,29 +364,18 @@ function east(ctx, f, key, edge) {
       }
     }
     box(0, 4.35, L, 0.36, 0.24, 0.26, tan);
-    if (first) label(3.3, 9.28, 2.75, 0.38, 0.05, 'FIRST', '#9c8d70');
-    else label(0.25, 9.28, 5.4, 0.38, 0.05, 'NATIONAL  BANK', '#9c8d70');
-    if (!first) {
-      f.door(L * 0.5 - 0.68, 0, 1.36, 2.6, 0.206, dark);
-      f.awning(L * 0.5 - 1.374, 2.7, 2.748, 0x933642);
-      websterSteel(ctx, edge(1, 2));
-    }
-    return;
-  }
-  if (salmon) {
-    // Photo 2174: pink ribbed steel over a grey shingled band of small shaded windows, thin canopy, plain shop glass.
-    const pink = 0xcd8478;
-    panel(0, -0.466, L, t + 0.452, 0.014, pink, ctx.mat.SIDING);
-    shop(f, L, key === 'salmon2' ? 1.03 : L - 1.47, ivory, 0xb87057);
-    box(0, 7.0, L, 3.7, 0.2, 0.45, pink, ctx.mat.METALROOF, true);
-    box(0, 10.68, L, 0.08, 0.24, 0.53, 0xb9776c);
-    panel(0, 5.3, L, 1.72, 0.05, 0xb9bab6, ctx.mat.SHINGLE);
-    for (let i = 0; i < 2; i++) {
-      const x = (L * (i + 0.5)) / 2;
-      f.window(x - 0.45, 5.42, 0.9, 1.3, 0.09, ivory, 1, 2);
-      for (const w of [0, 0.2]) f.face([f.p(x - 0.5, 6.42 + w, 0.52 - w), f.p(x + 0.5, 6.42 + w, 0.52 - w), f.p(x + 0.5, 6.62 + w, 0.32 - w), f.p(x - 0.5, 6.62 + w, 0.32 - w)], w ? 0x8f8f8c : 0xa9a9a5);
-    }
-    f.awning(0.01, 2.95, L - 0.02, 0xbc7360);
+    label(0.9, 9.28, L - 1.8, 0.38, 0.05, 'FIRST  NATIONAL  BANK', '#9c8d70');
+    // The way in is under the insurance office's red awning in the right-hand bay (5606, June 2026).
+    const way = (L * 5) / 6, a = way - 1.2, c = way + 1.2, red = 0x9c2f3f;
+    f.door(way - 0.68, 0, 1.36, 2.6, 0.206, dark);
+    for (const v of [
+      [f.p(a, 2.75, 1.35), f.p(c, 2.75, 1.35), f.p(c, 4.25, 0.12), f.p(a, 4.25, 0.12)],
+      [f.p(a, 2.5, 1.36), f.p(c, 2.5, 1.36), f.p(c, 2.75, 1.36), f.p(a, 2.75, 1.36)],
+      [f.p(a, 2.75, 0.1), f.p(a, 2.75, 1.35), f.p(a, 4.25, 0.12)],
+    ]) { f.face(v, red); f.face([...v].reverse(), red); }
+    f.face([f.p(c, 2.75, 1.35), f.p(c, 2.75, 0.1), f.p(c, 4.25, 0.12)], red);
+    ctx.signs.push({ corners: [f.p(a + 0.25, 3.08, 1.1), f.p(c - 0.25, 3.08, 1.1), f.p(c - 0.25, 3.72, 0.575), f.p(a + 0.25, 3.72, 0.575)], text: 'AMERICAN FAMILY INSURANCE', ink: '#f4ece6', painted: true });
+    websterSteel(ctx, edge(1, 2));
     return;
   }
   if (corner) {
@@ -424,61 +412,14 @@ function east(ctx, f, key, edge) {
     side.box(side.L - 4.851, 3.986, 4.85, 0.914, 0.173, 0.189, sage);
     return;
   }
-  const finish = key === 'cool' ? 0xbed5cf : key === 'sealed' ? 0x9da787 : iron;
-  shop(f, L, key === 'jewelry' ? 2.31 : L * 0.42, finish, finish);
-  if (key === 'jewelry') {
-    box(0, t - 0.1, L, 0.13, 0.08, 0.2, 0xd8cdb8);
-    for (const x of [1.75, 3.6]) f.window(x, 5.55, 1.45, 1.75, 0.083, ivory, 2, 2);
-    box(0, 5.2, L, 0.24, 0.09, 0.12, 0xd8cdb8);
-    panel(0, 3.007, L, 0.522, 0.25, chalk);
-    label(L - 3.718, 3.052, 3.612, 0.44, 0.281, 'JEWELRY', '#422e2e');
-    box(1.539, 3.618, 0.107, 1.344, 1.514, 1.533, slate);
-    box(1.481, 3.936, 0.22, 0.884, 1.636, 1.4, 0x854468, ctx.mat.PLAIN, true);
-    for (const sign of [-1, 1]) {
-      const A = f.p(1.592 + sign * 0.127, 0, sign === 1 ? 1.634 : 0.236),
-        B = f.p(1.592 + sign * 0.127, 0, sign === 1 ? 0.236 : 1.634);
-      ctx.signs.push({
-        painted: true,
-        text: 'Gifts & Jewelry',
-        corners: [
-          [A[0], A[1] + 4.022, A[2]],
-          [B[0], B[1] + 4.022, B[2]],
-          [B[0], B[1] + 4.762, B[2]],
-          [A[0], A[1] + 4.762, A[2]],
-        ],
-        drawLettering(c, w, h) {
-          c.scale(w / 240, h / 125);
-          c.fillStyle = '#f3cda1';
-          c.beginPath();
-          c.ellipse(120, 53, 117, 51, 0, 0, 2 * Math.PI);
-          c.fill();
-          c.fillStyle = '#793a65';
-          c.font = 'italic bold 39px Georgia';
-          c.fillText('Gifts', 120, 37);
-          c.font = 'bold 29px Georgia';
-          c.fillText('& Jewelry', 120, 77);
-        },
-      });
-    }
-  } else if (key === 'sealed') {
-    for (let i = 0; i < 3; i++) {
-      const x = 0.863 + i * 2.483;
-      f.arch(x, 5.022, 1.21, 6.061, 0.077, 0x954534, ivory);
-      panel(x - 0.025, 4.869, 1.266, 5.724, 0.134, 0xa14e41, ctx.mat.BRICK);
-    }
-    f.awning(0.193, 3.051, L - 0.386, finish);
-  } else {
-    if (t > 7) for (let i = 0.596; i < L - 1.439; i += 2.114) upper(f, i, 4.676, 1.26, 2.19, ivory, tan);
-    const w = L > 10 ? L / 2 : L;
-    for (let i = 0; i < L - 0.2; i += w)
-      f.awning(
-        i + 0.159,
-        2.892,
-        w - 0.318,
-        key === 'red' ? 0x4b7474 : key === 'parapet' ? 0x2c5944 : iron,
-        key === 'striped',
-      );
+  const finish = 0x9da787;
+  shop(f, L, L * 0.42, finish, finish);
+  for (let i = 0; i < 3; i++) {
+    const x = 0.863 + i * 2.483;
+    f.arch(x, 5.022, 1.21, 6.061, 0.077, 0x954534, ivory);
+    panel(x - 0.025, 4.869, 1.266, 5.724, 0.134, 0xa14e41, ctx.mat.BRICK);
   }
+  f.awning(0.193, 3.051, L - 0.386, finish);
 }
 
 // West Webster pair (ref 2174): red brick two-part commercial blocks with
@@ -570,7 +511,7 @@ function redSides(ctx, side, yard) {
   yard.box(yard.L - 6.2, -1, 0.14, 8.9, 0.16, 0.12, 0x8fb3ad); yard.box(0, 7.98, yard.L, 0.16, 0.1, 0.14, stone);
 }
 
-export function buildLocustRow(ctx, { i, j, key }, elevation) {
+export function buildLocustRow(ctx, { i, j, key, tint }, elevation) {
   const poly = ctx.b.poly;
   const edge = (a, b) => ({ ...elevation(ctx, poly[a], poly[b]), glass: ctx.mat.GLASS });
   edge.at = (a, c) => ({ ...elevation(ctx, a, c), glass: ctx.mat.GLASS, back: elevation(ctx, c, a) });
@@ -582,8 +523,7 @@ export function buildLocustRow(ctx, { i, j, key }, elevation) {
   else if (key === 'service') service(ctx, f, edge);
   else if (['white', 'stripe'].includes(key)) west(ctx, f, key);
   else if (key.startsWith('webster')) webster(ctx, f, key, edge);
-  else {
-    east(ctx, f, key, edge);
+  else if (buildEastFront(ctx, f, key, tint)) {
     if (key === 'red') redSides(ctx, edge(0, 3), edge(3, 2));
-  }
+  } else east(ctx, f, key, edge);
 }

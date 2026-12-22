@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { MAT } from './houses.js';
 import { finish } from './stream-work.js';
-import { broadPaving } from './paving-mesh.js';
+import { broadPavingSteps } from './paving-mesh.js';
 
 const SURFACES = {
   asphalt: { tint: '#717277', mat: MAT.ASPHALT, lift: 0.064, paving: true },
@@ -43,7 +43,7 @@ export function* pavementSteps(buf, world, item) {
   const colour = new THREE.Color(item.colour ?? style.tint).toArray();
   if (item.venueLot && item.driveable || item.broad) {
     const edge = colour.map(c => c * 0.8);
-    broadPaving((points, uvs, down) => buf.face(points, down ? edge : colour, style.mat, uvs), world, item.poly, item.holes ?? [], lift);
+    yield* broadPavingSteps((points, uvs, down) => buf.face(points, down ? edge : colour, style.mat, uvs), world, item.poly, item.holes ?? [], lift);
     return;
   }
   const at = ([x, z], offset = lift) => [x, world.heightAt(x, z) + offset, z];
