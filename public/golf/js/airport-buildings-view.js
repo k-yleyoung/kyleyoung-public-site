@@ -609,6 +609,7 @@ export function buildAirportBuildings(world, options = {}) {
     plane.root.position.set(x, floorOf(byId(FAMILY_BAY.building), heightAt) + BAY_SLAB, z);
     plane.root.rotation.y = -(FAMILY_BAY.heading * Math.PI) / 180; // model nose is -z
     plane.state.uAir.value.set(0.06, 1, 0, 0); // under a roof, lit by the bay's LED strips
+    plane.caster.castShadow = false; // the sun is not in here: the roof, which casts nothing, would let it through
     plane.update(0, 0, 0, true);
     row.detail.add(plane.root);
     familyPlane = plane;
