@@ -3,7 +3,7 @@
 // `course.surveyedStreetProps` and the yard features of the house beside it, so it is drawn in the tile's one street
 // mesh and breaks, falls and blocks the way the same things do elsewhere. streetscape-photo-fixtures.js calls this
 // from its finish(), after the earlier fits it must leave alone.
-import { withPhotoSheds } from './street-photo-sheds.js';
+import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
 import { PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_NAME_POSTS, PHOTO_POLES,
   PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
@@ -116,11 +116,11 @@ export function applyStreetPhotos(course) {
   }
   course.buildings = withPhotoSheds(course.buildings);
   const yards = photoYards(), bare = new Set(NO_KERB_MAILBOX.map(([id]) => id));
-  if (!yards.size && !bare.size) return;
   course.buildings = course.buildings.map(b => {
-    const features = yards.get(b.id);
-    if (!b.fit || !(features || bare.has(b.id))) return b;
+    const features = yards.get(b.id), beds = PHOTO_BEDS.filter(([id]) => id === b.id);
+    if (!b.fit || !(features || beds.length || bare.has(b.id))) return b;
     const next = { ...b, fit: { ...b.fit, ...(bare.has(b.id) && { mailbox: false }) } };
+    if (beds.length) next.fit.gardenBeds = [...(b.fit.gardenBeds ?? []), ...beds.map(([, photo, cover, poly]) => ({ cover, poly, photo, source: PHOTO_SOURCE }))];
     if (features) {
       next.fit.features = [...(b.fit.features ?? []), ...features];
       const walls = features.filter(f => f.kind === 'site-wall' && f.height >= .35);

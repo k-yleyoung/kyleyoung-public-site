@@ -9,7 +9,7 @@ import { drawnRoads } from '../../public/golf/js/roads.js';
 import { collisionBuildings } from '../../public/golf/js/simpson-pavilions.js';
 import { PHOTO_SOURCE } from '../../public/golf/js/street-photo-fixtures.js';
 import * as rows from '../../public/golf/js/street-photo-rows.js';
-import { PHOTO_FLAGPOLES, PHOTO_SHEDS } from '../../public/golf/js/street-photo-sheds.js';
+import { PHOTO_BEDS, PHOTO_FLAGPOLES, PHOTO_SHEDS } from '../../public/golf/js/street-photo-sheds.js';
 import { buildStreetItems, planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
 import { poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
 import { UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
@@ -126,6 +126,11 @@ test('photographed sheds and carports stand on their own ground and are solid', 
   }
   for (const [id, photo] of PHOTO_FLAGPOLES) {
     assert.ok(world.course.buildings.find(b => b.id === id)?.fit?.planting?.some(p => p.kind === 'flagpole' && p.photo === photo), String(photo));
+  }
+  const beds = items.filter(i => i.type === 'garden-bed');
+  for (const [, photo, cover, poly] of PHOTO_BEDS) {
+    assert.ok(beds.some(b => b.cover === cover && b.poly === poly), `bed ${photo}`);
+    for (const [x, z] of poly) assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH, `bed ${photo} at ${x},${z}`);
   }
 });
 
