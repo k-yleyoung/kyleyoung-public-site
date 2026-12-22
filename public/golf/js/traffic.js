@@ -232,6 +232,9 @@ function cumulative(pts) {
   return cum;
 }
 
+/** Empties a short list but keeps its room: setting `length` to 0 gives that back, and the next car added asks for it again. */
+function drain(list) { while (list.length) list.pop(); }
+
 function firstStation(cum, station) {
   let low = 0, high = cum.length;
   while (low < high) {
@@ -1361,14 +1364,14 @@ export class Traffic {
    */
   _obstacleAhead(car, look, obstacles = this._obstacles, shift = 0) {
     const near = this._near;
-    near.length = 0;
+    let count = 0; // the list keeps its room from car to car
     for (const o of obstacles) {
       if (o.owner === car) continue;
       const reach = look + o.r + car.length + 10;
       const dx = o.x - car.x, dz = o.z - car.z;
-      if (dx * dx + dz * dz < reach * reach) near.push(o);
+      if (dx * dx + dz * dz < reach * reach) near[count++] = o;
     }
-    if (!near.length) return null;
+    if (!count) return null;
     const route = car._route;
     let acc = -car._s;
     let best = null;
@@ -1390,8 +1393,9 @@ export class Traffic {
         }
         const dx = bx - ax;
         const dz = bz - az;
-        const len = Math.hypot(dx, dz);
-        for (const o of near) {
+        const len = hypot(dx, dz);
+        for (let n = 0; n < count; n++) {
+          const o = near[n];
           let t, contact;
           if (o.halfWidth !== undefined) {
             t = vehicleEntry(o, ax, az, dx, dz, car.width / 2);
@@ -1981,7 +1985,7 @@ export class Traffic {
     const clock = this._clock;
     // Two sets of paths take turns: the last step's is emptied, then holds the next one's.
     const busy = this._idle ??= new Set();
-    if (this._busy) for (const p of this._busy) { p.cars.length = 0; p.approach.length = 0; }
+    if (this._busy) for (const p of this._busy) { drain(p.cars); drain(p.approach); }
     busy.clear();
     this._idle = this._busy ?? new Set();
     // Cars pulled over or stopped after a crash, and drivers on foot, are things to pass rather than cars to follow.

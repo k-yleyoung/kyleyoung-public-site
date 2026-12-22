@@ -653,9 +653,11 @@ export class TrainRoam {
       for (const s of site.stops) obstacles.push({ x: s.x, z: s.z, r: 0.9 });
     }
     for (const e of this.list) {
+      const box = e.bbox;
       for (const site of this.sites) {
         if (site.line !== e.line) continue;
         const c = site.crossing;
+        if (c.x < box[0] - 80 || c.x > box[1] + 80 || c.z < box[2] - 80 || c.z > box[3] + 80) continue; // miles away, mostly
         const near = e.body.near(c.x, c.z, 25);
         if (!near) continue;
         for (let i = near[0]; i < near[1]; i++) {

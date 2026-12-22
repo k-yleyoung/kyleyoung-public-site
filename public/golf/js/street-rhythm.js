@@ -87,7 +87,10 @@ export function densityAt(r, x, z, shop = false) {
 export function crowdCap(r, max, players) {
   if (!r?.active) return max;
   let level = 0;
-  for (const p of players ?? []) level = Math.max(level, densityAt(r, p?.x, p?.z));
+  for (const p of players ?? []) {
+    level = Math.max(level, densityAt(r, p?.x, p?.z));
+    if (level >= 1) break; // as full as it gets
+  }
   return Math.max(2, Math.round(max * Math.min(1, level)));
 }
 

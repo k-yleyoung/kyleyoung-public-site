@@ -1077,8 +1077,8 @@ export class Peds {
     for (const v of this._rushing) {
       const dx = v.x - p.x, dz = v.z - p.z, d = dx * dx + dz * dz;
       // A loud one is heard from further off, and from behind.
-      const loud = v.loud || 0;
-      if (d >= best || d >= (12 + 26 * loud) ** 2 || loud < quietest || (finite(v.y) && finite(p.y) && Math.abs(v.y - p.y) > 2 + 2 * loud)) continue;
+      const loud = v.loud || 0, reach = 12 + 26 * loud;
+      if (d >= best || d >= reach * reach || loud < quietest || (finite(v.y) && finite(p.y) && Math.abs(v.y - p.y) > 2 + 2 * loud)) continue;
       const a = wrap(Math.atan2(dx, -dz) - p.heading);
       if (Math.abs(a) > 1.5 + 1.2 * loud) continue;
       best = d;
@@ -1687,6 +1687,9 @@ export class Peds {
     let first = null;
     let earliest = VEHICLE_WARNING_TIME;
     for (const v of this._moving) {
+      // The first thing vehicleArrival asks, for the longest vehicle there is: most are streets away.
+      const dx = p.x - v.x, dz = p.z - v.z;
+      if (dx > VEHICLE_RANGE + 8 || dx < -VEHICLE_RANGE - 8 || dz > VEHICLE_RANGE + 8 || dz < -VEHICLE_RANGE - 8) continue;
       const arrival = vehicleArrival(p, v);
       if (arrival >= earliest || this.world?.buildingAt?.((p.x + v.x) / 2, (p.z + v.z) / 2)) continue;
       first = v;
