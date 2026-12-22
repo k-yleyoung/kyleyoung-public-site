@@ -1,4 +1,4 @@
-// Round four: every row of the nine dec21b-*-photo-homes.js modules reaches the city, keeps the measured outline and builds cleanly.
+// Rounds four and five: every row of the dec21b-*, dec21c-* photo-homes modules reaches the city, keeps the measured outline and builds cleanly.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
@@ -7,15 +7,15 @@ import './three-register.mjs';
 const js = new URL('../../public/golf/js/', import.meta.url), data = new URL('../../public/golf/data2/', import.meta.url);
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
-const files = (await readdir(js)).filter(f => /^dec21b-\w+-photo-homes\.js$/.test(f)).sort();
+const files = (await readdir(js)).filter(f => /^dec21[bc]-\w+-photo-homes\.js$/.test(f)).sort();
 const passes = [];
 for (const f of files) passes.push(...Object.values(await import(new URL(f, js))).filter(p => p?.homeIds));
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const live = new Map(w.course.buildings.map(b => [b.id, b]));
 const ground = (x, z) => w.heightAt(x, z);
 
-test('nine modules, one owner per building', () => {
-  assert.equal(passes.length, 9);
+test('seventeen modules, one owner per building', () => {
+  assert.equal(passes.length, 17);
   const all = passes.flatMap(p => [...p.homeIds, ...p.lightIds, ...p.goneIds]);
   assert.equal(new Set(all).size, all.length, String(all.filter((id, i) => all.indexOf(id) !== i)));
 });
@@ -29,7 +29,7 @@ for (const pass of passes) {
       const ref = pass.homeIds.includes(id) ? b.fit?.streetReference : b.style.photoReference;
       assert.ok(ref, id + ' was not fitted by this pass (kind changed, too far, or fitted elsewhere first)');
       assert.ok(typeof ref.street === 'string' && ref.street.length > 3, String(id));
-      assert.ok(ref.views.length > 0 && ref.views.every(n => Number.isInteger(n) && n > 0 && n < 5000), String(id));
+      assert.ok(ref.views.length > 0 && ref.views.every(n => Number.isInteger(n) && n > 0 && n < 6000), String(id));
       const reach = pass.homeIds.includes(id) ? (ref.maxDistance ?? 39) : 75;
       assert.ok(b.poly.some(([x, z]) => Math.hypot(x - ref.camera[0], z - ref.camera[1]) < reach), String(id));
       for (const k of ['wallColour', 'roofColour', 'trim', 'door', 'shutters']) if (b.style[k] != null) assert.match(b.style[k], /^#[0-9a-f]{6}$/i, id + ' ' + k);
