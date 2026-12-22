@@ -10,7 +10,8 @@ export function loadRooms() {
 }
 export const roomsReady = () => rooms !== null;
 
-export const buildInterior = layout => rooms.buildInterior(layout);
+/** `around`: the city outside the windows (interior-view.js). */
+export const buildInterior = (layout, around) => rooms.buildInterior(layout, around);
 export const disposeInterior = group => rooms.disposeInterior(group);
 export const createFray = (roam, inside) => new rooms.InteriorFray(roam, inside);
 /** What other players do inside; it only matters to someone who is inside too. */
