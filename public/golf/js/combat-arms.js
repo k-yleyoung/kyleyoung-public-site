@@ -134,7 +134,7 @@ export class CombatArms {
     return this.openWheel('toggle');
   }
 
-  drawWheel() { this.view.showWheel(this.wheel, this.wheel.open); }
+  drawWheel() { this.view.showWheel(this.wheel, this.wheel.open, this.openedBy); }
 
   /** Draw a wheel item: a weapon, or another system's item (the gun goes away). */
   choose(item) {

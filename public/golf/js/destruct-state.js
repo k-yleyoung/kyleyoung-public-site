@@ -100,6 +100,7 @@ function emit(event) {
 // ---------- building classification ----------
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const cellKey = (i, j) => (i + 32768) * 65536 + j + 32768; // a square of the building and fixture grids
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** The wall class of a building from its data (the view may refine it with describe). */
@@ -133,6 +134,10 @@ const segmentDistance = (x, z, a, b) => {
 };
 
 // ---------- the session ----------
+
+// Untouched records kept ready: more than stand within the view's 30 m (prepareNearby) in the densest block. Each
+// is about 28 kB, so the ones left behind along a drive are let go.
+const PREPARED = 80;
 
 /**
  * Damage state for one world. Create one per game session with bindDestruction(world) (the view does this); the
@@ -197,7 +202,7 @@ export class DestructionState {
     const r = this.makeRecord(id);
     if (!r) return false;
     this.prepared.set(id, r);
-    while (this.prepared.size > 400) this.prepared.delete(this.prepared.keys().next().value);
+    while (this.prepared.size > PREPARED) this.prepared.delete(this.prepared.keys().next().value);
     return true;
   }
 
@@ -895,7 +900,7 @@ export class DestructionState {
         b.__destructId = b.id ?? this.gridAt;
         for (let gx = Math.floor(box[0] / 32); gx <= Math.floor(box[2] / 32); gx++) {
           for (let gz = Math.floor(box[1] / 32); gz <= Math.floor(box[3] / 32); gz++) {
-            const k = `${gx},${gz}`;
+            const k = cellKey(gx, gz);
             if (!this.grid.has(k)) this.grid.set(k, []);
             this.grid.get(k).push(b);
           }
@@ -911,15 +916,16 @@ export class DestructionState {
   buildingsNear(x, z, reach) {
     const out = [];
     this.indexBuildings();
-    const seen = new Set();
-    for (let gx = Math.floor((x - reach) / 32); gx <= Math.floor((x + reach) / 32); gx++) {
-      for (let gz = Math.floor((z - reach) / 32); gz <= Math.floor((z + reach) / 32); gz++) {
-        for (const b of this.grid.get(`${gx},${gz}`) ?? []) {
-          if (seen.has(b)) continue;
-          seen.add(b);
+    const x0 = Math.floor((x - reach) / 32), x1 = Math.floor((x + reach) / 32), z0 = Math.floor((z - reach) / 32), z1 = Math.floor((z + reach) / 32);
+    for (let gx = x0; gx <= x1; gx++) {
+      for (let gz = z0; gz <= z1; gz++) {
+        const list = this.grid.get(cellKey(gx, gz));
+        if (!list) continue;
+        for (const b of list) {
           const box = b.__destructBox;
           const dx = Math.max(box[0] - x, 0, x - box[2]), dz = Math.max(box[1] - z, 0, z - box[3]);
-          if (dx * dx + dz * dz <= reach * reach) out.push(b);
+          // A building in several squares is found in each of them.
+          if (dx * dx + dz * dz <= reach * reach && ((x0 === x1 && z0 === z1) || !out.includes(b))) out.push(b);
         }
       }
     }
@@ -1113,6 +1119,7 @@ export class DestructionState {
       for (const p of r.porches) for (const fid of p.posts) this.fixtures.delete(fid);
       emit({ type: 'reset', id: key, state: this });
     }
+    if (this.world) this.world.wallResets = (this.world.wallResets ?? 0) + 1; // vehicle.js openGround looks again
     if (id == null) {
       for (const f of this.fixtures.values()) { f.state = 'standing'; f.dealt = 0; f.lean = 0; f.dir = null; delete f.downAt; }
       emit({ type: 'reset', id: null, state: this });
@@ -1151,7 +1158,7 @@ export class DestructionState {
         height: item.height ?? spec.height, material: item.material ?? spec.material, state: 'standing', dealt: 0, lean: 0, dir: null,
       };
       this.fixtures.set(item.id, f);
-      const key = `${Math.floor(f.x / 16)},${Math.floor(f.z / 16)}`;
+      const key = cellKey(Math.floor(f.x / 16), Math.floor(f.z / 16));
       if (!this.fixtureCells.has(key)) this.fixtureCells.set(key, []);
       this.fixtureCells.get(key).push(f);
       n++;
@@ -1164,7 +1171,9 @@ export class DestructionState {
     out.length = 0;
     for (let i = Math.floor((x - r - 8) / 16); i <= Math.floor((x + r + 8) / 16); i++) {
       for (let j = Math.floor((z - r - 8) / 16); j <= Math.floor((z + r + 8) / 16); j++) {
-        for (const f of this.fixtureCells.get(`${i},${j}`) ?? []) {
+        const cell = this.fixtureCells.get(cellKey(i, j));
+        if (!cell) continue;
+        for (const f of cell) {
           if (f.state === 'down' && !all) continue;
           const fx = f.x2 != null ? (f.x + f.x2) / 2 : f.x, fz = f.z2 != null ? (f.z + f.z2) / 2 : f.z;
           const half = f.x2 != null ? Math.hypot(f.x2 - f.x, f.z2 - f.z) / 2 : 0;

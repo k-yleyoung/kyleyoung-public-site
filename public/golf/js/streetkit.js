@@ -964,7 +964,11 @@ function buildSidewalk(buf, world, item) {
   const pairs = [[a, b], [b, c], [c, d], [d, a], [a, c]];
   const mids = pairs.map(([p, q]) => groundedMidpoint(p, q));
   const rough = pairs.some(([p, q], i) => Math.abs((p[1] + q[1]) / 2 - mids[i][1]) > 0.035);
-  const face = (points, u0, v0, u1, v1) => buf.face(points, C.walk, MAT.CONCRETE, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+  // Walk slabs are drawn -1..1 across and one joint spacing long, at a place of their own so no two look alike.
+  const seed = 1.5 * (Math.imul(Math.round(item.x * 10), 31) + Math.round(item.z * 10) & 1023);
+  const u = v => 2 * v / item.width - 1, along = v => seed + 1.5 * v / item.length;
+  const face = (points, u0, v0, u1, v1) => buf.face(points, C.walk, MAT.WALK_SLAB,
+    [[u(u0), along(v0)], [u(u1), along(v0)], [u(u1), along(v1)], [u(u0), along(v1)]]);
   if (!rough) {
     face([a, b, c, d], 0, 0, item.width, item.length);
     return;
@@ -1188,6 +1192,7 @@ export function buildStreetItems(buf, world, items) {
         buf.face([foot[b], foot[a], top[a], top[b]], C.kerb, MAT.CONCRETE);
       }
     } else if (it.type === 'parking-paint') {
+      if (it.road) continue; // painted by roads.js
       const [ax, az] = it.a, [bx, bz] = it.b;
       const length = Math.hypot(bx - ax, bz - az);
       if (length < 0.1) continue;
@@ -1198,10 +1203,10 @@ export function buildStreetItems(buf, world, items) {
       });
     } else if (it.type === 'pavement') {
       const lift = it.kind === 'sidewalk' ? 0.039 : 0.048;
-      pavementFaces(it.sections, h, lift, (quad, start, end) => {
+      pavementFaces(it.sections, h, lift, (quad, start, end, u0, u1) => {
         if (it.kind === 'sidewalk') {
           const v0 = it.along + start * it.span, v1 = it.along + end * it.span;
-          buf.face(quad, C.sidewalk, MAT.WALK_SLAB, [[0, v0], [0, v1], [1, v1], [1, v0]]);
+          buf.face(quad, C.sidewalk, MAT.WALK_SLAB, [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]);
         } else {
           buf.face(quad, C[it.kind], MAT.CONCRETE, quad.map(([x, , z]) => [x, z]));
         }

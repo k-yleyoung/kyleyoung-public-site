@@ -3,6 +3,7 @@
 // only what the photo shows. Ids fitted or listed by earlier modules (1606882406, 428684132) are left to them.
 import { photoPass, sash, door, drain, porch, bush, siding, brick, base, overhead, man, vent, gableLight, stack,
   wainscot, frame, at } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const WHITE = '#eeeeea', TRIM = '#f1f0eb';
 // Roof sections in the building's own frame (metres from its box centre, u to the viewer's right, v to the front).
@@ -94,6 +95,18 @@ const homes = [
       sash(.25, .95, '#f0f0ec', 2.9, 1.2, 'right'), sash(.7, .95, '#f0f0ec', 2.9, 1.2, 'right'),
       porch(.33, .76, 1.7, 'none', 0, { railing: true, railPattern: 'picket', colour: TRIM, deckColour: '#b9b5ac' })],
     planting: [bush(.35, 1.1, .45, '#b45d6b', 2.4), bush(.85, 1.6, .9)] }],
+  // White one-and-a-half storey house: its gable runs front to back, the porch lies under the long west slope behind a solid
+  // white wall, a small dormer above it and a wide one on the other slope (0915, 4872).
+  [755342059, { street: 'Edgewood Dr', camera: [-714.89, 1320.56], views: [4872, 915], storeys: 1.5,
+    style: seen({ ...siding('#eeeeea', '#77736e', TRIM), storeys: 1.5, form: 'one-and-half', porch: 'none', chimney: 'brick', chimneySide: 'right', dormers: { count: 0 } }),
+    outline: [[-731.13, 1294.76], [-741.43, 1294.98], [-741.58, 1287.78], [-731.29, 1287.56]],
+    fit: { ...base(.6), roofOutline: [[-728.83, 1294.71], [-741.43, 1294.98], [-741.58, 1287.78], [-728.99, 1287.52]],
+      parts: sections(-1.592, 234.45, [-735.26, 1291.3, 12.9, 7.7, 3.45, 6.7, 'gable', 'd'], [-739.92, 1292.05, 3.45, 2.6, 4.9, 6.2]) },
+    add: [porch(0, 1, 2.2, 'main', 4, { face: 'left', surveyedSupports: true, railing: [0, .74], solidRail: true, stepAt: .87, postWidth: .22, colour: TRIM, deckColour: '#b9b5ac' }),
+      sash(.2, 1.2, null, .8, 1.35, 'left'), door(.5, TRIM, .6, 'left'), sash(.8, 1.2, null, .8, 1.35, 'left'),
+      { kind: 'dormer', face: 'left', pos: [-732.61, 1291.29], style: 'hip', w: 2.2, wallHeight: 1, rise: .6 },
+      { ...sash(.54, 1.5, null, 3.75, 1.3, 'back'), panes: [2, 1], gable: true }, { ...sash(.74, 1.5, null, .8, 1.4, 'back'), panes: [2, 1] }, sash(.42, .8, null, 1.2, .9, 'back'),
+      { ...sash(.46, .8, null, 3.75, 1.2), gable: true }, sash(.2, 1, null, .8, 1.35), sash(.62, 1, null, .8, 1.35), sash(.83, 1, null, .8, 1.35)] }],
 ];
 const light = [
   // Tan metal outbuilding with a low gable, white trim.
@@ -145,9 +158,6 @@ const light = [
   // Grey siding, white trim, dark grey gable roof with a round gable vent.
   [77046945, { street: 'Northwood Terrace', camera: [-1191.30, 1218.69], views: [734],
     style: { wall: 'siding', wallColour: '#8f9296', roofColour: '#6c6d70', trim: '#f1f0eb', form: 'ranch', garage: { type: 'none' }, porch: 'stoop', shutters: '#e9e9e5', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],
-  // White one-and-a-half storey house, shed dormer, brick chimney on the right.
-  [755342059, { street: 'Edgewood Dr', camera: [-715.92, 1235.17], views: [915], storeys: 1.5,
-    style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#77736e', trim: '#f0efea', storeys: 1.5, garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'brick', chimneySide: 'right', dormers: { count: 1, style: 'shed' }, condition: 'good' } }],
   // Long pale brick house, pinkish-brown roof, stone chimney.
   [72884685, { street: 'Sunset Ave', camera: [-1092.43, 1386.09], views: [354, 353], roofType: 'hip', extra: { front: 2.7464 },
     style: { wall: 'brick', wallColour: '#a29a75', roofColour: '#9c8b7c', roof: 'hip', trim: '#f0efea', form: 'ranch', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'stone', dormers: { count: 0 }, condition: 'good' } }],
@@ -264,7 +274,8 @@ const light = [
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#8e8c89', trim: '#f0efea', form: 'ranch', garage: { type: 'attached', doors: 1, side: 'left', faces: 'street', colour: '#f1f0eb' }, porch: 'portico', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],
   // Tan siding, red-brown roof, brick chimney.
   [1626259057, { street: 'Jennings Ave', camera: [-926.43, 2019.68], views: [934, 933],
-    style: { wall: 'siding', wallColour: '#c2ad8c', roofColour: '#8a5a4a', trim: '#f0efea', form: 'ranch', chimney: 'brick', dormers: { count: 0 }, condition: 'good' } }],
+    style: { wall: 'siding', wallColour: '#cfc293', roofColour: '#97796a', trim: '#f0efea', form: 'ranch', chimney: 'brick', dormers: { count: 0 }, condition: 'good' },
+    parts: sections(-1.6418, 225.26, [-964.75, 1973.18, 16.4, 8.2, 2.8, 4.7], [-967.39, 1977.63, 10.5, 6.3, 2.8, 4.3, 'gable', 'd'], [-967.02, 1970.09, 2.9, 2.7, 2.8, 3.7, 'gable', 'd']),  }],
   // Pale green-white siding, dark green shutters, grey roof.
   [301927336, { street: 'Woodrow Ave', camera: [-761.76, 1958.68], views: [44],
     style: { wall: 'siding', wallColour: '#dfe3dc', roofColour: '#8d8c8a', trim: '#f0efea', form: 'ranch', garage: { type: 'none' }, porch: 'stoop', shutters: '#2f5a48', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],

@@ -184,7 +184,8 @@ export function waterDepthAtlas(world, bodies, bounds, scenicHeightAt) {
       for (let i = 1; i < t.w - 1; i++) {
         const x = t.x0 + (i + 0.5) * dx;
         if (!pointInPolygon(x, z, poly)) continue;
-        const ground = scenicHeightAt && !world.inBounds(x, z) ? scenicHeightAt(x, z) : world.heightAt(x, z);
+        // Beyond the playable land the survey holds the water's own surface, not its bed.
+        const ground = scenicHeightAt && !world.inBounds(x, z) ? Math.min(scenicHeightAt(x, z), level - 1.3) : world.heightAt(x, z);
         grid[(t.y + j) * width + t.x + i] = Math.round(255 * THREE.MathUtils.clamp((level - ground) / 2, 0, 1));
       }
     }
@@ -220,7 +221,15 @@ export function buildWater(world, tex, managedPools) {
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       varying vec2 vDepthUV;
-      void main() { vDepthUV = uv; vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }`,
+      void main() {
+        vDepthUV = uv;
+        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        // Distant ground is too coarse to dip into a river bed and would cut the water in pieces.
+        // Seen from the air, water far off is drawn as much higher as that ground may stand.
+        float above = smoothstep(20.0, 120.0, cameraPosition.y - vWorld.y);
+        float raised = above * clamp((distance(cameraPosition.xz, vWorld.xz) - 250.0) * 0.008, 0.0, 5.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld.x, vWorld.y + raised, vWorld.z, 1.0);
+      }`,
     fragmentShader: /* glsl */ `
       uniform float uTime, uFogDensity, uCloud, uRain, uNight;
       uniform vec3 uSunDir, uZenith, uHorizon, uFogColor, uDeep, uShallow;

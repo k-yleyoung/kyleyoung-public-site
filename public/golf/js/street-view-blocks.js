@@ -4,6 +4,7 @@
 // frontage records once every building has been visited.
 import { turnDrives } from './drive-direction.js';
 import { mapCorrectionsPass } from './map-corrections.js';
+import { atlasHomeFixesPass } from './atlas-home-fixes.js';
 import { storageBinsPass } from './storage-bins.js';
 import { walnutWestPass } from './walnut-west-photo-homes.js';
 import { locustElmPass } from './locust-elm-photo-homes.js';
@@ -59,10 +60,16 @@ import { dec21cRoute5Pass } from './dec21c-route5-photo-homes.js';
 import { dec21cRoute6Pass } from './dec21c-route6-photo-homes.js';
 import { dec21cRoute7Pass } from './dec21c-route7-photo-homes.js';
 import { dec21cRoute8Pass } from './dec21c-route8-photo-homes.js';
+import { dec21cRoute9Pass } from './dec21c-route9-photo-homes.js';
+import { dec21cRoute10Pass } from './dec21c-route10-photo-homes.js';
+import { dec21cRoute11Pass } from './dec21c-route11-photo-homes.js';
+import { dec21cRoute12Pass } from './dec21c-route12-photo-homes.js';
+import { dec21cRoute13Pass } from './dec21c-route13-photo-homes.js';
+import { dec21dAirPass } from './dec21d-from-the-air.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
-export const STREET_VIEW_PASSES = [mapCorrectionsPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
+export const STREET_VIEW_PASSES = [mapCorrectionsPass, atlasHomeFixesPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
   northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
   landmarkFrontsPass, corridorFrontsPass, landmarkBusinessPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
@@ -70,12 +77,13 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, storageBinsPass, walnutWe
   dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass,
   dec21SouthPass, dec21NorthPass,
   dec21bNorthwestPass, dec21bNortheastPass, dec21bMidnorthPass, dec21bWestPass, dec21bMidwestPass, dec21bMideastPass, dec21bCenterPass, dec21bEastPass, dec21bSouthPass, dec21bSitesPass,
-  dec21cRoute1Pass, dec21cRoute2Pass, dec21cRoute3Pass, dec21cRoute4Pass, dec21cRoute5Pass, dec21cRoute6Pass, dec21cRoute7Pass, dec21cRoute8Pass,
+  dec21cRoute1Pass, dec21cRoute2Pass, dec21cRoute3Pass, dec21cRoute4Pass, dec21cRoute5Pass, dec21cRoute6Pass, dec21cRoute7Pass, dec21cRoute8Pass, dec21cRoute9Pass, dec21cRoute10Pass,
+  dec21cRoute11Pass, dec21cRoute12Pass, dec21cRoute13Pass,
+  dec21dAirPass, // after every photo pass: a street photo always wins over the view from the air
   streetscapeFixturesPass];
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
-  const outlines = new Map(course.buildings.map(b => [b.id, b.poly]));
   for (let i = 0; i < course.buildings.length; ++i) {
     const b = course.buildings[i];
     if (b.style?.source === 'seen' || b.fit?.streetReference) continue;
@@ -86,7 +94,4 @@ export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   }
   for (const pass of passes) pass.finish?.(course);
   turnDrives(course);
-  // Outlines the photos corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
-  const redrawn = course.buildings.filter(b => b.poly && outlines.get(b.id) !== b.poly);
-  if (redrawn.length) course.redrawnLots = [...(course.redrawnLots ?? []), ...redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }))];
 }

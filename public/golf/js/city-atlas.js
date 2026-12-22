@@ -4,6 +4,7 @@ import { CityNavigation, distanceText } from './city-navigation.js';
 import { drivableStreets } from './drivable-streets.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+import { giveBack } from './gpu-release.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
 
 const DEV_HOST = globalThis.location?.origin === 'http://127.0.0.1:4187'; // the same gate as Street view (hud-roam.js)
@@ -160,7 +161,7 @@ export class CityAtlas {
     }
     const air = course.airportMap; // airport-ground-map.js: routes end in the terminal car park
     if (air) this.places.push({ id: 'airport', name: air.name, type: 'airport', category: 'play', icon: 'plane', pos: air.lot,
-      note: 'Terminal, hangars and runway 14/32. Walk up to a parked plane and press E to fly it.' });
+      note: 'Terminal, hangars and runway 14/32. Walk up to a parked plane to fly it.' });
     this.landmarks = landmarkLabels(course);
   }
   get active() {
@@ -214,7 +215,7 @@ export class CityAtlas {
   open() {
     const town = this.town;
     for (const s of town.r.local?.crime.sites() ?? []) if (!this.places.some(p => p.name === s.name))
-      this.places.push({ id: 'local:' + s.name, name: s.name, type: { guns: 'gun store', weed: 'dispensary', bank: 'bank' }[s.kind], note: 'Walk up and press E.', category: 'town', icon: 'bag', pos: s.pos });
+      this.places.push({ id: 'local:' + s.name, name: s.name, type: { guns: 'gun store', weed: 'dispensary', bank: 'bank' }[s.kind], note: 'Walk up to the door.', category: 'town', icon: 'bag', pos: s.pos });
     if (
       this.active ||
       town.r.player.mode === 'golf' ||
@@ -382,6 +383,7 @@ export class CityAtlas {
     this.observer = null;
     this.photoTiles?.clear();
     this.photoTiles = null;
+    giveBack(this.town.r.view?.textures?.aerial);
     if (this.refresh) cancelAnimationFrame(this.refresh);
     this.refresh = 0;
     this.panel = null;

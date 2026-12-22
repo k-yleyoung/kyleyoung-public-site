@@ -5,6 +5,7 @@ import { LAKE, CREEK, BANK, BEACH, launch, cruise, navigable } from './lake-rout
 import { buildRunabout, buildWake } from './lake-craft.js';
 import { landing, buoys } from './waterfront.js';
 import { medicineCreek } from './medicine-creek.js';
+import { drawFrame } from './linear-frame.js';
 
 const button=(text,onclick,disabled=false)=>h('button',{class:'btn',type:'button',text,onclick,disabled});
 const row=(...children)=>h('div',{class:'town-actions'},...children);
@@ -52,9 +53,9 @@ function instruments(trip,poly) {
   const canvas=h('canvas',{width:240,height:340,style:'width:clamp(80px,15vw,119px);display:block'});
   const status=h('strong'),speed=h('div'),hint=h('div',{style:'font-size:12px;color:#bfdbdc'});
   const back=button('Return to dock',()=>trip.end());
-  back.style.cssText='pointer-events:auto;font-size:13px;padding:8px 13px';
+  back.style.cssText='pointer-events:auto;font-size:13px;padding:8px 13px;min-height:44px';
   const panel='background:rgba(10,33,43,.88);border:1px solid #b8ede235;border-radius:14px;box-shadow:0 6px 18px #00192220;';
-  const frame=h('div',{style:'position:fixed;inset:calc(56px + env(safe-area-inset-top)) 14px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:15;color:white;font:500 15px/1.5 system-ui;font-variant-numeric:tabular-nums'},
+  const frame=h('div',{style:'position:fixed;inset:calc(56px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) auto max(14px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:15;color:white;font:500 15px/1.5 system-ui;font-variant-numeric:tabular-nums'},
     h('div',{style:panel+'padding:12px 15px;max-width:58vw'},
       h('div',{style:'color:#7ee2d8;letter-spacing:.12em;font-size:11px;font-weight:800',text:trip.route.label.toUpperCase()}),
       status,speed,hint,h('div',{style:'margin-top:7px'},back)),h('div',{style:panel},canvas));
@@ -175,9 +176,9 @@ export class LakeTrip {
       r.hud.visible=false;
       r.touch?.setMode('vehicle','Ashore','boat');
       r.touch?.setCombat({show:false});
-      r.touch?.showButton('horn',false);
       r.updateCityAudio(null,false);
       this.active=true;
+      r.vviews?.showAll?.();r.parkedFleet?.show?.(); // the shore's cars stand as they were, seen from the water now
     } finally {this.pending=false;}
   }
 
@@ -250,7 +251,6 @@ export class LakeTrip {
     const away=!!(r.paused||r.hud.overlayOpen);
     this.display.frame.style.visibility=away?'hidden':'';
     if(!away) this.display.update(b,t);
-    if(r.lighting&&(r.weatherFrame.graphicsRung??0)<2) r.lighting.render(scene,camera,r.visibleWeather);
-    else { r.lighting?.hide(); r.renderer.render(scene,camera); }
+    drawFrame(r.renderer,r.lighting,scene,camera,r.visibleWeather,r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }

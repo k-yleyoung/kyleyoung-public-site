@@ -33,3 +33,23 @@ test('dynamic shadows project away from the sun while uploads follow the visible
   contacts.mesh.material.dispose();
   contacts.mesh.dispose();
 });
+
+test('prints turn with a low sun and stop before they outgrow a soft edge', () => {
+  const light = { uLowSun: { value: new THREE.Vector3(-.99, .105, -.139).normalize() }, uTwilight: { value: 0 } };
+  const contacts = new GroundContacts({ heightAt: () => 0, normalAt: () => [0, 1, 0] }, 8, null, null, light);
+  const place = () => {
+    contacts.begin(0, 0);
+    contacts.vehicle({ x: 0, y: 0, z: 0, heading: 0, kind: 'car' }, { width: 1.8, length: 4.5, height: 1.5 });
+    contacts.end();
+    const m = contacts.mesh.instanceMatrix.array;
+    return { x: 2 * m[12], z: 2 * m[14], weight: contacts.cast.getZ(0) };
+  };
+  const noon = place();
+  light.uTwilight.value = 1;
+  const evening = place();
+  assert.ok(evening.x > 3 * Math.abs(noon.x), 'an evening sun in the west throws a long print east');
+  assert.ok(Math.hypot(evening.x, evening.z) <= 3.2 * 1.5 * .74 + 1e-4, 'but never past three body heights');
+  assert.equal(noon.weight, 3, 'a car is marked as a closed body');
+  assert.match(contacts.mesh.material.fragmentShader, /daylight=.*\*vPrint;/, 'the cascades replace the print, not the contact');
+  assert.match(contacts.mesh.material.fragmentShader, /gl_FragColor=vec4\(0\.0,0\.0,0\.0,/, 'shade never lightens a dark road');
+});

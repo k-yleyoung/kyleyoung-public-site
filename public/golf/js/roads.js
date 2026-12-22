@@ -1,6 +1,6 @@
 // Road surfaces and lane markings, draped on the terrain.
 import * as THREE from 'three';
-import { PAVING_GLSL, WET_PAVEMENT_GLSL } from './surface-material.js';
+import { WET_PAVEMENT_GLSL } from './surface-material.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SCENIC_GLSL, SKY, sunDirection } from './terrain.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
@@ -8,8 +8,13 @@ import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { buildLanes, Traffic } from './traffic.js';
 import { mergeGeometries } from './scenery.js';
 import { NORTH_WASHINGTON, washingtonMarkings } from './washington-crossings.js';
+import { streetMarkings } from './street-markings.js';
 import { MAT_CLOCK, MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from './mat-pbr.js';
 import { MAT_ROAD_GLSL } from './mat-road.js';
+import { roadRed, roadTone } from './road-tones.js';
+import { PAVING, paveVec } from './paving-colours.js';
+import { roadDefaults } from './streetkit.js';
+import { SURFACE } from './config.js';
 import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
 import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-lights.js';
 
@@ -17,6 +22,7 @@ import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-light
  * Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked,
  * 8 rural two-lane (double yellow and white edge lines), 9 dashed yellow centre line, 10 dashed yellow and white edges.
  * 11 is two lanes each way with a double yellow line and a parking lane at each kerb (kerb-parking.js).
+ * 13 is a painted line across a ribbon: a parking stall's, a crossing's bar.
  * Surveyed markings come from road-survey.js and the area surveys.
  */
 export function styleOf(road) {
@@ -45,37 +51,71 @@ function resample(pts, step) {
   return out;
 }
 
-// A neutral fallback if the packed paving scan cannot load.
-export function makePavementGrain(anisotropy) {
-  const size = 128;
-  const samples = new Uint8Array(size * size * 4);
-  let state = 0x15f50b7d;
-  for (let i = 0; i < samples.length; i += 4) {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    samples[i] = samples[i + 1] = samples[i + 2] = state >>> 24;
-    samples[i + 3] = 255;
-  }
-  const grain = new THREE.DataTexture(samples, size, size, THREE.RGBAFormat);
-  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  grain.generateMipmaps = true;
-  grain.minFilter = THREE.LinearMipmapLinearFilter;
-  grain.magFilter = THREE.LinearFilter;
-  grain.anisotropy = Math.min(4, anisotropy);
-  grain.needsUpdate = true;
-  return grain;
-}
-
 const ACROSS = [-1, -0.5, 0, 0.5, 1];
 const DRAW_CELL = 512;
 
 // The entire road network shares its shader, not its visibility. Keep continuous world
 // coordinates, distances and paint across the culling cells; only the index batches change.
+// Farther than this from the camera a chunk draws its second index list: the same vertices, without the cross-sections
+// and columns that a straight line replaces to within FAR_BEND across and FAR_DIP up and down (a pixel is 30 cm there).
+const FAR_ROADS = 250;
+const FAR_BEND = 0.1;
+const FAR_DIP = 0.07; // the height the road lies above the ground
+
+/** Whether the vertices between a and b (every `step`) stay on the straight line from a to b. */
+function straightRun(pos, a, b, step) {
+  for (let v = a + step; v < b; v += step) {
+    const f = (v - a) / (b - a);
+    if (Math.abs(pos[v * 3 + 1] - pos[a * 3 + 1] - f * (pos[b * 3 + 1] - pos[a * 3 + 1])) > FAR_DIP) return false;
+    const dx = pos[b * 3] - pos[a * 3], dz = pos[b * 3 + 2] - pos[a * 3 + 2];
+    if (Math.abs((pos[v * 3] - pos[a * 3]) * dz - (pos[v * 3 + 2] - pos[a * 3 + 2]) * dx) > FAR_BEND * Math.hypot(dx, dz)) return false;
+  }
+  return true;
+}
+
+/**
+ * The far index of a ribbon of cross-sections of `columns` vertices from vertex `base`: spans as long as every column
+ * stays straight, broken where the ribbon passes into another chunk. `listAt(i)` is the index list of section i-1 to i.
+ */
+function farRibbon(pos, base, sections, columns, listAt) {
+  for (let from = 0; from < sections - 1;) {
+    const list = listAt(from + 1);
+    let to = from + 1;
+    while (to + 1 < sections && to - from < 64 && listAt(to + 1) === list) {
+      let straight = true;
+      for (let c = 0; straight && c < columns; c++) straight = straightRun(pos, base + from * columns + c, base + (to + 1) * columns + c, columns);
+      if (!straight) break;
+      to++;
+    }
+    const a = base + from * columns, b = base + to * columns, last = columns - 1;
+    const flat = straightRun(pos, a, a + last, 1) && straightRun(pos, b, b + last, 1);
+    for (let c = 0; c < last; c += flat ? last : 1) {
+      const d = c + (flat ? last : 1);
+      list.push(a + c, b + c, a + d, a + d, b + c, b + d);
+    }
+    from = to;
+  }
+}
+
+const LINE_MARGIN = 0.23; // metres of pavement drawn on either side of a painted line, to hold its soft edge far away
+
+/** Where (x, z) lies on a ribbon: metres along it and across it, or null when it is farther out than `half`. */
+function onRibbon(pts, half, x, z) {
+  let best = null, along = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az, l = Math.hypot(dx, dz) || 1;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (l * l)));
+    const off = Math.hypot(x - ax - t * dx, z - az - t * dz);
+    if (off < (best?.off ?? half)) best = { off, along: along + t * l, across: (-(x - ax) * dz + (z - az) * dx) / l };
+    along += l;
+  }
+  return best;
+}
+
 function buildRoadChunks(group, cells, material, attributes) {
   const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
-  for (const [key, indices] of cells) {
-    const vertices = [];
+  for (const [key, { near, far }] of cells) {
+    const vertices = [], indices = near.concat(far);
     for (let i = 0; i < indices.length; i++) {
       const source = indices[i];
       if (remap[source] === -1) {
@@ -85,8 +125,8 @@ function buildRoadChunks(group, cells, material, attributes) {
       indices[i] = remap[source];
     }
     const geometry = new THREE.BufferGeometry();
-    for (const [name, [source, size]] of Object.entries(attributes)) {
-      const values = new Float32Array(vertices.length * size);
+    for (const [name, [source, size, Type = Float32Array]] of Object.entries(attributes)) {
+      const values = new Type(vertices.length * size);
       for (let i = 0; i < vertices.length; i++) {
         for (let j = 0; j < size; j++) values[i * size + j] = source[vertices[i] * size + j];
       }
@@ -94,6 +134,9 @@ function buildRoadChunks(group, cells, material, attributes) {
     }
     const IndexArray = vertices.length > 65536 ? Uint32Array : Uint16Array;
     geometry.setIndex(new THREE.BufferAttribute(IndexArray.from(indices), 1));
+    geometry.setDrawRange(0, near.length);
+    geometry.userData.near = near.length;
+    geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `roads ${key}`;
@@ -114,6 +157,15 @@ export function surfaceOf(road) {
   if (road.vergeProfile === 'worn-seal') return 4;
   if (road.seal === 'chip' && (road.surface ?? 'asphalt') === 'asphalt') return 4;
   return SURFACES[road.surface] ?? 0;
+}
+
+// How far (m) the edge of each surface code frays past its mapped width where no kerb holds it.
+const FRAY = [0.17, 0.05, 0.3, 0.34, 0.24, 0.05];
+
+// One byte for a junction's paving: surface code, four bits of its street's tone (0: unknown, the middle) and one for red stone.
+function joinCode(road) {
+  const surf = surfaceOf(road), tone = surf === 5 ? null : roadTone(road);
+  return surf + 8 * (tone === null ? 0 : Math.max(1, Math.round(15 * tone))) + (surf !== 5 && roadRed(road) >= 0.5 ? 128 : 0);
 }
 
 /** Roads drawn as ribbons: the ground material covers service ways and lots, and surveyed drives have their own surfaces. */
@@ -196,22 +248,33 @@ export function buildRoads(world, tex) {
   const style = [];
   const joinSurface = [];
   const cells = new Map();
-  const indicesAt = (x, z) => {
+  const cellAt = (x, z) => {
     const col = Math.floor((x - bounds.minX) / DRAW_CELL), row = Math.floor((z - bounds.minZ) / DRAW_CELL);
     const key = `${col},${row}`;
-    if (!cells.has(key)) cells.set(key, []);
+    if (!cells.has(key)) cells.set(key, { near: [], far: [] });
     return cells.get(key);
   };
   const lift = 0.07;
-  for (const road of [...roads, ...(world.course.parkingBays ?? [])]) {
+  const bays = world.course.parkingBays ?? [];
+  // Lines painted across a ribbon: parking stalls and a school crossing. They are drawn here because the ribbons are
+  // pulled towards the camera (polygonOffset below), which hid any line that another mesh laid a centimetre over them.
+  const lines = (world.course.surveyedStreetProps ?? []).filter(({ type, road }) => type === 'parking-paint' && road);
+  const lined = new Map(); // line -> the ribbon under it, the topmost one
+  for (const road of [...roads, ...bays]) {
     const pts = resample(road.pts, 3);
     const st = styleOf(road);
     const half = road.width / 2;
     const surf = surfaceOf(road);
     // aStyle.w: the concrete edge strip on brick streets; elsewhere 1 marks a county road without sewers.
+    // Its fraction is the street's tone, dark new asphalt to bleached old (road-tones.js).
     const concreteEdge = surf === SURFACES.brick
       ? (Number.isFinite(road.concreteEdge) ? Math.max(-road.width, Math.min(road.width, road.concreteEdge)) : 0)
-      : hasSewers(road) ? 0 : 1;
+      : (hasSewers(road) ? 0 : 1) + 0.45 * (roadTone(road) ?? 0.5);
+    // aStyle.z: the surface; its fraction is how red the asphalt's stone is.
+    const stone = surf === 0 || surf === 4 ? surf + 0.4 * roadRed(road) : surf;
+    // Bays stand inside their own kerb (kerb-parking.js); a road without one ends in a broken edge.
+    const fray = !bays.includes(road) && roadDefaults(road).kerb === 'none' ? FRAY[surf] : 0;
+    let open = [0, 0];
     const length = pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - pts[i][0], z - pts[i][1]), 0);
     const clearStart = paintClearance(road.a, st);
     const clearEnd = paintClearance(road.b, st);
@@ -221,8 +284,15 @@ export function buildRoads(world, tex) {
     const [ox, oz] = road.pts[0];
     const phase = st === 3 && surf <= 1
       ? 4.5 * ((Math.imul(Math.round(ox * 10), 31) ^ Math.round(oz * 10)) & 511) : 0;
-    const startSurface = surfaceOf(junctionWidth.get(road.a) ?? road);
-    const endSurface = surfaceOf(junctionWidth.get(road.b) ?? road);
+    const startSurface = joinCode(junctionWidth.get(road.a) ?? road);
+    const endSurface = joinCode(junctionWidth.get(road.b) ?? road);
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    const [minX, maxX, minZ, maxZ] = lines.length ? [Math.min(...xs) - half, Math.max(...xs) + half, Math.min(...zs) - half, Math.max(...zs) + half] : [0, 0, 0, 0];
+    for (const line of lines) {
+      if (line.x < minX || line.x > maxX || line.z < minZ || line.z > maxZ) continue;
+      const at = onRibbon(pts, half, line.x, line.z);
+      if (at) lined.set(line, { road, pts, half, stone, concreteEdge, phase, length, clearStart, clearEnd });
+    }
     let along = 0;
     const base = pos.length / 3;
     pts.forEach((p, i) => {
@@ -241,23 +311,48 @@ export function buildRoads(world, tex) {
       const nz = dx / l;
       if (i > 0) along += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
       const [centerX, centerZ] = join?.point ?? p;
+      // Beside other paving the edge is a worn joint, not a ragged one over soil.
+      if (fray && i % 2 === 0) open = [-1, 1].map((side) => {
+        const at = side * (half + 0.45);
+        const beside = world.streetSurfaceAt?.(centerX + nx * at, centerZ + nz * at);
+        return beside === SURFACE.ROAD || beside === SURFACE.PATH ? 80 : 255;
+      });
       for (const t of ACROSS) {
-        const x = centerX + nx * half * t;
-        const z = centerZ + nz * half * t;
+        // Open edges run a little wide; the shader breaks them up inside that margin.
+        // Where the paving changes along a street both parts end on one line, so neither runs wide there.
+        const across = Math.abs(t) === 1 && !tangent ? (half + fray) * t : half * t;
+        const x = centerX + nx * across;
+        const z = centerZ + nz * across;
         pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift, z);
-        uv.push(half * t, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
-        style.push(st, half, surf, concreteEdge);
-        joinSurface.push(startSurface, endSurface);
+        uv.push(across, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
+        style.push(st, half, stone, concreteEdge);
+        joinSurface.push(startSurface, endSurface, open[0], open[1]);
       }
       if (i > 0) {
         const previous = pts[i - 1];
-        const index = indicesAt((p[0] + previous[0]) / 2, (p[1] + previous[1]) / 2);
+        const index = cellAt((p[0] + previous[0]) / 2, (p[1] + previous[1]) / 2).near;
         for (let c = 0; c < ACROSS.length - 1; c++) {
           const q = base + (i - 1) * ACROSS.length + c;
           index.push(q, q + ACROSS.length, q + 1, q + 1, q + ACROSS.length, q + ACROSS.length + 1);
         }
       }
     });
+    farRibbon(pos, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
+  }
+  for (const [{ a, b, width = 0.134 }, { road, pts, half, stone, concreteEdge, phase, length, clearStart, clearEnd }] of lined) {
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(span / 1.25)), base = pos.length / 3;
+    const half255 = Math.round(width * 255), strip255 = Math.round((width + 2 * LINE_MARGIN) * 127.5), strip = strip255 / 127.5; // bytes: half the line per 0.5 m, the strip per 2 m
+    const nx = -(b[1] - a[1]) / span * strip / 2, nz = (b[0] - a[0]) / span * strip / 2, index = cellAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).near;
+    for (let i = 0; i <= steps; i++) for (const side of [-1, 1]) {
+      const x = a[0] + (b[0] - a[0]) * i / steps + side * nx, z = a[1] + (b[1] - a[1]) * i / steps + side * nz;
+      const { across, along } = onRibbon(pts, Infinity, x, z);
+      // The strip has the lane coordinates of the ribbon under it, so its pavement is the same to the last stone.
+      pos.push(x, roadHeight(x, z, road.id) + lift + 0.032, z);
+      uv.push(across, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
+      style.push(13, half, stone, concreteEdge);
+      joinSurface.push(side > 0 ? 255 : 0, joinCode(road), half255, strip255);
+      if (i > 0 && side > 0) { const q = base + 2 * i; index.push(q - 2, q - 1, q, q - 1, q + 1, q); }
+    }
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
   for (const [j, road] of junctionWidth) {
@@ -265,14 +360,15 @@ export function buildRoads(world, tex) {
     if (deckJoins.has(j) || (junctionRoads.get(j)?.length === 2
       && junctionRoads.get(j).every(road => road.markings === 'rural-two-lane'))) continue;
     const [cx, cz] = junctions[j];
-    const index = indicesAt(cx, cz);
+    const { near: index, far } = cellAt(cx, cz);
     const surf = surfaceOf(road);
+    const join = joinCode(road);
     const base = pos.length / 3;
     const segs = 14;
     pos.push(cx, roadHeight(cx, cz, id) + lift, cz);
     uv.push(0, 0, 0, 0);
     style.push(4, width / 2, surf, 0);
-    joinSurface.push(surf, surf);
+    joinSurface.push(join, join, 0, 0);
     for (let s = 0; s <= segs; s++) {
       const a = (s / segs) * Math.PI * 2;
       const x = cx + (Math.cos(a) * width) / 2;
@@ -280,14 +376,15 @@ export function buildRoads(world, tex) {
       pos.push(x, roadHeight(x, z, id) + lift, z);
       uv.push(0, 0, 0, 0);
       style.push(4, width / 2, surf, 0);
-      joinSurface.push(surf, surf);
+      joinSurface.push(join, join, 0, 0);
       if (s > 0) index.push(base, base + s + 1, base + s);
+      if (s > 0 && s % 2 === 0) far.push(base, base + s + 1, base + s - 1);
     }
   }
   if (washington.length) {
     const paint = (west, east, z, width) => {
       const segments = Math.ceil((east - west) / 1.25);
-      const index = indicesAt((west + east) / 2, z);
+      const { near: index, far } = cellAt((west + east) / 2, z);
       const base = pos.length / 3;
       for (let i = 0; i <= segments; i++) {
         const x = west + (east - west) * i / segments;
@@ -295,13 +392,17 @@ export function buildRoads(world, tex) {
           pos.push(x, roadHeight(x, z + dz, NORTH_WASHINGTON) + lift + 0.032, z + dz);
           uv.push(dz, 0, 4, 4);
           style.push(7, width / 2, 0, 0);
-          joinSurface.push(0, 0);
+          joinSurface.push(0, 0, 0, 0);
         }
         if (i > 0) {
           const q = base + (i - 1) * 2;
           index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
         }
       }
+      // The same winding as the near stripes: its two columns run the other way.
+      const start = far.length;
+      farRibbon(pos, base, segments + 1, 2, () => far);
+      for (let i = start; i < far.length; i += 3) [far[i + 1], far[i + 2]] = [far[i + 2], far[i + 1]];
     };
     for (const { west, east, crossings, stops } of washington) {
       for (const { stripes } of crossings) for (const z of stripes) paint(west, east, z, 0.16);
@@ -310,13 +411,23 @@ export function buildRoads(world, tex) {
       paint(west, middle - 0.3, stops[0], 0.32);
       paint(middle + 0.3, east, stops[1], 0.32);
     }
+    for (const { poly, yellow } of streetMarkings(world.course, [...roads, ...bays])) {
+      const { near, far } = cellAt(...poly[0]), base = pos.length / 3;
+      const worn = 45 * Math.floor((poly[0][0] + poly[0][1]) / 14); // each corner was last painted in its own year
+      for (const [x, z] of poly) {
+        pos.push(x, roadHeight(x, z) + lift + 0.032, z);
+        uv.push(0, worn, 4, 4);
+        style.push(12, 0.08, 0, yellow ? 1 : 0);
+        joinSurface.push(0, 0, 0, 0);
+      }
+      for (let i = 2; i < poly.length; i++) for (const index of [near, far]) index.push(base, base + i, base + i - 1);
+    }
   }
   const scenic = tex.scenic?.bounds;
   const material = new THREE.ShaderMaterial({
     defines: {
       ...(tex.scenic?.photo ? { SCENIC_PHOTO: 1 } : {}),
       ...(tex.canopyShadows ? { CANOPY_SHADOWS: 1 } : {}),
-      ...(tex.aerial ? { ROAD_AERIAL: 1 } : {}),
       ...(washington.length ? { WASHINGTON_CROSSINGS: 1 } : {}),
       ...matDefines(),
     },
@@ -324,7 +435,7 @@ export function buildRoads(world, tex) {
       ...tex.canopyShadows?.uniforms,
       tScenic: { value: tex.scenic?.photo ?? null },
       uScenic: { value: scenic ? new THREE.Vector4(scenic.minX, scenic.minZ, scenic.maxX - scenic.minX, scenic.maxZ - scenic.minZ) : null },
-      tAerial: { value: tex.aerial ?? null }, tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
+      tGrain: { value: tex.pavementGrain }, tShade: { value: tex.shade }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uSunDir: { value: sunDirection() },
       uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
       uSunColor: { value: new THREE.Color(0.82, 0.77, 0.67) }, uAmbient: { value: new THREE.Color(0.40, 0.46, 0.54) },
       uSnow:{value:0}, uWetness: { value: 0 }, uCloud: { value: 0 }, uNight: { value: 0 },
@@ -336,43 +447,27 @@ export function buildRoads(world, tex) {
     vertexShader: /* glsl */ `
       attribute vec4 aRoad;
       attribute vec4 aStyle;
-      attribute vec2 aJoinSurface;
+      attribute vec4 aJoinSurface;
       varying vec4 vRoad;
       varying vec4 vStyle;
       varying vec3 vWorld;
-      varying vec2 vJoinSurface;
+      varying vec4 vJoinSurface;
       void main() { vRoad = aRoad; vStyle = aStyle; vJoinSurface = aJoinSurface; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tShade, tGrain, tAerial;
+      uniform sampler2D tShade, tGrain;
       uniform vec4 uWorld;
       uniform vec3 uFogColor, uSunDir, uSunColor, uAmbient;
       uniform float uFogDensity, uNight, uSnow;
       varying vec4 vRoad;
       varying vec4 vStyle;
       varying vec3 vWorld;
-      varying vec2 vJoinSurface;
+      varying vec4 vJoinSurface;
       ${NOISE_GLSL}
       ${SCENIC_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
       ${HEADLIGHT_GLSL}
       ${STREET_LIGHT_GLSL}
-      vec3 asphaltColor(vec2 uv) {
-        vec3 base = vec3(0.133, 0.131, 0.127);
-        #ifdef ROAD_AERIAL
-        // Keep regional asphalt colour and leave local shadows to the light-space atlas.
-        vec3 photo = texture2D(tAerial, uv, 1.8).rgb;
-        float grey = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-        float chroma = max(max(photo.r, photo.g), photo.b) - min(min(photo.r, photo.g), photo.b);
-        float neutral = 1.0 - smoothstep(0.036, 0.095, chroma);
-        float exposed = smoothstep(0.043, 0.10, grey) * (1.0 - smoothstep(0.28, 0.43, grey));
-        vec3 aggregate = mix(vec3(grey), photo, 0.45) * vec3(1.14, 1.09, 1.04);
-        return base + clamp(aggregate - base, vec3(-0.048), vec3(0.060)) * (0.58 * neutral * exposed);
-        #else
-        return base;
-        #endif
-      }
-      ${PAVING_GLSL}
       ${WET_PAVEMENT_GLSL}
       ${MAT_PBR_GLSL}
       ${matEnvironmentGLSL()}
@@ -397,36 +492,16 @@ export function buildRoads(world, tex) {
         vec2 lengths = floor(ends / period) * len + min(mod(ends, period), vec2(len));
         return clamp((lengths.y - lengths.x) / span, 0.0, 1.0);
       }
-      // Old flush street pavers, with half-bond courses and pixel-filtered mortar.
-      vec3 brickPavement(vec2 uv, vec3 grit, float weathering) {
-        vec2 course = uv / vec2(0.218, 0.104);
-        float row = floor(course.y);
-        course.x += 0.5 * mod(row, 2.0);
-        vec2 grainWidth = max(fwidth(uv) / vec2(0.218, 0.104), vec2(0.003));
-        vec2 cell = floor(course);
-        vec2 edge = min(fract(course), 1.0 - fract(course));
-        vec2 gap = vec2(0.017, 0.034);
-        vec2 joint = 1.0 - smoothstep(gap - grainWidth * 0.58, gap + grainWidth * 0.58, edge);
-        float detail = 1.0 - smoothstep(0.57, 1.28, max(grainWidth.x, grainWidth.y));
-        float kiln = hash21(cell + vec2(42.6, 33.91));
-        float dark = smoothstep(0.34, 0.94, hash21(cell * 0.73 + vec2(12.52, 88.1)));
-        vec3 clay = mix(vec3(0.227, 0.140, 0.109), vec3(0.119, 0.107, 0.096), dark * 0.88);
-        clay += (kiln - 0.45) * vec3(0.092, 0.061, 0.043);
-        clay *= 1.0 + grit.r * 0.32 + grit.g * 0.16 + weathering * 0.16;
-        float ridge = smoothstep(0.026, 0.115, edge.x) * smoothstep(0.052, 0.17, edge.y);
-        clay *= mix(0.87, 1.0, ridge);
-        vec3 detailed = mix(clay, vec3(0.073, 0.067, 0.059), max(joint.x, joint.y));
-        float patchTone = fbm(uv * vec2(1.4, 2.8)) - 0.5;
-        vec3 averaged = vec3(0.156, 0.117, 0.094) * (1.0 + weathering * 0.21 + patchTone * 0.27);
-        return mix(averaged, detailed, detail);
-      }
-      vec3 pavement(float surface, vec3 grit, float weathering, vec3 asphalt, vec3 brick) {
+      // Base colours, before matRoadSurface adds stones, wear and stains. Measured against concrete in
+      // the same 2026 street photos: dark brown-grey new asphalt, pale warm old asphalt, dusty limestone.
+      vec3 pavement(float surface, float tone, float red, vec3 brick) {
         if (surface > 4.5) return brick;
-        if (surface > 3.5) return asphalt * (1.14 + 0.53 * grit.r + 0.31 * weathering);
-        if (surface > 2.5) return vec3(0.43, 0.413, 0.382) * (1.0 + 0.61 * grit.b + 0.26 * weathering);
-        if (surface > 1.5) return vec3(0.36, 0.33, 0.29) * (1.0 + 0.66 * grit.b + 0.29 * weathering);
-        if (surface > 0.5) return vec3(0.38, 0.373, 0.349) * (1.0 + 0.35 * grit.g + 0.14 * weathering);
-        return asphalt * (1.0 + 0.54 * grit.r + 0.22 * weathering);
+        // Chip seal: grey chips in dark binder on the county roads, bare pale limestone once worn (photos 4654, 4824).
+        if (surface > 3.5) return mix(${paveVec(PAVING.sealDark)}, ${paveVec(PAVING.sealBare)}, smoothstep(0.55, 0.85, tone)) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
+        if (surface > 2.5) return ${paveVec(PAVING.countyGravel)};
+        if (surface > 1.5) return ${paveVec(PAVING.gravel)};
+        if (surface > 0.5) return ${paveVec(PAVING.concrete)} * mix(1.16, 1.0, smoothstep(0.1, 0.4, tone)); // new concrete is nearly white
+        return mix(${paveVec(PAVING.asphaltNew)}, ${paveVec(PAVING.asphaltOld)}, tone) * mix(0.6, 1.0, smoothstep(0.0, 0.05, tone)) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
       }
       void main() {
         float x = vRoad.x, v = vRoad.y, hw = vStyle.y;
@@ -438,80 +513,91 @@ export function buildRoads(world, tex) {
           vec2 g = vec2(py.y * dFdx(vRoad.y) - px.y * dFdy(vRoad.y), -py.x * dFdx(vRoad.y) + px.x * dFdy(vRoad.y));
           if (abs(det) > 1e-12 && dot(g, g) > 1e-12) roadAxis = normalize(g * sign(det));
         }
-        vec3 grit = pavingDetail(tGrain, vWorld.xz);
-        float weathering = vnoise(vWorld.xz * 0.38) - 0.5;
+        matPavingRead(tGrain, vWorld.xz);
+        vec3 grit = matP1.rgb;
+        float weathering = matP3.g + 0.5 * matP4.g;
         float surf = floor(vStyle.z + 0.5);
         float style = floor(vStyle.x + 0.5);
+        // 13 is a strip of the street with a painted line along its middle, measured over the width of a pixel.
+        bool lined = style > 12.5;
+        float lineAt = (vJoinSurface.x / 255.0 - 0.5) * vJoinSurface.w / 127.5, lineSpan = max(fwidth(lineAt), 0.001);
+        if (lined) style = 3.0;
         float dist = distance(cameraPosition, vWorld);
         float clearance = min(vRoad.z, vRoad.w);
         float paintFade = smoothstep(0.0, 2.5, clearance);
-        float join = vRoad.z <= vRoad.w ? vJoinSurface.x : vJoinSurface.y;
+        float joinCode = floor((vRoad.z <= vRoad.w && !lined ? vJoinSurface.x : vJoinSurface.y) + 0.5);
+        float joinRed = step(127.5, joinCode);
+        joinCode -= 128.0 * joinRed;
+        float joinTone = floor(joinCode * 0.125), join = joinCode - 8.0 * joinTone;
+        joinTone = joinTone < 0.5 ? 0.5 : joinTone / 15.0;
         vec2 uvWorld = (vWorld.xz - uWorld.xy) / uWorld.zw;
-        vec3 roadTone = asphaltColor(uvWorld);
-        // Both overlapping ribbons and the junction infill use the same material at the join.
-        vec3 brick = vec3(0.156, 0.117, 0.094);
-        if (surf > 4.5 || join > 4.5) {
-          brick = brickPavement(style == 4.0 ? vWorld.xz : vec2(x, v), grit, weathering);
+        vec2 worldStep = fwidth(vWorld.xz);
+        float fw = max(max(worldStep.x, worldStep.y), 1e-4);
+        float laneFade = smoothstep(0.35, 4.0, clearance);
+        // Where no kerb holds the pavement its edge is broken: leave the ragged margin to the ground.
+        float fray = 9.0;
+        float openEdge = (x < 0.0 ? vJoinSurface.z : vJoinSurface.w) / 255.0 * smoothstep(0.0, 1.5, clearance);
+        if (!lined && openEdge > 0.02 && style != 4.0 && style != 7.0) {
+          float loose = surf > 1.5 && surf < 4.5 ? (surf < 2.5 ? 0.30 : surf < 3.5 ? 0.34 : 0.24) : surf < 0.5 ? 0.17 : 0.05;
+          fray = matFray(hw - abs(x), loose, fw);
+          if (fray < 0.0) discard;
+          fray = mix(3.0, fray, openEdge);
         }
-        vec3 joined = pavement(join, grit, weathering, roadTone, brick);
-        vec3 finish = pavement(surf, grit, weathering, roadTone, brick);
+        float ownTone = surf > 4.5 ? 0.5 : (vStyle.w - step(0.7, vStyle.w)) / 0.45;
+        float tone = mix(joinTone, ownTone, paintFade);
+        // Both overlapping ribbons and the junction infill use the same material at the join.
+        vec3 brick = vec3(0.292, 0.196, 0.157);
+        if (surf > 4.5 || join > 4.5) {
+          brick = matBrick(style == 4.0 ? vWorld.xz : vec2(x, v), (1.0 - smoothstep(0.2, 0.8, abs(abs(x) - 0.5 * hw + 0.4) - 0.3)) * laneFade);
+        }
+        float red = mix(0.65 * joinRed, clamp((vStyle.z - surf) * 2.5, 0.0, 1.0), paintFade);
+        vec3 joined = pavement(join, tone, red, brick);
+        vec3 finish = pavement(surf, tone, red, brick);
         if (surf > 4.5 && abs(vStyle.w) > 0.05 && style != 4.0) {
           float threshold = x * sign(vStyle.w) - hw + abs(vStyle.w);
           float edge = smoothstep(-0.028 - fwidth(x) * 0.24, 0.028 + fwidth(x) * 0.24, threshold);
           float joints = dash(v + 0.02, 0.016, 3.82) * (1.0 - smoothstep(21.0, 77.0, dist));
-          vec3 concrete = pavement(1.0, grit, weathering, roadTone, brick);
+          vec3 concrete = pavement(1.0, tone, 0.0, brick);
+          matBrickH *= 1.0 - edge;
+          matBrickGap *= 1.0 - edge;
           finish = mix(finish, concrete * (1.0 - 0.17 * joints), edge);
         }
         vec3 col = mix(joined, finish, paintFade);
         float asphalt = 1.0 - smoothstep(0.15, 0.55, mix(join, surf, paintFade));
         // Physically based surface: albedo, roughness, bump height and where water pools.
-        vec2 worldStep = fwidth(vWorld.xz);
-        float fw = max(max(worldStep.x, worldStep.y), 1e-4);
         float surface = paintFade > 0.5 ? surf : join;
         // At the join, use only world-space wear. Neither lane coordinates nor
         // the local road axis are shared between the overlapping strips.
-        float laneFade = smoothstep(0.35, 4.0, clearance);
-        matCovers = surf < 4.5 && vStyle.w > 0.5 ? 0.0 : 1.0;
-        matRoadSurface(col, vWorld.xz, x, v, hw, surface, style, laneFade, dist, fw, grit);
+        matCovers = surf < 4.5 && vStyle.w > 0.7 ? 0.0 : 1.0;
+        matRoadSurface(col, vWorld.xz, x, v, hw, surface, style, laneFade, dist, fw, tone, fray);
         #ifdef WASHINGTON_CROSSINGS
         // Dated ground photography shows longitudinal paving seams near the lane stripes.
         // Stylize their weathering, not their exact course; retain the surveyed marking layout.
         float sealFootprint = max(fwidth(x), 0.001);
         if ((style < 0.5 || style > 10.5) && abs(vWorld.x - 148.8) < 11.0
             && vWorld.z > 1600.0 && vWorld.z < 1870.0 && dist < 146.0) {
-          float sway = vnoise(vec2(v * 0.21, 9.7)) * 0.16;
+          float sway = 0.5 * matP3.g + 0.4 * matP4.g;
           float across = abs(x);
-          float seal = max(stripeSpan(across, 2.19 + sway, 0.027, sealFootprint), stripeSpan(across, 5.30 - sway, 0.032, sealFootprint));
-          float shoulderOxidation = max(stripeSpan(across, 2.19 + sway, 0.145, sealFootprint), stripeSpan(across, 5.30 - sway, 0.17, sealFootprint));
-          float continuity = mix(0.35, 1.0, smoothstep(0.28, 0.75, vnoise(vec2(v * 0.13, floor(across)))));
+          float seal = max(stripeSpan(across, 2.19 + sway, 0.019, sealFootprint), stripeSpan(across, 5.30 - sway, 0.022, sealFootprint));
+          float shoulderOxidation = max(stripeSpan(across, 2.19 + sway, 0.11, sealFootprint), stripeSpan(across, 5.30 - sway, 0.13, sealFootprint));
+          float continuity = smoothstep(-0.10, 0.16, matP4.g + 0.3 * matP2.g);
           float nearSeal = (1.0 - smoothstep(44.0, 146.0, dist)) * paintFade * asphalt;
           col *= 1.0 + nearSeal * continuity * (0.085 * shoulderOxidation - 0.43 * seal);
         }
         #endif
-        // Rural seal coats and county gravel fade into a loose shoulder and the grass verge.
-        if (surf > 2.5 && surf < 4.5 && style != 4.0) {
-          float waviness = (vnoise(vWorld.xz * 0.94) - 0.5) * 0.22;
-          float edge = smoothstep(hw - .63, hw - .08, abs(x) + waviness);
-          float grassEdge = smoothstep(hw - .31, hw + .045, abs(x) + waviness * 1.7);
-          vec3 loose = surf < 3.5 ? vec3(.43, .409, .365) : vec3(.303, .287, .248);
-          vec3 verge = vec3(.151, .177, .101) * (.91 + weathering * .42 + grit.b * .21);
-          col = mix(col, loose, edge * paintFade * .42);
-          col = mix(col, verge, grassEdge * paintFade * (surf < 3.5 ? .61 : .45));
-          matRough = mix(matRough, 0.95, edge * paintFade);
-        }
         // Rain soaks the surface and fills the low spots.
         float porosity = surface > 4.5 ? 0.36 : surface > 3.5 ? 0.46 : surface > 1.5 ? 0.30 : surface > 0.5 ? 0.38 : 0.50;
         float puddle = matWetness(col, matRough, matF0, porosity, matPool, dist);
         // Paint stays above the shaded aggregate, preserving its contrast across the wet film.
-        vec3 white = vec3(0.74, 0.735, 0.70), yellow = vec3(0.70, 0.53, 0.10);
+        vec3 white = vec3(0.70, 0.69, 0.65), yellow = vec3(0.68, 0.435, 0.085);
         white *= 1.0 - 0.32 * clamp(uWetness, 0.0, 1.0);
         yellow *= 1.0 - 0.32 * clamp(uWetness, 0.0, 1.0);
         // Thin film: aggregate peaks, cracks and repaint age break it up at walking distance.
-        float paintWear = (style == 3.0 || style == 4.0) ? 1.0 : matPaintWear(vWorld.xz, v, grit, fw, dist);
+        float paintWear = !lined && (style == 3.0 || style == 4.0) ? 1.0 : matPaintWear(vWorld.xz, v, fw, dist);
         paintFade = clamp(paintFade * (0.96 + 0.06 * weathering) * mix(paintWear, 1.0, 0.35 * smoothstep(60.0, 160.0, dist)), 0.0, 1.0);
         #ifdef WASHINGTON_CROSSINGS
         // Leave a continuous paint gap through each surveyed crossing and stop bar.
-        if (abs(vWorld.x - 148.8) < 11.0 && (style < 6.5 || style > 10.5)) {
+        if (abs(vWorld.x - 148.8) < 11.0 && (style < 6.5 || style == 11.0)) {
           ${washington.map(({ stops: [north, south] }) => `
           paintFade *= 1.0 - smoothstep(${(north - 1).toFixed(2)}, ${north.toFixed(2)}, vWorld.z)
             * (1.0 - smoothstep(${south.toFixed(2)}, ${(south + 1).toFixed(2)}, vWorld.z));
@@ -533,6 +619,10 @@ export function buildRoads(world, tex) {
             stripe(x, hw - 0.45, w) * paintFade);
         } else if (style < 2.5) {
           yellowPaint = max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade;
+        } else if (style > 11.5) {
+          // Crossings, arrows and centre stubs (street-markings.js); the street shows where they have worn off.
+          if (paintFade < 0.3) discard;
+          col = mix(col, vStyle.w > 0.5 ? yellow : white * 0.96, paintFade);
         } else if (style > 10.5) {
           yellowPaint = max(stripe(x, 0.13, 0.055), stripe(x, -0.13, 0.055)) * paintFade;
           whitePaint = paintOver(max(stripe(x, 3.3, w), stripe(x, -3.3, w)) * dash(v, 3.0, 9.0) * paintFade,
@@ -548,6 +638,7 @@ export function buildRoads(world, tex) {
           yellowPaint = max(stripe(x, 0.128, 0.057), stripe(x, -0.128, 0.057)) * paintFade;
           whitePaint = max(stripe(x, edgeLine, 0.064), stripe(x, -edgeLine, 0.064)) * paintFade;
         } else if (style > 6.5) {
+          if (paintFade < 0.3) discard;
           col = mix(col, vec3(0.74, 0.73, 0.67), paintFade);
         } else if (style > 4.5) {
           float edge = style < 5.5 ? 3.62 : min(hw - .35, 1.82);
@@ -561,6 +652,7 @@ export function buildRoads(world, tex) {
             col *= 1.0 - .37 * rumble * dash(v, .18, .29) * paintFade * (1.0 - smoothstep(22.0, 65.0, dist));
           }
         }
+        if (lined) whitePaint = stripeSpan(lineAt, 0.0, vJoinSurface.z / 510.0, lineSpan) * paintFade;
         // Water over paint darkens it less than bare pavement; a raised film catches low sun.
         float paint = max(yellowPaint, whitePaint) * (1.0 - 0.5 * puddle);
         col = mix(mix(col, yellow, yellowPaint * (1.0 - 0.5 * puddle)), white, whitePaint * (1.0 - 0.5 * puddle));
@@ -573,14 +665,14 @@ export function buildRoads(world, tex) {
           // fall leaves frost on the crown and glassy black ice in the polished paths.
           float tracks = 1.0 - smoothstep(0.06, 0.95, abs(abs(x) - (hw > 5.0 ? min(5.4, hw * 0.75) : hw * 0.50)));
           float wheelPath = mix(0.36 + 0.18 * weathering, tracks, laneFade);
-          float packed = .25+.42*smoothstep(hw-1.8,hw,abs(x))*laneFade+.15*weathering+.2*grit.g;
+          float packed = .25+.42*smoothstep(hw-1.8,hw,abs(x))*laneFade+.15*weathering+.3*matP2.g;
           float depth = smoothstep(0.15, 0.7, uSnow);
           snowCover = clamp(uSnow * 1.2 * clamp(packed, 0., .9) * (1. - .9 * wheelPath) + depth * .35 * (1. - wheelPath), 0., 1.);
           float slush = wheelPath * smoothstep(0.1, 0.6, uSnow) * (1.0 - snowCover);
           float frost = smoothstep(0.0, 0.15, uSnow) * (1.0 - smoothstep(0.25, 0.55, uSnow));
-          col = mix(col, vec3(.30, .29, .27) * (.8 + .4 * (grit.g + .5)), slush * .8);
-          col = mix(col, mix(col, vec3(.62, .67, .73), .3), frost * (1.0 - wheelPath) * smoothstep(.35, .8, vnoise(vWorld.xz * 1.7) + .4 * grit.g));
-          col = mix(col, vec3(.70, .75, .81) * (.92 + .12 * grit.g + .06 * weathering), snowCover);
+          col = mix(col, vec3(.30, .29, .27) * (1. + .7 * matP2.g), slush * .8);
+          col = mix(col, mix(col, vec3(.62, .67, .73), .3), frost * (1.0 - wheelPath) * smoothstep(-.12, .3, matP3.g + .5 * matP2.g));
+          col = mix(col, vec3(.70, .75, .81) * (.98 + .2 * matP2.g + .06 * weathering), snowCover);
           matRough = mix(matRough, 0.22, slush);
           matRough = mix(matRough, 0.06, clamp(1.5 * wheelPath * frost, 0., 1.));
           matRough = mix(matRough, 0.85, snowCover);
@@ -632,15 +724,24 @@ export function buildRoads(world, tex) {
   group.name = 'roads';
   group.matrixAutoUpdate = false;
   buildRoadChunks(group, cells, material, {
-    position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 2],
+    position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 4, Uint8Array],
   });
+  // The chunks have their own copies, and update() below would keep these for as long as the city stands (45 MB).
+  pos.length = uv.length = style.length = joinSurface.length = 0;
+  cells.clear();
   // Rain ripples share one clock with the ground and paving materials.
   // Night reflections read the lamps nearest the camera from the scene, once per frame.
   const tick = (renderer, scene, camera) => { MAT_CLOCK.value = performance.now() / 1000; matCollectLights(renderer, scene, camera); };
+  const eye = new THREE.Vector3();
   const chunks = group.children.map((mesh) => {
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
-    mesh.onBeforeRender = tick;
+    mesh.onBeforeRender = function (renderer, scene, camera) {
+      tick(renderer, scene, camera);
+      const { geometry } = this, near = geometry.userData.near, far = geometry.index.count - near;
+      if (far && geometry.boundingBox.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > FAR_ROADS) geometry.setDrawRange(near, far);
+      else geometry.setDrawRange(0, near);
+    };
     const s = mesh.geometry.boundingSphere;
     return { mesh, cx: s?.center.x ?? 0, cz: s?.center.z ?? 0, r: s?.radius ?? 0 };
   });

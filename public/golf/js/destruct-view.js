@@ -689,7 +689,7 @@ export class DestructionView {
       c.y = b.y - b.hy;
       o.fixtures.push(c);
     }
-    for (const b of this.state.buildingsNear(v.x, v.z, 14)) {
+    if (this.state.buildings.size) for (const b of this.state.buildingsNear(v.x, v.z, 14)) {
       const rec = this.state.buildings.get(b.id ?? this.world.course.buildings.indexOf(b));
       if (!rec || rec.collapsed?.style === 'rubble') continue;
       for (const s of rec.sections) {
@@ -792,7 +792,7 @@ export class DestructionView {
     const tex = new THREE.DataTexture(data, N, N);
     tex.needsUpdate = true;
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.7, alphaMap: tex,
-      depthWrite: false, side: THREE.DoubleSide });
+      depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     // Normals up: a camera-facing puff is lit like the top of a cloud, not darker when the sun is behind it.
     const quad = new THREE.PlaneGeometry(2, 2);
     const up = quad.attributes.normal;
@@ -1074,7 +1074,10 @@ export class DestructionView {
     };
     const bodies = this.physics.bodies;
     if (bodies.length) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const b of bodies) { x0 = Math.min(x0, b.x); z0 = Math.min(z0, b.z); x1 = Math.max(x1, b.x); z1 = Math.max(z1, b.z); }
       const near = (v) => {
+        if (v.x < x0 - 26 || v.x > x1 + 26 || v.z < z0 - 26 || v.z > z1 + 26) return false; // most of the town
         for (const b of bodies) if (Math.abs(b.x - v.x) < 25 && Math.abs(b.z - v.z) < 25) return true;
         return false;
       };

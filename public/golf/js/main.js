@@ -2,6 +2,8 @@
 import { RoomSession, roomUrl } from './net.js';
 import { NetLink, WORLD_STATUS } from './city-link.js';
 import { startCloud } from './cloud-save.js';
+import { WORLD_MODULES, CITY_MODULES } from './module-graph.js';
+import { downloading, warmAudio } from './audio-warmup.js';
 
 const gate = document.getElementById('loading');
 const label = document.getElementById('loading-text');
@@ -15,6 +17,8 @@ const keyStore = {
 let preparing = false;
 let ready = false;
 let graphicsLost = false;
+let graphicsGone = false; // lost for longer than a phone needs to give it back
+let goneTimer = null;
 let stage = 'Loading the city map…';
 const link = new NetLink(null, { url: roomUrl(), RoomSession, keyStore, onStatus: showStatus });
 
@@ -27,7 +31,8 @@ function showStatus() {
   if (gate.hidden) return;
   if (graphicsLost) {
     gate.dataset.phase = 'graphics';
-    label.textContent = 'Graphics paused. Waiting for the 3D view to recover…';
+    label.textContent = graphicsGone ? 'The 3D view stopped and did not come back. Your progress is saved: tap Reload game.'
+      : 'Graphics paused. Waiting for the 3D view to recover…';
     retry.hidden = false;
     retry.textContent = 'Reload game';
     return;
@@ -56,7 +61,15 @@ function progress(fraction) {
 // without waiting for Three and the city geometry modules to arrive.
 async function prepareWorld(dataUrl) {
   const [files, { assembleWorld }] = await Promise.all([
-    import('./map-files.js').then(({ readMapFiles }) => readMapFiles(dataUrl, fraction => progress(0.4 * fraction))),
+    Promise.all([import('./map-files.js'), import('./config.js')]).then(async ([{ readMapFiles, pictureFiles }, { usesPhoneMap }]) => {
+      const read = await readMapFiles(dataUrl, fraction => progress(0.4 * fraction), undefined, undefined, { phone: usesPhoneMap() });
+      for (const [file, as] of pictureFiles(read)) {
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
+      }
+      // The requests only leave the page between tasks, and assembling the map is one long task.
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return read;
+    }),
     import('./world.js'),
   ]);
   performance.mark('cta:map-files');
@@ -65,15 +78,37 @@ async function prepareWorld(dataUrl) {
   return world;
 }
 
+// Ask for every start-up module at once instead of finding them 23 imports deep, one level per round trip: the world's
+// first, the city's once those are in, so they do not queue behind the city's 460 on a six-connection HTTP/1.1 link.
+function preloadModules(names) {
+  for (const name of names) {
+    let href;
+    try { href = import.meta.resolve ? import.meta.resolve(name) : name.startsWith('.') && new URL(name, import.meta.url).href; } catch { href = null; }
+    if (href) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+  }
+}
+
 async function prepare() {
   preparing = true;
   try {
     const dataUrl = document.querySelector('meta[name="golf-data"]')?.content ?? '/golf/data2/';
-    const [world, { startGame }] = await Promise.all([prepareWorld(dataUrl), import('./city.js')]);
+    preloadModules(WORLD_MODULES);
+    const city = import('./world.js').catch(() => {}).then(() => { preloadModules(CITY_MODULES); return import('./city.js'); });
+    const worldReady = prepareWorld(dataUrl);
+    // A first visit waits here for its downloads: make the page's first AudioContext (audio-warmup.js) once the map
+    // requests are out, rather than while the shader programs link.
+    if (downloading(import.meta.url)) import('./map-files.js').then(() => setTimeout(warmAudio, 0));
+    const [world, { startGame }] = await Promise.all([worldReady, city]);
     await startGame(link, {
       world, dataUrl, onProgress: progress,
       onStage(text) { stage = text; showStatus(); },
-      onGraphicsChange(lost) { graphicsLost = lost; showStatus(); },
+      onGraphicsChange(lost) {
+        graphicsLost = lost;
+        graphicsGone = false;
+        clearTimeout(goneTimer);
+        if (lost) goneTimer = setTimeout(() => { graphicsGone = true; showStatus(); }, 6000);
+        showStatus();
+      },
     });
     ready = true;
     showStatus();

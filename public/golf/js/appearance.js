@@ -1,5 +1,5 @@
 // The same four palette indices are used for the studio, play and guest events.
-const KEY = 'cta.appearance.v1';
+const KEY = 'cta.appearance.v1', START_KEY = 'cta.starter-look.v1';
 export const DEFAULT_LOOK = [2, 5, 1, 3];
 export const VOLUNTEER_LOOK = [2, 8, 0, 3];
 // Preserve the original five hair indices. Each following block of five
@@ -27,6 +27,20 @@ export function savedLook() {
     if (validLook(look)) return look;
   } catch { /* Storage can be blocked. */ }
   return null;
+}
+
+/**
+ * The look somebody starts with before they choose one: picked once and kept on this device, so new players in the
+ * shared city can be told apart. Without storage it is the plain default.
+ */
+export function starterLook(random = Math.random) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(START_KEY));
+    if (validLook(kept)) return kept;
+    const look = CHOICES.map(([, , names]) => Math.min(names.length - 1, Math.floor(random() * names.length)));
+    localStorage.setItem(START_KEY, JSON.stringify(look));
+    return look;
+  } catch { return DEFAULT_LOOK; }
 }
 
 export function saveLook(look) {

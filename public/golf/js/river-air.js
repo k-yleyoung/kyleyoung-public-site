@@ -15,6 +15,7 @@ import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-cr
 import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
+import { drawFrame } from './linear-frame.js';
 
 export const SIGHTS = [
   [1550, 1900, 'East Side'],
@@ -241,11 +242,15 @@ export class RiverAir {
     r.input.unlock();
     r.input.keys.clear();
     r.hud.visible = false;
-    r.touch?.setMode('vehicle', 'Return', 'plane');
     r.touch?.setCombat({ show: false });
-    r.touch?.showButton('horn', false);
+    this.touchButtons();
     r.updateCityAudio(null, false);
     this.active = true;
+  }
+  /** The leave button says what it does now; in the air it bails out, so touch.js makes it a long press. */
+  touchButtons() {
+    const f = this.state, high = !!f.manual && f.phase === 'cruise' && f.altitude > 16;
+    this.r.touch?.setMode('vehicle', !f.manual ? 'End flight' : high ? 'Jump out' : 'Get out', 'plane', null, { guard: high });
   }
   end(reason = null) {
     if (!this.active) return;
@@ -341,6 +346,7 @@ export class RiverAir {
     // button or End flight still leave it.
     if (i.pause) return r.setPaused?.(true);
     this.run = !!i.run;
+    this.touchButtons();
     if (bail) {
       if (!manual) return this.end();
       if (canLeave(f)) return this.exit();
@@ -424,6 +430,7 @@ export class RiverAir {
     }
     if (!cars) return;
     const lights = night > 0.35;
+    r.parkedFleet?.show(); // every listed one: the chase camera looks anywhere
     cars.begin(r.camera.position);
     for (const u of r.vehicles.values()) {
       if (Math.abs(u.x - fx) > 450 || Math.abs(u.z - fz) > 450) continue;
@@ -504,16 +511,12 @@ export class RiverAir {
     const boost = !!(this.run || shown > 0.85);
     model.update(f.angle ?? r.time * 25, shown, night, still, r.time, boost);
     this.fx?.update(dt, f, spec, { groundAt: this.ground, paved: this.paved ??= (x, z) => { const k = r.world.surfaceAt?.(x, z); return k === SURFACE.PATH || k === SURFACE.ROAD; },
-      night, viewport: r.renderer.domElement?.height ?? 800, mains: model.rig.mains });
+      night, viewport: r.drawnHeight ?? 800, mains: model.rig.mains });
     r.updateHeadlights(null, 0, true);
     r.view.update(f.x, f.z, dt);
     r.contacts.begin(f.x, f.z);
     this.drawStreets(f.x, f.z, night);
     r.contacts.end();
-    if (r.lighting && (r.weatherFrame.graphicsRung ?? 0) < 2) r.lighting.render(r.scene, camera, r.visibleWeather);
-    else {
-      r.lighting?.hide();
-      r.renderer.render(r.scene, camera);
-    }
+    drawFrame(r.renderer, r.lighting, r.scene, camera, r.visibleWeather, r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }

@@ -421,34 +421,6 @@ export function tieDowns(g, heightAt) {
   }
 }
 
-/**
- * Yellow tie-down T marks painted on the apron (5.2 m bar where the wings go, 3 m stem toward the tail), written in
- * world space and draped over the ground in 1 m pieces. Drawn with a polygon-offset material by the view.
- */
-export function tieDownMarks(g, heightAt) {
-  const paint = hex(0xe3b92e);
-  g.frame(0, 0, 0, 0).finish(0, 0.55, 0.1);
-  const W = 0.15;
-  const strip = (a, b) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-    const nx = (-dz / len) * (W / 2), nz = (dx / len) * (W / 2);
-    const n = Math.max(1, Math.ceil(len));
-    for (let i = 0; i < n; i++) {
-      const p0 = [a[0] + (dx * i) / n, a[1] + (dz * i) / n], p1 = [a[0] + (dx * (i + 1)) / n, a[1] + (dz * (i + 1)) / n];
-      const y0 = groundAt(heightAt, ...p0) + 0.03, y1 = groundAt(heightAt, ...p1) + 0.03;
-      g.quad([p0[0] - nx, y0, p0[1] - nz], [p1[0] - nx, y1, p1[1] - nz], [p1[0] + nx, y1, p1[1] + nz], [p0[0] + nx, y0, p0[1] + nz], paint, [0, 1, 0]);
-    }
-  };
-  for (const td of TIE_DOWNS) {
-    const t = (td.tail * Math.PI) / 180;
-    const tx = Math.sin(t), tz = -Math.cos(t); // toward the tail
-    const bx = -tz, bz = tx; // along the bar
-    const [x, z] = td.at;
-    strip([x - bx * 2.6, z - bz * 2.6], [x + bx * 2.6, z + bz * 2.6]);
-    strip([x + tx * W / 2, z + tz * W / 2], [x + tx * 3.0, z + tz * 3.0]);
-  }
-}
-
 /** Light poles: cobra heads on steel poles, apron floods and the three-headed fuel-area pole. */
 export function lightPoles(g, heightAt, lod, poles = LIGHT_POLES) {
   for (const [x, z, kind] of poles) {
@@ -465,14 +437,14 @@ export function lightPoles(g, heightAt, lod, poles = LIGHT_POLES) {
       g.rod([0, H - 0.5, 0], [ax, H, az], 0.04, 0.04, GALV, 5);
       g.finish(0, 0.25, 0.5).turnedBox(ax * 1.12, H - 0.05, az * 1.12, 0.75, 0.2, 0.35, -ang, hex(0x9a9d9f));
       g.glow(SODIUM).turnedBox(ax * 1.12, H - 0.17, az * 1.12, 0.5, 0.04, 0.26, -ang, hex(0xf4e8d0)).glow(null);
-      g.pool(ax * 1.1, az * 1.1, 13, POOL_SODIUM, 1);
+      g.pool(ax * 1.1, az * 1.1, 13, POOL_SODIUM, 1).lamp(ax * 1.12, H - 0.2, az * 1.12, POOL_SODIUM, 1);
     } else if (kind === 'flood') {
       for (const ang of [0.6, 0.6 + Math.PI]) {
         const ax = Math.cos(ang) * 0.5, az = Math.sin(ang) * 0.5;
         g.rod([0, H - 0.2, 0], [ax, H - 0.2, az], 0.03, 0.03, GALV, 4);
         g.finish(0, 0.25, 0.5).turnedBox(ax * 1.3, H - 0.3, az * 1.3, 0.6, 0.14, 0.45, -ang, hex(0x3a3d40));
         g.glow(LAMP).turnedBox(ax * 1.3, H - 0.38, az * 1.3, 0.5, 0.02, 0.37, -ang, hex(0xf2f0e8)).glow(null);
-        g.pool(ax * 7, az * 7, 14, POOL_WHITE, 0.9);
+        g.pool(ax * 7, az * 7, 14, POOL_WHITE, 0.9).lamp(ax * 1.3, H - 0.4, az * 1.3, POOL_WHITE, 1);
       }
     } else {
       for (let k = 0; k < 3; k++) {
@@ -482,7 +454,7 @@ export function lightPoles(g, heightAt, lod, poles = LIGHT_POLES) {
         g.finish(0, 0.25, 0.5).turnedBox(ax * 1.35, H - 0.22, az * 1.35, 0.55, 0.12, 0.4, -ang, hex(0x3a3d40));
         g.glow(LAMP).turnedBox(ax * 1.35, H - 0.29, az * 1.35, 0.45, 0.02, 0.32, -ang, hex(0xf2f0e8)).glow(null);
       }
-      g.pool(0, 0, 13, POOL_WHITE, 1);
+      g.pool(0, 0, 13, POOL_WHITE, 1).lamp(0, H - 0.3, 0, POOL_WHITE, 1);
     }
     if (lod !== 'far') g.finish(0, 0.3, 0.3).box(0.13, 1.2, 0, 0.08, 0.3, 0.2, hex(0x7d8083), '');
   }

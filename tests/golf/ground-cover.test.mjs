@@ -5,7 +5,9 @@ import test from 'node:test';
 import './three-register.mjs';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { LAWN, MAT_GROUND_GLSL } from '../../public/golf/js/mat-ground.js';
+import { LAWN_FIELDS } from '../../public/golf/js/lawn-ground.js';
 import { TALL, TALL_RANGE, createTallGrass, groundContext, tallGrassAtlas, tallPlant } from '../../public/golf/js/grass.js';
+import { pavingAt, scalarGLSL } from './paving-tile.mjs';
 import { THICKET_RANGE, createThickets, thicketChunk } from '../../public/golf/js/veg-hedges.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -25,6 +27,14 @@ function mtNoise(x, y) {
   fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
   const a = matHash(ix, iy), b = matHash(ix + 1, iy), c = matHash(ix, iy + 1), d = matHash(ix + 1, iy + 1);
   return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+}
+
+// The turf atlas as a random lattice: mean .5, deviation .2, like the average of two hashes.
+const atlas = (x, y, k) => (matHash(Math.floor(x) + 977 * k, Math.floor(y)) + matHash(Math.floor(x), Math.floor(y) + 1237 * k)) / 2;
+function field(x, y, k) { // mtField (lawn-ground.js)
+  let fx = x - Math.floor(x), fy = y - Math.floor(y);
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  return (atlas(x, y, k) * (1 - fx) + atlas(x + 1, y, k) * fx) * (1 - fy) + (atlas(x, y + 1, k) * (1 - fx) + atlas(x + 1, y + 1, k) * fx) * fy;
 }
 
 const toSrgb = c => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
@@ -60,23 +70,51 @@ test('the grass grade runs on every ground layer before wetness, sparing soil, p
 
 test('lot oil stains stay small and skip ground the cover map calls vegetation', () => {
   const lot = MAT_GROUND_GLSL.slice(MAT_GROUND_GLSL.indexOf('vec3 matGroundLot('), MAT_GROUND_GLSL.indexOf('void matGroundWet('));
-  assert.match(lot, /float oil = smoothstep\(0\.74, 0\.9, mtNoise\(p \* 0\.8 /);
   assert.match(lot, /#ifdef GROUND_COVER[\s\S]*tCover[\s\S]*oil \*= 1\.0 - smoothstep/);
-  assert.match(lot, /oil \* 0\.4\)/);
+  // The shader's own formula on its own tile, over four squares of 36 m.
+  const oil = scalarGLSL(`return ${/float oil = ([^;]+);/.exec(lot)[1]};`), N = 450, step = 0.08;
+  let stained = 0, largest = 0;
+  for (const [x, z] of [[0, 0], [300, -700], [-900, 1400], [1200, 2100]]) {
+    const map = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) stained += map[j * N + i] = oil(pavingAt(x + i * step, z + j * step)) > 0.5;
+    for (let q = 0; q < N * N; q++) if (map[q]) {
+      const open = [q], box = [N, 0, N, 0];
+      map[q] = 0;
+      while (open.length) {
+        const p = open.pop(), i = p % N, j = (p - i) / N;
+        box[0] = Math.min(box[0], i); box[1] = Math.max(box[1], i); box[2] = Math.min(box[2], j); box[3] = Math.max(box[3], j);
+        for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) if (a >= 0 && b >= 0 && a < N && b < N && map[b * N + a]) { map[b * N + a] = 0; open.push(b * N + a); }
+      }
+      largest = Math.max(largest, (box[1] - box[0] + 1) * step, (box[3] - box[2] + 1) * step);
+    }
+  }
+  const share = stained / (4 * N * N);
+  assert.ok(share > 0.003 && share < 0.04, `stained share ${share}`);
+  assert.ok(largest < 1.5, `the largest stain is ${largest} m`);
+  const [, r, g, b, strength] = /ground \*= mix\(vec3\(1\.0\), vec3\(([\d.]+), ([\d.]+), ([\d.]+)\), oil \* ([\d.]+)\);/.exec(lot).map(Number);
+  for (const channel of [r, g, b]) assert.ok((1 - channel) * strength <= 0.21, 'faint');
 });
 
 test('bare soil in lawns is rare and small (was blotches over a tenth of the yard)', () => {
   let bareNew = 0, bareOld = 0, n = 0;
   for (let x = 0; x < 400; x += 0.7) {
     for (let y = 0; y < 400; y += 0.7) {
-      const rare = smooth(0.80, 0.93, mtNoise(x * 0.031 + 17, y * 0.031 + 17));
-      const shape = mtNoise(x * 0.62 + 3, y * 0.62 + 3) * 0.62 + mtNoise(x * 2.4 + 11, y * 2.4 + 11) * 0.38;
-      if (smooth(0.64, 0.76, shape) * rare > 0.5) bareNew++;
+      // matGroundLawn (mat-ground.js) in the open: patch fields, tufts and blades of the turf atlas.
+      const wide = field(x / LAWN_FIELDS.wide, y / LAWN_FIELDS.wide, 5), u = 0.891 * x - 0.454 * y, v = 0.454 * x + 0.891 * y;
+      const tuft = atlas(x * 7, y * 7, 40) - 0.5, blade = atlas(x * 90, y * 90, 50) - 0.5;
+      const close = k => field(u / LAWN_FIELDS.close, v / LAWN_FIELDS.close, k) + 0.42 * tuft;
+      const shape = 0.45 * wide + 0.40 * close(20) + 0.15 * close(30) - 0.035 + 0.13 * tuft - 0.12 * blade;
+      if (0.8 * smooth(0.755, 0.845, shape) > 0.4) bareNew++;
       const old = mtNoise(x * 0.21 + 3, y * 0.21 + 3) * 0.55 + mtNoise(x * 0.9 + 11, y * 0.9 + 11) * 0.3 + mtNoise(x * 3.7, y * 3.7) * 0.15;
       if (smooth(0.63, 0.77, old) > 0.5) bareOld++;
       n++;
     }
   }
+  // The mirror must follow the shader.
+  assert.match(MAT_GROUND_GLSL, /0\.45 \* mtWide\.b \+ 0\.40 \* mtClose\.b \+ 0\.15 \* mtClose\.r \+ 0\.12 \* crown - 0\.035/);
+  assert.match(MAT_GROUND_GLSL, /shape \+= 0\.13 \* mtTufts\.r - 0\.12 \* mtBroad\.r/);
+  assert.match(MAT_GROUND_GLSL, /0\.8 \* smoothstep\(0\.755, 0\.845, shape\)/);
+  assert.ok(bareNew > 0);
   assert.ok(bareNew / n < 0.01, `bare share ${bareNew / n}`);
   assert.ok(bareOld / n > 5 * bareNew / n, `old ${bareOld / n} vs new ${bareNew / n}`);
 });

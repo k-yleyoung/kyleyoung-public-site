@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildInterior, disposeInterior } from './interior-view.js';
+import { buildInterior, disposeInterior, loadRooms } from './rooms.js';
 
 export const EXHIBITS = [
   {
@@ -38,6 +38,7 @@ const SAVED_PICTURES = 4;
 
 async function paintExhibit(renderer, layout, exhibit, canvas) {
   const ctx = canvas.getContext('2d');
+  await loadRooms();
   const model = buildInterior(layout);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x293533);

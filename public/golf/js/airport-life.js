@@ -151,7 +151,7 @@ export class AirportLife {
     this.fleet.update(dt, this.focus, this.seenXZ);
     this.buildSolids();
     const night = r.visibleWeather?.night ?? 0;
-    this.view.update(dt, this.traffic, cam, { night, viewport: r.renderer?.domElement?.height ?? 800, groundAt: this.terrain });
+    this.view.update(dt, this.traffic, cam, { night, viewport: r.drawnHeight ?? 800, groundAt: this.terrain });
     this.stepWrecks(dt);
     this.stepRadio();
   }

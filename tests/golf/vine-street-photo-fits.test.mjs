@@ -11,6 +11,7 @@ import { buildRoads, pavementSections } from '../../public/golf/js/roads.js';
 import { buildLanes } from '../../public/golf/js/traffic.js';
 import { newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
+import { roadTone } from '../../public/golf/js/road-tones.js';
 import { VINE_FOUR_BAY_ID, VINE_STREET_ID, withVineStreetPhotoFits } from '../../public/golf/js/vine-street-photo-fits.js';
 import { loadWorld } from '../../public/golf/js/world.js';
 
@@ -28,10 +29,15 @@ test('Vine keeps its junctions and continuous two-material carriageway', () => {
     roadHeightAt: world.roadHeightAt.bind(world), heightAt: world.heightAt.bind(world) }, {});
   const style = group.children[0].geometry.getAttribute('aStyle');
   assert.ok(style.count > 100);
+  // On brick the last number is the concrete strip; on the concrete ends it is the block's tone, and 1 or more would mean
+  // a country road without sewers (roads.js). The discs at the junctions (4) have none.
+  const seen = new Set(), tone = .45 * (roadTone(block) ?? .5);
   for (let i = 0; i < style.count; i++) {
+    seen.add(style.getZ(i));
     if (style.getZ(i) === 5) assert.ok(Math.abs(style.getW(i) - 2.81) < .001);
-    else assert.equal(style.getW(i), 0);
+    else assert.ok(Math.abs(style.getW(i) - (style.getX(i) === 4 ? 0 : tone)) < 1e-6, `${style.getZ(i)}: ${style.getW(i)}`);
   }
+  assert.deepEqual([...seen].sort(), [1, 5], 'brick between two concrete ends');
   for (const z of [2252, 2260, 2276, 2294, 2311, 2324]) {
     assert.equal(world.streetSurfaceAt(432.3, z), SURFACE.ROAD);
     assert.equal(world.streetSurfaceAt(439.6, z), SURFACE.ROAD);

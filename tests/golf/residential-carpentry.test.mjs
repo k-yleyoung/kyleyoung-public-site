@@ -2,19 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
-import { GeoBuffer, buildBuilding, resolveStyle, MAT } from '../../public/golf/js/houses.js';
+import { GeoBuffer, buildBuilding, frontOf, resolveStyle, MAT } from '../../public/golf/js/houses.js';
 import { unsurveyed, landingHeight } from '../../public/golf/js/residential-carpentry.js';
 import { neighborhoodPhotoFit } from '../../public/golf/js/neighborhood-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { surveyedYardSolids } from '../../public/golf/js/dale-yard.js';
+import { SURFACE } from '../../public/golf/js/config.js';
 
 const root = new URL('../../public/golf/data2/',import.meta.url);
 const world = await loadCityWorld('/d/',null,async path => new Response(await readFile(new URL(path.slice(3),root))));
 const ground = (x,z) => world.heightAt(x,z);
 const get = id => world.course.buildings.find(b => b.id === id);
-function build(b,lod='near') {
+function build(b,lod='near',yardWorld=world) {
   const buf = new GeoBuffer();
-  const opts = {ground,lod,style:resolveStyle(b),yardWorld:world};
+  const opts = {ground,lod,style:resolveStyle(b),yardWorld};
   const report = buildBuilding(buf,b,opts);
   assert.ok(buf.pos.every(Number.isFinite));
   assert.ok(buf.idx.every(i=>i>=0 && i<buf.mat.length));
@@ -31,11 +32,31 @@ test('sloping lots sample the entire front landing and preserve headroom',()=>{
 
 test('surveyed homes, registered doors and authored materials opt out of inference',()=>{
   // Porches follow the photographed neighbours (neighbour-style.js), so the sample is found, not named.
-  const skirted = world.course.buildings.filter(unsurveyed).filter(b => {
-    const {mat} = build(b).buf;
-    return mat.includes(MAT.LATTICE) && mat.includes(MAT.MULCH);
-  });
-  assert.ok(skirted.length > 60, String(skirted.length));
+  const both = ({buf:{mat}}) => mat.includes(MAT.LATTICE) && mat.includes(MAT.MULCH);
+  // The inferred beds are counted as if no paving had been traced (paving-survey.js); in the town a bed gives way where
+  // a traced drive, sidewalk or lot really lies at the door, which is only a few of them.
+  const untraced = Object.create(world,{streetSurfaceAt:{value:(x,z) => world.surfaceAt(x,z)}});
+  // Homes leave the guessed ones as photos match them (1,002 to 768 with routes 6 and 7, the audit and the landmarks);
+  // the share of those left with both stays at 6 to 6.5 in a hundred.
+  const guessed = world.course.buildings.filter(unsurveyed);
+  const inferred = guessed.filter(b => both(build(b,'near',untraced)));
+  assert.ok(inferred.length > guessed.length * .05, `${inferred.length} of ${guessed.length}`);
+  const skirted = inferred.filter(b => both(build(b)));
+  // Fewer than forty homes are left in the sample, so a share alone turns on one of them: each home without its bed must
+  // show the reason, traced paving over a good part of the four metres before its front wall. Most of the others have less.
+  const paved = b => {
+    const a = frontOf(b), f = [Math.sin(a), -Math.cos(a)], s = [Math.cos(a), Math.sin(a)];
+    const out = b.poly.map(([x,z]) => x*f[0] + z*f[1]), along = b.poly.map(([x,z]) => x*s[0] + z*s[1]), wall = Math.max(...out);
+    let hard = 0, all = 0;
+    for (let t = Math.min(...along); t <= Math.max(...along); t += .25) for (let d = .25; d <= 4; d += .25, all++) {
+      const x = (wall+d)*f[0] + t*s[0], z = (wall+d)*f[1] + t*s[1];
+      if (world.streetSurfaceAt(x,z) === SURFACE.PATH && world.surfaceAt(x,z) !== SURFACE.PATH) hard++;
+    }
+    return hard / all;
+  };
+  for (const b of inferred) if (!skirted.includes(b)) assert.ok(paved(b) > .14, `${b.id} lost its bed with ${paved(b).toFixed(2)} of its front paved`);
+  assert.ok(inferred.filter(b => paved(b) > .14).length < inferred.length * .6);
+  assert.ok(skirted.length > inferred.length * .75, `${skirted.length} of ${inferred.length}`);
   const house = skirted[0];
   assert.ok(unsurveyed(house));
   for(const data of [{door:[1,2,3]},{fit:{features:[]}},{style:{trim:'#aaa'}},{style:{source:'seen'}}]){

@@ -65,7 +65,11 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
     for(let d=6;d<34;d++) if(world.surfaceAt(x+Math.sin(b.front)*d,z-Math.cos(b.front)*d)===SURFACE.ROAD) return true;
     return false;
   };
-  const open=world.course.buildings.filter(b=>b.kind==='house'&&b.likely&&!b.style?.source&&!b.door&&!b.fit&&!b.entryWalk&&!b.driveways&&street(b));
+  // Most of these homes now have a drive or a walk traced from the aerial (paving-survey.js), laid with the streets.
+  // The inferred frontage is what a home without one gets, so it is built here for all of them as before.
+  const untraced=b=>b.driveway?.source==='paving-survey'||b.entryWalk?.source==='paving-survey'
+    ? {...b,driveway:b.driveway?.source==='paving-survey'?undefined:b.driveway,entryWalk:b.entryWalk?.source==='paving-survey'?undefined:b.entryWalk} : b;
+  const open=world.course.buildings.map(untraced).filter(b=>b.kind==='house'&&b.likely&&!b.style?.source&&!b.door&&!b.fit&&!b.entryWalk&&!b.driveway&&!b.driveways&&street(b));
   const drive=b=>b.likely.style.garage.type==='attached';
   const shapes={
     'small ranch with a drive':b=>drive(b)&&b.height<4&&b.roof!=='flat'&&area(b.poly)<200,
@@ -97,6 +101,12 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   }
   assert.ok(sampled.size>=5,String(sampled.size));
   assert.ok(complete/all>.35,`${complete} of ${all}`);
+  // A drive traced by the paving survey is laid with the streets (driveways.js), so the house draws no second one, and
+  // its yard still gets its beds.
+  const traced=world.course.buildings.filter(b=>b.kind==='house'&&b.driveway?.source==='paving-survey'&&!b.fit&&!b.door&&!b.style?.source).slice(0,150);
+  const yards=traced.map(b=>build(b).mat);
+  assert.ok(traced.length>100 && yards.every(mat=>!mat.includes(MAT.DRIVE_SLAB)));
+  assert.ok(yards.filter(mat=>mat.includes(MAT.MULCH)).length>traced.length*.3,`${yards.filter(mat=>mat.includes(MAT.MULCH)).length} beds`);
 });
 
 test('a front walk cannot cross a trunk, another building, a drop or water',()=>{
