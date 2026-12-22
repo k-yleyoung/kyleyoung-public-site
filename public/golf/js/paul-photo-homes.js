@@ -2,6 +2,7 @@
 // Keep measured outlines and roof samples. Interpolate hidden elevations,
 // the runs of private walks and roof breaks from the visible sides.
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white, cream, coal, cedar, sash, picture, door, lamp, drain, garage, porch, cladding,
   bed, bush, row, siding, brick } = frontage;
@@ -216,9 +217,7 @@ survey('Missouri Avenue', [1314.92, 1622.05], [
 survey('Chicago Avenue', [1424.76, 1620.82], [
   [293304120, [2893, 2897, 2892], {
     style: siding('#edebe0', '#938677'),
-    fit: { ...base(.24), parts: [
-      { ...gable([1405.2, 1622.8], 9.5, 8.1, 3.113, 3.04, 4.35, 3.113, 238.787), type: 'hip' },
-    ] },
+    fit: { ...base(.24), parts: sections(1.5419, 238.99, [1405.22, 1622.8, 8.14, 9.51, 2.65, 3.95, 'gable', 'd']) },
     add: [porch(.056, .653, 1.67, 'gable', 2, { gableFill: true, gableColour: '#edeae3', postWidth: .121,
         deckColour: '#b6b4a6', roofRise: 1.06, stepAt: .38 }),
       sash(.187, .86), door(.441, coal, .66), lamp(.514), sash(.777, .92),

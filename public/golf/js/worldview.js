@@ -24,10 +24,13 @@ import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
 import { StreetLights } from './street-lights.js';
+import { FarLamps } from './far-lamps.js';
+import { StreetBuffer, WIRE_RANGE, wireMaterial, wireMesh, wireSample } from './power-lines.js';
 import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
 import { buildAirportGround } from './airport-ground-view.js';
+import { packedPhoto, redTexture, unpackPhoto } from './atlas-memory.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -41,6 +44,9 @@ function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
     }, undefined, () => reject(new WorldLoadError(file)));
   });
 }
+
+/** Height of the camera above its street that counts as distance: nothing for a chase camera or a balcony. */
+export const viewHeight = (cameraY, grade) => Math.max(0, cameraY - grade - 12);
 
 const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a tile)
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
@@ -229,7 +235,7 @@ async function loadScenicAtlas(dataUrl, course, maxSize) {
 }
 
 /** Sample the registered summer atlas for roofs and tree colour. */
-function worldPhotoSampler(world, image) {
+function worldPhotoSampler(world, image, compact) {
   if (!image || !makeCanvas) return null;
   const b = world.bounds;
   const W = world.course.eastAtlas ? image.width : Math.min(760, image.width || 760);
@@ -237,13 +243,16 @@ function worldPhotoSampler(world, image) {
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, W, H);
-  const px = ctx.getImageData(0, 0, W, H).data;
+  const packed = compact ? packedPhoto(ctx, W, H) : null;
+  const px = compact ? null : ctx.getImageData(0, 0, W, H).data;
+  canvas.width = canvas.height = 0;
   const scaleX = W / (b.maxX - b.minX), scaleZ = H / (b.maxZ - b.minZ);
   const rgb = new Uint8Array(3);
   return (x, z) => {
     const i = Math.floor((x - b.minX) * scaleX);
     const j = Math.floor((z - b.minZ) * scaleZ);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    if (packed) return unpackPhoto(packed[j * W + i], rgb);
     const k = (j * W + i) * 4;
     if (!px[k + 3]) return null;
     // Roof and crown colour consume the sample immediately.
@@ -328,6 +337,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const normals = groundNormals(world);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
+  textures[1] = redTexture(textures[1]); // shade.jpg
   const [cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
@@ -359,7 +369,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
   tex.weather = createOutdoorWeather(world.course);
-  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image);
+  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image, q !== QUALITY.high);
   tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover);
   if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
 
@@ -380,6 +390,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const trafficSignals = new TrafficSignals(world, streetItems, q);
   const headlights = new VehicleHeadlights();
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
+  const farLamps = new FarLamps(streetLights, tex.weatherUniforms);
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
@@ -426,10 +437,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms, reflected);
   const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds },
     tex.canopyShadows, tex.weatherUniforms);
+  const wireMat = wireMaterial(tex.weatherUniforms);
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
   kitGroup.name = 'street';
+  kitGroup.add(wireSample(wireMat));
   group.matrixAutoUpdate = kitGroup.matrixAutoUpdate = false;
 
   // ---------- buckets ----------
@@ -617,7 +630,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   function buildKit(bt, deadline) {
     const work = bt.kitWork ??= {
-      buf: new GeoBuffer(), index: 0, signs: [], batches: [],
+      buf: new StreetBuffer(), index: 0, signs: [], batches: [],
       items: streetOrder(streetItems.get(bt.key) ?? [], bt),
     };
     const { buf, signs, items } = work;
@@ -635,6 +648,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       bt.kit.matrixAutoUpdate = false;
       bt.kit.name = `street ${bt.key}`;
       kitGroup.add(bt.kit);
+      bt.wires = wireMesh(buf, bt.kit.geometry, wireMat);
+      if (bt.wires) kitGroup.add(bt.wires);
     }
     if (signs.length) {
       bt.kitSigns = buildSigns(signs, makeCanvas);
@@ -644,6 +659,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     bt.kitWork = null;
   }
   function releaseKit(bt) {
+    if (bt.wires) { kitGroup.remove(bt.wires); bt.wires.geometry.dispose(); bt.wires = null; }
     if (bt.kit) { kitGroup.remove(bt.kit); bt.kit.geometry.dispose(); bt.kit = null; }
     if (bt.kitSigns) { kitGroup.remove(bt.kitSigns); bt.kitSigns.geometry.dispose(); bt.kitSigns.material.map?.dispose(); bt.kitSigns.material.dispose(); bt.kitSigns = null; }
     bt.kitBuilt = false;
@@ -661,9 +677,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let groundPending = 0;
   let last = null;
   let groundFirst = true;
-  function planStructures(x, z, farLimit = Infinity) {
-    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4) return;
-    last = [x, z, farLimit];
+  // `up` (viewHeight) makes detail follow the true distance: from a helicopter, doorknobs and kerb
+  // furniture below are as far away as those down the block.
+  function planStructures(x, z, farLimit = Infinity, up = 0) {
+    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4 && Math.abs(up - last[3]) <= 4) return;
+    last = [x, z, farLimit, up];
     jobs.length = 0;
     nextJob = 0;
     for (const bt of btiles.values()) {
@@ -674,14 +692,16 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         if (bt.far) bt.far.visible = d < farRange;
         if (d > farRange + 400 && bt.farBuilt) { if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; } bt.farBuilt = false; }
       }
-      if (d < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
-      else if (d > kitRelease) {
+      const seen = Math.hypot(d, up);
+      if (seen < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
+      else if (seen > kitRelease) {
         bt.kitWork = null;
         if (bt.kitBuilt) releaseKit(bt);
       }
+      if (bt.wires) bt.wires.visible = seen < WIRE_RANGE;
     }
     for (const cell of cells.values()) {
-      const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
+      const d = Math.hypot(rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1), up);
       if (d < nearIn && !cell.built) {
         jobs.push([d, deadline => {
           if (buildCell(cell, deadline) === false) return false;
@@ -764,7 +784,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     ownsWind = !roundWind;
   }
 
-  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, trafficSignals.group);
+  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, farLamps.mesh, trafficSignals.group);
   // Airport hangars, terminal and fixtures (airport-buildings-*.js); empty unless the airport tract is loaded.
   // N5807R itself is the flyable one parked by airport-ground-view.js, so the buildings' static copy stays off.
   const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
@@ -780,11 +800,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const grade = world.heightAt(x, z);
     probe.position.set(x, grade + 2, z);
     streetLights.update(x, z, sharedSky.uNight.value);
+    farLamps.update();
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
-    terrain.update(x, z, dt);
+    const up = camera ? viewHeight(camera.position.y, grade) : 0;
+    terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
-    planStructures(x, z);
+    planStructures(x, z, Infinity, up);
     buildGeometry(lowEnd ? 4 : 6);
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time);
@@ -863,6 +885,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function dispose() {
     surfaces.dispose();
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+    farLamps.dispose();
     streetLights.dispose();
     trafficSignals.dispose();
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
@@ -877,6 +900,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     nearMat.dispose();
     streetMat.dispose();
+    wireMat.dispose();
     roads.dispose();
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
     base.disposeFurniture();

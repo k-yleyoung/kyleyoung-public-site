@@ -17,7 +17,7 @@ export const FILMS = [
   {
     id: 'sunday-run',
     title: 'Sunday Run',
-    subject: 'A Meridian GT takes the long way home.',
+    subject: 'A Ferrari Roma takes the long way home.',
     color: '#704737',
   },
 ];

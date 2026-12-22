@@ -5,6 +5,7 @@
 // Not fitted: 186054660 and 622702815 (hidden behind street trees in every
 // frame), 821104371 and 777885536 (not clearly separable from outbuildings).
 import { frontage as kfkFrontage, applyStreetFit as kfkApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: kfkWhite, coal: kfkCoal, sash: kfkSash, door: kfkDoor, lamp: kfkLamp,
   drain: kfkDrain, porch: kfkPorch, picture: kfkPicture, garage: kfkGarage, bed: kfkBed,
@@ -29,17 +30,23 @@ kfkSurvey('North Broadway Street', [908.87, 1229.81], [
   // Broadway. Full-width shed porch with white posts, railings and a lattice
   // skirt; two upper sashes left of centre, a pair to the right.
   [612693807, [2575, 2571], {
-    style: kfkSiding('#e4e1d2', '#99a3a3'),
-    fit: kfkBase(.5, '#8f8c84'),
-    add: [kfkPorch(.02, .76, 2.3, 'shed', 5, { roofRise: .35, railing: true, postWidth: .14, colour: kfkWhite,
-        postColour: kfkWhite, roofColour: '#8f989a', deckColour: '#7d7468', skirtColour: '#e8e6df' }),
+    style: { ...kfkSiding('#e4e1d2', '#99a3a3'), form: 'two-storey', storeys: 2 },
+    fit: { ...kfkBase(.5, '#8f8c84'), parts: sections(-0.0108, 244.99, [892.23, 1202.43, 8, 10, 6.5, 9.2, 'hip'], [889.96, 1196.35, 5, 6.4, 3.1, 4.7]) },
+    add: [kfkPorch(.01, .63, 2.3, 'shed', 5, { roofRise: 1.05, railing: true, postWidth: .14, colour: kfkWhite,
+        postColour: kfkWhite, roofColour: '#8f989a', deckColour: '#7d7468', skirtColour: '#e8e6df', hipped: true, eave: 2.8, datum: 244.99 }),
       kfkDoor(.45, kfkWhite, .5), kfkLamp(.52), kfkSash(.2, .9), kfkSash(.72, .9), kfkSash(.88, .9),
-      kfkSash(.3, .8, null, 3.55, 1.1), kfkSash(.52, .8, null, 3.55, 1.1),
-      kfkSash(.74, .8, null, 3.55, 1.1), kfkSash(.86, .8, null, 3.55, 1.1),
+      
+      
       kfkDrain(.01), kfkDrain(.99),
-      ...kfkLights('left', [.3, .7]), ...kfkLights('left', [.3, .7], .8, 3.55, 1.1),
-      ...kfkLights('right', [.35, .7]), ...kfkLights('right', [.67], .8, 3.55, 1.1)],
+      
+      ...kfkLights('right', [.2, .7]),
+      kfkPorch(.05, 1, 2.1, 'shed', 4, { face: 'left', hipped: true, roofRise: 1.05, eave: 2.8, datum: 244.99, postWidth: .14, colour: kfkWhite,
+        postColour: kfkWhite, roofColour: '#8f989a', deckColour: '#7d7468', skirtColour: '#e8e6df' }),
+      kfkSash(.17, .75, null, 4.15, 1.5, 'left'), kfkSash(.42, .8, null, 4.8, .9, 'left'), kfkSash(.68, .9, null, 4.05, 1.7, 'left'),
+      ...kfkLights('left', [.2, .5, .8], .85, .9, 1.5), kfkSash(.17, .7, null, 4.1, 1.5), kfkSash(.5, .7, null, 4.1, 1.5),
+      kfkSash(.2, .8, null, 4.1, 1.4, 'right')],
     planting: [kfkBush(.12, 1.4, 1.1, '#46632f', 1.2), kfkBush(.95, 1.0, .8, '#4c6a34', 1.0)],
+    outline: [[887.27, 1206.48], [887.19, 1198.48], [886.79, 1198.49], [886.74, 1193.89], [893.14, 1193.82], [893.19, 1198.42], [897.19, 1198.37], [897.27, 1206.37]],
   }],
   // White front-gable bungalow facing Broadway. Deep porch under the main
   // gable with a solid white parapet trimmed in dark red, square piers and
@@ -77,7 +84,7 @@ kfkSurvey('John F Kennedy Avenue', [851.91, 1226.99], [
   [387999266, [2584, 2583, 2581], {
     front: 0,
     style: kfkSiding('#eceee9', '#7d8075'),
-    fit: kfkBase(.22, '#9b988f'),
+    fit: { ...kfkBase(.22, '#9b988f'), parts: sections(1.5634, 244.66, [850.39, 1253.07, 10.33, 22.05, 2.45, 4.6, 'gable', 'd'], [852.98, 1254.28, 5.17, 8.5, 2.45, 4.2], [852.95, 1249.48, 5.17, 8.5, 2.45, 4.2]) },
     add: [kfkPorch(.42, .98, 2.0, 'gable', 2, { roofRise: .9, postWidth: .15, colour: kfkWhite, postColour: kfkWhite,
         deckColour: '#a29f97', gableMaterial: 'siding', gableColour: '#eceee9', gableFill: true }),
       kfkSash(.2, 1.0, null, .9, 1.25), kfkDoor(.6, kfkWhite, 1.15), kfkLamp(.7), kfkSash(.84, .95, null, .9, 1.2),
@@ -95,14 +102,16 @@ kfkSurvey('John F Kennedy Avenue', [815.94, 1226.62], [
   [1018958409, [2584, 2585, 2591], {
     front: 0,
     style: kfkSiding('#eceeea', '#5f6563'),
-    fit: kfkBase(.48, '#8e8b84'),
-    add: [kfkSash(.32, .86, null, 1.0, 1.25), kfkSash(.66, .86, null, 1.0, 1.25), kfkVent(.5, 4.9),
+    fit: { ...kfkBase(.48, '#8e8b84'), parts: sections(-1.5708, 244.35, [827.77, 1252.47, 6.6, 17.4, 3.5, 6.2, 'gable', 'd'], [827.92, 1251.22, 8.1, 5.7, 3.5, 6.2]) },
+    add: [kfkVent(.5, 4.9),
       kfkDrain(.01), kfkDrain(.99),
-      { ...kfkPicture(.47, 1.8, .95, 1.25, 'left'), shutters: null }, ...kfkLights('left', [.15, .6]),
-      kfkDoor(.88, kfkWhite, .5, 'left'), kfkPorch(.82, .96, 1.3, 'shed', 2, { face: 'left', roofRise: .3,
-        colour: kfkWhite, deckColour: '#8a857b' }),
-      ...kfkLights('right', [.2, .5, .8])],
+      
+      
+      ...kfkLights('right', [.2, .5, .8]),
+      { ...kfkSash(.4, 2.1, null, .8, 1.6), panes: [3, 1] }, kfkDoor(.82, kfkWhite, .5), kfkPorch(.7, .92, 1.5, 'gable', 2, { roofRise: .8, postWidth: .12, colour: kfkWhite, postColour: kfkWhite, deckColour: '#8a857b' }),
+      ...kfkLights('left', [.47, .62, .87], .8, .85, 1.45)],
     planting: [kfkBush(.95, .9, .7, '#4e6b35', .7)],
+    outline: [[831.07, 1261.17], [824.47, 1261.17], [824.47, 1254.07], [823.87, 1254.07], [823.87, 1248.37], [824.47, 1248.37], [824.47, 1243.77], [831.07, 1243.77], [831.07, 1248.37], [831.97, 1248.37], [831.97, 1254.07], [831.07, 1254.07]],
   }],
 ]);
 
@@ -158,10 +167,10 @@ kfkSurvey('John F Kennedy Avenue', [748.48, 1228.9], [
   [797449564, [2594, 2598, 2602], {
     front: 0,
     style: kfkSiding('#efefe9', '#8a8a80'),
-    fit: kfkBase(.35, '#9b988f'),
+    fit: { ...kfkBase(.35, '#9b988f'), parts: sections(1.5432, 240.97, [721.55, 1250.65, 9.99, 16.01, 2.23, 6.33, 'hip', 'd'], [722.91, 1258.22, 7.5, 10.4, 4.43, 7.09, 'gable', 'd'], [721.84, 1261.05, 9.99, 4.79, 5.89, 6.49, 'gable', 'd']) },
     add: [kfkGarage(.25, 2.5, '#f2f2ec'), kfkPorch(.5, .98, 2.0, 'shed', 3, { roofRise: .35, postWidth: .14,
         colour: kfkWhite, postColour: kfkWhite, deckColour: '#8f8b83' }),
-      kfkSash(.6, .86), kfkDoor(.76, kfkWhite, .5), kfkLamp(.84), { ...kfkSash(.5, .8, null, 3.4, .9), gable: true },
+      kfkSash(.6, .86), kfkDoor(.76, kfkWhite, .5), kfkLamp(.84),
       kfkStack([721.9, 1250.6], 240.56, 8.4), kfkDrain(.01), kfkDrain(.99),
       ...kfkLights('left', [.25, .55, .8]), ...kfkLights('right', [.3, .65])],
     entryWalk: kfkWalk([[718.9, 1240.6], [718.9, 1236.6], [718.9, 1232.6]]),

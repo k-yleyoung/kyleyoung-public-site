@@ -9,12 +9,12 @@
 // the wounds keep bleeding (0..1.5, scales drips and pools).
 
 const BASE = Object.freeze({
-  fist: { drops: 5, speed: 1.4, cone: 1.1, size: .85, mist: 0, back: 0, exit: 0, exitDrops: 0, exitSpeed: 0, exitCone: 0, exitMist: 0, reach: 0, wound: .035, exitWound: 0, bleed: .12, blunt: true },
-  blunt: { drops: 11, speed: 2, cone: 1.2, size: 1.05, mist: 1, back: 0, exit: 0, exitDrops: 0, exitSpeed: 0, exitCone: 0, exitMist: 0, reach: 0, wound: .05, exitWound: 0, bleed: .35, blunt: true },
-  pistol: { drops: 9, speed: 2.2, cone: .75, size: 1.1, mist: 5, back: 6, exit: .8, exitDrops: 28, exitSpeed: 4.6, exitCone: .42, exitMist: 8, reach: 2.6, wound: .016, exitWound: .036, bleed: .75 },
-  shotgun: { drops: 20, speed: 2.6, cone: 1, size: 1.15, mist: 10, back: 9, exit: .55, exitDrops: 38, exitSpeed: 5.4, exitCone: .75, exitMist: 11, reach: 3.1, wound: .012, exitWound: .06, bleed: 1.15, pellets: true },
-  rifle: { drops: 9, speed: 2.5, cone: .7, size: 1.05, mist: 7, back: 6, exit: .97, exitDrops: 46, exitSpeed: 8.2, exitCone: .34, exitMist: 18, reach: 4.6, wound: .014, exitWound: .07, bleed: 1.3 },
-  vehicle: { drops: 28, speed: 3, cone: 1.7, size: 1.35, mist: 4, back: 0, exit: 0, exitDrops: 0, exitSpeed: 0, exitCone: 0, exitMist: 0, reach: 0, wound: .07, exitWound: 0, bleed: .9, blunt: true },
+  fist: { drops: 5, speed: 1.4, cone: 1.1, size: .9, mist: 1, back: 0, exit: 0, exitDrops: 0, exitSpeed: 0, exitCone: 0, exitMist: 0, reach: 0, wound: .045, exitWound: 0, bleed: .18, blunt: true },
+  blunt: { drops: 18, speed: 2.3, cone: 1.2, size: 1.18, mist: 3, back: 0, exit: 0, exitDrops: 0, exitSpeed: 0, exitCone: 0, exitMist: 0, reach: 0, wound: .07, exitWound: 0, bleed: .48, blunt: true },
+  pistol: { drops: 18, speed: 2.9, cone: .75, size: 1.32, mist: 11, back: 8, exit: .9, exitDrops: 54, exitSpeed: 5.8, exitCone: .48, exitMist: 18, reach: 3.5, wound: .023, exitWound: .056, bleed: 1.08 },
+  shotgun: { drops: 38, speed: 3.2, cone: 1.05, size: 1.34, mist: 20, back: 14, exit: .72, exitDrops: 78, exitSpeed: 6.6, exitCone: .8, exitMist: 26, reach: 4.2, wound: .019, exitWound: .092, bleed: 1.5, pellets: true },
+  rifle: { drops: 20, speed: 3.1, cone: .72, size: 1.28, mist: 16, back: 9, exit: .99, exitDrops: 94, exitSpeed: 9.8, exitCone: .4, exitMist: 36, reach: 6.0, wound: .021, exitWound: .112, bleed: 1.62 },
+  vehicle: { drops: 52, speed: 3.6, cone: 1.75, size: 1.55, mist: 10, back: 0, exit: 0, exitDrops: 0, exitSpeed: 0, exitCone: 0, exitMist: 0, reach: 0, wound: .092, exitWound: 0, bleed: 1.22, blunt: true },
 });
 
 /** Full-energy range and the range past which a round has lost most of its punch (metres). */
@@ -28,11 +28,11 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // of a large exit; a limb is thin (it nearly always passes through) but bleeds less.
 // [drops, mist, exit chance, exit drops, exit mist, exit wound, bleed]
 const PART = Object.freeze({
-  head: [1.3, 2.2, 1.12, 1.7, 2.6, 1.35, 1.25],
+  head: [1.5, 2.7, 1.2, 1.95, 3.1, 1.5, 1.42],
   torso: [1, 1, 1, 1, 1, 1, 1],
-  arm: [.7, .7, 1.2, .65, .7, .8, .55],
-  legs: [.75, .7, 1.12, .75, .75, .85, .7],
-  leg: [.75, .7, 1.12, .75, .75, .85, .7],
+  arm: [.74, .72, 1.2, .68, .72, .82, .58],
+  legs: [.78, .72, 1.12, .78, .78, .86, .72],
+  leg: [.78, .72, 1.12, .78, .78, .86, .72],
 });
 
 /** Which profile a hit uses: a known weapon, else blunt for melee or a pistol-like round. */
@@ -86,6 +86,6 @@ export function goreProfile(weapon, { distance = 0, intense = false, light = fal
   out.exitWound = b.exitWound * (.7 + .3 * energy) * m[5];
   // Shotgun pellets spread about 3 cm per metre of range.
   out.spread = kind === 'shotgun' ? clamp(.025 + d * .03, .025, .32) : 0;
-  out.bleed = clamp(b.bleed * (.6 + .4 * energy) * (intense ? 1.25 : 1) * m[6], 0, 1.6);
+  out.bleed = clamp(b.bleed * (.6 + .4 * energy) * (intense ? 1.3 : 1) * m[6], 0, 2.2);
   return out;
 }

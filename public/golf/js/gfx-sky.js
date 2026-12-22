@@ -181,21 +181,30 @@ vec2 gfxBend(vec2 q) { return 1.4 * (vec2(vnoise(q * 0.5 + 3.1), vnoise(q * 0.5 
 // gfxCalm is the same thickness without the turrets: heights follow it mostly, so the
 // turrets roughen outlines and tops as bulges instead of standing up as fins.
 float gfxCalm;
+// Ragged outlines: lumps of 90 and 40 m, too fine for the march. They are looked up once per ray,
+// where it meets the middle of the layer, and fade out before they get smaller than a pixel.
+float gfxFray;
+float gfxFrayAt(vec2 p, float range) {
+  float near = 1.0 - smoothstep(9.0, 26.0, range);
+  vec2 r = mat2(0.6, -0.8, 0.8, 0.6) * p;
+  return (vnoise(r * 11.0 + 2.6) - 0.5) * (1.0 - smoothstep(20.0, 60.0, range))
+    + near * (0.6 * (vnoise(p * 24.0 + 6.1) - 0.5));
+}
 float gfxThick(vec2 p, float rise) {
   vec2 q = p * GFX_FIELD + mix(gfxBend0, gfxBend1, clamp(rise, 0.0, 1.0));
-  float c = 0.56 * vnoise(q);
-  const float turrets = 0.1;
+  float c = 0.5 * vnoise(q);
+  const float turrets = 0.12;
   gfxCalm = 0.0;
-  if (c + 0.25 + 0.13 + turrets < gfxEdge) return 0.0;
+  if (c + 0.27 + 0.17 + turrets + 0.08 < gfxEdge) return 0.0;
   // Rotate the finer octaves off the lattice axes and shear the small lumps
   // with height so the sides of the cloud don't form vertical walls.
   vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * p;
-  c += 0.25 * vnoise(r * 0.95 + 5.2);
-  if (c + 0.13 + turrets < gfxEdge) return 0.0;
-  c += 0.13 * vnoise(p * 2.3 + 1.3 + rise * vec2(0.3, -0.2));
+  c += 0.27 * vnoise(r * 0.95 + 5.2);
+  if (c + 0.17 + turrets + 0.08 < gfxEdge) return 0.0;
+  c += 0.17 * vnoise(p * 2.3 + 1.3 + rise * vec2(0.3, -0.2));
   gfxCalm = clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
   // Cauliflower turrets on the tops and crisp, lumpy outlines (~200 m).
-  c += turrets * (2.0 * vnoise(r * 5.1 + 3.7 + rise * vec2(0.5, 0.7)) - 1.0);
+  c += turrets * (2.0 * vnoise(r * 5.1 + 3.7 + rise * vec2(0.5, 0.7)) - 1.0) + 0.1 * gfxFray;
   return clamp((c - gfxEdge) / (1.0 - gfxEdge), 0.0, 1.0);
 }
 const float GFX_BASE = 1.4;
@@ -218,6 +227,10 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
 #endif
   gfxBend0 = gfxBend((d.xz * t0 + origin) * GFX_FIELD);
   gfxBend1 = gfxBend((d.xz * t0 * (1.0 + gfxDepth / GFX_BASE) + origin) * GFX_FIELD);
+  float mid = t0 * (1.0 + 0.4 * gfxDepth / GFX_BASE);
+  // Distances are drawn in, so far lumps stand up as heaps instead of lying down as streaks.
+  float range = length(d.xz) * mid;
+  gfxFray = gfxFrayAt(d.xz * mid * (1.45 * pow(max(range, 0.5), -0.38)) + origin, mid);
   float t = t0 * exp2((1.0 - fract(phase)) * interval);
   float stepRatio = exp2(interval) - 1.0;
   float alpha = 0.0, lit = 0.0;
@@ -233,7 +246,8 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
     float density = smoothstep(0.0, 0.04, min(z, inside)) * smoothstep(0.0, 0.09, thick);
     // Front-to-back extinction and shade from the column above each
     // sample. Fading both boundaries keeps shell entry and exit continuous.
-    float opacity = 1.0 - exp(-density * min(dt, 0.15) * 26.0);
+    // Thin cloud lets the blue through: fringes and torn-off scraps are half transparent.
+    float opacity = 1.0 - exp(-density * min(dt, 0.15) * mix(9.0, 26.0, smoothstep(0.03, 0.2, thick)));
     float weight = opacity * (1.0 - alpha);
     // Direct sun through the dome above, plus the light scattered through the whole cloud:
     // thin fair-weather cumulus overhead show light grey bases, not dark ones.
@@ -241,7 +255,8 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
     alpha += weight;
     if (alpha > 0.99) break;
   }
-  lit /= max(alpha, 0.001);
+  // Bulges catch the light and the creases between them do not.
+  lit = clamp(lit / max(alpha, 0.001) * (1.0 + 0.35 * gfxFray), 0.0, 1.0);
   return vec2(alpha * smoothstep(0.02, 0.105, d.y), lit);
 }
 vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
@@ -255,8 +270,9 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   // Fair-weather cover varies across the region (~12 km): clear stretches and cloudier patches.
   float cover = smoothstep(0.0, 1.0, uCloud);
   float region = vnoise((d.xz * t0 + wind) * 0.08 + 17.3) - 0.5;
-  gfxEdge = mix(0.575, 0.3, cover) - 0.16 * region * (1.0 - cover);
-  gfxDepth = mix(0.38, 1.25, cover);
+  gfxEdge = mix(0.575, 0.3, cover) - 0.16 * region * (1.0 - cover)
+    + 0.035 * smoothstep(6.0, 14.0, t0) * (1.0 - cover);
+  gfxDepth = mix(0.5, 1.25, cover);
   float c = dot(d, uGfxSun);
   float skyLuma = dot(uGfxAmbient, vec3(0.2126, 0.7152, 0.0722));
   vec3 fill = mix(vec3(skyLuma), uGfxAmbient, 0.4);
@@ -265,8 +281,11 @@ vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   float sheet = smoothstep(0.55, 0.95, uCloud) * smoothstep(0.012, 0.06, d.y);
   vec2 cloud = sheet < 1.0 && d.y > 0.02 ? gfxCumulus(d, wind, t0) : vec2(0.0);
   float alpha = cloud.x, lit = cloud.y;
-  vec3 col = fill * (0.51 + 0.36 * lit) + vec3(0.045, 0.04, 0.035)
-    + light * (0.085 + lit * (1.2 + silver * 0.33));
+  // By day the camera holds detail in the cloud: grey-blue bases, near-white tops, as measured on
+  // the photos (photo-light.js). A low sun lights them far more strongly than the dim sky does.
+  float noon = smoothstep(0.12, 0.5, uGfxSun.y);
+  vec3 col = fill * mix(0.51 + 0.36 * lit, 0.8 + 0.1 * lit, noon) + mix(vec3(0.045, 0.04, 0.035), vec3(0.045, 0.055, 0.033), noon)
+    + light * mix(vec3(0.085 + lit * 1.2), lit * vec3(0.48, 0.5, 0.38), noon) + light * lit * silver * 0.3;
   // Overcast: a low stratus sheet, the photographed bright grey-white with soft rolls, darker in rain.
   if (sheet > 0.0) {
     vec2 under = d.xz * (0.9 / d.y) * 0.6 + wind * 0.8;

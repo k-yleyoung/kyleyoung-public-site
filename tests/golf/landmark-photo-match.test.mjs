@@ -14,17 +14,14 @@ const world = await loadCityWorld('/d/', null, async path => new Response(await 
 const ground = (x, z) => world.heightAt(x, z), all = [...world.course.buildings, ...(world.course.scenicBuildings ?? [])];
 const byId = id => all.find(b => b.id === id);
 function mesh(id, lod = 'near') {
-  const b = byId(id), buf = new GeoBuffer(), heard = [], warn = console.warn;
+  const b = byId(id), buf = new GeoBuffer();
   assert.ok(b, 'building ' + id);
-  console.warn = (...a) => heard.push(a.join(' '));
-  try {
-    const r = buildBuilding(buf, b, { ground, lod, yardWorld: world });
-    assert.deepEqual(heard, [], 'warnings from ' + id);
-    assert.ok(buf.pos.every(Number.isFinite), 'finite ' + id);
-    return { b, buf, ...r, words: r.signs.map(s => s.text) };
-  } finally { console.warn = warn; }
+  const r = buildBuilding(buf, b, { ground, lod, yardWorld: world });
+  assert.deepEqual(r.warnings, [], 'warnings from ' + id);
+  assert.ok(buf.pos.every(Number.isFinite), 'finite ' + id);
+  return { b, buf, ...r, words: r.signs.map(s => s.text) };
 }
-const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019];
+const ADDED = [-2112011, -2112012, -2112013, -2112014, -2112015, -2112016, -2112017, -2112018, -2112019, -2112020, -2112021];
 // Whole campuses drawn as one building: the brief allows a big one 2,500 triangles.
 const CAMPUS = new Set([50202561]);
 
@@ -41,10 +38,11 @@ test('every landmark, business and small structure of this survey builds in both
 
 test('no hand-built front carries a house number', () => {
   // 1883, 1888 and 1893 are the dates carved on three Washington Street fronts; 21 belongs to Century 21.
-  const allowed = new Set(['1883', '1888', '1893', '21']), found = [];
+  // The drive-through bank's lanes are signed 1 and 2 (1122).
+  const allowed = new Set(['1883', '1888', '1893', '21']), lanes = new Set(['725218698:1', '725218698:2']), found = [];
   for (const b of all) {
     if (!b.industrialSite && !b.washingtonRow && !b.locustRow && !b.civicBlock && !b.cherryBlock && !b.walnutRow && !b.washingtonSouth) continue;
-    for (const text of mesh(b.id).words) if (/^\d+$/.test(text) && !allowed.has(text)) found.push(b.id + ':' + text);
+    for (const text of mesh(b.id).words) if (/^\d+$/.test(text) && !allowed.has(text) && !lanes.has(b.id + ':' + text)) found.push(b.id + ':' + text);
   }
   assert.deepEqual(found, []);
 });
@@ -66,6 +64,9 @@ test('business names follow the newest photo', () => {
   assert.match(words(86595394), /Carr Shoppe LLC/);
   assert.match(words(261980550), /CFM \| MACHINE SHOP/);
   assert.match(words(708492164), /JOHNSTON AUTO BODY/);
+  assert.match(words(811173359), /Foodservice & Retail/);
+  assert.match(words(-2112020), /LINEUP!.*FATHER AND SON.*CHUCK'S/);
+  assert.match(words(-2112021), /CENTURY 21/);
   assert.equal(words(992765455), '');
 });
 
@@ -100,8 +101,8 @@ test('photographed hydrants stand off the road and false roof trees are gone', (
     assert.ok(p, `hydrant ${x},${z}`);
     assert.equal(world.buildingAt(p.x, p.z), null);
   }
-  // Sonic's roof sign, the CODES canopy ends, the Cenex pole sign and the city hall annex roof.
-  for (const [x, z] of [[141.5, 3014.5], [244.5, 3614.5], [257.5, 3614.5], [129.5, 3640.5], [110.5, 1570.5]]) assert.equal(world.treesNear(x, z, .3).length, 0, `${x},${z}`);
+  // Sonic's roof sign, the CODES canopy ends, the Cenex pole sign, the city hall annex roof, the youth library's back and the old gym's corner.
+  for (const [x, z] of [[141.5, 3014.5], [244.5, 3614.5], [257.5, 3614.5], [129.5, 3640.5], [110.5, 1570.5], [207.5, 1408.5], [216.5, 1404.5], [-795.5, 1546.5]]) assert.equal(world.treesNear(x, z, .3).length, 0, `${x},${z}`);
 });
 
 test('St Columban keeps its surveyed fit and gains the pale seamed roof and buttresses of 2347', () => {
@@ -109,4 +110,21 @@ test('St Columban keeps its surveyed fit and gains the pale seamed roof and butt
   assert.ok(b.roofParts.length && b.survey);
   assert.equal(b.fit.streetDetails.length, 1);
   assert.ok(b.roofParts.some(p => p.roofColour === '#a39a96'));
+});
+
+test('the medical centre lawn is open and the building behind it is one cream storey', () => {
+  for (const [id, x, z] of [[106, 311, -858.5], [115, 310.5, -844], [123, 309.5, -823], [130, 324.4, -802.7]]) {
+    assert.equal(byId(id), undefined, String(id));
+    assert.equal(world.buildingAt(x, z), null, String(id));
+  }
+  const { bounds } = mesh(116);
+  assert.ok(bounds[4] - ground(350, -842) < 5.2);
+});
+
+test('every changed building that could be entered still can, from open ground', async () => {
+  const { canEnter, exteriorAccess } = await import('../../public/golf/js/interiors.js'), { worldEnv } = await import('../../public/golf/js/avatar.js'), env = worldEnv(world);
+  for (const id of [922874852, 818711154, 647178996, 485216769, 6309284, 1002702879, 133910660, 235620253, 817, 895386089, -2112004, 618715458, 816, 746, 564517815, 1036534371, 104326408, 992765455, 389998617, 267618305, 849606175]) {
+    assert.ok(canEnter(world, byId(id)), 'enter ' + id);
+    assert.ok(exteriorAccess(byId(id), env), 'way out of ' + id);
+  }
 });

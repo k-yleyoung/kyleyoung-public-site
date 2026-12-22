@@ -1,7 +1,7 @@
 // Homes for sale across Chillicothe: real houses already in the city, each with a garage that suits it.
 // Pure (world queries only). Listings never name an owner or a house number, only the street.
 //
-// Price scale: 1 game dollar is about US$100, anchored on the dealer (the $285 Meridian GT is a
+// Price scale: 1 game dollar is about US$100, anchored on the dealer (the $285 Ferrari Roma is a
 // ~$28,500 sports coupe). Job pay is $90–160, so a trailer is two jobs and the executive home with its
 // six-bay shop is roughly thirty. Local values for the type (2026): trailer on a lot ~$24k, small ranch
 // ~$70–90k, bungalow ~$95k, Victorian ~$165–185k, loft ~$115k, farm on 20 acres ~$295k, executive ~$460k.

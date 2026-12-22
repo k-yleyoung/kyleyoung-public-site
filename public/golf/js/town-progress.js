@@ -10,7 +10,8 @@ import { readStreetJobs, recordStreetJob } from './street-jobs.js';
 import { readCircuitAwards, recordCircuitAward } from './circuit-awards.js';
 import { readRoadsideProgress, recordRoadsideAssist } from './roadside-assist.js';
 import { SERVICE_VENUES, venueFood } from './service-venues.js';
-import { CHAPTERS, DIAL, EDITION_END, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
+import { giftOpen, purseShare, rememberLeft, riderFor } from './street-riders.js';
+import { CHAPTERS, DIAL, EDITION_END, RIDER_CHAPTERS, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
 import { emptyGoals, goalAction, readGoals } from './city-goals.js';
 import { bump, emptyToday, golfPurse, readTally, readToday, todayAction } from './town-tally.js';
 
@@ -92,7 +93,7 @@ export const JOBS = {
       'Sign out a demonstration route. Drive one of the three showroom models to The Fast Lane and back.',
     steps: [
       ['dealer', 'counter', 'Pick up the demonstration route at the sales desk.', 'Collect route slip'],
-      ['lanes', 'demo', 'Drive a Wren, Meridian or Switchback to The Fast Lane and stop.'],
+      ['lanes', 'demo', 'Drive an MX-5, Roma or WRX to The Fast Lane and stop.'],
       ['dealer', 'demo', 'Return a showroom model to the dealership and stop.'],
       ['dealer', 'counter', 'Turn in the completed route slip.', 'Return route slip'],
     ],
@@ -224,7 +225,7 @@ export const VENUES = {
   dealer: {
     type: 'showroom',
     name: 'Randy’s Auto Sales',
-    note: 'Three floor models, a Vesper Twelve to order and a Wren demonstrator',
+    note: 'Three floor models, an Aston Martin DB12 to order and an MX-5 demonstrator',
   },
   lanes: {
     type: 'bowling alley',
@@ -297,7 +298,7 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { dance:{rail:0,glow:0}, moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+  return { dance:Object.fromEntries(Object.keys(CLUBS).map(key=>[key,0])), moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
     streetJobs: readStreetJobs(), circuits: {}, roadside: {}, goals: emptyGoals(),
     tally: readTally(), today: emptyToday() };
 }
@@ -305,6 +306,9 @@ const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 
 const has = (object, key) => Object.hasOwn(object, key);
 const license = (id) =>
   typeof id === 'string' && /^(?:(?:park|traffic):\d{1,9}|dealer:[a-z0-9-]{6,48})$/.test(id);
+/** Chapters you can start now: the tape's next one, and those a rider who trusts you has asked for. */
+export const chapterOpen = (t, id) => TAPE_CHAPTERS[t.tape.chapter] === id
+  || (RIDER_CHAPTERS.includes(id) && !t.tape.extras.includes(id) && giftOpen(t.streetJobs.riders, CHAPTERS[id].rider));
 export function readTown(data) {
   const t = emptyTown();
   if (!data || typeof data !== 'object') return t;
@@ -337,7 +341,7 @@ export function readTown(data) {
   const a = data.active;
   if (
     a &&
-    (has(JOBS, a.id) || a.id === TAPE_CHAPTERS[t.tape.chapter] && hasChapter(a.id)) &&
+    (has(JOBS, a.id) || chapterOpen(t, a.id)) &&
     Number.isInteger(a.stage) &&
     a.stage >= 0 &&
     a.stage < (JOBS[a.id] ?? CHAPTERS[a.id]).steps.length &&
@@ -355,7 +359,8 @@ function advanceJob(t) {
   const chapter = hasChapter(id);
   const job = chapter ? CHAPTERS[id] : JOBS[id];
   if (++t.active.stage < job.steps.length) return { status: 'advanced', delta: 0 };
-  if (chapter) {
+  if (RIDER_CHAPTERS.includes(id)) t.tape.extras.push(id);
+  else if (chapter) {
     t.tape.chapter++;
     if (id === 'signOn') {
       if (!t.tape.aired.includes(t.tape.side)) t.tape.aired.push(t.tape.side);
@@ -396,7 +401,8 @@ export function townAction(t, cash, action) {
     if (award.medal) bump(t.tally, 'laps');
     return award;
   }
-  if (type === 'golf-purse') return golfPurse(t.tally, action.holes, MAX_CASH - cash);
+  if (type === 'rider-left') return result(rememberLeft(t.streetJobs.riders, riderFor(id), action.reason) ? 'logged' : 'unavailable');
+  if (type === 'golf-purse') return golfPurse(t.tally, action.holes, MAX_CASH - cash, purseShare(t));
   if (type === 'flight-log' || type === 'police-shaken') {
     bump(t.tally, type === 'flight-log' ? 'flights' : 'escapes');
     return result('logged');
@@ -422,7 +428,7 @@ export function townAction(t, cash, action) {
       if (t.tape.chapter > EDITION_END) t.tape.resume = t.tape.chapter;
       t.tape.chapter = 1;
     }
-    if (!has(JOBS, id) && (!hasChapter(id) || TAPE_CHAPTERS[t.tape.chapter] !== id)) return result('unavailable');
+    if (!has(JOBS, id) && !chapterOpen(t, id)) return result('unavailable');
     if (id === 'fieldRecording') t.tape.side = null;
     t.active = {
       id,

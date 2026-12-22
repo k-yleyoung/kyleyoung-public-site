@@ -68,7 +68,7 @@ export const ROAD_SURVEY = [
   { street: '15th Street concrete', ids: [18569529, 18569530], surface: 'concrete', kerb: 'square', photos: [4787, 4831] },
   { street: 'Hickory Drive concrete', ids: [18569869], at: [[627, 620]], surface: 'concrete', kerb: 'roll', photos: [4719] },
   { street: 'Hickory Drive junction slab', ids: [18569869], at: [[630, 204]], until: [630, 226], surface: 'concrete', photos: [4850, 4723] },
-  { street: 'Valley Vista Drive concrete', ids: [18569395], surface: 'concrete', kerb: 'roll', photos: [4992] },
+  { street: 'Valley Vista Drive concrete', ids: [18569395], surface: 'concrete', kerb: 'roll', override: ['surface', 'kerb'], photos: [4992] },
   { street: 'Southwest Drive concrete', ids: [18570417], surface: 'concrete', kerb: 'roll', photos: [4779] },
   // Red brick for one block each, Kennedy to Polk and Bryan to Polk; the aerial shows no other brick street.
   { street: 'Vine Street brick', ids: [18570350], at: [[431, 1300]], surface: 'brick', kerb: 'square', photos: [4972, 4973, 4974] },

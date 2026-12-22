@@ -60,11 +60,13 @@ import { NeighborGreeting } from './neighbor.js';
 import { GroundContacts } from './ground-contacts.js';
 import { TireTrails } from './tire-trails.js';
 import { VehicleViews, vehicleHoodMount, vehicleSeatOffsets } from './vehicles-view.js';
+import { InView } from './view-cull.js';
 import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, disposeInterior } from './interior-view.js';
+import { warmInteriors } from './interior-warmup.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -264,6 +266,7 @@ export class Roam {
     this.impactAt = -1;
     this.baseFov = camera.fov;
     this.comfort = readComfort();
+    touch?.setComfort(this.comfort);
     this.indicators = new Indicators();
     const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     const settings = this.comfort;
@@ -291,7 +294,7 @@ export class Roam {
     this.vehicles = new Map();
     this.buildVehicles();
     this.doors = this.course.buildings.flatMap((b) => {
-      if (b.closed === true) return [];
+      if (b.closed === true && !b.roomDoor) return [];
       const exit = exteriorAccess(b, this.env);
       if (!exit && !(Array.isArray(b.door) && b.door.length >= 3 && b.door.every(Number.isFinite))) return [];
       const [x, z, outward] = exit ?? exitPoint(b);
@@ -319,8 +322,9 @@ export class Roam {
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
+    this.inView = new InView();
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
-    this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
+    this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
     this.people.contacts = this.vviews.contacts = this.contacts;
     this.tireTrails = new TireTrails(world, this.vviews.kinds, tier === 'low' ? 80 : 160);
     scene.add(this.people.group, this.vviews.group, this.contacts.mesh, this.tireTrails.mesh);
@@ -332,6 +336,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
+    this.interiorWarmup = warmInteriors(renderer, this.interiorScene, camera, this.interiorPeople); // rooms' programs, behind the loading screen
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
     this.cockpitMounts = Object.fromEntries(Object.keys(VEHICLES).map(kind => [kind, vehicleCockpitMount(kind, VEHICLES)]));
@@ -361,6 +366,7 @@ export class Roam {
     hud.on('signal', value => { this.signalTap=value; resumeKeys(); });
     hud.on('comfort', values => {
       Object.assign(this.comfort,comfortSettings(values));
+      this.touch?.setComfort(this.comfort);
       if (!saveComfort(this.comfort)) hud.toast('Control changes apply for this session.');
     });
     this.bindUi();
@@ -486,6 +492,7 @@ export class Roam {
     hud.on('pause', () => this.setPaused(true));
     this.local = new LocalMenu(this);
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
+    hud.on('back', () => this.input.pressed.add('Escape')); // the sheets' touch Close button does what Esc does
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
     hud.on('sound', on => this.game.setSound(on)); // the one master switch (audio.js), shared with the golf menu
@@ -579,7 +586,7 @@ export class Roam {
     const touch = this.touch ? this.touch.take() : null;
     if (!this.arms && !this.boat?.active && !this.flight?.active && (pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
     let look = locked;
-    if (input.touch && touch) touch.look = drag;
+    if (input.touch && touch) touch.look = this.touch.look(drag); // touch.js: also a thumb sliding on Fire or Aim
     else look = { dx: locked.dx + drag.dx, dy: locked.dy + drag.dy };
     const intent = core.intentFrom({ keys: input.keys, pressed, look, wheel: -pinch / 0.4, weaponWheel: wheelSwitch ? wheel.notches : 0, pad, padPressed, touch }, dt);
     if (!golf && !this.boat?.active && !this.flight?.active) this.arms?.wheelFrame(intent, { keys: input.keys, pressed, touch, pad, padPressed, dt }); // hold Q / LB: the weapon wheel
@@ -1560,7 +1567,7 @@ export class Roam {
     const live = p.mode !== 'golf' && p.mode !== 'down';
     const restricted = this.combatBlock?.reason === 'zone';
     const reload = cmb.reloadProgress(l);
-    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
+    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, cat: w.cat, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
       reload, reloading: l.reload > 0, holstered: l.holstered, restricted });
     const canFire = (p.mode === 'foot' || p.mode === 'interior' || p.mode === 'vehicle') && !this.combatBlock;
     // Indoors the overhead camera's centre is not the aim: a crosshair only with the interior's aim
@@ -1580,6 +1587,8 @@ export class Roam {
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
+      drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
+      seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),
       label: l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
   }
 
@@ -2049,9 +2058,16 @@ export class Roam {
     let pos = board;
     let route = null;
     let text = job.unlocked ? 'Talk to Cora to replay.' : 'Talk to Cora at clubhouse check-in.';
-    if (job.stage === 'ride') {
-      const truck = this.vehicles.get(loanerId);
-      if (truck && !truck.driver && !truck.wrecked) {
+    const truck = this.vehicles.get(loanerId);
+    const truckFree = truck && !truck.driver && !truck.wrecked;
+    // On foot with a drive ahead and the pickup wrecked or gone: another car is lent, as on every other job (town-tape-field.js car).
+    const walking = p.mode === 'foot' && (job.stage === 'ride' ? !truckFree : job.stage === 'return' || (job.stage === 'pickup' && Math.hypot(p.x - pickup[0], p.z - pickup[1]) > 120));
+    const lent = walking ? (truckFree && Math.hypot(truck.x - p.x, truck.z - p.z) < 120 ? truck : this.town?.tapeField?.car()) : null;
+    if (lent) {
+      pos = [lent.x, lent.z];
+      text = lent === truck ? 'Get back in the club pickup.' : 'Take the marked car, it is lent to you.';
+    } else if (job.stage === 'ride') {
+      if (truckFree) {
         pos = [truck.x, truck.z];
         text = 'Get in the marked club pickup.';
       } else {
@@ -2291,6 +2307,7 @@ export class Roam {
     const p = this.player;
     if (p.mode !== 'vehicle') return false;
     const v = this.leaveSeat();
+    if (v && v.kind !== 'heli' && Math.hypot(v.speed, v.lat ?? 0) < 1.2) v.speed = v.lat = 0; // parked: the brake is on, so it stays put on a hill
     core.transition(p, this.avatar.swimming ? 'swim' : 'foot');
     this.syncFromAvatar();
     this.seatMotion = this.avatar.onGround && v ? getOut(v, this.avatar, this.time) : null;
@@ -2326,7 +2343,7 @@ export class Roam {
     const exit = this.doorById.get(b.id).exit;
     const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
     const env = interiorEnv(layout);
-    const group = buildInterior(layout);
+    const group = buildInterior(layout, { world: this.world, exit, night: this.visibleWeather?.night ?? 0 });
     let counter = null;
     if (layout.kind === 'clubhouse') {
       const room = layout.rooms.find((r) => r.name === 'pro shop');
@@ -2349,7 +2366,7 @@ export class Roam {
     // Look down the checkout row from Grocery instead of into the blank side wall.
     const rows = layout.props.find(q=>q.checkout===3);
     const entryYaw = b.golfClub && counter ? Math.atan2(counter[0]-ex,ez-counter[1])
-      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : eh;
+      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : layout.look ?? eh;
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
     this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
@@ -3007,8 +3024,9 @@ export class Roam {
     // People.
     const people = this.people;
     this.contacts.begin(fx, fz);
+    const inView = this.cam.cockpitActive ? this.inView.off() : this.inView.set(this.camera, this.visibleWeather); // view-cull.js; a car's mirrors look back
     if (p.mode === 'golf') for (const golfer of this.game.players.values()) this.contacts.vehicle(golfer.cart, VEHICLES.cart);
-    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches });
+    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches, view: inView });
     if (p.mode === 'golf') for (const g of this.game.players.values()) g.golfer.person(people, g === this.game.me ? { ...this.wardrobe, id: 'local-avatar', look } : null); // golfer.js
     const motion = this.seatMotion && this.seatMotion.until > this.time ? this.seatMotion : null;
     const boarding = motion && motion.out === (p.mode === 'foot') ? boardingPose(motion, this.time, a) : null; // vehicle-boarding.js
@@ -3082,8 +3100,9 @@ export class Roam {
     // Vehicles.
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
-    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id);
+    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id, inView);
     this.parkedFleet?.update(fx, fz);
+    this.parkedFleet?.show(inView);
     if (p.mode !== 'interior') {
       for (const u of this.vehicles.values()) {
         if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;
@@ -3179,7 +3198,9 @@ export class Roam {
     const highBeams = v && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
-    this.touch?.setMode(p.mode, this.paused || hud.overlayOpen ? null : (v && exitHint && v.kind!=='heli' ? 'Exit' : exitHint || this.target?.prompt || null), v?.kind ?? null, highBeams);
+    // Under a parachute parachute.js sets the buttons; a helicopter in the air has no way out to offer.
+    if (!this.flight?.chute?.active) this.touch?.setMode(p.mode, this.paused || hud.overlayOpen || (exitHint && v.kind === 'heli') ? null : exitHint ? 'Exit' : this.target?.prompt || null,
+      v?.kind ?? null, highBeams, { turbo: !!driving && !v.wrecked && !VEHICLES[v.kind].tracked, test: !!driving && !!v.id?.startsWith('exotic:') });
     this.updateCombatHud();
     this.mapClock -= dt;
     if (this.mapClock <= 0) {
