@@ -7,7 +7,7 @@
 // The lighting uniforms are the road material's own objects (roads.js): the same sun, sky, shade, rain, snow, street
 // lamps and headlights, whatever the weather or the day's light does to them.
 import * as THREE from 'three';
-import { BUILDINGS, rectangle } from './airport-buildings-data.js';
+import { BUILDINGS, byId, openBays, rectangle, toWorld } from './airport-buildings-data.js';
 import { ARP, HOLDS, RUNWAY, TAXIWAYS, TURF, runwayFrame } from './airport-ground-layout.js';
 import { nearRun } from './airport-range.js';
 import { A_STRIP, CRACKS, KIND, LANES, PAVED, REPAIRS, STAINS, TAXI_LINES, TURF_STRIPE } from './airport-ground-paved.js';
@@ -26,7 +26,7 @@ const MAIN = runwayFrame('14', '32');
 const HALF = RUNWAY.width / 2;
 const LIFT = 0.05, ROAD_LIFT = 0.074, MARK_LIFT = 0.009;
 /** The worn lip is a pixel wide by here (m). */
-const VERGE_RANGE = 130;
+const VERGE_RANGE = 110;
 /** The paving's grid (m), and how far (m) a bump in the ground may rise into it before its corners are lifted, and by how much at most. */
 const CELL = 6, BUMP = 0.015, MAX_BUMP = 0.06;
 
@@ -109,6 +109,13 @@ function subtractAll(polys, regions) {
   for (const r of regions) pieces = pieces.flatMap((p) => subtract(p, r));
   return pieces;
 }
+/** A convex polygon less some regions, which may take all of it. */
+function cutOut(poly, regions) {
+  let pieces = [poly];
+  for (const r of regions) pieces = pieces.flatMap((p) => (intersect(p, r) ? subtract(p, r).filter((q) => q !== p || !within(p, r)) : [p]));
+  return pieces;
+}
+const within = (poly, r) => poly.every(([x, z]) => r.planes.every(([nx, nz, d]) => nx * x + nz * z <= d + 1e-3));
 /** The part of a convex polygon inside a convex region, or null. */
 function intersect(poly, r) {
   if (!overlaps(bbox(poly), r.box)) return null;
@@ -345,6 +352,17 @@ class Drape {
     this.nodes.set(key, y);
     return y;
   }
+  /** The slab surface at a point, as `convex` lays it. */
+  surface(x, z) {
+    const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), u = x / CELL - gx, w = z / CELL - gz;
+    const a = this.node(gx, gz), d = this.node(gx + 1, gz + 1);
+    if (u <= w) {
+      const c = this.node(gx, gz + 1);
+      return a + (d - c) * u + (c - a) * w;
+    }
+    const b = this.node(gx + 1, gz);
+    return a + (b - a) * u + (d - b) * w;
+  }
   /**
    * A convex polygon laid on the grid: every cell is two triangles between its corners, and slabs and marks are cut on
    * the same lines, so nothing gaps where pieces meet and paint never sinks into its slab.
@@ -475,7 +493,13 @@ export function pavingGeometry(heightAt, { roads = [], tieDowns = [] } = {}) {
   const toRoad = roadDistance(roads, 7);
   const lifted = (x, z) => heightAt(x, z) + LIFT + (ROAD_LIFT - LIFT) * (1 - THREE.MathUtils.smoothstep(toRoad(x, z), 1, 6));
   const drape = new Drape(lifted);
-  for (const { kind, poly } of pieces) drape.convex(poly, kind);
+  // The open hangars have floors of their own: no slab comes up through them.
+  const floors = openBays().map((bay) => {
+    const b = byId(bay.id), x0 = bay.x0 + 0.05, x1 = bay.x1 - 0.05, z0 = bay.z0 + 0.05;
+    return region([toWorld(b, x0, z0), toWorld(b, x1, z0), toWorld(b, x1, bay.z1), toWorld(b, x0, bay.z1)]);
+  });
+  const under = (poly) => floors.some((r) => intersect(poly, r));
+  for (const { kind, poly } of pieces) for (const part of under(poly) ? cutOut(poly, floors) : [poly]) drape.convex(part, kind);
   const base = drape.p.length / 9;
   for (const { poly, markAt } of marks(tieDowns)) {
     for (const piece of index.near(bbox(poly))) {
@@ -483,7 +507,7 @@ export function pavingGeometry(heightAt, { roads = [], tieDowns = [] } = {}) {
       if (part) drape.convex(part, piece.kind, markAt);
     }
   }
-  return { geometry: drape.geometry(), index, base, triangles: drape.p.length / 9, heightAt: lifted };
+  return { geometry: drape.geometry(), index, base, triangles: drape.p.length / 9, surface: (x, z) => drape.surface(x, z) };
 }
 
 /** Where paving meets grass: runs of [a, b] along the outer edges, grass on the right of a to b. */
@@ -519,15 +543,24 @@ export function pavementEdges(index, roads = []) {
 }
 
 /** The worn lip as strips along every edge, in order along the runway, and where each stretch of it starts. */
-function vergeGeometry(index, heightAt, roads) {
+function vergeGeometry(index, heightAt, surface, roads) {
   const parts = new Map();
   let u = 0;
-  for (const [a, b] of pavementEdges(index, roads)) {
-    const stretch = Math.floor(MAIN.local((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)[0] / 100);
+  // Runs are halved until the strip lies within a centimetre of its slab.
+  const follow = ([a, b]) => {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.5 || Math.abs(surface(...m) - (surface(...a) + surface(...b)) / 2) < 0.01) return [[a, b]];
+    return [...follow([a, m]), ...follow([m, b])];
+  };
+  for (const [a, b] of pavementEdges(index, roads).flatMap(follow)) {
+    const stretch = Math.floor(MAIN.local((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)[0] / 60);
     if (!parts.has(stretch)) parts.set(stretch, { p: [], e: [] });
     const { p, e } = parts.get(stretch);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-    const at = (q, o, along) => [q[0] + d[1] * o - ORIGIN[0], heightAt(q[0] + d[1] * o, q[1] - d[0] * o) + (o > 0.1 ? 0.028 : 0.062), q[1] - d[0] * o - ORIGIN[1], u + along, o];
+    const at = (q, o, along) => {
+      const x = q[0] + d[1] * o, z = q[1] - d[0] * o;
+      return [x - ORIGIN[0], o > 0.1 ? heightAt(x, z) + 0.028 : surface(x, z) + 0.012, z - ORIGIN[1], u + along, o];
+    };
     const rows = [-0.45, 0.02, 0.75].map((o) => [at(a, o, 0), at(b, o, len)]);
     for (let k = 0; k < 2; k++) {
       const [q0, q1] = rows[k], [q2, q3] = rows[k + 1];
@@ -556,7 +589,19 @@ function vergeGeometry(index, heightAt, roads) {
 const num = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(+x.toFixed(4)));
 const v3 = (c) => `vec3(${c.map(num).join(', ')})`;
 
+// Past 100 m or so the lawn is drawn on coarser tiles that can stand above the slabs, so there the paving is drawn as if a
+// pixel or two nearer. Close by its lift is enough, and pulling it forward showed sunlit slab through the foot of a wall.
+const NEARER = /* glsl */ `
+vec4 nearer(vec4 clip, vec3 world, float share) {
+  if (projectionMatrix[3][3] != 0.0) return clip;
+  float d = distance(cameraPosition, world);
+  float k = 1.0 - share - smoothstep(90.0, 220.0, d) * min(0.4, d / (max(cameraPosition.y - world.y, 1.0) * 350.0));
+  clip.z = (projectionMatrix[3][2] - projectionMatrix[2][2] * clip.w * k) / k;
+  return clip;
+}`;
+
 const VERTEX = /* glsl */ `
+${NEARER}
 attribute vec4 aSurf, aMark;
 varying vec4 vSurf, vMark;
 varying vec3 vWorld;
@@ -565,7 +610,7 @@ void main() {
   vMark = aMark;
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
-  gl_Position = projectionMatrix * viewMatrix * world;
+  gl_Position = nearer(projectionMatrix * viewMatrix * world, vWorld, 0.002);
   // Marks share the draw with the slab they lie on: a hair nearer than it at any range.
   gl_Position.z -= min(aMark.x, 1.0) * 2.4e-6 * gl_Position.w;
 }`;
@@ -840,10 +885,13 @@ void main() {
         float ra = matHash(vec2(id + 17.0 * fk, n)), rb = matHash(vec2(n + 3.0, id - 29.0 * fk));
         float len = 2.5 + 11.0 * ra * ra, begin = rb * (run - len), v = u - begin;
         float mid_ = 0.25 + 0.5 * matHash(vec2(id + n, 61.0 + fk)) + (v - 0.5 * len) * 0.018 * (ra - 0.5);
-        float body = smoothstep(-0.2, 0.5, v) * (1.0 - smoothstep(0.35 * len, len, v)) * step(1.0 - 0.95 * lay, rb * 0.5 + 0.5 * ra);
-        skids = max(skids, body * matBand(abs(fract(lane) - mid_) * 0.55, 0.045 + 0.05 * rb, fq.y) * (0.45 + 0.55 * rb));
+        float body = smoothstep(-0.4, 1.6, v) * (1.0 - smoothstep(0.25 * len, len, v)) * step(1.0 - 0.95 * lay, rb * 0.5 + 0.5 * ra);
+        float wide = 0.05 + 0.05 * rb, off = abs(fract(lane) - mid_) * 0.55;
+        // Laid by a round tyre: densest down the middle, and only on the high spots of the broomed slab.
+        float tread = (1.0 - smoothstep(0.35 * wide, wide + max(0.02, fq.y), off)) * min(1.0, 1.6 * wide / max(fq.y, 1e-4));
+        skids = max(skids, body * tread * (0.35 + 0.5 * rb));
       }
-      float rubber = zone * (skids * (0.8 + 0.2 * vnoise(q * vec2(3.0, 40.0))) + 0.14 * lay * (0.6 + 0.8 * vnoise(vec2(q.x * 0.03, q.y * 1.7))));
+      float rubber = zone * (skids * (0.55 + 0.45 * vnoise(q * vec2(3.0, 40.0))) + 0.14 * lay * (0.6 + 0.8 * vnoise(vec2(q.x * 0.03, q.y * 1.7))));
       col = mix(col, vec3(0.055, 0.053, 0.052), 0.66 * rubber);
       white *= 1.0 - 0.55 * rubber;
       gRough = mix(gRough, 0.62, rubber);
@@ -934,6 +982,7 @@ void main() {
 }`;
 
 const VERGE_VERTEX = /* glsl */ `
+${NEARER}
 attribute vec2 aEdge;
 varying vec2 vEdge;
 varying vec3 vWorld;
@@ -941,7 +990,7 @@ void main() {
   vEdge = aEdge;
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
-  gl_Position = projectionMatrix * viewMatrix * world;
+  gl_Position = nearer(projectionMatrix * viewMatrix * world, vWorld, 0.003);
 }`;
 // The worn lip between slab and lawn: blown grit and thatch over the edge, turf creeping back across it in tongues.
 const VERGE_FRAGMENT = /* glsl */ `
@@ -991,12 +1040,11 @@ const fallback = () => ({
  * they share. Returns { mesh, verge, triangles, update(eye), dispose }.
  */
 export function buildPaving({ heightAt, road = null, roads = [], tieDowns = [] }) {
-  const { geometry, index, triangles } = pavingGeometry(heightAt, { roads, tieDowns });
+  const { geometry, index, triangles, surface } = pavingGeometry(heightAt, { roads, tieDowns });
   const uniforms = { ...fallback(), ...road?.uniforms };
   const { SCENIC_PHOTO, ROAD_AERIAL, WASHINGTON_CROSSINGS, ...defines } = road?.defines ?? {};
   const material = new THREE.ShaderMaterial({
     name: 'airfield-paving', defines, uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -5,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'Airfield paving';
@@ -1009,9 +1057,8 @@ export function buildPaving({ heightAt, road = null, roads = [], tieDowns = [] }
   };
   const vergeMaterial = new THREE.ShaderMaterial({
     name: 'airfield-verge', uniforms, vertexShader: VERGE_VERTEX, fragmentShader: VERGE_FRAGMENT, transparent: true, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10,
   });
-  const worn = vergeGeometry(index, heightAt, roads);
+  const worn = vergeGeometry(index, heightAt, surface, roads);
   const verge = new THREE.Mesh(worn.geometry, vergeMaterial);
   verge.name = 'Pavement edges';
   verge.matrixAutoUpdate = false;

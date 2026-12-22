@@ -279,6 +279,12 @@ export function airportMaterial(uniforms = {}) {
     vec3 airT = normalize((viewMatrix * vec4(vAirSurf.x, 0.0, vAirSurf.y, 0.0)).xyz);
     normal = normalize(normal - airT * airSlope * 0.55);
   }`)
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+  {
+    // What comes up from below here is light off concrete, not off the lawn the scene's ground colour stands for.
+    float airDown = smoothstep(0.0, 0.7, -normalize(vAirNormal).y * (gl_FrontFacing ? 1.0 : -1.0));
+    irradiance = mix(irradiance, dot(irradiance, vec3(0.30, 0.59, 0.11)) * vec3(1.05, 1.0, 0.92), airDown);
+  }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   if (vAirMeta.y < 0.0) {
     // Under a roof: no sun, and only the sky seen through the door.

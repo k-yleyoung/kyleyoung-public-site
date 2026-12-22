@@ -26,7 +26,7 @@ const MAIN = runwayFrame('14', '32');
 // Half the length of the field: the distance from its middle to the paving and fence furthest out.
 const REACH = 740;
 /** Fence posts and wire past this many metres are thinner than the picture can show. */
-const FENCE_RANGE = 170, FIXTURE_RANGE = 450;
+const FENCE_RANGE = 150, FIXTURE_RANGE = 450;
 
 const byId = Object.fromEntries(TAXIWAYS.map((t) => [t.id, t]));
 

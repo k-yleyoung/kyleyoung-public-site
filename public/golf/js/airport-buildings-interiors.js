@@ -279,8 +279,19 @@ export function hangarInterior(g, bay) {
   wallOf([x0, z0], [x0, z1], [1, 0, 0], Math.ceil(d / 3), E);
   wallOf([x1, z0], [x1, z1], [-1, 0, 0], Math.ceil(d / 3), E);
   g.finish(family ? RIB : 1.22, 0.15, 0.1);
-  if (family) for (const [x, s] of [[x0, 1], [x1, -1]]) g.tri([x, E, z0], [x, E, z1], [x, R - 0.18, 0], LINER, [s, 0, 0]);
-  else g.tri([x0, E, z0], [x1, E, z0], [xc, R - 0.18, z0], quilt, [0, 0, 1]).tri([x0, E, z1], [x1, E, z1], [xc, R - 0.18, z1], quilt, [0, 0, -1]);
+  // The gables over them in the same steps as the walls, so the light baked at their corners runs on without a seam.
+  const peak = R - 0.18, steps = (a, c, n) => [...new Set([...Array(n + 1).keys()].map((i) => a + ((c - a) * i) / n).concat((a + c) / 2))].sort((p, q) => p - q);
+  const gable = (a, c, n, at, col, want) => {
+    const cuts = steps(a, c, n), mid = (a + c) / 2, top = (v) => E + (peak - E) * (1 - Math.abs(v - mid) / ((c - a) / 2));
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [p, q] = [cuts[i], cuts[i + 1]];
+      if (top(p) - E < 1e-6) g.tri(at(p, E), at(q, E), at(q, top(q)), col, want);
+      else if (top(q) - E < 1e-6) g.tri(at(p, E), at(q, E), at(p, top(p)), col, want);
+      else g.quad(at(p, E), at(q, E), at(q, top(q)), at(p, top(p)), col, want);
+    }
+  };
+  if (family) for (const [x, s] of [[x0, 1], [x1, -1]]) gable(z0, z1, Math.ceil(d / 3), (v, y) => [x, y, v], LINER, [s, 0, 0]);
+  else for (const [z, s] of [[z0, 1], [z1, -1]]) gable(x0, x1, nx, (v, y) => [v, y, z], quilt, [0, 0, s]);
   // Over and beside the door, seen from inside.
   g.quad([x0, head, z1], [x1, head, z1], [x1, E, z1], [x0, E, z1], quilt, [0, 0, -1]);
   const half = (family ? 6.1 : b.door.width / 2) + 0.26;
