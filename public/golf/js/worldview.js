@@ -29,6 +29,7 @@ import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
 import { buildAirportGround } from './airport-ground-view.js';
 import { packedPhoto, redTexture, unpackPhoto } from './atlas-memory.js';
+import { phonePicture } from './phone-map.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -108,7 +109,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
     [file, westernAtlas?.files[file], eastAtlas?.[file], southAtlas?.[file], northernAtlas?.[file],
       !stream && outerWestAtlas?.files[file], outerSouthAtlas?.files[file],
       !stream && outerEastAtlas?.files[file], !stream && airportAtlas?.files[file]]
-      .map(path => path ? loadTexture(dataUrl, path, options) : null),
+      .map(path => path ? loadTexture(dataUrl, world.course.phone ? phonePicture(path) : path, options) : null),
   );
   if (!west && !east && !south && !north && !outerWest && !outerSouth && !outerEast) return core; // The fine golf masks are independent of this atlas.
   const base = world.course.westBounds ?? world.bounds;
@@ -187,13 +188,14 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
 }
 
 async function loadScenicAtlas(dataUrl, course, maxSize) {
+  const { phone } = course;
   const regions = [course.scenicTerrain, course.westernScenery, course.northernScenery,
     course.outerSouthScenery, course.outerWestScenery, course.outerEastScenery, course.airportScenery].filter(Boolean);
   if (!regions.length) return null;
   const parts = await Promise.all(regions.map(async bounds => {
     const [heightAt, photo] = await Promise.all([
-      loadScenicHeight(dataUrl, bounds.height).catch(() => null),
-      loadTexture(dataUrl, bounds.photo, { srgb: true }).catch(() => null),
+      loadScenicHeight(dataUrl, bounds.height, undefined, phone).catch(() => null),
+      loadTexture(dataUrl, phone ? phonePicture(bounds.photo) : bounds.photo, { srgb: true }).catch(() => null),
     ]);
     return { bounds, heightAt, photo };
   }));
@@ -300,7 +302,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
-  const surfaces = surfaceStream(file => loadTexture(dataUrl, file));
+  const surfaces = surfaceStream(file => loadTexture(dataUrl, world.course.phone ? phonePicture(file) : file));
   const coverFile = world.course.groundCover;
   const coverPromise = coverFile ? loadAtlasTexture(dataUrl, world, coverFile, {}, surfaces).catch(() => null) : null;
   const edges = world.course.parkingEdges;
@@ -329,7 +331,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return texture;
   }));
   // Build the two normal maps while the browser fetches the imagery.
-  const normals = groundNormals(world);
+  const makeNormals = () => groundNormals(world, !!world.course.phone);
+  const normals = makeNormals();
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg

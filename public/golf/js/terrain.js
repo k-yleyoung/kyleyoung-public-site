@@ -718,7 +718,11 @@ export function normalTexture(world, x0, z0, w, h, cell, compact = false) {
       data[k + 3] = 255;
     }
   }
-  const tex = new THREE.DataTexture(data, w, h, compact ? THREE.RGFormat : THREE.RGBAFormat);
+  return normalMap(data, w, h, compact ? THREE.RGFormat : THREE.RGBAFormat);
+}
+
+function normalMap(data, w, h, format) {
+  const tex = new THREE.DataTexture(data, w, h, format);
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
@@ -726,10 +730,30 @@ export function normalTexture(world, x0, z0, w, h, cell, compact = false) {
   return tex;
 }
 
-export function groundNormals(world) {
+/** Every second sample of the city's height grid, with the slope between its neighbours, in normalTexture's compact form. */
+export function coarseNormals(world) {
+  const { outer, scale } = world.terrainGrid(), { heights } = world;
+  const w = (outer.w + 1) >> 1, h = (outer.h + 1) >> 1, data = new Uint8Array(2 * w * h);
+  const span = 2 * outer.cell, spanSquared = span * span;
+  for (let j = 0, k = 0; j < h; j++) {
+    const row = outer.offset + 2 * j * outer.w, up = j ? outer.w : 0, down = 2 * j + 1 < outer.h ? outer.w : 0;
+    for (let i = 0; i < w; i++, k += 2) {
+      const n = row + 2 * i;
+      const nx = (heights[i ? n - 1 : n] - heights[2 * i + 1 < outer.w ? n + 1 : n]) * scale;
+      const nz = (heights[n - up] - heights[n + down]) * scale;
+      const f = 127.5 / Math.sqrt(nx * nx + spanSquared + nz * nz);
+      data[k] = nx * f + 128; // rounds: + 127.5 + 0.5
+      data[k + 1] = nz * f + 128;
+    }
+  }
+  return normalMap(data, w, h, THREE.RGFormat);
+}
+
+/** `coarse` (phones) takes the city's slopes every 4 m instead of every 2 m: a quarter of the memory. */
+export function groundNormals(world, coarse = false) {
   const { inner, outer } = world.course.height;
   const make = (g, compact) => normalTexture(world, g.x0, g.z0, g.w, g.h, g.cell, compact);
-  return { inner: make(inner, false), outer: make(outer, true) }; // the outer grid is the whole city, 4224 x 3840
+  return { inner: make(inner, false), outer: coarse && world.terrainGrid?.() ? coarseNormals(world) : make(outer, true) }; // the outer grid is the whole city, 4224 x 3840
 }
 
 /** A square patch of ground on a regular grid, with a skirt that hides gaps between detail levels. */
@@ -808,7 +832,8 @@ export function groundUniforms(world, tex, normals) {
     uWorld: { value: new THREE.Vector4(bounds.minX, bounds.minZ, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) },
     uInner: { value: new THREE.Vector4(inner.minX, inner.minZ, inner.maxX - inner.minX, inner.maxZ - inner.minZ) },
     uNIn: { value: new THREE.Vector4(hi.x0, hi.z0, hi.w, hi.h) },
-    uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, ho.w, ho.h) }, uNOutCell: { value: ho.cell },
+    uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, normals.outer.image.width, normals.outer.image.height) },
+    uNOutCell: { value: ho.cell * Math.round(ho.w / normals.outer.image.width) },
     uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) },
     uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uNight: { value: 0 },
     cRough: { value: color(0x526c36) }, cFairway: { value: color(0x698b48) }, cGreen: { value: color(0x759a53) }, cFringe: { value: color(0x6c904a) },

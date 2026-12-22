@@ -1,10 +1,10 @@
-// Free-roam atlas. Draw the georeferenced background once, then rotate and label the local view.
+// Free-roam atlas. Draw the georeferenced background in squares as they come into view, then rotate and label the local view.
 import { CIVIC_MAP } from './civic-data.js';
 import { fieldRing, hasChillicotheCivicMap, trackLoop } from './civic-geometry.js';
+import { MapSheet } from './map-sheet.js';
 import { museumCampusWalks } from './museum-campus.js';
 
-// Pixels per metre. The whole map is one canvas: on a touch device it stays under the 16.7 million pixels that
-// older iPhones allow, and 28 MB smaller.
+// Pixels per metre at the finest detail.
 export const MAP_PX = globalThis.matchMedia?.('(pointer: coarse)').matches ? .50 : .60;
 const OUTSIDE = '#192b2a';
 const LAND = {
@@ -63,11 +63,7 @@ export function mapRoadRank(kind) {
   return 1;
 }
 
-function relief(canvas, bounds, heightAt, makeCanvas) {
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#324c42';
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  if (!heightAt) return;
+function relief(bounds, heightAt, makeCanvas) {
   const w = Math.ceil((bounds.maxX - bounds.minX) / 8);
   const h = Math.ceil((bounds.maxZ - bounds.minZ) / 8);
   const low = makeCanvas(w, h);
@@ -87,21 +83,44 @@ function relief(canvas, bounds, heightAt, makeCanvas) {
     data.data.set([48 + tone, 73 + tone, 65 + tone, 255], 4 * k);
   }
   lg.putImageData(data, 0, 0);
-  g.imageSmoothingEnabled = true;
-  g.drawImage(low, 0, 0, canvas.width, canvas.height);
+  return low;
 }
 
 function defaultCanvas(w, h) {
   return Object.assign(document.createElement('canvas'), { width: w, height: h });
 }
 
-export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
-  const b = course.bounds;
-  const W = Math.ceil((b.maxX - b.minX) * MAP_PX);
-  const H = Math.ceil((b.maxZ - b.minZ) * MAP_PX);
-  const canvas = makeCanvas(W, H);
-  relief(canvas, b, world && ((x, z) => world.heightAt(x, z)), makeCanvas);
-  const g = canvas.getContext('2d');
+/** The whole city map, drawn in squares where something looks at it (map-sheet.js). */
+export const drawWorldMap = (course, world, makeCanvas = defaultCanvas) => new MapSheet({
+  course, makeCanvas, scale: MAP_PX, paint: paintMap,
+  relief: world && (() => relief(course.bounds, (x, z) => world.heightAt(x, z), makeCanvas)),
+});
+
+/** Paint the part of the map inside `area` (map pixels); `g` already carries the square's scale and position. */
+function paintMap(g, sheet, area) {
+  const { course, boxes } = sheet, b = course.bounds;
+  if (sheet.relief) {
+    g.imageSmoothingEnabled = true;
+    g.drawImage(sheet.relief, 0, 0, sheet.width, sheet.height);
+  } else {
+    g.fillStyle = '#324c42';
+    g.fillRect(0, 0, sheet.width, sheet.height);
+  }
+  const margin = 20; // metres: wider than half of any line drawn below
+  const west = area[0] / MAP_PX + b.minX - margin, north = area[1] / MAP_PX + b.minZ - margin;
+  const east = area[2] / MAP_PX + b.minX + margin, south = area[3] / MAP_PX + b.minZ + margin;
+  function outside(pts) {
+    let box = boxes.get(pts);
+    if (!box) {
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const [x, z] of pts) {
+        if (x < box[0]) box[0] = x; if (z < box[1]) box[1] = z;
+        if (x > box[2]) box[2] = x; if (z > box[3]) box[3] = z;
+      }
+      boxes.set(pts, box);
+    }
+    return box[0] > east || box[1] > south || box[2] < west || box[3] < north;
+  }
   const point = ([x, z]) => [(x - b.minX) * MAP_PX, (z - b.minZ) * MAP_PX];
   function append(pts, close) {
     const [x, y] = point(pts[0]);
@@ -114,7 +133,7 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     g.strokeStyle = edge ?? color;
     if (edge) g.lineWidth = .55;
     for (const pts of polys ?? []) {
-      if (!pts || pts.length < 3) continue;
+      if (!pts || pts.length < 3 || outside(pts)) continue;
       g.beginPath();
       append(pts, true);
       g.fill();
@@ -122,7 +141,7 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     }
   }
   function stroke(pts, color, metres) {
-    if (!pts || pts.length < 2) return;
+    if (!pts || pts.length < 2 || outside(pts)) return;
     g.beginPath();
     append(pts, false);
     g.strokeStyle = color;
@@ -160,6 +179,7 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     const t = world.trees;
     g.beginPath();
     for (let i = 0; i < t.length; i += 5) {
+      if (t[i] < west || t[i] > east || t[i + 1] < north || t[i + 1] > south) continue;
       const [x, z] = point([t[i], t[i + 1]]);
       const r = clamp(t[i + 3] * MAP_PX * .67, .55, 3.8);
       g.moveTo(x + r, z);
@@ -240,7 +260,6 @@ export function drawWorldMap(course, world, makeCanvas = defaultCanvas) {
     fill([bd.poly], color, '#59665b');
   }
   if (air) fill(air.buildings.map((b) => b.poly), '#c2b9a4', '#59665b');
-  return canvas;
 }
 
 export function collectMapLabels(course) {
@@ -323,7 +342,7 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   g.scale(k / MAP_PX, k / MAP_PX);
   g.translate(-(x - b.minX) * MAP_PX, -(z - b.minZ) * MAP_PX);
   g.imageSmoothingEnabled = true;
-  g.drawImage(base, 0, 0);
+  base.draw(g, 0, 0, 1);
   g.restore();
 
   function trace(points, access = false) {
@@ -464,7 +483,7 @@ export function drawMenuMap(canvas, base, course, { position, heading = 0, job, 
   g.fillStyle = OUTSIDE;
   g.fillRect(0, 0, w, h);
   const corner = project([course.bounds.minX, course.bounds.minZ]);
-  g.drawImage(base, ...corner, base.width * scale / MAP_PX, base.height * scale / MAP_PX);
+  base.draw(g, ...corner, scale / MAP_PX);
   g.lineJoin = g.lineCap = 'round';
   function track(points, color, lineWidth) {
     if (!points?.length) return;

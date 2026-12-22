@@ -140,7 +140,7 @@ export function drawAtlas(a) {
     }
     a.photoTiles.paint(g, a, at);
   } else {
-    g.drawImage(base, ox, oy, (base.width * s) / MAP_PX, (base.height * s) / MAP_PX);
+    base.draw(g, ox, oy, s / MAP_PX);
   }
   a.geometry ??= new AtlasGeometry(town.r.course);
   a.geometry.paint(g, a, aerial, at);
