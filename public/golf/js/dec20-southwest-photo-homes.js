@@ -19,8 +19,10 @@
 //   canopy 130922980 (service venue), 261980550 (south-workshops, view 1372).
 // - Gone in 2026 photos (lawn in 1250, 1252, 1253): 128223171, 823003980,
 //   823003518.
-// - Mapped outline disagrees with the photos: 645458828 and 534804400 (the
-//   store at Second and Washington stands across both), 260294624 (gable
+// - 645458828 and 534804400 are gone: the 7th Heaven store at Second and
+//   Washington stands across both lots; the round-three south pass
+//   (dec21-south-photo-scenes.js) removes them and adds the store.
+// - Mapped outline disagrees with the photos: 260294624 (gable
 //   faces south, the outline is nearly square), 908161689 (gable to the
 //   south, the scan has the ridge east-west), 851705355, 378810876.
 // - Hidden by trees, fences or other buildings, or only far views:

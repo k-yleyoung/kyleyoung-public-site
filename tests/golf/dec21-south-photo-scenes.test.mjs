@@ -6,21 +6,25 @@ import './three-register.mjs';
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
 const {
-  dec21SouthPass, dec21SouthIds, DEC21_SOUTH_SITES, DEC21_SOUTH_GONE, DEC21_SOUTH_ADDED, DEC21_SOUTH_TREE_RETURNS,
+  dec21SouthPass, dec21SouthIds, DEC21_SOUTH_SITES, DEC21_SOUTH_GONE, DEC21_SOUTH_ADDED, DEC21_SOUTH_TREE_RETURNS, DEC21_SOUTH_LOTS,
 } = await import('../../public/golf/js/dec21-south-photo-scenes.js');
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const ground = (x, z) => w.heightAt(x, z);
 const live = new Map(w.course.buildings.map(b => [b.id, b]));
 
-// Kinds as mapped before this pass re-kinds the sites.
+// Kinds as mapped before this pass re-kinds the sites. Botts & Tye and the Birch
+// Drive shop reach it as south-workshops' inferred roll-up shops.
 const MAPPED = {
   1027039046: 'house', 606867081: 'house', 1063050483: 'house', 591237501: 'house', 618715458: 'commercial',
   385668987: 'house', 525247376: 'house', 144788504: 'house', 748493050: 'house', 249172246: 'house',
+  878826963: 'industrial', 2463374475: 'industrial',
 };
+const WORKSHOPS = new Set([878826963, 2463374475]);
 const unfitted = id => {
   const { industrialSite, ...b } = live.get(id);
-  return { ...b, kind: MAPPED[id] ?? b.kind, fit: undefined, style: { ...b.style, source: undefined } };
+  return { ...b, kind: MAPPED[id] ?? b.kind, fit: undefined, style: { ...b.style, source: undefined },
+    ...(WORKSHOPS.has(id) ? { workshop: { ref: null, model: 'shop', baySide: null } } : {}) };
 };
 const raw = new Map(dec21SouthIds.map(id => [id, unfitted(id)]));
 const fitted = dec21SouthIds.map(id => dec21SouthPass.fit(raw.get(id)));
@@ -59,7 +63,7 @@ test('each site is photo-referenced, guarded, keeps the measured outline and is 
     const src = raw.get(id);
     assert.notEqual(b, src, String(id));
     const { street, camera, views, maxDistance } = b.fit.streetReference;
-    assert.match(street, /(Street|Highway 36)$/, String(id));
+    assert.match(street, /(Street|Highway 36|Drive)$/, String(id));
     assert.ok(views.length > 0 && views.every(n => Number.isInteger(n) && n > 0), String(id));
     if (maxDistance !== undefined) assert.ok(['commercial', 'industrial'].includes(b.kind) && maxDistance <= 75, String(id));
     // Every site but the two pinned grain-elevator parts is within reach of its principal pano.
@@ -83,8 +87,10 @@ test('each site is photo-referenced, guarded, keeps the measured outline and is 
 });
 
 test('grain bins, shops and stores mapped as houses are re-kinded', () => {
-  for (const id of [1027039046, 606867081, 1063050483, 385668987, 748493050, 249172246]) assert.equal(byId(id).kind, 'industrial', String(id));
-  for (const id of [591237501, 618715458, 525247376, 144788504]) assert.equal(byId(id).kind, 'commercial', String(id));
+  for (const id of [1027039046, 606867081, 1063050483, 385668987, 748493050, 249172246, 2463374475]) assert.equal(byId(id).kind, 'industrial', String(id));
+  for (const id of [591237501, 618715458, 525247376, 144788504, 878826963]) assert.equal(byId(id).kind, 'commercial', String(id));
+  // The two south-workshops shops leave the inferred roll-up model.
+  for (const id of WORKSHOPS) assert.ok(raw.get(id).workshop && !('workshop' in byId(id)) && !('workshop' in live.get(id)), String(id));
 });
 
 test('the street hook really reaches every listed building in the live world', () => {
@@ -148,7 +154,7 @@ test('the photographed tree returns are dropped once, only while their building 
 test('real business signs are lettered in code; no house numbers', () => {
   const labels = b => b.industrialSite.groups.flatMap(g => g.labels ?? []).map(l => l.text);
   const all = [...fitted, ...added].flatMap(labels);
-  for (const name of ['CHILLICOTHE', 'EAGLE', 'CENEX', 'STATE', 'FOSTER', 'STOW-AWAY', '7th Heaven']) assert.ok(all.includes(name), name);
+  for (const name of ['CHILLICOTHE', 'EAGLE', 'CENEX', 'STATE', 'FOSTER', 'STOW-AWAY', '7th Heaven', 'HEATING', 'LENNOX']) assert.ok(all.includes(name), name);
   for (const text of all) assert.doesNotMatch(text, /^\d+$/, text);
 });
 
@@ -170,4 +176,50 @@ test('fitted and added meshes build without warnings, with finite geometry and b
   }
   const [cx, cz] = centre(live.get(-2112004).poly);
   assert.ok(Math.abs(cx - 78.9) < 0.5 && Math.abs(cz - 2218.55) < 0.5);
+});
+
+test('paved lots and yards join the street mesh once, clear of roads, walls and trees', () => {
+  const inside = (x, z, poly) => { let o = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) o = !o; } return o; };
+  const onLot = (x, z, r) => inside(x, z, r.poly) && !(r.holes ?? []).some(h => inside(x, z, h));
+  const seg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz); };
+  const rows = w.course.features.surveyedPavement.filter(r => r.source === 'dec21-south-photo-scenes');
+  assert.equal(rows.length, DEC21_SOUTH_LOTS.length);
+  for (const r of rows) {
+    assert.ok(dec21SouthIds.includes(r.site) || DEC21_SOUTH_ADDED.includes(r.site), String(r.site));
+    assert.ok(['concrete', 'gravel'].includes(r.material) && r.driveable === true, String(r.site));
+    assert.ok([r.poly, ...(r.holes ?? [])].every(ring => ring.length >= 3 && ring.flat().every(Number.isFinite)), String(r.site));
+    const xs = r.poly.map(p => p[0]), zs = r.poly.map(p => p[1]);
+    const box = [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...zs) - 30, Math.max(...zs) + 30];
+    const near = poly => poly.some(([x, z]) => x > box[0] && x < box[1] && z > box[2] && z < box[3]);
+    // Half a metre off every mapped road ribbon (the boundary is nearest any road outside it).
+    const edge = r.poly.flatMap((a, i) => { const b = r.poly[(i + 1) % r.poly.length]; return Array.from({ length: 21 }, (_, k) => [a[0] + (b[0] - a[0]) * k / 20, a[1] + (b[1] - a[1]) * k / 20]); });
+    for (const road of w.course.roads.filter(road => road.pts?.length > 1 && near(road.pts)))
+      for (let i = 1; i < road.pts.length; i++) for (const p of edge)
+        assert.ok(seg(p, road.pts[i - 1], road.pts[i]) - (road.width ?? 5) / 2 >= 0.5, r.site + ' near ' + road.name);
+    // No closed footprint lies on the paving; the bank's open drive-through lanes are the one exception.
+    for (const b of w.course.buildings.filter(b => Array.isArray(b.poly) && near(b.poly) && !['carport', 'pavilion'].includes(b.kind))) {
+      const bx = b.poly.map(p => p[0]), bz = b.poly.map(p => p[1]);
+      let on = 0;
+      for (let x = Math.min(...bx) + 0.3; x < Math.max(...bx); x += 0.6) for (let z = Math.min(...bz) + 0.3; z < Math.max(...bz); z += 0.6)
+        if (inside(x, z, b.poly) && !b.poly.some((a, i) => seg([x, z], a, b.poly[(i + 1) % b.poly.length]) < 0.15) && onLot(x, z, r)) on++;
+      if (b.id === 525247376) assert.ok(!onLot(250, 3449, r) && (r.poly.length !== 8 || onLot(251, 3434, r)), 'bank lanes');
+      else assert.equal(on, 0, r.site + ' over ' + b.id);
+    }
+    // No other surveyed pavement under it, and no tree standing on it.
+    for (const o of w.course.features.surveyedPavement.filter(o => o.source !== 'dec21-south-photo-scenes' && near(o.poly)))
+      assert.ok(!edge.some(p => onLot(p[0], p[1], o)) && !o.poly.some(p => onLot(p[0], p[1], r)), r.site + ' overlaps ' + (o.source ?? o.material));
+    for (let i = 0; i < w.trees.length; i += 5) assert.ok(!onLot(w.trees[i], w.trees[i + 1], r), r.site + ' tree ' + w.trees[i] + ',' + w.trees[i + 1]);
+  }
+  // Added once, and only for fitted scenes (finish also adds the missing buildings, so their lots come too).
+  const course = { buildings: [byId(618715458)], features: {} };
+  dec21SouthPass.finish(course);
+  const lots = course.features.surveyedPavement.filter(r => r.source === 'dec21-south-photo-scenes');
+  const present = new Set([618715458, ...DEC21_SOUTH_ADDED]);
+  assert.deepEqual(lots.map(r => r.site), DEC21_SOUTH_LOTS.filter(l => present.has(l.site)).map(l => l.site));
+  assert.ok(lots.some(r => r.site === 618715458) && !lots.some(r => r.site === 591237501));
+  dec21SouthPass.finish(course);
+  assert.equal(course.features.surveyedPavement.length, lots.length);
+  const bare = { buildings: [raw.get(618715458)], features: {} };
+  dec21SouthPass.finish(bare);
+  assert.ok(!bare.features.surveyedPavement.some(r => r.site === 618715458));
 });

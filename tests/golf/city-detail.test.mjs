@@ -23,13 +23,15 @@ const build=(b,lod='near')=>{
 
 test('southern storage courts use street-facing doors and graded gravel',()=>{
   const sites=world.course.buildings.filter(b=>b.workshop);
-  // Eleven southern works now carry their photographed walls instead (December 20 south,
-  // southwest and downtown passes), so they leave the inferred roll-up model.
-  assert.ok(sites.length>=55);
+  // Thirteen southern works now carry their photographed walls instead (December 20 south,
+  // southwest and downtown passes; Botts & Tye and the Birch Drive shop in the round-three
+  // south pass), so they leave the inferred roll-up model.
+  assert.ok(sites.length>=53);
   for(const b of sites) {
     assert.equal(b.kind,'industrial');
     const buf=build(b);
-    assert.ok(buf.mat.includes(MAT.ROLL_UP));
+    // A photographed front (Waples, 1372) has sliding doors instead of roll-ups.
+    if (!b.workshop.front) assert.ok(buf.mat.includes(MAT.ROLL_UP));
     assert.ok(!buf.mat.includes(MAT.WALK_SLAB));
     if (b.id===663137639 || b.id===422035745) {
       assert.ok(buf.mat.includes(MAT.GRAVEL));

@@ -339,14 +339,16 @@ dbSurvey('2nd Street', [558.15, 2237.94], [
 
 // US 36 Business at the south edge of town, from the 1532 position.
 dbSurvey('US 36 Business Road', [-128.95, 3802.9], [
-  // Two-storey office: the upper floor is dark red-brown brick with three
+  // Two-storey office: the upper floor is dark brown brick (1528 across the
+  // lot and 1534 from the drive show it nearly chocolate; 1533 catches only
+  // its east corner; round three) with three
   // tall dark-framed windows over a dark fascia band; the recessed ground
   // floor is a dark-framed glass curtain wall over tan kick panels with a
   // glass door and one brick bay, dark steel posts along the front, a flat
   // roof with a dark coping (1532). The recess is drawn flush.
-  [797308535, [1532], {
+  [797308535, [1532, 1528, 1534], {
     kind: 'commercial',
-    style: { wall: 'brick', wallColour: '#93573f', roofColour: '#5d5a57', trim: '#2f2d2c', roofMaterial: 'membrane' },
+    style: { wall: 'brick', wallColour: '#5a4034', roofColour: '#5d5a57', trim: '#2f2d2c', roofMaterial: 'membrane' },
     fit: { ...dbBase(.1, '#8d8a84'), blankFaces: dbAll, noSign: true },
     add: [
       { ...dbWin(.165, 2.6, 3.8, 2.9, 'front', '#2b2b2b', [2, 1]), style: 'picture' },

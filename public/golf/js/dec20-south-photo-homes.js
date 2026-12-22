@@ -27,9 +27,10 @@
 //   2013 and 621 show only its blank east wall and one man door.
 // - 933777003 Big O Tires: the 1-2 storey false front (about 8.5 m in 2021)
 //   is far above the measured 5.2 m roof, and the open service bays need
-//   interiors; 525247376 bank: 36 m away behind a tree, and its drive-through
-//   canopy piers would need an open roof part.
-// - 586722573, 748493050 (Vine Street): 2134, 2137 and 2141 disagree on which
+//   interiors. 525247376 (the State Bank with its drive-through) and 748493050
+//   (Stow-Away Storage, view 0241) are drawn by the round-three south pass
+//   (dec21-south-photo-scenes.js).
+// - 586722573 (Vine Street): 2134, 2137 and 2141 disagree on which
 //   photographed building stands on the outline.
 // - 739875337, 280839823, 1070412482, 553206425, 10714621, 930215928,
 //   792850426: stepped or L outlines whose photographed roofs (catslide, front

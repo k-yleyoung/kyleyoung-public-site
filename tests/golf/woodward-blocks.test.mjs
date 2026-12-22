@@ -133,6 +133,9 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
     [-62.5,-518.5,10.17,4.5,205,[980,981]],
     [-44.5,-489.5,12.23,6,217,[3236,3329]],
     [-45.5,-483.5,11.83,5,217,[3236,3329]],
+    // The Henry Street elevator's crib stands where this return was; 1920
+    // shows bare galvanised wall and the annex, no tree (dec21 south pass).
+    [682.5,2386.5,13.2,6,1027039046,[1920]],
   ]) {
     const row = rows.get(x+','+z);
     assert.deepEqual(row.slice(0,4),[x,z,h,r]);

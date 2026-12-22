@@ -505,7 +505,8 @@ scwSurvey('Curtis Street', [470.74, 2757.59], [
 //   645028175 [1311] the stone-based white house in that view is 542254205 (fitted);
 //     this one is the white metal garage behind it.
 //   441080311 [2104 2105] Hess Heating & Cooling block building; 487811925 [2116] and
-//     704196456 [1347] brick commercial; 534804400 [1308] commercial EIFS and brick;
+//     704196456 [1347] brick commercial; 534804400 [1308] gone (7th Heaven store, drawn by
+//     dec21-south-photo-scenes.js);
 //     783359249 [2024] urgent-care clinic; 120810302 [1197] Sargent's Glass. All kinded
 //     house; left for a commercial pass.
 //   885130797 [1184] behind a tree; only its porch gable shows.
@@ -513,10 +514,11 @@ scwSurvey('Curtis Street', [470.74, 2757.59], [
 //     hidden by trees or clutter.   307131283 [1194] 223136250 [1276]
 //     the building at the projected spot does not match the outline.
 //   721354112 484988138 240284275 [396-399] behind trees.   803408716 513037793 [193]
-//     65481096 [2106] 482820422 862354473 [727 728] 748493050 [241] 841739217 [2100]
+//     65481096 [2106] 482820422 862354473 [727 728] 841739217 [2100]
 //     661454033 [2127] 484841884 [2145] 957356456 [1287] 574434648 265391526 [1183 1185]
 //     760580501 [1197] 338627988 [1965]: distant, oblique or obscured in their only
-//     views; not fitted.   645458828 [1305] 7th Heaven store; 378810876 [2027 2028]
+//     views; not fitted.   748493050 [241] storage and 645458828 [1305] (gone under the
+//     7th Heaven store): dec21-south-photo-scenes.js.   378810876 [2027 2028]
 //     auto shop: commercial.
 //   Garages 195771887 724466856 354003258 303551665 209053503 950461636 903434061.
 

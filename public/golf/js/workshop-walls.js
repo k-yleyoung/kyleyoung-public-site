@@ -39,6 +39,7 @@ export function workshopWall(W, P, b, e, floor, frame, trim, mat, ground) {
     return;
   }
   if (!publicFace || span < 5.3) return;
+  if (b.workshop.front && span > 20) return surveyedFront(W, P, b.workshop.front, span, h, frame, trim, mat, box);
   // Locust opposite the fire station (1350, 1353). The work bay sits south
   // of the office window, with a separate personnel door in between.
   if (b.id === 451152013 && span > 15 && span < 17 && outward(0) < -.96) {
@@ -90,6 +91,44 @@ export function workshopWall(W, P, b, e, floor, frame, trim, mat, ground) {
     }
   }
 }
+
+// A photographed public wall (south-workshops `fronts`): sliding doors, a man
+// door, an entrance board and re-clad panels at measured distances from the
+// corner nearest `front.from`.
+function surveyedFront(W, P, front, span, h, frame, trim, mat, box) {
+  const corner = along => { const [x, , z] = P(along, 0, 0); return frame.toWorld(x, z); };
+  const [fx, fz] = front.from;
+  const [a0, a1] = [corner(0), corner(span)];
+  const fromStart = Math.hypot(a0[0] - fx, a0[1] - fz) <= Math.hypot(a1[0] - fx, a1[1] - fz);
+  const at = ([u0, u1]) => [fromStart ? (u0 + u1) / 2 : span - (u0 + u1) / 2, Math.min(u1, span) - u0];
+  if (front.reclad) {
+    const [x, w] = at(front.reclad);
+    box(x, -.1, w, h - .2, .03, paint(front.recladColour), .018, mat.METAL);
+  }
+  const doorH = Math.max(2.4, h - .42), door = paint(front.doorColour);
+  for (const leaf of front.doors ?? []) {
+    const [x, w] = at(leaf);
+    box(x, -.09, w + .16, doorH + .08, .05, dark);
+    box(x, -.09, w, doorH, .075, door, .05, mat.METAL);
+    box(x, -.09, .07, doorH, .09, scaleColour(door, .6), .075);
+    box(x, doorH + .02, w + .6, .16, .12, trim);
+  }
+  if (front.door) {
+    const [x, w] = at(front.door);
+    box(x, -.06, w + .12, 2.2, .04, dark);
+    box(x, -.06, w, 2.12, .06, paint('#c8cacb'), .04);
+    box(x + w * .32, .95, .05, .1, .09, steel, .06);
+  }
+  if (front.board) {
+    // CFM Machine Shop entrance board: a white panel with a red top band, a
+    // black band and a red band, about 1.35 m tall, its top 0.33 m under the eave.
+    const [x, w] = at(front.board);
+    const top = h - .33;
+    for (const [y0, y1, c] of [[top - .1, top, '#c0272d'], [top - .57, top - .1, '#f1efe9'], [top - .95, top - .57, '#1d1d1d'], [top - 1.35, top - .95, '#c0272d']])
+      box(x, y0, w, y1 - y0, .07, paint(c), .03);
+  }
+}
+const scaleColour = (c, k) => c.map(v => v * k);
 
 // Gravel courts from views 0414, 0822 and 1372. Retain the grass verge on Ryan.
 // Vertices follow the DEM on a two metre lattice instead of bridging the slope.
