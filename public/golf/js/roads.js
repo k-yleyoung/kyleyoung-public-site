@@ -112,24 +112,6 @@ function onRibbon(pts, half, x, z) {
   return best;
 }
 
-/** One kind of number for every vertex. A plain list of this length is copied dozens of times while it grows. */
-class Column {
-  constructor(Type, size) { this.size = size; this.length = 0; this.values = new Type(size << 17); }
-  push(a, b, c, d) {
-    const at = this.length;
-    if (at + 4 > this.values.length) {
-      const { values } = this;
-      this.values = new values.constructor(2 * values.length);
-      this.values.set(values);
-      discard(values);
-    }
-    const { values } = this;
-    values[at] = a; values[at + 1] = b; values[at + 2] = c;
-    if (this.size === 4) values[at + 3] = d;
-    this.length = at + this.size;
-  }
-}
-
 function buildRoadChunks(group, cells, material, attributes) {
   const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
   for (const { key, near, far } of cells.values()) {
@@ -144,7 +126,7 @@ function buildRoadChunks(group, cells, material, attributes) {
     }
     const geometry = new THREE.BufferGeometry();
     for (const [name, [source, size, Type = Float32Array]] of Object.entries(attributes)) {
-      const values = new Type(vertices.length * size), from = source.values;
+      const values = new Type(vertices.length * size), from = source instanceof Column ? source.values : source;
       for (let i = 0; i < vertices.length; i++) {
         for (let j = 0; j < size; j++) values[i * size + j] = from[vertices[i] * size + j];
       }
@@ -162,7 +144,24 @@ function buildRoadChunks(group, cells, material, attributes) {
     for (const source of vertices) remap[source] = -1;
   }
   discard(remap);
-  for (const [column] of Object.values(attributes)) discard(column.values);
+  for (const [column] of Object.values(attributes)) if (column instanceof Column) discard(column.values); else column.length = 0;
+}
+
+/** Four numbers for every vertex. A plain list of this length is copied dozens of times while it grows. */
+class Column {
+  constructor(Type) { this.length = 0; this.values = new Type(1 << 19); }
+  push(a, b, c, d) {
+    const at = this.length;
+    if (at === this.values.length) {
+      const { values } = this;
+      this.values = new values.constructor(2 * at);
+      this.values.set(values);
+      discard(values);
+    }
+    const { values } = this;
+    values[at] = a; values[at + 1] = b; values[at + 2] = c; values[at + 3] = d;
+    this.length = at + 4;
+  }
 }
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2, brick: 5 };
@@ -263,8 +262,10 @@ export function buildRoads(world, tex) {
     if (width === 0 || deckJoins.has(j)) return 0;
     return style === 3 || junctionRoads.get(j).length >= 3 || signals.has(j) ? width / 2 : 0;
   };
-  // Where the vertices are in double precision: the far index weighs them against each other.
-  const pos = new Column(Float64Array, 3), uv = new Column(Float32Array, 4), style = new Column(Float32Array, 4), joinSurface = new Column(Uint8Array, 4);
+  const pos = [];
+  const uv = new Column(Float32Array);
+  const style = new Column(Float32Array);
+  const joinSurface = new Column(Uint8Array);
   const cells = new Map();
   const cellAt = (x, z) => {
     const col = Math.floor((x - bounds.minX) / DRAW_CELL), row = Math.floor((z - bounds.minZ) / DRAW_CELL);
@@ -356,7 +357,7 @@ export function buildRoads(world, tex) {
         }
       }
     });
-    farRibbon(pos.values, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
+    farRibbon(pos, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
   }
   for (const [{ a, b, width = 0.134 }, { road, pts, half, stone, concreteEdge, phase, length, clearStart, clearEnd }] of lined) {
     const span = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(span / 1.25)), base = pos.length / 3;
@@ -420,7 +421,7 @@ export function buildRoads(world, tex) {
       }
       // The same winding as the near stripes: its two columns run the other way.
       const start = far.length;
-      farRibbon(pos.values, base, segments + 1, 2, () => far);
+      farRibbon(pos, base, segments + 1, 2, () => far);
       for (let i = start; i < far.length; i += 3) [far[i + 1], far[i + 2]] = [far[i + 2], far[i + 1]];
     };
     for (const { west, east, crossings, stops } of washington) {
