@@ -18,6 +18,11 @@ const STOPS = {
   airport: { name: 'Chillicothe Municipal Airport', pos: [5152, 3415], contact: [5155.2, 3418.2] },
 };
 
+/** Every point a street job needs open: its bay, the contact and the drive in ([x, z] each). */
+export function streetJobPoints() {
+  return Object.values(STOPS).flatMap((s) => [s.pos, s.contact, ...(s.driveway ?? [])].map(([x, z]) => [x, z]));
+}
+
 /** A stop's surveyed bay by id ({name, pos, contact}), or null. */
 export function streetJobStop(id) {
   return Object.hasOwn(STOPS, id) ? STOPS[id] : null;

@@ -75,3 +75,18 @@ test('a felled pole takes its cobra head down with it, and putting the pole back
   assert.deepEqual(lights.shown, [[10, 20]]);
   assert.equal(fv.hiddenById?.has(pole.id) ?? false, false, 'the lamp is back in the street mesh with the pole');
 });
+
+test('a felled lamp goes dark: its lens no longer carries the material the street mesh lights at night', async () => {
+  const { MAT } = await import('../../public/golf/js/houses.js');
+  const lamps = (geo) => [...geo.attributes.aMat.array].filter((m) => m === MAT.STREET_LAMP || m === MAT.GLOBE_LAMP).length;
+  for (const items of [[POLE, LAMP], [{ type: 'light', x: 10, z: 20, heading: 0 }], [{ type: 'light', x: 10, z: 20, heading: 0, style: 'globe' }]]) {
+    const { fv, registered } = view(items);
+    const standing = fv.geometryOf(items.at(-1));
+    assert.ok(standing.mat.some((m) => m === MAT.STREET_LAMP || m === MAT.GLOBE_LAMP), 'a standing lamp lights at night');
+    const f = { ...registered[0], height: items.length > 1 ? 10 : 7, r: 0.15, mass: 200, material: 'metal' };
+    fv.onFixture({ fixture: f, condition: 'down', dir: [1, 0], speed: 10 });
+    assert.equal(fv.fallen.length, 1, items.at(-1).style ?? items[0].type);
+    assert.equal(lamps(fv.fallen[0].mesh.geometry), 0, 'no lit lens on the fallen post');
+    fv.onFixture({ fixture: f, condition: 'reset' });
+  }
+});

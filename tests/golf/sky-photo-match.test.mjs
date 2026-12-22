@@ -114,3 +114,39 @@ test('a high summer sun', () => {
   assert.ok(SUN.elevation >= 64 && SUN.elevation <= 74, `${SUN.elevation}`);
   assert.ok(Math.abs(sunDirection().y - Math.sin(SUN.elevation * Math.PI / 180)) < 1e-9);
 });
+
+test('bloom is judged on luminance, so the blue sky does not glow onto dark edges', async () => {
+  const { BLOOM_CHANNEL, bloomLevel, ACES_GLSL, ACES_WGSL, acesInverse } = await import('../../public/golf/js/gfx-post.js');
+  const day = postParameters({}), night = postParameters({ night: 1 });
+  const threshold = look => look.bloom[1] - look.bloom[2]; // where the soft knee starts
+  // The clear zenith (scene-linear) with its blue at the most the frame can hold, at the
+  // meter's ceiling (a dark street under trees looking up at a patch of sky).
+  const sky = [SKY.zenith.r, SKY.zenith.g, 1].map(v => acesInverse(v) * day.exposureMax);
+  assert.ok(bloomLevel(sky) < threshold(day), `sky ${bloomLevel(sky).toFixed(2)}`);
+  assert.ok(Math.max(...sky) > threshold(day), 'the old strongest-channel test let the sky glow');
+  // Near-white highlights by day; lamps and saturated signs at night.
+  assert.ok(bloomLevel([3, 3, 3].map(v => v * 1.2)) > day.bloom[1]);
+  for (const light of [[4, 3.2, 2], [5, .3, .2], [.3, .6, 5]]) assert.ok(bloomLevel(light) > night.bloom[1], `${light}`);
+  assert.ok(BLOOM_CHANNEL > 0 && BLOOM_CHANNEL < .5);
+  assert.match(ACES_GLSL, /float bloomLevel\(vec3 c\)/);
+  assert.match(ACES_WGSL, /fn bloomLevel\(c: vec3f\) -> f32/);
+  const lighting = (await import('node:fs')).readFileSync(new URL('../../public/golf/js/city-lighting.js', import.meta.url), 'utf8');
+  const webgl = (await import('node:fs')).readFileSync(new URL('../../public/golf/js/gfx-webgl-post.js', import.meta.url), 'utf8');
+  assert.match(lighting, /let l = bloomLevel\(hdr\);/);
+  assert.match(webgl, /float peak = bloomLevel\(hdr\);/);
+});
+
+test('the overcast deck is the photographed bright grey-white', async () => {
+  const { OVERCAST, overcastWhite, skyLight, skyUniforms } = await import('../../public/golf/js/gfx-sky.js');
+  const { OVERCAST_FRAME_GAIN, PHOTO_OVERCAST } = await import('../../public/golf/js/terrain.js');
+  const u = skyUniforms();
+  assert.deepEqual(u.uGfxOvercast.value.toArray(), overcastWhite());
+  skyLight(u, OVERCAST, sunDirection(), { zenith: SKY.zenith, horizon: SKY.horizon, fog: SKY.fog });
+  const a = u.uGfxAmbient.value, light = .2126 * a.x + .7152 * a.y + .0722 * a.z;
+  const look = postParameters(OVERCAST);
+  const shown = gradeColour(overcastWhite().map(v => v * light * .885), look, look.exposureMin);
+  shown.forEach((v, i) => assert.ok(Math.abs(v - Math.min(.985, rgb(PHOTO_OVERCAST)[i] * OVERCAST_FRAME_GAIN)) < 1.5 / 255, `${shown}`));
+  assert.ok(OVERCAST_FRAME_GAIN >= 1 && OVERCAST_FRAME_GAIN < 1.2);
+  assert.ok(saturation(rgb(PHOTO_OVERCAST)) < .06 && rgb(PHOTO_OVERCAST)[1] > .8, 'bright, nearly neutral');
+  assert.match(SKY_FRAGMENT, /vec3 stratus = uGfxOvercast \* skyLuma/);
+});

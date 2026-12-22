@@ -110,6 +110,7 @@ test('the Starship waits while the game is paused, and its cockpit gets out of t
 test('on a touch screen the Starship flies by hold buttons that press the flight keys', () => {
   const r = fakeRoam([201, -493]);
   r.input.touch = true;
+  r.touch = { visible: true };
   const extras = { rocket: { position: { y: 5, set() {} }, rotation: { set() {} }, rotateX() {}, parent: { add() {} } } };
   const launch = new Launch(r, extras, [201, -493]);
   launch.draw = () => {};
@@ -117,6 +118,10 @@ test('on a touch screen the Starship flies by hold buttons that press the flight
   Object.assign(launch, { state: 'fly', t: 10, gain: { gain: { value: 0 } } });
   launch.frame(0.1);
   assert.equal(launch.touchPad.style.display, 'flex');
+  assert.equal(r.hud.visible, false, 'the HUD does not show through the cockpit windows');
+  assert.equal(r.touch.visible, false, 'nor the walking stick and Punch button under the Starship\'s own pad');
+  assert.deepEqual([launch.boardBtn, launch.launchBtn, launch.ejectBtn].map((b) => b.textContent), ['Board Starship', 'LAUNCH', 'EJECT DRAGON'],
+    'no key letters on a touch screen');
   assert.doesNotMatch(launch.help.textContent, /Space|Shift/, 'no keyboard keys in the touch help');
   const buttons = launch.touchPad.children.flatMap((g) => g.children);
   const byLabel = (label) => buttons.find((b) => b.textContent === label);
@@ -143,6 +148,8 @@ test('on a touch screen the Starship flies by hold buttons that press the flight
   r.paused = false;
   launch.leave();
   assert.equal(launch.touchPad.style.display, 'none');
+  assert.equal(r.hud.visible, true);
+  assert.equal(r.touch.visible, true);
 });
 
 test('the car park lift opens by tap, closes with Esc without pausing, and steps through an empty floor', () => {
@@ -264,4 +271,18 @@ test('the City menu Controls guide explains the Starship, the lifts and the Road
     for (const k of keys) assert.ok(line.includes(k), `${name}: ${k}`);
     assert.equal(line.match(/'[^']*'/g).length, 4, `${name}: a name and a column for keyboard, controller and touch`);
   }
+});
+
+test('Drive it tells the relay where I stand before I get in (a relay refuses a driver 30 m from their last spot)', async () => {
+  const r = fakeRoam([166, -474]);
+  const order = [];
+  r.teleport = async () => { order.push('teleport'); };
+  r.net = { syncPosition: () => order.push('sync') };
+  r.enterVehicle = ({ id }) => order.push('enter ' + id);
+  const tower = new Tower(r);
+  tower.model = { userData: { lift: { position: { y: 0 } } } };
+  tower.cars = () => [{ id: 'exotic:tesla' }];
+  tower.start();
+  await tower.drive();
+  assert.deepEqual(order, ['teleport', 'sync', 'enter exotic:tesla']);
 });

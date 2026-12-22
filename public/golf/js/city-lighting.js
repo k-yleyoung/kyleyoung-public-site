@@ -15,12 +15,17 @@ import { ACES_WGSL, GRADE_WGSL, postParameters } from './gfx-post.js';
 import { webglPost } from './gfx-webgl-post.js';
 import { installSky, skyTemporal } from './gfx-sky.js';
 import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList } from './gfx-lights.js';
+import { CASCADE_REACH, CASCADE_REACH_M } from './canopy-shadows.js';
 
 const FULLSCREEN = /* wgsl */ `
 @vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4f(p * 2. - 1., 0., 1.);
 }`;
+
+// Direct sun to sky light on a surface per unit of sun cosine, as the city materials light it
+// (terrain ~.68/.45, facades ~.84/.53). Shadows take away the sun's share only.
+export const SUN_SHARE = 1.5;
 
 export const lighting = /* wgsl */ `
 @group(0) @binding(0) var scene: texture_2d<f32>;
@@ -217,8 +222,14 @@ fn wetReflection(pos: vec2f, limit: vec2i, size: vec2f, centre: vec3f, n: vec3f)
   if (!sky && (sun.power > .001 || wet > .05 || night)) { normal = normalAt(p, limit, size, centre); }
   var shadow = 0.;
   if (!sky && sun.power > .001) {
-    // Materials already darken faces turned from the sun; only sunlit faces lose light.
-    let facing = smoothstep(0., .22, dot(normal, vec3f(sun.sx, sun.sy, sun.sz)));
+    // Materials already darken faces turned from the sun; only sunlit faces lose light, and
+    // only the sun's share of it: steep walls under a high sun get less of their light from
+    // the sun than the ground does (SUN_SHARE: direct to sky light per unit of sun cosine).
+    let toSun = vec3f(sun.sx, sun.sy, sun.sz);
+    let ndl = dot(normal, toSun);
+    let ground = max((air.toWorld * vec4f(toSun, 0.)).y, .05);
+    // Grazing faces keep no shadow (acne on the ground under a low sun).
+    let facing = smoothstep(0., .22, ndl) * min(1., (ndl / (ndl * ${SUN_SHARE.toFixed(2)} + 1.)) / (ground / (ground * ${SUN_SHARE.toFixed(2)} + 1.)));
     if (facing > 0.) { shadow = cascadeShade(pos.xy, size, z) * facing; }
   }
   // Occlusion keeps its display-space strength. Shade is lit by the blue sky: a cool fill,
@@ -392,7 +403,8 @@ fn tap(uv: vec2f) -> vec3f {
   if (bloomInfo.w < .5) { return c; }
   // First level: back to scene light; keep only what is brighter than the threshold.
   let hdr = acesInverse(c) * exposure[0];
-  let l = max(hdr.r, max(hdr.g, hdr.b));
+  // Luminance-led (gfx-post.js bloomLevel), so the blue sky does not glow onto dark edges.
+  let l = bloomLevel(hdr);
   let soft = clamp(l - bloomInfo.x + bloomInfo.y, 0., 2. * bloomInfo.y);
   let w = max(soft * soft / (4. * bloomInfo.y + 1e-4), l - bloomInfo.x) / max(l, 1e-4);
   return hdr * max(w, 0.);
@@ -727,8 +739,11 @@ async function startLighting(renderer, settings) {
         }
         try {
           renderer.setRenderTarget(pass.target);
+          // The cascades below shadow the near scene; the materials' crown map stands back there.
+          CASCADE_REACH.value = CASCADE_REACH_M;
           renderer.render(scene, camera);
         } finally {
+          CASCADE_REACH.value = 0;
           camera.projectionMatrix.copy(unjittered);
         }
         renderer.info.autoReset = false;

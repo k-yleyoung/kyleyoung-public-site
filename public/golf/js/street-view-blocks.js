@@ -38,6 +38,16 @@ import { dec20bSouthPass } from './dec20b-south-photo-homes.js';
 import { dec20bNorthPass } from './dec20b-north-photo-homes.js';
 import { dec21SouthPass } from './dec21-south-photo-scenes.js';
 import { dec21NorthPass } from './dec21-north-photo-scenes.js';
+import { dec21bNorthwestPass } from './dec21b-northwest-photo-homes.js';
+import { dec21bNortheastPass } from './dec21b-northeast-photo-homes.js';
+import { dec21bMidnorthPass } from './dec21b-midnorth-photo-homes.js';
+import { dec21bWestPass } from './dec21b-west-photo-homes.js';
+import { dec21bMidwestPass } from './dec21b-midwest-photo-homes.js';
+import { dec21bMideastPass } from './dec21b-mideast-photo-homes.js';
+import { dec21bCenterPass } from './dec21b-center-photo-homes.js';
+import { dec21bEastPass } from './dec21b-east-photo-homes.js';
+import { dec21bSouthPass } from './dec21b-south-photo-homes.js';
+import { dec21bSitesPass } from './dec21b-sites.js';
 
 // Map corrections come first: their finish step removes demolished buildings and
 // adds missing ones before any other pass's finish step looks at the list.
@@ -47,10 +57,13 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElm
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
   dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass,
   dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass,
-  dec21SouthPass, dec21NorthPass, streetscapeFixturesPass];
+  dec21SouthPass, dec21NorthPass,
+  dec21bNorthwestPass, dec21bNortheastPass, dec21bMidnorthPass, dec21bWestPass, dec21bMidwestPass, dec21bMideastPass, dec21bCenterPass, dec21bEastPass, dec21bSouthPass, dec21bSitesPass,
+  streetscapeFixturesPass];
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
+  const outlines = new Map(course.buildings.map(b => [b.id, b.poly]));
   for (let i = 0; i < course.buildings.length; ++i) {
     const b = course.buildings[i];
     if (b.style?.source === 'seen' || b.fit?.streetReference) continue;
@@ -60,4 +73,7 @@ export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
     }
   }
   for (const pass of passes) pass.finish?.(course);
+  // Outlines the photos corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
+  const redrawn = course.buildings.filter(b => b.poly && outlines.get(b.id) !== b.poly);
+  if (redrawn.length) course.redrawnLots = [...(course.redrawnLots ?? []), ...redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }))];
 }

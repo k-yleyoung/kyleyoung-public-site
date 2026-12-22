@@ -21,7 +21,8 @@ vec4 highlight(vec2 off) {
   vec3 c = texture2D(tSource, vUv + off).rgb;
   if (uBright.z == 0.) return vec4(c, 1.);
   vec3 hdr = acesInverse(c) * uBright.z;
-  float peak = max(hdr.r, max(hdr.g, hdr.b));
+  // Luminance-led (gfx-post.js bloomLevel), so the blue sky does not glow onto dark edges.
+  float peak = bloomLevel(hdr);
   float excess = peak - uBright.x;
   float soft = clamp(excess + uBright.y, 0., 2. * uBright.y);
   float gain = max(soft * soft / (4. * uBright.y + 1e-4), excess) / max(peak, 1e-4);
