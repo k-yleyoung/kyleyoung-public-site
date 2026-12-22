@@ -770,7 +770,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
   sceneryGroup.add(airport.group);
   // Runway, taxiways, aprons, paint, airfield lights and fence (airport-ground-*.js); empty without the airport tract.
-  const airfield = buildAirportGround(world, { uniforms: sharedSky, anisotropy: renderer?.capabilities?.getMaxAnisotropy?.() });
+  const airfield = buildAirportGround(world, { uniforms: sharedSky, road: roads.material, anisotropy: renderer?.capabilities?.getMaxAnisotropy?.() });
   sceneryGroup.add(airfield.group);
 
   function update(x, z, dt = 0) {

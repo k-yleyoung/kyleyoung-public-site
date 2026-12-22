@@ -9,7 +9,8 @@ import {
   area, buildAirportGround, conePlan, fencePlan, holdInscription, inside, lampPlan, onPavement, pavementPlan,
 } from '../../public/golf/js/airport-ground-view.js';
 import { airportObstacles, paintObstacle } from '../../public/golf/js/airport-ground-area.js';
-import { LIGHT_POLES } from '../../public/golf/js/airport-buildings-data.js';
+import { LIGHT_POLES, TIE_DOWNS, byId, toWorld } from '../../public/golf/js/airport-buildings-data.js';
+import { pavingGeometry } from '../../public/golf/js/airport-ground-paving.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const MAIN = runwayFrame('14', '32');
@@ -109,6 +110,15 @@ test('the ground view builds lit paving, lamps and the parked N5807R only when t
   const p = plane.getWorldPosition(plane.position.clone());
   assert.ok(Math.hypot(p.x - FAMILY_HANGAR.parked[0], p.z - FAMILY_HANGAR.parked[1]) < 1e-6);
   assert.ok(Math.abs(p.y - 236.07) < 1e-6);
+  // The bay's three walls hide the plane from behind, and across town the whole field goes; the plane's own flag is left alone.
+  const from = (x, z) => view.update({ position: { x, y: 238, z } }, 3);
+  const [px, pz] = FAMILY_HANGAR.parked, field = view.group.getObjectByName('Airfield');
+  from(px + 12, pz + 16);
+  assert.ok(field.visible && plane.parent.visible);
+  from(px - 30, pz - 40);
+  assert.ok(field.visible && !plane.parent.visible && plane.visible);
+  from(1000, 1000);
+  assert.equal(field.visible, false);
   view.update(null, 3);
   assert.equal(view.group.getObjectByName('Airfield lamps').material.uniforms.uOn.value, 1);
   const without = buildAirportGround({ inBounds: () => true, terrainHeightAt: () => 236 }, { familyPlane: false });
@@ -139,6 +149,22 @@ test('the real map reaches the airport by road and paves, blocks and opens the r
   const b = (FAMILY_HANGAR.heading * Math.PI) / 180;
   assert.equal(world.surfaceAt(FAMILY_HANGAR.parked[0] - Math.cos(b) * 3, FAMILY_HANGAR.parked[1] - Math.sin(b) * 3), SURFACE.PATH);
   assert.ok(Math.abs(world.terrainHeightAt(...RUNWAY.ends[32]) - 232.65) < 0.6);
+  // The maintenance shop is walked into through its open door; its walls and benches still block.
+  const shop = byId('hangar-maint');
+  for (const z of [13, 9, 5, 0, -5]) assert.equal(world.surfaceAt(...toWorld(shop, 0, z)), SURFACE.PATH, `shop floor at ${z}`);
+  for (const [x, z] of [[0, -12.3], [9.7, 2], [-9.7, -6], [0.6, -11.85]]) assert.equal(world.surfaceAt(...toWorld(shop, x, z)), SURFACE.BUILDING);
+  // The walking surface and the drawn paving agree (cells astride an edge aside).
+  const plan = pavementPlan(), polys = plan.pieces.map((p) => p.poly);
+  let paved = 0, wrong = 0;
+  for (let x = 4700; x < 5470; x += 3.3) {
+    for (let z = 2520; z < 3620; z += 3.3) {
+      const hits = [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([i, j]) => polys.some((p) => inside(p, x + i, z + j)));
+      if (!hits.every(Boolean)) continue;
+      paved++;
+      if (![SURFACE.PATH, SURFACE.ROAD, SURFACE.BUILDING].includes(world.surfaceAt(x, z))) wrong++;
+    }
+  }
+  assert.ok(paved > 4000 && wrong / paved < 0.002, `${wrong} of ${paved} paved points are not hard ground`);
   // The terminal's cars stay out of the index-numbered parked list (so no park:N id moves) and stand clear of buildings.
   assert.equal(world.course.airportParked, TERMINAL_CARS);
   assert.ok(!world.course.parked.some((row) => TERMINAL_CARS.includes(row)));
@@ -159,4 +185,19 @@ test('the real map reaches the airport by road and paves, blocks and opens the r
   }
   const downtown = [...seen].some((i) => roads[i].pts.some(([x, z]) => Math.hypot(x - 168, z - 1730) < 250));
   assert.ok(downtown, `access road reaches downtown (${seen.size} roads connected)`);
+});
+
+test('markings are part of the paving draw: a T at every tie-down, lines on the taxiways, bars at every hold', () => {
+  const { geometry, base, triangles } = pavingGeometry(() => 236, { tieDowns: TIE_DOWNS });
+  const { position, aSurf, aMark } = geometry.attributes;
+  assert.equal(aSurf.count, position.count);
+  assert.ok(triangles > base && triangles < 20000, `${triangles} triangles`);
+  const marks = [];
+  for (let i = base * 3; i < position.count; i += 3) marks.push([aMark.getX(i), position.getX(i), position.getZ(i)]);
+  assert.ok(marks.filter(([k]) => k === 1).length > 14 * 4, 'yellow lines');
+  assert.ok(marks.some(([k]) => k === 3), 'hold bars');
+  // Without tie-downs their Ts go, and nothing else.
+  const without = pavingGeometry(() => 236, { tieDowns: [] });
+  assert.equal(without.base, base);
+  assert.ok(triangles - without.triangles >= TIE_DOWNS.length * 4);
 });
