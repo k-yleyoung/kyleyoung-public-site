@@ -91,6 +91,7 @@ import { withBarnabasGround, withBarnabasWalnut } from './barnabas-walnut.js';
 import { withWashingtonGround, withWashingtonSites } from './washington-district.js';
 import { withRailCorridor } from './train-corridor.js';
 import { withRoadSurvey } from './road-survey.js';
+import { likelyStyles } from './neighbour-style.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
@@ -240,6 +241,7 @@ export class World {
     fitShawneeGardens(this.course);
     fitBlackhawkGardens(this.course);
     fitArcadiaGardens(this.course);
+    likelyStyles(this.course); // neighbour-style.js: finishes for the buildings no photo shows, after every survey and photo pass
     this.surface = reconcileSurveyLots(this.course, course.surface, this.surface, pointInPolygon, this.surface !== surface);
     this.surfaceInner = reconcileSurveyLots(this.course, course.surfaceInner, this.surfaceInner, pointInPolygon, this.surfaceInner !== surfaceInner);
     addCivicParking(this.course);

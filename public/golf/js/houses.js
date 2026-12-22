@@ -241,7 +241,7 @@ export function treatmentOf(b, style) {
  */
 export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   const rng = seeded((b.id ?? 0) + 17);
-  const s = given && typeof given === 'object' ? given : {};
+  const s = { ...b.likely?.style, ...(given && typeof given === 'object' ? given : null) }; // likely: neighbour-style.js
   const kind = b.kind || 'house';
   const area = Math.abs(polyArea(b.poly));
   const h = b.height ?? 4;
@@ -340,7 +340,7 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   out.details = Array.isArray(s.details) ? s.details.filter((d) => typeof d === 'string') : [];
   out.note = typeof s.note === 'string' ? s.note : '';
   out.source = s.source ?? (given ? 'seen' : 'rule');
-  if (treat === 'residential' && unsurveyed(b) && given === b.style)
+  if (treat === 'residential' && !b.likely && unsurveyed(b) && given === b.style)
     localFinish(b, out, SHUTTERS, BRICKS);
   out.treatment = treat;
   return out;
