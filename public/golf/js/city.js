@@ -15,6 +15,8 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { warmPrograms, within } from './program-warmup.js';
+import { guardPrograms } from './program-guard.js';
+import { linearFrameReady } from './linear-frame.js';
 import { makeFirelights } from './fire-fx.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
@@ -36,6 +38,8 @@ const el = (id) => document.getElementById(id);
 const LIGHTING_WAIT_MS = 8000;
 const PROGRAM_WAIT_MS = 25000;
 const FIRST_FRAME_WAIT_MS = 15000;
+// After the first frame, how long the loading screen waits for the programs it left out to link (program-guard.js).
+const SETTLE_WAIT_MS = 8000;
 const LATE = Symbol('late');
 class GraphicsError extends Error {
   constructor(message, cause) {
@@ -164,6 +168,8 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const attachLighting = lighting => {
       roam.lighting = lighting;
       prepareGroundPrograms(scene, view.terrain.tiles);
+      // The copy pass of the frames that leave the pipeline (rung 2, the driver's-eye view) links now.
+      if (lighting) linearFrameReady(renderer, lighting);
     };
     // A slow graphics device joins later, as it always did, instead of holding the loading screen.
     const lighting = await within(lightingStart, LIGHTING_WAIT_MS, LATE);
@@ -221,6 +227,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const directFrames = renderer.getContextAttributes()?.antialias ? null : watchDirectFrames(renderer);
     const timer = new THREE.Timer();
     timer.connect(document);
+    // From the first frame on, no frame waits for the driver to link a shader program: a draw whose program is not
+    // ready is left out until it is (program-guard.js).
+    const programs = guardPrograms(renderer);
     // The first frame still uploads the city's buffers and textures: draw it behind the loading screen.
     let firstFrame;
     const firstFrameDrawn = new Promise(resolve => { firstFrame = resolve; });
@@ -245,6 +254,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       directFrames?.begin();
       roam.frame(Math.max(0, Math.min(seconds, 0.1)));
       directFrames?.end(roam.lighting?.presented !== shown);
+      programs.endFrame();
       if (firstFrame) {
         firstFrame();
         firstFrame = null;
@@ -268,6 +278,13 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       },
     };
     await within(firstFrameDrawn, FIRST_FRAME_WAIT_MS);
+    // What the first frames left out (programs first needed there, or not linked when the wait above ended) links
+    // behind the loading screen; past the wait it appears in play once linked, without stopping a frame.
+    if (!firstFrame) await within(programs.settled(), SETTLE_WAIT_MS);
+    // The programs prepared for other frames (rung 2 and the driver's-eye view draw the sky without TAA, and the copy
+    // pass) take their first use now, behind the loading screen, not in the frame that first needs them.
+    const t0 = performance.now(), used = programs.firstUse();
+    performance.mark('cta:programs-used', { detail: { used, ms: Math.round(performance.now() - t0) } });
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }

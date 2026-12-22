@@ -5,6 +5,7 @@ import { LAKE, CREEK, BANK, BEACH, launch, cruise, navigable } from './lake-rout
 import { buildRunabout, buildWake } from './lake-craft.js';
 import { landing, buoys } from './waterfront.js';
 import { medicineCreek } from './medicine-creek.js';
+import { drawFrame } from './linear-frame.js';
 
 const button=(text,onclick,disabled=false)=>h('button',{class:'btn',type:'button',text,onclick,disabled});
 const row=(...children)=>h('div',{class:'town-actions'},...children);
@@ -249,7 +250,6 @@ export class LakeTrip {
     const away=!!(r.paused||r.hud.overlayOpen);
     this.display.frame.style.visibility=away?'hidden':'';
     if(!away) this.display.update(b,t);
-    if(r.lighting&&(r.weatherFrame.graphicsRung??0)<2) r.lighting.render(scene,camera,r.visibleWeather);
-    else { r.lighting?.hide(); r.renderer.render(scene,camera); }
+    drawFrame(r.renderer,r.lighting,scene,camera,r.visibleWeather,r.weatherFrame.graphicsRung); // linear-frame.js
   }
 }
