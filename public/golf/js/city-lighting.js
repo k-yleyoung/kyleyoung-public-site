@@ -15,7 +15,7 @@ import { movers, MOVER_FLOATS, MOVERS_WGSL } from './gfx-movers.js';
 import { ACES_WGSL, AERIAL_EXTINCTION, GRADE_WGSL, postParameters } from './gfx-post.js';
 import { FAR_LAND } from './terrain.js';
 import { webglPost } from './gfx-webgl-post.js';
-import { installSky, ringShare, scatterTable, skyTemporal } from './gfx-sky.js';
+import { installSky, ringMean, scatterTable, skyTemporal } from './gfx-sky.js';
 import { GFX_MAX_LAMPS, LAMPS_WGSL, lampList } from './gfx-lights.js';
 import { CASCADE_REACH, CASCADE_REACH_M } from './canopy-shadows.js';
 
@@ -766,8 +766,7 @@ async function startLighting(renderer, settings) {
       toWorld.extractRotation(camera.matrixWorld).toArray(airData, 16);
       // Directional fog as a ratio of the material fog, faded out under cloud and at night.
       const ring = sky?.uGfxFogRing?.value, clear = sky?.uGfxClear?.value ?? 0;
-      let mr = 0, mg = 0, mb = 0;
-      for (let i = 0; ring && i < RING; i++) { const w = ringShare(i); mr += ring[i].x * w; mg += ring[i].y * w; mb += ring[i].z * w; }
+      const mr = ring ? ringMean(ring, 'x') : 0, mg = ring ? ringMean(ring, 'y') : 0, mb = ring ? ringMean(ring, 'z') : 0;
       for (let i = 0; i < RING; i++) {
         const r = ring?.[i];
         const ratio = (value, mean) => Math.min(2, Math.max(.5, 1 + clear * (mean > 1e-6 ? value / mean - 1 : 0)));

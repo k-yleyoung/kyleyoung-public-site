@@ -15,9 +15,16 @@ let noon = null;
 function noonProbe() {
   return noon ??= probeSky(NOON, hazeFor({}), RING);
 }
-/** Share of the whole horizon that ring entry i stands for: the ring runs from the sun's side half way round. */
-export const ringShare = (i, ring = RING) => (i === 0 || i === ring - 1 ? 0.5 : 1) / (ring - 1);
-const around = (list) => [0, 1, 2].map(c => list.reduce((s, v, i) => s + v[c] * ringShare(i), 0));
+/**
+ * One channel (`key`) of the haze round the whole horizon; the ring runs from the sun's side half way round, so its ends
+ * count half. A geometric mean: the narrow glow under a low sun must not turn the haze orange in every other direction.
+ */
+export function ringMean(ring, key) {
+  let sum = 0;
+  for (let i = 0; i < ring.length; i++) sum += Math.log(Math.max(ring[i][key], 1e-9)) * (i === 0 || i === ring.length - 1 ? 0.5 : 1);
+  return Math.exp(sum / (ring.length - 1));
+}
+const around = (ring) => [0, 1, 2].map(c => ringMean(ring, c));
 
 // The clear sky is white balanced per elevation band: the dome reads a table of colour
 // weights at even steps of g = y^0.35 (y the sine of the elevation) so that, averaged round

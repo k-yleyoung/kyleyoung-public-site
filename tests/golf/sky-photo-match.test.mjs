@@ -80,12 +80,12 @@ test('a clear day shows 20 to 30 km, and distance turns gently blue', () => {
 test('the haze ends in the colour the dome has at the horizon, by day, at dusk and at night', () => {
   const { sin, cos, PI, sqrt } = Math, y = knotSine(0), c = sqrt(1 - y * y);
   for (const [name, night, twilight, near] of [['noon', 0, 0, .005], ['dusk', .42, 1, .1], ['blue hour', .7, .5, .08], ['night', 1, 0, .005]]) {
-    const u = weatherUniforms(), dome = [0, 0, 0];
+    const u = weatherUniforms(), dome = [1, 1, 1];
     applyWeatherLight(u, {}, { cloud: 0, rain: 0, wetness: 0, mist: 0, night, twilight });
     const low = u.uHorizon.value.toArray(), white = u.uGfxWhite.value[0].toArray(), glow = [.024, .018, .014];
     for (let i = 0; i < 24; i++) {
       const a = 2 * PI * (i + .5) / 24, sky = skyRadiance({ x: cos(a) * c, y, z: sin(a) * c }, u.uGfxSun.value, u.uGfxHaze.value);
-      sky.forEach((v, k) => { dome[k] += (low[k] + (v * white[k] - low[k]) * u.uGfxClear.value + u.uGfxDusk.value * glow[k] * .6) / 24; });
+      sky.forEach((v, k) => { dome[k] *= (low[k] + (v * white[k] - low[k]) * u.uGfxClear.value + u.uGfxDusk.value * glow[k] * .6) ** (1 / 24); });
     }
     u.uFogColor.value.toArray().forEach((v, k) => assert.ok(Math.abs(v / dome[k] - 1) < near, `${name}: ${v} against ${dome[k]}`));
   }
