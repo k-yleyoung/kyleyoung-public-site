@@ -76,7 +76,7 @@ test('traffic leans out of a bend and dips its nose when it brakes, with its whe
   roll(0, 0, 90);
   assert.ok(roll(0, 5, 30).pitch < -.004, 'nose down');
   // The local player's body arrives with its own stance (vehicle.js) and gets nothing added.
-  assert.ok(Math.abs(pose({ ...car, id: 'me', pitch: .02, roll: 0, heading: 2, speed: 9 }, clock += .1).pitch - .02) < 1e-6);
+  assert.ok(Math.abs(pose({ ...car, id: 'me', pitch: .02, roll: 0, wheelPitch: 0, wheelRoll: 0, heading: 2, speed: 9 }, clock += .1).pitch - .02) < 1e-6);
   views.dispose();
 });
 
@@ -112,7 +112,7 @@ test('a garage preview shows lamps, plates and shut lines without the driving sh
 });
 
 test('the driver has two hands on the wheel that go round with it, let go on a long turn and never cross their reach', () => {
-  const cockpit = buildVehicleCockpit('car'), trim = cockpit.group.children.find((o) => o.geometry?.attributes.aCabin);
+  const cockpit = buildVehicleCockpit('car'), trim = cockpit.group.getObjectByName('cockpit trim');
   const { aCabin, position } = trim.geometry.attributes, sides = { left: 0, right: 0 };
   for (let i = 0; i < aCabin.count; i++) {
     const part = aCabin.getX(i), grip = aCabin.getY(i);

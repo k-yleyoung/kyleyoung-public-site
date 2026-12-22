@@ -47,7 +47,11 @@ export function showroomCar(car) {
     let finish = aFinish.getX(i);
     const r = color.getX(i), g = color.getY(i), code = color.getZ(i), lines = finish === 1 || finish === 13;
     let cell = PLAIN, u = 0, v = 0;
-    if (lines ? code > .999 && Math.abs(r) <= 1 : STILL[finish] && code > 1.5) {
+    if (finish === 15) {
+      // A plate's own place already runs from -1 to 1.
+      [cell, u, v] = [PLATE, r, g];
+      color.setXYZ(i, ...STILL[15][1]);
+    } else if (lines ? code > .999 && Math.abs(r) <= 1 : STILL[finish] && code > 1.5) {
       const half = Math.floor(code + .5) - 2;
       cell = lines ? SEAM : STILL[finish][0];
       u = lines ? r : r / Math.max(.01, Math.floor(half / 8) % 64 * .01);
