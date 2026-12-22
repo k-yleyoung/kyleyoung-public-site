@@ -201,6 +201,21 @@ test('all aircraft share two shader programs whose sources are complete', () => 
   assert.equal(clearMaterial(airframeState(), { shade: true }).fragmentShader, glass.fragmentShader);
 });
 
+test('on the low preset the skin is the same shader with one switch, set once', async () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { value: { search: '?q=low' }, configurable: true });
+  try {
+    const low = await import('../../public/golf/js/aircraft-skin.js?low'), phong = THREE.ShaderLib.phong; // a fresh copy: the preset is read once
+    const skin = low.skinMaterial(low.airframeState()), shader = { uniforms: {}, defines: undefined, vertexShader: phong.vertexShader, fragmentShader: phong.fragmentShader };
+    skin.onBeforeCompile(shader);
+    assert.notEqual(skin.customProgramCacheKey(), skinMaterial(airframeState()).customProgramCacheKey());
+    for (const src of [shader.vertexShader, shader.fragmentShader]) {
+      const set = (src.match(/#define AIR_LITE/g) ?? []).length + (shader.defines?.AIR_LITE !== undefined ? 1 : 0) + (skin.defines?.AIR_LITE !== undefined ? 1 : 0);
+      assert.equal(set, 1, 'a second definition stops the shader from compiling');
+    }
+  } finally { if (was) Object.defineProperty(globalThis, 'location', was); else delete globalThis.location; }
+});
+
 test('the helicopter stands on its skids inside its measured size', () => {
   const m = new Mesher(), PAINT = [1, 1, 1], GLASS = [0.035, 0.045, 0.06];
   heliBody(m, { PAINT, GLASS, DARK: [0.04, 0.04, 0.045], TRIM: [0.5, 0.51, 0.53] });
@@ -212,4 +227,21 @@ test('the helicopter stands on its skids inside its measured size', () => {
   let glass = 0;
   for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - GLASS[0]) < 1e-6 && Math.abs(c.getZ(i) - GLASS[2]) < 1e-6) glass++;
   assert.ok(glass > 100, 'its windows keep the glass finish of the cars');
+});
+
+test('gear that has folded away is not drawn, and comes back as it swings out', () => {
+  for (const spec of FLEET) {
+    const m = aircraft(spec, false), whole = m.body.geometry, legs = (g) => {
+      const k = g.attributes.aSkin, n = Math.min(g.index.count, g.drawRange.count);
+      let c = 0;
+      for (let i = 0; i < n; i++) { const p = k.getY(g.index.getX(i)); if (p >= PART.LEG_L && p <= PART.AXLE_R4) c++; }
+      return c;
+    };
+    assert.ok(legs(whole) > 0, `${spec.id} has wheels`);
+    m.rig.gear = m.rig.want.gear = 0; m.rig.dirty = true; m.detail(1);
+    assert.equal(legs(m.body.geometry) === 0, spec.id !== 'sky', `${spec.id}: only fixed gear stays`);
+    assert.equal(m.body.geometry.attributes, shape(spec.id, 1).body.attributes, 'no second copy of the shape');
+    m.rig.gear = 0.5; m.detail(1);
+    assert.ok(legs(m.body.geometry) > 0, `${spec.id}: half way out`);
+  }
 });

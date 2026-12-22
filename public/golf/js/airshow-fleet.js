@@ -112,6 +112,12 @@ function geometry(a) {
   g.boundingBox = new THREE.Box3(new THREE.Vector3(...a.min), new THREE.Vector3(...a.max));
   g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
   g.userData.shared = true;
+  if (a.gear < a.index.length) { // the same without its legs and wheels, which stand last in the index
+    const clean = g.userData.clean = new THREE.BufferGeometry();
+    Object.assign(clean, { index: g.index, attributes: g.attributes, boundingBox: g.boundingBox, boundingSphere: g.boundingSphere });
+    clean.setDrawRange(0, a.gear);
+    clean.userData.shared = true;
+  }
   return g;
 }
 function keep(r) {
@@ -170,7 +176,7 @@ function slice() {
 
 // ---------------------------------------------------------------- one aircraft
 
-/** Metres from the skin within which the near and the middle level are drawn, by preset. */
+/** Metres from the skin within which the near and the middle level are drawn, by preset; in flight the near one waits longer. */
 const REACH = { high: [19, 150], medium: [15, 110], low: [8, 60] };
 let reach = null;
 const eye = new THREE.Vector3(), inverse = new THREE.Matrix4();
@@ -226,11 +232,18 @@ export function aircraft(spec, parked = false, { studio = false } = {}) {
   state.uAir.value.w = parked ? 1 : 0.4;
 
   let level = 0;
+  /** Put on the skin of the level now drawn, without the gear once that is folded away. */
+  function dress() {
+    const skin = shape(id, level).body, up = rig.folded;
+    body.geometry = (up && skin.userData.clean) || skin;
+    caster.geometry = (up && far.body.userData.clean) || far.body;
+  }
   /** Draw this level of detail (0 far, 1 middle, 2 near). */
   function show(next) {
     const s = shape(id, next);
     level = next;
-    body.geometry = s.body; clear.geometry = s.clear;
+    clear.geometry = s.clear;
+    dress();
     rig.use(s.hinges);
     if (s.ports) s.ports.forEach((p, i) => state.uPorts.value[i].set(...p));
   }
@@ -241,9 +254,10 @@ export function aircraft(spec, parked = false, { studio = false } = {}) {
     rig.write();
     eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(body.matrixWorld).invert());
     const d = far.body.boundingBox.distanceToPoint(eye), [near, middle] = (reach ??= REACH[matTier()] ?? REACH.high);
-    let next = d < near * (level === 2 ? 1.25 : 1) ? 2 : d < middle * (level >= 1 ? 1.12 : 1) ? 1 : 0;
+    let next = d < near * (parked ? 1 : 0.45) * (level === 2 ? 1.25 : 1) ? 2 : d < middle * (level >= 1 ? 1.12 : 1) ? 1 : 0;
     while (next > level && !prepare(id, next)) next--;
     if (next !== level) show(next);
+    else if (rig.folded !== (body.geometry !== shape(id, level).body)) dress();
   };
 
   let seat = null; // the cockpit, once somebody has sat in it

@@ -258,7 +258,6 @@ export function skinMaterial(state) {
   material.name = 'aircraft skin';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sky, state);
-    if (isLite()) shader.defines = { ...shader.defines, AIR_LITE: 1 };
     const define = isLite() ? '#define AIR_LITE\n' : '';
     shader.vertexShader = define + VERTEX_HEAD + shader.vertexShader
       .replace('#include <beginnormal_vertex>', /* glsl */ `
