@@ -471,7 +471,7 @@ survey('Thompson', [27.97, -479.4], [
     planting: [bed(.198, 3.7, .81, 3, gold), bush(.321, 1, .65, olive, 2.19)],
   }],
   [227, [542, 543], {
-    add: [drain(.024), drain(.974), lamp(.303), lamp(.033), lamp(.6)],
+    add: [drain(.024), lamp(.303), lamp(.033), lamp(.6)],
     amend: f => f.kind === 'window' && f.y < 1 ? { panes: [3, 3], frame: '#684b39' }
       : f.kind === 'garage-door' ? { panels: [8, 4], colour: '#b19673' } : null,
   }],
