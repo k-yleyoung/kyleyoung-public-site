@@ -1494,14 +1494,9 @@ picture(4972, 'Vine Street', [429.77, 1285.33], [
     planting: [bush(.33, 2.6, 2.8, '#6f3f3e', 3.6), bush(.9, 2.2, 1.7, '#4c6630', 1.4)],
   }],
 ]);
-P = lot(402.46, 1323.88, 3.1416, 241.08, 241.08, 17.25); Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
+// The charcoal row of homes (823004367) is in dec21c-route18-photo-homes.js.
+Q = lot(406.42, 1303.17, 1.598, 241.784, 241.71, 21.5);
 picture(4973, 'Vine Street', [429.77, 1285.33], [
-  // Brown ribbed-steel workshop under a pale metal roof, white door and window on the yard side.
-  // Its photographed walls replace the inferred south-workshops model.
-  [823004367, {
-    extra: { workshop: undefined }, parts: [P(-12.5, 12.5, -5, 5, 3.1, 4.7, 'gable', 'u')], style: { ...steelRoof(siding('#655c58', '#bab7b2', '#4c4442'), .5), wall: 'wood' }, fit: base(.1),
-    add: [sash(.15, 1, null, 1, 1.1, 'back'), man(.32, 'back', white), overhead(.3, 3, 2.4), man(.55, 'front', white)],
-  }],
   // Grey Victorian cottage with a bright blue metal roof: steep street gable over a
   // wrap-round porch on round white columns, white balusters over lattice, gabled side wing.
   [223431392, {

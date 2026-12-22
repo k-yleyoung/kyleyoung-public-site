@@ -232,11 +232,13 @@ const homes = [
       { kind: 'dormer', face: RIGHT, pos: calhounVictorian.at(2.6, 2.2), style: 'gable', w: 2.4, wallHeight: .5 },
       stack(calhounVictorian.at(0, -3.2), 241.031, 10.6, '#7d4538')])],
   // Tan ribbed-steel shop in dark trim: a tall open bay at its left, a banner over the office window; mapped as a house (2733).
-  [295551719, full(calhounShop, 'Calhoun Street', [1016.47, 1550.95], [2733], steelRoof({ wall: 'metal', wallColour: '#b3a28a', roofColour: '#a7a196', trim: '#4c4540', form: 'commercial', roof: 'gable' }),
+  [295551719, full(calhounShop, 'Calhoun Street', [1016.47, 1550.95], [2733, 5929], steelRoof({ wall: 'metal', wallColour: '#b3a28a', roofColour: '#a7a196', trim: '#4c4540', form: 'commercial', roof: 'gable' }),
     { ...on([calhounShop(-11, 4.9, -12.44, 12.44, 3.95, 4.5, 'gable', 'v'), lean(calhounShop(4.9, 11, -12.44, 12.44, 3.3, 3.9, 'shed', 'v'), 3.9, 3.3)], .1),
       signText: ['AARON’S'], signAt: { face: 'front', u0: .845, u1: .945, y0: 2.0, y1: 3.1, board: '#2f5a52', ink: '#eef0ea' } },
     [overhead(.262, 3.4, 3.3, 'front', '#33302d'), sash(.395, .95, null, 1.55, .6), sash(.767, .95, null, 1.5, .65), sash(.894, 1.4, null, 1.0, .85),
-      wainscot('front', .95, .998, 1.08, '#8a4c3c'), wainscot(RIGHT, .002, .045, 1.08, '#8a4c3c'), ...lights(RIGHT, [.09, .22, .46, .64], .8, 1.1, .75)], { kind: 'commercial', from: 'house', storeys: 1 })],
+      wainscot('front', .95, .998, 1.08, '#8a4c3c'), wainscot(RIGHT, .002, .045, 1.08, '#8a4c3c'), ...lights(RIGHT, [.09, .22, .46, .64], .8, 1.1, .75),
+      // The back (5929): an open bay, two plain doors, white boards over a closed window, a maroon band at the left.
+      overhead(.741, 4.2, 3.3, 'back', '#33302d'), man(.486, 'back', '#b9a88c'), man(.218, 'back', '#b9a88c'), { kind: 'cladding', face: 'back', u0: .286, u1: .391, y0: 1.85, y1: 2.85, colour: '#e6e4dd', material: 'siding' }, wainscot('back', .002, .185, 1.05, '#6e3d38')], { kind: 'commercial', from: 'house', storeys: 1 })],
 
   // ---- Webster, Woodward
   // Greige lap house at the Webster corner: cross gables with attic sash, a hooded door in the angle, a low addition (4363, 4360).
