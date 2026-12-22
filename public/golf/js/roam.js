@@ -607,6 +607,7 @@ export class Roam {
     if (this.town?.input(dt, pad, padPressed, pressed)) return core.neutralIntent();
     if (this.paused && this.hud.overlayOpen && padPressed.size) {
       if (padPressed.has('start') || padPressed.has('b')) this.setPaused(false);
+      else if (this.hud.turnTab && (padPressed.has('lb') || padPressed.has('rb'))) this.hud.turnTab(padPressed.has('rb') ? 1 : -1);
       else padMenuButtons(this.hud.overlay, padPressed);
       return core.neutralIntent();
     }
@@ -2562,7 +2563,8 @@ export class Roam {
       this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), sound: this.game.settings?.sound !== false, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
-        job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
+        job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective(),
+        name: this.player.name, online: this.net?.online ? this.net.remotes().length + 1 : 0 });
     } else {
       this.hud.close();
       if (!this.input.touch) this.input.surface.focus({ preventScroll: true });

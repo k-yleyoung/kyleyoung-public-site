@@ -44,7 +44,8 @@ const CITY_CONTROLS = [
   ['Sprint / walk / jump', 'Shift / Alt / Space', 'B / tilt the stick less / A', 'Sprint, or push the stick past its ring / tilt it less / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire. Slide your thumb on either to look around.'],
-  ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
+  ['Weapon wheel (opens unarmed too)', 'Hold Q, point with the mouse, then release', 'Hold LB, point with the right stick, then release', 'Tap Gear, then a weapon'],
+  ['Last weapon / next weapon / reload', 'Tap Q / mouse wheel or 1–8 / R', 'LB or RB / X', 'Gear / Reload'],
   // Brett's street guns, smoke and fire (local-crime.js KEYS) answer the keyboard only.
   ['Draw or holster your gun / next gun', 'U / . (period)', 'Keyboard only', 'Keyboard only'],
   ['Inventory / smoke', '` (backtick) / ; (semicolon)', 'Keyboard only', 'Keyboard only'],
@@ -149,8 +150,8 @@ export class RoamHud {
     this.weaponIcon = h('span', { class: 'rh-wicon', 'aria-hidden': 'true' });
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });
-    this.equipmentButton = h('button', { type: 'button', class: 'rh-wslots', 'aria-label': 'Choose equipment',
-      'aria-haspopup': 'dialog', title: 'Choose equipment (Q)', text: 'Gear', onclick: () => this.emit('equipment') });
+    this.equipmentButton = h('button', { type: 'button', class: 'rh-wslots', 'aria-label': 'Weapon wheel',
+      'aria-haspopup': 'dialog', title: 'Weapon wheel (hold Q)', text: 'Gear', onclick: () => this.emit('equipment') });
     this.clipFill = h('div', { class: 'rh-clip-fill' });
     this.weapon = h('div', { class: 'rh-weapon', hidden: true },
       h('div', { class: 'rh-wrow' }, this.weaponIcon, this.weaponName, this.weaponAmmo, this.equipmentButton),
@@ -535,6 +536,7 @@ export class RoamHud {
   open(...content) {
     this.closePreview?.();
     this.closePreview = null;
+    this.turnTab = null;
     this.mapResize?.disconnect();
     this.overlay.classList.remove('gta-pause-open');
     presentSheet(this.overlay, h('div', { class: 'sheet rh-sheet' }, ...content));
@@ -547,6 +549,7 @@ export class RoamHud {
     this.closePreview = null;
     this.mapResize?.disconnect();
     this.mapResize = null;
+    this.turnTab = null;
     this.overlay.classList.remove('gta-pause-open');
     dismissSheet(this.overlay);
   }
@@ -637,16 +640,16 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
-    // GTA V pause menu: Pricedown title + player card at the top, six horizontal tabs, a tabbed
-    // left column and a permanent north-up map panel on the right, with control hints bottom-right.
+  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job, name = '', online = 0 }) {
+    // The title and the player's card at the top, six tabs, a tabbed left column and a north-up map that stays
+    // on the right, with the keys of the device in use at the bottom.
+    const player = String(name || 'Guest'), players = online > 0 ? (online === 1 ? 'Just you' : online + ' online') : 'Connecting';
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
     const resume = h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') });
-    const respawn = h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') });
+    const respawn = () => h('button', { class: 'btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') });
     const actions = h('div', { class: 'menu-actions gta-actions' },
-        resume,
         h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
@@ -708,61 +711,67 @@ export class RoamHud {
         onclick:()=>this.emit('revisit',place.id)},h('span',{text:place.name}),
         h('small',{text:place.distance==null?'':distanceText(place.distance)})))),
       h('small',{text:favorites.list.some(p=>p.enabled)?'Choose a place to mark it on the map.':'Return outside with no active route or job to get directions.'})) : null;
-    // Left column panels, one per GTA V pause tab.
-    const mapPanelInfo = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'map' },
+    // Left column panels, one per tab.
+    const panel = (key, ...content) => h('section', { class: 'gta-tab-panel', role: 'tabpanel', id: `gta-panel-${key}`, 'aria-labelledby': `gta-tab-${key}`, 'data-gta-panel': key }, ...content);
+    const facts = rows => h('dl', { class: 'gta-fact-grid' }, rows.map(([key, value]) => h('div', {}, h('dt', { text: key }), h('dd', { text: value }))));
+    const mapPanel = panel('map',
       h('p', { class: 'gta-kicker', text: 'Livingston County · Missouri' }),
       h('h2', { class: 'gta-panel-title', text: 'Chillicothe' }),
       h('p', { class: 'gta-lede', text: 'Walk, drive and fly around the shared 3D city, or play a round at Chillicothe Country Club and Green Hills. The city is built from open survey data and real street references.' }),
-      h('div', { class: 'gta-fact-grid' },
-        h('div', {}, h('span', { text: 'Mode' }), h('strong', { text: 'Free roam' })),
-        h('div', {}, h('span', { text: 'Radio' }), h('strong', { text: radio ? 'In vehicle' : 'On foot' })),
-        h('div', {}, h('span', { text: 'City' }), h('strong', { text: this.cityPlayers?.textContent || 'Shared world' }))),
+      facts([['Mode', 'Free roam'], ['Place', this.lastStreet?.replace(/^\w+ · /, '') || 'Off the road'], ['Players', players]]),
       h('div', { class: 'gta-panel-actions' },
         resume,
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') })));
-    const playPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'play' },
-      h('p', { class: 'gta-kicker', text: 'Play' }),
-      actions,
-      favoritesCard);
-    const settingsPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'settings' }, settings);
-    const controlsPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'controls' }, guide);
-    const gamePanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'game' },
+    const playPanel = panel('play', h('p', { class: 'gta-kicker', text: 'Play' }), actions);
+    const settingsPanel = panel('settings', settings);
+    const controlsPanel = panel('controls', guide);
+    const gamePanel = panel('game',
       h('p', { class: 'gta-kicker', text: 'Game' }),
       favoritesCard, places,
-      h('div', { class: 'gta-panel-actions' }, respawn,
+      h('div', { class: 'gta-panel-actions' }, respawn(),
         h('a', { class: 'btn', href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
         h('a', { class: 'btn', href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' })));
-    const onlinePanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'online' },
+    const onlinePanel = panel('online',
       h('p', { class: 'gta-kicker', text: 'Online' }),
       h('h2', { class: 'gta-panel-title', text: 'Shared city' }),
       h('p', { class: 'gta-lede', text: 'Chillicothe is a shared world. Friends and other guests appear as coloured diamonds on the radar; open the city map to see everyone across town.' }),
-      h('div', { class: 'gta-fact-grid' },
-        h('div', {}, h('span', { text: 'Players' }), h('strong', { text: this.cityPlayers?.textContent || 'Connected' })),
-        h('div', {}, h('span', { text: 'Session' }), h('strong', { text: 'Live room' })),
-        h('div', {}, h('span', { text: 'Save' }), h('strong', { text: 'Cloud save' }))),
+      facts([['Your name', player], ['Players', players], ['Save', 'Cloud save']]),
       h('div', { class: 'gta-panel-actions' },
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') })));
-    const panels = [mapPanelInfo, playPanel, settingsPanel, controlsPanel, gamePanel, onlinePanel];
-    const tabs = h('div', { class: 'gta-tabs', role: 'tablist', 'aria-label': 'Pause menu sections' });
+    const panels = [mapPanel, playPanel, settingsPanel, controlsPanel, gamePanel, onlinePanel];
     const tabDefs = [['map', 'Map'], ['play', 'Play'], ['settings', 'Settings'], ['controls', 'Controls'], ['game', 'Game'], ['online', 'Online']];
+    const content = h('div', { class: 'gta-pause-content' }, ...panels);
     const select = (key) => {
-      panels.forEach((panel) => { panel.hidden = panel.dataset.gtaPanel !== key; });
-      for (const [i, button] of [...tabs.children].entries()) {
-        const on = tabDefs[i][0] === key;
+      panels.forEach((p) => { p.hidden = p.dataset.gtaPanel !== key; });
+      content.scrollTop = 0;
+      for (const button of tabs.children) {
+        const on = button.dataset.gtaTab === key;
         button.setAttribute('aria-selected', String(on));
+        button.tabIndex = on ? 0 : -1; // one stop for the Tab key; the arrows move between the tabs
         button.classList.toggle('on', on);
       }
     };
-    tabDefs.forEach(([key, text]) => tabs.append(h('button', { type: 'button', role: 'tab', 'data-gta-tab': key, text, onclick: () => select(key) })));
+    /** Step to the next (+1) or previous tab: the arrows on the tabs, Q and E anywhere, a controller's bumpers. */
+    const turn = (step) => {
+      const i = tabDefs.findIndex(([key]) => !panels.find((p) => p.dataset.gtaPanel === key).hidden);
+      const [key] = tabDefs[(i + step + tabDefs.length) % tabDefs.length];
+      select(key);
+      tabs.querySelector(`[data-gta-tab=${key}]`).focus({ preventScroll: true });
+    };
+    const tabs = h('div', { class: 'gta-tabs', role: 'tablist', 'aria-label': 'Pause menu sections', onkeydown: (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      turn(step);
+    } }, tabDefs.map(([key, text]) => h('button', { type: 'button', role: 'tab', id: `gta-tab-${key}`, 'aria-controls': `gta-panel-${key}`, 'data-gta-tab': key, text, onclick: () => select(key) })));
     select('map');
-    // Right-hand map panel, present on every tab (as in GTA V's pause menu).
+    // The map on the right is there on every tab.
     const map = h('canvas', { class: 'gta-map', role: 'img', 'aria-label': 'Nearby streets and your position, north up' });
-    const mapAside = h('aside', { class: 'gta-pause-map' },
-      h('div', { class: 'gta-map-top' }, h('span', { text: 'Chillicothe, Missouri' }), h('i', { text: 'N' })),
-      map,
-      h('div', { class: 'gta-map-foot' }, h('span', { text: 'Livingston County' }), h('span', { text: 'North up' })));
+    const mapAside = h('aside', { class: 'gta-pause-map', 'aria-label': 'Map' },
+      h('div', { class: 'gta-map-top' }, h('span', { text: 'Chillicothe, Missouri' }), h('i', { text: 'N', 'aria-label': 'North is up' })),
+      map);
     const now = new Date();
     const timeText = `${now.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()} ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
     const cashText = this.cashValue?.textContent || '$0';
@@ -772,28 +781,25 @@ export class RoamHud {
         h('p', { text: 'Chillicothe · Livingston County' })),
       h('div', { class: 'gta-profile' },
         h('div', { class: 'gta-profile-copy' },
-          h('strong', { text: 'Kyle' }),
+          h('strong', { text: player }),
           h('span', { text: timeText }),
           h('b', { text: cashText })),
-        h('i', { class: 'gta-profile-face', 'aria-hidden': 'true', text: 'K' })));
+        h('i', { class: 'gta-profile-face', 'aria-hidden': 'true', text: [...player][0].toUpperCase() })));
+    const keys = { keys: [['Esc', 'Back'], ['Enter', 'Select'], ['Q', ''], ['E', 'Tabs']], pad: [['B', 'Back'], ['A', 'Select'], ['LB', ''], ['RB', 'Tabs']] }[device === 'pad' ? 'pad' : 'keys'];
     const footer = h('footer', { class: 'gta-pause-foot' },
       h('div', { class: 'gta-foot-links' },
-        respawn.cloneNode(true),
-        jobActive ? h('button', { class: 'btn text-btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null),
-      h('div', { class: 'gta-foot-keys' },
-        h('span', {}, h('kbd', { text: 'Esc' }), 'Back'),
-        h('span', {}, h('kbd', { text: 'Enter' }), 'Select'),
-        h('span', {}, h('kbd', { text: 'Tab' }), 'Tabs')));
-    // Wire the clone's click to the same action as the Game-tab respawn button.
-    footer.querySelector('button')?.addEventListener('click', () => this.emit('respawn'));
-    this.open(h('div', { class: 'gta-pause' },
-      header, tabs,
-      h('div', { class: 'gta-pause-body' },
-        h('div', { class: 'gta-pause-content' }, ...panels),
-        mapAside),
-      footer));
+        respawn(),
+        jobActive ? h('button', { class: 'btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null),
+      device === 'touch' ? null : h('div', { class: 'gta-foot-keys', 'aria-hidden': 'true' }, keys.map(([key, text]) => h('span', {}, h('kbd', { text: key }), text))));
+    this.open(h('div', { class: 'gta-pause', role: 'dialog', 'aria-label': 'Pause menu', onkeydown: (e) => {
+      if ((e.code !== 'KeyQ' && e.code !== 'KeyE') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('select, input, textarea')) return;
+      e.preventDefault();
+      turn(e.code === 'KeyE' ? 1 : -1);
+    } },
+      header, tabs, h('div', { class: 'gta-pause-body' }, content, mapAside), footer));
+    this.turnTab = turn;
     this.overlay.classList.add('gta-pause-open');
-    this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels }));
+    this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels, grey: true }));
   }
 
   showGolf({ courseId, course, device, friends = false, practice = [], onPractice }) {
