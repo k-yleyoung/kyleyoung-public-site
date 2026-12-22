@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import { buildSigns } from './houses.js';
 import { Trail } from './airport-air-view.js';
+import { PoliceView } from './police-view.js';
+import { StreetWeatherEffects } from './street-weather-effects.js';
 
 let group = null;
 
-/** The stand-ins, to compile with the scene's lights and fog. */
-export function latePrograms() {
+/** The stand-ins, to compile with the scene's lights and fog. `lighting`: the weather uniforms the view's textures carry. */
+export function latePrograms(world, tier, lighting) {
   if (group) return group;
   group = new THREE.Group();
   const add = (name, mesh) => { mesh.name = name; group.add(mesh); };
@@ -20,5 +22,9 @@ export function latePrograms() {
   // The far wall of the glass lift shaft (local-tower.js) and the towers' columns (local-wtc.js), likewise.
   add('lift shaft', new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ transparent: true, side: THREE.BackSide })));
   add('tower columns', new THREE.InstancedMesh(shape, new THREE.MeshPhongMaterial(), 1));
+  // The real ones for the rest: rain, its splashes and the wheels' spray (roam.js makes them when it first rains), and
+  // the police cars' light bars, door markings, flares and searchlight (police-chase.js, once the game is on).
+  new StreetWeatherEffects(group, tier, world, lighting);
+  new PoliceView({ scene: group });
   return group;
 }

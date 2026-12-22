@@ -5,13 +5,15 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import './three-register.mjs';
 
-const pen = new Proxy({ measureText: () => ({ width: 9 }) }, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => { t[k] = v; return true; } });
+const ramp = () => ({ addColorStop() {} }), image = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+const pen = new Proxy({ measureText: () => ({ width: 9 }), createRadialGradient: ramp, createLinearGradient: ramp, createImageData: image, getImageData: (x, y, w, h) => image(w, h) }, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => { t[k] = v; return true; } });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 const THREE = await import('three');
 const { latePrograms } = await import('../../public/golf/js/late-programs.js');
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { Tower } = await import('../../public/golf/js/local-tower.js');
 const { WorldTradeCenter } = await import('../../public/golf/js/local-wtc.js');
+const { StreetWeatherEffects } = await import('../../public/golf/js/street-weather-effects.js');
 const { buildSigns } = await import('../../public/golf/js/houses.js');
 
 /** What tells programs apart here (three.js WebGLPrograms.getParameters). */
@@ -26,8 +28,14 @@ const kinds = (root, name = '') => new Set((function* () {
 test('each stand-in is of the kind it stands in for', async () => {
   const url = new URL('../../public/golf/data2/', import.meta.url);
   const world = await loadCityWorld(url.href, null, async p => new Response(await readFile(new URL(p))));
-  const late = latePrograms();
-  assert.equal(latePrograms(), late, 'made once, and kept');
+  const lighting = { uStreetNight: { value: 0 } }, late = latePrograms(world, 'low', lighting);
+  assert.equal(latePrograms(world, 'low', lighting), late, 'made once, and kept');
+  const rain = []; // as roam.js makes them when it first rains
+  new StreetWeatherEffects({ add: (...list) => rain.push(...list) }, 'low', world, lighting);
+  const source = root => { const list = []; root.traverse(o => { if (o.material?.isShaderMaterial) list.push([o.name, o.material.defines, o.material.vertexShader, o.material.fragmentShader]); }); return list; };
+  assert.equal(rain.flatMap(source).length, 3);
+  assert.deepEqual(source(late), rain.flatMap(source));
+  assert.ok(kinds(late.getObjectByName('police-chase')).size > 5);
   const only = name => { const [kind, ...more] = kinds(late, name); assert.ok(kind && !more.length, name); return kind; };
   for (const [name, Real, pick] of [['lift shaft', Tower, kind => kind.includes('MeshLambertMaterial')], ['tower columns', WorldTradeCenter, kind => kind.includes('MeshPhongMaterial')]]) {
     const scene = new THREE.Scene(), group = new THREE.Group();

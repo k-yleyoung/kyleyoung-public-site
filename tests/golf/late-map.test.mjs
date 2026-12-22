@@ -229,3 +229,14 @@ test('a big sheet of signs goes up in rows before the block that wears it, a sma
   assert.deepEqual(log.map(l => l[0]), ['room', 'rows', 'rows', 'rows']);
   same(chip.get(third.material.map), flipped(third.material.map.image), 'after lost graphics');
 });
+
+test("three.js knows the unpacking settings before it copies, so it doesn't ask the graphics chip for them", () => {
+  const known = new Map(), gl = { UNPACK_ROW_LENGTH: 1, UNPACK_IMAGE_HEIGHT: 2, UNPACK_SKIP_PIXELS: 3, UNPACK_SKIP_ROWS: 4, UNPACK_SKIP_IMAGES: 5 };
+  let copies = 0;
+  const feed = new UploadFeed({
+    getContext: () => gl, state: { pixelStorei: (setting, value) => known.set(setting, value) }, initTexture() {},
+    copyTextureToTexture() { copies++; for (const setting of Object.values(gl)) assert.equal(known.get(setting), 0); },
+  });
+  feed.patch(new THREE.Texture(picture(8, 8, 1)), new Uint8ClampedArray(64), 0, 0, 4, 4);
+  assert.equal(copies, 1);
+});

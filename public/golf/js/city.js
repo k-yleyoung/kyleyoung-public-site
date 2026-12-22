@@ -112,7 +112,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   };
   // The last pass (the one the reveal waits for) also does the first frame's program set-up while the driver links.
   const warmFor = (offscreen, useWhileWaiting = false) => warmPrograms(renderer, scene, camera, {
-    offscreen, extra: [groundProgramBatch(view.terrain.tiles), latePrograms()], timeoutMs: PROGRAM_WAIT_MS, useWhileWaiting,
+    offscreen, extra: [groundProgramBatch(view.terrain.tiles), latePrograms(world, tier, view.textures?.weatherUniforms)], timeoutMs: PROGRAM_WAIT_MS, useWhileWaiting,
   });
   try {
     onStage('Preparing streets and buildings…');

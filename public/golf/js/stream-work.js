@@ -99,6 +99,7 @@ export class Lead {
 }
 
 const bytesIn = attribute => attribute.array.byteLength;
+const UNPACK = ['UNPACK_ROW_LENGTH', 'UNPACK_IMAGE_HEIGHT', 'UNPACK_SKIP_PIXELS', 'UNPACK_SKIP_ROWS', 'UNPACK_SKIP_IMAGES'];
 const bytesOf = texture => (texture.image?.width * texture.image?.height * 4) || 0;
 const still = new THREE.Sphere(new THREE.Vector3(), 0), corner = new THREE.Vector2();
 
@@ -169,6 +170,9 @@ export class UploadFeed {
 
   // All of `from` to x, y in `texture`, counted from the top left of its picture.
   copy(from, texture, x, y, last) {
+    // three.js asks the browser for settings it hasn't made itself, and the browser asks the graphics chip: 41 ms, once.
+    const { state } = this.renderer, gl = state && this.renderer.getContext();
+    if (state) for (const setting of UNPACK) state.pixelStorei(gl[setting], 0);
     texture.mipmapsAutoUpdate = last;
     this.renderer.copyTextureToTexture(from, texture, null, corner.set(x, texture.flipY ? texture.image.height - y - from.image.height : y));
     texture.mipmapsAutoUpdate = true;
