@@ -6,6 +6,7 @@ import { neighborhoodGround } from './lawn-profiles.js';
 import { chilliBayCutout } from './aquatic-park.js';
 import { createTerrainApron, groundUniforms, groundMaterial, groundNormals, SCENIC_EDGE_WIDTH } from './terrain.js';
 import { photoTiles, tileGrid } from './tile-layout.js';
+import { outerWaterBed } from './land-water.js';
 
 export { tileGrid };
 
@@ -162,6 +163,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   const anis = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
   const { outerWest: west, outerEast: east } = grid;
   const sceneryHeight = tex.scenic?.heightAt;
+  const outerBed = outerWaterBed(world);
   const sideScenery = {
     heightAt(x, z) {
       const band = east && x >= east.seam ? east : west && x <= west.seam ? west : null;
@@ -172,7 +174,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const [edgeX, edgeDepth] = across < along ? [band.seam, z] : [x, edgeZ];
       const anchor = world.terrainHeightAt(edgeX, edgeDepth) - sceneryHeight(edgeX, edgeDepth);
       const fade = 1 - THREE.MathUtils.smoothstep(Math.min(across, along), 0, 32);
-      return sceneryHeight(x, z) + anchor * fade - 0.04;
+      return Math.min(sceneryHeight(x, z) + anchor * fade - 0.04, outerBed(x, z));
     },
   };
 

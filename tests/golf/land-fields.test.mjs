@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
-import { FIELD_GLSL, hasLandFields, landFields, paintFields } from '../../public/golf/js/land-fields.js';
+import { FIELD_GLSL, hasLandFields, landFields, paintFields, rowSpans } from '../../public/golf/js/land-fields.js';
 import { LAND_GRADE_GLSL } from '../../public/golf/js/land-grade.js';
-import { rowSpans } from '../../public/golf/js/field-crops.js';
+
 import { SCENIC_GLSL } from '../../public/golf/js/terrain.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);

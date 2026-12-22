@@ -243,6 +243,16 @@ export function landFields() {
   }));
 }
 
+/** Where the row at `across` crosses an outline, in order: pairs of row starts and ends. */
+export function rowSpans(poly, eastWest, across) {
+  const ends = [], u = eastWest ? 0 : 1, v = 1 - u;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], b = poly[i];
+    if ((a[v] > across) !== (b[v] > across)) ends.push(a[u] + (b[u] - a[u]) * (across - a[v]) / (b[v] - a[v]));
+  }
+  return ends.sort((a, b) => a - b);
+}
+
 /** True for the joined city, whose map the outlines were traced on. */
 export const hasLandFields = course => !!course.outerEastAtlas && course.origin?.e === 452450 && course.origin.n === 4406715;
 

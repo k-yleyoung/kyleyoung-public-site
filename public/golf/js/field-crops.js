@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { atlasCell, makeLeafDetailTexture } from './veg-tree-models.js';
-import { hasLandFields, landFields } from './land-fields.js';
+import { hasLandFields, landFields, rowSpans } from './land-fields.js';
 
 const CROP_RANGE = 72, CROP_SEGMENT = 4, CROP_ROW = 0.76;
 
@@ -136,16 +136,6 @@ function cropGeometry() {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(indices);
   return g;
-}
-
-/** Where the row at `across` crosses a field's outline, in order: pairs of row starts and ends. */
-export function rowSpans(poly, eastWest, across) {
-  const ends = [], u = eastWest ? 0 : 1, v = 1 - u;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[j], b = poly[i];
-    if ((a[v] > across) !== (b[v] > across)) ends.push(a[u] + (b[u] - a[u]) * (across - a[v]) / (b[v] - a[v]));
-  }
-  return ends.sort((a, b) => a - b);
 }
 
 /**

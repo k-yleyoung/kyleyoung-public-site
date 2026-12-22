@@ -184,7 +184,8 @@ export function waterDepthAtlas(world, bodies, bounds, scenicHeightAt) {
       for (let i = 1; i < t.w - 1; i++) {
         const x = t.x0 + (i + 0.5) * dx;
         if (!pointInPolygon(x, z, poly)) continue;
-        const ground = scenicHeightAt && !world.inBounds(x, z) ? scenicHeightAt(x, z) : world.heightAt(x, z);
+        // Beyond the playable land the survey holds the water's own surface, not its bed.
+        const ground = scenicHeightAt && !world.inBounds(x, z) ? Math.min(scenicHeightAt(x, z), level - 1.3) : world.heightAt(x, z);
         grid[(t.y + j) * width + t.x + i] = Math.round(255 * THREE.MathUtils.clamp((level - ground) / 2, 0, 1));
       }
     }
