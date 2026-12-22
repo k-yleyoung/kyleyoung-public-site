@@ -153,7 +153,7 @@ survey(2375604574, 'Mack Street', [1468.79, 1875.92], [2821, 2822, 2823], {
 });
 survey(2207207565, 'Mack Street', [1526.29, 1874.97], [2823, 2827, 2830, 2821], {
   front: Math.PI,
-  style: brick('#c19773', '#a49783', white),
+  style: brick('#a97d61', '#a09688', white),
   fit: { ...base(.15, 236.75), parts: [part('gable', [1508.54, 1847.91], 20.25, 12.13, 1.58, 2.96, 3.98, 236.6)] },
   add: [...patios(), ...['left', 'right'].flatMap(face => [
     pane(.26, 1.03, .94, 1.35, face), pane(.715, .92, .94, 1.35, face)])],

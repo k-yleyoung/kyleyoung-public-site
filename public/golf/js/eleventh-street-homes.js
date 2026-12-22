@@ -70,7 +70,7 @@ const homes = new Map([
       [406.48, 1004.53],
       [2331, 2329, 2332, 2333],
       {
-        style: siding('#e1e0d5', '#968c7c'),
+        style: siding('#e6e4d9', '#aaa49a'),
         fit: { floor: 241.176, foundation: { height: 0.57, material: 'brick', colour: '#9a715e' } },
         amend: (f) => (f.kind === 'dormer' ? { colour: '#e7e2d6', roofColour: '#837869', projectingCasing: true } : null),
         add: [

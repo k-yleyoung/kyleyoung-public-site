@@ -276,9 +276,9 @@ ebSurvey('Jackson Street', [1249.01, 1737.59], [
   // west end, its stained boards in shadow, and the main bay with its door
   // rolled up (2792, 2795).
   [397617689, [2792, 2795], {
-    style: ebSiding('#ddd3bc', '#4f4d48', '#ece8dc'),
-    add: [ebOverhead(.21, 2.3, 2.0, 'front', '#3b3029', { openDepth: 5.5, wallAt: [1244.2, 1712.03] }),
-      ebOverhead(.68, 2.5, 2.0, 'front', '#2f2d2a', { openDepth: 5.5, wallAt: [1247.33, 1711.95] })],
+    style: ebSiding('#dcd2bd', '#4f4d48', '#ece8dc'),
+    add: [ebOverhead(.265, 3.0, 1.7, 'front', '#3b3029', { openDepth: 5.2, wallAt: [1244.46, 1711.95] }),
+      ebOverhead(.765, 2.7, 1.8, 'front', '#2f2d2a', { openDepth: 5.5, wallAt: [1247.81, 1711.91] })], fit: { parts: sections(1.5582, 241.29, [1247.72, 1708.66, 3.3, 6.5, 2, 2.75, 'gable', 'd'], [1244.42, 1708.7, 3.5, 6.5, 2.05, 2.5, 'shed', 'd', { eaves: [2.05, 2.5] }]) },
   }],
 ]);
 

@@ -77,8 +77,8 @@ survey([594.13, 1309.23], [
   }],
   // Long blue-grey ranch: entry and picture pair south, two-car garage north.
   [469053877, [2425, 2431], {
-    style: siding('#a4b0c4', '#6f716e'),
-    fit: { foundation: found(.24, '#8f8f8a') },
+    style: siding('#93a4bb', '#8b8a86'),
+    fit: { foundation: found(.24, '#8f8f8a'), parts: sections(-0.0088, 239.25, [574.08, 1308.01, 30.9, 8.9, 2.35, 4, 'hip']) },
     add: [sash(.14, .86, null, .9, 1.1), door(.27, white, .56), lamp(.30),
       { ...sash(.36, 1.68, null, .86, 1.12), panes: [2, 2] }, garage(.48, 2.86, white),
       garage(.6, 2.86, '#4a4744'), sash(.86, .9, null, .9, 1.1),

@@ -1,6 +1,6 @@
 // Corrections to homes whose photo fit is baked into the area data (data2/*/area.json, course.json), found by
 // comparing every matched home with its street photo. Homes with a row of their own are corrected in that row.
-import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent, man } from './photo-kit.js';
+import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent, man, dormer } from './photo-kit.js';
 
 // Nineteen homes north of the square whose mapped outline takes in the open front porch.
 // Their photo fits were measured against the enclosed rooms: every front opening names the wall it stands on
@@ -179,6 +179,25 @@ const REVISED = new Map([
   // A white garage.
   [825, { views: [1059],
     style: { wallColour: '#efeee8', trim: '#f2f1ec', garage: { colour: '#f3f3ef' } } }],
+  // Brown shingles and a wide pale chimney on the peak.
+  [295, { views: [3269],
+    style: { roofColour: '#8c8078', wallColour: '#bfae9a' },
+    keep: f => f.kind !== 'chimney' && f.kind !== 'garage-door' && f.kind !== 'gable-vent',
+    add: [overhead(.52, 4.9, 2.14, 'front', '#a3948a', { panels: [8, 5] }), { kind: 'chimney', face: 'front', u: .5, at: 'ridge', material: 'brick', colour: '#b9a79c', w: 1.1, d: .8 }] }],
+  // A long gable over the front rooms, its right slope running on over a lean-to, and a lower gable behind.
+  [277327625, { views: [1491],
+    style: { wallColour: '#e8e7e2', roofColour: '#9c948c' },
+    parts: sections(-1.588, 216.72, [-372.15, 3423.38, 8.6, 16.5, 3.1, 5, 'gable', 'd', { eaves: [3.1, 3.85], ridgeAt: [-373.05, 3423.44] }], [-379.45, 3423.5, 6.4, 16.5, 2.5, 3.9, 'shed', 'd', { eaves: [3.9, 2.5] }], [-375.48, 3436.19, 13.7, 9.4, 2.3, 3.75, 'gable', 'd']),
+    keep: f => f.face === 'right' && f.kind !== 'garage-door' && f.u !== .523,
+    add: [kitDoor(.24, '#705041', .4), sash(.13, .9, null, .8, 1.3), sash(.5, .85, null, .8, 1.35), { ...sash(.36, .7, null, 3.4, .9), gable: true }, porch(.12, .4, 1.8, 'gable', 2, { postWidth: .12, roofRise: .8, roofTieIn: 1.2, gableSiding: true, colour: '#746658' }), overhead(.535, 4.2, 2.1, 'right', '#4a4744', { openDepth: 4 })] }],
+  // A steeper pyramid roof with a wide hipped dormer.
+  [349993376, { views: [5215],
+    parts: sections(-0.0178, 240.92, [409.01, 1423.78, 10.2, 10.3, 6.1, 10.6, 'hip']),
+    keep: f => f.kind !== 'dormer',
+    add: [dormer(.47, 3.0, 'hip', { pos: [413.06, 1423.8], wallHeight: 1.25, windowWidth: 1.75, windowHeight: .85, rise: .85, fascia: true, colour: '#aabfc3' })] }],
+  // The same brown shingles as its garage.
+  [301, { views: [3269],
+    style: { roofColour: '#8c8078', wallColour: '#bfae9a' } }],
 ]);
 
 export function reviseHome(b) {

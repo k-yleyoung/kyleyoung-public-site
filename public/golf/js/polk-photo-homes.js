@@ -64,17 +64,18 @@ plkSurvey('West Polk Street', [702.37, 1338.93], [
   // white posts, railings and lattice skirt to the west; black-shuttered
   // paired window under the east front gable.
   [671708179, [2467, 2465], {
-    style: plkSiding('#f0f0ea', '#7a6455'),
-    fit: { foundation: { height: .5, material: 'concrete', colour: '#8f8d86' } },
-    add: [plkPorch(.03, .4, 1.9, 'gable', 2, { roofRise: .8, railing: true, stepRails: true, postWidth: .13,
-        colour: plkWhite, postColour: plkWhite, deckColour: '#8c8880', gableMaterial: 'siding', gableColour: plkWhite, gableFill: true }),
-      plkDoor(.22, plkWhite, .5), plkLamp(.125), plkSash(.35, .72, plkCoal, 1.0, 1.25),
-      plkSash(.62, .78, plkCoal, 1.0, 1.25), plkSash(.8, .78, plkCoal, 1.0, 1.25),
-      plkVent(.7, 3.9), plkStack([672.9, 1319.4], 239.42, 6.6),
+    style: plkSiding('#f0f0ea', '#94776a'),
+    fit: { foundation: { height: .5, material: 'concrete', colour: '#8f8d86' }, parts: sections(1.5612, 239.55, [672.1, 1319.43, 9.2, 12.1, 3, 5.6, 'gable', 'd'], [671.76, 1326.38, 7.6, 2.4, 2.55, 4.55, 'gable', 'd'], [675.5, 1319.59, 3.2, 4.1, 3.05, 4.25]), roofOutline: [[667.44, 1313.42], [676.64, 1313.33], [676.68, 1317.53], [677.08, 1317.53], [677.12, 1321.63], [676.72, 1321.63], [676.75, 1325.43], [675.55, 1325.44], [675.57, 1327.54], [667.97, 1327.62], [667.95, 1325.52], [667.55, 1325.52]] },
+    add: [plkPorch(.03, .83, 2.1, 'main', 2, { surveyedSupports: true, eave: 2.3, datum: 239.55, stepAt: .4, postBase: { colour: '#ecebe4', material: 'concrete', width: .62, height: 1.15, toGrade: true }, railing: true, stepRails: false, postWidth: .36,
+        colour: plkWhite, postColour: plkWhite, deckColour: '#8c8880', skirt: 'lattice', skirtColour: '#efeee8' }),
+      plkSash(.24, .85, plkCoal, .95, 1.3), plkDoor(.5, plkWhite, .5), plkLamp(.42),
+      { ...plkSash(.74, 1.4, plkCoal, .95, 1.3), layout: 'double-vertical' },
+      plkVent(.5, 4.6), plkStack([672.9, 1319.4], 239.42, 6.6),
       plkDrain(.01), plkDrain(.99),
-      ...plkLights('left', [.3, .65], .86, 1.0, 1.25), ...plkLights('right', [.35, .7], .86, 1.0, 1.25)],
+      ...plkLights('left', [.3, .65], .86, 1.0, 1.25), plkSash(.2, .85, plkCoal, .95, 1.35, 'right'), { ...plkSash(.48, 1.4, plkCoal, .95, 1.35, 'right'), layout: 'double-vertical' }, plkSash(.77, .85, plkCoal, 1.55, .75, 'right')],
     planting: [plkBush(.48, 1.2, .9, '#4a6834', .8), plkBed(.6, 2.2, .7, 5, '#e08aa0', .5)],
     entryWalk: plkFootpath([[669.4, 1328.6], [669.4, 1331.5], [669.4, 1334.2]]),
+    outline: [[667.64, 1313.62], [676.44, 1313.53], [676.48, 1317.83], [676.88, 1317.83], [676.91, 1321.33], [676.51, 1321.33], [676.55, 1325.23], [667.75, 1325.32]],
   }],
 ]);
 

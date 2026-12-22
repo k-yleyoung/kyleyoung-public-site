@@ -83,18 +83,15 @@ esSurvey('Reynard Street', [973.08, 1915.77], [
   // a low shed roof on the north half: one sash, a wide pair, a white storm
   // door; a red board and one sash on the north wall.
   [345232009, [789, 790], {
-    style: esSiding('#e9e9e4', '#566b4d', '#eeeeea'),
-    fit: { ...esBase(.55, '#8f5544', 'brick'), outlineWalls: false, parts: [
-      { c: [988.3, 1925.8], w: 8.4, d: 7.8, angle: 1.602, eave: 3.35, ridge: 6.0, type: 'gable', ridgeDir: .031, datum: 233.709 },
-      { ...esBox([983.7, 1925.9], [988.3, 1929.7], 233.709, 3.35, 5.1, 'gable', 'ew', .031), roofColour: '#4f4e4b' },
-    ] },
+    style: esSiding('#e9e9e4', '#6f7d6a', '#eeeeea'),
+    fit: { ...esBase(.55, '#8f5544', 'brick'), parts: sections(-3.139, 234.0, [988.24, 1924.53, 5.4, 8.2, 3, 4.7, 'gable', 'w', { roofColour: '#6f7d6a' }], [988.03, 1927.88, 3.9, 8.6, 3.05, 4.95, 'gable', 'd', { roofColour: '#5d5b57' }], [983.34, 1924.27, 3.9, 1.6, 2.3, 2.8, 'shed', 'w', { eaves: [2.8, 2.3], roofColour: '#83705f' }]), wallEaves: 'split', roofOutline: [[992.35, 1921.84], [992.33, 1929.84], [983.73, 1929.82], [983.74, 1926.22], [982.54, 1926.22], [982.55, 1922.32], [984.15, 1922.32], [984.15, 1921.82]] },
     add: [esSash(.114, .5, null, .5, 1.4), esFramed(.301, 1.6, .38, 1.5, 'front', null, '#eeeeea'),
-      { ...esDoor(.509, '#f0f0ec', .55), w: .8 },
-      esPent([[984.19, 1922.1], [984.07, 1926.8], [983.47, 1926.8], [983.59, 1922.1]], [984.13, 1924.4], 236.8, [.55, 0],
-        '#7d6c5d', '#d9d6cf', 'metal'),
+      { ...esDoor(.47, '#f0f0ec', .55), w: .8 },
+      
       esSash(.894, .98, null, .55, 1.65), esGableLight(.8, .3, 3.2, .5),
       esPent([[984.06, 1927.0], [984.0, 1929.6], [983.5, 1929.6], [983.56, 1927.0]], [984.03, 1928.3], 237.05, [.5, 0], '#566b4d'),
       esSash(.41, .45, null, .7, 1.2, 'left'), { ...esCladding(.76, .8, 'wood', '#9c2f2c', 2.2, .4), face: 'left' }],
+    outline: [[992.15, 1922.04], [992.13, 1929.64], [983.93, 1929.62], [983.94, 1926.12], [982.74, 1926.12], [982.75, 1922.42], [984.15, 1922.42], [984.15, 1922.02]],
   }],
 ]);
 

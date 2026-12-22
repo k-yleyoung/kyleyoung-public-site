@@ -72,7 +72,7 @@ const homes = new Map([
     planting: [bed(.35, 4.88, .67, 3, '#cf983b')],
   }],
   [820, { camera: barnabas, views: [1057, 1058, 1083],
-    style: { wallColour: '#e2dcc8', roofColour: '#938877' },
+    style: { wallColour: '#eeebdf', roofColour: '#938877' },
     amend: f => f.kind === 'porch' ? { depth: 1.21, eaveDrop: .92, roofRise: .44, concreteColour: '#a28771' }
       : f.kind === 'window' && f.w > 1.5 ? { panes: [2, 1] } : stormDoor(f),
     add: [spout(.987), spout(.013), lamp(.572), sash(.174, .88, .93, 1.35, null, 'right'),

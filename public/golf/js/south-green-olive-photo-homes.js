@@ -7,6 +7,7 @@
 // u runs from the viewer's left while facing each wall. Green Street fronts
 // face south (north side of the street) or north (south side).
 import { frontage as sgoFrontage, applyStreetFit as sgoApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: sgoWhite, sash: sgoSash, door: sgoDoor, lamp: sgoLamp, drain: sgoDrain,
   porch: sgoPorch, picture: sgoPicture, garage: sgoGarage, bed: sgoBed, bush: sgoBush,
@@ -255,15 +256,15 @@ sgoSurvey('Olive Street', [-68.18, 3060.07], [
   // door behind a dark-stained deck with rails across the whole front and
   // steps off the east end. The roof is carried over the scanned back notch.
   [644034650, [1427, 1428], {
-    style: sgoHouse('#b6bfa5', '#6f675d'),
-    fit: { ...sgoBase(.5, '#8b8a84'), roofOutline: [[-68.8, 3046.3], [-56.6, 3046.6], [-56.5, 3034.8], [-68.5, 3034.6]],
-      parts: [{ heading: 'compass', c: [-62.6, 3040.6], w: 12.2, d: 11.7, angle: 1.594, type: 'gable', ridgeDir: 1.594, eave: 3.05, ridge: 4.35,
-        datum: 229.754 }] },
-    add: [{ ...sgoPicture(.227, 2.8, .7, 1.25), panes: [3, 1] }, sgoLamp(.623), { ...sgoDoor(.72, sgoWhite, .5), glass: true },
-      sgoPorch(.02, .99, 2.4, 'none', 0, { colour: '#4a3a2e', deckColour: '#5b4636', railing: true, stepSide: 'right',
+    style: sgoHouse('#b9bcaa', '#7d7468'),
+    fit: { ...sgoBase(.5, '#8b8a84'), roofOutline: [[-67.29, 3035.03], [-57.99, 3034.95], [-57.94, 3040.55], [-54.64, 3040.52], [-54.6, 3045.52], [-57.9, 3045.55], [-57.88, 3047.65], [-67.18, 3047.73]],
+      parts: sections(1.5622, 229.96, [-62.58, 3041.34, 9.3, 12.7, 2.75, 4.8], [-56.42, 3043.04, 3.6, 5, 2.5, 2.8, 'shed', 'd', { eaves: [2.8, 2.5] }]) },
+    add: [{ ...sgoSash(.22, 2.3, '#4b3a2e', .85, 1.2), layout: 'triple-vertical' }, sgoLamp(.5), { ...sgoDoor(.575, sgoWhite, .5), glass: true },
+      sgoPorch(.02, .725, 2.4, 'none', 0, { colour: '#40362f', deckColour: '#75675a', railing: true, stepSide: 'right',
         stepRails: true, stepRailColour: '#4a3a2e' }),
       sgoDrain(.01)],
     driveway: sgoDrive([[-54.6, 3046.0], [-54.6, 3051.5], [-54.6, 3057.5]], 3.2, 'gravel'),
+    outline: [[-66.98, 3035.33], [-58.28, 3035.25], [-58.24, 3040.75], [-54.94, 3040.72], [-54.9, 3045.32], [-58.2, 3045.35], [-58.18, 3047.35], [-66.88, 3047.43]],
   }],
   // Cream vinyl house with a brown shingle roof, east gable with a vent and
   // a hipped west end, dark grey shutters on three north sashes and one in

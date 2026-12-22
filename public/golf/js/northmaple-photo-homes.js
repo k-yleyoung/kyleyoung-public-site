@@ -50,12 +50,12 @@ nmSurvey('11th Street', [812.31, 1006.69], [
 nmSurvey('Maple Street', [698.93, 1035.13], [
   [56405436, [2389, 2387, 2393], {
     style: nmSiding('#d5c8b1', '#9b9b95'),
-    fit: { foundation: { height: .34, material: 'concrete', colour: '#a8a294' } },
-    add: [{ ...nmGarage(.3, 4.9, '#bcae98'), h: 2.15 }, nmLamp(.13), nmLamp(.475),
-      { ...nmCladding(.475, .5, 'brick', '#8c6f58', 2.1), face: 'front' },
-      { ...nmCladding(.5, .79, 'siding', '#d9ccb5', 2.1), vertical: true, face: 'front' },
-      nmDoor(.585, '#8b7760', .32), nmSash(.74, .72, null, .78, 1.24),
-      nmSash(.91, .86, null, .78, 1.24), nmDrain(.792), nmDrain(.985),
+    fit: { foundation: { height: .34, material: 'concrete', colour: '#a8a294' }, parts: sections(-0.0108, 244.67, [673.78, 1029.12, 9.9, 14.1, 2.35, 5.7, 'gable', 'd', { continuous: true }], [672.66, 1031.78, 5.4, 8.6, 4.3, 5.6, 'shed', 'd', { eaves: [4.3, 5.65], stepWalls: true }], [679.8, 1030.76, 3.9, 6.1, 2.3, 4.3, 'gable', 'd'], [677.41, 1036.33, 7.6, 11, 2.75, 2.95, 'flat']), wallEaves: 'split' },
+    add: [{ ...nmGarage(.265, 5.2, '#bcae98'), h: 2.15 }, nmLamp(.075), nmLamp(.44),
+      { ...nmCladding(.45, .475, 'brick', '#8c6f58', 2.1), face: 'front' },
+      { ...nmCladding(.48, .7, 'siding', '#d9ccb5', 2.2), vertical: true, face: 'front' },
+      nmDoor(.585, '#8b7760', .32), nmSash(.8, .72, null, .78, 1.24),
+      nmSash(.905, .86, null, .78, 1.24), nmDrain(.792), nmDrain(.985),
       ...lights('left', [.4, .62], .9, .8, 1.22), ...lights('right', [.4, .75], .9, .8, 1.22)],
     planting: [nmBush(.6, .8, 2.2, '#2f4a2a', 1.0), nmBed(.83, 4.6, 1.5, 7, '#e2b5c4', 1.1)],
     driveway: pave([[696.3, 1037.1], [690.2, 1037.1], [683.6, 1037.1]], [5.6, 5.4, 5.3]),

@@ -410,9 +410,9 @@ cbSurvey('Easton Street', [593.8, 1578.21], [
   // White vinyl garage under grey shingles, gable to the alley: two white
   // overhead doors, the south one with a row of lights (4357, 4359).
   [831593826, [4357, 4359], {
-    style: cbHouse('#ededea', '#6a6966', '#f4f4f0'),
-    add: [cbOverhead(.28, 2.1, 2.0, 'front', '#f2f2ee'), cbOverhead(.76, 2.2, 2.0, 'front', '#f2f2ee', { windows: true }),
-      cbDrain(.01), cbDrain(.99)],
+    style: cbHouse('#f0ede2', '#8c8983', '#f4f4f0'),
+    add: [cbOverhead(.27, 2.6, 2.05, 'front', '#f2f2ee', { windows: 3 }), cbOverhead(.73, 2.6, 2.05, 'front', '#f2f2ee', { windows: 3 }),
+      cbDrain(.01), cbDrain(.99)], fit: { parts: sections(3.1352, 234.79, [621.49, 1603.3, 7.2, 7, 2.45, 3.5, 'gable', 'd']) }, outline: [[624.67, 1599.98], [624.71, 1606.58], [618.31, 1606.62], [618.27, 1600.02]],
   }],
 ]);
 
