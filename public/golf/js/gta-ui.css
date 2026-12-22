@@ -545,7 +545,9 @@ body.gta-ui .minimap::after { border-radius: 0; background: rgba(8,9,9,.85); col
 body.gta-ui .city-players { border-radius: 0; color: #d9d9d2; background: rgba(8,9,9,.72); }
 
 /* The history caption (local-911.js, which gives it no class) waits while a menu, the map or a phone's screen is open. */
-body.gta-ui:has(.overlay:not([hidden]), .rh-overlay:not([hidden])) > div[style*="z-index: 1004"], body.gta-ui.touch:is(.ph-out, :has(.cw-wheel.open)) > div[style*="z-index: 1004"] { visibility: hidden; }
+body.gta-ui:has(.overlay:not([hidden]), .rh-overlay:not([hidden])) > div[style*="z-index: 1004"], body.gta-ui.touch:is(.ph-out:not(.ph-above), :has(.cw-wheel.open)) > div[style*="z-index: 1004"] { visibility: hidden; }
+/* A touch screen with the phone out: the banner stands above the phone, left of its close button, or waits when there is no room. */
+body.gta-ui.touch.ph-out.ph-above > .city-banner { top: calc(8px + var(--safe-t)) !important; left: calc(50vw - 26px) !important; max-width: calc(100vw - 76px) !important; padding-block: 4px !important; }
 
 /* ---------- 10. Wasted / Busted ------------------------------------------------------------- */
 body.gta-ui .pz-outcome { background: transparent; }
@@ -667,8 +669,6 @@ body.gta-ui .rh-drift { border-radius: 0 !important; background: rgba(8,9,9,.78)
   body.gta-ui .gta-actions { grid-template-columns: 1fr; }
 }
 /* Narrow windows: messages sit beside the objective, then under it. */
-/* The city's caption keeps clear of the objective on the left and the ammunition on the right. */
-@media (min-width: 1041px) { body.gta-ui:not(.touch) > div[style*="z-index: 1004"] { width: max-content; max-width: min(640px, calc(100vw - 750px)) !important; } }
 @media (max-width: 1240px) { body.gta-ui:not(.touch) .rh-notice { left: calc(376px + var(--safe-l)); transform: none; max-width: calc(100% - 560px); } }
 @media (max-width: 860px) { body.gta-ui:not(.touch) .rh-notice { left: 50%; top: 32%; transform: translateX(-50%); max-width: calc(100% - 48px); } }
 @media (max-width: 720px) {
@@ -731,7 +731,6 @@ body.gta-ui.touch .rh-notice { left: 50%; top: calc(64px + var(--safe-t)); max-w
   /* Stick on the right: the buttons come up the left side, so the objective moves over to the right, between the radar and the stick. */
   body.gta-ui.touch #roam-hud:has(> .tc-lefty) .rh-job { position: fixed; left: auto; right: calc(12px + var(--safe-r)); top: calc(134px + var(--safe-t)); width: 216px; }
   body.gta-ui.touch .ph-hint { bottom: auto; top: calc(136px + var(--safe-t)); } /* above the driving and golf buttons */
-  body.gta-ui > div[style*="z-index: 1004"] { top: calc(136px + var(--safe-t)) !important; width: max-content; max-width: min(290px, 44vw) !important; font-size: 0.8125rem !important; padding: 6px 12px !important; }
   body.gta-ui.touch > div[style*="z-index: 1004"] { top: calc(104px + var(--safe-t)) !important; max-width: calc(100vw - 2 * (262px + var(--safe-l))) !important; }
 }
 @media (max-height: 560px) {
