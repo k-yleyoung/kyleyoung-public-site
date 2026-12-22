@@ -6,8 +6,8 @@
 // building's finish is worked out when its mesh first asks for it.
 const REACH = 240, CELL = 120, KEEP = 20, SPAN = 128;
 const slot = v => clamp(Math.floor(v / CELL) + 48, 2, SPAN - 3);
-const HOUSE = 0, YARD = 1, WORKS = 2, SHOP = 3;
-const POOL = { house: HOUSE, garage: YARD, shed: YARD, industrial: WORKS, commercial: SHOP };
+const HOUSE = 0, YARD = 1, WORKS = 2, SHOP = 3, HALL = 4;
+const POOL = { house: HOUSE, garage: YARD, shed: YARD, industrial: WORKS, commercial: SHOP, school: HALL, church: HALL, civic: HALL, hospital: HALL };
 const WALLS = { siding: 'siding', wood: 'wood', board: 'wood', brick: 'brick', 'variegated-brick': 'brick', stone: 'stone', metal: 'metal',
   stucco: 'stucco', block: 'block' };
 const hex = c => typeof c === 'string' && c.length === 7 && c.charCodeAt(0) === 35;
@@ -46,7 +46,9 @@ function shapeOf(b) {
     rise: Math.max(0, (b.ridge ?? height) - height), wide, u0,
     trailer: Math.min(wide, deep) < 6.2 && Math.max(wide, deep) > 2.4 * Math.min(wide, deep) };
 }
-const sizeClass = (kind, s) => kind === HOUSE ? s.trailer ? 0 : s.height >= 5 ? 1 : s.area < 95 ? 2 : s.area < 140 ? 3 : s.area < 210 ? 4 : s.area < 420 ? 5 : 6
+/** Which public buildings belong together. The atlas files most churches under civic. */
+const hall = b => b.kind === 'church' || /church|chapel|temple|worship|prayer/i.test(b.name ?? '') ? 'church' : b.kind;
+const sizeClass = (kind, s) => kind === HALL ? 0 : kind === HOUSE ? s.trailer ? 0 : s.height >= 5 ? 1 : s.area < 95 ? 2 : s.area < 140 ? 3 : s.area < 210 ? 4 : s.area < 420 ? 5 : 6
   : kind === YARD ? s.area < 32 ? 0 : 1 : s.area < 350 ? 0 : 1;
 
 /** True where the main roof is steep enough for dormers and slopes towards the street. */
@@ -59,7 +61,7 @@ function streetSlope(b, s) {
 function evidence(b) {
   const s = b.style, wall = WALLS[s.wall];
   if (!wall || !hex(s.wallColour)) return null;
-  const e = { ...shapeOf(b), wall, wallColour: s.wallColour, trim: hex(s.trim) ? s.trim : '#eeeeea', metalRoof: s.roofMaterial === 'metal',
+  const e = { ...shapeOf(b), hall: hall(b), name: b.name, wall, wallColour: s.wallColour, trim: hex(s.trim) ? s.trim : '#eeeeea', metalRoof: s.roofMaterial === 'metal',
     form: s.form, wall2: ['lower', 'gables', 'upper'].includes(s.wall2?.where) && WALLS[s.wall2.material] && hex(s.wall2.colour)
       ? { where: s.wall2.where, material: WALLS[s.wall2.material], colour: s.wall2.colour } : null };
   e.slope = streetSlope(b, e);
@@ -114,9 +116,23 @@ function evidence(b) {
 }
 
 const NEVER = ['fit', 'frontage', 'venue', 'photoVenue', 'nightclub', 'campusExterior', 'golfClub', 'locustRow', 'washingtonSouth', 'walnutRow', 'civicBlock', 'cherryBlock'];
+/**
+ * Styles written by rule before there were photos. Of 205 such houses since photographed, storeys were right for 98 percent,
+ * but the wall for only 51 and its colour for 38: roofs, storeys and mapped drives are kept, the finishes are drawn afresh.
+ */
+const guessed = b => (b.style?.source === 'rule' || b.style?.source === 'aerial') && (b.kind === 'house' || POOL[b.kind] === HALL);
+const GUESSES = ['wall', 'wallColour', 'wall2', 'trim', 'roofMaterial', 'frontGable', 'porch', 'porchPosts', 'columns', 'chimney', 'chimneySide', 'chimneyDir',
+  'bay', 'bayDir', 'dormers', 'door', 'shutters', 'windows', 'frontWindows', 'upperWindows', 'details'];
+const HALL_GUESSES = ['wall', 'wallColour', 'wall2', 'trim', 'roofMaterial'];
+function withoutGuesses(b) {
+  const style = { ...b.style };
+  for (const key of b.kind === 'house' ? GUESSES : HALL_GUESSES) delete style[key];
+  if (b.kind === 'house' && !b.driveway && !b.driveways) delete style.garage;
+  return style;
+}
 /** A building whose look is still a guess: no photo, survey note, fitted features or named frontage. */
 export function unseen(b) {
-  return POOL[b.kind] !== undefined && b.poly?.length > 2 && !b.style?.source && !NEVER.some(key => b[key]);
+  return POOL[b.kind] !== undefined && b.poly?.length > 2 && (!b.style?.source || guessed(b)) && !NEVER.some(key => b[key]);
 }
 
 // The parts of town were built decades apart, so each has its own pool for the streets where matched homes are few:
@@ -129,11 +145,12 @@ class Evidence {
   constructor() {
     this.seen = [];
     this.houses = [];
+    this.halls = [];
     this.cells = null;
   }
 
   index() {
-    this.cells = [HOUSE, YARD, WORKS, SHOP].map(() => new Array(SPAN * SPAN));
+    this.cells = [HOUSE, YARD, WORKS, SHOP, HALL].map(() => new Array(SPAN * SPAN));
     this.pools = this.cells.map(() => Array.from({ length: DISTRICTS }, () => []));
     this.all = this.cells.map(() => []);
     this.corners = this.houses.flatMap(b => b.poly[0]);
@@ -236,7 +253,8 @@ function likelyHome(b, s, town) {
   const drive = drives().get(id), room = s.wide > 6.5 && !big && out.form !== 'mobile';
   const wants = drive === undefined ? false : drive >= 0 ? true : (pick(around, id, 6, e => e.garage != null)?.garage ?? 0) > 0;
   out.garage = { type: 'none', doors: 0, wide: false, side: 'right', faces: 'street', colour: '#eeeeea' };
-  if (wants && room) {
+  if (b.style?.garage) out.garage = b.style.garage; // it agrees with a mapped drive
+  else if (wants && room) {
     const like = build.garage > 0 ? build : pick(around, id, 7, e => e.garage > 0), width = like?.garage ?? 4.9, at = drive >= 0 ? drive : chance(id, 8) < .5 ? 1 : 8;
     const pair = width >= 4.3 && s.wide > 9.5;
     out.garage = { type: 'attached', doors: width >= 6.9 && s.wide > 16 ? 3 : pair && (like?.garageDoors ?? 1) > 1 ? 2 : 1,
@@ -253,6 +271,24 @@ function likelyHome(b, s, town) {
   out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, s.area > 600 ? 2 : busy ? 3 : 6);
   if (two) out.upperWindows = clamp(Math.round(.2 * s.wide), 1, busy ? 2 : 4);
   if (b.roof !== 'flat' && (out.form === 'mobile' || out.wall === 'metal' && paint.metalRoof || chance(id, 12) < metalRoof(around, b.style?.roofColour, .13))) out.roofMaterial = 'metal';
+  return out;
+}
+
+/** Schools, churches, civic buildings and clinics: the walls and trim of a matched one, and one choice for a whole campus. */
+function likelyHall(b, s, town) {
+  const campus = [b], rest = town.halls.filter(o => o !== b && hall(o) === hall(b));
+  for (const at of campus) for (let i = rest.length; i--;) { // each building reached from the last, so all of them see the same campus
+    if (Math.hypot(rest[i].poly[0][0] - at.poly[0][0], rest[i].poly[0][1] - at.poly[0][1]) < 140) campus.push(...rest.splice(i, 1));
+  }
+  const lead = campus.reduce((a, o) => shapeOf(o).area > shapeOf(a).area ? o : a), names = new Set(campus.map(o => o.name).filter(Boolean)), given = WALLS[b.style?.wall];
+  town.around(HALL, s); // sorts the matched buildings, if nothing has yet
+  const kin = town.all[HALL].filter(e => e.hall === hall(b) && e.area > 200), same = kin.filter(e => e.wall === given), like = same.length ? same : kin;
+  if (!like.length) return null;
+  const at = shapeOf(lead), weights = like.map(e => (names.has(e.name) || Math.hypot(e.x - at.x, e.z - at.z) < 150 ? 25 : 1) / (1 + ((e.size - at.size) / .4) ** 4));
+  let left = chance(lead.id, 1) * weights.reduce((a, w) => a + w, 0), donor = like.at(-1);
+  for (let i = 0; i < like.length; i++) if ((left -= weights[i]) < 0) { donor = like[i]; break; }
+  const out = { wall: donor.wall, wallColour: donor.wallColour, trim: donor.trim, wall2: null };
+  if (b.roof !== 'flat' && s.area <= 600) out.roofMaterial = chance(lead.id, 12) < metalRoof({ near: [], weights: [] }, b.style?.roofColour, .25) ? 'metal' : 'shingle';
   return out;
 }
 
@@ -286,31 +322,35 @@ class Likely {
   get style() {
     if (this.#style === undefined) {
       const b = this.#building, kind = POOL[b.kind], s = shapeOf(b);
-      this.#style = kind === HOUSE ? likelyHome(b, s, this.#town) : likelyOutbuilding(b, s, this.#town, kind);
+      this.#style = kind === HOUSE ? likelyHome(b, s, this.#town) : kind === HALL ? likelyHall(b, s, this.#town) : likelyOutbuilding(b, s, this.#town, kind);
     }
     return this.#style;
   }
 }
 
-/** Give every unseen house, outbuilding, works and shop a likely finish. Returns how many were given one. */
+/** Give every unseen house, outbuilding, works, shop and public building a likely finish. Returns how many were given one. */
 export function likelyStyles(course) {
   const town = new Evidence(), guesses = [];
   for (const b of course.buildings ?? []) {
     if (POOL[b.kind] === undefined || !(b.poly?.length > 2)) continue;
     if (b.kind === 'house') town.houses.push(b);
+    else if (POOL[b.kind] === HALL) town.halls.push(b);
     if (b.style?.source === 'seen') town.seen.push(b);
     else if (unseen(b)) guesses.push(b);
   }
   if (!town.seen.length) return 0;
-  for (const b of guesses) b.likely = new Likely(b, town);
+  for (const b of guesses) {
+    if (guessed(b)) b.style = withoutGuesses(b);
+    b.likely = new Likely(b, town);
+  }
   return guesses.length;
 }
 
-// Attached garages read from the drives in the aerial photos (0.33 m a pixel). A detector trained on the photo-matched
-// homes found the paved strip from the road to the front wall; held-out homes agree on garage or none 82 percent of the
-// time and on its side 83 percent. Each entry is a letter and the step from the last building id in base 36: A to J, the
-// garage's place along the front in tenths from the viewer's left; K, hidden by trees or no road in front, so the neighbours
-// decide. A house not listed shows no drive to its front wall.
+// Attached garages read from the drives in the aerial photos (0.33 m a pixel) by tools/golf/driveways.py, which rebuilds
+// this table. Trained on the photo-matched homes, it tells garage or none rightly for 83 percent of held-out homes and
+// the garage's place for 82. Each entry is a letter and the step from the last building id in base 36: A to J, the garage's
+// place along the front in tenths from the viewer's left; K, hidden by trees or no road in front, so the neighbours decide;
+// L and M, a garage in the left or right side wall, each confirmed by eye. A house not listed shows no drive to its front wall.
 let table = null;
 function drives() {
   if (table) return table;

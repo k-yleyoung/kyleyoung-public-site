@@ -58,7 +58,13 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   // Homes that no photo shows yet are found by shape, never by id, so any of them can be photo-matched at any time.
   // Garages of generated homes follow the drives in the aerial photo (neighbour-style.js).
   const area=p=>Math.abs(p.reduce((a,[x,z],i)=>{const [u,v]=p[(i+1)%p.length];return a+x*v-u*z;},0)/2);
-  const open=world.course.buildings.filter(b=>b.kind==='house'&&b.likely&&!b.fit&&!b.entryWalk&&!b.driveways);
+  // Farmhouses and back-lot homes have no street within reach of a walk or a drive.
+  const street=b=>{
+    const x=b.poly.reduce((a,p)=>a+p[0],0)/b.poly.length,z=b.poly.reduce((a,p)=>a+p[1],0)/b.poly.length;
+    for(let d=6;d<34;d++) if(world.surfaceAt(x+Math.sin(b.front)*d,z-Math.cos(b.front)*d)===SURFACE.ROAD) return true;
+    return false;
+  };
+  const open=world.course.buildings.filter(b=>b.kind==='house'&&b.likely&&!b.style?.source&&!b.door&&!b.fit&&!b.entryWalk&&!b.driveways&&street(b));
   const drive=b=>b.likely.style.garage.type==='attached';
   const shapes={
     'small ranch with a drive':b=>drive(b)&&b.height<4&&b.roof!=='flat'&&area(b.poly)<200,
@@ -68,6 +74,7 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
     'tall flat roof, no drive':b=>!drive(b)&&b.height>=5&&b.roof==='flat',
   };
   const sampled=new Set();
+  let all=0,complete=0;
   for (const [name,shape] of Object.entries(shapes)) {
     const homes=open.filter(shape);
     const wanted=[MAT.WALK_SLAB,MAT.MULCH,MAT.PORCH_LAMP,...(name.endsWith('no drive')?[]:[MAT.DRIVE_SLAB])];
@@ -76,8 +83,9 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
       if(name.endsWith('no drive')) assert.ok(!mat.includes(MAT.DRIVE_SLAB),b.id+' drive');
       return wanted.every(m=>mat.includes(m));
     });
-    // Trees, slopes and corner lots take the walk or the drive from some of them.
-    if(homes.length>=12) assert.ok(whole.length/homes.length>.2,`${name}: ${whole.length} of ${homes.length}`);
+    // Trees, slopes and corner lots take the walk or the drive from some, and one home in five has no bed.
+    if(homes.length>=12) assert.ok(whole.length,`${name}: none of ${homes.length}`);
+    all+=homes.length; complete+=whole.length;
     for(const b of whole.slice(0,3)) {
       sampled.add(b.id);
       const buf=build(b);
@@ -87,6 +95,7 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
     }
   }
   assert.ok(sampled.size>=5,String(sampled.size));
+  assert.ok(complete/all>.35,`${complete} of ${all}`);
 });
 
 test('a front walk cannot cross a trunk, another building, a drop or water',()=>{
