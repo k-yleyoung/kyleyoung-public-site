@@ -729,6 +729,8 @@ export class RoamNet {
     }
     const r = this.remote.get(msg.from);
     if (!r?.connected) return;
+    if (msg.k === 'tg') { this.roam.emit?.('remote-together', { msg, remote: r }); return; } // together.js checks it
+    if ((msg.k === 'inv' || msg.k === 'inv-re') && this.social?.isBlocked(r.socialId)) return;
     if (msg.k === 'appearance') {
       if (validLook(msg.look)) { r.look = msg.look.slice(); r.wardrobe = cleanStyle(msg.style); r.person = null; }
     } else if (msg.k === 'golf-pose') {
@@ -936,6 +938,7 @@ export class RoamNet {
     const p = roam.wire();
     p[9] |= (roam.heatState?.level ?? 0) << 2;
     const mode = roam.player.mode;
+    if (roam.together?.ride.wire(p)) return p; // in somebody else's car, or a cab
     if (mode === 'foot' && roam.player.armed) {
       // On foot the seat byte is spare. Old clients ignore it and old senders leave it at -1.
       const slot = HELD_WEAPONS.indexOf(poseClass(roam.loadout?.weapon)); // a revolver holds like a pistol, an SMG or scoped rifle like the rifle
@@ -1211,6 +1214,7 @@ export class RoamNet {
         if (distance > NET.drawMetres) continue;
         const who = r.person ??= { ...r.wardrobe, id: 'remote:' + r.id };
         who.look = r.look;
+        who.greeting = who.danceBeat = undefined; // of an emote in an earlier frame
         const v = r.vehicleId ? roam.vehicles.get(r.vehicleId) : null;
         let y = d.y;
         if (r.golfStage === GOLF_STAGE.address || r.golfStage === GOLF_STAGE.flight) {
@@ -1253,15 +1257,17 @@ export class RoamNet {
           who.weapon = weapon ?? (standing ? r.carry ?? null : null);
           who.reloadProgress = reloadProgress;
           who.ringPose = !weapon && standing && r.carry ? roam.arms?.remotePose?.(r) : undefined;
+          Object.assign(who, roam.together?.theirs(r, anim)); // a wave, a dance (emotes.js)
           people.add(who);
         }
         tag(r, v?.x ?? d.x, y + 2.15, v?.z ?? d.z);
       }
+      roam.together?.ride.draw(people, tags);
     }
     if (golfers.length > 1) golfers.sort((a, b) => a.distance - b.distance);
     roam.game?.drawObservedGolfers?.(golfers.slice(0, MAX_GOLF_OBSERVERS), roam.time);
     for (const g of golfers) roam.game?.observers?.get(g.id)?.person(people, g.who); // golfer.js
-    this.tags?.update(tags, roam.player);
+    this.tags?.update(tags, roam.player, roam.camera?.position);
   }
 
   // ---------- golf with others ----------
@@ -1387,14 +1393,18 @@ export class RoamNet {
 
   // ---------- for the panel and debugging ----------
 
-  mapPeers() { return this.online ? this.remotes().filter(p => this.roam.world.inBounds(p.x, p.z)) : []; }
+  mapPeers() {
+    if (!this.online) return [];
+    const list = this.remotes().filter(p => this.roam.world.inBounds(p.x, p.z));
+    return this.roam.together?.mapPeers(list) ?? list;
+  }
 
   /** Remote players with drawn positions. */
   remotes() {
     const out = [];
     for (const r of this.remote.values()) {
       if (!r.connected || !r.drawn || !r.state) continue;
-      out.push({ id: r.id, name: r.name, color: r.color, x: cm(r.drawn.x), y: cm(r.drawn.y), z: cm(r.drawn.z), heading: mrad(r.drawn.heading), mode: MODE_NAMES[r.state.mode],
+      out.push({ id: r.id, name: r.name, color: r.color, x: cm(r.drawn.x), y: cm(r.drawn.y), z: cm(r.drawn.z), heading: mrad(r.drawn.heading), mode: this.roam.together?.ride.riders.has(r.id) ? 'vehicle' : MODE_NAMES[r.state.mode],
         anim: r.state.anim, protected: r.state.protected, vehicleId: r.vehicleId });
     }
     return out;

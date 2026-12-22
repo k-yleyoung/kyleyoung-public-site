@@ -4,8 +4,8 @@
 //   instanceColor  summer leaf colour
 //   aTreeSeason    autumn colour (rgb) and timing (0 early .. 1 late)
 //   aBark          bark colour (rgb) and bark style (BARK_STYLES index)
-//   aTree          ground height, tree height, sway phase, flags (1 conifer, 2 redbud, 4 crabapple, 8 keeps brown
-//                  leaves) plus 16 x fire damage level (0..15, see setTreeBurn)
+//   aTree          ground height, tree height, sway phase, flags (1 conifer, 2 redbud, 4 crabapple, 6 pear, 8 keeps
+//                  brown leaves) plus 16 x fire damage level (0..15, see setTreeBurn)
 import * as THREE from 'three';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { ATMOSPHERE_GLSL, GROUND_AMBIENT, GROUND_SUN, NOISE_GLSL } from './terrain.js';
@@ -74,13 +74,16 @@ void main() {
   if (aFoliage > -1.5) {
     float speed = uVegWind.z;
     float flex = aWind.y * aWind.y;
-    float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283;
+    // Every limb has its own beat, which slows and quickens.
+    float bt = (uVegTime + aTree.z * 23.) * (1.7 + aWind.z * 1.4) + aWind.z * 6.283 + 1.2 * sin(uVegTime * .37 + aWind.z * 19. + aTree.z * 7.);
     float reach = min(max(aTree.y, 2.), 22.);
     float amp = speed * (.008 + .016 * gust) * flex * reach * .06;
     wp.xz += uVegWind.xy * amp * (.55 + .45 * sin(bt)) + vec2(-uVegWind.y, uVegWind.x) * amp * .35 * sin(bt * .83 + 2.);
     wp.y += amp * .45 * sin(bt * 1.27 + 1.);
     if (aWind.w > 0.) {
-      float flutter = aWind.w * (.006 + .005 * speed) * (.5 + gust) * sin(uVegTime * (6.5 + 5. * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
+      // Ripples cross the crown downwind: some sprays shiver while others hang still.
+      float ripple = .5 + .5 * sin(uVegTime * 1.37 - dot(wp.xz, uVegWind.xy) * .6 + wp.y * .37 + aTree.z * 6.283);
+      float flutter = aWind.w * (.004 + .005 * speed) * (.35 + .55 * gust + .9 * ripple * ripple) * sin(uVegTime * (4.3 + 3.4 * aSeed) + aSeed * 40. + dot(wp.xz, vec2(1.7, 1.3)));
       wp.xz += uVegWind.xy * flutter;
       wp.y += flutter * 1.4;
     }
@@ -92,6 +95,9 @@ void main() {
   vKind = aFoliage;
   vSeed = aFoliage > .5 ? aSeed : aTree.z;
   vLeafUv = uv;
+  // Sprays are drawn once and grow with the crown. On a broad one more and more of them show the clump cell
+  // (two rows down the atlas), the same leaves at six tenths of the size, so a big tree has more leaves, not bigger ones.
+  if (aFoliage > .5 && aFoliage < 1.5 && uv.y < .5 && aSeed < smoothstep(3.6, 6.6, length(axes[0]))) vLeafUv.y += .5;
   // Turn the crown gradient with the instance before testing the world sun.
   vLocal = mat3(modelMatrix) * axes * (position + vec3(0., .25, 0.));
   vWorld = wp.xyz;
@@ -198,6 +204,9 @@ vec3 finishColour(vec3 col, vec3 pigment, vec3 normal, float dist, bool leafCard
 
 const TREE_FRAGMENT = /* glsl */ `
 uniform sampler2D tLeafAtlas;
+// Skylight on a leaf deep inside the crown and what an open one gains; sun on a lit leaf.
+const vec2 LEAF_SKY = vec2(.2, 1.24);
+const float LEAF_SUN = 3.6;
 varying vec3 vCol, vN, vLocal, vWorld, vBark, vAutumn;
 varying vec4 vSeason;
 varying vec2 vLeafUv, vLod;
@@ -211,9 +220,9 @@ void main() {
   }
   // The chase camera may pass through a crown. Keep roadside trunks solid at sidewalk distance.
   bool trunk = vKind < -1.5;
-  if (dist < (trunk ? 1.75 : 4.15)) {
+  if (dist < (trunk ? 1.75 : 2.3)) {
     float near = pixelNoise(gl_FragCoord.yx + 19.7);
-    if (near > (trunk ? (dist - .71) / 1.04 : (dist - 2.4) / 1.75)) discard;
+    if (near > (trunk ? (dist - .71) / 1.04 : (dist - 1.1) / 1.2)) discard;
   }
 
   vec3 normal = normalize(vN);
@@ -223,52 +232,52 @@ void main() {
   vec3 pigment;
   float translucent = 0.;
   float ao = vShade;
-  // The crown hull (kind 3): a solid body of leaves inside the cards.
+  float leafId = .5;
+  vec3 leafN = normal;
+  // The crown hull (kind 3): the shaded foliage deep inside the crown.
   bool hull = vKind > 2.5;
   float gap = 0.;
-  // Light the leaf masses mostly by the whole crown's roundness (from the crown centre),
-  // so neighbouring masses shade alike; their own normal only frays their outlines.
-  vec3 massN = normal;
+  vec3 massNormal = normal;
+  // 1 within a few metres, where single leaves show, 0 where a spray is a few pixels.
+  float close = 1. - smoothstep(8., 42., dist);
+  vec3 faceN = leafCard ? normalize(cross(dFdx(vWorld), dFdy(vWorld))) : normal;
   if (hull) normal = normalize(mix(normalize(vLocal * vec3(1., 1.25, 1.)), normal, .3));
   if (leafCard) {
     vec2 leafUv = vLeafUv;
     vec4 leaf;
     if (hull) {
-      // The leaf masses take their leaves from the crown's own space, projected in the plane
-      // of each face, so no face shows its leaves stretched into streaks; the faces' seams
-      // lie on their frayed edges. A mirrored wave tiles the clump cell's dense middle
-      // about every 0.8 m.
+      // The dark foliage inside the crown takes its leaves from the crown's own space, in the
+      // plane of each face. A mirrored wave tiles the clump cell's dense middle.
       vec2 cell = floor(vLeafUv * 4.) * .25;
-      vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
       vec3 across = normalize(abs(faceN.y) < .9 ? cross(faceN, vec3(0., 1., 0.)) : cross(faceN, vec3(1., 0., 0.)));
       vec2 q = vec2(dot(vLocal, across), dot(vLocal, cross(faceN, across))) * 1.25 + vSeed * 7.;
+      // Bent out of its grid: the clump's holes would otherwise line up as rows of dots at 40 to 80 m.
+      q += .5 * sin(q.yx * .73 + vSeed * 9.) + .15 * sin(q.yx * 1.9 + 2.);
       leaf = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q, 2.) - 1.))), -.35);
-      leafUv = vLocal.xz;
+      leafUv = q;
     } else {
-      leaf = texture2D(tLeafAtlas, leafUv, -.35);
+      // The leaves of one spray stir against each other in the wind.
+      leafUv += (.0002 + .0014 * min(1., uVegWind.z * .16)) * close
+        * vec2(sin(uVegTime * (1.7 + 1.3 * vSeed) + leafUv.y * 97. + vSeed * 41.), sin(uVegTime * (2.3 + 1.1 * vSeed) + leafUv.x * 83. + vSeed * 23.));
+      leaf = texture2D(tLeafAtlas, leafUv, -.6);
     }
     float id = leaf.g;
     bool twig = leaf.a > .5;
     if (hull) {
-      // Never see-through: gaps in the leaf texture read as deeper foliage. Toward the rim of
-      // each mass, where it turns away from the view, ever more of the leaves' own outline
-      // is cut out, so no mass ends in a straight edge.
-      gap = 1. - smoothstep(.3, .6, leaf.r);
-      // Distance to the nearest edge of this face (0 on it, 1 in the middle), from the
-      // face's own corner coordinates, and how far the face itself turns from the view.
+      // From under the tree the crown is open: this layer goes leaf by leaf as the viewer
+      // comes near, and always frays toward its faces' edges and its own rim.
       vec2 bc = (vLeafUv - floor(vLeafUv * 4.) * .25) / .25 - .28;
       float edge = clamp(3. * min(min(bc.x, bc.y), .44 - bc.x - bc.y) / .44, 0., 1.);
-      vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-      float turned = 1. - abs(dot(faceN, V));
-      float cut = max(smoothstep(.42, .92, 1. - abs(dot(massN, V))),
-                      (1. - smoothstep(0., .55, edge)) * smoothstep(.15, .75, turned));
-      // Up close a mass is no flat sheet: the gaps between its leaves open, showing the
-      // darker far side of the mass and the masses behind it, as in the photos of near crowns.
-      cut = max(cut, .55 * (1. - smoothstep(16., 40., dist)));
-      if (leaf.r < cut * 1.15) discard;
-      if (twig || id < .004) id = fract(sin(dot(floor(leafUv * 40.), vec2(12.9898, 78.233))) * 43758.5453);
+      gap = (1. - smoothstep(.3, .6, leaf.r)) * (1. - .7 * smoothstep(30., 75., dist));
+      // Whole leaves drop out, by their own id, in drifts that wander over the face.
+      id = fract(leaf.g + .5 * sin(leafUv.x * 1.7 + 1.3 * sin(leafUv.y * 1.1)) + .5 * sin(leafUv.y * 2.3 + vSeed * 19.));
       twig = false;
-    } else if (leaf.r < mix(.52, .36, smoothstep(12., 80., dist))) discard;  // empty parts of the card
+      bool band = flagBit(vFlags, 1.) > .5;
+      float solid = band ? .9 : .85 * smoothstep(18., 70., dist);
+      float cut = max(1. - solid, smoothstep(.35, .95, 1. - abs(dot(massNormal, V))) * (band ? .6 : 1.));
+      if (!band) cut = max(cut, .8 * (1. - smoothstep(0., .5, edge)));
+      if (id < cut * 1.05 || leaf.r < cut * .9) discard;
+    } else if (leaf.r < (twig ? mix(.22, .45, vSeason.x) : mix(.5, .45, smoothstep(20., 90., dist))) + 1.3 * (1. - smoothstep(.05, .24, abs(dot(faceN, V))))) discard;  // sky between the leaves; no edge-on streaks
     float alive = vSeason.x;
     float kept = flagBit(vFlags, 8.) > .5 ? (1. - alive) * .4 * (1. - vBurn) : 0.;
     bool flowering = flagBit(vFlags, 2.) + flagBit(vFlags, 4.) > .5;
@@ -277,13 +286,13 @@ void main() {
     bool bloom = flowering && !green && id < vSeason.z * .92;
     if (!twig && !green && !brown && !bloom) discard;
     // B holds each leaf's light and relief, about .65 on average.
-    float relief = clamp(.36 + leaf.b, .62, 1.32);
+    float relief = hull ? .9 : clamp(.12 + 1.45 * leaf.b, .3, 1.75);
     if (twig) {
       // Bare twigs read as a fine grey-brown haze, not black specks.
-      if (alive < .5 && leaf.r < .62) discard;
-      pigment = vBark * .95 * relief;
+      pigment = vBark * mix(1.05, .6, alive);
     } else if (bloom) {
-      vec3 flower = flagBit(vFlags, 2.) > .5 ? vec3(.62, .12, .38) : vec3(.92, .74, .8);
+      // Redbud magenta, crabapple pink, and white for the pears (both flags).
+      vec3 flower = flagBit(vFlags, 2.) < .5 ? vec3(.92, .74, .8) : flagBit(vFlags, 4.) > .5 ? vec3(.9, .9, .84) : vec3(.62, .12, .38);
       pigment = flower * (.85 + .3 * fract(id * 9.1)) * relief;
       translucent = .5;
     } else if (brown) {
@@ -301,19 +310,19 @@ void main() {
                      : mix(pigment, vec3(.16, .09, .035) * relief, smoothstep(0., .45, vBurn) * .85);
       translucent *= 1. - vBurn;
     }
-    // Outer sprays are lit; inner ones sit in the shade of the crown.
-    ao *= mix(.88, 1.06, leaf.b);
     if (hull) {
-      // The leaf masses are the crown's inner, shaded layer behind the sprays. Clumps of a
-      // metre or two, lit and shaded in turn, break up the masses' large faces.
-      vec3 c = vLocal + vSeed * 13.;
-      float clump = .5 + .25 * sin(dot(c, vec3(1.9, 1.3, -1.6))) * sin(dot(c, vec3(-1.2, 2.1, 1.4)))
-                       + .25 * sin(dot(c, vec3(3.7, -2.9, 2.3)) + 1.3);
-      pigment *= mix(.94, .66, gap);
-      ao *= mix(.94, .72, gap) * mix(.74, 1.12, clump);
-      // The inside of a mass, seen through its gaps, is in the crown's own shade.
-      if (!gl_FrontFacing) ao *= .6;
-      translucent *= .35;
+      pigment *= vec3(.88, .97, .7) * mix(.5, 1.15, leaf.b) * mix(1., .55, gap);
+      ao = .06 + .24 * ao;
+      translucent *= .3;
+    } else {
+      // A bare or budding crown lets the light in.
+      ao = mix(1., ao, .2 + .8 * alive);
+      leafId = id;
+      // Every leaf is tipped its own way. Close up that is what the light finds; from afar
+      // it is the roundness of the crown.
+      // (Smooth in id: where two leaves blend in a pixel a scrambled id would sparkle.)
+      vec3 tip = .5 * sin(id * vec3(7.1, 9.7, 8.3) + vSeed * vec3(31., 47., 23.));
+      leafN = normalize(faceN * .75 + tip * 1.5);
     }
     if (uSnow > 0.) pigment = mix(pigment, vec3(.66, .71, .76), uSnow * smoothstep(.2, .9, normal.y) * .55);
   } else {
@@ -331,11 +340,22 @@ void main() {
   // Sky light from above, warm light bounced off the lawn from below.
   float upness = clamp(normal.y * .5 + .5, 0., 1.);
   vec3 bounce = vec3(.21, .2, .12) * (1. - uNight) * (1. - .5 * uCloud);
-  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? ao * 1.15 : .92);
-  vec3 direct = uSunColor * wrap * wrap * (leafCard ? 3.8 : 1.5) * mix(leafCard ? .3 : .28, 1., crownSide) * mix(.45, 1., ao) * shade;
+  vec3 sky = (uAmbient * (.45 + .55 * upness) + bounce * (1. - upness)) * (leafCard ? LEAF_SKY.x + LEAF_SKY.y * ao : .92);
+  vec3 direct = uSunColor * wrap * wrap * 1.5 * mix(.28, 1., crownSide) * mix(.45, 1., ao) * shade;
+  if (leafCard) {
+    // The sun reaches some leaves and not their neighbours: as many as see the sky (ao). A
+    // leaf lit on the side we see reflects; one lit from behind glows yellow-green.
+    float reached = ao * mix(.55, 1.3, crownSide);
+    float draw = abs(fract(leafId * .9 + vSeed * 5.3) * 2. - 1.), soft = mix(.75, .22, close);
+    float sunlit = hull ? reached * .5 : smoothstep(draw - soft, draw + soft, reached);
+    float toSun = dot(leafN, L);
+    vec3 leafLight = max(toSun, 0.) * vec3(1.) + max(-toSun, 0.) * translucent * vec3(1.1, 1.2, .5);
+    vec3 crownLight = vec3(wrap * wrap) * 1.05;
+    direct = uSunColor * mix(crownLight, leafLight * 1.5 + .12, hull ? 0. : .25 + .6 * close) * sunlit * LEAF_SUN * shade;
+  }
   // Bark under the crown also loses most of its skylight.
   if (trunk) sky *= mix(.55, 1., shade);
-  // Backlit leaves glow yellow-green.
+  // Toward the sun the thin leaves glow.
   float back = pow(max(dot(-V, L), 0.), 3.) * translucent;
   direct += uSunColor * back * vec3(.95, 1.1, .5) * .9 * shade * ao;
   // Limbs inside the crown sit in its shade, but not near-black: the post-process glare from
@@ -343,7 +363,7 @@ void main() {
   if (!leafCard && !trunk) { direct *= .55; sky *= 1.05; }
   // Skylight reaching bark through leaves is filtered green-grey, not sky blue.
   if (!leafCard) sky = mix(sky, vec3(dot(sky, vec3(.3333))) * vec3(.96, 1., .9), .7);
-  float spec = leafCard ? pow(max(dot(reflect(-L, normal), V), 0.), 14.) * .09 * shade : 0.;
+  float spec = leafCard ? pow(max(dot(reflect(-L, normal), V), 0.), 14.) * .09 * shade * (hull ? 0. : ao) : 0.;
   vec3 col = pigment * (sky + direct) + uSunColor * spec;
   col = finishColour(col, pigment, normal, dist, leafCard);
   gl_FragColor = vec4(col, 1.0);
@@ -419,7 +439,7 @@ void main() {
   if (cover < .42) discard;
   vec3 pigment;
   if (!leafPixel || !(green || bloom || brown)) pigment = vBark * .7;
-  else if (bloom) pigment = flagBit(vFlags, 2.) > .5 ? vec3(.62, .12, .38) : vec3(.92, .74, .8);
+  else if (bloom) pigment = flagBit(vFlags, 2.) < .5 ? vec3(.92, .74, .8) : flagBit(vFlags, 4.) > .5 ? vec3(.9, .9, .84) : vec3(.62, .12, .38);
   else if (brown) pigment = vec3(.34, .21, .1);
   else pigment = seasonalLeaf(vCol, vAutumn, vSeason, id, vFlags);
   if (vBurn > 0.) pigment = mix(pigment, leafPixel && (green || brown) ? vec3(.16, .09, .035) : vec3(.035, .03, .027), smoothstep(0., .6, vBurn) * .85);

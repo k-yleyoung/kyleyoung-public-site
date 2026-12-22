@@ -435,6 +435,18 @@ export class Interp {
     return out;
   }
 
+  /**
+   * The values from the one being drawn to the newest, and always the last two: where the sender has said it was, ahead of
+   * what is drawn here. Copies, oldest first.
+   */
+  ahead() {
+    let i = this.length - 1;
+    while (i > 0 && (i > this.length - 2 || (this.play !== null && this._t(i) > this.play))) i--;
+    const list = [];
+    for (i = Math.max(0, i); i < this.length; i++) list.push(Array.from(this.values.subarray(this._at(i), this._at(i) + this.size)));
+    return list;
+  }
+
   _settle() { this.off.fill(0); this.slip.fill(0); }
 }
 const KEEP = 8; // values held: enough for the curve's ends and a burst after a stall

@@ -1,6 +1,7 @@
 // Round five: buildings along capture route 2, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, drain, porch, bush, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -569,10 +570,11 @@ picture(4743, 'Jansen Street', [-1519.33, 1627.13], [
   // White gabled house with green shutters; its roof runs on down over a deep
   // cream-lined carport on thin posts.
   [1804096302, {
-    parts: [P(-7.7, .7, -7.2, 7, 2.75, 4, 'gable', 'v'), P(.7, 7.7, -3.6, 7, 2.2, 2.7, 'shed', 'v', { eaves: [2.7, 2.2], ...open() })],
-    style: siding('#eeeeea', '#8f857a', trim), fit: inside(P.raise(.08)), driveway: P.drive(4, 7, 5),
+    parts: sections(3.1152, 216.84, [-1500.1, 1598.61, 7.4, 13.6, 2.95, 3.9, 'gable', 'd', { eaves: [2.95, 3.75], ridgeAt: [-1501.52, 1601.45] }], [-1501.4, 1606.05, 7.4, 10.6, 2.25, 3.75, 'shed', 'd', { eaves: [3.75, 2.25], open: { postWidth: .12, colour: '#eeeeea' } }]),
+    style: siding('#eeeeea', '#8f857a', trim), fit: { ...inside(P.raise(.08)), roofOutline: [[-1493.5, 1594.84], [-1493.3, 1602.13], [-1496.3, 1602.21], [-1496.11, 1609.51], [-1506.41, 1609.78], [-1506.79, 1595.19]] }, driveway: P.drive(4, 7, 5),
     add: [carport('right', 0, .74, 6.9, 3), shuttered(sash(.34, .85, null, .95, 1.15), '#2f5a48'), shuttered(sash(.76, .85, null, .85, 1.25), '#2f5a48'), vent(.5, 2.95), sash(.2, .9, null, 1.35, .5, 'right'), sash(.5, .9, null, 1.35, .5, 'right')],
     planting: [bush(.12, 3, 1.2, '#4d7431', 1.3), bush(.32, 2.6, 1.3, '#4d7431', 1.3)],
+    outline: [[-1493.5, 1594.84], [-1493.3, 1602.13], [-1506.6, 1602.48], [-1506.79, 1595.19]],
   }],
 ], [
   // Pale green lap-sided house with a grey roof, side-on across the yard.
@@ -795,7 +797,7 @@ picture(4757, 'Crescent Drive', [-756.42, 2537.6], [
 ]);
 picture(4758, 'Crescent Drive', [-756.42, 2537.6], [], [
   // Red-brown brick over a pale stucco basement, light brown hip roof.
-  [584427537, { ...plain, wall: 'brick', wallColour: '#94594a', wall2: { where: 'lower', material: 'stucco', colour: '#bdbab3' }, roofColour: '#aaa093', trim }],
+  [584427537, { ...plain, wall: 'brick', wallColour: '#94594a', wall2: { where: 'lower', material: 'stucco', colour: '#bdbab3' }, roofColour: '#aaa093', trim }, { parts: sections(3.1362, 223.27, [-774.61, 2509.34, 15.2, 9.5, 3.75, 5.55, 'hip']), outline: [[-770.3, 2502.01], [-770.23, 2516.51], [-779.03, 2516.56], [-779.1, 2502.06]] }],
 ]);
 
 // ================================================= Dickinson Street, north
@@ -1389,8 +1391,9 @@ picture(4803, 'Broadway Street', [904.87, 812.08], [
   // with a white rail and a white lattice screen at its end.
   [380753559, {
     extra: { front: 4.7855 }, parts: [P(-7, 7.3, -5.6, 5.6, 3.05, 5.3, 'hip', 'u')],
-    style: siding('#838d9d', '#a39a92', trim), fit: base(.25, '#7c8492'), driveway: P.drive(6, 5.6, 5.5),
+    style: siding('#838d9d', '#a39a92', trim), fit: { ...base(.25, '#7c8492'), roofOutline: [[942.74, 793.78], [938.25, 793.48], [937.85, 799.46], [931.11, 799.01], [932.08, 784.79], [943.3, 785.55]] }, driveway: P.drive(6, 5.6, 5.5),
     add: [triple(.1, 2, .8, 1.5), { ...glass('front', .375, 3.4, .75, 1.55, trim, [4, 1]) }, door(.58, '#4a4c52', .3), pair(.72, 1.7, 1.2, .8), under(.52, .85, 1.6, 2, { railing: [0, .5] }), boards('front', .86, 1, .1, 2.5, '#e4e7e8', 'plain')],
+    outline: [[942.74, 793.78], [938.25, 793.48], [937.85, 799.46], [931.11, 799.01], [931.26, 796.87], [932.85, 796.98], [933.17, 792.27], [931.58, 792.15], [932.08, 784.79], [943.3, 785.55]],
   }],
 ]);
 
@@ -1748,7 +1751,7 @@ picture(4831, '15th Street', [640.64, 726.79], [
   // Grey lap ranch, silver-grey roof, charcoal shutters: diamond panes in the white
   // door and one pair, a wide white garage door at the right.
   [229595568, {
-    extra: { front: 3.081 }, parts: [P(-11.1, 3.2, -5.2, 4.9, 2.85, 4.5, 'hip', 'u'), P(3, 11.1, -4.9, 4.9, 2.7, 4.1, 'hip', 'u')],
+    extra: { front: 3.081 }, parts: sections(1.5127, 245.69, [653.95, 706.71, 22.28, 10.08, 2.62, 4.16]),
     style: siding('#bcc0c6', '#a9a8a3', trim), fit: base(.3), driveway: P.drive(6.8, 4.9, 6),
     add: [shuttered(triple(.145, 2, .85, 1.35), '#4a4b50'), door(.262, white, .3), stoop(.23, .3, 1.2), shuttered(pair(.375, 1, 1.15, .95), '#4a4b50'), shuttered(three(.52, 2, .95, 1.1), '#4a4b50'), overhead(.77, 5, 2.15)],
     planting: [shrub(.03, 2.4, 3.4, 'front', '#3f5a34', 1), bush(.1, 2, .9, '#8aa04a', 1), bush(.2, 1.8, .7, '#7a9450', 1)],
@@ -1795,9 +1798,10 @@ picture(4835, '15th Street', [640.64, 726.79], [
   // Blue-grey lap ranch, apricot-brown hip roof: roofed porch at the middle on grey
   // posts, two white garage doors with a strip of lights.
   [425385153, {
-    style: siding('#a9b9c4', '#c18c6e', trim), fit: base(.25, '#cfcbc0', 'block'), driveway: P.drive(6.8, 4.8, 6),
+    style: siding('#a9b9c4', '#c18c6e', trim), fit: { ...base(.25, '#cfcbc0', 'block'), roofOutline: [[614.18, 712.76], [604.64, 712.64], [604.89, 691.96], [614.44, 692.07]] }, driveway: P.drive(6.8, 4.8, 6),
     add: [pair(.115, 1.5, .85, 1.25), under(.4, .7, 1.8, 3, { colour: '#8fa0a6', postWidth: .13 }), door(.55, white, .3), pair(.45, 1.5, .8, 1.3), three(.635, 2, .7, 1.45), overhead(.765, 2.5, 2.1), overhead(.9, 2.5, 2.1), sash(.32, .9, null, .9, 1.25, 'left'), sash(.55, .65, null, 1.1, .9, 'left'), sash(.77, .9, null, .9, 1.25, 'left')],
     planting: [bush(.37, 1.6, 1.5, '#5f7a3a', 1.4)],
+    outline: [[614.36, 698.17], [612.56, 698.18], [612.48, 704.43], [614.28, 704.42], [614.18, 712.76], [604.64, 712.64], [604.89, 691.96], [614.44, 692.07]],
   }],
 ]);
 

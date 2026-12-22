@@ -3,7 +3,7 @@
 // goes through the wallet like every other. Nothing here can fail the chapter: a missed clock or an
 // arrest starts the step again from where you are.
 import { distanceText, drivingInstruction } from './city-navigation.js';
-import { FIELD_SOUNDS } from './town-tape.js';
+import { fieldSound } from './town-tape.js';
 import { ROAD_CARS } from './town-progress.js';
 
 export const FIELD_STEPS = new Set(['record', 'rush', 'shake']);
@@ -70,7 +70,7 @@ export class TapeField {
       own.taken += dt;
       if (own.taken < TAKE_SECONDS) return;
       r.game?.sound?.tone?.(660, 0.2, { gain: 0.12 });
-      r.hud.showJobLine('On tape: ' + FIELD_SOUNDS[step[0]], 7);
+      r.hud.showJobLine('On tape: ' + fieldSound(active.id, step[0]), 7);
       void this.town.advance();
       return;
     }

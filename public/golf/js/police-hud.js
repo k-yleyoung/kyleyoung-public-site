@@ -1,7 +1,6 @@
 // Police HUD: five wanted stars (the heat meter grows two pips at runtime), the scanner radio feed,
-// the search area and police units on the minimap, and the BUSTED / WASTED endings. Adds to
-// hud-roam.js at runtime without changing it: two extra pips, one feed element, one overlay, and a
-// wrapper on drawMap that paints over the finished minimap.
+// the search area and police units on the radar, and the BUSTED / WASTED endings. Adds to hud-roam.js
+// at runtime: two extra pips, one feed element, one overlay, and the layer painted over the radar.
 
 const STYLE = `
 .pz-radio { position: absolute; left: 0; bottom: calc(100% + 10px); width: min(360px, 46vw);
@@ -49,7 +48,7 @@ export class PoliceHud {
     this.radio.setAttribute('aria-live', 'polite');
     this.outcomeBox = document.createElement('div');
     this.outcomeBox.className = 'pz-outcome';
-    this.outcomeBox.setAttribute('aria-hidden', 'true');
+    this.outcomeBox.setAttribute('role', 'status');
     this.outcomeText = document.createElement('b');
     this.outcomeNote = document.createElement('small');
     this.outcomeText.append(this.outcomeNote);
@@ -63,16 +62,8 @@ export class PoliceHud {
     this.items = [];
     this.outcomeKind = null;
     this.filter = '';
-    // The search area and the units on the minimap, drawn over the finished map.
-    if (typeof hud.drawMap === 'function' && !hud.drawMap.pzWrapped) {
-      const draw = hud.drawMap.bind(hud);
-      const wrapped = (x, z, heading, camYaw, radius = 160, ...rest) => {
-        draw(x, z, heading, camYaw, radius, ...rest);
-        try { this.drawRadar(x, z, camYaw, radius); } catch { /* the map still works */ }
-      };
-      wrapped.pzWrapped = true;
-      hud.drawMap = wrapped;
-    }
+    // The search area and the units, drawn over the finished radar.
+    hud.radarLayer = { active: () => this.onRadar(), draw: (...args) => this.drawRadar(...args) };
   }
 
   update(chase) {
@@ -89,8 +80,11 @@ export class PoliceHud {
     }
     for (const it of this.items) {
       const age = r.time - it.t;
-      it.el.classList.toggle('old', age > 4);
-      it.el.classList.toggle('gone', age > 9);
+      const stage = age > 9 ? 2 : age > 4 ? 1 : 0;
+      if (it.stage === stage) continue;
+      it.stage = stage;
+      it.el.classList.toggle('old', stage > 0);
+      it.el.classList.toggle('gone', stage > 1);
     }
     if (this.items.length && r.time - this.items[0].t > 10) this.items.shift().el.remove();
     this.outcome(chase.outcome);
@@ -114,38 +108,36 @@ export class PoliceHud {
       // The scanner feed stacks up from the radar and ran over the subtitle: it waits until the screen clears.
       this.radio.style.visibility = kind ? 'hidden' : '';
     }
-    // The picture drains to grey: on the WebGL canvas and, with the hybrid renderer, on the WebGPU
-    // canvas laid over it (city-lighting.js), which is the one on screen.
+    // The picture turns grey as the word lands: on the WebGL canvas and, with the hybrid renderer, on the WebGPU
+    // canvas laid over it (city-lighting.js), which is the one on screen. One change, not one a frame: a filter
+    // that keeps changing over the 3D view is worked out again for every frame.
     const canvas = r.renderer?.domElement;
     const post = r.lighting?.canvas;
-    if (canvas) {
-      const k = o ? Math.min(1, o.t / 1.2) : 0;
-      const filter = k > 0 ? `grayscale(${k.toFixed(2)}) contrast(${(1 + 0.12 * k).toFixed(2)})` : '';
-      if (filter !== this.filter || post !== this.post) {
-        if (this.post && this.post !== post) this.post.style.filter = '';
-        this.filter = filter;
-        this.post = post ?? null;
-        canvas.style.filter = filter;
-        if (post?.style) post.style.filter = filter;
-      }
+    const filter = kind ? 'grayscale(1) contrast(1.12)' : '';
+    if (canvas && (filter !== this.filter || post !== this.post)) {
+      if (this.post && this.post !== post) this.post.style.filter = '';
+      this.filter = filter;
+      this.post = post ?? null;
+      canvas.style.filter = filter;
+      if (post?.style) post.style.filter = filter;
     }
   }
 
-  drawRadar(x, z, yaw, radius) {
+  onRadar() {
     const chase = this.roam.chase;
-    const canvas = this.hud.mapCanvas;
-    if (!chase || !canvas || !(chase.stars > 0 || chase.heli || chase.remote?.by.size)) return;
-    const g = canvas.getContext('2d');
-    const size = canvas.clientWidth || 168;
-    const width = canvas.width;
-    const R = size / 2;
-    const k = R / radius;
+    return !!chase && (chase.stars > 0 || !!chase.heli || !!chase.remote?.by.size);
+  }
+
+  /** `box` is the radar's size: W by H CSS pixels, and px, py device pixels for each. */
+  drawRadar(g, { W, H, px, py }, x, z, yaw, radius) {
+    const chase = this.roam.chase;
+    const k = Math.min(W, H) / 2 / radius, reach = Math.hypot(W, H) / 2 + 5;
     g.save();
-    g.setTransform(width / size, 0, 0, width / size, 0, 0);
+    g.setTransform(px, 0, 0, py, 0, 0);
     g.beginPath();
-    g.arc(R, R, R - 1.4, 0, Math.PI * 2);
+    g.rect(3, 3, W - 6, H - 6);
     g.clip();
-    g.translate(R, R);
+    g.translate(W / 2, H / 2);
     g.rotate(-yaw);
     const sa = chase.search;
     const seen = !!this.roam.seenByPolice || chase.heliSees;
@@ -162,7 +154,7 @@ export class PoliceHud {
     for (const u of this.roam.systems?.police?.units ?? []) {
       const v = u.vehicle;
       const dx = (v.x - x) * k, dz = (v.z - z) * k;
-      if (dx * dx + dz * dz > R * R) continue;
+      if (Math.hypot(dx, dz) > reach) continue; // turned with the camera, the corners reach farther than the sides
       g.beginPath();
       g.arc(dx, dz, 3.2, 0, Math.PI * 2);
       g.fillStyle = u.siren ? ((Math.floor(t * 4 + v.x) & 1) ? '#ff4b3e' : '#4b8dff') : '#7d8aa0';

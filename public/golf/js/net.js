@@ -142,6 +142,7 @@ export class RoomSession extends Emitter {
     this.host = null;
     this.players = [];
     this.socialSupported = false;
+    this.togetherSupported = false;
     this.started = false;
     this.settings = null;
     this.snapshot = emptySnapshot();
@@ -428,6 +429,7 @@ export class RoomSession extends Emitter {
     this.players = msg.players ?? [];
     this.socialSupported = this.public && msg.social === 1;
     this.wire = msg.net >= WIRE ? WIRE : 0;
+    this.togetherSupported = this.public && msg.together === 1; // it keeps a crew's marks within the crew (together.js)
     this.started = !!msg.started;
     this.settings = msg.settings ?? null;
     this.snapshot = { ...emptySnapshot(), ...(msg.snapshot ?? {}) };

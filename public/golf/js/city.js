@@ -4,7 +4,7 @@ import { designedHome } from './property.js';
 import { addHomeSites } from './home-listings.js';
 import { LocalWallet } from './roam-economy.js';
 import { cityLighting } from './city-lighting.js';
-import { installSky } from './gfx-sky.js';
+import { installSky, skyTemporal } from './gfx-sky.js';
 import { canvasAntialias, gfxPath } from './gfx-quality.js';
 import { watchDirectFrames } from './gfx-canvas-aa.js';
 import { preferGPU } from './gallery-renderer.js';
@@ -15,13 +15,16 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { warmPrograms, within } from './program-warmup.js';
+import { warmAudio } from './audio-warmup.js';
+import { guardPrograms } from './program-guard.js';
+import { linearFrameReady } from './linear-frame.js';
 import { makeFirelights } from './fire-fx.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Game } from './game.js';
-import { CLUBS, fullCarry, puttPower } from './clubs.js';
+import { CLUBS, fullCarry, warmCarry, warmPutts } from './clubs.js';
 import { towerBase } from './local-tower.js';
 import { wtcGround } from './local-wtc.js';
 import { RoamHud } from './hud-roam.js';
@@ -29,6 +32,7 @@ import { TouchControls } from './touch.js';
 import { Roam } from './roam.js';
 import { RoamNet } from './roam-net.js';
 import { NetHud, NameTags } from './hud-net.js';
+import { Together } from './together.js';
 
 const el = (id) => document.getElementById(id);
 // How long the loading screen waits for the frame pipeline, the shader programs and the first frame. Past these
@@ -36,6 +40,8 @@ const el = (id) => document.getElementById(id);
 const LIGHTING_WAIT_MS = 8000;
 const PROGRAM_WAIT_MS = 25000;
 const FIRST_FRAME_WAIT_MS = 15000;
+// After the first frame, how long the loading screen waits for the programs it left out to link (program-guard.js).
+const SETTLE_WAIT_MS = 8000;
 const LATE = Symbol('late');
 class GraphicsError extends Error {
   constructor(message, cause) {
@@ -92,6 +98,14 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   lightingStart.then(value => { lightingSettled = { value }; });
   // Shader warm-up (program-warmup.js). The pipelines draw offscreen unless this tier draws directly (or WebGPU failed).
   let predicted = false;
+  // The WebGPU pipeline switches the sky to its temporal (TAA) variant on its first frame (city-lighting.js). Switch it
+  // before the second warm pass instead, so that program links with the others rather than in the first frame; the
+  // first pass keeps the plain sky, which frames without the pipeline draw (linear-frame.js). True if switched.
+  const temporalSky = lighting => {
+    if (!lighting?.device || !lighting.settings?.taa) return false;
+    const before = scene.getObjectByName('daylight sky')?.material?.defines?.GFX_TAA;
+    return skyTemporal(scene, true) && !before;
+  };
   // The last pass (the one the reveal waits for) also does the first frame's program set-up while the driver links.
   const warmFor = (offscreen, useWhileWaiting = false) => warmPrograms(renderer, scene, camera, {
     offscreen, extra: [groundProgramBatch(view.terrain.tiles)], timeoutMs: PROGRAM_WAIT_MS, useWhileWaiting,
@@ -125,7 +139,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350 });
     performance.mark('cta:city-built');
-    onProgress(1);
+    onProgress(.92);
   } catch (cause) {
     if (cause?.name === 'WorldLoadError') throw cause;
     throw new GraphicsError('Could not prepare the 3D city. Check your connection and try again.', cause);
@@ -161,12 +175,23 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
     // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
+    // The street's close-up people (hair cards, faces, outfits; people.js) are otherwise made in the first frame, whose
+    // programs then link one by one there. Made now, they link in this pass with the rest.
+    roam.people.enableDetail?.();
+    temporalSky(lightingSettled?.value);
     let warming = warmFor(predicted, true);
-    // While the driver links them, start the browser's audio, so the first key press (audio.js unlock) does not.
+    // The city map image (hud-roam.js, about 0.1 s) is drawn while the driver links, before the first frame needs it.
+    setTimeout(() => roamHud.worldMap, 0);
+    // While the driver links them, start the browser's audio (audio-warmup.js; a first visit already did, while its
+    // downloads came in), so the first key press (audio.js unlock) does not.
     warmAudio();
+    let skyChanged = false;
     const attachLighting = lighting => {
+      skyChanged = temporalSky(lighting);
       roam.lighting = lighting;
       prepareGroundPrograms(scene, view.terrain.tiles);
+      // The copy pass of the frames that leave the pipeline (rung 2, the driver's-eye view) links now.
+      if (lighting) linearFrameReady(renderer, lighting);
     };
     // A slow graphics device joins later, as it always did, instead of holding the loading screen.
     const lighting = await within(lightingStart, LIGHTING_WAIT_MS, LATE);
@@ -175,21 +200,24 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     addEventListener('resize', resize);
     resize();
     // The pipeline started otherwise than expected (or is still starting): the first frames draw to the canvas.
-    if (!!roam.lighting !== predicted) warming = warmFor(!!roam.lighting, true);
+    if (!!roam.lighting !== predicted || skyChanged) warming = warmFor(!!roam.lighting, true);
     // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
     const warm = await warming;
     performance.mark('cta:programs-ready', { detail: warm });
+    onProgress(.98);
 
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
     addEventListener('pagehide', () => { if (net.online && net.isHost) net.publishEntities(true); });
-    const netHud = new NetHud(document.body, { net, link, roam });
+    const together = new Together(roam, net, { hash: location.hash });
+    if (together.meet) history.replaceState(history.state, '', location.pathname + location.search); // a friend's link is used once
+    const netHud = new NetHud(document.body, { net, link, roam, together });
     roamHud.on('golf-friends', ({ holes, courseId, teeId }) => {
       roamHud.close();
       netHud.setRoundChoices(holes, courseId, teeId);
       netHud.toggle(true);
     });
-    const gameControls = [canvas, hudRoot, el('hud'), netHud.el];
+    const gameControls = [canvas, hudRoot, el('hud'), netHud.el, netHud.view.emotes];
     let lastPlaying;
     let focusBeforePause;
     syncPlaying = () => {
@@ -224,6 +252,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const directFrames = renderer.getContextAttributes()?.antialias ? null : watchDirectFrames(renderer);
     const timer = new THREE.Timer();
     timer.connect(document);
+    // From the first frame on, no frame waits for the driver to link a shader program: a draw whose program is not
+    // ready is left out until it is (program-guard.js).
+    const programs = guardPrograms(renderer);
     // The first frame still uploads the city's buffers and textures: draw it behind the loading screen.
     let firstFrame;
     const firstFrameDrawn = new Promise(resolve => { firstFrame = resolve; });
@@ -248,6 +279,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       directFrames?.begin();
       roam.frame(Math.max(0, Math.min(seconds, 0.1)));
       directFrames?.end(roam.lighting?.presented !== shown);
+      programs.endFrame();
       if (firstFrame) {
         firstFrame();
         firstFrame = null;
@@ -271,6 +303,14 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       },
     };
     await within(firstFrameDrawn, FIRST_FRAME_WAIT_MS);
+    // What the first frames left out (programs first needed there, or not linked when the wait above ended) links
+    // behind the loading screen; past the wait it appears in play once linked, without stopping a frame.
+    if (!firstFrame) await within(programs.settled(), SETTLE_WAIT_MS);
+    // The programs prepared for other frames (rung 2 and the driver's-eye view draw the sky without TAA, and the copy
+    // pass) take their first use now, behind the loading screen, not in the frame that first needs them.
+    const t0 = performance.now(), used = programs.firstUse();
+    performance.mark('cta:programs-used', { detail: { used, ms: Math.round(performance.now() - t0) } });
+    onProgress(1);
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }
@@ -278,33 +318,19 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
 
 /**
  * The golf club tables (clubs.js caches each club's carry curve and the putting curve) for the first shot suggestion:
- * the clubs suggestClub(150) reads, shortest first, then the putter. One table per idle moment after the reveal,
- * instead of one 0.2 to 0.5 s task in the first seconds of play. A round started earlier computes whatever is still
- * missing at once, as before.
+ * the clubs suggestClub(150) reads, shortest first, then the putter. One shot per idle moment after the reveal: a
+ * whole table froze a phone for 0.3 to 0.45 s in the first seconds of play. A round started earlier computes whatever
+ * is still missing at once, as before.
  */
 function warmClubTables() {
   const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 50));
   let i = CLUBS.length - 2; // the putter is last and never suggested
-  const next = () => idle(step, { timeout: 3000 });
+  const next = () => idle(step, { timeout: 250 }); // a slow phone is never idle: about 200 shots, done in the first minute
   const step = () => {
-    if (i >= 0 && fullCarry(CLUBS[i--].id) < 150) return next();
-    puttPower(5);
+    if (i >= 0) {
+      if (warmCarry(CLUBS[i].id) && fullCarry(CLUBS[i--].id) >= 150) i = -1;
+      next();
+    } else if (!warmPutts()) next();
   };
   setTimeout(next, 300);
-}
-
-/**
- * The first AudioContext a page makes blocks it for about 0.2 s on a Mac (longer when it is busy) while the browser
- * starts its audio and asks the output device; every later one takes about a millisecond. The game
- * makes its context on the first key press or tap (audio.js unlock), which is when a player starts walking. Make and
- * close one now, behind the loading screen. It stays silent: before a tap the browser keeps it suspended.
- */
-function warmAudio() {
-  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Ctx) return;
-  try {
-    new Ctx().close()?.catch?.(() => {});
-  } catch {
-    // no audio device: the game's own unlock copes as before
-  }
 }

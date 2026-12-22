@@ -114,3 +114,17 @@ test('the host\'s corrections to cars and people are let out over a moment', () 
   glide.lift(cars); cars = []; glide.replaced(cars); glide.lay(cars, 0.01); glide.end(); glide.end();
   assert.equal(glide.rows.size, 0);
 });
+
+test('where a player has said they are, ahead of what is drawn here (a crash is judged by it)', () => {
+  const buffer = make(), row = (i) => [i * 2, 1, 0, 0, 0, 0, 20, 0];
+  assert.deepEqual(buffer.ahead(), []);
+  buffer.push(1000, row(0), 0);
+  assert.deepEqual(buffer.ahead(), [row(0)]);
+  for (let i = 1; i < 12; i++) { buffer.push(1000 + i * 100, row(i), i * 100); buffer.sample(1000 + i * 100); }
+  const drawn = buffer.sample(2100)[0], ahead = buffer.ahead();
+  assert.ok(drawn < 21.5, `drawn behind: ${drawn}`);
+  assert.ok(ahead.length >= 2 && ahead[0][0] <= drawn + 0.01 + 2 && ahead[0][0] < ahead.at(-1)[0], JSON.stringify(ahead));
+  assert.deepEqual(ahead.at(-1), row(11), 'the newest place, with its speed at 6');
+  ahead[0][0] = 999;
+  assert.ok(buffer.sample(2100)[0] < 30, 'copies');
+});

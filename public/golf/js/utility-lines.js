@@ -8,11 +8,13 @@
 //   profile 'arm' (crossarm, three primaries) | 'pin' (one primary on a top pin), height (m above grade),
 //   tone (0..1 timber shade), lean [x, z] (m of lean per m of height), toRoad [x, z] (unit, pole -> street
 //   centre) and reach (m), transformer (true, or 1/-1 for the fitted poles' side along the line),
-//   guy [x, z] (unit, anchor direction), drops [[x, y, z], ...] (service drop ends on house walls),
+//   guy [x, z] (unit, anchor direction), drops [[x, y, z, nx, nz, head], ...] (service drops: the end of the
+//   wire at a house's mast, the wall's outward direction and the top of its weatherhead, service-drops.js),
 //   comm (false: no telephone/cable line), detail 'service loops'.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { MAT } from './houses.js';
+import { MAT, frontOf } from './houses.js';
+import { planServiceEntry, setServiceEntry } from './service-drops.js';
 import { NO_LINE_AREAS, NO_STREET_POLES, UTILITY_SURVEY } from './utility-survey.js';
 
 /** Streets that can carry a pole line. Trunk highways, links and service drives do not get one here. */
@@ -46,6 +48,8 @@ const WIRES = {
   n: { colour: lin('#474744'), width: 0.024, sag: 0.014 },
   s: { colour: lin('#1f1f1f'), width: 0.042, sag: 0.022 },
   c: { colour: lin('#171717'), width: 0.05, sag: 0.014 },
+  // Triplex to a house: two covered conductors wound round a bare one, 2 cm over all.
+  d: { colour: lin('#1f1f1f'), width: 0.02, sag: 0.016 },
 };
 
 /** Timber colour of a pole (also used for the signal span poles). */
@@ -147,6 +151,20 @@ function crossed(buf, [x, y, z], w, h, colour, mat, heading = 0) {
   }
 }
 
+/** A house's service wire: hung from the pole to an insulator on the mast, then looped up into its head. */
+function serviceDrop(buf, from, [x, y, z, nx = 0, nz = 0, head = y + 0.24]) {
+  const { colour, width, sag } = WIRES.d;
+  // The wedge clamp hangs on the outer side of the mast, a hand's breadth clear of it.
+  const end = [x + nx * 0.17, y, z + nz * 0.17];
+  const span = Math.hypot(end[0] - from[0], end[2] - from[2]);
+  wire(buf, from, end, Math.max(0.12, span * sag), width, colour, MAT.PLAIN, { segments: Math.max(4, Math.min(6, Math.ceil(span / 6))) });
+  crossed(buf, [x + nx * 0.125, y + 0.03, z + nz * 0.125], 0.09, 0.055, INSULATOR, MAT.PLAIN, Math.atan2(nz, nx));
+  // Rain runs down to the bottom of the loop and drips off there instead of following the wire indoors.
+  const at = (along, up, out) => [x - nz * along + nx * out, y + up, z + nx * along + nz * out];
+  const loop = [end, at(0.05, -0.17, 0.21), at(0.06, -0.24, 0.17), at(0.03, -0.12, 0.13), at(0, head - y - 0.08, 0.115)];
+  for (let i = 1; i < loop.length; i++) wire(buf, loop[i - 1], loop[i], 0, 0.017, colour, MAT.PLAIN, { segments: 1 });
+}
+
 /**
  * One wooden pole with its hardware, the wires back to `pole.prev`, its guy and its service drops.
  * About 50 triangles for the pole (70 with a transformer) and 12 per wire span.
@@ -225,8 +243,7 @@ export function buildWoodPole(buf, ground, pole) {
     wire(buf, foot, [ax + (top[0] - ax) * k, ay + (top[1] - ay) * k, az + (top[2] - az) * k], 0, 0.065, GUARD, MAT.METAL, { segments: 1 });
   }
   for (const drop of pole.drops ?? []) {
-    const s = attach.s;
-    wire(buf, s, drop, 0.25, 0.03, WIRES.s.colour, MAT.METAL, { upright: true, segments: 3 });
+    serviceDrop(buf, attach.s, drop);
   }
 }
 
@@ -355,6 +372,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
   for (const list of items.values()) for (const it of list) {
     if (!Number.isFinite(it.x) || !Number.isFinite(it.z)) continue;
     if (it.type === 'pole' || it.type === 'steel-pole') { fitted.add(it); if (it.type === 'pole') fittedPoles.push(it); }
+    if (it.source === 'utility-lines' && it.drops) it.drops = null; // kept with the course: a second plan hangs its own
     if (it.type === 'light' || it.type === 'signal') lamps.add(it);
     if (['stop', 'stop-fixture', 'mailbox', 'hydrant', 'street-name', 'signal', 'light', 'place', 'road-sign',
       'school-crossing-sign', 'rural-speed-limit'].includes(it.type)) obstacles.add(it);
@@ -541,14 +559,16 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     if ((p.prev || outs.length) && !p.guy && hash(p.x, p.z, 5) < 0.2) p.transformer = true;
   }
 
-  // Service drops from the nearest pole on the house's own street.
+  // Service drops from the nearest pole on the house's own street, planned here or placed from a photo
+  // (street-photo-fixtures.js), as long as buildWoodPole draws it.
   const polesOf = new Map();
-  for (const p of poles) if (p.prev || next.has(p)) {
+  const linePoles = new Grid(40);
+  for (const p of [...poles, ...fittedPoles]) {
+    if (p.source !== 'utility-lines' || !(p.prev || next.has(p))) continue;
     if (!polesOf.has(p.road)) polesOf.set(p.road, new Grid(40));
     polesOf.get(p.road).add(p);
+    linePoles.add(p);
   }
-  const linePoles = new Grid(40);
-  for (const p of poles) if (p.prev || next.has(p)) linePoles.add(p);
   for (const b of course.buildings ?? []) {
     if (b.kind !== 'house' || !Array.isArray(b.poly) || b.poly.length < 3) continue;
     const cx = b.poly.reduce((v, p) => v + p[0], 0) / b.poly.length, cz = b.poly.reduce((v, p) => v + p[1], 0) / b.poly.length;
@@ -561,18 +581,13 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
       if ((p.drops?.length ?? 0) >= 4) continue;
       const q = nearestOnRing(b.poly, p.x, p.z);
       const d = Math.hypot(q[0] - p.x, q[1] - p.z);
-      if (d >= 4 && d <= 36 && (!best || d < best.d)) best = { p, q, d };
+      if (d >= 4 && d <= 36 && (!best || d < best.d)) best = { p, d };
     }
     if (!best) continue;
-    const { p, q } = best;
-    let blocked = false;
-    for (const t of [0.2, 0.4, 0.6, 0.8]) {
-      const hit = world.buildingAt?.(p.x + (q[0] - p.x) * t, p.z + (q[1] - p.z) * t);
-      if (hit && hit !== b) { blocked = true; break; }
-    }
-    if (blocked) continue;
-    const eave = Math.max(2.6, Math.min(4.6, (b.height ?? 3) - 0.35));
-    (p.drops ??= []).push([q[0], ground(q[0], q[1]) + eave, q[1]]);
+    const { p } = best;
+    const entry = setServiceEntry(b, planServiceEntry(b, p.x, p.z,
+      { front: frontOf(b), ground, buildingAt: world.buildingAt && ((x, z) => world.buildingAt(x, z)) }));
+    if (entry) (p.drops ??= []).push([entry.x, entry.wire, entry.z, entry.nx, entry.nz, entry.head]);
   }
 
   for (const p of poles) {

@@ -1,4 +1,4 @@
-// Pioneer, a low tracked survey carrier. Coordinates in metres, nose at -Z.
+// Ripsaw EV3-F4, a low tracked survey carrier. Coordinates in metres, nose at -Z.
 // The moving belts are made once for the whole close fleet. The street and
 // garage share the same panels, track path, links and wheel geometry.
 import * as THREE from 'three';

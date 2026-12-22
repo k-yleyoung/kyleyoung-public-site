@@ -1,6 +1,7 @@
 // Round five: buildings along capture route 1, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, lamp, drain, porch, bush, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -437,7 +438,7 @@ picture(4561, 'Jackson Street', [-326.72, 1743.29], [
   }],
 ], [
   // White house under a blue metal roof, the porch along the left on white posts.
-  [215384675, { ...plain, wall: 'siding', wallColour: white, roofColour: '#6d8fb9', roofMaterial: 'metal', trim, porch: 'full', porchPosts: trim }],
+  [215384675, { ...plain, wall: 'siding', wallColour: white, roofColour: '#a3a8ab', roofMaterial: 'metal', shutters: '#4f565c', trim, porch: 'full', porchPosts: trim }],
 ]);
 
 P = lot(-331.62, 1768.37, .007, 231.229, 231.48, 23.75); Q = lot(-348.04, 1770.38, .007, 230.6, 230.75, 25.75);
@@ -462,7 +463,7 @@ picture(4562, 'Jackson Street', [-326.72, 1743.29], [
   }],
 ], [
   // White board-sided cottage, grey-brown roof.
-  [345412837, { ...plain, wall: 'siding', wallColour: '#e9e9e6', roofColour: '#96908b', trim, porch: 'full', porchPosts: trim }],
+  [345412837, { ...plain, wall: 'siding', wallColour: '#e9e9e6', roofColour: '#96908b', trim, porch: 'full', porchPosts: trim }, { parts: sections(-1.5613, 230.24, [-363.39, 1765, 9.75, 11.25, 2.23, 5.15], [-363.24, 1767.81, 8.5, 5.63, 2.23, 4.43, 'gable', 'd']) }],
 ]);
 
 P = lot(-331.8, 1713.38, 3.148, 230.108, 230.14, 24); Q = lot(-350.09, 1712.78, 3.148, 230.115, 230.16, 24.5);
@@ -643,7 +644,7 @@ picture(4571, 'Walnut Street', [-46.93, 1597.36], [
   // Small white outbuilding with a white metal roof behind the fence.
   [935454045, { ...plain, wall: 'siding', wallColour: '#e9e9e5', roofColour: '#e2e4e5', roofMaterial: 'metal', trim }, {}, 4570],
   // White low-gabled two-storey bungalow with blue-grey window frames and a tall sided chimney.
-  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone' }, { parts: [A(-5, 5.1, -6.3, 6.3, 5.9, 7, 'gable', 'u')] }, 4595],
+  [766173153, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f8379', trim: '#90a1af', chimney: 'stone', form: 'two-storey', storeys: 2 }, { parts: sections(-1.573, 237.38, [-70.59, 1568.73, 10, 10.5, 5.7, 6.6], [-70.46, 1562.48, 10.5, 3, 2.9, 3.9, 'gable', 'd']), outline: [[-65.78, 1573.87], [-75.38, 1573.89], [-75.41, 1561.19], [-65.81, 1561.17]] }, 4595],
 ]);
 
 // ================================================= Cooper Street, east end
@@ -1299,9 +1300,14 @@ picture(4612, 'Jackson Street', [-184.42, 1741.25], [
       { kind: 'site-wall', poly: [[-6.6, 12.6], [-1.4, 12.6], [-1.4, 13], [-6.6, 13]].map(p => Q.world(...p)), height: .7, colour: '#93604f', material: 'brick', nearOnly: true }],
     planting: [bush(.1, 2, 1.5, '#4a6630', 2.6), ...[.32, .5, .68, .86].map(u => bush(u, 2.1, 1.1, '#5a7a33', 2.7))],
   }],
-], [
-  // White two-storey corner house: sleeping porches, brown roof, maroon shutters, brick chimney.
-  [429279636, { ...plain, wall: 'siding', wallColour: white, roofColour: '#8f776c', trim, shutters: '#7f565b', porch: 'full', porchPosts: trim, chimney: 'brick' }, { storeys: 2 }],
+  // White two-storey corner house: screened sleeping porches on both floors at the near corner, brown roof, maroon shutters.
+  [429279636, {
+    storeys: 2, style: siding(white, '#7b6259', trim, { ...plain, form: 'two-storey', storeys: 2 }),
+    fit: { ...base(.5), parts: sections(-0.0148, 234.94, [-144.72, 1719.45, 13, 9.9, 6.2, 9.2], [-149.86, 1723.32, 5, 4.7, 5.8, 7.15, 'gable', 'd'], [-139.16, 1723.31, 5.1, 2.5, 5.8, 6.6, 'gable', 'd']) },
+    add: [...[[.81, 3.5, 'back', [4, 1]], [.095, 1.9, 'left', [3, 1]], [.935, 1.5, 'left', [2, 1]]].flatMap(([u, w, face, panes]) => [.75, 3.85].map(y => ({ ...framed(sash(u, w, null, y, y > 2 ? 1.45 : 1.9, face), trim), panes }))),
+      ...[.75, 3.75].flatMap(y => [sash(.42, .9, '#7f565b', y, 1.4, 'back'), sash(.55, .9, null, y, 1.4, 'back'), pair(.3, 1.5, y, 1.4, 'left'), sash(.76, .85, '#7f565b', y, 1.4, 'left'), sash(.5, .9, null, y, 1.4), sash(.82, .9, null, y, 1.4)]),
+      door(.62, white, .7)],
+  }],
 ]);
 
 P = lot(-183.79, 1772.86, .095, 234.99, 234.99, 27.25); Q = lot(-166.33, 1771.59, .007, 235.358, 235.43, 25.75);
@@ -2469,7 +2475,7 @@ picture(4700, 'Clay Street', [-245.27, 1841.64], [
   }],
 ], [
   // White foursquare, grey hip roof, black shutters, wide white-railed front porch.
-  [1032930566, { ...plain, wall: 'siding', wallColour: '#efeeea', roofColour: '#a7a49f', trim, shutters: '#2c2e31', porch: 'full', porchPosts: trim, chimney: 'none' }, { storeys: 2, parts: [P(-5.2, 5.2, -6.8, 6.8, 5.6, 8.3, 'hip', 'v')] }],
+  [1032930566, { ...plain, wall: 'siding', wallColour: '#efeeea', roofColour: '#a7a49f', trim, shutters: '#2c2e31', porch: 'full', porchPosts: trim, chimney: 'none' }, { storeys: 2, parts: sections(-1.578, 237.53, [-209.26, 1865.38, 10.3, 10.3, 6, 8.8, 'hip'], [-209.11, 1871.73, 9.9, 2.6, 3.2, 3.8, 'shed', 'w', { eaves: [3.2, 3.8] }]), outline: [[-204.15, 1872.99], [-214.15, 1873.07], [-214.24, 1860.37], [-204.24, 1860.29]] }],
 ]);
 
 P = lot(-255.64, 1865.43, .0466, 235.9, 235.89, 21.5);

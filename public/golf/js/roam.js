@@ -52,7 +52,7 @@ import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, ac
 import { PoliceCrews } from './npc-officers.js';
 import { PoliceChase } from './police-chase.js';
 import * as cmb from './roam-combat.js';
-import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
+import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, starterLook, validLook, VOLUNTEER_LOOK } from './appearance.js';
 import { editAppearance } from './appearance-view.js';
 import { People } from './people.js';
 import { shopVisitors, SHOP_VISITORS } from './shop-visitors.js';
@@ -60,6 +60,7 @@ import { NeighborGreeting } from './neighbor.js';
 import { GroundContacts } from './ground-contacts.js';
 import { TireTrails } from './tire-trails.js';
 import { VehicleViews, vehicleHoodMount, vehicleSeatOffsets } from './vehicles-view.js';
+import { InView } from './view-cull.js';
 import { buildVehicleCockpit, vehicleCockpitMount } from './vehicle-cockpit.js';
 import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
@@ -78,6 +79,7 @@ import { nearTrunks, trunkHit, settleArm } from './camera-occluders.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCheckoutView } from './economy-view.js';
+import { NearList } from './near-list.js';
 import { FirstTeeFavor, FIRST_TEE_FAVOR_REACH } from './first-tee-favor.js';
 import { firstTeeRoute } from './first-tee-route.js';
 import { COUNTRY_CLUB, golfCourse } from './golf-courses.js';
@@ -98,6 +100,7 @@ import { PhoneSystem } from './phone-system.js';
 import { TrainRoam } from './train-roam.js';
 import { AmbientLife } from './ambient-life.js';
 import { inSight, nearestPlayer, SIGHT } from './despawn-sight.js';
+import { drawFrame, drawOwn } from './linear-frame.js';
 
 const PEDS_FOR = { low: 12, medium: 20, high: 30 };
 
@@ -264,6 +267,7 @@ export class Roam {
     this.impactAt = -1;
     this.baseFov = camera.fov;
     this.comfort = readComfort();
+    touch?.setComfort(this.comfort);
     this.indicators = new Indicators();
     const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     const settings = this.comfort;
@@ -291,13 +295,14 @@ export class Roam {
     this.vehicles = new Map();
     this.buildVehicles();
     this.doors = this.course.buildings.flatMap((b) => {
-      if (b.closed === true) return [];
+      if (b.closed === true && !b.roomDoor) return [];
       const exit = exteriorAccess(b, this.env);
       if (!exit && !(Array.isArray(b.door) && b.door.length >= 3 && b.door.every(Number.isFinite))) return [];
       const [x, z, outward] = exit ?? exitPoint(b);
       return [{ b, x, z, heading: wrap(outward + Math.PI), exit, allowed: !!exit && canEnter(world, b) }];
     });
     this.doorById = new Map(this.doors.map((d) => [d.b.id, d]));
+    this.doorsClose = new NearList(this.doors, 5);
     this.tees = (this.course.holes?.[0]?.tees ?? []).map((t) => t.pos);
     this.golfStarts = (this.course.golfCourses ?? []).flatMap((course) =>
       [course.start, ...course.holes[0].tees.map((tee) => tee.pos)].filter(Boolean)
@@ -319,8 +324,9 @@ export class Roam {
     const weather = view?.textures?.weatherUniforms;
     this.people = new People(Math.max(64, WORLD_PLAYER_LIMIT + this.systems.peds.max), shadows, weather);
     this.vviews = new VehicleViews(VEHICLES, { max: 128, shadows, weather });
+    this.inView = new InView();
     this.circuitView = this.circuit ? new CircuitView(scene, world, this.vviews) : null;
-    this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
+    this.contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight, weather);
     this.people.contacts = this.vviews.contacts = this.contacts;
     this.tireTrails = new TireTrails(world, this.vviews.kinds, tier === 'low' ? 80 : 160);
     scene.add(this.people.group, this.vviews.group, this.contacts.mesh, this.tireTrails.mesh);
@@ -332,6 +338,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
+    this.interiorWarmup = null; // interior-warmup.js: the rooms' programs; city.js loads it once the city is showing
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
     this.cockpitMounts = Object.fromEntries(Object.keys(VEHICLES).map(kind => [kind, vehicleCockpitMount(kind, VEHICLES)]));
@@ -349,6 +356,8 @@ export class Roam {
     };
 
     this.customLook = savedLook();
+    this.startLook = starterLook(); // your own from the first visit, so strangers in the city don't all look alike
+    this.volunteerLook = VOLUNTEER_LOOK.map((n, i) => (i === 0 || i === 3 ? this.startLook[i] : n)); // the outfit on the same person
     this.wardrobe = savedStyle();
     this.neighbor = new NeighborGreeting();
     const resumeKeys = () => { if (!this.input.touch) this.input.surface.focus({preventScroll:true}); };
@@ -361,6 +370,7 @@ export class Roam {
     hud.on('signal', value => { this.signalTap=value; resumeKeys(); });
     hud.on('comfort', values => {
       Object.assign(this.comfort,comfortSettings(values));
+      this.touch?.setComfort(this.comfort);
       if (!saveComfort(this.comfort)) hud.toast('Control changes apply for this session.');
     });
     this.bindUi();
@@ -478,7 +488,7 @@ export class Roam {
   }
 
   get cityLook() {
-    return this.customLook ?? (this.teeFavor?.unlocked ? VOLUNTEER_LOOK : DEFAULT_LOOK);
+    return this.customLook ?? (this.teeFavor?.unlocked ? this.volunteerLook : this.startLook);
   }
 
   bindUi() {
@@ -486,6 +496,7 @@ export class Roam {
     hud.on('pause', () => this.setPaused(true));
     this.local = new LocalMenu(this);
     hud.on('resume', () => { if (this.paused) this.setPaused(false); else hud.close(); });
+    hud.on('back', () => this.input.pressed.add('Escape')); // the sheets' touch Close button does what Esc does
     hud.on('respawn', () => { this.setPaused(false); this.respawnStuck(); });
     hud.on('quality', saveGraphicsQuality);
     hud.on('sound', on => this.game.setSound(on)); // the one master switch (audio.js), shared with the golf menu
@@ -579,7 +590,7 @@ export class Roam {
     const touch = this.touch ? this.touch.take() : null;
     if (!this.arms && !this.boat?.active && !this.flight?.active && (pressed.has('KeyQ') || touch?.pressed.has('weapon')) && this.openEquipment()) return core.neutralIntent();
     let look = locked;
-    if (input.touch && touch) touch.look = drag;
+    if (input.touch && touch) touch.look = this.touch.look(drag); // touch.js: also a thumb sliding on Fire or Aim
     else look = { dx: locked.dx + drag.dx, dy: locked.dy + drag.dy };
     const intent = core.intentFrom({ keys: input.keys, pressed, look, wheel: -pinch / 0.4, weaponWheel: wheelSwitch ? wheel.notches : 0, pad, padPressed, touch }, dt);
     if (!golf && !this.boat?.active && !this.flight?.active) this.arms?.wheelFrame(intent, { keys: input.keys, pressed, touch, pad, padPressed, dt }); // hold Q / LB: the weapon wheel
@@ -594,12 +605,14 @@ export class Roam {
       }
     }
     this.input.golfPad = golf && this.device === 'pad' ? pad : null;
+    if (!golf) this.together?.view?.take(intent, pressed, touch); // together-view.js: the row of emotes
     const phoned = this.phone?.intent(intent, { pad, padPressed, dt }); // phone-system.js: out in hand, or held D-pad up
     if (phoned) return phoned;
     if (this.boat?.active || this.flight?.active) return intent;
     if (this.town?.input(dt, pad, padPressed, pressed)) return core.neutralIntent();
     if (this.paused && this.hud.overlayOpen && padPressed.size) {
       if (padPressed.has('start') || padPressed.has('b')) this.setPaused(false);
+      else if (this.hud.turnTab && (padPressed.has('lb') || padPressed.has('rb'))) this.hud.turnTab(padPressed.has('rb') ? 1 : -1);
       else padMenuButtons(this.hud.overlay, padPressed);
       return core.neutralIntent();
     }
@@ -753,7 +766,7 @@ export class Roam {
 
   viewKind() {
     const p = this.player;
-    if (p.mode === 'vehicle') return this.myVehicle()?.kind === 'heli' ? 'heli' : 'vehicle';
+    if (p.mode === 'vehicle') return this.seatedIn()?.kind === 'heli' ? 'heli' : 'vehicle';
     if (p.mode === 'interior') return 'interior';
     return 'foot';
   }
@@ -818,7 +831,21 @@ export class Roam {
     p.z = a.z;
   }
 
-  myVehicle() { return this.player.vehicleId ? this.vehicles.get(this.player.vehicleId) ?? null : null; }
+  /** The car I drive: null for a rider in another player's car (ride-along.js), so nothing takes it for theirs. */
+  myVehicle() { return this.player.seat > 0 ? null : this.seatedIn(); }
+
+  /** The car I sit in, at the wheel or not. */
+  seatedIn() { return this.player.vehicleId ? this.vehicles.get(this.player.vehicleId) ?? null : null; }
+
+  /** The next camera view that suits the car (and `allow`, for a rider). */
+  cycleDriveView(v, allow = null) {
+    do {
+      this.driveView = (this.driveView + 1) % DRIVE_VIEWS.length;
+    } while (!this.supportsDriveView(DRIVE_VIEWS[this.driveView], v.kind) || (allow && !allow(DRIVE_VIEWS[this.driveView])));
+    const view = DRIVE_VIEWS[this.driveView];
+    this.zoom.vehicle = view.distance;
+    this.hud.showNotice(view.label, 1.4);
+  }
 
   supportsDriveView(view, kind) {
     if (view.hood) return !!this.hoodMounts[kind];
@@ -828,6 +855,8 @@ export class Roam {
 
   stepVehicle(i, dt) {
     const p = this.player;
+    if (p.seat > 0) { this.together.ride.step(i, dt); return; } // ride-along.js
+    this.together?.race.hold(i); // street-race.js: nobody leaves the line before GO
     const v = this.myVehicle();
     if (!v) { core.transition(p, 'foot'); return; }
     this.indicators.update(v,i.signal,dt);
@@ -842,17 +871,11 @@ export class Roam {
         this.highBeams = !this.highBeams;
         if (!this.touch) this.hud.showNotice(this.highBeams ? 'High beams on' : 'Automatic headlights', 1.6);
       }
-      if (i.camera) {
-        do {
-          this.driveView = (this.driveView + 1) % DRIVE_VIEWS.length;
-        } while (!this.supportsDriveView(DRIVE_VIEWS[this.driveView], v.kind));
-        const view = DRIVE_VIEWS[this.driveView];
-        this.zoom.vehicle = view.distance;
-        this.hud.showNotice(view.label, 1.4);
-      }
+      if (i.camera) this.cycleDriveView(v);
       if (i.horn && !v.wrecked && this.time >= this.nextHornAt) {
         this.nextHornAt = this.time + 0.28;
         this.game.sound?.horn?.(v);
+        this.emit('horn', v); // others hear it (together.js)
         if (this.systems.authority === 'host') this.systems.peds.warnOfHorn(v);
       }
       let control = core.driveControl(i);
@@ -865,6 +888,7 @@ export class Roam {
       const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
+      if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
       if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
       else if (this.airPeak) {
         const peak = wasAir > 0 ? this.airPeak : 0;
@@ -910,7 +934,7 @@ export class Roam {
         const strength = Math.max(h.absorbed ?? h.speed, (h.scrape ?? 0) * .32);
         if (strength > impact) { impact = strength; strongest = h; }
         this.emit('hit', { by: 'me', target: h.kind, id: h.id, speed: h.speed, vehicleId: v.id,
-          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
+          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', nx: h.nx, nz: h.nz, point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
       }
     }
     if (impact > 0 && this.time >= this.impactAt + 0.23) {
@@ -981,8 +1005,9 @@ export class Roam {
 
   /** Lose health; at zero, go down. Nothing happens to a golfer (protected). */
   damage(amount, cause, from, hit = null) {
-    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const p = this.player;
+    if (this.inside && this.interiorWarmup?.holding) return { health: p.health, down: false }; // they can't see the room yet (interior-warmup.js)
+    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const before = p.health;
     const r = core.hurt(p, amount);
     if (r.health < before) {
@@ -1560,7 +1585,7 @@ export class Roam {
     const live = p.mode !== 'golf' && p.mode !== 'down';
     const restricted = this.combatBlock?.reason === 'zone';
     const reload = cmb.reloadProgress(l);
-    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
+    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, cat: w.cat, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
       reload, reloading: l.reload > 0, holstered: l.holstered, restricted });
     const canFire = (p.mode === 'foot' || p.mode === 'interior' || p.mode === 'vehicle') && !this.combatBlock;
     // Indoors the overhead camera's centre is not the aim: a crosshair only with the interior's aim
@@ -1580,6 +1605,8 @@ export class Roam {
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
+      drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
+      seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),
       label: l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
   }
 
@@ -1724,7 +1751,7 @@ export class Roam {
     if (!hit || this.systems.authority !== 'host') return false;
     if (hit.kind === 'ped') {
       const q = this.systems.peds.peds.find((o) => o.id === hit.id);
-      if (!q || q.state === 'gone' || q.state === 'down') return false;
+      if (!q || q.child || q.state === 'gone' || q.state === 'down') return false; // never a child, whatever another game claims
       const target = { x: q.x, y: this.world.heightAt(q.x, q.z), z: q.z };
       const amount = cmb.acceptRemoteHit(hit, target, this.world);
       if (!(amount > 0)) return false;
@@ -1757,7 +1784,7 @@ export class Roam {
     const v = this.vehicles.get(id);
     const q = this.systems.peds.peds.find((o) => o.id === hit.id);
     const at = hit.at;
-    if (!v || v.kind === 'heli' || !q || !Array.isArray(at) || at.length !== 4 || !at.every(Number.isFinite)
+    if (!v || v.kind === 'heli' || !q || q.child || !Array.isArray(at) || at.length !== 4 || !at.every(Number.isFinite)
       || !Number.isFinite(hit.speed) || !canDamage(this.world, q) || !canDamage(this.world, { x: at[0], z: at[2] })) return false;
     const r = VEHICLES[v.kind].length / 2 + 0.9;
     const delay = Math.min(3, Math.abs(hit.speed) * 0.12);
@@ -2057,9 +2084,16 @@ export class Roam {
     let pos = board;
     let route = null;
     let text = job.unlocked ? 'Talk to Cora to replay.' : 'Talk to Cora at clubhouse check-in.';
-    if (job.stage === 'ride') {
-      const truck = this.vehicles.get(loanerId);
-      if (truck && !truck.driver && !truck.wrecked) {
+    const truck = this.vehicles.get(loanerId);
+    const truckFree = truck && !truck.driver && !truck.wrecked;
+    // On foot with a drive ahead and the pickup wrecked or gone: another car is lent, as on every other job (town-tape-field.js car).
+    const walking = p.mode === 'foot' && (job.stage === 'ride' ? !truckFree : job.stage === 'return' || (job.stage === 'pickup' && Math.hypot(p.x - pickup[0], p.z - pickup[1]) > 120));
+    const lent = walking ? (truckFree && Math.hypot(truck.x - p.x, truck.z - p.z) < 120 ? truck : this.town?.tapeField?.car()) : null;
+    if (lent) {
+      pos = [lent.x, lent.z];
+      text = lent === truck ? 'Get back in the club pickup.' : 'Take the marked car, it is lent to you.';
+    } else if (job.stage === 'ride') {
+      if (truckFree) {
         pos = [truck.x, truck.z];
         text = 'Get in the marked club pickup.';
       } else {
@@ -2159,7 +2193,7 @@ export class Roam {
       if (!near(c.x, c.z, 10)) continue;
       out.push({ kind: 'vehicle', id: `traffic:${c.id}`, traffic: c.id, x: c.x, z: c.z, heading: c.heading, length: c.length, width: c.width, vehicleKind: c.kind });
     }
-    for (const d of this.doors) {
+    for (const d of this.doorsClose.around(p.x, p.z)) {
       if (!near(d.x, d.z, 5)) continue;
       out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: core.buildingLabel(d.b), allowed: this.canEnter(d.b), building: d.b });
     }
@@ -2168,6 +2202,7 @@ export class Roam {
     for (const practice of this.golfPractice ?? []) if (near(practice.x, practice.z, 6)) out.push(practice);
     const fare = this.streetJobs?.candidate(p); // street-jobs-view.js: a waiting rider, or another try
     if (fare) out.push(fare);
+    this.together?.ride.candidates(p, out); // ride-along.js: a seat in another player's car
     return out;
   }
 
@@ -2181,10 +2216,12 @@ export class Roam {
     if (t.target?.home && this.homes?.interact(t.target)) return; // home-life.js
     if (t.kind === 'exit-vehicle') {
       const hint = this.vehicleExitHint(this.myVehicle());
-      if (hint) this.hud.showNotice(hint);
+      if (this.player.seat > 0) this.together.ride.ask();
+      else if (hint) this.hud.showNotice(hint);
       else this.exitVehicle();
     }
     else if (t.kind === 'vehicle') this.enterVehicle(t.target);
+    else if (t.kind === 'ride') this.together.ride.board(t.id);
     else if (t.kind === 'door') {
       if (t.allowed) this.enterInterior(t.target.building);
       else this.hud.showNotice(`${t.prompt}. Protected places cannot be entered.`);
@@ -2278,13 +2315,14 @@ export class Roam {
   /** Put the avatar beside the vehicle and free the seat (no mode change). */
   leaveSeat() {
     this.indicators.clear();
-    const v = this.myVehicle();
+    const v = this.seatedIn();
     if (!v) return null;
     this.highBeams = false;
     const s = VEHICLES[v.kind];
     const blocked = (x, z) => this.env.blocked(x, z, AVATAR.radius + 0.1, v.y) || this.vehicleAt(x, z, v, v.y);
-    const [x, z] = core.chooseExit({ x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width }, blocked);
-    v.driver = null;
+    const body = { x: v.x, z: v.z, heading: v.heading, length: s.length, width: s.width };
+    const [x, z] = (this.player.seat > 0 && this.together.ride.way(body, blocked)) || core.chooseExit(body, blocked); // a rider's own side first
+    if (!(this.player.seat > 0)) v.driver = null; // a rider leaves the driver at the wheel
     this.avatar = newAvatar([x, z], v.heading, this.env, v.y);
     // Stepping out of a hovering helicopter: start from the skids and fall.
     if (!this.avatar.swimming && v.y - this.avatar.y > 1.2) { this.avatar.y = v.y; this.avatar.onGround = false; }
@@ -2298,14 +2336,24 @@ export class Roam {
   exitVehicle() {
     const p = this.player;
     if (p.mode !== 'vehicle') return false;
+    const seat = p.seat ?? 0;
     const v = this.leaveSeat();
+    if (v && v.kind !== 'heli' && Math.hypot(v.speed, v.lat ?? 0) < 1.2) v.speed = v.lat = 0; // parked: the brake is on, so it stays put on a hill
     core.transition(p, this.avatar.swimming ? 'swim' : 'foot');
     this.syncFromAvatar();
-    this.seatMotion = this.avatar.onGround && v ? getOut(v, this.avatar, this.time) : null;
+    this.seatMotion = this.avatar.onGround && v ? getOut(v, this.avatar, this.time, seat) : null;
     this.cam.alignUntil = this.time + 0.35;
+    if (seat > 0) { this.sfx('door', 0.7); return true; } // the car drives on: nothing was left standing
     this.game.sound?.leave?.(v); // the engine runs down, then the door
     this.emit('exit', { vehicleId: v?.id ?? null, kind: v?.kind ?? null });
     return true;
+  }
+
+  /** On your feet at [x, z], when the car you sat in is gone. */
+  standUp(x, z) {
+    this.avatar = newAvatar([x, z], this.player.heading, this.env);
+    core.transition(this.player, this.avatar.swimming ? 'swim' : 'foot');
+    this.syncFromAvatar();
   }
 
   /** Normal exit is slower than emergency ejection, which must always release the seat. */
@@ -2334,7 +2382,7 @@ export class Roam {
     const exit = this.doorById.get(b.id).exit;
     const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
     const env = interiorEnv(layout);
-    const group = buildInterior(layout);
+    const group = buildInterior(layout, { world: this.world, exit, night: this.visibleWeather?.night ?? 0 });
     let counter = null;
     if (layout.kind === 'clubhouse') {
       const room = layout.rooms.find((r) => r.name === 'pro shop');
@@ -2357,7 +2405,7 @@ export class Roam {
     // Look down the checkout row from Grocery instead of into the blank side wall.
     const rows = layout.props.find(q=>q.checkout===3);
     const entryYaw = b.golfClub && counter ? Math.atan2(counter[0]-ex,ez-counter[1])
-      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : eh;
+      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : layout.look ?? eh;
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
     this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
@@ -2553,7 +2601,8 @@ export class Roam {
       this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), sound: this.game.settings?.sound !== false, jobActive: this.teeFavor?.active,
         radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
-        job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective() });
+        job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective(),
+        name: this.player.name, online: this.net?.online ? this.net.remotes().length + 1 : 0 });
     } else {
       this.hud.close();
       if (!this.input.touch) this.input.surface.focus({ preventScroll: true });
@@ -2699,7 +2748,7 @@ export class Roam {
     const kind = this.viewKind();
     const spec = CAM[kind];
     const reduced = this.reducedMotion?.matches;
-    const mine = this.myVehicle();
+    const mine = this.seatedIn();
     const preset = DRIVE_VIEWS[this.driveView];
     const eye = mine && kind === 'vehicle' && preset.cockpit && this.cockpitMounts[mine.kind];
     if (eye && this.updateCockpitCamera(mine, eye, dt, reduced)) return;
@@ -2749,7 +2798,7 @@ export class Roam {
       ? (x, y, z) => this.solidAt(x, y, z) || trunkHit(trunks, x, y, z) || boxes.some((b) => y >= b.base - 0.2 && y < b.top + 0.2 && core.distToBox(b, x, z) < 0.25)
       : this.solidAt;
     if (kind === 'vehicle' || kind === 'heli') {
-      const v = this.myVehicle();
+      const v = mine;
       focus = [v.x, v.y + spec.height, v.z];
       if (kind === 'vehicle') road = roadCamera(c, v, dt, reduced, aligning);
       else c.yaw = aligning ? wrap(c.yaw + wrap(v.heading - c.yaw) * (1 - Math.exp(-9 * dt)))
@@ -2934,7 +2983,7 @@ export class Roam {
     if (this.town?.atlas?.active) {
       this.inside?.night?.silence();
       this.town.atlas.tick();
-      this.updateCityAudio(this.myVehicle(), false);
+      this.updateCityAudio(this.seatedIn(), false);
       return;
     }
     const p = this.player;
@@ -2950,7 +2999,7 @@ export class Roam {
       this.camera.rotateX(.056 * scale * Math.sin(32 * age));
       this.camera.rotateZ(.065 * scale * this.crashKick.side * Math.sin(26 * age));
     }
-    const v = this.myVehicle();
+    const v = this.seatedIn();
     this.updateWeatherView(dt, v);
     if (this.houseFire && !this.houseFire.update()) this.houseFire = null;
     const lampStrength = automaticHeadlights(this.visibleWeather);
@@ -3001,12 +3050,14 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       (inside.fray ??= new InteriorFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
+      gunplay.frameGunfire(this, inside);
+      if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
-      gunplay.frameGunfire(this, inside);
       this.renderer.render(this.interiorScene, this.camera);
       return;
     }
+    this.interiorWarmup?.near(this.player.x, this.player.z, this.doors);
     this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan);
     this.circuitView?.updateGhost(jobVisible ? this.circuit.ghost() : null, p, this.circuit.plan.colour);
     const atCheckIn = this.target?.kind === 'mission' && this.target.id === 'brief' && job === first;
@@ -3015,8 +3066,9 @@ export class Roam {
     // People.
     const people = this.people;
     this.contacts.begin(fx, fz);
+    const inView = this.cam.cockpitActive ? this.inView.off() : this.inView.set(this.camera, this.visibleWeather); // view-cull.js; a car's mirrors look back
     if (p.mode === 'golf') for (const golfer of this.game.players.values()) this.contacts.vehicle(golfer.cart, VEHICLES.cart);
-    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches });
+    people.begin(this.time, this.camera.position, { tier: this.tier, rain: this.visibleWeather?.rain, reducedMotion: this.reducedMotion?.matches, view: inView });
     if (p.mode === 'golf') for (const g of this.game.players.values()) g.golfer.person(people, g === this.game.me ? { ...this.wardrobe, id: 'local-avatar', look } : null); // golfer.js
     const motion = this.seatMotion && this.seatMotion.until > this.time ? this.seatMotion : null;
     const boarding = motion && motion.out === (p.mode === 'foot') ? boardingPose(motion, this.time, a) : null; // vehicle-boarding.js
@@ -3033,11 +3085,13 @@ export class Roam {
         vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches, body: a,
         hit: gunplay.hitFor(this.pedHits, 'local-avatar', this.time), hurt: this.hitEffects?.hurtOf(this.player),
         t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
-        pitch: (this.aiming ? -this.cam.pitch : 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : null), ...this.carTheft?.avatarPose() });
+        pitch: (this.aiming ? -this.cam.pitch : 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : this.together?.mine()), ...this.carTheft?.avatarPose() });
       this.phone?.placeHand(people, this.scene); // phone-system.js: handset in the avatar's hand
       if (!steppingOut && p.mode === 'foot') this.playFootfall(stride, live);
     } else if (v && !this.cam.cockpitActive && boarding) {
       people.add({ ...this.wardrobe, id: 'local-avatar', t: this.time, look, ...boarding });
+    } else if (v && p.seat > 0) {
+      this.together.ride.drawMe(people, v, look, this.wardrobe);
     } else if (v && !this.cam.cockpitActive && VEHICLES[v.kind]?.openCabin) {
       const [sx, sy, sz] = this.seatOffsets[v.kind][0];
       const cs = Math.cos(v.heading);
@@ -3090,23 +3144,25 @@ export class Roam {
     // Vehicles.
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
-    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id);
+    vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id, inView);
     this.parkedFleet?.update(fx, fz);
+    this.parkedFleet?.show(inView);
     if (p.mode !== 'interior') {
+      const own = this.myVehicle(); // signals, brakes and lights are the driver's: a rider's car is another player's
       for (const u of this.vehicles.values()) {
         if (Math.abs(u.x - fx) > 360 || Math.abs(u.z - fz) > 360) continue;
-        const lean = u === v && this.vehicleViewLean(u);
+        const lean = u === own && this.vehicleViewLean(u);
         vv.add({ kind: u.kind, x: u.x, y: u.y, z: u.z, heading: u.heading,
-          occupied: !!u.driver && !stillOutside(this.seatMotion, u.id, this.time), doorOpen: boardingDoor(this.seatMotion, u.id, this.time), driverLook: u === v ? look : undefined,
+          occupied: !!u.driver && !stillOutside(this.seatMotion, u.id, this.time), doorOpen: boardingDoor(this.seatMotion, u.id, this.time), driverLook: u === own ? look : this.net?.remote.get(u.driver)?.look,
           signal: u.wrecked && u.kind !== 'heli' && u.kind !== 'cart' ? 2
-            : u === v ? this.indicators.side : u.remote ? u.remoteSignal : 0,
-          driveLoad: u === v ? this.driveLoad : undefined,
+            : u === own ? this.indicators.side : u.remote ? u.remoteSignal : 0,
+          driveLoad: u === own ? this.driveLoad : undefined,
           pitch: u.pitch + (lean ? this.driveLean.pitch : 0), roll: u.roll + (lean ? this.driveLean.roll : 0), steer: u.steer, speed: u.speed,
           wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
           colour: u.colour, trimId: u.trimId, variant: u.variant, deflation: u.deflation, rimScrape: u.rimScrape, rideDrop: u.rideDrop, damageZone: u.damageZone, lastHit: u.lastHit, glassBroken: u.glassBroken, health: u.health, maxHealth: VEHICLES[u.kind].health, wrecked: u.wrecked, burning: u.burning, burnt: u.burnt, rotor: u.rotor,
-          braking: u === v ? this.driveBraking : undefined, cockpit: u === v && this.cam.cockpitActive,
-          handbrake: u === v && this.driveHandbrake, boosting: u === v && !!u.boosting,
-          lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === v && this.highBeams)), id: u.id });
+          braking: u === own ? this.driveBraking : undefined, cockpit: u === own && this.cam.cockpitActive,
+          handbrake: u === own && this.driveHandbrake, boosting: u === own && !!u.boosting,
+          lights: u.kind !== 'heli' && ((!!u.driver && lampStrength > 0) || (u === own && this.highBeams)), id: u.id });
       }
       for (const c of this.systems.traffic.cars) {
         if (Math.abs(c.x - fx) > 360 || Math.abs(c.z - fz) > 360) continue;
@@ -3136,18 +3192,16 @@ export class Roam {
       const sound = this.game.sound;
       const reverse = v.speed < -0.30 || (Math.abs(v.speed) < 0.20 && this.driveLoad < -0.12);
       const gear = reverse ? 'R' : sound?.enabled && sound.roadSound?.vehicle === v ? sound.roadSound.gear + 1 : null;
-      this.lighting?.hide();
-      this.cockpit.render(r, this.scene, this.camera, {
+      // linear-frame.js: into a linear target, so the city keeps the programs it was prepared with
+      drawOwn(r, this.lighting, () => this.cockpit.render(r, this.scene, this.camera, {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
-        night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams,
-      });
-    } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
-      this.lighting.render(this.scene, this.camera, this.visibleWeather);
+        night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams, look: this.cityLook,
+      }));
     } else {
-      this.lighting?.hide();
-      r.render(this.scene, this.camera);
+      // linear-frame.js: rung 2 and up keep the pipeline's programs instead of drawing straight to the canvas
+      drawFrame(r, this.lighting, this.scene, this.camera, this.visibleWeather, this.weatherFrame.graphicsRung);
     }
     this.postcards?.finishFrame();
   }
@@ -3164,8 +3218,8 @@ export class Roam {
     const showJob = !this.paused && !hud.overlayOpen && !this.homeAccountOpen && job && (job.active || job.result || job.distance < 65);
     hud.setJob(showJob ? job : null);
     hud.frameGuide?.(showJob && this.postcards?.lens, job?.meter?.key === 'Framing');
-    const v = this.myVehicle();
-    const exitHint = this.vehicleExitHint(v);
+    const v = this.seatedIn();
+    const exitHint = p.seat > 0 && v?.kind !== 'heli' ? '' : this.vehicleExitHint(v); // a rider may get out of a moving car
     const staged = v?.launchCharge > .2 && Math.abs(v.speed) < .25;
     const free = !this.paused && !hud.overlayOpen && !this.socialOpen;
     const tip = free && p.mode==='foot' && this.neighbor.tip;
@@ -3182,12 +3236,14 @@ export class Roam {
     const turbo = v && (v.boosting || (v.boost != null && v.boost < 0.99)) ? ` · ${v.boosting ? 'TURBO ' : 'Boost '}${Math.round((v.boost ?? 1) * 100)}%` : '';
     hud.setSpeed(v ? (v.wrecked ? 'Wrecked' : `${core.speedText(v.speed)}${gear ? ` · ${gear}` : ''}${turbo}${altitude}${wet}${condition < 100 ? ` · ${condition}%` : ''}`) : '');
     const driving = v && v.kind !== 'heli' && v.kind !== 'cart';
-    hud.showInstruments?.(driving ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
-    hud.setDrift?.(v && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
-    const highBeams = v && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
+    hud.showInstruments?.(driving && !(p.seat > 0) ? v : null, condition, wet.slice(3), v?.wrecked ? 2 : this.indicators.side);
+    hud.setDrift?.(v && !(p.seat > 0) && v.kind !== 'heli' && v.kind !== 'cart' && !v.wrecked ? this.driftChain.view() : null);
+    const highBeams = v && !(p.seat > 0) && v.kind !== 'heli' && !v.wrecked ? this.highBeams : null;
     hud.setHighBeams(highBeams);
     hud.setFade(p.mode === 'down' ? p.fade * 0.85 : 0);
-    this.touch?.setMode(p.mode, this.paused || hud.overlayOpen ? null : (v && exitHint && v.kind!=='heli' ? 'Exit' : exitHint || this.target?.prompt || null), v?.kind ?? null, highBeams);
+    // Under a parachute parachute.js sets the buttons; a helicopter in the air has no way out to offer.
+    if (!this.flight?.chute?.active) this.touch?.setMode(p.seat > 0 && v?.driver ? 'rider' : p.mode, this.paused || hud.overlayOpen || (exitHint && v.kind === 'heli') ? null : exitHint ? 'Exit' : this.target?.prompt || null,
+      v?.kind ?? null, highBeams, { turbo: !!driving && !v.wrecked && !VEHICLES[v.kind].tracked, test: !!driving && !!v.id?.startsWith('exotic:') });
     this.updateCombatHud();
     this.mapClock -= dt;
     if (this.mapClock <= 0) {
@@ -3236,6 +3292,7 @@ export class Roam {
     else this.circuit?.sample(null);
     if (p.mode === 'down') this.respawnAt([x, z, heading], 'teleport');
     if (p.mode === 'interior') this.leaveInterior();
+    if (p.seat > 0) this.exitVehicle(); // a rider goes alone; the car stays its driver's
     const v = this.myVehicle();
     if (v) {
       Object.assign(v, { x, z, heading, speed: 0, lat: 0 });

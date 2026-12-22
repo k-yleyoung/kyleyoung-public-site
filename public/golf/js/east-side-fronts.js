@@ -2,6 +2,7 @@
 // Fit the assembled atlas only. The street-facing elevations are observed,
 // while obscured sides, drive runs, roof breaks and heights are estimates.
 import { frontage, applyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white, coal, cedar, sash, picture, door, lamp, drain, garage, porch, cladding,
   bed, bush, row, siding } = frontage;
@@ -57,8 +58,8 @@ survey('Chicago Avenue', [1424.93, 1682.51], [
     entryWalk: pavement([[1413.1, 1682.45], [1408.9, 1682.55]]),
   }],
   [799352141, [2905, 2895, 2904], {
-    style: metal('#ece9db', '#758573'),
-    fit: { ...base(.28), parts: [wing([1406.25, 1668.28], 8.5, 6.92, 3.124, 3.11, 4.52, 1.553, 237.84)] },
+    style: { ...metal('#ece9db', '#758573'), roofColour: '#c9ccc6' },
+    fit: { ...base(.28), parts: sections(-1.5402, 238.1, [1406.27, 1668.25, 6.9, 8.49, 2.87, 4.15, 'gable', 'd']) },
     add: [porch(.025, .975, 1.95, 'shed', 4, { postWidth: .104, postColour: '#51463d', roofColour: '#bcbba8',
       roofRise: .46, deckColour: '#9c988f', railing: [.79, .98], stepAt: .415 }),
       sash(.18, .92, wine), door(.416, white, .6), lamp(.485), picture(.726, 2.18),
@@ -227,10 +228,11 @@ survey('3rd Street', [1262.36, 2136.63], [
 ]);
 survey('3rd Street', [1225.66, 2139.79], [
   [747518214, [2968, 2969, 2967], {
-    style: siding('#b4aa93', '#90806e'), fit: { ...base(.24), blankFaces: ['right'] },
-    add: [porch(.12, .918, 1.83, 'shed', 4, { roofRise: .35, colour: '#efe8d4', postWidth: .104, stepAt: .386 }),
+    style: siding('#a69e90', '#8f8070'), fit: { ...base(.24), blankFaces: ['right'] },
+    add: [
       sash(.223, 1.03), door(.429, white, .78), lamp(.483), picture(.752, 2.36, .81, 1.3),
-      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82)],
+      drain(.017), drain(.974), ...side('left', .3, .75), ...side('back', .21, .46, .82),
+      porch(.38,.5,1.2,'none',0,{colour:'#b9b2a4',deckColour:'#8e7f6c',stepAt:.5})],
     planting: [bed(.637, 7.8, 1.96, 6, '#d3a76e', 3.22), ...row([.53, .63, .718], 1.49, 1.27, '#48642f', 2.46)],
     driveway: pavement([[1227.36, 2168.71], [1216.23, 2168.8], [1207.37, 2168.94]], 3.43),
     entryWalk: pavement([[1221.23, 2168.71], [1221.21, 2160.02], [1217.91, 2160.02]]),

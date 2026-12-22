@@ -3,7 +3,7 @@
 // perimeter and the Locust entrance. Interior offsets use door and shelf scale.
 // https://www.livcolib.org/main-library-building-virtual-tour/
 export const MAIN_LIBRARY = 'livingston-main-library';
-const MAIN_LIBRARY_ID = 855101782;
+export const MAIN_LIBRARY_ID = 855101782;
 const VENUE_NAME = 'Livingston County Library';
 const LEVELS = Object.freeze([
   { floor: -1, label: 'Lower level', elevation: -3.12, height: 2.63 },

@@ -2,7 +2,7 @@
 // Radio, Stocks, Clock and Settings (with the online save's private key). Each builder returns a page element;
 // phone-system.js owns the stack and the rules.
 import { h } from './hud-roam.js';
-import { CONTACTS, money, threads, taxiFare, PHOTO_LIMIT } from './phone-core.js';
+import { money, threads, taxiFare, PHOTO_LIMIT } from './phone-core.js';
 import { glyph } from './phone-view.js';
 import { RINGTONE_NAMES } from './phone-audio.js';
 import { PROGRAMS } from './town-radio.js';
@@ -137,8 +137,8 @@ export function threadPage(ph, from) {
 // ---------- Phone and contacts ----------
 
 export function phonePage(ph) {
-  const rows = CONTACTS.map((c) => row({ avatar: contactAvatar(c), title: c.name, sub: c.number + ' · ' + c.note, chevron: false, onclick: () => ph.call(c.id) }));
-  const recent = ph.recents.slice(0, 4).map((r) => row({ avatar: contactAvatar(CONTACTS.find((c) => c.id === r.id) ?? { id: '', name: r.name }), title: r.name,
+  const rows = ph.contacts().map((c) => row({ avatar: contactAvatar(c), title: c.name, sub: c.number + ' · ' + c.note, chevron: false, onclick: () => ph.call(c.id) }));
+  const recent = ph.recents.slice(0, 4).map((r) => row({ avatar: contactAvatar(ph.contacts().find((c) => c.id === r.id) ?? { id: '', name: r.name }), title: r.name,
     sub: r.missed ? 'Missed call' : r.outgoing ? 'Outgoing' : 'Incoming', meta: r.at, chevron: false, onclick: () => ph.call(r.id) }));
   return appPage(ph, 'Phone', [
     recent.length ? h('p', { class: 'ph-label', text: 'Recents' }) : null, recent.length ? h('div', { class: 'ph-section' }, recent) : null,
@@ -148,7 +148,7 @@ export function phonePage(ph) {
 }
 
 export function contactsPage(ph) {
-  const rows = CONTACTS.map((c) => row({ avatar: contactAvatar(c), title: c.name, sub: c.note, onclick: () => ph.push(() => contactCard(ph, c)) }));
+  const rows = ph.contacts().map((c) => row({ avatar: contactAvatar(c), title: c.name, sub: c.note, onclick: () => ph.push(() => contactCard(ph, c)) }));
   return appPage(ph, 'Contacts', [h('div', { class: 'ph-section' }, rows)], { large: true });
 }
 
@@ -330,6 +330,7 @@ export function callScript(ph, id) {
     call.say('Bluestem Savings automated service. Your available balance is ' + money(ph.homes.cash()) + '.');
     call.end(3.2);
   };
+  if (id.startsWith('rider:') && r.streetJobs?.available) return (call) => r.streetJobs.answer(ph, call, id.slice(6)); // street-riders.js
   return (call) => { call.say('The number you dialed is not in service.'); call.end(2); };
 }
 
@@ -526,7 +527,7 @@ export function settingsPage(ph) {
     h('p', { class: 'ph-label', text: 'About' }),
     h('div', { class: 'ph-section' }, row({ title: 'Model', meta: 'Prairie 12 Pro', chevron: false }), row({ title: 'Carrier', meta: 'Bluestem Wireless', chevron: false }),
       row({ title: 'Number', meta: '660-555-0110', chevron: false })),
-    h('p', { class: 'ph-note', text: 'Press N or hold up on the D-pad to take out your phone. Esc, Backspace or B goes back.' }),
+    h('p', { class: 'ph-note', text: document.body.classList.contains('touch') ? 'Tap the phone button to take out your phone or put it away. The bar at the bottom goes home.' : 'Press N or hold up on the D-pad to take out your phone. Esc, Backspace or B goes back.' }),
   ], { large: true });
 }
 

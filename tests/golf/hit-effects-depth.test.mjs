@@ -339,7 +339,9 @@ test('fatal pools are large and glossy, clot dark from the rim, and landings thr
   const pool = fx.marks.find(m => m.kind === 'pool');
   assert.ok(pool && pool.size >= 1.3 && pool.grow >= 10);
   // The wet film reflects the sky (gloss) and clots (goreInfo.w) over a minute or two.
-  assert.ok(/\|1\|true$/.test(fx.pools.material.customProgramCacheKey()));
+  const { z: gloss, w: clots } = fx.pools.material.userData.dials;
+  assert.deepEqual([gloss, clots], [1, 1]);
+  assert.equal(new Set([fx.pools, fx.stains, fx.smears, fx.spatter, fx.prints].map((m) => m.material.customProgramCacheKey())).size, 1, 'one program for all wet decals');
   const clot = () => fx.pools.userData.goreInfo.array[pool.slot * 4 + 3];
   const early = clot();
   run(fx, 6.5, 90, 1);

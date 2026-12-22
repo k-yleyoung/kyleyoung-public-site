@@ -10,6 +10,9 @@
 // `photoTreeExclusions`, `photoTrees` and `treeSpecies` lists as the other photo modules. world.js calls it after all of
 // them: it leaves alone any tree they have dealt with, and their added trees keep the ids that pick species. Rows are [x, z, height, radius, 1 if the survey said conifer].
 
+import { buildingPavements, pavementStations } from './pavement.js';
+import { pointInPolygon } from './world.js';
+
 /** Nothing there in the photos: open air, a pole, a sign, a wall, or a real tree already drawn by its neighbour. */
 export const FALSE_TREES = [
   ["Vine St", [211, 212, 213, 2134, 2135, 2136, 2138, 4155, 4161, 4162, 4163, 4177, 4187, 4189, 4451, 4459], [
@@ -532,6 +535,34 @@ export const FALSE_TREES = [
   ["Smith St", [848], [
     [-75.5,3240.5,6.68,2,1],
   ]],
+  // Round five: the garage door of the Strand, the porch on Jackson Street and the drive on Dickinson Street are clear.
+  ["Strand garage", [4608], [[161.5,1897.5,6.6,1.5]]],
+  ["Jackson St porch", [4562], [[-331.5,1760.5,15.31,5,1]]],
+  ["Dickinson St drive", [4601], [[-426.5,1913.5,4.66,4.1]]],
+  ["Asher St front yards", [2000], [[361.5,2528.5,4.16,1.5], [365.5,2511.5,4.78,2]]],
+  ['Rosewood Lane', [4650], [[-815.5,2072.5,25.01,7],[-809.5,2070.5,24.53,5],[-809.5,2080.5,22.54,6,1],[-805.5,2079.5,20.28,4]]], // an open lawn now
+  ['Peacher Street', [4661], [[-1163.5,1970.5,14.55,2]]],
+  ['Webster Street', [4671], [[-557.5,1658.5,17.07,5],[-557.5,1666.5,20.8,6]]],
+  ['Springhill Street', [4686], [[-598.5,1165.5,13.92,6.5],[-606.5,1162.5,14.5,7.5],[-590.5,1167.5,12.09,4]]],
+  ['Fairchild Street', [4697], [[-507.5,271.5,17.46,5],[-507.5,279.5,17.38,6.5],[-506.5,285.5,17.46,5],[-512.5,284.5,17.04,5],[-507.5,290.5,19.2,5],[-513.5,292.5,17.44,5]]],
+  ['Sunset Avenue lawn', [4717], [[-1101.5,1517.5,18.24,2]]],
+  ['Bryan Street', [4794], [[-283.5,1254.5,19.93,8],[-283.5,1244.5,4.82,1.5]]],
+  ['Hillcrest Street', [4796], [[-1068.5,2399.5,8.54,2]]],
+  ['Open drives', [3169, 3185, 4568, 4581], [[790.5,1816.5,7.35,2,1],[711.5,1819.5,6.52,2,1],[-28.5,1580.5,15.46,3.5],[353.5,1279.5,14.22,3]]],
+  ['West Calhoun Street porches', [4867, 4943, 4944], [[-570.5,1568.5,4.36,1.5],[-565.5,1572.5,5.09,4.04],[-1383.5,1565.5,12.46,2],[-1353.5,1581.5,15.63,2]]],
+  ['Jackson Street shops', [5226], [[290.5,1765.5,6.5,2.5], [291.5,1769.5,7.69,2]]],
+  ['Jansen Street', [4744], [[-1498.5,1628.5,14.99,2]]], // the north tip of the maple below
+  ['Morningside Drive', [5116], [[855.5,428.5,9.22,4]]], // two trees on this lawn, not three
+  ['Webster Street drive', [4949], [[-1197.5,1679.5,17.8,2]]],
+  ['Webster Street walls', [4864, 4938], [[-116.5,1625.5,5.94,3.5],[-116.5,1622.5,6.48,3],[-135.5,1616.5,15.32,4]]],
+  ['Mansur Street', [4878], [[-189.5,2122.5,5.87,4],[-186.5,2133.5,5.88,1.5,1]]],
+  ['10th and 11th Street', [4903, 4964], [[1195.5,961.5,20.31,3.5],[1199.5,954.5,22.99,5],[1222.5,965.5,19.03,6],[1045.5,969.5,13.53,5]]],
+  ['East Bridge Street', [4907], [[1164.5,1425.5,5.13,1.5],[1186.5,1419.5,4.1,2.5]]],
+  ['Walnut Street hall', [4912], [[-64.5,1504.5,4.06,1.5],[-69.5,1504.5,4.03,1.5],[-51.5,1512.5,11.3,2],[-53.5,1498.5,18.02,5],[-60.5,1498.5,12.46,4],[-72.5,1523.5,3.63,1.5]]],
+  ['Crescent Drive', [4914], [[-749.5,2387.5,7.94,3],[-738.5,2382.5,5.17,4.15],[-758.5,2368.5,10.18,5]]],
+  ['Dickinson and Polk Street poles', [4950, 4953], [[-399.5,1361.5,10.24,2],[-429.5,1362.5,8.38,2],[-438.5,1386.5,16.1,1.5],[-441.5,1383.5,17.41,6]]],
+  ['East Polk Street', [4975], [[1392.5,1309.5,6.21,1.5],[1397.5,1308.5,4.21,1.5]]],
+  ['West 3rd Street', [4983, 4986], [[695.5,2131.5,10.9,6.5],[679.5,2124.5,12.61,2.5],[-949.5,2160.5,21.84,3.5]]],
 ];
 
 /** Drawn as conifers; the photos show a broadleaf tree of that size on that spot. */
@@ -560,8 +591,8 @@ export const BROADLEAF_TREES = [
   ["Reynard St", [3125, 3127, 3134], [
     [1003.5,1945.5,18.59,4.5,1], [1004.5,1939.5,17.35,5,1], [1010.5,1939.5,15.25,3.5,1], [1012.5,1880.5,17.24,5.5,1], [1013.5,1930.5,12.91,3,1],
   ]],
-  ["Clay St", [3168, 3183, 3196, 3203, 3204, 3215, 4190], [
-    [650.5,1855.5,16.42,3,1], [559.5,1870.5,17.43,5,1], [790.5,1816.5,7.35,2,1], [585.5,1812.5,6.77,2,1], [711.5,1819.5,6.52,2,1],
+  ["Clay St", [3196, 3203, 3204, 3215, 4190], [
+    [650.5,1855.5,16.42,3,1], [559.5,1870.5,17.43,5,1], [585.5,1812.5,6.77,2,1],
     [598.5,1874.5,11.52,3.5,1], [459.5,1883.5,4.6,1.5,1],
   ]],
   ["Webster St", [54, 55, 4279, 4368, 4374, 4466, 4467], [
@@ -852,12 +883,81 @@ export const REFITTED_TREES = [
   [2954, [1170.5,2005.5,12.37,4.5], [1170.5,2005.5,12,3.8,1], 'red-cedar'],
   [272, [-155.5,-357.5,12.07,3], [-155.5,-357.5,11,2.6,1], 'pine'],
   [212, [399.5,1792.5,8.56,1.5,1], [403.5,1792.4,4.3,2.6]],
+  [4605, [-1097.5,1741.5,5.13,2.5], [-1097.5,1741.5,6,3.2], 'callery-pear'], // the huge bush on the Sunset Avenue bend, closed to the grass: PHOTO_CROWNS
+  [4641, [-1069.5,2128.5,15.5,2], [-1069,2121.3,15.5,7.5], 'pin-oak'], // the front-yard oak in its stone ring; 4642 looks out from under it
+  [4650, [-816.5,2080.5,21.55,3], [-816.3,2091.5,9.5,3.4]],
+  [4650, [-818.5,2079.5,19.7,3,1], [-818.5,2079.5,19.7,4], 'sweetgum'],
+  [4650, [-809.5,2106.5,17.37,4.5], [-809.5,2106.5,7.6,2.6]],
+  [4666, [-459.5,1479.5,6.51,2], [-459.5,1479.5,8.8,2.8], 'sugar-maple'], // the middle one of three purple maples: PHOTO_CROWNS
+  [4796, [-1069.5,2404.5,7.32,2], [-1067,2403,8,2.2], 'callery-pear'],
+  [4903, [1194.5,954.5,21.51,5], [1195.8,956.4,21,6.5], 'silver-maple'],
+  [4903, [1213.5,961.5,21.47,4], [1213.5,961.5,8.5,4]],
+  [4905, [1169.5,958.5,9.73,5], [1165.4,957.5,11,7.2], 'sugar-maple'],
+  [4905, [1150.5,962.5,24.04,6], [1150.5,962.5,12.1,4.5]],
+  [4938, [-1336.5,1672.5,10.08,2], [-1330.8,1660.3,14,5.3], 'sugar-maple'],
+  [4943, [-1387.5,1556.5,8.11,2], [-1382.4,1549,8.5,3]],
+  [4964, [1041.5,964.5,13.3,5], [1038.5,963.6,13.3,5]],
+  [4940, [-2254.5,1503.5,7.1,2], [-2260.1,1500.2,11,6], 'callery-pear'],
+  [4983, [680.5,2118.5,15.08,6], [675.2,2119.5,19,4.2], 'silver-maple'],
+  [4983, [692.5,2113.5,12.3,6], [692.5,2113.5,8,2.8]],
+  [4986, [-973.5,2168.5,14.49,2], [-973.5,2168.5,14.49,4.6]],
+  [4949, [-1198.5,1666.5,21.32,2], [-1197,1668.6,21.3,9], 'bur-oak'], // the great tree by the drive: PHOTO_CROWNS
+  [4744, [-1506.5,1640.5,11.48,2], [-1505,1636.5,15,7], 'sugar-maple'],
+  [5116, [859.5,426.5,9.48,5], [857.4,423.9,9.5,5], 'green-ash'], [5116, [853.5,435.5,10.62,5], [855.1,437.1,10.6,4.7], 'green-ash'], // both fork at a man's height
 ];
 
 /** Real trees the survey has no return for: [photos, row, species]. */
 export const MISSED_TREES = [
   [[3220, 3221, 3864], [179.5, -382.9, 4.3, 1.4, 1], 'spruce'], // the west end of the Dale Drive evergreens (dale-junction.js)
   [[3220, 3221, 3864], [172.7, -382.6, 4, 1.3, 1], 'spruce'],
+  [[4622, 4623], [137, 1596.5, 4.3, .8, 0], 'callery-pear'], // by the corner of the blue shopfront
+  [[4666], [-453, 1468.3, 7.8, 3.1, 0], 'sugar-maple'], // purple maples either side of the one above
+  [[4666], [-466.2, 1471.3, 8, 3.1, 0], 'sugar-maple'],
+  [[4867], [-601.75, 1561.6, 5, 2.8, 0], 'redbud'], // the bush between the walk and the street
+  [[4943], [-1392.8, 1561, 13, 7, 0], 'silver-maple'], // the split maple in its brick ring
+  [[4944], [-1380.3, 1586.8, 15, 8.5, 0], 'pin-oak'],
+  [[4940], [-2289.1, 1503.5, 8, 3.6, 0], 'callery-pear'], // the row on Belair Drive
+  [[4940], [-2294.2, 1502.7, 8.2, 3, 0], 'callery-pear'],
+  [[4940], [-2294.3, 1506.1, 13, 7.5, 0], 'silver-maple'],
+  [[4940], [-2294.8, 1511.5, 6.9, 3.4, 0], 'callery-pear'],
+  [[4983], [674.7, 2132.3, 7.2, 3.4, 1], 'red-cedar'],
+  [[4986], [-955.6, 2166.2, 6, 5, 0], 'redbud'],
+  [[4992], [-2201.8, 1504.7, 6.8, 2, 0], 'callery-pear'],
+  [[4992], [-2201.1, 1512.9, 11.2, 5.7, 0], 'callery-pear'],
+  [[4992], [-2193.6, 1516.9, 10.5, 3.5, 0], 'callery-pear'],
+  [[4993], [-2216.9, 1500.3, 9, 2.8, 0], 'honey-locust'], // a clump birch: light and airy
+  [[4995], [1694.7, 1717.9, 11.2, 4.3, 0], 'sugar-maple'],
+  [[4998], [1673.7, 1718, 13.4, 5.7, 0], 'sugar-maple'],
+  [[4998], [1671.4, 1703.8, 18, 6, 0], 'pin-oak'],
+  [[4998], [1675.8, 1701.8, 18, 5, 0], 'pin-oak'],
+];
+
+/** Crowns whose base or leaf colour a photo shows: a treeCrownProfiles row [x, z, height, radius, major, minor, angle, base, colour] for a tree above. */
+export const PHOTO_CROWNS = [
+  [-1097.5, 1741.5, 6, 3.2, 3.4, 3.1, 20, -.7, 0x3a562b],
+  [-1069, 2121.3, 15.5, 7.5, 7.8, 7.2, 30, 5.2, 0x436a31],
+  [-453, 1468.3, 7.8, 3.1, 3.2, 3, 40, .9, 0x32241f], [-459.5, 1479.5, 8.8, 2.8, 2.9, 2.7, 10, 1.5, 0x32241f], [-466.2, 1471.3, 8, 3.1, 3.2, 3, 70, .9, 0x32241f],
+  [-601.75, 1561.6, 5, 2.8, 2.9, 2.7, 30, .2, 0x41602f], [-1392.8, 1561, 13, 7, 7.4, 6.5, 80, 2.6, 0x48652f], [-1380.3, 1586.8, 15, 8.5, 9, 8, 20, 4.4, 0x3f5f2c],
+  [-1505, 1636.5, 15, 7, 7.4, 6.6, 20, 5.2, 0x3f5c2a], [857.4, 423.9, 9.5, 5, 5.2, 4.8, 40, 2.4, 0x55752f], [855.1, 437.1, 10.6, 4.7, 5, 4.4, 100, 2.6, 0x4a692d],
+  [-1197, 1668.6, 21.3, 9, 9.4, 8.6, 30, 5, 0x45622f],
+  [1165.4, 957.5, 11, 7.2, 7.4, 7, 60, 1.8, 0x32241f], [-955.6, 2166.2, 6, 5, 5.2, 4.7, 10, 1.1, 0x54713a],
+];
+
+/**
+ * Downtown sidewalk trees that other modules placed: the photos show columnar pears, narrow and pointed on a short
+ * clear stem. [photos, the spot they were placed on, the tree that stands there]
+ */
+export const STREET_PEARS = [
+  [[4542], [136.84, 1660.1], [136.84, 1660.1, 5.5, 1.05, 0]],
+  [[4541, 4542], [137.02, 1685.5], [137, 1682.3, 6.4, 1.05, 0]],
+  [[4541], [137.08, 1704], [137, 1695.3, 5.9, 1.05, 0]],
+  [[4620], [160.62, 1590.2], [159.6, 1585.4, 7.8, 1.8, 0]],
+  [[4621], [159.47, 1603.09], [159.47, 1603.09, 7.6, 1.35, 0]],
+  [[2174], [228.6, 1635.27], [228.6, 1635.27, 5.21, 1.37, 0]],
+  // The rest of the same planting, in no photo: size as placed.
+  [[], [159.23, 1566.29], [159.23, 1566.29, 6.47, 1.61, 0]],
+  [[], [137.16, 1565.27], [137.16, 1565.27, 4.47, 1.04, 0]],
+  [[], [135.35, 1628.48], [135.35, 1628.48, 5.43, 1.42, 0]],
 ];
 
 /**
@@ -915,8 +1015,9 @@ const SURVEY_IDS = 0x40000000; // ids from here on belong to trees that were pla
 const onGrid = v => Math.abs(v % 1) === 0.5; // the survey's returns sit at the middle of 1 m cells
 
 /** Add the corrections to an assembled city's tree lists. Safe to call twice. */
-export function correctPhotoTrees(course, corrections = TREE_CORRECTIONS, missed = MISSED_TREES) {
+export function correctPhotoTrees(course, corrections = TREE_CORRECTIONS, missed = MISSED_TREES, pears = STREET_PEARS) {
   if (!isCity(course)) return;
+  plantStreetPears(course, pears);
   const have = course.photoTreeExclusions ?? [], settled = new Set(have.map(spot));
   const due = corrections.filter(c => !settled.has(spot(c.from)));
   const planted = new Set((course.photoTrees ?? []).map(spot));
@@ -925,9 +1026,25 @@ export function correctPhotoTrees(course, corrections = TREE_CORRECTIONS, missed
     ...missed.map(([, to, species]) => ({ to, species })).filter(c => !planted.has(spot(c.to))),
   ];
   if (!due.length && !added.length) return;
+  const crowns = PHOTO_CROWNS.filter(row => added.some(c => spot(c.to) === spot(row)));
+  if (crowns.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...crowns];
   course.photoTreeExclusions = [...have, ...due.map(c => c.from)];
   course.photoTrees = [...(course.photoTrees ?? []), ...added.map(c => c.to)];
   course.treeSpecies = [...(course.treeSpecies ?? []), ...added.filter(c => c.species).map(c => [c.to[0], c.to[1], c.species])];
+}
+
+/** Swap each pear into the slot of the tree it replaces: a slot is a source id, and the ids pick the other trees' species. */
+function plantStreetPears(course, pears) {
+  const hinted = new Set((course.treeSpecies ?? []).map(spot)), trees = [...(course.photoTrees ?? [])], hints = [];
+  for (const [, at, to] of pears) {
+    const slot = hinted.has(spot(to)) ? -1 : trees.findIndex(t => spot(t) === spot(at));
+    if (slot < 0) continue;
+    trees[slot] = to;
+    hints.push([to[0], to[1], 'callery-pear']);
+  }
+  if (!hints.length) return;
+  course.photoTrees = trees;
+  course.treeSpecies = [...(course.treeSpecies ?? []), ...hints];
 }
 
 /** 0..1 from a survey spot; the same tree gets the same answer in every load. */
@@ -936,6 +1053,65 @@ function chance(x, z) {
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
+}
+
+/**
+ * Survey returns on a paved strip: below `low` metres it was a parked vehicle; a taller one is a crown whose trunk stands `clear` metres beside the strip,
+ * at most `reach` metres off (0 turns the rule off). */
+export const DRIVE_RETURNS = { low: 8, clear: .5, reach: 4 };
+
+/**
+ * No tree stands on a surveyed drive or walk. The scan marks a crown's top, and in the photos a tall tree marked on a drive
+ * stands just beside it, while the low returns there are open concrete. Ids and order of the other trees are kept; trees
+ * placed by hand only move.
+ */
+export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = DRIVE_RETURNS) {
+  const { trees, treeSourceIds } = vegetation, CELL = 16;
+  if (!reach || !isCity(course) || !trees?.length || !treeSourceIds) return vegetation;
+  // Every straight piece of every strip, in the cells it touches (with room to look beside it).
+  const cells = new Map(), key = (i, j) => i * 100003 + j;
+  for (const building of course.buildings ?? []) for (const [, spec, minWidth] of buildingPavements(building)) {
+    const { path, widths } = spec;
+    for (let i = 1; i < (path?.length ?? 0); i++) {
+      const [ax, az] = path[i - 1], [bx, bz] = path[i], w = widths?.[i - 1], v = widths?.[i], pad = Math.max(w, v) / 2 + reach + clear;
+      if (!(pad < 12)) continue;
+      const piece = { spec, minWidth, ax, az, dx: bx - ax, dz: bz - az, w, v };
+      for (let p = Math.floor((Math.min(ax, bx) - pad) / CELL); p <= (Math.max(ax, bx) + pad) / CELL; p++)
+        for (let q = Math.floor((Math.min(az, bz) - pad) / CELL); q <= (Math.max(az, bz) + pad) / CELL; q++) {
+          const k = key(p, q), list = cells.get(k);
+          if (list) list.push(piece); else cells.set(k, [piece]);
+        }
+    }
+  }
+  const drawn = s => s.drawn ??= pavementStations(s.spec, s.minWidth).length > 1;
+  /** How far (x, z) is inside a piece; negative outside. */
+  const depth = (s, x, z) => {
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / (s.dx * s.dx + s.dz * s.dz || 1)));
+    return (s.w + (s.v - s.w) * t) / 2 - Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t);
+  };
+  const walls = (x, z) => course.buildings.some(b => b.poly?.length && Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly));
+  const moved = new Float32Array(trees), gone = new Set(), profiles = [], species = [];
+  for (let i = 0; i < trees.length; i += 5) {
+    const x = trees[i], z = trees[i + 1], strips = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!strips?.some(s => depth(s, x, z) > 0 && drawn(s))) continue;
+    const scanned = treeSourceIds[i / 5] < SURVEY_IDS && onGrid(x) && onGrid(z);
+    let to = null;
+    if (!scanned || trees[i + 2] >= low) {
+      for (let r = .25; r <= reach && !to; r += .25) for (let k = 0; k < 24 && !to; k++) {
+        const px = x + r * Math.cos(k * Math.PI / 12), pz = z + r * Math.sin(k * Math.PI / 12);
+        if (strips.every(s => depth(s, px, pz) < -clear || !drawn(s)) && !walls(px, pz)) to = [px, pz];
+      }
+    }
+    if (!to) { if (scanned) gone.add(i / 5); continue; }
+    [moved[i], moved[i + 1]] = to;
+    for (const [rows, out] of [[course.treeCrownProfiles, profiles], [course.treeSpecies, species]]) {
+      const row = rows?.find(r => Math.fround(r[0]) === x && Math.fround(r[1]) === z);
+      if (row) out.push([moved[i], moved[i + 1], ...row.slice(2)]);
+    }
+  }
+  if (profiles.length) course.treeCrownProfiles = [...course.treeCrownProfiles, ...profiles];
+  if (species.length) course.treeSpecies = [...course.treeSpecies, ...species];
+  return { ...vegetation, trees: moved.filter((_, i) => !gone.has(Math.floor(i / 5))), treeSourceIds: treeSourceIds.filter((_, i) => !gone.has(i)) };
 }
 
 /**
