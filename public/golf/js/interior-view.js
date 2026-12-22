@@ -1,6 +1,7 @@
-import { buildNightclub } from './nightclub-view.js';
+import { nightclubSteps } from './nightclub-view.js';
 import { createNightPatrons } from './night-patrons.js';
-import { createRevue } from './revue.js';
+import { revueSteps } from './revue.js';
+import { finish } from './stream-work.js';
 import { buildSeasons } from './seasons-view.js';
 import { buildRoller } from './roller-view.js';
 import { buildBoji } from './boji-view.js';
@@ -13,7 +14,7 @@ import { ARMORY_FINISH, armoryCeiling, armoryFloor, armoryGlass, armoryProp, arm
 import { CHILLICOTHE_CLUBHOUSE, INTERIOR, poolWater } from './interiors.js';
 import { CLUBHOUSE_ROOMS, clubhouseCeilingRoom, clubhouseProp, clubhouseWallDetails } from './clubhouse-interior-view.js';
 import { clubDisplays } from './golf-room-displays.js';
-import { isGolfRoom, bakeGolfLight, golfRoomMaterial } from './golf-room-light.js';
+import { isGolfRoom, golfLightSteps, golfRoomMaterial } from './golf-room-light.js';
 import { golfShopProp } from './golf-proshop-view.js';
 import { GRAND_RIVER_GALLERIES } from './museum-campus.js';
 import { MUSEUM_PROPS, museumParlorWalls, museumSign } from './museum-gallery-view.js';
@@ -22,7 +23,7 @@ import { FAST_LANE_PROPS, fastLaneCeiling, fastLaneFloor, fastLaneMask } from '.
 import { LIBRARY_PAINT, LIBRARY_PROPS, libraryBase, libraryCeiling, libraryFloor, libraryMillwork, librarySigns } from './youth-library-view.js';
 import { DALE_INTERIOR } from './dale-interior.js';
 import { daleDetails, daleDoor, daleFloor, daleProp, daleWall } from './dale-interior-view.js';
-import { buildMainLibrary } from './main-library-view.js';
+import { mainLibrarySteps } from './main-library-view.js';
 import { buildMurrays } from './murrays-view.js';
 import { buildSlicedBreadInterior } from './sliced-bread-view.js';
 import { buildCulturalCorner } from './cultural-corner-view.js';
@@ -33,7 +34,7 @@ import { Supercenter, marketFloor, marketMaterial } from './supercenter-interior
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
 import { serviceVenue } from './service-venues.js';
 import { serviceInteriorDetails, serviceMenuBoard, serviceProp } from './service-venue-view.js';
-import { buildPlace } from './place-view.js';
+import { placeSteps } from './place-view.js';
 import { bakeServiceLight, serviceCeiling, serviceInteriorMaterial, serviceLights } from './service-venue-lighting.js';
 
 const WALL_H = INTERIOR.wallHeight;
@@ -951,13 +952,14 @@ const PROPS = {
 };
 
 /** Two soft ceiling lights' worth of brightness, baked into vertex colours. */
-function bakeLight(m, W, D) {
+function* bakeLight(m, W, D) {
   const along = W >= D;
   const half = (along ? W : D) / 4;
   const lights = along ? [[-half, 0], [half, 0]] : [[0, -half], [0, half]];
   const r2 = Math.max(9, ((Math.max(W, D) / 2.2) ** 2));
   const { p, c, n } = m;
   for (let i = 0; i < p.length; i += 3) {
+    if (i % 6000 === 5997) yield;
     let light = 0;
     for (const [lx, lz] of lights) {
       const dx = p[i] - lx, dy = p[i + 1] - 2.5, dz = p[i + 2] - lz;
@@ -1195,14 +1197,22 @@ function poolDeck(m, room, pool) {
  * @param {{world?: object, night?: number, exit?: number[]}} around the city outside (place-view.js draws it in the windows)
  * @returns {THREE.Group}
  */
-export function buildInterior(layout, around = {}) { return evenLamps(buildRoom(layout, around)); }
+export function buildInterior(layout, around) { return finish(interiorSteps(layout, around)); }
 
-function buildRoom(layout, around) {
-  if (layout.mainLibrary) return buildMainLibrary(layout);
+/** buildInterior a step at a time, each a few milliseconds at most in the big rooms (interior-warmup.js opens doors with it). */
+export function* interiorSteps(layout, around = {}) {
+  const group = yield* roomSteps(layout, around);
+  yield;
+  return evenLamps(group);
+}
+
+function* roomSteps(layout, around) {
+  if (layout.mainLibrary) return yield* mainLibrarySteps(layout);
   if (layout.murrays) return buildMurrays(layout);
   if (layout.nightclub) {
-    const club=buildNightclub(layout);
-    const revue=createRevue(layout), crowd=createNightPatrons(layout);
+    const club=yield* nightclubSteps(layout);
+    yield;
+    const revue=yield* revueSteps(layout), crowd=createNightPatrons(layout);
     club.add(revue.group,crowd.group);
     club.userData.revue=revue;
     club.userData.crowd=crowd;
@@ -1215,7 +1225,7 @@ function buildRoom(layout, around) {
   if (layout.profile === 'roller') return buildRoller(layout);
   if (layout.profile === 'seasons') return buildSeasons(layout);
   if (layout.blackwater) return buildBlackwater(layout);
-  if (layout.place) return buildPlace(layout, around, PROPS);
+  if (layout.place) return yield* placeSteps(layout, around, PROPS);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();
@@ -1248,6 +1258,7 @@ function buildRoom(layout, around) {
 
   // Floors.
   for (const [index, room] of (layout.rooms ?? []).entries()) {
+    yield;
     if (library) { libraryFloor(m, room, layout, hex); continue; }
     if (market && room.name === 'market aisles') { marketFloor(m,room,layout,hex,panel); continue; }
     if (fastLane && fastLaneFloor(m, room, lanes[0], hex, panel)) continue;
@@ -1291,17 +1302,20 @@ function buildRoom(layout, around) {
     m.box(0.08, 0.004, d, x + w / 2, 0.005, z, line);
   }
 
+  yield;
   // Walls (the layout already leaves the door gaps).
   for (const [index, coords] of (layout.walls ?? []).entries()) {
     if (dale) daleWall(m, coords, layout.wallFinishes[index], hex, wall, top);
     else wall(m, ...coords, 0, wallHeight, library ? hex(LIBRARY_PAINT[layout.wallFinishes[index]]) : wallShade, top);
   }
+  yield;
   if (museum) museumParlorWalls(m, layout, WALL_T, hex);
   if (clubhouse) clubhouseWallDetails(m, glow, layout, WALL_T, hex);
   if (photographedVenue) venueWallDetails(m, glow, layout, hex);
   if (library) libraryMillwork(m, layout, hex);
   if (lanes.length) fastLaneMask(m, lanes, hex);
 
+  yield;
   // Doorways: a header over every gap, a wooden frame on inner doors, a glowing frame on the exit.
   const glowShade = hex(0x9dffc8);
   for (const d of layout.doors ?? []) {
@@ -1331,6 +1345,7 @@ function buildRoom(layout, around) {
 
   // Props.
   for (const [n, pr] of (layout.props ?? []).entries()) {
+    yield;
     const rot = Number.isFinite(pr.rot) ? pr.rot : 0;
     // w and d are the footprint on the layout's axes; rot says which way the front faces.
     const sideways = Math.abs(Math.sin(rot)) > 0.5;
@@ -1360,6 +1375,7 @@ function buildRoom(layout, around) {
     if (panes?.p.length) clubPanes.geometry(panes.build(), null, transform);
   }
 
+  yield;
   const group = new THREE.Group();
   if (clubPanes?.p.length) {
     const glass = new THREE.Mesh(clubPanes.build(), new THREE.MeshBasicMaterial({
@@ -1371,19 +1387,24 @@ function buildRoom(layout, around) {
   group.name = 'interior';
   group.position.y = layout.levelY ?? 0;
   if (dale) daleDetails(m, glow, group, layout, hex, scale);
-  market?.finish(m,group,hex);
+  yield;
+  if (market) yield* market.finish(m,group,hex);
   if (isGolfRoom(layout)) clubDisplays(group,m,glow,layout,hex);
   if (service) {
     serviceInteriorDetails(m, glow, layout, service, hex, serviceFixtures);
+    yield;
     serviceMenuBoard(group, layout, service);
-    bakeServiceLight(m, layout, serviceFixtures);
+    yield* bakeServiceLight(m, layout, serviceFixtures);
   }
-  else bakeLight(m, W, D);
-  if (isGolfRoom(layout)) bakeGolfLight(m,layout);
+  else yield* bakeLight(m, W, D);
+  yield;
+  if (isGolfRoom(layout)) yield* golfLightSteps(m,layout);
+  yield;
   const lit = new THREE.Mesh(m.build(), market ? marketMaterial() : service ? serviceInteriorMaterial(service, layout)
     : isGolfRoom(layout) ? golfRoomMaterial(layout) : new THREE.MeshLambertMaterial({ vertexColors: true }));
   lit.name = 'interior-lit';
   group.add(lit);
+  yield;
   if (armory) {
     const glass = armoryGlass(armoryPanes);
     if (glass) group.add(glass);
@@ -1405,6 +1426,7 @@ function buildRoom(layout, around) {
   }
   if (museum) museumSign(group, layout);
   if (library) librarySigns(group, layout);
+  yield;
   if (museum || layout.profile === 'ymca' || clubhouse || publicFinish || library || fastLane || serviceFixtures) {
     group.add(publicCeiling(layout, museum, serviceFixtures));
   }

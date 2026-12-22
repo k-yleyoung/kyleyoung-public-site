@@ -39,7 +39,7 @@ export const SQUARE_VENUES = Object.freeze({
       { id: 'forest-coat', name: 'Forest layers with a bag', price: 36, wear: [2, 3, 1, true] }],
   },
   countryCorner: {
-    id: 40772028, name: 'Country Corner', type: 'gift shop', address: 'Washington Street, on the square', place: 'antiques', room: 'shop floor',
+    id: 40772028, name: 'Country Corner', type: 'gift shop', address: 'Washington Street, on the square', place: 'mall', room: 'shop floor',
     note: 'Antiques, a window sleigh and homemade fudge', door: [133.43, 1799.95, -Math.PI / 2], serve: 'Fudge is cut fresh at the counter.',
     food: [{ id: 'fudge', name: 'Walnut fudge', price: 4, health: 12 }, { id: 'cider', name: 'Hot cider', price: 3, health: 9 },
       { id: 'brittle', name: 'Peanut brittle', price: 3, health: 9 }],
