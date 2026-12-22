@@ -1,7 +1,10 @@
-// Local-only: a scripted, compressed recreation of the September 11, 2001 attacks on the
+// A scripted, compressed recreation of the September 11, 2001 attacks on the
 // World Trade Center. Two widebody airliners strike the North and South Towers, fires and
 // smoke columns burn, and both towers collapse. It starts on a random timer; press 9 to
 // replay it manually.
+//
+// Every mesh and material is made once, with the city, and reused: a showing adds nothing to memory, and no shader
+// program is compiled while playing (city.js links the scene's programs behind the loading screen).
 import * as THREE from 'three';
 import { WTC, WTC_NORTH, WTC_SOUTH, WTC_HALF, WTC_HEIGHTS } from './local-wtc.js';
 import { ignoreKey, screenBusy } from './local-gate.js';
@@ -111,6 +114,50 @@ function airlinerModel({ fuselage = 0xd9dde2, stripe = 0x1c3f8f, tail = 0x1c3f8f
   return g;
 }
 
+const FIREBALLS = 14, DEBRIS = 48; // seven and twenty-four per strike
+
+/** Everything a showing draws, hidden until it is used: { group, planes, fireballs, debris, damage }. */
+export function eventProps() {
+  const group = new THREE.Group(); group.name = 'september11-attack';
+  const hidden = (mesh) => { mesh.visible = false; group.add(mesh); return mesh; };
+  const planes = {
+    north: hidden(airlinerModel({ fuselage: 0xd7dce3, stripe: 0x1e4a9a, tail: 0x1e4a9a, belly: 0xb9bec5 })),
+    south: hidden(airlinerModel({ fuselage: 0xf0f3f6, stripe: 0x24579e, tail: 0x1d4f93, belly: 0xbec5cc })),
+  };
+  const ball = new THREE.SphereGeometry(1, 10, 8), chip = new THREE.BoxGeometry(1, 1, 1);
+  const fire = [0xfff0b0, 0xff9a2e, 0xff4a12];
+  const fireballs = Array.from({ length: FIREBALLS }, (_, i) => hidden(new THREE.Mesh(ball, // its own material: each fades by itself
+    new THREE.MeshBasicMaterial({ color: fire[i % 7 % 3], transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }))));
+  const steel = new THREE.MeshBasicMaterial({ color: 0x4a4e55 }), brass = new THREE.MeshBasicMaterial({ color: 0x9a6a3e });
+  const debris = Array.from({ length: DEBRIS }, (_, i) => {
+    const mesh = hidden(new THREE.Mesh(chip, i % 4 ? steel : brass));
+    mesh.scale.set(rand(0.25, 0.8), rand(0.12, 0.35), rand(0.3, 0.9));
+    return mesh;
+  });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x0b0d10, side: THREE.DoubleSide });
+  const ember = new THREE.MeshBasicMaterial({ color: 0xff6a1c, side: THREE.DoubleSide });
+  const scorch = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+  const burning = new THREE.MeshBasicMaterial({ color: 0xff7a1e, transparent: true, opacity: 0.38, depthWrite: false });
+  const w = 14, h = 11;
+  const back = new THREE.PlaneGeometry(w, h), hole = new THREE.PlaneGeometry(w * 0.72, h * 0.62), glow = new THREE.PlaneGeometry(w * 0.45, h * 0.28);
+  const floors = new THREE.BoxGeometry(WTC_HALF * 2 + 0.75, 2.4, WTC_HALF * 2 + 0.75);
+  const damage = {};
+  for (const [key, [cx, cz]] of [['north', WTC_NORTH], ['south', WTC_SOUTH]]) {
+    const panels = damage[key] = [];
+    const add = (geometry, material, x, y, z, turn = 0) => {
+      const mesh = hidden(new THREE.Mesh(geometry, material));
+      mesh.position.set(x, y, z); mesh.rotation.y = turn; mesh.userData.y = y; // heights are measured from the strike
+      panels.push(mesh);
+    };
+    // The west and south faces: a black scorch, the hole and its glowing core, each a little further out.
+    const west = cx - WTC_HALF - 0.18, south = cz + WTC_HALF + 0.18;
+    add(back, scorch, west, 0, cz, -Math.PI / 2); add(hole, dark, west - 0.05, 0.2, cz, -Math.PI / 2); add(glow, ember, west - 0.11, 0.2, cz, -Math.PI / 2);
+    add(back, scorch, cx, 0, south); add(hole, dark, cx, 0.2, south + 0.05); add(glow, ember, cx, 0.2, south + 0.11);
+    add(floors, burning, cx, -3.5, cz); // the burning floors around the strike
+  }
+  return { group, planes, fireballs, debris, damage };
+}
+
 export class September11 {
   constructor(roam, wtc) {
     this.roam = roam;
@@ -121,8 +168,11 @@ export class September11 {
     this.impacted = { north: false, south: false };
     this.burning = { north: false, south: false };
     this.collapse = { north: null, south: null };
-    this.fireballs = []; this.debris = []; this.damage = { north: [], south: [] };
+    this.fireballs = []; this.debris = [];
     this.emitAcc = 0; this.bannerKey = '';
+    this.props = eventProps();
+    this.group = this.props.group; this.planeNorth = this.props.planes.north; this.planeSouth = this.props.planes.south;
+    roam.scene?.add(this.group); // now, so the loading screen links its programs
     this.clock = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000;
     this.nextAt = this.clock() + randomTriggerDelay();
     this.ui = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:1004;display:none;' + css; document.body.append(d); return d; };
@@ -145,15 +195,7 @@ export class September11 {
     this.towers = model.userData.towers;
     this.scene = scene;
     this.fx = this.roam.blaze?.fx ?? null;
-    if (!this.group || this.group.parent !== scene) {
-      this.group = new THREE.Group(); this.group.name = 'september11-attack'; scene.add(this.group);
-    }
-    if (!this.planeNorth) {
-      this.planeNorth = airlinerModel({ fuselage: 0xd7dce3, stripe: 0x1e4a9a, tail: 0x1e4a9a, belly: 0xb9bec5 });
-      this.planeSouth = airlinerModel({ fuselage: 0xf0f3f6, stripe: 0x24579e, tail: 0x1d4f93, belly: 0xbec5cc });
-      // Slight blue stripe on the tail of the second aircraft (United-style livery).
-      for (const p of [this.planeNorth, this.planeSouth]) { this.group.add(p); p.visible = false; }
-    }
+    if (this.group.parent !== scene) scene.add(this.group);
     return true;
   }
 
@@ -164,10 +206,8 @@ export class September11 {
         const g = this.towers[key];
         if (!g) continue;
         g.scale.set(1, 1, 1); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
-        for (const m of this.damage[key] || []) m.removeFromParent();
       }
     }
-    this.damage = { north: [], south: [] };
     this.impacted = { north: false, south: false };
     this.burning = { north: false, south: false };
     this.collapse = { north: null, south: null };
@@ -178,10 +218,9 @@ export class September11 {
   }
 
   clearEffects() {
-    if (!this.group) return;
-    for (const x of [...this.fireballs, ...this.debris]) x.mesh?.removeFromParent?.();
+    for (const x of [...this.fireballs, ...this.debris]) x.mesh.visible = false;
     this.fireballs = []; this.debris = [];
-    if (this.group) for (const ch of [...this.group.children]) if (ch !== this.planeNorth && ch !== this.planeSouth) ch.removeFromParent();
+    for (const key of ['north', 'south']) for (const panel of this.props.damage[key]) panel.visible = false;
   }
 
   start() {
@@ -190,10 +229,7 @@ export class September11 {
     this.reset();
     this.active = true; this.finished = false;
     this.elapsed = 0;
-    this.toast('September 11, 2001 · World Trade Center');
   }
-
-  toast(text) { this.roam.hud?.toast?.(text, 'good'); }
 
   scheduleNext(now = this.clock()) {
     this.nextAt = now + randomTriggerDelay(Math.random, { replay: this.finished });
@@ -240,15 +276,10 @@ export class September11 {
   }
 
   spawnExplosion(x, y, z, key) {
-    const mats = [
-      new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
-      new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
-      new THREE.MeshBasicMaterial({ color: 0xff4a12, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
-    ];
+    const strike = key === 'north' ? 0 : 1;
     for (let i = 0; i < 7; i++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mats[i % mats.length].clone());
-      m.position.set(x + rand(-2, 2), y + rand(-2, 2), z + rand(-2, 2));
-      this.group.add(m);
+      const m = this.props.fireballs[strike * 7 + i];
+      m.position.set(x + rand(-2, 2), y + rand(-2, 2), z + rand(-2, 2)); m.scale.setScalar(1.5); m.material.opacity = 1; m.visible = true;
       this.fireballs.push({ mesh: m, age: 0, dur: rand(0.9, 1.7), s0: 1.5, s1: rand(9, 18) });
     }
     const fx = this.fx; const now = (this.roam.time ?? 0) + 0.02;
@@ -272,38 +303,19 @@ export class September11 {
     }
     // Flying debris fragments.
     for (let i = 0; i < 24; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(rand(0.25, 0.8), rand(0.12, 0.35), rand(0.3, 0.9)), new THREE.MeshBasicMaterial({ color: i % 4 ? 0x4a4e55 : 0x9a6a3e }));
-      m.position.set(x + rand(-4, 4), y + rand(-4, 4), z + rand(-4, 4));
-      this.group.add(m);
+      const m = this.props.debris[strike * 24 + i];
+      m.position.set(x + rand(-4, 4), y + rand(-4, 4), z + rand(-4, 4)); m.visible = true;
       this.debris.push({ mesh: m, vx: rand(-26, 26), vy: rand(3, 24), vz: rand(-26, 26), age: 0, dur: rand(2.8, 5.5), spinX: rand(-3, 3), spinY: rand(-3, 3) });
     }
-    this.toast(key === 'north' ? '8:46 AM · American Airlines Flight 11 strikes the North Tower' : '9:03 AM · United Airlines Flight 175 strikes the South Tower');
   }
 
   addDamage(key) {
     if (!this.towers) return;
-    const tower = this.towers[key];
-    const [cx, cz] = key === 'north' ? WTC_NORTH : WTC_SOUTH;
-    const y = this.base + (key === 'north' ? IMPACT.north.height : IMPACT.south.height);
-    const dark = new THREE.MeshBasicMaterial({ color: 0x0b0d10, side: THREE.DoubleSide });
-    const ember = new THREE.MeshBasicMaterial({ color: 0xff6a1c, side: THREE.DoubleSide });
-    const smokeMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
-    const panels = [];
-    const addFace = (x, z, rotY, w, h) => {
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), smokeMat);
-      back.position.set(x, y, z); back.rotation.y = rotY; tower.add(back); panels.push(back);
-      const hole = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.72, h * 0.62), dark);
-      hole.position.set(x + (rotY ? Math.sign(Math.sin(rotY)) * -0.05 : 0), y + 0.2, z + (rotY ? 0 : 0.05)); hole.rotation.y = rotY; tower.add(hole); panels.push(hole);
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.45, h * 0.28), ember);
-      glow.position.copy(hole.position); glow.position.x += rotY ? Math.sign(Math.sin(rotY)) * -0.06 : 0; glow.position.z += rotY ? 0 : 0.06; glow.rotation.y = rotY; tower.add(glow); panels.push(glow);
-    };
-    // Damaged faces (west and south-facing sides) with a dramatic black scorch and glowing core.
-    addFace(cx - WTC_HALF - 0.18, cz, -Math.PI / 2, 14, 11);
-    addFace(cx, cz + WTC_HALF + 0.18, 0, 14, 11);
-    // A glowing band of burning floors just below/at the impact zone.
-    const band = new THREE.Mesh(new THREE.BoxGeometry(WTC_HALF * 2 + 0.75, 2.4, WTC_HALF * 2 + 0.75), new THREE.MeshBasicMaterial({ color: 0xff7a1e, transparent: true, opacity: 0.38, depthWrite: false }));
-    band.position.set(cx, y - 3.5, cz); tower.add(band); panels.push(band);
-    this.damage[key] = panels;
+    const y = this.impactPoint(key)[1];
+    for (const panel of this.props.damage[key]) {
+      panel.position.y = y + panel.userData.y; panel.visible = true;
+      this.towers[key].add(panel); // it falls with its tower
+    }
   }
 
   beginCollapse(key) {
@@ -323,7 +335,6 @@ export class September11 {
         this.fx.spawnFlame(cx + Math.cos(a) * r, this.base + rand(0, 10), cz + Math.sin(a) * r, 2, 8, now, 1.2, rand(-2, 2), 2, rand(-2, 2), -0.2);
       }
     }
-    this.toast(key === 'south' ? '9:59 AM · South Tower collapses' : '10:28 AM · North Tower collapses');
   }
 
   frame(dt) {
@@ -331,7 +342,6 @@ export class September11 {
       if (this.prepare()) {
         this.pending = false; this.reset();
         this.active = true; this.finished = false; this.elapsed = 0;
-        this.toast('September 11, 2001 · World Trade Center');
       }
     }
     if (!this.active) return;
@@ -372,7 +382,7 @@ export class September11 {
     for (let i = this.fireballs.length - 1; i >= 0; i--) {
       const f = this.fireballs[i]; f.age += dt;
       const k = f.age / f.dur;
-      if (k >= 1) { f.mesh.removeFromParent(); this.fireballs.splice(i, 1); continue; }
+      if (k >= 1) { f.mesh.visible = false; this.fireballs.splice(i, 1); continue; }
       const s = lerp(f.s0, f.s1, Math.min(1, Math.sqrt(k)));
       f.mesh.scale.setScalar(s);
       if (f.mesh.material) f.mesh.material.opacity = 1 - k * k;
@@ -380,7 +390,7 @@ export class September11 {
     // Debris.
     for (let i = this.debris.length - 1; i >= 0; i--) {
       const d = this.debris[i]; d.age += dt;
-      if (d.age >= d.dur) { d.mesh.removeFromParent(); this.debris.splice(i, 1); continue; }
+      if (d.age >= d.dur) { d.mesh.visible = false; this.debris.splice(i, 1); continue; }
       d.vy -= 9.81 * dt; d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
       d.mesh.rotation.x += d.spinX * dt; d.mesh.rotation.y += d.spinY * dt;
     }
