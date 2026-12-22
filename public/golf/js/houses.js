@@ -37,6 +37,7 @@ import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
 import { LAP_CLASS_STEP, lapClass } from './siding-courses.js';
 import { buildingWear } from './mat-condition.js';
+import { SERVICE_TRIANGLES, drawServiceEntry, serviceEntry } from './service-drops.js';
 
 // ---------- materials (aMat codes) ----------
 
@@ -1803,12 +1804,17 @@ export const NEAR_HOUSE_TRIANGLES = 1500, NEAR_BUILDING_TRIANGLES = 2500;
  */
 export function buildBuilding(buf, b, options = {}) {
   const from = GEOMETRY_ATTRIBUTES.map(([key]) => buf[key].length), indices = buf.idx.length;
+  const service = options.lod === 'far' ? null : serviceEntry(b);
   let built = drawBuilding(buf, b, options, 0);
   const limit = ['residential', 'garage', 'shed'].includes(built.style?.treatment) ? NEAR_HOUSE_TRIANGLES : NEAR_BUILDING_TRIANGLES;
-  for (let lean = 1; lean <= 2 && built.windows > 0 && built.triangles >= limit; lean++) {
+  for (let lean = 1; lean <= 2 && built.windows > 0 && built.triangles + (service ? SERVICE_TRIANGLES : 0) >= limit; lean++) {
     GEOMETRY_ATTRIBUTES.forEach(([key], i) => { buf[key].length = from[i]; });
     buf.idx.length = indices;
     built = drawBuilding(buf, b, options, lean);
+  }
+  if (service) {
+    built.triangles += drawServiceEntry(buf, service, options.ground, MAT, limit - 1 - built.triangles);
+    built.bounds[4] = Math.max(built.bounds[4], service.head);
   }
   return built;
 }
@@ -1843,6 +1849,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   // Shops, schools and works have their joinery on the street side alone.
   W.lean = Math.max(lean, ['residential', 'garage', 'shed', 'church'].includes(S.treatment) ? 0 : 1);
   const detail = lod === 'near';
+  const service = detail ? serviceEntry(b) : null;
   const fit = fitGiven ?? b.fit ?? null;
   const features = Array.isArray(fit?.features) ? fit.features.filter(f => f && typeof f === 'object') : [];
   const partialOpenings = fit?.openings === 'partial';
@@ -3544,7 +3551,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
   } else if (treat !== 'garage') {
     const tall = treat === 'church';
-    let serviceSide = inferred && !raised && lot % 5 ? (lot & 32768 ? 'left' : 'right') : null;
+    let serviceSide = inferred && !raised && !service && lot % 5 ? (lot & 32768 ? 'left' : 'right') : null;
     // Coordinate all windows on a house. Use ID rather than consuming
     // another random value and changing downstream building or garden fits.
     const masonry = S.wall === 'stone' || S.wall === 'brick';
