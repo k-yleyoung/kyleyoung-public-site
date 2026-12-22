@@ -173,8 +173,8 @@ body.gta-ui .rh-arrest { height: 4px; background: rgba(255,255,255,.2); border-r
 body.gta-ui .rh-arrest span { background: #d14b3f; }
 
 /* ---------- 5. Prompts, objectives, notices, mission feed ----------------------------------- */
-body.gta-ui .rh-job {
-  left: calc(24px + var(--safe-l)); top: calc(22px + var(--safe-t)); width: min(336px, calc(100vw - 280px)); padding: 11px 14px 12px;
+body.gta-ui .rh-job { /* below the Social button */
+  left: calc(12px + var(--safe-l)); top: calc(58px + var(--safe-t)); width: min(336px, calc(100vw - 280px)); padding: 11px 14px 12px;
   border: 0; border-left: 4px solid #e2c14a; border-radius: 0; background: rgba(8,9,9,.74); box-shadow: 0 4px 18px rgba(0,0,0,.42);
 }
 body.gta-ui .rh-job-title { font: 400 22px/1.05 var(--gta-display); text-transform: uppercase; letter-spacing: .025em; color: #f6f3e7; text-shadow: 0 1px 2px #000; }
@@ -231,7 +231,7 @@ body.gta-ui .rh-replies button:hover, body.gta-ui .rh-replies button:focus-visib
 body.gta-ui .rh-menu {
   top: calc(14px + var(--safe-t)); right: auto; left: 50%; transform: translateX(-50%); padding: 4px 12px; min-height: 26px;
   border: 1px solid rgba(255,255,255,.22); border-radius: 0; background: rgba(8,9,9,.58); color: #e9e9e2;
-  font: 600 11px/1.2 var(--gta-condensed); letter-spacing: .12em; text-transform: uppercase; opacity: .62;
+  font: 600 11px/1.2 var(--gta-condensed); letter-spacing: .12em; text-transform: uppercase; opacity: .9;
 }
 body.gta-ui .rh-menu:hover, body.gta-ui .rh-menu:focus-visible { opacity: 1; background: #f2f2ec; color: #0b0c0d; outline: none; }
 body.gta-ui .rh-cross i { background: #fff; box-shadow: 0 0 2px #000; }
@@ -417,6 +417,8 @@ body.gta-ui .btn {
   min-height: 42px; padding: 9px 15px; border: 1px solid rgba(255,255,255,.24); border-radius: 0; background: rgba(255,255,255,.07); color: #f3f3ed;
   font: 600 14px/1.2 var(--gta-condensed); letter-spacing: .065em; text-transform: uppercase; text-decoration: none; transition: background .1s, color .1s, border-color .1s;
 }
+/* Buttons with the city behind them instead of a panel. */
+body.gta-ui :is(.nh > .nh-btn, .nh-emotes .btn) { background: rgba(8,9,9,.74); border-color: rgba(255,255,255,.34); }
 body.gta-ui .btn:not(:disabled):hover, body.gta-ui .btn:not(:disabled):focus-visible { background: #f2f2ec; border-color: #fff; color: #0b0c0d; outline: none; }
 body.gta-ui .btn.primary { background: #f2f2ec; border-color: #fff; color: #0b0c0d; font-weight: 700; }
 body.gta-ui .btn.primary:not(:disabled):hover, body.gta-ui .btn.primary:not(:disabled):focus-visible { background: #8fd284; border-color: #8fd284; color: #0b0c0d; }
@@ -567,7 +569,7 @@ body.gta-ui .rh-drift { border-radius: 0 !important; background: rgba(8,9,9,.78)
 @media (max-width: 720px) {
   body.gta-ui .rh-mapbox { width: 184px; left: calc(14px + var(--safe-l)); bottom: calc(14px + var(--safe-b)); }
   body.gta-ui .rh-map { width: 184px !important; height: 120px !important; }
-  body.gta-ui .rh-job { left: calc(14px + var(--safe-l)); top: calc(14px + var(--safe-t)); width: min(290px, calc(100vw - 150px)); }
+  body.gta-ui .rh-job { left: calc(12px + var(--safe-l)); top: calc(58px + var(--safe-t)); width: min(290px, calc(100vw - 150px)); }
   body.gta-ui .gta-pause-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1.05fr) minmax(120px, .7fr); }
   body.gta-ui .gta-pause-map { order: 2; }
   body.gta-ui .gta-pause-content { order: 1; }

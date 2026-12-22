@@ -553,7 +553,7 @@ body.touch .nh :is(input.field, textarea.field, select.field) { font-size: 16px;
 .nh-emotes { bottom: calc(96px + var(--safe-b)); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; max-width: calc(100vw - 24px); }
 .nh-emotes[hidden], .nh-place[hidden], .nh-count-in[hidden] { display: none; }
 :is(.nh-emotes, .nh-race) .btn kbd { margin-right: 6px; font: 600 11px var(--mono); color: inherit; opacity: .7; }
-body.touch .nh-emotes { bottom: auto; top: calc(64px + var(--safe-t)); }
+body.touch .nh-emotes { bottom: auto; top: calc(112px + var(--safe-t)); } /* below the messages */
 body.touch .nh-emotes .btn { min-height: 44px; }
 body.touch .nh-emotes kbd { display: none; }
 .nh-place { top: calc(58px + var(--safe-t)); padding: 7px 14px; border-radius: 8px; background: rgba(13, 15, 18, .78); color: var(--cream); font: 750 19px var(--mono); pointer-events: none; }
