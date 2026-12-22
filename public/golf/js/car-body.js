@@ -512,10 +512,11 @@ export function* carBodySteps(m, name, lod = 'near') {
   S.bed?.build(B, S.bed);
   m.tag = null;
   // Far off a grille stands a centimetre proud of the bumper so the two never flicker; the whole still ends at the car's length.
-  if (B.far) {
+  // A semi is left alone: the same fit would pull its lamps back from its nose.
+  if (B.far && S.L < 12) {
     let front = 0, back = 0;
     for (let i = 2; i < m.p.length; i += 3) { front = Math.min(front, m.p[i]); back = Math.max(back, m.p[i]); }
-    const [f, b] = [front, back].map((z) => { const k = S.L / 2 / Math.abs(z); return Math.abs(k - 1) < .012 ? k : 1; });
+    const [f, b] = [front, back].map((z) => (Math.abs(Math.abs(z) - S.L / 2) < .02 ? S.L / 2 / Math.abs(z) : 1));
     for (let i = 2; i < m.p.length; i += 3) m.p[i] *= m.p[i] < 0 ? f : b;
   }
   const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];
