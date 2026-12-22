@@ -44,9 +44,10 @@ test('residential fleet is deterministic, address based and leaves existing lots
   // About every other house with a drive drawn for it: surveyed drives and the aprons and carports houses.js draws.
   assert.ok(stock.length>=300 && stock.length<=700,`${stock.length} cars`);
   assert.ok(stock.filter(surveyed).length>=250);
-  // Drives nobody surveyed get fewer as photos match more houses, so count them against the houses still unmatched.
-  const guessed=world.course.buildings.filter(b=>b.kind==='house' && !b.style?.source && !known(b)).length;
-  assert.ok(stock.filter(v=>!surveyed(v)).length>=Math.max(1,guessed*.008),`${guessed} houses without a surveyed drive`);
+  // Drives nobody surveyed get fewer as the photos and the aerial show more of them (67 before 22 Dec, then 19), so
+  // count the cars on them against those drives: a house with no drive at all can have no car on it.
+  const guessed=world.course.buildings.filter(b=>b.kind==='house' && b.driveway?.likely).length, cars=stock.filter(v=>!surveyed(v)).length;
+  assert.ok(cars>=Math.max(1,guessed*.05),`${cars} cars on ${guessed} guessed drives`);
   assert.deepEqual(original,world.course.parked);
   assert.deepEqual(drivewayParking(world,env),stock);
   assert.equal(new Set(stock.map(v=>v.id)).size,stock.length);
