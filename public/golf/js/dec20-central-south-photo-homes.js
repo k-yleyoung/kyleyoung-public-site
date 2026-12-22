@@ -332,23 +332,27 @@ csSurvey('Jackson Street', [687.2, 1738.4], [
 
 csSurvey('Jackson Street', [718.3, 1738.8], [
   // White cottage under a steep charcoal side gable: an open corner porch
-  // under a front gable on thick tapered columns at the west end, a small
-  // cross gable over the paired sash, and a gabled entry on tapered columns
-  // with steps; two sashes down the east wall (4230, 4227, 4232).
-  [671422655, [4230, 4227, 4232], {
+  // under a front gable on thick tapered columns at the west end, a steep
+  // wall gable over the paired sash in the middle, and a gabled entry on
+  // tapered columns with steps at the east end, so three steep front gables
+  // in a row; two sashes down the east wall (4230, 4227, 4232). December 21:
+  // 4229 shows the entry gable at the east end (it was drawn in the middle),
+  // the middle gable as a full wall gable rather than a dormer, the main roof
+  // steeper and every porch column tapered.
+  [671422655, [4230, 4227, 4232, 4229], {
     style: csSiding('#efefeb', '#3d3f42'),
     fit: { ...csBase(.5, '#a6a39b'),
-      parts: [csBox([696.75, 1708.3], [709.6, 1721.49], 235.847, 3.3, 7.2, 'gable', 'ew', { continuous: true })] },
-    add: [csPorch(.01, .21, 1.6, 'gable', 2, { postWidth: .34, postTrim: false, roofRise: 1.6, gableSiding: true, colour: csWhite,
-        deckColour: '#9a968e', stepAt: .5 }),
-      csPorch(.5, .71, 1.4, 'gable', 2, { postWidth: .34, postTrim: false, roofRise: 1.7, gableSiding: true, colour: csWhite,
-        deckColour: '#9a968e', stepAt: .5 }),
-      csSash(.11, .85, null, .85, 1.35), { ...csSash(.38, 1.5, null, .85, 1.35), panes: [2, 1] }, csDoor(.6, '#efefeb', .5),
-      csSash(.84, .85, null, .85, 1.35),
-      csDormer([702.5, 1720.4], 2.0, 'gable', 'front', { wallHeight: 1.0, windowPanes: [1, 1] }),
+      parts: [csBox([696.75, 1708.3], [709.6, 1721.49], 235.847, 3.3, 8.2, 'gable', 'ew', { continuous: true }),
+        csBox([702.65, 1717.0], [705.43, 1721.49], 235.847, 3.3, 6.0, 'gable', 'ns')] },
+    add: [csPorch(.01, .21, 1.6, 'gable', 2, { postWidth: .4, postTrim: false, postShape: 'tapered', roofRise: 1.6, gableSiding: true,
+        colour: csWhite, deckColour: '#9a968e', stepAt: .5 }),
+      csPorch(.72, .98, 1.8, 'gable', 2, { postWidth: .46, postTrim: false, postShape: 'tapered', roofRise: 1.9, gableSiding: true,
+        colour: csWhite, deckColour: '#9a968e', stepAt: .3 }),
+      csSash(.11, .85, null, .85, 1.35), csSash(.4, .85, null, .85, 1.35), { ...csSash(.585, 1.5, null, .85, 1.35), panes: [2, 1] },
+      csDoor(.77, '#efefeb', .5), csSash(.86, .85, null, .85, 1.35),
       csDrain(.01), csDrain(.99), ...csLights('right', [.35, .65]), ...csLights('left', [.4, .7])],
     planting: [csBush(.3, 1.0, .9, '#4a6a31', .6)],
-    entryWalk: csWalk([[704.6, 1723.0], [704.6, 1730.0], [704.6, 1736.3]]),
+    entryWalk: csWalk([[706.9, 1723.4], [706.9, 1730.0], [706.9, 1736.3]]),
     driveway: csPave([[711.8, 1705.0], [711.8, 1722.0], [711.8, 1736.3]], 3.0),
   }],
   // White foursquare under a grey hip roof with a hipped dormer of two

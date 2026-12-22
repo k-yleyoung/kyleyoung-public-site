@@ -5,7 +5,7 @@ import './three-register.mjs';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
-const { dec21NorthPass, dec21NorthPhotoFit, dec21NorthSceneIds, dec21NorthGoneIds, dec21NorthScenes } =
+const { dec21NorthPass, dec21NorthPhotoFit, dec21NorthSceneIds, dec21NorthGoneIds, dec21NorthScenes, dec21NorthPoleReturns } =
   await import('../../public/golf/js/dec21-north-photo-scenes.js');
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -133,8 +133,26 @@ test('round-three north photo details: signs, carports, re-kinds, fences and por
   for (const id of [1063114347, 247699902, 979693070]) {
     assert.ok(kinds(id, 'porch').some(p => p.postBase?.material === 'brick'), String(id));
   }
+  // The Asher Street T-plan cottage: white siding, four roof sections and its street porch.
+  assert.equal(fit(553206425).style.wallColour, '#eeeeea');
+  assert.equal(fit(553206425).fit.parts.length, 4);
+  assert.equal(kinds(553206425, 'porch').length, 1);
   // Shrubs go in planting, never in the features.
   for (const id of dec21NorthSceneIds) assert.ok(!kinds(id, 'shrub').length, String(id));
+});
+
+test('kerbside LiDAR returns the photos show are poles are dropped from the city trees', () => {
+  assert.ok(dec21NorthPoleReturns.length >= 1);
+  const same = ([x, z, h, r, k], i) => w.trees[i] === x && w.trees[i + 1] === z && Math.abs(w.trees[i + 2] - h) < .05
+    && Math.abs(w.trees[i + 3] - r) < .05 && w.trees[i + 4] === k;
+  for (const row of dec21NorthPoleReturns) {
+    for (let i = 0; i < w.trees.length; i += 5) assert.ok(!same(row, i), `${row} is dropped`);
+    assert.equal((w.course.photoTreeExclusions ?? []).filter(e => e.join(',') === row.join(',')).length, 1, String(row));
+  }
+  // A course that is not the surveyed city gets no exclusions.
+  const course = { buildings: [{ id: 7, kind: 'house', poly: [[0, 0], [8, 0], [8, 8], [0, 8]] }] };
+  dec21NorthPass.finish(course);
+  assert.equal(course.photoTreeExclusions, undefined);
 });
 
 test('round-three north meshes build without warnings, with finite geometry and bounded near/far costs', () => {
