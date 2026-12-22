@@ -1,4 +1,5 @@
 import { addBatch, batchCityMesh, streetOrder } from './city-batches.js';
+import { forgetGroup, releaseGroup, releaseTexture, restoreGraphics } from './gpu-release.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -334,7 +335,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     return texture;
   }));
   // Build the two normal maps while the browser fetches the imagery.
-  const normals = groundNormals(world);
+  const makeNormals = () => groundNormals(world); // again after a lost graphics context, with the same arguments
+  const normals = makeNormals();
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg
@@ -398,11 +400,20 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: q !== QUALITY.high }) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
+  releaseGroup(roads.group, () => {
+    const again = buildRoads(world, tex);
+    again.material.dispose();
+    return again.group;
+  });
   const groundLight = weatherSurfaceLight(terrain.uniforms);
   const roadLight = weatherSurfaceLight(roads.material.uniforms);
   const base = buildScenery(world, tex, q, { trees: false, buildings: false });
   const trees = buildTrees(world, q, tex.canopyShadows, tex.weatherUniforms, tex.samplePhoto);
   const civic = buildCivicSurfaces(world);
+  // 180 MB of pixels that only the GPU reads.
+  releaseTexture(normals.outer, makeNormals, (n) => n.outer.image.data);
+  releaseTexture(normals.inner, makeNormals, (n) => n.inner.image.data);
+  releaseTexture(tex.canopyShadows?.texture, () => buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover).texture.image.data);
   const waterTowers = buildWaterTowers(world);
   base.group.add(trees.group, civic, waterTowers);
   onProgress?.(1);
@@ -835,6 +846,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     });
   }
 
+  // The browser took the graphics away and gave them back: what was let go after its upload is made again.
+  function refillGraphics() {
+    restoreGraphics();
+    last = null;
+  }
+  renderer?.domElement?.addEventListener?.('webglcontextrestored', refillGraphics);
+
   // ---------- matcher hooks: one building at a time ----------
   function setBuilding(id, { style, fit } = {}) {
     const b = byId.get(id);
@@ -883,6 +901,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
 
   function dispose() {
+    renderer?.domElement?.removeEventListener?.('webglcontextrestored', refillGraphics);
+    forgetGroup(roads.group);
     surfaces.dispose();
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
     farLamps.dispose();

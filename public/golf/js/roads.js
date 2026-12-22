@@ -684,6 +684,9 @@ export function buildRoads(world, tex) {
   buildRoadChunks(group, cells, material, {
     position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 2],
   });
+  // The chunks have their own copies, and update() below would keep these for as long as the city stands (45 MB).
+  pos.length = uv.length = style.length = joinSurface.length = 0;
+  cells.clear();
   // Rain ripples share one clock with the ground and paving materials.
   // Night reflections read the lamps nearest the camera from the scene, once per frame.
   const tick = (renderer, scene, camera) => { MAT_CLOCK.value = performance.now() / 1000; matCollectLights(renderer, scene, camera); };
