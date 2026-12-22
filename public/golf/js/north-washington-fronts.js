@@ -612,6 +612,15 @@ function advanceAuto() {
   near.label(east, 7.2, 3.75, 9.8, 1.4, depth + 0.03, 'Advance Auto Parts', '#f7d21e', { halo: '#2a2a2a' });
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++)
     near.quad(east, 17.2 + i * 0.32, 3.9 + j * 0.32, 0.32, 0.32, depth + 0.03, (i + j) % 2 ? '#f5f5f2' : '#1c1c1c');
+  // South side toward the Cenex lot (1786): painted block, a red band and the second sign board near the back.
+  const south = frame([162.09, 3564.74], [192.28, 3564.16]);
+  near.quad(south, 0, 2.6, south.L, top - 2.6, 0.03, '#e4dfd3', 'BLOCK').quad(south, 0, 2.6, south.L, 0.33, 0.045, red).quad(south, 2.6, 2.9, 14.4, 1.55, 0.04, red);
+  near.label(south, 3.0, 3.35, 11.3, 1.05, 0.06, 'Advance Auto Parts', '#f7d21e', { drawLettering(g, w, h) {
+    g.font = `italic 900 ${h * 0.95}px Arial, Helvetica, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = h * 0.1; g.strokeStyle = '#2a2a2a'; g.fillStyle = '#f7d21e';
+    g.save(); g.translate(w / 2, h * 0.53); g.scale(w * 0.96 / Math.max(1, g.measureText(this.text).width), 1); g.strokeText(this.text, 0, 0); g.fillText(this.text, 0, 0); g.restore();
+  } });
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) near.quad(south, 14.5 + i * 0.33, 3.35 + j * 0.35, 0.33, 0.35, 0.06, (i + j) % 2 ? '#f5f5f2' : '#1c1c1c');
+  near.quad(south, 27.9, -0.1, 1.9, 2.15, 0.05, '#d9d3c4', 'DOOR'); far.quad(south, 0, 2.6, south.L, 0.33, 0.03, red);
   // Display windows covered in posters, the entry and a service door.
   near.box(east, 11.9, 0.35, 7.3, 2.55, 0.05, 0.05, '#d6d2c8', 'PLAIN', { top: false });
   for (let i = 0; i < 5; i++) {

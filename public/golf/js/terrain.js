@@ -24,13 +24,13 @@ export function sunDirection() {
 
 /**
  * The clear summer sky as the Chillicothe Street View photos show it: display sRGB by
- * elevation in degrees, averaged round the horizon (audit-dec20 clear pairs; open-field
- * frames for the lowest degrees). Pale haze at the horizon, a steady blue (hue ~215) that
- * deepens overhead; no cyan band.
+ * elevation in degrees, the median of 430 sunny photos read column by column from the top
+ * (local/next/light/skystats.py; nothing above 45 degrees, so the zenith carries the trend on).
+ * Pale haze at the horizon, a steady blue (hue ~215) that deepens overhead; no cyan band.
  */
 export const PHOTO_SKY = Object.freeze([
-  [0, 0xd0dbe5], [1, 0xd4e0eb], [3, 0xccddf0], [6, 0xbed4f0], [10, 0xb1cdf0],
-  [15, 0xa5c4f1], [22, 0x99bbf1], [30, 0x92b4f1], [40, 0x8eb0f0], [90, 0x80a3ec],
+  [0, 0xd8e2ea], [1, 0xd4e3f0], [3, 0xd0e3f4], [5, 0xc8daf5], [7, 0xb7d0f6], [9, 0xb2ccf7],
+  [12, 0xa6c4f7], [15, 0x99bbf6], [20, 0x8eb1f4], [25, 0x86aaf1], [31, 0x81a6f0], [40, 0x7fa2ed], [90, 0x7295e4],
 ]);
 // Fully hazed far farmland: a little darker and greyer than the low sky, never a blue range of hills.
 export const PHOTO_HAZE = 0xc6d0d8;
@@ -39,11 +39,10 @@ export const PHOTO_OVERCAST = 0xd2d8dd;
 // Measured display gain on that target for the WebGPU frame (9 overcast pairs, local/r3/sky/oc.py).
 export const OVERCAST_FRAME_GAIN = 1.1;
 
-// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome warmer
-// and greyer than the grade alone predicts, as if through a faint veil. Measured against the
-// photos (clear pairs, 7-32 degrees; local/r3/sky/suggest.py), the dome's targets are
-// pre-compensated by this display gain. The unveiled WebGL frame shows a slightly deeper blue.
-export const SKY_FRAME_GAIN = Object.freeze([.93, .96, 1.04]);
+// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome a trace
+// darker than the grade alone predicts. Measured against the photos (36 clear pairs, 6-45
+// degrees; local/next/light/measure.py), the dome's targets are pre-compensated by this gain.
+export const SKY_FRAME_GAIN = Object.freeze([1.015, 1.02, 1.01]);
 const DAY_LOOK = postParameters({});
 const photoColour = (hex, gain = [1, 1, 1]) => {
   const display = [16, 8, 0].map((s, i) => Math.min(.985, ((hex >> s) & 255) / 255 * gain[i]));
@@ -336,8 +335,9 @@ void main() {
   col = mix(col, field, cover.b * mix(0.44, 0.94, 1.0 - smoothstep(130.0, 410.0, dist)));
 #endif
   float drawn = max(max(cover.r, cover.b), cover.g * 0.74) * mix(0.4, 0.78, nearGround);
-  vec4 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw);
-  vec3 N = nOut.xyz;
+  vec2 nOut = texture2D(tNormalOut, ((p - uNOut.xy) / uNOutCell + 0.5) / uNOut.zw).rg;
+  vec2 nSide = nOut * 2.0 - 1.0;
+  vec3 N = vec3(nOut.x, 0.5 + 0.5 * sqrt(max(1.0 - dot(nSide, nSide), 0.0)), nOut.y);
 #ifndef OUTER
   vec4 nIn = texture2D(tNormalIn, ((p - uNIn.xy) + 0.5) / uNIn.zw);
   N = mix(N, nIn.xyz, inInner);
@@ -604,7 +604,7 @@ void main() {
   // visible beneath the separately projected tree crowns.
   float cloud = clamp(uCloud, 0.0, 1.0);
   float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
-    * mix(0.24 + 0.50 * cloud, 1.0, canopySun(vWorld));
+    * mix(0.10 + 0.64 * cloud, 1.0, canopySun(vWorld));
   sun *= matGroundRelief(N, Nb);
   vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
   if (uSnow > 0.) {
@@ -672,8 +672,10 @@ function normalWeights(origin, count, cell, eps) {
   return weights;
 }
 
-export function normalTexture(world, x0, z0, w, h, cell) {
-  const data = new Uint8Array(w * h * 4);
+/** `compact` keeps only the east and south parts (red, green), half the memory; the ground shader works out the upward one. */
+export function normalTexture(world, x0, z0, w, h, cell, compact = false) {
+  const stride = compact ? 2 : 4;
+  const data = new Uint8Array(w * h * stride);
   // Match the ground mesh. Elevated bridge decks have their own geometry and lighting.
   const heightAt = (world.terrainHeightAt ?? world.heightAt).bind(world);
   const eps = cell * 0.6;
@@ -696,7 +698,7 @@ export function normalTexture(world, x0, z0, w, h, cell) {
     const fineRow = direct && z >= inner.z0 - eps && z <= fineBottom;
     const row = direct && outer.offset + j * w;
     const up = direct && wz[j * 2], down = direct && wz[j * 2 + 1];
-    for (let i = 0; i < w; i++, k += 4) {
+    for (let i = 0; i < w; i++, k += stride) {
       const x = x0 + i * cell;
       let nx, nz;
       if (direct && i > 0 && i < w - 1 && !(fineRow && x >= inner.x0 - eps && x <= fineRight)) {
@@ -713,12 +715,13 @@ export function normalTexture(world, x0, z0, w, h, cell) {
       // Bounded elevation deltas need no overflow rescaling inside this per-texel loop.
       const scale = 0.5 / Math.sqrt(nx * nx + spanSquared + nz * nz);
       data[k] = Math.round((nx * scale + 0.5) * 255);
+      if (compact) { data[k + 1] = Math.round((nz * scale + 0.5) * 255); continue; }
       data[k + 1] = Math.round((span * scale + 0.5) * 255);
       data[k + 2] = Math.round((nz * scale + 0.5) * 255);
       data[k + 3] = 255;
     }
   }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, w, h, compact ? THREE.RGFormat : THREE.RGBAFormat);
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
@@ -728,8 +731,8 @@ export function normalTexture(world, x0, z0, w, h, cell) {
 
 export function groundNormals(world) {
   const { inner, outer } = world.course.height;
-  const make = g => normalTexture(world, g.x0, g.z0, g.w, g.h, g.cell);
-  return { inner: make(inner), outer: make(outer) };
+  const make = (g, compact) => normalTexture(world, g.x0, g.z0, g.w, g.h, g.cell, compact);
+  return { inner: make(inner, false), outer: make(outer, true) }; // the outer grid is the whole city, 4224 x 3840
 }
 
 /** A square patch of ground on a regular grid, with a skirt that hides gaps between detail levels. */

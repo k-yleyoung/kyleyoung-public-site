@@ -128,22 +128,37 @@ const carryCache = new Map();
 const CALM = { wind: [0, 0], rng: () => 0.5 };
 let carryWorld = null;
 
-/** Carry (m) at each POWERS entry for a club from a lie, pure strike, flat ground, no wind. */
-function carryCurve(clubId, lie) {
+/** Adds one simulated shot to a table and returns whether it is full. Tables stay monotonic, so inversion is well defined. */
+function addShot(table, inputs, shoot) {
+  if (table.length < inputs.length) {
+    const input = inputs[table.length];
+    const metres = input === 0 ? 0 : shoot(input);
+    table.push(table.length ? Math.max(metres, table[table.length - 1] + 1e-6) : metres);
+  }
+  return table.length === inputs.length;
+}
+
+function carryTable(clubId, lie) {
   const key = `${clubId}|${lie}`;
-  let curve = carryCache.get(key);
-  if (curve) return curve;
-  carryWorld ??= flatWorld(SURFACE.FAIRWAY);
-  curve = POWERS.map((p) => {
-    if (p === 0) return 0;
+  let table = carryCache.get(key);
+  if (!table) carryCache.set(key, table = []);
+  return table;
+}
+
+/** Work out one more shot of a club's carry table ahead of time; true once the table is complete. */
+export function warmCarry(clubId, lie = SURFACE.FAIRWAY) {
+  return addShot(carryTable(clubId, lie), POWERS, (p) => {
+    carryWorld ??= flatWorld(SURFACE.FAIRWAY);
     const l = launchFor(clubId, { power: p, aim: 0, lie });
     const r = simulateShot(carryWorld, CALM, { pos: [0, 0.02135, 0], ...l }, { maxTime: 20 });
     return Math.hypot(r.carry[0], r.carry[1]);
   });
-  // Keep it monotonic so inversion is well defined.
-  for (let i = 1; i < curve.length; i++) curve[i] = Math.max(curve[i], curve[i - 1] + 1e-6);
-  carryCache.set(key, curve);
-  return curve;
+}
+
+/** Carry (m) at each POWERS entry for a club from a lie, pure strike, flat ground, no wind. */
+function carryCurve(clubId, lie) {
+  while (!warmCarry(clubId, lie)) { /* one shot at a time */ }
+  return carryTable(clubId, lie);
 }
 
 function interp(xs, ys, x) {
@@ -204,17 +219,20 @@ export function powerForCarry(clubId, metres, lie = SURFACE.FAIRWAY) {
 // ----- putting -----------------------------------------------------------------------------------
 
 const PUTT_SPEEDS = Array.from({ length: 45 }, (_, i) => i * 0.2); // 0 .. 8.8 m/s
-let puttCurve = null;
+const puttCurve = [];
+let green = null;
 
-function rollCurve() {
-  if (puttCurve) return puttCurve;
-  const green = flatWorld(SURFACE.GREEN);
-  puttCurve = PUTT_SPEEDS.map((v) => {
-    if (v === 0) return 0;
+/** Work out one more putt of the rolling table ahead of time; true once the table is complete. */
+export function warmPutts() {
+  return addShot(puttCurve, PUTT_SPEEDS, (v) => {
+    green ??= flatWorld(SURFACE.GREEN);
     const r = simulateShot(green, CALM, { pos: [0, 0.02135, 0], vel: [0, 0, -v], spin: [0, 0, 0] }, { maxTime: 60 });
     return Math.hypot(r.rest[0], r.rest[2]);
   });
-  for (let i = 1; i < puttCurve.length; i++) puttCurve[i] = Math.max(puttCurve[i], puttCurve[i - 1] + 1e-6);
+}
+
+function rollCurve() {
+  while (!warmPutts()) { /* one putt at a time */ }
   return puttCurve;
 }
 

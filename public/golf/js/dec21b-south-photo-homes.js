@@ -7,6 +7,7 @@ import { photoPass, siding, brick, base, lights, overhead, man, vent, stack, box
 
 import { group, frame as wall } from './north-washington-fronts.js';
 import { roundCarport } from './landmark-business-fronts.js';
+import { sections } from './photo-kit.js';
 
 // ---------------------------------------------------------------------------
 // Shops and quonsets the house builder cannot draw (canopies, mansards, service
@@ -504,7 +505,7 @@ const light = [
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#85837e', trim: '#f2f1ed', garage: { type: 'none' }, chimney: 'brick', shutters: null, dormers: { count: 0 } } }],
   // Small house in tan vertical panels with white trim, grey shingles, open steps to the door (1927, 1928, 1930).
   [984558772, { street: 'Henry Street', camera: [623.31, 2564.19], views: [1927, 1928, 1930],
-    style: { wall: 'siding', wallColour: '#c3b091', roofColour: '#87857f', trim: '#f0efea', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' } }],
+    style: { wall: 'siding', wallColour: '#c3b091', roofColour: '#87857f', trim: '#f0efea', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' }, outline: [[651.67, 2574.18], [651.72, 2583.38], [645.12, 2583.42], [645.07, 2574.22]], parts: sections(3.1362, 231.92, [648.4, 2578.8, 9.2, 6.6, 2.75, 4.15]) }],
   // Sage-grey lap ranch, light grey roof, white trim, a dark screened recess and a bay window at the right (516, 1944).
   [131754957, { street: 'Herriford Street', camera: [717.46, 2659.15], views: [516, 1944], parts: [{ c: [687.12, 2643.41], w: 20.16, d: 8.49, angle: 0.04, eave: 2.5, ridge: 3.6, type: 'gable', ridgeDir: 0.04, datum: 231.4 }, { c: [692.8, 2644.96], w: 4.9, d: 3.6, angle: 0.04, eave: 2.4, ridge: 3.1, type: 'gable', ridgeDir: 1.61, datum: 231.4 }], extra: { height: 2.5, ridge: 3.6 },
     style: { wall: 'siding', wallColour: '#a9aca0', roofColour: '#a7a5a0', trim: '#f2f1ed', garage: { type: 'none' }, porch: 'recessed', bay: 'right', shutters: null, chimney: 'none' } }],
@@ -567,7 +568,8 @@ const light = [
     style: { wall: 'siding', wallColour: '#dfe3dc', roof: 'gable', roofColour: '#b7b3a8', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#f2f2ee', garage: { type: 'none' }, shutters: '#33373a', frontWindows: 4, chimney: 'none' } }],
   // Not a garage: the cream end of a mobile home with a porch addition (1556).
   [823001186, { street: 'Samuel Street', camera: [-202.21, 3308.45], views: [1556], from: 'garage', kind: 'house',
-    style: { wall: 'metal', wallColour: '#e3ddcd', roof: 'flat', form: 'mobile', trim: '#eeeae0', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none' } }],
+    style: { wall: 'metal', wallColour: '#e3ddcd', roof: 'gable', form: 'mobile', trim: '#eeeae0', garage: { type: 'none' }, porch: 'stoop', shutters: null, chimney: 'none', roofColour: '#cfcac0' },
+    parts: sections(3.1314, 228.4, [-171.22, 3323.01, 4.5, 8.3, 2.7, 3.1, 'gable', 'd'], [-170.5, 3319.85, 2.4, 5.8, 2.25, 2.5, 'gable', 'd']),  }],
   // White vertical ribbed siding, light grey shingles, behind the trees (1460, 1464).
   [594689172, { street: 'Cowgill Street', camera: [-99.92, 3334.58], views: [1460, 1464],
     style: { wall: 'metal', wallColour: '#e8e8e4', roofColour: '#a7a59f', roofMaterial: 'shingle', trim: '#f0efeb', garage: { type: 'none' }, porch: 'none', door: '#e8e8e4', shutters: null, chimney: 'none' } }],

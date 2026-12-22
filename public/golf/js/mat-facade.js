@@ -191,49 +191,69 @@ void mfStucco(inout vec3 col, vec3 base, vec2 uv) {
 }
 
 // ---- siding ----
-void mfLapSiding(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
+// Height of one course in metres. houses.js adds 512 m to u per class (siding-courses.js):
+// double-four and double-five vinyl show 10 to 13 cm, aluminium and hardboard 15 to 23 cm.
+float mfLapCourse(inout float along) {
+  float k = floor((along + 64.0) / 512.0);
+  if (k < 0.5 || k > 5.5) return 0.1143;
+  along -= 512.0 * k;
+  return k < 1.5 ? 0.1016 : k < 2.5 ? 0.127 : k < 3.5 ? 0.1524 : k < 4.5 ? 0.2032 : 0.2286;
+}
+void mfLapSiding(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun, float course) {
   float h = mfWallHeight(uv);
-  float y = uv.y / 0.145;
-  float fw = fwidth(y);
+  // Vinyl hangs in panels of two courses, 3.66 m long, on a starter strip. Wide siding and the
+  // wooden boards of old neglected houses go up one course at a time in longer pieces.
+  bool wide = course > 0.14;
+  bool boards = !wide && mfWear > 0.82;
+  float laps = wide || boards ? 1.0 : 2.0;
+  float y = uv.y / (course * laps);
+  float lapAt = y * laps;
+  float fw = fwidth(lapAt);
   float fade = 1.0 - smoothstep(0.45, 1.0, fw);
   float detail = 1.0 - smoothstep(0.045, 0.26, fw);
   // Integrate the lip and its shadow across the pixel. Sampling a steep
-  // 9 mm return with dFdx/dFdy darkens whole 2x2 quads on oblique walls.
-  float shadowLength = min(mfWallShadow(N, 0.011) / 0.145, 0.58);
-  float shadowed = mfCourse(y + 0.5 * shadowLength, shadowLength, fw);
-  float butt = mfCourse(y - 0.03, 0.06, fw);
+  // 12 mm return with dFdx/dFdy darkens whole 2x2 quads on oblique walls.
+  float shadowLength = min(mfWallShadow(N, 0.012) / course, 0.58);
+  float shadowed = mfCourse(lapAt + 0.5 * shadowLength, shadowLength, fw);
+  float lip = 0.007 / course;
+  float butt = mfCourse(lapAt - 0.5 * lip, lip, fw);
+  // The crevice right under each butt stays dark on shaded walls too.
+  float crevice = mfCourse(lapAt + 0.4 * lip, 0.8 * lip, fw);
   // A long outward-facing taper and a rounded underside, expressed as
   // the vertical component of the surface gradient on the wall.
-  mfLapTilt = (0.078 - 0.75 * butt) * (1.0 - smoothstep(0.14, 0.59, fw));
-  float face = 0.97 + 0.06 * mfNoise(vec2(uv.x * 1.1, floor(y) * 7.0));
-  float offset = matHash(vec2(floor(y), 18.31));
-  float jointAt = uv.x / 3.66 + offset;
-  float seam = mfCourse(jointAt, 0.0025, fwidth(uv.x) / 3.66);
+  mfLapTilt = (0.009 / course - 0.6 * butt) * (1.0 - smoothstep(0.14, 0.59, fw));
+  float face = 0.985 + 0.03 * mfNoise(vec2(uv.x * 0.8, floor(lapAt) * 7.0));
+  // End joints step along from one panel to the next, never less than a stud bay apart.
+  float piece = wide ? 3.81 : boards ? 4.27 : 3.66;
+  float offset = fract(floor(y) * 0.382) + 0.16 * matHash(vec2(floor(y), 18.31));
+  float jointAt = uv.x / piece + offset;
+  float along = fwidth(uv.x);
+  float seam = matBand(abs(fract(jointAt + 0.5) - 0.5) * piece, 0.0014, along) * (1.0 - smoothstep(0.012, 0.03, along));
   // Ageing: each 3.66 m panel has faded and gathered dirt a little differently (and the odd
   // replaced one is fresher), so an old wall reads as a patchwork of near-equal tones.
   float panelAge = (matHash(vec2(floor(jointAt), floor(y) + 41.0)) - 0.5) * (0.02 + 0.06 * mfWear);
   face *= 1.0 - panelAge;
   float grain = detail > 0.0 ? mfNoise(uv * vec2(2.4, 64.0)) - 0.5 : 0.0;
-  float streak = mfNoise(uv * vec2(1.4, 0.32)) - 0.5;
-  // Mildew and splash on the lowest courses, chalky runoff under the eaves.
+  // Mildew and splash on the lowest courses.
   float splash = 1.0 - smoothstep(-0.2, 0.9, h);
   float mildew = smoothstep(0.45, 0.8, mfNoise(uv * vec2(0.9, 2.2) + 3.0)) * splash * (0.3 + 0.7 * mfWear);
-  col = base * mix(1.0, face, fade) * (1.04 + 0.09 * streak + 0.07 * grain * detail - 0.22 * seam * fade)
-    * (1.0 - 0.23 * butt * fade);
-  col *= 1.0 - mix(shadowLength, shadowed, fade) * 0.35 * wallSun * (1.0 - uCloud);
+  col = base * mix(1.0, face, fade) * (1.04 + (boards ? 0.16 : 0.05) * grain * detail - 0.3 * seam)
+    * (1.0 - 0.10 * butt * fade) * (1.0 - 0.34 * mix(0.8 * lip, crevice, fade));
+  col *= 1.0 - mix(shadowLength, shadowed, fade) * 0.40 * wallSun * (1.0 - uCloud);
   col = mix(col, col * vec3(0.80, 0.84, 0.76), mildew * 0.55);
-  mfCavity = 0.35 * butt * fade;
+  mfCavity = 0.3 * crevice * fade;
   mfRough = 0.55 + 0.2 * mildew;
   mfPorosity = 0.08;
 }
 
 void mfBoardBatten(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
   float h = mfWallHeight(uv);
-  float x = uv.x / 0.3;
+  // Battens 63 mm wide on 406 mm (16 inch) centres.
+  float x = uv.x / 0.4064;
   float fw = fwidth(x);
   float fade = 1.0 - smoothstep(0.2, 0.5, fw);
   float e = abs(fract(x) - 0.5);
-  float batten = 1.0 - smoothstep(0.085, 0.11 + fw, e);
+  float batten = 1.0 - smoothstep(0.074, 0.081 + fw, e);
   // Fence pickets restart their UVs on every board. Anchor the fibres and
   // water streaks to the wall instead, keeping local UVs for the battens.
   vec3 T = cross(vec3(0.0, 1.0, 0.0), N);
@@ -250,8 +270,8 @@ void mfBoardBatten(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
   float sideSun = dot(uSunDir, T);
   float s = fract(x) - 0.5;
   float away = sideSun * s < 0.0 ? 1.0 : 0.0;
-  float shadowWidth = 0.019 * abs(sideSun) / max(dot(uSunDir, N), 0.05) / 0.3;
-  float shadowed = away * (1.0 - batten) * (1.0 - smoothstep(0.11, 0.11 + min(shadowWidth, 0.3) + fw, e));
+  float shadowWidth = 0.019 * abs(sideSun) / max(dot(uSunDir, N), 0.05) / 0.4064;
+  float shadowed = away * (1.0 - batten) * (1.0 - smoothstep(0.081, 0.081 + min(shadowWidth, 0.3) + fw, e));
   float textureFade = 1.0 - smoothstep(0.04, 0.17, fw);
   float timber = grain * textureFade + fibres;
   col = base * (1.0 + (0.06 * (boards - 0.5) + 0.06 * batten - 0.01) * fade + 0.19 * timber);
@@ -261,7 +281,7 @@ void mfBoardBatten(inout vec3 col, vec3 base, vec2 uv, vec3 N, float wallSun) {
   float worn = smoothstep(0.28, 0.67, timber) * mfWear;
   col = mix(col, vec3(0.41, 0.31, 0.21), 0.28 * worn);
   mfHeight = (0.001 + 0.019 * batten) * fade + 0.00045 * timber;
-  mfCavity = 0.2 * (1.0 - smoothstep(0.11, 0.16, e)) * (1.0 - batten) * fade;
+  mfCavity = 0.2 * (1.0 - smoothstep(0.081, 0.12, e)) * (1.0 - batten) * fade;
   mfRough = 0.7 + 0.12 * worn;
   mfPorosity = 0.2;
 }
@@ -329,7 +349,7 @@ void mfShingles(inout vec3 col, vec3 base, vec2 uv, vec3 N) {
   vec2 s = uv / vec2(laminated ? 0.25 : 0.3048, 0.143);
   vec2 fw = fwidth(s);
   float row = floor(s.y);
-  s.x += laminated ? matHash(vec2(row, 2.0)) * 7.0 : mod(row, 2.0) * 0.5 + 0.17 * matHash(vec2(row, 2.0));
+  s.x += laminated ? matHash(vec2(row, 2.0)) * 7.0 : mod(row, 2.0) * 0.5 + 0.04 * matHash(vec2(row, 2.0));
   float fy = fract(s.y);
   float fade = 1.0 - smoothstep(0.40, 1.1, max(fw.x, fw.y));
   float close = 1.0 - smoothstep(0.07, 0.27, fw.y);
@@ -384,8 +404,8 @@ void mfMetalRoof(inout vec3 col, vec3 base, vec2 uv, float panel) {
   float fw = fwidth(x);
   float fade = 1.0 - smoothstep(0.24, 0.63, fw);
   float px = fract(x);
-  float seam = mfCourse(x, 0.052, fw);
-  float shoulder = 1.0 - smoothstep(0.026, 0.07, min(px, 1.0 - px));
+  float seam = mfCourse(x, 0.07, fw);
+  float shoulder = 1.0 - smoothstep(0.035, 0.10, min(px, 1.0 - px));
   float stria = mfCourse(x * 3.0 + 0.5, 0.04, fw * 3.0) * (1.0 - seam);
   // Oil canning: shallow waves across each flat pan.
   float canning = mfNoise(vec2(x * 3.0, uv.y * 0.9) + floor(x) * 7.0) - 0.5;
@@ -625,6 +645,11 @@ void mfConcrete(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
     col = base * (0.98 + 0.10 * (mfNoise(w * 23.0 + 3.0) - 0.5) * close + 0.06 * (mfNoise(w * 1.3) - 0.5));
     float h = mfWallHeight(uv);
     col *= 1.0 - (0.04 + 0.08 * mfWear) * mfStreaks(w.x, h, 13.0);
+    // Siding hangs 2 cm proud of the foundation (0 is its bottom edge) and shades the top of it.
+    if (h <= 0.0 && h > -0.12) {
+      float reach = 0.012 + min(mfWallShadow(N, 0.02), 0.1);
+      col *= 1.0 - 0.42 * (1.0 - smoothstep(reach * 0.6, reach, -h));
+    }
   } else {
     mfConcreteSurface(col, base, w, fw, mfNoise(w * 0.08 + 1.0) * 0.7);
     float silt = smoothstep(0.4, 0.8, mfNoise(w * 0.7 + 2.0));
@@ -666,33 +691,34 @@ void mfSoil(inout vec3 col, vec2 wp, float h, float e, float wear) {
   col = mix(col, film, soil);
 }
 
-// Weathering shared by walls, by the building's wear: splashback grime at the base, drip
-// stains and runoff below the eave, mildew on north faces, faded and chalky paint where the
-// sun reaches ('painted' 0..1), peeling on the oldest. Also leaves mfRunoff for the rain.
-void mfWallWeather(inout vec3 col, vec2 uv, vec3 N, float painted) {
+// Weathering shared by walls, by the building's wear: splashback grime at the base, runoff
+// below the eave, mildew on north faces, faded and chalky paint where the sun reaches
+// ('painted' 0..1), flaking on timber worn past 'flakesFrom'. Also leaves mfRunoff for the rain.
+void mfWallWeather(inout vec3 col, vec2 uv, vec3 N, float painted, float flakesFrom) {
   float wear = mfWear;
   float h = mfWallHeight(uv);
   vec2 wp = vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
   float along = wp.x;
   if (h < 90.0) {
-    float top = 0.16 + 0.3 * wear + 0.12 * mfNoise(vec2(along * 1.3, 4.0));
-    float splash = (1.0 - smoothstep(top * 0.35, top, h)) * (0.2 + 0.55 * wear);
-    float speck = smoothstep(0.5, 0.8, mfNoise(wp * vec2(9.0, 14.0)));
-    col = mix(col, col * vec3(0.64, 0.58, 0.50), splash * (0.55 + 0.45 * speck));
+    // Rain throws soil 10 to 40 cm up the wall: densest at the bottom, ending in fine spatter.
+    float top = 0.14 + 0.26 * wear + 0.12 * mfNoise(vec2(along * 1.3, 4.0));
+    float splash = (1.0 - smoothstep(0.0, top, h)) * (0.2 + 0.5 * wear);
+    float speck = smoothstep(0.35, 0.75, mfNoise(wp * vec2(37.0, 43.0)));
+    col = mix(col, col * vec3(0.66, 0.60, 0.52), splash * (0.6 + 0.4 * speck));
   }
-  // Runoff from the eave and gutter: dark tails of varying length, longer on old houses.
+  // Runoff from the eave and gutter: a few narrow tails of varying length, longer on old houses.
   float e = vEaveDistance;
-  float s = smoothstep(0.48, 0.8, mfNoise(vec2(along * 3.1, 1.0)) * 0.7 + mfNoise(vec2(along * 11.0, 3.0)) * 0.3);
+  float s = smoothstep(0.62, 0.9, mfNoise(vec2(along * 1.7, 1.0)) * 0.6 + mfNoise(vec2(along * 19.0, 3.0)) * 0.4);
   float tail = mix(0.35, 2.4, mfNoise(vec2(along * 0.9, 2.0))) * (0.45 + 0.8 * wear);
   float drip = s * (1.0 - smoothstep(0.1, tail, e)) * smoothstep(0.0, 0.06, e);
-  col *= 1.0 - drip * (0.06 + 0.28 * wear) * (0.75 + 0.25 * mfNoise(vec2(along * 30.0, e * 3.0)));
+  col *= 1.0 - drip * (0.04 + 0.2 * wear);
   mfRunoff = s * (1.0 - smoothstep(0.2, 1.0 + 2.0 * tail, e));
   // Mildew and algae on shaded north walls, thickest low down.
   float north = smoothstep(0.25, 0.85, -N.z);
   if (north > 0.0) {
     float low = h < 90.0 ? 1.0 - smoothstep(0.0, 1.6, h) : 0.0;
     float m = smoothstep(0.42, 0.8, mfNoise(wp * vec2(0.8, 1.6) + 5.0) + 0.3 * low);
-    col = mix(col, col * vec3(0.70, 0.79, 0.64), north * m * wear * 0.75);
+    col = mix(col, col * vec3(0.74, 0.81, 0.68), north * m * wear * 0.6);
   }
   if (painted > 0.0) {
     float sunny = clamp(0.6 * N.z + 0.35 * abs(N.x) + 0.25, 0.0, 1.0);
@@ -702,9 +728,13 @@ void mfWallWeather(inout vec3 col, vec2 uv, vec3 N, float painted) {
     mfRough = mix(mfRough, 0.92, fade);
   }
   mfSoil(col, wp, h, e, wear);
-  if (painted > 0.0) {
-    float peel = smoothstep(0.74, 0.88, mfNoise(wp * vec2(2.5, 5.0) + 9.0)) * smoothstep(0.62, 0.95, wear) * painted;
-    col = mix(col, vec3(0.34, 0.32, 0.29) * (0.8 + 0.4 * mfNoise(wp * 20.0)), peel * 0.75);
+  if (wear > flakesFrom) {
+    // Old paint lets go in flakes a few centimetres long that follow the boards, in patches
+    // that spread as it ages. Vinyl and factory finishes fade instead.
+    float patches = mfNoise(wp * vec2(0.7, 1.1) + 9.0) + 0.11 * (1.0 - smoothstep(0.0, 1.2, h));
+    float flakes = mfNoise(wp * vec2(9.0, 41.0)) * 0.6 + mfNoise(wp * vec2(27.0, 90.0)) * 0.4;
+    float peel = smoothstep(0.86, 0.97, patches * 0.62 + flakes * 0.55 + 0.35 * (wear - 0.6)) * painted;
+    col = mix(col, mix(vec3(0.34, 0.31, 0.27), col, 0.35) * (0.75 + 0.5 * flakes), peel * 0.38);
     mfHeight -= 0.0008 * peel;
   }
 }
@@ -723,11 +753,12 @@ bool matFacade(int m, inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist, fl
     mfActive = true;
     return true;
   }
+  float course = m == 2 ? mfLapCourse(uv.x) : 0.0;
   // Faces written without uvs carry (0, 0): map them in world space at absolute height.
   if (length(fwidth(uv)) < 1e-7) uv = abs(N.y) > 0.6 ? vWorld.xz : vec2(abs(N.x) > abs(N.z) ? vWorld.z : vWorld.x, vWorld.y);
   mfWear = matWearAt(vWorld, N);
   if (m == 1 || m == 20) mfBrick(col, base, uv, N, m == 20, dist);
-  else if (m == 2) mfLapSiding(col, base, uv, N, wallSun);
+  else if (m == 2) mfLapSiding(col, base, uv, N, wallSun, course);
   else if (m == 3) mfStone(col, base, uv);
   else if (m == 4) mfStucco(col, base, uv);
   else if (m == 5) mfMetalRibs(col, base, uv);
@@ -744,7 +775,8 @@ bool matFacade(int m, inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist, fl
   #ifdef STREET_PAVING
   wall = wall && m != 12;
   #endif
-  if (wall && abs(N.y) < 0.6) mfWallWeather(col, uv, N, m == 2 ? 0.8 : m == 7 ? 1.0 : m == 4 ? 0.6 : m == 5 ? 0.5 : m == 6 ? 0.25 : 0.0);
+  if (wall && abs(N.y) < 0.6) mfWallWeather(col, uv, N, m == 2 ? 0.8 : m == 7 ? 1.0 : m == 4 ? 0.6 : m == 5 ? 0.5 : m == 6 ? 0.25 : 0.0,
+    m == 7 ? 0.6 : m == 2 && course < 0.14 ? 0.82 : 2.0);
   #ifdef STREET_PAVING
   if (m == 12 || (m >= 21 && m <= 24)) {
     vec2 groundUV = (vWorld.xz - uGroundBounds.xy) / uGroundBounds.zw;

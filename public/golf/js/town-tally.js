@@ -29,8 +29,8 @@ export function holePay(strokes, par) {
   return over <= -2 ? PURSE.eagle : over === -1 ? PURSE.birdie : over === 0 ? PURSE.par : over === 1 ? PURSE.bogey : PURSE.finished;
 }
 
-/** `holes` is [[strokes, par], ...] for the holes played to the cup. */
-export function golfPurse(tally, holes, room) {
+/** `holes` is [[strokes, par], ...] for the holes played to the cup; `share` is what a friend on the committee is worth. */
+export function golfPurse(tally, holes, room, share = 1) {
   if (!Array.isArray(holes) || !holes.length || holes.length > 18) return { status: 'unavailable', delta: 0 };
   let pay = 0, finished = 0, pars = 0;
   for (const hole of holes) {
@@ -43,7 +43,7 @@ export function golfPurse(tally, holes, room) {
   if (!finished) return { status: 'unavailable', delta: 0 };
   bump(tally, 'holes', finished);
   bump(tally, 'pars', pars);
-  return { status: 'purse-paid', delta: Math.max(0, Math.min(room, pay)), holes: finished, pars };
+  return { status: 'purse-paid', delta: Math.max(0, Math.min(room, Math.round(pay * share))), holes: finished, pars };
 }
 
 // ---------- today's list ----------
