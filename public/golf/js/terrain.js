@@ -297,6 +297,7 @@ void main() {
   vec3 cover;
 #ifdef GROUND_COVER
   cover = texture2D(tCover, wuv).rgb;
+  float grassSeed = cover.b;
   // In a field the red channel tells the way of the rows, not grass (land-fields.js).
   float crop = cropCover(cover);
   vec3 field = vec3(0.0);
@@ -371,6 +372,9 @@ void main() {
   localTurf = mix(localTurf, leafBed, smoothstep(0.40, 1.0, cover.g) * 0.81);
   #ifdef GROUND_COVER
   localTurf = mix(localTurf, field, cover.b);
+  vec3 toEye = (cameraPosition - vWorld) / max(dist, 0.1);
+  localTurf = seedHeads(localTurf, grassSeed, toEye, dist, nLarge, nMed);
+  col = seedHeads(col, grassSeed, toEye, dist, nLarge, nMed);
   #endif
   vec3 lot = lotSurface(finish.g, grit, nMed, p);
   if (hard > 0.0) {

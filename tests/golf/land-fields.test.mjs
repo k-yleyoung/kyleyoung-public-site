@@ -70,6 +70,7 @@ test('painting replaces the atlas crop marks and codes kind and rows', () => {
   assert.equal(names.filter(n => n === 'fill').length, landFields().length);
   const colours = new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1]));
   assert.ok(colours.has('rgb(255, 0, 255)') && colours.has('rgb(0, 0, 255)') && colours.has('rgb(255, 0, 204)'));
+  assert.ok(colours.has('rgb(190, 0, 48)') && colours.has('rgb(190, 0, 0)'), 'tall grass in seed, and grounds kept mown');
   // The finish atlas only loses what it took for pavement inside the fields.
   calls.length = 0;
   paintFields(ctx, world, null, true);
@@ -121,7 +122,7 @@ test('one grade colours the tiles, the scenic land and the ends of the roads, wi
   for (const glsl of [LAND_GRADE_GLSL, FIELD_GLSL]) assert.doesNotMatch(glsl, /sampler2D|texture/);
 });
 
-test('grass is tall on field margins, short in pasture, and left along yard fences', () => {
+test('grass stands in seed in pasture and hay, tall on margins, and is left along yard fences', () => {
   const ctx = groundContext(world);
   const heights = kind => {
     const out = [];
@@ -136,7 +137,10 @@ test('grass is tall on field margins, short in pasture, and left along yard fenc
   };
   const pasture = heights('pasture');
   assert.ok(pasture.length > 50);
-  assert.ok(pasture[pasture.length >> 1] < 0.5, `${pasture[pasture.length >> 1]} m in pasture`);
+  assert.ok(pasture[pasture.length >> 1] > 0.55, `${pasture[pasture.length >> 1]} m in pasture`);
+  const hay = heights('hay');
+  assert.ok(hay.length > 20 && hay.at(-1) - hay[0] < 0.15, 'a hayfield stands even');
+  assert.equal(heights('mown').length, 0, 'golf course and grounds stay mown');
   let margins = 0, tall = 0;
   for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
     if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;
