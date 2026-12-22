@@ -271,10 +271,13 @@ function prengers() {
   near.facade(east, -0.6, 4.7, blockC, 'BLOCK', [[0.7, 4.3, 4.1]], bands, 0, 7.3);
   near.quad(east, 7.3, lintel, east.L - 7.3, top - lintel + 0.1, 0.05, blue, 'METAL');
   near.quad(east, -0.05, 4.7, 7.4, 1.45, 0.05, blue, 'METAL');
-  near.bay(east, 0.7, 4.3, 4.1, 11.5, blockC, 'BLOCK', { back: '#9b9385' });
-  for (const [u, w, h] of wash) near.bay(east, u, w, h, 9.7, blockC, 'BLOCK', { back: null });
+  // Inside the bays it is dark (2237), and the openings read as dark from afar too.
+  const shade = '#3f3b35', dim = { ceiling: '#2c2b28' };
+  near.bay(east, 0.7, 4.3, 4.1, 11.5, shade, 'BLOCK', { back: '#38342e', ...dim });
+  for (const [u, w, h] of wash) near.bay(east, u, w, h, 9.7, shade, 'BLOCK', { back: null, ...dim });
+  for (const [u, w, h, c] of [[0.7, 4.3, 4.1, '#3f3b35'], ...wash.map(r => [...r, '#3c4034']), ...auto.map(r => [...r, '#33373a'])]) far.quad(east, u, -0.3, w, h + 0.3, 0.03, c);
   for (const [u, w, h] of auto) {
-    near.bay(east, u, w, h, 6, blockC, 'BLOCK', { back: '#55595b' });
+    near.bay(east, u, w, h, 6, '#33312e', 'BLOCK', { back: '#1f2224', ...dim });
     near.quad(east, u, h - 0.62, w, 0.62, -0.12, '#eef0ee', 'SECTIONAL_GARAGE');
     near.quad(east, u + 0.15, h + 0.08, w - 0.3, 0.3, 0.02, '#f6f4f0');
     near.label(east, u + 0.18, h + 0.1, w - 0.36, 0.26, 0.03, 'Doors Open Automatically', '#c8262b');
@@ -301,7 +304,7 @@ function prengers() {
   near.facade(lube, -1.8, lintel, blockC, 'BLOCK', lubes, bands);
   near.quad(lube, -0.05, lintel, lube.L + 0.1, top - lintel + 0.1, 0.05, blue, 'METAL');
   for (const [u, w, h] of lubes) {
-    near.bay(lube, u, w, h, 6.5, blockC, 'BLOCK', { back: '#4d5052' });
+    near.bay(lube, u, w, h, 6.5, '#35332f', 'BLOCK', { back: '#212426', ...dim }); far.quad(lube, u, -0.3, w, h + 0.3, 0.03, '#33373a');
     for (const [y, c] of [[0.5, '#b33b2e'], [1.2, '#3f6fb0'], [1.9, '#c9a43b']]) near.quad(lube, u + 0.3, y, w - 0.6, 0.5, -6.45, c);
   }
   near.box(lube, 0.7, top - 0.75, 0.42, 0.3, 0.3, 0.25, '#6c6f70');

@@ -9,7 +9,7 @@ const FALLBACK_MAT = { PLAIN: 0, STONE: 3, METAL: 5, WOOD: 7, SHINGLE: 8, GLASS:
 const rgb = v => new THREE.Color(v).toArray();
 const PAL = {
   skin: 0xdcdcd2, rib: 0xc6c8c0, shingle: 0x6b4a33, roof: 0xd3d5cf, trim: 0xf2efe4, base: 0x9a968c,
-  door: 0xe1e2dd, glass: 0x2b3640, marquee: 0xe9e2cc, board: 0x435a75, letter: 0xfff3d2, bulb: 0xffe7a3, under: 0x3a3a3a,
+  door: 0xe1e2dd, glass: 0x2b3640, marquee: 0xe9e2cc, board: 0x435a75, letter: 0xfff3d2, bulb: 0xffe7a3, under: 0x3a3a3a, rear: 0xe6e1da, bare: 0x9c5342,
 };
 // 3x5 block glyphs (x, y, w, h) — chunky retro lettering built from quads.
 const GLYPH = {
@@ -94,7 +94,8 @@ export function buildRollerFront(buf, b, { ground, lod = 0, style = {}, mat = FA
   // Close both alley walls and the rear gable.
   face([[x0, y0, a[1]], [x0, y0, zr], [x0, E, zr], [x0, E, a[1]]], P.skin, M.METAL, [-1, 0, 0]);
   face([[x1, y0, e[1]], [x1, y0, zr], [x1, E, zr], [x1, E, e[1]]], P.skin, M.METAL, [1, 0, 0]);
-  face([[x0, y0, zr], [x1, y0, zr], [x1, E, zr], [xm, R, zr], [x0, E, zr]], P.skin, M.METAL, [0, 0, -1]);
+  // The rear gable is old brick under flaking white paint (5005, May 2026).
+  face([[x0, y0, zr], [x1, y0, zr], [x1, E, zr], [xm, R, zr], [x0, E, zr]], P.rear, M.BRICK, [0, 0, -1]);
   const left = Math.min(...poly.map(p=>p[0])), step = Math.max(...zs.filter(z=>z<front-3));
   if (left < x0 && step > zr) {
     const top = E-.45;
@@ -103,6 +104,8 @@ export function buildRollerFront(buf, b, { ground, lod = 0, style = {}, mat = FA
     face([[left,y0,zr],[left,y0,step],[left,top,step],[left,top,zr]],P.skin,M.METAL,[-1,0,0]);
   }
   if (!near) return tris;
+  for (const [a, b, lo, hi] of [[x1 - .75, x1 - .05, .5, 3.9], [x1 - 1.3, x1 - .75, .9, 1.7], [x1 - 6.2, x1 - 2.6, .1, .55], [x1 - 9.4, x1 - 5.6, .75, 1.25], [x1 - 12.6, x1 - 9.8, .35, .8], [x1 - 4.3, x1 - 3.2, 2.1, 2.45], [x1 - 11.2, x1 - 10.1, 2.5, 2.8]])
+    face([[a, y0 + lo, zr - .02], [b, y0 + lo, zr - .02], [b, y0 + hi, zr - .02], [a, y0 + hi, zr - .02]], P.bare, M.BRICK, [0, 0, -1]);
 
   // --- metal skin detail --------------------------------------------------
   for (let x = x0 + .3; x < x1 - .1; x += .45) {

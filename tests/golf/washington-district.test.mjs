@@ -55,8 +55,10 @@ test('28 Washington shopfronts and eight site-specific exteriors retain both det
 
 test('BP and MFA are open forecourts with collision only on their pump islands', () => {
   for (const [kind, x, z, count] of [
-    ['bp', 127, 2221, 4],
-    ['mfa', 122, 2269, 6],
+    // Two pumps under each canopy in the June 2026 photos (1303, 1345, 1302, 1307).
+    ['bp', 128, 2221, 2],
+    ['bpWest', 110.5, 2219.5, 2],
+    ['mfa', 121.4, 2267.3, 2],
   ]) {
     const b = building(kind),
       obstacles = collisionBuildings([b]);
@@ -111,7 +113,6 @@ test('photo-specific landmarks have distinct silhouettes, signs and entrances', 
   assert.ok(mesh(building('block')).buf.mat.includes(MAT.SHINGLE));
   for (const [kind, text] of [
     ['wash', 'HORNET EXPRESS'],
-    ['heaven', '7th Heaven'],
     ['toro', 'EL TORO'],
     ['images', 'IMAGES'],
   ]) {

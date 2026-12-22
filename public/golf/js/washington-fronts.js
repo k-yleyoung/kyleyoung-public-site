@@ -266,58 +266,89 @@ function sunburst(f, u, y, d, r) {
   }
 }
 function bpPylon(ctx) {
-  const base = elevation(ctx, [135.6, 2234], [138.2, 2234]);
-  base.box(1.09, -0.73, 0.42, 5.36, 0.19, 0.41, white, ctx.mat.METAL, true);
-  base.box(0.8, -0.62, 1, 0.97, 0.47, 0.98, stone, ctx.mat.CONCRETE, true);
-  base.box(0, 4.33, 2.6, 4.69, 0.265, 0.53, 0x246643, ctx.mat.PLAIN, true);
-  for (const f of [base, elevation(ctx, [138.2, 2234], [135.6, 2234])]) {
-    f.panel(0.07, 6.76, 2.46, 2.18, 0.28, white);
-    sunburst(f, 1.3, 7.77, 0.29, 0.88);
-    f.label(1.98, 8.51, 0.41, 0.31, 0.31, 'bp', '#138238');
-    f.panel(0.12, 4.76, 2.36, 1.42, 0.28, 0x163f33);
-    f.label(0.22, 4.91, 2.11, 1.12, 0.3, '3.59⁹', '#b1ed71');
-    f.label(0.22, 6.28, 2.14, 0.31, 0.3, 'REGULAR');
+  // One white pole under a slim cabinet that faces north and south: white with the sunburst over green prices (1303, 1345).
+  const a = [130.25, 2236.5], b = [132.35, 2236.5], base = elevation(ctx, a, b);
+  base.box(base.L / 2 - 0.16, -0.7, 0.32, 4.4, 0.16, 0.32, white, ctx.mat.METAL, true);
+  base.box(base.L / 2 - 0.34, -0.62, 0.68, 0.78, 0.34, 0.68, stone, ctx.mat.CONCRETE, true);
+  base.box(0, 3.55, base.L, 0.27, 0.15, 0.3, shadow, ctx.mat.METAL, true);
+  base.box(0, 3.8, base.L, 1.45, 0.15, 0.3, 0x1c7a3c, ctx.mat.PLAIN, true);
+  base.box(0, 5.25, base.L, 1.5, 0.15, 0.3, white, ctx.mat.PLAIN, true);
+  for (const f of [base, elevation(ctx, b, a)]) {
+    f.panel(0, 5.3, f.L, 1.4, 0.16, white);
+    sunburst(f, f.L / 2 - 0.1, 5.95, 0.17, 0.56);
+    f.label(f.L - 0.52, 6.4, 0.4, 0.26, 0.18, 'bp', '#138238');
+    f.panel(0.06, 4.0, f.L - 0.12, 1.2, 0.16, 0x1c8a41);
+    f.label(0.12, 4.3, f.L - 0.24, 0.72, 0.18, '3.59⁹', '#d6f5b4');
+    f.label(0.12, 5.02, 0.62, 0.15, 0.18, 'Regular', '#ffffff');
   }
 }
-function canopy(ctx, bp) {
-  const { near, mat: M } = ctx;
-  const green = 0x258940;
-  if (bp && near) bpPylon(ctx);
-  for (const { x, z, w, d, islands } of pumpSheds(bp)) {
-    const colour = bp ? green : blue;
+function mfaPylon(ctx) {
+  const a = [130.5, 2268], b = [133.5, 2268], base = elevation(ctx, a, b), M = ctx.mat;
+  base.box(1.36, -0.7, 0.28, 5.4, 0.14, 0.28, white, M.METAL, true);
+  base.box(0, 4.5, 3, 2.15, 0.16, 0.32, white, M.PLAIN, true);
+  base.box(0, 2.75, 3, 1.6, 0.16, 0.32, shadow, M.PLAIN, true);
+  for (const f of [base, elevation(ctx, b, a)]) {
+    for (const y of [4.66, 6.4]) f.panel(0.1, y, 2.8, 0.09, 0.17, blue);
+    f.label(0.18, 5.22, 2.64, 0.95, 0.18, 'MFA OIL', '#1d3a86');
+    f.panel(1.37, 5.95, 0.34, 0.24, 0.19, 0xd5443b);
+    f.label(0.25, 4.84, 2.5, 0.2, 0.18, 'FUELS • PROPANE • LUBRICANTS', '#9c3a36');
+    f.panel(0.05, 3.62, 1.0, 0.62, 0.17, 0x9c1f22); f.panel(0.05, 2.85, 1.0, 0.62, 0.17, 0x0e6b3c);
+    f.label(0.1, 3.8, 0.9, 0.24, 0.18, 'UNLEADED', '#ffffff'); f.label(0.1, 3.03, 0.9, 0.24, 0.18, 'DIESEL', '#ffffff');
+    f.label(1.2, 3.6, 1.6, 0.66, 0.18, '4.19⁹', '#ff4a3a'); f.label(1.2, 2.84, 1.6, 0.66, 0.18, '5.09⁹', '#3bea55');
+  }
+}
+// Fuel station roofs. The deep white BP fascia carries a rounded green band with a bright line along its middle.
+function canopy(ctx, kind) {
+  const { near, mat: M } = ctx, bp = kind !== 'mfa', green = 0x2ba84a, lime = 0xb6e03c;
+  if (near && kind === 'bp') bpPylon(ctx);
+  if (near && kind === 'mfa') mfaPylon(ctx);
+  for (const { x, z, w, d, y, h, islands } of pumpSheds(kind)) {
     const e = elevation(ctx, [x + w / 2, z + d / 2], [x + w / 2, z - d / 2]);
-    e.box(0, 3.88, d, 0.94, 0, w, white, M.PLAIN, true);
-    for (const f of [
+    e.box(0, y, d, h, 0, w, bp ? white : blue, M.PLAIN, true);
+    const faces = [
       e,
       elevation(ctx, [x - w / 2, z + d / 2], [x + w / 2, z + d / 2]),
       elevation(ctx, [x + w / 2, z - d / 2], [x - w / 2, z - d / 2]),
       elevation(ctx, [x - w / 2, z - d / 2], [x - w / 2, z + d / 2]),
-    ]) {
-      f.panel(0, 4, f.L, bp ? 0.52 : 0.71, 0.023, colour);
-      if (bp) f.panel(0, 4.07, f.L, 0.068, 0.025, yellow);
-      if (!near) continue;
-      if (!bp) f.label(0.42, 4.065, 6, 0.55, 0.04, 'MFA OIL   Petro-Card 24');
-      else {
-        sunburst(f, f.L * 0.18, 4.37, 0.061, 0.455);
+    ];
+    for (const [i, f] of faces.entries()) {
+      if (!bp) {
+        if (near) {
+          f.label(0.3, y + 0.1, 3.1, h - 0.2, 0.03, 'MFA OIL', '#ffffff');
+          f.panel(1.68, y + h * 0.58, 0.3, 0.26, 0.04, 0xd5443b);
+          f.label(f.L - 2.9, y + 0.2, 2.6, h - 0.4, 0.03, 'Petro-Card 24', '#ffffff');
+        }
+        continue;
       }
+      if (!near) { f.panel(0, y + 0.34, f.L, 0.6, 0.03, green); continue; }
+      // Three facets of the rounded band, the bright line on the middle one.
+      const at = [[0.3, 0], [0.44, 0.15], [0.82, 0.15], [0.98, 0]];
+      for (let k = 0; k < 3; k++) {
+        const [a, p] = at[k], [b, q] = at[k + 1];
+        f.face([f.p(-p, y + a, p), f.p(f.L + p, y + a, p), f.p(f.L + q, y + b, q), f.p(-q, y + b, q)], [0x1f8f3e, green, 0x54c04f][k]);
+      }
+      f.panel(-0.15, y + 0.6, f.L + 0.3, 0.07, 0.155, lime);
+      if (i < 3) sunburst(f, i === 0 ? 2.5 : f.L * 0.45, y + 0.66, 0.2, 0.62);
     }
-    for (const [u, v] of islands) {
-      e.box(u - 0.23, -0.8, 0.46, 4.7, v + 0.23, 0.46, white, M.METAL, true);
+    for (const [u, v, pole] of islands) {
+      e.box(pole - 0.16, -0.8, 0.32, y + 0.85, v + 0.16, 0.32, kind === 'bpWest' ? 0xc9ccc9 : white, M.METAL, true);
+      if (kind === 'bp') e.box(pole - 0.17, 2.75, 0.34, y - 2.75, v + 0.17, 0.34, 0x1f7a45, M.METAL, true);
       if (!near) continue;
-      e.box(u - 1.42, -0.75, 2.84, 0.92, v + 0.61, 1.22, stone, M.CONCRETE, true);
-      e.box(u - 0.61, 0.17, 1.22, 1.83, v + 0.42, 0.84, bp ? white : colour, M.PLAIN, true);
-      e.box(u - 0.65, 1.96, 1.3, 0.2, v + 0.44, 0.88, bp ? green : white, M.PLAIN, true);
-      e.box(u - 0.56, 3.83, 1.12, 0.07, v + 1.67, 0.47, white, M.PORCH_LAMP, true);
+      e.box(u - 1.42, -0.75, 2.84, 0.85, v + 0.61, 1.22, stone, M.CONCRETE, true);
+      e.box(u - 0.5, 0.1, 1, 1.95, v + 0.36, 0.72, bp ? white : 0xc3c8cc, M.PLAIN, true);
+      e.box(u - 0.62, 2.05, 1.24, 0.34, v + 0.44, 0.88, bp ? green : blue, M.PLAIN, true);
+      for (const s of [-1.7, 0, 1.7]) e.box(u + s - 0.3, y - 0.07, 0.6, 0.07, v + 2.1, 0.6, white, M.PORCH_LAMP, true);
       for (const dir of [-1, 1]) {
         const front = elevation(ctx, [x + w / 2 + v, z + d / 2 - u], [x + w / 2 + v, z + d / 2 - u - dir]);
-        if (bp) front.panel(-0.61, 0.17, 1.22, 0.28, 0.45, green);
-        front.panel(-0.54, 0.91, 1.08, 0.91, 0.45, shadow);
-        front.panel(-0.41, 1.28, 0.52, 0.35, 0.465, 0xb9c7b9);
-        front.panel(0.23, 1.35, 0.17, 0.13, 0.47, white);
-        for (let k = 0; k < 3; k++) front.panel(-0.39 + 0.26 * k, 1.02, 0.19, 0.12, 0.475, yellow);
-        front.box(0.7, 0.46, 0.048, 1.44, 0.12, 0.08, shadow, M.PLAIN, true);
-        front.box(0.55, 1.86, 0.2, 0.043, 0.12, 0.08, shadow, M.PLAIN, true);
-        front.box(1.14, 0.17, 0.11, 1, 0.06, 0.12, yellow, M.PLAIN, true);
+        front.panel(-0.5, 0.1, 1, 0.5, 0.37, bp ? green : blue);
+        front.panel(-0.42, 0.72, 0.84, 1.15, 0.37, shadow);
+        front.panel(-0.3, 1.38, 0.44, 0.32, 0.385, 0xb9c7b9);
+        for (let k = 0; k < 3; k++) front.panel(-0.32 + 0.24 * k, 0.86, 0.17, 0.24, 0.385, k === 1 ? 0x3f8f55 : 0xd8d9d3);
+        if (bp) sunburst(front, 0, 2.2, 0.46, 0.13); else front.label(-0.5, 2.1, 1, 0.24, 0.46, 'MFA OIL', '#ffffff');
+        // Yellow hoop guarding the island's end.
+        for (const q of [-0.52, 0.42]) front.box(q + (dir > 0 ? 1.15 : -1.05), 0, 0.1, 0.95, 0.05, 0.1, yellow, M.PLAIN, true);
+        front.box(-0.52 + (dir > 0 ? 1.15 : -1.05), 0.88, 1.04, 0.1, 0.05, 0.1, yellow, M.PLAIN, true);
+        front.box(0.56, 0.5, 0.05, 1.5, 0.12, 0.08, shadow, M.PLAIN, true);
       }
     }
   }
@@ -372,25 +403,6 @@ function blockOffice(ctx) {
   sign.label(0.9, 3.8, 2.9, 0.61, 0.135, 'H&R BLOCK');
 }
 
-function store(ctx) {
-  if (!ctx.near) return;
-  const f = elevation(ctx, [100.78, 2224.41], [115.55, 2224.26]);
-  f.panel(0, -0.47, f.L, 1.23, 0.065, stone, ctx.mat.STONE);
-  f.panel(6.19, 0.21, 2.31, 2.84, 0.096, brick, ctx.mat.BRICK);
-  for (const u of [0, 13.77]) f.box(u, -0.7, 0.98, 5.23, 0.19, 0.22, brick, ctx.mat.BRICK);
-  for (const u of [1.36, 3.83, 8.62, 11.09]) f.window(u, 0.75, 2.27, 1.86, 0.13, shadow, 2, 1, 0.27);
-  f.door(6.53, 0.02, 1.58, 2.51);
-  for (const u of [1.28, 3.75, 8.54, 11.01]) f.awning(u, 2.77, 2.39, blue);
-  f.box(5.05, 3.19, 4.68, 1.24, 0.29, 0.3, blue);
-  f.label(5.27, 3.55, 4.24, 0.71, 0.32, '7th Heaven');
-  f.label(5.36, 3.27, 4.07, 0.21, 0.33, 'LIQUOR & GIFTS');
-  for (let i = 0; i < 7; i++) f.box(i * 2.3 + 0.41, -0.38, 0.12, 1.34, 1.46, 0.12, yellow, ctx.mat.PLAIN, true);
-  const side = elevation(ctx, [115.55, 2224.26], [115.39, 2209.62]);
-  side.panel(0, -0.45, side.L, 1.21, 0.065, stone, ctx.mat.STONE);
-  for (let i = 0; i < 3; i++) side.window(1.49 + i * 2.85, 0.75, 2.63, 1.86, 0.13, shadow, 2, 1, 0.31);
-  side.awning(1.1, 2.77, 9, blue);
-}
-
 function shell(ctx, s) {
   // The Calhoun corner shop is two storeys in front with a one-storey annex behind.
   if (s.key === 'north') for (const part of annexParts(ctx, s)) prism(ctx, { ...s, tint: part.tint }, part.poly, part.top);
@@ -410,7 +422,6 @@ function prism(ctx, s, ring, top) {
     locustRow: [s.tint, M.BRICK],
     civic: [s.tint, M.BRICK],
     square: [s.tint ?? masonry[s.i % 8], M.VARIEGATED_BRICK],
-    heaven: [0xceae86, M.STUCCO],
     block: [0xd6d8d4, M.SIDING],
   }[s.kind];
   for (let i = 0; i < poly.length; i++) {
@@ -451,11 +462,11 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
   else if (site.kind === 'cherryBlock') {
     if (site.key !== 'bank') shell(ctx, site);
     buildCherryBlock(ctx, site, elevation);
-  } else if (site.kind === 'bp' || site.kind === 'mfa') canopy(ctx, site.kind === 'bp');
+  } else if (['bp', 'bpWest', 'mfa'].includes(site.kind)) canopy(ctx, site.kind);
   else if (photoFronts[site.kind]) photoFronts[site.kind](ctx, elevation);
   else {
     shell(ctx, site);
-    const build = { square, block: blockOffice, heaven: store };
+    const build = { square, block: blockOffice };
     if (site.cherry) buildCherryFront(ctx, site, elevation);
     else build[site.kind](ctx, site);
   }
