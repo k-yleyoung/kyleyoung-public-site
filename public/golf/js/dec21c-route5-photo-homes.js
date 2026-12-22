@@ -847,7 +847,7 @@ picture(5186, 'East Street', [1732.49, 1530.57], [
   // over a dark deck.
   [2377032825, {
     parts: [P(-6.2, 6.2, -4, 4, 3, 4, 'hip', 'u')], style: steelRoof(siding('#e9ebee', '#717c90', trim)), fit: inside(P.raise(.3, '#a3a29d', 'block')),
-    add: [porch(.265, .53, 1.7, 'gable', 2, { postWidth: .11, colour: trim, postTrim: false, roofRise: 1, roofTieIn: true, gableFill: true, gableColour: '#8a5f4c', gableMaterial: 'shingle', roofOnly: true, eave: 2.75, datum: 227.61 }), porch(.28, .585, 1.7, 'none', 0, { deckColour: '#3d4049', skirtColour: '#3d4049', stepSide: 'left' }),
+    add: [porch(.265, .53, 1.7, 'gable', 2, { postWidth: .11, colour: trim, postTrim: false, roofRise: 1, roofTieIn: true, gableFill: true, gableColour: '#6a4f43', gableMaterial: 'shingle', roofOnly: true, eave: 2.75, datum: 227.61 }), porch(.28, .585, 1.7, 'none', 0, { deckColour: '#3d4049', skirtColour: '#3d4049', stepSide: 'left' }),
       shut(pair(.195, 1.35, .75, 1.35), '#6a4132'), { ...door(.465, '#eef0f2', .4), glass: true }, shut(sash(.725, .85, null, .8, 1.25), '#6a4132')],
   }, 5185],
 ], [
@@ -887,7 +887,7 @@ P = lot(826.05, 2402.32, 5.3678, 232.746, 232.56, 13.75);
 picture(5190, 'South Brunswick Street', [808.75, 2382.57], [
   // Little flat-roofed store of dark red block, tan slats along the top of its north wall.
   [874833649, {
-    kind: 'shed', from: 'garage', extra: { front: 5.3678 }, parts: [P(-2.05, 2.05, -5.9, 5.9, 2.5, 2.55, 'flat', 'u')], style: brick('#684640', '#a9aeab', '#a9aeab'), fit: { ...inside(base(.05)), ...shop },
+    kind: 'shed', from: 'garage', extra: { front: 5.3678 }, parts: [P(-2.05, 2.05, -5.9, 5.9, 2.5, 2.55, 'flat', 'u')], style: brick('#7b4b39', '#a9aeab', '#a9aeab'), fit: { ...inside(base(.05)), ...shop },
     add: Array.from({ length: 9 }, (_, i) => boards('left', .3 + i * .075, .33 + i * .075, 1.35, 2.35, '#cbb68c', 'wood')),
   }],
 ]);
