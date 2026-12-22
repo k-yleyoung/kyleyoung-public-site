@@ -6,6 +6,7 @@ import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
 import { walnutPhotoFit } from '../../public/golf/js/walnut-photo-fits.js';
 import { withResidentialPhotoFits } from '../../public/golf/js/residential-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -32,9 +33,11 @@ test('twenty Walnut facades preserve the source footprints, surveyed paths and p
     assert.ok(views.length && views.every(n => n === 926 || n === 927 || n === 1102 || (n >= 1054 && n <= 1089)));
     assert.ok(b.poly.some(([a, c]) => Math.hypot(a - x, c - z) < 39));
     assert.equal(b.style.source, 'seen');
-    for (const key of ['front', 'poly', 'height', 'ridge', 'roofParts', 'door', 'entryWalk', 'driveway']) {
+    for (const key of ['front', 'poly', 'height', 'ridge', 'roofParts', 'door', 'entryWalk']) {
       assert.deepEqual(b[key], raw[key], id + ' ' + key);
     }
+    if (raw.driveway) assertSameDrive(b.driveway, raw.driveway, id);
+    else assert.equal(b.driveway, raw.driveway, id);
     assert.equal(walnutPhotoFit(b), b);
     const reused = { ...raw, poly: raw.poly.map(([a, c]) => [a + 400, c]) };
     assert.equal(walnutPhotoFit(reused), reused);
