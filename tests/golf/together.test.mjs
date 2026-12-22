@@ -39,7 +39,7 @@ function city(me, clock) {
   };
   roam.circuits.set(PLAN.id, new CircuitTrial(PLAN, () => null));
   const net = { me, online: true, remote: new Map(), now: () => clock.t * 1000, onChange: (f) => changes.add(f), changed: () => { for (const f of changes) f(); }, syncPosition() { left.push('pos'); },
-    session: { togetherSupported: true }, social: { me: 'guest-' + me, crew: null, blocked: new Set(), isBlocked: (id) => net.social.blocked.has(id) }, sendLiveEv: (msg) => { net.sent?.(JSON.parse(JSON.stringify(msg))); return true; } };
+    session: { togetherSupported: true }, social: { me: 'guest-' + me, crew: null, blocked: new Set(), isBlocked: (id) => net.social.blocked.has(id) }, sendLiveEv: (msg) => { net.sent?.(JSON.parse(JSON.stringify({ ...msg, t: 'ev' }))); /* as net.js sendLive does */ return true; } };
   roam.net = net;
   return { roam, net, said, shown, left, me };
 }

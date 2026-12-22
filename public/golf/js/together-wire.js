@@ -50,7 +50,7 @@ function cleanRace(msg, to) {
     return typeof msg.c === 'string' && COURSE.test(msg.c) && Array.isArray(g) && g.length >= 2 && g.length <= RACE_MAX && g.every((id) => SEAT.test(id))
       && new Set(g).size === g.length ? { ...base, c: msg.c, g: g.slice() } : null;
   }
-  if (msg.r === 'at') return int(msg.n, 0, 99) && int(msg.t, 0, 3600000) ? { ...base, n: msg.n, t: msg.t } : null;
-  if (msg.r === 'fin') return int(msg.t, 1000, 3600000) ? { ...base, t: msg.t } : null;
+  if (msg.r === 'at') return int(msg.n, 0, 99) && int(msg.ms, 0, 3600000) ? { ...base, n: msg.n, ms: msg.ms } : null; // `t` is the frame's own type
+  if (msg.r === 'fin') return int(msg.ms, 1000, 3600000) ? { ...base, ms: msg.ms } : null;
   return null;
 }

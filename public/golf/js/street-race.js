@@ -169,7 +169,7 @@ export class StreetRace {
       const q = s.racers.get(remote.id);
       if (!q || q.out || q.time !== null) return;
       if (msg.r === 'at') q.gate = Math.max(q.gate, Math.min(msg.n, s.plan.gates.length - 1));
-      else if (msg.r === 'fin') this.#finished(q, msg.t);
+      else if (msg.r === 'fin') this.#finished(q, msg.ms);
       this.rankAt = 0;
     }
   }
@@ -297,7 +297,7 @@ export class StreetRace {
       this.t.send({ a: 'race', r: 'out', id: s.id });
       this.changed();
     } else if (run.phase === 'complete') {
-      this.t.send({ a: 'race', r: 'fin', id: s.id, t: ms });
+      this.t.send({ a: 'race', r: 'fin', id: s.id, ms });
       s.mine.gate = s.plan.gates.length;
       this.#finished(s.mine, ms);
       s.phase = 'done';
@@ -305,7 +305,7 @@ export class StreetRace {
     } else if (run.phase === 'running' && run.next !== s.gate) {
       s.gate = run.next;
       s.mine.gate = run.next;
-      this.t.send({ a: 'race', r: 'at', id: s.id, n: run.next, t: Math.max(0, ms) });
+      this.t.send({ a: 'race', r: 'at', id: s.id, n: run.next, ms: Math.max(0, ms) });
       this.rankAt = 0;
     }
   }
