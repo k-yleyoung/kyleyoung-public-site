@@ -169,10 +169,9 @@ export class UploadFeed {
 
   // All of `from` to x, y in `texture`, counted from the top left of its picture.
   copy(from, texture, x, y, last) {
-    const { generateMipmaps, flipY } = texture;
-    texture.generateMipmaps = generateMipmaps && last;
-    this.renderer.copyTextureToTexture(from, texture, null, corner.set(x, flipY ? texture.image.height - y - from.image.height : y));
-    texture.generateMipmaps = generateMipmaps;
+    texture.mipmapsAutoUpdate = last;
+    this.renderer.copyTextureToTexture(from, texture, null, corner.set(x, texture.flipY ? texture.image.height - y - from.image.height : y));
+    texture.mipmapsAutoUpdate = true;
   }
 
   /** A canvas of signs bigger than a frame's share, in rows. */

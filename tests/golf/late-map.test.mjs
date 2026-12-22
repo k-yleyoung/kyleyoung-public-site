@@ -69,7 +69,7 @@ function atlases(bytes = 8000) {
     initTexture: (t) => { if (!chip.has(t)) chip.set(t, t.image.data.slice()); },
     copyTextureToTexture: (from, to, region, at) => {
       const { width, height, data } = from.image;
-      sent.push({ texture: to, bytes: data.length, mipmaps: to.generateMipmaps });
+      sent.push({ texture: to, bytes: data.length, mipmaps: to.generateMipmaps && to.mipmapsAutoUpdate });
       for (let r = 0; r < height; r++) chip.get(to).set(data.subarray(r * width * 4, (r + 1) * width * 4), ((at.y + r) * to.image.width + at.x) * 4);
     },
   };
@@ -97,7 +97,7 @@ test('a late strip goes up in portions, by itself, and the atlas canvas has it t
   same(chip.get(finish), whole.data, 'the graphics chip has the picture as if it had been painted whole');
   same(finish.image.data, whole.data, 'for after a lost context');
   assert.deepEqual(sent.map(s => s.mipmaps), sent.map((s, i) => i === sent.length - 1), 'the smaller copies are made once');
-  assert.equal(finish.generateMipmaps, true);
+  assert.equal(finish.mipmapsAutoUpdate, true);
   assert.equal(finish.version, 0, 'the whole picture is not sent again');
 });
 
@@ -191,7 +191,7 @@ test('a big sheet of signs goes up in rows before the block that wears it, a sma
       const { width, height } = from.image;
       assert.ok(at.x === 0 && at.y >= 0 && at.y + height <= to.image.height && chip.has(to));
       chip.get(to).set(flipped(from.image), at.y * to.image.width * 4);
-      log.push(['rows', width * height * 4, to.generateMipmaps]);
+      log.push(['rows', width * height * 4, to.generateMipmaps && to.mipmapsAutoUpdate]);
     },
   };
   const feed = new UploadFeed(renderer, { bytes: 40000 });
@@ -216,7 +216,7 @@ test('a big sheet of signs goes up in rows before the block that wears it, a sma
   assert.deepEqual(log.filter(l => l[0] === 'rows').map(l => l[2]), [false, false, true], 'the smaller copies once, from the full sheet');
   for (const { material: { map } } of [big, small]) {
     same(chip.get(map), flipped(map.image), 'the same picture either way');
-    assert.deepEqual([map.source.dataReady, map.generateMipmaps], [true, true]);
+    assert.deepEqual([map.source.dataReady, map.mipmapsAutoUpdate], [true, true]);
   }
   // Half way up when the browser loses its graphics: from the start again.
   const third = signs(100, 230);
