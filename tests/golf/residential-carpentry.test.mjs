@@ -30,7 +30,13 @@ test('sloping lots sample the entire front landing and preserve headroom',()=>{
 });
 
 test('surveyed homes, registered doors and authored materials opt out of inference',()=>{
-  const house = get(291318647);
+  // Porches follow the photographed neighbours (neighbour-style.js), so the sample is found, not named.
+  const skirted = world.course.buildings.filter(unsurveyed).filter(b => {
+    const {mat} = build(b).buf;
+    return mat.includes(MAT.LATTICE) && mat.includes(MAT.MULCH);
+  });
+  assert.ok(skirted.length > 60, String(skirted.length));
+  const house = skirted[0];
   assert.ok(unsurveyed(house));
   for(const data of [{door:[1,2,3]},{fit:{features:[]}},{style:{trim:'#aaa'}},{style:{source:'seen'}}]){
     assert.ok(!unsurveyed({...house,...data}));
@@ -44,11 +50,11 @@ test('surveyed homes, registered doors and authored materials opt out of inferen
 
 test('inferred entry and garden variation is stable in the streamed view',()=>{
   const homes = world.course.buildings.filter(unsurveyed).slice(0,180);
-  const widths = new Set(), porches = new Set();
+  // Photographed homes here mostly have plain stoops, so the rarer recessed porch is looked for in the whole town.
+  const widths = new Set(), porches = new Set(world.course.buildings.filter(unsurveyed).map(b => resolveStyle(b).porch));
   let low = 0, n = 0;
   for(const b of homes) {
-    const {buf,report} = build(b);
-    porches.add(report.style.porch);
+    const {buf} = build(b);
     const door = buf.mat.indexOf(MAT.DOOR);
     if(door<0) continue;
     const x=(buf.pos[door*3]+buf.pos[door*3+3])/2;

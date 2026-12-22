@@ -53,11 +53,13 @@ test('inferred frontages render near, face up, and leave surveyed homes unchange
   assert.ok(photographed.fit.streetReference.views.includes(2576));
   assert.ok(!build(photographed).mat.includes(MAT.WALK_SLAB));
   // Locust/Elm 187468384 and Walnut 593997926 now have photo surveys. Their places are taken by
-  // 538250616 (two-storey gable) and 141578844 (one-storey gable), still generated.
-  for (const id of [239407051,538250616,141578844,1005343658,657272884]) {
+  // 304425544 (two-storey gable) and 25279512 (one-storey gable), still generated. Garages of generated homes follow
+  // the drives in the aerial photo (neighbour-style.js), so each sample but the tall flat roof, 1005343658, has one there.
+  for (const id of [217080209,304425544,25279512,1005343658,657272884]) {
     const b=world.course.buildings.find(b=>b.id===id);
     const buf=build(b);
-    for(const mat of [MAT.WALK_SLAB,MAT.DRIVE_SLAB,MAT.MULCH,MAT.PORCH_LAMP]) assert.ok(buf.mat.includes(mat),id+' '+mat);
+    for(const mat of [MAT.WALK_SLAB,MAT.MULCH,MAT.PORCH_LAMP]) assert.ok(buf.mat.includes(mat),id+' '+mat);
+    assert.equal(buf.mat.includes(MAT.DRIVE_SLAB),id!==1005343658,id+' drive');
     buf.mat.forEach((m,i)=>{if(m===MAT.WALK_SLAB||m===MAT.DRIVE_SLAB)assert.ok(buf.nrm[i*3+1]>.85);});
     assert.ok(!build(b,'far').mat.includes(MAT.WALK_SLAB));
     assert.ok(!build({...b,entryWalk:{}}).mat.includes(MAT.WALK_SLAB));
