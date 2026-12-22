@@ -44,9 +44,12 @@ const sites = new Map([
       ...[.018,.366,.62,.985].map(u=>frontage.drain(u,'back'))],
   }],
   [360712132,{
-    anchor:[960.4,2071.5],front:0,style:sheet(green),
+    // From Edgerton Street (5806, 5807): paler grey-white steel over the green skirt, a softer
+    // green roof with a flue, a grey-white man door at the near end of the west side.
+    anchor:[960.4,2071.5],front:0,style:{...sheet('#6d9483'),wallColour:'#d3d3cd'},
     fit:floor(234.19,[roof(973.05,2057.93,27.7,24.81,.018,4.22,6.95,233.87)]),
-    add:[...bands,shutter(.29,4.27,3.79),shutter(.58,4.27,3.79),frontage.door(.814,green,.92),frontage.lamp(.783)],
+    add:[...bands,shutter(.29,4.27,3.79),shutter(.58,4.27,3.79),frontage.door(.814,green,.92),frontage.lamp(.783),
+      {...frontage.door(.06,'#dcdcd6',.92),face:'left'}],
   }],
   [453636932,{
     anchor:[1025.4,2042.8],front:0,style:sheet('#386a5c'),
@@ -80,7 +83,7 @@ function trailer(id,x,z,docked,colour) {
 }
 export const freightTrailers = [
   ...docks.map((x,i)=>()=>trailer(810006600+i,x,2028.2-.011*(x-924.6),true,i===2?'#c77b45':null)),
-  ()=>trailer(810006604,923.64,2054.31,false),
+  ()=>trailer(810006604,923.64,2054.31,false,'#b1623c'),
   ()=>trailer(810006605,923.23,2058.04,false,'#aa653e'),
   ()=>trailer(810006606,923.36,2065.04,false),
 ].map(create=>[hall,924.4,1999.8,create]);
