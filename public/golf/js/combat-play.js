@@ -4,15 +4,34 @@
 // roam-combat.js and combat-driveby.js.
 import * as THREE from 'three';
 import { WEAPONS, fire } from './combat.js';
-import { aimDir, groupHits, muzzleFrom, nearestTargetT, witnessed } from './roam-combat.js';
+import { aimDir, giveWeapon, groupHits, muzzleFrom, nearestTargetT, witnessed } from './roam-combat.js';
 import { VEHICLES, seatPosition } from './vehicle.js';
 import { DRIVEBY, breakOwnGlass, drivebyAim, drivebyBlock, drivebyMuzzle, drivebyPitch, drivebySway } from './combat-driveby.js';
 import { bodyHeight } from './avatar.js';
+import { DroppedGuns } from './combat-reaction.js';
 import { castInterior } from './interior-combat.js';
 import { aimStep, clearOfBody, crosshairGap, crosshairPoint, shotCone } from './combat-handling.js';
 
 const _d = new THREE.Vector3();
 const POSE_HOLD = 1.1; // seconds the arm stays out of the window after a shot
+
+// ---------- weapons knocked out of hands ----------
+
+/** Dropped weapons fall, lie and can be picked up by walking over them (combat-reaction.js DroppedGuns). */
+export function stepDrops(roam, dt) {
+  const d = roam.dropped ??= new DroppedGuns();
+  if (!d.list.length) return;
+  d.step(dt, (x, z) => roam.world.heightAt(x, z));
+  const p = roam.player, got = p.mode === 'foot' && !p.protected ? d.take(p.x, p.z) : null;
+  if (!got) return;
+  const n = giveWeapon(roam.loadout, got.weapon, got.rounds || 1);
+  roam.hud.toast(`${WEAPONS[got.weapon].label} +${n}`);
+  roam.sfx('pickup');
+}
+
+export function drawDrops(roam, people) {
+  for (const g of roam.dropped?.list ?? []) if (Math.abs(g.x - roam.player.x) < 60 && Math.abs(g.z - roam.player.z) < 60) people.looseWeapon(g.weapon, g.x, g.y, g.z, g.turn, g.roll);
+}
 
 // ---------- on foot: bringing the gun up, the cone, the line of a shot ----------
 

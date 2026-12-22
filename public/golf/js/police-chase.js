@@ -20,6 +20,7 @@ import { PursuitTactics } from './police-pursuit.js';
 import { RESPONSE, Places, chokepoints, chokeAhead, layoutRoadblock, Helicopter, HELI, spikeTyres } from './police-response.js';
 import { Scanner, compass, describeVehicle, callsign, speedCall } from './police-scanner.js';
 import { PoliceCrews } from './npc-officers.js';
+import { recordHit } from './combat-play.js';
 import { fire, canFight, combatWorld, vehicleHitDamage } from './combat.js';
 import { drivebySway } from './combat-driveby.js';
 import { VEHICLES, puncture, wheelPoint } from './vehicle.js';
@@ -68,6 +69,7 @@ export const CHASE = Object.freeze({
   grace: Object.freeze([10, 10, 12, 15, 18, 22]),
 });
 
+const DROPPED_ROUNDS = Object.freeze({ pistol: 10, shotgun: 4, rifle: 18 }); // left in a weapon an officer lost
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -626,7 +628,9 @@ export class PoliceChase {
       const crews = this.crews;
       const o = crews?.find(id);
       if (!o) return;
-      const res = crews.hit(id, e.damage ?? 0, { from: e.from ? [e.from[0], e.from[2]] : null });
+      const res = crews.hit(id, e.damage ?? 0, { from: e.from ? [e.from[0], e.from[2]] : null, part: e.part, weapon: e.weapon, heavy: e.heavy });
+      if (res?.hit) recordHit(r.pedHits, id, e.part, e.from, e.point, r.time);
+      if (res?.dropped) r.dropped?.add(res.dropped, o, [(o.vx ?? 0) * 0.8 + Math.cos(o.heading), (o.vz ?? 0) * 0.8 + Math.sin(o.heading)], o.heading, DROPPED_ROUNDS[res.dropped] ?? 6);
       // roam.js marks the hit before the officer's own health is known here: a takedown shows as one.
       if (res?.killed && e.weapon !== 'vehicle') r.hud?.hitMarker?.(true, e.part);
       this.weaponsFree = this.weaponsFree || e.weapon !== 'fist';
@@ -1192,7 +1196,8 @@ export class PoliceChase {
     if (h.id == null) return;
     if (h.kind === 'player' && h.id === r.playerId) {
       r.hitEffects?.burst(h.point, origin, r.time, { weapon: gun, part: h.part, damage: h.damage });
-      r.damage(h.damage, 'shot', origin);
+      r.damage(h.damage, 'shot', origin, { part: h.part, weapon: gun });
+      if (r.pedHits) recordHit(r.pedHits, 'local-avatar', h.part, origin, h.point, r.time);
     } else if (h.kind === 'vehicle' && v && h.id === v.id) {
       cmb.vehicleDamage(v, h.damage * 0.7);
       v.moved = true;
@@ -1202,10 +1207,10 @@ export class PoliceChase {
         r.damage(h.damage * 0.55, 'shot', origin);
       }
     } else if (h.kind === 'ped' && r.systems.authority === 'host') {
-      const hp = cmb.pedDamage(r.pedHealth?.get(h.id) ?? cmb.PED_HEALTH, h.damage);
-      r.pedHealth?.set(h.id, hp.health);
-      r.systems.peds.hit(h.id, { from: [origin[0], origin[2]], force: hp.force, stagger: !hp.kill && (h.part === 'arm' || h.part === 'legs') });
       const body = r.systems.peds.peds.find((q) => q.id === h.id) ?? null;
+      const hp = cmb.pedDamage(r.pedHealth?.get(h.id) ?? cmb.PED_HEALTH, h.damage, { part: h.part, weapon: gun, speed: body?.speed });
+      r.pedHealth?.set(h.id, hp.health);
+      r.systems.peds.hit(h.id, { from: [origin[0], origin[2]], force: hp.force, stagger: hp.stagger });
       r.hitEffects?.burst(h.point, origin, r.time, { weapon: gun, part: h.part, damage: h.damage, body, intense: hp.kill });
     }
   }
@@ -1332,7 +1337,7 @@ export class PoliceChase {
     out.length = 0;
     for (const o of this.crews?.officers ?? []) {
       if (o.down || !o.visible || o.id === 'officer:arrest') continue;
-      out.push({ id: o.id, kind: 'player', x: o.x, y: o.y, z: o.z, r: 0.33, h: o.kneel ? 1.25 : 1.8 });
+      out.push({ id: o.id, kind: 'player', x: o.x, y: o.y, z: o.z, r: 0.33, h: o.fell > 0 ? 0.6 : o.kneel ? 1.25 : 1.8 });
     }
     return out;
   }

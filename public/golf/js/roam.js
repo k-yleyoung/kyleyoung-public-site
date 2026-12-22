@@ -1186,6 +1186,7 @@ export class Roam {
         this.sfx('pickup');
       }
     }
+    gunplay.stepDrops(this, dt); // weapons knocked out of hands (combat-play.js)
 
     this.chase?.step(dt); // crimes reported, stars, search area, response (police-chase.js)
     // Heat: decays out of sight; police see, chase and arrest.
@@ -1424,12 +1425,10 @@ export class Roam {
     const host = this.systems.authority === 'host';
     let kill = false;
     if (!remote && h.kind === 'ped') {
-      const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage);
+      const r = cmb.pedDamage(this.pedHealth.get(h.id) ?? cmb.PED_HEALTH, h.damage, { part: h.part, weapon, speed: this.systems.peds.peds.find((q) => q.id === h.id)?.speed });
       if (host) {
         this.pedHealth.set(h.id, r.health);
-        // A limb hit that does not kill staggers instead of dropping them.
-        this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force,
-          stagger: (weapon === 'fist' && r.health > cmb.PED_HEALTH * .5) || (!r.kill && (h.part === 'arm' || h.part === 'legs')) });
+        this.systems.peds.hit(h.id, { from: [from[0], from[2]], force: r.force, stagger: r.stagger });
       }
       gunplay.recordHit(this.pedHits, h.id, h.part, from, h.point, this.time);
       kill = r.kill;
@@ -1745,13 +1744,12 @@ export class Roam {
       const target = { x: q.x, y: this.world.heightAt(q.x, q.z), z: q.z };
       const amount = cmb.acceptRemoteHit(hit, target, this.world);
       if (!(amount > 0)) return false;
-      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount);
-      this.pedHealth.set(q.id, r.health);
       const part = hit.weapon === 'fist' ? 'torso' : bodyPart({ ...target, h: 1.8 }, hit.point[1]);
+      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount, { part, weapon: hit.weapon, speed: q.speed });
+      this.pedHealth.set(q.id, r.health);
       this.hitEffects?.burst([q.x, target.y + 1.12, q.z], hit.from, this.time, { intense: r.kill, body: q, light: hit.weapon === 'fist', weapon: hit.weapon, part });
       gunplay.recordHit(this.pedHits, q.id, part, hit.from, hit.point, this.time);
-      return this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force,
-        stagger: (hit.weapon === 'fist' && r.health > cmb.PED_HEALTH * .5) || (!r.kill && part === 'legs') });
+      return this.systems.peds.hit(q.id, { from: [hit.from[0], hit.from[2]], force: r.force, stagger: r.stagger });
     }
     if (hit.kind === 'vehicle') {
       let v = this.vehicles.get(hit.id) ?? this.systems.police.units.find((u) => u.id === hit.id)?.vehicle ?? null;
@@ -3151,7 +3149,7 @@ export class Roam {
       const units = this.systems.police.units;
       const crews = this.policeCrews ??= new PoliceCrews(this.world, VEHICLES.police);
       crews.seen ??= (x, z) => inSight([{ x: this.camera.position.x, z: this.camera.position.z, view: this.cam.yaw }], x, z); // officers left behind get back in out of view
-      for (const o of crews.update(this.time, units, units.length ? [this.policeSuspect(), ...this.remoteSuspects] : [])) people.add(o);
+      for (const o of crews.update(this.time, units, units.length ? [this.policeSuspect(), ...this.remoteSuspects] : [])) { o.hit = gunplay.hitFor(this.pedHits, o.id, this.time); people.add(o); }
       // Traffic drivers out of their cars after a crash or a carjacking (traffic-drivers.js).
       for (const d of this.systems.traffic.walkers) {
         if (Math.abs(d.x - fx) > 160 || Math.abs(d.z - fz) > 160) continue;
@@ -3161,6 +3159,7 @@ export class Roam {
     this.streetJobs?.render(people, fx, fz, jobVisible, v);
     this.roadside?.render(people, fx, fz, jobVisible);
     this.emit('draw-people', people); // other players (roam-net.js)
+    gunplay.drawDrops(this, people);
     people.end();
     // Vehicles.
     const vv = this.vviews;

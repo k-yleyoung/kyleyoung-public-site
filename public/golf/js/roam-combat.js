@@ -14,6 +14,7 @@ import { throughWallsWorld } from './combat-penetration.js';
 import { COMBO } from './combat-melee.js';
 import { RELOAD_STEPS } from './combat-gun-motion.js';
 import { drawTime } from './combat-handling.js';
+import { reactionTo } from './combat-reaction.js';
 import { AVATAR, bodyHeight } from './avatar.js';
 import { hypot, hypot3 } from './object-shape.js';
 
@@ -483,16 +484,20 @@ export function groupHits(hits) {
 }
 
 /**
- * A pedestrian takes damage: every hit knocks them down (peds.js `hit` force under 1); reaching
- * zero is a knock-out (force 1 or more: down, then gone).
- * @returns {{health: number, force: number, kill: boolean}}
+ * A pedestrian takes damage: where and how hard decides whether they stagger or go down
+ * (combat-reaction.js); reaching zero is a knock-out (force 1 or more: down, then gone). `force` and
+ * `stagger` go to peds.js `hit`.
+ * @param {{part?: string, weapon?: string, speed?: number, heavy?: boolean}} [how] the body part, the weapon, how fast they were moving
+ * @returns {{health: number, force: number, kill: boolean, stagger: boolean}}
  */
-export function pedDamage(health, damage) {
-  if (!(damage > 0)) return { health, force: 0, kill: false };
+export function pedDamage(health, damage, how = null) {
+  if (!(damage > 0)) return { health, force: 0, kill: false, stagger: false };
   const h = Math.max(0, health - damage);
-  if (h <= 0) return { health: 0, force: 1.2, kill: true };
-  return { health: h, force: clamp(0.35 + damage / 60, 0.4, 0.9), kill: false };
+  if (h <= 0) return { health: 0, force: 1.2, kill: true, stagger: false };
+  const act = how ? reactionTo({ part: how.part, weapon: how.weapon, speed: how.speed, heavy: how.heavy, damage, health: h, max: PED_HEALTH }, _reaction).act : 'fall';
+  return { health: h, force: clamp(0.35 + damage / 60, 0.4, 0.9), kill: false, stagger: act !== 'fall' };
 }
+const _reaction = {};
 
 /** A vehicle takes damage (mutates); wrecked at zero. Protected vehicles take nothing. */
 export function vehicleDamage(v, damage) {
