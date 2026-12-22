@@ -156,6 +156,9 @@ test('the camera glides over kerbs and stairs, and eases over the shoulder witho
   for (let i = 0; i < 120; i++) { if (i % 3 === 0 && i < 60) a.y += .18; see(); jolt = Math.max(jolt, Math.abs(c.footEye - last)); last = c.footEye; }
   assert.ok(jolt < .075, `at most ${jolt} m in a frame, on stairs of .18 m`);
   assert.ok(Math.abs(c.footEye - (a.y + 1.65)) < .01, 'and it arrives');
+  const level = c.footEye; jolt = 0;
+  for (const slide of [{ t: 0, T: 1 }, null]) { a.slide = slide; for (let i = 0; i < 40; i++) { last = c.footEye; see(); jolt = Math.max(jolt, Math.abs(c.footEye - last)); } if (slide) assert.ok(level - c.footEye > .72, 'down for a slide'); }
+  assert.ok(jolt < .075 && Math.abs(level - c.footEye) < .01, `into a slide and up again: at most ${jolt} m in a frame`);
   a.y = 40; assert.equal(see().focus[1], 41.65, 'a teleport is not a glide');
   const steps = Array.from({ length: 30 }, () => see({ aiming: true }));
   assert.ok(steps[0].want > 5 && Math.abs(steps.at(-1).want - 2.2) < .05 && Math.abs(steps.at(-1).focus[0] - .55) < .01);

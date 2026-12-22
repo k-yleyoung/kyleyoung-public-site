@@ -170,3 +170,14 @@ test('the drawn body leans back to the wall without going into it, feet on the g
     people.dispose();
   }
 });
+
+test('cover taken with the aim already up, as the aim button stays down on a touch screen, still gets there', () => {
+  for (const top of [1.2, null]) for (const gap of [.1, .5, .75, .9]) {
+    const env = wall(top), a = newAvatar([3 - R - gap, 0], EAST, env);
+    go(a, env, { aim: true, face: EAST }, 20);
+    go(a, env, { crouch: true, aim: true, face: EAST }); go(a, env, { aim: true, face: EAST }, 60);
+    assert.ok(a.cover, `${top} m high, ${gap} m away: still in cover after a second`);
+    assert.ok(3 - R - a.x < .12, `${top} m high, ${gap} m away: ${(3 - R - a.x).toFixed(2)} m from it`);
+    assert.equal(a.cover.peek, top ? 2 : 0, 'looking over it when it is low');
+  }
+});
