@@ -3,6 +3,7 @@ import test from 'node:test';
 import { PARKED_TRIMS, VEHICLES } from '../../public/golf/js/vehicle.js';
 import { VEHICLE_BURNT, VEHICLE_FIRE, VEHICLE_LAMP, VEHICLE_TRIM } from '../../public/golf/js/vehicle-paint.js';
 import { VehicleViews, vehicleGeometry, wheelGeometry } from '../../public/golf/js/vehicles-view.js';
+import { EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
 
 test('nearby traffic steers into its actual arc, holds at rest and unwinds on the straight', t => {
   const views = new VehicleViews(VEHICLES, { max: 4 });
@@ -213,7 +214,8 @@ test('crash and fire damage reach the paint shader and the lamp halos', () => {
 });
 
 test('turbo boost emits rear exhaust sparks and puffs without colliding with engine damage', () => {
-  const views = new VehicleViews(VEHICLES, { max: 4 });
+  const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(256);
+  views.effects = () => P;
   const origin = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, wheelSpin: 0, speed: 24, boosting: true };
   views.begin(0.1);
   views.end(0.1);
@@ -223,8 +225,33 @@ test('turbo boost emits rear exhaust sparks and puffs without colliding with eng
   assert.equal(views.emitCount, 1);
   assert.ok(views.sparkEmit[2] > 1.5 && views.sparkEmit[4] > 10, 'sparks trail behind tailpipe');
   views.end(0.2);
-  assert.ok(views.sparks.visible && views.smoke.visible);
+  assert.ok(P.alive(0.2, FX.SPARK) > 0 && P.alive(0.2, FX.PUFF) > 0);
   views.dispose();
+  P.dispose();
+});
+
+test('a hurt engine steams, then smokes; a wreck smoulders; a burning car leaves its smoke to the fire', () => {
+  const smoke = (state, seconds = 4) => {
+    const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(512);
+    views.effects = () => P;
+    for (let f = 0; f <= seconds * 30; f++) {
+      views.begin({ x: 0, y: 2, z: 20 });
+      views.add({ id: 'a', kind: 'car', x: 0, y: 0, z: 0, heading: 0, speed: 0, maxHealth: 100, health: 100, ...state });
+      views.end(f / 30);
+    }
+    let shade = 0;
+    for (let i = 0; i < P.nextSoft; i++) shade += P.store[i * 24 + 12] / P.nextSoft;
+    const out = { puffs: P.nextSoft, shade };
+    views.dispose();
+    P.dispose();
+    return out;
+  };
+  assert.equal(smoke({}).puffs, 0);
+  const steam = smoke({ health: 32 }), black = smoke({ health: 3 }), wreck = smoke({ health: 0, wrecked: true });
+  assert.ok(steam.puffs > 4 && steam.shade > 0.4, `steam ${steam.shade}`);
+  assert.ok(black.puffs > steam.puffs && black.shade < 0.2, `oil smoke ${black.shade}`);
+  assert.ok(wreck.puffs > 4 && wreck.shade < 0.1);
+  assert.equal(smoke({ health: 0, wrecked: true, burning: true }).puffs, 0);
 });
 
 test('an indoor view builds no distant bodies, and still paints every kind of vehicle', t => {

@@ -9,6 +9,7 @@ import { DestructionState } from '../../public/golf/js/destruct-state.js';
 import { FixtureView } from '../../public/golf/js/destruct-fixtures.js';
 import { paneAt } from '../../public/golf/js/destruct-mesh.js';
 import { DestructionEffects } from '../../public/golf/js/destruct-effects.js';
+import { EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
 import { StreetLights } from '../../public/golf/js/street-lights.js';
 import { TrafficSignals } from '../../public/golf/js/traffic-signals.js';
 import { GeoBuffer, MAT } from '../../public/golf/js/houses.js';
@@ -119,16 +120,19 @@ test('a downed lamp post takes its halo and pool of light with it; a downed sign
 
 test('small debris flies, lands and settles; sparks die out; holes come and go per building', () => {
   const group = new THREE.Group();
-  const dv = { world: { heightAt: () => 2 }, group, time: 0, roam: {}, dust() {} };
+  const P = new EffectParticles(256), roam = { time: 0, combatFx: { outdoors: P } };
+  const dv = { world: { heightAt: () => 2 }, group, time: 0, roam, dust() {} };
   const fx = new DestructionEffects(dv);
   fx.rng = seeded(9);
   fx.burst(0, 4, 0, { n: 20, kind: 'grit', dir: [1, 0], speed: 3, up: 2 });
   fx.burst(0, 4, 0, { n: 5, kind: 'tuft' });
   fx.spark(0, 3, 0, { n: 30 });
+  fx.flash(0, 3, 0, 2, 0.1);
+  assert.equal(P.alive(0.05, FX.SPARK) + P.alive(0.05, FX.STAR), 31);
   fx.glassBox([0, 3, 0, 1, 4, 0.02], { dir: [0, 1], n: 10 });
   fx.hole('a', 0, 3, 0, 0, 1);
   fx.hole('b', 1, 3, 0, 0, 1);
-  for (let t = 0; t < 6; t += 1 / 30) { dv.time = t; fx.update(1 / 30); }
+  for (let t = 0; t < 6; t += 1 / 30) { dv.time = roam.time = t; fx.update(1 / 30); }
   const st = fx.stats();
   assert.equal(st.sparks, 0);
   assert.equal(st.grit, 25);

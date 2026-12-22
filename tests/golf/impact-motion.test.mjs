@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from 'three';
 import { HitEffects, GORE_BUDGET } from '../../public/golf/js/hit-effects.js';
 import { CrashEffects } from '../../public/golf/js/crash-effects.js';
+import { EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
 import { People } from '../../public/golf/js/people.js';
 import { Peds, pedestrianAnimation } from '../../public/golf/js/peds.js';
 import { SURFACE } from '../../public/golf/js/config.js';
@@ -122,22 +123,23 @@ test('driver injury uses peak absorbed speed and fragments originate at contact'
   const v = { y: 0, heading: 0, speed: 18, lat: 1 };
   assert.equal(crashDamage([contact, contact]), crashDamage([{ kind: 'wall', speed: 8 }]));
   assert.ok(crashDamage([contact]) < crashDamage([{ kind: 'wall', speed: 18 }]));
-  const parent = new Group();
-  const fx = new CrashEffects(parent, () => 0, seeded(5));
+  const P = new EffectParticles('high');
+  const fx = new CrashEffects(() => P, () => 0, seeded(5));
+  const flying = t => P.alive(t, FX.CHIP) + P.alive(t, FX.SPARK) + P.alive(t, FX.GLINT);
   fx.hit(v, { ...contact, material: 'timber' }, 0, 0);
-  fx.draw(0);
-  assert.equal(fx.sparks.count, 0);
-  assert.equal(position(fx.chips).x, 10);
+  assert.equal(P.alive(0, FX.SPARK), 0);
+  assert.ok(P.alive(0, FX.CHIP) > 0);
+  assert.equal(P.place(P.sharpStart, 0).x, 10);
   for (let i = 0; i < 15; i++) fx.hit(v, contact, 0, 0);
-  fx.draw(.05);
-  assert.ok(fx.sparks.count > 0 && fx.chips.count > 0 && fx.parts.length <= 96);
+  assert.ok(P.alive(.05, FX.SPARK) > 0 && P.alive(.05, FX.CHIP) > 0 && P.alive(.05, FX.GLINT) > 0 && flying(.05) <= 96);
   for (let i = 2; i <= 300; i++) {
-    fx.draw(i * .025);
-    assert.ok(fx.parts.every(p => Number.isFinite(p.z) && p.y >= 0));
+    for (let k = 0; k < P.next && k < P.capacity; k++) {
+      const p = P.place(k < P.nextSoft ? k : P.sharpStart + k - P.nextSoft, i * .025);
+      assert.ok(Number.isFinite(p.x + p.z) && p.y >= 0);
+    }
   }
-  assert.equal(fx.chips.count + fx.sparks.count, 0);
-  fx.dispose();
-  assert.equal(parent.children.length, 0);
+  assert.equal(P.alive(7.5), 0);
+  P.dispose();
 });
 
 test('a fire scene fades, releases its three batches and never mutates the saved house', async () => {

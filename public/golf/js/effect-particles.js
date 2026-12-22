@@ -53,6 +53,14 @@ vec3 travel(vec3 from, vec3 v, float g, float k, float wind, float floorY, float
   p.y = max(p.y, floorY);
   return p;
 }
+// Grit, shards and sparks: they land, hop once and lie where they stop. The landing was worked out at birth.
+vec3 thrown(vec3 from, vec3 v, float g, float k, float wind, float floorY, float age, float lands, float hop) {
+  vec3 p = travel(from, v, g, k, wind, floorY, min(age, lands));
+  if (age <= lands) return p;
+  float e = exp(-k * lands), up = hop * max(0.0, (k > 0.001 ? g * (1.0 - e) / k : g * lands) - v.y * e);
+  float t = min(age - lands, 2.0 * up / g);
+  return vec3(p.xz + v.xz * e * 0.55 * t, floorY + t * (up - 0.5 * g * t)).xzy;
+}
 vec4 streak(vec3 A, vec3 B, float width) {
   vec4 a = modelViewMatrix * vec4(A, 1.0);
   vec4 b = modelViewMatrix * vec4(B, 1.0);
@@ -105,8 +113,8 @@ void main() {
     p = aStart.xyz;
     mv = streak(p, p + aVel.xyz * aMisc.w * (0.75 + 0.5 * grow), size);
   } else if ((kind > 0.5 && kind < 1.5) || kind > 8.5) {
-    p = travel(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age);
-    vec3 q = travel(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, max(0.0, age - aMisc.w));
+    p = thrown(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age, aMore.x, aMore.y);
+    vec3 q = thrown(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, max(0.0, age - aMisc.w), aMore.x, aMore.y);
     if (kind > 8.5) {
       vec3 stray = vec3(sin(seed * 50.0 + age * 3.0), 0.0, cos(seed * 37.0 + age * 2.6)) * 0.35 * age;
       p += stray; q += stray;
@@ -126,12 +134,13 @@ void main() {
       p.xz += vec2(sin(seed * 31.0 + age * 0.35), cos(seed * 17.0 + age * 0.29)) * age * 0.22;
       size = mix(aSize.x, aSize.y, sqrt(t)) * (1.0 + 0.9 * spread);
     } else {
-      p = travel(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age);
+      p = puff || tongue ? travel(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age)
+        : thrown(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age, aMore.x, aMore.y);
       if (puff) p += vec3(sin(seed * 40.0 + age * 1.1), 0.4 * sin(seed * 23.0 + age * 0.9), cos(seed * 57.0 + age * 0.8)) * size * 0.10 * min(age, 3.0);
     }
     mv = modelViewMatrix * vec4(p, 1.0);
     float turn = puff ? (seed - 0.5) * 2.2 + age * (fract(seed * 7.7) - 0.5) * 0.35 / (0.35 + size * 0.3)
-      : tongue ? 0.0 : seed * 6.2831 + age * (seed - 0.5) * (kind > 1.5 ? 14.0 : 1.6);
+      : tongue ? 0.0 : seed * 6.2831 + min(age, aMore.x + 0.25) * (seed - 0.5) * 14.0;
     spin = vec2(cos(turn), sin(turn));
     vec2 o = position.xy * vec2(kind > 1.5 && kind < 2.5 ? aMisc.w : 1.0, 1.0);
     if (tongue) {
@@ -299,7 +308,7 @@ void main() {
     float core = exp(-r * r * 14.0);
     float fade = 1.0 - t;
     a = (star * 0.9 + core) * fade;
-    col = mix(vec3(1.0, 0.55, 0.16), vec3(1.0, 0.92, 0.72), core) * (1.4 + 2.2 * core);
+    col *= mix(vec3(1.0, 0.55, 0.16), vec3(1.0, 0.92, 0.72), core) * (1.4 + 2.2 * core);
     add = 1.0;
   } else if (kind < 4.5) {
     float along = vUv.y * 0.5 + 0.5;
@@ -338,7 +347,25 @@ void main() {
 const finite = (a, b, c, d, e, f, g, h) => Number.isFinite(a + b + c + d + e + f + g + h);
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const _v = new THREE.Vector3();
-const _size = new THREE.Vector2();
+/** How much of its fall a hard particle keeps when it lands (a drop is gone). */
+const HOP = { [FX.SPARK]: 0.4, [FX.CHIP]: 0.3, [FX.GLINT]: 0.24, [FX.EMBER]: 0.2 };
+const NEVER = 1e9;
+
+/** Seconds until something thrown from `y` with `vy` reaches `floor` against drag `k`. */
+export function landing(y, vy, g, k, floor) {
+  const h = y - floor;
+  if (!(g > 0.01) || !(floor > NO_FLOOR + 1)) return NEVER;
+  if (h <= 0 && vy <= 0) return 0;
+  let t = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(0, h))) / g;
+  if (!(k > 0.001)) return t;
+  // Drag makes the way down longer than the way up; a few Newton steps from the vacuum answer settle it.
+  for (let i = 0; i < 5; i++) {
+    const e = Math.exp(-k * t), s = (1 - e) / k, speed = vy * e - g * s;
+    if (speed > -1e-3) { t *= 1.25; continue; }
+    t -= (h + vy * s - g * (t - s) / k) / speed;
+  }
+  return Math.max(0, t);
+}
 
 /** A copy of the frame's depth as it stands when the particles are drawn, for soft edges. One per drawing size. */
 class DepthCopy {
@@ -470,6 +497,7 @@ export class EffectParticles {
    * One particle. `extra`: streak seconds (spark, ember), length (flame, tracer), aspect (chip), or for a puff how far
    * through its sixteen moments it gets (1: to torn wisps, 0.4: stays dense). `gravity` < 0 rises. `heat`: 1.3 glows
    * yellow-white, 0 is cold smoke; `cool` per second. `wind`: share of the wind it takes on. `path`: see PATH.
+   * Hard kinds take no heat: when they reach `floor` they hop once and lie still (a drop is gone).
    */
   emit(kind, x, y, z, vx, vy, vz, time, life, size0, size1, gravity, drag, r, g, b, a, seed, floor = NO_FLOOR, extra = 1, heat = 0, cool = 1, wind = 0, path = 0) {
     if (!finite(x, y, z, vx, vy, vz, time, life)) return -1;
@@ -482,6 +510,11 @@ export class EffectParticles {
       this.nextSharp = i + 1 === this.sharpEnd ? this.sharpStart : i + 1;
     }
     this.next++;
+    if (kind !== FX.PUFF && kind !== FX.TONGUE) {
+      heat = landing(y, vy, gravity, drag, floor);
+      cool = HOP[kind] ?? 0;
+      if (kind === FX.DROP && heat < life) life = Math.max(0.03, heat);
+    }
     const s = this.store, k = i * STRIDE;
     s[k] = x; s[k + 1] = y; s[k + 2] = z; s[k + 3] = time;
     s[k + 4] = vx; s[k + 5] = vy; s[k + 6] = vz; s[k + 7] = life;
@@ -535,10 +568,20 @@ export class EffectParticles {
       const drift = age * (0.55 + 0.5 * smooth(0, 60, high) + 0.6 * spread), a = s[k + 17] * 6.283;
       return out.set(s[k] + s[k + 4] * age + wind.x * drift + Math.cos(a) * over * 0.55, s[k + 1] + high, s[k + 2] + s[k + 6] * age + wind.z * drift + Math.sin(a) * over * 0.55);
     }
+    const kind = s[k + 16], after = age - s[k + 20];
+    if (after > 0 && kind !== FX.PUFF && kind !== FX.TONGUE) return this.#rest(k, after, out);
     const drag = s[k + 11], g = s[k + 10], far = drag > 0.001 ? (1 - Math.exp(-drag * age)) / drag : age;
     const w = s[k + 22] * (drag > 0.001 ? age - far : age);
     const y = s[k + 1] + s[k + 5] * far - (drag > 0.001 ? g * (age - far) / drag : 0.5 * g * age * age);
     return out.set(s[k] + s[k + 4] * far + wind.x * w, Math.max(y, s[k + 18]), s[k + 2] + s[k + 6] * far + wind.z * w);
+  }
+
+  /** Where a hard particle is `after` seconds past its landing (the shader's `thrown`). */
+  #rest(k, after, out) {
+    const s = this.store, lands = s[k + 20], drag = s[k + 11], g = s[k + 10], e = Math.exp(-drag * lands), far = drag > 0.001 ? (1 - e) / drag : lands;
+    const w = s[k + 22] * (drag > 0.001 ? lands - far : lands), wind = this.uniforms.uWind.value;
+    const up = s[k + 21] * Math.max(0, g * far - s[k + 5] * e), t = Math.min(after, 2 * up / g), slide = far + e * 0.55 * t;
+    return out.set(s[k] + s[k + 4] * slide + wind.x * w, s[k + 18] + t * (up - 0.5 * g * t), s[k + 2] + s[k + 6] * slide + wind.z * w);
   }
 
   /** Every frame before drawing: the clock, what was born since, and the living listed far to near. */
@@ -603,11 +646,11 @@ export class EffectParticles {
     this.mesh.visible = false;
   }
 
-  /** Particles alive at `time` (tests and debugging). */
-  alive(time) {
+  /** Particles alive at `time`, of one kind or of all (tests and debugging). */
+  alive(time, kind = -1) {
     let n = 0;
     const s = this.store;
-    for (let k = 0; k < s.length; k += STRIDE) if (time >= s[k + 3] && time < s[k + 3] + s[k + 7]) n++;
+    for (let k = 0; k < s.length; k += STRIDE) if (time >= s[k + 3] && time < s[k + 3] + s[k + 7] && (kind < 0 || s[k + 16] === kind)) n++;
     return n;
   }
 

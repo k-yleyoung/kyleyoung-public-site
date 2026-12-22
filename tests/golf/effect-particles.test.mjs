@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { CAPACITY, EffectParticles, FX, PATH } from '../../public/golf/js/effect-particles.js';
+import { CAPACITY, EffectParticles, FX, PATH, landing } from '../../public/golf/js/effect-particles.js';
 import { noiseVolume } from '../../public/golf/js/effect-atlas.js';
 import { Burning, fuelBlast, groundBlast, smokeLook } from '../../public/golf/js/effect-recipes.js';
 
@@ -71,6 +71,31 @@ test('smoke rises and leans with the wind, dust falls back, a column levels off'
   assert.equal(P.place(clod, 5).y, 0, 'on its floor');
   const column = P.emit(FX.PUFF, 0, 0, 0, 0, 4, 0, 0, 200, 1, 3, 0, 0, 1, 1, 1, 1, 0.5, -1e5, 1, 0, 1, 1, PATH.COLUMN);
   assert.ok(P.place(column, 100).y - P.place(column, 80).y < P.place(column, 21).y - P.place(column, 1).y);
+  P.dispose();
+});
+
+test('sparks and shards land, hop once and lie still; drops are gone', () => {
+  // The landing time agrees with stepping the same fall.
+  for (const [y, vy, k] of [[1, 2, 0], [0.4, -3, 0.6], [2, 6, 2.4], [0.02, 0.5, 0.25], [6, 0, 1.5]]) {
+    let h = y, v = vy, t = 0;
+    while (h > 0) { v -= (9.8 + k * v) * 1e-4; h += v * 1e-4; t += 1e-4; }
+    assert.ok(Math.abs(landing(y, vy, 9.8, k, 0) - t) < 0.01, `${y} m at ${vy} m/s, drag ${k}: ${landing(y, vy, 9.8, k, 0)} for ${t}`);
+  }
+  const P = new EffectParticles(16);
+  const chip = P.emit(FX.CHIP, 0, 1, 0, 3, 2, 0, 0, 5, 0.02, 0.02, 9.8, 0.3, 1, 1, 1, 1, 0.5, 0);
+  const lands = landing(1, 2, 9.8, 0.3, 0), at = t => P.place(chip, t).clone();
+  assert.ok(Math.abs(at(lands - 1e-3).y) < 0.01 && Math.abs(at(lands + 1e-3).x - at(lands - 1e-3).x) < 0.02, 'no jump where it lands');
+  let top = 0;
+  for (let t = lands; t < 3; t += 0.01) { const p = at(t); assert.ok(p.y >= 0); top = Math.max(top, p.y); }
+  assert.ok(top > 0.05 && top < 0.4, `hops ${top} m`);
+  assert.deepEqual(at(3).toArray(), at(4.9).toArray(), 'and lies still');
+  P.emit(FX.DROP, 0, 1, 0, 0, 0, 0, 0, 9, 0.01, 0.01, 9.8, 0, 1, 1, 1, 1, 0.5, 0);
+  assert.equal(P.alive(0.3, FX.DROP), 1);
+  assert.equal(P.alive(0.6, FX.DROP), 0);
+  // A flash, a tracer and a flame never fall.
+  P.emit(FX.STAR, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0.5, 0);
+  P.update(0.5, camera());
+  assert.ok(P.store.every(Number.isFinite) && P.live === 2);
   P.dispose();
 });
 

@@ -1121,9 +1121,10 @@ export class Roam {
       return water && water.level > height ? null : height;
     }, { host: this });
     this.systems.peds.hurtOf = (q) => this.hitEffects.hurtOf(q); // wounded pedestrians limp (peds.js)
-    this.crashEffects = new CrashEffects(g, surfaceHeight);
+    this.crashEffects = new CrashEffects(() => this.combatFx.outdoors, surfaceHeight);
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
     this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound, tier: this.tier, lamps: this.view?.textures?.weatherUniforms });
+    this.vviews.effects = () => this.combatFx.outdoors; // what cars smoke and strike goes into the same particles
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -1568,7 +1569,6 @@ export class Roam {
   renderCombat() {
     this.arms?.frame(); // grenades, gas, the armour bar, the scope
     this.hitEffects.draw(this.time);
-    this.crashEffects.draw(this.time);
     const inside = this.player.mode === 'interior';
     this.combatGroup.visible = !inside;
     if (inside) return;

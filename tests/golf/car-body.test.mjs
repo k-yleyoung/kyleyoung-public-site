@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { VEHICLES } from '../../public/golf/js/vehicle.js';
 import { Mesher, VehicleViews, vehicleGeometry, vehicleWheelMounts, closeWheel } from '../../public/golf/js/vehicles-view.js';
+import { EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
 import { buildCarBody, carVariant, CAR_VARIANTS, BODY_VARIANTS, CAR_EXTRAS, CAR_PANE } from '../../public/golf/js/car-body.js';
 
 const VARIANTS = Object.entries(CAR_VARIANTS).flatMap(([kind, list]) => list.map(([name]) => [kind, name]));
@@ -242,7 +243,8 @@ test('split and blade alloys stay inside the close wheel budget', () => {
 });
 
 test('a flat tyre sits its rim near the road, lets the body down and strikes sparks when it scrapes', () => {
-  const views = new VehicleViews(VEHICLES, { max: 4 });
+  const views = new VehicleViews(VEHICLES, { max: 4 }), P = new EffectParticles(256);
+  views.effects = () => P;
   views.setPixelScale(600);
   const car = { id: 'player', kind: 'car', x: 0, z: 0, heading: 0, speed: 9, deflation: [1, 0, 0, 0], onRim: 1, rimScrape: 9, rideDrop: 0.021 };
   // vehicle.js tilts the body toward the flat corner; the same tilt is in the pose here.
@@ -262,13 +264,17 @@ test('a flat tyre sits its rim near the road, lets the body down and strikes spa
   // Front left is on its rim; the others stay on the road (within the tilt the wheels took back).
   assert.ok(ys[0] < ys[1] - 0.06, ys.join());
   assert.ok(Math.abs(ys[1] - ys[3]) < 0.02 && Math.abs(ys[2] - ys[3]) < 0.02, ys.join());
-  assert.ok(views.sparkAlive > 0 && views.sparks.visible, 'rim sparks');
+  assert.ok(P.alive(3 / 30, FX.SPARK) > 0, 'rim sparks');
   // Pumped up again: no sparks are struck and the old ones die out.
+  let struck = 0;
   for (let f = 0; f < 30; f++) {
     views.begin({ x: 0, y: 1.5, z: 30 });
     views.add({ ...car, deflation: undefined, rimScrape: 0, rideDrop: 0, pitch: 0, roll: 0 });
+    if (f === 0) struck = P.next;
     views.end(0.2 + f / 30);
   }
-  assert.equal(views.sparkAlive, 0);
+  assert.equal(P.next, struck, 'no more of them');
+  assert.equal(P.alive(1.2), 0);
   views.dispose();
+  P.dispose();
 });

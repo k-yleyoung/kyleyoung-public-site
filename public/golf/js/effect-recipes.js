@@ -117,6 +117,57 @@ export function fuelBlast(P, rnd, x, y, z, floorY, time, { size = 1, dust = null
   }
 }
 
+/**
+ * Metal dragged over a road or a wall: a fan of white-hot flecks thrown along (vx, vy, vz) m/s. The fast ones are gone
+ * in a tenth of a second; a few fall, hop and die orange on the ground.
+ */
+export function strikeSparks(P, rnd, x, y, z, vx, vy, vz, spread, count, time, floorY) {
+  const fall = Math.min(1.4, Math.sqrt(Math.max(0, y - floorY) / 4.9)); // from a pole top they rain all the way down
+  for (let i = 0; i < count; i++) {
+    const s = 0.35 + rnd() * 0.95, slow = rnd() < 0.3;
+    P.emit(FX.SPARK, x, y, z, vx * s + (rnd() - 0.5) * spread, vy * s + rnd() * spread * 0.45, vz * s + (rnd() - 0.5) * spread, time - rnd() * 0.016,
+      slow ? 0.4 + fall + rnd() * 0.65 : 0.10 + rnd() * 0.24, slow ? 0.009 : 0.007, 0.003, 9.8, slow ? 1.6 : 0.5, 1, 1, 1, 1, rnd(), floorY + 0.008, 0.028 + rnd() * 0.02);
+  }
+}
+
+/**
+ * Dust knocked out of a wall, a ceiling or the ground: pushed out at first, soon held up by nothing but the air, then
+ * drifting off as it thins. `size` in metres, `amount` about 1 for a wall section, `color` linear.
+ */
+export function knockedDust(P, rnd, x, y, z, floorY, time, size, amount, color, life = 1) {
+  const q = share(P), big = q < 0.6 ? 1.3 : q < 1 ? 1.1 : 1;
+  const m = Math.max(2, Math.round(Math.max(3, Math.min(26, 6 * amount * size)) * q)), root = Math.sqrt(size), hangs = Math.min(1, size / 0.8);
+  for (let i = 0; i < m; i++) {
+    const a = rnd() * TAU, s = (0.4 + rnd() * 1.4) * size, v = 0.86 + rnd() * 0.2;
+    P.emit(FX.PUFF, x + Math.cos(a) * s * 0.5, Math.max(floorY + 0.1, y + (rnd() - 0.35) * size), z + Math.sin(a) * s * 0.5,
+      Math.cos(a) * s * 1.5, 0.3 + rnd() * 1.0 * root, Math.sin(a) * s * 1.5, time - rnd() * 0.02, (1.4 + rnd() * 1.6 + hangs * (2 + rnd() * 3.5)) * life,
+      (0.16 + rnd() * 0.22) * root, (0.75 + rnd() * 0.75) * (0.35 + 0.65 * hangs) * Math.min(2.1, 0.6 + size * 0.7) * big, 0.05, 1.7,
+      color[0] * v, color[1] * v, color[2] * v, 0.34 + 0.2 * Math.min(1, amount), rnd(), floorY, 1, 0, 1, 0.55);
+  }
+}
+
+/**
+ * A hurt engine: white steam from the radiator first, then blue-grey and at last black oil smoke, torn back by the
+ * wind of driving. `hurt` 0-1; `vx`, `vz`: the car's own speed. A wreck smoulders in a thin column.
+ */
+export function engineSmoke(P, rnd, x, y, z, vx, vz, time, hurt, wreck = false) {
+  const px = x + (rnd() - 0.5) * 0.45, pz = z + (rnd() - 0.5) * 0.45, born = time - rnd() * 0.03;
+  if (wreck) {
+    const g = 0.035 + rnd() * 0.05;
+    P.emit(FX.PUFF, px, y, pz, (rnd() - 0.5) * 0.25, 0.9 + rnd() * 0.5, (rnd() - 0.5) * 0.25, born, 7 + rnd() * 4, 0.22, 1.7 + rnd() * 0.9, 0, 0, g, g, g, 0.42, rnd(), NO_FLOOR, 1, 0, 1, 1, PATH.COLUMN);
+    return;
+  }
+  const steam = rnd() > hurt * 1.5, g = steam ? 0.62 + rnd() * 0.16 : 0.22 - 0.19 * hurt + rnd() * 0.05;
+  P.emit(FX.PUFF, px, y, pz, vx * 0.55 + (rnd() - 0.5) * 0.5, 1.2 + rnd() * 0.9, vz * 0.55 + (rnd() - 0.5) * 0.5, born, steam ? 1.3 + rnd() * 1.2 : 2.6 + rnd() * 2.2,
+    0.14, steam ? 0.9 + rnd() * 0.4 : 1.3 + rnd() * 0.9, -0.7, 1.5, g, g, g * (steam ? 1.03 : 1), steam ? 0.26 + 0.2 * hurt : 0.34 + 0.34 * hurt, rnd(), NO_FLOOR, 1, 0, 1, 0.9);
+}
+
+/** Unburnt fuel lighting in a tailpipe: a lick of flame that keeps up with the car and leaves a wisp. */
+export function tailFlame(P, rnd, x, y, z, vx, vz, time) {
+  P.emit(FX.PUFF, x, y, z, vx * 0.86, 0.1, vz * 0.86, time - rnd() * 0.02, 0.16 + rnd() * 0.12, 0.055, 0.16 + rnd() * 0.10, 0, 3, 0.03, 0.035, 0.05, 0.8, rnd(), NO_FLOOR, 0.5, 1.5, 6);
+  if (rnd() < 0.35) P.emit(FX.PUFF, x, y, z, vx * 0.5, 0.25, vz * 0.5, time, 0.7 + rnd() * 0.6, 0.08, 0.5, -0.3, 2.4, 0.3, 0.3, 0.31, 0.16, rnd(), NO_FLOOR, 1, 0, 1, 0.8);
+}
+
 /** The smoke of a burning thing by its `soot`: 0-1 wood (black when 1), 2-3 oil and rubber, -1 steam, -0.1 to -0.5 a doused fire. */
 const _look = { r: 0, g: 0, b: 0, a: 0, moments: 1 };
 export function smokeLook(soot, out = _look) {

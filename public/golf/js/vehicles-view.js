@@ -19,6 +19,7 @@ import { seatDriver } from './car-driver.js';
 import { uploadPrefix } from './upload-prefix.js';
 import { forgetGroup, releaseGroup } from './gpu-release.js';
 import { weldVertices } from './weld-vertices.js';
+import { engineSmoke, strikeSparks, tailFlame } from './effect-recipes.js';
 
 /** Models last built about twenty years ago (car-models.js): their paint has aged. */
 const OLD_MODELS = new Set(['sedan2000']);
@@ -704,44 +705,6 @@ export function closeWheel(kind) {
   return wheelGeometryOf(Mesher, WHEEL_STYLES[kind] ? kind : wheelStyle(kind));
 }
 
-const SMOKE_VERT = /* glsl */ `
-  attribute float aSize;
-  attribute vec4 aColor;
-  uniform float uScale;
-  varying vec4 vColor;
-  #include <fog_pars_vertex>
-  void main() {
-    vColor = aColor;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * uScale / max(0.5, -mvPosition.z);
-    gl_Position = projectionMatrix * mvPosition;
-    #include <fog_vertex>
-  }`;
-const SMOKE_FRAG = /* glsl */ `
-  varying vec4 vColor;
-  #include <fog_pars_fragment>
-  void main() {
-    vec2 c = gl_PointCoord - 0.5;
-    float r = dot(c, c) * 4.0;
-    if (r > 1.0 || vColor.a <= 0.0) discard;
-    gl_FragColor = vec4(vColor.rgb, vColor.a * (1.0 - r) * (1.0 - r));
-    #include <colorspace_fragment>
-    #include <fog_fragment>
-  }`;
-
-// A spark is a hot point that cools from white-yellow through orange as it falls.
-const SPARK_FRAG = /* glsl */ `
-  varying vec4 vColor;
-  #include <fog_pars_fragment>
-  void main() {
-    vec2 c = gl_PointCoord - 0.5;
-    float r = dot(c, c) * 4.0;
-    if (r > 1.0 || vColor.a <= 0.0) discard;
-    gl_FragColor = vec4(vColor.rgb * vColor.a * (1.0 - r * r), 1.0);
-    #include <colorspace_fragment>
-    #include <fog_fragment>
-  }`;
-
 const SOOT = new THREE.Color(0.055, 0.05, 0.047);
 const GLOW_ON = [[1, 0.96, 0.82], [1, 0.07, 0.04], [1, 0.08, 0.06], [0.12, 0.3, 1], [1, 0.12, 0.08]];
 const GLOW_RUNNING = [0.62, 0.045, 0.033]; // a tail lamp with the headlamps on
@@ -751,11 +714,12 @@ const GLOW_OFF = [[0.62, 0.63, 0.62], [0.36, 0.04, 0.03], [0.3, 0.05, 0.05], [0.
 const WARM_AHEAD = 30;
 const WARM_SLICE = 4;
 const WARM_STEPS = 4;
-const SMOKE_MAX = 72;
-const EMIT_MAX = 24;
-// Rim sparks: live sparks, and wheels that may strike them per frame.
-const SPARK_MAX = 120;
-const SPARK_EMIT_MAX = 12;
+// What may smoke and strike sparks in one frame: x, y, z, rate a second, how badly hurt, the car's vx and vz, and
+// what it is (0 engine, 1 wreck, 2 tailpipe); then x, y, z, vx, vz, rate and the road under it.
+const EMIT_MAX = 24, EMIT = 8;
+const SPARK_EMIT_MAX = 12, SPARK_EMIT = 7;
+/** Puffs a second over all the smoking cars in view, and how far off sparks are still struck (m). */
+const SMOKE_RATE = 46, SPARK_RANGE = 130;
 
 /**
  * Draws every vehicle. Per frame: `begin()`, `add(state)` for each vehicle, `end(time)`.
@@ -837,52 +801,16 @@ export class VehicleViews {
     this.lampGlow = new LampGlow(512, night);
     this.signalGlow = new LampGlow(SIGNAL_LAMPS, night, 'vehicle-signal-glow');
 
-    // Smoke: camera-facing round points that rise, grow and fade.
-    const sg = new THREE.BufferGeometry();
-    this.smokePos = new Float32Array(SMOKE_MAX * 3);
-    this.smokeSize = new Float32Array(SMOKE_MAX);
-    this.smokeColor = new Float32Array(SMOKE_MAX * 4);
-    sg.setAttribute('position', new THREE.BufferAttribute(this.smokePos, 3).setUsage(THREE.DynamicDrawUsage));
-    sg.setAttribute('aSize', new THREE.BufferAttribute(this.smokeSize, 1).setUsage(THREE.DynamicDrawUsage));
-    sg.setAttribute('aColor', new THREE.BufferAttribute(this.smokeColor, 4).setUsage(THREE.DynamicDrawUsage));
-    this.smokeMaterial = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 800 } }]),
-      vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false, fog: true,
-    });
-    this.smoke = new THREE.Points(sg, this.smokeMaterial);
-    this.smoke.frustumCulled = false;
-    this.smoke.name = 'vehicle-smoke';
-    this.smoke.visible = false;
-    // Particle state: x, y, z, vx, vy, vz, age, life, dark.
-    this.particles = new Float32Array(SMOKE_MAX * 9);
-    this.emit = new Float32Array(EMIT_MAX * 5);
+    // Smoke and sparks go into the town's one particle system (effect-particles.js); without one, none are made.
+    this.effects = null;
+    this.emit = new Float32Array(EMIT_MAX * EMIT);
     this.emitCount = 0;
-    this.nextParticle = 0;
-    // Rim sparks off flat tyres: x, y, z, vx, vy, vz, age, life per spark; emitters x, y, z, vx, vz, rate.
-    const kg = new THREE.BufferGeometry();
-    this.sparkPos = new Float32Array(SPARK_MAX * 3);
-    this.sparkSize = new Float32Array(SPARK_MAX);
-    this.sparkColor = new Float32Array(SPARK_MAX * 4);
-    kg.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3).setUsage(THREE.DynamicDrawUsage));
-    kg.setAttribute('aSize', new THREE.BufferAttribute(this.sparkSize, 1).setUsage(THREE.DynamicDrawUsage));
-    kg.setAttribute('aColor', new THREE.BufferAttribute(this.sparkColor, 4).setUsage(THREE.DynamicDrawUsage));
-    this.sparkMaterial = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 800 } }]),
-      vertexShader: SMOKE_VERT, fragmentShader: SPARK_FRAG, transparent: true, depthWrite: false, fog: true,
-      blending: THREE.AdditiveBlending,
-    });
-    this.sparks = new THREE.Points(kg, this.sparkMaterial);
-    this.sparks.frustumCulled = false;
-    this.sparks.name = 'vehicle-rim-sparks';
-    this.sparks.visible = false;
-    this.sparkState = new Float32Array(SPARK_MAX * 8);
-    this.sparkEmit = new Float32Array(SPARK_EMIT_MAX * 6);
+    this.sparkEmit = new Float32Array(SPARK_EMIT_MAX * SPARK_EMIT);
     this.sparkEmitCount = 0;
-    this.nextSpark = 0;
-    this.sparkAlive = 0;
+    this.random = () => this.#rand();
     this.seed = 12345;
 
-    this.group.add(this.wheels, this.glow, this.signals, this.rotors, this.smoke, this.sparks, this.lampGlow.mesh, this.signalGlow.mesh);
+    this.group.add(this.wheels, this.glow, this.signals, this.rotors, this.lampGlow.mesh, this.signalGlow.mesh);
     this.extras = [this.wheels, this.glow, this.signals, this.rotors];
     this.spins = new Map();
     // Body batches requested ahead of need: [model, family, level] triples, and what each model has asked for.
@@ -1022,10 +950,8 @@ export class VehicleViews {
     mesh.count = 0;
   }
 
-  /** Viewport scale for smoke puffs: renderer height in pixels / (2 tan(fov / 2)). */
+  /** Pixels a metre covers at one metre: renderer height in pixels / (2 tan(fov / 2)). */
   setPixelScale(px) {
-    this.smokeMaterial.uniforms.uScale.value = px;
-    this.sparkMaterial.uniforms.uScale.value = px;
     // Drop the machined rim first, once its radius is only a few pixels.
     this.bodyRadius = THREE.MathUtils.clamp(px / 48, 16, 33);
     this.midRadius = THREE.MathUtils.clamp(px / 21, 28, 60);
@@ -1108,7 +1034,7 @@ export class VehicleViews {
     if (model && this.exotics?.place(model, root, v.cockpit)) return;
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
-    this.#queueSmoke(v, K, k, root);
+    this.#queueSmoke(v, K, k, root, heading);
     if (spin) spin.look = look;
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
     if (v.boosting && !v.wrecked && !v.burnt && K.kind !== 'heli' && K.kind !== 'cart') this.#queueTurbo(K, root, heading, speed);
@@ -1280,10 +1206,11 @@ export class VehicleViews {
       rims[j * 3] = rims[j * 3 + 1] = rims[j * 3 + 2] = shade;
       if (d >= PUNCTURE.rim && scrape > 0.5 && this.sparkEmitCount < SPARK_EMIT_MAX) {
         this._p.set(w.x, 0.03, w.z).applyMatrix4(trailer ? back : axles);
-        const e = this.sparkEmitCount++ * 6, fx = Math.sin(heading), fz = -Math.cos(heading);
+        const e = this.sparkEmitCount++ * SPARK_EMIT, fx = Math.sin(heading), fz = -Math.cos(heading);
         this.sparkEmit[e] = this._p.x; this.sparkEmit[e + 1] = this._p.y; this.sparkEmit[e + 2] = this._p.z;
         this.sparkEmit[e + 3] = -fx * speed * 0.35; this.sparkEmit[e + 4] = -fz * speed * 0.35;
-        this.sparkEmit[e + 5] = Math.min(90, 14 + 5 * scrape);
+        this.sparkEmit[e + 5] = Math.min(150, 20 + 9 * scrape);
+        this.sparkEmit[e + 6] = this._p.y - 0.02;
       }
     }
 
@@ -1465,61 +1392,42 @@ export class VehicleViews {
     }
   }
 
-  /** Strike rim sparks at this frame's scraping wheels, then fly, drop and cool every live spark. */
-  #stepSparks(dt) {
-    const S = this.sparkState;
-    if (!this.sparkEmitCount && !this.sparkAlive) return;
-    for (let e = 0; e < this.sparkEmitCount; e++) {
-      const o = e * 6;
-      let n = this.sparkEmit[o + 5] * dt;
+  /** What this frame's hurt engines, wrecks, tailpipes and bare rims give off. */
+  #giveOff(time) {
+    const P = this.effects?.(), rnd = this.random, dt = this.dt;
+    if (!P || !(dt > 0)) return;
+    let asked = 0;
+    for (let e = 0; e < this.emitCount; e++) asked += this.emit[e * EMIT + 3];
+    const keep = Math.min(1, SMOKE_RATE / Math.max(1, asked));
+    for (let e = 0; e < this.emitCount; e++) {
+      const o = e * EMIT, E = this.emit;
+      let n = E[o + 3] * dt * keep;
       while (n > 0) {
-        if (n < 1 && this.#rand() > n) break;
+        if (n < 1 && rnd() > n) break;
         n -= 1;
-        const q = this.nextSpark * 8;
-        this.nextSpark = (this.nextSpark + 1) % SPARK_MAX;
-        const spread = (this.#rand() - 0.5) * 2.4;
-        S[q] = this.sparkEmit[o]; S[q + 1] = this.sparkEmit[o + 1]; S[q + 2] = this.sparkEmit[o + 2];
-        S[q + 3] = this.sparkEmit[o + 3] * (0.6 + 0.8 * this.#rand()) + spread * this.sparkEmit[o + 4] * 0.2 + (this.#rand() - 0.5);
-        S[q + 4] = 0.6 + 2.2 * this.#rand();
-        S[q + 5] = this.sparkEmit[o + 4] * (0.6 + 0.8 * this.#rand()) - spread * this.sparkEmit[o + 3] * 0.2 + (this.#rand() - 0.5);
-        S[q + 6] = 0;
-        S[q + 7] = 0.18 + 0.3 * this.#rand();
+        // Between this frame's place and the last one's, so a fast car leaves a trail and not a row of puffs.
+        const back = rnd() * dt, x = E[o] - E[o + 5] * back, z = E[o + 2] - E[o + 6] * back;
+        if (E[o + 7] === 2) tailFlame(P, rnd, E[o], E[o + 1], E[o + 2], E[o + 5], E[o + 6], time);
+        else engineSmoke(P, rnd, x, E[o + 1], z, E[o + 5], E[o + 6], time, E[o + 4], E[o + 7] === 1);
       }
     }
-    let alive = 0;
-    for (let p = 0; p < SPARK_MAX; p++) {
-      const q = p * 8;
-      if (S[q + 7] > 0 && (S[q + 6] += dt) >= S[q + 7]) S[q + 7] = 0;
-      if (S[q + 7] > 0) {
-        S[q + 4] -= 9.8 * dt;
-        S[q] += S[q + 3] * dt; S[q + 1] += S[q + 4] * dt; S[q + 2] += S[q + 5] * dt;
-        const f = S[q + 6] / S[q + 7];
-        this.sparkPos[p * 3] = S[q]; this.sparkPos[p * 3 + 1] = S[q + 1]; this.sparkPos[p * 3 + 2] = S[q + 2];
-        this.sparkSize[p] = 0.05 + 0.03 * (1 - f);
-        this.sparkColor[p * 4] = 1; this.sparkColor[p * 4 + 1] = 0.85 - 0.5 * f; this.sparkColor[p * 4 + 2] = 0.5 * (1 - f) * (1 - f);
-        this.sparkColor[p * 4 + 3] = 2.2 * (1 - f);
-        alive++;
-      } else {
-        this.sparkSize[p] = 0;
-        this.sparkColor[p * 4 + 3] = 0;
-      }
+    for (let e = 0; e < this.sparkEmitCount; e++) {
+      const o = e * SPARK_EMIT, S = this.sparkEmit;
+      if (this.eye && (this.eye.x - S[o]) ** 2 + (this.eye.z - S[o + 2]) ** 2 > SPARK_RANGE ** 2) continue;
+      const n = S[o + 5] * dt, count = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
+      strikeSparks(P, rnd, S[o], S[o + 1], S[o + 2], S[o + 3], 1.3, S[o + 4], 2.6, count, time, S[o + 6]);
     }
-    this.sparkAlive = alive;
-    this.sparks.visible = alive > 0;
-    const kg = this.sparks.geometry.attributes;
-    kg.position.needsUpdate = true;
-    kg.aSize.needsUpdate = true;
-    kg.aColor.needsUpdate = true;
   }
 
-  #queueSmoke(v, K, k, root) {
-    if ((k < 0.35 || v.wrecked) && this.emitCount < EMIT_MAX) {
-      this._p.set(K.smoke[0], K.smoke[1], K.smoke[2]).applyMatrix4(root);
-      const e = this.emitCount++ * 5;
-      this.emit[e] = this._p.x; this.emit[e + 1] = this._p.y; this.emit[e + 2] = this._p.z;
-      this.emit[e + 3] = v.wrecked ? 9 : 2 + 9 * (0.35 - k) / 0.35;
-      this.emit[e + 4] = v.wrecked ? 0.08 : 0.5 - k;
-    }
+  #queueSmoke(v, K, k, root, heading) {
+    if (k >= 0.35 && !v.wrecked || v.burning || this.emitCount >= EMIT_MAX) return; // a burning car's smoke is the fire's own (fire-system.js)
+    this._p.set(K.smoke[0], K.smoke[1], K.smoke[2]).applyMatrix4(root);
+    const e = this.emitCount++ * EMIT, hurt = Math.min(1, (0.35 - k) / 0.35), speed = Number.isFinite(v.speed) ? v.speed : 0;
+    this.emit[e] = this._p.x; this.emit[e + 1] = this._p.y; this.emit[e + 2] = this._p.z;
+    this.emit[e + 3] = v.wrecked ? 3.5 : 3 + 9 * hurt;
+    this.emit[e + 4] = hurt;
+    this.emit[e + 5] = Math.sin(heading) * speed; this.emit[e + 6] = -Math.cos(heading) * speed;
+    this.emit[e + 7] = v.wrecked ? 1 : 0;
   }
 
   #queueTurbo(K, root, heading, speed) {
@@ -1538,18 +1446,21 @@ export class VehicleViews {
     })();
     this._p.set(exhaust[0], exhaust[1], exhaust[2]).applyMatrix4(root);
     if (this.sparkEmitCount < SPARK_EMIT_MAX) {
-      const e = this.sparkEmitCount++ * 6;
+      const e = this.sparkEmitCount++ * SPARK_EMIT;
       const blast = Math.max(9, Math.abs(speed) * 0.45 + 7);
       const fx = Math.sin(heading), fz = -Math.cos(heading);
       this.sparkEmit[e] = this._p.x; this.sparkEmit[e + 1] = this._p.y; this.sparkEmit[e + 2] = this._p.z;
       this.sparkEmit[e + 3] = -fx * blast; this.sparkEmit[e + 4] = -fz * blast;
       this.sparkEmit[e + 5] = 44;
+      this.sparkEmit[e + 6] = root.elements[13];
     }
     if (this.emitCount < EMIT_MAX) {
-      const e = this.emitCount++ * 5;
+      const e = this.emitCount++ * EMIT;
       this.emit[e] = this._p.x; this.emit[e + 1] = this._p.y; this.emit[e + 2] = this._p.z;
-      this.emit[e + 3] = 4.5;
-      this.emit[e + 4] = 0.38;
+      this.emit[e + 3] = 26;
+      this.emit[e + 4] = 0;
+      this.emit[e + 5] = Math.sin(heading) * speed; this.emit[e + 6] = -Math.cos(heading) * speed;
+      this.emit[e + 7] = 2;
     }
   }
 
@@ -1583,57 +1494,7 @@ export class VehicleViews {
       colours[j * 3] = src[0] * dim; colours[j * 3 + 1] = src[1] * dim; colours[j * 3 + 2] = src[2] * dim;
     }
 
-    // Spawn smoke from this frame's emitters, then age every puff.
-    const P = this.particles;
-    const dt = this.dt;
-    for (let e = 0; e < this.emitCount; e++) {
-      const o = e * 5;
-      let n = this.emit[o + 3] * dt;
-      while (n > 0) {
-        if (n < 1 && this.#rand() > n) break;
-        n -= 1;
-        const q = this.nextParticle * 9;
-        this.nextParticle = (this.nextParticle + 1) % SMOKE_MAX;
-        P[q] = this.emit[o] + (this.#rand() - 0.5) * 0.3;
-        P[q + 1] = this.emit[o + 1];
-        P[q + 2] = this.emit[o + 2] + (this.#rand() - 0.5) * 0.3;
-        P[q + 3] = (this.#rand() - 0.5) * 0.5;
-        P[q + 4] = 1.1 + this.#rand() * 0.7;
-        P[q + 5] = (this.#rand() - 0.5) * 0.5;
-        P[q + 6] = 0;
-        P[q + 7] = 1.8 + this.#rand() * 1.2;
-        P[q + 8] = this.emit[o + 4];
-      }
-    }
-    let alive = 0;
-    for (let p = 0; p < SMOKE_MAX; p++) {
-      const q = p * 9;
-      if (P[q + 7] > 0) {
-        P[q + 6] += dt;
-        if (P[q + 6] >= P[q + 7]) P[q + 7] = 0;
-      }
-      if (P[q + 7] > 0) {
-        P[q] += P[q + 3] * dt; P[q + 1] += P[q + 4] * dt; P[q + 2] += P[q + 5] * dt;
-        P[q + 3] *= 0.98; P[q + 5] *= 0.98;
-        const f = P[q + 6] / P[q + 7];
-        this.smokePos[p * 3] = P[q]; this.smokePos[p * 3 + 1] = P[q + 1]; this.smokePos[p * 3 + 2] = P[q + 2];
-        this.smokeSize[p] = 0.7 + 2.6 * f;
-        const g = THREE.MathUtils.clamp(P[q + 8], 0.05, 0.6) + 0.2 * f;
-        this.smokeColor[p * 4] = g; this.smokeColor[p * 4 + 1] = g; this.smokeColor[p * 4 + 2] = g;
-        this.smokeColor[p * 4 + 3] = 0.55 * Math.min(1, f * 6) * (1 - f);
-        alive++;
-      } else {
-        this.smokeSize[p] = 0;
-        this.smokeColor[p * 4 + 3] = 0;
-      }
-    }
-    this.smoke.visible = alive > 0;
-    this.smokeAlive = alive;
-    const sg = this.smoke.geometry.attributes;
-    sg.position.needsUpdate = true;
-    sg.aSize.needsUpdate = true;
-    sg.aColor.needsUpdate = true;
-    this.#stepSparks(dt);
+    this.#giveOff(time);
 
     for (const mesh of this.chassisBatches) {
       uploadPrefix(mesh.geometry.attributes.aVehicleState, mesh.count);

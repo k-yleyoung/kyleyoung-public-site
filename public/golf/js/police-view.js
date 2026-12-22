@@ -9,11 +9,11 @@ import * as THREE from 'three';
 import { unitType } from './wanted.js';
 import { VEHICLES } from './vehicle.js';
 import { lightBar } from './police-response.js';
+import { strikeSparks } from './effect-recipes.js';
 
 const MAX_UNITS = 16;
 const MAX_FLARES = 12;
 const MAX_STRIPS = 3;
-const MAX_SPARKS = 48;
 const MAX_HELIS = 3;
 
 /** A stable 0..1 flash phase per unit id, so neighbouring cars do not flash in step. */
@@ -174,11 +174,6 @@ export class PoliceView {
     const spike = new THREE.ConeGeometry(0.025, 0.09, 4);
     spike.translate(0, 0.07, 0);
     this.spikes = new THREE.InstancedMesh(spike, new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.8, roughness: 0.3 }), MAX_STRIPS * 24);
-    // Sparks from rims.
-    this.sparkMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.06, 0.5), additive(null, 1), MAX_SPARKS);
-    this.sparkMesh.material.color.setHex(0xffb347);
-    this.sparks = Array.from({ length: MAX_SPARKS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0 }));
-    this.sparkNext = 0;
     // The searchlight: a soft cone from the helicopter and a bright pool on the ground.
     const cone = new THREE.CylinderGeometry(0.06, 1, 1, 24, 1, true);
     cone.translate(0, -0.5, 0);
@@ -216,7 +211,7 @@ export class PoliceView {
     this.beamMat = beamMat;
     this.poolMat = poolMat;
     this.batches = [this.bars, this.lenses, ...Object.values(this.doors), this.pools, this.streaks,
-      this.flares, this.flareSticks, this.strips, this.spikes, this.sparkMesh];
+      this.flares, this.flareSticks, this.strips, this.spikes];
     for (const m of this.batches) {
       m.count = 0;
       m.visible = false;
@@ -375,39 +370,15 @@ export class PoliceView {
     this._searchlight(chase, r, night);
   }
 
+  /** Rim sparks seen from the driver's seat; from outside the wheels strike their own (vehicles-view.js). */
   _sparks(chase, r) {
-    const v = r.myVehicle?.();
-    const dt = Math.min(0.05, Math.max(0, r.time - (this._sparkT ?? r.time)));
+    const v = r.myVehicle?.(), P = r.combatFx?.outdoors;
+    if (!v || !P || !(chase.sparks > 0) || !r.cam?.cockpitActive || r.time - (this._sparkT ?? 0) < 0.03) return;
     this._sparkT = r.time;
-    if (v && chase.sparks > 0) {
-      const spec = VEHICLES[v.kind] ?? VEHICLES.car;
-      const n = Math.min(4, Math.ceil(chase.sparks / 6));
-      for (let k = 0; k < n; k++) {
-        const s = this.sparks[this.sparkNext++ % MAX_SPARKS];
-        const side = (k & 1 ? 1 : -1) * spec.width * 0.42;
-        const along = (k & 2 ? -1 : 1) * (spec.length / 2 - 0.95);
-        s.x = v.x + Math.sin(v.heading) * along + Math.cos(v.heading) * side;
-        s.z = v.z - Math.cos(v.heading) * along + Math.sin(v.heading) * side;
-        s.y = r.world.heightAt(s.x, s.z) + 0.05;
-        const back = -(4 + Math.random() * 6);
-        s.vx = Math.sin(v.heading) * back + (Math.random() - 0.5) * 3 + Math.sin(v.heading) * v.speed * 0.6;
-        s.vz = -Math.cos(v.heading) * back + (Math.random() - 0.5) * 3 - Math.cos(v.heading) * v.speed * 0.6;
-        s.vy = 1 + Math.random() * 2.5;
-        s.life = 0.25 + Math.random() * 0.3;
-      }
-    }
-    let n = 0;
-    for (const s of this.sparks) {
-      if (s.life <= 0) continue;
-      s.life -= dt;
-      s.vy -= 9.8 * dt;
-      s.x += s.vx * dt;
-      s.y = Math.max(r.world.heightAt(s.x, s.z) + 0.02, s.y + s.vy * dt);
-      s.z += s.vz * dt;
-      if (s.life <= 0) continue;
-      this.sparkMesh.setMatrixAt(n++, this._t.compose(this._p.set(s.x, s.y, s.z), this._q.copy(r.camera.quaternion), this._s.set(1, 0.4 + s.life, 1)));
-    }
-    this.sparkMesh.count = n;
+    const spec = VEHICLES[v.kind] ?? VEHICLES.car, sn = Math.sin(v.heading), cs = Math.cos(v.heading), back = 0.6 * v.speed - 7;
+    const side = (Math.random() < 0.5 ? 1 : -1) * spec.width * 0.42, along = spec.length / 2 - 0.95;
+    const x = v.x + sn * along + cs * side, z = v.z - cs * along + sn * side, y = r.world.heightAt(x, z);
+    strikeSparks(P, Math.random, x, y + 0.05, z, sn * back, 1.4, -cs * back, 3, Math.min(5, Math.ceil(chase.sparks / 5)), r.time, y);
   }
 
   _searchlight(chase, r, night) {
