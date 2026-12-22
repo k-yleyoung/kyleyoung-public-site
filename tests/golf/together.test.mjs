@@ -134,7 +134,7 @@ test('a horn is heard near its car only, and never from a blocked player', () =>
 test('an emote plays on both sides, ends by itself and stops for walking or a drawn weapon', () => {
   const { a, b } = pair();
   assert.equal(b.t.emote(EMOTES.indexOf('dance')), true);
-  assert.equal(a.t.theirs(a.net.remote.get('p2'), 'idle').anim, undefined, 'not begun at the same instant');
+  assert.deepEqual(a.t.theirs(a.net.remote.get('p2'), 'idle'), { anim: 'dance', danceBeat: 0 }, 'from its first beat');
   a.roam.time = b.roam.time += 1;
   assert.equal(b.t.mine().anim, 'dance');
   assert.ok(a.t.theirs(a.net.remote.get('p2'), 'idle').danceBeat > 0);
@@ -153,6 +153,10 @@ test('an emote plays on both sides, ends by itself and stops for walking or a dr
 
 test('two players on one spot step apart, and no further than an arm’s length', () => {
   const { a, b } = pair();
+  for (const g of [a, b]) Object.assign(g.roam.avatar, { x: 0, z: 0 });
+  a.t.makeRoom(2);
+  assert.ok(Math.abs(a.roam.avatar.x) < 0.3, 'a long frame throws nobody across the street');
+  a.roam.avatar.x = 0;
   for (let n = 0; n < 120; n++) {
     a.net.remote.get('p2').drawn = { ...b.roam.avatar };
     b.net.remote.get('p1').drawn = { ...a.roam.avatar };
@@ -243,6 +247,7 @@ test('a driver can refuse riders, and a rider can take the wheel only once it is
 
 test('two riders who take one seat end up in two', () => {
   const { a, b } = pair();
+  for (const g of [a, b]) g.net.remote.set('p3', { ...remoteOf(g), id: 'p3', name: 'Guest 3', socialId: 'guest-p3' });
   car('park:1', 'p3', a, b);
   for (const g of [a, b]) Object.assign(g.roam.player, { mode: 'vehicle', vehicleId: 'park:1', seat: 1 });
   a.t.ride.tell();
@@ -286,6 +291,8 @@ test('a race runs from the invitation to places and a rematch', async () => {
   a.t.race.hold(pedals);
   assert.deepEqual([pedals.throttle, pedals.brake, pedals.strafe, pedals.handbrake], [0, 0, 0, true]);
   for (let n = 0; n < 7; n++) step();
+  assert.equal(a.t.race.phase, 'count', 'nobody goes early');
+  step();
   assert.equal(a.t.race.phase, 'run');
   const free = { throttle: 1 };
   a.t.race.hold(free);
@@ -293,7 +300,7 @@ test('a race runs from the invitation to places and a rematch', async () => {
   const drive = (g, x) => { Object.assign(g.roam.myVehicle(), { x, z: 0, speed: 20, heading: Math.PI / 2 }); g.roam.player.x = x; g.roam.circuit.step(0.5, g.roam.myVehicle()); };
   for (const g of [a, b]) { g.roam.myVehicle().x = -1; g.roam.circuit.sample(g.roam.myVehicle()); }
   drive(b, 1); drive(a, 1); step();
-  drive(b, 41); step();
+  drive(b, 41); step(); step(); // B's gate reaches A in the next frame
   assert.equal(b.t.race.place, 1);
   assert.equal(a.t.race.place, 2);
   drive(b, 81); step();

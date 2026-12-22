@@ -155,9 +155,11 @@ export class Together {
       const at = inside ? this.indoors(r, inside) : r.state?.mode === 0 ? r.drawn : null;
       if (!at || Math.abs(at.y - a.y) > 1) continue;
       let dx = a.x - at.x, dz = a.z - at.z, d = Math.hypot(dx, dz);
-      if (d >= ROOM) continue;
+      const gap = d;
+      if (gap >= ROOM) continue;
       if (d < 0.03) { dx = r.id < this.net.me ? 1 : -1; dz = 0; d = 1; } // on the very same spot: one east, the other west
-      const x = a.x + (dx / d) * STEP_ASIDE * dt, z = a.z + (dz / d) * STEP_ASIDE * dt;
+      const step = Math.min(STEP_ASIDE * dt, (ROOM - gap) / 2 + 0.005); // half each, however long the frame was
+      const x = a.x + (dx / d) * step, z = a.z + (dz / d) * step;
       if (env.blocked(x, z, 0.35, a.y)) continue;
       a.x = x;
       a.z = z;
