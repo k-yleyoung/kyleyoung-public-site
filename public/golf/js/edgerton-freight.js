@@ -49,7 +49,7 @@ const sites = new Map([
     anchor:[960.4,2071.5],front:0,style:{...sheet('#6d9483'),wallColour:'#d3d3cd'},
     fit:floor(234.19,[roof(973.05,2057.93,27.7,24.81,.018,4.22,6.95,233.87)]),
     add:[...bands,shutter(.29,4.27,3.79),shutter(.58,4.27,3.79),frontage.door(.814,green,.92),frontage.lamp(.783),
-      {...frontage.door(.06,'#dcdcd6',.92),face:'left'}],
+      {...frontage.door(.06,'#dcdcd6',.92),face:'left',glazedPanel:null}],
   }],
   [453636932,{
     anchor:[1025.4,2042.8],front:0,style:sheet('#386a5c'),

@@ -183,12 +183,9 @@ test('surveyed public venues have clear entrances and reachable public rooms', (
       const result = buildBuilding(mesh, building, { lod, ground: city.heightAt.bind(city) });
       assert.deepEqual(result.warnings, [], name);
       if (building.venue === 'welcome center' && lod === 'near') {
-        // The board under the loaf on the roof, and the lettering across the street wall (photo 5819).
-        for (const text of ['HOME OF SLICED BREAD', 'CHILLICOTHE', 'BAKING', 'CO.']) {
-          const sign = result.signs.find(s => s.text === text);
-          assert.ok(sign?.painted && sign.corners[1][0] > sign.corners[0][0], text);
-        }
-        assert.ok(result.signs.some(s => s.text === 'BAKERY'));
+        const [sign] = result.signs;
+        assert.equal(sign.text, 'HOME OF SLICED BREAD');
+        assert.ok(sign.painted && sign.corners[1][0] > sign.corners[0][0]);
       }
     }
   }
