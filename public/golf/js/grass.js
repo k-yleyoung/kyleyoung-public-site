@@ -929,14 +929,20 @@ export function groundContext(world) {
       }
       return far;
     },
-    /** Pasture or hay within a few steps, on this side of the road: beside it the verge is left to grow. */
+    /**
+     * Pasture or hay within a few steps, on this side of the road: beside it the verge is left to
+     * grow. Not where mown ground lies between them: who mows that mows the verge too (photo 3695).
+     */
     rough(x, z) {
+      let grown = false;
       for (const [dx, dz] of AROUND) {
         const kind = this.field(x + dx, z + dz);
-        if (kind !== 'pasture' && kind !== 'hay') continue;
-        if (this.road(x + dx / 3, z + dz / 3).edge > 0 && this.road(x + dx / 1.5, z + dz / 1.5).edge > 0) return true;
+        if (kind !== 'pasture' && kind !== 'hay' && kind !== 'mown') continue;
+        if (this.road(x + dx / 3, z + dz / 3).edge <= 0 || this.road(x + dx / 1.5, z + dz / 1.5).edge <= 0) continue;
+        if (kind === 'mown') return false;
+        grown = true;
       }
-      return false;
+      return grown;
     },
     /** The kind of farm field at a point, or null. */
     field: (x, z) => at('f', x, z)?.find(f => x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && insideRing(x, z, f.poly))?.kind ?? null,
