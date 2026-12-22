@@ -1,4 +1,5 @@
 import { mergeSouthArea } from './south-area.js';
+import { discard } from './config.js';
 
 export { OUTER_SOUTH } from './map-files.js';
 
@@ -15,6 +16,7 @@ export function mergeOuterSouthArea(course, heights, surface, trees, area, eleva
   }) : heights;
   const joined = mergeSouthArea(input, shifted, surface, trees,
     { ...area, railway: [...(course.railway ?? []), ...(area.railway ?? [])] }, elevation, land, newTrees);
+  if (shift) discard(shifted);
   return {
     ...joined,
     course: {

@@ -1090,9 +1090,33 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / (s.dx * s.dx + s.dz * s.dz || 1)));
     return (s.w + (s.v - s.w) * t) / 2 - Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t);
   };
-  const walls = (x, z) => course.buildings.some(b => b.poly?.length && Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly));
+  // The buildings by their first corner: only those within 80 m of a spot are asked.
+  let corners;
+  const walls = (x, z) => {
+    if (!corners) {
+      corners = new Map();
+      for (const b of course.buildings) if (b.poly?.length) {
+        const k = key(Math.floor(b.poly[0][0] / 80), Math.floor(b.poly[0][1] / 80)), list = corners.get(k);
+        if (list) list.push(b); else corners.set(k, [b]);
+      }
+    }
+    const i = Math.floor(x / 80), j = Math.floor(z / 80);
+    for (let p = i - 1; p <= i + 1; p++) for (let q = j - 1; q <= j + 1; q++) for (const b of corners.get(key(p, q)) ?? [])
+      if (Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly)) return true;
+    return false;
+  };
   const moved = new Float32Array(trees), gone = new Set(), profiles = [], species = [];
-  let crowns;
+  // The first row of a table at a trunk.
+  const rowsAt = (rows) => {
+    const columns = new Map();
+    for (const row of rows ?? []) {
+      const a = Math.fround(row[0]), b = Math.fround(row[1]);
+      if (!columns.has(a)) columns.set(a, new Map());
+      if (!columns.get(a).has(b)) columns.get(a).set(b, row);
+    }
+    return (x, z) => columns.get(x)?.get(z);
+  };
+  let crowns, tables;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], strips = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!strips?.some(s => depth(s, x, z) > 0 && drawn(s))) continue;
@@ -1106,8 +1130,9 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     }
     if (!to) { if (scanned) gone.add(i / 5); continue; }
     [moved[i], moved[i + 1]] = to;
-    for (const [rows, out] of [[course.treeCrownProfiles, profiles], [course.treeSpecies, species]]) {
-      const row = rows?.find(r => Math.fround(r[0]) === x && Math.fround(r[1]) === z);
+    tables ??= [[rowsAt(course.treeCrownProfiles), profiles], [rowsAt(course.treeSpecies), species]];
+    for (const [rowAt, out] of tables) {
+      const row = rowAt(x, z);
       if (row) out.push([moved[i], moved[i + 1], ...row.slice(2)]);
       else if (out === profiles) {
         // A crown measured in one of the scans' own tables goes along with its tree.

@@ -492,9 +492,12 @@ void mfWalk(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
   float expansion = 1.0 - step(0.5, mod(floor(along + 0.5), 6.0));
   float joint = mfCourse(along + 0.004 * matP2.g, (0.010 + 0.012 * expansion) / spacing, fa);
   float margin = mfCourse(along, 0.085 / spacing, fa);
+  // Grass keeps to the joint itself: a finger wide at most, not the hand's width of the tooled margin.
+  float tuft = mfCourse(along + 0.006 * matP1.g, 0.030 / spacing, fa);
   if (lot) {
     joint = max(joint, mfCourse(grid.x + 0.004 * matP2.g, 0.010 / spacing, fwidth(grid.x)));
     margin = max(margin, mfCourse(grid.x, 0.085 / spacing, fwidth(grid.x)));
+    tuft = max(tuft, mfCourse(grid.x + 0.006 * matP1.g, 0.030 / spacing, fwidth(grid.x)));
   }
   margin *= 1.0 - joint;
   // Heaving: roots and frost tilt whole slabs; one edge stands proud of the next.
@@ -515,7 +518,7 @@ void mfWalk(inout vec3 col, vec3 base, vec2 uv, vec3 N, float dist) {
   // Silt fills the joints; grass finds the wet ones.
   vec3 fill = mix(vec3(0.120, 0.102, 0.080), ${v3(LAWN.base)} * 0.62, smoothstep(0.0, 0.10, matP3.g + 0.5 * matP2.g - 0.04) * (replaced ? 0.0 : verge));
   col = mix(col, fill, gap * 0.86);
-  if (!replaced) col = mix(col, ${v3(LAWN.base)} * (0.7 + 0.8 * matP1.b), 0.75 * verge * margin * smoothstep(0.16, 0.26, matP3.g + 0.6 * matP2.g));
+  if (!replaced) col = mix(col, ${v3(LAWN.base)} * (0.7 + 0.8 * matP1.b), 0.75 * verge * tuft * smoothstep(0.20, 0.32, matP3.g + 0.6 * matP2.g));
   mfHeight += tilt - 0.004 * joint - 0.003 * crack;
   mfCavity = 0.6 * gap;
   mfRough = mix(0.84, 0.72, margin);
