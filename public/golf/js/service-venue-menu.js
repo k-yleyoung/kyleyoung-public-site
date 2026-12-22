@@ -1,6 +1,17 @@
 import { MAX_HEALTH } from './combat.js';
 import { h } from './hud-roam.js';
 import { counterVenue } from './service-venues.js';
+import { HAIR_COLOURS, HAIRCUTS, hairColour, hairIndex } from './appearance.js';
+import { tryGarments } from './retail.js';
+
+/** What a shop's outfit or a salon's chair does to the player's look, in the form the wardrobe saves. */
+export function newLook(item, look, style) {
+  if (item.wear) return tryGarments(look, style, item.wear);
+  if (!item.hair) return null;
+  const n = HAIR_COLOURS.length, cut = Math.floor(look[3] / n), colour = hairColour(look[3]);
+  const hair = item.hair === 'cut' ? hairIndex((cut + 1) % HAIRCUTS.length, colour) : hairIndex(cut, (colour + 1) % n);
+  return { look: [look[0], look[1], look[2], hair], style };
+}
 
 export function openServiceCounter(town, target) {
   const r = town.r;
@@ -36,8 +47,15 @@ export function openServiceCounter(town, target) {
     try {
       const result = await town.update({ type: 'venue-food', venue: key, id: item.id }, available);
       if (result.status === 'served') {
+        const draft = newLook(item, r.cityLook, r.wardrobe);
+        if (draft) {
+          r.sfx('pickup');
+          status.textContent = item.name + ' · ' + (item.hair ? 'looking sharp' : 'you are wearing it') + ' · $' + town.wallet.cash + ' left';
+          r.hud.emit('save-look', draft);
+          return;
+        }
         const before = r.player.health;
-        r.player.health = Math.min(MAX_HEALTH, before + item.health);
+        r.player.health = Math.min(MAX_HEALTH, before + (item.health ?? 0));
         r.hud.setHealth(r.player.health);
         r.sfx('pickup');
         const healed = Math.round(r.player.health - before);
@@ -50,7 +68,7 @@ export function openServiceCounter(town, target) {
     }
   }
   town.show(venue.name, [
-    h('p', { text: 'Eat at the counter to regain health.' }),
+    h('p', { text: venue.serve ?? 'Eat at the counter to regain health.' }),
     status,
     row(...buttons, close),
   ], venue.address);

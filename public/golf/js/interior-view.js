@@ -32,6 +32,7 @@ import { Supercenter, marketFloor, marketMaterial } from './supercenter-interior
 import { venueCeilingRoom, venueFinish, venueProp, venueWallDetails } from './venue-interior-finishes.js';
 import { serviceVenue } from './service-venues.js';
 import { serviceInteriorDetails, serviceMenuBoard, serviceProp } from './service-venue-view.js';
+import { buildPlace } from './place-view.js';
 import { bakeServiceLight, serviceCeiling, serviceInteriorMaterial, serviceLights } from './service-venue-lighting.js';
 
 const WALL_H = INTERIOR.wallHeight;
@@ -1183,9 +1184,10 @@ function poolDeck(m, room, pool) {
  *   props: {kind: string, x: number, z: number, w: number, d: number, h: number, rot: number}[],
  *   pool?: {x: number, z: number, alongX: boolean, length: number, width: number, level: number},
  *   parking?: {x: number, z: number, w: number, d: number}|null}} layout
+ * @param {{world?: object, night?: number, exit?: number[]}} around the city outside (place-view.js draws it in the windows)
  * @returns {THREE.Group}
  */
-export function buildInterior(layout) {
+export function buildInterior(layout, around = {}) {
   if (layout.mainLibrary) return buildMainLibrary(layout);
   if (layout.murrays) return buildMurrays(layout);
   if (layout.nightclub) {
@@ -1203,6 +1205,7 @@ export function buildInterior(layout) {
   if (layout.profile === 'roller') return buildRoller(layout);
   if (layout.profile === 'seasons') return buildSeasons(layout);
   if (layout.blackwater) return buildBlackwater(layout);
+  if (layout.place) return buildPlace(layout, around, PROPS);
   const [W, D] = layout.size ?? [8, 8];
   const m = new Mesher();
   const glow = new Mesher();
