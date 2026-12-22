@@ -694,7 +694,7 @@ void mfWallWeather(inout vec3 col, vec2 uv, vec3 N, float painted, float flakesF
     float patches = mfNoise(wp * vec2(0.7, 1.1) + 9.0) + 0.11 * (1.0 - smoothstep(0.0, 1.2, h));
     float flakes = mfNoise(wp * vec2(9.0, 41.0)) * 0.6 + mfNoise(wp * vec2(27.0, 90.0)) * 0.4;
     float peel = smoothstep(0.86, 0.97, patches * 0.62 + flakes * 0.55 + 0.35 * (wear - 0.6)) * painted;
-    col = mix(col, mix(vec3(0.34, 0.31, 0.27), col, 0.35) * (0.75 + 0.5 * flakes), peel * 0.7);
+    col = mix(col, mix(vec3(0.34, 0.31, 0.27), col, 0.35) * (0.75 + 0.5 * flakes), peel * 0.38);
     mfHeight -= 0.0008 * peel;
   }
 }
