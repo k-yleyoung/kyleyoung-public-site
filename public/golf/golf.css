@@ -89,6 +89,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .loading-destination { margin-top: auto; padding-top: 26vh; }
 .loading-destination h1 { margin: 0; font: 900 clamp(48px, 9vw, 142px)/.99 Impact, "Arial Black", "Helvetica Neue", sans-serif; letter-spacing: -.055em; text-shadow: 0 3px 0 #25312c, 0 3px 18px #18221ca8; }
 .loading-destination p { max-width: 38ch; margin: 12px 0 0; font-size: clamp(14px,1.2vw,17px); line-height: 1.45; text-shadow: 0 1px 5px #111; }
+.loading-touch { display: none; }
+@media (pointer: coarse) { .loading-touch { display: block; } }
 .loading-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 32px; flex-wrap: wrap; margin-top: clamp(22px,5vh,60px); }
 .no-js .loading-line, .no-js #loading-bar, html:not(.no-js) .loading-noscript { display: none; }
 .loading-status { width: min(100%, 430px); }

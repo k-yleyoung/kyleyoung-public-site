@@ -124,7 +124,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350 });
     performance.mark('cta:city-built');
-    onProgress(1);
+    onProgress(.92);
   } catch (cause) {
     if (cause?.name === 'WorldLoadError') throw cause;
     throw new GraphicsError('Could not prepare the 3D city. Check your connection and try again.', cause);
@@ -176,6 +176,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
     const warm = await warming;
     performance.mark('cta:programs-ready', { detail: warm });
+    onProgress(.98);
 
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
@@ -268,6 +269,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       },
     };
     await within(firstFrameDrawn, FIRST_FRAME_WAIT_MS);
+    onProgress(1);
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }
