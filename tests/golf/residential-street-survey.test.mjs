@@ -178,10 +178,12 @@ test('pavement changes preserve road geometry and the Woodrow–Jennings connect
   assert.deepEqual(renderedAt(transition), new Set(['3,0', '3,1']));
   const atJunction = renderedAt(junction);
   assert.ok(atJunction.has('3,0') && atJunction.has('3,1') && atJunction.has('4,0'));
-  for (const point of [[854.2, 1986], [903.9, 1985.3]]) {
-    const styles = renderedAt(point);
-    assert.ok(styles.has('3,0') && styles.has('4,0') && !styles.has('2,0'), coordinate(point));
-  }
+  // Woodward is concrete down to Herriman (photos 4268, 4272 and 4289; 4517 shows this last block), and their corner with it.
+  const corner = renderedAt([854.2, 1986]);
+  assert.ok(corner.has('3,0') && corner.has('3,1') && corner.has('4,1'), [...corner].join(' '));
+  assert.ok(!corner.has('2,0') && !corner.has('2,1'), [...corner].join(' '));
+  const edgerton = renderedAt([903.9, 1985.3]);
+  assert.ok(edgerton.has('3,0') && edgerton.has('4,0') && !edgerton.has('2,0'), [...edgerton].join(' '));
   for (const point of [[586.5, 2062.6], [586.4, 2148.2], [715.8, 2146.7], [806.6, 2145.8],
     [906, 2144.7], [809.1, 2237.9], [621.1, 2239.6]]) {
     const styles = renderedAt(point);
