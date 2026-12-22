@@ -339,6 +339,63 @@ light.push([1022702077, { street: 'Waterworks Road', camera: [-383.53, 2749.27],
   style: { ...steel('#dfe2e2', '#e3e6e6', '#d5d9d9'), condition: 'good', garage: none, shutters: null, chimney: 'none', porch: 'none', dormers: { count: 0, style: 'gable' }, form: 'commercial', roof: 'gable' },
   extra: quonset(1022702077, [-432.79, 2699.11], 2.7310 + Math.PI, 7.35, 25.9, .35, 6.5, '#e3e6e6', [-420, 2712]) }]);
 
+// ================================================= Stops of capture route 16 whose own house was not built yet
+
+P = lot(-196.74, 1332.76, 3.123, 239.873, 239.87, 20);
+picture(5932, 'West Polk Street', [-189.81, 1353.71], [
+  // Cream craftsman bungalow: a white-framed gable on brick piers over the right two thirds of the front, brick-walled steps up to it,
+  // a white balustrade with a second band below, a smaller bracketed gable on the left.
+  [265524031, {
+    parts: [P(-5, 5, -8.2, 5.2, 4.1, 6.6, 'gable', 'v'), P(-5, -.9, 3, 5.8, 4.1, 5.9, 'gable', 'v')],
+    style: siding('#e9dda9', '#878b8c', trim), fit: inside(P.raise(1.3, '#8c4a3a', 'brick')),
+    add: [sash(.15, .8, null, .85, 1.55), door(.5, '#5d3226', .3), sash(.645, .95, null, 1, 1.35), sash(.82, .95, null, 1, 1.35), vent(.5, 4.35, 'front', .4, .5), sash(.2, .8, null, 1, 1.3, 'right'), sash(.55, .8, null, 1, 1.3, 'right'), sash(.3, .8, null, 1, 1.3, 'left'), sash(.68, .8, null, 1, 1.3, 'left'),
+      porch(.39, .995, 2.9, 'gable', 2, { roofRise: 1.35, gableSiding: true, gableColour: '#e9dda9', colour: trim, trim, postWidth: .5, postColour: '#94483a', postTrim: false, railing: [.45, 1], stepAt: .26, treadWidth: 1.4, concreteColour: '#8f8a82', skirtColour: '#8c4a3a', roofColour: '#878b8c', postBase: { colour: '#94483a', material: 'brick', width: .72, height: .95, toGrade: true } })],
+    planting: [bush(.3, 1.6, 1.2, '#46652f', 3.6), bush(.93, 1.7, 1.2, '#4e7032', 4.4)],
+  }],
+]);
+
+P = lot(-736.12, 1996.81, 4.706, 233.016, 233.03, 24);
+picture(5934, 'Woodrow Avenue', [-761.42, 1998.92], [
+  // Long tan house, its gable to the street: paler siding in the gables, white trim, a gabled porch on the left with a white column on
+  // a brick foot, a white picket rail and a tall evergreen on each side of the walk. The garage end faces the back lane.
+  [417872602, {
+    again: true,
+    parts: [P(-4.7, 7.3, -1.6, 10.5, 2.9, 5.6, 'gable', 'v'), P(-4.7, 5.7, -6.3, -1.6, 2.9, 5.6, 'gable', 'v', { ridgeAt: P.world(1.3, -4) }), P(-4.6, 3.8, -12.8, -6.3, 2.9, 5.6, 'gable', 'v', { ridgeAt: P.world(1.3, -9.5) }), P(-7.3, -4.6, -4.1, 1.4, 2.6, 2.9, 'gable', 'v', { roofColour: '#a39c92' })],
+    style: siding('#cba974', '#73706c', trim, { wall2: { where: 'gables', material: 'siding', colour: '#e3d5bd' } }), fit: inside(base(.15, '#cfccc4')), entryWalk: P.walk(.6, 12.9, 1.5),
+    add: [{ ...pair(.37, 1.85, .55, 1.75), frame: trim }, door(.54, '#eceae4', .4), { ...pair(.81, 1.95, .5, 1.85), frame: trim }, vent(.59, 4.2, 'front', .45, .45), overhead(.52, 4.8, 2.15, 'back', '#eeeeea'), sash(.35, .9, null, .9, 1.3, 'right'), sash(.55, .9, null, .9, 1.3, 'right'), sash(.82, .9, null, .9, 1.3, 'right'),
+      porch(.185, .7, 2.3, 'gable', 2, { roofRise: 1.65, gableFill: true, gableColour: '#e3d5bd', gableMaterial: 'siding', colour: trim, trim, postWidth: .26, postShape: 'round', postColour: trim, railing: [.02, .55], concreteColour: '#cfccc4', stepAt: .7, postBase: { colour: '#a05f48', material: 'brick', width: .52, height: .85, toGrade: true } })],
+    planting: [bush(.41, 1.15, 2.9, '#3d5c33', 3.2), bush(.61, 1.15, 2.9, '#3d5c33', 3.2), bush(.75, .9, .5, '#8c9a4a', .9), bush(.27, .8, .5, '#6d7a3d', 3.1)],
+  }],
+]);
+
+P = lot(-2398.24, 1474.68, 3.0918, 227.64, 227.7, 30);
+picture(5933, 'Fairlane Drive', [-2424.64, 1470.94], [
+  // Brown-brick ranch from its driveway end: low hipped roof with deep white eaves, white shutters, a double garage standing open, a
+  // brick chimney at the north-west corner.
+  [1877789581, {
+    again: true,
+    parts: [P(-12.2, 12, -4, 7.2, 2.6, 4.9, 'hip', 'u'), P(-6.1, 1.7, -7.7, 3, 2.6, 4.7, 'hip', 'v'), P(1.7, 6.6, -7.3, 1, 2.6, 4, 'hip', 'v')],
+    style: brick('#96694f', '#85706a', trim), fit: base(.1), entryWalk: { material: 'concrete', path: [[-2394.1, 1492.9], [-2394.4, 1487.6], [-2394.8, 1481.6]], widths: [1.13, 1.04, 1.12] },
+    add: [overhead(.755, 5, 2.1, 'left', '#2a2826', { panels: [1, 1] }), shut(sash(.405, .95, null, .95, 1.4, 'left'), '#eeeeea'), shut({ ...pair(.18, 1.7, 1.4, .95, 'left') }, '#eeeeea'), P.chimney(-5.6, -7.15, 4.6, '#96604a', .75, .6),
+      sash(.2, 1.2, '#eeeeea'), { ...triple(.42, 2.2), frame: trim }, door(.6), sash(.78, 1.2, '#eeeeea')],
+    planting: [bush(.455, 1.5, 1, '#5d7a35', .9, 'left')],
+    driveway: { material: 'concrete', path: [[-2421.5, 1478.8], [-2416.1, 1478.8], [-2410.3, 1479.2]], widths: [6.6, 5.8, 5.1] },
+  }],
+]);
+
+P = lot(460.33, 1892.51, 4.724, 236.345, 236.8, 27);
+picture(5944, 'Vine Street', [431.55, 1890.31], [
+  // White two-storey house behind big trees: a narrow gable to the street with brown shutters, a dark-posted porch across the front, a
+  // single-storey garage with a black door on the left.
+  [102817113, {
+    storeys: 2, parts: [P(-1.9, 8.1, -1.5, 7.3, 5.8, 7.7, 'hip', 'u'), P(4.3, 8.1, 2, 7.3, 5.8, 7.7, 'gable', 'v'), P(-6.9, -1.9, -1.8, 7.3, 2.95, 4.5, 'gable', 'u'), P(-1.5, 4.3, -7.3, -1.5, 2.9, 4.2, 'gable', 'v')],
+    style: siding('#e9ebec', '#6a6f63', trim), fit: inside(P.raise(.35, '#a09c93')), entryWalk: P.walk(3.6, 9.3),
+    add: [overhead(.2, 4.3, 2.1, 'front', '#2b2b2e'), man(.381, 'front', '#3a3c3e'), sash(.55, .8, '#6b4436', .9, 1.35), door(.7, '#5a3f33', .5), sash(.88, .8, '#6b4436', .9, 1.35), sash(.88, .8, '#6b4436', 3.4, 1.4), ...[.18, .42].flatMap(u => [sash(u, .8, null, .9, 1.35, 'right'), sash(u, .8, null, 3.4, 1.35, 'right')]), sash(.75, .8, null, .9, 1.2, 'right'),
+      porch(.47, 1, 1.9, 'shed', 4, { roofRise: .6, colour: '#3a302b', trim: '#3a302b', postWidth: .16, postColour: '#3a302b', stepAt: .45, roofColour: '#55524c', deckColour: '#6d655c' })],
+    planting: [bush(.45, 1.2, 1, '#4f6d36'), bush(.64, 1.8, 1.7, '#5d7d3c', 2.6)],
+  }],
+]);
+
 // ================================================= Seen from afar or between trees: the walls and what the roof sections show
 
 const seen = (photo, street, camera, rows) => { for (const [id, style, row] of rows) light.push([id, { street, camera, views: [photo], ...row, style: { ...plain, trim, ...style } }]); };

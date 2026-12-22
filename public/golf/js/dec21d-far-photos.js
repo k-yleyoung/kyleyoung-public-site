@@ -401,4 +401,7 @@ export const farPhotos = new Map([
   [414534830, { view: 1240, street: '1st St', camera: [-11.2, 2340.5], distance: 24, seen: 'white two-bay garage, dark shingles in the gable, one door with a row of windows', kind: 'garage',
     style: siding('#eeeeea', '#808a90', white, gables('wood', '#5a5148')),
     add: [boards('front', .07, .42, 0, 2, '#f4f3ee', 'wood'), overhead(.74, 2.75, 2.1), ...[.155, .325].map(u => glass('front', u, 1.05, 1.1, .5, white))] }],
+  [451152013, { view: 5886, street: 'Locust Street', camera: [247.8, 2297.2], distance: 20, seen: 'tan ribbed metal hall, dark green eaves, a tall white overhead door, a glazed white door and a window on the west gable',
+    style: metal('#bfab8c', '#e1e4e2', '#2f5a41'),
+    add: [glass('front', .143, 2, 1.25, 1.1, '#3b3a37', [2, 1]), door(.326, '#e8e6df'), overhead(.583, 3.8, 3.9, 'front', '#eeeeea')] }],
 ]);
