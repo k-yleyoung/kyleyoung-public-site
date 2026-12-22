@@ -221,7 +221,15 @@ export function buildWater(world, tex, managedPools) {
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       varying vec2 vDepthUV;
-      void main() { vDepthUV = uv; vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }`,
+      void main() {
+        vDepthUV = uv;
+        vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        // Distant ground is too coarse to dip into a river bed and would cut the water in pieces.
+        // Seen from the air, water far off is drawn as much higher as that ground may stand.
+        float above = smoothstep(20.0, 120.0, cameraPosition.y - vWorld.y);
+        float raised = above * clamp((distance(cameraPosition.xz, vWorld.xz) - 250.0) * 0.008, 0.0, 5.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld.x, vWorld.y + raised, vWorld.z, 1.0);
+      }`,
     fragmentShader: /* glsl */ `
       uniform float uTime, uFogDensity, uCloud, uRain, uNight;
       uniform vec3 uSunDir, uZenith, uHorizon, uFogColor, uDeep, uShallow;

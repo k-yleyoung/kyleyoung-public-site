@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFile } from 'node:fs/promises';
-import { canSimplify, FAR_SHAPE, farShapes } from '../../public/golf/js/far-shape.js';
+import { aircraft, FLEET } from '../../public/golf/js/airshow-fleet.js';
+import { bigShapes, canSimplify, FAR_SHAPE, farShapes } from '../../public/golf/js/far-shape.js';
 import { farIndex } from '../../public/golf/js/mesh-collapse.js';
 
 /** Stands in for the browser's worker: the same work, answered at once, over copies as a real message makes them. */
@@ -65,5 +66,22 @@ test('the worker loads without the import map of the page', async () => {
   for (const file of ['far-shape-worker.js', 'mesh-collapse.js']) {
     const source = await readFile(new URL('../../public/golf/js/' + file, import.meta.url), 'utf8');
     for (const [, from] of source.matchAll(/^import .* from '([^']+)'/gm)) assert.equal(from, './mesh-collapse.js');
+  }
+});
+
+test('an aircraft that changes its shape with distance is always drawn whole', () => {
+  // The family plane stands in the town's scenery. A far list made while its middle level showed cut the near level to
+  // the bare hull: no wings, tail, legs or propeller, on every aircraft of the type (they share their shapes).
+  const plane = aircraft(FLEET.find((s) => s.id === 'sky'), true), town = new THREE.Group().add(plane.root);
+  town.updateMatrixWorld(true);
+  for (const x of [60, 8]) { drawn(plane.body, x); }
+  for (const level of [1, 2]) {
+    plane.detail(level);
+    farShapes(bigShapes(town), fakeWorker().start);
+    for (const x of [60, 8, 60, 400, 400, 8, 8]) {
+      drawn(plane.body, x);
+      const { drawRange, index } = plane.body.geometry;
+      assert.ok(drawRange.start === 0 && drawRange.count >= index.count, `level ${plane.level} seen from ${x} m: ${drawRange.count} of ${index.count} corners`);
+    }
   }
 });

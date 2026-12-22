@@ -102,7 +102,9 @@ float matGravel(float packed, inout float height) {
   float loose = 1.0 - 0.72 * packed;
   float stones = matP1.b + 0.55 * matP2.b * (1.0 - 0.6 * packed);
   height += stones * 0.0085 * loose;
-  return (1.0 + stones * 1.6 * loose + 0.35 * matP1.r * packed) * (1.0 + 0.20 * matP4.g + 0.20 * matP3.g + matMottle());
+  // The gaps hold pale limestone dust: they never go as dark as the stones go bright, and the average stays.
+  float relief = (stones * (stones < 0.0 ? 0.85 : 1.6) - 0.045) * loose;
+  return (1.0 + relief + 0.35 * matP1.r * packed) * (1.0 + 0.20 * matP4.g + 0.20 * matP3.g + matMottle());
 }
 
 // Street pavers: courses laid across the street, settled out of line. Every brick has its own colour,

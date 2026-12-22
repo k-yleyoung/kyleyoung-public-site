@@ -19,11 +19,15 @@ function chooseByDistance(mesh, near, far) {
   };
 }
 
-/** Whether a mesh can have a far list: plain, still, casting no shadow (the sunlight pass draws whole indices). */
+/**
+ * Whether a mesh can have a far list: plain, still, casting no shadow (the sunlight pass draws whole indices), and with
+ * a shape of its own. Aircraft share theirs and swap them with distance (airshow-fleet.js), so a draw range set for one
+ * level would cut the next one short.
+ */
 export function canSimplify(mesh) {
   const g = mesh.geometry;
   return mesh.isMesh && !mesh.isInstancedMesh && !mesh.isSkinnedMesh && !mesh.castShadow && !Array.isArray(mesh.material)
-    && !mesh.material.transparent && !mesh.material.map && !g.isInstancedBufferGeometry && !g.userData.near
+    && !mesh.material.transparent && !mesh.material.map && !g.isInstancedBufferGeometry && !g.userData.near && !g.userData.shared
     && Object.values(g.attributes).every(a => a.usage === StaticDrawUsage && a.array?.length)
     && g.drawRange.start === 0 && g.drawRange.count === Infinity && !Object.keys(g.morphAttributes).length;
 }

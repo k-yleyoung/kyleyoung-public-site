@@ -48,6 +48,7 @@ body.gta-ui.gta-ui :where(.eyebrow, .loading-brand span, .tee-meta, .strokes, .w
   .rh-beams, .rh-keys thead th, .rh-cash span, .rh-wname, .rh-wslots, .rh-equipment-slot small, .rh-heat-status, .rh-heat-timer, .rh-job-line, .rh-job-distance, .rh-job-pace, .rh-nav-distance, .rh-byline span,
   .ph-status-right, .ph-label, .ph-stamp, .ph-roundbtn small, .gra-head small, .gra-card small, .gra-angles button, .gra-specs dt, .gra-h, .gra-opt small, .gra-garage small, .cw-sector small) { font-size: 0.75rem; }
 body.gta-ui.touch #roam-hud :is(.rh-info .rh-notice, .rh-info .rh-toast, .rh-job-task) { font-size: 0.8125rem; }
+body.gta-ui.touch #roam-hud .rh-info :is(.rh-notice, .rh-toast) { letter-spacing: .02em; text-transform: none; } /* a long message in capitals filled half a phone */
 body.gta-ui.touch :is(.dash-line span, .dash-base, .dash-condition, .rh-byline span, .cw-sector small, .pz-radio) { font-size: 0.75rem; }
 
 /* ---------- 2. Loading screen --------------------------------------------------------------- */
@@ -69,7 +70,7 @@ body.gta-ui .loading-brand span {
 }
 body.gta-ui .loading-destination { padding-top: 22vh; }
 body.gta-ui .loading-destination h1 {
-  font: 800 clamp(4.5rem, 12vw, 11.625rem)/.86 var(--gta-display); letter-spacing: .012em; text-transform: uppercase;
+  font: 800 clamp(min(4.5rem, 15.5vw), 12vw, 11.625rem)/.86 var(--gta-display); letter-spacing: .012em; text-transform: uppercase; /* 15.5vw: the name fits a phone held upright */
   text-shadow: 5px 6px 0 #0a0a0a, 0 10px 34px rgba(0,0,0,.7); color: #f7f7f2;
 }
 body.gta-ui .loading-destination p {
@@ -544,7 +545,7 @@ body.gta-ui .minimap::after { border-radius: 0; background: rgba(8,9,9,.85); col
 body.gta-ui .city-players { border-radius: 0; color: #d9d9d2; background: rgba(8,9,9,.72); }
 
 /* The history caption (local-911.js, which gives it no class) waits while a menu, the map or a phone's screen is open. */
-body.gta-ui:has(.overlay:not([hidden]), .rh-overlay:not([hidden])) > div[style*="z-index: 1004"], body.gta-ui.touch.ph-out > div[style*="z-index: 1004"] { visibility: hidden; }
+body.gta-ui:has(.overlay:not([hidden]), .rh-overlay:not([hidden])) > div[style*="z-index: 1004"], body.gta-ui.touch:is(.ph-out, :has(.cw-wheel.open)) > div[style*="z-index: 1004"] { visibility: hidden; }
 
 /* ---------- 10. Wasted / Busted ------------------------------------------------------------- */
 body.gta-ui .pz-outcome { background: transparent; }
@@ -678,6 +679,10 @@ body.gta-ui .rh-drift { border-radius: 0 !important; background: rgba(8,9,9,.78)
   body.gta-ui .gta-pause-map { order: 2; }
   body.gta-ui .gta-pause-content { order: 1; }
   body.gta-ui .gta-profile-face { width: 44px; height: 44px; font-size: 1.625rem; }
+  body.gta-ui.touch .gta-pause-head { gap: 12px; }
+  body.gta-ui.touch .gta-pause-brand p { font-size: 0.75rem; letter-spacing: .04em; }
+  body.gta-ui.touch .gta-profile { flex: none; } /* the player's name, the time and the cash keep a line each */
+  body.gta-ui.touch .gta-profile-copy > * { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.gta-ui .gta-tabs button { padding: 9px 2px; font-size: 0.75rem; letter-spacing: 0; }
   body.gta-ui .gta-pause-foot { padding-block: 6px 8px; }
   body.gta-ui .gta-foot-keys { display: none; }
@@ -692,7 +697,6 @@ body.gta-ui.touch :is(.btn, .field, .gta-tabs button, .choice-strip button, .rh-
 body.gta-ui.touch .rh-close { border-radius: 0; background: #f2f2ec; color: #0b0c0d; }
 body.gta-ui.touch .gta-pause-head { padding-top: calc(8px + var(--safe-t)); padding-right: 66px; min-height: calc(58px + var(--safe-t)); } /* clear of the notch and the close button */
 body.gta-ui.touch .gta-pause-foot { margin-inline: calc(0px - var(--safe-l)) calc(0px - var(--safe-r)); padding-inline: calc(16px + var(--safe-l)) calc(16px + var(--safe-r)); padding-bottom: max(8px, var(--safe-b)); }
-body.gta-ui.touch:has(.cw-wheel.open) .rh-mapbox { visibility: hidden; } /* the weapon's figures take the radar's corner */
 body.gta-ui.touch .cw-stats { right: calc(66px + var(--safe-r)); }
 @media (orientation: portrait) { body.gta-ui.touch .cw-hint { bottom: auto; top: calc(50% - 46vmin - 44px); } }
 body.gta-ui.touch .cw-sector { width: 23%; height: auto; margin: 0; padding: 0; } /* golf.css still places the wheel before this one */

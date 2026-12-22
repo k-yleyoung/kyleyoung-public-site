@@ -572,6 +572,7 @@ export function buildAirportGround(world, options = {}) {
     plane.root.position.set(x - ORIGIN[0], floor + 0.07, z - ORIGIN[1]);
     plane.root.rotation.y = -(FAMILY_HANGAR.heading * Math.PI) / 180;
     plane.state.uAir.value.set(0.06, 1, 0, 0); // under a roof: lit by the bay's strip lights, out of the rain
+    plane.caster.castShadow = false; // the sun is not in here: the roof, which casts nothing, would let it through
     plane.update(0, 0, 0, true);
     plane.root.traverse((o) => {
       own(o.geometry);

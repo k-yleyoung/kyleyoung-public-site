@@ -126,6 +126,7 @@ export class FireSystem {
     this.people = new Map();     // ped id -> {t, until, x, z}
     this.playerFire = 0;         // seconds the player stays alight
     this.lastHealth = new Map();
+    this.watched = [];
     this.flashes = [];
     this.simAcc = 0;
     this.tickAcc = 0;
@@ -794,25 +795,35 @@ export class FireSystem {
 
   /** Crashes and wrecks: a hard hit can start an engine fire. */
   watchVehicles(dt) {
-    for (const v of this.vehicles()) {
-      const max = VEHICLES[v.kind]?.health ?? 100;
-      const hp = Number.isFinite(v.health) ? v.health : max;
-      const last = this.lastHealth.get(v.id);
-      this.lastHealth.set(v.id, hp);
-      if (last == null || v.kind === 'cart' || v.burnt) continue;
-      const c = this.cars.get(v.id);
-      if (c && c.p.flame > 0) continue;
-      const drop = last - hp;
-      if (drop <= 0) continue;
-      const wreck = hp <= 0 && last > 0;
-      const hard = drop > 0.3 * max && hp < 0.5 * max;
-      if ((wreck && Math.random() < 0.6) || (hard && Math.random() < 0.4)) {
-        const f = this.igniteCar(v, 0.8, null);
-        // Engine fires start at the front.
-        if (f) f.front = true;
-      }
+    let n = 0;
+    for (const v of this.roam.vehicles?.values?.() ?? []) this.watchVehicle(v, n++);
+    for (const u of this.roam.systems?.police?.units ?? []) if (u.vehicle) this.watchVehicle(u.vehicle, n++);
+    this.watched.length = n;
+    if (this.lastHealth.size > 400) { this.lastHealth.clear(); this.watched.length = 0; }
+  }
+
+  /** `n` is its place in the round: nearly every vehicle is the one that stood there last time, no worse than then. */
+  watchVehicle(v, n) {
+    const seen = this.watched[n];
+    if (seen === undefined) this.watched[n] = { v, id: v.id, health: v.health };
+    else if (seen.v === v && seen.id === v.id && seen.health === v.health) return;
+    else { seen.v = v; seen.id = v.id; seen.health = v.health; }
+    const max = VEHICLES[v.kind]?.health ?? 100;
+    const hp = Number.isFinite(v.health) ? v.health : max;
+    const last = this.lastHealth.get(v.id);
+    this.lastHealth.set(v.id, hp);
+    if (last == null || v.kind === 'cart' || v.burnt) return;
+    const c = this.cars.get(v.id);
+    if (c && c.p.flame > 0) return;
+    const drop = last - hp;
+    if (drop <= 0) return;
+    const wreck = hp <= 0 && last > 0;
+    const hard = drop > 0.3 * max && hp < 0.5 * max;
+    if ((wreck && Math.random() < 0.6) || (hard && Math.random() < 0.4)) {
+      const f = this.igniteCar(v, 0.8, null);
+      // Engine fires start at the front.
+      if (f) f.front = true;
     }
-    if (this.lastHealth.size > 400) this.lastHealth.clear();
   }
 
   /** Radiation, contact and embers between everything that burns; damage to people; reporting. */
@@ -1430,7 +1441,7 @@ export class FireSystem {
     const w = r.visibleWeather ?? {};
     const night = clamp(w.night ?? 0, 0, 1);
     const wind = [clamp(w.windX ?? 0, -8, 8), clamp(w.windZ ?? 0, -8, 8)];
-    fx.frame(t, { wind, night, scene: r.scene, camera: r.camera, height: r.renderer?.domElement?.height ?? 800, sky: r.view?.textures?.weatherUniforms });
+    fx.frame(t, { wind, night, scene: r.scene, camera: r.camera, height: r.drawnHeight ?? 800, sky: r.view?.textures?.weatherUniforms });
     fx.group.visible = r.player?.mode !== 'interior';
     fx.glows.begin();
     fx.shimmer.begin();
