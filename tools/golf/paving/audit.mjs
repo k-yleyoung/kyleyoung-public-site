@@ -26,4 +26,10 @@ for (const r of pavingSurvey()) { const q = r.poly ? r : { ...r, poly: stripPoly
   for (let x = Math.min(...xs) + .75; x < Math.max(...xs); x += 1.5) for (let z = Math.min(...zs) + .75; z < Math.max(...zs); z += 1.5) if (ins(x, z, q) && [q.poly, ...(q.holes ?? [])].every(h => ed(x, z, h) > .45)) { if (w.buildingAt(x, z)) { wall++; at = [x, z]; } if (w.surfaceAt(x, z) === SURFACE.ROAD && !(m > 0 && Math.hypot(x - r.path[0][0], z - r.path[0][1]) <= m)) { road++; at = [x, z]; } }
   if (wall || road) note(`table ${r.kind} ${wall ? 'wall' : 'road'}`, [...at.map(Math.round), wall + road, r.id, w.buildingAt(...at)?.id, own.get(r.id)?.kind, JSON.stringify(r.path), JSON.stringify(r.widths)]); }
 const edge = streetEdge(w.course.roads); for (const b of w.course.buildings) for (const d of b.driveways ?? [b.driveway]) if (d?.path && streetFirst(d, edge) !== d) note('drive backwards ' + (d.source ?? 'older'), [b.id, d.path[0]]);
-for (const [k, v] of Object.entries(odd)) console.log(k, v.length, JSON.stringify(v.slice().sort((p, q) => (q[2] ?? 0) - (p[2] ?? 0)).slice(0, 5)));
+// Every drive reaches the road: grass between its street end and the first road straight on, within 6 m; -1 for no road there.
+const { buildingPavements } = await import(J + 'pavement.js'); let met = 0;
+for (const b of w.course.buildings) for (const [what, d] of buildingPavements(b)) { if (!/drive/.test(String(what)) || d.streetEntrance === false || d.path.length < 2) continue;
+  const [p, q] = d.path, l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, u = [(p[0] - q[0]) / l, (p[1] - q[1]) / l]; let grass = 0, gap = -1; for (let e = 0; e < 6; e += .1) { const g = w.streetSurfaceAt(p[0] + u[0] * e, p[1] + u[1] * e); if (g === SURFACE.ROAD) { gap = grass; break; } if (g === SURFACE.ROUGH) grass += .1; }
+  if (gap < 0) note('drive without road ' + (d.source ?? 'older'), [...p, 0, b.id, d.path, d.widths]); else if (gap > .35) note('grass before road ' + (d.source ?? 'older'), [...p, gap, b.id, d.path, d.widths]); else met++; }
+console.log('drives that meet a road', met); if (process.env.AUDIT_OUT) (await import('node:fs')).writeFileSync(process.env.AUDIT_OUT, JSON.stringify(odd));
+for (const [k, v] of Object.entries(odd)) console.log(k, v.length, JSON.stringify(v.slice().sort((p, q) => (q[2] ?? 0) - (p[2] ?? 0)).slice(0, 5)).slice(0, 700));
