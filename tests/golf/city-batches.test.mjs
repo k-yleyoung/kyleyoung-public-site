@@ -154,3 +154,32 @@ test('terrain patches preserve every original face and all four skirts on rectan
     geo.dispose();
   }
 });
+
+test('several visible stretches go out in one draw call, and only for the mesh they belong to', () => {
+  const parts = [], spans = [];
+  for (let i = 0; i < 12; i++) { // 250 panels a batch, so that the gaps between batches are worth leaving out
+    for (let k = 0; k < 250; k++) parts.push(panel(i * 6 - 36, -40 - (i % 3) * 400, i));
+    addBatch(spans, parts.length * 6, 1 << i);
+  }
+  const mesh = new Mesh(GeoBuffer.geometryFromParts(parts), { uniforms: { uHide: { value: 0 } } }), calls = [];
+  batchCityMesh(mesh, spans);
+  const gl = { drawElements: (mode, count, type, offset) => calls.push(['one', count, offset]) };
+  let known = { multiDrawElementsWEBGL: (mode, counts, a, type, offsets, b, n) => calls.push(['several', [...counts.slice(a, n)], [...offsets.slice(b, n)]]) };
+  const renderer = { extensions: { has: name => name === 'WEBGL_multi_draw' && !!known, get: () => known }, getContext: () => gl };
+  const camera = new PerspectiveCamera(60, 1.6, .05, 210), bytes = mesh.geometry.index.array.BYTES_PER_ELEMENT;
+  const f = aim(camera, 0, 0, 0, -1), seen = spans.filter(s => f.intersectsBox(s.box));
+  assert.ok(seen.length > 1 && seen.length < 6);
+  mesh.onBeforeRender(renderer, null, camera);
+  const { start, count } = mesh.geometry.drawRange;
+  gl.drawElements(4, count, 0, start * bytes);
+  gl.drawElements(4, count, 0, start * bytes); // both sides of a see-through material
+  mesh.onAfterRender(renderer, null, camera);
+  gl.drawElements(4, 3, 0, 0); // another mesh, and one that was left out after its turn began
+  const each = ['several', seen.map(s => s.end - s.start), seen.map(s => s.start * bytes)];
+  assert.deepEqual(calls, [each, each, ['one', 3, 0]]);
+  assert.equal(count, seen.reduce((n, s) => n + s.end - s.start, 0), 'the counters see what is drawn');
+  known = null; // no such extension: one stretch from the first to the last
+  mesh.onBeforeRender(renderer, null, camera);
+  assert.deepEqual({ ...mesh.geometry.drawRange }, { start: seen[0].start, count: seen.at(-1).end - seen[0].start });
+  mesh.geometry.dispose();
+});

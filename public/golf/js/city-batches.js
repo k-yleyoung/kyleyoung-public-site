@@ -1,6 +1,6 @@
 // Static city meshes still use one draw per cell or tile. Keep contiguous
-// ranges together so the camera and each sun cascade can independently
-// skip the ends of the index buffer, without rewriting or uploading indices.
+// ranges together so the camera can pick the ones in sight, and each sun cascade
+// can skip the ends of the index buffer, without rewriting or uploading indices.
 import { Box3, Frustum, Matrix4 } from 'three';
 import { hiddenBox } from './behind-buildings.js';
 import { finish } from './stream-work.js';
@@ -53,12 +53,65 @@ function findRange(data, frustum, hidden, behind = never) {
   return data;
 }
 
-function drawVisible(_renderer, _scene, camera) {
-  const data = batches.get(this);
-  planes.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld));
-  const range = findRange(data, planes, this.material.uniforms?.uHide?.value ?? 0, hiddenBox);
-  this.geometry.setDrawRange(range.start, range.count);
+// Several stretches of one index in one draw call (WEBGL_multi_draw): a street's furniture is in sight here and there,
+// and one stretch from the first piece to the last took everything in between along.
+const PIECES = 192;
+/** Stretches with fewer corners than this between them are drawn as one: a stretch of its own costs about as much. */
+const JOIN = 600;
+const counts = new Int32Array(PIECES), offsets = new Int32Array(PIECES), wrapped = new WeakSet();
+let pieces = 0, several = null; // of the mesh being drawn: from its onBeforeRender to its onAfterRender
+
+function drawsPieces(gl) {
+  if (wrapped.has(gl)) return;
+  wrapped.add(gl);
+  const { drawElements } = gl;
+  gl.drawElements = function (mode, count, type, offset) {
+    if (pieces) several.multiDrawElementsWEBGL(mode, counts, 0, type, offsets, 0, pieces);
+    else drawElements.call(gl, mode, count, type, offset);
+  };
 }
+
+/** Collects the stretches in sight (in corners) and returns how many corners they have together. */
+function findPieces(data, frustum, hidden) {
+  let all = 0, end = -Infinity;
+  pieces = 0;
+  for (const part of data.parts) {
+    if ((part.mask & hidden) || !frustum.intersectsBox(part.box) || hiddenBox(part.box)) continue;
+    if (pieces && (part.start - end < JOIN || pieces === PIECES)) {
+      counts[pieces - 1] += part.end - end;
+      all += part.end - end;
+    } else {
+      offsets[pieces] = part.start;
+      counts[pieces++] = part.end - part.start;
+      all += part.end - part.start;
+    }
+    end = part.end;
+  }
+  return all;
+}
+
+function drawVisible(renderer, _scene, camera) {
+  const data = batches.get(this), { geometry } = this, hidden = this.material.uniforms?.uHide?.value ?? 0;
+  planes.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld));
+  if (!renderer?.extensions?.has('WEBGL_multi_draw')) {
+    const range = findRange(data, planes, hidden, hiddenBox);
+    geometry.setDrawRange(range.start, range.count);
+    return;
+  }
+  const all = findPieces(data, planes, hidden);
+  if (pieces < 2) {
+    geometry.setDrawRange(pieces ? offsets[0] : 0, all);
+    pieces = 0;
+    return;
+  }
+  drawsPieces(renderer.getContext());
+  several = renderer.extensions.get('WEBGL_multi_draw'); // another one after the graphics were lost
+  const bytes = geometry.index.array.BYTES_PER_ELEMENT;
+  for (let i = 0; i < pieces; i++) offsets[i] *= bytes;
+  geometry.setDrawRange(0, all); // what three.js counts; the stretches are drawn in its place
+}
+
+function drawn() { pieces = 0; }
 
 export function batchCityMesh(mesh, parts) { finish(batchSteps(mesh, parts)); }
 
@@ -88,6 +141,7 @@ export function* batchSteps(mesh, parts) {
   mesh.geometry.boundingBox = whole;
   batches.set(mesh, { parts, start: 0, count: index.count });
   mesh.onBeforeRender = drawVisible;
+  mesh.onAfterRender = drawn;
 }
 
 // Only the world-space static meshes opt in. Shadows must never inherit
