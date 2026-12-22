@@ -2,7 +2,7 @@
 // photos (tools/golf/paving). One row a piece in paving-survey-data.js; this module turns the rows into the paving the
 // rest of the game already knows: `features.surveyedPavement`, `building.driveway` and `building.entryWalk`.
 import { PAVING_ROWS, PAVING_TREES } from './paving-survey-data.js';
-import { clearPaving, stripPolygon } from './paving-clear.js';
+import { clearPaving, roadAhead, stripPolygon } from './paving-clear.js';
 import { inside } from './kerb-parking.js';
 import { surveyedSidewalk } from './sidewalk-survey.js';
 import { SURFACE } from './config.js';
@@ -97,6 +97,7 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const course = world.course;
   if (!course.outerEastAtlas) return; // the full town only
   clearRoofEdges(world);
+  course.buildings = course.buildings.map(b => carryDrives(b, world));
   clearKerbsideWalks(world);
   const pavement = [], owned = new Map(), strips = [];
   for (const row of rows) {
@@ -174,6 +175,27 @@ function clearKerbsideWalks(world) {
     for (const [line, half] of kept) each(line, -half, half, k => strip.delete(k));
     for (const k of strip) cells[k] = SURFACE.ROUGH;
   }
+}
+
+const WIDE_VERGE = 8.5; // the widest verge between a photographed drive's mouth and the road the game draws
+const BENDS = [0, 10, 20].map(d => d * Math.PI / 180); // at a curve or the round end of a street the road lies beside the drive's line
+/** Drives a house brought along were measured against an older road edge; some stopped on the verge. They go on to the road too. */
+function carryDrives(b, world) {
+  const carry = drive => {
+    const { path, widths } = drive ?? {};
+    if (!(path?.length > 1) || drive.streetEntrance === false) return drive;
+    for (const bend of BENDS) {
+      const road = [bend, -bend].map(by => roadAhead(path, world, WIDE_VERGE, by)).filter(Boolean).sort((a, b) => a.r - b.r)[0];
+      if (!road) continue;
+      if (!(road.r > .5)) return drive; // there already
+      if (!bend) return { ...drive, path: [road.point, ...path.slice(1)] };
+      return { ...drive, path: [road.point, ...path], ...(Array.isArray(widths) ? { widths: [widths[0], ...widths] } : {}) };
+    }
+    return drive;
+  };
+  const driveway = carry(b.driveway), driveways = b.driveways?.map(carry);
+  if (driveways?.some((d, i) => d !== b.driveways[i])) return { ...b, driveways, ...(b.driveway ? { driveway } : {}) };
+  return driveway === b.driveway ? b : { ...b, driveway };
 }
 
 /** Scanned "trees" that are the edges of commercial roofs over paved ground: photos 4554 to 4559 show bare walls there. */

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { decodeInts, decodeLine, decodePaving, encodeInts, encodeLine, pavingSurvey, stripPolygon } from '../../public/golf/js/paving-survey.js';
 import { PAVING_TREES } from '../../public/golf/js/paving-survey-data.js';
 import { streetEdge, streetFirst } from '../../public/golf/js/drive-direction.js';
+import { roadAhead } from '../../public/golf/js/paving-clear.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
@@ -196,4 +197,47 @@ test('traced drives run from the street to the house, short of the walls', async
     const [[ax, az], [bx, bz]] = drive.path.slice(-2), l = Math.hypot(bx - ax, bz - az), t = 1 - Math.min(1, .5 / l);
     assert.ok(drive.path.length <= 12 && [...drive.path.slice(0, -1), [ax + (bx - ax) * t, az + (bz - az) * t]].every(([x, z]) => !w.buildingAt(x, z)), `${b.id} ends in a wall`);
   }
+});
+
+const ownDrives = w => w.course.buildings.flatMap(b => (b.driveways ?? (b.driveway ? [b.driveway] : []))
+  .filter(d => d.path?.length > 1 && d.streetEntrance !== false).map(d => [b.id, d]));
+
+test('no drive stops on the verge in front of its road', async () => {
+  const w = await world(), short = [];
+  let met = 0;
+  for (const [id, drive] of ownDrives(w)) {
+    const road = roadAhead(drive.path, w, 8.5);
+    if (road?.r > .7) short.push(`${id} ${road.r.toFixed(1)} m`);
+    else if (road) met++;
+  }
+  assert.deepEqual(short, []);
+  assert.ok(met > 2400, `${met} drives meet a road`);
+});
+
+test('seven drives lie where the aerial and their photo show them', async () => {
+  // [building, photo, a point on the real drive near the road, a point where the drive was drawn before]
+  const w = await world(), rows = [[330059265, 4674, [976.4, 953.5], [986, 955.5]], [925428991, 4751, [-465.7, 1732], [-471.6, 1731]], [2312709459, 5209, [1461, 1334.3], [1443, 1337.2]],
+    [1525218132, 4704, [-1001.4, 2070.5], [-1006.4, 2070.3]], [2255464113, 5667, [2673.7, 3513.8], [2680.6, 3507.5]], [82316443, 5439, [-137.2, -2461], [-136.4, -2452.8]], [1630349442, 5219, [-1365.7, 1870.5], [-1372, 1870.4]]];
+  const beside = ([x, z], path) => Math.min(...path.slice(1).map(([c, d], i) => {
+    const [a, b] = path[i], t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
+    return Math.hypot(x - a - t * (c - a), z - b - t * (d - b));
+  }));
+  for (const [id, photo, real, old] of rows) {
+    const { path } = w.course.buildings.find(b => b.id === id).driveway;
+    assert.ok(beside(real, path) < .8 && beside(old, path) > 3, `${id}, photo ${photo}`);
+  }
+});
+
+test('no mailbox stands in a drive or in front of its mouth', async () => {
+  const w = await world(), blocked = [];
+  const mailboxes = [...planStreets(w, () => 'all').values()].flat().filter(i => i.type === 'mailbox');
+  assert.ok(mailboxes.length > 500, `${mailboxes.length} mailboxes`);
+  for (const [id, { path: [[x, z], [a, b]], widths, width }] of ownDrives(w)) {
+    const l = Math.hypot(a - x, b - z), u = (a - x) / l, v = (b - z) / l, half = (widths?.[0] ?? width ?? 3) / 2;
+    for (const m of mailboxes) {
+      const along = (m.x - x) * u + (m.z - z) * v;
+      if (along > -1.4 && along < 1.9 && Math.abs((m.x - x) * v - (m.z - z) * u) < half) blocked.push(`${id} ${m.x.toFixed(1)},${m.z.toFixed(1)}`);
+    }
+  }
+  assert.deepEqual(blocked, []);
 });
