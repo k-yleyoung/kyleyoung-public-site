@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import test from 'node:test';
 import './three-register.mjs';
-import * as THREE from 'three';
 import { MAT_CLOCK, MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from '../../public/golf/js/mat-pbr.js';
 import { MAT_WET_GLSL, matWetUniforms } from '../../public/golf/js/mat-wet.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
@@ -53,8 +53,13 @@ test('road material keeps geometry and wires rain, ripples and the shared clock'
     }
     assert.deepEqual(Object.keys(group.children[0].geometry.attributes).sort(), ['aJoinSurface', 'aRoad', 'aStyle', 'position']);
     MAT_CLOCK.value = 0;
-    group.children[0].onBeforeRender(null, null, new THREE.PerspectiveCamera());
+    // As three calls it: with the camera, whose distance picks the near or the far triangles.
+    const [road] = group.children, camera = new THREE.PerspectiveCamera(), { near } = road.geometry.userData;
+    const seenFrom = (y) => { camera.position.set(0, y, 0); camera.updateMatrixWorld(); road.onBeforeRender(null, new THREE.Scene(), camera); return { ...road.geometry.drawRange }; };
+    assert.deepEqual(seenFrom(12), { start: 0, count: near });
     assert.ok(MAT_CLOCK.value > 0);
+    assert.deepEqual(seenFrom(2000), { start: near, count: road.geometry.index.count - near });
+    assert.ok(road.geometry.index.count - near < near / 2, 'far away it takes fewer triangles');
   } finally {
     dispose();
   }
