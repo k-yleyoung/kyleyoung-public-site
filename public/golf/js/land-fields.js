@@ -256,6 +256,31 @@ export function rowSpans(poly, eastWest, across) {
 /** True for the joined city, whose map the outlines were traced on. */
 export const hasLandFields = course => !!course.outerEastAtlas && course.origin?.e === 452450 && course.origin.n === 4406715;
 
+// No aerial photo the game ships shows this strip of river bottom west of town.
+const GAP = Object.freeze({ minX: -1472, maxX: -1152, minZ: 1692, maxZ: 4496 });
+
+/** Fill it with the land on either side, mirrored so that both edges meet, and faded together in the middle. */
+export function fillPhotoGap(ctx, px, py, makeCanvas) {
+  const left = px(GAP.minX), wide = px(GAP.maxX) - left, y = py(GAP.minZ), h = py(GAP.maxZ) - y;
+  const half = makeCanvas(Math.round(wide * 0.6), h), part = half.getContext('2d', { colorSpace: 'srgb' });
+  part.translate(half.width, 0);
+  part.scale(-1, 1);
+  part.drawImage(ctx.canvas, left - half.width, y, half.width, h, 0, 0, half.width, h);
+  part.setTransform(1, 0, 0, 1, 0, 0);
+  const fade = part.createLinearGradient(half.width * 0.66, 0, half.width, 0);
+  fade.addColorStop(0, '#000f');
+  fade.addColorStop(1, '#0000');
+  part.globalCompositeOperation = 'destination-in';
+  part.fillStyle = fade;
+  part.fillRect(0, 0, half.width, h);
+  ctx.save();
+  ctx.translate(left + wide, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(ctx.canvas, left + wide, y, wide, h, 0, y, wide, h);
+  ctx.restore();
+  ctx.drawImage(half, left, y);
+}
+
 /**
  * Paint the fields into the cover atlas on `ctx`, in place of its own crop marks. `clip` is a
  * rectangle [x, y, w, h] of the canvas when only one streamed part of the atlas was replaced.

@@ -38,11 +38,11 @@ const RIVER = [
 ];
 
 const FLOOR = 213; // the level at which the downtown survey was cut off
-const LOWLAND = Object.freeze({ minX: -1152, maxX: 1376, minZ: 2512, maxZ: 4328, seam: 4304 });
+const LOWLAND = Object.freeze({ minX: -1472, maxX: 1376, minZ: 2512, maxZ: 4328, seam: 4304 });
 // Known ground of the river bottom [x, z, height]: the survey west of the cut-off part, and the
 // banks of the ponds inside it, a little above their water.
-const KNOWN = [[-1160, 2620, 210.7], [-1160, 2860, 210.2], [-1160, 3100, 210.4], [-1160, 3340, 210.2], [-1160, 3580, 209.9],
-  [-1160, 3820, 209.6], [-1160, 4060, 209.2], [-645, 3731, 209.9], [-453, 4048, 209.2], [-900, 4110, 209.0], [159, 4169, 211.3]];
+const KNOWN = [[-1480, 2620, 210.7], [-1480, 2860, 210.2], [-1480, 3100, 210.4], [-1480, 3340, 210.2], [-1480, 3580, 209.9],
+  [-1480, 3820, 209.6], [-1480, 4060, 209.2], [-645, 3731, 209.9], [-453, 4048, 209.2], [-900, 4110, 209.0], [159, 4169, 211.3]];
 const TOE = 22; // metres over which the ground eases down from higher land to the river bottom
 const DEPTH = 1.55, SHELF = 0.21; // bed depth and its slope from the shore, as in the surveyed ponds
 

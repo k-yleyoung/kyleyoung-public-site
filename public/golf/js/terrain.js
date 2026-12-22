@@ -127,7 +127,7 @@ vec3 scenicColor(vec2 p) {
 #endif
 `;
 
-const LAWN_GLSL = /* glsl */ `
+export const LAWN_GLSL = /* glsl */ `
 ${TURF_DETAIL_GLSL}
 #ifdef GROUND_MATERIALS
 uniform sampler2D tGrain, tFinish;
@@ -138,7 +138,7 @@ float hardCoverage(float d) {
 #endif
 `;
 
-const SCENIC_SURFACE_GLSL = /* glsl */ `
+export const SCENIC_SURFACE_GLSL = /* glsl */ `
 // Level land with no relief of its own in the light of the ground beside it, and under its snow.
 vec3 landLit(vec3 col) {
   col = mix(col, vec3(0.76, 0.82, 0.90), 0.86 * smoothstep(0.0, 0.45, uSnow));
@@ -227,20 +227,6 @@ ${FIELD_GLSL}
 float edge(float m) { float w = max(fwidth(m) * 0.8, 0.015); return smoothstep(0.5 - w, 0.5 + w, m); }
 void main() {
   vec2 p = vWorld.xz;
-#ifdef SCENIC_ONLY
-  {
-    float range = distance(cameraPosition, vWorld);
-    vec3 observed = scenicColor(p);
-    #ifdef GROUND_MATERIALS
-    observed = scenicGround(p, observed, range, dFdx(p), dFdy(p), clamp(uCloud, 0.0, 1.0));
-    #endif
-    observed = landLit(observed);
-    float haze = aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity);
-    gl_FragColor = vec4(mix(observed, uFogColor, haze), 1.0);
-    #include <colorspace_fragment>
-    return;
-  }
-#endif
 #ifdef BASIN_CUTOUT
   vec2 uvCut = (p - uBasinCutout.xy) / uBasinCutout.zw;
   if (texture2D(tBasinCutout, uvCut).r > 0.5) discard;
@@ -839,7 +825,7 @@ export function groundSamplers(defines) {
 }
 
 /** The ground shader for one streamed tile: `outer` drops the course masks; `tile` is its photo slot. */
-export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicBlend = true, scenicOnly = false, scenicDepth = null } = {}) {
+export function groundMaterial(uniforms, { outer = false, basinCutout = null, parkingEdges = [], golfMaterials = true, mownLawns = [], scenicBlend = true, scenicDepth = null } = {}) {
   const u = { ...uniforms, tTile: { value: null }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTileBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, uHasTile: { value: 0 } };
   const defines = { TILED: 1, ...matDefines() };
@@ -865,7 +851,6 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   }
   if (scenicBlend && uniforms.tScenic.value) {
     defines.SCENIC_PHOTO = 1;
-    if (scenicOnly) defines.SCENIC_ONLY = 1;
   }
   if (defines.GOLF_MATERIALS && uniforms.uGolfSurvey?.value) defines.GOLF_SURVEY = 1;
   if (defines.GOLF_MATERIALS && uniforms.uGolfMowing?.value.length) defines.GOLF_MOWING = uniforms.uGolfMowing.value.length;

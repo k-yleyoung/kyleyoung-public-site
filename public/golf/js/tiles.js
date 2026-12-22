@@ -7,6 +7,7 @@ import { chilliBayCutout } from './aquatic-park.js';
 import { createTerrainApron, groundUniforms, groundMaterial, groundNormals, SCENIC_EDGE_WIDTH } from './terrain.js';
 import { photoTiles, tileGrid } from './tile-layout.js';
 import { outerWaterBed } from './land-water.js';
+import { createFarLand } from './far-land.js';
 
 export { tileGrid };
 
@@ -179,8 +180,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   };
 
   const tiles = [];
+  const outer = []; // land beyond the playable map: drawn by far-land.js alone
   function addTile({ col, row, x0, z0, x1, z1, photoX, photoZ = z0, path, scenic }) {
     if (x1 <= x0 || z1 <= z0) return;
+    if (scenic) { outer.push({ x0, z0, x1, z1, scenic }); return; }
     const isInner = x1 > inner.minX && x0 < inner.maxX && z1 > inner.minZ && z0 < inner.maxZ;
     const hasBasins = basinCutout && x1 > basinCutout.minX && x0 < basinCutout.maxX
       && z1 > basinCutout.minZ && z0 < basinCutout.maxZ;
@@ -190,19 +193,19 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     const golfMaterials = golf && x1 > golf.minX && x0 < golf.maxX && z1 > golf.minZ && z0 < golf.maxZ;
     const mownLawns = (course.mownLawns ?? []).filter(({ bounds: [left, top, right, bottom] }) =>
       x1 > left && x0 < right && z1 > top && z0 < bottom);
-    const scenicDepth = east && x0 >= east.seam && !scenic ? [east.minZ, east.maxZ] : null;
-    const scenicBlend = scenic || x0 < bounds.minX + SCENIC_EDGE_WIDTH || x1 > bounds.maxX - SCENIC_EDGE_WIDTH
+    const scenicDepth = east && x0 >= east.seam ? [east.minZ, east.maxZ] : null;
+    const scenicBlend = x0 < bounds.minX + SCENIC_EDGE_WIDTH || x1 > bounds.maxX - SCENIC_EDGE_WIDTH
       || z0 < bounds.minZ + SCENIC_EDGE_WIDTH || z1 > bounds.maxZ - SCENIC_EDGE_WIDTH
       || (scenicDepth && (z0 < scenicDepth[0] + SCENIC_EDGE_WIDTH || z1 > scenicDepth[1] - SCENIC_EDGE_WIDTH));
     const material = groundMaterial(uniforms, {
       outer: !isInner, basinCutout: hasBasins ? basinCutout : null, parkingEdges, golfMaterials: !!golfMaterials, mownLawns,
-      scenicBlend, scenicOnly: scenic, scenicDepth,
+      scenicBlend, scenicDepth,
     });
     material.uniforms.uTile.value.set(photoX, photoZ, grid.size, grid.size);
     material.uniforms.uTileBounds.value.set(x0, z0, x1, z1);
     const half = grid.size / 2;
     const chunks = [];
-    for (let j = 0; j < (scenic ? 0 : 2); j++) for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
       const cx0 = Math.max(x0, photoX + i * half);
       const cz0 = z0 + j * half;
       const cx1 = Math.min(photoX + (i + 1) * half, x1);
@@ -211,7 +214,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       const fine = cx1 > inner.minX && cx0 < inner.maxX && cz1 > inner.minZ && cz0 < inner.maxZ;
       chunks.push({ x0: cx0, z0: cz0, x1: cx1, z1: cz1, steps: fine ? [1, 2, 4, 8] : [2, 4, 8, 16], meshes: [null, null, null, null], shown: -1, next: -1 });
     }
-    tiles.push({ col, row, x0, z0, x1, z1, path, scenic, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
+    tiles.push({ col, row, x0, z0, x1, z1, path, material, chunks, far: null, tex: null, state: 'none', fade: 0, mode: 'hidden' });
   }
   for (const tile of photoTiles(course, grid, true)) addTile(tile);
   const dist = (t, x, z) => rectDistance(x, z, t.x0, t.z0, t.x1, t.z1);
@@ -231,8 +234,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
   function farMesh(t) {
     if (!t.far) {
-      const source = t.scenic ? sideScenery : world;
-      t.far = new THREE.Mesh(gridGeometry(source, t.x0, t.z0, t.x1, t.z1, t.scenic || lowEnd ? 32 : 16, null, topology), t.material);
+      t.far = new THREE.Mesh(gridGeometry(world, t.x0, t.z0, t.x1, t.z1, lowEnd ? 32 : 16, null, topology), t.material);
       t.far.visible = false;
       t.far.matrixAutoUpdate = false;
       group.add(t.far);
@@ -242,6 +244,10 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   for (const t of tiles) farMesh(t);
 
   const apron = createTerrainApron(world, uniforms, tex.scenic);
+  const farLand = outer.length ? createFarLand(world, apron, uniforms, {
+    tiles: [...tiles, ...outer], tileRange: farRange, treeRange: quality.treeDistance + 235, photo: !!tex.scenic?.photo,
+    heightAt: (x, z, scenic) => scenic ? sideScenery.heightAt(x, z) : (world.terrainHeightAt ?? world.heightAt).call(world, x, z),
+  }) : null;
   group.add(apron);
 
   // ---------- tile photos ----------
@@ -299,11 +305,12 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     queue.length = 0;
     nextChunk = 0;
     want.length = 0;
+    farLand?.view(x, z);
     for (const t of tiles) {
       const d = dist(t, x, z);
       if (d > farRange) {
         showTile(t, 'hidden');
-      } else if (t.scenic || Math.hypot(d, up) > chunkRange) {
+      } else if (Math.hypot(d, up) > chunkRange) {
         showTile(t, 'far');
       } else {
         let tileReady = true;
@@ -376,6 +383,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     basinCutout?.texture.dispose();
     apron.traverse(mesh => mesh.geometry.dispose());
     apron.material.dispose();
+    farLand?.dispose();
   }
 
   return {
