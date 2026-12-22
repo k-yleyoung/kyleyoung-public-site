@@ -1270,10 +1270,7 @@ export class Roam {
     const copVehicles = [];
     const copBodies = [];
     if (units.length) {
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; // round all the units: most of the town is out at once
-      for (const { vehicle: { x, z } } of units) { x0 = Math.min(x0, x - 46); x1 = Math.max(x1, x + 46); z0 = Math.min(z0, z - 46); z1 = Math.max(z1, z + 46); }
-      const near = (o) => !(o.x < x0 || o.x > x1 || o.z < z0 || o.z > z1)
-        && units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
+      const near = cmb.nearUnits(units);
       if (v && v.kind !== 'heli') copVehicles.push(v);
       for (const c of this.systems.traffic.cars) if (near(c)) copVehicles.push(c);
       for (const u of this.vehicles.values()) if (u !== v && u.kind !== 'heli' && near(u)) copVehicles.push(u);
