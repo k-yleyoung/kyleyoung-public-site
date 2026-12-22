@@ -454,10 +454,10 @@ csSurvey('Jackson Street', [687.2, 1738.4], [
   // shutters, a blue-roofed porch on white posts with a white rail, a
   // blue-framed lattice skirt and blue steps at the west end (4220, 4222, 4231).
   [889407119, [4220, 4222, 4231], {
-    style: { ...csMetal('#efefeb', '#4b6a98', csWhite, .45), roofColour: '#a7b1b8' },
+    style: csMetal('#efefeb', '#4b6a98', csWhite, .45),
     fit: { ...csBase(.7, '#a6a39b'), parts: sections(-1.5708, 235.7, [689.28, 1765.21, 7.1, 10.6, 6.9, 9.75, 'hip', 'd']) },
     add: [csPorch(0, 1, 2.3, 'shed', 4, { hipped: true, postWidth: .16, roofRise: .8, colour: csWhite, railing: [0, .88],
-        roofColour: '#b6bfc4', skirt: 'lattice', skirtColour: '#e9e9e4', deckColour: '#8f8a80', stepAt: .94, stepRailColour: '#e9e9e4', eave: 2.75, datum: 235.7 }),
+        roofColour: '#3f62a3', skirt: 'lattice', skirtColour: '#e9e9e4', deckColour: '#8f8a80', stepAt: .94, stepRailColour: '#e9e9e4', eave: 2.75, datum: 235.7 }),
       csSash(.16, .85, '#2a3a5e', .8, 1.4), csDoor(.45, '#efefeb', .6), csSash(.74, .85, '#2a3a5e', .8, 1.4),
       csSash(.3, .85, '#2a3a5e', 3.2, 1.25), csSash(.75, .85, '#2a3a5e', 3.2, 1.25),
       csDrain(.01), csDrain(.99), ...csLights('left', [.3, .65], .8, 3.2, 1.25), ...csLights('right', [.3, .65], .8, 3.2, 1.25)],
