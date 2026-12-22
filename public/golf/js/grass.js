@@ -1347,8 +1347,9 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
       if (moved < 16 && !pending) return;
       // The first time everything at once; while moving a little per frame, nearest first, and after a jump some more
       // (everything was 45 to 95 ms in one frame, while the houses there were still going up).
-      if (moved > 60 * 60) arriving = true;
-      pending = !fill(x, z, moved === Infinity ? Infinity : arriving ? 5 : 2.5);
+      const jump = moved > 60 * 60;
+      pending = !fill(x, z, moved === Infinity ? Infinity : jump ? 0 : arriving ? 5 : 2.5);
+      arriving ||= jump;
       arriving &&= pending;
       lastX = x; lastZ = z;
       mesh.visible = mesh.count > 0;

@@ -930,10 +930,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
     planStructures(x, z, Infinity, up, lead.x, lead.z);
+    const drawnBefore = updatedAt > -Infinity;
     updatedAt = performance.now();
     if (lead.jumped) arrivedAt = updatedAt;
     const spare = lowEnd ? 1.5 : 2.5;
-    const left = buildGeometry(lowEnd ? 4 : 6, spare);
+    // The frame that notices a jump has enough to do with leaving: 27 to 35 ms with some building as well.
+    const left = lead.jumped && drawnBefore ? 1 : buildGeometry(lowEnd ? 4 : 6, spare);
     const quiet = trees.prepare?.(lead.x, lead.z, updatedAt + spare) !== false && !left;
     if (quiet && quietWork.length && quietWork[0](performance.now() + 1)) quietWork.shift();
     feed.step(updatedAt - arrivedAt < 3000 ? 4 : 1);

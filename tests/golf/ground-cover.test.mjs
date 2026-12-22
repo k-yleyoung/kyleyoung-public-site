@@ -239,7 +239,7 @@ test('a jump lays the plants out over some frames, nearest first, and ends with 
       let t = 0; // a slow computer: every look at the clock is a millisecond later
       performance.now = () => t++;
       const steps = [];
-      do { const had = layer.stats()[built]; layer.update(...to, 1.7); steps.push(layer.stats()[built] - had); } while (steps.at(-1) && steps.length < 200);
+      do { const had = layer.stats()[built]; layer.update(...to, 1.7); steps.push(layer.stats()[built] - had); } while ((steps.length < 2 || steps.at(-1)) && steps.length < 200); // the frame of the jump has enough to do
       performance.now = now;
       assert.ok(Math.max(...steps) <= 6 && steps.length > 5, `${steps} chunks a frame`);
       assert.ok(fresh.mesh.count > 10);
