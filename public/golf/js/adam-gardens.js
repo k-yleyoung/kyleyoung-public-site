@@ -333,7 +333,7 @@ function health(b,g){
 // gable along the shorter return. Both entries stay open.
 function cornerstone(b,g){
   const f=edge(b,8,7),end=edge(b,9,8),main=edge(b,6,5);
-  for(const [wall,u,y,h] of [[end,6.76,4.55,1.69],[main,9.75,6.49,1.96]]){
+  for(const [wall,u,y,h] of [[end,6.76,3.35,1.55],[main,9.75,5.7,1.96]]){
     g.box(wall,u-.46,y,.92,h,.119,.162,white,'WOOD');
     for(let j=0;j<9;j++)g.quad(wall,u-.367,y+.143+j*(h-.28)/9,.734,.077,.141,'#c0bba9');
   }
@@ -350,7 +350,14 @@ function cornerstone(b,g){
     if(v.kind==='porch')return {...v,u0:.204,u1:.29,columns:2,roofRise:1,postColour:'#743b2f',gableColour:'#734632'};
     return v;
   });
-  return {features,planting:[],style:{roofColour:'#767470',wallColour:'#7b4734'}};
+  // Behind the front wing the sanctuary runs east and west under a much taller roof; its east gable has a white panel (3417).
+  const tall=edge(b,11,10);
+  g.box(tall,13.3,5.7,3.5,5.7,.4,.44,white,'WOOD');
+  g.quad(tall,13.75,8.1,2.6,.5,.42,'#3b3d40');g.quad(tall,14.7,9.1,.7,.7,.42,'#3b3d40');
+  const parts=[{c:[113.05,-924],w:36.5,d:19.5,angle:0,ridgeDir:0,type:'gable',eave:3.8,ridge:9.6},
+    {c:[136.34,-929],w:27.25,d:13.57,angle:1.571,ridgeDir:1.571,type:'gable',eave:3.25,ridge:6.1},
+    {c:[119.8,-892.9],w:33.6,d:27.4,angle:1.571,ridgeDir:1.571,type:'gable',eave:5.6,ridge:13.6}];
+  return {features,planting:[],parts,style:{roofColour:'#767470',wallColour:'#7b4734'}};
 }
 
 // Match the outlines in the local 256 m ortho tile a_4_3. The street

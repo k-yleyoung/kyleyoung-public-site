@@ -301,8 +301,12 @@ function warren(ctx, f, s) {
   const { L, box, panel, label } = f,
     { near, mat: M } = ctx;
   panel(0.79, 3.52, L - 1.58, 3.07, 0.062, 0x857565);
-  panel(0.28, 0.17, L - 0.56, 2.33, 0.06, iron);
-  if (!near) return;
+  // Two dark doors and a show window set in the brick (photo 4620).
+  if (!near) {
+    panel(0.52, 0.02, 1.15, 2.39, 0.06, iron);
+    panel(1.99, 0.49, L - 2.51, 1.93, 0.06, iron);
+    return;
+  }
   for (const u of [0.035, L - 0.78]) box(u, 3.44, 0.745, 3.21, 0.746, 0.75, s.tint, M.BRICK);
   box(0.039, 3.36, L - 0.078, 0.147, 0.886, 0.89, iron);
   box(0.13, 6.48, L - 0.26, 0.13, 0.813, 0.812, limestone);

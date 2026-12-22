@@ -542,6 +542,34 @@ function webster(ctx, f, key, edge) {
   side.box(S - 2.72, 2.25, 1.24, 0.14, 0.05, 0.08, cream);
 }
 
+// Jackson Street side and yard end of the corner brick block (4559 and 5227, June 2026): eight tall white-framed windows
+// on a stone course, small sashes below, the green corner awning, a white area wall, and a shopfront at the east end.
+function redSides(ctx, side, yard) {
+  const L = side.L, { box, panel } = side, white = 0xe9e8e4, brick = 0x7c4236, stone = 0xd9d2c4;
+  for (const [f, top] of [[side, 8.85], [yard, 8.2]]) f.panel(0, -1.2, f.L, top + 1.2, 0.012, brick, ctx.mat.BRICK);
+  box(-0.05, 8.72, L + 0.1, 0.2, 0.12, 0.2, stone);
+  const uppers = [2.5, 6.6, 10.7, 14.6, 18.5, 22.7, 26.4, 30.3];
+  if (!ctx.near) { for (const u of uppers) panel(u - 1.2, 4.85, 2.4, 2.05, 0.04, 0xa9b4c0); panel(24.8, -0.9, 7, 2.9, 0.04, 0x3c3d42); return; }
+  for (const u of uppers) {
+    side.window(u - 1.2, 4.85, 2.4, 2.05, 0.05, white, 3, 1, 0.24);
+    box(u - 0.62, 4.85, 0.09, 2.05, 0.09, 0.05, white); box(u + 0.53, 4.85, 0.09, 2.05, 0.09, 0.05, white); box(u - 0.55, 6.2, 1.1, 0.09, 0.09, 0.05, white);
+  }
+  box(0, 4.6, L, 0.18, 0.1, 0.12, stone);
+  for (const u of [6.6, 10.4, 14.5, 18.5, 22.6, 30.1]) { side.window(u - 0.4, 2.3, 0.8, 1.15, 0.05, 0xcfc8b4, 1, 2, 0.3); box(u - 0.55, 2.16, 1.1, 0.13, 0.12, 0.12, stone); }
+  panel(6, -1.2, 18.5, 1.4, 0.05, 0xdedad0, ctx.mat.CONCRETE);
+  for (const u of [8, 11, 14, 17, 20]) panel(u, -0.7, 0.8, 0.55, 0.07, 0x4a4c50);
+  // East-end shop under a thin red canopy, with its painted board above.
+  panel(24.7, -0.95, 7.2, 2.95, 0.05, 0x5a3b33); box(24.3, 1.98, 7.9, 0.14, 0.95, 0.95, 0x8a3e34, ctx.mat.PLAIN, true);
+  for (const u of [24.7, 31.2]) box(u, -0.95, 0.75, 2.4, 0.14, 0.14, white);
+  for (const u of [25.7, 28.7]) { panel(u, -0.55, 2.3, 2.3, 0.07, 0x2b2c30); side.face(side.rect(u + 0.12, -0.42, 2.06, 2.04, 0.085), [0.1, 0.1, 0.16], side.glass); }
+  box(23.6, 2.5, 4.2, 0.72, 0.16, 0.1, 0xd9cfa8);
+  side.awning(-0.2, 3.35, 5.6, 0x2f8f6d);
+  // Yard end: two white-boarded openings above, a boarded one and barred sashes below, drainpipes.
+  for (const u of [yard.L - 4.4, yard.L - 9.6]) yard.panel(u, 4.9, 1.5, 2.5, 0.04, 0xe6e8ea);
+  for (const u of [yard.L - 4.4, yard.L - 8.2, yard.L - 11.6]) { yard.window(u, 1.9, 1.2, 1.5, 0.05, 0xcfcac0, 2, 2, 0.12); yard.box(u - 0.1, 1.78, 1.4, 0.12, 0.1, 0.1, stone); }
+  yard.box(yard.L - 6.2, -1, 0.14, 8.9, 0.16, 0.12, 0x8fb3ad); yard.box(0, 7.98, yard.L, 0.16, 0.1, 0.14, stone);
+}
+
 export function buildLocustRow(ctx, { i, j, key }, elevation) {
   const poly = ctx.b.poly;
   const edge = (a, b) => ({ ...elevation(ctx, poly[a], poly[b]), glass: ctx.mat.GLASS });
@@ -554,5 +582,8 @@ export function buildLocustRow(ctx, { i, j, key }, elevation) {
   else if (key === 'service') service(ctx, f, edge);
   else if (['white', 'stripe'].includes(key)) west(ctx, f, key);
   else if (key.startsWith('webster')) webster(ctx, f, key, edge);
-  else east(ctx, f, key, edge);
+  else {
+    east(ctx, f, key, edge);
+    if (key === 'red') redSides(ctx, edge(0, 3), edge(3, 2));
+  }
 }
