@@ -11,8 +11,14 @@
 // of renderBufferDirect), so a draw left out there leaves the renderer as if the object had been culled.
 
 const LINKING = Object.freeze({ linking: true }); // thrown from getUniforms, caught in renderBufferDirect
+const guards = new WeakMap();
 
-/** @returns {{ endFrame(): number, settled(): Promise<void>, firstUse(): number, skipped: number, dispose(): void }} */
+/** Resolves after the next frame that drew everything (a door can hold its fade until then); at once without a guard. */
+export function programsSettled(renderer) {
+  return guards.get(renderer)?.settled() ?? Promise.resolve();
+}
+
+/** @returns {{ endFrame(): number, settled(): Promise<void>, firstUse(): number, useInSlices(sliceMs?: number): Promise<void>, skipped: number, dispose(): void }} */
 export function guardPrograms(renderer) {
   const draw = renderer.renderBufferDirect;
   const programs = renderer.info.programs; // three's own list: every program it makes is pushed here
@@ -70,9 +76,24 @@ export function guardPrograms(renderer) {
     for (const program of programs) if (program.getUniforms.guarded && program.isReady()) { program.getUniforms(); used++; }
     return used;
   };
+  /** firstUse in tasks of at most `sliceMs` between frames, for programs made during play; resolves when done. */
+  guard.useInSlices = (sliceMs = 4) => new Promise((done) => {
+    const step = () => {
+      const t0 = performance.now();
+      for (const program of programs) {
+        if (!program.getUniforms.guarded || !program.isReady()) continue;
+        program.getUniforms();
+        if (performance.now() - t0 > sliceMs) return void setTimeout(step, 0);
+      }
+      done();
+    };
+    setTimeout(step, 0);
+  });
   guard.dispose = () => {
     renderer.renderBufferDirect = draw;
     delete programs.push;
+    guards.delete(renderer);
   };
+  guards.set(renderer, guard);
   return guard;
 }

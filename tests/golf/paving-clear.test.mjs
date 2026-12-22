@@ -9,7 +9,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 const square = (x, z, w, d = w) => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
 const on = (x, z, row) => inside(x, z, row.poly) && !row.holes?.some(ring => inside(x, z, ring));
 /** A town with one street, north of z = 0. */
-function town({ buildings = [], trees = [], props = [], rows = [], roads = [] } = {}) {
+function town({ buildings = [], trees = [], props = [], rows = [], roads = [{ kind: 'residential', width: 6, pts: [[-100, -3], [100, -3]] }] } = {}) {
   return {
     course: { buildings, roads, surveyedStreetProps: props, features: { surveyedPavement: rows } },
     trees: new Float32Array(trees.flatMap(([x, z]) => [x, z, 9, 2, 0])),
@@ -52,11 +52,27 @@ test('a building raised on a traced lot is cut out of it, inside the lot or acro
 
 test('trunks and surveyed posts keep open ground round them', () => {
   const w = town({ trees: [[20, 15], [90, 90]], props: [{ type: 'pole', x: 8, z: 8 }, { type: 'hydrant', x: -.2, z: 12 }, { type: 'parking-paint', x: 30, z: 20 }],
-    roads: [{ pts: [[0, -3], [50, -3]], utilityPoles: [[33, 9, 'transformer']] }] });
+    roads: [{ kind: 'residential', width: 6, pts: [[0, -3], [50, -3]], utilityPoles: [[33, 9, 'transformer']] }] });
   const { rows: [row] } = clear(w, [lot()]);
   for (const [x, z] of [[20, 15], [8, 8], [8.3, 8], [8, 7.7], [.1, 12], [33, 9]]) assert.ok(!on(x, z, row), `${x},${z}`);
   assert.ok(on(30, 20, row) && on(21, 15, row) && on(9, 8, row));
   assert.ok(Math.abs(drawn(w, row) - (1200 - 1.44 - 1 - 1 - .3)) < 1);
+});
+
+test('a lot ends at the road as it is drawn, also where the surface map has no road', () => {
+  // The street is drawn 8 m wide on a bend; the map the tracing went by ends it at z = 0, a metre or two short.
+  const bend = { kind: 'tertiary', width: 8, pts: [[-60, -4], [10, -2], [25, -2], [80, -5]] };
+  const { rows: [row] } = clear(town({ roads: [bend] }), [{ ...lot(), poly: square(0, .2, 40, 30) }]);
+  assert.ok(row.holes.length === 1);
+  for (let x = 12; x < 24; x += 1.7) assert.ok(!on(x, 1.8, row) && on(x, 2.2, row), `at ${x}`);
+  // Under the road: 1.5 m deep at x = 0, 1.8 m from 10 to 25 and .98 m at 40.
+  assert.ok(Math.abs(drawn(town(), row) - (1200 - 16.6 - 27 - 20.9)) < 2, `${drawn(town(), row)} m2`);
+  // A road through the middle, on ground the map calls grass; a footpath and a road that only touches change nothing.
+  const lane = { kind: 'service', width: 4, pts: [[20, -10], [20, 60]] };
+  const { rows: [cut] } = clear(town({ roads: [lane] }), [lot()]);
+  assert.ok(!on(18.2, 15, cut) && !on(21.8, 15, cut) && on(17.9, 15, cut) && on(22.1, 15, cut));
+  const whole = lot();
+  assert.equal(clear(town({ roads: [{ ...lane, kind: 'footway' }, { kind: 'residential', width: 6, pts: [[-100, -1.95], [100, -1.95]] }] }), [whole]).rows[0], whole);
 });
 
 test('hand-laid paving wins over a traced lot, and is never laid twice', () => {
@@ -79,8 +95,10 @@ test('a drive reaches its road, stops short of walls and narrows past a trunk', 
   // Two metres of verge between the traced mouth and the road.
   const short = at(town(), drive([[5, 2], [5, 14]]));
   assert.ok(short.path[0][1] < .5 && short.path[0][1] > -.6, `mouth at ${short.path[0][1]}`);
-  // No road within reach: the drive stays as it was traced.
-  assert.deepEqual(at(town(), drive([[5, 9], [5, 20]])).path[0], [5, 9]);
+  // No road within reach: no drive, unless it leaves from other traced paving, as a private lane is.
+  assert.equal(at(town(), drive([[5, 9], [5, 20]])), null);
+  const lane = { ...lot(), poly: square(0, 1, 12, 8.2) };
+  assert.deepEqual(clear(town(), [lane], [drive([[5, 9], [5, 20]])]).specs[0].path[0], [5, 9]);
   const house = { id: 1, kind: 'house', poly: square(0, 10, 12) };
   const walled = at(town({ buildings: [house] }), drive([[5, 0], [5, 13]]));
   assert.ok(walled.path.at(-1)[1] <= 10 && walled.path.at(-1)[1] > 9, `ends at ${walled.path.at(-1)[1]}`);

@@ -21,9 +21,14 @@ const inside = (x, z, row) => pointInPolygon(x, z, row.poly) && !(row.holes ?? [
 /** Points through a polygon, `step` apart and at least `margin` from its edges. */
 function* within(row, step, margin = 0) {
   const xs = row.poly.map(p => p[0]), zs = row.poly.map(p => p[1]);
-  const d = (x, z, [a, b], [c, e]) => { const u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return Math.hypot(x - a - u * t, z - b - v * t); };
+  const sides = [row.poly, ...(row.holes ?? [])].flatMap(ring => ring.map((p, i) => [...p, ...ring[(i + 1) % ring.length]]));
+  const close = (x, z, [a, b, c, e]) => {
+    if (x < Math.min(a, c) - margin || x > Math.max(a, c) + margin || z < Math.min(b, e) - margin || z > Math.max(b, e) + margin) return false;
+    const u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1)));
+    return Math.hypot(x - a - u * t, z - b - v * t) < margin;
+  };
   for (let x = Math.min(...xs) + step / 2; x < Math.max(...xs); x += step) for (let z = Math.min(...zs) + step / 2; z < Math.max(...zs); z += step) {
-    if (inside(x, z, row) && [row.poly, ...(row.holes ?? [])].every(ring => ring.every((p, i) => d(x, z, p, ring[(i + 1) % ring.length]) >= margin))) yield [x, z];
+    if (inside(x, z, row) && !(margin && sides.some(side => close(x, z, side)))) yield [x, z];
   }
 }
 const rowsOf = w => w.course.features.surveyedPavement.filter(row => row.source === 'paving-survey');

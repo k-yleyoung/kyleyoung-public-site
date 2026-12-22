@@ -7,6 +7,7 @@ import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { FIELD_GLSL, hasLandFields, landFields, paintFields, rowSpans } from '../../public/golf/js/land-fields.js';
 import { LAND_GRADE_GLSL } from '../../public/golf/js/land-grade.js';
 
+import { createFieldCrops } from '../../public/golf/js/field-crops.js';
 import { SCENIC_GLSL } from '../../public/golf/js/terrain.js';
 import { createTallGrass, groundContext, tallPlant } from '../../public/golf/js/grass.js';
 
@@ -69,6 +70,7 @@ test('painting replaces the atlas crop marks and codes kind and rows', () => {
   assert.equal(names.filter(n => n === 'fill').length, landFields().length);
   const colours = new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1]));
   assert.ok(colours.has('rgb(255, 0, 255)') && colours.has('rgb(0, 0, 255)') && colours.has('rgb(255, 0, 204)'));
+  assert.ok(colours.has('rgb(190, 0, 48)') && colours.has('rgb(190, 0, 0)'), 'tall grass in seed, and grounds kept mown');
   // The finish atlas only loses what it took for pavement inside the fields.
   calls.length = 0;
   paintFields(ctx, world, null, true);
@@ -88,13 +90,39 @@ test('a row is cut to the stretches inside its field', () => {
   assert.deepEqual(rowSpans(u, true, 80), []);
 });
 
+const playable = f => world.inBounds(...middle(f)); // on playable land
+
+test('crops stand in their own field, along its rows, with leaves across them near the player', () => {
+  for (const kind of ['corn', 'soybeans']) for (const way of [true, false]) {
+    const field = landFields().filter(f => f.kind === kind && f.eastWest === way && playable(f)).sort((a, b) => (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ))[0];
+    const crops = createFieldCrops(world, { uVegSeason: { value: { x: 1.25 } } }, { hash: (i, j) => Math.abs(Math.sin(i * 12.9 + j * 78.2)) % 1 });
+    const [x, z] = middle(field);
+    crops.update(x, z);
+    const { count, instanceMatrix: { array: m }, geometry } = crops.mesh, a = geometry.attributes.aCrop.array;
+    assert.ok(count > 500 && count < 8600, `${count} cards in ${kind}`);
+    let along = 0, across = 0;
+    for (let i = 0; i < count; i++) {
+      const px = m[i * 16 + 12], pz = m[i * 16 + 14], short = a[i * 4 + 2] < 0.5;
+      const eastWest = Math.abs(m[i * 16]) > Math.abs(m[i * 16 + 2]);
+      const own = landFields().find(f => (f.kind === 'corn' || f.kind === 'soybeans') && pointInPolygon(px, pz, f.poly));
+      if (!own) continue; // the last card of a row may reach 2 m past the edge
+      assert.equal(a[i * 4], own.kind === 'soybeans' ? 1 : 0);
+      assert.equal(eastWest, short ? !own.eastWest : own.eastWest);
+      if (short) { across++; assert.ok(Math.hypot(px - x, pz - z) < 32); } else along++;
+    }
+    assert.ok(along > 400 && across > 200, `${along} along, ${across} across`);
+    assert.ok(along + across > count * 0.96);
+    crops.dispose();
+  }
+});
+
 test('one grade colours the tiles, the scenic land and the ends of the roads, without a texture', () => {
   assert.ok(SCENIC_GLSL.includes(LAND_GRADE_GLSL));
   assert.match(SCENIC_GLSL, /return landColour\(texture2D\(tScenic/);
   for (const glsl of [LAND_GRADE_GLSL, FIELD_GLSL]) assert.doesNotMatch(glsl, /sampler2D|texture/);
 });
 
-test('grass is tall on field margins, short in pasture, and left along yard fences', () => {
+test('grass stands in seed in pasture and hay, tall on margins, and is left along yard fences', () => {
   const ctx = groundContext(world);
   const heights = kind => {
     const out = [];
@@ -109,7 +137,20 @@ test('grass is tall on field margins, short in pasture, and left along yard fenc
   };
   const pasture = heights('pasture');
   assert.ok(pasture.length > 50);
-  assert.ok(pasture[pasture.length >> 1] < 0.5, `${pasture[pasture.length >> 1]} m in pasture`);
+  assert.ok(pasture[pasture.length >> 1] > 0.55, `${pasture[pasture.length >> 1]} m in pasture`);
+  const hay = heights('hay');
+  assert.ok(hay.length > 20 && hay.at(-1) - hay[0] < 0.15, 'a hayfield stands even');
+  assert.equal(heights('mown').length, 0, 'golf course and grounds stay mown');
+  // A traced pasture is one closed stand, also where houses are near: photos 3741 and 3755.
+  for (const [ex, ez] of [[1302, -1029], [1304, -835]]) {
+    let stands = 0, spots = 0;
+    for (let d = 20; d < 50; d += 1.15) for (let s = -8; s <= 8; s += 1.15) {
+      if (ctx.field(ex + d, ez + s) !== 'pasture') continue;
+      spots++;
+      if (tallPlant(ctx, ex + d, ez + s, 0.5, 0.5, 0.05)?.seeded) stands++;
+    }
+    assert.ok(spots > 200 && stands > spots * 0.95, `${stands} of ${spots} at ${ex}, ${ez}`);
+  }
   let margins = 0, tall = 0;
   for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
     if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;

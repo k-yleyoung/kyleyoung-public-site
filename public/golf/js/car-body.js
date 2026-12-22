@@ -34,7 +34,7 @@ export const curve = spline;
 
 const paintOf = (shade) => (shade === PAINT ? FINE.PAINT : shade === LIVERY_WHITE ? FINE.WHITE : 0);
 const LOD_ROWS = { near: [0, 1, 2, 3, 4, 5, 6, 7], mid: [0, 1, 3, 5, 7], far: [0, 3, 5, 7] };
-const ARCH_STEPS = { near: 8, mid: 6, far: 4 };
+const ARCH_STEPS = { near: 8, mid: 6 };
 const SHOULDER = { near: [1.5, 2], mid: [2], far: [2] };
 const SIDE_ROWS = [0, .07, .16, .36, .58, .73, .82, 1];
 
@@ -51,6 +51,8 @@ const TURNS = { near: [0, 13, 27, 42, 57, 72], mid: [0, 24, 48, 70], far: [0, 45
  */
 function columns(B, shell, arches, fixed, seams) {
   const { near, far } = B, lod = near ? 'near' : far ? 'far' : 'mid', list = [];
+  // Far off two columns make the opening: a straight top between them and sides that just clear the tyre.
+  if (far) arches = arches.map(([za, R, ya]) => [za, R * 1.05, ya]);
   const archY = (z) => {
     for (const [za, R, ya] of arches) if (Math.abs(z - za) < R - 1e-4) return ya + Math.sqrt(R * R - (z - za) ** 2);
     return null;
@@ -64,7 +66,8 @@ function columns(B, shell, arches, fixed, seams) {
   const n = ARCH_STEPS[lod];
   for (const [za, R, ya] of arches) {
     for (const d of [-R, R]) put(za + d, 9.2, 1, ya);
-    for (let k = far ? 1 : 0; k <= (far ? n - 1 : n); k++) put(za - (R - .003) * Math.cos(Math.PI * k / n), far ? 3 : 9.1);
+    if (far) for (const k of [-.6, .6]) put(za + k * R, 9.1);
+    else for (let k = 0; k <= n; k++) put(za - (R - .003) * Math.cos(Math.PI * k / n), 9.1);
   }
   for (const z of fixed) put(z, 7);
   if (near) for (const z of seams) { put(z, 10, 0); put(z - .014, 9.5); put(z + .014, 9.5); }
@@ -216,7 +219,7 @@ function greenhouse(B) {
   const ts = near ? [0, .05, .5, .94, 1, 1.5, 2] : [0, 1, 2];
   B.roofLid = new Lid((s, out) => cab.at(s, 2, out), { z: (s, zE) => zE, y: spline(S.cab.crest), curl: 2 });
   const rail = (s) => between(cab.normal(s, 2), B.roofLid.normal(s, 0)); // the glass and the roof skin meet in one normal
-  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: t === 2 ? rail(s) : cab.normal(s, t), e: PLAIN }; }));
+  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: t === 2 ? rail(s) : cab.normal(s, far && t === 1 ? .5 : t), e: PLAIN }; }));
   const post = S.post ?? BLACK, painted = { shade: S.pillar ?? body, finish: paintOf(S.pillar ?? body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
   skin.grid(P, (i, j) => {
     const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = !far && k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
@@ -472,7 +475,7 @@ function* buildBody(B) {
   yield;
   (S.open ? openTop : greenhouse)(B);
   yield;
-  const n = ARCH_STEPS[B.near ? 'near' : far ? 'far' : 'mid'];
+  const n = ARCH_STEPS[B.near ? 'near' : 'mid'];
   for (const [za, R, ya] of arches) {
     arch(B, za, R, ya, shell.low(za), n);
     if (S.flare) flare(B, za, R, ya, shell.low(za), n, S.flare);
@@ -511,6 +514,14 @@ export function* carBodySteps(m, name, lod = 'near') {
   yield;
   S.bed?.build(B, S.bed);
   m.tag = null;
+  // Far off a grille stands a centimetre proud of the bumper so the two never flicker; the whole still ends at the car's length.
+  // A semi is left alone: the same fit would pull its lamps back from its nose.
+  if (B.far && S.L < 12) {
+    let front = 0, back = 0;
+    for (let i = 2; i < m.p.length; i += 3) { front = Math.min(front, m.p[i]); back = Math.max(back, m.p[i]); }
+    const [f, b] = [front, back].map((z) => (Math.abs(Math.abs(z) - S.L / 2) < .02 ? S.L / 2 / Math.abs(z) : 1));
+    for (let i = 2; i < m.p.length; i += 3) m.p[i] *= m.p[i] < 0 ? f : b;
+  }
   const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];
   const track = (i) => S.tracks?.[i] ?? S.W / 2 - tyre(i)[1] / 2 - .03;
   const zh = S.hood.end - .35;

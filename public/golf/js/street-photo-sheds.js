@@ -41,6 +41,12 @@ export const PHOTO_FLAGPOLES = [
   [669409953, 4729, .585, 4.7, 6], [377137267, 4560, .413, 2.8, 5.2], [322292766, 4631, .865, 2.2, 4.5],
 ];
 
+// Dug vegetable plots and a stone garden: [house, photo, cover, outline]
+export const PHOTO_BEDS = [
+  [992097331, 4908, 'mulch', [[1161, 1454], [1169.3, 1452.4], [1173.8, 1452.4], [1176.2, 1456], [1171.6, 1461], [1162.4, 1459.1]]],
+  [37766400, 4673, 'stone', [[-560.4, 1636.9], [-560.6, 1632.8], [-557.1, 1632.5], [-556.8, 1637.4]]],
+];
+
 const POST = .14;
 function outline([x0, z0, x1, z1], front) {
   const poly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];

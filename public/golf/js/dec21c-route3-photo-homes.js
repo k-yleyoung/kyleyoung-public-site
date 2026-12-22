@@ -1,6 +1,7 @@
 // Round five: buildings along capture route 3, matched to the December 2026 street pictures, one by one.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, drain, porch, bush, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -241,7 +242,8 @@ picture(4874, 'West Calhoun Street', [-812.17, 1559.31], [
   }, 4875],
 ], [
   // White two-storey house behind the maples, black shutters.
-  [685087861, { wall: 'siding', wallColour: white, roofColour: '#8d8b86', trim, shutters: '#2b2c30', porch: 'stoop' }, { storeys: 1.5 }],
+  [685087861, { wall: 'siding', wallColour: white, roofColour: '#8d8b86', trim, shutters: '#2b2c30', porch: 'stoop', form: 'two-storey' }, { storeys: 2,
+    parts: sections(-.0198, 228.74, [-793.41, 1579.18, 9.4, 8.5, 4.6, 7], [-788.61, 1581.88, 10.2, 7.4, 3.4, 6.1, 'gable', 'd'], [-789.04, 1590.09, 7, 8.4, 2.7, 3.9]) }],
 ]);
 
 P = lot(-823.57, 1584.61, 6.255, 229.143, 229.19, 20.75);
@@ -1682,7 +1684,9 @@ picture(4987, 'Clay Street', [-1292.93, 1860.2], [
   // Pale yellow bungalow with a broad tan-orange hip roof: deep corner porch on white
   // posts over red brick piers, maroon shutters, brick steps, red-brown base.
   [1617776749, {
-    extra: { front: 3.127 }, parts: [P(-5.4, 5.4, -7.7, 7.7, 3.4, 6.2, 'hip', 'v')], style: mainPorch(siding('#e9ddab', '#b8957c', trim)), fit: inside(P.raise(.65, '#85574c', 'brick')),
+    extra: { front: 3.127 }, parts: [P(-5.4, 5.4, -7.7, 7.7, 3.4, 6.2, 'hip', 'v')], style: mainPorch(siding('#e9ddab', '#b8957c', trim)),
+    outline: [[-1274.07, 1843.85], [-1263.28, 1843.71], [-1263.45, 1830.89], [-1274.24, 1831.03]],
+    fit: { ...P.raise(.65, '#85574c', 'brick'), roofOutline: [[-1274.03, 1846.35], [-1263.24, 1846.21], [-1263.45, 1830.89], [-1274.24, 1831.03]] },
     add: [under(0, 1, 2.5, 2, { postWidth: .4, postTrim: false, postBase: { colour: '#9a5548', material: 'brick', width: .75, height: .95, toGrade: true }, railing: true, colour: '#7a5648', postColour: trim, stepAt: .5, treadWidth: 2.2, concreteColour: '#96584b', stepMaterial: 'brick', skirtColour: '#85574c' }),
       shut(sash(.2, .95, null, .6, 1.5), '#75403a'), door(.5, white, .7), shut(sash(.78, .95, null, .6, 1.5), '#75403a'), sash(.2, .8, null, .8, 1.4, 'left'), pair(.385, 1.9, .75, 1.45, 'left'), sash(.7, .85, null, .8, 1.45, 'left'), ...lights('right', [.25, .5, .75])],
     planting: [shrub(.08, 3, .8, 'left', '#6d8a45', 1), shrub(.38, 2.4, .6, 'left', '#7f9a5c', .9)],

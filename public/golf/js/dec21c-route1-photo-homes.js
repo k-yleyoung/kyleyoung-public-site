@@ -228,11 +228,12 @@ picture(4552, 'Webster Street', [328.17, 1644], [
   // with a long low shed dormer; dark red shingled gables, white sashes and a big
   // stone chimney on the south end.
   [498395810, {
-    parts: [P(-6.4, 6.4, -6.9, 6.9, 4, 8.6, 'gable', 'u')], storeys: 1.5,
-    style: { wall: 'stone', wallColour: '#cbc2b0', roofColour: '#8d7869', trim, form: 'one-and-half', wall2: { where: 'gables', material: 'siding', colour: '#7d352e' } },
+    // The roof runs lower and longer over the street side (the scan).
+    parts: sections(-3.14, 241.17, [358.59, 1621.38, 13.2, 14.2, 2.9, 8.1, 'gable', 'w', { eaves: [3.4, 2.9], ridgeAt: [359.99, 1621.48] }]), storeys: 1.5,
+    style: { wall: 'stone', wallColour: '#cbc2b0', roofColour: '#8d7869', trim, form: 'one-and-half', wall2: { where: 'gables', material: 'siding', colour: '#75604f' } },
     fit: P.raise(.9, '#a59c8b', 'stone'), entryWalk: P.walk(3.6, 8.5),
     add: [sash(.36, .9, null, .8, 1.5), sash(.56, .9, null, .8, 1.5), door(.78, '#5f4031', .3), sash(.93, .8, null, .8, 1.4), stoop(.68, .88, 1.3, { concreteColour: '#dcd8cd' }),
-      { kind: 'dormer', face: 'front', u: .53, style: 'shed', w: 3, wallHeight: .7, colour: '#7d352e' },
+      { kind: 'dormer', face: 'front', pos: [356.29, 1621.88], style: 'shed', w: 3, wallHeight: .8, colour: '#75604f' },
       sash(.12, .9, null, .8, 1.5, 'right'), sash(.55, .9, null, .8, 1.5, 'right'), pair(.8, 1.7, .8, 1.5, 'right'), gableLight(.36, .8, 3.5, 1.3, 'right'), gableLight(.64, .8, 3.5, 1.3, 'right')],
     planting: [bush(.86, 1.8, 1.1, '#56713a', 1.5), bush(.98, 1.2, .8, '#56713a', 1.2)],
   }],

@@ -761,7 +761,7 @@ export function createLawnBlades(world, tex, { compactAtlas = false, tier = comp
 // They are cheap crossed cards out to TALL_RANGE, built per TALL_CHUNK chunk once and
 // cached, and drawn in one instanced call. Thickets (veg-hedges.js) share the context.
 export const TALL_RANGE = 60;
-const TALL_CHUNK = 16, TALL_STEP = 1.3, TALL_CAPACITY = 6500;
+const TALL_CHUNK = 16, TALL_STEP = 1.25, TALL_CAPACITY = 6500;
 const TALL_ATLAS = 512, TALL_CELL = 256;
 // Atlas cells: meadow grass with seed heads, grass and broad weeds, flowering, reeds.
 export const TALL = Object.freeze({ MEADOW: 0, WEEDS: 1, FLOWERS: 2, REEDS: 3 });
@@ -937,7 +937,7 @@ export function groundContext(world) {
 }
 
 /**
- * What grows at one point of open ground, or null: { cell, height, width }. `roll`, `patch`
+ * What grows at one point of open ground, or null: { cell, height, width, seeded }. `roll`, `patch`
  * and `field` are 0..1 (a per-point hash, a few-metre and a field-sized noise); `ctx` is
  * groundContext. Long grass belongs outside town: ditches and verges where there are few
  * buildings, pond and lake banks, the rail corridor, and open land well away from houses.
@@ -953,7 +953,7 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
   let built = -1;
   const few = (n) => { if (built < 0) built = ctx.houses(x, z, 100); return built <= n; };
   let chance = 0, cell = roll < 0.2 ? TALL.WEEDS : roll > 0.84 ? TALL.FLOWERS : TALL.MEADOW;
-  let height = 0.5 + 0.5 * patch, width = 1.4 + 0.8 * patch;
+  let height = 0.5 + 0.5 * patch, width = 1.4 + 0.8 * patch, seeded = false;
   // Ditches and verges past a mown shoulder strip, where the road leaves town.
   if (!managed && road.street && house > 28 && road.edge > 1.4 + 1.4 * patch && road.edge < 9 + 4 * patch && few(3)) {
     chance = 0.94; height += 0.15;
@@ -966,20 +966,23 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
   if (rail > 2.8 && rail < 9.5) { chance = Math.max(chance, 0.9); height += 0.1; }
   // Open land well away from houses: meadow and old field, nearly continuous, thinning only
   // in broad patches. Meadow tussocks are wider so they close up into one sward.
-  if (!managed && house > 45 && field > 0.1 && few(1)) {
+  const kind = managed ? null : ctx.field?.(x, z);
+  if (kind === 'mown') return null;
+  if (kind === 'pasture' || kind === 'hay') {
+    // Pasture and hay stand knee high or more and have gone to seed (photos 3741 to 3769), up
+    // to the last house beside them; a hayfield is even, with bands of white fleabane.
+    seeded = true; chance = 0.985; width += 0.8;
+    if (kind === 'hay') { height = 0.55 + 0.14 * patch; cell = roll > 0.9 - 0.45 * field ? TALL.FLOWERS : TALL.MEADOW; }
+  } else if (!managed && house > 45 && field > 0.1 && few(1)) {
     const meadow = 0.97 * Math.min(1, (field - 0.1) / 0.16);
     if (meadow > chance) { chance = meadow; width += 0.7; }
-    // Cattle keep a pasture short but for tussocks and thistles; a hayfield stands even.
-    const kind = ctx.field?.(x, z);
-    if (kind === 'pasture') { chance *= 0.62; height = patch > 0.72 ? height * 0.8 : 0.26 + 0.2 * patch; }
-    else if (kind === 'hay') { height = 0.42 + 0.12 * patch; if (cell === TALL.WEEDS) cell = TALL.MEADOW; }
   }
   // The unmown strip a field, its fence and its neighbour leave between them.
   if (!managed && house > 16 && (ctx.margin?.(x, z) ?? 3) < 1.7 && few(6)) {
     chance = Math.max(chance, 0.93); height = Math.max(height, 0.62 + 0.45 * patch);
   }
   if (roll * 0.999 >= chance) return null;
-  return { cell, height: Math.min(1.45, height), width };
+  return { cell, height: Math.min(1.45, height), width, seeded };
 }
 
 /** Painted RGBA atlas: R coverage, G height tone, B blade id, A flower/seed code. Deterministic. */
@@ -1024,12 +1027,14 @@ export function tallGrassAtlas() {
     const clip = [x0 + 4, y0 + 4, x0 + TALL_CELL - 4, y0 + TALL_CELL - 4];
     const base = y0 + TALL_CELL - 6, left = x0 + 10, span = TALL_CELL - 20;
     const tall = TALL_CELL - 14;
-    const count = cell === TALL.REEDS ? 46 : 110;
+    const sward = cell === TALL.MEADOW || cell === TALL.FLOWERS;
+    const count = cell === TALL.REEDS ? 46 : sward ? 150 : 110;
     for (let i = 0; i < count; i++) {
       // Roots crowd the middle; blades shorten and lean out toward the sides, so a card is a
       // tussock with a ragged dome, not a rectangle.
-      const across = (random() + random() + random()) / 3, x = left + span * across, id = random();
-      const dome = Math.sin(Math.PI * across) ** 0.7;
+      // Meadow grass spreads to the ends of its card, so neighbours close into one stand.
+      const across = sward ? (random() + random()) / 2 : (random() + random() + random()) / 3, x = left + span * across, id = random();
+      const dome = Math.sin(Math.PI * across) ** (sward ? 0.35 : 0.7);
       const h = tall * dome * (cell === TALL.REEDS ? 0.55 + 0.45 * random() : 0.3 + 0.7 * random() ** 0.8);
       const lean = (random() - 0.5) * (cell === TALL.REEDS ? 0.18 : 0.45) + (across - 0.5) * (cell === TALL.REEDS ? 0.2 : 0.9);
       const w = cell === TALL.REEDS ? 4 + 3 * random() : 2.2 + 2.2 * random();
@@ -1100,10 +1105,10 @@ const TALL_VERTEX = /* glsl */ `
   uniform vec4 bounds;
   uniform float uNight, uCloud;
   uniform vec4 uVegPush;
-  attribute vec4 aTall; // atlas cell, seed, flip, unused
+  attribute vec4 aTall; // atlas cell, seed, flip, gone to seed
   varying vec2 vUv;
   varying vec3 vLight;
-  varying float vSeed, vFade, vDist, vHeight;
+  varying float vSeed, vFade, vDist, vHeight, vHeads;
   ${VEG_SEASON_GLSL}
   void main() {
     vec3 root = instanceMatrix[3].xyz;
@@ -1130,6 +1135,7 @@ const TALL_VERTEX = /* glsl */ `
     float u = aTall.z > 0.5 ? 1.0 - uv.x : uv.x;
     vUv = cellOrigin + vec2(0.012 + 0.976 * u, 0.988 - 0.976 * uv.y) * 0.5;
     vSeed = aTall.y;
+    vHeads = aTall.w * smoothstep(0.85, 1.15, uVegSeason.x);
     vDist = dist;
     vHeight = uv.y;
     gl_Position = projectionMatrix * viewMatrix * p;
@@ -1140,7 +1146,7 @@ const TALL_FRAGMENT = /* glsl */ `
   uniform vec4 uVegSeason;
   varying vec2 vUv;
   varying vec3 vLight;
-  varying float vSeed, vFade, vDist, vHeight;
+  varying float vSeed, vFade, vDist, vHeight, vHeads;
   float pixelNoise(vec2 pixel) {
     vec3 p = fract(pixel.xyx * vec3(0.1031, 0.1030, 0.0973));
     p += dot(p, p.yzx + 33.33);
@@ -1157,12 +1163,14 @@ const TALL_FRAGMENT = /* glsl */ `
     vec3 col = mix(vec3(0.095, 0.125, 0.038), leaf, smoothstep(0.0, 0.4, tone));
     col = mix(col, vec3(0.3, 0.31, 0.12), smoothstep(0.65, 1.0, tone) * (0.15 + 0.3 * fract(id * 5.3)));
     vec3 straw = mix(vec3(0.16, 0.12, 0.06), vec3(0.44, 0.36, 0.18), tone);
+    // Fescue and brome in seed: the tops of the stand are tan, the leaves below still green.
+    col = mix(col, vec3(0.40, 0.325, 0.150), vHeads * smoothstep(0.42, 0.85, vHeight) * (0.35 + 0.6 * id));
     col = mix(straw, col, green);
     float code = t.a * 255.0;
     if (code > 225.0) col = mix(vec3(0.36, 0.3, 0.1), vec3(0.86, 0.66, 0.05), green);        // yellow flowers
     else if (code > 160.0) col = mix(vec3(0.4, 0.36, 0.3), vec3(0.8, 0.8, 0.74), green);      // white flowers
     else if (code > 90.0) col = mix(col, vec3(0.3, 0.29, 0.15), 0.6);                           // seed heads
-    else if (code > 30.0) col = vec3(0.22, 0.13, 0.06);                                          // cattails
+    else if (code > 30.0 && min(vUv.x, vUv.y) > 0.5) col = vec3(0.22, 0.13, 0.06);                                          // cattails
     gl_FragColor = vec4(col * vLight, 1.0);
     #include <colorspace_fragment>
   }`;
@@ -1205,7 +1213,7 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
       if (skip?.(x, z)) continue;
       const plant = tallPlant(ctx, x, z, roll, valueNoise(x, z, 7.5, 5), valueNoise(x, z, 23, 6));
       if (!plant) continue;
-      out.push(x, world.heightAt(x, z), z, roll * 6.283, plant.width * (0.85 + 0.3 * jz), plant.height * (0.85 + 0.3 * jx), plant.cell, hash(gi, gj * 5));
+      out.push(x, world.heightAt(x, z), z, roll * 6.283, plant.width * (0.85 + 0.3 * jz), plant.height * (0.85 + 0.3 * jx), plant.cell + (plant.seeded ? 4 : 0), hash(gi, gj * 5));
     }
     // A fringe along the yard fences, where a mower doesn't reach.
     const x0 = ci * TALL_CHUNK, z0 = cj * TALL_CHUNK;
@@ -1249,7 +1257,7 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
         q.setFromAxisAngle(up, data[k + 3]);
         matrix.compose(pos.set(data[k], data[k + 1], data[k + 2]), q, scale.set(data[k + 4], data[k + 5], data[k + 4]));
         mesh.setMatrixAt(count, matrix);
-        aTall.setXYZW(count, data[k + 6], data[k + 7], data[k + 7] > 0.5 ? 1 : 0, 0);
+        aTall.setXYZW(count, data[k + 6] % 4, data[k + 7], data[k + 7] > 0.5 ? 1 : 0, data[k + 6] > 3 ? 1 : 0);
         count++;
       }
     }
