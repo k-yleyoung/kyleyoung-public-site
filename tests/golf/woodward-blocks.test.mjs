@@ -8,6 +8,7 @@ import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { buildWalkways } from '../../public/golf/js/peds.js';
 import { planStreets } from '../../public/golf/js/streetkit.js';
 import { WOODWARD_STREETS } from '../../public/golf/js/woodward-streets.js';
+import { PHOTO_CLEAR, PHOTO_MOVED } from '../../public/golf/js/street-photo-rows.js';
 import { CORE_CROWN_FITS } from '../../public/golf/js/core-crown-survey.js';
 import { residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { withCalhounSite } from '../../public/golf/js/calhoun-site.js';
@@ -53,8 +54,11 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;
-      assert.ok(items.some(p=>p.x===x && p.z===z));
-      assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH);
+      // A closer street photo may show the pole a few metres away, or none.
+      const clear = PHOTO_CLEAR.some(r=>r[0]===x && r[1]===z), moved = PHOTO_MOVED.find(r=>r[0]===x && r[1]===z);
+      const at = moved ? [moved[2],moved[3]] : [x,z];
+      assert.equal(items.some(p=>p.x===at[0] && p.z===at[1]),!clear,`${at}`);
+      if (!clear) assert.equal(world.streetSurfaceAt(...at),SURFACE.ROUGH,`${at}`);
     }
     for (const [,pts] of r.walks) {
       for (const pt of pts) assert.ok(nodes.has(pt.join(',')),String(pt));

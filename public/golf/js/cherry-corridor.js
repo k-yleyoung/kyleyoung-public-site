@@ -8,7 +8,6 @@ const fronts = new Map([
   [171422117, ['accounts', 1101, 58, 1332.05, 2.84, 4.63, 'VARIEGATED_BRICK', 0x9d6148]],
   [55682955, ['shed', 1103, 76.85, 1314.55, 3.3, 3.55, 'METAL', 0xccc8b4]],
   [543097480, ['warehouse', 1095, 56.89, 1288.47, 4.8, 4.8, 'METAL', 0xdfdac6]],
-  [689638780, ['garage', 1108, 81.79, 1434.72, 4.6, 4.6, 'METAL', 0xdddaca]],
   [515764910, ['bungalow', 1113, 59.37, 1454.41, 3.8, 7.3, 'SIDING', 0xa4a294]],
   [8104585, ['workshop', 1113, 75.81, 1467.83, 4.4, 6.2, 'METAL', 0xf2f0e5]],
   [458498309, ['dentistry', 1115, 37.71, 1560.41, 4.46, 6.53, 'VARIEGATED_BRICK', 0x904b40]],
@@ -33,7 +32,7 @@ export function fitCherryBlock(b) {
   if (b.venueKey || b.frontage || b.fit || b.door || b.style?.source) return;
   const [key, ref, x, z, height, ridge, material, tint] = entry;
   const [corner, count] = {
-    accounts: [0, 4], shed: [1, 4], warehouse: [1, 12], garage: [1, 10],
+    accounts: [0, 4], shed: [1, 4], warehouse: [1, 12],
     bungalow: [2, 4], workshop: [1, 10], dentistry: [4, 6], bank: [0, 4],
   }[key];
   if (b.poly?.length !== count || Math.hypot(b.poly[corner][0] - x, b.poly[corner][1] - z) >= 0.2) return;
