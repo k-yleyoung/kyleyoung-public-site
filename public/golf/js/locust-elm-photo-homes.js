@@ -155,7 +155,7 @@ leSurvey('Curtis Street', [357.94, 2759.84], [
   // overhead doors, a black photography sign over a white man door with a
   // lamp, two small windows; one overhead door in the east gable end (480, 1969).
   [187468384, [480, 1967, 1969, 1970], {
-    style: leShop('#c5c7c5', '#4f7b56', '#3f6a47'),
+    style: leShop('#b2b9bd', '#8f9c98', '#7c8b8a'),
     fit: { ...leBase(.08, '#a29f98'), blankFaces: ['left', 'back'] },
     add: [leOverhead(.17, 3, 3), leOverhead(.42, 3, 3), leCladding(.52, .61, 'metal', '#1c1c1e', 3.25, 2.45),
       leMan(.565, 'front'), { ...leLamp(.565), y: 3.5 }, ...leLights('front', [.73, .86], .84, .95, 1.45),

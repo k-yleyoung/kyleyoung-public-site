@@ -63,7 +63,7 @@ wsSurvey('Northwood Terrace', [-1191.3, 1218.69], [
   // a light and house number, and a single white garage door at the south
   // end; a round shrub at the left and a small one by the door.
   [76141287, [733], {
-    style: wsSiding('#e9ebe8', '#a7a7a2'),
+    style: wsSiding('#e9ebe8', '#cbccca'),
     fit: wsBase('concrete', '#a3a099', .25),
     add: [wsShut(.135, .85, '#9e2f35', .75, 1.25),
       { ...wsPicture(.46, 2.35, .75, 1.25), shutters: '#9e2f35' },

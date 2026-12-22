@@ -3,6 +3,7 @@
 // left while facing each wall. A row's extra.front turns a building toward the street its photos show it facing.
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, wainscot, sash, door, lamp, drain,
   porch, bush, frame, at, boards } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
 const plain = { garage: { type: 'none' }, shutters: null, chimney: 'none' };
@@ -344,7 +345,9 @@ const light = [
     { ...siding('#ebece6', '#8d8a84'), ...plain, form: 'one-and-half', dormers: { count: 0 }, porch: 'full', porchPosts: '#efefea', windows: 'tall' },
     { extra: { front: NORTH } })],
   // White siding seen past the timber pavilion (2498).
-  [275611997, seen('Polk Street', [861.63, 1338.5], [2498], { ...siding('#e9ecec', '#8d9091'), ...plain, porch: 'stoop' })],
+  [275611997, seen('Polk Street', [861.63, 1338.5], [2498], { ...siding('#e9ecec', '#8d9091'), ...plain, porch: 'stoop' }, { parts: sections(1.5522, 244.26, [824.17, 1302.23, 4.7, 7.6, 2.5, 3.75, 'gable', 'd', { open: { postWidth: .2, colour: '#4a3025' }, roofColour: '#8c5a52' }], [819.55, 1303.82, 4.8, 4.4, 2.2, 3.3]),
+    add: [boards('left', 0, 1, -.1, .6, '#e9ecec')],
+    outline: [[817.11, 1301.66], [821.81, 1301.57], [821.75, 1298.47], [826.45, 1298.39], [826.59, 1305.99], [821.89, 1306.07], [821.89, 1305.97], [817.19, 1306.06]] })],
   // White lap garage under the trees, its opening toward Kennedy (2589).
   [882101465, seen('John F Kennedy Ave', [815.94, 1226.62], [2589], { ...siding('#e8eaea', '#6f7674'), garage: { type: 'none', colour: '#3c3e40' } },
     { extra: { front: NORTH } })],

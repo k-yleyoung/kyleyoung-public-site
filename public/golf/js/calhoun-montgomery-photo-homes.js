@@ -25,7 +25,7 @@
 //   936154917, 274932141, 835286048, 309056374, 400008718, 728192797,
 //   823004174 - garages.
 import { frontage as cmFrontage, applyStreetFit as cmApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, triple } from './photo-kit.js';
 
 const { white: cmWhite, sash: cmSash, door: cmDoor, lamp: cmLamp, drain: cmDrain, porch: cmPorch,
   picture: cmPicture, garage: cmGarage, bed: cmBed, bush: cmBush, row: cmRow, siding: cmSiding } = cmFrontage;
@@ -135,19 +135,19 @@ cmSurvey('Polk Street', [497.4, 1340.8], [
   // entry porch with brown gable boards, square white columns, white rails
   // and centre steps.
   [409891570, [2623, 2622, 2621], {
-    style: cmHouse('#b8c5cf', '#5e6062'),
-    fit: cmBase('concrete', '#5b3e33', .5, 241.0),
+    style: cmHouse('#e1e5e6', '#5e6062'),
+    fit: { ...cmBase('concrete', '#5b3e33', .5, 241.0), parts: sections(3.1262, 241, [508.54, 1320.7, 10.1, 11.5, 3.2, 6.5, 'gable', 'd'], [505.58, 1316.29, 6, 5.3, 3.3, 5.4]) },
     add: [...cmLights('front', [.3, .7], .75, .95, 1.3, '#4b3329'),
       cmGableLight(.38, .6, 3.4, .95), cmGableLight(.62, .6, 3.4, .95),
-      { ...cmSash(.1, 1.3, '#4b3329', .9, 1.3, 'right'), panes: [2, 2] },
-      { ...cmSash(.27, 1.5, '#4b3329', .9, 1.35, 'right'), panes: [3, 2] },
-      cmDoor(.47, cmWhite, .5, 'right'), { ...cmSash(.68, 1.4, '#4b3329', .9, 1.35, 'right'), panes: [3, 2] },
+      { ...triple(.19, 2.6, .75, 1.45, 'right'), shutters: '#4b3329' },
+      cmDoor(.47, cmWhite, .5, 'right'), { ...triple(.68, 2.2, .75, 1.45, 'right'), shutters: '#4b3329' },
       { ...cmPorch(.41, .99, 2.2, 'gable', 3, { railing: true, stepAt: .45, stepRails: true, postWidth: .26,
-        roofRise: 1.5, roofTieIn: .8, colour: cmWhite, postColour: cmWhite, roofColour: '#5e6062', deckColour: '#6f4a3a',
+        roofRise: 1.5, roofTieIn: 2.4, colour: cmWhite, postColour: cmWhite, roofColour: '#5e6062', deckColour: '#6f4a3a',
         gableColour: '#5b3e33', postBase: { colour: cmWhite, material: 'siding', width: .4, height: .7 } }), face: 'right' },
       cmStack(.55, '#e6e4de'), cmDrain(.02), cmDrain(.98), cmDrain(.5, 'right'),
       ...cmLights('left', [.3, .65], .8, .95, 1.25, '#4b3329')],
     planting: [cmBed(.3, 2.4, .5, 3, '#b8a24a', .4)],
+    outline: [[514.32, 1315.66], [514.47, 1325.46], [502.87, 1325.64], [503.18, 1313.43], [508.18, 1313.45], [508.12, 1315.75]],
   }],
   // White 1.5-storey with a red-brown shingle roof, the gable to Polk: paired
   // sashes under the peak and a lower cross-gabled porch on dark posts with a

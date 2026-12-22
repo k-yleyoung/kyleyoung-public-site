@@ -392,22 +392,21 @@ cnSurvey('Webster Street', [535.04, 1642.16], [
   // sashes above the porch roof (4474, 4480, 4477).
   [1061116140, [4474, 4480, 4477, 4473], {
     style: { ...cnHouse('#8e959c', '#3f6a55', '#f2f2ee', { form: 'two-storey', storeys: 2 }), roofMaterial: 'metal', metalPanelWidth: .42 },
-    fit: { ...cnBase(.95, '#9a8c76', 'stone'), outlineWalls: false, parts: [
-      cnPart('hip', [546.6, 1614.95], 15.9, 11.3, .033, 235.086, 6.1, 9.0),
-      cnPart('hip', [549.0, 1606.6], 3.4, 7.2, .033, 235.086, 3.2, 4.4)] },
-    add: [cnPorch(.36, .97, 2.6, 'shed', 3, { hipped: true, postWidth: .26, postShape: 'round', colour: '#f2f2ee',
+    fit: { ...cnBase(.95, '#9a8c76', 'stone'), parts: sections(1.5702, 235.43, [548.75, 1613.78, 6.7, 18.2, 5.8, 8.2, 'hip', 'd'], [549.76, 1617.48, 6.9, 5.2, 5.8, 8.1], [544.35, 1616.38, 6.9, 7.4, 5.8, 8.1]) },
+    add: [cnPorch(.36, .915, 2.8, 'shed', 3, { hipped: true, postWidth: .26, postShape: 'round', colour: '#f2f2ee',
         postColour: '#f2f2ee', roofColour: '#3f6a55', railing: true, balusterColour: '#f2f2ee', skirt: 'lattice',
         skirtColour: '#f2f2ee', deckColour: '#8d8a84', stepAt: .2, stepRails: true, stepRailColour: '#1d1d1d', roofRise: .5,
         postBase: { colour: '#8c3f33', material: 'brick', width: .5, height: 1.0, toGrade: true } }),
-      cnPorch(.03, .36, 2.6, 'shed', 2, { hipped: true, postWidth: .26, postShape: 'round', colour: '#f2f2ee',
+      cnPorch(.01, .36, 5.6, 'shed', 2, { hipped: true, postWidth: .26, postShape: 'round', colour: '#f2f2ee',
         postColour: '#f2f2ee', roofColour: '#3f6a55', railing: true, railPattern: 'open', balusterColour: '#f2f2ee',
         skirt: 'lattice', skirtColour: '#f2f2ee', deckColour: '#8d8a84', roofRise: .5,
         postBase: { colour: '#8c3f33', material: 'brick', width: .5, height: 1.0, toGrade: true } }),
       cnDoor(.24, '#3d3a37', .5), cnSash(.42, .8, null, .9, 1.7), { ...cnSash(.62, 1.5, null, .9, 1.6), panes: [2, 1] },
-      cnSash(.12, .75, null, 3.8, 1.45), { ...cnSash(.56, 1.4, null, 3.8, 1.45), panes: [2, 1] }, cnSash(.85, .75, null, 3.8, 1.45),
+      cnSash(.12, .75, null, 3.8, 1.45), { kind: 'window', style: 'bay', u: .7, w: 2.8, y: 3.75, h: 1.6, face: 'front' }, cnSash(.46, .75, null, 3.8, 1.45),
       cnSash(.5, .75, null, .9, 1.6, 'left'), ...cnLights('left', [.5, .8], .75, 3.8, 1.45),
-      ...cnLights('right', [.3, .6], .75, .9, 1.6), ...cnLights('right', [.3, .6], .75, 3.8, 1.45),
+      ...cnLights('right', [.3, .6], .75, .9, 1.6), ...cnLights('right', [.1, .3, .65], .75, 3.8, 1.45),
       cnDrain(.01), cnDrain(.99)],
+    outline: [[545.5, 1604.68], [552.0, 1604.68], [552.0, 1614.98], [553.1, 1614.98], [553.11, 1619.98], [552.01, 1619.98], [552.01, 1622.78], [545.51, 1622.78], [545.51, 1619.98], [541.01, 1619.98], [541.0, 1612.78], [545.5, 1612.78]],
   }],
   // White vinyl two-storey under a red standing-seam roof: a front gable on
   // the west half with a vent and a pair of sashes between burgundy

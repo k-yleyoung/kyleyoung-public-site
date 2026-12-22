@@ -2,7 +2,7 @@
 // occasionally differs from the atlas's nearest road on a corner. Only the
 // geometry and the camera/view indices are used. Distances are in metres.
 import { frontage } from './neighborhood-photo-fits.js';
-import { sections, glass } from './photo-kit.js';
+import { sections, glass, pair } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding, brick } = frontage;
@@ -335,11 +335,11 @@ export function numberedStreetHomes(block) {
       planting:[bush(.093,1.31,.78),bush(.846,1.18,1.37,'#37552e',1.62),bed(.628,3.41,.78,5,'#c98351',2.96)],
     }],
     [1045268713,[1225,1232,1235],{
-      style:cottage('#ede8d4','#b9bab0'),add:[sash(.193,1.21),door(.502,'#ac875b'),lamp(.613),sash(.809,1.12),
+      style:cottage('#ede8d4','#dcddd9'),add:[sash(.193,1.21),door(.502,'#ac875b'),lamp(.613),sash(.809,1.12),
         porch(.037,.948,2.41,'gable',3,{...piers,postBase:{width:.44,height:.88,material:'block',colour:'#ccc9bf'},
           roofRise:1.57,roofTieIn:2.32,gableMaterial:'siding',gableColour:'#e9dfc1',chairs:[{at:.67,out:1.42},{at:.184,out:1.52}]}),
-        sash(.243,.92,null,.81,1.29,'right'),sash(.692,.88,null,.78,1.17,'right'),drain(.937)],
-      driveway:drive([[-94.44,2337.52],[-94.77,2323.47],[-94.82,2312.05]],[4.15,3.91,3.71]),
+        pair(.27, 1.7, .7, 1.5, 'right'), pair(.48, 1.6, .7, 1.5, 'right'), pair(.7, 1.2, 1.25, .8, 'right'),drain(.937)],
+      driveway:drive([[-94.44,2337.52],[-94.77,2323.47],[-94.82,2312.05]],[4.15,3.91,3.71]), fit: { parts: sections(1.5542, 234.36, [-102.25, 2320.5, 8.9, 12, 3, 5, 'gable', 'd'], [-102.37, 2313.1, 8.9, 3.2, 2.7, 3.2, 'shed', 'w', { eaves: [2.7, 3.2] }]) },
     }],
   ]);
   block('1st Street',[-11.24,2340.48],[

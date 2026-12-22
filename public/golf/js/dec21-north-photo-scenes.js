@@ -343,10 +343,11 @@ r3Scene(4482, 'Easton Street', [594.99, 1681.28], [
       { c: [569, 1669], w: 7.3, d: 3.4, angle: 3.12, type: 'gable', eave: 2.4, ridge: 2.8, ridgeDir: 3.12, datum: 234.404,
         open: { postWidth: .12, colour: '#efefea' } },
     ],
-    style: r3Siding('#cbc6d3', '#4e5358', '#f1f1ee'),
-    fit: r3Base(.45, '#a3a098'),
+    style: { ...r3Siding('#cbc6d3', '#4e5358', '#f1f1ee'), wallColour: '#d2d0d6' },
+    fit: { ...r3Base(.45, '#a3a098'), outlineWalls: true },
     add: [r3Grid(r3Sash(.46, 1.6, null, .95, 1.25, 'left'), [4, 2]), r3Sash(.77, .85, null, .95, 1.25, 'left'),
       r3Fence([[570.48, 1665.3], [570.62, 1672.45]], 2.0, '#f2f2ee', 'picket')],
+    outline: [[567.16, 1669.43], [559.36, 1669.43], [559.36, 1654.73], [567.06, 1654.73]],
   }],
   // Pale grey ribbed-metal shed under a light grey metal roof (4482).
   [321637542, [4482], { style: r3SteelRoof({ wall: 'metal', wallColour: '#d5d8d6', roofColour: '#c9cccb', trim: '#e9eae8' }) }],

@@ -1,6 +1,6 @@
 // Corrections to homes whose photo fit is baked into the area data (data2/*/area.json, course.json), found by
 // comparing every matched home with its street photo. Homes with a row of their own are corrected in that row.
-import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent } from './photo-kit.js';
+import { sections, boards, stack, porch, door as kitDoor, triple, sash, lights, pair, overhead, vent, man } from './photo-kit.js';
 
 // Nineteen homes north of the square whose mapped outline takes in the open front porch.
 // Their photo fits were measured against the enclosed rooms: every front opening names the wall it stands on
@@ -103,6 +103,34 @@ const REVISED = new Map([
     style: { dormers: { count: 0 }, porch: 'none', wallColour: '#e9ecee' },
     parts: sections(-3.138, 241.56, [942.11, 1052.89, 8.9, 12.4, 3, 5.65, 'gable', 'd'], [934.21, 1052.76, 8.9, 3.8, 2.6, 3.6, 'shed', 'w', { eaves: [3.7, 2.7] }]),
     add: [{ kind: 'dormer', face: 'left', pos: [941.42, 1049.93], style: 'gable', w: 2.4, wallHeight: .7, rise: .9 }, { kind: 'dormer', face: 'right', pos: [941.4, 1055.83], style: 'gable', w: 2.4, wallHeight: .7, rise: .9 }, sash(.6, .8, null, .8, 1.35, 'left'), sash(.78, .8, null, .8, 1.35, 'left'), sash(.3, .8, null, .8, 1.35, 'left'), sash(.12, .8, null, .8, 1.35), sash(.27, .8, null, .8, 1.35), sash(.42, .8, null, .8, 1.35), kitDoor(.7, '#eeeeea', .5), sash(.86, .8, null, .8, 1.35), ...lights('right', [.3, .7]), ...lights('back', [.3, .7])] }],
+  // Blue-grey board siding on the whole gable end toward the drive; brick on the front only.
+  [300, { views: [106],
+    style: { roofColour: '#8f8374' },
+    parts: sections(3.1232, 226.18, [-677.77, -142.83, 19.2, 11.7, 3.35, 8.45, 'gable', 'w', { gableColour: '#626c77', gableMaterial: 'wood' }], [-680.46, -147.73, 8.7, 8.3, 2.8, 6.9, 'gable', 'd'], [-681.35, -136.31, 5.7, 5.9, 3.3, 6, 'gable', 'd'], [-672.52, -145.57, 13.9, 4.9, 4.7, 5.8, 'hip'], [-680.22, -153.78, 3.6, 8.8, 2.6, 7]),
+    keep: f => f.face !== 'right',
+    add: [boards('right', 0, 1, -2.5, 8.6, '#626c77', 'wood'), sash(.52, .8, null, -.6, 1.1, 'right'), sash(.86, .5, null, 2.4, 1.4, 'right')] }],
+  // Two-storey house: tall gable end over a skirt roof, long slope down to the garage gable in front.
+  [821821304, { views: [640, 641],
+    style: { form: 'two-storey', storeys: 1, wallColour: '#c0b6a4', roofColour: '#85786c', garage: { type: 'none' }, porch: 'none' },
+    parts: sections(-1.5428, 236.2, [1059.51, 287.51, 8, 10.6, 5.5, 8.8, 'gable', 'w', { stepWalls: true }], [1052.76, 287.17, 6.8, 6.5, 5.6, 8, 'gable', 'w', { stepWalls: true }], [1053.28, 282.78, 7.6, 5.7, 2.95, 6.5, 'gable', 'd'], [1064.66, 287.65, 2.9, 10.6, 3.2, 5.6], [1059.62, 284.96, 4.4, 5.7, 5.3, 7.7, 'gable', 'd']),
+    fit: { wallEaves: 'split' },
+    add: [{ ...porch(.34, .8, .9, 'shed', 0, { face: 'right', roofOnly: true, eave: 3.05, datum: 236.2, roofRise: .8, roofColour: '#85786c' }) }, overhead(.75, 4.9, 2.15, 'front', '#d8cfbd'), boards('front', .55, .6, -.1, 2.6, '#8f5a4a', 'brick'), boards('front', .9, .995, -.1, 2.6, '#8f5a4a', 'brick'), kitDoor(.45, '#5a4036', .3), pair(.22, 1.6, .8, 1.4), pair(.38, 1.5, 3.6, 1.3), sash(.76, .8, null, .9, 1.4, 'right'), { ...sash(.56, .6, null, 5.7, .6, 'right'), style: 'round', gable: true }, man(.27, 'right', '#c0b6a4'), ...lights('left', [.35, .55]), ...lights('back', [.2, .5, .8])] }],
+  // Ribbed grey metal roof.
+  [888, { views: [797],
+    style: { roofColour: '#92989c', roofMaterial: 'metal' } }],
+  // Pale metal roof.
+  [894, { views: [2275],
+    style: { roofColour: '#b4b7b8', roofMaterial: 'metal', wallColour: '#8f979c' } }],
+  // Brown brick and brown shingles, cream boards behind the porch, larger dormers.
+  [294, { views: [3883],
+    style: { wallColour: '#9c705d', roofColour: '#8a827b' },
+    keep: f => f.kind !== 'dormer',
+    add: [{ kind: 'dormer', face: 'front', pos: [-520.554, -172.049], style: 'gable', w: 1.9, wallHeight: 1.25, rise: .8 }, { kind: 'dormer', face: 'front', pos: [-524.683, -168.148], style: 'gable', w: 1.9, wallHeight: 1.25, rise: .8 }, boards('front', .276, .625, -.1, 3.3, '#e9e6da')] }],
+  // White railed deck on the front, two shuttered windows, dark grey shingles, stone below the floor.
+  [656, { views: [1010],
+    style: { porch: 'none', roofColour: '#606368' },
+    keep: f => f.face !== 'front' && f.face !== 'back',
+    add: [...lights('back', [.4, .6]), porch(.2, .63, 2.2, 'none', 0, { railing: true, colour: '#f2f2ee', deckColour: '#c9c6be', stepAt: .97 }), sash(.3, 1.1, '#26292c', .85, 1.3), kitDoor(.575, '#f0eee6', .4), sash(.84, 1.1, '#26292c', .85, 1.3)] }],
 ]);
 
 export function reviseHome(b) {

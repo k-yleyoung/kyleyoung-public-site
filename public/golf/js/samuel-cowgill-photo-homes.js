@@ -9,7 +9,7 @@
 // front west, u = 0 at the north end; north-facing fronts run u = 0 east.
 // Side faces read from the viewer's left while facing each wall.
 import { frontage as scwFrontage, applyStreetFit as scwApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, sash as kitSash } from './photo-kit.js';
+import { sections, sash as kitSash, boards } from './photo-kit.js';
 
 const { white: scwWhite, sash: scwSash, door: scwDoor, lamp: scwLamp, drain: scwDrain,
   porch: scwPorch, picture: scwPicture, garage: scwGarage, bed: scwBed, bush: scwBush,
@@ -173,14 +173,15 @@ scwSurvey('Cowgill Street', [-100.74, 3201.97], [
 // with a long access ramp running west along the wall.
 scwSurvey('Cowgill Street', [-100.74, 3232.37], [
   [99848299, [1450, 1451], {
-    style: { ...scwHouse('#c6bca5', '#77736c'), form: 'mobile' },
-    fit: scwBase('stone', '#9a8268', .6),
+    style: { ...scwHouse('#d9d3c7', '#8c857b'), form: 'mobile' },
+    fit: scwBase('concrete', '#b3aaa0', .5),
     add: [scwSash(.6, .85, null, .9, 1.15), { ...scwVent(.667, 2.25), w: .42, h: .42 }, scwDrain(.34), scwDrain(.99),
       scwSash(.25, 1.0, null, .9, 1.15, 'right'), scwSash(.41, .7, null, .9, 1.15, 'right'),
       scwSash(.565, .7, null, .9, 1.15, 'right'), scwDoor(.695, scwWhite, .5, 'right'), scwSash(.79, .7, null, .9, 1.15, 'right'),
       scwSash(.25, .85, null, .9, 1.15, 'left'), scwDoor(.49, scwWhite, .5, 'left'),
       scwPorch(.42, .545, 2.3, 'none', 0, { face: 'left', railing: true, colour: scwWhite, deckColour: '#b7b2a6',
-        ramp: { side: 'left', length: 8, width: 1.1, deckColour: '#a9a497' } })],
+        ramp: { side: 'left', length: 8, width: 1.1, deckColour: '#a9a497' } }),
+      boards('front', 0, 1, -.1, 3.2, '#a8a19a')],
     driveway: scwDrive([[-103, 3211.2], [-109, 3211.2], [-115.5, 3211.2]], 3.6, 'gravel'),
   }],
 ]);
