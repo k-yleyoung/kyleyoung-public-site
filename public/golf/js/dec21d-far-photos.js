@@ -4,6 +4,8 @@
 // to the nearest corner, says how far to trust it. The roof's form comes from the air (dec21d-air-rows.js). A closer
 // photo replaces a row by giving the building a row of its own in any earlier pass.
 export const farPhotos = new Map([
+  [621995006, { view: 5169, street: 'Harvest Drive', camera: [769.1, -1555.1], distance: 75, seen: 'red-brown brick, brown hipped roofs over two wings set at an angle to the road',
+    style: { wall: 'brick', wallColour: '#8f5f4e', trim: '#e6e2d8', roofColour: '#7d625a', shutters: null, chimney: 'none' } }],
   [199051758, { view: 627, street: 'National St', camera: [1866.2, 3192.0], distance: 122, seen: 'long plain metal wall, small units along the roof edge', kind: 'industrial',
     style: { wall: 'metal', wallColour: '#b9c4cf', trim: '#aab4bd' } }],
   [305509870, { view: 811, street: 'Donaldson Dr', camera: [-287.7, 2962.5], distance: 100, seen: 'white metal plant behind a low brick office', kind: 'industrial',
@@ -76,8 +78,6 @@ export const farPhotos = new Map([
     style: { wall: 'siding', wallColour: '#cbc9bb', trim: '#e6e3da', roofColour: '#8d7f70', porch: 'full', shutters: null } }],
   [2252043909, { view: 939, street: 'Liv 247', camera: [2993.6, 3572.7], distance: 68, seen: 'grey metal, four small high windows in the west gable', kind: 'industrial',
     style: { wall: 'metal', wallColour: '#a9b1b5', trim: '#98a1a6' } }],
-  [2434659308, { view: 5441, street: 'East Polk Street', camera: [1522.3, 1328.7], distance: 61, seen: 'light-grey metal, a door in the south gable end', kind: 'industrial',
-    style: { wall: 'metal', wallColour: '#b7bbbb', trim: '#a7acac' } }],
   [55656139, { view: 989, street: 'Villa St', camera: [760.3, 776.8], distance: 33, seen: 'blue-grey siding, dark red shutters, brown roof',
     style: { wall: 'siding', wallColour: '#8b96a6', trim: '#eeeeea', roofColour: '#8a7d72', shutters: '#5f3438' } }],
   [856360835, { view: 1487, street: '5th Ave', camera: [-334.1, 3400.4], distance: 73, seen: 'pale grey-green mobile home',
@@ -94,10 +94,6 @@ export const farPhotos = new Map([
     style: { wall: 'metal', wallColour: '#dfe1dd', trim: '#eeeeea' } }],
   [348956661, { view: 967, street: 'Jennifer Ln', camera: [1244.0, 1167.0], distance: 32, seen: 'white mobile home with dark trim',
     style: { wall: 'siding', wallColour: '#e1e1d8', trim: '#46524a', form: 'mobile', shutters: null, porch: 'stoop' } }],
-  [89556709, { view: 5546, street: 'West Sioux Drive', camera: [1035.5, -2293.7], distance: 43, seen: 'brown board garage, two brown doors in the north gable end', kind: 'garage',
-    style: { wall: 'wood', wallColour: '#84694f', trim: '#6b523d', roofColour: '#77706a', garage: { type: 'attached', doors: 2, colour: '#5b3a2a' } } }],
-  [969739745, { view: 5444, street: 'Bryan Street', camera: [-97.4, 1262.2], distance: 11, seen: 'red metal, two storeys (May 2008)', kind: 'commercial',
-    style: { wall: 'metal', wallColour: '#8c2f2b', trim: '#e6e6e0' } }],
   [74643067, { view: 351, street: 'Sunset Ave', camera: [-1092.4, 1386.1], distance: 47, seen: 'brick ranch, brown roof',
     style: { wall: 'brick', wallColour: '#93594a', trim: '#e6e0d4', roofColour: '#85766b' } }],
   [1064231936, { view: 1459, street: 'Cowgill St', camera: [-100.0, 3303.7], distance: 30, seen: 'cream siding, a small window in the east gable',
