@@ -451,8 +451,11 @@ export class TouchControls {
     this.arrange();
   }
 
-  /** The crouch button's text: Crouch, Stand, Slide, Cover or Leave (foot-moves.js crouchLabel). */
-  setCrouch(label) { setLabel(this.buttons.crouch, label, label === 'Cover' ? 'Take cover' : label === 'Leave' ? 'Leave cover' : label); }
+  /** What the two buttons do now: Crouch, Stand, Slide, Cover or Leave; Jump, Vault or Climb (foot-moves.js moveLabels). */
+  setMoves({ crouch, jump }) {
+    setLabel(this.buttons.crouch, crouch, crouch === 'Cover' ? 'Take cover' : crouch === 'Leave' ? 'Leave cover' : crouch);
+    setLabel(this.buttons.jump, jump, jump);
+  }
 
   /** This frame's view drag: the 3D view plus a thumb sliding on Fire or Aim, and finer while aiming. */
   look(drag) {

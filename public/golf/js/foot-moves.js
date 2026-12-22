@@ -1,6 +1,7 @@
 // What the player asks of their own body on foot, and where the camera looks from while they do it. Pure: no DOM,
 // no three.js. avatar.js moves the body; roam.js stepFoot and updateCamera call these.
-import { dodgeAvatar } from './avatar.js';
+import { AVATAR, dodgeAvatar } from './avatar.js';
+import { planClimb } from './climb.js';
 import { cameraDistance, shoulderPoint } from './roam-core.js';
 import { findCover } from './cover.js';
 
@@ -55,17 +56,17 @@ export function footCamera(c, a, { height, want, aiming, hip, solid, dt }) {
   return { focus, want, wide: LOOK.sprint * Math.max(0, Math.min(1, (speed - 7) / 2)) };
 }
 
-/** What the crouch button does here and now, for its label on a touch screen. Looks for cover four times a second. */
-export function crouchLabel(roam) {
-  const a = roam.avatar, env = roam.footEnv;
-  if (a.cover) return 'Leave';
-  if (a.crouched) return 'Stand';
-  if (Math.hypot(a.vx, a.vz) >= 7) return 'Slide';
-  if (!(roam.time < roam.coverLookAt)) {
-    roam.coverLookAt = roam.time + 0.25;
-    roam.coverNear = !!env && !!findCover(a, env, 0.35);
-  }
-  return roam.coverNear ? 'Cover' : 'Crouch';
+/** What the crouch and jump buttons do here and now, for their labels on a touch screen. Looks around eight times a second. */
+export function moveLabels(roam) {
+  const a = roam.avatar, env = roam.player?.mode === 'foot' ? roam.footEnv : null, at = roam.moveLabels ??= { t: -1, crouch: 'Crouch', jump: 'Jump' };
+  if (Math.abs(roam.time - at.t) < 0.125 && at.cover === a.cover && at.down === a.crouched) return at;
+  at.t = roam.time; at.cover = a.cover; at.down = a.crouched;
+  at.crouch = a.cover ? 'Leave' : a.crouched ? 'Stand' : Math.hypot(a.vx, a.vz) >= 7 ? 'Slide' : env && findCover(a, env, 0.35) ? 'Cover' : 'Crouch';
+  // The way it would go over from here: out of cover, over what it hides behind.
+  const c = a.cover, dir = c ? [-c.nx, -c.nz] : [Math.sin(a.heading), -Math.cos(a.heading)];
+  const over = env && a.onGround && !a.swimming && !a.knocked ? planClimb(a, dir, env, AVATAR.radius) : null;
+  at.jump = !over ? 'Jump' : over.kind === 'vault' ? 'Vault' : 'Climb';
+  return at;
 }
 
 /** Another player's `crouch` (0..1) at time t, eased, from whether they are down now; `r` keeps it. */
