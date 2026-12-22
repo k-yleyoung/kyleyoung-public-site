@@ -1511,7 +1511,7 @@ export class FireSystem {
       fx.glows.add(f.x, f.y, f.z, f.size * (1.2 - k * 0.4), 1, 0.7, 0.35, k * 1.2, 0, 0, 0, i);
       fires.push(this.fireSlot(fires.length, f.x, f.y, f.z, 40 * k, 0, 1.5));
     }
-    this.kit.render(fx, t);
+    this.kit.render(fx, t, this.burn);
     this.brigade.render(fx, t);
     fx.glows.end();
     fx.shimmer.end();
@@ -1922,7 +1922,7 @@ export class FireSystem {
       ground: cells, points: [...this.points].filter(p => p.flame > 0).length, cars: [...this.cars.values()].filter(c => c.p.flame > 0).length,
       engines: this.brigade.engines.map(e => ({ state: e.state, x: +e.x.toFixed(1), z: +e.z.toFixed(1), crew: e.crew.map(f => f.state) })),
       people: this.people.size, shared: this.link.shared,
-      particles: { live: this.burn.particles()?.live ?? 0, water: this.fx.water.used,
+      particles: { live: this.burn.particles()?.live ?? 0,
         keep: Object.fromEntries(Object.entries(this.burn.keep).map(([k, v]) => [k, +v.toFixed(2)])) },
     };
   }

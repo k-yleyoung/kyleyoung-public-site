@@ -1,7 +1,7 @@
 // Splashes, wakes and jets (water-fx.js): water falls, is gone where it lands, and each moment calls for its own.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WaterFx, hydrantJet, splashDown, waterBlast } from '../../public/golf/js/water-fx.js';
+import { WaterFx, hoseWater, hydrantJet, splashDown, waterBlast } from '../../public/golf/js/water-fx.js';
 import { CAPACITY, EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
 import { seeded } from './drive-helpers.mjs';
 
@@ -106,4 +106,18 @@ test('the runabout throws spray off its bow only when it moves', () => {
   for (let i = 60; i < 180; i++) water.boat(b, i / 60, 1);
   assert.ok(P.next > 60 && P.alive(3) < 260, `${P.next}`);
   P.dispose();
+});
+
+test('a hose breaks into drops along its arc and bursts on what it hits; six of them leave room for a fire', () => {
+  for (const tier of ['low', 'high']) {
+    const P = new EffectParticles(tier), rnd = seeded(6);
+    let t = 0;
+    // From chest height at 21 m/s onto a point 15 m out and 4 m up.
+    const T = 15 / 21, vy = (4 - 1.15 + 4.9 * T * T) / T;
+    for (; t < 3; t += 1 / 60) for (let i = 0; i < 6; i++) hoseWater(P, rnd, 0, 1.15, i * 3, 21, vy, 0, T, 0, t, 1 / 60);
+    assert.ok(P.alive(t, FX.DROP) > 60 && P.alive(t, FX.DROP) < (P.sharpEnd - P.sharpStart) * 0.6, `${tier}: ${P.alive(t, FX.DROP)}`);
+    assert.ok(P.alive(t, FX.PUFF) < P.softEnd * 0.3, `${tier}: ${P.alive(t, FX.PUFF)}`);
+    for (let i = 0; i < P.nextSoft; i++) if (P.store[i * 24 + 7] < 1.2) assert.ok(Math.abs(P.store[i * 24] - 15) < 1 && Math.abs(P.store[i * 24 + 1] - 4) < 1, 'white where it lands');
+    P.dispose();
+  }
 });

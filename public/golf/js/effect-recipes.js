@@ -258,6 +258,12 @@ export class Burning {
       0.022 + r() * 0.03, 0.01, 0.6, 0.35, 1, 1, 1, 1, r(), NO_FLOOR, 0.045, 0, 1, 0.9);
   }
 
+  /** Petrol out of a can. */
+  pour(x, y, z, vx, vz, time, floorY) {
+    const P = this.particles(), r = this.random;
+    if (P) for (let i = 0; i < 2; i++) P.emit(FX.DROP, x, y, z, vx + (r() - 0.5) * 0.2, -0.4, vz + (r() - 0.5) * 0.2, time - r() * 0.016, 1, 0.011 + r() * 0.006, 0.007, 9.8, 0.1, 0.62, 0.50, 0.26, 0.7, r(), floorY, 0.05);
+  }
+
   /** After a frame's emission: the share of spawns to keep next frame. */
   balance(dt) {
     const P = this.particles();

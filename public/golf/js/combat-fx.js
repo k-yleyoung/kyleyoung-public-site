@@ -19,7 +19,7 @@ import { splashDown, waterBlast } from './water-fx.js';
 export { FX };
 /** The town's particle system (effect-particles.js), which began as this file's own batch. */
 export const CombatParticles = EffectParticles;
-const INDOORS = [384, 640]; // particles in a room: puffs, sharp ones
+const INDOORS = [896, 640]; // particles in a room: puffs and flames, sharp ones
 const DECALS = 160;
 const CASINGS = 96;
 const CASING_LIFE = 60; // spent brass lies where it fell for a minute

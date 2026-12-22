@@ -6,8 +6,10 @@
 // windows show the rooms burning. A fire burning outside spreads in while the player is inside.
 //
 // The simulation (newIndoorFire .. harmAt) is pure: no DOM, no three.js, no clock; randomness through rng.
-// IndoorBlaze draws it in the interior scene with its own small FireFx and is kept per browser session.
+// IndoorBlaze draws it: flames, smoke and embers with the room's particles (effect-particles.js), the glow, the smoke
+// layer and the light with a small FireFx of its own. Kept per browser session.
 import { FireFx } from './fire-fx.js';
+import { Burning } from './effect-recipes.js';
 import { localToWorld } from './interiors.js';
 import { crowdShot } from './interior-panic.js';
 
@@ -166,6 +168,10 @@ export class IndoorBlaze {
     this.roam = sys.roam;
     this.fires = new Map(); // building id:floor -> fire
     this.fx = null;
+    this.burn = new Burning(() => this.roam.combatFx?.indoors ?? null);
+    // Nothing else in a room burns: the fire may take most of its small store.
+    Object.assign(this.burn.part, { flame: 0.55, smoke: 0.3 });
+    Object.assign(this.burn.life, { smoke: 3.6 });
     this.inside = null;
     this.projectiles = [];
     this.linkAt = 0;
@@ -288,7 +294,7 @@ export class IndoorBlaze {
     if (!this.fx) {
       try { this.fx = new FireFx(r.interiorScene, 'low'); } catch (err) { this.sys.warnOnce?.('indoor fx', err); return; }
     }
-    const fx = this.fx, t = r.time;
+    const fx = this.fx, burn = this.burn, t = r.time;
     fx.group.visible = true;
     fx.frame(t, { camera: r.camera, height: r.renderer?.domElement?.height ?? 800 });
     fx.glows.begin();
@@ -305,14 +311,14 @@ export class IndoorBlaze {
         const big = Math.min(0.35 + 0.55 * k * Math.min(1.2, s.r), room * 0.42);
         const rise = Math.min(0.7 + 0.6 * k, (room - big * 0.6) / 0.75);
         for (let n = this.sys.count(k * (14 + s.r * 22) * dt); n > 0; n--) {
-          fx.spawnFlame(s.x + (Math.random() * 2 - 1) * s.hw, s.y - 0.1 + Math.random() * 0.2, s.z + (Math.random() * 2 - 1) * s.hd,
+          burn.spawnFlame(s.x + (Math.random() * 2 - 1) * s.hw, s.y - 0.1 + Math.random() * 0.2, s.z + (Math.random() * 2 - 1) * s.hd,
             Math.min(big * 0.6, 0.2 + 0.25 * k * Math.min(1.2, s.r)), big, t, 0.75, 0, Math.max(0.2, rise), 0, s.gas ? -0.5 : 1);
         }
         fx.glows.add(s.x, s.y + 0.4 + 0.3 * k, s.z, 0.8 + 1.2 * k * s.r, 1, 0.5, 0.16, 0.35 * k, 0, 0, 0, (s.x * 0.37) % 1);
         for (let n = this.sys.count(k * 1.1 * dt); n > 0; n--) {
-          fx.spawnSmoke(s.x, s.y + 0.6, s.z, 0.25, 1.3, t, 3.2, (Math.random() - .5) * 0.6, 0.7, (Math.random() - .5) * 0.6, 0.9);
+          burn.spawnSmoke(s.x, s.y + 0.6, s.z, 0.25, 1.3, t, 3.2, (Math.random() - .5) * 0.6, 0.7, (Math.random() - .5) * 0.6, 0.9);
         }
-        if (Math.random() < k * 2 * dt) fx.spawnEmber(s.x, s.y + 0.4, s.z, t, 1.5, 1, 1.5);
+        if (Math.random() < k * 2 * dt) burn.spawnEmber(s.x, s.y + 0.4, s.z, t, 1.5, 1, 1.5);
         fx.glows.add(s.x, 0.04, s.z, 1.4 + 2.2 * k * s.r, 1, 0.42, 0.12, Math.min(1, 0.25 + 0.5 * k), 1, 0, 0, s.x % 1);
         // A room is small: the firelight is a fraction of an outdoor fire's.
         if (fires.length < 4) {
@@ -348,7 +354,7 @@ export class IndoorBlaze {
         const c = r.camera.position;
         for (let n = this.sys.count(Math.min(1, deep) * 6 * dt); n > 0; n--) {
           const ang = Math.random() * Math.PI * 2, d = 0.8 + Math.random() * 1.6;
-          fx.spawnSmoke(c.x + Math.cos(ang) * d, c.y + (Math.random() - .5) * 0.5, c.z + Math.sin(ang) * d, 0.9, 1.8, t, 4,
+          burn.spawnSmoke(c.x + Math.cos(ang) * d, c.y + (Math.random() - .5) * 0.5, c.z + Math.sin(ang) * d, 0.9, 1.8, t, 4,
             (Math.random() - .5) * 0.2, 0.05, (Math.random() - .5) * 0.2, 0.9);
         }
       }
@@ -357,15 +363,17 @@ export class IndoorBlaze {
     const a = r.avatar;
     if (this.sys.playerFire > 0 && a) {
       for (let n = this.sys.count(22 * dt); n > 0; n--) {
-        fx.spawnFlame(a.x + (Math.random() - .5) * 0.4, (a.y ?? 0) + 0.4 + Math.random() * 1.2, a.z + (Math.random() - .5) * 0.4, 0.25, 0.45, t, 0.55);
+        burn.spawnFlame(a.x + (Math.random() - .5) * 0.4, (a.y ?? 0) + 0.4 + Math.random() * 1.2, a.z + (Math.random() - .5) * 0.4, 0.25, 0.45, t, 0.55);
       }
     }
-    this.sys.kit?.render(fx, t);
+    this.sys.kit?.render(fx, t, burn);
     fx.glows.end();
     fx.decals.end();
     fx.setFires(fires, t);
     fx.flush(t);
-    fx.balance(dt);
+    burn.balance(dt);
+    const P = burn.particles();
+    if (P) for (let i = 0; i < 4; i++) { const at = fires[i]; if (at) P.fire(i, at.x, at.y, at.z, at.power); else P.fire(i, 0, 0, 0, 0); }
   }
 
   dispose() {

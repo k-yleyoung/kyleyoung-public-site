@@ -92,6 +92,22 @@ export function hydrantJet(P, rnd, x, y, z, floorY, time, dt, strength) {
   for (let i = some(5); i > 0; i--) foam(P, rnd, x + (rnd() - 0.5) * 3, floorY + 0.4 + rnd() * 2.6, z + (rnd() - 0.5) * 3, 0, 0.3, 0, time, 1.6 + rnd() * 1.6, 0.5, 1.9, floorY, 0.10, 0.03, 0.85);
 }
 
+/**
+ * A fire hose for `dt` seconds: the arc from (x, y, z) at (vx, vy, vz) that lands after `T` seconds comes apart into drops
+ * over its far half, bursts white on what it hits and leaves a mist round it.
+ */
+export function hoseWater(P, rnd, x, y, z, vx, vy, vz, T, floorY, time, dt) {
+  const q = share(P), some = rate => { const n = rate * dt * q; return Math.floor(n) + (rnd() < n % 1 ? 1 : 0); };
+  for (let i = some(120); i > 0; i--) {
+    const t = (0.4 + rnd() * 0.6) * T;
+    strand(P, rnd, x + vx * t, y + vy * t - 0.5 * G * t * t, z + vz * t, vx * 0.9 + (rnd() - 0.5) * 2.2, vy - G * t + (rnd() - 0.5) * 2.2, vz * 0.9 + (rnd() - 0.5) * 2.2, time - rnd() * dt, Math.max(0.2, T - t + 0.35), 0.012 + rnd() * 0.02, floorY, 0.36);
+  }
+  const hx = x + vx * T, hy = y + vy * T - 0.5 * G * T * T, hz = z + vz * T;
+  for (let i = some(34); i > 0; i--) foam(P, rnd, hx + (rnd() - 0.5) * 1.2, hy + (rnd() - 0.5) * 0.9, hz + (rnd() - 0.5) * 1.2, (rnd() - 0.5) * 5 - vx * 0.08, 0.8 + rnd() * 2.6, (rnd() - 0.5) * 5 - vz * 0.08, time - rnd() * dt, 0.6 + rnd() * 0.5, 0.18, 0.8 + rnd() * 0.5, floorY, 0.4);
+  for (let i = some(60); i > 0; i--) drop(P, rnd, hx, hy, hz, (rnd() - 0.5) * 7 - vx * 0.1, 0.5 + rnd() * 3, (rnd() - 0.5) * 7 - vz * 0.1, time - rnd() * dt, 1.6, floorY);
+  for (let i = some(7); i > 0; i--) foam(P, rnd, hx + (rnd() - 0.5) * 2, hy, hz + (rnd() - 0.5) * 2, (rnd() - 0.5) * 1.2, 0.5 + rnd() * 0.7, (rnd() - 0.5) * 1.2, time, 1.6 + rnd() * 1.4, 0.6, 2.2, floorY, 0.13, 0.03, 0.8);
+}
+
 /** Water pressed aside by something moving through it: from (x, z) outward along (ox, oz), carried along by (vx, vz). */
 export function sheet(P, rnd, x, level, z, ox, oz, vx, vz, time, power, size = 1) {
   const up = 1.1 + 2.6 * power, out = 1.2 + 3.2 * power, floorY = level - 0.05, air = 2 * up / G;
