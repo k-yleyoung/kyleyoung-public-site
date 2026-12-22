@@ -14,7 +14,7 @@ const world=await loadCityWorld(root.href,null,async u=>new Response(await readF
 const {course}=world,env=worldEnv(world);
 const raw=JSON.parse(await readFile(new URL('course.json',root)));
 const house=id=>course.buildings.find(b=>b.id===id);
-const homes=[50,82,94,95].map(house);
+const homes=[50,94,95].map(house);
 
 test('aerial estimates retain surveyed roofs, playable entrances and house uses',()=>{
   const local={...course};
@@ -34,6 +34,26 @@ test('aerial estimates retain surveyed roofs, playable entrances and house uses'
     fitAdamInfill(other);
     assert.equal(other.buildings[0],moved);
     assert.equal(other.buildings[1],seen);
+  }
+});
+
+test('the Tomahawk ranch follows its street photo: blue-grey walls, a deck to the front door and the measured drive',()=>{
+  const b=house(82);
+  assert.deepEqual(b.fit.streetReference.views,[5634]);
+  assert.equal(b.fit.adamContext,undefined);
+  assert.ok(exteriorAccess(b,env));
+  const {features}=b.fit,deck=features.find(f=>f.kind==='porch'),front=features.find(f=>f.kind==='door'&&f.face==='front');
+  assert.ok(deck.railing&&front.u>deck.u0&&front.u<deck.u1);
+  assert.equal(features.filter(f=>f.kind==='garage-door').length,1);
+  // The drive ends at the garage door, the pad lies at the back door.
+  const [x,z]=b.driveway.path.at(-1);
+  assert.ok(world.buildingAt(x+.5,z)===b);
+  assert.equal(b.entryWalks.length,1);
+  assert.ok(Math.hypot(b.entryWalks[0].path[0][0]-b.door[0],b.entryWalks[0].path[0][1]-b.door[1])<3);
+  for(const lod of ['near','far']){
+    const buf=new GeoBuffer(),result=buildBuilding(buf,b,{ground:(x,z)=>world.heightAt(x,z),lod,yardWorld:world});
+    assert.deepEqual(result.warnings,[]);
+    assert.ok(result.triangles>0&&result.triangles<=(lod==='near'?1500:60));
   }
 });
 
