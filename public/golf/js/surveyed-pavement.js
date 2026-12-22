@@ -1,6 +1,7 @@
 // Small mapped lots, curbs and painted markings share the streamed street mesh.
 import * as THREE from 'three';
 import { MAT } from './houses.js';
+import { outside } from './kerb-parking.js';
 
 const SURFACES = {
   asphalt: { tint: '#717277', mat: MAT.ASPHALT, lift: 0.064, paving: true },
@@ -25,6 +26,17 @@ export function planSurveyedPavement(course, add) {
     const z = row.poly.reduce((sum, p) => sum + p[1], 0) / count;
     add({ ...row, type: 'surveyed-pavement', x, z, paving: style.paving });
   }
+}
+
+/** Whether the boxes of two convex shapes share ground. */
+function meets(p, q) {
+  for (const k of [0, 1]) {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const v of p) { a = Math.min(a, v[k]); b = Math.max(b, v[k]); }
+    for (const v of q) { c = Math.min(c, v[k]); d = Math.max(d, v[k]); }
+    if (b <= c || d <= a) return false;
+  }
+  return true;
 }
 
 export function buildSurveyedPavement(buf, world, item) {
@@ -64,12 +76,23 @@ export function buildSurveyedPavement(buf, world, item) {
     drape(a, mid, c);
     drape(mid, b, c);
   }
-  const { poly, holes = [] } = item;
+  // The last `cuts` holes may cross the rim and each other (paving-clear.js): they are cut from the triangles instead.
+  const { poly } = item, all = item.holes ?? [], loose = item.cuts ?? 0;
+  const holes = all.slice(0, all.length - loose);
   const contour = poly.map(p => new THREE.Vector2(...p));
   const islands = holes.map(ring => ring.map(p => new THREE.Vector2(...p)));
   const faces = THREE.ShapeUtils.triangulateShape(contour, islands);
   const vertices = islands.length ? [contour, ...islands].flat().map(p => p.toArray()) : poly;
-  for (const [a, b, c] of faces) drape(vertices[a], vertices[b], vertices[c]);
+  if (!loose) for (const [a, b, c] of faces) drape(vertices[a], vertices[b], vertices[c]);
+  else {
+    const cuts = all.slice(-loose).flatMap(ring => THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(...p)), [])
+      .map(corners => corners.map(i => ring[i])));
+    for (const face of faces) {
+      let left = [face.map(i => vertices[i])];
+      for (const cut of cuts) left = left.flatMap(part => meets(part, cut) ? outside(part, cut) : [part]);
+      for (const part of left) for (let i = 2; i < part.length; i++) drape(part[0], part[i - 1], part[i]);
+    }
+  }
 
   if (item.material !== 'kerb') return;
   const edge = colour.map(c => c * 0.85);

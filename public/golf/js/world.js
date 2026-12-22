@@ -279,7 +279,7 @@ export class World {
     this._streetSurfaces = [
       ...(this.course.surveyedRoadSurfaces ?? []).map(sections => ({ poly: pavementPolygon(sections), surface: SURFACE.ROAD })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.traction === 'path')
-        .map(({ poly }) => ({ poly, surface: SURFACE.PATH })),
+        .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
       ...(this.course.frontagePavement ?? []).map(({ sections }) => ({ poly: pavementPolygon(sections), surface: SURFACE.PATH })),
       ...(this.course.features?.surveyedPavement ?? []).filter(row => row.driveable)
         .map(({ poly, holes }) => ({ poly, holes, surface: SURFACE.PATH })),
