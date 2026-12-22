@@ -19,6 +19,7 @@ const ENDING = {
 };
 const RETRY_SECONDS = 90;
 const LEND_REACH = 260; // m from a stop to a parked car the courier may lend you
+const PULL_OUT = 6; // m
 const OFFER_REACH = 3.4; // m on foot from a waiting rider or parcel
 const HEAT_AFTER = 7; // s from loading a hot parcel to the call about it
 const button = (text, onclick, { disabled = false, primary = false, label } = {}) =>
@@ -80,6 +81,8 @@ export class StreetJobs {
     this.lentCars = new Set();
     // In the scene from the start, so its programs are linked with the rest of the city's (program-warmup.js).
     if (this.available && roam.scene && roam.world) this.marker = new StreetJobMarker(roam.scene, roam.world);
+    // The routes too, while the loading screen is up: fares wait at their stops from the first minute.
+    if (this.available && roam.env && roam.world?.course) this.ready();
   }
 
   get active() { return !!this.run?.active; }
@@ -101,15 +104,25 @@ export class StreetJobs {
     return id === this.r.teePlan?.loanerId && (!!this.r.teeFavor?.unlocked || (this.run?.phase === 'pickup' && this.loaner?.id === id));
   }
 
-  /** The parked car nearest [x, z] that would do for a job, or null. */
+  /** The parked car nearest [x, z] that would do for a job and can pull out, or null. */
   spareCar(type, [x, z]) {
     let best = null, shortest = LEND_REACH;
     for (const v of this.r.vehicles.values()) {
       if (typeof v.id !== 'string' || !v.id.startsWith('park:') || v.driver || v.licence || v.foreignOwner || !streetJobVehicle(v, type)) continue;
       const far = metres(v, [x, z]);
-      if (far < shortest) { shortest = far; best = v; }
+      if (far < shortest && this.canPullOut(v)) { shortest = far; best = v; }
     }
     return best;
+  }
+
+  /** A car's length free ahead or behind, so a lent car is never boxed in by its neighbours. */
+  canPullOut(v) {
+    return [PULL_OUT, -PULL_OUT].some((ahead) => {
+      const x = v.x + Math.sin(v.heading) * ahead, z = v.z - Math.cos(v.heading) * ahead;
+      if (this.r.env.blocked(x, z, 1)) return false;
+      for (const other of this.r.vehicles.values()) if (other !== v && metres(other, [x, z]) < 2.6) return false;
+      return true;
+    });
   }
 
   /** On foot with no car of your own by the stop: the courier lends a parked one. */

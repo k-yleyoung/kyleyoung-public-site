@@ -108,14 +108,14 @@ export class CityGoals {
     this.r.on?.('tick', (dt) => this.watch(dt));
   }
 
-  /** Log a flight after half a minute in the air, and pay the club's purse when a round is left. */
+  /** Log a flight after twenty seconds in the air, and pay the club's purse when a round is left. */
   watch(dt) {
     const r = this.r;
     if (r.paused) return;
     if (r.flight?.active) {
       if (r.flight.state?.altitude > 25) this.air += dt;
     } else if (this.air) {
-      if (this.air >= 30) void this.town.update({ type: 'flight-log' });
+      if (this.air >= 20) void this.town.update({ type: 'flight-log' });
       this.air = 0;
     }
     if (r.player.mode === 'golf') {
@@ -292,7 +292,7 @@ export class CityGoals {
         };
         if (quiet) say(); else setTimeout(say, 4200);
       }
-      if (done.length && !quiet) this.nudge();
+      if (!quiet && done.some((goal) => goal.starter)) this.nudge();
       this.route = null;
     } catch {
       this.r.hud.toast('Goal progress could not be saved.', 'bad');

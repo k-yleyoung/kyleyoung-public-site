@@ -237,17 +237,20 @@ test('a knockout in a race stops the clock, and June lends the next car', () => 
   assert.equal(f.own.limit, rushTime(500, 1));
 });
 
-test('the police step ends when they lose you; an arrest sets it up again', () => {
+test('the police step gives a head start, ends when they lose you, and an arrest sets it up again', () => {
   const f = field(['caseys', 'shake', '']);
-  f.run(1);
+  f.run(8);
   assert.equal(f.r.heatState.level, 0, 'the call waits for a car');
   f.r.player.mode = 'vehicle';
   f.r.car = { kind: 'car', x: 0, z: 0, speed: 0 };
-  f.run(0.3);
+  f.run(8);
+  assert.equal(f.r.heatState.level, 0, 'and for the car to be rolling');
+  f.r.car.speed = 14;
+  f.run(6);
   assert.equal(f.r.heatState.level, 1);
   f.r.player.mode = 'down'; f.r.heatState.level = 0; f.run(0.3);
   assert.equal(f.calls.length, 0, 'being arrested is not getting away');
-  f.r.player.mode = 'vehicle'; f.run(0.3);
+  f.r.player.mode = 'vehicle'; f.run(6);
   assert.equal(f.r.heatState.level, 1);
   f.r.heatState.level = 0; f.run(0.1);
   assert.equal(f.calls.length, 1);

@@ -12,6 +12,7 @@ const STILL = 0.5; // m/s
 const RUSH_SPEED = 13; // m/s over the street route: brisk, not reckless
 const RUSH_SLACK = 16;
 const SECOND_TRY = 1.35;
+const ROLLING = 5; // s at speed before the police hear about the reel
 const COLOUR = '#e58f7b';
 const clock = (s) => Math.floor(Math.max(0, Math.ceil(s)) / 60) + ':' + String(Math.max(0, Math.ceil(s)) % 60).padStart(2, '0');
 
@@ -29,7 +30,7 @@ export class TapeField {
     const key = active.run + ':' + active.stage;
     if (this.key !== key) {
       this.key = key;
-      Object.assign(this, { taken: 0, limit: 0, left: 0, tries: 0, heated: false, lent: null });
+      Object.assign(this, { taken: 0, limit: 0, left: 0, tries: 0, heated: false, rolling: 0, lent: null });
     }
     return this;
   }
@@ -103,11 +104,15 @@ export class TapeField {
       r.sfx?.('pickup', 0.4);
       return;
     }
-    // 'shake': the call goes out once there is a car under you, and ends when they give up.
-    if (p.mode === 'down' || r.busted) { own.heated = false; return; }
+    // 'shake': the call goes out once you are rolling, and ends when they give up.
+    if (p.mode === 'down' || r.busted) { own.heated = false; own.rolling = 0; return; }
     if (!own.heated) {
-      if (p.mode !== 'vehicle' || !r.myVehicle() || r.myVehicle().kind === 'heli') return;
-      if (!r.heatState.level) r.chase?.reportCrime?.('robbery', p.x, p.z, 2, 1, { immediate: true });
+      const v = p.mode === 'vehicle' ? r.myVehicle() : null;
+      if (!v || v.kind === 'heli') { own.rolling = 0; return; }
+      // A head start: nobody calls it in until you are on the road.
+      if (Math.abs(v.speed) > 5) own.rolling += dt;
+      if (own.rolling < ROLLING && !r.heatState.level) return;
+      if (!r.heatState.level) r.chase?.reportCrime?.('robbery', p.x, p.z, 1.3, 1, { immediate: true });
       own.heated = r.heatState.level > 0;
       if (own.heated) r.hud.showNotice('Your car is on the police radio. Lose them.', 4);
       return;
@@ -124,7 +129,9 @@ export class TapeField {
       return { ...base, pos: [lent.x, lent.z], distance: far, detail: distanceText(far),
         text: step[1] === 'rush' ? 'Get in the marked car. The clock starts when you do.' : 'Get in the marked car. The police are looking for the reel.' };
     }
-    if (step[1] === 'shake') return r.heatState.level && r.chase?.getaway ? { ...r.chase.getaway(), title } : base;
+    if (step[1] === 'shake') {
+      return r.heatState.level && r.chase?.getaway ? { ...r.chase.getaway(), title } : p.mode === 'vehicle' && !own.heated ? { ...base, text: 'Drive. Somebody is about to call it in.' } : base;
+    }
     const at = this.place(step);
     if (!at) return base;
     const direct = Math.hypot(p.x - at[0], p.z - at[1]);
