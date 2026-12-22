@@ -23,6 +23,7 @@
 import { SURFACE } from './config.js';
 import { unitType, UNIT_TYPES } from './wanted.js';
 import { REACTION, reactionTo } from './combat-reaction.js';
+import { HIDE, pickCover } from './combat-tactics.js';
 
 export const CREW = Object.freeze({
   dismountSpeed: 1.1, // m/s: the cruiser must be about this slow
@@ -47,6 +48,11 @@ export const CREW = Object.freeze({
   fallen: 90, // s a downed officer stays where they fell after their unit has gone
   rearm: 2.6, // s to draw the sidearm after losing the weapon in hand
   limp: 0.45, // limping more than this, an officer no longer runs
+  shaken: 45, // health below this: back to the car, or to cover further off
+  move: [6, 11], // s in one place under fire before going round to another
+  blind: 2.5, // s without a line to the suspect before coming round
+  round: 0.3, // rad/s a flanker comes round while they have none, up to `farRound`
+  farRound: 2,
 });
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -78,7 +84,7 @@ function newOfficer(unitId, seat, type = 'patrol') {
     type, gun: seat === 0 && type !== 'tactical' ? 'pistol' : spec.weapon, health: CREW.health, down: false,
     reel: 0, reelFor: 0, reelAt: -Infinity, stagger: 0, // staggered: seconds left, how long, when it began, how far through (people.js)
     fell: 0, rise: 0, vx: 0, vz: 0, slide: 0, // off their feet: seconds left, getting up 0..1, carried along the blow
-    limp: 0, rearm: 0, hurt: null, canShoot: false, reach: Infinity, unit: unitId,
+    limp: 0, rearm: 0, hurt: null, up: false, hid: false, spot: null, spotAt: 0, spotFor: null, reloadProgress: 0, blind: 0, round: 0, canShoot: false, reach: Infinity, unit: unitId,
   };
 }
 
@@ -105,6 +111,8 @@ export class PoliceCrews {
     this.fallen = [];
     /** Optional rule from the pursuit controller: may officers fire at this suspect? */
     this.shootAt = null;
+    /** Parked cars near the suspect ({x, z, heading, length, width}, from the pursuit controller): cover, and in the way. */
+    this.parked = null;
     /**
      * Optional `(unit) => {x, z, call: true, urgent, level} | null`: the scene of a call for
      * service (wanted.js respondTo) a unit is on. Its crew gets out and checks the area.
@@ -369,7 +377,7 @@ export class PoliceCrews {
         if (s) {
           o.reach = Math.hypot(s.x - o.x, s.z - o.z);
           const free = s.shoot ?? this.shootAt?.(s) ?? false;
-          o.canShoot = o.drawn && !!free && !s.protected && !s.indoors;
+          o.canShoot = o.drawn && !!free && !s.protected && !s.indoors && o.speed < CREW.jog + 0.2; // not at a run
         }
     }
     o.stagger = o.reel > 0 ? 1 - o.reel / o.reelFor : 0;
@@ -418,10 +426,20 @@ export class PoliceCrews {
     else role = 'flank';
     // A chase never runs far from the car; a partner past the leash falls back to cover.
     if (role === 'chase' && fromCar > CREW.stay - 6) role = 'cover';
+    const fight = !!(s.shoot ?? this.shootAt?.(s)), shaken = o.health < CREW.shaken;
+    if (fight && shaken) role = 'cover';
     o.role = role;
-    o.drawn = role !== 'chase' || level > 1;
+    o.drawn = (role !== 'chase' || level > 1) && !s.calm;
+    o.hid = false;
+    if (!fight) o.blind = o.round = 0;
+    else if (role === 'flank' && o.blind > CREW.blind) o.round = Math.min(CREW.farRound, o.round + CREW.round * dt);
+    const spot = fight && onFoot && (role === 'flank' || shaken) ? this._hide(o, s, shaken, units, unit) : null;
     let tx = o.x, tz = o.z, pace = 0;
-    if (role === 'cover') {
+    if (spot) {
+      tx = spot.x;
+      tz = spot.z;
+      pace = Math.hypot(tx - o.x, tz - o.z) > 3 ? CREW.run : CREW.jog;
+    } else if (role === 'cover') {
       const spot = this._door(v, o.seat, 0.62, this._pt, hw);
       // Behind the open door: a little behind the hinge, toward the rear.
       const fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
@@ -437,7 +455,7 @@ export class PoliceCrews {
       const base = headingTo(v.x - s.x, v.z - s.z);
       // Alternate sides crew by crew, each further round and further out.
       const side = (o.seed + rank) & 1 ? 1 : -1;
-      const a = base + side * CREW.flankAngle * (level > 2 ? 1.25 : 1) * (1 + 0.35 * Math.floor(rank / 2));
+      const a = base + side * CREW.flankAngle * (level > 2 ? 1.25 : 1) * (1 + 0.35 * Math.floor(rank / 2)) + side * o.round;
       const r = CREW.flank * (level > 2 ? 1.4 : 1) + 1.5 * rank;
       tx = s.x + Math.sin(a) * r;
       tz = s.z - Math.cos(a) * r;
@@ -458,7 +476,29 @@ export class PoliceCrews {
       o.speed = 0;
       this._turn(o, face, dt);
     }
-    o.kneel = role === 'cover' && level > 2 && gap < 0.3;
+    o.hid = !!spot && gap < 0.45;
+    o.kneel = o.hid ? !o.up : !spot && role === 'cover' && level > 2 && gap < 0.3;
+  }
+
+  /**
+   * A parked car to fight from behind, kept until the suspect has moved round it or a while has passed; then another
+   * one, on a different side when there is one: they come round while the others fire. Null when there is none.
+   */
+  _hide(o, s, shaken, units, unit) {
+    if (!this.parked?.length) { o.spot = null; return null; }
+    const now = this.time ?? 0, from = o.spotFor;
+    if (from && o.hid && o.blind > CREW.blind) { o.spotAt = Math.min(o.spotAt, now); o.blind = 0; }
+    if (from && now < o.spotAt && Math.hypot(s.x - from.x, s.z - from.z) < HIDE.keep) return o.spot;
+    const taken = this._taken ??= [];
+    taken.length = 0;
+    for (const q of this.list) if (q !== o && q.spot && !q.down) taken.push(q.spot);
+    if (o.spot && from && now >= o.spotAt) taken.push(o.spot);
+    const next = pickCover(o, s, this.parked, taken, { near: shaken ? 16 : HIDE.near, blocked: (x, z) => this._blocked(x, z, units, unit) });
+    o.spot = next ?? (from && Math.hypot(s.x - from.x, s.z - from.z) < HIDE.keep ? o.spot : null);
+    o.spotFor = { x: s.x, z: s.z };
+    const [lo, hi] = CREW.move;
+    o.spotAt = now + lo + (((o.seed + Math.floor(now)) % 7) / 6) * (hi - lo);
+    return o.spot;
   }
 
   /**
@@ -499,6 +539,12 @@ export class PoliceCrews {
       const fx = Math.sin(v.heading), fz = -Math.cos(v.heading);
       const along = dx * fx + dz * fz, side = dx * fz * -1 + dz * fx;
       if (Math.abs(along) < this.half + 0.2 && Math.abs(side) < this.halfWidth + 0.22) return true;
+    }
+    for (const c of this.parked ?? []) {
+      const dx = x - c.x, dz = z - c.z;
+      if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
+      const fx = Math.sin(c.heading), fz = -Math.cos(c.heading);
+      if (Math.abs(dx * fx + dz * fz) < c.length / 2 + 0.25 && Math.abs(dz * fx - dx * fz) < c.width / 2 + 0.25) return true;
     }
     return false;
   }

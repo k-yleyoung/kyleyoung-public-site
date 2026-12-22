@@ -192,6 +192,20 @@ const SOUNDS = {
     const thump = Math.sin(2 * Math.PI * (32 + 60 * Math.exp(-t / 0.05)) * t) * Math.exp(-t / 0.22) * 1.2;
     return crack + blast + rumble + thump;
   }),
+  // Someone shouting two short words: a throat buzz through two vowel bands, falling at the end. No words to make out.
+  shout: (ctx) => synth(ctx, 0.62, 127, (t, w, s, r) => {
+    const second = t > 0.27, u = second ? t - 0.27 : t, span = second ? 0.33 : 0.22;
+    if (u > span) return 0;
+    const f = (second ? 205 : 180) * (1 + 0.16 * Math.sin(Math.PI * Math.min(1, u / span)) - 0.12 * (u / span));
+    s.p = ((s.p ?? 0) + f / r) % 1;
+    const throat = (1 - 2 * s.p) * 0.8 + w * 0.22, env = Math.sin(Math.PI * Math.min(1, u / span)) ** 0.6;
+    const band = (key, freq, q) => { // a two-pole resonance
+      const a = Math.exp(-Math.PI * freq / q / r), y = throat * (1 - a) * 2.2 + 2 * a * Math.cos(2 * Math.PI * freq / r) * (s[key] ?? 0) - a * a * (s[key + '2'] ?? 0);
+      s[key + '2'] = s[key] ?? 0;
+      return s[key] = y;
+    };
+    return (band('one', second ? 620 : 760, 6) + 0.7 * band('two', second ? 1050 : 1350, 8) + 0.25 * band('three', 2600, 10)) * env;
+  }),
   whoosh: (ctx) => synth(ctx, 0.3, 73, (t, w, s, r) => { s.b = (s.b ?? 0) + (w - (s.b ?? 0)) * pole(500 + 2500 * Math.sin(Math.PI * Math.min(1, t / 0.25)), r); return s.b * 2.4 * Math.sin(Math.PI * Math.min(1, t / 0.26)) ** 2; }),
   thud: (ctx) => synth(ctx, 0.22, 79, (t, w, s, r) => { s.l = (s.l ?? 0) + (w - (s.l ?? 0)) * pole(420, r); return s.l * 2.6 * Math.exp(-t / 0.035) + Math.sin(2 * Math.PI * (70 + 50 * Math.exp(-t / 0.02)) * t) * Math.exp(-t / 0.05) + 0.25 * w * Math.exp(-t / 0.004); }),
   clang: (ctx) => synth(ctx, 0.6, 83, (t, w) => w * Math.exp(-t / 0.002) + ring(t, [[880, 0.5], [1460, 0.45], [2510, 0.3], [3720, 0.2]], 0.12)),
@@ -365,7 +379,7 @@ export class CombatAudio {
     this.play('mag-drop', { gain: 0.3 / (1 + distance / 4), distance, wet: 0.06, rate: 0.9 + Math.random() * 0.2 });
   }
 
-  /** Close combat and throwing: 'whoosh' (a swing), 'thud' (a blunt blow), 'clang' (steel), 'spoon', 'clink', 'hiss'. */
+  /** Close combat and throwing: 'whoosh' (a swing), 'thud' (a blunt blow), 'clang' (steel), 'spoon', 'clink', 'hiss', 'shout'. */
   effect(name, distance = 0, gain = 0.5) {
     if (distance > 60) return;
     this.play(name, { gain: gain / (1 + distance / 6), distance, wet: name === 'hiss' ? 0.2 : 0.08, rate: 0.93 + Math.random() * 0.14 });

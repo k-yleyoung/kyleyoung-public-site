@@ -112,6 +112,36 @@ function muzzleBlocked(roam) {
   return (roam.blockedNow = near > 0.2 && lineBlocked(roam.footEnv ?? roam.env, o, o.map((v, k) => v + (d[k] / l) * near)) !== null);
 }
 
+/**
+ * Someone out of view is about to fire: what they shout, and for a moment a wedge at the edge of the screen on
+ * their side, which follows as the camera turns.
+ */
+export function warnFrom(roam, at, words = '') {
+  if (words) roam.hud?.showNotice?.(words, 1.8);
+  roam.combatFx?.audio?.effect?.('shout', Math.hypot(at[0] - roam.player.x, at[2] - roam.player.z), 0.7);
+  if (!roam.hud?.root || typeof document === 'undefined') return;
+  let el = roam.warnEl;
+  if (!el) {
+    el = roam.warnEl = document.createElement('div');
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;margin:-11px 0 0 -13px;border:13px solid transparent;border-top:0;border-bottom:22px solid #ffb43a;opacity:0;pointer-events:none;filter:drop-shadow(0 1px 3px #000a)';
+    roam.hud.root.append(el);
+  }
+  roam.warning = { x: at[0], z: at[2], until: roam.time + 1.7 };
+  turnWarning(roam);
+  roam.warnFade?.cancel();
+  roam.warnFade = el.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }, { opacity: 0 }], { duration: 1700 });
+}
+
+/** Every frame: keep that wedge on the shooter's side. */
+export function turnWarning(roam) {
+  const w = roam.warning;
+  if (!w) return;
+  if (roam.time > w.until) { roam.warning = null; return; }
+  const turn = Math.atan2(w.x - roam.player.x, roam.player.z - w.z) - roam.cam.yaw, s = roam.input?.surface;
+  roam.warnEl.style.transform = `rotate(${turn.toFixed(3)}rad) translateY(${-Math.round(0.34 * Math.min(s?.clientWidth || 800, s?.clientHeight || 600))}px)`;
+}
+
 /** The crosshair for a drawn gun: {gap: px, blocked}. What it opens to is where the rounds land. */
 export function crosshairNow(roam) {
   const w = drawnGun(roam), seat = roam.player.mode === 'vehicle';

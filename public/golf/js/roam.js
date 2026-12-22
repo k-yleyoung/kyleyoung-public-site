@@ -1268,6 +1268,7 @@ export class Roam {
       : p.mode === 'foot' && this.avatar.onGround;
     return { id: this.playerId, x: p.x, z: p.z, level: this.heatState.level, heading: v?.heading ?? p.heading,
       protected: p.protected || p.mode === 'golf' || p.mode === 'down', indoors: p.mode === 'interior', grounded,
+      calm: this.chase?.stars === 1 && !this.chase.weaponsFree && !cmb.isArmed(this.loadout), // one star, nothing in hand: officers keep theirs holstered
       inVehicle: !!v, speed: v ? Math.hypot(v.speed, v.lat ?? 0) : Math.hypot(this.avatar.vx, this.avatar.vz) };
   }
 
@@ -1525,6 +1526,7 @@ export class Roam {
     const cross = !canFire || this.paused || this.arms?.scope.on ? 'off'
       : p.mode === 'interior' ? (drawn && inside?.fray?.aimCam ? 'aim' : drawn && inside?.eyeLevel && !inside.night?.page ? 'dot' : 'off')
         : this.aiming || this.hipAim > 0 ? 'aim' : !w.melee && p.mode === 'foot' ? 'dot' : 'off';
+    gunplay.turnWarning(this);
     const mark = cross === 'aim' ? gunplay.crosshairNow(this) : null;
     this.hud.setCrosshair(cross, mark?.gap, mark?.blocked);
     const search = this.hadPoliceContact || this.systems.police.units.some((u) =>
