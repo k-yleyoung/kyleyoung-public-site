@@ -7,7 +7,8 @@ import { loadCityWorld } from '../../public/golf/js/world.js';
 import { crownStart, residentialCrownLookup } from '../../public/golf/js/residential-photo-trees.js';
 import { CROWN_REACH, MEASURED_REACH, ROADSIDE_UNKNOWN, SURVEYED_POLES, WALL_RETURNS, WOODS_GAPS, trueCrowns } from '../../public/golf/js/veg-crown-survey.js';
 
-const { leafAlbedo, woodsGrid } = await import('../../public/golf/js/veg-trees.js');
+const { crownFoot, leafAlbedo, woodsGrid } = await import('../../public/golf/js/veg-trees.js');
+const { SPECIES } = await import('../../public/golf/js/veg-species.js');
 const { Color } = await import('three');
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const city = () => loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -110,7 +111,14 @@ test('the measured tables hold each tree once, at a believable size', () => {
 });
 
 test('tall town trees fork low, woods hang to the ground, and no leaf is greener than the photos show', () => {
-  assert.ok(crownStart(10) >= 2.2 && crownStart(24) <= 4.2);
+  // Leaves in the photos of 2023 to 2026, not the bare branches of the survey's November flight.
+  assert.ok(crownStart(10) >= 1.7 && crownStart(24) <= 4.2);
+  const oak = SPECIES.find(s => s.id === 'pin-oak'), elm = SPECIES.find(s => s.id === 'american-elm');
+  for (const h of [6, 12, 20, 28]) {
+    assert.ok(crownFoot(oak, h) < crownFoot(elm, h) && crownFoot(elm, h) < h * .3, 'leaves start low at ' + h);
+    assert.ok(crownFoot(elm, h, { base: h * .5 }) < h * .35, 'a leafless profile does not lift the leaves');
+  }
+  assert.equal(crownFoot(oak, 9, { base: .9, colour: 0x32241f }), .9);
   const grove = Float32Array.from(Array.from({ length: 9 }, (_, i) => [i % 3 * 8, Math.floor(i / 3) * 8, 12, 4, 0]).flat());
   assert.ok(woodsGrid(grove, () => ({ town: false }))(8, 8));
   assert.ok(!woodsGrid(grove, () => ({ town: true }))(8, 8));

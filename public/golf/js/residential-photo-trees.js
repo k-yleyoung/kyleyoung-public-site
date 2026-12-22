@@ -36,10 +36,11 @@ const crownKey = (x, z) => `${x},${z}`;
 /** Least reach of a tree of 9 m and up, as a share of its height, in the survey's points (veg-crown-survey.js). */
 export const LEAST_REACH = .23;
 /**
- * Where a crown starts, in metres. In the survey's points the lowest leaves of 1,930 open-grown trees hang at 2.5 m on a
- * 10 m tree and only 4 m on a 24 m one: town trees fork low and spread, whatever their height.
+ * Where a crown's leaves start, in metres, read off a height scale on 36 open-grown trees in the street photos: 1.5 m on
+ * trees of 5 to 9 m, 2.2 m at 13 m, 3.3 m at 20 m. The laser survey says up to three metres more: it was flown on
+ * 20 November 2020 and saw bare branches, not the leaves that hang from them in summer.
  */
-export const crownStart = height => 1.5 + .1 * height;
+export const crownStart = height => .7 + .125 * height;
 // One fitted crown in sixteen is thinner than that: the points of its outer branches were counted with a neighbour's.
 // It gets the least reach, in its own proportions, and starts as low as other crowns do.
 const whole = rows => rows.map(row => {
