@@ -3,6 +3,7 @@
 export const WORLD_MODULES = [
   './map-files.js',
   './world.js',
+  './map-unpack.js',
   './phone-map.js',
   './gfx-environment.js',
   './local-tower.js',
