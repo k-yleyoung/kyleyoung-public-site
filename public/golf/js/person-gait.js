@@ -121,6 +121,13 @@ function footing(out, x, z, yaw, scale, floorAt, y) {
   return out;
 }
 
+const phaseOf = (gait, i) => (gait.phase + i * 0.5) % 1;
+function lift(foot, at) { foot.air = true; foot.u = 0; foot.lift = at; foot.clear = 0.035; foot.fromYaw = foot.yaw; foot.fromPitch = foot.pitch; }
+function restSpot(gait, i, rest, heading, scale, floorAt) {
+  const sign = i ? 1 : -1, across = sign * rest.width * scale, along = sign * rest.stagger * scale, c = Math.cos(heading), s = Math.sin(heading);
+  return footing(_spot, gait.x + across * c + along * s, gait.z + across * s - along * c, heading + sign * rest.toe, scale, floorAt, gait.y);
+}
+
 /**
  * Put both feet where they belong this frame and write them into `out` (two of People's foot
  * records, relative to each hip as gaitFoot does). `rest` describes a stand: half width, stagger
@@ -129,25 +136,19 @@ function footing(out, x, z, yaw, scale, floorAt, y) {
 export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0, width = 0.05 }) {
   const fresh = !gait.feet;
   const st = gait.feet ??= { L: newFoot(), R: newFoot(), time: gait.time, moving: false, floor: NaN, first: false, dx: 0, dz: 0, last: 0, still: 0, heading };
-  const feet = [st.L, st.R];
+  const feet = st.pair ??= [st.L, st.R];
   const c = Math.cos(heading), s = Math.sin(heading);
-  const at = (lateral, forward) => [gait.x + (lateral * c + forward * s) * scale, gait.z + (lateral * s - forward * c) * scale];
-  const restSpot = (side) => {
-    const sign = side ? 1 : -1;
-    const [x, z] = at(sign * rest.width, (side ? 1 : -1) * rest.stagger);
-    return footing(_spot, x, z, heading + sign * rest.toe, scale, floorAt, gait.y);
-  };
-  const place = (foot, spot) => { foot.x = spot.x; foot.z = spot.z; foot.y = spot.y; foot.yaw = spot.yaw; foot.slope = spot.slope; };
   const dt = clamp(gait.time - st.time, 0, 0.24);
   st.time = gait.time;
-  if (fresh) for (let i = 0; i < 2; i++) place(feet[i], restSpot(i));
+  if (fresh) for (let i = 0; i < 2; i++) {
+    const foot = feet[i], spot = restSpot(gait, i, rest, heading, scale, floorAt);
+    foot.x = spot.x; foot.z = spot.z; foot.y = spot.y; foot.yaw = spot.yaw; foot.slope = spot.slope;
+  }
 
   const speed = gait.speed ?? 0;
   const S = stanceShare(gait), L = gait.stride * scale;
   // The direction of travel, held through a stop.
   if (speed > 0.12) { st.dx = gait.side * c + gait.forward * s; st.dz = gait.side * s - gait.forward * c; }
-  const phaseOf = (i) => (gait.phase + i * 0.5) % 1;
-  const lift = (foot, at) => { foot.air = true; foot.u = 0; foot.lift = at; foot.clear = 0.035; foot.fromYaw = foot.yaw; foot.fromPitch = foot.pitch; };
   const moving = st.moving ? speed > 0.1 : speed > 0.2;
   if (dt > 0 && moving && !st.moving) {
     // Set off at once with the foot already in the air, else the one left behind.
@@ -161,7 +162,7 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
     if (!foot.air) lift(foot, S);
     foot.lift = S;
     gait.phase = (S + foot.u * (1 - S) + (lead ? 0.5 : 0) + 1) % 1;
-    for (let i = 0; i < 2; i++) feet[i].was = phaseOf(i);
+    for (let i = 0; i < 2; i++) feet[i].was = phaseOf(gait, i);
     st.first = true;
   }
   st.moving = moving;
@@ -170,7 +171,7 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
     const swing = feet[0].air ? 0 : 1, foot = feet[swing], stance = feet[1 - swing];
     if (foot.air && !stance.air) {
       const behind = -((stance.x - gait.x) * st.dx + (stance.z - gait.z) * st.dz) / scale;
-      const due = foot.lift + (1 - foot.lift) * clamp((behind - 0.04) / 0.38, 0, 1 - 0.45 * gait.run), late = due - phaseOf(swing);
+      const due = foot.lift + (1 - foot.lift) * clamp((behind - 0.04) / 0.38, 0, 1 - 0.45 * gait.run), late = due - phaseOf(gait, swing);
       if (late > 0 && late < 0.7) gait.phase = (gait.phase + Math.min(late, 2.4 * dt)) % 1;
     } else st.first = false;
   }
@@ -186,7 +187,7 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
   const clear = 0.02 + 0.03 * walk + 0.25 * gait.run + 0.14 * (gait.sprint ?? 0);
   const reachAhead = 0.3 - 0.03 * gait.run;
   if (dt > 0) for (let i = 0; i < 2; i++) {
-    const foot = feet[i], other = feet[1 - i], sign = i ? 1 : -1, phase = phaseOf(i);
+    const foot = feet[i], other = feet[1 - i], sign = i ? 1 : -1, phase = phaseOf(gait, i);
     const wrapped = phase < foot.was - 0.4; // the cycle turned over between two frames: touchdown
     foot.was = phase;
     if (!foot.air) {
@@ -206,10 +207,10 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
         if (go) lift(foot, phase > S && phase < S + 0.12 ? S - 0.012 : Math.min(phase, 0.86));
       } else if (!other.air) {
         // Standing: shuffle a foot home when the body has drifted or turned away from it.
-        const home = restSpot(i);
+        const home = restSpot(gait, i, rest, heading, scale, floorAt);
         const off = Math.hypot(foot.x - home.x, foot.z - home.z) / scale, twist = Math.abs(wrap(foot.yaw - home.yaw));
         const need = Math.max(off / loose, twist / 0.5);
-        const far = restSpot(1 - i);
+        const far = restSpot(gait, 1 - i, rest, heading, scale, floorAt);
         const rival = Math.max(Math.hypot(other.x - far.x, other.z - far.z) / scale / loose, Math.abs(wrap(other.yaw - far.yaw)) / 0.5);
         if (need > 1 && need >= rival) lift(foot, 0);
       }
@@ -238,7 +239,7 @@ export function stepFeet(out, gait, heading, scale, floorAt, { rest, balance = 0
           fx += fix * c * Math.abs(gait.side); fz += fix * s * Math.abs(gait.side);
         }
         spot = footing(_spot, gait.x + fx + lateral * c * scale, gait.z + fz + lateral * s * scale, heading + sign * 0.09, scale, floorAt, gait.y);
-      } else spot = restSpot(i);
+      } else spot = restSpot(gait, i, rest, heading, scale, floorAt);
       // Close the same share of the remaining gap that the eased swing would, so a change of mind
       // mid-step bends the path instead of jumping.
       const quick = moving ? 1 - 0.28 * gait.run : 1, e0 = smooth(before ** quick), e1 = smooth(foot.u ** quick), part = e1 >= 1 ? 1 : (e1 - e0) / Math.max(1e-4, 1 - e0);
