@@ -68,14 +68,14 @@ def rings(m, x0, z0, least=9):
         if len(q) > 2: out.append((area, q, [h for h in (to(c2, .35) for c2 in holes if cv2.contourArea(c2) / (PX * k) ** 2 > 1.4) if len(h) > 2]))
     return out
 def main(only=None):
-    lots = load('keep'); D = load('packed'); lines = load('walklines'); kerb = load('kerbside'); walks = Near([w['path'] for w in lines] + kerb['mapped']); mapped = Near(city.M['walks']); former = Near([strip(p, [1.9] * len(p)) for p in kerb['former']]); strips = Near([strip(w['path'], [(w['width'] or 1.35) + .15] * len(w['path'])) for w in lines]); was = Near([strip(s, [1.6] * len(s)) for s in D['sidewalks']]); hand = [r['poly'] for r in city.M['rows'] if r['material'] in ('asphalt', 'concrete', 'gravel')]
+    lots = load('keep'); D = load('packed'); lines = load('walklines'); kerb = load('kerbside'); walks = Near([w['path'] for w in lines] + kerb['mapped']); mapped = Near(city.M['walks']); strips = Near([strip(w['path'], [(w['width'] or 1.35) + .15] * len(w['path'])) for w in lines]); was = Near([strip(s, [1.6] * len(s)) for s in D['sidewalks']]); hand = [r['poly'] for r in city.M['rows'] if r['material'] in ('asphalt', 'concrete', 'gravel')]
     around = Near([l['poly'] for l in lots] + hand + [l['inner'] + l['outer'][::-1] for l in D['lanes']] + [strip(d['path'], d['widths']) for d in D['drives']]); order = sorted(range(len(lots)), key=lambda i: (lots[i]['c'][0] // 256, lots[i]['c'][1] // 256)); out = {}; n = {'filled': 0, 'cut': 0, 'gone': 0}; sums = [0., 0.]
     for i in order:
         L = lots[i]; p = np.array(L['poly'], float)
         if only and not (only[0] < L['c'][0] < only[2] and only[1] < L['c'][1] < only[3]): continue
         x0, z0 = np.floor(p.min(0) - 6); x1, z1 = np.ceil(p.max(0) + 6); w, h = int((x1 - x0) * PX), int((z1 - z0) * PX); s, P, B, g, b = layers(x0, z0, w, h)
         A = fill(np.zeros((h, w), np.uint8), [L['poly']], x0, z0); fill(A, L['holes'], x0, z0, 0); A0 = A.copy()
-        gone = fill(np.zeros((h, w), np.uint8), former(x0, z0, x1, z1), x0, z0); K = (np.isin(s, (8, 9)) | (s == 7) & (gone == 0)).astype(np.uint8); fill(K, [q for q in mapped(x0, z0, x1, z1) if not gone[min(h - 1, max(0, int((np.mean(q, 0)[1] - z0) * PX))), min(w - 1, max(0, int((np.mean(q, 0)[0] - x0) * PX)))]], x0, z0); fill(K, [q for q in around(x0, z0, x1, z1) if q is not L['poly']], x0, z0); grass = (P < 100) & (B > 78) & (g > (6 if L['off'] else 2));   # greener than concrete, which looks warmer with the leaves off
+        K = np.isin(s, (7, 8, 9)).astype(np.uint8); fill(K, mapped(x0, z0, x1, z1), x0, z0); fill(K, [q for q in around(x0, z0, x1, z1) if q is not L['poly']], x0, z0); grass = (P < 100) & (B > 78) & (g > (6 if L['off'] else 2));   # greener than concrete, which looks warmer with the leaves off
         a = axis(L['poly'])
         # the tracer left a walk open where it, or the street kit, thought it was; that ground belongs to the lot again, the walk is cut anew below
         old = fill(gone, was(x0, z0, x1, z1), x0, z0); A[(old > 0) & (A == 0) & (K == 0) & ~grass & (cv2.dilate(A, np.ones((7, 7), np.uint8)) > 0)] = 1

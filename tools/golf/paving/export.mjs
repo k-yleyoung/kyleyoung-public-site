@@ -17,13 +17,10 @@ for (const t of tiles) {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = world.streetSurfaceAt(t.x0 + (i + .5) / 3, t.z0 + (j + .5) / 3);
   const f = `s${n++}.bin`; writeFileSync(`${out}/${f}`, a); kept.push({ ...t, w, h, raster: f });
 }
-// The slabs the road map asks for at the kerb are listed too (kerbside.py looks beside them); the surfaces above are without.
-const { roads } = c; c.roads = roads.map(({ bareSides, ...road }) => road);
 const items = []; for (const list of planStreets(world, () => 'k').values()) for (const it of list) {
   if (it.type === 'sidewalk') items.push(it.corners.map(p => p.map(r2)));
   else if (it.type === 'pavement') items.push(pavementPolygon(it.sections).map(p => p.map(r2)));
 }
-c.roads = roads;
 const kerbs = []; for (const list of planStreets(world, () => 'k').values()) for (const it of list) if (it.type === 'kerb') kerbs.push([it.a, it.b, it.half, it.sides ?? [-1, 1]]);
 writeFileSync(`${out}/world.json`, JSON.stringify({ tiles: kept, bounds: world.bounds,
   buildings: c.buildings.map(b => ({ id: b.id, kind: b.kind, name: b.name, poly: b.poly, front: b.front, venue: b.venue, fit: !!b.fit?.streetReference, seen: b.style?.source === 'seen',

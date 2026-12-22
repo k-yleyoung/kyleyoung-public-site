@@ -18,7 +18,7 @@ const treesNear = (x, z, r) => { const o = []; for (let i = Math.floor((x - r) /
 const area = p => p.reduce((a, [x, z], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * z; }, 0) / 2;
 /** A gap in a lot that is parked cars, not lawn: small, or paving-toned through much of it. */
 const cars = h => { const m = Math.abs(area(h)); if (m <= 14) return !buildingAt(...h[0]); if (m > 160) return false; const xs = h.map(p => p[0]), zs = h.map(p => p[1]); let n = 0, v = 0; for (let x = Math.min(...xs); x < Math.max(...xs); x += .4) for (let z = Math.min(...zs); z < Math.max(...zs); z += .4) if (inside(x, z, h)) { if (S(x, z) === 9 || buildingAt(x, z)) return false; n++; v += P(x, z) > .5 || L(x, z) > 205 || L(x, z) < 62 ? 1 : 0; } return n > 0 && v / n > .3; };
-const stat = {}, tick = k => { stat[k] = (stat[k] ?? 0) + 1; };
+const stat = {}, tick = (k, n = 1) => { stat[k] = (stat[k] ?? 0) + n; };
 const per = (path) => path.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
 /** Slide or narrow a strip until it clears walls, trees and the far road; null when it cannot. */
 export function clearStrip(path, widths, min, skip = 1) {

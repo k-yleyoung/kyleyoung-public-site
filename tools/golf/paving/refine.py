@@ -1,5 +1,5 @@
 """Puts every sidewalk on the pale line the aerial shows and measures how wide it is. packed.json, newwalks.json,
-lanewalks.json, kerbside.json and hand-walks.json -> walklines.json: { path, width, was } for each, `was` being its place in packed.json's list or -1.
+lanewalks.json and hand-walks.json -> walklines.json: { path, width, was } for each, `was` being its place in packed.json's list or -1.
 A line moves only where a pale band as wide as a walk is seen beside it, darker ground on both its sides."""
 import json, os, numpy as np, cv2
 import city, tidy
@@ -46,7 +46,7 @@ def street(p):
     for q in p: t = np.clip(((q - a) * d).sum(1) / np.maximum((d ** 2).sum(1), 1e-9), 0, 1); v = np.hypot(*(q - a - d * t[:, None]).T) - SEG[:, 4]; k = int(v.argmin()); e.append((float(v[k]), int(SEG[k, 5])))
     e.sort(); v, k = e[len(e) // 2]; return round(v, 2), ROADS[k].get('name') or ROADS[k]['kind']
 def main():
-    D = json.load(open(city.W + '/packed.json')); hand = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand-walks.json'))); no = np.array(hand['none']); L = [(s, i) for i, s in enumerate(D['sidewalks'])] + [(w, -1) for w in [w for w in hand['laid'] if isinstance(w, list)] + json.load(open(city.W + '/kerbside.json'))['walks']] + [(w['path'], -1) for f in ('lanewalks', 'newwalks') for w in json.load(open(f'{city.W}/{f}.json'))]; out = [None] * len(L); moved = []; ws = []
+    D = json.load(open(city.W + '/packed.json')); hand = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand-walks.json'))); no = np.array(hand['none']); L = [(s, i) for i, s in enumerate(D['sidewalks'])] + [(w, -1) for w in [w for w in hand['laid'] if isinstance(w, list)] + hand['seen']] + [(w['path'], -1) for f in ('lanewalks', 'newwalks') for w in json.load(open(f'{city.W}/{f}.json'))]; out = [None] * len(L); moved = []; ws = []
     for i in sorted(range(len(L)), key=lambda i: (L[i][0][0][0] // 256, L[i][0][0][1] // 256)):
         path, was = L[i]; q, d, n, length = sample(path); B = across(q, d, n); R = ridge(B); at = track(R); see = R[np.arange(len(at)), at]; seen = see > 7; o = np.where(seen, O[at], np.nan)
         if seen.mean() < .35 or len(q) < 3: out[i] = {'path': path, 'width': None, 'was': was, 'seen': round(float(seen.mean()), 2), 'pale': round(float(np.median(see)), 1), 'road': street(q)}; continue

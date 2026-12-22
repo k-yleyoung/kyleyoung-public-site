@@ -8,6 +8,7 @@
 #                            of roads, walls and trees, and gives the houses no photo shows a likely drive (likely.mjs)
 #    sidewalk.py, lanewalk.py  pale lines along the streets that no row has yet
 #    kerbside.py, refine.py    each sidewalk where the aerial shows it, as wide as it is, none where there is none (hand-walks.json)
+#    parts.py                  proposes walks that show only in stretches, to be looked at (hand-walks.json, "seen")
 #    join.py                   the gaps in a sidewalk where a tree or a drive hides it
 #    tidy.py                   fills what parked cars and shadows bit out of a lot, cuts it back at the lawn beside a sidewalk
 #    pack.mjs, shade.py        the same trimming for the tidied lots; parking lanes that were only a tree's shade
