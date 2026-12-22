@@ -693,3 +693,24 @@ test('Traffic: snapshot and applySnapshot reproduce the cars exactly; bad snapsh
     assert.deepEqual(view(b), keep);
   }
 });
+
+test('every car keeps the fields it was made with, in one order, so the step stays optimised', () => {
+  const make = Traffic.prototype._newCar, born = new Map();
+  Traffic.prototype._newCar = function (...a) { const car = make.apply(this, a); born.set(car.id, Object.keys(car).join()); return car; };
+  try {
+    const traffic = new Traffic(lanes, { rng: seeded(5), maxCars: 20 }), met = new Set();
+    for (let i = 0; i < 60 * 60; i++) {
+      // Somebody stands in front of one car after another, and now and then a siren comes up behind.
+      const c = traffic.cars[(i / 300 | 0) % traffic.cars.length], fx = Math.sin(c.heading), fz = -Math.cos(c.heading);
+      traffic.setObstacles(i % 300 < 200 ? [{ x: c.x + 9 * fx, z: c.z + 9 * fz, r: 0.45, speed: 0 }] : []);
+      traffic.setSirens?.(i % 900 > 700 ? [{ x: c.x - 25 * fx, z: c.z - 25 * fz, fx, fz, heading: c.heading, speed: 14, siren: true, length: 4.8, width: 1.9, r: 2.4 }] : []);
+      traffic.step(1 / 60);
+      for (const car of traffic.cars) met.add(car);
+    }
+    assert.ok(met.size >= 20);
+    assert.equal(new Set(born.values()).size, 1, 'one order of fields for all');
+    for (const car of met) assert.equal(Object.keys(car).join(), born.get(car.id));
+  } finally {
+    Traffic.prototype._newCar = make;
+  }
+});
