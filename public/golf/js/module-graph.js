@@ -310,6 +310,8 @@ export const CITY_MODULES = [
   './worldview.js',
   './tiles.js',
   './program-warmup.js',
+  './program-guard.js',
+  './linear-frame.js',
   './fire-fx.js',
   './hud.js',
   './hud-dialog.js',
