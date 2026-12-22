@@ -93,11 +93,13 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
   const panels = items.filter(i => i.type === 'surveyed-yard' && i.feature.source === PHOTO_SOURCE);
   assert.ok(panels.length >= rows.PHOTO_FENCES.length);
   for (const p of panels) assert.equal(fixtureType(p), p.feature.kind === 'board-fence' ? 'fence' : null);
-  for (const [list, open] of [[rows.PHOTO_FENCES, .6], [rows.PHOTO_WALLS, .6]]) for (const [id, photo, , , height, x0, z0, x1, z1] of list) {
+  for (const [list, open] of [[rows.PHOTO_FENCES, .6], [rows.PHOTO_WALLS, .6]]) for (const [id, photo, , , height, x0, z0, x1, z1, lot] of list) {
     assert.ok(byId.get(id)?.fit?.features?.some(f => f.photo === photo), `${photo} on ${id}`);
     for (let t = 0; t <= 1; t += .125) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-      assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
+      // `lot`: round a paved yard the fence stands on its paving, well back from every road, so off walks and mouths of drives.
+      if (lot) for (const [dx, dz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) assert.notEqual(world.streetSurfaceAt(x + dx, z + dz), SURFACE.ROAD, `${photo} ${x},${z} at the road`);
+      else assert.ok(![SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)), `${photo} ${x},${z}`);
       assert.ok(!world.buildingAt(x, z), `${photo} ${x},${z}`);
     }
     if (list === rows.PHOTO_WALLS && height < .35) continue;
