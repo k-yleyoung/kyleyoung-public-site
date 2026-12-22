@@ -48,12 +48,6 @@ const REVISED = new Map([
       { kind: 'dormer', face: 'back', pos: [223.87, 687.15], style: 'gable', w: 1.7, wallHeight: 1.1, rise: .9 },
       { kind: 'window', style: 'double-hung', face: 'back', u: .15, w: 1.5, y: 3.4, h: 1.3, panes: [2, 2], shutters: '#383c40', gable: true },
       { kind: 'window', style: 'double-hung', face: 'back', u: .15, w: 1.6, y: .8, h: 1.4, panes: [2, 2] }] }],
-  // Jackson Street: a bay on the upper floor and a brick chimney up the outside of the same wall. Fitted here, after the
-  // survey alignment, which leaves a home that already has a fit on its older outline.
-  [985554065, { views: [54], add: [
-    { kind: 'window', style: 'bay', face: 'right', u: .31, w: 2.5, h: 2, y: 3.4 },
-    ...[[.14, 5.3], [.48, 5.3], [.7, 5.3], [.48, 2.5], [.7, 1.4]].map(([u, y]) => ({ kind: 'window', style: 'double-hung', face: 'right', u, w: .8, h: 1.35, y })),
-    { kind: 'chimney', pos: [-625.85, 1664.9], w: .85, d: .6, datum: 227.86, height: 10.6, material: 'brick', colour: '#8d5a48' }] }],
   // Cream vertical boards round the garage, brown brick at the windows (it was all brick).
   [341, { views: [101, 104],
     style: { wall: 'siding', wallColour: '#cbc3b5' },
@@ -64,12 +58,6 @@ const REVISED = new Map([
     parts: sections(-3.12, 228.13, [-208.87, 872.77, 11.4, 9.9, 4.6, 6.45], [-207.79, 882.79, 9.2, 8.9, 3.5, 5.3]),
     keep: f => f.kind !== 'chimney',
     add: [stack([-207.53, 886.9], 228.13, 6.6, '#7a5646', 1, 1.7)] }],
-  // Low grey cottage: a gabled porch across the left half, picket rails, dark shutters at the right.
-  [430033081, { views: [64],
-    style: { porch: 'none', roofColour: '#53585b', shutters: null, columns: 0 },
-    parts: sections(-1.588, 233.84, [-621.72, 1294.62, 13.1, 7.9, 2.6, 4.15], [-620.15, 1292.99, 5.3, 4.7, 2.6, 3.8, 'gable', 'd']),
-    outline: [[-615.11, 1298.45], [-628.2, 1298.68], [-628.34, 1290.78], [-617.54, 1290.59], [-617.52, 1292.09], [-615.22, 1292.05]],
-    add: [porch(.17, .59, 2.2, 'gable', 3, { roofRise: 1.1, gableFill: true, gableColour: '#b7c1c4', gableMaterial: 'siding', colour: '#eeeeea', postWidth: .16, railing: true, stepSide: 'left' }), kitDoor(.24, '#eeeeea', .4), triple(.43, 2.1, .8, 1.35), sash(.8, .9, '#3f4a4c', .85, 1.3), ...lights('left', [.4], .9), ...lights('right', [.3, .7], .9), ...lights('back', [.2, .5, .8], .9)] }],
   // Steep-gabled entry standing out of the front of a small tan cottage, paired sash at the left.
   [655242324, { views: [179],
     parts: sections(-1.58, 238.87, [-230.85, 1370.98, 8.8, 8, 3.1, 5.3], [-229.88, 1367.92, 3.4, 4.3, 3, 4.4, 'gable', 'd']),
@@ -79,13 +67,6 @@ const REVISED = new Map([
   // Tan board walls (they were ochre).
   [581, { views: [5246],
     style: { wallColour: '#c8aa8d', trim: '#b9a184', roofColour: '#847a6f' } }],
-  // White house under a pale metal hip roof, picket-railed porch under it at the left, garage door with arched lights.
-  [187596463, { views: [64],
-    style: { porch: 'none', garage: { type: 'none' }, roofColour: '#c0c4c5', roofMaterial: 'metal', wallColour: '#ebebe7', details: [] },
-    parts: sections(-1.588, 233.63, [-605.7, 1294.28, 10.2, 8, 2.95, 4.35, 'hip'], [-605.79, 1289.28, 10.2, 2.8, 2.4, 3, 'shed', 'w', { eaves: [3.0, 2.4] }]),
-    outline: [[-600.54, 1298.19], [-610.73, 1298.37], [-610.91, 1288.17], [-606.11, 1288.09], [-606.07, 1290.29], [-600.67, 1290.19]],
-    fit: { roofOutline: [[-600.54, 1298.19], [-610.73, 1298.37], [-610.91, 1288.17], [-600.72, 1287.99]] },
-    add: [porch(0, .53, 2.2, 'main', 3, { surveyedSupports: true, eave: 2.4, datum: 233.6, colour: '#eeeeea', postWidth: .14, railing: true, deckColour: '#a5a29a', stepAt: .2 }), overhead(.78, 2.7, 2.1, 'front', '#eeeeea', { windows: 4 }), kitDoor(.38, '#eeeeea', .5), pair(.17, 1.7, .85, 1.35), sash(.36, .9, '#8f9492', .9, 1.25, 'right'), sash(.8, .8, '#8f9492', .9, 1.2, 'right'), ...lights('left', [.3, .7]), ...lights('back', [.25, .55, .8])] }],
   // White siding round the gable end and the garage doors; brown brick only at the two ends of the front.
   [850, { views: [2339],
     style: { wall: 'siding', wallColour: '#e4e6e6', roofColour: '#9a8a7c' },
@@ -159,9 +140,6 @@ const REVISED = new Map([
   // Grey-brown shingles.
   [342, { views: [96],
     style: { roofColour: '#807f7a' } }],
-  // Weathered grey-brown shingles.
-  [743446890, { views: [56],
-    style: { roofColour: '#8f8b86' } }],
   // The Springhill end: a full porch under the main gable on brick piers with tapered white columns.
   [909, { views: [5372],
     outline: [[-305.96, 1159.2], [-295.66, 1159.3], [-295.3, 1138.0], [-304.1, 1137.8], [-304.2, 1144.2], [-305.8, 1144.2]],
