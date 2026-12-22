@@ -239,7 +239,7 @@ export class September11 {
     this.fireballs = []; this.debris = []; this.emitAcc = 0; this.elapsed = 0; this.bannerKey = '';
     if (this.planeNorth) this.planeNorth.visible = false;
     if (this.planeSouth) this.planeSouth.visible = false;
-    if (this.banner) this.banner.style.display = 'none';
+    if (this.banner) { this.banner.style.display = 'none'; this.banner.className = 'city-banner'; }
   }
 
   clearEffects() {
@@ -489,11 +489,11 @@ export class September11 {
     else if (t < T.end) { key = 'fallN'; text = '10:28 AM · The North Tower collapses'; }
     if (key !== this.bannerKey && key) {
       this.bannerKey = key; this.banner.textContent = 'September 11, 2001 · ' + text;
-      this.banner.style.display = 'block';
+      this.banner.style.display = 'block'; this.banner.className = 'city-banner on';
     }
     if (t >= T.end) {
       this.active = this.shared = false; this.finished = true;
-      this.banner.style.display = 'none';
+      this.banner.style.display = 'none'; this.banner.className = 'city-banner';
       if (this.planeNorth) this.planeNorth.visible = false;
       if (this.planeSouth) this.planeSouth.visible = false;
       this.scheduleNext();
