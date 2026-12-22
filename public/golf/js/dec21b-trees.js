@@ -857,7 +857,7 @@ export const REFITTED_TREES = [
   [2954, [1170.5,2005.5,12.37,4.5], [1170.5,2005.5,12,3.8,1], 'red-cedar'],
   [272, [-155.5,-357.5,12.07,3], [-155.5,-357.5,11,2.6,1], 'pine'],
   [212, [399.5,1792.5,8.56,1.5,1], [403.5,1792.4,4.3,2.6]],
-  [4605, [-1097.5,1741.5,5.13,2.5], [-1097.5,1741.5,6,3.2], 'crabapple'], // the huge bush on the Sunset Avenue bend: SHRUB_CROWNS
+  [4605, [-1097.5,1741.5,5.13,2.5], [-1097.5,1741.5,6,3.2], 'callery-pear'], // the huge bush on the Sunset Avenue bend, closed to the grass: SHRUB_CROWNS
 ];
 
 /** Real trees the survey has no return for: [photos, row, species]. */
@@ -868,7 +868,7 @@ export const MISSED_TREES = [
 ];
 
 /** Crowns that reach the grass: a treeCrownProfiles row [x, z, height, radius, major, minor, angle, base, colour] for a tree above. */
-export const SHRUB_CROWNS = [[-1097.5, 1741.5, 6, 3.2, 3.3, 3, 20, .12, 0x3f5f2f]];
+export const SHRUB_CROWNS = [[-1097.5, 1741.5, 6, 3.2, 3.4, 3.1, 20, -.7, 0x3a562b]];
 
 /**
  * Downtown sidewalk trees that other modules placed: the photos show columnar pears, narrow and pointed on a short
