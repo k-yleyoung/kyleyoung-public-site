@@ -142,6 +142,7 @@ export class TouchControls {
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
     add('horn', 'Horn', false);
+    add('emote', 'Emote', false);
     add('camera', 'Camera', false).setAttribute('aria-label', 'Change driving camera');
     add('beams', 'High beams', false, this.box).setAttribute('aria-pressed', 'false');
     add('fire', 'Punch', true, this.combat);
@@ -294,7 +295,8 @@ export class TouchControls {
     show('brake', inVehicle);
     show('handbrake', steerOnly);
     show('horn', steerOnly);
-    show('camera', steerOnly || mode === 'interior');
+    show('emote', mode === 'foot' && this.emotes === true);
+    show('camera', steerOnly || mode === 'interior' || mode === 'rider');
     const cameraName = mode==='interior' ? 'Change indoor camera' : plane ? 'Change flight camera' : 'Change driving camera';
     if (this.buttons.camera.getAttribute('aria-label') !== cameraName) this.buttons.camera.setAttribute('aria-label',cameraName);
     setLabel(this.buttons.handbrake, plane ? 'Slow' : 'Handbrake');
@@ -305,7 +307,7 @@ export class TouchControls {
     if (prompt) setLabel(this.buttons.interact, prompt);
     setLabel(this.buttons.gas, heli || plane ? 'Up' : 'Gas');
     setLabel(this.buttons.brake, heli || plane ? 'Down' : 'Brake / Reverse');
-    this.base.hidden = mode === 'down' || mode === 'golf';
+    this.base.hidden = mode === 'down' || mode === 'golf' || mode === 'rider';
   }
 
   /**

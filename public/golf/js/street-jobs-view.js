@@ -444,6 +444,7 @@ export class StreetJobs {
       const result = await r.wallet.updateTown(action);
       if (result.status !== 'street-job-paid') return;
       r.hud.setCash(r.wallet.cash);
+      r.emit?.('job-paid', { delta: result.delta }); // crew riding along earn too (together.js)
       const { plan } = this.run;
       const title = plan.name;
       if (plan.type === 'ride') {

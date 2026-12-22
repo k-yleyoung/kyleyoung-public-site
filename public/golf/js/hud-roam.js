@@ -57,6 +57,8 @@ const CITY_CONTROLS = [
   ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'Camera'],
   ['Left / hazards / right', 'Z / X / C', 'LB / both bumpers / RB', 'Signal buttons below the speedometer'],
   ['Horn', 'B', 'Press left stick', 'Horn'],
+  ['Ride in another player’s car', 'E beside a seat; accelerate to take the wheel once it is free', 'Y beside a seat', 'Tap Ride'],
+  ['Emotes / answer a race', 'Y, then 1–6', 'Keyboard only', 'Emote, near another player'],
   ['High beams / automatic headlights', 'L', 'View / Select', 'High beams'],
   ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude.'],
   ['Helicopter', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
@@ -457,7 +459,9 @@ export class RoamHud {
     if (turn?.pos && Number.isFinite(turn.heading))
       marks.push({ kind: 'turn', pos: turn.pos, heading: turn.heading, priority: 1.5 });
     for (const p of peers) {
-      if (Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: 1 });
+      // My crew stay on the rim when they are further off (together.js); others show inside the map only.
+      if (p.crew || Math.hypot(p.x - x, p.z - z) < radius) marks.push({ kind: 'peer', pos: [p.x, p.z], colour: p.color, mark: '', priority: p.crew ? 1.2 : 1 });
+      if (p.marked) marks.push({ kind: 'job', pos: p.marked, colour: p.color, mark: '', priority: 1.1 });
     }
     drawMinimap(this.mapCanvas, this.worldMap, this.course, marks, this.mapLabels,
       x, z, heading, camYaw, radius, job?.route, job?.navigation, job?.colour);
