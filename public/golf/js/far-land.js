@@ -212,7 +212,7 @@ export function farLandGeometry(tiles, heightAt, woods) {
   };
   const playable = tiles.filter(t => !t.scenic);
   const bordering = t => playable.some(p => p.x0 <= t.x1 && p.x1 >= t.x0 && p.z0 <= t.z1 && p.z1 >= t.z0);
-  const axis = (a, b, step) => { const out = []; for (let v = a; v < b - step / 4; v += step) out.push(v); out.push(b); return out; };
+  const axis = (a, b, step) => { const out = [a]; for (let v = a + step; v < b - step / 4; v += step) out.push(v); out.push(b); return out; };
   for (const { strip, tiles: land, woods: hulls } of [...blocks.values()].sort((a, b) => a.key - b.key)) {
     if (strips.at(-1)?.strip !== strip) { strips.push({ strip, parts: [], from: drawn, to: drawn }); opened = drawn; }
     for (const t of land) {
