@@ -136,16 +136,17 @@ export class PoliceHud {
     const canvas = this.hud.mapCanvas;
     if (!chase || !canvas || !(chase.stars > 0 || chase.heli || chase.remote?.by.size)) return;
     const g = canvas.getContext('2d');
-    const size = canvas.clientWidth || 168;
-    const width = canvas.width;
-    const R = size / 2;
-    const k = R / radius;
+    const W = canvas.clientWidth || 216;
+    const H = canvas.clientHeight || 142;
+    const width = canvas.width, height = canvas.height;
+    const cx = W / 2, cy = H / 2;
+    const k = Math.min(W, H) / 2 / radius;
     g.save();
-    g.setTransform(width / size, 0, 0, width / size, 0, 0);
+    g.setTransform(width / W, 0, 0, height / H, 0, 0);
     g.beginPath();
-    g.arc(R, R, R - 1.4, 0, Math.PI * 2);
+    g.roundRect(1.5, 1.5, W - 3, H - 3, 4);
     g.clip();
-    g.translate(R, R);
+    g.translate(cx, cy);
     g.rotate(-yaw);
     const sa = chase.search;
     const seen = !!this.roam.seenByPolice || chase.heliSees;
@@ -162,7 +163,7 @@ export class PoliceHud {
     for (const u of this.roam.systems?.police?.units ?? []) {
       const v = u.vehicle;
       const dx = (v.x - x) * k, dz = (v.z - z) * k;
-      if (dx * dx + dz * dz > R * R) continue;
+      if (Math.abs(dx) > W / 2 || Math.abs(dz) > H / 2) continue;
       g.beginPath();
       g.arc(dx, dz, 3.2, 0, Math.PI * 2);
       g.fillStyle = u.siren ? ((Math.floor(t * 4 + v.x) & 1) ? '#ff4b3e' : '#4b8dff') : '#7d8aa0';

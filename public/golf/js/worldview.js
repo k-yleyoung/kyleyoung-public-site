@@ -30,6 +30,7 @@ import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
 import { buildAirportGround } from './airport-ground-view.js';
+import { packedPhoto, redTexture, unpackPhoto } from './atlas-memory.js';
 
 function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   return new Promise((resolve, reject) => {
@@ -234,7 +235,7 @@ async function loadScenicAtlas(dataUrl, course, maxSize) {
 }
 
 /** Sample the registered summer atlas for roofs and tree colour. */
-function worldPhotoSampler(world, image) {
+function worldPhotoSampler(world, image, compact) {
   if (!image || !makeCanvas) return null;
   const b = world.bounds;
   const W = world.course.eastAtlas ? image.width : Math.min(760, image.width || 760);
@@ -242,13 +243,16 @@ function worldPhotoSampler(world, image) {
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(image, 0, 0, W, H);
-  const px = ctx.getImageData(0, 0, W, H).data;
+  const packed = compact ? packedPhoto(ctx, W, H) : null;
+  const px = compact ? null : ctx.getImageData(0, 0, W, H).data;
+  canvas.width = canvas.height = 0;
   const scaleX = W / (b.maxX - b.minX), scaleZ = H / (b.maxZ - b.minZ);
   const rgb = new Uint8Array(3);
   return (x, z) => {
     const i = Math.floor((x - b.minX) * scaleX);
     const j = Math.floor((z - b.minZ) * scaleZ);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    if (packed) return unpackPhoto(packed[j * W + i], rgb);
     const k = (j * W + i) * 4;
     if (!px[k + 3]) return null;
     // Roof and crown colour consume the sample immediately.
@@ -333,6 +337,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const normals = groundNormals(world);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
+  textures[1] = redTexture(textures[1]); // shade.jpg
   const [cover, scenicAssets, finish, lawn, paving, edgeMap, legacyGolf] = loaded.slice(files.length);
   let golf = legacyGolf;
   if (golfData) {
@@ -364,7 +369,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const td = q.terrainDetail ?? 1;
   const lowEnd = td < 0.8;
   tex.weather = createOutdoorWeather(world.course);
-  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image);
+  tex.samplePhoto = worldPhotoSampler(world, tex.aerial?.image, q !== QUALITY.high);
   tex.canopyShadows = buildCanopyShadows(world, sunDirection(), td, renderer?.capabilities?.maxTextureSize, tex.weather.cover);
   if (tex.canopyShadows) textures.push(tex.canopyShadows.texture);
 

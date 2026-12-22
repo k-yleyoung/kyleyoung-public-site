@@ -12,6 +12,7 @@ import { neutralIntent } from './roam-core.js';
 import { MAX_CASH } from './town-progress.js';
 import { clearHeat, lineOfSight, activePolice } from './wanted.js';
 import { sameVehicle } from './police-crime.js';
+import { bodyShopPrice } from './street-riders.js';
 import { SHOPS, TRADE, chopOffer, dailyList, listWords, dayKey, onApron, respray, swapPlate, condition } from './car-theft-shops.js';
 
 const NEUTRAL = Object.freeze(neutralIntent());
@@ -107,7 +108,8 @@ export class Garages {
     const say = (text) => { r.hud?.showNotice?.(`${shop.name}: ${text}`, 3.2); this.refused = shop.id; };
     if (v.kind === 'police') { say('we don\'t paint squad cars.'); return; }
     const cash = r.wallet?.cash ?? 0;
-    if (cash < TRADE.resprayCost) { say(`a respray and plates is $${TRADE.resprayCost}. Come back with the money.`); return; }
+    const price = bodyShopPrice(r.wallet?.town, TRADE.resprayCost);
+    if (cash < price) { say(`a respray and plates is $${price}. Come back with the money.`); return; }
     // Pulled in under an officer's nose: the door stays shut.
     if (this.#seen(v)) { say('the cops saw you pull in. Not today.'); return; }
     const n = (this.sprays.get(v.id) ?? 0) + 1;
@@ -214,7 +216,7 @@ export class Garages {
     r.chase?.desk?.clear?.(r.playerId);
     if (Array.isArray(r.chase?.bolo)) r.chase.bolo = r.chase.bolo.filter((q) => !sameVehicle(q.car, before) && q.car.id !== v.id);
     t.hot.cars.delete(v.id);
-    this.#pay(-TRADE.resprayCost).then((paid) => {
+    this.#pay(-bodyShopPrice(r.wallet?.town, TRADE.resprayCost)).then((paid) => {
       r.hud?.toast?.(`${b.shop.name}: ${b.paint.name.toLowerCase()} paint, plates ${v.plate}, fixed up. $${-paid}.${heat ? ' The heat is off.' : ''}`, 'good');
     });
   }

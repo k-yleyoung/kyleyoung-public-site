@@ -52,7 +52,7 @@ function run(score, ctx, from, to, mix = 1, track = 0, dt = 1 / 60) {
 }
 
 test('each venue locks a four-on-the-floor kick to its own tempo', () => {
-  for (const [key, bpm, f0] of [['rail', 102, 118], ['glow', 122, 165]]) {
+  for (const [key, bpm, f0] of [['rail', 102, 118], ['glow', 122, 165], ['gilt', 112, 118]]) {
     const ctx = fakeContext();
     const score = createNightScore(ctx, new Node(ctx), key);
     run(score, ctx, 0, 6);
@@ -97,7 +97,7 @@ test('time jumps neither stack nor burst notes, and tracks vary', () => {
 });
 
 test('tip flourish plays crisply, is rate limited and dispose is idempotent', () => {
-  for (const key of ['rail', 'glow']) {
+  for (const key of ['rail', 'glow', 'gilt']) {
     const ctx = fakeContext();
     const score = createNightScore(ctx, new Node(ctx), key);
     run(score, ctx, 0, 1);

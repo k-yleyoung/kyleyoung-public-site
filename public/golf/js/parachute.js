@@ -2,7 +2,7 @@
 // Freefall builds toward a belly-to-earth terminal velocity of about 55 m/s (123 mph); the canopy glides at about
 // 10 m/s and sinks at about 5 m/s. A canopy takes about 2.5 s and 100 m to fill, so open it high; like a sport
 // rig's automatic activation device, it opens by itself at 230 m (750 ft) if the jumper is still falling fast. Controls come through the game's intent (roam-core.js):
-// Space / E / A / Y or touch Jump opens it, A / D or the stick steers, W / S or the stick sets the glide.
+// Space / E / A / Y or the touch Open canopy button opens it, A / D or the stick steers, W / S or the stick sets the glide.
 import * as THREE from 'three';
 import { chuteStrip } from './flight-instruments.js';
 import { fallDamage } from './combat.js';
@@ -100,7 +100,7 @@ export class Parachute {
     jumperStep(c, dt, { turn: (i.strafe || 0) + (i.dpadSteer || 0), forward: i.forward || 0, open: !!(i.jump || i.interact) },
       c.y - this.ground(c.x, c.z));
     this.carry(c.x, c.z);
-    r.touch?.setMode?.('foot', c.open ? null : 'Open canopy'); // the stick steers; Jump or this button opens it
+    r.touch?.setMode?.('chute', c.open ? null : 'Open canopy'); // the stick steers; this button opens it
     const height = c.y - this.ground(c.x, c.z);
     this.strip?.update(c, height);
     r.systems?.update?.(dt, r.systems.authority === 'host' ? r.systemsContext() : { idle: r.vehicles.values() });

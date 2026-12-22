@@ -466,6 +466,7 @@ export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nu
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff, map, roughness, metalness, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: billboard ? THREE.FrontSide : THREE.DoubleSide,
+    forceSinglePass: true, // flat sheets; two passes would look the material's program up again twice a frame
   });
   const tile = atlas ? '0.5' : '1.0';
   material.onBeforeCompile = (shader) => {

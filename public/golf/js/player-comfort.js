@@ -3,9 +3,10 @@ export const COMFORT_OPTIONS = {
   look: ['Look speed', { '.5':'50%', '.75':'75%', '1':'100%', '1.25':'125%', '1.5':'150%', '2':'200%' }],
   vertical: ['Look up and down', { normal:'Normal', inverted:'Inverted' }],
   motion: ['Camera motion', { system:'Follow device', reduce:'Reduced' }],
-  run: ['Run on foot', { hold:'Hold Run', auto:'At full stride' }],
+  run: ['Sprint on foot', { hold:'Sprint button', auto:'At full stride' }],
+  hand: ['Touch controls', { right:'Stick on the left', left:'Stick on the right' }],
 };
-export const COMFORT_DEFAULTS = Object.freeze({ look:'1', vertical:'normal', motion:'system', run:'hold' });
+export const COMFORT_DEFAULTS = Object.freeze({ look:'1', vertical:'normal', motion:'system', run:'hold', hand:'right' });
 const key = 'cta.comfort.v1';
 
 export function comfortSettings(values) {
@@ -32,7 +33,7 @@ export function tuneMovement(intent, mode, settings) {
   intent.lookX *= Number(settings.look);
   intent.lookY *= settings.vertical === 'inverted' ? -Number(settings.look) : Number(settings.look);
   if (settings.run === 'auto' && mode === 'foot' && Math.hypot(intent.strafe,intent.forward) >= .95) {
-    // With auto-run, the normal run control allows fine walking in crowds.
+    // At full stride the sprint control drops back to a jog, for crowds.
     intent.run = !intent.run;
   }
 }
