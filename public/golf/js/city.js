@@ -4,7 +4,7 @@ import { designedHome } from './property.js';
 import { addHomeSites } from './home-listings.js';
 import { LocalWallet } from './roam-economy.js';
 import { cityLighting } from './city-lighting.js';
-import { installSky } from './gfx-sky.js';
+import { installSky, skyTemporal } from './gfx-sky.js';
 import { canvasAntialias, gfxPath } from './gfx-quality.js';
 import { watchDirectFrames } from './gfx-canvas-aa.js';
 import { preferGPU } from './gallery-renderer.js';
@@ -15,6 +15,7 @@ import { createWorldView } from './worldview.js';
 import { SKY } from './terrain.js';
 import { groundProgramBatch, prepareGroundPrograms } from './tiles.js';
 import { warmPrograms, within } from './program-warmup.js';
+import { warmAudio } from './audio-warmup.js';
 import { makeFirelights } from './fire-fx.js';
 import { Hud } from './hud.js';
 import { focusSheet } from './hud-dialog.js';
@@ -92,6 +93,14 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   lightingStart.then(value => { lightingSettled = { value }; });
   // Shader warm-up (program-warmup.js). The pipelines draw offscreen unless this tier draws directly (or WebGPU failed).
   let predicted = false;
+  // The WebGPU pipeline switches the sky to its temporal (TAA) variant on its first frame (city-lighting.js). Switch it
+  // before the second warm pass instead, so that program links with the others rather than in the first frame; the
+  // first pass keeps the plain sky, which frames without the pipeline draw (linear-frame.js). True if switched.
+  const temporalSky = lighting => {
+    if (!lighting?.device || !lighting.settings?.taa) return false;
+    const before = scene.getObjectByName('daylight sky')?.material?.defines?.GFX_TAA;
+    return skyTemporal(scene, true) && !before;
+  };
   // The last pass (the one the reveal waits for) also does the first frame's program set-up while the driver links.
   const warmFor = (offscreen, useWhileWaiting = false) => warmPrograms(renderer, scene, camera, {
     offscreen, extra: [groundProgramBatch(view.terrain.tiles)], timeoutMs: PROGRAM_WAIT_MS, useWhileWaiting,
@@ -161,10 +170,19 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
     // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
+    // The street's close-up people (hair cards, faces, outfits; people.js) are otherwise made in the first frame, whose
+    // programs then link one by one there. Made now, they link in this pass with the rest.
+    roam.people.enableDetail?.();
+    temporalSky(lightingSettled?.value);
     let warming = warmFor(predicted, true);
-    // While the driver links them, start the browser's audio, so the first key press (audio.js unlock) does not.
+    // The city map image (hud-roam.js, about 0.1 s) is drawn while the driver links, before the first frame needs it.
+    setTimeout(() => roamHud.worldMap, 0);
+    // While the driver links them, start the browser's audio (audio-warmup.js; a first visit already did, while its
+    // downloads came in), so the first key press (audio.js unlock) does not.
     warmAudio();
+    let skyChanged = false;
     const attachLighting = lighting => {
+      skyChanged = temporalSky(lighting);
       roam.lighting = lighting;
       prepareGroundPrograms(scene, view.terrain.tiles);
     };
@@ -175,7 +193,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     addEventListener('resize', resize);
     resize();
     // The pipeline started otherwise than expected (or is still starting): the first frames draw to the canvas.
-    if (!!roam.lighting !== predicted) warming = warmFor(!!roam.lighting, true);
+    if (!!roam.lighting !== predicted || skyChanged) warming = warmFor(!!roam.lighting, true);
     // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
     const warm = await warming;
     performance.mark('cta:programs-ready', { detail: warm });
@@ -291,20 +309,4 @@ function warmClubTables() {
     puttPower(5);
   };
   setTimeout(next, 300);
-}
-
-/**
- * The first AudioContext a page makes blocks it for about 0.2 s on a Mac (longer when it is busy) while the browser
- * starts its audio and asks the output device; every later one takes about a millisecond. The game
- * makes its context on the first key press or tap (audio.js unlock), which is when a player starts walking. Make and
- * close one now, behind the loading screen. It stays silent: before a tap the browser keeps it suspended.
- */
-function warmAudio() {
-  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Ctx) return;
-  try {
-    new Ctx().close()?.catch?.(() => {});
-  } catch {
-    // no audio device: the game's own unlock copes as before
-  }
 }
