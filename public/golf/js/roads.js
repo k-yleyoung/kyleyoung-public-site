@@ -678,7 +678,7 @@ export function buildRoads(world, tex) {
         // the local road axis are shared between the overlapping strips.
         matCovers = surf < 4.5 && vStyle.w > 0.7 ? 0.0 : 1.0;
         matRoadSurface(col, vWorld.xz, x, v, hw, surface, style, laneFade, dist, fw, tone, fray);
-        #ifdef WASHINGTON_CROSSINGS
+        #if defined(WASHINGTON_CROSSINGS) && !defined(MAT_OFF)
         // Dated ground photography shows longitudinal paving seams near the lane stripes.
         // Stylize their weathering, not their exact course; retain the surveyed marking layout.
         float sealFootprint = max(fwidth(x), 0.001);
@@ -792,10 +792,14 @@ export function buildRoads(world, tex) {
           puddle *= 1.0 - snowCover;
         }
         // Lighting: the bump modulates direct sun against the flat ribbon; cracks lose sky.
+        #ifdef MAT_OFF
+        const vec3 flatNormal = vec3(0.0, 1.0, 0.0), N = flatNormal; // the cheap path has no bumps
+        #else
         vec3 flatNormal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
         if (flatNormal.y < 0.0) flatNormal = -flatNormal;
         vec3 N = matBump(flatNormal, vWorld, matHeight * (1.0 - puddle));
         N = matWaterNormal(N, vWorld.xz, puddle, dist);
+        #endif
         float sh = clamp((texture2D(tShade, uvWorld).r - 0.41) / 0.59, 0.0, 1.0);
         float cloud = clamp(uCloud, 0.0, 1.0);
         float open = canopyLight(vWorld);
@@ -809,7 +813,9 @@ export function buildRoads(world, tex) {
         }
         col *= uAmbient * (1.0 - 0.6 * matCavity) + uSunColor * sun * relief + lamps;
         vec3 V = normalize(cameraPosition - vWorld);
+        #ifndef MAT_OFF
         col += uSunColor * sun * matFresnel(matF0, max(dot(N, V), 0.0)) * matGGX(N, V, uSunDir, matRough);
+        #endif
         matCorridor = roadAxis * laneFade;
         col = matReflect(col, vWorld, N, V, matRough, matF0, puddle, dist, mix(0.45, 1.0, open) * (1.0 - 0.6 * matCavity));
         // Lamps, signals and oncoming headlights streak across the wet film at night.

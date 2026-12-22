@@ -365,7 +365,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const makeNormals = (world) => groundNormals(world, !!phone); // again after a lost graphics context, with the same arguments
   const normals = makeNormals(world);
   const anisotropy = renderer?.capabilities?.getMaxAnisotropy?.() ?? 1;
-  const paving = pavingTexture((q.terrainDetail ?? 1) < 0.8 ? 256 : 512, anisotropy);
+  const plain = (q.terrainDetail ?? 1) < 0.8;
+  const paving = pavingTexture(plain ? 256 : 512, plain ? Math.min(4, anisotropy) : anisotropy);
   const loaded = await loading;
   const textures = loaded.slice(0, files.length);
   textures[1] = redTexture(textures[1]); // shade.jpg
