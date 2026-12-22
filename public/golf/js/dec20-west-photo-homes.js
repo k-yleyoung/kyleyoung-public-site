@@ -7,6 +7,8 @@
 // viewer's left while facing each wall (left wall: from the back corner,
 // right wall: from the front corner).
 import { frontage as dwFrontage, applyStreetFit as dwApplyStreetFit } from './neighborhood-photo-fits.js';
+import { porch as kitPorch, three, door as kitDoor, pair, sash as kitSash, stack, lights } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const { white: dwWhite, sash: dwSash, door: dwDoor, lamp: dwLamp, drain: dwDrain, porch: dwPorch,
   garage: dwGarage, bed: dwBed, bush: dwBush, picture: dwPicture } = dwFrontage;
@@ -251,17 +253,11 @@ dwSurvey('State Street', [-800.6, 1459.2], [
   // skirt, sashes on the lower west part, and on the State Street side a
   // pair, a triple and the entry under a small gabled hood (743, 744).
   [563395331, [744, 743], {
-    style: dwSiding('#f2f2ee', '#6b5a50'),
-    fit: dwBase('concrete', '#b5b0a5', .4),
-    add: [dwSash(.14, .75, null, .95, 1.2), dwSash(.27, .75, null, .95, 1.2), { ...dwSash(.5, 1.9, null, .95, 1.25), panes: [3, 2] },
-      dwPicture(.66, 1.5, .9, 1.6), dwPicture(.85, 1.5, .9, 1.6),
-      dwPorch(.35, 1, 2.6, 'none', 0, { railing: true, railPattern: 'open', skirt: 'lattice', colour: dwWhite,
-        deckColour: '#9c9a92', stepAt: .45 }),
-      { ...dwSash(.18, 1.6, null, .95, 1.25, 'right'), panes: [2, 2] }, { ...dwSash(.48, 1.9, null, .95, 1.25, 'right'), panes: [3, 2] },
-      dwDoor(.675, '#4b3b33', .5, 'right'),
-      dwPorch(.62, .74, 1.2, 'gable', 2, { face: 'right', colour: dwWhite, roofRise: .7, gableSiding: true }),
-      dwStack([-824.2, 1427.0], .9, '#87493a', 'brick'), dwDrain(.01), dwDrain(.99, 'right')],
+    style: dwSiding('#f2f2ee', '#846a61'),
+    fit: { ...dwBase('concrete', '#b5b0a5', .4), parts: sections(1.5422, 233.63, [-824.15, 1422.74, 11, 10.9, 3, 6.6, 'gable', 'd', { continuous: true }], [-826.68, 1428.72, 5.6, 4.7, 3.2, 5.1, 'gable', 'd'], [-821.41, 1429.32, 5.9, 3.2, 2.9, 4.1, 'shed', 'w', { eaves: [4.1, 2.9] }], [-820.6, 1422.89, 4.9, 3.8, 3.3, 5.6, 'gable', 'w', { continuous: true }]), roofOutline: [[-829.81, 1417.45], [-818.81, 1417.14], [-818.42, 1430.83], [-829.42, 1431.15]] },
+    add: [kitPorch(.545, 1, 2.6, 'main', 3, { surveyedSupports: true, eave: 2.7, datum: 233.63, railing: true, railPattern: 'open', skirt: 'lattice', skirtColour: '#e9e8e2', colour: '#f2f2ee', deckColour: '#9c9a92', stepAt: .9 }), three(.33, 2.8, .85, 1.35), kitDoor(.66, '#6b3a33', .5), pair(.83, 1.9, .85, 1.35), pair(.3, 1.8, .85, 1.35, 'right'), kitDoor(.52, '#4b3b33', .5, 'right'), kitPorch(.455, .59, 1.2, 'gable', 2, { face: 'right', colour: '#f2f2ee', roofRise: .7, gableSiding: true }), kitSash(.6, .7, null, .95, 1.2, 'right'), { ...kitSash(.6, .7, null, 3.3, .85, 'right'), gable: true }, pair(.85, 1.6, .85, 1.3, 'right'), stack([-825.36, 1425.93], 234.5, 6.5, '#87493a', .7, .6), ...lights('left', [.2, .85]), ...lights('back', [.25, .7])],
     planting: [dwShrub(.92, 2.4, 1.4, '#557a33', 1.2, 'right')],
+    outline: [[-829.7, 1417.65], [-818.91, 1417.34], [-818.6, 1428.14], [-823.9, 1428.29], [-823.82, 1430.89], [-829.32, 1431.05]],
   }],
 ]);
 

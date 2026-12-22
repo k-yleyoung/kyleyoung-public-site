@@ -2,6 +2,7 @@
 import { group, frame as wall } from './north-washington-fronts.js';
 import { photoPass, siding, brick, steelRoof, base, lights, grid, overhead, man, vent, gableLight, stack, shrub, wainscot, frame,
   at, sash, door, drain, porch, bush, bed, fence } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const homes = [], light = [], gone = [];
 const white = '#eeeeea', trim = '#f2f2ee';
@@ -140,7 +141,7 @@ P = lot(-720.20, 1824.79, 3.119, 229.69, 229.69, 19.5);
 picture(5233, 'Clay Street', [-698.45, 1845.88], [
   // Beige vinyl ranch, taupe roof: a white-posted porch in front of a grilled window, two white garage doors, side door at the corner.
   [1046274585, {
-    parts: [P(-8.5, 8.5, -5, 8.7, 3.1, 5.9, 'hip', 'u'), P(-8.5, 2.2, -8.8, -4, 3, 4.6, 'gable', 'v')], style: siding('#cfc6bb', '#918279', trim), fit: inside(P.raise(.55)), driveway: P.drive(3.8, 8.7, 6),
+    parts: sections(1.5482, 230.24, [-720.21, 1826.65, 17.1, 13.7, 2.8, 5.9], [-723.47, 1819.97, 10.7, 8, 2.8, 5.3, 'gable', 'd']), style: siding('#cfc6bb', '#918279', trim), fit: inside(P.raise(.55)), driveway: P.drive(3.8, 8.7, 6),
     add: [grid(sash(.4, 1.7, null, .75, 1.4), [4, 3]), door(.53, white, .6), overhead(.69, 2.7, 2.1), overhead(.875, 2.7, 2.1), porch(.02, .57, 1.7, 'shed', 4, { roofRise: .3, colour: trim, railing: [0, .3], stepAt: .84 }), man(.2, 'right'), pair(.6, 1.5, .9, 1.2, 'right')],
   }, 5052],
 ]);
@@ -885,10 +886,13 @@ picture(5304, 'Ryan Lane', [1047.0, 2964.57], [
   }],
 ]);
 picture(5305, 'Ryan Lane', [1047.0, 2964.57], [
-  // Pale blue-grey ribbed steel shed at the lane bend (2013): dark open bay in the gable, a dark sliding door at the far end of the side wall.
+  // Horton Auto Repair at the lane bend (2013, 5858): pale blue-grey ribbed steel, the red lettering and a dark board over a plain door, two small windows, the tall
+  // open bay right of the middle, a dark sliding door at the far end of the side wall.
   [926663158, {
-    extra: { workshop: null }, maxDistance: 68, parts: [S(-9.5, 9.6, -11.8, 11.8, 5.1, 7.9, 'gable', 'v')], style: steel('#b9c2cd', '#d9dcdf', '#a7afb8'), fit: { ...base(.15), ...shop },
-    add: [overhead(.73, 3.2, 3.5, 'front', '#34373b'), glass('front', .43, 1.6, .9, .8, '#5a5f66', [2, 1]), boards('front', .49, .61, 2.1, 3.3, '#cdbfb7', 'plain'), ...[.37, .9].map(u => ({ ...glass('front', u, .8, 4.7, .7, '#dfe3e6'), gable: true })), overhead(.93, 2.4, 3.6, 'right', '#54555a')],
+    extra: { workshop: null }, maxDistance: 68, parts: [S(-9.5, 9.6, -11.8, 11.8, 5.1, 7.9, 'gable', 'v')], style: steel('#b9c2cd', '#d9dcdf', '#a7afb8'), fit: { ...base(.15), ...shop, streetDetails: [front(S, -9.5, 9.6, 11.82, (g, f) => {
+      g.quad(f, 6.35, 3.02, 2.75, .8, .02, '#cbced2').label(f, 6.75, 3.42, 1.95, .36, .04, 'HORTON', '#8c3b35').label(f, 6.42, 3.04, 2.6, .34, .04, 'AUTO REPAIR', '#8c3b35').box(f, 6.15, 2.5, 3.15, .45, .05, .05, '#33363d');
+      g.quad(f, 3.75, 5.25, .85, .9, .02, '#8f979f').quad(f, 3.8, 5.3, .75, .8, .03, '#b9c2cd', 'METAL'); }, { at: null })] },
+    add: [overhead(.63, 4.3, 4.3, 'front', '#2b2d30'), glass('front', .075, .6, 1.6, .45, '#e3e6e8', [2, 1]), glass('front', .272, 1.8, 1.15, .9, '#5a5f66', [2, 1]), man(.425, 'front', '#c4ccd4'), overhead(.93, 2.4, 3.6, 'right', '#54555a')],
   }],
 ]);
 

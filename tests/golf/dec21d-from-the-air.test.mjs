@@ -9,6 +9,8 @@ const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const { buildBuilding, GeoBuffer } = await import('../../public/golf/js/houses.js');
 const { STREET_VIEW_PASSES } = await import('../../public/golf/js/street-view-blocks.js');
 const { dec21dAirPass: pass } = await import('../../public/golf/js/dec21d-from-the-air.js');
+const { dec21dHiddenPass: hidden } = await import('../../public/golf/js/dec21d-hidden-photo-homes.js');
+const { grainElevatorIds } = await import('../../public/golf/js/dec21d-grain-elevator.js');
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 const live = new Map(w.course.buildings.map(b => [b.id, b])), far = new Set(pass.farIds);
 const ground = (x, z) => w.heightAt(x, z);
@@ -50,8 +52,29 @@ test('a street photo takes the place of a row, and a row only fits the outline i
   assert.equal(pass.fit(elsewhere), elsewhere);
 });
 
+test('buildings a neighbour\'s photo shows from behind are matched to that photo', () => {
+  for (const id of [...hidden.homeIds, ...hidden.lightIds]) {
+    const b = live.get(id);
+    assert.ok(b, id + ' is in the loaded city');
+    assert.equal(b.style.source, 'seen', String(id));
+    assert.ok(hidden.homeIds.includes(id) ? b.fit?.streetReference : b.style.photoReference, id + ' was fitted by this pass');
+  }
+  for (const id of hidden.goneIds) assert.ok(!live.has(id), String(id));
+});
+
+test('the grain elevator stands as bins and silos where the map has garages', () => {
+  let top = 0;
+  for (const id of grainElevatorIds) {
+    const b = live.get(id), mesh = new GeoBuffer();
+    assert.equal(b?.industrialSite?.district, 'street-view', String(id));
+    buildBuilding(mesh, b, { ground, lod: 'near', yardWorld: w });
+    for (let i = 0; i < mesh.pos.length; i += 3) top = Math.max(top, mesh.pos[i + 1] - ground(mesh.pos[i], mesh.pos[i + 2]));
+  }
+  assert.ok(top > 30 && top < 45, `${top} m`);
+});
+
 test('meshes build without warnings inside the triangle budgets', () => {
-  for (const id of mine) {
+  for (const id of [...mine, ...hidden.homeIds, ...grainElevatorIds]) {
     const b = live.get(id), big = !['house', 'garage', 'shed', 'carport'].includes(b.kind);
     for (const [lod, limit] of [['near', big ? 2500 : 1500], ['far', big ? 120 : 60]]) {
       const mesh = new GeoBuffer(), built = buildBuilding(mesh, b, { ground, lod, yardWorld: w });

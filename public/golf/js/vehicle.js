@@ -17,7 +17,7 @@ import { pointInPolygon, World } from './world.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { realCarName } from './car-models.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
-import { settleShape } from './object-shape.js';
+import { hypot, settleShape } from './object-shape.js';
 import { TUMBLE, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
 
 const G = 9.81;
@@ -464,7 +464,7 @@ function capsuleOnBox(b, f) {
     const consider = (t) => {
       const pa = a1 + da * t, pc = c1 + dc * t;
       const qa = clamp(pa, -b.hl, b.hl), qc = clamp(pc, -b.hw, b.hw);
-      const d = Math.hypot(pa - qa, pc - qc);
+      const d = hypot(pa - qa, pc - qc);
       if (d < best) { best = d; bestT = t; bestA = qa; bestC = qc; }
     };
     consider(0);
@@ -495,7 +495,7 @@ function closestOnBox(b, px, pz) {
   const c = clamp(dx * b.rx + dz * b.rz, -b.hw, b.hw);
   const qx = b.x + b.fx * a + b.rx * c;
   const qz = b.z + b.fz * a + b.rz * c;
-  return { qx, qz, d: Math.hypot(px - qx, pz - qz) };
+  return { qx, qz, d: hypot(px - qx, pz - qz) };
 }
 
 function segIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
@@ -695,7 +695,7 @@ function wallFace(world, hit, cx, cz) {
     if (!poly) continue;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       const [x, z] = poly[j], dx = poly[i][0] - x, dz = poly[i][1] - z;
-      const length = Math.hypot(dx, dz);
+      const length = hypot(dx, dz);
       if (length < .16) continue;
       const along = ((px - x) * dx + (pz - z) * dz) / length;
       if (along < .08 || along > length - .08) continue;
@@ -720,9 +720,9 @@ function wallNormal(world, px, pz, fx, fz, level) {
     const s = Math.sin(a);
     for (const r of [0.35, 0.8]) if (!solidAt(world, px + c * r, pz + s * r, level)) { sx += c; sz += s; }
   }
-  const l = Math.hypot(sx, sz);
+  const l = hypot(sx, sz);
   if (l < 1e-6) {
-    const m = Math.hypot(fx, fz) || 1;
+    const m = hypot(fx, fz) || 1;
     return [fx / m, fz / m];
   }
   return [sx / l, sz / l];
@@ -791,7 +791,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
   if (ground & TRUNKS && t && t.length) {
     const { maxTrunk } = worldIndex(world);
     const open = ctx.passed.length > 0 || ctx.openings.length > 0;
-    for (const n of world.treesNear(x, z, Math.hypot(b.hl, b.hw) + maxTrunk)) {
+    for (const n of world.treesNear(x, z, hypot(b.hl, b.hw) + maxTrunk)) {
       const tx = t[n * 5];
       const tz = t[n * 5 + 1];
       if (open && felled(ctx, n, tx, tz)) continue;
@@ -800,22 +800,22 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
       if (q.d < r) {
         let nx = q.qx - tx;
         let nz = q.qz - tz;
-        let l = Math.hypot(nx, nz);
-        if (l < 1e-9) { nx = x - tx; nz = z - tz; l = Math.hypot(nx, nz) || 1; }
+        let l = hypot(nx, nz);
+        if (l < 1e-9) { nx = x - tx; nz = z - tz; l = hypot(nx, nz) || 1; }
         return { kind: 'tree', id: n, nx: nx / l, nz: nz / l, x: q.qx, z: q.qz, material: 'bark' };
       }
     }
   }
   // Posts, hydrants, poles and fence runs supplied by the caller, as capsules.
-  const reach = Math.hypot(b.hl, b.hw) + .01;
+  const reach = hypot(b.hl, b.hw) + .01;
   for (const f of ctx.fixtures) {
     if (!f || outOfReach(f, x, z, reach) || differentLevels(ctx.level, f.y) || (ctx.passed.length && passedFixture(ctx.passed, f.id))) continue;
     const q = capsuleOnBox(b, f);
     if (q.d < f.r) {
       let nx = q.qx - q.ox;
       let nz = q.qz - q.oz;
-      let l = Math.hypot(nx, nz);
-      if (l < 1e-9) { nx = x - q.ox; nz = z - q.oz; l = Math.hypot(nx, nz) || 1; }
+      let l = hypot(nx, nz);
+      if (l < 1e-9) { nx = x - q.ox; nz = z - q.oz; l = hypot(nx, nz) || 1; }
       return { kind: 'fixture', id: f.id, nx: nx / l, nz: nz / l, x: q.qx, z: q.qz, material: f.material ?? 'metal' };
     }
   }
@@ -982,7 +982,7 @@ function longitudinal(v, s, input, cartSurface, traction, wetness, snow, water, 
   const over = 2 + extraDrag + (water ? 10 : 0);
   // A held rear brake stages a launch only at rest. Keep the existing
   // handbrake slide at speed. Release with power to use the loaded driveline.
-  if (input.handbrake && Math.hypot(sp, v.lat) < 1) {
+  if (input.handbrake && hypot(sp, v.lat) < 1) {
     const staged = !s.tracked && !input.brake && throttle > .45 && speedShare === 1 && !water;
     v.launchCharge = staged ? Math.min(1, (v.launchCharge || 0) + h * 1.55 * throttle) : 0;
     v.launchPull = 0;
@@ -1163,7 +1163,7 @@ function sweep(v, s, world, ctx, dx, dz, dh) {
   const x0 = v.x;
   const z0 = v.z;
   const h0 = v.heading;
-  const reach = Math.hypot(dx, dz) + Math.abs(dh) * Math.hypot(s.length / 2, s.width / 2);
+  const reach = hypot(dx, dz) + Math.abs(dh) * hypot(s.length / 2, s.width / 2);
   const n = Math.max(1, Math.ceil(reach / MICRO));
   const at = (t) => contactAt(world, x0 + dx * t, z0 + dz * t, h0 + dh * t, s.length, s.width, ctx, true);
   let lo = 0;
@@ -1189,7 +1189,7 @@ function sweep(v, s, world, ctx, dx, dz, dh) {
 
 /** Separate from vehicles overlapping at the start of a step, sharing the push by mass. */
 function depenetrate(v, s, world, ctx) {
-  const { others, reaches } = ctx, reach = Math.hypot(s.length, s.width) / 2 + .01;
+  const { others, reaches } = ctx, reach = hypot(s.length, s.width) / 2 + .01;
   for (let i = 0; i < others.length; i++) {
     const o = others[i], far = reach + reaches[i];
     if ((o.x - v.x) * (o.x - v.x) + (o.z - v.z) * (o.z - v.z) > far * far || differentLevels(ctx.level, o.y)) continue;
@@ -1309,7 +1309,7 @@ function substep(v, s, input, world, h, ctx, hits) {
     const speed = Math.abs(v.speed);
     const turn = input.handbrake || input.brake || v.wrecked ? 0 : v.steer / s.maxSteer;
     const authority = Math.sqrt(traction.grip * gripRetention);
-    const demand = turn * authority * s.steerLat / Math.hypot(speed, 4.9);
+    const demand = turn * authority * s.steerLat / hypot(speed, 4.9);
     const change = (demand - (v.trackYaw || 0)) * (1 - Math.exp(-h * (turn ? 11 : 21)));
     v.trackYaw = (v.trackYaw || 0) + change;
     if (Math.abs(v.trackYaw) < .001 || v.wrecked || input.brake || input.handbrake) v.trackYaw = 0;
@@ -1345,7 +1345,7 @@ function substep(v, s, input, world, h, ctx, hits) {
   const yaw = loose ? (v.yawRate || 0) + crashYaw : steeringYaw + crashYaw;
   let speedK = v.speed, latK = v.lat;
   if (k < 1 && !loose) {
-    const before = Math.hypot(v.speed, v.lat);
+    const before = hypot(v.speed, v.lat);
     const gripped = Math.abs(v.lat) < 0.05;
     const cd = Math.cos(yaw * h);
     const sd = Math.sin(yaw * h);
@@ -1478,14 +1478,14 @@ function substep(v, s, input, world, h, ctx, hits) {
     dz = (v.speed * cz + side * cx) * remaining;
     const dn = dx * contact.nx + dz * contact.nz;
     if (dn < 0 && !broke) { dx -= dn * contact.nx; dz -= dn * contact.nz; }
-    if (Math.hypot(dx, dz) < 1e-6) break;
+    if (hypot(dx, dz) < 1e-6) break;
   }
 
   // Pedestrians and players: never solid; protected ones are not even seen.
   // A body is reported once when the footprint first reaches it, not again while it stays in contact.
   if (ctx.bodies.length) {
     const sideways = v.lat + rearB * (v.yawRate || 0);
-    const sp = Math.hypot(v.speed, sideways);
+    const sp = hypot(v.speed, sideways);
     const b = box(v.x, v.z, v.heading, s.length, s.width);
     const vfx = Math.sin(v.heading);
     const vfz = -Math.cos(v.heading);
@@ -1510,9 +1510,9 @@ function substep(v, s, input, world, h, ctx, hits) {
     const ground = world.heightAt(v.x, v.z, ctx.level);
     const landed = flightStep(v, s, ground, Math.atan2(front - rear, s.wheelbase), Math.atan2(left - right, 2 * ht), v.speed, h);
     if (landed > 0) touchdown(v, s, landed, hits);
-    if (loose && !flying && Math.hypot(v.speed, v.lat) > 4 && traction.dig <= 0.3) {
+    if (loose && !flying && hypot(v.speed, v.lat) > 4 && traction.dig <= 0.3) {
       // Panels and roof grinding along the road: sparks and the scrape.
-      addHit(hits, 'ground', 'scrape', 0.6, { absorbed: 0.6, scrape: Math.hypot(v.speed, v.lat), x: v.x, z: v.z, nx: 0, nz: 0,
+      addHit(hits, 'ground', 'scrape', 0.6, { absorbed: 0.6, scrape: hypot(v.speed, v.lat), x: v.x, z: v.z, nx: 0, nz: 0,
         material: 'metal', along: 0, across: 0, vehicleId: v.id ?? null, vehicleMass: s.mass });
     }
   }
@@ -1526,7 +1526,7 @@ function looseSlide(v, mu, h) {
   let sp = v.speed, lat = v.lat || 0;
   sp -= AERO * sp * Math.abs(sp) * h;
   if (mu > 0) {
-    const vel = Math.hypot(sp, lat);
+    const vel = hypot(sp, lat);
     if (vel > 1e-9) {
       const k = Math.max(0, vel - mu * G * h) / vel;
       sp *= k;
@@ -1606,7 +1606,7 @@ function faceLanded(v, s, face, lost, hits) {
   }
   if (speed > 1.5) {
     const rx = Math.cos(v.heading), rz = Math.sin(v.heading), dir = Math.sign(ROLL_OUT.rate) || 1;
-    addHit(hits, 'ground', 'roll', speed, { absorbed: speed, scrape: Math.hypot(v.speed, v.lat), x: v.x, z: v.z,
+    addHit(hits, 'ground', 'roll', speed, { absorbed: speed, scrape: hypot(v.speed, v.lat), x: v.x, z: v.z,
       nx: -rx * dir, nz: -rz * dir, material: 'metal', along: 0, across: 0, vehicleId: v.id ?? null, vehicleMass: s.mass });
   }
 }
@@ -1705,7 +1705,7 @@ export function vehicleStep(v, input, world, dt,
   for (const o of others) {
     if (!o || o === v || (o.x - v.x) * (o.x - v.x) + (o.z - v.z) * (o.z - v.z) > away || (o.id != null && o.id === v.id)) continue;
     rest.push(o);
-    reaches.push(Math.hypot(lengthOf(o), widthOf(o)) / 2);
+    reaches.push(hypot(lengthOf(o), widthOf(o)) / 2);
   }
   const ctx = { others: rest, reaches, bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
@@ -1857,7 +1857,7 @@ function heliFloor(world, x, z) {
     for (const n of world.treesNear(x, z, HELI_R + worldIndex(world).maxCrown)) {
       const tx = t[n * 5];
       const tz = t[n * 5 + 1];
-      if (Math.hypot(tx - x, tz - z) >= t[n * 5 + 3] + HELI_R) continue;
+      if (hypot(tx - x, tz - z) >= t[n * 5 + 3] + HELI_R) continue;
       const crown = world.heightAt(tx, tz) + t[n * 5 + 2];
       if (crown > top) { top = crown; kind = 'tree'; id = n; }
     }
@@ -1891,7 +1891,7 @@ function heliSub(c, input, world, h, hits) {
   const thrust = power * G * (1 + LIFT_GAIN * lift);
   let ax = 0;
   let az = 0;
-  const vh = Math.hypot(c.vx, c.vz);
+  const vh = hypot(c.vx, c.vz);
   if (air) {
     const af = power * G * Math.sin(-c.pitch);
     const ar = power * G * Math.sin(c.roll);
@@ -1924,7 +1924,7 @@ function heliSub(c, input, world, h, hits) {
   if (nz < b.minZ + m || nz > b.maxZ - m) { nz = clamp(nz, b.minZ + m, b.maxZ - m); c.vz = 0; }
   let here = heliFloor(world, nx, nz);
   if (here.top > c.y + STEP_UP) {
-    const strike = Math.hypot(c.vx, c.vz);
+    const strike = hypot(c.vx, c.vz);
     if (strike > HIT_REPORT) addHit(hits, here.kind, here.id, strike);
     if (strike > STRIKE_FROM) c.health = Math.max(0, c.health - STRIKE_K * (strike * strike - STRIKE_FROM * STRIKE_FROM));
     c.vx *= -0.2;
@@ -1978,7 +1978,7 @@ export function heliStep(c, input, world, dt) {
   const hits = new Map();
   if (h > 0) for (let i = 0; i < n; i++) heliSub(c, input ?? {}, world, h, hits);
   c.heading = Math.atan2(Math.sin(c.heading), Math.cos(c.heading));
-  c.speed = Math.hypot(c.vx, c.vz);
+  c.speed = hypot(c.vx, c.vz);
   c.steer = c.yawRate;
   return { hits: [...hits.values()] };
 }

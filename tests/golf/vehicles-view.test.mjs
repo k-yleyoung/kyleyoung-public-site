@@ -226,3 +226,21 @@ test('turbo boost emits rear exhaust sparks and puffs without colliding with eng
   assert.ok(views.sparks.visible && views.smoke.visible);
   views.dispose();
 });
+
+test('an indoor view builds no distant bodies, and still paints every kind of vehicle', t => {
+  const views = new VehicleViews(VEHICLES, { max: 2, indoor: true });
+  t.after(() => views.dispose());
+  const road = Object.values(views.kinds).filter(K => K.variant);
+  assert.ok(road.length >= 7);
+  for (const lamps of [{}, { lights: true, braking: true }]) { // only a turn signal, which no car on a floor gives, is placed from the distant body
+    views.begin();
+    for (const kind of Object.keys(views.kinds)) views.add({ kind, id: 'display:' + kind, x: 0, y: 0, z: 0, heading: 0, colour: 0x439991, health: 100, maxHealth: 100, ...lamps });
+    views.end(1);
+    for (const K of road) assert.ok(K.mesh === null, `${K.kind} has a distant body`);
+  }
+  for (const K of Object.values(views.kinds)) {
+    const drawn = views.chassisBatches.filter(m => m.count && (m === K.mesh || m === K.close || [...K.variants?.values() ?? []].some(V => V.close === m)));
+    assert.ok(drawn.length, `${K.kind} is not drawn`);
+    for (const mesh of drawn) assert.ok(mesh.material === K.material, `${K.kind} is not in the shared paint`);
+  }
+});

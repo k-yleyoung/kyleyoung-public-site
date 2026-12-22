@@ -6,7 +6,7 @@
 
 import { NO_COMBAT_ZONES, noCombatZoneAt } from './combat.js';
 import { inSight } from './despawn-sight.js';
-import { settleShape } from './object-shape.js';
+import { hypot, settleShape } from './object-shape.js';
 
 /**
  * Heat tuning. events: points each event adds; levels: the heat at which levels 1, 2 and 3
@@ -273,7 +273,7 @@ function canContact(me, world) {
 }
 
 function clearLine(world, ax, az, bx, bz, spacing = 2) {
-  const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / spacing));
+  const n = Math.max(2, Math.ceil(hypot(bx - ax, bz - az) / spacing));
   for (let i = 1; i < n; i++) {
     if (world.buildingAt(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)) return false;
   }
@@ -296,7 +296,7 @@ export function policeSees(units, me, world, range = POLICE.sight) {
   return (units ?? []).some((u) => {
     if (!activePolice(u)) return false;
     const v = u.vehicle;
-    return Math.hypot(v.x - me.x, v.z - me.z) <= range && clearLine(world, v.x, v.z, me.x, me.z);
+    return hypot(v.x - me.x, v.z - me.z) <= range && clearLine(world, v.x, v.z, me.x, me.z);
   });
 }
 
@@ -327,8 +327,8 @@ export function arrestStep(arrest, {
   for (const u of units ?? []) {
     if (!activePolice(u)) continue;
     const v = u.vehicle;
-    if (Math.hypot(v.speed ?? 0, v.lat ?? 0) >= POLICE.pullOverSpeed) continue;
-    const d = Math.hypot(v.x - me.x, v.z - me.z);
+    if (hypot(v.speed ?? 0, v.lat ?? 0) >= POLICE.pullOverSpeed) continue;
+    const d = hypot(v.x - me.x, v.z - me.z);
     if (d <= walk && clearLine(world, v.x, v.z, me.x, me.z, 0.5)) {
       contactTime = Math.min(contactTime, d <= range ? need : needFar);
     }
@@ -353,7 +353,7 @@ const headingOf = (dx, dz) => Math.atan2(dx, -dz);
 /** Cumulative arc lengths of a polyline. */
 function cumulative(pts) {
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   return cum;
 }
 
@@ -407,12 +407,45 @@ function project(pts, cum, x, z, sMin = -Infinity, sMax = Infinity) {
     t = Math.min(1, Math.max(0, t));
     const px = ax + dx * t;
     const pz = az + dz * t;
-    const d = Math.hypot(x - px, z - pz);
+    const d = hypot(x - px, z - pz);
     const s = cum[i] + t * (cum[i + 1] - cum[i]);
     if (s < sMin || s > sMax) continue;
     if (!best || d < best.d) best = { s, x: px, z: pz, d };
   }
   return best;
+}
+
+/** Graph nodes to look at next, the least priority first and of equals the lowest number (a binary heap). */
+class NodeHeap {
+  constructor() { this.keys = []; this.nodes = []; this.size = 0; }
+
+  clear() { this.size = 0; }
+
+  push(node, key) {
+    const { keys, nodes } = this;
+    let i = this.size++;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (keys[up] < key || keys[up] === key && nodes[up] <= node) break;
+      keys[i] = keys[up]; nodes[i] = nodes[up];
+      i = up;
+    }
+    keys[i] = key; nodes[i] = node;
+  }
+
+  /** The first node, or -1 when none is left. */
+  pop() {
+    if (!this.size) return -1;
+    const { keys, nodes } = this, first = nodes[0], n = --this.size, key = keys[n], node = nodes[n];
+    for (let i = 0; ;) {
+      let c = 2 * i + 1;
+      if (c < n && c + 1 < n && (keys[c + 1] < keys[c] || keys[c + 1] === keys[c] && nodes[c + 1] < nodes[c])) c++;
+      if (c >= n || key < keys[c] || key === keys[c] && node <= nodes[c]) { keys[i] = key; nodes[i] = node; break; }
+      keys[i] = keys[c]; nodes[i] = nodes[c];
+      i = c;
+    }
+    return first;
+  }
 }
 
 class RoadGraph {
@@ -505,39 +538,37 @@ class RoadGraph {
     const ea = this.edges[from.edge];
     const eb = this.edges[to.edge];
     const N = this.nodes.length;
-    const g = new Float64Array(N).fill(Infinity);
-    const came = new Int32Array(N).fill(-1); // edge index used to reach the node
-    const closed = new Uint8Array(N);
-    const h = (n) => Math.hypot(this.nodes[n].x - to.x, this.nodes[n].z - to.z);
+    // Searches never overlap, so they share their notes. `came`: edge used to reach the node.
+    const { g, came, closed, priority, open } = this._notes ??= {
+      g: new Float64Array(N), came: new Int32Array(N), closed: new Uint8Array(N), priority: new Float64Array(N), open: new NodeHeap() };
+    g.fill(Infinity); came.fill(-1); closed.fill(0); open.clear();
+    const h = (n) => hypot(this.nodes[n].x - to.x, this.nodes[n].z - to.z);
     g[ea.a] = Math.min(g[ea.a], from.s);
     g[ea.b] = Math.min(g[ea.b], ea.length - from.s);
-    const open = new Set([ea.a, ea.b]);
-    const priority = new Float64Array(N);
-    for (const n of open) priority[n] = g[n] + h(n);
-    const goalExtra = new Map([[eb.a, to.s]]);
-    goalExtra.set(eb.b, Math.min(goalExtra.get(eb.b) ?? Infinity, eb.length - to.s));
+    for (const n of [ea.a, ea.b]) open.push(n, priority[n] = g[n] + h(n));
+    const goalA = eb.a, goalB = eb.b;
+    const extraB = goalA === goalB ? Math.min(to.s, eb.length - to.s) : eb.length - to.s;
+    const extraA = goalA === goalB ? extraB : to.s;
     let best = limit;
     let bestNode = -1;
     for (;;) {
-      let n = -1;
-      let f = Infinity;
-      for (const i of open) {
-        const score = priority[i];
-        if (score < f || score === f && i < n) { f = score; n = i; }
-      }
-      if (n < 0 || f >= best) break;
-      open.delete(n);
+      const n = open.pop(); // the least priority, and of equals the lowest number
+      if (n < 0) break;
+      if (closed[n]) continue; // reached again by a shorter way since
+      if (priority[n] >= best) break;
       closed[n] = 1;
-      if (goalExtra.has(n) && g[n] + goalExtra.get(n) < best) { best = g[n] + goalExtra.get(n); bestNode = n; }
+      if (n === goalA || n === goalB) {
+        const whole = g[n] + (n === goalA ? extraA : extraB);
+        if (whole < best) { best = whole; bestNode = n; }
+      }
       for (const e of this.adj[n]) {
         const edge = this.edges[e];
         if ((edge.zoned && !allowZoned) || (limit !== Infinity && !edge.searchable)) continue;
         const m = edge.a === n ? edge.b : edge.a;
         if (!closed[m] && g[n] + edge.length < g[m]) {
           g[m] = g[n] + edge.length;
-          priority[m] = g[m] + h(m);
           came[m] = e;
-          open.add(m);
+          open.push(m, priority[m] = g[m] + h(m));
         }
       }
     }
@@ -589,7 +620,7 @@ class RoadGraph {
     const out = [start];
     for (const p of [...pts, end]) {
       const last = out[out.length - 1];
-      if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.05) out.push([p[0], p[1]]);
+      if (hypot(p[0] - last[0], p[1] - last[1]) > 0.05) out.push([p[0], p[1]]);
     }
     if (out.length === 1) out.push(end);
     return out;
@@ -678,7 +709,7 @@ export class Police {
    */
   respondTo(x, z, { nature = 'check', urgent = false } = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || this._zoneAt(x, z)) return null;
-    const open = this.calls.find((c) => Math.hypot(c.x - x, c.z - z) < CALLS.merge);
+    const open = this.calls.find((c) => hypot(c.x - x, c.z - z) < CALLS.merge);
     if (open) {
       open.urgent ||= !!urgent;
       const unit = this.units.find((u) => u.suspectId === open.id && activePolice(u)) ?? null;
@@ -713,7 +744,7 @@ export class Police {
     for (const c of this.calls) {
       c.age += dt;
       const units = this.units.filter((u) => u.suspectId === c.id && activePolice(u));
-      if (units.some((u) => Math.hypot(u.vehicle.x - c.x, u.vehicle.z - c.z) < CALLS.arrive && Math.abs(u.vehicle.speed) < 3)) c.onScene += dt;
+      if (units.some((u) => hypot(u.vehicle.x - c.x, u.vehicle.z - c.z) < CALLS.arrive && Math.abs(u.vehicle.speed) < 3)) c.onScene += dt;
       if (c.onScene >= CALLS.onScene || (c.onScene === 0 && c.age > CALLS.expire)) c.closed = true;
       if (!c.closed) out.push({ id: c.id, x: c.x, z: c.z, level: c.urgent ? CALLS.urgentUnits : 1, call: true, urgent: c.urgent, inVehicle: false, speed: 0 });
     }
@@ -806,10 +837,10 @@ export class Police {
     const byRoad = new Map();
     for (const p of this.graph.nearbySamples(s.x, s.z, POLICE.spawnMax)) {
       const dx = p.x - s.x, dz = p.z - s.z;
-      const distance = Math.hypot(dx, dz);
+      const distance = hypot(dx, dz);
       if (distance < POLICE.spawnMin || distance > POLICE.spawnMax) continue;
       if (!this.world.inBounds(p.x, p.z) || this._zoneAt(p.x, p.z) || this.world.buildingAt(p.x, p.z)
-          || this.units.some((u) => Math.hypot(u.vehicle.x - p.x, u.vehicle.z - p.z) < 25)) continue;
+          || this.units.some((u) => hypot(u.vehicle.x - p.x, u.vehicle.z - p.z) < 25)) continue;
       const cos = headed ? (dx * fx + dz * fz) / distance : 0;
       const facing = !headed ? 0 : fleeing ? (cos >= POLICE.interceptCone ? -90 * cos : cos < -0.2 ? 70 : 0) : cos >= 0 ? 55 : 0;
       const major = highway && MAJOR_ROADS.has(this.graph.edges[p.edge].kind) ? highway : 0;
@@ -855,10 +886,11 @@ export class Police {
   _pickDest(u, players) {
     let best = null;
     let bestD = -1;
+    // The junction whose nearest player is furthest away. One player nearer than the best so far rules a junction out.
     for (const n of this.graph.nodes) {
-      if (this._zoneAt(n.x, n.z)) continue;
-      const d = players.length ? Math.min(...players.map((p) => Math.hypot(p.x - n.x, p.z - n.z))) : 0;
-      if (d > bestD) { bestD = d; best = n; }
+      let d = players.length ? Infinity : 0;
+      for (let i = 0; i < players.length && d > bestD; i++) d = Math.min(d, hypot(players[i].x - n.x, players[i].z - n.z));
+      if (d > bestD && !this._zoneAt(n.x, n.z)) { bestD = d; best = n; }
     }
     u.dest = best ? [best.x, best.z] : [u.vehicle.x, u.vehicle.z];
   }
@@ -870,12 +902,12 @@ export class Police {
     const fx = Math.sin(heading), fz = -Math.cos(heading);
     const candidates = [];
     for (const sample of this.graph.nearbySamples(anchor[0], anchor[1], POLICE.searchRadius)) {
-      const around = Math.hypot(sample.x - anchor[0], sample.z - anchor[1]);
+      const around = hypot(sample.x - anchor[0], sample.z - anchor[1]);
       if (around < POLICE.searchSpacing || around > POLICE.searchRadius) continue;
       const dx = sample.x - x, dz = sample.z - z;
-      const distance = Math.hypot(dx, dz);
+      const distance = hypot(dx, dz);
       if (distance < POLICE.searchSpacing || distance > POLICE.searchLegMax) continue;
-      if (checked.some(point => Math.hypot(sample.x - point.x, sample.z - point.z) < POLICE.searchSpacing)) continue;
+      if (checked.some(point => hypot(sample.x - point.x, sample.z - point.z) < POLICE.searchSpacing)) continue;
       const forward = (dx * fx + dz * fz) / distance;
       candidates.push({ sample, score: Math.abs(distance - 48) + 28 * (1 - forward) });
     }
@@ -900,7 +932,7 @@ export class Police {
     const vehicle = unit.vehicle;
     const aim = unit.searchAim;
     if (unit.sweep === sweep && unit.replanIn > 0
-      && (!aim || Math.hypot(aim.x - vehicle.x, aim.z - vehicle.z) > POLICE.stopFrom)) return;
+      && (!aim || hypot(aim.x - vehicle.x, aim.z - vehicle.z) > POLICE.stopFrom)) return;
     unit.sweep = sweep;
     const leg = this._searchLeg(vehicle, track.lastKnown, sweep.checked);
     unit.searchAim = leg?.sample ?? null;
@@ -928,7 +960,7 @@ export class Police {
     spotAt(path, cum, progress + L, from, a);
     const lx = a[0], lz = a[1];
     const alpha = wrap(headingOf(lx - v.x, lz - v.z) - v.heading);
-    const dist = Math.max(1e-3, Math.hypot(lx - v.x, lz - v.z));
+    const dist = Math.max(1e-3, hypot(lx - v.x, lz - v.z));
     const wheel = Math.atan((POLICE.wheelbase * 2 * Math.sin(alpha)) / dist);
     const steer = Math.max(-1, Math.min(1, wheel / POLICE.maxSteer));
     const reach = (d, vEnd = 0) => Math.sqrt(vEnd * vEnd + 2 * POLICE.decel * Math.max(0, d));
@@ -939,7 +971,7 @@ export class Police {
     for (let s = progress, i = from; s < bends; s += 5) {
       i = spotAt(path, cum, s, i, a);
       spotAt(path, cum, s + 15, spotAt(path, cum, s + 10, spotAt(path, cum, s + 5, i, b), c), d);
-      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1 || Math.hypot(d[0] - c[0], d[1] - c[1]) < 1) continue;
+      if (hypot(b[0] - a[0], b[1] - a[1]) < 1 || hypot(d[0] - c[0], d[1] - c[1]) < 1) continue;
       const turn = Math.abs(wrap(headingOf(d[0] - c[0], d[1] - c[1]) - headingOf(b[0] - a[0], b[1] - a[1])));
       if (turn > 0.05) desired = Math.min(desired, reach(s - u.progress, Math.sqrt(POLICE.lateral / (turn / 10))));
     }
@@ -1006,7 +1038,7 @@ export class Police {
     // Record motion for arrests, and seed the first dispatch from the alert position.
     for (const s of suspects) {
       const t = this._tracker(s.id);
-      t.moved = t.x == null ? 0 : Math.hypot(s.x - t.x, s.z - t.z) / dt;
+      t.moved = t.x == null ? 0 : hypot(s.x - t.x, s.z - t.z) / dt;
       t.x = s.x;
       t.z = s.z;
       t.spawnIn = Math.max(0, t.spawnIn - dt);
@@ -1061,7 +1093,7 @@ export class Police {
       if (!visible.has(s.id) && !s.call && t.lastKnown && this.searchOf) {
         const area = this.searchOf(s);
         if (area && Number.isFinite(area.x) && Number.isFinite(area.z)
-          && Math.hypot(area.x - t.lastKnown[0], area.z - t.lastKnown[1]) > POLICE.searchFollow) t.lastKnown = [area.x, area.z];
+          && hypot(area.x - t.lastKnown[0], area.z - t.lastKnown[1]) > POLICE.searchFollow) t.lastKnown = [area.x, area.z];
       }
       const list = Number.isFinite(s.stars) && s.stars > 0 ? RESPONSE[Math.min(5, Math.max(1, Math.round(s.stars)))] : null;
       const want = list ? list.length : POLICE.perLevel[Math.min(3, s.level | 0)];
@@ -1130,7 +1162,7 @@ export class Police {
         // In sight, tactics may aim the route ahead of the suspect (an intercept or a junction to block).
         const goal = seenNow && suspect && this.tactics?.goal ? this.tactics.goal(u, suspect, this) : null;
         const [x, z] = goal ?? t.lastKnown;
-        const d = Math.hypot(x - v.x, z - v.z);
+        const d = hypot(x - v.x, z - v.z);
         const k = Math.min(1, (goal ? 1 : POLICE.stopFrom) / Math.max(d, 1e-6));
         const stop = [x + (v.x - x) * k, z + (v.z - z) * k];
         searching = !seenNow && (t.observed || d < POLICE.offRoad);
@@ -1198,7 +1230,7 @@ export class Police {
       if (u.state !== 'leave') return true;
       // Gone once well away or given up, and only out of everyone's sight (despawn-sight.js), its officers on foot too.
       if (this._watched(u, players) && u.leaving < POLICE.giveUpAfter * 3) return true;
-      const far = players.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > POLICE.removeAt);
+      const far = players.every((p) => hypot(p.x - v.x, p.z - v.z) > POLICE.removeAt);
       return !far && u.leaving < POLICE.giveUpAfter;
     });
     // Over the limit, wrecks out of sight go first; while everyone can see them a few more stay.
@@ -1244,7 +1276,7 @@ export class Police {
     // Only a runner: a suspect standing still is driven up to and arrested from the car (arrestStep).
     const running = !!s && Math.max(this._track.get(s.id)?.moved ?? 0, Math.abs(s.speed ?? 0)) > POLICE.footRunning;
     const onFoot = !!s && !s.inVehicle && !s.call && !s.protected;
-    const d = s ? Math.hypot(s.x - v.x, s.z - v.z) : Infinity;
+    const d = s ? hypot(s.x - v.x, s.z - v.z) : Infinity;
     const close = onFoot && running && seen && d < POLICE.footStop && clearLine(this.world, v.x, v.z, s.x, s.z);
     const out = this.crewAboard ? !this.crewAboard(u) : false;
     const held = u.footHold ?? 0;
