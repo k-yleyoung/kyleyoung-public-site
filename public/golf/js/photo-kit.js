@@ -88,7 +88,10 @@ export function photoPass({ name, homes = [], light = [], gone = [] }) {
     const fitted = applyStreetFit(b, { keep: keepFeatures ?? (() => false), ...survey,
       streetReference: { street, camera, views, ...(maxDistance ? { maxDistance } : {}) },
       ...(measured ? { fit: { ...survey.fit, parts: measured } } : {}) });
-    return fitted === b ? b : { ...fitted, ...facts };
+    if (fitted === b) return b;
+    // Photographed walls and doors replace the roll-up fronts guessed for a workshop.
+    const { workshop, ...seen } = fitted;
+    return { ...seen, ...facts };
   }
 
   return {
