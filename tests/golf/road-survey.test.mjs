@@ -6,7 +6,7 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GRAVEL_LOTS, gravelLotPavement } from '../../public/golf/js/gravel-lots.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
 import { ROAD_SURVEY, surveyRoads, withRoadSurvey } from '../../public/golf/js/road-survey.js';
-import { drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
+import { buildRoads, drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -93,7 +93,17 @@ test('markings map to the painted styles; county roads have no sewers', () => {
   assert.equal(hasSewers({ kind: 'unclassified' }), false);
   assert.equal(hasSewers({ kind: 'residential' }), true);
   assert.equal(hasSewers({ kind: 'unclassified', sewers: true }), true);
-  assert.match(MAT_ROAD_GLSL, /matCovers > 0\.5/);
+  // What the road shader reads: no manholes or grates on a county road, whatever the tone packed into the same number.
+  for (const [kind, covers] of [['unclassified', false], ['residential', true]]) for (const tone of [undefined, 0, 1]) {
+    const road = { kind, tone, width: 7, surface: 'asphalt', pts: [[-40, 0], [40, 0]], a: -1, b: -1 };
+    const { group, material, dispose } = buildRoads({ heightAt: () => 0,
+      course: { bounds: { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, junctions: [], roads: [road] } }, {});
+    const limit = Number(/matCovers = surf < 4\.5 && vStyle\.w > ([\d.]+) \? 0\.0 : 1\.0;/.exec(material.fragmentShader)?.[1]);
+    const { aStyle } = group.children[0].geometry.attributes;
+    for (let i = 0; i < aStyle.count; i++) assert.equal(aStyle.getW(i) <= limit, covers, `${kind} ${tone}: ${aStyle.getW(i)}, limit ${limit}`);
+    dispose();
+  }
+  assert.match(MAT_ROAD_GLSL, /&& matCovers > 0\.5\) \{\s*float cellM[\s\S]*matManhole\([\s\S]*matGrate\(/);
 });
 
 test('photo-surveyed streets lose the centre line and take their paving in the city', () => {

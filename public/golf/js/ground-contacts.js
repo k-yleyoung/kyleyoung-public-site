@@ -3,12 +3,15 @@ import { sunDirection } from './terrain.js';
 import { uploadPrefix } from './upload-prefix.js';
 import { directSun } from './weather-light.js';
 import { CASCADE_REACH } from './canopy-shadows.js';
+import { movers } from './gfx-movers.js';
 
 const SUN = sunDirection();
 // A soft print cannot follow kerbs and walls: it stops this many body heights from the body.
 const LONGEST = 3.2;
 // Added to a weight: a closed body on wheels, dark right up to its sills (see the shader).
 const BODY = 2;
+// The print of a vehicle reaches this much beyond its body.
+const WIDER = 1.34, LONGER = 1.12;
 const { clamp } = THREE.MathUtils;
 
 // Ground-contact shading for nearby people and vehicles. A single batch serves the whole street.
@@ -63,13 +66,15 @@ export class GroundContacts {
           float weight=vCast.z-body*${BODY.toFixed(1)};
           float contact=((1.0-smoothstep(.18,1.0,centre))*.28+(1.0-smoothstep(.1,.63,centre))*.17)*weight;
           // Hardly any sky reaches the road under a car: dark to the sills, gone a hand's width outside.
-          contact=mix(contact,(1.0-smoothstep(.56,1.0,centre))*.70*weight,body);
+          // The body ends at ${(1 / WIDER).toFixed(2)} of the print's half width and ${(1 / LONGER).toFixed(2)} of its half length.
+          float sill=length(max((abs(base)-vec2(.62,.84))/vec2(.38,.16),0.0));
+          contact=mix(contact,(1.0-smoothstep(0.0,1.0,sill))*.70*weight,body);
           float daylight=(1.0-smoothstep(.44,.99,edge))*mix(.28,.20,along)*(1.0-.83*uCloud)*(1.0-uNight)*vPrint;
           // A negative weight is a tight ambient print underneath a planted
           // shoe. It travels with the foot and never projects another sun shadow.
           float occlusion=vCast.z<0. ? -contact : max(contact,daylight);
-          gl_FragColor=vec4(.046,.060,.054,occlusion);
-          #include <colorspace_fragment>
+          // Shade takes a share of the light that is there. A colour of its own would light up the road at night.
+          gl_FragColor=vec4(0.0,0.0,0.0,.81*occlusion);
         }`,
     });
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -85,9 +90,11 @@ export class GroundContacts {
     this.x = x;
     this.z = z;
     this.mesh.count = 0;
+    movers.begin();
     if (this.light) directSun(this.sun, SUN, this.light.uLowSun.value, this.light.uTwilight.value);
   }
   person(p) {
+    movers.note(p.id, p, 1.2, 1.2, 2.1);
     if (p.anim === 'swim' || p.anim === 'sit' || p.anim === 'passenger') return;
     if (p.anim === 'down') this.place(p, 1.35, 2.1, 0.18, 39);
     else this.place(p, 0.86, 0.73, 1.34, 39);
@@ -113,8 +120,10 @@ export class GroundContacts {
     this.cast.setXYZ(i, 0, 0, -.88 * clamp(1 - gap / .19, 0, 1));
   }
   vehicle(v, spec) {
+    // A hand's width more than the body: mirrors, bumpers and the edge pixels.
+    movers.note(v.id, v, spec.width + .4, spec.length + .3, spec.height + .2);
     if (v.kind === 'heli') return;
-    this.place(v, spec.width * 1.34, spec.length * 1.12, spec.height * 0.74, 105, BODY);
+    this.place(v, spec.width * WIDER, spec.length * LONGER, spec.height * 0.74, 105, BODY);
   }
   place(p, width, length, height, range, kind = 0) {
     if (

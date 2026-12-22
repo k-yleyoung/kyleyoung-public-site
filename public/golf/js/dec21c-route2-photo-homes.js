@@ -2110,7 +2110,7 @@ picture(4860, 'Litton Road', [1305.11, 131.91], [
   // Pale blue-grey ranch, grey roof, slate shutters: triple sash and a star at the left,
   // white-railed decks, garnet doors at the front and in the gable end.
   [576614109, {
-    parts: [P(-9.9, 9.8, -3, 6.4, 3.3, 4.9, 'gable', 'u'), P(-.1, 6.3, -6.6, -3, 3.2, 4.4, 'gable', 'v')], style: siding('#d2d9df', '#a5a7ab', trim), fit: base(.55, '#c9cccb', 'block'), driveway: P.gravel(-7, 7.5, 6),
+    parts: [P(-9.9, 9.8, -3, 6.4, 3.3, 4.9, 'gable', 'u'), P(-.1, 6.3, -6.6, -3, 3.2, 4.4, 'gable', 'v')], style: siding('#d2d9df', '#a5a7ab', trim), fit: P.raise(.95, '#c9cccb', 'block'), driveway: P.gravel(-7, 7.5, 6),
     add: [shuttered(three(.14, 2.6, .9, 1.25), '#74838f'), shuttered(sash(.345, .95, null, 1.15, .95), '#74838f'), shuttered(pair(.52, 1.6, .9, 1.25), '#74838f'), door(.64, '#98383a', .3), porch(.46, .8, 1.9, 'none', 0, { railing: true, stepAt: .06, colour: trim, deckColour: '#b9b4aa' }), pair(.9, 1.6, .9, 1.25),
       { ...door(.45, '#98383a', .3), face: 'left' }, shuttered(sash(.25, .8, null, 1.1, 1, 'left'), '#74838f'), three(.8, 2.4, .85, 1.25, 'left'), stoop(.41, .62, 1.6, { face: 'left', railing: [0, .6], stepAt: .8, colour: trim, deckColour: '#8d8a84' })],
     planting: [bush(.55, 4, .5, '#b7c46a', 2.4), bush(.8, 3, .5, '#b7c46a', 2.4)],
