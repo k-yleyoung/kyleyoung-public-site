@@ -24,13 +24,13 @@ export function sunDirection() {
 
 /**
  * The clear summer sky as the Chillicothe Street View photos show it: display sRGB by
- * elevation in degrees, averaged round the horizon (audit-dec20 clear pairs; open-field
- * frames for the lowest degrees). Pale haze at the horizon, a steady blue (hue ~215) that
- * deepens overhead; no cyan band.
+ * elevation in degrees, the median of 430 sunny photos read column by column from the top
+ * (local/next/light/skystats.py; nothing above 45 degrees, so the zenith carries the trend on).
+ * Pale haze at the horizon, a steady blue (hue ~215) that deepens overhead; no cyan band.
  */
 export const PHOTO_SKY = Object.freeze([
-  [0, 0xd0dbe5], [1, 0xd4e0eb], [3, 0xccddf0], [6, 0xbed4f0], [10, 0xb1cdf0],
-  [15, 0xa5c4f1], [22, 0x99bbf1], [30, 0x92b4f1], [40, 0x8eb0f0], [90, 0x80a3ec],
+  [0, 0xd8e2ea], [1, 0xd4e3f0], [3, 0xd0e3f4], [5, 0xc8daf5], [7, 0xb7d0f6], [9, 0xb2ccf7],
+  [12, 0xa6c4f7], [15, 0x99bbf6], [20, 0x8eb1f4], [25, 0x86aaf1], [31, 0x81a6f0], [40, 0x7fa2ed], [90, 0x7295e4],
 ]);
 // Fully hazed far farmland: a little darker and greyer than the low sky, never a blue range of hills.
 export const PHOTO_HAZE = 0xc6d0d8;
@@ -43,7 +43,7 @@ export const OVERCAST_FRAME_GAIN = 1.1;
 // and greyer than the grade alone predicts, as if through a faint veil. Measured against the
 // photos (clear pairs, 7-32 degrees; local/r3/sky/suggest.py), the dome's targets are
 // pre-compensated by this display gain. The unveiled WebGL frame shows a slightly deeper blue.
-export const SKY_FRAME_GAIN = Object.freeze([.93, .96, 1.04]);
+export const SKY_FRAME_GAIN = Object.freeze([1.015, 1.02, 1.01]);
 const DAY_LOOK = postParameters({});
 const photoColour = (hex, gain = [1, 1, 1]) => {
   const display = [16, 8, 0].map((s, i) => Math.min(.985, ((hex >> s) & 255) / 255 * gain[i]));

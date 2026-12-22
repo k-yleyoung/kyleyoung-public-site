@@ -8,6 +8,7 @@ import { SHADOW_STRENGTH, SHADOW_TINT, sunPower } from '../../public/golf/js/sun
 import { lighting } from '../../public/golf/js/city-lighting.js';
 import { weatherSurfaceLight } from '../../public/golf/js/weather-light.js';
 import { GROUND_AMBIENT, GROUND_SUN, sunDirection } from '../../public/golf/js/terrain.js';
+import { SKY_FRAGMENT } from '../../public/golf/js/gfx-sky.js';
 
 const luma = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b;
 const ground = () => ({ uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } });
@@ -58,4 +59,13 @@ test('cloud and night keep the light they had', () => {
   const at = clear => { const u = ground(); clearDayLight(u.uSunColor.value, u.uAmbient.value, up, clear); return u.uAmbient.value.g; };
   assert.equal(at(0), ground().uAmbient.value.g);
   assert.ok(at(0) > at(.5) && at(.5) > at(1) && Math.abs(at(0) - 2 * at(.5) + at(1)) < 1e-9);
+});
+
+test('clouds: ragged outlines from one lookup per ray, bases and tops the camera can hold', () => {
+  const march = SKY_FRAGMENT.slice(SKY_FRAGMENT.indexOf('vec2 gfxCumulus'), SKY_FRAGMENT.indexOf('vec4 gfxClouds'));
+  const loop = march.slice(march.indexOf('for (int i'));
+  assert.equal((march.match(/gfxFrayAt\(/g) ?? []).length, 1);
+  assert.doesNotMatch(loop, /gfxFrayAt\(/, 'not per step');
+  assert.match(SKY_FRAGMENT, /smoothstep\(20\.0, 60\.0, range\)/, 'fine lumps fade before they are smaller than a pixel');
+  assert.match(SKY_FRAGMENT, /float noon = smoothstep\(0\.12, 0\.5, uGfxSun\.y\);/, 'a low sun keeps its strong light');
 });
