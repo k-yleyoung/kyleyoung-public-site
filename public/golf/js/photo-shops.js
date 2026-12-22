@@ -248,8 +248,106 @@ export function locustShed() {
   return { floorAt: [279, 2024], step: 0, groups: [both, near].map(q => q.data()) };
 }
 
+/** Concrete works on Vine Street (2095, 0564, 0565, 1042, 1043, May 2026; roofs from the scan): a two-storey block with a white-edged roof rising to
+ *  the east, a long gabled hall whose gable is white steel over concrete, and white lean-tos along the north side. */
+export function concreteWorks() {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), stone = '#b7b0a2', white = '#e9eae7', roof = '#c9cfce', dark = '#4c4a45', foot = -1.2, WC = 'WEATHERED_CONCRETE';
+  const s = frame([397.97, 2324.67], [424.71, 2325.09]), w = frame([398.19, 2310.72], [397.97, 2324.67]), e = frame([424.71, 2325.09], [425.1, 2299.6]), k = 10.45, P = (x, y, z) => [x, y, z];
+  // Two-storey block: west eave 5.1, east edge 5.75.
+  const A = [[398.19, 2310.72], [408.6, 2310.88], [408.4, 2324.83], [397.97, 2324.67]], top = [5.1, 5.75, 5.75, 5.1];
+  A.forEach((p, i) => { const q = A[(i + 1) % 4], j = (i + 1) % 4; both.face([P(p[0], foot, p[1]), P(q[0], foot, q[1]), P(q[0], top[j], q[1]), P(p[0], top[i], p[1])], stone, WC); }); both.face(A.map((p, i) => P(p[0], top[i], p[1])), roof, 'METALROOF', UP);
+  near.face([s.p(-.15, 4.9, .12), s.p(k, 5.55, .12), s.p(k, 5.85, .12), s.p(-.15, 5.2, .12)], '#f0f1ee', 'METAL', s.n); near.box(w, 0, 4.95, w.L, .2, .16, .16, '#f0f1ee', 'METAL', { bottom: true }).box(s, -.05, foot, .13, 6.1, .14, .14, '#ecedea', 'METAL');
+  for (const u of [2.6, 8.2]) { windowOn(near, s, u, 3.2, .9, 1.3, '#6b6459', .12); near.quad(s, u, 3.6, .9, .05, .09, '#6b6459').quad(s, u + .43, 3.2, .05, 1.3, .09, '#6b6459'); }
+  for (const u of [3.8, 8.1, 11.6]) near.quad(w, u, 2.8, 1.05, 1.2, .03, dark, 'LOUVER'); for (const u of [2.2, 8.3]) { near.quad(w, u, -.2, 4.3, 2.2, .04, '#e3e6e3', 'SECTIONAL_GARAGE'); far.quad(w, u, -.2, 4.3, 2.2, .04, '#e3e6e3'); }
+  // Hall: ridge at z 2310.9, 6.35 high; 4.45 at the street, 3.7 at the north eave.
+  const x0 = 408.4, x1 = 425, zr = 2310.9, z1 = 2325, z0 = 2299.6, n = frame([x1, z0], [x0, z0]);
+  both.quad(s, k, foot, s.L - k, 4.45 - foot, 0, stone, WC).quad(n, 0, foot, n.L, 3.7 - foot, 0, stone, WC).quad(e, 0, foot, e.L, 4 - foot, 0, stone, WC).face([e.p(0, 4), e.p(e.L, 3.7), e.p(z1 - zr, 6.35), e.p(0, 4.45)], white, 'METAL', e.n).face([e.p(0, 4), e.p(e.L, 4), e.p(e.L, 3.7)], stone, WC, e.n);
+  both.face([P(x0, 3.98, 2310.9), P(x0, 6.35, 2310.9), P(x0, 3.7, z0), P(x0, foot, z0), P(x0, foot, 2310.9)], stone, WC, [-1, 0, 0]).face([P(x0, 6.35, zr), P(x0, 4.45, z1), P(x0, 5, z1), P(x0, 5, zr)], stone, WC, [-1, 0, 0]);
+  both.face([P(x0, 4.42, z1 + .3), P(x1 + .3, 4.42, z1 + .3), P(x1 + .3, 6.38, zr), P(x0, 6.38, zr)], roof, 'METALROOF', UP).face([P(x0, 3.65, z0 - .3), P(x1 + .3, 3.65, z0 - .3), P(x1 + .3, 6.38, zr), P(x0, 6.38, zr)], roof, 'METALROOF', UP); near.box(s, k, 4.25, s.L - k + .3, .16, .32, .08, '#55534e');
+  // Street side of the wing: steel sash, two doorways, two glass-block windows, rusty brackets.
+  for (const [u, block] of [[11.8, 0], [16.4, 0], [19.6, 1], [24.1, 1]]) { near.box(s, u - .1, .1, 1.4, .14, .1, .1, '#a39c8e', 'CONCRETE').quad(s, u, .24, 1.2, 1.95, .03, block ? '#8d938c' : '#6b6459'); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) near.quad(s, u + .06 + i * .38, .3 + j * .47, .32, .4, .045, block ? [.6, .1, .55] : [0, 0, .14], 'GLASS'); far.quad(s, u, .24, 1.2, 1.95, .03, '#5c5f5b'); }
+  near.quad(s, 13.8, -.7, 1.8, 2.3, .05, '#e4e2da').quad(s, 14.05, -.7, 1.3, 2.05, .06, '#4a4640', 'DOOR').quad(s, 21.7, -.7, .75, 2.25, .05, '#9aa0a1', 'METAL').quad(s, 22.45, -.7, .85, 2.25, .05, '#5b6a78', 'DOOR'); for (const u of [14.4, 17.7, 18.9, 22.2]) near.box(s, u, 2.6, .05, 1, .08, .05, '#7d5f4a', 'METAL');
+  // Vine Street gable: overhead door under a blue-grey beam, a blue-grey door, tall boarded sash.
+  near.quad(e, 9.95, -.3, 4, 3, .04, '#d9d7cd', 'SECTIONAL_GARAGE').box(e, 9.6, 2.72, 4.7, .5, .14, .12, '#56616c', 'METAL', { bottom: true }).quad(e, 16.6, -.3, .95, 2.15, .05, '#4b5b6e', 'DOOR'); far.quad(e, 9.95, -.3, 4, 3, .04, '#d9d7cd');
+  for (const u of [.7, 6.2, 19.6, 22.4]) { near.quad(e, u, .4, .95, 1.9, .03, '#5c5950').quad(e, u + .07, 1.05, .81, 1.18, .045, glass(.12), 'GLASS'); for (const v of [.32, .62]) near.quad(e, u + v, 1.05, .04, 1.18, .055, '#5c5950'); }
+  // Lean-tos: the low one by the gable, the taller one with its garage door to the street.
+  const c = hall([417.4, 2296], [425.1, 2296.1], 3.5, { eave: 2.4, wall: white, roofColour: '#e4e7e5', fascia: '#f0f1ee', ov: .1, below: -.6, roof: { type: 'shed', high: 's', top: 3.1 } });
+  const d = hall([408.4, 2290.5], [417.44, 2290.66], 9.1, { eave: 2.55, wall: white, roofColour: '#e4e7e5', fascia: '#f0f1ee', ov: .1, below: -.6, roof: { type: 'shed', high: 'e', top: 3.4 } });
+  rollUpOn(d.near, d.faces.e, 4.4, 4, 2.5, '#eceeeb', '#d5d8d5'); for (const g of [d.near, d.far]) g.quad(d.faces.n, 0, -.6, d.faces.n.L, 3.2, .03, stone, WC); for (const f of [c.faces.n, c.faces.e, d.faces.e]) plate(c.near, f, 0, -.6, f.L, .85, '#5d5a53', 'CONCRETE', .03);
+  return { floorAt: [420.48, 2296.06], step: 0, groups: [both, near, far, c.shell, c.near, c.far, d.shell, d.near, d.far].map(q => q.data()) };
+}
+
+/** White steel works on 2nd Street (0566, 0727, 2136, May 2026): four heights under one parapet, three overhead doors, an open bay and a grey base. */
+export function whiteBays() {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), white = '#eceeee', grey = '#6d7072', z0 = 2249.68, z1 = 2264.9, foot = -.9, dark = '#33383b';
+  const parts = [[445.82, 453.4, 4.75], [453.4, 461.1, 5.4], [461.1, 468.9, 4.85], [468.9, 483.36, 5.2]], S = frame([445.84, z1], [483.39, z1]), n = frame([483.36, z0], [445.82, z0]), w = frame([445.82, z0], [445.82, z1]), e = frame([483.36, z1], [483.36, z0]);
+  parts.forEach(([a, b, h], i) => {
+    const u = a - 445.84, open = i === 3; both.quad(n, 483.36 - b, foot, b - a, h - foot, 0, white, 'METAL').face([[a, h - .1, z0], [b, h - .1, z0], [b, h - .1, z1], [a, h - .1, z1]], '#d9dcdb', 'MEMBRANE', UP);
+    if (!open) both.quad(S, u, foot, b - a, h - foot, 0, white, 'METAL'); else { both.quad(S, u, foot, .3, h - foot, 0, white, 'METAL').quad(S, u + b - a - .3, foot, .3, h - foot, 0, white, 'METAL').quad(S, u + .3, 4.1, b - a - .6, h - 4.1, 0, white, 'METAL'); }
+    const lo = Math.min(h, ...[parts[i - 1], parts[i + 1]].filter(Boolean).map(p => p[2])); if (i) { const p = parts[i - 1][2]; both.face([[a, Math.min(p, h) - .1, z0], [a, Math.min(p, h) - .1, z1], [a, Math.max(p, h), z1], [a, Math.max(p, h), z0]], white, 'METAL', [h > p ? -1 : 1, 0, 0]); }
+    near.box(S, u, h - .12, b - a, .16, .07, .16, '#dfe2e1', 'METAL').box(n, 483.36 - b, h - .12, b - a, .16, .07, .16, '#dfe2e1', 'METAL');
+  });
+  both.quad(w, 0, foot, w.L, 4.75 - foot, 0, white, 'METAL').quad(e, 0, foot, e.L, 5.2 - foot, 0, white, 'METAL');
+  for (const [f, spans] of [[n, [[0, n.L]]], [w, [[0, w.L]]], [e, [[0, e.L]]], [S, [[0, .6], [3.7, 4.1], [15.4, 17.7], [19.1, 23.3]]]]) for (const [a, b] of spans) near.box(f, a, foot, b - a, .95 - foot, .06, .06, grey, 'BLOCK'); for (const f of [n, w, e]) far.quad(f, 0, foot, f.L, .95 - foot, .03, grey);
+  for (const [u, k, y0, y1] of [[.6, 3, 0, 3.55], [4.1, 3.6, 0, 3.55], [8.5, 5.9, .7, 4.1]]) { near.box(S, u - .1, foot, k + .2, y1 + .1 - foot, .04, .04, '#dcdfde', 'METAL').quad(S, u, y0, k, y1 - y0, .06, '#f3f4f2', 'SECTIONAL_GARAGE'); if (y0) near.quad(S, u, foot, k, y0 - foot, .06, '#3a3835'); far.quad(S, u, 0, k, y1, .04, '#f7f8f6'); }
+  near.quad(S, 17.8, 0, 1.15, 2.1, .06, '#f6f6f3', 'DOOR').quad(w, 4.3, 0, 4.5, 3.74, .06, '#e7e7dc', 'SECTIONAL_GARAGE');
+  // Open bay: dark steel lining, a middle post, shelves at the back.
+  const a = 23.36, b = 37.2, d = -9; for (const g of [near, far]) g.quad(S, a, 0, b - a, 4.1, g === far ? -.6 : d, dark, 'METAL'); near.face([S.p(a, 0, 0), S.p(a, 0, d), S.p(a, 4.1, d), S.p(a, 4.1, 0)], '#4a5053', 'METAL', S.t).face([S.p(b, 0, 0), S.p(b, 0, d), S.p(b, 4.1, d), S.p(b, 4.1, 0)], '#4a5053', 'METAL', S.t.map(v => -v)).face([S.p(a, 4.1, 0), S.p(b, 4.1, 0), S.p(b, 4.1, d), S.p(a, 4.1, d)], '#5a6062', 'METAL', [0, -1, 0]).face([S.p(a, .03, 0), S.p(b, .03, 0), S.p(b, .03, d), S.p(a, .03, d)], '#8f8b83', 'CONCRETE', UP);
+  near.box(S, 30.2, 0, .22, 4.1, -.1, .22, '#b9bdbd', 'METAL', { back: true }); for (const y of [1, 2, 3]) near.box(S, a + .4, y, b - a - .8, .1, d + .8, .7, '#6a655c', 'WOOD', { bottom: true }); for (const u of [30.2]) near.box(S, u - .1, 4.35, .5, .22, .35, .35, '#8d9293', 'METAL', { bottom: true });
+  for (const u of [3.85, 7.95, 8.35, 14.7, 37.6]) { const [x, , z] = S.p(u, 0, .6); near.post(x, z, .16, -.5, 1.1, '#e0b84a', 'METAL'); }
+  return { floorAt: [483.38, 2260.28], step: 0, groups: [both, near, far].map(q => q.data()) };
+}
+
+/** White-grey quonset off Samuel Street (1543, May 2026; 1539): a round steel arch, double sliding doors under their track at the west end. */
+export function quonsetBarn() {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), W = frame([-140.52, 3476.63], [-140.81, 3486.22]), E = frame([-109.6, 3487.15], [-109.3, 3477.55]), m = W.L / 2, H = 4.95, skin = '#cbd0d3', face = '#bcc3ca';
+  const ring = k => Array.from({ length: k + 1 }, (_, i) => { const t = Math.PI * (1 - i / k); return [m + m * Math.cos(t), H * Math.sin(t) ** .92]; }), flip = ([u, y]) => [E.L * (1 - u / W.L), y];
+  for (const [g, k] of [[near, 16], [far, 6]]) { const r = ring(k); for (let i = 0; i < k; i++) { const [a, b] = [r[i], r[i + 1]], A = flip(a), B = flip(b); g.face([W.p(a[0], a[1]), W.p(b[0], b[1]), E.p(B[0], B[1]), E.p(A[0], A[1])], skin, 'METALROOF', [W.t[0] * (a[0] - m), 2, W.t[2] * (a[0] - m)]); }
+    for (const f of [W, E]) g.face([f.p(0, -.6), f.p(f.L, -.6), ...r.slice().reverse().map(([u, y]) => f.p(u, y))], face, 'METAL', f.n); }
+  both.quad(W, 3, 0, 3.7, 3.65, .04, '#c9cfd5', 'METAL'); near.box(W, 1.5, 3.65, 6.7, .14, .12, .12, '#8b9298', 'METAL', { bottom: true }).quad(W, 4.82, 0, .05, 3.65, .06, '#8b9298').box(W, 4.65, 1, .12, .3, .1, .05, '#5b6065', 'METAL').box(W, 8.5, -.3, .1, 4.4, .3, .1, '#d5d9da', 'METAL', { back: true });
+  const r = ring(16); r.slice(1).forEach(([u, y], i) => { const [a, b] = r[i]; near.face([W.p(a, b, .06), W.p(u, y, .06), W.p(u, y + .12, .06), W.p(a, b + .12, .06)], '#e2e5e6', 'METAL', W.n); });
+  return { floorAt: [-131.15, 3476.91], step: 0, groups: [both, near, far].map(q => q.data()) };
+}
+
+/** Lavender-grey sided offices on Williams Street (5306, 1379, May 2026): white steel roof, narrow sash to the west, a long timber-posted porch to the east. */
+export function porchOffice() {
+  const wall = '#c3c7d1', white = '#eeefec', wood = '#a77b4d', o = { wall, wallMat: 'SIDING', roofColour: '#e3e5e4', fascia: white, rake: white, trim: white, ov: .3, below: -.8 };
+  const main = hall([6.62, 2644.5], [19.58, 2644.33], 15.47, { ...o, eave: 3.65, roof: ridgeSouth(5.45) }), wing = hall([8.17, 2638.2], [18.68, 2638.06], 6.35, { ...o, eave: 3.5, roof: ridgeSouth(5.05) }), { near, faces: { w, s, e } } = main, we = wing.faces.e;
+  for (const u of [1.5, 3.3, 5.1, 6.8]) windowOn(near, w, u, .85, .68, 1.5, white, .2); windowOn(wing.near, wing.faces.w, 4.9, .95, .7, 1.4, white, .2); windowOn(near, s, 7.2, 1.1, .8, 1.3, white, .2);
+  near.box(w, 12.7, -.3, 1.2, 1.2, 1.4, .95, '#3f4447', 'LOUVER', { back: true }); near.box(w, 14.7, .4, .1, 2.7, .1, .1, '#55595c', 'METAL').box(w, 14.2, .5, .35, .5, .2, .18, '#a9adab', 'METAL', { bottom: true }).box(s, 5.1, 2.1, .08, 3, .09, .08, '#e5e6e3', 'METAL').box(s, 5, 1.8, .3, .4, .14, .12, '#d4d6d3', 'METAL', { bottom: true });
+  // Porch, u from the south end of the east wall: 18.6 m long, running on past the narrower north part.
+  const L = 18.8, y0 = -.05, out = 2.1; main.shell.face([e.p(.9, 2.55, out + .25), e.p(L + .2, 2.55, out + .25), e.p(L + .2, 3.42, 0), e.p(.9, 3.42, 0)], '#e9ebea', 'METALROOF', [e.n[0], 2.4, e.n[2]]); near.box(e, .9, 2.4, L - .7, .16, out + .2, .12, wood, 'WOOD', { bottom: true, back: true }).box(e, 1, y0 - .3, L - .9, .32, out + .1, out + 1, '#c2beb4', 'CONCRETE');
+  const posts = [1.1, 4.1, 6.9, 9.9, 12, 14.4, 16.4, 18.6]; for (const u of posts) near.box(e, u, y0, .13, 2.5, out + .12, .13, wood, 'WOOD', { back: true });
+  for (const [a, b] of [[4.1, 6.9], [9.9, 18.6], [1.1, 4.1]]) { for (const y of [.18, .92]) near.box(e, a, y, b - a, .07, out + .1, .07, wood, 'WOOD', { back: true, bottom: true }); for (let u = a + .3; u < b; u += .3) near.quad(e, u, .2, .06, .74, out + .06, wood, 'WOOD'); }
+  const sash = (g, f, u) => { windowOn(g, f, u, .95, .85, 1.4, white, .2); for (const v of [-.42, .92]) g.quad(f, u + v, .9, .36, 1.5, .05, '#4a4d55', 'LOUVER'); };
+  near.quad(e, 1.9, 1.3, 2.3, 1.1, .05, white).quad(e, 2, 1.4, 2.1, .9, .06, '#cfd3d6', 'LOUVER'); for (const u of [5.6, 10.8, 13.4]) sash(near, e, u); sash(wing.near, we, 3.6); near.quad(e, 7.3, 0, .98, 2.1, .06, '#f1f1ee', 'DOOR').quad(e, 8.8, 0, .98, 2.1, .06, '#4a4d55', 'DOOR').quad(e, 8.93, 1.1, .72, .8, .075, glass(.2), 'GLASS');
+  return { ...site([18.72, 2640.57], main, wing), outline: [[19.78, 2659.8], [19.58, 2644.33], [18.77, 2644.34], [18.68, 2638.06], [8.17, 2638.2], [8.26, 2644.48], [6.62, 2644.5], [6.82, 2659.97]] };
+}
+
+/** Long grey steel works with its blue street end on Graves Street (0437, 6248, Jul 2023; roofs from the scan): blue gable over a glazed front and a white
+ *  flat canopy, grey ribs behind, a lower wing south to Madison Street (one straight west wall in 6248 and in the scan; the map has a jog there). */
+export function blueEndWorks() {
+  const grey = '#a19b94', blue = '#3f80b0', white = '#eceeea', o = { wall: grey, roofColour: '#dfe1de', fascia: white, rake: white, trim: '#8d8882', ov: .15, below: -1 };
+  const long = hall([-122.88, 2411.39], [-91.88, 2411.31], 13.5, { ...o, eave: 3.95, roof: ridgeEast(4.5) }), south = hall([-104.6, 2424.9], [-91.8, 2424.85], 32.9, { ...o, eave: 3.7, roof: { type: 'shed', high: 'w', top: 3.85 } });
+  const { near, far, faces: { n, w } } = long; for (const g of [near, far]) g.quad(n, 23.5, -1, n.L - 23.5, 4.9, .035, blue, 'METAL').face([w.p(0, 2.9, .035), w.p(w.L, 2.9, .035), w.p(w.L, 3.95, .035), w.p(w.L / 2, 4.45, .035), w.p(0, 3.95, .035)], blue, 'METAL', w.n);
+  windowOn(near, n, 27.7, 1.25, 1.6, 1.15, '#d9dad5', .2); near.box(n, n.L - .16, -1, .14, 4.9, .12, .12, white, 'METAL').box(n, 0, 3.86, n.L, .14, .16, .14, white, 'METAL', { bottom: true }); for (const [u, k] of [[20.6, .25], [22.9, .2]]) plate(near, n, u, 1.4, k, .35, '#d4d3cc', 'METAL', .12);
+  // Glazed front, door, and the canopy on white posts.
+  near.quad(w, 0, -.6, w.L, 3.5, .04, '#a8a59f', 'BLOCK'); for (let i = 0; i < 5; i++) { near.quad(w, .5 + i * 1.12, .35, 1.12, 2.3, .055, '#e4e5e1').quad(w, .58 + i * 1.12, .43, .96, 2.14, .07, glass(.18), 'GLASS'); } far.quad(w, .5, .35, 5.6, 2.3, .06, '#4c555a'); near.quad(w, 6.6, 0, 1, 2.15, .06, '#3a3f43', 'DOOR').quad(w, 6.75, .3, .7, 1.7, .075, glass(.15), 'GLASS').box(w, 8.6, 1, .55, .8, .14, .12, '#f0f0ed', 'PLAIN', { bottom: true });
+  near.box(w, .4, 2.82, 9.6, .2, 3.1, 3.05, white, 'METAL', { bottom: true }); far.quad(w, .4, 2.82, 9.6, .2, .5, white); for (const u of [.6, 3.6, 6.7, 9.7]) near.box(w, u, -.4, .11, 3.25, 3, .11, '#f1f2ef', 'METAL', { back: true }); near.box(w, .4, -.35, 9.6, .38, 3.1, 3, '#b9b6ad', 'CONCRETE');
+  for (const [x, z, r, h] of [[-103.5, 2417, .28, 5.3], [-101.3, 2416, .2, 5.6], [-99.8, 2416.4, .2, 5.4]]) near.post(x, z, r, 4.2, h, '#8f9494', 'METAL');
+  // Wing to Madison Street (6248): overhead door with three panes under its dark board, a white door, three white shutters.
+  const f = south.faces.w, g = south.near; plate(g, f, 9.2, -.3, 3.75, 3.35, '#e3e4e1'); g.quad(f, 9.75, -.3, 2.75, 3, .09, '#eff0ee', 'SECTIONAL_GARAGE').quad(f, 10, 3.12, 2.1, .62, .12, '#3b3428'); for (const u of [10, 10.85, 11.7]) g.quad(f, u, 1.45, .55, .42, .105, '#30363b', 'GLASS');
+  g.quad(f, 13.35, -.3, 1.25, 2.3, .06, '#f3f3f0', 'DOOR'); for (const u of [17.35, 23.75, 29.2]) plate(g, f, u, 1, 1.15, 1.15, '#f1f2ef', 'PLAIN', .1); plate(g, south.faces.s, 5.5, 1, .65, .95, '#f1f2ef', 'PLAIN', .1); g.quad(south.faces.s, 5.6, 1.62, .45, .2, .12, '#4a5054', 'GLASS'); south.far.quad(f, 9.2, -.3, 3.75, 3.35, .04, '#e3e4e1');
+  return { ...site([-121.7, 2424.88], long, south), outline: [[-91.77, 2457.75], [-91.88, 2411.31], [-122.88, 2411.39], [-122.85, 2424.88], [-104.6, 2424.9], [-104.52, 2457.79]] };
+}
+
 /** Rows as in photo-halls.js. */
 export const PHOTO_SHOPS = [
+  [107453568, 'Vine Street', [426.5, 2340.5], [2095, 564, 565, 1042, 1043], 'concrete-works', concreteWorks, 75, 'industrial'],
+  [256397749, '2nd Street', [447.5, 2302.7], [566, 727, 2136], 'white-bays', whiteBays, 75, 'industrial'],
+  [1055636405, 'Samuel Street', [-199.6, 3420.89], [1543, 1539], 'quonset-barn', quonsetBarn, 90, 'industrial'],
+  [582832985, 'Williams Street', [63.36, 2672.33], [5306, 1379], 'porch-office', porchOffice, 75, 'commercial'],
+  [220658292, 'Graves Street', [-131.35, 2387.66], [437, 6248], 'blue-end-works', blueEndWorks, 75, 'industrial'],
   [825423262, 'Locust Street', [245, 1999], [6202, 6203, 419, 4856, 2159], 'locust-row-shops', locustRow, 75, 'commercial'],
   [378208713, 'Polk Street', [60.22, 1348.13], [1103, 1101], 'polk-drive-in', polkDriveIn, 75, 'commercial'],
   [543097480, 'Washington Street', [137.5, 1239.6], [6083, 5173, 6216, 1095], 'community-press', communityPress, 75, 'commercial'],

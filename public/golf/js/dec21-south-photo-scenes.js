@@ -608,53 +608,89 @@ function cenexCanopy() {
 }
 
 // ---- Scene: the quonset on North Washington Street (1770 principal; 1771, 1772,
-// 1764). A grey corrugated quonset, its arched west end to the street: white
-// siding across the foot of the end wall with three brown shingle awnings
-// over dark doorways, a brick chimney showing over the north shoulder, low
-// white side walls; behind it a white steel wing under a dark grey roof.
-// Arch height (8 m) and span from the bearings of its crown and springing
-// points in 1770; the map had a red-brown gable house on the outline.
-function arch(g, x0, x1, z0, z1, spring, crown, n, wall, roof, endWall) {
-  const zc = (z0 + z1) / 2, half = (z1 - z0) / 2;
-  const prof = Array.from({ length: n + 1 }, (_, i) => {
-    const a = Math.PI * i / n, t = -Math.cos(a);
-    return [zc + half * t, spring + (crown - spring) * Math.sin(a)];
-  });
-  for (let i = 0; i < n; i++) {
-    const [za, ya] = prof[i], [zb, yb] = prof[i + 1];
-    g.face([[x0, ya, za], [x1, ya, za], [x1, yb, zb], [x0, yb, zb]], roof, 'ROLL_UP', [0, 1, zb + za - 2 * zc]);
-  }
-  for (const [x, s] of [[x0, -1], [x1, 1]]) {
-    for (let i = 0; i < n; i++) {
-      const [za, ya] = prof[i], [zb, yb] = prof[i + 1];
-      g.face([[x, spring, zc], [x, ya, za], [x, yb, zb]], endWall ?? roof, 'ROLL_UP', [s, 0, 0]);
-    }
-    g.face([[x, -0.6, z0], [x, -0.6, z1], [x, spring, z1], [x, spring, z0]], wall, 'SIDING', [s, 0, 0]);
-  }
-  g.face([[x0, -0.6, z0], [x1, -0.6, z0], [x1, spring, z0], [x0, spring, z0]], wall, 'SIDING', [0, 0, -1]);
-  g.face([[x0, -0.6, z1], [x1, -0.6, z1], [x1, spring, z1], [x0, spring, z1]], wall, 'SIDING', [0, 0, 1]);
-  return g;
-}
+// 1764). A grey lap-sided false front five metres high with an arched crown over
+// it, three dark windows with green shutters under brown shingle awnings. Behind
+// it white steel slopes rise from low siding walls to a raised band under the
+// arched roof; a grey roof section and a brick chimney stand by the front, a brown
+// shingle awning runs along the south side, and a tan wing with three white
+// overhead doors faces the yard. The map had a red-brown gable house here. Heights from the straightened wall in 1770, places
+// along the sides from bearings in 1764 and 1772.
 function quonset() {
   const both = group(), far = group({ far: true }), near = group({ near: true });
-  const grey = '#9a9d9c', white = '#e9e9e4', brown = '#7a4b33';
-  arch(far, 233.03, 279.36, 3484.5, 3505.8, 2.2, 8.0, 4, white, grey);
-  arch(near, 233.03, 279.36, 3484.5, 3505.8, 2.2, 8.0, 10, white, grey, '#a5a8a7');
-  const end = frame([233.0, 3484.5], [233.0, 3505.8]);
-  band(near, end, 0, end.L, -0.6, 3.0, white, 'SIDING');
-  for (const [u, w] of [[5.4, 3.9], [12.6, 3.5], [16.9, 3.5]]) {
-    near.quad(end, u + 0.4, 0, w - 0.8, 2.4, 0.03, '#2b2f30', 'GLASS');
-    near.face([end.p(u, 2.55, 0.03), end.p(u + w, 2.55, 0.03), end.p(u + w, 3.2, -0.0), end.p(u, 3.2, 0.0)].map(([x, y, z], i) => [x - (i < 2 ? 0.9 : 0.03), y, z]), brown, 'SHINGLE');
+  const x0 = 233.03, x1 = 279.36, z0 = 3484.5, z1 = 3505.8, zc = 3495.16, R = 9.4, yc = 0.8, UP = [0, 1, 0];
+  const lap = '#c6c2b8', cream = '#e0dcd1', steel = '#dadfe0', grey = '#a7adb1', brown = '#83492f', dark = '#23282a';
+  const crownAt = h => yc + Math.sqrt(R * R - h * h);
+  const front = frame([x0, z0], [x0, z1]), mid = zc - z0;
+  // False front: a rectangle to 6.05 m and the arc over it.
+  for (const [g, n] of [[near, 12], [far, 4]]) {
+    const arc = Array.from({ length: n + 1 }, (_, i) => { const h = -7.8 + 15.6 * i / n; return [mid + h, crownAt(h)]; });
+    g.face([front.p(0, -0.4), front.p(front.L, -0.4), front.p(front.L, 6.05), ...arc.reverse().map(([u, y]) => front.p(u, y)), front.p(0, 6.05)], lap, 'SIDING', front.n);
+    if (g === near) for (let i = 0; i < n; i++) { const [p, q] = [arc[i], arc[i + 1]]; g.face([front.p(p[0], p[1], 0.05), front.p(q[0], q[1], 0.05), front.p(q[0], q[1] + 0.13, 0.05), front.p(p[0], p[1] + 0.13, 0.05)], '#e6e6e1', 'PLAIN', front.n); }
   }
-  near.post(244.1, 3490.1, 0.65, 2.0, 8.6, '#8b4a36', 'BRICK');
-  // East wing: white steel under a dark grey gable roof (outline remainder).
+  // Long roof: slopes from the walls to a raised band, the arch above it. By the front both sides
+  // stand out to a lower band, 14 m long on the north (1764) and 11 m on the south (1772).
+  const run = (g, side, a, b, h, foot, top, eave, colour, n) => {
+    const z = v => zc + side * v, out = [0, 2, side];
+    g.face([[a, eave - 0.1, z(10.95)], [b, eave - 0.1, z(10.95)], [b, foot, z(h)], [a, foot, z(h)]], colour, 'METALROOF', out);
+    g.face([[a, foot, z(h)], [b, foot, z(h)], [b, top, z(h)], [a, top, z(h)]], '#cfd2d1', 'METAL', [0, 0, side]);
+    for (let i = 0; i < n; i++) {
+      const p = (h + 0.25) * (1 - i / n), q = (h + 0.25) * (1 - (i + 1) / n), y = v => Math.max(crownAt(v), i || v < h ? 0 : top);
+      g.face([[a, y(p), z(p)], [b, y(p), z(p)], [b, crownAt(q), z(q)], [a, crownAt(q), z(q)]], grey, 'METALROOF', out);
+    }
+  };
+  run(near, -1, x0 + 0.05, 247.5, 7.4, 5.7, 6.8, 3.6, grey, 4); run(near, -1, 247.5, 272, 4.6, 7.55, 8.95, 3.6, steel, 4);
+  run(near, 1, x0 + 0.05, 244.3, 7.4, 6.0, 6.8, 4.1, grey, 4); run(near, 1, 244.3, 272, 4.6, 7.55, 8.95, 4.1, steel, 4);
+  // From afar: two planes a side.
+  for (const side of [-1, 1]) for (const [p, y, q, t, colour] of [[10.95, side < 0 ? 3.5 : 4, 4.9, 7.9, steel], [4.9, 7.9, 0, 10.2, grey]])
+    far.face([[x0 + 0.05, y, zc + side * p], [272, y, zc + side * p], [272, t, zc + side * q], [x0 + 0.05, t, zc + side * q]], colour, 'METALROOF', [0, 2, side]);
+  // Ends of the raised roof, and the plain slopes that close the last seven metres.
+  for (const side of [-1, 1]) {
+    const z = v => zc + side * v, eave = side < 0 ? 3.6 : 4.1;
+    both.face([[272, eave - 0.1, z(10.95)], [x1, eave - 0.1, z(10.95)], [x1, 7.9, zc], [272, 7.9, zc]], steel, 'METALROOF', [0, 2, side]);
+    near.face([[272, 7.55, z(4.6)], [272, 8.95, z(4.6)], [272, 10.2, zc], [272, 7.55, zc]], '#cfd2d1', 'METAL', [1, 0, 0]);
+  }
+  both.face([[x1, -0.6, z0], [x1, -0.6, z1], [x1, 4.1, z1], [x1, 7.9, zc], [x1, 3.6, z0]], cream, 'SIDING', [1, 0, 0]);
+  for (const [x, side, foot] of [[247.5, -1, 5.7], [244.3, 1, 6]]) near.face([[x, foot, zc + side * 7.4], [x, 6.8, zc + side * 7.4], [x, 8.95, zc + side * 4.6], [x, 7.55, zc + side * 4.6]], '#cfd2d1', 'METAL', [1, 0, 0]);
+  const north = frame([x1, z0], [x0, z0]), south = frame([x0, z1], [x1, z1]);
+  both.quad(north, 0, -0.6, north.L, 4.2, 0, cream, 'SIDING').quad(south, 0, -0.6, south.L, 4.7, 0, cream, 'SIDING');
+  near.post(243.5, 3490, 0.8, 5.5, 10.4, '#8b4a36', 'BRICK');
+  // Front windows: dark glass, shutters, shingle awnings on cream returns.
+  for (const [u, w] of [[6.4, 2.45], [12.8, 2.2], [16.95, 2.2]]) {
+    near.quad(front, u, 1.72, w, 1.85, 0.03, '#e8e8e3').quad(front, u + 0.06, 1.8, w - 0.12, 1.72, 0.045, dark, 'GLASS');
+    for (const v of [u - 0.42, u + w]) near.quad(front, v, 1.72, 0.42, 1.85, 0.05, '#3f7472', 'LOUVER');
+    const a = u - 0.4, b = u + w + 0.4;
+    near.face([front.p(a, 3.5, 0.95), front.p(b, 3.5, 0.95), front.p(b, 4.6, 0.04), front.p(a, 4.6, 0.04)], brown, 'SHINGLE', [-1, 1, 0]);
+    for (const v of [a, b]) near.face([front.p(v, 3.5, 0), front.p(v, 3.5, 0.95), front.p(v, 4.6, 0.04)], '#5f3a28', 'WOOD', [0, 0, v === a ? -1 : 1]);
+    far.quad(front, u, 1.72, w, 1.85, 0.03, dark);
+  }
+  near.quad(front, 0, 3.68, front.L, 0.05, 0.04, '#e4e2da');
+  for (const [u, y] of [[9.75, 5.5], [11.1, 5.35], [12.3, 5.5], [10.2, 8.55], [11.1, 8.5], [12.05, 8.55]]) near.box(front, u, y, 0.18, 0.16, 0.2, 0.2, '#d8cfb8', 'PLAIN', { bottom: true });
+  // South side: the long awning, a lower one beyond it, windows, doors.
+  for (const [a, b, hi, lo] of [[0.1, 13.5, 4.15, 3.25], [13.5, 22.5, 3.6, 2.95]]) {
+    near.face([south.p(a, lo, 1.5), south.p(b, lo, 1.5), south.p(b, hi, 0.04), south.p(a, hi, 0.04)], brown, 'SHINGLE', [0, 1, 1]).quad(south, a, lo - 0.14, b - a, 0.14, 1.5, '#e8e6df');
+    near.face([south.p(b, lo, 0), south.p(b, lo, 1.5), south.p(b, hi, 0.04)], cream, 'SIDING', [1, 0, 0]);
+  }
+  for (const [u, w] of [[0.9, 2.2], [4, 3], [10, 2.3], [20.9, 0.8], [25.2, 1.1], [29, 1.7]]) near.quad(south, u, 1.55, w, 1.35, 0.03, '#efeee9').quad(south, u + 0.07, 1.62, w - 0.14, 1.21, 0.045, dark, 'GLASS');
+  near.quad(south, 7.9, 0.5, 0.95, 2.1, 0.04, '#6a5a4c', 'DOOR').quad(south, 14.3, 0.3, 1.9, 2.2, 0.04, '#f2f2ef', 'DOOR');
+  // North side: a small entrance under a flat brown awning, a double window, a white door and one more window.
+  const n = x => x1 - x;
+  near.face([north.p(n(248.5), 3.05, 1.2), north.p(n(239.8), 3.05, 1.2), north.p(n(239.8), 3.5, 0.04), north.p(n(248.5), 3.5, 0.04)], '#6e4a38', 'SHINGLE', [0, 1, -1]).quad(north, n(248.5), 2.92, 8.7, 0.14, 1.2, '#4c3b31');
+  for (const [x, w] of [[247.65, 0.7], [246.85, 0.7], [242.1, 0.8]]) near.quad(north, n(x), 1.6, w, 1.05, 0.03, '#efeee9').quad(north, n(x) + 0.06, 1.66, w - 0.12, 0.93, 0.045, dark, 'GLASS');
+  near.quad(north, n(245.7), 0.7, 0.9, 2.05, 0.04, '#f4f4f1', 'DOOR').box(north, n(239), 0.6, 0.85, 0.8, 0.75, 0.6, '#a9adab', 'LOUVER', { back: true }).box(north, north.L - 0.2, 0.6, 0.1, 3, 0.12, 0.1, '#eceae4', 'METAL');
+  // Black sign cabinet edge-on to the street: bracketed to the front, a post under its outer end (blank in 1770 and 1772). The evergreen by the yard.
+  near.post(230.15, 3504.68, 0.14, -0.6, 3.7, '#1f2122', 'METAL').post(232.5, 3504.68, 0.1, 5.2, 5.3, '#3a3d3f', 'METAL');
+  for (const f of [frame([232.05, 3504.4], [230, 3504.4]), frame([230, 3504.95], [232.05, 3504.95])]) near.box(f, 0, 3.65, 2.05, 1.95, 0, 0.27, '#232527', 'METAL', { bottom: true, back: true }).quad(f, 0.05, 5.05, 1.95, 0.5, 0.02, '#8d9193');
+  for (let i = 0; i < 7; i++) { const p = k => [237.9 + 1.25 * Math.cos(k * 0.8976), 0.3, 3507.9 + 1.25 * Math.sin(k * 0.8976)]; near.face([p(i), p(i + 1), [237.9, 3.1, 3507.9]], '#3f5b34', 'LEAF', [Math.cos((i + 0.5) * 0.8976), 0.5, Math.sin((i + 0.5) * 0.8976)]); }
+  // East wing: white steel under a dark grey gable roof, and the tan wing with its three white doors to the yard.
   shed(both, far, near, [[279.36, 3485.3], [297.96, 3485.3], [297.96, 3500.2], [279.36, 3500.2]], {
-    type: 'gable', eave: 3.9, ridge: 5.3, ridgeAlong: 'ab', wall: white, roof: '#55595c', fascia: '#4a4d50', ov: 0.25 });
+    type: 'gable', eave: 3.9, ridge: 5.3, ridgeAlong: 'ab', wall: '#e9e9e4', roof: '#55595c', fascia: '#4a4d50', ov: 0.25 });
   shed(both, far, near, [[279.36, 3500.2], [288.06, 3500.2], [288.06, 3522.1], [279.36, 3522.1]], {
-    type: 'gable', eave: 3.6, ridge: 4.9, ridgeAlong: 'bc', wall: white, roof: '#55595c', fascia: '#4a4d50', ov: 0.25 });
+    type: 'gable', eave: 3.6, ridge: 4.9, ridgeAlong: 'bc', wall: '#cdbd9e', wallMat: 'SIDING', roof: '#6d7377', fascia: '#6d7377', ov: 0.25 });
+  const yard = frame([279.36, 3500.2], [279.36, 3522.1]);
+  for (const u of [6.9, 11.0, 15.0]) { near.quad(yard, u, -0.3, 3, 2.95, 0.04, '#eeeeea', 'SECTIONAL_GARAGE'); }
   return { floorAt: [240, 3495], step: 0, groups: [both.data(), far.data(), near.data()] };
 }
-site(385668987, { height: [2.2, 8.0], street: 'North Washington Street', camera: [208.15, 3483.65], views: [1770, 1772, 1771, 1764],
+site(385668987, { height: [3.6, 10.2], street: 'North Washington Street', camera: [208.15, 3483.65], views: [1770, 1772, 1771, 1764],
   kind: 'industrial', at: [277.28, 3499.75], build: quonset });
 
 // ---- Scene: the State Bank branch on North Washington Street (1764
@@ -748,9 +784,11 @@ function stowAway() {
   for (const u of [0.3, 3.6, 7.5, 10.7, 13.9]) opening(near, a.walls.e, u, 2.7, 2.3, blue, 'ROLL_UP', '#2d4f7a');
   for (const u of [0.35, 2.55, 4.6]) opening(near, b.walls.e, u, 1.65, 2.2, blue, 'ROLL_UP', '#2d4f7a');
   const end = a.walls.s;
-  near.box(end, 1.6, 1.4, end.L - 3.2, 1.5, 0.06, 0.06, '#5b86c0', 'PLAIN');
-  near.label(end, 1.9, 2.15, end.L - 3.8, 0.6, 0.07, 'STOW-AWAY', '#f4f6f8');
-  near.label(end, 2.9, 1.6, end.L - 5.8, 0.45, 0.07, 'STORAGE', '#f4f6f8');
+  // Pale blue board (0241), its lettering stretched across it; the third line is a phone number and is left out.
+  const wide = { drawLettering(g, w, h, text = this.text) { g.font = `900 ${h}px Arial, Helvetica, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = this.ink; g.save(); g.translate(w / 2, h * 0.54); g.scale(w / Math.max(1, g.measureText(text).width), 1); g.fillText(text, 0, 0); g.restore(); } };
+  near.box(end, 2.4, 1.6, 6.1, 1.25, 0.06, 0.06, '#7fa3d6', 'PLAIN');
+  near.label(end, 3.35, 2.28, 4.2, 0.5, 0.07, 'STOW-AWAY', '#f7f8f8', wide);
+  near.label(end, 4.35, 1.92, 2.4, 0.3, 0.07, 'STORAGE', '#f7f8f8', wide);
   return { floorAt: [403, 2216], step: 0, groups: [both.data(), far.data(), near.data()] };
 }
 site(748493050, { height: [3.0, 4.3], street: '2nd Street', camera: [386.48, 2240.05], views: [241], kind: 'industrial', at: [408.08, 2214.25], build: stowAway });

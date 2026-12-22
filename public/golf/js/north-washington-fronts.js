@@ -466,19 +466,25 @@ function dominos() {
   const shell = group(), far = group({ far: true }), near = group({ near: true });
   shell.slab(poly, top, '#8e8e8a', 'MEMBRANE');
   far.walls(poly, -0.6, top, brick, 'BRICK');
-  near.walls(poly, -0.6, 2.75, brick, 'BRICK').walls(poly, 2.75, top, tan, 'STUCCO');
-  const ring = outward(poly);
-  ring.forEach((a, i) => {
-    const f = frame(a, ring[(i + 1) % ring.length]);
-    near.quad(f, 0, -0.6, f.L, 1.25, 0.03, '#8d8579', 'STONE').quad(f, -0.03, top - 0.16, f.L + 0.06, 0.16, 0.04, red).quad(f, 0, 2.75, f.L, 0.12, 0.04, red);
-  });
+  near.walls(poly, -0.6, top, brick, 'BRICK');
   const west = frame([173.6, 992.9], [173.6, 1005.2]);
-  for (const [u, w] of [[0.6, 2.1], [2.9, 2.1]]) near.box(west, u, 1.15, w, 1.1, 0.05, 0.05, '#2d3033', 'PLAIN', { top: false }).quad(west, u + 0.07, 1.22, w - 0.14, 0.96, 0.06, glass(0.3), 'GLASS');
-  for (const u of [5.7, 7.9]) near.box(west, u, 0, 1.2, 2.25, 0.05, 0.05, '#2d3033', 'PLAIN', { top: false }).quad(west, u + 0.1, 0.1, 1.0, 2.05, 0.06, glass(0.5), 'GLASS');
-  near.quad(west, 6.05, 1.15, 0.5, 0.5, 0.07, '#1f63b5').quad(west, 6.05, 1.65, 0.5, 0.25, 0.07, red);
-  // Fascia mark: the tile and the word.
-  near.quad(west, 3.05, 3.08, 0.62, 0.36, 0.05, red).quad(west, 3.67, 3.08, 0.62, 0.36, 0.05, '#1f63b5');
-  near.label(west, 4.4, 2.98, 4.2, 0.95, 0.06, "Domino's", '#1f63b5');
+  // Stone foot and dark openings under a deep tan fascia with a red edge, which stands out over the walk and turns both corners (2239).
+  near.quad(west, 0, -0.6, west.L, 1.35, 0.04, '#8d8579', 'STONE');
+  for (const [u, w] of [[0.95, 1.85], [3.45, 1.75]]) near.box(west, u, 1.3, w, 1.1, 0.05, 0.05, '#2d3033', 'PLAIN', { top: false }).quad(west, u + 0.07, 1.37, w - 0.14, 0.96, 0.06, glass(0.3), 'GLASS');
+  for (const u of [5.95, 8.6]) near.box(west, u, 0, 1.7, 2.4, 0.05, 0.05, '#2d3033', 'PLAIN', { top: false }).quad(west, u + 0.1, 0.1, 0.72, 2.2, 0.06, glass(0.5), 'GLASS').quad(west, u + 0.88, 0.1, 0.72, 2.2, 0.06, glass(0.5), 'GLASS');
+  const out = 1.25, fu = -0.3, fw = west.L + 0.6;
+  for (const g of [near, far]) g.box(west, fu, 2.5, fw, 1.7, out, 2.9, tan, 'METAL', { bottom: true });
+  for (const y of [2.46, 4.1]) near.box(west, fu - 0.04, y, fw + 0.08, 0.14, out + 0.05, 2.98, red, 'PLAIN', { bottom: true });
+  for (const u of [fu - 0.04, fu + fw - 0.1]) near.box(west, u, 2.5, 0.14, 1.65, out + 0.05, 0.14, red, 'PLAIN');
+  for (const u of [2.5, 5.75, 8.35]) { const [x, , z] = west.p(u, 0, 2.3); near.post(x, z, 0.16, -0.4, 1.05, '#e3bd4b', 'METAL'); }
+  // Fascia mark (2239): the tilted tile, edged in white, and the word right beside it.
+  const mark = (du, dy) => { const c = Math.cos(-0.62), k = Math.sin(-0.62); return west.p(4.15 + du * c - dy * k, 3.35 + du * k + dy * c, out + 0.03); };
+  const tile = (u0, y0, u1, y1, d, colour) => near.face([mark(u0, y0), mark(u1, y0), mark(u1, y1), mark(u0, y1)].map(([x, y, z]) => [x - d, y, z]), colour);
+  tile(-0.34, -0.62, 0.34, 0.62, 0, '#f4f4f1'); tile(-0.29, 0.02, 0.29, 0.57, 0.01, red); tile(-0.29, -0.57, 0.29, -0.02, 0.01, '#1f63b5');
+  for (const [u, y] of [[0, 0.3], [-0.12, -0.18], [0.12, -0.42]]) tile(u - 0.07, y - 0.07, u + 0.07, y + 0.07, 0.02, '#f4f4f1');
+  near.label(west, 4.85, 2.8, 3.9, 0.95, out + 0.04, "Domino's", '#1f63b5', { drawLettering(g, w, h) {
+    g.font = `900 ${h * 0.98}px Arial, Helvetica, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = this.ink; g.save(); g.translate(w / 2, h * 0.53); g.scale(w * 0.97 / Math.max(1, g.measureText(this.text).width), 1); g.fillText(this.text, 0, 0); g.restore();
+  } });
   near.box(frame([173.6, 1005.2], [190.5, 1005.2]), 0.4, 2.2, 2.4, 0.4, 0.9, 0.9, red, 'PLAIN', { bottom: true });
   // Pole sign: white pole, the tilted domino tile on top.
   const pole = group({ near: true, at: [160.0, 1002.5] });

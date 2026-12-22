@@ -9,7 +9,7 @@ const stretched = (font, ink, fill = 1) => ({ drawLettering(g, w, h) {
   const k = w * fill / Math.max(1, g.measureText(this.text).width); g.save(); g.translate(w / 2, h * .53); g.scale(k, 1); g.fillText(this.text, 0, 0); g.restore();
 } });
 const block = (weight = 900) => h => `${weight} ${h * .98}px Arial, Helvetica, sans-serif`, serif = h => `700 ${h * .98}px Georgia, 'Times New Roman', serif`;
-const word = (g, f, u, y, w, h, d, text, ink, font = block(), fill = 1) => g.label(f, u, y, w, h, d, text, ink, stretched(font, ink, fill));
+export const word = (g, f, u, y, w, h, d, text, ink, font = block(), fill = 1) => g.label(f, u, y, w, h, d, text, ink, stretched(font, ink, fill));
 const pane = (g, f, u, y, w, h, frameColour = '#e9eae7', back = 0) => g.quad(f, u, y, w, h, .035 - back, frameColour).quad(f, u + .07, y + .07, w - .14, h - .14, .05 - back, [0, 0, .15], 'GLASS').quad(f, u, y + h / 2 - .025, w, .05, .06 - back, frameColour);
 
 // Urgent care clinic, Curtis Street (2024, May 2026): lit cream board, black pipe rail along the walk, open corner porch.
@@ -104,7 +104,49 @@ function plazaEnd(g, f, a, b, eave, ridge, m) {
   const n = (a + b) / 2; g.quad(f, a + .7, 0, .95, 1.9, .06, '#f4f4f1', 'DOOR'); pane(g, f, a + 1.9, .6, .8, 1.2, '#f4f4f1', -.03); g.quad(f, b - 1.75, 0, .95, 1.9, .06, '#f4f4f1', 'DOOR').box(f, n + .35, 0, 1.3, .48, .22, .2, '#96503f', 'BRICK').box(f, n + .5, .48, .2, lo - .48, .2, .16, '#f4f4f1', 'PLAIN', { top: false });
 }
 const plazaWest = g => plazaEnd(g, frame([1164.27, 744.52], [1147.95, 744.94]), 5.8, 10.7, 2.1, 5.45, 8.9), plazaMiddle = g => plazaEnd(g, frame([1170.83, 741.31], [1171.01, 756.75]), 5.5, 9.9, 2.25, 5.4, 8.75);
+/** Cricket (4999, 2026): charcoal letters edged in white with a green k, over the doors; Smart Fix over the shop beside it. */
+function cricket(g) {
+  const f = frame([259.36, 3262.35], [259.36, 3292.84]);
+  g.label(f, 15.45, 4, 4.9, 1.35, .22, 'cricket', '#3f4347', { drawLettering(c, w, h) {
+    const size = h * 1.02; c.font = `900 ${size}px Arial, Helvetica, sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const all = Math.max(1, c.measureText('cricket').width), k = w * .94 / all; c.save(); c.translate(w * .03, h * .5); c.scale(k, 1);
+    c.strokeStyle = '#f6f7f5'; c.lineWidth = h * .2; c.strokeText('cricket', 0, 0); c.fillStyle = '#3f4347'; c.fillText('cricket', 0, 0);
+    c.fillStyle = '#6cc04a'; c.fillText('k', c.measureText('cric').width, 0); c.restore();
+  } });
+  word(g, f, 25.25, 3.28, 3.35, .46, .12, 'SMART FIX', '#3c4147'); g.quad(f, 24.6, 3.25, .42, .52, .12, '#3c4147').quad(f, 24.68, 3.33, .2, .36, .13, '#c9cccd');
+  for (const [u, w, y, h] of [[16.55, .62, .75, 1.6], [17.3, .62, .75, 1.1], [20.9, .6, .7, 1.2], [21.6, .6, .7, 1.2]]) g.quad(f, u, y, w, h, .1, '#64bb45').quad(f, u + .1, y + h * .55, w - .2, h * .25, .11, '#f2f6ee');
+}
+/** Middle storage row (1745): the painted board on the east gable; its third line is a phone number and is left out. */
+function storageBoard(g) {
+  const f = frame([-10.76, 3332.74], [-10.87, 3324.4]);
+  word(g, f, 3.15, 2.82, 2.05, .26, .12, 'SELF SERVICE', '#23262a', serif); word(g, f, 3.3, 2.38, 1.75, .36, .12, 'STORAGE', '#23262a', serif);
+  for (const u of [3.35, 4.65]) g.quad(f, u, 2.14, .35, .03, .12, '#4a4e52');
+}
+/** Front storage row (1744): black corner trim under its black roof edge, three timber posts by the doors. */
+function blackTrim(g) {
+  const s = frame([-42.93, 3313.16], [-11.12, 3312.91]), e = frame([-11.12, 3312.91], [-11.19, 3305.13]), ink = '#2b2d2e';
+  g.box(s, s.L - .14, -.1, .14, 3.15, .05, .05, ink, 'METAL').box(e, 0, -.1, .14, 3.15, .05, .05, ink, 'METAL').box(e, e.L - .14, -.1, .14, 3.15, .05, .05, ink, 'METAL');
+  for (const u of [9.2, 21.9, 31.4]) { const [x, , z] = s.p(u, 0, 1.1); g.post(x, z, .16, -.4, 1.35, '#8a6238', 'WOOD'); }
+}
+/** Brick works on Henry Street (1923): the east gable is a parapet stepping up to a flat top, each step under a dark coping. */
+function steppedGable(g) {
+  const f = frame([606.57, 2419.31], [606.42, 2408.78]), L = f.L, brick = '#9e4c35';
+  g.box(f, 0, -.8, L, 7.3, .32, .55, brick, 'BRICK', { back: true });
+  [[0, 6.67], [.5, 7.03], [1.05, 7.33], [1.9, 7.57], [2.6, 7.77], [3.5, 7.9]].forEach(([a, y], i, all) => {
+    const low = i ? all[i - 1][1] : 6.5; g.box(f, a, low, L - 2 * a, y - low, .32, .55, brick, 'BRICK', { back: true });
+    const b = all[i + 1]?.[0] ?? L / 2; for (const [u, w] of [[a - .05, b - a + .05], [L - b, b - a + .05]]) g.box(f, u, y, w, .08, .38, .67, '#4d443e', 'STONE', { back: true });
+  });
+}
+/** White steel hall on Samuel Street (1543): a door and a grey sash by the west end of the south wall, then an overhead door with two slim panes. */
+function southDoors(g) {
+  const f = frame([-182.75, 3453.58], [-155.41, 3454.14]), white = '#f1f2f0', edge = '#c9ccca';
+  g.quad(f, .2, 0, 1.05, 2.08, .04, edge).quad(f, .27, 0, .91, 2.02, .05, white, 'DOOR').quad(f, .45, 1.2, .55, .62, .065, [0, 0, .15], 'GLASS'); g.quad(f, 1.42, .75, 1.6, .85, .04, '#9ba0a0').quad(f, 1.5, .82, .7, .71, .055, [0, 0, .15], 'GLASS').quad(f, 2.24, .82, .7, .71, .055, [0, 0, .15], 'GLASS');
+  g.quad(f, 6.25, 0, 2.85, 3.05, .04, edge).quad(f, 6.4, 0, 2.55, 2.92, .055, white, 'SECTIONAL_GARAGE'); for (const u of [6.65, 8]) g.quad(f, u, 1.42, .5, .1, .07, '#3a3e40', 'GLASS');
+  g.box(f, 12.6, 3.02, .18, .2, .16, .16, '#7a7e7e', 'METAL', { bottom: true }).box(f, 12.6, 1, .16, .24, .1, .1, '#a7abab', 'METAL', { bottom: true });
+}
 export const SHOP_DETAILS = new Map([
+  [266463290, [cricket, {}]], [10121912, [storageBoard, {}, { eaveOverhang: .1 }]], [264941344, [blackTrim, {}, { eaveOverhang: .1 }, { fasciaColour: '#2b2d2e' }]],
+  [573014743, [steppedGable, {}, { eaveOverhang: .2 }]], [1060487875, [southDoors, {}, { eaveOverhang: .12 }]],
   [773644965, [paintedShop, {}]], [314595090, [plazaWest, {}, { blankFaces: ['left'] }]], [307007300, [plazaMiddle, {}, { blankFaces: ['right'] }]],
   [691161548, [supplyCorner, {}]], [507083354, [supplyFront, {}]], [724276401, [paintedCorner, {}]], [894444114, [snapshots, {}]],
   [783359249, [clinic, { condition: 'excellent' }]], [86595394, [carrShoppe, { condition: 'good' }]], [261980550, [cfm, { condition: 'good' }]],
@@ -113,7 +155,7 @@ export const SHOP_DETAILS = new Map([
 export function shopDetails(b) {
   const row = SHOP_DETAILS.get(b?.id); if (!row || b.industrialSite || b.fit?.shopDetails) return b; // drawn once; pieces a building already has stay
   const g = group({ near: true }); row[0](g);
-  return { ...b, style: { ...b.style, ...row[1] }, fit: { ...b.fit, ...row[2], shopDetails: true, streetDetails: [...(b.fit?.streetDetails ?? []), g.data()] } };
+  return { ...b, ...(row[3] && b.roofParts ? { roofParts: b.roofParts.map(p => ({ ...p, ...row[3] })) } : {}), style: { ...b.style, ...row[1] }, fit: { ...b.fit, ...row[2], shopDetails: true, streetDetails: [...(b.fit?.streetDetails ?? []), g.data()] } };
 }
 
 /** The tall white steel shed with a blue roof behind Anderson Monuments, open at its east gable (1370, 1373). */
