@@ -8,7 +8,8 @@
 //   at        optional [x, z] points inside the surveyed blocks; then only the segment of those
 //             ways nearest each point (within 12 m) is changed, otherwise every segment
 //   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines)
-//   surface   'asphalt' | 'concrete' | 'chipseal' | 'gravel'
+//   surface   'asphalt' | 'concrete' | 'chipseal' | 'gravel' | 'brick'
+//   until     [x, z] where the surveyed surface ends, counted from the road's first point; the rest keeps its own
 //   kerb      'none' | 'square' | 'roll'
 //   override  fields to set even where an earlier block survey already set the markings
 //             (those surveys are more detailed, so they keep precedence otherwise)
@@ -64,6 +65,14 @@ export const ROAD_SURVEY = [
     at: [[599, 1816], [599, 1765], [598.5, 1715], [598, 1665], [598, 1618], [597.5, 1570], [597, 1523]],
     surface: 'concrete', kerb: 'square', photos: [3203, 4487, 4367, 4359, 4358, 4407] },
   { street: 'Williams Street concrete', ids: [18570444], at: [[1.5, 3326], [0.5, 3210]], surface: 'concrete', kerb: 'square', photos: [1740, 1725] },
+  { street: '15th Street concrete', ids: [18569529, 18569530], surface: 'concrete', kerb: 'square', photos: [4787, 4831] },
+  { street: 'Hickory Drive concrete', ids: [18569869], at: [[627, 620]], surface: 'concrete', kerb: 'roll', photos: [4719] },
+  { street: 'Hickory Drive junction slab', ids: [18569869], at: [[630, 204]], until: [630, 226], surface: 'concrete', photos: [4850, 4723] },
+  { street: 'Valley Vista Drive concrete', ids: [18569395], surface: 'concrete', kerb: 'roll', photos: [4992] },
+  { street: 'Southwest Drive concrete', ids: [18570417], surface: 'concrete', kerb: 'roll', photos: [4779] },
+  // Red brick for one block each, Kennedy to Polk and Bryan to Polk; the aerial shows no other brick street.
+  { street: 'Vine Street brick', ids: [18570350], at: [[431, 1300]], surface: 'brick', kerb: 'square', photos: [4972, 4973, 4974] },
+  { street: 'Monroe Street brick', ids: [18570000], at: [[-138, 1310]], surface: 'brick', kerb: 'square', photos: [4590, 4591, 4592, 4593] },
   // White limestone gravel, no kerb.
   { street: 'Jackson Street gravel stub (north-south way)', ids: [18570565], surface: 'gravel', kerb: 'none', photos: [2738, 2746, 2744] },
   { street: 'Liberia Street', ids: [18569335], at: [[469, 2700]], surface: 'gravel', kerb: 'none', photos: [1978, 1977] },
@@ -114,6 +123,19 @@ function finishOf(record, road) {
   return Object.keys(finish).length ? finish : null;
 }
 
+/** The road keeps its surveyed surface as far as `point` and goes back to what it was beyond. */
+function endSurface(road, before, [x, z]) {
+  let at = 1, best = Infinity, cut;
+  for (let k = 0; k < road.pts.length - 1; k++) {
+    const [ax, az] = road.pts[k], [bx, bz] = road.pts[k + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.max(.02, Math.min(.98, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const p = [ax + t * dx, az + t * dz], d = Math.hypot(x - p[0], z - p[1]);
+    if (d < best) { best = d; at = k + 1; cut = p; }
+  }
+  road.pts = [...road.pts.slice(0, at), cut, ...road.pts.slice(at)];
+  road.surfaceChanges = [{ at, surface: before.surface ?? 'asphalt', kerb: before.kerb ?? 'none', gutter: before.gutter ?? 0 }];
+}
+
 /** Apply the street survey to course roads. Returns a new road array; unsurveyed roads are reused. */
 export function surveyRoads(roads, survey = ROAD_SURVEY) {
   const out = roads.slice();
@@ -140,11 +162,12 @@ export function surveyRoads(roads, survey = ROAD_SURVEY) {
     for (const i of targets) {
       // Judge precedence on the road as it came in, not on fields set by this survey.
       const finish = finishOf(record, roads[i]);
-      if (finish) changes.set(i, { ...changes.get(i), ...finish });
+      if (finish) changes.set(i, { ...changes.get(i), ...finish, ...(record.until ? { until: record.until } : {}) });
     }
   }
-  for (const [i, finish] of changes) {
+  for (const [i, { until, ...finish }] of changes) {
     const road = { ...out[i], ...finish };
+    if (until) endSurface(road, out[i], until);
     if (road.seal === undefined) delete road.seal;
     out[i] = road;
   }
