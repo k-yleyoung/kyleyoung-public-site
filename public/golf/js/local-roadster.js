@@ -27,7 +27,8 @@ export class Roadster {
     // A touch screen has no keys: Lift, Hold and Boost press the same ones, in a row above the driving buttons.
     if (roam.input?.touch) {
       this.pad = document.createElement('div');
-      this.pad.style.cssText = 'position:fixed;z-index:1001;display:none;gap:6px';
+      // Taps between the buttons go to what lies under the row: the Radio button on a phone held sideways.
+      this.pad.style.cssText = 'position:fixed;z-index:1001;display:none;gap:6px;pointer-events:none';
       this.pad.append(this.help); // what is left in the tank, over the buttons
       Object.assign(this.help.style, { position: 'static', transform: 'none', gridColumn: '1 / -1', maxWidth: 'none' });
       for (const [label, press] of [['Lift', 'Space'], ['Hold', 'ShiftLeft'], ['Boost', 'KeyX'], ['Flip', () => this.turnOver(FLIPS[this.flips++ % FLIPS.length])]]) {
