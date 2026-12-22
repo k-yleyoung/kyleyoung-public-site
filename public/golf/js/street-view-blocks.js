@@ -76,7 +76,7 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, atlasHomeFixesPass, stora
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
-  const outlines = new Map(course.buildings.map(b => [b.id, b.poly]));
+  const outlines = new Map(course.buildings.map(b => [b.id, b.redrawnFrom ?? b.poly]));
   for (let i = 0; i < course.buildings.length; ++i) {
     const b = course.buildings[i];
     if (b.style?.source === 'seen' || b.fit?.streetReference) continue;

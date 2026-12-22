@@ -715,8 +715,9 @@ export function applyStreetFit(b, survey) {
     ...(survey.driveway && !b.driveway && !b.driveways?.length ? { driveway: survey.driveway } : {}),
     ...(survey.entryWalk && !b.entryWalk && !b.entryWalks ? { entryWalk: survey.entryWalk } : {}),
     ...(survey.entry ? { door: survey.entry } : {}),
-    // The enclosed walls, where the mapped outline also covers an open porch.
-    ...(survey.outline ? { poly: survey.outline } : {}),
+    // The enclosed walls, where the mapped outline also covers an open porch. The old outline is kept so that
+    // fitStreetViewBlocks can hand it to the ground mask (course.redrawnLots).
+    ...(survey.outline ? { poly: survey.outline, redrawnFrom: b.redrawnFrom ?? b.poly } : {}),
     style: { ...b.style, ...reset, ...style, source: 'seen' },
     fit: { outlineWalls: true, closeHipSoffits: true, ...b.fit, ...survey.fit, openings: 'full',
       features, planting: planting ?? b.fit?.planting, streetReference },
