@@ -143,7 +143,7 @@ Q = lot(-298.52, 1919.64, 1.4211, 236.2, 236.2, 23);
 picture(5124, 'Wilson Street', [-274.44, 1907.19], [
   // Greige ranch under a brown hip roof: dark brown shutters, a brown railed deck to the white door, garage at the right.
   [25279512, {
-    parts: [P(-9.1, 9.1, -2.9, 4.2, 2.85, 4.8, 'hip', 'u'), P(-9.1, -3.1, -5.3, -1.2, 2.8, 3.9, 'gable', 'v')],
+    parts: [P(-9.1, 9.1, -2.9, 4.2, 2.85, 4.8, 'gable', 'u'), P(-9.1, -3.1, -5.3, -1.2, 2.8, 3.9, 'gable', 'v')],
     style: siding('#b9b1a4', '#66504d', '#e9e6de'), fit: inside(P.raise(.3, '#a39c91', 'block')), driveway: P.drive(6.1, 4.2, 5),
     add: [shut(sash(.11, .85, null, .85, 1.3), '#43322f'), shut(sash(.3, .85, null, .85, 1.3), '#43322f'), door(.455, white, .4), shut(three(.6, 1.9, .8, 1.35), '#43322f'), overhead(.835, 2.6, 2.1), porch(.23, .52, 2, 'none', 0, { railing: true, stepAt: .84, colour: '#6d4f3e', deckColour: '#77594a' })],
     planting: [bush(.06, 1.3, 1.6, '#3e4b30', 1), bush(.2, 1.8, .9, '#66793f', 2.6)],
@@ -641,7 +641,7 @@ picture(5167, 'West Polk Street', [-958.79, 1370.37], [
   // Long low house under a dark slate-grey hip roof: blue-grey boards beside red-brown brick, a wide picture window, a
   // shaded door, big evergreens and a drive that sweeps past the front.
   [634151755, {
-    extra: { front: 6.1814 }, parts: [P(-13.3, 8.4, -1.9, 8.8, 2.95, 4.7, 'hip', 'u'), P(-4.3, 13.2, -8.7, 3, 2.95, 4.6, 'hip', 'u')], style: siding('#9aa3b0', '#6c7079', '#5d6470'), fit: inside(P.raise(.2, '#7d4d41', 'brick')),
+    extra: { front: 6.1814 }, parts: [P(-13.3, 8.4, -1.9, 8.8, 2.95, 4.7, 'gable', 'u'), P(-4.3, 13.2, -8.7, 3, 2.95, 4.6, 'hip', 'u')], style: siding('#9aa3b0', '#6c7079', '#5d6470'), fit: inside(P.raise(.2, '#7d4d41', 'brick')),
     driveway: { path: [P.world(13, 37.5), P.world(9, 19), P.world(1, 13), P.world(-9, 11.6)], widths: [3.6, 3.6, 4, 4.4], material: 'concrete' },
     add: [boards('front', .335, .42, -.05, 2.7, '#8a5546', 'brick'), boards('front', .62, .8, -.05, 2.7, '#8a5546', 'brick'), framed(pair(.27, 1.8, .85, 1.35), '#e4e4e0'), framed(three(.54, 3.9, .7, 1.6), '#e4e4e0'), pair(.1, 1.6, .9, 1.3), door(.7, '#7a3a32', .4)],
     planting: [bush(.38, 2.4, 1.6, '#5d7a3a', 1.6), bush(.47, 2, .8, '#4a6632', 1.2), bush(.56, 2, .8, '#4a6632', 1.2), bush(.65, 2.2, 1.9, '#6d8246', 1.8), bush(.77, 3.4, 2.7, '#4f7032', 2.4), bush(.03, 3, 2.6, '#3f5a2c', 1.6)],

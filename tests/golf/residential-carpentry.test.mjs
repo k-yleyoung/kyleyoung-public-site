@@ -37,10 +37,11 @@ test('surveyed homes, registered doors and authored materials opt out of inferen
   // a traced drive, sidewalk or lot really lies at the door, which is only a few of them.
   const untraced = Object.create(world,{streetSurfaceAt:{value:(x,z) => world.surfaceAt(x,z)}});
   // Homes leave the guessed ones as photos match them (1,002 to 768 with routes 6 and 7, the audit and the landmarks);
-  // the share of those left with both stays at 6 to 6.5 in a hundred.
+  // of the 443 guessed both before and after the roofs from the air, 20 had both and 19 have them now. Which homes a photo
+  // takes out next is chance, so the share of so few moves by itself: 27 of 489, then 19 of 444.
   const guessed = world.course.buildings.filter(unsurveyed);
   const inferred = guessed.filter(b => both(build(b,'near',untraced)));
-  assert.ok(inferred.length > guessed.length * .05, `${inferred.length} of ${guessed.length}`);
+  assert.ok(inferred.length > guessed.length * .03, `${inferred.length} of ${guessed.length}`);
   const skirted = inferred.filter(b => both(build(b)));
   // Fewer than forty homes are left in the sample, so a share alone turns on one of them: each home without its bed must
   // show the reason, traced paving over a good part of the four metres before its front wall. Most of the others have less.

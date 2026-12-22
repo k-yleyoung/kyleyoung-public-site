@@ -29,6 +29,7 @@ test('neighborhood surveys retain 70 footprints and roof measurements on 23 stre
     assert.equal(b.style.source, 'seen');
     assert.equal(neighborhoodPhotoFit(b), b);
     for (const key of ['poly', 'front', 'roofParts', 'ridge', 'height', 'entryWalk', 'driveways']) {
+      if (b.id === 670 && key === 'poly') continue;
       assert.deepEqual(b[key], before[key], b.id + ' ' + key);
     }
     if (![124, 310, 653, 700].includes(b.id)) assert.deepEqual(b.door, before.door);
@@ -41,6 +42,12 @@ test('neighborhood surveys retain 70 footprints and roof measurements on 23 stre
   assert.equal(streets.size, 23);
   assert.equal(cameras.size, 24);
   assert.equal(photos.size, 86);
+  // Photo 425: the right half of 670's front is an open porch under the roof. Its walls are the surveyed footprint less that
+  // corner, and the roof still covers the whole of it.
+  const porched = house(670), surveyed = original.buildings.find(b => b.id === 670).poly;
+  assert.deepEqual(porched.poly.slice(0, 3), surveyed.slice(0, 3));
+  assert.equal(porched.poly.length, 6);
+  assert.deepEqual(porched.fit.roofOutline, surveyed);
   const other = { ...original.buildings.find(b => b.id === 135), poly: [[0, 0], [1, 0], [1, 1]] };
   assert.equal(neighborhoodPhotoFit(other), other);
   const stale = { ...original.buildings.find(b => b.id === 653), entryWalks: [] };

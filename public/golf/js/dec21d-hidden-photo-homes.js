@@ -366,7 +366,6 @@ seen(4854, 'Ann Street', [309.14, 2036.72], [[225278338, bricks('#8a5646', '#dcd
 // Steel buildings and shops behind others.
 seen(5306, 'Williams Street', [-7.68, 2673.30], [[794225726, metal('#dcdfe0', '#cbcaca'), { from: 'house', kind: 'industrial', storeys: 1 }]]);
 seen(4771, 'Graves Street', [101.74, 3171.11], [[523767340, metal('#cfd0cc', '#dcd5cd')]]);
-seen(5002, 'South Washington Street', [205.36, 3273.58], [[569345878, bricks('#8a6b54', '#7d746a', { form: 'commercial' })]]);
 seen(5317, 'US 65', [1111.61, -2576.55], [[89261869, metal('#e6e8e8', '#e3e5e4'), { from: 'house', kind: 'commercial' }]]);
 
 // Houses and garages behind trees.
@@ -376,7 +375,6 @@ seen(4577, 'Burnam Road', [538.14, 815.07], [[1033117583, walls('#c2bb9f', '#5f6
 seen(5299, 'Clay Street', [-919.92, 1852.40], [[146484941, walls('#eceeec', '#73746f', { shutters: '#2b2d30' })]]);
 seen(4824, 'Saint Louis Avenue', [1529.82, 1631.76], [[2215199671, walls('#ebece9', '#999a96')]]);
 seen(4710, 'East Bridge Street', [1518.11, 1435.50], [[2365549307, walls('#a08c74', '#6f6962', { porch: 'full', porchPosts: '#d8d2c6' })]]);
-seen(5054, 'Woodrow Avenue', [-766.73, 1860.66], [[946358855, walls('#e8e9e6', '#787e7d')]]);
 seen(5364, 'West Calhoun Street', [-454.15, 1552.69], [[88354601, walls('#e9e9e6', '#737a7c')]]);
 
 // Shops and halls mapped as houses whose photo stands beyond 39 m: a fit reaches that far only for their real kind.

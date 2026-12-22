@@ -27,17 +27,18 @@ function survey(street, camera, rows) {
 survey('3rd Street', [1262.36, 2136.63], [
   [968914711, [2976, 2966], {
     front: Math.PI - .168,
-    style: siding('#c9d8da', '#ad8062', '#eae5d6'),
-    fit: { ...base(.37), parts: [gable([1249.94, 2120.84], 8.48, 10.08, -.168, 3.06, 5.44, -.168, 234.47)] },
+    style: siding('#b4d0da', '#b9886a', '#eae5d6'),
+    fit: { ...base(.37), parts: sections(1.4028, 234.68, [1249.95, 2120.85, 10.5, 8.9, 2.75, 5.15, 'gable', 'd', { continuous: true }], [1252.65, 2123.94, 5.4, 3.5, 2.6, 3.95, 'gable', 'd']), roofOutline: [[1244.26, 2117.51], [1254.19, 2115.82], [1255.62, 2124.18], [1245.68, 2125.87]] },
     add: [{ kind: 'board-fence', path: [[1260.75, 2122.17], [1260.61, 2111.58]], height: 1.72, colour: '#867860' },
-      vent(.5, 3.76, 'front', .65), stack([1251.06, 2119.78], 234.47, 5.95),
-      porch(.371, .924, 2.26, 'gable', 3, { gableFill: true, gableColour: '#bdd0d3', postWidth: .157,
-        roofRise: 1.16, postColour: cream, deckColour: '#a18b75', stepAt: .37 }),
-      sash(.197, .96, null, .63, 1.55), door(.558, '#a8815e', .8), lamp(.488), sash(.767, .9, null, .65, 1.51),
+      { ...sash(.5, .75, null, 3.35, .95), gable: true }, stack([1251.06, 2119.78], 234.47, 5.95),
+      porch(.47, .94, 2.1, 'main', 2, { surveyedSupports: true, eave: 2.5, datum: 234.68, postWidth: .3,
+        postColour: cream, deckColour: '#a18b75', stepAt: .5 }),
+      sash(.197, .96, null, .63, 1.55), door(.558, '#a8815e', .8), lamp(.488), sash(.78, .9, null, .65, 1.51),
       drain(.014), drain(.98), ...side('left', .34, .74), ...side('right', .22, .69), ...side('back', .31, .79)],
     driveway: strip([[1259.32, 2137.3], [1258.18, 2126.6], [1256.47, 2114.99]], 3.12, 'gravel'),
     entryWalk: strip([[1258.76, 2128.67], [1252.02, 2129.7], [1251.6, 2127.2]]),
     planting: [bed(.198, 2.61, .86, 4, '#b47770')],
+    outline: [[1244.26, 2117.51], [1254.19, 2115.82], [1255.4, 2122.9], [1250.03, 2123.81], [1250.25, 2125.09], [1245.68, 2125.87]],
   }],
   [1067888292, [2974, 2978, 2976], {
     style: brick('#95664d', '#bc8964', '#e6dfcb'),
@@ -93,9 +94,9 @@ survey('Paul Street', [1217.99, 1799.37], [
 ]);
 survey('Paul Street', [1218.52, 1830.55], [
   [184292005, [2915, 2916, 2917, 2910], {
-    style: siding('#c4cfd2', '#666561'),
+    style: siding('#a9bed3', '#666561'),
     fit: base(.28),
-    add: [sash(.157, .81, null, .62, 1.44), door(.325, '#e0e2db', .89), lamp(.392), sash(.604, .9, null, .7, 1.38),
+    add: [sash(.1, .8, null, .62, 1.44), sash(.25, .8, null, .62, 1.44), door(.44, '#e0e2db', .89), sash(.65, .8, null, .7, 1.38),
       drain(.012), drain(.982), stack([1204.8, 1829.5], 239.859, 4.85, '#63605d'),
       ...side('left', .29, .74), ...side('right', .37, .79), ...side('back', .22, .59)],
     driveway: strip([[1216.18, 1822.56], [1200.23, 1822.62], [1196.55, 1826.78], [1196.4, 1834.5]], 3.14, 'gravel'),
