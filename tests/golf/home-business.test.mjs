@@ -5,6 +5,7 @@ import './three-register.mjs';
 import { GeoBuffer, buildBuilding } from '../../public/golf/js/houses.js';
 import { HomeLife } from '../../public/golf/js/home-life.js';
 import { HomeStore } from '../../public/golf/js/home-store.js';
+import { worldEnv } from '../../public/golf/js/avatar.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { BUSINESSES, BUSINESS_TYPES, DAY_SECONDS, SAFE_DAYS, accrue, businessId, paybackDays, readBusiness, safeCap } from '../../public/golf/js/home-business.js';
 
@@ -61,6 +62,8 @@ test('a save that owns the storefront or the car wash keeps it, its safe and its
   assert.deepEqual([shop.status, shop.type, shop.price, shop.incomePerDay, shop.safe], ['owned', 'storefront', 1800, 85, 40]);
   assert.deepEqual([wash.status, wash.type, wash.price, wash.incomePerDay, wash.safe], ['owned', 'carwash', 2200, 105, 7]);
   assert.ok(![6309284, 485216769].includes(shop.buildingId) && ![6309284, 485216769].includes(wash.buildingId), 'moved');
+  const [x, z] = life.bizDoor(life.bizById.get('biz:6309284'));
+  assert.ok(z < 1756.7 && toWalls(sited(737084055).poly, x, z) < 1.6 && !worldEnv(world).blocked(x, z, .4), 'at its front door on Jackson Street, on open ground');
   life.stepBusinesses(DAY_SECONDS);
   assert.deepEqual([life.business('biz:6309284').safe, life.business('biz:485216769').safe], [125, 112], 'a day of play still pays');
   assert.equal(new HomeStore(storage).business('biz:6309284').cash, 125, 'and is saved');

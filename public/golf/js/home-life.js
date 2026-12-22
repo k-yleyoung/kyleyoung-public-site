@@ -1235,7 +1235,7 @@ export class HomeLife {
       if (!b) continue;
       const pos = b.poly?.length ? b.poly.reduce((a, q) => [a[0] + q[0] / b.poly.length, a[1] + q[1] / b.poly.length], [0, 0]) : row.near.slice();
       const type = BUSINESS_TYPES[row.type];
-      out.push({ ...row, id: businessId(row.id), buildingId: b.id, building: b, pos, typeLabel: type.label, earns: type.earns, staff: type.staff, door: null });
+      out.push({ ...row, id: businessId(row.id), buildingId: b.id, building: b, pos, typeLabel: type.label, earns: type.earns, staff: type.staff, door: b.id === row.building ? row.door?.slice() ?? null : null });
     }
     return out;
   }

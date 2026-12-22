@@ -17,7 +17,8 @@ export const BUSINESS_TYPES = Object.freeze({
 
 // `id` is the key in every save (biz:<id>) and never changes, so a business can move to another building and
 // its owner keeps it, the safe and the income. `building` is where it stands now; `near` locates that building
-// if the map shifts (nearest building of the same kind within 60 m).
+// if the map shifts (nearest building of the same kind within 60 m). `door` is where you do business when that is
+// not beside the way in.
 export const BUSINESSES = Object.freeze([
   { id: 1002702879, building: 1002702879, near: [402, 2262], kind: 'industrial', type: 'autoshop', price: 3200, income: 155,
     name: 'Four-bay auto shop', street: '2nd Street', sqft: 2200, built: 1978,
@@ -26,7 +27,7 @@ export const BUSINESSES = Object.freeze([
     name: 'Corner tavern', street: 'Elm Street', sqft: 2900, built: 1910,
     blurb: 'A two-storey brick corner bar off the square, with a long back bar, booths and a kitchen.' },
   // Was 6309284, now the Elkhorn Steakhouse.
-  { id: 6309284, building: 737084055, near: [299, 1773], kind: 'commercial', type: 'storefront', price: 1800, income: 85,
+  { id: 6309284, building: 737084055, near: [299, 1773], door: [298.7, 1755.6], kind: 'commercial', type: 'storefront', price: 1800, income: 85,
     name: 'Storefront on Jackson Street', street: 'Jackson Street', sqft: 2400, built: 1905,
     blurb: 'A two-storey brick shop under a great arched window, leased to a steady retail tenant who pays on time.' },
   // Was 485216769, now Axiom.
