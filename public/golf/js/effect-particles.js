@@ -28,7 +28,17 @@ export const CAPACITY = Object.freeze({
 });
 const COLUMN_TAU = 22;
 
-const VERTEX = /* glsl */ `
+// A raw shader: three.js keys every other kind by the scene's lights and by where it draws, so the same smoke would
+// need another program indoors, on the lake or in the driver's seat, linked the first time it is seen there.
+const VERTEX = /* glsl */ `precision highp float;
+precision highp int;
+precision highp sampler2D;
+#define attribute in
+#define varying out
+#define texture2D texture
+uniform mat4 modelViewMatrix, projectionMatrix, viewMatrix;
+uniform vec3 cameraPosition;
+attribute vec3 position;
 attribute float aSlot;
 uniform highp sampler2D tStore;
 uniform float uNow, uNight, uPixel;
@@ -112,15 +122,16 @@ void main() {
   } else if (kind > 3.5 && kind < 4.5) {
     p = aStart.xyz;
     mv = streak(p, p + aVel.xyz * aMisc.w * (0.75 + 0.5 * grow), size);
-  } else if ((kind > 0.5 && kind < 1.5) || kind > 8.5) {
+  } else if ((kind > 0.5 && kind < 1.5) || kind > 8.5 || (kind > 6.5 && kind < 7.5)) {
     p = thrown(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, age, aMore.x, aMore.y);
     vec3 q = thrown(aStart.xyz, aVel.xyz, aSize.z, aSize.w, aMore.z, aMisc.z, max(0.0, age - aMisc.w), aMore.x, aMore.y);
     if (kind > 8.5) {
       vec3 stray = vec3(sin(seed * 50.0 + age * 3.0), 0.0, cos(seed * 37.0 + age * 2.6)) * 0.35 * age;
       p += stray; q += stray;
-      // An ember far away stays at least a pixel wide.
-      size = max(size, 1.1 * length(p - cameraPosition) / uPixel);
     }
+    // A spark or a drop far away stays about a pixel wide, and pays for it in brightness.
+    float least = (kind > 8.5 ? 1.1 : 0.62) * length(p - cameraPosition) / uPixel;
+    if (size < least) { vColor.a *= kind > 8.5 ? 1.0 : max(0.25, size / least); size = least; }
     mv = streak(q, p, size);
   } else {
     if (aMore.w > 0.5) {
@@ -207,8 +218,14 @@ void main() {
 }
 `;
 
-const FRAGMENT = /* glsl */ `
+const FRAGMENT = /* glsl */ `precision highp float;
+precision highp int;
+#define varying in
+#define texture2D texture
+layout(location = 0) out highp vec4 shownColor;
+#define gl_FragColor shownColor
 uniform highp sampler2D tA, tB;
+uniform float uEncode; // 1 straight to the canvas, 0 into a target that takes linear colour
 #ifdef SOFT_DEPTH
 uniform highp sampler2D tDepth;
 uniform vec4 uDepth;
@@ -232,7 +249,9 @@ vec3 glowing(float h) {
 }
 /** The output's own encoding of a colour already multiplied by how much it covers. */
 vec4 coded(vec3 shown, float cover, float a) {
-  return vec4(linearToOutputTexel(vec4(shown / max(cover, 0.002), 1.0)).rgb * cover, a);
+  if (uEncode < 0.5) return vec4(shown, a);
+  vec3 c = shown / max(cover, 0.002);
+  return vec4(mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))) * cover, a);
 }
 float sideLight(vec3 toward, vec3 plus, vec3 minus) {
   vec3 a = max(toward, 0.0), b = max(-toward, 0.0);
@@ -293,7 +312,7 @@ void main() {
   if (kind < 1.5) {
     float across = 1.0 - abs(vUv.x);
     float hot = (1.0 - t);
-    a = across * across * smoothstep(1.0, 0.6, abs(vUv.y)) * hot;
+    a = across * across * smoothstep(1.0, 0.6, abs(vUv.y)) * hot * vColor.a;
     col = mix(vec3(1.0, 0.93, 0.7), vec3(1.0, 0.42, 0.08), t) * (1.6 + 1.6 * hot);
     add = 1.0;
   } else if (kind < 2.5) {
@@ -330,7 +349,7 @@ void main() {
     col = col * uLight * (0.7 + 2.2 * twinkle);
     add = 0.35;
   } else if (kind < 7.5) {
-    a *= (1.0 - smoothstep(0.55, 1.0, r)) * (1.0 - smoothstep(0.75, 1.0, t));
+    a *= (1.0 - smoothstep(0.45, 1.0, abs(vUv.x))) * (1.0 - smoothstep(0.5, 1.0, abs(vUv.y))) * (1.0 - smoothstep(0.85, 1.0, t));
     col *= uLight;
   } else {
     float flick = 0.6 + 0.4 * sin(t * (26.0 + seed * 40.0) + seed * 40.0);
@@ -470,7 +489,7 @@ export class EffectParticles {
     this.uniforms = {
       ...(lit ? lamps : {}),
       tStore: { value: this.texture }, tA: { value: this.atlas.a }, tB: { value: this.atlas.b },
-      uNow: { value: 0 }, uNight: { value: 0 }, uLight: { value: 1 }, uPixel: { value: 800 },
+      uNow: { value: 0 }, uNight: { value: 0 }, uLight: { value: 1 }, uPixel: { value: 800 }, uEncode: { value: 0 },
       uWind: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.4).normalize() },
       uSunLight: { value: new THREE.Vector3(1, 0.97, 0.92) }, uSunHigh: { value: new THREE.Vector3() },
       uSky: { value: new THREE.Vector3(0.42, 0.45, 0.5) }, uBounce: { value: new THREE.Vector3(0.16, 0.15, 0.12) },
@@ -478,8 +497,8 @@ export class EffectParticles {
       uFires: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) },
       ...(this.depth ? { tDepth: { value: this.depth.texture }, uDepth: { value: new THREE.Vector4() } } : {}),
     };
-    this.material = new THREE.ShaderMaterial({
-      name: 'effect particles', vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms,
+    this.material = new THREE.RawShaderMaterial({
+      name: 'effect particles', glslVersion: THREE.GLSL3, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms,
       defines: { ...(this.depth ? { SOFT_DEPTH: 1 } : {}), ...(lit ? { LAMPS: 1 } : {}) },
       transparent: true, depthWrite: false, toneMapped: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -513,7 +532,10 @@ export class EffectParticles {
     if (kind !== FX.PUFF && kind !== FX.TONGUE) {
       heat = landing(y, vy, gravity, drag, floor);
       cool = HOP[kind] ?? 0;
-      if (kind === FX.DROP && heat < life) life = Math.max(0.03, heat);
+      if (kind === FX.DROP) {
+        if (heat < life) life = Math.max(0.03, heat);
+        if (extra === 1) extra = 0.022; // the length of a drop in flight, in seconds
+      }
     }
     const s = this.store, k = i * STRIDE;
     s[k] = x; s[k + 1] = y; s[k + 2] = z; s[k + 3] = time;
@@ -631,10 +653,11 @@ export class EffectParticles {
 
   #beforeDraw(renderer, camera) {
     if (!this.atlas.made) this.atlas.draw(renderer, false); // a page without a loading screen, or after a lost context
+    this.uniforms.uEncode.value = renderer.getRenderTarget() ? 0 : 1;
+    this.material.uniformsNeedUpdate = true;
     if (!this.depth) return;
     const on = this.depth.take(renderer), p = camera.projectionMatrix.elements;
     this.uniforms.uDepth.value.set(p[10], p[14], on ? 1 : 0, 0);
-    this.material.uniformsNeedUpdate = true;
   }
 
   clear() {
