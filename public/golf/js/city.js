@@ -315,7 +315,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     onProgress(1);
     // The shop rooms' programs (interior-warmup.js) are made once the city is showing, so they never hold up the
     // loading screen, then put to first use a slice at a time between frames. A room opened before they have linked
-    // leaves out what is still linking (program-guard.js) instead of stopping the game.
+    // keeps the street's last picture up meanwhile (interior-warmup.js show), and program-guard.js stays behind that.
     setTimeout(() => import('./interior-warmup.js').then(({ warmInteriors }) => {
       roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople);
       return roam.interiorWarmup?.ready;
