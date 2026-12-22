@@ -219,8 +219,20 @@ export class Lid {
     out[2] = z;
     return out;
   }
-  /** The panel runs to a point at the nose and tail, where the normal is taken a little to the side. */
-  normal(q, f) { return normalOf(this.atF, clamp(q, .03, 2.97), Math.min(f, .97), .006, .03, 0, 1); }
+  /** From the slopes along and across the panel: its own two directions run together at the nose and tail. */
+  normal(q, f) {
+    const E = this.edge(q, this.e), g = 1 - f, x = E[0] * g, z = lerp(E[2], this.z(q, E[2]), 1 - g * g), h = .02;
+    const a = this.y(z - h), b = this.y(z), c = this.y(z + h);
+    let dz = a === b ? (c - b) / h : c === b ? (b - a) / h : (c - a) / (2 * h); // the ridge is level beyond its ends
+    let dx = (E[1] - this.y(E[2])) * this.curl * g ** (this.curl - 1) * (E[0] < .12 ? E[0] / .0144 : 1 / E[0]); // none on the centre line
+    if (this.dome) {
+      const k = smooth(0, .3, f) / (2 * h);
+      dx += (this.dome(x + h, z, f) - this.dome(Math.abs(x - h), z, f)) * k;
+      dz += (this.dome(x, z + h, f) - this.dome(x, z - h, f)) * k;
+    }
+    const l = Math.hypot(dx, 1, dz);
+    return [-dx / l, 1 / l, -dz / l];
+  }
 }
 
 const flip = (p) => [-p[0], p[1], p[2]];
@@ -283,9 +295,10 @@ export class Skin {
     if (nx * nx + ny * ny + nz * nz < 1e-15) return;
     const out = nx * (a.n[0] + b.n[0] + c.n[0]) + ny * (a.n[1] + b.n[1] + c.n[1]) + nz * (a.n[2] + b.n[2] + c.n[2]);
     if (out < 0) { const s = b; b = c; c = s; }
+    const before = m.p.length, keep = m.tag; // the mesher's own tag stays: a part written after this one isn't the door's
     m.tag = mirrored ? mirrorTag(tag) : tag;
-    const before = m.p.length;
     m.tri(a.p, b.p, c.p, shade, null, a.n, b.n, c.n);
+    m.tag = keep;
     if (m.p.length === before) return;
     if (finish && !this.far && a.e) m.detail(finish, a.e, b.e, c.e);
   }
@@ -323,15 +336,18 @@ export class Skin {
   /**
    * Lay a quad on a panel already written: `net` is that panel's vertices P, their coordinates A, C and `way`, which
    * turns a surface coordinate into A's. The quad O is cut along the panel's own triangles, so it lies on them exactly and can never sink in. `detail(u, v)`
-   * gives the shader's details from the place in the quad.
+   * gives the shader's details from the place in the quad. `outline`, a convex ring of [u, v] places, cuts it to a shape.
    */
-  lay(net, corners, look, { lift = .003, both = true, detail = null } = {}) {
+  lay(net, corners, look, { lift = .003, both = true, detail = null, outline = null } = {}) {
     const { P, A, C, way } = net, O = corners.map(([a, b]) => [way(a), b]);
-    let area = 0;
-    for (let k = 0; k < 4; k++) { const [x0, y0] = O[k], [x1, y1] = O[(k + 1) % 4]; area += x0 * y1 - x1 * y0; }
+    const rim = !outline ? O : outline.map(([u, v]) => [0, 1].map((k) => (O[0][k] * (1 - u) + O[1][k] * u) * (1 - v) + (O[3][k] * (1 - u) + O[2][k] * u) * v));
+    let area = 0, a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+    for (let k = 0; k < rim.length; k++) {
+      const [x0, y0] = rim[k], [x1, y1] = rim[(k + 1) % rim.length];
+      area += x0 * y1 - x1 * y0;
+      a0 = Math.min(a0, x0); a1 = Math.max(a1, x0); c0 = Math.min(c0, y0); c1 = Math.max(c1, y0);
+    }
     const turn = area < 0 ? -1 : 1;
-    const a0 = Math.min(O[0][0], O[1][0], O[2][0], O[3][0]), a1 = Math.max(O[0][0], O[1][0], O[2][0], O[3][0]);
-    const c0 = Math.min(O[0][1], O[1][1], O[2][1], O[3][1]), c1 = Math.max(O[0][1], O[1][1], O[2][1], O[3][1]);
     for (let i = 0; i < P.length - 1; i++) {
       if (A[i + 1] < a0 || A[i] > a1) continue;
       for (let j = 0; j < P[i].length - 1; j++) {
@@ -342,7 +358,7 @@ export class Skin {
           const X = T.map((k) => A[q[k][0]]), Y = T.map((k) => C[q[k][0]][q[k][1]]), V = T.map((k) => v[k]);
           const det = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
           if (Math.abs(det) < 1e-12) continue;
-          const cut = clipTo([[X[0], Y[0]], [X[1], Y[1]], [X[2], Y[2]]], O, turn);
+          const cut = clipTo([[X[0], Y[0]], [X[1], Y[1]], [X[2], Y[2]]], rim, turn);
           if (cut.length < 3) continue;
           const pts = cut.map(([a, c]) => {
             const w1 = ((a - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (c - Y[0])) / det, w2 = ((X[1] - X[0]) * (c - Y[0]) - (a - X[0]) * (Y[1] - Y[0])) / det, w0 = 1 - w1 - w2;

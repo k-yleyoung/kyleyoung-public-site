@@ -21,18 +21,19 @@ void matPavingRead(sampler2D tile, vec2 w) {
   matP4 = texture(tile, mat2(0.28, 0.96, -0.96, 0.28) * w / ${SCALES[3].toFixed(1)}) - 0.5;
   #ifndef MAT_OFF
   matP2 = texture(tile, mat2(0.8, 0.6, -0.6, 0.8) * w / ${SCALES[1].toFixed(2)}) - 0.5;
-  // The block cracks bend a little with the broad noise, so their net never lines up with itself.
-  matP3 = texture(tile, w / ${SCALES[2].toFixed(1)} + 0.11 * matP4.g) - 0.5;
+  // The block cracks bend a little with the broad noise. Their tile is turned by the angle of a 5-12-13
+  // triangle: along a street that runs with the compass, as nearly all do, it only lines up after 225 m.
+  matP3 = texture(tile, mat2(0.9231, 0.3846, -0.3846, 0.9231) * w / ${SCALES[2].toFixed(1)} + 0.11 * matP4.g) - 0.5;
   #endif
 }
 // The same inside a branch, with the screen steps of w taken outside it.
 void matPavingReadGrad(sampler2D tile, vec2 w, vec2 dx, vec2 dy) {
-  const mat2 m2 = mat2(0.8, 0.6, -0.6, 0.8), m4 = mat2(0.28, 0.96, -0.96, 0.28);
+  const mat2 m2 = mat2(0.8, 0.6, -0.6, 0.8), m3 = mat2(0.9231, 0.3846, -0.3846, 0.9231), m4 = mat2(0.28, 0.96, -0.96, 0.28);
   matP1 = textureGrad(tile, w / ${SCALES[0].toFixed(2)}, dx / ${SCALES[0].toFixed(2)}, dy / ${SCALES[0].toFixed(2)}) - 0.5;
   matP4 = textureGrad(tile, m4 * w / ${SCALES[3].toFixed(1)}, m4 * dx / ${SCALES[3].toFixed(1)}, m4 * dy / ${SCALES[3].toFixed(1)}) - 0.5;
   #ifndef MAT_OFF
   matP2 = textureGrad(tile, m2 * w / ${SCALES[1].toFixed(2)}, m2 * dx / ${SCALES[1].toFixed(2)}, m2 * dy / ${SCALES[1].toFixed(2)}) - 0.5;
-  matP3 = textureGrad(tile, w / ${SCALES[2].toFixed(1)} + 0.11 * matP4.g, dx / ${SCALES[2].toFixed(1)}, dy / ${SCALES[2].toFixed(1)}) - 0.5;
+  matP3 = textureGrad(tile, m3 * w / ${SCALES[2].toFixed(1)} + 0.11 * matP4.g, m3 * dx / ${SCALES[2].toFixed(1)}, m3 * dy / ${SCALES[2].toFixed(1)}) - 0.5;
   #endif
 }
 
@@ -67,13 +68,17 @@ float matFatigue(float zone, float fw) {
   return max(a * smoothstep(0.25, 0.7, zone), b) * zone * (1.0 - smoothstep(0.006, 0.016, fw));
 }
 
+// Hand-wide mottling. The two small tiles are weighted by the stones of the large ones, which break up
+// their own metre-wide grid: a car park seen from a roof would show it as a weave.
+float matMottle() { return 0.30 * matP2.g * (0.5 + 4.0 * matP4.r) + 1.1 * matP1.g * matP3.r; }
+
 // Asphalt: how much paler or darker than its street, from the stones up to the block. 'age' 0 fresh
 // binder over the stones, 1 bleached with the stones standing proud. Adds to 'height' (metres).
 float matAsphalt(float age, inout float height) {
   float stones = matP1.r + 0.35 * matP2.r;
   height += stones * (0.0016 + 0.0022 * age);
   // Hand-wide mottling carries most of the look from standing height; the broad tones stay faint.
-  float mottle = 0.24 * matP4.g + 0.17 * matP3.g + 0.30 * matP2.g + 0.22 * matP1.g;
+  float mottle = 0.24 * matP4.g + 0.17 * matP3.g + matMottle();
   return (1.0 + stones * (0.80 + 0.80 * age)) * (1.0 + mottle);
 }
 // Chip seal: single-size angular chips standing in the binder.
@@ -87,7 +92,7 @@ vec3 matConcrete(float age, inout float height) {
   float sand = matP1.r + 0.25 * matP2.r;
   float pits = smoothstep(0.30, 0.44, -matP1.b - 0.12 * matP2.g) * (0.4 + 0.6 * age);
   height += 0.0007 * sand - 0.0022 * pits;
-  float cloud = 0.13 * matP4.g + 0.11 * matP3.g + 0.20 * matP2.g + 0.12 * matP1.g;
+  float cloud = 0.13 * matP4.g + 0.11 * matP3.g + 0.65 * matMottle();
   vec3 tone = vec3(1.0 + sand * (0.20 + 0.32 * age) + cloud) * (1.0 - 0.34 * pits);
   // Damp and leaf stains run brown, bleached areas a little cool.
   return tone * mix(vec3(1.0), vec3(0.90, 0.865, 0.80), smoothstep(0.05, 0.40, -0.75 * matP3.g - 0.5 * matP4.g + 0.75 * matP2.g + 0.3 * matP1.g) * (0.35 + 0.65 * age));
@@ -97,7 +102,7 @@ float matGravel(float packed, inout float height) {
   float loose = 1.0 - 0.72 * packed;
   float stones = matP1.b + 0.55 * matP2.b * (1.0 - 0.6 * packed);
   height += stones * 0.0085 * loose;
-  return (1.0 + stones * 1.6 * loose + 0.35 * matP1.r * packed) * (1.0 + 0.20 * matP4.g + 0.20 * matP3.g + 0.32 * matP2.g + 0.18 * matP1.g);
+  return (1.0 + stones * 1.6 * loose + 0.35 * matP1.r * packed) * (1.0 + 0.20 * matP4.g + 0.20 * matP3.g + matMottle());
 }
 
 // Street pavers: courses laid across the street, settled out of line. Every brick has its own colour,

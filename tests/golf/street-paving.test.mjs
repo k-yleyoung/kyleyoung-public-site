@@ -163,5 +163,8 @@ test('downtown crossings, stop lines and arrows are painted on the drawn streets
 test('the shared paving code reads one texture, and the cheap path skips it', () => {
   assert.match(MAT_PAVING_GLSL, /void matPavingReadGrad/);
   assert.ok(!/uniform sampler2D/.test(MAT_PAVING_GLSL), 'no sampler of its own');
+  // The crack net is turned against the compass, or a street would show the same crack every tile.
+  const turns = [...MAT_PAVING_GLSL.matchAll(/matP3 = texture(?:Grad)?\(tile, (mat2\(0\.9231, 0\.3846|m3) /g)];
+  assert.equal(turns.length, 2);
   assert.match(MAT_ROAD_GLSL, /#ifdef MAT_OFF/);
 });
