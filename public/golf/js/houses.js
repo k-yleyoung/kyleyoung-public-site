@@ -2030,8 +2030,9 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
   const gref = clamp(Math.max(gdoor, gmed - 0.4), gmin, gmax);
   const floorOffset = (['commercial', 'school', 'hospital', 'civic', 'industrial'].includes(treat) ? 0.1 : 0.22) + raised;
   const surveyedFoundation = fit?.foundation?.height;
+  // `parkingBelow`: the photo shows a whole low storey under the house, with cars under its deck.
   const maximumFloor = gmax + (Number.isFinite(surveyedFoundation)
-    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, 1.2)) : floorOffset);
+    ? Math.max(floorOffset, clamp(surveyedFoundation, 0, fit.foundation.parkingBelow ? 2.4 : 1.2)) : floorOffset);
   const floor = Number.isFinite(fit?.floor) ? clamp(fit.floor, gmin, maximumFloor) : gref + floorOffset;
   const base = gmin - 0.6;
 
