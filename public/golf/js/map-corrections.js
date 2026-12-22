@@ -109,7 +109,7 @@ export const mapCorrectionsPass = {
     }
     if (removed.some(b => b.id === 841739217)) {
       course.mownLawns = [...(course.mownLawns ?? []), { bounds:[441.2,2216,459,2233],spacing:1.47 }];
-      course.photoTrees = [...(course.photoTrees ?? []), [451.6,2222.6,3.87,1.85,0]];
+      course.photoTrees = [...(course.photoTrees ?? []), [454.6,2213.3,4.6,2,0]];
     }
   },
 };

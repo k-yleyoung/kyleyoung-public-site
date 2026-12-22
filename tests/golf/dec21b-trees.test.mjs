@@ -1,0 +1,130 @@
+// Round four: the town-wide tree corrections, checked by loading the city with and without them.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import './three-register.mjs';
+import { SURFACE } from '../../public/golf/js/config.js';
+
+const { loadCityWorld } = await import('../../public/golf/js/world.js');
+const {
+  correctPhotoTrees, settleUnseenConifers, TREE_CORRECTIONS, FALSE_TREES, BROADLEAF_TREES, REFITTED_TREES, MISSED_TREES, CONIFER_SHARE, KEPT_CONIFERS,
+} = await import('../../public/golf/js/dec21b-trees.js');
+const { treeResolver } = await import('../../public/golf/js/veg-trees.js');
+const { SPECIES } = await import('../../public/golf/js/veg-species.js');
+const data = new URL('../../public/golf/data2/', import.meta.url);
+const city = () => loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
+
+const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), share = { ...CONIFER_SHARE };
+Object.assign(CONIFER_SHARE, { small: 1, large: 1 });
+const before = await city();
+TREE_CORRECTIONS.push(...all);
+MISSED_TREES.push(...unscanned);
+Object.assign(CONIFER_SHARE, share);
+const after = await city();
+
+const spot = (x, z) => Math.fround(x) + ',' + Math.fround(z);
+const list = w => Array.from({ length: w.trees.length / 5 }, (_, i) => ({ i, id: w.treeSourceIds[i], row: [...w.trees.subarray(i * 5, i * 5 + 5)] }));
+const old = list(before), now = list(after);
+const bySpot = trees => { const m = new Map(); for (const t of trees) { const k = spot(...t.row); m.set(k, [...(m.get(k) ?? []), t]); } return m; };
+const same = (t, [x, z, h, r, kind = 0]) => t.row[0] === Math.fround(x) && t.row[1] === Math.fround(z)
+  && Math.abs(t.row[2] - h) < .05 && Math.abs(t.row[3] - r) < .05 && t.row[4] === kind;
+const oldAt = bySpot(old), nowAt = bySpot(now);
+const matches = (map, row) => (map.get(spot(...row)) ?? []).filter(t => same(t, row));
+// Another photo module may settle a listed tree first; correctPhotoTrees then leaves it alone.
+const elsewhere = new Set((before.course.photoTreeExclusions ?? []).map(r => spot(...r)));
+const due = TREE_CORRECTIONS.filter(c => !elsewhere.has(spot(...c.from)));
+const planted = [...due.filter(c => c.to), ...MISSED_TREES.map(([, to, species]) => ({ to, species }))];
+// Crown shapes measured by the laser come with the east atlas; they are no module's claim on a tree.
+const laser = JSON.parse(await readFile(new URL('outer-east/area.json', data))).treeCrownProfiles.map(r => spot(...r));
+
+test('the lists name their photos and hold each tree once', () => {
+  const keys = TREE_CORRECTIONS.map(c => spot(...c.from));
+  assert.equal(new Set(keys).size, keys.length, String(keys.filter((k, i) => keys.indexOf(k) !== i)));
+  for (const [street, photos, rows] of [...FALSE_TREES, ...BROADLEAF_TREES]) {
+    assert.ok(street.length > 2 && rows.length > 0 && photos.length > 0 && photos.length <= rows.length, street);
+    assert.ok(photos.every(n => Number.isInteger(n) && n > 0 && n < 5000), street);
+  }
+  for (const photo of [...REFITTED_TREES.map(r => r[0]), ...MISSED_TREES.flatMap(r => r[0])]) assert.ok(Number.isInteger(photo) && photo > 0 && photo < 5000);
+});
+
+test('every row matches exactly one scanned tree that no other pass placed, shaped or named', () => {
+  const shaped = (before.course.treeCrownProfiles ?? []).map(r => spot(...r)).filter(k => !laser.includes(k));
+  const named = new Set([...shaped, ...[...before.course.photoTrees ?? [], ...before.course.treeSpecies ?? []].map(r => spot(...r))]);
+  for (const { from } of TREE_CORRECTIONS) if (elsewhere.has(spot(...from))) assert.equal(matches(oldAt, from).length, 0, String(from));
+  assert.ok(due.length > TREE_CORRECTIONS.length * .95, 'most rows still do something');
+  for (const { from } of due) {
+    const hit = matches(oldAt, from);
+    assert.equal(hit.length, 1, String(from));
+    assert.ok(hit[0].id < 0x50000000, from + ' was placed by another module');
+    assert.ok(!named.has(spot(...from)), from + ' is used by another module');
+  }
+});
+
+// What the conifer share may touch: a survey conifer (they stand at the middle of 1 m cells) on none of the lists.
+const settled = new Set(Object.values(KEPT_CONIFERS).flat().concat(before.course.treeSpecies ?? []).map(r => spot(...r)));
+const unseen = t => t.row[4] === 1 && t.id < 0x40000000 && t.row.slice(0, 2).every(v => Math.abs(v % 1) === .5) && !settled.has(spot(...t.row));
+
+test('only the listed trees and unseen conifers change: the rest keep their record, order, source id and species', () => {
+  const gone = new Set(due.map(c => matches(oldAt, c.from)[0].i));
+  const fresh = new Set(planted.map(c => matches(nowAt, c.to)[0]?.i));
+  assert.equal(fresh.size, planted.length);
+  assert.ok(!fresh.has(undefined));
+  const was = treeResolver(before), is = treeResolver(after);
+  const kept = old.filter(t => !gone.has(t.i)), left = now.filter(t => !fresh.has(t.i));
+  assert.equal(left.length, kept.length);
+  kept.forEach((t, k) => {
+    const u = left[k];
+    assert.deepEqual([u.id, ...u.row.slice(0, 4)], [t.id, ...t.row.slice(0, 4)]);
+    if (u.row[4] !== t.row[4]) assert.ok(unseen(t), t.row + ' is settled and may not change type');
+    else assert.equal(is(u.i).species, was(t.i).species, String(t.row));
+  });
+});
+
+test('unseen conifers fall to the share the photos show, the same way every time', () => {
+  const rows = old.filter(t => unseen(t) && !due.some(c => matches(oldAt, c.from)[0] === t));
+  for (const [name, pick] of [['small', t => t.row[2] < CONIFER_SHARE.tall], ['large', t => t.row[2] >= CONIFER_SHARE.tall]]) {
+    const some = rows.filter(pick), left = some.filter(t => matches(nowAt, t.row).length).length;
+    assert.ok(some.length > 400, name + ' ' + some.length);
+    assert.ok(Math.abs(left / some.length - CONIFER_SHARE[name]) < .04, `${name}: ${left} of ${some.length}`);
+  }
+  for (const r of Object.values(KEPT_CONIFERS).flat()) assert.ok(nowAt.get(spot(...r))?.some(t => t.row[4] === 1), String(r));
+  const input = Float32Array.from(before.trees), vegetation = { trees: before.trees, treeSourceIds: before.treeSourceIds };
+  const once = settleUnseenConifers(after.course, vegetation), twice = settleUnseenConifers(after.course, once);
+  assert.deepEqual(before.trees, input, 'the survey itself is not written to');
+  assert.deepEqual(once.trees, twice.trees);
+  assert.equal(settleUnseenConifers({ origin: { e: 1, n: 2 }, outerSouthAtlas: {} }, vegetation), vegetation);
+});
+
+test('collision loses the false trees and gains the corrected ones, clear of walls and roads', () => {
+  for (const { from, to } of due) {
+    const hits = after.treesNear(from[0], from[1], .05).length;
+    assert.equal(hits, to && spot(...to) === spot(...from) ? 1 : 0, String(from));
+    if (!to) continue;
+    assert.equal(after.treesNear(to[0], to[1], .05).length, 1, String(to));
+    assert.ok(!after.buildingAt(to[0], to[1]), String(to));
+    assert.notEqual(after.streetSurfaceAt(to[0], to[1]), SURFACE.ROAD, String(to));
+  }
+  for (const [, to] of MISSED_TREES) assert.equal(after.treesNear(to[0], to[1], .05).length, 1, String(to));
+});
+
+test('the renderer draws the photographed type', () => {
+  const resolve = treeResolver(after), conifers = new Set(['red-cedar', 'spruce', 'pine']);
+  for (const { to, species } of planted) {
+    const id = SPECIES[resolve(matches(nowAt, to)[0].i).species].id;
+    assert.equal(conifers.has(id), to[4] === 1, to + ' ' + id);
+    if (species) assert.equal(id, species, String(to));
+  }
+});
+
+test('a second call changes nothing, and other maps and trees already settled are left alone', () => {
+  const c = after.course, was = [c.photoTreeExclusions, c.photoTrees, c.treeSpecies];
+  correctPhotoTrees(c);
+  assert.deepEqual([c.photoTreeExclusions, c.photoTrees, c.treeSpecies].map((v, i) => v === was[i]), [true, true, true]);
+  const moved = TREE_CORRECTIONS.find(t => t.to), town = { origin: { e: 452450, n: 4406715 }, outerSouthAtlas: {}, photoTreeExclusions: [moved.from] };
+  correctPhotoTrees(town);
+  assert.equal(town.photoTreeExclusions.length, TREE_CORRECTIONS.length);
+  assert.ok(!town.photoTrees.includes(moved.to));
+  const other = { origin: { e: 1, n: 2 }, outerSouthAtlas: {} };
+  correctPhotoTrees(other);
+  assert.equal(other.photoTreeExclusions, undefined);
+});

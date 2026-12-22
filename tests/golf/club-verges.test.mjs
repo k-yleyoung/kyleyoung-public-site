@@ -76,11 +76,12 @@ test('the overhead run stands on the grass west of Washington and leaves Fairway
 });
 
 // The measured stems along the club's road edge and the cedar row behind the rear tee (club-verges.js).
-const courseEdge=[[219.5,-254.5,10.12,5],[219.5,-241.5,13.63,5.5],[219.5,-219.5,14.26,6],[220.5,-194.5,14.64,6],
+// The scan's sixth stem, at (219.5, -254.5), is open air in the 2026 photos and on the list in dec21b-trees.js.
+const courseEdge=[[219.5,-241.5,13.63,5.5],[219.5,-219.5,14.26,6],[220.5,-194.5,14.64,6],
   [219.5,-149.5,14.94,6],[220.5,-130.5,15.06,6]];
 const cedars=[[196.5,-262.5,4.78,1.07],[198.75,-262.5,4.15,.88],[201,-262.5,4.9,1.05],[203.25,-262.5,4.63,.96],[205.75,-262.5,3.98,.89]];
 
-test('all six photographed crowns and five cedars stand where they were surveyed, outside every tee corridor',()=>{
+test('all five photographed crowns and five cedars stand where they were surveyed, outside every tee corridor',()=>{
   for(const [x,z,h,r] of [...courseEdge,...cedars]){
     const i=world.treesNear(x,z,.05)[0]*5;
     assert.ok(i>=0,x+' '+z);
@@ -97,6 +98,7 @@ test('all six photographed crowns and five cedars stand where they were surveyed
       }
     }
   }
+  assert.equal(world.treesNear(219.5,-254.5,1).length,0);
 });
 
 test('players and tests get the same trees: no browser-only pass moves or removes them',async()=>{

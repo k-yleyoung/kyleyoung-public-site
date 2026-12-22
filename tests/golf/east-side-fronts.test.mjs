@@ -78,9 +78,13 @@ test('the new crowns occur once on grass clear of the buildings and road', async
   assert.equal(trees.length, 27);
   for (const [x, z, height, radius] of trees) {
     const label = [x, z].join(',');
+    const hits = world.treesNear(x, z, 1);
+    if (!height) { // ruled out by the photos; the row only keeps later trees' ids
+      assert.equal(hits.length, 0, label);
+      continue;
+    }
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.ROUGH, label);
     assert.ok(!world.buildingAt(x, z), label);
-    const hits = world.treesNear(x, z, 1);
     assert.equal(hits.length, 1, label);
     assert.ok(Math.abs(world.trees[5 * hits[0] + 2] - height) < .01, label);
     assert.ok(Math.abs(world.trees[5 * hits[0] + 3] - radius) < .01, label);

@@ -79,7 +79,7 @@ survey(491773782, [910.33,2145.59], [3024,3017], {
     meter(.567,'left'), ...side('right',.26,.58), ...side('back',.18,.49,.744)],
   entryWalk: strip([[923.4,2136.86],[923.36,2131.3],[923.19,2126.69]]),
   lawn:[910.7,2125.1,935.7,2139.2,1.53],
-  trees:[[915.14,2112.19,8.91,4.03,4.39,3.88,116,2.32]],
+  trees:[[921.7,2111.9,3.8,1.1,1.2,1.05,116,1.1]], // 4524: one young tree by the side wall
 });
 
 // Edgerton corner. The survey includes the projecting west half of the
