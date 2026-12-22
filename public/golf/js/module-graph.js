@@ -315,6 +315,7 @@ export const WORLD_MODULES = [
   './turf-detail.js',
   './land-grade.js',
   './veg-uniforms.js',
+  './noise-map.js',
   './gfx-post.js',
   './bishop-hogan-exterior.js',
   './locust-row-fronts.js',
@@ -326,6 +327,7 @@ export const WORLD_MODULES = [
   './paving-texture.js',
   './lawn-ground.js',
   './veg-season.js',
+  './locust-east-fronts.js',
   './civic-murals.js',
   './walnut-row-fronts.js',
 ];
