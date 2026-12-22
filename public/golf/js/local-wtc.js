@@ -86,6 +86,7 @@ export function wtcGround(world) {
   // fixed edges, instead of subtracting, leaves no number behind for the collector.
   const x0 = WTC[0] - REACH_X, x1 = WTC[0] + REACH_X, z0 = WTC[1] - REACH_Z, z1 = WTC[1] + REACH_Z;
   const elsewhere = (x, z) => x >= x1 || x <= x0 || z >= z1 || z <= z0;
+  (world.reshaped ??= []).push([x0, z0, x1, z1]); // roam-map.js reads the raster itself everywhere else
   const flat = (before) => (x, z, e) => {
     if (elsewhere(x, z)) return before(x, z, e);
     const d = boxDist(x, z), y = before(x, z, e);

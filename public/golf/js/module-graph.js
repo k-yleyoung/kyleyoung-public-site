@@ -216,6 +216,7 @@ export const WORLD_MODULES = [
   './venue-interiors.js',
   './service-venues.js',
   './service-venue-sites.js',
+  './height-grid.js',
   './butternut-photo-fits.js',
   './outer-east-photo-fits.js',
   './corporate-drive-photo-fits.js',

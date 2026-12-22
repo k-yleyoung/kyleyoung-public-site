@@ -210,10 +210,12 @@ function keepClear(course) {
   for (const b of course.buildings ?? []) {
     if (Array.isArray(b.door) && Number.isFinite(b.door[0])) doors.add(b.door[0], b.door[1], b.door[0], b.door[1], [b.door[0], b.door[1]]);
   }
-  const points = keyPoints(course);
+  const points = buckets(16);
+  for (const p of keyPoints(course)) points.add(p[0], p[1], p[0], p[1], p);
   return (x, z) => {
     for (const [px, pz] of doors.near(x, z, DOOR_CLEAR)) if (Math.hypot(px - x, pz - z) < DOOR_CLEAR) return false;
-    return points.every(([px, pz]) => Math.hypot(px - x, pz - z) >= KEEP_CLEAR);
+    for (const [px, pz] of points.near(x, z, KEEP_CLEAR)) if (Math.hypot(px - x, pz - z) < KEEP_CLEAR) return false;
+    return true;
   };
 }
 
