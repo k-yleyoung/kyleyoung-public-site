@@ -77,10 +77,9 @@ export class TrainBody {
       this.heading[i] = Math.atan2(dx, -dz);
       this.pitch[i] = Math.atan2(dy, flat);
       this.roll[i] = (this.tr[a] + this.tr[b]) / 2;
-      this.s[i] = sOf(centre);
-      path.at(this.s[i], at);
-      this.curv[i] = at.curv;
-      this.inside[i] = at.inside ? 1 : 0;
+      const s = this.s[i] = sOf(centre);
+      this.curv[i] = path.curvAt(s);
+      this.inside[i] = s >= 0 && s <= L ? 1 : 0;
       p -= len + (slack ? slack[i] ?? 0 : 0);
     }
     return this;
