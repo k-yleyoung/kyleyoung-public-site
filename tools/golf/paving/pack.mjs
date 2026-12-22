@@ -5,9 +5,9 @@ import { inside, nearestBuilding, buildingAt, P, L, S, edgeDistance } from './ge
 import { strip, simplify } from './strip.mjs';
 import { js } from './load.mjs';
 import { trimLot, trimLane, fewer } from './trim.mjs';
-import { ADD, DRIVES, DROP, KEEP } from './hand.mjs';
+import { ADD, DRIVES, DROP, KEEP, LAWN, FRONT } from './hand.mjs';
 import { gravelled as gravel, settled, shadeA, shadeC } from './finish.mjs';
-const dropped = poly => DROP.some(([x, z]) => inside(x, z, poly));
+const dropped = poly => [...DROP, ...LAWN.lots].some(([x, z]) => inside(x, z, poly));
 const Q = JSON.parse(readFileSync(`${W}/strips.json`)), lots = JSON.parse(readFileSync(`${W}/tidy.json`)), roof = new Set(JSON.parse(readFileSync(`${W}/rooftrees.json`)).map(String));
 const tg = new Map(), tk = (x, z) => Math.floor(x / 8) * 100003 + Math.floor(z / 8); for (let i = 0; i < M.trees.length; i += 5) { const p = [M.trees[i], M.trees[i + 1]]; if (roof.has(String(p))) continue; const k = tk(...p); if (!tg.has(k)) tg.set(k, []); tg.get(k).push(p); }
 const { streetEdge } = await import(new URL('drive-direction.js', js)), edge = streetEdge(M.roads);
@@ -30,7 +30,11 @@ export function clearStrip(path, widths, min, skip = 1) {
 const out = { rows: [], drives: [], walks: [], sidewalks: [], lanes: [] };
 const matOf = (l, warm, off) => (off ? l < 164 && warm < 12 || l < 152 : l < 138 && warm < 14 || l < 126) ? 'asphalt' : 'concrete';
 const taken = new Map(), HOME = new Set(['garage', 'shed', 'carport']);
-for (const d of [...Q.drives].filter(d => d.have < .4).sort((a, b) => (b.ends === 'wall') - (a.ends === 'wall') || b.len * b.pin - a.len * a.pin)) {
+// Not drives at all, seen by eye: lawn, or a front walk. Their houses are free for the drive they really have.
+const along = (path, f = .5) => { let l = per(path) * f; for (let i = 1; i < path.length; i++) { const [a, b] = [path[i - 1], path[i]], n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l <= n) return [a[0] + (b[0] - a[0]) * l / n, a[1] + (b[1] - a[1]) * l / n]; l -= n; } return path.at(-1); };
+const none = [...LAWN.drives, ...FRONT.flatMap(([, path]) => [along(path), along(path, .25), along(path, .75)])];
+const real = d => { const s = strip(d.path, d.widths); if (!none.some(([x, z]) => inside(x, z, s))) return true; tick('no drive, seen by eye'); return false; };
+for (const d of [...Q.drives].filter(d => d.have < .4 && real(d)).sort((a, b) => (b.ends === 'wall') - (a.ends === 'wall') || b.len * b.pin - a.len * a.pin)) {
   if (d.resid > 1.05 && (d.len < 22 || d.pin < .8) || Math.max(...d.widths) > 9 && d.len < 12) { // wobbles are cars and shade: a straight drive between the same ends, if the ground bears it out
     const a = d.path[0], b = d.path.at(-1), w = Math.min(5.6, median(d.widths)), l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let best = null; for (let q = -2; q <= 2; q += .5) { let v = 0, n = 0; for (let e = .7; e < l; e += .5) for (const f of [-.35, 0, .35]) { n++; v += P(a[0] + ux * e - uz * (w * f + q), a[1] + uz * e + ux * (w * f + q)); } if (!best || v / n > best.v) best = { v: v / n, q }; }
     if (best.v < .66) { tick('drive ragged'); continue; } d.path = [a, b].map(([x, z]) => [x - uz * best.q, z + ux * best.q]); d.widths = [w, w]; tick('drive straightened'); }
@@ -39,7 +43,10 @@ for (const d of [...Q.drives].filter(d => d.have < .4).sort((a, b) => (b.ends ==
   const end = c.path.at(-1); let b = d.wall != null && M.buildings.find(q => q.id === d.wall) || nearestBuilding(...end, 14)?.b; if (b && HOME.has(b.kind)) b = nearestBuilding(...end, 26, q => q.kind === 'house')?.b ?? b;
   const wide = Math.max(...c.widths), long = per(c.path), mat = matOf(d.L, d.warm, d.off), row = { ...c, mat, shade: mat === 'asphalt' ? shadeA(d.L, d.off) : shadeC(d.L, d.off) };
   if (b?.kind === 'house' && !b.drives && !taken.has(b.id) && wide < 11 && long < 62 && c.path.length <= 12) { taken.set(b.id, 1); out.drives.push({ ...row, id: b.id, seen: b.seen }); tick('drive to house'); } else if (!(b && b.kind !== 'house') && (d.pin < (d.off ? .74 : .85) || d.len > 42)) tick('lone drive faint'); else { out.drives.push({ ...row, id: -1 }); tick(b ? b.kind === 'house' ? 'second drive' : 'business drive' : 'lone drive'); } }
-const walked = new Set(); for (const d of [...Q.paths].filter(d => d.have < .4).sort((a, b) => b.len - a.len)) { if (d.len < 3) continue; const w = Math.max(.85, Math.min(1.7, d.widths[0])), c = clearStrip(d.path, d.widths.map(() => w), .75, .6); if (!c) { tick('walk blocked'); continue; } const b = nearestBuilding(...c.path.at(-1), 9)?.b; if (b?.kind === 'house' && !b.walks && !walked.has(b.id)) { walked.add(b.id); out.walks.push({ ...c, id: b.id }); tick('walk to house'); } else { out.walks.push({ ...c, id: -1 }); tick('other walk'); } }
+const walked = new Set();
+for (const [w, path] of FRONT) { const b = [path.at(-1), path[0]].map(p => nearestBuilding(...p, 6)?.b).find(b => b?.kind === 'house' && !b.walks && !walked.has(b.id)); if (b) walked.add(b.id); out.walks.push({ path, widths: path.map(() => w), id: b?.id ?? -1 }); tick('front walk by hand'); }
+const again = d => FRONT.some(([w, path]) => inside(...along(d.path), strip(path, path.map(() => w + 1))));
+for (const d of [...Q.paths].filter(d => d.have < .4 && !again(d)).sort((a, b) => b.len - a.len)) { if (d.len < 3) continue; const w = Math.max(.85, Math.min(1.7, d.widths[0])), c = clearStrip(d.path, d.widths.map(() => w), .75, .6); if (!c) { tick('walk blocked'); continue; } const b = nearestBuilding(...c.path.at(-1), 9)?.b; if (b?.kind === 'house' && !b.walks && !walked.has(b.id)) { walked.add(b.id); out.walks.push({ ...c, id: b.id }); tick('walk to house'); } else { out.walks.push({ ...c, id: -1 }); tick('other walk'); } }
 for (const s of Q.walks) { if (s.mapped >= .5) continue; // bend round trees, stop at walls and other paving
   const st = resample(s.pts, .5), push = st.map(() => 0); st.forEach((p, i) => { for (const [x, z] of treesNear(p.x, p.z, 1.3)) { if (Math.abs((x - p.x) * p.tx + (z - p.z) * p.tz) > .3) continue; const side = -(x - p.x) * p.tz + (z - p.z) * p.tx, need = .8 - Math.abs(side); if (need > 0) for (let q = Math.max(0, i - 8); q < Math.min(st.length, i + 9); q++) { const v = -(Math.sign(side) || 1) * need * Math.min(1, (9 - Math.abs(q - i)) / 6); if (Math.abs(v) > Math.abs(push[q])) push[q] = v; } } });
   let run = []; const flush = () => { if (run.length > 1 && per(run) > 5) { out.sidewalks.push(run); tick('sidewalk'); } run = []; };
@@ -56,6 +63,6 @@ for (const l of lots) { if (dropped(l.poly)) { tick('dropped by hand'); continue
   mat: as?.[0] ?? mat, shade: as?.[1] ?? (mat === 'asphalt' ? shadeA(l.L, l.off) : shadeC(l.L, l.off)), m2: l.m2, home: l.home }); }
 out.rows = out.rows.flatMap(r => { const xs = r.poly.map(p => p[0]), zs = r.poly.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, near = treesNear(cx, cz, Math.hypot(Math.max(...xs) - cx, Math.max(...zs) - cz) + 1.5), t = trimLot(r.poly, r.holes, near); if (!t) { tick('lot trimmed away'); return []; } if (t.poly !== r.poly) tick('lot trimmed'); return [{ ...r, ...t }]; });
 const { likely } = await import('./likely.mjs'); likely(out, { clearStrip, per, tick, shadeC, taken, walked });
-for (const d of out.drives) delete d.poly; out.drives = out.drives.map(d => fewer(d)).filter(leads).filter(d => !DROP.some(([x, z]) => inside(x, z, strip(d.path, d.widths))));
+for (const d of out.drives) delete d.poly; out.drives = out.drives.map(d => fewer(d)).filter(leads).filter(d => ![...DROP, ...LAWN.drives].some(([x, z]) => inside(x, z, strip(d.path, d.widths))));
 for (const [mat, shade, width, path, tracks] of DRIVES) if (!tracks) out.drives.push({ mat, shade, path, widths: path.map(() => width) });
 writeFileSync(`${W}/packed.json`, JSON.stringify(out)); console.log(stat, Object.entries(out).map(([k, v]) => k + ' ' + v.length).join(', '), 'kinds', [...new Set(M.buildings.map(b => b.kind))].join(' '));

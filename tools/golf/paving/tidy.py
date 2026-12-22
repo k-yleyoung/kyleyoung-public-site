@@ -67,6 +67,8 @@ def rings(m, x0, z0, least=9):
         q = to(c, .35)
         if len(q) > 2: out.append((area, q, [h for h in (to(c2, .35) for c2 in holes if cv2.contourArea(c2) / (PX * k) ** 2 > 1.4) if len(h) > 2]))
     return out
+# Ground no lot may take in, though the aerial's tone says paved.
+GRASS = [[[-219, 3545], [-205, 3545], [-205, 3676], [-218, 3676], [-218, 3619], [-219, 3619]]]   # the ditch full of dry cattails along a wall, photos 5431 and 5432
 def main(only=None):
     lots = load('keep'); D = load('packed'); lines = load('walklines'); kerb = load('kerbside'); walks = Near([w['path'] for w in lines] + kerb['mapped']); mapped = Near(city.M['walks']); strips = Near([strip(w['path'], [(w['width'] or 1.35) + .15] * len(w['path'])) for w in lines]); was = Near([strip(s, [1.6] * len(s)) for s in D['sidewalks']]); hand = [r['poly'] for r in city.M['rows'] if r['material'] in ('asphalt', 'concrete', 'gravel')]
     around = Near([l['poly'] for l in lots] + hand + [l['inner'] + l['outer'][::-1] for l in D['lanes']] + [strip(d['path'], d['widths']) for d in D['drives']]); order = sorted(range(len(lots)), key=lambda i: (lots[i]['c'][0] // 256, lots[i]['c'][1] // 256)); out = {}; n = {'filled': 0, 'cut': 0, 'gone': 0}; sums = [0., 0.]
@@ -92,6 +94,7 @@ def main(only=None):
             if hit > 2.5: A[v > 0] = 0; cut = hit
             A[fill(np.zeros((h, w), np.uint8), strips(x0, z0, x1, z1), x0, z0) > 0] = 0
             if cut: A = cv2.morphologyEx(A, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8))
+        A[fill(np.zeros((h, w), np.uint8), [q for q in GRASS if np.min(q, 0)[0] < x1 and np.max(q, 0)[0] > x0 and np.min(q, 0)[1] < z1 and np.max(q, 0)[1] > z0], x0, z0) > 0] = 0
         sums[1] += cut; more = (A > A0).sum() / 9; less = (A < A0).sum() / 9
         if more < 1.5 and less < 1.5: out[i] = [L]; continue
         n['filled'] += more >= 1.5; n['cut'] += cut > 0; r = rings(A, x0, z0, 4 if near else 9); n['gone'] += not r

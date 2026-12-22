@@ -182,7 +182,8 @@ test('a traced front walk climbs a bank in level concrete steps', () => {
 
 test('roof edges scanned as trees are gone, and every tree left keeps its survey id', async () => {
   const w = await world(), gone = new Set(decodeLine(PAVING_TREES).map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`));
-  assert.ok(gone.size > 100 && gone.size < 400, `${gone.size}`);
+  // The list held 171 until clearRoofReturns (survey-alignment.js) took 106 of them, the ones enclosed by a wall, over.
+  assert.ok(gone.size > 60 && gone.size < 400, `${gone.size}`);
   for (let i = 0; i < w.trees.length; i += 5) assert.ok(!gone.has(`${w.trees[i].toFixed(1)},${w.trees[i + 1].toFixed(1)}`));
   assert.ok(!w.treeSourceIds || w.treeSourceIds.length === w.trees.length / 5);
 });
