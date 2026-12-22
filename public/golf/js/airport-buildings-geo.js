@@ -3,12 +3,15 @@
 //
 // Every vertex carries, besides position / normal / colour (linear RGB):
 //   aSurf  (tx, tz, pitch, weather)  horizontal rib direction, rib pitch in metres (0 = smooth), grime 0..1
-//   aMeta  (floor, shine)  floor height of the structure (splash grime is measured from it), specular strength 0..1
+//   aMeta  (floor, shine)  floor height of the structure (splash grime is measured from it), specular strength 0..1;
+//          negative = indoors: no sun or street light reaches it, and -shine of the sky's light does (see `indoors`)
 //   aGlow  (r, g, b, day)  emissive linear RGB at full night, and the fraction of it still lit by day
 // Primitives are written in a local frame: +z is the building's front (outward door normal), +x is the
 // viewer's right when facing that front from outside, +y up. `frame()` places the local frame in the world.
 
 const TAU = Math.PI * 2;
+/** How much of a ceiling lamp's night-time brightness still shows against daylight. */
+const INDOOR_DAY = 0.34;
 
 /** sRGB hex (0xRRGGBB) to linear [r, g, b]. */
 export function hex(h, scale = 1) {
@@ -41,7 +44,9 @@ export class Geo {
     this.glowing = null;
     this.glowDay = 0;
     this.ribDir = null;
+    this.daylight = this.lamplight = null;
     this.pools = [];
+    this.lamps = [];
     this.signs = [];
   }
 
@@ -77,6 +82,17 @@ export class Geo {
       const w = this.dirToWorld(x, 0, z), l = Math.hypot(w[0], w[2]) || 1;
       this.ribDir = [w[0] / l, w[2] / l];
     }
+    return this;
+  }
+  /**
+   * Following primitives are under a roof: `daylight(x, y, z)` gives the share of the sky's light that reaches a local
+   * point through the open door (0..1), `lamplight(x, y, z)` what the ceiling lamps add there (1 = as bright as the
+   * paint is white), burnt into the glow so a lit hangar costs nothing at run time. null ends it.
+   */
+  indoors(daylight = null, lamplight = null) {
+    this.daylight = daylight;
+    this.lamplight = lamplight;
+    this.room = [this.ox, this.oy, this.oz, this.cs, this.sn];
     return this;
   }
   /** Emissive colour at night for following primitives (null = none). */
@@ -123,12 +139,22 @@ export class Geo {
       tz /= tl;
     }
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    const g = this.glowing;
+    const g = this.glowing, day = this.daylight;
     for (let i = 0; i < 3; i++) {
       this.n.push(nx, ny, nz);
       this.c.push(col[0], col[1], col[2]);
       this.s.push(tx, tz, this.rib, this.weather);
-      this.b.push(this.base, this.shine);
+      if (day) {
+        const q = i === 0 ? a : i === 1 ? b : c, [ox, oy, oz, cs, sn] = this.room;
+        const dx = q[0] - ox, dz = q[2] - oz, x = cs * dx - sn * dz, y = q[1] - oy, z = sn * dx + cs * dz;
+        this.b.push(this.base, -Math.min(1, Math.max(0.01, day(x, y, z))));
+        if (!g && this.lamplight) {
+          // Lamps hang overhead: floors and bench tops get most, undersides only what bounces.
+          const k = this.lamplight(x, y, z) * (0.62 + (ny > 0 ? 0.38 : 0.30) * ny);
+          this.g.push(col[0] * k, col[1] * k * 0.985, col[2] * k * 0.94, INDOOR_DAY);
+          continue;
+        }
+      } else this.b.push(this.base, this.shine);
       if (g) this.g.push(g[0], g[1], g[2], this.glowDay);
       else this.g.push(0, 0, 0, 0);
     }
@@ -147,6 +173,15 @@ export class Geo {
   }
   quad(a, b, c, d, col, want = null) {
     return this.tri(a, b, c, col, want).tri(a, c, d, col, want);
+  }
+
+  /** A flat panel a-b-c-d in nu x nv pieces, so light and shade can vary across it. */
+  sheet(a, b, c, d, col, want, nu = 1, nv = 1) {
+    const at = (u, v) => [0, 1, 2].map((k) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v);
+    for (let i = 0; i < nu; i++) {
+      for (let j = 0; j < nv; j++) this.quad(at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv), at(i / nu, (j + 1) / nv), col, want);
+    }
+    return this;
   }
 
   /** Axis-aligned (local) box by centre and size; `faces` skips sides by letter (b = bottom). */
@@ -248,6 +283,11 @@ export class Geo {
   }
 
   /** Ground light pool at a local point (x, z) on the floor plus `y`: radius in metres, linear colour, strength. */
+  /** A lamp head at a local point: wet ground mirrors it and the night light pass throws its light (mat-lights.js). */
+  lamp(x, y, z, colour, strength = 1) {
+    this.lamps.push([...this.toWorld(x, y, z), ...colour, strength]);
+    return this;
+  }
   pool(x, z, radius, colour, strength = 1, y = 0, indoor = false) {
     const w = this.toWorld(x, y, z);
     this.pools.push({ at: [w[0], w[2]], y: w[1], radius, colour, strength, indoor });
