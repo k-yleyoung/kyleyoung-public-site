@@ -42,7 +42,8 @@ test('lanterns, shutters, fascia and planting batch into the near mesh alone', (
     const distant = buildBuilding(far, house(id), { ground, lod: 'far' });
     assert.deepEqual(report.warnings, []);
     assert.deepEqual(distant.warnings, []);
-    assert.ok(report.triangles < 750 && distant.triangles <= 60);
+    // Window casings, door jambs, gutters and downspouts with real depth; the town's limit is 1,500.
+    assert.ok(report.triangles < 1000 && distant.triangles <= 60, id + ' ' + report.triangles);
     for (const mat of [MAT.PORCH_LAMP, MAT.LOUVER, MAT.FASCIA]) {
       assert.ok(near.mat.includes(mat), id + ' material ' + mat);
       assert.ok(!far.mat.includes(mat));
@@ -50,9 +51,10 @@ test('lanterns, shutters, fascia and planting batch into the near mesh alone', (
     for (const key of ['pos', 'nrm', 'col', 'uv']) assert.ok(near[key].every(Number.isFinite));
     assert.ok(near.idx.every(i => i >= 0 && i < near.mat.length));
     if (id === 492) {
-      // Only the main hip should draw a fascia along the street-facing wall.
-      const gutter = near.mat.filter((m, i) => m === MAT.FASCIA && near.pos[i * 3] > -514);
-      assert.equal(gutter.length, 4);
+      // Only the main hip should hang a gutter along the street-facing wall: one face with all its corners there.
+      const corners = near.mat.flatMap((m, i) => m === MAT.FASCIA ? [near.pos[i * 3]] : []);
+      const fronts = corners.filter((_, i) => i % 4 === 0).map((_, k) => corners.slice(4 * k, 4 * k + 4));
+      assert.equal(fronts.filter(xs => xs.every(x => x > -514)).length, 1);
       assert.deepEqual(house(id).fit.parts.map(p => p.ridge), house(id).roofParts.map(p => p.ridge));
       const crowns = near.mat.flatMap((m, i) => m === MAT.LEAF ? [near.nrm.slice(i * 3, i * 3 + 3)] : []);
       assert.ok(crowns.length > 64);
