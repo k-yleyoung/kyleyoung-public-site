@@ -1640,24 +1640,32 @@ export class Roam {
    * shot: `{id, kind: 'player'|'vehicle', x, y, z, r, h, protected}`. Protected ones take nothing.
    */
   setRemoteTargets(list) {
-    const out = [];
+    // Called every frame: the same list and rows are filled in again.
+    const out = this.remoteTargets, rows = this.remoteTargetRows ??= [];
+    out.length = 0;
     // A remote golfer can contribute both a body and a cart.
-    for (const t of Array.isArray(list) ? list.slice(0, 2 * (WORLD_PLAYER_LIMIT - 1)) : []) {
+    for (const t of Array.isArray(list) ? list : []) {
+      if (out.length >= 2 * (WORLD_PLAYER_LIMIT - 1)) break;
       if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.z) || (t.kind !== 'player' && t.kind !== 'vehicle')) continue;
-      out.push({ id: t.id, kind: t.kind, x: t.x, y: Number.isFinite(t.y) ? t.y : this.world.heightAt(t.x, t.z), z: t.z,
-        r: t.r > 0 ? Math.min(t.r, 3) : t.kind === 'vehicle' ? 1.1 : 0.35, h: t.h > 0 ? Math.min(t.h, 4) : 1.8, protected: !!t.protected,
-        speed: Number.isFinite(t.speed) ? t.speed : undefined });
+      const row = rows[out.length] ??= {};
+      out.push(row);
+      row.id = t.id; row.kind = t.kind; row.x = t.x; row.y = Number.isFinite(t.y) ? t.y : this.world.heightAt(t.x, t.z); row.z = t.z;
+      row.r = t.r > 0 ? Math.min(t.r, 3) : t.kind === 'vehicle' ? 1.1 : 0.35;
+      row.h = t.h > 0 ? Math.min(t.h, 4) : 1.8;
+      row.protected = !!t.protected;
+      row.speed = Number.isFinite(t.speed) ? t.speed : undefined;
       if (t.kind === 'vehicle') {
         const m = this.remoteMotion.get(t.id);
         if (!m) this.remoteMotion.set(t.id, { x: t.x, z: t.z, t: this.time, speed: 0, heading: 0 });
         else if (this.time - m.t > 1e-3) {
           const d = Math.hypot(t.x - m.x, t.z - m.z);
           const sp = d / (this.time - m.t);
-          Object.assign(m, { speed: sp < 90 ? sp : 0, heading: d > 0.01 ? Math.atan2(t.x - m.x, -(t.z - m.z)) : m.heading, x: t.x, z: t.z, t: this.time });
+          m.speed = sp < 90 ? sp : 0;
+          if (d > 0.01) m.heading = Math.atan2(t.x - m.x, -(t.z - m.z));
+          m.x = t.x; m.z = t.z; m.t = this.time;
         }
       }
     }
-    this.remoteTargets = out;
     if (this.remoteMotion.size > 128) this.remoteMotion.clear();
   }
 

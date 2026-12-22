@@ -45,14 +45,16 @@ const planted = [...due.filter(c => c.to), ...MISSED_TREES.map(([, to, species])
 // Crown shapes measured by the laser come with the east atlas; they are no module's claim on a tree.
 const laser = JSON.parse(await readFile(new URL('outer-east/area.json', data))).treeCrownProfiles.map(r => spot(...r));
 
+const PHOTOS = 5637; // the last number in the photo library, 22 December
+
 test('the lists name their photos and hold each tree once', () => {
   const keys = TREE_CORRECTIONS.map(c => spot(...c.from));
   assert.equal(new Set(keys).size, keys.length, String(keys.filter((k, i) => keys.indexOf(k) !== i)));
   for (const [street, photos, rows] of [...FALSE_TREES, ...BROADLEAF_TREES]) {
     assert.ok(street.length > 2 && rows.length > 0 && photos.length > 0 && photos.length <= rows.length, street);
-    assert.ok(photos.every(n => Number.isInteger(n) && n > 0 && n < 5000), street);
+    assert.ok(photos.every(n => Number.isInteger(n) && n > 0 && n <= PHOTOS), street);
   }
-  for (const photo of [...REFITTED_TREES.map(r => r[0]), ...MISSED_TREES.flatMap(r => r[0])]) assert.ok(Number.isInteger(photo) && photo > 0 && photo < 5000);
+  for (const photo of [...REFITTED_TREES.map(r => r[0]), ...MISSED_TREES.flatMap(r => r[0])]) assert.ok(Number.isInteger(photo) && photo > 0 && photo <= PHOTOS);
 });
 
 test('every row matches exactly one scanned tree that no other pass placed, shaped or named', () => {

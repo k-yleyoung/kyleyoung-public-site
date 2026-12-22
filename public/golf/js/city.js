@@ -42,6 +42,8 @@ const PROGRAM_WAIT_MS = 25000;
 const FIRST_FRAME_WAIT_MS = 15000;
 // After the first frame, how long the loading screen waits for the programs it left out to link (program-guard.js).
 const SETTLE_WAIT_MS = 8000;
+// When, after the reveal, the shop rooms' programs start (interior-warmup.js).
+const ROOMS_AFTER_MS = 2000;
 const LATE = Symbol('late');
 class GraphicsError extends Error {
   constructor(message, cause) {
@@ -311,6 +313,13 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     const t0 = performance.now(), used = programs.firstUse();
     performance.mark('cta:programs-used', { detail: { used, ms: Math.round(performance.now() - t0) } });
     onProgress(1);
+    // The shop rooms' programs (interior-warmup.js) are made once the city is showing, so they never hold up the
+    // loading screen, then put to first use a slice at a time between frames. A room opened before they have linked
+    // keeps the street's last picture up meanwhile (interior-warmup.js show), and program-guard.js stays behind that.
+    setTimeout(() => import('./interior-warmup.js').then(({ warmInteriors }) => {
+      roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople);
+      return roam.interiorWarmup?.ready;
+    }).then(() => programs.useInSlices(), () => {}), ROOMS_AFTER_MS);
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }

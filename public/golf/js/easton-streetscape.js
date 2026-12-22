@@ -45,8 +45,9 @@ export const EASTON_STREETS = [
       [1.2, [[704.9, 1111.1], [708.1, 1109.8], [724.6, 1109.5], [735, 1109.3]]]],
     poles: [[647.9, 1112.5], [682.2, 1111.85], [707.6, 1111.56], [731.2, 1111.23]] },
   // 2403, 2404 and 2410 show an uncurbed narrow street and tall utility poles.
+  // The line meets 10th Street at the pole on its north verge (trenton-details.js); 2353 is clear at the west corner.
   { road: 18568197, from: [594, 1118.2], to: [593.1, 1006.7],
-    poles: [[588, 1016.8], [588.5, 1046.4], [588.7, 1078.7, 'service loops'], [588.8, 1108.2]] },
+    poles: [[588, 1016.8], [588.5, 1046.4], [588.7, 1078.7, 'service loops']] },
   // 2413–2428. Maintain the break at the alley by the garages.
   easton([595.2, 1285.2], [594.9, 1240],
     [[588, 1235.6], [587.8, 1250], [588, 1265.2], [588.2, 1281.7]],

@@ -15,7 +15,7 @@ const COCKPITS = {
   police: { ...SEDAN, ref: [4.5, 1.8, 1.6], speed: 140, theme: 'service' },
   suv: { ref: [4.8, 1.95, 1.86], eye: [-.423, 1.506, .068], glass: [-1.151, 1.044, -.494, 1.710, .873, .768],
     hood: .882, speed: 120, revs: 7, theme: 'touring' },
-  pickup: { ref: [5.7, 2, 1.94], eye: [-.425, 1.627, -.477], glass: [-1.40, 1.078, -.756, 1.84, .894, .771],
+  pickup: { ref: [5.7, 2, 1.94], eye: [-.425, 1.627, -.477], glass: [-1.40, 1.078, -.925, 1.815, .894, .771],
     hood: .882, speed: 120, revs: 6, theme: 'utility' },
   truck: { ref: [8, 2.45, 3.4], eye: [-.503, 2.350, -2.244], glass: [-3.276, 1.617, -2.815, 2.525, 1.025, .947],
     hood: 1.482, speed: 80, revs: 4, theme: 'utility', noMirror: true, wideWheel: true },
@@ -164,7 +164,7 @@ function gaugeNeedles(w, h, colour) {
 
 /** Where the wheel sits before the driver, and how it leans. */
 const WHEEL_LEAN = -.235;
-const wheelAt = ([x, y, z]) => [x, y - .371, z - .466];
+const wheelAt = ({ eye: [x, y, z], wideWheel }) => [x, y - (wideWheel ? .401 : .371), z - .466];
 
 /** All fixed trim with the driver's hands as one mesh; `aCabin` says what each vertex is and how it follows the wheel. */
 function cabinMesh(m, spec) {
@@ -172,13 +172,13 @@ function cabinMesh(m, spec) {
   mark(CABIN_PART.TRIM);
   centreScreen(m, spec);
   mark(CABIN_PART.LIT);
-  const lean = new THREE.Matrix4().makeRotationX(WHEEL_LEAN).setPosition(...wheelAt(spec.eye)), depths = [];
+  const lean = new THREE.Matrix4().makeRotationX(WHEEL_LEAN).setPosition(...wheelAt(spec));
   for (const side of [-1, 1]) {
     const hand = new Mesher(), from = m.p.length / 3, marks = [];
     driverHand(hand, spec, side, (kind, weight) => marks.push([hand.p.length / 3, kind, weight]));
-    for (let i = 2; i < hand.p.length; i += 3) depths[from + (i - 2) / 3] = hand.p[i];
     m.geometry(hand.build(), null, lean);
-    for (const [end, kind, weight] of marks) parts.push([from + end, kind, typeof weight === 'function' ? (i) => side * weight(depths[i]) : side * weight]);
+    const at = hand.p;
+    for (const [end, kind, weight] of marks) parts.push([from + end, kind, typeof weight === 'function' ? (i) => { const k = (i - from) * 3; return side * weight(at[k], at[k + 1], at[k + 2]); } : side * weight]);
   }
   const g = m.build(), cabin = new Float32Array(m.p.length / 3 * 2);
   let from = 0;
@@ -190,24 +190,27 @@ function cabinMesh(m, spec) {
   return g;
 }
 
-/** Trim: grained vinyl, a screen that shines by itself and hands that hold the wheel. */
+/**
+ * Trim: grained vinyl, a screen that shines by itself and hands that hold the wheel. The hood's paint is the same shader
+ * with nothing but its colour, so a cabin brings one program for all its solid parts.
+ */
 function cabinPaint(spec) {
-  const uniforms = { uGrip: { value: new THREE.Vector2() }, uWheelAt: { value: new THREE.Vector3(...wheelAt(spec.eye)) }, uDriver: { value: new THREE.Vector2(.2, .7) }, uScreen: { value: 1 } };
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 });
-  material.onBeforeCompile = (shader) => {
+  const uniforms = { uGrip: { value: new THREE.Vector2() }, uWheelAt: { value: new THREE.Vector3(...wheelAt(spec)) }, uDriver: { value: new THREE.Vector2(.2, .7) }, uScreen: { value: 1 } };
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 }), paint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x373d47 });
+  material.onBeforeCompile = paint.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = `attribute vec2 aCabin;
       uniform vec2 uGrip;
       uniform vec3 uWheelAt;
       varying vec3 vCabinAt;
       varying float vCabinPart;
-      // Turn a hand about the wheel's axis, less and less towards the elbow.
+      // A hand goes round the wheel's axis; the forearm stretches from there to an elbow that stays put.
       vec3 cabinGrip(vec3 p) {
-        float a = (aCabin.y < 0.0 ? uGrip.x : uGrip.y) * abs(aCabin.y);
+        float a = aCabin.y < 0.0 ? uGrip.x : uGrip.y;
         const float cl = ${Math.cos(WHEEL_LEAN).toFixed(6)}, sl = ${Math.sin(WHEEL_LEAN).toFixed(6)};
         vec3 q = vec3(p.x, cl * p.y + sl * p.z, cl * p.z - sl * p.y);
         q.xy = vec2(cos(a) * q.x - sin(a) * q.y, sin(a) * q.x + cos(a) * q.y);
-        return vec3(q.x, cl * q.y - sl * q.z, sl * q.y + cl * q.z);
+        return mix(p, vec3(q.x, cl * q.y - sl * q.z, sl * q.y + cl * q.z), abs(aCabin.y));
       }
       ${shader.vertexShader}`
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n      if (aCabin.y != 0.0) objectNormal = cabinGrip(objectNormal);')
@@ -238,12 +241,12 @@ function cabinPaint(spec) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (cabinPart == ${CABIN_PART.LIT.toFixed(1)}) { totalEmissiveRadiance += diffuseColor.rgb * 1.5 * uScreen; diffuseColor.rgb *= .12; }`);
   };
-  material.customProgramCacheKey = () => 'cabin-trim';
-  return { material, uniforms };
+  material.customProgramCacheKey = paint.customProgramCacheKey = () => 'cabin-trim';
+  return { material, paint, uniforms };
 }
 
 /** How far a hand has gone round with the wheel: it holds on for a while, then lets go and takes a new grip. */
-const REACH = 2.6;
+const REACH = 2;
 const gripAt = (turn, lead) => turn - REACH * Math.round((turn - lead) / REACH);
 
 function reflectiveFace(name, center, width, height) {
@@ -263,7 +266,7 @@ function rearMirror(m, spec, theme) {
   const mx = x + .138, my = y + (spec.open ? .059 : .152), mz = z - .772;
   const width = .213, height = .053;
   // The stalk angles back into the header. Its face uses the supplied rear-camera texture, reversed in U.
-  m.beam([mx + .021, spec.glass[3] - .006, mz - .057], [mx, my + .021, mz - .032], .009, .011, theme.vinyl, 4);
+  m.beam([x + .138 * (z - spec.glass[2]) / .772, spec.glass[3] + .012, spec.glass[2] + .004], [mx, my + .021, mz - .012], .008, .011, theme.vinyl, 4);
   m.box(width + .018, height + .016, .026, mx, my, mz, HARD_RUBBER);
   return reflectiveFace('cockpit rear mirror', [mx, my, mz + .014], width, height);
 }
@@ -311,10 +314,9 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   const shell = new THREE.Group();
   shell.scale.set(...scale);
   group.add(shell);
-  const { material: trim, uniforms: hands } = cabinPaint(spec);
+  const { material: trim, paint: hoodPaint, uniforms: hands } = cabinPaint(spec);
   const cabin = new THREE.Mesh(cabinMesh(frame, spec), trim);
   cabin.name = 'cockpit trim';
-  const hoodPaint = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x373d47 });
   const hood = new THREE.Mesh(bonnet(spec), hoodPaint);
   hood.name = 'cockpit hood';
   shell.add(cabin, hood);
@@ -324,7 +326,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   shell.add(windshield.mesh);
 
   const wheelBase = new THREE.Group();
-  wheelBase.position.set(...wheelAt(spec.eye));
+  wheelBase.position.set(...wheelAt(spec));
   wheelBase.rotation.x = WHEEL_LEAN;
   const wheel = new THREE.Mesh(steeringWheel(spec, theme), trim);
   wheel.name = 'cockpit steering wheel';
@@ -377,8 +379,8 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
     // Hands follow the wheel, each letting go in turn on a long one.
     const since = safe(telemetry.time) - lastTime, ease = since >= 0 && since < .3 ? 1 - Math.exp(-since * 14) : 1, grip = hands.uGrip.value;
     lastTime = safe(telemetry.time);
-    grip.x += (gripAt(wheel.rotation.z, .45) - grip.x) * ease;
-    grip.y += (gripAt(wheel.rotation.z, -.45) - grip.y) * ease;
+    grip.x += (gripAt(wheel.rotation.z, .25) - grip.x) * ease;
+    grip.y += (gripAt(wheel.rotation.z, -.25) - grip.y) * ease;
     if (telemetry.look) hands.uDriver.value.set((telemetry.look[0] % 6) / 5, (telemetry.look[1] % 10) / 10);
     hands.uScreen.value = 1 - .72 * darkness;
     const fallbackGear = speed < -.30 || (Math.abs(speed) < .20 && throttle < -.12) ? 'R' : 'D';
