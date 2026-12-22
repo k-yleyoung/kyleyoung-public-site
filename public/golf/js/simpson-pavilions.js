@@ -1,5 +1,5 @@
 import { hasCafe, SQUARE_SOLIDS } from './webster-square.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 import { surveyedYardSolids } from './dale-yard.js';
 
 export const PARK_PAVILIONS = {
@@ -112,7 +112,7 @@ export function pavilionGround(grid, course, raw, contains) {
           dv = -(x - p.x) * p.uz + (z - p.z) * p.ux;
         if (Math.abs(du) > p.length / 2 + margin || Math.abs(dv) > p.width / 2 + margin) continue;
         if (neighbours.some(({ poly }) => contains(x, z, poly))) continue;
-        if (corrected === raw) corrected = raw.slice();
+        if (corrected === raw) corrected = groundCopy(raw);
         corrected[index] = SURFACE.PATH;
       }
   }

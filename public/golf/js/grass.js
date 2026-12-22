@@ -8,7 +8,7 @@
 // All of it bends in the weather wind and away from the player or their car, and
 // follows the season (veg-uniforms.js).
 import * as THREE from 'three';
-import { SURFACE } from './config.js';
+import { SURFACE, discard } from './config.js';
 import { GROUND_AMBIENT, GROUND_SUN, CROWN_SKY, NOISE_GLSL } from './terrain.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { weatherSurfaceLight } from './weather-light.js';
@@ -19,6 +19,7 @@ import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { vegUniforms, VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { createFieldCrops } from './field-crops.js';
 import { hasLandFields, landFields } from './land-fields.js';
+import { MOWN } from './airport-ground-layout.js';
 import { createThickets } from './veg-hedges.js';
 
 // One tuft per STEP cell. Every tuft has its own reach, between NEAR and FAR metres from the
@@ -109,6 +110,7 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
       else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
         bits[i] = (bits[i] & ~(BIT_FIELD | BIT_LAWN)) | (p[k + 2] > 56 ? BIT_FIELD : 0) | (p[k] > 132 && p[k + 1] < 124 ? BIT_LAWN : 0);
       }
+      if (bits) discard(p); // 15 MB
     }
     if (!Object.is(finishRead, finish.version)) {
       finishRead = finish.version;
@@ -118,6 +120,7 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
       else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
         bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0) | (f[k] || f[k + 2] ? 0 : BIT_BLANK);
       }
+      if (bits) discard(f);
     }
   };
   return {
@@ -859,6 +862,7 @@ export function groundContext(world) {
   if (Array.isArray(course.boundary) && course.boundary.length > 2) managedRings.push(course.boundary);
   for (const g of course.golfCourses ?? []) if (Array.isArray(g?.boundary) && g.boundary.length > 2) managedRings.push(g.boundary);
   for (const z of course.zones ?? []) if (Array.isArray(z?.poly) && z.poly.length > 2) managedRings.push(z.poly);
+  if (course.airportAtlas) managedRings.push(...MOWN);
   for (const ring of managedRings) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -952,7 +956,7 @@ export function groundContext(world) {
       for (const [l, t, r, b] of at('m', x, z) ?? []) if (x > l && x < r && z > t && z < b) return true;
       return false;
     },
-    /** Golf courses, school and church grounds, parks and cemeteries: kept mown. */
+    /** Golf courses, school and church grounds, parks, cemeteries and the airfield: kept mown. */
     managed(x, z) {
       for (const [px, pz] of at('p', x, z) ?? []) if ((x - px) ** 2 + (z - pz) ** 2 < MANAGED_RADIUS * MANAGED_RADIUS) return true;
       for (const ring of at('g', x, z) ?? []) if (insideRing(x, z, ring)) return true;

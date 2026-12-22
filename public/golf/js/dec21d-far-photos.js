@@ -4,6 +4,8 @@
 // to the nearest corner, says how far to trust it. The roof's form comes from the air (dec21d-air-rows.js). A closer
 // photo replaces a row by giving the building a row of its own in any earlier pass.
 export const farPhotos = new Map([
+  [621995006, { view: 5169, street: 'Harvest Drive', camera: [769.1, -1555.1], distance: 75, seen: 'red-brown brick, brown hipped roofs over two wings set at an angle to the road',
+    style: { wall: 'brick', wallColour: '#8f5f4e', trim: '#e6e2d8', roofColour: '#7d625a', shutters: null, chimney: 'none' } }],
   [199051758, { view: 627, street: 'National St', camera: [1866.2, 3192.0], distance: 122, seen: 'long plain metal wall, small units along the roof edge', kind: 'industrial',
     style: { wall: 'metal', wallColour: '#b9c4cf', trim: '#aab4bd' } }],
   [305509870, { view: 811, street: 'Donaldson Dr', camera: [-287.7, 2962.5], distance: 100, seen: 'white metal plant behind a low brick office', kind: 'industrial',
