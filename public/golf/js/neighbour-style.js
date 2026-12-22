@@ -233,14 +233,17 @@ function likelyHome(b, s, town) {
   out.shutters = (paint.shutters !== undefined ? paint : pick(around, id, 16, e => e.shutters !== undefined))?.shutters ?? null;
   // The build. A second donor keeps a street from repeating whole houses.
   const build = pick(around, id, 2, e => e.porch) ?? paint, two = s.height >= 5, big = s.area > 600;
-  const busy = b.poly.length > 9 || s.area > 340; // many walls already: fewer openings keep the mesh in budget
+  const busy = b.poly.length > 9 || s.area > 340 || two && s.area > 220; // many walls already: fewer openings keep the mesh in budget
   // Dormers sit on a steep roof that slopes towards the street, so only homes with such a roof lend them.
   const dormers = streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.dormers !== undefined)?.dormers ?? 0, 0, 3) : 0;
   out.form = s.trailer && build.form === 'mobile' ? 'mobile' : two ? 'two-storey' : build.form === 'duplex' && s.wide > 13 ? 'duplex'
     : dormers ? 'one-and-half' : build.form === 'bungalow' || (!build.form || build.form === 'one-and-half') && s.rise >= 2.6 ? 'bungalow' : 'ranch';
   // The wall behind a full porch would rise through a hip roof that has no measured parts.
-  const narrow = b.roof === 'hip' && !b.roofParts?.length || big;
+  // Ten or more corners under one roof, or two large storeys, leave no triangles to spare for it either.
+  const intricate = b.poly.length > 9 && b.roofParts?.length === 1 || busy && two;
+  const narrow = b.roof === 'hip' && !b.roofParts?.length || big || intricate;
   out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
+  if (intricate) out.shutters = out.wall2 = null;
   out.dormers = { count: dormers, style: 'gable' };
   out.frontGable = false;
   out.bay = 'none';
@@ -251,7 +254,7 @@ function likelyHome(b, s, town) {
 
   // Garage: the drive in the aerial photo says whether and where; neighbours decide only where trees hide it.
   const drive = drives().get(id), room = s.wide > 6.5 && !big && out.form !== 'mobile';
-  const wants = drive === undefined ? false : drive >= 0 ? true : (pick(around, id, 6, e => e.garage != null)?.garage ?? 0) > 0;
+  const wants = drive === undefined ? false : drive >= 0 ? true : !intricate && (pick(around, id, 6, e => e.garage != null)?.garage ?? 0) > 0;
   out.garage = { type: 'none', doors: 0, wide: false, side: 'right', faces: 'street', colour: '#eeeeea' };
   if (b.style?.garage) out.garage = b.style.garage; // it agrees with a mapped drive
   else if (wants && room) {
@@ -262,13 +265,13 @@ function likelyHome(b, s, town) {
       colour: like?.garageColour ?? '#eeeeea' };
   }
   const entry = build.entry ?? pick(around, id, 10, e => e.entry != null)?.entry ?? .5;
-  out.doorPos = entry < .32 ? 'left' : entry > .68 ? 'right' : 'centre';
+  out.doorPos = intricate ? 'centre' : entry < .32 ? 'left' : entry > .68 ? 'right' : 'centre';
   const glass = build.windows && build.lights > 0 ? build : pick(around, id, 11, e => e.windows && e.lights > 0);
   // 'bay' without a bay keeps the ordinary 1.1 m sash. Walls just tall enough for two floors take the shorter one.
   out.windows = two && s.height < 5.35 ? 'small' : glass?.windows === 'plain' || !glass ? 'bay'
     : glass.windows === 'tall' && out.form === 'ranch' ? 'bay' : glass.windows;
   const free = s.wide - (out.garage.type === 'attached' ? out.garage.wide ? 6.4 : 3.5 : 0);
-  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, s.area > 600 ? 2 : busy ? 3 : 6);
+  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, big || intricate ? 2 : busy ? 3 : 6);
   if (two) out.upperWindows = clamp(Math.round(.2 * s.wide), 1, busy ? 2 : 4);
   if (b.roof !== 'flat' && (out.form === 'mobile' || out.wall === 'metal' && paint.metalRoof || chance(id, 12) < metalRoof(around, b.style?.roofColour, .13))) out.roofMaterial = 'metal';
   return out;
