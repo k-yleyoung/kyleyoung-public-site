@@ -446,10 +446,6 @@ const homes = [
     add: [{ ...door(.14, '#eeeeea', .15), w: 1.6, double: true }, sash(.3, .95, '#6b2f33', .85, 1.2), sash(.5, .95, '#6b2f33', .85, 1.2), sash(.72, .95, '#6b2f33', .85, 1.2), sash(.9, .95, '#6b2f33', .85, 1.2), sash(.25, .95, '#6b2f33', .85, 1.2, 'right'), sash(.7, .95, '#6b2f33', .85, 1.2, 'right'),
       porch(.02, .62, 3.0, 'none', 0, { railing: true, colour: '#8a4634', deckColour: '#94573f' })] }],
   // White lap cottage with tan trim, light grey shingles, a small wood-railed porch and an awning on the left window (1997, 2094, 2000).
-  [553206425, { street: 'Asher Street', camera: [382.88, 2507.13], views: [1997, 2094, 2000], style: siding('#ecebe7', '#a9a6a0', '#c3b49c', { ...none, roof: 'gable' }), roofType: 'gable', extra: { height: 2.8, ridge: 3.9, roof: 'gable' }, fit: base(.4, '#a5a29b', 'block'),
-    add: [{ ...sash(.1, 1.0, null, .55, 1.1), awning: { colour: '#e6e3da', stripe: '#a79076', depth: .45, drop: .35 } }, sash(.64, .95, null, .75, 1.25), door(.85, '#e6e4dd', .3), lamp(.76),
-      porch(.52, .97, 1.7, 'shed', 3, { colour: '#a78c70', railing: true, roofColour: '#a9a6a0', deckColour: '#8f8371', skirt: 'lattice', skirtColour: '#6f6456', postWidth: .1 }),
-      { ...sash(.32, .8, null, .95, 1.1, 'right') }, sash(.62, .7, null, .8, 1.35, 'right')] }],
   // Two-storey farmhouse in grey-blue lap: dark green-grey roof, a porch in the south-east nook on white posts (1217, 751).
   [704937732, { street: 'Page Street', camera: [-263.02, 2463.43], views: [1217, 751], storeys: 2, style: siding('#8d949b', '#4f5852', '#e3e4e0', none), fit: { ...base(.4), wallEaves: 'split' },
     parts: [[-4.6, 4.6, -5.5, 3.4, 5.2, 7.7, 'hip', 'u'], [.35, 4.6, 0, 5.5, 5.2, 7.2, 'gable', 'v']].map(p => frame(-290.15, 2450.51, 1.5622, 228.1)(...p)),
