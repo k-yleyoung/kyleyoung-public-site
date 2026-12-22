@@ -13,7 +13,34 @@ const STRIP_ROOM = .45; // from a trunk or post to the edge of a drive or front 
 const LEAST = { drive: 2.3, walk: .8 }; // narrower than this is no drive, or no walk
 const VERGE = 4; // a drive's mouth is carried this far to its road
 
-const onPiece = (x, z, piece) => inside(x, z, piece.poly) && !piece.holes?.some(ring => inside(x, z, ring));
+/** The edges of a long outline, sorted into bands across it: a point then meets a handful of them, not hundreds. */
+const BAND = 3, banded = new WeakMap();
+function bandsOf(ring) {
+  let low = Infinity, high = -Infinity;
+  for (const [, z] of ring) { if (z < low) low = z; if (z > high) high = z; }
+  const bands = Array.from({ length: Math.floor((high - low) / BAND) + 1 }, () => []);
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = ring[i], [c, d] = ring[j];
+    if (b === d) continue;
+    for (let k = Math.floor((Math.min(b, d) - low) / BAND); k <= Math.floor((Math.max(b, d) - low) / BAND); k++) bands[k].push(a, b, c, d);
+  }
+  return { low, bands };
+}
+/** `inside`, for outlines that are asked many times. */
+export function within(x, z, ring) {
+  if (ring.length < 14) return inside(x, z, ring);
+  let own = banded.get(ring);
+  if (!own) banded.set(ring, own = bandsOf(ring));
+  const edges = own.bands[Math.floor((z - own.low) / BAND)];
+  let odd = false;
+  if (edges) for (let i = 0; i < edges.length; i += 4) {
+    const b = edges[i + 1], d = edges[i + 3];
+    if ((b > z) !== (d > z) && x < (edges[i + 2] - edges[i]) * (z - b) / (d - b) + edges[i]) odd = !odd;
+  }
+  return odd;
+}
+const holds = ([a, b, c, d], x, z) => x >= a && x <= c && z >= b && z <= d;
+const onPiece = (x, z, piece) => (!piece.box || holds(piece.box, x, z)) && within(x, z, piece.poly) && !piece.holes?.some(ring => within(x, z, ring));
 const area = ring => ring.reduce((sum, [x, z], i) => { const [u, v] = ring[(i + 1) % ring.length]; return sum + x * v - u * z; }, 0) / 2;
 const square = (x, z, r) => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
 function boxOf(points, pad = 0) {
@@ -67,7 +94,6 @@ function index(items) {
       if (cell) cell.push(item); else cells.set(key, [item]);
     }
   });
-  const holds = ([a, b, c, d], x, z) => x >= a && x <= c && z >= b && z <= d;
   return {
     at: (x, z, use) => { for (const item of cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) if (holds(item.box, x, z)) use(item); },
     meeting([a, b, c, d]) {
@@ -100,7 +126,7 @@ function cutBack(piece) {
   if (!trunks.length && !posts.length && !walls.length && !laid.length) return piece.row;
   const row = { ...piece.row };
   for (const ring of laid) row.poly = slideOff(row.poly, ring);
-  const cuts = [...walls, ...laid, ...trunks.map(p => square(...p, TRUNK_ROOM)), ...posts.map(p => square(...p, POST_ROOM))];
+  const cuts = [...walls.map(wall => wall.ring), ...laid, ...trunks.map(p => square(...p, TRUNK_ROOM)), ...posts.map(p => square(...p, POST_ROOM))];
   row.holes = [...(row.holes ?? []), ...cuts];
   row.cuts = cuts.length; // the last ones, which may cross the rim and each other
   if (walls.length || laid.length) {
@@ -130,7 +156,7 @@ function clearStrip(strip, world) {
     if (on > all / 2) return null; // somebody laid it by hand already
   }
   const walled = () => {
-    for (const p of along(path, widths, .5)) for (const f of [-.5, -.25, 0, .25, .5]) { const x = p.x + p.nx * p.w * f, z = p.z + p.nz * p.w * f; if (walls.some(ring => inside(x, z, ring))) return true; }
+    for (const p of along(path, widths, .5)) for (const f of [-.5, -.25, 0, .25, .5]) { const x = p.x + p.nx * p.w * f, z = p.z + p.nz * p.w * f; if (walls.some(wall => holds(wall.box, x, z) && inside(x, z, wall.ring))) return true; }
     return false;
   };
   for (let i = 0; walls.length && walled(); i++) {
@@ -185,21 +211,20 @@ export function clearPaving(world, rows, strips, mine) {
   for (const road of course.roads ?? []) for (const [x, z] of road.utilityPoles ?? []) post(x, z);
 
   const laid = (ring, lotsOnly) => {
+    const found = [...all.meeting(boxOf(ring))].filter(item => !lotsOnly || item.row?.driveable);
+    if (!found.length) return;
     const edge = rim(ring, 1), grown = grow(ring, .06);
-    for (const item of all.meeting(boxOf(ring))) {
-      if (lotsOnly && !(item.row?.driveable)) continue;
-      if (item.spec || edge.some(([x, z]) => onPiece(x, z, item)) || ring.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => inside(x, z, ring))) item.laid.push(grown);
-    }
+    for (const item of found) if (item.spec || edge.some(([x, z]) => onPiece(x, z, item)) || ring.some(([x, z]) => onPiece(x, z, item)) || item.poly.some(([x, z]) => within(x, z, ring))) item.laid.push(grown);
   };
   for (const row of course.features?.surveyedPavement ?? []) if (PAVED.has(row.material) && row.poly?.length >= 3) laid(row.poly, false);
   for (const b of course.buildings) {
     if (!(b.poly?.length >= 3)) continue;
     for (const [, spec] of buildingPavements(b)) if (spec.source !== mine && spec.path?.length > 1) laid(stripPolygon(spec.path, spec.path.map((_, i) => spec.widths?.[i] ?? spec.width ?? 1.2)), true);
     if (b.kind === 'carport' || b.kind === 'pavilion') continue; // open: paving runs under the roof
-    const found = all.meeting(boxOf(b.poly));
+    const wall = { ring: b.poly, box: boxOf(b.poly) }, found = all.meeting(wall.box);
     if (!found.size) continue;
     const walls = rim(b.poly, 1.2, .35);
-    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item))) item.walls.push(b.poly);
+    for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item))) item.walls.push(wall);
   }
   return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(s => clearStrip(s, world)) };
 }
