@@ -9,6 +9,7 @@
 import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
 import { pointInPolygon } from './world.js';
+import { hypot } from './object-shape.js';
 
 /** Body size (metres) and speeds (m/s; jump is the take-off speed). */
 export const AVATAR = Object.freeze({ radius: 0.35, height: 1.8, walk: 2.45, run: 5.6, swim: 1.6, jump: 4.6, step: 0.45 });
@@ -136,7 +137,7 @@ export function moveFromInput({ forward = 0, strafe = 0 } = {}, cameraHeading = 
   const c = Math.cos(cameraHeading);
   let x = (forward || 0) * s + (strafe || 0) * c;
   let z = -(forward || 0) * c + (strafe || 0) * s;
-  const l = Math.hypot(x, z);
+  const l = hypot(x, z);
   if (l > 1) { x /= l; z /= l; }
   return [x, z];
 }
@@ -332,7 +333,7 @@ function steepAt(env, x, z, y) {
   const e = SLOPE_PROBE;
   const gx = (env.floorAt(x + e, z, y) - env.floorAt(x - e, z, y)) / (2 * e);
   const gz = (env.floorAt(x, z + e, y) - env.floorAt(x, z - e, y)) / (2 * e);
-  const s = Math.hypot(gx, gz);
+  const s = hypot(gx, gz);
   if (!(s > MAX_SLOPE)) return null;
   const ux = gx / s;
   const uz = gz / s;
@@ -347,7 +348,7 @@ function steepAt(env, x, z, y) {
 function approach(a, tx, tz, step) {
   const dx = tx - a.vx;
   const dz = tz - a.vz;
-  const d = Math.hypot(dx, dz);
+  const d = hypot(dx, dz);
   if (d <= step) {
     a.vx = tx;
     a.vz = tz;
@@ -382,13 +383,13 @@ function projectVelocity(a, ux, uz) {
  * accepted has passed canEnter, so the body never ends inside anything.
  */
 function moveBody(a, env, dx, dz) {
-  const len = Math.hypot(dx, dz);
+  const len = hypot(dx, dz);
   if (len === 0) return;
   const pieces = Math.ceil(len / (AVATAR.radius * 0.5));
   const px = dx / pieces;
   const pz = dz / pieces;
-  const ux = px / Math.hypot(px, pz);
-  const uz = pz / Math.hypot(px, pz);
+  const ux = px / hypot(px, pz);
+  const uz = pz / hypot(px, pz);
   for (let p = 0; p < pieces; p++) {
     if (canEnter(a, env, a.x + px, a.z + pz)) {
       a.x += px;
@@ -425,7 +426,7 @@ function moveBody(a, env, dx, dz) {
     if (best) {
       a.x += best[0];
       a.z += best[1];
-      const bl = Math.hypot(best[0], best[1]);
+      const bl = hypot(best[0], best[1]);
       projectVelocity(a, best[0] / bl, best[1] / bl);
     } else {
       // Blocked every way: lose the velocity into the obstacle, keep any moving away from it.
@@ -450,8 +451,8 @@ const wrapAngle = (r) => Math.atan2(Math.sin(r), Math.cos(r));
  * corners scrub some speed, and asking to go back the way it came at a run plants a foot and stops first.
  */
 function groundVelocity(a, tx, tz, h, assist = false) {
-  const v = Math.hypot(a.vx, a.vz);
-  const t = Math.hypot(tx, tz);
+  const v = hypot(a.vx, a.vz);
+  const t = hypot(tx, tz);
   const brake = assist ? BRAKE * 1.55 : BRAKE;
   const accel = assist ? ACCEL * 1.45 : ACCEL;
   const plant = assist ? PLANT * 1.45 : PLANT;
@@ -482,7 +483,7 @@ function groundVelocity(a, tx, tz, h, assist = false) {
 /** Severity, slowing and any roll for a landing at `impact` m/s on solid floor. */
 function land(a, impact) {
   const sev = Math.min(1, Math.max(0, (impact - 4) / 8));
-  const hs = Math.hypot(a.vx, a.vz);
+  const hs = hypot(a.vx, a.vz);
   a.landing = sev;
   a.rolling = sev >= LAND_HARD && hs > ROLL_SPEED;
   if (a.rolling) {
@@ -529,7 +530,7 @@ function knockStep(a, env, h) {
     }
     return;
   }
-  const v = Math.hypot(a.vx, a.vz);
+  const v = hypot(a.vx, a.vz);
   const s = v > 0 ? Math.max(0, v - KNOCK_FRICTION * h) / v : 0;
   a.vx *= s;
   a.vz *= s;
@@ -543,7 +544,7 @@ function knockStep(a, env, h) {
     a.vy = 0;
     return;
   }
-  if (Math.hypot(a.vx, a.vz) > 0.05) return;
+  if (hypot(a.vx, a.vz) > 0.05) return;
   a.restT += h;
   if (a.restT < 0.6 + 0.5 * Math.min(1, a.knockSpeed / 12)) return;
   a.rise = Math.min(1, a.rise + h / GET_UP);
@@ -563,7 +564,7 @@ function knockStep(a, env, h) {
  */
 export function knockAvatar(a, [vx, vy, vz]) {
   if (![vx, vy, vz].every(Number.isFinite)) return a;
-  let hs = Math.hypot(vx, vz);
+  let hs = hypot(vx, vz);
   if (hs > MAX_KNOCK) { vx *= MAX_KNOCK / hs; vz *= MAX_KNOCK / hs; hs = MAX_KNOCK; }
   if (a.swimming) {
     a.vx += 0.3 * vx;
@@ -579,7 +580,7 @@ export function knockAvatar(a, [vx, vy, vz]) {
   a.sliding = false;
   a.vx = vx;
   a.vz = vz;
-  a.knockSpeed = Math.hypot(hs, Math.max(0, vy));
+  a.knockSpeed = hypot(hs, Math.max(0, vy));
   if (hs > 1e-3) { a.knockX = vx / hs; a.knockZ = vz / hs; } else { a.knockX = -Math.sin(a.heading); a.knockZ = Math.cos(a.heading); }
   // The legs are swept along the push and the body pivots over them: it ends up square to the push,
   // facing whichever way (toward or away from the blow) is nearer to how it stood.
@@ -656,7 +657,7 @@ function substep(a, input, env, h) {
   // Target velocity from the input.
   let [mx, mz] = Array.isArray(input?.move) ? input.move : [0, 0];
   if (!Number.isFinite(mx) || !Number.isFinite(mz)) { mx = 0; mz = 0; }
-  const ml = Math.hypot(mx, mz);
+  const ml = hypot(mx, mz);
   if (ml > 1) { mx /= ml; mz /= ml; }
   const assist = !!input?.assist;
   let speed;
@@ -681,8 +682,8 @@ function substep(a, input, env, h) {
   let tz = mz * speed;
 
   // Velocity.
-  const v = Math.hypot(a.vx, a.vz);
-  const t = Math.hypot(tx, tz);
+  const v = hypot(a.vx, a.vz);
+  const t = hypot(tx, tz);
   const slope = a.onGround && !a.swimming ? steepAt(env, a.x, a.z, a.y) : null;
   a.sliding = Boolean(slope);
   if (rolling && !slope) {
@@ -712,7 +713,7 @@ function substep(a, input, env, h) {
     const rate = (t > v ? Math.max(t, 1) / RAMP : AIR_BRAKE) * (assist ? AIR_CONTROL * 1.55 : AIR_CONTROL);
     approach(a, tx, tz, rate * h);
   }
-  const hs = Math.hypot(a.vx, a.vz);
+  const hs = hypot(a.vx, a.vz);
   if (hs > MAX_HSPEED) {
     a.vx *= MAX_HSPEED / hs;
     a.vz *= MAX_HSPEED / hs;
@@ -791,7 +792,7 @@ function animFor(a) {
   if (a.swimming) return 'swim';
   if (!a.onGround) return a.vy > 0 ? 'jump' : 'fall';
   if (a.sliding) return 'fall';
-  const s = Math.hypot(a.vx, a.vz);
+  const s = hypot(a.vx, a.vz);
   if (s < 0.15) return 'idle';
   return s <= (AVATAR.walk + AVATAR.run) / 2 ? 'walk' : 'run';
 }

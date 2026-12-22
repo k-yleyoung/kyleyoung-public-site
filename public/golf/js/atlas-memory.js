@@ -1,14 +1,17 @@
 // The city's ground pictures are 4224 x 3840 pixels: 65 MB each as a canvas and 87 MB as a texture. Phones close a tab
 // that holds too much, so nothing here is kept in more channels, or more often, than something reads.
 import * as THREE from 'three';
+import { discard } from './config.js';
 
 const ROWS = 256; // read in strips, so a copy never needs a second whole picture
 
-/** Calls `each(pixels, first, count)` with the RGBA bytes of successive strips; `first` counts pixels from the top left. */
+/** Calls `each(pixels, first, count)` with the RGBA bytes of successive strips, to use at once; `first` counts pixels from the top left. */
 export function readStrips(ctx, width, height, each) {
   for (let y = 0; y < height; y += ROWS) {
     const rows = Math.min(ROWS, height - y);
-    each(ctx.getImageData(0, y, width, rows).data, y * width, rows * width);
+    const { data } = ctx.getImageData(0, y, width, rows);
+    each(data, y * width, rows * width);
+    discard(data);
   }
 }
 

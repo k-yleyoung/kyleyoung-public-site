@@ -1,12 +1,13 @@
 // Ponds and river the map was missing, and the low ground south of town they lie in.
 //
 // The height survey records still water as dead-level ground. Sixteen farm ponds and the old
-// river channel west of US 65 show as such flats, and as water on the aerial photos, but were
-// not on the map: the player walked over them. Their shores here are the edges of those flats
-// (the river's upper arm is traced on the photo). Other ponds were on the map without a bed, so
-// their water lay on the ground like a film, and four were buried: the downtown survey was
-// stored with a floor of 213 m, up to five metres above the river bottom, which cut the lowland
-// off flat. Round the buildings there the laser scan gives the real ground; the rest is estimated. `fitLandWater` puts all of that right once, as the joined city loads.
+// river channel west of US 65 show as such flats, and as water on the aerial photos (three more on
+// the photos only), but were not on the map: the player walked over them. Their shores here are the
+// edges of those flats (the river's upper arm is traced on the photo). Other ponds were on the map
+// without a bed, so their water lay on the ground like a film, and four were buried: the downtown
+// survey was stored with a floor of 213 m, up to five metres above the river bottom, which cut the
+// lowland off flat. Round the buildings there the laser scan gives the real ground; the rest is
+// estimated. `fitLandWater` puts all of that right once, as the joined city loads.
 import { SURFACE } from './config.js';
 import { hasLandFields, rowSpans } from './land-fields.js';
 
@@ -30,6 +31,11 @@ const PONDS = [
   { level: 239.46, poly: [[-529.8, -2182.8], [-537.8, -2187.2], [-559.8, -2191.2], [-573.8, -2183.8], [-580.2, -2175.2], [-586.2, -2160.2], [-583.8, -2158.2], [-572.2, -2156.2], [-559.8, -2156.2], [-550.2, -2158.8], [-529.8, -2177.2]] },
   { level: 230.56, poly: [[3503.8, 1704.2], [3494.2, 1701.2], [3470.2, 1701.2], [3465.8, 1706.2], [3459.8, 1707.2], [3450.2, 1703.2], [3447.2, 1705.8], [3445.2, 1711.8], [3445.8, 1731.8], [3450.2, 1736.2], [3470.2, 1734.8], [3478.2, 1732.2], [3494.2, 1722.2], [3503.8, 1713.8]] },
   { level: 237.89, poly: [[3539.2, 1966.2], [3529.2, 1966.2], [3518.2, 1971.2], [3514.8, 1974.8], [3510.8, 1984.8], [3511.8, 1992.2], [3528.8, 1999.8], [3535.2, 1999.2], [3549.2, 1993.2], [3555.2, 1986.8], [3555.2, 1977.2], [3549.2, 1970.8]] },
+  // West of the Old Highway 36 bridge, traced on the photo, levels as in the pond between them: a winding
+  // channel, a pond of which the photo shows the east half, and the end of the known pond.
+  { level: 209.3, poly: [[-934.5, 3532.3], [-924.1, 3540.5], [-932.7, 3559.1], [-945.5, 3576.4], [-955.5, 3592.3], [-955.0, 3604.5], [-944.5, 3613.2], [-929.5, 3611.4], [-913.6, 3599.1], [-898.2, 3581.8], [-880.0, 3561.8], [-861.8, 3549.1], [-837.3, 3544.5], [-825.5, 3559.1], [-822.3, 3578.6], [-815.0, 3596.8], [-810.0, 3621.8], [-810.9, 3653.6], [-817.3, 3680.9], [-829.5, 3705.9], [-843.2, 3719.5], [-854.5, 3712.7], [-860.0, 3694.5], [-855.9, 3667.3], [-855.5, 3640.0], [-857.3, 3617.3], [-853.6, 3592.3], [-855.5, 3576.4], [-865.0, 3577.3], [-880.9, 3593.6], [-899.1, 3611.4], [-917.3, 3626.4], [-937.7, 3634.5], [-959.5, 3635.9], [-971.8, 3618.2], [-976.4, 3596.8], [-969.5, 3571.8], [-955.9, 3551.4], [-944.5, 3537.7]] },
+  { level: 209.2, poly: [[-1151.8, 3630.0], [-1130.9, 3633.2], [-1112.7, 3644.5], [-1098.2, 3662.7], [-1089.1, 3685.5], [-1087.3, 3708.2], [-1070.0, 3707.3], [-1071.4, 3724.1], [-1086.8, 3736.4], [-1090.0, 3753.6], [-1108.2, 3757.3], [-1130.9, 3761.8], [-1151.8, 3763.2], [-1174.1, 3760.9], [-1195.5, 3750.0], [-1209.1, 3727.3], [-1213.6, 3696.8], [-1204.5, 3665.0], [-1186.4, 3643.2], [-1168.2, 3632.7]] },
+  { level: 209.02, poly: [[-600.5, 3703.6], [-585.5, 3698.2], [-571.8, 3700.5], [-569.5, 3712.7], [-575.5, 3722.7], [-590.0, 3718.2], [-599.1, 3711.8]] },
 ];
 // The old Grand River channel round its island. The two parts share the shores between them.
 const RIVER = [

@@ -38,6 +38,12 @@ test('both routes follow the drawn track end to end', () => {
   }
 });
 
+test('the curvature asked for alone is the one a full sample gives, before, along and past the track', () => {
+  for (const path of Object.values(paths)) {
+    for (let s = -40; s < path.length + 40; s += 1.37) assert.equal(path.curvAt(s), path.at(s).curv);
+  }
+});
+
 test('grade crossings carry their real protection; W 3rd St gates stand where the survey photos put them', () => {
   const cpkc = gradeCrossings(world, paths.cpkc), mnc = gradeCrossings(world, paths.mnc);
   const third = cpkc.find((c) => /3rd/.test(c.name));
