@@ -14,12 +14,12 @@ const square = (x, z, w, d) => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
 
 // ---------------------------------------------------------------- yards
 
-test('about half the yards are green, a third mixed, a sixth dry, and each keeps its own', () => {
+test('over half the yards are green, a third mixed, one in ten dry, and each keeps its own', () => {
   const seen = { 0: 0, 0.5: 0, 1: 0 };
   for (let id = 1; id <= 4000; id++) seen[yardDryness({ id })]++;
-  assert.ok(Math.abs(seen[0] / 4000 - 0.5) < 0.04, `green ${seen[0]}`);
-  assert.ok(Math.abs(seen[0.5] / 4000 - 0.34) < 0.04, `mixed ${seen[0.5]}`);
-  assert.ok(Math.abs(seen[1] / 4000 - 0.16) < 0.04, `dry ${seen[1]}`);
+  assert.ok(Math.abs(seen[0] / 4000 - 0.55) < 0.04, `green ${seen[0]}`);
+  assert.ok(Math.abs(seen[0.5] / 4000 - 0.36) < 0.04, `mixed ${seen[0.5]}`);
+  assert.ok(Math.abs(seen[1] / 4000 - 0.09) < 0.03, `dry ${seen[1]}`);
   assert.equal(yardDryness({ id: 'way/77' }), yardDryness({ id: 'way/77' }));
   assert.equal(yardDryness({}), 0);
 });

@@ -14,8 +14,8 @@ const span = 128, margin = 20;
 const LINE = 2;
 
 /**
- * Dryness of a home's yard: 0 green, 0.5 mixed, 1 dry. From the street photos about half the
- * yards are an even green, a third mixed and a sixth dry to tan. Stable per building; a home
+ * Dryness of a home's yard: 0 green, 0.5 mixed, 1 dry. In the June street photos over half
+ * the yards are an even green, a third mixed and one in ten or so dry to tan. Stable per building; a home
  * without a survey id has the common green yard.
  */
 export function yardDryness(b) {
@@ -23,7 +23,7 @@ export function yardDryness(b) {
   let n = Math.imul(typeof b.id === 'number' ? b.id | 0 : [...String(b.id)].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7), 0x5bd1e995);
   n = Math.imul(n ^ (n >>> 15), 0x85ebca6b);
   const roll = ((n ^ (n >>> 13)) >>> 0) / 4294967296;
-  return roll < 0.5 ? 0 : roll < 0.84 ? 0.5 : 1;
+  return roll < 0.55 ? 0 : roll < 0.91 ? 0.5 : 1;
 }
 
 const indexes = new WeakMap();
