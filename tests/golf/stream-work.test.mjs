@@ -226,6 +226,48 @@ test('signs share a sheet without touching each other, and it stays small enough
   assert.ok(plain.size[0] * plain.size[1] < 384 * 24 * 64 * .8, 'side by side takes less room than one under the other');
 });
 
+test('the trains\' picture is painted as it goes up, a little per frame, once a train is near, and again after lost graphics', async () => {
+  const { TrainView } = await import('../../public/golf/js/train-view.js');
+  const { ATLAS } = await import('../../public/golf/js/train-livery.js');
+  const before = globalThis.document, made = [];
+  globalThis.document = { createElement: () => { const c = { width: 0, height: 0 }; c.context = new Proxy({ measureText: () => ({ width: 40 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => k in o ? o[k] : () => {}, set: () => true }); c.getContext = () => c.context; made.push(c); return c; } };
+  try {
+    let sent = [], room = 0;
+    const renderer = {
+      initTexture: texture => { assert.equal(texture.source.dataReady, false, 'only its size'); room++; },
+      copyTextureToTexture: (from, to, _, at) => sent.push({ x: at.x, y: at.y, width: from.image.width, height: from.image.height, small: to.mipmapsAutoUpdate }),
+    };
+    const feed = new UploadFeed(renderer, { bytes: 1e6 }), asked = [];
+    const trains = new TrainView(new THREE.Scene(), (texture, pieces, priority) => { asked.push(priority); feed.addPicture(texture, pieces, priority); });
+    const camera = new THREE.PerspectiveCamera();
+    const body = z => ({ count: 1, dir: 1, consist: { cars: [{ type: 'hopper', length: 16, grime: 0.5, colour: 0x808080 }] }, x: [0], y: [0], z: [z], heading: [0], pitch: [0], roll: [0],
+      th: [0, 0], tr: [0, 0], tx: [0, 0], ty: [0, 0], tz: [z, z], ts: [0, 0], couplerPivot() {} });
+    const look = z => { trains.begin(camera); trains.draw(body(z), { night: 0 }); trains.end(); };
+    look(3000);
+    assert.deepEqual(asked, [], 'no train is near: nothing is painted');
+    look(1800); look(900);
+    assert.deepEqual(asked, [1800], 'before it is in view, and once');
+    const all = () => {
+      let most = 0, frames = 0;
+      while (feed.pending) { const had = sent.length; feed.step(); frames++; most = Math.max(most, sent.slice(had).reduce((n, p) => n + p.width * p.height * 4, 0)); assert.ok(frames < 200); }
+      assert.ok(most <= 1e6 && frames > 20, `${most} bytes in a frame, ${frames} frames`);
+      const there = new Uint8Array((ATLAS / 64) ** 2);
+      for (const { x, y, width, height } of sent) for (let v = y; v < y + height; v += 64) for (let u = x; u < x + width; u += 64) there[v / 64 * ATLAS / 64 + u / 64]++;
+      assert.ok(there.every(n => n === 1), 'every part of it once');
+      assert.deepEqual(sent.map(p => p.small), sent.map((_, i) => i === sent.length - 1), 'its smaller copies are made at the end');
+    };
+    all();
+    assert.equal(room, 1);
+    assert.ok(made.length === 1 && made[0].width === 0, 'one small canvas, let go');
+    sent = [];
+    feed.lost();
+    all();
+    trains.dispose();
+    feed.lost();
+    assert.equal(feed.pending, 0);
+  } finally { globalThis.document = before; }
+});
+
 test('ground photos are fetched again after lost graphics, the closed pictures are never sent twice', async () => {
   const had = { createImageBitmap: globalThis.createImageBitmap, fetch: globalThis.fetch };
   const asked = [], sent = [], wait = () => new Promise(resolve => setTimeout(resolve, 0));

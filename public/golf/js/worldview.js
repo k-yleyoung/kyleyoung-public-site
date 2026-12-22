@@ -955,6 +955,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     airfield.update(camera ?? probe, time);
   }
 
+  /** A big picture for something outside the city's own blocks (train-livery.js), painted as it goes up. */
+  const addPicture = (texture, pieces, priority) => feed.addPicture(texture, pieces, priority);
+
   // `cover` (arrival.js): the screen may go dark for this, and all of the computer's time go into building.
   function ready(x, z, radius = 250, { farLimit = Infinity, cover = null } = {}) {
     const hop = updatedAt > -Infinity ? Math.hypot(probe.position.x - x, probe.position.z - z) : 0;
@@ -1094,7 +1097,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   await trees.painted;
   return {
-    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, stats, dispose,
+    terrain, roads, scenery, streetLights, trafficSignals, headlights, textures: tex, update, setWeather, ready, addPicture, stats, dispose,
     // Extras for tools and the dev page.
     busy: () => nextJob < jobs.length || groundPending > 0 || feed.pending > 0 || terrain.photosPending(probe.position.x, probe.position.z, 300),
     setBuilding, clearBuilding, buildingInfo, buildings: byId, replaceBuilding, streetItems,
