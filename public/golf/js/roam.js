@@ -52,7 +52,7 @@ import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, ac
 import { PoliceCrews } from './npc-officers.js';
 import { PoliceChase } from './police-chase.js';
 import * as cmb from './roam-combat.js';
-import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, validLook, DEFAULT_LOOK, VOLUNTEER_LOOK } from './appearance.js';
+import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, starterLook, validLook, VOLUNTEER_LOOK } from './appearance.js';
 import { editAppearance } from './appearance-view.js';
 import { People } from './people.js';
 import { shopVisitors, SHOP_VISITORS } from './shop-visitors.js';
@@ -349,6 +349,8 @@ export class Roam {
     };
 
     this.customLook = savedLook();
+    this.startLook = starterLook(); // your own from the first visit, so strangers in the city don't all look alike
+    this.volunteerLook = VOLUNTEER_LOOK.map((n, i) => (i === 0 || i === 3 ? this.startLook[i] : n)); // the outfit on the same person
     this.wardrobe = savedStyle();
     this.neighbor = new NeighborGreeting();
     const resumeKeys = () => { if (!this.input.touch) this.input.surface.focus({preventScroll:true}); };
@@ -478,7 +480,7 @@ export class Roam {
   }
 
   get cityLook() {
-    return this.customLook ?? (this.teeFavor?.unlocked ? VOLUNTEER_LOOK : DEFAULT_LOOK);
+    return this.customLook ?? (this.teeFavor?.unlocked ? this.volunteerLook : this.startLook);
   }
 
   bindUi() {
