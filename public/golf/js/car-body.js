@@ -250,19 +250,19 @@ function loft(m, probe, L) {
   const creaseRing = (i) => info[i]?.crease;
   const corner = (qi, qs, vi, vs) => {
     const own = N[qi][qs];
-    let sum = [0, 0, 0];
-    for (const ai of [vi - 1, vi]) {
-      for (const as of [vs - 1, vs]) {
+    let x = 0, y = 0, z = 0;
+    for (let ai = vi - 1; ai <= vi; ai++) {
+      for (let as = vs - 1; as <= vs; as++) {
         if (ai < 0 || ai >= nI - 1 || as < 0 || as >= nS - 1) continue;
         const q = N[ai][as];
         if (!q) continue;
         if (as !== qs && CREASE_ROWS.has(idx[vs])) continue;
         if (ai !== qi && creaseRing(vi)) continue;
         if (dot(q.u, own.u) < SMOOTH_COS) continue;
-        sum = add(sum, q.n);
+        x += q.n[0]; y += q.n[1]; z += q.n[2];
       }
     }
-    return norm(sum);
+    return norm([x, y, z]);
   };
   const ringZ = (i) => rings[i].reduce((a, p) => a + p[2], 0) / nS;
   for (let i = 0; i < nI - 1; i++) {

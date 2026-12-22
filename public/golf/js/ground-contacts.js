@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sunDirection } from './terrain.js';
+import { uploadPrefix } from './upload-prefix.js';
 
 const SUN = sunDirection();
 const { clamp } = THREE.MathUtils;
@@ -143,10 +144,7 @@ export class GroundContacts {
   end() {
     this.mesh.visible = this.mesh.count > 0;
     if (!this.mesh.visible) return;
-    for (const attribute of [this.mesh.instanceMatrix, this.cast]) {
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, this.mesh.count * attribute.itemSize);
-      attribute.needsUpdate = true;
-    }
+    uploadPrefix(this.mesh.instanceMatrix, this.mesh.count);
+    uploadPrefix(this.cast, this.mesh.count);
   }
 }
