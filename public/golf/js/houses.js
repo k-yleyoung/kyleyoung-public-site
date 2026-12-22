@@ -6447,6 +6447,38 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
 /** Canvas atlas of sign boards; returns a mesh drawing them all. */
 export function buildSigns(signs, makeCanvas) { return finish(signSteps(signs, makeCanvas)); }
 
+const SIGN_GAP = 8; // pixels between neighbours, so that a distant sign doesn't pick up the one beside it
+
+/**
+ * Places the signs of a block side by side on shelves, on a sheet of at most 1024 by 2048, and returns its size. Mural
+ * illustrations stay legible at sidewalk distance without a draw call of their own.
+ */
+function packSigns(rows) {
+  for (let scale = 1; ; scale *= .9) {
+    let widest = 1, area = 0;
+    for (const row of rows) {
+      row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
+      row.used = Math.min(1024, row.height * row.aspect);
+      widest = Math.max(widest, Math.ceil(row.used));
+      area += (row.used + SIGN_GAP) * row.height;
+    }
+    const W = Math.max(widest, Math.min(1024, Math.ceil(Math.sqrt(area))));
+    const shelves = [];
+    let H = 0;
+    for (const row of [...rows].sort((a, b) => b.height - a.height || b.used - a.used)) {
+      let shelf = shelves.find(o => o.height === row.height && o.x + row.used <= W);
+      if (!shelf) {
+        shelves.push(shelf = { x: 0, y: H, height: row.height });
+        H += row.height;
+      }
+      row.x = shelf.x;
+      row.y = shelf.y;
+      shelf.x += Math.ceil(row.used) + SIGN_GAP;
+    }
+    if (H <= 2048 || scale < .1) return [W, H];
+  }
+}
+
 /** The same, in slices for a block that streams in: pauses every few signs. */
 export function* signSteps(signs, makeCanvas) {
   if (!signs.length || !makeCanvas) return null;
@@ -6465,35 +6497,25 @@ export function* signSteps(signs, makeCanvas) {
     if (key) shared.set(key, row);
     return row;
   });
-  // Keep mural illustrations legible at sidewalk distance without increasing
-  // the cost of lettering in other cells or allocating another draw call.
-  const total = rows.reduce((h, row) => h + (row.s.mural ? 512 : 64), 0);
-  const scale = Math.min(1, 2048 / total);
-  let H = 0;
-  for (const row of rows) {
-    row.y = H;
-    row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
-    H += row.height;
-  }
-  const W = Math.min(1024, Math.ceil(Math.max(1, ...rows.map(r => r.aspect * r.height))));
+  const [W, H] = packSigns(rows);
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const pos = [];
   const uv = [];
   const idx = [];
-  for (const { s, y, height: rowH, aspect, index } of rows) {
+  for (const { s, x, y, height: rowH, used, index } of rows) {
     if (index % 4 === 3) yield;
     const [bg, fg] = s.board ? [s.board, s.ink ?? '#22262c'] : s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
       ctx.fillStyle = bg;
-      ctx.fillRect(0, y, W, rowH);
+      ctx.fillRect(Math.max(0, x - SIGN_GAP / 2), y, used + SIGN_GAP, rowH);
     }
     ctx.fillStyle = s.painted ? (s.ink ?? '#f7edda') : fg;
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const used = Math.min(W, rowH * aspect);
     ctx.save();
+    if (x) ctx.translate(x, 0);
     ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
     if (s.lettering === 'marquee' || s.lettering === 'market') {
       const marquee = s.lettering === 'marquee';
@@ -6539,14 +6561,13 @@ export function* signSteps(signs, makeCanvas) {
     ctx.restore();
   }
   signs.forEach((s, i) => {
-    const { y, height: rowH, aspect } = faces[i];
-    const used = Math.min(W, rowH * aspect);
+    const { x, y, height: rowH, used } = faces[i];
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);
-    const u1 = used / W;
+    const u0 = x / W, u1 = (x + used) / W;
     const v0 = 1 - (y + rowH) / H;
     const v1 = 1 - y / H;
-    uv.push(0, v0, u1, v0, u1, v1, 0, v1);
+    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   });
   const geo = new THREE.BufferGeometry();
