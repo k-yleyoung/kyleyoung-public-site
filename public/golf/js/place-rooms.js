@@ -98,6 +98,13 @@ const BY_ID = new Map([
   [1011393046, 'hotel'], [564517815, 'hall'], [209164303, 'office'],
 ]);
 
+/** Shops opened from street photos: the inside matches the front, the finish varies along the row. */
+const BY_FRONT = new Map([
+  [47505043, 'gifts'], [903212549, 'office'], [315952429, 'clinic'], [634797243, 'office'], [896348714, 'grill'], [459755846, 'antiques'],
+  [86373853, 'garage'], [243711446, 'gifts'], [776226163, 'gifts'], [5138079, 'insurance'], [782667166, 'boutique'], [11333234, 'boutique'],
+  [934141412, 'gifts'], [701122951, 'clinic'], [517044497, 'office'], [1009731876, 'gym'], [506056956, 'grill'], [119710342, 'gym'], [691161548, 'depot'],
+]);
+
 const DOWNTOWN = ['gifts', 'antiques', 'office', 'boutique', 'barber', 'books', 'insurance', 'cafe', 'quilts', 'law', 'music', 'salon'];
 const CORRIDOR = ['office', 'parts', 'clinic', 'insurance', 'garage', 'salon', 'hardware', 'phones', 'farm', 'gifts', 'cafe', 'depot'];
 const WORKS = ['warehouse', 'machine', 'depot', 'garage', 'storage', 'warehouse'];
@@ -117,7 +124,7 @@ export function placeHash(id) {
 export function placeFor(building, { kind, store = null } = {}) {
   if (!['commercial', 'industrial', 'civic'].includes(kind)) return null;
   const seed = placeHash(building.id), name = building.venueName || building.name || '';
-  let key = Object.hasOwn(PLACE_KINDS, building.placeKind ?? '') ? building.placeKind : BY_ID.get(building.id);
+  let key = Object.hasOwn(PLACE_KINDS, building.placeKind ?? '') ? building.placeKind : BY_ID.get(building.id) ?? BY_FRONT.get(building.id);
   if (!key && store?.kind === 'fuel') key = 'fuel';
   if (!key && name) key = NAMED.find(([re]) => re.test(name))?.[1];
   if (!key) {
