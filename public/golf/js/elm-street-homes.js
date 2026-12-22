@@ -2,7 +2,7 @@
 // principal view first. Adjacent obliques locate projections and side lights.
 // Keep surveyed entries, foundations, approaches and dormer dimensions.
 import { frontage, applyStreetFit } from './neighborhood-photo-fits.js';
-import { vent as kitVent, lights as kitLights, gableLight } from './photo-kit.js';
+import { vent as kitVent, lights as kitLights, gableLight, pair } from './photo-kit.js';
 import { sections } from './photo-kit.js';
 
 const { white, cream, coal, siding, brick, sash, lamp, door, garage, drain,
@@ -85,8 +85,8 @@ survey(street,[338.85,1023.16],[
 survey(street,[338.79,1052.45],[
   [854,[2297,2292,2298],{
     amend:f=>f.kind==='porch'?{stepRails:true,stepRailColour:'#968778',postColour:'#88765f'}:null,
-    add:[drain(.96),lamp(.561),sash(.786,.93,null,1.09,1.43,'right')],
-    planting:[...row([.08,.208,.335,.436],1.84,1.69,'#455934',2.57),bed(.818,2.13,.94,6,rose,2.12)],
+    add:[drain(.96),lamp(.561),sash(.62,.9,null,.9,1.6,'right'),{...sash(.42,2.6,null,.6,1.8,'right'),style:'bay'},pair(.42,1.7,3.9,1.5,'right')],
+    planting:[...row([.08,.208,.335,.436],1.84,1.69,'#455934',2.57),bed(.818,2.13,.94,6,rose,2.12)], fit: { parts: sections(-3.105, 241.83, [361.07, 1057.65, 9.3, 11.5, 6.5, 10.4, 'hip', 'w', { continuous: true }], [358.53, 1055.91, 6.6, 6.7, 6.5, 9.2, 'gable', 'd'], [362.23, 1060, 4.9, 7.8, 6.3, 9.1], [363.52, 1054.94, 5.3, 6, 6.4, 8.4], [369.26, 1058.15, 10.3, 5.5, 3, 5.5, 'gable', 'd', { roofColour: '#6f9a86' }]), wallEaves: 'split' }, outline: [[371.98, 1053.4], [371.63, 1063.09], [366.43, 1062.9], [366.45, 1062.3], [355.56, 1061.9], [355.89, 1052.81]],
   }],
   [859,[2296,2295],{
     add:[lamp(.656),drain(.975),drain(.328),sash(.46,1.31,null,1.13,1.01,'right')],
@@ -222,7 +222,7 @@ export function southElmHomes(block) {
     [776990514,[2149,2147],{
       style:siding('#ebe9e4','#767574'),
       fit:{parts:sections(-0.0218, 240.65, [320.82, 2072.91, 5, 7.2, 4.3, 6.9, 'gable', 'd'], [316.22, 2073.16, 8.3, 6.6, 4.6, 8], [312.91, 2072.58, 6.6, 6.6, 4.6, 7.9, 'gable', 'd'])},
-      add:[sash(.52, 1.15, null, .9, 1.55), gableLight(.52, 1.2, 4.3, 1.1), { ...kitVent(.52, 6), h: .5 }, door(.12, '#eeeeea', .5), porch(.03, .33, 2.3, 'shed', 4, { face: 'right', postWidth: .165, colour: '#89938a', railing: true, roofRise: .8, stepAt: .5 }), door(.2, '#634432', .59, 'right'), sash(.29, .8, null, .9, 1.4, 'right'), ...kitLights('right', [.48, .72], .9, .9, 1.4), ...kitLights('left', [.18, .42, .56], .95, .9, 1.45), gableLight(.55, .9, 5.2, 1.1, 'right'), gableLight(.445, 1.1, 5.1, 1.1, 'left')],
+      add:[sash(.52, 1.15, null, .9, 1.55), gableLight(.52, 1.2, 4.3, 1.1), { ...kitVent(.52, 6), h: .5 }, door(.12, '#eeeeea', .5), porch(.02, .33, 2.9, 'shed', 5, { face: 'right', hipped: true, postWidth: .14, postShape: 'round', eave: 3.2, datum: 240.65, roofRise: .9, colour: '#5e6a63', postColour: '#f0efea', railing: true, balusterColour: '#5e6a63', deckColour: '#5e6a63', stepAt: .5 }), { ...door(.9, '#634432', .59), wallAt: [319.46, 2069.75] }, sash(.29, .8, null, .9, 1.4, 'right'), ...kitLights('right', [.48, .72], .9, .9, 1.4), ...kitLights('left', [.18, .42, .56], .95, .9, 1.45), gableLight(.55, .9, 5.2, 1.1, 'right'), gableLight(.445, 1.1, 5.1, 1.1, 'left')],
       planting:[bed(.226,2.65,.98,6,rose,1.05),bush(.873,1.29,1.12,'#406138',2.59)],
       entryWalk:walk([[336.32,2071.88],[331.57,2072.14],[325.84,2072.86]]),
       outline: [[324.47, 2075.33], [319.57, 2075.44], [319.61, 2077.24], [313.01, 2077.38], [312.98, 2075.88], [309.68, 2075.95], [309.54, 2069.35], [319.43, 2069.04], [319.46, 2070.44], [324.36, 2070.33]],

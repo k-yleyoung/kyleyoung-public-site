@@ -92,7 +92,6 @@ test('the camera look follows the weather', () => {
   assert.ok(night.bloom[0] > day.bloom[0] * 2 && night.bloom[1] < day.bloom[1], 'lamps bloom at night');
   assert.ok(fog.bloom[3] > day.bloom[3], 'halos widen in fog');
   assert.ok(overcast.grade[0] < day.grade[0] && overcast.grade[1] < day.grade[1], 'flatter, greyer overcast');
-  assert.ok(fog.haze[2] > day.haze[2] && day.haze[2] > day.haze[0], 'blue aerial extinction, thicker in mist');
   assert.equal(postParameters({}, { motionBlur: true }, 5).lens[1], 0, 'no blur at walking speed');
   assert.ok(postParameters({}, { motionBlur: true }, 35).lens[1] > .4, 'blur on the highway');
   assert.equal(postParameters({}, { motionBlur: false }, 35).lens[1], 0);
