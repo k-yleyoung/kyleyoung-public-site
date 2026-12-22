@@ -218,10 +218,14 @@ function segDist2(x, z, ax, az, bx, bz) {
   return px * px + pz * pz;
 }
 
-function pointAt(pts, cum, s) {
-  if (s <= 0) return [pts[0][0], pts[0][1]];
-  const n = pts.length;
-  if (s >= cum[n - 1]) return [pts[n - 1][0], pts[n - 1][1]];
+/** Point at a distance along a polyline, written into `out` when given. */
+function pointAt(pts, cum, s, out = [0, 0]) {
+  const n = pts.length, end = s <= 0 ? pts[0] : s >= cum[n - 1] ? pts[n - 1] : null;
+  if (end) {
+    out[0] = end[0];
+    out[1] = end[1];
+    return out;
+  }
   let lo = 0;
   let hi = n - 1;
   while (hi - lo > 1) {
@@ -229,9 +233,13 @@ function pointAt(pts, cum, s) {
     if (cum[m] <= s) lo = m;
     else hi = m;
   }
-  const u = (s - cum[lo]) / (cum[hi] - cum[lo] || 1);
-  return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * u, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * u];
+  const u = (s - cum[lo]) / (cum[hi] - cum[lo] || 1), a = pts[lo], b = pts[hi];
+  out[0] = a[0] + (b[0] - a[0]) * u;
+  out[1] = a[1] + (b[1] - a[1]) * u;
+  return out;
 }
+// Reused by the per-frame code below: where a car is, and the points half a wheelbase behind and ahead of it.
+const HERE = [0, 0], BEHIND = [0, 0], AHEAD = [0, 0];
 
 function unit(dx, dz) {
   const l = Math.hypot(dx, dz) || 1;
@@ -873,9 +881,9 @@ export class Traffic {
    *   `empty`: a vehicle left standing with nobody in it, which drivers never take for a queue
    */
   setObstacles(list) {
-    this._obstacles = (Array.isArray(list) ? list : [])
-      .filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0)
-      .map((o) => {
+    const obstacles = this._obstacles = [];
+    for (const o of Array.isArray(list) ? list : []) {
+      if (o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0) {
         const at = obstacle(o.x, o.y, o.z, o.r);
         at.empty = o.empty === true;
         if (Number.isFinite(o.heading) && Number.isFinite(o.width) && o.width > 0) {
@@ -883,8 +891,9 @@ export class Traffic {
           at.fx = Math.sin(o.heading);
           at.fz = -Math.cos(o.heading);
         }
-        return at;
-      });
+        obstacles.push(at);
+      }
+    }
     // Vehicles on the move (players): drivers see them coming and get out of the way (`_dodgeThreat`).
     const fast = this._fast = [];
     for (const o of Array.isArray(list) ? list : []) {
@@ -1319,7 +1328,7 @@ export class Traffic {
       if (o.owner === car) continue;
       const reach = look + o.r + car.length + 10;
       const dx = o.x - car.x, dz = o.z - car.z;
-      if (Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach) near.push(o);
+      if (dx * dx + dz * dz < reach * reach) near.push(o);
     }
     if (!near.length) return null;
     const route = car._route;
@@ -1333,9 +1342,9 @@ export class Traffic {
         const d1 = acc + p.cum[i + 1];
         if (d1 < 0) continue;
         if (d0 > look || (best != null && d0 > best)) break;
-        let [ax, az] = d0 < 0 ? pointAt(p.pts, p.cum, car._s) : p.pts[i];
+        const from = d0 < 0 ? pointAt(p.pts, p.cum, car._s, HERE) : p.pts[i], to = p.pts[i + 1];
+        let ax = from[0], az = from[1], bx = to[0], bz = to[1];
         const start = Math.max(0, d0);
-        let [bx, bz] = p.pts[i + 1];
         if (shift) {
           const sl = Math.hypot(bx - ax, bz - az) || 1;
           const sx = (-(bz - az) / sl) * shift, sz = ((bx - ax) / sl) * shift;
@@ -1799,26 +1808,26 @@ export class Traffic {
   }
 
   /** Point at a distance along the car's plan from where it is now (negative looks back). */
-  _along(car, d) {
+  _along(car, d, out = [0, 0]) {
     let s = car._s + d;
     const route = car._route;
     if (s < 0) {
       const back = car._back;
-      if (back) return pointAt(back.pts, back.cum, Math.max(0, back.length + s));
-      return pointAt(route[0].pts, route[0].cum, 0);
+      if (back) return pointAt(back.pts, back.cum, Math.max(0, back.length + s), out);
+      return pointAt(route[0].pts, route[0].cum, 0, out);
     }
     let k = 0;
     while (k < route.length - 1 && s > route[k].length) { s -= route[k].length; k++; }
-    return pointAt(route[k].pts, route[k].cum, s);
+    return pointAt(route[k].pts, route[k].cum, s, out);
   }
 
   _pose(car, dt = 0) {
     const p = car._route[0];
-    const [x, z] = pointAt(p.pts, p.cum, car._s);
-    car.x = x;
-    car.z = z;
-    const a = this._along(car, -HALF_CHORD);
-    const b = this._along(car, HALF_CHORD);
+    pointAt(p.pts, p.cum, car._s, HERE);
+    car.x = HERE[0];
+    car.z = HERE[1];
+    const a = this._along(car, -HALF_CHORD, BEHIND);
+    const b = this._along(car, HALF_CHORD, AHEAD);
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.3) car.heading = Math.atan2(b[0] - a[0], -(b[1] - a[1]));
     car.via = p.conn ?? null;
     car.lane = p.lane >= 0 ? p.lane : p.toLane;
@@ -1908,17 +1917,21 @@ export class Traffic {
       const p = route[k];
       let best = null;
       let bestD = Infinity;
-      const consider = (o, s = o._s) => {
-        if (o === car || o._aside || (k === 0 && (s < car._s || (s === car._s && o.id < car.id)))) return;
-        const d = acc + s;
-        if (d < bestD) { bestD = d; best = o; }
-      };
-      for (const o of p.cars) consider(o);
-      if (p.siblings) for (const sib of p.siblings) for (const o of sib.cars) consider(o);
+      const siblings = p.siblings, lists = siblings ? siblings.length : 0;
+      for (let n = -1; n < lists; n++) {
+        const list = n < 0 ? p.cars : siblings[n].cars;
+        for (let i = 0; i < list.length; i++) {
+          const o = list[i], s = o._s;
+          if (acc + s >= bestD || o === car || o._aside || (k === 0 && (s < car._s || (s === car._s && o.id < car.id)))) continue;
+          bestD = acc + s; best = o;
+        }
+      }
       if (p.merge) {
         for (const o of p.merge.other.cars) {
-          const left = p.merge.other.length - o._s;
-          if (left < p.merge.len) consider(o, p.length - left);
+          const left = p.merge.other.length - o._s, s = p.length - left;
+          if (!(left < p.merge.len) || acc + s >= bestD || o === car || o._aside
+              || (k === 0 && (s < car._s || (s === car._s && o.id < car.id)))) continue;
+          bestD = acc + s; best = o;
         }
       }
       if (best) {
@@ -1937,8 +1950,9 @@ export class Traffic {
     const cars = this.cars;
     const D = this.drivers;
     const clock = this._clock;
-    for (const p of this._busy ?? []) { p.cars.length = 0; p.approach.length = 0; }
-    const busy = new Set();
+    const busy = this._busy ??= new Set();
+    for (const p of busy) { p.cars.length = 0; p.approach.length = 0; }
+    busy.clear();
     // Cars pulled over or stopped after a crash, and drivers on foot, are things to pass rather than cars to follow.
     const extra = this._extra;
     extra.length = 0;
@@ -1958,7 +1972,6 @@ export class Traffic {
       if (p.lane >= 0 && nxt && nxt.lane < 0 && !c._aside) { nxt.approach.push(c); busy.add(nxt); }
     }
     for (const l of this._loose) extra.push(walkerObstacle(l.driver, null));
-    this._busy = busy;
     this._slides = slides;
     const gone = this._gone ??= new Set();
     gone.clear();
@@ -1984,19 +1997,21 @@ export class Traffic {
       const f = car._factor * pace * (1 - 0.13 * wetness);
       const bend = tp ? Math.sqrt(tp.bend / LAT_ACCEL) : 1;
       const v0 = Math.max(0.5, p0.speed * f);
+      const wetGrip = 1 - 0.08 * wetness;
       let vcap2 = Infinity;
       const horizon = (v * v) / (2 * BEND_DECEL) + 12;
       let acc = -car._s;
       for (let k = 0; k < route.length && acc < horizon; k++) {
-        const p = route[k];
-        for (let i = firstStation(p.cum, -2 - acc); i < p.pts.length; i++) {
-          const d = acc + p.cum[i];
+        const { cum, vlim, speed, length } = route[k], top = speed * f;
+        for (let i = firstStation(cum, -2 - acc); i < cum.length; i++) {
+          const d = acc + cum[i];
           if (d < -2) continue;
-          if (d > horizon) break;
-          const lim = Math.min(p.vlim[i] * (1 - 0.08 * wetness) * bend, p.speed * f);
-          vcap2 = Math.min(vcap2, lim * lim + 2 * BEND_DECEL * Math.max(0, d));
+          // Too far off to matter, or for anything there to ask for less than what is already asked.
+          if (d > horizon || 2 * BEND_DECEL * d >= vcap2) break;
+          const lim = Math.min(vlim[i] * wetGrip * bend, top), cap2 = lim * lim + 2 * BEND_DECEL * Math.max(0, d);
+          if (cap2 < vcap2) vcap2 = cap2;
         }
-        acc += p.length;
+        acc += length;
       }
       const vcap = Math.sqrt(vcap2);
       const free = accel * (1 - (v / v0) ** 4);
