@@ -363,7 +363,7 @@ function highwayVerge(course,applied){
   const segment=course.roads?.find(r=>r.id===road&&r.a===217&&r.b===164&&r.width===18.6);
   if(!segment)return;
   if(applied.has(112)&&!segment.utilityPoles){
-    const utilityPoles=[[231.6,-787],[234.53,-829.15],[238.57,-874.7,'transformer'],[244.02,-919.52]];
+    const utilityPoles=[[231.6,-787],[234.53,-829.15],[229.74,-875.38,'transformer'],[244.02,-919.52]];
     course.roads=course.roads.map(r=>r===segment?{...r,utilityPoles}:r);
   }
   if(applied.has(112)){

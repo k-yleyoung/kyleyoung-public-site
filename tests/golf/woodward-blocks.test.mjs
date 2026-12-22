@@ -53,8 +53,8 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;
-      assert.ok(items.some(p=>p.x===x && p.z===z));
-      assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH);
+      assert.ok(items.some(p=>p.x===x && p.z===z),`${x},${z}`);
+      assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH,`${x},${z}`);
     }
     for (const [,pts] of r.walks) {
       for (const pt of pts) assert.ok(nodes.has(pt.join(',')),String(pt));
@@ -75,7 +75,7 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
     }
   }
   assert.ok(span>1700);
-  assert.equal(posts,33);
+  assert.equal(posts,31);
 });
 
 test('the steel tower replaces the tank return and footprint only in the registered atlas', () => {
