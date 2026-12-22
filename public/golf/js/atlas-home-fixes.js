@@ -176,6 +176,21 @@ const REVISED = new Map([
   // The same brown shingles as its garage.
   [301, { views: [3269],
     style: { roofColour: '#8c8078', wallColour: '#bfae9a' } }],
+  // Tudor front: half-timbered garage gable and tall gable, a stone gable between them, boarded side wing with an arched window.
+  [227, { views: [542, 543],
+    style: { wall: 'siding', wallColour: '#bba98e' },
+    parts: sections(-2.378, 239.83, [49.15, -461.87, 20.2, 13.2, 2.9, 7.9, 'hip'], [50.61, -469.18, 5.95, 5.2, 3, 6.5, 'gable', 'd'], [46.73, -465.56, 4.9, 4.6, 2.9, 6, 'gable', 'd', { gableColour: '#9b9080', gableMaterial: 'stone' }], [46.89, -463.13, 12.5, 6.2, 5.4, 7.9, 'hip', 'w', { stepWalls: true }], [46.19, -462.9, 4.6, 5.9, 5.3, 8.2, 'gable', 'd', { stepWalls: true, gableColour: '#bba98e', gableMaterial: 'stucco' }]),
+    fit: { gableTimber: { colour: '#85593f', layout: 'vertical', centres: [[50.61, -469.18], [46.19, -462.9]] } },
+    keep: f => f.kind !== 'cladding',
+    add: [boards('front', .31, 1, 0, 2.85, '#9a8f7e', 'stone'), porch(.3, .46, .6, 'shed', 0, { roofOnly: true, eave: 2.55, datum: 239.83, roofRise: .9, roofColour: '#3e3f4c', colour: '#85593f' }), { ...sash(.6, 1.2, null, 3.9, 1), gable: true, wallAt: [43.51, -464.36] }] }],
+  // The garage door is at the street end of the side wall, the shuttered window at the back.
+  [286, { views: [3909, 3906],
+    keep: f => f.face !== 'left' || !['window', 'garage-door'].includes(f.kind),
+    add: [{ kind: 'garage-door', face: 'left', u: .73, w: 4.9, h: 2.1, colour: '#7e878e', windows: true }, sash(.3, 1.28, '#dedbca', .79, 1.25, 'left')] }],
+  // The third window stands further left, and the railed deck is before the door and the second window.
+  [275, { views: [3307, 3502],
+    keep: f => !(f.kind === 'window' && f.u > .7) && f.kind !== 'porch',
+    add: [{ ...sash(.7, 2.5, '#515554', .58, 1.22), layout: 'triple-vertical' }, porch(.16, .42, 1.9, 'none', 0, { railing: true, colour: '#f0f0ec', deckColour: '#b9b2a4' })] }],
 ]);
 
 export function reviseHome(b) {

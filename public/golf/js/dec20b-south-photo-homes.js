@@ -11,7 +11,7 @@
 // onto the outline, with the pano offset solved from photographed corners
 // where the index pose was off.
 import { frontage as dbFrontage, applyStreetFit as dbApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, door, porch } from './photo-kit.js';
 
 const { white: dbWhite, drain: dbDrain, cladding: dbCladding } = dbFrontage;
 
@@ -212,7 +212,8 @@ dbSurvey('Cowgill Street', [-99.92, 3334.58], [
       { kind: 'window', u: .575, w: .95, y: 1.5, h: .9, face: 'front', frame: '#d9dad6', boarded: '#b5b8b8' },
       dbWin(.29, .6, 1.15, 1.0, 'left'),
       dbWin(.536, .62, 1.45, .8, 'left'), dbWin(.69, .42, 2.0, .3, 'left'),
-      { kind: 'chimney', pos: [-120.4, 3323.4], datum: 229.81, height: 4.6, w: .16, d: .16, material: 'metal', colour: '#2e2f31' }],
+      { kind: 'chimney', pos: [-120.4, 3323.4], datum: 229.81, height: 4.6, w: .16, d: .16, material: 'metal', colour: '#2e2f31' },
+      { ...dbWin(.12, .8, 1.35, .8, 'right'), shutters: '#3a3f44' }, door(.3, '#eeeeea', .5, 'right'), dbWin(.46, .6, 1.3, .9, 'right'), dbWin(.72, 1.6, 1.0, 1.1, 'right'), porch(.58, .97, 1.5, 'shed', 3, { face: 'right', colour: '#f0f0ec', roofColour: '#e4e5e2', roofRise: .3, deckColour: '#b3b0a8' })],
   }],
 ]);
 

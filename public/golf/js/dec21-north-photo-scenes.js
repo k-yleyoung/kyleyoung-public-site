@@ -620,15 +620,16 @@ r3Scene(4376, 'Webster Street', [686.3, 1638.37], [
   // three sashes and a pair; toward Webster a front gable with a small
   // light over a porch with white rails, the door between two sashes (4376).
   [948032826, [4376], {
-    style: r3Siding('#eeeeea', '#7b6656', '#f3f3f0'),
-    fit: r3Base(.5, '#a19d95'),
-    add: [r3Sash(.22, .6, null, 1.1, 1.0, 'left'), r3Grid(r3Sash(.41, 2.4, null, .9, 1.3, 'left'), [3, 2]), r3Grid(r3Sash(.66, 1.6, null, .9, 1.3, 'left'), [2, 2]),
-      { kind: 'dormer', face: 'left', pos: [706.8, 1620.8], style: 'gable', w: 4.5, wallHeight: 1.0, windowPanes: [1, 2] },
-      r3Sash(.35, .85, null, .9, 1.3), { ...r3Door(.59, '#efeee9', .45), w: .9 }, r3Sash(.72, .85, null, .9, 1.3),
-      r3GableLight(.59, .6, 3.9, .7),
-      r3Porch(.25, 1, 2.2, 'shed', 3, { roofRise: .35, colour: '#f3f3f0', roofColour: '#7b6656', railing: true, balusterColour: '#f3f3f0',
-        deckColour: '#a9a59c', stepAt: .45 }),
-      r3Stack([710.0, 1617.5], 238.595, 7.0, '#8d4a3a')],
+    style: r3Siding('#eeeeea', '#8f8379', '#f3f3f0'),
+    fit: { ...r3Base(.5, '#a19d95'), parts: sections(1.5642, 238.92, [712.08, 1614.45, 10.4, 5.3, 3, 5.5, 'gable', 'd'], [712.71, 1619.19, 9.8, 4.6, 3.1, 6, 'gable', 'd'], [712.63, 1622.14, 10, 3.9, 3.3, 5.4], [712.35, 1625.7, 7.4, 4.4, 2.8, 5, 'gable', 'd']), roofOutline: [[706.86, 1611.83], [717.26, 1611.76], [717.59, 1616.86], [717.64, 1624.06], [716.04, 1624.07], [716.07, 1627.87], [708.67, 1627.92], [708.64, 1624.12], [707.64, 1624.13], [707.6, 1617.13], [706.9, 1617.13]] },
+    add: [r3Sash(.28, .6, null, 1.1, 1.0, 'left'), r3Grid(r3Sash(.475, 2.4, null, 1.3, 1.1, 'left'), [3, 2]), r3Grid(r3Sash(.73, 1.6, null, .9, 1.3, 'left'), [2, 2]),
+      
+      r3Sash(.3, .85, null, .9, 1.3), { ...r3Door(.5, '#efeee9', .45), w: .9 }, r3Sash(.7, .85, null, .9, 1.3),
+      
+      r3Porch(.17, .84, 2.1, 'main', 3, { surveyedSupports: true, eave: 2.55, datum: 238.92, colour: '#f3f3f0', railing: true, balusterColour: '#f3f3f0',
+        deckColour: '#a9a59c', stepAt: .7 }),
+      r3Stack([710.0, 1617.5], 238.595, 6.7, '#8d4a3a')],
+    outline: [[707.16, 1612.13], [716.96, 1612.07], [716.99, 1616.86], [717.29, 1616.86], [717.34, 1623.76], [715.74, 1623.77], [715.75, 1625.47], [708.95, 1625.52], [708.94, 1623.82], [707.94, 1623.82], [707.89, 1616.92], [707.19, 1616.93]],
   }],
 ]);
 
