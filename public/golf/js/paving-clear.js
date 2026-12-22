@@ -164,9 +164,10 @@ function cutBack(piece) {
   row.holes = [...(row.holes ?? []), ...cuts]; // these may cross the rim and each other
   if (walls.length || laid.length || roads.size) {
     const [a, b, c, d] = piece.box, step = Math.max(.4, Math.sqrt((c - a) * (d - b)) / 12);
+    const taken = cuts.map(ring => ({ ring, box: boxOf(ring) }));
     let all = 0, left = 0;
     for (let x = a + step / 2; x < c; x += step) for (let z = b + step / 2; z < d; z += step)
-      if (onPiece(x, z, piece.row)) { all++; if (onPiece(x, z, row)) left++; }
+      if (onPiece(x, z, piece.row)) { all++; if (within(x, z, row.poly) && !taken.some(cut => holds(cut.box, x, z) && within(x, z, cut.ring))) left++; }
     if (left < all * .25) return null;
   }
   return row;
