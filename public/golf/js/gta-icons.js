@@ -1,41 +1,59 @@
 // Equipment silhouettes, drawn as inline SVG so they inherit the ink colour of the
-// weapon wheel, radar card and pause menu. Wide 64x40 artboard, matching the reference sheet.
+// weapon wheel, radar card and pause menu. Every one is built from plain boxes and curves on a 64x40
+// board, muzzle to the right; none is copied from a picture or another game.
 const NS = 'http://www.w3.org/2000/svg';
 
 /** Category glyphs keyed by combat.js CATEGORIES. */
 export const CATEGORY_ICONS = Object.freeze({
   handgun: [
-    'M5 13h22l3-5h12l3 5h14v7H43l-1.5 4L44 35h-9l-2.5-12H17l-3 9H6l4-12H5z',
-    'M38 17h7v4h-7z',
+    'M10 9h42a2 2 0 0 1 2 2v7H10zM14 11v5h1.5v-5zM17 11v5h1.5v-5zM20 11v5h1.500v-5z', // slide
+    'M11 6h4v2.600h-4zM48 6h3v2.600h-3z',
+    'M11 19.500h33v3H33L31.5 28h-9L20 37H9.500L13 22.500h-2zM25.5 22.500l-1 3.400h5.300l.9-3.400z',
   ],
   smg: [
-    'M3 15h9v-4h7v4h26l4 2h12v7H50l-2 5h-7l2-5H35l-2 10h-7l2-10H18l-5 10H5l6-12H3z',
-    'M23 17h6v6h-6z',
+    'M14 12h30v10H14zM18 9h4v2.500h-4z',
+    'M45 14.500h12v4H45zM50 10.500h2.500V14H50z',
+    'M3 12h10v3H6v8H3z', // folded stock
+    'M34 23.500h7L42.5 38h-7zM19 23.500h7.500L24 35h-7.500z',
+    'M27.5 23.500h5.500v5h-6.500zM29 24.800l-.4 2.400h3v-2.400z',
   ],
   rifle: [
-    'M2 23 10 14h8v4h13l2-4h8v5h22v6H44l-1 4h-7l1-4H27l-3 9h-7l2-9H9z',
-    'M32 8h18v4H32z',
+    'M2 15h11v8L6 28H2z',
+    'M14 13h20v9H14zM18 9.500h13v2.500H18z',
+    'M35 14h13v6.500H35zM38 16v2.600h1.600V16zM42 16v2.600h1.600V16z',
+    'M49 15.800h13v2.600H49zM55 11.500h2.200V15H55z',
+    'M26 23.500h7.500c.4 4.6 1.8 8.5 4.2 12l-6.6 2C28 33.5 26.4 29 26 23.500zM16.5 23.500H23L20.5 33H14z',
   ],
   sniper: [
-    'M2 24 11 16h9l2 3h18v-3h15v3h8v6h-8v3H49v-4H36l-2 4H20l-2 8h-7l1-8H5z',
-    'M30 6h20v5H30z',
+    'M2 18l12-3h5.200v6H16l-8 8H2z',
+    'M20 15.500h16V21H20zM37 17h9v4h-9zM47 17.200h16v2H47z',
+    'M21 8.500h18v4H21zM40 7h5v7h-5zM15.5 7H20v7h-4.500zM24 12.500h2.500v2.300H24zM33 12.500h2.500v2.300H33z', // sight
+    'M18.5 22.200h6L22 31h-6zM28 22.200h5v4.300h-5zM41 22.200h2.200L46 34h-2.200zM45.5 22.200h2.200L52 34h-2.200z',
   ],
-  melee: [
-    'M15 25c0-8 5-14 12-14h7c5 0 9 2 12 6l5 7c2 3 2 8-2 11l-7 4c-4 2-8 1-12-1l-9-6c-4-2-6-4-6-7z',
-    'M23 21h22v3H23zM25 27h19v3H25z',
+  melee: [ // a closed hand, knuckles up
+    'M16 8h2a3 3 0 0 1 3 3v11h-8V11a3 3 0 0 1 3-3z',
+    'M25.5 6h2a3 3 0 0 1 3 3v13h-8V9a3 3 0 0 1 3-3z',
+    'M35 7h2a3 3 0 0 1 3 3v12h-8V10a3 3 0 0 1 3-3z',
+    'M44.5 9h2a3 3 0 0 1 3 3v10h-8V12a3 3 0 0 1 3-3z',
+    'M14 23.500h19a3.3 3.3 0 0 1 0 6.600H18c-3 0-5-2.6-5-5.600a1 1 0 0 1 1-1zM38.5 23.500h11v2c0 2.6-2 4.6-4.6 4.600h-6.900a5 5 0 0 0 .5-6.600z',
+    'M19 31.600h26V38H19z',
   ],
   shotgun: [
-    'M3 19 11 12h9l2 3h37v6H23l-2 3h-7l-2 10H4l3-14H3z',
-    'M47 10h8v5h-8z',
+    'M2 19l11.5-4v7.200L5 30H2z',
+    'M14.5 13H26v9H14.500zM27.5 13H62v3.200H27.500zM58.5 10.500h2V13h-2z',
+    'M27.5 17.500H36v2.700h-8.500zM50.5 17.500H57v2.700h-6.500z',
+    'M37 17.500h12.500v6H37zM40 19v3h1.300v-3zM43 19v3h1.300v-3zM46 19v3h1.300v-3z', // pump
+    'M17 23.300h7.500v4.200H17zM18.5 23.300v2.700h4.400v-2.700z',
   ],
-  special: [
-    'M19 14h10V8h5l3 6h8l3 5v17a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V19z',
-    'M22 8h8v6h-8zM25 24h12v4H25z',
+  special: [ // a fuel can
+    'M17 14h24l6 6v15a3 3 0 0 1-3 3H17a3 3 0 0 1-3-3V17a3 3 0 0 1 3-3zM20 19.200l8.4 6.8-8.4 6.8 2 1.7 8.5-6.9 8.5 6.9 2-1.7-8.4-6.8 8.4-6.8-2-1.7-8.5 6.9-8.5-6.900z',
+    'M19.5 12.600V7a2.5 2.5 0 0 1 2.5-2.500h13A2.5 2.5 0 0 1 37.5 7v5.600H34V8H23v4.600z',
+    'M42 12.500l5-7.5 5 3.5-4.4 7.500z',
   ],
-  thrown: [
-    'M25 4h14v7h-3l2 3h-11l2-3h-4z',
-    'M19 17h26c4 3 7 7 7 12 0 6-8 8-20 8s-20-2-20-8c0-5 3-9 7-12z',
-    'M23 20h18v4H23z',
+  thrown: [ // a grenade with its pin
+    'M27 13.500h10c6 2.6 9 7 9 12.5 0 7-6 12-14 12s-14-5-14-12c0-5.5 3-9.9 9-12.500zM20.5 23v1.700h23V23zM20.5 29v1.700h23V29z',
+    'M28 7h9v5h-9zM38.5 5.500H43L50 18l-2.8 1.800L40.5 9h-2z',
+    'M20.5 4a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2.400a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.200zM25.8 8h1.700v2h-1.700z',
   ],
 });
 
