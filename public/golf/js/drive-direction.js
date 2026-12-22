@@ -1,13 +1,13 @@
 // A driveway's path runs from the street to the garage or parking place: curb cuts, parked cars and pavement stations
 // all count from its first point. Some rows were written the other way round; this turns them, geometry unchanged.
 const CELL = 60, REACH = 40;
-const OPEN = new Set(['footway', 'path', 'steps', 'cycleway', 'track']);
+export const NOT_STREETS = new Set(['footway', 'path', 'steps', 'cycleway', 'track']);
 
 /** Distance (m) from a point to the edge of the nearest street, Infinity beyond REACH. */
 export function streetEdge(roads) {
   const grid = new Map(), key = (i, j) => i * 100003 + j;
   for (const r of roads) {
-    if (OPEN.has(r.kind) || !(r.pts?.length > 1)) continue;
+    if (NOT_STREETS.has(r.kind) || !(r.pts?.length > 1)) continue;
     for (let i = 0; i + 1 < r.pts.length; i++) {
       const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], seg = [ax, az, bx, bz, r.width / 2];
       for (let u = Math.floor((Math.min(ax, bx) - REACH) / CELL); u <= Math.floor((Math.max(ax, bx) + REACH) / CELL); u++)

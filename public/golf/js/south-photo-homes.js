@@ -351,8 +351,8 @@ block('Williams Street',[-4.36,2791.37],[
 ]);
 block('Williams Street',[-4.96,2822.01],[
   [566443243,[1393,1395,1396],{
-    style:cottage('#89907d','#847966','#e1dfd6'),fit:{floor:235.16,foundation:{height:.62,colour:'#8f877b'}},
-    add:[slider('front',.163,1.19,'#d6d4c9'),door(.399,'#5d563c',.55),lamp(.471),sash(.786,1.53,cream,.68,1.38),
+    style:cottage('#8b99aa','#80776c','#e9e8e2'),fit:{floor:235.16,foundation:{height:.62,colour:'#8f877b'}},
+    add:[{kind:'window',style:'bay',face:'left',u:.42,w:2.3,h:1.6,y:.8},sash(.75,.9,null,.7,1.6,'left'),slider('front',.163,1.19,'#d6d4c9'),door(.399,'#5d563c',.55),lamp(.471),sash(.786,1.53,cream,.68,1.38),
       porch(.027,.558,2.24,'shed',3,{postColour:'#e4dccc',postWidth:.114,skirt:'lattice',deckColour:'#80604b',
         chairs:[{at:.216,out:1.12}]}),drain(.93)],
     driveway:drive([[-1.46,2830.93],[11.1,2830.91],[26.9,2830.56]],[4.62,3.28,3.03]),

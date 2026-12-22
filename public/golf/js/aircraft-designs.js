@@ -144,7 +144,7 @@ const SKY_PANES = [
   [[-0.302, 0.23], [-0.314, 0.814], [0.15, 0.795], [0.345, 0.675], [0.54, 0.415], [0.52, 0.229]],
   [[0.635, 0.25], [0.71, 0.6], [0.805, 0.61], [1.092, 0.365], [1.086, 0.259]],
 ];
-const SKY_SCREEN = [[-1.742, 1.001], [-1.735, 0.32], [-1.69, 0.265], [-1.645, 0.265], [-1.25, 0.835], [-1.225, 0.92], [-1.222, 1.001]];
+const SKY_SCREEN = [[-1.742, 1.001], [-1.735, 0.32], [-1.69, 0.265], [-1.645, 0.265], [-1.3, 0.79], [-1.215, 0.87], [-1.2, 1.001]];
 // Registration strokes: squared aircraft lettering traced from the side-on photograph.
 const LETTERS = [
   [[[0, 0], [0, 1], [0.65, 0], [0.65, 1]]],
@@ -600,7 +600,7 @@ function bubble(m, g, shape, z0, z1, tint, opacity, frame, seatZ, floor, bow) {
     for (const z of bow) { shape(z, r); const [w, y, , h] = r, n = m.pick(18, 8); m.grid(n + 1, 2, (i, j) => { const a = (Math.PI * i) / n, q = 1.012; return [Math.cos(a) * w * q, y + Math.sin(a) * h * q, z + (j ? 0.035 : -0.035)]; }, frame, { out: 'away' }); }
     for (const s of [-1, 1]) m.grid(m.pick(20, 8), 2, (i, j) => { const z = z0 + ((z1 - z0) * i) / (m.pick(20, 8) - 1); shape(z, r); return [s * (r[0] * 1.02 + 0.006), r[1] + (j ? 0.035 : -0.05), z]; }, frame, { out: [s, 0, 0] });
   });
-  m.with({ finish: F.MATTE, panel: 0, ao: 0.55 }, () => {
+  m.with({ part: PART.DECK, finish: F.MATTE, panel: 0, ao: 0.55 }, () => { // makes room for the detailed cockpit (aircraft-cockpit.js)
     shape((z0 + z1) / 2, r);
     const half = r[0] * 0.92, sill = r[1] - 0.02;
     for (const s of [-1, 1]) m.flat([[s * half * 0.55, floor + 0.3, z0 + 0.35], [s * half, floor + 0.3, z1 - 0.3], [s * half, sill, z1 - 0.3], [s * half * 0.62, sill, z0 + 0.35]], panelGrey, [-s, 0, 0]);
@@ -682,7 +682,7 @@ const wingDepth = smoothTable([[0, 0.72], [4.16, 0.62], [8.42, 0.44], [12.42, 0.
 function wingSkin(x, z, side) {
   const [H] = wingDepth(x), ahead = Math.max(0, z - along(x, 1)), behind = Math.max(0, along(x, 2) - z);
   const g = (1 - (1 - Math.min(1, ahead / (H * 5.5))) ** 2) ** 0.62, h = 1 - (1 - Math.min(1, behind / (H * 7))) ** 1.7;
-  let y = H * (side > 0 ? 1.1 : 0.78) * g * h;
+  let y = H * (side > 0 ? 1.1 : 0.66) * g * h; // a flat belly, clear of a walking head outside the solid boxes (airport-solids.js)
   if (side > 0) y += (1.12 * bell(x / 3.3) * bell((z + 3.4) / 5.9) + 0.3 * bell(x / 1.5) * bell((z + 5.6) / 2.4) + 0.72 * bell((x - 3.5) / 1.9) * bell((z + 0.5) / 4.1)) * Math.min(1, h * 1.2);
   return 2.2 - 0.004 * x + side * y;
 }
