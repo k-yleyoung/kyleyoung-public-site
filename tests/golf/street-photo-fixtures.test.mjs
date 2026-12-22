@@ -9,8 +9,10 @@ import { drawnRoads } from '../../public/golf/js/roads.js';
 import { collisionBuildings } from '../../public/golf/js/simpson-pavilions.js';
 import { PHOTO_SOURCE } from '../../public/golf/js/street-photo-fixtures.js';
 import * as rows from '../../public/golf/js/street-photo-rows.js';
+import { PHOTO_FLAGPOLES, PHOTO_SHEDS } from '../../public/golf/js/street-photo-sheds.js';
 import { buildStreetItems, planStreets, roadIndex } from '../../public/golf/js/streetkit.js';
-import { poleSpans } from '../../public/golf/js/utility-lines.js';
+import { poleSpans, surveySamples } from '../../public/golf/js/utility-lines.js';
+import { UTILITY_SURVEY } from '../../public/golf/js/utility-survey.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -90,6 +92,40 @@ test('fences and walls stop a car or a person, and leave walks and drives open',
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
     assert.ok(solids.some(s => s.id === id && s.poly.length === 4 && s.poly.every(q => Math.hypot(q[0] - mx, q[1] - mz) < 30) &&
       s.poly.some((q, i) => { const r = s.poly[(i + 1) % 4]; return (q[0] - mx) * (r[0] - mx) + (q[1] - mz) * (r[1] - mz) < open; })), `${photo} is solid`);
+  }
+});
+
+test('no planned pole is left where a photo shows a street without one', () => {
+  const roads = drawnRoads(world.course), none = new Set(UTILITY_SURVEY.filter(r => r[4] === 'A' || r[4] === '0').map(r => r[0]));
+  const planned = items.filter(i => i.type === 'pole' && i.source === 'utility-lines' && i.survey !== PHOTO_SOURCE);
+  assert.ok(planned.length > 600 && none.size > 200);
+  const left = [];
+  for (const s of surveySamples(roads, nearest)) if (none.has(s.photo) && s.road) {
+    for (const p of planned) if (p.road === s.road.id && Math.hypot(p.x - s.x, p.z - s.z) < 24) left.push(`${s.photo} ${p.street} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+  }
+  assert.deepEqual(left, []);
+  // Beside a measured pole the plan adds none of its own.
+  for (const p of poles) for (const q of planned) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 6, `${where(p)} beside ${q.x},${q.z}`);
+});
+
+test('photographed sheds and carports stand on their own ground and are solid', () => {
+  const solids = collisionBuildings(world.course.buildings);
+  for (const { id, kind, photo, rect: [x0, z0, x1, z1] } of PHOTO_SHEDS) {
+    const b = world.course.buildings.find(o => o.id === id), at = `${photo} ${id}`;
+    assert.equal(b?.kind, kind, at);
+    assert.ok(b.fit?.streetReference?.views.includes(photo) && b.fit.parts.length === 1, at);
+    const corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [(x0 + x1) / 2, (z0 + z1) / 2]];
+    for (const [x, z] of corners) assert.notEqual(world.streetSurfaceAt(x, z), SURFACE.ROAD, at);
+    for (const o of world.course.buildings) if (o !== b) {
+      assert.ok(!o.poly?.some(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1), `${at} over ${o.id}`);
+    }
+    // The floor meets the ground: no corner more than half a metre above or below it.
+    for (const [x, z] of corners) assert.ok(Math.abs(world.heightAt(x, z) - b.fit.parts[0].datum) < .7, at);
+    if (kind === 'carport') assert.ok(b.coverPosts.length >= 6 && b.coverPosts.every(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1), at);
+    assert.equal(solids.filter(s => s.id === id).length, kind === 'carport' ? b.coverPosts.length : 1, `${at} is solid`);
+  }
+  for (const [id, photo] of PHOTO_FLAGPOLES) {
+    assert.ok(world.course.buildings.find(b => b.id === id)?.fit?.planting?.some(p => p.kind === 'flagpole' && p.photo === photo), String(photo));
   }
 });
 

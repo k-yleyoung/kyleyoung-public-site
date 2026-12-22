@@ -3,6 +3,7 @@
 // `course.surveyedStreetProps` and the yard features of the house beside it, so it is drawn in the tile's one street
 // mesh and breaks, falls and blocks the way the same things do elsewhere. streetscape-photo-fixtures.js calls this
 // from its finish(), after the earlier fits it must leave alone.
+import { withPhotoSheds } from './street-photo-sheds.js';
 import { PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_NAME_POSTS, PHOTO_POLES,
   PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
@@ -113,6 +114,7 @@ export function applyStreetPhotos(course) {
     road.bladePosts = [...(road.bladePosts ?? [null, null])];
     road.bladePosts[road.a === junction ? 0 : 1] = [x, z];
   }
+  course.buildings = withPhotoSheds(course.buildings);
   const yards = photoYards(), bare = new Set(NO_KERB_MAILBOX.map(([id]) => id));
   if (!yards.size && !bare.size) return;
   course.buildings = course.buildings.map(b => {
