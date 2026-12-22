@@ -189,12 +189,14 @@ function picture(kind) {
 
 /** The printed sheet of one room: cells painted once, found again by key. */
 export class Print {
-  constructor() {
+  /** `tall`: twice the height, for shops with many kinds of stock. */
+  constructor(tall = false) {
+    this.high = tall ? 2 * SIDE : SIDE;
     this.cells = new Map();
     this.x = 0; this.y = 0; this.row = 0;
     if (typeof document !== 'undefined') {
       this.canvas = document.createElement('canvas');
-      this.canvas.width = this.canvas.height = SIDE;
+      this.canvas.width = SIDE; this.canvas.height = this.high;
       this.g = this.canvas.getContext('2d');
     }
     this.white = this.cell('white', 24, 24, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 24, 24); }, -8);
@@ -206,7 +208,7 @@ export class Print {
     if (known) return known;
     const out = Math.max(0, pad), W = w + 2 * out + 2, H = h + 2 * out + 2;
     if (this.x + W > SIDE) { this.x = 0; this.y += this.row; this.row = 0; }
-    if (this.y + H > SIDE) return this.cells.get('white') ?? [0, 0, 1, 1]; // the sheet is full: plain colour
+    if (this.y + H > this.high) return this.cells.get('white') ?? [0, 0, 1, 1]; // the sheet is full: plain colour
     const x = this.x + out + 1, y = this.y + out + 1, g = this.g;
     this.x += W; this.row = Math.max(this.row, H);
     if (g) {
@@ -215,7 +217,7 @@ export class Print {
       g.restore();
     }
     const inset = pad < 0 ? -pad : pad ? 0 : 0.5;
-    const uv = [(x + inset) / SIDE, 1 - (y + h - inset) / SIDE, (x + w - inset) / SIDE, 1 - (y + inset) / SIDE];
+    const uv = [(x + inset) / SIDE, 1 - (y + h - inset) / this.high, (x + w - inset) / SIDE, 1 - (y + inset) / this.high];
     this.cells.set(key, uv);
     return uv;
   }

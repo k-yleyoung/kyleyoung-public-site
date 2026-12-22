@@ -59,7 +59,7 @@ const LEGACY_LOOK = { rack: 'gondola', fridge: 'cooler', counter: 'till', booth:
  */
 export function buildPlace(layout, around = {}, legacy = {}) {
   const place = layout.place, H = layout.wallHeight ?? CUT, night = Math.min(1, Math.max(0, around?.night ?? 0));
-  const print = new Print();
+  const print = new Print(layout.props.some((p) => p.look === 'gondola' || p.look === 'cooler'));
   const m = new RoomMesher(print), over = new RoomMesher(print), glow = new RoomMesher(print), overGlow = new RoomMesher(print);
   // Work in the canonical frame (front wall at -z), turned to the building by Q.
   const Q = Math.round((layout.entry[2] - Math.PI) / (Math.PI / 2)) * Math.PI / 2, qc = Math.round(Math.cos(Q)), qs = Math.round(Math.sin(Q));
@@ -88,7 +88,8 @@ export function buildPlace(layout, around = {}, legacy = {}) {
   home();
 
   const plan = lightPlan(rooms, fins.map((f) => f.ceiling ?? 'grid'));
-  drawFittings(over, overGlow, plan, H);
+  // A raised tray is lit by the crown hung in it: no panels float in its opening.
+  drawFittings(over, overGlow, plan.filter((q) => { const r = rooms[q.room]; return fins[q.room].ceiling !== 'tray' || Math.abs(q.x - r.x) > r.w * 0.26 + q.w / 2 || Math.abs(q.z - r.z) > r.d * 0.26 + q.d / 2; }), H);
   const placed = (q) => ({ ...q, x: q.x * qc - q.z * qs, z: q.x * qs + q.z * qc }), facing = (q) => ({ ...placed(q), fx: q.fx * qc - q.fz * qs, fz: q.fx * qs + q.fz * qc });
   const lights = plan.map(placed), day = panes.map(facing), light = { fill: place.finish.ceiling === 'black' ? 0.4 : 0.57, day: 1 - night };
   bakeFittings(m, lights, H, day, light);
@@ -210,11 +211,12 @@ function ceilings({ rooms, fins, over, overGlow, H }) {
     }
     if (kind === 'black') { lay('plain', 0x232426); over.beam([r.x - r.w * 0.22, H - 0.36, z0 + 0.2], [r.x - r.w * 0.22, H - 0.36, z0 + r.d - 0.2], 0.17, 0.17, 0x9da2a5, 10); for (const k of [0.1, 0.3]) over.beam([x0 + 0.1, H - 0.12, z0 + r.d * k], [x0 + r.w - 0.1, H - 0.12, z0 + r.d * k], 0.03, 0.03, 0x3a3d40, 5); return; }
     if (kind === 'tray' && r.w > 6 && r.d > 6) {
-      // A raised tray with a red and green cove and a round wooden ring, as over the China Garden buffet.
+      // A raised tray with a red and green cove and a stepped wooden octagon hung in it, as over the China Garden buffet.
       const a = r.w * 0.24, b = r.w * 0.76, c = r.d * 0.24, d = r.d * 0.74, up = 0.42, [red, green] = f.cove ?? [0xc8323a, 0x2f8f5e];
       lay('drop', 0xf3f1e9, [[a, b, c, d]]); over.quad([x0 + a, H + up, z0 + c], [x0 + b, H + up, z0 + c], [x0 + b, H + up, z0 + d], [x0 + a, H + up, z0 + d], 0xf6efe0, down);
       for (const [p, q, n, hex] of [[[a, c], [b, c], [0, 0, 1], red], [[a, d], [b, d], [0, 0, -1], red], [[a, c], [a, d], [1, 0, 0], green], [[b, c], [b, d], [-1, 0, 0], green]]) { over.quad([x0 + p[0], H, z0 + p[1]], [x0 + q[0], H, z0 + q[1]], [x0 + q[0], H + up, z0 + q[1]], [x0 + p[0], H + up, z0 + p[1]], 0xf0e6d0, n); overGlow.quad([x0 + p[0] + n[0] * 0.03, H + up - 0.13, z0 + p[1] + n[2] * 0.03], [x0 + q[0] + n[0] * 0.03, H + up - 0.13, z0 + q[1] + n[2] * 0.03], [x0 + q[0] + n[0] * 0.03, H + up - 0.02, z0 + q[1] + n[2] * 0.03], [x0 + p[0] + n[0] * 0.03, H + up - 0.02, z0 + p[1] + n[2] * 0.03], hex, n); }
-      const R = Math.min(b - a, d - c) * 0.33, cx = x0 + (a + b) / 2, cz = z0 + (c + d) / 2; for (let k = 0; k < 20; k++) { const t = k * Math.PI / 10, s = t + Math.PI / 10; over.beam([cx + Math.cos(t) * R, H + up - 0.06, cz + Math.sin(t) * R], [cx + Math.cos(s) * R, H + up - 0.06, cz + Math.sin(s) * R], 0.07, 0.07, 0x7a4522, 5); }
+      const R = Math.min(b - a, d - c) * 0.4, cx = x0 + (a + b) / 2, cz = z0 + (c + d) / 2, step = (r0, r1, y0, y1, hex, to = over) => to.beam([cx, H + y0, cz], [cx, H + y1, cz], r0, r1, hex, 8, true);
+      step(R, R, up, up - 0.2, 0x7a4522); step(R * 0.86, R * 0.86, up - 0.2, up - 0.4, 0x6a3a1c); step(R * 0.62, R * 0.62, up - 0.4, up - 0.43, 0xc9a56a); for (let k = 0; k < 8; k++) { const t = (k + 0.5) * Math.PI / 4; overGlow.box(0.16, 0.02, 0.16, cx + Math.cos(t) * R * 0.74, H + up - 0.41, cz + Math.sin(t) * R * 0.74, 0xffe9bd); }
       return;
     }
     lay('drop', 0xf6f5f0);
@@ -270,10 +272,13 @@ function dress(S) {
   });
   // Aisle signs over the shelving of the bigger stores.
   if (H > 3 && place.goods) for (const p of props) if (p.look === 'gondola' && Math.max(p.w, p.d) > 2.4 && Math.min(p.w, p.d) > 0.7) over.within(p.x, p.z, p.rot + Math.PI / 2, () => {
-    const uv = print.sign(GOODS[p.goods]?.title ?? 'GROCERY', { bg: css(place.finish.accent ?? 0x1f4f7a), aspect: 4.2 }), y = Math.min(H - 0.7, 3.05); for (const f of ['f', 'b']) over.face(0, y, f === 'f' ? -0.012 : 0.012, 1.3, 0.31, uv, f, 0xffffff); for (const s of [-1, 1]) over.beam([s * 0.55, y + 0.15, 0], [s * 0.55, H, 0], 0.006, 0.006, 0x8b9093, 4);
+    const uv = print.sign(GOODS[p.goods]?.title ?? 'GROCERY', { bg: p.dark ? '#26292c' : css(place.finish.accent ?? 0x1f4f7a), aspect: 4.2 }), y = Math.min(H - 0.7, 3.05), L = Math.max(p.w, p.d);
+    if (p.dark) for (const [k, s] of [[0, -1], [1, 1]]) { const deal = DEALS[(Math.round(p.x * 3 + p.z) + k + 40) % DEALS.length], card = print.sign(deal, { bg: '#f7dd2f', fg: '#c5221c', aspect: 0.86 }), z = s * L * 0.3; for (const f of ['f', 'b']) over.face(s * 0.78, 2.78, z + (f === 'f' ? -0.012 : 0.012), 0.52, 0.6, card, f); over.beam([s * 0.78, 3.08, z], [s * 0.78, H, z], 0.005, 0.005, 0x8b9093, 4); }
+    for (const f of ['f', 'b']) over.face(0, y, f === 'f' ? -0.012 : 0.012, 1.3, 0.31, uv, f, 0xffffff); for (const s of [-1, 1]) over.beam([s * 0.55, y + 0.15, 0], [s * 0.55, H, 0], 0.006, 0.006, 0x8b9093, 4);
   });
   if (panes.length && ['gifts', 'antiques', 'cafe', 'donuts', 'mall', 'boutique', 'barber', 'salon', 'fuel', 'grill'].includes(place.key)) { const p = panes[panes.length - 1]; glow.box(0.52, 0.02, 0.03, p.x, 2.02, p.z + 0.12, 0xff6a4a); glow.box(0.52, 0.02, 0.03, p.x, 1.76, p.z + 0.12, 0x5aa8ff); glow.face(p.x, 1.89, p.z + 0.12, 0.46, 0.2, print.sign('NEPO', { bg: '#2a1512', fg: '#ff8a68', aspect: 2.3 }), 'b'); }
 }
+const DEALS = ['SAVE\n2.26', '2 FOR\n$5', 'LOW\n1.09', 'SAVE\n1.29', '3 FOR\n$4'];
 const MENUS = {
   mexican: { title: 'LUNCH SPECIALS', accent: '#e0b63c', bg: '#3a1c16', rows: [['Fajitas', '$13'], ['Tacos (3)', '$9'], ['Burrito verde', '$10'], ['Chips & salsa', '$4'], ['Enchiladas', '$11'], ['Quesadilla', '$8'], ['Horchata', '$3']] },
   buffet: { title: 'BUFFET', accent: '#e0b63c', bg: '#4a161a', rows: [['Lunch', '$11'], ['Dinner', '$14'], ['Sweet & sour', '$9'], ['Egg roll', '$2'], ['Lo mein', '$8'], ['Hot tea', '$2'], ['To go box', '$8']] },
