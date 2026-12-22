@@ -3,6 +3,10 @@
 // and thirty people that cost more than the simulation itself. So each family is made with every property it will ever
 // have, `undefined` until used, and nothing is deleted from it.
 
+// The samples below are kept: the engine forgets a property list that no object has any more, and the first cars and
+// people come long after loading.
+const settled = [];
+
 /**
  * Store a fraction in every number of one throwaway object, so the engine keeps the family's numbers as fractions from
  * the start instead of finding out in the middle of a drive.
@@ -11,6 +15,7 @@
  */
 export function settleShape(sample, whole = []) {
   for (const k of Object.keys(sample)) if (typeof sample[k] === 'number' && !whole.includes(k)) sample[k] = 0.5;
+  settled.push(sample);
 }
 
 /**

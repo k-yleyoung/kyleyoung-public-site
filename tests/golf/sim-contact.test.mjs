@@ -1,6 +1,7 @@
 // The shortcuts of the per-frame simulation change nothing: ground looked over once gives the contacts the full
 // sampling gives, walls that come back are met again, and cars and people keep one property list all their life.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { newVehicle, overlaps, repairTyres, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { DestructionState } from '../../public/golf/js/destruct-state.js';
@@ -129,4 +130,16 @@ test('the quick hypot is Math.hypot to the last bit, at any size and for what is
     if (!Object.is(hypot(x, y), Math.hypot(x, y))) assert.fail(`hypot(${x}, ${y})`);
     if (!Object.is(hypot3(x, y, z), Math.hypot(x, y, z))) assert.fail(`hypot3(${x}, ${y}, ${z})`);
   }
+});
+
+test('the engine still knows the shape of a car made long after loading', () => {
+  // A child process, because asking the engine what it remembers needs two of its switches.
+  const code = `const { newVehicle } = await import(${JSON.stringify(new URL('../../public/golf/js/vehicle.js', import.meta.url).href)});
+    gc(); gc();
+    const [a, b] = [1, 2].map((id) => newVehicle('car', [id, 0], 0, { id }));
+    b.lat = .3; b.health = 99.5; b.y = 200.5;
+    console.log(%HaveSameMap(a, b));`;
+  const out = execFileSync(process.execPath, ['--expose-gc', '--allow-natives-syntax', '--import', new URL('./three-register.mjs', import.meta.url).href,
+    '--input-type=module', '-e', code], { encoding: 'utf8' });
+  assert.equal(out.trim(), 'true');
 });
