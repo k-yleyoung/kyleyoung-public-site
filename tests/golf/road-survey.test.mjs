@@ -6,7 +6,9 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { GRAVEL_LOTS, gravelLotPavement } from '../../public/golf/js/gravel-lots.js';
 import { MAT_ROAD_GLSL } from '../../public/golf/js/mat-road.js';
 import { ROAD_SURVEY, surveyRoads, withRoadSurvey } from '../../public/golf/js/road-survey.js';
+import { GeoBuffer } from '../../public/golf/js/houses.js';
 import { buildRoads, drawnRoads, hasSewers, pavementSections, styleOf, surfaceOf } from '../../public/golf/js/roads.js';
+import { buildStreetItems, planStreets } from '../../public/golf/js/streetkit.js';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -41,7 +43,7 @@ test('the survey covers at least 40 streets, each with photo evidence and known 
     assert.ok(record.markings || record.surface || record.kerb, record.street);
     if (record.markings) assert.ok(['none', 'centre', 'rural'].includes(record.markings), record.street);
     if (record.surface) assert.ok(['asphalt', 'concrete', 'chipseal', 'gravel', 'brick'].includes(record.surface), record.street);
-    if (record.kerb) assert.ok(['none', 'square', 'roll'].includes(record.kerb), record.street);
+    if (record.kerb) assert.ok(['none', 'square', 'roll', 'low'].includes(record.kerb), record.street);
     // Every surveyed way is in the city.
     assert.ok(record.ids.every(id => segments(id).length), record.street);
   }
@@ -125,9 +127,9 @@ test('photo-surveyed streets lose the centre line and take their paving in the c
     assert.equal(road.surface, 'concrete', `${road.name} at ${x},${z}`);
     assert.equal(road.kerb, 'square', `${road.name} at ${x},${z}`);
   }
-  // Ryan Lane is concrete without kerbs; the gravel blocks of Liberia and Church Streets.
+  // Ryan Lane is concrete with a kerb (photos 0203 and 0324 look straight at it); the gravel blocks of Liberia and Church Streets.
   assert.equal(nearest(18569284, 722, 2966.5).surface, 'concrete');
-  assert.equal(nearest(18569284, 722, 2966.5).kerb, 'none');
+  assert.equal(nearest(18569284, 722, 2966.5).kerb, 'square');
   assert.equal(nearest(18569335, 469, 2700).surface, 'gravel');
   assert.equal(nearest(18569919, 529, 2262).surface, 'gravel'); // Slack Street below 2nd, photos 0726 and 5534
   assert.equal(nearest(18569246, 298.5, 2715).surface, 'gravel');
@@ -167,4 +169,30 @@ test('gravel lots are real outlines off the buildings, driveable and grip as pat
   withRoadSurvey(course);
   assert.equal(course.roads[0].markings, 'none');
   assert.equal(course.features.surveyedPavement.length, GRAVEL_LOTS.length);
+});
+
+test('kerbs stand where the photos show them, block by block, and nowhere else', () => {
+  // [way, x, z, kerb, photo]
+  for (const [id, x, z, kerb, photo] of [
+    [845498153, -1027, 2181, 'square', 5263], [845498153, -920, 2179, 'square', 4986], // 3rd Street west
+    [550186380, -528, 1553, 'low', 4544], [550186380, -1026, 1565, 'square', 4777], [550186381, -1159, 1569, 'none', 5153], // Calhoun
+    [18570239, -268, 1645, 'square', 4632], [18570239, -588, 1647, 'none', 5230], [18570240, -1431, 1682, 'roll', 5240], // Webster
+    [199073874, -267, 1741, 'square', 4692], [845498160, -588, 1745, 'none', 5288], // Jackson
+    [550186374, -548, 1361, 'square', 4566], [550186375, 408, 1345, 'square', 5527], [550186574, 1200, 1335, 'none', 5462], // Polk
+    [18569507, 50, 1938, 'square', 4802], [18570366, -555, 845, 'none', 5716], [18569633, -780, 544, 'none', 5713], [18570074, -60, 325, 'none', 5799],
+  ]) assert.equal(nearest(id, x, z).kerb, kerb, `photo ${photo} at ${x},${z}`);
+  // A worn kerb stands a few centimetres above the asphalt, a whole one fifteen.
+  const heights = ['low', 'square'].map(kerb => {
+    const flat = { heightAt: () => 0, surfaceAt: () => 0, course: { buildings: [], junctions: [], roads: [{ id: 1, kind: 'residential', name: 'Street', width: 7, kerb, sidewalk: 'none', a: -1, b: -1, pts: [[0, 0], [40, 0]] }] } };
+    const kerbs = planStreets(flat, () => 'tile').get('tile').filter(item => item.type === 'kerb'), buf = new GeoBuffer();
+    buildStreetItems(buf, flat, kerbs);
+    return Math.max(...buf.pos.filter((_, i) => i % 3 === 1));
+  });
+  assert.ok(heights[0] > .1 && heights[0] < .15 && heights[1] > .2, heights.join());
+});
+
+test('West Polk is as wide as the orthophoto shows, on the ground as well as in the picture', () => {
+  const polk = segments(550186374);
+  assert.ok(polk.length >= 15 && polk.every(road => road.width === 7.8 && road.oneway), `${polk.length} blocks`);
+  for (const [x, z] of [[-880, 1369.5], [-454, 1358.7], [-22.8, 1350]]) for (const side of [-3.3, 0, 3.3]) assert.equal(world.surfaceAt(x, z + side), SURFACE.ROAD, `${x},${z + side}`);
 });

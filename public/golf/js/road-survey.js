@@ -10,11 +10,12 @@
 //   markings  'none' | 'centre' (double yellow) | 'rural' (double yellow and white edge lines)
 //   surface   'asphalt' | 'concrete' | 'chipseal' | 'gravel' | 'brick'
 //   until     [x, z] where the surveyed surface ends, counted from the road's first point; the rest keeps its own
-//   kerb      'none' | 'square' | 'roll'
+//   kerb      'none' | 'square' | 'roll' | 'low' (a worn square kerb, a few centimetres high)
 //   override  fields to set even where an earlier block survey already set the markings
 //             (those surveys are more detailed, so they keep precedence otherwise)
 //   photos    reference photos that show the finish
 import { gravelLotPavement } from './gravel-lots.js';
+import { KERB_SURVEY } from './kerb-survey.js';
 import { toneRoads } from './road-tones.js';
 import { surveyLanes } from './street-lanes.js';
 
@@ -168,10 +169,12 @@ export const ROAD_SURVEY = [
     ['Green Street', 18569742, [-193.7, 3394.7], [1472, 1762]],
     ['Harvest Drive', 1252109992, [768.3, -1642.6], [4114, 508]],
   ].map(([street, id, point, photos]) => ({ street, ids: [id], at: [point], markings: 'none', surface: 'asphalt', kerb: 'none', photos })),
+  // ----- Kerbs of the other streets, block by block (22 December 2026) -----
+  ...KERB_SURVEY,
 ];
 
 const MARKINGS = { none: 'none', centre: 'two-lane', rural: 'rural-two-lane' };
-const KERBS = new Set(['none', 'square', 'roll']);
+const KERBS = new Set(['none', 'square', 'roll', 'low']);
 
 function distanceToRoad(pts, x, z) {
   let best = Infinity;

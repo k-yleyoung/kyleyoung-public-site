@@ -454,7 +454,7 @@ export function planStreets(world, keyOf) {
           return !leavesThisSide;
         });
         if (!sides.length) continue;
-        const profile = { type: 'kerb', half, roll: kerb === 'roll', gutter: part.gutter };
+        const profile = { type: 'kerb', half, roll: kerb === 'roll', low: kerb === 'low', gutter: part.gutter };
         if (!mouths) {
           add({ ...profile, x, z, a: [ax, az], b: [bx, bz], sides });
           continue;
@@ -1231,7 +1231,7 @@ export function buildStreetItems(buf, world, items) {
         const [b1x, b1z] = p(bx, bz, normalB, outer(taperB));
         const ya = h(a0x, a0z) + 0.06;
         const yb = h(b0x, b0z) + 0.06;
-        const lift = it.roll ? 0.1 : 0.15;
+        const lift = it.roll ? 0.1 : it.low ? 0.07 : 0.15;
         if (it.gutter > 0) {
           const a2 = p(ax, az, normalA, (it.half - it.gutter) * side);
           const b2 = p(bx, bz, normalB, (it.half - it.gutter) * side);
