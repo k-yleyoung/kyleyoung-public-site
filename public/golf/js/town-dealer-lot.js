@@ -19,9 +19,11 @@ export function dealerLot(roam) {
     if (!world.inBounds(x, z) || world.waterAt(x, z) || env.blocked(x, z, 0.7)) continue;
     const b = { id: 'lot:dealer', kind: 'lot', venue: VENUES.dealer.type, venueName: 'Randy’s Auto Sales', poly: vacated?.poly ?? null };
     // The gravel, sheds, office, sign and Randy (town-dealer-yard.js), once the desk spot is chosen.
-    placeYard(roam, vacated?.poly);
+    const bay = placeYard(roam, vacated?.poly)?.plan.bay;
+    // Where cars arrive (town-life arrival); without it the marker would stand on the demonstrator.
+    const forecourt = bay && !env.blocked(bay.x, bay.z, 2.6) ? [bay.x, bay.z, Math.PI / 2] : null;
     // heading + π (the parking side, town-life parkingSpot) points east, into the lot.
-    return { b, key: 'dealer', x, z, heading: -Math.PI / 2, openAir: true, allowed: true, lot: true };
+    return { b, key: 'dealer', x, z, heading: -Math.PI / 2, openAir: true, allowed: true, lot: true, ...(forecourt ? { forecourt } : {}) };
   }
   return null;
 }
