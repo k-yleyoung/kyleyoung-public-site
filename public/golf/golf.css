@@ -882,7 +882,7 @@ body.touch .rh-street-name { font-size: 12px; line-height: 1.2; padding: 3px 5px
 .air-buttons .btn,.air-fleet .btn{pointer-events:auto;padding:7px 11px;font-size:13px}
 .air-buttons .btn[hidden],.air-instruments[hidden]{display:none}
 .air-hint{color:#e8c787;font-size:12px}
-.air-strip [hidden]{display:none}
+.air-strip[hidden],.air-strip [hidden],.air-choice[hidden]{display:none}
 .air-strip .air-task{display:block;color:#ffe1a1}
 .air-score{font-size:15px;font-weight:650}
 .air-runs.top strong,.air-strip .air-task.top{color:#ffd35c}

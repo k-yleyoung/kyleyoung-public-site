@@ -40,6 +40,7 @@ export class FlightRuns {
   step(dt, i) {
     const c = this.craft;
     if (!c) { if (this.run || this.open || this.panel) this.leave(); return i; }
+    if (this.open && i.pause) { this.hide(); return { ...i, pause: false }; } // Esc closes the list first
     if (this.r.paused || this.r.hud?.overlayOpen || i.pause) return i;
     if (this.wanted) { if (this.run || this.open) { this.leave(); this.r.hud?.toast?.('Challenges are off while the police are after you'); } return i; }
     const key = c.kind === 'heli' ? i.beams || (this.run && i.reload) : i.reload;
@@ -266,7 +267,9 @@ export class FlightRuns {
   /** The label on the next point: over it when it is in view, else at the edge it lies behind. */
   mark() {
     if (!globalThis.document) return;
-    const aim = this.busy && !this.open && this.craft ? this.run.aim : null;
+    const away = !!(this.r.paused || this.r.hud?.overlayOpen); // the pause menu has the screen to itself
+    for (const box of [this.panel, this.list]) if (box && box.hidden !== away) box.hidden = away;
+    const aim = this.busy && !this.open && !away && this.craft ? this.run.aim : null;
     if (!aim) { if (this.label && !this.label.hidden) this.label.hidden = true; return; }
     this.label ??= document.body.appendChild(h('div', { class: 'air-mark', 'aria-hidden': 'true' }, h('i'), h('span')));
     const { camera, world } = this.r, m = M, wide = innerWidth, tall = innerHeight;
