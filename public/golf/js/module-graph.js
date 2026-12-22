@@ -248,6 +248,7 @@ export const WORLD_MODULES = [
   'three/addons/three.core.js',
   './locust-murals.js',
   './hornets-tower.js',
+  './city-water-tower.js',
   './school-photo-fronts.js',
   './church-care-fronts.js',
   './jackson-street-fronts.js',

@@ -3,6 +3,7 @@
 // The measured outline, front, door and venue fields stay, so collision, jobs and ownership are untouched.
 import { frame, group, windowOn, doorOn, overheadOn, fpost, site, glass, wallPoly } from './corridor-photo-fronts.js';
 import { HORNETS_TOWER } from './hornets-tower.js';
+import { CITY_TOWER, cityTowerFoot } from './city-water-tower.js';
 import { fieldSchool, thirdStreetGym, classroomBlock, dickinsonSchool } from './school-photo-fronts.js';
 import { firstBaptist, morningside, careStore, columbanDetails } from './church-care-fronts.js';
 import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fronts.js';
@@ -439,7 +440,7 @@ function finish(course) {
   const library = course.buildings.findIndex(b => b?.id === 895386089 && b.fit?.outlineWalls && !b.fit.streetDetails);
   if (library >= 0) { const b = course.buildings[library]; course.buildings[library] = { ...b, fit: { ...b.fit, blankFaces: [...(b.fit.blankFaces ?? []), ...LIBRARY_BLANK], streetDetails: libraryRear() } };
     course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...LIBRARY_RETURNS]; }
-  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); });
+  course.buildings.forEach((b, i) => { if (SHOP_DETAILS.has(b?.id)) course.buildings[i] = shopDetails(b); else if (b?.id === CITY_TOWER.id) course.buildings[i] = cityTowerFoot(b); });
   const have = new Map(course.buildings.map(b => [b?.id, b]));
   for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
     if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
