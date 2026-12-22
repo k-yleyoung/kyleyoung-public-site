@@ -1156,6 +1156,72 @@ const MIDSIZE = derive(COMPACT, {
   },
 });
 
+// Toyota Corolla Hatchback: the compact nose and cabin shortened into a five-door hatch.
+const HATCHBACK = derive(COMPACT, {
+  name: 'hatchback', kind: 'car', L: 4.37, W: 1.79, H: 1.46,
+  axles: [-1.31, 1.33], arch: { r: 0.35, y: 0.325 }, tyre: { r: 0.318, w: 0.215 }, wheelStyle: 'split',
+  under: [[-2.17, 0.2], [-1.75, 0.16], [-1.05, 0.15], [1.02, 0.155], [1.75, 0.22], [2.17, 0.3]],
+  sill: [[-2.17, 0.27], [-1.05, 0.27], [1.02, 0.28], [2.17, 0.4]],
+  top: [[-2.05, 0.72], [-1.88, 0.77], [-1.62, 0.82], [-1.32, 0.865], [-1.04, 0.9], [-0.9, 0.92], [-0.85, 0.93],
+    [-0.54, 1.1], [-0.26, 1.27], [-0.04, 1.38], [0.16, 1.435], [0.4, 1.46], [0.72, 1.445], [1.14, 1.4],
+    [1.52, 1.32], [1.78, 1.18], [1.93, 1.07], [2.02, 1.0], [2.1, 0.95]],
+  belt: [[-0.88, 0.93], [0.9, 1.0], [1.82, 1.1]],
+  cowl: -0.88, roofFront: 0.04, roofRear: 1.7, deck: null, hatch: true,
+  tumble: 0.42, taper: [0.16, 0.11],
+  rear: { r: 0.14, ry: 0.48, bow: 0.06, cy: 0.7, blend: 0.45, rows: [0.3, 0.31, 0.44, 0.62, 0.8, 0.93],
+    rake: [0.15, 0.13, 0.09, 0.055, 0.025, 0.008, 0, 0.005, 0.02, 0.045, 0.07, 0.08, 0.085, 0.085],
+    bands: [UNDER, BLACK, BLACK, BLACK, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT, PAINT] },
+  windows: [[-0.84, 0.02, 'front'], [0.1, 0.82, 'rear'], [0.9, 1.62, 'quarter']],
+  doors: [[-0.9, 0.04], [0.047, 0.98]],
+  sunroof: null,
+  seats: { ...COMPACT.seats, front: 0.05, rear: 0.86 },
+  look: {
+    ...COMPACT.look,
+    tail: [[0.46, 0.86], [0.8, 0.86], [0.79, 0.98], [0.42, 0.99]],
+    tailWrap: [[1.86, 0.86], [2.05, 0.86], [2.04, 0.98], [1.88, 0.99]],
+    tailBar: [-0.38, 0.38, 0.948, 0.962],
+    reverse: [0.52, 0.64, 0.79, 0.82],
+    rearLower: [[-0.62, 0.24], [0.62, 0.24], [0.66, 0.33], [-0.66, 0.33]],
+    trunk: [-0.48, 0.48, 0.62, 0.92],
+    pipes: [-0.5], reflectors: [0.72, 0.4], chmsl: ['rear', 1.1],
+    rearWiper: [1.05, 1.13],
+    side: { ...COMPACT.look.side, mirror: { at: [0.84, 0.98, -0.78], size: [0.17, 0.11, 0.07] }, handles: [[-0.2, 0.9], [0.72, 0.94]], fuel: [1.32, 0.9], fin: 0.76 },
+  },
+});
+
+// Tesla Model 3: the midsize sedan shortened around a smooth, grille-free nose and a glass roof.
+const EVSEDAN = derive(MIDSIZE, {
+  name: 'evsedan', kind: 'car', L: 4.72, W: 1.85, H: 1.44,
+  axles: [-1.42, 1.46], arch: { r: 0.365, y: 0.34 }, tyre: { r: 0.333, w: 0.235 }, wheelStyle: 'sport',
+  under: [[-2.36, 0.2], [-1.9, 0.16], [-1.1, 0.15], [1.05, 0.155], [1.8, 0.22], [2.36, 0.3]],
+  sill: [[-2.36, 0.27], [-1.1, 0.27], [1.05, 0.28], [2.36, 0.4]],
+  top: [[-2.21, 0.7], [-2.02, 0.76], [-1.78, 0.81], [-1.45, 0.855], [-1.16, 0.89], [-0.95, 0.91], [-0.9, 0.92],
+    [-0.58, 1.1], [-0.28, 1.27], [-0.06, 1.37], [0.16, 1.425], [0.44, 1.44], [0.72, 1.42], [0.94, 1.38],
+    [1.18, 1.28], [1.44, 1.16], [1.7, 1.07], [1.82, 1.05], [2.04, 1.045], [2.21, 1.02]],
+  belt: [[-0.93, 0.92], [0.95, 0.99], [1.78, 1.04]],
+  cowl: -0.92, roofFront: 0.02, roofRear: 0.96, deck: 1.78,
+  windows: [[-0.88, 0.0, 'front'], [0.08, 0.86, 'rear'], [0.94, 1.22, 'quarter']],
+  doors: [[-0.95, 0.04], [0.047, 1.04]],
+  sunroof: [0.02, 0.66],
+  seats: { ...MIDSIZE.seats, front: 0.04, rear: 0.94 },
+  look: {
+    ...MIDSIZE.look,
+    head: [[0.43, 0.63], [0.84, 0.655], [0.84, 0.71], [0.5, 0.69]],
+    drl: [[0.5, 0.682], [0.83, 0.704], [0.83, 0.712], [0.5, 0.69]],
+    headWrap: [[-2.2, 0.66], [-2.04, 0.672], [-2.02, 0.712], [-2.18, 0.714]],
+    grilles: [{ shape: [[-0.56, 0.27], [0.56, 0.27], [0.46, 0.46], [-0.46, 0.46]], n: 8, surround: BLACK }],
+    plate: [0.36, 0.72, 0.02],
+    tail: [[0.42, 0.8], [0.84, 0.79], [0.83, 0.89], [0.36, 0.905]],
+    tailWrap: [[2.02, 0.79], [2.22, 0.795], [2.22, 0.89], [2.06, 0.895]],
+    tailBar: [-0.36, 0.36, 0.875, 0.89],
+    reverse: [0.48, 0.6, 0.8, 0.825],
+    rearLower: [[-0.66, 0.24], [0.66, 0.24], [0.7, 0.34], [-0.7, 0.34]],
+    trunk: [-0.52, 0.52, 0.64, 0.925],
+    pipes: [], reflectors: [0.72, 0.4], chmsl: ['top', 1.08],
+    side: { ...MIDSIZE.look.side, mirror: { at: [0.88, 0.975, -0.82], size: [0.17, 0.11, 0.07] }, handles: [[-0.16, 0.9], [0.76, 0.925]], fuel: null, fin: 0.84 },
+  },
+});
+
 const SEDAN2000 = derive(LEGACY, {
   name: 'sedan2000', L: 4.85, W: 1.83, H: 1.46,
   axles: [-1.42, 1.34], arch: { r: 0.395, y: 0.34 }, tyre: { r: 0.338, w: 0.225 }, wheelStyle: 'hubcap',
@@ -1367,6 +1433,87 @@ const MINIVAN = derive(MIDSUV, {
       // The sliding door runs in a track along the quarter, under the glass.
       if (B.S.lod === 'near') decal(B, 'side', rectShape(0.66, 2.05, 1.065, 1.085), 8, 1, BLACK, 0.006, true);
     },
+  },
+});
+
+// Jeep Wrangler Unlimited Rubicon: a tall, boxy off-roader with flat glass, a seven-slot grille and big flares.
+const OFFROAD = derive(MIDSUV, {
+  name: 'offroad', kind: 'suv', L: 4.88, W: 1.9, H: 1.85,
+  axles: [-1.52, 1.49], arch: { r: 0.52, y: 0.47 }, tyre: { r: 0.415, w: 0.275 }, wheelStyle: 'offroad',
+  under: [[-2.44, 0.52], [-2.0, 0.4], [-1.5, 0.34], [1.45, 0.34], [2.0, 0.42], [2.44, 0.54]],
+  sill: [[-2.44, 0.6], [-1.4, 0.56], [1.4, 0.56], [2.44, 0.64]],
+  top: [[-2.34, 1.15], [-2.2, 1.19], [-1.9, 1.22], [-1.5, 1.24], [-1.24, 1.25], [-1.19, 1.26], [-1.13, 1.4], [-1.04, 1.66],
+    [-0.96, 1.78], [-0.8, 1.84], [0, 1.85], [1.5, 1.85], [2.15, 1.84], [2.33, 1.8], [2.4, 1.72]],
+  belt: [[-1.2, 1.25], [0.8, 1.27], [2.05, 1.31]],
+  crown: { hood: 0.035, screen: 0.05, roof: 0.05, back: 0.03 },
+  cowl: -1.21, roofFront: -0.96, roofRear: 2.25,
+  tumble: 0.08, taper: [0.07, 0], haunch: [0.004, 0], shoulder: 0.07, roofEdge: 0.05,
+  front: { r: 0.08, ry: 0.3, bow: 0.03, cy: 0.98, blend: 0.3, rows: [0.54, 0.55, 0.66, 0.86, 1.04, 1.17],
+    rake: [0.05, 0.04, 0.02, 0.01, 0.005, 0, 0, 0, 0.005, 0.015, 0.03, 0.04, 0.04, 0.04], bands: PAINT_BANDS(CLAD) },
+  rear: { r: 0.07, ry: 0.4, bow: 0.02, cy: 1.1, blend: 0.25, rows: [0.56, 0.57, 0.68, 0.84, 1.04, 1.18],
+    rake: [0.04, 0.035, 0.02, 0.01, 0.005, 0, 0, 0, 0.004, 0.015, 0.03, 0.045, 0.05, 0.05],
+    bands: [UNDER, CLAD, CLAD, CLAD, PAINT, PAINT, PAINT, PAINT, PAINT, GLASS, PAINT, PAINT, PAINT] },
+  windows: [[-1.16, -0.98, 'front'], [-0.9, 0.34, 'rear'], [0.42, 2.08, 'quarter']],
+  doors: [[-1.2, -0.92], [-0.913, 0.38]],
+  pillar: () => BLACK, frame: BLACK, beltTrim: BLACK, rocker: CLAD,
+  flare: { out: 0.04, width: 0.08, shade: BLACK },
+  sunroof: null,
+  seats: { front: -0.06, rear: 0.86, cushion: 0.76, floor: 0.58, half: 0.76 },
+  look: {
+    ...MIDSUV.look,
+    head: [[0.52, 0.95], [0.82, 0.95], [0.82, 1.08], [0.55, 1.08]],
+    drl: [[0.55, 1.07], [0.81, 1.07], [0.81, 1.08], [0.55, 1.08]],
+    headWrap: [[-2.35, 0.95], [-2.22, 0.95], [-2.22, 1.08], [-2.35, 1.08]],
+    fog: [0.68, 0.76, 0.04],
+    grilles: [{ shape: [[-0.42, 0.86], [0.42, 0.86], [0.42, 1.15], [-0.42, 1.15]], bars: 7, bar: BLACK, barW: 0.35, surround: BLACK, n: 6 },
+      { shape: [[-0.58, 0.52], [0.58, 0.52], [0.54, 0.64], [-0.54, 0.64]], n: 5, surround: CLAD }],
+    plate: [0.62, 1.04, 0],
+    tail: [[0.74, 0.96], [0.86, 0.96], [0.86, 1.28], [0.78, 1.28]],
+    tailWrap: null, tailBar: null,
+    reverse: [0.76, 0.84, 0.9, 0.94],
+    rearLower: [[-0.74, 0.6], [0.74, 0.6], [0.76, 0.74], [-0.76, 0.74]], rearLowerShade: CLAD,
+    trunk: [-0.86, 0.86, 0.66, 1.8],
+    pipes: [-0.62], pipeY: 0.42, reflectors: [0.76, 0.76], chmsl: ['rear', 1.74], rearWiper: [1.58, 1.68],
+    rails: null, kit: false,
+    side: { mirror: { at: [0.9, 1.38, -1.12], size: [0.22, 0.16, 0.09] }, handles: [[-0.64, 1.2], [0.12, 1.22]], wiper: [0.64, 0.64], fuel: [2.0, 1.14], marker: { y: 0.76, yr: 0.9 } },
+  },
+});
+
+// Chevrolet Tahoe: the long full-size SUV with a tall glasshouse, three rows of seats and chrome trim.
+const FULLSIZE = derive(MIDSUV, {
+  name: 'fullsize', kind: 'suv', L: 5.35, W: 2.05, H: 1.93,
+  axles: [-1.58, 1.49], arch: { r: 0.44, y: 0.42 }, tyre: { r: 0.395, w: 0.265 }, wheelStyle: 'trail',
+  under: [[-2.67, 0.43], [-2.2, 0.31], [-1.5, 0.25], [1.3, 0.25], [2.05, 0.33], [2.67, 0.45]],
+  sill: [[-2.67, 0.47], [-1.4, 0.45], [1.3, 0.45], [2.67, 0.53]],
+  top: [[-2.56, 1.1], [-2.35, 1.16], [-2.0, 1.2], [-1.65, 1.23], [-1.38, 1.25], [-1.32, 1.26], [-0.98, 1.48], [-0.68, 1.68],
+    [-0.48, 1.78], [0, 1.86], [0.8, 1.92], [1.5, 1.93], [2.1, 1.91], [2.42, 1.86], [2.62, 1.78]],
+  belt: [[-1.35, 1.24], [0.9, 1.28], [2.2, 1.36]],
+  cowl: -1.34, roofFront: -0.45, roofRear: 2.36,
+  tumble: 0.26, taper: [0.14, 0.08],
+  front: { cy: 0.86, rows: [0.43, 0.44, 0.55, 0.74, 0.91, 1.03] },
+  rear: { cy: 1.02, rows: [0.46, 0.47, 0.6, 0.77, 0.94, 1.09], rake: [0.11, 0.09, 0.055, 0.03, 0.015, 0.005, 0, 0, 0.015, 0.05, 0.12, 0.16, 0.18, 0.18] },
+  windows: [[-1.28, -0.48, 'front'], [-0.42, 0.68, 'rear'], [0.76, 2.18, 'quarter']],
+  doors: [[-1.33, -0.42], [-0.413, 0.76]],
+  sunroof: [-0.1, 0.62],
+  seats: { front: -0.12, rear: 0.84, cushion: 0.76, floor: 0.55, half: 0.78 },
+  look: {
+    ...MIDSUV.look,
+    head: [[0.48, 0.98], [0.9, 1.0], [0.9, 1.08], [0.54, 1.06]],
+    drl: [[0.54, 1.052], [0.89, 1.07], [0.89, 1.08], [0.54, 1.062]],
+    headWrap: [[-2.59, 1.0], [-2.44, 1.01], [-2.42, 1.08], [-2.57, 1.082]],
+    fog: [0.74, 0.58, 0.04],
+    grilles: [{ shape: [[-0.5, 0.7], [0.5, 0.7], [0.48, 1.06], [-0.48, 1.06]], bars: 3, bar: CHROME, barW: 0.28, surround: CHROME, n: 8 },
+      { shape: [[-0.64, 0.46], [0.64, 0.46], [0.58, 0.62], [-0.58, 0.62]], n: 6, surround: CLAD }],
+    plate: [0.57, 0.88, 0],
+    tail: [[0.58, 1.12], [0.9, 1.12], [0.89, 1.38], [0.56, 1.38]],
+    tailWrap: [[2.42, 1.12], [2.6, 1.12], [2.59, 1.38], [2.44, 1.38]],
+    tailBar: [-0.54, 0.54, 1.32, 1.345],
+    reverse: [0.64, 0.78, 1.07, 1.1],
+    rearLower: [[-0.76, 0.48], [0.76, 0.48], [0.78, 0.62], [-0.78, 0.62]], rearLowerShade: CLAD,
+    trunk: [-0.64, 0.64, 0.7, 1.78],
+    pipes: [-0.6, 0.6], pipeY: 0.42, reflectors: [0.8, 0.68], chmsl: ['rear', 'auto'], rearWiper: [1.42, 1.5],
+    rails: { x: 0.68, z0: -0.2, z1: 2.2, h: 0.035 }, kit: false,
+    side: { mirror: { at: [1.0, 1.34, -1.16], size: [0.2, 0.14, 0.085] }, handles: [[-0.6, 1.2], [0.48, 1.22]], wiper: [0.66, 0.66], fuel: [1.95, 1.16], marker: { y: 0.8, yr: 0.92 } },
   },
 });
 
@@ -1666,6 +1813,27 @@ const EXTCAB = derive(CREWCAB, {
     backWindow: [0.6, 0.58, 1.36, 1.7], markers: false, steps: null, mirror: [0.18, 0.18, 0.07], mirrorShade: BLACK, handle: BLACK, fog: 0.55, plate: 0.56 },
 });
 
+// Toyota Tacoma TRD Off-Road: the midsize crew cab, shorter and narrower than the full-size trucks.
+const PICKUP_MID = derive(CREWCAB, {
+  name: 'pickup_mid', kind: 'pickup', L: 5.39, W: 1.91, H: 1.88,
+  axles: [-1.72, 1.52], arch: { r: 0.46, y: 0.4 }, tyre: { r: 0.39, w: 0.255 }, wheelStyle: 'trail',
+  under: [[-2.6, 0.44], [-2.2, 0.38], [-1.75, 0.34], [2.55, 0.38]],
+  sill: [[-2.6, 0.58], [-2.1, 0.53], [-1.3, 0.51], [2.55, 0.53]],
+  top: [[-2.59, 1.23], [-2.42, 1.26], [-2.08, 1.285], [-1.55, 1.305], [-1.08, 1.325], [-1.02, 1.335], [-0.7, 1.56],
+    [-0.42, 1.79], [-0.3, 1.845], [0, 1.88], [0.8, 1.875], [1.01, 1.86]],
+  belt: [[-1.02, 1.32], [0, 1.335], [1.02, 1.345]],
+  cowl: -1.02, cowlPanel: 0.05, roofFront: -0.3, roofRear: 1.02, cabEnd: 1.02,
+  tumble: 0.2, taper: [0.07, 0], shoulder: 0.1, roofEdge: 0.055,
+  front: { r: 0.13, bow: 0.05, cy: 0.92, rows: [0.45, 0.46, 0.53, 0.76, 0.97, 1.2] },
+  windows: [[-0.97, -0.04, 'front'], [0.03, 0.88, 'rear']],
+  doors: [[-1.02, -0.01], [-0.003, 0.94]],
+  seats: { front: -0.08, rear: 0.78, cushion: 0.79, floor: 0.6, half: 0.78 },
+  bed: { type: 'pickup', z0: 1.05, z1: 2.55, rail: 1.36, floor: 0.96, wall: 0.19, cap: BLACK, bumper: [0.46, 0.68], bumperShade: BLACK },
+  pick: { ...CREW_PICK, head: [[0.58, 0.98], [0.85, 0.97], [0.85, 1.16], [0.6, 1.18]], grille: [[-0.56, 0.78], [0.56, 0.78], [0.58, 1.18], [-0.58, 1.18]],
+    bars: 2, barShade: BLACK, barW: 0.45, trim: BLACK, fog: 0.6, plate: 0.58, backWindow: [0.56, 0.54, 1.36, 1.7],
+    markers: false, steps: SATIN, mirror: [0.18, 0.18, 0.07], mirrorShade: BLACK, handle: BLACK, hooks: [0.42, 0.04, 0.03] },
+});
+
 const SERVICE = derive(CREWCAB, {
   name: 'service', L: 5.85, W: 2.0, H: 1.98,
   axles: [-1.95, 1.65], arch: { r: 0.48, y: 0.42 }, tyre: { r: 0.4, w: 0.245 }, wheelStyle: 'steel',
@@ -1899,7 +2067,7 @@ const SEMI = {
 
 // ---------- build ----------
 
-const VARIANTS = Object.fromEntries([COMPACT, MIDSIZE, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, CREWCAB, LIFTED, EXTCAB, SERVICE, FLATBED, VAN, BOX, SEMI].map((v) => [v.name, v]));
+const VARIANTS = Object.fromEntries([COMPACT, MIDSIZE, HATCHBACK, EVSEDAN, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, OFFROAD, FULLSIZE, CREWCAB, LIFTED, EXTCAB, PICKUP_MID, SERVICE, FLATBED, VAN, BOX, SEMI].map((v) => [v.name, v]));
 
 /** Variants per kind with their share of parked and traffic cars; the first is the default (base) model. */
 // The road models and their shares come from the physics' table (vehicle-variants.js, with each model's real size),

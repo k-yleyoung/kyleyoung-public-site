@@ -271,27 +271,59 @@ export function collectMapLabels(course) {
 }
 
 /** Reserve the player and compass, then fit near points and direction rings without overlaps. */
-export function layoutMapMarks(marks, x, z, yaw, R, k) {
-  const north = mapPoint(0, -1, yaw, R - 11, R);
-  const occupied = [[R, R, 10], [...north, 9]];
+export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
+  // GTA V's radar is a rounded rectangle, so the placement helper accepts either the historical
+  // circle (R only) or a rectangular box measured from the canvas centre.
+  const cx = box?.cx ?? R;
+  const cy = box?.cy ?? R;
+  const hw = box?.hw ?? R;
+  const hh = box?.hh ?? R;
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const project = (dx, dz) => [cx + k * (dx * cos + dz * sin), cy + k * (dz * cos - dx * sin)];
+  const inside = (px, py, margin = 0) => box
+    ? Math.abs(px - cx) <= hw - margin && Math.abs(py - cy) <= hh - margin
+    : Math.hypot(px - cx, py - cy) <= hh - margin;
+  const border = (px, py, inset) => {
+    const dx = px - cx, dy = py - cy;
+    if (!box) {
+      const d = Math.hypot(dx, dy) || 1;
+      return [cx + dx * (hh - inset) / d, cy + dy * (hh - inset) / d];
+    }
+    const tx = dx ? (hw - inset) / Math.abs(dx) : Infinity;
+    const ty = dy ? (hh - inset) / Math.abs(dy) : Infinity;
+    const t = Math.min(tx, ty);
+    return [cx + dx * t, cy + dy * t];
+  };
+  // North indicator on the rim in the direction north lies from the player.
+  const ndx = -sin, ndy = -cos;
+  let north;
+  if (box) {
+    const tx = ndx ? (hw - 11) / Math.abs(ndx) : Infinity;
+    const ty = ndy ? (hh - 11) / Math.abs(ndy) : Infinity;
+    const t = Math.min(tx, ty);
+    north = [cx + ndx * t, cy + ndy * t];
+  } else {
+    north = [cx + ndx * (hh - 11), cy + ndy * (hh - 11)];
+  }
+  const occupied = [[cx, cy, 10], [...north, 9]];
   const result = [];
   const room = (px, py, r) => occupied.every(([a, b, d]) => Math.hypot(a - px, b - py) >= d + r + .75);
   const items = marks.filter((m) => Number.isFinite(m.pos?.[0]) && Number.isFinite(m.pos?.[1])).map((m) => {
-    const p = mapPoint(m.pos[0] - x, m.pos[1] - z, yaw, k, R);
-    return { ...m, p, d: Math.hypot(p[0] - R, p[1] - R) };
+    const p = project(m.pos[0] - x, m.pos[1] - z);
+    return { ...m, p, d: Math.hypot(p[0] - cx, p[1] - cy) };
   }).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.d - b.d);
   for (const m of items) {
-    const { p: [a, b], d } = m;
-    const edge = d > R - 10;
+    const { p: [a, b] } = m;
+    const edge = !inside(a, b, 1);
     // A turn must stay at the junction. Hide it rather than moving it to
     // another road when it overlaps the driver, compass or destination.
     const turn = m.kind === 'turn';
     if (turn && edge) continue;
-    const choices = turn ? [[a, b]] : edge
-      ? [R - 10, R - 27].map((r) => [R + (a - R) * r / d, R + (b - R) * r / d])
-      : [[a, b], ...(m.priority ? [[a + 20, b], [a, b - 20], [a - 20, b], [a, b + 20]] : [])];
     const dot = turn ? 8.5 : m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
-    const spot = choices.find(([px, py]) => Math.hypot(px - R, py - R) < R - dot && room(px, py, dot));
+    const choices = turn ? [[a, b]] : edge
+      ? [dot + 3, dot + 18].map((inset) => border(a, b, inset))
+      : [[a, b], ...(m.priority ? [[a + 20, b], [a, b - 20], [a - 20, b], [a, b + 20]] : [])];
+    const spot = choices.find(([px, py]) => inside(px, py, dot + 1) && room(px, py, dot));
     if (!spot) continue;
     occupied.push([...spot, dot]);
     result.push({ ...m, spot, edge, dot });
@@ -301,24 +333,27 @@ export function layoutMapMarks(marks, x, z, yaw, R, k) {
 
 export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, yaw, radius, route = null, navigation = null, routeColour = '#f7cf78') {
   const pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 2);
-  const size = canvas.clientWidth || 168;
-  const width = Math.round(size * pixelRatio);
-  if (canvas.width !== width || canvas.height !== width) canvas.width = canvas.height = width;
+  const W = canvas.clientWidth || 216;
+  const H = canvas.clientHeight || W;
+  const width = Math.round(W * pixelRatio), height = Math.round(H * pixelRatio);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   const g = canvas.getContext('2d');
-  const S = size;
-  const R = S / 2;
+  const cx = W / 2, cy = H / 2;
+  const R = Math.min(W, H) / 2;
   const k = R / radius;
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const project = (dx, dz) => [cx + k * (dx * cos + dz * sin), cy + k * (dz * cos - dx * sin)];
   const b = course.bounds;
-  g.setTransform(width / S, 0, 0, width / S, 0, 0);
-  g.clearRect(0, 0, S, S);
+  g.setTransform(width / W, 0, 0, height / H, 0, 0);
+  g.clearRect(0, 0, W, H);
   g.save();
   g.beginPath();
-  g.arc(R, R, R - 1.4, 0, Math.PI * 2);
+  g.roundRect(0.75, 0.75, W - 1.5, H - 1.5, 4);
   g.clip();
   g.fillStyle = OUTSIDE;
-  g.fillRect(0, 0, S, S);
+  g.fillRect(0, 0, W, H);
   g.save();
-  g.translate(R, R);
+  g.translate(cx, cy);
   g.rotate(-yaw);
   g.scale(k / MAP_PX, k / MAP_PX);
   g.translate(-(x - b.minX) * MAP_PX, -(z - b.minZ) * MAP_PX);
@@ -332,13 +367,13 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
     if (access) g.setLineDash([2.5, 3.5]);
     g.beginPath();
     points.forEach(([px, pz], i) => {
-      const [a, b] = mapPoint(px - x, pz - z, yaw, k, R);
+      const [a, b] = project(px - x, pz - z);
       if (i === 0) g.moveTo(a, b); else g.lineTo(a, b);
     });
     g.lineJoin = 'round';
     g.lineCap = 'round';
     g.lineWidth = access ? 3.6 : 6;
-    g.strokeStyle = '#292820';
+    g.strokeStyle = '#1d1d1a';
     g.stroke();
     g.lineWidth = access ? 1.7 : 2.8;
     g.strokeStyle = access && navigation?.access ? '#fff1c7' : routeColour;
@@ -353,28 +388,29 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   } else if (navigation?.access) trace(navigation.access, true);
   else trace(route);
 
-  const { north: [nx, ny], occupied, result } = layoutMapMarks(marks, x, z, yaw, R, k);
+  const box = { cx, cy, hw: W / 2 - 5, hh: H / 2 - 5 };
+  const { north: [nx, ny], occupied, result } = layoutMapMarks(marks, x, z, yaw, R, k, box);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  if (S >= 150) {
+  if (Math.min(W, H) >= 130) {
     const boxes = [];
-    g.font = '650 10.5px system-ui, sans-serif';
+    g.font = '600 10.5px "Avenir Next Condensed","Roboto Condensed", "Arial Narrow", system-ui, sans-serif';
     g.lineJoin = 'round';
     for (const item of labels) {
       if (item.road && boxes.some((box) => box[3])) continue;
-      const [a, b] = mapPoint(item.pos[0] - x, item.pos[1] - z, yaw, k, R);
-      if (Math.abs(a - R) > R || Math.abs(b - R) > R + 20) continue;
+      const [a, b] = project(item.pos[0] - x, item.pos[1] - z);
+      if (Math.abs(a - cx) > W / 2 || Math.abs(b - cy) > H / 2 + 20) continue;
       const half = g.measureText(item.text).width / 2 + 2;
       const spot = [10, -11, 20, -20].map((d) => b + d).find((py) => {
-        if (Math.hypot(Math.abs(a - R) + half, Math.abs(py - R) + 6) > R - 5) return false;
+        if (Math.abs(a - cx) + half > W / 2 - 5 || Math.abs(py - cy) + 6 > H / 2 - 5) return false;
         return occupied.every(([j, l, r]) => Math.abs(j - a) > half + r + 1 || Math.abs(l - py) > r + 6)
           && boxes.every(([j, l, w]) => Math.abs(j - a) > w + half + 2 || Math.abs(l - py) > 13);
       });
       if (spot === undefined) continue;
-      g.strokeStyle = 'rgba(16,34,30,.86)';
-      g.lineWidth = 3.1;
+      g.strokeStyle = 'rgba(0,0,0,.92)';
+      g.lineWidth = 3.3;
       g.strokeText(item.text, a, spot);
-      g.fillStyle = item.road ? '#e0ca95' : '#f8f2dd';
+      g.fillStyle = item.road ? '#e9e9e3' : '#ffffff';
       g.fillText(item.text, a, spot);
       boxes.push([a, spot, half, item.road]);
       if (boxes.length >= 2) break;
@@ -387,8 +423,8 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
       g.save();
       g.translate(a, b);
       g.rotate(m.heading - yaw);
-      g.fillStyle = '#152923';
-      g.strokeStyle = '#ffdc9d';
+      g.fillStyle = '#111214';
+      g.strokeStyle = '#ffffff';
       g.lineWidth = 1.4;
       g.beginPath(); g.arc(0, 0, m.dot, 0, Math.PI * 2); g.fill(); g.stroke();
       g.lineWidth = 2.6;
@@ -397,10 +433,10 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
       g.restore();
       continue;
     }
-    const color = m.colour ?? (m.kind === 'golf' ? '#ffe093' : '#a6cedc');
-    g.fillStyle = m.edge ? '#273c34' : color;
-    g.strokeStyle = m.edge ? color : '#1a2d28';
-    g.lineWidth = m.edge ? 1.15 : 1;
+    const color = m.colour ?? (m.kind === 'golf' ? '#ffffff' : '#e8e8e2');
+    g.fillStyle = m.edge ? '#18191b' : color;
+    g.strokeStyle = m.edge ? color : '#111214';
+    g.lineWidth = m.edge ? 1.2 : 1.1;
     g.beginPath();
     if (m.kind === 'job' || m.kind === 'peer') {
       const r = m.dot + 0.5;
@@ -408,17 +444,17 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
     } else g.arc(a, b, m.dot, 0, Math.PI * 2);
     g.fill();
     g.stroke();
-    g.fillStyle = m.edge ? color : '#132821';
+    g.fillStyle = m.edge ? color : '#111214';
     g.font = '800 8px ui-monospace, monospace';
     g.fillText(m.mark ?? (m.kind === 'golf' ? 'G' : 'H'), a, b + .35);
   }
 
   g.save();
-  g.translate(R, R);
+  g.translate(cx, cy);
   g.rotate(heading - yaw);
-  g.fillStyle = '#fff9e8';
-  g.strokeStyle = '#162923';
-  g.lineWidth = 1.7;
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = '#0b0c0d';
+  g.lineWidth = 1.8;
   g.lineJoin = 'round';
   g.beginPath();
   g.moveTo(0, -8.5); g.lineTo(5.3, 6.5); g.lineTo(0, 3.5); g.lineTo(-5.3, 6.5); g.closePath();
@@ -426,16 +462,17 @@ export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, 
   g.restore();
   g.restore();
 
-  g.strokeStyle = '#172925';
-  g.lineWidth = 2.2;
-  g.beginPath(); g.arc(R, R, R - 1.4, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = 'rgba(229,224,194,.65)';
-  g.lineWidth = .75;
-  g.beginPath(); g.arc(R, R, R - 2.6, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#1c3029';
+  // GTA V radar frame: dark outer keyline and white rim, rounded corners.
+  g.strokeStyle = 'rgba(0,0,0,.82)';
+  g.lineWidth = 3;
+  g.beginPath(); g.roundRect(1.25, 1.25, W - 2.5, H - 2.5, 4); g.stroke();
+  g.strokeStyle = 'rgba(244,244,238,.9)';
+  g.lineWidth = 1.3;
+  g.beginPath(); g.roundRect(2.3, 2.3, W - 4.6, H - 4.6, 3.5); g.stroke();
+  g.fillStyle = '#0f1011';
   g.beginPath(); g.arc(nx, ny, 7, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#ffdf9e';
-  g.font = '850 9px system-ui, sans-serif';
+  g.fillStyle = '#f6f6f0';
+  g.font = '700 9px "Avenir Next Condensed","Roboto Condensed", "Arial Narrow", sans-serif';
   g.fillText('N', nx, ny + .3);
 }
 

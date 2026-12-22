@@ -1,0 +1,428 @@
+// Local-only: a scripted, compressed recreation of the September 11, 2001 attacks on the
+// World Trade Center. Two widebody airliners strike the North and South Towers, fires and
+// smoke columns burn, and both towers collapse. It starts on a random timer; press 9 to
+// replay it manually.
+import * as THREE from 'three';
+import { WTC, WTC_NORTH, WTC_SOUTH, WTC_HALF, WTC_HEIGHTS } from './local-wtc.js';
+import { ignoreKey, screenBusy } from './local-gate.js';
+
+/** Seconds until the next automatic showing. The first showing comes quickly; replays are spaced out. */
+export const RANDOM_TRIGGER = Object.freeze({ firstMin: 20, firstMax: 45, replayMin: 100, replayMax: 220 });
+
+/** Random seconds to the next showing, bounded by RANDOM_TRIGGER. `random` is Math.random by default. */
+export function randomTriggerDelay(random = Math.random, { replay = false } = {}) {
+  const lo = replay ? RANDOM_TRIGGER.replayMin : RANDOM_TRIGGER.firstMin;
+  const hi = replay ? RANDOM_TRIGGER.replayMax : RANDOM_TRIGGER.firstMax;
+  const r = Math.max(0, Math.min(1, Number(random()) || 0));
+  return lo + r * (hi - lo);
+}
+
+export const ATTACK_TIMES = Object.freeze({
+  flight1: 0, impact1: 6,
+  flight2: 7, impact2: 16,
+  southCollapse: 34, northCollapse: 50,
+  end: 68,
+});
+
+export const IMPACT = Object.freeze({
+  north: Object.freeze({ height: WTC_HEIGHTS.north * 0.845, floor: 94 }),
+  south: Object.freeze({ height: WTC_HEIGHTS.south * 0.735, floor: 80 }),
+});
+
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/** Position, heading target and bank for one of the two flights, t in 0..1. */
+export function flightPose(kind, t, base) {
+  const s = clamp01(t);
+  if (kind === 'north') {
+    const p0 = [WTC_NORTH[0] - 650, base + IMPACT.north.height + 170, WTC_NORTH[1] - 360];
+    const p1 = [WTC_NORTH[0], base + IMPACT.north.height, WTC_NORTH[1]];
+    const x = lerp(p0[0], p1[0], s), y = lerp(p0[1], p1[1], s), z = lerp(p0[2], p1[2], s);
+    return { x, y, z, tx: p1[0], ty: p1[1], tz: p1[2], bank: 0.08 + 0.08 * s };
+  }
+  const p0 = [WTC_SOUTH[0] - 420, base + IMPACT.south.height + 210, WTC_SOUTH[1] + 660];
+  const p2 = [WTC_SOUTH[0], base + IMPACT.south.height, WTC_SOUTH[1]];
+  const p1 = [WTC_SOUTH[0] - 150, base + IMPACT.south.height + 150, WTC_SOUTH[1] + 300];
+  const a = (1 - s) * (1 - s), b = 2 * (1 - s) * s, c = s * s;
+  const x = a * p0[0] + b * p1[0] + c * p2[0];
+  const y = a * p0[1] + b * p1[1] + c * p2[1];
+  const z = a * p0[2] + b * p1[2] + c * p2[2];
+  const dx = 2 * (1 - s) * (p1[0] - p0[0]) + 2 * s * (p2[0] - p1[0]);
+  const dy = 2 * (1 - s) * (p1[1] - p0[1]) + 2 * s * (p2[1] - p1[1]);
+  const dz = 2 * (1 - s) * (p1[2] - p0[2]) + 2 * s * (p2[2] - p1[2]);
+  return { x, y, z, tx: x + dx, ty: y + dy, tz: z + dz, bank: Math.sin(Math.PI * s) * 0.42 };
+}
+
+function airlinerModel({ fuselage = 0xd9dde2, stripe = 0x1c3f8f, tail = 0x1c3f8f, belly = 0xb8bdc3 } = {}) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshPhongMaterial({ color: fuselage, specular: 0x9aa7b4, shininess: 55 });
+  const dark = new THREE.MeshPhongMaterial({ color: 0x12171d, shininess: 20 });
+  const accent = new THREE.MeshPhongMaterial({ color: stripe, shininess: 45 });
+  const metal = new THREE.MeshPhongMaterial({ color: 0x8a929a, specular: 0xdfe5ea, shininess: 90 });
+  const finMat = new THREE.MeshPhongMaterial({ color: tail, shininess: 40 });
+  const bellyMat = new THREE.MeshPhongMaterial({ color: belly, shininess: 30 });
+
+  // Fuselage: long widebody tube aligned with local +Z as forward.
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.05, 25, 18, 1, false), paint);
+  body.rotation.x = Math.PI / 2; body.position.z = 0.5; g.add(body);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(2.05, 4.2, 18), paint);
+  nose.rotation.x = Math.PI / 2; nose.position.z = 15.1; g.add(nose);
+  const tailCone = new THREE.Mesh(new THREE.ConeGeometry(2.05, 5.0, 18), paint);
+  tailCone.rotation.x = -Math.PI / 2; tailCone.position.z = -14.5; g.add(tailCone);
+  const bellyStrip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 22), bellyMat);
+  bellyStrip.position.set(0, -1.65, 0); g.add(bellyStrip);
+  for (const side of [-1, 1]) {
+    const cheat = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 23.5), accent);
+    cheat.position.set(side * 2.04, 0.55, 0.5); g.add(cheat);
+    const windows = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 20), dark);
+    windows.position.set(side * 2.06, 1.1, 0.5); g.add(windows);
+  }
+  const cockpit = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.9, 1.0), dark);
+  cockpit.position.set(0, 1.15, 12.4); cockpit.rotation.x = -0.35; g.add(cockpit);
+
+  // Swept wings.
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.42, 4.7), paint);
+    wing.position.set(side * 8.1, -0.3, -2.0);
+    wing.rotation.y = side * -0.23; wing.rotation.z = side * 0.055; g.add(wing);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.34, 2.5), accent);
+    tip.position.set(side * 15.0, -0.25, -3.6); tip.rotation.y = side * -0.23; g.add(tip);
+    // Engine nacelles and pylons.
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 4.2, 14), metal);
+    engine.rotation.x = Math.PI / 2; engine.position.set(side * 5.7, -1.55, 0.6); g.add(engine);
+    const intake = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.15, 8, 18), dark);
+    intake.position.set(side * 5.7, -1.55, 2.75); g.add(intake);
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.8, 2.2), metal);
+    pylon.position.set(side * 5.7, -0.8, 0.2); g.add(pylon);
+    const stab = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.28, 2.0), paint);
+    stab.position.set(side * 3.2, 0.35, -11.5); stab.rotation.y = side * -0.28; g.add(stab);
+  }
+
+  // Vertical stabilizer (triangular fin in the YZ plane, thickness along X).
+  const finShape = new THREE.Shape();
+  finShape.moveTo(-2.4, 0); finShape.lineTo(2.2, 0); finShape.lineTo(1.0, 6.8); finShape.lineTo(-0.8, 6.8); finShape.closePath();
+  const fin = new THREE.Mesh(new THREE.ExtrudeGeometry(finShape, { depth: 0.36, bevelEnabled: false }), finMat);
+  fin.rotation.y = Math.PI / 2; fin.position.set(0.18, 0.9, -10.7); g.add(fin);
+  const finStripe = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 3.0), accent);
+  finStripe.position.set(0, 4.2, -10.6); finStripe.rotation.x = -0.2; g.add(finStripe);
+  g.name = 'airliner';
+  return g;
+}
+
+export class September11 {
+  constructor(roam, wtc) {
+    this.roam = roam;
+    this.wtc = wtc;
+    this.active = false; this.pending = false; this.finished = false;
+    this.elapsed = 0; this.base = 0; this.towers = null; this.fx = null; this.group = null;
+    this.planeNorth = null; this.planeSouth = null;
+    this.impacted = { north: false, south: false };
+    this.burning = { north: false, south: false };
+    this.collapse = { north: null, south: null };
+    this.fireballs = []; this.debris = []; this.damage = { north: [], south: [] };
+    this.emitAcc = 0; this.bannerKey = '';
+    this.clock = () => (globalThis.performance?.now?.() ?? Date.now()) / 1000;
+    this.nextAt = this.clock() + randomTriggerDelay();
+    this.ui = (css) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:1004;display:none;' + css; document.body.append(d); return d; };
+    this.banner = this.ui('left:50%;top:15%;transform:translateX(-50%);max-width:min(92vw,640px);text-align:center;padding:10px 18px;background:#0a0f14e6;color:#f4efe4;border:1px solid #ffffff38;border-radius:12px;font:600 16px/1.35 Georgia,serif;box-shadow:0 8px 28px #0008;pointer-events:none');
+    addEventListener('keydown', (e) => {
+      if (e.repeat || e.code !== 'Digit9' || ignoreKey(this.roam, e) || screenBusy(this.roam)) return;
+      e.preventDefault();
+      this.start();
+    }, true);
+    this.roam.on?.('tick', (dt) => { if (!this.roam.paused) this.frame(dt); });
+    setInterval(() => this.tick(), 200);
+  }
+
+  prepare() {
+    const model = this.wtc?.model;
+    if (!model?.userData?.towers) return false;
+    const scene = model.parent;
+    if (!scene) return false;
+    this.base = this.roam.world?.wtcFloor ?? 0;
+    this.towers = model.userData.towers;
+    this.scene = scene;
+    this.fx = this.roam.blaze?.fx ?? null;
+    if (!this.group || this.group.parent !== scene) {
+      this.group = new THREE.Group(); this.group.name = 'september11-attack'; scene.add(this.group);
+    }
+    if (!this.planeNorth) {
+      this.planeNorth = airlinerModel({ fuselage: 0xd7dce3, stripe: 0x1e4a9a, tail: 0x1e4a9a, belly: 0xb9bec5 });
+      this.planeSouth = airlinerModel({ fuselage: 0xf0f3f6, stripe: 0x24579e, tail: 0x1d4f93, belly: 0xbec5cc });
+      // Slight blue stripe on the tail of the second aircraft (United-style livery).
+      for (const p of [this.planeNorth, this.planeSouth]) { this.group.add(p); p.visible = false; }
+    }
+    return true;
+  }
+
+  reset() {
+    this.clearEffects();
+    if (this.towers) {
+      for (const key of ['north', 'south']) {
+        const g = this.towers[key];
+        if (!g) continue;
+        g.scale.set(1, 1, 1); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
+        for (const m of this.damage[key] || []) m.removeFromParent();
+      }
+    }
+    this.damage = { north: [], south: [] };
+    this.impacted = { north: false, south: false };
+    this.burning = { north: false, south: false };
+    this.collapse = { north: null, south: null };
+    this.fireballs = []; this.debris = []; this.emitAcc = 0; this.elapsed = 0; this.bannerKey = '';
+    if (this.planeNorth) this.planeNorth.visible = false;
+    if (this.planeSouth) this.planeSouth.visible = false;
+    if (this.banner) this.banner.style.display = 'none';
+  }
+
+  clearEffects() {
+    if (!this.group) return;
+    for (const x of [...this.fireballs, ...this.debris]) x.mesh?.removeFromParent?.();
+    this.fireballs = []; this.debris = [];
+    if (this.group) for (const ch of [...this.group.children]) if (ch !== this.planeNorth && ch !== this.planeSouth) ch.removeFromParent();
+  }
+
+  start() {
+    if (!this.prepare()) { this.pending = true; return; }
+    this.pending = false;
+    this.reset();
+    this.active = true; this.finished = false;
+    this.elapsed = 0;
+    this.toast('September 11, 2001 · World Trade Center');
+  }
+
+  toast(text) { this.roam.hud?.toast?.(text, 'good'); }
+
+  scheduleNext(now = this.clock()) {
+    this.nextAt = now + randomTriggerDelay(Math.random, { replay: this.finished });
+  }
+
+  tick() {
+    if (this.active || this.pending) return;
+    const now = this.clock();
+    if (now < this.nextAt) return;
+    if (this.roam.paused || screenBusy(this.roam)) return;
+    this.nextAt = Infinity;
+    this.start();
+  }
+
+  posePlane(kind, t) {
+    const pose = flightPose(kind, t, this.base);
+    const group = kind === 'north' ? this.planeNorth : this.planeSouth;
+    if (!group) return;
+    const fwd = new THREE.Vector3(pose.tx - pose.x, pose.ty - pose.y, pose.tz - pose.z).normalize();
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), fwd);
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
+    right.normalize();
+    const up = new THREE.Vector3().crossVectors(fwd, right).normalize();
+    const mat = new THREE.Matrix4().makeBasis(right, up, fwd);
+    group.quaternion.setFromRotationMatrix(mat);
+    group.rotateZ(pose.bank);
+    group.position.set(pose.x, pose.y, pose.z);
+    group.visible = true;
+  }
+
+  impactPoint(key) {
+    const [cx, cz] = key === 'north' ? WTC_NORTH : WTC_SOUTH;
+    return [cx, this.base + (key === 'north' ? IMPACT.north.height : IMPACT.south.height), cz];
+  }
+
+  triggerImpact(key) {
+    if (this.impacted[key]) return;
+    this.impacted[key] = true; this.burning[key] = true;
+    const plane = key === 'north' ? this.planeNorth : this.planeSouth;
+    if (plane) plane.visible = false;
+    const [x, y, z] = this.impactPoint(key);
+    this.spawnExplosion(x, y, z, key);
+    this.addDamage(key);
+  }
+
+  spawnExplosion(x, y, z, key) {
+    const mats = [
+      new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xff4a12, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }),
+    ];
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mats[i % mats.length].clone());
+      m.position.set(x + rand(-2, 2), y + rand(-2, 2), z + rand(-2, 2));
+      this.group.add(m);
+      this.fireballs.push({ mesh: m, age: 0, dur: rand(0.9, 1.7), s0: 1.5, s1: rand(9, 18) });
+    }
+    const fx = this.fx; const now = (this.roam.time ?? 0) + 0.02;
+    if (fx) {
+      const faceX = x;
+      for (let i = 0; i < 90; i++) {
+        const a = Math.random() * Math.PI * 2, r = rand(0, 7);
+        const fx1 = faceX + Math.cos(a) * r;
+        const fy1 = y + rand(-5, 5);
+        const fz1 = z + Math.sin(a) * r;
+        fx.spawnFlame(fx1, fy1, fz1, rand(1.7, 4.5), rand(5, 11), now, rand(0.7, 1.5), rand(-2, 2), rand(1, 4), rand(-2, 2), -0.3);
+      }
+      for (let i = 0; i < 45; i++) {
+        const a = Math.random() * Math.PI * 2, r = rand(0, 6);
+        fx.spawnSmoke(faceX + Math.cos(a) * r, y + rand(-3, 6), z + Math.sin(a) * r, rand(3, 6), rand(11, 22), now, rand(24, 46), rand(-1, 1), rand(4, 9), rand(-1, 1), 0.75, true);
+      }
+      for (let i = 0; i < 50; i++) {
+        const a = Math.random() * Math.PI * 2, r = rand(0, 8);
+        fx.spawnEmber(faceX + Math.cos(a) * r, y + rand(-4, 4), z + Math.sin(a) * r, now, rand(3, 12), rand(4, 11), rand(4, 9));
+      }
+    }
+    // Flying debris fragments.
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(rand(0.25, 0.8), rand(0.12, 0.35), rand(0.3, 0.9)), new THREE.MeshBasicMaterial({ color: i % 4 ? 0x4a4e55 : 0x9a6a3e }));
+      m.position.set(x + rand(-4, 4), y + rand(-4, 4), z + rand(-4, 4));
+      this.group.add(m);
+      this.debris.push({ mesh: m, vx: rand(-26, 26), vy: rand(3, 24), vz: rand(-26, 26), age: 0, dur: rand(2.8, 5.5), spinX: rand(-3, 3), spinY: rand(-3, 3) });
+    }
+    this.toast(key === 'north' ? '8:46 AM · American Airlines Flight 11 strikes the North Tower' : '9:03 AM · United Airlines Flight 175 strikes the South Tower');
+  }
+
+  addDamage(key) {
+    if (!this.towers) return;
+    const tower = this.towers[key];
+    const [cx, cz] = key === 'north' ? WTC_NORTH : WTC_SOUTH;
+    const y = this.base + (key === 'north' ? IMPACT.north.height : IMPACT.south.height);
+    const dark = new THREE.MeshBasicMaterial({ color: 0x0b0d10, side: THREE.DoubleSide });
+    const ember = new THREE.MeshBasicMaterial({ color: 0xff6a1c, side: THREE.DoubleSide });
+    const smokeMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    const panels = [];
+    const addFace = (x, z, rotY, w, h) => {
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), smokeMat);
+      back.position.set(x, y, z); back.rotation.y = rotY; tower.add(back); panels.push(back);
+      const hole = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.72, h * 0.62), dark);
+      hole.position.set(x + (rotY ? Math.sign(Math.sin(rotY)) * -0.05 : 0), y + 0.2, z + (rotY ? 0 : 0.05)); hole.rotation.y = rotY; tower.add(hole); panels.push(hole);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.45, h * 0.28), ember);
+      glow.position.copy(hole.position); glow.position.x += rotY ? Math.sign(Math.sin(rotY)) * -0.06 : 0; glow.position.z += rotY ? 0 : 0.06; glow.rotation.y = rotY; tower.add(glow); panels.push(glow);
+    };
+    // Damaged faces (west and south-facing sides) with a dramatic black scorch and glowing core.
+    addFace(cx - WTC_HALF - 0.18, cz, -Math.PI / 2, 14, 11);
+    addFace(cx, cz + WTC_HALF + 0.18, 0, 14, 11);
+    // A glowing band of burning floors just below/at the impact zone.
+    const band = new THREE.Mesh(new THREE.BoxGeometry(WTC_HALF * 2 + 0.75, 2.4, WTC_HALF * 2 + 0.75), new THREE.MeshBasicMaterial({ color: 0xff7a1e, transparent: true, opacity: 0.38, depthWrite: false }));
+    band.position.set(cx, y - 3.5, cz); tower.add(band); panels.push(band);
+    this.damage[key] = panels;
+  }
+
+  beginCollapse(key) {
+    if (!this.towers || this.collapse[key]) return;
+    const g = this.towers[key];
+    this.collapse[key] = { t: 0, dur: key === 'south' ? 3.8 : 4.8, group: g, done: false };
+    this.burning[key] = false;
+    const [cx, cz] = key === 'north' ? WTC_NORTH : WTC_SOUTH;
+    const now = (this.roam.time ?? 0) + 0.02;
+    if (this.fx) {
+      for (let i = 0; i < 55; i++) {
+        const a = Math.random() * Math.PI * 2, r = rand(0, 22);
+        this.fx.spawnSmoke(cx + Math.cos(a) * r, this.base + rand(2, 18), cz + Math.sin(a) * r, rand(5, 10), rand(18, 36), now, rand(35, 65), Math.cos(a) * rand(2, 7), rand(2, 8), Math.sin(a) * rand(2, 7), 0.32, true);
+      }
+      for (let i = 0; i < 30; i++) {
+        const a = Math.random() * Math.PI * 2, r = rand(0, 16);
+        this.fx.spawnFlame(cx + Math.cos(a) * r, this.base + rand(0, 10), cz + Math.sin(a) * r, 2, 8, now, 1.2, rand(-2, 2), 2, rand(-2, 2), -0.2);
+      }
+    }
+    this.toast(key === 'south' ? '9:59 AM · South Tower collapses' : '10:28 AM · North Tower collapses');
+  }
+
+  frame(dt) {
+    if (this.pending && !this.active) {
+      if (this.prepare()) {
+        this.pending = false; this.reset();
+        this.active = true; this.finished = false; this.elapsed = 0;
+        this.toast('September 11, 2001 · World Trade Center');
+      }
+    }
+    if (!this.active) return;
+    if (!this.prepare()) return;
+    dt = Math.min(0.25, Math.max(0, dt || 0));
+    this.elapsed += dt;
+    const t = this.elapsed;
+    const T = ATTACK_TIMES;
+    // Flights.
+    for (const [key, start, impact] of [['north', T.flight1, T.impact1], ['south', T.flight2, T.impact2]]) {
+      const plane = key === 'north' ? this.planeNorth : this.planeSouth;
+      if (!plane) continue;
+      if (t >= start && t < impact) this.posePlane(key, (t - start) / (impact - start));
+      else if (t < impact) plane.visible = false;
+      if (t >= impact && !this.impacted[key]) { this.triggerImpact(key); }
+    }
+    // Persistent fires and smoke.
+    this.emitAcc += dt;
+    if (this.fx && this.emitAcc >= 0.10) {
+      const step = this.emitAcc; this.emitAcc = 0;
+      const now = (this.roam.time ?? 0) + dt;
+      for (const key of ['north', 'south']) {
+        if (!this.burning[key]) continue;
+        const [x, y, z] = this.impactPoint(key);
+        const n = Math.max(1, Math.round(step / 0.10));
+        for (let i = 0; i < n; i++) {
+          const ox = rand(-6, 6), oy = rand(-4, 5), oz = rand(-6, 6);
+          this.fx.spawnFlame(x + ox, y + oy, z + oz, rand(1.6, 3.8), rand(5, 10), now, rand(0.7, 1.4), rand(-1.5, 1.5), rand(1, 4), rand(-1.5, 1.5), -0.25);
+          if (i === 0) {
+            this.fx.spawnSmoke(x + rand(-3, 3), y + rand(0, 6), z + rand(-3, 3), rand(3, 6), rand(12, 24), now, rand(30, 55), rand(-0.7, 0.7), rand(5, 10), rand(-0.6, 0.6), 0.86, true);
+            this.fx.spawnSmoke(x + rand(-3, 3), y + rand(-1, 4), z + rand(-3, 3), rand(2, 4), rand(8, 16), now, rand(18, 34), rand(-0.8, 0.8), rand(3, 6), rand(-0.6, 0.6), 0.8, true);
+          }
+        }
+        if (Math.random() < 0.55) this.fx.spawnEmber(x + rand(-5, 5), y + rand(-2, 4), z + rand(-5, 5), now, rand(4, 10), rand(3, 8), rand(4, 8));
+      }
+    }
+    // Fireball expansion/fading.
+    for (let i = this.fireballs.length - 1; i >= 0; i--) {
+      const f = this.fireballs[i]; f.age += dt;
+      const k = f.age / f.dur;
+      if (k >= 1) { f.mesh.removeFromParent(); this.fireballs.splice(i, 1); continue; }
+      const s = lerp(f.s0, f.s1, Math.min(1, Math.sqrt(k)));
+      f.mesh.scale.setScalar(s);
+      if (f.mesh.material) f.mesh.material.opacity = 1 - k * k;
+    }
+    // Debris.
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i]; d.age += dt;
+      if (d.age >= d.dur) { d.mesh.removeFromParent(); this.debris.splice(i, 1); continue; }
+      d.vy -= 9.81 * dt; d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
+      d.mesh.rotation.x += d.spinX * dt; d.mesh.rotation.y += d.spinY * dt;
+    }
+    // Collapses.
+    if (t >= T.southCollapse) this.beginCollapse('south');
+    if (t >= T.northCollapse) this.beginCollapse('north');
+    for (const key of ['south', 'north']) {
+      const c = this.collapse[key];
+      if (!c || c.done) continue;
+      c.t += dt;
+      const p = clamp01(c.t / c.dur);
+      const ease = p * p * (3 - 2 * p);
+      const s = lerp(1, 0.26, ease);
+      c.group.scale.y = s;
+      c.group.position.y = this.base * (1 - s);
+      c.group.rotation.z = Math.sin(p * 11) * 0.005 * (1 - p);
+      if (this.fx && Math.random() < dt * 16) {
+        const [cx, cz] = key === 'north' ? WTC_NORTH : WTC_SOUTH;
+        const a = Math.random() * Math.PI * 2, r = rand(0, 18);
+        this.fx.spawnSmoke(cx + Math.cos(a) * r, this.base + rand(2, 30 * (1 - p) + 6), cz + Math.sin(a) * r, rand(4, 8), rand(16, 30), (this.roam.time ?? 0) + dt, rand(20, 42), Math.cos(a) * rand(1, 4), rand(1, 4), Math.sin(a) * rand(1, 4), 0.5, true);
+      }
+      if (p >= 1) { c.done = true; }
+    }
+    // Banner.
+    let key = '', text = '';
+    if (t < T.impact1) { key = 'approach'; text = '8:46 AM · American Airlines Flight 11 approaches Lower Manhattan'; }
+    else if (t < T.impact2) { key = 'hit1'; text = '8:46 AM · American Airlines Flight 11 strikes the North Tower'; }
+    else if (t < T.southCollapse) { key = 'hit2'; text = '9:03 AM · United Airlines Flight 175 strikes the South Tower'; }
+    else if (t < T.northCollapse) { key = 'fallS'; text = '9:59 AM · The South Tower collapses'; }
+    else if (t < T.end) { key = 'fallN'; text = '10:28 AM · The North Tower collapses'; }
+    if (key !== this.bannerKey && key) {
+      this.bannerKey = key; this.banner.textContent = 'September 11, 2001 · ' + text;
+      this.banner.style.display = 'block';
+    }
+    if (t >= T.end) {
+      this.active = false; this.finished = true;
+      this.banner.style.display = 'none';
+      if (this.planeNorth) this.planeNorth.visible = false;
+      if (this.planeSouth) this.planeSouth.visible = false;
+      this.scheduleNext();
+    }
+  }
+}
+
+export { airlinerModel };
