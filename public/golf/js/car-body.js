@@ -216,7 +216,7 @@ function greenhouse(B) {
   const ts = near ? [0, .05, .5, .94, 1, 1.5, 2] : [0, 1, 2];
   B.roofLid = new Lid((s, out) => cab.at(s, 2, out), { z: (s, zE) => zE, y: spline(S.cab.crest), curl: 2 });
   const rail = (s) => between(cab.normal(s, 2), B.roofLid.normal(s, 0)); // the glass and the roof skin meet in one normal
-  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: t === 2 ? rail(s) : cab.normal(s, t), e: PLAIN }; }));
+  const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: t === 2 ? rail(s) : cab.normal(s, far && t === 1 ? .5 : t), e: PLAIN }; }));
   const post = S.post ?? BLACK, painted = { shade: S.pillar ?? body, finish: paintOf(S.pillar ?? body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
   skin.grid(P, (i, j) => {
     const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = !far && k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
@@ -511,6 +511,14 @@ export function* carBodySteps(m, name, lod = 'near') {
   yield;
   S.bed?.build(B, S.bed);
   m.tag = null;
+  // Far off a grille stands a centimetre proud of the bumper so the two never flicker; the whole still ends at the car's length.
+  // A semi is left alone: the same fit would pull its lamps back from its nose.
+  if (B.far && S.L < 12) {
+    let front = 0, back = 0;
+    for (let i = 2; i < m.p.length; i += 3) { front = Math.min(front, m.p[i]); back = Math.max(back, m.p[i]); }
+    const [f, b] = [front, back].map((z) => (Math.abs(Math.abs(z) - S.L / 2) < .02 ? S.L / 2 / Math.abs(z) : 1));
+    for (let i = 2; i < m.p.length; i += 3) m.p[i] *= m.p[i] < 0 ? f : b;
+  }
   const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];
   const track = (i) => S.tracks?.[i] ?? S.W / 2 - tyre(i)[1] / 2 - .03;
   const zh = S.hood.end - .35;

@@ -115,6 +115,7 @@ export class PhoneView {
     const deep = side ? Math.min(vw * 0.72, 660) / 0.9 : 300;
     const s = side ? 0.9 : Math.max(0.42, Math.min(1.12, (vh * (touch ? 0.86 : 0.8)) / 640, (vw * 0.92) / 300));
     this.scale = s;
+    this.el.style.setProperty('--ph-grow', Math.max(1, Math.min(1.25, 1.0125 / s)).toFixed(3)); // small print on a phone drawn small
     this.el.classList.toggle('ph-side', side);
     this.holder.style.width = side ? deep + 'px' : '';
     this.holder.style.height = side ? (vh - 14) / s + 'px' : '';

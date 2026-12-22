@@ -277,7 +277,8 @@ survey('South Mitchell Avenue', [1329.34, 2202.67], [
 ]);
 survey('2nd Street', [1329.95, 2232.4], [
   [934793923, [2981, 2983], {
-    style: siding('#b3b8ba', '#81796d'), fit: { ...base(.47), parts: [
+    outline: [[1308.41, 2259.95], [1308.32, 2247.25], [1316.87, 2247.19], [1316.96, 2259.89]],
+    style: siding('#93a1ae', '#8e8c88'), fit: { ...base(.47), parts: [
       { ...wing([1312.66, 2253.55], 12.76, 8.5, 3.14, 3.25, 4.67, 3.14, 233.1), continuous: true },
     ] },
     add: [porch(.044, .236, 1.6, 'none', 0, { stepRails: true, colour: '#987955', deckColour: '#a68a66' }),

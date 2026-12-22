@@ -6,7 +6,7 @@ import { worldEnv, AVATAR } from '../../public/golf/js/avatar.js';
 import { canEnter, exteriorAccess, interiorEnv, layoutFor, localToWorld } from '../../public/golf/js/interiors.js';
 import { buildBuilding, GeoBuffer } from '../../public/golf/js/houses.js';
 import { townStations, venueKey } from '../../public/golf/js/town-stations.js';
-import { SQUARE_VENUES, squareVenue } from '../../public/golf/js/square-venues.js';
+import { ROOM_DOORS, SQUARE_VENUES, squareVenue } from '../../public/golf/js/square-venues.js';
 import { townAction, emptyTown, VENUES } from '../../public/golf/js/town-progress.js';
 import { rinkOval, lapStep } from '../../public/golf/js/rink-motion.js';
 
@@ -66,6 +66,23 @@ for (const [key,spec] of Object.entries(SQUARE_VENUES)) {
     assert.equal(squareVenue(moved),moved);
   });
 }
+test('row shops are entered from the street, at the door their front shows', () => {
+  const byId = new Map(world.course.buildings.map((b) => [b.id, b])), spots = [];
+  assert.ok(ROOM_DOORS.size >= 23);
+  for (const [id, door] of ROOM_DOORS) {
+    const b = byId.get(id);
+    assert.deepEqual(b?.roomDoor, door, `${id} has its street door`);
+    assert.equal(canEnter(world, b), true, `${id} opens`);
+    const access = exteriorAccess(b, outside);
+    assert.ok(access && Math.hypot(access[0] - door[0], access[1] - door[1]) < 1, `${id} can be reached at its door`);
+    const layout = layoutFor(b, 1), exit = layout.doors.find((d) => d.exit);
+    assert.ok(exit && layout.props.length > 8, `${id} has a furnished room`);
+    spots.push([id, ...access]);
+  }
+  // Neighbours keep doors of their own: no two of them answer at one spot.
+  for (const [i, [id, x, z]] of spots.entries()) for (const [other, u, v] of spots.slice(i + 1)) assert.ok(Math.hypot(x - u, z - v) > 1.5, `${id} and ${other}`);
+});
+
 test('orders use separate menus and never charge for an unavailable item or an insufficient balance',()=>{
   const t=emptyTown();
   for(const venue of Object.keys(SQUARE_VENUES).filter(k=>SQUARE_VENUES[k].food))for(const item of SQUARE_VENUES[venue].food){

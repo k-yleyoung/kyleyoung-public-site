@@ -13,13 +13,13 @@ const chrome = [0.86, 0.87, 0.88], knob = [0.03, 0.03, 0.032], cloth = [0.1, 0.0
  * seat has a flight deck of its own round it, so the outside skin is not drawn (nothing of it could be seen).
  */
 export const SEATS = Object.freeze({
-  sky: { eye: [-0.27, 1.935, -0.7], tilt: -0.13, fov: 66 },
-  twin: { eye: [-0.45, 4.72, -16.3], tilt: -0.13, fov: 66, room: true },
-  jumbo: { eye: [-0.47, 9.0, -30.0], tilt: -0.13, fov: 66, room: true },
-  cargo: { eye: [-0.47, 4.45, -12.3], tilt: -0.13, fov: 66, room: true },
-  wing: { eye: [-0.45, 3.7, -6.5], tilt: -0.13, fov: 66, room: true },
-  falcon: { eye: [0, 3.09, -3.25], tilt: -0.12, fov: 68 },
-  dart: { eye: [0, 2.985, -10.75], tilt: -0.12, fov: 68 },
+  sky: { eye: [-0.27, 1.935, -0.7], tilt: -0.155, fov: 60 },
+  twin: { eye: [-0.45, 4.72, -16.3], tilt: -0.155, fov: 60, room: true },
+  jumbo: { eye: [-0.47, 9.0, -30.0], tilt: -0.155, fov: 60, room: true },
+  cargo: { eye: [-0.47, 4.45, -12.3], tilt: -0.155, fov: 60, room: true },
+  wing: { eye: [-0.45, 3.7, -6.5], tilt: -0.155, fov: 60, room: true },
+  falcon: { eye: [0, 3.09, -3.25], tilt: -0.15, fov: 60 },
+  dart: { eye: [0, 2.985, -10.75], tilt: -0.15, fov: 60 },
 });
 
 /** The dial sheet: 1024 x 1024, cells of 256 numbered row by row, then strips. flight-panel.js prints it. */
@@ -235,9 +235,9 @@ function* deck(m, g, [, Y, Z], { engines = 2, trim = pale, sticks = false, low =
     m.grid(2, 2, (i, j) => P((j ? 1 : -1) * 0.78, i ? -0.268 : -0.26, i ? -0.635 : -0.735), black, { out: [0, -1, 0] });
   });
   m.with({ finish: F.MATTE, ao: 0.85 }, () => { m.box(0.74 * wide, 0.05, 0.02, ...P(0, -0.243, -0.625), grey); switches(m, 0, Y - 0.243, Z - 0.613, 13, 1, 0.052 * wide, 0.03); });
-  for (const s of [-1, 1]) { screen(m, s * 0.565 * wide, Y - 0.405, Z + face(-0.405), 0.2, 0.2, GLASS.FLIGHT, lean); screen(m, s * 0.335 * wide, Y - 0.405, Z + face(-0.405), 0.2, 0.2, GLASS.MAP, lean); }
-  screen(m, 0, Y - 0.385, Z + face(-0.385), 0.2, 0.2, GLASS.ENGINE, lean);
-  dial(m, 0.17 * wide, Y - 0.34, Z + face(-0.34) + 0.006, 0.034, 'gyro');
+  for (const s of [-1, 1]) { screen(m, s * 0.565 * wide, Y - 0.436, Z + face(-0.436), 0.2, 0.2, GLASS.FLIGHT, lean); screen(m, s * 0.335 * wide, Y - 0.436, Z + face(-0.436), 0.2, 0.2, GLASS.MAP, lean); }
+  screen(m, 0, Y - 0.436, Z + face(-0.436), 0.2, 0.2, GLASS.ENGINE, lean);
+  dial(m, 0.17 * wide, Y - 0.365, Z + face(-0.365) + 0.006, 0.034, 'gyro');
   m.with({ finish: F.MATTE, ao: 0.7 }, () => { switches(m, 0.17 * wide, Y - 0.44, Z + face(-0.44), 3, 2, 0.024, 0.026); switches(m, -0.17 * wide, Y - 0.39, Z + face(-0.39), 2, 5, 0.026, 0.03); });
   yield;
   m.with({ finish: F.MATTE, ao: 0.7 }, () => {
@@ -270,7 +270,7 @@ function* single(m, g, [, Y, Z], { ahead = 0.78, half = 0.4, bows = [], rail = 0
   }, black, { out: [0, 1, 0.4] }));
   yield;
   const cx = half * 0.6, s = Math.min(0.175, half * 0.44);
-  screen(m, -cx, Y - 0.42, z + 0.02, s, s, GLASS.FLIGHT, lean); screen(m, cx, Y - 0.42, z + 0.02, s, s, GLASS.ENGINE, lean); screen(m, 0, Y - 0.52, z + 0.035, s, s, GLASS.MAP, lean);
+  screen(m, -cx, Y - 0.435, z + 0.02, s, s, GLASS.FLIGHT, lean); screen(m, cx, Y - 0.435, z + 0.02, s, s, GLASS.ENGINE, lean); screen(m, 0, Y - 0.52, z + 0.035, s, s, GLASS.MAP, lean);
   m.with({ finish: F.MATTE, ao: 0.75 }, () => {
     m.box(s * 0.95, 0.11, 0.03, 0, Y - 0.36, z + 0.025, grey); switches(m, 0, Y - 0.36, z + 0.042, 5, 3, s * 0.17, 0.03);
     switches(m, -cx, Y - 0.6, z + 0.045, 5, 2, 0.03, 0.03); switches(m, cx, Y - 0.6, z + 0.045, 5, 2, 0.03, 0.03);
@@ -291,7 +291,7 @@ function* single(m, g, [, Y, Z], { ahead = 0.78, half = 0.4, bows = [], rail = 0
   m.with({ finish: F.MATTE, ao: 0.85 }, () => {
     m.box(0.13, 0.05, 0.14, 0, Y - 0.235, z - 0.02, black);
     m.with({ finish: F.GLASS, panel: 0 }, () => m.flat([[-0.045, Y - 0.208, z + 0.03], [0.045, Y - 0.208, z + 0.03], [0.045, Y - 0.208, z - 0.07], [-0.045, Y - 0.208, z - 0.07]], [0.02, 0.03, 0.02], [0, 1, 0]));
-    for (const q of [-1, 1]) m.rod([q * 0.1, Y - 0.24, z - 0.02], [q * 0.1, Y + 0.12, z - 0.09], 0.005, 0.0035, black, 7);
+    for (const q of [-1, 1]) m.rod([q * 0.1, Y - 0.24, z - 0.02], [q * 0.1, Y - 0.07, z - 0.052], 0.005, 0.0025, grey, 7);
   });
   g.with({ finish: CLEAR.PANE, panel: 1, wear: 0.05 }, () => g.flat([[-0.098, Y - 0.17, z - 0.03], [0.098, Y - 0.17, z - 0.03], [0.098, Y + 0.12, z - 0.09], [-0.098, Y + 0.12, z - 0.09]], [0.1, 0.16, 0.11], [0, 0, 1]));
   g.with({ finish: CLEAR.HUD }, () => g.flat([[-0.095, Y - 0.085, z - 0.046], [0.095, Y - 0.085, z - 0.046], [0.095, Y + 0.105, z - 0.086], [-0.095, Y + 0.105, z - 0.086]], [0.2, 1, 0.35], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]));

@@ -98,13 +98,14 @@ function lowerBottomland(course, grid, heights, code, metres) {
     }
   }
   const away = edgeDistance(low, w, h, step);
-  // The river bottom between the known points, every 32 m.
-  const wide = 32, bw = (maxX - minX) / wide + 1, bh = Math.ceil((maxZ - minZ) / wide) + 1, bottom = new Float32Array(bw * bh);
+  // The river bottom between the known points, every 64 m.
+  const wide = 64, bw = Math.ceil((maxX - minX) / wide) + 1, bh = Math.ceil((maxZ - minZ) / wide) + 1, bottom = new Float32Array(bw * bh);
   for (let j = 0, i = 0; j < bh; j++) for (let c = 0; c < bw; c++, i++) {
+    const px = minX + c * wide, pz = minZ + j * wide;
     let sum = 0, weight = 0;
-    for (const [x, z, y] of known) {
-      const near = 1 / ((minX + c * wide - x) ** 2 + (minZ + j * wide - z) ** 2 + 400) ** 1.5;
-      sum += y * near; weight += near;
+    for (let n = 0; n < known.length; n++) {
+      const dx = px - known[n][0], dz = pz - known[n][1], d = dx * dx + dz * dz + 400, near = 1 / (d * Math.sqrt(d));
+      sum += known[n][2] * near; weight += near;
     }
     bottom[i] = sum / weight;
   }

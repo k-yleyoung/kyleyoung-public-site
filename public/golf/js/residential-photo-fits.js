@@ -48,8 +48,8 @@ const FACADES = new Map([
     garage: { type: 'attached', side: 'left', doors: 1, wide: false, faces: 'street', colour: '#e7e3d8' },
   }],
   [985554065, {
-    wall: 'siding', wallColour: '#e4e1d7', trim: '#efede7', windows: 'tall',
-    garage: { type: 'none' }, chimney: 'brick', shutters: null,
+    form: 'two-storey', wall: 'siding', wallColour: '#e4e1d7', trim: '#efede7', windows: 'tall',
+    garage: { type: 'none' }, chimney: 'none', shutters: null,
   }],
   // Dickinson Street, next to the brick school and across from the yellow cottage (0057–0060).
   [311576048, {
@@ -62,7 +62,7 @@ const FACADES = new Map([
   }],
   [988634452, {
     wall: 'siding', wallColour: '#c3b981', trim: '#e5dfc9', windows: 'small',
-    porch: 'stoop', chimney: 'brick', shrubs: 'few', garage: { type: 'none' },
+    roofColour: '#857a70', porch: 'none', chimney: 'none', shrubs: 'few', garage: { type: 'none' },
   }],
   // Bryan Street, shallow covered entries and the older gable-front cottage (0061–0064).
   [620336373, {
@@ -71,7 +71,7 @@ const FACADES = new Map([
     shrubs: 'none', garage: { type: 'none' },
   }],
   [460569486, {
-    wall: 'siding', wallColour: '#ddd5bc', trim: '#eee8d8', windows: 'mixed',
+    wall: 'siding', wallColour: '#ddd5bc', trim: '#eee8d8', roofColour: '#b98f66', windows: 'mixed',
     porch: 'recessed', chimney: 'none',
     garage: { type: 'attached', side: 'left', doors: 1, wide: false, faces: 'street', colour: '#e7e0cd' },
   }],
@@ -143,6 +143,15 @@ const DETAILS = new Map([
     features: [
       { kind: 'window', face: 'front', style: 'double-hung', u: 0.76, w: 0.94, h: 1.04, y: 1.37, shutters: '#886447' },
       { kind: 'board-fence', path: [[-395.95, 1479.15], [-395.85, 1485.15]], height: 1.82, colour: '#a29b86' },
+    ],
+  }],
+  // Dickinson: the yellow cottage turns its long side to the street, with striped awnings and a small hood over the door (0060).
+  [988634452, {
+    features: [
+      ...[[.2, .8], [.4, 1.5], [.83, 1.5]].map(([u, w]) => ({ kind: 'window', style: 'double-hung', face: 'left', u, w, h: 1.35, y: .85,
+        awning: { colour: '#8794ad', stripe: '#e6e4da', depth: .6, drop: .6 } })),
+      { kind: 'door', face: 'left', u: .645, w: .95, h: 2.05, colour: '#9a7b52', glazedPanel: { sill: .5 } },
+      { kind: 'porch', face: 'left', u0: .58, u1: .71, depth: 1, roof: 'shed', roofOnly: true, columns: 0, colour: '#f1f0ea', roofColour: '#f1f0ea' },
     ],
   }],
   // Dickinson: a cross-gabled bungalow whose wide gabled porch stands on dark brick piers (0058 and the scan).
