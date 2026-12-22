@@ -80,6 +80,7 @@ function evidence(b) {
     } else if (f.kind === 'cladding' && onFront && !e.wall2 && (f.material === 'brick' || f.material === 'stone') && hex(f.colour) && wall !== f.material
       && (f.u1 ?? 1) - (f.u0 ?? 0) > .3) e.wall2 = { where: (f.y1 ?? 3) < 1.4 ? 'lower' : 'accent', material: f.material, colour: f.colour };
   }
+  e.fitted = full;
   if (full) {
     e.garage = doors ? doorWidth : 0;
     e.garageDoors = doors;
@@ -231,15 +232,16 @@ function likelyHome(b, s, town) {
   out.trim = paint.trim;
   out.wall2 = paint.wall2 ?? null;
   out.shutters = (paint.shutters !== undefined ? paint : pick(around, id, 16, e => e.shutters !== undefined))?.shutters ?? null;
-  // The build. A second donor keeps a street from repeating whole houses.
-  const build = pick(around, id, 2, e => e.porch) ?? paint, two = s.height >= 5, big = s.area > 600;
+  // The build. A second donor keeps a street from repeating whole houses; one whose front was fitted, as a style noted without
+  // its openings often says stoop for want of anything better.
+  const build = pick(around, id, 2, e => e.fitted || e.porch === 'recessed') ?? paint, two = s.height >= 5, big = s.area > 600;
   const busy = b.poly.length > 9 || s.area > 340 || two && s.area > 220; // many walls already: fewer openings keep the mesh in budget
   // Dormers sit on a steep roof that slopes towards the street, so only homes with such a roof lend them.
   const dormers = streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.dormers !== undefined)?.dormers ?? 0, 0, 3) : 0;
   out.form = s.trailer && build.form === 'mobile' ? 'mobile' : two ? 'two-storey' : build.form === 'duplex' && s.wide > 13 ? 'duplex'
     : dormers ? 'one-and-half' : build.form === 'bungalow' || (!build.form || build.form === 'one-and-half') && s.rise >= 2.6 ? 'bungalow' : 'ranch';
-  // Ten or more corners under one roof, or two large storeys, leave no triangles to spare for a full porch.
-  const intricate = b.poly.length > 9 && b.roofParts?.length === 1 || busy && two, narrow = big || intricate;
+  // Ten or more corners under one roof, or two large storeys, leave few triangles to spare; the first none for a full porch.
+  const cornered = b.poly.length > 9 && b.roofParts?.length === 1, intricate = cornered || busy && two, narrow = big || cornered;
   out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
   if (intricate) out.shutters = out.wall2 = null;
   out.dormers = { count: dormers, style: 'gable' };
