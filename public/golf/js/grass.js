@@ -929,11 +929,12 @@ export function groundContext(world) {
       }
       return far;
     },
-    /** Pasture or hay within a few steps: beside it the verge is left to grow. */
+    /** Pasture or hay within a few steps, on this side of the road: beside it the verge is left to grow. */
     rough(x, z) {
       for (const [dx, dz] of AROUND) {
         const kind = this.field(x + dx, z + dz);
-        if (kind === 'pasture' || kind === 'hay') return true;
+        if (kind !== 'pasture' && kind !== 'hay') continue;
+        if (this.road(x + dx / 3, z + dz / 3).edge > 0 && this.road(x + dx / 1.5, z + dz / 1.5).edge > 0) return true;
       }
       return false;
     },
