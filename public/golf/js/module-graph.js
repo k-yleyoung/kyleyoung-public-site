@@ -171,6 +171,7 @@ export const WORLD_MODULES = [
   './dec21c-route12-photo-homes.js',
   './dec21c-route13-photo-homes.js',
   './dec21c-route14-photo-homes.js',
+  './industrial-road-elevator.js',
   './dec21d-from-the-air.js',
   './paving-survey-data.js',
   './paving-clear.js',
