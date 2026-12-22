@@ -507,9 +507,10 @@ export class GeoBuffer {
     return out;
   }
 
-  // Write straight into the final GPU arrays. The editable part buffers
-  // stay in local index space for damage, fire and single-building updates.
-  static geometryFromParts(parts) {
+  // Write straight into the final GPU arrays. The part buffers stay in local
+  // index space for damage, fire and single-building updates; with `share`
+  // they keep no numbers of their own but look into the final arrays.
+  static geometryFromParts(parts, share = false) {
     let vertices = 0, indexCount = 0;
     for (const part of parts) {
       vertices += part.pos.length / 3;
@@ -520,8 +521,10 @@ export class GeoBuffer {
       const values = new Type(vertices * size);
       let offset = 0;
       for (const part of parts) {
+        const count = part[key].length;
         values.set(part[key], offset);
-        offset += part[key].length;
+        if (share) part[key] = values.subarray(offset, offset + count);
+        offset += count;
       }
       g.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -532,6 +535,7 @@ export class GeoBuffer {
       else for (let i = 0; i < part.idx.length; i++) indices[dst + i] = part.idx[i] + base;
       base += part.pos.length / 3;
       dst += part.idx.length;
+      if (share && Array.isArray(part.idx)) part.idx = part.pos.length / 3 > 65535 ? Uint32Array.from(part.idx) : Uint16Array.from(part.idx);
     }
     g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.computeBoundingSphere();

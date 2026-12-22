@@ -97,6 +97,7 @@ import { withKerbParking } from './kerb-parking.js';
 import { likelyStyles } from './neighbour-style.js';
 
 import { readMapFiles, sampleGrid, WorldLoadError } from './map-files.js';
+import { SurfaceTiles } from './surface-tiles.js';
 export { WorldLoadError, loadScenicHeight } from './map-files.js';
 
 /** Load the entire shared city using the map release named by the game page. */
@@ -424,7 +425,7 @@ export class World {
     const i = Math.floor((x - s.x0) / s.cell);
     const j = Math.floor((z - s.z0) / s.cell);
     if (i < 0 || j < 0 || i >= s.w || j >= s.h) return SURFACE.OB;
-    return this.surface[j * s.w + i];
+    return this.surface instanceof SurfaceTiles ? this.surface.at(i, j) : this.surface[j * s.w + i];
   }
 
   /** Driving surface including surveyed frontage detail down to the pavement edge. */
