@@ -145,6 +145,7 @@ BY_FRONT.set(1465172215, 'motel');
  * are houses on the map (the Fairfield Inn, a bank branch, the Elks Lodge): interiors.js opens those as shops too.
  */
 export function knownTrade(building) {
+  if (building.homeLoft) return null; // the flat upstairs carries the shop's id, but it is somebody's home
   const { id, placeKind } = building, name = building.venueName || building.name || '';
   return (Object.hasOwn(PLACE_KINDS, placeKind ?? '') ? placeKind : BY_ID.get(id) ?? BY_FRONT.get(id)) ?? (name && NAMED.find(([re]) => re.test(name))?.[1]) ?? null;
 }

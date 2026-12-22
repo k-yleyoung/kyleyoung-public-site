@@ -13,6 +13,7 @@ import { newLook } from '../../public/golf/js/service-venue-menu.js';
 import { townStations } from '../../public/golf/js/town-stations.js';
 import { validLook } from '../../public/golf/js/appearance.js';
 import { RoomPrograms, interiorsReady, roomSet, warmInteriors } from '../../public/golf/js/interior-warmup.js';
+import { LISTINGS } from '../../public/golf/js/home-listings.js';
 import { KINGDOM_ID } from '../../public/golf/js/kingdom-interior.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import { LAMPS, evenLamps } from '../../public/golf/js/interior-lights.js';
@@ -48,6 +49,15 @@ test('a business opens into the kind of room its name or its painted sign promis
   for (const { b, l } of rooms) if (l.place.key !== 'typed') for (const [re, key] of promise) if (re.test(b.venueName || b.name || '')) assert.equal(l.place.key, key, b.venueName || b.name);
   const used = new Set(rooms.map(({ l }) => l.place.key)); // a room nobody can reach is a slip in a table
   assert.deepEqual(Object.keys(PLACE_KINDS).filter((k) => !used.has(k) && k !== 'grocery'), []);
+});
+
+test('a flat over a shop, and every home for sale, stays a home inside', () => {
+  const lofts = LISTINGS.filter((l) => l.type === 'loft'), poly = [[0, 0], [12, 0], [12, 9], [0, 9]];
+  assert.ok(lofts.length > 0);
+  for (const { building: id } of lofts) assert.equal(layoutFor({ id, kind: 'house', poly, height: 3.2, style: { form: 'bungalow' }, homeLoft: true }, id >>> 0).kind, 'house', `loft ${id}`);
+  for (const l of LISTINGS) if (l.type !== 'loft') { const b = world.course.buildings.find((q) => q.id === l.building); if (b) assert.equal(layoutFor(b, b.id >>> 0).kind, 'house', `home ${b.id}`); }
+  // Homes & land also sells any nameless house that has a drawn door: no business may be among them.
+  assert.deepEqual(world.course.buildings.filter((b) => b.kind === 'house' && !b.name && b.door && knownTrade(b)).map((b) => b.id), []);
 });
 
 test('nobody walks into a fuel canopy, a park shelter or a billboard', () => {
