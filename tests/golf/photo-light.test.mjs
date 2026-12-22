@@ -1,0 +1,61 @@
+// Clear-day light against 40 street photos (public/golf/js/photo-light.js): how deep shade is,
+// how far a sunny wall stands out from a shaded one, and that all of it leaves with the sun.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { CAST_SHADE, CLEAR_SKY_SHARE, WALL_SHADE, WALL_SUN, clearDayLight } from '../../public/golf/js/photo-light.js';
+import { SHADOW_STRENGTH, SHADOW_TINT, sunPower } from '../../public/golf/js/sunlight.js';
+import { lighting } from '../../public/golf/js/city-lighting.js';
+import { weatherSurfaceLight } from '../../public/golf/js/weather-light.js';
+import { GROUND_AMBIENT, GROUND_SUN, sunDirection } from '../../public/golf/js/terrain.js';
+
+const luma = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b;
+const ground = () => ({ uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } });
+const up = sunDirection().y;
+const level = u => u.uSunColor.value.toArray().map((v, i) => v * up + u.uAmbient.value.toArray()[i]);
+
+test('a cast shadow leaves a lawn the light the photos show, and it is bluer than the sun', () => {
+  const left = [0, 1, 2].map(i => 1 - SHADOW_STRENGTH * SHADOW_TINT[i]);
+  left.forEach((v, i) => assert.ok(Math.abs(v - CAST_SHADE[i]) < .002, `${left}`));
+  assert.ok(luma(left) > .06 && luma(left) < .14, 'measured: .080 to .100 of the sunlit lawn');
+  assert.ok(left[2] > left[1] && left[1] > left[0], 'lit by the sky');
+  assert.ok(left[2] < 2.2 * left[0], 'a cool shade, not a blue one');
+  assert.ok(sunPower({ snow: 1 }) < sunPower({}), 'snow lights its own shadows');
+});
+
+test('walls: a third of the light in shade, only on a clear day, never on leaves or in the dark', () => {
+  const facade = [.45, .82]; // houses.js: a wall in shade and one facing the sun, per unit of paint
+  const contrast = facade[0] * luma(WALL_SHADE) / (facade[1] * luma(WALL_SUN));
+  assert.ok(contrast > .28 && contrast < .4, `shade to sun ${contrast.toFixed(2)}, photos .30 to .33`);
+  assert.ok(WALL_SHADE[2] > WALL_SHADE[0], 'shaded paint turns cool');
+  assert.match(lighting, /let wall = clear \* \(1\. - green\)/);
+  assert.match(lighting, /let clear = min\(sun\.power \* [\d.]+, 1\.\) \* \(1\. - air\.eye\.x\);/, 'not at golden hour');
+  assert.match(lighting, /var balance = vec3f\(1\.\);\s+var shut = 0\.;\s+if \(!sky && sun\.power > \.001\)/, 'no change without the sun');
+  assert.doesNotMatch(lighting, /\$\{|NaN|undefined/);
+});
+
+test('ground, roads and leaves: deeper contrast at the same brightness on a clear day', () => {
+  const u = ground(), before = luma(level(u));
+  const set = weatherSurfaceLight(u);
+  // Bare uniforms lose a little; under relief and crowns (terrain.js skyOpen) the frame does not:
+  // lawns 151,161,97 before and after within two levels (local/next/light/measure.py).
+  const kept = luma(level(u)) / before;
+  assert.ok(kept > .9 && kept < 1, `sunlit ground ${kept.toFixed(3)}`);
+  CLEAR_SKY_SHARE.forEach((v, i) => assert.ok(Math.abs(u.uAmbient.value.toArray()[i] / GROUND_AMBIENT[i] - v) < 1e-9, 'before any weather is set'));
+  assert.ok(CLEAR_SKY_SHARE[2] > CLEAR_SKY_SHARE[0], 'the skylight that is left is bluer');
+  const first = [...u.uSunColor.value.toArray(), ...u.uAmbient.value.toArray()];
+  set(0, 0, 0);
+  [...u.uSunColor.value.toArray(), ...u.uAmbient.value.toArray()].forEach((v, i) => assert.ok(Math.abs(v - first[i]) < 1e-9, 'and the same in clear weather'));
+});
+
+test('cloud and night keep the light they had', () => {
+  for (const [cloud, night, left] of [[1, 0, .22], [0, 1, .003]]) {
+    const u = ground();
+    weatherSurfaceLight(u)(cloud, night, 0);
+    u.uSunColor.value.toArray().forEach((v, i) => assert.ok(Math.abs(v - GROUND_SUN[i] * left) < 1e-9, `cloud ${cloud} night ${night}: ${v}`));
+  }
+  // It fades with the last of the clear daylight, without a step.
+  const at = clear => { const u = ground(); clearDayLight(u.uSunColor.value, u.uAmbient.value, up, clear); return u.uAmbient.value.g; };
+  assert.equal(at(0), ground().uAmbient.value.g);
+  assert.ok(at(0) > at(.5) && at(.5) > at(1) && Math.abs(at(0) - 2 * at(.5) + at(1)) < 1e-9);
+});

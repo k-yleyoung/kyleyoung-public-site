@@ -600,7 +600,7 @@ void main() {
   // visible beneath the separately projected tree crowns.
   float cloud = clamp(uCloud, 0.0, 1.0);
   float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
-    * mix(0.24 + 0.50 * cloud, 1.0, canopySun(vWorld));
+    * mix(0.10 + 0.64 * cloud, 1.0, canopySun(vWorld));
   sun *= matGroundRelief(N, Nb);
   vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
   if (uSnow > 0.) {
