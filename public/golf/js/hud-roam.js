@@ -59,6 +59,9 @@ const CITY_CONTROLS = [
   ['Roll aside', 'Space while aiming and moving', 'A while aiming and moving', 'Jump while aiming and moving'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
   ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire. Slide your thumb on either to look around.'],
+  ['Punch or swing: light / heavy', 'Tap / hold left mouse', 'Tap / hold RT', 'Tap / hold Punch or Swing'],
+  ['Block, or turn a blow aside just before it lands', 'Hold right mouse', 'Hold LT', 'Hold Block'],
+  ['Take someone down from behind', 'Left mouse, close behind them', 'RT, close behind them', 'Take down'],
   ['Weapon wheel (opens unarmed too)', 'Hold Q, point with the mouse, then release', 'Hold LB, point with the right stick, then release', 'Tap Gear, then a weapon'],
   ['Last weapon / next weapon / reload', 'Tap Q / mouse wheel or 1–8 / R', 'LB or RB / X', 'Gear / Reload'],
   // Brett's street guns, smoke and fire (local-crime.js KEYS) answer the keyboard only.

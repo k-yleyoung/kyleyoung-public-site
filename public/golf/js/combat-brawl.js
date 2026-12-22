@@ -72,6 +72,14 @@ export class Brawl {
     return !!q._react || !!q._wary || q.state === 'flee';
   }
 
+  /** Would a blow thrown now be a takedown? The touch button says so. */
+  canTakeDown() {
+    const r = this.roam, a = r.avatar;
+    if (r.player.mode !== 'foot' || r.systems?.authority !== 'host' || !this.armed()) return false;
+    const q = foeInReach(a, r.cam.yaw, this.foes(), MELEE.takedownReach);
+    return !!q && canTakeDown(a, q, this.aware(q)) && canDamage(r.world, q);
+  }
+
   /** Throw a blow now. `dir` forces its direction (scripts). */
   start(kind, { dir = null } = {}) {
     const r = this.roam, p = r.player, l = r.loadout, a = r.avatar, id = l.weapon, w = WEAPONS[id], indoors = p.mode === 'interior';

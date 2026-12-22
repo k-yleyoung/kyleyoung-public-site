@@ -1540,7 +1540,7 @@ export class Roam {
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
       drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
       seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),
-      block: canFire && w.melee && (drawn || !!this.arms?.brawl.fighting()), label: l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
+      block: canFire && w.melee && (drawn || !!this.arms?.brawl.fighting()), label: canFire && w.melee && this.arms?.brawl.canTakeDown() ? 'Take down' : l.weapon === 'fist' ? 'Punch' : w.melee ? 'Swing' : w.thrown ? 'Throw' : 'Fire' });
   }
 
   openEquipment() {

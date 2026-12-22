@@ -169,6 +169,7 @@ test('a roll drops a blow under way and lets theirs miss', () => {
 
 test('from behind someone unaware is taken down quietly; a child never, nor by anyone but the host', () => {
   const g = ring({ people: [{ z: -1 }] });
+  assert.ok(g.brawl.canTakeDown(), 'and the touch button can say so');
   g.step({ firePressed: true, fire: true });
   assert.equal(g.arms.swing.kind, 'takedown');
   g.step({}, 70);
@@ -177,6 +178,7 @@ test('from behind someone unaware is taken down quietly; a child never, nor by a
   assert.equal(g.peds[0].downFor, MELEE.outCold);
   assert.deepEqual(g.heats, ['hitPed']);
   const seen = ring({ people: [{ z: -1, _react: 3 }] });
+  assert.ok(!seen.brawl.canTakeDown());
   seen.step({ firePressed: true, fire: true });
   assert.equal(seen.arms.swing.kind, 'light');
   const guest = ring({ people: [{ z: -1 }], host: false });
