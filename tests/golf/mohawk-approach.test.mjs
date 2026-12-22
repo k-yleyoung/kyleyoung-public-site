@@ -9,6 +9,7 @@ import { withMohawkApproach } from '../../public/golf/js/mohawk-approach.js';
 import { planStreets, buildStreetItems } from '../../public/golf/js/streetkit.js';
 import { streetLampHead } from '../../public/golf/js/street-lights.js';
 import { FixtureView } from '../../public/golf/js/destruct-fixtures.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async path => new Response(await readFile(new URL(path))));
@@ -77,7 +78,7 @@ test('Tomahawk white ranch has the north gable window group and porch, keeping t
   assert.equal(b.style.wall,'siding');
   assert.equal(b.fit.features.filter(f=>f.kind==='window' && f.face==='right').length,3);
   assert.ok(b.fit.features.some(f=>f.kind==='porch'));
-  assert.deepEqual(b.driveway.path[0],[-130.1,-1032.3]);
+  assertSameDrive(b.driveway,{...b.driveway,path:[[-130.1,-1032.3],...b.driveway.path.slice(1)]});
   for (const lod of ['near','far']) {
     const buf=new GeoBuffer();
     const result=buildBuilding(buf,b,{lod,ground,yardWorld:world});

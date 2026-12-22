@@ -5,6 +5,7 @@ import './three-register.mjs';
 import { GeoBuffer, MAT, buildBuilding } from '../../public/golf/js/houses.js';
 import { frontage, neighborhoodPhotoFit } from '../../public/golf/js/neighborhood-photo-fits.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
@@ -28,14 +29,19 @@ test('neighborhood surveys retain 70 footprints and roof measurements on 23 stre
     assert.ok(b.poly.some(([a, c]) => Math.hypot(a - x, c - z) < 39));
     assert.equal(b.style.source, 'seen');
     assert.equal(neighborhoodPhotoFit(b), b);
-    for (const key of ['poly', 'front', 'roofParts', 'ridge', 'height', 'entryWalk', 'driveways']) {
+    for (const key of ['poly', 'front', 'roofParts', 'ridge', 'height', 'entryWalk']) {
       if (b.id === 670 && key === 'poly') continue;
       assert.deepEqual(b[key], before[key], b.id + ' ' + key);
     }
+    assert.equal(b.driveways?.length, before.driveways?.length, b.id + ' driveways');
+    before.driveways?.forEach((drive, i) => assertSameDrive(b.driveways[i], drive, `${b.id} driveways ${i}`));
     if (![124, 310, 653, 700].includes(b.id)) assert.deepEqual(b.door, before.door);
     // A home whose survey has no drive may take one traced from the aerial (paving-survey.js); 670's runs to its white
     // garage in photo 425.
-    if (b.id !== 610 && !(before.driveway === undefined && b.driveway?.source === 'paving-survey')) assert.deepEqual(b.driveway, before.driveway);
+    if (b.id !== 610 && !(before.driveway === undefined && b.driveway?.source === 'paving-survey')) {
+      if (before.driveway) assertSameDrive(b.driveway, before.driveway, b.id);
+      else assert.equal(b.driveway, before.driveway);
+    }
     assert.ok(b.fit.features.some(f => f.kind === 'door'));
     assert.ok(b.fit.features.some(f => f.kind === 'window' && f.projectingCasing));
   }
