@@ -702,7 +702,7 @@ export function applyStreetFit(b, survey) {
   const features = [...existing, ...add].map(f => {
     if (f.kind === 'wall-light') return { ...f, kind: 'lantern' };
     const detail = f.kind === 'window' ? { projectingCasing: true, casingWidth: .064 }
-      : f.kind === 'door' && !f.glazedPanel && !f.glass ? { glazedPanel: { sill: f.lites ? .89 : .4, tint: .26 } }
+      : f.kind === 'door' && f.glazedPanel === undefined && !f.glass ? { glazedPanel: { sill: f.lites ? .89 : .4, tint: .26 } }
       : f.kind === 'porch' && f.roof === 'shed' ? { soffit: true } : null;
     return { ...f, ...detail, ...amend?.(f) };
   });
