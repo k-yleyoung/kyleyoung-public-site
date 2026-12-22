@@ -26,6 +26,7 @@ import { BARE, FABRIC, LONG_SLEEVE, SHORT_SLEEVE, chillFor, dressZone, physique,
 import { HABIT, idleHabit } from './npc-habits.js';
 import { vegUniforms } from './veg-uniforms.js';
 import { rainPose, rainWeight } from './pedestrian-weather.js';
+import { uploadPrefix } from './upload-prefix.js';
 
 /** Palettes indexed by a person's `look: [skin, top, bottom, hair]`. */
 export const LOOKS = {
@@ -553,9 +554,10 @@ export class People {
   }
 
   /** Start a frame. The optional position is the lens, in world metres. */
-  begin(time = 0, camera = null, { tier = 'high', rain = 0, reducedMotion = false } = {}) {
+  begin(time = 0, camera = null, { tier = 'high', rain = 0, reducedMotion = false, view = null } = {}) {
     if (camera) this.enableDetail();
     this.camera = camera;
+    this.view = view; // view-cull.js: who can be in the picture (null draws everybody)
     this.rain = rain;
     this.rainForce = rainWeight(rain);
     this.wind = this.rainForce ? vegUniforms().uVegWind.value : null;
@@ -765,6 +767,12 @@ export class People {
       gait = null;
     }
     if (s.hidden) return gait?.footfall;
+    // Out of the picture with their shadow: gait, seat, clothes and place among the nearest above keep going, nothing is
+    // drawn. A fall plays from the moment it is first seen, and the phone hangs on the player's arm: those always draw.
+    if (this.view && anim !== 'down' && anim !== 'stagger' && s.id !== 'local-avatar' && !this.view.has(x, y + 1, z, 1.7, 2.4)) {
+      this.falls.delete(s.id);
+      return gait?.footfall;
+    }
     if (anim === 'walk' && gait?.curb) {
       // Fade out the curb stance before resuming the idle head sway.
       p.headRy *= 1 - gait.curb;
@@ -1250,9 +1258,7 @@ export class People {
       // A zero instance count still pays Three's traversal, sort and material setup.
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, mesh.count * mesh.instanceMatrix.itemSize);
-      mesh.instanceMatrix.needsUpdate = true;
+      uploadPrefix(mesh.instanceMatrix, mesh.count);
       if (mesh !== P.shoe) updateInstances(mesh.instanceColor, mesh.count);
     }
     for (const mesh of this.shaped ?? []) {

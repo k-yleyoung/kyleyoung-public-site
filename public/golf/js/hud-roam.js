@@ -12,6 +12,7 @@ import { holeList } from './rules.js';
 import { presentSheet, dismissSheet } from './hud-dialog.js';
 import { storefrontFor } from './storefronts.js';
 import { collectMapLabels, drawMenuMap, drawMinimap, drawWorldMap } from './roam-map.js';
+import { categoryIcon } from './gta-icons.js';
 
 export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -105,8 +106,10 @@ export class RoamHud {
       'aria-label': 'Car radio', title: 'Car radio (T)', text: 'Radio', onclick: () => this.emit('car-radio')});
     this.street = streetReadout(course.roads ?? []);
     this.streetName = h('div', { class: 'rh-street-name', hidden: true });
+    this.specialFill = h('div', { class: 'rh-health-fill' });
+    this.special = h('div', { class: 'rh-health rh-special', role: 'meter', 'aria-label': 'Special ability', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 100 }, this.specialFill);
     this.mapButton = h('button', { type: 'button', class: 'rh-map-trigger', 'aria-label': 'Open city map', title: 'City map (M)', onclick: () => this.emit('city-map') }, this.mapCanvas);
-    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.streetName, this.speed, this.beams, this.radioBtn);
+    this.mapBox = h('div', { class: 'rh-mapbox' }, this.mapButton, this.health, this.special, this.streetName, this.speed, this.beams, this.radioBtn);
     this.viewfinder = h('div', { class:'rh-finder', hidden:true, 'aria-hidden':'true' });
     root.append(this.viewfinder);
     this.instruments = roadDisplay(h,side=>this.emit('signal',side));
@@ -141,14 +144,15 @@ export class RoamHud {
     this.toasts = h('div', { class: 'rh-toasts', 'aria-live': 'polite' });
     this.fadeText = h('p', { text: 'Knocked out' });
     this.fade = h('div', { class: 'rh-fade', 'aria-hidden': 'true' }, this.fadeText);
-    // Combat: weapon card (name, rounds, clip bar), heat pips, crosshair and hit marker.
+    // Combat: weapon card (GTA V ammo/icon stack), wanted stars, crosshair and hit marker.
+    this.weaponIcon = h('span', { class: 'rh-wicon', 'aria-hidden': 'true' });
     this.weaponName = h('span', { class: 'rh-wname' });
     this.weaponAmmo = h('span', { class: 'rh-wammo' });
     this.equipmentButton = h('button', { type: 'button', class: 'rh-wslots', 'aria-label': 'Choose equipment',
       'aria-haspopup': 'dialog', title: 'Choose equipment (Q)', text: 'Gear', onclick: () => this.emit('equipment') });
     this.clipFill = h('div', { class: 'rh-clip-fill' });
     this.weapon = h('div', { class: 'rh-weapon', hidden: true },
-      h('div', { class: 'rh-wrow' }, this.weaponName, this.weaponAmmo, this.equipmentButton),
+      h('div', { class: 'rh-wrow' }, this.weaponIcon, this.weaponName, this.weaponAmmo, this.equipmentButton),
       h('div', { class: 'rh-clip' }, this.clipFill));
     this.pips = [0, 1, 2].map(() => h('span', { class: 'rh-pip' }));
     this.heatMeter = h('div', { class: 'rh-heat-pips', role: 'meter', 'aria-label': 'Heat', 'aria-valuemin': 0, 'aria-valuemax': 3 }, ...this.pips);
@@ -158,7 +162,8 @@ export class RoamHud {
     this.arrestMeter = h('div', { class: 'rh-arrest', hidden: true, role: 'meter', 'aria-label': 'Arrest progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, this.arrestFill);
     this.heat = h('div', { class: 'rh-heat', hidden: true }, this.heatStatus, this.heatMeter, this.heatTimer, this.arrestMeter);
     this.cashValue = h('strong');
-    this.cash = h('div', { class: 'rh-cash', 'aria-live': 'polite' }, h('span', { text: 'Cash' }), this.cashValue);
+    this.cashDelta = h('span', { class: 'rh-cash-delta', 'aria-hidden': 'true' });
+    this.cash = h('div', { class: 'rh-cash', 'aria-live': 'polite' }, h('span', { text: 'Cash' }), this.cashValue, this.cashDelta);
     this.combatBox = h('div', { class: 'rh-combat' }, this.cash, this.weapon, this.heat);
     const info = h('div', { class: 'rh-info' }, this.combatBox, this.job, this.notice, this.toasts);
     this.cross = h('div', { class: 'rh-cross', hidden: true }, h('i'), h('i'), h('i'), h('i'));
@@ -355,10 +360,19 @@ export class RoamHud {
     this.weapon.hidden = !w.show;
     if (!w.show) return;
     this.equipmentButton.hidden = !w.selectable;
+    if (w.cat && this.weaponCat !== w.cat) {
+      this.weaponCat = w.cat;
+      this.weaponIcon.replaceChildren(categoryIcon(w.cat, { className: 'rh-wicon-svg' }));
+    }
     const label = w.holstered ? `${w.label} · holstered` : w.restricted ? `${w.label} · firing disabled` : w.label;
     if (this.weaponName.textContent !== label) this.weaponName.textContent = label;
-    const ammo = Number.isFinite(w.clipMax) ? (w.reloading ? 'reloading' : `${w.clip} / ${w.reserve}`) : '';
-    if (this.weaponAmmo.textContent !== ammo) this.weaponAmmo.textContent = ammo;
+    const ammo = Number.isFinite(w.clipMax) ? (w.reloading ? 'reloading' : `${w.reserve} / ${w.clip}`) : '';
+    if (this.weaponAmmo.dataset.ammo !== ammo) {
+      this.weaponAmmo.dataset.ammo = ammo;
+      if (w.reloading) this.weaponAmmo.textContent = 'reloading';
+      else if (Number.isFinite(w.clipMax)) this.weaponAmmo.replaceChildren(h('b', { text: String(w.reserve) }), h('i', { text: ` / ${w.clip}` }));
+      else this.weaponAmmo.textContent = '';
+    }
     const k = Number.isFinite(w.clipMax) && w.clipMax > 0 ? (w.reloading ? w.reload : w.clip / w.clipMax) : 1;
     const fill = `${Math.round(k * 100)}%`;
     if (this.clipFill.style.width !== fill) this.clipFill.style.width = fill;
@@ -419,7 +433,20 @@ export class RoamHud {
 
   setCash(cash) {
     const text = dollars(cash);
-    if (this.cashValue.textContent !== text) this.cashValue.textContent = text;
+    if (this.cashValue.textContent !== text) {
+      const prev = this.lastCash;
+      this.cashValue.textContent = text;
+      if (Number.isFinite(prev) && cash !== prev) {
+        const diff = cash - prev;
+        this.cashDelta.textContent = `${diff > 0 ? '+' : '−'}$${Math.abs(diff).toLocaleString('en-US')}`;
+        this.cashDelta.classList.toggle('up', diff > 0);
+        this.cashDelta.classList.toggle('down', diff < 0);
+        this.cashDelta.classList.add('show');
+        clearTimeout(this.cashDeltaTimer);
+        this.cashDeltaTimer = setTimeout(() => this.cashDelta.classList.remove('show'), 2400);
+      }
+      this.lastCash = cash;
+    }
   }
 
   showNotice(text, seconds = 3.5) {
@@ -473,6 +500,7 @@ export class RoamHud {
     this.closePreview?.();
     this.closePreview = null;
     this.mapResize?.disconnect();
+    this.overlay.classList.remove('gta-pause-open');
     presentSheet(this.overlay, h('div', { class: 'sheet rh-sheet' }, ...content));
     // Touch screens have no Esc: a close button that stays put while the sheet scrolls (golf.css shows it on touch only).
     this.overlay.append(h('button', { type: 'button', class: 'rh-close', 'aria-label': 'Close', text: '×', onclick: () => this.emit('back') }));
@@ -483,6 +511,7 @@ export class RoamHud {
     this.closePreview = null;
     this.mapResize?.disconnect();
     this.mapResize = null;
+    this.overlay.classList.remove('gta-pause-open');
     dismissSheet(this.overlay);
   }
 
@@ -573,12 +602,15 @@ export class RoamHud {
   }
 
   showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job }) {
-    const { header, map } = mapHeader('City menu', 'Chillicothe', 'Nearby streets and your position, north up');
+    // GTA V pause menu: Pricedown title + player card at the top, six horizontal tabs, a tabbed
+    // left column and a permanent north-up map panel on the right, with control hints bottom-right.
     const qualitySelect = h('select', { class: 'field', 'aria-label': 'Graphics quality',
       'aria-describedby': 'roam-quality-hint', onchange: e => this.emit('quality', e.target.value) },
       ...['low', 'medium', 'high'].map(v => h('option', { value: v, selected: v === quality, text: v[0].toUpperCase() + v.slice(1) })));
-    const actions = h('div', { class: 'menu-actions' },
-        h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') }),
+    const resume = h('button', { class: 'btn primary', type: 'button', text: 'Resume', onclick: () => this.emit('resume') });
+    const respawn = h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') });
+    const actions = h('div', { class: 'menu-actions gta-actions' },
+        resume,
         h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') }),
         h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
         globalThis.location?.origin === 'http://127.0.0.1:4187' ? h('button', { class: 'btn', type: 'button', text: 'Street view', onclick: () => this.emit('street-photos') }) : null,
@@ -612,7 +644,7 @@ export class RoamHud {
       for (const [key,field] of fields) field.value=selected[key];
       this.emit('comfort',selected);
     }});
-    const settings = h('section',{class:'city-settings'},
+    const settings = h('section',{class:'city-settings gta-settings'},
       h('h2',{text:'Camera & movement'}),
       h('div',{class:'menu-settings'},movement),
       h('p',{text:'With sprint at full stride, the sprint button drops back to a jog. Reduced motion steadies the camera. Device motion limits always apply.'}),
@@ -631,32 +663,100 @@ export class RoamHud {
     const guide = controlGuide(device);
     guide.open=true;
     guide.querySelector('summary').hidden=true;
+    const favoritesCard = favorites ? h('div',{class:'city-favorites gta-favorites'},
+        h('span',{},h('strong',{text:'Local favorites'}),h('small',{text:'Follow a neighbor’s tip and visit the place to add it here.'})),
+        h('b',{text:favorites.count+' / '+favorites.total})) : null;
     const places = favorites?.list?.length ? h('details',{class:'city-places'},
       h('summary',{text:'Revisit a favorite'}),
       h('div',{},favorites.list.map(place=>h('button',{class:'btn',type:'button',disabled:!place.enabled,
         onclick:()=>this.emit('revisit',place.id)},h('span',{text:place.name}),
         h('small',{text:place.distance==null?'':distanceText(place.distance)})))),
       h('small',{text:favorites.list.some(p=>p.enabled)?'Choose a place to mark it on the map.':'Return outside with no active route or job to get directions.'})) : null;
-    const play = h('section',{},actions,
-      favorites ? h('div',{class:'city-favorites'},
-        h('span',{},h('strong',{text:'Local favorites'}),h('small',{text:'Follow a neighbor’s tip and visit the place to add it here.'})),
-        h('b',{text:favorites.count+' / '+favorites.total})) : null,places);
-    const panels = [play,settings,guide];
-    const tabs = h('div',{class:'city-pages',role:'group','aria-label':'Menu sections'});
-    const select = n => {
-      panels.forEach((panel,i)=>{
-        panel.hidden=i!==n;
-        tabs.children[i].setAttribute('aria-pressed',String(n===i));
-      });
+    // Left column panels, one per GTA V pause tab.
+    const mapPanelInfo = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'map' },
+      h('p', { class: 'gta-kicker', text: 'Livingston County · Missouri' }),
+      h('h2', { class: 'gta-panel-title', text: 'Chillicothe' }),
+      h('p', { class: 'gta-lede', text: 'Walk, drive and fly around the shared 3D city, or play a round at Chillicothe Country Club and Green Hills. The city is built from open survey data and real street references.' }),
+      h('div', { class: 'gta-fact-grid' },
+        h('div', {}, h('span', { text: 'Mode' }), h('strong', { text: 'Free roam' })),
+        h('div', {}, h('span', { text: 'Radio' }), h('strong', { text: radio ? 'In vehicle' : 'On foot' })),
+        h('div', {}, h('span', { text: 'City' }), h('strong', { text: this.cityPlayers?.textContent || 'Shared world' }))),
+      h('div', { class: 'gta-panel-actions' },
+        resume,
+        h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
+        h('button', { class: 'btn', type: 'button', text: 'Goals', onclick: () => this.emit('city-goals') })));
+    const playPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'play' },
+      h('p', { class: 'gta-kicker', text: 'Play' }),
+      actions,
+      favoritesCard);
+    const settingsPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'settings' }, settings);
+    const controlsPanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'controls' }, guide);
+    const gamePanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'game' },
+      h('p', { class: 'gta-kicker', text: 'Game' }),
+      favoritesCard, places,
+      h('div', { class: 'gta-panel-actions' }, respawn,
+        h('a', { class: 'btn', href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
+        h('a', { class: 'btn', href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' })));
+    const onlinePanel = h('section', { class: 'gta-tab-panel', 'data-gta-panel': 'online' },
+      h('p', { class: 'gta-kicker', text: 'Online' }),
+      h('h2', { class: 'gta-panel-title', text: 'Shared city' }),
+      h('p', { class: 'gta-lede', text: 'Chillicothe is a shared world. Friends and other guests appear as coloured diamonds on the radar; open the city map to see everyone across town.' }),
+      h('div', { class: 'gta-fact-grid' },
+        h('div', {}, h('span', { text: 'Players' }), h('strong', { text: this.cityPlayers?.textContent || 'Connected' })),
+        h('div', {}, h('span', { text: 'Session' }), h('strong', { text: 'Live room' })),
+        h('div', {}, h('span', { text: 'Save' }), h('strong', { text: 'Cloud save' }))),
+      h('div', { class: 'gta-panel-actions' },
+        h('button', { class: 'btn', type: 'button', text: 'City map', onclick: () => this.emit('city-map') }),
+        h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') })));
+    const panels = [mapPanelInfo, playPanel, settingsPanel, controlsPanel, gamePanel, onlinePanel];
+    const tabs = h('div', { class: 'gta-tabs', role: 'tablist', 'aria-label': 'Pause menu sections' });
+    const tabDefs = [['map', 'Map'], ['play', 'Play'], ['settings', 'Settings'], ['controls', 'Controls'], ['game', 'Game'], ['online', 'Online']];
+    const select = (key) => {
+      panels.forEach((panel) => { panel.hidden = panel.dataset.gtaPanel !== key; });
+      for (const [i, button] of [...tabs.children].entries()) {
+        const on = tabDefs[i][0] === key;
+        button.setAttribute('aria-selected', String(on));
+        button.classList.toggle('on', on);
+      }
     };
-    ['Play','Settings','Controls'].forEach((text,i)=>tabs.append(
-      h('button',{type:'button',text,onclick:()=>select(i)})));
-    select(0);
-    this.open(header,h('div',{class:'menu-body city-body'},tabs,panels,
-      h('div', { class: 'menu-foot' }, h('a', { href: '/cta/about', target: '_blank', rel: 'noopener', text: 'Game info & credits' }),
-        h('a', { href: '/golf/feedback.html', target: '_blank', rel: 'noopener', text: 'Send feedback' }),
-        h('button', { class: 'btn text-btn', type: 'button', text: 'Respawn', title: 'Return to spawn if you are stuck', onclick: () => this.emit('respawn') })),
-      jobActive ? h('button', { class: 'btn text-btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null));
+    tabDefs.forEach(([key, text]) => tabs.append(h('button', { type: 'button', role: 'tab', 'data-gta-tab': key, text, onclick: () => select(key) })));
+    select('map');
+    // Right-hand map panel, present on every tab (as in GTA V's pause menu).
+    const map = h('canvas', { class: 'gta-map', role: 'img', 'aria-label': 'Nearby streets and your position, north up' });
+    const mapAside = h('aside', { class: 'gta-pause-map' },
+      h('div', { class: 'gta-map-top' }, h('span', { text: 'Chillicothe, Missouri' }), h('i', { text: 'N' })),
+      map,
+      h('div', { class: 'gta-map-foot' }, h('span', { text: 'Livingston County' }), h('span', { text: 'North up' })));
+    const now = new Date();
+    const timeText = `${now.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()} ${now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+    const cashText = this.cashValue?.textContent || '$0';
+    const header = h('header', { class: 'gta-pause-head' },
+      h('div', { class: 'gta-pause-brand' },
+        h('h1', { text: 'CTA' }),
+        h('p', { text: 'Chillicothe · Livingston County' })),
+      h('div', { class: 'gta-profile' },
+        h('div', { class: 'gta-profile-copy' },
+          h('strong', { text: 'Kyle' }),
+          h('span', { text: timeText }),
+          h('b', { text: cashText })),
+        h('i', { class: 'gta-profile-face', 'aria-hidden': 'true', text: 'K' })));
+    const footer = h('footer', { class: 'gta-pause-foot' },
+      h('div', { class: 'gta-foot-links' },
+        respawn.cloneNode(true),
+        jobActive ? h('button', { class: 'btn text-btn', type: 'button', text: 'Abandon First Tee Favor', onclick: () => this.emit('abandon-job') }) : null),
+      h('div', { class: 'gta-foot-keys' },
+        h('span', {}, h('kbd', { text: 'Esc' }), 'Back'),
+        h('span', {}, h('kbd', { text: 'Enter' }), 'Select'),
+        h('span', {}, h('kbd', { text: 'Tab' }), 'Tabs')));
+    // Wire the clone's click to the same action as the Game-tab respawn button.
+    footer.querySelector('button')?.addEventListener('click', () => this.emit('respawn'));
+    this.open(h('div', { class: 'gta-pause' },
+      header, tabs,
+      h('div', { class: 'gta-pause-body' },
+        h('div', { class: 'gta-pause-content' }, ...panels),
+        mapAside),
+      footer));
+    this.overlay.classList.add('gta-pause-open');
     this.watchMap(map, () => drawMenuMap(map, this.worldMap, this.course, { position, heading, job, labels: this.mapLabels }));
   }
 

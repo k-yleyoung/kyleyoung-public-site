@@ -9,12 +9,12 @@ import {JOBS, VENUES, readTown, emptyTown, townAction} from '../../public/golf/j
 import {venueFood} from '../../public/golf/js/service-venues.js';
 import {townStations, stationRoom, venueKey} from '../../public/golf/js/town-stations.js';
 
-test('the two fictional sites have working street entrances and walking routes to all six station positions', async()=>{
+test('the three fictional sites have working street entrances and walking routes to all six station positions', async()=>{
   const root=new URL('../../public/golf/data2/',import.meta.url);
   const world=await loadCityWorld(root.href,null,async url=>new Response(await readFile(new URL(url))));
   const outdoors=worldEnv(world);
   const clubs=world.course.buildings.filter(b=>b.nightclub);
-  assert.equal(clubs.length,2);
+  assert.equal(clubs.length,3);
   for(const b of clubs) {
     const key=b.nightclub;
     assert.equal(venueKey(b),key);
@@ -75,7 +75,8 @@ test('dance awards pay only the improvement per club and persist in existing wal
   assert.equal(run(1600).delta,45);
   assert.equal(run(710).delta,0);
   assert.equal(run(1600,'glow').delta,60);
-  assert.deepEqual(t.dance,{rail:1600,glow:1600});
+  assert.equal(run(1600,'gilt').delta,60);
+  assert.deepEqual(t.dance,{rail:1600,glow:1600,gilt:1600});
 });
 
 test('tips and bar orders never overdraw and only use listed amounts',()=>{

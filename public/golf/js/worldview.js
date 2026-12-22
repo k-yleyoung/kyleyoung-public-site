@@ -26,6 +26,8 @@ import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
 import { StreetLights } from './street-lights.js';
+import { FarLamps } from './far-lamps.js';
+import { StreetBuffer, WIRE_RANGE, wireMaterial, wireMesh, wireSample } from './power-lines.js';
 import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
@@ -44,6 +46,9 @@ function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
     }, undefined, () => reject(new WorldLoadError(file)));
   });
 }
+
+/** Height of the camera above its street that counts as distance: nothing for a chase camera or a balcony. */
+export const viewHeight = (cameraY, grade) => Math.max(0, cameraY - grade - 12);
 
 const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a tile)
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
@@ -387,6 +392,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const trafficSignals = new TrafficSignals(world, streetItems, q);
   const headlights = new VehicleHeadlights();
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
+  const farLamps = new FarLamps(streetLights, tex.weatherUniforms);
 
   // Ground, roads, sky, water, course furniture.
   // Everything that streams in goes up to the graphics chip in portions (stream-work.js).
@@ -436,10 +442,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms, reflected);
   const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds },
     tex.canopyShadows, tex.weatherUniforms);
+  const wireMat = wireMaterial(tex.weatherUniforms);
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
   kitGroup.name = 'street';
+  kitGroup.add(wireSample(wireMat));
   group.matrixAutoUpdate = kitGroup.matrixAutoUpdate = false;
 
   // ---------- buckets ----------
@@ -648,7 +656,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     bt.farNext = null;
   }
   function* kitSteps(bt) {
-    const buf = new GeoBuffer(), signs = [], batches = [];
+    const buf = new StreetBuffer(), signs = [], batches = [];
     const items = streetOrder(streetItems.get(bt.key) ?? [], bt);
     for (let i = 0; i < items.length; i++) {
       if (items[i].type === 'surveyed-pavement') yield* pavementSteps(buf, world, items[i]);
@@ -660,18 +668,22 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const lettering = yield* signSteps(signs, makeCanvas);
     bt.kit = kit;
     bt.kitSigns = lettering;
+    bt.wires = kit && wireMesh(buf, kit.geometry, wireMat);
     bt.kitBuilt = true;
-    deliver(kitGroup, [kit, lettering], bt.kitJob.priority, () => {
+    deliver(kitGroup, [kit, lettering, bt.wires], bt.kitJob.priority, () => {
+      bt.kitShown = true;
       if (kit) kit.visible = true;
       if (lettering) lettering.visible = true;
+      if (bt.wires) bt.wires.visible = bt.wired;
     });
   }
   function releaseKit(bt) {
     bt.kitJob.reset();
-    feed.drop(bt.kit, bt.kitSigns);
+    feed.drop(bt.kit, bt.kitSigns, bt.wires);
+    bt.wires = release(kitGroup, bt.wires);
     bt.kit = release(kitGroup, bt.kit);
     bt.kitSigns = release(kitGroup, bt.kitSigns);
-    bt.kitBuilt = false;
+    bt.kitBuilt = bt.kitShown = false;
   }
   for (const cell of cells.values()) cell.job = new StreamJob(`buildings ${cell.key}`, () => cellSteps(cell));
   for (const bt of btiles.values()) {
@@ -691,17 +703,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let groundPending = 0;
   let last = null;
   let groundFirst = true;
-  // Blocks are built, and handed to the graphics chip, before the player gets in range of them: 2 s ahead.
-  const lead = new Lead(2, 120);
-  function plan(job, priority, needed) {
-    job.priority = priority;
-    job.needed = needed;
-    jobs.push(job);
-  }
-  function planStructures(x, z, farLimit = Infinity, aheadX = x, aheadZ = z) {
-    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4
-      && Math.hypot(aheadX - last[3], aheadZ - last[4]) <= 8) return;
-    last = [x, z, farLimit, aheadX, aheadZ];
+  // `up` (viewHeight) makes detail follow the true distance: from a helicopter, doorknobs and kerb
+  // furniture below are as far away as those down the block.
+  function planStructures(x, z, farLimit = Infinity, up = 0, aheadX = x, aheadZ = z) {
+    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4 && Math.abs(up - last[3]) <= 4
+      && Math.hypot(aheadX - last[4], aheadZ - last[5]) <= 8) return;
+    last = [x, z, farLimit, up, aheadX, aheadZ];
     jobs.length = 0;
     nextJob = 0;
     for (const bt of btiles.values()) {
@@ -715,12 +722,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         if (bt.far) bt.far.visible = bt.inFar;
         if (soon > farRange + 400 && bt.farBuilt) { bt.far = release(group, bt.far); bt.farBuilt = false; }
       }
-      if (soon < kitRange && !bt.kitBuilt) plan(bt.kitJob, d + 60, d < kitRange);
-      else if (soon > kitRelease && (bt.kitBuilt || bt.kitJob.begun)) releaseKit(bt);
+      const seen = Math.hypot(d, up), nearing = Math.hypot(soon, up);
+      if (nearing < kitRange && !bt.kitBuilt) plan(bt.kitJob, d + 60, seen < kitRange);
+      else if (nearing > kitRelease && (bt.kitBuilt || bt.kitJob.begun)) releaseKit(bt);
+      bt.wired = seen < WIRE_RANGE;
+      if (bt.wires && bt.kitShown) bt.wires.visible = bt.wired;
     }
     for (const cell of cells.values()) {
-      const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
-      const soon = Math.min(d, rectDistance(aheadX, aheadZ, cell.x0, cell.z0, cell.x1, cell.z1));
+      const d = Math.hypot(rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1), up);
+      const soon = Math.min(d, Math.hypot(rectDistance(aheadX, aheadZ, cell.x0, cell.z0, cell.x1, cell.z1), up));
       cell.near = d < (cell.shown ? nearOut : nearIn);
       if (cell.built) showCell(cell, cell.near);
       else if (soon < nearIn && !cell.feeding) plan(cell.job, d, d < nearIn);
@@ -801,7 +811,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     ownsWind = !roundWind;
   }
 
-  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, trafficSignals.group);
+  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, farLamps.mesh, trafficSignals.group);
   // Airport hangars, terminal and fixtures (airport-buildings-*.js); empty unless the airport tract is loaded.
   // N5807R itself is the flyable one parked by airport-ground-view.js, so the buildings' static copy stays off.
   const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
@@ -819,13 +829,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const grade = world.heightAt(x, z);
     probe.position.set(x, grade + 2, z);
     streetLights.update(x, z, sharedSky.uNight.value);
+    farLamps.update();
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
     lead.update(x, z, dt);
     terrain.lookAhead(lead.x, lead.z);
-    terrain.update(x, z, dt);
+    const up = camera ? viewHeight(camera.position.y, grade) : 0;
+    terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
-    planStructures(x, z, Infinity, lead.x, lead.z);
+    planStructures(x, z, Infinity, up, lead.x, lead.z);
     updatedAt = performance.now();
     if (lead.jumped) arrivedAt = updatedAt;
     if (lowEnd) buildGeometry(4, 1.5); else buildGeometry(6, 2.5);
@@ -916,6 +928,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function dispose() {
     surfaces.dispose();
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+    farLamps.dispose();
     streetLights.dispose();
     trafficSignals.dispose();
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
@@ -930,6 +943,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     nearMat.dispose();
     streetMat.dispose();
+    wireMat.dispose();
     roads.dispose();
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
     base.disposeFurniture();

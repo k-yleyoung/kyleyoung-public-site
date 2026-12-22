@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { lowSunDirection, directSun } from './weather-light.js';
 import { shadowBatch } from './city-batches.js';
 import { sunDirection } from './terrain.js';
+import { CAST_SHADE } from './photo-light.js';
 
 const RESOLUTION = 2048;
 const EXTENT = 25;
@@ -22,12 +23,15 @@ const FAR_AHEAD = 95;
 const PENUMBRA_SLOPE = .016;
 const MIN_PENUMBRA = .6;
 const MAX_PENUMBRA = 3.4;
-// Fraction of direct light a clear sun contributes on a surface facing it. The city
+// Light a clear sun's shadow takes from level ground (red; SHADOW_TINT gives the others): what the
+// street photos show under trees and beside houses (photo-light.js CAST_SHADE). The city
 // materials already shade surfaces turned away from the sun, so only lit faces darken
-// (steep walls less, city-lighting.js SUN_SHARE). The high summer sun of the street photos
-// leaves deep shade under trees and buildings (photo 0070: shaded lawn about L 55-70
-// against sunlit lawn near 200); near the camera these cascades are the only tree shade.
-export const SHADOW_STRENGTH = .8;
+// (steep walls less, city-lighting.js SUN_SHARE); near the camera these cascades are the
+// only tree shade. Snow lights its own shadows.
+export const SHADOW_STRENGTH = +(1 - CAST_SHADE[0]).toFixed(3);
+/** Loss per channel relative to red: shade keeps more of the blue. */
+export const SHADOW_TINT = Object.freeze(CAST_SHADE.map(v => +((1 - v) / (1 - CAST_SHADE[0])).toFixed(3)));
+const SNOW_BOUNCE = .13;
 
 // Penumbra radius in shadow-map texels for a caster `height` metres above the
 // receiver. Mirrors the WGSL in castShade for tests and tuning.
@@ -44,7 +48,8 @@ export function sunPower(weather) {
   const night = weather?.night ?? 0, cloud = weather?.cloud ?? 0, mist = weather?.mist ?? 0;
   const twilight = Math.min(1, Math.max(0, weather?.twilight ?? 0));
   const dim = night >= 1 ? 1 : night * (1 - .78 * twilight);
-  return SHADOW_STRENGTH * (1 - dim) * (1 - .93 * cloud) * (1 - .35 * Math.min(1, mist));
+  const snow = Math.min(1, Math.max(0, weather?.snow ?? 0));
+  return SHADOW_STRENGTH * (1 - dim) * (1 - .93 * cloud) * (1 - .35 * Math.min(1, mist)) * (1 - SNOW_BOUNCE * snow);
 }
 
 const vertex = /* wgsl */ `
@@ -114,7 +119,7 @@ fn scatteredLight(pixel: vec2f, size: vec2f, z: f32) -> vec3f {
     }
   }
   let glow = smoothstep(.6,1.,phase) * (.12 + .88*pow(max(phase,0.),10.));
-  return sun.tint.rgb * (glow * lit / 8. * min(distance, 120.) * sun.power * .0062);
+  return sun.tint.rgb * (glow * lit / 8. * min(distance, 120.) * sun.power * .0054);
 }
 // Contact-hardening shade: a four-texel blocker search estimates how far the
 // caster sits above the receiver, so a tyre or wall base stays crisp while

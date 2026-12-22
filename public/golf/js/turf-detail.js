@@ -42,7 +42,9 @@ vec3 bunkerLipSand(float sandMask) { return mix(${v3(TURF_FINISH.lipSand)}, vec3
 // wrapped padding, so filtering at the join reads the edges of the same material.
 export const TURF_DETAIL_GLSL = TURF_FINISH_GLSL + /* glsl */ `
 #ifdef GROUND_MATERIALS
+#ifndef MT_TURF_ATLAS
 uniform sampler2D tLawn;
+#endif
 
 vec3 detailTile(vec2 uv, vec2 dx, vec2 dy, vec2 origin, float size) {
   vec2 dims = vec2(768.0, 448.0);
@@ -59,6 +61,9 @@ vec3 sandGrain(vec2 p, vec2 dx, vec2 dy) {
 
 vec2 turfDetail(vec2 p, vec2 dx, vec2 dy, float tileVariation, float distanceToEye, float cloud) {
   float footprint = max(length(dx), length(dy));
+  #ifdef MT_TURF_ATLAS
+  mtTuftLod = max(0.0, 0.25 * log2(max(dot(dx, dx) * dot(dy, dy), 1e-12)) + 6.02);
+  #endif
   float visible = (1.0 - smoothstep(42.0, 150.0, distanceToEye))
     * (1.0 - smoothstep(0.115, 0.48, footprint));
   if (visible <= 0.0) return vec2(1.0);
@@ -70,6 +75,12 @@ vec2 turfDetail(vec2 p, vec2 dx, vec2 dy, float tileVariation, float distanceToE
   vec3 broad = detailTile((p + shift) / 1.55, dx / 1.55, dy / 1.55, origin, 384.0);
   vec3 fine = detailTile(turn * p / 0.53 + vec2(0.23, 0.61),
     turn * dx / 0.53, turn * dy / 0.53, origin, 384.0);
+  #ifdef MT_TURF_ATLAS
+  // The lawns (mat-ground.js) use the same two reads at their full contrast.
+  float fades = 1.0 - smoothstep(42.0, 150.0, distanceToEye);
+  mtBroad = broad * fades;
+  mtFine = fine.r * fades;
+  #endif
   float variation = mix(0.25, 0.52, tileVariation);
   float relief = broad.b * mix(0.37, 0.12, cloud);
   float lawn = 1.23 * mix(broad.r, fine.r, variation) + relief;

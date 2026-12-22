@@ -2,9 +2,10 @@
 // goal), landmark discoveries, rewards and rank-ups, texts from townspeople that point at the next fun
 // thing, and the Goals page in the town guide. Rules are pure in city-goals.js; progress is in the
 // wallet's town save (town-progress.js), so every payment goes through TownLife.update.
+import { RIDERS, giftOpen } from './street-riders.js';
 import { h } from './hud-roam.js';
 import { distanceText, drivingInstruction } from './city-navigation.js';
-import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, goalPoints, landmarksNear, newlyDone, rankFor, suggestGoal } from './city-goals.js';
+import { GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, forDevice, goalPoints, landmarksNear, newlyDone, rankFor, suggestGoal } from './city-goals.js';
 import { DAY_BONUS, dayCounts, dayNumber, dayProgress } from './town-tally.js';
 import { streetJobCount } from './street-jobs.js';
 import { streetJobStop } from './street-job-plans.js';
@@ -18,9 +19,9 @@ const btn = (text, onclick, disabled = false, primary = false) =>
 
 /** Short HUD instructions, per input device where the control differs. */
 const TASKS = {
-  phone: { keys: 'Press N to take out your phone.', pad: 'Hold up on the D-pad to take out your phone.', touch: 'Tap the phone button to take out your phone.' },
+  phone: '{Phone} to take out your phone.',
   map: { keys: 'Press M to open the city map.', pad: 'Press Start, then City map.', touch: 'Tap the minimap to open the city map.' },
-  fare: { keys: 'Press E beside Nora at the bay, or stop in it and honk (B).', pad: 'Press Y beside Nora at the bay, or stop in it and honk.', touch: 'Tap Use beside Nora at the bay, or stop in it and honk.' },
+  fare: '{Use} beside Nora at the bay, or stop in it and {horn}.',
   slicedBread: { keys: 'Drive downtown to the welcome center, or press M, pick it and ride a cab.', pad: 'Drive downtown to the welcome center, or open the map, pick it and ride a cab.',
     touch: 'Drive downtown to the welcome center, or tap the minimap, pick it and ride a cab.' },
   townJob: 'Menu → Goals → Jobs lists the nearest job first.',
@@ -32,6 +33,7 @@ const TASKS = {
   postcard: 'Menu → Postcard hunt, then frame the courthouse.',
   wheels: 'Buy a car at Randy’s lot or in the phone’s Autos app.',
   regular: 'Finish street fares. Each one unlocks longer routes.',
+  trusted: 'Drive the same rider well two or three times.',
   story: 'Meet June Avery at Trader Jon’s.',
   circuit: 'Beat the bronze time on the Park Lane Circuit.',
   home: 'Buy a home in the phone’s Homes app or at Gaslight.',
@@ -59,6 +61,7 @@ export function goalSnapshot(goals, roam, town, session, found = []) {
     get streetTrips() { return streetJobCount(t.streetJobs); },
     // The Moonlight Bank heads the same list, so cracking it counts as a job (once).
     get townJobs() { return Object.values(t.jobs ?? {}).reduce((sum, n) => sum + (n || 0), 0) + (t.moonlight ? 1 : 0); },
+    get gifts() { return Object.keys(RIDERS).filter((id) => giftOpen(t.streetJobs?.riders, id)).length; },
     get holes() { return t.tally?.holes ?? 0; },
     get flights() { return t.tally?.flights ?? 0; },
     get escapes() { return t.tally?.escapes ?? 0; },
@@ -315,7 +318,7 @@ export class CityGoals {
     if (!l) return;
     r.hud.toast('Landmark discovered · ' + l.name + (delta ? ' · +$' + delta : ''), 'good');
     r.sfx?.('pickup', 0.6);
-    r.phone?.text?.('Chillicothe Landmarks', l.name + ': ' + l.fact, null, { silent: true });
+    r.phone?.text?.('Chillicothe Landmarks', l.name + ': ' + forDevice(l.fact, r.device), null, { silent: true });
   }
 
   /** Text about the next starter goal, from the person who would tell you about it. */
@@ -355,36 +358,40 @@ export class CityGoals {
     if (w.stop) return streetJobStop(w.stop)?.pos ?? null;
     if (w.fare || w.job) {
       // The nearest one moves with the player; hold each answer a while so the marker does not hop about.
-      const key = w.fare ? 'fare' : 'job';
-      this.near ??= {};
-      const held = this.near[key];
-      if (held && this.r.time < held.until) return held.pos;
-      const { x, z } = this.r.player;
-      const pos = w.fare ? this.r.streetJobs?.nearestOffer?.(x, z)?.stops[0].pos ?? null : this.town.nearestJob?.()?.pos ?? null;
-      this.near[key] = { pos, until: this.r.time + 45 };
-      return pos;
+      const { fare, job } = this.nearest(w);
+      return fare ? fare.stops[0].pos : job?.pos ?? null;
     }
     if (w.place === 'moonlight') return MOONLIGHT;
     if (w.place === 'circuit') return this.r.circuit?.plan?.gates?.[0]?.pos ?? null;
+    // At the wheel, Randy’s customer bay; on foot, his desk.
+    if (w.place === 'dealer' && this.r.player.mode === 'vehicle' && this.town.doors.dealer?.forecourt) return this.town.doors.dealer.forecourt;
     return this.town.atlas?.place(w.place)?.pos ?? null;
+  }
+
+  /** The nearest fare or town job a goal means, held a while: the marker and the words are about the same one. */
+  nearest(w) {
+    const key = w.fare ? 'fare:' + w.fare : 'job';
+    this.near ??= {};
+    const held = this.near[key], { x, z } = this.r.player, trips = streetJobCount(this.town.state.streetJobs);
+    if (held && this.r.time < held.until && held.trips === trips && Math.hypot(held.x - x, held.z - z) < 400) return held;
+    return this.near[key] = { x, z, trips, until: this.r.time + 45,
+      ...(w.fare ? { fare: this.r.streetJobs?.nearestOffer?.(x, z, w.fare === 'rider') ?? null } : { job: this.town.nearestJob?.() ?? null }) };
   }
 
   task(goal) {
     if (goal.where?.job) {
-      const job = this.town.nearestJob?.();
+      const { job } = this.nearest(goal.where);
       if (job) return 'Nearest: ' + job.name + ' at ' + job.place + ', $' + job.pay + '. Take it in Menu → Goals → Jobs.';
     }
     if (goal.where?.fare) {
-      const plan = this.r.streetJobs?.nearestOffer?.(this.r.player.x, this.r.player.z);
+      const { fare: plan } = this.nearest(goal.where);
       if (plan) {
-        const how = { pad: 'press Y', touch: 'tap Use' }[this.r.device] ?? 'press E';
-        return 'Nearest: ' + plan.name + ' at ' + plan.stops[0].name + ', $' + this.r.streetJobs.pays(this.r.streetJobs.trip(plan)).join('–$')
-          + '. Walk up and ' + how + ', or stop in the bay and honk.';
+        return 'Nearest: ' + (goal.where.fare === 'rider' ? plan.rider + ', ' : '') + plan.name + ' at ' + plan.stops[0].name + ', $' + this.r.streetJobs.pays(this.r.streetJobs.trip(plan)).join('–$')
+          + forDevice('. Walk up and {use}, or stop in the bay and {horn}.', this.r.device);
       }
     }
     const t = TASKS[goal.id];
-    if (!t) return goal.hint;
-    return typeof t === 'string' ? t : t[this.r.device] ?? t.keys;
+    return forDevice(!t ? goal.hint : typeof t === 'string' ? t : t[this.r.device] ?? t.keys, this.r.device);
   }
 
   progress(goal) {
@@ -407,7 +414,7 @@ export class CityGoals {
     if (!goal || (goal.id === 'cora' && r.teeFavor && !r.teeFavor.unlocked)) return null; // First Tee Favor guides itself
     const index = GOALS.indexOf(goal) + 1;
     const pos = this.where(goal);
-    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? (goal.where?.fare || goal.where?.job ? this.task(goal) : goal.hint) : this.task(goal),
+    const base = { title: (idea ? (idea.day ? 'Today · ' : 'Next · ') : '') + goal.title, text: idea?.day || idea?.landmark ? (goal.where?.fare || goal.where?.job ? this.task(goal) : forDevice(goal.hint, r.device)) : this.task(goal),
       active: true, personalRoute: true, colour: COLOUR, goal: goal.id };
     if (!pos) return { ...base, detail: this.progress(goal) ?? (index ? 'Goal ' + index + ' · $' : '$') + goal.reward };
     const direct = Math.hypot(p.x - pos[0], p.z - pos[1]);
@@ -487,7 +494,7 @@ export class CityGoals {
       content.push(h('article', { class: 'town-row', 'data-goal': goal.id, style: claimed ? 'opacity:.62' : '' },
         h('div', {},
           h('strong', { text: (claimed ? '✓ ' : '') + goal.title + ' · $' + goal.reward }),
-          h('p', { text: goal.hint }),
+          h('p', { text: forDevice(goal.hint, this.r.device) }),
           progress ? h('small', { text: progress }) : null),
         claimed ? h('small', { text: 'Done' })
           : idea?.id === goal.id ? btn('Something else', () => { this.skip(); this.town.guide(); })
@@ -499,7 +506,7 @@ export class CityGoals {
       const seen = goals.landmarks.includes(l.id);
       const pos = this.spots.get(l.id);
       content.push(h('article', { class: 'town-row', 'data-landmark': l.id },
-        h('div', {}, h('strong', { text: seen ? '✓ ' + l.name : '? Undiscovered' }), h('p', { text: seen ? l.fact : l.clue })),
+        h('div', {}, h('strong', { text: seen ? '✓ ' + l.name : '? Undiscovered' }), h('p', { text: seen ? forDevice(l.fact, this.r.device) : l.clue })),
         seen && pos ? btn('Mark', () => {
           this.town.waypoint = pos.slice(0, 2);
           this.town.close();

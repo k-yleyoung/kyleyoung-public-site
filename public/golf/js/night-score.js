@@ -1,4 +1,4 @@
-// Original synthesized club grooves for the two fictional night venues.
+// Original synthesized club grooves for the three fictional night venues.
 // Lookahead-scheduled WebAudio voices locked to the caller's paused-aware clock.
 // No samples, no timers, no dependencies.
 
@@ -69,6 +69,15 @@ const STYLES = {
     arp: [0, 1, 2, 3, 2, 1, 3, 2, 0, 2, 1, 3, 2, 3, 1, 2],
     leadRoot: 69,
   },
+};
+STYLES.gilt = {
+  ...STYLES.rail, bpm: 112, level: 0.54, swing: 1 / 8,
+  progs: [
+    [[48, [0, 4, 7, 10]], [55, [0, 3, 7, 10]], [53, [0, 4, 7, 11]], [50, [0, 3, 7, 10]]],
+    [[53, [0, 4, 7, 10]], [50, [0, 3, 7, 10]], [48, [0, 4, 7, 11]], [55, [0, 3, 7, 10]]],
+  ],
+  hooks: STYLES.glow.hooks,
+  leadRoot: 64,
 };
 
 export function createNightScore(context, destination, key) {

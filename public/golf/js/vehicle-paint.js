@@ -21,22 +21,27 @@ export function markFinishes(geometry, { paint, glass, trim, headlamp, tailLamp,
   const colours = geometry.getAttribute('color'),
     finishes = new Uint8Array(colours.count);
   const matches = (a, r, g, b) => a && Math.abs(a[0] - r) + Math.abs(a[1] - g) + Math.abs(a[2] - b) < 0.001;
+  const finishOf = (r, g, b) => {
+    if (paint.some((a) => matches(a, r, g, b))) return 1;
+    if (matches(glass, r, g, b)) return 2;
+    if (matches(trim, r, g, b)) return 3;
+    if (matches(headlamp, r, g, b)) return 4;
+    if (matches(tailLamp, r, g, b)) return 5;
+    if (matches(reverseLamp, r, g, b)) return 6;
+    if (matches(stopLamp, r, g, b)) return 7;
+    if (matches(stripe, r, g, b)) return 8;
+    if (matches(roofPane, r, g, b)) return 10;
+    if (accessories?.some((a) => matches(a, r, g, b))) return 9;
+    if (livery?.some((a) => matches(a, r, g, b))) return LIVERY_FINISH;
+    return matches(mirror, r, g, b) ? MIRROR_FINISH : 0;
+  };
+  // A part's vertices share one colour, so it is looked up where the colour changes, not per vertex.
+  let last = -1;
   for (let i = 0; i < colours.count; i++) {
-    const r = colours.getX(i),
-      g = colours.getY(i),
-      b = colours.getZ(i);
-    if (paint.some((a) => matches(a, r, g, b))) finishes[i] = 1;
-    else if (matches(glass, r, g, b)) finishes[i] = 2;
-    else if (matches(trim, r, g, b)) finishes[i] = 3;
-    else if (matches(headlamp, r, g, b)) finishes[i] = 4;
-    else if (matches(tailLamp, r, g, b)) finishes[i] = 5;
-    else if (matches(reverseLamp, r, g, b)) finishes[i] = 6;
-    else if (matches(stopLamp, r, g, b)) finishes[i] = 7;
-    else if (matches(stripe, r, g, b)) finishes[i] = 8;
-    else if (matches(roofPane, r, g, b)) finishes[i] = 10;
-    else if (accessories?.some((a) => matches(a, r, g, b))) finishes[i] = 9;
-    else if (livery?.some((a) => matches(a, r, g, b))) finishes[i] = LIVERY_FINISH;
-    else if (matches(mirror, r, g, b)) finishes[i] = MIRROR_FINISH;
+    if (last < 0 || colours.getX(i) !== colours.getX(last) || colours.getY(i) !== colours.getY(last) || colours.getZ(i) !== colours.getZ(last)) {
+      last = i;
+      finishes[i] = finishOf(colours.getX(i), colours.getY(i), colours.getZ(i));
+    } else finishes[i] = finishes[last];
   }
   geometry.setAttribute('aFinish', new THREE.Uint8BufferAttribute(finishes, 1));
 }

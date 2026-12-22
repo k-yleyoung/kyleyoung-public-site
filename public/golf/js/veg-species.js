@@ -3,15 +3,15 @@
 // all call speciesFor() so a tree keeps the same species everywhere.
 //
 // Crown fields drive the procedural skeleton in veg-tree-models.js:
-//   envelope  ellipsoid | vase | spreading | pyramid | column | cone | open | round | umbrella
+//   envelope  ellipsoid | egg | vase | spreading | pyramid | teardrop | flame | column | cone | open | round | umbrella
 //   leaders   stems that leave the top of the clear trunk
 //   spread    leader angle from vertical (radians)
 //   limbs     scaffold limbs per leader
 //   droop     how far limb tips bend down (pin oak, elm)
 //   clusters  leaf clusters on the near model;  card  cluster size (crown units)
-//   gaps      how open the outer sprays are: 0 dense, 1 open with sky between them
-//             (a solid hull of leaf masses sits behind them, so the crown never reads
-//             as see-through to its limbs)
+//   gaps      how much sky shows between the sub-crowns: 0 closed, 1 open
+//   irregular how far the outline falls back between its fullest parts (0..1 of the radius)
+//   lobe      sub-crown radius (crown units);  variants  near models (2 unless given)
 //   leaf      atlas cell (see LEAF_CELLS)
 // Colours are linear-ish sRGB hex. Autumn lists the colours a tree may turn.
 export const LEAF_CELLS = ['lobed', 'oak', 'pinnate', 'small', 'broad', 'spruce', 'cedar', 'pine'];
@@ -19,76 +19,84 @@ export const BARK_STYLES = ['smooth', 'plates', 'furrows', 'warts', 'mottled', '
 
 export const SPECIES = [
   { id: 'silver-maple', name: 'Silver maple', envelope: 'vase', leaders: 4, spread: 0.52, limbs: 3, droop: 0.42,
-    clusters: 120, card: 0.25, gaps: 0.3, leaf: 'lobed', density: 0.78,
-    summer: 0x5d7f3c, spring: 0x8fae52, autumn: [0xd8b440, 0xc9963a, 0xb8a04c], retain: 0, turn: 0.45,
+    clusters: 130, card: 0.2, gaps: 0.6, irregular: 0.3, lobe: 0.29, leaf: 'lobed', density: 0.78,
+    summer: 0x637f46, spring: 0x8fae52, autumn: [0xd8b440, 0xc9963a, 0xb8a04c], retain: 0, turn: 0.45,
     bark: 0x8a857c, barkStyle: 'plates', base: 0.28, leafScale: 1 },
-  { id: 'sugar-maple', name: 'Sugar maple', envelope: 'ellipsoid', leaders: 2, spread: 0.32, limbs: 4, droop: 0.12,
-    clusters: 150, card: 0.24, gaps: 0.18, leaf: 'lobed', density: 0.92,
+  { id: 'sugar-maple', name: 'Sugar maple', envelope: 'egg', leaders: 2, spread: 0.32, limbs: 5, droop: 0.12,
+    clusters: 140, card: 0.23, gaps: 0.2, irregular: 0.14, lobe: 0.33, leaf: 'lobed', density: 0.92,
     summer: 0x46692f, spring: 0x7ea347, autumn: [0xe0622a, 0xe8902c, 0xc93a24, 0xedb33a], retain: 0, turn: 0.6,
     bark: 0x6f665b, barkStyle: 'furrows', base: 0.27, leafScale: 1 },
-  { id: 'pin-oak', name: 'Pin oak', envelope: 'pyramid', leaders: 1, spread: 0.06, limbs: 9, droop: 0.72,
-    clusters: 140, card: 0.22, gaps: 0.22, leaf: 'oak', density: 0.86,
+  { id: 'pin-oak', name: 'Pin oak', envelope: 'pyramid', leaders: 1, spread: 0.06, limbs: 12, droop: 0.8,
+    clusters: 140, card: 0.2, gaps: 0.3, irregular: 0.2, lobe: 0.25, leaf: 'oak', density: 0.86,
     summer: 0x3f6630, spring: 0x86a64a, autumn: [0x9c3322, 0x8a3a24, 0xb04a28], retain: 0.35, turn: 0.85,
     bark: 0x6a645d, barkStyle: 'ridges', base: 0.22, leafScale: 0.9 },
   { id: 'bur-oak', name: 'Bur oak', envelope: 'spreading', leaders: 3, spread: 0.72, limbs: 4, droop: 0.2,
-    clusters: 150, card: 0.27, gaps: 0.26, leaf: 'oak', density: 0.86,
+    clusters: 130, card: 0.225, gaps: 0.45, irregular: 0.34, lobe: 0.31, variants: 1, leaf: 'oak', density: 0.86,
     summer: 0x3f5f2c, spring: 0x7c9c44, autumn: [0x9a7a3a, 0x8c6a34, 0xa8873e], retain: 0.25, turn: 0.8,
     bark: 0x5c554d, barkStyle: 'furrows', base: 0.27, leafScale: 1.25 },
   { id: 'american-elm', name: 'American elm', envelope: 'umbrella', leaders: 4, spread: 0.46, limbs: 3, droop: 0.65,
-    clusters: 130, card: 0.24, gaps: 0.28, leaf: 'small', density: 0.84,
+    clusters: 130, card: 0.21, gaps: 0.45, irregular: 0.24, lobe: 0.27, leaf: 'small', density: 0.84,
     summer: 0x4e7034, spring: 0x88a84c, autumn: [0xd2b43e, 0xc0a040], retain: 0, turn: 0.5,
     bark: 0x6c655e, barkStyle: 'furrows', base: 0.32, leafScale: 0.85 },
   { id: 'sycamore', name: 'Sycamore', envelope: 'open', leaders: 3, spread: 0.42, limbs: 4, droop: 0.28,
-    clusters: 115, card: 0.3, gaps: 0.32, leaf: 'broad', density: 0.8,
+    clusters: 120, card: 0.24, gaps: 0.6, irregular: 0.36, lobe: 0.3, variants: 1, leaf: 'broad', density: 0.8,
     summer: 0x56783a, spring: 0x8fae56, autumn: [0xb59048, 0xa17c42, 0xc0a052], retain: 0, turn: 0.55,
     bark: 0xd8d2c2, barkStyle: 'mottled', base: 0.26, leafScale: 1.45 },
   { id: 'cottonwood', name: 'Eastern cottonwood', envelope: 'open', leaders: 3, spread: 0.36, limbs: 5, droop: 0.18,
-    clusters: 125, card: 0.29, gaps: 0.32, leaf: 'broad', density: 0.78,
+    clusters: 120, card: 0.23, gaps: 0.55, irregular: 0.36, lobe: 0.29, variants: 1, leaf: 'broad', density: 0.78,
     summer: 0x5a7c3a, spring: 0x95b45a, autumn: [0xe8c23c, 0xdcb43a], retain: 0, turn: 0.4,
     bark: 0x7b766c, barkStyle: 'ridges', base: 0.33, leafScale: 1.2 },
   { id: 'hackberry', name: 'Hackberry', envelope: 'ellipsoid', leaders: 3, spread: 0.48, limbs: 4, droop: 0.35,
-    clusters: 125, card: 0.24, gaps: 0.26, leaf: 'small', density: 0.84,
-    summer: 0x4f6f36, spring: 0x86a24e, autumn: [0xc8b248, 0xb4a24a], retain: 0, turn: 0.45,
+    clusters: 130, card: 0.23, gaps: 0.45, irregular: 0.32, lobe: 0.27, leaf: 'small', density: 0.84,
+    summer: 0x567640, spring: 0x86a24e, autumn: [0xc8b248, 0xb4a24a], retain: 0, turn: 0.45,
     bark: 0x7c776f, barkStyle: 'warts', base: 0.28, leafScale: 1 },
   { id: 'green-ash', name: 'Green ash', envelope: 'ellipsoid', leaders: 2, spread: 0.36, limbs: 4, droop: 0.15,
-    clusters: 120, card: 0.26, gaps: 0.26, leaf: 'pinnate', density: 0.82,
+    clusters: 125, card: 0.22, gaps: 0.45, irregular: 0.22, lobe: 0.28, leaf: 'pinnate', density: 0.82,
     summer: 0x4b6d33, spring: 0x86a64e, autumn: [0xd8c040, 0x9a5a6a, 0xc8a83c], retain: 0, turn: 0.35,
     bark: 0x76716a, barkStyle: 'furrows', base: 0.3, leafScale: 1.1 },
   { id: 'black-walnut', name: 'Black walnut', envelope: 'open', leaders: 2, spread: 0.5, limbs: 4, droop: 0.22,
-    clusters: 100, card: 0.27, gaps: 0.36, leaf: 'pinnate', density: 0.7,
+    clusters: 105, card: 0.235, gaps: 0.65, irregular: 0.34, lobe: 0.28, variants: 1, leaf: 'pinnate', density: 0.7,
     summer: 0x587a3a, spring: 0x8aa84e, autumn: [0xd4c04a, 0xc4ae48], retain: 0, turn: 0.2,
     bark: 0x3f3a36, barkStyle: 'furrows', base: 0.32, leafScale: 1.25 },
   { id: 'honey-locust', name: 'Honey locust', envelope: 'spreading', leaders: 3, spread: 0.62, limbs: 4, droop: 0.3,
-    clusters: 105, card: 0.25, gaps: 0.42, leaf: 'pinnate', density: 0.55,
-    summer: 0x6a8a3c, spring: 0x9ab85a, autumn: [0xe6cc3c, 0xdcc04a], retain: 0, turn: 0.4,
+    clusters: 105, card: 0.23, gaps: 0.75, irregular: 0.3, lobe: 0.27, leaf: 'pinnate', density: 0.55,
+    summer: 0x5f8240, spring: 0x9ab85a, autumn: [0xe6cc3c, 0xdcc04a], retain: 0, turn: 0.4,
     bark: 0x4d4741, barkStyle: 'plates', base: 0.3, leafScale: 0.6 },
-  { id: 'redbud', name: 'Eastern redbud', envelope: 'round', leaders: 3, spread: 0.7, limbs: 3, droop: 0.2,
-    clusters: 85, card: 0.3, gaps: 0.28, leaf: 'small', density: 0.8, flower: 0xc2408e,
+  { id: 'redbud', name: 'Eastern redbud', envelope: 'umbrella', leaders: 4, spread: 0.7, limbs: 3, droop: 0.2,
+    clusters: 95, card: 0.27, gaps: 0.4, irregular: 0.3, lobe: 0.3, variants: 1, leaf: 'small', density: 0.8, flower: 0xc2408e,
     summer: 0x4f7235, spring: 0x9b4f86, autumn: [0xd8b440, 0xc8a83a], retain: 0, turn: 0.5,
     bark: 0x4a413b, barkStyle: 'smooth', base: 0.16, leafScale: 1.2 },
-  { id: 'crabapple', name: 'Crabapple', envelope: 'round', leaders: 3, spread: 0.6, limbs: 3, droop: 0.25,
-    clusters: 85, card: 0.3, gaps: 0.22, leaf: 'small', density: 0.86, flower: 0xf2d2dc,
+  { id: 'crabapple', name: 'Crabapple', envelope: 'round', leaders: 4, spread: 0.6, limbs: 3, droop: 0.25,
+    clusters: 100, card: 0.265, gaps: 0.25, irregular: 0.34, lobe: 0.31, variants: 1, leaf: 'small', density: 0.86, flower: 0xf2d2dc,
     summer: 0x46682f, spring: 0xe8c6d2, autumn: [0xb84a2a, 0xc8a040, 0x9e3a26], retain: 0, turn: 0.55,
     bark: 0x5a524b, barkStyle: 'plates', base: 0.18, leafScale: 0.85 },
   { id: 'red-cedar', name: 'Eastern red cedar', conifer: true, envelope: 'column', leaders: 1, spread: 0, limbs: 14, droop: 0.1,
-    clusters: 110, card: 0.3, gaps: 0.12, leaf: 'cedar', density: 0.94,
+    clusters: 140, card: 0.24, gaps: 0.12, leaf: 'cedar', density: 0.94,
     summer: 0x34502c, spring: 0x3c5a30, autumn: [0x4a5430], winter: 0x4f5232, retain: 1, turn: 1,
     bark: 0x6e4a36, barkStyle: 'shreds', base: 0.06, leafScale: 1 },
   { id: 'spruce', name: 'Spruce', conifer: true, envelope: 'cone', leaders: 1, spread: 0, limbs: 18, droop: 0.38,
-    clusters: 120, card: 0.3, gaps: 0.1, leaf: 'spruce', density: 0.95,
+    clusters: 190, card: 0.27, gaps: 0.1, leaf: 'spruce', density: 0.95,
     summer: 0x2f4a33, spring: 0x3f6038, autumn: [0x2f4a33], winter: 0x2d4632, retain: 1, turn: 1,
     bark: 0x5b4c41, barkStyle: 'scales', base: 0.05, leafScale: 1 },
-  { id: 'pine', name: 'Pine', conifer: true, envelope: 'open', leaders: 2, spread: 0.3, limbs: 6, droop: 0.15,
-    clusters: 95, card: 0.32, gaps: 0.3, leaf: 'pine', density: 0.86,
+  { id: 'pine', name: 'Pine', conifer: true, envelope: 'open', leaders: 2, spread: 0.3, limbs: 7, droop: 0.15,
+    clusters: 95, card: 0.3, gaps: 0.6, irregular: 0.34, lobe: 0.27, leaf: 'pine', density: 0.86,
     summer: 0x3a5532, spring: 0x46623a, autumn: [0x3a5532], winter: 0x3d5434, retain: 1, turn: 1,
     bark: 0x7a5440, barkStyle: 'scales', base: 0.32, leafScale: 1 },
+  { id: 'sweetgum', name: 'Sweetgum', envelope: 'teardrop', leaders: 1, spread: 0.05, limbs: 12, droop: 0.12,
+    clusters: 135, card: 0.23, gaps: 0.3, irregular: 0.18, lobe: 0.28, leaf: 'lobed', density: 0.84,
+    summer: 0x4c7a33, spring: 0x86ab4a, autumn: [0xb03a2c, 0x7c2f3f, 0xd98a34, 0xc9562c], retain: 0, turn: 0.7,
+    bark: 0x716a60, barkStyle: 'furrows', base: 0.24, leafScale: 1 },
+  { id: 'callery-pear', name: 'Columnar pear', envelope: 'flame', leaders: 4, spread: 0.16, limbs: 4, droop: 0, variants: 1,
+    clusters: 135, card: 0.3, gaps: 0.15, irregular: 0.2, lobe: 0.27, leaf: 'small', density: 0.88, flower: 0xf4f2ea,
+    summer: 0x486b38, spring: 0xf1efe4, autumn: [0x8e2f33, 0xb4552f, 0x7a2d3c], retain: 0, turn: 0.9,
+    bark: 0x645c53, barkStyle: 'plates', base: 0.2, leafScale: 0.8 },
 ];
 
 export const SPECIES_INDEX = new Map(SPECIES.map((s, i) => [s.id, i]));
 
 const TOWN = {
   'silver-maple': 25, 'pin-oak': 13, 'sugar-maple': 12, hackberry: 10, 'american-elm': 9, 'green-ash': 8,
-  'honey-locust': 7, 'bur-oak': 4, 'black-walnut': 4, sycamore: 3, cottonwood: 3,
+  'honey-locust': 7, 'bur-oak': 4, 'black-walnut': 4, sycamore: 3, sweetgum: 3, // cottonwoods stand by water and in the fields
 };
 const RURAL = {
   hackberry: 18, 'american-elm': 16, 'bur-oak': 13, 'black-walnut': 14, 'green-ash': 10, 'honey-locust': 8,
@@ -97,7 +105,7 @@ const RURAL = {
 const WATERSIDE = { cottonwood: 30, sycamore: 26, 'silver-maple': 26, hackberry: 8, 'american-elm': 6, 'black-walnut': 4 };
 // Spreading crowns favour the broad species; tall narrow crowns favour the upright ones.
 const BROAD = new Set(['bur-oak', 'silver-maple', 'american-elm', 'honey-locust', 'sycamore', 'black-walnut']);
-const UPRIGHT = new Set(['pin-oak', 'cottonwood', 'green-ash', 'sugar-maple', 'hackberry']);
+const UPRIGHT = new Set(['pin-oak', 'cottonwood', 'green-ash', 'sugar-maple', 'hackberry', 'sweetgum']);
 
 /** Deterministic 0..1 from an integer. */
 export function vegHash(n) {

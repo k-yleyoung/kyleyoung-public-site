@@ -117,6 +117,7 @@ export class UploadFeed {
     this.queue = [];
     this.primed = [];   // meshes whose empty draw is due in this frame
     this.waiting = 0;   // attributes the carrier is taking up in this frame
+    this.up = new WeakSet(); // attributes that are there: the wires of a street share those of its mesh
     this.stalled = 0;   // frames in a row without a draw
     // No material: nothing is drawn, and no shader program is made for it.
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), []);
@@ -170,6 +171,7 @@ export class UploadFeed {
   // Attributes that are up but whose own mesh was never drawn: three.js frees them with the carrier's geometry.
   free(attributes) {
     if (!attributes.length) return;
+    for (const attribute of attributes) this.up.delete(attribute);
     const { geometry } = this.mesh;
     geometry.attributes = { ...attributes };
     geometry.dispose();
@@ -209,6 +211,7 @@ export class UploadFeed {
         this.complete(entry);
         continue;
       }
+      entry.attributes = entry.attributes.filter(attribute => !this.up.has(attribute));
       let left = entry.rest;
       for (const attribute of entry.attributes) left += bytesIn(attribute);
       if (left > room && entry.attributes.length) {
@@ -231,6 +234,7 @@ export class UploadFeed {
   carry(attribute) {
     const { geometry } = this.mesh;
     geometry.attributes['up' + this.waiting++] = attribute;
+    this.up.add(attribute);
     const { onUploadCallback } = attribute;
     attribute.onUpload(() => {
       this.waiting = Math.max(0, this.waiting - 1);
@@ -248,7 +252,10 @@ export class UploadFeed {
       mesh.geometry.setDrawRange(0, Infinity);
     };
     mesh.onBeforeRender = () => { mesh.geometry.setDrawRange(0, 0); };
-    mesh.onAfterRender = () => { entry.drawn = true; };
+    mesh.onAfterRender = () => {
+      entry.drawn = true;
+      for (const attribute of Object.values(mesh.geometry.attributes)) this.up.add(attribute);
+    };
     mesh.frustumCulled = false;
     mesh.castShadow = false; // the shadow pass doesn't look at the draw range
     mesh.visible = true;

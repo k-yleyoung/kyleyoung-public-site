@@ -2,6 +2,7 @@
 // One instanced draw per batch. Each halo faces along its lamp, so it fades as the camera moves
 // round to the side and vanishes from behind, and it dims in daylight (uNight) without changing size.
 import * as THREE from 'three';
+import { uploadPrefix } from './upload-prefix.js';
 
 const VERT = /* glsl */ `
   uniform float uNight;
@@ -66,6 +67,9 @@ export const LAMP_GLOW = Object.freeze({
   signal: Object.freeze({ colour: [1, .46, .04], size: .55 }),
 });
 
+const UP = new THREE.Vector3(0, 1, 0);
+const AHEAD = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI), BEHIND = new THREE.Quaternion().setFromAxisAngle(UP, 0);
+
 export class LampGlow {
   /**
    * @param {number} cap halos per frame
@@ -90,11 +94,8 @@ export class LampGlow {
     this.count = 0;
     this._t = new THREE.Matrix4();
     this._m = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
     this._p = new THREE.Vector3();
     this._s = new THREE.Vector3();
-    this._up = new THREE.Vector3(0, 1, 0);
-    this._c = new THREE.Color();
   }
 
   begin() { this.count = 0; }
@@ -106,12 +107,11 @@ export class LampGlow {
   add(parent, x, y, z, forward, type, strength = 1) {
     if (this.count >= this.cap || !(strength > 0)) return this.count < this.cap;
     const look = LAMP_GLOW[type];
-    this._q.setFromAxisAngle(this._up, forward ? Math.PI : 0);
-    this._t.compose(this._p.set(x, y, z), this._q, this._s.setScalar(look.size));
+    this._t.compose(this._p.set(x, y, z), forward ? AHEAD : BEHIND, this._s.setScalar(look.size));
     const i = this.count++;
     this.mesh.setMatrixAt(i, this._m.multiplyMatrices(parent, this._t));
-    const [r, g, b] = look.colour;
-    this.mesh.setColorAt(i, this._c.setRGB(r * strength, g * strength, b * strength));
+    const rgb = look.colour, to = this.mesh.instanceColor.array;
+    to[i * 3] = rgb[0] * strength; to[i * 3 + 1] = rgb[1] * strength; to[i * 3 + 2] = rgb[2] * strength;
     return true;
   }
 
@@ -119,11 +119,7 @@ export class LampGlow {
   end(visible = true) {
     const n = visible ? this.count : 0;
     this.mesh.count = n;
-    for (const attribute of [this.mesh.instanceMatrix, this.mesh.instanceColor]) {
-      if (!n) continue;
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, n * attribute.itemSize);
-      attribute.needsUpdate = true;
-    }
+    uploadPrefix(this.mesh.instanceMatrix, n);
+    uploadPrefix(this.mesh.instanceColor, n);
   }
 }

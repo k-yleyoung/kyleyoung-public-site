@@ -329,7 +329,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     }
   }
 
-  function update(x, z, dt = 0, radius = Infinity) {
+  // `up`: the viewer's height above the street, so grids coarsen with true distance from the air.
+  function update(x, z, dt = 0, radius = Infinity, up = 0) {
     queue.length = 0;
     nextChunk = 0;
     want.length = 0;
@@ -339,17 +340,18 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     for (const t of tiles) {
       const d = dist(t, x, z);
       const soon = leading && d < releaseRange + 200 ? Math.min(d, dist(t, leadX, leadZ)) : d;
+      const away = Math.hypot(d, up) > chunkRange, soonClose = Math.hypot(soon, up) <= chunkRange;
       if (d > farRange) {
         showTile(t, 'hidden');
-      } else if (t.scenic || d > chunkRange) {
+      } else if (t.scenic || away) {
         showTile(t, 'far');
       } else {
         let tileReady = true;
         for (const c of t.chunks) {
           const distance = rectDistance(x, z, c.x0, c.z0, c.x1, c.z1);
-          const level = levelAt(distance);
+          const level = levelAt(Math.hypot(distance, up));
           if (!c.meshes[level] && distance <= radius) enqueue(t, c, level, distance, true);
-          const next = leading ? levelAt(rectDistance(leadX, leadZ, c.x0, c.z0, c.x1, c.z1)) : level;
+          const next = leading ? levelAt(Math.hypot(rectDistance(leadX, leadZ, c.x0, c.z0, c.x1, c.z1), up)) : level;
           if (next < level && !c.meshes[next]) enqueue(t, c, next, distance, false);
           forget(c, level, next); // half built, no longer wanted
           // Keep the tile's far mesh until every chunk has a cached mesh.
@@ -370,8 +372,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
         showTile(t, tileReady ? 'chunks' : 'far');
         t.close = true;
       }
-      if (d > chunkRange && (t.close || soon <= chunkRange)) for (const c of t.chunks) {
-        const next = soon <= chunkRange ? levelAt(rectDistance(leadX, leadZ, c.x0, c.z0, c.x1, c.z1)) : -1;
+      if (away && (t.close || soonClose)) for (const c of t.chunks) {
+        const next = soonClose ? levelAt(Math.hypot(rectDistance(leadX, leadZ, c.x0, c.z0, c.x1, c.z1), up)) : -1;
         if (next >= 0 && !c.meshes[next]) enqueue(t, c, next, rectDistance(x, z, c.x0, c.z0, c.x1, c.z1), false);
         forget(c, next);
         // The finest two, left behind by fast travel: driving away swaps them for coarser ones on the way.
