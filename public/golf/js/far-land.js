@@ -314,7 +314,6 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
         vec2 q = vec2(p.x + 0.7 * p.y, p.y - 0.7 * p.x);
         float crowns = vnoise(q * 0.13) * 0.62 + vnoise(q * 0.41 + 7.0) * 0.38;
         float up = vCrown - 1.0;
-        if (upright > 0.5 && up > 0.56 + 0.52 * crowns) discard;
         float seen = 1.0 - smoothstep(3.0, 11.0, footprint);
         float clump = mix(vnoise(p * 0.045) * 0.55 + vnoise(p * 0.11 + 5.0) * 0.45, vnoise(p * 0.17) * 0.6 + vnoise(p * 0.52 + 3.0) * 0.4, seen);
         vec3 leaf = mix(vec3(0.062, 0.096, 0.024), vec3(0.142, 0.196, 0.052), clump);
@@ -322,6 +321,8 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
         leaf = mix(leaf, mix(vec3(0.20, 0.13, 0.045), vec3(0.30, 0.15, 0.04), clump), 0.7 * turn);
         leaf = mix(vec3(0.150, 0.125, 0.100) * (0.7 + 0.6 * clump), leaf, clamp(uVegSeason.y, 0.0, 1.0));
         float lit = mix(0.72 + 0.36 * max(0.0, dot(face, uSunDir)), (0.46 + 0.44 * smoothstep(0.05, 0.75, up)) * (0.86 + 0.34 * max(0.0, dot(face, uSunDir))), upright);
+        // Scalloped along the top: the crowns behind show lighter over those in front.
+        lit = mix(lit, 0.98, upright * smoothstep(0.0, 0.10, up - 0.50 - 0.46 * crowns));
         return leaf * lit;
       }
       void main() {
