@@ -1,4 +1,4 @@
-// GTA V-style equipment silhouettes, drawn as inline SVG so they inherit the ink colour of the
+// Equipment silhouettes, drawn as inline SVG so they inherit the ink colour of the
 // weapon wheel, radar card and pause menu. Wide 64x40 artboard, matching the reference sheet.
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -62,7 +62,7 @@ export function categoryIcon(cat, { className = '', title = '' } = {}) {
   return svg;
 }
 
-/** GTA V radar star, used by the wanted meter. */
+/** A five-pointed star, for the wanted meter. */
 export function starIcon(className = '') {
   if (typeof document === 'undefined') return null;
   const svg = document.createElementNS(NS, 'svg');

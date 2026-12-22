@@ -1,4 +1,4 @@
-// GTA V-style weapon wheel, body-armour bar, riflescope and tear-gas haze as DOM overlays on the
+// Weapon wheel, body-armour bar, riflescope and tear-gas haze as DOM overlays on the
 // free-roam HUD. The wheel has eight dark translucent wedges around a ring, a white selected
 // wedge, category silhouettes and counts, centre weapon name/count and the top-right stat card.
 // Styles are injected once; nothing here runs per frame unless shown.
@@ -14,43 +14,43 @@ const CSS = `
 .cw-wheel.open{display:grid}
 .cw-stage{position:relative;width:min(88vmin,650px);aspect-ratio:1;display:grid;place-items:center}
 .cw-ring{position:relative;width:100%;height:100%;user-select:none;-webkit-user-select:none}
-.cw-ring-svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 10px 30px rgba(0,0,0,.55));overflow:visible}
-.cw-wedge{fill:rgba(12,14,15,.62);stroke:rgba(255,255,255,.12);stroke-width:1.4;transition:fill .07s linear}
+.cw-ring-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cw-wedge{fill:rgba(12,14,15,.74);stroke:rgba(255,255,255,.2);stroke-width:1.4;transition:fill .07s linear}
 .cw-wedge.hover{fill:rgba(245,245,240,.97);stroke:#fff}
-.cw-wedge.empty{fill:rgba(12,14,15,.4)}
+.cw-wedge.empty{fill:rgba(12,14,15,.56)}
 .cw-wedge.hover.empty{fill:rgba(190,190,184,.62)}
 .cw-toparc{fill:none;stroke:#48b7df;stroke-width:6;stroke-linecap:butt;opacity:.95}
 .cw-sector{position:absolute;width:23%;aspect-ratio:1.6;transform:translate(-50%,-50%);padding:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:2px;border:0;background:none;color:#f4f4ee;cursor:pointer;pointer-events:auto;
   text-shadow:0 1px 2px rgba(0,0,0,.85);transition:color .07s linear}
-.cw-sector svg{display:block;width:72%;height:auto;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
-.cw-sector b{display:block;font:400 clamp(12px,1.7vmin,18px)/1 Impact,"Arial Narrow",sans-serif;letter-spacing:.02em;font-weight:400}
+.cw-sector svg{display:block;width:72%;height:auto}
+.cw-sector b{display:block;font:700 clamp(.8125rem,1.9vmin,1.125rem)/1 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;letter-spacing:.02em}
 .cw-sector small{display:none}
 .cw-sector.hover{color:#0c0d0e;text-shadow:none}
-.cw-sector.hover svg{filter:none}
-.cw-sector.empty{opacity:.42;cursor:default}
+.cw-sector.empty{opacity:.55;cursor:default}
 .cw-sector.empty.hover{opacity:.8}
 .cw-centre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:43%;text-align:center;color:#fbfbf7;
   pointer-events:none;text-shadow:0 2px 5px rgba(0,0,0,.9)}
-.cw-centre strong{display:block;font:700 clamp(19px,3.1vmin,34px)/1.02 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em}
-.cw-centre span{display:block;margin-top:5px;font:600 clamp(9px,1.3vmin,13px)/1.2 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;color:#c9cac4;text-transform:uppercase;letter-spacing:.14em}
-.cw-centre em{display:inline-block;margin-top:7px;padding:2px 9px;font:400 clamp(14px,2.2vmin,23px)/1.25 Impact,sans-serif;font-style:normal;color:#fff;
+.cw-centre strong{display:block;font:700 clamp(1.1875rem,3.1vmin,2.125rem)/1.02 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em}
+.cw-centre span{display:block;margin-top:5px;font:600 clamp(.75rem,1.4vmin,.875rem)/1.2 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;color:#c9cac4;text-transform:uppercase;letter-spacing:.14em}
+.cw-centre em{display:inline-block;margin-top:7px;padding:2px 9px;font:700 clamp(.875rem,2vmin,1.25rem)/1.25 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;font-style:normal;color:#fff;
   background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.14)}
-.cw-centre small{display:block;margin-top:7px;font:600 clamp(8px,1.1vmin,11px)/1.3 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;color:#b9bab4;text-transform:uppercase;letter-spacing:.1em}
+.cw-centre small{display:block;margin-top:7px;font:600 clamp(.75rem,1.3vmin,.8125rem)/1.3 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;color:#d5d6d0;text-transform:uppercase;letter-spacing:.08em}
 .cw-stats{position:absolute;top:calc(18px + var(--safe-t,0px));right:calc(22px + var(--safe-r,0px));width:min(228px,27vw);
   padding:10px 13px 12px;background:rgba(8,9,10,.76);color:#f3f3ed;box-shadow:0 4px 18px rgba(0,0,0,.45);
-  font:600 12px/1.15 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;pointer-events:none}
+  font:600 .75rem/1.15 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;pointer-events:none}
 .cw-stats[hidden]{display:none}
-.cw-stats h4{margin:0 0 7px;font:600 11px/1.2 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;letter-spacing:.12em;color:#d7d8d2}
+.cw-stats h4{margin:0 0 7px;font:600 .75rem/1.2 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;letter-spacing:.12em;color:#d7d8d2}
 .cw-stat{margin-top:7px}
 .cw-stat span{display:block;margin-bottom:4px}
 .cw-stat i{display:block;height:5px;background:rgba(255,255,255,.15);overflow:hidden}
-.cw-stat i b{display:block;height:100%;width:0;background:#f2f2ea;transition:width .12s ease-out}
+.cw-stat i b{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:0 50%;background:#f2f2ea;transition:transform .12s ease-out}
 .cw-stat i b.plus{background:#8cc8e8}
 .cw-hint{position:absolute;left:50%;bottom:calc(22px + var(--safe-b,0px));transform:translateX(-50%);padding:7px 18px;white-space:nowrap;
-  background:rgba(8,9,10,.72);color:#f0f0ea;font:600 clamp(10px,1.3vmin,13px)/1.2 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;
+  background:rgba(8,9,10,.72);color:#f0f0ea;font:600 clamp(.75rem,1.4vmin,.875rem)/1.2 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;
   letter-spacing:.09em;text-transform:uppercase;pointer-events:none}
-.cw-hint kbd{display:inline-block;margin:0 4px;padding:1px 6px;border-radius:2px;background:#f1f1ea;color:#111;font:700 11px/1.3 "Avenir Next Condensed","Roboto Condensed",sans-serif;letter-spacing:.03em}
+.cw-hint{display:flex;gap:18px}
+.cw-hint kbd{display:inline-block;margin:0 6px 0 0;padding:1px 6px;border-radius:2px;background:#f1f1ea;color:#111;font:700 .75rem/1.3 "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;letter-spacing:.03em}
 .cw-armor{margin-top:2px;display:none}
 .cw-armor.on{display:block}
 .cw-armor .rh-health-fill{background:#4f9ed6}
@@ -63,14 +63,18 @@ const CSS = `
 .cw-scope .cw-l,.cw-scope .cw-r{top:calc(50% - 2px);height:4px}
 .cw-scope .cw-l{left:calc(50% - 35vmin);width:24vmin}.cw-scope .cw-r{right:calc(50% - 36vmin);width:24vmin}
 .cw-scope .cw-b{left:calc(50% - 2px);width:4px;bottom:calc(50% - 35vmin);height:24vmin}
-.cw-scope b{position:absolute;right:calc(50% - 33vmin);bottom:calc(50% - 30vmin);font:600 12px "Avenir Next Condensed","Roboto Condensed",sans-serif;color:#b9c4c0}
+.cw-scope b{position:absolute;right:calc(50% - 33vmin);bottom:calc(50% - 30vmin);font:600 .75rem "Avenir Next Condensed","Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif;color:#b9c4c0}
 .cw-gas{position:absolute;inset:0;pointer-events:none;opacity:0;
   background:radial-gradient(circle,rgba(236,236,214,.18),rgba(222,224,200,.62));transition:opacity .25s}
 @media (max-width:760px),(max-height:560px){
   .cw-stage{width:min(92vmin,560px)}
   .cw-stats{width:min(182px,32vw);padding:7px 9px 8px;top:calc(8px + var(--safe-t,0px));right:calc(8px + var(--safe-r,0px))}
-  .cw-stats h4{font-size:9px;margin-bottom:4px}.cw-stat{margin-top:4px}.cw-stat span{font-size:9px;margin-bottom:2px}.cw-stat i{height:3px}
+  .cw-stats h4{margin-bottom:3px}.cw-stat{margin-top:4px}.cw-stat span{margin-bottom:2px}.cw-stat i{height:4px}
   .cw-hint{bottom:calc(8px + var(--safe-b,0px));padding:5px 10px}
+}
+/* A short screen: the wheel fills the height, so the hint stands beside it. */
+@media (max-height:560px) and (min-width:700px){
+  .cw-hint{left:calc(12px + var(--safe-l,0px));transform:none;flex-direction:column;gap:6px}
 }
 `;
 
@@ -167,7 +171,7 @@ export class ArmsView {
     this.ring.append(this.centre);
     this.stage.append(this.ring);
     this.wheel.append(this.stage);
-    // Top-right stat card (Damage / Fire Rate / Accuracy / Range), as in the GTA V wheel.
+    // Top-right stat card (Damage / Fire Rate / Accuracy / Range).
     this.statsBox = el('div', 'cw-stats');
     this.statsBox.setAttribute('aria-hidden', 'true');
     this.statsBox.append(el('h4', '', 'Weapon stats'));
@@ -185,7 +189,6 @@ export class ArmsView {
     }
     this.wheel.append(this.statsBox);
     this.hint = el('div', 'cw-hint');
-    this.hint.innerHTML = '<kbd>Q</kbd> Release to select <kbd>Mouse</kbd> Aim <kbd>Scroll</kbd> Cycle';
     this.wheel.append(this.hint);
     root.append(this.wheel);
     // Armour under the health bar.
@@ -210,12 +213,20 @@ export class ArmsView {
     this.lastScope = null;
   }
 
-  /** Draw the wheel's state: entries per category, the hovered sector and the centre text. */
-  showWheel(state, open) {
+  /**
+   * Draw the wheel's state: entries per category, the hovered sector and the centre text. Called on every frame
+   * while the wheel is open, so it goes on only when the choice on it is new.
+   * @param {'key'|'pad'|'toggle'|null} by what opened it, for the hint
+   */
+  showWheel(state, open, by = null) {
     if (!this.ok) return;
+    const shown = open ? `${by}|${state.hover}|${state.entries.map((e) => { const it = e.items.find((i) => i.id === state.pick[e.cat]) ?? e.items[0]; return it ? `${it.id}:${it.count}:${e.items.length}` : ''; }).join()}` : '';
+    if (shown === this.shown) return;
+    this.shown = shown;
     this.wheel.classList.toggle('open', !!open);
     this.root?.classList.toggle('rh-wheel-open', !!open);
     if (!open) return;
+    this.showHint(by);
     state.entries.forEach((e, i) => {
       const s = this.sectors[i];
       const chosen = e.items.find((it) => it.id === state.pick[e.cat]) ?? e.items[0];
@@ -224,20 +235,30 @@ export class ArmsView {
       s.classList.toggle('hover', hovered);
       s.children[1].textContent = chosen && chosen.count != null ? String(Math.round(chosen.count)) : '';
       s.setAttribute('aria-label', `${CATEGORY_LABELS[e.cat]}: ${chosen ? chosen.label : 'empty'}`);
+      s.setAttribute('aria-pressed', String(hovered));
       this.wedges[i].classList.toggle('hover', hovered);
       this.wedges[i].classList.toggle('empty', !chosen);
     });
     const c = state.choice();
     const e = state.entries[state.hover];
     const idx = e && c ? Math.max(0, e.items.findIndex((it) => it.id === c.id)) : -1;
-    const strong = el('strong', '', c ? c.label : 'Empty');
-    const cat = el('span', '', e ? CATEGORY_LABELS[e.cat] : '');
-    const place = el('em', '', idx >= 0 ? `${idx + 1} / ${e.items.length}` : '—');
-    const more = el('small', '', e && e.items.length > 1 ? 'Scroll or tap RB to cycle' : c && c.count != null ? `${Math.round(c.count)} rounds` : '');
-    this.centre.replaceChildren(strong, cat, place, more);
+    const lines = [el('strong', '', c ? c.label : e ? 'Empty' : 'Weapons'), el('span', '', e ? CATEGORY_LABELS[e.cat] : 'Point at a slot')];
+    if (e?.items.length > 1) lines.push(el('em', '', `${idx + 1} / ${e.items.length}`));
+    if (c?.count != null) lines.push(el('small', '', `${Math.round(c.count)} rounds`));
+    else if (e && !c) lines.push(el('small', '', 'Nothing here yet'));
+    this.centre.replaceChildren(...lines);
     const stats = c ? weaponStats(c.id) : null;
     this.statsBox.hidden = !stats;
-    if (stats) for (const [key, fill] of Object.entries(this.statFills)) fill.style.width = `${Math.round(stats[key] * 100)}%`;
+    if (stats) for (const [key, fill] of Object.entries(this.statFills)) fill.style.transform = `scaleX(${stats[key].toFixed(2)})`;
+  }
+
+  /** What to press, for the way the wheel was opened. */
+  showHint(by) {
+    const touch = document.body?.classList?.contains('touch');
+    const steps = by === 'key' ? [['Q', 'Release to select'], ['Mouse', 'Point'], ['Scroll', 'Next in slot']]
+      : by === 'pad' ? [['LB', 'Release to select'], ['Right stick', 'Point'], ['RB', 'Next in slot']]
+        : touch ? [['Tap', 'a slot to select'], ['Gear', 'Close']] : [['Click', 'a slot to select'], ['Scroll', 'Next in slot']];
+    this.hint.replaceChildren(...steps.map(([key, text]) => { const s = el('span', '', text); s.prepend(el('kbd', '', key)); return s; }));
   }
 
   setArmor(v) {
@@ -246,7 +267,7 @@ export class ArmsView {
     if (k === this.lastArmor) return;
     this.lastArmor = k;
     this.armor.classList.toggle('on', k > 0);
-    this.armorFill.style.width = `${k}%`;
+    this.armorFill.style.transform = `scaleX(${k / 100})`;
     this.armor.setAttribute('aria-valuenow', String(k));
   }
 
