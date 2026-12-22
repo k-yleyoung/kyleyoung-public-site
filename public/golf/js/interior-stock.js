@@ -254,7 +254,7 @@ export class Print {
 
   /** A menu board: a heading and [name, price] rows. */
   menu(title, rows, { bg = '#24282b', fg = '#f4efe0', accent = '#f2b632' } = {}) {
-    return this.cell(`m/${title}/${rows[0]?.[0]}`, 220, 150, (g, w, h) => {
+    return this.cell(`m/${title}/${rows[0]?.[0]}/${rows.length}`, 220, 150, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = accent; g.fillRect(0, 0, w, 28); words(g, title, 18, w / 2, 15, bg, w - 12);
       rows.slice(0, 7).forEach(([name, price], i) => { words(g, name, 12, 10, 42 + i * 16, fg, 150, 'left'); words(g, price, 12, w - 10, 42 + i * 16, accent, 50, 'right'); });
     });

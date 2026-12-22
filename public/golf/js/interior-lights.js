@@ -4,6 +4,22 @@
 // goods with a real falloff, and the front windows' daylight. Built once per visit, nothing per frame.
 // `lightPlan` and `storefront` are pure.
 
+import * as THREE from 'three';
+
+/** Rooms with lamps of their own (the photographed cafes, the rink, the library) have this many: a few, or a lot. */
+export const LAMPS = [4, 8];
+
+/**
+ * Tops a room's own lamps up to one of those counts with dark ones. A program is compiled for the number of
+ * lamps in the scene, so without this each such room compiled every material in it afresh, the people's too.
+ */
+export function evenLamps(group) {
+  let lamps = 0, spots = 0;
+  group.traverse((o) => { if (o.isPointLight) lamps++; if (o.isSpotLight) spots++; });
+  if (lamps && !spots) for (const all = LAMPS.find((n) => n >= lamps) ?? lamps; lamps < all; lamps++) { const idle = new THREE.PointLight(0xffffff, 0, 1, 2); idle.name = 'Idle lamp'; group.add(idle); }
+  return group;
+}
+
 /** Fittings: size (m), grid spacing, colour, how strong it is and how far it hangs. */
 export const FITTINGS = {
   troffer: { w: 0.6, d: 1.2, spacing: [2.4, 2.4], colour: 0xf6f8ff, gain: 1 },

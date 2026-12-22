@@ -50,8 +50,9 @@ export function openServiceCounter(town, target) {
         const draft = newLook(item, r.cityLook, r.wardrobe);
         if (draft) {
           r.sfx('pickup');
-          status.textContent = item.name + ' · ' + (item.hair ? 'looking sharp' : 'you are wearing it') + ' · $' + town.wallet.cash + ' left';
+          town.close(); // saving a look resumes play, so the counter closes first, as the fitting room does
           r.hud.emit('save-look', draft);
+          r.hud.showNotice(item.name + ' · ' + (item.hair ? 'looking sharp' : 'you are wearing it') + ' · $' + town.wallet.cash + ' left');
           return;
         }
         const before = r.player.health;

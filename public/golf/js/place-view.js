@@ -252,7 +252,7 @@ function dress(S) {
         const text = place.sign[words % place.sign.length], wide = Math.min(2.4, 0.5 + text.length * 0.13); if (free(u, wide / 2, wordY - 0.2)) { words++; hang(u, wordY, wide, 0.32, print.sign(text, { ...board, aspect: wide / 0.32, serif: /tin|plaster/.test(f.ceiling) }), dim(accent, 0.6)); }
       }
       if (k === 0 && own && free(w.len * 0.42, 0.2, 2.1)) hang(w.len * 0.42, 2.28, 0.34, 0.34, print.clock());
-      if (own && k && free(-w.len / 2 + 2.4, 0.5, 1.2)) { if (k === 1) hang(-w.len / 2 + 2.4, 1.55, 0.95, 0.62, print.notices(), 0x5a3a22); else { const [x, , z] = w.at(-w.len / 2 + 2.4, 0, 0.09); m.beam([x, 0.95, z], [x, 1.35, z], 0.07, 0.07, 0xb3231d, 8, true); m.box(0.05, 0.08, 0.05, x, 1.4, z, 0x1b1c1e); } }
+      if (own && k && free(-w.len / 2 + 2.4, 0.5, 1.2)) { if (k === 1) hang(-w.len / 2 + 2.4, 1.55, 0.95, 0.62, print.notices(), 0x5a3a22); else { const [x, , z] = w.at(free(-w.len / 2 + 4.45, 0.2, 0.9) ? -w.len / 2 + 4.45 : -w.len / 2 + 2.4, 0, 0.09); m.beam([x, 0.95, z], [x, 1.35, z], 0.07, 0.07, 0xb3231d, 8, true); m.box(0.05, 0.08, 0.05, x, 1.4, z, 0x1b1c1e); } }
       const works = /deck|open/.test(f.ceiling), every = works ? 6 : own && /mexican|grill|cafe|law|antiques|chapel|courthouse|lodge/.test(place.key) ? 1.7 : 2.8;
       for (let u = -w.len / 2 + 3.6, q = 0; u < w.len / 2 - 0.6; u += every, q++) { const big = (pics * 7 + q) % 3 === 0, wide = big ? 0.86 : 0.56, high = wide * 0.78, y = 1.62 + (q % 2) * 0.06; if (free(u, wide / 2, y - high / 2 - 0.05)) hang(u, y, wide, high, print.picture(pics++ + q), null); }
       if (own && /grill/.test(place.key) && k) for (const u of [-w.len * 0.2, w.len * 0.2]) if (free(u, 0.6, 1.95)) { const [x, y, z] = w.at(u, 2.25, 0.06); m.within(x, z, w.rot, () => m.box(1.14, 0.66, 0.05, 0, y, 0, 0x17181a)); glow.within(x, z, w.rot, () => glow.face(0, y, -0.03, 1.06, 0.6, print.screen(k % 2))); }
@@ -265,7 +265,7 @@ function dress(S) {
   const menu = MENUS[place.key] ?? (place.key === 'typed' ? MENUS[S.layout.venue] : null), desk = props.find((p) => /counter|bar/.test(p.kind) && Math.abs(p.x - rooms[main].x) < rooms[main].w / 2);
   if (menu && desk) m.within(desk.x, desk.z, desk.rot, () => {
     const L = Math.abs(Math.sin(desk.rot)) > 0.5 ? desk.d : desk.w, Dp = Math.abs(Math.sin(desk.rot)) > 0.5 ? desk.w : desk.d, wide = Math.min(1.5, Math.max(1.0, L * 0.42)), z = Dp / 2 + 0.82;
-    for (const s of L > 2.6 ? [-1, 1] : [0]) { m.box(wide + 0.06, wide * 0.6 + 0.06, 0.04, s * (wide / 2 + 0.06), 2.12, z, 0x17181a); m.face(s * (wide / 2 + 0.06), 2.12, z - 0.022, wide, wide * 0.6, print.menu(menu.title, s > 0 ? menu.rows.slice(4) : menu.rows, menu)); }
+    for (const s of L > 2.6 ? [-1, 1] : [0]) { m.box(wide + 0.06, wide * 0.6 + 0.06, 0.04, s * (wide / 2 + 0.06), 2.12, z, 0x17181a); m.face(s * (wide / 2 + 0.06), 2.12, z - 0.022, wide, wide * 0.6, print.menu(menu.title, s ? s > 0 ? menu.rows.slice(0, 4) : menu.rows.slice(4) : menu.rows, menu)); }
   });
   // Aisle signs over the shelving of the bigger stores.
   if (H > 3 && place.goods) for (const p of props) if (p.look === 'gondola' && Math.max(p.w, p.d) > 2.4 && Math.min(p.w, p.d) > 0.7) over.within(p.x, p.z, p.rot + Math.PI / 2, () => {

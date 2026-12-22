@@ -4,6 +4,7 @@ import { createRevue } from './revue.js';
 import { buildSeasons } from './seasons-view.js';
 import { buildRoller } from './roller-view.js';
 import { buildBoji } from './boji-view.js';
+import { evenLamps } from './interior-lights.js';
 import { buildKingdom } from './kingdom-view.js';
 // Interior meshes from an interiors.js layout: floors, walls, door frames and props, merged by material.
 import * as THREE from 'three';
@@ -12,7 +13,7 @@ import { ARMORY_FINISH, armoryCeiling, armoryFloor, armoryGlass, armoryProp, arm
 import { CHILLICOTHE_CLUBHOUSE, INTERIOR, poolWater } from './interiors.js';
 import { CLUBHOUSE_ROOMS, clubhouseCeilingRoom, clubhouseProp, clubhouseWallDetails } from './clubhouse-interior-view.js';
 import { clubDisplays } from './golf-room-displays.js';
-import { isGolfRoom, bakeGolfLight, golfRoomMaterial } from './golf-room-light.js';
+import { GOLF_ROOM_PROFILES, isGolfRoom, bakeGolfLight, golfRoomMaterial } from './golf-room-light.js';
 import { golfShopProp } from './golf-proshop-view.js';
 import { GRAND_RIVER_GALLERIES } from './museum-campus.js';
 import { MUSEUM_PROPS, museumParlorWalls, museumSign } from './museum-gallery-view.js';
@@ -1057,16 +1058,23 @@ function publicCeiling(layout, museum, serviceFixtures) {
       }
     }
   }
+  const mesh = new THREE.Mesh(cover.build(), publicCeilingMaterial());
+  mesh.name = 'Public room ceilings and lights';
+  return mesh;
+}
+
+function publicCeilingMaterial() {
   const material = new THREE.MeshBasicMaterial({ vertexColors: true });
   // Preserve the overhead cutaway used for play and the museum guide.
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>',
       '#include <clipping_planes_fragment>\nif (cameraPosition.y > 2.61) discard;');
   };
-  const mesh = new THREE.Mesh(cover.build(), material);
-  mesh.name = 'Public room ceilings and lights';
-  return mesh;
+  return material;
 }
+
+/** One of each special material the rooms below use, for interior-warmup.js. */
+export const specialMaterials = () => [publicCeilingMaterial(), marketMaterial(), serviceInteriorMaterial({}, { size: [1, 2] }), golfRoomMaterial({ profile: [...GOLF_ROOM_PROFILES][0] })];
 
 function poolDeck(m, room, pool) {
   const x0 = room.x - room.w / 2,
@@ -1187,7 +1195,9 @@ function poolDeck(m, room, pool) {
  * @param {{world?: object, night?: number, exit?: number[]}} around the city outside (place-view.js draws it in the windows)
  * @returns {THREE.Group}
  */
-export function buildInterior(layout, around = {}) {
+export function buildInterior(layout, around = {}) { return evenLamps(buildRoom(layout, around)); }
+
+function buildRoom(layout, around) {
   if (layout.mainLibrary) return buildMainLibrary(layout);
   if (layout.murrays) return buildMurrays(layout);
   if (layout.nightclub) {

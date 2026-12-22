@@ -64,7 +64,7 @@ export const SQUARE_VENUES = Object.freeze({
   },
   images: {
     id: 658491041, name: 'Images Hair & Tanning Salon', type: 'hair salon', address: 'South Washington Street', place: 'salon', room: 'shop floor',
-    note: 'A cut or a new colour at the black styling stations', door: [89.5, 2329.5, 0], serve: 'Take a seat and leave with a new look.',
+    note: 'A cut or a new colour at the black styling stations', door: [89.5, 2329.5, 0], shell: [81.48, 2327.55], serve: 'Take a seat and leave with a new look.',
     food: [{ id: 'cut', name: 'New haircut', price: 18, hair: 'cut' }, { id: 'colour', name: 'New hair colour', price: 30, hair: 'colour' }],
   },
 });
@@ -84,7 +84,7 @@ function atWall(b, [x, z, yaw]) {
 /** A place with a counter: the tags its room and station need, with the outside of the building untouched. */
 function placeVenue(b, key) {
   const v = SQUARE_VENUES[key];
-  // civic-block.js sets the Donut Palace on its surveyed ground after this, from the same corner.
+  // Later passes set two of them on their surveyed ground (civic-block.js the Donut Palace, dec21b-midwest-sites.js the salon): those are known by their mapped corner.
   const here = v.shell ? Math.hypot((b.poly?.[0]?.[0] ?? 0) - v.shell[0], (b.poly?.[0]?.[1] ?? 0) - v.shell[1]) < .15 : atWall(b, v.door);
   if (b.door || b.venue || !here) return b;
   return { ...b, venue: v.type, venueName: v.name, serviceVenue: key, placeKind: v.place, roomDoor: [...v.door] };

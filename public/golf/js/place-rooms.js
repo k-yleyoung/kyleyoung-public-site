@@ -363,6 +363,7 @@ const ROOMS = {
     const n = f.d > 8 ? 6 : 4;
     till(f, 'desk-dark', { colour: 0x1f1d1c, len: 2.4, h: 1.08 });
     f.run(f.d > f.w ? 'left' : 'back', 'vanity', 'styling', 1.7, 1.55, 2.1, { from: 0.14, gap: 0.25, max: n });
+    if (Math.min(f.w, f.d) > 9) f.run(f.d > f.w ? 'back' : 'left', 'vanity', 'styling', 1.7, 1.55, 2.1, { from: 0.3, gap: 0.3, max: 4 });
     chairs(f, 'front', 0x1f1d1c); f.run('right', 'chair', 'dryer-chair', 0.8, 0.85, 1.5, { from: 0.55, to: 1, gap: 0.3, max: 3 });
     f.run('right', 'shelf', 'slatwall', 1.6, 0.32, 2.1, { to: 0.4, max: 1, more: { goods: 'care' } });
   },
@@ -606,13 +607,14 @@ const MORE = {
     f.grid('sales-desk', 'desk', 1.6, 1.75, 0.76, { x: [0.1, 0.9], z: [0.24, 0.72], gapX: 2.0, gapZ: 1.4, max: 10, more: (i) => ({ n: i }) }); chairs(f, 'front', 0x35506b, { max: 8 });
     f.run('left', 'shelf', 'brochures', 1.0, 0.4, 1.5, { gap: 0.5, max: 4 }); f.run('back', 'shelf', 'files', 0.95, 0.5, 1.35, { gap: 0.02, max: 6 }); corners(f);
   },
+  // town-life.js parks the trucks for sale, and the player's own cars, on these two floors: only the walls are ours.
   'auto parts showroom'(f) {
-    f.grid('car', 'car', 2.1, 4.7, 1.5, { x: [0.1, 0.9], z: [0.16, 0.86], gapX: 3.2, gapZ: 1.9, max: 5, more: (i, j) => ({ car: ['pickup', 'suv', 'pickup', 'car'][(i + j) % 4], colour: [0x27405e, 0xa3261f, 0xe4e3df, 0x3a3d40][(i * 3 + j) % 4] }) });
-    f.run('left', 'tire-display', 'tyres', 2.0, 0.62, 2.0, { from: 0.3, gap: 0.3, max: 3 }); chairs(f, 'front', 0x22405f); corners(f);
+    f.run('left', 'tire-display', 'tyres', 2.0, 0.62, 2.0, { from: 0.2, gap: 0.3, max: 4 }); f.run('right', 'shelf', 'slatwall', 1.6, 0.32, 2.1, { from: 0.2, gap: 0.3, max: 5, more: { goods: 'auto' } });
+    f.run('back', 'sales-desk', 'desk', 1.6, 1.75, 0.76, { gap: 1.2, max: 3, more: { n: 1 } }); chairs(f, 'front', 0x22405f, { max: 6 }); corners(f);
   },
   'service garage'(f) {
-    f.grid('car', 'lift', 2.9, 4.8, 2.2, { x: [0.12, 0.88], z: [0.3, 0.9], gapX: 2.6, max: 4, more: (i) => ({ car: ['suv', 'car', 'pickup', 'car'][i % 4], colour: [0x4b5a3f, 0x9a2f2a, 0x33475c, 0xd9d8d3][i % 4], up: [1, 0.15, 1.3, 0.8][i % 4], tall: 3.1 }) });
-    f.run('left', 'tire-display', 'tyres', 2.0, 0.62, 2.0, { gap: 0.3, max: 2 }); f.run('right', 'tool-bench', 'chest', 1.1, 0.6, 1.3, { gap: 0.4, max: 3 }); f.run('back', 'tool-bench', 'bench', 2.2, 0.72, 1.7, { gap: 0.4, max: 4 });
+    f.run('left', 'tire-display', 'tyres', 2.0, 0.62, 2.0, { gap: 0.3, max: 3 }); f.run('right', 'tool-bench', 'chest', 1.1, 0.6, 1.3, { gap: 0.4, max: 4 }); f.run('back', 'tool-bench', 'bench', 2.2, 0.72, 1.7, { gap: 0.4, max: 6 });
+    f.run('front', 'shelf', 'shelving', 1.8, 0.6, 2.1, { gap: 0.5, max: 4 });
   },
   'drive-in'(f) { MORE.diner(f); },
   pizzeria(f) { chairs(f, 'front', 0x24588f); f.run('left', 'fridge', 'cooler', 0.95, 0.72, 2.05, { from: 0.3, max: 2, more: { goods: 'drinks' } }); f.grid('dining-set', 'two-top', 0.75, 1.75, 0.76, { x: [0.1, 0.9], z: [0.2, 0.7], gapX: 1.4, gapZ: 1, max: 6, more: { colour: 0x7a5636 } }); corners(f); },

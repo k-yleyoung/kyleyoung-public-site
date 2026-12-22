@@ -330,7 +330,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
-    this.interiorWarmup = warmInteriors(renderer, this.interiorScene, camera); // rooms' programs, behind the loading screen
+    this.interiorWarmup = warmInteriors(renderer, this.interiorScene, camera, this.interiorPeople); // rooms' programs, behind the loading screen
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
     this.cockpitMounts = Object.fromEntries(Object.keys(VEHICLES).map(kind => [kind, vehicleCockpitMount(kind, VEHICLES)]));
