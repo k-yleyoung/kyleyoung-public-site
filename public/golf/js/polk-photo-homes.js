@@ -5,7 +5,7 @@
 // 113592257 (only seen through foliage), 557833332 and 243591894 (beyond the
 // street fit's distance guard in every frame).
 import { frontage as plkFrontage, applyStreetFit as plkApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, glass, sash as kitSash, door as kitDoor, lights, stack } from './photo-kit.js';
 
 const { white: plkWhite, coal: plkCoal, sash: plkSash, door: plkDoor, lamp: plkLamp,
   drain: plkDrain, porch: plkPorch, cladding: plkCladding, bed: plkBed,
@@ -64,17 +64,18 @@ plkSurvey('West Polk Street', [702.37, 1338.93], [
   // white posts, railings and lattice skirt to the west; black-shuttered
   // paired window under the east front gable.
   [671708179, [2467, 2465], {
-    style: plkSiding('#f0f0ea', '#7a6455'),
-    fit: { foundation: { height: .5, material: 'concrete', colour: '#8f8d86' } },
-    add: [plkPorch(.03, .4, 1.9, 'gable', 2, { roofRise: .8, railing: true, stepRails: true, postWidth: .13,
-        colour: plkWhite, postColour: plkWhite, deckColour: '#8c8880', gableMaterial: 'siding', gableColour: plkWhite, gableFill: true }),
-      plkDoor(.22, plkWhite, .5), plkLamp(.125), plkSash(.35, .72, plkCoal, 1.0, 1.25),
-      plkSash(.62, .78, plkCoal, 1.0, 1.25), plkSash(.8, .78, plkCoal, 1.0, 1.25),
-      plkVent(.7, 3.9), plkStack([672.9, 1319.4], 239.42, 6.6),
+    style: plkSiding('#f0f0ea', '#94776a'),
+    fit: { foundation: { height: .5, material: 'concrete', colour: '#8f8d86' }, parts: sections(1.5612, 239.55, [672.1, 1319.43, 9.2, 12.1, 3, 5.6, 'gable', 'd'], [671.76, 1326.38, 7.6, 2.4, 2.55, 4.55, 'gable', 'd'], [675.5, 1319.59, 3.2, 4.1, 3.05, 4.25]), roofOutline: [[667.44, 1313.42], [676.64, 1313.33], [676.68, 1317.53], [677.08, 1317.53], [677.12, 1321.63], [676.72, 1321.63], [676.75, 1325.43], [675.55, 1325.44], [675.57, 1327.54], [667.97, 1327.62], [667.95, 1325.52], [667.55, 1325.52]] },
+    add: [plkPorch(.03, .83, 2.1, 'main', 2, { surveyedSupports: true, eave: 2.3, datum: 239.55, stepAt: .4, postBase: { colour: '#ecebe4', material: 'concrete', width: .62, height: 1.15, toGrade: true }, railing: true, stepRails: false, postWidth: .36,
+        colour: plkWhite, postColour: plkWhite, deckColour: '#8c8880', skirt: 'lattice', skirtColour: '#efeee8' }),
+      plkSash(.24, .85, plkCoal, .95, 1.3), plkDoor(.5, plkWhite, .5), plkLamp(.42),
+      { ...plkSash(.74, 1.4, plkCoal, .95, 1.3), layout: 'double-vertical' },
+      plkVent(.5, 4.6), plkStack([672.9, 1319.4], 239.42, 6.6),
       plkDrain(.01), plkDrain(.99),
-      ...plkLights('left', [.3, .65], .86, 1.0, 1.25), ...plkLights('right', [.35, .7], .86, 1.0, 1.25)],
+      ...plkLights('left', [.3, .65], .86, 1.0, 1.25), plkSash(.2, .85, plkCoal, .95, 1.35, 'right'), { ...plkSash(.48, 1.4, plkCoal, .95, 1.35, 'right'), layout: 'double-vertical' }, plkSash(.77, .85, plkCoal, 1.55, .75, 'right')],
     planting: [plkBush(.48, 1.2, .9, '#4a6834', .8), plkBed(.6, 2.2, .7, 5, '#e08aa0', .5)],
     entryWalk: plkFootpath([[669.4, 1328.6], [669.4, 1331.5], [669.4, 1334.2]]),
+    outline: [[667.64, 1313.62], [676.44, 1313.53], [676.48, 1317.83], [676.88, 1317.83], [676.91, 1321.33], [676.51, 1321.33], [676.55, 1325.23], [667.75, 1325.32]],
   }],
 ]);
 
@@ -96,14 +97,11 @@ plkSurvey('West Polk Street', [712.88, 1339.66], [
   // Small grey-tan gable cottage with a brick chimney. Shed porch with
   // white posts across the west half, brown door, block steps.
   [48558875, [2470, 2473], {
-    style: plkSiding('#b9b4a2', '#4f524e'),
-    fit: { foundation: { height: .36, material: 'concrete', colour: '#8c897f' } },
-    add: [plkPorch(.04, .55, 1.7, 'shed', 2, { postWidth: .12, roofRise: .3, colour: plkWhite,
-        roofColour: '#d2d4d0', deckColour: '#8b867c' }),
-      plkDoor(.36, '#6a4636', .3), plkSash(.14, .8, null, .95, 1.2), plkSash(.76, .82, null, .95, 1.2),
-      plkVent(.5, 3.6), plkStack([745.6, 1356.8], 241.85, 6.2, .6),
-      plkDrain(.01), plkDrain(.99), ...plkLights('left', [.5]), ...plkLights('right', [.4])],
+    style: { ...plkSiding('#b9b4a2', '#4f524e'), wallColour: '#e6e5df', roofColour: '#6d5a4e' },
+    fit: { foundation: { height: .36, material: 'concrete', colour: '#8c897f' }, parts: sections(-1.587, 241.96, [744.42, 1359.54, 8.3, 9.9, 3.4, 5.25, 'gable', 'd'], [745.94, 1354.56, 4.7, 4.2, 3.1, 4.3, 'gable', 'd']) },
+    add: [glass('front', .31, 4, 1, 1.35, '#e9e8e2', [6, 3]), kitSash(.77, 1.1, '#8a3a2c', .95, 1.25), glass('left', .91, 1.7, 1, 1.35, '#e9e8e2', [3, 3]), glass('left', .68, 2.2, 1, 1.35, '#e9e8e2', [4, 3]), kitSash(.42, .8, null, 1, 1.5, 'left'), kitDoor(.09, '#efefe8', .5, 'right'), ...lights('right', [.35, .65], .9), ...lights('back', [.3, .7], .9), stack([744.91, 1362.18], 241.85, 6.2, '#7c4a3c', .6)],
     planting: [plkBush(.9, 1.1, .9, '#4a6633', .9)],
+    outline: [[748.65, 1364.42], [740.35, 1364.55], [740.19, 1354.65], [743.59, 1354.6], [743.55, 1352.5], [748.25, 1352.42], [748.29, 1354.52], [748.49, 1354.52]],
   }],
 ]);
 
