@@ -1,5 +1,6 @@
 // Round four: midwest buildings (Directory Street to Locust Street, with the west half of downtown) matched to the street photos, one by one.
 import { photoPass, siding, steelRoof, base, lights, grid, overhead, man, vent, gableLight, wainscot, box, frame, at, sash, door, drain, porch } from './photo-kit.js';
+import { finishMidwestSites } from './dec21b-midwest-sites.js';
 
 const seen = (wallColour, roofColour, trim, more) => ({ wall: 'siding', wallColour, roofColour, trim,
   garage: { type: 'none' }, porch: 'none', shutters: null, chimney: 'none', frontGable: false, dormers: { count: 0 }, ...more });
@@ -255,6 +256,8 @@ const light = [
   // Blue lap house under a charcoal hip roof, small white-trimmed windows, gabled porch at the left (0681).
   [753092789, { street: 'Mansur Street', camera: [-171.63, 2042.39], views: [681],
     style: seen('#6d87a3', '#4a4c4e', '#eeeeea', { porch: 'portico' }) }],
+  // Two-storey red-brown brick block east of the bank, pale coping, seen end-on across the lawns (2172).
+  [737084055, { street: 'Locust Street', camera: [243.8, 1755.6], views: [2172], storeys: 2, style: seen('#8d5a49', '#e7e6e5', '#e4e1d8', { wall: 'brick' }) }],
   // Red-brown brick house under a brown hip roof (0398, 0397).
   [1037825171, { street: 'Third Street', camera: [-267.08, 2161.79], views: [398, 397], roofType: 'hip',
     style: seen('#8a4a39', '#7c6152', '#eeeeea', { wall: 'brick' }) }],
@@ -270,10 +273,12 @@ const light = [
   // White lap storey-and-a-half under a grey-brown gable, a small stoop (1198, 0397).
   [430307032, { street: 'Second Street', camera: [-264.7, 2252.47], views: [1198, 397],
     style: seen('#e7e5dd', '#6f6963', '#eeeeea', { form: 'one-and-half', porch: 'stoop' }) }],
-  // Tan lap house with a green steel roof, dark window trim and a brick chimney (1312, 1295, 1296). It really runs north-south; the
-  // mapped outline runs east-west, so the walls keep that shape under a gable and a low east wing.
+  // Tan lap house with a green steel roof, dark window trim and a brick chimney, long side to the trees, and a low flat
+  // room at its north-east corner (1312, 1295, 1296). The mapped outline ran east-west across its north end; this one
+  // follows the roof in the LiDAR and the 2024 tiles.
   [2067447, { street: 'Second Street', camera: [-14, 2244.73], views: [1312, 1295, 1296],
-    parts: [box([20.4, 2257.9], [29.3, 2262.3], 235.383, 2.9, 5.6, 'gable', 'ns'), box([29.3, 2255.5], [36, 2262.1], 235.383, 2.4, 2.8, 'shed', 'ns')], extra: { height: 2.9 },
+    parts: [box([22.4, 2258.2], [31.8, 2274.4], 235.383, 3.2, 5.4, 'gable', 'ns'), box([31.8, 2255.8], [36, 2262], 235.383, 2.4, 2.8, 'shed', 'ns')],
+    extra: { height: 3.2, ridge: 5.4, poly: [[22.4, 2258.2], [31.8, 2258.2], [31.8, 2255.8], [36, 2255.8], [36, 2262], [31.8, 2262], [31.8, 2274.4], [22.4, 2274.4]] },
     style: seen('#b9ae96', '#4c7a66', '#4a4138', { chimney: 'brick', ...metal }) }],
   // Charcoal ribbed steel building with a stepped parapet toward Washington Street (1347).
   [272299831, { street: 'Second Street', camera: [179.26, 2242.35], views: [1347], from: 'house', kind: 'commercial', storeys: 1,
@@ -298,4 +303,5 @@ const gone = [
   [915922233, { views: [1307, 1301], seen: 'paved lot', at: [104.16, 2281.79] }],
 ];
 
-export const dec21bMidwestPass = photoPass({ name: 'Midwest homes (round four)', homes, light, gone });
+const pass = photoPass({ name: 'Midwest homes (round four)', homes, light, gone });
+export const dec21bMidwestPass = { ...pass, finish(course) { pass.finish(course); finishMidwestSites(course); } };
