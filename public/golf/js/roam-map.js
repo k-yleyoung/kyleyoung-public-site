@@ -92,13 +92,13 @@ function defaultCanvas(w, h) {
 
 /** The whole city map, drawn in squares where something looks at it (map-sheet.js). */
 export const drawWorldMap = (course, world, makeCanvas = defaultCanvas) => new MapSheet({
-  course, makeCanvas, scale: MAP_PX, paint: paintMap,
+  course, makeCanvas, scale: MAP_PX, paint: paintMap, trees: world?.trees,
   relief: world && (() => relief(course.bounds, (x, z) => world.heightAt(x, z), makeCanvas)),
 });
 
 /** Paint the part of the map inside `area` (map pixels); `g` already carries the square's scale and position. */
 function paintMap(g, sheet, area) {
-  const { course, boxes } = sheet, b = course.bounds;
+  const { course, boxes, trees: t } = sheet, b = course.bounds;
   if (sheet.relief) {
     g.imageSmoothingEnabled = true;
     g.drawImage(sheet.relief, 0, 0, sheet.width, sheet.height);
@@ -175,8 +175,7 @@ function paintMap(g, sheet, area) {
   fill(f.tennis, '#67836d', '#9aac8b');
 
   // Actual tree crowns add local wayfinding context without burying the roads.
-  if (world?.trees) {
-    const t = world.trees;
+  if (t) {
     g.beginPath();
     for (let i = 0; i < t.length; i += 5) {
       if (t[i] < west || t[i] > east || t[i + 1] < north || t[i + 1] > south) continue;

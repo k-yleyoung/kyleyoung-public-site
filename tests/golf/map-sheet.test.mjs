@@ -33,6 +33,22 @@ test('making the map draws nothing; a close view draws only the squares it shows
   assert.equal(made.length, before, 'the second look costs nothing');
 });
 
+test('hills and tree crowns are in the squares, each tree only where it stands', () => {
+  const made = [], arcs = [];
+  const make = (width, height) => {
+    const c = { width, height, g: context(width, height) }; c.getContext = () => c.g; made.push(c);
+    c.g.arc = (x, z) => arcs.push([x, z]);
+    c.g.createImageData = (w, h) => ({ data: new Uint8ClampedArray(4 * w * h) });
+    return c;
+  };
+  const world = { heightAt: (x) => 200 + x / 100, trees: [5, 5, 200, 3, 9, 4000, 5000, 200, 3, 9] }; // x, z, ground, radius, height
+  const map = drawWorldMap(course, world, make), g = context(100, 100);
+  assert.equal(made.length, 1, 'the small hill picture, made while the city loads');
+  map.draw(g, 50 - 3000 * MAP_PX, 50 - 2000 * MAP_PX, 1);
+  assert.ok(arcs.length >= 1 && arcs.every(([x]) => Math.abs(x - 3005 * MAP_PX) < .01));
+  assert.ok(made.slice(1).every(c => c.g.images.some(([image]) => image === made[0])));
+});
+
 test('streets elsewhere are not drawn into a square', () => {
   const made = [], map = drawWorldMap(course, null, maker(made)), g = context(60, 60);
   map.draw(g, 30 - 7050 * MAP_PX, 30 - 500 * MAP_PX, 1); // open land

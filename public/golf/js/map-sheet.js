@@ -8,14 +8,15 @@ const SPARE = 10; // squares kept beyond the ones in view, 1 MB each
  * three levels of detail, each drawn the first time something looks at it.
  */
 export class MapSheet {
-  /** `scale`: map pixels per metre; `paint(g, sheet, area)` draws one part; `relief()` makes the small hill shading. */
-  constructor({ course, makeCanvas, scale, paint, relief }) {
+  /** `scale`: map pixels per metre; `paint(g, sheet, area)` draws one part, with `trees`; `relief()` makes the small hill shading. */
+  constructor({ course, makeCanvas, scale, paint, trees, relief }) {
     const b = course.bounds;
     this.width = Math.ceil((b.maxX - b.minX) * scale);
     this.height = Math.ceil((b.maxZ - b.minZ) * scale);
     this.course = course;
     this.makeCanvas = makeCanvas;
     this.paint = paint;
+    this.trees = trees;
     this.relief = relief?.() ?? null; // 0.1 s, so while the city loads and not at the first look
     this.squares = new Map(); // oldest use first
     this.boxes = new WeakMap(); // outline -> its bounds, so a square skips what lies elsewhere
