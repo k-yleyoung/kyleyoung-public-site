@@ -224,7 +224,7 @@ export class Together {
     if (!v || v.id !== msg.v || !o || o.driver !== remote.id || v.kind === 'heli' || o.kind === 'heli' || this.now < (this.crashAt.get(remote.id) ?? -Infinity)) return;
     if (v.protected || o.protected || !canDamage(roam.world, v) || !canDamage(roam.world, o)) return;
     let near = Math.hypot(o.x - v.x, o.z - v.z), fastest = Math.abs(o.speed || 0);
-    for (const { v: at } of remote.vinterp?._samples ?? []) {
+    for (const at of remote.vinterp?.ahead() ?? []) {
       near = Math.min(near, Math.hypot(at[0] - v.x, at[2] - v.z));
       fastest = Math.max(fastest, Math.abs(at[6]));
     }
