@@ -1192,6 +1192,7 @@ export function buildStreetItems(buf, world, items) {
         buf.face([foot[b], foot[a], top[a], top[b]], C.kerb, MAT.CONCRETE);
       }
     } else if (it.type === 'parking-paint') {
+      if (it.road) continue; // painted by roads.js
       const [ax, az] = it.a, [bx, bz] = it.b;
       const length = Math.hypot(bx - ax, bz - az);
       if (length < 0.1) continue;

@@ -78,11 +78,11 @@ wnSurvey('Hillside Drive', [-973.86, 1119.01], [
       wnOverhead(.73, 1.9, 2.1, '#f4f4f0', [4, 4], { windows: 4 }),
       { kind: 'gable-vent', face: 'front', u: .5, y: 5.15, w: .5, h: .5, colour: '#f4f4f0' }],
   }],
-  // Number 1115: white vinyl ranch under a light grey shingled hip roof.
+  // Number 1115: white vinyl ranch under a light grey shingled low gable.
   // A pair of sash and a triple window with black shutters, a white storm
   // door with the lamp beside it on a concrete stoop with black rails, a
   // single shuttered sash at the east end, white downspouts and a long pink
-  // flower bed (800). The LiDAR gable fit is replaced by the hip the photo shows.
+  // flower bed (800). The ends of the ridge stand in from the eaves only as far as perspective puts them.
   [77037668, [800], {
     style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'gable', roofColour: '#acadab', trim: wnWhite,
       form: 'ranch', storeys: 1 },
