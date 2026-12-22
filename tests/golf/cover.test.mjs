@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { AVATAR, avatarStep, bodyHeight, dodgeAvatar, knockAvatar, newAvatar, worldEnv } from '../../public/golf/js/avatar.js';
 import { coverMuzzle, lineBlocked } from '../../public/golf/js/cover.js';
-import { crouchLabel, footCamera, footInput } from '../../public/golf/js/foot-moves.js';
+import { footCamera, footInput, moveLabels } from '../../public/golf/js/foot-moves.js';
 import { footEnv } from '../../public/golf/js/foot-solids.js';
 import { People } from '../../public/golf/js/people.js';
 import { crouchedBy, lowSlot } from '../../public/golf/js/roam-combat.js';
@@ -125,13 +125,17 @@ test('what is in the way of a line, by height', () => {
 });
 
 test('the controls and the camera know about cover', () => {
-  const env = wall(1), a = hide(env), roam = { avatar: a, cam: { yaw: EAST }, aiming: true, footEnv: env, time: 0 };
+  const env = wall(1), a = hide(env), roam = { player: { mode: 'foot' }, avatar: a, cam: { yaw: EAST }, aiming: true, footEnv: env, time: 0 };
   assert.ok(footInput(roam, {}, [0, 0]).aim && !footInput(roam, {}, [0, 0]).blind);
   Object.assign(roam, { aiming: false, hipAim: .5 });
   assert.ok(footInput(roam, {}, [0, 0]).blind);
-  assert.equal(crouchLabel(roam), 'Leave');
-  const free = (x, h = {}) => ({ avatar: Object.assign(newAvatar([x, 0], EAST, env), h), footEnv: env, time: 0 });
-  assert.deepEqual([crouchLabel(free(2.1)), crouchLabel(free(-5)), crouchLabel(free(-5, { crouched: true })), crouchLabel(free(-5, { vx: 9 }))], ['Cover', 'Crouch', 'Stand', 'Slide']);
+  const says = (r) => { const l = moveLabels(r); return `${l.crouch}, ${l.jump}`; };
+  assert.equal(says(roam), 'Leave, Vault');
+  const free = (x, h = {}, e = env) => ({ player: { mode: 'foot' }, avatar: Object.assign(newAvatar([x, 0], EAST, e), h), footEnv: e, time: 0 });
+  assert.deepEqual([free(2.3), free(-5), free(-5, { crouched: true }), free(-5, { vx: 9 })].map(says), ['Cover, Vault', 'Crouch, Jump', 'Stand, Jump', 'Slide, Jump']);
+  assert.equal(says(free(2.3, {}, wall(1.8))), 'Cover, Climb');
+  assert.equal(says(free(2.3, {}, wall(null))), 'Cover, Jump', 'a building is not climbed');
+  assert.equal(says({ ...free(2.3), player: { mode: 'interior' } }), 'Crouch, Jump');
   const c = { yaw: EAST, fresh: true }, view = (av, more) => { let v; for (let i = 0; i < 60; i++) { v = footCamera(c, av, { height: 1.65, want: 6, aiming: false, hip: false, solid: () => false, dt: DT, ...more }); c.fresh = false; } return v; };
   assert.ok(view(a).focus[1] >= 1.39, 'sees over what it hides behind');
   const high = wall(null), left = hide(high, 2.1, -2.6); go(left, high, { aim: true }, 30);
