@@ -164,7 +164,7 @@ function gaugeNeedles(w, h, colour) {
 
 /** Where the wheel sits before the driver, and how it leans. */
 const WHEEL_LEAN = -.235;
-const wheelAt = ([x, y, z]) => [x, y - .371, z - .466];
+const wheelAt = ({ eye: [x, y, z], wideWheel }) => [x, y - (wideWheel ? .401 : .371), z - .466];
 
 /** All fixed trim with the driver's hands as one mesh; `aCabin` says what each vertex is and how it follows the wheel. */
 function cabinMesh(m, spec) {
@@ -172,7 +172,7 @@ function cabinMesh(m, spec) {
   mark(CABIN_PART.TRIM);
   centreScreen(m, spec);
   mark(CABIN_PART.LIT);
-  const lean = new THREE.Matrix4().makeRotationX(WHEEL_LEAN).setPosition(...wheelAt(spec.eye));
+  const lean = new THREE.Matrix4().makeRotationX(WHEEL_LEAN).setPosition(...wheelAt(spec));
   for (const side of [-1, 1]) {
     const hand = new Mesher(), from = m.p.length / 3, marks = [];
     driverHand(hand, spec, side, (kind, weight) => marks.push([hand.p.length / 3, kind, weight]));
@@ -192,7 +192,7 @@ function cabinMesh(m, spec) {
 
 /** Trim: grained vinyl, a screen that shines by itself and hands that hold the wheel. */
 function cabinPaint(spec) {
-  const uniforms = { uGrip: { value: new THREE.Vector2() }, uWheelAt: { value: new THREE.Vector3(...wheelAt(spec.eye)) }, uDriver: { value: new THREE.Vector2(.2, .7) }, uScreen: { value: 1 } };
+  const uniforms = { uGrip: { value: new THREE.Vector2() }, uWheelAt: { value: new THREE.Vector3(...wheelAt(spec)) }, uDriver: { value: new THREE.Vector2(.2, .7) }, uScreen: { value: 1 } };
   const material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x343b41 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -324,7 +324,7 @@ export function buildVehicleCockpit(kind, dims = VEHICLES) {
   shell.add(windshield.mesh);
 
   const wheelBase = new THREE.Group();
-  wheelBase.position.set(...wheelAt(spec.eye));
+  wheelBase.position.set(...wheelAt(spec));
   wheelBase.rotation.x = WHEEL_LEAN;
   const wheel = new THREE.Mesh(steeringWheel(spec, theme), trim);
   wheel.name = 'cockpit steering wheel';

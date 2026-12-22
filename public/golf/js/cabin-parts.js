@@ -74,7 +74,7 @@ export function windshieldAndDoors(m, spec, theme) {
 
     // A shaded glass face remains until there is a fresh image from the driver-side camera.
     const mx = side * (halfW + (spec.wideWheel ? .19 : .057));
-    const my = eyeY + (spec.wideWheel ? .038 : -.248), mz = baseZ + .158;
+    const my = eyeY + (spec.wideWheel ? .038 : -.248), mz = baseZ + (spec.wideWheel ? .34 : .25); // clear of the pillar, seen from the seat
     const halfHeight = spec.wideWheel ? .117 : .049;
     const halfWidth = spec.wideWheel ? .091 : .108;
     m.beam([side * halfW, baseY + .062, mz - .034], [mx, my - halfHeight * .52, mz], .016, .020, trim, 4);
