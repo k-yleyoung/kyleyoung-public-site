@@ -12,9 +12,9 @@ const root = new URL('../../public/golf/data2/',import.meta.url);
 const world = await loadCityWorld('/d/',null,async path => new Response(await readFile(new URL(path.slice(3),root))));
 const ground = (x,z) => world.heightAt(x,z);
 const get = id => world.course.buildings.find(b => b.id === id);
-function build(b,lod='near') {
+function build(b,lod='near',yardWorld=world) {
   const buf = new GeoBuffer();
-  const opts = {ground,lod,style:resolveStyle(b),yardWorld:world};
+  const opts = {ground,lod,style:resolveStyle(b),yardWorld};
   const report = buildBuilding(buf,b,opts);
   assert.ok(buf.pos.every(Number.isFinite));
   assert.ok(buf.idx.every(i=>i>=0 && i<buf.mat.length));
@@ -31,11 +31,14 @@ test('sloping lots sample the entire front landing and preserve headroom',()=>{
 
 test('surveyed homes, registered doors and authored materials opt out of inference',()=>{
   // Porches follow the photographed neighbours (neighbour-style.js), so the sample is found, not named.
-  const skirted = world.course.buildings.filter(unsurveyed).filter(b => {
-    const {mat} = build(b).buf;
-    return mat.includes(MAT.LATTICE) && mat.includes(MAT.MULCH);
-  });
-  assert.ok(skirted.length > 60, String(skirted.length));
+  const both = ({buf:{mat}}) => mat.includes(MAT.LATTICE) && mat.includes(MAT.MULCH);
+  // The inferred beds are counted as if no paving had been traced (paving-survey.js); in the town a bed gives way where
+  // a traced drive, sidewalk or lot really lies at the door, which is only a few of them.
+  const untraced = Object.create(world,{streetSurfaceAt:{value:(x,z) => world.surfaceAt(x,z)}});
+  const inferred = world.course.buildings.filter(unsurveyed).filter(b => both(build(b,'near',untraced)));
+  assert.ok(inferred.length > 60, String(inferred.length));
+  const skirted = inferred.filter(b => both(build(b)));
+  assert.ok(skirted.length > inferred.length * .85, `${skirted.length} of ${inferred.length}`);
   const house = skirted[0];
   assert.ok(unsurveyed(house));
   for(const data of [{door:[1,2,3]},{fit:{features:[]}},{style:{trim:'#aaa'}},{style:{source:'seen'}}]){
