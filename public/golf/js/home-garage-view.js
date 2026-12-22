@@ -396,6 +396,15 @@ export class HomeScenery {
     this.shellMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     this.doorMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // Never drawn: one of every kind of material here, so that their shader programs are made behind the loading screen
+    // and kept. A home is built when the player comes near, and the first for-sale sign held that frame for 15 ms.
+    const shape = new THREE.BoxGeometry(), kinds = new THREE.Group();
+    const painted = shape.clone().setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * shape.attributes.position.count), 3));
+    kinds.name = 'home materials';
+    kinds.visible = false;
+    kinds.add(new THREE.Mesh(painted, this.shellMat), new THREE.Mesh(painted, this.glowMat), new THREE.InstancedMesh(painted, this.doorMat, 1),
+      new THREE.Mesh(shape, new THREE.MeshLambertMaterial()), new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ map: new THREE.Texture() })));
+    this.group.add(kinds);
     this.sectionGeos = new Map();
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
