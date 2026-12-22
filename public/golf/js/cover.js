@@ -99,8 +99,8 @@ export function coverStep(a, i, env, r, h) {
   c.top = top;
   c.high = top > COVER.over;
 
-  // Aiming, or firing blind, looks past it; letting go comes back.
-  if (i.aim || i.blind) {
+  // Aiming, or firing blind, looks past it; letting go comes back. With the aim already up, the back gets there first.
+  if ((i.aim || i.blind) && (c.home || c.t >= 0.5 || d <= 0.1 + COVER.gap)) {
     if (c.out === 0) { c.edges = findEdges(c, spot.x, spot.z, env, r, a.y); c.peek = peekFor(c, i.look); c.home = [spot.x, spot.z]; }
     c.want = c.peek ? 1 : 0;
   } else c.want = 0;

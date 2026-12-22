@@ -23,19 +23,21 @@ export function footInput(roam, i, move) {
     face: facing ?? (aiming || hip ? roam.cam.yaw : null), aim: !!roam.aiming, blind: hip && !aiming, look: roam.cam.yaw, assist: true };
 }
 
-const LOOK = Object.freeze({ step: 14, air: 22, snap: 1.4, aim: 16, hip: 9, side: 0.55, eye: 1.62, aimArm: 2.2, hipArm: 3, crouch: 0.5, low: 0.75, sprint: 4 });
+const LOOK = Object.freeze({ step: 14, duck: 4.2, air: 22, snap: 1.4, aim: 16, hip: 9, side: 0.55, eye: 1.62, aimArm: 2.2, hipArm: 3, crouch: 0.5, low: 0.75, sprint: 4 });
 const toward = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
 /**
  * The point the camera turns about on foot, and how long its arm may be. Kerbs, stairs, jumps and crouching move it
  * smoothly instead of in one frame; aiming brings it over the right shoulder, stopping short of a wall there.
- * @param {object} c roam.cam, which keeps `footEye` (height) and `shoulder` (0 behind .. 1 over the shoulder)
+ * @param {object} c roam.cam, which keeps `footEye` (height), `duck` (how far down) and `shoulder` (0 behind .. 1 over the shoulder)
  * @param {object} a the avatar
  * @param {{height: number, want: number, aiming: boolean, hip: boolean, solid: Function, dt: number}} o
  * @returns {{focus: number[], want: number, wide: number}} wide: degrees of extra view while sprinting
  */
 export function footCamera(c, a, { height, want, aiming, hip, solid, dt }) {
-  const cover = a.cover, down = a.slide || a.dodge ? LOOK.low : LOOK.crouch * (a.crouch || 0);
+  const cover = a.cover, low = a.slide || a.dodge ? LOOK.low : LOOK.crouch * (a.crouch || 0);
+  // Down at a steady pace first, then smoothed with the rest: no jolt in the first frame of a slide.
+  const down = c.duck = c.fresh || c.duck == null ? low : c.duck + Math.max(-LOOK.duck * dt, Math.min(LOOK.duck * dt, low - c.duck));
   // In low cover the view stays above what hides the body.
   const eye = a.y + Math.max(height - down, cover && !cover.high ? Math.min(height, cover.top + 0.4) : 0);
   if (c.fresh || !Number.isFinite(c.footEye) || Math.abs(eye - c.footEye) > LOOK.snap) c.footEye = eye;
