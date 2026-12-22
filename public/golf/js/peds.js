@@ -537,11 +537,24 @@ function onMarkedCrossing(mark, vehicle) {
   return vehicle.x >= mark.west - side && vehicle.x <= mark.east + side && Math.abs(vehicle.z - mark.z) <= along;
 }
 
-/** Use the same footprint and elevation for local vehicles, traffic, and remote players. */
-export function pedestrianMover(vehicle, size = vehicle) {
-  return { x: vehicle.x, y: vehicle.y, z: vehicle.z, heading: vehicle.heading, speed: vehicle.speed ?? 0,
-    width: size.width, r: size.length / 2, airborne: vehicle.kind === 'heli' && !vehicle.landed,
-    yielding: Number.isInteger(vehicle.lane) && vehicle.braking === true, loud: loudness(vehicle), empty: undefined };
+/**
+ * Use the same footprint and elevation for local vehicles, traffic, and remote players. `into`: a row of an earlier
+ * frame to fill in again.
+ */
+export function pedestrianMover(vehicle, size = vehicle, into = null) {
+  const m = into ?? { x: 0, y: 0, z: 0, heading: 0, speed: 0, width: 0, r: 0, airborne: false, yielding: false, loud: 0, empty: undefined };
+  m.x = vehicle.x;
+  m.y = vehicle.y;
+  m.z = vehicle.z;
+  m.heading = vehicle.heading;
+  m.speed = vehicle.speed ?? 0;
+  m.width = size.width;
+  m.r = size.length / 2;
+  m.airborne = vehicle.kind === 'heli' && !vehicle.landed;
+  m.yielding = Number.isInteger(vehicle.lane) && vehicle.braking === true;
+  m.loud = loudness(vehicle);
+  m.empty = undefined;
+  return m;
 }
 settleShape(pedestrianMover({ x: 0, y: 0, z: 0, heading: 0, speed: 0, width: 0, length: 0 }));
 

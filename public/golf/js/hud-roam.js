@@ -64,7 +64,7 @@ const CITY_CONTROLS = [
   // Brett's Starship, car park, Twin Towers and Roadster (local-launch.js, local-tower.js, local-wtc.js, local-roadster.js).
   ['Starship (behind the Dale Drive house)', 'E to board, Space to launch; Space / Shift for height, W / S speed, A / D turn, J eject, K parachutes, L outside view', 'Keyboard or mouse', 'Board, Launch, then Up / Down, ◀ ▶ and Faster / Slower; Eject and parachute buttons'],
   ['Car park lift / Twin Towers elevator', 'G, then 1–3 for a floor, A / D to pick a car and Enter to drive it', 'Keyboard or mouse', 'Tap the prompt, then the floor and car buttons'],
-  ['Roadster thrusters', 'Space lifts off, Shift holds height, X boost, 1 2 3 flips in the air', 'Keyboard only', 'Keyboard only'],
+  ['Roadster thrusters', 'Space lifts off, Shift holds height, X boost, 1 2 3 flips in the air', 'Keyboard only', 'Lift, Hold, Boost and Flip'],
   ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Pad to steer. Slide between Gas, Brake / Reverse and Handbrake. Hold Turbo with Gas.'],
   ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'View'],
   ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'View'],

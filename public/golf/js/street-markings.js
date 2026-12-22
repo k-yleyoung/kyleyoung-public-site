@@ -117,7 +117,12 @@ export function streetMarkings(course, ribbons = course?.roads ?? []) {
   for (const { line: l, yellow, pair } of LANE_LINES) for (const shift of pair ? [-0.13, 0.13] : [0]) line(l, 0.11, { yellow, shift });
   for (const { x, z, heading, ways } of ARROWS) {
     const sin = Math.sin(heading), cos = Math.cos(heading);
-    for (const way of ways) for (const piece of ARROW[way]) add(piece.map(([r, f]) => [x + r * cos + f * sin, z + r * sin - f * cos]));
+    // z runs south, so the outline turns over on the map: reversed, it faces up like all other paint.
+    const at = (aside) => [...ways].flatMap((way) => ARROW[way])
+      .map((piece) => piece.map(([r, f]) => [x + (r + aside) * cos + f * sin, z + (r + aside) * sin - f * cos]).reverse());
+    // A whole arrow or none: one whose head just crosses the edge of the drawn street moves in by a hand's width.
+    const whole = [0, -0.1, 0.1].map(at).find((arrow) => arrow.every((piece) => piece.every(onRoad)));
+    for (const piece of whole ?? []) add(piece);
   }
   return shapes;
 }

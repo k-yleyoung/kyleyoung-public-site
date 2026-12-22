@@ -4,6 +4,7 @@ import { CityNavigation, distanceText } from './city-navigation.js';
 import { drivableStreets } from './drivable-streets.js';
 import { circuitGoalText, formatCircuitTime } from './circuit.js';
 import { CATEGORIES, clusterPlayerPins, drawAtlas, icon, landmarkLabels } from './city-map-view.js';
+import { giveBack } from './gpu-release.js';
 import { GREEN_HILLS_PARKING, greenHillsPracticePath, joinWalkingAccess, nearbyWalkingAccess } from './atlas-destinations.js';
 
 const DEV_HOST = globalThis.location?.origin === 'http://127.0.0.1:4187'; // the same gate as Street view (hud-roam.js)
@@ -382,6 +383,7 @@ export class CityAtlas {
     this.observer = null;
     this.photoTiles?.clear();
     this.photoTiles = null;
+    giveBack(this.town.r.view?.textures?.aerial);
     if (this.refresh) cancelAnimationFrame(this.refresh);
     this.refresh = 0;
     this.panel = null;

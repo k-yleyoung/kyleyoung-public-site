@@ -35,8 +35,11 @@ test('surveyed homes, registered doors and authored materials opt out of inferen
   // The inferred beds are counted as if no paving had been traced (paving-survey.js); in the town a bed gives way where
   // a traced drive, sidewalk or lot really lies at the door, which is only a few of them.
   const untraced = Object.create(world,{streetSurfaceAt:{value:(x,z) => world.surfaceAt(x,z)}});
-  const inferred = world.course.buildings.filter(unsurveyed).filter(b => both(build(b,'near',untraced)));
-  assert.ok(inferred.length > 60, String(inferred.length));
+  // Homes leave the guessed ones as photos match them (1,002 to 768 with routes 6 and 7, the audit and the landmarks);
+  // the share of those left with both stays at 6 to 6.5 in a hundred.
+  const guessed = world.course.buildings.filter(unsurveyed);
+  const inferred = guessed.filter(b => both(build(b,'near',untraced)));
+  assert.ok(inferred.length > guessed.length * .05, `${inferred.length} of ${guessed.length}`);
   const skirted = inferred.filter(b => both(build(b)));
   assert.ok(skirted.length > inferred.length * .85, `${skirted.length} of ${inferred.length}`);
   const house = skirted[0];

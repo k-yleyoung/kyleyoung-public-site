@@ -184,7 +184,15 @@ class Displays {
     c.save(); c.translate(128, 158); c.rotate(-f.heading);
     const at = (x, z) => [(x - f.x) * scale, (z - f.z) * scale];
     if (field) { c.strokeStyle = white; c.lineWidth = 5; c.beginPath(); c.moveTo(...at(...field[0])); c.lineTo(...at(...field[1])); c.stroke(); c.strokeStyle = '#4a5158'; c.lineWidth = 1; c.setLineDash([5, 5]); c.beginPath(); const [ax, az] = field[0], [bx, bz] = field[1]; c.moveTo(...at(ax * 4 - bx * 3, az * 4 - bz * 3)); c.lineTo(...at(bx * 4 - ax * 3, bz * 4 - az * 3)); c.stroke(); c.setLineDash([]); }
-    for (const [x, z, name] of places) { const [u, v] = at(x, z); if (Math.hypot(u, v) > 150) continue; c.save(); c.translate(u, v); c.rotate(f.heading); c.strokeStyle = cyan; c.lineWidth = 1.5; c.strokeRect(-3, -3, 6, 6); text(c, name.slice(0, 16), 7, 0, 10, cyan, 'left'); c.restore(); }
+    // the nearest places first; a name that would run over another leaves only its mark
+    const near = places.map(([x, z, name]) => { const [u, v] = at(x, z), co = Math.cos(f.heading), si = Math.sin(f.heading); return { u, v, name, d: Math.hypot(u, v), x: u * co + v * si, y: v * co - u * si }; }).filter((q) => q.d < 105).sort((a, b) => a.d - b.d), named = [];
+    for (const q of near) {
+      const free = named.length < 6 && q.y > -100 && !named.some((o) => Math.abs(o.y - q.y) < 12 && Math.abs(o.x - q.x) < 92);
+      c.save(); c.translate(q.u, q.v); c.rotate(f.heading);
+      c.strokeStyle = cyan; c.lineWidth = 1.5; c.strokeRect(-2.5, -2.5, 5, 5);
+      if (free) { named.push(q); text(c, q.name.slice(0, 16), 7, 0, 10, cyan, 'left'); }
+      c.restore();
+    }
     c.strokeStyle = white; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 112, 0, tau); c.stroke();
     for (let v = 0; v < 360; v += 10) tick(c, v * deg, v % 30 ? 106 : 101, 112, 1.6);
     for (let v = 0; v < 360; v += 30) { c.save(); c.rotate(v * deg); text(c, { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[v] ?? String(v / 10), 0, -92, 15); c.restore(); }

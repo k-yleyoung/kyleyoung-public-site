@@ -9,6 +9,8 @@ import { atlasCell, makeLeafDetailTexture } from './veg-tree-models.js';
 import { hasLandFields, landFields, rowSpans } from './land-fields.js';
 
 const CROP_RANGE = 72, CROP_SEGMENT = 4, CROP_ROW = 0.76;
+// Near the player each stretch also has leaves across the row: three short pairs of cards.
+const ACROSS_RANGE = 30, ACROSS = [-1.36, 0, 1.36], ACROSS_WIDTH = 0.96;
 
 const CROP_VERTEX = /* glsl */ `
   uniform sampler2D shade;
@@ -17,13 +19,14 @@ const CROP_VERTEX = /* glsl */ `
   attribute vec4 aCrop; // kind (0 corn, 1 soy), seed, length fraction, row side
   varying vec2 vUv;
   varying vec3 vLight;
-  varying float vKind, vSeed, vFade, vSide;
+  varying float vKind, vSeed, vFade, vSide, vAlong;
   varying vec3 vWorld;
   ${VEG_SEASON_GLSL}
   void main() {
     vec3 root = instanceMatrix[3].xyz;
     float phase = uVegSeason.x;
-    float growth = smoothstep(0.35, 1.05, phase) * (1.0 - smoothstep(2.35, 2.6, phase));
+    // Late in June corn is head high and beans reach the knee; both are full grown by August.
+    float growth = smoothstep(0.45, 1.65, phase) * (1.0 - smoothstep(2.35, 2.6, phase));
     float stubble = smoothstep(2.4, 2.6, phase) * (1.0 - smoothstep(3.6, 3.95, phase));
     float tall = aCrop.x < 0.5 ? 2.5 : 0.85;
     float height = max(tall * growth, (aCrop.x < 0.5 ? 0.28 : 0.12) * stubble);
@@ -42,6 +45,7 @@ const CROP_VERTEX = /* glsl */ `
     light = mix(light, 0.70, uCloud * 0.68);
     vLight = (0.13 + 0.85 * light) * mix(vec3(1.0), vec3(0.16,0.20,0.27), uNight);
     vUv = uv;
+    vAlong = uv.x * ${CROP_SEGMENT.toFixed(1)} * aCrop.z;
     vKind = aCrop.x;
     vSeed = aCrop.y;
     vSide = aCrop.w;
@@ -55,7 +59,7 @@ const CROP_FRAGMENT = /* glsl */ `
   uniform vec4 uVegSeason;
   varying vec2 vUv;
   varying vec3 vLight;
-  varying float vKind, vSeed, vFade, vSide;
+  varying float vKind, vSeed, vFade, vSide, vAlong;
   varying vec3 vWorld;
   float pixelNoise(vec2 pixel) {
     vec3 p = fract(pixel.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -68,31 +72,35 @@ const CROP_FRAGMENT = /* glsl */ `
     float ripe = smoothstep(1.6, 2.15, phase);
     float harvested = smoothstep(2.4, 2.6, phase) * (1.0 - smoothstep(3.6, 3.95, phase));
     vec3 col;
-    float along = vUv.x * ${(CROP_SEGMENT).toFixed(1)};
+    float along = vAlong;
     float y = vUv.y;
     if (vKind < 0.5) {
-      // Corn: a stalk every 0.2 m with long arching leaves and a tassel on top.
+      // Corn: a stalk every 0.2 m, each to its own height, with long leaves arching over its
+      // neighbours, and from July a tassel on top.
       float slot = along / 0.2 + vSeed * 7.0;
-      float id = floor(slot);
-      float x = (fract(slot) - 0.5) * 0.2;
-      float r = fract(sin(id * 12.9898 + vSeed * 78.2) * 43758.5);
-      bool keep = abs(x) < 0.011 + 0.006 * (1.0 - y);
-      for (int k = 0; k < 6; k++) {
-        float hk = 0.22 + 0.12 * float(k) + 0.04 * r;
-        float side = mod(float(k) + r * 2.0, 2.0) < 1.0 ? 1.0 : -1.0;
-        float dx = x * side;
-        float reach = 0.34 + 0.12 * r;
-        float curve = hk + 0.55 * dx - 0.9 * dx * dx / reach;
-        float width = 0.016 * (1.0 - dx / reach);
-        if (dx > 0.0 && dx < reach && abs(y - curve) < width) keep = true;
+      float r = 0.0, shade = 1.0;
+      bool keep = false;
+      for (int n = -1; n <= 1; n++) {
+        float id = floor(slot) + float(n);
+        float x = (fract(slot) - 0.5 - float(n)) * 0.2;
+        float own = fract(sin(id * 12.9898 + vSeed * 78.2) * 43758.5);
+        float top = 0.80 + 0.20 * own;
+        if (abs(x) < 0.011 + 0.006 * (1.0 - y) && y < top - 0.05) { keep = true; r = own; shade = 0.86; }
+        for (int k = 0; k < 6; k++) {
+          float hk = top * (0.20 + 0.135 * float(k)) + 0.03 * own;
+          float side = mod(float(k) + floor(own * 2.0), 2.0) < 1.0 ? 1.0 : -1.0;
+          float dx = x * side, reach = 0.24 + 0.08 * own;
+          float curve = hk + 0.75 * dx - 2.3 * dx * dx;
+          float width = 0.021 * sqrt(max(0.0, 1.0 - dx / reach));
+          if (dx > 0.0 && dx < reach && abs(y - curve) < width) { keep = true; r = own; shade = 0.80 + 1.3 * dx; }
+        }
+        if (phase > 1.4 && y > top - 0.09 && y < top && abs(x) < 0.03 * (top - y) * 8.0 && fract(x * 90.0) < 0.5) { keep = true; r = own; shade = 2.0; }
       }
-      if (y > 0.9 && abs(x) < 0.03 * (1.0 - (y - 0.9) * 8.0) && fract(x * 90.0) < 0.5) keep = true;
-      if (harvested > 0.5) keep = abs(x) < 0.02 && y < 0.95;
+      if (harvested > 0.5) keep = abs(fract(slot) - 0.5) < 0.1 && y < 0.95;
       if (!keep) discard;
       vec3 green = mix(vec3(0.16, 0.27, 0.07), vec3(0.24, 0.33, 0.09), r);
       vec3 dry = mix(vec3(0.45, 0.38, 0.22), vec3(0.55, 0.47, 0.3), r);
-      col = mix(green, dry, max(ripe, harvested));
-      if (y > 0.9) col = mix(col, vec3(0.55, 0.45, 0.25), 0.6);
+      col = shade > 1.9 ? vec3(0.50, 0.42, 0.22) : mix(green, dry, max(ripe, harvested)) * shade;
     } else {
       // Soybeans: rounded plants about 0.34 m apart along the row, each a little different in
       // height, with leafy rims from two overlapping tiles of the broad clump leaf cell.
@@ -145,7 +153,7 @@ function cropGeometry() {
 export function createFieldCrops(world, common, { hash, fields = hasLandFields(world.course) ? landFields() : [] }) {
   const planted = fields.filter(f => f.kind === 'corn' || f.kind === 'soybeans');
   // Row crops share the season and wind, and use the soybean leaf cell of the tree atlas.
-  const cropCapacity = 7200;
+  const cropCapacity = 8600;
   const cropGeo = cropGeometry();
   const aCrop = new THREE.InstancedBufferAttribute(new Float32Array(cropCapacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
   cropGeo.setAttribute('aCrop', aCrop);
@@ -160,7 +168,7 @@ export function createFieldCrops(world, common, { hash, fields = hasLandFields(w
   crops.frustumCulled = false;
   crops.count = 0;
   crops.visible = false;
-  const matrix = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4(), narrow = new THREE.Vector3(ACROSS_WIDTH / CROP_SEGMENT, 1, 1);
   let cropX = Infinity, cropZ = Infinity;
 
   // Rows within CROP_RANGE, set by field: each row of a field is cut to the stretches inside
@@ -193,8 +201,19 @@ export function createFieldCrops(world, common, { hash, fields = hasLandFields(w
             matrix.makeRotationY(eastWest ? 0 : Math.PI / 2);
             matrix.setPosition(px, world.heightAt(px, pz) - 0.05, pz);
             crops.setMatrixAt(count, matrix);
-            aCrop.setXYZW(count, soy, hash(Math.round(px * 3), Math.round(pz * 3)), 1, r & 1);
+            const seed = hash(Math.round(px * 3), Math.round(pz * 3));
+            aCrop.setXYZW(count, soy, seed, 1, r & 1);
             count++;
+            if ((px - x) ** 2 + (pz - z) ** 2 > ACROSS_RANGE * ACROSS_RANGE) continue;
+            for (const step of ACROSS) {
+              if (count >= cropCapacity) break;
+              const cx = eastWest ? px + step : px, cz = eastWest ? pz : pz + step;
+              matrix.makeRotationY(eastWest ? Math.PI / 2 : 0).scale(narrow);
+              matrix.setPosition(cx, world.heightAt(cx, cz) - 0.05, cz);
+              crops.setMatrixAt(count, matrix);
+              aCrop.setXYZW(count, soy, (seed + 0.37 * step + 1) % 1, ACROSS_WIDTH / CROP_SEGMENT, r & 1);
+              count++;
+            }
           }
         }
       }

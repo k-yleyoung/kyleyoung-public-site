@@ -206,7 +206,7 @@ e20Survey('Jackson Street', [897.2, 1739.2], [
       e20Sash(.3, 1.0, null, .8, 1.5), e20Door(.6, '#efeee8', .5), e20Sash(.86, .8, null, .8, 1.5),
       { ...e20Sash(.45, .7, null, 3.4, 1.25), gable: true }, { ...e20Sash(.55, .7, null, 3.4, 1.25), gable: true }, e20Vent(.5, 6.3, 'front', .35, .4),
       ...e20Lights('left', [.2, .45, .7], .8, .9, 1.4), ...e20Lights('right', [.25, .5, .75], .8, .9, 1.4),
-      { kind: 'dormer', face: 'right', pos: [899.0, 1759.6], style: 'shed', w: 4.4, wallHeight: 1.35, windowPanes: [2, 1], roofColour: '#78736b' },
+      ...[['right', [899.4, 1760.2]], ['left', [905.8, 1760.2]]].map(([face, pos]) => ({ kind: 'dormer', face, pos, style: 'shed', w: 8.6, wallHeight: 1.7, windows: 3, roofColour: '#78736b' })),
       e20Drain(.01), e20Drain(.99)],
     entryWalk: e20Walk([[902.0, 1748.6], [902.0, 1746.0], [902.0, 1743.6]]),
   }],

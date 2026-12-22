@@ -62,7 +62,7 @@ function counter() {
   return { calls, copied, canvas };
 }
 const radar = () => {
-  const n = counter(), base = { width: Math.ceil(4000 * MAP_PX), height: Math.ceil(4000 * MAP_PX) };
+  const n = counter(), base = { width: Math.ceil(4000 * MAP_PX), height: Math.ceil(4000 * MAP_PX), looks: 0, draw() { this.looks += 1; } }; // map-sheet.js
   const r = new Radar(base, { minX: 0, minZ: 0, maxX: 4000, maxZ: 4000 }, { makeCanvas: n.canvas, makePath: () => ({ moveTo() {}, lineTo() {} }) });
   const screen = n.canvas(1, 1), marks = [{ kind: 'golf', pos: [2050, 2000] }, { kind: 'place', pos: [2600, 2100], colour: '#fff', mark: 'A' }];
   const tick = (x, z, yaw = 0, radius = 150) => r.draw(screen, marks, [{ text: 'Simpson Park', pos: [2040, 2040] }], x, z, yaw, yaw, radius, null, null, undefined, [232, 148]);
@@ -70,11 +70,11 @@ const radar = () => {
 };
 
 test('the radar copies still parts drawn once: ten seconds on foot read the big map a few times, not a hundred', () => {
-  const { r, base, tick, copied, calls } = radar();
+  const { r, base, tick, calls } = radar();
   tick(2000, 2000);
   const sprites = r.drawn.sprites, words = calls.strokeText;
   for (let i = 1; i <= 100; i++) tick(2000 + i * .7, 2000, i * .05); // 7 m a second, ten times a second, turning
-  assert.ok(copied.filter((c) => c === base).length <= 2, 'the ground tile covers the walk');
+  assert.ok(base.looks >= 1 && base.looks <= 2, 'the ground tile covers the walk');
   assert.ok(r.drawn.sprites - sprites <= 4, 'frame, arrow, names and markers are kept');
   assert.ok(calls.strokeText - words <= 1, 'a name is lettered once');
 });

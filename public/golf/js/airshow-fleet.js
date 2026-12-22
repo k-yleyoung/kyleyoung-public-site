@@ -266,6 +266,7 @@ export function aircraft(spec, parked = false, { studio = false } = {}) {
     seat.on = on;
     seat.skin.visible = seat.glass.visible = on;
     body.visible = clear.visible = !(on && SEATS[id].room);
+    caster.visible = !on; // nobody aboard sees their own aircraft's shadow from outside
     glass.uniforms.uShade.value.x = on ? 1 : 0; // the panes are now seen from within
     rig.hide(PART.DECK, on);
     if (on && !SEATS[id].room) show(2);

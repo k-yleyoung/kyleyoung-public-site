@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { drawFrame, drawOwn, linearFrameReady } from '../../public/golf/js/linear-frame.js';
-import { guardPrograms } from '../../public/golf/js/program-guard.js';
+import { guardPrograms, programsSettled } from '../../public/golf/js/program-guard.js';
 
 const JS = new URL('../../public/golf/js/', import.meta.url);
 
@@ -224,6 +224,36 @@ test('firstUse() uses the linked programs no frame has drawn with, behind the lo
   assert.equal(used.length, 1);
   assert.match(used[0], / srgb /);
   assert.equal(r.waits, 0);
+});
+
+test('programs made during play (the shop rooms) get their first use in slices between frames', async () => {
+  const r = fakeRenderer(), guard = guardPrograms(r);
+  const rooms = Array.from({ length: 12 }, (_, i) => new THREE.MeshLambertMaterial({ name: `room${i}` }));
+  for (const m of rooms) r.programFor(m);
+  r.link();
+  const used = new Set();
+  for (const p of r.info.programs) { const own = p.getUniforms; p.getUniforms = function () { used.add(this.key); return own.call(this); }; p.getUniforms.guarded = own.guarded; }
+  await guard.useInSlices(0); // one program per task
+  assert.equal(used.size, 12);
+  assert.equal(r.waits, 0);
+});
+
+test('a door can wait for the frame that draws the whole room (programsSettled)', async () => {
+  await programsSettled(fakeRenderer()); // no guard: at once
+  const r = fakeRenderer(), scene = city(), camera = new THREE.PerspectiveCamera();
+  r.compile(scene);
+  const guard = guardPrograms(r);
+  let open = false;
+  programsSettled(r).then(() => { open = true; });
+  r.render(scene, camera);
+  guard.endFrame();
+  await null;
+  assert.equal(open, false);
+  r.link();
+  r.render(scene, camera);
+  guard.endFrame();
+  await null;
+  assert.equal(open, true);
 });
 
 test('settled() waits for a frame that drew everything', async () => {

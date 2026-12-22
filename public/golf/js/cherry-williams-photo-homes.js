@@ -291,7 +291,8 @@ cwSurvey('Cherry Street', [47.99, 2095.26], [
   // storm door, rough stone wainscot and stone piers.
   [284021386, [1318, 1319], {
     style: { ...cwSiding('#ece6d6', '#5e5956'), porch: 'full' },
-    fit: { ...cwBase('stone', '#8d8273', .95), outlineWalls: false },
+    outline: [[78.29, 2090.34], [80.58, 2090.32], [80.51, 2083.69], [65.56, 2083.86], [65.67, 2094.15], [78.32, 2094]],
+    fit: { ...cwBase('stone', '#8d8273', .95), roofOutline: [[78.29, 2090.34], [80.58, 2090.32], [80.51, 2083.69], [63.06, 2083.86], [63.17, 2094.15], [78.32, 2094]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.5, u0: 0, u1: 1, columns: 5, surveyedSupports: true,
         postWidth: .15, postColour: cwWhite, colour: '#6c5d4c', railing: true, railPattern: 'open', stepAt: .36, stepRails: true,
         stepRailColour: '#8a7458', skirt: 'lattice', skirtColour: cwWhite, deckColour: '#8f8a80' },
