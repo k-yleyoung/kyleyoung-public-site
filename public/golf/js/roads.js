@@ -409,7 +409,7 @@ export function buildRoads(world, tex) {
         if (surface > 2.5) return ${paveVec(PAVING.countyGravel)};
         if (surface > 1.5) return ${paveVec(PAVING.gravel)};
         if (surface > 0.5) return ${paveVec(PAVING.concrete)} * mix(1.16, 1.0, smoothstep(0.1, 0.4, tone)); // new concrete is nearly white
-        return mix(${paveVec(PAVING.asphaltNew)}, ${paveVec(PAVING.asphaltOld)}, tone) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
+        return mix(${paveVec(PAVING.asphaltNew)}, ${paveVec(PAVING.asphaltOld)}, tone) * mix(0.6, 1.0, smoothstep(0.0, 0.05, tone)) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
       }
       void main() {
         float x = vRoad.x, v = vRoad.y, hw = vStyle.y;

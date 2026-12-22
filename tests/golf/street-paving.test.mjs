@@ -48,7 +48,7 @@ test('each block keeps its measured tone, old and pale unless the street was lai
   assert.ok(tones.filter(tone => tone !== null).length > 1000, 'nearly every block was measured');
   const asphalt = streets.filter(road => surfaceOf(road) === 0 && roadTone(road) !== null);
   const dark = new Set(asphalt.filter(road => roadTone(road) < 0.28).map(road => road.id));
-  assert.deepEqual([...dark].sort((a, b) => a - b), [18569633, 18570528, 550181764], 'only downtown Washington, MO 190 and Old Highway 190 are dark');
+  assert.deepEqual([...dark].sort((a, b) => a - b), [18569633, 18570115, 18570528, 550181764], 'only downtown Washington, Saint Louis Avenue north of Bridge, MO 190 and Old Highway 190 are dark');
   const blocks = city.course.roads.filter(road => road.id === 845498153).map(roadTone);
   assert.ok(Math.max(...blocks) - Math.min(...blocks) > 0.2, '3rd Street changes from block to block');
   assert.equal(roadTone({ id: 550181764 }), null, 'the tone is data on the block, not on the name');

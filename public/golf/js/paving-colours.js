@@ -6,8 +6,8 @@
 // The numbers here are a little off those where the stones, stains and wear of a material shift its mean.
 // Linear rgb. Numbers only, no picture data. Tools: local/next/roads (ratio.py, fit.py, swatch.py).
 export const PAVING = Object.freeze({
-  asphaltNew: [0.136, 0.124, 0.112], // a street laid this year: tone 0 of road-tones.js
-  asphaltOld: [0.500, 0.450, 0.377], // bleached to the bare stone: tone 1
+  asphaltNew: [0.138, 0.124, 0.110], // a street laid a few summers ago: tone 0 of road-tones.js, black in its first year
+  asphaltOld: [0.506, 0.438, 0.362], // bleached to the bare stone: tone 1
   concrete: [0.616, 0.538, 0.435],
   sealDark: [0.262, 0.238, 0.205], // chip seal with its binder
   sealBare: [0.570, 0.520, 0.433], // and without: pale limestone
