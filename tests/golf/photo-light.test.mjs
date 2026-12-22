@@ -2,11 +2,13 @@
 // how far a sunny wall stands out from a shaded one, and that all of it leaves with the sun.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { CAST_SHADE, CLEAR_SKY_SHARE, WALL_SHADE, WALL_SUN, clearDayLight } from '../../public/golf/js/photo-light.js';
 import { SHADOW_STRENGTH, SHADOW_TINT, sunPower } from '../../public/golf/js/sunlight.js';
 import { lighting } from '../../public/golf/js/city-lighting.js';
 import { weatherSurfaceLight } from '../../public/golf/js/weather-light.js';
+import { buildingMaterial } from '../../public/golf/js/houses.js';
 import { GROUND_AMBIENT, GROUND_SUN, sunDirection } from '../../public/golf/js/terrain.js';
 import { SKY_FRAGMENT } from '../../public/golf/js/gfx-sky.js';
 
@@ -24,15 +26,31 @@ test('a cast shadow leaves a lawn the light the photos show, and it is bluer tha
   assert.ok(sunPower({ snow: 1 }) < sunPower({}), 'snow lights its own shadows');
 });
 
-test('walls: a third of the light in shade, only on a clear day, never on leaves or in the dark', () => {
+test('walls: a third of the light in shade, only on a clear day', () => {
   const facade = [.45, .82]; // houses.js: a wall in shade and one facing the sun, per unit of paint
   const contrast = facade[0] * luma(WALL_SHADE) / (facade[1] * luma(WALL_SUN));
   assert.ok(contrast > .28 && contrast < .4, `shade to sun ${contrast.toFixed(2)}, photos .30 to .33`);
   assert.ok(WALL_SHADE[2] > WALL_SHADE[0], 'shaded paint turns cool');
-  assert.match(lighting, /let wall = clear \* \(1\. - green\)/);
-  assert.match(lighting, /let clear = min\(sun\.power \* [\d.]+, 1\.\) \* \(1\. - air\.eye\.x\);/, 'not at golden hour');
-  assert.match(lighting, /var balance = vec3f\(1\.\);\s+var shut = 0\.;\s+if \(!sky && sun\.power > \.001\)/, 'no change without the sun');
+  const { fragmentShader } = buildingMaterial();
+  assert.equal((fragmentShader.match(/light \*= photoWall\(N, ndl, canopySun\(vWorld\), clearLight\);/g) ?? []).length, 1);
+  assert.match(fragmentShader, /float clearLight = \(1\.-uNight\)\*\(1\.-diffuse\)\*\(1\.-amber\);/, 'gone under cloud, at golden hour and at night');
+  // Eaves cast the high sun's shadow down a wall by overhang * tan(elevation) / cos(turn from the sun).
+  const [, from, to] = fragmentShader.match(/float lit = smoothstep\(([\d.]+), ([\d.]+), ndl\) \* open;/).map(Number);
+  const flat = Math.sqrt(1 - up * up), shaded = ndl => .4 * (up / flat) / (ndl / flat);
+  assert.ok(shaded(from) > 2.7, 'a wall the sun only grazes is shaded for a whole storey');
+  assert.ok(to < flat * Math.cos(Math.PI / 4) + .02 && shaded(to) < 1.3, 'one within 45 degrees of the sun is sunlit');
+  assert.doesNotMatch(fragmentShader, /\$\{|NaN|undefined/);
+});
+
+test('only buildings have the wall light: the pass does not guess what a pixel is', () => {
+  // A guess from colour, slope and distance changed cars, aircraft and people as they turned or came closer.
+  assert.doesNotMatch(lighting, /photoWall|balance|green/);
   assert.doesNotMatch(lighting, /\$\{|NaN|undefined/);
+  assert.match(lighting, /let clear = min\(sun\.power \* [\d.]+, 1\.\) \* \(1\. - air\.eye\.x\);/, 'deeper contact shade: not at golden hour');
+  const js = new URL('../../public/golf/js/', import.meta.url);
+  const users = pattern => readdirSync(js).filter(name => name.endsWith('.js') && pattern.test(readFileSync(new URL(name, js), 'utf8'))).sort();
+  assert.deepEqual(users(/WALL_LIGHT_GLSL|photoWall/), ['houses.js', 'photo-light.js']);
+  assert.deepEqual(users(/\bbuildingMaterial\(/), ['civic-surfaces.js', 'houses.js', 'worldview.js'], 'buildings, paving and planting only');
 });
 
 test('ground, roads and leaves: deeper contrast at the same brightness on a clear day', () => {

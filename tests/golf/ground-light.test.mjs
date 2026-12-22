@@ -49,16 +49,12 @@ test('a clear noon: the sun carries most of the ground light, crowns hide some s
 
 test('cast shadows take the sun share only: steep walls keep more of their light', () => {
   assert.match(lighting, new RegExp(`ndl \\* ${SUN_SHARE.toFixed(2).replace('.', '\\.')} \\+ 1\\.`));
-  assert.match(lighting, /let facing = smoothstep\(0\., \.22, ndl\) \* mix\(min\(1\.,/, 'grazing faces keep no shadow');
+  assert.match(lighting, /let facing = smoothstep\(0\., \.22, ndl\) \* min\(1\.,/, 'grazing faces keep no shadow');
   const ground = sunDirection().y;
   const facing = ndl => Math.min(1, (ndl / (ndl * SUN_SHARE + 1)) / (ground / (ground * SUN_SHARE + 1)));
   assert.ok(Math.abs(facing(ground) - 1) < 1e-9, 'level ground: the full shadow strength');
   const wall = facing(Math.cos(Math.asin(ground)));
   assert.ok(wall > .45 && wall < .8, `a wall facing the sun loses ${(wall * SHADOW_STRENGTH).toFixed(2)} in shadow`);
-  // On a clear day a wall loses exactly its sun's share, and never more than the ground does.
-  assert.match(lighting, /\+ 1\.\)\)\), share, wall\);/);
-  const ndl = Math.cos(Math.asin(ground)), share = ndl * SUN_SHARE / (ndl * SUN_SHARE + 1);
-  assert.ok(share > .3 && share < facing(ground), `share ${share.toFixed(2)}`);
 });
 
 test('fair-weather cumulus overhead as well as low, with light grey bases and soft outlines', () => {

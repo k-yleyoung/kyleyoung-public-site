@@ -39,10 +39,9 @@ export const PHOTO_OVERCAST = 0xd2d8dd;
 // Measured display gain on that target for the WebGPU frame (9 overcast pairs, local/r3/sky/oc.py).
 export const OVERCAST_FRAME_GAIN = 1.1;
 
-// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome warmer
-// and greyer than the grade alone predicts, as if through a faint veil. Measured against the
-// photos (clear pairs, 7-32 degrees; local/r3/sky/suggest.py), the dome's targets are
-// pre-compensated by this display gain. The unveiled WebGL frame shows a slightly deeper blue.
+// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome a trace
+// darker than the grade alone predicts. Measured against the photos (36 clear pairs, 6-45
+// degrees; local/next/light/measure.py), the dome's targets are pre-compensated by this gain.
 export const SKY_FRAME_GAIN = Object.freeze([1.015, 1.02, 1.01]);
 const DAY_LOOK = postParameters({});
 const photoColour = (hex, gain = [1, 1, 1]) => {

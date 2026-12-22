@@ -7,12 +7,26 @@
 export const CAST_SHADE = Object.freeze([.079, .104, .153]);
 
 /**
- * White siding: the houses' own light (houses.js) times these gives the photographed walls.
+ * White siding: the building material's own light (houses.js) times these gives the photographed walls.
  * In the photos a wall in shade has a third of the light of one in the sun, and is bluer; a
  * face turned to the sun outshines the lawn in front of it twice over (20 walls).
  */
 export const WALL_SUN = Object.freeze([1.32, 1.34, 1.38]);
 export const WALL_SHADE = Object.freeze([.66, .75, .83]);
+const rgb = v => `vec3(${v.map(x => x.toFixed(3)).join(', ')})`;
+/**
+ * That balance for the building material, on every quality level: a factor on its light. Only walls
+ * have it, because only that material calls it: cars, aircraft and people keep the light they have.
+ * A wall the sun only grazes counts as shaded: at 66 degrees a 0.4 m eave shades a whole storey of it.
+ * `open`: how much sun gets past the tree crowns (canopySun); `clear`: 1 on a clear day, 0 under
+ * cloud, at golden hour and at night. Roofs and paving are too level to take part.
+ */
+export const WALL_LIGHT_GLSL = /* glsl */ `
+vec3 photoWall(vec3 N, float ndl, float open, float clear) {
+  float steep = 1.0 - smoothstep(0.5, 0.85, abs(N.y));
+  float lit = smoothstep(0.12, 0.3, ndl) * open;
+  return mix(vec3(1.0), mix(${rgb(WALL_SHADE)}, ${rgb(WALL_SUN)}, lit), steep * clear);
+}`;
 
 /** Share of the skylight that the ground, road and leaf materials keep on a clear day (red, green, blue). */
 export const CLEAR_SKY_SHARE = Object.freeze([.66, .68, .8]);
