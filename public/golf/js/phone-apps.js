@@ -526,7 +526,7 @@ export function settingsPage(ph) {
     h('p', { class: 'ph-label', text: 'About' }),
     h('div', { class: 'ph-section' }, row({ title: 'Model', meta: 'Prairie 12 Pro', chevron: false }), row({ title: 'Carrier', meta: 'Bluestem Wireless', chevron: false }),
       row({ title: 'Number', meta: '660-555-0110', chevron: false })),
-    h('p', { class: 'ph-note', text: 'Press N or hold up on the D-pad to take out your phone. Esc, Backspace or B goes back.' }),
+    h('p', { class: 'ph-note', text: document.body.classList.contains('touch') ? 'Tap the phone button to take out your phone or put it away. The bar at the bottom goes home.' : 'Press N or hold up on the D-pad to take out your phone. Esc, Backspace or B goes back.' }),
   ], { large: true });
 }
 

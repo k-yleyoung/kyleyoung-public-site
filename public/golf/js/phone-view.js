@@ -106,16 +106,22 @@ export class PhoneView {
     addEventListener('resize', () => this.fit());
   }
 
-  /** Scale the 300 x 640 device to the window: most of the height on a laptop, smaller beside touch controls. */
+  /** Scale the 300 x 640 device to the window: most of the height on a laptop, all of a real phone's screen. */
   fit() {
     const touch = document.body.classList.contains('touch');
     const vh = innerHeight, vw = innerWidth;
-    const s = Math.max(0.42, Math.min(1.12, (vh * (touch ? 0.9 : 0.8)) / 640, (vw * 0.92) / 300));
+    // Turn a real phone sideways and this one turns too, so its text and buttons keep their size.
+    const side = this.side = touch && vw > vh && vh < 560;
+    const deep = side ? Math.min(vw * 0.72, 660) / 0.9 : 300;
+    const s = side ? 0.9 : Math.max(0.42, Math.min(1.12, (vh * (touch ? 0.86 : 0.8)) / 640, (vw * 0.92) / 300));
     this.scale = s;
+    this.el.classList.toggle('ph-side', side);
+    this.holder.style.width = side ? deep + 'px' : '';
+    this.holder.style.height = side ? (vh - 14) / s + 'px' : '';
     const portrait = vw < 700 && vh > vw;
     this.portrait = portrait;
-    this.holder.style.right = touch && !portrait ? (vw * 0.5 - 150 * s) + 'px' : this.firstPerson && !portrait ? (vw * 0.1) + 'px' : '';
-    this.holder.style.bottom = this.firstPerson && !portrait ? (vh * 0.07) + 'px' : '';
+    this.holder.style.right = touch && !portrait ? (vw * 0.5 - deep / 2 * s) + 'px' : this.firstPerson && !portrait ? (vw * 0.1) + 'px' : '';
+    this.holder.style.bottom = side ? '7px' : this.firstPerson && !portrait ? (vh * 0.07) + 'px' : '';
     this.place();
   }
 
@@ -170,6 +176,7 @@ export class PhoneView {
   setOpen(on) {
     this.openNow = on;
     this.el.classList.toggle('ph-open', on);
+    document.body.classList.toggle('ph-out', on); // golf.css: on a touch screen the game's controls step aside
     this.device.setAttribute('aria-hidden', String(!on));
     if (!on) {
       this.setFocus(null);

@@ -296,6 +296,25 @@ body.touch .ph-touch { display: grid; }
 body.touch .ph-touch[hidden] { display: none; }
 .ph-touch svg { width: 22px; height: 22px; }
 .ph-touch .ph-badge { top: -6px; right: -6px; }
+/* On a touch screen the same button puts the phone away, and the home bar is as tall as a thumb. */
+.ph-out .ph-touch { z-index: 26; background: #172421; }
+.ph-out .ph-touch > * { display: none; }
+.ph-out .ph-touch::before { content: "×"; font: 500 30px/1 system-ui, sans-serif; }
+body.touch .ph-homebar::after { content: ""; position: absolute; inset: -34px -50px -7px; }
+/* Turned sideways with the real phone */
+.ph-side .ph-device { border-radius: 40px; }
+.ph-side .ph-screen { border-radius: 30px; }
+.ph-side .ph-fp { display: none !important; }
+.ph-side .ph-status { height: 30px; padding-top: 2px; }
+.ph-side .ph-island { top: 5px; height: 21px; }
+.ph-side .ph-home { padding: 34px 20px 0; }
+.ph-side .ph-widget { margin-bottom: 12px; padding-block: 8px; }
+.ph-side .ph-grid { grid-template-columns: repeat(7, 1fr); gap: 10px 8px; }
+.ph-side .ph-dots { display: none; }
+.ph-side .ph-dock { height: 72px; bottom: 16px; border-radius: 24px; }
+.ph-side .ph-appbar { padding-top: 30px; }
+.ph-side .ph-urlbar { padding-top: 30px; }
+.ph-side .ph-mapcanvas { width: auto; max-width: 100%; margin: 0 auto; }
 .ph-hint { position: fixed; z-index: 23; left: 50%; bottom: calc(14px + var(--safe-b, 0px)); transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: #142720ed; color: #fff4dc; font: 600 12px/1.3 var(--sans, sans-serif); border: 1px solid #d0c59e80; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .ph-hint.ph-show { opacity: 1; }
 /* Full-screen camera: the view is the photo; the phone steps aside */
