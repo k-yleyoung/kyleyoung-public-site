@@ -48,6 +48,24 @@ test('every strip of a wing faces outwards, however it is cut up', () => {
   }
 });
 
+test('no jet can be looked through: a line down each engine meets a face turned towards it, from both ends', () => {
+  const engines = { falcon: [1.05, 2.05, 0.3], dart: [4.2, 2.1, 0.62] };
+  for (const [id, [cx, cy, r]] of Object.entries(engines)) for (const level of [0, 1, 2]) {
+    const g = shape(id, level).body, p = g.attributes.position, ix = g.index.array;
+    for (let k = 0; k < 8; k++) {
+      const x = cx + Math.cos(k * 0.785 + 0.2) * r, y = cy + Math.sin(k * 0.785 + 0.2) * r;
+      let ahead = 0, behind = 0;
+      for (let t = 0; t < ix.length; t += 3) {
+        const [a, b, c] = [ix[t], ix[t + 1], ix[t + 2]].map((i) => [p.getX(i) - x, p.getY(i) - y]);
+        const u = a[0] * b[1] - a[1] * b[0], v = b[0] * c[1] - b[1] * c[0], w = c[0] * a[1] - c[1] * a[0];
+        if (u > 0 && v > 0 && w > 0) behind++; // anticlockwise seen from behind (+z)
+        if (u < 0 && v < 0 && w < 0) ahead++;
+      }
+      assert.ok(ahead && behind, `${id} level ${level} spot ${k}: ${ahead} faces ahead, ${behind} behind`);
+    }
+  }
+});
+
 /** Where the trailing edge (or lowest point) of a part goes when its matrix is applied: the mean shift of those vertices. */
 function shift(plane, part, pick) {
   const p = plane.body.geometry.attributes.position, k = plane.body.geometry.attributes.aSkin, m = plane.state.uParts.value;

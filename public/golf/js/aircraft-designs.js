@@ -581,7 +581,7 @@ function* cargo(m, g, frame) {
 // ---------------------------------------------------------------- Kestrel (twin-fin fighter)
 
 const FALCON = smoothTable([
-  [-8.9, 0.01, 1.98, 0.01, 0.01, 2, 2], [-8.6, 0.09, 1.99, 0.09, 0.09, 2, 2], [-7.8, 0.26, 2.03, 0.27, 0.26, 2, 2], [-6.6, 0.46, 2.1, 0.5, 0.45, 2, 2], [-5.4, 0.58, 2.16, 0.68, 0.56, 2.1, 1.9], [-4, 0.66, 2.2, 0.76, 0.6, 2.3, 1.8], [-2, 0.76, 2.24, 0.78, 0.66, 2.6, 1.7], [0, 0.98, 2.26, 0.74, 0.68, 3, 1.6], [2.2, 1.18, 2.24, 0.7, 0.6, 3.2, 1.6], [4.6, 1.14, 2.2, 0.64, 0.5, 3.2, 1.7], [6.6, 0.96, 2.16, 0.5, 0.38, 3, 2], [7.4, 0.8, 2.14, 0.3, 0.28, 3, 2],
+  [-8.9, 0.01, 1.98, 0.01, 0.01, 2, 2], [-8.6, 0.09, 1.99, 0.09, 0.09, 2, 2], [-7.8, 0.26, 2.03, 0.27, 0.26, 2, 2], [-6.6, 0.46, 2.1, 0.5, 0.45, 2, 2], [-5.4, 0.58, 2.16, 0.68, 0.56, 2.1, 1.9], [-4, 0.66, 2.2, 0.76, 0.6, 2.3, 1.8], [-2, 0.76, 2.24, 0.78, 0.66, 2.6, 1.7], [0, 0.98, 2.26, 0.74, 0.68, 3, 1.6], [2.2, 1.18, 2.24, 0.7, 0.6, 3.2, 1.6], [4.6, 1.14, 2.2, 0.64, 0.5, 3.2, 1.7], [6.6, 0.54, 2.16, 0.5, 0.38, 3, 2], [7.4, 0.44, 2.14, 0.24, 0.24, 3, 2], [7.5, 0.36, 2.14, 0.001, 0.001, 3, 2],
 ]);
 const CANOPY = smoothTable([[-5.35, 0.02, 2.62, 0.02, 0.02, 2, 2], [-5.1, 0.24, 2.62, 0.1, 0.18, 2, 2.1], [-4.4, 0.43, 2.66, 0.12, 0.5, 2, 2.1], [-3.6, 0.48, 2.7, 0.12, 0.68, 2, 2.1], [-2.7, 0.46, 2.74, 0.12, 0.62, 2, 2.1], [-1.9, 0.36, 2.78, 0.1, 0.38, 2, 2], [-1.35, 0.2, 2.82, 0.06, 0.14, 2, 2]]);
 
@@ -618,16 +618,17 @@ const sill2 = (shape, z) => shape(z, [])[1] + 0.02;
 
 function nozzle(m, x, y, z, r, len, tone = steel) {
   m.with({ finish: F.METAL, panel: P.HOT, wear: 0.5 }, () => m.lathe([x, y, z], 'z', m.pick([[0, r], [len * 0.35, r * 0.985], [len * 0.7, r * 0.93], [len, r * 0.82]], [[0, r], [len, r * 0.82]], [[0, r], [len, r * 0.82]]), m.pick(32, 16, 8), tone));
+  // the closing discs are shallow cones: a flat ring has no inside for the lathe to turn it to
   m.with({ finish: F.MATTE, panel: 0, ao: 0.35 }, () => {
     if (m.level) m.lathe([x, y, z], 'z', [[len, r * 0.8], [len * 0.5, r * 0.74], [-len * 0.5, r * 0.7]], m.pick(32, 16), [0.05, 0.042, 0.036], { inside: true });
-    m.lathe([x, y, z], 'z', m.level ? [[-len * 0.5, 0.01], [-len * 0.5, r * 0.7]] : [[len * 0.98, 0.01], [len * 0.98, r * 0.8]], m.pick(24, 12, 8), DARK, { inside: true });
+    m.lathe([x, y, z], 'z', m.level ? [[-len * 0.62, 0.01], [-len * 0.5, r * 0.7]] : [[len * 0.86, 0.01], [len * 0.98, r * 0.8]], m.pick(24, 12, 8), DARK, { inside: true });
   });
   if (m.level === 2) m.with({ finish: F.MATTE, panel: 0 }, () => { for (let i = 0; i < 20; i++) { const t = (i * TAU) / 20, c = Math.cos(t), s = Math.sin(t); m.rod([x + c * r * 1.002, y + s * r * 1.002, z + len * 0.06], [x + c * r * 0.835, y + s * r * 0.835, z + len * 0.99], 0.006, 0.006, DARK, 4); } });
 }
 
 function* falcon(m, g) {
   const L = m.level, far = L === 0, body = grey, pen = { finish: F.STEALTH, panel: P.FIGHTER, wear: 0.06 };
-  const zs = far ? [-8.9, -7.8, -5.4, -2, 2.2, 6.6, 7.4] : lines([-8.9, -8.8, -8.6, -8.2, -7.8, -6.75, -5.4, 0, 7.4], m.pick(0.3, 1.1));
+  const zs = far ? [-8.9, -7.8, -5.4, -2, 2.2, 6.6, 7.4, 7.5] : lines([-8.9, -8.8, -8.6, -8.2, -7.8, -6.75, -5.4, 0, 7.4, 7.5], m.pick(0.3, 1.1));
   const ts = far ? [-1, -0.6, 0, 0.6, 1] : lines([-1, -0.92, 0, 0.7, 0.93, 1], m.pick(0.14, 0.4));
   m.with(pen, () => m.hull(FALCON, zs, ts, (z, t) => {
     if (z < -6.75) return [C(0x6d777c), F.STEALTH, 0.02, 0];
@@ -647,7 +648,7 @@ function* falcon(m, g) {
     m.with({ panel: 0 }, () => m.tube([6.46, 2.19, 0], [[1.55, 0.01, 0.01], [1.9, 0.045, 0.06], [4.05, 0.045, 0.06], [4.2, 0.01, 0.02]], m.pick(12, 7, 4), C(0xa6b0b3)));
     // all-moving tailplane
     m.hinge(PART.ELEV_R, [1.15, 2.06, 6.6], [3.86, 2.0, 7.6]);
-    m.with({ part: PART.ELEV_R }, () => m.wing([section(1.15, 2.06, 4.9, 3.0, 0.045, 0), section(3.86, 2.0, 7.0, 1.35, 0.04, 0)], [0, 1, 0], body, {}));
+    m.with({ part: PART.ELEV_R }, () => m.wing([section(1.63, 2.05, 5.27, 2.71, 0.045, 0), section(3.86, 2.0, 7.0, 1.35, 0.04, 0)], [0, 1, 0], body, {}));
     // outward-canted fin with its gold tip band, rudder low on the trailing edge
     const lean = 0.42;
     m.wing([{ at: [1.15, 2.5, 2.7], chord: 3.6, thick: 0.05, camber: 0 }, { at: [1.15 + lean * 2.05, 4.55, 4.75], chord: 1.95, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.2, 4.7, 4.92], chord: 1.8, thick: 0.045, camber: 0 }, { at: [1.15 + lean * 2.45, 4.95, 5.18], chord: 1.55, thick: 0.045, camber: 0 }], [0.922, -0.387, 0], body, { moving: [{ part: PART.RUD_R, from: 0.1, to: 0.72, hinge: 0.74 }], gap: 0.012, stripe: { from: 0.9, to: 0.97, colour: gold } });
@@ -758,7 +759,7 @@ function* dart(m, g) {
     // the delta: inboard panel blending into the chine, outboard panel beyond the nacelle, two elevons
     m.wing([section(0.6, 2.2, -3.6, 18.2, 0.022, 0), section(1.7, 2.2, -1.2, 15.3, 0.024, 0), section(4.2, 2.17, 2.6, 11.0, 0.028, 0), section(5.2, 2.15, 4.15, 9.3, 0.028, 0), section(8.05, 2.06, 8.75, 4.2, 0.03, 0), section(8.42, 2.05, 9.6, 3.0, 0.035, 0)], [0, 1, 0], night, { moving: [{ part: PART.ELEV_R, from: 0.2, to: 0.32, hinge: [0.94, 0.92, 0.88, 0.86, 0.74, 0.74] }, { part: PART.AIL_R, from: 0.62, to: 0.93, hinge: [0.94, 0.92, 0.88, 0.84, 0.72, 0.72] }], gap: 0.025 });
     m.tube([E.x, E.y, 0], [[-1.6, 0.74, 0.74], [-1.2, 0.79, 0.79], [0.5, 0.93, 0.93], [3.5, 0.98, 0.98], [9.5, 0.98, 0.98], [12.6, 0.9, 0.9], [13.4, 0.86, 0.86]], m.pick(34, 17, 9), night);
-    m.with({ finish: F.MATTE, panel: 0, ao: 0.35 }, () => { if (L) m.lathe([E.x, E.y, 0], 'z', [[-1.6, 0.73], [-0.2, 0.7]], m.pick(34, 17), night, { inside: true }); m.lathe([E.x, E.y, L ? -0.2 : -1.55], 'z', [[0, 0.3], [0, 0.72]], m.pick(24, 12, 9), DARK, { inside: true }); });
+    m.with({ finish: F.MATTE, panel: 0, ao: 0.35 }, () => { if (L) m.lathe([E.x, E.y, 0], 'z', [[-1.6, 0.73], [-0.2, 0.7]], m.pick(34, 17), night, { inside: true }); m.lathe([E.x, E.y, L ? -0.2 : -1.55], 'z', [[0.14, 0.3], [0, 0.72]], m.pick(24, 12, 9), DARK, { inside: true }); });
     // the movable inlet spike
     m.lathe([E.x - 0.04, E.y - 0.05, 0], 'z', m.pick([[-3.35, 0.008], [-2.6, 0.19], [-1.7, 0.42], [-1.1, 0.52], [-0.2, 0.46]], [[-3.35, 0.008], [-1.5, 0.46], [-0.2, 0.46]], [[-3.35, 0.008], [-1.3, 0.5]]), m.pick(26, 13, 7), night);
     // inward-canted all-moving fin on its stub
