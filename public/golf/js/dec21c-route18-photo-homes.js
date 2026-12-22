@@ -164,11 +164,6 @@ picture(6130, '10th Street', [1211.95, 914.34], [], [
   // Brick apartment row: white gable end over red brick with a pale porch recess in the middle, brown-grey shingles.
   [1018312702, brick('#9b5342', '#8f867c'), { extra: { front: 3.1167, fit: { streetDetails: [front(P, -8.2, 8.2, 11.87, (g, f) => { peakFace(2.62, 5.55, '#e9ebea')(g, f); g.quad(f, 5.3, .1, 5.2, 2.5, .03, '#dedbd0', 'SIDING'); for (const u of [6, 8.6]) g.quad(f, u, .9, 1, 1.3, .05, '#3a4248', 'GLASS'); })] } } }],
 ]);
-Q = lot(1268.67, 363.56, .0433, 243.62, 9.25);
-picture(6157, 'Litton Road', [1305.5, 325.92], [], [
-  // Tennis-court shed: pale blue-grey steel over a dark green lower band, green trim, light grey-green roof.
-  [823001124, steel('#b9c6cc', '#c5cfc6', '#2f5b49'), { extra: { fit: { streetDetails: [side(Q, 'left', -7.52, -4.5, 4.5, (g, f) => g.quad(f, 0, 0, f.L, .8, .03, '#2f5b49', 'METAL'))] } } }],
-]);
 S = lot(1284.43, 1510.54, 1.5863, 241.41, 27.25);
 picture(6201, 'Missouri Avenue', [1314.92, 1474.81], [], [
   // Round-shouldered steel carport, closed on the sides, open and dark toward the avenue.

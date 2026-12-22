@@ -30,6 +30,11 @@ const GUESSES = ['form', 'wall', 'wallColour', 'wall2', 'trim', 'roofMaterial'];
 const rows = new Map(airRows.map(row => [row[0], row]));
 const nearby = (poly, [x, z]) => poly?.length > 2 && Math.hypot(poly[0][0] - x, poly[0][1] - z) < 1.5;
 
+function cornerPosts(poly) {
+  const [x, z] = poly.reduce(([u, v], p) => [u + p[0] / poly.length, v + p[1] / poly.length], [0, 0]);
+  return poly.map(p => [+(p[0] + .12 * Math.sign(x - p[0])).toFixed(2), +(p[1] + .12 * Math.sign(z - p[1])).toFixed(2)]);
+}
+
 function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, datum, parts]) {
   if (!nearby(b.poly, at)) return b; // another atlas revision: the row was measured for this outline
   const kind = KINDS[kindKey] ?? b.kind, { source, ...given } = b.style ?? {};
@@ -54,6 +59,8 @@ function fromTheAir(b, [, at, by, imagery, kindKey, roofColour, metal, outline, 
     next.height = main.eave;
     next.ridge = Math.max(...roof.map(p => p.ridge));
   }
+  // The air shows no posts either, but the roof of a carport stands on some: one at each corner.
+  if (kind === 'carport' && !next.coverPosts) next.coverPosts = cornerPosts(next.poly);
   return next;
 }
 

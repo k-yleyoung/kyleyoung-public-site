@@ -3,7 +3,7 @@
 // u runs from the viewer's left along the front face. Measured footprints
 // are retained. A hip roof and two front bearings are corrected from the views.
 import { frontage as eastonKit, applyStreetFit as applyEastonFit } from './neighborhood-photo-fits.js';
-import { sections, sash as kitSash, vent as kitVent, overhead, door as kitDoor, glass, porch as kitPorch, pair, lights } from './photo-kit.js';
+import { sections, sash as kitSash, vent as kitVent, overhead, door as kitDoor, glass, porch as kitPorch, pair, lights, dormer } from './photo-kit.js';
 
 const { white, coal, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = eastonKit;
@@ -230,15 +230,15 @@ survey([695.5, 1437.47], [
 // north-west (2637, June 2026) the porch also runs along the north side under
 // the main eave: white rails over a white lattice skirt, posts on stone piers.
 survey([592.07, 1233.48], [
-  [827678029, [2414, 2413, 2637], {
+  [827678029, [2637, 2638, 2639], {
     style: siding('#efeee8', '#5f625f'),
-    fit: { foundation: found(.7, '#8a5b44', 'brick') },
-    add: [sash(.09, .78), sash(.23, .86), sash(.4, .86), door(.73, white, .6), lamp(.66),
-      porch(.58, .99, 2, 'gable', 2, { colour: white, roofRise: 1.1, ...rails, gableSiding: true }),
-      porch(.02, .34, 1.8, 'shed', 2, { face: 'right', colour: white, roofRise: .25, railing: true, balusterColour: white,
-        skirt: 'lattice', skirtColour: white, postBase: { colour: '#8c8170', material: 'stone', width: .42, height: .9, toGrade: true } }),
-      vent(.79, 3.3), drain(.012), drain(.988), chimney([555.8, 1259.2], 240.3, 7.8)],
+    fit: { foundation: found(.7, '#8f8a80', 'concrete'), parts: sections(-0.0068, 240.48, [558.91, 1254.08, 15.9, 9.4, 3.55, 6.9, 'hip', 'w', { ridgeEnds: [[558.93, 1257.33], [558.89, 1250.83]] }]), roofOutline: [[554.26, 1262.06], [554.15, 1246.16], [563.55, 1246.1], [563.66, 1262.0]] },
+    add: [sash(.09, .78), sash(.23, .86), sash(.4, .86), { ...door(.56, '#4a443e', .6), face: 'right' }, { ...sash(.24, 1.2), face: 'right' }, { ...sash(.83, .8), face: 'right' },
+      dormer(.5, 2.2, 'hip', { face: 'right', pos: [558.87, 1248.53], wallHeight: .9 }),
+      porch(0, 1, 2, 'main', 3, { face: 'right', surveyedSupports: true, eave: 3.2, datum: 240.48, postWidth: .3, stepAt: .56, stepRails: true, colour: white, railing: true, balusterColour: white,
+        skirt: 'lattice', skirtColour: white, postBase: { colour: '#8c8170', material: 'stone', width: .42, height: .9, toGrade: true } }), drain(.012), drain(.988)],
     planting: [bush(.62, 2.4, 1.3, '#4d6a31', 1.6), bush(.92, 1.2, .9, '#45602d', 1.2)],
+    outline: [[554.76, 1261.36], [554.67, 1248.56], [563.07, 1248.5], [563.16, 1261.3]],
   }],
 ]);
 

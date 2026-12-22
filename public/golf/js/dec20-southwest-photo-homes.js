@@ -156,7 +156,7 @@ swSurvey('Leeper Street', [95.03, 2575.11], [
   // boarded with white plywood, a white overhead door, an electrical box, a
   // narrow white door, a white-trimmed portal around a service bay and a
   // second overhead door, a tall narrow window and a white door at the east
-  // end. Two boarded windows in the west end; a dark sign board, a window and
+  // end. Two boarded windows in the west end; a tyre board (shop-photo-details.js), a window and
   // a shipping container (not modelled) on the white east end (1368, 1366).
   [753507150, [1368, 1366], {
     kind: 'industrial',
@@ -174,7 +174,7 @@ swSurvey('Leeper Street', [95.03, 2575.11], [
       swWindow(.895, .7, 1.0, 1.8, 'front', '#f2f2ee'), swMan(.963, 'front', '#efefec', .85, 2.15),
       swBoard('left', .57, .65, 1.1, 2.4, '#5d4c3d'), swBoard('left', .8, .87, 1.1, 2.4, '#5d4c3d'),
       swBand('right', 0, 1, 1.8, 4.9, '#efefea', 'block'),
-      swBoard('right', .233, .415, 3.5, 4.5, '#1f2a46'), swWindow(.1, 1.0, .85, 1.9, 'right', '#f2f2ee', [1, 2], 'double-hung'),
+      swWindow(.1, 1.0, .85, 1.9, 'right', '#f2f2ee', [1, 2], 'double-hung'),
       swDrain(.01), swDrain(.99)],
   }],
 ]);
