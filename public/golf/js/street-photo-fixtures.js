@@ -5,13 +5,14 @@
 // from its finish(), after the earlier fits it must leave alone.
 import { PHOTO_BEDS, withPhotoSheds } from './street-photo-sheds.js';
 import { PHOTO_CLEAR, PHOTO_FENCES, PHOTO_HOOPS, PHOTO_HYDRANTS, PHOTO_LAMPS, PHOTO_MAILBOXES, PHOTO_MOVED,
-  PHOTO_NAME_POSTS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, NO_KERB_MAILBOX } from './street-photo-rows.js';
+  PHOTO_NAME_POSTS, PHOTO_POLES, PHOTO_SIGNS, PHOTO_SPANS, PHOTO_STOPS, PHOTO_WALLS, PHOTO_YARD, NO_KERB_MAILBOX } from './street-photo-rows.js';
 
 export const PHOTO_SOURCE = 'street-photos';
 const SIDE = { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 };
 const AWAY = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
-const FINISH = { board: undefined, panel: 'panel', picket: 'picket', rail: 'picket', iron: 'woven-wire', wire: 'woven-wire' };
+const FINISH = { board: undefined, panel: 'panel', picket: 'picket', rail: 'rail', iron: 'iron', wire: 'woven-wire' };
 const WALL = 0.3;
+const SIGN = { 'two-hour': { sign: 'regulatory', text: ['2 HOUR', 'PARKING'] }, 'cross-traffic': { sign: 'regulatory', text: ['CROSS', 'TRAFFIC', 'DOES NOT', 'STOP'] } };
 
 const at = (x, z) => `${x.toFixed(2)},${z.toFixed(2)}`;
 // A steady 0..1 for a spot: pole heights, tones and leans.
@@ -84,11 +85,11 @@ export function photoFixtures() {
   const out = [];
   const add = (type, x, z, photo, side, extra) => out.push({ type, source: PHOTO_SOURCE, id: `sp:${type}${extra?.sign ? '-' + extra.sign : ''}:${at(x, z)}`,
     photo, x, z, heading: SIDE[side], ...extra });
-  for (const [x, z, photo, side, style] of PHOTO_LAMPS) add('light', x, z, photo, side, style && { style });
+  for (const [x, z, photo, side, style] of PHOTO_LAMPS) add('light', x, z, photo, side, style === 'lot' ? { form: 'lot' } : style && { style });
   for (const [x, z, photo, side, junction] of PHOTO_STOPS) add('stop-fixture', x, z, photo, side, { junction });
   for (const [x, z, photo, side] of PHOTO_HYDRANTS) add('hydrant', x, z, photo, side);
   for (const [x, z, photo, side] of PHOTO_MAILBOXES) add('mailbox', x, z, photo, side);
-  for (const [x, z, photo, side, sign, mph] of PHOTO_SIGNS) add('road-sign', x, z, photo, side, { sign, post: 'u-channel', ...(mph && { mph }) });
+  for (const [x, z, photo, side, sign, mph, post = 'u-channel'] of PHOTO_SIGNS) add('road-sign', x, z, photo, side, { sign, post, ...(mph && { mph }), ...SIGN[sign] });
   for (const [x, z, photo, side] of PHOTO_HOOPS) add('park-drive-goal', x, z, photo, side);
   return out;
 }
@@ -109,6 +110,13 @@ export function photoYards() {
       add(id, { kind: 'site-wall', poly: [on(i / n, 1), on((i + 1) / n, 1), on((i + 1) / n, -1), on(i / n, -1)],
         height, material, colour, photo, nearOnly: true, source: PHOTO_SOURCE });
     }
+  }
+  for (const [id, photo, kind, x, z, side, w, d, h, colour, material] of PHOTO_YARD) {
+    const c = [x, z], own = { photo, source: PHOTO_SOURCE };
+    if (kind === 'cart' || kind === 'dumpster') add(id, { kind: 'yard-bin', variant: kind === 'cart' ? 'cart' : undefined, c, ...own });
+    else if (kind === 'trampoline') add(id, { kind: 'yard-playset', variant: kind, c, radius: 1.9, ...own });
+    else if (kind === 'playset' || kind === 'slide') add(id, { kind: 'yard-playset', ...(kind === 'slide' && { variant: kind }), c, ...own });
+    else add(id, { kind: 'street-yard', variant: kind, c, heading: SIDE[side], size: [w, d, h], ...(colour && { colour }), ...(material && { material }), ...own });
   }
   return yards;
 }

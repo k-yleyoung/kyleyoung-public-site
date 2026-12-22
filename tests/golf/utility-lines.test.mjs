@@ -43,7 +43,8 @@ test('the lines reach the residential streets across town', () => {
   assert.ok(linked.length > poles.length * 0.7);
   const kinds = new Set(poles.map(p => roads.find(r => r.id === p.road)?.kind));
   assert.ok(kinds.has('residential') && kinds.has('tertiary'));
-  for (const p of poles) assert.ok(LINE_ROADS.has(roads.find(r => r.id === p.road)?.kind));
+  // The plan keeps off the highways; a pole measured in a photo stands where the photo has it (5515, 5671, 5730).
+  for (const p of poles) if (p.survey !== 'street-photos') assert.ok(LINE_ROADS.has(roads.find(r => r.id === p.road)?.kind));
   // Spacing along a run stays within the photographed 30-62 m.
   for (const p of linked) {
     const span = Math.hypot(p.x - p.prev.x, p.z - p.prev.z);
@@ -90,7 +91,8 @@ test('each surveyed street has its line on the photographed side, and none where
   assert.ok(wrong.length <= checked * 0.03, `${wrong.length} of ${checked}: ${wrong.join(', ')}`);
   assert.ok(unwanted.length <= 3, unwanted.join(', '));
   for (const [x0, z0, x1, z1] of NO_LINE_AREAS) {
-    assert.equal(poles.filter(p => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1).length, 0);
+    // No planned line downtown; single poles behind the shops are measured (4855, 4856, 5226, 5227).
+    assert.equal(poles.filter(p => p.survey !== 'street-photos' && p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1).length, 0);
   }
 });
 
@@ -160,7 +162,9 @@ test('corner cobra heads hang from the line poles and davit lights mark the unde
   const davits = lights.filter(l => l.mount !== 'pole');
   assert.ok(davits.length > 10, `${davits.length} davit lights`);
   for (const l of davits) {
-    assert.equal(world.streetSurfaceAt(l.x, l.z), SURFACE.ROUGH);
+    // A parking-lot lamp stands on its lot or in a bed there, every other one on grass.
+    const ground = world.streetSurfaceAt(l.x, l.z);
+    assert.ok(ground === SURFACE.ROUGH || l.form === 'lot' && ground === SURFACE.PATH, `${l.x},${l.z}`);
     assert.ok(!world.buildingAt(l.x, l.z));
   }
   // No two lights crowd a corner.

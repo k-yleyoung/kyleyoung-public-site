@@ -3,6 +3,7 @@
 // shows) and lie square to the lot. Each goes through photoPass like every other photographed building, so it is
 // drawn, lit and hit the same way. Flagpoles standing in photographed front yards are plantings of their house.
 import { photoPass, siding, steelRoof, sash } from './photo-kit.js';
+import { PHOTO_SHED_ROWS } from './street-photo-rows.js';
 
 const N = 0, S = Math.PI;
 const twin = (u, w, colour, face = 'front') => ({ kind: 'door', u, w, h: 1.85, face, colour, double: true, glazedPanel: null });
@@ -34,6 +35,13 @@ const ROWS = [
     steelRoof(siding('#c9b89a', '#d8d3c6', '#d9d2c2'), .25), []],
   [-2112313, 'carport', 4704, 'Rosewood Lane', [-990, 2065], [-1004, 2076.4, -1000.2, 2081.2], 227, N, 2.05, 2.7, 'ns',
     steelRoof(siding('#d6d9d7', '#c9cdcc', '#dfe1df'), .25), []],
+  // The rest come with the other rows of the street photos.
+  ...PHOTO_SHED_ROWS.map(([photo, street, camera, rect, ground, front, eave, ridge, run, wall, roof, door, marks], i) => {
+    const carport = marks.includes('c'), wide = 'NS'.includes(front) ? rect[2] - rect[0] : rect[3] - rect[1], style = siding(wall, roof, door ?? wall);
+    return [-2113001 - i, carport ? 'carport' : wide > 3.4 || rect[2] - rect[0] > 5 ? 'garage' : 'shed', photo, street, camera, rect, ground, { N: 0, E: Math.PI / 2, S: Math.PI, W: -Math.PI / 2 }[front],
+      eave, ridge, run, marks.includes('m') || carport ? { ...steelRoof(style, .25), ...(carport ? {} : { wall: 'metal' }) } : style,
+      carport ? [] : [twin(.5, Math.min(2.6, wide * .55), door ?? wall)]];
+  }),
 ];
 
 // Flagpoles in front yards: [house, photo, u along the front from the viewer's left, metres out, height]

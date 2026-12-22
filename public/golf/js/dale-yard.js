@@ -1,5 +1,6 @@
 // Surveyed yard fixtures, including the posts and furniture from the Dale Drive photos.
 import {buildTrailer, isTrailer, trailerOutlines} from './yard-trailer.js';
+import { buildStreetYard, isStreetYard, streetYardSolid } from './street-photo-yard.js';
 const scale = (colour, value) => colour.map(channel => channel * value);
 const isPlanPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 
@@ -98,6 +99,7 @@ export function surveyedYardSolids(building) {
   for (const feature of building.fit?.features ?? []) {
     if (isCarport(feature)) for (const c of carportLegs(feature.c)) solids.push({id:building.id,poly:planterCorners(c,.087)});
     if (isTrailer(feature)) for (const poly of trailerOutlines(feature)) solids.push({id:building.id,poly});
+    if (isStreetYard(feature) && feature.size[2] >= .35) solids.push({ id: building.id, poly: streetYardSolid(feature) });
     if (isPatioTable(feature)) solids.push({ id: building.id, poly: planterCorners(feature.c,.54) });
     if (isServiceItem(feature) && feature.kind !== 'yard-grate') {
       const [x,z] = feature.c;
@@ -149,7 +151,7 @@ export function planSurveyedYards(buildings, add) {
         }
       } else if (isPlayset(feature) && feature.variant === 'trampoline') {
         add({type:'fairview-yard-fixture',kind:'trampoline',x:feature.c[0],z:feature.c[1],radius:feature.radius});
-      } else if (isCarport(feature) || isTrailer(feature) || isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) || isPatioTable(feature) ||
+      } else if (isCarport(feature) || isTrailer(feature) || isServiceItem(feature) || isPlayset(feature) || isPoolLounger(feature) || isYardShrub(feature) || isDeckChair(feature) || isPatioTable(feature) || isStreetYard(feature) ||
           (dale && isPlanPoint(feature?.c) && ((feature.kind === 'gazebo' && feature.swing === true) || feature.kind === 'topiary-planter'))) {
         add({ type: 'surveyed-yard', x: feature.c[0], z: feature.c[1], feature });
       }
@@ -181,6 +183,33 @@ function wireFence(W,f,ground,material,colour,box) {
       W.face([point(lo,y(lo)-.004),point(hi,y(hi)-.004),point(hi,y(hi)+.004),point(lo,y(lo)+.004)],mesh,material);
     }
   }
+}
+
+// One bay of a fence: a point a distance along it, a height above the ground and a little to one side.
+function bay([[x0, z0], [x1, z1]], ground) {
+  const length = Math.hypot(x1 - x0, z1 - z0), u = (x1 - x0) / length, v = (z1 - z0) / length;
+  return { length, p: (at, y, out) => { const x = x0 + at * u - out * v, z = z0 + at * v + out * u; return [x, ground(x, z) + y, z]; } };
+}
+
+/** Posts with two or three open rails (`rails`), as round paddocks and along drives. */
+function railFence(W, f, ground, material, colour, box) {
+  const { length, p } = bay(f.path, ground), n = f.height > .9 ? 3 : 2;
+  for (const at of [0, length]) { const [x, y, z] = p(at, -.1, 0); box(W, x, y, z, .11, f.height + .12, .11, 0, scale(colour, .92), material); }
+  for (let i = 1; i <= n; i++) {
+    const top = f.height * i / n - .04, uv = [[0, 0], [length, 0], [length, .13], [0, .13]];
+    for (const side of [-1, 1]) {
+      const q = [p(0, top - .13, side * .025), p(length, top - .13, side * .025), p(length, top, side * .025), p(0, top, side * .025)];
+      W.face(side > 0 ? q : q.reverse(), scale(colour, 1 - .04 * (i % 2)), material, uv);
+    }
+  }
+}
+
+/** Thin upright bars between two rails. */
+function ironFence(W, f, ground, material, colour, box) {
+  const { length, p } = bay(f.path, ground), n = Math.ceil(length / .15), h = f.height;
+  for (const at of [0, length]) { const [x, y, z] = p(at, -.1, 0); box(W, x, y, z, .05, h + .14, .05, 0, colour, material); }
+  for (const [low, high] of [[.1, .13], [h - .14, h - .11]]) W.face([p(0, low, 0), p(length, low, 0), p(length, high, 0), p(0, high, 0)], colour, material);
+  for (let i = 1; i < n; i++) { const at = i * length / n; W.face([p(at - .009, .05, 0), p(at + .009, .05, 0), p(at + .009, h, 0), p(at - .009, h, 0)], colour, material); }
 }
 
 function boardFence(W, f, ground, material, shade, box) {
@@ -658,6 +687,9 @@ export function buildSurveyedYardItem(W, f, ground, mat, lin, box) {
   if (isCarport(f)) carport(W,f,ground,mat,lin,box);
   else if (isTrailer(f)) buildTrailer(W,f,ground,mat,lin,box);
   else if (f.kind === 'board-fence' && f.finish === 'woven-wire') wireFence(W, f, ground, mat.PLAIN, lin(f.colour), box);
+  else if (f.kind === 'board-fence' && f.finish === 'rail') railFence(W, f, ground, mat.WOOD, lin(f.colour), box);
+  else if (f.kind === 'board-fence' && f.finish === 'iron') ironFence(W, f, ground, mat.METAL, lin(f.colour), box);
+  else if (isStreetYard(f)) buildStreetYard(W, f, ground, mat, lin, box);
   else if (f.kind === 'board-fence') boardFence(W, f, ground, mat.WOOD, lin(f.colour), box);
   else if (isServiceItem(f)) serviceItem(W, f, ground, mat, lin, box);
   else if (isPlayset(f)) {
