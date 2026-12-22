@@ -8,6 +8,7 @@ import { planStreets, buildStreetItems } from '../../public/golf/js/streetkit.js
 import { pavementStations } from '../../public/golf/js/pavement.js';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { newVehicle, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { assertSameDrive } from './carried-drive.mjs';
 
 const root=new URL('../../public/golf/data2/',import.meta.url);
 const world=await loadCityWorld(root.href,null,async url=>new Response(await readFile(new URL(url))));
@@ -37,7 +38,7 @@ test('the supplementary Tomahawk angles keep old references, outlines and survey
     assert.equal(moved.buildings[0],stale);
     assert.equal(moved.frontagePavement,course.frontagePavement);
   }
-  for(const id of [114,124]) assert.deepEqual(site(id).driveway,source(id).driveway);
+  for(const id of [114,124]) assertSameDrive(site(id).driveway,source(id).driveway,id);
   assert.deepEqual(site(40).fit.streetReference.views,[470]);
   assert.deepEqual(site(122).fit.streetReference.views,[3389]);
   const other={...original,origin:null};
