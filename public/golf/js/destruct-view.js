@@ -652,13 +652,18 @@ export class DestructionView {
     this.baseHeight = (x, z, e) => base.call(world, x, z, e);
     this.pileCount = 0;
     const view = this;
+    const own = Object.hasOwn(world, 'heightAt'); // the tower and plaza flattening (city.js installs it at load)
     world.heightAt = function heightWithRubble(x, z, e) {
       const g = base.call(this, x, z, e);
       if (!view.pileCount || view.suspend) return g;
       const t = view.pileTop(x, z);
       return t > g && t < g + 2 ? t : g;
     };
-    this.restoreHeight = () => { if (world.heightAt?.name === 'heightWithRubble') delete world.heightAt; };
+    // Put back what was there: the world's own wrapper if it had one (deleting it would drop the flattening too).
+    this.restoreHeight = () => {
+      if (world.heightAt?.name !== 'heightWithRubble') return;
+      if (own) world.heightAt = base; else delete world.heightAt;
+    };
   }
 
   // ---------- vehicles ----------

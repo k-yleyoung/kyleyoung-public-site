@@ -103,53 +103,56 @@ const coverPaint = (d, k, x, y) => {
 const finishPaint = (d, k) => { d[k] = rand() < 0.6 ? 40 : pick(); d[k + 1] = pick(); d[k + 2] = pick(); d[k + 3] = 255; };
 const BOUNDS = { minX: -480, maxX: 480, minZ: -360, maxZ: 360 }; // 4 m per cover pixel
 
-test('every threshold combination gives the previous per-pixel density', () => {
-  const v = [0, 56, 57, 82, 83, 99, 100, 123, 124, 132, 133, 193, 194, 255];
-  for (const r of v) for (const g of v) for (const b of v) for (const sr of v) for (const sb of v) {
-    const cover = { image: { width: 1, height: 1, data: new Uint8ClampedArray([r, g, b, 255]) }, version: 0 };
-    const finish = { image: { width: 1, height: 1, data: new Uint8ClampedArray([sr, 0, sb, 255]) }, version: 0 };
-    const bounds = { minX: 0, maxX: 4, minZ: 0, maxZ: 4 };
-    const a = oldLawnMask(cover, finish, bounds, 0), n = lawnMask(atlasPixels(cover, finish), bounds, 0);
-    a.prepare(1, 1, 2, 2); n.prepare(1, 1, 2, 2);
-    assert.equal(n.densityAt(2, 2), a.densityAt(2, 2), `${[r, g, b, sr, sb]}`);
-  }
-});
+for (const compact of [false, true]) {
+  const kind = compact ? 'compact (medium)' : 'full (high)';
 
-test('lawn and field windows match the previous reads, through atlas updates, with each atlas drawn once per version', () => {
-  const cover = image(240, 180, coverPaint), finish = image(480, 360, finishPaint);
-  const atlas = atlasPixels(cover, finish);
-  const reader = canvases.at(-1);
-  const pairs = [16, 48].map(margin => [oldLawnMask(cover, finish, BOUNDS, margin), lawnMask(atlas, BOUNDS, margin)]);
-  let checked = 0, field = 0, lawn = 0;
-  for (let step = 0; step < 160; step++) {
-    if (step === 60 || step === 110) {
-      // A streamed strip arrives: repaint part of one atlas and bump its version, as worldview.js does.
-      const target = step === 60 ? finish : cover, paint = step === 60 ? finishPaint : coverPaint;
-      const { width, data } = target.image;
-      for (let y = 20; y < 90; y++) for (let x = 0; x < width / 2; x++) paint(data, (y * width + x) * 4, x, y);
-      target.version++;
-      for (const pair of pairs) for (const m of pair) m.invalidate();
+  test(`${kind}: every threshold combination gives the previous per-pixel density`, () => {
+    const v = [0, 56, 57, 82, 83, 99, 100, 123, 124, 132, 133, 193, 194, 255];
+    for (const r of v) for (const g of v) for (const b of v) for (const sr of v) for (const sb of v) {
+      const cover = { image: { width: 1, height: 1, data: new Uint8ClampedArray([r, g, b, 255]) }, version: 0 };
+      const finish = { image: { width: 1, height: 1, data: new Uint8ClampedArray([sr, 0, sb, 255]) }, version: 0 };
+      const bounds = { minX: 0, maxX: 4, minZ: 0, maxZ: 4 };
+      const a = oldLawnMask(cover, finish, bounds, 0), n = lawnMask(atlasPixels(cover, finish, { compact }), bounds, 0);
+      a.prepare(1, 1, 2, 2); n.prepare(1, 1, 2, 2);
+      assert.equal(n.densityAt(2, 2), a.densityAt(2, 2), `${[r, g, b, sr, sb]}`);
     }
-    const x = -470 + rand() * 940, z = -350 + rand() * 700, reach = step % 3 ? 10 : 72;
-    for (const [a, n] of pairs) {
-      a.prepare(x - reach, z - reach, x + reach, z + reach);
-      n.prepare(x - reach, z - reach, x + reach, z + reach);
-      for (let px = x - reach - 70; px <= x + reach + 70; px += 1.7) {
-        for (let pz = z - reach - 70; pz <= z + reach + 70; pz += 1.9) {
-          const d = n.densityAt(px, pz);
-          assert.equal(d, a.densityAt(px, pz));
-          checked++; if (d === 3) field++; if (d === 1) lawn++;
+  });
+
+  test(`${kind}: lawn and field windows match the previous reads, through atlas updates, each atlas read once per version`, () => {
+    seed = 7;
+    const cover = image(240, 180, coverPaint), finish = image(480, 360, finishPaint);
+    const atlas = atlasPixels(cover, finish, { compact });
+    const reader = canvases.at(-1);
+    const pairs = [16, 48].map(margin => [oldLawnMask(cover, finish, BOUNDS, margin), lawnMask(atlas, BOUNDS, margin)]);
+    let checked = 0, field = 0, lawn = 0;
+    for (let step = 0; step < 160; step++) {
+      if (step === 60 || step === 110) {
+        // A streamed strip arrives: repaint part of one atlas and bump its version, as worldview.js does.
+        const target = step === 60 ? finish : cover, paint = step === 60 ? finishPaint : coverPaint;
+        const { width, data } = target.image;
+        for (let y = 20; y < 90; y++) for (let x = 0; x < width / 2; x++) paint(data, (y * width + x) * 4, x, y);
+        target.version++;
+        for (const pair of pairs) for (const m of pair) m.invalidate();
+      }
+      const x = -470 + rand() * 940, z = -350 + rand() * 700, reach = step % 3 ? 10 : 72;
+      for (const [a, n] of pairs) {
+        a.prepare(x - reach, z - reach, x + reach, z + reach);
+        n.prepare(x - reach, z - reach, x + reach, z + reach);
+        for (let px = x - reach - 70; px <= x + reach + 70; px += 1.7) {
+          for (let pz = z - reach - 70; pz <= z + reach + 70; pz += 1.9) {
+            const d = n.densityAt(px, pz);
+            assert.equal(d, a.densityAt(px, pz));
+            checked++; if (d === 3) field++; if (d === 1) lawn++;
+          }
         }
       }
     }
-  }
-  assert.ok(checked > 400000 && field > 1000 && lawn > 1000, `${checked} ${field} ${lawn}`);
-  // One read per atlas version (the cover once and again after its update, the finish likewise), none in between.
-  assert.equal(reader.reads, 4);
-  assert.equal(atlas.plants.get().length, 240 * 180 * 4);
-  assert.equal(atlas.surface.get().length, 240 * 180 * 4);
-  assert.equal(reader.reads, 4);
-  atlas.release();
-  atlas.plants.get();
-  assert.equal(reader.reads, 5);
-});
+    assert.ok(checked > 400000 && field > 1000 && lawn > 1000, `${checked} ${field} ${lawn}`);
+    // One read per atlas version (the cover once and again after its update, the finish likewise), none in between.
+    assert.equal(reader.reads, 4);
+    atlas.release();
+    pairs[0][1].invalidate();
+    pairs[0][1].prepare(0, 0, 4, 4);
+    assert.equal(reader.reads, 6);
+  });
+}

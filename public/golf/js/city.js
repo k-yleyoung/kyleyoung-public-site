@@ -21,7 +21,9 @@ import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Game } from './game.js';
-import { suggestClub, puttPower } from './clubs.js';
+import { CLUBS, fullCarry, puttPower } from './clubs.js';
+import { towerBase } from './local-tower.js';
+import { wtcGround } from './local-wtc.js';
 import { RoamHud } from './hud-roam.js';
 import { TouchControls } from './touch.js';
 import { Roam } from './roam.js';
@@ -144,6 +146,11 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     input.touch = touchWanted;
     const hudRoot = el('roam-hud');
     addHomeSites(world, new LocalWallet().town.property); // home garages, after the city view and before collisions are indexed
+    // The car park and plaza flatten the world's height and surface queries (local-tower.js, local-wtc.js). Install
+    // them now, before Game and Roam: once an object uses the world as a prototype (golf-courses.js golfWorld), every
+    // later method added to the world throws away the optimised code of all its queries.
+    towerBase(world);
+    wtcGround(world);
     const roamHud = new RoamHud(hudRoot, world.course, world);
     const touch = touchWanted ? new TouchControls(hudRoot) : null;
     document.body.classList.toggle('touch', touchWanted);
@@ -244,7 +251,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
         performance.mark('cta:first-frame');
       }
     });
-    setTimeout(() => { suggestClub(150); puttPower(5); }, 300);
+    warmClubTables();
 
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) window.__golf = {
       world, scene, camera, renderer, view, game, roam, input, quality, tier,
@@ -264,4 +271,21 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }
+}
+
+/**
+ * The golf club tables (clubs.js caches each club's carry curve and the putting curve) for the first shot suggestion:
+ * the clubs suggestClub(150) reads, shortest first, then the putter. One table per idle moment after the reveal,
+ * instead of one 0.2 to 0.5 s task in the first seconds of play. A round started earlier computes whatever is still
+ * missing at once, as before.
+ */
+function warmClubTables() {
+  const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 50));
+  let i = CLUBS.length - 2; // the putter is last and never suggested
+  const next = () => idle(step, { timeout: 3000 });
+  const step = () => {
+    if (i >= 0 && fullCarry(CLUBS[i--].id) < 150) return next();
+    puttPower(5);
+  };
+  setTimeout(next, 300);
 }

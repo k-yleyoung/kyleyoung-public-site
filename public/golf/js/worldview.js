@@ -383,7 +383,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
-  const grass = q.grass ? createLawnBlades(world, tex) : null;
+  // The lawn atlas copy is full on high and compact on medium (phones): grass.js atlasPixels.
+  const grass = q.grass ? createLawnBlades(world, tex, { compactAtlas: q !== QUALITY.high }) : null;
   if (grass) terrain.group.add(grass.mesh);
   const roads = buildRoads(world, tex);
   const groundLight = weatherSurfaceLight(terrain.uniforms);
