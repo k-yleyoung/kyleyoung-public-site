@@ -61,7 +61,10 @@ test('each surveyed street has its line on the photographed side, and none where
   // reads them; the photographed compass side is taken against the street where the pole stands.
   let checked = 0;
   const wrong = [], unwanted = [];
+  // A pole measured in a street photo (survey 'street-photos') answers to that photo instead: lines do change
+  // sides within a block, and street-photo-fixtures.test.mjs checks those.
   for (const p of poles) {
+    if (p.survey === 'street-photos') continue;
     const near = samples.filter(s => s.road && s.known && (s.road.id === p.road || (p.street && s.road.name === p.street)));
     if (!near.length) continue;
     const s = near.reduce((a, b) => Math.hypot(a.x - p.x, a.z - p.z) <= Math.hypot(b.x - p.x, b.z - p.z) ? a : b);
