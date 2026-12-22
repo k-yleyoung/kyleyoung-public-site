@@ -132,6 +132,11 @@ test('a rider remembers the last ride: smooth, late, rough or left at the roadsi
   assert.equal(townAction(town, 0, { type: 'rider-left', id: 'coffeeDelivery', reason: 'wrecked' }).status, 'unavailable');
   assert.equal(townAction(town, 0, { type: 'rider-left', id: 'parkShuttle', reason: 'aliens' }).status, 'unavailable');
   assert.equal(riderFarewell('eli', { stars: 2, onTime: false }), RIDERS.eli.ends.late);
+  for (const [id, { ends }] of Object.entries(RIDERS)) {
+    assert.equal(riderFarewell(id, { stars: 3, onTime: true }), ends.great);
+    assert.equal(riderFarewell(id, { stars: 2, onTime: true }), ends.fair, id + ' does not praise a ride with knocks in it');
+    assert.equal(new Set(Object.values(ends)).size, 4);
+  }
 });
 
 test('trust opens each gift once, a rough driver gets there too, and leaving somebody never takes it back', () => {

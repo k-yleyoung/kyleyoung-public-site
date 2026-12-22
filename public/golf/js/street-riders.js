@@ -53,7 +53,7 @@ export const RIDERS = Object.freeze({
     ],
     recall: { great: 'There you are. Last time was so smooth I finished my crossword.', late: 'I was late last time, you know. I blamed a train.',
       rough: 'I wore my good shoes last time, and then I wore my lunch. Gently today.', left: 'Last time I walked the rest of the way. I counted the steps. Get in the slow lane, please.' },
-    ends: { great: 'Lovely. I am telling everybody about you.', late: 'Well, we got here. They will have started without me.', rough: 'I am going to go hug a tree that is not moving.' },
+    ends: { great: 'Lovely. I am telling everybody about you.', fair: 'A bit of a bounce, but here we are. Thank you.', late: 'Well, we got here. They will have started without me.', rough: 'I am going to go hug a tree that is not moving.' },
   },
   eli: {
     name: 'Eli', job: 'greenHillsShuttle', number: '660-555-0132', note: 'Plays Green Hills · Country Club bay',
@@ -82,7 +82,7 @@ export const RIDERS = Object.freeze({
     ],
     recall: { great: 'My favorite driver. You putt with that car.', late: 'They were on the third hole when I got there last time. The third!',
       rough: 'My clubs still rattle from last time. So do I.', left: 'Last time I played the back nine on foot, from the road. We will not count it.' },
-    ends: { great: 'Smooth as a downhill lie. Thank you.', late: 'I will catch them at the turn. Maybe.', rough: 'I think I left my swing back on that curb.' },
+    ends: { great: 'Smooth as a downhill lie. Thank you.', fair: 'Not the straightest line, but we are on the green.', late: 'I will catch them at the turn. Maybe.', rough: 'I think I left my swing back on that curb.' },
   },
   june: {
     name: 'June Avery', job: 'tapeRide', number: '660-555-0133', note: 'The Washington Street Tape · library',
@@ -110,7 +110,7 @@ export const RIDERS = Object.freeze({
     ],
     recall: { great: 'I recorded our last ride. You can hear how good it was.', late: 'We missed the hour last time. Radio people never forget that.',
       rough: 'I recorded our last ride. It sounds like a drawer of forks.', left: 'You left me on the shoulder last time. I got nine minutes of crickets out of it.' },
-    ends: { great: 'Not one bump on the tape. Lovely.', late: 'Dead air. That is what late sounds like.', rough: 'I will have to edit all of that out.' },
+    ends: { great: 'Not one bump on the tape. Lovely.', fair: 'I can cut around the bumps. Thanks for the lift.', late: 'Dead air. That is what late sounds like.', rough: 'I will have to edit all of that out.' },
   },
   dot: {
     name: 'Dot', job: 'leagueShuttle', number: '660-555-0134', note: 'Gutter Gals captain · Job Center lot',
@@ -140,7 +140,7 @@ export const RIDERS = Object.freeze({
     ],
     recall: { great: 'You drove so well last time I bowled a one-sixty. It was you, not the shoes.', late: 'We forfeited a frame last time. One frame! I am still mad.',
       rough: 'I was still dizzy in the fourth frame last time.', left: 'I hitched the rest of the way last time. In a hay truck. I was picking it out until Tuesday.' },
-    ends: { great: 'That is a strike in my book.', late: 'If we lose, I am writing your name on the sheet.', rough: 'Gutter ball, hon. Straight in the gutter.' },
+    ends: { great: 'That is a strike in my book.', fair: 'I will call that a spare, hon.', late: 'If we lose, I am writing your name on the sheet.', rough: 'Gutter ball, hon. Straight in the gutter.' },
   },
   walt: {
     name: 'Walt', job: 'waplesRide', number: '660-555-0135', note: 'Retired body man · museum',
@@ -171,7 +171,7 @@ export const RIDERS = Object.freeze({
     ],
     recall: { great: 'I told the boys about your driving. High praise, from me.', late: 'They had locked up when I got there last time. I waved at my own coupe through a window.',
       rough: 'I felt every pothole last time. I could name them for you.', left: 'It is a long walk to Waples Street with these knees. You owe me one.' },
-    ends: { great: 'Like a fresh clear coat. Not a ripple.', late: 'They will have gone home. Never mind, I will sit outside.', rough: 'That will not buff out.' },
+    ends: { great: 'Like a fresh clear coat. Not a ripple.', fair: 'A little orange peel in that one. It will do.', late: 'They will have gone home. Never mind, I will sit outside.', rough: 'That will not buff out.' },
   },
   mae: {
     name: 'Mae', job: 'airportShuttle', number: '660-555-0136', note: 'Flies out every week · Country Club bay',
@@ -198,7 +198,7 @@ export const RIDERS = Object.freeze({
     ],
     recall: { great: 'I got every clue on the last ride. That is how steady you are.', late: 'I watched my plane leave last time. It was a very good view.',
       rough: 'My pen went right through seven down last time.', left: 'You left me by a cornfield last time. I know a great deal about corn now.' },
-    ends: { great: 'Perfect. And six across was “smooth”.', late: 'There goes my flight. I will wave.', rough: 'I will be fine in the air. It is flatter up there.' },
+    ends: { great: 'Perfect. And six across was “smooth”.', fair: 'On time. My pen went off the page twice, but on time.', late: 'There goes my flight. I will wave.', rough: 'I will be fine in the air. It is flatter up there.' },
   },
 });
 
@@ -277,8 +277,8 @@ export function riderLines(id, visit, mind) {
   ];
 }
 
-/** What the rider says getting out. */
-export const riderFarewell = (id, { stars, onTime }) => RIDERS[id].ends[stars === 3 ? 'great' : !onTime ? 'late' : stars === 1 ? 'rough' : 'great'];
+/** What the rider says getting out. Two stars is a ride that got there with a few knocks: thanks, but no praise. */
+export const riderFarewell = (id, { stars, onTime }) => RIDERS[id].ends[stars === 3 ? 'great' : !onTime ? 'late' : stars === 1 ? 'rough' : 'fair'];
 
 export const giftOpen = (riders, id) => Object.hasOwn(RIDERS, id) && RIDERS[id].need > 0 && (riders?.[id]?.trust ?? 0) >= RIDERS[id].need;
 export const knowsNumber = (riders, id) => (riders?.[id]?.trust ?? 0) >= NUMBER_AT;
