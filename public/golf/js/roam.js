@@ -1567,7 +1567,7 @@ export class Roam {
     const live = p.mode !== 'golf' && p.mode !== 'down';
     const restricted = this.combatBlock?.reason === 'zone';
     const reload = cmb.reloadProgress(l);
-    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
+    this.hud.setWeapon({ show: guns && live, selectable: p.mode === 'foot' || p.mode === 'interior', label: w.label, cat: w.cat, clip: l.clip[l.weapon], clipMax: w.clip, reserve: cmb.reserveOf(l, l.weapon),
       reload, reloading: l.reload > 0, holstered: l.holstered, restricted });
     const canFire = (p.mode === 'foot' || p.mode === 'interior' || p.mode === 'vehicle') && !this.combatBlock;
     // Indoors the overhead camera's centre is not the aim: a crosshair only with the interior's aim

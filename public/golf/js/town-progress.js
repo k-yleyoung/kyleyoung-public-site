@@ -93,7 +93,7 @@ export const JOBS = {
       'Sign out a demonstration route. Drive one of the three showroom models to The Fast Lane and back.',
     steps: [
       ['dealer', 'counter', 'Pick up the demonstration route at the sales desk.', 'Collect route slip'],
-      ['lanes', 'demo', 'Drive a Wren, Meridian or Switchback to The Fast Lane and stop.'],
+      ['lanes', 'demo', 'Drive an MX-5, Roma or WRX to The Fast Lane and stop.'],
       ['dealer', 'demo', 'Return a showroom model to the dealership and stop.'],
       ['dealer', 'counter', 'Turn in the completed route slip.', 'Return route slip'],
     ],
@@ -225,7 +225,7 @@ export const VENUES = {
   dealer: {
     type: 'showroom',
     name: 'Randy’s Auto Sales',
-    note: 'Three floor models, a Vesper Twelve to order and a Wren demonstrator',
+    note: 'Three floor models, an Aston Martin DB12 to order and an MX-5 demonstrator',
   },
   lanes: {
     type: 'bowling alley',
@@ -298,7 +298,7 @@ export class LapSwim {
   }
 }
 export function emptyTown() {
-  return { dance:{rail:0,glow:0}, moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
+  return { dance:Object.fromEntries(Object.keys(CLUBS).map(key=>[key,0])), moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
     streetJobs: readStreetJobs(), circuits: {}, roadside: {}, goals: emptyGoals(),
     tally: readTally(), today: emptyToday() };
 }

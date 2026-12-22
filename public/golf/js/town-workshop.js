@@ -1,9 +1,13 @@
 import { h } from './hud-roam.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { VEHICLES, vehicleTrim } from './vehicle.js';
+import { carName } from './car-models.js';
 import { venueKey } from './town-stations.js';
 
-const names = { car: 'Town sedan', pickup: 'Pickup', truck: 'Box truck', suv: 'SUV' };
+const names = {
+  car: carName('compact', 'Honda Civic LX'), pickup: carName('crewcab', 'Ford F-150 Lariat'),
+  truck: carName('box', 'Isuzu NPR-HD'), suv: carName('midsuv', 'Ford Explorer XLT'),
+};
 export const carName = (car) => vehicleTrim(car.kind, car.trimId ?? car.id)?.name ?? VEHICLES[car.kind]?.name ?? names[car.kind] ?? car.kind;
 const button = (text, onclick, disabled = false) =>
   h('button', { type: 'button', class: 'btn', text, onclick, disabled });

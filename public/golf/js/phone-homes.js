@@ -11,6 +11,7 @@ import { renderModel } from './garage-renderer.js';
 import { MAT, GeoBuffer, buildBuilding, frontOf } from './houses.js';
 import { layoutFor } from './interiors.js';
 import { classOf } from './phone-core.js';
+import { carName } from './car-models.js';
 
 const HOUSE_PRICE = 90; // property.js legacy price for an existing house
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -89,7 +90,8 @@ export class PhoneHomes {
         ...Object.entries(PAINTS).filter(([, c]) => c !== offer.colour).map(([name, colour]) => ({ id: name, name, colour, price: PRICES.paint }))];
       const options = [{ id: 'tune', name: 'Street tune', price: PRICES.tune, detail: 'Sharper throttle and more power.' },
         ...Object.entries(PERFORMANCE_PARTS).map(([id, p]) => ({ id, name: p.name, price: p.price, detail: p.detail }))];
-      return { id: key, model: trim?.model ?? offer.kind, kind: offer.kind, name: trim?.name ?? VEHICLES[offer.kind]?.name ?? cap(offer.kind),
+      return { id: key, model: trim?.model ?? offer.kind, kind: offer.kind,
+        name: trim?.name ?? VEHICLES[offer.kind]?.name ?? ({ car: carName('compact', 'Honda Civic LX'), suv: carName('midsuv', 'Ford Explorer XLT'), pickup: carName('crewcab', 'Ford F-150 Lariat'), truck: carName('box', 'Isuzu NPR-HD') })[offer.kind] ?? cap(offer.kind),
         trimId: offer.id ?? 'dealer:preview', class: classOf(offer.kind, trim?.model), label: null, price: offer.price, colour: offer.colour,
         paints, options, spec: trim?.handling ?? VEHICLES[offer.kind], curb: false, fits: true, blurb: '' };
     });
@@ -135,7 +137,10 @@ export class PhoneHomes {
     this.wallet?.refresh?.();
     const bays = this.wallet?.town?.bays ?? [];
     return bays.flatMap((c, slot) => c ? [{ id: c.id, kind: c.kind, colour: c.colour, personal: false,
-      name: vehicleTrim(c.kind, c.id)?.name ?? VEHICLES[c.kind]?.name ?? ({ car: 'Sedan', suv: 'SUV', pickup: 'Pickup', truck: 'Truck' })[c.kind] ?? c.kind,
+      name: vehicleTrim(c.kind, c.id)?.name ?? VEHICLES[c.kind]?.name ?? ({
+        car: carName('compact', 'Honda Civic LX'), suv: carName('midsuv', 'Ford Explorer XLT'),
+        pickup: carName('crewcab', 'Ford F-150 Lariat'), truck: carName('box', 'Isuzu NPR-HD'),
+      })[c.kind] ?? c.kind,
       status: this.r.vehicles?.has(this.town?.privateId?.(slot)) ? 'street' : 'garage', where: 'Prenger’s · bay ' + (slot + 1) }] : []);
   }
 
