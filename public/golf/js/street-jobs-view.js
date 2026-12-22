@@ -90,6 +90,7 @@ export class StreetJobs {
     const { origin } = roam.course;
     this.available = origin?.e === 452450 && origin?.n === 4406715;
     this.lentCars = new Set();
+    this.broken = 0; // trips that ended with somebody or something aboard, this session
     // In the scene from the start, so its programs are linked with the rest of the city's (program-warmup.js).
     if (this.available && roam.scene && roam.world) this.marker = new StreetJobMarker(roam.scene, roam.world);
     // The routes too, while the loading screen is up: fares wait at their stops from the first minute.
@@ -370,7 +371,7 @@ export class StreetJobs {
     this.heatAt = null;
     this.remarkAt = 0;
     this.remarks = 0;
-    this.remarked = streetJobCount(r.wallet.town.streetJobs) * REMARKS; // where to start in the list, so a ride does not repeat the last one's
+    this.remarked = (streetJobCount(r.wallet.town.streetJobs) + this.broken) * REMARKS; // where to start in the list, so a ride does not repeat the last one's
     this.result = null;
     this.arrival = null;
     this.retry = null;
@@ -464,6 +465,7 @@ export class StreetJobs {
       r.hud.toast(ENDING[event.reason]);
       r.hud.showJobLine('');
       const aboard = this.run.vehicleId != null;
+      if (aboard) this.broken++;
       if (event.reason === 'canceled' || event.reason === 'expired') {
         if (aboard) this.lapse(event.reason, plan);
         return;

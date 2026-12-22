@@ -273,3 +273,14 @@ test('a job taken at the wheel of a wreck still lends you a car, and says why yo
   jobs.lend();
   assert.equal(jobs.lent, null);
 });
+
+test('a trip that breaks off also moves the complaints on, so the next try does not repeat them', () => {
+  const { r, jobs } = game([{ id: 'own:5', x: 0, z: 0 }]);
+  Object.assign(r.town, { atlas: { routeFor: () => null } });
+  jobs.lapse = () => {};
+  jobs.run = { plan: PLANS[0], stop: PLANS[0].stops[1], vehicleId: 'own:5' };
+  jobs.changed({ type: 'ended', reason: 'expired' });
+  jobs.run = { plan: PLANS[0], stop: PLANS[0].stops[0], vehicleId: null };
+  jobs.changed({ type: 'ended', reason: 'canceled' });
+  assert.equal(jobs.broken, 1, 'only the one with the rider aboard was heard');
+});
