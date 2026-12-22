@@ -2,6 +2,7 @@
 // paving, tree trunks and surveyed posts, and every drive is carried on to its road. It works from the finished town,
 // so it also holds for the buildings, fixtures and lots that were added after the tracing.
 import { SURFACE } from './config.js';
+import { NOT_STREETS, streetEdge } from './drive-direction.js';
 import { inside } from './kerb-parking.js';
 import { buildingPavements } from './pavement.js';
 
@@ -12,6 +13,8 @@ const TRUNK_ROOM = .6, POST_ROOM = .5; // half the side of the square left open 
 const STRIP_ROOM = .45; // from a trunk or post to the edge of a drive or front walk
 const LEAST = { drive: 2.3, walk: .8 }; // narrower than this is no drive, or no walk
 const VERGE = 4; // a drive's mouth is carried this far to its road
+const UNDER = .12; // a lot may reach this far under a road's edge before it is cut along it
+const JOINED = 1.2; // and is joined to it when no further than this from its edge
 
 /** The edges of a long outline, sorted into bands across it: a point then meets a handful of them, not hundreds. */
 const BAND = 3, banded = new WeakMap();
@@ -120,16 +123,39 @@ function slideOff(ring, laid) {
   });
 }
 
+/** Whether a ring reaches more than UNDER into the ribbon of one straight stretch of road. */
+function reachesInto(ring, [ax, az], [bx, bz], half) {
+  const l = Math.hypot(bx - ax, bz - az), deep = half - UNDER;
+  if (l < 1e-6) return false;
+  const dx = (bx - ax) / l, dz = (bz - az) / l;
+  let [px, pz] = ring.at(-1), t = (px - ax) * dx + (pz - az) * dz, d = (pz - az) * dx - (px - ax) * dz;
+  for ([px, pz] of ring) {
+    const u = t, e = d;
+    t = (px - ax) * dx + (pz - az) * dz; d = (pz - az) * dx - (px - ax) * dz;
+    if (t < 0 && u < 0 || t > l && u > l || d > deep && e > deep || d < -deep && e < -deep) continue;
+    // The part of this side of the ring that lies beside the stretch.
+    const at = s => e + (d - e) * (t === u ? 0 : Math.min(1, Math.max(0, (s - u) / (t - u)))), a = t === u ? e : at(Math.max(0, Math.min(l, u))), b = t === u ? d : at(Math.max(0, Math.min(l, t)));
+    if (a * b <= 0 || Math.min(Math.abs(a), Math.abs(b)) < deep) return true;
+  }
+  return false;
+}
+/** The roads' ribbons, as wide as they are drawn, wherever a piece reaches under them: the tracing went by a coarser map. */
+function* ribbons(piece) {
+  for (const [road, reach] of piece.roads) {
+    const pts = road.pts.slice(Math.max(0, reach[0] - 1), reach[1] + 3);
+    yield stripPolygon(pts, pts.map(() => road.width));
+  }
+}
+
 /** A lot, lane or sidewalk without the ground that is taken; null when hardly any of it is left. */
 function cutBack(piece) {
-  const { trunks, posts, walls, laid } = piece;
-  if (!trunks.length && !posts.length && !walls.length && !laid.length) return piece.row;
+  const { trunks, posts, walls, laid, roads } = piece;
+  if (!trunks.length && !posts.length && !walls.length && !laid.length && !roads.size) return piece.row;
   const row = { ...piece.row };
   for (const ring of laid) row.poly = slideOff(row.poly, ring);
-  const cuts = [...walls.map(wall => wall.ring), ...laid, ...trunks.map(p => square(...p, TRUNK_ROOM)), ...posts.map(p => square(...p, POST_ROOM))];
-  row.holes = [...(row.holes ?? []), ...cuts];
-  row.cuts = cuts.length; // the last ones, which may cross the rim and each other
-  if (walls.length || laid.length) {
+  const cuts = [...walls.map(wall => wall.ring), ...laid, ...ribbons(piece), ...trunks.map(p => square(...p, TRUNK_ROOM)), ...posts.map(p => square(...p, POST_ROOM))];
+  row.holes = [...(row.holes ?? []), ...cuts]; // these may cross the rim and each other
+  if (walls.length || laid.length || roads.size) {
     const [a, b, c, d] = piece.box, step = Math.max(.4, Math.sqrt((c - a) * (d - b)) / 12);
     let all = 0, left = 0;
     for (let x = a + step / 2; x < c; x += step) for (let z = b + step / 2; z < d; z += step)
@@ -147,7 +173,7 @@ function* along(path, widths, step) {
 }
 
 /** A house's traced drive or front walk, short of walls, clear of trunks and posts and joined to its road; or null. */
-function clearStrip(strip, world) {
+function clearStrip(strip, world, joined) {
   const { trunks, posts, walls, laid } = strip, least = LEAST[strip.use];
   let { path, widths } = strip.spec;
   if (laid.length) {
@@ -173,7 +199,10 @@ function clearStrip(strip, world) {
     if (most < least) return null;
     widths = widths.map(w => Math.min(w, most));
   }
-  if (strip.use === 'drive') path = reachRoad(path, world);
+  if (strip.use === 'drive') {
+    path = reachRoad(path, world);
+    if (!joined(path)) return null; // a drive from nowhere: the real way in is a lane the road map does not have
+  }
   return { ...strip.spec, path, widths };
 }
 
@@ -196,7 +225,7 @@ export function reachRoad(path, world) {
 export function clearPaving(world, rows, strips, mine) {
   const course = world.course;
   const taken = () => ({ trunks: [], posts: [], walls: [], laid: [] });
-  const pieces = rows.map(row => ({ row, poly: row.poly, holes: row.holes, box: boxOf(row.poly, .5), ...taken() }));
+  const pieces = rows.map(row => ({ row, poly: row.poly, holes: row.holes, box: boxOf(row.poly, .5), roads: new Map(), ...taken() }));
   const specs = strips.map(s => ({ ...s, box: boxOf(s.poly, STRIP_ROOM + .2), ...taken() }));
   const all = index([...pieces, ...specs]);
   const covers = (item, x, z, room) => item.spec || onPiece(x, z, item)
@@ -226,5 +255,21 @@ export function clearPaving(world, rows, strips, mine) {
     const walls = rim(b.poly, 1.2, .35);
     for (const item of found) if (item.spec || walls.some(([x, z]) => onPiece(x, z, item))) item.walls.push(wall);
   }
-  return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(s => clearStrip(s, world)) };
+  for (const road of course.roads ?? []) {
+    if (NOT_STREETS.has(road.kind) || !(road.pts?.length > 1)) continue;
+    for (let i = 0; i + 1 < road.pts.length; i++) for (const { poly, roads } of all.meeting(boxOf([road.pts[i], road.pts[i + 1]], road.width / 2))) {
+      if (!roads || !reachesInto(poly, road.pts[i], road.pts[i + 1], road.width / 2)) continue;
+      const reach = roads.get(road);
+      if (reach) reach[1] = i; else roads.set(road, [i, i]);
+    }
+  }
+  const edge = streetEdge(course.roads ?? []);
+  const joined = ([[x, z], [a, b]]) => {
+    if (edge([x, z]) <= JOINED) return true;
+    const l = Math.hypot(x - a, z - b) || 1, u = x + (x - a) / l * .5, v = z + (z - b) / l * .5;
+    let met = false;
+    all.at(u, v, item => { if (item.row && onPiece(u, v, item)) met = true; });
+    return met;
+  };
+  return { rows: pieces.map(cutBack).filter(Boolean), specs: specs.map(s => clearStrip(s, world, joined)) };
 }
