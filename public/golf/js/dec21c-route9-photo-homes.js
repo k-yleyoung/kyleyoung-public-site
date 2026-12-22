@@ -261,8 +261,8 @@ picture(5326, 'Chicago-Kansas City Expressway', [4745.95, 3729.58], [
   // Navy display home on its blocks beside the taupe one: blue shutters, a triple window, a white door and a raw timber stair
   // hung with bunting, taupe siding on the end gable.
   [2382083236, {
-    kind: 'house', from: 'commercial', extra: { front: -.0206, ...P.outline([-7.4, -4.3], [9.6, -4.3], [9.6, 4.5], [-7.4, 4.5]) }, parts: [P(-7.4, 9.6, -4.3, 4.5, 3.75, 5.3, 'gable', 'u')], style: siding('#444a50', '#8b8a84', '#dcddd8'), fit: { ...inside(P.raise(1.05, '#2c2a28', 'wood')), streetDetails: [front(P, 3.3, 5.6, 6.1, bunting)] },
-    add: [boards('left', 0, 1, 0, 2.6, '#a89f92', 'siding'), man(.557, 'left', '#eeeeea'), ...[.076, .265].map(u => shut(sash(u, .85, null, .9, 1.4), '#2c3f5e')), { ...three(.544, 2.85, .9, 1.4), shutters: '#2c3f5e' }, door(.715, white, .85), shut(pair(.871, 1.75, .9, 1.4), '#2c3f5e'), { ...porch(.629, .765, 1.6, 'none', 0, { railing: true, colour: '#9c8567', deckColour: '#9c8567', stepAt: .5 }) }],
+    kind: 'house', from: 'commercial', extra: { front: -.0206, ...P.outline([-7.4, -4.3], [9.6, -4.3], [9.6, 4.5], [-7.4, 4.5]) }, parts: [P(-7.4, 9.6, -4.3, 4.5, 3.75, 5.3, 'gable', 'u')], style: siding('#444a50', '#8b8a84', '#dcddd8'), fit: { ...inside(P.raise(1.05, '#2c2a28', 'wood')), blankFaces: ['left'], streetDetails: [front(P, 3.3, 5.6, 6.1, bunting), side(P, 'left', -7.42, -4.3, 4.5, (g, f) => { peakFace(3.62, 5.16, '#a89f92')(g, f); g.quad(f, 3.4, 1.1, .95, 2.1, .06, '#dcdcd6'); g.quad(f, 3.48, 1.14, .79, 2, .08, '#eeeeea'); })] },
+    add: [boards('left', 0, 1, 0, 2.6, '#a89f92', 'siding'), ...[.076, .265].map(u => shut(sash(u, .85, null, .9, 1.4), '#2c3f5e')), { ...three(.544, 2.85, .9, 1.4), shutters: '#2c3f5e' }, door(.715, white, .85), shut(pair(.871, 1.75, .9, 1.4), '#2c3f5e'), { ...porch(.629, .765, 1.6, 'none', 0, { railing: true, colour: '#9c8567', deckColour: '#9c8567', stepAt: .5 }) }],
   }, 5474],
 ]);
 P = lot(4731.41, 3762.72, -.0206, 228.35, 20, [4731.7, 3763.2]);
@@ -270,9 +270,9 @@ picture(5326, 'Chicago-Kansas City Expressway', [4745.95, 3729.58], [
   // White display home with black shutters and a charcoal roof, a wide timber deck with bunting at the black door, and the
   // dealer's tall double sign on a black post in front.
   [2354345650, {
-    kind: 'house', from: 'commercial', extra: { front: -.0206, ...P.outline([-7.4, -4.2], [11.4, -4.2], [11.4, 4.5], [-7.4, 4.5]) }, parts: [P(-7.4, 11.4, -4.2, 4.5, 3.6, 5.2, 'gable', 'u')], style: siding('#eceeee', '#5d5b5e', '#2f2f31'), fit: { ...inside(P.raise(.9, '#2c2a28', 'wood')), streetDetails: [front(P, 1.2, 4.6, 6.7, bunting), front(P, -5.2, -3, 6.4, (g, f) => {
+    kind: 'house', from: 'commercial', extra: { front: -.0206, ...P.outline([-7.4, -4.2], [11.4, -4.2], [11.4, 4.5], [-7.4, 4.5]) }, parts: [P(-7.4, 11.4, -4.2, 4.5, 3.6, 5.2, 'gable', 'u')], style: siding('#eceeee', '#5d5b5e', '#2f2f31'), fit: { ...inside(P.raise(.9, '#2c2a28', 'wood')), blankFaces: ['left'], streetDetails: [front(P, 1.2, 4.6, 6.7, bunting), side(P, 'left', -7.42, -4.2, 4.5, (g, f) => { g.quad(f, .75, .95, .95, 2.1, .03, '#c9cbcb'); g.quad(f, .82, .98, .81, 2.02, .05, '#e9ebeb'); }), front(P, -5.2, -3, 6.4, (g, f) => {
       const k = '#1f2733'; g.box(f, .95, 0, .28, 3.9, 0, .28, k, 'METAL', { back: true }); g.box(f, .35, 3.9, 1.5, 2.9, .1, .45, k, 'METAL', { back: true, bottom: true }); g.quad(f, .43, 5.1, 1.34, 1.6, .12, '#e6e2d8'); g.label(f, .5, 5.75, 1.2, .5, .14, 'Keehler', '#8a5f48'); g.quad(f, .62, 5.5, .95, .1, .13, '#8a5f48'); g.quad(f, .43, 4.55, 1.34, .48, .12, '#27382f'); g.label(f, .47, 4.62, 1.26, .34, .14, 'HOMESALES', '#cfe0c8'); g.quad(f, .43, 3.98, 1.34, .5, .12, '#c49a72'); })] },
-    add: [man(.483, 'left', '#eeeeea'), ...[.106, .309].map(u => shut(sash(u, .95, null, .85, 1.35), '#232527')), door(.487, '#2a2f2c', .5), shut(pair(.625, 1.55, .85, 1.35), '#232527'), ...[.835, .941].map(u => shut(sash(u, .95, null, .85, 1.35), '#232527')), { ...porch(.452, .644, 2.2, 'none', 0, { railing: true, colour: '#9c8567', deckColour: '#9c8567', stepAt: .55 }) }, { kind: 'lantern', u: .532, face: 'front', y: 2.1 }],
+    add: [ ...[.106, .309].map(u => shut(sash(u, .95, null, .85, 1.35), '#232527')), door(.487, '#2a2f2c', .5), shut(pair(.625, 1.55, .85, 1.35), '#232527'), ...[.835, .941].map(u => shut(sash(u, .95, null, .85, 1.35), '#232527')), { ...porch(.452, .644, 2.2, 'none', 0, { railing: true, colour: '#9c8567', deckColour: '#9c8567', stepAt: .55 }) }, { kind: 'lantern', u: .532, face: 'front', y: 2.1 }],
   }],
 ]);
 

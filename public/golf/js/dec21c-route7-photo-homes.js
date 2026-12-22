@@ -147,20 +147,6 @@ picture(5325, 'West Calhoun Street', [-191.78, 1549.97], [
 
 // ================================================= Highway 36 east, the home lot
 
-P = lot(4756.32, 3759.69, 3.2117, 227.8, 227.8, 24.75);
-Q = lot(4731.41, 3762.72, 3.2212, 228.23, 228.23, 22.25);
-picture(5326, 'Chicago-Kansas City Expressway', [4745.95, 3729.58], [
-  // Charcoal lap display home on blocks, grey roof: white sashes with navy shutters, a timber landing at the white door.
-  [2382083236, {
-    from: 'commercial', kind: 'house', extra: { front: 3.2117 }, parts: [P(-9.4, 9.4, -4.9, 4.9, 3.5, 5.3, 'gable', 'u')], style: siding('#55585a', '#8b8d88', trim), fit: base(.9, '#5f5b55', 'block'),
-    add: [...[.092, .3].map(u => shut(sash(u, 1, null, .9, 1.35, 'back'), '#2b3a55')), shut(three(.575, 2.9, .9, 1.35, 'back'), '#2b3a55'), door(.741, '#eceeee', .6, 'back'), shut(pair(.89, 1.8, .9, 1.35, 'back'), '#2b3a55'), porch(.69, .8, 1.6, 'none', 0, { face: 'back', railing: true, colour: '#a99a85', deckColour: '#a99a85', stepAt: .5 })],
-  }],
-  // White lap display home beside it, charcoal roof: dark sashes with navy shutters, a timber deck at the door.
-  [2354345650, {
-    from: 'commercial', kind: 'house', extra: { front: 3.2212 }, parts: [Q(-8.9, 8.4, -9, 2.3, 3.5, 5.6, 'gable', 'u'), Q(3.9, 8.4, 2.2, 9, 3.4, 4.6, 'gable', 'v')], style: siding('#eceded', '#6b6b6d', '#3a3c40'), fit: base(.9, '#5f5b55', 'block'),
-    add: [...[.1, .26, .66, .79, .92].map(u => framed(shut(sash(u, 1.1, null, .9, 1.3, 'back'), '#2b3a4d'), '#33363b')), framed(shut(pair(.51, 1.8, .9, 1.3, 'back'), '#2b3a4d'), '#33363b'), door(.39, '#33363b', .6, 'back'), porch(.34, .54, 2, 'none', 0, { face: 'back', railing: true, colour: '#a08d78', deckColour: '#a08d78', stepAt: .1 })],
-  }],
-]);
 empty(2326924251, 5326, 'bare gravel between the display homes', [4745.8, 3777.3]);
 
 // ================================================= Trenton Road
