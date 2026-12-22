@@ -92,8 +92,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
   lightingStart.then(value => { lightingSettled = { value }; });
   // Shader warm-up (program-warmup.js). The pipelines draw offscreen unless this tier draws directly (or WebGPU failed).
   let predicted = false;
-  const warmFor = offscreen => warmPrograms(renderer, scene, camera, {
-    offscreen, extra: [groundProgramBatch(view.terrain.tiles)], timeoutMs: PROGRAM_WAIT_MS,
+  // The last pass (the one the reveal waits for) also does the first frame's program set-up while the driver links.
+  const warmFor = (offscreen, useWhileWaiting = false) => warmPrograms(renderer, scene, camera, {
+    offscreen, extra: [groundProgramBatch(view.terrain.tiles)], timeoutMs: PROGRAM_WAIT_MS, useWhileWaiting,
   });
   try {
     onStage('Preparing streets and buildings…');
@@ -160,7 +161,9 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     });
     roam = new Roam({ world, scene, camera, renderer, view, input, hud: roamHud, touch, game, quality, tier, name: 'Guest' });
     // Second pass, while the frame pipeline finishes starting: what Roam added (player, vehicles, people, effects).
-    let warming = warmFor(predicted);
+    let warming = warmFor(predicted, true);
+    // While the driver links them, start the browser's audio, so the first key press (audio.js unlock) does not.
+    warmAudio();
     const attachLighting = lighting => {
       roam.lighting = lighting;
       prepareGroundPrograms(scene, view.terrain.tiles);
@@ -172,7 +175,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     addEventListener('resize', resize);
     resize();
     // The pipeline started otherwise than expected (or is still starting): the first frames draw to the canvas.
-    if (!!roam.lighting !== predicted) warming = warmFor(!!roam.lighting);
+    if (!!roam.lighting !== predicted) warming = warmFor(!!roam.lighting, true);
     // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
     const warm = await warming;
     performance.mark('cta:programs-ready', { detail: warm });
@@ -288,4 +291,20 @@ function warmClubTables() {
     puttPower(5);
   };
   setTimeout(next, 300);
+}
+
+/**
+ * The first AudioContext a page makes blocks it for about 0.2 s on a Mac (longer when it is busy) while the browser
+ * starts its audio and asks the output device; every later one takes about a millisecond. The game
+ * makes its context on the first key press or tap (audio.js unlock), which is when a player starts walking. Make and
+ * close one now, behind the loading screen. It stays silent: before a tap the browser keeps it suspended.
+ */
+function warmAudio() {
+  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    new Ctx().close()?.catch?.(() => {});
+  } catch {
+    // no audio device: the game's own unlock copes as before
+  }
 }
