@@ -43,6 +43,27 @@ test('Washington photo elevations follow the west edges, including both dated pa
   assert.ok(arch.ridge > 11.5 && arch.ridge < 12);
   assert.ok(arch.buf.mat.includes(MAT.STONE));
   assert.ok(photos.get(903212549).ridge > 14);
+  // Parapets measured on pictures 4541 and 4542, against the LiDAR peaks of 10.52, 11.21 and 15.56 m.
+  for (const [id, low, high] of [
+    [903212549, 15.4, 15.7],
+    [309186818, 10.2, 10.6],
+    [627900820, 10.2, 10.6],
+    [353727776, 11, 11.4],
+  ]) {
+    const { ridge } = photos.get(id);
+    assert.ok(ridge > low && ridge < high, id + ' parapet ' + ridge);
+  }
+  for (const [id, text] of [
+    [903212549, 'SIGNS'],
+    [903212549, 'Constitution - Tribune'],
+    [627900820, 'CAFE'],
+    [309186818, 'Friends'],
+    [191275640, 'CLOTHING'],
+    [47505043, 'Family Affair'],
+    [571892918, 'LAUHOFF'],
+    [353727776, 'HORSMAN LAW LLC'],
+  ])
+    assert.ok(photos.get(id).signs.some((s) => s.text === text), text);
 });
 
 test('courthouse sidewalk trees stay on the west walk, clear of lamps and buildings', () => {
