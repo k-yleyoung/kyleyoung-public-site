@@ -506,7 +506,8 @@ export function vehiclePaint(indoor = false, weather = null) {
       float carDist=length(vViewPosition);
       float carPx=length(fwidth(vPanel.xyz));
       vec3 point=cameraPosition-view*carDist;
-      float facing=clamp(dot(normal,eye),0.0,1.0);
+      // A smoothed normal can point away from a face that is plainly in view; that must not turn it into a mirror.
+      float facing=clamp(max(dot(normal,eye),.55*abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),eye))),0.0,1.0);
       float grazing=pow(1.0-facing,5.0);
       float cls=vFinish.x;
       bool lens=cls>=4.0 && cls<=7.0;

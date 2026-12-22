@@ -17,8 +17,8 @@ export const BLACK = [0.011, 0.014, 0.018], SATIN = [0.24, 0.26, 0.29], STEEL = 
 
 /** Finishes whose details the paint shader draws (vehicle-paint.js). */
 export const FINE = Object.freeze({ PAINT: 1, HEAD: 4, TAIL: 5, REVERSE: 6, STOP: 7, WHITE: 13, GRILLE: 14, PLATE: 15 });
-/** Lamp insides: old bulbs in fluted reflectors, projectors, light-guide outlines, stacked truck lamps. */
-export const LAMP = Object.freeze({ BULB: 0, PROJECTOR: 1, GUIDE: 2, STACK: 3 });
+/** Lamp insides: old bulbs in fluted reflectors, projectors, light-guide outlines, stacked truck lamps, round sealed beams. */
+export const LAMP = Object.freeze({ BULB: 0, PROJECTOR: 1, GUIDE: 2, STACK: 3, ROUND: 4 });
 /** Grille patterns: horizontal bars, fine mesh, slats, one bold bar. */
 export const GRILLE = Object.freeze({ BARS: 0, MESH: 1, SLATS: 2, EGG: 3, HOLE: 4 });
 /** Paint away from any shut line: [distance to the line, openness to the sky, -]. */
@@ -41,11 +41,11 @@ export const byHeight = (shell) => ({
  */
 function onBody(B, corners, rear) {
   const { shell } = B, deep = B.S.deep ?? 1.3;
-  return corners.map(([a, y]) => {
-    if (!rear && a < 0) return [shell.qz(a, y), y];
-    if (rear && a > deep) return [shell.qz(a, y), y];
-    return [shell.qx(a, y, rear), y];
-  });
+  const O = corners.map(([a, y]) => [(!rear && a < 0) || (rear && a > deep) ? shell.qz(a, y) : shell.qx(a, y, rear), y]);
+  if (!B.far) return O;
+  // Far off a part keeps to the one flat cell its inner edge is on.
+  const { Q } = B.net, mid = (O[0][0] + O[3][0]) / 2, i = rear ? Q.findLastIndex((q) => q < mid - 1e-3) : Q.findIndex((q) => q > mid + 1e-3);
+  return O.map(([q, y]) => [rear ? Math.max(q, Q[i]) : Math.min(q, Q[i]), y]);
 }
 /** Unit square to a quad with corners bottom-inner, bottom-outer, top-outer, top-inner; `sag` bows the lower and upper edges. */
 export const quadOf = ([a, b, c, d], [s0, s1] = [0, 0]) => (u, v) => {
@@ -72,12 +72,17 @@ export function lamp(B, corners, shade, finish, style, { rear = false, lift = .0
   const O = onBody(B, corners, rear), where = quadOf(O), look = { shade, finish };
   // Far off, two triangles a side standing clear of the skin.
   if (B.far) B.skin.patch(B.byY, where, 1, 1, look, { lift: .02 });
-  else B.skin.lay(B.net, O, look, { lift, detail: fine(sizeOf(B.byY, where), style) });
+  else {
+    // A lamp right across the car is one lens.
+    const size = sizeOf(B.byY, where), whole = corners[0][0] === 0;
+    B.skin.lay(B.net, O, look, { lift, detail: whole ? halved(fine([size[0] * 2, size[1]], style)) : fine(size, style) });
+  }
 }
 
 /** An opening in the nose: bars, mesh or slats over a dark hole. Corners as for `lamp`, from the centre line out. */
 export function grille(B, corners, style, { rear = false, both = false, shade = MESH } = {}) {
   const O = onBody(B, corners, rear), size = sizeOf(B.byY, quadOf(O));
+  if (B.far) { B.skin.patch(B.byY, quadOf(O), 1, 1, { shade }, { lift: .012 }); return; }
   B.skin.lay(B.net, O, { shade, finish: FINE.GRILLE }, { lift: B.near ? .003 : .005, detail: both ? fine(size, style) : halved(fine([size[0] * 2, size[1]], style)) });
 }
 
@@ -107,6 +112,11 @@ export function shutLine(B, net, path, n, across, { both = true, tag = null, fin
 export function arch(B, za, R, ya, low, n) {
   const { shell, skin } = B, edge = [], y0 = low + .01;
   const at = (z, y) => shell.at(shell.qz(z, y), Math.max(0, shell.v(shell.qz(z, y), y)), [0, 0, 0]);
+  if (B.far) { // a dark wall just inside the skin, the wheel standing through it
+    const x = Math.min(...[-R - .04, 0, R + .04].map((d) => at(za + d, ya + R * .5)[0])) - .05, v = (z, y) => ({ p: [x, y, z], n: [1, 0, 0] });
+    skin.grid([[v(za - R - .04, y0), v(za - R - .04, ya + R + .04)], [v(za + R + .04, y0), v(za + R + .04, ya + R + .04)]], { shade: LINER });
+    return;
+  }
   const ring = [[za - R, y0], ...Array.from({ length: n + 1 }, (_, k) => {
     const t = Math.PI * k / n;
     return [za - R * Math.cos(t), ya + R * Math.sin(t)];

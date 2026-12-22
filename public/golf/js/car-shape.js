@@ -68,6 +68,7 @@ export class Shell {
     this.lipF = d.lipF ?? 1; this.lipR = d.lipR ?? 1;
     this.turn = d.turn ?? 1.25; this.sinTurn = Math.sin(this.turn);
     this.swell = d.swell ?? [];
+    this.wide = this.half(0);
     this.atV = (q, v, out) => this.at(q, v, out);
     this.qa = [0, 0, 0];
   }
@@ -79,6 +80,15 @@ export class Shell {
     if (q < 1) return this.zA - (this.zA - this.z0) * Math.cos(q * HALF) ** this.eF;
     if (q <= 2) return lerp(this.zA, this.zB, q - 1);
     return this.zB + (this.z1 - this.zB) * Math.cos((3 - q) * HALF) ** this.eR;
+  }
+  /**
+   * Way round the outline to q in metres, from the nose's middle. Unlike q this runs evenly along every straight cell
+   * between two columns, so parts are laid out by it.
+   */
+  way(q) {
+    const X = this.wide;
+    if (q < 1) return X * Math.max(0, Math.sin(q * HALF)) ** this.eF + this.refZ(q);
+    return q <= 2 ? X + this.refZ(q) : 2 * X - X * Math.max(0, Math.sin((3 - q) * HALF)) ** this.eR + this.refZ(q);
   }
   /** Height where the shoulder starts to turn in. */
   foot(z) { return this.edge(z) - this.ry(z) * this.sinTurn; }
@@ -311,12 +321,12 @@ export class Skin {
     return P;
   }
   /**
-   * Lay a quad on a panel already written: `net` is that panel's vertices P and their surface coordinates A, C. The
-   * quad O is cut along the panel's own triangles, so it lies on them exactly and can never sink in. `detail(u, v)`
+   * Lay a quad on a panel already written: `net` is that panel's vertices P, their coordinates A, C and `way`, which
+   * turns a surface coordinate into A's. The quad O is cut along the panel's own triangles, so it lies on them exactly and can never sink in. `detail(u, v)`
    * gives the shader's details from the place in the quad.
    */
-  lay(net, O, look, { lift = .003, both = true, detail = null } = {}) {
-    const { P, A, C } = net;
+  lay(net, corners, look, { lift = .003, both = true, detail = null } = {}) {
+    const { P, A, C, way } = net, O = corners.map(([a, b]) => [way(a), b]);
     let area = 0;
     for (let k = 0; k < 4; k++) { const [x0, y0] = O[k], [x1, y1] = O[(k + 1) % 4]; area += x0 * y1 - x1 * y0; }
     const turn = area < 0 ? -1 : 1;

@@ -548,35 +548,65 @@ export class TapeView {
       t.radio.sync(id, true);
       t.hud.showNotice(id === 'off' ? 'Car radio off' : PROGRAMS[id].title, 2.5);
     };
-    const content = [];
-    for (const [id, s] of Object.entries(PROGRAMS)) {
-      const allowed = canTuneRadio(id, state.tape);
-      content.push(
-        h(
-          'article',
-          { class: 'town-row' },
-          h(
-            'div',
-            {},
-            h('strong', { text: s.title }),
-            line(allowed ? s.detail : 'Record this edition of The Washington Street Tape to unlock it.')
-          ),
-          button(
-            !allowed ? 'Locked' : id === state.radio ? 'Tuned' : 'Tune in',
-            () => choose(id),
-            !allowed,
-            id === state.radio
-          )
-        )
-      );
-    }
-    if (t.radio.blocked) content.push(status('Playback stopped. Tune the station again to retry.'));
-    content.push(
-      row(
-        button('Radio off', () => choose('off')),
-        button('Back to driving', () => t.close())
-      )
-    );
-    t.show('Car radio', content, 'Washington Street');
+    // GTA V radio wheel: station badges sit around a dark ring, the focused station owns the
+    // cyan-ringed centre badge, and the tuned station is marked in the ring.
+    const stations = [
+      { id: 'off', name: 'Radio Off', title: 'Radio Off', detail: 'Silence the car radio.', badge: 'OFF', mark: 'SILENT' },
+      ...Object.entries(PROGRAMS).map(([id, s]) => ({
+        id, name: s.name, title: s.title, detail: s.detail,
+        badge: id === 'county' ? 'CL' : id === 'supper' ? 'TT·A' : 'TT·B',
+        mark: id === 'county' ? '96.5' : id === 'supper' ? 'SIDE A' : 'SIDE B',
+      })),
+    ].map((s) => ({ ...s, allowed: canTuneRadio(s.id, state.tape) }));
+    let preview = stations.find((s) => s.id === state.radio) ?? stations[0];
+    const centre = h('div', { class: 'gta-radio-centre', 'aria-live': 'polite' });
+    const badges = new Map();
+    const paintCentre = () => {
+      centre.replaceChildren(
+        h('div', { class: 'gta-radio-bigbadge', 'aria-hidden': 'true' }, h('b', { text: preview.badge }), h('small', { text: preview.mark })),
+        h('strong', { text: preview.title }),
+        h('span', { text: `${preview.name} · ${preview.allowed ? preview.detail : 'Locked — record The Washington Street Tape to unlock.'}` }),
+        h('em', { text: state.radio === preview.id ? 'Tuned' : 'Click or press Enter to tune in' }));
+      for (const [id, b] of badges) {
+        b.classList.toggle('preview', id === preview.id);
+        b.classList.toggle('tuned', id === state.radio);
+      }
+    };
+    const stage = h('div', { class: 'gta-radio-stage' });
+    stations.forEach((s, i) => {
+      const a = ((i / stations.length) * 360 * Math.PI) / 180;
+      const b = h('button', {
+        type: 'button',
+        class: `gta-station${s.allowed ? '' : ' locked'}${s.id === state.radio ? ' tuned' : ''}`,
+        style: `--x:${(50 + Math.sin(a) * 33).toFixed(2)}%;--y:${(50 - Math.cos(a) * 33).toFixed(2)}%`,
+        'data-station': s.id,
+        'aria-label': `${s.allowed ? '' : 'Locked: '}${s.name} — ${s.title}`,
+        onclick: () => { if (s.allowed) choose(s.id); },
+        onpointerenter: () => { preview = s; paintCentre(); },
+        onfocus: () => { preview = s; paintCentre(); },
+      }, h('span', { class: 'gta-station-badge', 'aria-hidden': 'true' }, h('b', { text: s.badge }), h('small', { text: s.mark })),
+      h('span', { class: 'gta-station-name', text: s.name }),
+      s.allowed ? null : h('span', { class: 'gta-station-lock', text: 'Locked' }));
+      badges.set(s.id, b);
+      stage.append(b);
+    });
+    stage.append(centre);
+    paintCentre();
+    const wheel = h('section', { class: 'gta-radio', role: 'dialog', 'aria-label': 'Car radio wheel' },
+      h('header', { class: 'gta-radio-head' },
+        h('p', { text: 'Washington Street · Car radio' }),
+        h('h1', { text: 'Radio wheel' })),
+      stage,
+      t.radio.blocked ? h('p', { class: 'gta-radio-status', role: 'status', text: 'Playback stopped. Tune the station again to retry.' }) : null,
+      h('div', { class: 'gta-radio-foot' },
+        h('button', { type: 'button', class: 'btn', text: 'Radio off', onclick: () => choose('off') }),
+        h('button', { type: 'button', class: 'btn primary', text: 'Back to driving', onclick: () => t.close() }),
+        h('span', { class: 'gta-radio-keys' }, h('kbd', { text: 'T' }), 'Open', h('kbd', { text: 'Esc' }), 'Back')));
+    t.clearPreview();
+    t.tapeView.dispose();
+    t.modal();
+    t.panel = wheel;
+    t.hud.open(wheel);
+    wheel.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   }
 }

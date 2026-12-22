@@ -18,6 +18,11 @@ const SPIRE_H = 52;
 const PLAZA_W = 54;
 const PLAZA_D = 42;
 const APRON = 68;
+export const WTC_NORTH = NORTH;
+export const WTC_SOUTH = SOUTH;
+export const WTC_HALF = HALF;
+export const WTC_HEIGHTS = Object.freeze({ north: NORTH_H, south: SOUTH_H });
+export const WTC_PLAZA = Object.freeze({ width: PLAZA_W, depth: PLAZA_D });
 
 function chamferPoly(cx, cz, h = HALF, c = CHAMFER) {
   return [
@@ -155,40 +160,48 @@ function buildComplex(base, low, world) {
   const roofDark = lambert(0x35393e);
   const spireMat = phong(0xe2e6eb, 0xffffff, 85);
 
-  const columns = []; // [x, y, z, sx, sy, sz]
-  const addCol = (x, y, z, sx, sy, sz) => columns.push([x, y, z, sx, sy, sz]);
   const beacons = [];
+  const towers = {};
 
   for (const [cx, cz, height, north] of [[NORTH[0], NORTH[1], NORTH_H, true], [SOUTH[0], SOUTH[1], SOUTH_H, false]]) {
+    const key = north ? 'north' : 'south';
+    const tower = new THREE.Group();
+    tower.name = 'wtc-' + key;
+    tower.userData = { tower: key, cx, cz, height, base, half: HALF };
+    towers[key] = tower;
+    g.add(tower);
+    const columns = []; // [x, y, z, sx, sy, sz] per tower so either can fall alone
+    const addCol = (x, y, z, sx, sy, sz) => columns.push([x, y, z, sx, sy, sz]);
+
     const core = new THREE.Mesh(towerCoreGeo(height - 0.8, HALF * 2 - 0.6, CHAMFER), glass);
     core.position.set(cx, base, cz);
     core.castShadow = true;
     core.receiveShadow = true;
-    g.add(core);
+    tower.add(core);
 
     // Warm cathedral lobby glow behind the 18m Gothic arch colonnade
     const lobby = new THREE.Mesh(towerCoreGeo(15.5, HALF * 2 - 1.4, CHAMFER), lobbyGlow);
     lobby.position.set(cx, base + 0.5, cz);
-    g.add(lobby);
+    tower.add(lobby);
 
     // Two authentic dark mechanical equipment bands + rooftop crown mechanical/restaurant band
     for (const frac of [0.39, 0.72]) {
       const band = new THREE.Mesh(towerCoreGeo(7.5, HALF * 2 + 0.25, CHAMFER), mechBand);
       band.position.set(cx, base + height * frac, cz);
-      g.add(band);
+      tower.add(band);
     }
     if (north) {
       // Windows on the World warm illuminated upper restaurant floor band
       const wotw = new THREE.Mesh(towerCoreGeo(4.8, HALF * 2 - 0.2, CHAMFER), lobbyGlow);
       wotw.position.set(cx, base + height - 12, cz);
-      g.add(wotw);
+      tower.add(wotw);
     }
 
     // Parapet hat & rooftop slab
     const roof = new THREE.Mesh(towerCoreGeo(0.9, HALF * 2 + 0.4, CHAMFER), roofDark);
     roof.position.set(cx, base + height - 0.9, cz);
     roof.receiveShadow = true;
-    g.add(roof);
+    tower.add(roof);
 
     // Perimeter columns: 15 tight vertical silver pinstripes per face + 7 Gothic Vierendeel lobby arches
     const nCols = 15, span = HALF * 2 - 3.6;
@@ -232,7 +245,7 @@ function buildComplex(base, low, world) {
       const tipLight = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
       tipLight.position.set(cx, base + height + SPIRE_H + 3.2, cz);
       beacons.push(tipLight);
-      g.add(ped, collar, mast1, mast2, redRing, tipLight);
+      tower.add(ped, collar, mast1, mast2, redRing, tipLight);
     } else {
       // South Tower (2 WTC): Top of the World Observation Deck + painted H Helipad + corner beacons
       const obs = new THREE.Mesh(new THREE.RingGeometry(10.5, 13.8, 4), lambert(0x888d94, { side: THREE.DoubleSide }));
@@ -245,33 +258,34 @@ function buildComplex(base, low, world) {
       for (const sx of [-2.2, 2.2]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, 6.2), barMat);
         leg.position.set(cx + sx, base + height + 0.11, cz);
-        g.add(leg);
+        tower.add(leg);
       }
       const cross = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.06, 0.9), barMat);
       cross.position.set(cx, base + height + 0.11, cz);
-      g.add(obs, circle, cross);
+      tower.add(obs, circle, cross);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
         b.position.set(cx + sx * (HALF - 1.2), base + height + 0.6, cz + sz * (HALF - 1.2));
         beacons.push(b);
-        g.add(b);
+        tower.add(b);
       }
     }
-  }
 
-  // Batch ALL silver exterior mullions & Gothic arch columns into a SINGLE InstancedMesh draw call!
-  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), columnMat, columns.length);
-  inst.castShadow = true;
-  inst.receiveShadow = true;
-  inst.name = 'wtc-columns';
-  for (let i = 0; i < columns.length; i++) {
-    const [x, y, z, sx, sy, sz] = columns[i];
-    m4.compose(p3.set(x, y, z), q4, s3.set(sx, sy, sz));
-    inst.setMatrixAt(i, m4);
+    // Batch this tower's silver exterior mullions & Gothic arch columns into one InstancedMesh draw call.
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), columnMat, columns.length);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.name = 'wtc-columns-' + key;
+    for (let i = 0; i < columns.length; i++) {
+      const [x, y, z, sx, sy, sz] = columns[i];
+      m4.compose(p3.set(x, y, z), q4, s3.set(sx, sy, sz));
+      inst.setMatrixAt(i, m4);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    tower.add(inst);
   }
-  inst.instanceMatrix.needsUpdate = true;
-  g.add(inst);
   g.userData.beacons = beacons;
+  g.userData.towers = towers;
   return g;
 }
 

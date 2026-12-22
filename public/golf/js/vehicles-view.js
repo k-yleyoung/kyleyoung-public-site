@@ -17,8 +17,8 @@ import { markDoorGlass } from './car-theft-glass.js';
 import { seatDriver } from './car-driver.js';
 import { uploadPrefix } from './upload-prefix.js';
 
-/** Models last built about twenty years ago (car-body.js): their paint has aged. */
-const OLD_MODELS = new Set(['sedan2000', 'extcab']);
+/** Models last built about twenty years ago (car-models.js): their paint has aged. */
+const OLD_MODELS = new Set(['sedan2000']);
 /** A car's own number from its id, 1/255 to 1: its dirt, paint type, seat trim and plate. 0 (no id) leaves these to its colour. */
 function carSeed(id) {
   if (id === undefined || id === null) return 0;
@@ -812,7 +812,7 @@ function deliveryTruck(m) {
  * then scaled to the simulation's footprint. wheels: [x, z, radius, width, steers];
  * glows: [x, y, z, w, h, d, type]; seats: hip points, driver first; smoke: engine point.
  */
-// The Meridian's narrow waist opens into rear haunches around the driven wheels.
+// The Ferrari Roma's narrow waist opens into rear haunches around the driven wheels.
 // Keep glass, bodywork, lights and aero surfaces in the single chassis batch.
 const GT = {
   sections: [
@@ -929,7 +929,7 @@ function grandTourer(m) {
   faceStrip(m,-.145,.145,.797,.821,2.175,STOP_LENS,1);
 }
 
-// Coachbuilt Vesper Twelve. The dark rear mask flows from the intake to the
+// Coachbuilt Aston Martin DB12. The dark rear mask flows from the intake to the
 // tail. Silver piping follows the actual shoulder profile instead of a decal.
 function vesperBody(m) {
   const body = {

@@ -31,6 +31,7 @@ const wrap = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
 const THEMES = {
   rail: { a: 0x7a1426, b: 0xc9a45a, c: 0x2a0f14, d: 0xe8dcc4, e: 0x5b2a1e, f: 0x3d0d1a },
   glow: { a: 0x6a2bd9, b: 0x19c9d8, c: 0x14121f, d: 0xf2f0fa, e: 0xe0268f, f: 0x2b2350 },
+  gilt: { a: 0x145c3a, b: 0xd9b45a, c: 0x2a2114, d: 0xf5e6c0, e: 0x7a5a1e, f: 0x0b2a1e },
 };
 // The cast in night-patrons.js order: eight booth guests in couples (she, he), the bartender, the DJ,
 // the two on the dance floor. skin and hair: people.js LOOKS indices; top: a theme key.
@@ -46,6 +47,7 @@ const PATRONS = [
 const PERFORMERS = {
   rail: [{ skin: 1, hair: 2, tint: 0x8e0f1c }, { skin: 3, hair: 0, tint: 0xc9a46a }, { skin: 0, hair: 0, tint: 0x0f4a34 }],
   glow: [{ skin: 4, hair: 3, tint: 0x5b1fa8 }, { skin: 0, hair: 3, tint: 0xe0208a }, { skin: 2, hair: 0, tint: 0x0fb4d0 }],
+  gilt: [{ skin: 3, hair: 1, tint: 0x145c3a }, { skin: 1, hair: 0, tint: 0xd9b45a }, { skin: 0, hair: 2, tint: 0x2a2114 }],
 };
 
 /**
@@ -191,7 +193,7 @@ function djPose(p, e, t, beat) {
 export class ClubPeople {
   /**
    * @param {object} club InteriorFray's club state: `rig` (night-patrons.js), `revue` (revue.js), `people`
-   *   (their crowd persons, interior-panic.js), `venue` ('rail' | 'glow')
+   *   (their crowd persons, interior-panic.js), `venue` ('rail' | 'glow' | 'gilt')
    * @param {object} env the interior's env (floorAt)
    */
   constructor(club, env) {

@@ -120,6 +120,13 @@ export const CAR_LENS_GLSL = /* glsl */ `
         tone = vec3(.012) + vec3(.48, .5, .52) * guide + vec3(.045, .055, .07) * pane;
         shine = .05 + .7 * lip + pane * (.14 + .4 * smoothstep(.2, 1.0, q.y / s));
         light = .14 + guide * 1.7 + pane * 2.7;
+      } else if (style > 3.5) { // round, with a ring of light in a black surround
+        float R2 = min(h.x, h.y) * .95, r = length(p), in_ = carCover(r - R2, px), ring = carCover(abs(r - R2 * .86) - .005, px);
+        vec2 eye = abs(p) - vec2(0.0, R2 * .36);
+        float pane = carCover(length(eye * vec2(.62, 1.0)) - R2 * .27, px), cut = .5 + .5 * cos(atan(p.y, p.x) * 24.0);
+        tone = mix(vec3(.012), vec3(.05), in_) + vec3(.42, .44, .46) * ring * in_ + vec3(.04, .05, .06) * pane;
+        shine = in_ * (.16 + .34 * cut * (1.0 - pane) + .3 * pane);
+        light = in_ * (.3 + 2.6 * pane + 1.6 * ring);
       } else { // two lamps one over the other inside a bright C, amber at the outer edge
         float half_ = h.y * .5, row = p.y > 0.0 ? 1.0 : -1.0;
         vec2 q = vec2(p.x + h.x * .1, p.y - row * half_);

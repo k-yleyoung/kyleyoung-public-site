@@ -1,6 +1,7 @@
 // Road vehicles at real-world size, described by a few curves each and drawn from one smooth surface (car-shape.js):
 // rounded noses and tails, cut wheel arches with liners, shut lines and hinged doors, tagged glass panes and generic
-// fascias with no badges or logos. Parts are laid on in car-parts.js; the paint shader draws their fine detail.
+// fascias. Each body follows the proportions, lamps and grille of the real car it is named after (car-models.js), drawn
+// from our own curves and without badges. Parts are laid on in car-parts.js; the paint shader draws their fine detail.
 // Model space is metres with x right, y up and the nose towards -z, ground at y = 0.
 // Each body is built at a level of detail: 'open' (near, with cabin and door linings), 'near', 'mid' or 'far'.
 import { ROOF_PANE, LIVERY_WHITE } from './fleet-detail.js';
@@ -36,7 +37,8 @@ const SIDE_ROWS = [0, .07, .16, .36, .58, .73, .82, 1];
 
 /** Plan coordinates round a superellipse corner, spaced by how far the skin has turned. */
 function corner(e, angles) {
-  return angles.map((a) => (a <= 0 ? 0 : Math.atan(Math.tan(a * Math.PI / 180) ** (1 / (2 - e))) / (Math.PI / 2)));
+  // A tight corner needs a column where the flank starts too, or its turn smears along the side.
+  return (e < .45 ? [...angles, 90] : angles).map((a) => (a <= 0 ? 0 : Math.atan(Math.tan(a * Math.PI / 180) ** (1 / (2 - e))) / (Math.PI / 2)));
 }
 const TURNS = { near: [0, 13, 27, 42, 57, 72], mid: [0, 24, 48, 70], far: [0, 45] };
 
@@ -106,8 +108,8 @@ function skinShell(B, shell, cols, look) {
     return col;
   });
   // Its vertices with their plan coordinate and height, for parts to be laid on.
-  B.net = { P, A: cols.map((c) => c.q), C: P.map((col) => col.map((v) => v.p[1])) };
-  skin.grid(P, (i, j) => look((cols[i].q + cols[i + 1].q) / 2, (cols[i].z + cols[i + 1].z) / 2, j < rows.length - 1 ? rows[j] : 7, i));
+  B.net = { P, Q: cols.map((c) => c.q), way: (q) => shell.way(q), A: cols.map((c) => shell.way(c.q)), C: P.map((col) => col.map((v) => v.p[1])) };
+  skin.grid(P, (i, j) => look((cols[i].q + cols[i + 1].q) / 2, (cols[i].z + cols[i + 1].z) / 2, j < rows.length - 1 ? rows[j] + (B.far ? 1 : 0) : 7, i)); // a coarse row takes the shade from its middle
   return P;
 }
 
@@ -127,7 +129,7 @@ function topSkin(B, cols) {
   const fs = near ? [0, .1, .34, .66, 1] : far ? [0, 1] : [0, .4, 1];
   const lidGrid = (lid, list, look) => {
     const P = list.map((c) => fs.map((f) => ({ p: lid.at(c.q, f, [0, 0, 0]), n: lid.normal(c.q, f), e: PLAIN })));
-    lid.net = { P, A: list.map((c) => c.q), C: P.map(() => fs) };
+    lid.net = { P, way: (q) => shell.way(q), A: list.map((c) => shell.way(c.q)), C: P.map(() => fs) };
     skin.grid(P, look);
   };
   const qh = shell.qz(S.hood.end, shell.edge(S.hood.end)), qd = S.deck ? shell.qz(S.deck.start, shell.edge(S.deck.start)) : 3;
@@ -192,7 +194,7 @@ function greenhouse(B) {
   } else for (const q of [...corner(cab.loops[0].eR, near ? [66, 45, 24] : far ? [45] : [55, 30]).map((a) => 3 - a), 3]) to(q, q, { is: 'pillar' });
   const ts = near ? [0, .05, .5, .94, 1, 1.5, 2] : [0, 1, 2];
   const P = lines.map(([sb, st]) => ts.map((t) => { const s = lerp(sb, st, Math.min(t, 1)); return { p: cab.at(s, t, [0, 0, 0]), n: cab.normal(s, t), e: PLAIN }; }));
-  const post = S.post ?? BLACK, painted = { shade: body, finish: paintOf(body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
+  const post = S.post ?? BLACK, painted = { shade: S.pillar ?? body, finish: paintOf(S.pillar ?? body) }, top = { shade: roof, finish: paintOf(roof) }, dark = { shade: BLACK };
   skin.grid(P, (i, j) => {
     const k = kinds[i], t = (ts[j] + ts[j + 1]) / 2, tag = k.door && t < 1 ? B.doors[k.door - 1]?.tag ?? null : null;
     if (t > 1) return top;
@@ -264,7 +266,14 @@ function shutLines(B) {
       flat ? [0, 1] : (u) => { const h = lerp(y0, y1, u), x = lerp(x0, x1, u); return [(shell.qx(x + .01, h, true) - shell.qx(x - .01, h, true)) / .02, 0]; });
   }
   if (!near) return;
-  for (const { z0, z1 } of B.doors) shutLine(B, B.net, (u) => { const z = lerp(z0, z1, u), low = shell.low(z), h = low + (shell.foot(z) - low) * .07; return [shell.qz(z, h), Math.max(h, archAt(S, z) + .004)]; }, 3, [0, -1], { one: 1, shade: S.rocker ?? PAINT, finish: S.rocker ? 0 : FINE.PAINT });
+  for (const door of B.doors) {
+    let { z0, z1 } = door;
+    for (const [za, R] of S.arches) { // the door stops at a wheel arch it reaches into
+      if (z1 > za - R && z0 < za - R) z1 = za - R;
+      else if (z0 < za + R && z1 > za + R) z0 = za + R;
+    }
+    shutLine(B, B.net, (u) => { const z = lerp(z0, z1, u), low = shell.low(z), h = low + (shell.foot(z) - low) * .07; return [shell.qz(z, h), h]; }, 3, [0, -1], { one: 1, shade: S.rocker ?? PAINT, finish: S.rocker ? 0 : FINE.PAINT });
+  }
   if (L.fuel) {
     const [z, h] = L.fuel, r = .085;
     shutLine(B, B.net, (u) => { const a = u * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), g = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -.2; const yy = h + r * s * g * .8; return [shell.qz(z + r * c * g, yy), yy]; }, 12,
@@ -280,13 +289,14 @@ const archAt = (S, z) => {
 function dress(B) {
   const { S, shell, near, far } = B, F = S.face;
   for (const h of far ? F.head.slice(0, 1) : F.head) lamp(B, h.at, HEAD, FINE.HEAD, h.style);
+  for (const g of far ? F.grilles.filter((k) => !k.both).slice(0, 2) : F.grilles) grille(B, g.at, g.style, { both: g.both, shade: g.shade });
   if (!far) {
-    for (const g of F.grilles) grille(B, g.at, g.style, { both: g.both, shade: g.shade });
     for (const p of F.plates ?? []) plate(B, p.at, p.shade, p);
     licence(B, false, F.licence[0]);
   }
   if (!S.bed) tailLamps(B);
   if (F.stop) stopLamp(B, F.stop);
+  F.outline?.(B);
   sideParts(B, F);
   if (far) return;
   if (F.licence[1]) licence(B, true, F.licence[1], { out: F.licence[2] ?? .012 });
@@ -389,9 +399,10 @@ function buildBody(B) {
     if (S.flare) flare(B, za, R, ya, shell.low(za), n, S.flare);
   }
   // Floor pan.
+  if (far) return cols;
   const under = cols.filter((c, i) => i % (B.near ? 3 : 2) === 0 || i === cols.length - 1).map((c) => { const p = shell.at(c.q, 0, [0, 0, 0]); return [{ p, n: [0, -1, 0] }, { p: [0, p[1], p[2]], n: [0, -1, 0] }]; });
   B.skin.grid(under, { shade: UNDER });
-  if (!far) shutLines(B);
+  shutLines(B);
   if (B.open) openDoors(B, cols);
   return cols;
 }
@@ -434,34 +445,33 @@ export function buildCarBody(m, name, lod = 'near') {
 
 const FLANK = [[0, .06], [.06, .022], [.14, .004], [.36, .02], [.6, .008], [.73, 0], [.82, .006], [1, .032]];
 const FLANK_OLD = [[0, .045], [.1, .014], [.4, .001], [.62, 0], [.8, .008], [1, .034]];
-const CORNER_LAMP = { n: 6 };
 
-// Modern (2015-2023) sedans: a low, sloping hood, a laid-back windscreen running into a fastback roof, a short high
-// deck, rounded corners in plan, wheels filling tight arches, slim swept lamps and a small upper grille.
+// Honda Civic sedan (2025): a long level hood, the windscreen set well back, one straight line from lamp to lamp, a
+// slim slot between flat lamps over a wide mesh mouth, and wide tail lamps with a bent light line.
 const COMPACT = {
   name: 'compact', kind: 'car', L: 4.63, W: 1.8, H: 1.435,
   axles: [-1.39, 1.31], arch: { r: .35, y: .33, out: .012 }, tyre: { r: .318, w: .225 }, wheelStyle: 'split',
   plan: { zA: -1.2, zB: 1.2, nF: 2.5, nR: 2.7 }, half: .888,
   low: [[-2.31, .2], [-1.8, .172], [-1, .165], [1, .17], [1.8, .2], [2.31, .27]],
-  edge: [[-2.31, .69], [-2.05, .75], [-1.6, .82], [-1.2, .865], [-.8, .9], [.2, .935], [1, .965], [1.5, .985], [2, .988], [2.31, .972]],
+  edge: [[-2.31, .705], [-2.05, .775], [-1.6, .845], [-1.2, .885], [-.8, .912], [.2, .942], [1, .966], [1.5, .984], [2, .986], [2.31, .968]],
   side: FLANK,
   nose: [[.18, .13], [.25, .045], [.36, .008], [.46, 0], [.56, .014], [.65, .04], [.72, .08]],
   tail: [[.24, .16], [.33, .06], [.46, .01], [.58, 0], [.7, .012], [.84, .045], [.95, .06]],
   round: [[[-2.31, .06], [-1.6, .08], [-.9, .06], [-.6, .035], [1, .035], [1.5, .06], [2.31, .05]], [[-2.31, .05], [-1.6, .06], [-.7, .035], [1, .035], [1.6, .05], [2.31, .045]]],
-  hood: { end: -.8, sweep: .22, crown: [[-2.31, 0], [-2.1, .025], [-1.7, .042], [-1, .046]], dome: (x) => .014 * smooth(.62, .46, x) },
+  hood: { end: -.76, sweep: .2, crown: [[-2.31, 0], [-2.1, .022], [-1.7, .034], [-1, .04]], dome: (x) => .014 * smooth(.62, .46, x) },
   deck: { start: 1.3, centre: 1.6, crown: [[1.2, .03], [1.7, .035], [2.1, .026], [2.31, 0]] },
   cab: {
     ledge: .028,
-    base: { z0: -1.02, zA: -.52, zB: 1.12, z1: 1.68, nF: 2.7, nR: 2.7 },
+    base: { z0: -.97, zA: -.48, zB: 1.12, z1: 1.72, nF: 2.7, nR: 2.7 },
     top: { z0: -.2, zA: .04, zB: .6, z1: .95, nF: 2.8, nR: 2.8, half: [[0, .6], [.6, .585]], y: [[-.2, 1.352], [.15, 1.382], [.6, 1.358], [.95, 1.292]] },
     roof: { z0: -.11, zA: .12, zB: .54, z1: .85, nF: 2.8, nR: 2.8, half: [[0, .535], [.6, .52]], y: [[-.11, 1.386], [.2, 1.412], [.55, 1.394], [.85, 1.34]] },
     crest: [[-.11, 1.386], [.12, 1.424], [.32, 1.435], [.58, 1.42], [.85, 1.34]],
   },
   glass: {
     screen: .82, back: 2.24,
-    panes: [{ pane: 'front', door: 1, a: [-.6, -.005], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.84, .68] }, { pane: 'quarter', a: [.89, .725], b: [1.1, .79] }],
+    panes: [{ pane: 'front', door: 1, a: [-.56, .0], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.84, .68] }, { pane: 'quarter', a: [.89, .725], b: [1.12, .8] }],
   },
-  doors: [-.82, .2, 1],
+  doors: [-.79, .2, 1],
   front: { rows: [.235, .32, .42, .52, .59, .645], shade: { 0: BLACK }, to: .95 },
   rear: { rows: [.33, .42, .55, .68, .8, .88], shade: { 0: BLACK }, to: .9 },
   sunroof: [.02, .5],
@@ -471,13 +481,13 @@ const COMPACT = {
     back: [[.48, .5, .985, .66], [0, .5, .66, .66]], fuel: [1.42, .84],
   },
   face: {
-    head: [{ at: [[.46, .6], [-1.9, .665], [-1.86, .735], [.5, .672]], style: LAMP.PROJECTOR, sag: [-.012, .004], ...CORNER_LAMP }],
-    grilles: [{ at: [[0, .592], [.42, .606], [.44, .655], [0, .648]], style: GRILLE.BARS, n: 5 },
-      { at: [[0, .262], [.5, .262], [.62, .44], [0, .5]], style: GRILLE.MESH },
-      { at: [[.66, .27], [.83, .29], [.835, .46], [.74, .43]], style: GRILLE.HOLE, both: true, n: 3 }],
+    head: [{ at: [[.47, .605], [-1.9, .66], [-1.84, .745], [.47, .69]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .628], [.45, .628], [.45, .672], [0, .676]], style: GRILLE.MESH },
+      { at: [[0, .255], [.6, .255], [.5, .52], [0, .53]], style: GRILLE.MESH },
+      { at: [[.7, .27], [.84, .3], [.84, .47], [.74, .45]], style: GRILLE.HOLE, both: true }],
     licence: [.36, .74],
-    tail: [{ at: [[.42, .79], [1.98, .8], [1.95, .9], [.36, .872]], style: LAMP.GUIDE, n: 6 }],
-    reverse: [[.44, .752], [.6, .755], [.6, .785], [.43, .782]],
+    tail: [{ at: [[.44, .8], [1.97, .805], [1.95, .925], [.36, .91]], style: LAMP.GUIDE }],
+    reverse: [[.45, .757], [.6, .757], [.6, .79], [.45, .79]],
     stop: { t: .93 },
     pipes: [-.5],
     plates: [{ at: [[.68, .4], [.8, .4], [.8, .425], [.68, .425]], shade: REFLECTOR, rear: true }],
@@ -532,25 +542,74 @@ function derive(S, { z, y, x = 1, ...over }) {
   return merge(out, over);
 }
 
+// Toyota Camry SE (2025): lamps like brackets joined by a thin slot high on the nose, a deep black mouth below.
 const MIDSIZE = derive(COMPACT, {
-  z: [[-2.315, -2.45], [-1.39, -1.46], [-.5, -.52], [1.31, 1.38], [2.315, 2.45]], y: [[0, 0], [.97, .965], [1.435, 1.445]], x: 1.85 / 1.8,
+  z: [[-2.315, -2.45], [-1.39, -1.46], [-.5, -.54], [1.31, 1.38], [2.315, 2.45]], y: [[0, 0], [.97, .965], [1.435, 1.445]], x: 1.85 / 1.8,
   name: 'midsize', L: 4.9, W: 1.85, H: 1.445, half: .913,
-  arch: { r: .367, y: .345 }, tyre: { r: .335, w: .235 }, wheelStyle: 'sport', beltTrim: CHROME,
+  arch: { r: .367, y: .345 }, tyre: { r: .335, w: .235 }, wheelStyle: 'sport', beltTrim: BLACK,
   side: [[0, .055], [.06, .02], [.14, .006], [.34, .016], [.56, .01], [.7, 0], [.8, .01], [1, .034]],
+  nose: [[.18, .1], [.25, .03], [.38, 0], [.5, .002], [.59, .02], [.66, .03], [.74, .075]],
   face: {
-    head: [{ at: [[.53, .615], [-2.0, .66], [-1.95, .735], [.56, .69]], style: LAMP.GUIDE }],
-    grilles: [{ at: [[0, .44], [.42, .47], [.5, .66], [0, .665]], style: GRILLE.SLATS },
-      { at: [[0, .25], [.6, .25], [.52, .4], [0, .39]], style: GRILLE.MESH },
-      { at: [[.68, .27], [.88, .3], [.88, .44], [.72, .4]], style: GRILLE.HOLE, both: true }],
-    licence: [.33, .8],
-    tail: [{ at: [[.5, .8], [2.08, .79], [2.05, .885], [.4, .885]], style: LAMP.GUIDE }],
-    reverse: [[.52, .755], [.68, .755], [.67, .787], [.52, .787]],
+    head: [{ at: [[.54, .625], [-2.02, .655], [-1.93, .755], [.5, .7]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .665], [.52, .65], [.5, .695], [0, .706]], style: GRILLE.HOLE },
+      { at: [[0, .25], [.56, .25], [.7, .57], [0, .6]], style: GRILLE.SLATS },
+      { at: [[.76, .28], [.89, .32], [.885, .54], [.83, .55]], style: GRILLE.HOLE, both: true }],
+    licence: [.36, .7],
+    tail: [{ at: [[.5, .82], [2.12, .79], [2.06, .92], [.4, .915]], style: LAMP.GUIDE }],
+    reverse: [[.52, .775], [.68, .77], [.67, .805], [.52, .81]],
     pipes: [-.56, .56],
   },
 });
 
-// The 1995-2006 family car: a taller, narrower cabin with a thick rear pillar, soap-bar sides, a full-width trunk,
-// bigger lamps with fluted reflectors, rubbing strips and hubcaps.
+// Toyota Corolla Hatchback (2024): the compact's cabin on a short tail, a wide mouth low on the nose, a steep hatch.
+const HATCHBACK = derive(COMPACT, {
+  z: [[-2.315, -2.185], [-1.39, -1.31], [-.5, -.5], [1.31, 1.33], [2.315, 2.185]], x: 1.79 / 1.8,
+  name: 'hatchback', L: 4.37, W: 1.79, H: 1.46, wheelStyle: 'blade',
+  arch: { r: .35, y: .33 }, tyre: { r: .318, w: .215 }, deck: null, plan: { zB: 1.45, nR: 3 },
+  edge: [[-2.185, .7], [-1.95, .77], [-1.5, .84], [-1.1, .885], [-.76, .915], [.2, .955], [1, 1.0], [1.6, 1.035], [2.185, 1.04]],
+  tail: [[.24, .1], [.33, .03], [.46, 0], [.6, .004], [.74, .03], [.88, .035], [1.04, .055]],
+  cab: {
+    base: { z0: -.97, zA: -.48, zB: 1.58, z1: 2.08, nR: 3 },
+    top: { zB: 1.12, z1: 1.6, nR: 3, half: [[0, .6], [1.1, .55]], y: [[-.2, 1.37], [.15, 1.405], [.8, 1.4], [1.6, 1.325]] },
+    roof: { zB: 1.12, z1: 1.62, nR: 3, half: [[0, .535], [1.1, .49]], y: [[-.11, 1.405], [.2, 1.435], [.8, 1.43], [1.62, 1.372]] },
+    crest: [[-.11, 1.405], [.12, 1.446], [.35, 1.46], [.9, 1.45], [1.62, 1.372]],
+  },
+  glass: { back: 2.32, panes: [{ pane: 'front', door: 1, a: [-.56, 0], b: [.14, .17] }, { pane: 'rear', door: 2, a: [.21, .235], b: [.86, .8] }, { pane: 'quarter', a: [.92, .855], b: [1.32, 1.08] }] },
+  doors: [-.79, .18, 1], sunroof: null,
+  rear: { rows: [.33, .43, .56, .7, .84, .95], shade: { 0: BLACK, 1: BLACK }, to: .9 },
+  lines: { side: [[-1.82, -1.62, .66, .665], [1.68, 1.95, .68, .7]], back: [[.6, .62, 1.03, .62], [0, .6, .62, .62]], fuel: [1.42, .88] },
+  face: {
+    head: [{ at: [[.46, .61], [-1.8, .67], [-1.72, .75], [.5, .685]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .64], [.46, .63], [.48, .665], [0, .672]], style: GRILLE.HOLE }, { at: [[0, .25], [.66, .25], [.5, .555], [0, .565]], style: GRILLE.MESH },
+      { at: [[.74, .28], [.84, .31], [.84, .46], [.72, .42]], style: GRILLE.HOLE, both: true }],
+    licence: [.34, .76], tail: [{ at: [[.44, .86], [1.86, .87], [1.78, .99], [.36, .97]], style: LAMP.GUIDE }],
+    reverse: [[.47, .815], [.6, .815], [.6, .85], [.46, .85]], stop: { t: 1.14 }, fin: 1.3,
+    markers: [[-1.92, .57, AMBER], [1.98, .57, REFLECTOR]], extra: rearWiper,
+  },
+});
+
+// Tesla Model 3 (2024): no grille at all, thin lamps on a low rounded nose, cabin well forward under a glass roof.
+const EVSEDAN = derive(COMPACT, {
+  z: [[-2.315, -2.36], [-1.39, -1.42], [-.5, -.62], [.2, .16], [1.31, 1.46], [2.315, 2.36]], y: [[0, 0], [1.435, 1.44]], x: 1.85 / 1.8,
+  name: 'evsedan', L: 4.72, W: 1.85, H: 1.44, wheelStyle: 'blade', half: .913,
+  arch: { r: .37, y: .345 }, tyre: { r: .333, w: .235 }, plan: { nF: 2.35, nR: 2.5 },
+  edge: [[-2.36, .655], [-2.1, .735], [-1.7, .815], [-1.3, .868], [-.9, .905], [.2, .935], [1, .965], [1.6, 1.0], [2.05, 1.012], [2.36, .985]],
+  nose: [[.18, .12], [.25, .045], [.36, .006], [.46, 0], [.56, .022], [.64, .055], [.72, .1]],
+  cab: {
+    crest: [[-.26, 1.391], [0, 1.43], [.24, 1.44], [.56, 1.428], [.94, 1.345]],
+  },
+  sunroof: [-.12, .72], beltTrim: BLACK,
+  lines: { hood: .42, fuel: null },
+  face: {
+    head: [{ at: [[.5, .59], [-2.0, .65], [-1.86, .735], [.53, .662]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .225], [.62, .225], [.56, .3], [0, .315]], style: GRILLE.HOLE }],
+    licence: [.4, .72], tail: [{ at: [[.42, .8], [2.02, .815], [1.96, .93], [.36, .905]], style: LAMP.GUIDE }],
+    reverse: [[.46, .752], [.6, .752], [.6, .788], [.45, .788]], pipes: null, fin: null,
+  },
+});
+
+// Toyota Avalon (2000), the town's older family car: a tall upright cabin with a thick rear pillar, soap-bar sides, a
+// chrome-barred grille, big fluted lamps, wide tail lamps, rubbing strips and hubcaps.
 const SEDAN2000 = derive(COMPACT, {
   z: [[-2.315, -2.425], [-1.39, -1.42], [1.31, 1.34], [2.315, 2.425]], x: 1.83 / 1.8,
   name: 'sedan2000', L: 4.85, W: 1.83, H: 1.46, half: .9,
@@ -590,14 +649,32 @@ const SEDAN2000 = derive(COMPACT, {
   },
 });
 
+// Dodge Charger Pursuit (2024): long hood, blunt nose with one dark band from lamp to lamp, the belt kicking up over
+// the rear wheels, and a single loop of red light across the whole tail.
 const POLICE = derive(MIDSIZE, {
-  name: 'police', kind: 'police', H: 1.56, wheelStyle: 'steel', sunroof: null, beltTrim: BLACK,
-  roof: LIVERY_WHITE, bodyAt: (z, row) => (z > MIDSIZE.doors[0] && z < MIDSIZE.doors[2] && row >= 1 ? LIVERY_WHITE : PAINT),
-  face: { fin: null, handle: BLACK, pipes: [-.56], extra: policeKit },
+  name: 'police', kind: 'police', H: 1.56, wheelStyle: 'steel', sunroof: null, beltTrim: BLACK, plan: { zA: -1.6, zB: 1.7, nF: 3, nR: 3.6 },
+  edge: [[-2.45, .775], [-2.2, .845], [-1.7, .905], [-1.2, .935], [-.78, .95], [0, .945], [.6, .955], [1.1, 1.0], [1.6, 1.045], [2.1, 1.05], [2.45, 1.03]],
+  side: [[0, .05], [.06, .02], [.14, .006], [.34, .028], [.56, .022], [.7, .004], [.82, .002], [1, .03]],
+  nose: [[.18, .09], [.25, .03], [.4, 0], [.54, .004], [.62, .02], [.76, .03], [.86, .07]],
+  tail: [[.24, .12], [.34, .04], [.5, 0], [.66, .004], [.76, .03], [.94, .03], [1.03, .05]],
+  hood: { end: -.72, sweep: .18, crown: [[-2.45, 0], [-2.25, .024], [-1.8, .034], [-1, .036]], dome: (x) => .02 * smooth(.44, .3, x) },
+  cab: { base: { z0: -.93, zA: -.44 } }, glass: { panes: [{ pane: 'front', door: 1, a: [-.54, -.005], b: [.16, .19] }, { pane: 'rear', door: 2, a: [.23, .255], b: [.96, .72] }] },
+  doors: [-.76, .2, 1.05],
+  front: { rows: [.24, .33, .46, .6, .66, .765] }, rear: { rows: [.34, .44, .58, .74, .84, .94] },
+  roof: LIVERY_WHITE, bodyAt: (z, row) => (z > -.76 && z < 1.05 && row >= 1 ? LIVERY_WHITE : PAINT),
+  lines: { hood: .44, back: [[.7, .7, 1.04, .7], [0, .7, .7, .7]], fuel: [1.5, .92] },
+  face: {
+    head: [{ at: [[.56, .655], [-2.14, .668], [-2.06, .785], [.56, .77]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .65], [.56, .65], [.56, .768], [0, .768]], style: GRILLE.MESH }, { at: [[0, .26], [.62, .26], [.7, .47], [0, .5]], style: GRILLE.MESH }],
+    licence: [.56, .58], tail: [{ at: [[0, .8], [2.24, .8], [2.2, .945], [0, .945]], style: LAMP.GUIDE }],
+    reverse: [[.6, .6], [.76, .6], [.76, .645], [.6, .645]],
+    mirror: { at: [.85, 1.01, -.56] }, handles: [[.02, .85], [.86, .885]],
+    fin: null, handle: BLACK, pipes: [-.56, .56], extra: policeKit,
+  },
 });
 
-// SUVs and crossovers: a high hood over a short nose, an upright tailgate, a rising belt, dark cladding round the
-// arches and sills, roof rails.
+// Ford Explorer (2024): a high hood over a wide mesh grille with slim lamps beside it, an upright tailgate, dark pillars
+// but the thick painted one behind the rear doors, cladding round the arches and sills.
 const MIDSUV = {
   name: 'midsuv', kind: 'suv', L: 4.95, W: 1.97, H: 1.76, deep: 1.3,
   axles: [-1.5, 1.37], arch: { r: .412, y: .4, out: .012, k: .07 }, tyre: { r: .378, w: .255 }, wheelStyle: 'trail',
@@ -625,8 +702,8 @@ const MIDSUV = {
   lines: { hood: .4, side: [[-2.02, -1.9, .86, .86], [1.8, 2.1, .84, .84]], back: [[.64, .66, 1.2, .7], [0, .64, .7, .7]], fuel: [1.82, 1.0] },
   face: {
     head: [{ at: [[.52, .85], [-2.04, .885], [-1.98, .985], [.54, .935]], style: LAMP.GUIDE }],
-    grilles: [{ at: [[0, .69], [.46, .7], [.49, .93], [0, .935]], style: GRILLE.BARS }, { at: [[0, .43], [.6, .43], [.55, .6], [0, .6]], style: GRILLE.MESH },
-      { at: [[.68, .46], [.86, .48], [.86, .62], [.72, .6]], style: GRILLE.HOLE, both: true }],
+    grilles: [{ at: [[0, .66], [.5, .69], [.52, .93], [0, .95]], style: GRILLE.EGG }, { at: [[0, .43], [.6, .43], [.55, .58], [0, .58]], style: GRILLE.MESH },
+      { at: [[.7, .46], [.88, .5], [.88, .72], [.78, .7]], style: GRILLE.HOLE, both: true }],
     licence: [.6, .95],
     tail: [{ at: [[.5, 1.04], [2.05, 1.03], [2.02, 1.155], [.47, 1.15]], style: LAMP.GUIDE }],
     reverse: [[.5, .99], [.66, .99], [.66, 1.025], [.5, 1.025]],
@@ -651,6 +728,7 @@ function rearWiper(B) {
   B.m.beam(at(2.97, .1), at(2.6, .2), .006, .006, BLACK, 3);
 }
 
+// Toyota RAV4 (2024): square-cut, the grille widest at its foot, thin angular lamps, blocky cladding.
 const CROSSOVER = derive(MIDSUV, {
   z: [[-2.475, -2.3], [-1.5, -1.39], [1.37, 1.3], [2.475, 2.3]], y: [[0, 0], [.4, .385], [1.2, 1.115], [1.76, 1.69]], x: 1.86 / 1.97,
   name: 'crossover', L: 4.6, W: 1.86, H: 1.69, kit: false,
@@ -659,15 +737,15 @@ const CROSSOVER = derive(MIDSUV, {
   glass: { panes: [{ pane: 'front', door: 1, a: [-.78, -.22], b: [.12, .14] }, { pane: 'rear', door: 2, a: [.2, .21], b: [.93, .88] }, { pane: 'quarter', a: [1.02, .95], b: [1.62, 1.36] }] },
   doors: [-.97, .16, 1.03],
   face: {
-    head: [{ at: [[.42, .8], [-1.86, .85], [-1.8, .9], [.43, .845]], style: LAMP.PROJECTOR }],
-    grilles: [{ at: [[0, .7], [.36, .71], [.4, .835], [0, .84]], style: GRILLE.MESH }, { at: [[0, .43], [.55, .43], [.62, .64], [0, .64]], style: GRILLE.SLATS },
-      { at: [[.68, .5], [.82, .52], [.82, .66], [.7, .66]], style: GRILLE.HOLE, both: true }],
+    head: [{ at: [[.46, .775], [-1.88, .82], [-1.76, .905], [.44, .86]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .655], [.54, .655], [.4, .855], [0, .865]], style: GRILLE.MESH }, { at: [[0, .42], [.46, .42], [.6, .6], [0, .6]], style: GRILLE.SLATS },
+      { at: [[.7, .5], [.84, .52], [.84, .68], [.74, .66]], style: GRILLE.HOLE, both: true }],
     tail: [{ at: [[.44, .955], [1.78, .95], [1.72, 1.075], [.4, 1.05]], style: LAMP.GUIDE }],
     reverse: [[.46, .905], [.6, .905], [.6, .94], [.45, .94]], licence: [.55, .86], fin: 1.4,
   },
 });
 
-/** A subcompact crossover on the car footprint: a raised hatch with cladding and a falling roof. */
+// Honda HR-V (2025), on the car footprint: rounded and plain, one large mesh grille, a falling roof, thin wide tail lamps.
 const SMALLCROSS = derive(CROSSOVER, {
   z: [[-2.3, -2.175], [-1.39, -1.3], [1.3, 1.31], [2.3, 2.175]], y: [[0, 0], [.385, .36], [1.115, 1.03], [1.69, 1.6]], x: 1.8 / 1.86,
   name: 'smallcross', kind: 'car', L: 4.35, W: 1.8, H: 1.6, sunroof: null,
@@ -676,12 +754,14 @@ const SMALLCROSS = derive(CROSSOVER, {
   glass: { panes: [{ pane: 'front', door: 1, a: [-.72, -.2], b: [.12, .14] }, { pane: 'rear', door: 2, a: [.2, .21], b: [.88, .8] }, { pane: 'quarter', a: [.97, .88], b: [1.32, 1.08] }] },
   doors: [-.9, .16, .98],
   face: {
-    head: [{ at: [[.46, .7], [-1.72, .76], [-1.66, .83], [.48, .78]], style: LAMP.GUIDE }],
-    grilles: [{ at: [[0, .66], [.4, .665], [.42, .755], [0, .755]], style: GRILLE.EGG }, { at: [[0, .38], [.5, .38], [.6, .58], [0, .58]], style: GRILLE.MESH },
+    head: [{ at: [[.5, .705], [-1.72, .76], [-1.62, .84], [.48, .8]], style: LAMP.PROJECTOR }],
+    tail: [{ at: [[.42, .885], [1.68, .885], [1.6, .985], [.38, .975]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .56], [.42, .56], [.48, .8], [0, .815]], style: GRILLE.MESH }, { at: [[0, .37], [.56, .37], [.5, .47], [0, .47]], style: GRILLE.SLATS },
       { at: [[.66, .42], [.8, .44], [.8, .56], [.68, .56]], style: GRILLE.HOLE, both: true }],
   },
 });
 
+// Chrysler Pacifica (2024): a wedge nose, narrow grille between long lamps, sliding doors, one thin red line across the tail.
 const MINIVAN = derive(MIDSUV, {
   z: [[-2.475, -2.585], [-1.5, -1.6], [1.37, 1.43], [2.475, 2.585]], y: [[0, 0], [.4, .36], [1.2, 1.1], [1.76, 1.78]], x: 1.99 / 1.97,
   name: 'minivan', L: 5.17, W: 1.99, H: 1.78, kit: false, rail: SATIN,
@@ -704,15 +784,88 @@ const MINIVAN = derive(MIDSUV, {
   face: {
     head: [{ at: [[.55, .7], [-2.16, .74], [-2.08, .89], [.56, .8]], style: LAMP.PROJECTOR }],
     grilles: [{ at: [[0, .61], [.42, .62], [.46, .79], [0, .8]], style: GRILLE.SLATS }, { at: [[0, .29], [.62, .29], [.56, .46], [0, .46]], style: GRILLE.MESH }],
-    licence: [.5, .84],
-    tail: [{ at: [[.72, .86], [2.18, .86], [2.24, 1.08], [.72, 1.08]], style: LAMP.BULB }],
-    reverse: [[.72, .8], [.86, .8], [.86, .845], [.72, .845]],
+    licence: [.5, .8],
+    tail: [{ at: [[0, .985], [2.26, .965], [2.2, 1.075], [0, 1.06]], style: LAMP.GUIDE }],
+    reverse: [[.7, .915], [.86, .915], [.86, .955], [.7, .955]],
     plates: [{ at: [[.7, .46], [.84, .46], [.84, .485], [.7, .485]], shade: REFLECTOR, rear: true }], pipes: [-.62], pipeY: .29,
     mirror: { at: [.95, 1.15, -1.28], size: [.18, .15, .12] }, handles: [[-.5, .93], [-.1, .935]], fin: 1.9,
     strips: [[.78, 2.2, 1.0, 1.016, SEAM]],
     markers: [[-2.26, .52, AMBER], [2.32, .56, REFLECTOR]],
   },
 });
+
+// Chevrolet Tahoe (2024): the long full-size SUV: slab nose, tall barred grille between bracket lamps, upright tail lamps.
+const FULLSIZE = derive(MIDSUV, {
+  z: [[-2.475, -2.675], [-1.5, -1.58], [-1.02, -1.17], [0, -.1], [1.37, 1.49], [2.475, 2.675]], y: [[0, 0], [.4, .42], [1.11, 1.23], [1.2, 1.3], [1.76, 1.93]], x: 2.05 / 1.97,
+  name: 'fullsize', L: 5.35, W: 2.05, H: 1.93, kit: false, rail: CHROME, wheelStyle: 'trail', half: 1.0,
+  arch: { r: .435, y: .42 }, tyre: { r: .395, w: .265 }, plan: { zA: -1.9, zB: 1.95, nF: 3.4, nR: 5 }, flare: null, rocker: BLACK,
+  edge: [[-2.675, 1.12], [-2.45, 1.185], [-2, 1.215], [-1.2, 1.24], [0, 1.262], [1.3, 1.29], [2.2, 1.305], [2.675, 1.3]],
+  nose: [[.34, .1], [.46, .03], [.58, 0], [.76, .004], [.94, .012], [1.08, .03], [1.18, .07]],
+  cab: {
+    base: { zB: 2.3, z1: 2.6, nR: 5 }, top: { zB: 2.24, z1: 2.47, nR: 5, half: [[-.4, .76], [2.2, .745]] }, roof: { zB: 2.14, z1: 2.4, nR: 5, half: [[-.4, .685], [2.2, .67]] },
+  },
+  glass: { back: 2.44, panes: [{ pane: 'front', door: 1, a: [-1.0, -.38], b: [.0, .02] }, { pane: 'rear', door: 2, a: [.08, .09], b: [.92, .9] }, { pane: 'quarter', a: [1.02, 1.0], b: [2.18, 2.08] }] },
+  doors: [-1.2, .04, 1.03],
+  front: { rows: [.45, .57, .7, .82, .96, 1.08], shade: { 0: BLACK, 1: PAINT } }, rear: { rows: [.48, .6, .74, .88, 1.04, 1.18], shade: { 0: BLACK, 1: PAINT } },
+  lines: { back: [[.72, .74, 1.29, .76], [0, .72, .76, .76]] },
+  face: {
+    head: [{ at: [[.6, .88], [-2.42, .9], [-2.36, 1.1], [.6, 1.08]], style: LAMP.STACK }],
+    grilles: [{ at: [[0, .74], [.58, .74], [.58, 1.09], [0, 1.09]], style: GRILLE.BARS }, { at: [[0, .47], [.62, .47], [.58, .6], [0, .6]], style: GRILLE.MESH },
+      { at: [[.76, .56], [.9, .58], [.9, .7], [.78, .7]], style: GRILLE.HOLE, both: true }],
+    licence: [.66, 1.0], tail: [{ at: [[.79, .92], [2.48, .92], [2.44, 1.26], [.79, 1.26]], style: LAMP.STACK }],
+    reverse: [[.8, .84], [.93, .84], [.93, .89], [.8, .89]], handle: CHROME, fin: 1.95,
+  },
+});
+
+// Jeep Wrangler Rubicon, four doors (2024): a flat tub with bolt-on fenders, seven slots between round lamps, a short
+// upright windscreen, black hard top, and the spare on the tailgate.
+const slot = (k) => ({ at: [[k * .088 - (k ? .029 : 0), .86], [k * .088 + .029, .86], [k * .088 + .029, 1.115], [k * .088 - (k ? .029 : 0), 1.115]], style: GRILLE.HOLE, both: k > 0 });
+const OFFROAD = {
+  name: 'offroad', kind: 'suv', L: 4.88, W: 1.9, H: 1.85, z1: 2.18,
+  axles: [-1.52, 1.49], arch: { r: .49, y: .46, out: 0, k: .02 }, tyre: { r: .415, w: .275 }, wheelStyle: 'offroad',
+  plan: { zA: -2.2, zB: 2.1, nF: 6, nR: 9 }, half: .8,
+  low: [[-2.44, .5], [-2.1, .47], [-1, .45], [1, .45], [2.18, .52]],
+  edge: [[-2.44, 1.17], [-2.2, 1.195], [-1.2, 1.235], [0, 1.25], [2.18, 1.26]],
+  side: [[0, .02], [.06, .004], [.3, 0], [.8, 0], [1, .012]],
+  nose: [[.48, .04], [.54, 0], [.7, 0], [.745, .17], [1.0, .175], [1.2, .2]], tail: [[.5, 0], [.7, 0], [.74, .05], [1.26, .05]],
+  round: [[[-2.44, .05], [-1.2, .05], [2.18, .035]], [[-2.44, .045], [-1.2, .04], [2.18, .03]]],
+  hood: { end: -1.16, sweep: .04, crown: [[-2.44, 0], [-2.2, .028], [-1.2, .045]], dome: (x) => .02 * smooth(.42, .3, x) },
+  cab: {
+    ledge: .03, bow: .006,
+    base: { z0: -1.23, zA: -1.03, zB: 2.02, z1: 2.1, nF: 5, nR: 9 },
+    top: { z0: -.98, zA: -.82, zB: 1.98, z1: 2.06, nF: 5, nR: 9, half: [[-.9, .7], [2, .7]], y: [[-.98, 1.755], [2.06, 1.765]] },
+    roof: { z0: -.92, zA: -.78, zB: 1.93, z1: 2.02, nF: 5, nR: 8, half: [[-.9, .655], [2, .655]], y: [[-.92, 1.805], [2.02, 1.812]] },
+    crest: [[-.92, 1.805], [-.6, 1.842], [1.4, 1.85], [2.02, 1.812]],
+  },
+  glass: { screen: .82, back: 2.3, panes: [{ pane: 'front', door: 1, a: [-.96, -.78], b: [-.13, -.12] }, { pane: 'rear', door: 2, a: [-.03, -.02], b: [.84, .84] }, { pane: 'quarter', a: [.98, .98], b: [1.9, 1.88] }] },
+  doors: [-1.04, -.08, .92], roof: BLACK, pillar: BLACK,
+  front: { rows: [.52, .62, .705, .75, .9, 1.06], shade: { 0: BLACK, 1: BLACK, 2: BLACK, 3: BLACK }, to: .97 }, rear: { rows: [.54, .63, .71, .76, .92, 1.1], shade: { 0: BLACK, 1: BLACK, 2: BLACK, 3: BLACK }, to: .97 },
+  rocker: BLACK, flare: { out: .125, width: .07, shade: BLACK },
+  seats: { front: -.1, rear: .8, cushion: .8, floor: .6, half: .68 },
+  lines: { hood: .16, back: [[.62, .62, .8, 1.25]], fuel: [1.86, 1.08] },
+  face: {
+    head: [{ at: [[.42, .9], [.64, .9], [.64, 1.12], [.42, 1.12]], style: LAMP.ROUND }],
+    grilles: [0, 1, 2, 3].map(slot), licence: [.62, .62],
+    tail: [{ at: [[.65, .96], [.78, .96], [.78, 1.2], [.65, 1.2]], style: LAMP.STACK }], reverse: [[.65, .87], [.78, .87], [.78, .93], [.65, .93]],
+    stop: { t: .92 }, mirror: { at: [.8, 1.33, -.92], size: [.2, .19, .1], shade: BLACK, arm: .06 }, handles: [[-.24, 1.14], [.76, 1.15]], handle: BLACK, wiper: .58, blade: .5,
+    markers: [[-2.02, .98, AMBER, .1]],
+    outline: (B) => { // the spare, with its cover plate
+      const z = B.shell.z1 + .14, seg = B.near ? 22 : B.far ? 8 : 12, turn = new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, .98, z);
+      B.m.geometry(new THREE.CylinderGeometry(.385, .4, .23, seg, 1, B.far), [.03, .031, .033], turn);
+      if (B.far) B.m.geometry(new THREE.CircleGeometry(.385, seg), [.03, .031, .033], new THREE.Matrix4().makeTranslation(0, .98, z + .115));
+      else B.m.geometry(new THREE.CircleGeometry(.23, seg), SATIN, new THREE.Matrix4().makeTranslation(0, .98, z + .118));
+    },
+    extra: (B) => {
+      steps(B, BLACK, .47);
+      if (!B.near) return;
+      for (const d of B.S.doors.slice(0, 2)) for (const y of [.86, 1.12]) for (const sd of [1, -1]) B.m.box(.03, .035, .11, sd * .81, y, d - .01, PAINT); // door hinges
+      for (const sd of [1, -1]) {
+        B.m.box(.03, .05, .1, sd * .775, 1.2, -1.75, BLACK); // hood latches
+        B.m.box(.05, .07, .08, sd * .46, .62, B.shell.z0 - .02, [.42, .03, .03]);
+      }
+    },
+  },
+};
 
 /** Recovery boards on two crossbars (finish 9: drawn only on the trail trim). Exactly 64 triangles. */
 function trailKit(B, y) {
@@ -781,7 +934,7 @@ function pickupBed(B, bed) {
     if (S.flare) flare(D, za, R, ya, shell.low(za), near ? 9 : 6, S.flare);
   }
   // Dark between cab and bed.
-  if (!far) blocks(B, [0, S.half - .07], [S.low[1][1] + .06, bed.rail - .06], [bed.z0 - .035, bed.z0 + .03], UNDER, [UNDER, null, UNDER, null, null, null]);
+  blocks(B, [0, S.half - .07], [S.low[1][1] + .06, bed.rail - .06], [bed.z0 - .035, bed.z0 + .03], UNDER, [UNDER, null, far ? null : UNDER, null, null, null]);
   // Rail caps, then the liner: sides, floor, bulkhead and the back of the tailgate.
   const w = bed.wall, floor = bed.floor, hw = shell.half(0) - .06, xi = hw - w + .02, z0 = bed.z0 + .05, z1 = bed.z1 - .055, y = bed.rail;
   const cap = { shade: bed.cap ?? BLACK, finish: paintOf(bed.cap ?? BLACK) }, rail = cols.filter((c) => c.q < 2.98);
@@ -809,7 +962,7 @@ function pickupBed(B, bed) {
   if (!far) licence({ ...D, shell }, true, bed.bumper[1] + .11, { out: .014 });
 }
 
-// 2015-2023 full-size trucks: a tall, flat hood over a big upright grille that runs between the headlamps.
+// Ford F-150 Lariat (2024): a tall, flat hood, a big barred grille held between bracket lamps, chrome bumpers.
 const TRUCK_FLANK = [[0, .05], [.05, .02], [.13, .006], [.34, .016], [.56, .006], [.72, 0], [.84, .004], [1, .014]];
 const CREWCAB = {
   name: 'crewcab', kind: 'pickup', L: 5.89, W: 2.03, H: 1.96, deep: 1.8,
@@ -863,6 +1016,7 @@ function clearance(B) {
   }
 }
 
+// Ford F-150 Raptor (2024): the same truck on long legs, wide black flares, a coarse black grille with amber lamps in it.
 const LIFT = .1, LIFTED_Y = [[0, LIFT], [1, 1 + LIFT]];
 const LIFTED = derive(CREWCAB, {
   y: LIFTED_Y, name: 'lifted', H: CREWCAB.H + LIFT,
@@ -880,7 +1034,26 @@ const LIFTED = derive(CREWCAB, {
   },
 });
 
-// The 1999-2006 half ton: lower and rounder, with split lamps beside a body-coloured bar grille.
+// Toyota Tacoma TRD Off-Road (2024): smaller all round, a trapezium grille, muscular arches with black trim.
+const PICKUP_MID = derive(CREWCAB, {
+  z: [[-2.945, -2.695], [-1.99, -1.72], [-1.12, -1.0], [.02, -.02], [1.12, 1.02], [1.69, 1.52], [2.945, 2.695]], y: [[0, 0], [.44, .41], [1.36, 1.29], [1.96, 1.88]], x: 1.91 / 2.03,
+  name: 'pickup_mid', L: 5.39, W: 1.91, H: 1.88, z1: 1.02, half: .925, wheelStyle: 'trail',
+  arch: { r: .45, y: .405, out: .03 }, tyre: { r: .39, w: .255 }, plan: { nF: 3.4 }, flare: { out: .014, width: .06, shade: BLACK },
+  nose: [[.4, .1], [.48, .03], [.56, 0], [.72, .01], [.82, .04], [1.0, .05], [1.16, .09]],
+  hood: { dome: (x) => .024 * smooth(.42, .32, x) },
+  front: { rows: [.5, .6, .7, .76, .9, 1.04], shade: { 0: BLACK, 1: BLACK, 2: PAINT, 3: PAINT } },
+  bed: { z0: 1.045, z1: 2.55, rail: 1.345, floor: .93, bumper: [.47, .67], bumperShade: BLACK, pull: BLACK, stamp: [[1.17, 1.17]] },
+  face: {
+    head: [{ at: [[.6, .93], [-2.4, .95], [-2.3, 1.1], [.56, 1.09]], style: LAMP.STACK }],
+    grilles: [{ at: [[0, .72], [.6, .72], [.5, 1.09], [0, 1.1]], style: GRILLE.MESH }, { at: [[0, .5], [.52, .5], [.56, .64], [0, .64]], style: GRILLE.SLATS },
+      { at: [[.68, .58], [.8, .6], [.8, .74], [.7, .74]], style: GRILLE.HOLE, both: true }],
+    licence: [.58, null], tail: [{ at: [[.74, .93], [2.45, .93], [2.45, 1.27], [.74, 1.27]], style: LAMP.STACK }], reverse: [[.77, .86], [.88, .86], [.88, .91], [.77, .91]],
+    mirror: { at: [.91, 1.35, -.8], size: [.18, .18, .11], shade: BLACK, arm: .05 }, handle: BLACK, extra: null,
+  },
+});
+
+// Chevrolet Silverado 1500 LT (2024), extended cab: a broad nose with thin lamps set high over the main ones and a
+// heavy bright bar through the grille.
 const EXTCAB = derive(CREWCAB, {
   z: [[-2.945, -2.875], [-1.99, -1.97], [-1.12, -1.1], [1.69, 1.675], [2.945, 2.875]], y: [[0, 0], [.44, .41], [1.36, 1.3], [1.96, 1.88]], x: 2 / 2.03,
   name: 'extcab', L: 5.75, W: 2, H: 1.88, z1: .56, half: .978,
@@ -898,14 +1071,14 @@ const EXTCAB = derive(CREWCAB, {
   bed: { z0: .59, z1: 2.73, rail: 1.32, floor: .93, bumper: [.46, .67], pull: BLACK, stamp: null, cap: PAINT },
   lines: { cuts: [] },
   face: {
-    head: [{ at: [[.62, .93], [-2.62, .94], [-2.56, 1.08], [.62, 1.08]], style: LAMP.BULB }, { at: [[.62, .8], [-2.64, .81], [-2.62, .91], [.62, .91]], style: LAMP.BULB }],
-    grilles: [{ at: [[0, .8], [.6, .8], [.6, 1.085], [0, 1.085]], style: GRILLE.EGG }, { at: [[0, .5], [.5, .5], [.5, .57], [0, .57]], style: GRILLE.SLATS }],
+    head: [{ at: [[.64, .86], [-2.62, .87], [-2.58, .99], [.64, .99]], style: LAMP.PROJECTOR }, { at: [[.62, 1.03], [-2.58, 1.045], [-2.5, 1.09], [.62, 1.085]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .8], [.61, .8], [.6, 1.085], [0, 1.085]], style: GRILLE.BARS }, { at: [[0, .5], [.5, .5], [.5, .57], [0, .57]], style: GRILLE.SLATS }],
     licence: [.62, null], tail: [{ at: [[.8, .86], [2.62, .86], [2.62, 1.26], [.8, 1.26]], style: LAMP.BULB }], reverse: [[.82, .8], [.94, .8], [.94, .85], [.82, .85]],
     mirror: { at: [.965, 1.36, -.88], size: [.18, .19, .11], shade: BLACK }, handles: [[-.16, 1.17], [.38, 1.175]], handle: BLACK, extra: null,
   },
 });
 
-// Work trucks share a regular cab: utility boxes or a steel flatbed behind it.
+// Work trucks share a regular cab. Ram 2500 Tradesman with a utility body: plain black grille, twin-bulb lamps.
 const SERVICE = derive(CREWCAB, {
   z: [[-2.945, -2.925], [-1.99, -1.95], [-1.12, -1.08], [1.69, 1.65], [2.945, 2.925]], y: [[0, 0], [.44, .42], [1.36, 1.35], [1.96, 1.98]], x: 2 / 2.03,
   name: 'service', L: 5.85, W: 2, H: 1.98, z1: .46, half: .978,
@@ -919,13 +1092,15 @@ const SERVICE = derive(CREWCAB, {
   lines: { cuts: [] },
   bed: { build: serviceBed, z0: .5, z1: 2.76, rail: 1.42, floor: .95, sill: .52, top: 1.42, bumper: [.46, .64], bumperShade: BLACK },
   face: {
-    head: [{ at: [[.66, .95], [-2.66, .96], [-2.62, 1.14], [.66, 1.13]], style: LAMP.BULB }],
+    head: [{ at: [[.62, .92], [-2.66, .93], [-2.58, 1.12], [.62, 1.11]], style: LAMP.BULB }], grilles: [{ at: [[0, .8], [.6, .8], [.58, 1.13], [0, 1.15]], style: GRILLE.SLATS }, { at: [[0, .53], [.5, .53], [.52, .6], [0, .6]], style: GRILLE.MESH }],
     mirror: { shade: BLACK, size: [.2, .26, .12], at: [.965, 1.43, -.86] }, handles: [[.12, 1.21]], handle: BLACK, extra: clearance,
     tail: [{ at: [[.76, .66], [.9, .66], [.9, .94], [.76, .94]], style: LAMP.BULB }], reverse: [[.76, .57], [.9, .57], [.9, .63], [.76, .63]],
   },
 });
+// Ford F-450 chassis cab with a steel flatbed: tall bracket lamps and a two-bar grille.
 const FLATBED = { ...SERVICE, shape: null, name: 'flatbed', bed: { build: flatBed, z0: .5, z1: 2.76, floor: 1, sill: .56, bumper: [.5, .66], bumperShade: STEEL },
-  face: { ...SERVICE.face, tail: [{ at: [[.66, .74], [.88, .74], [.88, .87], [.66, .87]], style: LAMP.BULB }], reverse: [[.54, .74], [.64, .74], [.64, .87], [.54, .87]] } };
+  face: { ...SERVICE.face, head: [{ at: [[.64, .88], [-2.68, .9], [-2.62, 1.15], [.64, 1.14]], style: LAMP.STACK }], grilles: [{ at: [[0, .8], [.62, .8], [.62, 1.14], [0, 1.14]], style: GRILLE.EGG }, SERVICE.face.grilles[1]],
+    tail: [{ at: [[.66, .74], [.88, .74], [.88, .87], [.66, .87]], style: LAMP.BULB }], reverse: [[.54, .74], [.64, .74], [.64, .87], [.54, .87]] } };
 
 /** Lamps on a flat steel face at depth z: tail pair, reversing pair. */
 function boxLamps(B, z) {
@@ -986,7 +1161,7 @@ function flatBed(B, bed) {
   rearBumper(B, z1 - .02, bed.bumper, hw - .03, bed.bumperShade);
 }
 
-// Full-size van: a short hood, a steep windscreen, tall slab sides with a sliding door and barn doors at the back.
+// Chevrolet Express (2024), the plain full-size van: a short hood, a steep windscreen, tall slab sides with a sliding door and barn doors at the back.
 const VAN = {
   name: 'van', kind: 'pickup', L: 5.72, W: 2.02, H: 2.12, deep: 1.8,
   axles: [-1.86, 1.58], arch: { r: .415, y: .41, out: .01, k: .06 }, tyre: { r: .38, w: .245 }, wheelStyle: 'steel',
@@ -1033,22 +1208,35 @@ function vanDoors(B) {
   skin.patch(cab, (u, v) => [lerp(sx(.02), 3, u), lerp(0, 1, v)], 1, 2, { shade: SEAM }, { lift: .004 });
 }
 
-// Box truck: a cutaway van cab on a medium-duty chassis with a 6 m box. The box is the truck's full width.
-const BOX_Z = -1.39;
-const BOX = derive(VAN, {
-  z: [[-2.86, -2.86 + BOX_Z], [2.86, 2.86 + BOX_Z]],
-  name: 'box', kind: 'truck', L: 8.5, W: 2.45, H: 3.35, z0: -4.25, z1: -1.75, sliding: false,
-  axles: [-3.25, 1.85], archCount: 1, tyres: [[.4, .245], [.4, .5]], tracks: [.86, .92], plan: { zB: -1.83, nR: 14 }, tail: 0, rear: null,
-  cab: { base: { zB: -1.83, z1: -1.76 }, top: { zB: -1.84, z1: -1.77 }, roof: { zB: -1.9, z1: -1.82 }, crest: [[-2.33, 2.01], [-2.05, 2.09], [-1.95, 2.1], [-1.82, 2.062]] },
-  glass: { panes: [{ pane: 'front', door: 1, a: [-1.42 + BOX_Z, -.88 + BOX_Z], b: [-.62 + BOX_Z, -.6 + BOX_Z] }] }, blind: -.52 + BOX_Z, doors: [-1.52 + BOX_Z, -.55 + BOX_Z],
-  seats: { cushion: .8, floor: .56 }, lines: { back: [], fuel: null },
-  bed: { build: boxBody, z0: -1.68, z1: 4.25, floor: 1.02, top: 3.35, half: 1.225 },
-  face: {
-    licence: [.63, null], strips: null, pipes: null, extra: null, stop: null, handles: [[-.72 + BOX_Z, 1.02]],
-    tail: [{ at: [[.98, 1.1], [1.16, 1.1], [1.16, 1.32], [.98, 1.32]], style: LAMP.BULB }], reverse: [[1, 1.36], [1.14, 1.36], [1.14, 1.42], [1, 1.42]],
-    mirror: { at: [.965, 1.42, -2.68], size: [.2, .34, .14] }, markers: [[-3.95, .66, AMBER, .12]],
+// Isuzu NPR box truck: a flat-faced tilt cab over the front axle, a huge windscreen, and a 6 m box as wide as the truck.
+const BOX = {
+  name: 'box', kind: 'truck', L: 8.5, W: 2.45, H: 3.35, z1: -2.36, deep: 3,
+  axles: [-3.25, 1.85], archCount: 1, arch: { r: .45, y: .42, out: .015, k: .03 }, tyre: { r: .4, w: .245 }, tyres: [[.4, .245], [.4, .5]], tracks: [.86, .92], wheelStyle: 'steel',
+  plan: { zA: -4.02, zB: -2.42, nF: 4.2, nR: 14 }, half: 1.015,
+  low: [[-4.25, .44], [-4, .42], [-2.36, .52]], edge: [[-4.25, 1.2], [-4.1, 1.235], [-3.6, 1.25], [-2.36, 1.25]],
+  side: [[0, .02], [.1, .004], [.6, 0], [1, .012]], nose: [[.42, .06], [.48, 0], [.66, 0], [.71, .025], [.95, .03], [1.22, .06]], tail: 0,
+  round: [[[-4.25, .03], [-2.36, .02]], [[-4.25, .03], [-2.36, .02]]],
+  hood: { end: -4.05, sweep: .03, crown: [[-4.25, 0], [-4.05, .02]] },
+  cab: {
+    ledge: .02, bow: .03,
+    base: { z0: -4.17, zA: -3.98, zB: -2.44, z1: -2.38, nF: 3.6, nR: 12 },
+    top: { z0: -3.95, zA: -3.76, zB: -2.46, z1: -2.4, nF: 3.6, nR: 12, half: [[-3.8, .89], [-2.4, .89]], y: [[-3.95, 2.1], [-2.4, 2.12]] },
+    roof: { z0: -3.84, zA: -3.66, zB: -2.52, z1: -2.45, nF: 3.4, nR: 9, half: [[-3.8, .8], [-2.4, .8]], y: [[-3.84, 2.2], [-2.45, 2.21]] },
+    crest: [[-3.84, 2.2], [-3.55, 2.25], [-2.8, 2.26], [-2.45, 2.21]],
   },
-});
+  glass: { screen: .85, back: 2.6, panes: [{ pane: 'front', door: 1, a: [-3.93, -3.72], b: [-3.02, -3.0] }] }, doors: [-4.0, -2.92],
+  front: { rows: [.5, .58, .68, .73, .9, 1.06], shade: { 0: BLACK, 1: SATIN, 2: SATIN, 3: BLACK }, to: .96 },
+  seats: { front: -3.2, rear: null, cushion: 1.2, floor: .98, half: .84 },
+  lines: { hood: .1, cuts: [] },
+  bed: { build: boxBody, z0: -2.2, z1: 4.25, floor: 1.02, top: 3.35, half: 1.225 },
+  face: {
+    head: [{ at: [[.62, .75], [.93, .755], [.92, .92], [.6, .9]], style: LAMP.BULB }],
+    grilles: [{ at: [[0, .76], [.56, .76], [.54, .9], [0, .9]], style: GRILLE.SLATS }, { at: [[0, .5], [.42, .5], [.42, .56], [0, .56]], style: GRILLE.SLATS }],
+    licence: [.62, null], tail: [{ at: [[.98, 1.1], [1.16, 1.1], [1.16, 1.32], [.98, 1.32]], style: LAMP.BULB }], reverse: [[1, 1.36], [1.14, 1.36], [1.14, 1.42], [1, 1.42]],
+    mirror: { at: [1.0, 1.72, -3.96], size: [.18, .36, .13], shade: BLACK, arm: .12 }, handles: [[-3.06, 1.12]], handle: BLACK, wiper: .66, blade: .66,
+    markers: [[-3.98, .84, AMBER, .1]],
+  },
+};
 /** The box: rub rails, corner posts, marker lamps, a roll-up door and an underride bar. */
 function boxBody(B, bed) {
   const { m, S, near, far } = B, { z0, z1, floor, top, half: h } = bed, body = LIVERY_WHITE;
@@ -1082,7 +1270,8 @@ function boxBody(B, bed) {
   if (near) for (let k = -1; k <= 1; k++) m.box(.08, .04, .02, k * .18, top - .06, z1 - .004, REFLECTOR);
 }
 
-// Day-cab tractor with a long sloping hood, hauling a 48 ft dry van.
+// Freightliner Cascadia day cab: a smooth sloping hood with swept lamps, a tapering barred grille, painted bumper and
+// fairings, hauling a 48 ft dry van.
 const SEMI = {
   name: 'semi', kind: 'truck', L: 19.6, W: 2.6, H: 4.1, deep: 3,
   axles: [-8.35, -4.35, -3.05, 6.55, 7.8], archCount: 1, hitch: -3.9,
@@ -1102,13 +1291,13 @@ const SEMI = {
     crest: [[-6.74, 2.9], [-6.5, 2.99], [-6.2, 3.02], [-6.02, 2.96]],
   },
   glass: { screen: .84, back: 2.6, panes: [{ pane: 'front', door: 1, a: [-7.06, -6.68], b: [-6.18, -6.18] }] }, doors: [-7.1, -6.1],
-  front: { rows: [.62, .76, .9, .97, 1.2, 1.4], shade: { 0: CHROME, 1: CHROME, 2: CHROME, 3: BLACK }, to: .8 },
+  front: { rows: [.62, .76, .9, .97, 1.2, 1.4], shade: { 0: BLACK, 3: BLACK }, to: .8 },
   seats: { front: -6.45, rear: null, cushion: 1.75, floor: 1.4, half: .95 },
   lines: { hood: .3, cuts: [[-7.2, -7.2, 1.0, 1.9]] },
   bed: { build: semiRig, kingpin: -3.9, frameEnd: -2.55, trailer: { z0: -4.8, z1: 9.8, floor: 1.22, top: 4.1, half: 1.3 } },
   face: {
-    head: [{ at: [[.72, 1.04], [-9.1, 1.08], [-9.04, 1.3], [.7, 1.24]], style: LAMP.STACK }],
-    grilles: [{ at: [[0, 1.0], [.6, 1.0], [.52, 1.46], [0, 1.46]], style: GRILLE.BARS }],
+    head: [{ at: [[.7, 1.04], [-9.0, 1.16], [-8.86, 1.4], [.66, 1.26]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .98], [.56, .98], [.42, 1.5], [0, 1.52]], style: GRILLE.BARS }, { at: [[0, .64], [.5, .64], [.46, .8], [0, .8]], style: GRILLE.SLATS }],
     licence: [.74, null], tail: [{ at: [[.96, 1.03], [1.24, 1.03], [1.24, 1.17], [.96, 1.17]], style: LAMP.BULB }], reverse: [[.8, 1.05], [.92, 1.05], [.92, 1.15], [.8, 1.15]],
     mirror: { at: [1.12, 2.3, -6.98], size: [.16, .46, .16], shade: CHROME, arm: .1 }, handles: [[-6.24, 1.72]], handle: CHROME, wiper: .7, blade: .68,
     extra: (B) => {
@@ -1133,7 +1322,7 @@ function semiRig(B, bed) {
     for (const sd of [1, -1]) {
       m.beam([sd * .98, .72, cab - 1.12], [sd * .98, .72, cab + .05], .29, .29, CHROME, near ? 12 : 6);
       m.box(.3, .04, .5, sd * 1.04, .5, cab - .8, BLACK);
-      m.beam([sd * 1.06, 1.25, cab + .14], [sd * 1.06, 3.95, cab + .14], .075, .075, CHROME, near ? 10 : 5);
+      m.beam([sd * 1.06, 1.25, cab + .14], [sd * 1.06, 3.95, cab + .14], .065, .065, SATIN, near ? 10 : 5);
     }
     m.box(1.7, .03, .45, 0, 1.06, cab + .3, DIAMOND);
   }
@@ -1187,7 +1376,8 @@ function semiRig(B, bed) {
   m.tag = null;
 }
 
-const FLEET = [COMPACT, MIDSIZE, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, CREWCAB, LIFTED, EXTCAB, SERVICE, FLATBED, VAN, BOX, SEMI];
+const FLEET = [COMPACT, MIDSIZE, HATCHBACK, EVSEDAN, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, OFFROAD, FULLSIZE,
+  CREWCAB, LIFTED, EXTCAB, PICKUP_MID, SERVICE, FLATBED, VAN, BOX, SEMI];
 
 // ---------- the fleet ----------
 
