@@ -245,6 +245,15 @@ export class RailPath {
     return out;
   }
 
+  /** The curvature alone, as `at` gives it. */
+  curvAt(s) {
+    const n = this.x.length, f = s / this.step;
+    let i = Math.floor(f);
+    if (i < 0) i = 0; else if (i > n - 2) i = n - 2;
+    const t = f - i;
+    return this.curv[i] + (this.curv[i + 1] - this.curv[i]) * (t < 0 ? 0 : t > 1 ? 1 : t);
+  }
+
   _buildIndex() {
     const CELL = 24;
     this._cell = CELL;

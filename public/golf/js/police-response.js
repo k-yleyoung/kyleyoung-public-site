@@ -5,6 +5,7 @@
 //
 // Coordinates follow the game: x east, z south (north is -z); heading 0 faces north and turns
 // clockwise, forward (sin h, -cos h), right (cos h, sin h).
+import { hypot, hypot3 } from './object-shape.js';
 
 export const RESPONSE = Object.freeze({
   roadblockStars: 3,
@@ -36,7 +37,7 @@ function nearestOnPolyline(pts, x, z) {
     const l2 = dx * dx + dz * dz;
     const t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
     const px = ax + dx * t, pz = az + dz * t;
-    const d = Math.hypot(x - px, z - pz);
+    const d = hypot(x - px, z - pz);
     if (!best || d < best.d) best = { d, x: px, z: pz, heading: headingOf(dx, dz), i };
   }
   return best;
@@ -111,7 +112,7 @@ export class Places {
       if (!road?.name || !Array.isArray(road.pts) || road.pts.length < 2) continue;
       for (let i = 0; i + 1 < road.pts.length; i++) {
         const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1];
-        const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / cell));
+        const steps = Math.max(1, Math.ceil(hypot(bx - ax, bz - az) / cell));
         const seen = new Set();
         for (let k = 0; k <= steps; k++) {
           const key = this._key(ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps);
@@ -139,7 +140,7 @@ export class Places {
         const dx = bx - ax, dz = bz - az;
         const l2 = dx * dx + dz * dz;
         const t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
-        const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+        const d = hypot(x - ax - dx * t, z - az - dz * t);
         if (d <= range && !(out.get(name) <= d)) out.set(name, d);
       }
     }
@@ -158,7 +159,7 @@ export class Places {
         const ax = seg[1], az = seg[2], dx = seg[3] - ax, dz = seg[4] - az;
         const l2 = dx * dx + dz * dz;
         const t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
-        const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+        const d = hypot(x - ax - dx * t, z - az - dz * t);
         if (!(d <= range)) continue;
         const k = names.indexOf(seg[0]);
         if (k < 0) { names.push(seg[0]); dists.push(d); } else if (d < dists[k]) dists[k] = d;
@@ -222,7 +223,7 @@ export function chokepoints(course) {
   for (const b of course?.drivableBridges ?? []) {
     if (!Array.isArray(b?.a) || !Array.isArray(b?.b)) continue;
     const road = roads.get(b.road);
-    const len = Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]);
+    const len = hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]);
     if (!(len > 8)) continue;
     out.push({ kind: 'bridge', x: (b.a[0] + b.b[0]) / 2, z: (b.a[1] + b.b[1]) / 2, heading: headingOf(b.b[0] - b.a[0], b.b[1] - b.a[1]),
       lanes: Math.max(2, road?.lanes ?? 2), name: road?.name ? `the ${radioName(road.name)} bridge` : 'the bridge', road: b.road, a: b.a, b: b.b, length: len,
@@ -231,12 +232,12 @@ export function chokepoints(course) {
   for (const r of course?.roads ?? []) {
     if (!/_link$/.test(r?.kind ?? '') || !Array.isArray(r.pts) || r.pts.length < 2) continue;
     const pts = r.pts;
-    const len = pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+    const len = pts.reduce((s, p, i) => (i ? s + hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
     if (len < 40) continue;
     // Block a ramp a little way in from its start, where it is one road wide.
     const k = Math.min(pts.length - 1, 1);
-    const x = pts[0][0] + (pts[k][0] - pts[0][0]) * Math.min(1, 25 / Math.max(1, Math.hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1])));
-    const z = pts[0][1] + (pts[k][1] - pts[0][1]) * Math.min(1, 25 / Math.max(1, Math.hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1])));
+    const x = pts[0][0] + (pts[k][0] - pts[0][0]) * Math.min(1, 25 / Math.max(1, hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1])));
+    const z = pts[0][1] + (pts[k][1] - pts[0][1]) * Math.min(1, 25 / Math.max(1, hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1])));
     out.push({ kind: 'ramp', x, z, heading: headingOf(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1]), lanes: Math.max(1, r.lanes ?? 1),
       name: r.name ? `the ${r.name.replace(/^Ramp to /, '')} ramp` : 'the highway ramp', road: r.id, a: pts[0], b: pts.at(-1), length: len, oneway: !!r.oneway });
   }
@@ -281,7 +282,7 @@ export function layoutRoadblock(c, from) {
   const toward = headingOf(from.x - c.x, from.z - c.z);
   if (Math.abs(wrap(toward - h)) < Math.PI / 2) h = wrap(h + Math.PI); // h now points away from the suspect
   if (c.kind === 'bridge' && c.a && c.b) {
-    const near = Math.hypot(c.a[0] - from.x, c.a[1] - from.z) < Math.hypot(c.b[0] - from.x, c.b[1] - from.z) ? c.a : c.b;
+    const near = hypot(c.a[0] - from.x, c.a[1] - from.z) < hypot(c.b[0] - from.x, c.b[1] - from.z) ? c.a : c.b;
     const t = Math.min(0.32, 18 / Math.max(c.length, 1));
     ax = near[0] + (c.x - near[0]) * 2 * t;
     az = near[1] + (c.z - near[1]) * 2 * t;
@@ -412,8 +413,8 @@ export class Helicopter {
     }
     // Fly toward the goal with limited acceleration.
     const dx = gx - this.x, dz = gz - this.z;
-    const d = Math.hypot(dx, dz);
-    const want = Math.min(HELI.speed, d * 0.35 + Math.hypot(target?.vx ?? 0, target?.vz ?? 0));
+    const d = hypot(dx, dz);
+    const want = Math.min(HELI.speed, d * 0.35 + hypot(target?.vx ?? 0, target?.vz ?? 0));
     const wx = d > 0.1 ? (dx / d) * want : 0, wz = d > 0.1 ? (dz / d) * want : 0;
     const ax = clamp(wx - this.vx, -HELI.accel * dt, HELI.accel * dt);
     const az = clamp(wz - this.vz, -HELI.accel * dt, HELI.accel * dt);
@@ -421,7 +422,7 @@ export class Helicopter {
     this.vz += az;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-    const sp = Math.hypot(this.vx, this.vz);
+    const sp = hypot(this.vx, this.vz);
     if (sp > 2) {
       const h = headingOf(this.vx, this.vz);
       this.heading = wrap(this.heading + clamp(wrap(h - this.heading), -0.9 * dt, 0.9 * dt));
@@ -442,20 +443,20 @@ export class Helicopter {
         tx = target.x + Math.sin(a) * HELI.sweep;
         tz = target.z + Math.cos(a * 0.7) * HELI.sweep * 0.6;
       }
-      const max = HELI.beamSlew * dt * Math.max(20, Math.hypot(this.x - this.sx, this.z - this.sz));
+      const max = HELI.beamSlew * dt * Math.max(20, hypot(this.x - this.sx, this.z - this.sz));
       const ex = tx - this.sx, ez = tz - this.sz;
-      const e = Math.hypot(ex, ez);
+      const e = hypot(ex, ez);
       const k = e > max ? max / e : 1;
       this.sx += ex * k * Math.min(1, dt * 6);
       this.sz += ez * k * Math.min(1, dt * 6);
-      const onTarget = !hidden && Math.hypot(this.sx - target.x, this.sz - target.z) < HELI.spot && this.slant(target.x, target.z, groundAt) < HELI.beamRange;
+      const onTarget = !hidden && hypot(this.sx - target.x, this.sz - target.z) < HELI.spot && this.slant(target.x, target.z, groundAt) < HELI.beamRange;
       this.lock = onTarget ? this.lock + dt : 0;
     } else this.lock = 0;
     return this;
   }
 
   slant(x, z, groundAt) {
-    return Math.hypot(x - this.x, (groundAt?.(x, z) ?? 0) - this.y, z - this.z);
+    return hypot3(x - this.x, (groundAt?.(x, z) ?? 0) - this.y, z - this.z);
   }
 
   /** The light is on the suspect. */

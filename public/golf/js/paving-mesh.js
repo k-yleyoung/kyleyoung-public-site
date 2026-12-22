@@ -56,16 +56,23 @@ function triangles(ring, holes = []) {
   return THREE.ShapeUtils.triangulateShape(vectors(ring), holes.map(vectors)).map(f => f.map(i => all[i]));
 }
 
-/** The part of a segment inside a square, or null. */
-function segmentIn([ax, az], [bx, bz], x, z, size) {
-  let s = 0, t = 1;
-  for (const [p, d, lo] of [[ax, bx - ax, x], [az, bz - az, z]]) {
-    if (d === 0) { if (p < lo || p > lo + size) return null; continue; }
-    const u = (lo - p) / d, v = (lo + size - p) / d;
-    s = Math.max(s, Math.min(u, v)); t = Math.min(t, Math.max(u, v));
-    if (s >= t) return null;
-  }
-  return [[ax + (bx - ax) * s, az + (bz - az) * s], [ax + (bx - ax) * t, az + (bz - az) * t]];
+const span = new Float64Array(2); // where the segment last asked about enters and leaves the square, from 0 to 1
+function within(p, d, lo, size) {
+  if (d === 0) return p >= lo && p <= lo + size;
+  const u = (lo - p) / d, v = (lo + size - p) / d;
+  span[0] = Math.max(span[0], Math.min(u, v)); span[1] = Math.min(span[1], Math.max(u, v));
+  return span[0] < span[1];
+}
+/** Whether a segment runs through a square. */
+function crosses(a, b, x, z, size) {
+  span[0] = 0; span[1] = 1;
+  return within(a[0], b[0] - a[0], x, size) && within(a[1], b[1] - a[1], z, size);
+}
+/** The part of a segment inside a square that it crosses. */
+function segmentIn(a, b, x, z, size) {
+  crosses(a, b, x, z, size);
+  const [ax, az] = a, dx = b[0] - ax, dz = b[1] - az, [s, t] = span;
+  return [[ax + dx * s, az + dz * s], [ax + dx * t, az + dz * t]];
 }
 const boxOf = ring => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of ring) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return [a, b, c, d]; };
 const meet = (p, q) => p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1];
@@ -88,7 +95,14 @@ export function* broadPavingSteps(face, world, poly, openings, lift) {
   const corner = (i, j) => pinned.get(key(i, j)) ?? ground(i, j);
   const rims = [poly, ...openings.map(clean).filter(r => r.length > 2)], boxes = rims.map(boxOf);
   const corners = rims.reduce((sum, ring) => sum + ring.length, 0);
-  const paved = (x, z) => (work += corners / 8, rims).every((ring, r) => (x >= boxes[r][0] && x <= boxes[r][2] && z >= boxes[r][1] && z <= boxes[r][3] && inside(x, z, ring)) === (r === 0));
+  const paved = (x, z) => { // in the outline and in no opening
+    work += corners / 8;
+    for (let r = 0; r < rims.length; r++) {
+      const box = boxes[r];
+      if ((x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3] && inside(x, z, rims[r])) !== (r === 0)) return false;
+    }
+    return true;
+  };
   // Each opening as convex parts, made when first needed.
   const parts = [], partsOf = r => parts[r] ??= (convex(rims[r]) ? [rims[r]] : triangles(rims[r])).map(ring => ({ ring, box: boxOf(ring) }));
 
@@ -118,7 +132,7 @@ export function* broadPavingSteps(face, world, poly, openings, lift) {
   };
   function* divide(x, z, size, edges) {
     if ((work += edges.length / 4) > WORK) { work = 0; yield; }
-    const near = edges.filter(([p, q]) => segmentIn(p, q, x, z, size));
+    const near = edges.filter(e => crosses(e[0], e[1], x, z, size));
     if (!near.length && !paved(x + size / 2, z + size / 2)) return;
     if (size === 1 || !bends(x, z, size, near.length > 0)) { squares.push({ x, z, size, near }); return; }
     const h = size / 2;

@@ -6,6 +6,7 @@
 
 import { DAY_CYCLE as DAY_SECONDS } from './street-weather.js';
 import { crowdLevel } from './town-clock.js';
+import { hypot } from './object-shape.js';
 export { DAY_SECONDS };
 
 /** Phases of the 960 s day, in clock order starting at noon. */
@@ -72,7 +73,7 @@ export function densityAt(r, x, z, shop = false) {
   let d = crowdLevel(r.time, x, z, shop || inDowntown(x, z));
   for (const v of VENUES) {
     if (v.phase !== r.phase && !(r.phase === 'night' && v.phase === 'evening')) continue;
-    const dist = Math.hypot(v.x - x, v.z - z);
+    const dist = hypot(v.x - x, v.z - z);
     if (dist < VENUE_REACH) {
       // Nightlife tails off: still a few leaving the cinema, never a crowd.
       const peak = r.phase === 'night' ? .55 : 1.25;
@@ -86,7 +87,10 @@ export function densityAt(r, x, z, shop = false) {
 export function crowdCap(r, max, players) {
   if (!r?.active) return max;
   let level = 0;
-  for (const p of players ?? []) level = Math.max(level, densityAt(r, p?.x, p?.z));
+  for (const p of players ?? []) {
+    level = Math.max(level, densityAt(r, p?.x, p?.z));
+    if (level >= 1) break; // as full as it gets
+  }
   return Math.max(2, Math.round(max * Math.min(1, level)));
 }
 

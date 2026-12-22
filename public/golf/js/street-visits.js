@@ -4,8 +4,9 @@
 import { exitPoint } from './interiors.js';
 import { SEATING } from './person-gait.js';
 import { KINGDOM_DOOR, KINGDOM_FIXTURES, patioCounters, COUNTER_D } from './webster-square.js';
+import { hypot } from './object-shape.js';
 
-const { hypot, atan2, sin, cos, PI, abs, min, max } = Math;
+const { atan2, sin, cos, PI, abs, min, max } = Math;
 const wrap = (a) => atan2(sin(a), cos(a));
 const EMPTY = [];
 const NONE = 0, PAUSE = 1; // peds.js reasons for standing
