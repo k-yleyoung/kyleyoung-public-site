@@ -1,6 +1,8 @@
 // The story shares the town wallet, so a chapter and its payout are saved together.
 export const TAPE_TITLE = 'The Washington Street Tape';
-export const TAPE_CHAPTERS = ['deadAir', 'fieldRecording', 'signOn'];
+export const TAPE_CHAPTERS = ['deadAir', 'fieldRecording', 'signOn', 'townVoices', 'hotReel'];
+/** Chapters 2 and 3 make one edition of the show; once they are done it can be recorded again. */
+export const EDITION_END = 3;
 export const DIAL = { min: 880, max: 920, start: 889, target: 901 };
 
 export const CUTS = {
@@ -60,6 +62,42 @@ export const CHAPTERS = {
       ['cinema', 'air', 'Cue your master at the lobby listening deck and stay through the sign-off.'],
     ],
   },
+  // Steps out in town (town-tape-field.js): 'record' holds still at a landmark, 'rush' is a drive against
+  // the clock and 'shake' puts police on the car. Step[0] of a 'record' is a city-goals.js landmark id.
+  townVoices: {
+    name: 'Town Voices',
+    pay: 200,
+    intro:
+      'June wants the whole town on tape. Catch the square, the library steps and the park, then race the reel up to the Grand 6.',
+    steps: [
+      ['resale', 'producer', 'June has a new idea. Find her at the collectibles counter at Trader Jon’s.'],
+      ['courthouse', 'record', 'Record the courthouse square. Get out, stand still and let the tape run.'],
+      ['library', 'record', 'Record the library steps. Keep still until the tape has it.'],
+      ['simpsonPark', 'record', 'Record Simpson Park. Keep still until the tape has it.'],
+      ['cinema', 'rush', 'Get the reel to the Grand 6 before the show starts.'],
+    ],
+  },
+  hotReel: {
+    name: 'The Hot Reel',
+    pay: 260,
+    intro:
+      'Somebody told the police June’s reel was stolen. Pick it up at Casey’s, shake them, and get the last sound of the show.',
+    steps: [
+      ['caseys', 'master', 'Collect the last reel from June at the Casey’s coffee counter.'],
+      ['caseys', 'shake', 'Get a car. The police are looking for the reel: lose them.'],
+      ['litton', 'record', 'Record Litton Stadium with nobody in it. Stand still and let the tape run.'],
+      ['resale', 'rush', 'Take the reel to June at Trader Jon’s before she goes on the air.'],
+      ['resale', 'producer', 'Hand June the finished show at the collectibles counter.'],
+    ],
+  },
+};
+
+/** What the microphone picks up at each 'record' stop. */
+export const FIELD_SOUNDS = {
+  courthouse: 'Boots on the sidewalk, a flag rope against the pole, a pickup downshifting around the square.',
+  library: 'A door closing slowly, a book cart, somebody whispering the whole last page.',
+  simpsonPark: 'Wind through the pavilions and one very determined bird.',
+  litton: 'An empty grandstand ticking as it cools. You can almost hear Friday night.',
 };
 
 export const TAPE_STATIONS = {
@@ -88,6 +126,20 @@ export const DIALOGUE = {
     'Coffee for the road. Your mix is on this reel. Take a car to the Grand 6 and run it through the lobby deck. Stay for the last note.',
 };
 
+/** Lines for a chapter that visits a counter another chapter also uses, by step index. */
+const CHAPTER_DIALOGUE = {
+  townVoices: {
+    0: 'Side A was one counter. I want the town. The square, the library steps, the park: ten quiet seconds each. Then drive like you mean it, because the Grand 6 opens its doors whether we are ready or not.',
+  },
+  hotReel: {
+    0: 'Do not panic. Somebody called this reel in as stolen, and the call had your car in it. It is my own reel! Shake them, get me the stadium, and I will meet you back at Trader Jon’s.',
+    4: 'That is the show. The whole town, start to finish, and the quiet at the end is the best part. Thank you. Your name goes on the label, right above mine.',
+  },
+};
+export function chapterDialogue(id, stage, key) {
+  return CHAPTER_DIALOGUE[id]?.[stage] ?? DIALOGUE[key];
+}
+
 export const hasCut = (id) => Object.hasOwn(CUTS, id);
 export const hasChapter = (id) => Object.hasOwn(CHAPTERS, id);
 export function freshTape() {
@@ -97,9 +149,12 @@ export function readTape(saved) {
   const tape = freshTape();
   if (!saved || typeof saved !== 'object') return tape;
   tape.aired = Object.keys(CUTS).filter((id) => Array.isArray(saved.aired) && saved.aired.includes(id));
-  tape.chapter = Number.isInteger(saved.chapter) ? Math.max(0, Math.min(3, saved.chapter)) : 0;
+  tape.chapter = Number.isInteger(saved.chapter) ? Math.max(0, Math.min(TAPE_CHAPTERS.length, saved.chapter)) : 0;
   tape.side = hasCut(saved.side) ? saved.side : null;
   if (tape.chapter >= 2 && !tape.side) tape.chapter = 1;
+  // A new edition being recorded: how far the story had got.
+  if (tape.chapter < EDITION_END && Number.isInteger(saved.resume) && saved.resume > EDITION_END)
+    tape.resume = Math.min(TAPE_CHAPTERS.length, saved.resume);
   return tape;
 }
 export function chapterStep(id, index, side) {
