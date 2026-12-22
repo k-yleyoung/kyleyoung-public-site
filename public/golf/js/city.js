@@ -27,6 +27,7 @@ import { Game } from './game.js';
 import { CLUBS, fullCarry, warmCarry, warmPutts } from './clubs.js';
 import { towerBase } from './local-tower.js';
 import { wtcGround } from './local-wtc.js';
+import { loadRooms } from './rooms.js';
 import { RoamHud } from './hud-roam.js';
 import { TouchControls } from './touch.js';
 import { Roam } from './roam.js';
@@ -316,7 +317,8 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // The shop rooms' programs (interior-warmup.js) are made once the city is showing, so they never hold up the
     // loading screen, then put to first use a slice at a time between frames. A room opened before they have linked
     // keeps the street's last picture up meanwhile (interior-warmup.js show), and program-guard.js stays behind that.
-    setTimeout(() => import('./interior-warmup.js').then(({ warmInteriors }) => {
+    // The rooms themselves download then too (rooms.js); a door opened earlier fetches them itself.
+    setTimeout(() => Promise.all([import('./interior-warmup.js'), loadRooms()]).then(([{ warmInteriors }]) => {
       roam.interiorWarmup ??= warmInteriors(renderer, roam.interiorScene, camera, roam.interiorPeople);
       return roam.interiorWarmup?.ready;
     }).then(() => programs.useInSlices(), () => {}), ROOMS_AFTER_MS);
