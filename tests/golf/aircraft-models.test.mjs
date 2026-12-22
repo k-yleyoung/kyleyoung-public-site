@@ -1,0 +1,186 @@
+// The aircraft models (aircraft-designs.js, aircraft-cockpit.js), their moving parts and flight motion (aircraft-motion.js),
+// the instruments' scales and the shader sources (aircraft-skin.js), without a browser.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { FLEET, aircraft, disposeAircraft, shape } from '../../public/golf/js/airshow-fleet.js';
+import { PART } from '../../public/golf/js/aircraft-geo.js';
+import { COCKPIT, HAND, SEATS } from '../../public/golf/js/aircraft-cockpit.js';
+import { FlightMotion } from '../../public/golf/js/aircraft-motion.js';
+import { DIALS } from '../../public/golf/js/flight-panel.js';
+import { airframeState, clearMaterial, skinMaterial } from '../../public/golf/js/aircraft-skin.js';
+import { project, shadow } from '../../public/golf/js/municipal-ramp.js';
+import { Mesher } from '../../public/golf/js/vehicles-view.js';
+import { heliBody } from '../../public/golf/js/aircraft-heli.js';
+
+const tris = (g) => g.index.count / 3;
+
+test('each type has a near, a middle and a far shape of the same size, standing on its wheels', () => {
+  for (const spec of FLEET) {
+    const [far, middle, near] = [0, 1, 2].map((level) => shape(spec.id, level));
+    for (const s of [far, middle, near]) for (const g of [s.body, s.clear]) {
+      const n = g.attributes.position.count;
+      for (const a of Object.values(g.attributes)) assert.equal(a.count, n, `${spec.id} attributes`);
+      assert.ok(g.attributes.position.array.every(Number.isFinite) && g.attributes.uv.array.every(Number.isFinite), spec.id);
+      assert.ok(g.index.array.every((i) => i < n), `${spec.id} index`);
+    }
+    const size = new THREE.Vector3(), other = new THREE.Vector3();
+    near.body.boundingBox.getSize(size);
+    assert.ok(Math.abs(size.x - spec.span) < spec.span * 0.06, `${spec.id} is ${size.x.toFixed(1)} m wide, not ${spec.span}`);
+    for (const s of [far, middle]) {
+      s.body.boundingBox.getSize(other);
+      assert.ok(other.distanceTo(size) < size.length() * 0.05, `${spec.id} level ${s.level} keeps its size`);
+      assert.ok(Math.abs(s.body.boundingBox.min.y) < 0.04, `${spec.id} level ${s.level} on the ground`);
+    }
+    assert.ok(tris(near.body) < 46000 && tris(middle.body) < 10500 && tris(far.body) < 2800, `${spec.id} ${[near, middle, far].map((s) => tris(s.body))}`);
+    assert.ok(tris(far.body) < tris(middle.body) && tris(middle.body) < tris(near.body));
+  }
+});
+
+/** Where the trailing edge (or lowest point) of a part goes when its matrix is applied: the mean shift of those vertices. */
+function shift(plane, part, pick) {
+  const p = plane.body.geometry.attributes.position, k = plane.body.geometry.attributes.aSkin, m = plane.state.uParts.value;
+  let best = -Infinity;
+  const all = [];
+  for (let i = 0; i < p.count; i++) if (k.getY(i) === part) { const v = [p.getX(i), p.getY(i), p.getZ(i)], w = pick(v); all.push([w, v]); best = Math.max(best, w); }
+  assert.ok(all.length, `part ${part}`);
+  const edge = all.filter(([w]) => w > best - 0.05).map(([, v]) => v), o = part * 12, sum = [0, 0, 0];
+  for (const v of edge) for (let r = 0; r < 3; r++) sum[r] += (m[o + r * 4] * v[0] + m[o + r * 4 + 1] * v[1] + m[o + r * 4 + 2] * v[2] + m[o + r * 4 + 3] - v[r]) / edge.length;
+  return sum;
+}
+const aft = (v) => v[2], low = (v) => -v[1];
+function posed(id, want) {
+  const plane = aircraft(FLEET.find((s) => s.id === id), true);
+  plane.detail(2);
+  Object.assign(plane.rig.want, want);
+  for (let i = 0; i < 200; i++) plane.rig.step(0.05);
+  plane.rig.write();
+  return plane;
+}
+
+test('the control surfaces answer the stick the right way round', () => {
+  for (const id of ['sky', 'twin', 'jumbo', 'falcon', 'cargo']) {
+    const right = posed(id, { roll: 1 });
+    assert.ok(shift(right, PART.AIL_R, aft)[1] > 0.02, `${id}: rolling right lifts the right aileron`);
+    assert.ok(shift(right, PART.AIL_L, aft)[1] < -0.02, `${id}: and lowers the left`);
+    const up = posed(id, { pitch: 1 });
+    for (const p of [PART.ELEV_L, PART.ELEV_R]) assert.ok(shift(up, p, aft)[1] > 0.03, `${id}: nose up lifts the elevators`);
+    const yaw = posed(id, { yaw: 1 });
+    for (const p of [PART.RUD_R, PART.RUD_L]) if (yaw.rig.hinges[p]) assert.ok(shift(yaw, p, aft)[0] > 0.02, `${id}: right pedal, rudder to the right`);
+    const flap = posed(id, { flap: 1 });
+    for (const p of [PART.FLAP_L, PART.FLAP_R]) assert.ok(shift(flap, p, aft)[1] < -0.05, `${id}: flaps down on both sides`);
+  }
+  const wing = posed('wing', { pitch: 1 });
+  for (const p of [PART.AIL_L, PART.AIL_R]) assert.ok(shift(wing, p, aft)[1] > 0, 'the flying wing pitches with its elevons');
+  const dart = posed('dart', { roll: 1 });
+  assert.ok(shift(dart, PART.ELEV_R, aft)[1] > shift(dart, PART.ELEV_L, aft)[1], 'the delta rolls with its elevons');
+});
+
+test('the gear folds away in the air, wheels turn with the ground, and N5807R keeps its legs down', () => {
+  for (const spec of FLEET) {
+    const plane = posed(spec.id, { gear: 0 }), m = plane.state.uParts.value;
+    for (const leg of [PART.LEG_L, PART.LEG_R, PART.LEG_N]) {
+      if (!plane.rig.hinges[leg]) continue;
+      const gone = m.subarray(leg * 12, leg * 12 + 12).every((v) => v === 0);
+      assert.equal(gone, spec.id !== 'sky', `${spec.id} leg ${leg}`);
+    }
+    const down = posed(spec.id, {});
+    down.rig.advance(0.3);
+    down.rig.write();
+    const s = shift(down, PART.AXLE_R, low);
+    assert.ok(s[2] > 0.1, `${spec.id}: the bottom of a wheel rolling forward goes aft`);
+  }
+});
+
+test('flight motion only moves the picture: the flight state stays as it was, and it comes to rest on the ground', () => {
+  for (const spec of FLEET) {
+    const plane = aircraft(spec, false), motion = new FlightMotion(plane);
+    const f = { spec, x: 10, z: -4, altitude: 60, heading: 0.6, speed: 60, bank: 0.3, pitch: 0.04, climb: -3, phase: 'cruise', stick: [0.4, -0.2], power: 0.6 };
+    const before = JSON.stringify(f);
+    let most = 0;
+    for (let i = 0; i < 400; i++) { motion.place(1 / 60, f, { y: 300, bank: f.bank, wind: 9 }); most = Math.max(most, Math.abs(plane.root.position.y - 300)); }
+    assert.equal(JSON.stringify(f), before, `${spec.id} flight state`);
+    assert.ok(most > 0.01 && most < 0.9, `${spec.id} bumps ${most}`);
+    motion.place(1 / 60, f, { y: 300, bank: f.bank, still: true, wind: 9 });
+    assert.ok(Math.abs(plane.root.rotation.z + f.bank) < 1e-6, 'no bumps with reduced motion');
+    Object.assign(f, { altitude: 0, phase: 'brake', bank: 0, pitch: 0, climb: 0 });
+    let dip = 0;
+    for (let i = 0; i < 60; i++) { motion.place(1 / 60, f, { y: 240, bank: 0, still: true }); dip = Math.min(dip, plane.root.position.y - 240); }
+    assert.ok(dip < -0.005 && dip > -0.3, `${spec.id} gives at touchdown: ${dip}`);
+    f.phase = 'parked'; f.speed = 0; f.stick = [0, 0];
+    for (let i = 0; i < 400; i++) motion.place(1 / 60, f, { y: 240, bank: 0 });
+    assert.ok(Math.abs(plane.root.position.y - 240) < 0.01 && plane.rig.gear > 0.99, `${spec.id} stands`);
+    disposeAircraft(plane.root);
+  }
+});
+
+test('every cockpit surrounds its seat, has its hands and yokes, and steps aside outside', () => {
+  for (const spec of FLEET) {
+    const room = shape(spec.id, COCKPIT), { eye, room: closed } = SEATS[spec.id], box = room.body.boundingBox;
+    // a flight deck closes round the eye; elsewhere the aircraft itself does, with the panel ahead of it
+    const around = closed ? box : shape(spec.id, 2).body.boundingBox;
+    assert.ok(around.containsPoint(new THREE.Vector3(...eye)), `${spec.id} eye`);
+    assert.ok(box.min.z < eye[2] - 0.6 && box.min.x < eye[0] && box.max.x > eye[0], `${spec.id} panel`);
+    assert.ok(room.hinges[PART.YOKE_L] && room.hinges[PART.LEVER], `${spec.id} controls`);
+    if (spec.id === 'sky') for (const n of Object.values(HAND)) assert.ok(room.hinges[PART.NEEDLE + n], `hand ${n}`);
+    const plane = aircraft(spec, false);
+    assert.equal(plane.sit(true), true);
+    assert.equal(plane.body.visible, !SEATS[spec.id].room);
+    plane.rig.yokes(); plane.rig.write();
+    plane.sit(false);
+    assert.ok(plane.body.visible && plane.clear.visible);
+    assert.ok(plane.root.children.filter((c) => /cockpit|windscreen/.test(c.name)).every((c) => !c.visible));
+    assert.ok(plane.state.uParts.value.every(Number.isFinite));
+  }
+});
+
+test('the dials read clockwise from their marks', () => {
+  assert.equal(DIALS.airspeed(0), 0);
+  for (const [name, from, to] of [['airspeed', 0, 200], ['climb', -2000, 2000], ['rpm', 0, 3500]]) {
+    let last = -Infinity;
+    for (let i = 0; i <= 40; i++) { const a = DIALS[name](from + ((to - from) * i) / 40); assert.ok(a > last, name); last = a; }
+  }
+  assert.ok(Math.abs(DIALS.climb(0) + Math.PI / 2) < 1e-9, 'level flight points left');
+});
+
+test('ground shadows lie under each aircraft and follow its place', () => {
+  for (const spec of FLEET) {
+    const plane = aircraft(spec, true), shade = shadow(plane);
+    plane.root.position.set(100, 240, -50);
+    plane.root.rotation.y = 1.1;
+    project(shade, plane, 240);
+    const out = shade.material.uniforms.uShapes.value;
+    assert.ok(out.every(Number.isFinite) && out[11] === 1, spec.id);
+    for (let i = 0; i < 14 && out[i * 12 + 11]; i++) for (let c = 0; c < 4; c++) assert.ok(Math.hypot(out[i * 12 + c * 2] - 100, out[i * 12 + c * 2 + 1] + 50) < 60, `${spec.id} outline ${i}`);
+    const e = shade.matrix.elements;
+    assert.ok(Math.abs(e[12] - 100) < 12 && Math.abs(e[14] + 50) < 12 && Math.abs(e[13] - 240.03) < 0.01, `${spec.id} patch`);
+  }
+});
+
+test('all aircraft share two shader programs whose sources are complete', () => {
+  const include = (s) => s.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (_, n) => { assert.ok(THREE.ShaderChunk[n] !== undefined, n); return include(THREE.ShaderChunk[n]); });
+  const state = airframeState(), skin = skinMaterial(state), glass = clearMaterial(state), phong = THREE.ShaderLib.phong;
+  const shader = { uniforms: {}, vertexShader: phong.vertexShader, fragmentShader: phong.fragmentShader };
+  skin.onBeforeCompile(shader);
+  for (const [src, uniforms] of [[shader.vertexShader, shader.uniforms], [shader.fragmentShader, shader.uniforms], [glass.vertexShader, glass.uniforms], [glass.fragmentShader, glass.uniforms]]) {
+    const text = include(src), declared = [...text.matchAll(/^\s*uniform\s+(?:lowp |highp |mediump )?\w+\s+([^;]+);/gm)].flatMap((m) => m[1].split(',').map((v) => v.trim().replace(/\[.*/, '')));
+    for (const name of new Set(text.match(/\bu[A-Z]\w+/g))) assert.ok(declared.includes(name), `${name} is declared`);
+    for (const name of declared.filter((v) => /^u[A-Z]/.test(v))) assert.ok(name in uniforms, `${name} has a value`);
+    assert.equal([...text].reduce((d, c) => d + (c === '{') - (c === '}'), 0), 0);
+  }
+  assert.equal(skinMaterial(airframeState()).customProgramCacheKey(), skin.customProgramCacheKey());
+  assert.equal(clearMaterial(airframeState(), { shade: true }).fragmentShader, glass.fragmentShader);
+});
+
+test('the helicopter stands on its skids inside its measured size', () => {
+  const m = new Mesher(), PAINT = [1, 1, 1], GLASS = [0.035, 0.045, 0.06];
+  heliBody(m, { PAINT, GLASS, DARK: [0.04, 0.04, 0.045], TRIM: [0.5, 0.51, 0.53] });
+  const g = m.build();
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  assert.ok(Math.abs(min.y) < 0.02 && max.y < 2.95 && max.x < 1.15 && max.z < 4.7 && min.z > -4.8);
+  const c = g.attributes.color;
+  let glass = 0;
+  for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - GLASS[0]) < 1e-6 && Math.abs(c.getZ(i) - GLASS[2]) < 1e-6) glass++;
+  assert.ok(glass > 100, 'its windows keep the glass finish of the cars');
+});

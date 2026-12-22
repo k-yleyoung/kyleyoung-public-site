@@ -6,21 +6,9 @@
 import * as THREE from 'three';
 import { MAT_PBR_GLSL, matEnvironmentGLSL, matTier } from './mat-pbr.js';
 import { CASCADE_REACH } from './canopy-shadows.js';
+import { PARTS, SHAPES } from './aircraft-geo.js';
 
-/** Moving parts by number. */
-export const PART = Object.freeze({
-  BODY: 0, AIL_L: 1, AIL_R: 2, ELEV: 3, RUD_L: 4, RUD_R: 5, FLAP_L: 6, FLAP_R: 7, LEG_L: 8, LEG_R: 9, LEG_N: 10, LEG_L2: 11, LEG_R2: 12,
-  AXLE_L: 13, AXLE_R: 14, AXLE_N: 15, AXLE_L2: 16, AXLE_R2: 17, AXLE_L3: 18, AXLE_R3: 19, AXLE_L4: 20, AXLE_R4: 21,
-  PROP1: 22, PROP2: 23, PROP3: 24, PROP4: 25, YOKE_L: 26, YOKE_R: 27, FLAPO_L: 28, FLAPO_R: 29, BRAKE: 30,
-  /** The plain flight deck seen from outside; it makes room for the detailed one when the player sits there. */
-  DECK: 31, LEVER: 32, NEEDLE: 33, // NEEDLE and the 11 after it: instrument hands and cards
-});
-export const PARTS = 45;
-/** Kinds of see-through surface. */
-export const CLEAR = Object.freeze({ PANE: 0, DISC: 1, GLOW: 2, SHADE: 3, FLAME: 4 });
-/** Lamp channels. */
-export const LAMP = Object.freeze({ NAV: 0, TAIL: 1, BEACON: 2, STROBE: 3, LANDING: 4, FORMATION: 5, NOZZLE: 6, CABIN: 7 });
-export const SHAPES = 10;
+export { CLEAR, LAMP, PART, PARTS, SHAPES } from './aircraft-geo.js';
 
 const day = {
   uZenith: { value: new THREE.Color(0.16, 0.34, 0.68) }, uHorizon: { value: new THREE.Color(0.66, 0.76, 0.86) },
@@ -34,8 +22,16 @@ export function linkAircraftSky(uniforms) {
   for (const k of Object.keys(sky)) if (uniforms?.[k]) sky[k] = uniforms[k];
 }
 
-/** The uniforms one airframe's materials share. */
-export function airframeState() {
+/** 0 by day, 1 at night, as the city's lights go by it. */
+export const cityNight = () => sky.uNight.value;
+/** Metres a shadow falls east and south of whatever casts it, per metre of height, under the current sun. */
+export function sunSlant() {
+  const v = sky.uGfxSun.value, up = Math.max(v.y, 0.28);
+  return [-v.x / up, -v.z / up];
+}
+
+/** The uniforms one airframe's materials share. studio: previews keep a fixed fair-weather sky. */
+export function airframeState({ studio = false } = {}) {
   const parts = new Float32Array(PARTS * 12);
   for (let i = 0; i < PARTS; i++) parts[i * 12] = parts[i * 12 + 5] = parts[i * 12 + 10] = 1;
   return {
@@ -50,6 +46,7 @@ export function airframeState() {
     /** gyro horizon: pitch, bank, slip, display brightness */
     uAtt: { value: new THREE.Vector4(0, 0, 0, 1) },
     uArt: { value: blank() },
+    ...(studio ? day : null),
   };
 }
 let blankTexture = null;
@@ -58,6 +55,11 @@ function blank() {
   return blankTexture;
 }
 
+/** The city's reflections, with the sun's uniforms declared where the plain fallback leaves them out. */
+const environment = () => {
+  const glsl = matEnvironmentGLSL();
+  return /uGfxSunLight/.test(glsl) ? glsl : `uniform vec3 uGfxSun, uGfxSunLight;\nuniform float uGfxCloud;\n${glsl}`;
+};
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 aPaint;
 attribute vec4 aSkin;
@@ -274,7 +276,7 @@ export function skinMaterial(state) {
   return material;
 }
 // matSky and matEnvironment read the sky uniforms, so those are declared ahead of the shared helpers.
-const SKIN_HEAD_DECLARED = () => SKIN_HEAD.replace('float airNoise(', `${MAT_PBR_GLSL}\n${matEnvironmentGLSL()}\nfloat airNoise(`);
+const SKIN_HEAD_DECLARED = () => SKIN_HEAD.replace('float airNoise(', `${MAT_PBR_GLSL}\n${environment()}\nfloat airNoise(`);
 
 const FOG_KEEP = /* glsl */ `
   #ifdef USE_FOG
@@ -321,13 +323,15 @@ varying vec2 vAirUv, vAirWear;
 varying float vLampOn;
 flat varying vec2 vAirKind;
 uniform vec3 uZenith, uHorizon;
-uniform float uCloud, uRain, uWetness, uSnow, uNight, uCascadeReach, uShade, uFlame;
-uniform vec4 uAir, uSpin;
+uniform float uCloud, uRain, uWetness, uSnow, uNight, uCascadeReach, uFlame;
+uniform vec3 uShade; // strength, and the sun's slant: metres east and south per metre of height
+uniform vec4 uAir, uSpin, uAtt;
+uniform sampler2D uArt;
 uniform vec4 uShapes[${SHAPES * 3}];
 #include <common>
 #include <fog_pars_fragment>
 ${MAT_PBR_GLSL}
-${matEnvironmentGLSL()}
+${environment()}
 float airEdge(vec2 p, vec2 a, vec2 b, inout float s) {
   vec2 e = b - a, w = p - a, q = w - e * clamp(dot(w, e) / max(dot(e, e), 1e-6), 0.0, 1.0);
   bvec3 c = bvec3(p.y >= a.y, p.y < b.y, e.x * w.y > e.y * w.x);
@@ -353,7 +357,7 @@ void main() {
     vec3 ray = inverseTransformDirection(reflect(-eye, n), viewMatrix);
     vec3 env = matEnvironment(ray, 0.03, matSky(ray, 0.03));
     env = mix(env, vec3(0.30, 0.29, 0.27), smoothstep(0.0, 0.05, uAir.x));
-    bool inner = vAirKind.y > 0.5; // seen from the seat: a faint image of the panel top, lighter toward the roof
+    bool inner = vAirKind.y > 0.5 || uShade.x > 0.5; // seen from the seat: a faint image of the panel top, lighter toward the roof
     if (inner) { env = mix(uHorizon * 0.12, env, smoothstep(-0.1, 0.5, ray.y)); f *= 0.75; }
     float glint = pow(max(dot(ray, uGfxSun), 0.0), 900.0) * (1.0 - uGfxCloud) * (inner ? 0.25 : 1.0);
     float body = vAirWear.x * (1.0 - f);
@@ -364,6 +368,7 @@ void main() {
       float drop = step(0.80, matHash(id)) * smoothstep(0.40, 0.16, length(fract(q) - 0.5 - 0.2 * (matHash2(id) - 0.5)));
       c += airOut(env) * drop * 0.16 * uRain;
     }
+    if (inner) { float room = smoothstep(0.32, 0.62, length(vAirView)); c *= room; a *= room; } // the pane at the pilot's shoulder
   } else if (kind < 1.5) {
     // A turning propeller: uv is the fraction of the radius and the angle in turns.
     float r = vAirUv.x, blades = uSpin.z, phase = fract((vAirUv.y - uSpin.x / 6.2831853) * blades);
@@ -389,13 +394,23 @@ void main() {
       if (m.w < 0.5) break;
       float h = m.y, soft = 0.03 + h * 0.022;
       sun = max(sun, 1.0 - smoothstep(-soft, soft, airQuad(p, ab, cd) - m.x));
-      float wide = 0.12 + h * 0.62, d = airQuad(p + vec2(0.61, 0.77) * h, ab, cd) - m.x;
+      float wide = 0.12 + h * 0.62, d = airQuad(p + uShade.yz * h, ab, cd) - m.x;
       under = max(under, (1.0 - smoothstep(-wide * 0.6, wide, d)) / (1.0 + 0.28 * h));
     }
     float far = length(vAirView), stand = uCascadeReach > 0.0 ? smoothstep(uCascadeReach * 0.82, uCascadeReach, far) : 1.0;
     float direct = (1.0 - 0.85 * uCloud) * (1.0 - 0.8 * uNight) * stand;
-    a = uShade * (1.0 - (1.0 - 0.72 * sun * direct) * (1.0 - 0.45 * under));
+    a = uShade.x * (1.0 - (1.0 - 0.72 * sun * direct) * (1.0 - 0.45 * under));
     c = airOut(vec3(0.012, 0.015, 0.022)) * a;
+  } else if (kind > 4.5) {
+    // Head-up display: figures from the display sheet, and a pitch ladder that stays on the real horizon.
+    vec2 p = (vAirUv - 0.5) * vec2(14.0, 14.0); // degrees seen from the seat
+    float s = sin(uAtt.y), co = cos(uAtt.y), up = degrees(uAtt.x);
+    vec2 q = vec2(co * p.x - s * p.y, s * p.x + co * p.y) + vec2(0.0, up);
+    float fw = max(fwidth(p.y), 0.01), n = floor(q.y / 5.0 + 0.5), off = abs(q.y - n * 5.0), x = abs(q.x);
+    float bar = step(abs(n), 0.5) > 0.5 ? step(1.3, x) * step(x, 5.4) : step(1.3, x) * step(x, 3.0) * (n < 0.0 ? step(0.5, fract(x * 2.2)) : 1.0);
+    float ladder = bar * (1.0 - smoothstep(0.045, 0.045 + fw, off)) * step(abs(p.x), 4.1) * step(abs(p.y), 5.2);
+    vec4 sheet = texture2D(uArt, vec2((3.0 + vAirUv.x) / 4.0, vAirUv.y));
+    c = airOut(tone * clamp(sheet.r + ladder, 0.0, 1.0) * mix(1.15, 0.4, uNight)) ;
   } else {
     // Jet flame: hot core, shock diamonds, a skirt that thins out. uv.y runs from the tip (0) to the nozzle (1).
     float t = 1.0 - vAirUv.y, nv = abs(dot(normalize(vAirNormal), normalize(vAirView)));
@@ -413,7 +428,7 @@ void main() {
 export function clearMaterial(state, { shade = false } = {}) {
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...sky, ...state,
-    uCascadeReach: CASCADE_REACH, uShade: { value: shade ? 1 : 0 }, uPixel: PIXEL, uFlame: { value: 0 },
+    uCascadeReach: CASCADE_REACH, uShade: { value: new THREE.Vector3(shade ? 1 : 0, 0, 0) }, uPixel: PIXEL, uFlame: { value: 0 },
     uShapes: { value: new Float32Array(SHAPES * 12) },
   };
   const material = new THREE.ShaderMaterial({

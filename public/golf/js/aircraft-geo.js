@@ -2,9 +2,8 @@
 // sections and separate control surfaces, lathed cowls, spinners, wheels and tyres. Everything of one aircraft goes into
 // one indexed mesh: each vertex carries its paint, its finish (aircraft-skin.js FINISH), the moving part it belongs to
 // and surface coordinates in metres, from which the shader draws panel lines, rivets and cabin windows. Metres, nose
-// toward -z, y up, the origin on the pavement. No materials and no DOM here; builders are generators, so
-// airshow-fleet.js can spread one aircraft over several frames.
-import * as THREE from 'three';
+// toward -z, y up, the origin on the pavement. Plain numbers only (no three.js, no DOM), so aircraft-worker.js can build
+// an aircraft off the main thread; airshow-fleet.js turns the arrays into geometry.
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -201,16 +200,20 @@ export class AirMesh {
     return this;
   }
 
-  /** A box; `turn` is an optional THREE.Matrix4 applied to it. */
+  /** A box, turned by rx, then ry, then rz about its centre. */
   box(w, h, d, x, y, z, colour, rx = 0, ry = 0, rz = 0) {
-    const m = _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(1, 1, 1));
+    const a = Math.cos(rx), b = Math.sin(rx), c = Math.cos(ry), e = Math.sin(ry), f = Math.cos(rz), g = Math.sin(rz);
+    const turn = (px, py, pz) => [
+      c * f * px - c * g * py + e * pz,
+      (a * g + b * f * e) * px + (a * f - b * g * e) * py - b * c * pz,
+      (b * g - a * f * e) * px + (b * f + a * g * e) * py + a * c * pz,
+    ];
     for (const [nx, ny, nz, ux, uy, uz, vx, vy, vz] of FACES) {
-      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
-        _p.set(((nx + ux * a + vx * b) * w) / 2, ((ny + uy * a + vy * b) * h) / 2, ((nz + uz * a + vz * b) * d) / 2).applyMatrix4(m);
-        return [_p.x, _p.y, _p.z];
+      const pts = CORNERS.map(([p, q]) => {
+        const r = turn(((nx + ux * p + vx * q) * w) / 2, ((ny + uy * p + vy * q) * h) / 2, ((nz + uz * p + vz * q) * d) / 2);
+        return [x + r[0], y + r[1], z + r[2]];
       });
-      _s.set(nx, ny, nz).applyQuaternion(_q);
-      this.flat(pts, colour, [_s.x, _s.y, _s.z]);
+      this.flat(pts, colour, turn(nx, ny, nz));
     }
     return this;
   }
@@ -264,15 +267,13 @@ export class AirMesh {
 
   /** A round (or, with `flat`, streamlined) rod from a to b. */
   rod(a, b, ra, rb, colour, seg = this.pick(10, 6, 4), { caps = false, flat = 1 } = {}) {
-    const d = _p.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     if (len < 1e-6) return this;
-    d.multiplyScalar(1 / len);
-    // frame: `w` runs aft as far as it can, so a flattened strut keeps its long side in the airflow
-    const w = _s.set(0, 0, 1).addScaledVector(d, -d.z);
-    if (w.lengthSq() < 1e-4) w.set(0, 1, 0).addScaledVector(d, -d.y);
-    w.normalize();
-    const v = _v.crossVectors(d, w);
-    const D = [d.x, d.y, d.z], W = [w.x, w.y, w.z], V = [v.x, v.y, v.z];
+    const D = [(b[0] - a[0]) / len, (b[1] - a[1]) / len, (b[2] - a[2]) / len];
+    // frame: W runs aft as far as it can, so a flattened strut keeps its long side in the airflow
+    const k = Math.abs(D[2]) > 0.99 ? 1 : 2, W = D.map((v, i) => (i === k ? 1 : 0) - v * D[k]), l = Math.hypot(...W);
+    for (let i = 0; i < 3; i++) W[i] /= l;
+    const V = [D[1] * W[2] - D[2] * W[1], D[2] * W[0] - D[0] * W[2], D[0] * W[1] - D[1] * W[0]];
     this.grid(2, seg + 1, (i, j) => {
       const t = (TAU * j) / seg, r = i ? rb : ra, o = i ? b : a, c = Math.cos(t) * r, s = Math.sin(t) * r * flat;
       return [o[0] + W[0] * c + V[0] * s, o[1] + W[1] * c + V[1] * s, o[2] + W[2] * c + V[2] * s, i * len, (t / TAU) * 4 * r];
@@ -642,24 +643,22 @@ export class AirMesh {
   }
   get mark() { return [this.p.length / 3, this.i.length]; }
 
-  build() {
-    const g = new THREE.BufferGeometry(), n = this.p.length / 3;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
-    const normal = new Int16Array(n * 4);
-    for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) normal[v * 4 + k] = Math.round(32767 * clamp(this.n[v * 3 + k], -1, 1));
-    g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
-    g.setAttribute('aPaint', new THREE.BufferAttribute(new Uint8Array(this.c), 4, false));
-    g.setAttribute('aSkin', new THREE.BufferAttribute(new Uint8Array(this.k), 4, false));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2));
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1));
-    g.computeBoundingBox();
-    g.computeBoundingSphere();
-    return g;
+  /** The finished mesh as plain typed arrays, with its bounds: what airshow-fleet.js makes a geometry of. */
+  pack() {
+    const n = this.p.length / 3, normal = new Int16Array(n * 4), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) {
+      normal[v * 4 + k] = Math.round(32767 * clamp(this.n[v * 3 + k], -1, 1));
+      min[k] = Math.min(min[k], this.p[v * 3 + k]); max[k] = Math.max(max[k], this.p[v * 3 + k]);
+    }
+    return {
+      position: new Float32Array(this.p), normal, aPaint: new Uint8Array(this.c), aSkin: new Uint8Array(this.k), uv: new Float32Array(this.u),
+      index: n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), min, max,
+    };
   }
 }
 
 /** The left-hand partner of each right-hand part (aircraft-skin.js PART). */
-const PAIR = Object.freeze({ 2: 1, 5: 4, 7: 6, 9: 8, 12: 11, 14: 13, 17: 16, 19: 18, 21: 20, 29: 28 });
+const PAIR = Object.freeze({ 2: 1, 5: 4, 7: 6, 9: 8, 12: 11, 14: 13, 17: 16, 19: 18, 21: 20, 29: 28, 30: 3 });
 /** What a surface is made of; aircraft-skin.js shades each one. */
 export const FINISH = Object.freeze({
   PAINT: 0, METAL: 1, RUBBER: 2, MATTE: 3, STEALTH: 4, PORTS: 5, HATCH: 6, GLASS: 7, ART: 8, DIGITS: 9, HORIZON: 10, CARD: 11, TAPE: 12, FAN: 13,
@@ -672,4 +671,20 @@ const FACES = [
   [1, 0, 0, 0, 0, -1, 0, 1, 0], [-1, 0, 0, 0, 0, 1, 0, 1, 0], [0, 1, 0, 1, 0, 0, 0, 0, -1],
   [0, -1, 0, 1, 0, 0, 0, 0, 1], [0, 0, 1, 1, 0, 0, 0, 1, 0], [0, 0, -1, -1, 0, 0, 0, 1, 0],
 ];
-const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _v = new THREE.Vector3();
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+/** Moving parts by number. */
+export const PART = Object.freeze({
+  BODY: 0, AIL_L: 1, AIL_R: 2, ELEV_L: 3, RUD_L: 4, RUD_R: 5, FLAP_L: 6, FLAP_R: 7, LEG_L: 8, LEG_R: 9, LEG_N: 10, LEG_L2: 11, LEG_R2: 12,
+  AXLE_L: 13, AXLE_R: 14, AXLE_N: 15, AXLE_L2: 16, AXLE_R2: 17, AXLE_L3: 18, AXLE_R3: 19, AXLE_L4: 20, AXLE_R4: 21,
+  PROP1: 22, PROP2: 23, PROP3: 24, PROP4: 25, YOKE_L: 26, YOKE_R: 27, FLAPO_L: 28, FLAPO_R: 29, ELEV_R: 30,
+  /** The plain flight deck seen from outside; it makes room for the detailed one when the player sits there. */
+  DECK: 31, LEVER: 32, NEEDLE: 33, // NEEDLE and the 11 after it: instrument hands and cards
+});
+export const PARTS = 45;
+/** Kinds of see-through surface. */
+export const CLEAR = Object.freeze({ PANE: 0, DISC: 1, GLOW: 2, SHADE: 3, FLAME: 4, HUD: 5 });
+/** Lamp channels. */
+export const LAMP = Object.freeze({ NAV: 0, TAIL: 1, BEACON: 2, STROBE: 3, LANDING: 4, FORMATION: 5, NOZZLE: 6, CABIN: 7 });
+/** Soft ground shadow: at most this many shapes per aircraft (aircraft-designs.js SHADOWS). */
+export const SHAPES = 14;
