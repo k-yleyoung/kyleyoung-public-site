@@ -71,7 +71,9 @@ test('building material shares the weather wetness and hooks the facade finishes
   const fs = material.fragmentShader;
   assert.ok(fs.indexOf('bool matFacade(') < fs.indexOf('void main()'));
   assert.match(fs, /if \(matFacade\(m, col, base, uv, N, dist, wallSun\)\) \{\s*\} else if \(m == 1 \|\| m == 20\)/);
-  assert.ok(fs.indexOf('N = matFacadeSurface(') < fs.indexOf('float ndl'));
+  // (The daylight helpers before main() have a parameter of the same name.)
+  assert.ok(fs.indexOf('N = matFacadeSurface(') > fs.indexOf('void main()'));
+  assert.ok(fs.indexOf('N = matFacadeSurface(') < fs.indexOf('float ndl = '));
   assert.ok(fs.indexOf('col = matFacadeSheen(') > fs.indexOf('if (lit) col *= light + lamps;'));
   assert.equal(buildingMaterial().uniforms.uWetness.value, 0);
   assert.deepEqual(Object.keys(matFacadeUniforms()).sort(), ['tMatCondition', 'tPuddleBlock', 'uMatClock', 'uMatCondition',

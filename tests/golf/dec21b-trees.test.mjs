@@ -20,6 +20,8 @@ const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), pear
 Object.assign(CONIFER_SHARE, { small: 1, large: 1 });
 const { reach } = DRIVE_RETURNS;
 DRIVE_RETURNS.reach = 0;
+const { CROWN_REACH } = await import('../../public/golf/js/veg-crown-survey.js'); // its own test: veg-crown-survey.test.mjs
+CROWN_REACH.floor = 0;
 const before = await city();
 TREE_CORRECTIONS.push(...all);
 MISSED_TREES.push(...unscanned);

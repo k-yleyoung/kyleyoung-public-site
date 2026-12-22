@@ -88,11 +88,12 @@ export function numberedStreetHomes(block) {
       planting:[bush(.182,1.41,.94,'#52653b',3.01),bush(.735,1.04,.75,'#6e8651',3.57)],
     }],
     [873211382,[2129,2130],{
-      style:{...cottage('#bab1a0','#70675e'),form:'two-storey',storeys:2},
+      style:{...cottage('#e4e2da','#70675e'),form:'two-storey',storeys:2},
       add:[door(.277,'#5d4239'),lamp(.386),sash(.68,1.34),upper(.217),upper(.695),
         porch(.034,.959,2.63,'none',0,{stepRails:true,railing:[.444,.98],colour:cream}),
         {kind:'balcony',u0:.03,u1:.954,y:3.06,depth:2.66,columns:4,roof:'shed',colour:cream,railing:true,
-          postWidth:.155,postColour:'#f5f0e3',roofRise:.53},drain(.97)],
+          postWidth:.155,postColour:'#f5f0e3',roofRise:.53},drain(.97),
+      ...['front','left','right'].map(face=>({kind:'cladding',face,u0:0,u1:1,y0:3.0,y1:5.4,colour:'#b7b2a5',material:'stucco'})),{kind:'dormer',face:'front',u:.5,style:'hip',w:2.2,wallHeight:.9,windowPanes:[2,2]}],
       planting:[...row([.538,.715,.87],1.54,1.11,'#4a6831',3.12)],
     }],
     [23252443,[2132,2133],{

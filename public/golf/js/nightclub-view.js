@@ -535,7 +535,7 @@ export function buildNightclub(layout = {}) {
   // ---------- Materials + meshes ----------
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const basic = (o) => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...o });
-  const additive = (o) => basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...o });
+  const additive = (o) => basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...o });
   const wallTex = makeTexture(wallCanvas(style), true);
   const signTex = makeTexture(signAtlas(T), false);
   const meshes = [

@@ -66,7 +66,6 @@ import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, disposeInterior } from './interior-view.js';
-import { warmInteriors } from './interior-warmup.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -339,7 +338,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
-    this.interiorWarmup = warmInteriors(renderer, this.interiorScene, camera, this.interiorPeople); // rooms' programs, behind the loading screen
+    this.interiorWarmup = null; // interior-warmup.js: the rooms' programs; city.js loads it once the city is showing
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
     this.cockpitMounts = Object.fromEntries(Object.keys(VEHICLES).map(kind => [kind, vehicleCockpitMount(kind, VEHICLES)]));
@@ -889,6 +888,7 @@ export class Roam {
       const wasAir = v.air || 0;
       hits = flown ? [] : vehicleStep(v, control, this.world, dt, { others: this.othersNear(v), bodies: this.bodiesNear(v),
         snow: this.roadSnow, wetness: this.systems.weather.wetness, assist: true, ...this.destruct?.near(v) }).hits;
+      if (this.together?.struck) hits.push(...this.together.takeStruck(v)); // another player's car ran into this one
       if (v.air > 0) this.airPeak = Math.max(this.airPeak || 0, v.air);
       else if (this.airPeak) {
         const peak = wasAir > 0 ? this.airPeak : 0;
@@ -934,7 +934,7 @@ export class Roam {
         const strength = Math.max(h.absorbed ?? h.speed, (h.scrape ?? 0) * .32);
         if (strength > impact) { impact = strength; strongest = h; }
         this.emit('hit', { by: 'me', target: h.kind, id: h.id, speed: h.speed, vehicleId: v.id,
-          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
+          kind: h.kind === 'vehicle' ? 'vehicle' : 'world', damage: 0, weapon: 'vehicle', nx: h.nx, nz: h.nz, point: [v.x, v.y + 1, v.z], from: [v.x, v.y + 1, v.z] });
       }
     }
     if (impact > 0 && this.time >= this.impactAt + 0.23) {
@@ -1005,8 +1005,9 @@ export class Roam {
 
   /** Lose health; at zero, go down. Nothing happens to a golfer (protected). */
   damage(amount, cause, from, hit = null) {
-    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const p = this.player;
+    if (this.inside && this.interiorWarmup?.holding) return { health: p.health, down: false }; // they can't see the room yet (interior-warmup.js)
+    if (this.arms && (cause === 'shot' || hit)) amount = this.arms.absorb(amount, hit?.part, hit?.weapon); // body armour
     const before = p.health;
     const r = core.hurt(p, amount);
     if (r.health < before) {
@@ -3041,12 +3042,14 @@ export class Roam {
       inside.visitors?.draw(ip, a, contact, live ? dt : 0, this.reducedMotion?.matches);
       (inside.fray ??= new InteriorFray(this, inside)).frame(dt, live); // indoor gunfights and reactions (interior-fray.js)
       ip.end();
+      gunplay.frameGunfire(this, inside);
+      if (this.interiorWarmup?.show(inside.group) === false) return; // its programs are linking: the street stays on screen meanwhile
       this.lighting?.hide();
       if (portrait) printPortrait(this, this.camera);
-      gunplay.frameGunfire(this, inside);
       this.renderer.render(this.interiorScene, this.camera);
       return;
     }
+    this.interiorWarmup?.near(this.player.x, this.player.z, this.doors);
     this.circuitView?.update(jobVisible ? this.circuit.gate : null, this.circuit.next, this.circuit.plan);
     this.circuitView?.updateGhost(jobVisible ? this.circuit.ghost() : null, p, this.circuit.plan.colour);
     const atCheckIn = this.target?.kind === 'mission' && this.target.id === 'brief' && job === first;

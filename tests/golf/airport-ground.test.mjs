@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
 import {
-  APRONS, FAMILY_HANGAR, FAMILY_PLANE, FENCE, HOLDS, RUNWAY, STANDS, TERMINAL_CARS, TURF, runwayFrame, runwayLevel,
+  APRONS, ARP, FAMILY_HANGAR, FAMILY_PLANE, FENCE, HOLDS, RUNWAY, STANDS, TERMINAL_CARS, TURF, runwayFrame, runwayLevel,
 } from '../../public/golf/js/airport-ground-layout.js';
 import {
   area, buildAirportGround, conePlan, fencePlan, holdInscription, inside, lampPlan, onPavement, pavementPlan,
 } from '../../public/golf/js/airport-ground-view.js';
 import { airportObstacles, paintObstacle } from '../../public/golf/js/airport-ground-area.js';
-import { LIGHT_POLES } from '../../public/golf/js/airport-buildings-data.js';
+import { LIGHT_POLES, TIE_DOWNS, byId, openBays, toWorld } from '../../public/golf/js/airport-buildings-data.js';
+import { pavingGeometry } from '../../public/golf/js/airport-ground-paving.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const MAIN = runwayFrame('14', '32');
@@ -109,6 +110,15 @@ test('the ground view builds lit paving, lamps and the parked N5807R only when t
   const p = plane.getWorldPosition(plane.position.clone());
   assert.ok(Math.hypot(p.x - FAMILY_HANGAR.parked[0], p.z - FAMILY_HANGAR.parked[1]) < 1e-6);
   assert.ok(Math.abs(p.y - 236.07) < 1e-6);
+  // The bay's three walls hide the plane from behind, and across town the whole field goes; the plane's own flag is left alone.
+  const from = (x, z) => view.update({ position: { x, y: 238, z } }, 3);
+  const [px, pz] = FAMILY_HANGAR.parked, field = view.group.getObjectByName('Airfield');
+  from(px + 12, pz + 16);
+  assert.ok(field.visible && plane.parent.visible);
+  from(px - 30, pz - 40);
+  assert.ok(field.visible && !plane.parent.visible && plane.visible);
+  from(1000, 1000);
+  assert.equal(field.visible, false);
   view.update(null, 3);
   assert.equal(view.group.getObjectByName('Airfield lamps').material.uniforms.uOn.value, 1);
   const without = buildAirportGround({ inBounds: () => true, terrainHeightAt: () => 236 }, { familyPlane: false });
@@ -139,6 +149,22 @@ test('the real map reaches the airport by road and paves, blocks and opens the r
   const b = (FAMILY_HANGAR.heading * Math.PI) / 180;
   assert.equal(world.surfaceAt(FAMILY_HANGAR.parked[0] - Math.cos(b) * 3, FAMILY_HANGAR.parked[1] - Math.sin(b) * 3), SURFACE.PATH);
   assert.ok(Math.abs(world.terrainHeightAt(...RUNWAY.ends[32]) - 232.65) < 0.6);
+  // The maintenance shop is walked into through its open door; its walls and benches still block.
+  const shop = byId('hangar-maint');
+  for (const z of [13, 9, 5, 0, -5]) assert.equal(world.surfaceAt(...toWorld(shop, 0, z)), SURFACE.PATH, `shop floor at ${z}`);
+  for (const [x, z] of [[0, -12.3], [9.7, 2], [-9.7, -6], [0.6, -11.85]]) assert.equal(world.surfaceAt(...toWorld(shop, x, z)), SURFACE.BUILDING);
+  // The walking surface and the drawn paving agree (cells astride an edge aside).
+  const plan = pavementPlan(), polys = plan.pieces.map((p) => p.poly);
+  let paved = 0, wrong = 0;
+  for (let x = 4700; x < 5470; x += 3.3) {
+    for (let z = 2520; z < 3620; z += 3.3) {
+      const hits = [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([i, j]) => polys.some((p) => inside(p, x + i, z + j)));
+      if (!hits.every(Boolean)) continue;
+      paved++;
+      if (![SURFACE.PATH, SURFACE.ROAD, SURFACE.BUILDING].includes(world.surfaceAt(x, z))) wrong++;
+    }
+  }
+  assert.ok(paved > 4000 && wrong / paved < 0.002, `${wrong} of ${paved} paved points are not hard ground`);
   // The terminal's cars stay out of the index-numbered parked list (so no park:N id moves) and stand clear of buildings.
   assert.equal(world.course.airportParked, TERMINAL_CARS);
   assert.ok(!world.course.parked.some((row) => TERMINAL_CARS.includes(row)));
@@ -159,4 +185,99 @@ test('the real map reaches the airport by road and paves, blocks and opens the r
   }
   const downtown = [...seen].some((i) => roads[i].pts.some(([x, z]) => Math.hypot(x - 168, z - 1730) < 250));
   assert.ok(downtown, `access road reaches downtown (${seen.size} roads connected)`);
+});
+
+test('markings are part of the paving draw: a T at every tie-down, lines on the taxiways, bars at every hold', () => {
+  const { geometry, base, triangles } = pavingGeometry(() => 236, { tieDowns: TIE_DOWNS });
+  const { position, aSurf, aMark } = geometry.attributes;
+  assert.equal(aSurf.count, position.count);
+  assert.ok(triangles > base && triangles < 20000, `${triangles} triangles`);
+  const marks = [];
+  for (let i = base * 3; i < position.count; i += 3) marks.push([aMark.getX(i), position.getX(i), position.getZ(i)]);
+  assert.ok(marks.filter(([k]) => k === 1).length > 14 * 4, 'yellow lines');
+  assert.ok(marks.some(([k]) => k === 3), 'hold bars');
+  // Without tie-downs their Ts go, and nothing else.
+  const without = pavingGeometry(() => 236, { tieDowns: [] });
+  assert.equal(without.base, base);
+  assert.ok(triangles - without.triangles >= TIE_DOWNS.length * 4);
+});
+
+test('on uneven ground every mark lies exactly on its slab and the lawn never comes up through the paving', () => {
+  // Centimetre bumps every 2 m, like the survey's.
+  const bump = (i, j) => (((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) % 7) * 0.01;
+  const ground = (x, z) => {
+    const u = x / 2, v = z / 2, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
+    return 230 + (bump(i, j) * (1 - f) + bump(i + 1, j) * f) * (1 - g) + (bump(i, j + 1) * (1 - f) + bump(i + 1, j + 1) * f) * g;
+  };
+  const { geometry, base } = pavingGeometry(ground, { tieDowns: TIE_DOWNS });
+  const p = geometry.attributes.position, cells = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+  const tri = (i) => [0, 1, 2].map((k) => [p.getX(i + k), p.getY(i + k), p.getZ(i + k)]);
+  for (let i = 0; i < base * 3; i += 3) {
+    const t = tri(i), xs = t.map((q) => q[0] + ARP.x), zs = t.map((q) => q[2] + ARP.z);
+    for (let x = Math.floor(Math.min(...xs) / 4); x <= Math.floor(Math.max(...xs) / 4); x++) {
+      for (let z = Math.floor(Math.min(...zs) / 4); z <= Math.floor(Math.max(...zs) / 4); z++) {
+        const k = `${x},${z}`;
+        if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push(t);
+      }
+    }
+  }
+  const slab = (x, z) => {
+    for (const [a, b, c] of cells.get(key(x + ARP.x, z + ARP.z)) ?? []) {
+      const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+      const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+      if (u > -1e-3 && v > -1e-3 && u + v < 1.001) return a[1] * u + b[1] * v + c[1] * (1 - u - v);
+    }
+    return null;
+  };
+  let seen = 0;
+  for (let i = base * 3; i < p.count; i += 3) {
+    const t = tri(i), x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3, y = slab(x, z);
+    if (y === null) continue;
+    seen++;
+    assert.ok(Math.abs((t[0][1] + t[1][1] + t[2][1]) / 3 - y - 0.009) < 0.002, `mark at ${x.toFixed(1)}, ${z.toFixed(1)}: ${((t[0][1] + t[1][1] + t[2][1]) / 3 - y).toFixed(4)}`);
+  }
+  assert.ok(seen > 0.95 * (p.count / 3 - base), `${seen} marks found their slab`);
+  for (let i = 0; i < base * 3; i += 3) {
+    const t = tri(i), x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3;
+    assert.ok((t[0][1] + t[1][1] + t[2][1]) / 3 > ground(x + ARP.x, z + ARP.z), `ground through the slab at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+});
+
+test('no slab lies inside an open hangar, and the paving in front of its door runs right up to it', () => {
+  const { geometry } = pavingGeometry(() => 236, { tieDowns: TIE_DOWNS }), p = geometry.attributes.position;
+  for (const bay of openBays()) {
+    const b = byId(bay.id), [ox, oz] = toWorld(b, 0, 0), [rx, rz] = toWorld(b, 1, 0), [fx, fz] = toWorld(b, 0, 1);
+    let inFront = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      for (const [u, v] of [[1 / 3, 1 / 3], [0.7, 0.15], [0.15, 0.7], [0.15, 0.15]]) {
+        const at = (k) => p[k](i) * u + p[k](i + 1) * v + p[k](i + 2) * (1 - u - v), x = at('getX') + ARP.x - ox, z = at('getZ') + ARP.z - oz;
+        const lx = x * (rx - ox) + z * (rz - oz), lz = x * (fx - ox) + z * (fz - oz);
+        assert.ok(!(lx > bay.x0 + 0.06 && lx < bay.x1 - 0.06 && lz > bay.z0 + 0.06 && lz < bay.z1 - 0.01), `slab in ${bay.id} at ${lx.toFixed(2)}, ${lz.toFixed(2)}`);
+        if (lx > bay.x0 + 1 && lx < bay.x1 - 1 && lz > bay.z1 && lz < bay.z1 + 4) inFront++;
+      }
+    }
+    assert.ok(inFront > 10, `${bay.id}: paving at the door`);
+  }
+});
+
+test('fence, worn edges and fixtures are one draw each, cut to the part near the eye and gone from afar', () => {
+  const view = buildAirportGround({ inBounds: () => true, terrainHeightAt: () => 236, heightAt: () => 236 }, { familyPlane: false });
+  const get = (n) => view.group.getObjectByName(n), names = ['Property-line fence posts', 'Property-line fence wire', 'Pavement edges', 'Airfield lights, cones and signs'];
+  const parts = names.map(get);
+  parts.forEach((o, i) => assert.ok(o?.geometry, names[i]));
+  const drawn = (o) => (o.visible ? Math.min(o.geometry.drawRange.count, o.geometry.attributes.position.count) : 0);
+  const look = (x, z, up = 1.7) => view.update({ position: { x, y: 236 + up, z } }, 0);
+  const [px, pz] = fencePlan().posts[40].at;
+  look(px + 3, pz + 3);
+  for (const o of parts.slice(0, 2)) assert.ok(drawn(o) > 0 && drawn(o) < 0.6 * o.geometry.attributes.position.count, `${o.name}: ${drawn(o)}`);
+  // The post beside the eye is in the run that is drawn.
+  const { start, count } = parts[0].geometry.drawRange, p = parts[0].geometry.attributes.position;
+  let nearest = Infinity;
+  for (let i = start; i < start + count; i++) nearest = Math.min(nearest, Math.hypot(p.getX(i) + ARP.x - px, p.getZ(i) + ARP.z - pz));
+  assert.ok(nearest < 0.5, `the post beside you is ${nearest.toFixed(1)} m off`);
+  look(...MAIN.at(MAIN.length / 2, 0));
+  assert.ok(drawn(parts[2]) > 0, 'worn edge at the runway');
+  look(px, pz, 900);
+  for (const o of parts) assert.equal(drawn(o), 0, `${o.name} from 900 m up`);
 });

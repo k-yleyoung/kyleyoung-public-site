@@ -226,8 +226,8 @@ export function rollStep(v, s, side, h, out) {
   v.tip = phi;
   v.tipRate = w;
   if (!phi && !w) {
-    delete v.tip;
-    delete v.tipRate;
+    v.tip = undefined;
+    v.tipRate = undefined;
   }
   return lost;
 }
@@ -303,12 +303,12 @@ export function flightStep(v, s, ground, groundPitch, groundRoll, along, h) {
   }
   f.groundPitch = groundPitch;
   f.groundRoll = groundRoll;
-  if (!(v.air > 0) && v.airPitch !== undefined && !landed) { delete v.airPitch; delete v.airPitchRate; }
+  if (!(v.air > 0) && v.airPitch !== undefined && !landed) { v.airPitch = undefined; v.airPitchRate = undefined; }
   return landed;
 }
 
 /** Forget a vehicle's flight and roll (respawn, repair, teleport). */
 export function resetTumble(v) {
   flights.delete(v);
-  for (const k of ['air', 'tip', 'tipRate', 'airPitch', 'airPitchRate', 'overturned', 'landed', 'rolled']) delete v[k];
+  for (const k of ['air', 'tip', 'tipRate', 'airPitch', 'airPitchRate', 'overturned', 'landed', 'rolled']) if (v[k] !== undefined) v[k] = undefined;
 }

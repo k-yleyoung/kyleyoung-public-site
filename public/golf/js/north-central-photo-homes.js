@@ -72,14 +72,20 @@ ncSurvey('10th Street', [866.5, 1116.0], [
   // three upper and two lower sashes down the shaded west wall (2665).
   [176933146, [2665, 2664], {
     style: { ...ncSiding('#adbd8a', '#767674'), form: 'two-storey' },
+    // The mapped outline took in the side porch and sat two metres off the scanned walls.
+    outline: [[882.39, 1092.93], [892.29, 1092.8], [892.41, 1102.4], [882.51, 1102.52]],
     fit: { ...ncBase(.5, '#6f6a63'), parts: [
-      { c: [886.9, 1096.5], w: 13, d: 10.3, angle: 1.56, ridgeDir: 1.56, type: 'hip', eave: 5.2, ridge: 8.3, datum: 242.84 }] },
+      { c: [887.4, 1097.66], w: 10.9, d: 10.8, angle: 1.558, ridgeDir: 1.558, type: 'hip', eave: 5.95, ridge: 9, datum: 243.1 }] },
     add: [ncSash(.29, .85, null, 3.55, 1.35), ncSash(.74, .85, null, 3.55, 1.35),
-      ncSash(.225, .95, null, .95, 1.45), ncSash(.297, .95, null, .95, 1.45), ncSash(.369, .95, null, .95, 1.45),
+      ncSash(.187, .95, null, .95, 1.45), ncSash(.297, .95, null, .95, 1.45), ncSash(.407, .95, null, .95, 1.45),
       ncSash(.74, .8, null, .95, 1.45), ncDrain(.99),
       ncSash(.26, .8, null, 3.55, 1.35, 'left'), ncSash(.48, .8, null, 3.55, 1.35, 'left'), ncSash(.69, .8, null, 3.55, 1.35, 'left'),
       ncSash(.25, .7, null, 1.4, .95, 'left'), ncSash(.69, .8, null, .95, 1.45, 'left'), ncDrain(.01, 'left'),
-      ncStack([886.9, 1096.5], 242.84, 8.75, .5, '#5c5853')],
+      ncPorch(.02, .98, 2.6, 'shed', 3, { face: 'right', hipped: true, railing: true, stepAt: .78, roofRise: .5, postWidth: .22, colour: '#e9e7dd',
+        roofColour: '#767674', postBase: { width: .45, height: 1.1, material: 'brick', colour: '#8a4a38' } }),
+      ncDoor(.22, '#e8e6de', .8, 'right'), ncSash(.62, 1.5, null, .8, 1.4, 'right'),
+      ncSash(.27, .85, '#2c2c2e', 3.6, 1.35, 'right'), ncSash(.68, .85, '#2c2c2e', 3.6, 1.35, 'right'),
+      ncStack([887.4, 1097.66], 243.1, 9.4, .5, '#5c5853')],
   }],
 ]);
 
@@ -439,8 +445,7 @@ ncSurvey('Comstock Street', [1003.4, 1228.6], [
 
 // South of Kennedy, from the 2707 position (heading 89).
 ncSurvey('Comstock Street', [1007.3, 1265.9], [
-  // White vinyl hipped ranch (the scan's gable is the hipped roof seen
-  // face-on), pale grey shingles, short brick flue behind the ridge. Black
+  // White vinyl ranch with gable ends (2709), pale grey shingles, short brick flue behind the ridge. Black
   // shutters on a single sash, a three-part window and a small sash; white
   // storm door with a lantern, concrete stoop and steps; no planting.
   [961755068, [2707, 2701, 2709], {
@@ -458,7 +463,7 @@ ncSurvey('Comstock Street', [1007.3, 1265.9], [
 
 // From the 2709 position (heading 67).
 ncSurvey('Comstock Street', [1007.5, 1297.2], [
-  // Very pale blue-grey hipped ranch, dark grey shingles. Maroon shutters
+  // Very pale blue-grey ranch with gable ends, dark grey shingles. Maroon shutters
   // on a single sash, a paired sash and the picture window; maroon door
   // behind a white storm door; the main roof carries a porch over the
   // south half on three white posts. Brick-edged bed under the north
