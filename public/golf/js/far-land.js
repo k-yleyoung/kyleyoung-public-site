@@ -371,7 +371,11 @@ export function farLandGeometry(tiles, heightAt, woods, roads = []) {
         // Low along the outside of a wood, where the crowns reach down, and full height within.
         const inside = filled[at(x - 6, z - 6)] && filled[at(x + 6, z - 6)] && filled[at(x + 6, z + 6)] && filled[at(x - 6, z + 6)];
         if (inside) within++;
-        top.push(vertex(x, y + w.height * (inside ? 0.84 + 0.30 * hash(x, z) : 0.46 + 0.22 * hash(x, z)), z, rect, 2));
+        // An open side leans in, so that a wood on the skyline ends in a slope and not in a wall.
+        const open = (dx, dz) => !filled[at(x + dx, z + dz)], sx = x === w.x0 ? 1 : -1, sz = z === w.z0 ? 1 : -1, lean = 0.38 * w.height;
+        const ix = open(-6 * sx, 6 * sz) && open(-6 * sx, -6 * sz) ? sx * Math.min(lean, 0.45 * (w.x1 - w.x0)) : 0;
+        const iz = open(6 * sx, -6 * sz) && open(-6 * sx, -6 * sz) ? sz * Math.min(lean, 0.45 * (w.z1 - w.z0)) : 0;
+        top.push(vertex(x + ix, y + w.height * (inside ? 0.76 + 0.40 * hash(x, z) : 0.40 + 0.34 * hash(x, z)), z + iz, rect, 2));
       }
       if (within > 1) { triangle(top[0], top[3], top[1]); triangle(top[1], top[3], top[2]); }
       else {
