@@ -8,7 +8,7 @@
 // stored with a floor of 213 m, five metres above the river bottom, which cut the lowland off
 // flat. `fitLandWater` puts all of that right once, as the joined city loads.
 import { SURFACE } from './config.js';
-import { rowSpans } from './land-fields.js';
+import { hasLandFields, rowSpans } from './land-fields.js';
 
 /** Still water by its surveyed level (m). Outlines in metres, no point repeated. */
 // The pond at 5214, 916 stops short of the road that crosses its east end on the map; the photo has
@@ -136,6 +136,7 @@ function cutBed(polys, level, grid, heights, code, metres, land, surface) {
   const x0 = Math.max(grid.x0, Math.floor((Math.min(...xs) - pad) / cell) * cell), z0 = Math.max(grid.z0, Math.floor((Math.min(...zs) - pad) / cell) * cell);
   const w = Math.min(Math.ceil((Math.max(...xs) + pad - x0) / cell), grid.w - (x0 - grid.x0) / cell);
   const h = Math.min(Math.ceil((Math.max(...zs) + pad - z0) / cell), grid.h - (z0 - grid.z0) / cell);
+  if (w <= 0 || h <= 0) return; // off the surveyed land
   const wet = new Uint8Array(w * h), dry = new Uint8Array(w * h).fill(1);
   for (const poly of polys) for (let j = 0; j < h; j++) {
     const ends = rowSpans(poly, true, z0 + j * cell);
@@ -190,7 +191,7 @@ export function clearWetTrees(trees, surface, land) {
 /** Joined city only (survey-alignment.js): the lowland, the missing water, and a bed for every pond without one. */
 export function fitLandWater(course, land, contains, heights) {
   const grid = course.height?.outer, surface = course.surface;
-  if (!heights || !land || !course.water?.length || !course.features?.water || !course.waterLevels || !grid || surface?.cell !== 1
+  if (!hasLandFields(course) || !heights || !land || !course.water?.length || !course.features?.water || !course.waterLevels || !grid || surface?.cell !== 1
     || (LOWLAND.minX - grid.x0) % grid.cell || (LOWLAND.minZ - grid.z0) % grid.cell || 4 % grid.cell) return;
   const { min, scale } = course.height;
   const code = y => Math.max(1, Math.min(65535, Math.round((y - min) / scale)));

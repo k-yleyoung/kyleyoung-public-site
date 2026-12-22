@@ -94,6 +94,10 @@ test('water is fitted once, and never on incomplete data', () => {
   const bare = { ...w.course, water: [] };
   fitLandWater(bare, land, pointInPolygon, heights);
   assert.equal(bare.water.length, 0);
+  // The town without its outer districts has a smaller height grid: ponds beyond it are left alone.
+  const town = { ...w.course, outerEastAtlas: undefined, water: w.course.water.slice(0, 20) };
+  fitLandWater(town, land, pointInPolygon, heights);
+  assert.equal(town.water.length, 20);
 });
 
 test('edge distance grows from the nearest open cell', () => {
