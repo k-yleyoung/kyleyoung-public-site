@@ -5,6 +5,9 @@ import { SURFACE } from '../../public/golf/js/config.js';
 import { newVehicle, vehicleStep, VEHICLES } from '../../public/golf/js/vehicle.js';
 import { roadCamera } from '../../public/golf/js/drive-motion.js';
 import { TireTrails } from '../../public/golf/js/tire-trails.js';
+import { WheelDust } from '../../public/golf/js/wheel-dust.js';
+import { EffectParticles, FX } from '../../public/golf/js/effect-particles.js';
+import { seeded } from './drive-helpers.mjs';
 
 const road = makeWorld({paint:()=>SURFACE.ROAD});
 function step(v,frames,input,conditions) {
@@ -77,8 +80,9 @@ test('reverse parking view eases overhead without rotating the controls, and res
   assert.deepEqual(view,{wide:0,extension:0,tilt:0,lead:0});
 });
 
-test('haze stays bounded, disappears as the rubber cools and leaves wet-road spray to the weather layer',()=>{
+test('tyre smoke stays bounded, disappears as the rubber cools and leaves wet-road spray to the weather layer',()=>{
   const trails=new TireTrails(road,{car:{wheels:[{x:-.8,z:1,w:.2},{x:.8,z:1,w:.2}]}},64);
+  const P=new EffectParticles(512), dust=trails.dust=new WheelDust(road,()=>P,seeded(4));
   const v={...newVehicle('car',[0,0]),slip:.45,speed:16,lat:5};
   const move=(time,wetness=0)=>{
     v.z-=.65;
@@ -86,14 +90,20 @@ test('haze stays bounded, disappears as the rubber cools and leaves wet-road spr
     trails.update(time);
   };
   for(let j=0;j<20;j++) move(j/20,1);
-  assert.equal(trails.haze.mesh.visible,false);
+  assert.equal(P.next,0,'a soaked road gives no smoke');
   for(let j=20;j<60;j++) move(j/20);
-  const haze=trails.haze.mesh;
-  assert.equal(haze.visible,true);
-  assert.equal(haze.geometry.instanceCount,32);
+  const smoking=P.alive(3,FX.PUFF);
+  assert.ok(smoking>20 && smoking<140,`${smoking} puffs`);
   trails.update(5);
-  assert.equal(haze.visible,false);
-  assert.equal(haze.geometry.instanceCount,0);
-  assert.equal(trails.mesh.visible,true);
-  for(const mesh of [trails.mesh,haze]) {mesh.geometry.dispose();mesh.material.dispose();}
+  assert.equal(P.alive(3+5.5),0,'gone when the rubber has cooled');
+  assert.equal(trails.mesh.visible,true,'the marks stay');
+  // Standing on the throttle smokes as well, though the car gets nowhere.
+  const spinning={...newVehicle('car',[0,0]),speed:.8,wheelspin:1}, before=P.next;
+  for(let j=0;j<30;j++) trails.observe(spinning,10+j/60);
+  assert.ok(P.next-before>10);
+  dust.reduced={matches:true};
+  const still=P.next;
+  for(let j=0;j<30;j++) trails.observe(spinning,11+j/60);
+  assert.equal(P.next,still,'none for a player who asked for less motion');
+  trails.mesh.geometry.dispose();trails.mesh.material.dispose();P.dispose();
 });

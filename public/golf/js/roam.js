@@ -68,6 +68,7 @@ import { finish } from './stream-work.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, createFray, disposeInterior, interiorRemote, interiorSteps, loadRooms, roomsReady } from './rooms.js';
 import { CrashEffects } from './crash-effects.js';
+import { WheelDust } from './wheel-dust.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
 import * as gunplay from './combat-play.js';
@@ -1125,6 +1126,7 @@ export class Roam {
     // Muzzle flash, smoke, tracers, casings, bullet impacts, recoil and gun sounds (combat-fx.js).
     this.combatFx = new CombatFx(g, { world: this.world, floorAt: surfaceHeight, sound: () => this.game?.sound, tier: this.tier, lamps: this.view?.textures?.weatherUniforms });
     this.vviews.effects = () => this.combatFx.outdoors; // what cars smoke and strike goes into the same particles
+    this.vviews.dust = this.tireTrails.dust = new WheelDust(this.world, this.vviews.effects);
     this.scene.add(g);
     this.combatGroup = g;
   }
@@ -3183,6 +3185,7 @@ export class Roam {
     // Vehicles.
     const vv = this.vviews;
     const tower = this.local?.extras?.tower;
+    vv.dust?.weather(this.time, this.systems.weather.wetness, this.roadSnow);
     vv.begin(this.camera.position, this.camera.quaternion, tower?.open ? tower.previewId : v?.id, inView);
     this.parkedFleet?.update(fx, fz);
     this.parkedFleet?.show(inView);

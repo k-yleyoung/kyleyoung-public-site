@@ -873,6 +873,9 @@ function looseIndex(world) {
   return index;
 }
 
+/** Loose surface (ground-grip.js LOOSE) of the road under a point. */
+export const looseUnder = (world, x, z) => looseAt(looseIndex(world), x, z);
+
 function tireSurface(world, x, z, tuned, trail) {
   const code = drivingSurface(world, x, z);
   const surface = SURF[code] ?? GRASS;

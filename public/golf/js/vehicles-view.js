@@ -803,6 +803,7 @@ export class VehicleViews {
 
     // Smoke and sparks go into the town's one particle system (effect-particles.js); without one, none are made.
     this.effects = null;
+    this.dust = null; // what the tyres raise (wheel-dust.js)
     this.emit = new Float32Array(EMIT_MAX * EMIT);
     this.emitCount = 0;
     this.sparkEmit = new Float32Array(SPARK_EMIT_MAX * SPARK_EMIT);
@@ -1044,6 +1045,7 @@ export class VehicleViews {
       // A pulled handbrake locks the rear axle while the fronts keep rolling.
       if (!v.handbrake || Math.abs(speed) < .3) spin.rear = (spin.rear + turn) % (Math.PI * 2);
     }
+    if (spin && !v.wrecked && K.kind !== 'heli') this.dust?.drive(spin, K, x, y, z, heading, speed, this.dt, this.eye);
     // A semi's trailer follows its tractor: the hitch angle the tractor opens as it turns closes as the rig rolls on.
     let hitch = 0;
     if (K.hitch !== null && K.hitch !== undefined && spin) {
