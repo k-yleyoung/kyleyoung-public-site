@@ -40,9 +40,9 @@ const CITY_CONTROLS = [
   ['Look / zoom', 'Click the city, move the mouse and scroll to zoom', 'Right stick and D-pad', 'Drag the city and pinch to zoom'],
   ['Say hello / get directions', 'H', 'Press left stick', 'Tap the greeting or route'],
   ['Ask for another tip', 'J', 'D-pad right', 'Tap Ask again'],
-  ['Walk / jump', 'Shift / Space', 'B / A', 'Walk / Jump'],
+  ['Sprint / walk / jump', 'Shift / Alt / Space', 'B / tilt the stick less / A', 'Sprint, or push the stick past its ring / tilt it less / Jump'],
   ['Use / enter / exit', 'E', 'Y', 'Use the action button'],
-  ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire'],
+  ['Aim / fire', 'Right / left mouse', 'LT / RT', 'Aim / Fire. Slide your thumb on either to look around.'],
   ['Switch / reload', 'Q, 1–4 or mouse wheel / R', 'LB or RB / X', 'Gear / Reload'],
   // Brett's street guns, smoke and fire (local-crime.js KEYS) answer the keyboard only.
   ['Draw or holster your gun / next gun', 'U / . (period)', 'Keyboard only', 'Keyboard only'],
@@ -52,13 +52,13 @@ const CITY_CONTROLS = [
   ['Starship (behind the Dale Drive house)', 'E to board, Space to launch; Space / Shift for height, W / S speed, A / D turn, J eject, K parachutes, L outside view', 'Keyboard or mouse', 'Board, Launch, then Up / Down, ◀ ▶ and Faster / Slower; Eject and parachute buttons'],
   ['Car park lift / Twin Towers elevator', 'G, then 1–3 for a floor, A / D to pick a car and Enter to drive it', 'Keyboard or mouse', 'Tap the prompt, then the floor and car buttons'],
   ['Roadster thrusters', 'Space lifts off, Shift holds height, X boost, 1 2 3 flips in the air', 'Keyboard only', 'Keyboard only'],
-  ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Left pad to steer. Slide between Gas, Brake / Reverse and Handbrake.'],
-  ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'Camera'],
-  ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'Camera'],
+  ['Drive', 'W and S, A and D to steer, Space for handbrake', 'RT and LT, left stick or D-pad to steer, A for handbrake', 'Pad to steer. Slide between Gas, Brake / Reverse and Handbrake. Hold Turbo with Gas.'],
+  ["Driving view (chase, hood, driver's-eye)", 'V', 'Press right stick', 'View'],
+  ['Indoor view (eye level or overhead)', 'V', 'Press right stick', 'View'],
   ['Left / hazards / right', 'Z / X / C', 'LB / both bumpers / RB', 'Signal buttons below the speedometer'],
   ['Horn', 'B', 'Press left stick', 'Horn'],
-  ['High beams / automatic headlights', 'L', 'View / Select', 'High beams'],
-  ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude.'],
+  ['High beams / automatic headlights', 'L', 'View / Select', 'Beams'],
+  ['Fly a plane', 'A / D to bank, W / S for height, V for view, L to land', 'Left stick to bank and climb, press right stick for view', 'Steer with the stick. Up and Down change altitude. Hold Jump out to bail out, then Open canopy.'],
   ['Helicopter', 'Space / Shift for height, W / S to tilt, A / D to turn', 'RT / LT for height, left stick, LB / RB to bank', 'Up / Down and the stick'],
   ['City map', 'M, click the minimap, or Esc then City map', 'Start, then City map', 'Tap the minimap, or Pause then City map'],
   ['Menu', 'Esc or P', 'Start', 'Pause'],
@@ -474,6 +474,8 @@ export class RoamHud {
     this.closePreview = null;
     this.mapResize?.disconnect();
     presentSheet(this.overlay, h('div', { class: 'sheet rh-sheet' }, ...content));
+    // Touch screens have no Esc: a close button that stays put while the sheet scrolls (golf.css shows it on touch only).
+    this.overlay.append(h('button', { type: 'button', class: 'rh-close', 'aria-label': 'Close', text: '×', onclick: () => this.emit('back') }));
   }
 
   close() {
@@ -613,7 +615,7 @@ export class RoamHud {
     const settings = h('section',{class:'city-settings'},
       h('h2',{text:'Camera & movement'}),
       h('div',{class:'menu-settings'},movement),
-      h('p',{text:'At full stride, hold Run to walk instead. Reduced motion steadies the camera. Device motion limits always apply.'}),
+      h('p',{text:'With sprint at full stride, the sprint button drops back to a jog. Reduced motion steadies the camera. Device motion limits always apply.'}),
       reset,
       h('h2',{text:'Sound, graphics & weather'}),
       h('div', { class: 'menu-settings' },
