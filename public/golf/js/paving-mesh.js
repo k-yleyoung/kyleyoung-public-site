@@ -1,15 +1,16 @@
 // The surface of broad paving: lots, lanes and sidewalks. It lies on squares of the lawn's own one-metre grid, 16 m wide
 // where the ground is flat and halved where it bends, so it follows the lawn as drawn to a few centimetres however the
-// outline runs. Only the squares on the rim are cut to the outline, and the open edge is closed down into the ground.
+// outline runs. Only the squares on the rim are cut to the outline, and an edge that stands high is closed down into the ground.
 import * as THREE from 'three';
 import { inside } from './kerb-parking.js';
 
 const WIDEST = 16;
 const BEND = 0.03; // the lawn may leave a square by this much before the square is halved
-const FLAT = 0.02; // and its two triangles may part by this much before the rim is cut to each on its own
+const FLAT = 0.06; // and its corners may be twisted by this much before the rim is cut to each half on its own (a quarter shows)
 const CLIFF = 1.2; // metres of fall in one: no paving lies on it, it is the side of a bridge deck
-const EDGE = 0.1; // the closed edge ends this far under the lawn
-const SCRAP = 5e-4; // m²: nothing below this is worth drawing
+const OPEN = 0.065; // an edge no higher than this over the lawn needs no side
+const EDGE = 0.03; // the side of a higher one ends this far under the lawn
+const SCRAP = 2e-3; // m²: nothing below this is worth drawing
 
 const area = ring => { let s = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]; return s / 2; };
 const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
@@ -157,7 +158,9 @@ export function broadPaving(face, world, poly, openings, lift) {
       const out = one ? -1 : 1, ix = mx - nx * out * 1e-4, iz = mz - nz * out * 1e-4;
       if (ix < x || iz < z || ix > x + size || iz > z + size) continue; // the square beside this one has it
       if (world.buildingAt?.(mx + nx * out * .2, mz + nz * out * .2)) continue; // against a wall
-      const [from, to] = out > 0 ? [s, t] : [t, s], low = v => [v[0], level(v) - EDGE, v[1]];
+      const drop = v => level(v) + lift - world.heightAt(v[0] + nx * out * .02, v[1] + nz * out * .02);
+      if (Math.max(drop(s), drop([mx, mz]), drop(t)) < OPEN) continue;
+      const [from, to] = out > 0 ? [s, t] : [t, s], low = v => [v[0], level(v) + lift - Math.max(drop(v), 0) - EDGE, v[1]];
       face([top(from), top(to), low(to), low(from)], [from, to, to, from], true);
     }
   }

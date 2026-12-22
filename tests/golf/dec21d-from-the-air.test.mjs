@@ -27,7 +27,8 @@ test('every row reaches the city, marked as taken from the air or as seen in the
     } else {
       assert.match(b.aerial?.imagery ?? '', /^(MSDIS 2023|NAIP 2024)$/, String(id));
       assert.notEqual(b.style.source, 'seen', id + ' is not passed off as photographed');
-      assert.ok(b.fit || b.likely, id + ' takes its walls from matched neighbours');
+      // neighbour-style.js deals no walls to open pavilions and carports: they have none
+      if (!['pavilion', 'carport'].includes(b.kind)) assert.ok(b.fit || b.likely, id + ' takes its walls from matched neighbours');
     }
     for (const k of ['wallColour', 'roofColour', 'trim']) if (b.style[k] != null) assert.match(b.style[k], /^#[0-9a-f]{6}$/, id + ' ' + k);
     assert.equal(pass.fit(live.get([...far][0])), live.get([...far][0]));

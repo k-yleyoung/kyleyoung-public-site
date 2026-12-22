@@ -11,11 +11,13 @@ const groups = new Map(); // group of released meshes -> how to build an equal g
 /**
  * The world as it is now, to build the same things from again later. The game adds buildings (the two towers, home
  * garages) and flattens ground for them once the city stands; what was made before that has to come out equal.
- * Shares every table with the world and copies none.
+ * Shares every table with the world and copies none. The ground grid is always the world's own: the game packs it later
+ * (surface-tiles.js), and holding on to the plain one here kept 62 MB.
  */
 export function asBuilt(world) {
   const { course } = world;
-  return Object.assign(Object.create(Object.getPrototypeOf(world)), world, { course: { ...course, buildings: course?.buildings?.slice() } });
+  const built = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { course: { ...course, buildings: course?.buildings?.slice() } });
+  return Object.defineProperty(built, 'surface', { get: () => world.surface, enumerable: true });
 }
 
 /**
