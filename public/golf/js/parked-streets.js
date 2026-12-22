@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { drivewayParking } from './driveway-parking.js';
-import { EMS } from './ems-core.js';
+import { EMS, cumulative, pointAt, project } from './ems-core.js';
 import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
 import { simplify } from './mesh-simplify.js';
 import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
@@ -500,7 +500,16 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
     houses.forEach((b, i) => { const [x, z] = centre(b), d = Math.hypot(x - spot[0], z - spot[1]); if (d < best) { best = d; near = i; } });
     if (near >= 0) seen.set(near, spot);
   }
-  const out = [], own = buckets(24);
+  const out = [], own = buckets(24), lengths = new Map();
+  // In a bend a car at the kerb stands in front of whoever comes round it: the street runs on straight for 24 m each way.
+  const straight = (road, x, z, g) => {
+    if (!lengths.has(road)) lengths.set(road, cumulative(road.pts));
+    const cum = lengths.get(road), at = project(road.pts, cum, x, z);
+    return !at || [-24, -12, 12, 24].every((d) => {
+      const p = pointAt(road.pts, cum, Math.min(cum[cum.length - 1], Math.max(0, at.s + d)), [0, 0]);
+      return Math.abs((p[0] - x) * -g.dz + (p[1] - z) * g.dx) < 1;
+    });
+  };
   houses.forEach((b, index) => {
     const id = HOME_KERB_ID + index, seed = hash(id);
     const spot = seen.get(index);
@@ -538,7 +547,7 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
         const px = cx + g.dx * a + nx * (r.width / 2 + .6), pz = cz + g.dz * a + nz * (r.width / 2 + .6);
         if (world.streetSurfaceAt(px, pz) !== SURFACE.PATH) open = false;
       }
-      if (!open) continue;
+      if (!open || !straight(r, cx, cz, g)) continue;
       for (const [mx, mz, room, onLine] of mouths.near(x, z, 18)) {
         const along = Math.abs((mx - x) * g.dx + (mz - z) * g.dz), across = (mx - cx) * nx + (mz - cz) * nz;
         if (along < room + spec.length / 2 && (onLine ? Math.abs(across) < 1 : across > 0 && across < 9)) { open = false; break; }

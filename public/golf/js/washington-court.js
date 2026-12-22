@@ -5,7 +5,7 @@ import { hasChillicotheCivicMap } from './civic-geometry.js';
 import { frame, group, rect } from './north-washington-fronts.js';
 
 const branch=890006501,cover=890006502;
-const sandstone='#d7c5a6', trim='#453f36', roof='#464647',stone='#908671',pane=[0,0,.21],silver='#cccaca';
+const sandstone='#d7c5a6', trim='#453f36', roof='#464647',stone='#8d8a86',pane=[0,0,.21],silver='#cccaca';
 const dark='#252727',cream='#efe3c9';
 const base=[201,-704];
 const span=(x0,z0,x1,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];

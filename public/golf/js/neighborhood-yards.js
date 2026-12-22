@@ -182,16 +182,20 @@ function sideDrive(buf,world,frame,garage,colour,mat) {
   ribbon(buf,world,frame,garage,garage.width,[1.4,1.4],.042,colour,mat.DRIVE_SLAB);
 }
 export function finishYard(buf, world, frame, b, style, door, garage, mat) {
-  if (!door || b.door || b.fit || b.driveway || b.driveways?.length || b.entryWalk || b.entryWalks || b.frontage ||
+  // The paving survey may already have laid this house's drive and front walk (paving-survey.js): then only the beds are left.
+  const laid = spec => spec?.source === 'paving-survey';
+  if (!door || b.door || b.fit || b.driveway && !laid(b.driveway) || b.driveways?.length || b.entryWalk && !laid(b.entryWalk) || b.entryWalks || b.frontage ||
       b.venue || b.kind!=='house' || b.style?.source || !b.src || style.form==='mobile') return;
   const seed = (Math.imul(b.id,2654435761)>>>0);
   const width = .92 + seed%3*.095;
   const path = approach(world,frame,door,width);
-  const apron = garage && !garage.side && approach(world,frame,garage,garage.width);
-  if (garage?.side) sideDrive(buf,world,frame,garage,concrete[seed%4],mat);
-  if (apron) ribbon(buf,world,frame,garage,garage.width,apron,.042,concrete[seed%4],mat.DRIVE_SLAB);
-  if (path && (!apron || Math.abs(garage.u-door.u) > garage.width*.5+width*.5))
-    ribbon(buf,world,frame,door,width,path,.052,concrete[(seed>>3)&3],mat.WALK_SLAB);
+  if (!b.driveway) {
+    const apron = garage && !garage.side && approach(world,frame,garage,garage.width);
+    if (garage?.side) sideDrive(buf,world,frame,garage,concrete[seed%4],mat);
+    if (apron) ribbon(buf,world,frame,garage,garage.width,apron,.042,concrete[seed%4],mat.DRIVE_SLAB);
+    if (path && !b.entryWalk && (!apron || Math.abs(garage.u-door.u) > garage.width*.5+width*.5))
+      ribbon(buf,world,frame,door,width,path,.052,concrete[(seed>>3)&3],mat.WALK_SLAB);
+  }
   if (path && seed%5!==1) {
     const dist = (style.porch==='full' ? 3.12 : style.porch==='portico' ? 2.86 : 2.24) + ((seed >>> 10) % 5) * .143;
     if (Math.min(...path)<dist+1.5) return;

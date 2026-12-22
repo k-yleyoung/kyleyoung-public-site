@@ -132,7 +132,6 @@ function laundry(ctx, e, elevation) {
     }
   }
   inlay(0.2, 3.62, 1.96, 0.73, 0.264);
-  label(0.36, 3.73, 1.64, 0.5, 0.31, '714', '#222b31');
   inlay(mid - 3.65, 4.11, 7.3, 1.19, 0.18);
   ctx.signs.push({
     text: 'CHERRY ST',

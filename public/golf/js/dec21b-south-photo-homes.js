@@ -6,6 +6,7 @@
 import { photoPass, siding, brick, base, lights, overhead, man, vent, stack, box, frame, sash, door, lamp, drain, porch } from './photo-kit.js';
 
 import { group, frame as wall } from './north-washington-fronts.js';
+import { roundCarport } from './landmark-business-fronts.js';
 
 // ---------------------------------------------------------------------------
 // Shops and quonsets the house builder cannot draw (canopies, mansards, service
@@ -486,9 +487,9 @@ const homes = [
     add: [overhead(.5, 2.7, 1.95, 'front', '#eceae4')] }],
   // White lap house, brown shingles, brick chimney between two awninged windows on the south, a sunroom to the street and a white steel carport at the north end (2087, 2085, 2089).
   [80176785, { street: 'Church Street', camera: [296.38, 2515.18], views: [2087, 2085, 2089], style: siding('#ecebe7', '#8f8274', '#f1f0ec', none),
-    parts: [box([306.3, 2517], [320.9, 2526.4], 236.09, 2.5, 5.4, 'hip', 'ew'), box([303.7, 2508.8], [311.85, 2517.7], 236.09, 2.3, 3.7, 'gable', 'ns', { roofColour: '#e3e6e7', open: { postWidth: .1, colour: '#eef0f0', beam: .5 } }), box([311.8, 2509], [317.95, 2513.6], 236.09, 2.3, 3.5, 'hip', 'ew')],
+    parts: [box([306.3, 2517], [320.9, 2526.4], 236.09, 2.5, 5.4, 'hip', 'ew'), box([303.7, 2508.8], [311.85, 2517.7], 236.09, 2.3, 2.7, 'gable', 'ns', { roofColour: '#e3e6e7', open: { postWidth: .1, colour: '#eef0f0', beam: .5 } }), box([311.8, 2509], [317.95, 2513.6], 236.09, 2.3, 3.5, 'hip', 'ew')],
     extra: { poly: [[303.78, 2517.61], [306.53, 2517.65], [306.43, 2526.11], [320.66, 2526.29], [320.78, 2517.14], [311.82, 2517.03], [311.87, 2513.37], [317.84, 2513.44], [317.89, 2509.1], [311.85, 2509.03], [303.88, 2508.93]] },
-    fit: { wallEaves: 'split' },
+    fit: { wallEaves: 'split', streetDetails: [roundCarport([303.55, 2508.7], [303.55, 2517.8], 8.4, 2.45, 4.05)] },
     add: [...[.6, .71, .82, .93].map(u => sash(u, 1.2, null, .8, 1.35)), ...[.5, .74].map(u => ({ ...sash(u, .9, null, .75, 1.1, 'right'), awning: { colour: '#eeeeea', stripe: '#dcdcd6', depth: .5, drop: .35 } })), { ...stack([313.6, 2526.3], 236.09, 5.2, '#a06a50', .75, .45), base: 235.9 }, porch(.53, .62, .9, 'none', 0)] }],
   // New tan lap house where the old outline ran: tan-grey shingles, the whole east end an open porch under the main gable on white posts (442, 443).
   [156694076, { street: 'Henry Street', camera: [627.61, 2697.97], views: [442, 443], style: siding('#cfc4ad', '#a0968a', '#f2f1ec', none),

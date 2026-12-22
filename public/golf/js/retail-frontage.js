@@ -13,7 +13,7 @@ export const isSupercenter = b => b.id === SUPERCENTER && b.name === 'Walmart Su
 
 const rgb = hex => new Color(hex).toArray();
 const chalk = rgb(0xedece6), wall = rgb(0xd6d3c9), metal = rgb(0xabb4b9);
-const gray = rgb(0x75818b), shadow = rgb(0x273441), navy = rgb(0x103e73);
+const rear = rgb(0xc3c6c2), gray = rgb(0x75818b), shadow = rgb(0x273441), navy = rgb(0x103e73);
 const blue = rgb(0x135eb5), gold = rgb(0xffbd1b), red = rgb(0xb43143);
 const stock = [0xffbb46, 0x5c9fb4, 0xd55e3a, 0x5c8f5b, 0xc2c2b9].map(rgb);
 const roof = 227.583; // 3DEP datum plus measured eave
@@ -274,8 +274,10 @@ export function buildSupercenter(buf, b, { ground, lod, style, mat }) {
       continue;
     }
     if (!door) {
-      wallFace(base,floor+.8,gray,mat.BLOCK);
-      wallFace(floor+.8,roof,wall,mat.BLOCK);
+      // The painted base course runs along the store front only; the sides and back are one plain light grey (1539).
+      const back = Math.max(x,xx) < -57;
+      if (!back) wallFace(base,floor+.8,gray,mat.BLOCK);
+      wallFace(back ? base : floor+.8,roof,back ? rear : wall,mat.BLOCK);
     }
     wallFace(roof,roof+.1,chalk,mat.METAL);
   }

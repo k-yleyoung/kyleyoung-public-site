@@ -78,14 +78,10 @@ function dentistry(ctx, e, side) {
     for (let i = 0; i < n; i++) glass(f, M, u + 0.033 + (i * w) / n, 0.66, w / n - 0.066, 1.96, 0.12, 0.2);
     if (near) f.box(u, 0.54, w, 0.079, 0.164, 0.18, ivory);
   }
-  for (const [u, text] of [
-    [4.48, '718'],
-    [12.31, '720'],
-  ]) {
+  for (const u of [4.48, 12.31]) {
     e.door(u, 0.12, 1.26, 2.11, 0.115, pale);
     panel(u, 2.23, 1.26, 0.42, 0.115, pale);
     glass(e, M, u + 0.08, 2.28, 1.1, 0.31, 0.134);
-    if (near) label(u + 0.41, 2.34, 0.44, 0.19, 0.157, text);
   }
   box(8.06, 3.21, 2.97, 1.21, 1.27, 0.15, coal, M.PLAIN, true);
   if (!near) return;
@@ -162,13 +158,11 @@ function accounts(ctx, e, side, edge) {
     ])
       f.face([q(x1, h1 - 0.095), q(x2, h2 - 0.095), q(x2, h2), q(x1, h1)], wood);
     if (!near) continue;
-    f.label(0.99, y + 0.46, 0.57, 0.23, 0.133, '819');
     f.label(0.88, y + 0.14, 0.8, 0.24, 0.133, 'POLK');
     f.label(0.72, y - 0.67, 1.13, 0.32, 0.133, 'TRIPLE H');
     f.label(0.61, y - 1.04, 1.34, 0.241, 0.133, 'ACCOUNTANTS');
   }
   if (!near) return;
-  side.label(4.69, 2.14, 0.79, 0.23, 0.021, '819');
   for (const u of [0.14, w - 0.19]) side.box(u, -0.7, 0.1, 3.45, 0.17, 0.14, 0x5d4c3d);
   side.box(w - 0.2, -1, 3.88, 1.16, 0.57, 1.66, cement, M.CONCRETE, true);
   for (let i = 0; i < 5; i++) side.box(w + i * 0.89, 0.15, 0.089, 1.05, 0.56, 0.105, pale, M.PLAIN, true);
