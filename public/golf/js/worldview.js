@@ -24,6 +24,8 @@ import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
 import { StreetLights } from './street-lights.js';
+import { FarLamps } from './far-lamps.js';
+import { StreetBuffer, WIRE_RANGE, wireMaterial, wireMesh, wireSample } from './power-lines.js';
 import { TrafficSignals } from './traffic-signals.js';
 import { VehicleHeadlights } from './vehicle-headlights.js';
 import { buildAirportBuildings } from './airport-buildings-view.js';
@@ -383,6 +385,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const trafficSignals = new TrafficSignals(world, streetItems, q);
   const headlights = new VehicleHeadlights();
   tex.weatherUniforms = { ...weatherUniforms(), ...streetLights.uniforms, ...headlights.uniforms };
+  const farLamps = new FarLamps(streetLights, tex.weatherUniforms);
 
   // Ground, roads, sky, water, course furniture.
   const terrain = createGround(world, tex, q, { dataUrl, renderer, normals });
@@ -429,10 +432,12 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const nearMat = buildingMaterial(null, tex.canopyShadows, tex.weatherUniforms, reflected);
   const streetMat = buildingMaterial({ shade: tex.shade, grain: tex.pavementGrain, finish, bounds: world.bounds },
     tex.canopyShadows, tex.weatherUniforms);
+  const wireMat = wireMaterial(tex.weatherUniforms);
   const group = new THREE.Group();
   group.name = 'buildings';
   const kitGroup = new THREE.Group();
   kitGroup.name = 'street';
+  kitGroup.add(wireSample(wireMat));
   group.matrixAutoUpdate = kitGroup.matrixAutoUpdate = false;
 
   // ---------- buckets ----------
@@ -620,7 +625,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   function buildKit(bt, deadline) {
     const work = bt.kitWork ??= {
-      buf: new GeoBuffer(), index: 0, signs: [], batches: [],
+      buf: new StreetBuffer(), index: 0, signs: [], batches: [],
       items: streetOrder(streetItems.get(bt.key) ?? [], bt),
     };
     const { buf, signs, items } = work;
@@ -638,6 +643,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       bt.kit.matrixAutoUpdate = false;
       bt.kit.name = `street ${bt.key}`;
       kitGroup.add(bt.kit);
+      bt.wires = wireMesh(buf, bt.kit.geometry, wireMat);
+      if (bt.wires) kitGroup.add(bt.wires);
     }
     if (signs.length) {
       bt.kitSigns = buildSigns(signs, makeCanvas);
@@ -647,6 +654,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     bt.kitWork = null;
   }
   function releaseKit(bt) {
+    if (bt.wires) { kitGroup.remove(bt.wires); bt.wires.geometry.dispose(); bt.wires = null; }
     if (bt.kit) { kitGroup.remove(bt.kit); bt.kit.geometry.dispose(); bt.kit = null; }
     if (bt.kitSigns) { kitGroup.remove(bt.kitSigns); bt.kitSigns.geometry.dispose(); bt.kitSigns.material.map?.dispose(); bt.kitSigns.material.dispose(); bt.kitSigns = null; }
     bt.kitBuilt = false;
@@ -685,6 +693,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         bt.kitWork = null;
         if (bt.kitBuilt) releaseKit(bt);
       }
+      if (bt.wires) bt.wires.visible = seen < WIRE_RANGE;
     }
     for (const cell of cells.values()) {
       const d = Math.hypot(rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1), up);
@@ -770,7 +779,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     ownsWind = !roundWind;
   }
 
-  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, trafficSignals.group);
+  scene.add(terrain.group, roads.group, sceneryGroup, group, kitGroup, streetLights.group, farLamps.mesh, trafficSignals.group);
   // Airport hangars, terminal and fixtures (airport-buildings-*.js); empty unless the airport tract is loaded.
   // N5807R itself is the flyable one parked by airport-ground-view.js, so the buildings' static copy stays off.
   const airport = buildAirportBuildings(world, { uniforms: sharedSky, wind: streetWind, familyPlane: false });
@@ -786,6 +795,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     const grade = world.heightAt(x, z);
     probe.position.set(x, grade + 2, z);
     streetLights.update(x, z, sharedSky.uNight.value);
+    farLamps.update();
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
     const up = camera ? viewHeight(camera.position.y, grade) : 0;
@@ -870,6 +880,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   function dispose() {
     surfaces.dispose();
     scene.remove(terrain.group, roads.group, sceneryGroup, group, kitGroup);
+    farLamps.dispose();
     streetLights.dispose();
     trafficSignals.dispose();
     if (grass) { terrain.group.remove(grass.mesh); grass.dispose(); }
@@ -884,6 +895,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     }
     nearMat.dispose();
     streetMat.dispose();
+    wireMat.dispose();
     roads.dispose();
     sceneryGroup.traverse((o) => { o.geometry?.dispose(); });
     base.disposeFurniture();
