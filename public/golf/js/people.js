@@ -923,7 +923,7 @@ export class People {
     const armed = !s.board && Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
     const inFist = armed && ARMORY_STYLES[s.weapon].grip === 'hand'; // melee weapons and grenades ride in the right fist
     const reload = s.reloadProgress > 0 && s.reloadProgress < 1 ? 0.56 * Math.sin(Math.PI * s.reloadProgress) : 0;
-    const propPitch = Math.PI / 2 + pitch - p.torsoRx - reload;
+    const propPitch = Math.PI / 2 + pitch - p.torsoRx - (s.body?.slide ? p.bodyRx : 0) - reload;
     if (armed && !inFist) {
       // A short lowering of both hands gives the in-game reload timer a readable silhouette;
       // while walking or running un-aimed, relax into a natural low-ready stride cant.

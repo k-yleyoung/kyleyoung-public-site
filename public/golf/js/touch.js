@@ -194,6 +194,7 @@ export class TouchControls {
     add('interact', 'Use', false);
     add('jump', 'Jump', true);
     add('run', 'Sprint', false, pad, true);
+    add('crouch', 'Crouch', false);
     add('gas', 'Gas', true);
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);

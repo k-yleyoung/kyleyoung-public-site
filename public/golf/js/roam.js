@@ -36,6 +36,7 @@ import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
+import { footCamera, footInput } from './foot-moves.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
 import { LocalMenu } from './local-menu.js';
@@ -776,7 +777,7 @@ export class Roam {
     const wasZ = a.z;
     const move = moveFromInput({ forward: i.forward, strafe: i.strafe }, this.cam.yaw);
     // Third-person follow: while moving forward, swing the camera in behind the runner.
-    if (i.forward > 0 && !this.aiming && this.cam.idle > 0.3) this.cam.yaw = wrap(this.cam.yaw + wrap(a.heading - this.cam.yaw) * (1 - Math.exp(-6 * dt)));
+    if (i.forward > 0 && !this.aiming && !(this.hipAim > 0) && this.cam.idle > 0.3) this.cam.yaw = wrap(this.cam.yaw + wrap(a.heading - this.cam.yaw) * (1 - Math.exp(-6 * dt)));
     if (env === this.env && !a.swimming) {
       // Moving cars already have their own contact rules. Parked vehicles are solid on foot.
       const parked = [];
@@ -800,8 +801,7 @@ export class Roam {
       if (parked.length) env = { ...env, blocked: (x, z, r, y) => this.env.blocked(x, z, r, y)
         || parked.some((v) => a.y < v.top - 0.15 && core.distToBox(v, x, z) < r) };
     }
-    const walk = !!i.walk || !!this.aiming;
-    const input = { move, run: !walk, sprint: !!i.run && !walk, jump: i.jump, assist: true }; // run by default, Shift sprints, Alt walks
+    const input = footInput(this, i, move); // foot-moves.js
     const glide = this.inside?.rink?.step(a, input, dt);
     if (!glide) avatarStep(a, input, env, dt);
     else if (typeof glide === 'string') this.hud.showNotice(glide, 2);
@@ -2801,7 +2801,7 @@ export class Roam {
     if (kind === 'foot' && this.arms?.scopeCamera()) return; // through a riflescope (combat-arms.js)
     const aligning = this.time < (c.alignUntil ?? 0) && c.idle > 0.35;
     if (aligning) c.pitch = lerp(c.pitch, spec.pitch, 1 - Math.exp(-9 * dt));
-    let focus, road;
+    let focus, road, onFoot;
     // Ground, buildings and any vehicle near the player except the one being driven.
     const boxes = [];
     for (const u of this.vehicles.values()) {
@@ -2832,13 +2832,13 @@ export class Roam {
       solid = (x, y, z) => y < this.inside.env.floorAt(x, z) + 0.25;
     } else {
       const a = this.avatar;
-      focus = [a.x, a.y + (p.mode === 'down' ? 0.4 : spec.height), a.z];
+      onFoot = footCamera(c, a, { height: p.mode === 'down' ? 0.4 : spec.height, want: this.zoom[kind], aiming: this.aiming, hip: this.hipAim > 0 && p.mode === 'foot', solid, dt }); // foot-moves.js
+      focus = onFoot.focus;
       if (p.mode === 'down' && !this.chase?.frameDown?.(c, focus, dt)) c.pitch += (0.9 - c.pitch) * (1 - Math.exp(-1.5 * dt));
     }
     if (!road) c.roadId = null;
     // Aiming: an over-the-shoulder camera, close behind the right shoulder; the crosshair is its centre.
     const aim = this.aiming && kind === 'foot';
-    if (aim) focus = core.shoulderPoint([focus[0], this.avatar.y + 1.62, focus[2]], c.yaw, 0.55);
     const seatAim = this.aiming && kind === 'vehicle'; // drive-by: close, over the shooter's seat
     if (seatAim) {
       const seat = gunplay.seatPoint(this, this.myVehicle());
@@ -2846,9 +2846,9 @@ export class Roam {
     }
     const w = this.loadout?.weapon;
     const aimZoom = aim && w ? (w === 'sniper' || w === 'hunting' ? -14 : w === 'rifle' || w === 'compact' || w === 'rimfire' || w === 'smg' ? -10 : -7) : seatAim ? -5 : 0;
-    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0);
+    const wide = (road?.wide ?? 0) + (kind === 'vehicle' && mine?.boosting ? 4 : 0) + (reduced ? 0 : onFoot?.wide ?? 0);
     this.setRoamFov(lerp(this.camera.fov, this.baseFov + wide + aimZoom, 1 - Math.exp(-(aim || seatAim ? 9 : 5) * dt)));
-    let want = aim ? 2.2 : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
+    let want = onFoot ? onFoot.want : seatAim ? Math.min(this.zoom[kind], 3.0) : this.zoom[kind];
     let orbitPitch = c.pitch;
     if (kind === 'vehicle') {
       const { tilt } = DRIVE_VIEWS[this.driveView];
@@ -3108,7 +3108,7 @@ export class Roam {
         t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
         pitch: (this.aiming ? -this.cam.pitch : 0) + (this.combatFx?.gunKick ?? 0), ...(steppingOut ? boarding : this.together?.mine()), ...this.carTheft?.avatarPose() });
       this.phone?.placeHand(people, this.scene); // phone-system.js: handset in the avatar's hand
-      if (!steppingOut && p.mode === 'foot') this.playFootfall(stride, live);
+      if (!steppingOut && p.mode === 'foot' && !a.slide && !a.dodge) this.playFootfall(stride, live);
     } else if (v && !this.cam.cockpitActive && boarding) {
       people.add({ ...this.wardrobe, id: 'local-avatar', t: this.time, look, ...boarding });
     } else if (v && p.seat > 0) {
