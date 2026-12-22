@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { pictureFiles, readMapFiles } from '../../public/golf/js/map-files.js';
-import { phonePicture, unpackHeights, unpackHills } from '../../public/golf/js/phone-map.js';
+import { phonePicture, unpackHeights, unpackHills, unpackTrees } from '../../public/golf/js/phone-map.js';
 const { coarseNormals, groundNormals } = await import('../../public/golf/js/terrain.js');
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
@@ -21,7 +21,7 @@ test('no phone file is older than the map file it was made from', () => {
   assert.deepEqual(stale, [], 'run /usr/bin/python3 tools/golf/phone_map.py');
 });
 
-test('phone heights: the golf course is exact, the town is within 13 cm and mostly within 3', () => {
+test('phone heights: the golf course is exact, the town is within 11 cm and mostly within 3', () => {
   const { inner, outer } = full.data.course.height;
   assert.deepEqual(phone.data.heights.subarray(0, inner.w * inner.h), full.data.heights.subarray(0, inner.w * inner.h));
   const grids = [[full.data.heights.subarray(outer.offset), phone.data.heights.subarray(outer.offset), full.data.course.height.scale],
@@ -30,14 +30,20 @@ test('phone heights: the golf course is exact, the town is within 13 cm and most
     assert.equal(a.length, b.length);
     let worst = 0, near = 0;
     for (let k = 0; k < a.length; k++) { const off = Math.abs(a[k] - b[k]) * scale; if (off > worst) worst = off; if (off <= 0.03) near++; }
-    assert.ok(worst <= 0.13, `${worst} m`);
-    assert.ok(near / a.length > 0.68, `${near / a.length}`);
+    assert.ok(worst <= 0.11, `${worst} m`);
+    assert.ok(near / a.length > 0.75, `${near / a.length}`);
   }
 });
 
-test('everything except the heights is the same data on a phone', () => {
+test('everything except the heights is the same data on a phone; trees stand where they stood, to the centimetre in size', () => {
   assert.deepEqual(phone.data.surface, full.data.surface);
-  assert.deepEqual(phone.data.trees, full.data.trees);
+  for (const [a, b] of [[full.data.trees, phone.data.trees], ...full.areas.map((area, i) => [area[3], phone.areas[i][3]])]) {
+    assert.equal(a.length, b.length);
+    let moved = 0, resized = 0;
+    for (let k = 0; k < a.length; k++) if (k % 5 === 2 || k % 5 === 3) resized = Math.max(resized, Math.abs(a[k] - b[k])); else if (a[k] !== b[k]) moved++;
+    assert.equal(moved, 0);
+    assert.ok(resized < 0.0051, `${resized} m`);
+  }
   assert.equal(phone.data.course.buildings.length, full.data.course.buildings.length);
   assert.equal(full.data.course.phone, undefined);
 });
@@ -47,24 +53,27 @@ test('a phone asks for its own pictures, all of them exist and together they are
   assert.equal(list.length, wanted.length);
   const size = files => files.reduce((sum, [file]) => sum + statSync(new URL(file, root)).size, 0);
   for (const [file] of list) assert.ok(existsSync(new URL(file, root)), file);
-  assert.ok(list.some(([file]) => file === 'phone/downtown/aerial.webp') && list.some(([file]) => file === 'masks0.png'));
-  assert.ok(size(list) < 2.3e6, `${size(list)}`);
+  assert.ok(list.some(([file]) => file === 'phone/downtown/aerial.webp') && list.some(([file]) => file === 'phone/masks0.webp'));
+  assert.ok(size(list) < 2e6, `${size(list)}`);
   assert.equal(phonePicture('tiles/a_3_4.jpg'), 'tiles/a_3_4.jpg');
 });
 
-test('the far hills keep their shape in 10 cm steps', () => {
+test('the far hills keep their shape in 25 cm steps', () => {
   const grid = full.areas.map(area => area[0].scenicTerrain).find(Boolean).height, raw = new Uint16Array(buffer(grid.file));
   const hills = unpackHills(buffer('phone/' + grid.file), grid);
   for (let j = 0; j < hills.grid.h; j += 7) for (let i = 0; i < hills.grid.w; i += 7) {
     const metres = grid.min + grid.scale * raw[2 * j * grid.w + 2 * i];
-    assert.ok(Math.abs(hills.heights[j * hills.grid.w + i] * hills.grid.scale - metres) < 0.051);
+    assert.ok(Math.abs(hills.heights[j * hills.grid.w + i] * hills.grid.scale - metres) < 0.126);
   }
 });
 
 test('a damaged phone file is refused, not played on', () => {
   const grid = full.areas[0][0].elevation, good = buffer('phone/' + grid.file);
   assert.throws(() => unpackHeights(good.slice(0, good.byteLength - 1), [grid]));
+  assert.throws(() => unpackHeights(good, [grid, grid]));
   assert.throws(() => unpackHills(new ArrayBuffer(30), { w: 9, h: 9 }));
+  const trees = buffer('phone/trees.bin.gz');
+  assert.throws(() => unpackTrees(trees.slice(0, trees.byteLength - 1)));
 });
 
 test('coarse slopes match the fine ones on a smooth hill', () => {

@@ -1,6 +1,6 @@
 // No renderer or world builders here. Start reading the admitted guest's
 // map while the much larger city module graph is still in flight.
-import { PHONE, phonePicture, unpackHeights, unpackHills } from './phone-map.js';
+import { PHONE, phonePicture, unpackHeights, unpackHills, unpackTrees } from './phone-map.js';
 
 export const AIRPORT = 'airport/area.json';
 export const DOWNTOWN = 'downtown/area.json';
@@ -103,7 +103,7 @@ const city = {
   outerWest: OUTER_WEST, outerSouth: OUTER_SOUTH, outerEast: OUTER_EAST, airport: AIRPORT,
 };
 
-/** `phone` reads the heights from the small copy (phone-map.js); everything else is the same file for every device. */
+/** `phone` reads the heights and trees from the small copy (phone-map.js); the rest is the same file for every device. */
 export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.fetch.bind(globalThis), regions = city, { phone = false } = {}) {
   const { east, south, west, north, outerWest, outerSouth, outerEast, airport } = regions;
   // course.json says which version it is; v2 adds the course's fine surface grid as its own file.
@@ -141,19 +141,19 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const area = tick(await response.json());
-      const [elevation, surface, trees] = await Promise.all(areaFiles.map(key => binary((phone && key === 'elevation' ? PHONE : '') + area[key].file)));
+      const [elevation, surface, trees] = await Promise.all(areaFiles.map(key => binary((phone && key !== 'surface' ? PHONE : '') + area[key].file)));
       const grid = area.elevation;
       const heights = phone ? unpackHeights(elevation, [grid]) : new Uint16Array(elevation);
       if (!phone && grid.encoding === 'plane16' && Number.isInteger(grid.w) && Number.isInteger(grid.h) && grid.w * grid.h === heights.length) {
         decodeHeightGrid({ ...grid, offset: 0 }, heights);
       }
-      return [area, heights, new Uint8Array(surface), new Float32Array(trees)];
+      return [area, heights, new Uint8Array(surface), phone ? unpackTrees(trees) : new Float32Array(trees)];
     } catch (err) {
       throw err instanceof WorldLoadError ? err : new WorldLoadError(manifest, err);
     }
   };
   const [course, heights, surface, trees, inner, ...areas] = await Promise.all([
-    coursePromise.then(tick), binary((phone ? PHONE : '') + files[1]), binary(files[2]), binary(files[3]), innerPromise,
+    coursePromise.then(tick), binary((phone ? PHONE : '') + files[1]), binary(files[2]), binary((phone ? PHONE : '') + files[3]), innerPromise,
     // The airport tract is optional: a missing or half-uploaded airport never stops the city from loading.
     ...expansions.map(([key, manifest]) => key === 'airport'
       ? loadArea(manifest).catch((err) => { console.warn(err); return null; })
@@ -162,7 +162,7 @@ export async function readMapFiles(baseUrl, onProgress, fetchImpl = globalThis.f
   if (done >= total) onProgress?.(1);
   if (phone) course.phone = true; // worldview.js then asks for the small pictures too
   return {
-    data: { course, heights: phone ? phoneCourse(course, heights) : decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: new Float32Array(trees) },
+    data: { course, heights: phone ? phoneCourse(course, heights) : decodeHeights(course, new Uint16Array(heights)), surface: new Uint8Array(surface), trees: phone ? unpackTrees(trees) : new Float32Array(trees) },
     inner: inner ? new Uint8Array(inner) : null,
     expansions, areas,
   };

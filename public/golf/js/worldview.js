@@ -309,9 +309,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   const edgePromise = edges?.regions?.length ? loadTexture(dataUrl, edges.file).catch(() => null) : null;
   const finishFile = world.course.groundFinish;
   const finishPromise = finishFile ? loadAtlasTexture(dataUrl, world, finishFile, {}, surfaces).catch(() => null) : null;
-  const materialUrl = new URL('./materials/', import.meta.url).href;
+  const { phone } = world.course;
+  const materialUrl = phone ? dataUrl + 'phone/materials/' : new URL('./materials/', import.meta.url).href;
   const lawnPromise = loadTexture(materialUrl, 'terrain-detail.webp').catch(() => null);
-  const pavingPromise = loadTexture(materialUrl, 'paving.jpg').catch(() => null);
+  const pavingPromise = loadTexture(materialUrl, phone ? 'paving.webp' : 'paving.jpg').catch(() => null);
   const courseMaterials = world.course.golfMaterials;
   const golfData = golfSurfaceData(world, courseMaterials, { holeCuts: true });
   const golfPromise = !golfData && courseMaterials ? loadTexture(dataUrl, courseMaterials.file) : null;
