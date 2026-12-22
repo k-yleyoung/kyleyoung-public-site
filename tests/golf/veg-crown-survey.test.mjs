@@ -25,7 +25,7 @@ const poles = at(SURVEYED_POLES, 2), profile = residentialCrownLookup(after.cour
 const beside = (x, z) => {
   let near = [Infinity, 0];
   for (const b of after.course.buildings) for (const [i, [ax, az]] of (b.poly ?? []).entries()) {
-    if (Math.abs(ax - x) > 120 || Math.abs(az - z) > 120) break;
+    if (Math.abs(ax - x) > 400 || Math.abs(az - z) > 400) break;
     const [bx, bz] = b.poly[(i + 1) % b.poly.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
     if (d < WALL_RETURNS.reach && (d < near[0] || b.ridge > near[1])) near = [d, Math.max(near[1], b.ridge)];
@@ -66,7 +66,8 @@ test('trees that a photo module placed, shaped or named are left alone', () => {
   const fitted = old.filter(t => profile(...t.row) && !poles.has(spot(t))), here = new Map(now.map(t => [t.id, t.row]));
   assert.ok(fitted.length > 9000, String(fitted.length));
   for (const t of fitted) assert.deepEqual(here.get(t.id), t.row);
-  const thin = fitted.filter(({ row }) => { const c = profile(...row); return row[2] >= 9 && !c.colour && Math.sqrt(c.major * c.minor) < row[2] * .2; });
+  // The scan's own fits reach .23 of the height at least; rows of a photo module or of the airport sheet are as given.
+  const thin = fitted.filter(t => !theirs.has(spot(t))).filter(({ row }) => { const c = profile(...row); return row[2] >= 9 && !c.colour && Math.sqrt(c.major * c.minor) < row[2] * .2; });
   assert.ok(thin.length < 40, String(thin.length));
 });
 
