@@ -512,7 +512,7 @@ export function buildWashingtonFront(buf, b, site, { ground, lod, style, mat }) 
   } else if (['bp', 'bpWest', 'mfa'].includes(site.kind)) canopy(ctx, site.kind);
   else if (photoFronts[site.kind]) photoFronts[site.kind](ctx, elevation);
   else {
-    shell(ctx, site);
+    if (site.kind !== 'temple') shell(ctx, site); // the temple's walls stand at several heights
     const build = { square, block: blockOffice };
     if (site.cherry) buildCherryFront(ctx, site, elevation);
     else build[site.kind](ctx, site);

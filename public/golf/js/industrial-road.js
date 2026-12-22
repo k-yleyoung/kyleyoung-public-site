@@ -5,8 +5,8 @@ import { SURFACE } from './config.js';
 // Coordinates follow the existing OSM/Overture footprint vertices. The Street
 // References numbers identify the views used to estimate finishes and openings.
 const sites = new Map([
-  [114964599, ['warehouse', 1846, 6.2, 7.46]],
-  [286681717, ['parcel', 1845, 5.2, 5.89]],
+  [114964599, ['warehouse', 1846, 5.75, 7.05]],
+  [286681717, ['parcel', 1845, 4.9, 5.4]],
   [576617392, ['annex', 524, 3.5, 4]],
   [508396856, ['garage', 412, 4.4, 4.52]],
   [694171029, ['gloves', 1844, 4.2, 6]],
@@ -245,7 +245,7 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
   const [w,d]=warehouse?[60.92,30.05]:parcel?[26.87,21.95]:garage?[27,16.15]:[14,6.48];
   const rear=cx-w/2, front=cx+w/2, end=cz+d/2;
   const y=grade(front,cz)+.095, h=b.height, top=y+h, peak=y+b.ridge;
-  const paintWall=warehouse?paint('#cec8b7'):garage?paint('#b0ad84'):tin;
+  const paintWall=warehouse?paint('#d4d0c3'):garage?paint('#b0ad84'):tin;
   const skirt=y+(warehouse?1.17:.21);
   fill(cx,cz,base,w,d,skirt-base,pad,M.WEATHERED_CONCRETE);
   fill(cx,cz,skirt,w,d,top-skirt,paintWall,M.METAL);
@@ -261,11 +261,6 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
     for(const u of [rear-.12,front+.12]) beam([u,top,z+s*.24],[u,peak,cz],.155,steel);
   }
   fill(cx,cz,peak-.04,w+.4,.22,.11,steel);
-  // Keep the silhouette of the transfer house at both viewing distances.
-  if(warehouse) {
-    fill(cx-1,cz+5.7,top,5.15,5.01,3.87,tin,M.METAL);
-    fill(cx-1,cz+5.7,top+3.86,5.41,5.21,.18,steel);
-  }
   if(!detail) return .5;
   const east=wall(front,cz,1,0,y), south=wall(cx,end,0,1,y);
   // Vertical standing seams break the long sheds up into the groups of panels
@@ -274,8 +269,23 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
     const top=h+(b.ridge-h)*(1-Math.abs(2*u/d));
     east.box(u,skirt-y,.041,top-(skirt-y)-.03,paintWall,.062);
   }
-  for(const u of [1-w/2,w/2-1]) south.box(u,-.36,.105,h+.26,steel,.108);
+  for(const u of warehouse?[w/2-1]:[1-w/2,w/2-1]) south.box(u,-.36,.105,h+.26,steel,.108);
   if(warehouse) {
+    // West gable (5893): metal to the ground, a white overhead door in the middle under a small sign and a
+    // lamp on an arm, a narrow door beside it, the power line's pipe and meter. u runs south from the ridge.
+    const west=wall(rear,cz,-1,0,y), low=grade(rear-.4,cz)-y, dark=paint('#4d4840');
+    west.box(0,low+.12,d-.02,Math.max(.1,skirt-y-low-.1),paintWall,.03,.001,M.METAL);
+    for(let u=.3-d/2;u<d/2;u+=.76) west.pane(u,low+.12,.05,h+(b.ridge-h)*(1-Math.abs(2*u/d))-low-.16,paint('#bdb9ac'),.066,M.METAL);
+    for(const s of [-1,1]) beam([rear-.21,top-.04,cz+s*(d/2+.2)],[rear-.21,peak-.02,cz],.24,dark);
+    west.box(.5,low,5.72,4.3,steel,.06); west.box(.5,low,5.48,4.2,white,.05,.06,M.ROLL_UP);
+    for(let k=1;k<9;k++) west.pane(.5,low+k*.47,5.48,.02,zinc,.14,M.METAL);
+    west.box(-2.42,low,.2,1.05,yellow,.2,.3); west.box(3.42,low,.16,1,yellow,.2,.3);
+    west.box(4.57,low+.05,1.04,2.2,steel,.06); west.box(4.57,low+.05,.92,2.1,ivory,.05,.06);
+    west.box(3.76,low+1.15,.34,.12,black,.09);
+    west.box(.15,low+4.46,.94,.52,ivory,.04,.055); west.pane(.15,low+4.49,.86,.14,dark,.13,M.PLAIN);
+    beam([rear-.05,y+low+5.65,cz+.2],[rear-.62,y+low+5.95,cz-.5],.05,steel);
+    west.box(-.62,low+5.74,.3,.24,ivory,.3,.5,M.PORCH_LAMP);
+    west.pane(-3.64,low+2.2,.07,2.65,zinc,.09,M.METAL); west.box(-3.64,low+1.84,.24,.38,zinc,.16,.05);
     east.shutter(0,-.2,5.86,4.25);
     east.box(0,4.11,1,.71,steel,.102);
     east.label(0,4.15,.942,.63,['BURRUS','WAREHOUSE'],'#383b34','#eee5c7',.107);
@@ -303,7 +313,6 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
     fill(front+6.13,end-1.5,hy+.43,.24,.43,.15,hydrant);
     fill(front+6.13,end-1.5,hy+.69,.23,.23,.054,hydrant);
     fill(front+6.13,end-1.5,hy+.74,.097,.097,.07,steel);
-    wall(cx-1,cz+8.205,0,1,top).window(.31,2.11,.52,.63);
     for(let u=1-w/2;u<w/2;u+=.94)south.box(u,skirt-y,.048,top-skirt-.15,paintWall,.067);
   } else if(parcel) {
     east.box(-.8,-.25,1.17,2.47,black,.094);
@@ -328,6 +337,13 @@ function metalShop({W,b,M,detail,paint,base,cx,cz,fill,P,wall,grade,beam,steel,z
       south.lamp(at,4.68);
     }
     for(const u of [-11,-6.1,-1.1])east.box(u,-.29,1.68,.43,pad,.23,2.55);
+    // The truck court side (5894): three more overhead doors from the north-west corner on, ribbed metal on the
+    // west end with a grey unit against it, three vent pipes on the roof.
+    const north=wall(cx,cz-d/2,0,-1,y), west=wall(rear,cz,-1,0,y);
+    for(let i=0;i<3;i++) north.shutter(10.5-i*6.12,-.28,4.97,4.5);
+    for(let u=.3-d/2;u<d/2;u+=.45) west.pane(u,.21,.05,h+(b.ridge-h)*(1-Math.abs(2*u/d))-.24,paint('#b5ab93'),.035,M.METAL);
+    west.box(-9.55,-.3,1.7,2.25,paint('#9da3a1'),1.1,.12); west.box(-9.55,1.95,1.76,.09,ivory,1.16,.09);
+    for(const [px,pz,r] of [[6.7,0,.95],[1.4,.2,.7],[2.2,2.5,1.1]]) { fill(rear+px,cz+pz,peak-.15,.2,.2,r+.1,steel); fill(rear+px,cz+pz,peak+r-.05,.32,.32,.09,steel); }
     fill(cx+3,cz,peak,.23,.23,.68,steel);
     fill(cx+3,cz,peak+.66,.41,.41,.1,zinc);
   } else if(garage) {

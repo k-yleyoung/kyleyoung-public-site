@@ -319,7 +319,7 @@ picture(5546, 'West Sioux Drive', [1035.47, -2293.66], [], [
   // Low dark brick house almost lost behind maples and clipped yews.
   [87852182, brick('#7a5549', '#75655c', '#cfc4b0')],
   // Brown board garage across the gravel: front gable, two chocolate overhead doors.
-  [89556709, siding('#84695a', '#85827a', '#6f5648'), { kind: 'garage', roofType: 'gable' }],
+  [89556709, siding('#84695a', '#85827a', '#6f5648', { garage: doors(2, 'front', '#54332b') }), { kind: 'garage', roofType: 'gable' }],
 ]);
 P = lot(1035.11, -2316.17, 3.1327, 254.8, 20, [1036.6, -2316.2]);
 picture(5547, 'West Sioux Drive', [1035.47, -2293.66], [
