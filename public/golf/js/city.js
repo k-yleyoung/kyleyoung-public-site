@@ -21,7 +21,7 @@ import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Game } from './game.js';
-import { CLUBS, fullCarry, puttPower } from './clubs.js';
+import { CLUBS, fullCarry, warmCarry, warmPutts } from './clubs.js';
 import { towerBase } from './local-tower.js';
 import { wtcGround } from './local-wtc.js';
 import { RoamHud } from './hud-roam.js';
@@ -277,17 +277,19 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
 
 /**
  * The golf club tables (clubs.js caches each club's carry curve and the putting curve) for the first shot suggestion:
- * the clubs suggestClub(150) reads, shortest first, then the putter. One table per idle moment after the reveal,
- * instead of one 0.2 to 0.5 s task in the first seconds of play. A round started earlier computes whatever is still
- * missing at once, as before.
+ * the clubs suggestClub(150) reads, shortest first, then the putter. One shot per idle moment after the reveal: a
+ * whole table froze a phone for 0.3 to 0.45 s in the first seconds of play. A round started earlier computes whatever
+ * is still missing at once, as before.
  */
 function warmClubTables() {
   const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 50));
   let i = CLUBS.length - 2; // the putter is last and never suggested
   const next = () => idle(step, { timeout: 3000 });
   const step = () => {
-    if (i >= 0 && fullCarry(CLUBS[i--].id) < 150) return next();
-    puttPower(5);
+    if (i >= 0) {
+      if (warmCarry(CLUBS[i].id) && fullCarry(CLUBS[i--].id) >= 150) i = -1;
+      next();
+    } else if (!warmPutts()) next();
   };
   setTimeout(next, 300);
 }

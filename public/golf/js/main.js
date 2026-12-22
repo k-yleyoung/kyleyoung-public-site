@@ -64,6 +64,8 @@ async function prepareWorld(dataUrl) {
       for (const [file, as] of pictureFiles(read)) {
         document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as, crossOrigin: 'anonymous', href: dataUrl + file }));
       }
+      // The requests only leave the page between tasks, and assembling the map is one long task.
+      await new Promise(resolve => setTimeout(resolve, 60));
       return read;
     }),
     import('./world.js'),

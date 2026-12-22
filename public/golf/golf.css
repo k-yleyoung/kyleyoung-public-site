@@ -1058,3 +1058,9 @@ body.touch .rh-overlay .postcard-book > .town-actions { padding-right: 40px; } /
 body.touch .rh-speed { white-space: nowrap; }
 body.touch .overlay .toggle { min-height: 44px; }
 body.touch .overlay .toggle input { width: 26px; height: 26px; accent-color: var(--action); }
+@media (max-height: 470px) { /* Social on a sideways phone: the whole height, with Send beside the message */
+  body.touch .nh:has(.nh-panel:not([hidden])) > .nh-btn { display: none; }
+  body.touch .nh:has(.nh-panel:not([hidden])) .nh-panel { width: min(520px, calc(100vw - 24px - var(--safe-l) - var(--safe-r))); }
+  body.touch .nh-compose { flex-wrap: nowrap; }
+  body.touch .nh-compose textarea.field { flex: 1 1 auto; min-height: 44px; }
+}

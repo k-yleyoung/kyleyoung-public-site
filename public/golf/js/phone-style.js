@@ -345,6 +345,7 @@ body.touch .ph-homebar::after { content: ""; position: absolute; inset: -34px -5
 .ph-compose-send:disabled { opacity: .5; }
 .ph-compose-status { display: block; padding: 4px 14px 70px; color: #8a8a8e; font-size: 12px; min-height: 16px; }
 .ph-fp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+body.touch .ph-cam-modes { gap: 4px; } body.touch .ph-cam-modes button { min-width: 72px; min-height: 44px; }
 /* Camera: the game HUD steps aside so the frame is clean, like a real camera app */
 body.ph-camera-on #roam-hud { opacity: 0; transition: opacity .25s; }
 body.ph-camera-on .nh > .nh-btn, body.ph-camera-on .ph-meter { opacity: 0; pointer-events: none; transition: opacity .25s; }
