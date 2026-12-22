@@ -104,3 +104,28 @@ test('the scene leaves it out for its own camera only, and shows it again when t
   walls = []; version++;
   assert.deepEqual(drawn(camera), [true, true, true]);
 });
+
+test('marks drawn through walls stay, and a shape is judged by where it is drawn, not by its stored corners', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 2, .1, 1000);
+  camera.position.set(0, 2, 0); camera.lookAt(0, 2, 10); camera.updateMatrixWorld();
+  const poly = rectangle(0, 20, 12, 5, 0), wall = wallOf({ poly, height: 6 }, house(poly, 6), level);
+  hideBehindBuildings(scene, camera, () => 1, () => [wall]);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const drawn = mesh => { mesh.updateMatrixWorld(); scene.onBeforeRender(null, scene, camera); const seen = mesh.intersectsFrustum(frustum); scene.onAfterRender(); return seen; };
+  const at = (geometry, material = new THREE.MeshBasicMaterial()) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(0, 1.5, 150); return mesh; };
+  const box = () => new THREE.BoxGeometry(4, 3, 4);
+  assert.equal(drawn(at(box())), false);
+  assert.equal(drawn(at(box(), new THREE.MeshBasicMaterial({ depthTest: false }))), true, 'a mark');
+  assert.equal(drawn(at(box(), [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial({ depthTest: false })])), true, 'a mark with two materials');
+  const lifted = box(); lifted.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 40, 0), 12); // a shader draws it up there
+  assert.equal(drawn(at(lifted)), true, 'lifted by its shader');
+  const field = new THREE.InstancedBufferGeometry().copy(box()); field.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 60);
+  assert.equal(drawn(at(field)), true, 'one plant repeated over a field');
+  const moving = box(), mesh = at(moving);
+  assert.equal(drawn(mesh), false);
+  for (let i = 0; i < 24; i++) moving.attributes.position.setY(i, moving.attributes.position.getY(i) + 50);
+  moving.attributes.position.needsUpdate = true; moving.computeBoundingSphere();
+  assert.equal(drawn(mesh), true, 'corners that were moved');
+  const tile = new THREE.PlaneGeometry(64, 64).rotateX(-Math.PI / 2); tile.computeBoundingSphere(); tile.boundingSphere.radius += 3;
+  assert.equal(drawn(at(tile)), false, 'a ground tile is still judged by its box');
+});

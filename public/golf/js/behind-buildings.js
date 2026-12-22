@@ -6,7 +6,7 @@
 // away than those buildings and its highest corner stays below that slope in every direction it covers. No picture can
 // change by it: a building counts only while it is drawn, as far as its own triangles were found to leave no gap
 // (wallOf), and everything is rounded towards "in sight".
-import { Mesh } from 'three';
+import { Mesh, StaticDrawUsage, Vector3 } from 'three';
 import { finish } from './stream-work.js';
 
 const BINS = 1024, TURN = 2 * Math.PI;
@@ -159,21 +159,34 @@ export const hiddenBox = box => looking && outlook.hides(box.min.x, box.min.z, b
 /** For anything round: a sphere in world coordinates. */
 export const hiddenBall = (x, y, z, r) => looking && outlook.hides(x - r, z - r, x + r, z + r, y + r);
 
-const inFrustum = Mesh.prototype.intersectsFrustum, measured = new WeakSet();
-/** The box around a mesh that stands straight in the world, measured once from its corners; null for everything else. */
+const inFrustum = Mesh.prototype.intersectsFrustum, boxes = new WeakMap(), centre = new Vector3();
+/** Ground tiles leave this much room in their spheres (m). */
+const ROOM = 4;
+/**
+ * The box around a mesh that stands straight in the world, or null where only its sphere is to be trusted: corners that
+ * change, or that a shader puts somewhere else (crops, flags, grass). There the sphere set by hand doesn't fit the corners.
+ */
 function boxOf(mesh) {
-  const { geometry } = mesh, m = mesh.matrixWorld.elements;
-  if (mesh.isInstancedMesh || m[0] !== 1 || m[5] !== 1 || m[10] !== 1) return null;
-  if (!geometry.boundingBox && !measured.has(geometry)) {
-    measured.add(geometry);
-    const { position } = geometry.attributes;
-    if (position?.array?.length >= 3 * position.count && position.count < 60000) geometry.computeBoundingBox(); // else it is on the chip only
+  const { geometry } = mesh, m = mesh.matrixWorld.elements, { position } = geometry.attributes, sphere = geometry.boundingSphere;
+  if (mesh.isInstancedMesh || mesh.isSkinnedMesh || geometry.isInstancedBufferGeometry || m[0] !== 1 || m[5] !== 1 || m[10] !== 1) return null;
+  let known = boxes.get(geometry);
+  if (known?.sphere !== sphere || known.radius !== sphere.radius || known.version !== position.version) {
+    boxes.set(geometry, known = { sphere, radius: sphere.radius, version: position.version, box: null });
+    if (position.usage !== StaticDrawUsage) return null;
+    if (!geometry.boundingBox && position.array?.length >= 3 * position.count && position.count < 60000) geometry.computeBoundingBox(); // else it is on the chip only
+    const box = geometry.boundingBox;
+    if (!box) return null;
+    const off = box.getCenter(centre).distanceTo(sphere.center) + Math.max(0, sphere.radius - box.min.distanceTo(box.max) / 2);
+    if (off < 0.01) known.box = box;
+    else if (off < ROOM && sphere.radius > 5 * ROOM) known.box = box.clone().expandByScalar(off);
   }
-  return geometry.boundingBox;
+  return known.box;
 }
+/** Drawn through walls on purpose: marks and rings. */
+const throughWalls = material => Array.isArray(material) ? material.some(throughWalls) : !material.depthTest;
 function inSight(frustum) {
   if (!inFrustum.call(this, frustum)) return false;
-  if (!looking) return true;
+  if (!looking || throughWalls(this.material)) return true;
   const m = this.matrixWorld.elements, box = boxOf(this);
   if (box) return !outlook.hides(box.min.x + m[12], box.min.z + m[14], box.max.x + m[12], box.max.z + m[14], box.max.y + m[13]);
   const { center: { x, y, z }, radius } = this.boundingSphere ?? this.geometry.boundingSphere, r = radius * this.matrixWorld.getMaxScaleOnAxis();
