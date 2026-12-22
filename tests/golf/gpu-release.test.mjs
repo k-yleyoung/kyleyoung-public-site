@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { forgetGroup, releaseGeometry, releaseGroup, releaseTexture, restoreGraphics } from '../../public/golf/js/gpu-release.js';
+import { forgetGroup, fullPicture, giveBack, releaseGeometry, releaseGroup, releasePicture, releaseTexture, restoreGraphics } from '../../public/golf/js/gpu-release.js';
 
 // What three.js calls once a buffer or a texture is on the graphics card.
 const upload = g => { for (const a of [...Object.values(g.attributes), g.index]) a?.onUploadCallback(); };
@@ -88,4 +88,65 @@ test('a released group is built again, mesh by mesh, after a lost context', () =
   const before = meshes[0].geometry;
   restoreGraphics();
   assert.equal(meshes[0].geometry, before);
+});
+
+// A page's canvas, as far as a picture needs one.
+const canvas = (width, height) => ({ width, height, drawn: [], getContext() { return { drawImage: (...a) => this.drawn.push(a) }; } });
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('a picture leaves a small copy, comes back after a lost context, and once more if the network was away', async t => {
+  globalThis.document = { createElement: () => canvas(0, 0) };
+  t.after(() => { delete globalThis.document; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let online = true, painting = true, asked = 0;
+  const load = async () => { asked++; if (!online) throw new Error('offline'); return new THREE.Texture(canvas(2112, 1920)); };
+  const texture = new THREE.Texture(canvas(2112, 1920)), full = texture.image;
+  releasePicture(texture, load, () => painting);
+  texture.onUpdate(texture);
+  assert.equal(texture.image, full, 'an atlas that is still painted on keeps its canvas');
+  painting = false;
+  texture.onUpdate(texture);
+  assert.deepEqual([texture.image.width, texture.image.height, full.width, full.height], [132, 120, 0, 0]);
+  assert.equal(texture.image.drawn[0][0], full, 'the copy shows the same picture');
+  const small = texture.image;
+
+  online = false;
+  restoreGraphics();
+  await settle();
+  assert.equal(texture.image, small, 'the small copy is there at once and while the network is away');
+  online = true;
+  t.mock.timers.tick(15000);
+  await settle();
+  assert.equal(asked, 2);
+  assert.equal(texture.image.width, 2112);
+  const version = texture.version;
+  texture.onUpdate(texture);
+  assert.equal(texture.image.width, 132, 'and it is let go again after its upload');
+  assert.equal(texture.version, version, 'which uploads nothing');
+
+  // The map's aerial layer looks at the full picture, and only while it is open.
+  let ready = 0;
+  assert.equal(fullPicture(texture, () => ready++).width, 132);
+  fullPicture(texture, () => ready++);
+  await settle();
+  assert.equal(ready, 1);
+  assert.equal(asked, 3);
+  assert.equal(fullPicture(texture, () => ready++).width, 2112);
+  giveBack(texture);
+  assert.equal(fullPicture(texture, () => ready++).width, 132);
+
+  texture.dispose();
+  restoreGraphics();
+  assert.equal(asked, 4, 'a disposed picture is not loaded again');
+  const kept = new THREE.Texture(canvas(8, 8));
+  assert.equal(fullPicture(kept, () => {}), kept.image, 'a picture that was never let go is simply there');
+  assert.equal(fullPicture(undefined, () => {}), undefined);
+});
+
+test('the one-channel shade leaves a small copy of its own pixels', () => {
+  const data = new Uint8Array(64 * 32).map((_, i) => (i % 64 < 32 ? 10 : 200)), shade = new THREE.DataTexture(data, 64, 32, THREE.RedFormat);
+  releasePicture(shade, async () => shade);
+  shade.onUpdate(shade);
+  assert.deepEqual([shade.image.width, shade.image.height, ...shade.image.data], [4, 2, 10, 10, 200, 200, 10, 10, 200, 200]);
+  shade.dispose();
 });

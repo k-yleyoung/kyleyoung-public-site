@@ -1,7 +1,7 @@
 // Main-memory copies the GPU has taken over. three.js keeps the array behind every texture and vertex buffer for as
 // long as the object lives, although it never reads it again once it is uploaded. The city's largest ones are let go
 // here. What was let go has to be made again when the browser loses its graphics: textures say how (`again`), and
-// geometry is rebuilt by its owner.
+// geometry is rebuilt by its owner. Pictures come from the network or its cache, so those take a moment.
 
 import { StaticDrawUsage } from 'three';
 
@@ -20,6 +20,79 @@ export function releaseTexture(texture, again, pick = (pixels) => pixels) {
     released.set(texture, { again, pick });
   };
   texture.addEventListener('dispose', () => released.delete(texture));
+}
+
+const pictures = new Map(); // texture whose picture was let go -> { again, full, loading }
+const forgetPicture = ({ target }) => pictures.delete(target);
+const SMALL = 16; // the copy that stays is this much smaller each way: a 256th of the memory
+
+/** A small copy of a canvas, an image or a data texture's pixels, and the end of a canvas's own memory. */
+function shrink(texture) {
+  const { image } = texture, width = Math.max(1, Math.round(image.width / SMALL)), height = Math.max(1, Math.round(image.height / SMALL));
+  if (texture.isDataTexture) {
+    const n = image.data.length / (image.width * image.height), data = new image.data.constructor(width * height * n);
+    for (let y = 0, k = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const from = (Math.floor((y + 0.5) * image.height / height) * image.width + Math.floor((x + 0.5) * image.width / width)) * n;
+        for (let c = 0; c < n; c++) data[k++] = image.data[from + c];
+      }
+    }
+    return { data, width, height };
+  }
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  canvas.getContext('2d').drawImage(image, 0, 0, width, height);
+  if (image.getContext) image.width = image.height = 0; // Safari holds a canvas's pixels until it is collected or resized
+  return canvas;
+}
+
+/**
+ * Let go of a texture's picture once it is uploaded, for pictures that can be loaded again: `again()` promises a texture
+ * with the full picture. A small copy takes its place, so after a lost context there is something to show at once.
+ * While `busy()` says so the picture will still be painted on, and it stays.
+ */
+export function releasePicture(texture, again, busy = () => false) {
+  if (!texture?.image) return;
+  texture.onUpdate = () => {
+    if (busy()) return;
+    texture.onUpdate = null;
+    texture.image = shrink(texture);
+    pictures.set(texture, { again, full: null });
+  };
+  texture.addEventListener('dispose', forgetPicture);
+}
+
+/** The picture to draw from now: the full one if it is in memory, else the small copy, and `ready()` once it has loaded. */
+export function fullPicture(texture, ready) {
+  const kept = pictures.get(texture);
+  if (!kept || kept.full) return kept?.full ?? texture?.image;
+  kept.loading ??= kept.again().then((fresh) => {
+    if (!kept.loading) return; // given back before it came
+    kept.full = fresh.image;
+    ready();
+  }, () => {}); // the small copy stays until the picture is given back and asked for again
+  return texture.image;
+}
+
+/** Done with the full picture for now. */
+export function giveBack(texture) {
+  const kept = pictures.get(texture);
+  if (!kept) return;
+  if (kept.full?.getContext) kept.full.width = kept.full.height = 0;
+  kept.full = kept.loading = null;
+}
+
+/** Load a picture again after a lost context; until then, or if that fails twice, its small copy is on the ground. */
+async function refill(texture, again, wait = 15000) {
+  const fresh = await again().catch(() => null);
+  if (pictures.get(texture)?.again !== again) return; // disposed meanwhile
+  if (!fresh) {
+    if (wait) setTimeout(() => refill(texture, again, 0), wait);
+    return;
+  }
+  texture.dispose(); // the graphics side has the small size
+  texture.image = fresh.image;
+  releasePicture(texture, again);
+  texture.needsUpdate = true;
 }
 
 /**
@@ -43,6 +116,7 @@ export function restoreGraphics() {
     old.forEach((mesh, i) => { mesh.geometry.dispose(); mesh.geometry = fresh[i].geometry; });
     releaseGroup(group, again, keep);
   }
+  for (const [texture, { again }] of [...pictures]) refill(texture, again);
   const made = new Map();
   for (const [texture, { again, pick }] of [...released]) {
     released.delete(texture);

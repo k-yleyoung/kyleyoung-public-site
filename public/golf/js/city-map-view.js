@@ -1,6 +1,7 @@
 import { CityAerial } from './city-aerial.js';
 import { MAP_PX } from './roam-map.js';
 import { AtlasGeometry } from './atlas-geometry.js';
+import { fullPicture } from './gpu-release.js';
 
 export const CATEGORIES = {
   all: { name: 'All places', colour: '#e9cc8b' },
@@ -129,7 +130,7 @@ export function drawAtlas(a) {
   g.fillRect(0, 0, w, h);
   const [ox, oy] = at([bounds.minX, bounds.minZ]);
   g.imageSmoothingEnabled = true;
-  const aerial = a.layer === 'aerial' && town.r.view?.textures?.aerial?.image;
+  const aerial = a.layer === 'aerial' && fullPicture(town.r.view?.textures?.aerial, () => a.schedule());
   if (aerial) {
     g.drawImage(aerial, ox, oy, (bounds.maxX - bounds.minX) * s, (bounds.maxZ - bounds.minZ) * s);
     if (!a.photoTiles) {

@@ -269,6 +269,8 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
       texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.anisotropy = anis;
+      // Phones keep the photo on the graphics card only; reloadPhotos() asks for it again if that is lost.
+      if (world.course.phone) texture.onUpdate = () => { texture.onUpdate = null; texture.image = null; };
       t.tex = texture;
       t.material.uniforms.tTile.value = texture;
       t.state = 'loaded';
@@ -282,6 +284,11 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     t.material.uniforms.tTile.value = null;
     t.material.uniforms.uHasTile.value = 0;
     if (t.state !== 'failed') t.state = 'none';
+  }
+
+  /** After a lost graphics context, on phones: the overview shows until the photos are here again. */
+  function reloadPhotos() {
+    if (world.course.phone) for (const t of tiles) if (t.state === 'loaded') releasePhoto(t);
   }
 
   // ---------- per-frame ----------
@@ -390,7 +397,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   return {
-    group, tiles, grid, update, build, photosPending, dispose, uniforms,
+    group, tiles, grid, update, build, photosPending, reloadPhotos, dispose, uniforms,
     sideSceneryHeight: sideScenery.heightAt,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,
