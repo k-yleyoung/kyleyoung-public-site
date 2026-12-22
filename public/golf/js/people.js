@@ -18,7 +18,7 @@ import { advanceGait, ANKLE_Y, gaitState, HIP_X, HIP_Y, SEATING, SHIN, softMin, 
 import { skatePose } from './rink-stride.js';
 import { advanceMotion, applyMotion, motionState } from './human-motion.js';
 import { PoliceUniform, UNIFORM_CAP, UNIFORM_SHIRT, UNIFORM_TROUSERS, uniformColour } from './npc-uniform.js';
-import { bodyPose } from './human-body.js';
+import { bodyPose, crouchPose } from './human-body.js';
 import { hurtPose } from './gore-pose.js';
 import { UPPER_ARM, headGeometry, hairGeometry, cutGeometry, torsoGeometry, cigarette,
   upperArmGeometry, forearmGeometry, shoppingBag, thighGeometry, shinGeometry, shoeGeometry } from './person-shapes.js';
@@ -906,6 +906,7 @@ export class People {
     }
     // A simulated avatar's whole-body state (jumps, landings, rolls, knockdowns) from human-body.js.
     if (s.body && !s.staticPose) heading = bodyPose(p, s, heading, articulated);
+    else if (s.crouch > 0) crouchPose(p, s.crouch, articulated); // another player, low on their knees (roam-net.js)
     if (s.hurt && !s.staticPose) hurtPose(p, s.hurt, anim, t); // a hand to the wound, a limp (gore-pose.js)
 
     const build = Math.abs(look?.[2] | 0) % 3;

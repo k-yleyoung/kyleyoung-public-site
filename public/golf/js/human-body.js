@@ -198,7 +198,7 @@ function rollPose(p, u, articulated) {
 }
 
 /** Low on bent knees, back rounded and eyes up. The feet stay where the stride put them. */
-function crouchPose(p, c, articulated) {
+export function crouchPose(p, c, articulated) {
   if (!articulated) return;
   p.bodyY -= 0.34 * c;
   p.torsoRx -= 0.5 * c;
@@ -245,6 +245,21 @@ function climbPose(p, a, articulated) {
     for (let side = 0; side < 2; side++) handTo(p, side, ahead + 0.04, top + 0.02, 0.04, up);
   }
   if (articulated) shoesFollowShins(p);
+}
+
+/** The shoulders against what one hides behind, the hands low beside it, looking along it. */
+function backPose(p, w, side, articulated) {
+  p.bodyRx += 0.3 * w;
+  p.torsoRx = mix(p.torsoRx, 0.1 * p.torsoRx, w);
+  p.headRx = mix(p.headRx, -0.24, w); p.headRy = mix(p.headRy, 0.95 * side, w);
+  for (let k = 0; k < 2; k++) {
+    const arm = k ? p.armR : p.armL;
+    arm[0] = mix(arm[0], -0.32, w); arm[1] = mix(arm[1], k ? 0.3 : -0.3, w);
+  }
+  p.elbowL = mix(p.elbowL, 0.35, w); p.elbowR = mix(p.elbowR, 0.35, w);
+  if (!articulated) return;
+  // The trunk leans, the feet stay flat a little in front.
+  p.legL[0] -= 0.22 * w; p.legR[0] -= 0.2 * w; p.kneeL += 0.08 * w; p.kneeR += 0.1 * w;
 }
 
 /** Down on one hip behind a straight leading leg, the other knee up over a skidding foot, a hand trailing on the ground. */
@@ -549,6 +564,9 @@ export function bodyPose(p, s, heading, articulated) {
     return heading;
   }
   if (a.crouch > 0) crouchPose(p, smooth(a.crouch), articulated);
+  st.back = clamp((st.back ?? 0) + (a.cover && !a.cover.peek && Math.abs(a.cover.along) < 0.3 ? dt / 0.18 : -dt / 0.12), 0, 1);
+  if (st.back > 0) backPose(p, smooth(st.back), a.cover?.side ?? st.side ?? 1, articulated);
+  if (a.cover) st.side = a.cover.side;
   landPose(p, a, st, t, articulated);
   if (st.slid > 0) { slidePose(p, smooth(st.slid), t, articulated); return heading; }
   const runFactor = sat((Math.hypot(a.vx, a.vz) - 1.6) / 3.8);

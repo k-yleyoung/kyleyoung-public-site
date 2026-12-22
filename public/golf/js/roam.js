@@ -36,7 +36,7 @@ import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
 import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
-import { footCamera, footInput } from './foot-moves.js';
+import { crouchLabel, footCamera, footInput } from './foot-moves.js';
 import { footEnv } from './foot-solids.js';
 import { readPad, PadEdges, firstPad } from './gamepad.js';
 import { padMenuButtons } from './input.js';
@@ -1583,6 +1583,7 @@ export class Roam {
     this.hud.setFadeText(this.busted ? 'Busted' : 'Knocked out');
     // Keep conversation taps separate from touch actions, including during the greeting wave.
     const talking = this.neighbor?.tip != null || this.neighbor?.pending != null;
+    if (p.mode === 'foot') this.touch?.setCrouch(crouchLabel(this)); // foot-moves.js
     this.touch?.setCombat({ show: canFire && p.mode !== 'vehicle' && !talking, guns: guns && (p.mode === 'foot' || p.mode === 'interior') && !talking,
       drawn, canReload: w.clip > 0 && l.clip[l.weapon] < w.clip && cmb.reserveOf(l, l.weapon) > 0,
       seatGun: canFire && p.mode === 'vehicle' && !!driveby.drivebyWeapon(l, this.myVehicle()?.kind, p.seat ?? 0),
