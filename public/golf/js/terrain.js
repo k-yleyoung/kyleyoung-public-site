@@ -34,6 +34,10 @@ export const PHOTO_SKY = Object.freeze([
 ]);
 // Fully hazed far farmland: a little darker and greyer than the low sky, never a blue range of hills.
 export const PHOTO_HAZE = 0xc6d0d8;
+// The overcast deck of the street photos (9 overcast frames): bright, nearly neutral grey-white.
+export const PHOTO_OVERCAST = 0xd2d8dd;
+// Measured display gain on that target for the WebGPU frame (9 overcast pairs, local/r3/sky/oc.py).
+export const OVERCAST_FRAME_GAIN = 1.1;
 
 // The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome warmer
 // and greyer than the grade alone predicts, as if through a faint veil. Measured against the
