@@ -215,7 +215,7 @@ export class Lid {
     const E = this.edge(q, this.e), zc = this.z(q, E[2]), g = 1 - f, x = E[0] * g, z = lerp(E[2], zc, 1 - g * g);
     const yc = this.y(z);
     out[0] = x;
-    out[1] = yc + (E[1] - this.y(lerp(E[2], zc, 0))) * g ** this.curl + (this.dome ? this.dome(Math.abs(x), z, f) : 0);
+    out[1] = yc + (E[1] - this.y(lerp(E[2], zc, 0))) * g ** this.curl + (this.dome ? this.dome(Math.abs(x), z, f) * smooth(0, .3, f) : 0); // the dome dies out towards the edge the lid shares with the body
     out[2] = z;
     return out;
   }

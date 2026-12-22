@@ -16,7 +16,9 @@ import * as THREE from 'three';
 
 export { PAINT };
 const POLICE_RED = [0.42, 0.02, 0.03], POLICE_BLUE = [0.02, 0.07, 0.42];
-// Recovery-board accessories (finish 9), shown only on the trail trim.
+// Accessories (finish 9): recovery boards, shown only on the trail trim, and the sprint trim's stripes and second blade.
+const SPRINT_GRAPHIC = [.67, .77, .13], SPRINT_AERO = [.049, .054, .062];
+const CLUBSPORT_STRIPE = [.73, .56, .29]; // finish 8
 const TRAIL_METAL = [0.063, 0.074, 0.082], TRAIL_BOARD = [0.62, 0.29, 0.071];
 
 /** Doors a caller can open: index into `doorOpen`. The driver sits on the left. */
@@ -227,21 +229,65 @@ function openDoors(B, cols) {
     for (const [c, nz] of [[list[0], -1], [list.at(-1), 1]]) skin.grid(vs.map((v) => [0, .085].map((k) => ({ p: ring(c, v, k), n: [0, 0, nz] }))), { shade: CABIN, tag });
   }
   m.tag = null;
-  const { floor, front, rear, half } = S.seats, dash = S.cab.base.zA - .1, R = B.cab.loops[2];
+  const { floor, front, rear, half, size: k = 1 } = S.seats, dash = S.cab.base.zA - .1, R = B.cab.loops[2];
   m.box(half * 2, .04, (rear ?? front) - dash + .75, 0, floor, (dash + (rear ?? front) + .45) / 2, CABIN);
   m.box(half * 2, .3, .42, 0, floor + .5, dash + .1, CABIN);
   m.box(R.half(0) * 1.9, .02, R.zB - R.zA, 0, R.y((R.zA + R.zB) / 2) - .05, (R.zA + R.zB) / 2, [.17, .165, .155]);
   for (const x of [-.4, .4]) {
-    m.box(.5, .13, .5, x, floor + .22, front + .1, SEAT);
-    m.box(.48, .62, .13, x, floor + .58, front + .38, SEAT, -.2);
-    m.box(.26, .19, .1, x, floor + .98, front + .46, SEAT, -.15);
+    m.box(.5, .13 * k, .5, x, floor + .22 * k, front + .1, SEAT);
+    m.box(.48, .62 * k, .13, x, floor + .58 * k, front + .38, SEAT, -.2);
+    m.box(.26, .19 * k, .1, x, floor + .98 * k, front + .46, SEAT, -.15);
   }
   if (rear) {
     m.box(half * 2 - .2, .13, .5, 0, floor + .24, rear + .1, SEAT);
     m.box(half * 2 - .2, .58, .13, 0, floor + .58, rear + .4, SEAT, -.24);
   }
   m.box(.2, .22, .7, 0, floor + .2, front + .05, CABIN);
-  m.geometry(new THREE.TorusGeometry(.18, .016, 5, 14), BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-.4, floor + .66, dash + .42), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.42, 0, 0)), new THREE.Vector3(1, 1, 1)));
+  m.geometry(new THREE.TorusGeometry(.18, .016, 5, 14), BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-.4, floor + .66 * k, dash + .42), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.42, 0, 0)), new THREE.Vector3(1, 1, 1)));
+}
+
+/** An open two-seater: the windscreen's frame, a cabin seen from above at any distance, and the roof folded behind it. */
+function openTop(B) {
+  const { S, cab, skin, m, near, far } = B, { floor, front, half, size: k = 1 } = S.seats, L = cab.loops[0], w = S.glass.screen, seg = near ? 6 : 3;
+  const at = (s, t) => cab.at(s, t, [0, 0, 0]);
+  for (const sd of [1, -1]) m.beam(at(sd * w, 0), at(sd * w, 1), .034, .024, BLACK, seg);
+  const parts = near ? 6 : 2;
+  for (let i = 0; i < parts; i++) m.beam(at(lerp(-w, w, i / parts), 1), at(lerp(-w, w, (i + 1) / parts), 1), .022, .022, BLACK, seg);
+  // Trim from the belt down to the floor, all the way round, and the floor.
+  const ss = near ? [.8, 1, 1.5, 2, 2.3, 2.6, 3] : [.8, 1, 2, 2.5, 3];
+  skin.grid(ss.map((s) => [0, 1].map((d) => { const p = at(s, 0), n = cab.normal(s, 0); return { p: [p[0] - .02 * d, d ? floor : p[1] + .004, p[2]], n: [-n[0], 0, -n[2]], e: PLAIN }; })), { shade: CABIN });
+  const x = L.half(L.zA) - .02, dash = L.zA;
+  m.quad([-x, floor, dash - .2], [x, floor, dash - .2], [x, floor, L.z1], [-x, floor, L.z1], CABIN, [0, 1, 0]);
+  const top = at(w, 0)[1];
+  m.extrude([[dash - .28, top + .02], [dash - .02, top + .03], [dash + .04, top - .05], [dash - .02, top - .2], [dash - .28, top - .2]], -half, half, BLACK);
+  for (const sx of [-.39, .39]) {
+    m.box(.48, .14 * k, .5, sx, floor + .16 * k, front + .06, SEAT);
+    m.box(.46, .62 * k, .13, sx, floor + .5 * k, front + .33, SEAT, -.22);
+    if (!far) m.box(.24, .18 * k, .09, sx, floor + .9 * k, front + .42, SEAT, -.18);
+    // A hoop behind each seat.
+    if (near) {
+      const y = top - .05, z = L.z1 - .02, P = [[sx - .17, y, z], [sx - .13, y + .23, z], [sx + .13, y + .23, z], [sx + .17, y, z]];
+      for (let i = 1; i < 4; i++) m.beam(P[i - 1], P[i], .022, .022, BLACK, 6);
+    } else m.box(.32, .2, .05, sx, top + .05, L.z1 - .02, BLACK);
+  }
+  if (near) {
+    m.box(.2, .2, .75, 0, floor + .12, front, CABIN);
+    m.geometry(new THREE.TorusGeometry(.175, .015, 5, 14), BLACK, new THREE.Matrix4().compose(new THREE.Vector3(-.39, floor + .5, dash + .2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.35, 0, 0)), new THREE.Vector3(1, 1, 1)));
+  }
+  // The folded roof under its cover.
+  const zz = S.deck.start, y = B.deck.at(B.shell.qz(zz, B.shell.edge(zz)), 1, [0, 0, 0])[1];
+  m.extrude([[zz - .1, y - .1], [zz - .08, y + .012], [zz + .04, y + .03], [zz + .2, y + .012], [zz + .24, y - .06]], -half * .86, half * .86, BLACK);
+}
+
+/** Twin stripes over hood and deck, shown only on the roadster's sport trim (finish 8). */
+function stripes(B) {
+  const { skin, shell, far, near } = B, n = near ? 6 : far ? 2 : 4, look = { shade: CLUBSPORT_STRIPE };
+  for (const [lid, z0, z1] of [[B.hood, -1.93, -.66], [B.deck, .86, 1.93]]) {
+    // Surface coordinates of a point x metres off the middle.
+    const at = (u, x) => { const z = lerp(z0, z1, u), q = shell.qz(z, shell.edge(z)); return [q, 1 - x / Math.max(.13, lid.edge(q, [0, 0, 0])[0])]; };
+    if (far) skin.patch(lid, (u, v) => at(u, lerp(.026, .124, v)), n, 1, look, { lift: .016 });
+    else for (let k = 0; k < n; k++) skin.lay(lid.net, [at(k / n, .026), at((k + 1) / n, .026), at((k + 1) / n, .124), at(k / n, .124)], look, { lift: near ? .003 : .006 });
+  }
 }
 
 /** Shut lines that never open: hood, trunk, bumper covers, fuel door and door bottoms. */
@@ -394,7 +440,7 @@ function* buildBody(B) {
   yield;
   topSkin(B, cols);
   yield;
-  greenhouse(B);
+  (S.open ? openTop : greenhouse)(B);
   yield;
   const n = B.near ? 9 : far ? 4 : 6;
   for (const [za, R, ya] of arches) {
@@ -408,7 +454,7 @@ function* buildBody(B) {
   B.skin.grid(under, { shade: UNDER });
   shutLines(B);
   yield;
-  if (B.near) openDoors(B, cols);
+  if (B.near && !S.open) openDoors(B, cols);
 }
 
 /**
@@ -1388,8 +1434,149 @@ function semiRig(B, bed) {
   m.tag = null;
 }
 
+// ---------- sports cars ----------
+
+// Ferrari Roma (2025): a long low hood over a body-coloured nose, thin lamps split by one line of light, round
+// haunches, a small cabin set far back that runs down to a short tail with four slim lamps.
+const ROMA = {
+  name: 'roma', kind: 'coupe', L: 4.48, W: 1.88, H: 1.26,
+  axles: [-1.33, 1.33], arch: { r: .358, y: .337, out: .022, k: .1 }, tyre: { r: .335, w: .255 }, wheelStyle: 'sport',
+  plan: { zA: -1.05, zB: 1.0, nF: 2.15, nR: 2.3 }, half: .915,
+  low: [[-2.24, .175], [-1.8, .14], [-1, .125], [1, .13], [1.8, .165], [2.24, .25]],
+  edge: [[-2.24, .605], [-2.08, .662], [-1.75, .748], [-1.33, .795], [-.9, .784], [-.3, .775], [.4, .79], [.9, .838], [1.35, .874], [1.8, .862], [2.24, .8]],
+  side: [[0, .085], [.06, .045], [.16, .014], [.36, .034], [.58, .026], [.73, .002], [.82, 0], [1, .05]],
+  nose: [[.15, .1], [.2, .07], [.28, .05], [.38, .03], [.48, .008], [.54, 0], [.59, .03]],
+  tail: [[.22, .18], [.3, .09], [.42, .03], [.54, .008], [.66, 0], [.74, .006], [.8, .03]],
+  round: [[[-2.24, .08], [-1.7, .16], [-1.3, .17], [-.8, .09], [.5, .06], [1.0, .12], [1.4, .17], [2.24, .08]], [[-2.24, .035], [-1.7, .085], [-1.3, .1], [-.8, .055], [.5, .04], [1.0, .06], [1.4, .09], [2.24, .045]]],
+  hood: { end: -.66, sweep: .22, cut: .05, crown: [[-2.24, 0], [-2.08, .012], [-1.7, .008], [-1.33, .01], [-.7, .04]], dome: (x) => .022 * smooth(.42, .26, x) },
+  deck: { start: 1.36, centre: 1.62, crown: [[1.2, .02], [1.6, .012], [2.0, .012], [2.24, 0]] },
+  cab: {
+    ledge: .075,
+    base: { z0: -.88, zA: -.44, zB: .98, z1: 1.72, nF: 2.5, nR: 2.4 },
+    top: { z0: -.02, zA: .16, zB: .44, z1: .98, nF: 2.6, nR: 2.4, half: [[0, .575], [.5, .54]], y: [[-.02, 1.16], [.2, 1.19], [.5, 1.175], [.98, 1.075]] },
+    roof: { z0: .06, zA: .22, zB: .4, z1: .84, nF: 2.6, nR: 2.4, half: [[0, .5], [.5, .47]], y: [[.06, 1.192], [.22, 1.22], [.5, 1.206], [.84, 1.13]] },
+    crest: [[.06, 1.192], [.2, 1.242], [.34, 1.26], [.52, 1.246], [.84, 1.13]],
+  },
+  glass: { screen: .82, back: 2.3, panes: [{ pane: 'front', door: 1, a: [-.44, .12], b: [.5, .43] }, { pane: 'quarter', a: [.57, .49], b: [.96, .66] }] },
+  doors: [-.68, .56],
+  front: { rows: [.19, .25, .33, .41, .48, .54], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.3, .38, .48, .58, .68, .75], shade: { 0: BLACK, 1: BLACK }, to: .92 },
+  rocker: BLACK, sunroof: null,
+  seats: { front: .12, rear: null, cushion: .28, floor: .19, half: .72, size: .84 },
+  lines: { hood: .62, back: [[0, .5, .52, .52]], fuel: [1.36, .72] },
+  face: {
+    head: [{ at: [[.55, .5], [-1.84, .575], [-1.72, .65], [.54, .562]], style: LAMP.GUIDE }],
+    grilles: [{ at: [[0, .225], [.7, .225], [.62, .425], [0, .44]], style: GRILLE.EGG }, { at: [[0, .165], [.66, .165], [.68, .2], [0, .2]], style: GRILLE.HOLE }],
+    licence: [.33, .5],
+    tail: [{ at: [[.4, .655], [.6, .652], [.6, .69], [.4, .694]], style: LAMP.GUIDE }, { at: [[.64, .651], [.83, .645], [.82, .682], [.64, .689]], style: LAMP.GUIDE }],
+    reverse: [[.44, .6], [.58, .6], [.58, .625], [.44, .625]],
+    stop: { t: .9 }, pipes: [-.62, -.5, .5, .62], pipeY: .29,
+    mirror: { at: [.79, .845, -.36], size: [.17, .1, .1] }, handles: [[.36, .72]], handle: BLACK, pull: .15, wiper: .5, blade: .54,
+    markers: [[-1.98, .47, AMBER, .09], [2.02, .56, REFLECTOR, .09]],
+  },
+};
+
+// Aston Martin DB12 (2025), the dealer's special order: the same long-nosed layout with a tall wide grille of bright
+// slats, round-cornered lamps, two-tone roof and a bracket of light round each end of the tail.
+const DB12 = derive(ROMA, {
+  name: 'db12', kind: 'vesper', wheelStyle: 'blade', roof: BLACK, pillar: BLACK,
+  edge: [[-2.24, .63], [-2.08, .69], [-1.75, .765], [-1.33, .8], [-.9, .79], [-.3, .782], [.4, .8], [.9, .845], [1.35, .88], [1.8, .866], [2.24, .82]],
+  nose: [[.15, .1], [.2, .05], [.28, .02], [.38, .004], [.48, 0], [.56, .006], [.62, .03]],
+  hood: { dome: (x) => .02 * smooth(.3, .2, x) + .012 * smooth(.08, .03, x) },
+  front: { rows: [.19, .26, .35, .44, .51, .57] },
+  face: {
+    head: [{ at: [[.6, .49], [-1.86, .53], [-1.76, .635], [.58, .59]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .23], [.5, .23], [.54, .34], [0, .34]], style: GRILLE.BARS }, { at: [[0, .33], [.54, .33], [.38, .55], [0, .565]], style: GRILLE.BARS },
+      { at: [[.66, .22], [.8, .25], [.79, .37], [.7, .35]], style: GRILLE.HOLE, both: true }],
+    licence: [.26, .5],
+    tail: [{ at: [[.5, .68], [1.98, .7], [1.96, .745], [.44, .735]], style: LAMP.GUIDE }, { at: [[.78, .6], [1.97, .6], [1.97, .635], [.78, .635]], style: LAMP.GUIDE }],
+    markers: [[-1.98, .45, AMBER, .09], [2.02, .5, REFLECTOR, .09]], stop: { t: .88 },
+  },
+});
+
+// Mazda MX-5 Miata (2024), roof down: a wide smile low on a rounded nose, thin lamps, full haunches over all four wheels,
+// a tiny cabin between two hoops and round tail lamps.
+const MIATA = {
+  name: 'miata', kind: 'roadster', open: true, L: 4.02, W: 1.76, H: 1.3,
+  axles: [-1.2, 1.2], arch: { r: .335, y: .318, out: .022, k: .1 }, tyre: { r: .312, w: .21 }, wheelStyle: 'split',
+  plan: { zA: -.95, zB: .9, nF: 2.15, nR: 2.4 }, half: .856,
+  low: [[-2.01, .2], [-1.6, .165], [-.9, .15], [.9, .155], [1.6, .185], [2.01, .27]],
+  edge: [[-2.01, .57], [-1.86, .63], [-1.55, .712], [-1.2, .756], [-.8, .752], [0, .765], [.6, .8], [1.15, .852], [1.6, .836], [2.01, .77]],
+  side: [[0, .075], [.06, .04], [.16, .012], [.36, .03], [.58, .022], [.73, .002], [.82, 0], [1, .045]],
+  nose: [[.17, .1], [.22, .05], [.3, .015], [.38, 0], [.48, .012], [.56, .045]],
+  tail: [[.25, .14], [.33, .06], [.45, .015], [.56, 0], [.66, .008], [.77, .04]],
+  round: [[[-2.01, .07], [-1.55, .13], [-1.2, .15], [-.7, .08], [.4, .06], [1.15, .15], [2.01, .08]], [[-2.01, .045], [-1.55, .075], [-1.2, .09], [-.7, .05], [.4, .035], [1.15, .08], [2.01, .045]]],
+  hood: { end: -.62, sweep: .2, cut: .06, crown: [[-2.01, 0], [-1.86, .014], [-1.5, .014], [-1.2, .016], [-.65, .042]], dome: (x) => .018 * smooth(.4, .24, x) },
+  deck: { start: .58, centre: .66, crown: [[.5, .016], [1, .016], [1.6, .014], [2.01, 0]] },
+  cab: {
+    ledge: .07,
+    base: { z0: -.82, zA: -.44, zB: .4, z1: .62, nF: 2.5, nR: 4 },
+    top: { z0: -.2, zA: -.04, zB: .3, z1: .5, nF: 2.7, nR: 4, half: [[0, .6], [.5, .58]], y: [[-.2, 1.215], [.5, 1.2]] },
+    roof: { z0: -.18, zA: -.02, zB: .28, z1: .48, nF: 2.7, nR: 4, half: [[0, .58], [.5, .56]], y: [[-.18, 1.22], [.48, 1.2]] },
+    crest: [[-.18, 1.22], [.48, 1.2]],
+  },
+  glass: { screen: .86, panes: [] }, doors: [-.62, .42],
+  front: { rows: [.21, .27, .34, .42, .48, .53], shade: { 0: BLACK }, to: .9 }, rear: { rows: [.32, .4, .48, .57, .66, .73], shade: { 0: BLACK }, to: .92 },
+  rocker: BLACK, sunroof: null, seats: { front: .1, rear: null, cushion: .36, floor: .22, half: .66, size: .84 },
+  lines: { hood: .6, back: [[0, .52, .52, .52]], fuel: [1.24, .72] },
+  face: {
+    head: [{ at: [[.5, .49], [-1.66, .56], [-1.54, .635], [.52, .56]], style: LAMP.PROJECTOR }],
+    grilles: [{ at: [[0, .235], [.52, .245], [.4, .42], [0, .44]], style: GRILLE.MESH }, { at: [[.62, .26], [.74, .29], [.73, .38], [.64, .36]], style: GRILLE.HOLE, both: true }],
+    licence: [.33, .47],
+    tail: [{ at: [[.5, .575], [.74, .57], [.72, .69], [.49, .7]], style: LAMP.BULB }],
+    reverse: [[.33, .6], [.46, .6], [.46, .645], [.33, .645]],
+    stop: { y: .728, w: .13, h: .009 }, pipes: [.44, .56], pipeY: .27, outline: stripes,
+    mirror: { at: [.74, .85, -.42], size: [.16, .1, .1] }, handles: [[.27, .69]], wiper: .5, blade: .5,
+    markers: [[-1.76, .45, AMBER, .09], [1.82, .55, REFLECTOR, .09]],
+  },
+};
+
+// Subaru WRX STI hatchback (2014), cut to the sprint car's short wheelbase: a scoop on the hood, bracket lamps beside a
+// six-sided grille, box flares over all four wheels, four pipes and a blade over the hatch.
+const STI = derive(HATCHBACK, {
+  z: [[-2.185, -2.04], [-1.31, -1.235], [-.79, -.79], [.2, .16], [1.33, 1.235], [2.185, 2.04]], y: [[0, 0], [1.46, 1.49]],
+  name: 'sti', kind: 'rally', L: 4.08, W: 1.8, H: 1.49, wheelStyle: 'split', half: .872,
+  arch: { r: .365, y: .34, out: .03, k: .08 }, tyre: { r: .332, w: .24 }, plan: { nF: 2.9, nR: 3.1 },
+  nose: [[.18, .08], [.25, .02], [.4, 0], [.56, .006], [.66, .02], [.74, .045]],
+  hood: { crown: [[-2.04, 0], [-1.85, .026], [-1.5, .04], [-.9, .045]], dome: (x) => .012 * smooth(.6, .48, x) },
+  front: { rows: [.24, .34, .46, .56, .64, .7], shade: { 0: BLACK }, to: .95 },
+  face: {
+    head: [{ at: [[.5, .56], [-1.74, .625], [-1.66, .74], [.5, .69]], style: LAMP.STACK }],
+    grilles: [{ at: [[0, .56], [.42, .56], [.36, .7], [0, .71]], style: GRILLE.MESH }, { at: [[0, .25], [.56, .25], [.46, .47], [0, .48]], style: GRILLE.EGG },
+      { at: [[.66, .27], [.8, .3], [.8, .44], [.66, .44]], style: GRILLE.HOLE, both: true }],
+    licence: [.36, .8], tail: [{ at: [[.5, .84], [1.76, .85], [1.68, 1.0], [.46, .985]], style: LAMP.BULB }], reverse: [[.5, .79], [.64, .79], [.64, .825], [.5, .825]],
+    pipes: [-.6, -.5, .5, .6], stop: { t: 1.0 }, outline: sprintKit,
+  },
+});
+/** Hood scoop, hatch blade and wiper; the Type RA's stripes and tall blade show only on that trim (finish 9). */
+function sprintKit(B) {
+  const { m, S, near, far, shell } = B, end = B.roofLid.at(3, 1, [0, 0, 0]), [, y, z] = end;
+  // The blade over the back glass, carrying the roof line on.
+  const wing = (zz, yy, half, d, shade) => m.extrude([[zz, yy], [zz + d * .5, yy + .02], [zz + d, yy + .012], [zz + d * .96, yy - .012], [zz, yy - .012]], -half, half, shade);
+  wing(z - .05, y - .012, .53, .24, PAINT);
+  if (!far) {
+    const h = (x, zz) => { const p = B.hood.at(shell.qz(zz, shell.edge(zz)), 1 - x / shell.half(zz), [0, 0, 0]); return p[1]; };
+    // A scoop: painted lid and cheeks round a black mouth.
+    const a = -1.3, b = -.82, w = .24, up = .062, y0 = h(0, a), y1 = h(0, b);
+    m.quad([-w, y0 + up, a - .02], [w, y0 + up, a - .02], [w * 1.12, y1 + .012, b], [-w * 1.12, y1 + .012, b], PAINT, [0, 1, 0]);
+    for (const sd of [1, -1]) m.quad([sd * w, y0 + up, a - .02], [sd * w * 1.1, y0 - .012, a + .02], [sd * w * 1.2, y1 - .02, b], [sd * w * 1.12, y1 + .012, b], PAINT, [sd, .3, 0]);
+    m.quad([-w * 1.05, y0 - .012, a + .03], [w * 1.05, y0 - .012, a + .03], [w * .96, y0 + up - .008, a - .012], [-w * .96, y0 + up - .008, a - .012], BLACK, [0, 0, -1]);
+  }
+  // Type RA: a stripe down each flank and across the hatch, and a second blade on struts.
+  const n = near ? 6 : far ? 1 : 3, flank = (u, yy) => { const zz = lerp(-.62, .6, u), p = B.byY.at(shell.qz(zz + (yy - .6) * .9, yy), yy, [0, 0, 0]); return [p[0] + (far ? .03 : .006), yy, p[2]]; };
+  for (const sd of [1, -1]) {
+    for (let k = 0; k < n; k++) {
+      const at = [flank(k / n, .6), flank((k + 1) / n, .6), flank((k + 1) / n, .67), flank(k / n, .67)].map(([a, b, c]) => [sd * a, b, c]);
+      m.quad(...at, SPRINT_GRAPHIC, [sd, 0, 0]);
+    }
+    m.box(.03, .075, .14, sd * .4, y + .035, z + .06, SPRINT_AERO);
+  }
+  m.box(1.16, .02, .2, 0, y + .08 - .012, z + .1, SPRINT_AERO);
+  const back = shell.at(3, shell.v(3, .74), [0, 0, 0])[2] + .012;
+  m.quad([-.4, .725, back], [.4, .725, back], [.4, .75, back], [-.4, .75, back], SPRINT_GRAPHIC, [0, 0, 1]);
+}
+
 const FLEET = [COMPACT, MIDSIZE, HATCHBACK, EVSEDAN, SMALLCROSS, SEDAN2000, POLICE, MIDSUV, CROSSOVER, MINIVAN, OFFROAD, FULLSIZE,
-  CREWCAB, LIFTED, EXTCAB, PICKUP_MID, SERVICE, FLATBED, VAN, BOX, SEMI];
+  CREWCAB, LIFTED, EXTCAB, PICKUP_MID, SERVICE, FLATBED, VAN, BOX, SEMI, ROMA, DB12, STI, MIATA];
 
 // ---------- the fleet ----------
 
@@ -1405,7 +1592,7 @@ export const CAR_VARIANTS = Object.freeze(Object.fromEntries(Object.entries(CAR_
  * vehicle-variants.js) and the box truck, drawn at the truck's own size. `CAR_EXTRAS` are drawn only when named:
  * a semi for a truck longer than 11 m (traffic.js) or one with `variant: 'semi'`, at its real 19.6 m.
  */
-export const BODY_VARIANTS = Object.freeze({ ...CAR_VARIANTS, truck: [['box', 1]] });
+export const BODY_VARIANTS = Object.freeze({ ...CAR_VARIANTS, truck: [['box', 1]], coupe: [['roma', 1]], vesper: [['db12', 1]], rally: [['sti', 1]], roadster: [['miata', 1]] });
 export const CAR_EXTRAS = Object.freeze({ truck: ['semi'] });
 const VARIANT_TOTALS = Object.fromEntries(Object.entries(BODY_VARIANTS).map(([k, list]) => [k, list.reduce((a, [, w]) => a + w, 0)]));
 
