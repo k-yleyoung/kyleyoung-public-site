@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, emptyGoals, goalAction, goalPoints, landmarksNear, newlyDone, rankFor, readGoals,
+  GOALS, LANDMARKS, LANDMARK_FEE, RANKS, currentGoal, emptyGoals, goalAction, goalPoints, landmarksNear, newlyDone, rankFor, readGoals, suggestGoal,
 } from '../../public/golf/js/city-goals.js';
 import { goalSnapshot } from '../../public/golf/js/city-goals-view.js';
 import { LocalWallet } from '../../public/golf/js/roam-economy.js';
@@ -85,8 +85,9 @@ test('goals read real progress: trips, town jobs, scores, cars, homes, the tape 
   town.jobs.market = 2; town.jobs.league = 3;
   town.best.bowling = 87;
   town.bays[0] = { id: 'dealer:abc123', kind: 'rally' };
-  town.tape.chapter = 1;
+  town.tape.chapter = 5;
   town.circuits.parkLane = { tier: 1 };
+  Object.assign(town.tally, { holes: 3, escapes: 1, flights: 1 });
   const snap = goalSnapshot(goals, roam(true), town, session({ phoneOpened: true, mapOpened: true, postcards: 1, phoneHomes: () => 1 }),
     ['slicedBread', 'courthouse', 'museum', 'simpsonPark', 'chilliBay', 'library']);
   const done = newlyDone(goals, snap).map((g) => g.id);
@@ -112,4 +113,27 @@ test('landmarks are discovered inside their own ring, once', () => {
   assert.deepEqual(landmarksNear(goals, spots, 233, 1864 + 33), [], 'the default ring is 32 m');
   goals.landmarks.push('courthouse');
   assert.deepEqual(landmarksNear(goals, spots, 211, 1674), []);
+});
+
+test('after the starters the HUD suggests the closest of the next open goals and drops the ones passed over', () => {
+  const goals = emptyGoals();
+  goals.claimed.push(...GOALS.filter((g) => g.starter).map((g) => g.id));
+  assert.equal(currentGoal(goals), null, 'nothing is tracked by itself after the starters');
+  const open = GOALS.filter((g) => !g.starter).map((g) => g.id);
+  const reach = (near) => (g) => (g.id === near ? 50 : 900);
+  assert.equal(suggestGoal(goals, reach(open[2])).id, open[2]);
+  assert.equal(suggestGoal(goals, reach(open.at(-1))).id, open[0], 'a late goal is not offered before the early ones');
+  assert.notEqual(suggestGoal(goals, reach(open[2]), new Set([open[2]])).id, open[2]);
+  assert.ok(suggestGoal(goals, () => null), 'goals without a place still count');
+  goals.claimed.push(...open);
+  assert.equal(suggestGoal(goals, () => 1), null);
+});
+
+test('a cracked vault counts as a town job, and a replayed edition does not take back the story', () => {
+  const town = emptyTown();
+  town.moonlight = 9000;
+  Object.assign(town.tape, { chapter: 1, resume: 5 });
+  const snap = goalSnapshot(emptyGoals(), roam(true), town, session(), []);
+  assert.equal(snap.townJobs, 1);
+  assert.equal(snap.tapeChapter, 5);
 });

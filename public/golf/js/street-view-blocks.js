@@ -2,6 +2,7 @@
 // Each pass lists its own building ids, returns any other building unchanged,
 // and never replaces an earlier photo fit. finish() may add yard, tree or
 // frontage records once every building has been visited.
+import { turnDrives } from './drive-direction.js';
 import { mapCorrectionsPass } from './map-corrections.js';
 import { storageBinsPass } from './storage-bins.js';
 import { walnutWestPass } from './walnut-west-photo-homes.js';
@@ -83,6 +84,7 @@ export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
     }
   }
   for (const pass of passes) pass.finish?.(course);
+  turnDrives(course);
   // Outlines the photos corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
   const redrawn = course.buildings.filter(b => b.poly && outlines.get(b.id) !== b.poly);
   if (redrawn.length) course.redrawnLots = [...(course.redrawnLots ?? []), ...redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }))];

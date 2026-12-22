@@ -38,8 +38,8 @@ const PARTS = ['torso', 'head', 'upperArm', 'forearm', 'thigh', 'shin'];
 // combat.js body parts to the parts drawn.
 const HINT = { head: ['head'], torso: ['torso'], arm: ['upperArm', 'forearm'], legs: ['thigh', 'shin'], leg: ['thigh', 'shin'] };
 
-// torsoGeometry squares off the low hem toward the corners: depth * (1 + .65 hem sin^2 a).
-const hem = (i) => Math.max(0, 1 - i * .24);
+// The hem is a plain ellipse now that the seat belongs to the legs (person-shapes.js).
+const hem = () => 0;
 
 /** Half width, half depth, front offset and hem squaring of the torso at height y. */
 function torsoAt(y, out) {

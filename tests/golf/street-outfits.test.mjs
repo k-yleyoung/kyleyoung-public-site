@@ -89,3 +89,27 @@ test('reordering the same pedestrians preserves their clothes, within fixed shar
     setVegCalendar(SEASON_PHASE.summer);
   }
 });
+
+test('a bare arm under a vest keeps its own skin colour, and an officer\'s shirt is tucked in under the belt', () => {
+  const crowd = new People(4);
+  try {
+    // The arm's skin is stored as a ratio to its sleeve: sleeve colour times ratio must come out as the same skin.
+    const bare = (outfit) => {
+      crowd.begin(1, lens); crowd.add({ ...actor(1), civilian: false, x: 0, outfit }); crowd.end();
+      const arm = crowd.parts.upperArm, cloth = arm.geometry.attributes.aCloth.array, sleeve = arm.instanceColor.array;
+      assert.ok(cloth[0] > 31.5 && cloth[0] < 63.5, 'a short sleeve');
+      return [0, 1, 2].map((n) => cloth[1 + n] * sleeve[n]);
+    };
+    const plain = bare(-1), vest = bare(2);
+    assert.notEqual(crowd.parts.vest.count, 0);
+    for (let n = 0; n < 3; n++) assert.ok(Math.abs(plain[n] - vest[n]) < 1e-3, `channel ${n}: ${plain[n]} under a shirt, ${vest[n]} under a vest`);
+
+    const hem = (uniform) => {
+      crowd.begin(2, lens); crowd.add({ ...actor(0), civilian: false, x: 0, outfit: -1, uniform, dept: 'cpd' }); crowd.end();
+      return crowd.parts.torso.geometry.attributes.aCloth.array[0];
+    };
+    assert.ok(hem(false) < 31.5 && hem(true) > 31.5);
+  } finally {
+    crowd.dispose();
+  }
+});

@@ -11,7 +11,7 @@ const sites = [
   ['shops','Washington Street','Catch the arched brick windows above the awnings.',158,1663.5,-1.92,.13],
   ['station','The firehouse','Frame the lettering over the canopy.',245.5,2307.5,-.94,.095],
   ['green','Green Street','Find the pale training tower beside the red shed.',-395.04,3404.42,.35,.072],
-  ['palace','Palace of Fashion','Put the mural and the iron staircase in one frame.',248.5,1621.5,-1.65,.16],
+  ['palace','Palace of Fashion','Put the mural and the iron staircase in one frame.',252.2,1621.5,-1.65,.16],
   ['coffee','Coffee on the corner','Look for the bank peak next to the coffee shop.',242,1651.5,-.52,.16],
   ['twins','The Elm twins','Line up both porches with the flag above the steps.',335.14,985.16,-1.71,.09],
   ['spire','South Elm','Find the little tower above the wraparound porch.',344.83,1978.62,-1.07,.12]
