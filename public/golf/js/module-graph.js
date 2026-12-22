@@ -258,6 +258,7 @@ export const WORLD_MODULES = [
   './county-photo-fronts.js',
   './shop-photo-details.js',
   './venue-photo-fronts.js',
+  './liv-243-house.js',
   './street-photo-fixtures.js',
   './dec21b-midwest-sites.js',
   './dec21d-air-rows.js',

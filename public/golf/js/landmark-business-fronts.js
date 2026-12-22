@@ -13,6 +13,7 @@ import { V_PLAN, TALL_PLAN, vBillboard, century21 } from './washington-billboard
 import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
 import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
+import { LIV_243_DRIVE, LIV_243_HOUSE, porticoHouse } from './liv-243-house.js';
 
 const UP = [0, 1, 0];
 /** Lettering stretched to fill its board, as the wide block capitals on the photographed boards are. */
@@ -275,6 +276,9 @@ const BARN = [[-438.7, 1695], [-438.7, 1692], 2.6], LOW_SHED = [[-349.3, 2056.1]
 
 // Small structures the map lacks. `by` and `at` name the house whose yard they stand in.
 const ADDED = [
+  // A whole house on the way out of town, named by its only mapped neighbour.
+  { ...LIV_243_HOUSE, by: 1048582067, at: [1285, -106], paving: LIV_243_DRIVE, model: 'portico-house', build: porticoHouse,
+    ref: { street: 'Liv 243', camera: [1305.02, -239.8], views: [3794, 3796, 3798], maxDistance: 75 } },
   { id: -2112011, poly: OVEN, height: 2.3, ridge: 2.3, roof: 'flat', front: Math.PI, by: 921, at: [-626.2, 1160.6], model: 'country-lane', build: countryLane,
     ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4685] } },
   // Foot of the Hornets water tower (hornets-tower.js draws the steel): a concrete ring, and something solid to walk and drive into.
@@ -444,10 +448,11 @@ function finish(course) {
   const have = new Map(course.buildings.map(b => [b?.id, b]));
   for (const [id, model, rows] of [[130922980, 'sonic-stalls', ROOF_RETURNS], [639948248, 'feed-mill', MILL_RETURNS], [961, 'first-baptist', CHURCH_RETURNS], [240976059, 'school-gym', GYM_RETURNS], [962449709, 'classroom-block', CLASS_RETURNS]])
     if (have.get(id)?.industrialSite?.model === model && !course.photoTreeExclusions?.includes(rows[0])) course.photoTreeExclusions = [...(course.photoTreeExclusions ?? []), ...rows];
-  for (const { by, at, reach = 18, model, build, ref, ...row } of ADDED) {
+  for (const { by, at, reach = 18, model, build, ref, paving, ...row } of ADDED) {
     if (have.has(row.id) || !have.get(by)?.poly?.some(([x, z]) => Math.hypot(x - at[0], z - at[1]) < reach)) continue;
     if (!built.has(row.id)) built.set(row.id, { district: 'street-view', model, ...build() });
     course.buildings.push({ kind: 'shed', name: '', ...row, industrialSite: built.get(row.id), style: { source: 'seen' }, fit: { streetReference: ref } });
+    if (paving) course.features = { ...course.features, surveyedPavement: [...(course.features?.surveyedPavement ?? []), ...paving] };
   }
   const props = course.surveyedStreetProps ?? [];
   if (course.roads?.some(r => r.name === 'Southwest Drive') && !props.some(p => p?.source === PROP_SOURCE))
