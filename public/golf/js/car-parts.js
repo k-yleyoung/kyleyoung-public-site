@@ -115,8 +115,9 @@ export function arch(B, za, R, ya, low, n) {
   const { shell, skin } = B, edge = [], y0 = low + .01;
   const at = (z, y) => shell.at(shell.qz(z, y), Math.max(0, shell.v(shell.qz(z, y), y)), [0, 0, 0]);
   if (B.far) { // a dark wall just inside the skin, the wheel standing through it
-    const x = Math.min(...[-R - .04, 0, R + .04].map((d) => at(za + d, ya + R * .5)[0])) - .05, v = (z, y) => ({ p: [x, y, z], n: [1, 0, 0] });
-    skin.grid([[v(za - R - .04, y0), v(za - R - .04, ya + R + .04)], [v(za + R + .04, y0), v(za + R + .04, ya + R + .04)]], { shade: LINER });
+    // Its upper corners lie behind the fender's crown, which leans in there.
+    const top = ya + R + .01, x = Math.min(...[-R - .02, 0, R + .02].flatMap((d) => [at(za + d, ya + R * .5)[0], at(za + d, top)[0]])) - .03, v = (z, y) => ({ p: [x, y, z], n: [1, 0, 0] });
+    skin.grid([[v(za - R - .02, y0), v(za - R - .02, top)], [v(za + R + .02, y0), v(za + R + .02, top)]], { shade: LINER });
     return;
   }
   const ring = [[za - R, y0], ...Array.from({ length: n + 1 }, (_, k) => {
