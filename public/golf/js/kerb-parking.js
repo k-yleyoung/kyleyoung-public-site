@@ -376,7 +376,7 @@ export function withKerbParking(course) {
             props.push({ type: 'light', x, z, heading: line.heading(s) + Math.PI / 2, style: road.lightStyle });
           }
         }
-        walks.push({ index, sign, line, off: outer + Math.min(1.3, kerb.walk / 2 + .3) });
+        walks.push({ index, sign, line, outer, off: outer + Math.min(1.3, kerb.walk / 2 + .3) });
       }
       list.sort((a, b) => (forward ? a.s - b.s : b.s - a.s));
       for (const { s, ...stall } of list) stalls.push({ kerb: kerb.id, street: kerb.street, side: kerb.side, style, n: n++, share: kerb.share, ...stall });
@@ -420,11 +420,11 @@ export function withKerbParking(course) {
   // Lamps, hydrants and poles the surveys put where a bay now lies step back behind its kerb.
   const moved = (item) => {
     if (!Number.isFinite(item?.x) || item.type === 'parking-paint') return item;
-    for (const { index, sign, line, off } of walks) {
+    for (const { index, sign, line, outer, off } of walks) {
       const hit = project(line, item.x, item.z);
       const bay = hit && (cuts.get(index) ?? []).find((r) => r.sign === sign && hit.s > r.s0 - .5 && hit.s < r.s1 + .5);
       const l = hit ? hit.l * sign : 0;
-      if (!bay || l < roads[index].width / 2 - .2 || l > off + .1) continue;
+      if (!bay || l < roads[index].width / 2 - .2 || l > outer + .4) continue;
       const [x, z] = line.at(hit.s, sign * (off - .6));
       return { ...item, x, z };
     }
