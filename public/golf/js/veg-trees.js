@@ -22,14 +22,19 @@ import { createHedgeLeaves } from './veg-hedges.js';
 
 const FLAG = { conifer: 1, redbud: 2, crabapple: 4, keeps: 8 };
 
+/** Whether a measured crown colour is a purple or red-leaved tree's: clearly more red than green (linear). */
+export const purpleLeaf = colour => colour.r > colour.g * 1.25;
+const photographed = new THREE.Color();
+
 // Leaf albedo calibration (linear RGB gains on the species, aerial and survey colour), for
 // the clear-day sun and sky of terrain.js. Street View canopies in Chillicothe read mid,
 // fairly deep green, (92, 107, 72) sRGB on average, yellow-green only on sunlit tops.
 // Broadleaves gain most red and blue, so their shade reads green rather than blue-green
 // and their sun not acid yellow; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56] };
+export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56], purple: [1.36, 1.36, 1.36] };
 export function leafAlbedo(colour, conifer = false) {
-  const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : 'broad'];
+  // Purple leaves keep their measured hue: the red gain is there to take the blue out of green ones.
+  const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : purpleLeaf(colour) ? 'purple' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;
   return colour;
 }
@@ -150,7 +155,8 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       col.offsetHSL((r() - .5) * .03, (r() - .5) * .08, (r() - .5) * .06);
       const aerial = crownColour(samplePhoto, x, z, cr, conifer, r);
       if (samplePhoto) col.lerp(aerial, .3);
-      if (fit?.colour) col.lerp(new THREE.Color(fit.colour), .5);
+      // A purple-leaved tree (plum, Crimson King maple) has no green to lean on: its photographed colour counts in full.
+      if (fit?.colour) col.lerp(photographed.set(fit.colour), purpleLeaf(photographed) ? 1 : .5);
       leafAlbedo(col, conifer);
       const autumn = new THREE.Color(species.autumn[Math.floor(r() * species.autumn.length)]);
       autumn.offsetHSL((r() - .5) * .04, 0, (r() - .5) * .08);

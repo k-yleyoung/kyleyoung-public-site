@@ -248,6 +248,8 @@ void main() {
       vec2 cell = floor(vLeafUv * 4.) * .25;
       vec3 across = normalize(abs(faceN.y) < .9 ? cross(faceN, vec3(0., 1., 0.)) : cross(faceN, vec3(1., 0., 0.)));
       vec2 q = vec2(dot(vLocal, across), dot(vLocal, cross(faceN, across))) * 1.25 + vSeed * 7.;
+      // Bent out of its grid: the clump's holes would otherwise line up as rows of dots at 40 to 80 m.
+      q += .5 * sin(q.yx * .73 + vSeed * 9.) + .15 * sin(q.yx * 1.9 + 2.);
       leaf = texture2D(tLeafAtlas, cell + .25 * (.28 + .44 * (1. - abs(mod(q, 2.) - 1.))), -.35);
       leafUv = vLocal.xz;
     } else {
@@ -263,7 +265,7 @@ void main() {
       // comes near, and always frays toward its faces' edges and its own rim.
       vec2 bc = (vLeafUv - floor(vLeafUv * 4.) * .25) / .25 - .28;
       float edge = clamp(3. * min(min(bc.x, bc.y), .44 - bc.x - bc.y) / .44, 0., 1.);
-      gap = 1. - smoothstep(.3, .6, leaf.r);
+      gap = (1. - smoothstep(.3, .6, leaf.r)) * (1. - .7 * smoothstep(30., 75., dist));
       id = fract(sin(dot(floor(leafUv * 5.), vec2(12.9898, 78.233))) * 43758.5453);
       twig = false;
       bool band = flagBit(vFlags, 1.) > .5;
