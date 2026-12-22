@@ -42,6 +42,9 @@ function loadTexture(url, file, { srgb = false, mipmaps = true } = {}) {
   });
 }
 
+/** Height of the camera above its street that counts as distance: nothing for a chase camera or a balcony. */
+export const viewHeight = (cameraY, grade) => Math.max(0, cameraY - grade - 12);
+
 const CELL = 64; // near buildings are built and merged per 64 m cell (16 to a tile)
 const makeCanvas = typeof document !== 'undefined' ? (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
 
@@ -661,9 +664,11 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let groundPending = 0;
   let last = null;
   let groundFirst = true;
-  function planStructures(x, z, farLimit = Infinity) {
-    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4) return;
-    last = [x, z, farLimit];
+  // `up` (viewHeight) makes detail follow the true distance: from a helicopter, doorknobs and kerb
+  // furniture below are as far away as those down the block.
+  function planStructures(x, z, farLimit = Infinity, up = 0) {
+    if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4 && Math.abs(up - last[3]) <= 4) return;
+    last = [x, z, farLimit, up];
     jobs.length = 0;
     nextJob = 0;
     for (const bt of btiles.values()) {
@@ -674,14 +679,15 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
         if (bt.far) bt.far.visible = d < farRange;
         if (d > farRange + 400 && bt.farBuilt) { if (bt.far) { group.remove(bt.far); bt.far.geometry.dispose(); bt.far = null; } bt.farBuilt = false; }
       }
-      if (d < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
-      else if (d > kitRelease) {
+      const seen = Math.hypot(d, up);
+      if (seen < kitRange && !bt.kitBuilt) jobs.push([d + 60, deadline => buildKit(bt, deadline)]);
+      else if (seen > kitRelease) {
         bt.kitWork = null;
         if (bt.kitBuilt) releaseKit(bt);
       }
     }
     for (const cell of cells.values()) {
-      const d = rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1);
+      const d = Math.hypot(rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1), up);
       if (d < nearIn && !cell.built) {
         jobs.push([d, deadline => {
           if (buildCell(cell, deadline) === false) return false;
@@ -782,9 +788,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     streetLights.update(x, z, sharedSky.uNight.value);
     grass?.update(x, z, camera ? camera.position.y - grade : 2);
     reflected?.update(x, z);
-    terrain.update(x, z, dt);
+    const up = camera ? viewHeight(camera.position.y, grade) : 0;
+    terrain.update(x, z, dt, Infinity, up);
     roads.update?.(x, z, terrain.ranges?.farRange);
-    planStructures(x, z);
+    planStructures(x, z, Infinity, up);
     buildGeometry(lowEnd ? 4 : 6);
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time);
