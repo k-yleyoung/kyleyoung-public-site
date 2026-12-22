@@ -25,6 +25,7 @@ import { roadCamera } from './drive-motion.js';
 import { ChassisLean, DriftChain, surfaceGrip, gearLabel } from './drive-dynamics.js';
 import { hasCafe, WEBSTER_BAYS } from './webster-square.js';
 import { parkStreets } from './parked-streets.js';
+import { trafficLevel } from './town-clock.js';
 import { RiverAir } from './river-air.js';
 import { LakeTrip } from './lake-trip.js';
 import { TownLife } from './town-life.js';
@@ -137,6 +138,7 @@ export class Systems {
     const signals = trafficSignalList(c);
     this.world = world;
     this.traffic = new Traffic(buildLanes(c.roads, c.junctions, c.bounds), { rng, maxCars: quality.cars, signals, stopSigns: streetStopSigns(c), performanceCars: true, streetLife: true,
+      demand: trafficLevel, // by the hour and the part of town (town-clock.js)
       roadHeight: (x, z, road) => world.roadHeightAt?.(x, z, road) ?? world.heightAt(x, z), drivers: true,
       physics: { world, newVehicle, vehicleStep } }); // hard-hit cars slide off their lane (traffic.js)
     this.peds = new Peds(buildWalkways(c, world), world, { rng, max: PEDS_FOR[tier] ?? 20, streetLife: true });
@@ -425,7 +427,8 @@ export class Roam {
     ]) {
       this.addVehicle(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour, variant }));
     }
-    this.parkedFleet = parkStreets(this); // drive and lot cars, dormant until near (parked-streets.js)
+    this.parkedFleet = parkStreets(this); // drive, lot and kerb cars, dormant until near (parked-streets.js)
+    this.systems?.traffic.setKerbCars(this.parkedFleet?.inLane);
     // Local test cars in a row beside the spawn point.
     const sp = this.course.spawn ?? { pos: [160, 215], heading: 0 };
     // The downloaded cars live in the parking tower by the Dale Drive house.

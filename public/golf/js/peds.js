@@ -11,7 +11,7 @@ import { surveyedSidewalk } from './sidewalk-survey.js';
 import { NORTH_WASHINGTON, washingtonCrosswalks } from './washington-crossings.js';
 import { commercialWalks, nearbyStations, SidewalkObstacles, SidewalkFlow } from './sidewalk-life.js';
 import { HAIRCUTS, HAIR_COLOURS } from './appearance.js';
-import { streetRhythm, densityAt, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
+import { streetRhythm, densityAt, crowdCap, lingerFactor, paceFactor, inDowntown } from './street-rhythm.js';
 import { inSight } from './despawn-sight.js';
 
 /** Sidewalk centre lines lie this far beyond the edge of the carriageway. */
@@ -923,6 +923,7 @@ export class Peds {
     c.vehicles = Array.isArray(ctx?.vehicles) ? ctx.vehicles : EMPTY;
     streetRhythm(ctx?.weather, this.rhythm);
     this._pace = paceFactor(this.rhythm);
+    this._room = crowdCap(this.rhythm, this.max, c.players);
     this._parking?.update(ctx?.parked, this.time);
     // A fast travel can fall between ordinary refreshes. Fill the new
     // district immediately, before it appears on screen.
@@ -1068,11 +1069,11 @@ export class Peds {
     }
 
     this._spawnWait = Math.max(0, this._spawnWait - h);
-    if (anyPlayer && peds.length < this.max && this._ww.length) {
+    if (anyPlayer && peds.length < Math.min(this.max, this._room ?? this.max) && this._ww.length) {
       this._starve += h;
       if (this._spawnWait > 0) return;
       let made = 0;
-      for (let t = 0; t < SPAWN_TRIES && peds.length < this.max && made < 2; t++) if (this._trySpawn()) made++;
+      for (let t = 0; t < SPAWN_TRIES && peds.length < Math.min(this.max, this._room ?? this.max) && made < 2; t++) if (this._trySpawn()) made++;
       if (made) this._starve = 0;
       this._spawnWait = this._starve >= VIEW_PATIENCE ? SPAWN_BACKOFF : SPAWN_STEP;
     } else {
