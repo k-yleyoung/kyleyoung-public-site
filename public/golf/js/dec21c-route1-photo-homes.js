@@ -851,10 +851,7 @@ picture(4583, 'Elm Street', [339.18, 1286.47], [
       sash(.2, 1, null, .7, 1.5), door(.5, '#c9c6bc', .8), sash(.78, 1, null, .7, 1.5), sash(.27, .85, null, 3.75, 1.4), sash(.42, .85, null, 3.75, 1.4), sash(.76, .85, null, 3.75, 1.4),
       three(.12, 2.1, 3.75, 1.35, 'left'), sash(.42, .85, null, 3.75, 1.4, 'left'), sash(.73, .85, null, 3.75, 1.4, 'left'), sash(.58, .6, null, 2.3, 1.5, 'left'), pair(.14, 1.1, 1.5, .7, 'left'), sash(.34, .7, null, 1.4, .9, 'left'), sash(.76, .85, null, .7, 1.5, 'left')],
   }, 4582],
-], [
-  // Golden yellow foursquare with dark sage window trim, white porch.
-  [142910267, { ...plain, wall: 'siding', wallColour: '#e5b970', roofColour: '#8b8178', trim: '#5c6355', porch: 'full', porchPosts: trim }, { storeys: 2, parts: [Q(-5.6, 5.6, -6.5, 6.5, 6.4, 9, 'hip', 'v')] }],
-]);
+]); // the yellow corner house (142910267) is in dec21c-route18-photo-homes.js
 
 P = lot(317.76, 1305.2, 1.576, 243.53, 243.54, 17.5);
 picture(4584, 'Elm Street', [339.18, 1286.47], [

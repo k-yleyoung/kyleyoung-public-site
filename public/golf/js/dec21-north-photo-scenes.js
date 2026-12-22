@@ -725,27 +725,6 @@ r3Scene(4186, 'Clay Street', [438.65, 1838.08], [
   }],
 ]);
 
-// Scene 4428, Calhoun Street, looking north-east (May 2026).
-r3Scene(4428, 'Calhoun Street', [497.39, 1547.98], [
-  // Two-storey greige lap-sided house under brown-grey shingles behind a
-  // white picket fence along Calhoun, mostly hidden by trees (drawn plain
-  // grey). Its Calhoun side has a cross gable with a small light over an
-  // upstairs sash, above a hipped porch on red brick piers round the door;
-  // a white two-storey west wall with tall sashes (4428).
-  [247699902, [4428], {
-    reshape: parts => [...parts, r3Box([508.6, 1526.4], [513.4, 1532.35], 237.042, 4.4, 7.8, 'gable', 'ns')],
-    style: r3Siding('#cfc8bb', '#74685e', '#f1f0eb'),
-    fit: r3Base(.5, '#8c8378'),
-    add: [r3Sash(.62, .5, null, 2.6, 1.2, 'right'), r3Sash(.3, .75, null, 2.6, 1.2, 'right'), r3Sash(.15, .75, null, .9, 1.4, 'right'),
-      r3Sash(.94, .75, null, 2.6, 1.2), r3Sash(.94, .75, null, .9, 1.4), r3Sash(.7, .75, null, .9, 1.4),
-      r3GableLight(.585, .55, 5.0, .75, 'right'),
-      { ...r3Door(.62, '#efeee9', .5, 'right'), w: .9 },
-      r3Porch(.45, .85, 2.2, 'shed', 2, { face: 'right', hipped: true, roofRise: .45, postWidth: .38, colour: '#efeee9', roofColour: '#74685e',
-        deckColour: '#8d8a83', stepAt: .5, postBase: { colour: '#8e4234', material: 'brick', width: .45, height: 1.1, toGrade: true } }),
-      r3Fence([[501.0, 1535.1], [531.0, 1535.6]], 1.1, '#f1f1ee', 'picket')],
-  }],
-]);
-
 // Scene 4168, Herriman Street at Vine, looking north-east (June 2026).
 r3Scene(4168, 'Herriman Street', [445.67, 1978.68], [
   // Slate blue lap-sided cottage under grey shingles with deep white soffits
@@ -832,33 +811,7 @@ r3Scene(2510, 'Woodward Street', [846.91, 1390.99], [
 
 // ======================================================= South residential: Asher Street
 
-// Scene 2000, Asher Street at the T-plan cottage, looking north-west (May
-// 2026; fitted here at the coordinator's request, the south modules list it
-// as unresolved). The ranches either side are fitted in locust-elm.
-const r3AsherCottage = r3Frame(362.6, 2506.64, 1.323, 234.54);
-r3Scene(2000, 'Asher Street', [382.48, 2537.41], [
-  // Small white vinyl cottage under light grey shingles, drawn as a brown
-  // brick hip box. A gabled body runs back from the street with its gable end
-  // to the north (2094); a narrower steep gable wing stands forward of it
-  // to the south (2000, 2001) with a sash in its gable wall; the open porch
-  // in the corner east of that wing faces the street under a shallow shed
-  // roof, on posts with a tan wood rail, a lattice skirt and side steps, a
-  // door and window behind it; a lower gabled wing at the back. The scanned
-  // six-point outline has no step for the south wing, so the walls follow
-  // the roof sections (2000, 2001, 2094).
-  [553206425, [2000, 2001, 2094], {
-    style: r3Siding('#eeeeea', '#8f9190', '#f3f3ef'),
-    fit: { ...r3Base(.35, '#a19d95'), outlineWalls: false },
-    parts: [r3AsherCottage(-1.5, 4.5, -1.0, 6.6, 2.5, 4.6, 'gable', 'u'),
-      r3AsherCottage(-5.0, -1.5, -1.0, 3.6, 2.5, 4.3, 'gable', 'u'),
-      r3AsherCottage(-5.0, 4.5, -4.6, -1.0, 2.4, 3.8, 'gable', 'u'),
-      r3AsherCottage(.3, 4.5, -6.7, -4.6, 2.3, 3.0, 'hip', 'u')],
-    add: [r3Porch(0, .368, 3.0, 'shed', 3, { roofRise: .3, colour: '#e9e4d8', railing: true, balusterColour: '#e2dccd',
-        skirt: 'lattice', skirtColour: '#e8e6df', deckColour: '#a39c8f', stepAt: .9 }),
-      r3Door(.2, '#ecebe6', .4), r3Sash(.3, .8, null, .9, 1.2), r3Sash(.79, 1.0, null, .9, 1.2),
-      r3Sash(.7, .9, null, .9, 1.2, 'left'), ...r3Lights('right', [.3, .62], .8, .9, 1.15), r3Drain(.99)],
-  }],
-]);
+// The Asher Street cottage (553206425) and the tall house on Calhoun Street (247699902) are in dec21c-route18-photo-homes.js.
 
 // Steel carports mapped as closed garages: id -> roof on slim posts.
 const r3Covers = new Map([
