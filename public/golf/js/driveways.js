@@ -190,6 +190,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
       const joints = type === 'driveway' && finish.material === 'concrete' ? finish.joints : null;
       const herringbone = type === 'entry-walk' && spec.material === 'paved' && spec.finish === 'herringbone'
         ? { length: stations.at(-1).along, inlay: spec.inlay } : null;
+      // A plain strip is drawn in even runs (evenRuns); seams, brick edges, pavers and steps are laid metre by metre.
+      const strip = joints || herringbone || spec.brickEdge ? null : { stations, keys: Array(stations.length - 1).fill(null), ends: null };
       for (let i = 1; i < stations.length; i++) {
         const a = stations[i - 1];
         const b = stations[i];
@@ -209,7 +211,8 @@ export function planMeasuredDriveways(world, keyOf, streetItems, curbCuts = []) 
         // A traced walk that climbs the bank behind the sidewalk does it in steps (photos 4693, 4701).
         const steps = type === 'entry-walk' && spec.source === 'paving-survey'
           && Math.abs(world.heightAt(b.x, b.z) - world.heightAt(a.x, a.z)) > BANK_GRADE * (b.along - a.along);
-        surfaces.push([key, { type, a, b, material: finish.material, ...(steps ? { steps } : {}), brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
+        if (strip && !steps) strip.keys[i - 1] = key;
+        surfaces.push([key, { type, a, b, ...(strip && !steps ? { strip, at: i - 1 } : {}), material: finish.material, ...(steps ? { steps } : {}), brickEdge: spec.brickEdge, id: building.id, ...(joints ? { joints } : {}), ...(herringbone ? { herringbone } : {}) }]);
       }
     }
   }
@@ -341,7 +344,56 @@ function bankSteps(buf, world, a, b) {
   }
 }
 
-export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone, steps }) {
+const SNUG = 0.005; // m: how far one even run may pass over or under the ground that was measured every metre
+const RUN = 12; // m
+
+/**
+ * Where a plain strip of paving needs an edge. Stations stand every metre along it and across it, to find the bends of
+ * the ground; most of them lie on the straight line between their neighbours. `ends[i]` is the station where the run
+ * that starts with segment i ends, 0 for a segment inside a run; `columns` is the same all along, so that runs meet
+ * corner to corner. Worked out when the first of its segments is drawn.
+ */
+function evenRuns(world, strip) {
+  const { stations, keys } = strip, n = stations[0].crossSteps, last = stations.length - 1;
+  const height = stations.map(s => Array.from({ length: n + 1 }, (_, c) => world.heightAt(...offset(s, c / n - 0.5))));
+  const level = (row, step) => {
+    for (let c = 0; c < n; c++) {
+      const from = c - c % step;
+      if (Math.abs(row[c] - lerp(row[from], row[from + step], (c - from) / step)) > SNUG) return false;
+    }
+    return true;
+  };
+  // Without a middle edge the pattern would bend where the strip gets wider.
+  const steady = stations.every((s, i) => !i || Math.abs(s.width - stations[i - 1].width) < 0.04);
+  strip.columns = n;
+  for (let k = steady ? 1 : 2; k < n; k++) if (n % k === 0 && (k === 1 || k % 2 === 0) && height.every(row => level(row, n / k))) { strip.columns = k; break; }
+  const step = n / strip.columns;
+  const even = (from, to) => {
+    const a = stations[from], b = stations[to], length = b.along - a.along;
+    if (length > RUN || Math.abs(a.width - b.width) > 0.04) return false;
+    for (let c = 0; c < n; c += step) { // a twisted face bends along its diagonal
+      if (Math.abs(height[from][c] + height[to][c + step] - height[from][c + step] - height[to][c]) > 4 * SNUG) return false;
+    }
+    for (let i = from + 1; i < to; i++) {
+      const t = (stations[i].along - a.along) / length;
+      for (const side of [-0.5, 0.5]) {
+        const p = offset(a, side), q = offset(b, side), at = offset(stations[i], side);
+        if (Math.abs(lerp(p[0], q[0], t) - at[0]) > 0.01 || Math.abs(lerp(p[1], q[1], t) - at[1]) > 0.01) return false;
+      }
+      for (let c = 0; c <= n; c += step) if (Math.abs(lerp(height[from][c], height[to][c], t) - height[i][c]) > SNUG) return false;
+    }
+    return true;
+  };
+  strip.ends = new Uint8Array(last);
+  for (let from = 0, to; from < last; from = to) {
+    to = from + 1;
+    if (keys[from] == null) continue;
+    while (to < last && keys[to] === keys[from] && even(from, to + 1)) to++;
+    strip.ends[from] = to;
+  }
+}
+
+export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEdge, joints, herringbone, steps, strip, at }) {
   const atHeight = ([x, z], lift = SURFACE_LIFT) => [x, world.heightAt(x, z) + lift, z];
   if (steps) {
     bankSteps(buf, world, a, b);
@@ -356,7 +408,13 @@ export function buildDrivewaySurface(buf, world, { a, b, type, material, brickEd
     : material === 'asphalt' ? MAT.ASPHALT : material === 'gravel' ? MAT.GRAVEL : MAT.PAVED;
   // Constant spacing in fractions of the width makes the stations share vertices
   // across the apron, including where it flares and crosses uneven ground.
-  const crossSteps = a.crossSteps ?? 2;
+  let crossSteps = a.crossSteps ?? 2;
+  if (strip) {
+    if (!strip.ends) evenRuns(world, strip);
+    if (!strip.ends[at]) return; // drawn with the segment its run starts at
+    crossSteps = strip.columns;
+    b = strip.stations[strip.ends[at]];
+  }
   for (let i = 0; i < crossSteps; i++) {
     const left = i / crossSteps - 0.5;
     const right = (i + 1) / crossSteps - 0.5;
