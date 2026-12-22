@@ -70,7 +70,7 @@ const homes = new Map([
       [406.48, 1004.53],
       [2331, 2329, 2332, 2333],
       {
-        style: siding('#e1e0d5', '#968c7c'),
+        style: siding('#e6e4d9', '#aaa49a'),
         fit: { floor: 241.176, foundation: { height: 0.57, material: 'brick', colour: '#9a715e' } },
         amend: (f) => (f.kind === 'dormer' ? { colour: '#e7e2d6', roofColour: '#837869', projectingCasing: true } : null),
         add: [
@@ -189,7 +189,7 @@ const homes = new Map([
       [488.6, 1007.67],
       [2335],
       {
-        style: siding('#afb496', '#a79981'),
+        style: siding('#b1a995', '#aa9f8c'),
         fit: { floor: 244.16, foundation: { height: 0.64, material: 'block', colour: '#aaa498' } },
         amend: (f) =>
           f.kind === 'porch'
@@ -205,7 +205,7 @@ const homes = new Map([
               }
             : null,
         add: [
-          { ...picture(0.301, 2.395, 0.788, 1.465), shutters: coal },
+          { ...sash(0.301, 2.395, coal, 0.788, 1.465), layout: 'triple-vertical' },
           door(0.546, white, 0.714),
           lamp(0.494),
           sash(0.681, 1.071, coal, 0.831, 1.266),

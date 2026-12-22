@@ -1,6 +1,7 @@
 // Round four: northwest buildings matched to the street photos, one by one.
 // Photo numbers are in the rows; u runs from the viewer's left while facing each wall.
-import { photoPass, siding, brick, sash, door, lamp, drain, porch, bush, bed, base, lights, shut, overhead, man, vent, shrub, wainscot, box } from './photo-kit.js';
+import { photoPass, siding, brick, sash, door, lamp, drain, porch, bush, bed, base, lights, shut, overhead, man, vent, shrub, wainscot, box, pair, stack } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const seen = (street, camera, views, style, rest) => ({ street, camera, views, style, ...rest });
 // Nothing but walls, windows and a door until the photo shows more.
@@ -144,7 +145,9 @@ const light = [
 
   // ---- Windle, Forest, Miller, Edgewood, Hillside, Northwood
   // White house with black shutters: two storeys at the right, a one-storey wing with a porch at the left (2008 photos).
-  [690, seen('Windle Dr', [-243.26, 761.65], [976, 977], { ...siding('#ececea', '#6b6764'), ...bare, shutters: '#3a4048', porch: 'recessed' })],
+  [690, seen('Windle Dr', [-243.26, 761.65], [976, 977], { ...siding('#ececea', '#6b6764'), ...bare, shutters: '#3a4048', porch: 'none' }, { parts: sections(-0.8078, 222.49, [-281.03, 791.74, 14.2, 9.2, 2.7, 4.5], [-289.45, 783.48, 9.8, 9.5, 5.3, 6.9]),
+    add: [sash(.07, .9, '#3a4048', .85, 1.3), pair(.19, 1.7, .85, 1.3), sash(.4, .9, '#3a4048', .85, 1.3), door(.5, '#3a4048', .4), sash(.55, .8, '#3a4048', .85, 1.3), sash(.68, .9, '#3a4048', .85, 1.35), sash(.88, .9, '#3a4048', .85, 1.35), sash(.68, .9, '#3a4048', 3.6, 1.25), sash(.88, .9, '#3a4048', 3.6, 1.25), stack([-282.03, 791.06], 222.49, 5.3, '#d8d5cc', .7, .6)],
+    outline: [[-279.07, 799.98], [-296.28, 783.53], [-289.71, 776.66], [-282.66, 783.4], [-282.94, 783.69], [-272.79, 793.4]], fit: { wallEaves: 'split' } })],
   // Tall tan-sided house under the oaks.
   [718, seen('Forest Dr', [-237.63, 875.95], [875, 876], { ...siding('#d6c69e', '#7f7567', '#e3d8b9'), ...bare })],
   // Brown brick under a hip roof (2008 photos).

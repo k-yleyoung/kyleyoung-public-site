@@ -3,6 +3,9 @@
 // Store the primary camera with each fit, in the same metres as the footprint.
 // Measurements along a wall run from the viewer's left to right. Entrances,
 // street paths and roof measurements stay with the underlying map.
+import { pair, porch as kitPorch, door, sash as kitSash, gableLight, lights, stack, lamp as kitLamp } from './photo-kit.js';
+import { sections } from './photo-kit.js';
+
 const irving = [-54.08, 970.09];
 const north = [-49.38, 990.35];
 const barnabas = [-49.24, 1020.00];
@@ -69,7 +72,7 @@ const homes = new Map([
     planting: [bed(.35, 4.88, .67, 3, '#cf983b')],
   }],
   [820, { camera: barnabas, views: [1057, 1058, 1083],
-    style: { wallColour: '#e2dcc8', roofColour: '#938877' },
+    style: { wallColour: '#eeebdf', roofColour: '#938877' },
     amend: f => f.kind === 'porch' ? { depth: 1.21, eaveDrop: .92, roofRise: .44, concreteColour: '#a28771' }
       : f.kind === 'window' && f.w > 1.5 ? { panes: [2, 1] } : stormDoor(f),
     add: [spout(.987), spout(.013), lamp(.572), sash(.174, .88, .93, 1.35, null, 'right'),
@@ -160,7 +163,7 @@ const homes = new Map([
   // East elevation of the white house, under the three brick piers.
   // Preserve the registered south entrance as well as the porch door.
   [900, { camera: south, views: [1070, 1071, 1076],
-    style: { wallColour: '#deded9', roofColour: '#786b68', shutters: black },
+    style: { wallColour: '#e8e9e6', roofColour: '#786b68', shutters: black },
     add: [entry(.932, white, .24), sash(.595, 1.08, .74, 1.14, black),
       sash(.151, 1.05, .73, 1.31, null, 'right'), sash(.305, 1.05, .73, 1.31, null, 'right'),
       entry(.412, white, .36, 'right'), sash(.759, 1.59, .61, 1.43, black, 'right'),
@@ -168,7 +171,7 @@ const homes = new Map([
       porch(.013, .482, 1.68, 'shed', 3, { face: 'right', postWidth: .13, postTrim: false, skirtColour: '#756356',
         postBase: { width: .51, height: .86, colour: brick, toGrade: true }, roofRise: .39,
         stepAt: .824, treadWidth: 1.03, deckColour: '#827264', screen: [0, .606] }),
-      spout(.99, 'right'), lamp(.486, 'right')],
+      spout(.99, 'right'), lamp(.486, 'right')], fit: { parts: sections(1.6084, 235.26, [-69.13, 1135.01, 16.8, 4.6, 3.1, 5.1], [-67.18, 1140.24, 9.1, 6.1, 2.9, 4.8, 'gable', 'd'], [-74.61, 1138.21, 6.1, 2.4, 2.5, 3.1, 'shed', 'w', { eaves: [3.1, 2.5] }]) }, outline: [[-77.44, 1132.4], [-60.65, 1133.03], [-60.83, 1137.63], [-62.52, 1137.56], [-62.75, 1143.46], [-71.84, 1143.12], [-71.7, 1139.52], [-77.7, 1139.29]],
   }],
   [911, { camera: springhill, views: [1072, 1073, 1080],
     // The west edge of the entrance extends two metres beyond the main
@@ -225,17 +228,15 @@ const homes = new Map([
   }],
   [962, { camera: lower, views: [1085, 1089],
     style: { wallColour: '#ebebe1', roofColour: '#9a9b91', roofMaterial: 'shingle' },
-    add: [sash(.167, 1.08, .8, 1.62), entry(.494, '#555043', .6), sash(.774, 1.06, .79, 1.68),
-      porch(.266, .746, 2.05, 'gable', 2, { roofRise: 1.28, gableSiding: true, railing: [.631, .96],
-        stepRailColour: white, deckColour: '#ac9d84', skirt: 'lattice', eaveDrop: .57 }),
-      spout(.973), lamp(.416)],
+    add: [{ ...pair(.25, 2, .8, 1.5), awning: { colour: '#d8d5c9' } }, kitPorch(.49, 1, 2.5, 'main', 3, { surveyedSupports: true, eave: 2.6, datum: 238.54, colour: '#ebebe1', postWidth: .22, railing: [.4, 1], deckColour: '#ac9d84', stepAt: .2 }), door(.58, '#555043', .6), kitSash(.8, 1.4, null, .8, 1.5), ...lights('left', [.2, .5, .8]), ...lights('right', [.3, .7]), ...lights('back', [.3, .7]), stack([-22.66, 1225.99], 238.54, 7, '#6d6a66', .3, .3),
+      kitLamp(.65)], fit: { parts: sections(-3.1294, 238.54, [-22.91, 1225.73, 7.3, 13.7, 2.6, 6.2], [-22.81, 1222.08, 4.8, 14.8, 3.7, 5.9, 'gable', 'd']), roofOutline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-30.2, 1229.29], [-30.08, 1219.59]] }, outline: [[-15.48, 1219.77], [-15.51, 1222.17], [-16.11, 1222.16], [-16.2, 1229.46], [-27.6, 1229.32], [-27.54, 1224.43], [-30.14, 1224.39], [-30.08, 1219.59]],
   }],
   [965, { camera: lower, views: [1086, 1088],
-    style: { wallColour: '#e3d3a7', roofColour: '#85837a' },
+    style: { wallColour: '#ebe4c9', roofColour: '#85837a' },
     add: [sash(.459, 1.01, .83, 1.27), entry(.678, '#575d5e', .53), sash(.863, 1.46, .79, 1.34, null, 'front', [2, 2]),
       porch(.544, .816, 1.85, 'gable', 2, { roofRise: 1.07, eaveDrop: .67, roofColour: '#767469',
         gableSiding: true, postTrim: false, stepRailColour: iron, railing: [.056, .31], railPattern: 'open' }),
-      spout(.333), lamp(.604)],
+      spout(.333), lamp(.604)], fit: { parts: sections(-0.0172, 238.0, [-67.86, 1226.15, 10.5, 8.3, 3, 5.1], [-64.79, 1223.99, 6.3, 6.3, 2.9, 4.3, 'gable', 'd'], [-71.32, 1234.36, 3.4, 6.9, 3.1, 3.1, 'flat', 'd']) },
   }],
 ]);
 

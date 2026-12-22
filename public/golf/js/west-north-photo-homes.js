@@ -20,7 +20,7 @@
 //     the frame edge of 89 behind a tree; its brick east gable, raised
 //     siding block and upper gable cannot be placed from one oblique view).
 import { frontage as wnFrontage, applyStreetFit as wnApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, door as kitDoor, sash, three } from './photo-kit.js';
 
 const { white: wnWhite, door: wnDoor, lamp: wnLamp, bed: wnBed } = wnFrontage;
 
@@ -289,11 +289,13 @@ wnSurvey('Bryan Street', [-623.92, 1275.01], [
   [24189847, [61, 62], {
     style: { wall: 'metal', wallColour: '#c9ccca', roof: 'gable', roofColour: '#6b7074', roofMaterial: 'metal',
       metalPanelWidth: .91, trim: '#5b5f62' },
-    fit: wnBase(.1, '#aeaaa2'),
+    fit: { ...wnBase(.1, '#aeaaa2'), parts: sections(1.5532, 235.22, [-636.56, 1245.98, 8.7, 11.6, 2.6, 4.3, 'gable', 'd', { gableColour: '#a3adb2', gableMaterial: 'metal' }]) },
     add: [wnClad('front', 0, 1, 'metal', '#5d6265', .9), wnClad('right', 0, 1, 'metal', '#5d6265', .9),
-      wnSash(.22, .8, .75, 1.1), { kind: 'door', u: .46, face: 'front', colour: '#f2f2ee', w: .9, h: 2.0, plain: true },
-      wnSash(.75, 1.8, .75, 1.1), wnPorch(0, 1, 2.2, 'shed', 5, { postWidth: .14, colour: '#7d8183', concreteColour: '#b8b4ab' }),
-      wnDrain(.03, 'right', '#5b5f62')],
+      wnSash(.24, .8, .75, 1.1), { kind: 'door', u: .5, face: 'front', colour: '#f2f2ee', w: .9, h: 2.0, plain: true },
+      three(.77, 2.3, .75, 1.15), wnPorch(0, 1, 2.2, 'shed', 5, { postWidth: .14, colour: '#7d8183', concreteColour: '#b8b4ab' }),
+      wnDrain(.03, 'right', '#5b5f62'),
+      sash(.8, .8, null, .85, 1.1, 'right')],
+    outline: [[-640.81, 1240.35], [-632.51, 1240.21], [-632.31, 1251.61], [-640.61, 1251.75]],
   }],
   // Cream clapboard bungalow under a brown-grey shingled hip with a hipped
   // three-light dormer: a full-width porch under the main roof on three
@@ -606,7 +608,7 @@ wnSurvey('Wilson Street', [-266.75, 2284.01], [
   // lattice skirt and side steps; a pair of sash and a lamp on the south wall
   // over a grey block base (1336, 1201).
   [760580501, [1336, 1201], {
-    style: { wall: 'siding', wallColour: '#ecebe3', roof: 'hip', roofColour: '#5e615f', trim: wnWhite, storeys: 1 },
+    style: { wall: 'siding', wallColour: '#ecebe3', roof: 'hip', roofColour: '#a3a19a', trim: wnWhite, storeys: 1 },
     fit: { floor: 228.05, ...wnBase(.7, '#a7a39a', 'block'),
       parts: [{ c: [-295.2, 2269.2], w: 14.8, d: 9.4, angle: 1.613, ridgeDir: 1.613, type: 'hip', heading: 'compass',
         datum: 227.184, eave: 3.8, ridge: 7.1 }] },
@@ -755,7 +757,7 @@ wnSurvey('Garr Field Avenue', [-975.81, 2336.59], [
   // white overhead doors and a lamp; dark grey shingled gables (39).
   [642917903, [39], {
     style: { wall: 'siding', wallColour: '#cfd0cf', roof: 'gable', roofColour: '#5e6064', trim: wnWhite, storeys: 1 },
-    fit: wnBase(.2, '#b4b1a9'),
+    fit: { ...wnBase(.2, '#b4b1a9'), parts: sections(-0.0108, 225.52, [-948.53, 2307.57, 12.4, 10.4, 2.9, 5.1], [-948.27, 2317.47, 7.8, 9.9, 2.8, 4.4], [-940.57, 2317.28, 8, 6.1, 2.8, 4.7, 'gable', 'd']) },
     add: [wnPorch(.15, .64, 1.6, 'shed', 3, { face: 'back', roofColour: '#5e6064', deckColour: '#b4b1a9' }),
       { kind: 'door', u: .286, face: 'back', w: .9, h: 2.05, colour: '#2d2f33', plain: true },
       wnSash(.398, 1.2, .8, 1.3, 'back', { shutters: '#232426' }), wnSash(.527, 1.2, .8, 1.3, 'back', { shutters: '#232426' }),
@@ -788,11 +790,12 @@ wnSurvey('1st Street', [-207.39, 2339.78], [
   // the south front, a stove pipe through the roof (1221). The 2013 walk
   // door near the east end is not seen in 2023 and is left out.
   [157723555, [1221, 1222], {
-    style: { wall: 'metal', wallColour: '#d9d2b4', metalPanelWidth: .3, roof: 'gable', roofColour: '#5d876c',
+    style: { wall: 'metal', wallColour: '#e6e6e1', metalPanelWidth: .3, roof: 'gable', roofColour: '#5d876c',
       roofMaterial: 'metal', trim: '#2f6b4f' },
     fit: { ...wnBase(.1, '#aaa59b'), blankFaces: ['back'] },
-    add: [wnOverhead(.493, 4.3, 2.6, '#ece8d6', [1, 6], { panel: 'flush' }),
-      { kind: 'chimney', pos: [-186.7, 2306.0], aboveRoof: 1.2, w: .25, d: .25, colour: '#55585a' }],
+    add: [wnOverhead(.3, 4.6, 2.5, '#f0f0ec', [1, 6], { panel: 'flush' }),
+      { kind: 'chimney', pos: [-186.7, 2306.0], aboveRoof: 1.2, w: .25, d: .25, colour: '#55585a' },
+      kitDoor(.62, '#eeeeea', 1)],
   }],
 ]);
 
@@ -838,17 +841,15 @@ wnSurvey('Samuel Street', [-204.86, 2773.4], [
   // two sash; the long south eave wall has two sash with red shutters and a
   // white downspout. Trees hide most of the north part (1646, 1650).
   [665620019, [1646, 1650], {
-    style: { wall: 'siding', wallColour: '#d6cab0', roof: 'gable', roofColour: '#6e5a4e', trim: wnWhite, storeys: 1 },
+    style: { wall: 'siding', wallColour: '#c3bba9', roof: 'gable', roofColour: '#8b8077', trim: wnWhite, storeys: 1 },
     fit: { ...wnBase(.35, '#a9a398'),
-      parts: [{ c: [-185.0, 2748.45], w: 13.0, d: 13.9, angle: 1.5708, ridgeDir: 1.5708, type: 'gable', heading: 'compass',
-        datum: 230.536, eave: 3.0, ridge: 5.5 },
-      { c: [-192.6, 2751.95], w: 2.6, d: 7.1, angle: 1.5708, ridgeDir: 1.5708, type: 'gable', heading: 'compass',
-        datum: 230.536, eave: 2.85, ridge: 4.6 }] },
+      parts: sections(3.1322, 230.98, [-185.04, 2748.59, 13.7, 12.4, 2.8, 4.15], [-190.11, 2751.99, 7, 7.4, 2.75, 3.95, 'gable', 'd']) },
     add: [wnSash(.643, .8, .8, 1.25), wnSash(.854, .8, .8, 1.25),
       { kind: 'door', u: .75, face: 'front', w: .9, h: 2.05, colour: '#f1efe8' },
       wnPorch(.48, 1, 1.3, 'none', 0, { railing: [0, 1], colour: '#7a5a44', postColour: '#7a5a44', deckColour: '#86674f', stepAt: .55 }),
       wnSash(.322, .85, .85, 1.3, 'right', { shutters: '#9b2f2c' }), wnSash(.562, .85, .85, 1.3, 'right', { shutters: '#9b2f2c' }),
-      wnDrain(.188, 'right')],
+      wnDrain(.188, 'right'),
+      ...[.12, .34, .6, .78].map(u => sash(u, .85, '#7a3b36', .85, 1.2, 'left'))],
   }],
 ]);
 

@@ -105,16 +105,20 @@ test('southeast photo details: steel shops, mobile homes, metal roofs, porches a
   assert.equal(kinds(61615313, 'porch')[0].roof, 'gable');
   assert.equal(kinds(21921965, 'garage-door').length, 1);
   assert.equal(kinds(790061950, 'chimney').length, 1);
-  assert.equal(kinds(345232009, 'awning').length, 2);
+  // Photo 789: an awning over the window at the right; the porch room beside it has a lean-to roof of its own.
+  assert.equal(kinds(345232009, 'awning').length, 1);
+  assert.equal(home(345232009).fit.parts.filter(p => p.type === 'shed').length, 1);
   assert.ok(kinds(904651729, 'porch')[0].postBase);
   assert.equal(home(904651729).style.storeys, 2);
   assert.equal(home(63270349).style.wall2.where, 'gables');
   assert.equal(home(271772298).style.wall, 'wood');
   assert.equal(home(899363300).style.wall, 'wood');
   assert.equal(kinds(451958111, 'window').filter(f => f.style === 'bay').length, 1);
-  assert.equal(kinds(839161962, 'porch').length, 2);
+  assert.deepEqual(kinds(839161962, 'porch').map(f => f.face ?? 'front').sort(), ['front', 'front', 'right']); // round the corner
   assert.equal(kinds(839161962, 'chimney').length, 1);
-  for (const id of [971255622, 345232009, 408699711, 618996035, 63270349, 790061950, 61615313, 988724191, 696707155]) {
+  // Corrected walls, traced from the laser scan.
+  for (const id of [345232009, 63270349]) assert.ok(home(id).poly.length > 4 && home(id).fit.parts.length >= 2, String(id));
+  for (const id of [971255622, 408699711, 618996035, 790061950, 61615313, 988724191, 696707155]) {
     assert.ok(home(id).fit.parts.length >= 1, String(id));
     assert.equal(home(id).fit.outlineWalls, false, String(id));
   }
