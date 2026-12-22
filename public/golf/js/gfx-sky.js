@@ -5,7 +5,7 @@
 // every material that reads uZenith, uHorizon or uFogColor follows the real sky.
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL, duskFade, hazeFor, luminance, probeSky, skyRadiance, skySun, sunTransmittance } from './gfx-atmosphere.js';
-import { NOISE_GLSL, OVERCAST_FRAME_GAIN, PHOTO_OVERCAST, SKY, sunDirection } from './terrain.js';
+import { FAR_VIEW_GLSL, GROUND_AMBIENT, GROUND_SUN, NOISE_GLSL, OVERCAST_FRAME_GAIN, PHOTO_OVERCAST, SKY, sunDirection } from './terrain.js';
 import { postParameters, ungradeColour } from './gfx-post.js';
 import { noiseUniforms } from './noise-map.js';
 
@@ -15,7 +15,9 @@ let noon = null;
 function noonProbe() {
   return noon ??= probeSky(NOON, hazeFor({}), RING);
 }
-const mean = (list) => [0, 1, 2].map(c => list.reduce((s, v) => s + v[c], 0) / list.length);
+/** Share of the whole horizon that ring entry i stands for: the ring runs from the sun's side half way round. */
+export const ringShare = (i, ring = RING) => (i === 0 || i === ring - 1 ? 0.5 : 1) / (ring - 1);
+const around = (list) => [0, 1, 2].map(c => list.reduce((s, v, i) => s + v[c] * ringShare(i), 0));
 
 // The clear sky is white balanced per elevation band: the dome reads a table of colour
 // weights at even steps of g = y^0.35 (y the sine of the elevation) so that, averaged round
@@ -66,9 +68,11 @@ function baseUniforms() {
     uGfxCloud: { value: 0 },
     uGfxGlow: { value: new THREE.Vector3() },
     uGfxFogRing: { value: Array.from({ length: RING }, () => new THREE.Vector3()) },
+    // Sun and sky on level ground, for the land the dome shows below the horizon (weather-light.js).
+    uGfxLand: { value: new THREE.Color(...GROUND_SUN.map((v, c) => v + GROUND_AMBIENT[c])) },
   };
   // Start calibrated to the clear noon palette (pages that never set the weather).
-  skyLight(u, {}, NOON, { zenith: SKY.zenith, horizon: SKY.horizon, fog: SKY.fog });
+  skyLight(u, {}, NOON, SKY);
   u.uGfxAmbient.value.set(SKY.zenith.r + SKY.horizon.r, SKY.zenith.g + SKY.horizon.g, SKY.zenith.b + SKY.horizon.b).multiplyScalar(0.5);
   return u;
 }
@@ -82,7 +86,7 @@ let deck = null;
 export function overcastWhite() {
   if (deck) return deck;
   const u = baseUniforms();
-  skyLight(u, OVERCAST, NOON, { zenith: SKY.zenith, horizon: SKY.horizon, fog: SKY.fog });
+  skyLight(u, OVERCAST, NOON, SKY);
   const a = u.uGfxAmbient.value, light = .2126 * a.x + .7152 * a.y + .0722 * a.z;
   const look = postParameters(OVERCAST);
   const shown = [16, 8, 0].map(s => Math.min(.985, ((PHOTO_OVERCAST >> s) & 255) / 255 * OVERCAST_FRAME_GAIN));
@@ -97,7 +101,7 @@ const lin = (c) => [c.r, c.g, c.b];
 
 /**
  * Physically derived clear-sky colours for this weather, matched in brightness to the
- * artist palette (`clear`: {zenith, horizon, fog} THREE.Colors without cloud) so the
+ * artist palette (`clear`: {zenith, horizon} THREE.Colors without cloud) so the
  * materials keep their tuned exposure. Writes the gfx uniforms; returns linear colours.
  */
 export function skyLight(u, weather, low, clear) {
@@ -109,15 +113,14 @@ export function skyLight(u, weather, low, clear) {
   const p = cache.probe, n = noonProbe();
   const wz = lin(SKY.zenith).map((v, c) => v / n.zenith[c]);
   const wh = lin(SKY.horizon).map((v, c) => v / n.horizon[c]);
-  const fogNoon = mean(n.ring);
+  const fogNoon = around(n.ring);
   const wf = lin(SKY.fog).map((v, c) => v / fogNoon[c]);
   const horizon = p.horizon.map((v, c) => v * wh[c]);
   const exposure = luminance(lin(clear.horizon)) / Math.max(luminance(horizon), 1e-9);
   const zenith = p.zenith.map((v, c) => v * wz[c] * exposure);
   for (let c = 0; c < 3; c++) horizon[c] *= exposure;
-  const ringMean = mean(p.ring).map((v, c) => v * wf[c]);
-  const fogExposure = luminance(lin(clear.fog)) / Math.max(luminance(ringMean), 1e-9);
-  const fog = ringMean.map(v => v * fogExposure);
+  // Clear haze ends in the dome's own colour at the horizon, at every hour.
+  const fog = around(p.ring).map((v, c) => v * wf[c] * exposure);
   const dusk = duskFade(sun.y);
   if (u) {
     u.uGfxSun.value.set(sun.x, sun.y, sun.z);
@@ -127,7 +130,7 @@ export function skyLight(u, weather, low, clear) {
     u.uGfxDusk.value = dusk;
     const t = sunTransmittance(sun.y, 1.6, haze), t0 = noonLight ??= sunTransmittance(NOON.y, 1.6, hazeFor({}));
     u.uGfxSunLight.value.set(t[0] / t0[0], t[1] / t0[1], t[2] / t0[2]).multiplyScalar(1 - dusk);
-    for (let i = 0; i < RING; i++) u.uGfxFogRing.value[i].set(...p.ring[i].map((v, c) => v * wf[c] * fogExposure));
+    for (let i = 0; i < RING; i++) u.uGfxFogRing.value[i].set(...p.ring[i].map((v, c) => v * wf[c] * exposure));
   }
   return { zenith, horizon, fog, dusk };
 }
@@ -147,12 +150,13 @@ export const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uFogColor, uMoonDir;
 uniform float uTime, uCloud, uNight, uRain;
 uniform vec2 uDrift;
-uniform vec3 uGfxSun, uGfxSunLight, uGfxAmbient, uGfxOvercast;
+uniform vec3 uGfxSun, uGfxSunLight, uGfxAmbient, uGfxOvercast, uGfxLand;
 uniform vec3 uGfxWhite[${SKY_KNOTS}];
-uniform float uGfxHaze, uGfxClear, uGfxDusk;
+uniform float uGfxHaze, uGfxClear, uGfxDusk, uFogDensity, uSnow;
 varying vec3 vDir;
 ${NOISE_GLSL}
 ${ATMOSPHERE_GLSL}
+${FAR_VIEW_GLSL}
 float gfxHg(float c, float g) { return (1. - g * g) / (12.566 * pow(1. + g * g - 2. * g * c, 1.5)); }
 float gfxStars(vec3 d) {
   vec2 p = d.xz / (1.0 + d.y) * 345.0;
@@ -352,8 +356,10 @@ void main() {
     col += uGfxDusk * open * (vec3(0.68, 0.78, 1.0) * gfxStars(d) * 0.75 * (1.0 - 0.6 * glow)
       + vec3(0.78, 0.84, 0.92) * (moon * 0.95 + pow(lunar, 300.0) * 0.05 + pow(lunar, 24.0) * 0.012 * (1.0 + 3.0 * uGfxHaze / 4.0)));
   }
-  // Ground below the horizon meets the fogged terrain.
+  // Below the horizon the farmland goes on past the camera's range, into the haze every material fades to.
+  float pixel = length(fwidth(d));
   col = mix(uFogColor, col, smoothstep(-0.03, 0.02, d.y));
+  if (d.y < 0.0) col = farView(d, pixel, col);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -401,7 +407,7 @@ export function installSky(scene, weatherUniforms, tier = 'high') {
   for (const [k, v] of Object.entries(weatherUniforms ?? {})) if (k.startsWith('uGfx')) u[k] = v;
   for (const [k, v] of Object.entries(skyUniforms())) u[k] ??= v;
   Object.assign(u, noiseUniforms());
-  u.uRain ??= weatherUniforms?.uRain ?? { value: 0 };
+  for (const k of ['uRain', 'uSnow', 'uFogDensity']) u[k] ??= weatherUniforms?.[k] ?? { value: 0 };
   material.defines = {
     ...material.defines, ATMO_STEPS: STEPS[tier] ?? STEPS.high, ATMO_SUN: '0.0075',
     GFX_CLOUD_STEPS: CLOUD_STEPS[tier] ?? CLOUD_STEPS.high, NOISE_MAP: 1,

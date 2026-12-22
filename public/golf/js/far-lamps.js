@@ -32,7 +32,7 @@ export class FarLamps {
           vec4 view = viewMatrix * vec4(aLamp.xyz, 1.0);
           float d = length(view.xyz);
           // The near halo fades over this same stretch.
-          float strength = smoothstep(uNear * 0.48, uNear, d) * (1.0 - aerialHaze(d, cameraPosition.y, aLamp.y, uFogDensity));
+          float strength = smoothstep(uNear * 0.48, uNear, d) * (1.0 - aerialHaze(d, cameraPosition.y, aLamp.y, uFogDensity).g);
           vLocal = position.xy;
           vLight = vec4(mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.54, 0.24), aLamp.w), strength);
           view.xy += vLocal * d * ${ANGLE};

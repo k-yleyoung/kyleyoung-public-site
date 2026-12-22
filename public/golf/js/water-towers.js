@@ -49,7 +49,7 @@ function paintedSteel(tower, lighting) {
         vec3 col = uPaint * light * (1.0 - 0.07 * seams - 0.12 * skirt * weather);
         col += vec3(0.09, 0.087, 0.077) * specular;
         col *= uOutdoorTint;
-        float haze = aerialHaze(length(toEye), cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 haze = aerialHaze(length(toEye), cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col, uFog, haze), 1.0);
         #include <colorspace_fragment>
       }

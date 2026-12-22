@@ -6,6 +6,8 @@ import { packEnt, unpackEnt } from '../../public/golf/js/roam-net.js';
 import { automaticHeadlights, blendStreetWeather, DAY_CYCLE, streetWeatherAt, WEATHER_CYCLE } from '../../public/golf/js/street-weather.js';
 import { applyWeatherLight, weatherUniforms } from '../../public/golf/js/weather-light.js';
 import { SKY } from '../../public/golf/js/terrain.js';
+import { AERIAL_EXTINCTION } from '../../public/golf/js/gfx-post.js';
+import { localForecast } from '../../public/golf/js/seasonal-weather.js';
 
 test('rain builds as the sky closes, with wet roads drying after the shower passes', () => {
   const clear = streetWeatherAt(0);
@@ -64,6 +66,28 @@ test('overcast updates existing fog and shared sky colours and can return to the
   assert.equal(scene.fog.density, SKY.fogDensity * 0.85);
   assert.ok(shared.uZenith.value.equals(SKY.zenith));
   assert.ok(scene.background.equals(SKY.fog));
+});
+
+test('rain, mist and snow keep their old fog and only dry air is clear', () => {
+  // The haze before clear air was split from the ground fog (22 Dec): 1 - exp(-(range * density)^2).
+  const before = (range, { cloud, mist }) => 1 - Math.exp(-((range * 0.00088 * (1 + cloud * 0.78 + mist * 3.4)) ** 2));
+  const now = (range, density) => 1 - Math.exp(-range * AERIAL_EXTINCTION[1] - (range * density) ** 2);
+  const shared = weatherUniforms(), density = weather => { applyWeatherLight(shared, {}, weather); return shared.uFogDensity.value; };
+  const dry = { cloud: 0.05, rain: 0, wetness: 0, mist: 0 };
+  for (const weather of [streetWeatherAt(233), localForecast(dry, 'rain'), localForecast(dry, 'snow'), localForecast(dry, 'funnel'), { ...dry, mist: 1 }]) {
+    const d = density(weather);
+    for (const range of [50, 200, 500, 1000, 3000]) {
+      const gain = now(range, d) - before(range, weather);
+      assert.ok(gain > -1e-9 && gain < 0.05, `${range} m: ${gain}`);
+    }
+  }
+  assert.ok(now(3000, density(dry)) < 0.4, 'a town 3 km away is plain to see on a dry day');
+  let last = 0;
+  for (let rain = 0; rain <= 0.5; rain += 0.02) {
+    const d = density({ cloud: 0.5, rain, wetness: rain, mist: 0.78 * rain + 0.19 * rain });
+    assert.ok(d >= last && d - last < 0.0006, 'the fog closes in without a jump');
+    last = d;
+  }
 });
 
 test('night and twilight turn up and fade smoothly while automatic lamps follow darkness and rain', () => {

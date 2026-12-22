@@ -15,7 +15,7 @@ import { matConditionMap } from './mat-condition.js';
 import { MAT_LIGHTS_GLSL, matLightUniforms } from './mat-lights.js';
 import { NOISE_LOOKUP_GLSL } from './noise-map.js';
 import { SUN } from './config.js';
-import { postParameters, ungradeColour } from './gfx-post.js';
+import { EXTINCTION_GLSL, postParameters, ungradeColour } from './gfx-post.js';
 
 export const SCENIC_EDGE_WIDTH = 13;
 
@@ -36,8 +36,6 @@ export const PHOTO_SKY = Object.freeze([
   [0, 0xd8e2ea], [1, 0xd4e3f0], [3, 0xd0e3f4], [5, 0xc8daf5], [7, 0xb7d0f6], [9, 0xb2ccf7],
   [12, 0xa6c4f7], [15, 0x99bbf6], [20, 0x8eb1f4], [25, 0x86aaf1], [31, 0x81a6f0], [40, 0x7fa2ed], [90, 0x7295e4],
 ]);
-// Fully hazed far farmland: a little darker and greyer than the low sky, never a blue range of hills.
-export const PHOTO_HAZE = 0xc6d0d8;
 // The overcast deck of the street photos (9 overcast frames): bright, nearly neutral grey-white.
 export const PHOTO_OVERCAST = 0xd2d8dd;
 // Measured display gain on that target for the WebGPU frame (9 overcast pairs, local/r3/sky/oc.py).
@@ -48,12 +46,11 @@ export const OVERCAST_FRAME_GAIN = 1.1;
 // degrees; local/next/light/measure.py), the dome's targets are pre-compensated by this gain.
 export const SKY_FRAME_GAIN = Object.freeze([1.015, 1.02, 1.01]);
 const DAY_LOOK = postParameters({});
-const photoColour = (hex, gain = [1, 1, 1]) => {
-  const display = [16, 8, 0].map((s, i) => Math.min(.985, ((hex >> s) & 255) / 255 * gain[i]));
+const domeColour = (hex) => {
+  const display = [16, 8, 0].map((s, i) => Math.min(.985, ((hex >> s) & 255) / 255 * SKY_FRAME_GAIN[i]));
   const rgb = ungradeColour(display, DAY_LOOK);
   return new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], THREE.LinearSRGBColorSpace);
 };
-const domeColour = (hex) => photoColour(hex, SKY_FRAME_GAIN);
 
 /** Display sRGB hex of the photographed clear sky at this elevation (degrees). */
 export function photoSkyAt(degrees) {
@@ -70,9 +67,11 @@ export function photoSkyAt(degrees) {
 export const SKY = {
   zenith: domeColour(photoSkyAt(90)),
   horizon: domeColour(photoSkyAt(3)),
-  fog: photoColour(PHOTO_HAZE),
+  // Clear haze ends in the sky's own colour at the horizon, so far land meets the sky without an edge.
+  fog: domeColour(photoSkyAt(0.086)),
   sun: new THREE.Color(0xfff0d8),
-  fogDensity: 0.00088,
+  // Ground fog of a clear day: none. Weather brings its own (weather-light.js); clear air is AERIAL_EXTINCTION.
+  fogDensity: 0,
   /** Scene-linear clear sky [r, g, b] at this elevation (degrees). */
   at: (degrees) => domeColour(photoSkyAt(degrees)).toArray(),
 };
@@ -102,13 +101,43 @@ float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.03 + 7.1) + 0.1
 `;
 
 export const ATMOSPHERE_GLSL = /* glsl */ `
-float hazeDistance(float range, float eyeHeight, float surfaceHeight) {
-  // A view down from a helicopter spends more of its sightline above the low haze.
-  float heightAboveSurface = eyeHeight - surfaceHeight;
-  return range * mix(1.0, 0.43, smoothstep(32.0, 205.0, heightAboveSurface));
-}
-float aerialHaze(float range, float eyeHeight, float surfaceHeight, float density) {
-  return 1.0 - exp(-pow(hazeDistance(range, eyeHeight, surfaceHeight) * density, 2.0));
+// Clear air along the whole line of sight, and the low fog of rain, mist and snow. A view down from a
+// helicopter spends more of its sightline above that fog.
+vec3 aerialHaze(float range, float eyeHeight, float surfaceHeight, float density) {
+  float fog = range * density * mix(1.0, 0.43, smoothstep(32.0, 205.0, eyeHeight - surfaceHeight));
+  return 1.0 - exp(-range * ${EXTINCTION_GLSL} - fog * fog);
+}`;
+
+// The camera draws land up to 7 km away. From the air the farmland goes on for another 40 km to the
+// horizon: the sky dome shows it there (gfx-sky.js), and the drawn land turns into the same fields on
+// its last kilometres, so the place where one takes over from the other can't be seen.
+export const FAR_LAND = Object.freeze({
+  height: 228, // m: the plain round Chillicothe, between its creeks and its ridges
+  from: 4600, to: 6700, // m from the eye: the drawn land turns into farFields
+  field: [0.178, 0.196, 0.094], // linear albedo, the mean of data2/scenic-aerial.webp through landColour
+});
+export const FAR_LAND_GLSL = /* glsl */ `
+// Quarter-mile fields between hedgerows, and woods along the creeks. blur: metres of land under a pixel.
+vec3 farFields(vec2 p, float blur) {
+  vec2 at = p / 402.0, cell = floor(at), side = 0.5 - abs(at - cell - 0.5);
+  float tone = hash21(cell);
+  vec3 land = mix(vec3(0.128, 0.168, 0.055), vec3(0.268, 0.262, 0.150), tone * tone);
+  float hedge = 1.0 - smoothstep(0.0, 0.03 + blur / 402.0, min(side.x, side.y));
+  float wood = max(smoothstep(0.56, 0.70, vnoise(p * 0.0021)), 0.55 * hedge);
+  land = mix(land, vec3(0.072, 0.098, 0.044), wood);
+  return mix(land, vec3(${FAR_LAND.field.join(', ')}), smoothstep(60.0, 420.0, blur));
+}`;
+const LAND_SNOW_GLSL = /* glsl */ `
+vec3 landSnow(vec3 col) { return mix(col, vec3(0.76, 0.82, 0.90), 0.86 * smoothstep(0.0, 0.45, uSnow)); }`;
+/** For the sky dome: the land it shows below the horizon, seen along d, in uGfxLand's light and the haze of its distance. */
+export const FAR_VIEW_GLSL = /* glsl */ `
+${ATMOSPHERE_GLSL}
+${FAR_LAND_GLSL}
+${LAND_SNOW_GLSL}
+vec3 farView(vec3 d, float pixel, vec3 air) {
+  float down = max(-d.y, 1e-4), range = max(cameraPosition.y - ${FAR_LAND.height.toFixed(1)}, 2.0) / down;
+  vec3 land = farFields(cameraPosition.xz + d.xz * range, range * pixel * (1.0 + 1.0 / down));
+  return mix(landSnow(land) * uGfxLand, air, aerialHaze(range, cameraPosition.y, ${FAR_LAND.height.toFixed(1)}, uFogDensity));
 }`;
 
 const VERT = /* glsl */ `
@@ -144,11 +173,9 @@ float hardCoverage(float d) {
 `;
 
 export const SCENIC_SURFACE_GLSL = /* glsl */ `
+${LAND_SNOW_GLSL}
 // Level land with no relief of its own in the light of the ground beside it, and under its snow.
-vec3 landLit(vec3 col) {
-  col = mix(col, vec3(0.76, 0.82, 0.90), 0.86 * smoothstep(0.0, 0.45, uSnow));
-  return col * (uAmbient + uSunColor);
-}
+vec3 landLit(vec3 col) { return landSnow(col) * (uAmbient + uSunColor); }
 #if defined(GROUND_MATERIALS) && defined(SCENIC_PHOTO)
 vec3 scenicGround(vec2 p, vec3 photo, float dist, vec2 dx, vec2 dy, float cloud) {
   float close = 1.0 - smoothstep(55.0, 210.0, dist);
@@ -655,8 +682,7 @@ void main() {
       smoothstep(0.0, ${SCENIC_EDGE_WIDTH.toFixed(1)}, toEdge));
   }
 #endif
-  float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
-  gl_FragColor = vec4(mix(col, uFogColor, f), 1.0);
+  gl_FragColor = vec4(mix(col, uFogColor, aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity)), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -1006,7 +1032,6 @@ export function createTerrainApron(world, uniforms, scenic) {
       ...(uniforms.tLawn.value && uniforms.tFinish.value && uniforms.tGrain.value ? { GROUND_MATERIALS: 1 } : {}) },
     uniforms: {
       ...uniforms,
-      cMeadow: { value: new THREE.Color(0x787e51) }, cGrove: { value: new THREE.Color(0x505f3f) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorld, vNormal;
@@ -1019,7 +1044,7 @@ export function createTerrainApron(world, uniforms, scenic) {
       uniform sampler2D tAerial;
       uniform vec4 uWorld;
       uniform float uScenicPad;
-      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor, cMeadow, cGrove;
+      uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
       uniform float uFogDensity, uCloud, uSnow;
       varying vec3 vWorld, vNormal;
       ${NOISE_GLSL}
@@ -1028,6 +1053,7 @@ export function createTerrainApron(world, uniforms, scenic) {
       ${LAWN_GLSL}
       ${SCENIC_SURFACE_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${FAR_LAND_GLSL}
       void main() {
         vec2 uv = (vWorld.xz - uWorld.xy) / uWorld.zw;
         vec2 dx = dFdx(vWorld.xz), dy = dFdy(vWorld.xz);
@@ -1035,9 +1061,10 @@ export function createTerrainApron(world, uniforms, scenic) {
         float outside = length((uv - bounded) * uWorld.zw);
         vec2 edgeUv = clamp(bounded - (uv - bounded) * 0.65, 0.0, 1.0);
         vec3 edgeColor = landColour(texture2D(tAerial, edgeUv, 1.8 + min(outside, 90.0) * 0.048).rgb);
-        float field = smoothstep(0.33, 0.62, fbm(vWorld.xz * 0.006));
+        float range = distance(cameraPosition, vWorld);
+        vec3 far = farFields(vWorld.xz, length(dx) + length(dy));
         float mottled = vnoise(vWorld.xz * 0.11) * 0.38 + vnoise(vWorld.xz * 0.031) * 0.62;
-        vec3 col = mix(edgeColor, mix(cGrove, cMeadow, field), smoothstep(0.0, 75.0, outside));
+        vec3 col = mix(edgeColor, far, smoothstep(0.0, 75.0, outside));
         float light = clamp(1.0 + (dot(normalize(vNormal), uSunDir) - uSunDir.y) * 1.44, 0.58, 1.37);
         light = mix(light, 1.0, 0.52 * clamp(uCloud, 0.0, 1.0));
         col *= mix(1.0, light * (0.81 + 0.38 * mottled), smoothstep(0.0, 85.0, outside));
@@ -1046,18 +1073,14 @@ export function createTerrainApron(world, uniforms, scenic) {
         float photographed = 1.0 - smoothstep(uScenicPad * 0.76, uScenicPad, outside);
         vec3 observed = scenicColor(vWorld.xz);
         #ifdef GROUND_MATERIALS
-        observed = scenicGround(vWorld.xz, observed, distance(cameraPosition, vWorld), dx, dy, clamp(uCloud, 0.0, 1.0));
+        observed = scenicGround(vWorld.xz, observed, range, dx, dy, clamp(uCloud, 0.0, 1.0));
         #endif
         float photoLight = mix(1.0, light, 0.58 * smoothstep(0.0, 22.0, outside));
         col = mix(col, observed * photoLight, photographed);
         #endif
-        col = landLit(col);
-        float distanceFog = hazeDistance(length(cameraPosition - vWorld), cameraPosition.y, vWorld.y) * uFogDensity;
-        // The airfield sits east of the survey. Only fade the part beyond
-        // the viewer's own distance from the atlas, never the ground below.
-        float pastEast = max(0.0, cameraPosition.x - (uWorld.x + uWorld.z));
-        float rangeFog = max(0.0, outside - pastEast) * 0.00057;
-        col = mix(col, uFogColor, 1.0 - exp(-pow(distanceFog + rangeFog, 2.0)));
+        // The sky dome carries on where the camera's range or the last of these hills ends.
+        col = mix(col, far, max(smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, range), smoothstep(2600.0, 4300.0, outside)));
+        col = mix(landLit(col), uFogColor, aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,

@@ -71,7 +71,7 @@ export function wireMaterial(weather) {
         view.xyz += side * (vAcross / pixels);
         vLight = color;
         vReach = 1.0 - smoothstep(${(0.6 * WIRE_RANGE).toFixed(1)}, ${WIRE_RANGE.toFixed(1)}, d);
-        vHaze = aerialHaze(d, cameraPosition.y, centre.y, uFogDensity);
+        vHaze = aerialHaze(d, cameraPosition.y, centre.y, uFogDensity).g;
         gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: /* glsl */ `

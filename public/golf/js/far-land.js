@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { addBatch, batchCityMesh } from './city-batches.js';
 import { hasLandFields } from './land-fields.js';
-import { ATMOSPHERE_GLSL, LAWN_GLSL, NOISE_GLSL, SCENIC_GLSL, SCENIC_SURFACE_GLSL } from './terrain.js';
+import { ATMOSPHERE_GLSL, FAR_LAND, FAR_LAND_GLSL, LAWN_GLSL, NOISE_GLSL, SCENIC_GLSL, SCENIC_SURFACE_GLSL } from './terrain.js';
 import { PAVING_GLSL } from './surface-material.js';
 import { vegUniforms } from './veg-uniforms.js';
 
@@ -308,6 +308,7 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
       ${LAWN_GLSL}
       ${SCENIC_SURFACE_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${FAR_LAND_GLSL}
       // A wood from a distance: rounded crowns along the top, light on them and shade between the trunks.
       vec3 farWood(vec2 p, vec3 face, float footprint) {
         float upright = 1.0 - smoothstep(0.45, 0.75, abs(face.y));
@@ -337,7 +338,10 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
         land = scenicGround(p, land, range, dx, dy, clamp(uCloud, 0.0, 1.0));
         #endif
         #endif
-        if (vCrown > 0.0) land = farWood(p, face, length(dx) + length(dy));
+        float blur = length(dx) + length(dy);
+        if (vCrown > 0.0) land = farWood(p, face, blur);
+        // Near the end of the camera's range: the fields that the sky dome goes on with.
+        if (range > ${FAR_LAND.from.toFixed(1)}) land = mix(land, farFields(p, blur), smoothstep(${FAR_LAND.from.toFixed(1)}, ${FAR_LAND.to.toFixed(1)}, range));
         gl_FragColor = vec4(mix(landLit(land), uFogColor, aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity)), 1.0);
         #include <colorspace_fragment>
       }`,

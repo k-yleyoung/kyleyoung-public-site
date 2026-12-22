@@ -217,7 +217,7 @@ export function towerMaterial(lighting, lettering, site = CALHOUN_TOWER) {
         vec3 col = vTint * light * (1.0 - 0.06 * seams - 0.07 * streak - 0.12 * grime - 0.025 * speckle);
         col += vec3(0.09, 0.087, 0.077) * specular;
         col *= uOutdoorTint;
-        float haze = aerialHaze(length(toEye), cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 haze = aerialHaze(length(toEye), cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col, uFog, haze), 1.0);
         #include <colorspace_fragment>
       }
