@@ -2,8 +2,9 @@
 // openings and chimney from photo-matched buildings near it of a similar size and shape, and from the town-wide
 // pool of that size where matched neighbours are few. The result goes in `b.likely`; houses.js reads it beneath
 // `b.style`, so a measured or photographed value always wins. Everything is drawn from the building id: every
-// player and every load gets the same town. Loading only notes who is matched and who is not (likelyStyles); a
-// building's finish is worked out when its mesh first asks for it.
+// player and every load gets the same town. Loading (likelyStyles) notes who is matched, measures how common each trait
+// is among the matched homes of each district, and allots it to that share of the unseen homes there, so the shares
+// follow the photos as more homes are matched. The rest of a finish is worked out when its mesh first asks for it.
 const REACH = 240, CELL = 120, KEEP = 20, SPAN = 128;
 const slot = v => clamp(Math.floor(v / CELL) + 48, 2, SPAN - 3);
 const HOUSE = 0, YARD = 1, WORKS = 2, SHOP = 3, HALL = 4;
@@ -28,18 +29,25 @@ function rgb(colour) {
 /** Two houses painted from the same can still weather apart: a shade of up to 3 percent. */
 function weathered(colour, id) {
   const k = 1 + (chance(id, 9) - .5) * .06;
-  return '#' + rgb(colour).map(v => Math.min(255, Math.round(v * k)).toString(16).padStart(2, '0')).join('');
+  const aged = '#' + rgb(colour).map(v => Math.min(255, Math.round(v * k)).toString(16).padStart(2, '0')).join('');
+  return white(aged) === white(colour) ? aged : colour;
+}
+/** White or nearly so: light, with hardly any hue. */
+function white(colour) {
+  const n = parseInt(colour.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255, high = Math.max(r, g, b), low = Math.min(r, g, b);
+  return high + low > 438 && high - low < 26;
 }
 
 /** Size and shape, in the building's own frame when its front is known. */
 function shapeOf(b) {
+  const poly = b.poly, n = poly.length, F = Number.isFinite(b.front) ? b.front : 0, c = Math.cos(F), s = Math.sin(F);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, twice = 0;
-  const F = Number.isFinite(b.front) ? b.front : 0, c = Math.cos(F), s = Math.sin(F), n = b.poly.length;
-  for (let i = 0; i < n; i++) {
-    const [x, z] = b.poly[i], q = b.poly[(i + 1) % n], u = -x * c - z * s, v = x * s - z * c;
-    twice += x * q[1] - q[0] * z;
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
-    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  for (let i = 0, last = poly[n - 1]; i < n; i++) {
+    const p = poly[i], x = p[0], z = p[1], u = -x * c - z * s, v = x * s - z * c;
+    twice += last[0] * z - x * last[1];
+    last = p;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
   }
   const height = b.height ?? 3, wide = u1 - u0, deep = v1 - v0;
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, area: Math.abs(twice / 2), size: Math.log(Math.max(4, Math.abs(twice / 2))), height,
@@ -57,66 +65,107 @@ function streetSlope(b, s) {
   return s.rise >= 2.2 && ((main?.type ?? b.roof) === 'hip' || main?.type === 'gable' && Math.abs(Math.sin(main.ridgeDir - b.front)) > .8);
 }
 
-/** What a photo-matched building shows, from its fitted features or its light style row. */
+const onFront = f => f.face == null || f.face === 'front';
+/** What a photo-matched building shows, from its fitted features or its light style row: at loading only what the shares need. */
 function evidence(b) {
   const s = b.style, wall = WALLS[s.wall];
   if (!wall || !hex(s.wallColour)) return null;
-  const e = { ...shapeOf(b), hall: hall(b), name: b.name, wall, wallColour: s.wallColour, trim: hex(s.trim) ? s.trim : '#eeeeea', metalRoof: s.roofMaterial === 'metal',
-    form: s.form, wall2: ['lower', 'gables', 'upper'].includes(s.wall2?.where) && WALLS[s.wall2.material] && hex(s.wall2.colour)
-      ? { where: s.wall2.where, material: WALLS[s.wall2.material], colour: s.wall2.colour } : null };
-  e.slope = streetSlope(b, e);
-  const front = [], features = b.fit?.features;
-  let doors = 0, doorWidth = 0, doorAt = 0, full = false, stack = null, porch = null, dormers = 0;
+  const at = shapeOf(b), features = b.fit?.features;
+  let full = false, garage = 0, doors = 0, stack = null, wide = -1, main = false, dormers = 0, door, shutters = null, entered = false, porch, chimney;
+  if (Array.isArray(features)) for (let i = 0; i < features.length; i++) {
+    const f = features[i], kind = f.kind;
+    if (kind === 'window') { full = true; if (shutters === null && hex(f.shutters) && onFront(f)) shutters = f.shutters; }
+    else if (kind === 'door') { full = true; if (!entered && onFront(f)) { entered = true; if (hex(f.colour)) door = f.colour; } }
+    else if (kind === 'garage-door') { full = true; doors++; garage += f.w ?? 2.6; }
+    else if (kind === 'chimney') stack ??= f;
+    else if (kind === 'dormer') { if (onFront(f)) dormers++; }
+    else if (kind === 'porch' && f.roof !== 'none' && onFront(f)) {
+      const across = ((f.u1 ?? .6) - (f.u0 ?? .4)) * at.wide;
+      if (across > wide) { wide = across; main = f.roof === 'main'; }
+    }
+  }
+  if (full) {
+    porch = wide >= 4 ? 'full' : wide < 0 ? 'stoop' : main ? 'recessed' : 'portico';
+    chimney = stack ? stack.material === 'stone' ? 'stone' : 'brick' : 'none';
+  } else {
+    const g = s.garage?.type;
+    garage = undefined;
+    shutters = 'shutters' in s ? hex(s.shutters) ? s.shutters : null : undefined;
+    if (g === 'none') garage = 0;
+    else if (g === 'attached' || g === 'tuck-under') { doors = s.garage.doors ?? 1; garage = s.garage.wide ? 4.9 : doors * 2.5; }
+    if (PORCHES.includes(s.porch)) porch = s.porch === 'none' ? 'stoop' : s.porch;
+    if (typeof s.chimney === 'string') chimney = s.chimney;
+    if (hex(s.door)) door = s.door;
+    dormers = s.dormers?.count ?? 0;
+  }
+  // Every field at once, those lend() fills in too: thousands of these are made while loading.
+  return { b, x: at.x, z: at.z, area: at.area, size: at.size, height: at.height, rise: at.rise, wide: at.wide, trailer: at.trailer, slope: streetSlope(b, at),
+    wall, wallColour: s.wallColour, paint: wall === 'brick' ? 0 : wall !== 'siding' && wall !== 'wood' ? 1 : white(s.wallColour) ? 2 : 3, metalRoof: s.roofMaterial === 'metal',
+    fitted: full, garage, garageDoors: doors, porch, shutters, chimney, dormers, door,
+    trim: null, form: null, wall2: null, entry: null, garageColour: null, lights: 0, windows: null };
+}
+const PORCHES = ['none', 'stoop', 'portico', 'full', 'recessed'];
+/** Write down a matched home's traits, in the order of TRAITS: 1 shown, 0 seen to be without, -1 the photo does not say. */
+function note(e, to, q) {
+  const { paint, porch, fitted } = e;
+  to[q] = paint ? 0 : 1;
+  to[q + 1] = paint ? know(paint === 1) : -1;
+  to[q + 2] = paint > 1 && fitted ? know(paint === 2) : -1; // styles noted without a fit say white far more often (53 against 38 percent)
+  to[q + 3] = e.door ? know(white(e.door)) : -1;
+  to[q + 4] = fitted ? know(porch === 'full') : -1;
+  to[q + 5] = fitted && porch !== 'full' ? know(porch === 'portico') : -1;
+  to[q + 6] = porch === 'recessed' || porch === 'stoop' ? know(porch === 'recessed') : -1;
+  to[q + 7] = e.shutters === undefined ? -1 : know(e.shutters);
+  to[q + 8] = e.chimney ? know(e.chimney !== 'none') : -1;
+  to[q + 9] = e.garage === undefined ? -1 : know(e.garage);
+  to[q + 10] = know(e.metalRoof);
+  to[q + 11] = know(e.dormers);
+  to[q + 12] = e.slope ? know(e.dormers) : -1;
+}
+const know = shown => shown ? 1 : 0;
+
+/** The rest of what a matched building lends, read the first time it is borrowed from. */
+function lend(e) {
+  if (!e || e.trim) return e;
+  const { b, wall, garage, garageDoors: doors } = e, s = b.style, front = [], features = b.fit?.features;
+  e.trim = hex(s.trim) ? s.trim : '#eeeeea';
+  e.form = s.form;
+  e.wall2 = ['lower', 'gables', 'upper'].includes(s.wall2?.where) && WALLS[s.wall2.material] && hex(s.wall2.colour)
+    ? { where: s.wall2.where, material: WALLS[s.wall2.material], colour: s.wall2.colour } : null;
+  let doorAt = 0;
   if (Array.isArray(features)) for (const f of features) {
-    const onFront = f?.face == null || f.face === 'front';
-    if (f.kind === 'window') { full = true; if (onFront) front.push(f); }
-    else if (f.kind === 'door') { full = true; if (onFront && e.entry == null) { e.entry = f.u ?? .5; if (hex(f.colour)) e.door = f.colour; } }
-    else if (f.kind === 'garage-door') { full = true; doors++; doorWidth += f.w ?? 2.6; doorAt += f.u ?? .5; if (hex(f.colour)) e.garageColour = f.colour; }
-    else if (f.kind === 'chimney') stack ??= f;
-    else if (f.kind === 'dormer') { if (onFront) dormers++; }
-    else if (f.kind === 'porch' && onFront && f.roof !== 'none') {
-      const wide = ((f.u1 ?? .6) - (f.u0 ?? .4)) * e.wide;
-      if (!porch || wide > porch.wide) porch = { wide, roof: f.roof };
-    } else if (f.kind === 'cladding' && onFront && !e.wall2 && (f.material === 'brick' || f.material === 'stone') && hex(f.colour) && wall !== f.material
+    if (f.kind === 'window') { if (onFront(f)) front.push(f); }
+    else if (f.kind === 'door') { if (onFront(f) && e.entry == null) e.entry = f.u ?? .5; }
+    else if (f.kind === 'garage-door') { doorAt += f.u ?? .5; if (hex(f.colour)) e.garageColour = f.colour; }
+    else if (f.kind === 'cladding' && onFront(f) && !e.wall2 && (f.material === 'brick' || f.material === 'stone') && hex(f.colour) && wall !== f.material
       && (f.u1 ?? 1) - (f.u0 ?? 0) > .3) e.wall2 = { where: (f.y1 ?? 3) < 1.4 ? 'lower' : 'accent', material: f.material, colour: f.colour };
   }
-  e.fitted = full;
-  if (full) {
-    e.garage = doors ? doorWidth : 0;
-    e.garageDoors = doors;
-    e.porch = porch ? porch.wide >= 4 ? 'full' : porch.roof === 'main' ? 'recessed' : 'portico' : 'stoop';
-    e.shutters = front.find(f => hex(f.shutters))?.shutters ?? null;
-    e.chimney = stack ? stack.material === 'stone' ? 'stone' : 'brick' : 'none';
-    e.dormers = dormers;
-    const lower = front.filter(f => !f.gable && (f.y ?? 1) < 2.3), free = e.wide * (doors ? Math.max(.35, 1 - doorWidth / e.wide) : 1);
+  if (e.fitted) {
+    const lower = front.filter(f => !f.gable && (f.y ?? 1) < 2.3), free = e.wide * (doors ? Math.max(.35, 1 - garage / e.wide) : 1);
     e.lights = lower.length / Math.max(3, free);
     if (lower.length) {
       const widest = Math.max(...lower.map(f => f.w ?? 1.1)), tall = lower.reduce((a, f) => a + (f.h ?? 1.3), 0) / lower.length;
       e.windows = widest >= 1.55 ? lower.length > 1 ? 'mixed' : 'picture' : tall >= 1.5 && widest < 1.1 ? 'tall' : widest <= 1 ? 'small' : 'plain';
     }
-    if (e.entry != null && doors && doorWidth < e.wide * .8) {
+    if (e.entry != null && doors && garage < e.wide * .8) {
       // Where the entry sits along the wall the garage leaves free.
-      const part = doorWidth / e.wide, left = doorAt / doors < .5;
+      const part = garage / e.wide, left = doorAt / doors < .5;
       e.entry = clamp((e.entry - (left ? part : 0)) / (1 - part), 0, 1);
     }
   } else {
-    const g = s.garage?.type;
-    if (g === 'none') e.garage = 0;
-    else if (g === 'attached' || g === 'tuck-under') { e.garageDoors = s.garage.doors ?? 1; e.garage = s.garage.wide ? 4.9 : e.garageDoors * 2.5; }
     if (hex(s.garage?.colour)) e.garageColour = s.garage.colour;
-    if (['none', 'stoop', 'portico', 'full', 'recessed'].includes(s.porch)) e.porch = s.porch === 'none' ? 'stoop' : s.porch;
-    if ('shutters' in s) e.shutters = hex(s.shutters) ? s.shutters : null;
-    if (typeof s.chimney === 'string') e.chimney = s.chimney;
-    if (hex(s.door)) e.door = s.door;
     if (Number.isFinite(s.frontWindows)) e.lights = s.frontWindows / Math.max(3, e.wide - (e.garage ?? 0));
     if (['mixed', 'picture', 'tall', 'small'].includes(s.windows)) e.windows = s.windows;
-    e.entry = { left: .2, centre: .5, right: .8 }[s.doorPos];
-    e.dormers = s.dormers?.count ?? 0;
+    e.entry = { left: .2, centre: .5, right: .8 }[s.doorPos] ?? null;
   }
   return e;
 }
+/** Traits allotted by share. The last is dormers again, among the roofs that can carry one. */
+const TRAITS = ['brick', 'other', 'white', 'whiteDoor', 'full', 'portico', 'recessed', 'shutters', 'chimney', 'garage', 'metal', 'dormers', 'slopeDormers'];
 
-const NEVER = ['fit', 'frontage', 'venue', 'photoVenue', 'nightclub', 'campusExterior', 'golfClub', 'locustRow', 'washingtonSouth', 'walnutRow', 'civicBlock', 'cherryBlock'];
+/** Buildings another module draws or dresses. */
+const claimed = b => b.fit || b.frontage || b.venue || b.photoVenue || b.nightclub || b.campusExterior || b.golfClub || b.locustRow || b.washingtonSouth
+  || b.walnutRow || b.civicBlock || b.cherryBlock;
 /**
  * Styles written by rule before there were photos. Of 205 such houses since photographed, storeys were right for 98 percent,
  * but the wall for only 51 and its colour for 38: roofs, storeys and mapped drives are kept, the finishes are drawn afresh.
@@ -133,7 +182,7 @@ function withoutGuesses(b) {
 }
 /** A building whose look is still a guess: no photo, survey note, fitted features or named frontage. */
 export function unseen(b) {
-  return POOL[b.kind] !== undefined && b.poly?.length > 2 && (!b.style?.source || guessed(b)) && !NEVER.some(key => b[key]);
+  return POOL[b.kind] !== undefined && b.poly?.length > 2 && (!b.style?.source || guessed(b)) && !claimed(b);
 }
 
 // The parts of town were built decades apart, so each has its own pool for the streets where matched homes are few:
@@ -141,49 +190,176 @@ export function unseen(b) {
 const DISTRICTS = 7;
 const district = s => s.z < -200 ? 0 : s.x < -600 ? 1 : s.z < 1200 ? 2 : s.z > 3000 ? 3 : s.z > 2300 ? 4 : s.x > 1200 ? 5 : 6;
 
+/** What is known of a home no photo shows, with room for the traits it will be allotted. */
+function unseenHome(b) {
+  const s = shapeOf(b), corners = b.poly.length, two = s.height >= 5, big = s.area > 600;
+  const busy = corners > 9 || s.area > 340 || two && s.area > 220; // many walls already: fewer openings keep the mesh in budget
+  // Ten or more corners, or two large storeys, leave few triangles to spare: such homes pass on the shutters, the first the
+  // full porch too, and another home in the district gets them.
+  const cornered = corners > 9, intricate = cornered || busy && two;
+  return { b, s, at: 0, big, busy, cornered, intricate: cornered || busy && two, drive: drives().get(b.id), slope: streetSlope(b, s),
+    brick: false, other: false, white: false, whiteDoor: false, full: false, portico: false, recessed: false, shutters: false, chimney: false,
+    garage: false, metal: false, dormers: false };
+}
+
 /** The matched buildings, by place and by size, sorted the first time one is needed. */
 class Evidence {
   constructor() {
     this.seen = [];
     this.houses = [];
     this.halls = [];
-    this.cells = null;
+    this.cells = [];
+    this.pools = [];
+    this.table = [];
+    this.all = [];
+    this.wide = [];
+    this.at = new Int32Array(KEEP);
+    this.by = new Float64Array(KEEP);
+    this.sum = new Float64Array(TRAITS.length);
   }
 
-  index() {
-    this.cells = [HOUSE, YARD, WORKS, SHOP, HALL].map(() => new Array(SPAN * SPAN));
-    this.pools = this.cells.map(() => Array.from({ length: DISTRICTS }, () => []));
-    this.all = this.cells.map(() => []);
-    this.corners = this.houses.flatMap(b => b.poly[0]);
+  /** Sort the matched buildings of one kind: homes while loading, the others when the first of their kind is drawn. */
+  index(kind) {
+    this.pools[kind] = Array.from({ length: DISTRICTS }, () => []);
+    this.cells[kind] = new Array(SPAN * SPAN);
+    const all = this.all[kind] = [];
     for (const b of this.seen) {
-      const kind = POOL[b.kind], e = evidence(b);
+      if (POOL[b.kind] !== kind) continue;
+      const e = evidence(b);
       if (!e) continue;
       (this.pools[kind][kind === HOUSE ? district(e) : 0][sizeClass(kind, e)] ??= []).push(e);
-      this.all[kind].push(e);
-      (this.cells[kind][slot(e.x) * SPAN + slot(e.z)] ??= []).push(e);
+      (this.cells[kind][slot(e.x) * SPAN + slot(e.z)] ??= []).push(all.length);
+      all.push(e);
+    }
+    const table = this.table[kind] = new Float64Array(all.length * 6);
+    for (let i = 0, q = 0; i < all.length; i++) {
+      const e = all[i];
+      table[q++] = e.x; table[q++] = e.z; table[q++] = e.size; table[q++] = e.height; table[q++] = e.rise; table[q++] = e.trailer ? 1 : 0;
     }
   }
 
-  /** The matched buildings most like a shape and closest to it, each with its weight. */
-  around(kind, s) {
-    if (!this.cells) this.index();
-    const near = [], weights = [], cells = this.cells[kind], i = slot(s.x), j = slot(s.z), r = REACH / CELL;
-    for (let a = i - r; a <= i + r; a++) for (let c = j - r; c <= j + r; c++) {
-      const cell = cells[a * SPAN + c];
-      if (cell) for (let k = 0; k < cell.length; k++) {
-        const e = cell[k], dx = e.x - s.x, dz = e.z - s.z, d2 = dx * dx + dz * dz;
-        if (d2 > REACH * REACH) continue;
-        const size = (e.size - s.size) / .35, height = (e.height - s.height) / .8, rise = (e.rise - s.rise) / 1.3;
-        const w = (e.trailer === s.trailer ? 1 : .05) / ((1 + d2 / 14400) * (1 + size * size) * (1 + height * height) * (1 + rise * rise));
-        let at = near.length;
-        if (at === KEEP) { if (w <= weights[KEEP - 1]) continue; at--; }
-        for (; at > 0 && weights[at - 1] < w; at--) { near[at] = near[at - 1]; weights[at] = weights[at - 1]; }
-        near[at] = e; weights[at] = w;
+  /** Every trait's share among the matched homes of each district. */
+  measure() {
+    this.index(HOUSE);
+    const T = TRAITS.length, homes = this.all[HOUSE], traits = this.traits = new Int8Array(homes.length * T);
+    const yes = new Float64Array((DISTRICTS + 1) * T), known = new Float64Array((DISTRICTS + 1) * T); // the last row is the whole town
+    for (let i = 0; i < homes.length; i++) {
+      note(homes[i], traits, i * T);
+      const d = district(homes[i]) * T, all = DISTRICTS * T;
+      for (let t = 0; t < T; t++) {
+        const shown = traits[i * T + t];
+        if (shown >= 0) { known[d + t]++; known[all + t]++; yes[d + t] += shown; yes[all + t] += shown; }
       }
     }
-    const pools = this.pools[kind][kind === HOUSE ? district(s) : 0], pool = pools[sizeClass(kind, s)];
-    const wide = pools.flat();
-    return { near, weights, pool: pool?.length > 7 ? pool : wide.length > 7 ? wide : this.all[kind], district: wide, all: this.all[kind] };
+    // Where few homes are matched the town's share steadies the district's, with the weight of six homes.
+    this.shares = Array.from({ length: DISTRICTS }, (_, d) => TRAITS.map((_, t) => {
+      const town = yes[DISTRICTS * T + t] / Math.max(1, known[DISTRICTS * T + t]);
+      return (yes[d * T + t] + 6 * town) / (known[d * T + t] + 6);
+    }));
+  }
+
+  /** All matched buildings of a kind in one district. */
+  flat(kind, d) {
+    return this.wide[kind * DISTRICTS + d] ??= this.pools[kind][d].flat();
+  }
+
+  /** Find the matched buildings most like a shape and closest to it: their places and weights go into `at` and `by`, best first. */
+  search(kind, s) {
+    if (!this.cells[kind]) this.index(kind);
+    const { at, by } = this, cells = this.cells[kind], table = this.table[kind], i = slot(s.x), j = slot(s.z), r = REACH / CELL;
+    const { x, z, size, height, rise } = s, trailer = s.trailer ? 1 : 0;
+    let found = 0;
+    for (let a = i - r; a <= i + r; a++) for (let c = j - r; c <= j + r; c++) {
+      const cell = cells[a * SPAN + c];
+      if (cell !== undefined) for (let k = 0; k < cell.length; k++) {
+        const n = cell[k], q = n * 6, dx = table[q] - x, dz = table[q + 1] - z, d2 = dx * dx + dz * dz;
+        if (d2 > REACH * REACH) continue;
+        const ds = (table[q + 2] - size) / .35, dh = (table[q + 3] - height) / .8, dr = (table[q + 4] - rise) / 1.3;
+        const w = (table[q + 5] === trailer ? 1 : .05) / ((1 + d2 / 14400) * (1 + ds * ds) * (1 + dh * dh) * (1 + dr * dr));
+        let p = found;
+        if (p === KEEP) { if (w <= by[KEEP - 1]) continue; p--; } else found++;
+        for (; p > 0 && by[p - 1] < w; p--) { at[p] = at[p - 1]; by[p] = by[p - 1]; }
+        at[p] = n; by[p] = w;
+      }
+    }
+    return found;
+  }
+
+  /** The same with the buildings themselves, and those to fall back on where few are near. */
+  around(kind, s) {
+    const found = this.search(kind, s), near = [], weights = [];
+    for (let k = 0; k < found; k++) { near.push(this.all[kind][this.at[k]]); weights.push(this.by[k]); }
+    const d = kind === HOUSE ? district(s) : 0, pool = this.pools[kind][d][sizeClass(kind, s)], wide = this.flat(kind, d);
+    return { near, weights, pool: pool?.length > 7 ? pool : wide.length > 7 ? wide : this.all[kind], all: this.all[kind] };
+  }
+
+  /**
+   * Decide the common traits of all unseen homes together. In each district a trait goes to as many homes as its share
+   * among the matched ones there, to those with the best odds: how common it is on the matched homes most like them close
+   * by, times a throw from the building id. Plain arithmetic throughout, so every browser ranks them alike.
+   */
+  allot(homes) {
+    this.measure();
+    const places = Array.from({ length: DISTRICTS }, () => []), T = TRAITS.length, odds = this.odds = new Float64Array(homes.length * T);
+    for (let k = 0; k < homes.length; k++) {
+      const h = homes[k], d = district(h.s);
+      h.at = k * T;
+      this.weigh(this.search(HOUSE, h.s), this.shares[d], h.at);
+      places[d].push(h);
+    }
+    places.forEach((all, d) => {
+      const share = this.shares[d];
+      /** Give trait t to its share of `among`, choosing from those that can carry it; `sure` already have it. */
+      const give = (t, among, can = among, also = null, sure = 0, most = Infinity) => {
+        const name = TRAITS[t], want = Math.min(can.length, most, Math.round(share[t] * among.length) - sure);
+        if (want <= 0) return;
+        const rank = new Float64Array(can.length);
+        for (let i = 0; i < can.length; i++) {
+          const h = can[i], u = chance(h.b.id, 100 + t);
+          rank[i] = odds[h.at + t] * (also ? also(h) : 1) * u / (1 - u);
+        }
+        const least = rank.slice().sort()[can.length - want];
+        for (let i = 0; i < can.length; i++) if (rank[i] >= least) can[i][name] = true;
+      };
+      give(0, all);
+      const unbricked = all.filter(h => !h.brick);
+      give(1, unbricked);
+      give(2, unbricked.filter(h => !h.other));
+      give(3, all);
+      give(4, all, all.filter(h => !h.big && !h.cornered));
+      const open = all.filter(h => !h.full);
+      give(5, open);
+      give(6, open.filter(h => !h.portico));
+      give(7, all, all.filter(h => !h.intricate));
+      give(8, all);
+      // Garages: every drive seen in the aerial photo first; then the share is filled up from the homes whose yard trees hide
+      // and, at lower odds, those where no drive was made out.
+      const room = h => h.s.wide > 6.5 && !h.big && !h.s.trailer, mapped = h => h.b.style?.garage;
+      for (const h of all) h.garage = !mapped(h) && h.drive >= 0 && room(h);
+      give(9, all, all.filter(h => !mapped(h) && !(h.drive >= 0) && !h.intricate && room(h)), h => h.drive === undefined ? UNPAVED : 1,
+        all.filter(h => h.garage || mapped(h)?.type === 'attached').length);
+      give(10, all, all.filter(h => h.b.roof !== 'flat'), h => metalOdds(h.b.style?.roofColour) * (h.other || h.s.trailer ? 6 : 1));
+      // Dormers sit on a steep roof that slopes towards the street. The unseen homes have fewer of those than the matched
+      // ones, so the share is filled up to twice the rate on such roofs and no further.
+      const sloped = all.filter(h => h.slope);
+      for (const h of sloped) odds[h.at + 11] = odds[h.at + 12];
+      give(11, all, sloped, null, 0, Math.round(2 * share[12] * sloped.length));
+    });
+  }
+
+  /** The odds of each trait at one home: its share among the matched homes just found, and the district's as two more of them. */
+  weigh(found, share, to) {
+    const T = TRAITS.length, { at, by, traits, odds, sum } = this;
+    for (let t = 0; t < T; t++) { odds[to + t] = 2 * share[t] + .02; sum[t] = 2.04; }
+    for (let k = 0; k < found; k++) {
+      const w = by[k], q = at[k] * T;
+      for (let t = 0; t < T; t++) {
+        const shown = traits[q + t]; // 1, 0 or -1
+        sum[t] += w * (shown >> 1) + w;
+        odds[to + t] += w * (shown & ~(shown >> 1));
+      }
+    }
+    for (let t = 0; t < T; t++) odds[to + t] /= sum[t] - odds[to + t];
   }
 }
 
@@ -199,20 +375,20 @@ function pick({ near, weights, pool, all }, id, salt, fits = null) {
   if (at < total) for (let i = 0; i < near.length; i++) {
     if (fits && !fits(near[i])) continue;
     at -= weights[i];
-    if (at < 0) return near[i];
+    if (at < 0) return lend(near[i]);
   }
   const from = Math.floor(chance(id, salt + 50) * pool.length);
   for (let i = 0; i < pool.length; i++) {
     const e = pool[(from + i) % pool.length];
-    if (!fits || fits(e)) return e;
+    if (!fits || fits(e)) return lend(e);
   }
-  return all.find(e => !fits || fits(e)) ?? null;
+  return lend(all.find(e => !fits || fits(e)) ?? null);
 }
 
 /** Odds that a roof is metal, against the usual, from its lightness in the aerial photo: pale and coloured roofs mostly are. */
 function metalOdds(colour) {
   if (!hex(colour)) return .6;
-  const c = rgb(colour), high = Math.max(...c), low = Math.min(...c), light = (high + low) / 510;
+  const n = parseInt(colour.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255, high = Math.max(r, g, b), low = Math.min(r, g, b), light = (high + low) / 510;
   return light >= .8 ? 11 : light >= .7 ? 6.5 : light >= .6 || high - low > 25 ? 2.4 : .6;
 }
 /** The chance of a metal roof here: that reading against the share among the neighbours, starting from the town's. */
@@ -223,57 +399,53 @@ function metalRoof({ near, weights }, colour, usual) {
   return odds / (1 + odds);
 }
 
-function likelyHome(b, s, town) {
-  const { id } = b, around = town.around(HOUSE, s), out = {};
-  const paint = pick(around, id, 1);
+function likelyHome(h, town) {
+  const { b, s, busy, big, intricate } = h, { id } = b, around = town.around(HOUSE, s), out = {};
+  const sort = h.brick ? 0 : h.other ? 1 : h.white ? 2 : 3;
+  const paint = pick(around, id, 1, e => e.paint === sort) ?? pick(around, id, 1);
   if (!paint) return null;
   out.wall = paint.wall;
   out.wallColour = weathered(paint.wallColour, id);
   out.trim = paint.trim;
   out.wall2 = paint.wall2 ?? null;
-  out.shutters = (paint.shutters !== undefined ? paint : pick(around, id, 16, e => e.shutters !== undefined))?.shutters ?? null;
+  out.shutters = h.shutters ? (paint.shutters ? paint : pick(around, id, 16, e => e.shutters))?.shutters ?? null : null;
   // The build. A second donor keeps a street from repeating whole houses; one whose front was fitted, as a style noted without
   // its openings often says stoop for want of anything better.
-  const build = pick(around, id, 2, e => e.fitted || e.porch === 'recessed') ?? paint, two = s.height >= 5, big = s.area > 600;
-  const busy = b.poly.length > 9 || s.area > 340 || two && s.area > 220; // many walls already: fewer openings keep the mesh in budget
-  // Dormers sit on a steep roof that slopes towards the street, so only homes with such a roof lend them.
-  const dormers = streetSlope(b, s) ? clamp(pick(around, id, 14, e => e.slope && e.dormers !== undefined)?.dormers ?? 0, 0, 3) : 0;
+  out.porch = h.full ? 'full' : h.portico ? 'portico' : h.recessed ? 'recessed' : 'stoop';
+  const build = pick(around, id, 2, e => e.fitted && (e.porch === out.porch || h.recessed)) ?? paint, two = s.height >= 5;
+  const dormers = h.dormers ? clamp(pick(around, id, 14, e => e.slope && e.dormers > 0)?.dormers ?? 1, 1, 3) : 0;
   out.form = s.trailer && build.form === 'mobile' ? 'mobile' : two ? 'two-storey' : build.form === 'duplex' && s.wide > 13 ? 'duplex'
     : dormers ? 'one-and-half' : build.form === 'bungalow' || (!build.form || build.form === 'one-and-half') && s.rise >= 2.6 ? 'bungalow' : 'ranch';
-  // Ten or more corners under one roof, or two large storeys, leave few triangles to spare; the first none for a full porch.
-  const cornered = b.poly.length > 9 && b.roofParts?.length === 1, intricate = cornered || busy && two, narrow = big || cornered;
-  out.porch = build.porch === 'full' && narrow ? 'portico' : build.porch ?? 'stoop';
-  if (intricate || b.poly.length > 9 && out.porch === 'full') out.shutters = out.wall2 = null;
+  if (intricate) out.wall2 = null;
   out.dormers = { count: dormers, style: 'gable' };
   out.frontGable = false;
   out.bay = 'none';
-  out.chimney = build.chimney ?? pick(around, id, 3, e => e.chimney)?.chimney ?? 'none';
+  const stack = e => e.chimney && e.chimney !== 'none';
+  out.chimney = h.chimney ? (stack(build) ? build : pick(around, id, 3, stack))?.chimney ?? 'brick' : 'none';
   const flue = chance(id, 4);
   out.chimneySide = flue < .9 ? 'centre' : flue < .95 ? 'left' : 'right';
-  out.door = paint.door ?? pick(around, id, 5, e => e.door)?.door ?? '#eeeeea';
+  const door = e => e.door && white(e.door) === Boolean(h.whiteDoor);
+  out.door = (door(paint) ? paint : pick(around, id, 5, door))?.door ?? '#eeeeea';
 
-  // Garage: the drive in the aerial photo says whether and where; neighbours decide only where trees hide it.
-  const drive = drives().get(id), room = s.wide > 6.5 && !big && out.form !== 'mobile';
-  const wants = drive === undefined ? false : drive >= 0 ? true : !intricate && (pick(around, id, 6, e => e.garage != null)?.garage ?? 0) > 0;
   out.garage = { type: 'none', doors: 0, wide: false, side: 'right', faces: 'street', colour: '#eeeeea' };
   if (b.style?.garage) out.garage = b.style.garage; // it agrees with a mapped drive
-  else if (wants && room) {
-    const like = build.garage > 0 ? build : pick(around, id, 7, e => e.garage > 0), width = like?.garage ?? 4.9, at = drive >= 0 ? drive : chance(id, 8) < .5 ? 1 : 8;
+  else if (h.garage) {
+    const like = build.garage > 0 ? build : pick(around, id, 7, e => e.garage > 0), width = like?.garage ?? 4.9, at = h.drive >= 0 ? h.drive : chance(id, 8) < .5 ? 1 : 8;
     const pair = width >= 4.3 && s.wide > 9.5;
     out.garage = { type: 'attached', doors: width >= 6.9 && s.wide > 16 ? 3 : pair && (like?.garageDoors ?? 1) > 1 ? 2 : 1,
       wide: pair && !((like?.garageDoors ?? 1) === 2 && width < 5.8), side: at === 11 || at < 4 ? 'left' : at > 5 ? 'right' : 'centre', faces: at > 10 ? 'side' : 'street',
       colour: like?.garageColour ?? '#eeeeea' };
   }
-  const entry = build.entry ?? pick(around, id, 10, e => e.entry != null)?.entry ?? .5;
+  const entry = build.entry ?? pick(around, id, 10, e => lend(e).entry != null)?.entry ?? .5;
   out.doorPos = intricate ? 'centre' : entry < .32 ? 'left' : entry > .68 ? 'right' : 'centre';
-  const glass = build.windows && build.lights > 0 ? build : pick(around, id, 11, e => e.windows && e.lights > 0);
+  const glass = build.windows && build.lights > 0 ? build : pick(around, id, 11, e => lend(e).windows && e.lights > 0);
   // 'bay' without a bay keeps the ordinary 1.1 m sash. Walls just tall enough for two floors take the shorter one.
   out.windows = two && s.height < 5.35 ? 'small' : glass?.windows === 'plain' || !glass ? 'bay'
     : glass.windows === 'tall' && out.form === 'ranch' ? 'bay' : glass.windows;
   const free = s.wide - (out.garage.type === 'attached' ? out.garage.wide ? 6.4 : 3.5 : 0);
-  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, big || intricate || busy && out.porch === 'full' ? 2 : busy ? 3 : 6);
+  out.frontWindows = clamp(Math.round((glass?.lights ?? .22) * free), 1, big || intricate || busy && out.porch === 'full' ? 2 : busy ? 3 : out.shutters && out.porch === 'full' ? 4 : 6);
   if (two) out.upperWindows = clamp(Math.round(.2 * s.wide), 1, busy ? 2 : 4);
-  if (b.roof !== 'flat' && (out.form === 'mobile' || out.wall === 'metal' && paint.metalRoof || chance(id, 12) < metalRoof(around, b.style?.roofColour, .13))) out.roofMaterial = 'metal';
+  if (b.roof !== 'flat') out.roofMaterial = h.metal ? 'metal' : 'shingle';
   return out;
 }
 
@@ -285,11 +457,12 @@ function likelyHall(b, s, town) {
   }
   const lead = campus.reduce((a, o) => shapeOf(o).area > shapeOf(a).area ? o : a), names = new Set(campus.map(o => o.name).filter(Boolean)), given = WALLS[b.style?.wall];
   town.around(HALL, s); // sorts the matched buildings, if nothing has yet
-  const kin = town.all[HALL].filter(e => e.hall === hall(b) && e.area > 200), same = kin.filter(e => e.wall === given), like = same.length ? same : kin;
+  const kin = town.all[HALL].filter(e => hall(e.b) === hall(b) && e.area > 200), same = kin.filter(e => e.wall === given), like = same.length ? same : kin;
   if (!like.length) return null;
-  const at = shapeOf(lead), weights = like.map(e => (names.has(e.name) || Math.hypot(e.x - at.x, e.z - at.z) < 150 ? 25 : 1) / (1 + ((e.size - at.size) / .4) ** 4));
+  const at = shapeOf(lead), weights = like.map(e => (names.has(e.b.name) || Math.hypot(e.x - at.x, e.z - at.z) < 150 ? 25 : 1) / (1 + ((e.size - at.size) / .4) ** 4));
   let left = chance(lead.id, 1) * weights.reduce((a, w) => a + w, 0), donor = like.at(-1);
   for (let i = 0; i < like.length; i++) if ((left -= weights[i]) < 0) { donor = like[i]; break; }
+  lend(donor);
   const out = { wall: donor.wall, wallColour: donor.wallColour, trim: donor.trim, wall2: null };
   if (b.roof !== 'flat' && s.area <= 600) out.roofMaterial = chance(lead.id, 12) < metalRoof({ near: [], weights: [] }, b.style?.roofColour, .25) ? 'metal' : 'shingle';
   return out;
@@ -306,7 +479,7 @@ function likelyOutbuilding(b, s, town, kind) {
   out.garage = { type: 'none', doors: 0, colour: donor.garageColour ?? '#eeeeea' };
   // Four in ten matched garages wear the paint of the house they serve.
   if (donor.wall === 'siding' && chance(id, 13) < .4) {
-    const { houses, corners } = town;
+    const { houses } = town, corners = town.corners ??= houses.flatMap(b => b.poly[0]);
     let nearest = -1, best = 36 * 36;
     for (let i = 0; i < houses.length; i++) {
       const dx = corners[2 * i] - s.x, dz = corners[2 * i + 1] - s.z, d = dx * dx + dz * dz;
@@ -318,14 +491,15 @@ function likelyOutbuilding(b, s, town, kind) {
   return out;
 }
 
-/** One unseen building's finish, worked out on first use and then kept. */
+/** One unseen building's finish, worked out on first use and then kept. A home comes with the traits it was allotted. */
 class Likely {
-  #building; #town; #style;
-  constructor(building, town) { this.#building = building; this.#town = town; }
+  #building; #town; #home; #style;
+  constructor(building, town, home) { this.#building = building; this.#town = town; this.#home = home; }
   get style() {
     if (this.#style === undefined) {
-      const b = this.#building, kind = POOL[b.kind], s = shapeOf(b);
-      this.#style = kind === HOUSE ? likelyHome(b, s, this.#town) : kind === HALL ? likelyHall(b, s, this.#town) : likelyOutbuilding(b, s, this.#town, kind);
+      const b = this.#building, kind = POOL[b.kind], s = this.#home?.s ?? shapeOf(b);
+      this.#style = kind === HOUSE ? likelyHome(this.#home, this.#town) : kind === HALL ? likelyHall(b, s, this.#town) : likelyOutbuilding(b, s, this.#town, kind);
+      this.#home = null;
     }
     return this.#style;
   }
@@ -342,18 +516,25 @@ export function likelyStyles(course) {
     else if (unseen(b)) guesses.push(b);
   }
   if (!town.seen.length) return 0;
+  const homes = [];
   for (const b of guesses) {
     if (guessed(b)) b.style = withoutGuesses(b);
-    b.likely = new Likely(b, town);
+    const home = b.kind === 'house' ? unseenHome(b) : null;
+    if (home) homes.push(home);
+    b.likely = new Likely(b, town, home);
   }
+  town.allot(homes);
   return guesses.length;
 }
 
 // Attached garages read from the drives in the aerial photos (0.33 m a pixel) by tools/golf/driveways.py, which rebuilds
 // this table. Trained on the photo-matched homes, it tells garage or none rightly for 81 percent of held-out homes and
 // the garage's place for 81. Each entry is a letter and the step from the last building id in base 36: A to J, the garage's
-// place along the front in tenths from the viewer's left; K, hidden by trees or no road in front, so the neighbours decide;
-// L and M, a garage in the left or right side wall, each confirmed by eye. A house not listed shows no drive to its front wall.
+// place along the front in tenths from the viewer's left; K, hidden by trees or no road in front, so the neighbours
+// decide; L and M, a garage in the left or right side wall, each confirmed by eye. A house not listed shows no drive to its front.
+// The reading misses 41 percent of the garages on held-out homes, and rightly sees none on 90 percent of homes without one, so
+// a home not listed has .46 of the usual odds of a garage. driveways.py prints that figure.
+const UNPAVED = .46;
 let table = null;
 function drives() {
   if (table) return table;

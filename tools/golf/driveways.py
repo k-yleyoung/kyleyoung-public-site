@@ -206,6 +206,9 @@ def main():
     y = np.array([face(i) == 'front' for i in known]); q = np.array([front[i] for i in known])
     print(f'{len(H)} houses, {len(C)} with a clear front yard, {len(known)} of them photo-matched')
     print(f'front garage or not: {((q > .5) == y).mean():.1%} right (always "none": {1 - y.mean():.1%})')
+    has = np.array([face(i) != 'none' for i in known]); blank = q <= .5
+    print(f'no drive seen: {blank[has].mean():.0%} of homes with a garage, {blank[~has].mean():.0%} of those without, '
+          f'so the odds of one there are {blank[has].mean() / blank[~has].mean():.2f} of the usual (UNPAVED in neighbour-style.js)')
     off = np.array([abs(place(i) - H[i]['garage']['u']) * (H[i]['u1'] - H[i]['u0']) for i in known if face(i) == 'front'])
     print(f'its place along the front: {(off < 2.5).mean():.1%} within 2.5 m')
     truth = np.array([[face(i) == 'left', face(i) == 'right'] for i in known]).ravel(); score = np.concatenate([side[i] for i in known])
