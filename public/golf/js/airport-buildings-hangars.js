@@ -323,25 +323,6 @@ function officeWing(g, b, side) {
   g.box(side * (w / 2 + 0.9), 0.91, d / 2 - 18.6, 0.7, 0.02, 0.7, hex(0x2e3032), '');
 }
 
-/** Small airport tug / tractor (generic). */
-export function tug(g, x, z, yaw = 0) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  const P = (u, v) => [x + c * u + s * v, z - s * u + c * v];
-  const yellow = hex(0xd9a419);
-  g.finish(0, 0.45, 0.35);
-  const body = P(0, 0);
-  g.turnedBox(body[0], 0.55, body[1], 1.1, 0.5, 2.0, yaw, yellow);
-  const hood = P(0, 0.55);
-  g.turnedBox(hood[0], 0.9, hood[1], 0.9, 0.35, 0.8, yaw, yellow);
-  const seat = P(0, -0.45);
-  g.turnedBox(seat[0], 0.95, seat[1], 0.5, 0.35, 0.45, yaw, RUBBER);
-  g.finish(0, 0.2, 0.1);
-  for (const [u, v] of [[-0.62, 0.65], [0.62, 0.65], [-0.62, -0.65], [0.62, -0.65]]) {
-    const p = P(u, v);
-    g.rod([p[0] - c * 0.12, 0.28, p[1] + s * 0.12], [p[0] + c * 0.12, 0.28, p[1] - s * 0.12], 0.28, 0.28, RUBBER, 8);
-  }
-}
-
 /** Arched (barrel-roof) hangar: low side walls, segmental arch, end walls with sliding doors on the front. */
 export function archHangar(g, b, lod) {
   const w = b.width, d = b.depth, E = b.eave, R = b.ridge;

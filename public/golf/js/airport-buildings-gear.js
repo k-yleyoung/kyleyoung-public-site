@@ -3,7 +3,6 @@
 // solid in the same box. Everything generic, no maker's marks. Pure geometry on Geo writers.
 import { hex, tint, yawFor } from './airport-buildings-geo.js';
 import { GEAR } from './airport-buildings-data.js';
-import { tug } from './airport-buildings-hangars.js';
 import { fitting, utilityTractor } from './airport-buildings-interiors.js';
 
 const WOOD = -7;
@@ -66,8 +65,28 @@ const DRAW = {
     for (const s of [-1, 1]) g.quad([s > 0 ? 0.02 : -w / 2, h, -d / 2], [s > 0 ? w / 2 : -0.02, h, -d / 2], [s > 0 ? w / 2 : -0.02, h - 0.16, d / 2 + 0.05], [s > 0 ? 0.02 : -w / 2, h - 0.16, d / 2 + 0.05], hex(0x24282a), [0, 1, 0]);
     for (const s of [-1, 1]) g.quad([s * w / 2, h - 0.18, -d / 2], [s * w / 2, h, -d / 2], [s * w / 2, h - 0.16, d / 2], [s * w / 2, h - 0.18, d / 2], body, [s, 0, 0]);
   },
+  // Tow tractor, nose to +z: ballasted steel body, sloping bonnet with a grille, open seat behind the wheel.
   tug(g) {
-    tug(g, 0, 0, 0);
+    const paint = YELLOW, dark = hex(0x2b2d2f);
+    g.finish(0, 0.4, 0.3).prism([[-0.98, 0.26], [1.0, 0.26], [1.04, 0.34], [1.04, 0.62], [0.98, 0.84], [0.22, 0.93], [0.16, 0.6], [-0.36, 0.56], [-0.46, 0.8], [-0.98, 0.76]], -0.42, 0.42, paint, false);
+    // The sides as two convex plates each: bonnet, and the low body behind it.
+    for (const s of [-1, 1]) {
+      const x = s * 0.42, n = [s, 0, 0];
+      g.quad([x, 0.26, 0.16], [x, 0.34, 1.04], [x, 0.62, 1.04], [x, 0.6, 0.16], paint, n).quad([x, 0.6, 0.16], [x, 0.62, 1.04], [x, 0.84, 0.98], [x, 0.93, 0.22], paint, n);
+      g.quad([x, 0.26, -0.98], [x, 0.26, 0.16], [x, 0.6, 0.16], [x, 0.56, -0.36], paint, n).quad([x, 0.26, -0.98], [x, 0.56, -0.36], [x, 0.8, -0.46], [x, 0.76, -0.98], paint, n);
+      // Mudguards with a non-slip step between them.
+      g.box(s * 0.56, 0.62, -0.62, 0.28, 0.04, 0.74, paint, '').box(s * 0.56, 0.62, 0.68, 0.28, 0.04, 0.62, paint, '').box(s * 0.53, 0.3, 0.02, 0.22, 0.05, 0.62, dark, '');
+    }
+    g.finish(0, 0.35, 0.1).box(0, 0.5, 1.05, 0.56, 0.26, 0.03, dark, 'k').box(0, 0.34, 1.07, 1.02, 0.12, 0.06, dark, '').box(0, 0.4, -1.02, 0.7, 0.2, 0.08, dark, '');
+    g.box(0, 0.66, -0.2, 0.46, 0.1, 0.42, RUBBER, '').box(0, 0.9, -0.43, 0.44, 0.38, 0.08, RUBBER, '');
+    g.rod([0, 0.86, 0.2], [0, 1.08, 0.04], 0.022, 0.022, dark, 5).rod([0, 1.075, 0.045], [0, 1.1, 0.03], 0.19, 0.19, dark, 10);
+    g.finish(0, 0.9, 0.05);
+    for (const s of [-1, 1]) g.rod([s * 0.32, 0.72, 0.99], [s * 0.32, 0.72, 1.05], 0.07, 0.07, hex(0xdfe3e2), 8);
+    g.finish(0, 0.4, 0.4).rod([0.3, 0.88, 0.5], [0.3, 1.16, 0.46], 0.025, 0.025, GREY, 6);
+    for (const x of [-0.56, 0.56]) {
+      wheel(g, x, -0.62, 0.3, 0.2);
+      wheel(g, x, 0.68, 0.26, 0.17);
+    }
     // Tow bar hooked on behind.
     g.finish(0, 0.45, 0.25).rod([0, 0.34, -1.0], [0, 0.12, -2.7], 0.03, 0.03, RED, 6).rod([-0.28, 0.12, -2.95], [0, 0.12, -2.7], 0.022, 0.022, RED, 5).rod([0.28, 0.12, -2.95], [0, 0.12, -2.7], 0.022, 0.022, RED, 5);
     wheel(g, 0.13, -2.2, 0.11, 0.05);
