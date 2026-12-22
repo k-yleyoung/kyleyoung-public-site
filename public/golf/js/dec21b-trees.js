@@ -532,6 +532,11 @@ export const FALSE_TREES = [
   ["Smith St", [848], [
     [-75.5,3240.5,6.68,2,1],
   ]],
+  // Round five: the garage door of the Strand, the porch on Jackson Street and the drive on Dickinson Street are clear.
+  ["Strand garage", [4608], [[161.5,1897.5,6.6,1.5]]],
+  ["Jackson St porch", [4562], [[-331.5,1760.5,15.31,5,1]]],
+  ["Dickinson St drive", [4601], [[-426.5,1913.5,4.66,4.1]]],
+  ["Asher St front yards", [2000], [[361.5,2528.5,4.16,1.5], [365.5,2511.5,4.78,2]]],
 ];
 
 /** Drawn as conifers; the photos show a broadleaf tree of that size on that spot. */
@@ -852,12 +857,34 @@ export const REFITTED_TREES = [
   [2954, [1170.5,2005.5,12.37,4.5], [1170.5,2005.5,12,3.8,1], 'red-cedar'],
   [272, [-155.5,-357.5,12.07,3], [-155.5,-357.5,11,2.6,1], 'pine'],
   [212, [399.5,1792.5,8.56,1.5,1], [403.5,1792.4,4.3,2.6]],
+  [4605, [-1097.5,1741.5,5.13,2.5], [-1097.5,1741.5,6,3.2], 'crabapple'], // the huge bush on the Sunset Avenue bend: SHRUB_CROWNS
 ];
 
 /** Real trees the survey has no return for: [photos, row, species]. */
 export const MISSED_TREES = [
   [[3220, 3221, 3864], [179.5, -382.9, 4.3, 1.4, 1], 'spruce'], // the west end of the Dale Drive evergreens (dale-junction.js)
   [[3220, 3221, 3864], [172.7, -382.6, 4, 1.3, 1], 'spruce'],
+  [[4622, 4623], [137, 1596.5, 4.3, .8, 0], 'callery-pear'], // by the corner of the blue shopfront
+];
+
+/** Crowns that reach the grass: a treeCrownProfiles row [x, z, height, radius, major, minor, angle, base, colour] for a tree above. */
+export const SHRUB_CROWNS = [[-1097.5, 1741.5, 6, 3.2, 3.3, 3, 20, .12, 0x3f5f2f]];
+
+/**
+ * Downtown sidewalk trees that other modules placed: the photos show columnar pears, narrow and pointed on a short
+ * clear stem. [photos, the spot they were placed on, the tree that stands there]
+ */
+export const STREET_PEARS = [
+  [[4542], [136.84, 1660.1], [136.84, 1660.1, 5.5, 1.05, 0]],
+  [[4541, 4542], [137.02, 1685.5], [137, 1682.3, 6.4, 1.05, 0]],
+  [[4541], [137.08, 1704], [137, 1695.3, 5.9, 1.05, 0]],
+  [[4620], [160.62, 1590.2], [159.6, 1585.4, 7.8, 1.8, 0]],
+  [[4621], [159.47, 1603.09], [159.47, 1603.09, 7.6, 1.35, 0]],
+  [[2174], [228.6, 1635.27], [228.6, 1635.27, 5.21, 1.37, 0]],
+  // The rest of the same planting, in no photo: size as placed.
+  [[], [159.23, 1566.29], [159.23, 1566.29, 6.47, 1.61, 0]],
+  [[], [137.16, 1565.27], [137.16, 1565.27, 4.47, 1.04, 0]],
+  [[], [135.35, 1628.48], [135.35, 1628.48, 5.43, 1.42, 0]],
 ];
 
 /**
@@ -915,8 +942,9 @@ const SURVEY_IDS = 0x40000000; // ids from here on belong to trees that were pla
 const onGrid = v => Math.abs(v % 1) === 0.5; // the survey's returns sit at the middle of 1 m cells
 
 /** Add the corrections to an assembled city's tree lists. Safe to call twice. */
-export function correctPhotoTrees(course, corrections = TREE_CORRECTIONS, missed = MISSED_TREES) {
+export function correctPhotoTrees(course, corrections = TREE_CORRECTIONS, missed = MISSED_TREES, pears = STREET_PEARS) {
   if (!isCity(course)) return;
+  plantStreetPears(course, pears);
   const have = course.photoTreeExclusions ?? [], settled = new Set(have.map(spot));
   const due = corrections.filter(c => !settled.has(spot(c.from)));
   const planted = new Set((course.photoTrees ?? []).map(spot));
@@ -925,9 +953,25 @@ export function correctPhotoTrees(course, corrections = TREE_CORRECTIONS, missed
     ...missed.map(([, to, species]) => ({ to, species })).filter(c => !planted.has(spot(c.to))),
   ];
   if (!due.length && !added.length) return;
+  const shrubs = SHRUB_CROWNS.filter(row => added.some(c => spot(c.to) === spot(row)));
+  if (shrubs.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...shrubs];
   course.photoTreeExclusions = [...have, ...due.map(c => c.from)];
   course.photoTrees = [...(course.photoTrees ?? []), ...added.map(c => c.to)];
   course.treeSpecies = [...(course.treeSpecies ?? []), ...added.filter(c => c.species).map(c => [c.to[0], c.to[1], c.species])];
+}
+
+/** Swap each pear into the slot of the tree it replaces: a slot is a source id, and the ids pick the other trees' species. */
+function plantStreetPears(course, pears) {
+  const hinted = new Set((course.treeSpecies ?? []).map(spot)), trees = [...(course.photoTrees ?? [])], hints = [];
+  for (const [, at, to] of pears) {
+    const slot = hinted.has(spot(to)) ? -1 : trees.findIndex(t => spot(t) === spot(at));
+    if (slot < 0) continue;
+    trees[slot] = to;
+    hints.push([to[0], to[1], 'callery-pear']);
+  }
+  if (!hints.length) return;
+  course.photoTrees = trees;
+  course.treeSpecies = [...(course.treeSpecies ?? []), ...hints];
 }
 
 /** 0..1 from a survey spot; the same tree gets the same answer in every load. */

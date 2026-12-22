@@ -27,7 +27,7 @@ const FLAG = { conifer: 1, redbud: 2, crabapple: 4, keeps: 8 };
 // fairly deep green, (92, 107, 72) sRGB on average, yellow-green only on sunlit tops.
 // Broadleaves gain most red and blue, so their shade reads green rather than blue-green
 // and their sun not acid yellow; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [1.78, 1.24, 1.9], conifer: [1.44, 1.15, 1.56] };
+export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56] };
 export function leafAlbedo(colour, conifer = false) {
   const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;
@@ -135,7 +135,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const baseFraction = species.base * (.82 + .36 * r());
       const crownH = fit ? h - fit.base
         : conifer ? h * (1 - baseFraction) : THREE.MathUtils.clamp(h * (1 - baseFraction), Math.min(2.2, h * .8), h - .9);
-      const radius = conifer ? Math.min(cr, h * (species.envelope === 'column' ? .2 : .3)) : cr * 1.05;
+      const radius = conifer ? Math.min(cr, h * (species.envelope === 'column' ? .2 : .3)) : cr;
       const rotation = new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283);
       const crownRotation = fit ? new THREE.Quaternion().setFromAxisAngle(up, fit.angle) : rotation;
       const rx = fit?.major ?? radius * (.9 + r() * .2);
@@ -158,7 +158,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       bark.b *= .95; // weathered grey-brown, never pink or purple
       const timing = THREE.MathUtils.clamp(species.turn + (r() - .5) * .5, 0, 1);
       const flags = (conifer ? FLAG.conifer : 0) + (species.id === 'redbud' ? FLAG.redbud : 0)
-        + (species.id === 'crabapple' ? FLAG.crabapple : 0) + (species.retain > 0 && !conifer ? FLAG.keeps : 0);
+        + (species.id === 'crabapple' ? FLAG.crabapple : 0) + (species.id === 'callery-pear' ? FLAG.redbud + FLAG.crabapple : 0) + (species.retain > 0 && !conifer ? FLAG.keeps : 0);
       const bounds = crownBounds[s].clone().applyMatrix4(crown);
       bounds.union(trunkSphere.copy(trunkGeo.boundingSphere).applyMatrix4(trunk));
       bounds.radius += 0.4; // The vertex shader sways branches in a gust.

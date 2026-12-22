@@ -7,18 +7,19 @@ import { SURFACE } from '../../public/golf/js/config.js';
 
 const { loadCityWorld } = await import('../../public/golf/js/world.js');
 const {
-  correctPhotoTrees, settleUnseenConifers, TREE_CORRECTIONS, FALSE_TREES, BROADLEAF_TREES, REFITTED_TREES, MISSED_TREES, CONIFER_SHARE, KEPT_CONIFERS,
+  correctPhotoTrees, settleUnseenConifers, TREE_CORRECTIONS, FALSE_TREES, BROADLEAF_TREES, REFITTED_TREES, MISSED_TREES, STREET_PEARS, CONIFER_SHARE, KEPT_CONIFERS,
 } = await import('../../public/golf/js/dec21b-trees.js');
 const { treeResolver } = await import('../../public/golf/js/veg-trees.js');
 const { SPECIES } = await import('../../public/golf/js/veg-species.js');
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const city = () => loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
 
-const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), share = { ...CONIFER_SHARE };
+const all = TREE_CORRECTIONS.splice(0), unscanned = MISSED_TREES.splice(0), pears = STREET_PEARS.splice(0), share = { ...CONIFER_SHARE };
 Object.assign(CONIFER_SHARE, { small: 1, large: 1 });
 const before = await city();
 TREE_CORRECTIONS.push(...all);
 MISSED_TREES.push(...unscanned);
+STREET_PEARS.push(...pears);
 Object.assign(CONIFER_SHARE, share);
 const after = await city();
 
@@ -65,9 +66,11 @@ const settled = new Set(Object.values(KEPT_CONIFERS).flat().concat(before.course
 const unseen = t => t.row[4] === 1 && t.id < 0x40000000 && t.row.slice(0, 2).every(v => Math.abs(v % 1) === .5) && !settled.has(spot(...t.row));
 
 test('only the listed trees and unseen conifers change: the rest keep their record, order, source id and species', () => {
-  const gone = new Set(due.map(c => matches(oldAt, c.from)[0].i));
-  const fresh = new Set(planted.map(c => matches(nowAt, c.to)[0]?.i));
-  assert.equal(fresh.size, planted.length);
+  const placed = STREET_PEARS.map(([, at, to]) => ({ was: oldAt.get(spot(...at))[0], is: matches(nowAt, to)[0] }));
+  for (const { was, is } of placed) assert.equal(is.id, was.id, 'a pear takes over the id of the tree it replaces');
+  const gone = new Set([...due.map(c => matches(oldAt, c.from)[0].i), ...placed.map(p => p.was.i)]);
+  const fresh = new Set([...planted.map(c => matches(nowAt, c.to)[0]?.i), ...placed.map(p => p.is.i)]);
+  assert.equal(fresh.size, planted.length + placed.length);
   assert.ok(!fresh.has(undefined));
   const was = treeResolver(before), is = treeResolver(after);
   const kept = old.filter(t => !gone.has(t.i)), left = now.filter(t => !fresh.has(t.i));
@@ -105,6 +108,10 @@ test('collision loses the false trees and gains the corrected ones, clear of wal
     assert.notEqual(after.streetSurfaceAt(to[0], to[1]), SURFACE.ROAD, String(to));
   }
   for (const [, to] of MISSED_TREES) assert.equal(after.treesNear(to[0], to[1], .05).length, 1, String(to));
+  for (const [, , to] of STREET_PEARS) {
+    assert.equal(after.treesNear(to[0], to[1], .05).length, 1, String(to));
+    assert.ok(!after.buildingAt(to[0], to[1]) && after.streetSurfaceAt(to[0], to[1]) !== SURFACE.ROAD, to + ' stands on the sidewalk');
+  }
 });
 
 test('the renderer draws the photographed type', () => {
@@ -114,6 +121,7 @@ test('the renderer draws the photographed type', () => {
     assert.equal(conifers.has(id), to[4] === 1, to + ' ' + id);
     if (species) assert.equal(id, species, String(to));
   }
+  for (const [, , to] of STREET_PEARS) assert.equal(SPECIES[resolve(matches(nowAt, to)[0].i).species].id, 'callery-pear', String(to));
 });
 
 test('a second call changes nothing, and other maps and trees already settled are left alone', () => {

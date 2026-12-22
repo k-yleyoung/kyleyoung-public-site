@@ -1,7 +1,8 @@
-// Procedural species trees: a branch skeleton, leaf clusters on the outer shell of
-// each limb's sub-crown, and three levels of detail built from the same skeleton:
-//   near  limbs, sub-branches and crossed alpha-tested spray cards
-//   mid   leaders, limbs and a few large clump cards per sub-crown
+// Procedural species trees: leaders, limbs, branches and twigs, leaf sprays gathered on
+// separate sub-crowns with sky between them, and three levels of detail built from the
+// same skeleton:
+//   near  limbs, branches, twigs and alpha-tested sprays of many small leaves
+//   mid   leaders, a dark core and a few larger clump cards on the same sub-crowns
 //   far   side and top impostors painted from the same clusters (veg-tree-impostors.js)
 // Crowns live in a unit box (x, z in -1..1 at the widest, y -1..1). The instance
 // matrix stretches that box to the surveyed crown, so a fitted ellipse is exact.
@@ -141,7 +142,8 @@ function painter(data) {
 
 // One spray in its own frame: x across (-.5..5), y from the twig base (0) to the tip (1).
 // `map` turns frame points into atlas pixels and `map.angle` frame angles into atlas angles.
-function paintSpray(paint, type, random, map, px, clip) {
+// `grow` enlarges the leaves alone: the clump cells stand for the same leaves seen smaller.
+function paintSpray(paint, type, random, map, px, clip, grow = 1) {
   // Atlas y grows downward, so "up" in the spray frame is -pi/2 there.
   const up = -Math.PI / 2 + map.angle;
   const leaf = (x, y, angle, length, width, shape, id, light) => {
@@ -201,56 +203,61 @@ function paintSpray(paint, type, random, map, px, clip) {
     return;
   }
 
+  // A branchlet about 1.3 m long: a main twig, side shoots alternating along it and small
+  // leaves on both sides of every shoot, 8-14 cm at that size, with the sky between shoots.
   const spec = {
-    lobed: { shoots: 10, per: 3, size: [46, 44], shape: 'lobed' },
-    oak: { shoots: 10, per: 3, size: [54, 23], shape: 'oak' },
-    small: { shoots: 12, per: 4, size: [31, 15], shape: 'small' },
-    broad: { shoots: 8, per: 2, size: [56, 52], shape: 'broad' },
-    pinnate: { shoots: 7, per: 1, size: [0, 0], shape: 'leaflet' },
+    lobed: { shoots: 12, leaves: 11, size: [18, 17], shape: 'lobed' },
+    oak: { shoots: 12, leaves: 10, size: [24, 9.6], shape: 'oak' },
+    small: { shoots: 13, leaves: 14, size: [16, 6], shape: 'small' },
+    broad: { shoots: 10, leaves: 8, size: [22, 21], shape: 'broad' },
+    pinnate: { shoots: 9, leaves: 4, size: [14, 4], shape: 'leaflet' },
   }[type];
-  twig(0, 0, .04, .82, 2.2);
+  const [length, width] = spec.size.map(v => v * grow);
+  const bend = .05 * (random() - .5);
+  const stem = (t) => [bend * Math.sin(t * Math.PI) + .05 * t, .9 * t];
+  const mid = stem(.5), tip = stem(1);
+  twig(0, 0, mid[0], mid[1], 2.1);
+  twig(mid[0], mid[1], tip[0], tip[1], 1.4);
+  const shoots = [];
   for (let k = 0; k < spec.shoots; k++) {
-    const t = (k + .5) / spec.shoots;
-    const side = k % 2 ? 1 : -1;
-    const y = .06 + .72 * t;
-    // Shoots fan out into an oval spray, longest in the middle.
-    const reach = (.07 + .2 * Math.sin(Math.PI * Math.min(1, t * 1.08))) * (.85 + .3 * random()) * (type === 'broad' ? .8 : 1);
-    const sx = .03 * t + side * reach, sy = Math.min(.78, y + reach * (.45 + .35 * random()));
-    twig(.03 * t, y, sx, sy, 1);
-    const along = angleOf(.03 * t, y, sx, sy);
-    const id = random();
-    const light = .5 + .3 * random();
+    const t = (k + .35 + .4 * random()) / spec.shoots, side = k % 2 ? 1 : -1;
+    // Longest below the middle, so the spray is a broad oval with an uneven edge.
+    const reach = (.17 + .27 * Math.sin(Math.PI * Math.min(1, .16 + t * .86))) * (.72 + .5 * random());
+    const rise = .55 + .55 * random();
+    const [x, y] = stem(t);
+    shoots.push([x, y, x + side * reach * Math.cos(rise), Math.min(.93, y + reach * Math.sin(rise)), .14 + .72 * random()]);
+  }
+  shoots.push([mid[0], mid[1], tip[0], Math.min(.95, tip[1] + .03), .62]);
+  for (const [x0, y0, x1, y1] of shoots) twig(x0, y0, x1, y1, .95);
+  for (const [x0, y0, x1, y1, light] of shoots) {
+    const along = angleOf(x0, y0, x1, y1), id = random();
     if (type === 'pinnate') {
-      // A rachis with paired leaflets: ash, walnut and the fine locust fronds.
-      const length = (.26 + .08 * random()) * px * (CELL - 22);
-      const [ax, ay] = map(sx, sy);
-      const bx = ax + Math.cos(along) * length, by = ay + Math.sin(along) * length;
-      paint.line(ax, ay, bx, by, .7 * px + .25, .3, clip, .3);
-      const dir = Math.atan2(by - ay, bx - ax);
-      const pairs = 7;
-      for (let j = 0; j < pairs; j++) {
-        const f = .12 + .85 * j / pairs;
-        const qx = ax + (bx - ax) * f, qy = ay + (by - ay) * f;
-        for (const s of [-1, 1]) {
-          paint.blade(qx, qy, dir + s * (1 + .25 * random()), (17 + 6 * random()) * px, 6.5 * px, 'leaflet',
-            Math.min(1, id + .05 * random()), light + .08 * (random() - .5), clip);
+      // Compound leaves: a rachis with paired leaflets (ash, walnut, the locust's fine fronds).
+      for (let j = 0; j < spec.leaves; j++) {
+        const f = .3 + .7 * (j + random() * .5) / (spec.leaves - .5), s = j % 2 ? 1 : -1;
+        const [ax, ay] = map(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
+        const dir = along + (j === spec.leaves - 1 ? (random() - .5) * .4 : s * (.6 + .5 * random()));
+        const reach = (44 + 14 * random()) * px * Math.min(grow, 1.2), bx = ax + Math.cos(dir) * reach, by = ay + Math.sin(dir) * reach;
+        paint.line(ax, ay, bx, by, .5 * px + .15, .3, clip, .3);
+        const lit = light + .24 * (random() - .3), leafId = random();
+        for (let q = 0; q < 6; q++) {
+          const g = .16 + .84 * q / 6;
+          for (const r of [-1, 1]) paint.blade(ax + (bx - ax) * g, ay + (by - ay) * g, dir + r * (.95 + .3 * random()),
+            length * px * (.85 + .3 * random()), width * px, 'leaflet', leafId, lit + .1 * (random() - .5), clip);
         }
+        paint.blade(bx, by, dir, length * px, width * px, 'leaflet', leafId, lit, clip);
       }
-      paint.blade(bx, by, dir, 18 * px, 6.5 * px, 'leaflet', id, light, clip);
       continue;
     }
-    for (let j = 0; j < spec.per; j++) {
-      const f = 1 - j * .28;
-      const lx = .03 * t + (sx - .03 * t) * f, ly = y + (sy - y) * f;
-      const grow = (.8 + .35 * random()) * (1 - .12 * j);
-      const angle = along + (j ? side * (.6 + .5 * random()) : (random() - .5) * .5);
-      leaf(lx, ly, angle, spec.size[0] * grow, spec.size[1] * grow, spec.shape, j ? random() : id, light + .1 * (random() - .5));
+    const n = Math.max(3, Math.round(spec.leaves * (.4 + 1.9 * Math.hypot(x1 - x0, y1 - y0))));
+    for (let j = 0; j <= n; j++) {
+      const f = .18 + .82 * j / n, s = j % 2 ? 1 : -1;
+      const x = x0 + (x1 - x0) * f + .03 * (random() - .5), y = y0 + (y1 - y0) * f + .03 * (random() - .5);
+      // Leaves stand off the shoot at every angle, some hanging back, and catch the light unevenly.
+      const angle = along + (j === n ? (random() - .5) * .5 : s * (.55 + 1.1 * random()));
+      const scale = .72 + .5 * random();
+      leaf(x, y, angle, length * scale, width * scale * (.75 + .3 * random()), spec.shape, j % 3 ? random() : id, light + .34 * (random() - .4));
     }
-  }
-  // Terminal leaves at the tip of the shoot.
-  if (type !== 'pinnate') {
-    const n = type === 'small' ? 3 : 1;
-    for (let j = 0; j < n; j++) leaf(.04, .8, up + (random() - .5) * .8, spec.size[0] * .9, spec.size[1] * .9, spec.shape, random(), .58);
   }
 }
 
@@ -281,7 +288,7 @@ export function leafAtlasData() {
           return [x0 + CELL / 2 + (ox + lx * s) * span, y0 + CELL - 11 - (oy + ly * s) * span];
         };
         map.angle = rot;
-        paintSpray(paint, type, random, map, s * (clump ? 1.08 : 1), clip);
+        paintSpray(paint, type, random, map, s * (clump ? 1.08 : 1), clip, clump ? 1.55 : 1);
       }
     }
   });
@@ -385,6 +392,12 @@ export function envelopeRadius(envelope, y) {
     case 'umbrella': return Math.sqrt(Math.max(0, 1 - Math.max(0, y - .1) ** 2 / .81)) * (.5 + .5 * smooth(y, -1, .2));
     case 'spreading': return Math.sqrt(Math.max(0, 1 - ((y + .2) / (y > -.2 ? 1.2 : .8)) ** 2));
     case 'pyramid': return Math.min(1, (1.05 - y) * .62) * Math.sqrt(Math.max(0, 1 - ((y + .15) / 1.15) ** 2)) + .04;
+    // Sugar maple: a full egg, broadest just below the middle.
+    case 'egg': return Math.sqrt(Math.max(0, 1 - ((y + .12) / (y > -.12 ? 1.12 : .88)) ** 2));
+    // Sweetgum: broadest low down, drawn up to a blunt point.
+    case 'teardrop': return Math.pow(Math.max(0, 1 - ((y + .4) / (y > -.4 ? 1.42 : .62)) ** 2), y > -.4 ? .8 : .5);
+    // The columnar street pears: a narrow flame.
+    case 'flame': return Math.pow(Math.max(0, 1 - ((y + .25) / (y > -.25 ? 1.27 : .77)) ** 2), y > -.25 ? .62 : .5);
     case 'cone': return Math.max(.02, (1 - y) * .5);
     case 'column': return Math.max(.03, Math.pow((1 - y) * .5, .62)) * Math.sqrt(Math.max(0, 1 - ((y + .1) / 1.1) ** 8));
     case 'round': return round * (y > .25 ? 1 - (y - .25) * .35 : 1);
@@ -393,12 +406,14 @@ export function envelopeRadius(envelope, y) {
 }
 
 // ---------------------------------------------------------------- crown hull
-// A cheap closed surface just inside the leaf cards (aFoliage 3), so a crown reads as
-// a solid mass of leaves and the limbs and sky do not show through it.
-//   spheres  one leaf mass per sub-crown (shrunk by HULL_INSET) plus a shaded core in
+// The shaded foliage deep inside a crown (aFoliage 3), behind the leaf cards: across the
+// street a crown has a dark heart, while the shader thins it out to nothing for a viewer
+// under the tree, who sees limbs, twigs and sky.
+//   spheres  the middle of each sub-crown (HULL_INSET of its radius) plus a core in
 //            the middle of the crown (broadleaves and pines)
 //   bands    stacked frustums about the leader: spruce tiers, the cedar column
-export const HULL_INSET = .74;
+export const HULL_INSET = .64;
+const CONIFER_INSET = .74;
 // Crowns are wider than tall in crown units' terms of shading: squash y a little when
 // taking the direction from the crown centre.
 const CROWN_SQUASH = new THREE.Vector3(1, 1.25, 1);
@@ -533,28 +548,49 @@ function coniferSkeleton(species, random, total) {
     // The skirt tapers into the trunk instead of ending in a flat cut.
     bands.unshift({ y0: -.8, r0: bands[0].r0, y1: -.98, r1: .1, phase: bands[0].phase, lump: .16 });
   }
-  const hull = { type: 'bands', bands, centre: new THREE.Vector3(0, 0, 0) };
+  // The bands are the shaded inside; the sprays stand well proud of them.
   const main = bands.filter(b => !b.under);
-  const weightOf = b => (b.r0 + b.r1 + .05) * Math.abs(b.y1 - b.y0);
+  const add = (p, up, size, out, light, roll) => clusters.push({ p, up, flex: .3 + .6 * Math.min(1, Math.hypot(p.x, p.z) * 1.3), phase: random(), size, out, lobe: null, light, roll, rank: random() });
+  const weightOf = b => (b.r0 + b.r1 + (cone ? .45 : .05)) * Math.abs(b.y1 - b.y0);
   const sum = main.reduce((s, b) => s + weightOf(b), 0);
   for (const b of main) {
-    const n = Math.max(3, Math.round(total * weightOf(b) / sum));
+    const n = Math.max(5, Math.round(total * weightOf(b) / sum));
+    if (cone) {
+      // Whorls of boughs, flat and drooping, turned up at the tip, with twigs hanging under them.
+      const boughs = Math.max(5, Math.round(n / 3));
+      for (let j = 0; j < boughs; j++) {
+        const az = (j + random() * .6) * TAU / boughs + b.y0 * 7;
+        const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
+        const reach = b.r0 * (1 + .2 * random()), y = b.y0 + (b.y1 - b.y0) * (.04 + .4 * random());
+        const drop = .16 + .5 * species.droop * (1 - .5 * (y + 1) / 2);
+        const size = Math.min(.56, Math.max(species.card * .5, reach * .6));
+        for (const [f, lift] of [[.5, -drop], [.16, -drop * .6]]) {
+          const p = out.clone().multiplyScalar(reach * f).setY(y + b.r0 * .12 * (1 - f) - drop * .5 * reach * f);
+          const up = out.clone().setY(lift).addScaledVector(new THREE.Vector3(-out.z, 0, out.x), (random() - .5) * .3).normalize();
+          add(p, up, size * (.9 + .25 * random()), out.clone().setY(.55).normalize(), .34 + .5 * f + .16 * (y + 1) / 2, (random() - .5) * .5);
+        }
+        const hang = out.clone().multiplyScalar(reach * (.5 + .3 * random())).setY(y - drop * .4 * reach);
+        add(hang, out.clone().multiplyScalar(.75).setY(-.6).normalize(), size * .7, out.clone().setY(.1).normalize(), .42, 1.1 + .9 * random());
+      }
+      continue;
+    }
     for (let j = 0; j < n; j++) {
-      const az = (j + random() * .8) * TAU / n + b.y0 * 7;
-      // Spruce sprays crowd the rim of each skirt; cedar sprays cover the whole column.
-      const t = cone ? .04 + .55 * random() ** 1.6 : random();
-      const y = b.y0 + (b.y1 - b.y0) * t;
-      const r = Math.max(.03, b.r0 + (b.r1 - b.r0) * t);
+      // Cedar sprays cover the whole column, pointing up and out in ragged tufts.
+      const az = (j + random() * .8) * TAU / n + b.y0 * 7, t = random();
+      const y = b.y0 + (b.y1 - b.y0) * t, r = Math.max(.03, b.r0 + (b.r1 - b.r0) * t);
       const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-      // Standing proud of the hull, so the column and skirts read ragged and leafy, not smooth.
-      const reach = r * ((cone ? .97 : 1.03) + .16 * random());
-      const p = new THREE.Vector3(out.x * reach, y, out.z * reach);
-      const up = out.clone().multiplyScalar(cone ? 1 : .6).add(new THREE.Vector3(0, cone ? -.28 - .5 * species.droop + .3 * random() : .85, 0)).normalize();
-      const size = species.card * (cone ? .75 + .8 * b.r0 : .95 + .2 * r) * (.85 + .3 * random());
-      clusters.push({ p, up, flex: .4 + .6 * Math.min(1, r * 1.4), phase: random(), size, out, lobe: null });
+      const reach = r * (.82 + .34 * random());
+      const up = out.clone().multiplyScalar(.35 + .5 * random()).setY(.85).normalize();
+      add(out.clone().multiplyScalar(reach).setY(y - .06), up, species.card * (.72 + .3 * random()), out.clone().setY(.25).normalize(),
+        .3 + .55 * Math.max(0, reach / r - .82) / .34 + .15 * (y + 1) / 2, random() * Math.PI);
     }
   }
-  clusters.push({ p: new THREE.Vector3(0, .88, 0), up: new THREE.Vector3(0, 1, 0), flex: 1, phase: random(), size: species.card * .7, out: new THREE.Vector3(0, 1, 0), lobe: null });
+  add(new THREE.Vector3(0, .8, 0), new THREE.Vector3(0, 1, 0), species.card * .8, new THREE.Vector3(0, 1, 0), 1, 0);
+  add(new THREE.Vector3(0, .8, 0), new THREE.Vector3(0, 1, 0), species.card * .8, new THREE.Vector3(0, 1, 0), 1, Math.PI / 2);
+  clusters.sort((p, q) => p.rank - q.rank);
+  // Fuller where the boughs are short, so the middle of the tree stays closed.
+  const inner = r => Math.max(r * CONIFER_INSET, Math.min(r * 1.04, .4));
+  const hull = { type: 'bands', bands: bands.map(b => ({ ...b, r0: inner(b.r0), r1: inner(b.r1) })), centre: new THREE.Vector3(0, 0, 0) };
   return { branches, clusters, lobes: [], hull };
 }
 
@@ -565,24 +601,28 @@ export function treeSkeleton(species, variant = 0, density = 1) {
   const env = (y) => envelopeRadius(species.envelope, y);
   const base = new THREE.Vector3(0, -1.06, 0);
   const conical = species.envelope === 'cone' || species.envelope === 'column';
-  const total = Math.round(species.clusters * density * (conical ? 1 : 1.12));
+  const total = Math.round(species.clusters * density * (conical ? 3 : 4.6));
   if (conical) return coniferSkeleton(species, random, total);
 
   const excurrent = species.leaders === 1;
+  const irregular = species.irregular ?? .22;
+  // No crown is a turned solid: its outline swells and falls back around the tree and up it.
+  const sway = [random() * TAU, random() * TAU, random() * TAU];
+  const uneven = (y, az) => 1 - irregular * (.5 + .28 * Math.sin(2 * az + 2.3 * y + sway[0]) + .22 * Math.sin(3 * az - 3.1 * y + sway[1]));
   const leaders = [];
   for (let i = 0; i < species.leaders; i++) {
     const az = i * TAU / species.leaders + (random() - .5) * .9 + variant * 1.3;
     const tilt = excurrent ? .03 : species.spread * (.65 + .7 * random());
     const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
-    const yEnd = excurrent ? .92 : -.15 + .75 * random() + (species.envelope === 'vase' || species.envelope === 'umbrella' ? .2 : 0);
+    const yEnd = excurrent ? .86 : .1 + .55 * random() + (species.envelope === 'vase' || species.envelope === 'umbrella' ? .2 : 0);
     const length = (yEnd - base.y) / Math.max(.3, dir.y);
     const end = base.clone().addScaledVector(dir, length);
-    end.x = THREE.MathUtils.clamp(end.x, -.75, .75); end.z = THREE.MathUtils.clamp(end.z, -.75, .75);
+    end.x = THREE.MathUtils.clamp(end.x, -.6, .6); end.z = THREE.MathUtils.clamp(end.z, -.6, .6);
     // Leaders bow outward, then turn up toward the light.
     const mid = base.clone().lerp(end, .5).addScaledVector(dir, .05);
-    mid.x *= 1.18; mid.z *= 1.18;
-    const r0 = (excurrent ? .055 : .07 / Math.sqrt(species.leaders));
-    const leader = curve(base, mid, end, 4, r0, r0 * .3, 0, .35, random(), 0);
+    mid.x = mid.x * 1.18 + (random() - .5) * .1; mid.z = mid.z * 1.18 + (random() - .5) * .1;
+    const r0 = (excurrent ? .05 : .068 / Math.sqrt(species.leaders));
+    const leader = curve(base, mid, end, 4, r0, r0 * .26, 0, .35, random(), 0);
     branches.push(leader);
     leaders.push({ leader, az });
   }
@@ -591,7 +631,7 @@ export function treeSkeleton(species, variant = 0, density = 1) {
   // lobes, never a row of lobes sliced flat by the crown box.
   const inside = (q) => q.y <= 1.02 && q.y >= -1.05 && Math.hypot(q.x, q.z) <= envelopeRadius(species.envelope, THREE.MathUtils.clamp(q.y, -1, 1)) * 1.04 + .02;
   const place = (centre, radius) => {
-    const r = radius * HULL_INSET * 1.15;
+    const r = radius * .85;
     for (let k = 0; k < 24; k++) {
       const top = centre.clone().add(new THREE.Vector3(0, r, 0));
       const side = centre.clone().add(new THREE.Vector3(centre.x, 0, centre.z).normalize().multiplyScalar(r));
@@ -599,104 +639,158 @@ export function treeSkeleton(species, variant = 0, density = 1) {
       if (inside(top) && inside(Number.isFinite(side.x) ? side : top) && inside(upper)) break;
       centre.x *= .95; centre.z *= .95; centre.y -= .025;
     }
-    centre.y = Math.max(centre.y, -.97 + radius * .5);
+    centre.y = Math.max(centre.y, -1 + radius * (.85 + .5 * random()));
     return centre;
   };
+  // Every sub-crown hangs on a real branch: from its limb, bending up to the light, to the
+  // middle of its leaves.
+  const bough = (from, r0, flex, centre, radius, phase) => {
+    const to = centre.clone().lerp(from, .12);
+    const ctrl = from.clone().lerp(to, .5);
+    ctrl.y += .05 - .1 * species.droop + .06 * random();
+    ctrl.x += (random() - .5) * .16; ctrl.z += (random() - .5) * .16;
+    branches.push(curve(from, ctrl, to, 2, Math.min(r0, .018), .005, flex, .85, phase, 2));
+  };
+  const size0 = species.lobe ?? .3;
   let limbIndex = 0;
   for (const { leader, az } of leaders) {
     for (let k = 0; k < species.limbs; k++) {
       // Limbs leave the leaders from low in the crown, so it is leafy down to its base.
-      const t = excurrent ? .1 + .84 * k / species.limbs : .2 + .72 * (k + random() * .5) / species.limbs;
-      const seg = t * (leader.pts.length - 1), i0 = Math.floor(seg), f = seg - i0;
-      const a = leader.pts[i0].clone().lerp(leader.pts[Math.min(i0 + 1, leader.pts.length - 1)], f);
-      const ra = leader.radii[i0] * (1 - f) + leader.radii[Math.min(i0 + 1, leader.radii.length - 1)] * f;
-      const limbAz = az + (limbIndex++) * golden + (random() - .5) * .4;
+      const t = excurrent ? .1 + .82 * k / species.limbs : .16 + .8 * (k + random() * .6) / species.limbs;
+      const seg = Math.min(.999, t) * (leader.pts.length - 1), i0 = Math.floor(seg), f = seg - i0;
+      const a = leader.pts[i0].clone().lerp(leader.pts[i0 + 1], f);
+      const ra = leader.radii[i0] * (1 - f) + leader.radii[i0 + 1] * f;
+      const limbAz = excurrent ? az + (limbIndex++) * golden + (random() - .5) * .4
+        : az + ((limbIndex++) * golden % TAU - Math.PI) * .75 + (random() - .5) * .5;
       const low = smooth(-a.y, -.2, .7);
-      let yT = a.y + (excurrent ? (.25 - .45 * species.droop * low) : .12 + .4 * random());
-      yT = THREE.MathUtils.clamp(yT, -.85, .86);
-      const reach = env(yT) * (.8 + .2 * random());
+      let yT = a.y + (excurrent ? (.3 - .55 * species.droop * low) : .1 + .42 * random() - .2 * species.droop * low);
+      yT = THREE.MathUtils.clamp(yT, -.82, .8);
+      const reach = env(yT) * uneven(yT, limbAz) * (.84 + .14 * random());
       const tip = new THREE.Vector3(Math.cos(limbAz) * reach, yT, Math.sin(limbAz) * reach);
       // Arching limbs rise, then their tips bend down (elm, pin oak).
       const ctrl = a.clone().lerp(tip, .5);
       ctrl.y += .18 * (1 - species.droop) + .12 * species.droop;
       // Limbs bow sideways as well as up, so no two read as straight poles from below.
-      ctrl.x += -Math.sin(limbAz) * (random() - .5) * .34 * reach;
-      ctrl.z += Math.cos(limbAz) * (random() - .5) * .34 * reach;
-      tip.y -= .16 * species.droop * (.4 + low);
-      tip.y = Math.max(-.97, tip.y);
-      const limb = curve(a, ctrl, tip, 4, ra * .62, .005, leader.flex.at(-1) * .4 + .05, 1, random(), 1);
+      ctrl.x += -Math.sin(limbAz) * (random() - .5) * .4 * reach;
+      ctrl.z += Math.cos(limbAz) * (random() - .5) * .4 * reach;
+      tip.y = Math.max(-.93, tip.y - .16 * species.droop * (.4 + low));
+      const radius = size0 * (.92 + .4 * random());
+      const centre = tip.clone(); centre.x *= .84; centre.z *= .84;
+      place(centre, radius);
+      const limb = curve(a, ctrl, centre, 4, ra * .6, .006, .15, .85, random(), 1);
       branches.push(limb);
-      // Sub-crowns: one at the limb tip and up to two on side shoots. Their twigs are
-      // inside the hull, so only the sub-crowns themselves are kept.
-      const shoots = [[1, 0]];
-      if (random() < .85) shoots.push([.55 + .15 * random(), .55 + .3 * random()]);
-      if (random() < .6) shoots.push([.75 + .1 * random(), -.6 - .3 * random()]);
+      lobes.push({ centre, radius, phase: limb.phase, weight: radius * radius });
+      // Side shoots carry their own, smaller sub-crowns.
+      const shoots = [];
+      if (random() < .9) shoots.push([.45 + .2 * random(), .6 + .35 * random()]);
+      if (random() < .65) shoots.push([.62 + .16 * random(), -.65 - .35 * random()]);
       for (const [along, turn] of shoots) {
-        let end = tip;
-        if (along < 1) {
-          const p = bezier(a, ctrl, tip, along);
-          const sideAz = limbAz + turn;
-          const yS = THREE.MathUtils.clamp(p.y + .1 + .2 * random(), -.88, .86);
-          const rS = env(yS) * (.72 + .22 * random());
-          end = new THREE.Vector3(Math.cos(sideAz) * rS, yS, Math.sin(sideAz) * rS);
-        }
-        const radius = (species.envelope === 'round' ? .44 : .33 + .13 * random()) * (along < 1 ? .84 : 1);
-        const centre = end.clone();
-        centre.x *= .9; centre.z *= .9;
-        lobes.push({ centre: place(centre, radius), radius, phase: limb.phase, weight: radius * radius });
+        const p = bezier(a, ctrl, centre, along);
+        const sideAz = limbAz + turn;
+        const yS = THREE.MathUtils.clamp(p.y + (.04 + .34 * random()) * (1 - .8 * species.droop * low), -.86, .82);
+        const rS = env(yS) * uneven(yS, sideAz) * (.6 + .24 * random());
+        const r = size0 * (.7 + .4 * random());
+        const c = place(new THREE.Vector3(Math.cos(sideAz) * rS, yS, Math.sin(sideAz) * rS), r);
+        if (lobes.some(l => l.centre.distanceTo(c) < .55 * l.radius)) continue;
+        bough(p, ra * .3, limb.flex[Math.round(along * 4)], c, r, limb.phase);
+        lobes.push({ centre: c, radius: r, phase: limb.phase, weight: r * r });
       }
     }
   }
-  // Fill the envelope: every part of the outline down to the crown base gets a sub-crown,
-  // so the tree reads as a full, irregular dome and not as a flat top on bare forks.
-  const fills = Math.round(34 * Math.sqrt(density));
+  // Each leader ends in a sub-crown of its own; a single straight one at the very top.
+  for (const { leader } of leaders) {
+    const r = size0 * (excurrent ? .72 : .9), top = leader.pts.at(-1);
+    const centre = excurrent ? new THREE.Vector3(top.x, .98 - r, top.z) : place(top.clone(), r);
+    if (!excurrent) top.lerp(centre, .9);
+    if (lobes.some(l => l.centre.distanceTo(centre) < .5 * l.radius)) continue;
+    lobes.push({ centre, radius: r, phase: leader.phase, weight: r * r });
+  }
+  // Then the widest holes in the outline get a sub-crown each, down to the crown base, on a
+  // branch from the nearest wood; the smaller ones stay open to the sky.
+  const wood = branches.flatMap(b => b.pts.slice(1).map((p, k) => ({ p, r: b.radii[k + 1], flex: b.flex[k + 1], phase: b.phase })));
+  const fills = Math.round((species.fills ?? 30) * Math.sqrt(density));
   for (let k = 0; k < fills; k++) {
-    const y = -.7 + 1.5 * (k + .5) / fills;
+    const y = -.74 + 1.52 * (k + .5) / fills;
     const az = k * golden + variant * 2.1 + (random() - .5) * .7;
-    const reach = env(y) * (.5 + .45 * random());
+    const reach = env(y) * uneven(y, az) * (.5 + .36 * random());
     const point = new THREE.Vector3(Math.cos(az) * reach, y, Math.sin(az) * reach);
-    if (lobes.some(l => l.centre.distanceTo(point) < l.radius * .9)) continue;
-    const radius = .22 + .2 * random();
-    lobes.push({ centre: place(point, radius), radius, phase: random(), weight: radius * radius, fill: true });
+    if (lobes.some(l => l.centre.distanceTo(point) < l.radius * (1 + .55 * species.gaps))) continue;
+    const radius = size0 * (.68 + .42 * random());
+    const centre = place(point, radius);
+    let from = wood[0], best = Infinity;
+    for (const w of wood) { const d = w.p.distanceTo(centre) + Math.max(0, w.p.y - centre.y) * 1.5; if (d < best) { best = d; from = w; } }
+    bough(from.p, from.r * .8, from.flex, centre, radius, from.phase);
+    lobes.push({ centre, radius, phase: from.phase, weight: radius * radius, fill: true });
   }
   const weightSum = lobes.reduce((s, l) => s + l.weight, 0);
   const centre = new THREE.Vector3(0, lobes.reduce((s, l) => s + l.centre.y * l.weight, 0) / weightSum, 0);
   const hull = { type: 'spheres', centre, spheres: lobes.map(l => ({ c: l.centre, r: l.radius * HULL_INSET })) };
-  // A cheap solid core: one large, shaded mass in the middle of the crown closes any gap
-  // left between the sub-crowns, so the forks inside never show through.
-  const core = Math.min(.6 * env(centre.y), .85 * (1 - centre.y), .85 * (1 + centre.y));
-  hull.spheres.push({ c: centre.clone(), r: core, core: true });
+  // A shaded core in the middle of the crown stands for the foliage behind the foliage: from
+  // across the street the far side does not show through; close up the shader opens it.
+  const core = Math.max(.52, Math.min(.58 * env(centre.y), .85 * (1 - centre.y), .85 * (1 + centre.y)));
+  hull.spheres.push({ c: new THREE.Vector3(0, centre.y * .4, 0), r: core, core: true });
 
-  // Leaf clusters stand on the hull and a little proud of it: the sprays make the ragged
-  // outline, the hull the solid body behind them. Small openings (gaps) let some sky in.
-  const waves = Array.from({ length: 3 }, () => new THREE.Vector3(random() - .5, random() - .5, random() - .5).normalize().multiplyScalar(3.6 + 1.6 * random()));
-  const offsets = waves.map(() => random() * TAU);
-  const noise = (p) => (Math.sin(waves[0].dot(p) + offsets[0]) + Math.sin(waves[1].dot(p) + offsets[1]) + Math.sin(waves[2].dot(p) + offsets[2])) / 3;
-  const dir = new THREE.Vector3();
-  for (let j = 0; j < total * 4 && clusters.length < total; j++) {
-    const u = random() * 2 - 1, az = random() * TAU, s = Math.sqrt(1 - u * u);
-    dir.set(s * Math.cos(az), u, s * Math.sin(az));
-    // Fewer on the underside, which is in the crown's own shade.
-    if (dir.y < -.35 && random() < .3) continue;
-    const reach = hullRadius(hull, dir);
-    if (reach <= 0) continue;
-    const p = centre.clone().addScaledVector(dir, reach * (.95 + .2 * random()));
-    if (noise(p) > .9 - .5 * species.gaps && clusters.length > 8) continue;
-    p.x = THREE.MathUtils.clamp(p.x, -1, 1); p.z = THREE.MathUtils.clamp(p.z, -1, 1);
-    p.y = THREE.MathUtils.clamp(p.y, -.97, .97);
-    let lobe = lobes[0], near = Infinity;
-    for (const l of lobes) { const d = l.centre.distanceToSquared(p); if (d < near) { near = d; lobe = l; } }
-    // Below the middle, sprays hang out and down, smaller: their leaves face the ground
-    // without one broad flat sheet showing from below.
-    const up = dir.y < 0 ? dir.clone().setY(dir.y * .6 - .1).normalize()
-      : dir.clone().addScaledVector(new THREE.Vector3(0, 1, 0), .5).normalize();
-    const size = species.card * (1.1 + .45 * random()) * (dir.y < -.2 ? .8 : 1);
-    clusters.push({ p, up, flex: 1, phase: lobe.phase, size, out: dir.clone(), lobe });
-  }
+  // Sprays grow from the twigs of each sub-crown, outward and to the light. They are dealt
+  // out one sub-crown at a time, so any first part of the list covers the whole crown evenly.
+  const jitter = () => new THREE.Vector3(random() - .5, random() - .5, random() - .5).multiplyScalar(2);
+  lobes.forEach((lobe, l) => {
+    const n = Math.max(3, Math.round(total * lobe.weight / weightSum));
+    const outer = lobe.centre.clone().sub(centre).multiply(CROWN_SQUASH);
+    if (outer.lengthSq() > 1e-4) outer.normalize(); else outer.set(0, 1, 0);
+    for (let j = 0; j < n; j++) {
+      const u = 1 - 2 * (j + .5) / n, az = j * golden + l * 1.7, s = Math.sqrt(1 - u * u);
+      const d = new THREE.Vector3(s * Math.cos(az), u, s * Math.sin(az)).addScaledVector(jitter(), .25).addScaledVector(outer, .5).normalize();
+      const p = lobe.centre.clone().addScaledVector(d, lobe.radius * (.22 + .55 * Math.sqrt(random())));
+      p.y -= lobe.radius * .16 * Math.max(0, d.y);
+      const wide = Math.hypot(p.x, p.z) / Math.max(.2, envelopeRadius(species.envelope, THREE.MathUtils.clamp(p.y, -.9, .9)));
+      if (wide > 1) { p.x /= wide; p.z /= wide; }
+      p.y = THREE.MathUtils.clamp(p.y, -.95, .93);
+      const up = d.clone().addScaledVector(jitter(), .32);
+      up.y += .22 - .5 * species.droop * smooth(-p.y, -.4, .8);
+      up.normalize();
+      const out = d.clone().multiplyScalar(.45).addScaledVector(outer, .75).normalize();
+      clusters.push({ p, up, flex: .85, phase: lobe.phase, size: species.card * (.82 + .4 * random()), out, lobe, rank: (j + random()) / n, roll: random() * Math.PI });
+    }
+  });
+  clusters.sort((p, q) => p.rank - q.rank);
+  lightClusters(clusters);
   return { branches, clusters, lobes, hull };
 }
 
+// How much of the sky each spray sees through the leaves above and around it (cl.light, 0
+// deep inside .. 1 open): leaf area gathered on a coarse grid, then a short walk outward
+// along five directions. The shader turns it into shade and into the share of sunlit leaves.
+const GRID = 12;
+function lightClusters(clusters) {
+  const leaf = new Float32Array(GRID ** 3);
+  const at = (v) => Math.floor((v + 1.2) / 2.4 * GRID);
+  const cell = (x, y, z) => {
+    const i = at(x), j = at(y), k = at(z);
+    return i < 0 || j < 0 || k < 0 || i >= GRID || j >= GRID || k >= GRID ? -1 : (j * GRID + k) * GRID + i;
+  };
+  const mid = clusters.map(cl => cl.p.clone().addScaledVector(cl.up, .35 * cl.size));
+  clusters.forEach((cl, i) => { const c = cell(mid[i].x, mid[i].y, mid[i].z); if (c >= 0) leaf[c] += cl.size * cl.size; });
+  const step = 2.4 / GRID;
+  const ways = [[0, 1, 0, .24]];
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) ways.push([.64 * x, .77, .64 * z, .115], [.95 * x, .3, .95 * z, .075]);
+  clusters.forEach((cl, i) => {
+    let light = 0;
+    for (const [dx, dy, dz, w] of ways) {
+      let depth = 0;
+      for (let q = 1; q < GRID; q++) {
+        const c = cell(mid[i].x + dx * step * q, mid[i].y + dy * step * q, mid[i].z + dz * step * q);
+        if (c < 0) break;
+        depth += leaf[c];
+      }
+      light += w * Math.exp(-depth * .4 / (step * step));
+    }
+    cl.light = light;
+  });
+}
+
 // ---------------------------------------------------------------- geometry
+
+const CARD_MIN = new THREE.Vector3(-1.05, -1, -1.05), CARD_MAX = new THREE.Vector3(1.05, 1, 1.05);
 
 class Builder {
   constructor() {
@@ -734,31 +828,37 @@ class Builder {
       }
     }
   }
-  // A crossed pair of spray cards. The spray grows along `up` from its base.
-  sprays(c, up, size, cell, outward, ao, flex, phase, seed, pair = 2, needle = false) {
-    const normal = new THREE.Vector3();
-    const right = new THREE.Vector3();
+  // A twig: one tapering triangle.
+  twig(a, b, radius, flex, phase) {
+    const along = b.clone().sub(a).normalize();
+    const side = new THREE.Vector3(along.z, .35, -along.x).cross(along).normalize();
+    const n = side.clone().cross(along).normalize();
+    if (n.y < 0) n.negate();
+    const at = (p, u, v, f) => this.vertex(p, n, u, v, -1, .6, [(p.y + 1) / 2, f, phase, 0], phase);
+    const first = at(a.clone().addScaledVector(side, radius), 0, 0, flex);
+    at(a.clone().addScaledVector(side, -radius), .3, 0, flex);
+    at(b, .15, 1, .9);
+    this.index.push(first, first + 1, first + 2);
+  }
+  // One spray card, growing along `up` from its base and turned by `roll` about it.
+  spray(c, up, size, cell, outward, light, flex, phase, seed, needle = false, roll = 0) {
+    const helper = Math.abs(up.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const right = new THREE.Vector3().crossVectors(up, helper).normalize().applyAxisAngle(up, roll);
+    const normal = new THREE.Vector3().crossVectors(right, up).normalize();
+    if (normal.dot(outward) < 0) normal.negate();
     const lit = new THREE.Vector3();
-    const [u0, v0] = cell;
-    const inset = .004;
-    for (let j = 0; j < pair; j++) {
-      // Card normals are perpendicular to the spray; turn the pair about it.
-      const helper = Math.abs(up.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-      right.crossVectors(up, helper).normalize().applyAxisAngle(up, j * Math.PI / pair + seed * 3.1);
-      normal.crossVectors(right, up).normalize();
-      if (normal.dot(outward) < 0) normal.negate();
-      const base = this.pos.length / 3;
-      for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-        const p = c.clone().addScaledVector(right, (x * 2 - 1) * size * .5).addScaledVector(up, (y - .15) * size);
-        // Fold the card along its diagonal so it is never seen exactly edge-on.
-        if (x !== y) p.addScaledVector(normal, -size * .16);
-        p.clamp(new THREE.Vector3(-1.02, -1, -1.02), new THREE.Vector3(1.02, 1, 1.02));
-        lit.copy(normal).multiplyScalar(.45).addScaledVector(outward, .75).addScaledVector(right, (x - .5) * .4).normalize();
-        const u = u0 + (inset + x * (.25 - 2 * inset)), v = v0 + (inset + (1 - y) * (.25 - 2 * inset));
-        this.vertex(p, lit, u, v, needle ? 2 : 1, ao * (.84 + .22 * y), [(p.y + 1) / 2, flex, phase, .35 + .65 * y], seed);
-      }
-      this.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    const [u0, v0] = cell, inset = .004, mirror = seed * 7 % 1 < .5;
+    const first = this.pos.length / 3;
+    for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const p = c.clone().addScaledVector(right, (x - .5) * size).addScaledVector(up, (y - .08) * size);
+      // Folded along the diagonal, so it is never flat and never seen exactly edge-on.
+      if (x !== y) p.addScaledVector(normal, -size * .2);
+      p.clamp(CARD_MIN, CARD_MAX);
+      lit.copy(normal).multiplyScalar(.3).addScaledVector(outward, .85).addScaledVector(right, (x - .5) * .4).normalize();
+      const u = u0 + (inset + (mirror ? 1 - x : x) * (.25 - 2 * inset)), v = v0 + (inset + (1 - y) * (.25 - 2 * inset));
+      this.vertex(p, lit, u, v, needle ? 2 : 1, light, [(p.y + 1) / 2, flex, phase, .15 + .85 * y], seed);
     }
+    this.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
   // The crown hull (aFoliage 3). Its UVs alternate across the dense middle of the clump
   // cell, so every facet shows leaves, mirrored without a seam, and the sun pass can
@@ -782,11 +882,9 @@ class Builder {
       return this.vertex(p, n, u, v, 3, shade, [height, .55 * height, phase, 0], ((i * 7 + j * 13) * .618) % 1);
     };
     if (hull.type === 'spheres') {
-      // One leaf mass per sub-crown: a squat octahedron with spherical normals. Their
-      // overlaps make the creases and the lumpy outline of a real crown, and the
-      // underside stays open between them. `segments` caps how many are drawn.
-      // With fewer than all, take the largest first but pass over one mostly inside a mass
-      // already taken, so the few that are drawn cover the whole crown without holes.
+      // One mass per sub-crown: a squat octahedron with spherical normals, well inside its
+      // leaves. `segments` caps how many are drawn: the core and the largest first, passing
+      // over one mostly inside a mass already taken.
       const ranked = hull.spheres.map((sphere, k) => ({ sphere, k, rank: sphere.r * (1 + .3 * sphere.c.length()) }))
         .sort((p, q) => q.rank - p.rank);
       const masses = [], skipped = [];
@@ -796,22 +894,6 @@ class Builder {
         (inside ? skipped : masses).push(m);
       }
       masses.push(...skipped.slice(0, segments - masses.length));
-      // A sub-crown left out swells its nearest drawn neighbour to cover it, as far as
-      // half as large again: a mid crown has fewer, larger masses but no holes.
-      for (const m of masses) { m.sphere = { c: m.sphere.c.clone(), r: m.sphere.r, r0: m.sphere.r }; }
-      const drawn = new Set(masses.map(m => m.k));
-      hull.spheres.forEach((sphere, k) => {
-        if (drawn.has(k) || masses.some(m => m.sphere.c.distanceTo(sphere.c) + .5 * sphere.r <= m.sphere.r)) return;
-        let best = null, gap = Infinity;
-        for (const m of masses) {
-          const g = m.sphere.c.distanceTo(sphere.c) - m.sphere.r;
-          if (g < gap) { gap = g; best = m.sphere; }
-        }
-        const d = best.c.distanceTo(sphere.c), r = (d + best.r + sphere.r) / 2;
-        if (r > 1.5 * best.r0 || d < 1e-6) return;
-        best.c.lerp(sphere.c, (r - best.r) / d);
-        best.r = r;
-      });
       const axes = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
       const faces = [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [0, 4, 3], [4, 1, 3], [1, 5, 3], [5, 0, 3]];
       // Each face has its own three corners, at fixed places in the clump cell's dense
@@ -825,11 +907,12 @@ class Builder {
         const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.cos(k * 1.7), 0, Math.sin(k * 1.7)), .45 * Math.sin(k * 4.1));
         const tips = axes.map(([x, y, z], t) => {
           const n = new THREE.Vector3(x * cos - z * sin, y, x * sin + z * cos).applyQuaternion(tilt);
-          const reach = 1.3 * (.82 + .36 * ((Math.sin(k * 12.9898 + t * 78.233) * 43758.5453) % 1 + 1) % 1);
+          // The core is regular and its tips stand further out: its faces are what must fill the middle.
+          const reach = sphere.core ? 1.46 : 1.3 * (.82 + .36 * ((Math.sin(k * 12.9898 + t * 78.233) * 43758.5453) % 1 + 1) % 1);
           // Tips at 1.3 r put the faces about at the sphere: the mass is as large as its lobe.
           // The lower tip is shallower, so a crown's underside is a gently domed ceiling
           // of masses rather than a row of hanging diamonds.
-          const p = sphere.c.clone().addScaledVector(n, sphere.r * reach).setY(sphere.c.y + n.y * sphere.r * reach * (n.y < 0 ? .66 : .86));
+          const p = sphere.c.clone().addScaledVector(n, sphere.r * reach).setY(sphere.c.y + n.y * sphere.r * reach * (sphere.core ? 1 : n.y < 0 ? .66 : .86));
           p.x = THREE.MathUtils.clamp(p.x, -1, 1); p.z = THREE.MathUtils.clamp(p.z, -1, 1);
           p.y = THREE.MathUtils.clamp(p.y, -.98, .99);
           // The shader lights the masses mostly by the whole crown's roundness, so they meet
@@ -921,69 +1004,32 @@ function normalize(geometry, fit = null, round = true) {
   return geometry;
 }
 
-function clusterLight(species, p, out = null) {
-  // Leaves deep inside the crown and on the underside get less sky.
-  const radius = Math.max(.05, envelopeRadius(species.envelope, p.y));
-  const outward = Math.min(1, Math.hypot(p.x, p.z) / radius);
-  const height = (p.y + 1) / 2;
-  const under = out ? Math.min(0, out.y) * .3 : 0;
-  return .5 + .3 * outward + .25 * height + under;
-}
-
-/** Near model: limbs, the crown hull and crossed spray cards. */
+const NEAR_BUDGET = 1880, NEAR_BUDGET_LOW = 1060;
+/** Near model: limbs, branches, twigs, the dark core and as many leaf sprays as the budget holds. */
 export function nearTreeGeometry(skeleton, species, lowDetail = false) {
   const b = new Builder();
+  const needle = !!species.conifer, bands = skeleton.hull.type === 'bands';
   for (const branch of skeleton.branches) {
-    if (lowDetail && branch.order > 1) continue;
-    b.tube(branch, branch.order === 0 ? 6 : branch.order === 1 ? 4 : 3);
+    if (branch.order === 0) b.tube(branch, bands ? 6 : 5);
+    else if (branch.order === 1) b.tube(thin(branch), lowDetail ? 3 : 4);
+    else if (!lowDetail) b.tube(branch, 3);
+    else b.twig(branch.pts[0], branch.pts.at(-1), branch.radii[0], branch.flex[0], branch.phase);
   }
-  const needle = !!species.conifer;
+  // Twigs fan from the end of each branch into its leaves.
+  for (const lobe of skeleton.lobes) {
+    const own = skeleton.clusters.filter(cl => cl.lobe === lobe);
+    for (let k = 0; k < Math.min(lowDetail ? 1 : 4, own.length); k++) b.twig(lobe.centre, own[k].p.clone().addScaledVector(own[k].up, own[k].size * .3), .0065, .85, lobe.phase);
+  }
+  b.hull(skeleton.hull, bands ? (lowDetail ? 8 : 10) : lowDetail ? 6 : 10, atlasCell(species.leaf, true));
   const cell = atlasCell(species.leaf);
-  const clump = atlasCell(species.leaf, true);
-  b.hull(skeleton.hull, skeleton.hull.type === 'spheres' ? (lowDetail ? 18 : 64) : (lowDetail ? 8 : 10), clump);
-  const outward = new THREE.Vector3();
-  // The hull is the crown's body; no large clump cards cut through it in flat panels.
-  skeleton.clusters.forEach((cl, i) => {
-    if (lowDetail && i % 3 === 2) return;
-    if (cl.out) outward.copy(cl.out);
-    else outward.subVectors(cl.p, cl.lobe ? cl.lobe.centre : new THREE.Vector3(0, cl.p.y, 0)).normalize();
-    if (!Number.isFinite(outward.x)) outward.set(0, 1, 0);
-    const seed = ((i * 0.6180339887) % 1);
-    b.sprays(cl.p, cl.up, cl.size * (lowDetail ? 1.25 : 1), cell, outward, clusterLight(species, cl.p, cl.out), cl.flex, cl.phase, seed, 2, needle);
+  const room = Math.floor(((lowDetail ? NEAR_BUDGET_LOW : NEAR_BUDGET) - b.index.length / 3) / 2);
+  skeleton.clusters.slice(0, room).forEach((cl, i) => {
+    b.spray(cl.p, cl.up, cl.size * (lowDetail ? 1.25 : 1), cell, cl.out, cl.light, cl.flex, cl.phase, (i * .6180339887) % 1, needle, cl.roll);
   });
-  if (!lowDetail && skeleton.hull.type === 'spheres') veil(b, skeleton, species, cell, needle);
   return normalize(b.geometry(), null, !species.conifer);
 }
 
-// Near crowns spend what is left of their triangles on a veil of smaller sprays lying on the
-// leaf masses, most on the sides and underside a passer-by looks at: up close the masses'
-// faces then show leaf clumps with their own outlines, not flat planes.
-const NEAR_VEIL_BUDGET = 1900;
-function veil(b, skeleton, species, cell, needle) {
-  const { hull } = skeleton;
-  const room = Math.floor((NEAR_VEIL_BUDGET - b.index.length / 3) / 4);
-  const dir = new THREE.Vector3(), up = new THREE.Vector3();
-  let seed = (skeleton.clusters.length * 7919 + hull.spheres.length * 104729) % 2147483647 || 1;
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let k = 0, made = 0; k < room * 3 && made < room; k++) {
-    // Even directions on the sphere (golden spiral), the top third skipped half the time:
-    // the outer sprays already crowd the sunlit top.
-    const y = 1 - 2 * (k + .5) / (room * 3), s = Math.sqrt(1 - y * y), az = k * 2.39996;
-    dir.set(s * Math.cos(az), y, s * Math.sin(az));
-    if ((y > .45 && random() < .6) || random() < .55) continue;
-    const reach = hullRadius(hull, dir);
-    if (reach <= 0) continue;
-    const p = hull.centre.clone().addScaledVector(dir, reach * (.98 + .08 * random()));
-    p.x = THREE.MathUtils.clamp(p.x, -1, 1); p.z = THREE.MathUtils.clamp(p.z, -1, 1);
-    p.y = THREE.MathUtils.clamp(p.y, -.97, .97);
-    // The sprays lean out from the mass, so they are seen face on from below and the side.
-    up.copy(dir).addScaledVector(new THREE.Vector3(0, 1, 0), .35).normalize();
-    b.sprays(p, up, species.card * (.75 + .3 * random()), cell, dir, clusterLight(species, p, dir) * .92, 1, random(), random(), 2, needle);
-    made++;
-  }
-}
-
-// Every other point of a branch: mid-distance limbs need only their bends.
+// Every other point of a branch: limbs need only their bends.
 function thin(branch) {
   if (branch.pts.length <= 3) return branch;
   const keep = branch.pts.map((_, k) => k).filter(k => k % 2 === 0 || k === branch.pts.length - 1);
@@ -991,42 +1037,20 @@ function thin(branch) {
 }
 
 const MID_BUDGET = 316;
-/** Mid model: leaders, a coarse crown hull and large clump cards on the sub-crowns. */
+/** Mid model: leaders, the dark core and larger clump cards on the same sub-crowns. */
 // `fit`: the near tree's scale, so the two levels of detail are the same size.
 export function midTreeGeometry(skeleton, species, fit = null) {
   const b = new Builder();
-  const triangles = () => b.index.length / 3;
+  const needle = !!species.conifer, spheres = skeleton.hull.type === 'spheres';
   for (const branch of skeleton.branches) if (branch.order === 0) b.tube(thin(branch), 3);
-  const needle = !!species.conifer;
-  const cell = atlasCell(species.leaf, true);
-  const outward = new THREE.Vector3();
-  if (skeleton.hull.type === 'spheres') {
-    // Leaf masses for the sub-crowns, then the near model's outer sprays, thinned evenly
-    // and enlarged, so the outline stays ragged without large flat panels.
-    b.hull(skeleton.hull, Math.min(skeleton.hull.spheres.length, Math.floor((MID_BUDGET - triangles()) * .6 / 8)), cell);
-    const room = Math.max(0, Math.floor((MID_BUDGET - triangles()) / 4));
-    const step = skeleton.clusters.length / Math.max(1, room);
-    for (let k = 0; k < room && Math.floor(k * step) < skeleton.clusters.length; k++) {
-      const cl = skeleton.clusters[Math.floor(k * step)];
-      outward.copy(cl.out ?? cl.up);
-      b.sprays(cl.p, cl.up, cl.size * 1.7, cell, outward, clusterLight(species, cl.p, cl.out), cl.flex, cl.phase, (k * .37) % 1, 2, needle);
-    }
-  } else {
-    // Conifers: the tiers or the column without their undersides, and clump cards on the rims.
-    b.hull({ ...skeleton.hull, bands: skeleton.hull.bands.filter(band => !band.under) }, 8, cell);
-    const main = skeleton.hull.bands.filter(band => !band.under);
-    const per = Math.max(1, Math.floor((MID_BUDGET - triangles()) / 4 / main.length));
-    main.forEach((band, k) => {
-      for (let j = 0; j < Math.min(per, 4); j++) {
-        const a = k * 1.3 + j * TAU / Math.min(per, 4);
-        const t = band.under ? 0 : .25;
-        const y = band.y0 + (band.y1 - band.y0) * t, r = band.r0 + (band.r1 - band.r0) * t;
-        const p = new THREE.Vector3(Math.cos(a) * r * .8, y, Math.sin(a) * r * .8);
-        outward.set(Math.cos(a), .25, Math.sin(a)).normalize();
-        const up = new THREE.Vector3(Math.cos(a) * .7, species.envelope === 'cone' ? -.2 : .8, Math.sin(a) * .7).normalize();
-        b.sprays(p, up, Math.max(.3, r * 1.2), cell, outward, clusterLight(species, p), (y + 1) / 2, j / 3, (k * .29 + j * .17) % 1, 2, needle);
-      }
-    });
+  const cell = atlasCell(species.leaf), clump = atlasCell(species.leaf, true);
+  if (spheres) b.hull(skeleton.hull, 8, clump);
+  else b.hull({ ...skeleton.hull, bands: skeleton.hull.bands.filter(band => !band.under) }, 8, clump);
+  const room = Math.max(0, Math.floor((MID_BUDGET - b.index.length / 3) / 2));
+  const step = Math.max(1, skeleton.clusters.length / room);
+  for (let k = 0; k < room && Math.floor(k * step) < skeleton.clusters.length; k++) {
+    const cl = skeleton.clusters[Math.floor(k * step)];
+    b.spray(cl.p, cl.up, cl.size * (spheres ? 2.1 : 1.5), cell, cl.out, cl.light, cl.flex, cl.phase, (k * .6180339887) % 1, needle, cl.roll);
   }
   return normalize(b.geometry(), fit, !species.conifer);
 }
@@ -1069,7 +1093,7 @@ export function trunkGeometry() {
 /** Templates for every species: { near: [geometry per variant], mid, skeletons }. */
 export function speciesTemplates(lowDetail = false) {
   return SPECIES.map((species) => {
-    const variants = lowDetail ? 1 : (species.conifer || species.envelope === 'round' ? 1 : 2);
+    const variants = lowDetail ? 1 : species.variants ?? (species.conifer ? 1 : 2);
     const skeletons = Array.from({ length: variants }, (_, v) => treeSkeleton(species, v, lowDetail ? .7 : 1));
     const near = skeletons.map(s => nearTreeGeometry(s, species, lowDetail));
     return {

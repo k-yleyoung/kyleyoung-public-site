@@ -70,8 +70,9 @@ test('courthouse sidewalk trees stay on the west walk, clear of lamps and buildi
   const lamps = w.course.surveyedStreetProps.filter((p) => p.type === 'light');
   for (const [x, z] of [
     [136.84, 1660.1],
-    [137.02, 1685.5],
-    [137.08, 1704],
+    // Photo 4541 puts these two at the seams between the shopfronts, 3 and 9 m north of where they first stood.
+    [137, 1682.3],
+    [137, 1695.3],
   ]) {
     assert.equal(w.treesNear(x, z, 0.2).length, 1);
     assert.equal(w.streetSurfaceAt(x, z), SURFACE.PATH);
