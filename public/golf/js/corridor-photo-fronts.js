@@ -2014,3 +2014,6 @@ export const corridorFrontsPass = {
   fit(b) { return corridorPhotoFit(b); },
   finish(course) { finishCorridorFronts(course); },
 };
+
+// The site kit, shared with the other photo-fitted business modules.
+export { frame, grid, group, rectShop, windowOn, doorOn, rollUpOn, overheadOn, boardOn, freeBoard, fpost, disk, site, glass, wallPoly };

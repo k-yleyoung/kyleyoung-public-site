@@ -15,6 +15,7 @@ import { southJamesonWaplesPass } from './south-jameson-waples-photo-homes.js';
 import { calhounMontgomeryPass } from './calhoun-montgomery-photo-homes.js';
 import { landmarkFrontsPass } from './landmark-photo-fronts.js';
 import { corridorFrontsPass } from './corridor-photo-fronts.js';
+import { landmarkBusinessPass } from './landmark-business-fronts.js';
 import { streetscapeFixturesPass } from './streetscape-photo-fixtures.js';
 import { westNorthPass } from './west-north-photo-homes.js';
 import { westSouthPass } from './west-south-photo-homes.js';
@@ -62,7 +63,7 @@ import { dec21cRoute8Pass } from './dec21c-route8-photo-homes.js';
 // adds missing ones before any other pass's finish step looks at the list.
 export const STREET_VIEW_PASSES = [mapCorrectionsPass, storageBinsPass, walnutWestPass, locustElmPass, cherryWilliamsPass, samuelCowgillPass,
   northCentralPass, northWashingtonPass, southGreenOlivePass, southJamesonWaplesPass, calhounMontgomeryPass,
-  landmarkFrontsPass, corridorFrontsPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
+  landmarkFrontsPass, corridorFrontsPass, landmarkBusinessPass, westNorthPass, westSouthPass, eastNorthPass, eastSouthPass,
   midTownPass, eastTownPass, dec20DowntownPass, dec20CentralNorthPass, dec20CentralSouthPass,
   dec20SouthwestPass, dec20EastPass, dec20WestPass, dec20SouthPass, dec20NorthPass,
   dec20bCentralNorthPass, dec20bCentralSouthPass, dec20bSouthwestPass, dec20bEastPass, dec20bWestPass, dec20bSouthPass, dec20bNorthPass,
