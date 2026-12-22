@@ -17,7 +17,7 @@ import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
 import { pedestrianLook } from './peds.js';
 import { MAX_HEALTH } from './combat.js';
 import {
-  EMS, SCENE, drive, backUp, cumulative, pointAt, offsetPath, kerbOffset, casualty, callDelay, woundWords,
+  EMS, SCENE, drive, backUp, cumulative, pointAt, offsetPath, kerbOffset, skirtKerb, casualty, callDelay, woundWords,
   newScene, sceneStep, sceneStepName, headingOf,
 } from './ems-core.js';
 import { EmsView } from './ems-view.js';
@@ -312,7 +312,7 @@ export class EmsSystem {
   route(ax, az, bx, bz, lane, kerb) {
     const found = roadRoute(this.graph(), ax, az, bx, bz);
     if (!found) return null;
-    const path = offsetPath(found.raw, kerbOffset(lane, kerb, 30));
+    const path = skirtKerb(offsetPath(found.raw, kerbOffset(lane, kerb, 30)), this.r.parkedFleet?.inLane, EMS.width);
     return { path, cum: cumulative(path), progress: 0, end: [found.to.x, found.to.z] };
   }
 

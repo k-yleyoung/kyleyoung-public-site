@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Mesher } from './vehicles-view.js';
 import { SHIRT_CUT } from './npc-wardrobe.js';
 import { torsoSurface } from './person-shapes.js';
-import { wear } from './street-outfits.js';
+import { bundle, pick, wear } from './street-outfits.js';
 
 const FRONT = [0, 0, -1], BACK = [0, 0, 1];
 const CLOTH = [1, 1, 1], FOLD = [.62, .61, .6], WELT = [.29, .29, .3], EDGE = [1.29, 1.27, 1.22];
@@ -126,31 +126,28 @@ export class CivilianShirts {
   constructor(make, parts) {
     this.torso = parts.torso;
     this.tint = new THREE.Color();
-    this.batches = [];
-    const add = (cut, name, geometry) => {
-      geometry.userData.shirtDetail = true;
-      const mesh = make(name, geometry, 1);
-      mesh.castShadow = false;
-      this.batches[cut] = parts[name] = mesh;
-    };
-    add(SHIRT_CUT.BUTTON, 'shirt-buttons', buttonShirt());
-    add(SHIRT_CUT.SCRUB, 'shirt-scrubs', scrubTop());
-    add(SHIRT_CUT.SPORT, 'shirt-sport', sportsTop());
+    // All cuts share one mesh and one draw: `aInner.x` names a vertex's cut, the instance (aCloth.w)
+    // the one being worn, and person-material.js folds the others away.
+    const geometry = bundle([[SHIRT_CUT.BUTTON + 1, buttonShirt()], [SHIRT_CUT.SCRUB + 1, scrubTop()], [SHIRT_CUT.SPORT + 1, sportsTop()]]);
+    geometry.userData.shirtDetail = true;
+    this.batch = parts['shirt-detail'] = make('shirt-detail', geometry, 1);
+    this.batch.castShadow = false;
+    this.batches = [this.batch];
   }
 
   begin() {
-    for (const batch of this.batches) batch.count = 0;
+    this.batch.count = 0;
   }
 
   dress(i, plan, top, pack) {
-    const batch = this.batches[plan.shirtCut];
-    if (!batch || pack) return; // let the pack's shoulder straps lie flat
+    if (!(plan.shirtCut >= 0) || pack) return; // let the pack's shoulder straps lie flat
     let tint = top;
     if (plan.shirtCut === SHIRT_CUT.SPORT) {
       // Contrasting team colours with some of the base dye retained.
       const trims = top.r + 2 * top.g + top.b > .77 ? DARK_TRIMS : LIGHT_TRIMS;
       tint = this.tint.copy(top).lerp(trims[plan.shirtTrim % trims.length], .7);
     }
-    wear(batch, this.torso, i, tint, plan.topFabric);
+    wear(this.batch, this.torso, i, tint, plan.topFabric);
+    pick(this.batch, plan.shirtCut + 1);
   }
 }

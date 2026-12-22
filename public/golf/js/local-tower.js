@@ -51,12 +51,15 @@ export function towerBase(world) {
   const reach = (x, z) => Math.hypot(x - TOWER[0], z - TOWER[1]);
   // Fixed arguments, no rest arrays: these run for every height and surface query in the game. city.js installs them
   // at load, before any object uses the world as a prototype, so the queries' optimised code stays valid.
+  // Nearly all of them are elsewhere in town and go straight through.
+  const elsewhere = (x, z) => x - TOWER[0] >= APRON || TOWER[0] - x >= APRON || z - TOWER[1] >= APRON || TOWER[1] - z >= APRON;
   const flat = (before) => (x, z, e) => {
+    if (elsewhere(x, z)) return before(x, z, e);
     const r = reach(x, z), y = before(x, z, e);
     return r >= APRON ? y : r <= RADIUS ? floor : floor + (y - floor) * (r - RADIUS) / (APRON - RADIUS);
   };
   for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
-  world.surfaceAt = (x, z) => reach(x, z) < APRON ? SURFACE.ROAD : surface(x, z);
+  world.surfaceAt = (x, z) => !elsewhere(x, z) && reach(x, z) < APRON ? SURFACE.ROAD : surface(x, z);
   return floor;
 }
 
@@ -87,7 +90,11 @@ function building(y, low, world) {
     const a = Math.PI / 2 + (i + .5) * Math.PI / 6;
     put(new THREE.CylinderGeometry(.25, .25, FLOOR * 3, 12), lambert(0xd5d8dc), Math.cos(a) * (RADIUS - .5), FLOOR * 1.5, Math.sin(a) * (RADIUS - .5));
   }
-  put(new THREE.CylinderGeometry(2.5, 2.5, FLOOR * 3 + 1.4, 32, 1, true), new THREE.MeshLambertMaterial({ color: 0x9fd4ef, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false }), 0, FLOOR * 1.5 + .7, 0);
+  // The far wall of the glass shaft, then the near one: one two-sided material would be looked up again twice a frame.
+  const shaft = new THREE.CylinderGeometry(2.5, 2.5, FLOOR * 3 + 1.4, 32, 1, true);
+  for (const side of [THREE.BackSide, THREE.FrontSide]) {
+    put(shaft, new THREE.MeshLambertMaterial({ color: 0x9fd4ef, transparent: true, opacity: .22, side, depthWrite: false }), 0, FLOOR * 1.5 + .7, 0);
+  }
   const car = put(new THREE.CylinderGeometry(2.2, 2.2, .2, 32), lambert(0xffd400), 0, .15, 0);
   g.userData.lift = car;
   // Solid base under the floor, and a concrete ramp down to the grass all the way round.

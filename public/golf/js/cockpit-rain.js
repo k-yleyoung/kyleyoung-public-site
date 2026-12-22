@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wipers } from './rain-audio.js';
 
 /** Drops and synchronized wiper blades sit on the slanted windshield, ahead of the dash. */
 export function buildRainWindshield(profile) {
@@ -89,8 +90,10 @@ export function buildRainWindshield(profile) {
       const dt = previous == null ? 0 : THREE.MathUtils.clamp(time - previous, 0, 0.12);
       previous = time;
       mesh.visible = rain > 0.025;
+      wipers.sweep = -1;
       if (!mesh.visible) { phase = 0; return; }
       if (!reducedMotion) phase = (phase + dt * (0.40 + rain * 0.38)) % 1;
+      if (!reducedMotion) wipers.sweep = phase; // heard as well as seen (audio.js)
       material.uniforms.uRain.value = rain;
       material.uniforms.uNight.value = THREE.MathUtils.smoothstep(Number.isFinite(night) ? night : 0, .07, .91);
       material.uniforms.uClock.value = reducedMotion ? 0 : time % 240;

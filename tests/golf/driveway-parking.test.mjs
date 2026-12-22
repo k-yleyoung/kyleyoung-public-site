@@ -17,7 +17,9 @@ const stock=drivewayParking(world,env);
 
 const byId=new Map(world.course.buildings.map(b=>[b.id,b]));
 const homeOf=v=>byId.get(Number(v.id.slice(5))-1000000);
-const surveyed=v=>{ const h=homeOf(v); return !!(h.driveway||h.driveways?.length); };
+// A likely drive (paving-survey.js) stands where neither a photo nor the aerial shows one: nobody surveyed it.
+const known=h=>!!(h.driveway&&!h.driveway.likely||h.driveways?.length);
+const surveyed=v=>known(homeOf(v));
 // Body corners and mid-sides, 0.2 m out.
 const outline=v=>{
   const spec=VEHICLES[v.kind],c=Math.cos(v.heading),s=Math.sin(v.heading),out=[];
@@ -40,7 +42,9 @@ test('residential fleet is deterministic, address based and leaves existing lots
   // About every other house with a drive drawn for it: surveyed drives and the aprons and carports houses.js draws.
   assert.ok(stock.length>=300 && stock.length<=700,`${stock.length} cars`);
   assert.ok(stock.filter(surveyed).length>=250);
-  assert.ok(stock.filter(v=>!surveyed(v)).length>=20);
+  // Drives nobody surveyed get fewer as photos match more houses, so count them against the houses still unmatched.
+  const guessed=world.course.buildings.filter(b=>b.kind==='house' && !b.style?.source && !known(b)).length;
+  assert.ok(stock.filter(v=>!surveyed(v)).length>=Math.max(1,guessed*.008),`${guessed} houses without a surveyed drive`);
   assert.deepEqual(original,world.course.parked);
   assert.deepEqual(drivewayParking(world,env),stock);
   assert.equal(new Set(stock.map(v=>v.id)).size,stock.length);

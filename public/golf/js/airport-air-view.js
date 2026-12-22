@@ -35,7 +35,7 @@ class Trail {
     const index = [];
     for (let i = 0; i < TRAIL; i++) { const a = i * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     g.setIndex(index);
-    this.mesh = new THREE.Mesh(g, Trail.material ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(g, Trail.material ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     this.mesh.name = 'contrail';
@@ -103,7 +103,7 @@ class Voices {
       cut.type = 'lowpass'; cut.frequency.value = 600; cut.Q.value = 0.5;
       gain.gain.value = 0; og.gain.value = 0;
       osc.type = 'sawtooth'; osc.frequency.value = 90;
-      src.connect(cut); osc.connect(og); og.connect(cut); cut.connect(gain); gain.connect(this.sound.master);
+      src.connect(cut); osc.connect(og); og.connect(cut); cut.connect(gain); gain.connect(this.sound.world ?? this.sound.master);
       src.start(0, Math.random() * 1.5); osc.start();
       this.voices.push({ src, cut, gain, osc, og, id: null });
     }

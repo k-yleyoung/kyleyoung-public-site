@@ -9,7 +9,7 @@
 // solid like any car; this module steers it and draws its roof sign, the driver and you in the back.
 import * as THREE from 'three';
 import { newVehicle, vehicleStep, VEHICLES, seatPosition } from './vehicle.js';
-import { drive, backUp, cumulative, pointAt, offsetPath, kerbOffset, headingOf } from './ems-core.js';
+import { drive, backUp, cumulative, pointAt, offsetPath, kerbOffset, skirtKerb, headingOf } from './ems-core.js';
 import { StopLines, Pool, gatherAround, roadRoute } from './ems-system.js';
 import { taxiFare, money } from './phone-core.js';
 import { h } from './hud-roam.js';
@@ -88,7 +88,7 @@ export class CabRide {
   routeBetween(ax, az, bx, bz) {
     const found = roadRoute(this.graph(), ax, az, bx, bz);
     if (!found) return null;
-    const path = offsetPath(found.raw, kerbOffset(CAB.lane, CAB.kerb, 26));
+    const path = skirtKerb(offsetPath(found.raw, kerbOffset(CAB.lane, CAB.kerb, 26)), this.r.parkedFleet?.inLane, 2 * this.opts.halfWidth);
     const cum = cumulative(path);
     return { path, cum, progress: 0, length: cum.at(-1) };
   }

@@ -1,5 +1,16 @@
 const clamp = value => Math.max(0, Math.min(1, value));
 
+/** Where the wipers are in their sweep, written by the windshield that draws them (cockpit-rain.js); -1 when parked. */
+export const wipers = { sweep: -1 };
+
+/** Which end of the stroke a blade passed between two frames: 'out' as it sets off, 'back' as it turns, 'park', or null. */
+export function wiperBeat(before, now) {
+  if (!(now >= 0)) return null;
+  if (before < 0 || now < before) return 'out';
+  for (const [at, beat] of [[0.38, 'back'], [0.76, 'park']]) if (before < at && now >= at) return beat;
+  return null;
+}
+
 function layer(ctx, source, output, type, q) {
   const filter = ctx.createBiquadFilter();
   const level = ctx.createGain();
@@ -39,7 +50,7 @@ export class RainAudio {
     this.next = now + 0.055;
     const strength = rain * (0.65 + 0.35 * rain);
     this.air.filter.frequency.setTargetAtTime(3900 - cover * 3200, now, 0.14);
-    this.air.level.gain.setTargetAtTime(strength * (0.245 - cover * 0.16), now, 0.16);
+    this.air.level.gain.setTargetAtTime(strength * (0.205 - cover * 0.134), now, 0.16);
     this.roof.filter.frequency.setTargetAtTime(1060 - cover * 540, now, 0.14);
     this.roof.level.gain.setTargetAtTime(strength * cover * (0.16 - 0.105 * cover), now, 0.16);
   }

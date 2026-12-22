@@ -55,7 +55,7 @@ test('the courthouse uses its fitted facade and retains a lightweight distance m
   assert.ok(nearBuffer.mat.includes(MAT.TILE) && farBuffer.mat.includes(MAT.TILE), 'the surveyed roof uses terracotta in both LODs');
   assert.equal(near.signs.length, 1);
   assert.equal(near.signs[0].text, 'Livingston County Courthouse');
-  assert.ok(near.signs[0].corners.every(([x, y]) => x < 186 && y < near.floor + 3.3), 'the inscription is above the Washington Street entry');
+  assert.ok(near.signs[0].corners.every(([x, y]) => x < 186 && y > near.floor + 3.8 && y < near.floor + 4.3), 'the inscription is on the porch beam over the Washington Street doors');
   assert.equal(far.signs.length, 0);
 });
 

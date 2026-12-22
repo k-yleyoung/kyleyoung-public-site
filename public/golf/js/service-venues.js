@@ -6,14 +6,18 @@ export const SERVICE_VENUES = Object.freeze({
   codes: {
     building: 647178996, name: 'CODES Dispensary', sign: 'CODES DISPENSARY', type: 'dispensary',
     address: '941 Washington Street', note: 'Reception and display cases on Washington Street',
-    exterior: ['metal', '#c8c7c2', '#412376', '#fff9f2'], colours: [0xe4ddd9, 0x4d337a, 0x8378a7, 0xa7a8ad],
+    exterior: ['metal', '#25282c', '#412376', '#fff9f2'], colours: [0xe4ddd9, 0x4d337a, 0x8378a7, 0xa7a8ad],
     service: 'display', room: 'dispensary showroom',
+    // The customer door is on the parking side, right of the windows (1790).
+    door: [251.25, 3614.35, 0],
   },
   sonic: {
     building: 818711154, name: 'Sonic Drive-In', sign: 'SONIC DRIVE-IN', type: 'drive-in restaurant',
     address: '400 South Washington Street', note: 'Carhop counter, shake station and walk-up orders',
-    exterior: ['metal', '#c5c3bd', '#245078', '#fffadf'], colours: [0xe9e4d1, 0x2376a0, 0xba3938, 0xa8acaa],
+    exterior: ['brick', '#8f4e3c', '#245078', '#fffadf'], colours: [0xe9e4d1, 0x2376a0, 0xba3938, 0xa8acaa],
     service: 'carhop', room: 'carhop counter',
+    // In the stone tower at the patio end of the north wall (2064).
+    door: [145.7, 3005.89, 3.1298525],
     food: [{ id: 'shake', name: 'Vanilla shake', price: 4, health: 12 },
       { id: 'carhop-combo', name: 'Carhop burger and tots', price: 8, health: 24 }],
   },
@@ -94,7 +98,7 @@ export function withServiceVenue(building) {
   if (!key || building.closed || !building.poly) return null;
   const site = SERVICE_VENUES[key];
   const [wall, wallColour] = site.exterior;
-  const door = building.door ?? venueDoor(building);
+  const door = building.door ?? site.door ?? venueDoor(building);
   return {
     ...building,
     kind: 'commercial',

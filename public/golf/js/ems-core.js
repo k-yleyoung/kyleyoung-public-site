@@ -110,6 +110,40 @@ export function offsetPath(pts, offset) {
   return out;
 }
 
+const SKIRT = Object.freeze({ room: 0.4, beside: 5, ease: 12, step: 2 }); // m: left between, full shift each way, easing, new points
+
+/**
+ * A route bent to the left round the cars standing at its own kerb (parked-streets.js `inLane`), so that a vehicle
+ * `width` metres wide passes each with room to spare. Cars that have been driven away are left out.
+ */
+export function skirtKerb(path, cars, width) {
+  const cum = cumulative(path), total = cum[cum.length - 1], shifts = [];
+  const at = { s: 0, d: 0 }, a = [0, 0], b = [0, 0];
+  for (const c of cars ?? NONE) {
+    if (c.car && (Math.abs(c.car.x - c.x) > 0.4 || Math.abs(c.car.z - c.z) > 0.4)) continue;
+    const need = (width + c.width) / 2 + SKIRT.room;
+    if (!project(path, cum, c.x, c.z, -Infinity, Infinity, at) || at.d >= need) continue;
+    pointAt(path, cum, at.s - 1, a); pointAt(path, cum, at.s + 1, b);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+    if (Math.sin(c.heading) * dx - Math.cos(c.heading) * dz < 0.7) continue; // at the other kerb
+    pointAt(path, cum, at.s, a);
+    const right = -(c.x - a[0]) * dz + (c.z - a[1]) * dx;
+    shifts.push({ s: at.s, by: need - right, flat: SKIRT.beside + c.length / 2 });
+  }
+  if (!shifts.length) return path;
+  const marks = [...cum];
+  for (const { s, flat } of shifts) {
+    for (let q = s - flat - SKIRT.ease; q <= s + flat + SKIRT.ease; q += SKIRT.step) if (q > 0 && q < total) marks.push(q);
+  }
+  marks.sort((p, q) => p - q);
+  const spots = marks.filter((s, i) => !i || s - marks[i - 1] > 1e-3);
+  const left = (s) => Math.max(0, ...shifts.map((h) => {
+    const k = clamp((h.flat + SKIRT.ease - Math.abs(s - h.s)) / SKIRT.ease, 0, 1);
+    return h.by * k * k * (3 - 2 * k);
+  }));
+  return offsetPath(spots.map((s) => pointAt(path, cum, s, [0, 0])), (s) => -left(s));
+}
+
 /** A lane offset that eases from `lane` to `kerb` over the last `over` metres (pulling in to stop). */
 export function kerbOffset(lane, kerb, over = 28) {
   return (s, total) => {
