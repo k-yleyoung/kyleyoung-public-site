@@ -4,6 +4,35 @@
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// Car doors and the starter, through any object with noise() and tone(); also used when the player simply gets in
+// or out (audio.js board and leave). `g` is loudness.
+
+/** Lay out part of a sound `seconds` later on the audio clock. */
+const later = (s, seconds, make) => { if (s.after) s.after(seconds, make); else make(); };
+
+export function doorOpen(s, g) {
+  s.noise(0.05, { type: 'bandpass', freq: 1500, q: 1.4, gain: 0.3 * g });
+  later(s, 0.045, () => s.noise(0.12, { type: 'bandpass', freq: 470, gain: 0.45 * g }));
+}
+
+export function doorClose(s, g) {
+  s.noise(0.16, { type: 'lowpass', freq: 320, gain: 0.85 * g });
+  s.tone(88, 0.14, { type: 'sine', gain: 0.22 * g, slide: -30 });
+  later(s, 0.03, () => s.noise(0.04, { type: 'bandpass', freq: 1800, q: 2, gain: 0.18 * g }));
+}
+
+/** The starter turning the engine over: a geared whine that drops on every compression. */
+export function starter(s, g, seconds = 0.8) {
+  const n = Math.max(2, Math.round(seconds * 7.5));
+  for (let k = 0; k < n; k++) {
+    later(s, k * 0.133, () => {
+      s.noise(0.09, { type: 'lowpass', freq: 520, gain: 0.34 * g });
+      s.tone(62 + (k % 2) * 6, 0.11, { type: 'sawtooth', gain: 0.05 * g, slide: -10 });
+      s.tone(430 + (k % 2) * 25, 0.12, { type: 'sawtooth', gain: 0.035 * g, slide: -70 });
+    });
+  }
+}
+
 export class TheftSound {
   /** @param {object} roam the Roam game (roam.game.sound, roam.camera, roam.cam) */
   constructor(roam) {
@@ -21,7 +50,7 @@ export class TheftSound {
     return clamp01(1 - Math.hypot(x - c.x, z - c.z) / 45) ** 2;
   }
 
-  later(ms, fn) { if (this.sound) setTimeout(fn, ms); }
+  later(ms, fn) { const s = this.sound; if (s) later(s, ms / 1000, fn); }
 
   /** A door handle pulled: a locked one clacks twice against the latch; an open one clicks. */
   handle(x, z, locked) {
@@ -54,18 +83,17 @@ export class TheftSound {
   }
 
   doorOpen(x, z) {
-    const s = this.sound; if (!s) return;
-    const g = this.gainAt(x, z);
-    s.noise(0.05, { type: 'bandpass', freq: 1500, q: 1.4, gain: 0.3 * g });
-    this.later(45, () => s.noise(0.12, { type: 'bandpass', freq: 470, gain: 0.45 * g }));
+    const s = this.sound;
+    if (!s) return;
+    s.theftAt = s.ctx.currentTime; // audio.js board() leaves this seat's sounds to us
+    doorOpen(s, this.gainAt(x, z));
   }
 
   doorClose(x, z) {
-    const s = this.sound; if (!s) return;
-    const g = this.gainAt(x, z);
-    s.noise(0.16, { type: 'lowpass', freq: 320, gain: 0.85 * g });
-    s.tone(88, 0.14, { type: 'sine', gain: 0.22 * g, slide: -30 });
-    this.later(30, () => s.noise(0.04, { type: 'bandpass', freq: 1800, q: 2, gain: 0.18 * g }));
+    const s = this.sound;
+    if (!s) return;
+    s.theftAt = s.ctx.currentTime;
+    doorClose(s, this.gainAt(x, z));
   }
 
   /** Prising the column cover off and stripping a wire. */
@@ -92,20 +120,14 @@ export class TheftSound {
 
   /** The starter turning the engine over for `seconds`. */
   crank(x, z, seconds = 0.8) {
-    const s = this.sound; if (!s) return;
-    const g = this.gainAt(x, z);
-    const n = Math.max(2, Math.round(seconds * 7.5));
-    for (let k = 0; k < n; k++) {
-      this.later(k * 133, () => {
-        s.noise(0.09, { type: 'lowpass', freq: 520, gain: 0.34 * g });
-        s.tone(62 + (k % 2) * 6, 0.11, { type: 'sawtooth', gain: 0.05 * g, slide: -10 });
-      });
-    }
+    const s = this.sound;
+    if (s) starter(s, this.gainAt(x, z), seconds);
   }
 
   /** The engine catching and settling to idle. */
   catchEngine(x, z) {
     const s = this.sound; if (!s) return;
+    s.theftAt = s.ctx.currentTime;
     const g = this.gainAt(x, z);
     s.tone(58, 0.55, { type: 'sawtooth', gain: 0.12 * g, slide: 70 });
     s.noise(0.5, { type: 'lowpass', freq: 380, gain: 0.5 * g, attack: 0.03 });

@@ -115,7 +115,7 @@ test('four painted walls share the sign atlas without clipping small shop signs'
 
 test('twenty bay markings remain visible above surveyed asphalt and concrete on sloping lots', () => {
   const lines = w.course.surveyedStreetProps.filter(
-    (it) => it.type === 'parking-paint' && it.x > 98 && it.x < 180 && it.z > 1580 && it.z < 1642,
+    (it) => it.type === 'parking-paint' && !it.kerb && it.x > 98 && it.x < 180 && it.z > 1580 && it.z < 1642,
   );
   assert.equal(lines.length, 20);
   for (const line of lines) {

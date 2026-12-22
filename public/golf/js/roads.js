@@ -16,10 +16,12 @@ import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-light
 /**
  * Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked,
  * 8 rural two-lane (double yellow and white edge lines), 9 dashed yellow centre line, 10 dashed yellow and white edges.
+ * 11 is two lanes each way with a double yellow line and a parking lane at each kerb (kerb-parking.js).
  * Surveyed markings come from road-survey.js and the area surveys.
  */
 export function styleOf(road) {
   if (road.markings === 'none') return 3;
+  if (road.markings === 'downtown-parking') return 11;
   if (road.markings === 'rural-two-lane') return 8;
   if (road.markings === 'yellow-dashed') return 9;
   if (road.markings === 'yellow-dashed-edges') return 10;
@@ -125,14 +127,14 @@ export function pavementSections(road) {
   const sections = [];
   let start = 0;
   let section = road;
-  for (const { at, surface, kerb, gutter } of road.surfaceChanges) {
+  for (const { at, surface, kerb, gutter, kerbSides } of road.surfaceChanges) {
     if (!Number.isInteger(at) || at <= start || at >= road.pts.length - 1 || !Object.hasOwn(SURFACES, surface)) continue;
     const [ax, az] = road.pts[at - 1];
     const [bx, bz] = road.pts[at + 1];
     const tangent = [bx - ax, bz - az];
     sections.push({ ...section, pts: road.pts.slice(start, at + 1), b: -1, endTangent: tangent });
     section = { ...section, a: -1, surface, kerb: kerb ?? section.kerb,
-      gutter: gutter ?? section.gutter, startTangent: tangent };
+      gutter: gutter ?? section.gutter, kerbSides: kerbSides ?? section.kerbSides, startTangent: tangent };
     start = at;
   }
   sections.push({ ...section, pts: road.pts.slice(start) });
@@ -201,7 +203,7 @@ export function buildRoads(world, tex) {
     return cells.get(key);
   };
   const lift = 0.07;
-  for (const road of roads) {
+  for (const road of [...roads, ...(world.course.parkingBays ?? [])]) {
     const pts = resample(road.pts, 3);
     const st = styleOf(road);
     const half = road.width / 2;
@@ -304,8 +306,9 @@ export function buildRoads(world, tex) {
     for (const { west, east, crossings, stops } of washington) {
       for (const { stripes } of crossings) for (const z of stripes) paint(west, east, z, 0.16);
       const middle = (west + east) / 2;
-      paint(west, middle - 1.85, stops[0], 0.32);
-      paint(middle + 1.85, east, stops[1], 0.32);
+      // Two lanes stop on each side of the double yellow line (kerb-parking.js), with no turn lane between.
+      paint(west, middle - 0.3, stops[0], 0.32);
+      paint(middle + 0.3, east, stops[1], 0.32);
     }
   }
   const scenic = tex.scenic?.bounds;
@@ -474,7 +477,7 @@ export function buildRoads(world, tex) {
         // Dated ground photography shows longitudinal paving seams near the lane stripes.
         // Stylize their weathering, not their exact course; retain the surveyed marking layout.
         float sealFootprint = max(fwidth(x), 0.001);
-        if (style < 0.5 && abs(vWorld.x - 148.8) < 11.0
+        if ((style < 0.5 || style > 10.5) && abs(vWorld.x - 148.8) < 11.0
             && vWorld.z > 1600.0 && vWorld.z < 1870.0 && dist < 146.0) {
           float sway = vnoise(vec2(v * 0.21, 9.7)) * 0.16;
           float across = abs(x);
@@ -508,7 +511,7 @@ export function buildRoads(world, tex) {
         paintFade = clamp(paintFade * (0.96 + 0.06 * weathering) * mix(paintWear, 1.0, 0.35 * smoothstep(60.0, 160.0, dist)), 0.0, 1.0);
         #ifdef WASHINGTON_CROSSINGS
         // Leave a continuous paint gap through each surveyed crossing and stop bar.
-        if (abs(vWorld.x - 148.8) < 11.0 && style < 6.5) {
+        if (abs(vWorld.x - 148.8) < 11.0 && (style < 6.5 || style > 10.5)) {
           ${washington.map(({ stops: [north, south] }) => `
           paintFade *= 1.0 - smoothstep(${(north - 1).toFixed(2)}, ${north.toFixed(2)}, vWorld.z)
             * (1.0 - smoothstep(${south.toFixed(2)}, ${(south + 1).toFixed(2)}, vWorld.z));
@@ -530,6 +533,10 @@ export function buildRoads(world, tex) {
             stripe(x, hw - 0.45, w) * paintFade);
         } else if (style < 2.5) {
           yellowPaint = max(stripe(x, 0.14, 0.05), stripe(x, -0.14, 0.05)) * paintFade;
+        } else if (style > 10.5) {
+          yellowPaint = max(stripe(x, 0.13, 0.055), stripe(x, -0.13, 0.055)) * paintFade;
+          whitePaint = paintOver(max(stripe(x, 3.3, w), stripe(x, -3.3, w)) * dash(v, 3.0, 9.0) * paintFade,
+            max(stripe(x, 6.6, w), stripe(x, -6.6, w)) * paintFade);
         } else if (style > 8.5) {
           // A single dashed centre line where passing is allowed; white edge lines on the open road.
           yellowPaint = stripe(x, 0.0, 0.057) * dash(v, 3.0, 9.0) * paintFade;

@@ -10,8 +10,9 @@ import { readStreetJobs, recordStreetJob } from './street-jobs.js';
 import { readCircuitAwards, recordCircuitAward } from './circuit-awards.js';
 import { readRoadsideProgress, recordRoadsideAssist } from './roadside-assist.js';
 import { SERVICE_VENUES, venueFood } from './service-venues.js';
-import { CHAPTERS, DIAL, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
+import { CHAPTERS, DIAL, EDITION_END, TAPE_CHAPTERS, canTuneRadio, chapterStep, freshTape, hasChapter, hasCut, matchesTake, readTape } from './town-tape.js';
 import { emptyGoals, goalAction, readGoals } from './city-goals.js';
+import { bump, emptyToday, golfPurse, readTally, readToday, todayAction } from './town-tally.js';
 
 export const MAX_CASH = 999_999;
 export const ROAD_CARS = ['car', 'suv', 'pickup', 'truck', 'coupe', 'rally', 'roadster'];
@@ -297,7 +298,8 @@ export class LapSwim {
 }
 export function emptyTown() {
   return { dance:{rail:0,glow:0}, moonlight:0, skyline:0, property:readProperty(), bays: Array(4).fill(null), jobs: {}, best: {}, active: null, tape: freshTape(), radio: 'off',
-    streetJobs: readStreetJobs(), circuits: {}, roadside: {}, goals: emptyGoals() };
+    streetJobs: readStreetJobs(), circuits: {}, roadside: {}, goals: emptyGoals(),
+    tally: readTally(), today: emptyToday() };
 }
 const num = (v, max) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
 const has = (object, key) => Object.hasOwn(object, key);
@@ -329,6 +331,8 @@ export function readTown(data) {
   t.circuits = readCircuitAwards(data.circuits);
   t.roadside = readRoadsideProgress(data.roadside);
   t.goals = readGoals(data.goals);
+  t.tally = readTally(data.tally);
+  t.today = readToday(data.today);
   t.radio = canTuneRadio(data.radio, t.tape) ? data.radio : 'off';
   const a = data.active;
   if (
@@ -353,7 +357,12 @@ function advanceJob(t) {
   if (++t.active.stage < job.steps.length) return { status: 'advanced', delta: 0 };
   if (chapter) {
     t.tape.chapter++;
-    if (id === 'signOn' && !t.tape.aired.includes(t.tape.side)) t.tape.aired.push(t.tape.side);
+    if (id === 'signOn') {
+      if (!t.tape.aired.includes(t.tape.side)) t.tape.aired.push(t.tape.side);
+      // A replayed edition ends here: back to the chapter the story had reached.
+      t.tape.chapter = Math.max(t.tape.chapter, t.tape.resume ?? 0);
+      delete t.tape.resume;
+    }
   } else t.jobs[id] = (t.jobs[id] ?? 0) + 1;
   t.active = null;
   return { status: 'completed', delta: job.pay };
@@ -369,6 +378,7 @@ export function townAction(t, cash, action) {
   const { type, id, slot } = action;
   if (type === 'moonlight' && !t.active && Number.isInteger(action.elapsed) && action.elapsed >= 6000 && action.elapsed <= 32000) {
     t.moonlight = Math.min(t.moonlight || Infinity, action.elapsed);
+    bump(t.tally, 'heists');
     return result('escaped', Math.min(MAX_CASH - cash, 75));
   }
   if (type === 'skyline' && Number.isInteger(action.count) && action.count>=0 && action.count<=16) {
@@ -376,8 +386,22 @@ export function townAction(t, cash, action) {
     return result('escaped',action.count*5);
   }
   if (type === 'property') return propertyAction(t.property,cash,action);
-  if (type === 'street-job-result') return recordStreetJob(t.streetJobs, action, MAX_CASH - cash);
-  if (type === 'circuit-finish') return recordCircuitAward(t.circuits, action, MAX_CASH - cash);
+  if (type === 'street-job-result') {
+    const paid = recordStreetJob(t.streetJobs, action, MAX_CASH - cash);
+    if (paid.status === 'street-job-paid' && paid.stars === 3) bump(t.tally, 'clean');
+    return paid;
+  }
+  if (type === 'circuit-finish') {
+    const award = recordCircuitAward(t.circuits, action, MAX_CASH - cash);
+    if (award.medal) bump(t.tally, 'laps');
+    return award;
+  }
+  if (type === 'golf-purse') return golfPurse(t.tally, action.holes, MAX_CASH - cash);
+  if (type === 'flight-log' || type === 'police-shaken') {
+    bump(t.tally, type === 'flight-log' ? 'flights' : 'escapes');
+    return result('logged');
+  }
+  if (type === 'day-open' || type === 'day-claim') return todayAction(t, action, MAX_CASH - cash);
   if (type === 'roadside-assist') return recordRoadsideAssist(t.roadside, id, MAX_CASH - cash);
   if (type === 'goal-reward' || type === 'landmark-found' || type === 'goal-track') return goalAction(t.goals, action, MAX_CASH - cash);
   if (type === 'dance-result' || type === 'stage-tip') return nightAction(t,cash,action);
@@ -394,7 +418,8 @@ export function townAction(t, cash, action) {
   if (type === 'job-start' || type === 'new-edition') {
     if (t.active) return result('unavailable');
     if (type === 'new-edition') {
-      if (t.tape.chapter !== TAPE_CHAPTERS.length || id !== 'fieldRecording') return result('unavailable');
+      if (t.tape.chapter < EDITION_END || id !== 'fieldRecording') return result('unavailable');
+      if (t.tape.chapter > EDITION_END) t.tape.resume = t.tape.chapter;
       t.tape.chapter = 1;
     }
     if (!has(JOBS, id) && (!hasChapter(id) || TAPE_CHAPTERS[t.tape.chapter] !== id)) return result('unavailable');
@@ -432,6 +457,7 @@ export function townAction(t, cash, action) {
     if (!has(GAME_NAMES, id) || !Number.isSafeInteger(action.score) || action.score < 0 || (id === 'hoops' && action.score > 10))
       return result('unavailable');
     t.best[id] = Math.max(t.best[id] ?? 0, Math.min(999999, action.score));
+    if (['bowling', 'pool', 'river', 'signal'].includes(id)) bump(t.tally, 'games');
     if (matchesStage(t.active, action.job)) {
       const activity = activeStep(t)[1];
       if (

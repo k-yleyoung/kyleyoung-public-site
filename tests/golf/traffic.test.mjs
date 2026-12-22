@@ -627,7 +627,7 @@ test('Traffic: signals alternate the approaches on a fixed cycle and cars stop o
   const axis = (l) => (Math.abs(l.pts.at(-1)[0] - l.pts[0][0]) > Math.abs(l.pts.at(-1)[1] - l.pts[0][1]) ? 'EW' : 'NS');
   for (const l of into) assert.ok(['green', 'red'].includes(traffic.signalAt(l.id)));
   for (const l of CROSS.filter((m) => m.to !== 0)) assert.equal(traffic.signalAt(l.id), null);
-  const lastGreen = new Map(into.map((l) => [l.id, 0]));
+  const lastLit = new Map(into.map((l) => [l.id, 0])); // green or amber
   const greenTime = { NS: 0, EW: 0 };
   const crossed = { NS: 0, EW: 0 };
   const onLane = new Map();
@@ -637,7 +637,8 @@ test('Traffic: signals alternate the approaches on a fixed cycle and cars stop o
     const t = traffic.time;
     const states = new Map(into.map((l) => [l.id, traffic.signalAt(l.id)]));
     for (const l of into) {
-      if (states.get(l.id) === 'green') { lastGreen.set(l.id, t); greenTime[axis(l)] += dt / 2; }
+      if (traffic.signalLampAt(l.segment, l.dir) !== 'red') lastLit.set(l.id, t);
+      if (states.get(l.id) === 'green') { greenTime[axis(l)] += dt / 2; }
     }
     // Never green both ways at once.
     const greens = into.filter((l) => states.get(l.id) === 'green').map(axis);
@@ -645,8 +646,8 @@ test('Traffic: signals alternate the approaches on a fixed cycle and cars stop o
     for (const c of traffic.cars) {
       const was = onLane.get(c.id);
       if (was != null && c.via && c.via.from === was) {
-        // Entered the junction: on green, or in the moment after it turned red when stopping was not possible.
-        assert.ok(t - lastGreen.get(was) < 2.5, `car ${c.id} ran a red light ${(t - lastGreen.get(was)).toFixed(1)} s old`);
+        // Entered the junction: on green or amber, or in the moment after it turned red when stopping was not possible.
+        assert.ok(t - lastLit.get(was) < 0.75, `car ${c.id} ran a red light ${(t - lastLit.get(was)).toFixed(1)} s old`);
         crossed[axis(CROSS[was])]++;
       }
       onLane.set(c.id, !c.via && CROSS[c.lane].to === 0 ? c.lane : null);

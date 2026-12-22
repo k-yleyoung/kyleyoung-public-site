@@ -40,7 +40,7 @@ export class PhoneAudio {
       g.connect(p);
       out = p;
     }
-    out.connect(this.sound.master);
+    out.connect(this.sound.alert ?? this.sound.master);
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(freq, start);
@@ -78,6 +78,7 @@ export class PhoneAudio {
   buzz(chime = true) {
     const ctx = this.ctx;
     if (!ctx) return;
+    this.sound.duck?.(0.7);
     const t = ctx.currentTime;
     if (this.vibrate) for (let k = 0; k < 2; k++) {
       const start = t + k * 0.19;
@@ -110,7 +111,7 @@ export class PhoneAudio {
     const s = this.sound;
     if (!this.ctx) return;
     s.noise?.(0.05, { type: 'highpass', freq: 2400, gain: 0.25 });
-    setTimeout(() => s.noise?.(0.07, { type: 'bandpass', freq: 1500, q: 0.7, gain: 0.22 }), 70);
+    s.noise?.(0.07, { type: 'bandpass', freq: 1500, q: 0.7, gain: 0.22, when: 0.07 });
   }
 
   /** Loop a ringtone (incoming) until stop(). */
@@ -122,6 +123,7 @@ export class PhoneAudio {
     const play = () => {
       const ctx = this.ctx;
       if (!ctx) return;
+      this.sound.duck?.(bar - 0.5); // the street and the engine step back while it rings
       let t = ctx.currentTime + 0.03;
       for (const [semi, len] of notes) {
         if (semi != null) {
