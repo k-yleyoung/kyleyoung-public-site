@@ -9,10 +9,19 @@ import { OUTER_SOUTH } from './outer-south-area.js';
 import { OUTER_EAST } from './outer-east-area.js';
 import { AIRPORT } from './airport-ground-area.js';
 // Development page for the world view: data v2, a free camera and hooks for scripted checks.
-// URL: /golf/dev-world.html?at=x,z,heading,height,pitch&q=low|medium|high&styles=1
+// URL: /golf/dev-world.html?at=x,z,heading,height,pitch&q=low|medium|high&styles=1&parked=0&sky=overcast
 //   at       camera position x, z (world metres), heading (radians, 0 north, +pi/2 east), eye height, pitch (radians)
 //   q        quality tier
 //   styles=1 put invented sample styles (js/dev-styles.js) on houses round the course to preview the vocabulary
+//   parked   on by default: the game's parked cars (lots, kerbs, driveways, carts, helipads), spawned by the
+//            game's own Roam.prototype.buildVehicles and drawn by its VehicleViews, the dormant fleet's
+//            batches (parked-streets.js) and ground contacts, so photo comparisons see the same cars as
+//            free roam. parked=0 leaves the streets empty.
+//   sky      left out: the page's fixed clear noon (the shared forecast at its first clear minute, outside
+//            the regional cloud banks). overcast: the shared forecast's heaviest dry overcast
+//            (street-weather.js). auto or a number: the shared forecast at that clock in seconds, with the
+//            regional cloud banks of outdoor-weather.js, as free roam shows it. dawn, clear, dusk, night,
+//            rain, snow, funnel: the in-game sky menu (seasonal-weather.js SKY_OPTIONS).
 //
 // window.__view hooks (requestAnimationFrame is throttled in a hidden pane: drive frames yourself):
 //   goto(x, z, heading?, height?, pitch?)   move the camera (height above the ground)
@@ -34,18 +43,137 @@ import { AIRPORT } from './airport-ground-area.js';
 //   time(n = 20)                             average ms per rendered frame (GPU included)
 //   size(w, h)                               fix the canvas size (for example 800, 600); size() restores it
 //   pause(true|false)                        stop or restart the page's own animation loop
+//   setSky(name)                             switch to a named sky (as ?sky=); returns the weather or null
+//   parked                                   the parked vehicles (simulation records), or null with parked=0
+//   lighting                                 the frame pipeline (city-lighting.js), or null for direct frames
 import * as THREE from 'three';
-import { QUALITY, pickQuality } from './config.js';
+import { QUALITY, SURFACE, pickQuality } from './config.js';
 import { loadWorld } from './world.js';
 import { GREEN_HILLS } from './east-area.js';
 import { SKY } from './terrain.js';
 import { createWorldView } from './worldview.js';
+import { installSky } from './gfx-sky.js';
+import { SKY_OPTIONS, localForecast } from './seasonal-weather.js';
+import { DAY_CYCLE, WEATHER_CYCLE, streetWeatherAt } from './street-weather.js';
 
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(globalThis.location?.search ?? '');
 const tier = QUALITY[params.get('q')] ? params.get('q') : pickQuality();
 const quality = QUALITY[tier];
 const DATA = new URL('../data2/', import.meta.url).href;
-const info = document.getElementById('info');
+const info = globalThis.document?.getElementById('info');
+
+/** The page's URL options: parked cars on unless parked=0, and the ?sky= name (null for fixed clear noon). */
+export function pageOptions(search = '') {
+  const p = new URLSearchParams(search);
+  return { parked: p.get('parked') !== '0', sky: p.get('sky') || null };
+}
+
+/** Clock (seconds) of the shared forecast's heaviest overcast with dry streets in daylight. */
+export function overcastClock() {
+  let best = 0;
+  let cloud = -1;
+  for (let t = 0; t < WEATHER_CYCLE * 3; t++) {
+    const w = streetWeatherAt(t);
+    if (w.rain < 1e-3 && w.wetness < 1e-3 && w.night < 1e-3 && w.cloud > cloud) { cloud = w.cloud; best = t; }
+  }
+  return best;
+}
+
+/**
+ * The weather free roam would hand to view.setWeather for a ?sky= value (roam.js updateWeatherView),
+ * or null for the page's fixed clear noon. Snow is the settled cover of a long snowfall.
+ */
+export function skyWeather(sky) {
+  if (sky === null || sky === undefined || sky === '') return null;
+  const clock = sky === 'overcast' ? overcastClock() : sky === 'auto' ? 0 : /^\d+(\.\d+)?$/.test(sky) ? Number(sky) : null;
+  let weather;
+  if (clock !== null) weather = { ...streetWeatherAt(clock), manualSky: false };
+  else if (Object.hasOwn(SKY_OPTIONS, sky)) weather = { ...localForecast(streetWeatherAt(0), sky), manualSky: true };
+  else return null;
+  weather.morning = sky === 'dawn' || (!weather.manualSky && weather.time % DAY_CYCLE > DAY_CYCLE / 2);
+  weather.snow = sky === 'snow' ? 1 : 0;
+  weather.name = sky;
+  return weather;
+}
+
+/**
+ * The game's parked fleet: free roam's own Roam.prototype.buildVehicles run on a bare host, so lots,
+ * kerbs, driveways, carts and helipads match the game exactly. The downloaded exotics stay out: they
+ * live inside the Dale Drive parking tower, which only the game draws (local-tower.js). Returns the
+ * host: `vehicles` (as roam.vehicles) and `parkedFleet` (the dormant drive and lot cars, parked-streets.js).
+ */
+export async function parkedFleet(world, { scene = null, view = null } = {}) {
+  const [{ Roam }, { worldEnv }] = await Promise.all([import('./roam.js'), import('./avatar.js')]);
+  const host = { world, course: world.course, env: worldEnv(world), vehicles: new Map(), scene, view };
+  host.addVehicle = Roam.prototype.addVehicle;
+  host.findCartSpots = Roam.prototype.findCartSpots;
+  Roam.prototype.buildVehicles.call(host);
+  for (const id of [...host.vehicles.keys()]) if (id.startsWith('exotic:')) host.vehicles.delete(id);
+  return host;
+}
+
+/** Every parked vehicle of a parkedFleet host, awake or dormant. */
+export function parkedVehicles(host) {
+  return [...host.vehicles.values(), ...(host.parkedFleet?.dormant() ?? [])];
+}
+
+/** What roam.js draws for an unattended vehicle (its render loop over this.vehicles). */
+export function parkedViewState(u, specs) {
+  return {
+    kind: u.kind, x: u.x, y: u.y, z: u.z, heading: u.heading, occupied: false,
+    signal: u.wrecked && u.kind !== 'heli' && u.kind !== 'cart' ? 2 : 0,
+    pitch: u.pitch, roll: u.roll, steer: u.steer, speed: u.speed,
+    wheelPitch: u.pitch - (u.impactMotion?.pitch ?? 0), wheelRoll: u.roll - (u.impactMotion?.roll ?? 0),
+    colour: u.colour, trimId: u.trimId, variant: u.variant, deflation: u.deflation, rimScrape: u.rimScrape, rideDrop: u.rideDrop,
+    damageZone: u.damageZone, lastHit: u.lastHit, glassBroken: u.glassBroken, health: u.health, maxHealth: specs[u.kind]?.health,
+    wrecked: u.wrecked, burning: u.burning, burnt: u.burnt, rotor: u.rotor, lights: false, id: u.id,
+  };
+}
+
+/**
+ * Views for the parked fleet as roam.js draws it: the game's VehicleViews (128 per kind) for cars in
+ * roam.vehicles, the fleet's own batches for dormant ones, and ground contact shading.
+ */
+async function fleetViews(world, scene, view) {
+  const [{ VEHICLES }, { VehicleViews }, { GroundContacts }, { supercenterLift }] = await Promise.all([
+    import('./vehicle.js'), import('./vehicles-view.js'), import('./ground-contacts.js'), import('./retail-frontage.js')]);
+  const host = await parkedFleet(world, { scene, view });
+  const weather = view.textures?.weatherUniforms;
+  const views = new VehicleViews(VEHICLES, { max: 128, shadows: view.textures?.canopyShadows, weather });
+  host.vviews = views;
+  const contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
+  views.contacts = contacts;
+  // roam.js: cars sit on the raised road and walkway ribbons and the supercenter's lot.
+  const hasLot = !!world.course.features?.supercenterLot;
+  views.streetLift = (x, z) => {
+    const lot = hasLot && supercenterLift(x, z);
+    if (lot) return lot;
+    const surface = world.streetSurfaceAt(x, z);
+    return surface === SURFACE.ROAD ? 0.07 : surface === SURFACE.PATH ? 0.038 : 0;
+  };
+  scene.add(views.group, contacts.mesh);
+  let time = 0;
+  return {
+    host,
+    get vehicles() { return parkedVehicles(host); },
+    draw(camera, x, z, dt, pixelHeight) {
+      time += dt;
+      contacts.begin(x, z);
+      views.setPixelScale(pixelHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)));
+      views.begin(camera.position, camera.quaternion, null);
+      host.parkedFleet?.update(x, z);
+      let drawn = host.parkedFleet?.drawn ?? 0;
+      for (const u of host.vehicles.values()) {
+        if (Math.abs(u.x - x) > 360 || Math.abs(u.z - z) > 360) continue; // roam.js's simulation window
+        views.add(parkedViewState(u, VEHICLES));
+        drawn++;
+      }
+      views.end(time);
+      contacts.end();
+      return drawn;
+    },
+  };
+}
 
 async function boot() {
   const world = await loadWorld(DATA, null, undefined, GREEN_HILLS, DOWNTOWN, WEST_CHILLICOTHE, NORTH_CHILLICOTHE, OUTER_WEST, OUTER_SOUTH, OUTER_EAST, AIRPORT);
@@ -73,7 +201,13 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(55, 1, 0.4, 7000);
   const t0 = performance.now();
   const view = await createWorldView({ world, scene, renderer, camera, quality, dataUrl: DATA, onProgress: (f) => { info.textContent = `loading ${Math.round(f * 100)}%`; } });
+  // As city.js: the physical sky shares the weather uniforms, so a cloudy forecast greys the dome too.
+  installSky(scene, view.textures?.weatherUniforms, tier);
   const loadMs = performance.now() - t0;
+  const options = pageOptions(globalThis.location?.search);
+  const fleet = options.parked ? await fleetViews(world, scene, view) : null;
+  let weather = skyWeather(options.sky);
+  let parkedDrawn = 0;
 
   // Free camera: heading 0 north, +pi/2 east (the world's convention), pitch up positive.
   const cam = { x: 160, z: 215, heading: -0.9, height: 1.7, pitch: -0.08, speed: 12 };
@@ -127,17 +261,20 @@ async function boot() {
     move(dt);
     placeCamera();
     view.update(cam.x, cam.z, dt);
+    if (weather) view.setWeather(weather, false, camera.position); // roam.js updateWeatherView
+    if (fleet) parkedDrawn = fleet.draw(camera, cam.x, cam.z, dt, renderer.domElement.height || innerHeight);
     renderer.info.reset();
     if (lighting) {
       const sky = view.textures.weatherUniforms;
-      lighting.render(scene, camera, { night: sky.uNight.value, cloud: sky.uCloud.value,
+      lighting.render(scene, camera, weather ?? { night: sky.uNight.value, cloud: sky.uCloud.value,
         twilight: sky.uTwilight.value, morning: sky.uLowSun.value.x > 0 });
     }
     else renderer.render(scene, camera);
     frameMs = performance.now() - a;
     const st = view.stats();
     info.textContent = `${tier}  ${cam.x.toFixed(0)}, ${cam.z.toFixed(0)}  h ${cam.heading.toFixed(2)}\n` +
-      `calls ${st.drawCalls}  tris ${(st.triangles / 1000).toFixed(0)}k  tiles ${st.tilesLoaded}  ${frameMs.toFixed(1)} ms`;
+      `calls ${st.drawCalls}  tris ${(st.triangles / 1000).toFixed(0)}k  tiles ${st.tilesLoaded}  ${frameMs.toFixed(1)} ms` +
+      (fleet ? `  parked ${parkedDrawn}` : '') + (weather ? `  sky ${weather.name}` : '');
   }
   let last = performance.now();
   let auto = true;
@@ -149,7 +286,13 @@ async function boot() {
   });
 
   window.__view = {
-    world, scene, camera, renderer, view, cam, tier, loadMs,
+    world, scene, camera, renderer, view, cam, tier, loadMs, lighting,
+    get parked() { return fleet?.vehicles ?? null; },
+    setSky(name) {
+      const next = skyWeather(name);
+      if (next) { weather = next; frame(0); }
+      return next;
+    },
     shotView(v, { eye = 2.5 } = {}) {
       const [x, z] = lonLatToWorld(v.lon, v.lat);
       const heading = ((v.heading ?? 0) * Math.PI) / 180;
@@ -182,7 +325,7 @@ async function boot() {
       for (let i = 0; i < 20; i++) frame(1 / 30); // finish tile photo fade-ins
       return this.stats();
     },
-    stats() { return { ...view.stats(), frameMs: +frameMs.toFixed(2), width: fixed ? fixed[0] : innerWidth, height: fixed ? fixed[1] : innerHeight }; },
+    stats() { return { ...view.stats(), frameMs: +frameMs.toFixed(2), parkedDrawn, sky: weather?.name ?? null, width: fixed ? fixed[0] : innerWidth, height: fixed ? fixed[1] : innerHeight }; },
     /** Time n rendered frames (GPU finish included via readPixels). */
     time(n = 20) {
       const gl = renderer.getContext();
@@ -197,4 +340,4 @@ async function boot() {
   placeCamera();
 }
 
-boot().catch((err) => { console.error(err); info.textContent = `failed: ${err.message}`; });
+if (info) boot().catch((err) => { console.error(err); info.textContent = `failed: ${err.message}`; });
