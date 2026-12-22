@@ -1117,6 +1117,7 @@ export class DestructionState {
       for (const p of r.porches) for (const fid of p.posts) this.fixtures.delete(fid);
       emit({ type: 'reset', id: key, state: this });
     }
+    if (this.world) this.world.wallResets = (this.world.wallResets ?? 0) + 1; // vehicle.js openGround looks again
     if (id == null) {
       for (const f of this.fixtures.values()) { f.state = 'standing'; f.dealt = 0; f.lean = 0; f.dir = null; delete f.downAt; }
       emit({ type: 'reset', id: null, state: this });

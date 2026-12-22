@@ -98,6 +98,7 @@ export function wtcGround(world) {
   };
   for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
   world.surfaceAt = (x, z) => !elsewhere(x, z) && boxDist(x, z) < 2 ? SURFACE.ROAD : surface(x, z);
+  world.surfaceAt.pavedOver = true; // still the map's raster, with pavement on top (vehicle.js openGround)
 
   const inTower = (cx, cz, x, z, pad = 0) => Math.abs(x - cx) <= HALF + pad && Math.abs(z - cz) <= HALF + pad;
   const prevWalk = world.walkHeightAt?.bind(world);
