@@ -11,6 +11,7 @@
 // them: it leaves alone any tree they have dealt with, and their added trees keep the ids that pick species. Rows are [x, z, height, radius, 1 if the survey said conifer].
 
 import { buildingPavements, pavementStations } from './pavement.js';
+import { residentialCrownLookup } from './residential-photo-trees.js';
 import { pointInPolygon } from './world.js';
 
 /** Nothing there in the photos: open air, a pole, a sign, a wall, or a real tree already drawn by its neighbour. */
@@ -1082,6 +1083,7 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
   };
   const walls = (x, z) => course.buildings.some(b => b.poly?.length && Math.abs(b.poly[0][0] - x) < 80 && Math.abs(b.poly[0][1] - z) < 80 && pointInPolygon(x, z, b.poly));
   const moved = new Float32Array(trees), gone = new Set(), profiles = [], species = [];
+  let crowns;
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], strips = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!strips?.some(s => depth(s, x, z) > 0 && drawn(s))) continue;
@@ -1098,9 +1100,14 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
     for (const [rows, out] of [[course.treeCrownProfiles, profiles], [course.treeSpecies, species]]) {
       const row = rows?.find(r => Math.fround(r[0]) === x && Math.fround(r[1]) === z);
       if (row) out.push([moved[i], moved[i + 1], ...row.slice(2)]);
+      else if (out === profiles) {
+        // A crown measured in one of the scans' own tables goes along with its tree.
+        const c = (crowns ??= residentialCrownLookup(course))?.(x, z, trees[i + 2], trees[i + 3], trees[i + 4]);
+        if (c) out.push([moved[i], moved[i + 1], c.height, c.radius, c.major, c.minor, c.angle * 180 / Math.PI, c.base]);
+      }
     }
   }
-  if (profiles.length) course.treeCrownProfiles = [...course.treeCrownProfiles, ...profiles];
+  if (profiles.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...profiles];
   if (species.length) course.treeSpecies = [...course.treeSpecies, ...species];
   return { ...vegetation, trees: moved.filter((_, i) => !gone.has(Math.floor(i / 5))), treeSourceIds: treeSourceIds.filter((_, i) => !gone.has(i)) };
 }
