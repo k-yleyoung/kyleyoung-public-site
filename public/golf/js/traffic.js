@@ -90,6 +90,7 @@ const ROUND_WAIT = 2.5; // s a driver waits behind it first
 const ROUND_GAP = 4; // m behind it they stop: room to steer out again
 const ROUND_PACE = 7; // m/s: past anything that takes them over the centre line
 const ROUND_JUNCTION = 40; // m: nobody pulls out round a queue this close to a signal or a stop sign
+const ROUND_GREEN = 6; // s of green they need to get past an empty vehicle there
 const MERGE_TURN = 0.35; // rad: an on-ramp joins the highway at less than this
 const MERGE_BESIDE = 2.6; // m between the two lanes' centres where they count as one
 const MERGE_MIN = 14; // m of that for a merge
@@ -848,13 +849,14 @@ export class Traffic {
   /**
    * Replace the obstacles cars brake for. People have world-space discs. Vehicles use their oriented width
    * and half-length so a parked car in the next lane doesn't block this one.
-   * @param {Array<{x:number, z:number, y?:number, r:number, width?:number, heading?:number}>} list
+   * @param {Array<{x:number, z:number, y?:number, r:number, width?:number, heading?:number, empty?:boolean}>} list
+   *   `empty`: a vehicle left standing with nobody in it, which drivers never take for a queue
    */
   setObstacles(list) {
     this._obstacles = (Array.isArray(list) ? list : [])
       .filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.z) && Number.isFinite(o.r) && o.r >= 0)
       .map((o) => {
-        const obstacle = { x: o.x, y: o.y, z: o.z, r: o.r };
+        const obstacle = { x: o.x, y: o.y, z: o.z, r: o.r, empty: o.empty === true };
         if (Number.isFinite(o.heading) && Number.isFinite(o.width) && o.width > 0) {
           obstacle.halfWidth = o.width / 2;
           obstacle.fx = Math.sin(o.heading);
@@ -2374,7 +2376,8 @@ export class Traffic {
 
   /**
    * Whether a driver may pull right out round what stands in the lane: a vehicle that has kept them waiting and is not
-   * just queueing, on this side of the junction, with no signal or stop sign close ahead.
+   * just queueing, on this side of the junction. Close to a signal or a stop sign only round one that nobody is
+   * driving any more, and at a signal while enough of the green is left.
    */
   _mayRound(car, o, block) {
     if (o.halfWidth === undefined || car._route[0].lane < 0) return false;
@@ -2383,7 +2386,10 @@ export class Traffic {
     if (car._round && Math.hypot(car._round.x - o.x, car._round.z - o.z) < 1) return true; // already on the way round
     if ((car._blocked ?? 0) < ROUND_WAIT) return false;
     const p = car._route[0], toEnd = p.length - car._s, controlled = this._signalOf[p.lane] || this._stopAt[p.lane] !== null;
-    return toEnd > block + 2 * o.r + (controlled ? ROUND_JUNCTION : 6);
+    if (toEnd > block + 2 * o.r + (controlled ? ROUND_JUNCTION : 6)) return true;
+    if (!controlled || !(c || o.empty)) return false;
+    const sig = this._signalOf[p.lane];
+    return !sig || (this._green(sig) && this._signalSeconds(sig) < SIGNAL_GREEN - ROUND_GREEN);
   }
 
   /** Nobody in the next lane on the right close enough to be cut up. */

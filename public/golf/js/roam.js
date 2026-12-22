@@ -2588,6 +2588,7 @@ export class Roam {
       // Vehicles the player has moved and left about (parked ones never sit in a lane).
       if (u.moved && !u.driver && u.kind !== 'heli' && Math.abs(u.x - fx) < 150 && Math.abs(u.z - fz) < 150) {
         const mover = pedestrianMover(u, VEHICLES[u.kind]);
+        mover.empty = true; // left standing: drivers go round it (traffic.js _mayRound)
         obstacles.push(mover);
         movers.push(mover);
       }
