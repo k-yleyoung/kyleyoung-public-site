@@ -588,6 +588,7 @@ export const CITY_MODULES = [
   './game-day.js',
   './house-fire.js',
   './garage-renderer.js',
+  './dealer-rows.js',
   './driveway-parking.js',
   './ems-core.js',
   './mesh-simplify.js',

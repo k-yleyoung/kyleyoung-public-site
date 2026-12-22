@@ -21,8 +21,9 @@ import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import {
   ParkedFleet, sidewalkStrip, PLAIN, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
-  bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
+  bodyDistance, bodiesOverlap, lotParking, SALES_ID, markedStalls, streetClearance, KERB_ID, HOME_KERB_ID, HOME_KERB_CORNER, HOME_KERB_OPPOSITE,
 } from '../../public/golf/js/parked-streets.js';
+import { DEALER_ROWS } from '../../public/golf/js/dealer-rows.js';
 
 const root = new URL('../../public/golf/data2/', import.meta.url);
 const load = () => loadCityWorld(root.href, null, async (url) => new Response(readFileSync(new URL(url))));
@@ -210,6 +211,21 @@ test('parked cars keep clear of hydrants, junctions, doors, the EMS bay, station
     }
     if (isLot(v)) for (const d of doors) if (Math.abs(d[0] - v.x) < 9 && Math.abs(d[1] - v.z) < 9) assert.ok(bodyDistance(v, d[0], d[1]) >= DOOR_CLEAR - 0.5, `${v.id} at a door`);
   }
+});
+
+test('the dealers\' cars stand in the rows of the aerial, and nowhere else on their lots', () => {
+  assert.ok(Math.max(...cars.filter((v) => isLot(v) && idNumber(v) < SALES_ID).map(idNumber)) < SALES_ID);
+  DEALER_ROWS.forEach(([building, rows], k) => {
+    assert.ok(course.buildings.some((b) => b.id === building), String(building));
+    const wanted = rows.reduce((n, r) => n + r[4], 0), first = SALES_ID + k * 200;
+    assert.ok(wanted < 200, `${building}: ids for ${wanted}`);
+    const own = cars.filter((v) => idNumber(v) >= first && idNumber(v) < first + 200);
+    // Rows on ground the game has not paved yet stay empty; every place on paving is taken.
+    const paved = rows.flatMap(([x0, z0, x1, z1, count]) => Array.from({ length: count }, (_, i) => [x0 + (x1 - x0) * i / Math.max(1, count - 1), z0 + (z1 - z0) * i / Math.max(1, count - 1)]))
+      .filter(([x, z]) => [SURFACE.ROAD, SURFACE.PATH].includes(world.streetSurfaceAt(x, z)));
+    assert.ok(own.length >= paved.length * .5 && own.length >= 12, `${building}: ${own.length} of ${paved.length} paved places, ${wanted} in the aerial`);
+    for (const v of own) assert.ok(rows.some(([x0, z0, x1, z1]) => v.x > Math.min(x0, x1) - .1 && v.x < Math.max(x0, x1) + .1 && v.z > Math.min(z0, z1) - .1 && v.z < Math.max(z0, z1) + .1), v.id);
+  });
 });
 
 test('no lot car stands on the sidewalk between the downtown shops and their street', () => {
