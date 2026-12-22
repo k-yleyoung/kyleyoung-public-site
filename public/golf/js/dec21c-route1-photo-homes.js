@@ -438,7 +438,7 @@ picture(4561, 'Jackson Street', [-326.72, 1743.29], [
   }],
 ], [
   // White house under a blue metal roof, the porch along the left on white posts.
-  [215384675, { ...plain, wall: 'siding', wallColour: white, roofColour: '#6d8fb9', roofMaterial: 'metal', trim, porch: 'full', porchPosts: trim }],
+  [215384675, { ...plain, wall: 'siding', wallColour: white, roofColour: '#a3a8ab', roofMaterial: 'metal', shutters: '#4f565c', trim, porch: 'full', porchPosts: trim }],
 ]);
 
 P = lot(-331.62, 1768.37, .007, 231.229, 231.48, 23.75); Q = lot(-348.04, 1770.38, .007, 230.6, 230.75, 25.75);
@@ -2470,7 +2470,7 @@ picture(4700, 'Clay Street', [-245.27, 1841.64], [
   }],
 ], [
   // White foursquare, grey hip roof, black shutters, wide white-railed front porch.
-  [1032930566, { ...plain, wall: 'siding', wallColour: '#efeeea', roofColour: '#a7a49f', trim, shutters: '#2c2e31', porch: 'full', porchPosts: trim, chimney: 'none' }, { storeys: 2, parts: [P(-5.2, 5.2, -6.8, 6.8, 5.6, 8.3, 'hip', 'v')] }],
+  [1032930566, { ...plain, wall: 'siding', wallColour: '#efeeea', roofColour: '#a7a49f', trim, shutters: '#2c2e31', porch: 'full', porchPosts: trim, chimney: 'none' }, { storeys: 2, parts: sections(-1.578, 237.53, [-209.26, 1865.38, 10.3, 10.3, 6, 8.8, 'hip'], [-209.11, 1871.73, 9.9, 2.6, 3.2, 3.8, 'shed', 'w', { eaves: [3.2, 3.8] }]), outline: [[-204.15, 1872.99], [-214.15, 1873.07], [-214.24, 1860.37], [-204.24, 1860.29]] }],
 ]);
 
 P = lot(-255.64, 1865.43, .0466, 235.9, 235.89, 21.5);

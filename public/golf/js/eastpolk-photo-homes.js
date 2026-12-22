@@ -189,13 +189,14 @@ epSurvey('Polk Street', [850.65, 1339.37], [
   // railing and lattice skirt across the east half.
   [1064554256, [2495, 2497, 2500], {
     style: epMetal('#cac3ae', '#843e47'),
-    fit: { foundation: epFound(.4) },
+    fit: { foundation: epFound(.4), parts: sections(1.5452, 244.74, [855.74, 1318.91, 14.5, 7.5, 2.8, 4.7], [859.63, 1316.36, 6, 4.8, 4.5, 6.7], [859.81, 1311.7, 6.2, 5.7, 2.5, 4.2, 'gable', 'd'], [856.31, 1319.74, 4.8, 6, 3.1, 5.3, 'gable', 'd', { stepWalls: true }]) },
     add: [epGarage(.2, 3.0, epWhite),
       epPorch(.4, .86, 2.2, 'shed', 3, { railing: true, roofRise: .3, postWidth: .13, colour: '#7a4f38',
         postColour: epWhite, deckColour: '#7a4f38', roofColour: '#843e47', skirtColour: '#e4e2dc' }),
       epDoor(.44, '#6a2f35', .5), epLamp(.5), epSash(.6, .9, null, .95, 1.2), epSash(.9, .9, null, .95, 1.2),
-      { kind: 'dormer', face: 'front', pos: [856.25, 1320.7], style: 'gable', w: 3.5, wallHeight: 1.04, windowPanes: [2, 2] }, epDrain(.01), epDrain(.99),
-      ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7])],
+      epDrain(.01), epDrain(.99),
+      ...epLights('left', [.4, .75]), ...epLights('right', [.3, .7]),
+      { ...epSash(.53, .9, null, 3.3, .6), gable: true }],
     planting: [epBed(.7, 2.4, .6, 5, '#d36a8a', .3), epBush(.02, .8, .7, '#4b6a33', .6)],
     driveway: epPave([[851.4, 1335.8], [851.4, 1330.0], [851.4, 1323.8]], [3.4, 3.2, 3.2]),
   }],
