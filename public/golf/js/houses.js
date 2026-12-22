@@ -37,6 +37,7 @@ import { buildIndustrialSite, drawStreetGroups } from './industrial-road.js';
 import { buildGreenSite } from './green-street.js';
 import { workshopCourt, workshopWall } from './workshop-walls.js';
 import { serviceFront } from './service-venue-fronts.js';
+import { finish } from './stream-work.js';
 import { LAP_CLASS_STEP, lapClass } from './siding-courses.js';
 import { buildingWear } from './mat-condition.js';
 import { SERVICE_TRIANGLES, drawServiceEntry, serviceEntry } from './service-drops.js';
@@ -442,6 +443,8 @@ const GEOMETRY_ATTRIBUTES = [
   ['mat', 'aMat', 1, Uint8Array], ['cell', 'aCell', 1, Uint8Array], ['eave', 'aEave', 1, Uint8Array],
 ];
 
+const COPY_SLICE = 120000; // numbers copied between two pauses of geometrySteps, about half a millisecond
+
 /** Growable vertex store shared by many buildings; becomes one BufferGeometry. */
 export class GeoBuffer {
   constructor() {
@@ -511,13 +514,17 @@ export class GeoBuffer {
   // Write straight into the final GPU arrays. The part buffers stay in local
   // index space for damage, fire and single-building updates; with `share`
   // they keep no numbers of their own but look into the final arrays.
-  static geometryFromParts(parts, share = false) {
+  static geometryFromParts(parts, share = false) { return finish(GeoBuffer.geometrySteps(parts, share)); }
+
+  /** The same, in slices for a block that streams in: pauses after each array of a large part. */
+  static *geometrySteps(parts, share = false) {
     let vertices = 0, indexCount = 0;
     for (const part of parts) {
       vertices += part.pos.length / 3;
       indexCount += part.idx.length;
     }
     const g = new THREE.BufferGeometry();
+    let copied = 0;
     for (const [key, name, size, Type] of GEOMETRY_ATTRIBUTES) {
       const values = new Type(vertices * size);
       let offset = 0;
@@ -526,6 +533,7 @@ export class GeoBuffer {
         values.set(part[key], offset);
         if (share) part[key] = values.subarray(offset, offset + count);
         offset += count;
+        if ((copied += count) > COPY_SLICE) { copied = 0; yield; }
       }
       g.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -537,6 +545,7 @@ export class GeoBuffer {
       base += part.pos.length / 3;
       dst += part.idx.length;
       if (share && Array.isArray(part.idx)) part.idx = part.pos.length / 3 > 65535 ? Uint32Array.from(part.idx) : Uint16Array.from(part.idx);
+      if ((copied += part.idx.length) > COPY_SLICE) { copied = 0; yield; }
     }
     g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.computeBoundingSphere();
@@ -6482,7 +6491,43 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
 }
 
 /** Canvas atlas of sign boards; returns a mesh drawing them all. */
-export function buildSigns(signs, makeCanvas) {
+export function buildSigns(signs, makeCanvas) { return finish(signSteps(signs, makeCanvas)); }
+
+const SIGN_GAP = 8; // pixels between neighbours, so that a distant sign doesn't pick up the one beside it
+
+/**
+ * Places the signs of a block side by side on shelves, on a sheet of at most 1024 by 2048, and returns its size. Mural
+ * illustrations stay legible at sidewalk distance without a draw call of their own.
+ */
+function packSigns(rows) {
+  for (let scale = 1; ; scale *= .9) {
+    let widest = 1, area = 0;
+    for (const row of rows) {
+      row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
+      row.used = Math.min(1024, row.height * row.aspect);
+      widest = Math.max(widest, Math.ceil(row.used));
+      area += (row.used + SIGN_GAP) * row.height;
+    }
+    const W = Math.max(widest, Math.min(1024, Math.ceil(Math.sqrt(area))));
+    const shelves = [];
+    let H = 0;
+    for (const row of [...rows].sort((a, b) => b.height - a.height || b.used - a.used)) {
+      let shelf = shelves.find(o => o.height === row.height && o.x + row.used <= W);
+      if (!shelf) {
+        shelves.push(shelf = { x: 0, y: H, height: row.height });
+        H += row.height;
+      }
+      row.x = shelf.x;
+      row.y = shelf.y;
+      shelf.x += Math.ceil(row.used) + SIGN_GAP;
+    }
+    // No wider than the longest shelf turned out.
+    if (H <= 2048 || scale < .1) return [Math.max(...shelves.map(shelf => shelf.x)) - SIGN_GAP, H];
+  }
+}
+
+/** The same, in slices for a block that streams in: pauses every few signs. */
+export function* signSteps(signs, makeCanvas) {
   if (!signs.length || !makeCanvas) return null;
   // All blades carrying the same street name have the same aspect and
   // lettering. Share their ink, retaining every front and back quad, even
@@ -6499,52 +6544,43 @@ export function buildSigns(signs, makeCanvas) {
     if (key) shared.set(key, row);
     return row;
   });
-  // Keep mural illustrations legible at sidewalk distance without increasing
-  // the cost of lettering in other cells or allocating another draw call.
-  const total = rows.reduce((h, row) => h + (row.s.mural ? 512 : 64), 0);
-  const scale = Math.min(1, 2048 / total);
-  let H = 0;
-  for (const row of rows) {
-    row.y = H;
-    row.height = Math.max(1, Math.floor((row.s.mural ? 512 : 64) * scale));
-    H += row.height;
-  }
-  const W = Math.min(1024, Math.ceil(Math.max(1, ...rows.map(r => r.aspect * r.height))));
+  const [W, H] = packSigns(rows);
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const pos = [];
   const uv = [];
   const idx = [];
-  rows.forEach(({ s, y, height: rowH, aspect }) => {
+  for (const { s, x, y, height: rowH, used, index } of rows) {
+    if (index % 4 === 3) yield;
     const [bg, fg] = s.board ? [s.board, s.ink ?? '#22262c'] : s.kind === 'route-guide' ? ['#1f624d', '#f8f5e8'] : s.colour ? ['#1b2526', s.colour] : s.kind === 'school' ? ['#1d3a6e', '#ffffff'] : s.kind === 'hospital' || s.kind === 'medical' ? ['#f4f4f0', '#1d4f8a'] : s.kind === 'church' ? ['#f0ece0', '#3a2a20'] : ['#f4f1e8', '#22262c'];
     if (!s.painted) {
       ctx.fillStyle = bg;
-      ctx.fillRect(0, y, W, rowH);
+      ctx.fillRect(Math.max(0, x - SIGN_GAP / 2), y, used + SIGN_GAP, rowH);
     }
     ctx.fillStyle = s.painted ? (s.ink ?? '#f7edda') : fg;
     ctx.font = `bold ${rowH * 0.62}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const used = Math.min(W, rowH * aspect);
+    const middle = x + used / 2;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, y, used, rowH); ctx.clip();
+    ctx.beginPath(); ctx.rect(x, y, used, rowH); ctx.clip();
     if (s.lettering === 'marquee' || s.lettering === 'market') {
       const marquee = s.lettering === 'marquee';
       ctx.font = marquee ? `300 ${rowH*.84}px "Arial Narrow", Helvetica, sans-serif` :
         `italic bold ${rowH*.87}px Georgia, serif`;
       const baseline = y + rowH * .55;
       ctx.fillStyle = marquee ? '#293946' : '#942623';
-      ctx.fillText(s.text, used*.5 + rowH*.023, baseline + rowH*.047, used*.96);
+      ctx.fillText(s.text, middle + rowH*.023, baseline + rowH*.047, used*.96);
       ctx.fillStyle = s.ink ?? '#fff';
-      ctx.fillText(s.text, used*.5, baseline, used*.96);
+      ctx.fillText(s.text, middle, baseline, used*.96);
       ctx.restore();
-      return;
+      continue;
     }
     if (s.drawLettering) {
-      ctx.translate(0, y);
+      ctx.translate(x, y);
       s.drawLettering(ctx, used, rowH);
       ctx.restore();
-      return;
+      continue;
     }
     let size = rowH * (s.kind === 'street-name' || s.kind === 'stop' ? .91 : .62);
     ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
@@ -6553,7 +6589,7 @@ export function buildSigns(signs, makeCanvas) {
       if (s.frame !== false) {
         ctx.strokeStyle = fg;
         ctx.lineWidth = 1.45;
-        ctx.strokeRect(3, y + 3, used - 6, rowH - 6);
+        ctx.strokeRect(x + 3, y + 3, used - 6, rowH - 6);
       }
       size = rowH * 0.285;
       ctx.font = `bold ${size}px Helvetica, Arial, sans-serif`;
@@ -6565,21 +6601,20 @@ export function buildSigns(signs, makeCanvas) {
       if (s.halo) {
         ctx.strokeStyle = s.halo;
         ctx.lineWidth = 3.3;
-        ctx.strokeText(label, used / 2, baseline);
+        ctx.strokeText(label, middle, baseline);
       }
-      ctx.fillText(label, used / 2, baseline);
+      ctx.fillText(label, middle, baseline);
     }
     ctx.restore();
-  });
+  }
   signs.forEach((s, i) => {
-    const { y, height: rowH, aspect } = faces[i];
-    const used = Math.min(W, rowH * aspect);
+    const { x, y, height: rowH, used } = faces[i];
     const base = pos.length / 3;
     for (const c of s.corners) pos.push(...c);
-    const u1 = used / W;
+    const u0 = x / W, u1 = (x + used) / W;
     const v0 = 1 - (y + rowH) / H;
     const v1 = 1 - y / H;
-    uv.push(0, v0, u1, v0, u1, v1, 0, v1);
+    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   });
   const geo = new THREE.BufferGeometry();

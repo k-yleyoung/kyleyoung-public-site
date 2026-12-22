@@ -9,6 +9,8 @@ import { atlasCell, makeLeafDetailTexture } from './veg-tree-models.js';
 import { hasLandFields, landFields, rowSpans } from './land-fields.js';
 
 const CROP_RANGE = 72, CROP_SEGMENT = 4, CROP_ROW = 0.76;
+// Near the player each stretch also has leaves across the row: three short pairs of cards.
+const ACROSS_RANGE = 30, ACROSS = [-1.36, 0, 1.36], ACROSS_WIDTH = 0.96;
 
 const CROP_VERTEX = /* glsl */ `
   uniform sampler2D shade;
@@ -17,7 +19,7 @@ const CROP_VERTEX = /* glsl */ `
   attribute vec4 aCrop; // kind (0 corn, 1 soy), seed, length fraction, row side
   varying vec2 vUv;
   varying vec3 vLight;
-  varying float vKind, vSeed, vFade, vSide;
+  varying float vKind, vSeed, vFade, vSide, vAlong;
   varying vec3 vWorld;
   ${VEG_SEASON_GLSL}
   void main() {
@@ -42,6 +44,7 @@ const CROP_VERTEX = /* glsl */ `
     light = mix(light, 0.70, uCloud * 0.68);
     vLight = (0.13 + 0.85 * light) * mix(vec3(1.0), vec3(0.16,0.20,0.27), uNight);
     vUv = uv;
+    vAlong = uv.x * ${CROP_SEGMENT.toFixed(1)} * aCrop.z;
     vKind = aCrop.x;
     vSeed = aCrop.y;
     vSide = aCrop.w;
@@ -55,7 +58,7 @@ const CROP_FRAGMENT = /* glsl */ `
   uniform vec4 uVegSeason;
   varying vec2 vUv;
   varying vec3 vLight;
-  varying float vKind, vSeed, vFade, vSide;
+  varying float vKind, vSeed, vFade, vSide, vAlong;
   varying vec3 vWorld;
   float pixelNoise(vec2 pixel) {
     vec3 p = fract(pixel.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -68,7 +71,7 @@ const CROP_FRAGMENT = /* glsl */ `
     float ripe = smoothstep(1.6, 2.15, phase);
     float harvested = smoothstep(2.4, 2.6, phase) * (1.0 - smoothstep(3.6, 3.95, phase));
     vec3 col;
-    float along = vUv.x * ${(CROP_SEGMENT).toFixed(1)};
+    float along = vAlong;
     float y = vUv.y;
     if (vKind < 0.5) {
       // Corn: a stalk every 0.2 m with long arching leaves and a tassel on top.
@@ -145,7 +148,7 @@ function cropGeometry() {
 export function createFieldCrops(world, common, { hash, fields = hasLandFields(world.course) ? landFields() : [] }) {
   const planted = fields.filter(f => f.kind === 'corn' || f.kind === 'soybeans');
   // Row crops share the season and wind, and use the soybean leaf cell of the tree atlas.
-  const cropCapacity = 7200;
+  const cropCapacity = 8600;
   const cropGeo = cropGeometry();
   const aCrop = new THREE.InstancedBufferAttribute(new Float32Array(cropCapacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
   cropGeo.setAttribute('aCrop', aCrop);
@@ -160,7 +163,7 @@ export function createFieldCrops(world, common, { hash, fields = hasLandFields(w
   crops.frustumCulled = false;
   crops.count = 0;
   crops.visible = false;
-  const matrix = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4(), narrow = new THREE.Vector3(ACROSS_WIDTH / CROP_SEGMENT, 1, 1);
   let cropX = Infinity, cropZ = Infinity;
 
   // Rows within CROP_RANGE, set by field: each row of a field is cut to the stretches inside
@@ -193,8 +196,19 @@ export function createFieldCrops(world, common, { hash, fields = hasLandFields(w
             matrix.makeRotationY(eastWest ? 0 : Math.PI / 2);
             matrix.setPosition(px, world.heightAt(px, pz) - 0.05, pz);
             crops.setMatrixAt(count, matrix);
-            aCrop.setXYZW(count, soy, hash(Math.round(px * 3), Math.round(pz * 3)), 1, r & 1);
+            const seed = hash(Math.round(px * 3), Math.round(pz * 3));
+            aCrop.setXYZW(count, soy, seed, 1, r & 1);
             count++;
+            if ((px - x) ** 2 + (pz - z) ** 2 > ACROSS_RANGE * ACROSS_RANGE) continue;
+            for (const step of ACROSS) {
+              if (count >= cropCapacity) break;
+              const cx = eastWest ? px + step : px, cz = eastWest ? pz : pz + step;
+              matrix.makeRotationY(eastWest ? Math.PI / 2 : 0).scale(narrow);
+              matrix.setPosition(cx, world.heightAt(cx, cz) - 0.05, cz);
+              crops.setMatrixAt(count, matrix);
+              aCrop.setXYZW(count, soy, (seed + 0.37 * step + 1) % 1, ACROSS_WIDTH / CROP_SEGMENT, r & 1);
+              count++;
+            }
           }
         }
       }

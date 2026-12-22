@@ -591,12 +591,12 @@ const placard = (u, y, r) => (g, f) => g.face([f.p(u - r, y, .06), f.p(u, y - r,
 picture(5272, 'Industrial Road', [1010.18, 3505.49], [
   // Dark green ribbed-steel workshop, white eave and corners: a tall open bay in a white frame beside a white door.
   [610630896, {
-    maxDistance: 64, parts: [P(-12.7, 12.7, -8.2, 8.2, 4.9, 6.1, 'gable', 'u')], style: steel('#456455', '#e6e8e6', '#eef0ee'), fit: { ...base(.08), blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [front(P, -12.7, 12.7, 8.2, (g, f) => { placard(8.7, 1.85, .3)(g, f); g.box(f, 18.65, 0, .14, 4.8, .06, .06, '#eef0ee'); })] },
+    extra: { workshop: null }, maxDistance: 64, parts: [P(-12.7, 12.7, -8.2, 8.2, 4.9, 6.1, 'gable', 'u')], style: steel('#456455', '#e6e8e6', '#eef0ee'), fit: { ...base(.08), blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [front(P, -12.7, 12.7, 8.2, (g, f) => { placard(8.7, 1.85, .3)(g, f); g.box(f, 18.65, 0, .14, 4.8, .06, .06, '#eef0ee'); })] },
     add: [overhead(.525, 4.7, 4.2, 'front', '#3c3f41', { openDepth: 6, wide: true }), man(.383), man(.3, 'left')],
   }],
   // Blue ribbed-steel shop, gable to the road, broad white trim: one slider light, a placard and a condenser on the lawn side.
   [101678683, {
-    parts: [Q(-7.8, 4.9, -14.9, 15, 3.8, 6.1, 'gable', 'v')], extra: { poly: [Q.world(-7.8, -14.9), Q.world(4.9, -14.9), Q.world(4.9, 15), Q.world(-7.8, 15)] },
+    parts: [Q(-7.8, 4.9, -14.9, 15, 3.8, 6.1, 'gable', 'v')], extra: { workshop: null, poly: [Q.world(-7.8, -14.9), Q.world(4.9, -14.9), Q.world(4.9, 15), Q.world(-7.8, 15)] },
     style: steel('#54809f', '#e3e6e8', '#eef0ee'), fit: { ...base(.08), blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [front(Q, -7.8, 4.9, 15, (g, f) => { placard(6.45, 2.1, .3)(g, f); g.box(f, 2.5, .05, 1, 1, 1.4, .85, '#8f9391').box(f, 2.55, 1.05, .9, .05, 1.35, .75, '#55595a').box(f, 4.1, .7, .3, .5, .12, .12, '#aeb2b2'); })] },
     add: [framed({ ...sash(.85, 1.75, null, 1.75, .85), layout: 'double-vertical' }, '#e3e4e0'), overhead(.3, 3.6, 3.2, 'left', white), man(.12, 'left'), overhead(.6, 3.6, 3.2, 'left', white)],
   }],
@@ -604,7 +604,7 @@ picture(5272, 'Industrial Road', [1010.18, 3505.49], [
 picture(5273, 'Industrial Road', [1010.18, 3505.49], [
   // Long store in deep-ribbed white steel on a rusty sill: a single dark louvre low in the road wall.
   [3207643, {
-    parts: [S(-14, 14, -7.2, 7.1, 4.9, 5.7, 'gable', 'u')], style: steel('#e9e8e3', '#dcdeda', '#cfcfc8'), fit: { ...base(.15, '#6d5a4c'), blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [front(S, -14, 14, 7.15, (g, f) => { g.box(f, 13, 1.35, 1.75, .95, .08, .08, '#33373b'); for (let i = 1; i < 6; i++) g.quad(f, 13.05, 1.35 + i * .155, 1.65, .04, .1, '#676d72'); })] },
+    extra: { workshop: null }, parts: [S(-14, 14, -7.2, 7.1, 4.9, 5.7, 'gable', 'u')], style: steel('#e9e8e3', '#dcdeda', '#cfcfc8'), fit: { ...base(.15, '#6d5a4c'), blankFaces: ['front', 'back', 'left', 'right'], streetDetails: [front(S, -14, 14, 7.15, (g, f) => { g.box(f, 13, 1.35, 1.75, .95, .08, .08, '#33373b'); for (let i = 1; i < 6; i++) g.quad(f, 13.05, 1.35 + i * .155, 1.65, .04, .1, '#676d72'); })] },
   }],
 ]);
 
@@ -887,7 +887,7 @@ picture(5304, 'Ryan Lane', [1047.0, 2964.57], [
 picture(5305, 'Ryan Lane', [1047.0, 2964.57], [
   // Pale blue-grey ribbed steel shed at the lane bend (2013): dark open bay in the gable, a dark sliding door at the far end of the side wall.
   [926663158, {
-    maxDistance: 68, parts: [S(-9.5, 9.6, -11.8, 11.8, 5.1, 7.9, 'gable', 'v')], style: steel('#b9c2cd', '#d9dcdf', '#a7afb8'), fit: { ...base(.15), ...shop },
+    extra: { workshop: null }, maxDistance: 68, parts: [S(-9.5, 9.6, -11.8, 11.8, 5.1, 7.9, 'gable', 'v')], style: steel('#b9c2cd', '#d9dcdf', '#a7afb8'), fit: { ...base(.15), ...shop },
     add: [overhead(.73, 3.2, 3.5, 'front', '#34373b'), glass('front', .43, 1.6, .9, .8, '#5a5f66', [2, 1]), boards('front', .49, .61, 2.1, 3.3, '#cdbfb7', 'plain'), ...[.37, .9].map(u => ({ ...glass('front', u, .8, 4.7, .7, '#dfe3e6'), gable: true })), overhead(.93, 2.4, 3.6, 'right', '#54555a')],
   }],
 ]);
@@ -904,7 +904,7 @@ picture(5307, 'Waples Street', [-7.68, 2673.3], [
   }],
   // The red-brown brick works behind it, flat roof.
   [851218123, {
-    maxDistance: 75, style: brick('#a56d5b', '#9a9793', '#c9bfae'), fit: { ...base(.1), ...shop, noSign: true }, add: [overhead(.2, 3.4, 3.2, 'right', '#d9d6cc'), glass('right', .45, 2.4, 1.1, 1.3, '#5f666b', [3, 2]), glass('right', .7, 2.4, 1.1, 1.3, '#5f666b', [3, 2])],
+    extra: { workshop: null }, maxDistance: 75, style: brick('#a56d5b', '#9a9793', '#c9bfae'), fit: { ...base(.1), ...shop, noSign: true }, add: [overhead(.2, 3.4, 3.2, 'right', '#d9d6cc'), glass('right', .45, 2.4, 1.1, 1.3, '#5f666b', [3, 2]), glass('right', .7, 2.4, 1.1, 1.3, '#5f666b', [3, 2])],
   }],
 ], [
   // White steel shed across the lane, brown edge trims, a white overhead door in the gable end.
@@ -933,14 +933,14 @@ Q = lot(869.65, 3103.94, 1.57, 232.538, 232.29, 20);
 picture(5311, 'Harvester Road', [926.3, 3114.61], [
   // Two low tan ribbed steel gables side by side, brown edge trims: dark open bay in the first, a white overhead door in the second.
   [658996141, {
-    maxDistance: 75, parts: [P(-26.4, -1.9, -15.3, 15.2, 5, 6.1, 'gable', 'v'), P(-2, 26.5, -15.3, 15.2, 5, 6.3, 'gable', 'v')], style: steel('#c9c5aa', '#dcdcd8', '#7a5f50'), fit: { ...inside(base(.12)), ...shop },
+    extra: { workshop: null }, maxDistance: 75, parts: [P(-26.4, -1.9, -15.3, 15.2, 5, 6.1, 'gable', 'v'), P(-2, 26.5, -15.3, 15.2, 5, 6.3, 'gable', 'v')], style: steel('#c9c5aa', '#dcdcd8', '#7a5f50'), fit: { ...inside(base(.12)), ...shop },
     add: [overhead(.375, 3.2, 4, 'front', '#34343a'), man(.33, 'front', '#d9d4c4'), overhead(.665, 3, 3.6, 'front', '#eeeeea'), man(.755, 'front', '#eeeeea'), overhead(.86, 3.2, 3.6, 'front', '#eeeeea')],
   }],
 ]);
 picture(5312, 'Harvester Road', [926.3, 3114.61], [
   // Long tan ribbed steel plant wall: a downpipe at every bay, a galvanised vent hood and one floodlight, no openings toward the road.
   [660151446, {
-    maxDistance: 75, style: steel('#c8bca6', '#d6d3ca', '#d3cabb'), fit: { ...base(.12), ...shop, streetDetails: [front(Q, -54.4, 8.4, 40.55, (g, f) => { for (let u = 9; u < 62; u += 9.3) g.box(f, u, 0, .14, 5.65, .12, .12, '#cfc5b4').box(f, u - .02, .05, .18, .16, 1.9, 1.8, '#e4e2dc'); g.box(f, 50.3, 2.85, 2.5, 2.1, .75, .75, '#b9c1c6', 'METAL').box(f, 46.4, 4.9, .5, .3, .3, .3, '#55565a'); })] }, add: [],
+    extra: { workshop: null }, maxDistance: 75, style: steel('#c8bca6', '#d6d3ca', '#d3cabb'), fit: { ...base(.12), ...shop, streetDetails: [front(Q, -54.4, 8.4, 40.55, (g, f) => { for (let u = 9; u < 62; u += 9.3) g.box(f, u, 0, .14, 5.65, .12, .12, '#cfc5b4').box(f, u - .02, .05, .18, .16, 1.9, 1.8, '#e4e2dc'); g.box(f, 50.3, 2.85, 2.5, 2.1, .75, .75, '#b9c1c6', 'METAL').box(f, 46.4, 4.9, .5, .3, .3, .3, '#55565a'); })] }, add: [],
   }],
 ]);
 

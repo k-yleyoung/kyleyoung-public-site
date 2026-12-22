@@ -11,7 +11,7 @@ export const GLASS = [0.035, 0.045, 0.06], CHROME = [0.5, 0.51, 0.53], HEAD = [0
   REVERSE = [0.214, 0.229, 0.236], STOP = [0.185, 0.018, 0.026];
 // Plain finishes (plastic class).
 export const BLACK = [0.011, 0.014, 0.018], SATIN = [0.24, 0.26, 0.29], STEEL = [0.089, 0.106, 0.123], AMBER = [0.81, 0.274, 0.021],
-  REFLECTOR = [0.385, 0.018, 0.015], SEAM = [0.007, 0.008, 0.01], UNDER = [0.03, 0.03, 0.034], LINER = [0.016, 0.017, 0.02],
+  REFLECTOR = [0.385, 0.018, 0.015], SEAM = [0.007, 0.008, 0.01], SCOOP = [0.03, 0.031, 0.034], BARS_FAR = [0.14, 0.146, 0.155], UNDER = [0.03, 0.03, 0.034], LINER = [0.016, 0.017, 0.02],
   CLAD = [0.042, 0.044, 0.048], CABIN = [0.058, 0.056, 0.055], SEAT = [0.05, 0.047, 0.046], MESH = [0.017, 0.019, 0.022],
   BEDLINER = [0.033, 0.034, 0.037], DECK = [0.12, 0.115, 0.11], DIAMOND = [0.3, 0.315, 0.33];
 
@@ -67,6 +67,7 @@ function fine([w, h], style) {
 /** Details for the half of a part that spans the centre line: u runs out from the middle. */
 const halved = (d) => (u, v) => { const e = d(.5 + u / 2, v); return e; };
 
+const DISC = Array.from({ length: 12 }, (_, k) => [.5 + .51 * Math.cos(k * Math.PI / 6), .5 + .51 * Math.sin(k * Math.PI / 6)]);
 /** A lamp on the nose or tail: one lens wrapping round the corner. The shader draws what is inside it. */
 export function lamp(B, corners, shade, finish, style, { rear = false, lift = .004 } = {}) {
   const O = onBody(B, corners, rear), where = quadOf(O), look = { shade, finish };
@@ -75,14 +76,15 @@ export function lamp(B, corners, shade, finish, style, { rear = false, lift = .0
   else {
     // A lamp right across the car is one lens.
     const size = sizeOf(B.byY, where), whole = corners[0][0] === 0;
-    B.skin.lay(B.net, O, look, { lift, detail: whole ? halved(fine([size[0] * 2, size[1]], style)) : fine(size, style) });
+    B.skin.lay(B.net, O, look, { lift, detail: whole ? halved(fine([size[0] * 2, size[1]], style)) : fine(size, style), outline: style === LAMP.ROUND ? DISC : null });
   }
 }
 
 /** An opening in the nose: bars, mesh or slats over a dark hole. Corners as for `lamp`, from the centre line out. */
 export function grille(B, corners, style, { rear = false, both = false, shade = MESH } = {}) {
   const O = onBody(B, corners, rear), size = sizeOf(B.byY, quadOf(O));
-  if (B.far) { B.skin.patch(B.byY, quadOf(O), 1, 1, { shade }, { lift: .012 }); return; }
+  // Far off, bright bars and the dark between them make one grey.
+  if (B.far) { B.skin.patch(B.byY, quadOf(O), 1, 1, { shade: style === GRILLE.BARS || style === GRILLE.EGG ? BARS_FAR : shade }, { lift: .012 }); return; }
   B.skin.lay(B.net, O, { shade, finish: FINE.GRILLE }, { lift: B.near ? .003 : .005, detail: both ? fine(size, style) : halved(fine([size[0] * 2, size[1]], style)) });
 }
 
@@ -113,8 +115,9 @@ export function arch(B, za, R, ya, low, n) {
   const { shell, skin } = B, edge = [], y0 = low + .01;
   const at = (z, y) => shell.at(shell.qz(z, y), Math.max(0, shell.v(shell.qz(z, y), y)), [0, 0, 0]);
   if (B.far) { // a dark wall just inside the skin, the wheel standing through it
-    const x = Math.min(...[-R - .04, 0, R + .04].map((d) => at(za + d, ya + R * .5)[0])) - .05, v = (z, y) => ({ p: [x, y, z], n: [1, 0, 0] });
-    skin.grid([[v(za - R - .04, y0), v(za - R - .04, ya + R + .04)], [v(za + R + .04, y0), v(za + R + .04, ya + R + .04)]], { shade: LINER });
+    // Its upper corners lie behind the fender's crown, which leans in there.
+    const top = ya + R + .01, x = Math.min(...[-R - .02, 0, R + .02].flatMap((d) => [at(za + d, ya + R * .5)[0], at(za + d, top)[0]])) - .03, v = (z, y) => ({ p: [x, y, z], n: [1, 0, 0] });
+    skin.grid([[v(za - R - .02, y0), v(za - R - .02, top)], [v(za + R + .02, y0), v(za + R + .02, top)]], { shade: LINER });
     return;
   }
   const ring = [[za - R, y0], ...Array.from({ length: n + 1 }, (_, k) => {
@@ -151,10 +154,27 @@ export function flare(B, za, R, ya, low, n, { out, width, shade }) {
   skin.grid(P, shade === PAINT ? (i, j) => ({ shade: PAINT, finish: 0 }) : { shade });
 }
 
-/** A rounded shell lofted along +x on one side: rings [x, half height, half depth, centre y, centre z]. */
-function pod(m, rings, seg, shade, side) {
-  const M = new THREE.Matrix4().makeRotationZ(-side * Math.PI / 2);
-  m.loft(rings.map(([x, hy, hz, cy, cz]) => [x, hy, hz, cz, -side * cy]), seg, shade, M);
+/**
+ * A mirror housing on the right, half ellipsoid and half box, flat where the glass sits: rounded towards the front and the outer end.
+ * x0 to x1 across, half height hy, depth d ahead of z.
+ */
+function pod(skin, [x0, x1], hy, d, cy, z, nu, nv, look) {
+  const P = [], pow = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+  for (let i = 0; i <= nu; i++) {
+    const a = lerp(-1.32, 1.4, i / nu), row = [];
+    for (let j = 0; j <= nv; j++) {
+      const b = Math.PI * (j / nv - .5), c = pow(Math.cos(a), .55), s = pow(Math.sin(a), .8);
+      const y = pow(Math.sin(b), .75) * c, f = pow(Math.cos(b), .75) * c;
+      const n = [s * 1.1 / (x1 - x0), y * .5 / hy, -f * .5 / d], l = Math.hypot(n[0], n[1], n[2]) || 1;
+      row.push({ p: [lerp(x0, x1, .5 + .5 * s), cy + hy * y, z - d * f], n: n.map((v) => v / l), e: PLAIN });
+    }
+    P.push(row);
+  }
+  skin.grid(P, look);
+  // The flat back within its rim, and the glass a little smaller on it.
+  const mx = (x0 + x1) / 2, back = (k, o) => P.map((row) => [row[0], row[nv]].map(({ p }) => ({ p: [mx + (p[0] - mx) * k, cy + (p[1] - cy) * k, z + o], n: [0, 0, 1], e: PLAIN })));
+  skin.grid(back(1, 0), { shade: BLACK });
+  skin.grid(back(.88, .004), { shade: MIRROR_GLASS });
 }
 
 /** Door mirrors: a rounded shell on a short foot, glass facing back. at [x, y, z] of the foot, size [w, h, d]. */
@@ -163,22 +183,20 @@ export function mirrors(B, [x, y, z], [w, h, d], shade, tag, { arm = .05 } = {})
   const { m, near } = B;
   for (const side of [1, -1]) {
     m.tag = tag && (side > 0 ? tag : mirrorTag(tag));
-    const X = (v) => side * v, x0 = x + arm;
-    m.beam([X(x - .04), y - h * .3, z + .02], [X(x0 + w * .3), y - h * .22, z + .01], .028, .02, BLACK, near ? 5 : 3);
-    const cy = y + h * .12;
-    pod(m, near ? [[x0, h * .3, d * .34, cy, z], [x0 + w * .12, h * .46, d * .5, cy, z - .004], [x0 + w * .6, h * .5, d * .52, cy, z - .004], [x0 + w * .92, h * .4, d * .42, cy, z], [x0 + w, h * .2, d * .24, cy, z + .004]]
-      : [[x0, h * .42, d * .45, cy, z], [x0 + w * .85, h * .46, d * .46, cy, z], [x0 + w, h * .24, d * .3, cy, z]], near ? 9 : 5, shade, side);
-    const g = (u, v) => [X(x0 + w * (.1 + .8 * u)), cy + (v - .5) * h * .8 * (1 - .3 * Math.abs(2 * u - 1) * Math.abs(2 * v - 1)), z + d * .5 + .006];
-    m.quad(g(0, 0), g(1, 0), g(1, 1), g(0, 1), MIRROR_GLASS, [0, 0, 1]);
+    m.beam([side * (x - .04), y - h * .3, z + .02], [side * (x + arm + w * .3), y - h * .22, z - .01], .028, .02, BLACK, near ? 5 : 3);
   }
   m.tag = null;
+  const keep = B.skin.tag;
+  B.skin.tag = tag ?? null;
+  pod(B.skin, [x + arm, x + arm + w], h * .5, d, y + h * .12, z + d * .45, near ? 6 : 3, near ? 6 : 3, { shade, finish: shade === PAINT ? FINE.PAINT : 0 });
+  B.skin.tag = keep;
 }
 
 /** A door pull: a dark scoop with a rounded bar across it. */
 export function handle(B, z, y, len, shade, finish, tag) {
   const { skin, shell } = B;
   const q = (zz) => shell.qz(zz, y), s0 = q(z - len * .4), s1 = q(z + len * .4);
-  skin.lay(B.net, [[s0, y - .023], [s1, y - .023], [s1, y + .023], [s0, y + .023]], { shade: SEAM, tag }, { lift: .002 });
+  skin.lay(B.net, [[s0, y - .019], [s1, y - .019], [s1, y + .021], [s0, y + .021]], { shade: SCOOP, tag }, { lift: .002 });
   const a = z - len / 2, b = z + len / 2, P = [];
   for (const [zz, k] of [[a, 0], [a + .018, 1], [b - .018, 1], [b, 0]]) {
     const n = B.byY.normal(q(zz), y), row = [];
