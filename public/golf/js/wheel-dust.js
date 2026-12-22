@@ -5,7 +5,7 @@
 import { FX } from './effect-particles.js';
 import { SURFACE } from './config.js';
 import { LOOSE } from './ground-grip.js';
-import { looseUnder } from './vehicle.js';
+import { looseGroundAt } from './vehicle.js';
 import { foam } from './water-fx.js';
 
 /** Linear colours of the dust, how much of it a wheel lifts, and how soon rain ties it down. */
@@ -45,7 +45,7 @@ export class WheelDust {
     if (this.snow > 0.12) return GROUND.snow;
     const code = this.world.streetSurfaceAt?.(x, z) ?? this.world.surfaceAt(x, z);
     if (code === SURFACE.ROAD || code === SURFACE.PATH) {
-      const loose = looseUnder(this.world, x, z);
+      const loose = looseGroundAt(this.world, x, z);
       return loose === LOOSE.GRAVEL ? GROUND.gravel : loose === LOOSE.CHIP ? GROUND.chip : null;
     }
     return code === SURFACE.SAND ? GROUND.sand : FIELD.has(code) ? GROUND.field : null;
