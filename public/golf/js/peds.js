@@ -595,6 +595,9 @@ function sameLevel(vehicle, x, y, z) {
   return Math.abs(vehicle.y - y) < 1.55 + 0.09 * Math.hypot(vehicle.x - x, vehicle.z - z);
 }
 
+/** Whether `vehicleArrival` can be finite for anybody at all. */
+const canArrive = (v) => finite(v?.x) && finite(v.z) && finite(v.heading) && finite(v.speed) && Math.abs(v.speed) >= VEHICLE_SPEED && !v.airborne;
+
 /** Seconds until a moving bumper reaches the person; infinity when their paths do not meet. */
 function vehicleArrival(ped, vehicle, horn = false) {
   if (!finite(vehicle?.x) || !finite(vehicle.z) || !finite(vehicle.heading)) return Infinity;
@@ -664,6 +667,8 @@ export class Peds {
     this._spawnWait = 0;
     this._pt = { x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0 };
     this._ctx = { players: EMPTY, threats: EMPTY, vehicles: EMPTY };
+    this._moving = []; // the vehicles of _ctx that could run into someone, and those worth looking round at
+    this._rushing = [];
     this._ww = [];
     this._grid = new Map();
     this._marked = [];
@@ -779,17 +784,19 @@ export class Peds {
   appendCrossingObstacles(out) {
     for (const mark of this._marked) {
       const { west, east, z, halfWidth, obstacles, walkway } = mark;
-      const occupied = this.peds.some(p => {
-        if (p.state === GONE) return false;
-        if (p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35) return true;
-        // Keep the gap open while a committed walker is still on the entry ramp.
-        return p.state === WALK && p._hurry <= 0 && p._w === walkway
-          && (p._dir > 0 ? p.x <= east + 0.35 : p.x >= west - 0.35);
-      });
-      const waiting = this.peds.some(p => p.state === STAND && p._why === WHY_CROSS
-        && p._waited >= MARKED_YIELD_WAIT && (p._pending >> 1) === walkway);
+      let occupied = false, waiting = false;
+      for (const p of this.peds) {
+        if (p.state === GONE) continue;
+        if ((p.x >= west && p.x <= east && Math.abs(p.z - z) < halfWidth + 0.35)
+            // Keep the gap open while a committed walker is still on the entry ramp.
+            || (p.state === WALK && p._hurry <= 0 && p._w === walkway && (p._dir > 0 ? p.x <= east + 0.35 : p.x >= west - 0.35))) {
+          occupied = true; // whoever waits as well changes nothing
+          break;
+        }
+        waiting ||= p.state === STAND && p._why === WHY_CROSS && p._waited >= MARKED_YIELD_WAIT && (p._pending >> 1) === walkway;
+      }
       // A driver already on the paint needs to clear it before anyone asks the next car to yield.
-      const blocked = waiting && this._ctx.vehicles.some(v => onMarkedCrossing(mark, v)
+      const blocked = !occupied && waiting && this._ctx.vehicles.some(v => onMarkedCrossing(mark, v)
         && sameLevel(v, (west + east) / 2, obstacles[0]?.y, z));
       if (occupied || (waiting && !blocked)) out.push(...obstacles);
     }
@@ -969,6 +976,9 @@ export class Peds {
   /** Cosmetic only. A guest can animate attention between authoritative snapshots. */
   socialStep(dt, players = EMPTY) {
     if (!this._parking || !(dt > 0)) return;
+    const rushing = this._rushing;
+    rushing.length = 0;
+    for (const v of this._ctx.vehicles) if (v && finite(v.x) && finite(v.z) && Math.abs(v.speed) > 7) rushing.push(v);
     for (const p of this.peds) this._attention(p, Math.min(.1, dt), players);
   }
 
@@ -1051,8 +1061,7 @@ export class Peds {
       }
     }
     let best = Infinity, yaw = 0;
-    for (const v of this._ctx?.vehicles ?? EMPTY) {
-      if (!v || !finite(v.x) || !finite(v.z) || !(Math.abs(v.speed) > 7)) continue;
+    for (const v of this._rushing) {
       const dx = v.x - p.x, dz = v.z - p.z, d = dx * dx + dz * dz;
       // A loud one is heard from further off, and from behind.
       const loud = v.loud || 0;
@@ -1071,6 +1080,9 @@ export class Peds {
     const players = this._ctx.players;
     let anyPlayer = false;
     for (const pl of players) if (pl && finite(pl.x) && finite(pl.z)) { anyPlayer = true; break; }
+    const moving = this._moving;
+    moving.length = 0;
+    for (const v of this._ctx.vehicles) if (canArrive(v)) moving.push(v);
 
     // Remove those who faded away last step and those far from every player.
     let k = 0;
@@ -1661,7 +1673,7 @@ export class Peds {
   _vehicleComing(p) {
     let first = null;
     let earliest = VEHICLE_WARNING_TIME;
-    for (const v of this._ctx.vehicles) {
+    for (const v of this._moving) {
       const arrival = vehicleArrival(p, v);
       if (arrival >= earliest || this.world?.buildingAt?.((p.x + v.x) / 2, (p.z + v.z) / 2)) continue;
       first = v;
