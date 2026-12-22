@@ -380,6 +380,8 @@ body.gta-ui .gta-pause-content .control-guide p,
 body.gta-ui .gta-pause-content .city-places small { color: #c4c4bd; font: 500 0.75rem/1.4 var(--gta-body); }
 body.gta-ui .gta-pause-content .menu-settings { grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 10px; }
 body.gta-ui .gta-pause-content .menu-settings label { color: #e6e6df; font: 600 0.75rem/1.3 var(--gta-condensed); letter-spacing: .07em; text-transform: uppercase; }
+body.gta-ui .gta-pause-content .menu-settings small { letter-spacing: 0; text-transform: none; }
+body.gta-ui .gta-pause-content .menu-settings input[type=checkbox] { justify-self: start; width: 24px; height: 24px; margin: 4px 0; accent-color: #8fd284; }
 body.gta-ui .gta-pause-content .control-guide { border-block: 0; }
 body.gta-ui .gta-pause-content .choice-strip { margin-bottom: 8px; }
 body.gta-ui .gta-pause-content .choice-strip button {
@@ -492,6 +494,14 @@ body.gta-ui .at-top-actions .at-layers button[aria-pressed=true] { background: #
 body.gta-ui :is(.at-top-actions button, .at-map-tools button, .at-online-button, .at-place):hover { background: #333534; }
 body.gta-ui .at-school-link { font: 600 0.75rem/1.2 var(--gta-condensed); }
 body.gta-ui .at-north { font: 700 0.75rem/1 var(--gta-condensed); }
+body.gta-ui .at-detail-actions .at-feedback { flex: 1 0 100%; font: 600 0.8125rem/1.2 var(--gta-condensed); }
+@media (max-height: 470px) and (min-width: 701px) {
+  body.gta-ui .city-atlas :is(.at-heading, .at-browse, .at-detail) { padding-inline: 12px; }
+  body.gta-ui .city-atlas .at-filters { flex-wrap: nowrap; }
+  body.gta-ui .city-atlas .at-filters button { padding-inline: 0; }
+  body.gta-ui .city-atlas .at-detail:not(:has(.at-action)) :is(.at-detail-head, .at-kicker) { display: none; }
+  body.gta-ui .city-atlas .at-legend { gap: 4px 12px; margin-top: 0; }
+}
 /* The map itself shows the keyboard's aim with a cross in its middle, and a thin frame. */
 body.gta-ui .at-canvas:focus-visible { outline-offset: -3px; box-shadow: none; }
 body.gta-ui.touch :is(.at-search, .at-filters button, .at-action, .at-feedback, .at-school-link, .at-map-heading, .at-roster header button, .at-map-tools button, .at-top-actions button, .at-top-actions .at-layers button, .city-atlas .at-online-button) { min-height: 44px; min-width: 44px; }
@@ -505,6 +515,9 @@ body.gta-ui .meter { border-radius: 0; border-color: rgba(255,255,255,.28); back
 body.gta-ui .minimap { border-radius: 0; border: 1px solid #f2f2ec; box-shadow: 0 0 0 2px rgba(0,0,0,.6); }
 body.gta-ui .minimap::after { border-radius: 0; background: rgba(8,9,9,.85); color: #fff; }
 body.gta-ui .city-players { border-radius: 0; color: #d9d9d2; background: rgba(8,9,9,.72); }
+
+/* The history caption (local-911.js, which gives it no class) waits while a menu, the map or a phone's screen is open. */
+body.gta-ui:has(.overlay:not([hidden]), .rh-overlay:not([hidden])) > div[style*="z-index: 1004"], body.gta-ui.touch.ph-out > div[style*="z-index: 1004"] { visibility: hidden; }
 
 /* ---------- 10. Wasted / Busted ------------------------------------------------------------- */
 body.gta-ui .pz-outcome { background: transparent; }
@@ -551,6 +564,10 @@ body.gta-ui .ph-icon svg { width: 29px; height: 29px; }
 body.gta-ui .ph-app { font: 600 0.75rem/1.15 var(--gta-condensed); letter-spacing: .05em; text-transform: uppercase; text-shadow: 0 1px 2px #000; }
 body.gta-ui .ph-dots i:first-child { background: #fff; }
 body.gta-ui .ph-dock { bottom: 16px; height: 76px; border-radius: 8px; background: rgba(0,0,0,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.gta-ui .ph-side .ph-widget { margin-bottom: 8px; padding-block: 5px; }
+body.gta-ui .ph-side .ph-icon { width: 46px; height: 46px; }
+body.gta-ui .ph-side .ph-grid { gap: 6px 8px; }
+body.gta-ui .ph-side .ph-dock { bottom: 10px; height: 62px; }
 /* The round button under the screen is the Home button itself, so it goes away with the phone. */
 body.gta-ui .ph-homebar {
   left: 50%; bottom: 8px; width: 30px; height: 30px; margin-left: -15px; border: 2px solid #a7abaf; border-radius: 50%;
@@ -628,6 +645,7 @@ body.gta-ui .rh-drift { border-radius: 0 !important; background: rgba(8,9,9,.78)
 /* Touch: every control at least 44 px. */
 body.gta-ui.touch :is(.btn, .field, .gta-tabs button, .choice-strip button, .rh-replies button, .rh-equipment-slot) { min-height: 44px; }
 body.gta-ui.touch .rh-close { border-radius: 0; background: #f2f2ec; color: #0b0c0d; }
+body.gta-ui.touch .cw-stats { right: calc(66px + var(--safe-r)); }
 body.gta-ui.touch .cw-sector { width: 23%; height: auto; margin: 0; padding: 0; } /* golf.css still places the wheel before this one */
 /* Touch layout: the radar top right, free-roam messages top left. */
 body.gta-ui.touch .rh-mapbox {
@@ -647,6 +665,11 @@ body.gta-ui.touch .rh-notice { left: 50%; top: calc(64px + var(--safe-t)); max-w
   body.gta-ui.touch .rh-mapbox { top: calc(8px + var(--safe-t)); right: calc(64px + var(--safe-r)); width: 100px; }
   body.gta-ui.touch .rh-map { width: 100px !important; height: 68px !important; }
   body.gta-ui.touch .rh-job { left: calc(12px + var(--safe-l)); top: calc(50px + var(--safe-t)); width: min(230px, 42vw); }
+  /* Messages take the free middle at the top; under the job they ran over the stick. */
+  body.gta-ui.touch #roam-hud .rh-info :is(.rh-notice, .rh-toasts) { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2 * (190px + var(--safe-r))); text-align: center; }
+  body.gta-ui.touch #roam-hud .rh-info .rh-notice { top: calc(8px + var(--safe-t)); }
+  body.gta-ui.touch #roam-hud .rh-info .rh-toasts { top: calc(60px + var(--safe-t)); }
+  body.gta-ui > div[style*="z-index: 1004"] { width: max-content; max-width: 44vw !important; font-size: 0.8125rem !important; padding: 6px 12px !important; }
 }
 @media (max-height: 560px) {
   body.gta-ui .gta-pause-head { align-items: center; padding-top: 6px; padding-bottom: 5px; }
