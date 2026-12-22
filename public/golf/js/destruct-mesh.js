@@ -34,7 +34,7 @@ const C = {
   soot: lin('#1b1714'), ash: lin('#4a4640'), ember: lin('#5a2a12'), furniture: [lin('#5b5f6a'), lin('#7c5a3e'), lin('#a49a86'), lin('#4f6b5a')],
 };
 const THICK = { frame: 0.15, stucco: 0.17, veneer: 0.25, metal: 0.1, masonry: 0.33, concrete: 0.3 };
-const WALL_MATS = new Set([MAT.BRICK, MAT.SIDING, MAT.STONE, MAT.STUCCO, MAT.METAL, MAT.BLOCK, MAT.WOOD, MAT.VARIEGATED_BRICK,
+const WALL_MATS = new Set([MAT.BRICK, MAT.SIDING, MAT.STONE, MAT.STUCCO, MAT.METAL, MAT.BLOCK, MAT.WOOD, MAT.VARIEGATED_BRICK, MAT.BLENDED_BRICK,
   MAT.WEATHERED_CONCRETE, MAT.PLAIN, MAT.CONCRETE]);
 const GARAGE_MATS = new Set([MAT.GARAGE, MAT.SECTIONAL_GARAGE, MAT.ROLL_UP]);
 const ROOF_MATS = new Set([MAT.SHINGLE, MAT.TILE, MAT.METALROOF, MAT.MEMBRANE]);
@@ -196,7 +196,7 @@ function findPorches(buf, building, frames, floor) {
       }
       r.n++;
       roofs.set(key, r);
-    } else if (m !== MAT.BRICK && m !== MAT.STONE && m !== MAT.VARIEGATED_BRICK && !ROOF_MATS.has(m) && at.depth < -0.4) {
+    } else if (m !== MAT.BRICK && m !== MAT.STONE && m !== MAT.VARIEGATED_BRICK && m !== MAT.BLENDED_BRICK && !ROOF_MATS.has(m) && at.depth < -0.4) {
       for (const v of [a, b, c]) {
         const vx = pos[v * 3], vy = pos[v * 3 + 1], vz = pos[v * 3 + 2];
         const key = `${Math.round(vx / 0.3)},${Math.round(vz / 0.3)}`;
@@ -837,7 +837,7 @@ function holeDetail(buf, h, rec, thick, rng, ground) {
       }
     }
   } else if (masonry && !store) {
-    const brickCol = scale(sample.mat === MAT.BRICK || sample.mat === MAT.VARIEGATED_BRICK ? sample.color : mix(C.brick, sample.color, 0.4), charK);
+    const brickCol = scale([MAT.BRICK, MAT.VARIEGATED_BRICK, MAT.BLENDED_BRICK].includes(sample.mat) ? sample.color : mix(C.brick, sample.color, 0.4), charK);
     const course = 0.077;
     for (const side of [0, 1]) {
       for (let y = Math.max(yb + 0.6, g + 0.05) + course / 2, row = 0; y < yt - 0.04; y += course, row++) {

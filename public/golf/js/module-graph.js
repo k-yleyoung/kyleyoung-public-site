@@ -289,6 +289,7 @@ export const WORLD_MODULES = [
   './stream-work.js',
   './siding-courses.js',
   './mat-condition.js',
+  './brick-blends.js',
   './service-drops.js',
   './eastpolk-photo-homes.js',
   './woodward-photo-homes.js',
