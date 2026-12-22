@@ -34,13 +34,14 @@ test('the four mapped picnic shelters open through both ends, retain their roofs
     assert.ok(b.roofParts?.length);
     for (const table of p.tables) assert.equal(env.blocked(...point(...table), 0.25), true);
     for (const post of b.coverPosts) assert.equal(env.blocked(...post, 0.12), true);
-    const [tu, tv] = p.tables[0],
-      pos = point(tu, tv - 4.15);
+    // Start on the lawn outside the roof: the Rotary shelter has low walls (photo 5854), and a car placed inside one may drive out of it.
+    const [tu] = p.tables[0],
+      pos = point(tu, -p.width / 2 - 2.9);
     const car = newVehicle('roadster', pos, Math.atan2(-p.uz, -p.ux));
     let hit = false;
-    for (let i = 0; i < 70; i++)
+    for (let i = 0; i < 130; i++)
       if (vehicleStep(car, { throttle: 0.7 }, world, 1 / 60).hits.some((h) => h.id === b.id)) hit = true;
-    assert.ok(hit, b.name + ' tables stop vehicles');
+    assert.ok(hit, b.name + ' tables or walls stop vehicles');
   }
 });
 

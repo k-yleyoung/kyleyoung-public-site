@@ -207,8 +207,8 @@ export const FALSE_TREES = [
     [-172.5,1164.5,19.21,5], [-181.5,1163.5,13.15,5], [-185.5,1165.5,14.35,3.5], [-153.5,1160.5,19,5], [-149.5,1165.5,18.38,7],
     [-159.5,1159.5,13.92,3], [-24.5,1179.5,10.29,2],
   ]],
-  ["Elm St", [166, 2147, 2154, 2156, 2158, 2159], [
-    [332.5,1987.5,12.91,5], [336.5,1980.5,15.22,4.5], [331.5,1978.5,16.11,4], [374.5,697.5,16.09,6.5], [315.5,2076.5,8.44,3],
+  ["Elm St", [166, 2147, 2154, 2156, 2159], [
+    [332.5,1987.5,12.91,5], [336.5,1980.5,15.22,4.5], [331.5,1978.5,16.11,4], [374.5,697.5,16.09,6.5],
     [313.5,1968.5,5.91,4],
   ]],
   ["Curtis St", [1966, 1968, 2036, 2038], [
@@ -1143,7 +1143,15 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
   }
   if (profiles.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...profiles];
   if (species.length) course.treeSpecies = [...course.treeSpecies, ...species];
-  return { ...vegetation, trees: moved.filter((_, i) => !gone.has(Math.floor(i / 5))), treeSourceIds: treeSourceIds.filter((_, i) => !gone.has(i)) };
+  // Without the trees that go (`gone` is in the order of the list): all that stands between two of them is copied in one piece.
+  const kept = (list, size) => {
+    const out = new list.constructor(list.length - size * gone.size);
+    let from = 0, to = 0;
+    for (const i of gone) { out.set(list.subarray(from, i * size), to); to += i * size - from; from = (i + 1) * size; }
+    out.set(list.subarray(from), to);
+    return out;
+  };
+  return { ...vegetation, trees: kept(moved, 5), treeSourceIds: kept(treeSourceIds, 1) };
 }
 
 /**

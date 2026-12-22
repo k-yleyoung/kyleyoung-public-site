@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { MAT_PBR_GLSL, matEnvironmentGLSL, matTier } from './mat-pbr.js';
 import { CASCADE_REACH } from './canopy-shadows.js';
+import { FOG_FACTOR_GLSL } from './gfx-post.js';
 import { PARTS, SHAPES } from './aircraft-geo.js';
 
 export { CLEAR, LAMP, PART, PARTS, SHAPES } from './aircraft-geo.js';
@@ -284,7 +285,7 @@ const SKIN_HEAD_DECLARED = () => SKIN_HEAD.replace('float airNoise(', `${MAT_PBR
 
 const FOG_KEEP = /* glsl */ `
   #ifdef USE_FOG
-    float airFog = uAir.y * (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
+    vec3 airFog = uAir.y * (${FOG_FACTOR_GLSL});
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, airFog);
   #endif`;
 
@@ -426,7 +427,7 @@ void main() {
     c = airOut(tone * pow(1.0 - t, 1.6) * smoothstep(0.0, 0.65, nv) * (0.5 + 0.9 * ring) * uFlame);
   }
   #ifdef USE_FOG
-    float fog = uAir.y * (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
+    vec3 fog = uAir.y * (${FOG_FACTOR_GLSL});
     c = mix(c, airOut(fogColor) * a, fog);
   #endif
   gl_FragColor = vec4(c, a);

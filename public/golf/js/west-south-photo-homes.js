@@ -679,13 +679,14 @@ wsSurvey('Rosewood Lane', [-912.84, 2062.84], [
   // shuttered sash. The outline runs past the 2013 east corner.
   [611917255, [503], {
     style: wsSiding('#ebeae4', '#5b5e57'),
-    fit: { ...wsBase('brick', '#8a3d30', .3), blankFaces: ['left', 'right'] },
+    fit: { ...wsBase('brick', '#8a3d30', .3), blankFaces: ['left', 'right'], parts: sections(1.5522, 229.93, [-909.27, 2087.6, 22.2, 10.5, 2.7, 5.1, 'hip'], [-902.9, 2085.73, 9.6, 9.2, 2.45, 4.85, 'hip', 'd'], [-909.66, 2096.36, 10.9, 14.8, 2.7, 4.7, 'hip', 'd']), roofOutline: [[-920.46, 2082.56], [-907.77, 2082.32], [-907.79, 2081.22], [-898.19, 2081.04], [-897.97, 2092.64], [-904.27, 2092.76], [-904.07, 2103.66], [-914.97, 2103.86], [-915.17, 2092.96], [-920.27, 2093.05]] },
     add: [wsShut(.26, 1.4, '#7a2630', .85, 1.25, 'back'), { ...wsDoor(.468, '#f1f1ec', .9, 'back'), w: .9 },
       { ...wsPicture(.6, 2.4, .85, 1.25, 'back'), shutters: '#7a2630' }, wsShut(.77, .75, '#7a2630', .85, 1.25, 'back'),
-      { ...wsCladding(.1, .82, 'brick', '#8a3d30', .8), face: 'back' },
+      { ...wsCladding(.01, .4, 'brick', '#8a3d30', .8), face: 'back' }, { ...wsCladding(.42, .99, 'brick', '#8a3d30', .8), face: 'back' },
       wsPorch(.44, .5, 1.1, 'none', 0, { face: 'back', deckColour: '#b3ada2' }),
       wsDrain(.41, 'back'), wsDrain(.71, 'back')],
     planting: [{ ...wsBush(.3, .6, .4, wsGreen, .6), face: 'back' }, { ...wsBush(.8, .7, .45, wsGreen, .6), face: 'back' }],
+    outline: [[-920.05, 2083.05], [-907.36, 2082.81], [-907.38, 2081.81], [-898.68, 2081.65], [-898.48, 2092.15], [-904.58, 2092.26], [-904.38, 2103.16], [-914.58, 2103.35], [-914.78, 2092.45], [-919.88, 2092.55]],
   }],
   // Cream vinyl ranch under grey shingles, its street wall the outline's back
   // (2013): a front-gabled single garage with a white door, a picture window,

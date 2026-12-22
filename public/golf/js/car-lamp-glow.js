@@ -2,6 +2,7 @@
 // One instanced draw per batch. Each halo faces along its lamp, so it fades as the camera moves
 // round to the side and vanishes from behind, and it dims in daylight (uNight) without changing size.
 import * as THREE from 'three';
+import { FOG_FACTOR_GLSL } from './gfx-post.js';
 import { uploadPrefix } from './upload-prefix.js';
 
 const VERT = /* glsl */ `
@@ -53,9 +54,9 @@ const FRAG = /* glsl */ `
     vec3 colour = vTint * glow;
     #ifdef USE_FOG
       #ifdef FOG_EXP2
-        float fogged = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        vec3 fogged = ${FOG_FACTOR_GLSL};
       #else
-        float fogged = smoothstep(fogNear, fogFar, vFogDepth);
+        vec3 fogged = vec3(smoothstep(fogNear, fogFar, vFogDepth));
       #endif
       colour *= 1.0 - fogged;
     #endif

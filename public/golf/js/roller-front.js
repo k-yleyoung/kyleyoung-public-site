@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 
-// Roller rink at 813 Webster (rollers1): mid-century pale metal-skinned gable
-// end facing +z, brown shingled gable top, pale standing-seam roof, a retro
-// marquee over a centred double door and a chase-lit "SKATE O RAMA" board.
-// Original low-poly geometry; the brick neighbour covers the west wall.
+// Roller rink at 813 Webster (5904, May 2026; 5590, July 2023; the back 5005): a white metal hall, and before its
+// south gable a low entry section under its own shallow roof, white boards below and dark shakes above, with
+// the lit sign over a centred double door. Heights from the LiDAR. The brick temple covers the west wall.
 
 const FALLBACK_MAT = { PLAIN: 0, STONE: 3, METAL: 5, WOOD: 7, SHINGLE: 8, GLASS: 9, DOOR: 11, CONCRETE: 12, METALROOF: 13 };
 const rgb = v => new THREE.Color(v).toArray();
 const PAL = {
-  skin: 0xdcdcd2, rib: 0xc6c8c0, shingle: 0x6b4a33, roof: 0xd3d5cf, trim: 0xf2efe4, base: 0x9a968c,
-  door: 0xe1e2dd, glass: 0x2b3640, marquee: 0xe9e2cc, board: 0x435a75, letter: 0xfff3d2, bulb: 0xffe7a3, under: 0x3a3a3a, rear: 0xe6e1da, bare: 0x9c5342,
+  skin: 0xe9ebe7, rib: 0xcdd1ce, shingle: 0x563a29, roof: 0xd3d5cf, low: 0x73767a, trim: 0xf3f4ef,
+  door: 0xd3d7d8, glass: 0x2b3640, cream: 0xe9e4d2, ink: 0x26282b, red: 0xd8432f, blue: 0x24509a, box: 0x2c2e30, rear: 0xe6e1da, bare: 0x9c5342,
 };
 // 3x5 block glyphs (x, y, w, h) — chunky retro lettering built from quads.
 const GLYPH = {
@@ -21,6 +20,10 @@ const GLYPH = {
   O: [[0, 0, 1, 5], [2, 0, 1, 5], [1, 4, 1, 1], [1, 0, 1, 1]],
   R: [[0, 0, 1, 5], [1, 4, 2, 1], [2, 2, 1, 2], [1, 2, 1, 1], [2, 0, 1, 2]],
   M: [[0, 0, 1, 5], [2, 0, 1, 5], [1, 3, 1, 1]],
+  P: [[0, 0, 1, 5], [1, 4, 2, 1], [2, 3, 1, 1], [1, 2, 2, 1]],
+  I: [[1, 0, 1, 5]],
+  N: [[0, 0, 1, 5], [2, 0, 1, 5], [1, 2, 1, 2]],
+  G: [[0, 0, 1, 5], [1, 4, 2, 1], [1, 0, 2, 1], [2, 1, 1, 1]],
 };
 export const ROLLER_SIGN = 'SKATE O RAMA';
 
@@ -55,7 +58,8 @@ export function buildRollerFront(buf, b, { ground, lod = 0, style = {}, mat = FA
   const zBack = Math.min(...zs);
   const y0 = Math.min(h(x0, a[1]), h(x1, e[1]), h(xm, zf(xm))) - .05;
   const E = y0 + .05 + (b.height ?? 4.3), R = y0 + .05 + (b.ridge ?? 6);
-  const gableY = x => E + (R - E) * (1 - Math.abs(x - xm) / (W / 2));
+  // The entry section: how deep it is, and its shakes, eave and ridge.
+  const deep = 1.85, shakes = y0 + 2.6, EL = y0 + 3.45, RL = y0 + 4.75;
   let tris = 0;
 
   const face = (pts, hex, m, up) => {
@@ -82,18 +86,20 @@ export function buildRollerFront(buf, b, { ground, lod = 0, style = {}, mat = FA
       face([P3(x, ya, da), P3(x, ya, db), P3(x, yb, db), P3(x, yb, da)], hex, m, [s, 0, 0]);
   };
 
-  // --- shell: metal-skinned end wall, shingled gable, pale metal roof -------
-  const band = E - .35;                                   // shingles start just under the eave line
-  quad(x0, x1, y0, band, 0, P.skin, M.METAL);
-  face([P3(x0, band, .01), P3(x1, band, .01), P3(x1, E, .01), P3(xm, R, .01), P3(x0, E, .01)], P.shingle, M.SHINGLE, [0, 0, 1]);
-  const ov = .35, zr = zBack;
+  // --- shell: the entry section, then the hall behind and above it ----------
+  quad(x0, x1, y0, shakes, 0, P.skin, M.METAL);
+  face([P3(x0, shakes, 0), P3(x1, shakes, 0), P3(x1, EL, 0), P3(xm, RL, 0), P3(x0, EL, 0)], P.shingle, M.SHINGLE, [0, 0, 1]);
+  face([P3(x0, EL - .2, -deep), P3(x1, EL - .2, -deep), P3(x1, E, -deep), P3(xm, R, -deep), P3(x0, E, -deep)], P.skin, M.METAL, [0, 0, 1]);
+  const zr = zBack;
   for (const s of [-1, 1]) {
-    const xe = s < 0 ? x0 - .25 : x1 + .25, ye = E - .12;
-    face([[xe, ye, zf(xe) + ov], [xm, R + .08, zf(xm) + ov], [xm, R + .08, zr - .2], [xe, ye, zr - .2]], P.roof, M.METALROOF, [0, 1, 0]);
+    const w = s < 0 ? x0 : x1, xe = w + s * .25, ye = E - .12, yl = EL - .1;
+    face([P3(xe, yl, .45), P3(xm, RL + .06, .45), P3(xm, RL + .06, -deep), P3(xe, yl, -deep)], P.low, M.SHINGLE, [0, 1, 0]);
+    face([P3(xe, ye, .15 - deep), P3(xm, R + .08, .15 - deep), [xm, R + .08, zr - .2], [xe, ye, zr - .2]], P.roof, M.METALROOF, [0, 1, 0]);
+    // Both long walls, the shakes carried round the entry section.
+    face([P3(w, y0, 0), P3(w, y0, -deep), P3(w, shakes, -deep), P3(w, shakes, 0)], P.skin, M.METAL, [s, 0, 0]);
+    face([P3(w, shakes, 0), P3(w, shakes, -deep), P3(w, EL, -deep), P3(w, EL, 0)], P.shingle, M.SHINGLE, [s, 0, 0]);
+    face([P3(w, y0, -deep), [w, y0, zr], [w, E, zr], P3(w, E, -deep)], P.skin, M.METAL, [s, 0, 0]);
   }
-  // Close both alley walls and the rear gable.
-  face([[x0, y0, a[1]], [x0, y0, zr], [x0, E, zr], [x0, E, a[1]]], P.skin, M.METAL, [-1, 0, 0]);
-  face([[x1, y0, e[1]], [x1, y0, zr], [x1, E, zr], [x1, E, e[1]]], P.skin, M.METAL, [1, 0, 0]);
   // The rear gable is old brick under flaking white paint (5005, May 2026).
   face([[x0, y0, zr], [x1, y0, zr], [x1, E, zr], [xm, R, zr], [x0, E, zr]], P.rear, M.BRICK, [0, 0, -1]);
   const left = Math.min(...poly.map(p=>p[0])), step = Math.max(...zs.filter(z=>z<front-3));
@@ -107,58 +113,64 @@ export function buildRollerFront(buf, b, { ground, lod = 0, style = {}, mat = FA
   for (const [a, b, lo, hi] of [[x1 - .75, x1 - .05, .5, 3.9], [x1 - 1.3, x1 - .75, .9, 1.7], [x1 - 6.2, x1 - 2.6, .1, .55], [x1 - 9.4, x1 - 5.6, .75, 1.25], [x1 - 12.6, x1 - 9.8, .35, .8], [x1 - 4.3, x1 - 3.2, 2.1, 2.45], [x1 - 11.2, x1 - 10.1, 2.5, 2.8]])
     face([[a, y0 + lo, zr - .02], [b, y0 + lo, zr - .02], [b, y0 + hi, zr - .02], [a, y0 + hi, zr - .02]], P.bare, M.BRICK, [0, 0, -1]);
 
-  // --- metal skin detail --------------------------------------------------
+  // --- boards, trim and gutters -------------------------------------------
   for (let x = x0 + .3; x < x1 - .1; x += .45) {
     if (Math.abs(x - xm) < 1.25) continue;                // keep the door bay clean
-    block(x - .025, x + .025, y0 + .3, band - .02, 0, .035, P.rib, M.METAL, false);
+    block(x - .015, x + .015, y0 + .1, shakes - .02, 0, .035, P.rib, M.METAL, false);
   }
-  block(x0, x1, y0, y0 + .32, 0, .06, P.base, M.CONCRETE);           // concrete base course
-  block(x0, x1, band - .06, band + .04, 0, .08, P.trim, M.PLAIN);    // flashing at shingle line
-  for (const s of [-1, 1]) {                                          // rake trim along gable edge
-    const xe = s < 0 ? x0 : x1;
-    face([P3(xe, E, .12), P3(xm, R, .12), P3(xm, R - .18, .12), P3(xe, E - .18, .12)], P.trim, M.PLAIN, [0, 0, 1]);
+  block(x0, x1, shakes - .05, shakes + .04, 0, .06, P.trim);
+  for (const s of [-1, 1]) {                                          // white rakes, low and high
+    const xe = s < 0 ? x0 - .25 : x1 + .25;
+    for (const [e, k, d] of [[EL - .1, RL + .06, .46], [E - .12, R + .08, .16 - deep]])
+      face([P3(xe, e, d), P3(xm, k, d), P3(xm, k - .17, d), P3(xe, e - .17, d)], P.trim, M.PLAIN, [0, 0, 1]);
   }
-  block(x0, x0 + .14, y0, band, 0, .1, P.trim); block(x1 - .14, x1, y0, band, 0, .1, P.trim);
-  // Small gable vent in the shingles.
-  quad(xm - .45, xm + .45, gableY(xm) - 1.1, gableY(xm) - .7, .04, P.trim);
-  for (let i = 0; i < 4; i++) quad(xm - .38, xm + .38, gableY(xm) - 1.06 + i * .09, gableY(xm) - 1.02 + i * .09, .06, P.under);
+  for (let x = x0 + .5; x < x1; x += .9) { const top = E + (R - E) * (1 - Math.abs(x - xm) / (W / 2)) - .16, low = EL + (RL - EL) * (1 - Math.abs(x - xm) / (W / 2)); quad(x - .015, x + .015, low, top, .035 - deep, P.rib, M.METAL); }
+  block(x0, x0 + .12, y0, shakes, 0, .09, P.trim); block(x1 - .12, x1, y0, shakes, 0, .09, P.trim);
+  quad(xm - .32, xm + .32, RL - .52, RL - .22, .05, P.box);          // shaded gable tip behind the sign
 
-  // --- centred double door ------------------------------------------------
+  // --- double door, the ticket window west of it and a mailbox ------------
   const dw = .92, dh = 2.25, dy = y0 + .06;
   block(xm - dw - .12, xm + dw + .12, dy - .02, dy + dh + .12, 0, .07, P.trim);
   for (const s of [-1, 1]) {
     const xa = s < 0 ? xm - dw : xm + .02, xb = s < 0 ? xm - .02 : xm + dw;
-    quad(xa, xb, dy, dy + dh, .08, P.door, M.DOOR);
-    quad(xa + .14, xb - .14, dy + 1.05, dy + dh - .18, .09, P.glass, M.GLASS);
-    block(s < 0 ? xb - .1 : xa + .04, s < 0 ? xb - .04 : xa + .1, dy + .9, dy + 1.25, .09, .14, P.letter, M.METAL);
+    quad(xa, xb, dy, dy + dh, .1, P.door, M.DOOR);
+    quad(xa + .14, xb - .14, dy + 1.1, dy + dh - .16, .135, P.glass, M.GLASS);
+    quad(xa + .14, xb - .14, dy + .14, dy + .88, .135, P.trim);
+    block(s < 0 ? xb - .1 : xa + .04, s < 0 ? xb - .04 : xa + .1, dy + .95, dy + 1.15, .1, .16, P.box, M.METAL);
   }
-  // Ticket window east of the doors.
-  block(xm + 1.9, xm + 2.9, dy + .9, dy + 2.0, 0, .06, P.trim);
-  quad(xm + 2.0, xm + 2.8, dy + 1.0, dy + 1.9, .07, P.glass, M.GLASS);
+  block(xm - 2.42, xm - 1.24, dy + 1.0, dy + 2.3, 0, .06, P.trim);
+  quad(xm - 2.31, xm - 1.35, dy + 1.12, dy + 2.18, .095, P.glass, M.GLASS);
+  block(xm - 2.5, xm - 1.22, dy + .94, dy + 1.02, 0, .12, P.trim);
+  block(xm + 1.3, xm + 1.72, dy + 1.38, dy + 1.66, 0, .16, P.box, M.METAL);
 
-  // --- marquee canopy and sign board ----------------------------------------
-  const mw = 2.6, my = dy + dh + .3, md = 1.5;
-  block(xm - mw, xm + mw, my, my + .42, 0, md, P.marquee, M.METAL);
-  quad(xm - mw + .05, xm + mw - .05, my + .08, my + .34, md + .01, P.board, M.PLAIN);
-  face([P3(xm - mw, my - .01, .02), P3(xm + mw, my - .01, .02), P3(xm + mw, my - .01, md), P3(xm - mw, my - .01, md)], P.under, M.PLAIN, [0, -1, 0]);
-  for (let x = xm - mw + .3; x < xm + mw - .1; x += .45)            // soffit bulbs
-    block(x - .05, x + .05, my - .08, my - .01, md - .3, md - .2, P.bulb, M.PLAIN, false);
-  const bw = 3.3, by = my + .5, bh = 1.2;                          // board rises into the gable
-  block(xm - bw, xm + bw, by, by + bh, 0, .22, P.board, M.METAL);
-  block(xm - bw - .08, xm + bw + .08, by + bh, by + bh + .08, 0, .26, P.trim);
-  for (let i = 0; i <= 22; i++) {                                     // chase lights on the board edge
-    const x = xm - bw + .12 + i * (2 * bw - .24) / 22;
-    quad(x - .045, x + .045, by + .05, by + .14, .23, P.bulb);
-    quad(x - .045, x + .045, by + bh - .14, by + bh - .05, .23, P.bulb);
-  }
-  const units = [...ROLLER_SIGN].reduce((s, c) => s + (c === ' ' ? 2 : 4), -1);
-  const u = Math.min((2 * bw - .6) / units, (bh - .4) / 5), lh = 5 * u;
-  let cx = xm - units * u / 2;
-  for (const c of ROLLER_SIGN) {
-    if (c === ' ') { cx += 2 * u; continue; }
-    for (const [gx, gy, gw, gh] of GLYPH[c])
-      quad(cx + gx * u, cx + (gx + gw) * u, by + (bh - lh) / 2 + gy * u, by + (bh - lh) / 2 + (gy + gh) * u, .23, P.letter);
-    cx += 4 * u;
-  }
+  // --- the sign: a cream cabinet, the drink maker's panel over the rink's name
+  const text = (put, words, u0, y, w, h, hex) => {
+    const units = [...words].reduce((n, c) => n + (c === ' ' ? 2 : 4), -1), u = w / units, v = h / 5;
+    let at = u0;
+    for (const c of words) {
+      if (c === ' ') { at += 2 * u; continue; }
+      for (const [gx, gy, gw, gh] of GLYPH[c]) put(at + gx * u, at + (gx + gw) * u, y + gy * v, y + (gy + gh) * v, hex);
+      at += 4 * u;
+    }
+  };
+  const sx = xm - 1.02, sy = y0 + 2.74, sign = d => (xa, xb, ya, yb, hex) => quad(xa, xb, ya, yb, d, hex);
+  block(sx, sx + 2.04, sy, sy + 1.68, 0, .3, P.cream, M.METAL);
+  quad(sx + .08, sx + 1.96, sy + .06, sy + .56, .335, P.trim);
+  quad(sx + .08, sx + 1.96, sy + .66, sy + 1.6, .335, P.trim);
+  text(sign(.37), ROLLER_SIGN, sx + .16, sy + .14, 1.72, .26, P.ink);
+  text(sign(.37), 'PEPSI', sx + .4, sy + 1.2, 1.36, .3, P.blue);
+  quad(sx + .3, sx + 1.36, sy + .76, sy + 1.12, .37, P.red);
+  const disc = (from, to, hex) => { const p = [P3(sx + 1.56, sy + .94, .37)], q = []; for (let i = 0; i <= 6; i++) { const t = from + (to - from) * i / 6; q.push(P3(sx + 1.56 + .22 * Math.cos(t), sy + .94 + .2 * Math.sin(t), .37)); } for (let i = 0; i < 6; i++) face([p[0], q[i], q[i + 1]], hex, M.PLAIN, [0, 0, 1]); };
+  disc(.25, Math.PI - .25, P.red); disc(Math.PI + .25, 2 * Math.PI - .25, P.blue);
+
+  // --- the alley side: a board with the rink's trade and a boarded bay ------
+  const side = (za, zb, ya, yb, d, hex, m = M.PLAIN) => face([[x1 + d, ya, za], [x1 + d, ya, zb], [x1 + d, yb, zb], [x1 + d, yb, za]], hex, m, [1, 0, 0]);
+  const zs0 = e[1] - deep - .25;
+  side(zs0, zs0 - 1.75, y0 + 1.95, y0 + 3.25, .04, P.trim);
+  const board = (za, zb, ya, yb, hex) => side(zs0 - za, zs0 - zb, ya, yb, .075, hex);
+  text(board, 'SKATING', .15, y0 + 2.56, 1.45, .3, P.red);
+  text(board, 'RINK', .5, y0 + 2.14, .75, .3, P.red);
+  board(.2, 1.55, y0 + 2.98, y0 + 3.1, P.blue);
+  side(zs0 - 2, zs0 - 3.2, y0 + 1.5, y0 + 3.25, .04, P.trim); for (let k = 1; k < 4; k++) side(zs0 - 2, zs0 - 3.2, y0 + 1.5 + k * .43, y0 + 1.52 + k * .43, .075, P.rib);
   return tris;
 }

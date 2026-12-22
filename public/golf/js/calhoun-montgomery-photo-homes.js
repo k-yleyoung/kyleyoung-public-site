@@ -25,7 +25,7 @@
 //   936154917, 274932141, 835286048, 309056374, 400008718, 728192797,
 //   823004174 - garages.
 import { frontage as cmFrontage, applyStreetFit as cmApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections, triple } from './photo-kit.js';
+import { sections, triple, door as kitDoor } from './photo-kit.js';
 
 const { white: cmWhite, sash: cmSash, door: cmDoor, lamp: cmLamp, drain: cmDrain, porch: cmPorch,
   picture: cmPicture, garage: cmGarage, bed: cmBed, bush: cmBush, row: cmRow, siding: cmSiding } = cmFrontage;
@@ -335,17 +335,12 @@ cmSurvey('Montgomery Street', [1436.2, 1590.8], [
   // corner porch at the west end under a low hip on one white post. Grey
   // block foundation, shrubs along the gable front.
   [2291427727, [368], {
-    style: cmHouse('#eff0ee', '#8e8476'),
+    style: cmHouse('#eff0ee', '#a39889'),
     fit: { ...cmBase('block', '#a3a097', .45),
-      parts: [cmPart([1440.2, 1605.2], 9.5, 4.2, 0, 'gable', 0, 3.1, 5.4),
-        cmPart([1446.05, 1605.1], 7.5, 9.5, Math.PI / 2, 'hip', Math.PI / 2, 2.8, 4.4),
-        cmPart([1436.85, 1605.3], 9.5, 2.5, 0, 'hip', 0, 2.7, 3.6)] },
-    add: [cmSash(.15, .8, null, .95, 1.2), cmVent(.67, 4.35, 'front', .45, .4),
-      cmPorch(.82, .99, 1.6, 'shed', 1, { railing: false, postAt: .9, postWidth: .16, roofRise: .3,
-        colour: cmWhite, postColour: cmWhite, roofColour: '#8e8476', deckColour: '#b9b6ad' }),
-      cmDrain(.01), cmDrain(.51), ...cmLights('left', [.35, .7], .8, .95, 1.2),
-      ...cmLights('right', [.45, .75], .8, .95, 1.2)],
+      parts: sections(-1.5915, 237.15, [1441.08, 1605.45, 4.9, 9.1, 2.5, 5.1, 'gable', 'd'], [1446.33, 1605.44, 7, 8.9, 2.4, 4.7, 'hip']), roofOutline: [[1449.92, 1609.82], [1438.72, 1610.05], [1438.54, 1600.95], [1449.73, 1600.72]] },
+    add: [cmSash(.15, .8, null, .9, 1.5), { ...cmVent(.8, 3.5, 'front', .45, .4), shape: 'rect' }, kitDoor(.5, '#a8392e', .45, 'right'), cmSash(.22, .85, null, .85, 1.35, 'right'), cmSash(.76, .85, null, .85, 1.35, 'right'), cmPorch(.06, .95, 3, 'gable', 3, { face: 'right', postWidth: .22, gableSiding: true, eave: 2.4, datum: 237.15, roofRise: 1.5, colour: cmWhite, postColour: cmWhite, roofColour: '#a39889', deckColour: '#b9b6ad', postBase: { colour: '#4a3d3a', material: 'brick', width: .45, height: .9, toGrade: true } }), cmDrain(.01), ...cmLights('left', [.35, .7], .8, .95, 1.2)],
     planting: cmRow([.58, .66, .74, .82, .9], .8, .6, '#4c6a33', .5),
+    outline: [[1449.72, 1609.62], [1438.82, 1609.85], [1438.64, 1601.15], [1449.54, 1601.12]],
   }],
   // White cottage facing south: a steep front gable with a roofed box bay
   // window, a low wing with a paired sash on the west, and the long slope of

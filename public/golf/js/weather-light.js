@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SKY, sunDirection } from './terrain.js';
+import { GROUND_AMBIENT, GROUND_SUN, SKY, sunDirection } from './terrain.js';
+import { FOG_FACTOR_GLSL } from './gfx-post.js';
 import { finishSkyLight, skyLight, skyUniforms } from './gfx-sky.js';
 import { townGlow } from './gfx-environment.js';
 import { clearDayLight } from './photo-light.js';
@@ -25,6 +26,12 @@ export function lowSunDirection(out, night, morning = false) {
 }
 const MOONLIGHT = new THREE.Color(0.17, 0.22, 0.32); // brighter local nights
 const SKY_FOG_SCALE = 0.85;
+// Ground fog per metre (squared, terrain.js aerialHaze) that rain, mist and snow build on.
+const WEATHER_FOG = 0.00088;
+
+// three's own materials (cars, people, aircraft) stand in the same clear air as the city's shaders.
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment
+  .replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', `vec3 fogFactor = ${FOG_FACTOR_GLSL}`);
 
 export function weatherUniforms() {
   return {
@@ -39,12 +46,16 @@ export function weatherUniforms() {
     uHorizon: { value: SKY.horizon.clone() },
     uFogColor: { value: SKY.fog.clone() },
     uFogDensity: { value: SKY.fogDensity },
+    // Light out of doors relative to a clear noon, for paint that is tuned to noon (the water towers).
+    uOutdoorTint: { value: new THREE.Color(1, 1, 1) },
     // Physically based sky, calibrated to the palette above (gfx-sky.js).
     ...skyUniforms(),
   };
 }
 
 const clearZenith = new THREE.Color(), clearHorizon = new THREE.Color(), clearFog = new THREE.Color();
+const horizonFog = new THREE.Color();
+let farGround = null;
 const clearSky = { zenith: clearZenith, horizon: clearHorizon, fog: clearFog };
 function addScaled(colour, target, from, weight) {
   // At noon the calibrated sky is the palette itself; skip rounding noise.
@@ -56,6 +67,7 @@ function addScaled(colour, target, from, weight) {
 
 /** Share weather colours across streamed terrain, buildings and reflective surfaces. */
 export function applyWeatherLight(uniforms, scene, { cloud, rain, wetness, mist, night = 0, twilight = 0, morning = false }) {
+  const foul = THREE.MathUtils.smoothstep(Math.max(3 * rain, 8 * mist), 0, 1);
   uniforms.uCloud.value = cloud;
   uniforms.uRain.value = rain;
   uniforms.uWetness.value = wetness;
@@ -80,11 +92,21 @@ export function applyWeatherLight(uniforms, scene, { cloud, rain, wetness, mist,
     addScaled(uniforms.uZenith.value, sky.zenith, clearZenith, weight);
     addScaled(uniforms.uHorizon.value, sky.horizon, clearHorizon, weight);
     addScaled(uniforms.uFogColor.value, sky.fog, clearFog, weight);
+    // Without rain or mist the haze is the sky itself where it touches the land, town glow included (gfx-sky.js main).
+    const glow = sky.dusk * (0.6 + 1.3 * cloud + 0.8 * rain);
+    horizonFog.setRGB(...sky.fog, THREE.LinearSRGBColorSpace).lerp(uniforms.uHorizon.value, 1 - weight);
+    horizonFog.r += .024 * glow; horizonFog.g += .018 * glow; horizonFog.b += .014 * glow;
+    addScaled(uniforms.uFogColor.value, [horizonFog.r, horizonFog.g, horizonFog.b], uniforms.uFogColor.value, 1 - foul);
     finishSkyLight(uniforms, weight);
     uniforms.uGfxCloud.value = cloud;
     townGlow(uniforms.uGfxGlow.value, { night, cloud, rain, mist });
+    farGround ??= levelGround();
+    farGround.setCloud(cloud, night, twilight);
+    const land = uniforms.uGfxLand.value.copy(farGround.uAmbient.value).add(farGround.uSunColor.value);
+    uniforms.uOutdoorTint?.value.setRGB(land.r / farGround.noon.r, land.g / farGround.noon.g, land.b / farGround.noon.b, THREE.LinearSRGBColorSpace);
   }
-  uniforms.uFogDensity.value = SKY.fogDensity * (1 + cloud * 0.78 + mist * 3.4);
+  // Dry cloud thickens the air a little; rain, mist and snow bring the fog.
+  uniforms.uFogDensity.value = WEATHER_FOG * (.35 * cloud * (1 - foul) + foul * (1 + cloud * 0.78 + mist * 3.4));
   if (scene.background?.isColor) scene.background.copy(uniforms.uFogColor.value);
   if (scene.fog?.isFogExp2) {
     scene.fog.color.copy(uniforms.uFogColor.value);
@@ -114,6 +136,13 @@ export function weatherSurfaceLight(uniforms) {
     uniforms.uAmbient.value.lerp(SKY_FILL, amber * .65);
     clearDayLight(light, uniforms.uAmbient.value, up, (1 - cloud) * (1 - night) * (1 - twilight));
   };
+}
+
+/** Level land in the light of the ground shader, for the sky dome's far view. */
+function levelGround() {
+  const light = { uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } };
+  const setCloud = weatherSurfaceLight(light); // which also brings the light of a clear noon
+  return { ...light, setCloud, noon: light.uSunColor.value.clone().add(light.uAmbient.value) };
 }
 
 // The compact WebGPU shadow map and the directional light turn together.
