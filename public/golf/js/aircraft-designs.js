@@ -682,7 +682,7 @@ const wingDepth = smoothTable([[0, 0.72], [4.16, 0.62], [8.42, 0.44], [12.42, 0.
 function wingSkin(x, z, side) {
   const [H] = wingDepth(x), ahead = Math.max(0, z - along(x, 1)), behind = Math.max(0, along(x, 2) - z);
   const g = (1 - (1 - Math.min(1, ahead / (H * 5.5))) ** 2) ** 0.62, h = 1 - (1 - Math.min(1, behind / (H * 7))) ** 1.7;
-  let y = H * (side > 0 ? 1.1 : 0.78) * g * h;
+  let y = H * (side > 0 ? 1.1 : 0.66) * g * h; // a flat belly, clear of a walking head outside the solid boxes (airport-solids.js)
   if (side > 0) y += (1.12 * bell(x / 3.3) * bell((z + 3.4) / 5.9) + 0.3 * bell(x / 1.5) * bell((z + 5.6) / 2.4) + 0.72 * bell((x - 3.5) / 1.9) * bell((z + 0.5) / 4.1)) * Math.min(1, h * 1.2);
   return 2.2 - 0.004 * x + side * y;
 }
