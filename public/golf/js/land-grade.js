@@ -22,10 +22,14 @@ export const LAND_GRADE_GLSL = /* glsl */ `
 vec3 landColour(vec3 c) {
   float mx = max(max(c.r, c.g), c.b), lum = dot(c, vec3(0.28, 0.57, 0.15));
   float warm = (c.r - c.b) / max(mx, 0.001), ruddy = c.r / max(c.g, 0.001);
-  float plain = 1.0 - smoothstep(0.30, 0.46, lum); // not a roof, a road or gravel
+  // Not a roof, a road or gravel. Grey metal roofs are colder than any grass as bright.
+  float cold = 1.0 - smoothstep(-0.06, 0.0, warm);
+  float plain = 1.0 - smoothstep(0.30 - 0.09 * cold, 0.46 - 0.19 * cold, lum);
   // Bluish land and brown soil of the hazy flight; neutral paving stays as it is.
   float hazy = max(1.0 - smoothstep(-0.06, 0.03, warm),
     smoothstep(1.02, 1.09, ruddy) * (1.0 - smoothstep(0.20, 0.32, warm)));
+  // Bare soil under that haze is as neutral as paving, but half as bright.
+  hazy = max(hazy, (1.0 - smoothstep(0.17, 0.23, lum)) * (1.0 - smoothstep(0.10, 0.16, warm)));
   vec3 clear = max(c - ${v3(LAND.haze)}, 0.0) * ${v3(LAND.gain)};
   vec3 col = mix(c, clear, hazy * plain);
   // Leaves and grass of the hazy flight: greener than they are red, if only by a little.

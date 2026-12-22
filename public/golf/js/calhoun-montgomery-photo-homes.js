@@ -25,7 +25,7 @@
 //   936154917, 274932141, 835286048, 309056374, 400008718, 728192797,
 //   823004174 - garages.
 import { frontage as cmFrontage, applyStreetFit as cmApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, triple, door as kitDoor } from './photo-kit.js';
 
 const { white: cmWhite, sash: cmSash, door: cmDoor, lamp: cmLamp, drain: cmDrain, porch: cmPorch,
   picture: cmPicture, garage: cmGarage, bed: cmBed, bush: cmBush, row: cmRow, siding: cmSiding } = cmFrontage;
@@ -135,19 +135,19 @@ cmSurvey('Polk Street', [497.4, 1340.8], [
   // entry porch with brown gable boards, square white columns, white rails
   // and centre steps.
   [409891570, [2623, 2622, 2621], {
-    style: cmHouse('#b8c5cf', '#5e6062'),
-    fit: cmBase('concrete', '#5b3e33', .5, 241.0),
+    style: cmHouse('#e1e5e6', '#5e6062'),
+    fit: { ...cmBase('concrete', '#5b3e33', .5, 241.0), parts: sections(3.1262, 241, [508.54, 1320.7, 10.1, 11.5, 3.2, 6.5, 'gable', 'd'], [505.58, 1316.29, 6, 5.3, 3.3, 5.4]) },
     add: [...cmLights('front', [.3, .7], .75, .95, 1.3, '#4b3329'),
       cmGableLight(.38, .6, 3.4, .95), cmGableLight(.62, .6, 3.4, .95),
-      { ...cmSash(.1, 1.3, '#4b3329', .9, 1.3, 'right'), panes: [2, 2] },
-      { ...cmSash(.27, 1.5, '#4b3329', .9, 1.35, 'right'), panes: [3, 2] },
-      cmDoor(.47, cmWhite, .5, 'right'), { ...cmSash(.68, 1.4, '#4b3329', .9, 1.35, 'right'), panes: [3, 2] },
+      { ...triple(.19, 2.6, .75, 1.45, 'right'), shutters: '#4b3329' },
+      cmDoor(.47, cmWhite, .5, 'right'), { ...triple(.68, 2.2, .75, 1.45, 'right'), shutters: '#4b3329' },
       { ...cmPorch(.41, .99, 2.2, 'gable', 3, { railing: true, stepAt: .45, stepRails: true, postWidth: .26,
-        roofRise: 1.5, roofTieIn: .8, colour: cmWhite, postColour: cmWhite, roofColour: '#5e6062', deckColour: '#6f4a3a',
+        roofRise: 1.5, roofTieIn: 2.4, colour: cmWhite, postColour: cmWhite, roofColour: '#5e6062', deckColour: '#6f4a3a',
         gableColour: '#5b3e33', postBase: { colour: cmWhite, material: 'siding', width: .4, height: .7 } }), face: 'right' },
       cmStack(.55, '#e6e4de'), cmDrain(.02), cmDrain(.98), cmDrain(.5, 'right'),
       ...cmLights('left', [.3, .65], .8, .95, 1.25, '#4b3329')],
     planting: [cmBed(.3, 2.4, .5, 3, '#b8a24a', .4)],
+    outline: [[514.32, 1315.66], [514.47, 1325.46], [502.87, 1325.64], [503.18, 1313.43], [508.18, 1313.45], [508.12, 1315.75]],
   }],
   // White 1.5-storey with a red-brown shingle roof, the gable to Polk: paired
   // sashes under the peak and a lower cross-gabled porch on dark posts with a
@@ -212,7 +212,7 @@ cmSurvey('Polk Street', [892.1, 1339.0], [
       cmSash(.37, .85, null, .85, 1.35), cmDoor(.5, cmWhite, .45), cmLamp(.44), { ...cmSash(.81, 2.0, null, .7, 1.5), style: 'bay' }, cmSash(.81, 1.4, null, 3.4, 1.1), cmVent(.81, 5.5),
       { kind: 'dormer', face: 'front', pos: [892.35, 1318.55], style: 'gable', w: 1.9, wallHeight: 1.05, windowPanes: [2, 2], windowWidth: 1.35, windowHeight: .8, rise: .95 },
       cmSash(.15, .85, null, .85, 1.35, 'right'), cmDoor(.4, cmWhite, .45, 'right'), cmSash(.28, .85, null, .85, 1.35, 'right'), { ...cmSash(.43, 1.5, null, 4.0, 1.1, 'right'), panes: [2, 2] }],
-    planting: [cmBush(.27, .9, .7, '#4f6d36', .6), ...cmRow([.6, .68, .76], .6, .7, '#4a6631', .5)],
+    planting: [cmBush(.27, .9, .7, '#4f6d36', .6), ...cmRow([.62, .74], .6, .7, '#4a6631', .5)],
     entryWalk: cmWalk([[892.4, 1323.2], [892.4, 1328.5], [892.4, 1334.5]]),
     outline: [[886.3, 1311.25], [889.7, 1311.16], [889.68, 1310.56], [893.48, 1310.47], [893.55, 1313.07], [898.15, 1312.95], [898.36, 1321.15], [893.96, 1321.26], [893.89, 1318.66], [886.49, 1318.85]],
   }],
@@ -293,13 +293,14 @@ cmSurvey('Broadway Street', [925.9, 1515.5], [
   // a paired sash on the Broadway end, and a glazed sun porch with a ribbon of
   // sashes over a white lattice skirt across the south end.
   [347591014, [2544, 2542, 2546], {
-    style: cmHouse('#efefea', '#4f5254'),
-    fit: cmBase('concrete', '#e8e8e2', .45),
-    add: [cmDoor(.1, cmWhite, .5), cmLamp(.16), { ...cmSash(.48, 1.3, null, .9, 1.2), panes: [2, 2] },
+    style: cmHouse('#efefea', '#63656a'),
+    fit: { ...cmBase('concrete', '#e8e8e2', .45), parts: sections(3.1212, 240.66, [952.15, 1483.18, 6.4, 9.6, 3.1, 5.3, 'gable', 'd', { eaves: [3.9, 3.15], ridgeAt: [951.93, 1482.48] }], [952.57, 1489.32, 6.3, 8.6, 2.2, 3.15, 'shed', 'd', { eaves: [3.15, 2.25] }], [946.12, 1484.45, 8.9, 4.9, 3.2, 5.3], [943.49, 1484.01, 2.4, 2.15, 2.7, 4.2, 'gable', 'd', { continuous: true }]), roofOutline: [[956.88, 1479.88], [957.14, 1492.38], [948.34, 1492.56], [948.26, 1488.86], [943.76, 1488.95], [943.69, 1485.45], [942.19, 1485.48], [942.13, 1482.58], [943.63, 1482.55], [943.58, 1480.05], [948.48, 1479.95], [948.48, 1480.05]] },
+    add: [cmDoor(.304, cmWhite, .5), cmSash(.1, .8, null, .9, 1.25), { ...cmSash(.55, 1.3, null, .9, 1.2), panes: [2, 2] },
       ...cmLights('front', [.8, .92], .7, 1.0, .9),
       ...cmLights('right', [.46, .54, .62, .7, .78, .86, .94], .62, 1.0, .95),
-      cmSash(.2, .8, null, .9, 1.15, 'right'), ...cmLights('left', [.3, .6], .8, .9, 1.15), cmDrain(.01)],
+      cmSash(.2, .8, null, .9, 1.15, 'right'), ...cmLights('left', [.3, .77], .8, .9, 1.15), cmDrain(.01)],
     planting: [cmBush(.2, .8, .9, '#3f5a2c', .55), cmBush(.3, .8, .9, '#3f5a2c', .55)],
+    outline: [[956.59, 1480.19], [956.83, 1492.09], [948.63, 1492.25], [948.56, 1488.56], [944.06, 1488.65], [943.99, 1485.15], [942.49, 1485.18], [942.44, 1482.88], [943.94, 1482.85], [943.89, 1480.35], [948.09, 1480.26], [948.09, 1480.36]],
   }],
 ]);
 
@@ -334,17 +335,12 @@ cmSurvey('Montgomery Street', [1436.2, 1590.8], [
   // corner porch at the west end under a low hip on one white post. Grey
   // block foundation, shrubs along the gable front.
   [2291427727, [368], {
-    style: cmHouse('#eff0ee', '#8e8476'),
+    style: cmHouse('#eff0ee', '#a39889'),
     fit: { ...cmBase('block', '#a3a097', .45),
-      parts: [cmPart([1440.2, 1605.2], 9.5, 4.2, 0, 'gable', 0, 3.1, 5.4),
-        cmPart([1446.05, 1605.1], 7.5, 9.5, Math.PI / 2, 'hip', Math.PI / 2, 2.8, 4.4),
-        cmPart([1436.85, 1605.3], 9.5, 2.5, 0, 'hip', 0, 2.7, 3.6)] },
-    add: [cmSash(.15, .8, null, .95, 1.2), cmVent(.67, 4.35, 'front', .45, .4),
-      cmPorch(.82, .99, 1.6, 'shed', 1, { railing: false, postAt: .9, postWidth: .16, roofRise: .3,
-        colour: cmWhite, postColour: cmWhite, roofColour: '#8e8476', deckColour: '#b9b6ad' }),
-      cmDrain(.01), cmDrain(.51), ...cmLights('left', [.35, .7], .8, .95, 1.2),
-      ...cmLights('right', [.45, .75], .8, .95, 1.2)],
+      parts: sections(-1.5915, 237.15, [1441.08, 1605.45, 4.9, 9.1, 2.5, 5.1, 'gable', 'd'], [1446.33, 1605.44, 7, 8.9, 2.4, 4.7, 'hip']), roofOutline: [[1449.92, 1609.82], [1438.72, 1610.05], [1438.54, 1600.95], [1449.73, 1600.72]] },
+    add: [cmSash(.15, .8, null, .9, 1.5), { ...cmVent(.8, 3.5, 'front', .45, .4), shape: 'rect' }, kitDoor(.5, '#a8392e', .45, 'right'), cmSash(.22, .85, null, .85, 1.35, 'right'), cmSash(.76, .85, null, .85, 1.35, 'right'), cmPorch(.06, .95, 3, 'gable', 3, { face: 'right', postWidth: .22, gableSiding: true, eave: 2.4, datum: 237.15, roofRise: 1.5, colour: cmWhite, postColour: cmWhite, roofColour: '#a39889', deckColour: '#b9b6ad', postBase: { colour: '#4a3d3a', material: 'brick', width: .45, height: .9, toGrade: true } }), cmDrain(.01), ...cmLights('left', [.35, .7], .8, .95, 1.2)],
     planting: cmRow([.58, .66, .74, .82, .9], .8, .6, '#4c6a33', .5),
+    outline: [[1449.72, 1609.62], [1438.82, 1609.85], [1438.64, 1601.15], [1449.54, 1601.12]],
   }],
   // White cottage facing south: a steep front gable with a roofed box bay
   // window, a low wing with a paired sash on the west, and the long slope of
@@ -497,12 +493,12 @@ cmSurvey('Missouri Avenue', [1315.0, 1536.2], [
   // brown wainscot, white trim, light grey metal roof, two sashes facing
   // Missouri Avenue.
   [664685552, [284], {
-    style: cmMetal('#8f9590', '#babdbd', '#eeeeea', { wall: 'metal' }),
+    style: cmMetal('#737a79', '#b5b6b3', '#eeeeea', { wall: 'metal' }),
     fit: cmBase('concrete', '#3f3a35', .15),
     add: [cmSash(.3, .75, null, .95, 1.0), cmSash(.58, .75, null, .95, 1.0),
-      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3f342e', y0: -.08, y1: .82 },
-      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3f342e', y0: -.08, y1: .82, face: 'right' },
-      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#3f342e', y0: -.08, y1: .82, face: 'left' },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#393a3c', y0: -.08, y1: .82 },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#393a3c', y0: -.08, y1: .82, face: 'right' },
+      { kind: 'cladding', u0: 0, u1: 1, material: 'metal', colour: '#393a3c', y0: -.08, y1: .82, face: 'left' },
       cmDrain(.02), cmDrain(.98), ...cmLights('right', [.5], .75, .95, 1.0)],
   }],
   // White double-wide set end-on to the street: the gable end carries a
@@ -578,7 +574,7 @@ cmSurvey('Dickinson Street', [-408.2, 1480.2], [
   // Dickinson carries a paired sash with black shutters and a round louvred
   // vent near the peak; the long north side is behind a spruce.
   [759460174, [60, 59], {
-    style: cmHouse('#8f9598', '#5d6164', cmWhite, { form: 'one-and-half', storeys: 1.5 }),
+    style: cmHouse('#a5aaad', '#80817f', cmWhite, { form: 'one-and-half', storeys: 1.5 }),
     fit: cmBase('concrete', '#a3a199', .4),
     add: [{ ...cmSash(.5, 1.45, '#232325', .9, 1.25), panes: [2, 2] },
       { kind: 'window', style: 'round-louvre', face: 'front', u: .5, y: 4.3, w: .62, h: .62, gable: true },

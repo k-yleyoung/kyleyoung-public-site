@@ -6,7 +6,7 @@
 // roof form disagrees with the photos, `roofType` re-types the scanned
 // sections in fit.parts (the measured eaves, ridges and datum are kept).
 import { frontage as ncFrontage, applyStreetFit as ncApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, shut, sash as kitSash, door as kitDoor, porch as kitPorch } from './photo-kit.js';
 
 const { white: ncWhite, sash: ncSash, door: ncDoor, lamp: ncLamp, drain: ncDrain,
   porch: ncPorch, picture: ncPicture, garage: ncGarage, bed: ncBed, bush: ncBush,
@@ -159,12 +159,8 @@ ncSurvey('10th Street', [1012.5, 1113.1], [
   // stoop with plain rails near the east end; AC unit by the west pair.
   [33287248, [2686], {
     style: ncSiding('#efefec', '#6b6b6a'),
-    fit: ncBase(.3, '#9d998f'),
-    add: [ncShut(ncSash(.105, .85, null, .95, 1.25), '#1c1d20'), ncShut(ncSash(.25, .85, null, .95, 1.25), '#1c1d20'),
-      ncDoor(.37, ncWhite, .5), ncPorch(.19, .43, 1.4, 'none', 0, { railing: true, stepAt: .5, colour: '#8a7a64',
-        deckColour: '#8d7c66', elevation: .45 }),
-      ncShut(ncSash(.75, .85, null, .95, 1.25), '#1c1d20'), ncShut(ncSash(.87, .85, null, .95, 1.25), '#1c1d20'),
-      ncDrain(.005), ncDrain(.995)],
+    fit: { ...ncBase(.3, '#9d998f'), parts: sections(-1.5618, 241.64, [987.98, 1134.41, 9.7, 9.5, 2.6, 4.15, 'hip']) },
+    add: [shut(kitSash(.17, .85, null, .85, 1.25, 'left'), '#1c1d20'), shut(kitSash(.44, .9, null, .85, 1.25, 'left'), '#1c1d20'), kitDoor(.6, '#eeeeea', .5, 'left'), kitPorch(.33, .68, 1.2, 'none', 0, { face: 'left', railing: true, stepAt: .85, colour: '#8a7a64', deckColour: '#8d7c66' }), kitSash(.08, .6, null, 1, 1.1), shut(kitSash(.5, .85, null, .95, 1.2), '#1c1d20'), shut(kitSash(.82, .85, null, .95, 1.2), '#1c1d20'), ncDrain(.005), ncDrain(.995)],
   }],
   [935202380, [2689, 2687], {
     style: ncSiding('#5f7488', '#6c6d6e'),

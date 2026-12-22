@@ -7,7 +7,7 @@
 // kept; u runs from the viewer's left facing each wall (left wall: from the back
 // corner, right wall: from the front corner). Window y is the sill above the floor.
 import { frontage as wsFrontage, applyStreetFit as wsApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, vent } from './photo-kit.js';
 
 const { white: wsWhite, sash: wsSash, door: wsDoor, lamp: wsLamp, drain: wsDrain, porch: wsPorch,
   picture: wsPicture, garage: wsGarage, cladding: wsCladding, bed: wsBed, bush: wsBush, row: wsRow,
@@ -63,7 +63,7 @@ wsSurvey('Northwood Terrace', [-1191.3, 1218.69], [
   // a light and house number, and a single white garage door at the south
   // end; a round shrub at the left and a small one by the door.
   [76141287, [733], {
-    style: wsSiding('#e9ebe8', '#a7a7a2'),
+    style: wsSiding('#e9ebe8', '#cbccca'),
     fit: wsBase('concrete', '#a3a099', .25),
     add: [wsShut(.135, .85, '#9e2f35', .75, 1.25),
       { ...wsPicture(.46, 2.35, .75, 1.25), shutters: '#9e2f35' },
@@ -692,8 +692,8 @@ wsSurvey('Rosewood Lane', [-912.84, 2062.84], [
   // the maroon door on a concrete stoop with an iron rail, and a front-gabled
   // bedroom wing with a dark-shuttered paired window.
   [749526285, [503, 504], {
-    style: wsSiding('#ddd6c2', '#6f7173'),
-    fit: { ...wsBase('concrete', '#a09c92', .25), blankFaces: ['left'] },
+    style: wsSiding('#dcdcd8', '#6f7173'),
+    fit: { ...wsBase('concrete', '#a09c92', .25), blankFaces: ['left'], parts: sections(1.5522, 229.23, [-933.09, 2082.9, 17.5, 7.8, 2.7, 4.1], [-926.51, 2081.28, 4.5, 5.2, 2.6, 3.85, 'gable', 'd'], [-936.51, 2081.46, 5.9, 5.2, 2.7, 4, 'gable', 'd'], [-934.2, 2089.97, 8, 6.3, 2.2, 3.2, 'shed', 'w', { eaves: [3.2, 2.2] }]) },
     add: [wsOverhead(.157, 2.4, 2.0, '#efeee8', 'back'), wsPicture(.355, 1.8, .85, 1.25, 'back'),
       { ...wsDoor(.435, '#6e2f2c', .5, 'back'), w: .85 },
       wsPorch(.39, .46, 1.3, 'none', 0, { face: 'back', railing: true, railPattern: 'open', colour: '#3b3936', deckColour: '#b3ada2', stepAt: .2 }),
@@ -768,15 +768,17 @@ wsSurvey('Mansur Street', [-171.63, 2042.39], [
   // door behind the rail, a brick chimney on the north slope, a tall sash, a
   // paired sash and a small sash down the north side over a block foundation.
   [119717446, [682], {
-    style: { ...wsSiding('#e8e3c8', '#7b7d80'), porch: 'full' },
-    fit: { ...wsBase('block', '#a39f96', .6), floor: 235.1 },
-    add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.0, u0: 0, u1: 1, columns: 2, surveyedSupports: true,
-        postWidth: .46, postColour: wsWhite, colour: wsWhite, deckColour: '#a3a19b', railing: [.04, .72], railPattern: 'open',
+    style: { ...wsSiding('#ece7d6', '#8f8f8e'), porch: 'full' },
+    fit: { ...wsBase('block', '#a39f96', .6), floor: 235.1, parts: sections(-0.0028, 235.1, [-191.24, 2029.47, 9.1, 16.2, 2.65, 4.15, 'gable', 'd']), roofOutline: [[-201.76, 2033.05], [-186.29, 2032.89], [-186.38, 2024.43], [-201.85, 2024.59]] },
+    add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.4, u0: 0, u1: 1, columns: 2, surveyedSupports: true,
+        postWidth: .62, postColour: wsWhite, colour: wsWhite, deckColour: '#a3a19b', eave: 2.35, datum: 235.1, railing: [.04, .72], railPattern: 'open',
         stepAt: .84, stepRails: true, stepRailColour: '#1f1f1f', skirtColour: '#a8a59e' },
-      wsShut(.2, 1.0, null, .55, 1.65), { ...wsDoor(.62, '#efefea', .4), w: .9 },
-      wsSash(.25, .7, null, .9, 1.2, 'left'), wsSash(.49, .8, null, .85, 1.35, 'left'), wsSash(.545, .8, null, .85, 1.35, 'left'),
+      wsShut(.24, 1.0, null, .55, 1.65), { ...wsDoor(.62, '#efefea', .4), w: .9 },
+      wsSash(.25, .7, null, .9, 1.2, 'left'), wsSash(.48, .8, null, .85, 1.35, 'left'), wsSash(.545, .8, null, .85, 1.35, 'left'),
       wsSash(.8, .95, null, .6, 1.6, 'left'),
-      wsStack([-189.3, 2031.8], 234.51, 5.3, .6, '#6f3b2f')],
+      wsStack([-189.3, 2031.8], 234.51, 5.3, .6, '#6f3b2f'),
+      vent(.5, 3.05, 'front', 1.25, .5)],
+    outline: [[-201.76, 2033.05], [-188.69, 2032.9], [-188.78, 2024.44], [-201.85, 2024.59]],
   }],
   // Weathered white wood hip-roofed cottage under dark shingles, empty and
   // boarded: a full porch inset under the front hip on white posts standing

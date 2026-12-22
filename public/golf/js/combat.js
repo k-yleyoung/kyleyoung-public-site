@@ -7,6 +7,7 @@
 // their buildings), and a player in a golf round stays protected. The result of damage is a
 // number and a "down" flag: nothing more.
 import { pointInPolygon } from './world.js';
+import { hypot, hypot3 } from './object-shape.js';
 
 /** Full health for players and pedestrians. */
 export const MAX_HEALTH = 100;
@@ -315,7 +316,7 @@ export function bodyPart(target, y, graze = 0) {
 
 /** How far off a target's vertical axis a ray passes, as a fraction of its radius. */
 function grazeOf(ro, rd, tg) {
-  const hx = rd[0], hz = rd[2], hl = Math.hypot(hx, hz);
+  const hx = rd[0], hz = rd[2], hl = hypot(hx, hz);
   if (!(hl > 1e-6)) return 0;
   const ox = tg.x - ro[0], oz = tg.z - ro[2];
   return Math.abs(ox * hz - oz * hx) / hl / (tg.r > 0 ? tg.r : 0.35);
@@ -367,7 +368,7 @@ function jitter(d, spread, rng) {
 
 /** Melee: the nearest eligible target within reach in a cone in front, with nothing solid between. */
 function melee(world, w, ro, rd, eligible) {
-  const hl = Math.hypot(rd[0], rd[2]);
+  const hl = hypot(rd[0], rd[2]);
   if (hl < 1e-6) return [];
   const fx = rd[0] / hl;
   const fz = rd[2] / hl;
@@ -375,7 +376,7 @@ function melee(world, w, ro, rd, eligible) {
   for (const tg of eligible) {
     const dx = tg.x - ro[0];
     const dz = tg.z - ro[2];
-    const centre = Math.hypot(dx, dz);
+    const centre = hypot(dx, dz);
     const r = tg.r > 0 ? tg.r : 0.35;
     const reach = Math.max(0, centre - r);
     if (reach > w.range) continue;
@@ -422,7 +423,7 @@ export function fire(weapon, origin, dir, world, targets, rng, opts) {
   if (!shooter || !canFight(world, [shooter.x, shooter.z], shooter)) return [];
   if (!Array.isArray(origin) || !Array.isArray(dir) || !finite(...origin, ...dir)) return [];
   if (!canFight(world, [origin[0], origin[2]], shooter)) return [];
-  const l = Math.hypot(dir[0], dir[1], dir[2]);
+  const l = hypot3(dir[0], dir[1], dir[2]);
   if (!(l > 1e-9)) return [];
   const rd = [dir[0] / l, dir[1] / l, dir[2] / l];
   const eligible = (targets ?? []).filter((tg) => canDamage(world, tg));

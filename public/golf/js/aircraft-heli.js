@@ -47,6 +47,7 @@ export function heliBody(m, { PAINT, GLASS, DARK, TRIM }) {
   a.tube([0, 2.2, 0], [[-2.78, 0.02, 0.03], [-2.62, 0.15, 0.14], [-2.4, 0.18, 0.17], [-2.1, 0.14, 0.14], [-1.8, 0.03, 0.03]], 14, paint);
   for (const s of [-1, 1]) { a.box(0.02, 0.16, 0.34, s * 0.365, 1.98, -2.15, dark); a.rod([s * 0.2, 2.02, -0.85], [s * 0.26, 2.14, -0.42], 0.075, 0.085, trim, 10); a.rod([s * 0.255, 2.13, -0.45], [s * 0.262, 2.143, -0.41], 0.068, 0.068, dark, 10, { caps: true }); }
   a.rod([0, 2.25, -2.4], [0, 2.86, -2.4], 0.042, 0.042, dark, 10);
+  a.rod([0, 2.765, -2.4], [0, 2.895, -2.4], 0.13, 0.13, dark, 12); // rotor head: it stays in sight when the blades blur
   a.rod([0, 2.44, -2.4], [0, 2.49, -2.4], 0.15, 0.15, trim, 14, { caps: true });
   for (let i = 0; i < 3; i++) { const t = (i * TAU) / 3 + 0.5; a.rod([Math.cos(t) * 0.13, 2.36, -2.4 + Math.sin(t) * 0.13], [Math.cos(t) * 0.12, 2.68, -2.4 + Math.sin(t) * 0.12], 0.012, 0.012, trim, 5); }
   // tail: stabiliser with end plates, swept fins, skid, gearbox and drive shaft cover
@@ -119,14 +120,14 @@ export class RotorBlur {
     this.used++;
     mesh.visible = true;
     mesh.matrix.copy(root); mesh.matrixWorldNeedsUpdate = true;
-    mesh.userData.state.uSpin.value.set(angle, blur * 1.5, 2, 0);
+    mesh.userData.state.uSpin.value.set(angle, blur * 3.6, 2, 0); // broad blades, slow enough for the eye to follow their streaks
   }
   end() {
     for (let i = this.used; i < this.meshes.length; i++) this.meshes[i].visible = false;
     this.used = 0;
   }
   discs() {
-    const a = new AirMesh(2), seg = 56, tone = [0.1, 0.1, 0.11];
+    const a = new AirMesh(2), seg = 56, tone = [0.01, 0.01, 0.011]; // as black as the blades
     a.with({ finish: 1, wear: 1 }, () => {
       const [mx, my, mz, md] = this.main, [tx, ty, tz, td] = this.tail;
       a.grid(2, seg + 1, (i, j) => { const t = (TAU * j) / seg, k = i ? 1 : 0.1; return [mx + Math.cos(t) * md * 0.5 * k, my + 0.05 * k, mz - Math.sin(t) * md * 0.5 * k, k, j / seg]; }, tone, { out: [0, 1, 0] });
