@@ -451,8 +451,9 @@ export function vehiclePaint(indoor = false, weather = null) {
             outgoingLight+=directionalLights[0].color*base*glint*step(.6,flake)*.45*(1.0-smoothstep(5.5,13.0,carDist));
           #endif
         }
-        float coat=(.09+.91*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
-        env*=1.44;
+        // Real clearcoat mirrors 4-5 percent face on; more, with the zenith's full blue, turned red roofs pink.
+        float coat=(.05+.95*grazing)*(1.0+.6*wet)*(1.0-.7*carGrime)*(1.0-carChar)*vFinish.y;
+        env=mix(env,vec3(dot(env,vec3(.2126,.7152,.0722)))*vec3(1.04,1.0,.94),.72)*1.2;
         outgoingLight=mix(outgoingLight,env,clamp(coat,0.0,1.0));
       } else if(cls==2.0) {
         // Glass: reflections over the cabin, with the street visible through the far windows.
