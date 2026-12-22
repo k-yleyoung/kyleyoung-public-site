@@ -48,6 +48,38 @@ export function carModel(kind, id, variant = null, trimmed = false) {
   return list[0][0];
 }
 
+/** How many of a kind's models stand in one part of town, and how big such a part is (m). */
+export const LOCAL_MODELS = Object.freeze({ car: 3, suv: 2, pickup: 2 });
+export const LOCAL_AREA = 320;
+/** The older sedan stands everywhere, at this share of a part's cars. */
+const EVERYWHERE = Object.freeze({ car: Object.freeze(['sedan2000', .15]) });
+const localLists = new Map();
+
+/**
+ * The model of a car parked at x, z: one of the few this part of town has, picked by the car's id. Each model in sight is
+ * a draw call of its own, so many parked cars of few models cost no more than few cars of many; the town has them all.
+ * @returns {string|null} null for kinds with one model of their own
+ */
+export function localModel(kind, x, z, id) {
+  const all = CAR_MODELS[kind];
+  if (!all || !LOCAL_MODELS[kind]) return null;
+  const area = `${kind}:${Math.floor(x / LOCAL_AREA)},${Math.floor(z / LOCAL_AREA)}`;
+  let list = localLists.get(area);
+  if (!list) {
+    // Even steps from a seeded start along the models laid end to end by share: one of a bigger share is met in more parts
+    // of town, and never twice in one, so with equal numbers of each here the whole town keeps the shares.
+    const [fixed] = EVERYWHERE[kind] ?? [], rest = all.filter(([name]) => name !== fixed), n = LOCAL_MODELS[kind] - (fixed ? 1 : 0);
+    const total = rest.reduce((a, [, w]) => a + w, 0), start = fnv(area) % 10007 / 10007;
+    list = Array.from({ length: n }, (_, k) => {
+      let at = (start + k) / n * total;
+      return (rest.find(([, w]) => (at -= w) < 0) ?? rest.at(-1))[0];
+    });
+    localLists.set(area, list);
+  }
+  const r = fnv(`local:${id}`) % 10007 / 10007, [fixed, share] = EVERYWHERE[kind] ?? [null, 0];
+  return r < share ? fixed : list[Math.min(list.length - 1, Math.floor((r - share) / (1 - share) * list.length))];
+}
+
 /**
  * A model's real size, or null for an unknown one.
  * @returns {{model:string, base:boolean, length:number, width:number, height:number, wheelbase:number}|null}
