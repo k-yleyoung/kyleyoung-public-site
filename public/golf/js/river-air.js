@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { FLEET, aircraft, disposeAircraft, prepare } from './airshow-fleet.js';
 import { matTier } from './mat-pbr.js';
 import { FAMILY_PLANE, boardingCandidate, fieldLevel, groundLevel, municipalField, project, shadow, taxiStart } from './municipal-ramp.js';
-import { takeoff, fly, flightControls } from './airshow-pilot.js';
+import { takeoff, fly, flightControls, lineUp } from './airshow-pilot.js';
+import { comfortSettings, saveComfort } from './player-comfort.js';
 import { instruments, airSound } from './flight-instruments.js';
 import { pedestrianAnimation, pedestrianLook } from './peds.js';
 import { VEHICLES } from './vehicle.js';
@@ -12,7 +13,7 @@ import { COCKPIT, SEATS } from './aircraft-cockpit.js';
 import { FlightPanel } from './flight-panel.js';
 import { FlightFx } from './airport-ground-flightfx.js';
 import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
-import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron } from './airport-ground-roll.js';
+import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron, toRunway } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
 import { drawFrame } from './linear-frame.js';
@@ -204,6 +205,28 @@ export class RiverAir {
     if (this.state) this.state.assist = this._assist;
     this.r.hud.toast(this._assist ? 'Landing assist on' : 'Landing assist off');
   }
+  /** Simple flying (it holds its height, never stalls) or full control (flight-model.js): the pause menu's setting. */
+  get full() { return this.r.comfort?.flight === 'full'; }
+  toggleControls() {
+    const r = this.r, comfort = (r.comfort ??= comfortSettings());
+    comfort.flight = this.full ? 'simple' : 'full';
+    saveComfort(comfort);
+    r.hud.toast(this.full ? 'Full control · it can stall, loop and roll' : 'Simple flying · let go and it levels off');
+  }
+  /** L, or the strip's button: on the ground straight to the runway, in the air straight to an approach. */
+  shortcut() {
+    const f = this.state;
+    if (f.phase === 'parked') this.state = takeoff(f.spec);
+    else if (this.atRest) {
+      const busy = (x, z) => (this.life?.traffic?.planes ?? []).some((q) => q.onGround && Math.hypot(q.x - x, q.z - z) < 90);
+      const id = toRunway(f, this.spec, busy);
+      this.hintAt = -9;
+      this.hint(`Runway ${id} · ${this.r.input?.touch ? 'Hold Up' : 'Hold W'} to take off`);
+    } else lineUp(f, this.ground);
+    this.cut = true; // the picture jumps with the aircraft instead of gliding after it
+  }
+  /** By hand on the wheels and slow enough to be put on the runway. */
+  get atRest() { const f = this.state; return !!f?.manual && (f.phase === 'ground' || f.phase === 'start') && Math.abs(f.speed) < 14; }
   start(spec = FLEET[0], manual = false, hangar = false, frame = null) {
     if (this.active || !this.available(!!frame)) return;
     const r = this.r;
@@ -216,7 +239,9 @@ export class RiverAir {
     const book = this.life?.fleet?.book;
     this.frame = frame ?? (manual && book ? book.take(book.frames.find((a) => a.spec === spec && a.home && a.state === 'parked')) : null);
     this.state.assist = this.assist;
-    this.ground = (x, z) => r.world.terrainHeightAt(x, z);
+    // what is under the wheels: the country, or a bridge deck when they are above it
+    this.wheels = Infinity;
+    this.ground = (x, z, y = this.wheels) => (r.world.heightAt ? r.world.heightAt(x, z, y + 0.5) : r.world.terrainHeightAt(x, z));
     this.fx = manual ? new FlightFx(r.scene, r.game.sound) : null;
     this.group = new THREE.Group();
     this.bird = aircraft(spec, false);
@@ -354,6 +379,8 @@ export class RiverAir {
       if (i.interact) this.hint(f.phase === 'cruise' ? 'Land to exit · E / J to bail out' : 'Stop to get out · S brakes');
     }
     if (f.spec && i.horn) this.toggleAssist();
+    else if (manual && i.greet) this.toggleControls();
+    if (manual && i.beams && this.atRest) { this.shortcut(); i = { ...i, beams: false }; }
     if (manual && f.phase === 'start' && (i.forward > 0 || i.throttle > 0 || i.run)) {
       Object.assign(f, { phase: 'ground', engine: 1, power: 0.4 });
     }
@@ -374,7 +401,7 @@ export class RiverAir {
       else if (f.phase === 'ground' && r.world.surfaceAt?.(f.x, f.z) === SURFACE.WATER && Math.abs(f.speed) > 2) {
         return this.crash({ kind: 'ground', point: [f.x, this.ground(f.x, f.z) + 0.3, f.z], parts: ['gear'] });
       }
-    } else if (f.spec) fly(f, dt, i);
+    } else if (f.spec) fly(f, dt, i, { full: this.full, back: r.comfort?.pitch === 'back', groundAt: this.ground });
     else pilot(f, dt, i);
     // hand-flown: no rails after engine start or touchdown, the pilot taxis anywhere on the wheels
     if (manual && f.phase === 'taxi') Object.assign(f, { phase: 'ground', engine: 1 });
@@ -384,15 +411,18 @@ export class RiverAir {
       if (manual) hit = classifyArrival(hit, f, this.spec, r.world);
       if (hit?.kind === 'touchdown' && manual) {
         // down on the wheels by hand, on runway 14/32 or a gentle field landing: roll out under the pilot's control
-        Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, pitch: 0, bank: 0, touchdownAt: f.elapsed,
+        Object.assign(f, { phase: 'ground', altitude: 0, climb: 0, y: null, air: null, touchdownAt: f.elapsed,
           score: hit.runway ? Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) : null });
         this.life?.say(hit.runway ? `${this.spec.name}, welcome to Chillicothe, clear the runway when able.` : null);
       } else if (hit?.kind === 'touchdown') {
         // flown down by hand onto runway 14/32: wheels on, score the centreline, roll out ahead
-        Object.assign(f, { phase: 'brake', free: true, altitude: 0, climb: 0, score: Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) });
+        Object.assign(f, { phase: 'brake', free: true, altitude: 0, climb: 0, y: null, air: null, score: Math.max(0, Math.round(100 - 5.7 * Math.abs(hit.runway.offset))) });
       } else if (hit) return this.crash(hit);
     }
-    if (f.spec) this.life?.flying(f, this.spec, fieldLevel(f, this.ground) + f.altitude);
+    if (f.spec) {
+      this.wheels = fieldLevel(f, this.ground) + f.altitude;
+      this.life?.flying(f, this.spec, this.wheels);
+    }
     this.audio?.update(f);
     r.systems.update(dt, r.systems.authority === 'host' ? r.systemsContext() : { idle: r.vehicles.values() });
   }

@@ -1,5 +1,5 @@
 import { h } from './hud-roam.js';
-import { lineUp, takeoff } from './airshow-pilot.js';
+import { approachTo } from './airshow-pilot.js';
 import { FIELD } from './municipal-ramp.js';
 
 /**
@@ -45,12 +45,10 @@ export function instruments(trip, sights) {
   const camera = button('View', () => {
     trip.state.view = (trip.state.view + 1) % 4;
   });
-  const land = button('Land', () => {
-    if (trip.state.phase === 'parked') trip.state = takeoff(trip.state.spec);
-    else lineUp(trip.state);
-  });
+  const land = button('Land', (e) => { trip.shortcut(); e?.currentTarget?.blur?.(); });
   // blur after the click so Space and the flight keys keep going to the plane, not to the focused button
   const assist = button('Assist', (e) => { trip.toggleAssist?.(); e?.currentTarget?.blur?.(); });
+  const controls = button('Simple', (e) => { trip.toggleControls?.(); e?.currentTarget?.blur?.(); });
   const goals = gpsDestinations(trip.r.world?.course ?? trip.r.course);
   let goal = gpsFirstGoal(goals, trip.state?.x ?? 0, trip.state?.z ?? 0);
   const route = button('Route', (e) => { goal = (goal + 1) % goals.length; e?.currentTarget?.blur?.(); });
@@ -70,6 +68,7 @@ export function instruments(trip, sights) {
       camera,
       land,
       assist,
+      controls,
       route,
       button('End flight', () => trip.end())
     )
@@ -108,7 +107,12 @@ export function instruments(trip, sights) {
       const course = (Math.round((f.heading * 180) / Math.PI) + 360) % 360;
       const guide = gpsGuidance(f.x, f.z, f.heading, goals[goal]);
       route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
+      const full = !!f.manual && !!trip.full, coming = f.manual && f.phase === 'cruise' ? approachNote(f, trip.ground) : null;
+      const lever = full && f.phase === 'cruise' ? Math.round((f.lever ?? 0.75) * 20) * 5 : null;
       const now = [
+        full,
+        coming,
+        lever,
         guide.text,
         spec.id,
         f.phase,
@@ -145,19 +149,22 @@ export function instruments(trip, sights) {
         Math.round(f.speed * 2.237) +
         ' mph · ' +
         String(course).padStart(3, '0') +
-        '°';
+        '°' + (lever === null ? '' : ' · Power ' + lever + '%');
       gps.textContent = guide.text;
-      land.hidden = !['cruise', 'parked'].includes(f.phase) || (f.manual && f.phase === 'parked');
-      land.textContent = f.phase === 'parked' ? 'Again' : 'Land';
+      land.hidden = (!['cruise', 'parked'].includes(f.phase) && !trip.atRest) || (f.manual && f.phase === 'parked');
+      land.textContent = trip.atRest ? 'To the runway' : f.phase === 'parked' ? 'Again' : 'Land';
       assist.hidden = !f.spec || !['cruise', 'final'].includes(f.phase);
+      controls.hidden = !f.manual;
+      controls.textContent = full ? 'Full control' : 'Simple';
       assist.textContent = f.assist ? 'Assist on' : 'Assist off';
       const touch = !!trip.r.input?.touch; // a phone has the stick and the Up / Down pedals, not keys
       let note = touch ? 'Steer with the stick · Up / Down climb' : f.spec ? 'Bank A / D · Climb W / S' : 'Guided circuit · A / D and W / S';
       if (f.phase === 'roll') note = touch ? 'Assisted takeoff · Camera for cockpit' : 'Assisted takeoff · V for cockpit';
       if (f.phase === 'start') note = 'Master on · Clear prop · Starter';
       if (f.phase === 'taxi') note = touch ? 'Assisted taxi · Up faster · Down slower' : 'Assisted taxi · W faster · S slower · V for cockpit';
+      if (f.manual && f.phase === 'start') note = touch ? 'Up starts it · To the runway' : 'W starts it · L straight to the runway';
       if (f.phase === 'ground' && f.apron) // airport-ground-roll.js onApron: W taxis here
-        note = touch ? 'Taxi to the runway · Up taxis · Steer with the stick' : 'Taxi to the runway · W taxi · Shift full power · A / D steer';
+        note = touch ? 'To the runway, or taxi: Up rolls, the stick steers' : 'L straight to the runway · W taxi · Shift full power · A / D steer';
       else if (f.phase === 'ground')
         note = touch ? (f.speed > 22 ? 'Hold Up to lift off · Down brakes' : 'Hold Up for takeoff · Steer with the stick · Down brakes')
           : Math.abs(f.speed) < 1.2 ? 'Hold W or Shift to take off · A / D steer · E get out'
@@ -165,9 +172,12 @@ export function instruments(trip, sights) {
       if (f.phase === 'cruise')
         note = f.returning
           ? 'Turning back toward town'
+          : coming ? coming
+          : full
+            ? touch ? 'Stick rolls and pulls · Boost and Slow set the power' : `A / D roll · W / S ${trip.r.comfort?.pitch === 'back' ? 'down / up' : 'up / down'} · Shift / Space power · H simple`
           : touch
             ? 'Steer with the stick · Pedals change altitude'
-            : 'Bank A / D · Climb W / S · Shift boost · E / J bail out';
+            : 'Bank A / D · Climb W / S · Shift fast · Space slow · L land · H full control';
       if (f.phase === 'final')
         note = f.assist && Math.abs(f.side) >= 1 ? 'Landing assist · ' + Math.round(Math.abs(f.side)) + ' m to the stripe' : f.assist ? 'Landing assist · Centered' :
           Math.abs(f.side) < 1
@@ -177,6 +187,16 @@ export function instruments(trip, sights) {
       hint.textContent = note;
     },
   };
+}
+
+/** Coming in to a strip by hand: which one, how far, and what to correct. Null away from an approach. */
+export function approachNote(f, groundAt) {
+  const a = f.climb < 2.5 && f.altitude < 220 && approachTo(f, groundAt);
+  if (!a || a.to > 2600 || a.to < -a.strip.frame.length * 0.5) return null;
+  const at = a.to > 60 ? ` · ${Math.round(a.to / 50) * 50} m` : '';
+  const wide = Math.max(4, a.strip.width * 0.3 + Math.max(0, a.to) * 0.012);
+  const fix = Math.abs(a.side) > wide ? `${a.side > 0 ? 'left' : 'right'} a little` : a.to > 150 && a.high > 12 + a.to * 0.02 ? 'too high' : a.to > 150 && a.high < -8 - a.to * 0.015 ? 'too low' : a.to > 150 ? 'on the path' : 'let it settle';
+  return `${a.strip.grass ? 'Grass strip' : 'Runway'} ${a.strip.id}${at} · ${fix}`;
 }
 
 /** The flight strip for a parachute descent (parachute.js): height, sink rate, course and the GPS. */

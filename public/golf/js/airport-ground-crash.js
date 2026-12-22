@@ -47,7 +47,7 @@ export function roofAt(world, x, z, groundAt) {
 /**
  * What the plane met after a flight step, or null: `{kind: 'building', point, building?, airport?, parts}` when the
  * nose or a wingtip is inside a building below its roof; `{kind: 'touchdown', runway}` when the wheels reach runway
- * 14/32 gently (sink under 4 m/s, wings near level, lined up within 25 degrees); `{kind: 'ground', point}` otherwise
+ * 14/32 without breaking up (sink under 6.5 m/s, wings near level, lined up within 25 degrees); `{kind: 'ground', point}` otherwise
  * when the wheels reach the ground. Only free flight is probed: the assisted climb-out and final stay on the runway.
  */
 export function crashProbe(f, spec, world, groundAt) {
@@ -83,7 +83,7 @@ export function crashProbe(f, spec, world, groundAt) {
   if (hit) return hit;
   if (f.altitude > 0.01) return null;
   const runway = onRunway(f.x, f.z, f.heading);
-  if (runway && runway.aligned && f.climb > -4 && Math.abs(f.bank) < 0.26) return { kind: 'touchdown', runway };
+  if (runway && runway.aligned && f.climb > -6.5 && Math.abs(f.bank) < 0.35) return { kind: 'touchdown', runway };
   return { kind: 'ground', point: [f.x, (groundAt?.(f.x, f.z) ?? world.heightAt(f.x, f.z)) + 0.6, f.z], parts: ['gear'] };
 }
 
