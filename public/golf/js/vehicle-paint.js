@@ -419,7 +419,7 @@ export function vehiclePaint(indoor = false, weather = null) {
         float crush=smoothstep(.22,.8,vPanel.w);
         // Panel edges roll into their shut lines.
         float seamPx=fwidth(vCabin.x);
-        float roll=vFinish.x==1.0 && abs(vCabin.x)<.6 ? 1.0-smoothstep(.25,.8,seamPx) : 0.0;
+        float roll=vFinish.x==1.0 ? 1.0-smoothstep(.05,.13,seamPx) : 0.0;
         float crease=roll*.0022*smoothstep(.1,.55,abs(vCabin.x))+crush*.011*sin(vPanel.z*19.0+2.2*sin(vPanel.x*3.7+vPanel.y*4.3))*(.6+.4*sin(vPanel.y*23.0+vPanel.x*7.0));
         vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
         vec3 r1=cross(sy,normal), r2=cross(normal,sx);
