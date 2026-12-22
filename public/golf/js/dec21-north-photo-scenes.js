@@ -824,6 +824,36 @@ r3Scene(2510, 'Woodward Street', [846.91, 1390.99], [
   }],
 ]);
 
+// ======================================================= South residential: Asher Street
+
+// Scene 2000, Asher Street at the T-plan cottage, looking north-west (May
+// 2026; fitted here at the coordinator's request, the south modules list it
+// as unresolved). The ranches either side are fitted in locust-elm.
+const r3AsherCottage = r3Frame(362.6, 2506.64, 1.323, 234.54);
+r3Scene(2000, 'Asher Street', [382.48, 2537.41], [
+  // Small white vinyl cottage under light grey shingles, drawn as a brown
+  // brick hip box. A gabled body runs back from the street with its gable end
+  // to the north (2094); a narrower steep gable wing stands forward of it
+  // to the south (2000, 2001) with a sash in its gable wall; the open porch
+  // in the corner east of that wing faces the street under a shallow shed
+  // roof, on posts with a tan wood rail, a lattice skirt and side steps, a
+  // door and window behind it; a lower gabled wing at the back. The scanned
+  // six-point outline has no step for the south wing, so the walls follow
+  // the roof sections (2000, 2001, 2094).
+  [553206425, [2000, 2001, 2094], {
+    style: r3Siding('#eeeeea', '#8f9190', '#f3f3ef'),
+    fit: { ...r3Base(.35, '#a19d95'), outlineWalls: false },
+    parts: [r3AsherCottage(-1.5, 4.5, -1.0, 6.6, 2.5, 4.6, 'gable', 'u'),
+      r3AsherCottage(-5.0, -1.5, -1.0, 3.6, 2.5, 4.3, 'gable', 'u'),
+      r3AsherCottage(-5.0, 4.5, -4.6, -1.0, 2.4, 3.8, 'gable', 'u'),
+      r3AsherCottage(.3, 4.5, -6.7, -4.6, 2.3, 3.0, 'hip', 'u')],
+    add: [r3Porch(0, .368, 3.0, 'shed', 3, { roofRise: .3, colour: '#e9e4d8', railing: true, balusterColour: '#e2dccd',
+        skirt: 'lattice', skirtColour: '#e8e6df', deckColour: '#a39c8f', stepAt: .9 }),
+      r3Door(.2, '#ecebe6', .4), r3Sash(.3, .8, null, .9, 1.2), r3Sash(.79, 1.0, null, .9, 1.2),
+      r3Sash(.7, .9, null, .9, 1.2, 'left'), ...r3Lights('right', [.3, .62], .8, .9, 1.15), r3Drain(.99)],
+  }],
+]);
+
 // Steel carports mapped as closed garages: id -> roof on slim posts.
 const r3Covers = new Map([
   // White arched steel carport on square posts east of the steel garage,
@@ -861,6 +891,33 @@ const r3Centre = poly => poly.reduce(([x, z], [a, c]) => [x + a / poly.length, z
 const r3SameSite = (b, at) => b.poly?.length > 2 && Math.hypot(...r3Centre(b.poly).map((v, i) => v - at[i])) < 1.5;
 export const dec21NorthGoneIds = [...r3Gone.keys()];
 
+// LiDAR "trees" standing at the kerb that the photos show are utility poles,
+// sign posts or street lights, with no tree there: photo -> survey returns
+// [x, z, height, radius, kind] exactly as the vegetation layer lists them.
+const r3PoleReturns = new Map([
+  // Wooden utility pole at the Clay and Easton corner, beside the fire hydrant.
+  [3203, [[591.5, 1834.5, 10.1874, 2, 0]]],
+  // The guyed pole across Easton from it, with the wires over Clay.
+  [3205, [[592.5, 1843.5, 10.1277, 2, 0]]],
+  // Cherry Street: the pole by the low grey office at Jackson.
+  [1127, [[43.5, 1728.5, 11.5354, 2, 0]]],
+  // Polk Street: the tall wooden pole in front of the blue two-storey, and
+  // the grey pole beside the white tent carport farther east.
+  [2494, [[855.5, 1343.5, 18.0531, 2, 0]]],
+  [2713, [[968.5, 1344.5, 20.2598, 2, 0]]],
+  // Jackson at Missouri: the pole in front of the white cottage, and the
+  // crossarm pole up Missouri at the gravel drive.
+  [2855, [[1310.5, 1732.5, 10.1613, 2, 0]]],
+  [2861, [[1313.5, 1690.5, 7.9357, 2, 0]]],
+  // Clay Street east of Locust: two wooden poles with transformers and
+  // service drops at the kerb.
+  [3163, [[802.5, 1843.5, 10.2945, 2, 0]]],
+  [3170, [[776.5, 1844.5, 10.2838, 2, 0]]],
+  // Route 230 north: the wooden pole at the white fence (3730).
+  [3730, [[1191.5, -1079.5, 15.7571, 2, 0]]],
+]);
+export const dec21NorthPoleReturns = [...r3PoleReturns.values()].flat();
+
 export const dec21NorthSceneIds = [...r3Homes.keys(), ...r3Covers.keys()];
 export const dec21NorthScenes = r3Scenes;
 
@@ -897,6 +954,13 @@ export const dec21NorthPass = {
       course.buildings.splice(0, Infinity, ...kept);
       course.vacatedLots = [...(course.vacatedLots ?? []), ...removed.map(({ id, poly }) => ({ id, poly }))];
     }
+    // Pole returns are dropped only in the surveyed city (its buildings carry these scenes).
+    if (!course.buildings.some(b => r3Homes.has(b?.id))) return;
+    const have = course.photoTreeExclusions ?? [];
+    const key = row => row.join(',');
+    const listed = new Set(have.map(key));
+    const add = dec21NorthPoleReturns.filter(row => !listed.has(key(row)));
+    if (add.length) course.photoTreeExclusions = [...have, ...add];
   },
 };
 
@@ -913,3 +977,12 @@ export const dec21NorthPass = {
 //   sally port, drawn as a house; its outline is unknown.
 // - Fixed in their own modules on December 21: 979181677 (0521), 985526401
 //   (2912), 827678029 (2637), 133924603 (2648) and the Hope Haven sign (3121).
+// - Also fixed in their own modules (third batch): 830151328 (3203,
+//   dec20b-central-south), 540076540 (2000, locust-elm) and 671422655 (4229,
+//   dec20-central-south); houses.js gained postShape 'tapered'.
+// - Pole returns left alone: 705.5, 1346.5 (2468, a one-way sign post under a
+//   tree canopy; the 19.7 m return may be the tree) and 43.5, 1733.5 (1127,
+//   the second return near the Cherry Street pole, which lands on open sky).
+// - In 3203 the game's own pole stands in the middle of the frame, while the
+//   photographed pole is at the left, where the dropped return was (for the
+//   utility-lines module).

@@ -3421,7 +3421,10 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
   const column = (p, y0, y1, r, col, rounded = false) => {
     if (y1 - y0 < 0.25) return;
     const [cu, , cv] = p;
-    if (rounded) {
+    if (rounded === 'tapered') {
+      // A square Craftsman column, full width at the base and narrowing towards the beam.
+      taperedPost(cu, cv, y0, y1, r, col);
+    } else if (rounded) {
       const sides = 12;
       const point = (i, y, radius) => {
         const angle = i * Math.PI * 2 / sides;
@@ -3437,6 +3440,17 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
     if (r <= 0.045) return;
     W.box3(cu - r * 1.28, cu + r * 1.28, y0, y0 + 0.14, cv - r * 1.28, cv + r * 1.28, scale(col, 0.93), MAT.PLAIN);
     W.box3(cu - r * 1.5, cu + r * 1.5, y1 - 0.12, y1, cv - r * 1.5, cv + r * 1.5, col, MAT.PLAIN, { top: false });
+  };
+  // `postShape: 'tapered'`: four sides from the full post width at y0 to 0.62 of it at y1.
+  const taperedPost = (cu, cv, y0, y1, r, col) => {
+    const k = r * Math.SQRT2;
+    const point = (i, y, radius) => {
+      const angle = Math.PI / 4 + i * Math.PI / 2;
+      return [cu + radius * Math.cos(angle), y, cv + radius * Math.sin(angle)];
+    };
+    for (let i = 0; i < 4; i++) {
+      W.face([point(i + 1, y0, k), point(i, y0, k), point(i, y1, k * 0.62), point(i + 1, y1, k * 0.62)], col, MAT.PLAIN);
+    }
   };
   const kneeBraces = (P, s, out, top, col) => {
     for (const side of [-1, 1]) {
@@ -4150,10 +4164,12 @@ export function buildBuilding(buf, b, { ground, lod = 'near', style, roofColourA
         W.box3(position[0] - half, position[0] + half, footing, bottom,
           position[2] - half, position[2] + half, lin(plinth.colour), WALL_MAT[plinth.material] ?? MAT.BRICK);
       }
-      if (spec.postTrim === false) {
+      if (spec.postTrim === false && spec.postShape === 'tapered') {
+        taperedPost(position[0], position[2], bottom, top, radius, supportCol);
+      } else if (spec.postTrim === false) {
         const [u, , v] = position;
         W.box3(u - radius, u + radius, bottom, top, v - radius, v + radius, supportCol, MAT.PLAIN);
-      } else column(position, bottom, top, radius, supportCol, spec.postShape === 'round');
+      } else column(position, bottom, top, radius, supportCol, spec.postShape === 'tapered' ? 'tapered' : spec.postShape === 'round');
       const arm = spec.returnArm;
       if (roofKind === 'none' && isHex(arm?.colour)) {
         const half = clamp(num(arm.width, 0.12), 0.05, 0.24) / 2;

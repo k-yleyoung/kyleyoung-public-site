@@ -14,7 +14,8 @@
 //     1910/1913), 755915282 (behind the tire shop 672263021), 509643187 (tree,
 //     2198), 984558772 (cedar and bush, 1928/1930);
 //   553206425: a T-plan cottage with a south-facing gable wing (2000/2001) that
-//     its six-point outline cannot carry;
+//     its six-point outline cannot carry (fitted with part walls in
+//     dec21-north-photo-scenes.js on December 21);
 //   479031918: the yellow Victorian already built by locust-victorian.js;
 //   partly hidden: 131754957 (pickup, 1944), 676141198 (tree, 514), 413032568
 //     (junk piles, 1912), 928548269 (outbuilding behind growth, 2149);
@@ -93,21 +94,24 @@ leSurvey('Asher Street', [382.48, 2537.41], [
 
 leSurvey('Asher Street', [381.74, 2568.53], [
   // Royal blue shingle-sided house under a grey hip roof. A white gable porch
-  // on the south half of the front (railing, lattice skirt, glazed door) with
-  // a long white ramp along the front to the north; a paired window on the
-  // front, a window and a three-light window on the south wall (2003, 2000).
+  // on the front (railing, lattice skirt, glazed door) with a long white ramp
+  // from its south end out toward the street; a window and a paired window on
+  // the front north of it, a window and a three-light window on the south
+  // wall (2003, 2000, 1997). December 21: 2000 and 1997 both put the porch
+  // at the middle and north of the front, from about u .3 to the paired
+  // window at u .8 (it was drawn on the south end, outside the 2000 view).
   [540076540, [2003, 2000, 1997, 1999], {
     style: leSiding('#2f57a5', '#8f8d88', '#f1f1ec'),
     fit: leBase(.55, '#9a968e'),
     add: [
-      lePorch(.02, .55, 2.3, 'gable', 3, { colour: '#f1f1ec', railing: true, skirt: 'lattice',
+      lePorch(.3, .76, 2.3, 'gable', 3, { colour: '#f1f1ec', railing: true, skirt: 'lattice',
         gableColour: '#f1f1ec', roofRise: 1.35, stepAt: .5,
-        ramp: { side: 'front', length: 5, width: 1.1, at: .35, deckColour: '#d8d8d2' } }),
-      leDoor(.3, '#f1f1ec', .95), leSash(.45, .8, null, .95, 1.2),
-      lePicture(.72, 1.6, .95, 1.2), leSash(.9, .9, null, .95, 1.2),
+        ramp: { side: 'front', length: 5, width: 1.1, at: .8, deckColour: '#d8d8d2' } }),
+      leSash(.14, .9, null, .95, 1.2), leDoor(.56, '#f1f1ec', .95), leSash(.69, .8, null, .95, 1.2),
+      lePicture(.83, 1.6, .95, 1.2),
       leSash(.42, .9, null, .95, 1.25, 'left'), lePicture(.82, 1.9, .9, 1.25, 'left'),
       leDrain(.66, 'left'), leDrain(.99)],
-    planting: [leBed(.62, 2.4, .7, 6, '#efe9df', .45), leBush(.99, .9, 1, '#4c6a30', .7, 'left')],
+    planting: [leBed(.88, 2.4, .7, 6, '#efe9df', .45), leBush(.99, .9, 1, '#4c6a30', .7, 'left')],
   }],
   // Blue ribbed-metal pole barn under a white metal gable roof. The gable end
   // facing Asher is open, showing rust-brown timber framing and trusses; the

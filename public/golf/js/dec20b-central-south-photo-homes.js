@@ -86,22 +86,33 @@ cbSurvey('Clay Street', [559.06, 1837.85], [
 ]);
 
 cbSurvey('Clay Street', [589.31, 1837.85], [
-  // Corner house at Easton, mapped facing Easton: white vinyl under a grey
-  // hip with a street gable; its Clay side (left face) carries a hipped porch
-  // on tapered white posts over red-brick piers with white caps, white
-  // balusters, a lattice skirt and brick-cheeked concrete steps, a covered
-  // window and the teal fan-light door at the east end (3209, 3203).
+  // Corner house at Easton, mapped facing Easton: white vinyl under a large
+  // grey hip with a steep front gable toward Clay and a cross gable toward
+  // Easton over a small gabled entry hood. The measured outline takes in the
+  // deep Clay porch, so the front wall stands 2.4 m behind it: a hipped porch
+  // the width of the front on white tapered columns over red-brick piers with
+  // white caps, white balusters on the west run, a lattice skirt and
+  // brick-cheeked concrete steps; a covered window and the teal fan-light
+  // door at the east end (3209, 3203). December 21: refitted to 3203, which
+  // showed a long side-gabled box; the porch posts sit on the outline's
+  // corners there and the gable's eaves land over x 577-582.
   [830151328, [3209, 3203], {
-    style: cbSiding('#f0efea', '#6d6e6e'),
-    fit: { ...cbBase(.7, '#9c988f'),
-      parts: [cbBox([571.17, 1801.4], [584.67, 1826.01], 232.499, 3.3, 5.6, 'hip', 'ns'),
-        cbBox([576.88, 1814.0], [584.23, 1826.01], 232.499, 3.3, 6.2, 'gable', 'ns')] },
-    add: [cbPorch(.43, .97, 2.4, 'shed', 3, { face: 'left', hipped: true, postWidth: .3, roofRise: .5, colour: cbWhite, railing: [0, .5],
-        skirt: 'lattice', skirtColour: cbWhite, deckColour: '#8f8a80', stepAt: .66, stepMaterial: 'brick', concreteColour: '#a09d96',
-        postBase: { colour: '#7a3b2e', material: 'brick', width: .55, height: .9, toGrade: true } }),
-      { ...cbSash(.58, 1.05, null, .85, 1.45, 'left'), panes: [1, 1] }, cbDoor(.9, '#2f7f7a', .6, 'left'),
-      cbGableLight(.69, .7, 3.6, .9, 'left'), cbDrain(.99, 'left'),
-      ...cbLights('front', [.2, .45, .75]), ...cbLights('right', [.55, .8])],
+    style: cbSiding('#ecedea', '#6d6e6e'),
+    // Walls follow these sections (the outline's south edge is the porch front).
+    fit: { ...cbBase(.7, '#9c988f'), outlineWalls: false,
+      parts: [cbBox([574.36, 1806.14], [584.67, 1821.0], 232.499, 3.3, 6.6, 'hip', 'ns'),
+        cbBox([571.17, 1801.4], [575.58, 1814.3], 232.499, 3.0, 4.9, 'hip', 'ns'),
+        cbBox([576.94, 1821.0], [584.33, 1823.5], 232.499, 3.3, 3.9, 'hip', 'ew'),
+        cbBox([576.94, 1816.5], [581.9, 1823.5], 232.499, 3.3, 6.2, 'gable', 'ns', { open: true }),
+        cbBox([579.5, 1814.0], [584.6, 1820.6], 232.499, 3.3, 6.2, 'gable', 'ew')] },
+    add: [cbPorch(.43, .975, 2.4, 'shed', 2, { face: 'left', hipped: true, postWidth: .32, postShape: 'tapered', roofRise: .5,
+        colour: cbWhite, railing: [0, .42], skirt: 'lattice', skirtColour: cbWhite, deckColour: '#8f8a80', stepAt: .55,
+        stepMaterial: 'brick', concreteColour: '#a09d96',
+        postBase: { colour: '#7a3b2e', material: 'brick', width: .6, height: 1.0, toGrade: true } }),
+      { ...cbSash(.685, 1.05, null, .85, 1.45, 'left'), panes: [1, 1] }, cbDoor(.9, '#2f7f7a', .6, 'left'),
+      cbDrain(.99, 'left'),
+      cbPorch(.405, .495, .6, 'gable', 0, { roofOnly: true, roofRise: .7, colour: cbWhite }), cbDoor(.45, '#ecedea', .5),
+      ...cbLights('front', [.29, .58, .74]), ...cbLights('right', [.3, .5])],
     planting: [cbShrub(.99, 1.4, 1.1, 'left')],
   }],
 ]);
