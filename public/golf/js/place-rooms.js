@@ -75,7 +75,7 @@ export const PLACE_KINDS = {
 
 /** Named places. The photographed ones carry their own words for the walls. */
 const NAMED = [
-  [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
+  [/\bBank\b/i, 'office'], [/Pawn/i, 'antiques'], [/^El Toro/i, 'mexican'], [/China Garden/i, 'buffet'], [/Applebee|7th Heaven/i, 'grill'],
   [/Country Carpet|James Carpet/i, 'carpet'], [/Furniture/i, 'furniture'],
   [/Ford|Chrysler|Chevrolet|Auto Sales/i, 'dealer'], [/Tire|Muffler|Collision|Body Shop|Service Center/i, 'garage'],
   [/Animal|Veterinary/i, 'vet'], [/Surgical|Clinic|Medical|Dental|Chiropr|Eye/i, 'clinic'],
@@ -442,8 +442,8 @@ const ROOMS = {
   },
   buffet(f) {
     f.near('service counter', 'tile-counter', f.exitX > f.cx ? f.x0 + 1.6 : f.x1 - 1.6, f.z0 + 1.6, 2.2, 0.72, 1.08, 0, { colour: 0x5a2a22 });
-    const n = clamp(Math.floor((f.d - 3.4) / 2.5), 1, 3), L = Math.min(8, f.w * 0.34);
-    for (let i = 0; i < n; i++) f.near('steam-table', 'buffet', f.cx, f.z0 + 3.9 + i * 2.5, L, 1.25, 1.5, 0, { seed: i });
+    // Three islands side by side, running away from the door as in the photo.
+    const L = clamp(f.d - 4.6, 2.4, 6); for (let i = 0; i < 3; i++) f.near('steam-table', 'buffet', f.cx + (i - 1) * 3.1, f.z0 + 2.5 + L / 2, L, 1.25, 1.5, Math.PI / 2, { seed: i });
     for (const s of ['left', 'right']) f.run(s, 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.36, gap: 0.12, more: { colour: 0x5e1a20 } });
     f.run('back', 'booth', 'booth', 1.35, 1.85, 1.1, { from: 0.06, to: 0.94, gap: 0.14, more: { colour: 0x5e1a20 } });
     f.grid('dining-set', 'four-top', 1.15, 1.95, 0.76, { x: [0.1, 0.9], z: [0.3, 0.8], gapX: 1.0, gapZ: 0.8, max: 8, more: { colour: 0x2b1d18, dark: true } }); corners(f);

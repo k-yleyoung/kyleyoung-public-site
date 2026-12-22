@@ -220,7 +220,8 @@ export const BUILDINGS = [
     roof: PAINT.white,
     trim: PAINT.blueTrim,
     office: 'left',
-    door: { kind: 'bifold', width: 17.0, height: 6.0, open: 0 },
+    // The mechanic's shop stands open in working hours: walk-in, its fittings below (FITTINGS).
+    door: { kind: 'bifold', width: 17.0, height: 6.0, open: 1 },
     source: 'FEMA; tall shadow and white roof on the orthophoto; car park on its SW side',
   },
   {
@@ -320,6 +321,9 @@ export const TIE_DOWNS = [
     [5183.7, 3417.0],
     [5192.0, 3428.3],
     [5200.2, 3438.7],
+    [5152.1, 3372.8],
+    [5160.3, 3383.8],
+    [5168.7, 3395.6],
   ].map((at) => ({ at, tail: 233.6 })),
 ];
 
@@ -360,6 +364,77 @@ export function familyBay() {
   };
 }
 export const FAMILY_BAY = familyBay();
+
+/**
+ * What stands on the open hangars' floors, in the building's frame (+x viewer's right from outside, +z out of the door):
+ * [what, x, z, size x, size z, height]. airport-buildings-interiors.js draws each one in its box and airportSolids blocks
+ * the same box, so nothing can be walked through. Layouts are estimated; the middle of each floor stays clear.
+ */
+export const FITTINGS = {
+  'hangar-maint': [
+    ['office', -8.0, 5.1, 3.4, 8.4, 2.9],
+    ['bench', 0.6, -11.85, 7.2, 0.85, 0.92],
+    ['chest', 5.4, -11.9, 1.7, 0.65, 1.55],
+    ['press', 7.3, -11.8, 0.7, 0.8, 1.9],
+    ['rack', 9.05, -5.2, 1.1, 8.1, 3.4],
+    ['cradle', 8.6, 4.6, 1.5, 5.6, 2.1],
+    ['engine', 4.9, -8.6, 1.2, 1.3, 1.5],
+    ['tractor', -7.4, -8.2, 2.1, 3.7, 2.5],
+    ['compressor', -9.1, -3.6, 0.8, 0.8, 1.9],
+    ['drums', 9.1, 0.4, 0.7, 2.0, 0.9],
+    ['stand', -3.6, -9.4, 1.3, 2.3, 2.7],
+  ],
+  'hangar-row': [
+    ['bench', FAMILY_BAY.localX + 1.5, -7.35, 3.3, 0.75, 0.9],
+    ['chest', FAMILY_BAY.localX - 1.4, -7.4, 1.05, 0.6, 1.55],
+    ['shelves', FAMILY_BAY.localX + 5.95, -2.5, 0.6, 2.05, 2.0],
+    ['compressor', FAMILY_BAY.localX - 5.75, -4.2, 0.65, 1.3, 1.0],
+  ],
+};
+
+/**
+ * Gear standing about the field: [what, x, z, bearing its front faces, cluster, width, depth, height, solid]. The propane tank,
+ * trailers, cistern lid, bin, tug and cabinets are on the 0.15 m orthophoto, the red tractor by the old tank on AP43197; the small gear is placed where a field like
+ * this keeps it. airport-buildings-gear.js draws each in its box; the solid ones block it.
+ */
+export const GEAR = [
+  ['propane', 5206.5, 3491.9, 90, 'south', 1.1, 4.9, 1.4, true],
+  ['flatbed', 5174.8, 3458.3, 268, 'south', 2.3, 7.2, 1.0, true],
+  ['well', 5223.9, 3516.8, 0, 'south', 1.8, 1.8, 0.45, true],
+  ['dumpster', 5255.6, 3529.2, 324, 'row', 1.9, 1.4, 1.4, true],
+  ['enclosed', 5270.6, 3549.6, 143.7, 'row', 1.9, 4.6, 2.2, true],
+  ['flatbed', 5276.5, 3582, 40, 'row', 2.0, 5.4, 1.0, true],
+  ['enclosed', 5283.5, 3590, 52, 'row', 2.1, 5.8, 2.3, true],
+  ['cabinet', 5314, 3567.5, 143.7, 'row', 1.1, 0.7, 1.3, true],
+  ['bin', 5277.7, 3548.1, 0, 'row', 0.6, 0.6, 0.95, true],
+  ['cone', 5302.6, 3563.4, 0, 'row'],
+  ['cone', 5290.6, 3572.6, 0, 'row'],
+  ['tractor', 5138.6, 3314.2, 112, 'terminal', 3.4, 5.0, 2.5, true],
+  ['tug', 5167.2, 3324.4, 104, 'terminal', 1.4, 2.2, 1.2, true],
+  ['gpu', 5149.2, 3322.4, 150, 'terminal', 0.8, 1.2, 1.05, true],
+  ['drums', 5174.2, 3304.5, 90, 'terminal', 2.0, 0.7, 0.9, true],
+  ['extinguisher', 5170.2, 3411.0, 60, 'terminal', 0.6, 0.6, 1.2, true],
+  ['extinguisher', 5174.0, 3320.6, 180, 'terminal', 0.6, 0.6, 1.2, true],
+  ['ladder', 5178.0, 3420.6, 100, 'terminal', 0.55, 0.8, 1.3, true],
+  ['cone', 5179.0, 3414.6, 0, 'terminal'],
+  ['cone', 5181.2, 3423.4, 0, 'terminal'],
+  ['cone', 5169.4, 3320.9, 0, 'terminal'],
+  ['bench', 5150.1, 3389.1, 53.6, 'terminal', 1.8, 0.6, 0.85, true],
+  ['bench', 5153.6, 3393.9, 53.6, 'terminal', 1.8, 0.6, 0.85, true],
+  ['bin', 5154.7, 3395.3, 0, 'terminal', 0.55, 0.55, 0.95, true],
+  ['planter', 5150.9, 3390.2, 0, 'terminal', 0.75, 0.75, 0.5, true],
+  ['planter', 5152.6, 3392.5, 0, 'terminal', 0.75, 0.75, 0.5, true],
+];
+
+/** The hangars that stand open: floor from the door line to the back wall, between the side walls ({id, x0, x1, z0, z1}, local). */
+export function openBays() {
+  const row = byId('hangar-row'), bay = rowBays(row).find((r) => r.family);
+  const out = [{ id: row.id, x0: bay.x0, x1: bay.x1, z0: -row.depth / 2, z1: row.depth / 2, height: row.door.height }];
+  for (const b of BUILDINGS) {
+    if (b.kind === 'gable' && b.door.open > 0) out.push({ id: b.id, x0: -b.width / 2, x1: b.width / 2, z0: -b.depth / 2, z1: b.depth / 2, height: b.door.height });
+  }
+  return out;
+}
 
 function segmentBox(a, b, half) {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
@@ -438,11 +513,33 @@ export function airportSolids() {
       }
       continue;
     }
+    if (b.kind === 'gable' && b.door.open > 0) {
+      // Walk-in: the back and side walls and the returns either side of the door.
+      const w = b.width / 2, d = b.depth / 2, j = b.door.width / 2 + 0.26;
+      const wall = (x0, z0, x1, z1, part) => out.push({ id: `${b.id}-${part}`, poly: segmentBox(toWorld(b, x0, z0), toWorld(b, x1, z1), 0.2), height: b.eave });
+      wall(-w, -d + 0.1, w, -d + 0.1, 'back');
+      for (const s of [-1, 1]) {
+        wall(s * (w - 0.1), -d, s * (w - 0.1), d, 'side');
+        wall(s * j, d - 0.1, s * w, d - 0.1, 'jamb');
+      }
+      continue;
+    }
     out.push({ id: b.id, poly: rectangle(b), height: b.eave });
     if (b.wing) {
       const { x0, x1, out: o } = b.wing, d = b.depth / 2;
       out.push({ id: `${b.id}-wing`, poly: [toWorld(b, x0, -d - o), toWorld(b, x1, -d - o), toWorld(b, x1, -d), toWorld(b, x0, -d)], height: b.eave });
     }
+  }
+  for (const [id, list] of Object.entries(FITTINGS)) {
+    const b = byId(id);
+    for (const [what, x, z, sx, sz, height] of list) {
+      out.push({ id: `${id}-${what}`, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => toWorld(b, x + (i * sx) / 2, z + (j * sz) / 2)), height });
+    }
+  }
+  for (const [what, x, z, bearing, , w, d, height, solid] of GEAR) {
+    if (!solid) continue;
+    const b = { at: [x, z], front: bearing };
+    out.push({ id: `gear-${what}`, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => toWorld(b, (i * w) / 2, (j * d) / 2)), height });
   }
   const t = FUEL.tank;
   const ta = rad(t.bearing);

@@ -20,6 +20,7 @@
 //     the frame edge of 89 behind a tree; its brick east gable, raised
 //     siding block and upper gable cannot be placed from one oblique view).
 import { frontage as wnFrontage, applyStreetFit as wnApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: wnWhite, door: wnDoor, lamp: wnLamp, bed: wnBed } = wnFrontage;
 
@@ -83,11 +84,10 @@ wnSurvey('Hillside Drive', [-973.86, 1119.01], [
   // single shuttered sash at the east end, white downspouts and a long pink
   // flower bed (800). The LiDAR gable fit is replaced by the hip the photo shows.
   [77037668, [800], {
-    style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'hip', roofColour: '#acadab', trim: wnWhite,
+    style: { wall: 'siding', wallColour: '#f0f0ec', roof: 'gable', roofColour: '#acadab', trim: wnWhite,
       form: 'ranch', storeys: 1 },
     fit: { ...wnBase(.3, '#cfccc4', 'block'),
-      parts: [{ c: [-971.9, 1101.2], w: 16.5, d: 8.9, angle: 1.898, ridgeDir: 1.898, type: 'hip',
-        datum: 231.029, eave: 2.9, ridge: 4.4, continuous: true }] },
+      parts: sections(1.9882, 230.96, [-972.12, 1102.09, 15.1, 7.3, 3.1, 4.4]) },
     add: [wnSash(.127, 1.7, 1.05, .95, 'front', { shutters: '#1f2124' }),
       wnDoor(.423, '#f2f2ee', .45), wnLamp(.467),
       wnPorch(.36, .48, 1.25, 'none', 0, { concreteColour: '#bbb8b0', stepRailColour: '#1e1e1e', stepWidth: 1.1 }),
@@ -95,6 +95,7 @@ wnSurvey('Hillside Drive', [-973.86, 1119.01], [
       wnSash(.86, .95, .85, 1.3, 'front', { shutters: '#1f2124' }),
       wnDrain(.008), wnDrain(.992)],
     planting: [wnBed(.71, 8.6, .9, 9, '#e3a6c4')],
+    outline: [[-977.44, 1095.95], [-964.0, 1101.91], [-966.8, 1108.22], [-980.24, 1102.26]],
   }],
   // White vinyl house west of 1115 with a light grey gable roof: a deck with
   // black baluster rails across the west half, a screened porch on white
@@ -301,12 +302,14 @@ wnSurvey('Bryan Street', [-623.92, 1275.01], [
   // a pair of sash on the east wall (64).
   [764281645, [64], {
     style: { wall: 'siding', wallColour: '#e6e1cc', roof: 'hip', roofColour: '#8b8076', trim: '#f1efe6', porch: 'full' },
-    fit: wnBase(.8, '#9c978e', 'block'),
+    fit: { ...wnBase(.8, '#9c978e', 'block'), roofOutline: [[-635.12, 1302.27], [-641.42, 1302.38], [-641.66, 1288.58], [-635.36, 1288.47]], parts: sections(-1.588, 233.89, [-638.34, 1295.47, 7, 14.5, 3.3, 5.25, 'hip', 'd']) },
     add: [wnSash(.095, .8, .9, 1.4), wnDoor(.27, '#f1efe6', .45), wnSash(.49, .85, .9, 1.4),
-      { kind: 'dormer', face: 'front', u: .45, w: 2.2, style: 'hip' },
+      
       wnPorch(0, 1, 2.4, 'main', 3, { postWidth: .32, colour: '#ece8d8', railing: [0, 1], stepAt: .58,
-        skirt: 'lattice', skirtColour: '#f1efe6', concreteColour: '#9c978e' }),
-      wnSash(.77, .75, .9, 1.4, 'left'), wnSash(.84, .75, .9, 1.4, 'left')],
+        skirt: 'lattice', skirtColour: '#f1efe6', concreteColour: '#9c978e', surveyedSupports: true }),
+      wnSash(.77, .75, .9, 1.4, 'left'), wnSash(.84, .75, .9, 1.4, 'left'),
+      { kind: 'dormer', face: 'front', pos: [-638.43, 1290.22], style: 'hip', w: 2.0, wallHeight: .6, rise: .3, windowPanes: [1, 1], windowWidth: 1.2, windowHeight: .35 }],
+    outline: [[-635.12, 1302.27], [-641.42, 1302.38], [-641.62, 1290.98], [-635.32, 1290.87]],
   }],
 ]);
 // <</wn-group A>>

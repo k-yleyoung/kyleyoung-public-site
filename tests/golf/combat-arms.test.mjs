@@ -12,6 +12,7 @@ import { GRENADE, launch, stepGrenade, blastHits, newCloud, stepCloud, cloudShap
 import { CombatImpacts, ENERGY, bulletEnergy } from '../../public/golf/js/combat-impacts.js';
 import { COUNTER, GUN_PRICES, SUPPLIES, applyPurchase, counterBlock } from '../../public/golf/js/combat-shop.js';
 import { CombatArms, fireKitSources } from '../../public/golf/js/combat-arms.js';
+import { Roam } from '../../public/golf/js/roam.js';
 import { MOUSE_SENS, neutralIntent } from '../../public/golf/js/roam-core.js';
 import { ARMORY_POINTS, ARMORY_STYLES, armoryModel } from '../../public/golf/js/armory-models.js';
 import { LocalWallet } from '../../public/golf/js/roam-economy.js';
@@ -250,6 +251,28 @@ test('body armour stops most handgun and buckshot damage to the torso, less agai
   assert.ok(armorAbsorb(100, 80, { part: 'legs', weapon: 'frag' }).damage < 20, 'fragments on the vest');
   assert.deepEqual(armorAbsorb(5, 30, { part: 'torso', weapon: 'pistol' }), { damage: 25, armor: 0 }, 'worn through');
   assert.deepEqual(armorAbsorb(0, 30), { damage: 30, armor: 0 });
+});
+
+test("another player's punches count in full, up to the hardest of the combination", () => {
+  const world = combatWorld(), me = { x: 1.2, y: 10, z: 0 };
+  const punch = (damage) => cmb.acceptRemoteHit({ weapon: 'fist', damage, from: [0, 11.2, 0], point: [0.9, 11.2, 0], shooter: { x: 0, y: 10, z: 0 }, pellets: 1 }, me, world);
+  for (const blow of COMBO.blows) assert.equal(punch(WEAPONS.fist.damage * blow.power), WEAPONS.fist.damage * blow.power, blow.name);
+  assert.equal(punch(WEAPONS.fist.damage * 1.8), 0, 'nobody hits harder than a hook');
+});
+
+test('a child cannot be hurt or run over by another player, whatever their game claims', () => {
+  const struck = [], person = { id: 7, x: 0.9, z: 0, state: 'walk' };
+  const roam = Object.assign(Object.create(Roam.prototype), { world: combatWorld(), time: 1, pedHealth: new Map(), pedHits: new Map(), vehicles: new Map([['park:1', { kind: 'car', x: 0, z: 0, heading: 0 }]]),
+    systems: { authority: 'host', peds: { peds: [person], hit: (id) => { struck.push(id); return true; } } } });
+  const shot = { kind: 'ped', id: 7, weapon: 'pistol', damage: 26, from: [-4, roam.world.heightAt(0, 0) + 1.4, 0], point: [0.9, roam.world.heightAt(0, 0) + 1.2, 0], shooter: { x: -4, y: roam.world.heightAt(0, 0), z: 0 }, pellets: 1 };
+  const ram = { id: 7, speed: 12, at: [0.9, 0, 0, 0] };
+  person.child = true;
+  assert.equal(roam.applyHit(shot), false);
+  assert.equal(roam.receiveRam(ram, 'park:1'), false);
+  assert.deepEqual(struck, []);
+  person.child = false;
+  assert.equal(roam.applyHit(shot), true, 'the same shot at an adult counts');
+  assert.equal(roam.receiveRam(ram, 'park:1'), true);
 });
 
 test('remote grenade claims are re-checked: inside the radius, within a throw, no more than the blast does', () => {

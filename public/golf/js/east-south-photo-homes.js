@@ -391,9 +391,9 @@ esSurvey('Lily Street', [780.29, 2846.68], [
   // white-framed window and a green-grey lap band low down; a small high
   // window in the long west side (0873, 0871).
   [62962718, [1873, 1871], {
-    style: { ...esMetal('#5c5f61', '#e8e9e6', '#f2f2ef', .4), wall2: { material: 'siding', colour: '#777b7c', where: 'gables' }, form: 'mobile', storeys: 1 },
+    style: { ...esMetal('#a89f8e', '#e8e9e6', '#f2f2ef', .4), wall2: { material: 'siding', colour: '#a89f8e', where: 'gables' }, form: 'mobile', storeys: 1 },
     fit: { foundation: { material: 'metal', colour: '#ecebe6', height: .72 } },
-    add: [esFramed(.5, 1.25, .7, 1.1, 'right'), { ...esCladding(0, 1, 'siding', '#66705f', .5, 0), face: 'right' },
+    add: [esFramed(.5, 1.25, .7, 1.1, 'right'), 
       esSash(.135, .7, null, 1.5, .55, 'back')],
   }],
 ]);
@@ -686,13 +686,14 @@ esSurvey('Ryan Lane', [716.71, 2964.2], [
   [881098611, [205], {
     style: { wall: 'metal', wallColour: '#bdb5a5', trim: '#4a3b30', roofColour: '#6a5a4c', roofMaterial: 'metal', metalPanelWidth: .9,
       shutters: '#3c3029', storeys: 1 },
-    fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a199' } },
+    fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a199' }, roofOutline: [[718.99, 2928.03], [704.06, 2927.79], [703.89, 2938.07], [718.81, 2938.33]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 1.8, u0: 0, u1: .64, columns: 2, surveyedSupports: true,
         postWidth: .2, postColour: '#7a5a3e', colour: '#7a5a3e', concreteColour: '#a5a199' },
       { ...esCladding(0, 1, 'metal', '#4d3d33', .7, 0), face: 'front' },
       esSash(.304, .8, '#3c3029', .62, 1.26), esSash(.473, .8, '#3c3029', .62, 1.26),
       { ...esDoor(.602, '#f2f1ec', 1.0), w: .86 }, { ...esLamp(.554), y: 1.7 },
       { ...esGarage(.826, 2.9, '#dedcd6'), h: 2.05, windows: 5, straps: true }],
+    outline: [[718.99, 2928.03], [704.06, 2927.79], [703.88, 2936.27], [713.58, 2936.44], [713.59, 2938.24], [718.81, 2938.33]],
   }],
 ]);
 
@@ -801,11 +802,12 @@ esSurvey('Jackson Street', [992.86, 1741.02], [
     style: esSiding('#4c5a6e', '#a08468', '#f1f1ee'),
     fit: { ...esBase(.2, '#8f8c86'), outlineWalls: false, blankFaces: ['right'], parts: [
       { c: [1006.6, 1757.7], w: 13.1, d: 9.4, angle: 1.6, eave: 2.45, ridge: 3.6, type: 'gable', ridgeDir: 1.6, datum: 235.268 },
-    ] },
+    ], roofOutline: [[1013.25, 1753.17], [1000.17, 1752.81], [999.9, 1762.17], [1012.98, 1762.55]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 1.2, u0: .29, u1: .71, columns: 3, surveyedSupports: true,
         postWidth: .12, postColour: '#4c5a6e', colour: '#4c5a6e', concreteColour: '#a4a19a' },
       esSash(.17, 1.1, null, .4, 1.3), esSash(.35, 1.4, null, .4, 1.3), { ...esDoor(.56, '#f2f2ee', 1.0), w: .85 },
       esSash(.84, 1.1, null, .4, 1.3)],
+    outline: [[1013.25, 1753.17], [1009.34, 1753.06], [1009.36, 1754.26], [1003.7, 1754.11], [1003.68, 1752.91], [1000.17, 1752.81], [999.9, 1762.17], [1012.98, 1762.55]],
   }],
 ]);
 
@@ -846,12 +848,13 @@ esSurvey('Jackson Street', [1315.16, 1737.92], [
   // and a small one down the east side (2855, 13-20 m).
   [884447763, [2855, 2856], {
     style: esSiding('#b9c6d0', '#77797b', '#f4f4f0'),
-    fit: esBase(.5, '#9a968e', 'block'),
+    fit: { ...esBase(.5, '#9a968e', 'block'), roofOutline: [[1297.55, 1713.01], [1297.35, 1727.19], [1306.07, 1727.32], [1306.28, 1713.14]] },
     add: [{ kind: 'porch', face: 'left', roof: 'main', depth: 1.8, u0: .05, u1: 1, columns: 2, surveyedSupports: true,
         postWidth: .26, postColour: '#f4f4f0', colour: '#f4f4f0', railing: true, railPattern: 'lattice', deckColour: '#8f8a80', stepAt: .25,
         postBase: { colour: '#8f8a80', material: 'stone', width: .45, height: .9, toGrade: true } },
       { ...esDoor(.277, '#5a5f63', 2.1, 'left'), w: .75 }, { ...esLamp(.43, 'left') }, { ...esDoor(.535, '#f4f4f0', .9, 'left'), w: .8 },
       esSash(.247, .82, null, .45, 1.5), esSash(.594, .62, null, 1.05, .9)],
+    outline: [[1297.55, 1713.01], [1297.35, 1727.19], [1297.8, 1727.2], [1297.79, 1725.4], [1306.05, 1725.52], [1306.28, 1713.14]],
   }],
 ]);
 

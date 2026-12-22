@@ -72,14 +72,20 @@ ncSurvey('10th Street', [866.5, 1116.0], [
   // three upper and two lower sashes down the shaded west wall (2665).
   [176933146, [2665, 2664], {
     style: { ...ncSiding('#adbd8a', '#767674'), form: 'two-storey' },
+    // The mapped outline took in the side porch and sat two metres off the scanned walls.
+    outline: [[882.39, 1092.93], [892.29, 1092.8], [892.41, 1102.4], [882.51, 1102.52]],
     fit: { ...ncBase(.5, '#6f6a63'), parts: [
-      { c: [886.9, 1096.5], w: 13, d: 10.3, angle: 1.56, ridgeDir: 1.56, type: 'hip', eave: 5.2, ridge: 8.3, datum: 242.84 }] },
+      { c: [887.4, 1097.66], w: 10.9, d: 10.8, angle: 1.558, ridgeDir: 1.558, type: 'hip', eave: 5.95, ridge: 9, datum: 243.1 }] },
     add: [ncSash(.29, .85, null, 3.55, 1.35), ncSash(.74, .85, null, 3.55, 1.35),
-      ncSash(.225, .95, null, .95, 1.45), ncSash(.297, .95, null, .95, 1.45), ncSash(.369, .95, null, .95, 1.45),
+      ncSash(.187, .95, null, .95, 1.45), ncSash(.297, .95, null, .95, 1.45), ncSash(.407, .95, null, .95, 1.45),
       ncSash(.74, .8, null, .95, 1.45), ncDrain(.99),
       ncSash(.26, .8, null, 3.55, 1.35, 'left'), ncSash(.48, .8, null, 3.55, 1.35, 'left'), ncSash(.69, .8, null, 3.55, 1.35, 'left'),
       ncSash(.25, .7, null, 1.4, .95, 'left'), ncSash(.69, .8, null, .95, 1.45, 'left'), ncDrain(.01, 'left'),
-      ncStack([886.9, 1096.5], 242.84, 8.75, .5, '#5c5853')],
+      ncPorch(.02, .98, 2.6, 'shed', 3, { face: 'right', hipped: true, railing: true, stepAt: .78, roofRise: .5, postWidth: .22, colour: '#e9e7dd',
+        roofColour: '#767674', postBase: { width: .45, height: 1.1, material: 'brick', colour: '#8a4a38' } }),
+      ncDoor(.22, '#e8e6de', .8, 'right'), ncSash(.62, 1.5, null, .8, 1.4, 'right'),
+      ncSash(.27, .85, '#2c2c2e', 3.6, 1.35, 'right'), ncSash(.68, .85, '#2c2c2e', 3.6, 1.35, 'right'),
+      ncStack([887.4, 1097.66], 243.1, 9.4, .5, '#5c5853')],
   }],
 ]);
 
@@ -197,14 +203,17 @@ ncSurvey('John F Kennedy Avenue', [507.4, 1233.0], [
   // full-width hip-roofed porch on square white columns and piers with white rails; white door
   // between two sashes, house number 424.
   [293583978, [2635, 2636], {
-    style: ncSiding('#6b7891', '#7f7f7b'),
-    fit: ncBase(.55, '#a3a09a'),
-    add: [ncPorch(.0, 1.0, 2.7, 'shed', 4, { face: 'left', hipped: true, railing: true, stepAt: .5, roofRise: .5, postWidth: .32,
+    style: { ...ncSiding('#6b7891', '#7f7f7b'), form: 'one-and-half' },
+    fit: { ...ncBase(.55, '#a3a09a'), parts: sections(3.1352, 241.91, [511.22, 1253.08, 5.1, 8, 4.4, 7, 'gable', 'd'], [511.31, 1251.75, 2.75, 3.2, 4.6, 6.6], [511.31, 1259.28, 7.7, 7.3, 2.9, 5]) },
+    add: [ncPorch(.0, 1.0, 2.7, 'shed', 4, { face: 'left', hipped: true, railing: true, stepAt: .5, roofRise: .45, postWidth: .32,
         colour: ncWhite, postColour: ncWhite, roofColour: '#8a8a86', deckColour: '#8f9190', elevation: .55,
-        postBase: { colour: ncWhite, material: 'siding', width: .48, height: .75, toGrade: true } }),
+        postBase: { colour: ncWhite, material: 'siding', width: .48, height: .75, toGrade: true }, eave: 2.8, datum: 241.91 }),
       ncSash(.2, .9, null, .95, 1.4, 'left'), ncDoor(.5, '#f1efe6', .45, 'left'), ncSash(.79, .9, null, .95, 1.4, 'left'),
-      { ...ncSash(.5, .85, null, 3.35, 1.55, 'left'), gable: true }, { ...ncVent(.5, 5.2, 'left'), shape: 'rect' },
-      ncSash(.2, .9, null, .95, 1.4), ncSash(.5, .9, null, .95, 1.4), ncDrain(.995, 'left')],
+      { ...ncVent(.5, 5.2, 'left'), shape: 'rect' },
+      ncSash(.2, .9, null, .95, 1.4), ncDrain(.995, 'left'),
+      ncSash(.8, .8, null, .95, 1.4),
+      { ...ncSash(.2, .8, null, 3.6, 1.2), gable: true }, { ...ncSash(.5, .8, null, 4.5, 1.0, 'left'), gable: true }],
+    outline: [[515.0, 1250.6], [515.08, 1262.9], [507.78, 1262.95], [507.74, 1255.55], [507.44, 1255.55], [507.41, 1250.65]],
   }],
 ]);
 
