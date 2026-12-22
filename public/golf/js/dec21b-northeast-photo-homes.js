@@ -249,8 +249,8 @@ const light = [
   // ---- Park, Elmdale, Locust, Elm, Maple
   // White overhead door between brick piers under the ash.
   [614, seen('Park Ave', [338.86, 583.35], [603, 604], { ...brick('#a0806c', '#8f8a82'), ...own('#f3f3ef') })],
-  // Brown brick ranch, light grey roof, white porch posts, dark shutters.
-  [612, seen('Park Ave', [338.86, 583.35], [603], { ...brick('#a88a72', '#b9b7b0'), ...bare, shutters: '#33383b', garage: attached('left', 1, '#efeee8'), porch: 'recessed', porchPosts: '#f2f2ee' })],
+  // Brown brick ranch, grey roof with a stout brick chimney, white lap gables and porch posts, dark shutters (603, 5999).
+  [612, seen('Park Ave', [338.86, 583.35], [603, 5999], { ...brick('#a07a62', '#85878a'), ...bare, wall2: { material: 'siding', colour: '#eeeeea', where: 'gables' }, chimney: 'brick', shutters: '#33383b', garage: attached('left', 1, '#efeee8'), porch: 'recessed', porchPosts: '#f2f2ee' })],
   // Tall cream-stone garage in the trees, white overhead door.
   [738, seen('Elmdale Rd', [367.21, 917.74], [2312, 2314], { wall: 'stone', wallColour: '#d9c7a2', roofColour: '#99948b', trim: '#e6dcc4', ...own('#f3f3ef') })],
   // Red brick under a long brown roof with a brick chimney, behind the oaks.
@@ -260,7 +260,7 @@ const light = [
   // Beige lap-sided garage under a light hip roof, overhead door toward Elm.
   [796, seen('Elm St', [338.74, 955.26], [2310, 2253], { ...siding('#c7beb0', '#c9c4bc'), roof: 'hip', ...own('#f1f1ed') }, { roofType: 'hip', extra: { front: 1.57, fit: { features: [overhead(.5, 3.6, 2.1, 'front', '#f1f1ed')] } } })],
   // Taupe siding with steep gables, tall brick chimney beside a brick entry gable, a band of windows at the left end.
-  [784, seen('Elmdale Rd', [336.96, 917.94], [2311, 911], { ...siding('#8b8272', '#8d8078'), ...bare, roof: 'gable', chimney: 'brick', chimneySide: 'centre' },
+  [784, seen('Elmdale Rd', [336.96, 917.94], [2311, 911], { ...siding('#8b8272', '#716c63'), ...bare, roof: 'gable', chimney: 'brick', chimneySide: 'centre' },
     { extra: { h: 3.3 }, parts: [mp(-6.45, 6.5, -1.6, 5.4, 3.3, 7, 'gable', 'u'), mp(-.38, 6.45, -6.9, 6.93, 3.3, 6.7, 'gable', 'v', { continuous: true, ridgeAt: at(304.4, 953.6, .035)(3.03, 0) }),
       mp(-6.45, 0, -6.95, -1.4, 3, 4.8, 'hip', 'u')] })],
   // White siding, red-brown roof, carport door and porch toward Maple.

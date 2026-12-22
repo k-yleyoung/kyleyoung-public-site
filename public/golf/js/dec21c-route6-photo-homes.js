@@ -401,20 +401,30 @@ picture(5253, 'Park Lane', [757.16, 181.01], [
 
 // ================================================= Bryan Street at Dickinson
 
-P = lot(-426.95, 1244.66, 1.5586, 235.402, 235.4, 14.5);
+P = lot(-426.95, 1244.66, Math.PI, 235.402, 235.4, 18);
 picture(5254, 'Bryan Street', [-415.33, 1268.21], [
-  // Ivory lap cottage, brown ribbed-steel gables: a triple window in the Bryan Street gable, a porch in the angle under a white scalloped
-  // awning roof, white balusters, limestone footing and a little cone spruce.
+  // Ivory lap cottage, brown ribbed-steel roofs. It faces south: the front gable with its triple window at the left, a porch in the angle under a white scalloped
+  // awning roof with white balusters, and behind the porch a second gable to the east (6119); a hipped roof and a lean-to at the back, limestone footing.
   [847782237, {
-    extra: { front: 1.5586 }, parts: [P(-8.4, 4, -4.5, 1.4, 3.9, 6.9, 'gable', 'u'), P(2.4, 8.4, -4.5, 4.5, 3.98, 6.9, 'gable', 'v')], style: steelRoof(siding('#ddd8c9', '#94776b', trim), .4), fit: inside(P.raise(.65, '#aaa79f', 'stone')),
-    add: [triple(.33, 2.5, .55, 2, 'left'), sash(.12, .8, null, .5, 1.8), door(.3, '#8a7a66', .5), pair(.48, 1.5, .6, 1.6), pair(.83, 1.6, .75, 1.5), porch(.005, .63, 2.9, 'shed', 4, { roofRise: .55, roofColour: '#e9eaea', colour: trim, postWidth: .2, railing: [.2, 1], deckColour: '#8d8a84', skirtColour: '#7d6a60' }), sash(.3, .85, null, .75, 1.5, 'right'), sash(.7, .85, null, .75, 1.5, 'right'), drain(.65)],
-    planting: [{ ...bush(.58, 1, 1.6, '#4c7030', 1), kind: 'cone', face: 'left' }, bush(.42, 2.6, 2.3, '#4c7a30', 3.8)],
-  }],
+    extra: { front: Math.PI }, parts: [P(-4.5, .5, 1, 8.4, 3.85, 6.05, 'gable', 'v'), P(-2, 4.5, 1.5, 6.9, 3.8, 5.7, 'gable', 'u'), P(-4.5, 4.5, -3.9, 4, 3.75, 6.6, 'hip', 'v'), P(-4.5, 4.5, -8.4, -3.9, 2.75, 3.45, 'shed', 'u', { eaves: [2.75, 3.45] })],
+    style: steelRoof(siding('#d9d2bf', '#8d6f62', trim), .4), fit: { ...inside(P.raise(.5, '#aaa79f', 'stone')), ...shop }, entry: [...P.world(2.4, 6.9), 0],
+    add: [triple(.267, 2.4, .55, 2), sash(.6, .7, null, .5, 1.8), door(.765, '#8a7a66', .5), pair(.9, 1.1, .7, 1.5), porch(.56, 1, 2.1, 'shed', 3, { roofRise: .55, roofColour: '#e4e4e2', colour: trim, postWidth: .18, railing: [.3, 1], stepAt: .16, deckColour: '#8d8a84', skirtColour: '#6d5a4e' }),
+      pair(.25, 1.8, 1.05, 1.35, 'right'), sash(.61, .9, null, 1.25, 1.15, 'right'), sash(.857, .6, null, 1.2, .8, 'right')],
+    planting: [{ ...bush(.44, .9, 1.5, '#4c7030', 1), kind: 'cone' }, bush(.97, 2, 2.4, '#4c7a30', 3)], entryWalk: P.walk(2.3, 9.6),
+  }, 6119],
 ], [
   // White lap house, soft grey gable roof, dark sashes along the side lawn.
   [689965072, { wall: 'siding', wallColour: '#ededea', roofColour: '#8f8c8e', trim }, null, 4616],
-  // Low brick outbuilding under a rust-red steel roof, behind the drive.
-  [971, { wall: 'brick', wallColour: '#8b5a49', roofColour: '#a3695f', roofMaterial: 'metal', trim: '#d9cfc0' }],
+]);
+P = lot(-421.9, 1230.5, 1.61, 235.55, 235.55, 8.75);
+picture(6119, 'Dickinson Street', [-413.25, 1224.59], [
+  // Low cream lap garage under a brown ribbed-steel gable; its south-east corner is an open carport closed in with brown lattice.
+  [971, {
+    parts: [P(-5.8, 5.7, -3.9, 3.9, 2.05, 3.3, 'gable', 'v', roofed), ...rooms(P, 2.05, [-2.2, 5.7, -3.9, 3.9], [-5.8, -2.15, -3.9, .7])], style: steelRoof(siding('#d6c8ae', '#875f54', '#efece4'), .3),
+    fit: { ...inside(base(.12)), streetDetails: [front(P, -5.7, -2.2, 3.8, (g, f) => { g.box(f, 0, 0, .14, 2.1, .04, .14, '#efece4').box(f, 1.75, 0, .1, 2.1, .04, .1, '#efece4').quad(f, .1, 1.2, f.L - .1, .08, .04, '#6b4f40', 'WOOD').quad(f, .1, .06, f.L - .1, .08, .04, '#6b4f40', 'WOOD');
+      for (let u = .1; u < f.L - 1; u += .3) for (const s of [0, 1]) g.face([f.p(u + s * 1.1, .1, .03), f.p(u + s * 1.1 + .06, .1, .03), f.p(u + (1 - s) * 1.1 + .06, 1.24, .03), f.p(u + (1 - s) * 1.1, 1.24, .03)], '#6b4f40', 'WOOD', f.n); })] },
+    add: [overhead(.62, 2.7, 1.9, 'front', '#efeeea'), man(.9, 'front', '#efeeea')],
+  }, 5254],
 ]);
 
 // ================================================= Locust Street at Jackson
@@ -445,8 +455,8 @@ const mansardLight = u => (g, f) => g.box(f, u, 3.35, 1.05, 1.35, .3, 1.1, '#6d5
 picture(5258, 'Fair Street', [-319.93, 1309.26], [
   // Tan brick four-flat below a tall shingled mansard: four glazed storm doors beside aluminium-framed pairs, hooded lights in the slope.
   [202532801, {
-    storeys: 2, parts: [P(-6.4, 6.4, -5.3, 5.3, 5.2, 5.2, 'flat', 'u')], style: brick('#ab876f', '#a08471', '#8d7765'),
-    fit: { ...base(.15), mansard: { height: 2.85, run: .9, overhang: .35, colour: '#a08471', fasciaColour: '#7b6656' }, streetDetails: [front(P, -6.4, 6.4, 5.3, (g, f) => { for (const u of [6.6, 11]) mansardLight(u)(g, f); })] }, driveway: P.gravel(1, 6.4, 9),
+    storeys: 2, parts: [P(-6.4, 6.4, -5.3, 5.3, 5.2, 5.2, 'flat', 'u')], style: brick('#ab876f', '#736255', '#8d7765'),
+    fit: { ...base(.15), mansard: { height: 2.85, run: .9, overhang: .35, colour: '#736255', fasciaColour: '#7b6656' }, streetDetails: [front(P, -6.4, 6.4, 5.3, (g, f) => { for (const u of [6.6, 11]) mansardLight(u)(g, f); })] }, driveway: P.gravel(1, 6.4, 9),
     add: [framed(pair(.085, 1.6, 1, 1.1), '#a39c90'), ...[.205, .455, .8].map(u => ({ ...man(u, 'front', '#4d4a46', 1), glazedPanel: .08 })), framed(pair(.59, 1.7, 1, 1.1), '#a39c90'), framed(pair(.93, 1.6, 1, 1.1), '#a39c90'), stoop(.02, .98, 1.3, { concreteColour: '#cfc6b8' }), drain(.012), drain(.99)],
   }],
 ]);
@@ -780,8 +790,15 @@ picture(5292, 'Burnam Road', [539.76, 476.82], [
       { kind: 'lantern', face: 'front', u: .62 }, drain(.955), sash(.28, .9, null, 1.1, 1, 'right')],
   }],
 ], [
-  // Slate-blue lap ranch, pale grey hip roof with a low brick stack; white doors in the near wing.
-  [11011, { wall: 'siding', wallColour: '#66727f', roofColour: '#a4a9ad', trim, garage: doors(1, 'left'), chimney: 'brick' }],
+]);
+P = lot(563.83, 433.94, 4.712, 239.57, 239.57, 19);
+picture(5995, 'Burnam Road', [540.34, 406.8], [
+  // Slate-blue lap ranch under a pale grey hipped roof: a wide gabled porch on white posts stands out over the door, white overhead doors to its left.
+  [11011, {
+    parts: [P(-10.9, 10.9, -6.8, 4.9, 3.1, 5.5, 'hip', 'u'), P(-4.6, 2.1, 1, 7, 3.05, 4.75, 'gable', 'v', open(trim, 2, .16))], style: siding('#6d7a88', '#a9adb0', trim, { chimney: 'none' }), fit: base(.2),
+    add: [overhead(.145, 4.6, 2.1, 'front', '#eeeeea'), ...[[.36, pair(.36, 1.5, .8, 1.35)], [.5, door(.5, '#eceae4', .5)]].map(([t, f]) => ({ ...f, wallAt: P.world(-10.9 + 21.8 * t, 4.9) })), sash(.73, 1, null, .9, 1.25), sash(.9, 1, null, .9, 1.25), P.chimney(4.5, -1, 6, '#8c5a48')],
+    planting: [bush(.66, 1.3, .8, '#55703a', .8), bush(.76, 1.2, .7, '#55703a', .8), bush(.9, 1.2, .8, '#55703a', .8), bush(.7, 2.4, 2.2, '#8a3b35', 3.2)],
+  }, 5293],
 ]);
 picture(5293, 'Burnam Road', [539.76, 476.82], [], [
   // Pale taupe lap ranch, brown hip roof, dark brown shutters.
