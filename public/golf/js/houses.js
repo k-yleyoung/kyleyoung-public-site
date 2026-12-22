@@ -9,6 +9,7 @@ import { buildRollerFront } from './roller-front.js';
 import * as THREE from 'three';
 import { STREET_REFLECTION_GLSL } from './street-reflections.js';
 import { PAVING_GLSL } from './surface-material.js';
+import { PAVED_BASE_GLSL } from './paving-colours.js';
 import { MAT_FACADE_GLSL, matFacadeDefines, matFacadeUniforms } from './mat-facade.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { patioChair } from './dale-yard.js';
@@ -5912,9 +5913,10 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         return wall;
       }
       ${MAT_FACADE_GLSL}
+      ${PAVED_BASE_GLSL}
       void main() {
         int m = int(vMat + 0.5);
-        vec3 base = vCol;
+        vec3 base = pavedBase(vCol, m);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);

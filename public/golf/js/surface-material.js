@@ -1,5 +1,6 @@
 import { SURFACE } from './config.js';
 import { GREEN_HILLS_COURSE } from './golf-courses.js';
+import { LOT_ASPHALT, PAVING, paveVec } from './paving-colours.js';
 
 const CUT_CELL = 12;
 const CUT_MASK = 31;
@@ -148,8 +149,8 @@ vec3 pavingDetail(sampler2D grain, vec2 p) {
 }
 vec3 lotSurface(float finish, vec3 grit, float variation, vec2 p) {
   float concrete = smoothstep(0.17, 0.92, finish);
-  vec3 asphalt = vec3(0.176, 0.163, 0.148) * (1.0 + 0.54 * grit.r);
-  vec3 cement = vec3(0.392, 0.372, 0.334) * (1.0 + 0.33 * grit.g);
+  vec3 asphalt = ${paveVec(LOT_ASPHALT)} * (1.0 + 0.54 * grit.r);
+  vec3 cement = ${paveVec(PAVING.concrete)} * (1.0 + 0.33 * grit.g);
   // Survey-grey concrete lots have sawn panel joints. Filter the physical groove at shallow angles.
   vec2 panel = mat2(0.9996, -0.028, 0.028, 0.9996) * p / vec2(5.1, 5.8);
   vec2 footprint = max(fwidth(panel), vec2(0.0001));

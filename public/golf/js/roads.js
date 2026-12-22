@@ -12,6 +12,7 @@ import { streetMarkings } from './street-markings.js';
 import { MAT_CLOCK, MAT_PBR_GLSL, matDefines, matEnvironmentGLSL } from './mat-pbr.js';
 import { MAT_ROAD_GLSL } from './mat-road.js';
 import { roadRed, roadTone } from './road-tones.js';
+import { PAVING, paveVec } from './paving-colours.js';
 import { roadDefaults } from './streetkit.js';
 import { SURFACE } from './config.js';
 import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
@@ -244,7 +245,8 @@ export function buildRoads(world, tex) {
       });
       for (const t of ACROSS) {
         // Open edges run a little wide; the shader breaks them up inside that margin.
-        const across = Math.abs(t) === 1 ? (half + fray) * t : half * t;
+        // Where the paving changes along a street both parts end on one line, so neither runs wide there.
+        const across = Math.abs(t) === 1 && !tangent ? (half + fray) * t : half * t;
         const x = centerX + nx * across;
         const z = centerZ + nz * across;
         pos.push(x, roadHeight(x, z, join?.road ?? road.id) + lift, z);
@@ -399,11 +401,12 @@ export function buildRoads(world, tex) {
       // the same 2026 street photos: dark brown-grey new asphalt, pale warm old asphalt, dusty limestone.
       vec3 pavement(float surface, float tone, float red, vec3 brick) {
         if (surface > 4.5) return brick;
-        if (surface > 3.5) return vec3(0.246, 0.230, 0.204);
-        if (surface > 2.5) return vec3(0.470, 0.448, 0.405);
-        if (surface > 1.5) return vec3(0.500, 0.478, 0.438);
-        if (surface > 0.5) return vec3(0.418, 0.396, 0.355);
-        return mix(vec3(0.112, 0.102, 0.094), vec3(0.262, 0.243, 0.218), tone) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
+        // Chip seal: grey chips in dark binder on the county roads, bare pale limestone once worn (photos 4654, 4824).
+        if (surface > 3.5) return mix(${paveVec(PAVING.sealDark)}, ${paveVec(PAVING.sealBare)}, smoothstep(0.55, 0.85, tone)) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
+        if (surface > 2.5) return ${paveVec(PAVING.countyGravel)};
+        if (surface > 1.5) return ${paveVec(PAVING.gravel)};
+        if (surface > 0.5) return ${paveVec(PAVING.concrete)} * mix(1.16, 1.0, smoothstep(0.1, 0.4, tone)); // new concrete is nearly white
+        return mix(${paveVec(PAVING.asphaltNew)}, ${paveVec(PAVING.asphaltOld)}, tone) * mix(vec3(1.0), vec3(1.16, 0.97, 0.87), red);
       }
       void main() {
         float x = vRoad.x, v = vRoad.y, hw = vStyle.y;

@@ -126,13 +126,14 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
 
   if (surf < 0.5 || (surf > 3.5 && surf < 4.5)) {
     bool chip = surf > 3.5;
+    float bare = chip ? smoothstep(0.55, 0.85, tone) : 0.0;
     // Each paving pass reads a little differently.
     float pass = matHash(vec2(floor(v / 150.0), side + 3.0)) - 0.5;
     col *= 1.0 + 0.06 * pass * junction;
     float worn = clamp(age + 0.25 * wheel, 0.0, 1.0);
     if (chip) {
-      // Pale chips in a dark binder, bleeding black in the wheel paths.
-      float bleed = wheel * smoothstep(-0.05, 0.25, matP4.g + 0.4 * matP3.g + 0.15 * (1.0 - age));
+      // Pale chips in a dark binder, bleeding black in the wheel paths; an old seal has lost that binder.
+      float bleed = wheel * smoothstep(-0.05, 0.25, matP4.g + 0.4 * matP3.g + 0.15 * (1.0 - age)) * (1.0 - bare);
       col *= matChips(bleed, matHeight);
       col = mix(col, vec3(0.058, 0.054, 0.050), 0.55 * bleed);
       matRough = mix(0.9, 0.42, bleed);
@@ -184,6 +185,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
       float tired = smoothstep(0.42, 0.85, 0.42 * wheel + 0.30 * edge + 0.9 * matP4.g + 1.1 * matP3.g + 0.45 * age - 0.06 - 0.5 * sound);
       open = max(open, 0.85 * matFatigue(tired * (1.0 - inside), fw));
       #endif
+      if (bare > 0.0) open = max(open, 0.9 * bare * (1.0 - inside) * matMapCracks(0.25, fw));
       matLaneCracks(x, v, hw, laneC, junction * (1.0 - 0.8 * inside), age * (1.0 - 0.6 * sound), fw, detail, open, seal);
       open *= near;
       seal *= near;
@@ -245,10 +247,12 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
     matRough = 0.84 - 0.14 * wheel;
     if (near > 0.0) {
       // Broken slabs, and a few patched with asphalt that has weathered grey (photos 3203, 3218).
-      float open, seal, broken = step(0.30, slab);
+      // The oldest streets are map-cracked all over (4719, 4834); one just poured has none of it (5194).
+      float set = smoothstep(0.12, 0.35, tone);
+      float open, seal, broken = step(0.30, slab) * set;
       matBlockCracks(0.75 * broken + 0.2 * age, fw, open, seal);
       open *= broken * near * junction;
-      open = max(open, 0.8 * matMapCracks((slab - 0.62) * 0.4 + 0.15 * (age - 0.5), fw) * near * junction);
+      open = max(open, 0.8 * set * matMapCracks((slab - 0.62) * 0.4 + 0.15 * (age - 0.5) + 0.7 * max(0.0, tone - 0.6), fw) * near * junction);
       seal *= broken * near * junction;
       col = mix(col, vec3(0.092, 0.086, 0.079), 0.8 * seal);
       col *= 1.0 - 0.62 * open;
@@ -256,7 +260,7 @@ void matRoadSurface(inout vec3 col, vec2 w, float x, float v, float hw, float su
       matCracks = max(open, seal);
       matCavity = max(matCavity, open);
       vec2 cut = abs(vec2(ax - 0.5 * hw, jv)) - vec2(0.42 * hw, 2.0);
-      float patched = step(0.965, matHash(vec2(slabV, 13.0 + side))) * junction * near
+      float patched = set * step(0.965, matHash(vec2(slabV, 13.0 + side))) * junction * near
         * (1.0 - smoothstep(-0.03, 0.03, max(cut.x, cut.y - 0.25) + 0.3 * matP3.g + 0.1 * matP2.g));
       float bump = 0.0;
       col = mix(col, vec3(0.165, 0.153, 0.140) * matAsphalt(0.6, bump), patched);

@@ -10,6 +10,7 @@
 // (with GOLF_MATERIALS).
 // Every symbol here starts with `mt` or `matGround`.
 import { MAT_PAVING_GLSL } from './mat-paving.js';
+import { LOT_ASPHALT, PAVING, paveVec } from './paving-colours.js';
 import { LAWN, LAWN_TONE_GLSL } from './lawn-ground.js';
 export { LAWN };
 const v3 = c => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`;
@@ -213,12 +214,12 @@ vec3 matGroundLot(vec3 lot, vec2 p, float fw, float asphalt, float cover, float 
   mtPool = 0.27 + 0.95 * matP4.g + 0.8 * matP3.g;
   if (near <= 0.0) return lot;
   float age = clamp(0.58 + 1.3 * matP4.g, 0.0, 1.0), stones = 0.0, sand = 0.0, open, seal;
-  vec3 tar = vec3(0.176, 0.163, 0.148) * mix(0.86, 1.18, age) * matAsphalt(age, stones);
+  vec3 tar = ${paveVec(LOT_ASPHALT)} * mix(0.86, 1.18, age) * matAsphalt(age, stones);
   // Panels of slightly different pours between sawn joints (the grid of lotSurface).
   vec2 panel = mat2(0.9996, -0.028, 0.028, 0.9996) * p / vec2(5.1, 5.8);
   vec2 toJoint = abs(fract(panel + 0.5) - 0.5) * vec2(5.1, 5.8);
   float joint = max(matBand(toJoint.x + 0.006 * matP2.g, 0.0065, fw), matBand(toJoint.y + 0.006 * matP2.g, 0.0065, fw));
-  vec3 cement = vec3(0.392, 0.372, 0.334) * matConcrete(0.35 + 0.5 * age, sand) * (0.93 + 0.13 * matHash(floor(panel) + 3.0));
+  vec3 cement = ${paveVec(PAVING.concrete)} * matConcrete(0.35 + 0.5 * age, sand) * (0.93 + 0.13 * matHash(floor(panel) + 3.0));
   cement = mix(cement, mix(vec3(0.115, 0.099, 0.077), vec3(0.140, 0.160, 0.060), smoothstep(0.08, 0.18, matP3.g)), 0.8 * joint);
   matBlockCracks(age * mix(0.55, 1.0, asphalt), fw, open, seal);
   #ifndef MAT_LITE
