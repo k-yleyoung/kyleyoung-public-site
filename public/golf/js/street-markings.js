@@ -45,6 +45,8 @@ export const CROSSINGS = Object.freeze([
   { lines: [[158.8, 1638.5, 162.9, 1650.5], [160.3, 1638.5, 164.2, 1649.5]], dash: [0.9, 1.1] },
   { lines: [[161.8, 1731.0, 161.2, 1748.5], [163.3, 1731.0, 162.4, 1748.5]], dash: [1.3, 1.3] },
   { lines: [[134.9, 1735.0, 134.9, 1751.0], [135.8, 1735.0, 135.8, 1751.0]] },
+  // Clay's east crossing, laid by May 2026 (photo 6211)
+  { lines: [[164.4, 1844.8, 163.1, 1834.4], [163.4, 1845.0, 161.6, 1834.2]] },
   // The guide line of the left turn out of Park Lane, through the median (photo 6055)
   { lines: [[269, 292.5, 258, 292.6], [257, 292.8, 252.5, 293.9], [251.6, 294.4, 246.6, 297.5], [246, 298, 241.4, 304.4], [240.9, 305.4, 238.4, 311.5]], dash: [0.7, 1.1] },
   // Washington and Calhoun, south side
@@ -55,6 +57,8 @@ export const CROSSINGS = Object.freeze([
 export const STOP_BARS = Object.freeze([[138.6, 1537.9, 146.4, 1537.9, 0.45],
   // Business 36 at South Washington, both legs
   [230.0, 3780.9, 230.0, 3784.5, 0.5], [234.0, 3784.5, 234.0, 3787.9, 0.5], [199.7, 3785.0, 199.7, 3789.0, 0.5], [203.0, 3789.3, 203.0, 3792.3, 0.5],
+  // Clay at Washington (photo 6211)
+  [165.1, 1840.3, 165.1, 1834.0, 0.5],
   // Park Lane at Washington
   [270.3, 289.4, 271.1, 297.4, 0.6],
   // MO 190 at Hornet Road
@@ -66,7 +70,7 @@ export const LANE_LINES = Object.freeze([
   { line: [112.1, 1741.9, 132.0, 1741.8], yellow: true, pair: true },
   { line: [163.4, 1646.3, 188.6, 1646.2], yellow: true, pair: true },
   { line: [109.4, 1841.4, 132.0, 1841.4], yellow: true, pair: true },
-  { line: [162.4, 1840.7, 184.0, 1840.7], yellow: true, pair: true },
+  { line: [165.1, 1840.5, 184.0, 1840.7], yellow: true, pair: true },
   { line: [164.0, 1735.2, 180.0, 1735.2] },
   { line: [234.3, 3788.2, 258.9, 3787.6], yellow: true, pair: true },
   { line: [234.3, 3784.3, 258.9, 3783.6] },

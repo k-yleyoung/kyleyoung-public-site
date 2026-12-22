@@ -1,7 +1,8 @@
 // Kerbs block by block, read off the 2023-26 photos of the road's edge (22 December 2026): 215 blocks were judged by eye, and a
 // block without a usable photo takes the kerb of the blocks on both its sides when those agree. The map packs have none outside
 // the middle of town. Records are read as in road-survey.js; `kerb` is 'square', 'roll' (sloped, or a flat concrete gutter),
-// 'low' (an old square kerb worn and sunk to a few centimetres) or 'none' (grass or gravel up to the asphalt).
+// 'low' (an old square kerb worn and sunk to a few centimetres) or 'none' (grass or gravel up to the asphalt), on both
+// sides or on the one named by `side`.
 export const KERB_SURVEY = [
   { street: 'North Washington Street', ids: [550181766, 550181767], kerb: 'none', photos: [5718] }, // the pair: asphalt shoulders
   { street: 'Lane without a name', ids: [142747306], at: [[1495.9, 3737.3]], kerb: 'square', photos: [5669] },
@@ -53,7 +54,7 @@ export const KERB_SURVEY = [
   { street: 'Shagbark Drive', ids: [18570502], at: [[2904.3, 3472.8]], kerb: 'roll', photos: [5341, 5342] },
   { street: 'Simpson Park', ids: [18570074], at: [[-59.9, 324.5]], kerb: 'none', photos: [5799, 5856] },
   { street: 'South Mitchell Avenue', ids: [550185228], at: [[1345.0, 3226.9], [1345.5, 3255.2]], kerb: 'roll', photos: [5493, 5494] },
-  { street: 'South Woodrow Street', ids: [18569305], at: [[-701.4, 2442.6]], kerb: 'square', photos: [5235] },
+  { street: 'South Woodrow Street', ids: [18569305], at: [[-701.4, 2442.6]], kerb: 'low', side: 'w', photos: [5235, 6250, 6253] }, // grass up to the asphalt on the east
   { street: 'Spring Hill Road', ids: [18568167], kerb: 'none', photos: [5587] },
   { street: 'Springhill Road', ids: [18570366], kerb: 'none', photos: [5131, 5716] },
   { street: 'Sunset Avenue', ids: [18570058], at: [[-1123.2, 1088.6], [-1100.3, 1200.0], [-1098.5, 1309.4], [-1092.6, 1437.6], [-1092.6, 1533.4]], kerb: 'square', photos: [4687, 4688, 4690, 4715, 4764, 4765] },

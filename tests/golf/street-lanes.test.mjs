@@ -48,6 +48,8 @@ test('the downtown blocks have the lines of the photos and the orthophoto, near 
   for (const list of [0, 1]) {
     // Photo 4622: a hatched median between two double yellow lines, two lanes each way and a parking lane at each kerb.
     check(1596.5, [['white', 139.05], ['white dashed', 141.7], ['double yellow', 144.6], ['double yellow', 147.2], ['white dashed', 150.9], ['white', 154.75]], list);
+    // Photo 6214: four parallel stalls on the east side, north of Calhoun.
+    check(1485.5, [['white', 138.25], ['white dashed', 141.4], ['double yellow', 144.6], ['double yellow', 146.5], ['white dashed', 150.9], ['white', 154.1]], list);
     // By the courthouse: the left bay for Webster and the right-turn lane; then the left bay for Jackson.
     check(1662, [['white', 139.55], ['white dashed', 142.6], ['double yellow', 145.6], ['white', 149.3], ['white dashed', 152.9], ['white', 156.4], ['white', 159.8]], list);
     check(1716, [['white', 139.45], ['white dashed', 142.8], ['white', 146.4], ['double yellow', 149.6], ['white dashed', 153], ['white dashed', 156.4], ['white', 159.8]], list);

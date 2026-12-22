@@ -112,6 +112,10 @@ export const ROAD_SURVEY = [
   { street: 'Lakeview Village concrete', ids: [1177680937], surface: 'concrete', override: ['surface'], photos: [1022, 3753] },
   { street: 'Slack Street concrete', ids: [18569919], at: [[528.9, 2172.2], [530.2, 2217.9]], surface: 'concrete', override: ['surface'], photos: [726] },
   { street: 'South Brunswick Street concrete', ids: [845498158], surface: 'concrete', override: ['surface'], photos: [5190, 5429, 1896, 1905] },
+  { street: 'Liv 238 by the industrial park', ids: [18569142], at: [[1390, 2959.7], [1475, 2957.2]], surface: 'concrete', kerb: 'low', side: 's', override: ['surface', 'kerb'], photos: [6236, 6237] },
+  { street: 'Hickory Street at the railway', ids: [18570025], at: [[-107, 2618]], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [6261] },
+  { street: 'Hickory Street north of the railway', ids: [18570025], at: [[-112, 2577]], until: [-112.6, 2573], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [6260, 6261] },
+  { street: 'Cowgill Street at the railway', ids: [845498157], at: [[-106.5, 2634]], surface: 'concrete', kerb: 'square', override: ['surface', 'kerb'], photos: [6261] },
   { street: 'South Mitchell Avenue concrete', ids: [550185228], surface: 'concrete', override: ['surface'], photos: [5269, 5270, 5332, 5333, 5493, 5497] },
   { street: 'Trenton Road concrete', ids: [18569317], surface: 'concrete', override: ['surface'], photos: [5458, 5459] },
   { street: 'Wise Street concrete', ids: [18569173], at: [[469.5, 2063.1], [544.9, 2062.8], [629.2, 2062.4]], surface: 'concrete', override: ['surface'], photos: [668, 670, 3069] },
@@ -208,7 +212,13 @@ function finishOf(record, road) {
     finish.surface = record.surface === 'chipseal' ? 'asphalt' : record.surface;
     finish.seal = record.surface === 'chipseal' ? 'chip' : undefined;
   }
-  if (record.kerb && allowed('kerb') && KERBS.has(record.kerb)) finish.kerb = record.kerb;
+  if (record.kerb && allowed('kerb') && KERBS.has(record.kerb)) {
+    finish.kerb = record.kerb;
+    if (record.side) { // only on that side; 1 is the right of the points' direction, as in roads.js
+      const [ax, az] = road.pts[0], [bx, bz] = road.pts.at(-1), [ex, ez] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[record.side];
+      finish.kerbSides = [(bx - ax) * ez - (bz - az) * ex > 0 ? 1 : -1];
+    }
+  }
   if (record.width > 0 && allowed('width')) finish.width = record.width;
   return Object.keys(finish).length ? finish : null;
 }

@@ -184,6 +184,12 @@ test('kerbs stand where the photos show them, block by block, and nowhere else',
     [550186374, -548, 1361, 'square', 4566], [550186375, 408, 1345, 'square', 5527], [550186574, 1200, 1335, 'none', 5462], // Polk
     [18569507, 50, 1938, 'square', 4802], [18570366, -555, 845, 'none', 5716], [18569633, -780, 544, 'none', 5713], [18570074, -60, 325, 'none', 5799],
   ]) assert.equal(nearest(id, x, z).kerb, kerb, `photo ${photo} at ${x},${z}`);
+  // One side only: South Woodrow's west (6250, 6253) and the south of Liv 238 (6236).
+  for (const [id, x, z, dx, dz] of [[18569305, -702, 2442, -1, 0], [18569142, 1390, 2958, 0, 1]]) {
+    const { pts, kerbSides } = nearest(id, x, z), [a, b] = [pts[0], pts.at(-1)];
+    assert.equal(kerbSides?.length, 1);
+    assert.ok((-(b[1] - a[1]) * dx + (b[0] - a[0]) * dz) * kerbSides[0] > 0, `the side at ${x},${z}`);
+  }
   // A worn kerb stands a few centimetres above the asphalt, a whole one fifteen.
   const heights = ['low', 'square'].map(kerb => {
     const flat = { heightAt: () => 0, surfaceAt: () => 0, course: { buildings: [], junctions: [], roads: [{ id: 1, kind: 'residential', name: 'Street', width: 7, kerb, sidewalk: 'none', a: -1, b: -1, pts: [[0, 0], [40, 0]] }] } };

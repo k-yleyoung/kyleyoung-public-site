@@ -39,6 +39,8 @@ export const SIDE_PAVING = Object.freeze([
   { ids: [550181770], edge: [[-262, 9.4], [-256, 13], [48.7, 13.2]], kerb: 'none' },
   // Business 36: the lanes that lead to the right-turn slips.
   { ids: [550181761], edge: [[3664, -9.3], [3686, -11.6], [3730, -13.2], [3752, -13.6]] },
+  // Parking strip by the school on Cooper Street (6198, 6199).
+  { ids: [18568186], along: 'x', edge: [[-399, -3.5], [-396, -6.4], [-309, -6.4], [-306, -3.5]], surface: 'concrete', kerb: 'square' },
   // MO 190 by the high school: paved shoulders, and the right-turn lane for Hornet Road in the northern one.
   { ids: [18570528], along: 'x', edge: [[-120, -7.3], [130, -7.2], [150, -7.5], [247, -7.6]] },
   { ids: [18570528], along: 'x', edge: [[-120, 6.6], [0, 6.7], [140, 6.9], [160, 7.4], [247, 9]] },

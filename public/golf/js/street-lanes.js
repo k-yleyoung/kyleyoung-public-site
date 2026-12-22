@@ -22,7 +22,7 @@ const NORTH = [550181770], MIDDLE = [550181765], DOWNTOWN = [NORTH_WASHINGTON], 
  *   own     true: the shader's own paint stays, these lines are added
  *   lines   [kind, ...places]: 'w' white, 'y' yellow, 'wd' white dashed, 'wo' white dotted, 'yy' double yellow, 'te' and 'tw' the
  *           two lines of a centre turn lane, the broken one on the east or the west
- *   bars    [z, e0, e1, z at e1]: stop bars
+ *   bars    [z, e0, e1]: stop bars; `ticks` the same as thin lines, between parking stalls
  *   arrows  [z, e, traffic heading 'n' or 's', 'l' or 'r']
  *   beside  [colour, width, ...places]: paint on the paving beside the drawn street (side-paving.js)
  *   hatch   { from, to, every, west, east, lean, width }: yellow bars across a median, counted by their east ends, which
@@ -71,7 +71,9 @@ export const LANE_SURVEY = Object.freeze([
   // Polk to Calhoun, repainted by October 2025: a narrow hatched median and a parking lane on the west (5424).
   { ids: DOWNTOWN, from: 1346.9, to: 1548.5, world: true,
     lines: [['yy', [1357, 144.6], [1541, 144.6]], ['yy', [1357, 146.5], [1541, 146.5]], ['wd', [1355, 141.4], [1537, 141.4]], ['wd', [1356, 150.8], [1541, 151.0]],
-      ['w', [1361, 138.25], [1396.5, 138.25]], ['w', [1417.7, 138.25], [1532, 138.25]]],
+      ['w', [1361, 138.25], [1396.5, 138.25]], ['w', [1417.7, 138.25], [1532, 138.25]],
+      ['w', [1474.4, 155.9], [1476.7, 154.1], [1499.6, 154.1], [1501.8, 155.8]]], // four stalls on the east side (6214, 6215)
+    ticks: [[1476.7, 154.1, 155.9], [1482.5, 154.1, 155.9], [1488.5, 154.1, 155.9], [1494.5, 154.1, 155.9]],
     bars: [[1355.6, 146.7, 155.4]], hatch: { from: 1362.4, to: 1536, every: 15.2, west: 144.6, east: 146.5, lean: 1.4, width: 0.6 } },
   // Calhoun to Webster (4620-4623).
   { ids: DOWNTOWN, from: 1548.5, to: 1643.9, world: true,
@@ -214,7 +216,7 @@ export function lanePaint(road, half, sections) {
     const p = place(z), bend = Math.atan2(p.nz, p.nx);
     arrows.push({ x: p.x + p.nx * e, z: p.z + p.nz * e, heading: (heading === 's' ? Math.PI : 0) + bend, ways: ways === 'l' ? 'L' : 'R' });
   };
-  for (const { ids, from, to, middle, world, lines: painted = [], bars = [], arrows: turns = [], hatch, beside = [] } of LANE_SURVEY) {
+  for (const { ids, from, to, middle, world, lines: painted = [], bars = [], ticks = [], arrows: turns = [], hatch, beside = [] } of LANE_SURVEY) {
     if (!ids.includes(road.id) || to <= z0 || from >= z1) continue;
     const reach = half - 0.3;
     const across = (z, e) => {
@@ -243,6 +245,7 @@ export function lanePaint(road, half, sections) {
       }) });
     };
     for (const [z, e0, e1] of bars) bar(z, e0, e1, z, 0.5, KINDS.w);
+    for (const [z, e0, e1] of ticks) bar(z, e0, e1, z, 0.11, KINDS.w);
     if (hatch) for (let z = hatch.from; z <= hatch.to; z += hatch.every) bar(z - hatch.lean, hatch.west, hatch.east, z, hatch.width, KINDS.y, 0.18);
     for (const [z, e, heading, ways] of turns) if (inside(z)) arrow(z, world || typeof e === 'string' ? across(z, e) : e - lerp(middle, z), heading, ways);
     // Beside the drawn street the paint is laid as shapes: the strips of the shader end with the ribbon.
