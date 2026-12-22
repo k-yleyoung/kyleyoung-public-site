@@ -832,6 +832,7 @@ export function aircraft(spec, parked = false) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
     const innerMat = new THREE.MeshBasicMaterial({
       color: plumeSpec.afterburner ? 0xcbe8ff : 0xffe4b8,
@@ -840,6 +841,7 @@ export function aircraft(spec, parked = false) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
     const cones = plumeSpec.nozzles.map(([nx, ny, nz]) => {
       const outer = new THREE.Mesh(coneGeo, outerMat);
