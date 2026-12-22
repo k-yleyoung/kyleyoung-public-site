@@ -229,12 +229,15 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
     float dt = t * stepRatio;
     t += dt;
     if (inside <= 0.0) continue;
-    float density = smoothstep(0.0, 0.04, min(z, inside)) * smoothstep(0.0, 0.04, thick);
+    // Flat bases stay crisp; the outlines soften over the thinnest fringe, as in the photos.
+    float density = smoothstep(0.0, 0.04, min(z, inside)) * smoothstep(0.0, 0.09, thick);
     // Front-to-back extinction and shade from the column above each
     // sample. Fading both boundaries keeps shell entry and exit continuous.
     float opacity = 1.0 - exp(-density * min(dt, 0.15) * 26.0);
     float weight = opacity * (1.0 - alpha);
-    lit += weight * (0.78 * exp(-inside * 9.0) + 0.22 * rise);
+    // Direct sun through the dome above, plus the light scattered through the whole cloud:
+    // thin fair-weather cumulus overhead show light grey bases, not dark ones.
+    lit += weight * (0.45 * exp(-inside * 9.0) + 0.45 * exp(-inside * 1.4) + 0.1 * rise);
     alpha += weight;
     if (alpha > 0.99) break;
   }
@@ -243,15 +246,16 @@ vec2 gfxCumulus(vec3 d, vec2 origin, float t0) {
 }
 vec4 gfxClouds(vec3 d, vec3 sky, float fade) {
   if (d.y <= 0.012) return vec4(0.);
-  // World kilometres; the fixed phase starts the town under a typical fair-weather field.
-  vec2 wind = vec2(uTime * 0.0045 + 6.0, uTime * 0.0016 + 6.0) + uDrift * 4.0;
+  // World kilometres; the fixed phase starts the town under a typical fair-weather field, with
+  // cumulus overhead as well as low in the sky (local/r3/sky/cloudcity.py picks it).
+  vec2 wind = vec2(uTime * 0.0045 + 20.0, uTime * 0.0016 + 10.0) + uDrift * 4.0;
   float t0 = GFX_BASE / d.y;
   // Flat fair-weather cumulus when clear (about a tenth of the sky 15-40 degrees up, as in the
   // street photos), a broken deck of taller ones by half cover, nearly closed at one.
   // Fair-weather cover varies across the region (~12 km): clear stretches and cloudier patches.
   float cover = smoothstep(0.0, 1.0, uCloud);
   float region = vnoise((d.xz * t0 + wind) * 0.08 + 17.3) - 0.5;
-  gfxEdge = mix(0.55, 0.3, cover) - 0.16 * region * (1.0 - cover);
+  gfxEdge = mix(0.575, 0.3, cover) - 0.16 * region * (1.0 - cover);
   gfxDepth = mix(0.38, 1.25, cover);
   float c = dot(d, uGfxSun);
   float skyLuma = dot(uGfxAmbient, vec3(0.2126, 0.7152, 0.0722));
