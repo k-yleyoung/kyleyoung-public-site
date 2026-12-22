@@ -12,7 +12,8 @@ export const ADD = [
   ['asphalt', 0, [[270.4, 3307.5], [291.5, 3307.5], [291.5, 3347], [275.6, 3347], [275.6, 3325.6], [270.4, 3325.6]]], // the restaurant's lot behind the mapped part, photo 5000
 ];
 /** Points in pieces the tracer should not have found: nothing is laid there. */
-export const DROP = [[779.5, 2001], [510.5, 721]]; // lawn in photos 3098 and 427
+export const DROP = [[779.5, 2001], [510.5, 721], // lawn in photos 3098 and 427
+  [-605.2, 1189.3], [-678.8, -574.2]]; // drives: mown grass in photo 4684, and a planted bed (the real drive is on the north side)
 /** Middles of patches the filter in pick.mjs would drop, seen to be real yards and lots on the aerial. */
 export const KEEP = [[381, 3759], [1489, 4046], [1535, 4068], [1618, 4100], [247, 3253], [-252, 3576]];
 /** Finish of the traced patch under a point, where the aerial's tone misleads. */

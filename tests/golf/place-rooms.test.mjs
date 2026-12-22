@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { canEnter, exitPoint, interiorEnv, layoutFor } from '../../public/golf/js/interiors.js';
 import { buildInterior, disposeInterior } from '../../public/golf/js/interior-view.js';
+import { buildInterior as enterRoom } from '../../public/golf/js/rooms.js';
 import { PLACE_KINDS, isMain, placeFor } from '../../public/golf/js/place-rooms.js';
 import { SQUARE_VENUES } from '../../public/golf/js/square-venues.js';
 import { serviceVenue } from '../../public/golf/js/service-venues.js';
@@ -80,6 +81,16 @@ test('each new counter sells something that can be paid for and used', () => {
   }
   assert.equal(counters, 7);
   assert.equal(newLook({ id: 'coffee', health: 5 }, [0, 0, 0, 0], {}), null);
+});
+
+test('a room entered through rooms.js has the street outside its windows, dark at night', () => {
+  const b = world.course.buildings.find((q) => q.id === 353727776), layout = layoutFor(b, 1), exit = exitPoint(b);
+  const points = (g) => { let n = 0; g.traverse((o) => { n += o.geometry?.attributes.position.count ?? 0; }); return n; };
+  const light = (g) => { let n = 0; g.traverse((o) => { for (const v of o.geometry?.attributes.color?.array ?? []) n += v; }); return n; };
+  const bare = enterRoom(layout), day = enterRoom(layout, { world, exit, night: 0 }), night = enterRoom(layout, { world, exit, night: 1 });
+  assert.ok(points(day) > points(bare) + 100, `the street adds ${points(day) - points(bare)} points`);
+  assert.ok(light(night) < light(day));
+  for (const g of [bare, day, night]) disposeInterior(g);
 });
 
 test('plain buildings of one trade do not all look alike', () => {

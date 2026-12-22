@@ -10,6 +10,8 @@ import { RoamHud, setText, steady } from '../../public/golf/js/hud-roam.js';
 import { WheelState } from '../../public/golf/js/combat-wheel.js';
 import { CombatArms } from '../../public/golf/js/combat-arms.js';
 import { newLoadout } from '../../public/golf/js/roam-combat.js';
+import { PhoneView } from '../../public/golf/js/phone-view.js';
+import { PhoneSystem } from '../../public/golf/js/phone-system.js';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -171,4 +173,54 @@ test('changing numbers keep their text node, and far distances move in steps of 
   setText(el, '26');
   assert.equal(node.data, '26');
   assert.deepEqual(['617 m', '999 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', ''].map(steady), ['620 m', '990 m', '100 m', '99 m', '1.2 km', '45 s', 'Now', '']);
+});
+
+test('a phone drawn small sets its small print larger, never under 12 px at 720 px high', () => {
+  const window0 = { innerHeight: globalThis.innerHeight, innerWidth: globalThis.innerWidth, document: globalThis.document };
+  try {
+    for (const [innerWidth, innerHeight, touch] of [[1280, 720, false], [1920, 1080, false], [844, 390, true], [390, 844, true]]) {
+      Object.assign(globalThis, { innerWidth, innerHeight, document: { body: { classList: { contains: () => touch, toggle() {} }, style: { setProperty() {} } } } });
+      const vars = {}, view = { el: { style: { setProperty: (k, v) => { vars[k] = +v; } }, classList: { toggle() {} } }, holder: { style: {} }, makeRoom: PhoneView.prototype.makeRoom, place() {} };
+      PhoneView.prototype.fit.call(view);
+      assert.ok(12 * vars['--ph-grow'] * view.scale >= 12, `${innerWidth}x${innerHeight}: ${12 * vars['--ph-grow'] * view.scale}`);
+    }
+  } finally { Object.assign(globalThis, window0); }
+});
+
+test('Appearance, Light still gives the phone pale pages, and Automatic does not', () => {
+  for (const [appearance, lit] of [['light', true], ['auto', false], ['dark', false]]) {
+    const on = new Set(), page = { matches: () => false, querySelector: () => null, classList: { add: (c) => on.add(c), contains: (c) => on.has(c), toggle: (c, v) => (v ? on.add(c) : on.delete(c)) } };
+    PhoneSystem.prototype.render.call({ stack: [{ id: 'settings', build: () => page }], view: { show() {} }, prefs: { appearance }, dark: PhoneSystem.prototype.dark, r: {} });
+    assert.equal(on.has('ph-lit'), lit, appearance);
+    assert.equal(on.has('ph-dark'), appearance === 'dark', appearance);
+  }
+});
+
+test("the city's banner stands clear of the open phone, or waits when a touch screen has no room", () => {
+  const before = { innerHeight: globalThis.innerHeight, innerWidth: globalThis.innerWidth, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+  const fit = (innerWidth, innerHeight, { touch = false, held = false, safe = {} } = {}) => {
+    const out = { above: null }, holder = { style: {} };
+    Object.assign(globalThis, { innerWidth, innerHeight, getComputedStyle: () => ({ getPropertyValue: (k) => (safe[k.slice(-1)] ?? 0) + 'px' }),
+      document: { body: { classList: { contains: () => touch, toggle: (c, v) => { if (c === 'ph-above') out.above = v; } }, style: { setProperty: (k, v) => { out.beside = parseFloat(v); } } } } });
+    const view = { firstPerson: held, el: { style: { setProperty() {} }, classList: { toggle() {} } }, holder, makeRoom: PhoneView.prototype.makeRoom, place() {} };
+    PhoneView.prototype.fit.call(view);
+    return { ...out, scale: view.scale, right: parseFloat(holder.style.right) || 26 };
+  };
+  try {
+    for (const [w, tall] of [[1000, 700], [1280, 720], [1280, 760], [1440, 900], [1920, 1080]]) for (const held of [false, true]) {
+      const { beside, scale, right } = fit(w, tall, { held });
+      const lean = held ? Math.sin(4 * Math.PI / 180) * 640 * scale : 0; // held in the hand the phone leans four degrees
+      const phoneLeft = w - right - 300 * scale - lean;
+      // golf.css: left = max(384, min(50vw - 320, 100vw - 640 - open)), width = min(640, 100vw - 384 - open)
+      const left = Math.max(384, Math.min(w / 2 - 320, w - 640 - beside)), end = left + Math.min(640, w - 384 - beside);
+      assert.ok(end <= phoneLeft - 8, `${w}x${tall}${held ? ' held' : ''}: banner to ${end}, phone from ${phoneLeft}`);
+      assert.ok(end - left >= 100, `${w}x${tall}${held ? ' held' : ''}: ${end - left} px wide`);
+    }
+    const above = (w, tall, safe) => fit(w, tall, { touch: true, safe }).above;
+    assert.equal(above(390, 664), true, 'a phone upright in the browser');
+    assert.equal(above(820, 1180, { t: 24, b: 20 }), true, 'a tablet upright');
+    assert.equal(above(390, 844, { t: 47, b: 34 }), false, 'full screen under a camera island: no room');
+    assert.equal(above(844, 390, { l: 47, r: 47, b: 21 }), false, 'sideways the phone fills the height');
+  } finally { Object.assign(globalThis, before); }
+  assert.match(read('public/golf/golf.css'), /body\.ph-out:not\(\.touch\) \{ --ph-open: var\(--ph-beside\); \}/);
 });

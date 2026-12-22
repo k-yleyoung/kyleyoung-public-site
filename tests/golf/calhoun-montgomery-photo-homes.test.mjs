@@ -86,10 +86,14 @@ test('photo details: replaced roofs, dormers, chimneys, garages and porches', ()
     assert.ok(fit(id).fit.parts.length >= 1 && fit(id).fit.parts.every(p => p.continuous), String(id));
   assert.equal(fit(221374907).fit.parts[0].type, 'hip');
   assert.equal(fit(168723810).fit.parts[0].ridgeDir, 3.129);
-  for (const id of [221374907, 74339259, 841527944]) assert.equal(kinds(id, 'dormer').length, 1, String(id));
-  // 404797611: photo 2569 shows a full cross gable over the long porch, the highest of its roofs, not a dormer.
+  for (const id of [221374907, 404797611, 74339259, 841527944]) assert.equal(kinds(id, 'dormer').length, 1, String(id));
+  // 404797611: photo 2569 shows a full cross gable over the long side porch, the highest of its roofs; 2716 and 2722 show
+  // a gabled dormer with a pair of windows over the front porch.
   const cross = fit(404797611).fit.parts;
-  assert.equal(kinds(404797611, 'dormer').length, 0);
+  const [dormer] = kinds(404797611, 'dormer');
+  assert.ok(dormer.face === 'front' && dormer.style === 'gable' && dormer.windowPanes[0] === 2);
+  const front = kind => kinds(404797611, kind).filter(f => (f.face ?? 'front') === 'front').map(f => f.u);
+  assert.ok(Math.min(...front('window')) < front('door')[0], 'under the porch the window is left of the door');
   assert.equal(cross.length, 4);
   assert.ok(cross[1].type === 'gable' && cross.every((p, i) => i === 1 || p.ridge < cross[1].ridge - .5));
   assert.ok(kinds(404797611, 'porch').some(p => p.face === 'right' && p.u0 === 0 && p.u1 === .75));

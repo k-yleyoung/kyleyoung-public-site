@@ -980,7 +980,7 @@ export class Roam {
   othersNear(v) {
     const out = this._othersNear ??= [];
     out.length = 0;
-    for (const o of this.vehicles.values()) if (o !== v && !(Math.abs(o.y - v.y) > 2.5) && Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30) out.push(o);
+    for (const o of this.vehicles.values()) if (Math.abs(o.x - v.x) < 30 && Math.abs(o.z - v.z) < 30 && o !== v && !(Math.abs(o.y - v.y) > 2.5)) out.push(o);
     for (const c of this.systems.traffic.cars) if (Math.abs(c.x - v.x) < 30 && Math.abs(c.z - v.z) < 30) out.push(c);
     for (const u of this.systems.police.units) if (Math.abs(u.vehicle.x - v.x) < 30 && Math.abs(u.vehicle.z - v.z) < 30) out.push(u.vehicle);
     this.trains?.appendOthers(v, out); // train-roam.js: train cars are solid
@@ -1270,7 +1270,10 @@ export class Roam {
     const copVehicles = [];
     const copBodies = [];
     if (units.length) {
-      const near = (o) => units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; // round all the units: most of the town is out at once
+      for (const { vehicle: { x, z } } of units) { x0 = Math.min(x0, x - 46); x1 = Math.max(x1, x + 46); z0 = Math.min(z0, z - 46); z1 = Math.max(z1, z + 46); }
+      const near = (o) => !(o.x < x0 || o.x > x1 || o.z < z0 || o.z > z1)
+        && units.some((u) => Math.abs(u.vehicle.x - o.x) < 45 && Math.abs(u.vehicle.z - o.z) < 45);
       if (v && v.kind !== 'heli') copVehicles.push(v);
       for (const c of this.systems.traffic.cars) if (near(c)) copVehicles.push(c);
       for (const u of this.vehicles.values()) if (u !== v && u.kind !== 'heli' && near(u)) copVehicles.push(u);
@@ -1639,24 +1642,32 @@ export class Roam {
    * shot: `{id, kind: 'player'|'vehicle', x, y, z, r, h, protected}`. Protected ones take nothing.
    */
   setRemoteTargets(list) {
-    const out = [];
+    // Called every frame: the same list and rows are filled in again.
+    const out = this.remoteTargets, rows = this.remoteTargetRows ??= [];
+    out.length = 0;
     // A remote golfer can contribute both a body and a cart.
-    for (const t of Array.isArray(list) ? list.slice(0, 2 * (WORLD_PLAYER_LIMIT - 1)) : []) {
+    for (const t of Array.isArray(list) ? list : []) {
+      if (out.length >= 2 * (WORLD_PLAYER_LIMIT - 1)) break;
       if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.z) || (t.kind !== 'player' && t.kind !== 'vehicle')) continue;
-      out.push({ id: t.id, kind: t.kind, x: t.x, y: Number.isFinite(t.y) ? t.y : this.world.heightAt(t.x, t.z), z: t.z,
-        r: t.r > 0 ? Math.min(t.r, 3) : t.kind === 'vehicle' ? 1.1 : 0.35, h: t.h > 0 ? Math.min(t.h, 4) : 1.8, protected: !!t.protected,
-        speed: Number.isFinite(t.speed) ? t.speed : undefined });
+      const row = rows[out.length] ??= {};
+      out.push(row);
+      row.id = t.id; row.kind = t.kind; row.x = t.x; row.y = Number.isFinite(t.y) ? t.y : this.world.heightAt(t.x, t.z); row.z = t.z;
+      row.r = t.r > 0 ? Math.min(t.r, 3) : t.kind === 'vehicle' ? 1.1 : 0.35;
+      row.h = t.h > 0 ? Math.min(t.h, 4) : 1.8;
+      row.protected = !!t.protected;
+      row.speed = Number.isFinite(t.speed) ? t.speed : undefined;
       if (t.kind === 'vehicle') {
         const m = this.remoteMotion.get(t.id);
         if (!m) this.remoteMotion.set(t.id, { x: t.x, z: t.z, t: this.time, speed: 0, heading: 0 });
         else if (this.time - m.t > 1e-3) {
           const d = Math.hypot(t.x - m.x, t.z - m.z);
           const sp = d / (this.time - m.t);
-          Object.assign(m, { speed: sp < 90 ? sp : 0, heading: d > 0.01 ? Math.atan2(t.x - m.x, -(t.z - m.z)) : m.heading, x: t.x, z: t.z, t: this.time });
+          m.speed = sp < 90 ? sp : 0;
+          if (d > 0.01) m.heading = Math.atan2(t.x - m.x, -(t.z - m.z));
+          m.x = t.x; m.z = t.z; m.t = this.time;
         }
       }
     }
-    this.remoteTargets = out;
     if (this.remoteMotion.size > 128) this.remoteMotion.clear();
   }
 
@@ -3207,8 +3218,18 @@ export class Roam {
     this.postcards?.finishFrame();
   }
 
+  /**
+   * Height in pixels of what the city is drawn into, for effects that size themselves in pixels. The pipeline may draw it
+   * smaller than the canvas (city-lighting.js); the driver's-eye view and rung 2 draw at the canvas's own size.
+   */
+  get drawnHeight() {
+    const own = this.cam?.cockpitActive || (this.weatherFrame?.graphicsRung ?? 0) >= 2;
+    return (this.renderer?.domElement?.height || innerHeight) * (own ? 1 : this.lighting?.scale ?? 1);
+  }
+
   setPixelScale() {
-    const h = this.renderer.domElement.height || innerHeight;
+    this.lighting?.ease?.(this.weatherFrame.graphicsRung); // city.js calls this when the rung changes
+    const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
 
