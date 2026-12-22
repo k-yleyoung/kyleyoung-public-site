@@ -86,6 +86,18 @@ function buckets(cell) {
   };
 }
 
+/** Both lanes of a one-lane service drive reach this far from its middle (traffic.js), further than its paving. */
+const SERVICE_LANES = 2.95;
+/** The way traffic cuts a corner (roundCorners in traffic.js), as four short legs. */
+function bend([ax, az], [x, z], [bx, bz]) {
+  const la = Math.hypot(ax - x, az - z) || 1, lb = Math.hypot(bx - x, bz - z) || 1, c = Math.min(12, .4 * la, .4 * lb);
+  const at = [0, .25, .5, .75, 1].map(t => {
+    const p = c * (1 - t) * (1 - t) / la, q = c * t * t / lb;
+    return [x + (ax - x) * p + (bx - x) * q, z + (az - z) * p + (bz - z) * q];
+  });
+  return at.slice(1).map((p, i) => [at[i], p]);
+}
+
 /**
  * Room (m) from a point to the nearest carriageway-plus-sidewalk of any street, negative inside one:
  * kerbed streets keep 2.6 m of kerb and sidewalk beyond the carriageway, service drives 0.6 m.
@@ -93,9 +105,10 @@ function buckets(cell) {
 export function streetClearance(roads) {
   const grid = buckets(40);
   for (const r of roads) {
-    const margin = r.width / 2 + (r.kind === 'service' || r.kind === 'track' ? 0.6 : 2.6);
-    for (let i = 0; i + 1 < r.pts.length; i++) {
-      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
+    const narrow = r.kind === 'service' || r.kind === 'track', margin = narrow ? Math.max(r.width / 2 + 0.6, SERVICE_LANES) : r.width / 2 + 2.6;
+    const legs = r.pts.slice(1).map((p, i) => [r.pts[i], p]);
+    if (narrow) for (let i = 1; i + 1 < r.pts.length; i++) legs.push(...bend(r.pts[i - 1], r.pts[i], r.pts[i + 1]));
+    for (const [[ax, az], [bx, bz]] of legs) {
       grid.add(Math.min(ax, bx) - margin, Math.min(az, bz) - margin, Math.max(ax, bx) + margin, Math.max(az, bz) + margin, [ax, az, bx, bz, margin]);
     }
   }
