@@ -58,6 +58,9 @@ function trafficSteer(s, frame, x, z, heading, speed, base, limit, elapsed) {
 
 const _va = new THREE.Vector3();
 const _vb = new THREE.Vector3();
+const _normals = new THREE.Matrix3();
+const UNTAGGED = [0, 0, 0, 0];
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 /** Matrix from a position, an XYZ rotation and a scale (build time only: allocates). */
 export function M(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -84,7 +87,7 @@ export class Mesher {
     if (!this.tag && !this.d.length) return;
     const before = this.p.length / 3 - count;
     while (this.d.length < before * 4) this.d.push(0);
-    const t = this.tag ?? [0, 0, 0, 0];
+    const t = this.tag ?? UNTAGGED;
     for (let i = 0; i < count; i++) this.d.push(t[0], t[1], t[2], t[3]);
   }
 
@@ -100,16 +103,23 @@ export class Mesher {
     if (len < 1e-10) return this;
     _va.multiplyScalar(1 / len);
     if (want && _va.x * want[0] + _va.y * want[1] + _va.z * want[2] < 0) {
-      [b, c] = [c, b];
-      [nb, nc] = [nc, nb];
+      let swap = b; b = c; c = swap;
+      swap = nb; nb = nc; nc = swap;
       _va.negate();
     }
-    const f = [_va.x, _va.y, _va.z];
-    this.p.push(...a, ...b, ...c);
-    this.n.push(...(na ?? f), ...(nb ?? f), ...(nc ?? f));
-    for (let i = 0; i < 3; i++) this.c.push(shade[0], shade[1], shade[2]);
+    // Written out number by number: a car body is thousands of these, and spreading the points made megabytes of garbage.
+    const { p, c: colours } = this;
+    p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    this.#normal(na); this.#normal(nb); this.#normal(nc);
+    for (let i = 0; i < 3; i++) colours.push(shade[0], shade[1], shade[2]);
     this.#tagLast(3);
     return this;
+  }
+
+  /** A vertex normal, or the face's own (left in `_va` by tri). */
+  #normal(n) {
+    if (n) this.n.push(n[0], n[1], n[2]);
+    else this.n.push(_va.x, _va.y, _va.z);
   }
 
   quad(a, b, c, d, shade, want) { return this.tri(a, b, c, shade, want).tri(a, c, d, shade, want); }
@@ -119,20 +129,33 @@ export class Mesher {
    * with its own `color` attribute when `shade` is null.
    */
   geometry(geo, shade, matrix = null) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    if (matrix) g.applyMatrix4(matrix);
-    const pos = g.attributes.position.array;
-    const nor = g.attributes.normal.array;
-    for (let i = 0; i < pos.length; i++) { this.p.push(pos[i]); this.n.push(nor[i]); }
-    if (shade) for (let i = 0; i < pos.length / 3; i++) this.c.push(shade[0], shade[1], shade[2]);
-    else for (const v of g.attributes.color.array) this.c.push(v);
-    this.#tagLast(pos.length / 3);
-    g.dispose();
+    const { position, normal, color } = geo.attributes;
+    this.#append(position.array, normal.array, geo.index?.array ?? null, shade, color?.array, matrix);
     geo.dispose();
     return this;
   }
 
-  box(w, h, d, x, y, z, shade, rx = 0, ry = 0, rz = 0) { return this.geometry(new THREE.BoxGeometry(w, h, d), shade, M(x, y, z, rx, ry, rz)); }
+  /** Vertices (through `index` when there is one) in single precision, as a buffer would hold them, scaled by w, h, d first. */
+  #append(pos, nor, index, shade, colours, matrix, w = 1, h = 1, d = 1) {
+    const { p, n, c } = this, f = Math.fround, count = index ? index.length : pos.length / 3;
+    if (matrix) _normals.getNormalMatrix(matrix);
+    for (let i = 0; i < count; i++) {
+      const at = 3 * (index ? index[i] : i);
+      _va.set(f(pos[at] * w), f(pos[at + 1] * h), f(pos[at + 2] * d));
+      _vb.set(f(nor[at]), f(nor[at + 1]), f(nor[at + 2]));
+      if (matrix) { _va.applyMatrix4(matrix); _vb.applyNormalMatrix(_normals); }
+      p.push(f(_va.x), f(_va.y), f(_va.z));
+      n.push(f(_vb.x), f(_vb.y), f(_vb.z));
+      if (shade) c.push(shade[0], shade[1], shade[2]);
+      else c.push(colours[at], colours[at + 1], colours[at + 2]);
+    }
+    this.#tagLast(count);
+  }
+
+  box(w, h, d, x, y, z, shade, rx = 0, ry = 0, rz = 0) {
+    this.#append(UNIT_BOX.attributes.position.array, UNIT_BOX.attributes.normal.array, UNIT_BOX.index.array, shade, null, M(x, y, z, rx, ry, rz), w, h, d);
+    return this;
+  }
 
   /** A tapered rod from point a (radius ra) to point b (radius rb). */
   beam(a, b, ra, rb, shade, seg = 6) {
@@ -205,7 +228,8 @@ export class Mesher {
         for (let k = 0; k < seg; k++) sub.tri(centre, R[r][k].p, R[r][(k + 1) % seg].p, shade, [0, dir, 0]);
       }
     }
-    return this.geometry(sub.build(), shade, matrix);
+    this.#append(sub.p, sub.n, null, shade, null, matrix);
+    return this;
   }
 
   /** The collected triangles as a BufferGeometry (position, normal, color). */
