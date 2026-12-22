@@ -23,10 +23,11 @@ const PENUMBRA_SLOPE = .016;
 const MIN_PENUMBRA = .6;
 const MAX_PENUMBRA = 3.4;
 // Fraction of direct light a clear sun contributes on a surface facing it. The city
-// materials already shade surfaces turned away from the sun, so only lit faces darken.
-// The high summer sun of the street photos leaves deep shade under trees and buildings
-// (photo 0070: shaded lawn about L 55-70 against sunlit lawn near 200).
-export const SHADOW_STRENGTH = .68;
+// materials already shade surfaces turned away from the sun, so only lit faces darken
+// (steep walls less, city-lighting.js SUN_SHARE). The high summer sun of the street photos
+// leaves deep shade under trees and buildings (photo 0070: shaded lawn about L 55-70
+// against sunlit lawn near 200); near the camera these cascades are the only tree shade.
+export const SHADOW_STRENGTH = .8;
 
 // Penumbra radius in shadow-map texels for a caster `height` metres above the
 // receiver. Mirrors the WGSL in castShade for tests and tuning.

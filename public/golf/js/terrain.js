@@ -74,6 +74,14 @@ export const SKY = {
   at: (degrees) => domeColour(photoSkyAt(degrees)).toArray(),
 };
 
+// Clear-day light on the ground (linear, before exposure). The sun carries most of it, as at a
+// Missouri summer noon, so sunlit lawns reach the photographed fresh green while shade, which
+// the WebGPU cascades take the sun's share from, stays deep (photo 0070).
+export const GROUND_SUN = Object.freeze([0.86, 0.82, 0.69]);
+export const GROUND_AMBIENT = Object.freeze([0.38, 0.44, 0.53]);
+// Sky light left under a full crown.
+export const CROWN_SKY = .65;
+
 export const NOISE_GLSL = /* glsl */ `
 // Reduce each lattice point before multiplying. At the edges of town adjacent
 // centimetre samples can otherwise round to the same floating-point value.
@@ -584,12 +592,15 @@ void main() {
   vec3 Nb = matGroundNormal(N, dist);
   float relief = clamp(1.0 + (dot(N, uSunDir) - uSunDir.y) * 1.8, 0.56, 1.48);
   float sh = clamp((texture2D(tShade, wuv).r - 0.41) / 0.59, 0.0, 1.0);
-  float bakedLight = mix(1.0 - 0.75 * mix(0.28, 0.95, drawn), 1.0, sh);
+  // Near the camera the WebGPU cascades shadow buildings and trees from their geometry; the
+  // baked shade and the crown map stand back there instead of darkening the ground twice.
+  float baked = 0.75 * (1.0 - cascadeNear(vWorld));
+  float bakedLight = mix(1.0 - baked * mix(0.28, 0.95, drawn), 1.0, sh);
   // The old heightfield shade includes buildings and relief. Its broader shapes remain
   // visible beneath the separately projected tree crowns.
   float cloud = clamp(uCloud, 0.0, 1.0);
   float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
-    * mix(0.24 + 0.50 * cloud, 1.0, canopyLight(vWorld));
+    * mix(0.24 + 0.50 * cloud, 1.0, canopySun(vWorld));
   sun *= matGroundRelief(N, Nb);
   vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
   if (uSnow > 0.) {
@@ -612,8 +623,10 @@ void main() {
     col = mix(col, vec3(.76,.82,.9)*(.91+.14*nMed+.22*grain), cover*uSnow);
     #endif
   }
-  col *= uAmbient + uSunColor * sun + lamps;
-  col = matGroundSheen(col, Nb, uSunColor * sun, dist, canopyLight(vWorld));
+  // Crowns overhead also hide part of the sky that lights the shade.
+  float skyOpen = mix(${CROWN_SKY.toFixed(2)}, 1.0, canopyLight(vWorld));
+  col *= uAmbient * skyOpen + uSunColor * sun + lamps;
+  col = matGroundSheen(col, Nb, uSunColor * sun, dist, canopySun(vWorld));
   #ifdef GROUND_MATERIALS
   // Wet lots and drives mirror the street lamps, signals and headlights at night.
   if (uNight > 0.02 && uWetness > 0.02) {
@@ -792,7 +805,7 @@ export function groundUniforms(world, tex, normals) {
     uInner: { value: new THREE.Vector4(inner.minX, inner.minZ, inner.maxX - inner.minX, inner.maxZ - inner.minZ) },
     uNIn: { value: new THREE.Vector4(hi.x0, hi.z0, hi.w, hi.h) },
     uNOut: { value: new THREE.Vector4(ho.x0, ho.z0, ho.w, ho.h) }, uNOutCell: { value: ho.cell },
-    uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(0.67, 0.62, 0.53) }, uAmbient: { value: new THREE.Color(0.38, 0.44, 0.53) },
+    uSunDir: { value: sunDirection() }, uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) },
     uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity }, uNight: { value: 0 },
     cRough: { value: color(0x526c36) }, cFairway: { value: color(0x698b48) }, cGreen: { value: color(0x759a53) }, cFringe: { value: color(0x6c904a) },
     cTee: { value: color(0x71934b) }, cSand: { value: color(0xe7d9b8) }, cPath: { value: color(0xbab3a3) }, cMud: { value: color(0x504736) },

@@ -52,10 +52,27 @@ float canopyLight(vec3 point) {
   leafShade = min(pow(leafShade, 0.88), 1.0);
   return 1.0 - max(leafShade, structureShade) * mix(1.0, 0.18, diffuseWeather());
 }
+// Direct sun through the crowns. Within uCascadeReach metres of the camera the WebGPU pass
+// casts tree and building shadows from the real geometry, so this map stops darkening the sun
+// there (shading twice made the ground under trees far too dark). Zero on the WebGL paths.
+uniform float uCascadeReach;
+float cascadeNear(vec3 point) {
+  if (uCascadeReach <= 0.0) return 0.0;
+  return 1.0 - smoothstep(0.8 * uCascadeReach, uCascadeReach, distance(point, cameraPosition));
+}
+float canopySun(vec3 point) { return mix(canopyLight(point), 1.0, cascadeNear(point)); }
 #else
 float canopyLight(vec3 point) { return 1.0; }
+float cascadeNear(vec3 point) { return 0.0; }
+float canopySun(vec3 point) { return 1.0; }
 #endif
 `;
+
+// Metres around the camera inside which the WebGPU sun cascades shadow trees and buildings
+// (the far map reaches ~115 m to the sides and further ahead). city-lighting.js sets it only
+// while the WebGPU pass renders the scene.
+export const CASCADE_REACH_M = 100;
+export const CASCADE_REACH = { value: 0 };
 
 /** Apply outdoor shade and local street light to instanced people and vehicles. */
 export function shadeOutdoorInstances(material, shadows, weather = null) {
@@ -275,6 +292,7 @@ export function buildCanopyShadows(world, sun, terrainDetail = 1, maxTextureSize
       uOutdoorCloud: cloudCover,
       uCanopyBare: { value: 0 },
       uCanopySway: { value: new THREE.Vector3() },
+      uCascadeReach: CASCADE_REACH,
     },
   };
 }
