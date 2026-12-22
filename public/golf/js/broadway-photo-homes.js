@@ -5,7 +5,7 @@
 // 614297, 404797611, 580910100, 249774141 and 1018454096 (no unobstructed
 // frontal view with a confident identification), 423268321 (too distant).
 import { frontage as bwyFrontage, applyStreetFit as bwyApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, pair } from './photo-kit.js';
 
 const { white: bwyWhite, coal: bwyCoal, sash: bwySash, door: bwyDoor, lamp: bwyLamp,
   drain: bwyDrain, porch: bwyPorch, cladding: bwyCladding, bed: bwyBed, bush: bwyBush,
@@ -33,10 +33,10 @@ bwySurvey('Broadway Street', [925.21, 1454.55], [
   // wide sash, white storm door at the split, two black-shuttered upper
   // windows over two small brick-wall basement lights. Drive on the south.
   [402052786, [2547, 2553], {
-    style: bwySiding('#d9c9a0', '#5f6062'),
-    fit: bwyBase(.18, 'concrete', '#a4a095'),
-    add: [bwyCladding(0, 1, 'brick', '#8b4a3c', 1.25),
-      bwySash(.2, 1.5, null, 1.25, 1.0), bwyDoor(.43, bwyWhite, .55), bwyLamp(.37),
+    style: bwySiding('#cfc3a8', '#6a6560'),
+    fit: { ...bwyBase(.18, 'concrete', '#a4a095'), parts: sections(-0.0208, 242.7, [904.13, 1453.04, 5.7, 8.7, 2.7, 4.05], [903.99, 1446.19, 8.8, 8.7, 4.15, 5.35, 'gable', 'd', { stepWalls: true }]), wallEaves: 'split' },
+    add: [bwyCladding(0, 1, 'brick', '#6a4b40', 1.25),
+      bwySash(.185, 1.8, null, 1.2, 1.05), bwyDoor(.33, bwyWhite, .55), bwyLamp(.29),
       bwySash(.6, .7, bwyCoal, 2.35, .95), bwySash(.8, .7, bwyCoal, 2.35, .95),
       bwySash(.6, .62, null, .3, .55), bwySash(.8, .62, null, .3, .55),
       bwyVent(.7, 3.9), bwyDrain(.01), bwyDrain(.99),
@@ -134,13 +134,13 @@ bwySurvey('Broadway Street', [924.16, 1382.83], [
   [585058679, [2556, 2552], {
     style: bwySiding('#efefea', '#6b655f'),
     fit: bwyBase(.18, 'concrete', '#a9a59b'),
-    add: [bwySash(.06, .6, null, 1.1, 1.0), bwySash(.16, .6, null, 1.1, 1.0),
-      bwyGarage(.31, 2.5, '#5a5a58'), bwySash(.5, .7, null, 1.0, 1.15), bwySash(.56, .7, null, 1.0, 1.15),
-      bwyDoor(.66, bwyWhite, .5), bwyLamp(.7), bwySash(.78, .8, null, 1.0, 1.15), bwySash(.9, .8, null, 1.0, 1.15),
-      bwyPorch(.62, .74, 1.4, 'none', 0, { railing: true, colour: bwyWhite, deckColour: '#b8b4ab' }),
+    add: [
+      bwyGarage(.17, 2.9, '#454543'), pair(.4, 1.5, 1.0, 1.15),
+      bwyDoor(.545, bwyWhite, .5), bwyLamp(.505), bwySash(.68, .8, null, 1.0, 1.15), bwySash(.83, .8, null, 1.0, 1.15),
+      bwyPorch(.5, .62, 1.4, 'none', 0, { railing: true, colour: bwyWhite, deckColour: '#b8b4ab' }),
       bwyVent(.5, 3.4, 'left'), bwyDrain(.01), bwyDrain(.99),
-      ...bwyLights('left', [.4]), ...bwyLights('right', [.5]), ...bwyLights('back', [.3, .7])],
-    driveway: bwyDrive([[925.6, 1397.9], [933.4, 1397.9], [941.6, 1397.9]], 3.4),
+      ...bwyLights('left', [.3, .8]), ...bwyLights('right', [.5]), ...bwyLights('back', [.3, .7])],
+    driveway: bwyDrive([[941.4, 1395.86], [933.6, 1396.02], [925.61, 1396.19]], 4.6),
     entryWalk: bwyFootpath([[937.8, 1399.6], [937.8, 1403.6], [940.2, 1403.6]]),
   }],
 ]);
