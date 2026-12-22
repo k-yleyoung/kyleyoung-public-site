@@ -835,6 +835,7 @@ async function startLighting(renderer, settings) {
         // Reprojection from this frame's view space into the last frame's clip space.
         if (fresh) viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);
         reproject.multiplyMatrices(viewProjection, camera.matrixWorld).toArray(frameData, 0);
+        movers.noteAircraft(scene);
         movers.write(camera, viewProjection, moverData);
         device.queue.writeBuffer(moverBuffer, 0, moverData);
         viewProjection.multiplyMatrices(unjittered, camera.matrixWorldInverse);

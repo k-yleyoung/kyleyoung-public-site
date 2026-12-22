@@ -3198,8 +3198,17 @@ export class Roam {
     this.postcards?.finishFrame();
   }
 
+  /**
+   * Height in pixels of what the city is drawn into, for effects that size themselves in pixels. The pipeline may draw it
+   * smaller than the canvas (city-lighting.js); the driver's-eye view and rung 2 draw at the canvas's own size.
+   */
+  get drawnHeight() {
+    const own = this.cam?.cockpitActive || (this.weatherFrame?.graphicsRung ?? 0) >= 2;
+    return (this.renderer?.domElement?.height || innerHeight) * (own ? 1 : this.lighting?.scale ?? 1);
+  }
+
   setPixelScale() {
-    const h = (this.renderer.domElement.height || innerHeight) * (this.lighting?.scale ?? 1); // the scene may be drawn smaller (city-lighting.js)
+    const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
 

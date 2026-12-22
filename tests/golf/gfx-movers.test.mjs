@@ -70,3 +70,24 @@ test('a crowd keeps the movers that fill most of the picture', () => {
   assert.equal(wayBack(out, c, [.1, 1, -100]), null, 'the farthest is not');
   assert.ok(MOVERS_WGSL.includes(`array<Mover, ${MOVER_LIMIT}>`));
 });
+
+test('an aircraft in the drawn scene brings its own way back, a parked or hidden one none', () => {
+  const movers = new Movers(), out = new Float32Array(MOVER_FLOATS), scene = new THREE.Scene(), traffic = new THREE.Group();
+  const plane = (name) => {
+    const root = new THREE.Group(), skin = new THREE.Mesh(new THREE.BoxGeometry(11, 2.6, 8.2).translate(0, 1.5, 0));
+    skin.name = name + ' skin'; root.add(skin); traffic.add(root); return root;
+  };
+  const flying = plane('flying'), parked = plane('parked'), hidden = plane('hidden');
+  scene.add(traffic); hidden.visible = false;
+  const then = camera(), now = camera(0, 1.6, -.2), local = [4.8, 1.2, 3.1];
+  const frame = (x) => {
+    flying.position.set(x, 42, -120); flying.rotation.set(.04, -1.5, -.2, 'YXZ'); parked.position.set(20, 0, -40); hidden.position.set(x, 9, -60);
+    scene.updateMatrixWorld(); movers.begin(); movers.noteAircraft(scene);
+    return flying.localToWorld(new THREE.Vector3(...local));
+  };
+  const before = frame(10).project(then);
+  const here = frame(11.4);
+  assert.equal(movers.write(now, projection(then), out), 1);
+  near(wayBack(out, now, here.toArray()), [before.x, before.y]);
+  assert.equal(wayBack(out, now, [11.4, 60, -120]), null, 'the sky above it keeps its own past');
+});
