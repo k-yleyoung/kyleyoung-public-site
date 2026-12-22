@@ -44,6 +44,23 @@ test('without a worker, or when it fails, the pictures are painted here', async 
   assert.ok(equal(failed.data, right));
 });
 
+test('a worker that has said it is there may take longer than one that never answers', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const right = impostorAtlas(templates).data, slow = { terminate() { slow.ended = true; }, postMessage() {} };
+  const kit = paintAtlases(templates, () => slow);
+  t.mock.timers.tick(5000);
+  slow.onmessage({ data: null });
+  t.mock.timers.tick(20000);
+  assert.ok(!slow.ended, 'still painting');
+  slow.onmessage({ data: { far: right.slice(), leaves: blankLeafAtlas().slice() } });
+  await kit.painted;
+  assert.ok(slow.ended && equal(kit.data, right));
+  const silent = { terminate() { silent.ended = true; }, postMessage() {} }, here = paintAtlases(templates, () => silent);
+  t.mock.timers.tick(6001);
+  await here.painted;
+  assert.ok(silent.ended && equal(here.data, right), 'painted here instead');
+});
+
 test('the worker needs no import map: neither it nor the painting asks for the graphics library', () => {
   const read = name => readFileSync(new URL('../../public/golf/js/' + name, import.meta.url), 'utf8');
   const seen = new Set(), look = name => {

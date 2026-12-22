@@ -2,6 +2,7 @@
 import { impostorPixels, leafAtlasData } from './veg-tree-paint.js';
 
 onmessage = ({ data: kinds }) => {
+  postMessage(null); // here, and painting
   const far = impostorPixels(kinds).data, leaves = leafAtlasData();
   postMessage({ far, leaves }, [far.buffer, leaves.buffer]);
 };

@@ -17,7 +17,8 @@ const kindsOf = templates => templates.map(({ species: { leaf, conifer, base }, 
 
 const startWorker = () => typeof Worker === 'undefined' || typeof document === 'undefined' ? null
   : new Worker(new URL('./veg-tree-worker.js', import.meta.url), { type: 'module', name: 'trees' });
-const PATIENCE = 6000; // ms; a worker that has not answered by then is not coming
+const PATIENCE = 6000; // ms; a worker that has not said it is there by then is not coming
+const PAINTING = 30000; // ms; a slow phone takes 5 s or more
 
 function atlas(templates, data) {
   const { width, height } = impostorSize(templates);
@@ -53,7 +54,7 @@ export function paintAtlases(templates, start = startWorker) {
       far.data.set(made ? made.far : impostorPixels(kinds).data);
       resolve();
     };
-    worker.onmessage = ({ data }) => done(data);
+    worker.onmessage = ({ data }) => { if (data) { done(data); return; } clearTimeout(timer); timer = setTimeout(done, PAINTING, null); };
     worker.onerror = worker.onmessageerror = () => done(null);
     timer = setTimeout(done, PATIENCE, null);
     worker.postMessage(kinds);

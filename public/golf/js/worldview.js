@@ -333,7 +333,7 @@ export function mergeFit(base, over) {
  */
 export async function createWorldView({ world, scene, renderer, camera = null, quality, dataUrl, onProgress }) {
   const q = typeof quality === 'string' ? QUALITY[quality] ?? QUALITY.medium : quality ?? QUALITY.medium;
-  speciesKit((q.terrainDetail ?? 1) < 1); // a worker paints the trees' pictures from now on
+  speciesKit((q.terrainDetail ?? 1) < 1); // main.js has asked for the trees' pictures already, unless its import failed
   const files = [['aerial', 'aerial.jpg', { srgb: true }], ['shade', 'shade.jpg', {}], ['m0', 'masks0.png', {}], ['m1', 'masks1.png', {}], ['m2', 'masks2.png', {}]];
   // The material map is optional. Older data and incomplete preview caches can use the aerial.
   const surfaces = surfaceStream(file => loadTexture(dataUrl, world.course.phone ? phonePicture(file) : file));

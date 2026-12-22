@@ -84,7 +84,7 @@ export function woodsGrid(trees, place, cell = 12, least = 4) {
 // Templates and the impostor atlas depend only on the detail level. Disposing a
 // geometry or texture frees its GPU copy; three.js uploads it again on next use.
 const shared = new Map();
-/** Called as soon as the detail level is known: a worker paints the atlases meanwhile (paintAtlases). */
+/** Called as soon as the page asks for the city (main.js): a worker paints the atlases meanwhile (paintAtlases). */
 export function speciesKit(lowDetail) {
   if (!shared.has(lowDetail)) {
     const templates = speciesTemplates(lowDetail);
