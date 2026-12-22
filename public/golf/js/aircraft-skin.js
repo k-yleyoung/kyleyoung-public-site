@@ -367,10 +367,13 @@ void main() {
     float body = vAirWear.x * (1.0 - f) * (uShade.x > 0.5 ? 0.25 : 1.0); // the eye takes a tint for granted once it sits behind it
     a = body + f;
     c = airOut(tone * (0.2 + 0.8 * dot(uHorizon, vec3(0.33)))) * body + airOut(env) * f + airOut(uGfxSunLight * glint * 2.0);
-    if (uRain * uAir.w > 0.02) {
-      vec2 q = vAirUv * 46.0, id = floor(q);
-      float drop = step(0.80, matHash(id)) * smoothstep(0.40, 0.16, length(fract(q) - 0.5 - 0.2 * (matHash2(id) - 0.5)));
-      c += airOut(env) * drop * 0.16 * uRain;
+    float wet = uRain * max(uAir.w, inner ? 0.6 : 0.0);
+    if (wet > 0.02) {
+      // drops: small lenses that turn the view upside down, ground above and sky below
+      vec2 q = vAirUv * 46.0, id = floor(q), o = fract(q) - 0.5 - 0.2 * (matHash2(id) - 0.5);
+      float big = 0.14 + 0.24 * matHash(id + 31.0), drop = step(1.0 - 0.34 * wet, matHash(id)) * (1.0 - smoothstep(big * 0.72, big, length(o))) * 0.62;
+      c = mix(c, airOut(mix(uHorizon * 1.05, uHorizon * 0.16, smoothstep(-0.7, 0.7, o.y / big))), drop);
+      a = mix(a, 1.0, drop);
     }
     if (inner) { float room = smoothstep(0.32, 0.62, length(vAirView)); c *= room; a *= room; } // the pane at the pilot's shoulder
   } else if (kind < 1.5) {
@@ -382,7 +385,7 @@ void main() {
     float tip = smoothstep(0.90, 0.915, r);
     vec3 blade = mix(tone, vAirWear.x > 0.5 ? vec3(0.72, 0.5, 0.05) : vec3(0.02), tip * 0.9);
     float nv = abs(dot(normalize(vAirNormal), normalize(vAirView)));
-    c = airOut(blade * dot(mix(uHorizon, uZenith, 0.4), vec3(0.42)) + uHorizon * 0.2 * (1.0 - nv)) * a;
+    c = airOut(blade * dot(mix(uHorizon, uZenith, 0.4), vec3(0.42)) + uHorizon * 0.2 * (1.0 - nv) * clamp(tone.g * 8.0 + 0.1, 0.0, 1.0)) * a; // pale blades glint, black ones only darken
   } else if (kind < 2.5) {
     float r2 = dot(vAirUv, vAirUv);
     if (r2 >= 1.0 || vLampOn <= 0.003) discard;
