@@ -370,7 +370,7 @@ export class StreetJobs {
     this.heatAt = null;
     this.remarkAt = 0;
     this.remarks = 0;
-    this.remarked = streetJobCount(r.wallet.town.streetJobs); // where to start in the list, so two rides do not open the same
+    this.remarked = streetJobCount(r.wallet.town.streetJobs) * REMARKS; // where to start in the list, so a ride does not repeat the last one's
     this.result = null;
     this.arrival = null;
     this.retry = null;

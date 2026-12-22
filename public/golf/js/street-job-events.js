@@ -69,8 +69,8 @@ export function tripLines(id, type, completed, situation) {
 /** What the rider makes of the driving; null when there is nothing to say. */
 export function rideRemark(kind, seed = 0) {
   const lines = {
-    bump: ['Hey! I would like to arrive in one piece.', 'Was that the curb? That was the curb.', 'My coffee was in that cup holder.', 'I felt that one in my teeth.'],
-    swerve: ['Easy on the corners!', 'Whoa. I am holding the door handle now.', 'Everything I own is on the other side of the seat now.', 'There is a brake too, you know. In the middle.'],
+    bump: ['Hey! I would like to arrive in one piece.', 'Was that the curb? That was the curb.', 'My coffee was in that cup holder.', 'I felt that one in my teeth.', 'The road is the flat part, for next time.', 'Did we need that wheel?', 'I have had softer landings in a rowboat.'],
+    swerve: ['Easy on the corners!', 'Whoa. I am holding the door handle now.', 'Everything I own is on the other side of the seat now.', 'There is a brake too, you know. In the middle.', 'I just met your window with my shoulder.', 'Corners are not a race. I checked.', 'My groceries have changed places.'],
     great: ['That was a lovely ride. Best one all week.', 'Smooth as anything. Keep the change.'],
     late: ['We got here. That is the main thing.', 'I will tell them there was a train.'],
     rough: ['I am going to go stand on something that does not move.', 'Next time I am calling my nephew.'],
