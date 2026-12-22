@@ -75,7 +75,7 @@ export function packCabin(geometry, { front, rear, cushion, half }) {
 
 // Analytic surroundings for reflections: the live sky colours, a broken skyline of trees and buildings, the road
 // below the horizon and, after dark, passing street lamps. World space keeps the horizon level on a moving car.
-const ENV_GLSL = /* glsl */ `
+export const CAR_SKY_GLSL = /* glsl */ `
   uniform vec3 uCarZenith, uCarHorizon;
   float carDay() { return clamp(dot(uCarHorizon, vec3(.2126,.7152,.0722)) / .76, 0.0, 1.0); }
   vec3 carSky(vec3 r, vec3 at, float blur, float night, float cloud) {
@@ -103,6 +103,8 @@ const ENV_GLSL = /* glsl */ `
     float panel = smoothstep(.93, .97, .5 + .5 * sin(r.z * 7.0)) * smoothstep(.35, .55, r.y);
     return room + panel * vec3(.55, .54, .5);
   }
+`;
+const ENV_GLSL = CAR_SKY_GLSL + /* glsl */ `
   // Ray and box: entry distance, or a large number when missed.
   float carBox(vec3 o, vec3 d, vec3 lo, vec3 hi) {
     vec3 s = sign(d) + (1.0 - abs(sign(d)));
@@ -212,8 +214,8 @@ export function vehiclePaint(indoor = false, weather = null) {
     shader.uniforms.uZenith = shader.uniforms.uCarZenith;
     shader.uniforms.uHorizon = shader.uniforms.uCarHorizon;
     shader.vertexShader =
-      // Per car: health, state flags, its own seed (0 none) and its age.
-      'attribute vec4 aVehicleState;\nattribute vec4 aBuckle;\nattribute vec4 aDentZone;\n' +
+      // Per car: health and state flags.
+      'attribute vec2 aVehicleState;\nattribute vec4 aBuckle;\nattribute vec4 aDentZone;\n' +
       'attribute vec4 aDriver;\nvarying vec4 vDriver;\n' +
       // Doors and glass (vehicles-view.js): per vertex [door, hinge x, hinge z, pane + 1]; per car the four door
       // swings and the latest blow [along the side, side, door-pane levels, broken panes and lenses].
@@ -224,6 +226,14 @@ export function vehiclePaint(indoor = false, weather = null) {
       '#include <color_vertex>',
       `
       float aFinish=floor(aBuckle.w*127.0+0.5);
+      // The paint colour in ten bits a channel; the car's own seed and its age (0 new, 1 old) travel below them.
+      #ifdef USE_INSTANCING_COLOR
+        vec3 carTint=floor(instanceColor*1024.0)/1024.0;
+        float carOwn=fract(instanceColor.x*1024.0), carAge=fract(instanceColor.y*1024.0);
+      #else
+        vec3 carTint=vec3(1.0);
+        float carOwn=.37, carAge=.25;
+      #endif
       float flags=floor(aVehicleState.y*255.0+0.5);
       float running=mod(flags,2.0);
       float braking=mod(floor(flags*.5),2.0);
@@ -294,13 +304,12 @@ export function vehiclePaint(indoor = false, weather = null) {
       vColor=vec4(color,1.0);
       // Paint: how far off a shut line (-1 to 1 across it, 1 clear of any), and the car's age. Lamps, grilles and
       // plates: the place on the part and its style (car-lens.js). Shapes without these keep their plain colours.
-      float carAge=aVehicleState.z>0.0 ? aVehicleState.w : .25;
       bool detailed=aFinish>=4.0 && aFinish<=7.0 ? color.b>1.5 : aFinish>=${WHITE_FINISH.toFixed(1)} || (aFinish==1.0 && color.b>.999);
       vCabin=vFinish.x==1.0 ? vec3(detailed ? color.r : 1.0,1.0,carAge) : detailed ? color : vec3(0.0);
       if(detailed) vColor.rgb=white ? vec3(.8,.82,.83) : aFinish==4.0 ? vec3(.24,.28,.31) : aFinish==5.0 ? vec3(.33,.025,.034) :
         aFinish==6.0 ? vec3(.214,.229,.236) : aFinish==7.0 ? vec3(.185,.018,.026) : vec3(1.0);
       vCarEye=vec3(0.0);
-      vCarSeed=vec4(.37,driver,burnt,burning);
+      vCarSeed=vec4(carOwn,driver,burnt,burning);
       vDriver=aDriver;
       if(aFinish==${MIRROR_FINISH.toFixed(1)}) {
         vFinish.x=2.0;
@@ -317,13 +326,13 @@ export function vehiclePaint(indoor = false, weather = null) {
         #endif
       }
       #ifdef USE_INSTANCING_COLOR
-        vCarSeed.x=aVehicleState.z>0.0 ? aVehicleState.z : fract(sin(dot(instanceColor,vec3(12.9898,78.233,45.164)))*43758.5453);
         if(aFinish==10.0) {
-          vColor.rgb=roofGlass ? color.rgb*aVehicleState.x : instanceColor;
+          vColor.rgb=roofGlass ? color.rgb*aVehicleState.x : carTint;
           vFinish.x=roofGlass ? 2.0 : 1.0;
+          if(!roofGlass) vCabin=vec3(1.0,1.0,carAge);
         }
-        else if(stripe && !hasTrim) vColor.rgb=instanceColor;
-        else vColor.rgb *= aFinish==1.0 ? instanceColor : vec3(aVehicleState.x);
+        else if(stripe && !hasTrim) vColor.rgb=carTint;
+        else vColor.rgb *= aFinish==1.0 ? carTint : vec3(aVehicleState.x);
       #endif`
     );
     shader.vertexShader = shader.vertexShader.replace(

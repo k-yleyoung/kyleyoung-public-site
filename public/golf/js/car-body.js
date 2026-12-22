@@ -3,7 +3,7 @@
 // fascias. Each body follows the proportions, lamps and grille of the real car it is named after (car-models.js), drawn
 // from our own curves and without badges. Parts are laid on in car-parts.js; the paint shader draws their fine detail.
 // Model space is metres with x right, y up and the nose towards -z, ground at y = 0.
-// Each body is built at a level of detail: 'open' (near, with cabin and door linings), 'near', 'mid' or 'far'.
+// Each body is built at a level of detail: 'near' (whose doors open on a cabin), 'mid' or 'far'.
 import { ROOF_PANE, LIVERY_WHITE } from './fleet-detail.js';
 import { CAR_MODELS, carModel } from './vehicle-variants.js';
 import { Cab, Lid, Shell, Skin, mirrorTag, smooth, spline } from './car-shape.js';
@@ -215,7 +215,7 @@ function greenhouse(B) {
   }
 }
 
-/** Door skins seen from inside, their edges, and the cabin behind them: drawn only on a car with a door open. */
+/** Door skins seen from inside, their edges, and the cabin behind them, for when a door opens. */
 function openDoors(B, cols) {
   const { S, shell, skin, m } = B;
   for (const { z0, z1, tag } of B.doors) {
@@ -376,8 +376,8 @@ function shapeOf(S) {
   return (S.shape = { shell, hood, deck, cab });
 }
 
-/** The front or whole body: skin, top panels, greenhouse and their parts. */
-function buildBody(B) {
+/** The front or whole body: skin, top panels, greenhouse and their parts, a piece at a time. */
+function* buildBody(B) {
   const { S, shell, far } = B, body = S.body ?? PAINT, arches = S.arches.filter(([z]) => z < shell.z1);
   const fixed = [S.hood.end, ...(S.deck ? [S.deck.start] : []), ...(S.stations ?? [])];
   const cols = columns(B, shell, arches, fixed, far ? [] : S.doors ?? []);
@@ -391,20 +391,24 @@ function buildBody(B) {
     if (T && q > 3 - (T.to ?? .8)) shade = T.shade[row] ?? shade;
     return { shade, finish: paintOf(shade), tag: row > 0 ? B.tagAt(z, row) : null };
   });
+  yield;
   topSkin(B, cols);
+  yield;
   greenhouse(B);
+  yield;
   const n = B.near ? 9 : far ? 4 : 6;
   for (const [za, R, ya] of arches) {
     arch(B, za, R, ya, shell.low(za), n);
     if (S.flare) flare(B, za, R, ya, shell.low(za), n, S.flare);
   }
   // Floor pan.
-  if (far) return cols;
+  if (far) return;
+  yield;
   const under = cols.filter((c, i) => i % (B.near ? 3 : 2) === 0 || i === cols.length - 1).map((c) => { const p = shell.at(c.q, 0, [0, 0, 0]); return [{ p, n: [0, -1, 0] }, { p: [0, p[1], p[2]], n: [0, -1, 0] }]; });
   B.skin.grid(under, { shade: UNDER });
   shutLines(B);
-  if (B.open) openDoors(B, cols);
-  return cols;
+  yield;
+  if (B.near) openDoors(B, cols);
 }
 
 /**
@@ -412,11 +416,19 @@ function buildBody(B) {
  * {L, W, H, wheels [[x, z, r, w, front]], seats, hood, smoke, wheelStyle, hitch, glows}.
  */
 export function buildCarBody(m, name, lod = 'near') {
-  const S = MODELS[name], shape = shapeOf(S), open = lod === 'open';
-  const skin = new Skin(m, open ? 'near' : lod);
-  const B = { S, m, skin, ...shape, byY: byHeight(shape.shell), near: open || lod === 'near', far: lod === 'far', open };
-  buildBody(B);
+  const steps = carBodySteps(m, name, lod);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+/** The same a step at a time, so a body can be built over several frames without holding up any of them. */
+export function* carBodySteps(m, name, lod = 'near') {
+  const S = MODELS[name], shape = shapeOf(S);
+  const skin = new Skin(m, lod);
+  const B = { S, m, skin, ...shape, byY: byHeight(shape.shell), near: lod === 'near', far: lod === 'far' };
+  yield* buildBody(B);
+  yield;
   dress(B);
+  yield;
   S.bed?.build(B, S.bed);
   m.tag = null;
   const tyre = (i) => S.tyres?.[i] ?? [S.tyre.r, S.tyre.w];

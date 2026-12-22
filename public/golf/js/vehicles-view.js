@@ -2,30 +2,33 @@
 import * as THREE from 'three';
 import { markFinishes, packCabin, vehiclePaint, VEHICLE_LAMP, VEHICLE_TRIM, VEHICLE_ROOF, VEHICLE_DRIVER, VEHICLE_BURNT, VEHICLE_FIRE } from './vehicle-paint.js';
 import { buildCloseBody, addTruckDetail, closeBodies, hasSunroof, ROOF_PANE, MIRROR_GLASS, LIVERY_WHITE } from './fleet-detail.js';
-import { addWheelBrake } from './car-detail.js';
+import { WHEEL_PART, WHEEL_STYLES, rimShade, wheelGeometryOf, wheelPaint } from './car-wheel.js';
 import { vehicleTrim, PUNCTURE } from './vehicle.js';
 import { brokenLampMask } from './vehicle-impact.js';
 import { modelSize } from './vehicle-variants.js';
 import { Exotics } from './exotics.js';
 import { buildPioneer, CrawlerTracks } from './vehicle-crawler.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
-import { ackermann } from './drive-dynamics.js';
+import { ChassisLean, ackermann } from './drive-dynamics.js';
 import { normalSignal, signalLit, signalMounts } from './car-signals.js';
 import { LampGlow } from './car-lamp-glow.js';
-import { buildCarBody, carVariant, hasCarBody, BODY_VARIANTS, CAR_EXTRAS, CAR_PANE } from './car-body.js';
+import { buildCarBody, carBodySteps, carVariant, hasCarBody, BODY_VARIANTS, CAR_EXTRAS, CAR_PANE } from './car-body.js';
 import { markDoorGlass } from './car-theft-glass.js';
 import { seatDriver } from './car-driver.js';
 import { uploadPrefix } from './upload-prefix.js';
+import { weldVertices } from './weld-vertices.js';
 
 /** Models last built about twenty years ago (car-models.js): their paint has aged. */
 const OLD_MODELS = new Set(['sedan2000']);
-/** A car's own number from its id, 1/255 to 1: its dirt, paint type, seat trim and plate. 0 (no id) leaves these to its colour. */
+/** A car's own number from its id, between 0 and 1: its dirt, paint type, seat trim and plate. */
 function carSeed(id) {
-  if (id === undefined || id === null) return 0;
+  if (id === undefined || id === null) return .37;
   let h = 2166136261;
   for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return (1 + (h >>> 0) % 255) / 255;
+  return (1 + (h >>> 0) % 254) / 256;
 }
+
+const ROAD_GRIP = { grip: .8 };
 
 /** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
 const SIGNAL_LAMPS = 96;
@@ -1468,10 +1471,16 @@ export function vehicleSeatOffsets(kind, dims = DEFAULT_DIMS) {
  * @returns {THREE.BufferGeometry}
  */
 export function vehicleGeometry(kind, dims = DEFAULT_DIMS, close = false, variant = null) {
+  const steps = geometrySteps(kind, dims, close, variant);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+
+/** vehicleGeometry a step at a time (#warmUp). */
+function* geometrySteps(kind, dims, close, variant) {
   const { des, s } = designFor(kind, dims, variant);
   const m = new Mesher();
   const lod = close === true ? 'near' : close || 'far';
-  if (des.variant) buildCarBody(m, des.variant, lod);
+  if (des.variant) yield* carBodySteps(m, des.variant, lod);
   else if (close && closeBodies.has(kind) && kind !== 'truck') {
     buildCloseBody(m, kind);
     smoothPaint(m, true);
@@ -1487,6 +1496,7 @@ export function vehicleGeometry(kind, dims = DEFAULT_DIMS, close = false, varian
       smoothPaint(m);
     }
   }
+  yield;
   const g = m.build();
   markFinishes(g, {
     paint: [PAINT, CART_PAINT, SEDAN_BLACK], glass: GLASS, trim: TRIM,
@@ -1507,6 +1517,24 @@ export function vehicleWheelMounts(kind, dims = DEFAULT_DIMS, variant = null) {
   const rw = Math.min(s[1], s[2]);
   return des.wheels.map(([x, z, r, w, front]) =>
     ({ x: x * s[0], y: r * rw, z: z * s[2], r: r * rw, w: w * s[0], front: !!front }));
+}
+
+/** The wheel every style shares beyond the detail radius: a tyre and a face whose spokes are just light and dark wedges. */
+function farWheel() {
+  const m = new Mesher(), n = 12, turn = Math.PI * 2 / n;
+  const at = (x, r, i) => [x, r * Math.cos(i * turn), r * Math.sin(i * turn)];
+  for (let i = 0; i < n; i++) {
+    const j = i + 1, lie = (k) => [0, Math.cos(k * turn), Math.sin(k * turn)];
+    m.tri(at(-.46, 1, i), at(.44, 1, i), at(.44, 1, j), TYRE, lie(i + .5), lie(i), lie(i), lie(j));
+    m.tri(at(-.46, 1, i), at(.44, 1, j), at(-.46, 1, j), TYRE, lie(i + .5), lie(i), lie(j), lie(j));
+    m.quad(at(.44, 1, i), at(.5, .68, i), at(.5, .68, j), at(.44, 1, j), TYRE, [1, 0, 0]);
+    m.tri([.45, 0, 0], at(.49, .69, i), at(.49, .69, j), i % 2 ? [.4, .42, .44] : [.09, .095, .1], [1, 0, 0]);
+    if (i > 1) m.tri(at(-.46, 1, 0), at(-.46, 1, i - 1), at(-.46, 1, i), TYRE, [-1, 0, 0]);
+  }
+  const g = m.build(), part = new Uint8Array(g.attributes.position.count);
+  for (let i = 0; i < part.length; i++) part[i] = g.attributes.color.getX(i) > TYRE[0] ? WHEEL_PART.METAL : WHEEL_PART.TYRE;
+  g.setAttribute('aWheel', new THREE.Uint8BufferAttribute(part, 1));
+  return g;
 }
 
 export function wheelGeometry() {
@@ -1552,8 +1580,6 @@ function addCrumpleMask(geometry, spec) {
   geometry.setAttribute('aBuckle',weights);
 }
 
-/** Close wheel styles: the road models' choices (car-body.js) plus the older kinds'. */
-const WHEEL_STYLES = ['steel', 'trail', 'touring', 'sport', 'hubcap', 'offroad', 'split', 'blade'];
 function wheelStyle(kind) {
   if (hasCarBody(kind)) return carDesign(kind, BODY_VARIANTS[kind][0][0]).wheelStyle;
   if (kind === 'truck' || kind === 'police') return 'steel';
@@ -1562,87 +1588,12 @@ function wheelStyle(kind) {
   return 'sport';
 }
 
-// The wheel is authored with its outboard face along +X. A half turn and
-// reversed spin on the driver's side let both sides share one geometry.
+/**
+ * A close wheel for a style or a vehicle kind (car-wheel.js). Its outboard face is +X: a half turn and reversed spin on
+ * the driver's side let both sides share one geometry.
+ */
 export function closeWheel(kind) {
-  const m = new Mesher();
-  const style = WHEEL_STYLES.includes(kind) ? kind : wheelStyle(kind);
-  // Hubcaps cover a steel wheel; off-road wheels are black six-spokes in taller, blockier tyres.
-  const cover = style === 'hubcap', offroad = style === 'offroad';
-  const steel = style === 'steel' || cover, trail = style === 'trail' || offroad, sport = style === 'sport';
-  // Current road wheels: split five-spokes with a machined face, and ten twisted blades in gunmetal.
-  const split = style === 'split', blade = style === 'blade';
-  const rim = offroad ? .56 : steel ? .57 : trail ? .614 : sport ? .785 : split ? .76 : blade ? .74 : .694;
-  const tyre = [.014,.016,.019], tread = [.006,.008,.011], alloy = [.53,.554,.587];
-  const spoke = offroad ? [.032,.035,.039] : trail ? [.18,.19,.202] : split ? [.6,.62,.64] : blade ? [.15,.16,.17] : alloy;
-  const metal = [.059,.065,.071], disk = [.208,.223,.244];
-  const profile = [[0,-.45],[rim,-.45],[.889,-.492],[.982,-.417],[1,-.346],
-    [1,.346],[.982,.417],[.922,.481],[.846,.506],[rim,.475]];
-  const points = profile.map(p => new THREE.Vector2(...p));
-  m.geometry(new THREE.LatheGeometry(points, 28), tyre, M(0,0,0,0,0,-Math.PI/2));
-  const facing = [1,0,0], tau = Math.PI*2;
-  const point = (x,r,a) => [x,r*Math.cos(a),r*Math.sin(a)];
-  const ring = (r0,r1,x0,x1,shade,n=28) => {
-    for (let i=0;i<n;i++) {
-      const a=i*tau/n,b=(i+1)*tau/n;
-      if (!r0) m.tri([x0,0,0],point(x1,r1,a),point(x1,r1,b),shade,facing);
-      else m.quad(point(x0,r0,a),point(x1,r1,a),point(x1,r1,b),point(x0,r0,b),shade,facing);
-    }
-  };
-  for (let i=0;i<28;i++) {
-    const a=i*tau/28;
-    for (const s of [-1,1]) {
-      const f=(x,t)=>point(s*x,1.005,t), w=offroad?.11:.032;
-      m.quad(f(offroad?.43:.355,a),f(offroad?.43:.355,a+w),f(.032,a+.065+w),f(.032,a+.074),tread,[0,Math.cos(a),Math.sin(a)]);
-    }
-  }
-  ring(rim+.058,rim+.071,.5,.5,tread);
-  const count = steel ? 8 : trail ? 6 : sport ? 5 : split || blade ? 10 : 7;
-  ring(rim-.052,rim,.483,.498,alloy);
-  ring(rim-.069,rim-.052,.458,.483,spoke);
-  // Pressed steel wheels are a closed dish. Alloys open onto the barrel and brake disc.
-  if (steel) {
-    ring(0,rim,.402,.447,metal);
-    ring(0,rim*.759,.441,.442,disk);
-    if (cover) {
-      ring(rim*.55,rim-.01,.5,.47,alloy);
-      for (let i=0;i<10;i++) {
-        const a=i*tau/10, slot=(r,t)=>[.505,r*Math.cos(t),r*Math.sin(t)];
-        m.quad(slot(rim*.62,a),slot(rim*.62,a+.18),slot(rim*.86,a+.16),slot(rim*.86,a+.02),tread,facing);
-      }
-    }
-  } else addWheelBrake(m, rim, style, count);
-  for (let i=0;i<count;i++) {
-    // Split spokes pair up at the hub and part toward the rim; blades lean round in a twist.
-    const a=split ? Math.floor(i/2)*tau/5+(i%2 ? .05 : -.05) : i*tau/count;
-    const out=split ? (i%2 ? .13 : -.13) : blade ? .2 : 0;
-    if (cover) continue;
-    if (steel) {
-      const vent=(t,r)=>[.456,.352*Math.cos(a)+r*Math.cos(t),.352*Math.sin(a)+r*Math.sin(t)];
-      for (let j=1;j<=8;j++) m.tri(vent(0,0),vent((j-1)*tau/8,.071),vent(j*tau/8,.071),tread,facing);
-    } else if (split || blade) {
-      // Thin spokes: one dished face and the leading flank, so ten cost what five ordinary spokes do.
-      const w0=split?.045:.06, w1=split?.04:.055;
-      const A=point(.52,.19,a-w0), B=point(.468,rim-.041,a+out-w1), C=point(.468,rim-.041,a+out+w1), D=point(.52,.19,a+w0);
-      m.quad(A,B,C,D,spoke,facing);
-      m.quad(D,C,[.441,C[1],C[2]],[.441,D[1],D[2]],metal,[0,-Math.sin(a+out),Math.cos(a+out)]);
-    } else for (const s of [-1,1]) {
-      const spread=sport?.194:trail?.098:split?.036:blade?.05:.068;
-      const A=point(.513,.142,a), B=point(.468,rim-.041,a+out+s*spread);
-      const C=point(.483,rim-.043,a+out+s*(spread+(split||blade?.04:.087))), D=point(.52,.207,a+s*(split||blade?.16:.361));
-      m.quad(A,B,C,D,spoke,facing);
-      m.quad(C,D,[.445,D[1],D[2]],[.441,C[1],C[2]],metal,[0,-s*Math.sin(a),s*Math.cos(a)]);
-    }
-  }
-  ring(0,.209,.515,.516,metal,16);
-  ring(0,.099,.544,.544,alloy,12);
-  ring(.103,.123,.544,.52,disk,12);
-  for (let i=0;i<(trail?6:5);i++) {
-    const angle=i*tau/(trail?6:5);
-    const lug=(a,r)=>[.531,.158*Math.cos(angle)+r*Math.cos(a),.158*Math.sin(angle)+r*Math.sin(a)];
-    for(let j=1;j<=6;j++) m.tri(lug(0,0),lug((j-1)*tau/6,.025),lug(j*tau/6,.025),alloy,facing);
-  }
-  return m.build();
+  return wheelGeometryOf(Mesher, WHEEL_STYLES[kind] ? kind : wheelStyle(kind));
 }
 
 const SMOKE_VERT = /* glsl */ `
@@ -1687,9 +1638,11 @@ const SOOT = new THREE.Color(0.055, 0.05, 0.047);
 const GLOW_ON = [[1, 0.96, 0.82], [1, 0.07, 0.04], [1, 0.08, 0.06], [0.12, 0.3, 1], [1, 0.12, 0.08]];
 const GLOW_RUNNING = [0.62, 0.045, 0.033]; // a tail lamp with the headlamps on
 const GLOW_OFF = [[0.62, 0.63, 0.62], [0.36, 0.04, 0.03], [0.3, 0.05, 0.05], [0.05, 0.08, 0.3], [0.28, 0.05, 0.04]];
-// Metres beyond a detail radius at which its batch is built ahead, and the idle time one build needs (ms).
+// Metres beyond a detail radius at which its batch is built ahead, the time a slice of building may take (ms) and the
+// steps taken in each frame where the browser has no idle callback.
 const WARM_AHEAD = 30;
-const WARM_COST = 14;
+const WARM_SLICE = 4;
+const WARM_STEPS = 4;
 const SMOKE_MAX = 72;
 const EMIT_MAX = 24;
 // Rim sparks: live sparks, and wheels that may strike them per frame.
@@ -1709,6 +1662,7 @@ export class VehicleViews {
   constructor(dims = DEFAULT_DIMS, { max = 48, indoor = false, shadows = null, weather = null } = {}) {
     this.dims = dims;
     this.indoor = indoor;
+    this.patient = !indoor && !!globalThis.document; // the game would rather show a plainer body than wait for one
     this.bodyRadius = 33;
     this.midRadius = 60;
     this.wheelRadius = 20;
@@ -1720,7 +1674,7 @@ export class VehicleViews {
     this.kinds = {};
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const finish = vehiclePaint(indoor, weather);
-    this.alloy = new THREE.MeshPhongMaterial({ vertexColors:true, specular:0x33373d, shininess:46 });
+    this.alloy = wheelPaint(weather, indoor);
     shadeOutdoorInstances(this.alloy, shadows, weather);
     shadeOutdoorInstances(material, shadows, weather);
     shadeOutdoorInstances(finish, shadows, weather);
@@ -1747,7 +1701,8 @@ export class VehicleViews {
       wheelCap += cap * Math.max(...models.map(m => m.wheels.length));
       glowCap += cap * Math.max(...models.map(m => m.glows.length));
     }
-    this.wheels = new THREE.InstancedMesh(wheelGeometry(), material, wheelCap);
+    // Far wheels share the close wheels' material, so that is ready before the first car comes close.
+    this.wheels = new THREE.InstancedMesh(farWheel(), this.alloy, wheelCap);
     this.#prepare(this.wheels, wheelCap);
     this.wheels.castShadow = true;
     this.wheels.name = 'vehicle-wheels';
@@ -1848,14 +1803,23 @@ export class VehicleViews {
 
   /** One instanced body batch for a model ({kind, variant}) at a level of detail (false far, true near, or 'mid'). */
   #chassis(V, cap, finish, close) {
+    const steps = this.#chassisSteps(V, cap, finish, close);
+    for (;;) { const { done, value } = steps.next(); if (done) return value; }
+  }
+
+  *#chassisSteps(V, cap, finish, close) {
     const { kind, variant } = V;
-    const geometry = vehicleGeometry(kind, this.dims, close, variant);
+    const geometry = yield* geometrySteps(kind, this.dims, close, variant);
+    yield;
     packChassisCabin(kind, this.dims, geometry, variant);
     const spec = this.dims[kind] ?? DEFAULT_DIMS[kind];
     tagDoorGlass(geometry, close, kind);
+    yield;
     addCrumpleMask(geometry, spec);
+    yield;
+    weldVertices(geometry);
     const attribute = n => new THREE.InstancedBufferAttribute(new Uint8Array(cap * n), n, true).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aVehicleState', attribute(4));
+    geometry.setAttribute('aVehicleState', attribute(2));
     geometry.setAttribute('aDriver', attribute(4));
     geometry.setAttribute('aDentZone', attribute(4));
     // Door swing per door (front left, front right, rear left, rear right), and the latest blow with the glass:
@@ -1878,29 +1842,42 @@ export class VehicleViews {
     if (K[key] || this.warmSet.has(K) && this.warmSet.get(K).includes(key)) return;
     if (!this.warmSet.has(K)) this.warmSet.set(K, []);
     this.warmSet.get(K).push(key);
-    this.warmQueue.push(K, family, close);
-    if (this.warmQueue.length === 3) this.#scheduleWarm();
+    this.warmQueue.push([K, family, close, null]);
+    if (this.warmQueue.length === 1) this.#scheduleWarm();
   }
 
   #scheduleWarm() {
     const idle = globalThis.requestIdleCallback;
-    if (typeof idle === 'function') idle((deadline) => this.#warmUp(deadline), { timeout: 1500 });
-    else this.warmDue = this.frame + 6;
+    if (typeof idle === 'function') idle((deadline) => this.#warmUp(deadline), { timeout: 250 });
+    else this.warmDue = this.frame + 1;
   }
 
-  /** Build queued batches while idle time remains (one at a time without an idle callback). */
+  /** Go on with the queued batches, a few milliseconds at a time (WARM_STEPS a frame without an idle callback). */
   #warmUp(deadline = null) {
     if (this.disposed) return;
-    do {
-      if (!this.warmQueue.length) return;
-      const [K, family, close] = this.warmQueue.splice(0, 3);
-      const key = close === true ? 'close' : 'mid';
-      const list = this.warmSet.get(K);
-      list.splice(list.indexOf(key), 1);
-      if (!list.length) this.warmSet.delete(K);
-      if (!K[key]) K[key] = this.#chassis(K, K.variant ? family.cap : K.cap, family.mesh.material, close);
-    } while (deadline && !deadline.didTimeout && deadline.timeRemaining() > WARM_COST);
+    const from = performance.now();
+    for (let n = 1; this.warmQueue.length; n++) {
+      const job = this.warmQueue[0], [K, family, close] = job, key = close === true ? 'close' : 'mid';
+      // Built in the meantime because it was needed at once.
+      const step = K[key] ? { done: true, value: K[key] } : (job[3] ??= this.#chassisSteps(K, K.variant ? family.cap : K.cap, family.mesh.material, close)).next();
+      if (step.done) {
+        K[key] ??= step.value;
+        this.warmQueue.shift();
+        const list = this.warmSet.get(K);
+        list.splice(list.indexOf(key), 1);
+        if (!list.length) this.warmSet.delete(K);
+      }
+      if (deadline ? performance.now() - from > WARM_SLICE || deadline.timeRemaining() < 2 : n >= WARM_STEPS) break;
+    }
     if (this.warmQueue.length) this.#scheduleWarm();
+  }
+
+  /** The body to draw a model with now: the wanted one, or in the game the best one ready while that is being built. */
+  #body(K, family, close) {
+    const key = close ? 'close' : 'mid', material = family.mesh.material;
+    if (K[key] || !this.patient) return (K[key] ??= this.#chassis(K, family.cap, material, close || 'mid'));
+    this.#want(K, family, close || 'mid');
+    return K.mid ?? K.close ?? (K.mesh ??= this.#chassis(K, family.cap, material, false));
   }
 
   #wheelBatch(style) {
@@ -1929,8 +1906,8 @@ export class VehicleViews {
     this.smokeMaterial.uniforms.uScale.value = px;
     this.sparkMaterial.uniforms.uScale.value = px;
     // Drop the machined rim first, once its radius is only a few pixels.
-    this.bodyRadius = THREE.MathUtils.clamp(px / 19, 16, 33);
-    this.midRadius = THREE.MathUtils.clamp(px / 11, 28, 60);
+    this.bodyRadius = THREE.MathUtils.clamp(px / 48, 16, 33);
+    this.midRadius = THREE.MathUtils.clamp(px / 21, 28, 60);
     this.wheelRadius = THREE.MathUtils.clamp(px / 32, 10, 20);
   }
 
@@ -1993,8 +1970,15 @@ export class VehicleViews {
     this.contacts?.vehicle(v, this.dims[v.kind] ?? DEFAULT_DIMS.car);
     const x = Number.isFinite(v.x) ? v.x : 0, y = Number.isFinite(v.y) ? v.y : 0, z = Number.isFinite(v.z) ? v.z : 0;
     const heading = Number.isFinite(v.heading) ? v.heading : 0;
-    const pitch = Number.isFinite(v.pitch) ? v.pitch : 0;
-    const roll = Number.isFinite(v.roll) ? v.roll : 0;
+    const stance = Number.isFinite(v.pitch) ? v.pitch : 0, cant = Number.isFinite(v.roll) ? v.roll : 0;
+    const spin = this.#spin(v);
+    let pitch = stance, roll = cant;
+    if (spin && v.pitch === undefined && Number.isFinite(v.speed) && this.eye && (this.eye.x - x) ** 2 + (this.eye.z - z) ** 2 < this.midRadius ** 2) {
+      // Traffic is simulated flat. Its bodies dive, squat and lean on their springs as the player's does.
+      const lean = (spin.lean ??= new ChassisLean()).step(v, this.dt, ROAD_GRIP);
+      pitch += lean.pitch;
+      roll += lean.roll;
+    }
     this._e.set(pitch, -heading, -roll, 'YXZ');
     this._q.setFromEuler(this._e);
     const lift = v.kind === 'heli' ? 0 : this.streetLift?.(x, z) ?? 0;
@@ -2004,7 +1988,6 @@ export class VehicleViews {
     const max = v.maxHealth > 0 ? v.maxHealth : 100;
     const k = THREE.MathUtils.clamp(Number.isFinite(v.health) ? v.health / max : 1, 0, 1);
     this.#queueSmoke(v, K, k, root);
-    const spin = this.#spin(v);
     if (spin) spin.look = look;
     const speed = Number.isFinite(v.speed) ? v.speed : 0;
     if (v.boosting && !v.wrecked && !v.burnt && K.kind !== 'heli' && K.kind !== 'cart') this.#queueTurbo(K, root, heading, speed);
@@ -2062,9 +2045,7 @@ export class VehicleViews {
     let mesh;
     if (K.variant) {
       // Lofted road models: near, mid and far batches per model, each built the first time it is needed.
-      mesh = close ? (K.close ??= this.#chassis(K, family.cap, material, true))
-        : mid ? (K.mid ??= this.#chassis(K, family.cap, material, 'mid'))
-        : (K.mesh ??= this.#chassis(K, family.cap, material, false));
+      mesh = close || mid ? this.#body(K, family, close) : (K.mesh ??= this.#chassis(K, family.cap, material, false));
     } else {
       mesh = drawTracks || (close && closeBodies.has(K.kind))
         ? (K.close ??= this.#chassis(K, K.cap, material, true)) : K.mesh;
@@ -2073,10 +2054,13 @@ export class VehicleViews {
     mesh.setMatrixAt(i, root);
     // Paint, darkened by damage; sooty when wrecked.
     const c = this._c;
-    if (K.police) c.setRGB(1, 1, 1); else c.setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8);
+    if (K.police) c.setRGB(SEDAN_BLACK[0], SEDAN_BLACK[1], SEDAN_BLACK[2]); else c.setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8);
     if (K.pastel) c.lerp(this._white ??= new THREE.Color(1, 1, 1), K.pastel);
     c.multiplyScalar(0.5 + 0.5 * k);
     if (v.wrecked) c.lerp(SOOT, 0.85);
+    // The car's own seed and its age travel below the tenth bit of red and green (vehicle-paint.js reads them back).
+    c.r = (Math.floor(c.r * 1024) + look.seed) / 1024;
+    c.g = (Math.floor(c.g * 1024) + look.age) / 1024;
     mesh.setColorAt(i, c);
 
     const axle = K.wheels.length ? (K.axle ??= axleLayout(K.wheels, K.hitch)) : null;
@@ -2105,7 +2089,7 @@ export class VehicleViews {
       if (braking) appearance |= VEHICLE_LAMP.BRAKE;
       if (reversing) appearance |= VEHICLE_LAMP.REVERSE;
     }
-    mesh.geometry.attributes.aVehicleState.setXYZW(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255, look.seed, look.age);
+    mesh.geometry.attributes.aVehicleState.setXY(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255);
     // Zero in the fourth byte keeps distant cars on the simple silhouette.
     if ((appearance & VEHICLE_DRIVER) && distance < 75 ** 2) {
       seatDriver(mesh.geometry.attributes.aDriver, i, spin, v, steer, speed, this.time, distance < 16 ** 2);
@@ -2132,8 +2116,8 @@ export class VehicleViews {
     // Suspension transfers weight through the shell. Contact patches follow
     // the terrain even as the nose dives under braking or rebounds on impact.
     let axles = root;
-    let grade = Number.isFinite(v.wheelPitch) ? v.wheelPitch : pitch;
-    let bank = Number.isFinite(v.wheelRoll) ? v.wheelRoll : roll;
+    let grade = Number.isFinite(v.wheelPitch) ? v.wheelPitch : stance;
+    let bank = Number.isFinite(v.wheelRoll) ? v.wheelRoll : cant;
     const flat = v.deflation;
     const flats = axle && Array.isArray(flat) && flat.length === 4 && (flat[0] > 0 || flat[1] > 0 || flat[2] > 0 || flat[3] > 0);
     if (flats) {
@@ -2154,7 +2138,7 @@ export class VehicleViews {
       const w = K.wheels[n];
       if (!detailed && this.nWheels >= this.wheels.instanceMatrix.count) break;
       const j = detailed ? nearby.count++ : this.nWheels++;
-      const left = detailed && w.x < 0;
+      const left = w.x < 0;
       const roll = w.front ? wheelAngle : rearAngle;
       const angle = w.front ? (toe ? (w.x < 0 ? toe.left : toe.right) : steer) : 0;
       const trailer = hitch && w.z > K.hitch + TRAILER_AXLES;
@@ -2166,7 +2150,8 @@ export class VehicleViews {
       this._q.setFromEuler(this._e);
       this._t.compose(this._p.set(w.x, w.y - PUNCTURE.drop * d, w.z), this._q, this._s.set(w.w * (1 + 0.08 * d), w.r, w.r));
       wheels.setMatrixAt(j, this._m.multiplyMatrices(trailer ? back : axles, this._t));
-      wheels.setColorAt(j, v.wrecked ? c.setRGB(0.35, 0.35, 0.35) : c.setRGB(1, 1, 1));
+      const shade = v.wrecked ? .35 : detailed ? 1 : K.rimShade ??= rimShade(K.wheelStyle);
+      wheels.setColorAt(j, c.setRGB(shade, shade, shade));
       if (d >= PUNCTURE.rim && scrape > 0.5 && this.sparkEmitCount < SPARK_EMIT_MAX) {
         this._p.set(w.x, 0.03, w.z).applyMatrix4(trailer ? back : axles);
         const e = this.sparkEmitCount++ * 6, fx = Math.sin(heading), fz = -Math.cos(heading);
