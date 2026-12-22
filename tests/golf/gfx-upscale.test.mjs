@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GFX_TIERS, JITTER } from '../../public/golf/js/gfx-quality.js';
+import { DisplayQuality } from '../../public/golf/js/display-quality.js';
 import { PASSES } from '../../public/golf/js/city-lighting.js';
 
-test('the scene is drawn smaller, and the jitter covers every pixel of the picture', () => {
-  const { scale } = GFX_TIERS.high.webgpu;
-  assert.ok(scale >= .75 && scale < 1);
+test('high draws at full size; a device that steps down draws at 80 %, and the jitter covers every pixel of the picture', () => {
+  const { scale: full, easedScale: scale } = GFX_TIERS.high.webgpu;
+  assert.equal(full, 1, 'standing still, a smaller scene is softer');
+  const display = new DisplayQuality('high', 1.5), first = display.resize(1440, 810, 2);
+  display.rung = 1;
+  assert.ok(Math.abs(display.ratio / first * scale - .8) < .005);
   assert.equal(JITTER.length, 16);
   for (const axis of [0, 1]) assert.ok(Math.abs(JITTER.reduce((s, j) => s + j[axis], 0) / 16) < .05, 'centred');
   // Over one cycle each pixel of the picture must get a sample within half its width.

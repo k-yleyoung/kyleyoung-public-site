@@ -368,7 +368,9 @@ fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y -
       nearest = min(nearest, t.a);
     }
   }
-  let here = vec4f(gathered / total, closest.a);
+  // At full size every pixel has its own sample: taking in the neighbours would only blur it.
+  let full = ratio.x > .999;
+  let here = vec4f(select(gathered / total, closest.rgb, full), closest.a);
   m1 /= 9.;
   let sigma = sqrt(max(m2 / 9. - m1 * m1, vec3f(0.)));
   // Reproject the closest surface of the neighbourhood so edges of near objects keep history.
@@ -390,7 +392,7 @@ fn rgb(c: vec3f) -> vec3f { return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y -
     let a = max(abs(v.x), max(abs(v.y), abs(v.z)));
     let clipped = rgb(select(h, mid + (h - mid) / a, a > 1.));
     let motion = min(length((uv - pos.xy / size) * size), 4.) / 4.;
-    let alpha = mix(.45, frame.info.y + .08 * motion, same) * mix(.5, 1.25, trust);
+    let alpha = mix(.45, frame.info.y + .08 * motion, same) * select(mix(.5, 1.25, trust), 1., full);
     let hw = (1. - alpha) / (1. + dot(clipped, vec3f(.2126,.7152,.0722)));
     let cw = alpha / (1. + dot(here.rgb, vec3f(.2126,.7152,.0722)));
     result = (clipped * hw + here.rgb * cw) / (hw + cw);
@@ -918,6 +920,8 @@ async function startLighting(renderer, settings) {
       /** Share of the picture's width and height the scene is drawn at. Changing it makes no shader program. */
       get scale() { return scale; },
       set scale(value) { if (settings.taa) scale = Math.min(1, Math.max(.5, +value || 1)); },
+      /** A device that can't keep up (display-quality.js, rung 1) gets the smaller scene; rung 0 the full one. */
+      ease(rung) { this.scale = (rung > 0 ? settings.easedScale : settings.scale) ?? 1; },
       get presented() { return presented; },
     };
   } catch (error) {

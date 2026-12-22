@@ -3208,6 +3208,7 @@ export class Roam {
   }
 
   setPixelScale() {
+    this.lighting?.ease?.(this.weatherFrame.graphicsRung); // city.js calls this when the rung changes
     const h = this.drawnHeight;
     this.vviews.setPixelScale(h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)));
   }
