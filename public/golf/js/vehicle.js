@@ -15,6 +15,7 @@ import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { CART, cartSpeedStep } from './cartmodel.js';
 import { pointInPolygon, World } from './world.js';
 import { carModel, modelSize } from './vehicle-variants.js';
+import { realCarName } from './car-models.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
 import { settleShape } from './object-shape.js';
 import { TUMBLE, edgeTrip, flightStep, looseBody, restingFace, rollShape, rollStep, tipLift, tumbles } from './vehicle-tumble.js';
@@ -105,19 +106,19 @@ export const VEHICLES = Object.freeze({
     seatHeight: 0.9, rotorRadius: 5, climb: 7.85, ceiling: 250,
   }),
   coupe: spec({
-    name: 'Meridian GT', length: 4.48, width: 1.88, height: 1.26, mass: 1330, topSpeed: 54, accel: 6.8, brake: 11.2,
+    name: realCarName('coupe', 'Ferrari Roma'), length: 4.48, width: 1.88, height: 1.26, mass: 1330, topSpeed: 54, accel: 6.8, brake: 11.2,
     seats: 2, health: 95, wheelbase: 2.66, maxSteer: 0.5, reverseSpeed: 9, reverseAccel: 3.4,
     fade: 0.82, taper: 0.85, engineBrake: 0.82, steerLat: 13.2, steerRate: 2.7, steerReturn: 3.3,
     grip: 12.4, offroad: 0.88, seatHeight: 0.27,
   }),
   roadster: spec({
-    name: 'Wren Roadster', openCabin: true, length: 4.02, width: 1.76, height: 1.30, mass: 1010, topSpeed: 49, accel: 6.15, brake: 10.8,
+    name: realCarName('roadster', 'Mazda MX-5 Miata Club'), openCabin: true, length: 4.02, width: 1.76, height: 1.30, mass: 1010, topSpeed: 49, accel: 6.15, brake: 10.8,
     seats: 2, health: 92, wheelbase: 2.4, maxSteer: 0.56, reverseSpeed: 8.2, reverseAccel: 3.3,
     fade: 0.84, taper: 0.85, engineBrake: 0.85, steerLat: 12.8, steerRate: 2.9, steerReturn: 3.4,
     grip: 11.9, offroad: 0.9, seatHeight: 0.295,
   }),
   rally: spec({
-    name: 'Switchback Rally', length: 4.08, width: 1.80, height: 1.49, mass: 1210, topSpeed: 44, accel: 5.7, brake: 10,
+    name: realCarName('rally', 'Subaru WRX STI'), length: 4.08, width: 1.80, height: 1.49, mass: 1210, topSpeed: 44, accel: 5.7, brake: 10,
     seats: 4, health: 112, wheelbase: 2.47, maxSteer: 0.56, reverseSpeed: 8, reverseAccel: 3.2,
     fade: 0.83, taper: 0.85, engineBrake: 0.92, steerLat: 12, steerRate: 2.8, steerReturn: 3.2,
     grip: 11, offroad: 1.52, seatHeight: 0.50,
@@ -126,15 +127,15 @@ export const VEHICLES = Object.freeze({
 
 export const PARKED_TRIMS = Object.freeze({
   'park:8': Object.freeze({
-    kind: 'suv', colour: 0x8d7d55, name: 'Ironwood Trail',
+    kind: 'suv', colour: 0x8d7d55, name: realCarName('park:8', 'Toyota 4Runner TRD Pro'),
     handling: spec({ ...VEHICLES.suv, topSpeed: 34, accel: 4.1, brake: 8.6, grip: 8.8, offroad: 1.65, trailTires: true }),
   }),
   'park:11': Object.freeze({
-    kind: 'roadster', colour: 0x195943, name: 'Wren Clubsport',
+    kind: 'roadster', colour: 0x195943, name: realCarName('park:11', 'Mazda MX-5 Miata Grand Touring'),
     handling: spec({ ...VEHICLES.roadster, topSpeed: 47, accel: 7.0, brake: 11.2, grip: 12.6, steerRate: 3.05 }),
   }),
   'park:18': Object.freeze({
-    kind: 'rally', colour: 0x273e79, name: 'Nightjar Sprint',
+    kind: 'rally', colour: 0x273e79, name: realCarName('park:18', 'Subaru WRX STI Type RA'),
     handling: spec({ ...VEHICLES.rally, topSpeed: 45, accel: 6.35, brake: 10.8, grip: 12.1, steerLat: 12.9, steerRate: 3.15, offroad: 0.94 }),
   }),
 });
@@ -142,7 +143,7 @@ export const PARKED_TRIMS = Object.freeze({
 // The dealer's coachbuilt two-seater keeps the coupe footprint and seat layout
 // on the wire. Its longer gears trade loose-surface traction for road speed.
 export const VESPER = Object.freeze({
-  kind: 'coupe', model: 'vesper', colour: 0x1d82d5, name: 'Vesper Twelve',
+  kind: 'coupe', model: 'vesper', colour: 0x1d82d5, name: realCarName('vesper', 'Aston Martin DB12'),
   handling: spec({ ...VEHICLES.coupe, mass: 1620, topSpeed: 59, accel: 7.65, brake: 11.6,
     steerRate: 2.54, grip: 12.7, offroad: .73 }),
 });
@@ -150,7 +151,7 @@ export const VESPER = Object.freeze({
 // collision box, seat count and saved/network vehicle kind consistent.
 export const CRAWLER_DEMO_ID = 'park:7999';
 export const PIONEER = Object.freeze({
-  kind: 'suv', model: 'crawler', colour: 0xe99025, name: 'Pioneer Crawler',
+  kind: 'suv', model: 'crawler', colour: 0xe99025, name: realCarName('crawler', 'Ripsaw EV3-F4'),
   handling: spec({ ...VEHICLES.suv, tracked: true, trailTires: true, mass: 3150,
     topSpeed: 19, accel: 5.25, reverseSpeed: 7.2, reverseAccel: 4.1, brake: 8.4,
     engineBrake: 2.8, fade: .78, steerLat: 7.6, steerRate: 1.85, steerReturn: 2.7,

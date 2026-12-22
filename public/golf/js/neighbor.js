@@ -61,7 +61,7 @@ const leads = [
   ['drivein', 'morning', 'Try Hicks for a shake. Have you seen that old recorder at the counter?'],
   ['welcomeCenter', 'morning', 'Ever seen the old bread slicer? It’s at the Welcome Center.'],
   ['gallery', 'midday', 'Walk through Cultural Corner sometime. My favorite prints are in the gallery.'],
-  ['dealer', 'midday', 'I’d take the Wren out for a spin. Ask at Randy’s.'],
+  ['dealer', 'midday', 'I’d take the MX-5 out for a spin. Ask at Randy’s.'],
   ['careers', 'midday', 'The Job Center has a passport for Simpson Park. Four stamps and you’re done.'],
   ['resale', 'rain', 'Trader Jon’s has some old tapes. Listen to the one from June Avery.'],
   ['ymca', 'rain', 'I’m heading to the Y to shoot hoops. Want directions?'],
@@ -78,13 +78,13 @@ const followUps = {
   drivein: ['Hear the order bell at Hicks?', 'pizza', 'June picks up recordings at Domino’s.'],
   welcomeCenter: ['See the old slicer at the Welcome Center?', 'gallery', 'Try the print rack at Cultural Corner.'],
   gallery: ['Find a favorite print at Cultural Corner?', 'welcomeCenter', 'The Welcome Center has the old bread slicer.'],
-  dealer: ['Get a look at the Wren at Randy’s?', 'lanes', 'The test drive takes you to The Fast Lane.'],
+  dealer: ['Get a look at the MX-5 at Randy’s?', 'lanes', 'The test drive takes you to The Fast Lane.'],
   careers: ['How’d it go at the Job Center?', 'dealer', 'Randy’s has a test drive you can get paid for.'],
   resale: ['Meet June at Trader Jon’s?', 'drivein', 'She records the order bell at Hicks.'],
   ymca: ['How was the Y?', 'careers', 'The Job Center takes those basketball scorecards.'],
   library: ['Find anything good at the library?', 'welcomeCenter', 'I like the bakery exhibit at the Welcome Center.'],
   lanes: ['How was The Fast Lane?', 'cinema', 'You can see it from the air on screen one at the Grand 6.'],
-  cinema: ['Catch a short at the Grand 6?', 'dealer', 'Randy’s has a Meridian like the one in Sunday Run.'],
+  cinema: ['Catch a short at the Grand 6?', 'dealer', 'Randy’s has a Roma like the one in Sunday Run.'],
   pizza: ['Find the carryout shelf at Domino’s?', 'cinema', 'June plays her tapes in the Grand 6 lobby.'],
 };
 
@@ -297,6 +297,7 @@ export class NeighborGreeting {
     if (p && (input.greet || this.tapped)) {
       this.start = time;
       this.elapsed = 0;
+      roam.together?.greeted(); // other players see the wave
       this.pending = this.id = p.id;
       this.available = false;
     }

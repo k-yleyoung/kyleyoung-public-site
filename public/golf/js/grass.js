@@ -1,22 +1,41 @@
 // Near ground plants in two instanced draws.
-// Blades: mown lawn tufts with worn and lush patches, clover, dandelions and weeds in
-// sidewalk cracks, plus taller unmown grass on Green Hills' native rough and along the
-// railway and creek banks. Crops: corn and soybean rows in the fields outside town.
+// Blades: half-metre tufts of mown lawn, each a few upright cards whose blades are cut out in
+// the fragment shader. They stand thick around the player and thin out one by one, so there
+// is no ring where they stop, and take the colour of the very patch they stand on
+// (lawn-ground.js). Longer grass fringes sidewalks, drives, walls and tree trunks; clover,
+// dandelions and weeds in sidewalk cracks; and taller unmown grass on Green Hills' native
+// rough and along the railway and creek banks. Crops: corn and soybean rows outside town.
 // All of it bends in the weather wind and away from the player or their car, and
 // follows the season (veg-uniforms.js).
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
+import { GROUND_AMBIENT, GROUND_SUN, CROWN_SKY, NOISE_GLSL } from './terrain.js';
+import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
+import { weatherSurfaceLight } from './weather-light.js';
+import { LAWN_TONE_GLSL } from './lawn-ground.js';
+import { yardIndex } from './lawn-profiles.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { vegUniforms, VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { atlasCell, makeLeafDetailTexture } from './veg-tree-models.js';
-import { NOISE_GLSL } from './terrain.js';
 import { createThickets } from './veg-hedges.js';
 
-const STEP = 0.48, RADIUS = 20;
+// One tuft per STEP cell. Every tuft has its own reach, between NEAR and FAR metres from the
+// player, where it has sunk into the ground: all of them stand close by, none past FAR.
+const STEP = 0.48;
+const REACH = Object.freeze({ high: { near: 4.6, far: 13 }, medium: { near: 3, far: 8.4 } });
+const SINK = 2.4;
+// Height (m) from which grass may lean over a paving slab.
+const FRINGE = 0.075;
+// Street furniture with uncut grass round its foot: radius (m) of the foot.
+const POSTS = Object.freeze({ pole: 0.16, mailbox: 0.06, light: 0.12 });
+// Cell cache, a torus of SLOTS x SLOTS cells round the player: walking on only sows the new edge.
+const SLOTS = 64, FIELDS = 15;
 const MASK_MARGIN = 16;
 // grassType: 0 lawn, 0.71..1 unmown (scaled taller), -1 clover, -2 dandelion, -3 crack weed.
 export const GRASS = Object.freeze({ LAWN: 0, CLOVER: -1, DANDELION: -2, WEED: -3 });
+// Stands for the yard's dryness where a tuft grows on the golf course.
+const GOLF = -1;
 const VERGE_RAIL = 7.5, VERGE_WATER = 6;
 const CROP_RANGE = 72, CROP_SEGMENT = 4, CROP_ROW = 0.76;
 // A crop pixel counts only inside a real field: most of the cover pixels within FIELD_CORE
@@ -52,8 +71,8 @@ export function fieldCore(mask, w, h, r = FIELD_CORE, share = FIELD_SHARE, fallb
 
 // The lawn classes of one atlas pixel pair (see classify below), as bits for the compact copy on medium. Cover: blue
 // > 56 is a crop field; red > 132 with green < 124 is lawn. Finish: red <= 82 is unpaved; blue >= 100 is grass;
-// blue > 193 is a lawn island.
-const BIT_FIELD = 1, BIT_LAWN = 2, BIT_UNPAVED = 4, BIT_GRASS = 8, BIT_ISLAND = 16;
+// blue > 193 is a lawn island; black is land without a finish atlas.
+const BIT_FIELD = 1, BIT_LAWN = 2, BIT_UNPAVED = 4, BIT_GRASS = 8, BIT_ISLAND = 16, BIT_BLANK = 32;
 const DENSITY = new Uint8Array(32);
 for (let b = 0; b < 32; b++) {
   DENSITY[b] = b & BIT_FIELD ? (b & BIT_UNPAVED ? 3 : 0) : !(b & BIT_UNPAVED) || !(b & BIT_GRASS) ? 0 : b & BIT_ISLAND ? 2 : b & BIT_LAWN ? 1 : 0;
@@ -98,7 +117,7 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
       const f = pixels(finish.image);
       if (!bits) surface = f;
       else for (let i = 0, k = 0; i < bits.length; i++, k += 4) {
-        bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0);
+        bits[i] = (bits[i] & (BIT_FIELD | BIT_LAWN)) | (f[k] <= 82 ? BIT_UNPAVED : 0) | (f[k + 2] >= 100 ? BIT_GRASS : 0) | (f[k + 2] > 193 ? BIT_ISLAND : 0) | (f[k] || f[k + 2] ? 0 : BIT_BLANK);
       }
     }
   };
@@ -106,7 +125,7 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
     width, height,
     /**
      * Lawn density (0 none, 1 lawn, 2 lawn island, 3 crop field) and grass (1 where the finish atlas says unpaved
-     * grass) for the w x h window at column x, row z.
+     * grass, 2 where there is no finish atlas) for the w x h window at column x, row z.
      */
     classify(x, z, w, h, density, grass) {
       update();
@@ -114,13 +133,13 @@ export function atlasPixels(cover, finish, { compact = false } = {}) {
         if (bits) {
           for (let c = 0, k = (z + r) * width + x; c < w; c++, i++, k++) {
             const b = bits[k];
-            density[i] = DENSITY[b];
-            grass[i] = (b & BIT_UNPAVED) && (b & BIT_GRASS) ? 1 : 0;
+            density[i] = DENSITY[b & 31];
+            grass[i] = b & BIT_BLANK ? 2 : (b & BIT_UNPAVED) && (b & BIT_GRASS) ? 1 : 0;
           }
           continue;
         }
         for (let c = 0, p = ((z + r) * width + x) * 4; c < w; c++, i++, p += 4) {
-          grass[i] = surface[p] <= 82 && surface[p + 2] >= 100 ? 1 : 0;
+          grass[i] = surface[p] || surface[p + 2] ? (surface[p] <= 82 && surface[p + 2] >= 100 ? 1 : 0) : 2;
           // Crop fields (cover blue) are kept separately for the row crops.
           if (plants[p + 2] > 56) { if (surface[p] <= 82) density[i] = 3; continue; }
           if (surface[p] > 82 || surface[p + 2] < 100) continue;
@@ -153,8 +172,8 @@ export function lawnMask(atlas, { minX, minZ, maxX, maxZ }, margin = MASK_MARGIN
     const density = new Uint8Array(w * h), grass = new Uint8Array(w * h);
     atlas.classify(x, z, w, h, density, grass);
     // Mistaken field pixels in town go back to lawn where the surface atlas says grass.
-    fieldCore(density, w, h, FIELD_CORE, FIELD_SHARE, i => grass[i]);
-    area = { x, z, right: endX, bottom: endZ, width: w, density };
+    fieldCore(density, w, h, FIELD_CORE, FIELD_SHARE, i => grass[i] === 1);
+    area = { x, z, right: endX, bottom: endZ, width: w, density, grass };
   }
 
   function densityAt(x, z) {
@@ -163,7 +182,14 @@ export function lawnMask(atlas, { minX, minZ, maxX, maxZ }, margin = MASK_MARGIN
     return area.density[(r - area.z) * area.width + c - area.x];
   }
 
-  return { prepare, densityAt, invalidate() { area = null; } };
+  /** Not 0 where the finish atlas has unpaved grass or nothing, whatever the aerial shows above it (crowns, shade). */
+  function grassAt(x, z) {
+    const c = column(x), r = row(z);
+    if (!area || c < area.x || r < area.z || c >= area.right || r >= area.bottom) return 0;
+    return area.grass[(r - area.z) * area.width + c - area.x];
+  }
+
+  return { prepare, densityAt, grassAt, invalidate() { area = null; } };
 }
 
 // One pixel (RGBA bytes) of a world-aligned atlas image, read from a window around the queries.
@@ -195,55 +221,29 @@ function atlasReader(texture, { minX, minZ, maxX, maxZ }, reach = 96) {
   };
 }
 
+const CARDS = 9, CARD_FOOT = 0.6;
 function blades() {
-  const points = [], tones = [], parts = [];
-  // A bent central spray surrounded by lower blades on the outside of
-  // the tuft. The outer roots sit a little deeper for sloping lawns.
-  for (let i = 0; i < 9; i++) {
-    const tall = i < 3;
-    const a = i * 2.4, extent = .013 + .008 * (i % 4) + (tall ? 0 : .043);
-    const height = .043 + .017 * (i % 3) + (tall ? .021 : 0);
-    const x = Math.cos(a) * extent, z = Math.sin(a) * extent;
-    const width = tall ? .0065 + i * .0007 : .005;
-    const acrossX = -Math.sin(a) * width, acrossZ = Math.cos(a) * width;
-    const base = tall ? 0 : -.009;
-    const left = [x - acrossX, base, z - acrossZ];
-    const right = [x + acrossX, base, z + acrossZ];
-    const reach = tall ? 2.12 : 1.24 + .22 * Math.sin(i * 1.953);
-    const tip = [x * reach, height, z * reach];
-    if (tall) {
-      const shoulder = [x * 1.31 + 0.48 * acrossX, height * 0.63, z * 1.31 + 0.48 * acrossZ];
-      points.push(...left, ...right, ...shoulder, ...left, ...shoulder, ...tip);
-      tones.push(0.08, 0.22, 0.62, 0.08, 0.62, 0.82 + i * 0.07);
-    } else {
-      points.push(...left, ...right, ...tip);
-      tones.push(0.16, 0.26, 0.69 + (i % 3) * 0.09);
-    }
+  // Small upright cards scattered over a half-metre cell, each a clump of blades fanning out
+  // from its foot: one triangle standing on its point, CARD_FOOT of its height below the
+  // ground. And one level card for clover leaves and flower heads (folded away unless the
+  // tuft has them). Height 1 is the tuft's height.
+  // card: across, up, card seed, 0 blades or 1 level.
+  const points = [], cards = [];
+  for (let k = 0; k < CARDS; k++) {
+    const yaw = k * 1.94 + 0.3, side = k * 2.4, out = 0.24 * Math.sqrt((k + 0.3) / CARDS);
+    const x = Math.cos(side) * out, z = Math.sin(side) * out, half = 0.09 + 0.02 * (k % 3);
+    const dx = Math.cos(yaw) * half, dz = Math.sin(yaw) * half, lx = -Math.sin(yaw) * 0.02, lz = Math.cos(yaw) * 0.02;
+    points.push(x, -CARD_FOOT, z, x + dx + lx, 1, z + dz + lz, x - dx + lx, 1, z - dz + lz);
+    cards.push(0.5, -CARD_FOOT, k, 0, 1, 1, k, 0, 0, 1, k, 0);
   }
-  while (parts.length < tones.length) parts.push(0);
-  // Clover leaves (three round leaflets) and a flower head: collapsed unless the
-  // instance is clover, a dandelion or a weed.
-  for (let k = 0; k < 3; k++) {
-    const a = k * 2.094 + .4, r = .016;
-    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
-    const y = .022 + .004 * k;
-    for (const [dx, dz] of [[-.011, -.011], [.011, -.011], [.011, .011], [-.011, -.011], [.011, .011], [-.011, .011]]) {
-      points.push(cx + dx, y, cz + dz);
-      tones.push(0.55 + .1 * k);
-      parts.push(1);
-    }
-  }
-  // Flower head: a small double-sided disc on a stem at the top of the tuft.
-  const head = .072;
-  for (const [dx, dz] of [[-.009, 0], [.009, 0], [0, .009], [-.009, 0], [0, .009], [0, -.009], [.009, 0], [0, -.009], [0, .009]]) {
-    points.push(dx, head + (dx === 0 && dz === 0 ? .004 : 0), dz);
-    tones.push(1);
-    parts.push(2);
+  const level = [[-0.2, 0.92, -0.2], [0.2, 0.92, -0.2], [0.2, 0.92, 0.2], [-0.2, 0.92, 0.2]];
+  for (const k of [0, 1, 2, 0, 2, 3]) {
+    points.push(...level[k]);
+    cards.push(k === 1 || k === 2 ? 1 : 0, k > 1 ? 1 : 0, 0, 1);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('tone', new THREE.Float32BufferAttribute(tones, 1));
-  geometry.setAttribute('part', new THREE.Float32BufferAttribute(parts, 1));
+  geometry.setAttribute('card', new THREE.Float32BufferAttribute(cards, 4));
   return geometry;
 }
 
@@ -290,43 +290,71 @@ export function polylineDistance(pts, x, z) {
   return best;
 }
 
+const f1 = n => n.toFixed(3);
 const BLADE_VERTEX = /* glsl */ `
   uniform sampler2D shade;
   uniform vec4 bounds;
   uniform vec2 uGrassCenter;
+  uniform vec3 uSunColor, uAmbient;
   uniform float uNight, uCloud;
   uniform vec4 uVegPush;
-  attribute float tone, part;
-  attribute float grassType;
-  varying vec3 tint;
+  attribute vec4 card;
+  attribute vec4 aBlade; // type, yard dryness, reach, roll
+  varying vec3 vTint;
+  varying vec4 vCard;
+  varying vec4 vKind; // type, wild, roll, how far off (0 near .. 1)
   ${VEG_SEASON_GLSL}
   ${NOISE_GLSL}
+  // The crown map filters by the pixel's size; a tuft is lit as one spot of about its own.
+  #define fwidth(v) (0.0 * (v) + 0.2)
+  ${CANOPY_SHADOW_GLSL}
+  #undef fwidth
+  #ifdef MT_TURF_ATLAS
+  uniform sampler2D tLawn;
+  #endif
+  ${LAWN_TONE_GLSL}
   #ifdef STREET_LIGHTING
   ${HEADLIGHT_GLSL}
   ${STREET_LIGHT_GLSL}
   #endif
   void main() {
     vec3 root = instanceMatrix[3].xyz;
-    float wild = clamp(grassType, 0.0, 1.0);
-    float kind = grassType < -0.5 ? -grassType : 0.0;
-    float dist = length(cameraPosition.xz - root.xz);
-    float fade = 1.0 - smoothstep(mix(4.5, 7.1, wild), mix(8.6, 13.7, wild), dist);
-    float edge = 1.0 - smoothstep(6.35, 8.16, length(uGrassCenter - root.xz));
-    fade *= edge;
+    float wild = clamp(aBlade.x, 0.0, 1.0);
+    float kind = aBlade.x < -0.5 ? -aBlade.x : 0.0;
+    vKind = vec4(kind, wild, aBlade.w, (1.0 - wild) * smoothstep(3.5, 11.0, length(cameraPosition - root)));
+    vCard = card;
+    // Each tuft sinks into the ground at its own distance.
+    float stand = 1.0 - smoothstep(aBlade.z - ${f1(SINK)}, aBlade.z, length(uGrassCenter - root.xz));
     // Snow buries the lawn; dormant winter turf lies flatter.
     float season = uVegSeason.z;
-    fade *= 1.0 - smoothstep(0.25, 0.75, uVegSeason.w) * (1.0 - 0.6 * wild);
-    vec3 local = position;
-    // Clover leaves only on clover; flower heads on clover, dandelions and weeds.
-    float showLeaf = kind > 0.5 && kind < 1.5 ? 1.0 : 0.0;
+    stand *= 1.0 - smoothstep(0.25, 0.75, uVegSeason.w) * (1.0 - 0.6 * wild);
+    if (stand <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vTint = vec3(0.0); return; }
+    float clover = 0.0, thin = 0.0;
+    vec3 col;
+    if (wild > 0.0) {
+      vec3 nativeGreen = mix(vec3(0.198,0.244,0.083), vec3(0.405,0.342,0.142), aBlade.w);
+      col = 1.15 * mix(vec3(0.42,0.35,0.17), nativeGreen, season);
+    } else {
+      // The colour of the ground this tuft stands on.
+      col = mtLawnTone(mtWideField(root.xz), mtCloseField(root.xz), mtLotLevel(aBlade.y), clover, thin);
+      col = mix(mix(vec3(0.26,0.22,0.11), vec3(0.36,0.30,0.16), aBlade.w), col, season);
+      // Clover leaves only where the ground has its clover patch.
+      if (kind < 1.5) kind = step(0.2 + 0.6 * aBlade.w, clover);
+      if (aBlade.y < 0.0) col *= vec3(0.90, 0.96, 0.98); // the golf course's own rough
+      if (kind > 2.5) col *= vec3(0.55, 0.68, 0.6);
+      vKind.x = kind;
+      stand *= 1.0 - 0.75 * smoothstep(0.55, 0.95, thin);
+    }
     float phase = uVegSeason.x;
     float flowering = smoothstep(0.12, 0.3, phase) * (1.0 - smoothstep(1.6, 2.0, phase));
-    float showHead = (kind > 0.5 && kind < 2.5 ? 1.0 : 0.0) * flowering;
-    if (part > 1.5) local *= showHead;
-    else if (part > 0.5) local *= showLeaf;
-    else if (kind > 0.5 && kind < 1.5) local *= vec3(0.75, 0.55, 0.75);
-    local.y *= mix(0.72, 1.0, season);
-    vec4 p = instanceMatrix * vec4(local * fade, 1.0);
+    vec3 local = position;
+    if (card.w > 0.5) {
+      // Clover keeps its leaves; a dandelion only shows its head while it flowers.
+      if (kind < 0.5 || kind > 2.5) local *= 0.0;
+      else if (kind > 1.5) local *= vec3(0.22, 1.25, 0.22) * step(0.01, flowering);
+    } else if (kind > 0.5 && kind < 1.5) local.y *= 0.8;
+    local.y *= stand * mix(0.72, 1.0, season);
+    vec4 p = instanceMatrix * vec4(local, 1.0);
     // Bend: tips lean downwind in gusts and away from whoever walks or drives through.
     float h = max(0.0, p.y - root.y);
     float gust = vegGust(root.xz);
@@ -338,31 +366,87 @@ const BLADE_VERTEX = /* glsl */ `
     vec2 push = normalize(away + 1e-4) * near * uVegPush.w * 1.6;
     p.xz += (sway + push) * h * (1.0 + 1.2 * wild);
     p.y -= h * near * uVegPush.w * 0.45;
-    float light = texture2D(shade, (root.xz - bounds.xy) / bounds.zw).r;
-    light = mix(light, 0.70, uCloud * 0.68);
-    vec3 illumination = (0.13 + 0.85 * light) * mix(vec3(1.0), vec3(0.16,0.20,0.27), uNight);
+    // The ground's own light (terrain.js): sun through crowns and baked shade, and open sky.
+    float baked = 0.61 * (1.0 - cascadeNear(root));
+    float light = mix(1.0 - baked, 1.0, clamp((texture2D(shade, (root.xz - bounds.xy) / bounds.zw).r - 0.41) / 0.59, 0.0, 1.0));
+    float sun = mix(1.0, light, 0.67 * (1.0 - 0.63 * uCloud)) * mix(0.24 + 0.50 * uCloud, 1.0, canopySun(root));
+    vec3 illumination = uAmbient * mix(${CROWN_SKY.toFixed(2)}, 1.0, canopyLight(root)) + uSunColor * sun;
     #ifdef STREET_LIGHTING
-    if (fade > 0.0 && (uHeadlightCount > 0 || uStreetNight > 0.001)) {
+    if (uHeadlightCount > 0 || uStreetNight > 0.001) {
       vec3 up = vec3(0.0, 1.0, 0.0);
-      illumination += 0.84 * (streetLightAt(root, up) + headlightAt(root, up));
+      illumination += streetLightAt(root, up) + headlightAt(root, up);
     }
     #endif
-    float sunBleached = fract(instanceMatrix[0].x * 5.39 + instanceMatrix[2].x * 3.71);
-    // Lush and worn patches a few metres across, so the lawn is never one flat colour.
-    float lush = vnoise(root.xz * 0.29) * 0.65 + vnoise(root.xz * 1.1 + 4.0) * 0.35;
-    // Matches the photo-graded lawn below (mat-ground.js LAWN), a shade darker in the blades.
-    vec3 green = mix(vec3(0.17,0.225,0.062), vec3(0.25,0.255,0.078), sunBleached);
-    green = mix(green * vec3(1.18, 1.0, 0.82), green * vec3(0.78, 0.98, 0.8), smoothstep(0.3, 0.75, lush));
-    vec3 straw = mix(vec3(0.21,0.18,0.09), vec3(0.32,0.27,0.14), sunBleached);
-    vec3 lawn = mix(vec3(0.052,0.071,0.026), mix(straw, green, season), tone);
-    vec3 nativeGreen = mix(vec3(0.198,0.244,0.083), vec3(0.405,0.342,0.142), sunBleached);
-    vec3 native = mix(vec3(0.084,0.102,0.032), mix(vec3(0.42,0.35,0.17), nativeGreen, season), tone * tone);
-    vec3 col = mix(lawn, native, wild);
-    if (kind > 0.5 && kind < 1.5) col = part > 1.5 ? vec3(0.74, 0.72, 0.66) : mix(vec3(0.05,0.075,0.03), vec3(0.10,0.17,0.06), tone) * mix(0.6, 1.0, season);
-    else if (kind > 1.5 && kind < 2.5) col = part > 1.5 ? (phase > 1.2 ? vec3(0.7, 0.7, 0.66) : vec3(0.85, 0.62, 0.04)) : col * vec3(0.85, 1.05, 0.8);
-    else if (kind > 2.5) col = mix(vec3(0.06,0.08,0.03), vec3(0.17,0.22,0.07), tone) * mix(0.7, 1.0, season);
-    tint = col * illumination;
+    vTint = col * illumination;
+    // Mown grass is drawn where it stands on the screen, but at the depth of the lawn behind
+    // it: the frame's sun shadows and corner shading then treat it as lawn, not as little
+    // walls, and a drive or walk slab lying on the grass hides it. Only the edge of a
+    // fringe that hangs over the slab, and the weeds in its cracks, come above it.
+    if (wild == 0.0) {
+      // A fringe leans, and its cards on that side (blades() sets them there) lie on the slab.
+      vec2 lean = instanceMatrix[1].xz;
+      bool over = kind > 2.5 || dot(lean, lean) > 0.0 && sin(card.z * 2.4) < 0.0;
+      float surface = over ? 0.056 : 0.006;
+      p.xyz += (p.xyz - cameraPosition) * (local.y * instanceMatrix[1].y - surface) / max(0.4, cameraPosition.y - p.y);
+    }
     gl_Position = projectionMatrix * viewMatrix * p;
+  }`;
+
+const BLADE_FRAGMENT = /* glsl */ `
+  uniform vec4 uVegSeason;
+  varying vec3 vTint;
+  varying vec4 vCard;
+  varying vec4 vKind;
+  float bladeHash(float n) { return fract(sin(n * 12.9898 + vKind.z * 57.31) * 43758.5453); }
+  void main() {
+    vec3 col = vTint;
+    float up = vCard.y, wild = vKind.y;
+    // Blades across the card, fanning out from its foot.
+    float across = ((vCard.x - 0.5) * ${f1(1 + CARD_FOOT)} / max(up + ${f1(CARD_FOOT)}, 0.1) + 0.5) * 9.0;
+    float pixel = min(fwidth(across), 0.7);
+    if (vCard.w < 0.5) {
+      if (up < -0.12) discard; // a little deeper than the ground, for sloping lawns
+      // Three rows crossing each other. Every blade has its own place, height and shade, and
+      // some are missing.
+      float shade = -1.0, tip = 0.0, dry = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float row = float(k), turn = bladeHash(3.1 * row + 17.0 * vCard.z) - 0.5;
+        float s = across + 0.37 * row + (1.5 * row - 1.5 + turn) * up * up, id = floor(s);
+        float r = bladeHash(id + 37.0 * vCard.z + 311.0 * row), other = fract(r * 91.7);
+        if (id < 0.0 || id > 8.0 || other < 0.22) continue;
+        float top = 0.35 + 0.65 * fract(r * 17.3), v = up / top;
+        float x = fract(s) - 0.5 - 0.5 * (fract(r * 43.1) - 0.5);
+        float wide = mix(0.09 + 0.05 * other, 0.19, wild) * (1.0 - v * v) + 0.20 * pixel;
+        if (v < 1.0 && abs(x) < wide) { shade = mix(0.58, 0.80, wild) + mix(0.72, 0.36, wild) * r; tip = v; dry = step(0.90, fract(r * 7.7)); }
+      }
+      if (shade < 0.0) discard;
+      // Farther off the lawn below shows no single blades either: these even out with it.
+      col *= mix(shade * mix(mix(0.60, 0.30, wild), mix(1.18, 1.24, wild), smoothstep(0.0, 0.85, up)), 1.0, 0.8 * vKind.w);
+      // Cut ends are pale; a few stems have dried.
+      col *= mix(vec3(1.0), vec3(1.10, 1.03, 0.90), smoothstep(0.45, 1.0, tip));
+      col = mix(col, dot(col, vec3(0.3, 0.6, 0.1)) * vec3(1.42, 1.16, 0.62), dry * 0.7);
+    } else {
+      vec2 q = vCard.xy;
+      if (vKind.x < 1.5) {
+        // Clover: round leaflets in threes, and here and there a white head.
+        vec2 g = q * 7.0, o = fract(g) - 0.5;
+        float r = bladeHash(floor(g.x) + 9.0 * floor(g.y));
+        o += 0.24 * (vec2(fract(r * 31.0), fract(r * 77.0)) - 0.5);
+        float a = atan(o.y, o.x) + r * 6.28;
+        float leaf = 0.24 + 0.13 * abs(cos(1.5 * a));
+        float d = length(o);
+        if (d > leaf || r < 0.22) discard;
+        bool head = r > 0.955 && d < 0.14 && uVegSeason.x > 0.2 && uVegSeason.x < 1.9;
+        col = head ? vTint.ggg * vec3(1.75, 1.75, 1.5) : col * (0.72 + 0.5 * r) * mix(0.75, 1.1, d / leaf);
+      } else {
+        float d = length(q - 0.5) * 2.0;
+        if (d > 0.42) discard;
+        col = uVegSeason.x > 1.2 ? vTint.ggg * vec3(2.6, 2.6, 2.5) : vTint.ggg * vec3(3.1, 2.3, 0.16);
+        col *= 1.05 - 0.5 * d;
+      }
+    }
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
   }`;
 
 const CROP_VERTEX = /* glsl */ `
@@ -493,7 +577,12 @@ function cropGeometry() {
   return g;
 }
 
-export function createLawnBlades(world, tex, { compactAtlas = false } = {}) {
+/**
+ * `streetItems`: the planned street furniture (streetkit.js planStreets, a map of lists); grass
+ * grows long round its poles and mailboxes, as it does round trunks and along walls.
+ */
+export function createLawnBlades(world, tex, { compactAtlas = false, tier = compactAtlas ? 'medium' : 'high', streetItems = null } = {}) {
+  const reach = REACH[tier]; // how far the blades stand, whichever copy of the atlas is read
   // One read of each atlas for both density windows.
   const atlas = tex.cover?.image && tex.finish?.image && typeof document !== 'undefined'
     ? atlasPixels(tex.cover, tex.finish, { compact: compactAtlas }) : null;
@@ -522,22 +611,23 @@ export function createLawnBlades(world, tex, { compactAtlas = false } = {}) {
   const veg = vegUniforms();
   const common = { shade: { value: tex.shade }, bounds: { value: new THREE.Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
     uNight: { value: 0 }, uCloud: { value: 0 }, ...tex.weatherUniforms, ...veg };
+  const radius = Math.ceil(reach.far / STEP) + 1;
+  // The blades stand in the ground's light, through any weather.
+  const light = { uSunColor: { value: new THREE.Color(...GROUND_SUN) }, uAmbient: { value: new THREE.Color(...GROUND_AMBIENT) } };
+  const setLight = weatherSurfaceLight(light);
   const material = new THREE.ShaderMaterial({
-    defines: tex.weatherUniforms?.uStreetNight ? { STREET_LIGHTING: 1 } : {},
-    uniforms: { ...common, uGrassCenter: { value: center } },
-    vertexShader: BLADE_VERTEX,
-    fragmentShader: `
-      varying vec3 tint;
-      void main() {
-        gl_FragColor = vec4(tint, 1.0);
-        #include <colorspace_fragment>
-      }`,
-    side: THREE.DoubleSide,
+    defines: { ...(tex.weatherUniforms?.uStreetNight ? { STREET_LIGHTING: 1 } : {}), ...(tex.canopyShadows ? { CANOPY_SHADOWS: 1 } : {}),
+      ...(tex.lawn ? { MT_TURF_ATLAS: 1 } : {}) },
+    uniforms: { ...common, ...light, ...tex.canopyShadows?.uniforms,
+      uOutdoorCloud: tex.canopyShadows?.uniforms?.uOutdoorCloud ?? common.uCloud,
+      tLawn: { value: tex.lawn ?? null }, uGrassCenter: { value: center } },
+    vertexShader: BLADE_VERTEX, fragmentShader: BLADE_FRAGMENT, side: THREE.DoubleSide,
   });
-  const capacity = (RADIUS * 2 + 1) ** 2;
-  const grassType = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+  // Room for every cell within NEAR, the thinning ring beyond it and all the fringes.
+  const capacity = Math.ceil(Math.PI * reach.far * reach.far / (STEP * STEP) * 0.9);
+  const aBlade = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
   const geometry = blades();
-  geometry.setAttribute('grassType', grassType);
+  geometry.setAttribute('aBlade', aBlade);
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = 'Nearby lawn blades';
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -581,14 +671,14 @@ export function createLawnBlades(world, tex, { compactAtlas = false } = {}) {
   if (tall) group.add(tall.mesh);
   if (thickets) group.add(thickets.mesh);
 
-  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
   const rails = (world.course.railway ?? []).filter(l => Array.isArray(l?.pts) && l.pts.length >= 2).map(l => l.pts);
   const waters = (world.course.water ?? []).map(w => w?.poly ?? w).filter(p => Array.isArray(p) && p.length > 2).map(p => [...p, p[0]]);
   const bbox = (pts) => pts.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
   const railBoxes = rails.map(bbox), waterBoxes = waters.map(bbox);
   let coverVersion = tex.cover?.version, finishVersion = tex.finish?.version;
   let oldX, oldZ, cropX = Infinity, cropZ = Infinity;
-  let lastSeason = -1;
+  let lastSeason = -1, litCloud = 0, litNight = 0, litTwilight = 0;
   let lastTime = 0, lastX = NaN, lastZ = NaN, pushSpeed = 0;
 
   function nativeRough(x, z) {
@@ -627,76 +717,158 @@ export function createLawnBlades(world, tex, { compactAtlas = false } = {}) {
     return 0;
   }
 
+  const homes = yardIndex(world), yard = { home: 0, wall: 0, dry: 0 };
+  // Sown cells: which cell a slot holds, and type (NaN: nothing grows), x, y, z, the long
+  // axis of the tuft and its depth against it, height, dryness, reach, roll, the ground's
+  // slope to the east and south, so the cards follow a bank, and how far it leans that way.
+  const cellI = new Int32Array(SLOTS * SLOTS).fill(0x7fffffff), cellJ = new Int32Array(SLOTS * SLOTS);
+  const cells = new Float32Array(SLOTS * SLOTS * FIELDS);
+  // What a mower goes round: x, z and radius of tree trunks and posts near the player.
+  const trunks = [], posts = [];
+  for (const items of streetItems?.values() ?? []) {
+    for (const it of items) if (POSTS[it?.type]) posts.push(it.x, it.z, POSTS[it.type]);
+  }
+  let trunksX = Infinity, trunksZ = Infinity;
+  const paved = (x, z) => { const s = world.streetSurfaceAt(x, z); return s === SURFACE.PATH || s === SURFACE.ROAD ? 1 : 0; };
+
+  /** Sow one cell: what grows there and how it stands. The caller has prepared the lists around it. */
+  function sow(i, j, slot, lines) {
+    const at = slot * FIELDS;
+    cellI[slot] = i; cellJ[slot] = j;
+    cells[at] = NaN;
+    const rotation = hash(i, j), jitter = hash(j, ~i), roll = hash(i * 5 + 1, j * 3 + 2);
+    let px = (i + 0.09 + 0.82 * rotation) * STEP, pz = (j + 0.09 + 0.82 * jitter) * STEP;
+    let wild = 0;
+    // Use the same wind-bent stems as native rough. The surface
+    // check below cuts the clumps around foundations and walks.
+    for (let k=0;k<_unmown.length;k++) {
+      const box = _unmown[k];
+      if (px>box[0] && px<box[2] && pz>box[1] && pz<box[3]) {
+        const patch = tuftPatch(px,pz);
+        if (jitter < .39+.59*patch) wild = .71+.29*patch;
+      }
+    }
+    if (!wild && nativeRough(px, pz)) {
+      const patch = tuftPatch(px, pz);
+      if (jitter < 0.10 + 0.57 * patch * patch) wild = 0.71 + 0.29 * patch;
+    }
+    let density = wild ? 0 : lawn?.densityAt(px, pz) ?? 0;
+    const field = density === 3;
+    if (field) density = 0;
+    const surface = world.streetSurfaceAt(px, pz);
+    let type = GRASS.LAWN, size = 0.65 + 0.69 * jitter;
+    if (!wild && !density && surface === SURFACE.ROUGH && lines.length) {
+      const v = verge(lines, px, pz);
+      const patch = tuftPatch(px, pz);
+      if (v > 0 && jitter < 0.3 + 0.6 * v * (0.4 + 0.6 * patch)) wild = 0.75 + 0.25 * patch;
+    }
+    let tended = density > 0;
+    for (let k = 0; k < _nearbyLawns.length && !tended; k++) {
+      const box = _nearbyLawns[k];
+      tended = px > box[0] && px < box[2] && pz > box[1] && pz < box[3];
+    }
+    // Tuft axes (m per half-metre card) and height (m).
+    let ax = Math.cos(rotation * Math.PI * 2), az = Math.sin(rotation * Math.PI * 2), wide = 1, deep = 1, tall, leanX = 0, leanZ = 0;
+    let far = reach.near + SINK * 0.5 + (reach.far - reach.near - SINK * 0.5) * roll;
+    yard.dry = 0;
+    if (wild) {
+      if (surface !== SURFACE.ROUGH) return;
+      wide = deep = 0.7 + 0.45 * rotation; tall = 0.095 * (2.4 + 4.65 * rotation);
+    } else if (surface === SURFACE.PATH) {
+      // A few weeds where the sidewalk slabs and driveway cracks meet.
+      if (jitter > 0.016 || !tended && hash(i * 3, j * 5) > 0.5) return;
+      type = GRASS.WEED; wide = deep = 0.16 + 5 * jitter; tall = 0.075 + 2 * jitter;
+    } else {
+      if (surface !== SURFACE.ROUGH && !(density === 2 && surface === SURFACE.ROAD)) return;
+      homes.at(px, pz, yard);
+      // A home's yard is lawn wherever the ground is grass, also under the crowns that hide it from the air.
+      if (!tended && (field || yard.home >= 18 || !lawn?.grassAt(px, pz))) return;
+      const plant = lawnPlant(px, pz, jitter);
+      if (!plant) return;
+      type = plant.type; size = plant.scale;
+      if (yard.home > 15 && world.inProperty?.(px, pz)) { yard.dry = GOLF; far = Math.min(far, 6); }
+      tall = (0.034 + 0.018 * size) * (roll < 0.05 ? 1.25 : 1);
+      // The mower and trimmer miss the grass along paving, against walls and around trunks.
+      const e = 0.34;
+      let gx = paved(px + e, pz) - paved(px - e, pz), gz = paved(px, pz + e) - paved(px, pz - e);
+      if (gx || gz) {
+        const g = 1 / Math.hypot(gx, gz);
+        gx *= g; gz *= g;
+        let lo = 0, hi = e * 1.45;
+        if (paved(px + gx * hi, pz + gz * hi)) {
+          for (let k = 0; k < 4; k++) { const m = (lo + hi) / 2; if (paved(px + gx * m, pz + gz * m)) hi = m; else lo = m; }
+          px += gx * (lo - 0.05 * roll); pz += gz * (lo - 0.05 * roll);
+          ax = -gz; az = gx; wide = 1.12; deep = 0.3;
+          tall = FRINGE + 0.035 * jitter * jitter;
+          // It lies over the edge of the slab, here more than there.
+          leanX = gx * (0.1 + 0.6 * rotation); leanZ = gz * (0.1 + 0.6 * rotation);
+          far = reach.far; type = GRASS.LAWN;
+        }
+      } else if (yard.wall < 0.42 && rotation < 0.8) tall = FRINGE * 0.9 + 0.08 * jitter;
+      else for (let k = 0; k < trunks.length; k += 3) {
+        const d = Math.hypot(px - trunks[k], pz - trunks[k + 1]);
+        if (d < trunks[k + 2] + 0.34 && d > trunks[k + 2]) { tall = FRINGE * 0.9 + 0.07 * jitter; break; }
+      }
+    }
+    cells[at] = wild || type;
+    const y = world.heightAt(px, pz);
+    cells[at + 1] = px; cells[at + 2] = y - 0.004; cells[at + 3] = pz;
+    cells[at + 4] = ax * wide; cells[at + 5] = az * wide; cells[at + 6] = deep / wide; cells[at + 7] = tall;
+    cells[at + 8] = yard.dry; cells[at + 9] = wild ? Math.max(far, reach.near + 2) : far; cells[at + 10] = roll;
+    cells[at + 11] = (world.heightAt(px + 0.3, pz) - y) / 0.3; cells[at + 12] = (world.heightAt(px, pz + 0.3) - y) / 0.3;
+    cells[at + 13] = leanX; cells[at + 14] = leanZ;
+  }
+
   function placeBlades(x, z) {
-    const cx = 4 * Math.round(x / (4 * STEP)), cz = 4 * Math.round(z / (4 * STEP));
+    const cx = 2 * Math.round(x / (2 * STEP)), cz = 2 * Math.round(z / (2 * STEP));
     if (cx === oldX && cz === oldZ) return;
+    if (oldX === Infinity) cellI.fill(0x7fffffff); // the maps changed: sow everything again
     oldX = cx; oldZ = cz;
-    lawn?.prepare((cx - RADIUS) * STEP, (cz - RADIUS) * STEP, (cx + RADIUS + 1) * STEP, (cz + RADIUS + 1) * STEP);
+    lawn?.prepare((cx - radius) * STEP, (cz - radius) * STEP, (cx + radius + 1) * STEP, (cz + radius + 1) * STEP);
+    const near = reach.far + 3;
     _nearbyLawns.length = 0;
     for (let i = 0; i < lawns.length; i++) {
       const box = lawns[i];
-      if (x > box[0] - 11 && x < box[2] + 11 && z > box[1] - 11 && z < box[3] + 11) _nearbyLawns.push(box);
+      if (x > box[0] - near && x < box[2] + near && z > box[1] - near && z < box[3] + near) _nearbyLawns.push(box);
     }
-    const nearby = _nearbyLawns;
     _unmown.length = 0;
     for (const box of unmown) {
-      if (x > box[0]-11 && x < box[2]+11 && z > box[1]-11 && z < box[3]+11) _unmown.push(box);
+      if (x > box[0]-near && x < box[2]+near && z > box[1]-near && z < box[3]+near) _unmown.push(box);
     }
-    const lines = vergeLines(x, z, RADIUS * STEP + VERGE_RAIL);
+    if ((x - trunksX) ** 2 + (z - trunksZ) ** 2 > 36) {
+      trunksX = x; trunksZ = z; trunks.length = 0;
+      for (const n of world.treesNear?.(x, z, near + 7) ?? []) trunks.push(world.trees[n * 5], world.trees[n * 5 + 1], 0.22);
+      for (let k = 0; k < posts.length; k += 3) {
+        if (Math.abs(posts[k] - x) < near + 7 && Math.abs(posts[k + 1] - z) < near + 7) trunks.push(posts[k], posts[k + 1], posts[k + 2]);
+      }
+    }
+    const lines = vergeLines(x, z, near + VERGE_RAIL);
+    const matrices = mesh.instanceMatrix.array, traits = aBlade.array;
     let count = 0;
-    for (let j = cz - RADIUS; j <= cz + RADIUS; j++) {
-      for (let i = cx - RADIUS; i <= cx + RADIUS; i++) {
-        const rotation = hash(i, j), jitter = hash(j, ~i);
-        const px = (i + 0.09 + 0.82 * rotation) * STEP, pz = (j + 0.09 + 0.82 * jitter) * STEP;
-        let wild = 0;
-        // Use the same wind-bent stems as native rough. The surface
-        // check below cuts the clumps around foundations and walks.
-        for (let k=0;k<_unmown.length;k++) {
-          const box = _unmown[k];
-          if (px>box[0] && px<box[2] && pz>box[1] && pz<box[3]) {
-            const patch = tuftPatch(px,pz);
-            if (jitter < .39+.59*patch) wild = .71+.29*patch;
-          }
-        }
-        if (!wild && nativeRough(px, pz)) {
-          const patch = tuftPatch(px, pz);
-          if (jitter < 0.10 + 0.57 * patch * patch) wild = 0.71 + 0.29 * patch;
-        }
-        let density = wild ? 0 : lawn?.densityAt(px, pz) ?? 0;
-        if (density === 3) density = 0;
-        const surface = world.streetSurfaceAt(px, pz);
-        let type = GRASS.LAWN, size = 0.65 + 0.69 * jitter;
-        if (!wild && !density && surface === SURFACE.ROUGH && lines.length) {
-          const v = verge(lines, px, pz);
-          const patch = tuftPatch(px, pz);
-          if (v > 0 && jitter < 0.3 + 0.6 * v * (0.4 + 0.6 * patch)) wild = 0.75 + 0.25 * patch;
-        }
-        if (!wild && surface === SURFACE.PATH) {
-          // A few weeds where the sidewalk slabs and driveway cracks meet.
-          if (jitter > 0.03 || !density && !nearby.length && hash(i * 3, j * 5) > 0.5) continue;
-          type = GRASS.WEED; size = 0.8 + 6 * jitter;
-        } else {
-          if (!wild && !density && !nearby.some(([l, t, r, b]) => px > l && px < r && pz > t && pz < b)) continue;
-          if (surface !== SURFACE.ROUGH && !(density === 2 && surface === SURFACE.ROAD)) continue;
-          if (!wild) {
-            const plant = lawnPlant(px, pz, jitter);
-            if (!plant) continue;
-            type = plant.type; size = plant.scale;
-          }
-        }
-        matrix.makeRotationY(rotation * Math.PI * 2);
-        if (wild) scale.set(1.55 + 0.95 * rotation, 2.4 + 4.65 * rotation, 1.55 + 0.95 * rotation);
-        else if (type === GRASS.WEED) scale.set(size, size * 1.3, size);
-        else scale.setScalar(size);
-        matrix.scale(scale);
-        matrix.setPosition(px, world.heightAt(px, pz) - 0.006, pz);
-        grassType.setX(count, wild || type);
-        mesh.setMatrixAt(count++, matrix);
+    for (let dj = -radius; dj <= radius; dj++) {
+      for (let di = -radius; di <= radius; di++) {
+        const away = Math.sqrt(di * di + dj * dj) * STEP - 1.1; // the tuft may stand in the near corner, the player off centre
+        if (away > reach.far) continue;
+        const i = cx + di, j = cz + dj, slot = (i & (SLOTS - 1)) + (j & (SLOTS - 1)) * SLOTS;
+        if (cellI[slot] !== i || cellJ[slot] !== j) sow(i, j, slot, lines);
+        const at = slot * FIELDS, type = cells[at];
+        if (type !== type || away > cells[at + 9] || count === capacity) continue;
+        const ax = cells[at + 4], az = cells[at + 5], deep = cells[at + 6], sx = cells[at + 11], sz = cells[at + 12], m = count * 16, b = count * 4;
+        matrices[m] = ax; matrices[m + 1] = ax * sx + az * sz; matrices[m + 2] = az; matrices[m + 3] = 0;
+        const tall = cells[at + 7];
+        matrices[m + 4] = cells[at + 13] * tall; matrices[m + 5] = tall; matrices[m + 6] = cells[at + 14] * tall; matrices[m + 7] = 0;
+        matrices[m + 8] = -az * deep; matrices[m + 9] = (ax * sz - az * sx) * deep; matrices[m + 10] = ax * deep; matrices[m + 11] = 0;
+        matrices[m + 12] = cells[at + 1]; matrices[m + 13] = cells[at + 2]; matrices[m + 14] = cells[at + 3]; matrices[m + 15] = 1;
+        traits[b] = type; traits[b + 1] = cells[at + 8]; traits[b + 2] = cells[at + 9]; traits[b + 3] = cells[at + 10];
+        count++;
       }
     }
     mesh.count = count;
-    mesh.instanceMatrix.needsUpdate = true;
-    grassType.needsUpdate = true;
+    for (const attribute of [mesh.instanceMatrix, aBlade]) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, Math.max(1, count) * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
   }
 
   // Crop rows within CROP_RANGE. Rows run with the field: east-west or north-south per
@@ -773,6 +945,8 @@ export function createLawnBlades(world, tex, { compactAtlas = false } = {}) {
     tall?.update(x, z, eyeHeight);
     thickets?.update(x, z, eyeHeight);
     if (!mesh.visible) return;
+    const cloud = common.uCloud.value, night = common.uNight.value, twilight = common.uTwilight?.value ?? 0;
+    if (cloud !== litCloud || night !== litNight || twilight !== litTwilight) setLight(litCloud = cloud, litNight = night, litTwilight = twilight);
     center.set(x, z);
     placeBlades(x, z);
   }

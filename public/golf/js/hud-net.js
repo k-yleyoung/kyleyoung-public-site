@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { WORLD_STATUS } from './roam-net.js';
 import { COUNTRY_CLUB, golfCourse, teeSet } from './golf-courses.js';
 import { SocialView } from './social-view.js';
+import { TogetherView } from './together-view.js';
 
 const TAG_RANGE = 70; // metres
+const TAG_NEAR = 7; // m from the camera
 const CLUB_NAME = 'Chillicothe Country Club';
 
 function h(tag, attrs = {}, ...children) {
@@ -56,27 +58,32 @@ export class NameTags {
     return sprite;
   }
 
-  /** @param {{id: string, name: string, color: string, x: number, y: number, z: number}[]} list @param {{x: number, z: number}} [me] */
-  update(list, me = null) {
-    const seen = new Set();
+  /**
+   * @param {{id: string, name: string, color: string, x: number, y: number, z: number}[]} list
+   * @param {{x: number, z: number}} [me]
+   * @param {{x: number, y: number, z: number}} [eye] the camera: a tag close to it stays as small as one at TAG_NEAR
+   */
+  update(list, me = null, eye = null) {
+    const pass = this.pass = (this.pass ?? 0) + 1;
     for (const t of list) {
-      seen.add(t.id);
       let e = this.tags.get(t.id);
       if (me && Math.hypot(t.x - me.x, t.z - me.z) >= TAG_RANGE) {
-        if (e) e.sprite.visible = false;
+        if (e) { e.sprite.visible = false; e.pass = pass; }
         continue;
       }
-      const key = `${t.id}|${t.name}|${t.color}`;
-      if (e && e.key !== key) { this.drop(t.id); e = null; }
+      if (e && (e.name !== t.name || e.color !== t.color)) { this.drop(t.id); e = null; }
       if (!e) {
-        e = { key, sprite: this.make(t.name, t.color) };
+        e = { name: t.name, color: t.color, sprite: this.make(t.name, t.color) };
         this.tags.set(t.id, e);
         this.group.add(e.sprite);
       }
       e.sprite.position.set(t.x, t.y, t.z);
+      const size = eye ? Math.min(1, Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) / TAG_NEAR) : 1;
+      e.sprite.scale.set(1.9 * size, 0.475 * size, 1);
       e.sprite.visible = true;
+      e.pass = pass;
     }
-    for (const id of [...this.tags.keys()]) if (!seen.has(id)) this.drop(id);
+    for (const [id, e] of this.tags) if (e.pass !== pass) this.drop(id);
   }
 
   drop(id) {
@@ -93,9 +100,10 @@ export class NameTags {
 export class NetHud {
   /**
    * @param {HTMLElement} root
-   * @param {{net: import('./roam-net.js').RoamNet, link: import('./roam-net.js').NetLink, roam: object}} deps
+   * @param {{net: import('./roam-net.js').RoamNet, link: import('./roam-net.js').NetLink, roam: object,
+   *   together?: import('./together.js').Together}} deps
    */
-  constructor(root, { net, link, roam }) {
+  constructor(root, { net, link, roam, together = null }) {
     Object.assign(this, { net, link, roam });
     this.open = false;
     this.tab = 'people';
@@ -135,8 +143,21 @@ export class NetHud {
       if (!net.allowInvites && net.invites.state.kind === 'in') net.declineInvite();
     });
     this.invitePreference = h('label', { class: 'nh-check' }, invitations, 'Allow golf invitations');
-    this.people = h('section', { 'aria-label': 'People in the city' }, this.roundChoice, this.list, this.hint, this.inviteError,
-      this.invitePreference, h('p', { class: 'cta-links' }, h('a', { href: '/cta', target: '_blank', rel: 'noopener', text: 'Shared city link' })));
+    this.together = together;
+    this.view = together && new TogetherView(h, together);
+    if (this.view) {
+      together.view = this.view;
+      this.view.onclose = () => this.toggle(false);
+    }
+    this.meetLink = h('button', { class: 'btn small', type: 'button', text: 'Invite a friend', hidden: true, onclick: () => this.shareLink() });
+    this.meetNote = h('p', { class: 'nh-social-notice', role: 'status' });
+    this.shareMark = h('button', { class: 'btn small', type: 'button', text: 'Show my waypoint to the crew', hidden: true, onclick: () => {
+      this.meetNote.textContent = together.shareMark() ? 'Your crew can see it on their maps.' : 'Set a waypoint on the map first.';
+    } });
+    this.people = h('section', { 'aria-label': 'People in the city' }, this.list, this.hint,
+      h('div', { class: 'nh-cardrow' }, this.meetLink, this.shareMark), this.meetNote,
+      ...(this.view ? this.view.section() : []), this.roundChoice, this.inviteError, this.invitePreference,
+      h('p', { class: 'cta-links' }, h('a', { href: '/cta', target: '_blank', rel: 'noopener', text: 'Shared city link' })));
     this.social = new SocialView(h, () => this.render());
     this.tabs = new Map([
       ['people', 'People'], ['messages', 'Messages'], ['crew', 'Crew'],
@@ -151,8 +172,8 @@ export class NetHud {
     this.panel = h('div', { class: 'nh-panel', id: 'nh-panel', hidden: true, role: 'dialog', 'aria-label': 'Players in Chillicothe' },
       h('div', { class: 'nh-head' }, this.title, this.close), this.status, this.nav, this.people, this.social.messages, this.social.crew);
     this.card = h('div', { class: 'nh-card', hidden: true, role: 'alertdialog', 'aria-label': 'Golf invitation', 'aria-live': 'assertive' });
-    this.el = h('div', { class: 'nh' }, this.button, this.card, this.panel);
-    root.append(this.el);
+    this.el = h('div', { class: 'nh' }, this.button, this.card, ...(this.view ? [this.view.card] : []), this.panel);
+    root.append(this.el, ...(this.view ? [this.view.emotes, this.view.chip, this.view.count] : []));
     net.onChange(() => this.render());
     roam.on('golf-start', () => {
       if (this.open) this.toggle(false);
@@ -169,7 +190,7 @@ export class NetHud {
       e.preventDefault();
       this.toggle();
     });
-    setInterval(() => { if (this.open || !this.card.hidden) this.render(); else this.renderButton(); }, 500);
+    setInterval(() => { if (this.open || !this.card.hidden) this.render(); else { this.renderButton(); this.view?.render(); } }, 500);
     this.render();
   }
 
@@ -196,6 +217,20 @@ export class NetHud {
       this.fromTee = false;
       this.render();
       if (!this.overlayOpen) this.roam.input?.surface?.focus({ preventScroll: true });
+    }
+  }
+
+  /** Give a friend a link that starts them next to me: the phone's own share sheet, or the clipboard. */
+  async shareLink() {
+    const url = this.together?.meetLink();
+    if (!url) return;
+    const say = (text) => { this.meetNote.textContent = text; };
+    try {
+      if (this.roam.touch && navigator.share) { await navigator.share({ title: 'CTA · Chillicothe', url }); say(''); return; }
+      await navigator.clipboard.writeText(url);
+      say('Link copied. It works while you’re in the city.');
+    } catch (err) {
+      if (err?.name !== 'AbortError') say(url);
     }
   }
 
@@ -231,6 +266,7 @@ export class NetHud {
     const tab = this.open && this.supportsSocial ? this.tab : null;
     this.social.update(model, tab, this.net.online);
     this.renderCard();
+    this.view?.render();
     if (hadPanelFocus && (!focused.isConnected || focused.closest('[hidden]'))) this.close.focus({ preventScroll: true });
   }
 
@@ -283,6 +319,9 @@ export class NetHud {
     if (this.people.hidden) return;
     const players = net.players();
     this.renderPlayers(players);
+    this.view?.renderSection();
+    this.meetLink.hidden = !net.online || !this.together?.meetLink();
+    this.shareMark.hidden = !this.together?.canMark;
     this.roundChoice.hidden = this.golf || !net.online;
     this.roundChoice.disabled = net.invites.state.kind !== 'idle';
     this.invitePreference.hidden = this.golf;
@@ -307,6 +346,9 @@ export class NetHud {
       if (p.me) meta.push('you');
       if (p.host) meta.push('host');
       if (p.golfing) meta.push('golfing');
+      const blocked = !p.me && !!p.socialId && this.net.social?.isBlocked?.(p.socialId) === true;
+      if (blocked) meta.push('blocked');
+      else if (!p.me && this.net.social?.crew?.members.includes(p.socialId)) meta.push('crew');
       if (!p.connected) meta.push('away');
       else if (!p.me && p.distance != null) meta.push(`${Math.round(p.distance)} m`);
       const color = /^#[0-9a-f]{6}$/i.test(p.color ?? '') ? p.color : '#ccc';
@@ -332,8 +374,14 @@ export class NetHud {
           atlas.open();
           atlas.focusPlayer(p.id, true);
         } });
-        const actions = h('div', { class: 'nh-row-actions' }, message, find, invite);
-        entry = { row: h('li', { class: 'nh-row' }, swatch, name, note, actions), swatch, name, note, find, invite, message, actions };
+        const route = h('button', { class: 'btn small', type: 'button', text: 'Go to', onclick: () => {
+          if (this.together?.goTo(p.id)) this.toggle(false);
+        } });
+        const block = h('button', { class: 'btn small nh-quiet', type: 'button', text: 'Block', onclick: () => {
+          this.net.social.setBlocked(entry.socialId, !this.net.social.isBlocked(entry.socialId));
+        } });
+        const actions = h('div', { class: 'nh-row-actions' }, message, route, find, invite, block);
+        entry = { row: h('li', { class: 'nh-row' }, swatch, name, note, actions), swatch, name, note, find, route, invite, message, block, actions };
         this.rows.set(p.id, entry);
       }
       if (entry.color !== color) { entry.swatch.style.backgroundColor = color; entry.color = color; }
@@ -344,10 +392,14 @@ export class NetHud {
       const description = meta.join(' · ');
       if (entry.note.textContent !== description) entry.note.textContent = description;
       entry.socialId = p.socialId;
-      entry.message.hidden = !this.supportsSocial || !this.net.online || p.me || !p.connected || !p.socialId;
-      entry.invite.hidden = this.golf || !p.invitable;
+      entry.message.hidden = !this.supportsSocial || !this.net.online || p.me || !p.connected || !p.socialId || blocked;
+      entry.invite.hidden = this.golf || !p.invitable || blocked;
+      entry.block.hidden = !this.supportsSocial || p.me || !p.socialId;
+      const blockText = blocked ? 'Unblock' : 'Block';
+      if (entry.block.textContent !== blockText) entry.block.textContent = blockText;
       entry.find.hidden = this.golf || !this.net.online || p.me || !p.connected || !p.mappable || !this.roam.town?.atlas;
-      entry.actions.hidden = entry.find.hidden && entry.invite.hidden && entry.message.hidden;
+      entry.route.hidden = entry.find.hidden || !this.together;
+      entry.actions.hidden = entry.find.hidden && entry.invite.hidden && entry.message.hidden && entry.block.hidden;
       const before = this.list.children[index] ?? null;
       if (entry.row !== before) this.list.insertBefore(entry.row, before);
     }

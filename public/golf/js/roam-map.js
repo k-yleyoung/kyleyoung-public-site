@@ -1,4 +1,4 @@
-// Free-roam atlas. Draw the georeferenced background once, then rotate and label the local view.
+// Free-roam atlas. Draw the georeferenced background once, then copy, turn and label the local view.
 import { CIVIC_MAP } from './civic-data.js';
 import { fieldRing, hasChillicotheCivicMap, trackLoop } from './civic-geometry.js';
 import { museumCampusWalks } from './museum-campus.js';
@@ -271,27 +271,70 @@ export function collectMapLabels(course) {
 }
 
 /** Reserve the player and compass, then fit near points and direction rings without overlaps. */
-export function layoutMapMarks(marks, x, z, yaw, R, k) {
-  const north = mapPoint(0, -1, yaw, R - 11, R);
-  const occupied = [[R, R, 10], [...north, 9]];
+export function layoutMapMarks(marks, x, z, yaw, R, k, box = null) {
+  // The radar is a rounded rectangle, so the placement helper takes either the older circle (R only)
+  // or a rectangular box measured from the canvas centre.
+  const cx = box?.cx ?? R;
+  const cy = box?.cy ?? R;
+  const hw = box?.hw ?? R;
+  const hh = box?.hh ?? R;
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const inside = (px, py, margin = 0) => box
+    ? Math.abs(px - cx) <= hw - margin && Math.abs(py - cy) <= hh - margin
+    : Math.hypot(px - cx, py - cy) <= hh - margin;
+  const border = (px, py, inset) => {
+    const dx = px - cx, dy = py - cy;
+    if (!box) {
+      const d = Math.hypot(dx, dy) || 1;
+      return [cx + dx * (hh - inset) / d, cy + dy * (hh - inset) / d];
+    }
+    const tx = dx ? (hw - inset) / Math.abs(dx) : Infinity;
+    const ty = dy ? (hh - inset) / Math.abs(dy) : Infinity;
+    const t = Math.min(tx, ty);
+    return [cx + dx * t, cy + dy * t];
+  };
+  // North indicator on the rim in the direction north lies from the player.
+  const ndx = -sin, ndy = -cos;
+  let north;
+  if (box) {
+    const tx = ndx ? (hw - 11) / Math.abs(ndx) : Infinity;
+    const ty = ndy ? (hh - 11) / Math.abs(ndy) : Infinity;
+    const t = Math.min(tx, ty);
+    north = [cx + ndx * t, cy + ndy * t];
+  } else {
+    north = [cx + ndx * (hh - 11), cy + ndy * (hh - 11)];
+  }
+  const occupied = [[cx, cy, 10], [...north, 9]];
   const result = [];
-  const room = (px, py, r) => occupied.every(([a, b, d]) => Math.hypot(a - px, b - py) >= d + r + .75);
-  const items = marks.filter((m) => Number.isFinite(m.pos?.[0]) && Number.isFinite(m.pos?.[1])).map((m) => {
-    const p = mapPoint(m.pos[0] - x, m.pos[1] - z, yaw, k, R);
-    return { ...m, p, d: Math.hypot(p[0] - R, p[1] - R) };
-  }).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.d - b.d);
-  for (const m of items) {
-    const { p: [a, b], d } = m;
-    const edge = d > R - 10;
+  const room = (px, py, r) => {
+    for (let i = 0; i < occupied.length; i++) {
+      const o = occupied[i], dx = o[0] - px, dy = o[1] - py, gap = o[2] + r + .75;
+      if (dx * dx + dy * dy < gap * gap) return false;
+    }
+    return true;
+  };
+  const items = [];
+  for (const m of marks) {
+    const mx = m.pos?.[0], mz = m.pos?.[1];
+    if (!Number.isFinite(mx) || !Number.isFinite(mz)) continue;
+    const dx = mx - x, dz = mz - z, a = cx + k * (dx * cos + dz * sin), b = cy + k * (dz * cos - dx * sin);
+    items.push({ m, a, b, d: Math.sqrt((a - cx) ** 2 + (b - cy) ** 2), rank: m.priority ?? 0 });
+  }
+  items.sort((p, q) => q.rank - p.rank || p.d - q.d);
+  for (const { m, a, b } of items) {
+    const edge = !inside(a, b, 1);
     // A turn must stay at the junction. Hide it rather than moving it to
     // another road when it overlaps the driver, compass or destination.
     const turn = m.kind === 'turn';
     if (turn && edge) continue;
-    const choices = turn ? [[a, b]] : edge
-      ? [R - 10, R - 27].map((r) => [R + (a - R) * r / d, R + (b - R) * r / d])
-      : [[a, b], ...(m.priority ? [[a + 20, b], [a, b - 20], [a - 20, b], [a, b + 20]] : [])];
     const dot = turn ? 8.5 : m.kind === 'peer' ? 4.5 : edge ? 5.8 : 6.6;
-    const spot = choices.find(([px, py]) => Math.hypot(px - R, py - R) < R - dot && room(px, py, dot));
+    const fits = (px, py) => (inside(px, py, dot + 1) && room(px, py, dot) ? [px, py] : null);
+    let spot;
+    if (edge) spot = fits(...border(a, b, dot + 3)) ?? fits(...border(a, b, dot + 18));
+    else {
+      spot = fits(a, b);
+      if (!spot && !turn && m.priority) spot = fits(a + 20, b) ?? fits(a, b - 20) ?? fits(a - 20, b) ?? fits(a, b + 20);
+    }
     if (!spot) continue;
     occupied.push([...spot, dot]);
     result.push({ ...m, spot, edge, dot });
@@ -299,148 +342,268 @@ export function layoutMapMarks(marks, x, z, yaw, R, k) {
   return { north, occupied, result };
 }
 
-export function drawMinimap(canvas, base, course, marks, labels, x, z, heading, yaw, radius, route = null, navigation = null, routeColour = '#f7cf78') {
-  const pixelRatio = Math.min(globalThis.devicePixelRatio || 1, 2);
-  const size = canvas.clientWidth || 168;
-  const width = Math.round(size * pixelRatio);
-  if (canvas.width !== width || canvas.height !== width) canvas.width = canvas.height = width;
-  const g = canvas.getContext('2d');
-  const S = size;
-  const R = S / 2;
-  const k = R / radius;
-  const b = course.bounds;
-  g.setTransform(width / S, 0, 0, width / S, 0, 0);
-  g.clearRect(0, 0, S, S);
+/**
+ * The city map's radar palette, painted into a finished picture once: nearly grey, a little darker, more contrast.
+ * A CSS filter on the element gives the same look, but the browser then works it out again for every frame of the
+ * game, and it greys the route, the police lights and the other players along with the ground.
+ */
+export function greyMap(g, width, height) {
   g.save();
-  g.beginPath();
-  g.arc(R, R, R - 1.4, 0, Math.PI * 2);
-  g.clip();
-  g.fillStyle = OUTSIDE;
-  g.fillRect(0, 0, S, S);
-  g.save();
-  g.translate(R, R);
-  g.rotate(-yaw);
-  g.scale(k / MAP_PX, k / MAP_PX);
-  g.translate(-(x - b.minX) * MAP_PX, -(z - b.minZ) * MAP_PX);
-  g.imageSmoothingEnabled = true;
-  g.drawImage(base, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [mode, alpha, colour] of [['saturation', .9, '#808080'], ['multiply', 1, '#e6e6e6'], ['difference', 1, '#0a0a0a']]) {
+    g.globalCompositeOperation = mode;
+    g.globalAlpha = alpha;
+    g.fillStyle = colour;
+    g.fillRect(0, 0, width, height);
+  }
   g.restore();
+}
 
-  function trace(points, access = false) {
-    if (!points || points.length < 2) return;
-    g.save();
-    if (access) g.setLineDash([2.5, 3.5]);
-    g.beginPath();
-    points.forEach(([px, pz], i) => {
-      const [a, b] = mapPoint(px - x, pz - z, yaw, k, R);
-      if (i === 0) g.moveTo(a, b); else g.lineTo(a, b);
-    });
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    g.lineWidth = access ? 3.6 : 6;
-    g.strokeStyle = '#292820';
-    g.stroke();
-    g.lineWidth = access ? 1.7 : 2.8;
-    g.strokeStyle = access && navigation?.access ? '#fff1c7' : routeColour;
-    g.stroke();
-    g.restore();
+const SPREAD = Math.SQRT2 * 1.3; // how far a tile reaches past the radar's corners, in radar half-diagonals
+const LABEL_FONT = '600 11.5px "Avenir Next Condensed","Roboto Condensed", "Arial Narrow", system-ui, sans-serif';
+const FRAME_FONT = '700 10px "Avenir Next Condensed","Roboto Condensed", "Arial Narrow", sans-serif';
+
+/**
+ * The radar. Its still parts are drawn once and reused: a grey north-up tile of the ground around the player, the
+ * frame, the names and the markers. A tick then only copies pictures and strokes the route.
+ */
+export class Radar {
+  constructor(base, bounds, { makeCanvas = defaultCanvas, makePath = () => new Path2D() } = {}) {
+    Object.assign(this, { base, bounds, makeCanvas, makePath });
+    this.tile = null; // {canvas, side, scale: pixels per metre, x, z: its centre, half: metres to its edge}
+    this.sprites = new Map();
+    this.routes = new WeakMap();
+    this.ratio = 0;
+    this.drawn = { tiles: 0, sprites: 0 };
   }
 
-  if (navigation?.street?.length) {
-    trace(navigation.street);
-    trace([route[0], navigation.street[0]], true);
-    trace(navigation.access ?? [navigation.street.at(-1), route.at(-1)], true);
-  } else if (navigation?.access) trace(navigation.access, true);
-  else trace(route);
+  /** The ground around (x, z). `reach` is CSS pixels from the radar's centre to its corner, `k` CSS pixels a metre. */
+  ground(x, z, k, reach, ratio) {
+    const side = Math.ceil(2 * reach * ratio * SPREAD), want = k * ratio, need = reach / k;
+    const t = this.tile;
+    if (t && t.side === side && Math.max(Math.abs(x - t.x), Math.abs(z - t.z)) + need <= t.half
+      && (t.scale === MAP_PX || t.scale >= want * .95) && t.scale <= Math.max(want * 2.1, MAP_PX / 8)) return t;
+    // The coarsest step (each 0.7 of the one before) that is still at least as fine as the screen.
+    let scale = MAP_PX;
+    while (scale * Math.SQRT1_2 >= want) scale *= Math.SQRT1_2;
+    const canvas = t?.canvas ?? this.makeCanvas(side, side);
+    if (canvas.width !== side) canvas.width = canvas.height = side;
+    const g = canvas.getContext('2d', { alpha: false });
+    const half = side / 2 / scale, b = this.bounds, q = scale / MAP_PX;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = OUTSIDE;
+    g.fillRect(0, 0, side, side);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    // Only the part of the city under the tile is read.
+    const left = (x - half - b.minX) * MAP_PX, top = (z - half - b.minZ) * MAP_PX, size = side / q;
+    const sx = Math.max(0, left), sy = Math.max(0, top);
+    const sw = Math.min(this.base.width, left + size) - sx, sh = Math.min(this.base.height, top + size) - sy;
+    if (sw > 0 && sh > 0) g.drawImage(this.base, sx, sy, sw, sh, (sx - left) * q, (sy - top) * q, sw * q, sh * q);
+    greyMap(g, side, side);
+    this.drawn.tiles += 1;
+    this.tile = { canvas, side, scale, x, z, half };
+    return this.tile;
+  }
 
-  const { north: [nx, ny], occupied, result } = layoutMapMarks(marks, x, z, yaw, R, k);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  if (S >= 150) {
-    const boxes = [];
-    g.font = '650 10.5px system-ui, sans-serif';
-    g.lineJoin = 'round';
-    for (const item of labels) {
-      if (item.road && boxes.some((box) => box[3])) continue;
-      const [a, b] = mapPoint(item.pos[0] - x, item.pos[1] - z, yaw, k, R);
-      if (Math.abs(a - R) > R || Math.abs(b - R) > R + 20) continue;
-      const half = g.measureText(item.text).width / 2 + 2;
-      const spot = [10, -11, 20, -20].map((d) => b + d).find((py) => {
-        if (Math.hypot(Math.abs(a - R) + half, Math.abs(py - R) + 6) > R - 5) return false;
-        return occupied.every(([j, l, r]) => Math.abs(j - a) > half + r + 1 || Math.abs(l - py) > r + 6)
-          && boxes.every(([j, l, w]) => Math.abs(j - a) > w + half + 2 || Math.abs(l - py) > 13);
+  /** A small picture drawn once: `w` by `h` CSS pixels around its own centre. */
+  sprite(key, w, h, paint) {
+    let s = this.sprites.get(key);
+    if (s) return s;
+    if (this.sprites.size > 240) this.sprites.clear();
+    const canvas = this.makeCanvas(Math.ceil(w * this.ratio), Math.ceil(h * this.ratio));
+    const g = canvas.getContext('2d');
+    g.setTransform(this.ratio, 0, 0, this.ratio, canvas.width / 2, canvas.height / 2);
+    paint(g);
+    s = { canvas, w: canvas.width / this.ratio, h: canvas.height / this.ratio };
+    this.sprites.set(key, s);
+    this.drawn.sprites += 1;
+    return s;
+  }
+
+  /** The part of a route on the tile, in metres from the tile's centre. */
+  path(points, tile) {
+    const old = this.routes.get(points);
+    if (old && old.tile === tile) return old.path;
+    const path = this.makePath(), lim = tile.half;
+    let pen = false;
+    for (let i = 1; i < points.length; i++) {
+      const ax = points[i - 1][0] - tile.x, az = points[i - 1][1] - tile.z, bx = points[i][0] - tile.x, bz = points[i][1] - tile.z;
+      if (Math.min(ax, bx) > lim || Math.max(ax, bx) < -lim || Math.min(az, bz) > lim || Math.max(az, bz) < -lim) { pen = false; continue; }
+      if (!pen) path.moveTo(ax, az);
+      path.lineTo(bx, bz);
+      pen = true;
+    }
+    this.routes.set(points, { tile, path });
+    return path;
+  }
+
+  label(g, text, road) {
+    const key = `${road ? 'r' : 'p'}:${text}`;
+    let s = this.sprites.get(key);
+    if (!s) {
+      g.font = LABEL_FONT;
+      s = this.sprite(key, Math.ceil(g.measureText(text).width) + 8, 18, (c) => {
+        c.font = LABEL_FONT;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.lineJoin = 'round';
+        c.lineWidth = 3.4;
+        c.strokeStyle = 'rgba(0,0,0,.92)';
+        c.strokeText(text, 0, 0);
+        c.fillStyle = road ? '#e9e9e3' : '#ffffff';
+        c.fillText(text, 0, 0);
       });
-      if (spot === undefined) continue;
-      g.strokeStyle = 'rgba(16,34,30,.86)';
-      g.lineWidth = 3.1;
-      g.strokeText(item.text, a, spot);
-      g.fillStyle = item.road ? '#e0ca95' : '#f8f2dd';
-      g.fillText(item.text, a, spot);
-      boxes.push([a, spot, half, item.road]);
-      if (boxes.length >= 2) break;
     }
+    return s;
   }
 
-  for (const m of result) {
-    const [a, b] = m.spot;
-    if (m.kind === 'turn') {
-      g.save();
-      g.translate(a, b);
-      g.rotate(m.heading - yaw);
-      g.fillStyle = '#152923';
-      g.strokeStyle = '#ffdc9d';
-      g.lineWidth = 1.4;
-      g.beginPath(); g.arc(0, 0, m.dot, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.lineWidth = 2.6;
-      g.lineCap = g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(-4, 2); g.lineTo(0, -3); g.lineTo(4, 2); g.stroke();
-      g.restore();
-      continue;
-    }
-    const color = m.colour ?? (m.kind === 'golf' ? '#ffe093' : '#a6cedc');
-    g.fillStyle = m.edge ? '#273c34' : color;
-    g.strokeStyle = m.edge ? color : '#1a2d28';
-    g.lineWidth = m.edge ? 1.15 : 1;
-    g.beginPath();
-    if (m.kind === 'job' || m.kind === 'peer') {
-      const r = m.dot + 0.5;
-      g.moveTo(a, b - r); g.lineTo(a + r, b); g.lineTo(a, b + r); g.lineTo(a - r, b); g.closePath();
-    } else g.arc(a, b, m.dot, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = m.edge ? color : '#132821';
-    g.font = '800 8px ui-monospace, monospace';
-    g.fillText(m.mark ?? (m.kind === 'golf' ? 'G' : 'H'), a, b + .35);
+  marker(m) {
+    const colour = m.colour ?? (m.kind === 'golf' ? '#ffffff' : '#e8e8e2');
+    const mark = m.mark ?? (m.kind === 'golf' ? 'G' : 'H'), diamond = m.kind === 'job' || m.kind === 'peer';
+    return this.sprite(`m:${diamond ? 'd' : 'o'}${m.edge ? 'e' : ''}${m.dot}${colour}${mark}`, 22, 22, (c) => {
+      c.fillStyle = m.edge ? '#18191b' : colour;
+      c.strokeStyle = m.edge ? colour : '#111214';
+      c.lineWidth = m.edge ? 1.3 : 1.1;
+      c.beginPath();
+      if (diamond) {
+        const r = m.dot + 0.5;
+        c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath();
+      } else c.arc(0, 0, m.dot, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = m.edge ? colour : '#111214';
+      c.font = `800 ${m.edge ? 8.5 : 9.5}px ui-monospace, monospace`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(mark, 0, .4);
+    });
   }
 
-  g.save();
-  g.translate(R, R);
-  g.rotate(heading - yaw);
-  g.fillStyle = '#fff9e8';
-  g.strokeStyle = '#162923';
-  g.lineWidth = 1.7;
-  g.lineJoin = 'round';
-  g.beginPath();
-  g.moveTo(0, -8.5); g.lineTo(5.3, 6.5); g.lineTo(0, 3.5); g.lineTo(-5.3, 6.5); g.closePath();
-  g.stroke(); g.fill();
-  g.restore();
-  g.restore();
+  draw(canvas, marks, labels, x, z, heading, yaw, radius, route = null, navigation = null, routeColour = '#f7cf78', size = null) {
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
+    if (ratio !== this.ratio) { this.ratio = ratio; this.sprites.clear(); }
+    // `size` spares the page a layout: asking an element for its width can make the browser work the page out again.
+    const W = size?.[0] || canvas.clientWidth || 216, H = size?.[1] || canvas.clientHeight || W;
+    const width = Math.round(W * ratio), height = Math.round(H * ratio);
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    const g = this.context?.canvas === canvas ? this.context : (this.context = canvas.getContext('2d', { alpha: false }));
+    this.box = { W, H, px: width / W, py: height / H };
+    const cx = W / 2, cy = H / 2, reach = Math.hypot(W, H) / 2;
+    const R = Math.min(W, H) / 2, k = R / radius;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw), px = width / W, py = height / H;
+    const project = (dx, dz) => [cx + k * (dx * cos + dz * sin), cy + k * (dz * cos - dx * sin)];
+    const flat = () => g.setTransform(px, 0, 0, py, 0, 0);
+    const tile = this.ground(x, z, k, reach, ratio);
 
-  g.strokeStyle = '#172925';
-  g.lineWidth = 2.2;
-  g.beginPath(); g.arc(R, R, R - 1.4, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = 'rgba(229,224,194,.65)';
-  g.lineWidth = .75;
-  g.beginPath(); g.arc(R, R, R - 2.6, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#1c3029';
-  g.beginPath(); g.arc(nx, ny, 7, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#ffdf9e';
-  g.font = '850 9px system-ui, sans-serif';
-  g.fillText('N', nx, ny + .3);
+    // Metres from the tile's centre, turned with the camera.
+    const world = (q, ox = 0, oz = 0) => g.setTransform(px * q * cos, -py * q * sin, px * q * sin, py * q * cos,
+      px * (cx + k * (ox * cos + oz * sin)), py * (cy + k * (oz * cos - ox * sin)));
+    const ox = tile.x - x, oz = tile.z - z;
+    world(k / tile.scale, ox, oz);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(tile.canvas, -tile.side / 2, -tile.side / 2);
+
+    const trace = (points, access = false) => {
+      if (!points || points.length < 2) return;
+      const path = this.path(points, tile);
+      world(k, ox, oz);
+      g.lineJoin = g.lineCap = 'round';
+      if (access) g.setLineDash([2.5 / k, 3.5 / k]);
+      g.lineWidth = (access ? 3.6 : 6) / k;
+      g.strokeStyle = '#1d1d1a';
+      g.stroke(path);
+      g.lineWidth = (access ? 1.7 : 2.8) / k;
+      g.strokeStyle = access && navigation?.access ? '#fff1c7' : routeColour;
+      g.stroke(path);
+      if (access) g.setLineDash([]);
+    };
+    if (navigation?.street?.length) {
+      trace(navigation.street);
+      trace([route[0], navigation.street[0]], true);
+      trace(navigation.access ?? [navigation.street.at(-1), route.at(-1)], true);
+    } else if (navigation?.access) trace(navigation.access, true);
+    else trace(route);
+
+    flat();
+    // Whole device pixels keep the letters sharp.
+    const put = (s, a, b) => g.drawImage(s.canvas, Math.round((a - s.w / 2) * px) / px, Math.round((b - s.h / 2) * py) / py, s.w, s.h);
+    const { north: [nx, ny], occupied, result } = layoutMapMarks(marks, x, z, yaw, R, k, { cx, cy, hw: W / 2 - 5, hh: H / 2 - 5 });
+    if (R >= 60) {
+      const boxes = [], near = reach / k;
+      for (const item of labels) {
+        const dx = item.pos[0] - x, dz = item.pos[1] - z;
+        if (dx > near || dx < -near || dz > near || dz < -near || (item.road && boxes.some((box) => box[3]))) continue;
+        const [a, b] = project(dx, dz);
+        if (Math.abs(a - cx) > W / 2 || Math.abs(b - cy) > H / 2 + 20) continue;
+        const s = this.label(g, item.text, item.road), half = s.w / 2 - 2;
+        const spot = [10, -11, 20, -20].map((d) => b + d).find((at) => {
+          if (Math.abs(a - cx) + half > W / 2 - 5 || Math.abs(at - cy) + 7 > H / 2 - 5) return false;
+          return occupied.every(([j, l, r]) => Math.abs(j - a) > half + r + 1 || Math.abs(l - at) > r + 7)
+            && boxes.every(([j, l, w]) => Math.abs(j - a) > w + half + 2 || Math.abs(l - at) > 14);
+        });
+        if (spot === undefined) continue;
+        put(s, a, spot);
+        boxes.push([a, spot, half, item.road]);
+        if (boxes.length >= 2) break;
+      }
+    }
+
+    for (const m of result) {
+      if (m.kind !== 'turn') { put(this.marker(m), ...m.spot); continue; }
+      const s = this.sprite('turn', 22, 22, (c) => {
+        c.fillStyle = '#111214';
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 1.4;
+        c.beginPath(); c.arc(0, 0, m.dot, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.lineWidth = 2.6;
+        c.lineCap = c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(-4, 2); c.lineTo(0, -3); c.lineTo(4, 2); c.stroke();
+      });
+      this.turned(g, s, m.spot[0], m.spot[1], m.heading - yaw, px, py);
+    }
+    this.turned(g, this.sprite('me', 22, 22, (c) => {
+      c.fillStyle = '#ffffff';
+      c.strokeStyle = '#0b0c0d';
+      c.lineWidth = 1.8;
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(0, -8.5); c.lineTo(5.3, 6.5); c.lineTo(0, 3.5); c.lineTo(-5.3, 6.5); c.closePath();
+      c.stroke(); c.fill();
+    }), cx, cy, heading - yaw, px, py);
+    flat();
+
+    // A dark outer line and a white rim; the page rounds the corners.
+    put(this.sprite(`frame:${W}x${H}`, W, H, (c) => {
+      c.strokeStyle = 'rgba(0,0,0,.82)';
+      c.lineWidth = 3;
+      c.beginPath(); c.roundRect(1.25 - cx, 1.25 - cy, W - 2.5, H - 2.5, 4); c.stroke();
+      c.strokeStyle = 'rgba(244,244,238,.9)';
+      c.lineWidth = 1.3;
+      c.beginPath(); c.roundRect(2.3 - cx, 2.3 - cy, W - 4.6, H - 4.6, 3.5); c.stroke();
+    }), cx, cy);
+    put(this.sprite('north', 16, 16, (c) => {
+      c.fillStyle = '#0f1011';
+      c.beginPath(); c.arc(0, 0, 7.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#f6f6f0';
+      c.font = FRAME_FONT;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('N', 0, .4);
+    }), nx, ny);
+  }
+
+  /** Copy a sprite turned by `angle` about its centre. */
+  turned(g, s, a, b, angle, px, py) {
+    const c = Math.cos(angle), n = Math.sin(angle);
+    g.setTransform(px * c, py * n, -px * n, py * c, px * a, py * b);
+    g.drawImage(s.canvas, -s.w / 2, -s.h / 2, s.w, s.h);
+    g.setTransform(px, 0, 0, py, 0, 0);
+  }
 }
 
 /** A north-up excerpt of the same survey used on the radar. Drawn only when a menu opens or the round changes. */
-export function drawMenuMap(canvas, base, course, { position, heading = 0, job, labels = [], holes = null, courseHoles = course.holes }) {
+export function drawMenuMap(canvas, base, course, { position, heading = 0, job, labels = [], holes = null, courseHoles = course.holes, grey = false }) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -465,6 +628,7 @@ export function drawMenuMap(canvas, base, course, { position, heading = 0, job, 
   g.fillRect(0, 0, w, h);
   const corner = project([course.bounds.minX, course.bounds.minZ]);
   g.drawImage(base, ...corner, base.width * scale / MAP_PX, base.height * scale / MAP_PX);
+  if (grey) greyMap(g, width, height);
   g.lineJoin = g.lineCap = 'round';
   function track(points, color, lineWidth) {
     if (!points?.length) return;

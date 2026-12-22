@@ -8,7 +8,7 @@
 // and one for every far tree, typically 20-35 in town. The WebGPU sun pass casts the
 // near crowns and trunks only.
 import * as THREE from 'three';
-import { crownColour, treeRandom } from './tree-foliage.js';
+import { crownColour, readCrown, treeRandom } from './tree-foliage.js';
 import { residentialCrownLookup } from './residential-photo-trees.js';
 import { SPECIES, BARK_STYLES, placeGrid, speciesFor, speciesHints, hintKey } from './veg-species.js';
 import { speciesTemplates, trunkGeometry, makeLeafDetailTexture, makeBarkTexture, shadowLeafData, ATLAS_SIZE } from './veg-tree-models.js';
@@ -22,14 +22,19 @@ import { createHedgeLeaves } from './veg-hedges.js';
 
 const FLAG = { conifer: 1, redbud: 2, crabapple: 4, keeps: 8 };
 
+/** Whether a measured crown colour is a purple or red-leaved tree's: clearly more red than green (linear). */
+export const purpleLeaf = colour => colour.r > colour.g * 1.25;
+const photographed = new THREE.Color();
+
 // Leaf albedo calibration (linear RGB gains on the species, aerial and survey colour), for
 // the clear-day sun and sky of terrain.js. Street View canopies in Chillicothe read mid,
 // fairly deep green, (92, 107, 72) sRGB on average, yellow-green only on sunlit tops.
 // Broadleaves gain most red and blue, so their shade reads green rather than blue-green
 // and their sun not acid yellow; conifers stay darker and cooler.
-export const LEAF_GAIN = { broad: [1.78, 1.24, 1.9], conifer: [1.44, 1.15, 1.56] };
+export const LEAF_GAIN = { broad: [2, 1.36, 2.34], conifer: [1.44, 1.15, 1.56], purple: [1.36, 1.36, 1.36] };
 export function leafAlbedo(colour, conifer = false) {
-  const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : 'broad'];
+  // Purple leaves keep their measured hue: the red gain is there to take the blue out of green ones.
+  const [r, g, b] = LEAF_GAIN[conifer ? 'conifer' : purpleLeaf(colour) ? 'purple' : 'broad'];
   colour.r *= r; colour.g *= g; colour.b *= b;
   return colour;
 }
@@ -123,6 +128,18 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const up = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
   const trunkSphere = new THREE.Sphere();
+  // What the aerial photo shows of each crown, read once (readPhoto) so that the photo itself can be let go.
+  const crowns = samplePhoto ? new Float32Array(count * 4) : null;
+  let crownsRead = 0;
+  function readPhoto(until = Infinity) {
+    while (samplePhoto && crownsRead < count) {
+      const i = crownsRead++;
+      readCrown(samplePhoto, t[i * 5], t[i * 5 + 1], t[i * 5 + 3], crowns, i * 4);
+      if (crownsRead % 64 === 0 && performance.now() >= until) return false;
+    }
+    samplePhoto = null;
+    return true;
+  }
   // Everything the instances need for one tree record, in world space.
   function makeRecord(i) {
       const [x, z, h, cr] = t.subarray(i * 5, i * 5 + 5);
@@ -135,7 +152,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       const baseFraction = species.base * (.82 + .36 * r());
       const crownH = fit ? h - fit.base
         : conifer ? h * (1 - baseFraction) : THREE.MathUtils.clamp(h * (1 - baseFraction), Math.min(2.2, h * .8), h - .9);
-      const radius = conifer ? Math.min(cr, h * (species.envelope === 'column' ? .2 : .3)) : cr * 1.05;
+      const radius = conifer ? Math.min(cr, h * (species.envelope === 'column' ? .2 : .3)) : cr;
       const rotation = new THREE.Quaternion().setFromAxisAngle(up, r() * 6.283);
       const crownRotation = fit ? new THREE.Quaternion().setFromAxisAngle(up, fit.angle) : rotation;
       const rx = fit?.major ?? radius * (.9 + r() * .2);
@@ -148,9 +165,10 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       // Summer colour: the species, nudged toward the registered aerial photo and the survey.
       col.set(species.summer);
       col.offsetHSL((r() - .5) * .03, (r() - .5) * .08, (r() - .5) * .06);
-      const aerial = crownColour(samplePhoto, x, z, cr, conifer, r);
-      if (samplePhoto) col.lerp(aerial, .3);
-      if (fit?.colour) col.lerp(new THREE.Color(fit.colour), .5);
+      const aerial = crownColour(samplePhoto, x, z, cr, conifer, r, i < crownsRead ? crowns.subarray(i * 4, i * 4 + 4) : null);
+      if (crowns) col.lerp(aerial, .3);
+      // A purple-leaved tree (plum, Crimson King maple) has no green to lean on: its photographed colour counts in full.
+      if (fit?.colour) col.lerp(photographed.set(fit.colour), purpleLeaf(photographed) ? 1 : .5);
       leafAlbedo(col, conifer);
       const autumn = new THREE.Color(species.autumn[Math.floor(r() * species.autumn.length)]);
       autumn.offsetHSL((r() - .5) * .04, 0, (r() - .5) * .08);
@@ -158,7 +176,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
       bark.b *= .95; // weathered grey-brown, never pink or purple
       const timing = THREE.MathUtils.clamp(species.turn + (r() - .5) * .5, 0, 1);
       const flags = (conifer ? FLAG.conifer : 0) + (species.id === 'redbud' ? FLAG.redbud : 0)
-        + (species.id === 'crabapple' ? FLAG.crabapple : 0) + (species.retain > 0 && !conifer ? FLAG.keeps : 0);
+        + (species.id === 'crabapple' ? FLAG.crabapple : 0) + (species.id === 'callery-pear' ? FLAG.redbud + FLAG.crabapple : 0) + (species.retain > 0 && !conifer ? FLAG.keeps : 0);
       const bounds = crownBounds[s].clone().applyMatrix4(crown);
       bounds.union(trunkSphere.copy(trunkGeo.boundingSphere).applyMatrix4(trunk));
       bounds.radius += 0.4; // The vertex shader sways branches in a gust.
@@ -184,17 +202,33 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
   const group = new THREE.Group();
   group.name = 'trees';
   group.userData.vegetation = true;
-  const make = (geo, capacity, material, lod, withImp = false) => {
-    capacity = Math.max(1, capacity);
-    const g = geo.clone();
-    for (const [name, size] of [['aTreeSeason', 4], ['aBark', 4], ['aTree', 4], ...(withImp ? [['aImp', 4]] : [])]) {
-      g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage));
-    }
+  // Room for the trees in view, not for every tree of its kind in town: doubled when a view needs more, up to `most`.
+  const FIRST_ROOM = 256;
+  const instanced = (room, size, from = null) => {
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(room * size), size).setUsage(THREE.DynamicDrawUsage);
+    if (from) a.array.set(from.array);
+    return a;
+  };
+  const PER_TREE = ['aTreeSeason', 'aBark', 'aTree', 'aImp'];
+  function grow(mesh) {
+    const room = Math.min(mesh.instanceMatrix.count * 2, mesh.userData.most);
+    if (room <= mesh.instanceMatrix.count) return false;
+    const g = mesh.geometry;
+    for (const name of PER_TREE) if (g.attributes[name]) g.setAttribute(name, instanced(room, 4, g.attributes[name]));
+    mesh.instanceMatrix = instanced(room, 16, mesh.instanceMatrix);
+    mesh.instanceColor = instanced(room, 3, mesh.instanceColor);
+    return true;
+  }
+  const make = (geo, most, material, lod, withImp = false) => {
+    most = Math.max(1, most);
+    const capacity = Math.min(most, FIRST_ROOM), g = geo.clone();
+    for (const name of PER_TREE) if (name !== 'aImp' || withImp) g.setAttribute(name, instanced(capacity, 4));
     g.boundingSphere = geo.boundingSphere?.clone() ?? null;
     g.userData = { ...geo.userData };
     const m = new THREE.InstancedMesh(g, material, capacity);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor = instanced(capacity, 3);
+    m.userData.most = most;
     m.frustumCulled = false;
     m.count = 0;
     m.visible = false;
@@ -273,7 +307,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
 
   function put(mesh, tree, matrix) {
     const i = mesh.count;
-    if (i >= mesh.instanceMatrix.count) return false;
+    if (i >= mesh.instanceMatrix.count && !grow(mesh)) return false;
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, tree.color);
     const a = mesh.geometry.attributes;
@@ -314,7 +348,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     shown.near = shown.mid = 0;
     for (const mesh of all) {
       mesh.visible = mesh.count > 0;
-      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, ...['aTreeSeason', 'aBark', 'aTree', 'aImp'].map(n => mesh.geometry.attributes[n])]) {
+      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, ...PER_TREE.map(n => mesh.geometry.attributes[n])]) {
         if (attribute) uploadUsed(attribute, mesh.count);
       }
     }
@@ -494,7 +528,7 @@ export function buildSpeciesTrees(world, quality, canopyShadows, weather = null,
     isHidden: (i) => hidden.has(i), speciesOf: (i) => SPECIES[kinds[i]]?.id };
   const speciesCounts = () => Object.fromEntries(SPECIES.map((sp, s) => [sp.id, perSpecies[s]]));
   return {
-    group, update, refill, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
+    group, update, refill, readPhoto, material: materials.near, materials, trees, hideTree, showTree, fallTree, treeModel, setTreeBurn, treeBurn,
     setCloud: weatherSurfaceLight(materials.shared),
     setWind(wind) { setVegWind(wind?.[0] ?? wind?.x ?? 0, wind?.[1] ?? wind?.z ?? 0); },
     setSeason(value) { setVegCalendar(resolveSeason(value)); lastSnow = -1; updateSeason(); },

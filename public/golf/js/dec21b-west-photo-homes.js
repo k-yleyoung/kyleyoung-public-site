@@ -3,6 +3,7 @@
 // only what the photo shows. Ids fitted or listed by earlier modules (1606882406, 428684132) are left to them.
 import { photoPass, sash, door, drain, porch, bush, siding, brick, base, overhead, man, vent, gableLight, stack,
   wainscot, frame, at } from './photo-kit.js';
+import { sections } from './photo-kit.js';
 
 const WHITE = '#eeeeea', TRIM = '#f1f0eb';
 // Roof sections in the building's own frame (metres from its box centre, u to the viewer's right, v to the front).
@@ -264,7 +265,8 @@ const light = [
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#8e8c89', trim: '#f0efea', form: 'ranch', garage: { type: 'attached', doors: 1, side: 'left', faces: 'street', colour: '#f1f0eb' }, porch: 'portico', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],
   // Tan siding, red-brown roof, brick chimney.
   [1626259057, { street: 'Jennings Ave', camera: [-926.43, 2019.68], views: [934, 933],
-    style: { wall: 'siding', wallColour: '#c2ad8c', roofColour: '#8a5a4a', trim: '#f0efea', form: 'ranch', chimney: 'brick', dormers: { count: 0 }, condition: 'good' } }],
+    style: { wall: 'siding', wallColour: '#cfc293', roofColour: '#97796a', trim: '#f0efea', form: 'ranch', chimney: 'brick', dormers: { count: 0 }, condition: 'good' },
+    parts: sections(-1.6418, 225.26, [-964.75, 1973.18, 16.4, 8.2, 2.8, 4.7], [-967.39, 1977.63, 10.5, 6.3, 2.8, 4.3, 'gable', 'd'], [-967.02, 1970.09, 2.9, 2.7, 2.8, 3.7, 'gable', 'd']),  }],
   // Pale green-white siding, dark green shutters, grey roof.
   [301927336, { street: 'Woodrow Ave', camera: [-761.76, 1958.68], views: [44],
     style: { wall: 'siding', wallColour: '#dfe3dc', roofColour: '#8d8c8a', trim: '#f0efea', form: 'ranch', garage: { type: 'none' }, porch: 'stoop', shutters: '#2f5a48', chimney: 'none', dormers: { count: 0 }, condition: 'good' } }],
