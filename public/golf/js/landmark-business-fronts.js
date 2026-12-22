@@ -14,7 +14,7 @@ import { SHOP_DETAILS, shopDetails, blueShed, washingtonStrip } from './shop-pho
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 import { PHOTO_HALLS, HALL_RETURNS } from './photo-halls.js';
 import { PHOTO_YARDS } from './photo-yards.js';
-import { PHOTO_SHOPS } from './photo-shops.js';
+import { PHOTO_SHOPS, LOCUST_SHED, locustShed } from './photo-shops.js';
 import { GRAIN_YARDS } from './grain-yards.js';
 
 const UP = [0, 1, 0];
@@ -288,6 +288,9 @@ const BARN = [[-438.7, 1695], [-438.7, 1692], 2.6], LOW_SHED = [[-349.3, 2056.1]
 // Small structures the map lacks. `by` and `at` name the house whose yard they stand in.
 const ADDED = [
   ...GRAIN_YARDS,
+  // The gabled shed in the yard behind the Locust Street row (4856).
+  { id: -2112514, poly: LOCUST_SHED, height: 3.4, ridge: 5.6, roof: 'gable', front: Math.PI / 2, by: 825423262, at: [271.8, 2024], model: 'locust-shed', build: locustShed,
+    ref: { street: 'Ann Street', camera: [309.14, 2036.72], views: [4856] } },
   { id: -2112011, poly: OVEN, height: 2.3, ridge: 2.3, roof: 'flat', front: Math.PI, by: 921, at: [-626.2, 1160.6], model: 'country-lane', build: countryLane,
     ref: { street: 'Springhill Street', camera: [-601.2, 1181.1], views: [4685] } },
   // Foot of the Hornets water tower (hornets-tower.js draws the steel): a concrete ring, and something solid to walk and drive into.

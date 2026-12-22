@@ -2,7 +2,7 @@
 // builder) with roof heights from the 2020 laser scan. Site kit of corridor-photo-fronts.js, registered in landmark-business-fronts.js.
 // Heights are metres above the building's floor; u runs from the viewer's left along a wall.
 import { greetings, pressFront } from './locust-murals.js';
-import { bayRecess, boardOn, frame, grid, rectShop, windowOn, doorOn, rollUpOn, freeBoard, shrub, site, glass } from './corridor-photo-fronts.js';
+import { bayRecess, boardOn, frame, grid, group, rectShop, windowOn, doorOn, rollUpOn, freeBoard, shrub, site, glass } from './corridor-photo-fronts.js';
 import { hall, pipe, plate, letters } from './photo-halls.js';
 
 const UP = [0, 1, 0];
@@ -169,8 +169,88 @@ export function blueStorage() {
   return site([92, 2492], o);
 }
 
+/** Striped or plain awning on wall f: from yIn at the wall down to yOut at depth d, closed at both ends, with a short valance. */
+function awning(g, f, u, w, yOut, yIn, d, colours, mat = 'PLAIN') {
+  const n = colours.length > 1 ? Math.round(w / .3) : 1, k = w / n, up = [f.n[0] * .6, 1, f.n[2] * .6];
+  for (let i = 0; i < n; i++) { const c = colours[i % colours.length], a = u + i * k; g.face([f.p(a, yOut, d), f.p(a + k, yOut, d), f.p(a + k, yIn, .04), f.p(a, yIn, .04)], c, mat, up).quad(f, a, yOut - .2, k, .2, d, c, mat); }
+  for (const [a, s] of [[u, -1], [u + w, 1]]) g.face([f.p(a, yOut - .2, d), f.p(a, yOut - .2, .04), f.p(a, yIn, .04), f.p(a, yOut, d)], colours[0], mat, f.t.map(v => v * s));
+}
+
+/** The long row on Locust Street south of the Cultural Corner (6202, 6203, 0419, 4856, 2159, Jun 2026): seven brick bays with cream coping, two
+ *  bays under striped awnings, and a gabled hall behind a white stucco front with a brick end. The boards over the shops are too soft to read. */
+export function locustRow() {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), brick = '#8a4b3a', orange = '#a55a43', cream = '#e0d9c8', stone = '#e8e4da', white = '#e9e8e3', black = '#26282b';
+  const X = 258.1, Z = 1941.45, w = frame([X, Z], [X, 2027.25]), end = w.L, foot = -1.7;
+  // North block: roof falling to the back, brick on three sides; the street parapet stands above it.
+  const n = frame([289.49, 1941.47], [X, Z]), e = frame([289.45, 1992.15], [289.49, 1941.47]), s = frame([280.7, 1992.15], [289.45, 1992.15]);
+  both.quad(w, 0, foot, 50.7, 5.75 - foot, 0, brick, 'BRICK').face([n.p(0, foot), n.p(n.L, foot), n.p(n.L, 5.3), n.p(0, 4.45)], orange, 'BRICK', n.n).quad(e, 0, foot, e.L, 4.2 - foot, 0, orange, 'BRICK').quad(s, 0, foot, s.L, 4.6 - foot, 0, orange, 'BRICK');
+  both.face([[X, 4.9, Z], [289.49, 4.2, Z], [289.45, 4.2, 1992.15], [X, 4.9, 1992.15]], '#d9d9d4', 'MEMBRANE', UP).quad(frame([X + .3, 1992.15], [X + .3, Z]), 0, 4.8, 50.7, .95, 0, brick, 'BRICK');
+  both.face([[X, 5.75, Z], [X + .3, 5.75, Z], [X + .3, 5.75, 1992.15], [X, 5.75, 1992.15]], cream, 'STONE', UP);
+  near.box(e, 0, 4.05, e.L, .16, .06, .2, '#eeeeea').box(s, 0, 4.5, s.L, .14, .05, .2, '#eeeeea'); for (const u of [7.1, 17.6, 32.9, 40.2]) pipe(near, e, u, 4.05, '#dcdcd6');
+  for (const u of [8.2, 10.9, 27.8, 34.9]) plate(near, e, u, 3, .95, .55, '#7d7368', 'LOUVER', .05); plate(near, s, 6.9, 1.9, .5, .5, '#c3beb3');
+  // Street front: stone bands, coping blocks on the piers, small pentagon stones.
+  const piers = [.1, 6.6, 15, 19.6, 24.4, 34.2, 38.8, 43.3, 50.2]; near.box(w, 0, 5.66, 50.7, .14, .06, .4, cream, 'STONE');
+  for (const [y, h] of [[.22, .16], [3.68, .14], [5.06, .14]]) near.quad(w, 0, y, 50.7, h, .03, stone, 'STONE');
+  for (const u of piers) { near.box(w, u - .25, foot, .5, 5.6 - foot, .09, .09, brick, 'BRICK', { top: false }).box(w, u - .32, 5.6, .64, .3, .14, .5, cream, 'STONE'); near.face([w.p(u - .13, 4.28, .11), w.p(u + .13, 4.28, .11), w.p(u + .13, 4.48, .11), w.p(u, 4.62, .11), w.p(u - .13, 4.48, .11)], stone, 'STONE', w.n); }
+  const shop = (u, k, y0, y1, frameColour, n) => { near.quad(w, u, y0, k, y1 - y0, .04, frameColour); for (let i = 0; i < n; i++) near.quad(w, u + .08 + i * (k - .08) / n, y0 + .08, (k - .08) / n - .08, y1 - y0 - .16, .055, glass(.2), 'GLASS'); far.quad(w, u, y0, k, y1 - y0, .04, '#3b4046'); };
+  const entry = (u, k = 1, c = black, y = 0) => { near.quad(w, u, y, k, 2.3, .07, c, 'DOOR').quad(w, u + .13, y + .3, k - .26, 1.8, .085, glass(.15), 'GLASS'); };
+  // First shop under its tan stripes, then the scalloped gable with a white board and a grey-green canopy.
+  shop(.7, 5.4, .45, 2.75, '#4b3b33', 3); entry(4.6); awning(near, w, .5, 5.8, 2.7, 3.65, 1.05, ['#c9ab7d', '#efe6d2']); far.quad(w, .5, 2.6, 5.8, 1.05, .06, '#d3bf9b');
+  const swell = Array.from({ length: 13 }, (_, i) => [6.6 + i * .7, 5.6 + 1.3 * Math.sin(Math.PI * i / 12) ** .7]);
+  far.face([[6.6, 5.4], [15, 5.4], [13.6, 6.5], [10.8, 6.9], [8, 6.5]].map(([u, y]) => w.p(u, y, .06)), brick, 'BRICK', w.n);
+  near.face([w.p(6.6, 5.4, .06), w.p(15, 5.4, .06), ...swell.slice().reverse().map(([u, y]) => w.p(u, y, .06))], brick, 'BRICK', w.n).face([w.p(15, 5.4, -.24), w.p(6.6, 5.4, -.24), ...swell.map(([u, y]) => w.p(u, y, -.24))], brick, 'BRICK', w.n.map(v => -v));
+  swell.slice(1).forEach(([u, y], i) => { const [a, b] = swell[i]; near.face([w.p(a, b, .14), w.p(u, y, .14), w.p(u, y, -.32), w.p(a, b, -.32)], cream, 'STONE', UP).face([w.p(a, b - .14, .14), w.p(u, y - .14, .14), w.p(u, y, .14), w.p(a, b, .14)], cream, 'STONE', w.n); });
+  near.box(w, 8, 4.1, 5.8, .9, .16, .1, '#f0efea', 'PLAIN', { bottom: true }); far.quad(w, 8, 4.1, 5.8, .9, .1, '#f0efea'); shop(7.1, 7.4, .4, 2.95, '#ded6c2', 5); entry(10.2, 1.1, '#cfc6b0'); awning(near, w, 6.95, 7.7, 3, 3.65, .9, ['#4c5a55'], 'METAL'); far.quad(w, 6.95, 2.85, 7.7, .8, .06, '#4c5a55');
+  windowOn(near, w, 16.6, 2.05, 1.7, .95, '#e9e6de', .2); awning(near, w, 15.9, 3.4, 3, 3.65, .7, ['#ecebe5']); far.quad(w, 15.9, 2.8, 3.4, .85, .06, '#ecebe5');
+  // Recessed panel with the town's picture board, blank brick, then the timber-clad shop and its neighbour's peach awning.
+  near.quad(w, 24.9, 1.7, 8.8, 3.3, .02, '#7b4234', 'BRICK'); near.box(w, 25.6, 5, 7.8, .32, .1, .08, '#efeee9', 'PLAIN').box(w, 28.4, 2.1, 4.7, 2.85, .1, .08, '#f1f0ec', 'PLAIN', { bottom: true }); far.quad(w, 28.4, 2.1, 4.7, 2.85, .08, '#dfe5ea');
+  near.quad(w, 29.3, 2.3, 3.6, 2.4, .115, '#c9dcea'); for (const [u, y, k, h, c] of [[29.4, 2.3, .8, 1.5, '#b04a3f'], [30.2, 2.3, .7, 1.1, '#5f7fa8'], [30.9, 2.3, .9, 1.7, '#8c3f38'], [31.8, 2.3, 1, 1.25, '#6f8fb5'], [28.6, 2.4, .4, 2.2, '#b8473d']]) { near.quad(w, u, y, k, h, .125, c); for (let i = 0; i < 2; i++) if (k > .5) near.quad(w, u + .12 + i * k * .45, y + h * .55, k * .25, h * .25, .135, '#ece6da'); }
+  both.quad(w, 39.1, .1, 4, 3.3, .04, '#b8703f', 'WOOD'); entry(40.2, .95); entry(41.2, .95); near.quad(w, 39.3, .6, .75, 1.8, .06, glass(.2), 'GLASS').quad(w, 42.3, .6, .75, 1.8, .06, glass(.2), 'GLASS'); awning(near, w, 38.7, 4.5, 2.5, 3.4, 1.1, ['#34373a'], 'METALROOF'); far.quad(w, 38.7, 2.3, 4.5, 1.1, .06, '#34373a');
+  for (const u of [39.4, 42.8]) { near.box(w, u - .22, -.45, .44, .7, .75, .44, '#b5603f', 'PLAIN'); const [x, , z] = w.p(u, 0, .53); near.prism([[x - .24, z - .24], [x + .24, z - .24], [x + .24, z + .24], [x - .24, z + .24]], .2, .75, '#4f7a42', 'LEAF'); }
+  shop(43.9, 5.9, .4, 2.5, '#4b3b33', 3); entry(46.2); awning(near, w, 43.6, 6.4, 2.5, 3.8, 1.1, ['#dfae8c']); far.quad(w, 43.6, 2.3, 6.4, 1.5, .06, '#dfae8c');
+  // Two lower bays under striped awnings.
+  const a = 50.7, b = 60.8, me = frame([280.7, 2003.2], [280.7, 1992.15]), ms = frame([271.75, 2003.2], [280.7, 2003.2]);
+  both.quad(w, a, foot, b - a, 5.1 - foot, 0, brick, 'BRICK').face([[X, 3.9, 1992.15], [280.7, 3.3, 1992.15], [280.7, 3.3, 2003.2], [X, 3.9, 2003.2]], '#dcdcd8', 'MEMBRANE', UP).quad(frame([X + .3, 2003.2], [X + .3, 1992.15]), 0, 3.8, 11.05, 1.3, 0, brick, 'BRICK').face([[X, 5.1, 1992.15], [X + .3, 5.1, 1992.15], [X + .3, 5.1, 2003.2], [X, 5.1, 2003.2]], cream, 'STONE', UP);
+  both.quad(me, 0, foot, me.L, 3 - foot, 0, orange, 'BRICK').quad(me, 0, 3, me.L, .5, .02, '#eceae5', 'METAL').quad(ms, 0, foot, ms.L, 3.5 - foot, 0, orange, 'BRICK'); near.box(w, a, 5, b - a, .14, .06, .4, cream, 'STONE');
+  for (const [u, c] of [[51, ['#c9ab7d', '#efe6d2']], [55.9, ['#eadfc8', '#d9a597']]]) { shop(u + .2, 4.3, .3, 2.5, '#3a3230', 3); entry(u + 1.8); awning(near, w, u, 4.7, 2.5, 3.7, 1.1, c); far.quad(w, u, 2.3, 4.7, 1.4, .06, c[0]); }
+  near.box(me, 3.8, -.8, 2.9, 3.4, .5, .5, '#e3e2dc', 'SIDING').quad(me, 5.3, -.75, .95, 2.1, .52, '#d2d1ca', 'DOOR').quad(me, 5.42, .35, .7, .85, .535, glass(.2), 'GLASS'); shrub(near, [257.35, 2001.2], .55, 2.1, '#3f5f3c');
+  // Gabled hall: worn tan brick to the south, pale steel in the east gable; the street end hides behind the two fronts.
+  const zr = 2015.2, so = frame([X, 2027.25], [271.75, 2027.25]), no = frame([271.75, 2003.2], [X, 2003.2]), ge = frame([271.75, 2027.25], [271.75, 2003.2]), g0 = [2003.2, 5.5], g1 = [2027.25, 4.3];
+  both.quad(so, 0, foot, so.L, g1[1] - foot, 0, '#b9a58f', 'BRICK').quad(no, 0, foot, no.L, g0[1] - foot, 0, '#d8d4c9', 'METAL').face([ge.p(0, foot), ge.p(ge.L, foot), ge.p(ge.L, g0[1]), ge.p(2027.25 - zr, 7.9), ge.p(0, g1[1])], '#dcd8cc', 'METAL', ge.n);
+  both.face([w.p(b, foot, -.3), w.p(end, foot, -.3), w.p(end, g1[1], -.3), w.p(zr - Z, 7.9, -.3), w.p(b, g0[1], -.3)], '#b9a58f', 'BRICK', w.n);
+  for (const [z, y] of [g0, g1]) both.face([[X + .3, y - .02, z + (z > zr ? .25 : -.1)], [272, y - .02, z + (z > zr ? .25 : -.1)], [272, 7.95, zr], [X + .3, 7.95, zr]], '#eeeeec', 'METALROOF', UP);
+  for (const [u, y, k, h] of [[9.9, 3.4, .65, 1.1], [12.6, 3.4, .7, 1.1], [18.4, 3.6, .7, .5]]) near.quad(ge, u, y, k, h, .04, '#5b5750').quad(ge, u + .07, y + .07, k - .14, h - .14, .05, glass(.15), 'GLASS');
+  for (const u of [15.7, 19.6]) windowOn(near, ge, u, 3.1, 1, 1, '#f0f0ec', .3); near.box(ge, 9.9, 5.12, 4.1, .07, .1, .08, '#5b5a55').box(ge, 14, .6, .07, 4.55, .1, .08, '#5b5a55').box(ge, 8.9, 2.45, 1.1, .55, .5, .5, '#c9cac6', 'METAL', { bottom: true });
+  near.box(ge, 8.4, foot, 5.8, 2.6 - foot, 1.2, 1.2, '#7d8c98', 'METAL'); far.quad(ge, 8.4, foot, 5.8, 2.6 - foot, .1, '#7d8c98', 'METAL'); near.quad(ge, 12, .75, .9, 1.05, 1.22, '#e6e6e1').quad(ge, 12.08, .83, .74, .89, 1.235, glass(.2), 'GLASS');
+  near.box(ge, 15.3, foot, 4.3, 1.9 - foot, 2.2, 2, '#a8a094', 'WOOD'); for (const y of [2.35, 2.9]) near.box(ge, 16.6, y, 4.6, .1, 1.1, .07, '#8a7052', 'WOOD'); near.box(ge, 16.6, 1.95, 4.6, .14, 1.15, 1.15, '#8a7052', 'WOOD', { bottom: true }); for (const u of [16.6, 18.8, 21.1]) near.box(ge, u, foot, .1, 3 - foot, 1.12, .1, '#8a7052', 'WOOD');
+  // White stucco front: nine sashes above, shop windows, a wide bay and a glass door below, the walk 0.8 m down.
+  const v0 = 60.75, v1 = 81.85; near.box(w, v0, foot, v1 - v0, 7.65 - foot, .06, .36, white, 'STUCCO', { back: true }); far.box(w, v0, foot, v1 - v0, 7.65 - foot, .06, .36, white, 'STUCCO', { back: true, top: false }); near.box(w, v0 - .05, 7.6, v1 - v0 + .1, .12, .14, .5, '#3c3b3a');
+  for (const [u, k] of [[61.45, .85], [63.35, .9], [65.35, .9], [67.45, .9], [69.55, .9], [71.85, 1], [73.55, 1], [75.75, 1], [77.95, .9], [79.65, 1]]) { windowOn(near, { ...w, p: (x, y, d = 0) => w.p(x, y, d + .06) }, u, 3.75, k, 1.45, black, .18); far.quad(w, u, 3.75, k, 1.45, .08, black); }
+  const low = { ...w, p: (x, y, d = 0) => w.p(x, y, d + .06) };
+  for (const [u, y, k, h] of [[62.55, .2, 1.1, 1.25], [71.85, .2, 1, 1.25], [73.55, .2, 1, 1.25], [77.95, .2, .9, 1.25], [79.65, .2, 1, 1.25]]) { windowOn(near, low, u, y, k, h, black, .15); }
+  near.quad(low, 64.65, -.8, 1.9, 2.25, .03, '#34322f').quad(low, 64.75, -.8, .85, 2.15, .045, '#4b4741', 'DOOR').quad(low, 65.6, -.8, .85, 2.15, .045, '#4b4741', 'DOOR').quad(low, 75.75, -.8, 1, 2.25, .04, black, 'DOOR').quad(low, 75.87, -.6, .76, 1.9, .055, glass(.12), 'GLASS'); far.quad(low, 64.65, -.8, 1.9, 2.25, .03, '#34322f').quad(low, 75.75, -.8, 1, 2.25, .03, black);
+  letters(near, low, 73.65, .95, .8, .17, .08, 'Vintage', '#e9e8e3', "italic 700 PXpx Georgia, 'Times New Roman', serif"); letters(near, low, 73.65, .62, .8, .15, .08, 'Repurposed', '#e9e8e3', "italic 700 PXpx Georgia, 'Times New Roman', serif");
+  // Brick end with its two plank doors, the wall stepping down with the roof.
+  const worn = '#b99f86'; both.face([w.p(v1, foot, .02), w.p(end, foot, .02), w.p(end, 4.1, .02), w.p(v1, 5.8, .02)], worn, 'BRICK', w.n);
+  for (const [u, k] of [[82.15, 1.75], [84.45, 1.15]]) { near.quad(w, u, -1, k, 3.4, .05, '#7d7165', 'WOOD'); for (const y of [-.4, 1.7]) near.quad(w, u, y, k, .14, .07, '#5f564d', 'WOOD'); }
+  return { floorAt: [257, 1952.5], step: 0, groups: [both, near, far].map(q => q.data()) };
+}
+
+/** The gabled shed in the yard behind the Locust Street row, missing from the map (4856, Jun 2026): worn tan block, grey gable, blue barge boards. */
+export const LOCUST_SHED = [[271.8, 2019.3], [277.9, 2019.3], [277.9, 2028.4], [271.8, 2028.4]];
+export function locustShed() {
+  const both = group(), near = group({ near: true }), [[x0, z0], , [x1, z1]] = LOCUST_SHED, e = frame([x1, z1], [x1, z0]), s = frame([x0, z1], [x1, z1]), n = frame([x1, z0], [x0, z0]), w = frame([x0, z0], [x0, z1]), tan = '#b5a58e', eave = 3.4, top = 5.6, mid = (z0 + z1) / 2;
+  both.walls(LOCUST_SHED, -1.3, eave, tan, 'BLOCK'); for (const f of [e, w]) both.face([f.p(0, eave), f.p(f.L, eave), f.p(f.L / 2, top)], '#a3a7a8', 'BLOCK', f.n);
+  for (const [z, k] of [[z0 - .3, 1], [z1 + .3, -1]]) both.face([[x0, eave - .12, z], [x1 + .3, eave - .12, z], [x1 + .3, top + .06, mid], [x0, top + .06, mid]], '#dfe1e0', 'METALROOF', UP);
+  for (const [a, b] of [[-.3, e.L / 2], [e.L + .3, e.L / 2]]) near.face([e.p(a, eave - .3, .32), e.p(b, top - .14, .32), e.p(b, top + .08, .32), e.p(a, eave - .08, .32)], '#3f5f8a', 'PLAIN', e.n);
+  for (const [f, u] of [[s, 0], [n, 0]]) near.box(f, u, eave - .28, f.L, .16, .32, .06, '#3f5f8a');
+  near.quad(e, 2.2, 1.9, .85, .9, .03, '#6d665c').quad(e, 6.6, 1.95, .75, .75, .03, '#d5d3ca').quad(e, 6.68, 2.03, .59, .59, .045, glass(.2), 'GLASS').quad(e, 2.3, .1, .75, .6, .03, '#5b544b', 'WOOD').quad(s, 2.2, 0, 1, 2.1, .04, '#6f675c', 'DOOR');
+  return { floorAt: [279, 2024], step: 0, groups: [both, near].map(q => q.data()) };
+}
+
 /** Rows as in photo-halls.js. */
 export const PHOTO_SHOPS = [
+  [825423262, 'Locust Street', [245, 1999], [6202, 6203, 419, 4856, 2159], 'locust-row-shops', locustRow, 75, 'commercial'],
   [378208713, 'Polk Street', [60.22, 1348.13], [1103, 1101], 'polk-drive-in', polkDriveIn, 75, 'commercial'],
   [543097480, 'Washington Street', [137.5, 1239.6], [6083, 5173, 6216, 1095], 'community-press', communityPress, 75, 'commercial'],
   [615239977, 'Graves Street', [102.19, 3272.8], [5188], 'lee-machine-shop', leeMachineShop, 75, 'industrial'],

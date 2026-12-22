@@ -2061,12 +2061,6 @@ picture(4855, 'Ann Street', [309.14, 2036.72], [
       ...[.08, .2, .36, .52, .68, .84].flatMap(u => [sash(u, .9, null, 4, 1.6), sash(u, .9, null, 1, 1.6)]), man(.44, 'front', '#6f7a86')],
   }],
 ]);
-P = lot(273.78, 1984.36, 4.712, 239.792, 239.57, 22.25);
-picture(4856, 'Ann Street', [309.14, 2036.72], [], [
-  // Backs of the downtown brick: orange-red walls, a blue-grey metal gable at the end.
-  [825423262, { wall: 'brick', wallColour: '#b4694f', roofColour: '#d6d6d2', trim },
-    { parts: [P(-42.8, 8.1, -15.6, 15.6, 4.6, 4.6, 'flat', 'u'), P(8.1, 42.8, 2.3, 15.6, 3.9, 8.1, 'gable', 'v', { roofColour: '#8ea2b2' })] }],
-]);
 
 // ================================================= Litton Road
 
