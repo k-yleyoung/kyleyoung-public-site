@@ -4,9 +4,15 @@
 //
 // Two per-instance attributes (written by people.js, copied onto worn garments by
 // street-outfits.js) carry what a stable street identity looks like:
-//   aBody  = belly, bust, hips, muscle: shapes everything worn on the torso joint;
+//   aBody  = torso joint: belly, bust, hips, muscle: shapes everything worn there;
+//            upper arm and thigh: elbow or knee bend, side * girth ratio of the part below, then the
+//            shoulder's or hip's own two angles; forearm and shin: bend and side * ratio of the part
+//            above, and for the forearm whether the sculpted fingers are drawn (z). With these the
+//            shader bends both halves of a joint to one shared ring, and holds shoulder caps and the
+//            seat in the trunk's frame, so instanced rigid parts read as one skinned body;
+//            shoes: how far the toes bend up at the ball (x);
 //   aCloth = fabric code (npc-wardrobe.js FABRIC, plus sleeve flags) and per-part values:
-//            torso joint: the hem's swing from the walk (y, z);
+//            torso joint: how far each thigh swings under the hem (y left, z right);
 //            upper arm with short sleeves, forearm with long ones, bare shins: the colour
 //            ratio of the uncovered (or covering) region to the instance colour (y, z, w);
 //            head and face: flush (x, under .5), stubble (y), age (z) and freckles (w);
@@ -37,7 +43,7 @@ const cloth = new Set([
 const FRAMES = {
   torso: 1, hoodie: 1, jacket: 1, vest: 1, chore: 1, daypack: 1, 'uniform-belt': 1, 'uniform-chest': 1,
   upperArm: 2, sleeve: 2, 'uniform-patch-left': 2, 'uniform-patch-right': 2,
-  forearm: 3, cuff: 3, thigh: 4, shin: 5, cap: 6, head: 7, hair: 7,
+  forearm: 3, cuff: 3, thigh: 4, shin: 5, cap: 6, shoe: 6, trainer: 6, boot: 6, head: 7, hair: 7,
 };
 function frameOf(name) {
   if (Object.hasOwn(FRAMES, name)) return FRAMES[name];
@@ -61,6 +67,7 @@ export function dressParts(parts) {
   // The shared shader also draws clothes and hair. One zero record covers
   // those batches without adding any per-person uploads to the distant rig.
   const neutral = new THREE.InstancedBufferAttribute(new Float32Array(4), 4, false, 65535);
+  const still = new THREE.InstancedBufferAttribute(new Float32Array(2), 2, false, 65535);
   for (const [name, mesh] of Object.entries(parts)) {
     const geometry = mesh.geometry;
     const n = geometry.attributes.position.count;
@@ -75,6 +82,7 @@ export function dressParts(parts) {
         .setUsage(THREE.DynamicDrawUsage);
     }
     geometry.setAttribute('aExpression', geometry.userData.expression ?? neutral);
+    if (!geometry.attributes.aInner) geometry.setAttribute('aInner', still);
     for (const key of ['aBody', 'aCloth']) {
       if (geometry.attributes[key]?.count === count) continue;
       geometry.setAttribute(key, new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage));
@@ -145,7 +153,32 @@ vec3 faceMorph(vec3 position, vec4 m) {
 }
 `;
 
-const VERTEX_HEAD = 'attribute float aTextile; attribute vec4 aBody; attribute vec4 aCloth; varying vec4 vCloth; varying vec4 vTrim; varying vec4 vShape;\n' + FACE_MORPH;
+// Joint skinning for the instanced parts (metres in each part's own frame, +y up the limb).
+const SKIN_JOINTS = `attribute vec2 aInner;
+vec3 stowed(vec3 p) { return vec3(p.x, -p.y - 64., -p.z); }
+vec3 turnX(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z); }
+vec3 turnZ(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x - s * v.y, s * v.x + c * v.y, v.z); }
+// The part above a hinge of angle a at height -len: its last stretch turns with the part below.
+void bendBelow(inout vec3 q, inout vec3 n, float len, float reach, float a, float ratio) {
+  float w = 1. - smoothstep(-reach, reach, q.y + len);
+  if (w <= 0.) return;
+  q.xz *= mix(1., ratio, w);
+  q.y += len;
+  q = turnX(q, a * w);
+  n = turnX(n, a * w);
+  q.y -= len;
+}
+// The part below, hinged at its origin: its first stretch lags toward the part above.
+void bendAbove(inout vec3 q, inout vec3 n, float reach, float a, float ratio) {
+  float w = 1. - smoothstep(-reach, reach, -q.y);
+  if (w <= 0.) return;
+  q.xz *= mix(1., ratio, w);
+  q = turnX(q, -a * w);
+  n = turnX(n, -a * w);
+}
+`;
+
+const VERTEX_HEAD = SKIN_JOINTS + 'attribute float aTextile; attribute vec4 aBody; attribute vec4 aCloth; varying vec4 vCloth; varying vec4 vTrim; varying vec4 vShape;\n' + FACE_MORPH;
 
 // Torso-joint shaping. A belly sits forward and low, breasts sit on the chest, hips and
 // seat widen below a narrower waist, and muscle fills the chest, lats and trapezius.
@@ -155,7 +188,10 @@ const VERTEX_SHAPE = `#include <beginnormal_vertex>
   float textileFrame = mod(floor((aTextile + .5) / 8.), 8.);
   vec3 bodyShift = vec3(0.);
   if (textileFrame > .5 && textileFrame < 1.5) {
-    vec3 q = position;
+    // A skirt is modelled turned over and STOW metres down (street-outfits.js).
+    bool gown = aInner.x > 8.5;
+    vec3 q = gown ? stowed(position) : position;
+    if (gown) objectNormal.yz = -objectNormal.yz;
     float front = smoothstep(-.03, .08, -q.z);
     float side = q.x < 0. ? -1. : 1.;
     float fat = max(aBody.x, 0.);
@@ -181,20 +217,100 @@ const VERTEX_SHAPE = `#include <beginnormal_vertex>
     bodyShift.z -= chest * .012 * front;
     bodyShift.x += q.x * chest * .05;
     bodyShift.y += aBody.w * .011 * smoothstep(.5, .575, q.y) * exp(-q.x * q.x / .012);
-    // Loose hems swing with the stride and trail a walker (aCloth.yz).
-    // (A tucked shirt, code 32 and up, carries a colour there instead.)
-    if (textileKind > .5 && textileKind < 1.5 && aCloth.x < 31.5) bodyShift.xz += aCloth.yz * smoothstep(.15, -.08, q.y);
+    // Hips keep an adult's width under narrow shoulders, so the hem always covers the seat.
+    float across = length(instanceMatrix[0].xyz) / length(instanceMatrix[1].xyz);
+    bodyShift.x += q.x * max(0., 1. / max(across, .5) - 1.) * smoothstep(.16, .0, q.y);
+    bool tucked = aCloth.x > 31.5 && aCloth.x < 95.5;
+    if (gown) {
+      // A skirt drapes from the waist over both thighs: its front goes with the leading leg, its
+      // back with the trailing one, stretched between the two.
+      float own = mix(aCloth.y, aCloth.z, smoothstep(-.12, .12, q.x)), rival = aCloth.y + aCloth.z - own;
+      float lead = mix(own, max(own, rival), .92), trail = mix(own, min(own, rival), .8);
+      float drop = smoothstep(.04, -.16, q.y);
+      float ahead = smoothstep(.11, .0, q.z), sat = smoothstep(.7, 1.3, trail);
+      float a = mix(min(trail, 0.) * .85 + max(trail, 0.) * sat, max(lead, 0.) * 1.03, ahead) * drop;
+      // The cloth hangs over the leg, so the hem stays level in a stride and lifts only for a lap.
+      vec3 hung = turnX(vec3(0., min(q.y, 0.), 0.), a) + mix(vec3(0., 0., q.z), turnX(vec3(0., 0., q.z), a), smoothstep(.6, 1.3, abs(a)));
+      hung.y += max(q.y, 0.);
+      // Room for the knee, straight ahead and to its own side.
+      float knee = min(max(lead, 0.) * 2.2, 1.) * drop * smoothstep(.02, -.1, q.z);
+      hung.z -= .035 * knee;
+      bodyShift.x += q.x * .26 * knee;
+      bodyShift.yz += hung.yz - q.yz;
+      objectNormal = turnX(objectNormal, a);
+    } else if (tucked) {
+      // The shirt follows the waist into the waistband; below the belt the trousers' own seat shows.
+      float under = min(0., q.y - .004);
+      bodyShift.y -= under;
+      bodyShift.xz -= q.xz * (.1 * smoothstep(.17, .05, q.y) + .1 * smoothstep(0., -.03, under));
+    } else {
+      // Loose hems ride on the thighs under them (aCloth.yz): out and up over a lifted leg, out
+      // behind over a trailing one.
+      float swing = mix(aCloth.y, aCloth.z, smoothstep(-.07, .07, q.x));
+      float hem = smoothstep(.11, -.07, q.y);
+      float rise = max(swing, 0.), trail = max(-swing, 0.);
+      bodyShift.z -= hem * front * min(rise, 1.6) * .085;
+      bodyShift.y += hem * front * min(rise, 1.6) * .045;
+      bodyShift.z += hem * smoothstep(-.02, .08, q.z) * min(trail, .8) * .075;
+    }
+    // Light runs smoothly over the armhole into the sleeve.
+    objectNormal.x *= 1. - .75 * smoothstep(.11, .17, abs(q.x)) * smoothstep(.27, .38, q.y);
     objectNormal = normalize(objectNormal);
-  } else if (textileFrame == 4. && aBody.w > .5 && position.y > -.17) {
-    // Blend the upper thigh back into the pelvis inside a loose shirt.
-    // The knee still follows the full stride and the foot stays planted.
-    float weight = smoothstep(-.17, .012, position.y);
-    float theta = clamp(aBody.z, -1., 1.) * weight * .68;
-    float c = cos(theta), s = sin(theta);
-    vec2 yz = mat2(c, -s, s, c) * position.yz;
-    bodyShift.yz = yz - position.yz;
-    bodyShift.x -= weight * (.012 * aBody.y + .21 * position.x);
-    bodyShift.z -= weight * .23 * yz.y;
+    if (gown) { bodyShift.yz = -bodyShift.yz; objectNormal.yz = -objectNormal.yz; }
+  } else if (textileFrame > 1.5 && textileFrame < 5.5) {
+    vec3 q = position;
+    float side = aBody.y < 0. ? -1. : 1.;
+    float ratio = max(abs(aBody.y), .5);
+    float inward = -q.x * side;
+    if (textileFrame < 2.5) {
+      // A long sleeve runs straight through the short one's hem.
+      float covered = floor((aCloth.x + .5) / 32.);
+      if (textileKind > .5 && covered != 1.) q.xz *= mix(1., 1.13, smoothstep(-.292, -.25, q.y) * step(q.y, -.142));
+      if (inward > 0.) objectNormal.x *= 1. - .75 * smoothstep(-.13, -.04, q.y);
+      bendBelow(q, objectNormal, .3, .07, aBody.x, ratio);
+      // The shoulder cap stays with the trunk, most of all toward the neck.
+      float hold = smoothstep(-.115, .05, position.y + .4 * inward);
+      if (hold > 0.) {
+        float girth = length(instanceMatrix[0].xyz) / length(instanceMatrix[1].xyz);
+        vec3 g = vec3(girth, 1., girth);
+        float a0 = aBody.z, a1 = aBody.w;
+        // It slopes down from the neck, so the shoulder line runs unbroken into the sleeve.
+        q.y += smoothstep(-.09, .01, position.y) * (.42 * inward - .003);
+        q = turnZ(turnX(turnZ(q * g, a1 * (1. - hold)), -a0 * hold), -a1) / g;
+        objectNormal = turnZ(turnX(turnZ(objectNormal, a1 * (1. - hold)), -a0 * hold), -a1);
+      }
+    } else if (textileFrame < 3.5) {
+      bendAbove(q, objectNormal, .07, aBody.x, ratio);
+      if (aBody.z > .5 && position.y < -.3115) q = vec3(0., -.29, 0.);
+    } else if (textileFrame < 4.5) {
+      if (inward > 0.) {
+        q.xz += aInner;
+        float flatten = min(1., length(aInner) * 24.);
+        objectNormal = normalize(mix(objectNormal, vec3(objectNormal.x * .15, objectNormal.y, objectNormal.z + sign(objectNormal.z) * .2), flatten));
+      }
+      // Shorts and skirts: the bare leg is slimmer than cloth below their hem.
+      if (aCloth.x > 31.5 && aCloth.x < 63.5) q.xz *= mix(1., .87, step(q.y, -.341));
+      bendBelow(q, objectNormal, .42, .085, -aBody.x, ratio);
+      float hold = smoothstep(-.2, .02, position.y + .7 * max(inward, -.03));
+      if (hold > 0.) {
+        q = turnX(turnZ(turnX(q, aBody.z * (1. - hold)), -aBody.w * hold), -aBody.z);
+        objectNormal = turnX(turnZ(turnX(objectNormal, aBody.z * (1. - hold)), -aBody.w * hold), -aBody.z);
+      }
+    } else {
+      // Bare legs (code 96 and up) taper to the ankle.
+      if (aCloth.x > 95.5 && aCloth.x < 127.5) {
+        float slim = mix(.87, .64, smoothstep(-.15, -.37, q.y));
+        q.xz *= slim;
+      }
+      bendAbove(q, objectNormal, .085, -aBody.x, ratio);
+    }
+    bodyShift = q - position;
+  } else if (textileFrame > 5.5 && textileFrame < 6.5 && textileKind < .5) {
+    // The shoe bends over the ball of the foot, so the toes stay on the ground as the heel lifts.
+    float toe = aBody.x * smoothstep(-.1, -.15, position.z);
+    vec3 hinge = vec3(position.x, -.07, -.125);
+    bodyShift = hinge + turnX(position - hinge, toe) - position;
+    objectNormal = turnX(objectNormal, toe);
   } else if (textileFrame > 6.5) bodyShift = faceMorph(position, aBody) - position;`;
 
 const FRAGMENT_HEAD = 'uniform float uClothRain; varying vec4 vCloth; varying vec4 vTrim; varying vec4 vShape;\n';
@@ -270,6 +386,14 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
       float fly = (1. - smoothstep(.0008, .002, abs(seam.x + .012))) * step(seam.y, .015) * step(-.06, seam.y) * step(seam.z, -.05);
       diffuseColor.rgb *= 1. - .25 * fly * fine;
     } else clothHeight += .0016 * sin(around1 * 13.) * exp(-clothSq((seam.y - .07) / .018)) * closeup;
+  } else if (frame > .5 && frame < 1.5 && sleeves > 1.5 && sleeves < 2.5) {
+    // A sundress: a scooped neck, wide straps and a low back (vTrim.yzw, skin over the cloth).
+    float ax = abs(seam.x);
+    float line = seam.z < 0. ? .432 + 5.5 * ax * ax : .4 + 5.5 * ax * ax;
+    float strap = smoothstep(.0715, .073, ax) * (1. - smoothstep(.108, .1095, ax)) * step(seam.y, .56);
+    float bare = smoothstep(line, line + .0015, seam.y) * (1. - strap);
+    if (bare > .5) { diffuseColor.rgb *= vTrim.yzw; kind = 2.; }
+    else clothHeight += .0009 * closeup * (1. - smoothstep(.003, .006, line - seam.y));
   } else if (sleeves > 2.5) {
     kind = 2.;
     if (fabric > .5 && frame > 4.5 && frame < 5.5 && seam.y < -.33) diffuseColor.rgb *= vTrim.yzw;
@@ -307,10 +431,11 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
         tone *= 1. + .16 * whisker * closeup;
         clothHeight += .0008 * whisker * closeup;
       } else if (frame > 4.5 && frame < 5.5) tone *= 1. + .16 * fore * exp(-clothSq((seam.y + .03) / .07));
-      if (frame > 3.5 && frame < 4.5 && abs(vShape.y) > .5) {
+      if (frame > 3.5 && frame < 4.5 && abs(vShape.y) > .4) {
+        float legSide = sign(vShape.y);
         // Front pocket mouths curving down to the outseam, a copper rivet at each top corner,
         // and patch pockets on the seat with their stitched outline (vShape.y: left or right leg).
-        float r = length(seam.xz), u = atan(seam.x, -seam.z) * vShape.y * r;
+        float r = length(seam.xz), u = atan(seam.x, -seam.z) * legSide * r;
         float mouth = min(clothSegment(vec2(u, seam.y), vec2(.04, -.004), vec2(.058, -.05)),
           clothSegment(vec2(u, seam.y), vec2(.058, -.05), vec2(.105, -.078)));
         float line = 1. - smoothstep(.0007, .0007 + max(thread * .4, 1e-5), mouth);
@@ -322,7 +447,7 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .4, .22) * (1. + 1.5 * edgeLight), rivet * closeup);
         clothHeight += .0008 * rivet * closeup;
         float aroundB = atan(seam.x, -seam.z);
-        float ub = (aroundB > 0. ? 3.14159 - aroundB : -3.14159 - aroundB) * vShape.y * r; // from the back line, + outward
+        float ub = (aroundB > 0. ? 3.14159 - aroundB : -3.14159 - aroundB) * legSide * r; // from the back line, + outward
         vec2 q = vec2(ub - .012, seam.y + .07);
         float pocket = max(abs(q.x) - .055, abs(q.y) - .052 + .012 * smoothstep(-.02, -.052, q.y) * (1. - abs(q.x) / .055));
         float outline = (1. - smoothstep(.0006, .0006 + max(thread * .4, 1e-5), abs(pocket + .003))) * step(0., seam.z);
@@ -368,6 +493,21 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
       tone *= n > .9 ? vec3(.36, .34, .3) : n > .1 ? vec3(.8, .62, .46) : n < -.9 ? vec3(1.4, 1.3, 1.05) : vec3(1.);
       folds = 1.;
     }
+    else if (fabric > 13.5 && fabric < 14.5) {
+      // A small scattered flower print.
+      vec2 at = vec2(abs(seam.z) > abs(seam.x) * .8 ? seam.x : seam.z, seam.y) * 21.;
+      at.x += .5 * mod(floor(at.y), 2.);
+      vec2 cell = floor(at), f = fract(at) - .5;
+      float pick = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+      f += .22 * vec2(pick - .5, fract(pick * 7.3) - .5);
+      float petal = length(f) - .17 - .06 * cos(5. * atan(f.y, f.x) + 6.28 * pick);
+      float soft = clamp(fwidth(at.y) * .7, .01, .3);
+      float flower = (1. - smoothstep(-soft, soft, petal)) * step(.22, pick);
+      vec3 bloom = pick < .5 ? vec3(.86, .82, .74) : pick < .78 ? vec3(.72, .3, .26) : vec3(.8, .6, .2);
+      diffuseColor.rgb = mix(diffuseColor.rgb, bloom, flower * (1. - .5 * smoothstep(.1, .3, soft)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .42, .1), flower * (1. - smoothstep(.045, .045 + soft, length(f))));
+      folds = .7;
+    }
     // Side seams and the outseam of each leg, with tan double stitching on denim.
     float r = length(seam.xz);
     float seamGap = abs(abs(around) - 1.5708) * r;
@@ -387,7 +527,11 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
     // Bent joints (vShape.x: the elbow or knee angle) crowd the cloth into deeper folds.
     float bend = clamp(vShape.x, 0., 2.);
     if (frame > .5 && frame < 1.5) {
-      h += .0012 * sin(seam.y * 150. + 4. * sin(seam.x * 40.)) * exp(-clothSq((seam.y - .06) / .07));
+      // Cloth hangs from the chest and shoulder blades in a few long drapes that cross low down.
+      float side1 = seam.x + .35 * seam.z;
+      float hang = sin(side1 * 62. + seam.y * 9. + 1.7 * sin(seam.y * 11.)) * smoothstep(.34, .02, seam.y);
+      float slack = sin(seam.y * 74. + side1 * 31. + 2.1 * sin(side1 * 17. + 1.3)) * exp(-clothSq((seam.y - .13) / .06));
+      h += .0011 * hang * (.55 + .45 * sin(side1 * 23. + 2.)) + .0009 * slack * (.5 + .5 * sin(side1 * 29. - 1.));
       h += .0014 * sin((seam.y - abs(seam.x) * .8) * 180.) * smoothstep(.11, .16, abs(seam.x)) * exp(-clothSq((seam.y - .41) / .05));
     } else if (frame > 1.5 && frame < 2.5) {
       h += .0013 * (1. + 1.4 * bend) * sin(seam.y * 260. + seam.x * 40.) * smoothstep(.2, .27, -seam.y) * smoothstep(-.01, -.04, seam.z);
@@ -395,8 +539,10 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
       h += .0011 * sin(seam.y * 210. + 3. * sin(around * 2.)) * exp(-clothSq((seam.y + .19) / .04));
       h += .0014 * bend * sin(seam.y * 230. + 3. * sin(around * 3.)) * smoothstep(-.06, 0., seam.y) * smoothstep(-.01, -.04, seam.z);
     } else if (frame > 3.5 && frame < 4.5) {
-      h += .0012 * sin((seam.y + seam.x * .9) * 220.) * smoothstep(-.17, -.02, seam.y) * smoothstep(.0, .05, -seam.z);
-      h += .0014 * (1. + 1.2 * bend) * sin(seam.y * 240. + 5. * sin(seam.x * 60.)) * exp(-clothSq((seam.y + .39) / .04)) * smoothstep(0., .04, seam.z);
+      // A few creases fan out from the crotch across the front of each hip.
+      float fan = seam.y + abs(seam.x) * .8 + .012 * sin(seam.x * 60.);
+      h += .0009 * (1. + bend) * sin(fan * 105.) * smoothstep(-.13, -.05, seam.y) * smoothstep(.02, -.04, seam.y) * smoothstep(.02, .07, -seam.z);
+      h += .0012 * (.6 + 1.4 * bend) * sin(seam.y * 190. + 21. * seam.x + 1.4 * sin(seam.x * 47. + 1.)) * exp(-clothSq((seam.y + .39) / .035)) * smoothstep(0., .04, seam.z) * (.6 + .4 * sin(seam.x * 55.));
     } else if (frame > 4.5 && frame < 5.5) {
       h += .0016 * sin(seam.y * 170. + 3. * sin(around * 3.)) * smoothstep(-.29, -.39, seam.y);
       h += .0014 * bend * sin(seam.y * 200. + 2. * sin(around * 4.)) * smoothstep(-.07, 0., seam.y) * smoothstep(0., .04, seam.z);
@@ -408,8 +554,8 @@ const FRAGMENT_COLOUR = `#include <color_fragment>
     diffuseColor.rgb += damp * edgeLight * vec3(.09,.115,.14);
     diffuseColor.rgb += (vec3(.035)+.08*diffuseColor.rgb)*edgeLight;
   } else if(kind > 1.5 && kind < 2.5) {
-    diffuseColor.rgb *= vec3(1.018,.965,.945);
-    diffuseColor.rgb += vec3(.048,.017,.009)*edgeLight;
+    diffuseColor.rgb *= vec3(1.02,.965,.935);
+    diffuseColor.rgb += vec3(.04,.02,.013)*edgeLight;
     skinGlow = .5 * closeup;
     if (frame > 6.5 && sleeves < .5) {
       // Living skin, near people only: flushed cheeks, nose and ears; freckles; age spots;
@@ -508,12 +654,12 @@ export function dressMaterial(material, parts, rain) {
   dressParts(parts);
   const compile = material.onBeforeCompile,
     key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '|street-weave-5';
+  material.customProgramCacheKey = () => key + '|street-weave-7';
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader
       .replace('#include <beginnormal_vertex>', VERTEX_SHAPE)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += bodyShift;\nif (aTextile > 63.5 && aCloth.w > .5 && aCloth.x < 31.5) transformed = vec3(0., .5, 0.);\nvCloth=vec4(position, aTextile);\nvTrim=aCloth;\nvShape=aBody;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += bodyShift;\nif (aTextile > 63.5 && (aCloth.w > .5 && aCloth.x < 31.5 || aCloth.x > 63.5)) transformed = vec3(0., .5, 0.);\nif (textileFrame == 1. && aInner.x > .5 && abs(aInner.x - aCloth.w) > .5) transformed = vec3(0., .3, 0.);\nvCloth=vec4(textileFrame == 1. && aInner.x > 8.5 ? stowed(position) : position, aTextile);\nvTrim=aCloth;\nvShape=aBody;');
     shader.uniforms.uClothRain = rain ?? { value: 0 };
     shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader
       .replace('void main() {', FRAGMENT_FUNCTIONS + 'void main() {')
@@ -531,7 +677,7 @@ export function dressMaterial(material, parts, rain) {
 export function dressCards(material) {
   const compile = material.onBeforeCompile,
     key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '|hair-cards-3';
+  material.customProgramCacheKey = () => key + '|hair-cards-4';
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     shader.vertexShader = 'attribute vec4 aBody; attribute vec4 aCloth; varying float vCardEdge;\n' + FACE_MORPH + shader.vertexShader

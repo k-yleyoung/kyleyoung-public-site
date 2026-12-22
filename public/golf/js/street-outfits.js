@@ -2,6 +2,7 @@
 // garment is a shared batch, including all its trim and hardware.
 import * as THREE from 'three';
 import { Mesher } from './vehicles-view.js';
+import { footprint } from './person-shapes.js';
 
 export const OUTFIT_NAMES = ['Hoodie', 'Zip jacket', 'Field vest'];
 /** Civilian-only cut after the selectable ones: a canvas work jacket with no logo. */
@@ -467,10 +468,11 @@ function shoe(boot) {
       [-0.036, 0.065, 0.145, SHADE, -0.065],
       [-0.014, 0.064, 0.138, CLOTH, -0.062],
       [0.017, 0.062, 0.099, CLOTH, -0.024],
-      [0.036, 0.063, 0.08, SHADE, 0.001],
-      [boot ? 0.084 : 0.044, 0.063, 0.08, boot ? RIB : SEAM],
-      [boot ? 0.102 : 0.048, 0.064, 0.081, DARK],
-      [boot ? 0.104 : 0.05, 0.045, 0.05, SEAM],
+      boot ? [0.036, 0.057, 0.071, SHADE, -0.004] : [0.036, 0.063, 0.08, SHADE, 0.001],
+      // A boot's shaft narrows to the ankle, inside the trouser leg.
+      boot ? [0.084, 0.052, 0.06, RIB] : [0.044, 0.063, 0.08, SEAM],
+      boot ? [0.102, 0.053, 0.061, DARK] : [0.048, 0.064, 0.081, DARK],
+      boot ? [0.104, 0.042, 0.045, SEAM] : [0.05, 0.045, 0.05, SEAM],
     ],
     10,
   );
@@ -482,7 +484,7 @@ function shoe(boot) {
     [0, 0.017, -0.13],
     [0, 0.038, -0.083],
   ];
-  if (boot) tongue.push([0, 0.099, -0.085]);
+  if (boot) tongue.push([0, 0.099, -0.068]);
   tape(m, tongue, 0.054, boot ? SHADE : SEAM);
   const laces = [
     [-0.004, -0.184],
@@ -491,7 +493,7 @@ function shoe(boot) {
     [0.024, -0.121],
     [0.034, -0.098],
   ];
-  if (boot) laces.push([0.05, -0.088], [0.068, -0.088], [0.086, -0.089]);
+  if (boot) laces.push([0.05, -0.083], [0.068, -0.077], [0.086, -0.072]);
   for (let i = 1; i < laces.length; i++) {
     const [y, z] = laces[i - 1],
       [y1, z1] = laces[i];
@@ -527,16 +529,45 @@ function shoe(boot) {
     }
     for (const y of [0.05, 0.068, 0.086]) {
       m.quad(
-        q(0.022, y - 0.005, -0.089),
-        q(0.022, y + 0.005, -0.089),
-        q(0.034, y + 0.005, -0.069),
-        q(0.034, y - 0.005, -0.069),
+        q(0.022, y - 0.005, -0.081),
+        q(0.022, y + 0.005, -0.079),
+        q(0.034, y + 0.005, -0.06),
+        q(0.034, y - 0.005, -0.062),
         EDGE,
         FRONT,
       );
     }
   }
-  m.box(0.023, boot ? 0.057 : 0.039, 0.011, 0, boot ? 0.09 : 0.039, 0.076, RIB);
+  m.box(0.023, boot ? 0.05 : 0.039, 0.011, 0, boot ? 0.086 : 0.039, boot ? 0.066 : 0.076, RIB);
+  footprint(m);
+  return m.build();
+}
+
+// A gathered knee-length skirt from the waist (hip joint frame). person-material.js swings its front
+// and back with the thighs beneath, so it needs no cloth simulation.
+function skirt() {
+  const m = new Mesher();
+  const N = 24;
+  const rows = [[.176, .158, .108, 0], [.15, .17, .12, .2], [.08, .194, .146, .4], [-.02, .211, .164, .7], [-.14, .218, .174, 1.3],
+    [-.27, .224, .184, 1.9], [-.4, .231, .194, 2.4], [-.44, .233, .197, 2.5], [-.436, .221, .185, 2.5], [-.36, .213, .175, 2.1]];
+  const at = (i, j) => {
+    const [y, rx, rz, f] = rows[i], a = (j / N) * Math.PI * 2;
+    const fold = 1 + .03 * f * Math.sin(9 * a + .6 * Math.sin(3 * a)) + .012 * f * Math.sin(4 * a + 1);
+    return [rx * fold * Math.sin(a), y + (i > 5 ? .006 * Math.sin(9 * a) : 0), .004 - rz * fold * Math.cos(a)];
+  };
+  const normal = (i, j) => {
+    const p = at(i, j + 1), q = at(i, j - 1), u = at(Math.min(i + 1, rows.length - 1), j), v = at(Math.max(i - 1, 0), j);
+    const a = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], b = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];
+    const n = [b[1] * a[2] - b[2] * a[1], b[2] * a[0] - b[0] * a[2], b[0] * a[1] - b[1] * a[0]];
+    const s = (n[0] * p[0] + n[2] * p[2] < 0 ? -1 : 1) * (i > 7 ? -1 : 1), l = s * (Math.hypot(...n) || 1);
+    return [n[0] / l, n[1] / l, n[2] / l];
+  };
+  for (let i = 1; i < rows.length; i++) for (let j = 0; j < N; j++) {
+    const shade = i === 1 ? [.8, .79, .78] : i > 7 ? [.5, .49, .48] : CLOTH;
+    const [a, b, c, d] = [at(i - 1, j), at(i - 1, j + 1), at(i, j + 1), at(i, j)];
+    const [na, nb, nc, nd] = [normal(i - 1, j), normal(i - 1, j + 1), normal(i, j + 1), normal(i, j)];
+    m.tri(a, b, c, shade, nd, na, nb, nc).tri(a, c, d, shade, nd, na, nc, nd);
+  }
   return m.build();
 }
 
@@ -549,6 +580,53 @@ function variant(id, look) {
   if (typeof id === 'string') for (let i = 0; i < id.length; i++) n = Math.imul(n, 31) + id.charCodeAt(i);
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
   return (n ^ (n >>> 15)) >>> 0;
+}
+
+/**
+ * Several garments nobody wears together in one mesh, so they cost one draw. `aInner.x` names the
+ * garment a vertex belongs to and the instance's aCloth.w the one being worn; person-material.js
+ * folds the others away.
+ */
+export function bundle(garments) {
+  const total = garments.reduce((n, [, g]) => n + g.attributes.position.count, 0);
+  const geometry = new THREE.BufferGeometry(), code = new Float32Array(total * 2);
+  for (const key of ['position', 'normal', 'color']) {
+    const out = new Float32Array(total * 3);
+    let at = 0;
+    for (const [, g] of garments) { out.set(g.attributes[key].array, at); at += g.attributes[key].array.length; }
+    geometry.setAttribute(key, new THREE.BufferAttribute(out, 3));
+  }
+  let at = 0;
+  for (const [id, g] of garments) {
+    for (let i = 0; i < g.attributes.position.count; i++, at++) code[2 * at] = id;
+    g.dispose();
+  }
+  geometry.setAttribute('aInner', new THREE.BufferAttribute(code, 2));
+  return geometry;
+}
+
+/** Name the garment of a bundle that the instance just added wears. */
+export function pick(batch, code, swingL, swingR) {
+  const cloth = batch.geometry.attributes.aCloth?.array, at = 4 * (batch.count - 1);
+  if (!cloth) return;
+  cloth[at + 3] = code;
+  if (swingL !== undefined) { cloth[at + 1] = swingL; cloth[at + 2] = swingR; }
+}
+const PACK = 8, SKIRT = 9;
+
+// The shadow pass draws a bundle's plain geometry, unfolded. So the skirt is modelled turned over and
+// 64 m down, and its wearer's instance is turned back the same way: whichever of the two is not worn
+// ends up deep underground, out of the shadow map. (The turn is its own inverse.)
+const STOW = 64;
+function stow(geometry) { return geometry.rotateX(Math.PI).translate(0, -STOW, 0); }
+function unstow(batch, frame) {
+  const m = batch.instanceMatrix.array, at = 16 * (batch.count - 1);
+  frame.toArray(m, at);
+  for (let k = 0; k < 3; k++) {
+    m[at + 12 + k] -= STOW * m[at + 4 + k];
+    m[at + 4 + k] *= -1;
+    m[at + 8 + k] *= -1;
+  }
 }
 
 // Copy the joint's transform and body shape onto a garment instance, with its own fabric.
@@ -584,7 +662,8 @@ export class StreetOutfits {
     this.cuts.push(batch('chore', choreCoat()));
     this.sleeve = batch('sleeve', sleeve(false), 2);
     this.cuff = batch('cuff', sleeve(true), 2);
-    this.pack = batch('daypack', daypack());
+    // Nobody wears a daypack over a dress: the two share a draw.
+    this.pack = batch('daypack', bundle([[PACK, daypack()], [SKIRT, stow(skirt())]]));
     this.boot = batch('boot', shoe(true), 2);
     this.trainer = batch('trainer', shoe(false), 2);
   }
@@ -598,7 +677,7 @@ export class StreetOutfits {
       n = variant(id, look);
     const cut = Number.isInteger(style) ? style : (n % 4) - 1;
     if (this.cuts[cut]) wear(this.cuts[cut], p.torso, i, top);
-    if (backpack ?? n % 7 === 3) wear(this.pack, p.torso, i, PACKS[(n >>> 7) % 4]);
+    if (backpack ?? n % 7 === 3) { wear(this.pack, p.torso, i, PACKS[(n >>> 7) % 4]); pick(this.pack, PACK); }
     const boot = cut === 2;
     if (boot) this.lining.copy(bottom).lerp(top, 0.09).multiplyScalar(0.74);
     const shoeTint = SHOES[boot ? 3 + ((n >>> 5) % 2) : (n >>> 4) % 3];
@@ -620,7 +699,12 @@ export class StreetOutfits {
     const p = this.parts, cut = plan.outer;
     const coat = this.cuts[cut];
     if (coat) wear(coat, p.torso, i, plan.outerColor, plan.outerFabric);
-    if (plan.pack) wear(this.pack, p.torso, i, PACKS[plan.packIndex & 3], 0);
+    if (plan.pack) { wear(this.pack, p.torso, i, PACKS[plan.packIndex & 3], 0); pick(this.pack, PACK); }
+    else if (plan.skirt) {
+      wear(this.pack, p.torso, i, plan.skirtColor, plan.skirtFabric); 
+      pick(this.pack, SKIRT, plan.swingL, plan.swingR);
+      unstow(this.pack, plan.pelvis);
+    }
     const sleeved = cut === 0 || cut === 1 || cut === CHORE_COAT;
     for (let j = i * 2; j < i * 2 + 2; j++) {
       if (sleeved) {

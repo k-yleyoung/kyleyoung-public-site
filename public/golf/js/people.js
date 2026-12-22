@@ -14,7 +14,7 @@ import { startFall, fallPose, punchPose, staggerPose } from './impact-motion.js'
 import { ARMORY_STYLES, HAND_GRIP, heldArmoryModel, ARMORY_PARTS, ARMORY_PART_KEYS, partPose } from './armory-models.js';
 import { gunArms } from './combat-gun-motion.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
-import { advanceGait, ANKLE_Y, gaitFoot, gaitState, HIP_X, HIP_Y, SHIN, solveLeg, THIGH } from './person-gait.js';
+import { advanceGait, ANKLE_Y, gaitState, HIP_X, HIP_Y, SEATING, SHIN, softMin, solveLeg, stanceShare, stepFeet, THIGH } from './person-gait.js';
 import { skatePose } from './rink-stride.js';
 import { advanceMotion, applyMotion, motionState } from './human-motion.js';
 import { PoliceUniform, UNIFORM_CAP, UNIFORM_SHIRT, UNIFORM_TROUSERS, uniformColour } from './npc-uniform.js';
@@ -29,7 +29,7 @@ import { rainPose, rainWeight } from './pedestrian-weather.js';
 
 /** Palettes indexed by a person's `look: [skin, top, bottom, hair]`. */
 export const LOOKS = {
-  skin: [0xf1c9a5, 0xe0ac87, 0xc68b62, 0xa06a45, 0x7a4b2e, 0x553321],
+  skin: [0xf0cdb3, 0xe2b496, 0xc99674, 0xa47a5c, 0x7e5a44, 0x593f31],
   top: [0x2f5d9e, 0xb8382f, 0xe8e4da, 0x3c7a46, 0x2a2d33, 0xd9a53a, 0x7a4f8f, 0x8c939c, 0x1f7a7a, 0xd66f8f],
   bottom: [0x2c3e5c, 0x23262b, 0x6b5a45, 0xb7a684, 0x51565e, 0x3d4a33],
   hair: HAIRCUTS.flatMap(() => [0x1d1612, 0x3b2617, 0x6e4a2a, 0xc9a56b, 0x9a9a96]),
@@ -86,6 +86,32 @@ function newPose() {
   return { bodyY: 0, bodyRx: 0, torsoRx: 0, torsoRy: 0, headRx: 0, headRy: 0,
     armL: [0, 0], armR: [0, 0], elbowL: 0, elbowR: 0, legL: [0, 0], legR: [0, 0], kneeL: 0, kneeR: 0,
     feet: [{}, {}] };
+}
+
+/**
+ * Lower someone standing in front of a street seat onto it: `e` runs 0 standing to 1 seated. The feet stay where
+ * they stood (a stool's lift to its footrail) while the hips travel back and down.
+ */
+function seatPose(p, e, kind, scale, planted, prop) {
+  const { h, out, rail } = SEATING[kind], to = (a, b) => a + (b - a) * e, lean = Math.sin(Math.PI * e);
+  p.bodyY = to(p.bodyY, (h + .1) / scale - HIP_Y);
+  p.torsoRx = to(p.torsoRx, .02) - .5 * lean;
+  p.headRx += .3 * lean;
+  p.torsoRy *= 1 - .6 * e; p.roll *= 1 - e; p.headRoll *= 1 - .5 * e;
+  if (!prop) { p.armR[0] = to(p.armR[0], .16); p.armR[1] = to(p.armR[1], -.02); p.elbowR = to(p.elbowR, 1.02); }
+  p.armL[0] = to(p.armL[0], .14); p.armL[1] = to(p.armL[1], .03); p.elbowL = to(p.elbowL, 1.05);
+  for (let side = 0; side < 2; side++) {
+    const foot = p.feet[side], sign = side ? 1 : -1;
+    if (!planted) { foot.x = foot.forward = foot.shoePitch = foot.shoeYaw = foot.toe = 0; foot.y = ANKLE_Y; }
+    foot.forward = rail ? to(foot.forward, .3) : foot.forward + out / scale * e;
+    foot.x = to(foot.x, sign * .015);
+    foot.y += rail / scale * e;
+    solveLeg(foot, HIP_Y + p.bodyY);
+    const leg = side ? p.legR : p.legL;
+    leg[0] = foot.thigh; leg[1] = foot.roll;
+    if (side) p.kneeR = foot.knee; else p.kneeL = foot.knee;
+  }
+  p.plant = PLANT_FLAT;
 }
 
 /** Palette entry for an index, wrapping and tolerating missing values. */
@@ -288,58 +314,65 @@ function dancePose(p, beat) {
   return hips;
 }
 
-function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, rest = 0, wetStep = 0) {
+const STAND = { rest: { width: 0, stagger: 0, toe: 0 }, balance: 0, width: 0.05 };
+
+function locomotionPose(p, anim, gait, heading, scale, floorAt, balance = 0, relaxed = false, wetStep = 0, wide = 0) {
   const { feet } = p;
-  gaitFoot(feet[0], gait, 0, heading, scale, floorAt);
-  gaitFoot(feet[1], gait, 1, heading, scale, floorAt);
-  // Transfer weight over the planted foot. The ankle target moves in the
-  // opposite direction in hip space, so neither sole slides in world space.
-  if (rest || balance) for (let side = 0; side < 2; side++) {
-    const f = feet[side];
-    const sign = side ? 1 : -1;
-    f.x += sign * rest * .045 - balance;
-    f.forward += sign * rest * .068;
-    if (rest && floorAt) {
-      const lateral = (f.x + balance + sign * HIP_X) * scale;
-      const forward = f.forward * scale;
-      const c = Math.cos(heading), s = Math.sin(heading);
-      const h = floorAt(gait.x + c * lateral + s * forward, gait.z + s * lateral - c * forward, gait.y);
-      if (Number.isFinite(h)) f.y += rest * (ANKLE_Y + THREE.MathUtils.clamp((h - gait.y)/scale, -.34, .34) - f.y);
-    }
-    f.hipLimit = f.y + Math.sqrt(Math.max(0, (THIGH + SHIN - .002) ** 2 - f.x ** 2 - f.forward ** 2));
-  }
+  const { weight, run } = gait;
   const sprint = gait.sprint ?? 0;
-  const bounce = -((0.01 + 0.016 * gait.run + 0.018 * sprint) * (0.5 - 0.5 * Math.cos(gait.phase * TAU * 2))) * gait.weight;
+  // A relaxed stand has one foot a little ahead, toes out; armed or on guard the feet stay square.
+  STAND.rest.width = relaxed ? 0.14 + wide : 0.115;
+  STAND.rest.stagger = relaxed ? 0.065 : 0;
+  STAND.rest.toe = relaxed ? 0.15 : 0.08;
+  STAND.balance = balance;
+  STAND.width = 0.052 + wide - 0.022 * run;
+  const st = stepFeet(feet, gait, heading, scale, floorAt, STAND);
   // A softer knee and flatter toe-off on wet ground. The contact points,
   // step length, step clock and floor samples are unchanged.
-  const caution = wetStep * gait.weight;
+  const caution = wetStep * weight;
   if (caution) {
     feet[0].shoePitch *= 1 - .24 * caution;
     feet[1].shoePitch *= 1 - .24 * caution;
   }
-  const hip = Math.min(HIP_Y - 0.014 * gait.run - 0.018 * sprint + bounce, feet[0].hipLimit, feet[1].hipLimit) - .016 * caution;
+  // The hips ride over each planted leg like a pendulum, and sink onto it at a run.
+  const S = stanceShare(gait);
+  const sink = (0.022 * run + 0.012 * sprint) * (1 + Math.cos(TAU * 2 * (gait.phase - S * 0.5))) * weight;
+  const ideal = HIP_Y + 0.004 - 0.002 * (1 - weight) - 0.02 * run - sink;
+  const reach = softMin(feet[0].hipLimit, feet[1].hipLimit, 0.03);
+  // Kerbs and stairs: the drawn body rises and falls over a step smoothly. Its place in the world
+  // is the simulation's own.
+  const dt = Math.min(0.24, Math.max(0, gait.time - (st.at ?? gait.time)));
+  st.at = gait.time;
+  if (Math.abs(st.floor - gait.y) < 0.45) st.floor += (gait.y - st.floor) * (1 - Math.exp(-(13 + 12 * run) * dt));
+  else st.floor = gait.y;
+  let hip = softMin(reach, ideal + (st.floor - gait.y) / scale, 0.02);
+  // Toe-off releases the hips upward over a few frames rather than at once.
+  if (hip > st.hip) hip = st.hip + (hip - st.hip) * (1 - Math.exp(-(18 + 10 * run) * dt));
+  st.hip = hip;
+  hip -= 0.016 * caution;
   solveLeg(feet[0], hip);
   solveLeg(feet[1], hip);
   p.bodyY = hip - HIP_Y;
   p.legL[0] = feet[0].thigh; p.legL[1] = feet[0].roll; p.kneeL = feet[0].knee;
   p.legR[0] = feet[1].thigh; p.legR[1] = feet[1].roll; p.kneeR = feet[1].knee;
 
-  const stride = Math.cos((gait.phase - 0.1) * TAU);
-  const { weight, run } = gait;
-  const arm = stride * weight * (0.38 + 0.50 * run + 0.28 * sprint) * gait.forward;
-  p.armL[0] -= arm;
-  p.armR[0] += arm;
+  // Arms counter the legs from the shoulder, the elbow closing as each swings forward.
+  const stride = Math.cos((gait.phase - 0.055) * TAU);
+  const pace = Math.min(1, 0.45 + 0.4 * (gait.speed ?? 0));
+  const arm = stride * weight * (0.34 * pace + 0.42 * run + 0.26 * sprint) * gait.forward;
+  p.armL[0] -= arm - (0.02 - 0.1 * run) * weight;
+  p.armR[0] += arm + (0.02 - 0.1 * run) * weight;
   // Natural cross-body arm drive when running fast, plus outward clearance on sidestep.
-  const tuck = (0.04 * run + 0.07 * sprint) * weight * Math.max(0, gait.forward);
+  const tuck = (0.05 + 0.04 * run + 0.07 * sprint) * weight * Math.max(0, gait.forward);
   p.armL[1] += tuck * Math.max(0, -stride) - 0.19 * Math.abs(gait.side) * weight;
   p.armR[1] -= tuck * Math.max(0, stride) - 0.19 * Math.abs(gait.side) * weight;
-  p.elbowL += (0.12 + 0.94 * run + 0.42 * sprint + 0.24 * Math.max(0, -stride)) * weight;
-  p.elbowR += (0.12 + 0.94 * run + 0.42 * sprint + 0.24 * Math.max(0, stride)) * weight;
-  p.torsoRy += stride * (0.068 + 0.105 * run + 0.075 * sprint) * weight;
-  p.torsoRx -= (0.042 + 0.19 * run + 0.14 * sprint) * weight * gait.forward;
-  p.headRx += (0.095 * run + 0.09 * sprint) * weight * gait.forward;
-  p.headRy -= stride * (0.042 + 0.06 * run + 0.045 * sprint) * weight;
-  p.roll += (0.018 + 0.026 * run + 0.016 * sprint) * weight * Math.sin(gait.phase * TAU);
+  p.elbowL += (0.02 + 1.08 * run + 0.38 * sprint + 0.3 * Math.max(0, -stride)) * weight;
+  p.elbowR += (0.02 + 1.08 * run + 0.38 * sprint + 0.3 * Math.max(0, stride)) * weight;
+  p.torsoRy += stride * (0.075 + 0.105 * run + 0.075 * sprint) * weight;
+  p.torsoRx -= (0.028 + 0.17 * run + 0.13 * sprint) * weight * gait.forward;
+  p.headRx += (0.012 + 0.11 * run + 0.09 * sprint) * weight * gait.forward;
+  p.headRy -= stride * (0.05 + 0.07 * run + 0.05 * sprint) * weight;
+  p.roll += (0.022 + 0.026 * run + 0.016 * sprint) * weight * Math.sin(gait.phase * TAU);
   if (anim === 'flee') {
     p.armL[0] += (0.58 + 0.15 * stride) * weight;
     p.armR[0] += (0.36 - 0.15 * stride) * weight;
@@ -405,6 +438,7 @@ export class People {
     this.n = { head: 0, hair: 0, pistol: 0, shotgun: 0, rifle: 0 };
     this.gaits = new Map();
     this.falls = new Map();
+    this.sitters = new Map(); // id -> how far down onto a street seat (seatPose)
     this.clock = 0;
     this.pruneAt = 0;
     this.palette = {};
@@ -434,7 +468,7 @@ export class People {
     this._scale = new THREE.Matrix4();
     this._skinTone = new THREE.Color();
     this._outfit = { outer: -1, outerColor: new THREE.Color(), outerFabric: 0, boots: false,
-      shoeColor: new THREE.Color(), pack: false, packIndex: 0 };
+      shoeColor: new THREE.Color(), pack: false, packIndex: 0, skirt: 0, skirtColor: new THREE.Color(), skirtFabric: 0, swingL: 0, swingR: 0, pelvis: new THREE.Matrix4() };
     this._traits = { face: 0, beard: false, glasses: false, stubble: 0, age: 0, genes: null, style: 0 };
     this._hairTint = new THREE.Color();
     // Hero LOD: only the nearest few people get the sculpted portrait head, hair cards and
@@ -531,6 +565,7 @@ export class People {
     if (time >= this.pruneAt) {
       this.pruneAt = time + 2;
       for (const [id, state] of this.falls) if (time - state.seen > 1) this.falls.delete(id);
+      for (const [id, state] of this.sitters) if (time - state.seen > 1) this.sitters.delete(id);
       for (const [id, state] of this.gaits) if (time - state.time > 1) this.gaits.delete(id);
       for (const [id, code] of this.dressCodes) if (time - code.seen > 30 || time < code.seen) this.dressCodes.delete(id);
     }
@@ -601,6 +636,26 @@ export class People {
     pants.copy(bottom).offsetHSL(0, -.03, Math.max(wash, -.23 * Math.max(bottom.r, bottom.g, bottom.b)));
   }
 
+  /** How far someone is down onto a bench or stool, easing both ways; null for everyone else. */
+  #seat(s, anim, heading) {
+    const down = Object.hasOwn(SEATING, anim);
+    let seat = this.sitters.get(s.id);
+    if (!seat) {
+      if (!down) return null;
+      // Seen standing a moment ago: sit down now. Otherwise they were here first.
+      const gait = this.gaits.get(s.id);
+      seat = { k: gait && this.clock - gait.time < .3 && !this.still ? 0 : 1, kind: anim, heading, seen: this.clock };
+      if (s.id != null) this.sitters.set(s.id, seat);
+    }
+    const step = Math.min(.24, Math.max(0, this.clock - seat.seen)) / .75;
+    seat.seen = this.clock;
+    seat.k = this.still ? +down : Math.min(1, Math.max(0, seat.k + (down ? step : -step)));
+    if (down) seat.kind = anim;
+    // Struck, startled or gone: straight out of the chair.
+    else if (!seat.k || !UPRIGHT.has(anim) || Math.abs(Math.sin((heading - seat.heading) / 2)) > .3) { this.sitters.delete(s.id); return null; }
+    return seat;
+  }
+
   /**
    * Queue one person for this frame.
    * @param {{x: number, y: number, z: number, heading: number, anim?: string, t?: number, id?: string|number,
@@ -614,18 +669,31 @@ export class People {
     // Opt-in quad-skate stance (rink): no gait, no footfalls, feet planted on rink-stride targets.
     const sk = s.skate && typeof s.skate === 'object' && !s.weapon ? s.skate : null;
     const carrying = !sk && typeof s.anim === 'string' && s.anim.startsWith('carry-');
-    const anim = sk ? 'idle' : carrying ? s.anim.slice(6) : s.anim ?? 'idle';
+    let anim = sk ? 'idle' : carrying ? s.anim.slice(6) : s.anim ?? 'idle';
     const t = Number.isFinite(s.t) ? s.t : 0;
     const look = s.look ?? null;
     const pitch = THREE.MathUtils.clamp(Number.isFinite(s.pitch) ? s.pitch : 0, -1.2, 1.2);
-    const x = Number.isFinite(s.x) ? s.x : 0;
-    const y = Number.isFinite(s.y) ? s.y : 0;
-    const z = Number.isFinite(s.z) ? s.z : 0;
+    let x = Number.isFinite(s.x) ? s.x : 0;
+    let y = Number.isFinite(s.y) ? s.y : 0;
+    let z = Number.isFinite(s.z) ? s.z : 0;
     let heading = Number.isFinite(s.heading) ? s.heading : 0;
-    const hair = Math.abs(look?.[3] | 0) % LOOKS.hair.length;
+    const seat = this.#seat(s, anim, heading);
+    if (seat && Object.hasOwn(SEATING, anim)) {
+      // Everything but the hips and hands goes on as if standing in front of the seat.
+      const { h, out } = SEATING[anim];
+      x += Math.sin(heading) * out; z -= Math.cos(heading) * out; y -= h;
+      anim = 'idle';
+    }
+    let hair = Math.abs(look?.[3] | 0) % LOOKS.hair.length;
     // Vary heights by up to 3.6%. Apply the same scale to world-space stride distance.
     const hv = look ? ((((look[0] | 0) * 7 + (look[1] | 0) * 3 + (look[2] | 0) * 5 + hairColour(hair) + 3) % 7) + 7) % 7 - 3 : 0;
     const seed = s.civilian ? streetSeed(s.id) : 0;
+    // A small Missouri town: complexions run mostly light, and fair hair goes with fair skin.
+    let tone = Math.abs(look?.[0] | 0) % LOOKS.skin.length;
+    if (seed) {
+      if (tone > 2 && (seed >>> 5) % 9 < 5) tone -= 3;
+      if (tone > 2 && hairColour(hair) === 3) hair -= 2 + (seed >>> 8) % 2;
+    }
     const distance = this.camera ? Math.hypot(this.camera.x - x, this.camera.y - y - 1.4, this.camera.z - z) : Infinity;
     if (distance < this.closeRange && this._nearN < this._near.length) this._near[this._nearN++] = distance;
     const portrait = distance < this.closeRange && distance <= this.heroRange;
@@ -692,15 +760,16 @@ export class People {
     const skateShift = sk ? skatePose(p, sk, k) : 0;
     const wet = seed && !sk && !s.weapon && !s.guard && !s.hurt && !s.body && !s.ringPose &&
       !(s.punch >= 0 && s.punch < 1) ? this.rainForce : 0;
-    if (articulated && !sk && !dancing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, rest, anim === 'walk' ? wet : 0);
+    if (articulated && !sk && !dancing) locomotionPose(p, anim, gait, heading, k, s.floorAt, balance, natural, anim === 'walk' ? wet : 0,
+      body?.type === 'heavy' ? .018 : body?.female ? -.008 : 0);
     if (natural && !seed) {
       p.torsoRx -= .032;
       p.torsoRy += .066 * rest;
       p.headRy -= .086 * rest;
       p.roll = -.53 * balance;
       p.headRoll = -p.roll * .7;
-      p.elbowL += .12; p.elbowR += .092;
-      p.armL[0] -= .065; p.armR[0] -= .11;
+      p.elbowL += .07; p.elbowR += .045;
+      p.armL[0] -= .055; p.armR[0] -= .075;
       p.armR[1] += .052; p.armL[1] -= .043;
     }
     const prop = seed ? streetMotion(p, s, anim, gait, seed, this.still ? 0 : t, wet ? this.rain : 0, this.still) : null;
@@ -806,6 +875,12 @@ export class People {
     if (s.body && !s.staticPose) heading = bodyPose(p, s, heading, articulated);
     if (s.hurt && !s.staticPose) hurtPose(p, s.hurt, anim, t); // a hand to the wound, a limp (gore-pose.js)
 
+    const sunk = seat ? seat.k * seat.k * (3 - 2 * seat.k) : 0;
+    if (seat) {
+      seatPose(p, sunk, seat.kind, k, articulated, prop);
+      transfer -= SEATING[seat.kind].out * sunk / k;
+    }
+
     const armed =Object.hasOwn(ARMORY_STYLES, s.weapon) && anim !== 'swim' && anim !== 'down' && anim !== 'sit' && anim !== 'passenger';
     const inFist = armed && ARMORY_STYLES[s.weapon].grip === 'hand'; // melee weapons and grenades ride in the right fist
     const reload = s.reloadProgress > 0 && s.reloadProgress < 1 ? 0.56 * Math.sin(Math.PI * s.reloadProgress) : 0;
@@ -857,17 +932,17 @@ export class People {
       if (articulated || p.plant) {
         this._p.setFromMatrixPosition(this._upper);
         this._upper.copy(root).setPosition(this._p);
-        this._tmp.makeRotationX(articulated ? p.feet[side].shoePitch : p.plant[side]);
-        if (rest) this._tmp.multiply(this._tmp2.makeRotationY((side ? -.108 : .14) * rest));
-        this._upper.multiply(this._tmp);
+        if (articulated && !sk && !dancing) this._upper.multiply(this._tmp.makeRotationY(p.feet[side].shoeYaw || 0));
+        this._upper.multiply(this._tmp.makeRotationX(articulated ? p.feet[side].shoePitch : p.plant[side]));
       }
+      if (body?.female) this._upper.multiply(this._scale.makeScale(.92, 1, .93)); // smaller feet
       P.shoe.setMatrixAt(j, this._upper);
       if (distance < 12 && (articulated || PLANTED.has(anim)))
         this.contacts?.sole?.(this._upper, k, lift);
     }
     // Torso, arms, head.
     const pal = this.palette;
-    const skin = pick(pal.skin, look?.[0]);
+    const skin = pal.skin[tone];
     const torso = this.#joint(this._torso, frame, 0, HIP_Y, 0, p.torsoRx, p.torsoRy, p.roll);
     // Vary shoulder breadth and chest depth without changing stride or height.
     const build = Math.abs(look?.[2] | 0) % 3;
@@ -945,7 +1020,6 @@ export class People {
       traits.reading = p.reading || 0;
       traits.rain = wet;
       if (portrait) {
-        const tone = Math.abs(look?.[0] | 0) % LOOKS.skin.length;
         if (!code.genes || code.tone !== tone) {
           code.genes = faceGenes(seed, body, tone);
           code.tone = tone;
@@ -1021,38 +1095,45 @@ export class People {
     const legFabric = plan ? plan.bottomFabric : mine ? ((look?.[2] | 0) === 0 ? FABRIC.DENIM : FABRIC.TWILL) : 0;
     P.torso.setColorAt(i, shirt);
     if (this.shaped) {
-      const stroll = gait?.weight ?? 0, cycle = (gait?.phase ?? 0) * TAU;
-      const swingX = .012 * stroll * Math.sin(cycle), swingZ = stroll * (.011 + .016 * (gait?.run ?? 0)) + .005 * stroll * Math.cos(2 * cycle);
+      // Each thigh's swing as the shirt feels it: against the trunk, which may be leaning.
+      const swingL = p.legL[0] - p.torsoRx, swingR = p.legR[0] - p.torsoRx;
       this.#attr(P.torso, 'aBody', i, body?.belly ?? 0, body?.bust ?? 0, body?.hips ?? 0, body?.muscle ?? 0);
       // Crew necks (tees, scrubs, a hoodie seen from afar) fold away the polo collar and pocket.
       const crew = mine || plan && (covered ? coat === 0 : plan.crew) ? 1 : 0;
-      const worn = plan || mine;
-      if (plan?.tucked && coat < 0) {
+      if (plan?.skirt === 2) {
+        this.#ratio(skin, shirt);
+        this.#attr(P.torso, 'aCloth', i, shirtFabric + LONG_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
+      } else if (plan?.tucked && coat < 0) {
         // Tucked in at a belt: the trousers' colour over the shirt's rides in the swing slots.
         this.#ratio(bottom, shirt);
         this.#attr(P.torso, 'aCloth', i, shirtFabric + SHORT_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
-      } else this.#attr(P.torso, 'aCloth', i, mine ? FABRIC.JERSEY : shirtFabric, worn ? swingX : 0, worn ? swingZ : 0, crew);
+      } else this.#attr(P.torso, 'aCloth', i, mine ? FABRIC.JERSEY : shirtFabric, swingL, swingR, crew);
     }
     for (let side = 0; side < 2; side++) {
       const j = i * 2 + side;
-      P.upperArm.setColorAt(j, plan ? (covered && coat === 2 ? top : shirt) : top);
+      const bareArms = plan?.skirt === 2;
+      P.upperArm.setColorAt(j, bareArms ? skin : plan ? (covered && coat === 2 ? top : shirt) : top);
       P.forearm.setColorAt(j, skin);
       P.thigh.setColorAt(j, bottom);
       P.shin.setColorAt(j, plan?.shorts ? skin : bottom);
       if (!this.shaped) continue;
       // Elbow and knee bend (deeper folds) and which side (pockets) for the cloth shader.
       const elbow = side ? p.elbowR : p.elbowL, knee = side ? p.kneeR : p.kneeL, hand = side ? 1 : -1;
-      this.#attr(P.upperArm, 'aBody', j, elbow, hand);
-      this.#attr(P.forearm, 'aBody', j, elbow, hand);
-      const hipFlex = side ? p.legR[0] : p.legL[0];
-      this.#attr(P.thigh, 'aBody', j, knee, hand, hipFlex, plan && !plan.tucked ? 1 : 0);
-      this.#attr(P.shin, 'aBody', j, knee, hand);
+      const arm = side ? p.armR : p.armL, leg = side ? p.legR : p.legL;
+      // Girths meet halfway at the elbow and the knee.
+      const wrist = body ? body.forearm / body.arm : 1, calf = body ? body.shin / body.leg : 1;
+      this.#attr(P.upperArm, 'aBody', j, elbow, hand * wrist, arm[0], arm[1]);
+      this.#attr(P.forearm, 'aBody', j, elbow, hand / wrist, portrait && !(habit & (side ? HABIT.RIGHT_POCKET : HABIT.LEFT_POCKET)) ? 1 : 0);
+      this.#attr(P.thigh, 'aBody', j, knee, hand * calf, leg[0], leg[1]);
+      this.#attr(P.shin, 'aBody', j, knee, hand / calf);
+      this.#attr(P.shoe, 'aBody', j, articulated ? p.feet[side].toe : 0);
       if (plan) {
         const armColour = covered && coat === 2 ? top : shirt;
         const armFabric = covered && coat === 2 ? plan.topFabric : shirtFabric;
         const longArm = covered && coat === 2 ? plan.longSleeves : sleeves;
         this.#ratio(skin, armColour);
-        this.#attr(P.upperArm, 'aCloth', j, armFabric + (longArm ? 0 : SHORT_SLEEVE), this._ratio.r, this._ratio.g, this._ratio.b);
+        if (bareArms) this.#attr(P.upperArm, 'aCloth', j, BARE);
+        else this.#attr(P.upperArm, 'aCloth', j, armFabric + (longArm ? 0 : SHORT_SLEEVE), this._ratio.r, this._ratio.g, this._ratio.b);
         this.#ratio(armColour, skin);
         if (longArm) this.#attr(P.forearm, 'aCloth', j, armFabric + LONG_SLEEVE, this._ratio.r, this._ratio.g, this._ratio.b);
         else this.#attr(P.forearm, 'aCloth', j);
@@ -1088,6 +1169,13 @@ export class People {
       o.shoeColor.copy(this.#colour(plan.shoeHex));
       o.pack = !seated && (s.pack ?? plan.pack);
       o.packIndex = seed >>> 7;
+      o.skirt = plan.skirt;
+      if (plan.skirt) {
+        o.skirtColor.copy(plan.skirt === 2 ? top : bottom); o.skirtFabric = plan.bottomFabric;
+        o.swingL = p.legL[0] - p.torsoRx; o.swingR = p.legR[0] - p.torsoRx;
+        // It hangs from the pelvis, which stays with the legs while the shoulders counter-turn.
+        this.#joint(o.pelvis, frame, 0, HIP_Y, 0, p.torsoRx, .2 * p.torsoRy, p.roll).multiply(this._tmp.makeScale(breadth, 1, depth));
+      }
       this.outfits.dress(i, o);
       if (distance < this.closeRange && !s.uniform) this.shirts.dress(i, plan, top, o.pack);
     } else if (dressed && (seed || s.outfit != null)) {
