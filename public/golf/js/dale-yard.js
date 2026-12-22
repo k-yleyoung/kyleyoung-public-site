@@ -4,13 +4,17 @@ import { buildStreetYard, isStreetYard, streetYardSolid } from './street-photo-y
 const scale = (colour, value) => colour.map(channel => channel * value);
 const isPlanPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 
-function isBoardFence(feature) {
-  const { kind, path, height } = feature ?? {};
-  if (kind !== 'board-fence' || !Number.isFinite(height) || height <= 0 ||
-      !Array.isArray(path) || path.length !== 2 ||
-      !path.every(isPlanPoint)) return false;
-  const [[ax, az], [bx, bz]] = path;
-  return Math.hypot(bx - ax, bz - az) >= 0.25;
+/** The straight stretches of a surveyed fence, whose path may turn any number of corners; none if the row is unusable. */
+export function fenceStretches({ kind, path, height } = {}) {
+  if (kind !== 'board-fence' || !Number.isFinite(height) || height <= 0 || !Array.isArray(path) || !path.every(isPlanPoint)) return [];
+  const runs = [];
+  let from = path[0];
+  for (const to of path.slice(1)) {
+    if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 0.25) continue; // two readings of one post
+    runs.push([from, to]);
+    from = to;
+  }
+  return runs;
 }
 
 function isPoolLounger(f) {
@@ -128,7 +132,7 @@ export function surveyedYardSolids(building) {
       const width = Number.isFinite(feature.width) ? Math.max(.75,Math.min(2.5,feature.width)) : 1.15;
       solids.push({ id:building.id, poly:fenceCorners([feature.foot,feature.landing], width/2) });
     }
-    if (isBoardFence(feature)) solids.push({ id: building.id, poly: fenceCorners(feature.path, 0.075) });
+    for (const run of fenceStretches(feature ?? {})) solids.push({ id: building.id, poly: fenceCorners(run, 0.075) });
     if (isPoolLounger(feature)) solids.push({ id: building.id, poly: fenceCorners(loungerSpan(feature), 0.33) });
     if (dale && feature?.kind === 'topiary-planter') {
       solids.push({ id: building.id, poly: planterCorners(feature.c, feature.width / 2) });
@@ -141,13 +145,17 @@ export function planSurveyedYards(buildings, add) {
   for (const building of buildings ?? []) {
     const dale = building.fit?.interiorProfile === 'dale-drive';
     for (const feature of building.fit?.features ?? []) {
-      if (isBoardFence(feature)) {
-        const [[x, z], [u, v]] = feature.path;
-        const count = Math.ceil(Math.hypot(u - x, v - z) / 2.45);
-        const point = i => [x + (u - x) * i / count, z + (v - z) * i / count];
-        for (let i = 0; i < count; i++) {
-          const [mx, mz] = point(i + 0.5);
-          add({ type: 'surveyed-yard', x: mx, z: mz, feature: { ...feature, path: [point(i), point(i + 1)], panel: i } });
+      if (feature?.kind === 'board-fence') {
+        const runs = fenceStretches(feature);
+        if (!runs.length) console.warn(`building ${building.id}: unusable fence path`, JSON.stringify(feature.path));
+        let panel = 0; // counted along the whole fence; each run opens with the post it shares with the one before
+        for (const [[x, z], [u, v]] of runs) {
+          const count = Math.ceil(Math.hypot(u - x, v - z) / 2.45);
+          const point = i => [x + (u - x) * i / count, z + (v - z) * i / count];
+          for (let i = 0; i < count; i++) {
+            const [mx, mz] = point(i + 0.5);
+            add({ type: 'surveyed-yard', x: mx, z: mz, feature: { ...feature, path: [point(i), point(i + 1)], panel: panel++ } });
+          }
         }
       } else if (isPlayset(feature) && feature.variant === 'trampoline') {
         add({type:'fairview-yard-fixture',kind:'trampoline',x:feature.c[0],z:feature.c[1],radius:feature.radius});
