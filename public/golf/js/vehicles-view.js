@@ -1208,20 +1208,25 @@ export class VehicleViews {
       if (braking) appearance |= VEHICLE_LAMP.BRAKE;
       if (reversing) appearance |= VEHICLE_LAMP.REVERSE;
     }
-    mesh.geometry.attributes.aVehicleState.setXY(i, v.wrecked ? .19 : .5 + .5 * k, appearance / 255);
+    // Straight into the bytes: a call per attribute would use up what the engine is ready to inline here, and every
+    // number passed after that is an object of its own.
+    const { aVehicleState, aDriver, aDentZone } = mesh.geometry.attributes, state = aVehicleState.array;
+    state[i * 2] = v.wrecked ? 48 : Math.round(127.5 + 127.5 * k);
+    state[i * 2 + 1] = appearance;
     // Zero in the fourth byte keeps distant cars on the simple silhouette.
     if ((appearance & VEHICLE_DRIVER) && distance < 75 ** 2) {
-      seatDriver(mesh.geometry.attributes.aDriver, i, spin, v, steer, speed, this.time, distance < 16 ** 2);
-    } else mesh.geometry.attributes.aDriver.setXYZW(i, 0, 0, 0, 0);
+      seatDriver(aDriver, i, spin, v, steer, speed, this.time, distance < 16 ** 2);
+    } else aDriver.array.fill(0, i * 4, i * 4 + 4);
     // Older snapshots only have health. Estimate a mild frontal bend until a
     // real contact is available. A repaired car always clears the old slot.
     const damage = v.wrecked ? 1 : 1-k;
     const zones = v.damageZone;
     const bent = damage>0 && K.kind !== 'heli' && K.kind !== 'cart';
-    const dents = mesh.geometry.attributes.aDentZone;
-    if (!bent) dents.setXYZW(i,0,0,0,0);
-    else if (!zones) dents.setXYZW(i,damage*.65,0,0,0);
-    else dents.setXYZW(i,zones.front||0,zones.rear||0,zones.left||0,zones.right||0);
+    const dents = aDentZone.array, at = i * 4;
+    dents[at] = bent ? Math.round(255 * (zones ? zones.front || 0 : damage * .65)) : 0;
+    dents[at + 1] = bent && zones ? Math.round(255 * (zones.rear || 0)) : 0;
+    dents[at + 2] = bent && zones ? Math.round(255 * (zones.left || 0)) : 0;
+    dents[at + 3] = bent && zones ? Math.round(255 * (zones.right || 0)) : 0;
     const broken = bent ? brokenLampMask(v, max) : 0;
     this.#doorsAndGlass(mesh.geometry.attributes, i, v, bent);
     if (K.hitch !== null && K.hitch !== undefined) mesh.geometry.attributes.aDoorOpen.setW(i, .5 + hitch / 2.2);
@@ -1253,6 +1258,7 @@ export class VehicleViews {
     const toe = axle && steer ? ackermann(steer, axle.base, axle.track) : null;
     const rearAngle = spin ? spin.rear ?? wheelAngle : 0;
     const scrape = Number.isFinite(v.rimScrape) ? v.rimScrape : 0;
+    const rims = wheels.instanceColor.array;
     for (let n = 0; n < K.wheels.length; n++) {
       const w = K.wheels[n];
       if (!detailed && this.nWheels >= this.wheels.instanceMatrix.count) break;
@@ -1270,7 +1276,7 @@ export class VehicleViews {
       this._t.compose(this._p.set(w.x, w.y - PUNCTURE.drop * d, w.z), this._q, this._s.set(w.w * (1 + 0.08 * d), w.r, w.r));
       wheels.setMatrixAt(j, this._m.multiplyMatrices(trailer ? back : axles, this._t));
       const shade = v.wrecked ? .35 : detailed ? 1 : K.rimShade ??= rimShade(K.wheelStyle);
-      wheels.setColorAt(j, c.setRGB(shade, shade, shade));
+      rims[j * 3] = rims[j * 3 + 1] = rims[j * 3 + 2] = shade;
       if (d >= PUNCTURE.rim && scrape > 0.5 && this.sparkEmitCount < SPARK_EMIT_MAX) {
         this._p.set(w.x, 0.03, w.z).applyMatrix4(trailer ? back : axles);
         const e = this.sparkEmitCount++ * 6, fx = Math.sin(heading), fz = -Math.cos(heading);
@@ -1389,7 +1395,10 @@ export class VehicleViews {
   /** Lit-lamp centres per side for the halo batch, fitted once to each body (far and close differ slightly). */
   #lampSpots(K, mesh) {
     const key = mesh === K.close ? 'closeLamps' : mesh === K.mid ? 'midLamps' : 'farLamps';
-    if (K[key] !== undefined) return K[key];
+    return K[key] === undefined ? this.#findLamps(K, mesh, key) : K[key];
+  }
+
+  #findLamps(K, mesh, key) {
     if (K.kind === 'heli' || K.kind === 'cart') return (K[key] = null);
     const { position, aFinish } = mesh.geometry.attributes;
     const centres = (finish, rear) => {
