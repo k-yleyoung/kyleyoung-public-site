@@ -1254,7 +1254,7 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
   const chunks = new Map(), stale = new Set(); // stale: laid out before the map there was complete; shown until redone
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const pos = new THREE.Vector3(), scale = new THREE.Vector3();
-  let lastX = Infinity, lastZ = Infinity, pending = false, built = 0;
+  let lastX = Infinity, lastZ = Infinity, pending = false, arriving = false, built = 0;
 
   function chunk(ci, cj) {
     const key = ci * 100003 + cj;
@@ -1345,8 +1345,11 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
       if (eyeHeight >= 40) return;
       const moved = (x - lastX) ** 2 + (z - lastZ) ** 2;
       if (moved < 16 && !pending) return;
-      // After a jump, build everything at once; while moving, a little per frame.
-      pending = !fill(x, z, moved > 60 * 60 ? Infinity : 2.5);
+      // The first time everything at once; while moving a little per frame, nearest first, and after a jump some more
+      // (everything was 45 to 95 ms in one frame, while the houses there were still going up).
+      if (moved > 60 * 60) arriving = true;
+      pending = !fill(x, z, moved === Infinity ? Infinity : arriving ? 5 : 2.5);
+      arriving &&= pending;
       lastX = x; lastZ = z;
       mesh.visible = mesh.count > 0;
     },

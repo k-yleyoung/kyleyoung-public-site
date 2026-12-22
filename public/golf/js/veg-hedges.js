@@ -565,7 +565,7 @@ export function createThickets(world, ctx, common, { canopyShadows = null, woode
       if (eyeHeight > 120) { mesh.visible = false; return; }
       const moved = (x - lastX) ** 2 + (z - lastZ) ** 2;
       if (moved < 64 && !pending) { mesh.visible = mesh.count > 0; return; }
-      pending = !fill(x, z, moved > 150 * 150 ? Infinity : 3);
+      pending = !fill(x, z, moved === Infinity ? Infinity : 3); // the first time everything at once
       lastX = x; lastZ = z;
     },
     /** Forget cached chunks (the cover map changed). */

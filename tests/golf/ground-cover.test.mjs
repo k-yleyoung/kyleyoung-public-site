@@ -228,6 +228,30 @@ test('tall grass and thicket layers: one draw each, nearest first, culled from t
   }
 });
 
+test('a jump lays the plants out over some frames, nearest first, and ends with the same plants', () => {
+  const world = townEdge(), ctx = groundContext(world), common = { uNight: { value: 0 }, uCloud: { value: 0 } };
+  const now = performance.now;
+  for (const [make, from, to, built] of [[createTallGrass, [400, 700], [-30, 10], 'tallBuilt'], [createThickets, [600, 900], [-30, -150], 'thicketBuilt']]) {
+    const layer = make(world, ctx, common), fresh = make(world, ctx, common);
+    try {
+      layer.update(...from, 1.7);
+      fresh.update(...to, 1.7);
+      let t = 0; // a slow computer: every look at the clock is a millisecond later
+      performance.now = () => t++;
+      const steps = [];
+      do { const had = layer.stats()[built]; layer.update(...to, 1.7); steps.push(layer.stats()[built] - had); } while (steps.at(-1) && steps.length < 200);
+      performance.now = now;
+      assert.ok(Math.max(...steps) <= 6 && steps.length > 5, `${steps} chunks a frame`);
+      assert.ok(fresh.mesh.count > 10);
+      assert.equal(layer.mesh.count, fresh.mesh.count);
+      assert.deepEqual(layer.mesh.instanceMatrix.array.slice(0, layer.mesh.count * 16), fresh.mesh.instanceMatrix.array.slice(0, fresh.mesh.count * 16));
+    } finally {
+      performance.now = now;
+      layer.dispose(); fresh.dispose();
+    }
+  }
+});
+
 test('new ground under plants that stand: only those are laid out again, a little per frame, and none goes missing meanwhile', () => {
   const world = townEdge(), ctx = groundContext(world);
   const common = { uNight: { value: 0 }, uCloud: { value: 0 } };
