@@ -4,6 +4,7 @@
 import { southElmHomes } from './elm-street-homes.js';
 import { numberedStreetHomes } from './numbered-street-homes.js';
 import { applyStreetFit, frontage } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { cream, white, coal, cedar, sash, picture, door, lamp, drain, garage, porch,
   cladding, bed, bush, row, siding } = frontage;
@@ -362,7 +363,7 @@ block('Williams Street',[-4.96,2822.01],[
     style:cottage('#d8c7a4',slate),add:[sash(.167,.81),door(.483,'#6c543e'),lamp(.368),sash(.807,1.16),drain(.039),
       porch(.327,.716,1.53,'gable',2,{roofRise:.69,gableMaterial:'siding',gableColour:'#d7caa9',postColour:'#88694a'}),
       sash(.262,.83,null,.77,1.21,'right'),sash(.651,.82,null,.79,1.2,'right')],
-    planting:[bed(.752,2.01,.78,4,'#b77e59',1.14)],
+    planting:[bed(.752,2.01,.78,4,'#b77e59',1.14)], fit: { parts: sections(-1.5249, 234.5, [14.5, 2839.36, 9.54, 6.37, 2.46, 4.46, 'gable', 'd']) },
   }],
 ]);
 
@@ -433,7 +434,7 @@ block('Williams Street',[-4.1,2997.66],[
 ]);
 block('Olive Street',[-3.4,3048.77],[
   [625406289,[1419,1415],{
-    style:cottage('#778987','#8e7a6b'),add:[sash(.179,1.05,white),door(.776,white,.63),lamp(.833),
+    style:{ ...cottage('#8f9aa6','#343d52'), roofMaterial: 'metal', metalPanelWidth: .42 },add:[sash(.179,1.05,white),door(.776,white,.63),lamp(.833),
       slider('front',.525,1.72,white),porch(.471,.89,2.21,'shed',3,{postWidth:.168,stepRails:true,
         stepRailColour:white,railing:[0,.49],postBase:{height:.68,width:.38,material:'siding',colour:white}}),
       sash(.331,.95,white,.91,1.21,'right'),drain(.961)],

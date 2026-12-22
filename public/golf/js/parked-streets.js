@@ -16,13 +16,14 @@
 // Cost: a parked car stays dormant (out of roam.vehicles, no per-frame work) until the player comes
 // within WAKE metres (just past vehicles-view.js's mid-detail radius), when it becomes an ordinary
 // vehicle (stealable, destructible, saved by id); an untouched one goes dormant again beyond SLEEP.
-// Dormant cars within DRAW are drawn by four static instanced batches, rebuilt only when the player
-// has moved CELL/2 or a car changed state. Looking a car up by id (network claims, saves) wakes it.
+// Dormant cars within DRAW are drawn by four instanced batches, listed again only when the player has moved
+// CELL/2 or a car changed state, and filled each frame with those that can be in the picture (view-cull.js). Looking a car up by id (network claims, saves) wakes it.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
 import { drivewayParking } from './driveway-parking.js';
 import { EMS, cumulative, pointAt, project } from './ems-core.js';
 import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
+import { simplify } from './mesh-simplify.js';
 import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
 import { insideSite } from './home-sites.js';
@@ -568,10 +569,14 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
 const SHAPE_OF = (kind) => (kind === 'pickup' ? 'pickup' : kind === 'suv' ? 'suv' : 'car');
 function shapeGeometry(shape) {
   const m = new Mesher();
-  m.geometry(vehicleGeometry(shape, VEHICLES, false), null);
-  // Plain eight-sided tyres: past WAKE the rims are a pixel or two (vehicles-view.js drops them at 20 m).
+  // Past WAKE a car is under 45 pixels long: the far body with every edge that moves its surface less than a pixel gone.
+  m.geometry(simplify(vehicleGeometry(shape, VEHICLES, false), { error: .08, underside: false }), null);
+  // Of the tyres only what shows: an eight-sided outer face, and the tread below the arch.
   for (const w of vehicleWheelMounts(shape, VEHICLES)) {
-    m.geometry(new THREE.CylinderGeometry(1, 1, 1, 8), TYRE, M(w.x, w.y, w.z, 0, 0, Math.PI / 2, w.r, w.w, w.r));
+    const side = Math.sign(w.x), out = w.x + side * w.w / 2, inner = w.x - side * w.w / 2;
+    const at = (x, k) => { const a = (k + .5) * Math.PI / 4; return [x, w.y + w.r * Math.sin(a), w.z + w.r * Math.cos(a)]; };
+    for (let k = 1; k < 7; k++) m.tri(at(out, 0), at(out, k), at(out, k + 1), TYRE, [side, 0, 0]);
+    for (let k = 3; k < 8; k++) { const a = (k + 1) * Math.PI / 4; m.quad(at(out, k), at(out, k + 1), at(inner, k + 1), at(inner, k), TYRE, [0, Math.sin(a), Math.cos(a)]); }
   }
   return m.build();
 }
@@ -588,7 +593,6 @@ function plainGeometry() {
 }
 
 const ONE = Object.freeze({ width: 1, height: 1, length: 1 });
-const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The dormant parked cars of a roam session, and the batches that draw them. */
 export class ParkedFleet {
@@ -608,7 +612,9 @@ export class ParkedFleet {
     this.drawnAt = null;
     this.dirty = true;
     this.waiting = false; // cars within WAKE still to be woken
-    this.slots = new Map(); // id -> [mesh, instance] of each drawn dormant car
+    this.near = []; // the dormant cars within DRAW, each with its batch, matrix and colour
+    this.shown = null; // which of them the batches hold
+    this.drawn = 0;
     this.batches = null;
     const map = roam.vehicles, get = map.get.bind(map), has = map.has.bind(map);
     this.has = has;
@@ -667,7 +673,7 @@ export class ParkedFleet {
   /**
    * Per frame, from roam's render: a few comparisons unless the focus has moved 6 m since the last
    * check, then wake cars within WAKE (the farther ones over some frames), put untouched ones beyond SLEEP to sleep and, after 32 m or a
-   * change, rebuild the dormant batches out to DRAW.
+   * change, list the dormant cars out to DRAW anew. `show` then fills the batches.
    */
   update(x, z) {
     if (this.at && Math.abs(x - this.at[0]) < 6 && Math.abs(z - this.at[1]) < 6 && !this.dirty && !this.waiting) return;
@@ -690,67 +696,91 @@ export class ParkedFleet {
       if (this.roam.dropVehicle) this.roam.dropVehicle(id); else this.roam.vehicles.delete(id);
       this.dirty = true;
     }
-    if (this.dirty || !this.drawnAt || Math.hypot(x - this.drawnAt[0], z - this.drawnAt[1]) > CELL / 2) this.#draw(x, z);
+    if (this.dirty || !this.drawnAt || Math.hypot(x - this.drawnAt[0], z - this.drawnAt[1]) > CELL / 2) this.#list(x, z);
   }
 
-  /** Take a woken car out of its batch without rebuilding the batch. */
+  /** Take a woken car out of the list. */
   #hide(id) {
-    const slot = this.slots.get(id);
-    if (!slot) return;
-    slot[0].setMatrixAt(slot[1], NOWHERE);
-    slot[0].instanceMatrix.needsUpdate = true;
-    this.slots.delete(id);
-    this.drawn--;
+    const i = this.near.findIndex(c => c.id === id);
+    if (i < 0) return;
+    this.near.splice(i, 1);
+    this.shown = null;
   }
 
-  #draw(x, z) {
+  /** List the dormant cars within DRAW and the shape each is drawn as. */
+  #list(x, z) {
     this.dirty = false;
     this.drawnAt = [x, z];
-    const scene = this.roam.scene;
-    if (!scene) return;
-    if (!this.batches) {
-      const textures = this.roam.view?.textures;
-      // The far paint of vehicles-view.js (vehicle-paint.js) without its per-car state: these cars are untouched.
-      const material = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xabaeaf, shininess: 58 });
-      shadeOutdoorInstances(material, textures?.canopyShadows ?? null, textures?.weatherUniforms ?? null);
-      const counts = { car: 0, suv: 0, pickup: 0 };
-      for (const v of this.cars.values()) counts[SHAPE_OF(v.kind)]++;
-      counts.plain = this.cars.size;
-      this.batches = {};
-      for (const shape of Object.keys(counts)) {
-        const mesh = new THREE.InstancedMesh(shape === 'plain' ? plainGeometry() : shapeGeometry(shape), material, Math.max(1, counts[shape]));
-        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, counts[shape]) * 3), 3);
-        mesh.name = 'parked-' + shape;
-        mesh.castShadow = shape !== 'plain';
-        mesh.frustumCulled = false;
-        mesh.count = 0;
-        scene.add(mesh);
-        this.batches[shape] = mesh;
-      }
-    }
-    for (const mesh of Object.values(this.batches)) mesh.count = 0;
-    this.drawn = 0;
-    this.slots.clear();
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+    this.near.length = 0;
+    this.shown = null;
+    if (!this.roam.scene) return;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler();
     const lift = this.roam.vviews?.streetLift;
     for (const v of this.grid.near(x, z, DRAW)) {
-      if (this.awake.has(v.id) || !this.cars.has(v.id) || Math.hypot(v.x - x, v.z - z) > DRAW || this.#cleared(v)) continue;
-      const shape = Math.hypot(v.x - x, v.z - z) > PLAIN ? 'plain' : SHAPE_OF(v.kind), mesh = this.batches[shape];
-      const a = VEHICLES[v.kind], b = VEHICLES[shape] ?? ONE;
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (this.awake.has(v.id) || !this.cars.has(v.id) || d > DRAW || this.#cleared(v)) continue;
+      const shape = d > PLAIN ? 'plain' : SHAPE_OF(v.kind), a = VEHICLES[v.kind], b = VEHICLES[shape] ?? ONE;
       p.set(v.x, this.roam.world.heightAt(v.x, v.z) + (lift?.(v.x, v.z) ?? 0), v.z);
       q.setFromEuler(e.set(0, -v.heading, 0, 'YXZ'));
       s.set(a.width / b.width, a.height / b.height, a.length / b.length);
-      mesh.setMatrixAt(mesh.count, m.compose(p, q, s));
-      mesh.setColorAt(mesh.count, c.setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8));
-      this.slots.set(v.id, [mesh, mesh.count]);
-      mesh.count++;
+      this.near.push({ id: v.id, shape, x: v.x, y: p.y + a.height / 2, z: v.z, r: .6 * a.length, h: a.height + 1,
+        matrix: m.compose(p, q, s).toArray(), colour: new THREE.Color().setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8) });
+    }
+    this.show();
+  }
+
+  /** Fill the batches with the listed cars that can be in the picture; nothing to do while those stay the same. */
+  show(view = null) {
+    const { near } = this;
+    let same = this.shown?.length === near.length;
+    this.shown = same ? this.shown : new Uint8Array(near.length);
+    for (let i = 0; i < near.length; i++) {
+      const c = near[i], on = !view || view.has(c.x, c.y, c.z, c.r, c.h) ? 1 : 0;
+      if (this.shown[i] !== on) { this.shown[i] = on; same = false; }
+    }
+    if (same || (!near.length && !this.batches)) return;
+    this.batches ??= this.#build();
+    for (const mesh of Object.values(this.batches)) mesh.count = 0;
+    this.drawn = 0;
+    for (let i = 0; i < near.length; i++) {
+      if (!this.shown[i]) continue;
+      const mesh = this.batches[near[i].shape], n = mesh.count++;
+      mesh.instanceMatrix.array.set(near[i].matrix, n * 16);
+      near[i].colour.toArray(mesh.instanceColor.array, n * 3);
       this.drawn++;
     }
     for (const mesh of Object.values(this.batches)) {
       mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (!mesh.visible) continue;
+      for (const a of [mesh.instanceMatrix, mesh.instanceColor]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, mesh.count * a.itemSize);
+        a.needsUpdate = true;
+      }
     }
+  }
+
+  /** The four batches every dormant car shares: three shapes with wheels and a shadow, and the plain far one. */
+  #build() {
+    const textures = this.roam.view?.textures;
+    // The far paint of vehicles-view.js (vehicle-paint.js) without its per-car state: these cars are untouched.
+    const material = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xabaeaf, shininess: 58 });
+    shadeOutdoorInstances(material, textures?.canopyShadows ?? null, textures?.weatherUniforms ?? null);
+    const counts = { car: 0, suv: 0, pickup: 0 }, batches = {};
+    for (const v of this.cars.values()) counts[SHAPE_OF(v.kind)]++;
+    counts.plain = this.cars.size;
+    for (const shape of Object.keys(counts)) {
+      const n = Math.max(1, counts[shape]), mesh = new THREE.InstancedMesh(shape === 'plain' ? plainGeometry() : shapeGeometry(shape), material, n);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      mesh.name = 'parked-' + shape;
+      mesh.castShadow = shape !== 'plain';
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      this.roam.scene.add(mesh);
+      batches[shape] = mesh;
+    }
+    return batches;
   }
 
   /** Draw calls the dormant batches add this frame. */

@@ -21,7 +21,7 @@ import { focusSheet } from './hud-dialog.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { Game } from './game.js';
-import { CLUBS, fullCarry, puttPower } from './clubs.js';
+import { CLUBS, fullCarry, warmCarry, warmPutts } from './clubs.js';
 import { towerBase } from './local-tower.js';
 import { wtcGround } from './local-wtc.js';
 import { RoamHud } from './hud-roam.js';
@@ -126,7 +126,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // Open the city once the starting blocks are built. More distant meshes stream during play.
     await view.ready(sx, sz, 250, { farLimit: 350 });
     performance.mark('cta:city-built');
-    onProgress(1);
+    onProgress(.92);
   } catch (cause) {
     if (cause?.name === 'WorldLoadError') throw cause;
     throw new GraphicsError('Could not prepare the 3D city. Check your connection and try again.', cause);
@@ -180,6 +180,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
     // Wait until every program has linked (or the timeout), so the first frame draws without compiling.
     const warm = await warming;
     performance.mark('cta:programs-ready', { detail: warm });
+    onProgress(.98);
 
     const net = new RoamNet(roam, { bounds: world.course.bounds ?? { minX: -960, maxX: 560, minZ: -1900, maxZ: 1240 }, tags: new NameTags(scene) });
     link.bind(net);
@@ -274,6 +275,7 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
       },
     };
     await within(firstFrameDrawn, FIRST_FRAME_WAIT_MS);
+    onProgress(1);
   } catch (cause) {
     throw new GraphicsError('Could not start the 3D view on this device. Close other graphics-heavy tabs or apps and try again.', cause);
   }
@@ -281,17 +283,19 @@ export async function startGame(link, { world, dataUrl, onProgress, onStage, onG
 
 /**
  * The golf club tables (clubs.js caches each club's carry curve and the putting curve) for the first shot suggestion:
- * the clubs suggestClub(150) reads, shortest first, then the putter. One table per idle moment after the reveal,
- * instead of one 0.2 to 0.5 s task in the first seconds of play. A round started earlier computes whatever is still
- * missing at once, as before.
+ * the clubs suggestClub(150) reads, shortest first, then the putter. One shot per idle moment after the reveal: a
+ * whole table froze a phone for 0.3 to 0.45 s in the first seconds of play. A round started earlier computes whatever
+ * is still missing at once, as before.
  */
 function warmClubTables() {
   const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 50));
   let i = CLUBS.length - 2; // the putter is last and never suggested
-  const next = () => idle(step, { timeout: 3000 });
+  const next = () => idle(step, { timeout: 250 }); // a slow phone is never idle: about 200 shots, done in the first minute
   const step = () => {
-    if (i >= 0 && fullCarry(CLUBS[i--].id) < 150) return next();
-    puttPower(5);
+    if (i >= 0) {
+      if (warmCarry(CLUBS[i].id) && fullCarry(CLUBS[i--].id) >= 150) i = -1;
+      next();
+    } else if (!warmPutts()) next();
   };
   setTimeout(next, 300);
 }

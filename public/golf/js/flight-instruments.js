@@ -213,7 +213,7 @@ export function chuteStrip(r, c) {
       route.textContent = 'Route to ' + goals[(goal + 1) % goals.length].name;
       hint.textContent = c.open
         ? (r.input?.touch ? 'Steer with the stick · Up glides faster, down slows you' : 'A / D steer · W glide faster · S slow down')
-        : (r.input?.touch ? 'Open canopy or Jump · Steer with the stick' : 'Space or E opens the canopy · A / D steer · W track forward');
+        : (r.input?.touch ? 'Tap Open canopy · Steer with the stick' : 'Space or E opens the canopy · A / D steer · W track forward');
     },
   };
 }

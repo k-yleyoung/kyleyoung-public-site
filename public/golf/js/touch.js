@@ -1,11 +1,16 @@
-// On-screen controls for phones and tablets in free roam: a left virtual stick, context buttons
-// for jumping, running, interacting and driving, with a headlamp switch beside the steering pad, combat buttons
-// (fire, aim, reload, weapon) beside them and a pause button.
-// Looking around is a drag on the 3D view (Input.takeDrag). Plain DOM; no game logic.
+// On-screen controls for phones and tablets in free roam: a virtual stick under one thumb, the buttons that matter
+// now under the other (touch-layout.js says which and where, for every screen and either hand) and a pause button.
+// Looking around is a drag on the 3D view (Input.takeDrag) or a thumb sliding on Fire or Aim. Plain DOM; no game logic.
 
 import { TOUCH_STICK, shapeStick } from './control-feel.js';
+import { TOUCH_BUTTONS, buttonShown, steersOnly, touchLayout, touchScheme } from './touch-layout.js';
 
 const PEDALS = ['gas', 'brake', 'handbrake'];
+const STICK_REACH = 0.36; // of the stick's width: thumb travel for full tilt
+const SPRINT_REACH = 1.55; // pushing this far past full tilt sprints
+const HOLD_MS = 350; // Sprint: a shorter press stays on, a longer one ends when it is let go
+const GUARD_MS = 550; // a button that cannot be taken back (jumping out of an aircraft) is held this long
+const AIM_LOOK = 0.55; // finer looking while aiming
 
 /** Stick value for a thumb offset (px) from the stick centre; steering reads only x. */
 export function touchStick(dx, dy, radius, steerOnly) {
@@ -20,10 +25,17 @@ function el(tag, cls, text) {
   return n;
 }
 
-function setLabel(button, label) {
-  if (button.textContent === label) return;
-  button.textContent = label;
-  button.setAttribute('aria-label', label);
+function setLabel(button, label, name = label) {
+  if (button.textContent !== label) button.textContent = label;
+  if (button.getAttribute('aria-label') !== name) button.setAttribute('aria-label', name);
+}
+
+function putAt(element, box, height, tall = true) {
+  const st = element.style;
+  st.left = `${Math.round(box.x)}px`;
+  st.width = `${Math.round(box.w)}px`;
+  st.bottom = `${Math.round(box.up ?? height - box.y - box.h)}px`;
+  if (tall) st.height = `${Math.round(box.h)}px`;
 }
 
 export class TouchControls {
@@ -36,6 +48,13 @@ export class TouchControls {
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
     this.pedalPointers = new Map();
     this.steerKeys = new Set();
+    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false };
+    this.lefty = false;
+    this.guard = false;
+    this.reach = 46;
+    this.slide = { dx: 0, dy: 0 }; // view drag from a thumb sliding on Fire or Aim
+    this.sum = { dx: 0, dy: 0 };
+    this.root = root;
     this.box = el('div', 'tc');
     this.box.setAttribute('role', 'group');
     this.box.setAttribute('aria-label', 'Free-roam controls');
@@ -58,6 +77,17 @@ export class TouchControls {
       if (pedal) b.dataset.pedal = name;
       let pointer = null;
       let key = null;
+      let since = 0;
+      let timer = null;
+      const slides = name === 'fire' || name === 'aim';
+      let sx = 0;
+      let sy = 0;
+      const disarm = () => {
+        if (timer == null) return;
+        clearTimeout(timer);
+        timer = null;
+        b.classList.remove('arming');
+      };
       const press = () => {
         if (toggle) {
           // Aim is a toggle on touch: one thumb looks and the other fires.
@@ -76,6 +106,7 @@ export class TouchControls {
         this.held.delete(name);
         // A tap shorter than a frame still counts as held for the next take().
         if (hold && this.pressed.has(name)) this.clickHeld.add(name);
+        disarm();
         if (pedal) this.paintPedals();
         else b.classList.remove('on');
       };
@@ -84,13 +115,36 @@ export class TouchControls {
           if (e.button !== 0 || pointer != null) return;
           e.preventDefault();
           pointer = e.pointerId;
+          since = e.timeStamp;
+          if (name === 'run') this.runHeld = true;
+          sx = e.clientX;
+          sy = e.clientY;
           try { b.setPointerCapture?.(pointer); } catch { /* not a live pointer */ }
-          if (key == null) press();
+          if (name === 'interact' && this.guard) {
+            b.classList.add('arming');
+            timer = setTimeout(() => { disarm(); if (pointer != null && this.guard) press(); }, GUARD_MS);
+          } else if (key == null) press();
         });
+        if (slides) {
+          b.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== pointer) return;
+            this.slide.dx += e.clientX - sx;
+            this.slide.dy += e.clientY - sy;
+            sx = e.clientX;
+            sy = e.clientY;
+          });
+        }
         const up = (e) => {
           if (e.pointerId !== pointer) return;
           e.preventDefault();
           pointer = null;
+          if (name === 'run') {
+            this.runHeld = false;
+            if (this.mode === 'vehicle' || e.timeStamp - since > HOLD_MS) {
+              if (this.held.has('run') && this.pressed.has('run')) this.clickHeld.add('run'); // keep sub-frame taps
+              this.stopSprint();
+            }
+          }
           release();
         };
         for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
@@ -123,6 +177,8 @@ export class TouchControls {
       this.resetButton[name] = () => {
         const id = pointer;
         pointer = key = null;
+        if (name === 'run') this.runHeld = false;
+        disarm();
         if (id != null && b.hasPointerCapture?.(id)) b.releasePointerCapture(id);
         b.classList.remove('on');
         if (toggle) b.setAttribute('aria-pressed', 'false');
@@ -137,14 +193,16 @@ export class TouchControls {
     };
     add('interact', 'Use', false);
     add('jump', 'Jump', true);
-    add('run', 'Walk', true);
+    add('run', 'Sprint', false, pad, true);
     add('gas', 'Gas', true);
     add('brake', 'Brake / Reverse', true);
     add('handbrake', 'Handbrake', true);
     add('horn', 'Horn', false);
     add('emote', 'Emote', false);
-    add('camera', 'Camera', false).setAttribute('aria-label', 'Change driving camera');
-    add('beams', 'High beams', false, this.box).setAttribute('aria-pressed', 'false');
+    add('camera', 'View', false).setAttribute('aria-label', 'Change driving camera');
+    const beams = add('beams', 'Beams', false);
+    beams.setAttribute('aria-label', 'High beams');
+    beams.setAttribute('aria-pressed', 'false');
     add('fire', 'Punch', true, this.combat);
     add('aim', 'Aim', false, this.combat, true);
     add('reload', 'Reload', false, this.combat);
@@ -159,7 +217,9 @@ export class TouchControls {
     });
     this.pauseBtn.addEventListener('click', (e) => { if (e.detail === 0) this.pressed.add('pause'); });
     this.box.append(this.base, pad, this.combat, this.pauseBtn);
-    injectStyle();
+    // A press can open a menu before the finger lifts. The browser would then click whatever the menu put
+    // under the finger, so a touch that began on a control never becomes a click.
+    this.box.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     root.append(this.box);
     this.bindStick();
     this.bindPedals();
@@ -169,6 +229,51 @@ export class TouchControls {
     addEventListener('pagehide', () => this.release());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
     globalThis.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => this.release());
+    // Turning the phone: some browsers report the new size, or its notch, a moment after the event.
+    const refit = () => {
+      this.place();
+      clearTimeout(this.refitTimer);
+      this.refitTimer = setTimeout(() => this.place(), 350);
+    };
+    addEventListener('resize', refit);
+    addEventListener('orientationchange', refit);
+    this.unplaced = true;
+  }
+
+  /** player-comfort.js: which hand has the stick, and whether full tilt already sprints. */
+  setComfort({ hand, run }) {
+    this.fullStride = run === 'auto';
+    if (this.lefty === (hand === 'left')) return;
+    this.release();
+    this.lefty = hand === 'left';
+    this.place();
+  }
+
+  /** Put everything where touch-layout.js wants it for this screen, this hand and what the player is doing. */
+  place() {
+    this.unplaced = false;
+    const width = this.root.clientWidth || innerWidth, height = this.root.clientHeight || innerHeight;
+    const pad = getComputedStyle(this.box); // .tc is padded by the notch and home bar
+    const inset = (side) => parseFloat(pad[`padding${side}`]) || 0;
+    const plan = this.plan = touchLayout({ width, height, scheme: this.state.scheme, lefty: this.lefty,
+      safe: { t: inset('Top'), r: inset('Right'), b: inset('Bottom'), l: inset('Left') } });
+    this.box.classList.toggle('tc-lefty', this.lefty);
+    if (plan.stick) {
+      putAt(this.base, plan.stick, height);
+      this.reach = plan.stick.w * STICK_REACH;
+    }
+    for (const name of TOUCH_BUTTONS) if (plan.buttons[name]) putAt(this.buttons[name], plan.buttons[name], height);
+    // The parts of the HUD that share the thumbs' space.
+    for (const [cls, box] of [['.rh-dash', plan.dash], ['.rh-greet', plan.greet], ['.rh-reply', plan.reply]]) {
+      const part = this.root.querySelector?.(cls);
+      if (part) putAt(part, box, height, false);
+    }
+  }
+
+  stopSprint() {
+    if (!this.held.delete('run')) return;
+    this.buttons.run.classList.remove('on');
+    this.buttons.run.setAttribute('aria-pressed', 'false');
   }
 
   // Capture on the group so one thumb can move between the pedals without lifting.
@@ -226,18 +331,24 @@ export class TouchControls {
     let id = null;
     let cx = 0;
     let cy = 0;
-    const R = 46;
     this.resetStick = () => {
       const pointer = id;
       id = null;
       this.stick = { x: 0, y: 0 };
+      this.pushed = false;
+      this.base.classList.remove('sprint');
+      if (!this.runHeld) this.stopSprint(); // a new walk starts at the normal pace
       this.nub.style.transform = '';
       if (pointer != null && this.base.hasPointerCapture?.(pointer)) this.base.releasePointerCapture(pointer);
     };
     const move = (e) => {
-      const { x, y } = touchStick(e.clientX - cx, e.clientY - cy, R, this.steerOnly);
+      const R = this.reach;
+      const dx = e.clientX - cx, dy = e.clientY - cy;
+      const { x, y } = touchStick(dx, dy, R, this.steerOnly);
       this.stick = { x, y };
       this.nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
+      const pushed = !this.steerOnly && !this.fullStride && Math.hypot(dx, dy) > R * (this.pushed ? SPRINT_REACH - 0.2 : SPRINT_REACH);
+      if (pushed !== this.pushed) this.base.classList.toggle('sprint', this.pushed = pushed);
     };
     this.base.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || id != null) return;
@@ -269,59 +380,83 @@ export class TouchControls {
     if (!show) this.resetButton[name]();
   }
 
+  /** Show the buttons that are useful now, and move them if the player is doing something else. */
+  arrange() {
+    const s = this.state;
+    s.aiming = this.held.has('aim');
+    s.emotes = this.emotes === true; // together.js: somebody is near enough to see one
+    for (const name of TOUCH_BUTTONS) this.showButton(name, buttonShown(name, s));
+    if (this.unplaced) this.place();
+  }
+
   /**
-   * Show the buttons that make sense now.
-   * @param {string} mode player mode
+   * What the player is doing now.
+   * @param {string} mode player mode, 'chute' under a parachute, or 'rider' in a car somebody else drives
    * @param {string|null} prompt the interact prompt, or null when there is nothing to use
-   * @param {string|null} vehicleKind 'heli' relabels gas / brake as up / down
+   * @param {string|null} vehicleKind 'heli' and 'plane' relabel gas / brake as up / down
    * @param {boolean|null} highBeams current switch position, or null if the headlamps are unavailable
+   * @param {{turbo?: boolean, test?: boolean, guard?: boolean}} [more] turbo: the car has it; test: a test car, whose
+   *   spare button is the handbrake; guard: the interact button cannot be taken back, so it has to be held
    */
-  setMode(mode, prompt, vehicleKind = null, highBeams = null) {
-    const show = (name, on) => this.showButton(name, on);
-    const inVehicle = mode === 'vehicle';
-    const heli = vehicleKind === 'heli', plane = vehicleKind === 'plane';
-    const steerOnly = inVehicle && !heli;
+  setMode(mode, prompt, vehicleKind = null, highBeams = null, { turbo = false, test = false, guard = false } = {}) {
+    const s = this.state;
+    const heli = vehicleKind === 'heli', plane = vehicleKind === 'plane', boat = vehicleKind === 'boat';
     if (mode !== this.mode || vehicleKind !== this.vehicleKind) {
       this.release();
       this.mode = mode;
       this.vehicleKind = vehicleKind;
-      this.steerOnly = steerOnly;
-      this.box.classList.toggle('tc-driving', steerOnly);
-      this.steeringMarks.hidden = !steerOnly;
+      s.scheme = touchScheme(mode, vehicleKind);
+      this.steerOnly = steersOnly(s.scheme);
+      this.box.classList.toggle('tc-driving', this.steerOnly);
+      this.steeringMarks.hidden = !this.steerOnly;
+      this.base.hidden = s.scheme === 'none' || s.scheme === 'rider';
+      if (s.scheme !== 'foot' && s.scheme !== 'interior') s.fire = s.guns = false; // until setCombat says otherwise
+      this.unplaced = true;
     }
-    show('jump', mode === 'foot' || mode === 'interior');
-    show('run', mode === 'foot' || mode === 'interior');
-    show('gas', inVehicle);
-    show('brake', inVehicle);
-    show('handbrake', steerOnly);
-    show('horn', steerOnly);
-    show('emote', mode === 'foot' && this.emotes === true);
-    show('camera', steerOnly || mode === 'interior' || mode === 'rider');
-    const cameraName = mode==='interior' ? 'Change indoor camera' : plane ? 'Change flight camera' : 'Change driving camera';
-    if (this.buttons.camera.getAttribute('aria-label') !== cameraName) this.buttons.camera.setAttribute('aria-label',cameraName);
-    setLabel(this.buttons.handbrake, plane ? 'Slow' : 'Handbrake');
-    show('beams', steerOnly && highBeams !== null);
-    const beamPosition = String(steerOnly && highBeams === true);
-    if (this.buttons.beams.getAttribute('aria-pressed') !== beamPosition) this.buttons.beams.setAttribute('aria-pressed', beamPosition);
-    show('interact', !!prompt);
-    if (prompt) setLabel(this.buttons.interact, prompt);
-    setLabel(this.buttons.gas, heli || plane ? 'Up' : 'Gas');
-    setLabel(this.buttons.brake, heli || plane ? 'Down' : 'Brake / Reverse');
-    this.base.hidden = mode === 'down' || mode === 'golf' || mode === 'rider';
+    s.prompt = prompt;
+    s.beams = highBeams !== null;
+    s.turbo = turbo || test;
+    this.guard = guard;
+    const b = this.buttons;
+    const cameraName = mode === 'interior' ? 'Change indoor camera' : plane ? 'Change flight camera' : boat ? 'Change boat camera' : 'Change driving camera';
+    if (b.camera.getAttribute('aria-label') !== cameraName) b.camera.setAttribute('aria-label', cameraName);
+    // A test car's Space is a brake and its Shift the handbrake (roam.js stepVehicle).
+    setLabel(b.handbrake, plane ? 'Slow' : test ? 'Full brake' : 'Hand\u00adbrake', plane ? 'Slow' : test ? 'Full brake' : 'Handbrake');
+    setLabel(b.run, plane ? 'Boost' : test ? 'Hand\u00adbrake' : mode === 'vehicle' ? 'Turbo' : 'Sprint', test ? 'Handbrake' : plane ? 'Boost' : mode === 'vehicle' ? 'Turbo' : 'Sprint');
+    const beamPosition = String(highBeams === true);
+    if (b.beams.getAttribute('aria-pressed') !== beamPosition) b.beams.setAttribute('aria-pressed', beamPosition);
+    if (prompt) setLabel(b.interact, prompt, guard ? `${prompt} (hold)` : prompt);
+    b.interact.classList.toggle('hold', guard);
+    setLabel(b.gas, heli || plane ? 'Up' : 'Gas');
+    setLabel(b.brake, heli || plane ? 'Down' : boat ? 'Reverse' : 'Brake / Reverse');
+    this.arrange();
   }
 
   /**
-   * Combat buttons: fire whenever fighting is possible (it punches with fists), aim, reload and
-   * weapon only with a gun. `label` is the fire button's text.
-   * @param {{show: boolean, guns: boolean, label?: string}} c
+   * Combat buttons: fire whenever fighting is possible (it punches with fists); aim and reload only with a weapon
+   * out that can use them; gear when there is something to choose. `label` is the fire button's text.
+   * @param {{show: boolean, guns?: boolean, label?: string, drawn?: boolean, canReload?: boolean, seatGun?: boolean}} c
+   *   seatGun: a handgun can be used from the driver's window
    */
-  setCombat({ show, guns, label = 'Fire' }) {
-    this.showButton('fire', show);
-    this.showButton('aim', show && guns);
-    this.showButton('reload', show && guns);
-    this.showButton('weapon', guns);
-    this.combat.hidden = !show && !guns;
+  setCombat({ show, guns = false, label = 'Fire', drawn = guns, canReload = drawn, seatGun = false }) {
+    const s = this.state;
+    s.fire = show;
+    s.guns = guns;
+    s.drawn = drawn;
+    s.canReload = canReload;
+    s.seatGun = seatGun;
     setLabel(this.buttons.fire, label);
+    this.buttons.fire.classList.toggle('armed', drawn || seatGun);
+    this.arrange();
+  }
+
+  /** This frame's view drag: the 3D view plus a thumb sliding on Fire or Aim, and finer while aiming. */
+  look(drag) {
+    const k = this.held.has('aim') ? AIM_LOOK : 1;
+    this.sum.dx = (drag.dx + this.slide.dx) * k;
+    this.sum.dy = (drag.dy + this.slide.dy) * k;
+    this.slide.dx = this.slide.dy = 0;
+    return this.sum;
   }
 
   /** This frame's touch state for roam-core intentFrom; clears the presses. */
@@ -331,6 +466,7 @@ export class TouchControls {
     if (this.steerOnly && keySteer) stick.x = keySteer;
     const held = new Set([...this.held, ...this.clickHeld]);
     for (const name of this.pedalPointers.values()) if (name) held.add(name);
+    if (this.pushed) held.add('run');
     const out = { stick, held, pressed: this.pressed, look: { dx: 0, dy: 0 } };
     this.pressed = new Set();
     this.clickHeld.clear();
@@ -347,27 +483,4 @@ export class TouchControls {
     for (const reset of Object.values(this.resetButton)) reset();
     this.pressed.clear();
   }
-}
-
-let styled = false;
-/** Additional touch layouts for combat. */
-function injectStyle() {
-  if (styled || typeof document === 'undefined') return;
-  styled = true;
-  const st = document.createElement('style');
-  st.textContent = `
-.tc-combat { position: absolute; right: calc(174px + var(--safe-r, 0px)); bottom: calc(24px + var(--safe-b, 0px)); display: grid;
-  grid-template-columns: repeat(2, 56px); grid-auto-rows: 56px; gap: 8px; pointer-events: none; }
-.tc-combat > * { pointer-events: auto; }
-.tc-combat .tc-btn { font-size: 12px; }
-.tc-fire { grid-column: span 2; border-radius: 28px; background: rgba(240, 168, 64, .62); color: #120d05; font-size: 14px; }
-.tc-aim.on { background: rgba(120, 200, 255, .55); }
-.tc-reload, .tc-weapon { font-size: 11px; }
-@media (orientation: portrait) {
-  .tc-combat { right: calc(18px + var(--safe-r, 0px)); bottom: calc(178px + var(--safe-b, 0px)); }
-}
-@media (max-height: 420px) and (orientation: landscape) {
-  .tc-combat { right: calc(150px + var(--safe-r, 0px)); bottom: calc(12px + var(--safe-b, 0px)); grid-template-columns: repeat(2, 50px); grid-auto-rows: 50px; }
-}`;
-  document.head.append(st);
 }

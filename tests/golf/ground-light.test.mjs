@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CANOPY_SHADOW_GLSL, CASCADE_REACH, CASCADE_REACH_M } from '../../public/golf/js/canopy-shadows.js';
 import { CROWN_SKY, GROUND_AMBIENT, GROUND_SUN, sunDirection } from '../../public/golf/js/terrain.js';
+import { CAST_SHADE } from '../../public/golf/js/photo-light.js';
 import { SHADOW_STRENGTH } from '../../public/golf/js/sunlight.js';
 import { SUN_SHARE, lighting } from '../../public/golf/js/city-lighting.js';
 import { SKY_FRAGMENT } from '../../public/golf/js/gfx-sky.js';
@@ -29,7 +30,7 @@ test('the crown map stops darkening the sun where the WebGPU cascades shadow the
   assert.ok(on > 0 && draw > on && off > draw, 'set for the WebGL scene draw of the WebGPU frame only');
   assert.match(lightingJs.slice(draw, off), /finally \{\s*$/);
   const terrain = source('terrain.js');
-  assert.match(terrain, /mix\(0\.24 \+ 0\.50 \* cloud, 1\.0, canopySun\(vWorld\)\)/, 'ground sun term');
+  assert.match(terrain, /mix\(0\.10 \+ 0\.64 \* cloud, 1\.0, canopySun\(vWorld\)\)/, 'ground sun term: as deep as the cascades near the camera');
   assert.match(terrain, /float baked = 0\.75 \* \(1\.0 - cascadeNear\(vWorld\)\);/, 'baked building shade too');
   assert.match(source('houses.js'), /float direct = mix\(0\.14, 1\.0, canopySun\(vWorld\)\)/, 'facades');
 });
@@ -42,7 +43,8 @@ test('a clear noon: the sun carries most of the ground light, crowns hide some s
   assert.ok(GROUND_AMBIENT[2] > GROUND_AMBIENT[0], 'a blue sky fill');
   assert.ok(CROWN_SKY > .4 && CROWN_SKY < .9);
   assert.match(source('terrain.js'), /col \*= uAmbient \* skyOpen \+ uSunColor \* sun \+ lamps;/);
-  assert.ok(SHADOW_STRENGTH >= .72 && SHADOW_STRENGTH <= .88, `${SHADOW_STRENGTH}`);
+  // Twelve photos (photo-light.js), where one photo (0070) had set .72-.88 before.
+  assert.ok(Math.abs(SHADOW_STRENGTH - (1 - CAST_SHADE[0])) < 1e-3, `${SHADOW_STRENGTH}`);
 });
 
 test('cast shadows take the sun share only: steep walls keep more of their light', () => {

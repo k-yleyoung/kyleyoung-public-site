@@ -6,6 +6,7 @@
 // Not fitted: 841527944 (screened by the twin maples in 2493/2496/2498 and
 // indistinct from 275611997 in 2489).
 import { frontage as epFrontage, applyStreetFit as epApplyStreetFit } from './neighborhood-photo-fits.js';
+import { sections } from './photo-kit.js';
 
 const { white: epWhite, coal: epCoal, sash: epSash, picture: epPicture, door: epDoor, lamp: epLamp,
   drain: epDrain, porch: epPorch, garage: epGarage, bed: epBed, bush: epBush, row: epRow,
@@ -218,17 +219,19 @@ epSurvey('Polk Street', [861.63, 1338.5], [
   // Blue-grey 1.5-storey: broad west gable with a triple attic light, brick
   // chimney, porch on brick piers with white columns at the north-west.
   [718273144, [2501, 2499], {
-    style: epSiding('#6b7787', '#4b5157'),
-    fit: { foundation: epFound(.5, '#8f8b82') },
-    add: [epPorch(.5, .98, 2.0, 'shed', 3, { railing: true, roofRise: .3, postWidth: .18, colour: epWhite,
-        postColour: epWhite, deckColour: '#7f7a72', roofColour: '#4b5157', postBase: epBrickPier('#7d4537', .8) }),
-      epDoor(.78, epWhite, .5), epLamp(.68), epSash(.22, .9, null, 1.0, 1.25),
-      epDrain(.01), epDrain(.99),
-      ...[.42, .5, .58].map(u => epTop(u, .78, 4.9, 1.0, 'right')),
+    style: { ...epSiding('#6b7787', '#4b5157'), form: 'one-and-half' },
+    fit: { foundation: epFound(.5, '#8f8b82'), parts: sections(-1.597, 244.63, [889.95, 1355.35, 8.2, 10.6, 3, 7.75]) },
+    add: [epPorch(0, 1, 2.3, 'shed', 4, { railing: true, roofRise: 1.0, postWidth: .34, colour: '#3a3532', postColour: epWhite, deckColour: '#5d5f63', roofColour: '#4b5157',
+        stepAt: .5, stepWidth: 1.8, postBase: { colour: '#56606d', material: 'siding', width: .6, height: .85, toGrade: true }, eave: 2.4, datum: 243.94 }),
+      { ...epDoor(.47, '#33302e', .5), h: 2.1 }, epSash(.24, 1.1, epCoal, .8, 1.4), epSash(.72, 1.1, epCoal, .8, 1.4),
+      
+      epDrain(.01), epDrain(.99), ...[.42, .5, .58].map(u => epTop(u, .78, 4.9, 1.0, 'right')),
       ...epLights('right', [.25, .72], .9, 1.0, 1.25, epCoal), ...epLights('left', [.3, .7]),
-      epStack([889.9, 1350.6], 244.377, 9.3)],
+      { kind: 'dormer', face: 'front', pos: [890.04, 1350.85], style: 'shed', w: 5.0, wallHeight: 2.1, windowPanes: [4, 1], windowWidth: 3.4, windowHeight: 1.2, windowShutters: '#33302e' },
+      epStack([893.1, 1353.37], 244.377, 9.3)],
     planting: [epBush(.1, 1.0, .7, '#4c6a33', .5)],
     entryWalk: epFootpath([[887.5, 1346.9], [887.5, 1345.6], [887.5, 1344.2]]),
+    outline: [[894.19, 1360.54], [885.99, 1360.76], [885.72, 1350.16], [893.91, 1349.95]],
   }],
 ]);
 
