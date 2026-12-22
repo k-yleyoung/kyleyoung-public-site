@@ -885,6 +885,8 @@ body.touch .rh-street-name { font-size: 12px; line-height: 1.2; padding: 3px 5px
 .air-strip[hidden],.air-strip [hidden],.air-choice[hidden]{display:none}
 .air-strip .air-task{display:block;color:#ffe1a1}
 .air-score{font-size:15px;font-weight:650}
+.air-runs{left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:min(440px,46vw);text-align:center}
+.air-runs .air-buttons{justify-content:center}
 .air-runs.top strong,.air-strip .air-task.top{color:#ffd35c}
 .air-choice{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:19;width:min(620px,calc(100vw - 28px));max-height:calc(100dvh - 24px);overflow:auto;padding:14px 16px;border:1px solid #ffffff3d;border-radius:14px;background:#0a1825f0;color:#fff;font:500 13px/1.4 system-ui}
 .air-choice>strong{font-size:17px}

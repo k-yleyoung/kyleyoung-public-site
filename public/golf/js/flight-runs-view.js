@@ -251,7 +251,7 @@ export class FlightRuns {
     if (!own) { if (this.panel) { this.panel.remove(); this.panel = null; } return; }
     if (!this.panel) {
       const row = this.buttons(), head = h('strong'), line = h('div'), hint = h('div', { class: 'air-hint' });
-      this.panel = h('aside', { class: `air-strip air-runs${c.kind === 'chute' ? ' low' : ''}` }, head, line, hint, h('div', { class: 'air-buttons' }, row.all));
+      this.panel = h('aside', { class: 'air-strip air-runs' }, head, line, hint, h('div', { class: 'air-buttons' }, row.all));
       Object.assign(this, { row, head, line, hint, shown: null });
       document.body.append(this.panel);
     }
