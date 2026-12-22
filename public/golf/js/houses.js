@@ -2337,6 +2337,8 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           pitch: partPitch, roofCol: partColour, fasciaColour, measuredRidge, measuredHip, measuredEaves: isMeasuredShed || validRidge ? measuredEaves : null,
           measuredGambrel, surveyedPeak, localFloor, gableTimber, wallBase, openEnds, fascia: p.fascia,
           eaveOpening: detail && type === 'gable' ? fitEaveOpening(p.eaveOpening, fr, r, axis) : null,
+          // `gableColour`, `gableMaterial`: this part's gable ends where they differ from the walls.
+          ...(isHex(p.gableColour) ? { gableCol: lin(p.gableColour), gableMat: WALL_MAT[p.gableMaterial] ?? null } : {}),
           // `stepWalls: true`: a part that rises above its neighbours inside the outline (a set-back
           // upper room) gets walls from the roof below it up to its own eave.
           ...(p.stepWalls === true ? { stepWalls: true } : {}) });
@@ -2438,13 +2440,14 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     const postCol = isHex(b.coverPostColour) ? lin(b.coverPostColour) : trim;
     if (plane && isHex(b.coverCapColour)) planeCover(W, ring, { ...plane, elevation: plane.elevation + .1 }, { col, mat: roofMaterial, trim: lin(b.coverCapColour), thickness: .1 });
     if (detail) {
-      if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'));
+      if (b.pavilion) furnishPavilion(W, fr, b.pavilion, ground, MAT.PLAIN, lin('#b88d5a'), lin('#555e58'), lin('#395f49'), lin('#b4ad99'),
+        (u, v) => Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness)));
       // Modeled posts stay at the recorded cover perimeter, clear of the central bay.
       const halfPost = Number.isFinite(b.coverPostWidth) ? clamp(b.coverPostWidth, 0.07, 0.45) / 2 : 0.05;
       for (const point of b.coverPosts ?? []) {
         if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) continue;
         const [u, v] = fr.toLocal(...point);
-        const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness));
+        const top = Math.max(...covers.map(r => (r.heightAt(u, v) ?? -Infinity) - r.thickness)) - (b.pavilion?.look ? .06 : 0);
         const foot = ground(...point);
         if (top > foot + 0.1) W.box3(u - halfPost, u + halfPost, foot - 0.07, top, v - halfPost, v + halfPost, postCol, MAT.PLAIN, { top: false });
       }
@@ -2930,7 +2933,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
     }
     for (const r of parts) {
       roofs.push(roofOver(W, r, { type: r.type, axis: r.axis, eY: r.eY, pitch: r.pitch, o: r.type === 'flat' ? 0 : o,
-        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol, gableMat, trim: r.fasciaColour ?? trim, detail: true,
+        col: r.roofCol ?? roofCol, mat: roofMat, wallCol, wallMat, gableCol: r.gableCol ?? gableCol, gableMat: r.gableMat ?? gableMat, trim: r.fasciaColour ?? trim, detail: true,
         openEnds: r.openEnds, fascia: r.fascia !== false, closeHipSoffits: fit?.closeHipSoffits === true }));
       if (r.stepWalls === true) roofs[roofs.length - 1].part = r;
       if (Number.isFinite(r.wallBase)) {
@@ -5185,7 +5188,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
           f, details.has('garage-windows'));
       }
     } else if (f.kind === 'gable-vent') {
-      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1));
+      const hit = faceSpot(face, clamp(num(f.u, 0.5), 0, 1), f.wallAt);
       if (!hit) { warnings.push(`${label} is off the face`); return; }
       const { e, s } = hit;
       const P = PE(e);
@@ -6482,7 +6485,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct * (1.0 - 0.82 * diffuse);
         }
         col = matFacadeSheen(col, N, V, direct, diffuse, skyOpen, dist);
-        float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col + emission, uFogColor, f), 1.0);
         #include <colorspace_fragment>
       }`,

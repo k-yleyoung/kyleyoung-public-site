@@ -251,7 +251,13 @@ export class TownGameView {
       controls.append(this.playerMode);
     }
     controls.append(this.primary, button('Leave game', this.onClose));
-    const hint =
+    const hint = document.body.classList.contains('touch') ? {
+      hoops: 'Tap the rim to aim, or adjust with Left and Right. Tap Shoot when power enters the gold band. Take two shots from each of five spots.',
+      lift: 'Tap the button to lift and again to rack. Land both in the gold band to score the rep.',
+      pool: 'Tap the table to aim, or turn with Left and Right. Set the power, then tap Shoot. A scratch adds a stroke.',
+      signal: 'Tap a tile to turn it.',
+      bowling: 'Aim with Left and Right, then tap Roll.',
+    }[key] ?? 'Hold Left or Right to steer.' :
       key === 'hoops' ? 'Tap the rim to aim, or adjust with left and right. Shoot with Space, A or the button when power enters the gold band. Take two shots from each of five spots.' : key === 'lift' ? 'Use Space, A or the on-screen button to lift and rack. Land both in the gold band to score the rep.' : key === 'pool'
         ? 'Tap the table to aim, or turn with left / right. Up / down changes power. Shoot with Space or A. A scratch adds a stroke.'
         : key === 'signal'

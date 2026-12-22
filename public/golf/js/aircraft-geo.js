@@ -646,6 +646,12 @@ export class AirMesh {
 
   /** The finished mesh as plain typed arrays, with its bounds: what airshow-fleet.js makes a geometry of. */
   pack() {
+    // the legs and wheels stand last in the index, so that they can be left out while they are folded away
+    const leg = (t) => this.k[this.i[t] * 4 + 1] >= PART.LEG_L && this.k[this.i[t] * 4 + 1] <= PART.AXLE_R4, order = [];
+    for (const last of [false, true]) {
+      if (last) order.gear = order.length;
+      for (let t = 0; t < this.i.length; t += 3) if (leg(t) === last) order.push(this.i[t], this.i[t + 1], this.i[t + 2]);
+    }
     const n = this.p.length / 3, normal = new Int16Array(n * 4), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) {
       normal[v * 4 + k] = Math.round(32767 * clamp(this.n[v * 3 + k], -1, 1));
@@ -653,7 +659,7 @@ export class AirMesh {
     }
     return {
       position: new Float32Array(this.p), normal, aPaint: new Uint8Array(this.c), aSkin: new Uint8Array(this.k), uv: new Float32Array(this.u),
-      index: n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), min, max,
+      index: n > 65535 ? new Uint32Array(order) : new Uint16Array(order), gear: order.gear, min, max,
     };
   }
 }

@@ -7,6 +7,7 @@
 // service ways are lot aisles and drives); lots are the painted parking bays and the parking
 // regions of the map. Away from a street's mouth, sight from ground units is cut to COVER.alley or
 // COVER.lot metres. The helicopter is not fooled: there is no roof over an alley.
+import { hypot } from './object-shape.js';
 
 export const COVER = Object.freeze({
   alley: 30, // m ground units can see a suspect in an alley
@@ -24,7 +25,7 @@ function segDist(x, z, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az;
   const l2 = dx * dx + dz * dz;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
-  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+  return hypot(x - ax - dx * t, z - az - dz * t);
 }
 
 /** Bounding boxes of painted parking bays, one per lot (lines closer than COVER.join join up). */
@@ -77,7 +78,7 @@ export class Cover {
         // Each segment goes in every cell within `reach` of it, so a lookup checks one cell.
         const reach = half + COVER.mouth + 2;
         const C = COVER.cell;
-        const len = Math.hypot(bx - ax, bz - az);
+        const len = hypot(bx - ax, bz - az);
         for (let i0 = Math.floor((Math.min(ax, bx) - reach) / C), i1 = Math.floor((Math.max(ax, bx) + reach) / C), i = i0; i <= i1; i++) {
           for (let j = Math.floor((Math.min(az, bz) - reach) / C), j1 = Math.floor((Math.max(az, bz) + reach) / C); j <= j1; j++) {
             // Skip cells the segment's band does not touch (long diagonal roads).

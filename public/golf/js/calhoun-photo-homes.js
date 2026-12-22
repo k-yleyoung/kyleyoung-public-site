@@ -5,7 +5,7 @@
 // (corner lots), it is placed on that physical face rather than re-labelling.
 // Not fitted: 987175151 (fully screened by the trees in 2532).
 import { frontage as chnFrontage, applyStreetFit as chnApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch } from './photo-kit.js';
 
 const { white: chnWhite, sash: chnSash, door: chnDoor, lamp: chnLamp, drain: chnDrain,
   porch: chnPorch, cladding: chnCladding, bed: chnBed, bush: chnBush, siding: chnSiding } = chnFrontage;
@@ -121,11 +121,12 @@ chnSurvey('Calhoun Street', [900.62, 1544.6], [
   // The Calhoun gable is blank apart from the meter and vent; the east front
   // is not in frame, so its door and sashes are inferred and kept plain.
   [718940138, [2539, 2537, 2541], {
-    style: chnMetal('#eeeee8', '#3e5f92'),
-    fit: { foundation: { height: .28, material: 'concrete', colour: '#a19e95' } },
+    style: chnMetal('#eeeee8', '#5c80a8'),
+    fit: { foundation: { height: .28, material: 'concrete', colour: '#a19e95' }, blankFaces: ['right'] },
     add: [chnSash(.22, .9), chnDoor(.5, chnWhite, .45), chnLamp(.44), chnSash(.78, .9),
       chnVent(.5, 3.4, 'right'), chnVent(.5, 3.4, 'left'), chnDoor(.9, chnWhite, .5, 'back'),
-      chnDrain(.01), chnDrain(.99), ...chnLights('back', [.3, .6])],
+      chnDrain(.01), chnDrain(.99), ...chnLights('back', [.3, .6]),
+      kitPorch(.36, .64, 1.2, 'gable', 2, { roofRise: .7, colour: '#eeeee8', gableMaterial: 'siding', gableColour: '#eeeee8', roofColour: '#5c80a8' })],
     planting: [chnBush(.04, 1.3, 1.1, '#4d6b33', .9)],
   }],
 ]);

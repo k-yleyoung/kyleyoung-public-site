@@ -2,7 +2,7 @@
 // 39.794690, 39.794507 and 39.794250, checked against the city footprints.
 // Each pair of vertices orders an elevation from left to right as seen from
 // the sidewalk. Reject footprints whose anchor has since moved.
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 const sites = new Map([
   [564517815, ['hall', 1, 2, 168.56, 1563.1, 12.9, 0x5c4437, 'CHILLICOTHE CITY HALL']],
   [68913671, ['warren', 1, 0, 162.66, 1595.55, 8.32, 0x87503f, 'WARREN']],
@@ -163,7 +163,7 @@ export function civicGround(grid, course, raw, contains) {
   const neighbours = course.buildings.filter(
     (v) => v !== b && v.poly?.some(([x, z]) => x >= 97 && x <= 133 && z >= 1609 && z <= 1635),
   );
-  const out = raw.slice();
+  const out = groundCopy(raw);
   const { x0, z0, cell, w, h } = grid;
   for (let j = Math.max(0, Math.floor((1610 - z0) / cell)); j < Math.min(h, Math.ceil((1634 - z0) / cell)); j++) {
     for (let i = Math.max(0, Math.floor((98 - x0) / cell)); i < Math.min(w, Math.ceil((132 - x0) / cell)); i++) {
