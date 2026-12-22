@@ -367,10 +367,11 @@ void main() {
     float body = vAirWear.x * (1.0 - f) * (uShade.x > 0.5 ? 0.25 : 1.0); // the eye takes a tint for granted once it sits behind it
     a = body + f;
     c = airOut(tone * (0.2 + 0.8 * dot(uHorizon, vec3(0.33)))) * body + airOut(env) * f + airOut(uGfxSunLight * glint * 2.0);
-    float wet = uRain * max(uAir.w, inner ? 0.6 : 0.0);
+    float wet = vAirKind.y > 1.5 ? 0.0 : uRain * max(uAir.w, inner ? 0.6 : 0.0); // 2: glass inside the cockpit
     if (wet > 0.02) {
       // drops: small lenses that turn the view upside down, ground above and sky below
-      vec2 q = vAirUv * 46.0, id = floor(q), o = fract(q) - 0.5 - 0.2 * (matHash2(id) - 0.5);
+      vec3 lie = abs(cross(dFdx(vAirAt), dFdy(vAirAt))); // laid out in metres on the side the pane faces
+      vec2 q = (lie.x > max(lie.y, lie.z) ? vAirAt.zy : lie.y > lie.z ? vAirAt.xz : vAirAt.xy) * 46.0, id = floor(q), o = fract(q) - 0.5 - 0.2 * (matHash2(id) - 0.5);
       float big = 0.14 + 0.24 * matHash(id + 31.0), drop = step(1.0 - 0.34 * wet, matHash(id)) * (1.0 - smoothstep(big * 0.72, big, length(o))) * 0.62;
       c = mix(c, airOut(mix(uHorizon * 1.05, uHorizon * 0.16, smoothstep(-0.7, 0.7, o.y / big))), drop);
       a = mix(a, 1.0, drop);
