@@ -1,5 +1,6 @@
 // Randy’s Auto Sales without a building: the dealer’s open-air stop (town-life.js uses it as doors.dealer).
 import { VENUES } from './town-progress.js';
+import { placeYard } from './town-dealer-yard.js';
 
 /**
  * Randy’s Auto Sales is a gravel lot with display sheds on Washington Street (map-corrections.js removed
@@ -17,6 +18,8 @@ export function dealerLot(roam) {
     const x = px + dx, z = pz + dz;
     if (!world.inBounds(x, z) || world.waterAt(x, z) || env.blocked(x, z, 0.7)) continue;
     const b = { id: 'lot:dealer', kind: 'lot', venue: VENUES.dealer.type, venueName: 'Randy’s Auto Sales', poly: vacated?.poly ?? null };
+    // The gravel, sheds, office, sign and Randy (town-dealer-yard.js), once the desk spot is chosen.
+    placeYard(roam, vacated?.poly);
     // heading + π (the parking side, town-life parkingSpot) points east, into the lot.
     return { b, key: 'dealer', x, z, heading: -Math.PI / 2, openAir: true, allowed: true, lot: true };
   }

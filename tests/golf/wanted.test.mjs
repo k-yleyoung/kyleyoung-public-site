@@ -386,6 +386,22 @@ test('units give up when heat reaches 0 and are removed 250 m from every player'
   assert.ok(left != null && left < POLICE.giveUpAfter + 1, `left at ${left}`);
 });
 
+test('a unit is not removed while one of its officers on foot is in view, even with the car out of sight', () => {
+  // npc-officers.js drops a crew with its unit: an officer in view would vanish on the spot.
+  const s = suspect({ x: -170, z: -170, level: 2 });
+  const players = [{ x: s.x + 40, z: s.z, heading: 0 }]; // looking north, away from the cars
+  const leaveAll = (police) => { run(police, [s], 40); return run(police, [{ ...s, level: 0 }], 200, () => police.units.length > 0, { players }); };
+  let watched = true;
+  const police = newPolice();
+  police.crewSeen = () => watched;
+  const t = leaveAll(police);
+  assert.equal(t, 200, 'kept while an officer is seen');
+  assert.ok(police.units.length > 0);
+  watched = false;
+  run(police, [{ ...s, level: 0 }], 1, null, { players });
+  assert.equal(police.units.length, 0, 'gone once nobody can see them');
+});
+
 test('units hold at the edge of a safe zone and never drive into it', () => {
   // Only school grounds are off limits to police (owner decision, 12 Dec 2026).
   const zone = { kind: 'school', name: 'Test School', poly: rect(-130, -75, -50, -5) };
@@ -757,6 +773,26 @@ test('a unit closing on a runner pulls up so its officers can get out, waits for
   aboard = true;
   run(police, (t) => runner(stoppedAt + 10 + t), 4);
   assert.ok(unit.vehicle.x - x0 > 3, `drove on (${(unit.vehicle.x - x0).toFixed(1)} m)`);
+});
+
+test('a cruiser catching a runner at speed stops for good, close enough for its officers, instead of pacing at 21 m', () => {
+  // In play a car arriving at 15-20 m/s braked at footStop, the runner (6.5 m/s) was past footStop again before the
+  // car was below the 1.1 m/s its doors need, so it drove on and braked again: it trailed at about 21 m for minutes
+  // and nobody got out.
+  const police = newPolice(plainWorld, 5, { vehicleApi: policeVehicleApi({ newVehicle, vehicleStep }) }); // real brakes
+  const unit = police.placeUnit({ type: 'patrol', x: -100, z: 0, heading: Math.PI / 2, suspectId: 'p1' });
+  unit.parked = false;
+  unit.vehicle.speed = 9; // closing slowly, as it does once it has caught up
+  police.crewAboard = () => true;
+  const runner = (t) => [suspect({ level: 2, x: -70 + 6.5 * t, z: 0, heading: Math.PI / 2, speed: 6.5 })];
+  let still = 0, stopped = null;
+  run(police, runner, 30, (r, t) => {
+    still = Math.abs(unit.vehicle.speed) < 1.1 ? still + 1 / 30 : 0;
+    // npc-officers.js: doors open after 0.35 s below 1.1 m/s, the second a quarter second later, 0.75 s to get out
+    if (still > 1.4) { stopped = { t, gap: -70 + 6.5 * t - unit.vehicle.x }; return false; }
+  });
+  assert.ok(stopped, 'the car came to a stop long enough for both officers to get out');
+  assert.ok(stopped.gap < 46, `the runner was within the officers' reach (${stopped.gap.toFixed(1)} m; npc-officers.js CREW.engage 46)`);
 });
 
 test('the foot hold is only for a runner: never a driver or someone standing still, and gives up after footHoldMax', () => {

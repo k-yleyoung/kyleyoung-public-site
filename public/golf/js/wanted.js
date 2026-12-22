@@ -72,6 +72,8 @@ export const POLICE = Object.freeze({
   footStop: 22, // m: a unit that sees its suspect running on foot this close stops so its officers get out
   footRunning: 2, // m/s: faster than this on foot counts as running away
   footHoldMax: 40, // s: the longest a unit waits for its officers on foot before driving on
+  footReach: 44, // m: once pulling up for a runner, it stops for good while they are this close (npc-officers.js engage 46)
+  footPull: 6, // s: and gives the doors this long to open
   searchFollow: 30, // m the predicted search centre must move before units re-aim at it
 });
 
@@ -632,6 +634,9 @@ export class Police {
     this.calls = [];
     /** Optional `(unit) => boolean`: its officers are back in the car (a unit waits for them before driving off). */
     this.crewAboard = null;
+    /** Optional `(unit, players) => boolean`: one of its officers on foot is in someone's view (a unit is removed with
+     * its crew, so it stays while they would be seen to vanish). */
+    this.crewSeen = null;
     /** Optional `(suspect) => metres|null`: ground units' sight range where the suspect is (alleys, lots). */
     this.coverOf = null;
     this._nextCall = 1;
@@ -1141,19 +1146,19 @@ export class Police {
         u.state = 'leave';
         u.siren = false;
         u.wreckAge = (u.wreckAge ?? 0) + dt;
-        if (u.wreckAge < POLICE.wreckTime || (u.wreckAge < POLICE.wreckKeep && inSight(players, v.x, v.z))) wrecks.push(u);
+        if (u.wreckAge < POLICE.wreckTime || (u.wreckAge < POLICE.wreckKeep && this._watched(u, players))) wrecks.push(u);
         return false;
       }
       if (u.state !== 'leave') return true;
-      // Gone once well away or given up, and only out of everyone's sight (despawn-sight.js).
-      if (inSight(players, v.x, v.z) && u.leaving < POLICE.giveUpAfter * 3) return true;
+      // Gone once well away or given up, and only out of everyone's sight (despawn-sight.js), its officers on foot too.
+      if (this._watched(u, players) && u.leaving < POLICE.giveUpAfter * 3) return true;
       const far = players.every((p) => Math.hypot(p.x - v.x, p.z - v.z) > POLICE.removeAt);
       return !far && u.leaving < POLICE.giveUpAfter;
     });
     // Over the limit, wrecks out of sight go first; while everyone can see them a few more stay.
     let kept = wrecks;
     if (wrecks.length > POLICE.wreckLimit) {
-      const seen = wrecks.filter((u) => inSight(players, u.vehicle.x, u.vehicle.z)).slice(-(POLICE.wreckLimit + 2));
+      const seen = wrecks.filter((u) => this._watched(u, players)).slice(-(POLICE.wreckLimit + 2));
       const hidden = wrecks.filter((u) => !seen.includes(u)).slice(-Math.max(0, POLICE.wreckLimit - seen.length));
       kept = wrecks.filter((u) => seen.includes(u) || hidden.includes(u));
     }
@@ -1178,6 +1183,11 @@ export class Police {
     return result;
   }
 
+  /** The car or one of its officers out on foot is in someone's view (despawn-sight.js). */
+  _watched(u, players) {
+    return inSight(players, u.vehicle.x, u.vehicle.z) || !!this.crewSeen?.(u, players);
+  }
+
   /**
    * Should this unit stand on its brakes for a suspect on foot? True while the suspect runs in sight within
    * POLICE.footStop with a clear line, and afterwards while its officers are still out of the car
@@ -1188,10 +1198,15 @@ export class Police {
     // Only a runner: a suspect standing still is driven up to and arrested from the car (arrestStep).
     const running = !!s && Math.max(this._track.get(s.id)?.moved ?? 0, Math.abs(s.speed ?? 0)) > POLICE.footRunning;
     const onFoot = !!s && !s.inVehicle && !s.call && !s.protected;
-    const close = onFoot && running && seen && Math.hypot(s.x - v.x, s.z - v.z) < POLICE.footStop && clearLine(this.world, v.x, v.z, s.x, s.z);
+    const d = s ? Math.hypot(s.x - v.x, s.z - v.z) : Infinity;
+    const close = onFoot && running && seen && d < POLICE.footStop && clearLine(this.world, v.x, v.z, s.x, s.z);
     const out = this.crewAboard ? !this.crewAboard(u) : false;
     const held = u.footHold ?? 0;
-    if (held < POLICE.footHoldMax && (close || (held > 0 && out))) {
+    // Once it has started to pull up it stands until its officers are out: the doors only open on a stopped car, and
+    // a runner gets past footStop again while it brakes. Letting go there, it drove on, braked again and trailed the
+    // runner at about 21 m for minutes with nobody getting out.
+    const pulling = held > 0 && !out && onFoot && d < POLICE.footReach && held < POLICE.footPull;
+    if (held < POLICE.footHoldMax && (close || pulling || (held > 0 && out))) {
       u.footHold = held + dt;
       return true;
     }

@@ -7,6 +7,8 @@ import { VehicleViews } from './vehicles-view.js';
 import { h } from './hud-roam.js';
 import { padMenuButtons } from './input.js';
 import { VEHICLES, CRAWLER_DEMO_ID, PIONEER, vehicleTrim, newVehicle, vehicleStep, doorPosition } from './vehicle.js';
+/** Randy’s cars for sale beyond the two demonstrators (park:8000, park:7999), in yardPlan(...).stock order. */
+const FLOOR_STOCK_IDS = ['park:7996', 'park:7997', 'park:7998'];
 import { GAME_NAMES } from './town-games.js';
 import { TownGameView } from './town-game-view.js';
 import { CarRadio } from './town-radio.js';
@@ -91,6 +93,7 @@ export class TownLife {
     this.realty = new RealtyDesk(this);
     this.prepareDemonstrator();
     this.prepareDemonstrator(null, CRAWLER_DEMO_ID);
+    this.prepareFloorStock();
     this.hud.on('town-guide', () => this.guide());
     this.hud.on('car-radio', () => this.tapeView.radioMenu());
     roam.on('enter', (e) => {
@@ -1113,6 +1116,27 @@ export class TownLife {
     r.addVehicle(v);
     this.stock.set(id, { kind: v.kind, x, z, heading, colour });
     return v;
+  }
+  /**
+   * The rest of the catalogue on Randy’s lot, nose to the street on the yard's spots (town-dealer-yard.js): the two
+   * floor cars above are the test drives; these stand for sale. Fixed ids and spots, so every copy has the same cars.
+   */
+  prepareFloorStock() {
+    const r = this.r, plan = r.dealerYard?.plan;
+    if (!plan) return;
+    plan.stock.forEach((spot, i) => {
+      const id = FLOOR_STOCK_IDS[i], offer = DEALER_CATALOG[spot.kind], s = VEHICLES[offer?.kind];
+      if (!id || !s || r.vehicles.has(id)) return;
+      if (r.env.blocked(spot.x, spot.z, s.width / 2 + 0.2) || r.world.waterAt(spot.x, spot.z)) return;
+      const clear = s.length / 2 + 0.6;
+      if ([...r.vehicles.values()].some((v) => Math.hypot(v.x - spot.x, v.z - spot.z) < clear + (VEHICLES[v.kind]?.length ?? 4) / 2)) return;
+      const heading = -Math.PI / 2;
+      const v = newVehicle(offer.kind, [spot.x, spot.z], heading, { id, colour: offer.colour });
+      v.y = r.world.heightAt(spot.x, spot.z);
+      vehicleStep(v, {}, r.world, 1 / 60);
+      r.addVehicle(v);
+      this.stock.set(id, { kind: v.kind, x: spot.x, z: spot.z, heading, colour: offer.colour });
+    });
   }
   showroom(kind = 'roadster', notice = '') {
     if (!this.atDealer() || !Object.hasOwn(DEALER_CATALOG, kind)) return;

@@ -8,7 +8,7 @@ import { VEHICLES } from './vehicle.js';
 import { SURFACE } from './config.js';
 import { FlightFx } from './airport-ground-flightfx.js';
 import { crashLoads, crashProbe, roofAt, thrownClear } from './airport-ground-crash.js';
-import { canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary } from './airport-ground-roll.js';
+import { GROUND_BUMP, canLeave, classifyArrival, doorPoint, freeStart, groundRoll, isMilitary, onApron } from './airport-ground-roll.js';
 import { AirportLife } from './airport-life.js';
 import { Parachute } from './parachute.js';
 
@@ -348,12 +348,15 @@ export class RiverAir {
       const [steer, lift] = flightControls(f, dt, i);
       const x0 = f.x, z0 = f.z;
       f.holdW = lift > 0.25 ? (f.holdW ?? 0) + dt : 0;
-      const boost = !!(i.run || f.holdW > 0.45 || f.speed > 11);
+      // Holding W (the touch Up pedal) goes to full power by itself only off the apron: there it taxis, and Shift
+      // (the only way to more on the ramp) is the pilot's own choice.
+      f.apron = onApron(f.x, f.z);
+      const boost = !!(i.run || (!f.apron && (f.holdW > 0.45 || f.speed > 11)));
       groundRoll(f, this.spec, dt, { steer, lift, boost, brake: !!(i.jumpHeld || i.handbrake) }, { surfaceAt: this.surfaceAt ??= (x, z) => r.world.surfaceAt?.(x, z) });
       const hit = f.phase === 'ground' ? this.groundHit(f) : null;
-      if (hit && Math.abs(f.speed) < 6) {
+      if (hit && Math.abs(f.speed) < GROUND_BUMP) { // a taxiing aircraft is stopped by a wall, it does not blow up
         Object.assign(f, { x: x0, z: z0, speed: 0 });
-        this.hint('Bumped into a building');
+        this.hint(r.input?.touch ? 'Bumped into a building · hold Down to back up' : 'Bumped into a building · hold S to back up');
       } else if (hit) return this.crash(hit);
       else if (f.phase === 'ground' && r.world.surfaceAt?.(f.x, f.z) === SURFACE.WATER && Math.abs(f.speed) > 2) {
         return this.crash({ kind: 'ground', point: [f.x, this.ground(f.x, f.z) + 0.3, f.z], parts: ['gear'] });

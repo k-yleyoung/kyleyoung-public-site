@@ -111,6 +111,8 @@ export class PoliceHud {
           : 'Taken to Hedrick Medical Center';
       }
       if (this.hud.fadeText) this.hud.fadeText.style.visibility = kind ? 'hidden' : '';
+      // The scanner feed stacks up from the radar and ran over the subtitle: it waits until the screen clears.
+      this.radio.style.visibility = kind ? 'hidden' : '';
     }
     // The picture drains to grey: on the WebGL canvas and, with the hybrid renderer, on the WebGPU
     // canvas laid over it (city-lighting.js), which is the one on screen.

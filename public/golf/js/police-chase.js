@@ -157,6 +157,8 @@ export class PoliceChase {
     police.searchOf = (s) => (s.id === r.playerId && this.stars > 0 && this.search.active ? this.search : null);
     // A unit drives off only once its officers are back in.
     police.crewAboard = (u) => !(crews.crews.get(u.id)?.officers.some((o) => !o.down && o.state !== 'seated'));
+    // ...and is not taken away while an officer of its crew is out in view: they would vanish with it.
+    police.crewSeen = (u, players) => !!crews.crews.get(u.id)?.officers.some((o) => o.visible && !o.down && inSight(players, o.x, o.z));
     this.attached = true;
     return true;
   }
