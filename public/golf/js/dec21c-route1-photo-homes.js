@@ -292,7 +292,7 @@ picture(4554, 'Webster Street', [328.17, 1644], [
   // entry with steps, blank east wall with one small upper sash.
   [928716338, {
     parts: [hall(-4.5, 4.4, -9.3, -4.5, 8.7, 8.7, 'flat'), hall(-4.5, 4.4, -4.5, 9.3, 9.6, 9.6, 'flat')],
-    style: redBrick('#a66b56'), fit: { ...hall.raise(1, '#93624f', 'brick'), ...shop },
+    style: redBrick('#a66b56'), fit: { ...hall.raise(1, '#93624f', 'brick'), ...shop, streetDetails: shopWall('hall') },
     add: [...[.2, .5, .8].map(u => tall('front', u, 1.05, 5, 2.4)), tall('front', .2, 1.1, .75, 2.5), tall('front', .8, 1.1, .75, 2.5), { ...man(.5, 'front', '#2b2a2c', 1.1), h: 2.6 },
       boards('front', .06, .94, 3.3, 3.65, '#b9a08a', 'stone', { projection: .08 }), boards('front', 0, .07, -.9, 9.3, '#8f4c3b', 'brick', { projection: .1 }), boards('front', .93, 1, -.9, 9.3, '#8f4c3b', 'brick', { projection: .1 }),
       boards('front', 0, 1, 7.6, 7.75, '#9a6a57', 'brick', { projection: .1 }), boards('front', 0, 1, 8.1, 8.5, '#8f4c3b', 'brick', { projection: .15 }), stoop(.36, .64, 1.2, { concreteColour: '#8a7a6c' }),
@@ -301,7 +301,15 @@ picture(4554, 'Webster Street', [328.17, 1644], [
 ]);
 picture(4553, 'Webster Street', [328.17, 1644], [], [
   // Four-storey tan brick apartment block, flat roof.
-  [969608237, { ...plain, wall: 'brick', wallColour: '#d9c1a2', roofColour: '#b9b6ae', trim: '#cfc0a8', roof: 'flat' }, { kind: 'apartments', from: 'house' }],
+  [969608237, { ...plain, wall: 'brick', wallColour: '#d9c1a2', roofColour: '#b9b6ae', trim: '#cfc0a8', roof: 'flat' }, { kind: 'apartments', from: 'house', storeys: 4 }],
+]);
+
+// Behind the filling station on Locust, seen across the yards: a low red brick shop and a maroon steel garage.
+picture(2178, 'Locust Street', [243.01, 1581.44], [], [
+  [125468624, { ...plain, wall: 'brick', wallColour: '#9c5443', roofColour: '#c9c6c0', trim: '#a5483c', roof: 'flat' }],
+]);
+picture(2184, 'Locust Street', [242.3, 1487.5], [], [
+  [317086958, { ...plain, wall: 'metal', wallColour: '#7f3230', roofColour: '#c9c6c0', trim: '#ecebe6', roof: 'flat' }],
 ]);
 
 // ================================================= Elm Street at Jackson

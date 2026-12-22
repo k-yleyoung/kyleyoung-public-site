@@ -64,6 +64,7 @@ const parapet = (g, f, u0, u1, y0, y1, c) => g.box(f, u0, y0, u1 - u0, y1 - y0, 
 const pilaster = (g, f, u, w, y0, y1, c, cap = c) => g.box(f, u, y0, w, y1 - y0, .1, .1, c).box(f, u - .04, y1 - .28, w + .08, .28, .16, .16, cap, 'PLAIN', { bottom: true }).box(f, u - .03, y0, w + .06, .3, .14, .14, c);
 
 const row = frame([294.3, 1632.31], [328.3, 1632.31]), elm = frame([304.9, 1725.72], [311.32, 1725.72]);
+const hallFront = frame([303.62, 1652.82], [294.8, 1652.88]), hallSide = frame([303.66, 1671.3], [303.62, 1652.82]);
 const FRONTS = {
   // Plum cornices above and below two square-headed sashes; white clapboard at the street.
   corbels: [on(row, 0, 6, 0, 6), (g, f, far) => {
@@ -139,6 +140,14 @@ const FRONTS = {
     for (const u of [27.9, 31.62]) { sash(g, f, u, 1.05, 1.05, 1.15, { frame: '#3b3734', rail: 0 }); g.box(f, u - .08, .92, 1.2, .13, .09, .09, '#b98672', 'BRICK', { bottom: true }); }
     g.quad(f, 29.78, 0, .85, 2.1, .05, '#d9d7ce').quad(f, 29.88, .08, .65, 1.92, .065, GLASS, 'GLASS');
     words(g, f, 27.95, 2.43, 4.6, 1.14, .095, 'FURNITURE OUTLET', [['MIDWEST SUPPLIERS', .15, .16, .58, '#a9bccf', '700', 'Georgia, serif'], ['FURNITURE OUTLET', .41, .3, .93, '#eef1f2'], ['GARAGE SALE', .72, .3, .36, '#d9a728', '900']]);
+  }],
+  // The brick hall across the street (4554): capped corner piers and merlons on the parapet, iron tie plates down its east wall.
+  hall: [hallFront, (g, f, far) => {
+    for (const [u, w, y] of [[-.02, .55, 10.1], [2.85, .5, 9.85], [5.5, .5, 9.85], [f.L - .53, .55, 10.1]]) g.box(f, u, 9.4, w, y - 9.4, .12, .5, '#94533f', 'BRICK', { back: true }).box(f, u - .05, y, w + .1, .12, .18, .6, '#b0a294', 'PLAIN', { back: true });
+    if (far) return;
+    for (const [z, y] of [[1663.3, 7.7], [1657.8, 7.7], [1653.6, 7.7], [1663, 3.8], [1657.8, 3.8], [1653.6, 3.8]]) {
+      const u = 1671.3 - z; g.face([hallSide.p(u - .2, y, .05), hallSide.p(u, y - .27, .05), hallSide.p(u + .2, y, .05), hallSide.p(u, y + .27, .05)], '#3a2826', 'PLAIN', hallSide.n);
+    }
   }],
   // Elm Street: tan ribbed false front over red brick, slatted shutters, a thin canopy on rods, the hanging cola sign.
   ribbed: [on(elm, -.5, 6.15, 0, 6.42), (g, f, far) => {
