@@ -6,16 +6,57 @@ import { CrawlerTracks } from './vehicle-crawler.js';
 import { Mesher, closeWheel, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { hasSunroof } from './fleet-detail.js';
 import { renderGarage } from './garage-renderer.js';
+import { weldVertices } from './weld-vertices.js';
+
+// Lamps, grilles, plates and shut lines are drawn by the driving shader from a place on the part (car-lens.js). The
+// preview has standard materials only, so it looks the same places up in a small sheet of cells: plain, shut line,
+// lamp, grille and plate.
+const CELL = 32, PLAIN = 0, SEAM = 1, LAMP = 2, GRILLE = 3, PLATE = 4, CELLS = 8;
+let sheet;
+function stillSheet() {
+  if (sheet) return sheet;
+  const data = new Uint8Array(CELL * CELL * CELLS * 4);
+  for (let cell = 0; cell < CELLS; cell++) for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
+    const u = (x + .5) / CELL * 2 - 1, v = (y + .5) / CELL * 2 - 1;
+    let k = 1;
+    if (cell === SEAM) k = 1 - .92 * Math.max(0, 1 - (Math.abs(u) / .3) ** 4);
+    if (cell === LAMP) k = Math.max(Math.abs(u), Math.abs(v)) > .9 ? .25 : .4 + .6 * Math.exp(-3 * ((Math.abs(u) - .45) ** 2 * 4 + v * v * 1.6));
+    if (cell === GRILLE) k = Math.abs(v) > .92 ? 1 : .22 + .78 * (Math.sin(v * 22) > .3);
+    if (cell === PLATE) k = Math.abs(v) < .42 && Math.abs(u) < .84 && Math.sin((u + 1) * 23.6) > -.3 && Math.abs(Math.sin(x * 2.4 + y)) > .3 ? .18 : 1;
+    data.fill(Math.round(255 * k), 4 * ((cell * CELL + y) * CELL + x), 4 * ((cell * CELL + y) * CELL + x) + 3);
+    data[4 * ((cell * CELL + y) * CELL + x) + 3] = 255;
+  }
+  sheet = new THREE.DataTexture(data, CELL, CELL * CELLS);
+  sheet.magFilter = THREE.LinearFilter;
+  sheet.minFilter = THREE.LinearFilter;
+  sheet.needsUpdate = true;
+  return sheet;
+}
+/** Sheet place for a vertex, and its flat colour when its own colour carried the details. */
+const STILL = { 4: [LAMP, [.62, .67, .7]], 5: [LAMP, [.42, .03, .035]], 6: [LAMP, [.5, .52, .53]], 7: [LAMP, [.3, .02, .03]], 13: [SEAM, [.8, .82, .83]], 14: [GRILLE, [.045, .047, .05]], 15: [PLATE, [.78, .8, .8]] };
 
 export function showroomCar(car) {
   const trim = vehicleTrim(car.kind, car.trimId ?? car.id);
   const paint = new THREE.Color(car.colour);
   if (car.kind === 'truck') paint.lerp(new THREE.Color(0xffffff), .4);
-  const body = vehicleGeometry(trim?.model ?? car.kind, VEHICLES, true);
+  const body = weldVertices(vehicleGeometry(trim?.model ?? car.kind, VEHICLES, true));
   const { aFinish, color, position } = body.attributes;
   const sunroof = hasSunroof(car.kind, car.trimId ?? car.id);
+  const place = new THREE.Float32BufferAttribute(new Float32Array(position.count * 2), 2);
   for (let i = 0; i < position.count; i++) {
     let finish = aFinish.getX(i);
+    const r = color.getX(i), g = color.getY(i), code = color.getZ(i), lines = finish === 1 || finish === 13;
+    let cell = PLAIN, u = 0, v = 0;
+    if (lines ? code > .999 && Math.abs(r) <= 1 : STILL[finish] && code > 1.5) {
+      const half = Math.floor(code + .5) - 2;
+      cell = lines ? SEAM : STILL[finish][0];
+      u = lines ? r : r / Math.max(.01, Math.floor(half / 8) % 64 * .01);
+      v = lines ? 0 : g / Math.max(.01, Math.floor(half / 512) * .01);
+      if (!lines) color.setXYZ(i, ...STILL[finish][1]);
+    }
+    if (finish === 13) color.setXYZ(i, ...STILL[13][1]);
+    const edge = 1 / CELL, keep = (t) => .5 + THREE.MathUtils.clamp(t, -1, 1) * (.5 - edge);
+    place.setXY(i, keep(u), (cell + keep(v)) / CELLS);
     if (finish === 10) finish = sunroof ? 2 : 1;
     if (finish === 1 || (finish === 8 && !trim)) color.setXYZ(i, paint.r, paint.g, paint.b);
     if (finish === 2) {
@@ -25,8 +66,9 @@ export function showroomCar(car) {
     }
     if (finish === 9 && !trim) position.setXYZ(i, 0, 0, 0);
   }
+  body.setAttribute('uv', place);
   const mesh = new THREE.Mesh(body, new THREE.MeshPhongMaterial({
-    vertexColors: true, shininess: 74, specular: 0x646767,
+    vertexColors: true, map: stillSheet(), shininess: 74, specular: 0x646767,
   }));
   const rubber = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x262b30 });
   if (trim?.model === 'crawler') {

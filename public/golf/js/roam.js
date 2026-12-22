@@ -3185,7 +3185,7 @@ export class Roam {
         time: this.time, throttle: this.driveLoad, braking: this.driveBraking, gear, live,
         signal: this.indicators.side, handbrake: this.driveHandbrake,
         rain: this.visibleWeather.rain, reducedMotion: this.weatherFrame.reducedMotion,
-        night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams,
+        night: this.visibleWeather.night, headlights: lampStrength > 0 || this.highBeams, highBeams: this.highBeams, look: this.cityLook,
       });
     } else if (this.lighting && (this.weatherFrame.graphicsRung ?? 0) < 2) {
       this.lighting.render(this.scene, this.camera, this.visibleWeather);
