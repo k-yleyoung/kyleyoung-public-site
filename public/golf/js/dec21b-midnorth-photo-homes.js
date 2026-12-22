@@ -220,13 +220,6 @@ const light = [
   // White two-storey behind a broad white porch and stone garden walls.
   [753511875, { street: 'Walnut Street', camera: [-48.18, 1421.31], views: [145], storeys: 2, style: { wall: 'siding', wallColour: '#eeeeea',
     roofColour: '#8f8c86', trim: '#f3f2ed', porch: 'full', porchPosts: '#f3f2ed', shutters: null, garage: none } }],
-  // Not a house: a flat-roofed stucco drive-in shop with a white canopy on dark posts at its Polk Street end.
-  [378208713, { street: 'Polk Street', camera: [60.22, 1348.13], views: [1103, 1101], from: 'house', kind: 'commercial', storeys: 1,
-    parts: [{ c: [107.99, 1322.94], w: 7.5, d: 15, angle: 2.532, datum: 239.79, eave: 3.5, ridge: 3.5, type: 'flat', ridgeDir: .961 },
-      { c: [118.86, 1329.62], w: 9, d: 10.5, angle: 2.532, datum: 239.79, eave: 2.9, ridge: 3.1, type: 'flat', ridgeDir: .961,
-        open: { postWidth: .16, colour: '#3b3b3a' } }],
-    extra: { height: 3.5, ridge: 3.5 }, style: { form: 'commercial', wall: 'stucco', wallColour: '#c9c0ac', roof: 'flat', roofMaterial: 'membrane',
-      roofColour: '#d9d9d3', trim: '#dedbd0', garage: none, porch: 'none', shutters: null, chimney: 'none' } }],
   // Salmon double garage with two wide white doors facing Locust.
   [937772650, { street: 'Locust Street', camera: [241.06, 1318.91], views: [2197, 2196, 2211], from: 'house', kind: 'garage', extra: { front: 4.7 },
     style: { wall: 'siding', wallColour: '#cf9c85', roofColour: '#a5805f', trim: '#e9d9cc', garage: { type: 'detached', doors: 2, colour: '#f3f3ef' },

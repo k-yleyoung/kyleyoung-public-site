@@ -23,9 +23,16 @@ function draw(b, lod = 'near') {
 }
 
 test('Cherry corridor retains its hand-fitted elevations after the city atlas is assembled', (t) => {
-  // The other two sites of the eight have photo fits instead of the corridor renderer: the Polk Street "shed" 55682955 is the
-  // open canopy on one row of posts that 1103 and 1101 show, and "garage" 689638780 is Lindley Funeral Home (photo 5424).
-  assert.equal(blocks.length, 6);
+  // The other three sites of the eight have photo fits instead of the corridor renderer: the Polk Street "shed" 55682955 is the
+  // open canopy on one row of posts that 1103 and 1101 show, "garage" 689638780 is Lindley Funeral Home (photo 5424), and the steel
+  // "warehouse" 543097480 is Community Press, a cream block building with a mural on its side (6083, 5173 and 6216, Jun 2026).
+  assert.equal(blocks.length, 5);
+  const press = world.course.buildings.find((b) => b.id === 543097480),
+    printed = draw(press);
+  assert.equal(byKey('warehouse'), undefined);
+  assert.equal(press.industrialSite?.model, 'community-press');
+  assert.ok(printed.signs.some((s) => /Greetings from Chillicothe/.test(s.text)) && printed.signs.some((s) => /COMMUNITY PRESS/.test(s.text)));
+  assert.ok(printed.triangles < 1500 && draw(press, 'far').triangles <= 120);
   assert.match(world.course.buildings.find((b) => b.id === 689638780)?.fit?.streetReference?.street ?? '', /North Washington/);
   assert.equal(byKey('shed'), undefined);
   assert.equal(byKey('garage'), undefined);

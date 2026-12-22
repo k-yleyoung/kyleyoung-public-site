@@ -590,31 +590,44 @@ function brunswickWarehouse() {
   return { floorAt: [826.3, 3406.0], step: 0, groups: [shed.shell.data(), shed.far.data(), near.data()] };
 }
 
-// Shop at Brunswick and McCormick (1818 principal, 1838, 667). The south
-// part is pale-green corrugated steel under a rusty low gable running
-// north-south: a louvre, a boarded white door with a small light and an
-// open bay. The north part is a taller galvanised wing with its gable to
-// the street and a wide open bay with the white door rolled up.
+// Shop at Brunswick and McCormick (1818 principal, 1838, 0664, 0667). The south
+// part is pale-green ribbed steel whose ridge runs east-west close to its south
+// wall (laser scan), so the roof falls away in one long slope to the north: a
+// louvre, a boarded white door with a small light and an open bay to the east,
+// a window, an open overhead bay and an air conditioner to the south. The north
+// part is a taller galvanised wing with its gable to the street and a wide open
+// bay with the white door rolled up.
 function brunswickGreenShop() {
-  const g = grid([785.2, 3401.3], -0.0105);
-  const wing = rectShop(g, [0, 0, 19.05, 15.4], {
-    eave: 4.8, wall: '#b3b8b9', roofColour: '#9a6a4b', fascia: '#aeb3b4', ov: 0.3,
-    roof: { type: 'gable', along: 'a', top: 6.2 },
-    holes: { e: [[4.4, 11.2, 0, 3.9]] },
+  const g = grid([785.2, 3401.3], -0.0105), GREEN = '#b8c3a1';
+  const wing = rectShop(g, [0, 0, 19.05, 17.2], {
+    eave: 3.9, wall: '#b3b8b9', roofColour: '#9a6a4b', fascia: '#aeb3b4', ov: 0.3,
+    roof: { type: 'gable', along: 'a', top: 5.2, at: 9.2 },
+    holes: { e: [[6.0, 12.8, 0, 3.7]] },
   });
-  const green = rectShop(g, [0, 15.45, 19.05, 38.57], {
-    eave: 3.9, wall: '#b8c3a1', roofColour: '#a2714f', fascia: '#b0bb99', ov: 0.3,
-    roof: { type: 'gable', along: 'b', top: 4.6 },
-    holes: { e: [[15.55, 18.7, 0, 3.15]] },
+  const green = rectShop(g, [0, 17.25, 19.05, 38.57], {
+    eave: 3.9, wall: GREEN, roofColour: '#a2714f', fascia: '#e3e4dd', ov: 0.3,
+    roof: { type: 'gable', along: 'a', top: 5.0, at: 30.7, eave0: 2.9, eave1: 3.95 },
+    holes: { e: [[15.55, 18.7, 0, 3.1]], s: [[7.7, 11.4, 0, 3.4]] },
   });
-  const we = wing.faces.e, ge = green.faces.e;
-  bayRecess(wing.near, we, 4.4, 6.8, 3.9, 8, '#3b3732', '#6f706c');
-  wing.near.quad(we, 4.4, 3.4, 6.8, 0.5, -0.15, '#e7e6df', 'ROLL_UP');
-  bayRecess(green.near, ge, 15.55, 3.15, 3.15, 6, '#2f2c28', '#66695a');
-  green.near.box(ge, 6.0, 2.1, 1.0, 1.0, 0.05, 0.05, '#8d7a62', 'LOUVER');
+  const we = wing.faces.e, ge = green.faces.e, gs = green.faces.s, gw = green.faces.w;
+  bayRecess(wing.near, we, 6.0, 6.8, 3.7, 8, '#3b3732', '#6f706c');
+  wing.near.quad(we, 6.0, 3.2, 6.8, 0.5, -0.15, '#e7e6df', 'ROLL_UP');
+  bayRecess(green.near, ge, 15.55, 3.15, 3.1, 6, '#2f2c28', '#66695a');
+  green.near.box(ge, 6.0, 3.15, 1.05, 0.85, 0.05, 0.05, '#8d7a62', 'LOUVER');
   green.near.box(ge, 8.74, 0, 3.22, 2.5, 0.04, 0.04, '#e9e5dc', 'PLAIN', { top: true });
   green.near.quad(ge, 9.7, 1.95, 0.9, 0.45, 0.05, '#4b4a47');
-  green.near.box(ge, 6.75, 2.5, 0.55, 0.55, 0.45, 0.03, '#efefe8');
+  green.near.box(ge, 7.25, 2.55, 0.55, 0.65, 0.45, 0.03, '#efefe8');
+  // South wall: the open bay with its door rolled up under the head, two windows, the rusty stack and the cooler.
+  bayRecess(green.near, gs, 7.7, 3.7, 3.4, 5, '#2f2c28', '#66695a');
+  green.near.quad(gs, 7.7, 3.05, 3.7, 0.35, -0.12, '#d9d8cf', 'ROLL_UP');
+  windowOn(green.near, gs, 2.83, 1.25, 1.0, 0.85, '#8a8577', 0.2);
+  windowOn(green.near, gs, 12.9, 1.25, 1.0, 0.95, '#8a8577', 0.2);
+  windowOn(green.near, gw, 12.7, 2.6, 1.3, 0.9, '#8a8577', 0.2);
+  green.near.box(gs, 7.15, 0, 0.22, 4.7, 0.3, 0.22, '#6b4c3a', 'METAL');
+  green.near.box(gs, 17.3, 1.4, 1.1, 0.65, 0.7, 0.7, '#dfe0da', 'METAL', { bottom: true });
+  for (const [a, b, h] of [[17.6, 27.5, 5.5], [14.5, 21.5, 4.7], [12, 20.2, 4.6]]) {
+    const [x, z] = g(a, b); green.near.post(x, z, 0.12, 3, h, '#5d5650', 'METAL');
+  }
   return { floorAt: [804.4, 3420.0], step: 0.05,
     groups: [wing.shell.data(), wing.far.data(), wing.near.data(), green.shell.data(), green.far.data(), green.near.data()] };
 }
@@ -1806,7 +1819,7 @@ siteSurvey(277890408, 'Liv 238', [242.0, 2974.1], [2070, 2071], bankMidwest, 'ba
 siteSurvey(82694412, 'Brunswick Street', [807.0, 2847.1], [1869], hinnenShop, 'metal-shop');
 siteSurvey(953610057, 'Liv 238', [875.4, 2964.0], [1858, 1860], eliteStorage, 'storage-office');
 siteSurvey(121910722, 'Brunswick Street', [815.5, 3428.1], [1817, 1838], brunswickWarehouse, 'warehouse');
-siteSurvey(666868894, 'Brunswick Street', [815.5, 3428.1], [1818, 1838, 667], brunswickGreenShop, 'metal-shop');
+siteSurvey(666868894, 'Brunswick Street', [815.5, 3428.1], [1818, 1838, 667, 664], brunswickGreenShop, 'metal-shop');
 siteSurvey(264701126, 'McCormick Street', [756.1, 3458.8], [1820, 1819, 665], mccormickBlockShop, 'block-shop');
 siteSurvey(515083311, 'McCormick Street', [695.4, 3459.1], [1824], mccormickCanopyShop, 'metal-shop');
 siteSurvey(214225917, 'McCormick Street', [634.5, 3459.4], [1828, 1831], mccormickBlueShop, 'metal-shop');
@@ -2030,4 +2043,4 @@ export const corridorFrontsPass = {
 };
 
 // The site kit, shared with the other photo-fitted business modules.
-export { frame, grid, group, rectShop, windowOn, doorOn, rollUpOn, overheadOn, boardOn, freeBoard, fpost, disk, site, glass, wallPoly, shrub };
+export { bayRecess, frame, grid, group, rectShop, windowOn, doorOn, rollUpOn, overheadOn, boardOn, freeBoard, fpost, disk, site, glass, wallPoly, shrub };

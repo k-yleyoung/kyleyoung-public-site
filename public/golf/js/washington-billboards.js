@@ -1,6 +1,7 @@
 // The two big billboards on the west side of Washington Street south of 1st (1299, 1358, 1359 and 0151, May and June
 // 2026): a two-deck V open to the west, and Century 21 on tall braced posts between the storage rows. Corners are crossed
-// from two photographs, heights read from 1299. Phone numbers are left off. All artwork is drawn from polygons and type.
+// from two photographs, heights read from 1299. A third, on one post beside Community Press (6216, 6083, June 2026; its top
+// edge is in the 2020 scan), stands between Polk and Bryan. Phone numbers are left off. All artwork is drawn from polygons and type.
 import { frame, group } from './corridor-photo-fronts.js';
 
 const APEX = [134.45, 2383.6], NORTH_END = [127.4, 2381.4], SOUTH_END = [127.6, 2386.6], TALL = [[135.6, 2435.8], [128.3, 2437.6]];
@@ -52,4 +53,19 @@ export function century21() {
   near.box(f, .1, 6.2, f.L - .2, .14, .1, .5, '#6b6e6c', 'METAL', { bottom: true, back: true });
   for (const u of [.9, 3.7, f.L - .9]) for (const k of [-1, 1]) near.face([f.p(u, 4.6, .02), f.p(u + .1 * k, 4.6, .02), f.p(u + 1.3 * k, 6.2, .02), f.p(u + 1.18 * k, 6.2, .02)], steel, 'METAL', f.n);
   return { floorAt: [132, 2437], step: 0, groups: [both, near].map(g => g.data()) };
+}
+
+const PRESS = [[122.3, 1314.3], [128.3, 1314.1]];
+export const PRESS_PLAN = [[125.4, 1313.5], [126.2, 1313.5], [126.2, 1314.3], [125.4, 1314.3]];
+export function pressBillboard() {
+  const both = group(), near = group({ near: true }), s = frame(...PRESS), n = frame([PRESS[1][0] + .4, 1313.4], [PRESS[0][0] + .4, 1313.6]);
+  both.post(125.8, 1313.9, .26, -.6, 7.2, '#2b2d30', 'METAL'); deck(both, s, 7.1, 3, '#f3f5f6'); deck(both, n, 7.1, 3, '#1c1d20');
+  near.box(s, .3, 6.85, s.L - .6, .12, .5, 1.6, '#2b2d30', 'METAL', { bottom: true, back: true });
+  // South: the public health board. North: the board's own offer of space.
+  near.face([s.p(.08, 7.18, .09), s.p(1.15, 7.18, .09), s.p(1.05, 7.7, .09), s.p(1.5, 7.95, .09), s.p(1.15, 8.4, .09), s.p(1.6, 8.75, .09), s.p(1.1, 9.1, .09), s.p(1.35, 9.6, .09), s.p(.9, 10.02, .09), s.p(.08, 10.02, .09)], '#3d8fd0', 'PLAIN', s.n);
+  word(near, s, 1.75, 9.6, 2, .22, 'BEHAVIORAL HEALTH', '#3a4a5c', PLAIN_FACE); word(near, s, 1.75, 9.05, 3.75, .5, 'CRISIS CENTER', '#20242c'); word(near, s, 3.95, 8.75, 1.5, .22, 'TRENTON, MO', '#3a4a5c', PLAIN_FACE);
+  word(near, s, 1.75, 7.6, 2.4, .24, 'WE ARE HERE FOR YOU', '#2f6fae');
+  near.face(Array.from({ length: 8 }, (_, i) => n.p(3.9 + .75 * Math.cos(i * Math.PI / 4), 9.3 + .55 * Math.sin(i * Math.PI / 4), .09)), '#c23a2c', 'PLAIN', n.n);
+  word(near, n, .5, 8, 5, .55, 'ADVERTISE HERE', '#f1efe9'); 
+  return { floorAt: [125.8, 1313.9], step: 0, groups: [both, near].map(g => g.data()) };
 }

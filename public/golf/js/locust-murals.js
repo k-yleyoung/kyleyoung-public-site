@@ -238,3 +238,58 @@ export function milbank(c, w, h) {
   // Coarse brick joints show through the paint.
   for (let y = 0; y < 390; y += 9) rect(0, y, 1000, 1, 'rgba(60,50,48,.13)');
 }
+
+// Block letters as outlines in a unit square, so that the wall reads the same on every device.
+const ROUND = (from, to, r, n) => Array.from({ length: n + 1 }, (_, i) => { const t = from + (to - from) * i / n; return [.5 + r * Math.cos(t), .5 + r * Math.sin(t)]; });
+const BLOCK = {
+  C: [...ROUND(-.72, -5.56, .5, 14), ...ROUND(-5.4, -.88, .2, 12)],
+  H: [[0, 0], [.36, 0], [.36, .35], [.64, .35], [.64, 0], [1, 0], [1, 1], [.64, 1], [.64, .64], [.36, .64], [.36, 1], [0, 1]],
+  I: [[0, 0], [1, 0], [1, 1], [0, 1]],
+  L: [[0, 0], [.45, 0], [.45, .72], [1, .72], [1, 1], [0, 1]],
+  O: ROUND(0, Math.PI * 2, .5, 18),
+  T: [[0, 0], [1, 0], [1, .28], [.69, .28], [.69, 1], [.31, 1], [.31, .28], [0, .28]],
+  E: [[0, 0], [1, 0], [1, .24], [.42, .24], [.42, .39], [.9, .39], [.9, .61], [.42, .61], [.42, .76], [1, .76], [1, 1], [0, 1]],
+};
+
+/** "Greetings from Chillicothe, Missouri" on the Community Press wall (6083, Jun 2026): big postcard letters filled with scenes, on teal.
+ *  The word hangs 85 units out over the bare wall at its left end. */
+export function greetings(c, w, h) {
+  const { rect, poly } = tools(c, w, h, 1845, 400);
+  rect(85, 0, 1760, 400, '#2f8d75');
+  for (let i = 0; i < 16; i++) poly(i % 3 ? '#3f9c84' : '#25796a', [85 + i * 112, 400], [150 + i * 112, 400], [Math.min(1845, 330 + i * 112), 0], [Math.min(1845, 290 + i * 112), 0]);
+  // letter, left, width, top, bottom, and the bands of its scene from the top down
+  const word = [
+    ['C', 6, 240, 46, 372, ['#26275c', '#3b3a86', '#c06a34', '#a4522c', '#e0a24e']], ['H', 250, 232, 48, 318, ['#cfd9de', '#7f9fb4', '#22262b', '#e9e7de', '#30343a', '#c9c4b4']],
+    ['I', 497, 78, 54, 306, ['#e8e4d6', '#8fa9b5', '#53606a']], ['L', 590, 138, 57, 298, ['#7fb2cf', '#c8b48e', '#8c5b41', '#e6d9b8']], ['L', 742, 142, 59, 292, ['#cfd3cf', '#6d8fa6', '#3a4a57', '#b9a27c']],
+    ['I', 898, 72, 60, 284, ['#9fc2d4', '#a8412f', '#54321f']], ['C', 984, 158, 61, 278, ['#c23a55', '#7c2a4c', '#dd8d8a', '#4a2036']], ['O', 1156, 164, 70, 266, ['#5f8fbf', '#d9d4c4', '#b2352d', '#5a3a2a']],
+    ['T', 1332, 122, 74, 256, ['#e7dfcb', '#4f7f9c', '#33505f']], ['H', 1466, 126, 78, 252, ['#d8b25a', '#7f9a4c', '#41602f']], ['E', 1606, 126, 80, 250, ['#7fb0d8', '#e4e2da', '#8b4a35']],
+  ];
+  const place = ([k, x, a, t, b], dx = 0, dy = 0) => BLOCK[k].map(([u, v]) => [x + u * a + dx, t + v * (b - t) + dy]);
+  const outline = (pts, colour, width) => { c.beginPath(); c.moveTo(...pts[0]); for (const p of pts.slice(1)) c.lineTo(...p); c.closePath(); c.lineJoin = 'round'; c.strokeStyle = colour; c.lineWidth = width; c.stroke(); };
+  for (const l of word) for (let k = 26; k > 0; k -= 2) poly('#d8692c', ...place(l, k * .5, k + 6));
+  for (const l of word) for (let k = 24; k > 0; k -= 2) poly('#23262f', ...place(l, k, k * .35));
+  for (const l of word) {
+    const [k, x, a, t, b, bands] = l, pts = place(l), fill = c.createLinearGradient?.(0, t, x * 0, b);
+    if (fill?.addColorStop) bands.forEach((colour, i) => { fill.addColorStop(i / bands.length, colour); fill.addColorStop((i + .92) / bands.length, colour); });
+    outline(pts, '#f3f1ea', 13); poly(fill?.addColorStop ? fill : bands[1], ...pts);
+    if (k === 'O') { const eye = BLOCK.O.map(([u, v]) => [x + a * (.5 + (u - .5) * .4), t + (b - t) * (.5 + (v - .5) * .4)]); poly('#2f8d75', ...eye); outline(eye, '#f3f1ea', 7); }
+    outline(pts, '#2a2d3a', 3);
+  }
+  // Barn and stars in the first letter, the striped walk in the H.
+  poly('#8f4327', [30, 330], [30, 235], [62, 200], [94, 235], [94, 330]); for (const [x, y] of [[70, 110], [120, 80], [168, 92], [52, 160]]) rect(x, y, 6, 6, '#f2e9b8');
+  for (let i = 0; i < 5; i++) poly('#f0eee6', [345, 160 + i * 20], [390, 150 + i * 20], [390, 158 + i * 20], [345, 168 + i * 20]);
+  const script = (s, x, y, size, width, font) => { c.font = `${font} ${size}px Georgia, serif`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.strokeStyle = '#1f3f3a'; c.lineWidth = 7; c.strokeText?.(s, x, y, width); c.fillStyle = '#e2722f'; c.fillText(s, x, y, width); };
+  script('Greetings from', 1235, 56, 62, 480, 'italic 700'); script('Missouri', 1140, 378, 78, 420, '900');
+}
+
+/** The painted front of Community Press on Washington Street (6216, 6083): blue lettering over streaks of paint running up from the walk. */
+export function pressFront(c, w, h) {
+  const { poly, disk, text } = tools(c, w, h, 1440, 620);
+  const streaks = [[40, 330, 150, '#3f63b8'], [120, 250, 130, '#6fa8e0'], [215, 190, 170, '#2c3f8c'], [330, 300, 120, '#7a4fa8'], [420, 210, 150, '#4f86d0'], [540, 270, 190, '#86bdf0'], [700, 230, 150, '#3a55a8'],
+    [820, 330, 140, '#8a3f8f'], [920, 220, 130, '#b03f79'], [1020, 290, 150, '#6a3f92'], [1130, 240, 130, '#c2477f'], [1230, 350, 150, '#5a3f86']];
+  for (const [x, top, a, colour] of streaks) poly(colour, [x, 620], [x + a * .1, top + 60], [x + a * .42, top], [x + a * .6, top + 40], [x + a * .9, top + 90], [x + a, 620]);
+  poly('#5b8fe0', [430, 620], [560, 430], [690, 330], [720, 345], [650, 470], [640, 620]); poly('#a9d3f6', [500, 620], [600, 470], [680, 380], [640, 500], [590, 620]);
+  for (const [x, y, r, colour] of [[180, 300, 13, '#e09a3c'], [390, 260, 10, '#e4c24a'], [780, 280, 14, '#d9623c'], [980, 250, 9, '#e09a3c'], [1180, 300, 12, '#d9623c']]) disk(x, y, r, colour);
+  disk(150, 95, 78, '#2a4f9c'); disk(150, 95, 60, '#e4cba6'); text(98, 122, 78, 'CP', '#2a4f9c', 104);
+  text(262, 128, 104, 'Community Press', '#1f3a78', 950); text(256, 122, 104, 'Community Press', '#4f7fd0', 950);
+}
