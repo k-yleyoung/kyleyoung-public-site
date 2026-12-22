@@ -2214,7 +2214,7 @@ export class Peds {
     const b = p._body;
     this._fly(p, b, h);
     // Nobody starts getting up while still airborne or sliding.
-    if (!b.onGround || b.vx || b.vz) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
+    if (!p._hard && (!b.onGround || b.vx || b.vz)) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
     p.downFor = Math.max(0, p.downFor - h);
     if (!p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
     if (p.downFor > 0) return;
