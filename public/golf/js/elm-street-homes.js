@@ -220,7 +220,7 @@ export function southElmHomes(block) {
   ]);
   block(street,[341.16,2064.36],[
     [776990514,[2149,2147],{
-      style:siding('#ebe9e4','#767574'),
+      style:siding('#adb4ba','#767574'),
       fit:{parts:sections(-0.0218, 240.65, [320.82, 2072.91, 5, 7.2, 4.3, 6.9, 'gable', 'd'], [316.22, 2073.16, 8.3, 6.6, 4.6, 8], [312.91, 2072.58, 6.6, 6.6, 4.6, 7.9, 'gable', 'd'])},
       add:[sash(.52, 1.15, null, .9, 1.55), gableLight(.52, 1.2, 4.3, 1.1), { ...kitVent(.52, 6), h: .5 }, door(.12, '#eeeeea', .5), porch(.03, .33, 2.3, 'shed', 4, { face: 'right', postWidth: .165, colour: '#89938a', railing: true, roofRise: .8, stepAt: .5 }), door(.2, '#634432', .59, 'right'), sash(.29, .8, null, .9, 1.4, 'right'), ...kitLights('right', [.48, .72], .9, .9, 1.4), ...kitLights('left', [.18, .42, .56], .95, .9, 1.45), gableLight(.55, .9, 5.2, 1.1, 'right'), gableLight(.445, 1.1, 5.1, 1.1, 'left')],
       planting:[bed(.226,2.65,.98,6,rose,1.05),bush(.873,1.29,1.12,'#406138',2.59)],

@@ -81,7 +81,7 @@ scwSurvey('Cowgill Street', [-102.19, 2999.8], [
 // a shuttered double window; two sashes on the north wall.
 scwSurvey('Cowgill Street', [-102.09, 3070.41], [
   [629830434, [1434, 1436, 1438], {
-    style: scwHouse('#a9b5c3', '#77797b'),
+    style: scwHouse('#a9b5c3', '#969592'),
     fit: { ...scwBase('block', '#e3e3dd', .45), parts: sections(-0.0098, 231.36, [-125.98, 3100.11, 10.1, 10.6, 2.9, 5.1], [-126.11, 3092.46, 5.4, 8.7, 2.7, 4.6], [-132.98, 3100.18, 10.1, 4, 2.5, 3.4, 'shed', 'w', { eaves: [2.5, 3.3] }]) },
     add: [scwSash(.15, .7, scwWhite, .85, 1.25), scwDoor(.33, scwWhite, .9),
       scwPorch(.265, .395, 1.15, 'none', 0, { stepRails: true, stepRailColour: '#2a2a2a', concreteColour: '#a8a69f' }),

@@ -49,7 +49,6 @@ const REVISED = new Map([
   [199723700, { views: [3112], style: { roofColour: '#c58a74' } }],
   [311576048, { views: [57], style: { roofColour: '#959b96' } }],
   [556236692, { views: [2801], style: { roofColour: '#9c9c93' } }],
-  [620336373, { views: [62], style: { roofColour: '#867f7b' } }],
   [848147204, { views: [55], style: { roofColour: '#6c6a67' } }],
   // One storey under a steep hip, with a lower gabled wing behind the porch.
   [524410793, { views: [2625, 2626], style: { roofColour: '#605b52' }, parts: sections(-1.5698, 240.58, [460.03, 1363.36, 13.9, 10.1, 3.4, 7.8, 'hip'], [451.73, 1363.26, 7.9, 8.7, 3.3, 6.2]) }],

@@ -411,7 +411,7 @@ r3Scene(2833, 'St Louis Avenue', [1533.29, 1802.7], [
   // narrower one on its street end, each under a dark brown panel (2833).
   [2395597137, [2833], {
     parts: [r3Box([1558.19, 1783.74], [1585.07, 1795.59], 233.12, 2.6, 3.9, 'gable', 'ew')],
-    style: r3Brick('#b9a68c', '#77695d', '#f2f1ec'),
+    style: r3Brick('#b9a68c', '#99897b', '#f2f1ec'),
     fit: r3Base(.2, '#a29d94'),
     add: [{ ...r3Grid(r3Sash(.42, 1.7, null, .35, 2.4), [2, 1]), frame: '#5a4636' }, { ...r3Sash(.76, 1.4, null, .3, 1.9), frame: '#5a4636' },
       { kind: 'cladding', face: 'front', u0: .17, u1: .25, y0: 0, y1: 2.6, colour: '#5d4a3a', material: 'wood' },

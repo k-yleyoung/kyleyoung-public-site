@@ -591,7 +591,7 @@ etSurvey('Comstock Street', [1007.31, 1265.86], [
   // brown shingles with a paired and a single sash, its north gable end
   // carrying a white glazed door and a sash. Brown gutters and downspouts.
   [414096345, [2704, 2710], {
-    style: { ...etSiding('#bcc3c2', '#86684d'), form: 'split-level' },
+    style: { ...etSiding('#bcc3c2', '#b09882'), form: 'split-level' },
     fit: { ...etBase(.3, '#a29d93'), outlineWalls: false, parts: [
       { ...etPart('hip', [990.20, 1284.12], 6.37, 8.44, -0.010, 242.508, 3.9, 4.8), fasciaColour: '#6b4e38' },
       { ...etPart('gable', [990.12, 1276.15], 9.57, 8.44, -0.010, 242.508, 2.75, 4.4), fasciaColour: '#6b4e38' }] },

@@ -49,7 +49,7 @@ nmSurvey('11th Street', [812.31, 1006.69], [
 // front gable, then the main block. Stone pilaster at the garage jamb.
 nmSurvey('Maple Street', [698.93, 1035.13], [
   [56405436, [2389, 2387, 2393], {
-    style: nmSiding('#d5c8b1', '#9b9b95'),
+    style: nmSiding('#d5c8b1', '#6e6f6c'),
     fit: { foundation: { height: .34, material: 'concrete', colour: '#a8a294' }, parts: sections(-0.0108, 244.67, [673.78, 1029.12, 9.9, 14.1, 2.35, 5.7, 'gable', 'd', { continuous: true }], [672.66, 1031.78, 5.4, 8.6, 4.3, 5.6, 'shed', 'd', { eaves: [4.3, 5.65], stepWalls: true }], [679.8, 1030.76, 3.9, 6.1, 2.3, 4.3, 'gable', 'd'], [677.41, 1036.33, 7.6, 11, 2.75, 2.95, 'flat']), wallEaves: 'split' },
     add: [{ ...nmGarage(.265, 5.2, '#bcae98'), h: 2.15 }, nmLamp(.075), nmLamp(.44),
       { ...nmCladding(.45, .475, 'brick', '#8c6f58', 2.1), face: 'front' },
