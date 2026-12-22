@@ -4,6 +4,7 @@
 // geometry is rebuilt by its owner. Pictures come from the network or its cache, so those take a moment.
 
 import { StaticDrawUsage } from 'three';
+import { discard } from './config.js';
 
 const released = new Map(); // texture -> how to make its pixels again: { again, pick }
 const groups = new Map(); // group of released meshes -> how to build an equal group
@@ -28,6 +29,7 @@ export function releaseTexture(texture, again, pick = (pixels) => pixels) {
   if (!texture?.isDataTexture) return;
   texture.onUpdate = () => {
     texture.onUpdate = null;
+    discard(texture.image.data);
     texture.image.data = null;
     released.set(texture, { again, pick });
   };
