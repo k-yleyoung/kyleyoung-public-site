@@ -72,6 +72,9 @@ export function blowFor(weapon, kind, combo, time) {
   return { kind, name: 'light', left: false, power: 1, length: s.length, strike: s.strike, gap };
 }
 
+/** Seconds and landing fraction of a heavy blow with this weapon, as others see it thrown (blowFor's own numbers). */
+export const heavyMotion = (weapon) => blowFor(weapon, 'heavy', { index: -1, at: -Infinity }, 0);
+
 /** The attack button as blows: a tap is a light one at once, a hold winds up a heavy one after it. */
 export class BlowInput {
   constructor() { this.clear(); }

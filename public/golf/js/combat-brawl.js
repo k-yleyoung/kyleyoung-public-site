@@ -94,6 +94,7 @@ export class Brawl {
     if (!b) return null;
     a.heading = p.heading = heading;
     l.cooldown = b.gap;
+    if (kind === 'heavy') r.duel?.windUp(); // other players see it coming
     this.arms.swing = { weapon: id, at: r.time, length: b.length, strike: b.strike, struck: false, dir, heading, kind, name: b.name, left: b.left, power: b.power, foe: foe?.id ?? null };
     if (id === 'fist') {
       if (r.time - r.punchAt > 1.25) r.guardAt = r.time;
@@ -167,12 +168,26 @@ export class Brawl {
     if (d.how === 'parry' || d.how === 'dodge') this.openUntil = r.time + MELEE.counterFor;
     if (d.how === 'block' || d.how === 'parry') r.combatFx?.audio?.effect(r.loadout.weapon === 'crowbar' ? 'clang' : 'thud', 0, d.how === 'parry' ? 0.7 : 0.45);
     this.last = { how: d.how, at: r.time };
+    if (d.how === 'parry') r.duel?.turnedAside(from);
     // Turned aside: whoever swung is caught off balance (only the host moves the people).
     if (d.how === 'parry' && from && r.player.mode === 'foot' && r.systems?.authority === 'host') {
       const q = foeInReach(p, facing, this.foes().filter((o) => typeof o.id === 'number'), 2.6);
       if (q) r.systems.peds.hit(q.id, { from: [p.x, p.z], force: 0.2, stagger: true });
     }
     return d.amount;
+  }
+
+  /** A blow of mine was turned aside by another player at [x, z]: no blow for a moment, and a step back. */
+  offBalance(seconds, from) {
+    const r = this.roam, a = r.avatar, l = r.loadout;
+    if (this.arms.swing && WEAPONS[this.arms.swing.weapon]?.melee) this.arms.swing = null;
+    this.input.clear();
+    this.openUntil = -Infinity;
+    l.cooldown = Math.max(l.cooldown, seconds);
+    const d = Math.hypot(a.x - from[0], a.z - from[1]) || 1, x = (a.x - from[0]) / d, z = (a.z - from[1]) / d;
+    a.vx += x * 1.8; a.vz += z * 1.8;
+    r.hurtMotion = { vx: x * 2, vz: z * 2 };
+    r.combatFx?.audio?.effect('thud', 0, 0.7);
   }
 
   /** Did the block, a parry or a roll meet the blow that just came in? Then it leaves no mark. */

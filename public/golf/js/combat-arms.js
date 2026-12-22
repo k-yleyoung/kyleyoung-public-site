@@ -7,7 +7,8 @@
 import { WEAPONS, CATEGORIES, armorAbsorb, blastDamage, canDamage, fire, damageAt } from './combat.js';
 import * as cmb from './roam-combat.js';
 import { WheelState, WHEEL } from './combat-wheel.js';
-import { swingFor, swingPose, carryPose, blockPose, takedownPose } from './combat-melee.js';
+import { swingFor, swingPose, carryPose, blockPose, heavyMotion, takedownPose } from './combat-melee.js';
+import { guardOf } from './combat-duel.js';
 import { Brawl } from './combat-brawl.js';
 import { launch, stepGrenade, blastHits, blastClear, newCloud, stepCloud, cloudShape, gasAt, zoneWithin } from './combat-grenades.js';
 import { CombatImpacts, bulletEnergy } from './combat-impacts.js';
@@ -675,9 +676,10 @@ export class CombatArms {
       const item = remote.carry;
       if (!item) return;
       carryPose(p, item);
-      const s = swingFor(item);
-      const t = (this.roam.time - (remote.swingAt ?? -Infinity)) / s.length;
-      if (t >= 0 && t < 1) swingPose(p, item, t);
+      const now = this.roam.time, heavy = remote.blowAt != null && remote.blowAt === remote.swingAt, s = (heavy && heavyMotion(item)) || swingFor(item);
+      const t = (now - (remote.swingAt ?? -Infinity)) / s.length;
+      if (t >= 0 && t < 1) swingPose(p, item, t, s.strike);
+      else blockPose(p, item, guardOf(remote, now));
     };
   }
 

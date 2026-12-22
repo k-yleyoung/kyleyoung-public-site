@@ -35,7 +35,7 @@ import { DEMO_ID } from './town-progress.js';
 import { StreetJobs } from './street-jobs-view.js';
 import { RoadsideAssist } from './roadside-assist-view.js';
 import { SURFACE, graphicsQuality, saveGraphicsQuality } from './config.js';
-import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, struckByVehicle } from './avatar.js';
+import { newAvatar, avatarStep, worldEnv, moveFromInput, AVATAR, bodyHeight, struckByVehicle } from './avatar.js';
 import { footCamera, footInput, moveLabels } from './foot-moves.js';
 import { stamina } from './stamina.js';
 import { aimHelp } from './aim-help.js';
@@ -55,6 +55,7 @@ import { respawnPoint, MAX_HEALTH, WEAPONS, fire, vehicleHitDamage, canDamage, c
 import { newHeat, report, heatStep, clearHeat, timeToClearHeat, HEAT, Police, activePolice } from './wanted.js';
 import { PoliceCrews } from './npc-officers.js';
 import { StreetFoes } from './combat-foes.js';
+import { Duel, placeFor } from './combat-duel.js';
 import { PoliceChase } from './police-chase.js';
 import * as cmb from './roam-combat.js';
 import { savedStyle, saveStyle, cleanStyle, savedLook, saveLook, starterLook, validLook, VOLUNTEER_LOOK } from './appearance.js';
@@ -392,6 +393,7 @@ export class Roam {
     if (this.destruct) this.systems.traffic.setBreakables((v) => this.destruct.near(v)); // traffic and police cars too
     try { this.blaze = new FireSystem(this); } catch (err) { console.error('Fire is off:', err); } // fire-system.js
     try { this.arms = new CombatArms(this); } catch (err) { console.error('Weapon wheel is off:', err); } // combat-arms.js
+    this.duel = new Duel(this); // fights between players (combat-duel.js)
     this.foes = new StreetFoes(this); // people on the street who fight back (combat-foes.js)
     try { this.carTheft = new CarTheft(this); } catch (err) { console.error('Car theft is off:', err); } // car-theft-play.js
     try { this.phone = new PhoneSystem(this); } catch (err) { console.error('Phone is off:', err); } // phone-system.js
@@ -1153,6 +1155,7 @@ export class Roam {
     this.aiming = !block && seatReady && !!(i.aim || this.holdAim) && (p.mode === 'foot' || p.mode === 'interior' || !!ride) && !WEAPONS[l.weapon]?.melee; // with fists or a melee weapon, aim is the block
     if (this.aiming && ride) this.cam.idle = 0; // the chase camera holds still while aiming from a seat
     gunplay.stepAim(this, i, dt); // the aim coming up, the camera for hip fire, no sprint while fighting (combat-play.js)
+    this.duel?.step(bodyHeight(this.avatar));
     this.foes?.step(dt); // passers-by and owners who fight back (combat-foes.js)
     const hands = this.arms?.brawl.step(i, dt, !!block); // blows, the block and takedowns (combat-brawl.js)
     if (!block && seatReady && !hands && !(p.mode === 'foot' && this.avatar.climb)) { // both hands are on the wall while climbing
@@ -1410,6 +1413,7 @@ export class Roam {
       if (!(this.carHeatAt.get(h.id) > this.time - 3)) { this.carHeatAt.set(h.id, this.time); this.reportHeat('hitCar'); }
       if (this.carHeatAt.size > 64) this.carHeatAt.clear();
     }
+    if (remote && h.kind === 'player') this.duel?.struck(h.id);
     this.hud.hitMarker(kill, h.part);
     this.emit('hit', { kind: h.kind, id: h.id, damage: h.damage, weapon, point: h.point, from, intense: kill, part: h.part, heavy });
   }
@@ -1651,11 +1655,13 @@ export class Roam {
   receiveHit(claim) {
     const p = this.player;
     if (p.mode !== 'foot' && p.mode !== 'swim') return false;
-    const amount = cmb.acceptRemoteHit(claim, { x: p.x, y: p.y, z: p.z, protected: p.protected || p.mode === 'golf' }, this.world);
+    const thrown = !!WEAPONS[claim.weapon]?.thrown, me = { x: p.x, y: p.y, z: p.z, protected: p.protected || p.mode === 'golf' };
+    const at = this.duel ? placeFor(claim, this.duel.track, me, thrown) : me; // where I was when it struck me on their screen
+    const amount = at ? cmb.acceptRemoteHit(claim, at, this.world) : 0;
     if (!(amount > 0)) return false;
-    const part = claim.weapon === 'fist' || WEAPONS[claim.weapon]?.thrown ? 'torso' : bodyPart({ y: p.y, h: 1.8 }, claim.point[1]);
+    const part = claim.weapon === 'fist' || thrown ? 'torso' : bodyPart({ y: at.y, h: at.h ?? 1.8 }, claim.point[1]);
     const health = p.health;
-    this.damage(amount, 'shot', claim.from, { part, weapon: claim.weapon });
+    this.damage(amount, 'shot', claim.from, { part, weapon: claim.weapon, heavy: !!claim.heavy });
     if (WEAPONS[claim.weapon]?.melee && this.arms?.brawl.warded()) return true;
     this.hitEffects.burst([p.x, p.y + 1.05, p.z], claim.from, this.time, { intense: amount >= health, light: claim.weapon === 'fist', weapon: claim.weapon, part });
     gunplay.recordHit(this.pedHits, 'local-avatar', part, claim.from, claim.point, this.time);
@@ -1701,8 +1707,8 @@ export class Roam {
       const amount = cmb.acceptRemoteHit(hit, target, this.world);
       if (!(amount > 0)) return false;
       const part = hit.weapon === 'fist' ? 'torso' : bodyPart({ ...target, h: 1.8 }, hit.point[1]);
-      const share = this.foes?.guards(q.id, { weapon: hit.weapon, from: hit.from }) ?? 1;
-      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount * share, { part, weapon: hit.weapon, speed: q.speed });
+      const share = this.foes?.guards(q.id, { weapon: hit.weapon, heavy: !!hit.heavy, from: hit.from }) ?? 1;
+      const r = cmb.pedDamage(this.pedHealth.get(q.id) ?? cmb.PED_HEALTH, amount * share, { part, weapon: hit.weapon, heavy: !!hit.heavy, speed: q.speed });
       this.pedHealth.set(q.id, r.health);
       this.hitEffects?.burst([q.x, target.y + 1.12, q.z], hit.from, this.time, { intense: r.kill, body: q, light: hit.weapon === 'fist', weapon: hit.weapon, part });
       gunplay.recordHit(this.pedHits, q.id, part, hit.from, hit.point, this.time);
