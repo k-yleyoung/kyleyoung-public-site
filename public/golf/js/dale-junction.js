@@ -227,7 +227,9 @@ function streets(course,ids){
   }
   if(ids.has(229))add({type:'park-drive-goal',x:-110.45,z:-453.13,heading:1.61},[3240]);
   if(ids.has(207))trees.push([180,-522,10.4,3.43],[186.9,-523,11.65,3.61],[193.6,-525,9.2,3.15]);
-  if(ids.has(241))trees.push([183.4,-395.1,10.8,3.65],[189.9,-394,9.83,3.13],[196.5,-393.6,11.7,3.88]);
+  // 3220, 3221 and 3864 fix the row of young blue spruces along the back of the brick offices. The two
+  // smallest, at the west end, are in dec21b-trees.js, so this list keeps its length and later trees their ids.
+  if(ids.has(241))trees.push([186.6,-383.4,4.7,1.7],[191.3,-378.6,4.9,1.8],[198.7,-378.8,5.8,2]);
   if(ids.has(221)&&ids.has(213)){
     // 3225 shows uninterrupted grass from the cedar fence down to
     // the curb. Bridge the gap between the mown area and the verge.
@@ -253,5 +255,5 @@ function streets(course,ids){
   course.surveyedStreetProps=[...(course.surveyedStreetProps??[]),...props];
   course.frontageGrass=[...(course.frontageGrass??[]),...grass];
   course.photoTrees=[...(course.photoTrees??[]),...trees.map(t=>[...t,1])];
-  course.treeSpecies=[...(course.treeSpecies??[]),...trees.map(([x,z])=>[x,z,'pine'])];
+  course.treeSpecies=[...(course.treeSpecies??[]),...trees.map(([x,z,h])=>[x,z,h>8?'pine':'spruce'])];
 }

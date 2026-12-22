@@ -174,6 +174,18 @@ test('laser canopy profiles match distinct surviving trees and reject changed re
   assert.deepEqual(rows.get('-285.5,14.5').slice(0,4),[-285.5,14.5,17.68,8]);
   assert.equal(world.treesNear(-285.5,14.5,.1).length,0);
   rows.delete('-285.5,14.5');
+  // The photo modules list every other return that the street photos rule out. The fits without their tree must be
+  // exactly the listed ones, so neither a wrong exclusion nor a tree lost some other way can hide here.
+  const standing = new Map();
+  for (let i=0;i<world.trees.length;i+=5) standing.set(world.trees[i]+','+world.trees[i+1],world.trees.subarray(i,i+5));
+  const fits = ([,,h,r],t) => Boolean(t) && !(t[4]>.5) && Math.abs(t[2]-h)<.05 && Math.abs(t[3]-r)<.05;
+  const lists = new Map(course.photoTreeExclusions.map(r=>[Math.fround(r[0])+','+Math.fround(r[1]),r]));
+  const treeless = [...rows].filter(([k,row])=>!fits(row,standing.get(k))).map(([k])=>k);
+  const listed = [...rows].filter(([k,row])=>fits(row,lists.get(k))).map(([k])=>k);
+  assert.ok(listed.length>0);
+  assert.equal(treeless.length,listed.length);
+  assert.deepEqual(treeless,listed);
+  for (const k of listed) rows.delete(k);
   for (let i=0;i<world.trees.length;i+=5) {
     const t = world.trees.subarray(i,i+5);
     if (!rows.delete(t[0]+','+t[1])) continue;

@@ -4,6 +4,7 @@ import { withCalhounSite } from './calhoun-site.js';
 import { nightBuilding, nightApproaches } from './nightlife.js';
 import { clubBuilding } from './golf-clubhouses.js';
 import { fitStreetViewBlocks } from './street-view-blocks.js';
+import { correctPhotoTrees, settleUnseenConifers } from './dec21b-trees.js';
 import { fitDaleNeighbors } from './dale-neighbors.js';
 import { fitDaleDrive } from './dale-drive.js';
 import { fitArcadiaHomes } from './arcadia-homes.js';
@@ -245,7 +246,9 @@ export class World {
     addCivicParking(this.course);
     withRailCorridor(this.course); // train-corridor.js (trains agent): the CPKC main and siding through town (OSM); trees off the track
     withRoadSurvey(this.course); // road-survey.js (roads agent): photo-surveyed markings, paving and kerbs; gravel lots
-    const vegetation = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
+    correctPhotoTrees(this.course); // dec21b-trees.js: scanned trees checked against the street photos; last, so other modules' trees keep their ids
+    const planted = southGroves(this.course, clearRoofReturns(this, applyResidentialPhotoTrees(this.course, civicTreeRecords(course, trees))));
+    const vegetation = settleUnseenConifers(this.course, planted); // dec21b-trees.js: the survey called too many broadleaf trees conifers
     this.trees = vegetation.trees;
     clearTowerTrees(this.trees); // local-tower.js: the Dale Drive car park's lot is paved, in tests as in the browser
     this.treeSourceIds = vegetation.treeSourceIds;

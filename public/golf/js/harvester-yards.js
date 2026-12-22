@@ -58,7 +58,7 @@ export function fitHarvester(course) {
   lot([[812,3546],[830.66,3546],[836,3587.9],[812.5,3588.24]]);
   course.features={...course.features,surveyedPavement:[...(course.features?.surveyedPavement??[]),...yard]};
   course.photoTreeExclusions=[...(course.photoTreeExclusions??[]),...returns];
-  course.photoTrees=[...(course.photoTrees??[]),[912.34,3571.91,4.18,2.42,0],[858.17,3658.47,2.95,1.52,0]];
+  course.photoTrees=[...(course.photoTrees??[]),[912.4,3564.2,3.4,1.9,0],[858.17,3658.47,2.95,1.52,0]];
   course.parked=[...(course.parked??[]),...fleet.map(row=>row.slice())];
 }
 

@@ -298,8 +298,8 @@ export function northwestYards(course) {
     treeCrownProfiles: [...(course.treeCrownProfiles ?? []),
       [-592.5, 351.5, 15.574, 3.5, 6.22, 5.71, 18, 3.34, '#455d30'],
       [-575.5, 350.5, 21.915, 6, 8.12, 7.46, 61, 4.6, '#445934'],
-      [-490.5, 389.5, 10.344, 5, 5.88, 5.19, 15, 2.48, '#543e3a'],
-      [-679.3, 349.4, 3.44, 2.32, 2.57, 2.03, 81, .62, '#654042']],
-    photoTrees: [...(course.photoTrees ?? []), [-679.3, 349.4, 3.44, 2.32, 0]],
+      [-490.5, 389.5, 10.344, 5, 5.88, 5.19, 15, 2.48, '#543e3a']],
+    // 0084: nothing on that lawn. Height 0 keeps the place in the list.
+    photoTrees: [...(course.photoTrees ?? []), [-679.3, 349.4, 0, 0, 0]],
   };
 }

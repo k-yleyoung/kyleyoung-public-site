@@ -122,7 +122,9 @@ export function applyResidentialPhotoTrees(course, vegetation) {
     }
     if (kind === 0 && sameReturn(x, z, height, radius, LAMBERT_EVERGREEN)) evergreen = i / 5 - removed.length;
   }
-  const added = course.photoTrees ?? [];
+  // A placed tree the photos later ruled out stays in its module's list at height 0: nothing is planted, and
+  // the trees after it keep the ids that pick their species.
+  const added = (course.photoTrees ?? []).map((tree, slot) => ({ tree, slot })).filter(({ tree }) => tree[2] > 0);
   if (!removed.length && evergreen < 0 && !added.length) return vegetation;
 
   // Removals are sparse. Copy the runs between them with one view per run,
@@ -140,10 +142,10 @@ export function applyResidentialPhotoTrees(course, vegetation) {
     start = end + 1;
   }
   if (evergreen >= 0) correctedTrees[evergreen * 5 + 4] = 1;
-  added.forEach((tree, index) => {
+  added.forEach(({ tree, slot }, index) => {
     const target = kept + index;
     correctedTrees.set(tree, target * 5);
-    correctedIds[target] = 0x50000000 + index;
+    correctedIds[target] = 0x50000000 + slot;
   });
   return { trees: correctedTrees, treeSourceIds: correctedIds };
 }

@@ -81,10 +81,12 @@ test('Herriman walks and drives reach their connections without crossing walls o
     }
   }
   assert.equal(count,7);
-  for (const [x,z] of [[751.5,1973.5],[759.5,1976.5],[764.5,1979.5],[782.5,1979.5],[782.5,2000.5],[819.5,2012.5]]) {
+  for (const [x,z] of [[751.5,1973.5],[759.5,1976.5],[764.5,1979.5],[782.5,2000.5],[819.5,2012.5]]) {
     assert.ok(CORE_CROWN_FITS.some(([a,b]) => x === a && z === b));
     assert.equal(world.treesNear(x,z,.1).length,1);
   }
+  // The newest photos show sky where the scan had a crown here (dec21b-trees.js).
+  assert.equal(world.treesNear(782.5,1979.5,.1).length,0);
   for (const [x,z] of [[764.83,2004.31],[817.54,2007.52]]) {
     assert.equal(world.treesNear(x,z,.1).length,1);
     assert.ok(!world.buildingAt(x,z));

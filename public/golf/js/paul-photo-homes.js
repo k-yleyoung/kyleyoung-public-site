@@ -316,7 +316,7 @@ const gardens = new Map([
   }],
   [184292005, {
     add: [[1192.2, 1827.4, 8.08, 4.54, 4.72, 4.35, 143, 1.34],
-      [1190.12, 1836.73, 11.21, 5.17, 5.93, 5.12, 11, 3.3]],
+      [1190.12, 1836.73, 0, 0, 5.93, 5.12, 11, 3.3]], // 2915, 2920: a gap there; height 0 keeps the place
   }],
   [892287215, { species: [[1226.5, 1875.5, 'spruce']] }],
   [549228406, {
@@ -333,8 +333,8 @@ const gardens = new Map([
   [46438527, {
     shape: [[1365.5, 1949.5, 12.5, 6, 6.47, 5.83, 103, 3.33]],
   }],
+  // 2805 and 0867 show the ramp and garage where the scan had a sapling (removed in dec21b-trees.js).
   [619297124, {
-    shape: [[1288.5, 1909.5, 4.58, 1.5, 2.47, 2.12, 32, 1.47]],
     add: [[1274.49, 1915.1, 8.62, 4.21, 4.75, 4.06, 32, 2.08],
       [1268.52, 1907.1, 9.41, 4.39, 5.11, 4.34, 48, 1.44]],
   }],
@@ -346,7 +346,7 @@ export function applyPaulGardens(course, fitted) {
     const garden = gardens.get(id);
     if (!garden) continue;
     for (const [x,z,h,r] of garden.add ?? []) added.push([x,z,h,r,0]);
-    profiles.push(...(garden.add ?? []), ...(garden.shape ?? []));
+    profiles.push(...(garden.add ?? []).filter(row => row[2] > 0), ...(garden.shape ?? []));
     species.push(...(garden.species ?? []));
   }
   if (added.length) course.photoTrees = [...(course.photoTrees ?? []), ...added];

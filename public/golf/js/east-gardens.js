@@ -14,8 +14,8 @@ const gardens = new Map([
     add: [[980.53,2155.62,10.3,4.58,5.31,4.48,13,2.82]],
     conifer: [965.15,2150.48,6.93,3.22,1],
   }],
-  // View 3006, beyond the pale block workshop, clear of the track.
-  [665729149, { add: [[1094.91,2174.4,13.68,5.84,6.55,5.38,8,2.38]] }],
+  // View 3006 shows sky over the pale block workshop. Height 0 keeps the place in the list.
+  [665729149, { add: [[1094.91,2174.4,0,0,6.55,5.38,8,2.38]] }],
   // Views 3002–05 show the gap through to the side door and the mature
   // trees between the garage and the railroad beyond it.
   [121891383, {
@@ -80,7 +80,7 @@ export function applyEastGardens(course, fitted) {
     if (!lot) continue;
     for (const [x,z,h,r] of lot.add ?? []) trees.push([x,z,h,r,0]);
     if (lot.conifer) trees.push(lot.conifer);
-    profiles.push(...(lot.add ?? []), ...(lot.shape ?? []));
+    profiles.push(...(lot.add ?? []).filter(row => row[2] > 0), ...(lot.shape ?? []));
     if (lot.lawn) lawns.push({ bounds: lot.lawn.slice(0,4), spacing: lot.lawn[4] });
   }
   if (trees.length) course.photoTrees = [...(course.photoTrees ?? []), ...trees];
