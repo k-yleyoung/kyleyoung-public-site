@@ -11,7 +11,8 @@ export const CLUBS = Object.freeze({
     ],
   },
   glow: {
-    id:922874852, edge:0, anchor:[349.15,1652.25], name:'Afterglow', type:'neon strip club',
+    // doorAt: the glazed entrance, metres from the Webster end of the Elm Street front (photo 4553).
+    id:922874852, edge:0, doorAt:5.2, anchor:[349.15,1652.25], name:'Afterglow', type:'neon strip club',
     note:'21+ · Fictional downtown strip club · Pole revue and electronic dance sets',
     bpm:122, tracks:['Electric Violet','Crossfade','City at Dawn'],
     address:'Afterglow · Neon bar', food:[
@@ -26,9 +27,9 @@ export function nightBuilding(b) {
   const v=CLUBS[key];
   if (Math.hypot(b.poly[0][0]-v.anchor[0],b.poly[0][1]-v.anchor[1])>.08) return b;
   const [x,z]=b.poly[v.edge], [x1,z1]=b.poly[(v.edge+1)%4];
-  const yaw=Math.atan2(z1-z,x1-x);
+  const yaw=Math.atan2(z1-z,x1-x), at=v.doorAt?v.doorAt/Math.hypot(x1-x,z1-z):.5;
   return {...b, workshop:undefined, kind:'commercial', nightclub:key, venue:v.type, venueName:v.name, front:yaw+Math.PI,
-    door:[(x+x1)/2-.86*Math.sin(yaw),(z+z1)/2+.86*Math.cos(yaw),yaw]};
+    door:[x+(x1-x)*at-.86*Math.sin(yaw),z+(z1-z)*at+.86*Math.cos(yaw),yaw]};
 }
 
 export function nightLayout(b) {
@@ -123,9 +124,11 @@ export function nightApproaches(course) {
       // Two crowns run through the new awning. Remove those exact returns only.
       course.photoTreeExclusions=[...(course.photoTreeExclusions??[]),
         [348.5,1666.5,7.25,4],[348.5,1663.5,7.11,3]];
-      slab('concrete',-9.2,9.2,-.87,2.6,'#7f7988',.056,true);
-      slab('concrete',-12,12,4.5,6.33,'#a8a6a2',.053,true);
-      slab('concrete',-2.55,2.55,2.59,4.51,'#85808a',.056,true);
+      // Plain concrete from wall to kerb along the whole front, as photographed. u is measured from the door.
+      const near=-CLUBS.glow.doorAt, far=near+18.47;
+      slab('concrete',near,far,-.87,2.6,'#b3aea5',.056,true);
+      slab('concrete',near-2.8,far+2.8,4.5,6.33,'#aeaaa2',.053,true);
+      slab('concrete',near,far,2.59,4.51,'#b3aea5',.056,true);
     }else{
       slab('asphalt',-10.9,10.9,2.2,14,'#555157',.06,true);
       slab('asphalt',-3.3,3.3,13.98,21.8,'#666266',.062,true);
@@ -135,9 +138,9 @@ export function nightApproaches(course) {
         slab('stall-paint',u-.045,u+.045,2.36,7.3,'#eadabd',.102);
       }
     }
-    const rail=b.nightclub==='rail', length=rail?6.78:4.62;
-    slab('paint',-1.33,1.33,-.84,length,rail?'#812338':'#322f52',.117);
-    for (const u of [-1.25,1.25])slab('paint',u-.032,u+.032,-.84,length,rail?'#e7bb82':'#89d8da',.139);
+    if(b.nightclub!=='rail')continue;
+    slab('paint',-1.33,1.33,-.84,6.78,'#812338',.117);
+    for (const u of [-1.25,1.25])slab('paint',u-.032,u+.032,-.84,6.78,'#e7bb82',.139);
   }
   if (surfaces.length)course.features={...course.features,
     surveyedPavement:[...(course.features?.surveyedPavement??[]),...surfaces]};

@@ -223,25 +223,6 @@ lmSurvey('Irving Avenue', [-179.0, 974.9], [
   }],
 ]);
 
-// Mid-century school wing, Oak Street (2654 from the street).
-lmSurvey('Oak Street', [809.1, 1181.4], [
-  // Single-storey orange-tan brick classroom range under a flat roof with a
-  // light coping. A continuous band of large steel-sash windows (three rows
-  // of lights) fills the upper wall between narrow brick piers with
-  // downspouts; small vents low in the brick. A glass entry toward the south.
-  [239772032, 'school', [2654], {
-    style: { wall: 'brick', wallColour: '#ab7150', roofColour: '#8d8b86', roofMaterial: 'membrane', trim: '#d6d1c4' },
-    fit: { noSign: true },
-    add: [
-      ...[[.152, 6.2], [.26, 6.6], [.3495, 6.4], [.446, 7.4], [.536, 6.2], [.6225, 6.2], [.688, 2.2]].map(([u, w]) =>
-        ({ kind: 'window', u, w, y: 1.34, h: 2.1, face: 'front', style: 'picture', panes: [Math.min(8, Math.round(w / 1.1)), 3], frame: '#d9d7cf' })),
-      { kind: 'door', u: .735, w: 1.8, h: 2.3, double: true, glass: true, colour: '#7d8288', face: 'front' },
-      lmDrain(.305), lmDrain(.395), lmDrain(.579), lmDrain(.666),
-      lmBelt(3.88, 'front', .24, '#d6d1c4', .002, .782), lmBelt(1.3, 'front', .1, '#cdc6b6', .002, .782),
-    ],
-  }],
-]);
-
 // Friendly Auto Tire & Muffler, Green Street (1762 from the south-west, 1763).
 lmSurvey('Green Street', [206.5, 3390.8], [
   // Red-brick service garage whose upper wall is a blue standing-seam metal

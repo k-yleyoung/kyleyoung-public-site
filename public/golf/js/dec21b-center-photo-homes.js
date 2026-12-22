@@ -60,7 +60,7 @@ const bridgeShed = plan(978.02, 1473.28, -.0862, 241.089, 4.51, 3.72);
 const bridgeHouse = plan(1006.69, 1417.28, -3.1151, 242.132, 4.94, 5.83);
 const calhounRanch = plan(466.84, 1528.39, 3.0619, 236.838, 7.16, 7.20);
 const eastonYellow = plan(617.10, 1572.01, -1.5398, 235.199, 8.80, 5.73);
-const calhounGrey = plan(753.32, 1569.18, 1.5521, 240.448, 6.14, 4.43);
+const calhounGrey = plan(754.73, 1569.12, 1.5521, 240.448, 6.17, 4.22);
 const eastonGreige = plan(578.70, 1618.79, 1.5924, 234.992, 6.06, 4.60);
 const websterPeeling = plan(653.20, 1663.18, -.0067, 237.095, 4.02, 6.13);
 const websterRanch = plan(712.90, 1663.45, -.0151, 237.803, 6.77, 9.90);
@@ -202,10 +202,13 @@ const homes = [
       sash(.75, .7, null, 1.15, 1.8), sash(.82, .7, null, 1.15, 1.8), man(.66, LEFT, '#26262a'), porch(.55, .9, 2.6, 'shed', 3, { face: LEFT, colour: W, roofColour: '#55565c', postWidth: .3 }), sash(.3, .85, null, 1.3, 1.35, RIGHT)])],
   // Condemned-looking grey-white two-storey in wide shingle siding: tall white-framed sash, plank porch (4294, 0495, July 2023).
   [97479942, full(calhounGrey, 'Calhoun Street', [769.95, 1546.08], [4294, 495], { ...siding('#c6c8c6', '#5f6164', '#e8e8e4'), form: 'two-storey', storeys: 2 },
-    { ...base(.6, '#a59a90', 'brick'), parts: [calhounGrey(-6.14, 6.14, -4.43, 4.43, 5.7, 7.8, 'gable', 'v')] },
-    [...lights(RIGHT, [.16, .47, .75], .78, 3.45, 1.8), man(.16, RIGHT, W), ...lights(RIGHT, [.47, .75], .78, .75, 1.75),
-      porch(.02, .62, 2.0, 'shed', 3, { face: RIGHT, colour: '#8f8a80', roofColour: '#8b8780', skirt: 'lattice', deckColour: '#a49d92', stepAt: .8 }),
-      sash(.72, .8, null, 3.1, 1.15), vent(.5, 6.5, 'front', .5, .55, '#8c8278'), stack(calhounGrey.at(0, .4), 240.448, 8.6, '#7d4538')])],
+    { ...base(.6, '#a59a90', 'brick'), parts: [calhounGrey(1.5, 6.17, -4.22, 4.22, 5.7, 7.5, 'gable', 'v'), calhounGrey(-6.17, 1.5, -4.22, 2.9, 5.2, 6.9, 'gable', 'u')] },
+    [...lights(RIGHT, [.18, .47, .735], .78, 3.45, 1.8), man(.18, RIGHT, W), ...lights(RIGHT, [.47, .735], .78, .75, 1.75),
+      porch(.0, .43, 2.0, 'shed', 2, { face: RIGHT, roofRise: .45, colour: '#8f8a80', roofColour: '#8b8780', skirt: 'lattice', deckColour: '#a49d92', stepAt: .8 }),
+      wainscot(RIGHT, 0, 1, .75, '#a98a68', 'siding'),
+      sash(.8, .8, null, 3.1, 1.15), vent(.81, 6.5, 'front', .45, .5, '#8c8278'), stack(calhounGrey.at(3.8, -1.2), 240.448, 8.0, '#7d4538')],
+    // Both photos put the outline 1.4 m east of the mapped one, with a narrower wing behind.
+    { extra: { poly: [[757.66, 1575.29], [757.52, 1567.6], [758.84, 1567.57], [758.75, 1562.87], [750.31, 1563.02], [750.55, 1575.42]] } })],
   // White lap garage, its door up on a dark bay (2533, 4287).
   [274932141, full(calhounCar, 'Calhoun Street', [870.35, 1545.03], [2533, 4287], siding('#eceeee', '#9c8474', '#cfd8da'),
     { ...base(.08), parts: [calhounCar(-2.41, 2.41, -4.08, 4.08, 2.4, 3.15, 'gable', 'v')] }, [overhead(.51, 2.4, 2.05, 'front', '#2e2f30')])],
@@ -474,9 +477,6 @@ const light = [
   [262758950, seen('Jackson Street', [1046.06, 1741.1], [2785],
     { wall: 'metal', wallColour: '#98a3ad', roofColour: '#8d6e62', trim: '#8a949c', roof: 'gable', roofMaterial: 'metal', ...plain, form: 'commercial', porch: 'none' },
     { kind: 'industrial', from: 'house', parts: [jacksonBarn(-14.06, 14.06, -4.25, 4.25, 3.6, 5.1, 'gable', 'u')] })],
-  // Ferrellgas annex: one-storey red brick with a white canopy over the loading dock on its east side (2789).
-  [823003494, seen('Jackson Street', [1170.45, 1741.03], [2789],
-    { ...brick('#8e4a3c', '#b9b6ac', '#e9e9e5'), ...plain, form: 'commercial', roof: 'flat', roofMaterial: 'membrane', porch: 'none' })],
 ];
 
 const gone = [

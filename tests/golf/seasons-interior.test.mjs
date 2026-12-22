@@ -76,7 +76,7 @@ test('Locust brick row front stays within triangle budgets', () => {
   assert.ok(near.triangles > 1500 && near.triangles <= 3500, `near ${near.triangles}`);
   assert.ok(far.triangles <= 140, `far ${far.triangles}`);
   assert.equal(nearOut.triangles, near.triangles);
-  assert.ok(nearOut.signs.some(sg => sg.text === '443'));
+  assert.ok(!nearOut.signs.some(sg => /^\d+$/.test(sg.text)), 'no house number');
   assert.equal(buildSeasonsFront(run(0)[0], { ...building, id: 1 }, { mat: {} }).triangles, 0);
 });
 

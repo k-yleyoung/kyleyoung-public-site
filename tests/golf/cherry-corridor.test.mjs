@@ -52,7 +52,7 @@ test('Cherry corridor retains its hand-fitted elevations after the city atlas is
 test('Sutton and the cleaners show both entrances and the office board reads from both directions', () => {
   const labels = (b) => draw(b).signs.map((s) => s.text);
   const dentistry = labels(byKey('dentistry'));
-  for (const text of ['718', '720', 'SUTTON DENTISTRY', 'Entrance', 'Scissors']) assert.ok(dentistry.includes(text));
+  for (const text of ['SUTTON DENTISTRY', 'Entrance', 'Scissors']) assert.ok(dentistry.includes(text));
   const cleaners = labels(world.course.buildings.find((b) => b.id === 743911827));
   assert.equal(cleaners.filter((s) => s === 'East Hills').length, 2);
   assert.equal(labels(byKey('accounts')).filter((s) => s === 'TRIPLE H').length, 2);
