@@ -46,6 +46,7 @@ test('each stand-in is of the kind it stands in for', async () => {
   }
   const signs = buildSigns([{ kind: 'stop', text: 'STOP', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }], (width, height) => ({ width, height, getContext: () => pen }));
   assert.equal(only('street signs'), [...kinds(signs)][0]);
+  assert.match(only('downed wires'), /^MeshBasicMaterial,0,false,false,false,false,false,false,false/); // destruct-fixtures.js wireMesh: corners only
   // Vertex colours with alpha, no normals, both sides: airport-air-view.js Trail itself.
   assert.match(only('contrail'), /^MeshBasicMaterial,4,false/);
 });

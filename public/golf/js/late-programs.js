@@ -22,6 +22,8 @@ export function latePrograms(world, tier, lighting) {
   // The far wall of the glass lift shaft (local-tower.js) and the towers' columns (local-wtc.js), likewise.
   add('lift shaft', new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ transparent: true, side: THREE.BackSide })));
   add('tower columns', new THREE.InstancedMesh(shape, new THREE.MeshPhongMaterial(), 1));
+  // Nothing but corners: the wires of a pole that was knocked over (destruct-fixtures.js).
+  add('downed wires', new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', shape.attributes.position), new THREE.MeshBasicMaterial()));
   // The real ones for the rest: rain, its splashes and the wheels' spray (roam.js makes them when it first rains), and
   // the police cars' light bars, door markings, flares and searchlight (police-chase.js, once the game is on).
   new StreetWeatherEffects(group, tier, world, lighting);
