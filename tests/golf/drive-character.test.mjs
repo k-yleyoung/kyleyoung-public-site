@@ -2,7 +2,7 @@
 // can be started on purpose, held on keys or a stick, and caught. AI drivers keep the plain tyre model.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newVehicle, vehicleFeel, vehicleStep } from '../../public/golf/js/vehicle.js';
+import { VEHICLES, newVehicle, vehicleFeel, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { CHARACTER, MODELS } from '../../public/golf/js/drive-character.js';
 import { CAR_MODELS } from '../../public/golf/js/vehicle-variants.js';
 import { SURFACE } from '../../public/golf/js/config.js';
@@ -145,6 +145,44 @@ test('drivers other than the player keep the plain model, and nothing on wheels 
   const fast = newVehicle('coupe', [0, 0], 0, { id: 'exotic:jesko' });
   fast.speed = 105; fast.y = 10;
   for (let i = 0; i < 300; i++) { step(fast, { throttle: 1, boost: true }); assert.ok(travel(fast) < 112, `${travel(fast)}`); }
+});
+
+/** A right-angle street corner, from 45 mph 70 m before it to 70 m past it on 11 m of road: seconds, or Infinity off it. */
+function corner(name, slide, entry, turnAt) {
+  const v = make(name, 45 * MPH);
+  v.z = 70;
+  let turned = false, pulled = 0;
+  for (let t = 0; t < 14; t += 1 / 60) {
+    turned ||= v.z <= turnAt;
+    let input;
+    if (!turned) input = v.speed > entry && (v.speed ** 2 - entry ** 2) / 2 / Math.max(.1, v.z - turnAt) > 6 ? { brake: true } : { throttle: v.speed < 45 * MPH ? .6 : 0 };
+    else if (v.heading < (slide ? 1.25 : 1.35)) {
+      if (slide && pulled < 21) { pulled++; input = { steer: 1, handbrake: true }; } else input = { steer: 1, throttle: slide ? 1 : v.speed < entry ? .6 : 0 };
+    } else input = { throttle: 1, steer: Math.max(-1, Math.min(1, 3 * (Math.PI / 2 - v.heading) + .12 * v.z)) };
+    vehicleStep(v, input, road, 1 / 60, { assist: true });
+    if (Math.max(v.x > 5.5 && v.z > 5.5 ? Math.min(v.x, v.z) : 0, -v.x, -v.z) > 5.6) return Infinity;
+    if (v.x >= 70) return t;
+  }
+  return Infinity;
+}
+
+test('a slide is for show: the best one through a street corner is slower than the best line on grip', () => {
+  for (const name of ['sedan', 'coupe', 'muscle']) {
+    const best = [false, true].map((slide) => { let b = Infinity; for (let mph = 18; mph <= 42; mph += 4) for (let at = 0; at <= 24; at += 3) b = Math.min(b, corner(name, slide, mph * MPH, at)); return b; });
+    assert.ok(Number.isFinite(best[1]) && best[1] > best[0] + .15, `${name}: ${best.map((b) => b.toFixed(2))}`);
+  }
+});
+
+test('no car that can be kept in a garage passes the 90 m/s the online server allows it, turbo and all', () => {
+  for (const kind of Object.keys(VEHICLES)) {
+    if (kind === 'heli') continue;
+    for (const [variant] of CAR_MODELS[kind] ?? [[]]) {
+      const v = newVehicle(kind, [0, 0], 0, { id: 'garage:p1:0', variant });
+      v.y = 10;
+      for (let i = 0; i < 2400; i++) { if (v.boost !== undefined) v.boost = 1; step(v, { throttle: 1, boost: true }); }
+      assert.ok(travel(v) < 90, `${kind} ${variant} ${travel(v).toFixed(1)}`);
+    }
+  }
 });
 
 test('every kind, road model and test-car style has a character, and carts, carriers and helicopters have none', () => {

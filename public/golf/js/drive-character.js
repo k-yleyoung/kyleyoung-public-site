@@ -1,6 +1,6 @@
 // What makes each car feel like itself under the player's hands (vehicle.js with `assist`), and the slide a player
-// can start, hold and catch. Everyone else (traffic, police, race rivals, ambulances) drives the plain tyre model of
-// drive-tyres.js, which these numbers never touch. Pure: no DOM, no three.js, no clock, no randomness.
+// can start, hold and catch. Everyone stepped without `assist` (traffic, police, ambulances) drives the plain tyre
+// model of drive-tyres.js, which these numbers never touch. Pure: no DOM, no three.js, no clock, no randomness.
 //
 // A slide starts the way it does in a real car: the handbrake, too much throttle in a rear-drive car, or the weight
 // thrown across (steer away, then in, off the power). Once the rear is out and the throttle is open, holding the wheel

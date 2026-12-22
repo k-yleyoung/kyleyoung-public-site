@@ -65,7 +65,7 @@ test('something passed is noticed once, on its side, with the gap and how fast i
   for (let i = 0; i < 90; i++) {
     v.z -= 25 / 60;
     for (const c of cars) c.z -= Math.cos(c.heading) * c.speed / 60;
-    for (const p of passes(v, 1 / 60, { cars, posts: [{ x: 2, z: -12 }] })) seen.push({ ...p });
+    for (const p of passes(v, 1 / 60, { cars, posts: [{ x: 2, z: -14 }] })) seen.push({ ...p });
   }
   assert.deepEqual(seen.map((p) => [p.kind, p.side]), [['car', 1], ['post', 1], ['car', -1]]);
   assert.ok(Math.abs(seen[0].gap - 1) < .05 && Math.abs(seen[0].closing - 40) < .01);

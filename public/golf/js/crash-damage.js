@@ -6,7 +6,8 @@ export const CRASH = Object.freeze({
   // from the front that takes the front door windows too.
   screen: 9.5, rear: 8.5, side: 6.5, all: 16,
   // ...and the one that takes a wheel off, from the side or a corner, within `reach` m of the wheel along the car.
-  wheel: 12.5, reach: 0.75,
+  // It is meant to be rare: a pole that catches one corner at 60 mph or more, not a slide into one at 35.
+  wheel: 16, reach: 0.75,
   // Traffic only loses a wheel when it is not going to drive on (share of its health left).
   stranded: 0.4,
   // Steering: pull to the bent side and lost lock at a crushed front; from `bent` to `crushed` (share of the panel).

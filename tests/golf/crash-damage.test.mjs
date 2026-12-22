@@ -40,22 +40,23 @@ test('glass goes with the blow: none in a bump, the windscreen head-on, all of t
 });
 
 test('only a hard blow at a corner or on a wheel takes one off, never the cart\'s or a test car\'s', () => {
-  assert.equal(wheelsGone(crash('car', 45, .45)), 0);
-  const v = crash('car', 65, .45);
+  assert.equal(wheelsGone(crash('car', 60, .45)), 0);
+  const v = crash('car', 80, .45);
   assert.deepEqual(v.deflation, [0, WHEEL_GONE, 0, 0]);
   assert.equal(v.wrecked, false);
   assert.equal(wheelsGone(crash('car', 40)), 0, 'square into a wall');
   const hit = (kind, along, across, absorbed, endOn, more = {}) => { const c = Object.assign(newVehicle(kind, [0, 0], 0), more); crashParts(c, VEHICLES[kind], along, across, absorbed, endOn); return wheelsGone(c); };
-  assert.equal(hit('car', 1.3, .9, 14, .1), 1);
-  assert.equal(hit('car', 0, .9, 14, .1), 0, 'the doors');
-  assert.equal(hit('cart', 1, .5, 14, 1), 0);
+  assert.equal(hit('car', 1.3, .9, 17, .1), 1);
+  assert.equal(hit('car', 1.3, .9, 15.5, .1), 0, 'a slide into a pole at 35 mph');
+  assert.equal(hit('car', 0, .9, 17, .1), 0, 'the doors');
+  assert.equal(hit('cart', 1, .5, 17, 1), 0);
   // Traffic that will drive on keeps its wheels.
-  assert.equal(hit('car', 2.2, .8, 14, 1, { lane: 1, health: 80, maxHealth: 100 }), 0);
-  assert.equal(hit('car', 2.2, .8, 14, 1, { lane: 1, health: 30, maxHealth: 100 }), 1);
+  assert.equal(hit('car', 2.2, .8, 17, 1, { lane: 1, health: 80, maxHealth: 100 }), 0);
+  assert.equal(hit('car', 2.2, .8, 17, 1, { lane: 1, health: 30, maxHealth: 100 }), 1);
 });
 
 test('a car without a wheel still drives: slowly, and pulling to that side', () => {
-  const v = onward(crash('car', 65, .45), { throttle: 1 }, 3);
+  const v = onward(crash('car', 80, .45), { throttle: 1 }, 3);
   assert.ok(v.heading > .25 && v.speed > 6, `${v.heading} ${v.speed}`);
   const held = newVehicle('car', [0, 0], 0);
   loseWheel(held, 0);
@@ -78,7 +79,7 @@ test('a bent front end pulls to its side and gives less lock, a hurt engine pull
 });
 
 test('a repair brings the glass and the wheels back', () => {
-  const v = crash('car', 65, .45);
+  const v = crash('car', 80, .45);
   v.health = VEHICLES.car.health;
   vehicleStep(v, {}, open, 1 / 60, { assist: true });
   assert.deepEqual([v.damageZone, v.glassBroken, v.deflation, wheelsGone(v)], [undefined, undefined, undefined, 0]);

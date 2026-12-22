@@ -79,7 +79,7 @@ export class DrivePlay {
       const s = Math.sin(v.heading), c = Math.cos(v.heading);
       r.combatFx?.shatter?.([v.x + s * .8, v.y + 1.1, v.z - c * .8], h ? [h.nx, .2, h.nz] : [s, .2, -c], r.time);
     }
-    if (wheels > this.wheels) r.hud.showNotice(`${WHEEL_NAMES[v.deflation.findIndex((d) => d > 1)]} wheel is gone. A body shop puts it back`, 2.8);
+    if (wheels > this.wheels && !v.wrecked) r.hud.showNotice(`${WHEEL_NAMES[v.deflation.findIndex((d) => d > 1)]} wheel is gone. A body shop puts it back`, 2.8);
     this.panes = panes; this.wheels = wheels;
   }
 
