@@ -13,6 +13,7 @@ import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
 import { MAT_GROUND_GLSL } from './mat-ground.js';
 import { matConditionMap } from './mat-condition.js';
 import { MAT_LIGHTS_GLSL, matLightUniforms } from './mat-lights.js';
+import { NOISE_LOOKUP_GLSL } from './noise-map.js';
 import { SUN } from './config.js';
 import { postParameters, ungradeColour } from './gfx-post.js';
 
@@ -88,11 +89,15 @@ export const NOISE_GLSL = /* glsl */ `
 // Reduce each lattice point before multiplying. At the edges of town adjacent
 // centimetre samples can otherwise round to the same floating-point value.
 float hash21(vec2 p) { p = fract(mod(p, 251.0) * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+#ifdef NOISE_MAP
+${NOISE_LOOKUP_GLSL}
+#else
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+#endif
 float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.03 + 7.1) + 0.125 * vnoise(p * 4.01 + 3.3) + 0.0625 * vnoise(p * 8.07 + 1.7); }
 `;
 
