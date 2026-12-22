@@ -1,17 +1,20 @@
 // The land far off, in four strips and as many draw calls: the hills under the ground tiles that are too
-// far away to be drawn, the fields beyond the playable land, and the woods on both.
+// far away to be drawn, the fields beyond the playable land, and the woods and main roads on both.
 //
 // Tiles past `farRange` used to leave a flat plate at the lowest height of the map, up to fifty
 // metres under the hills, with a gap to the sky at its rim. Trees end 700 m out, so every wood,
 // hedgerow and creek line beyond stood as a flat stain on a bare horizon. Here each tile keeps a
 // coarse grid of its real heights and each clump of trees a low hull with a ragged top. The vertex
 // shader folds away what the tiles and the trees near the viewer already show, so nothing is
-// rebuilt or uploaded while the player moves.
+// rebuilt or uploaded while the player moves. Highways and country roads end with the tiles too, and
+// went on as a pale smear in the photo: here each is a thin band on the coarse ground.
 import * as THREE from 'three';
 import { addBatch, batchCityMesh } from './city-batches.js';
 import { hasLandFields } from './land-fields.js';
 import { ATMOSPHERE_GLSL, LAWN_GLSL, NOISE_GLSL, SCENIC_GLSL, SCENIC_SURFACE_GLSL } from './terrain.js';
 import { PAVING_GLSL } from './surface-material.js';
+import { PAVING, paveVec } from './paving-colours.js';
+import { roadTone } from './road-tones.js';
 import { vegUniforms } from './veg-uniforms.js';
 
 // Woods outside the playable land, read from the aerial photos (dark and rough against field and
@@ -116,6 +119,7 @@ const WOODS = 'ACiAHIAKIAN6AVPAXYAkIAndArBA0QBL4BTwClgCsPC7PC9SDFZDMZDScD3qEmPFJ
   + 'DAHSAHVQHeIIQA';
 
 const BLOCK = 512, STRIP = 2240; // m: sectors culled together, and the width of a strip with a draw call of its own
+const ROAD_BAND = 1.6; // a far road's band over its paving: room for a soft edge
 const GROUP = 32; // the playable land's own trees are gathered in cells of this size
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -132,16 +136,83 @@ export function outerWoods() {
   return woods;
 }
 
+/** 32 m cells of the playable land with a building in or beside them. */
+function townCells(world, w, h) {
+  const { minX, minZ } = world.bounds, town = new Uint8Array(w * h);
+  for (const { poly } of world.course.buildings ?? []) {
+    const c = Math.floor((poly[0][0] - minX) / GROUP), r = Math.floor((poly[0][1] - minZ) / GROUP);
+    for (let j = Math.max(0, r - 1); j <= Math.min(h - 1, r + 1); j++) for (let i = Math.max(0, c - 1); i <= Math.min(w - 1, c + 1); i++) town[j * w + i] = 1;
+  }
+  return town;
+}
+
+// Where the map's own lines stop at the edge of a surveyed area the road goes on: traced on the public
+// aerial from that end to the next crossroads or the edge of the land. Width and paving are those of the
+// road it continues; the last one starts at a frontage road and is gravel.
+const ONWARD = [
+  [[-960, 3842], [-2580, 3913], [-2660, 3921], [-2700, 3935], [-2750, 3962]], // frontage road north of US 36
+  [[-960, 3867], [-1148, 3873], [-1940, 3912], [-2200, 3921], [-2400, 3934], [-2479, 3952], [-2579, 3981], [-2659, 4017], [-2749, 4064]], // US 36 westbound
+  [[-960, 3890], [-1480, 3917], [-2100, 3941], [-2300, 3954], [-2480, 3979], [-2580, 4012], [-2660, 4043], [-2750, 4094]], // US 36 eastbound
+  [[-960, 3966], [-1480, 3971], [-1790, 3999]], // lane south of US 36
+  [[-1472, -1062], [-1911, -1047], [-2442, -1033], [-2750, -1030]], // MO 190
+  [[-1472, 20], [-1548, -6], [-1661, -55], [-1707, -91], [-1865, -240], [-1980, -334], [-2111, -441], [-2394, -580], [-2490, -618], [-2588, -677], [-2745, -771]], // Old Highway 190
+  [[-1472, -2652], [-1992, -2635], [-2567, -2606], [-2750, -2603]], // Liv 228
+  [[-2651, 916], [-2650, 700], [-2656, -150]], // Liv 233 north
+  [[-2661, 2196], [-2658, 2236]], // Liv 233 south
+  [[-1593, 2196], [-1864, 2210], [-2750, 2236]], // Liv 256
+  [[3002, 4244], [3003, 4450], [3012, 4754]], // Route CC
+  [[4646, 4244], [4649, 4400], [4650, 4502], [4661, 4514], [4900, 4514]], // Liv 251 south
+  [[4616, 404], [4617, 122], [4606, -1146]], // Liv 251 north
+  [[-1843, 3878], [-1847, 3141], [-1864, 2806], [-1873, 2216]], // gravel road north of US 36
+];
+
+// Paving of a far road: 0 to 7 is asphalt from new to bleached, in the tone the street itself has (roads.js).
+const CONCRETE = 8, SEAL = 9, BARE_SEAL = 10, GRAVEL = 11;
+function farPaving({ surface = 'asphalt', vergeProfile, seal, ...road }) {
+  if (vergeProfile === 'county-gravel' || surface === 'gravel') return GRAVEL;
+  if (surface === 'concrete') return CONCRETE;
+  if (vergeProfile === 'worn-seal' || seal === 'chip') return roadTone(road) > 0.7 ? BARE_SEAL : SEAL;
+  return Math.round((roadTone(road) ?? 0.5) * 7);
+}
+
+/** A line with a point at least every 32 m. */
+function spaced(line) {
+  const pts = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / GROUP);
+    for (let k = 1; k <= n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+  }
+  return pts;
+}
+
+/** Highways, through roads and country lanes for the far view: { pts, half, paving, onward }; not the streets of the town. */
+export function farRoads(world) {
+  const { minX, minZ, maxX, maxZ } = world.bounds, w = Math.ceil((maxX - minX) / GROUP), h = Math.ceil((maxZ - minZ) / GROUP);
+  const town = townCells(world, w, h), out = [];
+  for (const road of world.course.roads ?? []) {
+    const { kind, width, pts: line } = road;
+    const highway = /^(motorway|trunk|primary)/.test(kind);
+    if (!highway && !/^(secondary|tertiary|unclassified|residential)/.test(kind) || line.length < 2) continue;
+    const pts = spaced(line);
+    const built = pts.filter(([x, z]) => town[Math.floor((z - minZ) / GROUP) * w + Math.floor((x - minX) / GROUP)]).length;
+    if (!highway && built > pts.length * 0.35) continue;
+    out.push({ pts, half: width / 2, paving: farPaving(road) });
+  }
+  if (!hasLandFields(world.course)) return out;
+  for (const line of ONWARD) {
+    const [x, z] = line[0], ends = ({ pts }) => [pts[0], pts.at(-1)].some(p => Math.hypot(p[0] - x, p[1] - z) < 12);
+    const road = world.course.roads.find(ends) ?? { width: 6.6, surface: 'gravel' };
+    out.push({ pts: spaced(line), half: road.width / 2, paving: farPaving(road), onward: true });
+  }
+  return out;
+}
+
 /** The woods, groves and hedgerows of the playable land, from its tree records; yard and street trees left out. */
 export function plantedWoods(world) {
   const { trees, bounds: { minX, minZ, maxX, maxZ } } = world;
   if (!trees?.length) return [];
   const w = Math.ceil((maxX - minX) / GROUP), h = Math.ceil((maxZ - minZ) / GROUP);
-  const count = new Uint16Array(w * h), town = new Uint8Array(w * h), cells = new Map();
-  for (const { poly } of world.course.buildings ?? []) {
-    const c = Math.floor((poly[0][0] - minX) / GROUP), r = Math.floor((poly[0][1] - minZ) / GROUP);
-    for (let j = Math.max(0, r - 1); j <= Math.min(h - 1, r + 1); j++) for (let i = Math.max(0, c - 1); i <= Math.min(w - 1, c + 1); i++) town[j * w + i] = 1;
-  }
+  const count = new Uint16Array(w * h), town = townCells(world, w, h), cells = new Map();
   for (let i = 0; i < trees.length; i += 5) {
     const x = trees[i], z = trees[i + 1], tall = trees[i + 2], reach = Math.min(5, trees[i + 3]);
     const c = Math.floor((x - minX) / GROUP), r = Math.floor((z - minZ) / GROUP);
@@ -180,21 +251,36 @@ export function plantedWoods(world) {
  * `tiles`: { x0, z0, x1, z1, scenic } of the whole ground; `heightAt(x, z, scenic)`; `tileRange`: the distance up to
  * which the ground tiles draw themselves; `treeRange`: the same for the trees.
  */
-export function farLandGeometry(tiles, heightAt, woods) {
-  const most = tiles.length * 170 + woods.length * 9, blocks = new Map();
+export function farLandGeometry(tiles, heightAt, woods, roads = []) {
+  const steps = roads.reduce((sum, { pts }) => sum + pts.length, 0);
+  const most = tiles.length * 170 + woods.length * 9 + steps * 4, blocks = new Map();
   const positions = new Float32Array(most * 3), rects = new Int16Array(most * 4), crowns = new Uint8Array(most);
-  const indices = new Uint32Array(tiles.length * 600 + woods.length * 36);
+  const indices = new Uint32Array(tiles.length * 600 + woods.length * 36 + steps * 6);
   let count = 0, drawn = 0, opened = 0;
   const strips = [];
   const triangle = (a, b, c) => { indices[drawn++] = a; indices[drawn++] = b; indices[drawn++] = c; };
   const block = (x, z) => {
     const strip = Math.max(0, Math.min(3, Math.floor((x - WOODS_X) / STRIP)));
     const key = strip * 4096 + Math.floor((z - WOODS_Z) / BLOCK) * 64 + Math.floor((x - WOODS_X) / BLOCK);
-    if (!blocks.has(key)) blocks.set(key, { key, strip, tiles: [], woods: [] });
+    if (!blocks.has(key)) blocks.set(key, { key, strip, tiles: [], woods: [], roads: [] });
     return blocks.get(key);
   };
   for (const t of tiles) block(t.x0, t.z0).tiles.push(t);
   for (const w of woods) block(w.x0, w.z0).woods.push(w);
+  // Each road in one run per tile, so that it folds away with the tile under it.
+  let under = tiles[0];
+  const holds = (t, x, z) => x >= t.x0 && x <= t.x1 && z >= t.z0 && z <= t.z1;
+  for (const { pts, half, paving, onward } of roads) {
+    let run = null;
+    for (let i = 1; i < pts.length; i++) {
+      const x = (pts[i - 1][0] + pts[i][0]) / 2, z = (pts[i - 1][1] + pts[i][1]) / 2;
+      const tile = holds(under, x, z) ? under : tiles.find(t => holds(t, x, z));
+      if (!tile) { run = null; continue; }
+      under = tile;
+      if (run?.tile !== tile) block(tile.x0, tile.z0).roads.push(run = { tile, pts, half, paving, onward, from: i - 1, to: i });
+      run.to = i;
+    }
+  }
   const vertex = (x, y, z, rect, crown) => {
     const p = count * 3;
     positions[p] = x; positions[p + 1] = y; positions[p + 2] = z;
@@ -213,10 +299,21 @@ export function farLandGeometry(tiles, heightAt, woods) {
   const playable = tiles.filter(t => !t.scenic);
   const bordering = t => playable.some(p => p.x0 <= t.x1 && p.x1 >= t.x0 && p.z0 <= t.z1 && p.z1 >= t.z0);
   const axis = (a, b, step) => { const out = [a]; for (let v = a + step; v < b - step / 4; v += step) out.push(v); out.push(b); return out; };
-  for (const { strip, tiles: land, woods: hulls } of [...blocks.values()].sort((a, b) => a.key - b.key)) {
+  const edging = new Set(tiles.filter(t => t.scenic && bordering(t))), edges = [...edging], spacing = t => edging.has(t) ? 32 : 64;
+  // Height of the coarse grid of a tile, on the triangle drawn there.
+  const coarse = (t, x, z) => {
+    const cell = (list, v) => { let i = 1; while (i < list.length - 1 && list[i] < v) i++; return [list[i - 1], list[i]]; };
+    const step = spacing(t), [x0, x1] = cell(axis(t.x0, t.x1, step), x), [z0, z1] = cell(axis(t.z0, t.z1, step), z);
+    const u = (x - x0) / (x1 - x0), v = (z - z0) / (z1 - z0);
+    const b = heightAt(x1, z0, t.scenic), c = heightAt(x0, z1, t.scenic);
+    if (u + v <= 1) { const a = heightAt(x0, z0, t.scenic); return a + u * (b - a) + v * (c - a); }
+    const d = heightAt(x1, z1, t.scenic);
+    return d + (1 - u) * (c - d) + (1 - v) * (b - d);
+  };
+  for (const { strip, tiles: land, woods: hulls, roads: runs } of [...blocks.values()].sort((a, b) => a.key - b.key)) {
     if (strips.at(-1)?.strip !== strip) { strips.push({ strip, parts: [], from: drawn, to: drawn }); opened = drawn; }
     for (const t of land) {
-      const border = t.scenic && bordering(t), step = border ? 32 : 64;
+      const step = spacing(t), border = step === 32;
       const xs = axis(t.x0, t.x1, step), zs = axis(t.z0, t.z1, step), nx = xs.length, first = count;
       const rect = t.scenic ? null : [t.x0, t.z0, t.x1, t.z1];
       for (const z of zs) for (const x of xs) vertex(x, heightAt(x, z, t.scenic), z, rect, 0);
@@ -225,13 +322,43 @@ export function farLandGeometry(tiles, heightAt, woods) {
         triangle(a, c, b); triangle(b, c, d);
       }
       if (!border) continue;
-      // A skirt hides the joint with finer ground.
-      const skirt = line => {
+      // A skirt hides the joint with finer or coarser ground; two tiles with the same grid have none.
+      const skirt = (line, ox, oz) => {
+        const meets = line.slice(1).every((v, i) => {
+          const x = (positions[v * 3] + positions[line[i] * 3]) / 2 + ox, z = (positions[v * 3 + 2] + positions[line[i] * 3 + 2]) / 2 + oz;
+          return edges.some(o => o !== t && holds(o, x, z) && (o.x0 - t.x0) % 32 === 0 && (o.z0 - t.z0) % 32 === 0);
+        });
+        if (meets) return;
         const low = line.map(i => vertex(positions[i * 3], positions[i * 3 + 1] - 14, positions[i * 3 + 2], rect, 0));
         for (let i = 1; i < line.length; i++) { triangle(line[i - 1], low[i - 1], line[i]); triangle(line[i], low[i - 1], low[i]); }
       };
       const nz = zs.length, row = j => xs.map((_, i) => first + j * nx + i), column = i => zs.map((_, j) => first + j * nx + i);
-      skirt(row(0)); skirt(row(nz - 1)); skirt(column(0)); skirt(column(nx - 1));
+      skirt(row(0), 0, -1); skirt(row(nz - 1), 0, 1); skirt(column(0), -1, 0); skirt(column(nx - 1), 1, 0);
+    }
+    for (const { tile: t, pts, half, paving, onward, from, to } of runs) {
+      // One past the map's own lines is the only road there, near or far.
+      const rect = onward ? null : [t.x0, t.z0, t.x1, t.z1], wide = half * ROAD_BAND;
+      const spots = [];
+      for (let i = from; i <= to; i++) {
+        const [x, z] = pts[i];
+        spots.push([x, coarse(t, Math.min(t.x1, Math.max(t.x0, x)), Math.min(t.z1, Math.max(t.z0, z))) + 0.3, z]);
+      }
+      // A straight, even stretch is one piece: every spot left out is within a metre of it, or two in height.
+      const straight = (a, b) => {
+        for (let i = a + 1; i < b; i++) {
+          const k = (i - a) / (b - a);
+          if (spots[i].some((v, n) => Math.abs(spots[a][n] + (spots[b][n] - spots[a][n]) * k - v) > (onward ? 0.3 : n === 1 ? 2 : 1))) return false;
+        }
+        return true;
+      };
+      for (let i = from, last = from; i <= to; i++) {
+        if (i > from && i < to && straight(last - from, i + 1 - from)) continue;
+        const [ax, az] = pts[Math.max(0, i - 1)], [bx, bz] = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(bx - ax, bz - az) || 1;
+        const [x, y, z] = spots[i - from], nx = -(bz - az) / l * wide, nz = (bx - ax) / l * wide;
+        const right = vertex(x + nx, y, z + nz, rect, 4 + 2 * paving), left = vertex(x - nx, y, z - nz, rect, 3 + 2 * paving);
+        if (i > from) { triangle(right - 2, right, left - 2); triangle(left - 2, right, left); }
+        last = i;
+      }
     }
     for (const w of hulls) {
       const rect = w.near ? [w.x0, w.z0, w.x1, w.z1].map(Math.round) : null;
@@ -276,7 +403,7 @@ export function farLandGeometry(tiles, heightAt, woods) {
 /** Takes the place of the flat plate under the apron (`plate`, terrain.js). */
 export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRange, treeRange, photo }) {
   const woods = hasLandFields(world.course) ? outerWoods().concat(plantedWoods(world)) : plantedWoods(world);
-  const strips = farLandGeometry(tiles, heightAt, woods);
+  const strips = farLandGeometry(tiles, heightAt, woods, farRoads(world));
   const viewer = new THREE.Vector4(0, 0, tileRange, treeRange);
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -291,10 +418,11 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
       void main() {
         vWorld = position;
         vCrown = aCrown;
-        gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+        // A road lies on the ground: drawn a little nearer along the line of sight, so that depth can tell them apart.
+        gl_Position = projectionMatrix * viewMatrix * vec4(aCrown > 2.5 ? mix(position, cameraPosition, 0.004) : position, 1.0);
         // Near the viewer the tiles and the trees stand here themselves.
         vec2 off = max(max(aFar.xy - uViewer.xy, uViewer.xy - aFar.zw), 0.0);
-        if (aFar.x < aFar.z && length(off) <= (aCrown > 0.0 ? uViewer.w : uViewer.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (aFar.x < aFar.z && length(off) <= (aCrown > 0.0 && aCrown < 2.5 ? uViewer.w : uViewer.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
@@ -337,7 +465,13 @@ export function createFarLand(world, plate, uniforms, { tiles, heightAt, tileRan
         land = scenicGround(p, land, range, dx, dy, clamp(uCloud, 0.0, 1.0));
         #endif
         #endif
-        if (vCrown > 0.0) land = farWood(p, face, length(dx) + length(dy));
+        if (vCrown > 2.5) {
+          float paving = floor((vCrown - 3.0) * 0.5 + 0.01), across = abs(vCrown - 3.5 - 2.0 * paving) * 2.0;
+          vec3 road = paving > 10.5 ? ${paveVec(PAVING.countyGravel)} : paving > 9.5 ? ${paveVec(PAVING.sealBare)}
+            : paving > 8.5 ? ${paveVec(PAVING.sealDark)} : paving > 7.5 ? ${paveVec(PAVING.concrete)} : mix(${paveVec(PAVING.asphaltNew)}, ${paveVec(PAVING.asphaltOld)}, paving / 7.0);
+          float soft = clamp(fwidth(vCrown) * 2.0, 0.10, ${(1 - 1 / ROAD_BAND).toFixed(3)});
+          land = mix(land, road, 1.0 - smoothstep(${(1 / ROAD_BAND).toFixed(3)} - soft, ${(1 / ROAD_BAND).toFixed(3)} + soft, across));
+        } else if (vCrown > 0.0) land = farWood(p, face, length(dx) + length(dy));
         gl_FragColor = vec4(mix(landLit(land), uFogColor, aerialHaze(range, cameraPosition.y, vWorld.y, uFogDensity)), 1.0);
         #include <colorspace_fragment>
       }`,
