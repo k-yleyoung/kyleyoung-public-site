@@ -295,9 +295,10 @@ export class Skin {
     if (nx * nx + ny * ny + nz * nz < 1e-15) return;
     const out = nx * (a.n[0] + b.n[0] + c.n[0]) + ny * (a.n[1] + b.n[1] + c.n[1]) + nz * (a.n[2] + b.n[2] + c.n[2]);
     if (out < 0) { const s = b; b = c; c = s; }
+    const before = m.p.length, keep = m.tag; // the mesher's own tag stays: a part written after this one isn't the door's
     m.tag = mirrored ? mirrorTag(tag) : tag;
-    const before = m.p.length;
     m.tri(a.p, b.p, c.p, shade, null, a.n, b.n, c.n);
+    m.tag = keep;
     if (m.p.length === before) return;
     if (finish && !this.far && a.e) m.detail(finish, a.e, b.e, c.e);
   }

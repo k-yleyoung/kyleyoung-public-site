@@ -483,7 +483,12 @@ function* buildBody(B) {
   floorPan(B, shell, cols);
   shutLines(B);
   yield;
-  if (B.near && !S.open) openDoors(B, cols);
+  if (S.open) return;
+  if (B.near) openDoors(B, cols);
+  else { // something dark to see behind a door that stands open
+    const { floor, front, rear, half } = S.seats, z0 = S.cab.base.zA, z1 = Math.min((rear ?? front) + .4, S.cab.base.z1 - .1);
+    B.m.box(half * 1.7, .42, z1 - z0, 0, floor + .22, (z0 + z1) / 2, CABIN);
+  }
 }
 
 /**
@@ -1294,6 +1299,12 @@ function vanDoors(B) {
   if (!near) return;
   for (const [x0, x1, t0, t1] of [[.03, .85, .25, .3], [.03, .85, .86, .91], [.8, .85, .3, .86], [.03, .075, .3, .86]]) skin.patch(cab, (u, v) => [lerp(sx(x1), sx(x0), u), lerp(t0, t1, v)], 1, 1, { shade: BLACK }, { lift: .007 });
   skin.patch(cab, (u, v) => [lerp(sx(.02), 3, u), lerp(0, 1, v)], 1, 2, { shade: SEAM }, { lift: .004 });
+  // The hold behind the sliding doors: plywood floor, lined sides clear of the wheels, back and ceiling.
+  const { m } = B, x = .67, y0 = .56, y1 = 1.98, z0 = -.4, z1 = 2.6, wall = [.2, .195, .185];
+  m.quad([-.88, y0, z0], [.88, y0, z0], [.88, y0, z1], [-.88, y0, z1], [.16, .125, .085], [0, 1, 0]);
+  m.quad([-.8, y1, z0], [.8, y1, z0], [.8, y1, z1], [-.8, y1, z1], wall, [0, -1, 0]);
+  m.quad([-x, y0, z1], [x, y0, z1], [x, y1, z1], [-x, y1, z1], wall, [0, 0, -1]);
+  for (const sd of [1, -1]) m.quad([sd * x, y0, .7], [sd * x, y0, z1], [sd * x, y1, z1], [sd * x, y1, .7], wall, [-sd, 0, 0]);
 }
 
 // Isuzu NPR box truck: a flat-faced tilt cab over the front axle, a huge windscreen, and a 6 m box as wide as the truck.
