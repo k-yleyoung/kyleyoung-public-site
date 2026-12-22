@@ -356,10 +356,11 @@ picture(5409, 'Elm Street', [339.81, 1690.28], [
       g.box(f, .62, .4, 1.6, .13, .12, .12, stone); g.box(f, 2.45, .4, 1.35, .13, .12, .12, stone); g.box(f, 5.25, .4, 1.6, .13, .12, .12, stone); disc(g, f, 4.35, 1.5, .24, .16, '#f1f1ee'); g.quad(f, 4.13, 1.12, .44, .16, .16, '#f1f1ee'); })] }, maxDistance: 45,
     add: [glass('front', .203, 1.1, 4.85, 2.15, '#1f2126', [1, 2]), glass('front', .536, 2.2, 4.85, 2.15, '#1f2126', [2, 2]), glass('front', .855, 1.1, 4.85, 2.15, '#1f2126', [1, 2]), glass('front', .203, 1.6, .45, 2.25, '#1f2126', [1, 1]), glass('front', .203, 1.6, 2.8, .85, '#1f2126', [2, 1]), glass('front', .449, 1.3, .45, 2.25, '#1f2126', [1, 1]), glass('front', .529, 2.4, 2.8, .85, '#1f2126', [2, 1]), { ...door(.623, '#1f2126', .1), glazed: true }, glass('front', .862, 1.6, .45, 2.25, '#1f2126', [1, 2]), glass('front', .862, 1.6, 2.8, .85, '#1f2126', [1, 1])],
   }],
-  // Behind it a plain flat-topped red brick building with a dark coping line and a vine up its north-east corner.
+  // Behind it a plain flat-topped red brick building with a dark coping line, a boarded opening (5852), a vine up its north-east corner and a screen of brown composite
+  // boards on black posts in front.
   [153006745, {
-    kind: 'commercial', parts: [Q(-10.5, 10.5, -6.2, 6.2, 6.1, 6.1, 'flat', 'u')], style: brick('#8a4a3d', '#8d8b87', '#6d3a31'), fit: { ...inside(base(.1)), ...shop, streetDetails: [side(Q, 'left', -10.52, -6.2, 6.2, (g, f) => { g.quad(f, 0, 5.1, 12.4, .12, .03, '#74392f', 'BRICK'); for (const [u, y, w, h] of [[10.2, 0, 1.5, 2], [9.8, 1.8, 2.2, 1.6], [10.1, 3.2, 1.9, 1.5], [10.5, 4.5, 1.2, .9]]) g.box(f, u, y, w, h, .3, .3, '#5f7d3c', 'LEAF'); })] }, maxDistance: 48,
-    add: [{ ...man(.694, 'left', '#5b3a30') }],
+    kind: 'commercial', parts: [Q(-10.5, 10.5, -6.2, 6.2, 6.1, 6.1, 'flat', 'u')], style: brick('#8a4a3d', '#8d8b87', '#6d3a31'), fit: { ...inside(base(.1)), ...shop, streetDetails: [side(Q, 'left', -10.52, -6.2, 6.2, (g, f) => { g.quad(f, 0, 5.1, 12.4, .12, .03, '#74392f', 'BRICK'); for (const [u, y, w, h] of [[10.2, 0, 1.5, 2], [9.8, 1.8, 2.2, 1.6], [10.1, 3.2, 1.9, 1.5], [10.5, 4.5, 1.2, .9]]) g.box(f, u, y, w, h, .3, .3, '#5f7d3c', 'LEAF'); g.quad(f, 5.3, .35, 2.8, 2.85, .05, '#c49f69', 'WOOD').quad(f, 6.68, .35, .03, 2.85, .06, '#8f7145').quad(f, 5.3, 2.3, 2.8, .03, .06, '#8f7145'); })] }, maxDistance: 48,
+    add: [...[[[316.4, 1677.1], [327, 1677.1]], [[327, 1677.1], [326.15, 1671.2]], [[326.15, 1671.2], [316.4, 1671.3]]].map(p => fence(p, 1.95, '#5f4a39'))],
   }, 4554],
 ]);
 

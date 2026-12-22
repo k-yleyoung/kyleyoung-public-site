@@ -469,7 +469,7 @@ esSurvey('Edgerton Street', [903.08, 2063.55], [
     fit: { ...esBase(.25, '#a29e96'), parts: [
       { c: [882.3, 2058.1], w: 17.7, d: 4.2, angle: 1.557, eave: 2.9, ridge: 3.7, type: 'gable', ridgeDir: 1.557, datum: 229.73 },
     ] },
-    add: [{ kind: 'door', u: .465, face: 'front', colour: '#a0673e', w: .9, h: 1.95 }],
+    add: [{ ...esSash(.5, .75, null, 1.35, .95), boarded: '#a56f3c' }, kitDoor(.93, '#e4e2da', .4, 'left')],
   }],
 ]);
 

@@ -376,9 +376,10 @@ export class Supercenter {
     return true;
   }
 
-  finish(m,group,hex) {
+  *finish(m,group,hex) {
     if (this.pharmacy) pharmacyArch(m,this.print,...this.pharmacy,hex);
     for(const p of this.layout.props) if (p.checkout) {
+      yield;
       const x=p.w*.45, z=p.d*.38;
       m.box(.594,.614,.065,p.x+x,2.486,p.z+z,hex(0xa52339));
       for (const side of [-1,1]) {
@@ -413,6 +414,7 @@ export class Supercenter {
         }
       }
     }
+    yield;
     this.print.build(group);
   }
 }
