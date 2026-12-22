@@ -8,6 +8,7 @@ import { buildWaterTowers } from '../../public/golf/js/water-towers.js';
 import { HORNETS_TOWER } from '../../public/golf/js/hornets-tower.js';
 import { landmarkBusinessIds } from '../../public/golf/js/landmark-business-fronts.js';
 import { GRAIN_YARDS } from '../../public/golf/js/grain-yards.js';
+import { HALL_RETURNS } from '../../public/golf/js/photo-halls.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
@@ -129,4 +130,12 @@ test('every changed building that could be entered still can, from open ground',
     assert.ok(canEnter(world, byId(id)), 'enter ' + id);
     assert.ok(exteriorAccess(byId(id), env), 'way out of ' + id);
   }
+});
+
+test('no tree stands where the survey took the feed mill, the gym, the bins or a hall for a crown', () => {
+  // The trees really planted, not the list of what should go: a wrong kind or radius in that list leaves the tree standing.
+  const planted = new Set();
+  for (let i = 0; i < world.trees.length; i += 5) planted.add(world.trees[i] + ',' + world.trees[i + 1]);
+  const steel = [[923.5, 2470.5], [-743.5, 1533.5], [-743.5, 1527.5], [972.5, 3300.5], [965.5, 3312.5], ...HALL_RETURNS.flatMap(([, , rows]) => rows)];
+  assert.deepEqual(steel.filter(([x, z]) => planted.has(x + ',' + z)), []);
 });
