@@ -257,8 +257,8 @@ const light = [
   // ---- Park, Elmdale, Locust, Elm, Maple
   // White overhead door between brick piers under the ash.
   [614, seen('Park Ave', [338.86, 583.35], [603, 604], { ...brick('#a0806c', '#8f8a82'), ...own('#f3f3ef') })],
-  // Brown brick ranch, light grey roof, white porch posts, dark shutters.
-  [612, seen('Park Ave', [338.86, 583.35], [603], { ...brick('#a88a72', '#b9b7b0'), ...bare, shutters: '#33383b', garage: attached('left', 1, '#efeee8'), porch: 'recessed', porchPosts: '#f2f2ee' })],
+  // Brown brick ranch, grey roof with a stout brick chimney, white lap gables and porch posts, dark shutters (603, 5999).
+  [612, seen('Park Ave', [338.86, 583.35], [603, 5999], { ...brick('#a07a62', '#85878a'), ...bare, wall2: { material: 'siding', colour: '#eeeeea', where: 'gables' }, chimney: 'brick', shutters: '#33383b', garage: attached('left', 1, '#efeee8'), porch: 'recessed', porchPosts: '#f2f2ee' })],
   // Tall cream-stone garage in the trees, white overhead door.
   [738, seen('Elmdale Rd', [367.21, 917.74], [2312, 2314], { wall: 'stone', wallColour: '#d9c7a2', roofColour: '#99948b', trim: '#e6dcc4', ...own('#f3f3ef') })],
   // Red brick under a long brown roof with a brick chimney, behind the oaks.

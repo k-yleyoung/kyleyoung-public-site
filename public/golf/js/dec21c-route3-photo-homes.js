@@ -1298,13 +1298,16 @@ picture(4956, 'Locust Street', [240.93, 645.12], [
     planting: [bush(.55, 1.8, 1.2, '#6d8a45', .9), bush(.83, 2, 1.4, '#6d8a45', 1), bush(.16, 3.4, 1, '#9a9a4c', 1.2)],
   }],
 ]);
-picture(4954, 'Locust Street', [240.93, 645.12], [], [
-  // Ranch behind the tall board fence: cream siding, dark shutters, tan-brown roof.
-  [607, { wall: 'siding', wallColour: '#e6e0cc', roofColour: '#a18c7e', trim, shutters: '#4a4b50', details: ['brick-chimney'] }],
+// Split-level behind the tall board fence: dark brown brick to the street, white lap on the sides, two white overhead doors in the west end wall.
+picture(5981, 'Park Avenue', [247.05, 579.74], [
+  [607, {
+    keepFeatures: () => true, amend: f => f.kind === 'door' ? { colour: '#eeeeea' } : {}, style: siding('#e8e8e3', '#8b7a6e', trim),
+    add: [boards('front', 0, 1, -.3, 3.35, '#66503f', 'brick'), ...[.47, .8].map(u => overhead(u, 2.5, 2.1, 'right', '#efefeb', { sill: 229.85 })), ...[.44, .85].map(u => sash(u, .9, null, 2.13, 1.3, 'right'))],
+  }, 4954],
 ]);
 picture(4957, 'Locust Street', [240.93, 645.12], [], [
   // White cottage behind the maple and the blue tarpaulin.
-  [617, { wall: 'siding', wallColour: '#e3e7e2', roofColour: '#93928f', trim }],
+  [617, { wall: 'siding', wallColour: '#e3e7e2', roofColour: '#93928f', trim, shutters: '#2b2e31' }, null, 5981],
 ]);
 
 // ================================================= Oaklawn Drive

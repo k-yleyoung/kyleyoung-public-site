@@ -1044,10 +1044,12 @@ picture(5089, 'Dorney Drive', [-625.59, 538.55], [
 ]);
 P = lot(-646.15, 520.35, -1.5453, 222.978, 223.01, 14.75);
 picture(5090, 'Dorney Drive', [-625.59, 538.55], [
-  // Pale green-grey ranch seen from behind: white glazed patio door, small dark window, long brown deck, chain-link yard.
+  // Pale green-grey ranch seen from behind: white glazed patio door, small dark window, long brown deck, chain-link yard. To the street (6045) a white overhead
+  // door, dark shutters and a white-railed stoop.
   [555, {
-    parts: [P(-10.7, 10.8, -4.9, 5, 2.9, 4.5, 'hip', 'u')], style: siding('#c6cabd', '#8c898c', trim, { chimney: 'none' }), fit: P.raise(.6, '#a9a69c', 'block'),
-    add: [pair(.27, 1.6, .8, 1), { ...man(.395, 'back', '#ecebe6', 1.8), double: true, glass: true }, tall('back', .555, .7, .85, 1), man(.635, 'back'), porch(.32, .74, 2.2, 'none', 0, { face: 'back', railing: true, colour: '#6f5044', postColour: '#6f5044', deckColour: '#7d6050', stepAt: .95, skirtColour: '#6f5044' })].map((f, i) => i === 0 ? { ...f, face: 'back' } : f),
+    parts: [P(-10.7, 10.8, -4.9, 5, 2.9, 4.5, 'hip', 'u')], style: siding('#c6cabd', '#6a6d75', trim, { chimney: 'none' }), fit: P.raise(.6, '#a9a69c', 'block'),
+    add: [pair(.27, 1.6, .8, 1), { ...man(.395, 'back', '#ecebe6', 1.8), double: true, glass: true }, tall('back', .555, .7, .85, 1), man(.635, 'back'), porch(.32, .74, 2.2, 'none', 0, { face: 'back', railing: true, colour: '#6f5044', postColour: '#6f5044', deckColour: '#7d6050', stepAt: .95, skirtColour: '#6f5044' })].map((f, i) => i === 0 ? { ...f, face: 'back' } : f).concat(
+      overhead(.13, 4.6, 2.05, 'front', '#eceeea', { sill: 223.05 }), shut(pair(.43, 1.7, .9, 1.2), '#2f3336'), door(.59, '#efefeb', .5), porch(.53, .74, 1.7, 'none', 0, { railing: true, colour: trim, deckColour: '#b9b5aa' }), shut(sash(.8, 1, null, .9, 1.2), '#2f3336'), sash(.92, .9, null, .9, 1.2)),
     planting: [{ ...bush(.4, 2.4, .8, '#5b7a45', 3), face: 'back' }, { ...bush(.84, 3.4, 2, '#5d8a3f', 3), face: 'back' }],
   }],
 ], [
