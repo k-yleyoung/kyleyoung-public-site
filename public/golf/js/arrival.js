@@ -3,14 +3,15 @@
 // thirds of an arrival went into drawing the half-built town (4 to 7 s). Then the frames run again, still in the dark,
 // until the graphics chip has the streets around the player, with cars and people on them.
 const FAR = 120;       // m; a shorter hop stays in the light
-const BUILD_MS = 2500; // after this the rest is built in the light, as anywhere on the way
+const FULL_MS = 1500;  // after this what is still missing far away is built in the light, as anywhere on the way
+const BUILD_MS = 5000; // ... and after this whatever is missing
 const SETTLE_MS = 1500;
 
 export class Arrival {
   constructor(roam) {
     this.roam = roam;
     this.phase = null; // 'build' | 'settle'
-    this.until = 0;
+    this.since = this.until = 0;
     this.latest = null;
   }
 
@@ -23,19 +24,22 @@ export class Arrival {
   // For worldview.js ready(): there is more to build than fits in a moment, `hop` metres from the last frame drawn.
   begin(hop) {
     if (this.phase || !(hop > FAR)) return;
-    this.enter('build', BUILD_MS);
+    this.enter('build', BUILD_MS + 1000);
     this.roam.hud.setFadeText?.('');
     this.roam.hud.setFade(1);
   }
 
-  // ... and all of it is built.
+  /** Whether what is built will do, with something still missing: `near` says that it is far away. */
+  enough(near) { return this.building && performance.now() - this.since > (near ? FULL_MS : BUILD_MS); }
+
+  // ... and it is built.
   built() {
     if (!this.dark) return;
     this.enter('settle', SETTLE_MS);
     this.roam.systems?.arrived();
   }
 
-  enter(phase, ms) { this.phase = phase; this.until = performance.now() + ms; }
+  enter(phase, ms) { this.phase = phase; this.since = performance.now(); this.until = this.since + ms; }
 
   /** Resolves when the city around [x, z], where the player is already, can be looked at. */
   async to(x, z) {

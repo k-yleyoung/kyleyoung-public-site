@@ -451,6 +451,9 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
     return queue.length - nextChunk;
   }
 
+  /** How far away the next chunk is that is in range and not built. */
+  const nearest = () => (queue[nextChunk]?.needed ? queue[nextChunk].priority : Infinity);
+
   function photosPending(x, z, radius) {
     return tiles.some((t) => dist(t, x, z) <= radius && t.state === 'loading');
   }
@@ -473,7 +476,7 @@ export function createGround(world, tex, quality, { dataUrl, renderer, maxLoads 
   }
 
   return {
-    group, tiles, grid, update, lookAhead, build, photosPending, reloadPhotos, dispose, uniforms,
+    group, tiles, grid, update, lookAhead, build, nearest, photosPending, reloadPhotos, dispose, uniforms,
     sideSceneryHeight: sideScenery.heightAt,
     stats: () => ({ tilesLoaded: loaded, tilesLoading: loading }),
     tileAt: (x, z) => tiles.find((t) => x >= t.x0 && x < t.x1 && z >= t.z0 && z < t.z1) ?? null,

@@ -485,6 +485,25 @@ test('crossing a town at speed: every building is there in every frame, once', a
       assert.equal(view.stats().pending, 0, 'nothing is left to appear in the light');
       await arrival.to(-150, -150);
       assert.deepEqual(fades, [1], 'a short hop stays in the light');
+
+      // So much to do that it takes too long: the light comes back with what is near, and all of that is up.
+      page.dispatchEvent(new Event('webglcontextrestored'));
+      up = new WeakSet();
+      let t = now.call(performance), left = null;
+      performance.now = () => t += 1.5;
+      const settled = arrival.built;
+      arrival.built = function () { left = view.stats().pending; settled.call(this); };
+      there = false;
+      void arrival.to(185, 185).then(() => { there = true; });
+      while (!there) {
+        await new Promise(resolve => setTimeout(resolve, 1));
+        if (!there && !arrival.building) frame(185, 185);
+      }
+      assert.ok(left > 0, `${left} pieces left`);
+      const shown = check('back in the light');
+      for (let i = 0; i < 900 && view.stats().pending; i++) frame(185, 185);
+      assert.equal(view.stats().pending, 0);
+      assert.ok(shown > 4 && shown === check('later'), 'no block nearby comes after the light');
     } finally { performance.now = now; }
   } finally {
     view?.dispose();

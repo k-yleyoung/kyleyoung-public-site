@@ -49,7 +49,12 @@ test('a short hop stays in the light, and so does one that takes too long', asyn
   const { r } = game(), now = performance.now;
   const slow = r.arrival.to(900, 0);
   try {
-    performance.now = () => now.call(performance) + 3000;
+    assert.ok(!r.arrival.enough(true) && !r.arrival.enough(false), 'all of it, while that takes no longer than a moment');
+    performance.now = () => now.call(performance) + 2000;
+    assert.ok(r.arrival.enough(true) && !r.arrival.enough(false) && r.arrival.dark, 'then what is near has to be there');
+    performance.now = () => now.call(performance) + 5500;
+    assert.ok(r.arrival.enough(false), 'and after five seconds nothing has to');
+    performance.now = () => now.call(performance) + 6100;
     assert.ok(!r.arrival.building && !r.arrival.dark, 'the screen is never dark for longer than it takes to look broken');
     r.arrival.begin(900);
     assert.equal(r.arrival.dark, false, 'and does not go dark again');
