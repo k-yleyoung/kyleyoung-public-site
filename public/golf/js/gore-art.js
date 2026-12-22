@@ -472,6 +472,7 @@ export function goreMaterial({ map, atlas = true, roughness = .62, wet = .14, nu
   });
   const tile = atlas ? '0.5' : '1.0', film = gloss > 0;
   const dials = { value: new THREE.Vector4(nudge, wet, gloss, clot ? 1 : 0) };
+  material.userData.dials = dials.value;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGoreDials = dials;
     shader.vertexShader = 'uniform vec4 uGoreDials; // nudge, wet, gloss, clotting on\nattribute vec4 goreInfo;\nvarying vec2 vGore;\nvarying vec2 vGoreUv;\n' + (film ? 'varying float vGoreClot;\n' : '') + shader.vertexShader
