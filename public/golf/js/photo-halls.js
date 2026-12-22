@@ -108,6 +108,9 @@ export function whitePlant() {
   for (const u of [21.3, 30, 43.8]) pipe(near, s, u, 9.3, '#c3c5c0'); for (const u of [11.8, 17.3, 29.6, 37.2, 39.9]) near.box(s, u, 6.7, .45, .3, .4, .4, '#70757a', 'METAL', { bottom: true });
   const dock = leanTo(low, low.faces.s, .1, 16.7, 10.9, 5, 4.3, white, '#dcddd8'); near.quad(dock, 6, 1, 3, 2.8, .06, '#c6c8c4', 'SECTIONAL_GARAGE').quad(dock, 11, 1, 3, 2.8, .06, '#c6c8c4', 'SECTIONAL_GARAGE');
   for (const u of [22, 38, 54, 70]) pipe(low.near, low.faces.s, u, 7, '#c3c5c0');
+  // Two rust-red containers by the loading door (in the photo and the 2024 aerial alike) and the units on both roofs.
+  for (const [u, c] of [[6.4, '#a8584a'], [22.2, '#a04f42']]) for (const g of [near, far]) g.box(s, u, 0, 6.1, 2.6, 5, 2.4, c, g === near ? 'ROLL_UP' : 'METAL', { back: true });
+  const top = low.faces.s; for (const [u, d, w] of [[13, -20, 4], [31, -18, 4], [31, 3, 4], [49, 21, 4]]) if (d < 0) low.near.box(top, u, 7.6, w, 1.5, d, 2.6, '#c6c1b6', 'METAL', { back: true });
   return site([1660, 3683.5], big, low);
 }
 
