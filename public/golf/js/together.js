@@ -1,5 +1,5 @@
 // Things players of the shared city do together, on top of roam-net.js: who joined and left, horns, emotes, riding
-// in each other's cars (ride-along.js), street races (street-race.js), a crew's shared mark, and meeting up.
+// in each other's cars (ride-along.js), street races (street-race.js, also alone against rivals), a crew's shared mark, and meeting up.
 // Everything goes as {k: 'tg'} live events, checked by together-wire.js. A player whose game is older never says
 // 'hi', so nothing here is offered to them, and they ignore what they are sent.
 import { cleanTogether, EMOTES, PAY_MAX, TOGETHER } from './together-wire.js';
@@ -122,7 +122,7 @@ export class Together {
 
   tick(dt) {
     const { net } = this, now = this.now;
-    if (!net.online) return;
+    if (!net.online) { this.race.tick(dt); return; } // a race against rivals needs nobody else
     if (now >= this.helloAt) this.hello();
     this.ride.tell();
     this.race.tick(dt);

@@ -2,8 +2,9 @@
 // trains) on the real city in plain Node, without a browser. A busy downtown minute with a police chase, fixed random
 // seed and fixed clock, so two versions of the code can be compared step by step.
 //
-//   node tools/golf/sim-bench.mjs [root] [--scene walk|chase|players] [--seconds 60] [--trace file] [--times file] [--profile] [--shapes]
+//   node tools/golf/sim-bench.mjs [root] [--scene walk|chase|players|race] [--seconds 60] [--trace file] [--times file] [--profile] [--shapes]
 //
+// The race scene is the chase with seven rivals (race-field.js) racing round the same streets: compare it with chase.
 // root is a checkout or an unpacked `git archive` with public/golf/{js,vendor,data2} and tests/golf/three-*.mjs.
 // Prints CPU and elapsed milliseconds per step (average, median, slowest 1 %, slowest) as one JSON line. --trace writes
 // every car, person, police car and vehicle position each half second: equal files mean equal behaviour. --times writes
@@ -131,6 +132,22 @@ if (scene === 'players') {
       }
     },
   };
+}
+
+// Seven rivals on the course round the square; whoever finishes starts again, so all seven race for the whole run.
+if (scene === 'race') {
+  const { RaceField, holdOf } = await js('race-field.js'), { raceLine, rivalCast } = await js('race-rivals.js'), { gridSlots } = await js('street-race.js');
+  const { plan } = roam.circuits.get('square-after-dark'), gate = plan.gates[0], line = raceLine(plan, holdOf(world)), field = new RaceField(roam);
+  const places = gridSlots(world, roam.env, gate, 7).map(([x, z], n) => [x, z, n]), heading = Math.atan2(gate.forward[0], -gate.forward[1]);
+  let race = 0;
+  const open = () => field.open('p1-bench' + race, line, rivalCast('p1-bench' + race++, places.length, VEHICLES.car), places, heading);
+  open();
+  roam.together = standIn({ struck: null, view: null, race: { field, racing: false, hold() {} } });
+  roam.on('tick', (dt) => {
+    field.step(dt, { go: true, lead: () => 0 });
+    for (const { rival } of field.own.drivers) if (rival.time === null && rival.s >= line.finish) rival.time = 1;
+    if (field.own.drivers.every(({ rival }) => rival.time !== null || rival.out)) { field.clear(); open(); }
+  });
 }
 
 let goal = 1, still = 0, from = [0, 0];

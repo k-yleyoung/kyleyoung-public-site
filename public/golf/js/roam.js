@@ -2630,7 +2630,7 @@ export class Roam {
       this.touch?.release();
       this.neighbor.cancel();
       this.hud.showPause({ comfort:this.comfort, favorites:this.neighbor.favorites(this), sky:this.sky, quality: graphicsQuality(this.tier), sound: this.game.settings?.sound !== false, jobActive: this.teeFavor?.active,
-        radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, device: this.device, position: this.focusXZ(),
+        radio: this.town?.radioCar(), streetJobs: this.streetJobs?.available, circuit: this.circuit, racing: this.together?.race.racing, device: this.device, position: this.focusXZ(),
         heading: this.myVehicle()?.heading ?? this.player.heading,
         job: this.streetJobs?.objective() ?? this.circuitObjective() ?? this.town?.objective() ?? this.firstTeeObjective(),
         name: this.player.name, online: this.net?.online ? this.net.remotes().length + 1 : 0 });
@@ -2696,6 +2696,7 @@ export class Roam {
     this.net?.context(ctx); // other players (roam-net.js)
     if (authoritative) this.ems?.context(ctx); // ems-system.js: ambulances and the cab, sirens that clear the road
     if (authoritative) this.blaze?.context?.(ctx); // fire-system.js: fire engines, sirens that clear the road
+    if (authoritative) this.together?.race.field.context(ctx); // race-field.js: rivals in a street race
     return ctx;
   }
 

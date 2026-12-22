@@ -83,15 +83,18 @@ const P = [0, 0, 0], Q = [0, 0, 0], R = [0, 0, 0];
 /**
  * Controls to follow a path at a safe speed.
  * @param {object} v a vehicle.js vehicle ({kind, x, z, heading, speed})
- * @param {{pts:Array<[number, number]>, cum?:number[]}} path the line to drive, in order
- * @param {{s?:number, speed?:number, wetness?:number, margin?:number, stop?:boolean, out?:object}} [opts]
+ * @param {{pts:Array<[number, number]>, cum?:number[], step?:number, bends?:ArrayLike<number>, hold?:ArrayLike<number>}} path
+ *   the line to drive, in order. A line driven by many cars can bring its bends worked out beforehand (race-rivals.js):
+ *   every `step` metres how sharply it turns (1/m) and what share of the pavement's grip the ground there has
+ * @param {{s?:number, speed?:number, wetness?:number, margin?:number, brakeUse?:number, side?:number, stop?:boolean, out?:object}} [opts]
  *   s: progress along the path from the last call (the search starts there, so loops and crossings are followed in
- *   order); speed: a cap (m/s); margin: share of grip used in bends; stop: come to rest at the end (default true);
- *   out: an object to reuse
+ *   order); speed: a cap (m/s); margin: share of grip used in bends; brakeUse: share of the brakes used; side: metres to
+ *   the right of the line to drive; stop: come to rest at the end (default true); out: an object to reuse
  * @returns {{throttle:number, brake:number, steer:number, handbrake:boolean, s:number, target:number, left:number}}
  *   inputs for vehicleStep, with the progress `s` to pass back next time, the target speed and the distance left
  */
-export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = PILOT.margin, stop = true, out = {} } = {}) {
+export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = PILOT.margin,
+  brakeUse = PILOT.brakeUse, side = 0, stop = true, out = {} } = {}) {
   const pts = path.pts;
   const cum = cumOf(path);
   const total = cum[cum.length - 1];
@@ -104,6 +107,7 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   // Steering: pure pursuit to a point ahead, with the wheel angle the tyres need at this speed (understeer).
   const ld = Math.min(PILOT.lookMax, PILOT.lookMin + PILOT.lookTime * vel);
   along(pts, cum, progress + ld, P);
+  if (side) { P[0] += Math.cos(P[2]) * side; P[1] += Math.sin(P[2]) * side; }
   const dx = P[0] - v.x, dz = P[1] - v.z;
   const dist = Math.max(1, Math.hypot(dx, dz));
   const alpha = wrap(Math.atan2(dx, -dz) - v.heading);
@@ -112,11 +116,18 @@ export function pilot(v, path, { s = 0, speed = Infinity, wetness = 0, margin = 
   const steer = Math.max(-1, Math.min(1, wheel / steerLimit(spec, vel, 1, ch)));
 
   // Speed: what the bends ahead allow, braked for in good time, and a stop at the end.
+  const { step, bends, hold } = path;
   const grip = margin * gripOf(v.kind, wetness);
-  const brake = PILOT.brakeUse * spec.brake * (1 - PILOT.wet * clamp01(wetness));
+  const brake = brakeUse * spec.brake * (1 - PILOT.wet * clamp01(wetness)) * (hold ? hold[Math.min(hold.length - 1, Math.round(progress / step))] : 1);
   let target = Math.min(speed, spec.topSpeed ?? Infinity);
   const horizon = (vel * vel) / (2 * brake) + 25;
-  for (let d = 0; d <= horizon && progress + d < total; d += 4) {
+  if (bends) {
+    let most = target * target;
+    for (let i = Math.ceil(progress / step), d = i * step - progress; d <= horizon && i < bends.length; i++, d += step) {
+      if (bends[i] >= 1e-3) most = Math.min(most, grip * (hold ? hold[i] : 1) / bends[i] + 2 * brake * d);
+    }
+    target = Math.sqrt(most);
+  } else for (let d = 0; d <= horizon && progress + d < total; d += 4) {
     along(pts, cum, progress + d - 5, Q);
     along(pts, cum, progress + d + 5, R);
     const k = Math.abs(wrap(R[2] - Q[2])) / 10;

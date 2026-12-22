@@ -12,6 +12,7 @@ const SEAT = /^p\d{1,2}$/;
 const VEHICLE = /^(?:(?:park|cart|heli|traffic):\d{1,9}|garage:p[1-9]\d?:[0-3]|exotic:[a-z0-9]{1,16})$/;
 const RACE = /^p\d{1,2}-[a-z0-9]{1,8}$/;
 const COURSE = /^[a-z0-9-]{1,40}$/;
+const RIVALS = 7; // race-rivals.js RIVALS.max
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
 /** Whether a car can carry somebody besides its driver: every seat but the first. */
@@ -41,6 +42,10 @@ export function cleanTogether(msg) {
   }
 }
 
+/** One rival's car (race-field.js rows): slot and kind, colour, dm east, dm south, rad/100, dm/s, next gate, ms or -1. */
+const rivalRow = (p) => Array.isArray(p) && p.length === 8 && int(p[0], 0, 15_999) && int(p[1], 0, 0xffffff) && int(p[2], -200_000, 200_000)
+  && int(p[3], -200_000, 200_000) && int(p[4], -315, 315) && int(p[5], -200, 900) && int(p[6], 0, 99) && int(p[7], -1, 3_600_000);
+
 function cleanRace(msg, to) {
   if (typeof msg.id !== 'string' || !RACE.test(msg.id)) return null;
   const base = { a: 'race', to, r: msg.r, id: msg.id };
@@ -49,8 +54,9 @@ function cleanRace(msg, to) {
   if (msg.r === 'go') {
     const g = msg.g;
     return typeof msg.c === 'string' && COURSE.test(msg.c) && Array.isArray(g) && g.length >= 2 && g.length <= RACE_MAX && g.every((id) => SEAT.test(id))
-      && new Set(g).size === g.length ? { ...base, c: msg.c, g: g.slice() } : null;
+      && new Set(g).size === g.length ? { ...base, c: msg.c, g: g.slice(), f: int(msg.f, 1, RIVALS) ? msg.f : 0 } : null;
   }
+  if (msg.r === 'ai') return Array.isArray(msg.p) && msg.p.length <= RIVALS && msg.p.every(rivalRow) ? { ...base, p: msg.p.map((row) => row.slice()) } : null;
   if (msg.r === 'at') return int(msg.n, 0, 99) && int(msg.ms, 0, 3600000) ? { ...base, n: msg.n, ms: msg.ms } : null; // `t` is the frame's own type
   if (msg.r === 'fin') return int(msg.ms, 1000, 3600000) ? { ...base, ms: msg.ms } : null;
   return null;

@@ -658,7 +658,7 @@ export class RoamHud {
     else this.shopControl(0);
   }
 
-  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, device, position, heading, job, name = '', online = 0 }) {
+  showPause({ comfort=COMFORT_DEFAULTS, favorites, sky, quality, sound = true, jobActive = false, radio = false, streetJobs = false, circuit, racing = false, device, position, heading, job, name = '', online = 0 }) {
     // The title and the player's card at the top, six tabs, a tabbed left column and a north-up map that stays
     // on the right, with the keys of the device in use at the bottom.
     const player = String(name || 'Guest'), players = online > 0 ? (online === 1 ? 'Just you' : online + ' online') : 'Connecting';
@@ -679,9 +679,9 @@ export class RoamHud {
         h('button', { class:'btn', type:'button', text:'City Line', onclick:() => this.emit('city-line') }),
         streetJobs ? h('button', { class: 'btn', type: 'button', text: 'Street jobs', onclick: () => this.emit('street-jobs') }) : null,
         h('button', { class: 'btn', type: 'button', text: 'Town guide & jobs', onclick: () => this.emit('town-guide') }),
-        circuit?.phase === 'running' ? h('button', { class: 'btn', type: 'button', text: 'Restart time trial',
+        circuit?.phase === 'running' && !racing ? h('button', { class: 'btn', type: 'button', text: 'Restart time trial',
           onclick: () => this.emit('restart-circuit') }) : null,
-        circuit ? h('button', { class: 'btn', type: 'button', text: circuit.active ? 'Cancel time trial' : circuit.plan.name,
+        circuit ? h('button', { class: 'btn', type: 'button', text: circuit.active ? (racing ? 'Leave the race' : 'Cancel time trial') : circuit.plan.name,
           onclick: () => this.emit('circuit') }) : null,
         radio ? h('button', { class: 'btn', type: 'button', text: 'Car radio', onclick: () => this.emit('car-radio') }) : null);
     const selected = { ...comfort };

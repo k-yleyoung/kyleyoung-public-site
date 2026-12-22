@@ -359,6 +359,94 @@ test('a race runs from the invitation to places and a rematch', async () => {
   assert.equal(a.t.race.state.again, true);
 });
 
+/** A course with an entry, so rivals come: 700 m of straight road with a gate in the middle. */
+const PAID = { ...PLAN, id: 'paid', name: 'Paid', entry: 20, law: 1, distance: 700, route: [[0, 0], [700, 0]], after: [[700, 0], [900, 0]],
+  gates: [0, 350, 700].map((x) => ({ ...PLAN.gates[0], pos: [x, 0], approach: [x - 14, 0] })) };
+function paid(g, cash = 100) {
+  Object.assign(g.roam.world, { solidAt: () => null, surfaceAt: () => SURFACE.ROAD, safeZoneAt: () => null, treesNear: () => [], trees: [] });
+  g.roam.circuits.set(PAID.id, new CircuitTrial(PAID, () => null));
+  g.roam.wallet.cash = cash;
+  g.roam.wallet.spend = async (n) => { if (g.roam.wallet.cash < n) return 'unaffordable'; g.roam.wallet.cash -= n; return 'paid'; };
+  g.calls = [];
+  g.roam.chase = { reportCrime: (...args) => { g.calls.push(args); return { status: 'called' }; } };
+}
+
+test('alone in the city: a race for money against rivals, with the entry, the places and the prize', async () => {
+  const clock = { t: 100 }, g = city('p1', clock);
+  g.net.online = false;
+  g.net.me = null;
+  const t = new Together(g.roam, g.net), { race } = t;
+  paid(g, 15);
+  car('park:1', null, g);
+  const step = (dt = 1 / 30, n = 1) => { for (let k = 0; k < n; k++) { clock.t += dt; g.roam.time += dt; g.roam.emit('tick', dt); } };
+  assert.match(race.enter(PAID.id), /\$20/, 'cannot pay');
+  assert.match(race.enter(PLAN.id), /can’t start/, 'no rivals on a course without an entry');
+  g.roam.wallet.cash = 100;
+  assert.equal(race.enter(PAID.id), '');
+  assert.equal([...g.roam.vehicles.values()].filter((v) => v.driver === 'rival').length, 5, 'they are on the grid when the player gets there');
+  await new Promise((done) => setTimeout(done, 700));
+  assert.equal(g.roam.wallet.cash, 80);
+  assert.equal(race.phase, 'count');
+  assert.equal(race.state.racers.size, 6);
+  const held = [...g.roam.vehicles.values()].map((v) => v.x);
+  step(1 / 30, 100);
+  assert.deepEqual([...g.roam.vehicles.values()].map((v) => Math.round(v.x)), held.map(Math.round), 'nobody moves before GO');
+  step(1 / 30, 60);
+  assert.equal(race.phase, 'run');
+  g.roam.paused = true;
+  const { time } = g.roam, xs = [...g.roam.vehicles.values()].map((v) => v.x);
+  clock.t += 30; g.roam.emit('tick', 1 / 30);
+  assert.deepEqual([...g.roam.vehicles.values()].map((v) => v.x), xs, 'a pause stops the race');
+  assert.equal(g.roam.time, time);
+  g.roam.paused = false;
+  // The player drives a steady 36 m/s, faster than anybody gets there from a standing start.
+  const mine = g.roam.myVehicle();
+  const drive = () => { mine.x += 36 / 30; Object.assign(mine, { speed: 36, heading: Math.PI / 2 }); Object.assign(g.roam.player, { x: mine.x, z: mine.z }); g.roam.circuit.step(1 / 30, mine); step(); };
+  let guard = 0;
+  while (race.phase === 'run' && guard++ < 1200) drive();
+  assert.equal(race.phase, 'done');
+  assert.equal(race.place, 1);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(race.state.prize, { place: 1, cash: 60 });
+  assert.equal(g.roam.wallet.cash, 140);
+  assert.ok(g.calls.length <= 1, 'one call at most');
+  step(1 / 30, 900);
+  assert.ok(race.state === null || race.order.filter((q) => q.ai).every((q) => q.time > 0), 'the others come in after');
+  race.leave();
+  Object.assign(g.roam.player, { x: -4000 });
+  step(1 / 10, 200);
+  assert.equal([...g.roam.vehicles.values()].filter((v) => v.driver === 'rival').length, 0, 'and are gone');
+});
+
+test('two players and rivals: one game drives them, the other sees the same cars and places', async () => {
+  const { a, b, step } = pair();
+  for (const g of [a, b]) paid(g);
+  b.roam.wallet.cash = 5; // cannot pay: races for the place only
+  for (const [g, id] of [[a, 'park:1'], [b, 'park:2']]) car(id, g.me, g);
+  a.t.race.propose(PAID.id);
+  b.t.race.join();
+  assert.equal(a.t.race.start(), true);
+  await new Promise((done) => setTimeout(done, 700));
+  assert.equal(a.t.race.state.racers.size, 7);
+  assert.deepEqual([...b.t.race.state.racers.values()].map((q) => q.name).slice(2), [...a.t.race.state.racers.values()].map((q) => q.name).slice(2), 'the same names');
+  assert.deepEqual([a.roam.wallet.cash, b.roam.wallet.cash], [80, 5]);
+  for (let n = 0; n < 9 * 30; n++) step(1 / 30);
+  assert.equal(b.t.race.phase, 'run');
+  // The two humans leave the road, in both games.
+  for (const g of [a, b]) for (const id of ['park:1', 'park:2']) { const v = g.roam.vehicles.get(id); if (v) v.z = 60; }
+  for (let n = 0; n < 6 * 30; n++) step(1 / 30);
+  const rivals = (g) => [...g.roam.vehicles.values()].filter((v) => v.driver === 'rival');
+  assert.equal(rivals(b).length, 5);
+  for (const v of rivals(a)) {
+    const seen = b.roam.vehicles.get(v.id);
+    assert.ok(v.x > 20 && Math.hypot(seen.x - v.x, seen.z - v.z) < 3, 'the same place: ' + [v.x, seen.x]);
+  }
+  a.t.race.leave(); // the one who started it goes: the rivals still finish for the other
+  for (let n = 0; n < 60 * 30; n++) step(1 / 30);
+  const came = [...b.t.race.state.racers.values()].filter((q) => q.ai);
+  assert.ok(came.every((q) => q.time > 0 || q.out), 'all in: ' + came.map((q) => q.time));
+});
+
 test('a race goes on without someone who leaves, and jobs and police keep a player out', () => {
   const { a, b } = pair();
   b.roam.heatState.level = 1;
@@ -394,10 +482,10 @@ test('a friend’s link stands the newcomer near that friend, and says so when t
 test('every course has room on the road behind its start for a full race', async () => {
   const world = await loadCityWorld(new URL('../../public/golf/data2/', import.meta.url).href, null, async (url) => new Response(await readFile(new URL(url))));
   const env = worldEnv(world), plans = cityCircuitPlans(world);
-  assert.equal(plans.length, 3);
+  assert.equal(plans.length, 8);
   for (const plan of plans) {
     const slots = gridSlots(world, env, plan.gates[0], 8), gate = plan.gates[0];
-    assert.ok(slots.length >= 4, plan.name + ' has ' + slots.length);
+    assert.ok(slots.length >= 6, plan.name + ' has ' + slots.length);
     for (const [x, z] of slots) assert.ok((x - gate.pos[0]) * gate.forward[0] + (z - gate.pos[1]) * gate.forward[1] <= -6.9, 'behind the line');
     for (let i = 0; i < slots.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(slots[i][0] - slots[j][0], slots[i][1] - slots[j][1]) > 2.8);
   }

@@ -61,7 +61,7 @@ export const DAILY = Object.freeze({
     { id: 'clean', title: 'Earn three stars on a fare', need: 1, reward: 45, count: (c) => c.clean, where: { fare: true },
       hint: 'Arrive on time with the rider or the cargo in good shape.' },
     { id: 'lap', title: 'Finish a time trial', need: 1, reward: 50, count: (c) => c.laps, where: { place: 'circuit' },
-      hint: 'Any of the three street circuits, inside bronze time.' },
+      hint: 'Any of the street circuits, inside bronze time.' },
   ]),
   town: Object.freeze([
     { id: 'job', title: 'Finish a town job', need: 1, reward: 50, count: (c) => c.jobs, where: { job: true },
