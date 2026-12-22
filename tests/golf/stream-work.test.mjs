@@ -208,3 +208,89 @@ test('paving comes out the same in slices, and a shape that keeps splitting ends
   finish(pavementSteps(rough, cliff, { material: 'asphalt', poly: [[-190, -190], [190, -190], [190, 190], [-190, 190]] }));
   assert.ok(rough.idx.length / 3 <= 250000);
 });
+
+test('crossing a town at speed: every building is there in every frame, once', async () => {
+  // Enough of a browser for the textures; nothing looks at the pictures.
+  const canvas = () => {
+    const c = { width: 300, height: 150, style: {}, addEventListener() {} };
+    const context = new Proxy({
+      canvas: c,
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      measureText: text => ({ width: text.length * 20 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    }, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => (o[k] = v, true) });
+    c.getContext = () => context;
+    return c;
+  };
+  const load = THREE.TextureLoader.prototype.load, before = globalThis.document;
+  globalThis.document = { createElement: canvas, createElementNS: canvas };
+  THREE.TextureLoader.prototype.load = (url, done) => {
+    const texture = new THREE.Texture(Object.assign(canvas(), { width: 64, height: 64 }));
+    setTimeout(() => done?.(texture), 1);
+    return texture;
+  };
+  const { createWorldView } = await import('../../public/golf/js/worldview.js');
+  const buildings = [];
+  for (let x = -180; x <= 170; x += 25) for (let z = -180; z <= 170; z += 25) {
+    buildings.push({ id: buildings.length + 1, kind: 'house', height: 4, ridge: 6, roof: 'gable', poly: [[x, z], [x + 9, z], [x + 9, z + 12], [x, z + 12]] });
+  }
+  const trees = new Float32Array(buildings.flatMap(({ poly: [[x, z]] }) => [x - 5, z - 5, 9, 3, 0]));
+  const world = makeWorld({ buildings, trees }), scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 7000);
+  const renderer = { initTexture() {}, capabilities: { getMaxAnisotropy: () => 1 } };
+  let view = null;
+  try {
+    view = await createWorldView({ world, scene, renderer, camera, quality: 'high', dataUrl: '/d/' });
+    const group = scene.getObjectByName('buildings');
+    const cells = new Set();
+    /** Each block shows either its close version or its part of the distant tile. */
+    const check = when => {
+      const near = new Set(), far = new Map();
+      for (const mesh of group.children) {
+        const [, kind, tile, cell] = /^buildings (near|far) (\d+,\d+),?(\d+)?/.exec(mesh.name) ?? [];
+        if (kind === 'near') cells.add(`${tile},${cell}`);
+        if (!mesh.visible || !mesh.frustumCulled) continue; // hidden, or in its empty first draw
+        if (kind === 'near') near.add(`${tile},${cell}`);
+        if (kind === 'far') far.set(tile, mesh.material.uniforms.uHide.value);
+      }
+      for (const key of cells) {
+        const [col, row, cell] = key.split(','), hidden = far.get(`${col},${row}`);
+        const distant = hidden !== undefined && !(hidden >> cell & 1);
+        assert.notEqual(near.has(key), distant, `${key} ${when}`);
+      }
+      return near.size;
+    };
+    const drawn = new Set();
+    const draw = () => scene.traverseVisible(mesh => {
+      if (!mesh.isMesh || mesh.isInstancedMesh) return;
+      const shown = mesh.name === 'upload feed';
+      for (const attribute of Object.values(mesh.geometry.attributes)) if (!drawn.has(attribute)) { drawn.add(attribute); attribute.onUploadCallback?.(); }
+      if (!shown) { mesh.onBeforeRender(renderer, scene, camera, mesh.geometry, mesh.material); mesh.onAfterRender(renderer, scene, camera, mesh.geometry, mesh.material); }
+    });
+    const frame = (x, z) => {
+      camera.position.set(x, 12, z);
+      camera.updateMatrixWorld();
+      view.update(x, z, 1 / 60);
+      draw();
+    };
+    await view.ready(-190, -190);
+    assert.ok(check('on arrival') > 4);
+    let least = Infinity;
+    for (let i = 0; i <= 500; i++) {
+      const at = -190 + i * 45 / 60;
+      frame(at, at);
+      if (i === 200) assert.equal(view.replaceBuilding(100, null), true);
+      least = Math.min(least, check(`at ${at.toFixed(0)}`));
+    }
+    assert.ok(cells.size > 30 && least > 4);
+    for (let i = 0; i < 400 && view.stats().pending; i++) frame(185, 185);
+    assert.equal(view.stats().pending, 0);
+    check('at rest');
+  } finally {
+    view?.dispose();
+    THREE.TextureLoader.prototype.load = load;
+    globalThis.document = before;
+  }
+});

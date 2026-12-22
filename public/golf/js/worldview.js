@@ -1,5 +1,5 @@
 import { addBatch, batchSteps, streetOrder } from './city-batches.js';
-import { Lead, StreamJob, UploadFeed, finish } from './stream-work.js';
+import { Lead, StreamJob, UploadFeed, finish as atOnce } from './stream-work.js';
 // The rendered world: ground, roads, buildings, trees, water and street furniture, streamed by
 // distance around the point the camera follows.
 //
@@ -580,7 +580,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   // At once, for a building that changed in front of the player (damage, the matching tool).
   function assembleCell(cell) {
-    const [mesh, signs] = finish(assembleSteps(cell));
+    const [mesh, signs] = atOnce(assembleSteps(cell));
     clearCell(cell);
     cell.job.reset();
     cell.mesh = mesh;
@@ -703,6 +703,13 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   let groundPending = 0;
   let last = null;
   let groundFirst = true;
+  // Blocks are built, and handed to the graphics chip, before the player gets in range of them: 2 s ahead.
+  const lead = new Lead(2, 120);
+  function plan(job, priority, needed) {
+    job.priority = priority;
+    job.needed = needed;
+    jobs.push(job);
+  }
   // `up` (viewHeight) makes detail follow the true distance: from a helicopter, doorknobs and kerb
   // furniture below are as far away as those down the block.
   function planStructures(x, z, farLimit = Infinity, up = 0, aheadX = x, aheadZ = z) {
@@ -759,7 +766,6 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       groundPending = terrain.build(deadline, spare);
     }
     groundFirst = !groundFirst;
-    trees.prepare?.(lead.x, lead.z, spare);
     buildMs += performance.now() - start;
     return groundPending + jobs.length - nextJob;
   }
@@ -840,7 +846,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     planStructures(x, z, Infinity, up, lead.x, lead.z);
     updatedAt = performance.now();
     if (lead.jumped) arrivedAt = updatedAt;
-    if (lowEnd) buildGeometry(4, 1.5); else buildGeometry(6, 2.5);
+    const spare = lowEnd ? 1.5 : 2.5;
+    buildGeometry(lowEnd ? 4 : 6, spare);
+    trees.prepare?.(lead.x, lead.z, updatedAt + spare);
     feed.step(updatedAt - arrivedAt < 3000 ? 4 : 1);
     base.update(dt, probe, time);
     trees.update(camera ?? probe, time, 8);
