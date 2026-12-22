@@ -66,6 +66,7 @@ import { CockpitView, cockpitFov } from './cockpit-view.js';
 import { StreetWeatherEffects } from './street-weather-effects.js';
 import { automaticHeadlights, blendStreetWeather, streetWeatherAt, DAY_CYCLE } from './street-weather.js';
 import { buildInterior, disposeInterior } from './interior-view.js';
+import { warmInteriors } from './interior-warmup.js';
 import { CrashEffects } from './crash-effects.js';
 import { HitEffects } from './hit-effects.js';
 import { CombatFx } from './combat-fx.js';
@@ -293,7 +294,7 @@ export class Roam {
     this.vehicles = new Map();
     this.buildVehicles();
     this.doors = this.course.buildings.flatMap((b) => {
-      if (b.closed === true) return [];
+      if (b.closed === true && !b.roomDoor) return [];
       const exit = exteriorAccess(b, this.env);
       if (!exit && !(Array.isArray(b.door) && b.door.length >= 3 && b.door.every(Number.isFinite))) return [];
       const [x, z, outward] = exit ?? exitPoint(b);
@@ -335,6 +336,7 @@ export class Roam {
     this.interiorScene.add(sun);
     this.interiorPeople = new People(10 + SHOP_VISITORS); // + the club's cast and other players (interior-club-people.js, interior-guests.js)
     this.interiorScene.add(this.interiorPeople.group);
+    this.interiorWarmup = warmInteriors(renderer, this.interiorScene, camera, this.interiorPeople); // rooms' programs, behind the loading screen
     this.seatOffsets = Object.fromEntries(Object.keys(VEHICLES).map((k) => [k, vehicleSeatOffsets(k, VEHICLES)]));
     this.hoodMounts = Object.fromEntries(Object.keys(VEHICLES).map((kind) => [kind, vehicleHoodMount(kind, VEHICLES)]));
     this.cockpitMounts = Object.fromEntries(Object.keys(VEHICLES).map(kind => [kind, vehicleCockpitMount(kind, VEHICLES)]));
@@ -2333,7 +2335,7 @@ export class Roam {
     const exit = this.doorById.get(b.id).exit;
     const layout = this.homes?.layoutFor(b) ?? layoutFor(b, (b.id ?? 0) >>> 0); // home-life.js: owned homes
     const env = interiorEnv(layout);
-    const group = buildInterior(layout);
+    const group = buildInterior(layout, { world: this.world, exit, night: this.visibleWeather?.night ?? 0 });
     let counter = null;
     if (layout.kind === 'clubhouse') {
       const room = layout.rooms.find((r) => r.name === 'pro shop');
@@ -2356,7 +2358,7 @@ export class Roam {
     // Look down the checkout row from Grocery instead of into the blank side wall.
     const rows = layout.props.find(q=>q.checkout===3);
     const entryYaw = b.golfClub && counter ? Math.atan2(counter[0]-ex,ez-counter[1])
-      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : eh;
+      : b.venue==='supercenter' && rows ? Math.atan2(rows.x-ex,ez-rows.z-2.58) : layout.look ?? eh;
     Object.assign(this.cam, { yaw: entryYaw, pitch: CAM.interior.pitch, fresh: true });
     this.hud.showNotice(layout.kind === 'clubhouse' ? 'Clubhouse · the pro shop counter books a round' : `Inside · ${core.buildingLabel(b)}`);
     this.emit('enter', { building: b.id, kind: layout.kind });
