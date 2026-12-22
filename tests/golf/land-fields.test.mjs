@@ -227,7 +227,11 @@ test('the airfield is kept mown: no tall grass on its runways, beside its paveme
   assert.ok(tallPlant(ctx, 5030, 2700, 0.3, 0.5, 0.9), 'hay between the runways');
 });
 
-test('a jump to the airfield: nothing is laid out in its own frame, and the mown ground stays mown in all that follow', () => {
+test('a jump to the airfield: nothing is laid out in its own frame, and the mown ground stays mown in all that follow', t => {
+  // A clock of its own, a millisecond on at every look: a busy machine could use up a frame's time before anything
+  // was laid out. Now each frame lays out the same few chunks, and one without a new chunk means all of them are there.
+  let clock = 0;
+  t.mock.method(performance, 'now', () => ++clock);
   const ctx = groundContext(world), tall = createTallGrass(world, ctx, {});
   try {
     tall.update(148, 1500, 1.7);
