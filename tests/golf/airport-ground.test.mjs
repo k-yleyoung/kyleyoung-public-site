@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
 import {
-  APRONS, FAMILY_HANGAR, FAMILY_PLANE, FENCE, HOLDS, RUNWAY, STANDS, TERMINAL_CARS, TURF, runwayFrame, runwayLevel,
+  APRONS, ARP, FAMILY_HANGAR, FAMILY_PLANE, FENCE, HOLDS, RUNWAY, STANDS, TERMINAL_CARS, TURF, runwayFrame, runwayLevel,
 } from '../../public/golf/js/airport-ground-layout.js';
 import {
   area, buildAirportGround, conePlan, fencePlan, holdInscription, inside, lampPlan, onPavement, pavementPlan,
@@ -200,4 +200,46 @@ test('markings are part of the paving draw: a T at every tie-down, lines on the 
   const without = pavingGeometry(() => 236, { tieDowns: [] });
   assert.equal(without.base, base);
   assert.ok(triangles - without.triangles >= TIE_DOWNS.length * 4);
+});
+
+test('on uneven ground every mark lies exactly on its slab and the lawn never comes up through the paving', () => {
+  // Centimetre bumps every 2 m, like the survey's.
+  const bump = (i, j) => (((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) % 7) * 0.01;
+  const ground = (x, z) => {
+    const u = x / 2, v = z / 2, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
+    return 230 + (bump(i, j) * (1 - f) + bump(i + 1, j) * f) * (1 - g) + (bump(i, j + 1) * (1 - f) + bump(i + 1, j + 1) * f) * g;
+  };
+  const { geometry, base } = pavingGeometry(ground, { tieDowns: TIE_DOWNS });
+  const p = geometry.attributes.position, cells = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+  const tri = (i) => [0, 1, 2].map((k) => [p.getX(i + k), p.getY(i + k), p.getZ(i + k)]);
+  for (let i = 0; i < base * 3; i += 3) {
+    const t = tri(i), xs = t.map((q) => q[0] + ARP.x), zs = t.map((q) => q[2] + ARP.z);
+    for (let x = Math.floor(Math.min(...xs) / 4); x <= Math.floor(Math.max(...xs) / 4); x++) {
+      for (let z = Math.floor(Math.min(...zs) / 4); z <= Math.floor(Math.max(...zs) / 4); z++) {
+        const k = `${x},${z}`;
+        if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push(t);
+      }
+    }
+  }
+  const slab = (x, z) => {
+    for (const [a, b, c] of cells.get(key(x + ARP.x, z + ARP.z)) ?? []) {
+      const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+      const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+      if (u > -1e-3 && v > -1e-3 && u + v < 1.001) return a[1] * u + b[1] * v + c[1] * (1 - u - v);
+    }
+    return null;
+  };
+  let seen = 0;
+  for (let i = base * 3; i < p.count; i += 3) {
+    const t = tri(i), x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3, y = slab(x, z);
+    if (y === null) continue;
+    seen++;
+    assert.ok(Math.abs((t[0][1] + t[1][1] + t[2][1]) / 3 - y - 0.009) < 0.002, `mark at ${x.toFixed(1)}, ${z.toFixed(1)}: ${((t[0][1] + t[1][1] + t[2][1]) / 3 - y).toFixed(4)}`);
+  }
+  assert.ok(seen > 0.95 * (p.count / 3 - base), `${seen} marks found their slab`);
+  for (let i = 0; i < base * 3; i += 3) {
+    const t = tri(i), x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3;
+    assert.ok((t[0][1] + t[1][1] + t[2][1]) / 3 > ground(x + ARP.x, z + ARP.z), `ground through the slab at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
 });

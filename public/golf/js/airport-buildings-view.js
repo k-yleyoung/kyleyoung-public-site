@@ -16,14 +16,17 @@ import { hangarInterior } from './airport-buildings-interiors.js';
 import { gear } from './airport-buildings-gear.js';
 import { beyondHaze } from './airport-range.js';
 import { matLightSources } from './mat-lights.js';
+import { WALL_LIGHT_GLSL } from './photo-light.js';
+import { sunDirection } from './terrain.js';
 import { FLEET, aircraft, disposeAircraft } from './airshow-fleet.js';
 import { entranceSign, gateGuard, gazebo, terminal } from './airport-buildings-terminal.js';
 import { beaconHead, beaconTower, fuelSystem, lightPoles, oldTank, rcagCompound, tieDowns, windCone, windSock } from './airport-buildings-fixtures.js';
 
 // Seams, straps and fixtures are under a pixel by here.
-export const NEAR_RANGE = 260;
-const HYSTERESIS = 30;
+export const NEAR_RANGE = 180;
+const HYSTERESIS = 20;
 const FAR_LIMIT = 9000;
+const SMALL_RANGE = 800, POOL_RANGE = 700;
 /** How far away a wet reflection or a pool of light from a lamp still counts (m). */
 const LAMP_RANGE = 170;
 
@@ -250,16 +253,20 @@ export function airportMaterial(uniforms = {}) {
   const night = uniforms.uNight ?? { value: 0 };
   const zenith = uniforms.uZenith ?? { value: new THREE.Color(0x6f9bd8) };
   const horizon = uniforms.uHorizon ?? { value: new THREE.Color(0xc4d6e8) };
+  const cloud = uniforms.uCloud ?? { value: 0 }, twilight = uniforms.uTwilight ?? { value: 0 };
+  const sun = sunDirection();
   material.userData.uNight = night;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = night;
+    shader.uniforms.uCloud = cloud;
+    shader.uniforms.uTwilight = twilight;
     shader.uniforms.uZenith = zenith;
     shader.uniforms.uHorizon = horizon;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_MAIN}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
+      .replace('#include <common>', `#include <common>\n${FRAG_PARS}\nuniform float uCloud, uTwilight;\n${WALL_LIGHT_GLSL}`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  airSurface();')
       .replace('#include <color_fragment>', `#include <color_fragment>
   diffuseColor.rgb *= airTone;
@@ -278,6 +285,12 @@ export function airportMaterial(uniforms = {}) {
     reflectedLight.directDiffuse = vec3(0.0);
     reflectedLight.directSpecular = vec3(0.0);
     reflectedLight.indirectDiffuse *= -vAirMeta.y;
+  } else {
+    // The town's own balance between sunny and shaded walls (photo-light.js), as buildingMaterial has it.
+    vec3 airN = normalize(vAirNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+    vec3 airWall = photoWall(airN, dot(airN, vec3(${sun.toArray().map((v) => v.toFixed(5)).join(', ')})), 1.0, (1.0 - uCloud) * (1.0 - uNight) * (1.0 - uTwilight));
+    reflectedLight.directDiffuse *= airWall;
+    reflectedLight.indirectDiffuse *= airWall;
   }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   totalEmissiveRadiance += vAirGlow.rgb * (vAirMeta.y < 0.0 ? airTone : 1.0) * mix(vAirGlow.a, 1.0, uNight);
@@ -492,6 +505,11 @@ export function buildAirportBuildings(world, options = {}) {
   const glowTex = radialTexture(64, 1.5);
   disposables.push(material, glowTex);
 
+  // The far versions one by one, for the clusters left behind while another is near, and all in one draw for the rest
+  // of the time: from the runway, the highway and the air.
+  const parts = new THREE.Group(), whole = new Geo(), spots = [];
+  parts.name = 'airport-far-parts';
+  group.add(parts);
   for (const c of CLUSTERS) {
     const near = buildCluster(c, 'near', heightAt);
     const far = buildCluster(c, 'far', heightAt);
@@ -521,13 +539,14 @@ export function buildAirportBuildings(world, options = {}) {
     detail.add(nearMesh, ...rooms.map((r) => r.mesh));
     const signs = signMesh(near.geo.signs);
     if (signs) { detail.add(signs); disposables.push(signs.geometry, signs.material, signs.material.map); }
-    const pools = poolMesh(near.geo.pools, glowTex, heightAt);
-    if (pools) { detail.add(pools); disposables.push(pools.geometry, pools.material); }
+    spots.push(...near.geo.pools);
     disposables.push(nearMesh.geometry, farMesh.geometry);
-    group.add(detail, farMesh);
+    group.add(detail);
+    parts.add(farMesh);
+    whole.append(far.geo);
     farMesh.visible = false;
     triangles += near.geo.triangles;
-    clusters.push({ id: c.id, at: c.at, detail, far: farMesh, pools, rooms, y: farMesh.geometry.boundingSphere.center.y, reach: farMesh.geometry.boundingSphere.radius,
+    clusters.push({ id: c.id, at: c.at, detail, far: farMesh, rooms, y: farMesh.geometry.boundingSphere.center.y, reach: farMesh.geometry.boundingSphere.radius,
       near: true, nearTriangles: near.geo.triangles, farTriangles: far.geo.triangles });
 
     if (near.beaconY !== null) {
@@ -556,6 +575,21 @@ export function buildAirportBuildings(world, options = {}) {
       disposables.push(mesh.geometry);
       sock = { mesh, yaw: 0, droop: 0.6, phase: 0 };
     }
+  }
+
+  const all = new THREE.Mesh(geometryOf(whole), material);
+  all.name = 'airport-far';
+  all.matrixAutoUpdate = false;
+  all.visible = false;
+  disposables.push(all.geometry);
+  group.add(all);
+  const field = all.geometry.boundingSphere;
+  // Every pool of lamplight on the field, one draw after dark and none by day.
+  const pools = poolMesh(spots, glowTex, heightAt);
+  if (pools) {
+    pools.visible = false;
+    group.add(pools);
+    disposables.push(pools.geometry, pools.material);
   }
 
   // N5807R at home: the air-show fleet's parked 172G model, nose out at the surveyed spot in bay 2 of the row hangar. It is
@@ -605,6 +639,7 @@ export function buildAirportBuildings(world, options = {}) {
     wind[1] = z;
   }
   function update(dt = 0, camera = null, time = 0) {
+    if (!active) return;
     if (windRef) { wind[0] = windRef[0]; wind[1] = windRef[1]; }
     const cam = camera?.position;
     const n = night.value ?? 0;
@@ -618,6 +653,7 @@ export function buildAirportBuildings(world, options = {}) {
       bayLamp.value = 0.06 + 0.42 * n;
       familyPlane.update(time, 0, n, true);
     }
+    let near = 0;
     for (const c of clusters) {
       if (cam) {
         const d = Math.hypot(cam.x - c.at[0], cam.z - c.at[1]);
@@ -627,10 +663,18 @@ export function buildAirportBuildings(world, options = {}) {
         c.far.visible = !c.near && d < FAR_LIMIT && !beyondHaze(cam, c.at[0], c.y, c.at[1], c.reach, density, false);
         for (const r of c.rooms) r.mesh.visible = (cam.x - r.back[0]) * r.out[0] + (cam.z - r.back[1]) * r.out[1] > 0;
       }
-      if (c.pools) {
-        c.pools.material.opacity = poolOpacity;
-        c.pools.visible = poolOpacity > 0.01;
-      }
+      if (cam && c.near) near++;
+    }
+    if (pools) {
+      pools.material.opacity = poolOpacity;
+      pools.visible = poolOpacity > 0.01 && (!cam || Math.hypot(cam.x - field.center.x, cam.z - field.center.z) < field.radius + POOL_RANGE);
+    }
+    if (cam) {
+      parts.visible = near > 0;
+      all.visible = !near && !beyondHaze(cam, field.center.x, field.center.y, field.center.z, field.radius, density, false);
+      // The beacon's head and the wind cone are a pixel or two across by SMALL_RANGE; the flash carries on its own.
+      if (beacon) beacon.head.visible = Math.hypot(cam.x - BEACON.at[0], cam.z - BEACON.at[1]) < SMALL_RANGE;
+      if (sock) sock.mesh.visible = Math.hypot(cam.x - WIND_CONE.at[0], cam.z - WIND_CONE.at[1]) < SMALL_RANGE;
     }
     if (beacon) {
       // Rotating beacon: dusk to dawn, 12 rpm, two lenses 180 deg apart -> 24 alternating white/green flashes a minute.

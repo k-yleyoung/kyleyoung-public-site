@@ -394,14 +394,13 @@ export const FITTINGS = {
 
 /**
  * Gear standing about the field: [what, x, z, bearing its front faces, cluster, width, depth, height, solid]. The propane tank,
- * trailers, cistern lid, bin, tug and cabinets are on the 0.15 m orthophoto; the small gear is placed where a field like
+ * trailers, cistern lid, bin, tug and cabinets are on the 0.15 m orthophoto, the red tractor by the old tank on AP43197; the small gear is placed where a field like
  * this keeps it. airport-buildings-gear.js draws each in its box; the solid ones block it.
  */
 export const GEAR = [
   ['propane', 5206.5, 3491.9, 90, 'south', 1.1, 4.9, 1.4, true],
   ['flatbed', 5174.8, 3458.3, 268, 'south', 2.3, 7.2, 1.0, true],
   ['well', 5223.9, 3516.8, 0, 'south', 1.8, 1.8, 0.45, true],
-  ['tractor', 5153.6, 3476.5, 2, 'south', 2.2, 4.4, 2.5, true],
   ['dumpster', 5255.6, 3529.2, 324, 'row', 1.9, 1.4, 1.4, true],
   ['enclosed', 5270.6, 3549.6, 143.7, 'row', 1.9, 4.6, 2.2, true],
   ['flatbed', 5276.5, 3582, 40, 'row', 2.0, 5.4, 1.0, true],
@@ -410,6 +409,7 @@ export const GEAR = [
   ['bin', 5277.7, 3548.1, 0, 'row', 0.6, 0.6, 0.95, true],
   ['cone', 5302.6, 3563.4, 0, 'row'],
   ['cone', 5290.6, 3572.6, 0, 'row'],
+  ['tractor', 5138.6, 3314.2, 112, 'terminal', 3.4, 5.0, 2.5, true],
   ['tug', 5167.2, 3324.4, 104, 'terminal', 1.4, 2.2, 1.2, true],
   ['gpu', 5149.2, 3322.4, 150, 'terminal', 0.8, 1.2, 1.05, true],
   ['drums', 5174.2, 3304.5, 90, 'terminal', 2.0, 0.7, 0.9, true],

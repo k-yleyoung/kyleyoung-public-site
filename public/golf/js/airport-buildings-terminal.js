@@ -60,15 +60,15 @@ export function hipRoof(g, x0, x1, z0, z1, eave, pitch, col, over = 0.5, gutter 
 }
 
 /** Window with a bronze frame and a brick sill, set into the wall plane facing `n` ([+-1,0,0] or [0,0,+-1]). */
-function windowIn(g, x, z, n, w, y0, y1, lit = true) {
+function windowIn(g, x, z, n, w, y0, y1, lit = true, open = 0.36) {
   const along = Math.abs(n[2]) > 0.5;
   const e = 0.012;
   const px = x + n[0] * e, pz = z + n[2] * e;
   const P = (u, y) => (along ? [px + u, y, pz] : [px, y, pz + u]);
   g.finish(0, 0.05, 0.95);
   // Mini-blinds let most of the way down in the lit rooms, all the way in the others; clear glass below them.
-  const yb = lit ? y0 + (y1 - y0) * 0.36 : y0;
-  if (lit) g.glow(WARM).quad(P(-w / 2, y0), P(w / 2, y0), P(w / 2, yb), P(-w / 2, yb), glass, n);
+  const yb = lit ? y0 + (y1 - y0) * open : y0;
+  if (yb > y0) g.glow(WARM).quad(P(-w / 2, y0), P(w / 2, y0), P(w / 2, yb), P(-w / 2, yb), glass, n);
   g.finish(BLINDS, 0, 0.55).glow(lit ? BLIND : null);
   g.quad(P(-w / 2, yb), P(w / 2, yb), P(w / 2, y1), P(-w / 2, y1), hex(0xb9b4a6), n);
   g.glow(null);
@@ -143,7 +143,7 @@ export function terminal(g, b, lod, signs) {
   windowIn(g, w, -1.8, [1, 0, 0], 1.2, 0.95, 2.25, false);
   windowIn(g, -w, 2.2, [-1, 0, 0], 1.2, 0.95, 2.25);
   // SW (car park) side: tall narrow window on the wing, entrance door at its SE end
-  windowIn(g, wing.x1 - 1.1, zw, [0, 0, -1], 0.85, 0.75, 2.4);
+  windowIn(g, wing.x1 - 1.1, zw, [0, 0, -1], 0.85, 0.75, 2.4, true, 0);
   storefront(g, wing.x0 + 1.35, zw, [0, 0, -1]);
   wallPack(g, wing.x0 + 1.35, 2.85, zw, [0, 0, -1], LAMP);
   wallPack(g, w - 1.0, 2.75, -d, [0, 0, -1], LAMP);

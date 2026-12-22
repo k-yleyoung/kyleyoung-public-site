@@ -75,7 +75,7 @@ const DRAW = {
   tractor(g, w, d, h) {
     utilityTractor(g, 0, 0.9, h);
     // Three-gang mower on the back.
-    const deck = hex(0xb4431f);
+    const deck = hex(0xc99a1c);
     g.finish(0, 0.6, 0.15);
     for (const x of [-1.15, 0, 1.15]) g.box(x, 0.24, -1.75, 1.1, 0.16, 1.25, tint(deck, 0.8), '').rod([x, 0.32, -1.75], [x, 0.44, -1.75], 0.2, 0.16, GREY, 7);
     for (const x of [-1.6, 1.6]) wheel(g, x, -2.5, 0.16, 0.1);

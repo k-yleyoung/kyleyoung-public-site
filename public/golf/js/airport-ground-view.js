@@ -17,7 +17,7 @@ import {
   ARP, CABINETS, FAMILY_HANGAR, FAMILY_PLANE, FENCE, GATES, HOLDS, RUNWAY, TAXIWAYS, TURF, TURF_CONES, runwayFrame,
 } from './airport-ground-layout.js';
 import { bbox, buildPaving, holdDirection, nearestOn, onPavement } from './airport-ground-paving.js';
-import { beyondHaze } from './airport-range.js';
+import { beyondHaze, nearRun } from './airport-range.js';
 
 export { area, holdDirection, inside, nearestOn, onPavement, pavementPlan } from './airport-ground-paving.js';
 
@@ -25,6 +25,8 @@ const ORIGIN = [ARP.x, ARP.z];
 const MAIN = runwayFrame('14', '32');
 // Half the length of the field: the distance from its middle to the paving and fence furthest out.
 const REACH = 740;
+/** Fence posts and wire past this many metres are thinner than the picture can show. */
+const FENCE_RANGE = 170, FIXTURE_RANGE = 450;
 
 const byId = Object.fromEntries(TAXIWAYS.map((t) => [t.id, t]));
 
@@ -395,11 +397,6 @@ export function buildAirportGround(world, options = {}) {
   }
   const fence = fencePlan(world.course?.roads ?? []);
   stats.posts = fence.posts.length;
-  for (const post of fence.posts) {
-    const g = heightAt(...post.at), [x, z] = local(...post.at);
-    if (post.corner) stamp(m, ROD(), x, g + 0.72, z, 0.078, 1.65, 0.078, [0.36, 0.31, 0.24]);
-    else stamp(m, POST(), x, g + 0.62, z, 0.03, 1.32, 0.03, [0.16, 0.24, 0.17], x * 1.7 + z);
-  }
   // Power and lighting cabinets out on the field, each on its concrete pad.
   for (const [cx, cz, bearing] of CABINETS) {
     const g = heightAt(cx, cz), [x, z] = local(cx, cz), yaw = Math.PI - (bearing * Math.PI) / 180;
@@ -471,24 +468,61 @@ export function buildAirportGround(world, options = {}) {
     add(sg, sm, 'Hold position and taxiway signs');
   }
   const fixtures = new THREE.Mesh(own(m.build()), own(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  fixtures.name = 'Airfield lights, cones, signs and fence';
+  fixtures.name = 'Airfield lights, cones and signs';
   fixtures.matrixAutoUpdate = false;
   field.add(fixtures);
   stats.triangles += fixtures.geometry.attributes.position.count / 3;
 
-  // Four strands of barbed wire between the posts.
-  const wire = [];
-  for (const [a, b] of fence.spans) {
-    const ga = heightAt(...a), gb = heightAt(...b), [ax, az] = local(...a), [bx, bz] = local(...b);
-    for (const y of [0.42, 0.68, 0.94, 1.2]) wire.push(ax, ga + y, az, bx, gb + y, bz);
+  // The property-line fence, 4.6 km of it: posts and four strands of barbed wire, in order round the field (down one side
+  // of the runway and back up the other) so that only the run beside you is drawn. A post is a tenth of a pixel wide at FENCE_RANGE, and the wire has faded out by then
+  // rather than drawing a dark band on the horizon.
+  const stretches = new Map();
+  const stretch = (at) => {
+    const [u, v] = MAIN.local(...at), along = Math.floor(u / 100) + 100, key = v < 0 ? along : 1000 - along;
+    if (!stretches.has(key)) stretches.set(key, { posts: [], spans: [] });
+    return stretches.get(key);
+  };
+  for (const post of fence.posts) stretch(post.at).posts.push(post);
+  for (const span of fence.spans) stretch(span[0]).spans.push(span);
+  const posts = new Mesher(), wire = [], postRuns = [], wireRuns = [];
+  for (const [, part] of [...stretches].sort((a, b) => a[0] - b[0])) {
+    const p0 = posts.p.length / 3, w0 = wire.length / 3;
+    for (const post of part.posts) {
+      const g = heightAt(...post.at), [x, z] = local(...post.at);
+      if (post.corner) stamp(posts, ROD(), x, g + 0.72, z, 0.078, 1.65, 0.078, [0.36, 0.31, 0.24]);
+      else stamp(posts, POST(), x, g + 0.62, z, 0.03, 1.32, 0.03, [0.16, 0.24, 0.17], x * 1.7 + z);
+    }
+    for (const [a, b] of part.spans) {
+      const ga = heightAt(...a), gb = heightAt(...b), [ax, az] = local(...a), [bx, bz] = local(...b);
+      for (const y of [0.42, 0.68, 0.94, 1.2]) wire.push(ax, ga + y, az, bx, gb + y, bz);
+    }
+    if (posts.p.length / 3 > p0) postRuns.push({ start: p0, count: posts.p.length / 3 - p0 });
+    if (wire.length / 3 > w0) wireRuns.push({ start: w0, count: wire.length / 3 - w0 });
   }
+  const wireMaterial = own(new THREE.LineBasicMaterial({ color: 0x4a4843, transparent: true, opacity: 0.75, depthWrite: false }));
+  wireMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWireDepth;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWireDepth = -mvPosition.z;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWireDepth;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n  diffuseColor.a *= clamp(14.0 / max(vWireDepth, 1.0), 0.0, 1.0) * (1.0 - smoothstep(60.0, ${FENCE_RANGE.toFixed(1)}, vWireDepth));`);
+  };
+  wireMaterial.customProgramCacheKey = () => 'airfield-fence-wire';
+  const postMesh = new THREE.Mesh(own(posts.build()), fixtures.material);
+  postMesh.name = 'Property-line fence posts';
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
   wg.computeBoundingSphere();
-  const wires = new THREE.LineSegments(own(wg), own(new THREE.LineBasicMaterial({ color: 0x4a4843, transparent: true, opacity: 0.75 })));
+  const wires = new THREE.LineSegments(own(wg), wireMaterial);
   wires.name = 'Property-line fence wire';
-  wires.matrixAutoUpdate = false;
-  field.add(wires);
+  postMesh.matrixAutoUpdate = wires.matrixAutoUpdate = false;
+  field.add(postMesh, wires);
+  stats.triangles += postMesh.geometry.attributes.position.count / 3;
+  const inReach = [
+    nearRun(postMesh, postRuns, FENCE_RANGE, ...ORIGIN),
+    nearRun(wires, wireRuns, FENCE_RANGE, ...ORIGIN),
+    // Lights, cones and signs are under a pixel from here on; the lamps' own glow points carry on.
+    nearRun(fixtures, [{ start: 0, count: fixtures.geometry.attributes.position.count }], FIXTURE_RANGE, ...ORIGIN),
+  ];
 
   // Lamp glows.
   const gp = [], gc = [], gg = [], gk = [];
@@ -564,6 +598,10 @@ export function buildAirportGround(world, options = {}) {
     const night = uniforms.uNight?.value ?? 0, rain = uniforms.uRain?.value ?? 0;
     const eye = camera?.position, density = uniforms.uFogDensity?.value ?? 0.00088;
     if (eye) field.visible = !beyondHaze(eye, ORIGIN[0], ARP.y, ORIGIN[1], REACH, density);
+    if (eye && field.visible) {
+      paving.update(eye);
+      for (const near of inReach) near(eye);
+    }
     if (eye && bay) {
       // Three walls and a roof hide it from everywhere but the door's side, and past 420 m it is a speck.
       const b = (FAMILY_HANGAR.heading * Math.PI) / 180, dx = eye.x - FAMILY_HANGAR.parked[0], dz = eye.z - FAMILY_HANGAR.parked[1];

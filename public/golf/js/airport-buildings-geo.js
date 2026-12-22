@@ -328,6 +328,12 @@ export class Geo {
   }
 
   /** Typed arrays ready for a BufferGeometry. */
+  /** Append everything another writer holds (triangles only: pools, lamps and signs stay with it). */
+  append(other) {
+    for (const k of ['p', 'n', 'c', 's', 'b', 'g']) for (const v of other[k]) this[k].push(v);
+    return this;
+  }
+
   arrays() {
     return {
       position: Float32Array.from(this.p),

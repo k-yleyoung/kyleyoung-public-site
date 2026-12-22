@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, rectangle } from './airport-buildings-data.js';
 import { ARP, HOLDS, RUNWAY, TAXIWAYS, TURF, runwayFrame } from './airport-ground-layout.js';
+import { nearRun } from './airport-range.js';
 import { A_STRIP, CRACKS, KIND, LANES, PAVED, REPAIRS, STAINS, TAXI_LINES, TURF_STRIPE } from './airport-ground-paved.js';
 import { CANOPY_SHADOW_GLSL } from './canopy-shadows.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
@@ -24,6 +25,10 @@ const ORIGIN = [ARP.x, ARP.z];
 const MAIN = runwayFrame('14', '32');
 const HALF = RUNWAY.width / 2;
 const LIFT = 0.05, ROAD_LIFT = 0.074, MARK_LIFT = 0.009;
+/** The worn lip is a pixel wide by here (m). */
+const VERGE_RANGE = 130;
+/** The paving's grid (m), and how far (m) a bump in the ground may rise into it before its corners are lifted, and by how much at most. */
+const CELL = 6, BUMP = 0.015, MAX_BUMP = 0.06;
 
 // ---------------------------------------------------------------- planar geometry
 
@@ -323,23 +328,47 @@ const NO_MARK = [0, 0, 0, 0];
 /** World polygons in; local positions, surface (kind, along, across, half width) and mark (kind, u, v, half size) out. */
 class Drape {
   constructor(heightAt) {
-    Object.assign(this, { heightAt, p: [], s: [], m: [] });
+    Object.assign(this, { heightAt, p: [], s: [], m: [], nodes: new Map() });
   }
-  /** A convex polygon cut to a grid so it follows the ground. */
-  convex(poly, kind, cell, markAt = null) {
-    const [x0, z0, x1, z1] = bbox(poly);
-    const lift = markAt ? MARK_LIFT : 0;
-    for (let gx = Math.floor(x0 / cell); gx * cell < x1; gx++) {
-      const column = clip(clip(poly, 1, 0, (gx + 1) * cell), -1, 0, -gx * cell);
+  /** Ground at a grid corner, lifted where the survey's 2 m bumps would otherwise come up through the slabs round it. */
+  node(gx, gz) {
+    const key = gx * 8192 + gz;
+    let y = this.nodes.get(key);
+    if (y !== undefined) return y;
+    const at = (i, j) => this.heightAt(gx * CELL + i, gz * CELL + j), h = CELL / 2;
+    y = at(0, 0);
+    let bump = 0;
+    for (const [i, j] of [[1, 0], [0, 1], [1, 1]]) {
+      bump = Math.max(bump, at(i * h, j * h) - (y + at(i * CELL, j * CELL)) / 2, at(-i * h, -j * h) - (y + at(-i * CELL, -j * CELL)) / 2);
+    }
+    y += Math.min(MAX_BUMP, Math.max(0, bump - BUMP));
+    this.nodes.set(key, y);
+    return y;
+  }
+  /**
+   * A convex polygon laid on the grid: every cell is two triangles between its corners, and slabs and marks are cut on
+   * the same lines, so nothing gaps where pieces meet and paint never sinks into its slab.
+   */
+  convex(poly, kind, markAt = null) {
+    const [x0, z0, x1, z1] = bbox(poly), lift = markAt ? MARK_LIFT : 0;
+    for (let gx = Math.floor(x0 / CELL); gx * CELL < x1; gx++) {
+      const column = clip(clip(poly, 1, 0, (gx + 1) * CELL), -1, 0, -gx * CELL);
       if (column.length < 3) continue;
-      for (let gz = Math.floor(z0 / cell); gz * cell < z1; gz++) {
-        const p = clip(clip(column, 0, 1, (gz + 1) * cell), 0, -1, -gz * cell);
-        if (p.length < 3) continue;
-        const v = p.map(([x, z]) => {
-          const surf = surfaceAt(kind, x, z);
-          return [x - ORIGIN[0], this.heightAt(x, z) + lift, z - ORIGIN[1], kind, surf[0], surf[1], surf[2], ...(markAt ? markAt(x, z) : NO_MARK)];
-        });
-        for (let i = 1; i + 1 < v.length; i++) this.tri(v[0], v[i], v[i + 1]);
+      for (let gz = Math.floor(z0 / CELL); gz * CELL < z1; gz++) {
+        const cell = clip(clip(column, 0, 1, (gz + 1) * CELL), 0, -1, -gz * CELL);
+        if (cell.length < 3) continue;
+        const a = this.node(gx, gz), b = this.node(gx + 1, gz), c = this.node(gx, gz + 1), d = this.node(gx + 1, gz + 1);
+        const cut = (gx - gz) * CELL;
+        for (const side of [1, -1]) {
+          const p = clip(cell, side * Math.SQRT1_2, -side * Math.SQRT1_2, side * cut * Math.SQRT1_2);
+          if (p.length < 3) continue;
+          const v = p.map(([x, z]) => {
+            const surf = surfaceAt(kind, x, z), u = x / CELL - gx, w = z / CELL - gz;
+            const y = side > 0 ? a + (d - c) * u + (c - a) * w : a + (b - a) * u + (d - b) * w;
+            return [x - ORIGIN[0], y + lift, z - ORIGIN[1], kind, surf[0], surf[1], surf[2], ...(markAt ? markAt(x, z) : NO_MARK)];
+          });
+          for (let i = 1; i + 1 < v.length; i++) this.tri(v[0], v[i], v[i + 1]);
+        }
       }
     }
   }
@@ -446,12 +475,12 @@ export function pavingGeometry(heightAt, { roads = [], tieDowns = [] } = {}) {
   const toRoad = roadDistance(roads, 7);
   const lifted = (x, z) => heightAt(x, z) + LIFT + (ROAD_LIFT - LIFT) * (1 - THREE.MathUtils.smoothstep(toRoad(x, z), 1, 6));
   const drape = new Drape(lifted);
-  for (const { kind, poly } of pieces) drape.convex(poly, kind, kind === KIND.RUNWAY ? 6 : 4);
+  for (const { kind, poly } of pieces) drape.convex(poly, kind);
   const base = drape.p.length / 9;
   for (const { poly, markAt } of marks(tieDowns)) {
     for (const piece of index.near(bbox(poly))) {
       const part = intersect(poly, piece.region);
-      if (part) drape.convex(part, piece.kind, 4, markAt);
+      if (part) drape.convex(part, piece.kind, markAt);
     }
   }
   return { geometry: drape.geometry(), index, base, triangles: drape.p.length / 9, heightAt: lifted };
@@ -489,10 +518,14 @@ export function pavementEdges(index, roads = []) {
   return out;
 }
 
+/** The worn lip as strips along every edge, in order along the runway, and where each stretch of it starts. */
 function vergeGeometry(index, heightAt, roads) {
-  const p = [], e = [];
+  const parts = new Map();
   let u = 0;
   for (const [a, b] of pavementEdges(index, roads)) {
+    const stretch = Math.floor(MAIN.local((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)[0] / 100);
+    if (!parts.has(stretch)) parts.set(stretch, { p: [], e: [] });
+    const { p, e } = parts.get(stretch);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const at = (q, o, along) => [q[0] + d[1] * o - ORIGIN[0], heightAt(q[0] + d[1] * o, q[1] - d[0] * o) + (o > 0.1 ? 0.028 : 0.062), q[1] - d[0] * o - ORIGIN[1], u + along, o];
     const rows = [-0.45, 0.02, 0.75].map((o) => [at(a, o, 0), at(b, o, len)]);
@@ -505,11 +538,17 @@ function vergeGeometry(index, heightAt, roads) {
     }
     u += len;
   }
+  const p = [], e = [], pieces = [];
+  for (const [, part] of [...parts].sort((a, b) => a[0] - b[0])) {
+    pieces.push({ start: p.length / 3, count: part.p.length / 3 });
+    for (const v of part.p) p.push(v);
+    for (const v of part.e) e.push(v);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('aEdge', new THREE.Float32BufferAttribute(e, 2));
   g.computeBoundingSphere();
-  return g;
+  return { geometry: g, pieces };
 }
 
 // ---------------------------------------------------------------- shaders
@@ -910,7 +949,7 @@ ${COMMON}
 varying vec2 vEdge;
 void main() {
   float dist = distance(cameraPosition, vWorld);
-  float seen = 1.0 - smoothstep(70.0, 150.0, dist);
+  float seen = 1.0 - smoothstep(60.0, ${num(VERGE_RANGE)}, dist);
   if (seen <= 0.0) discard;
   vec2 w = vWorld.xz;
   float o = vEdge.y;
@@ -949,7 +988,7 @@ const fallback = () => ({
 
 /**
  * Build the paving mesh and the worn verge round it. `road` is the road material whose uniforms and quality defines
- * they share. Returns { mesh, verge, triangles, dispose }.
+ * they share. Returns { mesh, verge, triangles, update(eye), dispose }.
  */
 export function buildPaving({ heightAt, road = null, roads = [], tieDowns = [] }) {
   const { geometry, index, triangles } = pavingGeometry(heightAt, { roads, tieDowns });
@@ -972,11 +1011,13 @@ export function buildPaving({ heightAt, road = null, roads = [], tieDowns = [] }
     name: 'airfield-verge', uniforms, vertexShader: VERGE_VERTEX, fragmentShader: VERGE_FRAGMENT, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10,
   });
-  const verge = new THREE.Mesh(vergeGeometry(index, heightAt, roads), vergeMaterial);
+  const worn = vergeGeometry(index, heightAt, roads);
+  const verge = new THREE.Mesh(worn.geometry, vergeMaterial);
   verge.name = 'Pavement edges';
   verge.matrixAutoUpdate = false;
   return {
-    mesh, verge, triangles: triangles + verge.geometry.attributes.position.count / 3,
+    mesh, verge, triangles: triangles + worn.geometry.attributes.position.count / 3,
+    update: nearRun(verge, worn.pieces, VERGE_RANGE, ORIGIN[0], ORIGIN[1]),
     dispose() {
       for (const o of [mesh, verge]) {
         o.geometry.dispose();

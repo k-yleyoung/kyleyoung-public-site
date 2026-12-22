@@ -202,7 +202,7 @@ const DRAW = {
 export const fitting = (g, what, w, d, h) => DRAW[what](g, w, d, h);
 
 /** Utility tractor with a roll bar and canopy, nose to +z (no maker's marks). */
-export function utilityTractor(g, x, z, h = 2.5, col = hex(0xb4431f)) {
+export function utilityTractor(g, x, z, h = 2.5, col = hex(0xa8281c)) {
   g.finish(0, 0.45, 0.35).block(x, 0.62, z + 0.75, 0.62, 0.62, 1.35, col).block(x, 1.24, z + 0.7, 0.54, 0.1, 1.2, tint(col, 0.9));
   g.finish(0, 0.4, 0.1).box(x, 0.95, z + 1.435, 0.5, 0.5, 0.03, hex(0x232425), '');
   g.block(x, 0.5, z - 0.35, 0.5, 0.45, 1.3, hex(0x2f3234)).block(x, 0.92, z - 0.35, 1.2, 0.06, 0.95, hex(0x2f3234), '');
