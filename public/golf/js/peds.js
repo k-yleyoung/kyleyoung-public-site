@@ -2354,6 +2354,23 @@ export class Peds {
     return true;
   }
 
+  /** Someone held from behind (combat-brawl.js): they stand where the arms put them, and run if let go. */
+  restrain(id, x, z, heading) {
+    const p = this.peds.find((o) => o.id === id);
+    if (!p || p.state === DOWN || p.state === GONE || this._blocked(x, z)) return false;
+    p.x = x; p.z = z;
+    if (this.world) p.y = this.world.heightAt(x, z);
+    p.heading = wrap(heading);
+    p.state = STAND;
+    p._why = WHY_STAGGER;
+    p._timer = STAGGER_SECONDS * 0.6;
+    p._vx = p._vz = p.speed = p._react = 0;
+    p._fx = x - Math.sin(heading);
+    p._fz = z + Math.cos(heading);
+    p._src = true;
+    return true;
+  }
+
   /**
    * Keep the bodies on the street within budget: clear the oldest once there are too many, those out of
    * everyone's sight first, then those beyond close range. While every candidate is in view a few extra may stay.

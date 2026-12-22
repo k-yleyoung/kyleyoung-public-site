@@ -48,7 +48,7 @@ export class TouchControls {
     this.clickHeld = new Set(); // A click without a pointer applies a held control for one frame.
     this.pedalPointers = new Map();
     this.steerKeys = new Set();
-    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false };
+    this.state = { scheme: 'foot', prompt: null, beams: false, turbo: false, fire: false, guns: false, drawn: false, canReload: false, seatGun: false, aiming: false, emotes: false, block: false };
     this.lefty = false;
     this.guard = false;
     this.reach = 46;
@@ -436,17 +436,19 @@ export class TouchControls {
   /**
    * Combat buttons: fire whenever fighting is possible (it punches with fists); aim and reload only with a weapon
    * out that can use them; gear when there is something to choose. `label` is the fire button's text.
-   * @param {{show: boolean, guns?: boolean, label?: string, drawn?: boolean, canReload?: boolean, seatGun?: boolean}} c
-   *   seatGun: a handgun can be used from the driver's window
+   * @param {{show: boolean, guns?: boolean, label?: string, drawn?: boolean, canReload?: boolean, seatGun?: boolean, block?: boolean}} c
+   *   seatGun: a handgun can be used from the driver's window; block: the aim button blocks blows
    */
-  setCombat({ show, guns = false, label = 'Fire', drawn = guns, canReload = drawn, seatGun = false }) {
+  setCombat({ show, guns = false, label = 'Fire', drawn = guns, canReload = drawn, seatGun = false, block = false }) {
     const s = this.state;
     s.fire = show;
     s.guns = guns;
     s.drawn = drawn;
     s.canReload = canReload;
     s.seatGun = seatGun;
+    s.block = block;
     setLabel(this.buttons.fire, label);
+    setLabel(this.buttons.aim, block ? 'Block' : 'Aim');
     this.buttons.fire.classList.toggle('armed', drawn || seatGun);
     this.arrange();
   }

@@ -9,14 +9,14 @@ import { cameraDistance, shoulderPoint } from './roam-core.js';
  * left) holds back a sprint. Both are set by the fighting. Jump while aiming with a direction held rolls that way.
  */
 export function footInput(roam, i, move) {
-  const aiming = !!roam.aiming, hip = roam.hipAim > 0, walk = !!i.walk || aiming;
+  const facing = roam.fightFace ?? null, aiming = !!roam.aiming || facing !== null, hip = roam.hipAim > 0, walk = !!i.walk || aiming;
   let jump = !!i.jump;
   if (jump && aiming && Math.hypot(move[0], move[1]) > 0.3) {
     dodgeAvatar(roam.avatar, move);
     jump = false;
   }
   return { move, run: !walk, sprint: !!i.run && !walk && !hip && !(roam.fightBusy > 0), jump, crouch: !!i.crouch,
-    face: aiming || hip ? roam.cam.yaw : null, assist: true };
+    face: facing ?? (aiming || hip ? roam.cam.yaw : null), assist: true };
 }
 
 const LOOK = Object.freeze({ step: 14, air: 22, snap: 1.4, aim: 16, hip: 9, side: 0.55, eye: 1.62, aimArm: 2.2, hipArm: 3, crouch: 0.5, low: 0.75, sprint: 4 });

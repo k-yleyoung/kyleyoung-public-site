@@ -263,13 +263,6 @@ export function shootIndoors(roam, opts = {}) {
   const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : roam.aiming ? roam.cam.yaw : a.heading;
   a.heading = heading;
   roam.player.heading = heading;
-  if (w.melee) {
-    if (roam.time - roam.punchAt > 1.25) roam.guardAt = roam.time;
-    roam.leftHand = roam.time - roam.punchAt < .88 && !roam.leftHand;
-    roam.punchAt = roam.time;
-    roam.sfx('swing');
-    return { hits: [], origin: [a.x, a.y + 1.2, a.z], dir: [Math.sin(heading), 0, -Math.cos(heading)] };
-  }
   const origin = muzzleFrom(a, heading);
   let dir = opts.dir ? [...opts.dir] : aimDir(heading, 0);
   const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;

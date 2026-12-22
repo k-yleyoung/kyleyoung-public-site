@@ -11,14 +11,13 @@ import { SURFACE } from './config.js';
 import { pointInPolygon } from './world.js';
 import { activePolice } from './wanted.js';
 import { throughWallsWorld } from './combat-penetration.js';
-import { COMBO } from './combat-melee.js';
+import { HARDEST_BLOW } from './combat-melee.js';
 import { RELOAD_STEPS } from './combat-gun-motion.js';
 import { drawTime } from './combat-handling.js';
 import { reactionTo } from './combat-reaction.js';
 import { AVATAR, bodyHeight } from './avatar.js';
 import { hypot, hypot3 } from './object-shape.js';
 
-const HARDEST_BLOW = Math.max(...COMBO.blows.map((b) => b.power));
 export { policeSees, newArrest, clearArrest, arrestStep } from './wanted.js';
 
 /** Every weapon in wheel order: by CATEGORIES, then as listed in WEAPONS. */
@@ -40,7 +39,6 @@ const PICKUP_ORDER = ['pistol', 'shotgun', 'rifle', 'smg', 'bat', 'compact', 'fr
 const PER_ROUND = new Set(['tube', 'internal']);
 /** A press this long (s) before the weapon is ready still counts, so a quick second click is not lost; blows less. */
 export const EARLY_PRESS = 0.2;
-const EARLY_BLOW = 0.13;
 const SETTLED = 0.3; // s into a reload before a press breaks it off (the last clicks of a string do not)
 const SHUT = 0.24; // s to snap an open cylinder or breech shut again and fire what is left in it
 const SEATED = 0.1; // share of a reload after the fresh magazine is in until the hand is back, a round still chambered
@@ -298,7 +296,7 @@ export function pullTrigger(l, { pressed = false, held = false } = {}) {
   const w = WEAPONS[id];
   const no = { fired: false, empty: false };
   if (!w || l.holstered) { l.early = 0; return no; }
-  if (pressed) l.early = w.melee ? EARLY_BLOW : EARLY_PRESS;
+  if (pressed) l.early = EARLY_PRESS;
   if (!(pressed || l.early > 0 || (held && !!w.auto))) return no;
   if (l.reload > 0) {
     const at = 1 - l.reload / l.reloadTotal, steps = RELOAD_STEPS[id];

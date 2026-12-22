@@ -7,7 +7,8 @@
 import { WEAPONS, CATEGORIES, armorAbsorb, blastDamage, fire, damageAt } from './combat.js';
 import * as cmb from './roam-combat.js';
 import { WheelState, WHEEL } from './combat-wheel.js';
-import { nextBlow, swingFor, swingPose, carryPose } from './combat-melee.js';
+import { swingFor, swingPose, carryPose, blockPose, takedownPose } from './combat-melee.js';
+import { Brawl } from './combat-brawl.js';
 import { launch, stepGrenade, blastHits, blastClear, newCloud, stepCloud, cloudShape, gasAt } from './combat-grenades.js';
 import { CombatImpacts, bulletEnergy } from './combat-impacts.js';
 import { ArmsView } from './combat-arms-view.js';
@@ -48,9 +49,8 @@ export class CombatArms {
     this.qDown = false;
     this.lbHold = 0;
     this.prev = 'fist';
-    this.combo = { index: -1, at: -Infinity };
-    this.lastBlow = null; // the fists' last blow: {name, left, power}
-    this.swing = null; // {weapon, at, length, strike, struck}
+    this.brawl = new Brawl(roam, this); // the player's blows, block and takedowns
+    this.swing = null; // the blow or throw under way: {weapon, at, length, strike, struck, kind, name, power}
     this.grenades = [];
     this.clouds = [];
     this.ids = 1;
@@ -238,67 +238,42 @@ export class CombatArms {
 
   // ---------- attacks ----------
 
-  /** A fist's strength in the combination (advances it); 1 for anything else. */
-  blow(weapon) {
-    if (weapon !== 'fist') return 1;
-    this.lastBlow = nextBlow(this.combo, this.roam.time);
-    return this.lastBlow.power;
-  }
-
   /**
-   * The trigger fired a melee weapon (not fists) or a grenade: start the swing or throw; the blow
-   * lands, or the grenade leaves the hand, partway through (step). Null for anything else.
+   * The trigger fired a melee weapon or a grenade: start the blow (combat-brawl.js) or the throw; it
+   * lands, or the grenade leaves the hand, partway through (step). Null for a gun.
    */
   attack(opts = {}) {
     const r = this.roam, p = r.player, l = r.loadout;
     const w = WEAPONS[l.weapon];
-    if (!w || l.weapon === 'fist' || (!w.melee && !w.thrown)) return null;
+    if (!w || (!w.melee && !w.thrown)) return null;
     if (p.mode === 'vehicle') return { hits: [], origin: null, dir: null };
+    if (w.melee) return this.brawl.start('light', opts);
     const a = r.avatar;
-    const yaw = !opts.dir && w.melee && r.meleeHeading ? r.meleeHeading(r.cam.yaw, w.range + 0.85) : r.cam.yaw;
-    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : r.aiming || p.mode === 'foot' ? yaw : a.heading;
     if (p.mode === 'interior') {
-      if (w.thrown) {
-        r.hud?.showNotice?.('No room to throw in here', 1.6);
-        l.clip[l.weapon] = Math.min(w.clip, (l.clip[l.weapon] ?? 0) + 1);
-        return { hits: [], origin: null, dir: null };
-      }
-      return null; // indoors a swing is a punch (interior-fray.js reads the punch)
+      r.hud?.showNotice?.('No room to throw in here', 1.6);
+      l.clip[l.weapon] = Math.min(w.clip, (l.clip[l.weapon] ?? 0) + 1);
+      return { hits: [], origin: null, dir: null };
     }
+    const heading = opts.dir ? Math.atan2(opts.dir[0], -opts.dir[2]) : r.cam.yaw;
     a.heading = p.heading = heading;
     const s = swingFor(l.weapon);
     this.swing = { weapon: l.weapon, at: r.time, length: s.length, strike: s.strike, struck: false, dir: opts.dir ?? null,
       pitch: r.aiming ? r.cam.pitch : -0.28 };
-    if (w.thrown) r.combatFx?.audio?.effect('spoon', 0, 0.5);
+    r.combatFx?.audio?.effect('spoon', 0, 0.5);
     return { hits: [], origin: [a.x, a.y + 1.2, a.z], dir: [Math.sin(heading), 0, -Math.cos(heading)] };
   }
 
-  /** The moment a swing lands or a grenade is let go. */
+  /** The moment a grenade is let go. */
   strike(s) {
     const r = this.roam, p = r.player, a = r.avatar;
     if (p.mode !== 'foot') return;
-    const w = WEAPONS[s.weapon];
     const heading = a.heading;
-    const fx = Math.sin(heading), fz = -Math.cos(heading);
-    if (w.thrown) {
-      const from = [a.x + fx * 0.25 + Math.cos(heading) * 0.2, a.y + 1.75, a.z + fz * 0.25 + Math.sin(heading) * 0.2];
-      const dir = s.dir ?? cmb.aimDir(r.cam.yaw, s.pitch);
-      const g = launch(s.weapon, from, dir, { owner: 'me', id: this.ids++, carry: [a.vx ?? 0, 0, a.vz ?? 0] });
-      this.grenades.push(g);
-      if (this.grenades.length > 8) this.grenades.shift();
-      r.addThreat?.(a.x, a.z, 14, 2, 'drawn');
-      return;
-    }
-    const origin = [a.x, a.y + 1.25, a.z];
-    const dir = [fx, 0, fz];
-    const shooter = { x: p.x, z: p.z, protected: p.protected || p.mode === 'golf', interior: null };
-    const raw = fire(s.weapon, origin, dir, r.world, r.shotTargetsFor(origin, w.range + 1), r.rng, { shooter });
-    const hits = cmb.groupHits(raw);
-    r.emit('fire', { weapon: s.weapon, origin, dir, hits, t: r.time });
-    r.combatFx?.blow(s.weapon, hits[0]?.point ?? origin, hits.length > 0, r.time);
-    for (const h of hits) r.applyMyHit(h, origin, s.weapon);
-    // A swing at a wall, a sign or a car that missed every body.
-    if (!hits.length) this.meleeWorld(s.weapon, origin, dir);
+    const from = [a.x + Math.sin(heading) * 0.25 + Math.cos(heading) * 0.2, a.y + 1.75, a.z - Math.cos(heading) * 0.25 + Math.sin(heading) * 0.2];
+    const dir = s.dir ?? cmb.aimDir(r.cam.yaw, s.pitch);
+    const g = launch(s.weapon, from, dir, { owner: 'me', id: this.ids++, carry: [a.vx ?? 0, 0, a.vz ?? 0] });
+    this.grenades.push(g);
+    if (this.grenades.length > 8) this.grenades.shift();
+    r.addThreat?.(a.x, a.z, 14, 2, 'drawn');
   }
 
   /** A melee swing that met no body: a fixture or wall within reach takes the blow. */
@@ -543,7 +518,13 @@ export class CombatArms {
 
   // ---------- armour ----------
 
-  /** Damage that reaches the body after the vest (mutates the loadout's armour); roam.damage calls it for shots and blasts. */
+  /** Damage on its way to the player: blows against the block or a roll, then the vest. */
+  take(amount, cause, from, hit = null) {
+    if (cause === 'punch' || WEAPONS[hit?.weapon]?.melee) amount = this.brawl.defend(amount, from, !!hit?.heavy);
+    return cause === 'shot' || hit ? this.absorb(amount, hit?.part, hit?.weapon) : amount;
+  }
+
+  /** Damage that reaches the body after the vest (mutates the loadout's armour). */
   absorb(amount, part = 'torso', weapon = null) {
     const l = this.roam.loadout;
     if (!(l.armor > 0)) return amount;
@@ -560,7 +541,8 @@ export class CombatArms {
     const s = this.swing;
     if (s) {
       const t = (r.time - s.at) / s.length;
-      if (!s.struck && t >= s.strike) { s.struck = true; this.strike(s); }
+      if (s.kind === 'takedown') this.brawl.hold(s);
+      if (!s.struck && t >= s.strike) { s.struck = true; if (WEAPONS[s.weapon].melee) this.brawl.strike(s); else this.strike(s); }
       if (t >= 1 || r.loadout.weapon !== s.weapon) this.swing = null;
     }
     // The last grenade gone: back to the weapon before it.
@@ -668,7 +650,8 @@ export class CombatArms {
   ringPose(next) {
     const l = this.roam.loadout;
     const w = WEAPONS[l.weapon];
-    if (!w || l.weapon === 'fist' || !(w.melee || w.thrown) || l.holstered) return next;
+    if (!w || !(w.melee || w.thrown) || l.holstered) return next;
+    if (l.weapon === 'fist' && this.swing?.kind !== 'takedown') return next;
     this.poseNext = next ?? null;
     return this.poseFn;
   }
@@ -677,7 +660,8 @@ export class CombatArms {
     const r = this.roam, l = r.loadout;
     carryPose(p, l.weapon);
     const s = this.swing;
-    if (s && s.weapon === l.weapon) swingPose(p, s.weapon, (r.time - s.at) / s.length);
+    if (WEAPONS[l.weapon]?.melee) blockPose(p, l.weapon, this.brawl.guardK);
+    if (s && s.weapon === l.weapon) { const t = (r.time - s.at) / s.length; if (s.kind === 'takedown') takedownPose(p, t); else swingPose(p, s.weapon, t, s.strike); }
   }
 
   /**

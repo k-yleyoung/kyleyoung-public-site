@@ -1175,19 +1175,19 @@ export class CombatFx {
   }
 
   /** A melee blow landing (flesh, or the surface it struck) and the swing's sound. */
-  blow(weapon, point, hit, time) {
+  blow(weapon, point, hit, time, heavy = false) {
     const listen = this.listener;
     const d = Array.isArray(point) ? Math.hypot(point[0] - listen[0], point[1] - listen[1], point[2] - listen[2]) : 0;
-    this.audio.effect('whoosh', 0, weapon === 'bat' ? 0.55 : 0.4);
+    this.audio.effect('whoosh', 0, weapon === 'bat' || heavy ? 0.55 : 0.4);
     if (!hit) return;
-    this.audio.effect(weapon === 'knife' ? 'impact-flesh' : weapon === 'crowbar' ? 'clang' : 'thud', d, weapon === 'knife' ? 0.45 : 0.6);
+    this.audio.effect(weapon === 'knife' ? 'impact-flesh' : weapon === 'crowbar' ? 'clang' : 'thud', d, (weapon === 'knife' ? 0.45 : 0.6) * (heavy ? 1.4 : 1));
     const t = Number.isFinite(time) ? time : this.lastTime;
-    const force = weapon === 'bat' || weapon === 'crowbar' ? 0.55 : weapon === 'knife' ? 0.3 : 0.38;
+    const force = (weapon === 'bat' || weapon === 'crowbar' ? 0.55 : weapon === 'knife' ? 0.3 : 0.38) * (heavy ? 1.7 : 1);
     this.shake = Math.min(1.5, this.shake * Math.exp(-(t - this.shakeAt) * 22) + force);
     this.shakeAt = t;
     if (Array.isArray(point) && (weapon === 'bat' || weapon === 'crowbar' || weapon === 'fist')) {
       const P = this.particles, rnd = this.random;
-      for (let i = 0; i < (weapon === 'fist' ? 2 : 4); i++) {
+      for (let i = 0; i < (weapon === 'fist' ? 2 : 4) * (heavy ? 2 : 1); i++) {
         P.emit(FX.PUFF, point[0], point[1], point[2], (rnd() - 0.5) * 1.4, 0.4 + rnd() * 0.8, (rnd() - 0.5) * 1.4,
           t, 0.25 + rnd() * 0.2, 0.04, 0.18, -0.2, 3, 0.72, 0.7, 0.68, 0.28, rnd());
       }
