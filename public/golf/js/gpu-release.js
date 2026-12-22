@@ -3,6 +3,8 @@
 // here. What was let go has to be made again when the browser loses its graphics: textures say how (`again`), and
 // geometry is rebuilt by its owner.
 
+import { StaticDrawUsage } from 'three';
+
 const released = new Map(); // texture -> how to make its pixels again: { again, pick }
 const groups = new Map(); // group of released meshes -> how to build an equal group
 
@@ -36,6 +38,7 @@ export function restoreGraphics() {
   for (const [group, { again, keep }] of [...groups]) {
     const old = [], fresh = [];
     group.traverse((mesh) => { if (mesh.isMesh) old.push(mesh); });
+    if (!old.some(({ geometry: g }) => [...Object.values(g.attributes), g.index].some((a) => a?.count && !a.array.length))) continue;
     again().traverse((mesh) => { if (mesh.isMesh) fresh.push(mesh); });
     old.forEach((mesh, i) => { mesh.geometry.dispose(); mesh.geometry = fresh[i].geometry; });
     releaseGroup(group, again, keep);
@@ -58,7 +61,8 @@ export function restoreGraphics() {
 export function releaseGeometry(geometry, keep = []) {
   const attributes = { ...geometry.attributes, index: geometry.index };
   for (const [name, attribute] of Object.entries(attributes)) {
-    if (!attribute || keep.includes(name) || attribute.isInterleavedBufferAttribute) continue;
+    // Arrays that are written again (one entry per car, say) are still in use.
+    if (!attribute || keep.includes(name) || attribute.isInterleavedBufferAttribute || attribute.usage !== StaticDrawUsage) continue;
     attribute.onUpload(() => { attribute.array = new attribute.array.constructor(0); });
   }
 }

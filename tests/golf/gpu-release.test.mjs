@@ -51,6 +51,28 @@ test('a mesh gives its arrays up except the named ones, and still draws all of i
   assert.equal(g.attributes.normal.count, corners);
 });
 
+test('what is written again every frame keeps its array', () => {
+  const g = new THREE.BoxGeometry(1, 1, 1);
+  g.setAttribute('aState', new THREE.InstancedBufferAttribute(new Uint8Array(40), 4).setUsage(THREE.DynamicDrawUsage));
+  releaseGeometry(g);
+  upload(g);
+  assert.equal(g.attributes.aState.array.length, 40);
+  assert.equal(g.attributes.normal.array.length, 0);
+});
+
+test('a group that was never drawn has lost nothing and is not built again', () => {
+  let built = 0;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), again = () => (built++, new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+  releaseGroup(mesh, again);
+  restoreGraphics();
+  assert.equal(built, 0);
+  upload(mesh.geometry);
+  restoreGraphics();
+  assert.equal(built, 1);
+  assert.equal(mesh.geometry.attributes.position.array.length, 72);
+  forgetGroup(mesh);
+});
+
 test('a released group is built again, mesh by mesh, after a lost context', () => {
   const build = () => { const group = new THREE.Group(); for (const s of [1, 2]) group.add(new THREE.Mesh(new THREE.BoxGeometry(s, s, s))); return group; };
   const group = build(), meshes = [...group.children], reference = build();

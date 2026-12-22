@@ -16,6 +16,7 @@ import { buildCarBody, carVariant, hasCarBody, BODY_VARIANTS, CAR_EXTRAS, CAR_PA
 import { markDoorGlass } from './car-theft-glass.js';
 import { seatDriver } from './car-driver.js';
 import { uploadPrefix } from './upload-prefix.js';
+import { forgetGroup, releaseGroup } from './gpu-release.js';
 
 /** Indicator lamps drawn at once (4 per hazard car); bounded for mobile. */
 const SIGNAL_LAMPS = 96;
@@ -1826,20 +1827,25 @@ export class VehicleViews {
   /** One instanced body batch for a model ({kind, variant}) at a level of detail (false far, true near, or 'mid'). */
   #chassis(V, cap, finish, close) {
     const { kind, variant } = V;
-    const geometry = vehicleGeometry(kind, this.dims, close, variant);
-    packChassisCabin(kind, this.dims, geometry, variant);
-    const spec = this.dims[kind] ?? DEFAULT_DIMS[kind];
-    tagDoorGlass(geometry, close, kind);
-    addCrumpleMask(geometry, spec);
-    const attribute = n => new THREE.InstancedBufferAttribute(new Uint8Array(cap * n), n, true).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aVehicleState', attribute(2));
-    geometry.setAttribute('aDriver', attribute(4));
-    geometry.setAttribute('aDentZone', attribute(4));
-    // Door swing per door (front left, front right, rear left, rear right), and the latest blow with the glass:
-    // hit coordinate along the struck side, the side, door-pane levels (2 bits each) and other broken panes.
-    geometry.setAttribute('aDoorOpen', attribute(4));
-    geometry.setAttribute('aCarHit', attribute(4));
-    const mesh = new THREE.InstancedMesh(geometry, finish, cap);
+    const body = () => {
+      const geometry = vehicleGeometry(kind, this.dims, close, variant);
+      packChassisCabin(kind, this.dims, geometry, variant);
+      const spec = this.dims[kind] ?? DEFAULT_DIMS[kind];
+      tagDoorGlass(geometry, close, kind);
+      addCrumpleMask(geometry, spec);
+      const attribute = n => new THREE.InstancedBufferAttribute(new Uint8Array(cap * n), n, true).setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('aVehicleState', attribute(2));
+      geometry.setAttribute('aDriver', attribute(4));
+      geometry.setAttribute('aDentZone', attribute(4));
+      // Door swing per door (front left, front right, rear left, rear right), and the latest blow with the glass:
+      // hit coordinate along the struck side, the side, door-pane levels (2 bits each) and other broken panes.
+      geometry.setAttribute('aDoorOpen', attribute(4));
+      geometry.setAttribute('aCarHit', attribute(4));
+      return geometry;
+    };
+    const mesh = new THREE.InstancedMesh(body(), finish, cap);
+    // The lamps are found from the places and finishes; colours, normals and door data are for the GPU alone.
+    releaseGroup(mesh, () => new THREE.Mesh(body()), ['position', 'index', 'aFinish']);
     this.#prepare(mesh, cap);
     mesh.castShadow = true;
     const base = BODY_VARIANTS[kind]?.[0][0];
@@ -2526,6 +2532,7 @@ export class VehicleViews {
 
   /** Free GPU resources. */
   dispose() {
+    for (const mesh of this.chassisBatches) forgetGroup(mesh);
     this.disposed = true;
     this.warmQueue.length = 0;
     if (!this.detailWheels.size) this.alloy.dispose();
