@@ -1160,7 +1160,7 @@ const TALL_FRAGMENT = /* glsl */ `
     float tone = t.g, id = fract(t.b * 7.31 + vSeed * 3.7);
     float green = uVegSeason.z;
     vec3 leaf = mix(vec3(0.105, 0.180, 0.046), vec3(0.185, 0.250, 0.070), id);
-    vec3 col = mix(vec3(0.045, 0.070, 0.020), leaf, smoothstep(0.0, 0.55, tone));
+    vec3 col = mix(vec3(0.088, 0.132, 0.036), leaf, smoothstep(0.0, 0.45, tone)); // the foot is the lawn's tone: no dark rim round a clump
     col = mix(col, vec3(0.265, 0.300, 0.110), smoothstep(0.65, 1.0, tone) * (0.15 + 0.3 * fract(id * 5.3)));
     vec3 straw = mix(vec3(0.16, 0.12, 0.06), vec3(0.44, 0.36, 0.18), tone);
     // Fescue and brome in seed: the tops of the stand are tan, the leaves below still green.
