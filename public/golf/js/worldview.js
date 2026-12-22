@@ -712,6 +712,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   // `up` (viewHeight) makes detail follow the true distance: from a helicopter, doorknobs and kerb
   // furniture below are as far away as those down the block.
+  // Most of the town is neither built nor near: one look at its bounds settles those blocks.
+  const beyond = (o, x, z, reach) => x < o.x0 - reach || x > o.x1 + reach || z < o.z0 - reach || z > o.z1 + reach;
   function planStructures(x, z, farLimit = Infinity, up = 0, aheadX = x, aheadZ = z) {
     if (last && last[2] === farLimit && Math.hypot(x - last[0], z - last[1]) <= 4 && Math.abs(up - last[3]) <= 4
       && Math.hypot(aheadX - last[4], aheadZ - last[5]) <= 8) return;
@@ -719,6 +721,8 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     jobs.length = 0;
     nextJob = 0;
     for (const bt of btiles.values()) {
+      if (!bt.farBuilt && !bt.farNext && !bt.kitBuilt && !bt.farJob.begun && !bt.kitJob.begun
+        && beyond(bt, x, z, farRange + lead.limit)) { bt.inFar = bt.wired = false; continue; }
       const d = rectDistance(x, z, bt.x0, bt.z0, bt.x1, bt.z1);
       const soon = Math.min(d, rectDistance(aheadX, aheadZ, bt.x0, bt.z0, bt.x1, bt.z1));
       if (bt.ids.length) {
@@ -736,6 +740,7 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       if (bt.wires && bt.kitShown) bt.wires.visible = bt.wired;
     }
     for (const cell of cells.values()) {
+      if (!cell.parts.size && !cell.job.begun && beyond(cell, x, z, nearRelease + lead.limit)) { cell.near = false; continue; }
       const d = Math.hypot(rectDistance(x, z, cell.x0, cell.z0, cell.x1, cell.z1), up);
       const soon = Math.min(d, Math.hypot(rectDistance(aheadX, aheadZ, cell.x0, cell.z0, cell.x1, cell.z1), up));
       cell.near = d < (cell.shown ? nearOut : nearIn);
