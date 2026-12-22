@@ -47,6 +47,7 @@ const HANDBRAKE_YAW_ALLOW = 0.9; // extra yaw (in g of dry grip per m/s) a pulle
 const SELF_ALIGN = 0.6; // share of a slide's angle the front wheels follow with the steering centred (caster)
 const COUNTER_LOCK = 1.3; // full opposite lock: wheels turned this far past the slide angle to bring the car back
 const NONE = Object.freeze([]);
+const NOBODY = new Set(); // never added to
 const BREAK_RADIUS = 1.4; // m round a broken part that opens, unless the destruction side gives its own radius
 const KINEMATIC_BELOW = 1.5; // m/s: parking speeds use the kinematic model
 const DYNAMIC_ABOVE = 7; // m/s: the tyre model takes over completely
@@ -270,10 +271,8 @@ const smoothstep = (a, b, x) => {
 };
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const trunkRadius = (h) => 0.07 + 0.016 * h;
-const dimsOf = (o) => {
-  const s = variantSpec(o.kind, o.variant) ?? VEHICLES[o.kind];
-  return [o.length ?? s?.length ?? 4.6, o.width ?? s?.width ?? 1.8];
-};
+const lengthOf = (o) => o.length ?? (variantSpec(o.kind, o.variant) ?? VEHICLES[o.kind])?.length ?? 4.6;
+const widthOf = (o) => o.width ?? (variantSpec(o.kind, o.variant) ?? VEHICLES[o.kind])?.width ?? 1.8;
 const massOf = (o) => o.mass ?? vehicleTrim(o.kind, o.trimId ?? o.id)?.handling.mass ?? variantSpec(o.kind, o.variant)?.mass
   ?? VEHICLES[o.kind]?.mass ?? 1500;
 
@@ -416,6 +415,15 @@ function box(x, z, heading, length, width) {
   return { x, z, fx: Math.sin(heading), fz: -Math.cos(heading), rx: Math.cos(heading), rz: Math.sin(heading), hl: length / 2, hw: width / 2 };
 }
 
+/** The same, written over a rectangle that is no longer needed. */
+function setBox(b, x, z, heading, length, width) {
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  b.x = x; b.z = z; b.fx = sin; b.fz = -cos; b.rx = cos; b.rz = sin; b.hl = length / 2; b.hw = width / 2;
+  return b;
+}
+// Rectangles and the overlap written over and over by the contact tests, several for every vehicle on every step.
+const FOOTPRINT = box(.5, .5, .5, .5, .5), OTHER = box(.5, .5, .5, .5, .5), OVERLAP = { nx: .5, nz: .5, depth: .5 };
+
 function corners(b) {
   const out = [];
   for (const [a, c] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
@@ -517,30 +525,32 @@ function boxPolygon(b, poly, cs) {
   return null;
 }
 
-/** Separating-axis test of two rectangles: the smallest push {nx, nz, depth} moving `a` out of `b`, or null. */
+/**
+ * Separating-axis test of two rectangles: the smallest push {nx, nz, depth} moving `a` out of `b`, or null.
+ * The push is written into `OVERLAP`: read it before the next test.
+ */
 function sat(a, b) {
-  const axes = [[a.fx, a.fz], [a.rx, a.rz], [b.fx, b.fz], [b.rx, b.rz]];
-  const dx = a.x - b.x;
-  const dz = a.z - b.z;
-  let best = null;
-  for (const [ux, uz] of axes) {
+  const dx = a.x - b.x, dz = a.z - b.z;
+  let depth = Infinity, nx = 0, nz = 0;
+  for (let i = 0; i < 4; i++) {
+    const own = i < 2 ? a : b, along = (i & 1) === 0;
+    const ux = along ? own.fx : own.rx, uz = along ? own.fz : own.rz;
     const ra = a.hl * Math.abs(a.fx * ux + a.fz * uz) + a.hw * Math.abs(a.rx * ux + a.rz * uz);
     const rb = b.hl * Math.abs(b.fx * ux + b.fz * uz) + b.hw * Math.abs(b.rx * ux + b.rz * uz);
     const d = dx * ux + dz * uz;
-    const depth = ra + rb - Math.abs(d);
-    if (depth <= 1e-9) return null;
-    if (!best || depth < best.depth) {
+    const deep = ra + rb - Math.abs(d);
+    if (deep <= 1e-9) return null;
+    if (i === 0 || deep < depth) {
       const s = d < 0 ? -1 : 1;
-      best = { nx: ux * s, nz: uz * s, depth };
+      nx = ux * s; nz = uz * s; depth = deep;
     }
   }
-  return best;
+  OVERLAP.nx = nx; OVERLAP.nz = nz; OVERLAP.depth = depth;
+  return OVERLAP;
 }
 
-const boxOf = (o) => {
-  const [l, w] = dimsOf(o);
-  return box(o.x, o.z, o.heading ?? 0, l, w);
-};
+const boxOf = (o, out) => out ? setBox(out, o.x, o.z, o.heading ?? 0, lengthOf(o), widthOf(o))
+  : box(o.x, o.z, o.heading ?? 0, lengthOf(o), widthOf(o));
 
 /**
  * Whether two vehicles' footprints overlap. Each is `{x, z, heading, kind}` or carries its own `length` and `width`
@@ -550,7 +560,7 @@ const boxOf = (o) => {
 const differentLevels = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) > 3;
 
 export function overlaps(a, b) {
-  return !differentLevels(a.y, b.y) && sat(boxOf(a), boxOf(b)) !== null;
+  return !differentLevels(a.y, b.y) && sat(boxOf(a, FOOTPRINT), boxOf(b, OTHER)) !== null;
 }
 
 // ---------- world lookups ----------
@@ -584,7 +594,7 @@ function worldIndex(world) {
     maxTrunk = Math.max(maxTrunk, trunkRadius(t[k + 2]));
     maxCrown = Math.max(maxCrown, t[k + 3]);
   }
-  idx = { map, cell, maxTrunk, maxCrown, buildingCount, open: new Map(), openTrees: null, openSurface: null };
+  idx = { map, cell, maxTrunk, maxCrown, buildingCount, open: new Map(), raster: false, openTrees: null, openCount: 0, openSurface: null, openResets: 0 };
   cache.set(world, idx);
   return idx;
 }
@@ -629,8 +639,9 @@ function lookOver(world, idx, i, j) {
 /** WALLS and TRUNKS for the squares under a rectangle of the map: neither bit means nothing solid stands there. */
 function openGround(world, x0, z0, x1, z1) {
   const idx = worldIndex(world);
-  if (idx.openTrees !== world.trees || idx.openCount !== world.trees?.length || idx.openSurface !== world.surfaceAt) {
+  if (idx.openTrees !== world.trees || idx.openCount !== world.trees?.length || idx.openSurface !== world.surfaceAt || idx.openResets !== world.wallResets) {
     idx.openTrees = world.trees; idx.openCount = world.trees?.length; idx.openSurface = world.surfaceAt;
+    idx.openResets = world.wallResets; // walls that came back (destruct-state.js reset)
     idx.open.clear();
     idx.raster = rasterWorld(world);
   }
@@ -769,7 +780,7 @@ function wallUnder(world, b, x, z, length, width, ctx, extentX, extentZ) {
  * obstacle, or null when the pose is clear.
  */
 function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true) {
-  const b = box(x, z, heading, length, width);
+  const b = setBox(FOOTPRINT, x, z, heading, length, width);
   const extentX = Math.abs(b.fx) * b.hl + Math.abs(b.rx) * b.hw;
   const extentZ = Math.abs(b.fz) * b.hl + Math.abs(b.rz) * b.hw;
   const ground = openGround(world, x - extentX, z - extentZ, x + extentX, z + extentZ);
@@ -813,7 +824,7 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     for (let i = 0; i < others.length; i++) {
       const o = others[i], far = reach + reaches[i];
       if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) > far * far || ctx.ignore.has(o) || differentLevels(ctx.level, o.y)) continue;
-      const s = sat(b, boxOf(o));
+      const s = sat(b, boxOf(o, OTHER));
       if (s) return { kind: 'vehicle', id: o.id, nx: s.nx, nz: s.nz, other: o, material: 'vehicle' };
     }
   }
@@ -1057,7 +1068,7 @@ function respond(v, s, c, hits, world, ctx, turnRate, rearB = 0) {
   let otherSpec;
   if (c.other) {
     const o = c.other;
-    const [length, width] = dimsOf(o);
+    const length = lengthOf(o), width = widthOf(o);
     otherSpec = { length, width, mass: massOf(o), health: VEHICLES[o.kind]?.health };
     Object.assign(c, vehicleContact(boxOf(v), boxOf(o), c.nx, c.nz));
   } else if (c.kind === 'wall') {
@@ -1168,27 +1179,25 @@ function depenetrate(v, s, world, ctx) {
   for (let i = 0; i < others.length; i++) {
     const o = others[i], far = reach + reaches[i];
     if ((o.x - v.x) * (o.x - v.x) + (o.z - v.z) * (o.z - v.z) > far * far || differentLevels(ctx.level, o.y)) continue;
-    const b = boxOf(v);
-    const sp = sat(b, boxOf(o));
-    if (!sp) continue;
-    const push = sp.depth + 0.01;
+    if (!sat(boxOf(v, FOOTPRINT), boxOf(o, OTHER))) continue;
+    const { nx, nz } = OVERLAP, push = OVERLAP.depth + 0.01;
     const m = s.mass;
     const mo = o.protected ? Infinity : massOf(o);
     const mine = mo === Infinity ? 1 : mo / (m + mo);
-    const [ol, ow] = dimsOf(o);
-    const clearMe = (k) => !contactAt(world, v.x + sp.nx * push * k, v.z + sp.nz * push * k, v.heading, s.length, s.width, ctx, false);
-    const clearOther = (k) => !contactAt(world, o.x - sp.nx * push * k, o.z - sp.nz * push * k, o.heading ?? 0, ol, ow, ctx, false);
+    const ol = lengthOf(o), ow = widthOf(o);
+    const clearMe = (k) => !contactAt(world, v.x + nx * push * k, v.z + nz * push * k, v.heading, s.length, s.width, ctx, false);
+    const clearOther = (k) => !contactAt(world, o.x - nx * push * k, o.z - nz * push * k, o.heading ?? 0, ol, ow, ctx, false);
     let a = mine;
     let bShare = 1 - mine;
     if (bShare > 0 && !clearOther(bShare)) { a = 1; bShare = 0; }
     if (!clearMe(a)) {
       if (!o.protected && clearOther(1)) { a = 0; bShare = 1; } else { ctx.ignore.add(o); continue; }
     }
-    v.x += sp.nx * push * a;
-    v.z += sp.nz * push * a;
+    v.x += nx * push * a;
+    v.z += nz * push * a;
     if (bShare > 0) {
-      o.x -= sp.nx * push * bShare;
-      o.z -= sp.nz * push * bShare;
+      o.x -= nx * push * bShare;
+      o.z -= nz * push * bShare;
     }
     if (overlaps(v, o)) ctx.ignore.add(o);
   }
@@ -1677,17 +1686,17 @@ export function vehicleStep(v, input, world, dt,
   if (!Number.isFinite(v.yawRate)) v.yawRate = 0;
   if (v.damageZone && v.health >= s.health) { v.damageZone = undefined; v.lastHit = undefined; }
   // Everyone else, and how far each one's corners reach from its middle.
-  const rest = [], reaches = [];
+  // Most of the town's vehicles are nowhere near: at 200 m/s neither side could cover the distance left out here.
+  const rest = [], reaches = [], away = (48 + 200 * total) ** 2;
   for (const o of others) {
-    if (!o || o === v || (o.id != null && o.id === v.id)) continue;
-    const spec = variantSpec(o.kind, o.variant) ?? VEHICLES[o.kind];
+    if (!o || o === v || (o.x - v.x) * (o.x - v.x) + (o.z - v.z) * (o.z - v.z) > away || (o.id != null && o.id === v.id)) continue;
     rest.push(o);
-    reaches.push(Math.hypot(o.length ?? spec?.length ?? 4.6, o.width ?? spec?.width ?? 1.8) / 2);
+    reaches.push(Math.hypot(lengthOf(o), widthOf(o)) / 2);
   }
   const ctx = { others: rest, reaches, bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
     snow: Number.isFinite(snow) ? clamp(snow, 0, 1) : 0,
-    ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false,
+    ignore: new Set(), touching: new Set(), touchedBefore: Array.isArray(v.touching) && v.touching.length ? new Set(v.touching) : NOBODY, ghost: false,
     fixtures: Array.isArray(fixtures) ? fixtures : NONE, openings: Array.isArray(openings) ? openings : NONE,
     onImpact: typeof onImpact === 'function' ? onImpact : null, assist: !!assist, passed: [] };
   // New cars start with y=0 until they have sampled the surface. Driven cars retain their current deck.
@@ -1714,7 +1723,7 @@ export function vehicleStep(v, input, world, dt,
       ctx.level = world.heightAt(v.x, v.z, ctx.level);
     }
   }
-  if (h > 0) v.touching = [...ctx.touching];
+  if (h > 0 && (ctx.touching.size || !Array.isArray(v.touching) || v.touching.length)) v.touching = [...ctx.touching];
   // Test cars do not wear out; only deep water stops them.
   if (s.power) { v.health = s.health; v.wrecked = isDeepVehicleWater(world.waterAt(v.x, v.z)); }
   v.heading = Math.atan2(Math.sin(v.heading), Math.cos(v.heading));

@@ -60,6 +60,7 @@ export function towerBase(world) {
   };
   for (const name of ['heightAt', 'terrainHeightAt']) if (world[name]) world[name] = flat(world[name].bind(world));
   world.surfaceAt = (x, z) => !elsewhere(x, z) && reach(x, z) < APRON ? SURFACE.ROAD : surface(x, z);
+  world.surfaceAt.pavedOver = true; // still the map's raster, with pavement on top (vehicle.js openGround)
   return floor;
 }
 
