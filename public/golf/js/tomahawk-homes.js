@@ -148,7 +148,7 @@ record(151,[-90.3,-700.1],rise,[3378,3382],{
   lawn:[-116.61,-728,-101,-694],
 });
 record(148,[-134.1,-718.4],west,[3379,3380,3381,3383],{
-  style:{...siding('#d9dcd5','#545651'),roofMaterial:'metal',chimney:'brick'},
+  style:{...siding('#d9dcd5','#888988'),roofMaterial:'metal',chimney:'brick'},
   keep:()=>false,
   add:[sash(.109,1.16,white),sash(.222,.93,white),door(.335,'#ede8db',1.13),
     picture(.425,2.51,.78,1.29),lamp(.30),door(.652,white,1.72),garage(.79,3.77,white),garage(.943,2.27,white),
@@ -192,7 +192,7 @@ record(98,[-138.6,-861.7],[-123.65,-847.47],[3388],{
 // The Adam return is seen obliquely. The shared garage sits under a
 // projecting brick gable with a small dormer, with deep shade either side.
 record(122,[-96.6,-827.9],[-93.18,-853.9],[3389],{
-  style:{...brick('#a48166','#695f59','#d8cebf'),form:'one-and-half'},
+  style:{...brick('#dfa381','#695f59','#d8cebf'),form:'one-and-half'},
   add:[garage(.509,5.47,'#c7b8ad'),lamp(.395),lamp(.622),
     door(.184,'#603d31'),lamp(.216),picture(.296,1.81),sash(.047,1.13,coal),
     door(.823,'#603d31'),lamp(.787),picture(.721,1.81),sash(.955,1.15,coal),

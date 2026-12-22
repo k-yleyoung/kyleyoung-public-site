@@ -244,7 +244,7 @@ r3Scene(4512, 'Gale Street', [790.86, 1899.47], [
   // gable and a brick chimney behind: a hipped shingle porch across the front
   // on a white square post over a dark brick pier, one big sash under it (4512).
   [45827342, [4512], {
-    style: r3Siding('#e6dbbd', '#776d66', '#efeadb'),
+    style: r3Siding('#babaaa', '#776d66', '#efeadb'),
     fit: r3Base(.45, '#8e8a83'),
     add: [r3Sash(.53, 1.2, null, .85, 1.45), { ...r3Door(.32, '#ecebe4', .45), w: .9 },
       r3Vent(.5, 4.0, 'front', .5, .45),
@@ -379,7 +379,7 @@ r3Scene(4201, 'Jackson Street', [534.64, 1738.85], [
   // under it; two sashes down the west side (4201).
   [765800696, [4201], {
     roofType: 'gable',
-    style: r3SteelRoof(r3Siding('#e2d6b0', '#6f5d4c', '#f1efe8')),
+    style: r3SteelRoof(r3Siding('#dbd6c9', '#6f5d4c', '#f1efe8')),
     fit: r3Base(.8, '#a8a49b'),
     add: [r3Porch(0, .8, 2.6, 'gable', 3, { colour: '#f1efe8', roofColour: '#6f5d4c', gableSiding: true, braces: true,
         railing: true, solidRail: true, deckColour: '#9b9488' }),
@@ -411,7 +411,7 @@ r3Scene(2833, 'St Louis Avenue', [1533.29, 1802.7], [
   // narrower one on its street end, each under a dark brown panel (2833).
   [2395597137, [2833], {
     parts: [r3Box([1558.19, 1783.74], [1585.07, 1795.59], 233.12, 2.6, 3.9, 'gable', 'ew')],
-    style: r3Brick('#b9a68c', '#77695d', '#f2f1ec'),
+    style: r3Brick('#b9a68c', '#99897b', '#f2f1ec'),
     fit: r3Base(.2, '#a29d94'),
     add: [{ ...r3Grid(r3Sash(.42, 1.7, null, .35, 2.4), [2, 1]), frame: '#5a4636' }, { ...r3Sash(.76, 1.4, null, .3, 1.9), frame: '#5a4636' },
       { kind: 'cladding', face: 'front', u0: .17, u1: .25, y0: 0, y1: 2.6, colour: '#5d4a3a', material: 'wood' },
@@ -560,17 +560,17 @@ r3Scene(4253, 'Jackson Street', [847.72, 1738.19], [
   // and the glazed door under it and a pair of gridded sashes beyond; the
   // east end's porch is screened; a white-painted chimney (4253).
   [270474633, [4253], {
-    style: { ...r3Brick('#6b4434', '#6e5a4a', '#f0efe9'), wall2: { where: 'gables', material: 'siding', colour: '#f1f0ea' } },
+    style: { ...r3Brick('#6b4434', '#887969', '#f0efe9'), wall2: { where: 'gables', material: 'siding', colour: '#f1f0ea' } },
     fit: { ...r3Base(.7, '#5f3e31', 'brick'), parts: sections(-0.0118, 236.39, [833.51, 1765.64, 19.7, 10, 3.75, 8.2, 'gable', 'd'], [838.9, 1760.77, 8.3, 3.1, 3.6, 5.7, 'gable', 'd']) },
     add: [r3Grid(r3Sash(.125, 1.0, null, .9, 1.35, 'right'), [2, 2]), { ...r3Door(.2, '#efeee9', .45, 'right'), w: .9 },
       r3Grid(r3Sash(.28, .9, null, 1.0, 1.2, 'right'), [2, 2]), r3Grid(r3Sash(.535, 1.6, null, .9, 1.35, 'right'), [4, 2]),
       
-      r3Porch(0, .62, 2.4, 'shed', 4, { face: 'right', roofRise: 1.05, postWidth: .12, colour: '#f0efe9', roofColour: '#6e5a4a',
+      r3Porch(0, .62, 2.4, 'shed', 4, { face: 'right', roofRise: 1.05, postWidth: .12, colour: '#f0efe9', roofColour: '#887969',
         deckColour: '#9a948a', stepAt: .2, postBase: { colour: '#6b4434', material: 'brick', width: .55, height: 1.0, toGrade: true }, eave: 2.65, datum: 236.39 }),
       
       r3Stack([837.0, 1762.5], 236.023, 8.9, '#e3e1db', .7, .6), r3Drain(.66, 'right'),
       { kind: 'dormer', face: 'right', pos: [833.25, 1760.59], style: 'gable', w: 4.6, wallHeight: 1.45, panes: [3, 1], windowWidth: 3.0, windowHeight: .85 },
-      r3Porch(.5, 1, 2.2, 'gable', 3, { roofRise: 1.9, gableFill: true, gableColour: '#f1f0ea', gableMaterial: 'siding', postWidth: .12, colour: '#f0efe9', roofColour: '#6e5a4a', screen: true,
+      r3Porch(.5, 1, 2.2, 'gable', 3, { roofRise: 1.9, gableFill: true, gableColour: '#f1f0ea', gableMaterial: 'siding', postWidth: .12, colour: '#f0efe9', roofColour: '#887969', screen: true,
         deckColour: '#9a948a', postBase: { colour: '#6b4434', material: 'brick', width: .55, height: 1.0, toGrade: true } })],
   }],
 ]);

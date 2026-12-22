@@ -148,7 +148,7 @@ const homes = new Map([
   // on the low side. Keep the registered gable and sloping approach.
   [211, {
     anchor:[-267.5,-489.9],street:country,camera:[-238.61,-496.56],views:[3308,3309,3311],
-    style:siding('#b5b8b7','#8d785f',white),
+    style:siding('#b5b8b7','#817769',white),
     add:[
       {...picture(.155,2.36,.56,1.58),style:'bay'},door(.35175,'#364855',.76),lamp(.429),
       sash(.515,1.14,null,.92,1.03),sash(.86,1.17,null,1.21,.98),

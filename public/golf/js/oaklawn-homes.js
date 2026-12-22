@@ -12,7 +12,7 @@ const meadow = {street:'Meadowlane Drive',camera:[-508.15,20.23]};
 const sites = new Map([
   [280,{
     anchor:[-469.3,-232],streetReference:{...oak,views:[109,110]},
-    style:siding('#eeeae0','#746d65'),
+    style:siding('#eeeae0','#938b84'),
     keep:f=>f.kind!=='screened-porch' && !(f.kind==='door' && f.face==='back'),
     add:[drain(.011),drain(.381),lamp(.493),{...door(.675,white,.5,'back'),glass:true,double:true,w:1.93}],
     drive:{path:[[-473.12,-215.3],[-473.85,-221.8],[-474.13,-226.85],[-474.2,-231.8]]},
@@ -21,7 +21,7 @@ const sites = new Map([
   // the entry. The drive flares to meet both bays and the service door.
   [290,{
     anchor:[-469.9,-174],streetReference:{...oak,views:[110,111]},
-    style:brick('#a67557','#75695f',cream),
+    style:brick('#dd9d7d','#75695f',cream),
     add:[
       door(.12,cream),lamp(.166),sash(.323,1.22,cream),picture(.483,2.4),sash(.604,1.04,cream),
       sash(.82,1.54,cream),drain(.984),

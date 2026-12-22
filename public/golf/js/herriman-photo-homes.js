@@ -40,7 +40,7 @@ for (const [id,x,z,datum] of cabins) {
   const c = [x,z-3.76], floor = datum+.16;
   const west = id===810003076, middle = id===823000990;
   survey(id,hill,west ? [3078,3076,3079] : [3079,3076,3080],{
-    style:{wall:'metal',wallColour:middle?'#605b56':'#615e57',trim:'#393737',roof:'gable',roofColour:'#444444',
+    style:{wall:'metal',wallColour:middle?'#605b56':'#615e57',trim:'#393737',roof:'gable',roofColour:'#79797b',
       roofMaterial:'shingle',gableColour:'#403d37',metalPanelWidth:.22},
     fit:{...base(.16,floor),roofOutline:ring(x,z,1.53),parts:[gable(c,10.58,4.8,0,2.58,3.61,datum)],
       gableTimber:{colour:'#b2875c',centres:[c]}},

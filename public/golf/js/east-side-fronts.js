@@ -122,7 +122,7 @@ survey('East Bridge Street', [991.06, 1442.16], [
 // out the different porches on five neighbouring shallow rooflines.
 survey('Herriman Street', [1300.06, 1975.84], [
   [710546434, [2932, 2928, 2939], {
-    style: metal('#95533b', '#96a593'), fit: { ...base(.64), floor: 236.31 },
+    style: metal('#734f3e', '#96a593'), fit: { ...base(.64), floor: 236.31 },
     add: [sash(.142, 1.22, '#354b3b'), door(.493, '#6a4030', .76), lamp(.427), sash(.763, 1.96, '#384e3e'),
       porch(.398, .97, 1.95, 'none', 0, { railing: true, stepRails: true, stepAt: .822,
         colour: '#8f6243', deckColour: '#9f7150' }), drain(.014), drain(.984),
@@ -132,7 +132,7 @@ survey('Herriman Street', [1300.06, 1975.84], [
     entryWalk: pavement([[1283.25, 1999.4], [1287.1, 1999.22], [1287.15, 2001.25]]),
   }],
   [612854755, [2932, 2939, 2938], {
-    style: siding('#d1c3aa', '#736255'), fit: base(.24),
+    style: siding('#d1c3aa', '#797169'), fit: base(.24),
     add: [cladding(.568, 1, 'brick', '#7f5342', .73), sash(.18, 1.04, coal), door(.466, '#664734', .8),
       lamp(.518), picture(.771, 2.63, .76), drain(.013), drain(.986),
       porch(.365, .585, 1.39, 'shed', 2, { roofRise: .28, postColour: '#75644f', postWidth: .11 }),
@@ -156,7 +156,7 @@ survey('Herriman Street', [1332.32, 1979.71], [
 ]);
 survey('Herriman Street', [1363.12, 1979.32], [
   [122167810, [2941, 2942, 2937], {
-    style: { ...siding('#764440', '#806e66'), wall: 'wood' }, fit: base(.32),
+    style: { ...siding('#6f5d59', '#806e66'), wall: 'wood' }, fit: base(.32),
     add: [sash(.135, .9), sash(.382, 1), door(.576, '#a7a9a6', .92), lamp(.637), picture(.806, 2.25),
       drain(.01), drain(.99), ...side('left', .27, .79), ...side('right', .28, .62), ...side('back', .24, .75)],
     planting: [bush(.926, 1.23, .89, '#485b36')],
@@ -164,7 +164,7 @@ survey('Herriman Street', [1363.12, 1979.32], [
     entryWalk: pavement([[1342.78, 1999.79], [1350.26, 1999.58], [1350.32, 2002.49]]),
   }],
   [528015455, [2940, 2941], {
-    style: siding('#abb49a', '#967e64'), fit: { ...base(.4), floor: 235.62 },
+    style: siding('#abb49a', '#7c6453'), fit: { ...base(.4), floor: 235.62 },
     add: [sash(.158, 1.04), sash(.33, 1.04), door(.543, white), lamp(.598), picture(.771, 2.3),
       porch(.431, .942, 1.76, 'shed', 3, { roofRise: .58, postColour: cedar, postWidth: .11,
         deckColour: '#a48467', colour: '#aa8a67', stepAt: .216 }), drain(.018), drain(.975),
@@ -180,7 +180,7 @@ const third = split([1186.4, 2156.2], 13.7, 8.9, 1.555, 237.165, [4.69, 5.93], [
 const pine = '#344b40';
 survey('3rd Street', [1179.18, 2137], [
   [1037498065, [2962, 2965], {
-    style: siding('#ede5cb', '#836955', pine),
+    style: siding('#ede5cb', '#8e796c', pine),
     fit: { ...base(.1), outlineWalls: false, parts: third, gableTimber: { centres: [third[0].c], colour: pine } },
     add: [cladding(0, .5, 'brick', '#e3d8ba', 2.12), cladding(.5, 1, 'brick', '#6b483c', 2.67),
       cladding(0, .5, 'wood', pine, 2.28, 2.12), cladding(0, .5, 'wood', pine, 4.39, 4.26),

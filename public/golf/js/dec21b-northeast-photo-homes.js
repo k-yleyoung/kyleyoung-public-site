@@ -260,7 +260,7 @@ const light = [
   // Beige lap-sided garage under a light hip roof, overhead door toward Elm.
   [796, seen('Elm St', [338.74, 955.26], [2310, 2253], { ...siding('#c7beb0', '#c9c4bc'), roof: 'hip', ...own('#f1f1ed') }, { roofType: 'hip', extra: { front: 1.57, fit: { features: [overhead(.5, 3.6, 2.1, 'front', '#f1f1ed')] } } })],
   // Taupe siding with steep gables, tall brick chimney beside a brick entry gable, a band of windows at the left end.
-  [784, seen('Elmdale Rd', [336.96, 917.94], [2311, 911], { ...siding('#8b8272', '#8d8078'), ...bare, roof: 'gable', chimney: 'brick', chimneySide: 'centre' },
+  [784, seen('Elmdale Rd', [336.96, 917.94], [2311, 911], { ...siding('#8b8272', '#716c63'), ...bare, roof: 'gable', chimney: 'brick', chimneySide: 'centre' },
     { extra: { h: 3.3 }, parts: [mp(-6.45, 6.5, -1.6, 5.4, 3.3, 7, 'gable', 'u'), mp(-.38, 6.45, -6.9, 6.93, 3.3, 6.7, 'gable', 'v', { continuous: true, ridgeAt: at(304.4, 953.6, .035)(3.03, 0) }),
       mp(-6.45, 0, -6.95, -1.4, 3, 4.8, 'hip', 'u')] })],
   // White siding, red-brown roof, carport door and porch toward Maple.

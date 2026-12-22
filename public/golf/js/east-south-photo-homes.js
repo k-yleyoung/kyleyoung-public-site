@@ -102,10 +102,10 @@ esSurvey('Reynard Street', [973.08, 1915.77], [
   // with a white lattice skirt and white steps at the east end (0792; the
   // west half is behind the elm).
   [390474417, [792], {
-    style: esMetal('#5d3d34', '#8db08a', '#ecece6', .45),
+    style: esMetal('#5d3d34', '#7e8d84', '#ecece6', .45),
     fit: esBase(.5, '#8d8a83'),
     add: [esPorch(.03, .99, 2.4, 'shed', 5, { face: 'left', postColour: '#4a3a33', colour: '#4a3a33', postWidth: .14,
-        roofColour: '#8db08a', roofRise: .4, skirt: 'lattice', skirtColour: '#efefea', deckColour: '#8f8a82', stepAt: .06 }),
+        roofColour: '#7e8d84', roofRise: .4, skirt: 'lattice', skirtColour: '#efefea', deckColour: '#8f8a82', stepAt: .06 }),
       esSash(.757, .8, null, .95, 1.1, 'left'), { ...esDoor(.93, '#efefea', .5, 'left'), w: .85 },
       esSash(.35, .9, null, .95, 1.2, 'left'), esSash(.55, .9, null, .95, 1.2, 'left')],
   }],
@@ -120,7 +120,7 @@ esSurvey('Herriman Street', [814.81, 1986.1], [
   // dark stained steps with rails; a low lean-to at the east end; black base.
   [408699711, [297, 3101, 3103, 3106], {
     entryWalk:esPave([[820.8,1980.17],[820.62,1978.59],[817.27,1975.43],[817.23,1973.21]],.96),
-    style: esSiding('#efefeb', '#4c4e51', '#f3f3ef'),
+    style: esSiding('#efefeb', '#737474', '#f3f3ef'),
     fit: { ...esBase(.45, '#3d3d3d'), outlineWalls: false, parts: sections(1.5462, 231.58, [817.38, 1967.96, 11.9, 6.7, 2.5, 4.5], [813.93, 1970.35, 4.7, 5.9, 2.45, 4.15, 'gable', 'd']) },
     add: [
       
@@ -129,7 +129,7 @@ esSurvey('Herriman Street', [814.81, 1986.1], [
       
       esDrain(.995),
       esSash(.2, .9, '#1f2022', .65, 1.35), esVent(.2, 3.05, 'front', .32, .48), { ...esDoor(.49, '#1f2022', 1.05), w: .86 }, { ...esLamp(.55), y: 1.85 }, { ...esSash(.71, 1.7, '#1f2022', .62, 1.25), panes: [2, 2] },
-      esPorch(.4, 1, 1.85, 'shed', 3, { postColour: '#f3f3ef', colour: '#f3f3ef', postWidth: .13, roofColour: '#4c4e51', roofRise: .55, eave: 2.05, datum: 231.58, railing: true, balusterColour: '#1f2022',
+      esPorch(.4, 1, 1.85, 'shed', 3, { postColour: '#f3f3ef', colour: '#f3f3ef', postWidth: .13, roofColour: '#737474', roofRise: .55, eave: 2.05, datum: 231.58, railing: true, balusterColour: '#1f2022',
         postFlags: [{ at: .957 }], deckColour: '#4b4038', stepAt: .94, stepRails: true, stepRailColour: '#f3f3ef' }),
       esSash(.22, .94, '#1f2022', .63, 1.18, 'left'), esSash(.46, .81, '#1f2022', .98, .78, 'left'), esSash(.805, .92, '#1f2022', .66, 1.2, 'left')],
     outline: [[811.45, 1964.86], [823.14, 1964.57], [823.31, 1971.17], [816.21, 1971.34], [816.25, 1973.14], [811.65, 1973.26]],
@@ -560,7 +560,7 @@ esSurvey('Mack Street', [1396.89, 1875.83], [
   // roll-up door at its south end, a lower one, a red-framed walk door with
   // two small windows and a lamp (0447, 24-42 m off).
   [726218712, [447, 591], {
-    style: { wall: 'metal', wallColour: '#d8cfb4', trim: '#b23a2e', roofColour: '#d6d3ca', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
+    style: { wall: 'metal', wallColour: '#d8cfb4', trim: '#b23a2e', roofColour: '#dd8f85', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
     fit: { foundation: { height: .1, material: 'concrete', colour: '#a9a69d' }, blankFaces: ['front'], outlineWalls: false, parts: [
       { c: [1414.1, 1842.9], w: 18.3, d: 13, angle: 3.134, eave: 4.9, ridge: 6.2, type: 'gable', ridgeDir: 3.134, datum: 238.915 },
     ] },
@@ -655,14 +655,14 @@ esSurvey('Slack Street', [527.26, 2209.7], [
   // on the south side, and the south wing with one white garage door under
   // its own gable (2107, 20-27 m off).
   [1020150939, [2107, 2109, 2111], {
-    style: { ...esMetal('#c7cacd', '#2f5640', '#f3f3ef', .42), shutters: '#525a6b' },
+    style: { ...esMetal('#c7cacd', '#637f78', '#f3f3ef', .42), shutters: '#525a6b' },
     fit: { ...esBase(.55, '#8f8d88', 'block'), outlineWalls: false, parts: [
       { c: [552, 2192.1], w: 17.5, d: 8.7, angle: 1.554, eave: 3.2, ridge: 4.9, type: 'gable', ridgeDir: 1.554, datum: 237.481 },
       { c: [552.1, 2198.7], w: 8.5, d: 4.3, angle: 1.554, eave: 3.2, ridge: 4.6, type: 'gable', ridgeDir: 3.124, datum: 237.481 },
       esBox([542.8, 2187.75], [546.5, 2191.6], 237.481, 3.15, 4.4, 'gable', 'ew', -.017),
     ] },
     add: [esSash(.197, .8, '#525a6b', .8, 1.4), { ...esDoor(.583, '#f2f2ee', 1.0), w: .9 },
-      esPorch(.33, .66, 2.0, 'shed', 3, { postColour: '#f4f4f0', colour: '#f4f4f0', postWidth: .13, roofColour: '#2f5640',
+      esPorch(.33, .66, 2.0, 'shed', 3, { postColour: '#f4f4f0', colour: '#f4f4f0', postWidth: .13, roofColour: '#637f78',
         roofRise: .35, deckColour: '#9a9a96', railing: true, skirt: 'lattice', stepAt: .12, stepRails: true }),
       esSash(.076, .85, null, .8, 1.35, 'right'), esSash(.214, .75, '#525a6b', .8, 1.35, 'right'),
       { ...esGarage(.85, 2.75, '#f2f2ee'), h: 2.1 }, esDrain(.31), esDrain(.995)],
@@ -678,7 +678,7 @@ esSurvey('Ryan Lane', [716.71, 2964.2], [
   // flush with one white carriage door with a top row of lights and black
   // strap hinges (0205, 26 m off).
   [881098611, [205], {
-    style: { wall: 'metal', wallColour: '#bdb5a5', trim: '#4a3b30', roofColour: '#6a5a4c', roofMaterial: 'metal', metalPanelWidth: .9,
+    style: { wall: 'metal', wallColour: '#bdb5a5', trim: '#4a3b30', roofColour: '#8f8278', roofMaterial: 'metal', metalPanelWidth: .9,
       shutters: '#3c3029', storeys: 1 },
     fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a199' }, roofOutline: [[718.99, 2928.03], [704.06, 2927.79], [703.89, 2938.07], [718.81, 2938.33]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 1.8, u0: 0, u1: .64, columns: 2, surveyedSupports: true,
@@ -715,7 +715,7 @@ esSurvey('Stewart Avenue', [886.74, 2648.04], [
   // and two more windows (0906, 13-25 m off; the pano sits about a metre
   // west of the footprint and readings use that offset).
   [589779843, [906], {
-    style: { wall: 'metal', wallColour: '#a8342c', trim: '#f2f2ee', roofColour: '#d9d9d4', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
+    style: { wall: 'metal', wallColour: '#cc6256', trim: '#f2f2ee', roofColour: '#d9d9d4', roofMaterial: 'metal', metalPanelWidth: .9, form: 'other', storeys: 1 },
     fit: { foundation: { height: .1, material: 'concrete', colour: '#a5a199' }, outlineWalls: false, parts: [
       { c: [910.1, 2633], w: 22.4, d: 12, angle: 1.557, eave: 3.9, ridge: 5.3, type: 'gable', ridgeDir: 1.557, datum: 235.853 },
     ] },
@@ -777,7 +777,7 @@ esSurvey('Jackson Street', [1249.01, 1737.59], [
   // steps and side steps; a wide sash with brown shutters, the storm door and
   // a tall window behind; two shuttered sashes down the west side (2792, 10 m).
   [808969518, [2792, 2795], {
-    style: { ...esSiding('#e3d9bb', '#9a7a5e', '#f3f1ea'), shutters: '#5b4a3c' },
+    style: { ...esSiding('#e3d9bb', '#978779', '#f3f1ea'), shutters: '#5b4a3c' },
     fit: { ...esBase(.9, '#a39d90', 'block'), parts: sections(1.5582, 241.17, [1256.6, 1719.98, 9.7, 15.8, 3.1, 5.8, 'hip', 'd']), roofOutline: [[1251.85, 1727.65], [1261.49, 1727.6], [1261.41, 1710.9], [1251.77, 1710.94]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.0, u0: 0, u1: 1, columns: 4, surveyedSupports: true,
         postWidth: .24, postColour: '#ece3c8', colour: '#8e8578', railing: true, deckColour: '#9a958c', stepAt: .47,
@@ -813,7 +813,7 @@ esSurvey('Jackson Street', [961.9, 1740.49], [
   // door, a boarded sash; a lower brown-shingled wing to the east with one
   // sash (2774, 9-21 m).
   [232242204, [2774, 2779, 2780], {
-    style: esSiding('#b9c3cc', '#6a5b4e', '#f2f2ee'),
+    style: esSiding('#b9c3cc', '#595b57', '#f2f2ee'),
     fit: { ...esBase(.2, '#9a968e'), outlineWalls: false, parts: [
       esBox([964.8, 1752.95], [973.4, 1765.0], 234.844, 2.4, 3.6, 'gable', 'ns', -.01),
       esBox([970.0, 1752.85], [979.35, 1761.5], 234.844, 2.3, 3.25, 'gable', 'ew', -.01),
@@ -860,7 +860,7 @@ esSurvey('Jackson Street', [961.9, 1740.49], [
   // under blue-grey shingles: a louvred vent at the peak, a blue-shuttered
   // sash in the half storey and two shuttered sashes below (2772, 17 m).
   [106187736, [2772, 2773], {
-    style: { ...esSiding('#b9ae98', '#4c5560', '#f4f4f0'), shutters: '#4f7391' },
+    style: { ...esSiding('#b9ae98', '#425d7d', '#f4f4f0'), shutters: '#4f7391' },
     fit: esBase(.3, '#9a968e'),
     add: [esVent(.522, 5.55, 'front', .3, .35), { ...esSash(.527, .75, '#4f7391', 3.26, 1.2), gable: true },
       esSash(.35, .75, '#4f7391', .85, 1.18), esSash(.715, .75, '#4f7391', .85, 1.18)],

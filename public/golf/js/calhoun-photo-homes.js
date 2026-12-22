@@ -103,10 +103,10 @@ chnSurvey('Calhoun Street', [900.62, 1544.6], [
   // the flat carport wing west and a gravel drive. 2540: railed porch under
   // the eave on the Broadway face, awninged sashes, walk east to Broadway.
   [256632049, [2536, 2540, 2543], {
-    style: chnSiding('#ecebdf', '#5f6566'),
+    style: chnSiding('#ecebdf', '#868886'),
     fit: { foundation: { height: .5, material: 'stone', colour: '#7f7062' } },
     add: [chnPorch(.06, .62, 1.6, 'shed', 3, { railing: true, roofRise: .3, postWidth: .12, colour: chnWhite,
-        postColour: chnWhite, roofColour: '#5f6566', deckColour: '#8d877d' }),
+        postColour: chnWhite, roofColour: '#868886', deckColour: '#8d877d' }),
       chnSash(.16, .85, null, .95, 1.2), chnDoor(.42, chnWhite, .45), chnLamp(.36),
       chnSash(.56, .85, null, .95, 1.2), chnSash(.86, .8, null, .95, 1.1),
       // Calhoun (south) gable: viewer's left is west, main block from u .3.
@@ -137,7 +137,7 @@ chnSurvey('Calhoun Street', [870.35, 1545.03], [
   // sides. Gabled entry porch with white posts on the east half, brick steps,
   // walk straight to the sidewalk.
   [558740915, [2533, 2530, 2537, 2539], {
-    style: chnSiding('#efefe9', '#7b6a58'),
+    style: chnSiding('#efefe9', '#6b6562'),
     fit: { foundation: { height: .38, material: 'concrete', colour: '#9a968d' } },
     add: [chnPorch(0, .47, 1.7, 'gable', 2, { roofRise: .8, postWidth: .13, colour: chnWhite,
         postColour: chnWhite, deckColour: '#8a5a48', gableMaterial: 'siding', gableColour: '#efefe9', gableFill: true }),
@@ -154,7 +154,7 @@ chnSurvey('Calhoun Street', [846.62, 1546.77], [
   // chimney (2530/2533). Its shed-roof entry porch and brown-shuttered sashes
   // face Calhoun (north, viewer's left is east); a tall hedge fills the corner.
   [293335930, [2530, 2533], {
-    style: { ...chnSiding('#d6c9a6', '#6e6a62'), form: 'two-storey', roofColour: '#8a7a63' },
+    style: { ...chnSiding('#d6c9a6', '#6e6a62'), form: 'two-storey', roofColour: '#706a61' },
     fit: { foundation: { height: .5, material: 'concrete', colour: '#9a968c' }, parts: sections(3.1382, 240.88, [864.47, 1569.24, 11.3, 9.6, 6.5, 9.2, 'hip']) },
     add: [chnPorch(.03, .4, 2.0, 'shed', 3, { face: 'left', roofRise: .35, postWidth: .14, colour: chnWhite,
         postColour: chnWhite, roofColour: '#6e6a62', deckColour: '#8d877d' }),
@@ -167,7 +167,7 @@ chnSurvey('Calhoun Street', [846.62, 1546.77], [
       ...chnLights('right', [.3, .7], .9, 1.0, 1.3), ...chnLights('back', [.4], .9, 3.6, 1.2),
       chnDrain(.01), chnDrain(.99), chnDrain(.01, 'left'),
       chnPorch(.02, .98, 2.6, 'shed', 3, { face: 'right', roofRise: .35, railing: true, postWidth: .12, colour: '#9a7a58', postColour: '#9a7a58',
-        roofColour: '#8a7a63', deckColour: '#9a7a58', stepAt: .06 })],
+        roofColour: '#706a61', deckColour: '#9a7a58', stepAt: .06 })],
     planting: [chnBush(.1, 2.6, 2.2, '#3f5d2c', 1.3), chnBush(.5, 2.0, 1.6, '#456331', 1.1)],
     outline: [[869.25, 1563.57], [869.29, 1574.87], [859.69, 1574.9], [859.65, 1563.6]],
   }],

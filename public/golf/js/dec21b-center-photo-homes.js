@@ -197,10 +197,10 @@ const homes = [
       grid(sash(.24, 1.0, null, 1.3, .95, RIGHT), [2, 1]), grid(sash(.5, 1.05, null, 1.3, .95, RIGHT), [2, 1]), steps(.7, .84, 1.4, { railing: true, colour: '#7b6b5c' }), porch(.56, .94, 3.0, 'shed', 3, { face: LEFT, colour: '#6d5b4a', roofColour: '#b9b8b4', roofRise: .25 }),
       stack(calhounRanch.at(1.5, -4.2), 236.838, 4.6, '#6a4438', .3, .3)])],
   // Yellow lap house: big dark hip, a street gable over shuttered sash, white columns on the porch to its north (4355, 4359).
-  [137978134, full(eastonYellow, 'Easton Street', [593.46, 1557.21], [4355, 4359], { ...siding('#e6d590', '#55565c'), form: 'one-and-half' },
+  [137978134, full(eastonYellow, 'Easton Street', [593.46, 1557.21], [4355, 4359], { ...siding('#e6d590', '#777778'), form: 'one-and-half' },
     on([whole(eastonYellow(-6.08, 8.8, -5.7, 4.6, 3.75, 7.7, 'hip', 'u')), eastonYellow(-5.5, -.6, -1, 5.64, 3.75, 6.7, 'gable', 'v')], .5, '#8d8478', 'stone'),
     [sash(.33, 1.15, '#23242a', 1.15, 1.85), gableLight(.31, .7, 4.7, 1.1), sash(.49, .7, null, 1.15, 1.85), sash(.56, .7, null, 1.15, 1.85),
-      sash(.75, .7, null, 1.15, 1.8), sash(.82, .7, null, 1.15, 1.8), man(.66, LEFT, '#26262a'), porch(.55, .9, 2.6, 'shed', 3, { face: LEFT, colour: W, roofColour: '#55565c', postWidth: .3 }), sash(.3, .85, null, 1.3, 1.35, RIGHT)])],
+      sash(.75, .7, null, 1.15, 1.8), sash(.82, .7, null, 1.15, 1.8), man(.66, LEFT, '#26262a'), porch(.55, .9, 2.6, 'shed', 3, { face: LEFT, colour: W, roofColour: '#777778', postWidth: .3 }), sash(.3, .85, null, 1.3, 1.35, RIGHT)])],
   // Condemned-looking grey-white two-storey in wide shingle siding: tall white-framed sash, plank porch (4294, 0495, July 2023).
   [97479942, full(calhounGrey, 'Calhoun Street', [769.95, 1546.08], [4294, 495], { ...siding('#c6c8c6', '#5f6164', '#e8e8e4'), form: 'two-storey', storeys: 2 },
     { ...base(.6, '#a59a90', 'brick'), parts: [calhounGrey(1.5, 6.17, -4.22, 4.22, 5.7, 7.5, 'gable', 'v'), calhounGrey(-6.17, 1.5, -4.22, 2.9, 5.2, 6.9, 'gable', 'u')] },
@@ -480,7 +480,7 @@ const light = [
   // ---- Big buildings seen only from past the 39 m limit for a full fit
   // Three-storey dark red brick flats with stone sills and paired white sash, a white stair tower at the back; mapped as a house (2627, 2624).
   [821291365, seen('Polk Street', [497.43, 1340.79], [2624, 2627],
-    { ...brick('#83402f', '#8f8d88', '#e4e2da'), ...plain, roof: 'flat', roofMaterial: 'membrane', porch: 'stoop' }, { kind: 'apartments', from: 'house', storeys: 3 })],
+    { ...brick('#a85844', '#8f8d88', '#e4e2da'), ...plain, roof: 'flat', roofMaterial: 'membrane', porch: 'stoop' }, { kind: 'apartments', from: 'house', storeys: 3 })],
   // Long corrugated grey barn under a rusty roof by the tracks; mapped as a house (2785).
   [262758950, seen('Jackson Street', [1046.06, 1741.1], [2785],
     { wall: 'metal', wallColour: '#98a3ad', roofColour: '#8d6e62', trim: '#8a949c', roof: 'gable', roofMaterial: 'metal', ...plain, form: 'commercial', porch: 'none' },

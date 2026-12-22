@@ -199,7 +199,7 @@ nSurvey('North Washington Street', [425.09, -1515.77], [
   // shuttered picture window and a shuttered pair behind a low brick
   // planter, and a plain siding end with one shuttered window (4103, 3634).
   [9, [4103, 3634], {
-    style: { ...nSiding('#c9c0aa', '#7d6e62', '#efede6'), form: 'ranch', shutters: '#6e2f2c' },
+    style: { ...nSiding('#c9c0aa', '#5c5349', '#efede6'), form: 'ranch', shutters: '#6e2f2c' },
     fit: { ...nBase(.2, '#a19c90'), noSign: true },
     add: [{ kind: 'cladding', face: 'front', u0: .363, u1: .703, y0: -.08, y1: 2.9, material: 'brick', colour: '#86483a' },
       nShut(nSash(.095, .7, null, .8, 1.1), '#6e2f2c'), nShut(nSash(.256, .65, null, .8, 1.1), '#6e2f2c'),

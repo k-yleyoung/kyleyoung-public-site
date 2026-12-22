@@ -5975,6 +5975,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       void main() {
         int m = int(vMat + 0.5);
         vec3 base = pavedBase(vCol, m);
+        if (m == 8) base = mfShingleBase(base);
         vec2 uv = vUv;
         float dist = distance(cameraPosition, vWorld);
         vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
