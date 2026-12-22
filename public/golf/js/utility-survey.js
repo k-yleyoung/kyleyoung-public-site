@@ -174,6 +174,18 @@ export const NO_LINE_AREAS = [
   [135, 1530, 345, 1556], [135, 1556, 360, 2045],
 ];
 
+// Photos with no pole within 25 m of the camera, where the plan would stand one: [photo, x, z, view bearing].
+// They say nothing about the rest of the street.
+export const CLEAR_VIEWS = [
+  [82, -670.24, 334.87, 0], [466, -926.75, 1972.1, 180], [504, -912.84, 2062.84, 270], [583, -276, 2697.67, 90],
+  [638, -495, 829.34, 270], [896, -1017.25, 1910.05, 0], [907, 886.74, 2648.04, 180], [911, 336.97, 917.94, 180],
+  [1090, -49.3, 1266.62, 229], [1092, -47.91, 1287.55, 216], [1769, 207.5, 3452.89, 83],
+  [1771, 208.15, 3483.65, 70], [2677, 921.39, 1119.18, 41], [2698, 1003.36, 1228.56, 229],
+  [2778, 992.86, 1741.02, 143], [3046, 694.23, 2237.62, 114], [3648, 680.4, -1618.49, 219],
+  [5058, -137.12, 1800.53, 218], [5067, 1095.03, 1087.56, 67], [5359, 352.48, 2418.56, 313],
+  [5470, -1178.66, -245.07, 356], [5482, -557.31, 196.9, 122], [5579, 567.54, 180.56, 48],
+];
+
 // Streets a photo fit already settled without street poles (the fitting module set `poles: false`).
 export const NO_STREET_POLES = new Set([
   2900102100, // Butternut Avenue lane (butternut-photo-fits.js: worn seal, no line in its photos)
