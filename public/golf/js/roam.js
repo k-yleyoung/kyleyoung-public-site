@@ -1738,7 +1738,7 @@ export class Roam {
     if (!hit || this.systems.authority !== 'host') return false;
     if (hit.kind === 'ped') {
       const q = this.systems.peds.peds.find((o) => o.id === hit.id);
-      if (!q || q.state === 'gone' || q.state === 'down') return false;
+      if (!q || q.child || q.state === 'gone' || q.state === 'down') return false; // never a child, whatever another game claims
       const target = { x: q.x, y: this.world.heightAt(q.x, q.z), z: q.z };
       const amount = cmb.acceptRemoteHit(hit, target, this.world);
       if (!(amount > 0)) return false;
@@ -1771,7 +1771,7 @@ export class Roam {
     const v = this.vehicles.get(id);
     const q = this.systems.peds.peds.find((o) => o.id === hit.id);
     const at = hit.at;
-    if (!v || v.kind === 'heli' || !q || !Array.isArray(at) || at.length !== 4 || !at.every(Number.isFinite)
+    if (!v || v.kind === 'heli' || !q || q.child || !Array.isArray(at) || at.length !== 4 || !at.every(Number.isFinite)
       || !Number.isFinite(hit.speed) || !canDamage(this.world, q) || !canDamage(this.world, { x: at[0], z: at[2] })) return false;
     const r = VEHICLES[v.kind].length / 2 + 0.9;
     const delay = Math.min(3, Math.abs(hit.speed) * 0.12);
