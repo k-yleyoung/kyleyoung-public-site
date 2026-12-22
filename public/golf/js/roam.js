@@ -80,6 +80,7 @@ import { nearTrunks, trunkHit, settleArm } from './camera-occluders.js';
 import { ArmoryGear, ECONOMY, LocalWallet, SHOP_ITEMS, WALLET_KEY, storeCheckout } from './roam-economy.js';
 import { storefrontFor } from './storefronts.js';
 import { buildCheckoutView } from './economy-view.js';
+import { NearList } from './near-list.js';
 import { FirstTeeFavor, FIRST_TEE_FAVOR_REACH } from './first-tee-favor.js';
 import { firstTeeRoute } from './first-tee-route.js';
 import { COUNTRY_CLUB, golfCourse } from './golf-courses.js';
@@ -301,6 +302,7 @@ export class Roam {
       return [{ b, x, z, heading: wrap(outward + Math.PI), exit, allowed: !!exit && canEnter(world, b) }];
     });
     this.doorById = new Map(this.doors.map((d) => [d.b.id, d]));
+    this.doorsClose = new NearList(this.doors, 5);
     this.tees = (this.course.holes?.[0]?.tees ?? []).map((t) => t.pos);
     this.golfStarts = (this.course.golfCourses ?? []).flatMap((course) =>
       [course.start, ...course.holes[0].tees.map((tee) => tee.pos)].filter(Boolean)
@@ -2167,7 +2169,7 @@ export class Roam {
       if (!near(c.x, c.z, 10)) continue;
       out.push({ kind: 'vehicle', id: `traffic:${c.id}`, traffic: c.id, x: c.x, z: c.z, heading: c.heading, length: c.length, width: c.width, vehicleKind: c.kind });
     }
-    for (const d of this.doors) {
+    for (const d of this.doorsClose.around(p.x, p.z)) {
       if (!near(d.x, d.z, 5)) continue;
       out.push({ kind: 'door', id: d.b.id, x: d.x, z: d.z, label: core.buildingLabel(d.b), allowed: this.canEnter(d.b), building: d.b });
     }
