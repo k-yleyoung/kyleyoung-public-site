@@ -63,7 +63,7 @@ function fit(b) {
   const drawn = row ? fromTheAir(b, row) : b;
   if (!far || (row && drawn === b)) return drawn;
   const { street, camera, view, distance } = far;
-  return { ...drawn, ...(far.kind ? { kind: far.kind } : {}),
+  return { ...drawn, ...(far.kind ? { kind: far.kind } : {}), ...(far.storeys ? { storeys: far.storeys } : {}),
     style: { ...drawn.style, ...plain, ...far.style, source: 'seen', photoReference: { street, camera, views: [view], distance } } };
 }
 
