@@ -254,7 +254,6 @@ export function numberedStreetHomes(block) {
     [1067175828,[1277],{
       style:cottage('#c9b196','#ac7d56'),fit:{blankFaces:['front','right','back']},
       add:[{...garage(.341,4.9,'#ecebe4'),face:'left'},{...garage(.79,2.6,'#ecebe4'),face:'left'},drain(.037)],
-      driveway:drive([[-90.94, 2234.73],[-86.04, 2234.68]],[8.8,8.5],'concrete'),
     }],
   ]);
   block('2nd Street',[-36.7,2244.4],[

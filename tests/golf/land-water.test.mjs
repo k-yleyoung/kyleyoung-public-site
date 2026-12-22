@@ -146,3 +146,15 @@ test('edge distance grows from the nearest open cell', () => {
   const d = edgeDistance(Uint8Array.from([0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]), 5, 3, 2);
   assert.deepEqual([...d.slice(5, 10)], [0, 2, 4, 2, 0]);
 });
+
+test('edge distance is the shortest way over sides and corners, to the last bit of each step', () => {
+  let seed = 11;
+  const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  for (const [w, h, open] of [[1, 9, .3], [9, 1, .3], [40, 31, .02], [23, 57, .2], [30, 30, 0]]) {
+    const mask = Uint8Array.from({ length: w * h }, () => random() < open ? 0 : 1), want = Float32Array.from(mask, v => v ? 1e9 : 0);
+    const near = (i, c, j, to, up, a) => { if (to < 0 || to >= w || up < 0 || up >= h) return; const v = want[up * w + to] + a; if (v < want[i]) want[i] = v; };
+    for (let j = 0, i = 0; j < h; j++) for (let c = 0; c < w; c++, i++) if (want[i]) { near(i, c, j, c - 1, j, 2); near(i, c, j, c, j - 1, 2); near(i, c, j, c - 1, j - 1, 2.8284); near(i, c, j, c + 1, j - 1, 2.8284); }
+    for (let j = h - 1, i = w * h - 1; j >= 0; j--) for (let c = w - 1; c >= 0; c--, i--) if (want[i]) { near(i, c, j, c + 1, j, 2); near(i, c, j, c, j + 1, 2); near(i, c, j, c + 1, j + 1, 2.8284); near(i, c, j, c - 1, j + 1, 2.8284); }
+    assert.deepEqual(edgeDistance(mask, w, h, 2), want, `${w} x ${h}`);
+  }
+});
