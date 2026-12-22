@@ -27,7 +27,7 @@ export function addWalks(D) {
   D.sidewalks = found.filter(w => w.was >= 0).map(w => ({ path: w.path, width: w.width }));
   for (const { path, width, joined } of found.filter(w => w.was < 0)) { // `joined` (join.py) runs from one walk's end to the next one's
     const HALF = half(width), old = joined ? [] : D.sidewalks.map(s => s.path).filter(s => s.some(([x, z]) => path.some(([a, b]) => Math.hypot(a - x, b - z) < 260))); let run = [];
-    const flush = () => { const l = run.length * STEP; if (l > (joined ? 1.2 : 5)) { D.sidewalks.push({ path: thin(run), width }); rows++; metres += l; } run = []; };
+    const flush = () => { const l = run.length ? Math.hypot(run.at(-1)[0] - run[0][0], run.at(-1)[1] - run[0][1]) : 0; if (l > (joined ? 1.2 : 4.5)) { D.sidewalks.push({ path: thin(run), width }); rows++; metres += l; } run = []; };
     for (const [x, z, nx, nz] of stations(path)) {
       const free = !old.some(s => reach(x, z, s) < 1.5) && !street(x, z) && [-HALF, 0, HALF].every(f => !holds(paved, x + nx * f, z + nz * f) && !holds(walls, x + nx * f, z + nz * f));
       if (free) run.push([x, z]); else flush();
