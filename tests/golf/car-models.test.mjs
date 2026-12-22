@@ -6,21 +6,21 @@ import { CAR_MODELS } from '../../public/golf/js/vehicle-variants.js';
 import { VEHICLES, PARKED_TRIMS, VESPER, PIONEER } from '../../public/golf/js/vehicle.js';
 import { EXOTICS } from '../../public/golf/js/exotics.js';
 import { EXOTIC_NAMES, exoticName } from '../../public/golf/js/phone-core.js';
-import { ROAD_CARS, SHOWROOM_CARS, carModel, carName } from '../../public/golf/js/car-models.js';
+import { ROAD_CARS, SHOWROOM_CARS, carModel, realCarName } from '../../public/golf/js/car-models.js';
 
 test('every road model and showroom car has a real make, model and year', () => {
   const models = new Set(Object.values(CAR_MODELS).flatMap((list) => list.map(([name]) => name)));
   for (const name of [...models, 'box', 'semi', 'coupe', 'roadster', 'rally', 'vesper', 'crawler', 'park:8', 'park:11', 'park:18']) assert.ok(ROAD_CARS[name], name);
   assert.deepEqual(Object.keys(SHOWROOM_CARS).sort(), [...EXOTICS].sort());
   for (const car of [...Object.values(ROAD_CARS), ...Object.values(SHOWROOM_CARS)]) assert.ok(car.make && car.model && car.year > 1980 && car.name === car.make + ' ' + car.model);
-  for (const name of EXOTICS) { assert.equal(EXOTIC_NAMES[name], carName(name)); assert.equal(exoticName('exotic:' + name), carName(name)); }
+  for (const name of EXOTICS) { assert.equal(EXOTIC_NAMES[name], realCarName(name)); assert.equal(exoticName('exotic:' + name), realCarName(name)); }
 });
 
 test('names shown in the game come from that list', () => {
-  for (const kind of ['coupe', 'roadster', 'rally']) assert.equal(VEHICLES[kind].name, carName(kind));
-  for (const trim of ['park:8', 'park:11', 'park:18']) assert.equal(PARKED_TRIMS[trim].name, carName(trim));
-  assert.equal(VESPER.name, carName('vesper'));
-  assert.equal(PIONEER.name, carName('crawler'));
+  for (const kind of ['coupe', 'roadster', 'rally']) assert.equal(VEHICLES[kind].name, realCarName(kind));
+  for (const trim of ['park:8', 'park:11', 'park:18']) assert.equal(PARKED_TRIMS[trim].name, realCarName(trim));
+  assert.equal(VESPER.name, realCarName('vesper'));
+  assert.equal(PIONEER.name, realCarName('crawler'));
   assert.equal(carModel('dealer:vesper-abc')?.make, 'Aston Martin');
   assert.equal(carModel('nope'), null);
 });
