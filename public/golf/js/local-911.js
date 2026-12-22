@@ -20,6 +20,26 @@ export function randomTriggerDelay(random = Math.random, { replay = false } = {}
   return lo + r * (hi - lo);
 }
 
+// In the shared city everybody sees the same showing at the same moment. The city's traffic clock is already the same
+// for all: the host's snapshots carry it (roam-sync.js), and the next host carries on from it. So the showings have
+// fixed places on that clock, one in every turn of SHARED_TURN seconds, 100 to 220 s apart as they are offline.
+export const SHARED_TURN = 228;
+const SHARED_SPREAD = (RANDOM_TRIGGER.replayMax - RANDOM_TRIGGER.replayMin) / 2; // counts at both ends of a gap
+const DRIFT_JUMP = 2; // s behind or ahead of the city before the showing is set to it; less than that is caught up smoothly
+
+/** When the showing in turn `n` starts, in seconds of the city's clock. */
+export function sharedStart(n) {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); // any whole number to an even spread, the same in every browser
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return n * SHARED_TURN + ((h ^ (h >>> 16)) >>> 0) / 2 ** 32 * SHARED_SPREAD;
+}
+
+/** When the latest showing at `time` on the city's clock started: it is still on, or was the last. -1 before the first. */
+export function latestShowing(time) {
+  const n = Math.floor(time / SHARED_TURN), start = sharedStart(n);
+  return time >= start ? start : n > 0 ? sharedStart(n - 1) : -1;
+}
+
 export const ATTACK_TIMES = Object.freeze({
   flight1: 0, impact1: 6,
   flight2: 7, impact2: 16,
@@ -31,6 +51,8 @@ export const IMPACT = Object.freeze({
   north: Object.freeze({ height: WTC_HEIGHTS.north * 0.845, floor: 94 }),
   south: Object.freeze({ height: WTC_HEIGHTS.south * 0.735, floor: 80 }),
 });
+
+const FALL_TIME = { south: 3.8, north: 4.8 }; // s a tower takes to come down
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -163,6 +185,8 @@ export class September11 {
     this.roam = roam;
     this.wtc = wtc;
     this.active = false; this.pending = false; this.finished = false;
+    this.shared = false; // the showing that is on is the whole city's
+    this.from = -1; // when the last one of those seen here started, on the city's clock
     this.elapsed = 0; this.base = 0; this.towers = null; this.fx = null; this.group = null;
     this.planeNorth = null; this.planeSouth = null;
     this.impacted = { north: false, south: false };
@@ -180,7 +204,7 @@ export class September11 {
     addEventListener('keydown', (e) => {
       if (e.repeat || e.code !== 'Digit9' || ignoreKey(this.roam, e) || screenBusy(this.roam)) return;
       e.preventDefault();
-      this.start();
+      if (!this.shared) this.start(); // the city's own showing is not started again for one player
     }, true);
     this.roam.on?.('tick', (dt) => { if (!this.roam.paused) this.frame(dt); });
     setInterval(() => this.tick(), 200);
@@ -224,6 +248,7 @@ export class September11 {
   }
 
   start() {
+    this.shared = false;
     if (!this.prepare()) { this.pending = true; return; }
     this.pending = false;
     this.reset();
@@ -231,11 +256,46 @@ export class September11 {
     this.elapsed = 0;
   }
 
+  /** The city's clock in seconds, or null when nobody shares one (offline, or no snapshot from the host yet). */
+  cityTime() {
+    const net = this.roam.net;
+    if (!net?.online || (!net.isHost && net.lastEntAt == null)) return null;
+    return this.roam.systems?.traffic?.time ?? null;
+  }
+
+  /**
+   * Take part in the city's showing that started at `from`, `t` seconds ago: what has burnt or fallen by then is so,
+   * without its blast. After its end that leaves the towers as everybody else sees them until the next one.
+   */
+  join(from, t) {
+    if (!this.prepare()) return; // the towers are not built yet: tick() asks again
+    this.reset();
+    this.from = from;
+    this.pending = false;
+    this.active = this.shared = true; this.finished = false;
+    this.elapsed = t;
+    for (const [key, impact, falls] of [['north', ATTACK_TIMES.impact1, ATTACK_TIMES.northCollapse], ['south', ATTACK_TIMES.impact2, ATTACK_TIMES.southCollapse]]) {
+      if (t < impact) continue;
+      this.impacted[key] = true; this.burning[key] = t < falls;
+      this.addDamage(key);
+      if (t >= falls) this.collapse[key] = { t: t - falls, dur: FALL_TIME[key], group: this.towers[key], done: false };
+    }
+  }
+
   scheduleNext(now = this.clock()) {
     this.nextAt = now + randomTriggerDelay(Math.random, { replay: this.finished });
   }
 
   tick() {
+    const time = this.cityTime();
+    if (time !== null) { // together with everybody, whatever this browser's own timer says
+      this.nextAt = null;
+      this.pending = false;
+      const from = latestShowing(time);
+      if (from >= 0 && from !== this.from && !this.roam.paused && !screenBusy(this.roam)) this.join(from, time - from);
+      return;
+    }
+    if (this.nextAt === null && !this.active) this.scheduleNext(); // alone again
     if (this.active || this.pending) return;
     const now = this.clock();
     if (now < this.nextAt) return;
@@ -321,7 +381,7 @@ export class September11 {
   beginCollapse(key) {
     if (!this.towers || this.collapse[key]) return;
     const g = this.towers[key];
-    this.collapse[key] = { t: 0, dur: key === 'south' ? 3.8 : 4.8, group: g, done: false };
+    this.collapse[key] = { t: 0, dur: FALL_TIME[key], group: g, done: false };
     this.burning[key] = false;
     const [cx, cz] = key === 'north' ? WTC_NORTH : WTC_SOUTH;
     const now = (this.roam.time ?? 0) + 0.02;
@@ -348,6 +408,11 @@ export class September11 {
     if (!this.prepare()) return;
     dt = Math.min(0.25, Math.max(0, dt || 0));
     this.elapsed += dt;
+    if (this.shared) {
+      const late = (this.cityTime() ?? this.from + this.elapsed) - this.from - this.elapsed;
+      if (Math.abs(late) <= DRIFT_JUMP) this.elapsed += Math.max(-0.5, Math.min(0.5, late)) * dt;
+      else if (this.elapsed + late >= 0) this.join(this.from, this.elapsed + late); // else tick() finds the one before
+    }
     const t = this.elapsed;
     const T = ATTACK_TIMES;
     // Flights.
@@ -426,7 +491,7 @@ export class September11 {
       this.banner.style.display = 'block';
     }
     if (t >= T.end) {
-      this.active = false; this.finished = true;
+      this.active = this.shared = false; this.finished = true;
       this.banner.style.display = 'none';
       if (this.planeNorth) this.planeNorth.visible = false;
       if (this.planeSouth) this.planeSouth.visible = false;
