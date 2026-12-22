@@ -37,6 +37,8 @@ export function fittedCondition(b) {
 export function buildingWear(b) {
   const fitted = fittedCondition(b);
   if (fitted != null) return 1 - fitted;
+  // A building measured from photos already wears its photographed colours: only light, even ageing on top.
+  if (b?.industrialSite) return 0.24;
   const poly = b?.poly ?? [];
   let cx = 0, cz = 0;
   for (const [x, z] of poly) { cx += x; cz += z; }
