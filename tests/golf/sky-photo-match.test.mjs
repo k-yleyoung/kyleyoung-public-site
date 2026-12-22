@@ -1,13 +1,14 @@
 // The clear sky, haze, sun and camera grade are fitted to the Chillicothe Street View photos
 // (round three audit). These checks keep the fit's structure: photo colours stored as
-// display values and inverted through the grade, no cyan band, grey haze, a high summer sun.
+// display values and inverted through the grade, no cyan band, a haze that ends in the sky, a high summer sun.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SUN } from '../../public/golf/js/config.js';
-import { PHOTO_HAZE, PHOTO_SKY, SKY, SKY_FRAME_GAIN, photoSkyAt, sunDirection } from '../../public/golf/js/terrain.js';
+import { PHOTO_SKY, SKY, SKY_FRAME_GAIN, photoSkyAt, sunDirection } from '../../public/golf/js/terrain.js';
 import { AERIAL_EXTINCTION, DAY_GRADE, gradeColour, postParameters, ungradeColour } from '../../public/golf/js/gfx-post.js';
 import { SKY_FRAGMENT, SKY_KNOTS, knotSine, skyUniforms, skyWhite } from '../../public/golf/js/gfx-sky.js';
 import { hazeFor, skyRadiance } from '../../public/golf/js/gfx-atmosphere.js';
+import { applyWeatherLight, weatherUniforms } from '../../public/golf/js/weather-light.js';
 
 const rgb = hex => [16, 8, 0].map(s => ((hex >> s) & 255) / 255);
 const hue = ([r, g, b]) => {
@@ -67,15 +68,27 @@ test('the clear sky is the photographed one: steady blue, no cyan band, paler to
   between.forEach((v, i) => assert.ok(v >= Math.min(lo[i], hi[i]) - 1e-9 && v <= Math.max(lo[i], hi[i]) + 1e-9, 'interpolated'));
 });
 
-test('far haze is grey-white, a little darker than the low sky: no blue hills', () => {
-  const haze = rgb(PHOTO_HAZE), low = rgb(photoSkyAt(1));
-  assert.ok(saturation(haze) < saturation(low), 'greyer than the sky above it');
-  const lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
-  assert.ok(lum(haze) < lum(low) && lum(haze) > .85 * lum(low), 'just darker than the horizon sky');
-  const shown = gradeColour(SKY.fog.toArray(), postParameters({}));
-  assert.ok(shown.every((v, i) => Math.abs(v - haze[i]) < 1 / 255));
-  // The aerial extinction is mostly grey: a little Rayleigh blue, not a blue range.
-  assert.ok(AERIAL_EXTINCTION[2] > AERIAL_EXTINCTION[0] && AERIAL_EXTINCTION[2] / AERIAL_EXTINCTION[0] < 1.6);
+test('a clear day shows 20 to 30 km, and distance turns gently blue', () => {
+  // Meteorological range: a black object keeps a fiftieth of its contrast against the sky.
+  const [r, g, b] = AERIAL_EXTINCTION.map(v => 3.912 / v / 1000);
+  assert.ok(g > 20 && g < 30, `${g} km`);
+  assert.ok(r > g && g > b, 'blue light is lost and gained first');
+  assert.ok(AERIAL_EXTINCTION[2] / AERIAL_EXTINCTION[0] < 1.6, 'no range of blue hills');
+  assert.equal(SKY.fogDensity, 0, 'a clear day has no ground fog');
+});
+
+test('the haze ends in the colour the dome has at the horizon, by day, at dusk and at night', () => {
+  const { sin, cos, PI, sqrt } = Math, y = knotSine(0), c = sqrt(1 - y * y);
+  for (const [name, night, twilight, near] of [['noon', 0, 0, .005], ['dusk', .42, 1, .1], ['blue hour', .7, .5, .08], ['night', 1, 0, .005]]) {
+    const u = weatherUniforms(), dome = [1, 1, 1];
+    applyWeatherLight(u, {}, { cloud: 0, rain: 0, wetness: 0, mist: 0, night, twilight });
+    const low = u.uHorizon.value.toArray(), white = u.uGfxWhite.value[0].toArray(), glow = [.024, .018, .014];
+    for (let i = 0; i < 24; i++) {
+      const a = 2 * PI * (i + .5) / 24, sky = skyRadiance({ x: cos(a) * c, y, z: sin(a) * c }, u.uGfxSun.value, u.uGfxHaze.value);
+      sky.forEach((v, k) => { dome[k] *= (low[k] + (v * white[k] - low[k]) * u.uGfxClear.value + u.uGfxDusk.value * glow[k] * .6) ** (1 / 24); });
+    }
+    u.uFogColor.value.toArray().forEach((v, k) => assert.ok(Math.abs(v / dome[k] - 1) < near, `${name}: ${v} against ${dome[k]}`));
+  }
 });
 
 test('the dome is white balanced per elevation band to the photographed sky', () => {
