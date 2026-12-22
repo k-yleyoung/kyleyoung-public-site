@@ -233,14 +233,14 @@ picture(5716, 'Springhill Road', [-522.88, 878.41], [
   // Cream lap house on a slope under a brown roof: the left end taller with a wide dark window and two in its gable, a dark red
   // door where the walls meet, a three-part picture window, and a weathered deck with flaring rails on posts.
   [753, {
-    extra: { front: .555, ...P.outline([-6.8, -3.3], [-1.9, -3.3], [-1.9, -5.3], [7, -5.3], [7, 5.1], [-1.9, 5.1], [-1.9, 4.75], [-6.8, 4.75]) }, parts: [P(-6.8, -1.85, -3.3, 4.75, 3.2, 4.95, 'gable', 'u'), P(-1.9, 7, -4.2, 5.1, 2.95, 4.35, 'gable', 'u')], style: siding('#e6e3d0', '#8a776c', '#e9e8de'),
+    extra: { front: .555, ...P.outline([-6.8, -3.3], [-1.9, -3.3], [-1.9, -5.3], [7, -5.3], [7, 5.3], [-1.9, 5.3], [-1.9, 5], [-6.8, 5]) }, parts: [P(-6.8, -1.85, -3.3, 4.75, 3.2, 4.95, 'gable', 'u'), P(-1.9, 7, -4.2, 5.3, 2.95, 4.35, 'gable', 'u')], style: siding('#e6e3d0', '#8a776c', '#e9e8de'),
     fit: { ...inside(P.raise(.45, '#a19c90', 'block')), streetDetails: [front(P, -6.3, -2.1, 4.8, (g, f) => {
       const c = '#8b7a5c'; g.box(f, .3, .42, 3.7, .16, 2.6, 2.6, c, 'WOOD', { bottom: true });
       for (const u of [.3, 1.5, 2.8, 3.9]) { g.box(f, u, -.4, .11, .85, 2.6, .11, c, 'WOOD', { back: true }); g.face([f.p(u, .55, 2.6), f.p(u + .11, .55, 2.6), f.p(u + (u < 1 ? -.35 : u > 3 ? .3 : 0) + .11, 1.6, 3), f.p(u + (u < 1 ? -.35 : u > 3 ? .3 : 0), 1.6, 3)], c, 'WOOD', f.n); }
       for (const [y, d] of [[.85, 2.75], [1.2, 2.88], [1.52, 3]]) g.box(f, -.05, y, 4.35, .1, d, .05, c, 'WOOD', { back: true });
       g.box(f, .2, 1.52, .06, .1, 3, 2.9, c, 'WOOD', { back: true }).box(f, 4, 1.52, .06, .1, 3, 2.9, c, 'WOOD', { back: true });
     })] },
-    add: [{ ...glass('front', .149, 1.75, .95, 1.2, '#75706a', [2, 1]), wallAt: P.world(-4.75, 4.75) }, { ...man(.322, 'front', '#6d2a2c', .8), wallAt: P.world(-2.35, 4.75), coveredByPorch: true }, glass('front', .518, 1.25, .8, 1.3, '#f1f1ea'), sash(.446, .5, null, .8, 1.3), sash(.591, .5, null, .8, 1.3), sash(.848, .8, null, .8, 1.2), { ...sash(.413, .55, null, 1.05, .95, 'left'), wallAt: P.world(-6.8, -.5) }, { ...sash(.764, .7, null, 1.05, 1.05, 'left'), wallAt: P.world(-6.8, 2.85) }],
+    add: [{ ...glass('front', .149, 1.75, .95, 1.2, '#75706a', [2, 1]), wallAt: P.world(-4.75, 4.75) }, { ...man(.322, 'front', '#6d2a2c', .8), wallAt: P.world(-2.35, 4.75), coveredByPorch: true }, glass('front', .518, 1.25, .8, 1.3, '#f1f1ea'), sash(.446, .5, null, .8, 1.3), sash(.591, .5, null, .8, 1.3), sash(.848, .8, null, .8, 1.2), { ...sash(.405, .55, null, 1.05, .95, 'left'), wallAt: P.world(-6.8, -.5) }, { ...sash(.748, .7, null, 1.05, 1.05, 'left'), wallAt: P.world(-6.8, 2.85) }],
     planting: [bush(.681, 2.2, 1.8, '#8fae4f', 1.3)],
   }],
 ], [
@@ -488,7 +488,7 @@ picture(5760, 'State Route V', [4351.91, 1278.91], [
   // White ribbed-steel shop with a white steel roof, grey along the bottom of the walls, small sliding windows and a square
   // cupola with a weathervane on the ridge.
   [2333035193, {
-    kind: 'garage', from: 'house', extra: { front: .2761, ...P.outline([-14.9, -6.7], [5.4, -6.7], [5.4, 6.7], [-14.9, 6.7]) }, parts: [P(-14.9, 5.4, -6.7, 6.7, 4, 6.1, 'gable', 'u')], style: steel('#e8eaeb', '#eceded', '#f2f2f0'), fit: { ...inside(base(.12)), ...shop, streetDetails: [cupola(P, -4.6, 0, 6, .62, '#eceeee', '#e4e6e6')] },
+    extra: { front: .2761, ...P.outline([-14.9, -6.7], [5.4, -6.7], [5.4, 6.7], [-14.9, 6.7]), workshop: undefined }, maxDistance: 60, parts: [P(-14.9, 5.4, -6.7, 6.7, 4, 6.1, 'gable', 'u')], style: steel('#e8eaeb', '#eceded', '#f2f2f0'), fit: { ...inside(base(.12)), ...shop, streetDetails: [cupola(P, -4.6, 0, 6, .62, '#eceeee', '#e4e6e6')] },
     add: [...['front', 'back', 'left', 'right'].map(f => wainscot(f, 0, 1, .95, '#8d949b', 'metal')), ...[.172, .458, .847].map(u => glass('front', u, 1.1, 1.25, .95, '#d9dcdd', [2, 1])), glass('right', .306, 1.4, 1.25, .95, '#d9dcdd', [2, 1])],
   }],
 ]);
@@ -789,7 +789,7 @@ picture(5795, 'East Bridge Street', [1674.68, 1432.6], [
 empty(614832029, 5793, 'open lawn, June 2026', [1144.82, 930.18]);
 
 // Buildings the map calls houses or garages that are pictured from farther off than a house may be: their real kind is put right first.
-const realKind = new Map([[829285725, 'industrial'], [759264141, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial']]);
+const realKind = new Map([[829285725, 'industrial'], [759264141, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial'], [2333035193, 'industrial']]);
 const pass = photoPass({ name: 'Route 14 homes (round five)', homes, light, gone });
 export const dec21cRoute14Pass = { ...pass, fit: b => pass.fit(['house', 'garage'].includes(b?.kind) && realKind.has(b.id) ? { ...b, kind: realKind.get(b.id) } : b),
   finish(course) {
