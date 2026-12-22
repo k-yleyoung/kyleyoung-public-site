@@ -278,7 +278,7 @@ test('rooms sound like what they are, and talk stops when someone is frightened'
     [{}, 'house', 'home'], [{}, 'shed', 'shed'], [{}, 'industrial', 'works'], [{}, 'civic', 'office'], [{}, 'commercial', 'shop']];
   for (const [building, kind, want] of kinds) assert.equal(roomKind({ kind }, building), want);
   assert.equal(roomKind({ kind: 'commercial', nightclub: true }, {}), 'hall', 'clubs have their own music');
-  assert.ok(talkLevel('diner', 8) > talkLevel('diner', 2) && talkLevel('diner', 1) === 0 && talkLevel('home', 5) === 0);
+  assert.ok(talkLevel('diner', 8) > talkLevel('diner', 2) && talkLevel('diner', 0) === 0 && talkLevel('diner', 1) > 0 && talkLevel('shop', 1) === 0 && talkLevel('shop', 2) > 0 && talkLevel('home', 5) === 0);
   assert.equal(talkLevel('diner', 8, true), 0);
   const ctx = context(), asked = [];
   const rooms = new IndoorAudio(ctx, ctx.destination, (name) => { asked.push(name); return ctx.createBuffer(1, 800, 8000); }, { rng: () => 0.5 });

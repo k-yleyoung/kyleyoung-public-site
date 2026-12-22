@@ -319,7 +319,7 @@ export class VehicleAudio {
       // Mostly roar: the shaft tone and the fan's whine climb with power.
       pitch = 58 + load * 85;
       turn = pitch * 2.41;
-      motorLevel = 0.11 + load * 0.3;
+      motorLevel = 0.09 + load * 0.25;
       cutoff = 700 + load * 3600;
       lump = 0.3; rasp = 3.4 + 4 * load; unsteady = 300;
     } else {
@@ -350,7 +350,7 @@ export class VehicleAudio {
     }
     if (heli || cart || jet) {
       this.whine.filter.frequency.setTargetAtTime(heli ? 2500 + rotor * 2600 : jet ? 1900 + load * 2700 : 700 + speed * 300, now, 0.3);
-      this.whine.level.gain.setTargetAtTime(heli ? 0.16 * rotor : jet ? 0.18 + 0.34 * load : Math.min(0.12, speed * 0.016), now, 0.2);
+      this.whine.level.gain.setTargetAtTime(heli ? 0.16 * rotor : jet ? 0.15 + 0.28 * load : Math.min(0.12, speed * 0.016), now, 0.2);
     }
     const quick = Math.abs(shift) > 0.14;
     this.pulse.frequency.setTargetAtTime(pitch, now, quick ? 0.028 : 0.06);
@@ -389,7 +389,7 @@ export class VehicleAudio {
     // Wind noise power climbs with the fifth or sixth power of speed.
     const rush = (speed / 42) ** 2.3 * (open ? 1.5 : 0.75);
     this.air.filter.frequency.setTargetAtTime((open ? 520 : 330) + 21 * speed, now, 0.11);
-    this.air.level.gain.setTargetAtTime(Math.min(1.6, rush + (heli ? rotor * 0.2 : 0)) * (interior ? 0.5 : 1), now, 0.12);
+    this.air.level.gain.setTargetAtTime(Math.min(1.2, rush + (heli ? rotor * 0.2 : 0)) * (interior ? 0.5 : 1), now, 0.12);
   }
 
   /** Turbo, or the straight-cut gears of reverse. */

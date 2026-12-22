@@ -41,8 +41,13 @@ export function roomKind(layout, building) {
   return 'shop';
 }
 
-/** How loud the talk is: it grows with the company and stops dead when something frightens them. */
-export const talkLevel = (room, people, alarmed = false) => (alarmed || !(people > 1) ? 0 : ROOMS[room].talk * Math.min(1, 0.25 + people / 9));
+const KITCHENS = new Set(['diner', 'market', 'lanes']); // someone is always working out of sight
+
+/** How loud the talk is: it takes two, grows with the company and stops dead when something frightens them. */
+export function talkLevel(room, people, alarmed = false) {
+  const company = people > 0 && KITCHENS.has(room) ? people + 1 : people;
+  return alarmed || !(company > 1) ? 0 : ROOMS[room].talk * Math.min(1, 0.25 + company / 9);
+}
 
 /** How many in the room are up and about to talk. */
 export function company(crowd) {
