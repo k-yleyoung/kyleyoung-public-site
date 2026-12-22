@@ -91,36 +91,45 @@ const WINGS = [
   [[760, 219.2, 818.6, 233.7], 'x', -3.6, 1.85, 3.75, LOW], [[778.9, 245.6, 818, 260.4], 'x', -3.4, 1.85, 3.75, LOW], [[745.4, 219, 781, 235], 'x', -3.6, 1.85, 3.75, LOW],
   [[745.6, 198.7, 756, 224], 'z', -4, 1.85, 3.4, LOW], [[763.4, 240.7, 780, 255.8], 'x', -3.4, 1.85, 3.75, LOW], [[779.5, 228, 797.5, 262], 'z', -3.4, 1.85, 3.9, LOW],
 ];
+// From afar each pair of north wings, end to end under one ridge, is a single block, and the passage between the two is flat.
+const FAR_WINGS = [...WINGS.slice(0, 3), WINGS[6], [[745.4, 219.1, 818.6, 234.3], 'x', -3.6, 1.85, 3.75, LOW], [[763.4, 243.4, 818, 260.4], 'x', -3.4, 1.85, 3.75, LOW]];
 export function morningside() {
-  const both = group(), near = group({ near: true }), far = group({ far: true });
-  for (const [r, axis, y0, eave, ridge, kit] of WINGS) {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), none = group();
+  for (const [wings, g] of [[WINGS, near], [FAR_WINGS, far]]) for (const [r, axis, y0, eave, ridge, kit] of wings) {
     // Walls that lie wholly inside other wings of at least the same height are left out.
-    const cover = WINGS.filter(w => w[0] !== r && w[3] >= eave && w[2] <= y0 + 3).map(w => w[0]);
-    const hidden = f => [.02, .2, .4, .6, .8, .98].every(t => { const [x, , z] = f.p(f.L * t, 0, .05); return cover.some(q => x > q[0] && x < q[2] && z > q[1] && z < q[3]); });
-    const s = wing(both, near, far, r, axis, y0, eave, ridge, { ...kit, hidden }), sill = kit === HIGH ? 4.7 : -.1;
+    const cover = wings.filter(w => w[0] !== r && w[3] >= eave && w[2] <= y0 + 3).map(w => w[0]);
+    const hidden = f => (g === far && r === WINGS[2][0] && f.n[0] < -.5) || [.02, .2, .4, .6, .8, .98].every(t => { const [x, , z] = f.p(f.L * t, 0, .05); return cover.some(q => x > q[0] && x < q[2] && z > q[1] && z < q[3]); });
+    const s = wing(g, g === near ? near : none, far, r, axis, y0, eave, ridge, { ...kit, hidden }), sill = kit === HIGH ? 4.7 : -.1;
+    if (g === far) continue;
     // White twin sashes along every wall; the ones that fall inside a neighbouring wing are never drawn.
     for (const f of Object.values(s)) for (let u = 2.6; u < f.L - 2.4; u += 4.6) {
       const [x, , z] = f.p(u, 0, .4); if (WINGS.some(([q]) => q !== r && x > q[0] && x < q[2] && z > q[1] && z < q[3]) || (x > 723 && x < 780 && z > 266 && z < 284)) continue;
       near.quad(f, u - .95, sill - .08, 1.9, 1.44, .03, '#f2f3f1').quad(f, u - .87, sill, .83, 1.28, .045, [0, 0, .12], 'GLASS').quad(f, u + .04, sill, .83, 1.28, .045, [0, 0, .12], 'GLASS');
     }
   }
+  const passage = sides([779.5, 233.7, 797.5, 243.6]); far.quad(passage.west, 0, -3.4, 9.9, 6.2, 0, PALE, 'SIDING').quad(passage.east, 0, -3.4, 9.9, 6.2, 0, PALE, 'SIDING').slab(ring([779.5, 233.7, 797.5, 243.6]), 2.8, ROOF, 'SHINGLE');
   // Slanted south-west wing.
   const sw = [[731.86, 325.73], [737.92, 335.64], [750.21, 341.26], [765.68, 307.68], [759.6, 308.91]], c = [749, 324];
-  both.walls(sw, 2, 6.8, PALE, 'SIDING').hipBand(sw.map(([x, z]) => [c[0] + (x - c[0]) * 1.06, c[1] + (z - c[1]) * 1.06]), 6.6, sw.map(([x, z]) => [c[0] + (x - c[0]) * .3, c[1] + (z - c[1]) * .3]), 8.7, ROOF, 'SHINGLE').slab(sw.map(([x, z]) => [c[0] + (x - c[0]) * .3, c[1] + (z - c[1]) * .3]), 8.7, ROOF, 'SHINGLE');
+  near.walls(sw, 2, 6.8, PALE, 'SIDING').hipBand(sw.map(([x, z]) => [c[0] + (x - c[0]) * 1.06, c[1] + (z - c[1]) * 1.06]), 6.6, sw.map(([x, z]) => [c[0] + (x - c[0]) * .3, c[1] + (z - c[1]) * .3]), 8.7, ROOF, 'SHINGLE').slab(sw.map(([x, z]) => [c[0] + (x - c[0]) * .3, c[1] + (z - c[1]) * .3]), 8.7, ROOF, 'SHINGLE');
+  // Its far block has four corners and closes the narrow court beside the next wing.
+  const swFar = [sw[0], sw[2], [765.4, 341], [765.4, 307.7]]; for (const f of [frame(swFar[0], swFar[1]), frame(swFar[1], swFar[2]), frame(swFar[3], swFar[0])]) far.quad(f, 0, 2, f.L, 4.8, 0, PALE, 'SIDING');
+  swFar.forEach((p, i) => { const q = swFar[(i + 1) % 4]; far.face([[p[0], 6.7, p[1]], [q[0], 6.7, q[1]], [c[0], 9.4, c[1]]], ROOF, 'SHINGLE', UP); });
   // West wing (4969): two half-gables that rise to a slot over the corridor, on a stained concrete basement.
   const r = [723.5, 266.4, 779.4, 283.4], s = sides(r), w = s.west, a = 6.7, b = 9.4, L = w.L, wall = '#a4b1c1';
-  for (const f of [w, s.north, s.south]) both.quad(f, 0, -1, f.L, 4.75, .02, CEMENT, 'WEATHERED_CONCRETE');
-  both.quad(s.north, 0, 3.75, s.north.L, 3.05, 0, wall, 'SIDING').quad(s.south, 0, 3.75, s.south.L, 3.05, 0, wall, 'SIDING');
-  both.face([w.p(0, 3.75, 0), w.p(a, 3.75, 0), w.p(a, 9.7, 0), w.p(0, 6.8, 0)], wall, 'SIDING', w.n).face([w.p(b, 3.75, 0), w.p(L, 3.75, 0), w.p(L, 6.8, 0), w.p(b, 9.85, 0)], wall, 'SIDING', w.n);
+  for (const f of [w, s.north, s.south]) near.quad(f, 0, -1, f.L, 4.75, .02, CEMENT, 'WEATHERED_CONCRETE');
+  near.quad(s.north, 0, 3.75, s.north.L, 3.05, 0, wall, 'SIDING').quad(s.south, 0, 3.75, s.south.L, 3.05, 0, wall, 'SIDING');
+  far.quad(s.north, 0, -1, s.north.L, 7.8, 0, wall, 'SIDING').quad(s.south, 0, -1, s.south.L, 7.8, 0, wall, 'SIDING').face([w.p(0, -1, 0), w.p(L, -1, 0), w.p(L, 6.8, 0), w.p((a + b) / 2, 10.4, 0), w.p(0, 6.8, 0)], wall, 'SIDING', w.n);
+  near.face([w.p(0, 3.75, 0), w.p(a, 3.75, 0), w.p(a, 9.7, 0), w.p(0, 6.8, 0)], wall, 'SIDING', w.n).face([w.p(b, 3.75, 0), w.p(L, 3.75, 0), w.p(L, 6.8, 0), w.p(b, 9.85, 0)], wall, 'SIDING', w.n);
   near.face([w.p(a, 6.35, -1.6), w.p(b, 6.35, -1.6), w.p(b, 8.7, -1.6), w.p((a + b) / 2, 9.25, -1.6), w.p(a, 8.7, -1.6)], wall, 'SIDING', w.n);
-  const deep = -55.9, slope = (u0, y0, u1, y1, out) => both.face([w.p(u0, y0, .5), w.p(u1, y1, .5), w.p(u1, y1, deep), w.p(u0, y0, deep)], ROOF, 'SHINGLE', [w.t[0] * out, 2.5, w.t[2] * out]);
+  const deep = -55.9, slope = (u0, y0, u1, y1, out, g = near) => g.face([w.p(u0, y0, .5), w.p(u1, y1, .5), w.p(u1, y1, deep), w.p(u0, y0, deep)], ROOF, 'SHINGLE', [w.t[0] * out, 2.5, w.t[2] * out]);
   slope(-1.4, 6.19, a, 9.72, -1); slope(L + 1.4, 6.24, b, 9.87, 1); slope(a, 8.7, (a + b) / 2, 9.25, -.3); slope((a + b) / 2, 9.25, b, 8.7, .3);
-  for (const [u, y, d] of [[a, 9.7, 1], [b, 9.85, -1]]) both.face([w.p(u, 8.6, 0), w.p(u, y, 0), w.p(u, y, deep), w.p(u, 8.6, deep)], wall, 'SIDING', w.t.map(x => x * d)); for (const [u, y, d] of [[a, 9.7, 1], [b, 9.85, -1]]) near.face([w.p(u, 3.75, 0), w.p(u, y, 0), w.p(u, y, -1.6), w.p(u, 3.75, -1.6)], wall, 'SIDING', w.t.map(x => x * d));
+  slope(-1.4, 6.19, (a + b) / 2, 10.4, -1, far); slope(L + 1.4, 6.24, (a + b) / 2, 10.4, 1, far);
+  for (const [u, y, d] of [[a, 9.7, 1], [b, 9.85, -1]]) near.face([w.p(u, 8.6, 0), w.p(u, y, 0), w.p(u, y, deep), w.p(u, 8.6, deep)], wall, 'SIDING', w.t.map(x => x * d)); for (const [u, y, d] of [[a, 9.7, 1], [b, 9.85, -1]]) near.face([w.p(u, 3.75, 0), w.p(u, y, 0), w.p(u, y, -1.6), w.p(u, 3.75, -1.6)], wall, 'SIDING', w.t.map(x => x * d));
   for (const [u, v, y, t] of [[-1.4, a, 6.19, 9.72], [b, L + 1.4, 9.87, 6.24]]) near.face([w.p(u, y - .22, .52), w.p(v, t - .22, .52), w.p(v, t + .02, .52), w.p(u, y + .02, .52)], TRIM, 'PLAIN', w.n);
   for (const [f, y] of [[s.north, 6.19], [s.south, 6.24]]) near.box(f, -.4, y - .2, f.L, .2, 1.42, .1, TRIM, 'PLAIN').face([f.p(0, y - .05, 1.4), f.p(f.L, y - .05, 1.4), f.p(f.L, 6.75, 0), f.p(0, 6.75, 0)], '#e9e6da', 'PLAIN', DOWN);
   for (const f of [s.north, s.south]) for (let u = 5; u < f.L - 12; u += 4.6) near.quad(f, u, 4.6, 1.9, 1.44, .03, '#f2f3f1').quad(f, u + .08, 4.68, .83, 1.28, .045, [0, 0, .12], 'GLASS').quad(f, u + .99, 4.68, .83, 1.28, .045, [0, 0, .12], 'GLASS');
   // Recessed upper door and basement door, the railed deck, and the switchback stair on the left.
-  far.quad(w, a, 3.75, b - a, 4.95, -.1, '#8792a0'); near.quad(w, a, 3.75, b - a, 2.6, -1.6, '#b4bfcc', 'SIDING').quad(w, a + .1, 0, b - a - .2, 3.3, .03, '#5b554b', 'CONCRETE'); near.quad(w, a + .5, 3.95, 1.15, 2.1, -1.56, '#eff0ee', 'DOOR').quad(w, a + .68, 4.95, .8, .85, -1.54, '#2d3135', 'GLASS').quad(w, a + .45, .1, 1.45, 2.4, .05, '#cfc4a6', 'DOOR').box(w, a, 6.35, b - a, .18, .06, 1.6, TRIM, 'PLAIN', { bottom: true });
+  near.quad(w, a, 3.75, b - a, 2.6, -1.6, '#b4bfcc', 'SIDING').quad(w, a + .1, 0, b - a - .2, 3.3, .03, '#5b554b', 'CONCRETE'); near.quad(w, a + .5, 3.95, 1.15, 2.1, -1.56, '#eff0ee', 'DOOR').quad(w, a + .68, 4.95, .8, .85, -1.54, '#2d3135', 'GLASS').quad(w, a + .45, .1, 1.45, 2.4, .05, '#cfc4a6', 'DOOR').box(w, a, 6.35, b - a, .18, .06, 1.6, TRIM, 'PLAIN', { bottom: true });
   near.box(w, 4.7, 3.55, L - 4.7, .22, 1.3, 1.3, '#a8a299', 'CONCRETE', { bottom: true }); near.quad(w, a, 3.77, .1, .02, 0, CEMENT);
   const rail = (u0, y0, u1, y1, d) => { for (const h of [.12, 1.05]) near.face([w.p(u0, y0 + h, d), w.p(u1, y1 + h, d), w.p(u1, y1 + h + .06, d), w.p(u0, y0 + h + .06, d)], '#f0f1ef', 'PLAIN', w.n); const n = Math.max(2, Math.round(Math.abs(u1 - u0) / .22)); for (let i = 0; i <= n; i++) { const t = i / n, u = u0 + (u1 - u0) * t, y = y0 + (y1 - y0) * t; near.quad(w, u, y + .1, i % 8 ? .035 : .1, .98, d, '#f0f1ef'); } };
   rail(4.7, 3.77, L, 3.77, 1.28); rail(2.4, 2.1, 4.7, 3.77, 1.28); rail(0, 1.75, 1.7, 1.75, 2.4); rail(1.7, 1.75, 4.2, .05, 2.4);
