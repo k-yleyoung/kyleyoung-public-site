@@ -56,7 +56,7 @@ test('twenty Walnut facades preserve the source footprints, surveyed paths and p
     }
     if (raw.driveway && id !== 809) assertSameDrive(b.driveway, raw.driveway, id);
     else if (id !== 809) assert.equal(b.driveway, raw.driveway, id);
-    if (id === 809) assert.deepEqual(b.driveway.path.slice(0, 3), raw.driveway.path.slice(0, 3), '809 keeps its way to the street');
+    if (id === 809) assertSameDrive({ path: b.driveway.path.slice(0, 3) }, { path: raw.driveway.path.slice(0, 3) }, '809 keeps its way to the street');
     assert.equal(walnutPhotoFit(b), b);
     const reused = { ...raw, poly: raw.poly.map(([a, c]) => [a + 400, c]) };
     assert.equal(walnutPhotoFit(reused), reused);
