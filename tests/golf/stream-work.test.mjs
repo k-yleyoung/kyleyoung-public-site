@@ -256,6 +256,34 @@ test('ground photos are fetched again after lost graphics, the closed pictures a
   }
 });
 
+test('a phone decodes its ground photos at 512 pixels, other screens at full size', async () => {
+  const had = { createImageBitmap: globalThis.createImageBitmap, fetch: globalThis.fetch };
+  globalThis.fetch = async () => ({ ok: true, blob: async () => ({}) });
+  try {
+    for (const phone of [true, false]) {
+      const asked = [];
+      globalThis.createImageBitmap = async (_, options) => { asked.push(options); return { width: 64, height: 64, close() {} }; };
+      const renderer = { capabilities: { getMaxAnisotropy: () => 1 }, domElement: new EventTarget(), initTexture() {} };
+      const feed = new UploadFeed(renderer), world = makeWorld();
+      if (phone) world.course.phone = true;
+      const ground = createGround(world, {}, phone ? QUALITY.low : QUALITY.high, { dataUrl: 'http://127.0.0.1/size-' + phone + '/', renderer, feed });
+      for (const t of ground.tiles) t.path ??= 'tile-{col}-{row}.jpg';
+      try {
+        for (let i = 0; i < 400 && !ground.tiles.some(t => t.state === 'loaded'); i++) {
+          ground.update(0, 0, 1 / 60);
+          if (feed.pending) feed.flush();
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        assert.ok(ground.tiles.some(t => t.state === 'loaded') && asked.length);
+        for (const o of asked) {
+          assert.deepEqual([o.resizeWidth, o.resizeHeight], phone ? [512, 512] : [undefined, undefined]);
+          assert.equal(o.premultiplyAlpha, 'none');
+        }
+      } finally { ground.dispose(); }
+    }
+  } finally { Object.assign(globalThis, had); }
+});
+
 test('ground on its way to the graphics chip leaves no hole', () => {
   const feed = new UploadFeed({ initTexture() {} });
   const ground = createGround(makeWorld(), {}, QUALITY.high, { dataUrl: '/golf/data2/', feed });
