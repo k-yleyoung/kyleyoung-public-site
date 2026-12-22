@@ -163,9 +163,21 @@ function landPose(p, a, st, t, articulated) {
   return true;
 }
 
+/** Hold the hips high enough that no head, shoulder, hand, knee or foot of a folded body is under the ground. */
+function keepAbove(p) {
+  const back = p.bodyRx + p.torsoRx, neck = -0.5 * Math.cos(back);
+  let need = Math.max(neck + 0.09, neck - 0.22 * Math.cos(back + p.headRx) + 0.12); // shoulders, head
+  for (let side = 0; side < 2; side++) {
+    const thigh = p.bodyRx + (side ? p.legR[0] : p.legL[0]), knee = THIGH * Math.cos(thigh);
+    const arm = back + (side ? p.armR[0] : p.armL[0]);
+    need = Math.max(need, neck + 0.3 * Math.cos(arm) + 0.27 * Math.cos(arm + (side ? p.elbowR : p.elbowL)) + 0.03);
+    need = Math.max(need, knee + 0.06, knee + SHIN * Math.cos(thigh - (side ? p.kneeR : p.kneeL)) + ANKLE_Y - 0.01);
+  }
+  p.bodyY = Math.max(p.bodyY, need - HIP_Y);
+}
+
 /** A forward roll out of a hard landing at speed: dive, tuck over the shoulders, come up running. */
-function rollPose(p, a, articulated) {
-  const u = a.recoverFor > 0 ? 1 - a.recover / a.recoverFor : 1;
+function rollPose(p, u, articulated) {
   const tuck = Math.sin(Math.PI * sat(u / 0.92)) ** 0.8;
   const theta = -TAU * smooth(u / 0.86);
   const down = u < 0.5 ? smooth(u / 0.16) : 1 - smooth((u - 0.7) / 0.28);
@@ -180,6 +192,37 @@ function rollPose(p, a, articulated) {
   p.armL[0] = 0.4 + 0.95 * tuck; p.armR[0] = 0.4 + 0.95 * tuck;
   p.armL[1] = -0.3; p.armR[1] = 0.3;
   p.elbowL = 0.4 + 1.15 * tuck; p.elbowR = 0.4 + 1.15 * tuck;
+  keepAbove(p);
+  if (articulated) shoesFollowShins(p);
+}
+
+/** Low on bent knees, back rounded and eyes up. The feet stay where the stride put them. */
+function crouchPose(p, c, articulated) {
+  if (!articulated) return;
+  p.bodyY -= 0.34 * c;
+  p.torsoRx -= 0.5 * c;
+  p.headRx += 0.42 * c;
+  p.armL[0] += 0.42 * c; p.armR[0] += 0.42 * c;
+  p.elbowL += 0.75 * c; p.elbowR += 0.75 * c;
+  resolveLegs(p);
+}
+
+/** Down on one hip behind a straight leading leg, the other knee up over a skidding foot, a hand trailing on the ground. */
+function slidePose(p, w, t, articulated) {
+  const lean = 0.95, hip = 0.21, shake = 0.02 * Math.sin(t * 31);
+  p.bodyRx = mix(p.bodyRx, lean + shake, w);
+  p.bodyY = mix(p.bodyY, hip - HIP_Y, w);
+  p.torsoRx = mix(p.torsoRx, -0.3, w); p.torsoRy = mix(p.torsoRy, 0.16, w);
+  p.headRx = mix(p.headRx, -0.42, w); p.headRy = mix(p.headRy, 0, w);
+  const legs = [[1.46 - lean, 0.1, -0.05], [2.3 - lean, 2.0, 0.12]]; // thigh from the trunk, knee, out
+  for (let side = 0; side < 2; side++) {
+    const leg = side ? p.legR : p.legL, [thigh, knee, out] = legs[side];
+    leg[0] = mix(leg[0], thigh, w); leg[1] = mix(leg[1], out, w);
+    if (side) p.kneeR = mix(p.kneeR, knee, w); else p.kneeL = mix(p.kneeL, knee, w);
+  }
+  p.armL[0] = mix(p.armL[0], -0.62, w); p.armL[1] = mix(p.armL[1], -0.5, w); p.elbowL = mix(p.elbowL, 0.2, w);
+  p.armR[0] = mix(p.armR[0], 0.95, w); p.armR[1] = mix(p.armR[1], 0.3, w); p.elbowR = mix(p.elbowR, 0.75, w);
+  keepAbove(p);
   if (articulated) shoesFollowShins(p);
 }
 
@@ -450,10 +493,18 @@ export function bodyPose(p, s, heading, articulated) {
   }
   st.ground = true;
   if (a.rolling && a.recover > 0) {
-    rollPose(p, a, articulated);
+    rollPose(p, a.recoverFor > 0 ? 1 - a.recover / a.recoverFor : 1, articulated);
     return heading;
   }
+  st.slid = clamp((st.slid ?? 0) + (a.slide ? dt / 0.1 : -dt / 0.16), 0, 1);
+  if (a.dodge) {
+    st.slid = 0;
+    rollPose(p, sat(a.dodge.t / a.dodge.T), articulated);
+    return heading;
+  }
+  if (a.crouch > 0) crouchPose(p, smooth(a.crouch), articulated);
   landPose(p, a, st, t, articulated);
+  if (st.slid > 0) { slidePose(p, smooth(st.slid), t, articulated); return heading; }
   const runFactor = sat((Math.hypot(a.vx, a.vz) - 1.6) / 3.8);
   const bank = clamp(-st.lean * runFactor * 0.026, -0.085, 0.085);
   if (Math.abs(bank) > 1e-4) { p.roll = (p.roll ?? 0) + bank; p.headRoll = (p.headRoll ?? 0) - bank * 0.65; }

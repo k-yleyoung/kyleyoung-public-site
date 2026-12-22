@@ -50,6 +50,22 @@ const PUSH_OUT = 3; // m, furthest a stuck avatar is moved to free space
 const SUB_DT = 1 / 60;
 const MAX_DT = 1;
 
+/**
+ * How the player's own body answers the controls (`input.assist`): quicker off the mark, quicker to stop and turn
+ * than the plain body above, a jump that comes down again, and presses that are kept for a moment.
+ */
+const FEEL = Object.freeze({
+  accel: 34, fade: 2.4, least: 5, // m/s2 from a standstill, how it weakens with speed (1/s), and its least
+  brake: 32, plant: 42, grip: 62, turn: 16, turnRun: 13, // m/s2 stopping, reversing and curving; rad/s
+  leap: 6.3, rise: 17, drop: 22, // m/s off the ground and m/s2 up and down: 1.15 m high, 0.7 s in the air
+  ask: 0.15, edge: 0.1, // s a jump pressed too early waits for the ground, and too late still counts after an edge
+  crouchWalk: 1.5, crouchRun: 2.9, crouchTime: 0.16,
+  slideFrom: 7, slide: 9.8, slideDrag: 8.5, slideEnd: 3.4, slideTime: 0.85, slideTurn: 1.7,
+  dodge: 7.8, dodgeEnd: 3.4, dodgeTime: 0.48, dodgeWait: 0.25,
+});
+/** Directions tried, in radians either side, to get round what is in the way: a wall at any angle, a corner's edge. */
+const DEFLECT = [15, 30, 45, 60, 72].flatMap((d) => [d, -d]).map((d) => [Math.cos(d * Math.PI / 180), Math.sin(d * Math.PI / 180)]);
+
 const trunkRadius = (h) => 0.07 + 0.016 * h;
 
 /**
@@ -92,6 +108,9 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  * @property {number} knockHeading the heading held while knocked
  * @property {number} restT seconds lying still after a knock
  * @property {number} rise 0..1 progress getting back up
+ * @property {number} crouch 0 standing .. 1 crouched; `crouched` is what the player chose
+ * @property {{t: number, T: number}|null} slide sliding on the ground out of a sprint
+ * @property {{t: number, T: number, x: number, z: number}|null} dodge rolling aside (see dodgeAvatar)
  */
 
 /**
@@ -108,6 +127,7 @@ export function newAvatar([x, z], heading = 0, env, elevation) {
     anim: 'idle', air: 0, impact: 0, waterLevel: null, stuck: false,
     landing: 0, recover: 0, recoverFor: 0, rolling: false,
     knocked: false, knockT: 0, knockSpeed: 0, knockX: 0, knockZ: 0, knockFront: false, knockHeading: 0, restT: 0, rise: 0,
+    jumpAsk: 0, edge: 0, leapY: null, leapExtra: 0, crouched: false, crouch: 0, slide: null, dodge: null, dodgeWait: 0,
   };
   if (env) {
     a.y = env.floorAt(x, z, elevation);
@@ -379,7 +399,7 @@ function projectVelocity(a, ux, uz) {
 
 /**
  * Move the body by (dx, dz), stopping at obstacles and sliding along them: the full move, else as far
- * as it goes then the rest along the best of each axis and two 45-degree turns. Every position
+ * as it goes then the rest along the best of each axis and the turns of DEFLECT. Every position
  * accepted has passed canEnter, so the body never ends inside anything.
  */
 function moveBody(a, env, dx, dz) {
@@ -407,12 +427,7 @@ function moveBody(a, env, dx, dz) {
     a.z += pz * lo;
     const rx = px * (1 - lo);
     const rz = pz * (1 - lo);
-    const c = Math.SQRT1_2;
-    const options = [
-      [rx, 0], [0, rz],
-      [(rx * c - rz * c) * c, (rx * c + rz * c) * c],
-      [(rx * c + rz * c) * c, (-rx * c + rz * c) * c],
-    ];
+    const options = [[rx, 0], [0, rz], ...DEFLECT.map(([c, s]) => [(rx * c - rz * s) * c, (rx * s + rz * c) * c])];
     let best = null;
     let bestDot = 1e-12;
     for (const [ox, oz] of options) {
@@ -453,11 +468,13 @@ const wrapAngle = (r) => Math.atan2(Math.sin(r), Math.cos(r));
 function groundVelocity(a, tx, tz, h, assist = false) {
   const v = hypot(a.vx, a.vz);
   const t = hypot(tx, tz);
-  const brake = assist ? BRAKE * 1.55 : BRAKE;
-  const accel = assist ? ACCEL * 1.45 : ACCEL;
-  const plant = assist ? PLANT * 1.45 : PLANT;
-  const grip = assist ? GRIP * 1.75 : GRIP;
-  const turn = assist ? 16 : TURN_RATE;
+  const brake = assist ? FEEL.brake : BRAKE;
+  const accel = assist ? FEEL.accel : ACCEL;
+  const fade = assist ? FEEL.fade : ACCEL_FADE * 0.72;
+  const least = assist ? FEEL.least : 2.5;
+  const plant = assist ? FEEL.plant : PLANT;
+  const grip = assist ? FEEL.grip : GRIP;
+  const turn = assist ? FEEL.turn : TURN_RATE;
   if (t < 1e-6) {
     const s = v > 0 ? Math.max(0, v - brake * h) / v : 0;
     a.vx *= s;
@@ -473,7 +490,7 @@ function groundVelocity(a, tx, tz, h, assist = false) {
     const rate = grip / Math.max(v, grip / (2 * turn));
     dir += Math.max(-rate * h, Math.min(rate * h, diff));
     const target = t * (0.6 + 0.4 * Math.max(0, Math.cos(want - dir)));
-    if (speed < target) speed = Math.min(target, speed + Math.max(2.5, accel - ACCEL_FADE * 0.72 * speed) * h);
+    if (speed < target) speed = Math.min(target, speed + Math.max(least, accel - fade * speed) * h);
     else speed = Math.max(target, speed - brake * h);
   }
   a.vx = Math.sin(dir) * speed;
@@ -572,6 +589,9 @@ export function knockAvatar(a, [vx, vy, vz]) {
     return a;
   }
   a.knocked = true;
+  a.slide = a.dodge = a.leapY = null;
+  a.crouched = false;
+  a.crouch = a.leapExtra = 0;
   a.knockT = 0;
   a.restT = 0;
   a.rise = 0;
@@ -625,6 +645,66 @@ export function struckByVehicle(a, vehicle, speed) {
   return a.knocked;
 }
 
+/** How tall the body stands now, metres: what a shot, or something low to hide behind, has to reckon with. */
+export function bodyHeight(a) {
+  if (a?.knocked) return 0.5;
+  if (a?.slide || a?.dodge) return 0.85;
+  return AVATAR.height - 0.62 * (a?.crouch || 0);
+}
+
+/**
+ * A quick roll aside along the world direction (dx, dz), about 2.7 m in half a second.
+ * @returns {boolean} true when it started; not in the air, in water, off its feet, or straight after the last one
+ */
+export function dodgeAvatar(a, [dx, dz]) {
+  const l = hypot(dx, dz);
+  if (!(l > 0.1) || !a.onGround || a.swimming || a.knocked || a.sliding || a.dodge || a.dodgeWait > 0) return false;
+  a.slide = null;
+  a.recover = 0;
+  a.rolling = false;
+  a.dodge = { t: 0, T: FEEL.dodgeTime, x: dx / l, z: dz / l };
+  a.heading = Math.atan2(dx, -dz);
+  a.vx = (dx / l) * FEEL.dodge;
+  a.vz = (dz / l) * FEEL.dodge;
+  return true;
+}
+
+/** The crouch control: a slide out of a sprint, otherwise down or up again. */
+function askCrouch(a) {
+  const v = hypot(a.vx, a.vz);
+  if (a.swimming || a.knocked || a.dodge || a.slide || !a.onGround) return;
+  if (v >= FEEL.slideFrom && !a.sliding) {
+    a.slide = { t: 0, T: FEEL.slideTime };
+    a.crouched = false;
+    a.vx *= Math.max(1, FEEL.slide / v);
+    a.vz *= Math.max(1, FEEL.slide / v);
+  } else a.crouched = !a.crouched;
+}
+
+/** Velocity while sliding or rolling aside: the move carries itself, the stick only bends a slide. */
+function carriedVelocity(a, mx, mz, h) {
+  const v = hypot(a.vx, a.vz);
+  if (a.dodge) {
+    const d = a.dodge;
+    d.t += h;
+    const s = FEEL.dodge + (FEEL.dodgeEnd - FEEL.dodge) * Math.min(1, d.t / d.T) ** 2;
+    if (v > 0.3) { a.vx = d.x * s; a.vz = d.z * s; } // a wall has already taken it out
+    if (d.t >= d.T) { a.dodge = null; a.dodgeWait = FEEL.dodgeWait; }
+    return;
+  }
+  const s = a.slide;
+  s.t += h;
+  let dir = Math.atan2(a.vx, -a.vz);
+  if (hypot(mx, mz) > 0.1) dir += Math.max(-FEEL.slideTurn * h, Math.min(FEEL.slideTurn * h, wrapAngle(Math.atan2(mx, -mz) - dir)));
+  const next = Math.max(0, v - FEEL.slideDrag * h);
+  a.vx = Math.sin(dir) * next;
+  a.vz = -Math.cos(dir) * next;
+  a.heading = wrapAngle(dir);
+  if (s.t < s.T && next > FEEL.slideEnd) return;
+  a.slide = null;
+  a.crouched = hypot(mx, mz) < 0.1; // still pushing on: straight back up into the run
+}
+
 function substep(a, input, env, h) {
   pushOut(a, env);
   if (a.knocked && !a.swimming) {
@@ -654,17 +734,24 @@ function substep(a, input, env, h) {
     }
   }
 
+  if (a.swimming || !a.onGround) a.slide = a.dodge = null;
+  if (a.swimming) a.crouched = false;
+
   // Target velocity from the input.
   let [mx, mz] = Array.isArray(input?.move) ? input.move : [0, 0];
   if (!Number.isFinite(mx) || !Number.isFinite(mz)) { mx = 0; mz = 0; }
   const ml = hypot(mx, mz);
   if (ml > 1) { mx /= ml; mz /= ml; }
   const assist = !!input?.assist;
+  if (assist && input.sprint && ml > 0.1) a.crouched = false; // sprinting stands up
+  const low = a.crouched ? 1 : 0;
+  a.crouch += Math.max(-h / FEEL.crouchTime, Math.min(h / FEEL.crouchTime, low - a.crouch));
+  a.dodgeWait = Math.max(0, a.dodgeWait - h);
   let speed;
   if (a.swimming) speed = assist ? 2.35 : AVATAR.swim;
   else {
     const base = input?.sprint ? 9.2 : input?.run ? (assist ? 6.6 : AVATAR.run) : (assist ? 2.65 : AVATAR.walk);
-    speed = base * (water ? wadeFactor(water.depth) : 1);
+    speed = (low ? (input?.run ? FEEL.crouchRun : FEEL.crouchWalk) : base) * (water ? wadeFactor(water.depth) : 1);
   }
   // Absorbing a landing: slowed in proportion to how hard it was, easing off as the legs straighten.
   let rolling = false;
@@ -678,6 +765,8 @@ function substep(a, input, env, h) {
     }
   }
   if (!(a.recover > 0)) a.rolling = false;
+  const face = Number.isFinite(input?.face) ? input.face : null; // squared to the view, whichever way the feet go
+  if (face != null && ml > 0.1) speed *= 1 - 0.3 * Math.max(0, (mz * Math.cos(face) - mx * Math.sin(face)) / Math.min(1, ml));
   let tx = mx * speed;
   let tz = mz * speed;
 
@@ -686,7 +775,9 @@ function substep(a, input, env, h) {
   const t = hypot(tx, tz);
   const slope = a.onGround && !a.swimming ? steepAt(env, a.x, a.z, a.y) : null;
   a.sliding = Boolean(slope);
-  if (rolling && !slope) {
+  const carried = !slope && (a.slide || a.dodge);
+  if (carried) carriedVelocity(a, mx, mz, h);
+  else if (rolling && !slope) {
     // Tucked and rolling: momentum carries on along the ground, the input waits.
     const s = v > 0 ? Math.max(0, v - 3 * h) / v : 0;
     a.vx *= s;
@@ -720,23 +811,33 @@ function substep(a, input, env, h) {
   }
 
   // Facing: quick standing or walking, steadier at a run so the body follows its path.
-  if (ml > 0.05 && !rolling) {
-    const want = Math.atan2(mx, -mz);
+  if ((ml > 0.05 || face != null) && !rolling && !carried) {
+    const want = face ?? Math.atan2(mx, -mz);
     const diff = Math.atan2(Math.sin(want - a.heading), Math.cos(want - a.heading));
     const pace = Math.min(1, Math.max(0, (hs - AVATAR.walk) / (AVATAR.run - AVATAR.walk)));
-    const tWalk = assist ? 16 : TURN_RATE;
-    const tRun = assist ? 11.5 : TURN_RUN;
+    const tWalk = assist ? FEEL.turn : TURN_RATE;
+    const tRun = assist ? FEEL.turnRun : TURN_RUN;
     const turn = (tWalk - (tWalk - tRun) * pace) * h;
     const next = Math.abs(diff) <= turn ? want : a.heading + Math.sign(diff) * turn;
     a.heading = Math.atan2(Math.sin(next), Math.cos(next));
   }
 
   // Jump (not while a landing is still being absorbed).
-  if (input?.jump && a.onGround && !a.swimming && !a.sliding && !(a.recover > 0)) {
-    a.vy = assist ? AVATAR.jump * 1.1 : AVATAR.jump;
+  // The player's own press waits a moment for the ground, and still counts just past an edge.
+  const wants = assist ? a.jumpAsk > 0 : input?.jump;
+  const stands = a.onGround || (assist && a.edge > 0);
+  const absorbing = a.recover > 0 && !(assist && a.landing < 0.35);
+  if (wants && stands && !a.swimming && !a.sliding && !a.dodge && !absorbing) {
+    a.vy = assist ? FEEL.leap : AVATAR.jump;
     a.onGround = false;
     a.air = 0;
+    a.leapY = assist ? a.y : null;
+    a.leapExtra = a.jumpAsk = a.edge = a.recover = 0;
+    a.crouched = false;
+    a.slide = null;
   }
+  a.jumpAsk = Math.max(0, a.jumpAsk - h);
+  a.edge = Math.max(0, a.edge - h);
 
   // Horizontal motion with collisions.
   moveBody(a, env, a.vx * h, a.vz * h);
@@ -764,17 +865,26 @@ function substep(a, input, env, h) {
       a.onGround = false; // walked off a ledge
       a.vy = 0;
       a.air = 0;
+      a.edge = FEEL.edge;
+      a.leapY = null;
+      a.leapExtra = 0;
     }
   }
   if (!a.onGround && !a.swimming) {
-    a.vy = Math.max(a.vy - G * h, -TERMINAL);
+    // The player's jump is pulled down harder than a fall. The extra is remembered, and left out of the landing.
+    if (a.leapY != null && a.y < a.leapY - 0.3) a.leapY = null;
+    const g = a.leapY == null ? G : a.vy > 0 ? FEEL.rise : FEEL.drop;
+    a.vy = Math.max(a.vy - g * h, -TERMINAL);
     a.y += a.vy * h;
+    if (a.vy < 0) a.leapExtra += 2 * (g - G) * -a.vy * h;
     a.air += h;
     if (water && water.depth > SWIM_DEPTH && a.y <= water.level - SWIM_DEPTH + 0.05) {
       a.swimming = true; // splashed down: buoyancy takes over from here
       a.waterLevel = water.level;
     } else if (a.y <= floor) {
-      a.impact = -a.vy;
+      a.impact = Math.sqrt(Math.max(0, a.vy * a.vy - a.leapExtra));
+      a.leapY = null;
+      a.leapExtra = 0;
       a.y = floor;
       a.vy = 0;
       a.onGround = true;
@@ -810,9 +920,10 @@ function animFor(a) {
  * absorbed (landing, recover; a forward roll at speed after a big drop). While `knocked` (knockAvatar)
  * the input is ignored until the body has landed, slid to rest and got up.
  * @param {Avatar} a
- * @param {{move?: [number, number], run?: boolean, jump?: boolean}} input move is a world-space
+ * @param {{move?: [number, number], run?: boolean, jump?: boolean, crouch?: boolean, assist?: boolean}} input move is a world-space
  *   vector of length 0..1 (see moveFromInput); jump while it is true and the avatar stands (so pass
- *   a press edge for one jump); run is ignored while swimming
+ *   a press edge for one jump); run is ignored while swimming; crouch is a press; face: a heading to keep
+ *   squared to while moving any way; assist: the player's own quicker body (FEEL)
  * @param {Env} env
  * @param {number} dt seconds
  * @returns {Avatar} the same object
@@ -823,6 +934,8 @@ export function avatarStep(a, input, env, dt) {
   const n = Math.max(1, Math.ceil(span / SUB_DT - 1e-9));
   const h = span / n;
   a.impact = 0;
+  if (input?.assist && input.jump) a.jumpAsk = FEEL.ask;
+  if (input?.crouch) askCrouch(a);
   if (a.onGround || a.swimming) a.air = 0;
   for (let i = 0; i < n; i++) substep(a, input, env, h);
   a.anim = animFor(a);
