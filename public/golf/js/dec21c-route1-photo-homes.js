@@ -2113,7 +2113,7 @@ picture(4674, '11th Street', [972.26, 960.93], [
   // Taupe board-sided house, tan shingles: wide low gable over a timber-railed porch, pair of windows and storm door, garage door in a lower wing, broken concrete strip.
   [330059265, {
     extra: { front: 2.66 }, parts: [A(-6.6, 2.1, -6, 6.3, 2.75, 4.1, 'gable', 'u'), A(2.1, 6.7, -4.3, 5.6, 2.65, 3.9, 'gable', 'u')],
-    style: { ...siding('#928a7a', '#ab9f92', trim), wall: 'wood' }, fit: base(.35, '#8d8577', 'block'), driveway: A.drive(4.4, 5.6, 3.2),
+    style: { ...siding('#928a7a', '#ab9f92', trim), wall: 'wood' }, fit: base(.35, '#8d8577', 'block'), driveway: A.drive(4.4, 5.6, 3.2, 15.9, -4.8),
     add: [sash(.12, .95, null, .85, 1.3), pair(.445, 2.1, .85, 1.3), door(.58, white, .1), overhead(.815, 2.7, 2.1, 'front', '#f1f0eb', { sill: -.2 }), { ...porch(.27, .655, 1.7, 'gable', 2, { colour: '#6f6456', roofRise: .7, gableSiding: true, railing: true, railColour: '#8a7a66', stepAt: .8, deckColour: '#a98a68' }) }, lamp(.67), ...lights('right', [.4]), ...lights('left', [.3, .7])],
     planting: [bush(.33, 1.6, 1.1, '#8a5a54', 2.3), bush(.42, 1.4, 1.1, '#8a5a54', 2.3), bush(.2, 1.6, 1.6, '#4a6630', 1.2)],
   }],
@@ -2508,7 +2508,7 @@ P = lot(-1006.36, 2086.31, .023, 226.66, 226.77, 19); Q = lot(-1025.55, 2087.7, 
 picture(4704, 'Rosewood Lane', [-990.1, 2064.87], [
   // Taupe ranch, grey hip roof, slate shutters: white metal carport over the end of the drive, plain wooden deck at the door.
   [1525218132, {
-    parts: [P(-8.1, 8.1, -4.7, 4.7, 2.8, 4.7, 'hip', 'u')], style: siding('#c9bfae', '#8d8b8b', trim), fit: base(.4), driveway: P.drive(-3.6, 5.5, 3.2, 18.9, 1.5),
+    parts: [P(-8.1, 8.1, -4.7, 4.7, 2.8, 4.7, 'hip', 'u')], style: siding('#c9bfae', '#8d8b8b', trim), fit: base(.4), driveway: { path: [[-1001.2, 2068], [-1001.7, 2074], [-1002.2, 2080.7]], widths: [3.4, 3.2, 3.2], material: 'concrete' },
     add: [{ ...pair(.15, 1.6, .9, 1.1), shutters: '#6b7080' }, { ...pair(.4, 1.6, .9, 1.1), shutters: '#6b7080' }, door(.62, white, .3), sash(.85, 1, '#6b7080', .9, 1.2), porch(.55, .92, 1.9, 'none', 0, { colour: '#8a7462', concreteColour: '#8a7462', railing: true, stepAt: .3 }), sash(.57, .7, null, .9, 1.1, 'left'),
       { kind: 'awning', roofColour: '#d5dadb', trim: '#c9ced0', poly: [[-6, 11], [-1, 11], [-1, 5.6], [-6, 5.6]].map(p => P.world(...p)), plane: { origin: P.world(-3.5, 8.3), elevation: 229.2, gradient: [0, 0] }, supports: [[-5.8, 10.8], [-1.2, 10.8], [-5.8, 5.9], [-1.2, 5.9]].map(p => P.world(...p)) }],
   }],

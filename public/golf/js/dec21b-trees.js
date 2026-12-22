@@ -1143,7 +1143,15 @@ export function clearSurveyedDrives(course, vegetation, { low, clear, reach } = 
   }
   if (profiles.length) course.treeCrownProfiles = [...(course.treeCrownProfiles ?? []), ...profiles];
   if (species.length) course.treeSpecies = [...course.treeSpecies, ...species];
-  return { ...vegetation, trees: moved.filter((_, i) => !gone.has(Math.floor(i / 5))), treeSourceIds: treeSourceIds.filter((_, i) => !gone.has(i)) };
+  // Without the trees that go (`gone` is in the order of the list): all that stands between two of them is copied in one piece.
+  const kept = (list, size) => {
+    const out = new list.constructor(list.length - size * gone.size);
+    let from = 0, to = 0;
+    for (const i of gone) { out.set(list.subarray(from, i * size), to); to += i * size - from; from = (i + 1) * size; }
+    out.set(list.subarray(from), to);
+    return out;
+  };
+  return { ...vegetation, trees: kept(moved, 5), treeSourceIds: kept(treeSourceIds, 1) };
 }
 
 /**

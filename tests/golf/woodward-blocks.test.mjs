@@ -47,14 +47,15 @@ test('the five street surveys keep all fifty exteriors grounded at both detail l
 test('sidewalks follow the pedestrian graph, clear porches and cross only the Broadway alley', () => {
   const items = planStreets(world, ()=>'town').get('town');
   const nodes = new Set(buildWalkways(course,world).filter(p=>p.kind==='sidewalk').flatMap(p=>p.pts.map(pt=>pt.join(','))));
+  const astray = [];
   let span = 0, posts = 0;
   for (const r of WOODWARD_STREETS) {
     const road = course.roads.find(p=>p.id===r.road && Math.hypot(p.pts[0][0]-r.from[0],p.pts[0][1]-r.from[1])<.1);
     assert.ok(road?.sidewalkSurvey);
     for (const [x,z] of [...r.poles??[], ...(r.props??[]).map(p=>[p.x,p.z])]) {
       posts++;
-      assert.ok(items.some(p=>p.x===x && p.z===z),`${x},${z}`);
-      assert.equal(world.streetSurfaceAt(x,z),SURFACE.ROUGH,`${x},${z}`);
+      if (!items.some(p=>p.x===x && p.z===z)) astray.push(`${x},${z} is not there`);
+      if (world.streetSurfaceAt(x,z)!==SURFACE.ROUGH) astray.push(`${x},${z} stands on ${world.streetSurfaceAt(x,z)}`);
     }
     for (const [,pts] of r.walks) {
       for (const pt of pts) assert.ok(nodes.has(pt.join(',')),String(pt));
@@ -75,7 +76,8 @@ test('sidewalks follow the pedestrian graph, clear porches and cross only the Br
     }
   }
   assert.ok(span>1700);
-  assert.equal(posts,31);
+  assert.deepEqual(astray,[]);
+  assert.equal(posts,32);
 });
 
 test('the steel tower replaces the tank return and footprint only in the registered atlas', () => {

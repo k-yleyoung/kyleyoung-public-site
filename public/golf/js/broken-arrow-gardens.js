@@ -56,8 +56,9 @@ function cornerDeck(b,g){
 
 // 3506. Shallow clipped corners on both garage openings, a mottled
 // limewash and an uneven line of pale edging blocks along the flower bed.
+// The rooms right of the garages stand back between corners 4 and 5.
 function limewash(b,g){
-  const f=edge(b,3,4),groups=[];
+  const f=edge(b,3,4),rooms=edge(b,5,6),groups=[];
   for(const u of [2.456,5.964]){
     g.box(f,u-1.57,1.992,3.14,.19,.16,.16,white,'WOOD');
     for(const s of [-1,1]){
@@ -66,12 +67,12 @@ function limewash(b,g){
       g.quad(f,x-(s<0?.1:0),-.3,.105,2.34,.131,white,'WOOD');
     }
   }
-  g.quad(f,12.79,.69,.064,1.46,.12,white);
+  g.quad(rooms,12.79-f.L,.69,.064,1.46,.12,white);
   g.quad(f,.88,2.187,6.63,.41,.046,white,'SIDING');
   for(let i=0;i<17;i++){
-    const u=11.64+i*.453,d=2.271-.014*(i-5)**2;
-    const stone=yard(f,u,d);
-    stone.box(f,u-.221,-.089,.44,.21+.011*(i%3),d,.165,
+    const u=11.64-f.L+i*.453,d=2.271-.014*(i-5)**2;
+    const stone=yard(rooms,u,d);
+    stone.box(rooms,u-.221,-.089,.44,.21+.011*(i%3),d,.165,
       i%3?'#d9d6c7':'#beb9a8','STONE',{sides:false,back:true});
     groups.push(stone.data());
   }

@@ -695,7 +695,7 @@ picture(4751, 'Jackson Street', [-467.91, 1742.43], [
   // taller two-storey back.
   [925428991, {
     extra: { front: 3.479 }, parts: [P(-7.9, 7.9, -3, .5, 5.2, 7, 'gable', 'u'), P(-2.5, 5.5, -1.8, 3, 3.05, 6.3, 'gable', 'u')],
-    style: siding('#f0f0ed', '#a19e9b', trim), fit: inside(P.raise(.4, '#a3988c', 'block')), driveway: P.drive(-11, 0, 3),
+    style: siding('#f0f0ed', '#a19e9b', trim), fit: inside(P.raise(.4, '#a3988c', 'block')), driveway: P.drive(-10.7, 0, 3, 22.4, -4),
     add: [pair(.15, 1.3, 3.5, 1.35), pair(.14, 1.1, .9, .8), shuttered(sash(.41, .85, null, .7, 1.5), '#28304c'), shuttered(sash(.51, .85, null, .7, 1.5), '#28304c'), door(.655, '#3a3b45', .2), shuttered(sash(.79, .85, null, .7, 1.5), '#28304c'), pair(.93, 1.1, 3.5, 1.35), sash(.93, .9, null, .8, 1.3),
       ...[-.7, 3.7].map(u => ({ kind: 'dormer', face: 'front', pos: P.world(u, 2.1), style: 'gable', w: 1.6, wallHeight: 1.15, rise: .8 })), stoop(.61, .7, 1.2)],
     planting: [bush(.07, 1.8, .9, '#6d8443', 3.4), bush(.18, 2, 1, '#8da24c', 3), bush(.29, 2.3, 2, '#3d5a2c', 3), bush(.39, 1, .7, '#30482a', 1), bush(.95, 3.2, 1.3, '#52713a', 3)],
