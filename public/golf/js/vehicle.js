@@ -13,7 +13,7 @@ import { driveGears } from './drive-gears.js';
 import { chassisOf, tyreStep, TYRE_MU } from './drive-tyres.js';
 import { PERFORMANCE_PARTS } from './vehicle-parts.js';
 import { CART, cartSpeedStep } from './cartmodel.js';
-import { pointInPolygon } from './world.js';
+import { pointInPolygon, World } from './world.js';
 import { carModel, modelSize } from './vehicle-variants.js';
 import { LOOSE, looseAt, looseGround } from './ground-grip.js';
 import { settleShape } from './object-shape.js';
@@ -472,6 +472,12 @@ function capsuleOnBox(b, f) {
   return { qx: b.x + b.fx * bestA + b.rx * bestC, qz: b.z + b.fz * bestA + b.rz * bestC, ox, oz, d: best };
 }
 
+/** Whether a capsule is certainly further than `reach` from a point. */
+function outOfReach(f, x, z, reach) {
+  const x1 = f.x1 ?? f.x, z1 = f.z1 ?? f.z, x2 = f.x2 ?? x1, z2 = f.z2 ?? z1, far = reach + f.r;
+  return (x1 < x2 ? x1 : x2) - x > far || x - (x1 > x2 ? x1 : x2) > far || (z1 < z2 ? z1 : z2) - z > far || z - (z1 > z2 ? z1 : z2) > far;
+}
+
 /** Closest point of a rectangle to a point, and the distance (0 inside). */
 function closestOnBox(b, px, pz) {
   const dx = px - b.x;
@@ -564,7 +570,7 @@ function worldIndex(world) {
     const zs = b.poly.map((p) => p[1]);
     for (let i = Math.floor(Math.min(...xs) / cell); i <= Math.floor(Math.max(...xs) / cell); i++) {
       for (let j = Math.floor(Math.min(...zs) / cell); j <= Math.floor(Math.max(...zs) / cell); j++) {
-        const k = `${i},${j}`;
+        const k = bucketKey(i, j);
         if (!map.has(k)) map.set(k, []);
         map.get(k).push(b);
       }
@@ -577,20 +583,78 @@ function worldIndex(world) {
     maxTrunk = Math.max(maxTrunk, trunkRadius(t[k + 2]));
     maxCrown = Math.max(maxCrown, t[k + 3]);
   }
-  idx = { map, cell, maxTrunk, maxCrown, buildingCount };
+  idx = { map, cell, maxTrunk, maxCrown, buildingCount, open: new Map(), openTrees: null, openSurface: null };
   cache.set(world, idx);
   return idx;
+}
+
+const bucketKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
+
+// Most of the time a car is on a street with nothing solid within reach. Squares of ground are looked over once and
+// remembered, so that the footprint is only sampled against walls, guard rails and trunks where a square holds some.
+const OPEN_CELL = 8;
+const LOOKED = 1, WALLS = 2, TRUNKS = 4;
+
+/** Whether a world's ground is the static raster `openGround` can look over: real map data, no stand-ins. */
+function rasterWorld(world) {
+  return world instanceof World && world.inBounds === World.prototype.inBounds && world.bridgeGuardAt === World.prototype.bridgeGuardAt
+    && world.treesNear === World.prototype.treesNear && (world.surfaceAt === World.prototype.surfaceAt || world.surfaceAt.pavedOver === true);
+}
+
+/** What a square of ground may hold. Errs toward WALLS and TRUNKS: a square without them has none for certain. */
+function lookOver(world, idx, i, j) {
+  const x0 = i * OPEN_CELL, z0 = j * OPEN_CELL, x1 = x0 + OPEN_CELL, z1 = z0 + OPEN_CELL;
+  let found = LOOKED;
+  if (world.trees?.length && world.treesNear((x0 + x1) / 2, (z0 + z1) / 2, OPEN_CELL * Math.SQRT1_2 + idx.maxTrunk + .1).length) found |= TRUNKS;
+  // The areas out of bounds are half planes and quarter planes along the axes: one that meets the square holds a corner.
+  if (!world.inBounds(x0, z0) || !world.inBounds(x1, z0) || !world.inBounds(x0, z1) || !world.inBounds(x1, z1)) return found | WALLS;
+  for (const b of buildingsNear(world, x0, z0, x1, z1)) {
+    let ax = Infinity, az = Infinity, bx = -Infinity, bz = -Infinity;
+    for (const p of b.poly) { ax = Math.min(ax, p[0]); az = Math.min(az, p[1]); bx = Math.max(bx, p[0]); bz = Math.max(bz, p[1]); }
+    if (ax <= x1 + .1 && bx >= x0 - .1 && az <= z1 + .1 && bz >= z0 - .1) return found | WALLS;
+  }
+  // A sample at least every raster cell, a little beyond the edges.
+  const course = world.course, step = Math.min(course.surface.cell, course.surfaceInner?.cell ?? Infinity) * .99;
+  const n = Math.ceil((OPEN_CELL + 4 * step) / step);
+  for (let a = 0; a <= n; a++) {
+    for (let c = 0; c <= n; c++) {
+      const x = x0 - 2 * step + a * step, z = z0 - 2 * step + c * step;
+      if (world.surfaceAt(x, z) === SURFACE.BUILDING || world.bridgeGuardAt(x, z, 2 * step)) return found | WALLS;
+    }
+  }
+  return found;
+}
+
+/** WALLS and TRUNKS for the squares under a rectangle of the map: neither bit means nothing solid stands there. */
+function openGround(world, x0, z0, x1, z1) {
+  const idx = worldIndex(world);
+  if (idx.openTrees !== world.trees || idx.openCount !== world.trees?.length || idx.openSurface !== world.surfaceAt) {
+    idx.openTrees = world.trees; idx.openCount = world.trees?.length; idx.openSurface = world.surfaceAt;
+    idx.open.clear();
+    idx.raster = rasterWorld(world);
+  }
+  if (!idx.raster || !(x1 - x0 < 64 && z1 - z0 < 64)) return WALLS | TRUNKS; // also when a number is NaN
+  let found = 0;
+  for (let i = Math.floor(x0 / OPEN_CELL); i <= Math.floor(x1 / OPEN_CELL); i++) {
+    for (let j = Math.floor(z0 / OPEN_CELL); j <= Math.floor(z1 / OPEN_CELL); j++) {
+      const k = (i + 4096) * 8192 + (j + 4096);
+      let square = idx.open.get(k);
+      if (square === undefined) idx.open.set(k, square = Math.abs(i) < 4096 && Math.abs(j) < 4096 ? lookOver(world, idx, i, j) : LOOKED | WALLS | TRUNKS);
+      found |= square;
+    }
+  }
+  return found;
 }
 
 function buildingsNear(world, x0, z0, x1, z1) {
   const { map, cell } = worldIndex(world);
   const i0 = Math.floor(x0 / cell), i1 = Math.floor(x1 / cell);
   const j0 = Math.floor(z0 / cell), j1 = Math.floor(z1 / cell);
-  if (i0 === i1 && j0 === j1) return map.get(`${i0},${j0}`) ?? NO_BUILDINGS;
+  if (i0 === i1 && j0 === j1) return map.get(bucketKey(i0, j0)) ?? NO_BUILDINGS;
   const out = new Set();
   for (let i = i0; i <= i1; i++) {
     for (let j = j0; j <= j1; j++) {
-      for (const building of map.get(`${i},${j}`) ?? NO_BUILDINGS) out.add(building);
+      for (const building of map.get(bucketKey(i, j)) ?? NO_BUILDINGS) out.add(building);
     }
   }
   return out;
@@ -652,12 +716,8 @@ function wallNormal(world, px, pz, fx, fz, level) {
   return [sx / l, sz / l];
 }
 
-/**
- * The first thing a footprint at this pose touches: `{kind, id, nx, nz, other?}` with the normal pointing out of the
- * obstacle, or null when the pose is clear.
- */
-function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true) {
-  const b = box(x, z, heading, length, width);
+/** The first wall, guard rail or world edge under a footprint, or null. */
+function wallUnder(world, b, x, z, length, width, ctx, extentX, extentZ) {
   // World edge and building cells, sampled round the outline.
   const nl = Math.ceil(length / SAMPLE);
   const nw = Math.ceil(width / SAMPLE);
@@ -684,8 +744,6 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     hit = test(-b.hl, c) ?? test(b.hl, c);
   }
   if (!hit) {
-    const extentX = Math.abs(b.fx) * b.hl + Math.abs(b.rx) * b.hw;
-    const extentZ = Math.abs(b.fz) * b.hl + Math.abs(b.rz) * b.hw;
     let cs;
     for (const bd of buildingsNear(world, x - extentX, z - extentZ, x + extentX, z + extentZ)) {
       cs ??= corners(b);
@@ -702,10 +760,25 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     return { kind: 'wall', id: buildingId(world, building), nx, nz, px, pz, face,
       material: hit.material ?? wallMaterial(building) };
   }
+  return null;
+}
+
+/**
+ * The first thing a footprint at this pose touches: `{kind, id, nx, nz, other?}` with the normal pointing out of the
+ * obstacle, or null when the pose is clear.
+ */
+function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true) {
+  const b = box(x, z, heading, length, width);
+  const extentX = Math.abs(b.fx) * b.hl + Math.abs(b.rx) * b.hw;
+  const extentZ = Math.abs(b.fz) * b.hl + Math.abs(b.rz) * b.hw;
+  const ground = openGround(world, x - extentX, z - extentZ, x + extentX, z + extentZ);
+  const wall = ground & WALLS ? wallUnder(world, b, x, z, length, width, ctx, extentX, extentZ) : null;
+  if (wall) return wall;
   // Tree trunks, exactly.
   const t = world.trees;
-  if (t && t.length) {
+  if (ground & TRUNKS && t && t.length) {
     const { maxTrunk } = worldIndex(world);
+    const open = ctx.passed.length > 0 || ctx.openings.length > 0;
     for (const n of world.treesNear(x, z, Math.hypot(b.hl, b.hw) + maxTrunk)) {
       const tx = t[n * 5];
       const tz = t[n * 5 + 1];
@@ -722,8 +795,9 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     }
   }
   // Posts, hydrants, poles and fence runs supplied by the caller, as capsules.
+  const reach = Math.hypot(b.hl, b.hw) + .01;
   for (const f of ctx.fixtures) {
-    if (!f || differentLevels(ctx.level, f.y) || (ctx.passed.length && passedFixture(ctx.passed, f.id))) continue;
+    if (!f || outOfReach(f, x, z, reach) || differentLevels(ctx.level, f.y) || (ctx.passed.length && passedFixture(ctx.passed, f.id))) continue;
     const q = capsuleOnBox(b, f);
     if (q.d < f.r) {
       let nx = q.qx - q.ox;
@@ -734,8 +808,10 @@ function contactAt(world, x, z, heading, length, width, ctx, withVehicles = true
     }
   }
   if (withVehicles) {
-    for (const o of ctx.others) {
-      if (ctx.ignore.has(o) || differentLevels(ctx.level, o.y)) continue;
+    const { others, reaches } = ctx;
+    for (let i = 0; i < others.length; i++) {
+      const o = others[i], far = reach + reaches[i];
+      if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) > far * far || ctx.ignore.has(o) || differentLevels(ctx.level, o.y)) continue;
       const s = sat(b, boxOf(o));
       if (s) return { kind: 'vehicle', id: o.id, nx: s.nx, nz: s.nz, other: o, material: 'vehicle' };
     }
@@ -1087,8 +1163,10 @@ function sweep(v, s, world, ctx, dx, dz, dh) {
 
 /** Separate from vehicles overlapping at the start of a step, sharing the push by mass. */
 function depenetrate(v, s, world, ctx) {
-  for (const o of ctx.others) {
-    if (differentLevels(ctx.level, o.y)) continue;
+  const { others, reaches } = ctx, reach = Math.hypot(s.length, s.width) / 2 + .01;
+  for (let i = 0; i < others.length; i++) {
+    const o = others[i], far = reach + reaches[i];
+    if ((o.x - v.x) * (o.x - v.x) + (o.z - v.z) * (o.z - v.z) > far * far || differentLevels(ctx.level, o.y)) continue;
     const b = boxOf(v);
     const sp = sat(b, boxOf(o));
     if (!sp) continue;
@@ -1597,7 +1675,15 @@ export function vehicleStep(v, input, world, dt,
   if (!Number.isFinite(v.lat)) v.lat = 0;
   if (!Number.isFinite(v.yawRate)) v.yawRate = 0;
   if (v.damageZone && v.health >= s.health) { v.damageZone = undefined; v.lastHit = undefined; }
-  const ctx = { others: others.filter((o) => o && o !== v && (o.id == null || o.id !== v.id)), bodies,
+  // Everyone else, and how far each one's corners reach from its middle.
+  const rest = [], reaches = [];
+  for (const o of others) {
+    if (!o || o === v || (o.id != null && o.id === v.id)) continue;
+    const spec = variantSpec(o.kind, o.variant) ?? VEHICLES[o.kind];
+    rest.push(o);
+    reaches.push(Math.hypot(o.length ?? spec?.length ?? 4.6, o.width ?? spec?.width ?? 1.8) / 2);
+  }
+  const ctx = { others: rest, reaches, bodies,
     wetness: Number.isFinite(wetness) ? clamp(wetness, 0, 1) : 0,
     snow: Number.isFinite(snow) ? clamp(snow, 0, 1) : 0,
     ignore: new Set(), touching: new Set(), touchedBefore: new Set(Array.isArray(v.touching) ? v.touching : []), ghost: false,
