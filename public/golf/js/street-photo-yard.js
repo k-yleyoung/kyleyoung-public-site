@@ -61,12 +61,13 @@ const DRAW = {
     put(0, -d / 2 + .04, .52, w, h - .52, .04, shade(wood, .92), mat.WOOD);
     for (const u of [-w * .4, w * .4]) put(u, 0, 0, .06, .42, d * .8, lin('#3b3a37'), mat.METAL);
   },
-  // A box of boards, blocks or bricks full of earth and green.
+  // A box of boards, blocks or bricks full of earth and green; `gravel` is a bed of stones with nothing planted.
   planter({ W, f, x, y, z, mat, lin, box }) {
     const [w, d, h] = f.size, wall = lin(f.colour ?? '#7d6a55');
     box(W, x, y - .12, z, w, h + .12, d, f.heading, wall, f.material === 'stone' ? mat.STONE : f.material === 'brick' ? mat.BRICK : mat.WOOD, { top: false });
-    box(W, x, y + h - .06, z, w - .1, .02, d - .1, f.heading, lin('#4a3a2c'), mat.PLAIN);
-    box(W, x, y + h - .05, z, w * .62, .28, d * .62, f.heading, lin('#476233'), mat.LEAF);
+    const bare = f.material === 'gravel';
+    box(W, x, y + h - .06, z, w - .1, .02, d - .1, f.heading, lin(bare ? '#b3ab9c' : '#4a3a2c'), bare ? mat.STONE : mat.PLAIN);
+    if (!bare) box(W, x, y + h - .05, z, w * .62, .28, d * .62, f.heading, lin('#476233'), mat.LEAF);
   },
   // A low ring of field stones round a flagpole, a post or a tree.
   ring({ W, f, x, y, z, mat, lin }) {

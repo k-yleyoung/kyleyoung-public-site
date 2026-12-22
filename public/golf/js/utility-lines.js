@@ -657,7 +657,7 @@ export function planUtilityLines(world, { roads, items, add, nearest, byJunction
     const corner = davitCorner(world, arms, jx, jz, surfaceOk, obstacles, scratch);
     if (corner) { lamps.add(corner); lights.push(corner); }
   }
-  for (const light of lights) add(light);
+  for (const light of lights) if (!course.noLamps?.(light.x, light.z)) add(light);
   return { poles, lights };
 }
 
