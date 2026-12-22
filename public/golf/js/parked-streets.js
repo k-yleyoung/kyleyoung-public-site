@@ -1,8 +1,8 @@
-// Parked cars beyond the surveyed bays, toward the densities of the 2026 captures (about 187 parked
-// vehicles in the 52 audit views: 41 on drives, 134 in lots, 12 at the kerb): cars on house drives
-// (driveway-parking.js), in the stalls of the surveyed marked lots, in the lots of shops, churches,
-// schools and other destinations, in the downtown kerb stalls (kerb-parking.js) and, here and there, at the
-// kerb of a residential street.
+// Parked cars beyond the surveyed bays, as many and of the same kinds as 271 street photos of 2025 and 2026 show from the
+// same places (591 vehicles within 45 m; R/local/next/cars/park has the count): on the drives and beside the houses
+// (driveway-parking.js), in marked and painted stalls, along the aisles and edges of the lots of shops, plants, flats and
+// other destinations, in the downtown kerb stalls (kerb-parking.js) and at the kerb of residential streets. Campers, boats
+// and trailers are fixtures (yard-vehicles.js).
 //
 // Placement is pure and seeded by ids, so every player sees the same cars. Lot cars stand only on
 // paving clear of every street's carriageway and sidewalk (so never in a traffic lane or on a
@@ -10,19 +10,21 @@
 // junctions, the EMS bay, the fire and police stations, street job stops and the spawn point.
 //
 // Downtown stalls lie outside both traffic lanes. A residential street is 7 m wide with two lanes, so a car at
-// its kerb does stand in a lane, as in the photos (about one view in ten): those are few, never two abreast,
+// its kerb does stand in a lane, as in the photos (32 in 110 views of houses): never two abreast,
 // clear of driveways, and traffic.js setKerbCars tells the drivers to ease round them.
 //
 // Cost: a parked car stays dormant (out of roam.vehicles, no per-frame work) until the player comes
 // within WAKE metres (just past vehicles-view.js's mid-detail radius), when it becomes an ordinary
 // vehicle (stealable, destructible, saved by id); an untouched one goes dormant again beyond SLEEP.
-// Dormant cars within DRAW are drawn by four instanced batches, listed again only when the player has moved
+// Dormant cars within DRAW are drawn by four instanced batches (a fifth where a truck stands), listed again only when the player has moved
 // CELL/2 or a car changed state, and filled each frame with those that can be in the picture (view-cull.js). Looking a car up by id (network claims, saves) wakes it.
 import * as THREE from 'three';
 import { SURFACE } from './config.js';
-import { drivewayParking } from './driveway-parking.js';
+import { bodiesOverlap, buckets, carHouse, drivewayParking, openAlong, SERVICE_LANES, streetClearance } from './driveway-parking.js';
+export { bodiesOverlap, streetClearance };
 import { EMS, cumulative, pointAt, project } from './ems-core.js';
-import { newVehicle, vehicleStep, VEHICLES } from './vehicle.js';
+import { newVehicle, vehicleSpec, vehicleStep, VEHICLES } from './vehicle.js';
+import { localModel } from './vehicle-variants.js';
 import { simplify } from './mesh-simplify.js';
 import { M, Mesher, vehicleGeometry, vehicleWheelMounts } from './vehicles-view.js';
 import { shadeOutdoorInstances } from './canopy-shadows.js';
@@ -42,18 +44,31 @@ export const WAKE_NOW = 32;
 export const WAKE_BATCH = 2;
 const CELL = 64;
 
-/** Share of a destination's stalls taken by day, by building kind (2026 captures: 59 lot cars in 18 business views). */
-export const LOT_SHARE = Object.freeze({ commercial: .5, church: .3, school: .45, civic: .45, hospital: .6, apartments: .55, industrial: .2, pavilion: .45 });
+/**
+ * Share of a destination's stalls taken by day, by building kind, set so that the game shows as many vehicles as 271 street
+ * photos of 2025 and 2026 do from the same places (R/local/next/cars/park counts them): 178 round shops, 91 at plants,
+ * 40 at flats, 19 at public buildings, 11 at schools.
+ */
+export const LOT_SHARE = Object.freeze({ commercial: .38, church: .16, school: .05, civic: .34, hospital: .45, apartments: .76, industrial: .38, pavilion: .45 });
+const MOST_SHARE = Math.max(...Object.values(LOT_SHARE));
 /** First save id of lot cars: below the driveway range (park:1000000 + house id) that car-theft-play.js reads as a drive. */
 export const LOT_ID = 700000;
 const LOT_SLOTS = 60;
 /** First save id of the downtown kerb stalls (100 per kerb of kerb-parking.js) and of cars at a house's kerb. */
 export const KERB_ID = 600000;
 export const HOME_KERB_ID = 610000;
-/** Share of houses with a car at the kerb (May and June 2026: 35 cars in 321 residential views of about two houses each). */
-export const HOME_KERB_SHARE = .055;
-const LOT_KINDS = ['car', 'suv', 'car', 'pickup', 'suv', 'car', 'pickup', 'car', 'suv', 'coupe'];
+/** Share of houses with a car at the kerb where the street has room for one (32 such cars in 110 photos of 2025 and 2026 that face a house). */
+export const HOME_KERB_SHARE = .46;
+/** What stands where, by the counts of the same photos; 'kind:model' asks for one road model (vehicle-variants.js). */
+const mix = (list) => Object.freeze(Object.entries(list).flatMap(([name, n]) => Array(n).fill(name)));
+// Models not named here are those of the part of town (vehicle-variants.js localModel): vans come with the pickups.
+const LOT_KINDS = mix({ car: 16, 'car:sedan2000': 1, suv: 7, pickup: 6, truck: 1, coupe: 1 });
+const PLANT_KINDS = mix({ car: 10, 'car:sedan2000': 1, suv: 5, pickup: 10, 'pickup:service': 2, 'pickup:flatbed': 1, truck: 3 });
+const KERB_KINDS = mix({ car: 14, 'car:sedan2000': 1, suv: 10, pickup: 6, coupe: 1 });
+const pick = (kinds, seed) => { const [kind, variant = null] = kinds[(seed >>> 10) % kinds.length].split(':'); return { kind, variant }; };
 const PAINTS = [0xf2eee5, 0xbcc3c8, 0x314454, 0x296179, 0x8a3126, 0xc2bbb0, 0x282a2e, 0x415749, 0x772836, 0xe5e4df, 0x5b6168, 0x78909d, 0x9a9da0, 0x1f2c45];
+/** Work trucks are mostly white. */
+const TRUCK_PAINTS = [0xf0efe9, 0xf0efe9, 0xe8e6de, 0xdfe0df, 0x9a9da0, 0x314454];
 const STATION_BUILDINGS = [104748739, 87529062]; // fire station, police department
 export const KEEP_CLEAR = 18;
 export const JUNCTION_CLEAR = 6;
@@ -62,65 +77,6 @@ export const DOOR_CLEAR = 4;
 function hash(n) {
   const a = Math.imul(n | 0, 0x9e3779b1);
   return Math.imul(a ^ (a >>> 16), 0x85ebca6b) >>> 0;
-}
-
-/** Spatial buckets of points or segments. */
-function buckets(cell) {
-  const map = new Map();
-  const key = (i, j) => i * 100003 + j;
-  return {
-    add(x0, z0, x1, z1, item) {
-      for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) {
-        for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) {
-          const k = key(i, j);
-          if (!map.has(k)) map.set(k, []);
-          map.get(k).push(item);
-        }
-      }
-    },
-    *near(x, z, r) {
-      for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) {
-        for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) yield* map.get(key(i, j)) ?? [];
-      }
-    },
-  };
-}
-
-/** Both lanes of a one-lane service drive reach this far from its middle (traffic.js), further than its paving. */
-const SERVICE_LANES = 2.95;
-/** The way traffic cuts a corner (roundCorners in traffic.js), as four short legs. */
-function bend([ax, az], [x, z], [bx, bz]) {
-  const la = Math.hypot(ax - x, az - z) || 1, lb = Math.hypot(bx - x, bz - z) || 1, c = Math.min(12, .4 * la, .4 * lb);
-  const at = [0, .25, .5, .75, 1].map(t => {
-    const p = c * (1 - t) * (1 - t) / la, q = c * t * t / lb;
-    return [x + (ax - x) * p + (bx - x) * q, z + (az - z) * p + (bz - z) * q];
-  });
-  return at.slice(1).map((p, i) => [at[i], p]);
-}
-
-/**
- * Room (m) from a point to the nearest carriageway-plus-sidewalk of any street, negative inside one:
- * kerbed streets keep 2.6 m of kerb and sidewalk beyond the carriageway, service drives 0.6 m.
- */
-export function streetClearance(roads) {
-  const grid = buckets(40);
-  for (const r of roads) {
-    const narrow = r.kind === 'service' || r.kind === 'track', margin = narrow ? Math.max(r.width / 2 + 0.6, SERVICE_LANES) : r.width / 2 + 2.6;
-    const legs = r.pts.slice(1).map((p, i) => [r.pts[i], p]);
-    if (narrow) for (let i = 1; i + 1 < r.pts.length; i++) legs.push(...bend(r.pts[i - 1], r.pts[i], r.pts[i + 1]));
-    for (const [[ax, az], [bx, bz]] of legs) {
-      grid.add(Math.min(ax, bx) - margin, Math.min(az, bz) - margin, Math.max(ax, bx) + margin, Math.max(az, bz) + margin, [ax, az, bx, bz, margin]);
-    }
-  }
-  return (x, z) => {
-    let room = Infinity;
-    for (const [ax, az, bx, bz, margin] of grid.near(x, z, 0)) {
-      const dx = bx - ax, dz = bz - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      room = Math.min(room, Math.hypot(x - ax - t * dx, z - az - t * dz) - margin);
-    }
-    return room;
-  };
 }
 
 /** Paving this shallow (m) from a street's edge to a wall is a sidewalk, not a lot. */
@@ -138,7 +94,7 @@ export function sidewalkStrip(world, roads) {
     }
   }
   return (x, z) => {
-    for (const [ax, az, bx, bz, half] of grid.near(x, z, 0)) {
+    for (const [ax, az, bx, bz, half] of grid.at(x, z)) {
       const dx = bx - ax, dz = bz - az;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
       const ox = x - ax - t * dx, oz = z - az - t * dz, far = Math.hypot(ox, oz), edge = far - half;
@@ -147,21 +103,6 @@ export function sidewalkStrip(world, roads) {
     }
     return false;
   };
-}
-
-/** Whether two parked cars' bodies come within `margin` m (separating axes of the two rectangles). */
-export function bodiesOverlap(a, b, margin = 0.4) {
-  const dx = b.x - a.x, dz = b.z - a.z;
-  const extent = (r, ax, az) => {
-    const spec = VEHICLES[r.kind], c = Math.cos(r.heading), s = Math.sin(r.heading);
-    return Math.abs(c * ax + s * az) * spec.width / 2 + Math.abs(s * ax - c * az) * spec.length / 2;
-  };
-  for (const r of [a, b]) {
-    for (const [ax, az] of [[Math.cos(r.heading), Math.sin(r.heading)], [Math.sin(r.heading), -Math.cos(r.heading)]]) {
-      if (Math.abs(dx * ax + dz * az) > extent(a, ax, az) + extent(b, ax, az) + margin) return false;
-    }
-  }
-  return true;
 }
 
 /** Street fixtures (streetkit.js planStreets items) and the room a parked car's body leaves round each (m). */
@@ -191,7 +132,7 @@ export function parkingClearance(course, streetItems) {
   }
   const points = keyPoints(course);
   return (v) => {
-    for (const [x, z, clear] of grid.near(v.x, v.z, 10)) if (bodyDistance(v, x, z) < clear) return false;
+    for (const [x, z, clear] of grid.around(v.x, v.z, 10)) if (bodyDistance(v, x, z) < clear) return false;
     return points.every(([x, z]) => bodyDistance(v, x, z) >= KEEP_CLEAR);
   };
 }
@@ -205,14 +146,14 @@ export function keyPoints(course) {
 
 /** Points no parked car may stand near: doors, the EMS bay, stations, job stops and the spawn point. */
 function keepClear(course) {
-  const doors = buckets(16);
+  const spots = buckets(16), add = ([x, z], room) => spots.add(x - room, z - room, x + room, z + room, [x, z, room]);
   for (const b of course.buildings ?? []) {
-    if (Array.isArray(b.door) && Number.isFinite(b.door[0])) doors.add(b.door[0], b.door[1], b.door[0], b.door[1], [b.door[0], b.door[1]]);
+    if (Array.isArray(b.door) && Number.isFinite(b.door[0])) add(b.door, DOOR_CLEAR);
   }
-  const points = keyPoints(course);
+  for (const p of keyPoints(course)) add(p, KEEP_CLEAR);
   return (x, z) => {
-    for (const [px, pz] of doors.near(x, z, DOOR_CLEAR)) if (Math.hypot(px - x, pz - z) < DOOR_CLEAR) return false;
-    return points.every(([px, pz]) => Math.hypot(px - x, pz - z) >= KEEP_CLEAR);
+    for (const [px, pz, room] of spots.at(x, z)) if (Math.hypot(px - x, pz - z) < room) return false;
+    return true;
   };
 }
 
@@ -222,15 +163,20 @@ const FOOTPRINT = [[0, 0], [-1, -1], [1, 1], [-1, 1], [1, -1], [0, -1], [0, 1], 
 function lotFits(world, env, clear, room, kind, x, z, heading) {
   const spec = VEHICLES[kind];
   const c = Math.cos(heading), s = Math.sin(heading);
-  const y = world.heightAt(x, z);
-  // The centre first: most stalls of the grid fall on lawn and fail at once.
-  for (const [side, end] of FOOTPRINT) {
-    {
+  // The cheap questions of every point first: most stalls of the grid fail one of them.
+  for (const dear of [false, true]) {
+    if (dear && openAlong(env, { x, z, heading }, -spec.length / 2 - 0.6, spec.length / 2 + 0.6, spec.width / 2 + 0.55)) env = null;
+    const y = dear ? world.heightAt(x, z) : 0;
+    for (const [side, end] of FOOTPRINT) {
       const u = side * (spec.width / 2 + 0.25), f = end * (spec.length / 2 + 0.3);
       const px = x + c * u + s * f, pz = z + s * u - c * f;
+      if (dear) {
+        if (env?.blocked(px, pz, 0.3) || Math.abs(world.heightAt(px, pz) - y) > 0.35) return false;
+        continue;
+      }
+      if (room(px, pz) < 0 || !clear(px, pz)) return false;
       const surface = world.streetSurfaceAt(px, pz);
-      if ((surface !== SURFACE.ROAD && surface !== SURFACE.PATH) || room(px, pz) < 0 || world.waterAt(px, pz)
-        || env.blocked(px, pz, 0.3) || Math.abs(world.heightAt(px, pz) - y) > 0.35 || !clear(px, pz)) return false;
+      if (surface !== SURFACE.ROAD && surface !== SURFACE.PATH) return false;
     }
   }
   return true;
@@ -238,18 +184,27 @@ function lotFits(world, env, clear, room, kind, x, z, heading) {
 
 /** First save id of cars in the surveyed marked lots (course.parkingMarkings): 400 stalls per lot. */
 export const MARKED_ID = 690000;
+/** The number the stalls painted on photographed lots go by, after those of course.parkingMarkings. */
+const PAINTED_LOT = 10;
 /** Share of marked stalls taken: the 2026 captures of Simpson Park's lot show it nearly full. */
 export const MARKED_SHARE = .6;
 
 /**
- * Stalls of the surveyed marked lots: each pair of neighbouring parallel stall lines 2.3-3.5 m apart
+ * Stalls of the surveyed marked lots and of those with painted lines: each pair of neighbouring parallel stall lines 2.3-3.5 m apart
  * bounds one stall, a line longer than 8 m two back to back. { lot, n, x, z, heading } in a stable order.
  */
 export function markedStalls(course) {
   const out = [];
-  (course.parkingMarkings ?? []).forEach((lot, li) => {
+  const lots = (course.parkingMarkings ?? []).slice(0, PAINTED_LOT).map(lot => lot?.lines ?? []);
+  // The lines drawn on lots from photos are thin four-cornered pieces of paving: a line from the middle of one short side
+  // to the middle of the other.
+  lots[PAINTED_LOT] = (course.features?.surveyedPavement ?? []).filter(p => p.material === 'stall-paint' && p.poly?.length === 4).map(({ poly: [a, b, c, d] }) => {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) > Math.hypot(c[0] - b[0], c[1] - b[1]);
+    return long ? [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2, (b[0] + c[0]) / 2, (b[1] + c[1]) / 2] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (c[0] + d[0]) / 2, (c[1] + d[1]) / 2];
+  });
+  lots.forEach((lines, li) => {
     const pieces = [];
-    for (const line of lot?.lines ?? []) {
+    for (const line of lines) {
       if (!Array.isArray(line) || line.length < 4 || !line.every(Number.isFinite)) continue;
       const [ax, az, bx, bz] = line, len = Math.hypot(bx - ax, bz - az);
       if (len < 2 || len > 14) continue;
@@ -269,7 +224,7 @@ export function markedStalls(course) {
         if (across < 2.3 || across > 3.5 || Math.abs(along) > 1.2) continue;
         if (!best || across < best.across) best = { q, across };
       }
-      if (!best || p.len < 4.2 || n >= 400) continue;
+      if (!best || p.len < 4.2 || n >= (li === PAINTED_LOT ? 5600 : 400)) continue;
       out.push({ lot: li, n: n++, x: (p.x + best.q.x) / 2, z: (p.z + best.q.z) / 2, heading: Math.atan2(p.dx, -p.dz) });
     }
   });
@@ -282,10 +237,21 @@ export function lotDestinations(course) {
     .sort((a, b) => a.id - b.id);
 }
 
+/** First save id of cars along the edge of a paved lot: EDGE_SLOTS for each of the first EDGE_LOTS pieces of paving. */
+export const EDGE_ID = 800000;
+const EDGE_SLOTS = 24, EDGE_LOTS = 6600;
+/** First save id of cars beside the aisles of a lot, AISLE_SLOTS for each service road. */
+export const AISLE_ID = 960000;
+const AISLE_SLOTS = 40;
+/** A piece of paving smaller than this (m²) is a drive, a walk or a pad. */
+const LOT_AREA = 45;
+/** A lot belongs to the nearest destination within this many metres of its walls. */
+const LOT_REACH = 32;
+
 /**
- * Cars in the surveyed marked lots, then in the lots round destination buildings: stalls 2.8 m wide in double rows 5.5 m deep with 7 m
- * aisles, laid out square to the building's longest wall in front of, behind and beside it, kept where
- * the paving, the streets and the doors allow, and taken by the building kind's share.
+ * Cars in the marked and painted stalls, then in the lots round destination buildings, taken by the building kind's share:
+ * stalls 2.8 m wide in double rows 5.5 m deep with 7 m aisles, laid out square to the building's longest wall in front of,
+ * behind and beside it, then along the lots' aisles, and nose to the edge of the paved lots near it, kept where the paving, the streets and the doors allow.
  * `taken`: vehicles already placed ({x, z, heading, kind}), whose bodies stay 0.8 m away.
  */
 export function lotParking(world, env, taken = []) {
@@ -294,23 +260,34 @@ export function lotParking(world, env, taken = []) {
   const room = streetClearance((course.roads ?? []).filter(r => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   const strip = sidewalkStrip(world, (course.roads ?? []).filter(r => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   const clear = keepClear(course);
-  const placed = buckets(16);
+  const placed = buckets(16), ways = buckets(16);
   for (const v of taken) placed.add(v.x, v.z, v.x, v.z, v);
-  const crowded = (car) => { for (const u of placed.near(car.x, car.z, 7)) if (bodiesOverlap(u, car, u.lot ? 0.4 : 0.8)) return true; return false; };
+  const meets = (grid, car, gap) => grid.some(car.x, car.z, 8, u => Math.abs(u.x - car.x) < 13 && Math.abs(u.z - car.z) < 13 && bodiesOverlap(u, car, gap ?? (u.lot ? 0.4 : 0.8)));
   const out = [];
-  for (const stall of markedStalls(course)) {
+  const paved = (x, z) => { const s = world.streetSurfaceAt(x, z); return s === SURFACE.PATH || s === SURFACE.ROAD; };
+  /** The first of a stall's vehicles that fits there; `stand` gives its place. A truck needs more room than most stalls have. */
+  const park = (id, seed, kinds, stand) => {
+    const first = pick(kinds, seed);
+    for (const { kind, variant } of first.kind === 'truck' ? [first, { kind: 'pickup', variant: 'service' }] : [first]) {
+      const { x, z, heading } = stand(kind), car = { x, z, heading, kind, lot: true };
+      // Most stalls of the grid fall on lawn and fail at once.
+      if (!paved(x, z) || meets(placed, car) || meets(ways, car, 0) || !lotFits(world, env, clear, room, kind, x, z, heading) || id >= LOT_ID && strip(x, z)) continue;
+      out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: kind === 'truck' ? TRUCK_PAINTS[(seed >>> 4) % TRUCK_PAINTS.length] : PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) }));
+      placed.add(x, z, x, z, car);
+      return car;
+    }
+    return null;
+  };
+  const stalls = markedStalls(course);
+  for (const stall of stalls) {
     const id = MARKED_ID + stall.lot * 400 + stall.n;
     const seed = hash(id);
-    if ((seed & 1023) >= MARKED_SHARE * 1024) continue;
-    const kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
-    const heading = stall.heading + (seed & 0x100000 ? Math.PI : 0);
-    const car = { x: stall.x, z: stall.z, heading, kind };
-    if (crowded(car) || !lotFits(world, env, clear, room, kind, stall.x, stall.z, heading)) continue;
-    out.push(newVehicle(kind, [stall.x, stall.z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] }));
-    placed.add(stall.x, stall.z, stall.x, stall.z, { ...car, lot: true });
+    if ((seed & 1023) < MARKED_SHARE * 1024) park(id, seed, LOT_KINDS, () => ({ x: stall.x, z: stall.z, heading: stall.heading + (seed & 0x100000 ? Math.PI : 0) }));
   }
+  // An empty stall stays empty: nobody parks across its lines.
+  for (const { x, z, heading } of stalls) if (!meets(placed, { x, z, heading, kind: 'car' }, 0)) placed.add(x, z, x, z, { x, z, heading, kind: 'car', lot: true });
   lotDestinations(course).forEach((b, index) => {
-    const share = LOT_SHARE[b.kind];
+    const share = LOT_SHARE[b.kind], kinds = b.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS;
     // The longest wall sets the lot's grid.
     let ux = 1, uz = 0, best = 0;
     for (let i = 0; i < b.poly.length; i++) {
@@ -331,15 +308,11 @@ export function lotParking(world, env, taken = []) {
       const seed = hash(id);
       if ((seed & 1023) >= share * 1024) return;
       const x = a * ux + d * vx, z = a * uz + d * vz;
-      const kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
       // Nose in or backed in; the car's forward is (sin h, -cos h).
       const [fx, fz] = along ? [ux, uz] : [vx, vz];
       const flip = seed & 0x100000 ? 1 : -1;
       const heading = Math.atan2(fx * flip, -fz * flip);
-      if (crowded({ x, z, heading, kind }) || !lotFits(world, env, clear, room, kind, x, z, heading) || strip(x, z)) return;
-      const v = newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] });
-      placed.add(x, z, x, z, { x, z, heading, kind, lot: true });
-      out.push(v);
+      park(id, seed, kinds, () => ({ x, z, heading }));
     };
     // Front and back: cars square to the long wall, stalls along it.
     for (const side of [1, -1]) {
@@ -356,7 +329,73 @@ export function lotParking(world, env, taken = []) {
       }
     }
   });
+  edgeParking(course, world, env, { paved, strip, park, ways, blocked: (car) => meets(placed, car, 0) });
   return out;
+}
+
+/** Cars nose to the edge of the paved lots near destination buildings, each with an open way behind it. */
+function edgeParking(course, world, env, { paved, strip, park, ways, blocked }) {
+  const owners = buckets(40);
+  for (const b of course.buildings ?? []) {
+    if (!LOT_SHARE[b.kind] && b.kind !== 'house' || !(b.poly?.length >= 3)) continue;
+    const xs = b.poly.map(p => p[0]), zs = b.poly.map(p => p[1]), box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+    owners.add(box[0] - LOT_REACH, box[1] - LOT_REACH, box[2] + LOT_REACH, box[3] + LOT_REACH, { b, box });
+  }
+  const ownerOf = (x, z) => {
+    let best = null, near = LOT_REACH;
+    for (const o of owners.at(x, z)) {
+      const d = Math.hypot(Math.max(o.box[0] - x, 0, x - o.box[2]), Math.max(o.box[1] - z, 0, z - o.box[3]));
+      if (d < near) { near = d; best = o.b; }
+    }
+    return best;
+  };
+  const lots = (course.features?.surveyedPavement ?? []).slice(0, EDGE_LOTS).map((p, i) => [i, /^(asphalt|concrete|gravel)$/.test(p.material) ? p.poly : null]);
+  (course.features?.parking ?? []).slice(0, 60).forEach((poly, i) => lots.push([EDGE_LOTS + i, poly]));
+  const aisles = (course.roads ?? []).filter(r => r.kind === 'service' && r.pts?.length > 1).sort((a, b) => a.id - b.id || a.pts[0][0] - b.pts[0][0] || a.pts[0][1] - b.pts[0][1]).slice(0, 990);
+  aisles.forEach((road, index) => {
+    let slot = 0;
+    for (let i = 0; i + 1 < road.pts.length; i++) {
+      const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1], len = Math.hypot(bx - ax, bz - az), count = Math.floor(len / 2.8);
+      const ux = (bx - ax) / len, uz = (bz - az) / len;
+      for (const side of [1, -1]) for (let k = 0; k < count && slot < AISLE_SLOTS; k++) {
+        const nx = -uz * side, nz = ux * side, at = len / 2 + (k - (count - 1) / 2) * 2.8, x = ax + ux * at, z = az + uz * at, edge = Math.max(road.width / 2 + .6, SERVICE_LANES) + .4;
+        if (!paved(x + nx * (edge + 2.4), z + nz * (edge + 2.4))) continue;
+        const id = AISLE_ID + index * AISLE_SLOTS + slot++, seed = hash(id), owner = ownerOf(x, z), share = LOT_SHARE[owner?.kind];
+        if (!share || (seed & 1023) >= share * 1024 || strip(x + nx * (edge + 2.4), z + nz * (edge + 2.4))) continue;
+        park(id, seed, owner.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS, (kind) => {
+          const d = edge + VEHICLES[kind].length / 2, flip = seed & 0x300000 ? 1 : -1;
+          return { x: x + nx * d, z: z + nz * d, heading: Math.atan2(nx * flip, -nz * flip) };
+        });
+      }
+    }
+  });
+  for (const [index, poly] of lots) {
+    if (!(poly?.length >= 3)) continue;
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) { const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length]; area += ax * bz - az * bx; }
+    if (Math.abs(area) / 2 < LOT_AREA) continue;
+    let slot = 0;
+    for (let i = 0; i < poly.length && slot < EDGE_SLOTS; i++) {
+      const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], len = Math.hypot(bx - ax, bz - az), count = Math.floor((len - .6) / 2.8);
+      if (count < 1) continue;
+      const ux = (bx - ax) / len, uz = (bz - az) / len, inward = area > 0 ? 1 : -1, nx = -uz * inward, nz = ux * inward;
+      for (let k = 0; k < count && slot < EDGE_SLOTS; k++) {
+        const at = len / 2 + (k - (count - 1) / 2) * 2.8, ex = ax + ux * at, ez = az + uz * at, id = EDGE_ID + index * EDGE_SLOTS + slot++, seed = hash(id);
+        if ((seed & 1023) >= MOST_SHARE * 1024) continue;
+        const owner = ownerOf(ex, ez), share = LOT_SHARE[owner?.kind];
+        // A joint with more paving is no edge.
+        if (!share || (seed & 1023) >= share * 1024 || paved(ex - nx * .7, ez - nz * .7) || strip(ex, ez)) continue;
+        const way = (kind) => { const d = .45 + VEHICLES[kind].length + 3; return { x: ex + nx * d, z: ez + nz * d, heading: Math.atan2(nx, -nz), kind: 'car' }; };
+        const open = (w) => [-2, 0, 2].every(t => paved(w.x + nx * t, w.z + nz * t)) && !blocked(w) && [-2, 0, 2].every(t => !env.blocked(w.x + nx * t, w.z + nz * t, .9));
+        if (!open(way('car'))) continue;
+        const car = park(id, seed, owner.kind === 'industrial' ? PLANT_KINDS : LOT_KINDS, (kind) => {
+          const d = .45 + VEHICLES[kind].length / 2, flip = seed & 0x300000 ? -1 : 1; // three in four nose to the edge
+          return { x: ex + nx * d, z: ez + nz * d, heading: Math.atan2(nx * flip, -nz * flip) };
+        });
+        if (car) { const w = way(car.kind); ways.add(w.x, w.z, w.x, w.z, w); }
+      }
+    }
+  }
 }
 
 /** Room (m) from a stall's kerb line to a parallel car's side, and from the carriageway to an angled car's tail. */
@@ -380,11 +419,11 @@ function clearOfWalks(course) {
       const [ax, az] = line[i], dx = line[i + 1][0] - ax, dz = line[i + 1][1] - az, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .4));
       for (let k = 0; k <= n; k++) {
         const x = ax + dx * k / n, z = az + dz * k / n;
-        if (!near.near(x, z, 0).next().done) dots.add(x, z, x, z, [x, z]);
+        if (near.at(x, z).length) dots.add(x, z, x, z, [x, z]);
       }
     }
   }
-  return (v) => { for (const [x, z] of dots.near(v.x, v.z, 4)) if (bodyDistance(v, x, z) < WALK_ROOM) return false; return true; };
+  return (v) => { for (const [x, z] of dots.around(v.x, v.z, 4)) if (bodyDistance(v, x, z) < WALK_ROOM) return false; return true; };
 }
 
 /** Cars in the downtown kerb stalls (course.kerbStalls), as full as the photos show each kerb. */
@@ -401,24 +440,24 @@ export function kerbParking(world, env, taken = []) {
     // Nobody parks exactly on the marks.
     const jitter = ((seed >>> 14) & 63) / 63 - .5, lean = ((seed >>> 20) & 63) / 63 - .5;
     const heading = stall.heading + lean * (stall.style === 'parallel' ? .03 : .07);
-    const stand = (kind) => {
-      if (stall.style === 'square') return { x: stall.x, z: stall.z, heading, kind };
+    const stand = ({ kind, variant }) => {
+      if (stall.style === 'square') return { x: stall.x, z: stall.z, heading, kind, variant };
       // x, z lies on the carriageway's edge of the bay; nx, nz points to the kerb.
       const across = stall.style === 'angle'
         ? Math.max(stall.depth / 2, halfAcross(kind, Math.PI / 4) + TAIL_GAP)
         : stall.depth - KERB_GAP - halfAcross(kind, lean * .03);
       const along = jitter * (stall.style === 'angle' ? .2 : Math.max(0, stall.length - VEHICLES[kind].length - .5) * .8);
-      return { x: stall.x + stall.nx * across + stall.nz * along, z: stall.z + stall.nz * across - stall.nx * along, heading, kind };
+      return { x: stall.x + stall.nx * across + stall.nz * along, z: stall.z + stall.nz * across - stall.nx * along, heading, kind, variant };
     };
     // Where a long one would hang over the walk, a shorter one parks, or nobody.
-    const car = [LOT_KINDS[(seed >>> 10) % LOT_KINDS.length], 'car', 'coupe'].map(stand).find(walkable);
+    const car = [pick(KERB_KINDS, seed), { kind: 'car', variant: null }, { kind: 'coupe', variant: null }].map(stand).find(walkable);
     if (!car) continue;
     const { x, z, kind } = car;
     if (env.blocked(x, z, VEHICLES[kind].width / 2 - .1)) continue;
     let crowded = false;
-    for (const u of placed.near(x, z, 8)) if (bodiesOverlap(u, car, .3)) { crowded = true; break; }
+    for (const u of placed.around(x, z, 8)) if (bodiesOverlap(u, car, .3)) { crowded = true; break; }
     if (crowded) continue;
-    out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] }));
+    out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length], variant: car.variant ?? localModel(kind, x, z, id) }));
     placed.add(x, z, x, z, car);
   }
   return out;
@@ -445,7 +484,7 @@ const HOUSE_STEPS = [0, 4, -4, 8, -8, 12, -12]; // m along the street tried in f
 const SEEN_STEPS = [...HOUSE_STEPS, 16, -16, 20, -20, 24, -24, 28, -28];
 
 /**
- * Cars at the kerb of residential streets: about one house in eighteen where there is room, in front of the house, facing
+ * Cars at the kerb of residential streets: about every other house where there is room (one in five of all), in front of the house, facing
  * along the street's right side. Never across from another kerb car (the way through stays one lane and a half wide), at a
  * driveway, near a corner, or on a street too narrow to pass.
  */
@@ -470,7 +509,7 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
   }
   const nearest = (x, z, reach) => {
     let best = null;
-    for (const g of streets.near(x, z, reach)) {
+    for (const g of streets.around(x, z, reach)) {
       const s = Math.max(0, Math.min(g.len, (x - g.ax) * g.dx + (z - g.az) * g.dz));
       const d = Math.hypot(x - g.ax - s * g.dx, z - g.az - s * g.dz);
       if (d <= reach && (!best || d < best.d)) best = { g, s, d };
@@ -507,29 +546,31 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
   }
   const placed = buckets(24);
   for (const v of taken) placed.add(v.x, v.z, v.x, v.z, v);
-  const seen = new Map();
+  const seen = new Map(), middles = houses.map(centre);
   for (const spot of HOME_KERB_SEEN) {
     let near = -1, best = 40;
-    houses.forEach((b, i) => { const [x, z] = centre(b), d = Math.hypot(x - spot[0], z - spot[1]); if (d < best) { best = d; near = i; } });
+    middles.forEach(([x, z], i) => { const d = Math.hypot(x - spot[0], z - spot[1]); if (d < best) { best = d; near = i; } });
     if (near >= 0) seen.set(near, spot);
   }
   const out = [], own = buckets(24), lengths = new Map();
-  // In a bend a car at the kerb stands in front of whoever comes round it: the street runs on straight for 24 m each way.
+  // In a bend a car at the kerb stands in front of whoever comes round it: the street runs on straight for 24 m each way,
+  // with nothing solid in it that would leave no way round both.
   const straight = (road, x, z, g) => {
     if (!lengths.has(road)) lengths.set(road, cumulative(road.pts));
     const cum = lengths.get(road), at = project(road.pts, cum, x, z);
-    return !at || [-24, -12, 12, 24].every((d) => {
-      const p = pointAt(road.pts, cum, Math.min(cum[cum.length - 1], Math.max(0, at.s + d)), [0, 0]);
-      return Math.abs((p[0] - x) * -g.dz + (p[1] - z) * g.dx) < 1;
-    });
+    if (!at) return true;
+    const spot = (d) => pointAt(road.pts, cum, Math.min(cum[cum.length - 1], Math.max(0, at.s + d)), [0, 0]);
+    for (const d of [-24, -12, 12, 24]) { const p = spot(d); if (Math.abs((p[0] - x) * -g.dz + (p[1] - z) * g.dx) >= 1) return false; }
+    for (let d = -24; d <= 24; d += 3) { const p = spot(d); if (env.blocked(p[0], p[1], 2.4)) return false; }
+    return true;
   };
   houses.forEach((b, index) => {
     const id = HOME_KERB_ID + index, seed = hash(id);
     const spot = seen.get(index);
     if (!spot && (seed & 1023) >= HOME_KERB_SHARE * 1024) return;
-    const [hx, hz] = spot ?? centre(b), hit = nearest(hx, hz, 40);
+    const [hx, hz] = spot ?? middles[index], hit = nearest(hx, hz, 40);
     if (!hit) return;
-    const kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length], spec = VEHICLES[kind];
+    const { kind, variant } = pick(KERB_KINDS, seed), spec = VEHICLES[kind];
     for (const step of spot ? SEEN_STEPS : HOUSE_STEPS) {
       // A house keeps to its own stretch of street; a place from a photo may slide on to the next.
       const at = spot ? nearest(hx + hit.g.dx * step, hz + hit.g.dz * step, 12) : hit;
@@ -544,7 +585,7 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
       const heading = Math.atan2(g.dx * sign, -g.dz * sign);
       const cx = g.ax + s * g.dx, cz = g.az + s * g.dz, x = cx + nx * off, z = cz + nz * off;
       const y = world.heightAt(x, z);
-      let open = [...corners.near(cx, cz, HOME_KERB_CORNER)].every(([jx, jz]) => Math.hypot(jx - cx, jz - cz) >= HOME_KERB_CORNER)
+      let open = corners.around(cx, cz, HOME_KERB_CORNER).every(([jx, jz]) => Math.hypot(jx - cx, jz - cz) >= HOME_KERB_CORNER)
         && Math.abs(world.heightAt(cx, cz) - y) < .4 && !world.bridgeAt?.(x, z) && !env.blocked(x, z, spec.width / 2);
       // Lawn or a walk beside it, never a driveway, a lot or a side street.
       let walk = 0;
@@ -560,16 +601,16 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
         const px = cx + g.dx * a + nx * (r.width / 2 + .6), pz = cz + g.dz * a + nz * (r.width / 2 + .6);
         if (world.streetSurfaceAt(px, pz) !== SURFACE.PATH) open = false;
       }
-      if (!open || !straight(r, cx, cz, g)) continue;
-      for (const [mx, mz, room, onLine] of mouths.near(x, z, 18)) {
+      if (!open) continue;
+      for (const [mx, mz, room, onLine] of mouths.around(x, z, 18)) {
         const along = Math.abs((mx - x) * g.dx + (mz - z) * g.dz), across = (mx - cx) * nx + (mz - cz) * nz;
         if (along < room + spec.length / 2 && (onLine ? Math.abs(across) < 1 : across > 0 && across < 9)) { open = false; break; }
       }
       const car = { x, z, heading, kind };
-      if (open) for (const u of placed.near(x, z, 8)) if (bodiesOverlap(u, car, .8)) { open = false; break; }
-      if (open) for (const u of own.near(x, z, HOME_KERB_OPPOSITE)) if (Math.hypot(u.x - x, u.z - z) < HOME_KERB_OPPOSITE) { open = false; break; }
-      if (!open || !clear(car)) continue;
-      const v = newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] });
+      if (open) for (const u of placed.around(x, z, 8)) if (bodiesOverlap(u, car, .8)) { open = false; break; }
+      if (open) for (const u of own.around(x, z, HOME_KERB_OPPOSITE)) if (Math.hypot(u.x - x, u.z - z) < HOME_KERB_OPPOSITE) { open = false; break; }
+      if (!open || !clear(car) || !straight(r, cx, cz, g)) continue;
+      const v = newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length], variant: variant ?? localModel(kind, x, z, id) });
       out.push(v);
       own.add(x, z, x, z, v);
       return;
@@ -578,8 +619,8 @@ export function homeKerbParking(world, env, taken = [], clear = () => true) {
   return out;
 }
 
-/** Drawn shapes for dormant cars: a car, an SUV and a pickup body with wheels, scaled per kind. */
-const SHAPE_OF = (kind) => (kind === 'pickup' ? 'pickup' : kind === 'suv' ? 'suv' : 'car');
+/** Drawn shapes for dormant cars: a car, an SUV (also for a van), a pickup and a box truck with wheels, scaled to the model's size. */
+const SHAPE_OF = ({ kind, variant }) => (variant === 'van' ? 'suv' : ['pickup', 'suv', 'truck'].includes(kind) ? kind : 'car');
 function shapeGeometry(shape) {
   const m = new Mesher();
   // Past WAKE a car is under 45 pixels long: the far body with every edge that moves its surface less than a pixel gone.
@@ -648,7 +689,7 @@ export class ParkedFleet {
    */
   #cleared(v) {
     for (const home of this.roam.homes?.homes ?? []) {
-      if (v.id === 'park:' + (1000000 + home.buildingId) || (home.site && insideSite(home.site, v.x, v.z, -2))) {
+      if (carHouse(this.roam.world?.course, Number(v.id.slice(5))) === home.buildingId || (home.site && insideSite(home.site, v.x, v.z, -2))) {
         this.cars.delete(v.id);
         return true;
       }
@@ -732,7 +773,7 @@ export class ParkedFleet {
     for (const v of this.grid.near(x, z, DRAW)) {
       const d = Math.hypot(v.x - x, v.z - z);
       if (this.awake.has(v.id) || !this.cars.has(v.id) || d > DRAW || this.#cleared(v)) continue;
-      const shape = d > PLAIN ? 'plain' : SHAPE_OF(v.kind), a = VEHICLES[v.kind], b = VEHICLES[shape] ?? ONE;
+      const shape = d > PLAIN ? 'plain' : SHAPE_OF(v), a = vehicleSpec(v), b = VEHICLES[shape] ?? ONE;
       p.set(v.x, this.roam.world.heightAt(v.x, v.z) + (lift?.(v.x, v.z) ?? 0), v.z);
       q.setFromEuler(e.set(0, -v.heading, 0, 'YXZ'));
       s.set(a.width / b.width, a.height / b.height, a.length / b.length);
@@ -773,14 +814,14 @@ export class ParkedFleet {
     }
   }
 
-  /** The four batches every dormant car shares: three shapes with wheels and a shadow, and the plain far one. */
+  /** The batches every dormant car shares: four shapes with wheels and a shadow (trucks stand at few places), and the plain far one. */
   #build() {
     const textures = this.roam.view?.textures;
     // The far paint of vehicles-view.js (vehicle-paint.js) without its per-car state: these cars are untouched.
     const material = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xabaeaf, shininess: 58 });
     shadeOutdoorInstances(material, textures?.canopyShadows ?? null, textures?.weatherUniforms ?? null);
-    const counts = { car: 0, suv: 0, pickup: 0 }, batches = {};
-    for (const v of this.cars.values()) counts[SHAPE_OF(v.kind)]++;
+    const counts = { car: 0, suv: 0, pickup: 0, truck: 0 }, batches = {};
+    for (const v of this.cars.values()) counts[SHAPE_OF(v)]++;
     counts.plain = this.cars.size;
     for (const shape of Object.keys(counts)) {
       const n = Math.max(1, counts[shape]), mesh = new THREE.InstancedMesh(shape === 'plain' ? plainGeometry() : shapeGeometry(shape), material, n);

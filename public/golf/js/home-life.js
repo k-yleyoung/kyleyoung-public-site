@@ -3,6 +3,7 @@
 // are real vehicles in roam.vehicles with ids in the dealer licence form, so Prenger's bays can still
 // paint, tune and repair them. The phone uses the methods documented in the homes NOTES.md.
 import { VEHICLES, VESPER, PIONEER, newVehicle, vehicleStep, vehicleTrim } from './vehicle.js';
+import { carHouse } from './driveway-parking.js';
 import { layoutFor as interiorLayout, INTERIOR } from './interiors.js';
 import { nearestRoadSpot, distToBox } from './roam-core.js';
 import { MAX_HEALTH, WEAPONS } from './combat.js';
@@ -984,7 +985,7 @@ export class HomeLife {
     const r = this.r;
     for (const v of [...r.vehicles.values()]) {
       if (!v.id.startsWith('park:') || v.driver || v.licence || v.foreignOwner) continue;
-      const own = v.id === 'park:' + (1000000 + home.buildingId);
+      const own = carHouse(r.world?.course, Number(v.id.slice(5))) === home.buildingId;
       if (own || (home.site && insideSite(home.site, v.x, v.z, -2))) r.vehicles.delete(v.id);
     }
   }
