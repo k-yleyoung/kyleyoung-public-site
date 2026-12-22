@@ -312,7 +312,7 @@ export function lotParking(world, env, taken = []) {
       const id = SALES_ID + k * 200 + n++, seed = hash(id), t = count > 1 ? i / (count - 1) : 0;
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, kind = LOT_KINDS[(seed >>> 10) % LOT_KINDS.length];
       const heading = degrees * Math.PI / 180 + (seed & 0x100000 ? Math.PI : 0);
-      if (crowded({ x, z, heading, kind }, 0.15) || !lotFits(world, env, clear, room, kind, x, z, heading, true)) continue; // cars for sale stand close
+      if (crowded({ x, z, heading, kind }, 0.3) || !lotFits(world, env, clear, room, kind, x, z, heading, true)) continue; // cars for sale stand close
       out.push(newVehicle(kind, [x, z], heading, { id: 'park:' + id, colour: PAINTS[(seed >>> 4) % PAINTS.length] }));
       placed.add(x, z, x, z, { x, z, heading, kind, lot: true });
     }
