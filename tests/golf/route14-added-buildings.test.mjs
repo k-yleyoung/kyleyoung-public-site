@@ -10,7 +10,7 @@ import { dec21cRoute14Pass } from '../../public/golf/js/dec21c-route14-photo-hom
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld('/d/', null, async path => new Response(await readFile(new URL(path.slice(3), data))));
-const ADDED = [[-2114001, -313.4, 1869.2], [-2114002, -1020.9, -2626.5]];
+const ADDED = [[-2114001, -313.4, 1869.2], [-2114002, -1020.9, -2626.5], [-2114003, 1281.4, 377], [-2114004, 1675.8, 1390.4], [-2114005, 1679.8, 1390.4]];
 
 test('each added building stands in the city once, solid and within budget', () => {
   for (const [id, x, z] of ADDED) {
