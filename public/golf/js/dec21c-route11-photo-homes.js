@@ -37,7 +37,7 @@ picture(5564, 'Industrial Road', [1008.31, 3077.16], [
   // Long tan ribbed-steel shed, its gable end to the road with charcoal corner and rake trim: a tall white sliding door in
   // the middle on a track that runs on to the right, a white man door at the left.
   [122836601, {
-    parts: [P(-10, 10, -28.2, 28.2, 4.5, 7.8, 'gable', 'v')], maxDistance: 60, style: steel('#bdbaa6', '#d5dadc', '#45484a'), fit: { ...inside(base(.12)), ...shop },
+    extra: { workshop: undefined }, parts: [P(-10, 10, -28.2, 28.2, 4.5, 7.8, 'gable', 'v')], maxDistance: 60, style: steel('#bdbaa6', '#d5dadc', '#45484a'), fit: { ...inside(base(.12)), ...shop },
     add: [overhead(.5, 5.05, 4.35, 'front', '#efefec', { panel: 'flush' }), boards('front', .365, .83, 4.38, 4.58, '#e4e4df', 'metal', { projection: .1 }), man(.163, 'front', '#eeeeea', 1), { kind: 'service-meter', u: .9 }],
   }],
 ]);

@@ -22,6 +22,7 @@ import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-light
  * Marking styles: 0 five lanes with a centre turn lane, 1 one-way pair, 2 two lanes with a centre line, 3 unmarked,
  * 8 rural two-lane (double yellow and white edge lines), 9 dashed yellow centre line, 10 dashed yellow and white edges.
  * 11 is two lanes each way with a double yellow line and a parking lane at each kerb (kerb-parking.js).
+ * 13 is a painted line across a ribbon: a parking stall's, a crossing's bar.
  * Surveyed markings come from road-survey.js and the area surveys.
  */
 export function styleOf(road) {
@@ -94,6 +95,21 @@ function farRibbon(pos, base, sections, columns, listAt) {
     }
     from = to;
   }
+}
+
+const LINE_MARGIN = 0.23; // metres of pavement drawn on either side of a painted line, to hold its soft edge far away
+
+/** Where (x, z) lies on a ribbon: metres along it and across it, or null when it is farther out than `half`. */
+function onRibbon(pts, half, x, z) {
+  let best = null, along = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az, l = Math.hypot(dx, dz) || 1;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (l * l)));
+    const off = Math.hypot(x - ax - t * dx, z - az - t * dz);
+    if (off < (best?.off ?? half)) best = { off, along: along + t * l, across: (-(x - ax) * dz + (z - az) * dx) / l };
+    along += l;
+  }
+  return best;
 }
 
 function buildRoadChunks(group, cells, material, attributes) {
@@ -240,6 +256,10 @@ export function buildRoads(world, tex) {
   };
   const lift = 0.07;
   const bays = world.course.parkingBays ?? [];
+  // Lines painted across a ribbon: parking stalls and a school crossing. They are drawn here because the ribbons are
+  // pulled towards the camera (polygonOffset below), which hid any line that another mesh laid a centimetre over them.
+  const lines = (world.course.surveyedStreetProps ?? []).filter(({ type, road }) => type === 'parking-paint' && road);
+  const lined = new Map(); // line -> the ribbon under it, the topmost one
   for (const road of [...roads, ...bays]) {
     const pts = resample(road.pts, 3);
     const st = styleOf(road);
@@ -266,6 +286,13 @@ export function buildRoads(world, tex) {
       ? 4.5 * ((Math.imul(Math.round(ox * 10), 31) ^ Math.round(oz * 10)) & 511) : 0;
     const startSurface = joinCode(junctionWidth.get(road.a) ?? road);
     const endSurface = joinCode(junctionWidth.get(road.b) ?? road);
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    const [minX, maxX, minZ, maxZ] = lines.length ? [Math.min(...xs) - half, Math.max(...xs) + half, Math.min(...zs) - half, Math.max(...zs) + half] : [0, 0, 0, 0];
+    for (const line of lines) {
+      if (line.x < minX || line.x > maxX || line.z < minZ || line.z > maxZ) continue;
+      const at = onRibbon(pts, half, line.x, line.z);
+      if (at) lined.set(line, { road, pts, half, stone, concreteEdge, phase, length, clearStart, clearEnd });
+    }
     let along = 0;
     const base = pos.length / 3;
     pts.forEach((p, i) => {
@@ -311,6 +338,21 @@ export function buildRoads(world, tex) {
       }
     });
     farRibbon(pos, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
+  }
+  for (const [{ a, b, width = 0.134 }, { road, pts, half, stone, concreteEdge, phase, length, clearStart, clearEnd }] of lined) {
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(span / 1.25)), base = pos.length / 3;
+    const half255 = Math.round(width * 255), strip255 = Math.round((width + 2 * LINE_MARGIN) * 127.5), strip = strip255 / 127.5; // bytes: half the line per 0.5 m, the strip per 2 m
+    const nx = -(b[1] - a[1]) / span * strip / 2, nz = (b[0] - a[0]) / span * strip / 2, index = cellAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).near;
+    for (let i = 0; i <= steps; i++) for (const side of [-1, 1]) {
+      const x = a[0] + (b[0] - a[0]) * i / steps + side * nx, z = a[1] + (b[1] - a[1]) * i / steps + side * nz;
+      const { across, along } = onRibbon(pts, Infinity, x, z);
+      // The strip has the lane coordinates of the ribbon under it, so its pavement is the same to the last stone.
+      pos.push(x, roadHeight(x, z, road.id) + lift + 0.032, z);
+      uv.push(across, along + phase, clearStart ? along - clearStart : 4, clearEnd ? length - along - clearEnd : 4);
+      style.push(13, half, stone, concreteEdge);
+      joinSurface.push(side > 0 ? 255 : 0, joinCode(road), half255, strip255);
+      if (i > 0 && side > 0) { const q = base + 2 * i; index.push(q - 2, q - 1, q, q - 1, q + 1, q); }
+    }
   }
   // Discs at junctions close the wedges where road strips meet at an angle.
   for (const [j, road] of junctionWidth) {
@@ -476,10 +518,14 @@ export function buildRoads(world, tex) {
         float weathering = matP3.g + 0.5 * matP4.g;
         float surf = floor(vStyle.z + 0.5);
         float style = floor(vStyle.x + 0.5);
+        // 13 is a strip of the street with a painted line along its middle, measured over the width of a pixel.
+        bool lined = style > 12.5;
+        float lineAt = (vJoinSurface.x / 255.0 - 0.5) * vJoinSurface.w / 127.5, lineSpan = max(fwidth(lineAt), 0.001);
+        if (lined) style = 3.0;
         float dist = distance(cameraPosition, vWorld);
         float clearance = min(vRoad.z, vRoad.w);
         float paintFade = smoothstep(0.0, 2.5, clearance);
-        float joinCode = floor((vRoad.z <= vRoad.w ? vJoinSurface.x : vJoinSurface.y) + 0.5);
+        float joinCode = floor((vRoad.z <= vRoad.w && !lined ? vJoinSurface.x : vJoinSurface.y) + 0.5);
         float joinRed = step(127.5, joinCode);
         joinCode -= 128.0 * joinRed;
         float joinTone = floor(joinCode * 0.125), join = joinCode - 8.0 * joinTone;
@@ -491,7 +537,7 @@ export function buildRoads(world, tex) {
         // Where no kerb holds the pavement its edge is broken: leave the ragged margin to the ground.
         float fray = 9.0;
         float openEdge = (x < 0.0 ? vJoinSurface.z : vJoinSurface.w) / 255.0 * smoothstep(0.0, 1.5, clearance);
-        if (openEdge > 0.02 && style != 4.0 && style != 7.0) {
+        if (!lined && openEdge > 0.02 && style != 4.0 && style != 7.0) {
           float loose = surf > 1.5 && surf < 4.5 ? (surf < 2.5 ? 0.30 : surf < 3.5 ? 0.34 : 0.24) : surf < 0.5 ? 0.17 : 0.05;
           fray = matFray(hw - abs(x), loose, fw);
           if (fray < 0.0) discard;
@@ -547,7 +593,7 @@ export function buildRoads(world, tex) {
         white *= 1.0 - 0.32 * clamp(uWetness, 0.0, 1.0);
         yellow *= 1.0 - 0.32 * clamp(uWetness, 0.0, 1.0);
         // Thin film: aggregate peaks, cracks and repaint age break it up at walking distance.
-        float paintWear = (style == 3.0 || style == 4.0) ? 1.0 : matPaintWear(vWorld.xz, v, fw, dist);
+        float paintWear = !lined && (style == 3.0 || style == 4.0) ? 1.0 : matPaintWear(vWorld.xz, v, fw, dist);
         paintFade = clamp(paintFade * (0.96 + 0.06 * weathering) * mix(paintWear, 1.0, 0.35 * smoothstep(60.0, 160.0, dist)), 0.0, 1.0);
         #ifdef WASHINGTON_CROSSINGS
         // Leave a continuous paint gap through each surveyed crossing and stop bar.
@@ -606,6 +652,7 @@ export function buildRoads(world, tex) {
             col *= 1.0 - .37 * rumble * dash(v, .18, .29) * paintFade * (1.0 - smoothstep(22.0, 65.0, dist));
           }
         }
+        if (lined) whitePaint = stripeSpan(lineAt, 0.0, vJoinSurface.z / 510.0, lineSpan) * paintFade;
         // Water over paint darkens it less than bare pavement; a raised film catches low sun.
         float paint = max(yellowPaint, whitePaint) * (1.0 - 0.5 * puddle);
         col = mix(mix(col, yellow, yellowPaint * (1.0 - 0.5 * puddle)), white, whitePaint * (1.0 - 0.5 * puddle));

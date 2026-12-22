@@ -36,6 +36,8 @@ vec3 landColour(vec3 c) {
   float dormant = smoothstep(0.14, 0.27, warm) * plain
     * (1.0 - smoothstep(1.10, 1.22, ruddy - 0.42 * (1.0 - smoothstep(0.10, 0.26, lum))));
   summer = mix(${v3(LAND.woods)}, ${v3(LAND.grass)}, clamp((lum - 0.10) / 0.15, 0.0, 1.3));
-  return mix(col, summer, dormant);
+  // Pale paving burns out in the photos: a road that goes on in one keeps the tone of the drawn streets.
+  float burnt = max(lum - 0.30, 0.0) * (1.0 - smoothstep(0.16, 0.30, warm));
+  return mix(col, summer, dormant) * (1.0 - 0.64 * burnt / max(lum, 0.001));
 }
 `;

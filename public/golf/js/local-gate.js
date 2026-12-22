@@ -36,7 +36,7 @@ export function show(el, on, display = 'block') {
 export function padButton(label, press, keys) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = label;
-  b.style.cssText = 'height:56px;padding:0;border-radius:14px;border:2px solid #fff;background:#000a;color:#fff;font:700 15px system-ui;touch-action:none;user-select:none;-webkit-user-select:none';
+  b.style.cssText = 'pointer-events:auto;height:56px;padding:0;border-radius:14px;border:2px solid #fff;background:#000a;color:#fff;font:700 15px system-ui;touch-action:none;user-select:none;-webkit-user-select:none';
   if (typeof press === 'function') {
     // On the way down: with other fingers on the screen a browser sends no click. A click without a finger is a keyboard's.
     b.onpointerdown = e => { e.preventDefault(); press(); };

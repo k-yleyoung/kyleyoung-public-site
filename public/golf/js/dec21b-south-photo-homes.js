@@ -444,7 +444,7 @@ const homes = [
     add: [door(.62, '#e4e3dd', .4), sash(.3, 1.1, null, .8, 1.2), ...lights('left', [.13], .8, 1.0, 1.25), man(.36, 'left', '#e4e3dd')] }],
   // Raised taupe house with maroon shutters behind a big red-brown wood deck (1506, 1505).
   [570307482, { street: '5th Avenue', camera: [-543.49, 3516.5], views: [1506, 1505], style: siding('#968b81', '#9a8874', '#eeeeea', none),
-    parts: [frame(-563.68, 3522.38, 1.5249, 213)(-7.95, 7.95, -4.24, 4.24, 2.75, 4.1, 'gable', 'u')], fit: base(.3),
+    parts: [frame(-563.68, 3522.38, 1.5249, 213)(-7.95, 7.95, -4.24, 4.24, 2.75, 4.1, 'gable', 'u')], fit: { ...base(1.2), floor: 213 }, // stands high above the river bottom: a car parks under its deck
     add: [{ ...door(.14, '#eeeeea', .15), w: 1.6, double: true }, sash(.3, .95, '#6b2f33', .85, 1.2), sash(.5, .95, '#6b2f33', .85, 1.2), sash(.72, .95, '#6b2f33', .85, 1.2), sash(.9, .95, '#6b2f33', .85, 1.2), sash(.25, .95, '#6b2f33', .85, 1.2, 'right'), sash(.7, .95, '#6b2f33', .85, 1.2, 'right'),
       porch(.02, .62, 3.0, 'none', 0, { railing: true, colour: '#8a4634', deckColour: '#94573f' })] }],
   // White lap cottage with tan trim, light grey shingles, a small wood-railed porch and an awning on the left window (1997, 2094, 2000).
@@ -587,9 +587,6 @@ const light = [
   // White lap house with maroon doors and panels, a full porch on white posts, steep dark grey roof (1542).
   [1057860507, { street: 'Keith Avenue', camera: [-201.88, 3484.1], views: [1542, 1476],
     style: { wall: 'siding', wallColour: '#eeeeea', roofColour: '#55575a', trim: '#f2f1ed', door: '#6b2329', garage: { type: 'none' }, porch: 'full', porchPosts: '#f2f1ed', shutters: null, chimney: 'none', dormers: { count: 0 } } }],
-  // Not a house: a blue steel building, light blue trim, white steel roof (1261).
-  [854345870, { street: 'Walnut Street', camera: [-43.2, 2394.94], views: [1261], from: 'house', kind: 'industrial',
-    style: { wall: 'metal', wallColour: '#7389ab', roofColour: '#dfe1e0', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#a9bdd6', door: '#e9e9e5', garage: { type: 'none' }, chimney: 'none' } }],
   // Not a house: a dark blue-grey steel shop with a wide door in the same colour and a white man door, white steel roof (1216, 750, 751).
   [995114208, { street: 'Page Street', camera: [-263.02, 2463.43], views: [1216, 750, 751], from: 'house', kind: 'industrial',
     style: { wall: 'metal', wallColour: '#5c6f85', roofColour: '#dcdedd', roofMaterial: 'metal', metalPanelWidth: 0.42, trim: '#5c6f85', door: '#ecebe7', garage: { type: 'attached', doors: 1, wide: true, colour: '#5c6f85' }, chimney: 'none' } }],

@@ -12,6 +12,7 @@ const { createGround } = await import('../../public/golf/js/tiles.js');
 const { buildSigns } = await import('../../public/golf/js/houses.js');
 const { releaseGeometry } = await import('../../public/golf/js/gpu-release.js');
 const { buildSurveyedPavement, pavementSteps } = await import('../../public/golf/js/surveyed-pavement.js');
+const { broadPaving, broadPavingSteps } = await import('../../public/golf/js/paving-mesh.js');
 
 const quiet = async run => {
   const real = console.error, said = [];
@@ -421,4 +422,23 @@ test('crossing a town at speed: every building is there in every frame, once', a
     THREE.TextureLoader.prototype.load = load;
     globalThis.document = before;
   }
+});
+
+test('a parking lot is laid in short steps, exactly as in one go', () => {
+  let heights = 0;
+  const world = { heightAt(x, z) { heights++; return Math.sin(x / 9) * Math.cos(z / 13); } };
+  // A frayed outline round 180 x 140 m, with islands in it.
+  const rim = Array.from({ length: 300 }, (_, i) => { const a = i / 300 * Math.PI * 2, r = 1 + .06 * Math.sin(i * 1.7); return [90 * r * Math.cos(a), 70 * r * Math.sin(a)]; });
+  const islands = Array.from({ length: 12 }, (_, i) => { const x = -50 + i % 4 * 30, z = -30 + Math.floor(i / 4) * 28; return [[x, z], [x + 9.3, z + 1], [x + 9, z + 3.2], [x, z + 2]]; });
+  const whole = [], sliced = [];
+  broadPaving((...piece) => whole.push(piece), world, rim, islands, .06);
+  const all = heights;
+  let steps = 0, most = 0, before = heights = 0, drawn = 0;
+  for (const lot = broadPavingSteps((...piece) => sliced.push(piece), world, rim, islands, .06); !lot.next().done; steps++) {
+    most = Math.max(most, heights - before, 5 * (sliced.length - drawn));
+    before = heights;
+    drawn = sliced.length;
+  }
+  assert.deepEqual(sliced, whole);
+  assert.ok(steps > 20 && most < 2500 && all > 5 * most, `${steps} pauses, ${most} of ${all} heights in one step`);
 });

@@ -86,7 +86,8 @@ test('the Ryan walk reaches two tactile ramps and five painted bars across the e
   const ramps = crossing.filter(p => p.type === 'crosswalk-ramp');
   const paint = crossing.filter(p => p.type === 'parking-paint');
   assert.equal(ramps.length, 2);
-  assert.equal(paint.length, 20);
+  assert.equal(paint.length, 5);
+  assert.ok(paint.every(bar => bar.road && bar.width === .536), 'drawn with the road under them');
   assert.ok(ramps[0].edge[0] < paint[0].x && ramps[1].edge[0] > paint.at(-1).x);
   for (const [x, z] of [[614.8, 2200], [614.8, 2226], [611, 2231.1], [633, 2231], [645, 2231.1]]) {
     assert.equal(world.streetSurfaceAt(x, z), SURFACE.PATH);
@@ -94,7 +95,7 @@ test('the Ryan walk reaches two tactile ramps and five painted bars across the e
   for (const bar of paint) assert.equal(world.streetSurfaceAt(bar.x, bar.z), SURFACE.ROAD);
   const buf = new GeoBuffer();
   buildStreetItems(buf, world, [...ramps, ...paint]);
-  assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.CONCRETE) && buf.mat.includes(MAT.PARKING_PAINT));
+  assert.ok(buf.pos.every(Number.isFinite) && buf.mat.includes(MAT.CONCRETE));
   assert.ok(buf.triangles < 340);
 });
 
