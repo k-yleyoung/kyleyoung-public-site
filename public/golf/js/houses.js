@@ -6485,7 +6485,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
           col += vec3(1.0, 0.96, 0.9) * spec * pow(max(dot(N, H), 0.0), 60.0) * direct * (1.0 - 0.82 * diffuse);
         }
         col = matFacadeSheen(col, N, V, direct, diffuse, skyOpen, dist);
-        float f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
+        vec3 f = aerialHaze(dist, cameraPosition.y, vWorld.y, uFogDensity);
         gl_FragColor = vec4(mix(col + emission, uFogColor, f), 1.0);
         #include <colorspace_fragment>
       }`,
