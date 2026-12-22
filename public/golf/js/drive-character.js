@@ -21,48 +21,48 @@ const ramp = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t *
  * `flick`: grip the rear gives up when the weight is thrown across or the driver lifts or brakes in a bend.
  * `lean`, `dive`: how far the body rolls and pitches on its springs, against its class's own (drive-dynamics.js).
  */
-const BASE = { grip: 1.12, brake: 1.2, pull: 1, lock: 1.26, steer: 1.7, loose: 1, slide: .4, turn: 3.6, pace: 8, carry: .4, power: .6, flick: .1, lean: 1.15, dive: 1.15 };
+const BASE = { grip: 1.12, brake: 1.2, pull: 1, lock: 1.26, steer: 1.7, loose: 1, slide: .4, turn: 3.6, pace: 8, carry: .32, power: .6, flick: .1, lean: 1.15, dive: 1.15 };
 const make = (over) => Object.freeze({ ...BASE, ...over });
 
 export const CHARACTER = Object.freeze({
   // The family saloon: forgiving, pushes wide when overdriven, slides on the handbrake and washes the speed off.
   car: make({}),
-  suv: make({ grip: 1.06, lock: 1.2, steer: 1.45, slide: .36, turn: 2.8, flick: .08, lean: 1.2, dive: 1.25, carry: .5, pace: 8 }),
+  suv: make({ grip: 1.06, lock: 1.2, steer: 1.45, slide: .36, turn: 2.8, flick: .08, lean: 1.2, dive: 1.25, carry: .4, pace: 8 }),
   // Long, heavy at the front and empty at the back: slow to answer, then the tail comes round in a big lazy arc.
-  pickup: make({ grip: 1.04, lock: 1.18, steer: 1.4, loose: 1.7, slide: .54, turn: 2.6, flick: .2, lean: 1.25, dive: 1.35, carry: .9, power: .75, pace: 11 }),
-  truck: make({ grip: 1.05, brake: 1.15, lock: 1.15, steer: 1.4, slide: .3, turn: 1.8, flick: .04, lean: 1.2, dive: 1.2, carry: .7, pace: 8 }),
-  police: make({ grip: 1.17, brake: 1.24, steer: 1.9, loose: 1.35, slide: .46, turn: 3.8, flick: .16, lean: 1.2, carry: .85, power: .5, pace: 13 }),
-  coupe: make({ grip: 1.16, brake: 1.24, lock: 1.28, steer: 1.9, loose: 1.5, slide: .56, turn: 4.2, flick: .22, lean: 1.1, carry: .85, power: .6, pace: 15 }),
+  pickup: make({ grip: 1.04, lock: 1.18, steer: 1.4, loose: 1.7, slide: .54, turn: 2.6, flick: .2, lean: 1.25, dive: 1.35, carry: .72, power: .75, pace: 11 }),
+  truck: make({ grip: 1.05, brake: 1.15, lock: 1.15, steer: 1.4, slide: .3, turn: 1.8, flick: .04, lean: 1.2, dive: 1.2, carry: .56, pace: 8 }),
+  police: make({ grip: 1.17, brake: 1.24, steer: 1.9, loose: 1.35, slide: .46, turn: 3.8, flick: .16, lean: 1.2, carry: .68, power: .5, pace: 13 }),
+  coupe: make({ grip: 1.16, brake: 1.24, lock: 1.28, steer: 1.9, loose: 1.5, slide: .56, turn: 4.2, flick: .22, lean: 1.1, carry: .68, power: .6, pace: 15 }),
   // Light and short: the tail follows the wheel at once, and comes back as quickly.
-  roadster: make({ grip: 1.14, brake: 1.22, lock: 1.32, steer: 2.05, loose: 1.45, slide: .62, turn: 5, flick: .3, lean: 1.6, dive: 1.3, carry: .9, power: .7, pace: 14 }),
+  roadster: make({ grip: 1.14, brake: 1.22, lock: 1.32, steer: 2.05, loose: 1.45, slide: .62, turn: 5, flick: .3, lean: 1.6, dive: 1.3, carry: .72, power: .7, pace: 14 }),
   // Four driven wheels: drifts with all of them, keeps its speed, and is at home on gravel.
-  rally: make({ grip: 1.14, brake: 1.24, lock: 1.32, steer: 2, loose: 1.6, slide: .5, turn: 4.6, flick: .34, lean: 1.4, dive: 1.3, carry: .95, power: .7, pace: 17 }),
+  rally: make({ grip: 1.14, brake: 1.24, lock: 1.32, steer: 2, loose: 1.6, slide: .5, turn: 4.6, flick: .34, lean: 1.4, dive: 1.3, carry: .76, power: .7, pace: 17 }),
   // Big engine, modest tyres, soft springs.
-  muscle: make({ grip: 1.06, brake: 1.12, lock: 1.2, steer: 1.6, loose: 2.4, slide: .76, turn: 3, flick: .24, lean: 1.75, dive: 1.8, carry: .8, power: .8, pace: 11 }),
+  muscle: make({ grip: 1.06, brake: 1.12, lock: 1.2, steer: 1.6, loose: 2.4, slide: .76, turn: 3, flick: .24, lean: 1.75, dive: 1.8, carry: .64, power: .8, pace: 11 }),
   // Old supercars: fast, and they let go sooner than new ones.
-  classic: make({ grip: 1.08, lock: 1.24, steer: 1.45, loose: 1.7, slide: .6, turn: 4, flick: .28, lean: 1.2, carry: .75, power: .7, pace: 16 }),
+  classic: make({ grip: 1.08, lock: 1.24, steer: 1.45, loose: 1.7, slide: .6, turn: 4, flick: .28, lean: 1.2, carry: .6, power: .7, pace: 16 }),
   // New ones: glued down, sharp, a shallow slide that ends the moment you ask.
-  super: make({ grip: 1.15, brake: 1.22, lock: 1.28, steer: 1.8, slide: .42, turn: 6, flick: .08, lean: .8, dive: .8, carry: .4, pace: 18 }),
+  super: make({ grip: 1.15, brake: 1.22, lock: 1.28, steer: 1.8, slide: .42, turn: 6, flick: .08, lean: .8, dive: .8, carry: .32, pace: 18 }),
   // Racing cars: no body movement at all, and nothing gentle about losing the rear.
-  track: make({ grip: 1.18, brake: 1.24, lock: 1.3, steer: 1.9, slide: .3, turn: 8, flick: .04, lean: .35, dive: .35, carry: .3, pace: 22 }),
-  electric: make({ grip: 1.1, brake: 1.22, lock: 1.26, steer: 1.7, loose: 1.3, slide: .44, turn: 4, flick: .1, lean: 1, carry: .6, pace: 14 }),
+  track: make({ grip: 1.18, brake: 1.24, lock: 1.3, steer: 1.9, slide: .3, turn: 8, flick: .04, lean: .35, dive: .35, carry: .24, pace: 22 }),
+  electric: make({ grip: 1.1, brake: 1.22, lock: 1.26, steer: 1.7, loose: 1.3, slide: .44, turn: 4, flick: .1, lean: 1, carry: .48, pace: 14 }),
 });
 
 /** The everyday road models (vehicle-variants.js) against their kind. */
 export const MODELS = Object.freeze({
   // The hot hatch of the car park: light, eager, and lifting off in a bend brings the tail round.
-  hatchback: make({ grip: 1.18, brake: 1.24, pull: 1.12, lock: 1.36, steer: 2.3, slide: .5, turn: 5.2, flick: .42, lean: 1.35, dive: 1.25, carry: .55, pace: 10 }),
+  hatchback: make({ grip: 1.18, brake: 1.24, pull: 1.12, lock: 1.36, steer: 2.3, slide: .5, turn: 5.2, flick: .42, lean: 1.35, dive: 1.25, carry: .44, pace: 10 }),
   midsize: make({ grip: 1.1, lock: 1.22, steer: 1.55, turn: 3.2, lean: 1.25, dive: 1.25 }),
   sedan2000: make({ grip: 1.04, brake: 1.1, pull: .92, lock: 1.2, steer: 1.45, slide: .44, turn: 3, flick: .16, lean: 1.5, dive: 1.45 }),
   smallcross: make({ grip: 1.08, pull: .95, lock: 1.24, steer: 1.6, turn: 3.2, lean: 1.4, dive: 1.3 }),
   evsedan: make({ grip: 1.12, brake: 1.22, pull: 1.4, steer: 1.75, loose: 1.2, slide: .4, turn: 3.8, lean: .9, dive: .9, pace: 10 }),
   crossover: make({ grip: 1.09, lock: 1.24, steer: 1.6, slide: .38, turn: 3.2, lean: 1.15, dive: 1.2 }),
   minivan: make({ grip: 1.02, pull: .92, lock: 1.14, steer: 1.3, slide: .34, turn: 2.4, flick: .06, lean: 1.35, dive: 1.4 }),
-  offroad: make({ grip: 1.03, lock: 1.18, steer: 1.4, loose: 1.4, slide: .48, turn: 2.8, flick: .14, lean: 1.35, dive: 1.4, carry: .7, pace: 10 }),
-  fullsize: make({ grip: 1.02, pull: 1.05, lock: 1.14, steer: 1.3, loose: 1.3, slide: .4, turn: 2.4, flick: .08, lean: 1.3, dive: 1.35, carry: .7, pace: 9 }),
-  van: make({ grip: 1, pull: .9, lock: 1.14, steer: 1.3, loose: 1.3, slide: .4, turn: 2.2, flick: .1, lean: 1.35, dive: 1.3, carry: .7, pace: 8 }),
-  lifted: make({ grip: 1, lock: 1.14, steer: 1.3, loose: 1.7, slide: .54, turn: 2.4, flick: .22, lean: 1.5, dive: 1.6, carry: .9, power: .75, pace: 11 }),
-  pickup_mid: make({ grip: 1.08, pull: 1.06, lock: 1.22, steer: 1.6, loose: 1.6, slide: .54, turn: 3.2, flick: .22, lean: 1.2, dive: 1.3, carry: .9, power: .75, pace: 12 }),
+  offroad: make({ grip: 1.03, lock: 1.18, steer: 1.4, loose: 1.4, slide: .48, turn: 2.8, flick: .14, lean: 1.35, dive: 1.4, carry: .56, pace: 10 }),
+  fullsize: make({ grip: 1.02, pull: 1.05, lock: 1.14, steer: 1.3, loose: 1.3, slide: .4, turn: 2.4, flick: .08, lean: 1.3, dive: 1.35, carry: .56, pace: 9 }),
+  van: make({ grip: 1, pull: .9, lock: 1.14, steer: 1.3, loose: 1.3, slide: .4, turn: 2.2, flick: .1, lean: 1.35, dive: 1.3, carry: .56, pace: 8 }),
+  lifted: make({ grip: 1, lock: 1.14, steer: 1.3, loose: 1.7, slide: .54, turn: 2.4, flick: .22, lean: 1.5, dive: 1.6, carry: .72, power: .75, pace: 11 }),
+  pickup_mid: make({ grip: 1.08, pull: 1.06, lock: 1.22, steer: 1.6, loose: 1.6, slide: .54, turn: 3.2, flick: .22, lean: 1.2, dive: 1.3, carry: .72, power: .75, pace: 12 }),
 });
 
 const cache = new WeakMap();

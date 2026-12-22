@@ -58,6 +58,7 @@ const DRIVER = { steer: 0, throttle: 0, braking: false, handbrake: false, grip: 
 const TYRE_STATE = { u: 0, vy: 0, r: 0, crash: 0, turn: 0, ay: 0, scrub: 0 };
 const TYRE_INPUT = { delta: 0, mu: 1, muFront: 1, muRear: 1, lock: 0, ax: 0, force: 0, braking: false,
   tc: 0, carry: 0, hold: 0, aim: 0, holdRate: 0, scrub: 1 };
+const SLIDE_LOSS = .12; // share of the grip a held slide gives away: a wider line or a slower corner
 const RELAY_SPEED = 110; // m/s: the online server turns away positions of anything on wheels past 112
 const WRECK_DRAG = 3;
 const STALL_DRAG = 8;
@@ -221,10 +222,10 @@ export function vehicleSpec(v) {
   return vehicleTrim(v.kind, v.trimId ?? v.id)?.handling ?? variantSpec(v.kind, v.variant) ?? VEHICLES[v.kind];
 }
 
-/** How the player's own car feels (drive-character.js), or null for a golf cart, a tracked carrier or a helicopter. */
+/** How the player's own car feels (drive-character.js), or null for a golf cart, a tracked carrier, a motorcycle (its rider steers it) or a helicopter. */
 export function vehicleFeel(v) {
   const s = vehicleSpec(v);
-  return !s || s.cart || s.tracked || s.rotorRadius ? null : characterOf(s, v.kind);
+  return !s || s.cart || s.tracked || s.bike || s.rotorRadius ? null : characterOf(s, v.kind);
 }
 
 export function vehicleTrim(kind, id) {
@@ -1423,6 +1424,8 @@ function substep(v, s, input, world, h, ctx, hits) {
       c.aim = slide.aim; c.holdRate = slide.rate; c.carry = feel.carry * held; c.scrub = slide.scrub;
       c.muRear *= slide.rear;
       st.r += slide.kick * h;
+      const less = 1 - SLIDE_LOSS * held; // tyres that slide hold less than tyres that roll
+      c.mu *= less;
       const more = slide.slack + .5 * Math.max(0, feel.loose - 1) * slide.spin;
       c.yawSlack += c.mu * G * more / reach; c.yawLimit += c.mu * G * more / reach;
       if (c.slideGuard) c.slideGuard += .5 * more;
