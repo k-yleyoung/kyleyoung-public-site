@@ -15,6 +15,7 @@ import { patioChair } from './dale-yard.js';
 import { daleRecess, daleTrim } from './dale-drive.js';
 import { furnishPavilion } from './simpson-pavilions.js';
 import { ATMOSPHERE_GLSL, NOISE_GLSL, SKY, sunDirection } from './terrain.js';
+import { WALL_LIGHT_GLSL } from './photo-light.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { pawnFront } from './pawn-front.js';
@@ -5852,6 +5853,7 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
       ${STREET_REFLECTION_GLSL}
       ${CANOPY_SHADOW_GLSL}
       ${ATMOSPHERE_GLSL}
+      ${WALL_LIGHT_GLSL}
       ${HEADLIGHT_GLSL}
       ${STREET_LIGHT_GLSL}
       float aa(float x, float w, float fw) { return 1.0 - smoothstep(w - fw, w + max(fw, 0.0001), x); }
@@ -6409,6 +6411,8 @@ export function buildingMaterial(street = null, canopyShadows = null, weather = 
         vec3 bounce = mix(vec3(.024,.026,.038),vec3(.098,.078,.05),openWall);
         light += clearLight * (.58+.42*skyOpen) * (1.-abs(N.y)) * bounce;
         light += clearLight * direct * max(ndl,0.) * vec3(.22,.19,.13);
+        // Shrubs and logs drawn with this material are no walls.
+        if (m != 19 && m != ${MAT.BARK}) light *= photoWall(N, ndl, canopySun(vWorld), clearLight);
         vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
         if (lit) col *= light + lamps;
         else col *= (0.75 + 0.35 * max(ndl, 0.0) * direct) * mix(0.86, 1.0, skyOpen) * (1.0 - 0.85 * uNight) + 0.54 * lamps;
