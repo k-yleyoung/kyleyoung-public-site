@@ -14,8 +14,9 @@ import { AIRPORT } from './airport-ground-area.js';
 //   q        quality tier
 //   styles=1 put invented sample styles (js/dev-styles.js) on houses round the course to preview the vocabulary
 //   parked   on by default: the game's parked cars (lots, kerbs, driveways, carts, helipads), spawned by the
-//            game's own Roam.prototype.buildVehicles and drawn by its VehicleViews and ground contacts,
-//            so photo comparisons see the same cars as free roam. parked=0 leaves the streets empty.
+//            game's own Roam.prototype.buildVehicles and drawn by its VehicleViews, the dormant fleet's
+//            batches (parked-streets.js) and ground contacts, so photo comparisons see the same cars as
+//            free roam. parked=0 leaves the streets empty.
 //   sky      left out: the page's fixed clear noon (the shared forecast at its first clear minute, outside
 //            the regional cloud banks). overcast: the shared forecast's heaviest dry overcast
 //            (street-weather.js). auto or a number: the shared forecast at that clock in seconds, with the
@@ -98,15 +99,22 @@ export function skyWeather(sky) {
 /**
  * The game's parked fleet: free roam's own Roam.prototype.buildVehicles run on a bare host, so lots,
  * kerbs, driveways, carts and helipads match the game exactly. The downloaded exotics stay out: they
- * live inside the Dale Drive parking tower, which only the game draws (local-tower.js).
+ * live inside the Dale Drive parking tower, which only the game draws (local-tower.js). Returns the
+ * host: `vehicles` (as roam.vehicles) and `parkedFleet` (the dormant drive and lot cars, parked-streets.js).
  */
-export async function parkedFleet(world) {
+export async function parkedFleet(world, { scene = null, view = null } = {}) {
   const [{ Roam }, { worldEnv }] = await Promise.all([import('./roam.js'), import('./avatar.js')]);
-  const host = { world, course: world.course, env: worldEnv(world), vehicles: new Map() };
+  const host = { world, course: world.course, env: worldEnv(world), vehicles: new Map(), scene, view };
   host.addVehicle = Roam.prototype.addVehicle;
   host.findCartSpots = Roam.prototype.findCartSpots;
   Roam.prototype.buildVehicles.call(host);
-  return [...host.vehicles.values()].filter((v) => !v.id.startsWith('exotic:'));
+  for (const id of [...host.vehicles.keys()]) if (id.startsWith('exotic:')) host.vehicles.delete(id);
+  return host;
+}
+
+/** Every parked vehicle of a parkedFleet host, awake or dormant. */
+export function parkedVehicles(host) {
+  return [...host.vehicles.values(), ...(host.parkedFleet?.dormant() ?? [])];
 }
 
 /** What roam.js draws for an unattended vehicle (its render loop over this.vehicles). */
@@ -122,13 +130,17 @@ export function parkedViewState(u, specs) {
   };
 }
 
-/** Views for the parked fleet: the game's VehicleViews (80 per kind) and ground contact shading. */
+/**
+ * Views for the parked fleet as roam.js draws it: the game's VehicleViews (128 per kind) for cars in
+ * roam.vehicles, the fleet's own batches for dormant ones, and ground contact shading.
+ */
 async function fleetViews(world, scene, view) {
   const [{ VEHICLES }, { VehicleViews }, { GroundContacts }, { supercenterLift }] = await Promise.all([
     import('./vehicle.js'), import('./vehicles-view.js'), import('./ground-contacts.js'), import('./retail-frontage.js')]);
-  const vehicles = await parkedFleet(world);
+  const host = await parkedFleet(world, { scene, view });
   const weather = view.textures?.weatherUniforms;
-  const views = new VehicleViews(VEHICLES, { max: 80, shadows: view.textures?.canopyShadows, weather });
+  const views = new VehicleViews(VEHICLES, { max: 128, shadows: view.textures?.canopyShadows, weather });
+  host.vviews = views;
   const contacts = new GroundContacts(world, 176, weather?.uCloud, weather?.uNight);
   views.contacts = contacts;
   // roam.js: cars sit on the raised road and walkway ribbons and the supercenter's lot.
@@ -142,14 +154,16 @@ async function fleetViews(world, scene, view) {
   scene.add(views.group, contacts.mesh);
   let time = 0;
   return {
-    vehicles,
+    host,
+    get vehicles() { return parkedVehicles(host); },
     draw(camera, x, z, dt, pixelHeight) {
       time += dt;
       contacts.begin(x, z);
       views.setPixelScale(pixelHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)));
       views.begin(camera.position, camera.quaternion, null);
-      let drawn = 0;
-      for (const u of vehicles) {
+      host.parkedFleet?.update(x, z);
+      let drawn = host.parkedFleet?.drawn ?? 0;
+      for (const u of host.vehicles.values()) {
         if (Math.abs(u.x - x) > 360 || Math.abs(u.z - z) > 360) continue; // roam.js's simulation window
         views.add(parkedViewState(u, VEHICLES));
         drawn++;
@@ -272,7 +286,8 @@ async function boot() {
   });
 
   window.__view = {
-    world, scene, camera, renderer, view, cam, tier, loadMs, lighting, parked: fleet?.vehicles ?? null,
+    world, scene, camera, renderer, view, cam, tier, loadMs, lighting,
+    get parked() { return fleet?.vehicles ?? null; },
     setSky(name) {
       const next = skyWeather(name);
       if (next) { weather = next; frame(0); }

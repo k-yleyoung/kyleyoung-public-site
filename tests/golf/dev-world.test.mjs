@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pageOptions, overcastClock, skyWeather, parkedFleet, parkedViewState } from '../../public/golf/js/dev-world.js';
+import { pageOptions, overcastClock, skyWeather, parkedFleet, parkedVehicles, parkedViewState } from '../../public/golf/js/dev-world.js';
 import { loadCityWorld } from '../../public/golf/js/world.js';
 import { worldEnv } from '../../public/golf/js/avatar.js';
 import { Roam } from '../../public/golf/js/roam.js';
@@ -61,12 +61,12 @@ test('menu skies, the automatic forecast and unknown names', () => {
 
 test('the parked fleet is exactly what free roam spawns, without the tower exotics', async () => {
   // Settling the fleet can disturb the world (vehicleStep), so each spawn gets a fresh city, as each page does.
-  const fleet = await parkedFleet(world);
+  const fleet = parkedVehicles(await parkedFleet(world));
   const other = await load();
   const host = { world: other, course: other.course, env: worldEnv(other), vehicles: new Map(),
     addVehicle: Roam.prototype.addVehicle, findCartSpots: Roam.prototype.findCartSpots };
   Roam.prototype.buildVehicles.call(host);
-  const game = [...host.vehicles.values()];
+  const game = [...host.vehicles.values(), ...host.parkedFleet.dormant()];
   assert.equal(game.filter((v) => v.id.startsWith('exotic:')).length > 0, true);
   const kept = game.filter((v) => !v.id.startsWith('exotic:'));
   assert.deepEqual(fleet.map((v) => v.id), kept.map((v) => v.id));
@@ -81,8 +81,8 @@ test('the parked fleet is exactly what free roam spawns, without the tower exoti
 });
 
 test('each parked vehicle draws through the game vehicle views, unlit and unoccupied', async () => {
-  const fleet = await parkedFleet(world);
-  const views = new VehicleViews(VEHICLES, { max: 80 });
+  const fleet = parkedVehicles(await parkedFleet(world));
+  const views = new VehicleViews(VEHICLES, { max: 128 });
   views.begin();
   for (const v of fleet) {
     const s = parkedViewState(v, VEHICLES);
@@ -94,5 +94,5 @@ test('each parked vehicle draws through the game vehicle views, unlit and unoccu
   }
   views.end(1);
   const used = Object.values(views.kinds).reduce((n, k) => n + k.used, 0);
-  assert.ok(used >= Math.min(fleet.length, 80), `drew ${used}`);
+  assert.ok(used >= Math.min(fleet.length, 128), `drew ${used}`);
 });
