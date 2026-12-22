@@ -23,7 +23,7 @@ import { CREW, PoliceCrews } from './npc-officers.js';
 import { recordHit, warnFrom } from './combat-play.js';
 import { WEAPONS, fire, canFight, combatWorld, vehicleHitDamage } from './combat.js';
 import { FireControl, carInLine, dulled, lobAngle, onScreen } from './combat-tactics.js';
-import { GRENADE, launch } from './combat-grenades.js';
+import { GRENADE, launch, zoneWithin } from './combat-grenades.js';
 import { lineBlocked } from './cover.js';
 import { bodyHeight } from './avatar.js';
 import { distToBox } from './roam-core.js';
@@ -1263,7 +1263,7 @@ export class PoliceChase {
       const d = hypot(o.x - p.x, o.z - p.z);
       if (o.canShoot && !o.down && d > G.near && d < G.far && d < bd && this.clear(o.x, o.z, p.x, p.z)) { best = o; bd = d; }
     }
-    if (!best) return;
+    if (!best || zoneWithin(r.world, p.x, p.z, WEAPONS.gas.radius + 4)) return; // never where it would drift onto school grounds
     const a = lobAngle(bd - 1.5, GRENADE.speed, GRENADE.gravity);
     if (a === null) return;
     c.gasAt = this.time;

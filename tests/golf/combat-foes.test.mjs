@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SURFACE } from '../../public/golf/js/config.js';
 import { Peds, pedestrianAnimation } from '../../public/golf/js/peds.js';
-import { FOE, StreetFoes, pastGuard, ringPlace, temperOf, think } from '../../public/golf/js/combat-foes.js';
+import { FOE, StreetFoes, isOld, pastGuard, ringPlace, temperOf, think } from '../../public/golf/js/combat-foes.js';
 import { FIST_BLOWS } from '../../public/golf/js/combat-melee.js';
 import { packMessage, readMessage } from '../../public/golf/js/car-theft-net.js';
+import { ownerTemper } from '../../public/golf/js/car-theft-rules.js';
 
 const kinds = (name, n = 3) => { const out = []; for (let id = 1; out.length < n; id++) if (temperOf(id).name === name) out.push(id); return out; };
 const world = { inBounds: () => true, heightAt: () => 0, surfaceAt: () => SURFACE.ROUGH, buildingAt: () => null, buildings: [], course: {} };
@@ -36,10 +37,30 @@ function street(people, { player = {}, players = {} } = {}) {
   return { roam, peds, foes, who, run, strike, hurt, shot, drops, warned, seen };
 }
 
-test('courage and skill: the same for the same person, about half never fight, few carry a pistol', () => {
+test('courage and skill: the same for the same person, most run or phone it in, very few carry a pistol', () => {
   const n = { timid: 0, scrapper: 0, tough: 0, armed: 0 };
   for (let id = 1; id <= 4000; id++) { const t = temperOf(id); n[t.name]++; assert.deepEqual(t, temperOf(id)); assert.equal(!!t.gun, t.name === 'armed'); }
-  assert.ok(n.timid > 1900 && n.timid < 2300 && n.armed > 120 && n.armed < 280, JSON.stringify(n));
+  assert.ok(n.timid > 2850 && n.timid < 3150 && n.armed > 50 && n.armed < 160, JSON.stringify(n));
+  let callers = 0;
+  for (let id = 1; id <= 4000; id++) if (['caller', 'timid'].includes(ownerTemper('car:' + id))) callers++;
+  assert.ok(callers > 2300, `${callers} of 4000 car owners leave it to the police`);
+});
+
+test('the old and children never fight, whoever asks them to', () => {
+  const [a, b, c] = kinds('tough', 3);
+  const g = street([[a, 0, -1.4], [b, 1, -1.4], [c, -1, -1.4]]);
+  g.who(a).look = [0, 0, 0, 4]; // silver hair
+  g.who(b).child = true;
+  assert.ok(isOld(g.who(a)) && !isOld(g.who(c)));
+  for (const id of [a, b]) assert.equal(g.foes.start(id, 'me', { nerve: 1, skill: 1 }), false);
+  g.strike(a);
+  g.run(3);
+  assert.ok(!g.foes.has(a) && !g.foes.has(b));
+  // And nothing knocks a child down or takes hold of them.
+  assert.equal(g.peds.hit(b, { from: [0, 0], force: 2 }), false);
+  assert.equal(g.peds.hit(b, { from: [0, 0], force: 1.2, vehicle: { speed: 20, mass: 1500, height: 1.5 } }), false);
+  assert.equal(g.peds.restrain(b, 0, 0, 0), false);
+  assert.notEqual(g.who(b).state, 'down');
 });
 
 test('a timid person runs when struck, one with nerve comes back at you', () => {

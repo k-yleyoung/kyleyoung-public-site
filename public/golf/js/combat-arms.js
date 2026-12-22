@@ -4,12 +4,12 @@
 // tear-gas grenades, body armour, riflescopes with sway and held breath, and bullets marking
 // buildings and street furniture (combat-impacts.js). Other systems add wheel items through
 // addWheelSource (the fire agent's Molotovs, gas can and lighter are adapted here).
-import { WEAPONS, CATEGORIES, armorAbsorb, blastDamage, fire, damageAt } from './combat.js';
+import { WEAPONS, CATEGORIES, armorAbsorb, blastDamage, canDamage, fire, damageAt } from './combat.js';
 import * as cmb from './roam-combat.js';
 import { WheelState, WHEEL } from './combat-wheel.js';
 import { swingFor, swingPose, carryPose, blockPose, takedownPose } from './combat-melee.js';
 import { Brawl } from './combat-brawl.js';
-import { launch, stepGrenade, blastHits, blastClear, newCloud, stepCloud, cloudShape, gasAt } from './combat-grenades.js';
+import { launch, stepGrenade, blastHits, blastClear, newCloud, stepCloud, cloudShape, gasAt, zoneWithin } from './combat-grenades.js';
 import { CombatImpacts, bulletEnergy } from './combat-impacts.js';
 import { ArmsView } from './combat-arms-view.js';
 import { MOUSE_SENS } from './roam-core.js';
@@ -463,6 +463,7 @@ export class CombatArms {
     const r = this.roam, p = r.player;
     const point = [g.x, g.y, g.z];
     const w = WEAPONS[g.kind];
+    if (zoneWithin(r.world, g.x, g.z, g.kind === 'gas' ? w.radius + 2 : 0)) return; // a dud on school grounds, and no gas that would drift there
     if (g.kind === 'gas') {
       this.clouds.push(newCloud(point, 'gas', g.id));
       if (this.clouds.length > 6) this.clouds.shift();
@@ -493,7 +494,7 @@ export class CombatArms {
 
   selfBlast(kind, point) {
     const r = this.roam, p = r.player, a = r.avatar;
-    if (p.mode !== 'foot' && p.mode !== 'swim') return;
+    if ((p.mode !== 'foot' && p.mode !== 'swim') || !canDamage(r.world, { x: p.x, z: p.z, protected: p.protected })) return;
     const w = WEAPONS[kind];
     const mid = [a.x, a.y + 1, a.z];
     const d = Math.max(0, Math.hypot(mid[0] - point[0], mid[1] - point[1], mid[2] - point[2]) - 0.5);
@@ -559,7 +560,7 @@ export class CombatArms {
     for (const c of this.clouds) stepCloud(c, dt, [0.4, 0.15]);
     if (this.clouds.length) this.clouds = this.clouds.filter((c) => c.age < c.lasts + 4);
     const p = r.player, a = r.avatar;
-    const exposed = this.clouds.length && (p.mode === 'foot' || p.mode === 'vehicle' || p.mode === 'swim')
+    const exposed = this.clouds.length && (p.mode === 'foot' || p.mode === 'vehicle' || p.mode === 'swim') && canDamage(r.world, { x: p.x, z: p.z, protected: p.protected })
       ? gasAt(this.clouds, p.x, (a?.y ?? 0) + 1.6, p.z) * (p.mode === 'vehicle' ? 0.45 : 1) : 0;
     this.gasLevel += (exposed - this.gasLevel) * (1 - Math.exp(-dt * (exposed > this.gasLevel ? 3 : 0.6)));
     if (exposed > 0.25 && p.mode !== 'golf' && p.mode !== 'down') {

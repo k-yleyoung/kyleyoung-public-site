@@ -5,8 +5,9 @@
 // They come up, circle, and go in one at a time with an arm drawn back that can be seen, blocked, turned aside or
 // rolled from; they keep a guard up between blows, step away when hurt, and give up with their hands raised, or run.
 // Someone with a pistol draws it only on a weapon or a killing, warns first, and fires under the same rules as the
-// police (combat-tactics.js). Children never fight and are never drawn in.
+// police (combat-tactics.js). Most people run or phone it in. Children and the old never fight and are never drawn in.
 import { WEAPONS, canFight } from './combat.js';
+import { hairColour } from './appearance.js';
 import { FIST_BLOWS, punchPhase } from './combat-melee.js';
 import { PED_HEALTH } from './roam-combat.js';
 import { pickCover } from './combat-tactics.js';
@@ -42,13 +43,17 @@ export const FOE = Object.freeze({
  * Courage and skill of a pedestrian, always the same for the same id. `nerve`: the share of their health they lose
  * before giving up (0: never fights); `skill`: 0..1; `gun`: what they carry, if anything.
  */
-export function temperOf(id) {
+export function temperOf(id, older = false) {
   const u = unit(id, 'nerve'), v = unit(id, 'skill');
-  if (u < 0.52) return { name: 'timid', nerve: 0, skill: 0, gun: null };
-  if (u < 0.8) return { name: 'scrapper', nerve: 0.4 + 0.2 * v, skill: 0.15 + 0.25 * v, gun: null };
-  if (u < 0.95) return { name: 'tough', nerve: 0.7 + 0.15 * v, skill: 0.5 + 0.35 * v, gun: null };
+  if (older || u < 0.75) return { name: 'timid', nerve: 0, skill: 0, gun: null };
+  if (u < 0.9) return { name: 'scrapper', nerve: 0.4 + 0.2 * v, skill: 0.15 + 0.25 * v, gun: null };
+  if (u < 0.975) return { name: 'tough', nerve: 0.7 + 0.15 * v, skill: 0.5 + 0.35 * v, gun: null };
   return { name: 'armed', nerve: 0.55, skill: 0.3 + 0.2 * v, gun: 'pistol' };
 }
+
+/** Does this pedestrian look old (silver hair, as people.js draws them)? They do not get into fights. */
+export const isOld = (p) => hairColour(p?.look?.[3] ?? 0) === 4;
+const temper = (p) => temperOf(p.id, isOld(p));
 
 /**
  * What a fighter does next. Changes `f.state` and returns 'leave' when it is over for them, else null.
@@ -145,10 +150,11 @@ export class StreetFoes {
    *   they are satisfied after landing this many; route: (ped, where) => [x, z] to run by
    */
   start(id, target, { nerve, skill, gun = null, punches = Infinity, route = null, why = 'hit' } = {}) {
-    const p = this.ped(id), t = temperOf(id), w = this.where(target);
-    if (!this.host || !p || p.child || p.state === 'gone' || p.state === 'down' || this.map.has(id) || !w || w.down) return false;
+    const p = this.ped(id), w = this.where(target);
+    if (!this.host || !p || p.child || isOld(p) || p.state === 'gone' || p.state === 'down' || this.map.has(id) || !w || w.down) return false;
     if (this.count(target) >= FOE.most || (gun && this.count(target, true) >= FOE.guns)) return false;
     if (!canFight(this.roam.world, [p.x, p.z], {}) || !canFight(this.roam.world, [w.x, w.z], {})) return false;
+    const t = temper(p);
     this.map.set(id, { id, target, why, name: t.name, nerve: nerve ?? t.nerve, skill: skill ?? t.skill, gun, punches, route, state: 'near', t: 0, ran: 0, landed: 0,
       side: unit(id, 'side') < 0.5 ? 1 : -1, stuck: 0, swingAt: null, struck: false, swungAt: -Infinity, spot: null, spotAt: 0, kneel: false, wait: 0.4 });
     this.roam.systems.peds.leads.set(id, this);
@@ -183,10 +189,10 @@ export class StreetFoes {
     const down = kill || p.state === 'down', deadly = shot || kill || weapon !== 'fist';
     if (f) {
       if (f.gun && (part === 'arm' || down)) { this.drop(f, p); f.nerve = 0; }
-      else if (!f.gun && deadly && temperOf(id).gun && this.count(by, true) < FOE.guns) f.gun = temperOf(id).gun;
+      else if (!f.gun && deadly && temper(p).gun && this.count(by, true) < FOE.guns) f.gun = temper(p).gun;
       if (f.swingAt !== null && !f.struck) f.swingAt = null; // knocked out of their swing
     } else if (!down) {
-      const t = temperOf(id);
+      const t = temper(p);
       if (t.nerve > 0 && (!deadly || t.gun)) this.start(id, by, { gun: deadly ? t.gun : null });
     }
     // Friends first, then whoever has the nerve; people with a pistol only when it is a matter of life and death.
@@ -195,7 +201,7 @@ export class StreetFoes {
       if (room <= 0) break;
       if (q === p || q.child || q.state === 'down' || q.state === 'gone' || this.map.has(q.id) || Math.hypot(q.x - p.x, q.z - p.z) > FOE.join) continue;
       if (this.waiting.some((o) => o.id === q.id) || this.roam.world.buildingAt?.((q.x + p.x) / 2, (q.z + p.z) / 2)) continue;
-      const t = temperOf(q.id), friend = q._friend === p.id || p._friend === q.id;
+      const t = temper(q), friend = q._friend === p.id || p._friend === q.id;
       if (!(deadly ? t.gun && unit(q.id, 'join') < 0.7 : t.nerve > 0 && (friend || (t.name === 'tough' && unit(q.id, 'join') < 0.6)))) continue;
       this.waiting.push({ id: q.id, target: by, at: this.roam.time + 0.5 + unit(q.id, 'late') * 1.1, gun: deadly ? t.gun : null });
       room--;

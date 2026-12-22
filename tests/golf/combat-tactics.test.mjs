@@ -304,6 +304,13 @@ test('police: gas only at five stars, only at someone who stays put, with a shou
   assert.equal(moving.roam.arms.grenades.length, 0);
 });
 
+test('police: no gas that could drift onto school grounds', () => {
+  const g = siege({ stars: 5 });
+  g.roam.world.safeZoneAt = (x) => (x > 9 ? { kind: 'school' } : null); // a campus 9 m from the player
+  g.play(CHASE.gas.after + 20);
+  assert.equal(g.roam.arms.grenades.length, 0);
+});
+
 test('anyone else with a gun follows the same rules', () => {
   const g = siege();
   const fired = [];

@@ -2313,7 +2313,7 @@ export class Peds {
    */
   hit(id, { from, force, stagger = false, vehicle = null } = {}) {
     const p = this.peds.find((o) => o.id === id);
-    if (!p || p.state === GONE) return false;
+    if (!p || p.child || p.state === GONE) return false; // whatever struck: never a child
     const f = finite(force) ? Math.max(0, force) : 0.5;
     const hard = f >= 1;
     let dx = -Math.sin(p.heading);
@@ -2396,7 +2396,7 @@ export class Peds {
   /** Someone held from behind (combat-brawl.js): they stand where the arms put them, and run if let go. */
   restrain(id, x, z, heading) {
     const p = this.peds.find((o) => o.id === id);
-    if (!p || p.state === DOWN || p.state === GONE || this._blocked(x, z)) return false;
+    if (!p || p.child || p.state === DOWN || p.state === GONE || this._blocked(x, z)) return false;
     p.x = x; p.z = z;
     if (this.world) p.y = this.world.heightAt(x, z);
     p.heading = wrap(heading);

@@ -285,7 +285,7 @@ export class HotList {
  * - 'timid' looks, then backs off and phones it in from somewhere safe.
  */
 export const OWNER = Object.freeze({
-  temper: Object.freeze([['fighter', 0.3], ['chaser', 0.3], ['caller', 0.25], ['timid', 0.15]]),
+  temper: Object.freeze([['fighter', 0.18], ['chaser', 0.2], ['caller', 0.36], ['timid', 0.26]]),
   // How those who come after the thief fight (combat-foes.js start): a fighter for longer, a chaser until they land one.
   fight: Object.freeze({ fighter: Object.freeze({ nerve: 0.7, skill: 0.5, punches: 4 }), chaser: Object.freeze({ nerve: 0.45, skill: 0.25, punches: 1 }) }),
 });
