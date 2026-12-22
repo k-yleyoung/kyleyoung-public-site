@@ -1,5 +1,5 @@
 import { hasChillicotheCivicMap } from './civic-geometry.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 
 export const VINE_STREET_ID = 18570350;
 export const VINE_FOUR_BAY_ID = 1002702879;
@@ -251,7 +251,7 @@ export function withVineGarageGround(grid, course, raw, contains) {
       if (inGarage) value = SURFACE.BUILDING;
       else if (inFormerHouse && value === SURFACE.BUILDING) value = SURFACE.ROUGH;
       if (value === raw[index]) continue;
-      if (corrected === raw) corrected = raw.slice();
+      if (corrected === raw) corrected = groundCopy(raw);
       corrected[index] = value;
     }
   }

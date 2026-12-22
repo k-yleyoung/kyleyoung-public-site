@@ -14,6 +14,7 @@ import { DestructionEffects } from './destruct-effects.js';
 import { edgeFrames, nearestEdge } from './destruct-collide.js';
 import { FixtureView } from './destruct-fixtures.js';
 import { inSight } from './despawn-sight.js';
+import { hypot, hypot3 } from './object-shape.js';
 
 const DUST_MAX = 120;
 const RUBBLE_PER_BUILDING = 520;
@@ -233,7 +234,7 @@ export class DestructionView {
       const id = this.state.idOf(b);
       if (this.state.isReady(id) || b.__destructSkip) continue;
       const box = b.__destructBox;
-      const d = Math.hypot((box[0] + box[2]) / 2 - x, (box[1] + box[3]) / 2 - z);
+      const d = hypot((box[0] + box[2]) / 2 - x, (box[1] + box[3]) / 2 - z);
       if (d < bestD) { bestD = d; best = b; }
     }
     if (best && !this.state.prepare(this.state.idOf(best))) best.__destructSkip = true;
@@ -344,7 +345,7 @@ export class DestructionView {
     const pal = this.palette(e.id);
     const rnd = this.state.rng ?? Math.random;
     const [ax, az] = e.a, [bx, bz] = e.b;
-    const len = Math.hypot(bx - ax, bz - az) || 1;
+    const len = hypot(bx - ax, bz - az) || 1;
     const ux = (bx - ax) / len, uz = (bz - az) / len;
     const n = e.normal ?? [-e.inward[0], -e.inward[1]];
     const into = [-n[0], -n[1]];
@@ -447,7 +448,7 @@ export class DestructionView {
       const [ux, uz] = e.axis;
       const out = [-e.inward[0], -e.inward[1]];
       const len = e.size[0], h = e.size[1];
-      const lean = e.lean && Math.hypot(e.lean[0], e.lean[1]) > 0.1 ? e.lean : out;
+      const lean = e.lean && hypot(e.lean[0], e.lean[1]) > 0.1 ? e.lean : out;
       // Topple about the wall line, top first, mostly outward (or with the collapse).
       const sign = Math.sign(-uz * lean[0] + ux * lean[1]) || 1;
       const pieces = len > 1.6 ? 2 : 1;
@@ -719,7 +720,7 @@ export class DestructionView {
       if (fence) {
         const r = st.damageFixture(fence.id, [e.x, e.y, e.z], e.energy, 'vehicle', { dir: [-e.nx, -e.nz], speed: e.speed, time: this.time });
         if (r?.broke) {
-          fence.gap = { x: (fence.x + fence.x2) / 2, z: (fence.z + fence.z2) / 2, r: Math.hypot(fence.x2 - fence.x, fence.z2 - fence.z) / 2 + 0.4 };
+          fence.gap = { x: (fence.x + fence.x2) / 2, z: (fence.z + fence.z2) / 2, r: hypot(fence.x2 - fence.x, fence.z2 - fence.z) / 2 + 0.4 };
           (this.fenceGaps ??= new Set()).add(fence.id);
           return { broke: true, mass: r.mass, energy: r.consumed, radius: fence.gap.r };
         }
@@ -770,7 +771,7 @@ export class DestructionView {
       if (f.type !== 'fence') continue;
       const dx = f.x2 - f.x, dz = f.z2 - f.z, l2 = dx * dx + dz * dz || 1;
       const t = clamp(((x - f.x) * dx + (z - f.z) * dz) / l2, 0, 1);
-      const d = Math.hypot(f.x + dx * t - x, f.z + dz * t - z);
+      const d = hypot(f.x + dx * t - x, f.z + dz * t - z);
       if (d < bd) { bd = d; best = f; }
     }
     return best;
@@ -784,7 +785,7 @@ export class DestructionView {
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
         const u = (i + 0.5) / N * 2 - 1, v = (j + 0.5) / N * 2 - 1, a = Math.atan2(v, u);
-        const d = Math.hypot(u, v) / (0.82 + 0.1 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 7));
+        const d = hypot(u, v) / (0.82 + 0.1 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 7));
         const k = (j * N + i) * 4, alpha = Math.max(0, 1 - d) ** 1.6;
         data[k] = data[k + 1] = data[k + 2] = data[k + 3] = Math.round(255 * alpha); // alphaMap reads green
       }
@@ -849,7 +850,7 @@ export class DestructionView {
   sound(point, strength, material) {
     const cam = this.roam.camera?.position;
     if (!cam || !point) return;
-    const d = Math.hypot(point[0] - cam.x, (point[1] ?? cam.y) - cam.y, point[2] - cam.z);
+    const d = hypot3(point[0] - cam.x, (point[1] ?? cam.y) - cam.y, point[2] - cam.z);
     const gain = strength * clamp(1 - d / 120, 0, 1);
     if (gain < 0.05 || this.time - (this.soundAt ?? -1) < 0.12) return;
     this.soundAt = this.time;
@@ -900,7 +901,7 @@ export class DestructionView {
     const ux = b[0] - a[0], uz = b[1] - a[1], l2 = ux * ux + uz * uz || 1;
     const t = ((h.x - a[0]) * ux + (h.z - a[1]) * uz) / l2;
     if (t < -0.05 || t > 1.05) return false;
-    return Math.hypot(a[0] + ux * t - h.x, a[1] + uz * t - h.z) < pad;
+    return hypot(a[0] + ux * t - h.x, a[1] + uz * t - h.z) < pad;
   }
 
   /** A section broken through: splinters, insulation and plaster from a frame wall, brick grit from masonry, glass. */
@@ -928,14 +929,14 @@ export class DestructionView {
     }
     if (masonry) {
       const brick = e.material === 'concrete' ? C.concrete : pal.wallMat === MAT.BRICK || pal.wallMat === MAT.VARIEGATED_BRICK ? pal.wall : C.brick;
-      fx.burst(mx, ym, mz, { n: Math.round(clamp(Math.hypot(bx - ax, bz - az) * 12, 18, 42)), kind: 'grit', colors: [brick, brick, C.mortar], dir: into, speed: speed * 0.6, up: 2.5, spread: 0.5, box });
+      fx.burst(mx, ym, mz, { n: Math.round(clamp(hypot(bx - ax, bz - az) * 12, 18, 42)), kind: 'grit', colors: [brick, brick, C.mortar], dir: into, speed: speed * 0.6, up: 2.5, spread: 0.5, box });
       fx.burst(mx, ym, mz, { n: 16, kind: 'chip', colors: [C.mortar, brick], dir: n, speed: 2.5, up: 2, spread: 0.7, box });
       this.dust(mx - into[0] * 0.3, ym, mz - into[1] * 0.3, 1.3, 1.1, e.material === 'concrete' ? DUST.wall : DUST.brick);
     } else if (e.part === 'garage-door') {
       fx.burst(mx, ym, mz, { n: 10, kind: 'chip', colors: [pal.wall, C.metal], dir: into, speed: speed * 0.5, up: 1.5, box });
       fx.burst(mx, y1, mz, { n: 6, kind: 'splinter', colors: [C.stud], dir: into, speed: speed * 0.4, up: 1, box });
     } else {
-      const span = Math.hypot(bx - ax, bz - az);
+      const span = hypot(bx - ax, bz - az);
       fx.burst(mx, ym, mz, { n: Math.round(clamp(span * 7, 10, 24)), kind: 'splinter', colors: [C.stud, C.studDark, pal.wall], dir: into, speed: speed * 0.7, up: 2, spread: 0.45, box });
       fx.burst(mx, ym, mz, { n: Math.round(clamp(span * 4, 5, 12)), kind: 'tuft', colors: [C.insulation, C.insulation, FIBREGLASS], dir: into, speed: speed * 0.3, up: 1.4, spread: 0.7, box });
       fx.burst(mx, ym, mz, { n: 18, kind: 'chip', colors: [pal.wall, C.drywall], dir: into, speed: speed * 0.5, up: 2, spread: 0.6, box });
@@ -1008,7 +1009,7 @@ export class DestructionView {
         const t = along + (Math.random() - 0.5) * 1.6;
         const back = 0.5 + Math.random() * 1.4, rise = back * 0.55;
         const x = f.a[0] + f.dir[0] * t + f.inward[0] * back, z = f.a[1] + f.dir[1] * t + f.inward[1] * back;
-        const l = Math.hypot(1, 0.55);
+        const l = hypot(1, 0.55);
         fx.burst(x, r.wallTop + 0.2 + rise, z, { n: 1, kind: 'shingle', colors: [pal.roof], slide: back * 1.15 + 0.3,
           downslope: [-f.inward[0] / l, -0.55 / l, -f.inward[1] / l] });
       }
@@ -1029,7 +1030,7 @@ export class DestructionView {
     const fx = this.effects;
     if (!fx || !e.pane?.box) return;
     const q = e.pane.box;
-    const area = Math.max(0.1, Math.hypot(q[3] - q[0], q[5] - q[2]) * (q[4] - q[1]));
+    const area = Math.max(0.1, hypot(q[3] - q[0], q[5] - q[2]) * (q[4] - q[1]));
     fx.glassBox(q, { dir: e.dir, n: Math.round(clamp(area * 14, 8, 30)), speed: 2.2 });
     fx.play(e.point, 'glass', 0.85);
   }
@@ -1150,7 +1151,7 @@ export class DestructionView {
       let cx = 0, cz = 0;
       for (const q of r.poly0) { cx += q[0]; cz += q[1]; }
       cx /= r.poly0.length; cz /= r.poly0.length;
-      const farUnseen = Math.hypot(cx - p.x, cz - p.z) >= RESTORE_FAR && !inSight(players, cx, cz, RESTORE_FAR * 1.5);
+      const farUnseen = hypot(cx - p.x, cz - p.z) >= RESTORE_FAR && !inSight(players, cx, cz, RESTORE_FAR * 1.5);
       const expired = r.lastDamageAt != null && clock - r.lastDamageAt >= REBUILD_AFTER && !this.occupied(r);
       if (!farUnseen && !expired) continue;
       if (!expired && [...this.physics.bodies].some((b) => b.source === id && !b.asleep)) continue;
@@ -1163,7 +1164,7 @@ export class DestructionView {
     for (const [id, f] of this.state.fixtures ?? []) {
       if (f.state !== 'down' || f.building != null) continue;
       if (clock - (f.downAt ?? 0) < FIXTURE_REBUILD_AFTER) continue;
-      if (Math.hypot(p.x - f.x, p.z - f.z) < 3.5) continue;
+      if (hypot(p.x - f.x, p.z - f.z) < 3.5) continue;
       this.state.resetFixture(id);
       if (++n >= 8) break;
     }
@@ -1176,7 +1177,7 @@ export class DestructionView {
     const cam = this.roam.camera?.position;
     for (const b of [...this.physics.bodies]) {
       if (!b.asleep || !b.data || b.data.keep) continue;
-      const far = cam && Math.hypot(b.x - cam.x, b.z - cam.z) > 160;
+      const far = cam && hypot(b.x - cam.x, b.z - cam.z) > 160;
       if (far || this.time - (b.data.sleptAt ?? this.time) > 2.2) this.physics.remove(b, 'baked');
     }
   }

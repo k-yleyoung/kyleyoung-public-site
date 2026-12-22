@@ -1,6 +1,7 @@
 // Traffic drivers: temperament, reaction time, and what a driver does after a crash. Pure: no DOM, no three.js and no
 // randomness. Times come from the traffic clock and every choice hashes the car's id, so a seeded run of traffic.js
 // stays repeatable and nothing here adds to its network snapshot.
+import { hypot } from './object-shape.js';
 
 const LOOK_SIZES = [6, 10, 8, 7]; // pedestrian palette sizes [skin, top, bottom, hair], as peds.js LOOK_SIZES
 const WALK = 1.35; // m/s
@@ -127,7 +128,7 @@ export function startIncident(car, clock, { loss = 0, impact = 0, culprit = null
 }
 
 function walkTo(d, x, z, speed, h) {
-  const dx = x - d.x, dz = z - d.z, l = Math.hypot(dx, dz);
+  const dx = x - d.x, dz = z - d.z, l = hypot(dx, dz);
   if (l < 0.05) { d.speed = 0; return true; }
   const step = Math.min(l, speed * h);
   d.x += dx / l * step;
@@ -138,14 +139,14 @@ function walkTo(d, x, z, speed, h) {
 }
 
 function face(d, x, z) {
-  if (Math.hypot(x - d.x, z - d.z) > 0.05) d.heading = Math.atan2(x - d.x, -(z - d.z));
+  if (hypot(x - d.x, z - d.z) > 0.05) d.heading = Math.atan2(x - d.x, -(z - d.z));
 }
 
 function nearestPlayer(players, x, z, range) {
   let best = null, bestD = range;
   for (const p of players ?? []) {
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-    const d = Math.hypot(p.x - x, p.z - z);
+    const d = hypot(p.x - x, p.z - z);
     if (d < bestD) { bestD = d; best = p; }
   }
   return best;
@@ -244,7 +245,7 @@ export function stepIncident(car, h, clock, ctx) {
         ctx.emit('flee');
       } else if (inc.plan === 'argue' && culprit) {
         inc.phase = 'argue';
-        inc.until = clock + Math.hypot(culprit.x - d.x, culprit.z - d.z) / (WALK * 1.2) + (t.name === 'aggressive' ? 12 : 8);
+        inc.until = clock + hypot(culprit.x - d.x, culprit.z - d.z) / (WALK * 1.2) + (t.name === 'aggressive' ? 12 : 8);
       } else if (inc.plan === 'disabled') {
         inc.phase = 'wait';
         d.anim = 'phone-call';
@@ -260,7 +261,7 @@ export function stepIncident(car, h, clock, ctx) {
       const p = nearestPlayer(ctx.players, d.x, d.z, 45);
       if (!p || clock > inc.until) { inc.phase = 'return'; break; }
       if (p.armed) { inc.phase = 'flee'; inc.fleeFrom = [d.x, d.z]; car.abandoned = true; ctx.emit('flee'); break; }
-      const gap = Math.hypot(p.x - d.x, p.z - d.z);
+      const gap = hypot(p.x - d.x, p.z - d.z);
       if (gap > 1.9) {
         d.anim = 'walk';
         walkTo(d, p.x - (p.x - d.x) / gap * 1.8, p.z - (p.z - d.z) / gap * 1.8, WALK * 1.2, h);
@@ -298,7 +299,7 @@ export function stepIncident(car, h, clock, ctx) {
       out.aside = car._parked ? kerbAside : 0;
       if (d) {
         const [x, z] = doorPoint(car, -1);
-        d.anim = Math.hypot(x - d.x, z - d.z) > 2.5 ? 'walk' : 'phone-call';
+        d.anim = hypot(x - d.x, z - d.z) > 2.5 ? 'walk' : 'phone-call';
         if (d.anim === 'walk') walkTo(d, x, z, WALK, h); else d.speed = 0;
       }
       out.remove = at > 150;
@@ -307,11 +308,11 @@ export function stepIncident(car, h, clock, ctx) {
       out.aside = car._parked ? kerbAside : 0;
       if (d) {
         const from = inc.culprit ?? { x: car.x, z: car.z };
-        const dx = d.x - from.x, dz = d.z - from.z, l = Math.hypot(dx, dz) || 1;
+        const dx = d.x - from.x, dz = d.z - from.z, l = hypot(dx, dz) || 1;
         d.anim = 'flee';
         walkTo(d, d.x + dx / l * 5, d.z + dz / l * 5, RUN, h);
         // Out of the scene once out of everyone's sight (ctx.seen), or well down the street.
-        const ran = Math.hypot(d.x - inc.fleeFrom[0], d.z - inc.fleeFrom[1]);
+        const ran = hypot(d.x - inc.fleeFrom[0], d.z - inc.fleeFrom[1]);
         if (ran > FLEE_GONE && (ran > FLEE_GONE * 2.5 || !ctx.seen?.(d.x, d.z))) car.driver = null;
       }
       out.remove = !car.driver && at > 60;

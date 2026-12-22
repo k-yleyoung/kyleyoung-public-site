@@ -17,6 +17,7 @@ import { VEHICLES } from './vehicle.js';
 import { struckByVehicle, AVATAR } from './avatar.js';
 import { vehicleHitDamage, canDamage } from './combat.js';
 import { fixturesNear, impactAt } from './destruct-state.js';
+import { hypot } from './object-shape.js';
 
 const TRAIN_MASS = 2.0e5; // what a car feels: the train never gives
 const CAB = { x: 0.82, y: 1.95, a: 6.75, eye: 3.45 }; // engineer's seat (locomotive frame) and seated eye height
@@ -125,7 +126,7 @@ export class TrainRoam {
       for (const it of list ?? []) {
         if (it?.type !== 'road-sign' || it.sign !== 'crossbuck' || !it.flashers) continue;
         this.sites.forEach((site, si) => site.protection === 'gates' && site.spots.forEach((spot, di) => {
-          if (Math.hypot(spot.x - it.x, spot.z - it.z) > 3) return;
+          if (hypot(spot.x - it.x, spot.z - it.z) > 3) return;
           const h = Number.isFinite(it.heading) ? it.heading : spot.facing;
           const fx = Math.sin(h), fz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
           const gx = it.x - rx * 0.55 - fx * 0.25, gz = it.z - rz * 0.55 - fz * 0.25; // their gate mechanism (road-signs.js)
@@ -134,7 +135,7 @@ export class TrainRoam {
           for (let i = 1; i < pos.length; i += 3) low = Math.min(low, pos[i]);
           const y = low + 0.6, arm = [];
           for (let i = 0; i < pos.length; i += 3) {
-            if (Math.hypot(pos[i] - gx, pos[i + 2] - gz) < 0.09 && pos[i + 1] > y + 1.19) arm.push(pos[i], pos[i + 1], pos[i + 2]);
+            if (hypot(pos[i] - gx, pos[i + 2] - gz) < 0.09 && pos[i + 1] > y + 1.19) arm.push(pos[i], pos[i + 1], pos[i + 2]);
           }
           if (arm.length < 6 * 8 * 3) return; // not the shape expected: leave both as they are
           fv.hide(tile, { pos: arm });
@@ -411,7 +412,7 @@ export class TrainRoam {
     pl.abandoned = (pl.abandoned ?? 0) + dt;
     const p = this.r.player;
     let near = Infinity;
-    for (let i = 0; i < pl.body.count; i += 4) near = Math.min(near, Math.hypot(pl.body.x[i] - p.x, pl.body.z[i] - p.z));
+    for (let i = 0; i < pl.body.count; i += 4) near = Math.min(near, hypot(pl.body.x[i] - p.x, pl.body.z[i] - p.z));
     if ((pl.abandoned > 240 && near > 400) || near > 1200) {
       this.trains.delete(pl.key);
       this.player = null;
@@ -652,9 +653,11 @@ export class TrainRoam {
       for (const s of site.stops) obstacles.push({ x: s.x, z: s.z, r: 0.9 });
     }
     for (const e of this.list) {
+      const box = e.bbox;
       for (const site of this.sites) {
         if (site.line !== e.line) continue;
         const c = site.crossing;
+        if (c.x < box[0] - 80 || c.x > box[1] + 80 || c.z < box[2] - 80 || c.z > box[3] + 80) continue; // miles away, mostly
         const near = e.body.near(c.x, c.z, 25);
         if (!near) continue;
         for (let i = near[0]; i < near[1]; i++) {

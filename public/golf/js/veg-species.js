@@ -114,15 +114,17 @@ export function vegHash(n) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+const tableRows = new Map(), weights = []; // each table's entries, listed once
 function weighted(table, u, adjust) {
-  let total = 0;
-  for (const [id, w] of Object.entries(table)) total += w * adjust(id);
+  let rows = tableRows.get(table), total = 0;
+  if (!rows) tableRows.set(table, rows = Object.entries(table));
+  for (let i = 0; i < rows.length; i++) total += weights[i] = rows[i][1] * adjust(rows[i][0]);
   let pick = u * total;
-  for (const [id, w] of Object.entries(table)) {
-    pick -= w * adjust(id);
-    if (pick <= 0) return id;
+  for (let i = 0; i < rows.length; i++) {
+    pick -= weights[i];
+    if (pick <= 0) return rows[i][0];
   }
-  return Object.keys(table)[0];
+  return rows[0][0];
 }
 
 /**

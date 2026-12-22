@@ -91,3 +91,31 @@ test('driveway branches and separate apartment walks agree with the driving surf
   }
   assert.equal(world.streetSurfaceAt(6, 6), SURFACE.ROUGH);
 });
+
+test('a plain drive is cut where the ground bends, once per run, and covers the same strip', () => {
+  const spec = { path: [[0, 0], [30, 0], [38, 6]], widths: [4, 4, 4], material: 'concrete' };
+  const draw = (heightAt, keyOf, plain = true) => {
+    const world = { ...setup(plain ? spec : { ...spec, joints: { transverse: [] } }), heightAt }, streets = new Map(), faces = [];
+    planMeasuredDriveways(world, keyOf, streets);
+    // Whatever order the pieces of the tiles are drawn in.
+    for (const items of [...streets.values()].reverse()) for (const item of items.slice().reverse()) buildDrivewaySurface({ face: (points, colour, mat, uv) => faces.push({ points, uv }) }, world, item);
+    const area = faces.reduce((sum, { points: p }) => sum + Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[2] - b[0] * a[2]; }, 0)) / 2, 0);
+    return { faces, area, heightAt };
+  };
+  const slope = (x, z) => 200 + x * 0.05 + z * 0.02, bump = (x, z) => slope(x, z) + 0.5 * Math.exp(-(((x - 15) / 3) ** 2));
+  const metres = draw(slope, () => 'a', false), even = draw(slope, () => 'a'), tiles = draw(slope, (x) => x < 13 ? 'a' : 'b'), bumpy = draw(bump, () => 'a');
+  assert.ok(metres.faces.length > 160 && even.faces.length < 24, `${metres.faces.length} faces, now ${even.faces.length}`);
+  for (const { area } of [even, tiles, bumpy]) assert.ok(Math.abs(area - metres.area) < 0.01 * metres.area, `${area} of ${metres.area} square metres`);
+  assert.ok(bumpy.faces.length > even.faces.length, 'the bump gets its own edges');
+  for (const { faces, heightAt } of [even, tiles, bumpy]) for (const { points: p, uv } of faces) {
+    for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) for (const [u, v] of [[1 / 3, 1 / 3], [0.5, 0], [0.5, 0.5], [0, 0.5], [0.1, 0.8]]) {
+      const [x, y, z] = [0, 1, 2].map(c => p[i][c] + u * (p[j][c] - p[i][c]) + v * (p[k][c] - p[i][c]));
+      assert.ok(Math.abs(y - heightAt(x, z) - 0.038) < 0.021, `${y - heightAt(x, z)} above the ground at ${x}, ${z}`);
+      // On the straight part the slab pattern stays where it was: metres along, and -1 to 1 across.
+      if (Math.max(...p.map(q => q[0])) < 29) {
+        assert.ok(Math.abs(uv[i][1] + u * (uv[j][1] - uv[i][1]) + v * (uv[k][1] - uv[i][1]) - x) < 1e-6);
+        assert.ok(Math.abs(Math.abs(uv[i][0] + u * (uv[j][0] - uv[i][0]) + v * (uv[k][0] - uv[i][0])) - Math.abs(z) / 2) < 1e-6);
+      }
+    }
+  }
+});

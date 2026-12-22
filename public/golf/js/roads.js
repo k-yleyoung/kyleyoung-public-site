@@ -14,7 +14,7 @@ import { MAT_ROAD_GLSL } from './mat-road.js';
 import { roadRed, roadTone } from './road-tones.js';
 import { PAVING, paveVec } from './paving-colours.js';
 import { roadDefaults } from './streetkit.js';
-import { SURFACE } from './config.js';
+import { SURFACE, discard } from './config.js';
 import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
 import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-lights.js';
 
@@ -114,7 +114,7 @@ function onRibbon(pts, half, x, z) {
 
 function buildRoadChunks(group, cells, material, attributes) {
   const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
-  for (const [key, { near, far }] of cells) {
+  for (const { key, near, far } of cells.values()) {
     const vertices = [], indices = near.concat(far);
     for (let i = 0; i < indices.length; i++) {
       const source = indices[i];
@@ -126,9 +126,9 @@ function buildRoadChunks(group, cells, material, attributes) {
     }
     const geometry = new THREE.BufferGeometry();
     for (const [name, [source, size, Type = Float32Array]] of Object.entries(attributes)) {
-      const values = new Type(vertices.length * size);
+      const values = new Type(vertices.length * size), from = source instanceof Column ? source.values : source;
       for (let i = 0; i < vertices.length; i++) {
-        for (let j = 0; j < size; j++) values[i * size + j] = source[vertices[i] * size + j];
+        for (let j = 0; j < size; j++) values[i * size + j] = from[vertices[i] * size + j];
       }
       geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -142,6 +142,25 @@ function buildRoadChunks(group, cells, material, attributes) {
     mesh.name = `roads ${key}`;
     group.add(mesh);
     for (const source of vertices) remap[source] = -1;
+  }
+  discard(remap);
+  for (const [column] of Object.values(attributes)) if (column instanceof Column) discard(column.values); else column.length = 0;
+}
+
+/** Four numbers for every vertex. A plain list of this length is copied dozens of times while it grows. */
+class Column {
+  constructor(Type) { this.length = 0; this.values = new Type(1 << 19); }
+  push(a, b, c, d) {
+    const at = this.length;
+    if (at === this.values.length) {
+      const { values } = this;
+      this.values = new values.constructor(2 * at);
+      this.values.set(values);
+      discard(values);
+    }
+    const { values } = this;
+    values[at] = a; values[at + 1] = b; values[at + 2] = c; values[at + 3] = d;
+    this.length = at + 4;
   }
 }
 
@@ -244,15 +263,16 @@ export function buildRoads(world, tex) {
     return style === 3 || junctionRoads.get(j).length >= 3 || signals.has(j) ? width / 2 : 0;
   };
   const pos = [];
-  const uv = [];
-  const style = [];
-  const joinSurface = [];
+  const uv = new Column(Float32Array);
+  const style = new Column(Float32Array);
+  const joinSurface = new Column(Uint8Array);
   const cells = new Map();
   const cellAt = (x, z) => {
     const col = Math.floor((x - bounds.minX) / DRAW_CELL), row = Math.floor((z - bounds.minZ) / DRAW_CELL);
-    const key = `${col},${row}`;
-    if (!cells.has(key)) cells.set(key, { near: [], far: [] });
-    return cells.get(key);
+    const number = row * 4096 + col;
+    let cell = cells.get(number);
+    if (!cell) cells.set(number, cell = { key: `${col},${row}`, near: [], far: [] });
+    return cell;
   };
   const lift = 0.07;
   const bays = world.course.parkingBays ?? [];
@@ -725,9 +745,7 @@ export function buildRoads(world, tex) {
   group.matrixAutoUpdate = false;
   buildRoadChunks(group, cells, material, {
     position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 4, Uint8Array],
-  });
-  // The chunks have their own copies, and update() below would keep these for as long as the city stands (45 MB).
-  pos.length = uv.length = style.length = joinSurface.length = 0;
+  }); // gives the columns back: the chunks have their own copies
   cells.clear();
   // Rain ripples share one clock with the ground and paving materials.
   // Night reflections read the lamps nearest the camera from the scene, once per frame.
