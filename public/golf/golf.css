@@ -1049,3 +1049,10 @@ body.touch .nh .cta-links a { display: inline-flex; align-items: center; min-hei
 /* The weapon wheel: three lines of text in a sector a finger can hit. */
 body.touch .cw-sector { width: 27%; height: 17.5%; margin: -8.75% 0 0 -13.5%; padding: 0 2px; font-size: 12px; line-height: 1.12; }
 body.touch .cw-sector small { font-size: 10.5px; letter-spacing: 0; }
+body.touch .rh-overlay .postcard-book > .town-actions { padding-right: 40px; } /* its Resume button, clear of Close */
+/* A golf round: Social sits below the small map upright, clear of the last shot's figures, and above the prompt sideways. */
+@media (max-width: 620px) { body.touch .nh.nh-golf { --nh-top: 198px; left: auto; right: calc(12px + var(--safe-r)); align-items: flex-end; } }
+@media (max-height: 470px) { body.touch .prompt { top: calc(62px + var(--safe-t)); } }
+body.touch .rh-speed { white-space: nowrap; }
+body.touch .overlay .toggle { min-height: 44px; }
+body.touch .overlay .toggle input { width: 26px; height: 26px; accent-color: var(--action); }

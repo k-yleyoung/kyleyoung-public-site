@@ -153,3 +153,10 @@ test('labels say what a button does now', () => {
   t.setCombat({ show: true, guns: true });
   assert.deepEqual(Object.keys(t.buttons).filter((n) => !t.buttons[n].hidden), ['interact']);
 });
+
+test('a touch that began on a control never clicks the menu that opened under it', () => {
+  const t = make();
+  const e = new Event('touchend', { cancelable: true });
+  t.box.dispatchEvent(e);
+  assert.equal(e.defaultPrevented, true);
+});

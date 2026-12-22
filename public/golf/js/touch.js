@@ -216,6 +216,9 @@ export class TouchControls {
     });
     this.pauseBtn.addEventListener('click', (e) => { if (e.detail === 0) this.pressed.add('pause'); });
     this.box.append(this.base, pad, this.combat, this.pauseBtn);
+    // A press can open a menu before the finger lifts. The browser would then click whatever the menu put
+    // under the finger, so a touch that began on a control never becomes a click.
+    this.box.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     root.append(this.box);
     this.bindStick();
     this.bindPedals();
