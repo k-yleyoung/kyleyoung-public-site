@@ -14,7 +14,7 @@ import { MAT_ROAD_GLSL } from './mat-road.js';
 import { roadRed, roadTone } from './road-tones.js';
 import { PAVING, paveVec } from './paving-colours.js';
 import { roadDefaults } from './streetkit.js';
-import { SURFACE } from './config.js';
+import { SURFACE, discard } from './config.js';
 import { MAT_WET_GLSL, matWetUniforms } from './mat-wet.js';
 import { MAT_LIGHTS_GLSL, matCollectLights, matLightUniforms } from './mat-lights.js';
 
@@ -112,9 +112,27 @@ function onRibbon(pts, half, x, z) {
   return best;
 }
 
+/** One kind of number for every vertex. A plain list of this length is copied dozens of times while it grows. */
+class Column {
+  constructor(Type, size) { this.size = size; this.length = 0; this.values = new Type(size << 17); }
+  push(a, b, c, d) {
+    const at = this.length;
+    if (at + 4 > this.values.length) {
+      const { values } = this;
+      this.values = new values.constructor(2 * values.length);
+      this.values.set(values);
+      discard(values);
+    }
+    const { values } = this;
+    values[at] = a; values[at + 1] = b; values[at + 2] = c;
+    if (this.size === 4) values[at + 3] = d;
+    this.length = at + this.size;
+  }
+}
+
 function buildRoadChunks(group, cells, material, attributes) {
   const remap = new Int32Array(attributes.position[0].length / 3).fill(-1);
-  for (const [key, { near, far }] of cells) {
+  for (const { key, near, far } of cells.values()) {
     const vertices = [], indices = near.concat(far);
     for (let i = 0; i < indices.length; i++) {
       const source = indices[i];
@@ -126,9 +144,9 @@ function buildRoadChunks(group, cells, material, attributes) {
     }
     const geometry = new THREE.BufferGeometry();
     for (const [name, [source, size, Type = Float32Array]] of Object.entries(attributes)) {
-      const values = new Type(vertices.length * size);
+      const values = new Type(vertices.length * size), from = source.values;
       for (let i = 0; i < vertices.length; i++) {
-        for (let j = 0; j < size; j++) values[i * size + j] = source[vertices[i] * size + j];
+        for (let j = 0; j < size; j++) values[i * size + j] = from[vertices[i] * size + j];
       }
       geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
@@ -143,6 +161,8 @@ function buildRoadChunks(group, cells, material, attributes) {
     group.add(mesh);
     for (const source of vertices) remap[source] = -1;
   }
+  discard(remap);
+  for (const [column] of Object.values(attributes)) discard(column.values);
 }
 
 const SURFACES = { asphalt: 0, concrete: 1, gravel: 2, brick: 5 };
@@ -243,16 +263,15 @@ export function buildRoads(world, tex) {
     if (width === 0 || deckJoins.has(j)) return 0;
     return style === 3 || junctionRoads.get(j).length >= 3 || signals.has(j) ? width / 2 : 0;
   };
-  const pos = [];
-  const uv = [];
-  const style = [];
-  const joinSurface = [];
+  // Where the vertices are in double precision: the far index weighs them against each other.
+  const pos = new Column(Float64Array, 3), uv = new Column(Float32Array, 4), style = new Column(Float32Array, 4), joinSurface = new Column(Uint8Array, 4);
   const cells = new Map();
   const cellAt = (x, z) => {
     const col = Math.floor((x - bounds.minX) / DRAW_CELL), row = Math.floor((z - bounds.minZ) / DRAW_CELL);
-    const key = `${col},${row}`;
-    if (!cells.has(key)) cells.set(key, { near: [], far: [] });
-    return cells.get(key);
+    const number = row * 4096 + col;
+    let cell = cells.get(number);
+    if (!cell) cells.set(number, cell = { key: `${col},${row}`, near: [], far: [] });
+    return cell;
   };
   const lift = 0.07;
   const bays = world.course.parkingBays ?? [];
@@ -337,7 +356,7 @@ export function buildRoads(world, tex) {
         }
       }
     });
-    farRibbon(pos, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
+    farRibbon(pos.values, base, pts.length, ACROSS.length, i => cellAt((pts[i][0] + pts[i - 1][0]) / 2, (pts[i][1] + pts[i - 1][1]) / 2).far);
   }
   for (const [{ a, b, width = 0.134 }, { road, pts, half, stone, concreteEdge, phase, length, clearStart, clearEnd }] of lined) {
     const span = Math.hypot(b[0] - a[0], b[1] - a[1]), steps = Math.max(1, Math.ceil(span / 1.25)), base = pos.length / 3;
@@ -401,7 +420,7 @@ export function buildRoads(world, tex) {
       }
       // The same winding as the near stripes: its two columns run the other way.
       const start = far.length;
-      farRibbon(pos, base, segments + 1, 2, () => far);
+      farRibbon(pos.values, base, segments + 1, 2, () => far);
       for (let i = start; i < far.length; i += 3) [far[i + 1], far[i + 2]] = [far[i + 2], far[i + 1]];
     };
     for (const { west, east, crossings, stops } of washington) {
@@ -725,9 +744,7 @@ export function buildRoads(world, tex) {
   group.matrixAutoUpdate = false;
   buildRoadChunks(group, cells, material, {
     position: [pos, 3], aRoad: [uv, 4], aStyle: [style, 4], aJoinSurface: [joinSurface, 4, Uint8Array],
-  });
-  // The chunks have their own copies, and update() below would keep these for as long as the city stands (45 MB).
-  pos.length = uv.length = style.length = joinSurface.length = 0;
+  }); // gives the columns back: the chunks have their own copies
   cells.clear();
   // Rain ripples share one clock with the ground and paving materials.
   // Night reflections read the lamps nearest the camera from the scene, once per frame.

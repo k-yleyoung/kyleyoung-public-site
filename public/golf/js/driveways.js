@@ -125,10 +125,15 @@ function openKerbs(course, keyOf, streetItems) {
   const rows = (course.features?.surveyedPavement ?? []).filter(row => row.driveable && row.source === 'paving-survey');
   if (!rows.length) return;
   const lots = new Map();
+  const box = poly => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    return [[x0, z0], [x1, z1]];
+  };
   const put = (grid, poly, value) => {
-    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]);
-    for (let i = Math.floor((Math.min(...xs) - 1) / CELL); i <= Math.floor((Math.max(...xs) + 1) / CELL); i++) {
-      for (let j = Math.floor((Math.min(...zs) - 1) / CELL); j <= Math.floor((Math.max(...zs) + 1) / CELL); j++) {
+    const [[x0, z0], [x1, z1]] = box(poly);
+    for (let i = Math.floor((x0 - 1) / CELL); i <= Math.floor((x1 + 1) / CELL); i++) {
+      for (let j = Math.floor((z0 - 1) / CELL); j <= Math.floor((z1 + 1) / CELL); j++) {
         const key = i * 100003 + j;
         if (!grid.has(key)) grid.set(key, []);
         grid.get(key).push(value);
@@ -164,10 +169,14 @@ function openKerbs(course, keyOf, streetItems) {
     }));
   }
   if (!kerbed.size) return;
-  const drives = new Map();
+  const drives = new Map(), lanes = new Map();
+  for (const row of kerbed) put(lanes, row.poly, row);
   for (const building of course.buildings ?? []) {
     for (const [type, spec, minWidth] of buildingPavements(building)) {
-      if (type !== 'driveway') continue;
+      if (type !== 'driveway' || !spec.path?.length || !Array.isArray(spec.widths)) continue;
+      // Only the drives beside such a lane matter, one in a few dozen.
+      const [low, high] = box(spec.path);
+      if (!near(lanes, low, high, 1 + Math.max(...spec.widths) / 2).length) continue;
       const stations = pavementStations(spec, minWidth);
       if (!stations.length) continue;
       const edge = side => stations.map(p => [p.x + side * p.nx * p.width / 2, p.z + side * p.nz * p.width / 2]);
