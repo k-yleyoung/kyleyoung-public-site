@@ -23,6 +23,7 @@ import { planStreets, buildStreetItems } from './streetkit.js';
 import { groundNormals, sunDirection } from './terrain.js';
 import { createOutdoorWeather } from './outdoor-weather.js';
 import { golfSurfaceData } from './surface-material.js';
+import { SurfaceTiles } from './surface-tiles.js';
 import { applyWeatherLight, weatherSurfaceLight, weatherUniforms } from './weather-light.js';
 import { StreetLights } from './street-lights.js';
 import { FarLamps } from './far-lamps.js';
@@ -461,6 +462,10 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
   }
   // Memory to give back in frames that have nothing to build, a millisecond at a time.
   const quietWork = [readPhoto];
+  if (world.surface instanceof Uint8Array && course.surface) {
+    world.surface = new SurfaceTiles(world.surface, course.surface.w, course.surface.h);
+    quietWork.push((until) => world.surface.pack(until));
+  }
   // Only the close building draw samples the block. Low quality and
   // distant tiles keep the original analytic sky without a texture cost.
   const reflected = td >= 1.5 ? streetReflections(world, b => optsFor(b, 'near').style) : null;
