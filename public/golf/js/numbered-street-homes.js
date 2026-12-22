@@ -289,9 +289,11 @@ export function numberedStreetHomes(block) {
     }],
     [360257160,[1204,1218,1220],{
       style:{...cottage('#9ca694','#557666'),roofMaterial:'metal'},
-      add:[sash(.182,1.17),door(.668,cream),lamp(.758),sash(.892,.94),drain(.955),
-        porch(.146,.844,2.55,'shed',4,{screen:[.058,.639],postWidth:.142,roofRise:.6,railing:[.035,.526]})],
-      planting:[bush(.044,2.62,2.12),bush(.19,2.16,1.98,'#576b39',2.81),bush(.941,2.06,1.45)],
+      add:[sash(.1,1.0), { ...sash(.43,1.9), shutters:'#e9e7de' }, { ...sash(.6,1.0,null,3.15,1.15), gable:true, shutters:'#e9e7de' }, door(.8,'#8a5138'), lamp(.87), sash(.93,.8),
+        porch(.7,.995,1.7,'gable',2,{postWidth:.22,roofRise:1.0,gableSiding:true}), sash(.3,.9,null,.8,1.2,'left'), sash(.7,.9,null,.8,1.2,'left'), sash(.3,1,null,.8,1.2,'right'), sash(.65,1,null,.8,1.2,'right'),
+        { kind: 'awning', roofColour: '#557666', roofMaterial: 'metal', trim: '#e9e7de', poly: [[-229.52, 2314.08], [-226.72, 2314.02], [-226.5, 2325.62], [-229.3, 2325.67]],
+        plane: { origin: [-228.01, 2319.85], elevation: 231.04, gradient: [-0.357, 0.007] }, supports: [[-226.92, 2314.22], [-226.85, 2317.92], [-226.77, 2321.62], [-226.7, 2325.42]] }],
+      planting:[bush(.044,2.62,2.12),bush(.19,2.16,1.98,'#576b39',2.81),bush(.941,2.06,1.45)], fit: { parts: sections(1.5512, 228.09, [-235.06, 2319.99, 11.3, 11.8, 2.4, 5.3, 'gable', 'd', { eaves: [2.4, 3.5], ridgeAt: [-233.81, 2319.76] }]), roofOutline: [[-241.23, 2313.71], [-229.48, 2313.47], [-229.24, 2326.17], [-240.98, 2326.4]] }, outline: [[-240.73, 2314.0], [-229.53, 2313.78], [-229.3, 2325.67], [-240.49, 2325.89]],
     }],
   ]);
   block('1st Street',[-207.39,2339.78],[

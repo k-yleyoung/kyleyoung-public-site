@@ -172,15 +172,13 @@ block('Samuel Street',[-204.69,2691.02],[
 block('Samuel Street',[-205.69,2742.87],[
   [555716379,[1643,1648],{
     style:cottage('#e6e7de','#979185'),
-    fit:{floor:231.28,foundation:{colour:'#88877c',height:.58},parts:[
-      {c:[-225.4,2758.73],angle:1.549,w:14.7,d:7.22,eave:2.96,ridge:5.07,datum:230.837,type:'gable',ridgeDir:1.549},
-    ]},
+    fit:{floor:231.28,foundation:{colour:'#88877c',height:.58},parts:sections(-0.0098, 231.28, [-220.1, 2758.69, 7.4, 4.6, 2.7, 4.7], [-226.5, 2758.7, 6.5, 12.6, 2.4, 4.45, 'gable', 'd'])},
     add:[sash(.192,.94),door(.504,'#615443'),lamp(.399),sash(.805,.9),drain(.047),
-      {...sash(.5,.76,null,3.02,.84),gable:true},
       porch(.117,.903,2.12,'shed',4,{postWidth:.078,postColour:'#554833',railPattern:'open',railing:[.55,1],
-        chairs:[{at:.741,out:1.36,angle:.2}]}),slider('right',.211,1.13,null,1.14,.8),sash(.632,.82,null,.78,1.16,'right')],
+        chairs:[{at:.741,out:1.36,angle:.2}]}),sash(.17,.85,null,.85,1.2,'right'),slider('right',.44,1.13,null,1.14,.8),sash(.7,.7,null,.95,1.05,'right'),sash(.3,.8,null,.85,1.2,'left'),sash(.8,.85,null,.85,1.2,'left')],
     entryWalk:walk([[-208.8,2758.55],[-213.6,2758.64],[-215.88,2758.66]]),
     driveway:drive([[-209.23,2750.75],[-218.39,2750.86],[-234.14,2751.32]],[4.1,3.08,2.95]),
+    outline: [[-217.96, 2762.17], [-218.13, 2754.97], [-222.43, 2755.01], [-222.43, 2755.51], [-232.83, 2755.61], [-232.76, 2762.11], [-222.36, 2762.01], [-222.36, 2762.21]],
   }],
 ]);
 

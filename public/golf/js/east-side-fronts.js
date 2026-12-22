@@ -164,9 +164,9 @@ survey('Herriman Street', [1363.12, 1979.32], [
     entryWalk: pavement([[1342.78, 1999.79], [1350.26, 1999.58], [1350.32, 2002.49]]),
   }],
   [528015455, [2940, 2941], {
-    style: siding('#abb49a', '#967e64'), fit: { ...base(.4), floor: 235.62 },
+    style: siding('#abb49a', '#967e64'), fit: { ...base(.4), floor: 235.62, parts: sections(-1.6584, 235.62, [1374.3, 2009.31, 13.8, 9.5, 3.25, 5, 'hip'], [1377.77, 2007.7, 6.6, 7.1, 3.25, 4.9, 'gable', 'd', { gableColour: '#56574f', gableMaterial: 'wood' }]) },
     add: [sash(.158, 1.04), sash(.33, 1.04), door(.543, white), lamp(.598), picture(.771, 2.3),
-      porch(.431, .942, 1.76, 'shed', 3, { roofRise: .58, postColour: cedar, postWidth: .11,
+      porch(.47, .98, 1.9, 'none', 0, {
         deckColour: '#a48467', colour: '#aa8a67', stepAt: .216 }), drain(.018), drain(.975),
       ...side('left', .31, .64), ...side('right', .23, .81), ...side('back', .3, .7)],
     planting: [bed(.223, 3.89, 1.27, 5, '#d3b079'), bed(.778, 4.11, 1.15, 5, '#d5cb83', 2.59)],

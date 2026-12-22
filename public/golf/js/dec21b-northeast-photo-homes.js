@@ -150,9 +150,10 @@ const homes = [
 
 const light = [
   // Red-brown brick under several steep brown roofs, cream lap in the gables, cream garage door at the left.
-  [7400347, seen('Litton Rd', [1302.93, -904.74], [3747, 3749, 1022], { ...brick('#8f5c4b', '#75685f', '#e8e4d6'), ...bare, wall2: { material: 'siding', colour: '#e4e0cf', where: 'gables' },
-    frontGable: true, chimney: 'siding', chimneySide: 'right', garage: attached('left', 1, '#e2dcc8', { wide: true }), porch: 'recessed' },
-    { extra: { h: 3.3 }, parts: [{ c: [1265.2, -909.1], w: 37.4, d: 28.4, angle: .99, datum: 239.83, eave: 3.3, ridge: 9.1, type: 'hip', ridgeDir: .99 }] })],
+  [7400347, seen('Litton Rd', [1302.93, -904.74], [3747, 3749, 1022], { ...brick('#8f5c4b', '#75685f', '#e8e4d6'), ...bare, 
+    frontGable: true, garage: { type: 'none' }, porch: 'none' },
+    { extra: { h: 3.3 }, parts: sections(1.0362, 240.36, [1263.22, -911.08, 32, 16.5, 3, 6.9, 'hip'], [1271.99, -918.25, 10.4, 9.7, 3.3, 7.7, 'gable', 'w', { gableMaterial: 'siding', gableColour: '#e4e0cf' }], [1258.51, -895.57, 10.1, 14.4, 3, 5.9, 'gable', 'd'], [1265.8, -907.5, 10, 19.3, 3, 5.9, 'gable', 'd'], [1278.87, -909.37, 8.6, 15.4, 3, 5.7, 'gable', 'd'], [1252.35, -899.59, 6.4, 5, 2.9, 4.3], [1279.22, -916.43, 7, 4.8, 2.9, 4.3, 'gable', 'w', { gableMaterial: 'siding', gableColour: '#e4e0cf' }], [1258.2, -917.58, 23, 6.8, 2.9, 4.6, 'hip']), add: [overhead(.168, 4.9, 2.2, 'front', '#e6e1d2'), overhead(.815, 4.9, 2.2, 'front', '#e6e1d2'), ...lights('front', [.42, .54], 1.2, .8, 1.4), ...lights('right', [.12, .3], 1, .9, 1.3), { ...sash(.48, 1.6, null, .5, 1.9, 'right'), panes: [2, 3] },
+      ...lights('right', [.62, .72], 1.1, 1.2, 1.4), boards('right', .4, .85, 0, 2.9, '#e4e0cf'), ...lights('left', [.3, .8], 1, .9, 1.3), ...lights('back', [.42, .6], 1.3, .9, 1.3), man(.66)] })],
   // ---- Hickory, 15th, 16th, Burnam
   // Long beige two-level house under a brown hip roof, white overhead door in a brick-piered garage end (0388, 0463).
   [148874433, { street: 'Hickory Drive', camera: [627.73, 450.98], views: [388, 463],
@@ -263,7 +264,7 @@ const light = [
   // Red brick under a long brown roof with a brick chimney, behind the oaks.
   [744, seen('Elmdale Rd', [397.04, 925.25], [2318, 2323], { ...brick('#7d4534', '#a08f7c'), ...bare, chimney: 'brick', chimneySide: 'centre', shrubs: 'row' })],
   // Weathered brown garage, white overhead door with cream trim.
-  [803, seen('Locust St', [239.42, 990.59], [2257], { wall: 'wood', wallColour: '#7b756a', roofColour: '#a38d7d', trim: '#ddd5b9', ...own('#dfe2dc') })],
+  [803, seen('Locust St', [239.42, 990.59], [2257], { wall: 'wood', wallColour: '#7b756a', roofColour: '#a38d7d', trim: '#ddd5b9', ...own('#dfe2dc') }, { parts: sections(0.0392, 235.83, [200.25, 980.12, 5.3, 6.7, 2.35, 3.6, 'hip', 'd']) })],
   // Beige lap-sided garage under a light hip roof, overhead door toward Elm.
   [796, seen('Elm St', [338.74, 955.26], [2310, 2253], { ...siding('#c7beb0', '#c9c4bc'), roof: 'hip', ...own('#f1f1ed') }, { roofType: 'hip', extra: { front: 1.57, fit: { features: [overhead(.5, 3.6, 2.1, 'front', '#f1f1ed')] } } })],
   // Taupe siding with steep gables, tall brick chimney beside a brick entry gable, a band of windows at the left end.

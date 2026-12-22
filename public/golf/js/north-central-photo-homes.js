@@ -97,9 +97,12 @@ ncSurvey('10th Street', [897.2, 1115.0], [
   // west half of that wall is behind the big walnut.
   [987212592, [2670, 2671], {
     style: { wall: 'brick', wallColour: '#e3e1d6', roofColour: '#77736d', trim: '#ecebe4', form: 'two-storey' },
-    fit: ncBase(.5, '#8f8a80', 'stone'),
-    add: [ncSash(.39, .95, null, 3.3, 1.4, 'right'), ncSash(.39, .95, null, .8, 1.55, 'right'),
-      ncDrain(.01, 'right'), ncDrain(.99, 'right')],
+    fit: { ...ncBase(.5, '#8f8a80', 'stone'), parts: sections(-0.0088, 244.21, [895.42, 1135.18, 6.1, 7.6, 5.5, 7.7, 'gable', 'd'], [894.85, 1139.19, 7.9, 5.8, 3.9, 6.4]) },
+    add: [ncSash(.69, .95, null, 3.5, 1.5), { ...ncSash(.69, 1.5, null, .8, 1.75), panes: [2, 2] }, ncDoor(.12, '#5a4a3c', .4), ncSash(.3, .9, null, .8, 1.5),
+      ncPorch(.01, .43, 1.9, 'shed', 3, { colour: '#8a7a62', roofColour: '#77736d', roofRise: .7, railing: true, balusterColour: '#8a7a62', deckColour: '#8d8878', stepAt: .15 }),
+      ncSash(.2, .9, null, 3.4, 1.4, 'right'), ncSash(.2, .9, null, .8, 1.6, 'right'), ncSash(.62, .9, null, 3.4, 1.4, 'right'), ncSash(.62, .9, null, .8, 1.6, 'right'),
+      ncSash(.3, .9, null, 3.4, 1.4, 'back'), ncDrain(.01, 'right'), ncDrain(.99, 'right')],
+    outline: [[891.99, 1143.16], [897.79, 1143.11], [897.75, 1138.21], [899.25, 1138.2], [899.19, 1132.1], [891.59, 1132.17], [891.65, 1138.27], [891.95, 1138.26]],
   }],
 ]);
 

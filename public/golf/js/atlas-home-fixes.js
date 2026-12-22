@@ -201,6 +201,14 @@ const REVISED = new Map([
   // Cream siding down to the drive round the garage; brick only under the bedrooms.
   [158, { views: [3375, 3380],
     add: [boards('front', 0, .47, -1.5, .3, '#ece3b7'), boards('left', 0, 1, -1.5, .3, '#ece3b7')] }],
+  // Two storeys under a shallow roof behind the entry shed and the garage wing (the main gable was drawn from a low eave to a steep peak).
+  [293, { views: [3889], fit: { wallEaves: 'split' },
+    outline: [[-733.3, -178.4], [-727.6, -178.4], [-727.6, -187], [-746.6, -187], [-746.6, -173.3], [-753.3, -173.3], [-753.3, -165.2], [-733.3, -165.2]],
+    parts: sections(0.0002, 229.83, [-741.7, -176.1, 21.8, 9.2, 5.7, 7.6, 'gable', 'w'], [-734.95, -182.7, 8.6, 14.7, 3, 5, 'gable', 'd'], [-748.7, -169.25, 8.1, 9.2, 2.9, 4.9, 'gable', 'd'], [-735.3, -171.8, 13.2, 4, 3.3, 4.4, 'shed', 'w', { eaves: [4.4, 3.3] }]),
+    keep: f => f.face !== 'front',
+    add: [...[.106, .192, .52].map(u => ({ ...sash(u, .95, null, .61, 1.25), frame: '#887b6b' })), kitDoor(.298, '#3d352d', .6), triple(.42, 1.62, .58, 1.29),
+      ...[.7, .8, .9].map(u => ({ ...sash(u, .82, null, 1.39, .83), frame: '#7d7265' })),
+      porch(.05, .55, 1.65, 'none', 4, { colour: '#716054', postWidth: .19, postColour: '#655247', stepAt: .48 })] }],
 ]);
 
 export function reviseHome(b) {

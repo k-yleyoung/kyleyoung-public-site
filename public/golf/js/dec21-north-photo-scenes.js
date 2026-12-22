@@ -654,15 +654,17 @@ r3Scene(4488, 'Easton Street', [598.88, 1776.94], [
   // between (drawn as a white Cape with dormers) (4488).
   [678331922, [4488], {
     style: r3Siding('#9aa9b8', '#7d7a76', '#f2f2ef'),
-    fit: r3Base(.5, '#8f8b84'),
-    add: [r3Grid(r3Sash(.16, 1.9, null, .9, 1.25), [4, 2]), r3Sash(.315, .7, null, .9, 1.45), r3Sash(.38, .9, null, 1.5, .6),
-      r3Sash(.435, .7, null, .9, 1.45), r3Sash(.505, .8, null, .9, 1.45), r3Sash(.595, 1.0, null, .9, 1.45),
-      { ...r3Door(.26, '#f2f2ef', .5), w: .9 }, { ...r3Door(.86, '#f2f2ef', .5), w: .9 },
-      { kind: 'dormer', face: 'front', u: .55, style: 'gable', w: 5.5, wallHeight: 1.6, windowPanes: [1, 2] },
-      r3Porch(0, .3, 2.4, 'shed', 3, { hipped: true, roofRise: .4, colour: '#f2f2ef', roofColour: '#7d7a76', railing: true,
-        balusterColour: '#f2f2ef', skirt: 'lattice', skirtColour: '#f2f2ef', deckColour: '#9b9892', stepAt: .05 }),
-      r3Porch(.73, 1, 2.4, 'shed', 3, { hipped: true, roofRise: .4, colour: '#f2f2ef', roofColour: '#7d7a76', railing: true,
-        balusterColour: '#f2f2ef', postShape: 'round', postWidth: .22, deckColour: '#9b9892' })],
+    fit: { ...r3Base(.5, '#8f8b84'), parts: sections(-0.0068, 233.42, [579.21, 1771.17, 8.6, 11.2, 3.45, 6.4], [579.18, 1767.52, 9.9, 11.2, 3.45, 6.4, 'hip'], [582, 1767.25, 5.8, 5.65, 3.45, 7.3, 'gable', 'd'], [576.27, 1765.54, 5.9, 5, 3.45, 6.1]), roofOutline: [[573.54, 1775.61], [573.45, 1762.51], [584.95, 1762.43], [585.04, 1775.53]] },
+    add: [r3Grid(r3Sash(.12, 1.9, null, .9, 1.25), [4, 2]), r3Sash(.29, .7, null, .9, 1.45), r3Sash(.395, .9, null, 1.5, .6),
+      r3Sash(.485, .7, null, .9, 1.45), r3Sash(.6, .8, null, .9, 1.45), r3Sash(.71, .7, null, .9, 1.45), r3Sash(.79, .9, null, .9, 1.45), r3Sash(.87, .7, null, .9, 1.45),
+      { ...r3Grid(r3Sash(.645, 1.5, null, 4.2, 1.4), [4, 2]), gable: true }, { kind: 'gable-vent', face: 'front', u: .645, y: 6.1, w: .35, h: .45, shape: 'rect' },
+      { ...r3Door(.3, '#f2f2ef', .5), face: 'right', w: .9 }, { ...r3Door(.8, '#f2f2ef', .5), face: 'left', w: .9 },
+      r3Sash(.12, 1.1, null, .9, 1.45, 'right'), r3Sash(.7, 1, null, .9, 1.45, 'right'), { ...r3Sash(.755, .9, null, 4.1, 1.1, 'right'), gable: true },
+      r3Porch(.62, 1, 1.9, 'shed', 3, { face: 'left', roofRise: .4, colour: '#f2f2ef', roofColour: '#7d7a76', railing: true,
+        balusterColour: '#f2f2ef', skirt: 'lattice', skirtColour: '#f2f2ef', deckColour: '#9b9892', stepAt: .5 }),
+      r3Porch(0, .55, 2.4, 'shed', 5, { face: 'right', hipped: true, roofRise: .5, colour: '#f2f2ef', roofColour: '#7d7a76', railing: true,
+        balusterColour: '#f2f2ef', postShape: 'round', postWidth: .22, deckColour: '#9b9892', stepAt: .3 })],
+    outline: [[574.03, 1775.1], [573.95, 1763.1], [584.25, 1763.03], [584.33, 1775.03]],
   }],
 ]);
 

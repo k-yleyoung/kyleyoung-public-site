@@ -219,7 +219,7 @@ cbSurvey('Clay Street', [629.71, 1838.52], [
       cbDoor(.2, '#efeee8', .5), cbSash(.42, .85, null, .85, 1.4), { ...cbSash(.66, 1.1, null, .85, 1.4), panes: [1, 1] },
       cbDormer([623.0, 1854.6], 2.6, 'gable', 'front', { windowPanes: [4, 1], windowWidth: 1.9 }),
       { ...cbSash(.35, .75, null, .85, 1.3, 'left'), gable: true },
-      { ...cbSash(.7, .75, null, .85, 1.3, 'left'), gable: true }, cbGableLight(.5, .6, 3.2, .9, 'left'),
+      { ...cbSash(.7, .75, null, .85, 1.3, 'left'), gable: true }, cbGableLight(.5, .6, 3.2, .9, 'left'), { ...cbSash(.5, 1.5, null, 3.25, 1.15, 'right'), panes: [2, 1], gable: true },
       { ...cbSash(.35, .75, null, .85, 1.3, 'right'), gable: true }, { ...cbSash(.7, .75, null, .85, 1.3, 'right'), gable: true }]
   }],
 ]);

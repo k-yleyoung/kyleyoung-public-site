@@ -787,12 +787,13 @@ wsSurvey('Mansur Street', [-171.63, 2042.39], [
   // left, and brown plywood over the door and the front window.
   [617479695, [682], {
     style: { ...wsSiding('#dcdbd3', '#5d5850'), porch: 'full' },
-    fit: wsBase('brick', '#8a4b3b', .5),
+    fit: { ...wsBase('brick', '#8a4b3b', .5), roofOutline: [[-188.17, 2043.62], [-201.07, 2043.16], [-201.25, 2049.66], [-188.45, 2050.12]] },
     add: [{ kind: 'porch', face: 'front', roof: 'main', depth: 2.0, u0: 0, u1: 1, columns: 4, surveyedSupports: true,
         postWidth: .25, postColour: wsWhite, colour: wsWhite, deckColour: '#b9b5ab', railing: [.4, .97], solidRail: true,
         postBase: { colour: '#8a4b3b', material: 'brick', width: .42, height: .75 }, stepAt: .2 },
       { ...wsDoor(.34, '#8b6c50', 1.7), glazedPanel: undefined },
       wsCladding(.58, .74, 'wood', '#8f6d4c', 2.1, 1.0)],
+    outline: [[-190.27, 2043.53], [-201.07, 2043.16], [-201.25, 2049.66], [-190.5, 2050.05]],
   }],
   // White vinyl side-gabled house under charcoal shingles on a black-painted
   // foundation, its front-gabled wing to the street at the south end with a
