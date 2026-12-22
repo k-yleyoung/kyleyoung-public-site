@@ -2205,14 +2205,18 @@ export class Peds {
   }
 
   _updateDown(p, h) {
+    if (!p._body) {
+      // Knocked down without being thrown: the body goes the way of the blow. Without one, they were lying there already.
+      const lying = !(p._vx || p._vz);
+      this._launch(p, p._vx, 0, p._vz);
+      if (lying) p._body.knockT = 9;
+    }
     const b = p._body;
-    if (b) {
-      this._fly(p, b, h);
-      // Nobody starts getting up while still airborne or sliding.
-      if (!b.onGround || b.vx || b.vz) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
-    } else this._slide(p, h);
+    this._fly(p, b, h);
+    // Nobody starts getting up while still airborne or sliding.
+    if (!b.onGround || b.vx || b.vz) p.downFor = Math.max(p.downFor, GET_UP + 0.6);
     p.downFor = Math.max(0, p.downFor - h);
-    if (b && !p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
+    if (!p._hard) b.rise = clamp(1 - p.downFor / GET_UP, 0, 1);
     if (p.downFor > 0) return;
     if (p._hard && (p._overtime ?? 0) < BODY_OVERTIME && inSight(this._ctx.players, p.x, p.z, BODY_SEEN)) {
       p._overtime = (p._overtime ?? 0) + 1;
@@ -2228,6 +2232,7 @@ export class Peds {
 
   /** A thrown body: gravity, a scrub and a bounce at each hard contact, then a slide to rest. Walls stop it. */
   _fly(p, b, h) {
+    b.knockT += h;
     for (let left = h; left > 1e-6;) {
       const k = Math.min(BODY_STEP, left);
       left -= k;
@@ -2266,7 +2271,7 @@ export class Peds {
   _launch(p, vx, vy, vz) {
     const b = p._body ??= {
       knocked: true, x: p.x, y: finite(p.y) ? p.y : this.world?.heightAt(p.x, p.z) ?? 0, z: p.z, vx: 0, vy: 0, vz: 0,
-      onGround: true, air: 0, impact: 0, rise: 0, recover: 0, recoverFor: 0, rolling: false, swimming: false,
+      onGround: true, air: 0, impact: 0, rise: 0, knockT: 0, sweep: 1, recover: 0, recoverFor: 0, rolling: false, swimming: false,
       heading: p.heading, knockFront: false, knockSpeed: 0,
     };
     const hs = hypot(vx, vz);
@@ -2274,6 +2279,8 @@ export class Peds {
     b.vy = vy;
     b.vz = vz;
     b.onGround = !(vy > 0);
+    b.sweep = vy > 0 ? 1 : -0.9; // struck by something, the feet go first; otherwise the knees give way (tumble.js)
+    b.knockT = 0;
     b.air = 0;
     b.rise = 0;
     b.knockSpeed = hypot(hs, Math.max(0, vy));

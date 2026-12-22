@@ -3042,7 +3042,7 @@ export class Roam {
       const portrait = inside.portrait && inside.layout.seasons;
       const held = !this.loadout.holstered && this.loadout.weapon !== 'fist' && !a.swimming && !portrait && !inside.night?.dancing ? this.loadout.weapon : null;
       const stride = ip.add({ ...this.wardrobe, id: 'local-avatar', ringPose: this.arms ? this.arms.ringPose(this.phone?.ringPose) : this.phone?.ringPose, hidden: this.cam.hideAvatar, x: a.x, y: a.swimming ? a.waterLevel ?? a.y : a.y,
-        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
+        z: a.z, heading: a.heading, anim: a.anim, t: this.time, look, floorAt: inside.env.floorAt, blocked: inside.env.blocked, skate: inside.rink?.playerPose(), body: a, hurt: this.hitEffects?.hurtOf(this.player),
         weapon: held, finish: held ? edition(this.collection.selected[held])[2] : null, pitch: this.combatFx?.gunKick ?? 0,
         reloadProgress: held ? cmb.reloadProgress(this.loadout) : 0, gun: held ? this.arms?.gunState() : null,
         guard: !held && this.loadout.weapon === 'fist' ? this.guardWeight() : 0, leftHand: this.leftHand, aiming: this.aiming,
@@ -3094,7 +3094,7 @@ export class Roam {
         punch: p.mode === 'foot' && !drawn ? (this.time - this.punchAt) / PUNCH_SECONDS : 1, blow: this.arms?.lastBlow?.name,
         y: p.mode === 'swim' ? a.waterLevel ?? a.y : a.y, z: a.z, heading: a.heading,
         anim: p.mode === 'down' ? (this.busted ? this.chase?.arrestAnim() ?? 'idle' : 'down') : a.anim,
-        floorAt: p.mode === 'foot' || p.mode === 'down' ? (this.footEnv ?? this.env).floorAt : null,
+        floorAt: p.mode === 'foot' || p.mode === 'down' ? (this.footEnv ?? this.env).floorAt : null, blocked: (this.footEnv ?? this.env).blocked,
         vx: this.hurtMotion?.vx, vz: this.hurtMotion?.vz, staticPose: this.reducedMotion?.matches, body: a,
         hit: gunplay.hitFor(this.pedHits, 'local-avatar', this.time), hurt: this.hitEffects?.hurtOf(this.player),
         t: this.time, look, weapon: drawn, finish: drawn ? edition(this.collection.selected[drawn])[2] : null, reloadProgress, gun: drawn ? this.arms?.gunState() : null,
@@ -3134,7 +3134,7 @@ export class Roam {
         const d2 = (q.x - fx) * (q.x - fx) + (q.z - fz) * (q.z - fz);
         const thanks = !air && !people.still && d2 < 36*36 && courtesy.sample(q, this.systems.peds._ww);
         people.add({ id: q.id, civilian: true, thanks, glance: thanks?.glance ?? q.glance, greeting: Math.max(q.greeting || 0, this.neighbor.weight(q)), x: q.x, y: (Number.isFinite(q.y) ? q.y : this.world.heightAt(q.x, q.z)) + lift, z: q.z, heading: q.heading,
-          vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, // body: thrown (human-body.js)
+          vx: q._vx, vz: q._vz, rise: !q._hard && q.state === 'down' ? 1 - q.downFor / .94 : 0, body: q._body, blocked: this.env.blocked, // body: thrown (human-body.js)
           stagger: 1 - q._timer / STAGGER_SECONDS, floorAt: !air && (q.state === 'down' || (q.state === 'walk' && d2 < 100)) ? this.env.floorAt : null,
           staticPose: d2 > 2025, chatRemaining: q._timer,
           anim: pedestrianAnimation(q), t: this.time + q.id * 0.37, look: pedestrianLook(q), hit: gunplay.hitFor(this.pedHits, q.id, this.time), hurt: this.hitEffects?.hurtOf(q) });

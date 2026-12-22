@@ -61,6 +61,7 @@ const FEEL = Object.freeze({
   brake: 32, plant: 42, grip: 62, turn: 16, turnRun: 13, // m/s2 stopping, reversing and curving; rad/s
   leap: 6.3, rise: 17, drop: 22, // m/s off the ground and m/s2 up and down: 1.15 m high, 0.7 s in the air
   ask: 0.15, edge: 0.1, // s a jump pressed too early waits for the ground, and too late still counts after an edge
+  flat: 11.8, flatRoll: 14, // m/s: a landing harder than this (7 m; 10 m rolling out of it) ends on the ground
   crouchWalk: 1.5, crouchRun: 2.9, crouchTime: 0.16,
   slideFrom: 7, slide: 9.8, slideDrag: 8.5, slideEnd: 3.4, slideTime: 0.85, slideTurn: 1.7,
   dodge: 7.8, dodgeEnd: 3.4, dodgeTime: 0.48, dodgeWait: 0.25,
@@ -115,6 +116,8 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  * @property {boolean} knockFront it was facing the blow (it tumbles forward; otherwise backward). While
  *   knocked, heading is the way the body squares up to the push
  * @property {number} knockHeading the heading held while knocked
+ * @property {number} sweep how the throw turns the body (tumble.js): 1 the feet go first, below 0 the head does
+ * @property {number} drop the downward speed it still has on hitting the ground, m/s
  * @property {number} restT seconds lying still after a knock
  * @property {number} rise 0..1 progress getting back up
  * @property {number} crouch 0 standing .. 1 crouched; `crouched` is what the player chose
@@ -138,7 +141,7 @@ export function newAvatar([x, z], heading = 0, env, elevation) {
     x, y: 0, z, vx: 0, vy: 0, vz: 0, heading, onGround: true, swimming: false, sliding: false,
     anim: 'idle', air: 0, impact: 0, waterLevel: null, stuck: false,
     landing: 0, recover: 0, recoverFor: 0, rolling: false,
-    knocked: false, knockT: 0, knockSpeed: 0, knockX: 0, knockZ: 0, knockFront: false, knockHeading: 0, restT: 0, rise: 0,
+    knocked: false, knockT: 0, knockSpeed: 0, knockX: 0, knockZ: 0, knockFront: false, knockHeading: 0, sweep: 1, drop: 0, restT: 0, rise: 0,
     jumpAsk: 0, edge: 0, leapY: null, leapExtra: 0, crouched: false, crouch: 0, slide: null, dodge: null, dodgeWait: 0, climb: null, cover: null,
   };
   if (env) {
@@ -564,8 +567,17 @@ function land(a, impact) {
   a.recoverFor = a.recover;
 }
 
+/** Come down too hard to stay standing: the legs give way and the body goes on over them. */
+function crumple(a) {
+  const { impact, heading } = a;
+  knockAvatar(a, [0.5 * a.vx + 0.9 * Math.sin(heading), 0, 0.5 * a.vz - 0.9 * Math.cos(heading)]);
+  a.sweep = -0.8;
+  a.drop = 0.7 * impact;
+  a.knockSpeed = 0.4 * impact;
+}
+
 /** A thrown body: ballistic in the air, bouncing and sliding along the floor, then lying, then getting up. */
-function knockStep(a, env, h) {
+function knockStep(a, env, h, eager = false) {
   a.knockT += h;
   if (Number.isFinite(a.knockHeading)) a.heading = a.knockHeading; // a body on the ground does not turn to aim
   let floor = env.floorAt(a.x, a.z, a.y);
@@ -613,8 +625,9 @@ function knockStep(a, env, h) {
   }
   if (hypot(a.vx, a.vz) > 0.05) return;
   a.restT += h;
-  if (a.restT < 0.6 + 0.5 * Math.min(1, a.knockSpeed / 12)) return;
-  a.rise = Math.min(1, a.rise + h / GET_UP);
+  // Lies still a moment; the player's own push on the controls gets it going sooner.
+  if (a.rise === 0 && a.restT < (eager ? 0.3 : 0.6 + 0.5 * Math.min(1, a.knockSpeed / 12))) return;
+  a.rise = Math.min(1, a.rise + h / (eager ? 0.95 : GET_UP));
   if (a.rise >= 1) {
     a.knocked = false;
     a.vx = a.vz = 0;
@@ -639,6 +652,8 @@ export function knockAvatar(a, [vx, vy, vz]) {
     return a;
   }
   a.knocked = true;
+  a.sweep = 1;
+  a.drop = 0;
   a.slide = a.dodge = a.leapY = a.climb = a.cover = null;
   a.crouched = false;
   a.crouch = a.leapExtra = 0;
@@ -771,7 +786,7 @@ function substep(a, input, env, h) {
   }
   pushOut(a, env);
   if (a.knocked && !a.swimming) {
-    knockStep(a, env, h);
+    knockStep(a, env, h, !!input?.assist && (a.jumpAsk > 0 || !!input.jump || hypot(input.move?.[0] ?? 0, input.move?.[1] ?? 0) > 0.3));
     return;
   }
   a.knocked = false;
@@ -979,6 +994,7 @@ function substep(a, input, env, h) {
       a.vy = 0;
       a.onGround = true;
       land(a, a.impact);
+      if (assist && a.impact > (a.rolling ? FEEL.flatRoll : FEEL.flat)) crumple(a);
     }
   }
   if (a.y < floor) {
