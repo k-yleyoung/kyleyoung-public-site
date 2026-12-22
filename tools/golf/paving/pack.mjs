@@ -8,7 +8,7 @@ import { trimLot, trimLane, fewer } from './trim.mjs';
 import { ADD, DROP, KEEP } from './hand.mjs';
 import { gravelled as gravel, settled, shadeA, shadeC } from './finish.mjs';
 const dropped = poly => DROP.some(([x, z]) => inside(x, z, poly));
-const Q = JSON.parse(readFileSync(`${W}/strips.json`)), lots = JSON.parse(readFileSync(`${W}/keep.json`)), roof = new Set(JSON.parse(readFileSync(`${W}/rooftrees.json`)).map(String));
+const Q = JSON.parse(readFileSync(`${W}/strips.json`)), lots = JSON.parse(readFileSync(`${W}/tidy.json`)), roof = new Set(JSON.parse(readFileSync(`${W}/rooftrees.json`)).map(String));
 const tg = new Map(), tk = (x, z) => Math.floor(x / 8) * 100003 + Math.floor(z / 8); for (let i = 0; i < M.trees.length; i += 5) { const p = [M.trees[i], M.trees[i + 1]]; if (roof.has(String(p))) continue; const k = tk(...p); if (!tg.has(k)) tg.set(k, []); tg.get(k).push(p); }
 const { streetEdge } = await import(new URL('drive-direction.js', js)), edge = streetEdge(M.roads);
 /** A drive leads away from its street: what runs along the verge is a sidewalk. */

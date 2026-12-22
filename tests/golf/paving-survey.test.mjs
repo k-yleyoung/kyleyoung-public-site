@@ -49,6 +49,16 @@ test('each kind of row decodes to paving with a finish', () => {
   const lane = decodePaving(`ka2${encodeLine([[0, 0], [20, 0]])} ${encodeLine([[0, 4], [20, 4]])} -`);
   assert.deepEqual([lane.side, area(lane.poly)], [-1, 80]);
   assert.equal(area(stripPolygon([[0, 0], [10, 0]], [2, 2])), 20);
+  const walk = [[0, 0], [10, 0]];
+  assert.ok(Math.abs(area(decodePaving(`sc1${encodeLine(walk)} ${encodeInts([12])}`).poly) - 12) < 1e-9, 'a sidewalk as wide as measured');
+  assert.ok(Math.abs(area(decodePaving(`sc1${encodeLine(walk)}`).poly) - 13.5) < 1e-9, 'or the usual width');
+});
+
+test('a forecourt 23 m wide and a lane 70 m long are drives; nothing much larger is', () => {
+  const stations = (length, width) => pavementStations({ path: [[0, 0], [0, length / 2], [0, length]], widths: [width, width, width], material: 'gravel' }, 1.6).length;
+  assert.ok(stations(40, 22.6) && stations(70, 5) && stations(12, 6));
+  assert.equal(stations(40, 25), 0);
+  assert.equal(stations(90, 5), 0);
 });
 
 test('every row of the table is a sound shape', () => {
@@ -125,6 +135,30 @@ test('no kerb stands across the mouth of a traced lot', async () => {
     }
   }
   assert.deepEqual(across.slice(0, 4), [], `${across.length} kerbs across lots`);
+});
+
+test('no street has a sidewalk only because the road map says so', async () => {
+  const w = await world(), items = planStreets(w, (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`), slabs = [...items.values()].flat().filter(item => item.type === 'sidewalk');
+  const tagged = w.course.roads.filter(road => road.bareSides), beside = [];
+  assert.ok(tagged.length > 100, `${tagged.length} streets`);
+  assert.ok(slabs.length > 1500, `the photo surveys keep theirs: ${slabs.length}`);
+  let ground = 0, path = 0;
+  for (const road of tagged) {
+    assert.ok(road.bareSides.every(side => !road.sidewalkSurvey?.[side]), 'a surveyed walk stays');
+    for (const side of road.bareSides) for (let i = 1; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az), off = (road.width / 2 + 1.05) * (side === 'left' ? -1 : 1);
+      for (let t = 2; t < l - 2; t += 4) {
+        const x = ax + (bx - ax) * t / l - (bz - az) / l * off, z = az + (bz - az) * t / l + (bx - ax) / l * off;
+        ground++;
+        if (w.streetSurfaceAt(x, z) === SURFACE.PATH && !w.course.features.surveyedPavement.some(row => (row.driveable || row.traction) && inside(x, z, row))) path++;
+        beside.push([x, z]);
+      }
+    }
+  }
+  // Drives, front walks, surveyed walks and golf paths still cross the verge.
+  assert.ok(path / ground < .12, `${path} of ${ground} points beside the kerb are still path`);
+  const cells = new Set(beside.map(([x, z]) => `${Math.round(x / 2)},${Math.round(z / 2)}`)), left = slabs.filter(({ x, z }) => cells.has(`${Math.round(x / 2)},${Math.round(z / 2)}`));
+  assert.ok(left.length < 40, `${left.length} slabs left beside the kerb, one at ${left[0]?.x},${left[0]?.z}`);
 });
 
 test('a traced front walk climbs a bank in level concrete steps', () => {

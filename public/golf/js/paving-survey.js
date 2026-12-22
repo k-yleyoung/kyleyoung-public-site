@@ -4,6 +4,9 @@
 import { PAVING_ROWS, PAVING_TREES } from './paving-survey-data.js';
 import { clearPaving, stripPolygon } from './paving-clear.js';
 import { inside } from './kerb-parking.js';
+import { surveyedSidewalk } from './sidewalk-survey.js';
+import { SURFACE } from './config.js';
+import { washingtonCrosswalks } from './washington-crossings.js';
 
 export { stripPolygon };
 
@@ -60,12 +63,12 @@ const LIFT = { gravel: 0.042, asphalt: 0.047, concrete: 0.056 };
 const finish = (letter, shade) => ({ material: FINISH[letter].material, colour: FINISH[letter].colours[shade] });
 
 
-const SIDEWALK_WIDTH = 1.35;
+const SIDEWALK_WIDTH = 1.35; // where the aerial is too dark to measure one
 
 /**
  * One data row. The first letter is the kind, then the finish letter and shade digit, then fields split by spaces:
  * `l` lot (outer ring, then any holes), `k` parking lane (road-side line, kerb-side line, road side ±), `s` sidewalk
- * (centre line), `d` drive and `w` front walk (centre line from the street, widths, building id if it has one owner).
+ * (centre line, width), `d` drive and `w` front walk (centre line from the street, widths, building id if it has one owner).
  * `D` and `W` are likely ones for houses that no picture shows.
  */
 export function decodePaving(row) {
@@ -76,7 +79,7 @@ export function decodePaving(row) {
     const inner = decodeLine(fields[0]), outer = decodeLine(fields[1]);
     return { ...base, inner, outer, side: fields[2] === '-' ? -1 : 1, poly: [...inner, ...outer.slice().reverse()] };
   }
-  if (kind === 's') { const path = decodeLine(fields[0]); return { ...base, path, poly: stripPolygon(path, path.map(() => SIDEWALK_WIDTH)) }; }
+  if (kind === 's') { const path = decodeLine(fields[0]), width = fields[1] ? decodeInts(fields[1])[0] / 10 : SIDEWALK_WIDTH; return { ...base, path, poly: stripPolygon(path, path.map(() => width)) }; }
   const path = decodeLine(fields[0]), widths = decodeInts(fields[1]).map(w => w / 10);
   return { ...base, path, widths, id: fields[2] ? decodeInts(fields[2])[0] : null, likely: kind === 'D' || kind === 'W' };
 }
@@ -94,6 +97,7 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const course = world.course;
   if (!course.outerEastAtlas) return; // the full town only
   clearRoofEdges(world);
+  clearKerbsideWalks(world);
   const pavement = [], owned = new Map(), strips = [];
   for (const row of rows) {
     const { kind, material, colour } = row;
@@ -132,6 +136,44 @@ export function applyPavingSurvey(world, rows = pavingSurvey()) {
   const bed = ({ poly }) => beds.some(b => inside(poly.reduce((sum, p) => sum + p[0], 0) / poly.length, poly.reduce((sum, p) => sum + p[1], 0) / poly.length, b.poly));
   const drawn = older.map(row => row.driveable || row.traction || !['asphalt', 'concrete', 'gravel'].includes(row.material) || bed(row) ? row : { ...row, traction: 'path' });
   course.features = { ...course.features, surveyedPavement: [...drawn, ...cleared.rows] };
+}
+
+/**
+ * The road map only says that a street has a sidewalk, not where: the street kit laid one 1.05 m off the kerb, 10 km in
+ * all. The aerial shows grass there. The real walks, 2 to 7 m out, are `s` rows, or a photo survey's, which stay. The
+ * tag stays too, for the people who walk that side; `bareSides` tells the street kit to lay nothing.
+ */
+function clearKerbsideWalks(world) {
+  const { course } = world, bare = [], kept = (course.features?.footpath ?? []).concat(course.features?.path ?? []).map(line => [line, 1.6]);
+  for (const { path } of washingtonCrosswalks(course)) kept.push([path, 1.7]);
+  course.roads = course.roads.map(road => {
+    for (const { path, width } of road.sidewalkPaths ?? []) kept.push([path, width / 2 + 0.7]);
+    const sides = ['left', 'right'], mapped = sides.filter(side => surveyedSidewalk(road, side));
+    for (const side of mapped) { const { pts, width } = surveyedSidewalk(road, side); kept.push([pts, width / 2 + 0.7]); }
+    const bareSides = road.sidewalkPaths ? [] : sides.filter(side => (road.sidewalk === side || road.sidewalk === 'both') && !mapped.includes(side));
+    for (const side of bareSides) bare.push([road.pts, road.width / 2, side === 'left' ? -1 : 1]);
+    return bareSides.length ? { ...road, bareSides } : road;
+  });
+  // The ground map was painted from the same tag, up to three metres past the kerb.
+  for (const [grid, cells] of [[course.surface, world.surface], [course.surfaceInner, world.surfaceInner]]) {
+    if (!grid || !cells) continue;
+    const strip = new Set();
+    const each = (line, from, to, use) => {
+      const step = grid.cell / 2;
+      for (let i = 1; i < line.length; i++) {
+        const [ax, az] = line[i - 1], [bx, bz] = line[i], length = Math.hypot(bx - ax, bz - az);
+        if (!length) continue;
+        const tx = (bx - ax) / length, tz = (bz - az) / length;
+        for (let along = 0; along <= length; along += step) for (let off = from; off <= to; off += step) {
+          const c = Math.floor((ax + tx * along - tz * off - grid.x0) / grid.cell), r = Math.floor((az + tz * along + tx * off - grid.z0) / grid.cell);
+          if (c >= 0 && r >= 0 && c < grid.w && r < grid.h) use(r * grid.w + c);
+        }
+      }
+    };
+    for (const [line, half, side] of bare) each(line, side < 0 ? -half - 3.2 : half, side < 0 ? -half : half + 3.2, k => { if (cells[k] === SURFACE.PATH) strip.add(k); });
+    for (const [line, half] of kept) each(line, -half, half, k => strip.delete(k));
+    for (const k of strip) cells[k] = SURFACE.ROUGH;
+  }
 }
 
 /** Scanned "trees" that are the edges of commercial roofs over paved ground: photos 4554 to 4559 show bare walls there. */

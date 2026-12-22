@@ -204,7 +204,7 @@ function planSidewalks(world, road, mode, add, surveyed = []) {
     const t = ((x - ax) * dx + (z - az) * dz) / span;
     return t >= 0 && t <= 1 && Math.hypot(x - ax - t * dx, z - az - t * dz) < width / 2;
   });
-  const sides = mode === 'both' ? ['left', 'right'] : [mode];
+  const sides = (mode === 'both' ? ['left', 'right'] : [mode]).filter(side => !road.bareSides?.includes(side)); // paving-survey.js: the aerial shows no walk there
   const offset = (p, d) => [p.x + p.nx * d, p.z + p.nz * d];
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   for (const side of sides) {

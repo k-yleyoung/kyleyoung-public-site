@@ -6,6 +6,10 @@
 # 3. strips.mjs, lots.mjs    parking lanes, walks and drives along the streets; lots and yards everywhere else
 # 4. pick.mjs, pack.mjs      drops what the aerial does not bear out, adds the hand rows (hand.mjs), trims every piece clear
 #                            of roads, walls and trees, and gives the houses no photo shows a likely drive (likely.mjs)
+#    sidewalk.py, lanewalk.py  pale lines along the streets that no row has yet
+#    kerbside.py, refine.py    each sidewalk where the aerial shows it, as wide as it is, none where there is none (hand-walks.json)
+#    tidy.py                   fills what parked cars and shadows bit out of a lot, cuts it back at the lawn beside a sidewalk
+#    pack.mjs, shade.py        the same trimming for the tidied lots; parking lanes that were only a tree's shade
 # 5. encode.mjs, audit.mjs   writes the rows, then lists every place that breaks a rule of tests/golf/paving-survey.test.mjs
 # 6. share.py                paved share of the ground near buildings: aerial, before and after
 # turf.py write clears the grey patches the 2 m ground map shows on lawns.
@@ -18,5 +22,8 @@ printf "export const PAVING_TREES = '';\nexport const PAVING_ROWS = '';\n" > "$P
 rm -f "$PAVING_DIR"/before/s*.bin "$PAVING_DIR"/after/s*.bin
 for step in export yards; do TOWN="$PAVING_DIR/town" world $step.mjs "$PAVING_DIR/before"; done
 if [ "$1" = classify ]; then (cd "$HERE" && python3 classify.py && python3 classify2.py && python3 apply2.py 0 1 && python3 lum.py); fi
-node "$HERE/strips.mjs"; node "$HERE/lots.mjs"; node "$HERE/pick.mjs"; node "$HERE/pack.mjs"; node "$HERE/encode.mjs"
+node "$HERE/strips.mjs"; node "$HERE/lots.mjs"; node "$HERE/pick.mjs"
+cp "$PAVING_DIR/before/keep.json" "$PAVING_DIR/before/tidy.json"; node "$HERE/pack.mjs"
+(cd "$HERE" && for step in sidewalk lanewalk kerbside refine tidy; do python3 $step.py; done); node "$HERE/pack.mjs"; (cd "$HERE" && python3 shade.py)
+world encode.mjs
 world audit.mjs; world export.mjs "$PAVING_DIR/after"; python3 "$HERE/share.py"
