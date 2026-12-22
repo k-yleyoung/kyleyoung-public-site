@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadCityWorld, pointInPolygon } from '../../public/golf/js/world.js';
 import { SURFACE } from '../../public/golf/js/config.js';
-import { edgeDistance, fitLandWater, outerWaterBed } from '../../public/golf/js/land-water.js';
+import { edgeDistance, fitLandWater, outerWaterBed, scannedGround } from '../../public/golf/js/land-water.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const w = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -85,6 +85,47 @@ test('the river bottom lies below the highway banks, with no step to the next su
     const shore = [[0, 0], [0, 2], [0, 8], [0, -6], [6, 0], [-6, 0]].some(([dx, dz]) => w.waterAt(x + dx, z + dz));
     if (!shore) assert.ok(step < 1.2, `${step.toFixed(2)} m step at ${x}, ${z}`);
   }
+});
+
+test('where the laser scan has ground, the river bottom lies on it', () => {
+  let nodes = 0, close = 0;
+  for (let r = 0; r < 95; r++) for (let c = 0; c < 135; c++) {
+    const y = scannedGround(c, r);
+    if (Number.isNaN(y)) continue;
+    nodes++;
+    if (Math.abs(w.heightAt(-688 + c * 8, 3352 + r * 8) - y) < 0.3) close++;
+  }
+  assert.ok(nodes > 1500);
+  assert.ok(close > 0.95 * nodes, `${close} of ${nodes} measured points`);
+  // Ground beside homes on Gilbert Street, 5th Avenue and Old Highway 36, from the scan.
+  for (const [x, z, y] of [[-354, 4056, 212.1], [-564, 3530, 211.1], [-529, 3448, 212.5], [-267, 3718, 212.6], [-10, 3950, 212.2]]) {
+    assert.ok(Math.abs(w.heightAt(x, z) - y) < 0.5, `${x}, ${z}: ${w.heightAt(x, z).toFixed(2)}, measured ${y}`);
+  }
+});
+
+test('Old Highway 36 runs level onto its creek bridge', () => {
+  for (let x = -800; x < -660; x += 2) {
+    const z = x < -746 ? 3836 - 3 * (x + 850) / 104 : x < -709 ? 3833 - 2 * (x + 746) / 37 : 3831;
+    const rise = Math.abs(w.heightAt(x + 2, z) - w.heightAt(x, z));
+    assert.ok(rise < 0.09, `${rise.toFixed(2)} m in 2 m at ${x}`);
+  }
+  assert.ok(w.heightAt(-727, 3832) - w.terrainHeightAt(-727, 3832) > 1, 'the creek passes below the deck');
+});
+
+test('no wall in the river bottom hangs above the ground', () => {
+  let homes = 0;
+  for (const b of w.course.buildings) {
+    if (!b.poly.some(([x, z]) => x > -1472 && x < 1376 && z > 2512 && z < 4328)) continue;
+    // Walls reach 0.6 m below a building's lowest corner (houses.js).
+    const lowest = Math.min(...b.poly.map(p => w.heightAt(p[0], p[1])));
+    if (lowest > 214.5) continue;
+    homes++;
+    b.poly.forEach(([x, z], i) => {
+      const [u, v] = b.poly[(i + 1) % b.poly.length];
+      for (let t = 0; t < 1; t += 0.05) assert.ok(w.heightAt(x + (u - x) * t, z + (v - z) * t) > lowest - 0.6, `building ${b.id}`);
+    });
+  }
+  assert.ok(homes > 30);
 });
 
 test('water is fitted once, and never on incomplete data', () => {

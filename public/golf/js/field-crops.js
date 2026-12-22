@@ -98,7 +98,7 @@ const CROP_FRAGMENT = /* glsl */ `
       }
       if (harvested > 0.5) keep = abs(fract(slot) - 0.5) < 0.1 && y < 0.95;
       if (!keep) discard;
-      vec3 green = mix(vec3(0.16, 0.27, 0.07), vec3(0.24, 0.33, 0.09), r);
+      vec3 green = mix(vec3(0.105, 0.200, 0.055), vec3(0.165, 0.270, 0.075), r);
       vec3 dry = mix(vec3(0.45, 0.38, 0.22), vec3(0.55, 0.47, 0.3), r);
       col = shade > 1.9 ? vec3(0.50, 0.42, 0.22) : mix(green, dry, max(ripe, harvested)) * shade;
     } else {
