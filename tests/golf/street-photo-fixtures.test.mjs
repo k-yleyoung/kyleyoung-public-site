@@ -21,6 +21,7 @@ const items = planStreets(world, () => 'city').get('city');
 const poles = items.filter(i => i.type === 'pole' && i.survey === PHOTO_SOURCE);
 const small = items.filter(i => i.source === PHOTO_SOURCE);
 const nearest = roadIndex(drawnRoads(world.course));
+const ground = (x, z) => world.heightAt(x, z);
 const where = i => `${i.type} ${i.photo} ${i.x},${i.z}`;
 const rowPoles = rows.PHOTO_POLES.flatMap(([, , , list]) => list);
 
@@ -51,14 +52,15 @@ test('poles, signs, hydrants and boxes stand on open verge, clear of road, walk,
 
 test('the lines hang together: spans of 6 to 62 m, and nearly every pole carries one', () => {
   const held = new Set(items.filter(i => i.type === 'pole' && i.prev).map(i => i.prev));
+  const drawn = items.filter(i => i.type === 'pole' || i.type === 'steel-pole');
   for (const p of poles) if (p.prev) {
     const span = Math.hypot(p.x - p.prev.x, p.z - p.prev.z);
     assert.ok(span >= 6 && span <= 62, `${where(p)} ${span}`);
+    assert.ok(held.has(p.prev) && drawn.some(o => Math.hypot(o.x - p.prev.x, o.z - p.prev.z) < .7), `${where(p)} hangs on a pole that is there`);
   }
   assert.ok(poles.filter(p => !p.prev && !held.has(p)).length <= poles.length * .06);
   // No loops: each pole leads back to the start of its line.
   for (const p of poles) { let q = p, n = 0; while (q.prev && n < 400) { q = q.prev; n++; } assert.ok(n < 400, where(p)); }
-  const ground = (x, z) => world.heightAt(x, z);
   for (const p of poles) for (const s of poleSpans(p, ground)) for (const t of [.25, .5, .75]) {
     const x = s.a[0] + (s.b[0] - s.a[0]) * t, z = s.a[2] + (s.b[2] - s.a[2]) * t;
     assert.ok(s.a[1] + (s.b[1] - s.a[1]) * t - 4 * s.sag * t * (1 - t) - ground(x, z) > 4.8, where(p));
@@ -134,6 +136,18 @@ test('photographed sheds and carports stand on their own ground and are solid', 
   }
 });
 
+test('wires to and from the photographed poles hang clear of the ground and pass over roofs', () => {
+  const low = [];
+  for (const p of items) if (p.type === 'pole' && p.prev && [p.survey, p.prev.survey].includes(PHOTO_SOURCE)) {
+    for (const { a, b, sag } of poleSpans(p, ground)) for (let t = .05; t < 1; t += .05) {
+      const x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t, y = a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t);
+      const roof = world.buildingAt(x, z);
+      if (y - ground(x, z) < (roof ? (roof.height ?? 3) + 1 : 4.8)) low.push(`${where(p)} ${(y - ground(x, z)).toFixed(2)} at ${x.toFixed(1)},${z.toFixed(1)}`);
+    }
+  }
+  assert.deepEqual(low, []);
+});
+
 test('measured name posts replace the planner\'s corner', () => {
   const names = items.filter(i => i.type === 'street-name');
   const met = rows.PHOTO_NAME_POSTS.filter(([x, z]) => names.some(n => n.x === x && n.z === z));
@@ -142,7 +156,9 @@ test('measured name posts replace the planner\'s corner', () => {
 
 test('the added geometry stays small and merges into the tile meshes', () => {
   const buf = new GeoBuffer();
-  buildStreetItems(buf, world, [...poles, ...small]);
+  // With the spans that join earlier surveyed runs to these poles.
+  const joined = items.filter(p => p.prev?.survey === PHOTO_SOURCE && p.survey !== PHOTO_SOURCE);
+  buildStreetItems(buf, world, [...poles, ...small, ...joined]);
   assert.ok(buf.pos.every(Number.isFinite));
   assert.ok(buf.triangles < poles.length * 190 + small.length * 420, `${buf.triangles} triangles for ${poles.length} poles and ${small.length} others`);
 });

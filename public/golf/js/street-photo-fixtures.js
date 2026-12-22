@@ -22,9 +22,9 @@ function chance(x, z, k) {
 
 /**
  * The poles of PHOTO_POLES as items for buildWoodPole (utility-lines.js), each hung on the one it names, plus the
- * lights on them. `standing` holds the surveyed poles already in the course.
+ * lights on them. `standing` holds the surveyed poles already in the course, `runs` the pole lists kept with roads.
  */
-export function photoPoles(standing = []) {
+export function photoPoles(standing = [], runs = []) {
   const poles = [], lights = [], byPlace = new Map(), links = [];
   for (const [street, side, road, rows] of PHOTO_POLES) {
     let last = null;
@@ -45,7 +45,19 @@ export function photoPoles(standing = []) {
       last = pole;
     }
   }
-  const find = (x, z) => byPlace.get(at(x, z)) ?? standing.find(p => Math.hypot(p.x - x, p.z - z) < 0.6) ?? null;
+  // A span may end on a pole of an earlier run listed with its road (`utilityPoles`): planStreets draws that one, so
+  // only its place, crossarm and wire height are needed here.
+  const find = (x, z) => {
+    const pole = byPlace.get(at(x, z)) ?? standing.find(p => Math.hypot(p.x - x, p.z - z) < 0.6);
+    if (pole) return pole;
+    for (const run of runs) {
+      const i = run.findIndex(p => Math.hypot(p[0] - x, p[1] - z) < 0.6);
+      if (i < 0) continue;
+      const a = run[Math.max(0, i - 1)], b = run[Math.min(run.length - 1, i + 1)];
+      return { type: 'pole', x: run[i][0], z: run[i][1], heading: Math.atan2(b[0] - a[0], a[1] - b[1]), height: 9.74, profile: 'arm', prev: null };
+    }
+    return null;
+  };
   for (const [pole, x, z] of links) pole.prev = find(x, z);
   for (const [x, z, tx, tz] of PHOTO_SPANS) {
     const pole = find(x, z), to = find(tx, tz);
@@ -106,7 +118,7 @@ export function applyStreetPhotos(course) {
   const props = course.surveyedStreetProps ?? [];
   if (props.some(p => p?.survey === PHOTO_SOURCE)) return;
   const standing = props.filter(p => p?.type === 'pole');
-  const { poles, lights } = photoPoles(standing);
+  const { poles, lights } = photoPoles(standing, (course.roads ?? []).map(r => r.utilityPoles).filter(Boolean));
   course.surveyedStreetProps = [...props, ...poles, ...lights, ...photoFixtures()];
   for (const [x, z, , junction] of PHOTO_NAME_POSTS) {
     const road = course.roads.find(r => r.name && (r.a === junction || r.b === junction));
