@@ -370,7 +370,7 @@ export function buildRoads(world, tex) {
       paint(middle + 0.3, east, stops[1], 0.32);
     }
     for (const { poly, yellow } of streetMarkings(world.course, [...roads, ...bays])) {
-      const index = indicesAt(...poly[0]), base = pos.length / 3;
+      const { near, far } = cellAt(...poly[0]), base = pos.length / 3;
       const worn = 45 * Math.floor((poly[0][0] + poly[0][1]) / 14); // each corner was last painted in its own year
       for (const [x, z] of poly) {
         pos.push(x, roadHeight(x, z) + lift + 0.032, z);
@@ -378,7 +378,7 @@ export function buildRoads(world, tex) {
         style.push(12, 0.08, 0, yellow ? 1 : 0);
         joinSurface.push(0, 0, 0, 0);
       }
-      for (let i = 2; i < poly.length; i++) index.push(base, base + i, base + i - 1);
+      for (let i = 2; i < poly.length; i++) for (const index of [near, far]) index.push(base, base + i, base + i - 1);
     }
   }
   const scenic = tex.scenic?.bounds;
