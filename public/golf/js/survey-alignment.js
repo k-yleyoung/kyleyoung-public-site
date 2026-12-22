@@ -189,9 +189,11 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
     }
     return [l,n,r,s];
   };
-  const regions = [...(course.vacatedLots ?? []), ...blocks].map(bounds).filter(([l,n,r,s]) =>
+  const redrawn = new Map((course.redrawnLots ?? []).map(lot => [lot.id, lot.from]));
+  const moved = [...redrawn.values()].filter(Boolean).map(poly => ({ poly }));
+  const regions = [...(course.vacatedLots ?? []), ...moved, ...blocks].map(bounds).filter(([l,n,r,s]) =>
     r+2 > grid.x0 && s+2 > grid.z0 && l-2 < grid.x0+grid.w*grid.cell && n-2 < grid.z0+grid.h*grid.cell);
-  if (!regions.length) return land;
+  if (!regions.length && !redrawn.size) return land;
   const buildings = course.buildings.map(b => ({ poly:b.poly, box:bounds(b) }));
   let result = land;
   for (const [l,n,r,s] of regions) {
@@ -204,6 +206,15 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
       if (neighbours.some(b => contains(x,z,b.poly))) return;
       if (!owned && result === land) result = land.slice();
       result[i] = SURFACE.ROUGH;
+    }, contains);
+  }
+  // Enclosed buildings the photo passes moved or added; open covers stay walkable.
+  for (const b of course.buildings) {
+    if (!redrawn.has(b.id) || b.kind === 'carport' || b.kind === 'pavilion') continue;
+    rasterize(b.poly, grid, i => {
+      if (result[i] !== SURFACE.ROUGH && result[i] !== SURFACE.PATH) return;
+      if (!owned && result === land) result = land.slice();
+      result[i] = SURFACE.BUILDING;
     }, contains);
   }
   return result;

@@ -62,6 +62,7 @@ export const STREET_VIEW_PASSES = [mapCorrectionsPass, walnutWestPass, locustElm
 
 export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
   if (!course.outerSouthAtlas || course.origin?.e !== 452450 || course.origin?.n !== 4406715) return;
+  const outlines = new Map(course.buildings.map(b => [b.id, b.poly]));
   for (let i = 0; i < course.buildings.length; ++i) {
     const b = course.buildings[i];
     if (b.style?.source === 'seen' || b.fit?.streetReference) continue;
@@ -71,4 +72,7 @@ export function fitStreetViewBlocks(course, passes = STREET_VIEW_PASSES) {
     }
   }
   for (const pass of passes) pass.finish?.(course);
+  // Outlines the photos corrected or added: reconcileSurveyLots (survey-alignment.js) redraws the ground map there.
+  const redrawn = course.buildings.filter(b => b.poly && outlines.get(b.id) !== b.poly);
+  if (redrawn.length) course.redrawnLots = [...(course.redrawnLots ?? []), ...redrawn.map(b => ({ id: b.id, from: outlines.get(b.id) ?? null }))];
 }
