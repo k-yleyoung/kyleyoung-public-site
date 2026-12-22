@@ -301,7 +301,15 @@ body.touch .ph-touch[hidden] { display: none; }
 .ph-out .ph-touch > * { display: none; }
 .ph-out .ph-touch::before { content: "×"; font: 500 30px/1 system-ui, sans-serif; }
 body.touch .ph-homebar::after { content: ""; position: absolute; inset: -34px -50px -7px; }
+/* The web browser's own bar ends in Done, which goes home too, so there the home bar keeps to itself. */
+body.touch .ph-screen:has(.ph-toolbar) .ph-homebar::after { inset: -6px -50px -7px; }
+body.touch .ph-toolbar { height: 64px; padding-bottom: 20px; box-sizing: border-box; }
+body.touch .ph-toolbar button { min-width: 64px; min-height: 44px; }
+body.touch .gra-tabs button { min-height: 44px; padding-inline: 14px; }
+body.touch .ph-transport { gap: 14px; margin: 14px 0 8px; } body.touch .ph-transport button { min-width: 56px; min-height: 48px; }
 /* Turned sideways with the real phone */
+body.touch .ph-side :is(.ph-toolbar, .gra-tabs, .ph-transport) button { min-height: 50px; } /* sideways the phone is drawn a tenth smaller */
+body.touch .ph-side .ph-toolbar { height: 70px; }
 .ph-side .ph-device { border-radius: 40px; }
 .ph-side .ph-screen { border-radius: 30px; }
 .ph-side .ph-fp { display: none !important; }

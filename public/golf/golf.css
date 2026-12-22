@@ -90,7 +90,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .loading-destination h1 { margin: 0; font: 900 clamp(48px, 9vw, 142px)/.99 Impact, "Arial Black", "Helvetica Neue", sans-serif; letter-spacing: -.055em; text-shadow: 0 3px 0 #25312c, 0 3px 18px #18221ca8; }
 .loading-destination p { max-width: 38ch; margin: 12px 0 0; font-size: clamp(14px,1.2vw,17px); line-height: 1.45; text-shadow: 0 1px 5px #111; }
 .loading-touch { display: none; }
-@media (pointer: coarse) { .loading-touch { display: block; } }
+@media (pointer: coarse) { .loading-touch { display: block; } p.cta-links a { display: inline-flex; align-items: center; min-height: 44px; } }
 .loading-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px 32px; flex-wrap: wrap; margin-top: clamp(22px,5vh,60px); }
 .no-js .loading-line, .no-js #loading-bar, html:not(.no-js) .loading-noscript { display: none; }
 .loading-status { width: min(100%, 430px); }
@@ -1017,7 +1017,7 @@ body.touch .rh-info .rh-toast:not(:last-child) { display: none; }
 .overlay { padding: max(16px, var(--safe-t)) max(16px, var(--safe-r)) max(16px, var(--safe-b)) max(16px, var(--safe-l)); }
 body.touch .rh-overlay { place-items: center; }
 body.touch .rh-close { position: fixed; z-index: 3; top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid #ffffff4d; border-radius: 50%; background: #14211df5; color: #fff4dc; font: 500 28px/1 var(--sans); box-shadow: 0 2px 10px #07110dbd; }
-body.touch .rh-overlay:has(.city-atlas, .nc-panel) > .rh-close { display: none; } /* they carry their own */
+body.touch .rh-overlay:has(.city-atlas, .nc-panel, .bs-ring) > .rh-close { display: none; } /* they carry their own */
 body.touch :is(.overlay, .rh-overlay) :is(.btn, .field, summary, .choice-strip button, .city-pages button, .rh-shop-row button) { min-height: 44px; }
 body.touch :is(.overlay, .rh-overlay) :is(select, input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea) { font-size: 16px; } /* smaller makes Safari zoom the page */
 body.touch .city-settings label:has(> input[type=checkbox]) { min-height: 44px; }
@@ -1064,3 +1064,6 @@ body.touch .overlay .toggle input { width: 26px; height: 26px; accent-color: var
   body.touch .nh-compose { flex-wrap: nowrap; }
   body.touch .nh-compose textarea.field { flex: 1 1 auto; min-height: 44px; }
 }
+body.touch .pawn-colors { flex-wrap: wrap; gap: 0; margin-top: 2px; } /* finishes: the same dots in a thumb's worth of room */
+body.touch .pawn-colors button { width: 44px; height: 44px; border: 8px solid transparent; background-clip: padding-box; }
+body.touch .pawn-colors button[aria-pressed=true] { outline-offset: -8px; }
