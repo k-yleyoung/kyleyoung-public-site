@@ -333,20 +333,20 @@ function health(b,g){
 // gable along the shorter return. Both entries stay open.
 function cornerstone(b,g){
   const f=edge(b,8,7),end=edge(b,9,8),main=edge(b,6,5);
-  for(const [wall,u,y,h] of [[end,6.76,3.35,1.55],[main,9.75,5.7,1.96]]){
+  for(const [wall,u,y,h] of [[end,6.76,3.02,1.45],[main,9.75,5.7,1.96]]){
     g.box(wall,u-.46,y,.92,h,.119,.162,white,'WOOD');
     for(let j=0;j<9;j++)g.quad(wall,u-.367,y+.143+j*(h-.28)/9,.734,.077,.141,'#c0bba9');
   }
   for(const u of [.196,6.53,10.33,16.94,21.15,26.48]){
-    g.box(f,u,-.264,.112,3.198,.13,.17,white,'METAL');
+    g.box(f,u,-.264,.112,2.45,.13,.17,white,'METAL');
     g.box(f,u-.038,-.271,.181,.155,.429,.434,white,'METAL');
   }
   for(const u of [2.15,5.97,9.78,17.63,21.72,25.25]){
-    g.box(f,u-.36,.093,.72,2.81,.072,.087,'#dfd8cb','METAL');
-    g.quad(f,u-.29,.526,.58,2.314,.091,[0,0,.138],'GLASS');
+    g.box(f,u-.36,-.22,.72,2.36,.072,.087,'#dfd8cb','METAL');
+    g.quad(f,u-.29,.28,.58,1.8,.091,[0,0,.138],'GLASS');
   }
   const features=b.fit.features.filter(v=>!(v.kind==='window'&&v.face==='front')).map(v=>{
-    // The front wing's eave is 3.25 m above the drive in 3417, so its two west windows sit low under it.
+    // The front wing's eave is 2.6 m above its lawn in 3417, so every opening on it sits low under that line.
     if(v.kind==='window'&&v.face==='left'&&v.u>.7&&v.u<.85)return {...v,y:.28,h:1.5};
     if(v.kind==='porch'&&v.face==='left')return {...v,roofRise:1.14,roofMaterial:'metal',gableColour:white,postWidth:.134};
     if(v.kind==='porch')return {...v,u0:.204,u1:.29,columns:2,roofRise:1,postColour:'#743b2f',gableColour:'#734632'};
@@ -357,7 +357,7 @@ function cornerstone(b,g){
   g.box(tall,13.3,5.7,3.5,5.7,.4,.44,white,'WOOD');
   g.quad(tall,13.75,8.1,2.6,.5,.42,'#3b3d40');g.quad(tall,14.7,9.1,.7,.7,.42,'#3b3d40');
   const parts=[{c:[113.05,-924],w:36.5,d:19.5,angle:0,ridgeDir:0,type:'gable',eave:3.8,ridge:9.6},
-    {c:[136.34,-929],w:27.25,d:13.57,angle:1.571,ridgeDir:1.571,type:'gable',eave:3.25,ridge:6.1},
+    {c:[136.34,-929],w:27.25,d:13.57,angle:1.571,ridgeDir:1.571,type:'gable',eave:3.55,ridge:6.1},
     {c:[119.8,-892.9],w:33.6,d:27.4,angle:1.571,ridgeDir:1.571,type:'gable',eave:5.6,ridge:13.6}];
   return {features,planting:[],parts,style:{roofColour:'#767470',wallColour:'#7b4734'}};
 }

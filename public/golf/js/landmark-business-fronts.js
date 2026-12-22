@@ -9,7 +9,7 @@ import { axiomFront, axiomEast, archedBrick, elkhorn } from './jackson-street-fr
 import { courtRow, EAST_ROW, WEST_ROW } from './third-street-court.js';
 import { ELEVATOR, LEG, elevator, mill, pumpHouse, grainLeg, office, steelStore } from './milbank-mills.js';
 import { V_PLAN, TALL_PLAN, vBillboard, century21 } from './washington-billboards.js';
-import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist } from './county-photo-fronts.js';
+import { hospitalLink, technicalSchool, airfieldOffice, freeMethodist, youthHall, whiteShed } from './county-photo-fronts.js';
 import { SHOP_DETAILS, shopDetails, blueShed } from './shop-photo-details.js';
 import { sonicDrive, sonicStalls, codesShop } from './venue-photo-fronts.js';
 
@@ -376,6 +376,8 @@ add(116, 'N Washington Street', [253.94, -895.11], [3841, 3844, 3847, 3850], 'ho
 add(881, 'Springhill Street', [-301.08, 1172.08], [5371, 5372, 5095, 5132], 'technical-school', technicalSchool, 75);
 add(2392287810, 'Liv 247', [2993.55, 3572.66], [942, 939, 5079], 'airfield-office', airfieldOffice, 75, 'commercial');
 add(546731676, 'Jackson Street', [-467.91, 1742.43], [4754, 4670, 4671], 'free-methodist', freeMethodist, 75);
+add(105, 'Adam Drive', [168.52, -967.9], [3417], 'youth-hall', youthHall, 125);
+add(120, 'Adam Drive', [168.52, -967.9], [3417], 'white-shed', whiteShed, 150);
 add(823002658, 'Leeper Street', [94.89, 2575], [1370, 1373], 'steel-shed', blueShed, 45);
 add(612433118, 'Morningside Drive', [845, 267], [5162], 'steel-store', careStore, 39, 'shed');
 add(639948248, 'Brunswick Street', [808.75, 2382.57], [5190, 1905], 'feed-mill', mill, 75);

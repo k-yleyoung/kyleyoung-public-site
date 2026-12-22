@@ -452,7 +452,7 @@ site(591237501, { height: [4.2, 7.9], street: 'E Business Highway 36', camera: [
 // ---- Scene: Eagle Stop and its Cenex canopy, North Washington Street at
 // Business 36 (1791 principal; 1793; the canopy also 1782,
 // 1786). A long store of grey block under
-// a dark fascia band and a pale standing-seam mansard, a stone tower with a
+// a dark fascia band and a pale standing-seam mansard, a block tower with a
 // hipped cap at the north-east corner carrying the Eagle Stop lettering, a
 // stone pier at the south end with the On The Fly wine and spirits mark, the
 // Godfather's Pizza sign on the north fascia, and the price pylon by the
@@ -464,9 +464,16 @@ function wordPanel(g, f, u, y, w, h, d, board, text, ink, extra) {
   if (board) g.quad(f, u, y, w, h, d, board);
   return g.label(f, u + w * 0.06, y + h * 0.12, w * 0.88, h * 0.76, d + 0.01, text, ink, extra);
 }
+/** The Cenex mark: two red shields with the word across them. */
+const SHIELDS = { drawLettering(g, w, h) {
+  g.fillStyle = '#c7252d'; // two shields, notched where the word crosses them
+  for (const s of [1, -1]) { const x = q => w * (0.5 + s * q); g.beginPath(); g.moveTo(x(0.5), 0); g.lineTo(x(0.2), 0); g.quadraticCurveTo(x(0.03), h * 0.2, x(0.03), h * 0.5); g.quadraticCurveTo(x(0.03), h * 0.8, x(0.2), h); g.lineTo(x(0.5), h); g.closePath(); g.fill(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${h * 0.4}px Arial, sans-serif`; g.lineWidth = h * 0.05; g.strokeStyle = '#c7252d'; g.strokeText('CENEX', w / 2, h * 0.52, w * 0.94);
+  g.fillStyle = '#ffffff'; g.fillText('CENEX', w / 2, h * 0.52, w * 0.94);
+} };
 function eagleStop() {
   const both = group(), far = group({ far: true }), near = group({ near: true });
-  const block = '#8e8d8a', stone = '#a29d95', fascia = '#2c2e31', seam = '#aeb2b3';
+  const block = '#8c9099', stone = '#a08d78', fascia = '#2c2e31', seam = '#aeb2b3';
   const shell = [[148.14, 3661.61], [148.47, 3624.55], [168.13, 3624.71], [171.49, 3628.66], [171.42, 3637.72], [167.05, 3637.68],
     [166.93, 3651.59], [171.87, 3651.63], [171.78, 3661.82]];
   far.walls(shell, -0.6, 4.4, block, 'BLOCK');
@@ -502,9 +509,7 @@ function eagleStop() {
   // Corner tower with the Eagle Stop lettering.
   const tower = [[168.13, 3624.71], [170.92, 3622.02], [174.27, 3625.45], [171.49, 3628.66]];
   const tc = centre(tower);
-  far.walls(tower, -0.6, 7.6, stone, 'STONE');
-  near.walls(tower, -0.6, 4.4, stone, 'STONE');
-  near.walls(tower, 4.4, 7.6, '#9ea2a4', 'METAL');
+  both.walls(tower, -0.6, 7.6, block, 'BLOCK');
   const cap = outward(tower).map(([x, z]) => [x + (x - tc[0]) * 0.18, z + (z - tc[1]) * 0.18]);
   cap.forEach((q, i) => { const r = cap[(i + 1) % 4]; near.face([[q[0], 7.6, q[1]], [r[0], 7.6, r[1]], [tc[0], 9.1, tc[1]]], '#55595c', 'METALROOF', UP); });
   far.slab(cap, 7.7, '#55595c', 'METALROOF');
@@ -514,32 +519,36 @@ function eagleStop() {
     near.label(f, 0.35, 6.25, f.L - 0.7, 0.6, 0.03, 'EAGLE', '#2e7f3e');
     near.label(f, 0.8, 5.55, f.L - 1.6, 0.55, 0.03, 'Stop', '#c62b2f');
   });
-  // Price pylon by the street.
-  const pf = frame([195.6, 3646.6], [197.3, 3646.6]);
-  near.box(pf, -0.25, 0, 0.25, 9.4, 0.3, 0.6, '#8f9496', 'METAL', { back: true });
-  for (const d of [0.32, -0.32]) {
-    const side = (u, y, w, h, c, text, ink) => {
-      near.quad(d > 0 ? pf : frame(pf.b, pf.a), d > 0 ? u : pf.L - u - w, y, w, h, Math.abs(d), c);
-      if (text) near.label(d > 0 ? pf : frame(pf.b, pf.a), (d > 0 ? u : pf.L - u - w) + 0.08, y + 0.1, w - 0.16, h - 0.2, Math.abs(d) + 0.01, text, ink);
-    };
-    side(0, 6.7, pf.L, 2.5, '#f2f0ec', 'CENEX', '#8b1e3f');
-    side(0, 4.6, pf.L, 2.0, '#1d2224');
-    side(0, 3.6, pf.L, 0.95, '#8b1e3f', 'CAR WASH', '#f4f4f1');
-    side(0, 1.2, pf.L, 2.3, '#f2f0ec', 'ON THE FLY', '#2a2a2a');
+  // Price tower by the street, broadside to the traffic (crossed from 1793 and 1782): grey posts at both ends, and from the top
+  // the Cenex shields, three price rows, the car wash board, the On The Fly screen and a red Godfather's board.
+  const tower2 = group({ near: true, at: [193.4, 3647.5] }), grey = '#87929a', E = 194.7, W = 192.1, N = 3647.28, S = 3647.72;
+  const faces = [frame([E, N], [W, N]), frame([W, S], [E, S])], T = faces[0].L;
+  for (const u of [0, T - 0.3]) tower2.box(faces[0], u, -1.6, 0.3, 9.7, 0.05, 0.54, grey, 'METAL', { back: true });
+  tower2.box(faces[0], 0.3, 1.2, T - 0.6, 6.9, 0, 0.44, grey, 'METAL', { back: true, bottom: true, sides: false });
+  for (const f of faces) {
+    const w = T - 0.7;
+    tower2.quad(f, 0.35, 6.3, w, 1.7, 0.02, '#eeedea').label(f, 0.52, 6.42, w - 0.34, 1.46, 0.03, 'CENEX', '#ffffff', SHIELDS);
+    tower2.quad(f, 0.35, 4.72, w, 1.5, 0.02, '#1b2023');
+    for (const [k, c, price, ink] of [[2, '#a5283a', '3.55', '#ff4a35'], [1, '#a5283a', '3.35', '#ff4a35'], [0, '#1f6a5c', '4.15', '#58e06a']])
+      tower2.quad(f, 0.38, 4.78 + k * 0.48, w * 0.48, 0.42, 0.03, c).label(f, 0.42 + w * 0.5, 4.8 + k * 0.48, w * 0.44, 0.38, 0.03, price, ink);
+    tower2.quad(f, 0.45, 3.93, w - 0.2, 0.68, 0.02, '#a5283a').label(f, 0.55, 3.98, w - 0.4, 0.58, 0.03, 'CAR WASH', '#ffffff');
+    tower2.quad(f, 0.35, 1.85, w, 1.95, 0.02, '#15181a').quad(f, 0.5, 1.95, w - 0.3, 1.75, 0.03, '#e6e0f2').label(f, 0.62, 2.12, w - 0.54, 0.3, 0.04, 'ON THE FLY', '#2b2b33');
+    tower2.face([f.p(0.62, 2.75, 0.04), f.p(1.15, 2.85, 0.04), f.p(T - 0.62, 3.3, 0.04), f.p(1.3, 3.25, 0.04)], '#2b2b33', 'PLAIN', f.n);
+    tower2.quad(f, 0.35, 1.25, w, 0.52, 0.02, '#b3262e').label(f, 0.5, 1.3, w - 0.3, 0.42, 0.03, "Godfather's Pizza", '#f7efe6');
+  }
+  // Red umbrellas over the patio tables in front of the middle shops.
+  for (const z of [3647.4, 3643.9, 3640.3]) {
+    near.post(172.5, z, 0.07, -0.1, 2.35, '#2c2e31', 'METAL', false);
+    for (let i = 0; i < 6; i++) { const q = k => [172.5 + 1.25 * Math.cos(k * Math.PI / 3), 1.95, z + 1.25 * Math.sin(k * Math.PI / 3)]; near.face([q(i), q(i + 1), [172.5, 2.42, z]], '#c4242c', 'PLAIN', UP); }
   }
   // Tall Cenex pole sign behind the shop (crossed from 1791 and 1786: 21.8 m to the top).
   const tall = group({ at: [129.6, 3640.1] }), tf = frame([129.75, 3642.15], [129.75, 3638.05]);
   tall.box(tf, 1.83, -1, 0.44, 19.6, 0.07, 0.44, '#8d999f', 'METAL', { top: false, back: true }).box(tf, 0, 18.4, 4.1, 3.4, 0.35, 0.7, '#7f8a8f', 'PLAIN', { back: true, bottom: true });
   for (const f of [tf, frame([129.45, 3638.05], [129.45, 3642.15])]) {
     tall.quad(f, 0.1, 18.5, 3.9, 3.2, 0.36, '#e9e8e4');
-    tall.label(f, 0.45, 18.85, 3.2, 2.5, 0.375, 'CENEX', '#ffffff', { drawLettering(g, w, h) {
-      g.fillStyle = '#c7252d'; // two shields, notched where the word crosses them
-      for (const s of [1, -1]) { const x = q => w * (0.5 + s * q); g.beginPath(); g.moveTo(x(0.5), 0); g.lineTo(x(0.2), 0); g.quadraticCurveTo(x(0.03), h * 0.2, x(0.03), h * 0.5); g.quadraticCurveTo(x(0.03), h * 0.8, x(0.2), h); g.lineTo(x(0.5), h); g.closePath(); g.fill(); }
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${h * 0.4}px Arial, sans-serif`; g.lineWidth = h * 0.05; g.strokeStyle = '#c7252d'; g.strokeText('CENEX', w / 2, h * 0.52, w * 0.94);
-      g.fillStyle = '#ffffff'; g.fillText('CENEX', w / 2, h * 0.52, w * 0.94);
-    } });
+    tall.label(f, 0.45, 18.85, 3.2, 2.5, 0.375, 'CENEX', '#ffffff', SHIELDS);
   }
-  return { floorAt: [160, 3643], step: 0, groups: [both.data(), far.data(), near.data(), tall.data()] };
+  return { floorAt: [160, 3643], step: 0, groups: [both.data(), far.data(), near.data(), tall.data(), tower2.data()] };
 }
 site(618715458, { height: [4.4, 5.5], street: 'North Washington Street', camera: [212.22, 3641.84], maxDistance: 75, views: [1791, 1793],
   kind: 'commercial', at: [167.06, 3637.74], build: eagleStop });

@@ -1,6 +1,7 @@
-// Four public buildings that were still drawn from their map outlines alone, matched to June and May 2026 photos: the
+// Public buildings that were still drawn from their map outlines alone, matched to June and May 2026 photos: the
 // single-storey link between the two halves of the medical centre (3841), the technical school (5371, 5372, 5095, 5132),
-// the airfield office and shed on Liv 247 (0939, 0942, 5079) and the Free Methodist church (4754). Site kit.
+// the airfield office and shed on Liv 247 (0939, 0942, 5079), the Free Methodist church (4754) and
+// the youth hall and metal shed behind Cornerstone Church (3417). Site kit.
 import { frame, group, glass } from './corridor-photo-fronts.js';
 import { sides, ring, wing } from './church-care-fronts.js';
 
@@ -71,4 +72,27 @@ export function freeMethodist() {
   const s = frame([-544.2, 1730.2], [-541.3, 1729.2]); for (const u of [.1, s.L - .2]) near.box(s, u, -.4, .1, 2, -.05, .1, white, 'WOOD', { back: true });
   near.box(s, 0, .75, s.L, 1.1, .02, .1, white, 'PLAIN', { back: true, bottom: true }).label(s, .2, 1.35, s.L - .4, .34, .035, 'FREE METHODIST', '#2f3a4a').label(s, .6, .92, s.L - 1.2, .32, .035, 'CHURCH', '#2f3a4a');
   return { floorAt: [-525.6, 1714], step: 0, groups: [both, near, far].map(g => g.data()) };
+}
+
+/** Cornerstone's youth hall: white siding over a brick base, and a small gabled entry on two brick piers (3417). */
+export function youthHall() {
+  const both = group(), near = group({ near: true }), far = group({ far: true }), white = '#eeeeea', brick = '#7b5142', roof = '#6c6d6e';
+  const o = { wall: white, mat: 'SIDING', roof, trim: white, out: .35, foot: { top: .62, colour: brick, mat: 'BRICK' } };
+  const hall = wing(both, near, far, [126.2, -866.2, 156.25, -853.4], 'x', -1.6, 2.75, 4.15, o).north;
+  wing(both, near, far, [110.4, -868.6, 126.9, -846.8], 'z', -1.6, 2.75, 4.6, { ...o });
+  // Entry 14.9 to 18.4 m from the east corner.
+  const porch = [137.8, -868, 141.3, -866.2], P = sides(porch).north;
+  wing(near, near, group(), porch, 'z', 0, 2.65, 3.75, { ...o, foot: null, out: .3, hidden: () => true });
+  near.face([P.p(-.1, 2.6, 0), P.p(P.L + .1, 2.6, 0), P.p(P.L / 2, 3.68, 0)], white, 'SIDING', P.n).box(P, .85, 2.72, 1.8, .42, .02, .06, '#2c2f33', 'PLAIN');
+  for (const u of [0, P.L - .5]) near.box(P, u, -.4, .5, 3.05, 0, .5, brick, 'BRICK', { back: true });
+  const c = 16.7; near.quad(hall, c - .95, -.05, 1.9, 2.25, .05, white).quad(hall, c - .84, .02, .8, 2.08, .065, [0, 0, .12], 'GLASS').quad(hall, c + .04, .02, .8, 2.08, .065, [0, 0, .12], 'GLASS');
+  near.quad(hall, 3.1, -.3, 1.05, 2.2, .05, white).quad(hall, 3.2, -.2, .85, 2.02, .065, [0, 0, .12], 'GLASS').box(hall, .05, -.3, .1, 2.9, .03, .08, white, 'METAL').box(hall, 6.1, 2.25, .4, .2, .02, .2, '#55585a', 'METAL');
+  return { floorAt: [141, -867], step: .02, groups: [both, near, far].map(g => g.data()) };
+}
+
+/** Long white metal building behind the youth hall; its pale roof shows over the hall's (3417). */
+export function whiteShed() {
+  const both = group(), near = group({ near: true }), far = group({ far: true });
+  wing(both, near, far, [113, -843.5, 155.4, -821.7], 'x', -2.6, 4.9, 7.4, { wall: '#e9ebe9', mat: 'METAL', roof: '#c4bfb6', roofMat: 'METALROOF', trim: '#e9ebe9', out: .25 });
+  return { floorAt: [154, -832], step: 0, groups: [both, near, far].map(g => g.data()) };
 }

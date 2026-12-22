@@ -10,7 +10,7 @@ export const ring = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1
 export function wing(g, near, far, r, axis, y0, eave, ridge, { wall, mat, roof, roofMat = 'SHINGLE', trim, out = .6, foot = null, gable = wall, gableMat = mat, hidden = () => false }) {
   const s = sides(r), [e1, e2] = axis === 'x' ? [s.west, s.east] : [s.south, s.north], [l1, l2] = axis === 'x' ? [s.south, s.north] : [s.east, s.west];
   // From afar a wall and its concrete foot are one panel.
-  const side = f => { if (!foot) g.quad(f, 0, y0, f.L, eave - y0, 0, wall, mat); else { near.quad(f, 0, foot.top, f.L, eave - foot.top, 0, wall, mat).quad(f, 0, y0, f.L, foot.top - y0, .02, foot.colour, 'CONCRETE'); far.quad(f, 0, y0, f.L, eave - y0, 0, wall, mat); } };
+  const side = f => { if (!foot) g.quad(f, 0, y0, f.L, eave - y0, 0, wall, mat); else { near.quad(f, 0, foot.top, f.L, eave - foot.top, 0, wall, mat).quad(f, 0, y0, f.L, foot.top - y0, .02, foot.colour, foot.mat ?? 'CONCRETE'); far.quad(f, 0, y0, f.L, eave - y0, 0, wall, mat); } };
   for (const f of [l1, l2]) {
     const half = e1.L / 2, k = (ridge - eave) / half, low = eave - out * k;
     if (!hidden(f)) side(f);
