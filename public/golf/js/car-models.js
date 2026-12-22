@@ -74,6 +74,6 @@ export function carModel(id) {
 }
 
 /** Its display name, with a readable fallback. */
-export function carName(id, fallback = '') {
+export function realCarName(id, fallback = '') {
   return carModel(id)?.name ?? fallback;
 }

@@ -5,6 +5,7 @@ import {
   DIALOGUE,
   DIAL,
   EDITION_END,
+  RIDER_CHAPTERS,
   TAPE_CHAPTERS,
   TAPE_TITLE,
   canTuneRadio,
@@ -13,6 +14,7 @@ import {
   matchesTake,
 } from './town-tape.js';
 import { PROGRAMS, trackUrl } from './town-radio.js';
+import { RIDERS, giftOpen } from './street-riders.js';
 import { stationRoom, venueKey } from './town-stations.js';
 
 const button = (text, onclick, disabled = false, primary = false) =>
@@ -91,6 +93,20 @@ export class TapeView {
         )
       );
     });
+    // Chapters that riders bring, once they trust you.
+    for (const id of RIDER_CHAPTERS) {
+      const chapter = CHAPTERS[id], rider = RIDERS[chapter.rider], here = active?.id === id, done = tape.extras.includes(id);
+      const trust = this.state.streetJobs.riders[chapter.rider]?.trust ?? 0, open = giftOpen(this.state.streetJobs.riders, chapter.rider);
+      content.push(h('article', { class: 'town-row' },
+        h('div', {}, h('strong', { text: rider.name + ' · ' + chapter.name + ' · $' + chapter.pay }),
+          line(here ? t.task[2] : open || done ? chapter.intro : 'Opens when ' + rider.name + ' trusts you: ' + trust + ' of ' + rider.need + '. Drive ' + rider.name + ' from Menu → Street jobs.')),
+        button(done ? 'Completed' : here ? 'Abandon chapter' : open ? 'Start chapter' : 'Locked', async () => {
+          if (here) {
+            await t.update({ type: 'job-cancel', id, run: active.run });
+            if (t.panel?.isConnected) t.guide();
+          } else await this.start(id);
+        }, done || !open || (!here && (!!active || !!t.r.teeFavor?.active)), !active && open && !done)));
+    }
     if (tape.side) content.push(line('This edition · ' + CUTS[tape.side].title));
     if (tape.aired.length)
       content.push(line('On your car radio · ' + tape.aired.map((id) => CUTS[id].title).join(' and ')));
@@ -233,7 +249,7 @@ export class TapeView {
       );
     } else {
       const action = {
-        producer: ticket.id === 'deadAir' ? 'Take the cue card' : ticket.stage ? 'Hand over the reel' : 'Take the recorder',
+        producer: ticket.id === 'deadAir' ? 'Take the cue card' : ticket.id === 'sisterTape' ? 'Play the tape' : ticket.stage ? 'Hand over the reel' : 'Take the recorder',
         handoff: 'Hand over the reel',
         master: 'Collect the master',
       };
@@ -548,7 +564,7 @@ export class TapeView {
       t.radio.sync(id, true);
       t.hud.showNotice(id === 'off' ? 'Car radio off' : PROGRAMS[id].title, 2.5);
     };
-    // GTA V radio wheel: station badges sit around a dark ring, the focused station owns the
+    // Station badges sit around a dark ring, the focused station owns the
     // cyan-ringed centre badge, and the tuned station is marked in the ring.
     const stations = [
       { id: 'off', name: 'Radio Off', title: 'Radio Off', detail: 'Silence the car radio.', badge: 'OFF', mark: 'SILENT' },
@@ -559,6 +575,7 @@ export class TapeView {
       })),
     ].map((s) => ({ ...s, allowed: canTuneRadio(s.id, state.tape) }));
     let preview = stations.find((s) => s.id === state.radio) ?? stations[0];
+    const touch = document.body.classList.contains('touch'), pad = t.r.device === 'pad';
     const centre = h('div', { class: 'gta-radio-centre', 'aria-live': 'polite' });
     const badges = new Map();
     const paintCentre = () => {
@@ -566,7 +583,7 @@ export class TapeView {
         h('div', { class: 'gta-radio-bigbadge', 'aria-hidden': 'true' }, h('b', { text: preview.badge }), h('small', { text: preview.mark })),
         h('strong', { text: preview.title }),
         h('span', { text: `${preview.name} · ${preview.allowed ? preview.detail : 'Locked — record The Washington Street Tape to unlock.'}` }),
-        h('em', { text: state.radio === preview.id ? 'Tuned' : 'Click or press Enter to tune in' }));
+        h('em', { text: state.radio === preview.id ? 'Tuned' : !preview.allowed ? 'Locked' : touch ? 'Tap to tune in' : pad ? 'Press A to tune in' : 'Click or press Enter to tune in' }));
       for (const [id, b] of badges) {
         b.classList.toggle('preview', id === preview.id);
         b.classList.toggle('tuned', id === state.radio);
@@ -581,6 +598,7 @@ export class TapeView {
         style: `--x:${(50 + Math.sin(a) * 33).toFixed(2)}%;--y:${(50 - Math.cos(a) * 33).toFixed(2)}%`,
         'data-station': s.id,
         'aria-label': `${s.allowed ? '' : 'Locked: '}${s.name} — ${s.title}`,
+        'aria-disabled': String(!s.allowed), 'aria-pressed': String(s.id === state.radio),
         onclick: () => { if (s.allowed) choose(s.id); },
         onpointerenter: () => { preview = s; paintCentre(); },
         onfocus: () => { preview = s; paintCentre(); },
@@ -601,12 +619,12 @@ export class TapeView {
       h('div', { class: 'gta-radio-foot' },
         h('button', { type: 'button', class: 'btn', text: 'Radio off', onclick: () => choose('off') }),
         h('button', { type: 'button', class: 'btn primary', text: 'Back to driving', onclick: () => t.close() }),
-        h('span', { class: 'gta-radio-keys' }, h('kbd', { text: 'T' }), 'Open', h('kbd', { text: 'Esc' }), 'Back')));
+        touch ? null : h('span', { class: 'gta-radio-keys' }, h('kbd', { text: pad ? 'B' : 'Esc' }), 'Back')));
     t.clearPreview();
     t.tapeView.dispose();
     t.modal();
     t.panel = wheel;
     t.hud.open(wheel);
-    wheel.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    badges.get(preview.id).focus({ preventScroll: true });
   }
 }

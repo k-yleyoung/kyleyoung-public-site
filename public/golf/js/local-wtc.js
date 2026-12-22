@@ -18,6 +18,7 @@ const SPIRE_H = 52;
 const PLAZA_W = 54;
 const PLAZA_D = 42;
 const APRON = 68;
+const REACH_X = APRON, REACH_Z = PLAZA_D + APRON - PLAZA_W; // how far from its centre the plaza changes the ground
 export const WTC_NORTH = NORTH;
 export const WTC_SOUTH = SOUTH;
 export const WTC_HALF = HALF;
@@ -81,7 +82,10 @@ export function wtcGround(world) {
   world.wtcLow = low - 0.8;
 
   const boxDist = (x, z) => Math.max(Math.abs(x - WTC[0]) - PLAZA_W, Math.abs(z - WTC[1]) - PLAZA_D);
+  // Every height and surface query in the game comes through here, and nearly all are elsewhere in town.
+  const elsewhere = (x, z) => x - WTC[0] >= REACH_X || WTC[0] - x >= REACH_X || z - WTC[1] >= REACH_Z || WTC[1] - z >= REACH_Z;
   const flat = (before) => (x, z, e) => {
+    if (elsewhere(x, z)) return before(x, z, e);
     const d = boxDist(x, z), y = before(x, z, e);
     if (d <= 0) return floor;
     const radial = Math.hypot(Math.max(0, Math.abs(x - WTC[0]) - PLAZA_W), Math.max(0, Math.abs(z - WTC[1]) - PLAZA_D));

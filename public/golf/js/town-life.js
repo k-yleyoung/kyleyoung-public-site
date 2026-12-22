@@ -12,7 +12,8 @@ const FLOOR_STOCK_IDS = ['park:7996', 'park:7997', 'park:7998'];
 import { GAME_NAMES } from './town-games.js';
 import { TownGameView } from './town-game-view.js';
 import { CarRadio } from './town-radio.js';
-import { CHAPTERS, TAPE_CHAPTERS, TAPE_STATIONS } from './town-tape.js';
+import { CHAPTERS, RIDER_CHAPTERS, TAPE_CHAPTERS, TAPE_STATIONS } from './town-tape.js';
+import { RIDERS } from './street-riders.js';
 import { TapeView } from './town-tape-view.js';
 import { CinemaProjector, screenFilm } from './town-cinema.js';
 import { CityAtlas } from './city-atlas.js';
@@ -56,6 +57,10 @@ const health = (v) =>
 const xy = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const keyIsGarage = (b) => venueKey(b) === 'garage';
 const LOT_REACH = 2.4;
+const CHAPTER_THANKS = {
+  sisterTape: 'June called. She CALLED. She said the pie part made her cry and I am not to let it go to my head. It has gone to my head. Thank you.',
+  gutterGals: 'You are a Gutter Gal now, there is no way out of it. The truck keys are on the visor. It pulls left.',
+};
 
 export class TownLife {
   constructor(roam) {
@@ -606,7 +611,11 @@ export class TownLife {
       // The pay-off: a banner and the completion sting, then what opens next.
       this.hud.showNotice(name + ' complete · +$' + result.delta, 4);
       this.r.game?.sound?.play?.('city-complete');
-      if (CHAPTERS[id]) {
+      if (RIDER_CHAPTERS.includes(id)) {
+        const { name: who, car } = RIDERS[CHAPTERS[id].rider];
+        this.r.phone?.later?.(8, () => this.r.phone.text(who, CHAPTER_THANKS[id]));
+        if (car) setTimeout(() => this.hud.showNotice(car.name + ' is yours to borrow, by the Job Center', 5), 4200);
+      } else if (CHAPTERS[id]) {
         const next = CHAPTERS[TAPE_CHAPTERS[this.state.tape.chapter]];
         setTimeout(() => this.hud.showNotice(id === 'signOn' ? 'Your master is on the car radio' : next ? 'Next chapter available in the Story journal' : 'The Washington Street Tape is finished', 5), 4000);
         const door = next && this.doors[next.steps[0][0]];

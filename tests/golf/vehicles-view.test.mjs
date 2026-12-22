@@ -168,8 +168,8 @@ test('driver view skips only the local shell and still draws the vehicle shadow 
   views.begin();
   const pose = { kind: 'car', x: 12, y: 20, z: 16, heading: 0, speed: 9 };
   views.add({ ...pose, id: 'mine', cockpit: true, health: 22, braking: true });
-  views.add({ ...pose, id: 'traffic:15', braking: true });
-  assert.deepEqual(shaded, ['mine', 'traffic:15']);
+  views.add({ ...pose, id: 'traffic:6', braking: true });
+  assert.deepEqual(shaded, ['mine', 'traffic:6']);
   assert.equal(views.kinds.car.mesh.count, 1);
   assert.equal(views.nWheels, 4);
   assert.equal(views.emitCount, 1, 'the first-person vehicle still produces smoke when damaged');

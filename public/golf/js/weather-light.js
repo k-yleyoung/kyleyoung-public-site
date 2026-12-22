@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { SKY } from './terrain.js';
+import { SKY, sunDirection } from './terrain.js';
 import { finishSkyLight, skyLight, skyUniforms } from './gfx-sky.js';
 import { townGlow } from './gfx-environment.js';
+import { clearDayLight } from './photo-light.js';
 
 const GREY_ZENITH = new THREE.Color(0x768291);
 const GREY_HORIZON = new THREE.Color(0xaeb9c2);
@@ -91,11 +92,17 @@ export function applyWeatherLight(uniforms, scene, { cloud, rain, wetness, mist,
   }
 }
 
-/** Two custom pavement shaders have different dry diffuse/direct strengths. */
+/**
+ * The sun and sky of one material (ground, roads and leaves each have their own dry strengths)
+ * in this weather. A clear day has the photographed contrast between the two (photo-light.js),
+ * from the start: pages that never set the weather show it too.
+ */
 export function weatherSurfaceLight(uniforms) {
   if (!uniforms.uAmbient || !uniforms.uSunColor) return () => {};
   const sun = uniforms.uSunColor.value.clone();
   const ambient = uniforms.uAmbient.value.clone();
+  const up = sunDirection().y;
+  clearDayLight(uniforms.uSunColor.value, uniforms.uAmbient.value, up, 1);
   return (cloud, night = 0, twilight = 0) => {
     uniforms.uSunColor.value.copy(sun).multiplyScalar((1 - cloud * 0.78) * (1 - night * 0.997));
     uniforms.uAmbient.value.copy(ambient).lerp(DIFFUSE, cloud * 0.92).lerp(MOONLIGHT, night);
@@ -105,6 +112,7 @@ export function weatherSurfaceLight(uniforms) {
     light.g *= 1 + (LOW_SUN.g - 1) * amber;
     light.b *= 1 + (LOW_SUN.b - 1) * amber;
     uniforms.uAmbient.value.lerp(SKY_FILL, amber * .65);
+    clearDayLight(light, uniforms.uAmbient.value, up, (1 - cloud) * (1 - night) * (1 - twilight));
   };
 }
 

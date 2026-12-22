@@ -1,5 +1,6 @@
 import { SURFACE } from './config.js';
 import { GREEN_HILLS_COURSE } from './golf-courses.js';
+import { surfaceCode } from './surface-tiles.js';
 
 const CUT_CELL = 12;
 const CUT_MASK = 31;
@@ -86,7 +87,7 @@ export function golfSurfaceData(world, bounds, { holeCuts = false } = {}) {
       // Low red bits carry the cut direction and high bits carry fairway coverage.
       // The green, sand and native rough channels retain their full precision.
       const cut = cuts ? cuts.regions[cutRow + cutColumns[column]] ?? 0 : 0;
-      switch (world.surface[source + column]) {
+      switch (surfaceCode(world.surface, source + column)) {
         case SURFACE.FAIRWAY: data[offset] = cuts ? FAIRWAY_MASK | cut : 255; break;
         case SURFACE.GREEN: data[offset] = cut; data[offset + 1] = 255; break;
         case SURFACE.FRINGE: data[offset] = cut; data[offset + 1] = 64; break;

@@ -55,10 +55,10 @@ export function flightControls(f, dt, input) {
     f.orbit = wrap(f.orbit + input.lookX);
     f.orbitHold = 2.3;
   } else if ((f.orbitHold -= dt) <= 0) f.orbit = damp(f.orbit, 0, 2.2, dt);
-  return [
-    clamp(input.strafe || input.dpadSteer || 0, -1, 1),
-    clamp((input.forward || 0) + (input.throttle || 0) - (input.brake || 0), -1, 1),
-  ];
+  const steer = clamp(input.strafe || input.dpadSteer || 0, -1, 1),
+    lift = clamp((input.forward || 0) + (input.throttle || 0) - (input.brake || 0), -1, 1);
+  f.stick = [steer, lift]; // where the pilot's hands are: the yoke and the control surfaces show it (aircraft-motion.js)
+  return [steer, lift];
 }
 export function fly(f, dt, input = {}) {
   if (!(dt > 0)) return f;

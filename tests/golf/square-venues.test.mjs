@@ -35,7 +35,9 @@ function checkPaths(layout,env,targets) {
   }
   assert.deepEqual([...todo].map(t=>t.id),[]);
 }
-const expected = {boji:['service-counter','books','books','books'],kingdom:['service-counter'],roller:['skates'],seasons:['portrait']};
+const expected = {boji:['service-counter','books','books','books'],kingdom:['service-counter'],roller:['skates'],seasons:['portrait'],
+  courthouse:['service-counter'],friends:['service-counter'],countryCorner:['service-counter'],donutPalace:['service-counter'],
+  elToro:['service-counter'],chinaGarden:['service-counter'],images:['service-counter']};
 for (const [key,spec] of Object.entries(SQUARE_VENUES)) {
   test(spec.name+' has one public door, matching models and reachable activities',()=>{
     const sites=world.course.buildings.filter(b=>venueKey(b)===key);
@@ -60,13 +62,13 @@ for (const [key,spec] of Object.entries(SQUARE_VENUES)) {
       assert.equal(out.bounds.length,6);
       assert.ok(out.bounds.every(Number.isFinite) && mesh.pos.every(Number.isFinite) && mesh.mat.every(Number.isFinite));
     }
-    const moved={...b,door:null,venue:null,poly:b.poly.map(([x,z])=>[x+90,z+50])};
+    const moved={...b,door:null,roomDoor:null,venue:null,poly:b.poly.map(([x,z])=>[x+90,z+50])};
     assert.equal(squareVenue(moved),moved);
   });
 }
 test('orders use separate menus and never charge for an unavailable item or an insufficient balance',()=>{
   const t=emptyTown();
-  for(const venue of ['boji','kingdom'])for(const item of SQUARE_VENUES[venue].food){
+  for(const venue of Object.keys(SQUARE_VENUES).filter(k=>SQUARE_VENUES[k].food))for(const item of SQUARE_VENUES[venue].food){
     const buy={type:'venue-food',venue,id:item.id};
     assert.equal(townAction(t,item.price-1,buy).status,'insufficient');
     assert.equal(townAction(t,item.price,buy).delta,-item.price);

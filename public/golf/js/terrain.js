@@ -24,13 +24,13 @@ export function sunDirection() {
 
 /**
  * The clear summer sky as the Chillicothe Street View photos show it: display sRGB by
- * elevation in degrees, averaged round the horizon (audit-dec20 clear pairs; open-field
- * frames for the lowest degrees). Pale haze at the horizon, a steady blue (hue ~215) that
- * deepens overhead; no cyan band.
+ * elevation in degrees, the median of 430 sunny photos read column by column from the top
+ * (local/next/light/skystats.py; nothing above 45 degrees, so the zenith carries the trend on).
+ * Pale haze at the horizon, a steady blue (hue ~215) that deepens overhead; no cyan band.
  */
 export const PHOTO_SKY = Object.freeze([
-  [0, 0xd0dbe5], [1, 0xd4e0eb], [3, 0xccddf0], [6, 0xbed4f0], [10, 0xb1cdf0],
-  [15, 0xa5c4f1], [22, 0x99bbf1], [30, 0x92b4f1], [40, 0x8eb0f0], [90, 0x80a3ec],
+  [0, 0xd8e2ea], [1, 0xd4e3f0], [3, 0xd0e3f4], [5, 0xc8daf5], [7, 0xb7d0f6], [9, 0xb2ccf7],
+  [12, 0xa6c4f7], [15, 0x99bbf6], [20, 0x8eb1f4], [25, 0x86aaf1], [31, 0x81a6f0], [40, 0x7fa2ed], [90, 0x7295e4],
 ]);
 // Fully hazed far farmland: a little darker and greyer than the low sky, never a blue range of hills.
 export const PHOTO_HAZE = 0xc6d0d8;
@@ -39,11 +39,10 @@ export const PHOTO_OVERCAST = 0xd2d8dd;
 // Measured display gain on that target for the WebGPU frame (9 overcast pairs, local/r3/sky/oc.py).
 export const OVERCAST_FRAME_GAIN = 1.1;
 
-// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome warmer
-// and greyer than the grade alone predicts, as if through a faint veil. Measured against the
-// photos (clear pairs, 7-32 degrees; local/r3/sky/suggest.py), the dome's targets are
-// pre-compensated by this display gain. The unveiled WebGL frame shows a slightly deeper blue.
-export const SKY_FRAME_GAIN = Object.freeze([.93, .96, 1.04]);
+// The full WebGPU frame (scattered sunlight, TAA, the exposure meter) shows the dome a trace
+// darker than the grade alone predicts. Measured against the photos (36 clear pairs, 6-45
+// degrees; local/next/light/measure.py), the dome's targets are pre-compensated by this gain.
+export const SKY_FRAME_GAIN = Object.freeze([1.015, 1.02, 1.01]);
 const DAY_LOOK = postParameters({});
 const photoColour = (hex, gain = [1, 1, 1]) => {
   const display = [16, 8, 0].map((s, i) => Math.min(.985, ((hex >> s) & 255) / 255 * gain[i]));
@@ -601,7 +600,7 @@ void main() {
   // visible beneath the separately projected tree crowns.
   float cloud = clamp(uCloud, 0.0, 1.0);
   float sun = mix(relief, 1.0, 0.52 * cloud) * mix(1.0, bakedLight, 0.67 * (1.0 - 0.63 * cloud))
-    * mix(0.24 + 0.50 * cloud, 1.0, canopySun(vWorld));
+    * mix(0.10 + 0.64 * cloud, 1.0, canopySun(vWorld));
   sun *= matGroundRelief(N, Nb);
   vec3 lamps = streetLightAt(vWorld, N) + headlightAt(vWorld, N);
   if (uSnow > 0.) {
@@ -875,6 +874,11 @@ export function groundMaterial(uniforms, { outer = false, basinCutout = null, pa
   return new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 }
 
+// The landscape past the border: sectors of 32 columns, 8 or 16 m apart, and every fourth column from farther than this.
+const APRON_SECTOR = 32;
+const APRON_COARSE = 4;
+const APRON_FAR = 700;
+
 /** A low-cost landscape past the playable border, joined to the measured edge heights. */
 export function createTerrainApron(world, uniforms, scenic) {
   const { minX, minZ, maxX, maxZ } = world.bounds;
@@ -944,6 +948,26 @@ export function createTerrainApron(world, uniforms, scenic) {
   const base = vertices.length / 3;
   vertices.push(minX, floor, minZ, maxX, floor, minZ, maxX, floor, maxZ, minX, floor, maxZ);
   indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  // The same hills with a quarter of the columns, for a camera far from that side. Every sector keeps the columns at
+  // its two ends, so a coarse one meets a fine one without a gap.
+  const sides = [], n = edge.length;
+  for (let start = 0; start < n;) {
+    const end = start + Math.ceil((sides.length % 2 ? depth : width) / step), parts = [];
+    for (let i = start; i < end; i += APRON_SECTOR) {
+      const stop = Math.min(i + APRON_SECTOR, end), part = { box: new THREE.Box3(), i, stop, farFirst: indices.length, farLast: 0 };
+      for (let k = i; k < stop; k += APRON_COARSE) {
+        const from = k % n, to = Math.min(k + APRON_COARSE, stop) % n;
+        for (let ring = 1; ring < rings.length; ring++) {
+          const a = (ring - 1) * n, b = ring * n;
+          indices.push(a + from, a + to, b + to, a + from, b + to, b + from);
+        }
+      }
+      part.farLast = indices.length;
+      parts.push(part);
+    }
+    sides.push({ start, end, parts });
+    start = end;
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices);
@@ -1018,25 +1042,19 @@ export function createTerrainApron(world, uniforms, scenic) {
   // vertex attributes so the normals at strip boundaries stay continuous.
   geometry.setDrawRange(edge.length * stride, 6);
   const point = new THREE.Vector3();
+  const eye = new THREE.Vector3();
   const clip = new THREE.Matrix4();
   const frustum = new THREE.Frustum();
-  const nx = Math.ceil(width / step);
-  const nz = Math.ceil(depth / step);
-  let start = 0;
-  for (const length of [nx, nz, nx, nz]) {
+  for (const { start, end, parts } of sides) {
     const side = new THREE.BufferGeometry();
     side.setAttribute('position', geometry.attributes.position);
     side.setAttribute('normal', geometry.attributes.normal);
     side.setIndex(geometry.index);
-    side.setDrawRange(start * stride, length * stride);
-    const parts = [];
+    side.setDrawRange(start * stride, (end - start) * stride);
     const bounds = new THREE.Box3();
-    const end = start + length;
     // Include the shared endpoint of each sector, including the wrap at
     // the last corner. Test the actual displaced hills, not just the rim.
-    for (let i = start; i < end; i += 32) {
-      const stop = Math.min(i + 32, end);
-      const box = new THREE.Box3();
+    for (const { i, stop, box } of parts) {
       for (let k = i; k <= stop; k++) {
         for (let v = k % edge.length; v < base; v += edge.length) {
           box.expandByPoint(point.fromBufferAttribute(geometry.attributes.position, v));
@@ -1044,7 +1062,6 @@ export function createTerrainApron(world, uniforms, scenic) {
       }
       box.expandByScalar(0.1);
       bounds.union(box);
-      parts.push({ box, first: i * stride, last: stop * stride });
     }
     side.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
     const strip = new THREE.Mesh(side, material);
@@ -1054,16 +1071,19 @@ export function createTerrainApron(world, uniforms, scenic) {
     // A gap between visible sectors is harmless. Draw through it in one call.
     strip.onBeforeRender = (_renderer, _scene, camera) => {
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      let first = -1, last = -1;
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      let first = null, last = null, close = false;
       for (const part of parts) {
         if (!frustum.intersectsBox(part.box)) continue;
-        if (first < 0) first = part.first;
-        last = part.last;
+        first ??= part;
+        last = part;
+        close ||= part.box.distanceToPoint(eye) < APRON_FAR;
       }
-      side.setDrawRange(first < 0 ? 0 : first, last - first);
+      if (!first) side.setDrawRange(0, 0);
+      else if (close) side.setDrawRange(first.i * stride, (last.stop - first.i) * stride);
+      else side.setDrawRange(first.farFirst, last.farLast - first.farFirst);
     };
     mesh.add(strip);
-    start = end;
   }
   return mesh;
 }
