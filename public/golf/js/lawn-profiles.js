@@ -29,8 +29,7 @@ export function neighborhoodGround(world, { roadUnderlay = false } = {}) {
     if (!list) return;
     let wall=9,lawn=margin*margin;
     for (const b of list) {
-      const [x0,z0,x1,z1]=b.bounds;
-      if (x<x0 || z<z0 || x>x1 || z>z1) continue;
+      if (x<b.bounds[0] || z<b.bounds[1] || x>b.bounds[2] || z>b.bounds[3]) continue;
       for (const e of b.edges) {
         const ax=x-e.x,az=z-e.z;
         const t=Math.max(0,Math.min(1,(ax*e.dx+az*e.dz)*e.inv));
