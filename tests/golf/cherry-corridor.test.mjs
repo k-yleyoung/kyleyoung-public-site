@@ -23,9 +23,10 @@ function draw(b, lod = 'near') {
 }
 
 test('Cherry corridor retains its hand-fitted elevations after the city atlas is assembled', (t) => {
-  // The eighth site, the Polk Street "shed" 55682955, is the open canopy on one
-  // row of posts that 1103 and 1101 show; its photo fit replaces the corridor renderer.
-  assert.equal(blocks.length, 7);
+  // The other two sites of the eight have photo fits instead of the corridor renderer: the Polk Street "shed" 55682955 is the
+  // open canopy on one row of posts that 1103 and 1101 show, and "garage" 689638780 is Lindley Funeral Home (photo 5424).
+  assert.equal(blocks.length, 6);
+  assert.match(world.course.buildings.find((b) => b.id === 689638780)?.fit?.streetReference?.street ?? '', /North Washington/);
   assert.equal(byKey('shed'), undefined);
   assert.equal(world.course.buildings.find((b) => b.id === 55682955)?.kind, 'carport');
   let near = 0,
