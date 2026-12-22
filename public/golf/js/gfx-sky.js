@@ -143,6 +143,59 @@ export function finishSkyLight(u, clear) {
 const STEPS = { low: 6, medium: 10, high: 14 };
 const CLOUD_STEPS = { low: 8, medium: 12, high: 16 };
 
+// The clear sky's scattered light as a small table, drawn again when the sun or the haze changes: from the side away
+// from the sun to the sun's side across, from the horizon up; the broad light in the left half, the dust's glow in the right.
+const SCATTER = [48, 96];
+const scatterMap = { value: null };
+
+/** For a renderer whose frames go through the temporal pass: `draw(scene)` before the scene keeps the table current. */
+export function scatterTable(renderer) {
+  const target = new THREE.WebGLRenderTarget(2 * SCATTER[0], SCATTER[1], { type: THREE.HalfFloatType, depthBuffer: false });
+  target.texture.name = 'sky scattering';
+  const sun = { value: new THREE.Vector3() }, haze = { value: -1 };
+  let drawn = false;
+  const material = new THREE.ShaderMaterial({
+    uniforms: { sun, haze }, defines: { ATMO_STEPS: STEPS.high }, depthTest: false, depthWrite: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform vec3 sun;
+uniform float haze;
+${ATMOSPHERE_GLSL}
+void main() {
+  vec2 cell = floor(gl_FragCoord.xy), size = vec2(${SCATTER[0]}., ${SCATTER[1]}.);
+  bool right = cell.x >= size.x;
+  if (right) cell.x -= size.x;
+  vec2 at = cell / (size - 1.);
+  float mu = max(at.y * at.y, .0015);
+  float nu = mu * sun.y + (2. * at.x - 1.) * sqrt((1. - mu * mu) * max(0., 1. - sun.y * sun.y));
+  vec3 broad, glow;
+  atmoScatter(mu, nu, sun.y, haze, broad, glow);
+  gl_FragColor = vec4(right ? glow : broad, 1.);
+}`,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), camera = new THREE.Camera();
+  quad.frustumCulled = false;
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target); // the program depends on where it draws
+  renderer.compile(quad, camera);
+  renderer.setRenderTarget(before);
+  scatterMap.value = target.texture;
+  renderer.domElement?.addEventListener?.('webglcontextrestored', () => { drawn = false; });
+  return {
+    draw(scene) {
+      const u = skyDome(scene)?.material.uniforms;
+      if (!u?.uGfxSun || (drawn && sun.value.equals(u.uGfxSun.value) && haze.value === u.uGfxHaze.value)) return;
+      sun.value.copy(u.uGfxSun.value);
+      haze.value = u.uGfxHaze.value;
+      // A program still linking is left out of the frame (program-guard.js): draw again until it was there.
+      drawn = renderer.properties.get(material).currentProgram?.isReady() ?? false;
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(quad, camera);
+      renderer.setRenderTarget(before);
+    },
+  };
+}
+
 export const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uFogColor, uMoonDir;
 uniform float uTime, uCloud, uNight, uRain;
@@ -153,6 +206,19 @@ uniform float uGfxHaze, uGfxClear, uGfxDusk;
 varying vec3 vDir;
 ${NOISE_GLSL}
 ${ATMOSPHERE_GLSL}
+#ifdef GFX_TAA
+uniform sampler2D tGfxScatter;
+vec3 gfxScatter(vec3 d) {
+  const vec2 size = vec2(${SCATTER[0]}., ${SCATTER[1]}.);
+  float nu = dot(d, uGfxSun);
+  float across = sqrt(max(1e-8, (1. - d.y * d.y) * (1. - uGfxSun.y * uGfxSun.y)));
+  vec2 at = vec2(clamp(.5 + .5 * (nu - d.y * uGfxSun.y) / across, 0., 1.), sqrt(clamp(d.y, 0., 1.)));
+  at = (at * (size - 1.) + .5) / vec2(2. * size.x, size.y);
+  return textureLod(tGfxScatter, at, 0.).rgb + atmoMiePhase(nu) * textureLod(tGfxScatter, at + vec2(.5, 0.), 0.).rgb;
+}
+#else
+vec3 gfxScatter(vec3 d) { return atmoSky(d, uGfxSun, uGfxHaze); }
+#endif
 float gfxHg(float c, float g) { return (1. - g * g) / (12.566 * pow(1. + g * g - 2. * g * c, 1.5)); }
 float gfxStars(vec3 d) {
   vec2 p = d.xz / (1.0 + d.y) * 345.0;
@@ -326,7 +392,7 @@ void main() {
   // Physically scattered clear sky, white balanced per elevation band to the photographed noon sky.
   float band = g * ${(SKY_KNOTS - 1).toFixed(1)};
   int knot = int(min(band, ${(SKY_KNOTS - 2).toFixed(1)}));
-  vec3 clear = atmoSky(up, uGfxSun, uGfxHaze) * mix(uGfxWhite[knot], uGfxWhite[knot + 1], band - float(knot));
+  vec3 clear = gfxScatter(up) * mix(uGfxWhite[knot], uGfxWhite[knot + 1], band - float(knot));
   vec3 palette = mix(uHorizon, uZenith, g);
   vec3 col = mix(palette, clear, uGfxClear);
   // The sun's disc, limb darkened, reddened by the same air.
@@ -401,6 +467,7 @@ export function installSky(scene, weatherUniforms, tier = 'high') {
   for (const [k, v] of Object.entries(weatherUniforms ?? {})) if (k.startsWith('uGfx')) u[k] = v;
   for (const [k, v] of Object.entries(skyUniforms())) u[k] ??= v;
   Object.assign(u, noiseUniforms());
+  u.tGfxScatter = scatterMap;
   u.uRain ??= weatherUniforms?.uRain ?? { value: 0 };
   material.defines = {
     ...material.defines, ATMO_STEPS: STEPS[tier] ?? STEPS.high, ATMO_SUN: '0.0075',
