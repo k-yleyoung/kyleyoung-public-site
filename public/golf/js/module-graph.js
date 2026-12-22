@@ -253,6 +253,7 @@ export const WORLD_MODULES = [
   './side-paving.js',
   './street-lanes.js',
   './street-widths.js',
+  './roadside-posts.js',
   './washington-crossings.js',
   'three/addons/three.core.js',
   './locust-murals.js',

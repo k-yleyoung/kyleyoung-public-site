@@ -9,6 +9,7 @@
 // the mapped 18.6 m (photos 4540-4542, 4620-4623; the 2023 orthophoto).
 //
 // withKerbParking(course) is the world-build hook. It leaves course.kerbStalls for parked-streets.js to fill.
+import { movePosts } from './roadside-posts.js';
 import { washingtonMarkings } from './washington-crossings.js';
 
 /** Depth (m) of a parking lane beside the carriageway, by how the cars stand. */
@@ -27,7 +28,6 @@ const SHOP_WALK = 7; // a wall this near the kerb is a shop front with paving up
 const TURN_LANE_ROOM = 5.6; // a turning lane beside the carriageway goes on to the stop line
 const CHAMFER = 1.3; // the kerb's slant at each end of a bay
 const OPEN_CORNER = 2.6; // kerb between the cross street and an open bay: the crossing's landing and the signal's mast stand on it
-const POSTS = new Set(['light', 'pole', 'steel-pole', 'hydrant', 'road-sign', 'stop-fixture', 'mailbox']);
 
 const COMPASS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 
@@ -514,11 +514,6 @@ export function withKerbParking(course) {
     }
     return null;
   };
-  const moved = (item) => {
-    if (!Number.isFinite(item?.x) || !POSTS.has(item.type) || !local([[item.x, item.z]])) return item;
-    const at = behind(item.x, item.z);
-    return at ? { ...item, x: at[0], z: at[1] } : item;
-  };
   const plans = Object.fromEntries(Object.entries(course.signalPlans ?? {}).map(([j, plan]) => [j, !plan.arms ? plan : { ...plan, arms: plan.arms.map((arm) => {
     const at = local([[arm.x, arm.z]]) && behind(arm.x, arm.z);
     if (!at) return arm;
@@ -535,7 +530,7 @@ export function withKerbParking(course) {
   course.kerbStalls = stalls;
   course.parkingBays = bays;
   course.surveyedCurbReturns = [...(course.surveyedCurbReturns ?? []), ...returns];
-  course.surveyedStreetProps = [...(course.surveyedStreetProps ?? []).map(moved), ...props];
+  course.surveyedStreetProps = [...movePosts(course.surveyedStreetProps ?? [], (x, z) => local([[x, z]]) && behind(x, z)), ...props];
   course.features = { ...course.features, surveyedPavement: [...elsewhere, ...paving] };
   return course;
 }

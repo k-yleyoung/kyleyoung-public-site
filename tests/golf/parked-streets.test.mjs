@@ -94,17 +94,17 @@ test('no parked car stands in a traffic lane, on a road or sidewalk, or on anoth
     for (const p of [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]) {
       const k = key(...p);
       if (!grid.has(k)) grid.set(k, new Set());
-      grid.get(k).add([a, b]);
+      grid.get(k).add([a, b, Math.min(LANE_W, course.roads[l.segment].laneWidth ?? LANE_W) / 2]); // some downtown lanes are narrower
     }
   }
   const room = streetClearance(course.roads.filter((r) => !['footway', 'path', 'steps', 'cycleway'].includes(r.kind)));
   for (const v of cars) {
     for (const p of outline(v)) {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        for (const [a, b] of grid.get(`${Math.floor(p[0] / 50) + i},${Math.floor(p[1] / 50) + j}`) ?? []) {
+        for (const [a, b, half] of grid.get(`${Math.floor(p[0] / 50) + i},${Math.floor(p[1] / 50) + j}`) ?? []) {
           // Residential streets have no parking lane: a car at the kerb stands in the edge of the traffic lane, as in
           // the photos, and drivers ease round it (its own test below).
-          if (!isHomeKerb(v)) assert.ok(segDistance(p, a, b) >= LANE_W / 2, `${v.id} in a lane`);
+          if (!isHomeKerb(v)) assert.ok(segDistance(p, a, b) >= half, `${v.id} in a lane`);
         }
       }
       assert.notEqual(world.streetSurfaceAt(...p), SURFACE.BUILDING, v.id);

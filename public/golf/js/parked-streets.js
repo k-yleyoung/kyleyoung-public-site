@@ -411,8 +411,9 @@ export function kerbParking(world, env, taken = []) {
       const along = jitter * (stall.style === 'angle' ? .2 : Math.max(0, stall.length - VEHICLES[kind].length - .5) * .8);
       return { x: stall.x + stall.nx * across + stall.nz * along, z: stall.z + stall.nz * across - stall.nx * along, heading, kind };
     };
-    // Where a long one would hang over the walk, a shorter one parks, or nobody.
-    const car = [LOT_KINDS[(seed >>> 10) % LOT_KINDS.length], 'car', 'coupe'].map(stand).find(walkable);
+    // Where a long one would hang over the walk or a wide one over the line of the parking lane, a smaller one parks, or nobody.
+    const inLane = ({ kind }) => stall.style !== 'parallel' || stall.depth - KERB_GAP - 2 * halfAcross(kind, lean * .03) >= .12;
+    const car = [LOT_KINDS[(seed >>> 10) % LOT_KINDS.length], 'car', 'coupe'].map(stand).find((spot) => inLane(spot) && walkable(spot));
     if (!car) continue;
     const { x, z, kind } = car;
     if (env.blocked(x, z, VEHICLES[kind].width / 2 - .1)) continue;
