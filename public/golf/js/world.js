@@ -61,7 +61,7 @@ import { mergeSouthArea } from './south-area.js';
 // Course data: loading, and height / surface queries shared by rendering and physics.
 import { buildingPavements, pavementStations } from './pavement.js';
 import { SURFACE } from './config.js';
-import { bridgeCoordinates, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './bridge.js';
+import { bridgeCoordinatesInto, bridgeFrame, bridgeSurface, PARAPET_WIDTH } from './bridge.js';
 import { civicTreeRecords, normalizeCivicPlaces } from './civic-geometry.js';
 import { pavilionGround } from './simpson-pavilions.js';
 import { withLocalVenues } from './chillicothe-buildings.js';
@@ -141,6 +141,9 @@ function treeGrid(trees) {
   }
   return { trees, count: trees.length, columns };
 }
+
+// Scratch deck coordinates for the bridge queries below; each reads it before anything else can write it.
+const AT = { along: 0, across: 0 };
 
 export class World {
   /**
@@ -282,22 +285,32 @@ export class World {
   }
 
   bridgeAt(x, z) {
-    for (const bridge of this._bridges) {
-      const at = bridgeCoordinates(bridge, x, z);
+    const bridge = this._bridgeUnder(x, z, AT);
+    return bridge ? { bridge, along: AT.along, across: AT.across } : null;
+  }
+
+  /**
+   * The bridge (deck or approach) at a point, with its deck coordinates written to `at`; null if none. The height,
+   * guard and ceiling queries run thousands of times a frame, so this one allocates nothing.
+   */
+  _bridgeUnder(x, z, at) {
+    const bridges = this._bridges;
+    for (let i = 0; i < bridges.length; i++) {
+      const bridge = bridges[i];
+      if (!bridgeCoordinatesInto(bridge, x, z, at)) continue;
       const approach = (bridge.approach ?? 0) + 1e-6;
-      if (at && at.along >= -approach && at.along <= bridge.length + approach && Math.abs(at.across) <= bridge.half + 1e-6) {
-        return { bridge, ...at };
-      }
+      if (at.along >= -approach && at.along <= bridge.length + approach && Math.abs(at.across) <= bridge.half + 1e-6) return bridge;
     }
     return null;
   }
 
   bridgeGuardAt(x, z, radius = 0, elevation = Infinity) {
-    for (const bridge of this._bridges) {
-      const at = bridgeCoordinates(bridge, x, z);
-      if (at && at.along >= 0 && at.along <= bridge.length
-          && Math.abs(Math.abs(at.across) - (bridge.half - PARAPET_WIDTH / 2)) <= radius + PARAPET_WIDTH / 2
-          && elevation >= bridgeSurface(bridge, at.along, this.terrainHeightAt(x, z)) - 1.2) return true;
+    const bridges = this._bridges;
+    for (let i = 0; i < bridges.length; i++) {
+      const bridge = bridges[i];
+      if (bridgeCoordinatesInto(bridge, x, z, AT) && AT.along >= 0 && AT.along <= bridge.length
+          && Math.abs(Math.abs(AT.across) - (bridge.half - PARAPET_WIDTH / 2)) <= radius + PARAPET_WIDTH / 2
+          && elevation >= bridgeSurface(bridge, AT.along, this.terrainHeightAt(x, z)) - 1.2) return true;
     }
     return false;
   }
@@ -305,19 +318,21 @@ export class World {
   /** Travel height in metres, including the road deck above the railway cutting. */
   heightAt(x, z, elevation = Infinity) {
     const ground = this.terrainHeightAt(x, z);
-    const deck = this.bridgeAt(x, z);
-    if (!deck) return ground;
-    const road = bridgeSurface(deck.bridge, deck.along, ground);
+    const bridge = this._bridgeUnder(x, z, AT);
+    if (!bridge) return ground;
+    const road = bridgeSurface(bridge, AT.along, ground);
     return elevation < road - 1.2 ? ground : road;
   }
 
   /** Elevation of a specific road at a stacked crossing. Bare terrain carries the lower road. */
   roadHeightAt(x, z, road) {
     const ground = this.terrainHeightAt(x, z);
-    for (const bridge of this._bridgesByRoad.get(road) ?? []) {
-      const at = bridgeCoordinates(bridge, x, z);
-      if (!at || Math.abs(at.across) > bridge.half + 1e-6) continue;
-      const grade = bridgeSurface(bridge, at.along, ground);
+    const bridges = this._bridgesByRoad.get(road);
+    if (!bridges) return ground;
+    for (let i = 0; i < bridges.length; i++) {
+      const bridge = bridges[i];
+      if (!bridgeCoordinatesInto(bridge, x, z, AT) || Math.abs(AT.across) > bridge.half + 1e-6) continue;
+      const grade = bridgeSurface(bridge, AT.along, ground);
       if (grade !== ground) return grade;
     }
     return ground;
@@ -325,17 +340,19 @@ export class World {
 
   /** The underside of a deck currently overhead, for the walking and driving cameras. */
   bridgeCeilingAt(x, z, y) {
-    const point = this.bridgeAt(x, z);
-    if (!point || point.along < 0 || point.along > point.bridge.length) return null;
-    const underside = bridgeSurface(point.bridge, point.along, this.terrainHeightAt(x, z)) - .82;
+    const bridge = this._bridgeUnder(x, z, AT);
+    if (!bridge || AT.along < 0 || AT.along > bridge.length) return null;
+    const along = AT.along;
+    const underside = bridgeSurface(bridge, along, this.terrainHeightAt(x, z)) - .82;
     return y < underside ? underside : null;
   }
 
   bridgeSolidAt(x, y, z) {
-    const point = this.bridgeAt(x, z);
-    if (!point || point.along < 0 || point.along > point.bridge.length) return false;
-    const deck = bridgeSurface(point.bridge, point.along, this.terrainHeightAt(x, z));
-    const top = Math.abs(point.across) >= point.bridge.half - PARAPET_WIDTH ? .91 : .10;
+    const bridge = this._bridgeUnder(x, z, AT);
+    if (!bridge || AT.along < 0 || AT.along > bridge.length) return false;
+    const { along, across } = AT;
+    const deck = bridgeSurface(bridge, along, this.terrainHeightAt(x, z));
+    const top = Math.abs(across) >= bridge.half - PARAPET_WIDTH ? .91 : .10;
     return y >= deck - .88 && y <= deck + top;
   }
 

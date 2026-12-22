@@ -650,6 +650,18 @@ const BUDGET = {
   high: { flame: 1100, smoke: 600, plume: 600, ember: 800, water: 720, glow: 80, soot: 360, decal: 2200, shimmer: 28, room: 140, stream: 12 },
 };
 
+/**
+ * The two firelights, dark. FireFx keeps them in the scene from the start and lights them in setFires; city.js adds
+ * a dark pair while it compiles programs before Roam (and FireFx) exist, so those programs have the same light count.
+ */
+export function makeFirelights() {
+  return [0, 1].map(() => {
+    const l = new THREE.PointLight(0xff7a2a, 0, 40, 1.6);
+    l.castShadow = false;
+    return l;
+  });
+}
+
 export class FireFx {
   constructor(scene, tier = 'medium') {
     const budget = BUDGET[tier] ?? BUDGET.medium;
@@ -701,12 +713,8 @@ export class FireFx {
     this.batches = [this.glows, this.soot, this.decals, this.shimmer, this.rooms, this.streams];
     for (const p of [...this.pools, ...this.batches]) this.group.add(p.mesh);
     // Firelight for lit materials (people, cars, ruins). Present from the start so no shader recompiles later.
-    this.lights = [0, 1].map(() => {
-      const l = new THREE.PointLight(0xff7a2a, 0, 40, 1.6);
-      l.castShadow = false;
-      this.group.add(l);
-      return l;
-    });
+    this.lights = makeFirelights();
+    this.group.add(...this.lights);
     this.decalsDirty = true;
     scene.add(this.group);
   }
@@ -752,9 +760,10 @@ export class FireFx {
     }
     for (let i = 0; i < this.lights.length; i++) {
       const l = this.lights[i], f = list[i];
-      if (!f || !(f.power > 0.2)) { l.intensity = 0; l.visible = false; continue; }
+      // Dark, not hidden: three.js counts only visible lights, and the count is part of every program's key, so
+      // hiding them made the first fire recompile every program in view (about 100).
+      if (!f || !(f.power > 0.2)) { l.intensity = 0; continue; }
       const flick = 0.78 + 0.12 * Math.sin(time * 13.1 + i * 2.3) + 0.1 * Math.sin(time * 27.7 + i * 5.1) * Math.sin(time * 3.3);
-      l.visible = true;
       l.position.set(f.x, f.y + 2.5, f.z);
       l.distance = 18 + f.power * 1.4;
       l.intensity = Math.min(140, 6 + f.power * 4.2) * flick * (f.light ?? 1);

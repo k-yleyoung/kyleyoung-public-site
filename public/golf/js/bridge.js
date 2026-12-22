@@ -4,7 +4,9 @@ export const PARAPET_WIDTH = .38;
 
 export function deckHeight(bridge, fraction) {
   const profile = bridge.deck;
-  const next = profile.findIndex(([at]) => at >= fraction);
+  // The first profile point at or past `fraction` (a plain loop: this runs for every height query on a bridge).
+  let next = -1;
+  for (let i = 0; i < profile.length; i++) if (profile[i][0] >= fraction) { next = i; break; }
   if (next <= 0) return profile[next < 0 ? profile.length - 1 : 0][1];
   const [t0, y0] = profile[next - 1];
   const [t1, y1] = profile[next];
@@ -21,10 +23,20 @@ export function bridgeFrame(bridge) {
 }
 
 export function bridgeCoordinates(bridge, x, z) {
-  const [x0, z0, x1, z1] = bridge.box;
-  if (x < x0 || x > x1 || z < z0 || z > z1) return null;
+  const box = bridge.box;
+  if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) return null;
   const dx = x - bridge.a[0], dz = z - bridge.a[1];
   return { along: dx * bridge.dx + dz * bridge.dz, across: -dx * bridge.dz + dz * bridge.dx };
+}
+
+/** bridgeCoordinates written into `out` ({along, across}) without allocating; false outside the bridge's box. */
+export function bridgeCoordinatesInto(bridge, x, z, out) {
+  const box = bridge.box;
+  if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) return false;
+  const dx = x - bridge.a[0], dz = z - bridge.a[1];
+  out.along = dx * bridge.dx + dz * bridge.dz;
+  out.across = -dx * bridge.dz + dz * bridge.dx;
+  return true;
 }
 
 export function bridgeSurface(bridge, along, ground) {
