@@ -1,11 +1,11 @@
 import { fashion, team } from './locust-murals.js';
 import { buildEastFront } from './locust-east-fronts.js';
+import { buildWebsterFront, coffeeTop } from './locust-webster-fronts.js';
 const ivory = 0xf2ead8,
   iron = 0x24242d,
   slate = 0x526072,
   chalk = 0xf5f3ee,
   tan = 0xcebea1,
-  blue = 0x75849a,
   dark = 0x393941;
 function cornice(f, y, c, near) {
   const { L, box, panel } = f;
@@ -46,105 +46,30 @@ function shop(f, L, d, c, band, base = 0) {
   box(-0.015, base + 3.74, L + 0.03, 0.094, 0.207, 0.227, c);
   for (const a of [0.07, L - 0.177]) box(a, base - 0.3, 0.108, 3.51, 0.151, 0.16, c);
 }
-function triangle(f, x, y, w, h, d, c) {
-  f.face([f.p(x, y, d), f.p(x + w, y, d), f.p(x + w * 0.5, y + h, d)], c);
-}
 function blade(f, x, y, u, v, d, w, c) {
   f.face([f.p(x, y, d), f.p(u, v, d), f.p(u, v + w, d), f.p(x, y + w, d)], c);
 }
-function national(ctx, f, key) {
-  const { near, top: t } = ctx,
-    { box, panel, L, label } = f;
-  const bank = key === 'national',
-    coffee = key === 'coffee',
-    color = bank ? blue : coffee ? dark : ivory;
-  panel(0, -0.4, L, t + 0.4, 0.012, color, coffee ? ctx.mat.BRICK : ctx.mat.PLAIN);
-  cornice(f, t, coffee ? iron : ivory, near);
-  if (bank) {
-    const mid = L / 2;
-    box(mid - 1.18, t - 0.37, 2.36, 0.71, 0.42, 1.38, blue);
-    for (const [w, y, c, d] of [
-      [3.14, t + 0.14, iron, 0.48],
-      [2.97, t + 0.06, ivory, 0.515],
-      [2.57, t + 0.07, blue, 0.548],
-      [2.24, t + 0.04, slate, 0.57],
-    ])
-      triangle(f, mid - w / 2, y, w, w * 0.58, d, c);
-    // Pitched crown returns above the parapet.
-    for (const side of [-1, 1]) {
-      const x = mid + side * 1.57;
-      f.face(
-        [f.p(mid, t + 1.966, 0.481), f.p(x, t + 0.14, 0.481), f.p(x, t + 0.14, -1.32), f.p(mid, t + 1.966, -1.32)],
-        slate,
-      );
-    }
-    box(mid - 1.06, 8.91, 2.12, 1.38, 0.629, 0.435, ivory);
-    if (!near) return;
-    for (const [k, s] of ['FIRST', 'NATIONAL', 'BANK'].entries())
-      label(mid - 0.91, 9.82 - k * 0.403, 1.82, 0.447, 0.651, s, '#263548');
-    for (const x of [0.06, mid - 1.28, mid + 0.96, L - 0.37]) {
-      box(x, 8.57, 0.31, 1.12, 0.55, 0.61, ivory);
-      box(x - 0.06, 9.55, 0.43, 0.16, 0.63, 0.69, slate);
-      box(x + 0.091, 8.55, 0.116, 0.95, 0.575, 0.11, blue);
-    }
-    shop(f, L, mid - 0.55, iron, slate, 0.19);
-    box(0.055, -0.13, L - 0.11, 0.394, 0.465, 0.52, ivory);
-    for (const x of [0.1, mid - 1.2, mid - 0.06, mid + 1, L - 0.27]) {
-      box(x, 0.26, 0.158, 3.79, 0.315, 0.336, ivory);
-      box(x - 0.036, 0.23, 0.232, 0.277, 0.37, 0.395, blue);
-    }
-    for (const x of [0.42, L - 1.39]) {
-      f.arch(x, 4.46, 0.96, 3.26, 0.098, iron, slate);
-      triangle(f, x - 0.27, 7.68, 1.5, 0.39, 0.21, ivory);
-      triangle(f, x - 0.17, 7.64, 1.3, 0.35, 0.224, slate);
-    }
-    box(0, 4.046, L, 0.183, 0.38, 0.407, ivory);
-    box(mid - 1.27, 4.19, 2.54, 3.85, 0.785, 0.828, blue);
-    for (const x of [mid - 1.219, mid + 0.015]) {
-      f.window(x, 4.44, 1.2, 3.37, 0.821, iron, 1, 2, 0.19);
-      panel(x, 7.195, 1.2, 0.087, 0.873, iron);
-    }
-    for (const x of [mid - 1.335, mid - 0.047, mid + 1.211]) {
-      box(x, 4.27, 0.123, 3.756, 0.906, 0.207, ivory);
-      box(x - 0.038, 7.74, 0.2, 0.23, 0.953, 0.252, ivory);
-    }
-    for (const x of [mid - 1.145, mid + 0.914]) {
-      box(x, 3.665, 0.19, 0.48, 0.784, 0.62, ivory);
-      box(x, 3.27, 0.19, 0.43, 0.558, 0.47, ivory);
-    }
-    box(mid - 1.35, 4.137, 2.7, 0.165, 0.979, 0.98, ivory);
-    triangle(f, mid - 1.52, 7.961, 3.04, 0.81, 0.981, ivory);
-    triangle(f, mid - 1.3, 7.994, 2.6, 0.667, 0.992, slate);
-    triangle(f, mid - 1.075, 8.025, 2.15, 0.504, 1, blue);
-    box(mid - 1.41, 7.91, 2.82, 0.108, 0.998, 1, ivory);
-    return;
+function kingdom(ctx, f) {
+  const { L, box, panel, label } = f;
+  panel(0, -0.4, L, ctx.top + 0.4, 0.012, dark, ctx.mat.BRICK);
+  coffeeTop(ctx, f);
+  if (!ctx.near) return;
+  shop(f, L, L - 1.6, iron, 0x976345);
+  label(0.37, 3.245, 2.73, 0.481, 0.166, 'KINGDOM');
+  label(3.679, 3.245, 2.799, 0.481, 0.166, 'COFFEE');
+  box(3.079, 3.192, 0.65, 0.643, 0.21, 0.137, ivory);
+  label(3.09, 3.219, 0.618, 0.57, 0.239, 'KC', '#513927');
+  for (let i = 0; i < 3; i++) {
+    const x = 1.09 + 2.27 * i;
+    box(x, 3.865, 0.055, 0.26, 0.553, 0.585, iron);
+    box(x - 0.083, 3.821, 0.222, 0.125, 0.564, 0.241, iron);
   }
-  if (!near) return;
-  if (coffee) {
-    shop(f, L, L - 1.6, iron, 0x976345);
-    for (let i = 0; i < 3; i++) upper(f, ((i + 0.5) * L) / 3 - 0.555, 4.84, 1.11, 2.42, ivory, ivory);
-    label(0.37, 3.245, 2.73, 0.481, 0.166, 'KINGDOM');
-    label(3.679, 3.245, 2.799, 0.481, 0.166, 'COFFEE');
-    box(3.079, 3.192, 0.65, 0.643, 0.21, 0.137, ivory);
-    label(3.09, 3.219, 0.618, 0.57, 0.239, 'KC', '#513927');
-    for (let i = 0; i < 3; i++) {
-      const x = 1.09 + 2.27 * i;
-      box(x, 3.865, 0.055, 0.26, 0.553, 0.585, iron);
-      box(x - 0.083, 3.821, 0.222, 0.125, 0.564, 0.241, iron);
-    }
-    // The bar counters and string lights live in kingdom-corner.js (split
-    // around the centred door); no façade-mounted rail across the entry.
-  } else {
-    shop(f, L, 0.39, iron, tan);
-    box(0, -0.05, L, 0.45, 0.34, 0.37, tan);
-    for (let i = 0; i < 3; i++) upper(f, ((i + 0.5) * L) / 3 - 0.438, 4.42, 0.876, 2.55, ivory, tan);
-    triangle(f, 0.18, 7.23, L - 0.36, 0.527, 0.16, tan);
-    for (let i = 0; i < 15; i++) box(0.13 + i * 0.263, 3.94, 0.087, 0.27, 0.172, 0.186, tan);
-  }
+  // The bar counters and string lights live in kingdom-corner.js (split
+  // around the centred door); no façade-mounted rail across the entry.
 }
 function fashionWall(ctx, f) {
   const { L, panel, box } = f;
-  panel(0, -0.34, L, 8.82, 0.017, 0xa4483e, ctx.mat.BRICK);
+  panel(0, -0.34, L, 9.18, 0.017, 0xa4483e, ctx.mat.BRICK);
   if (!ctx.near) return;
   ctx.signs.push({
     mural: true,
@@ -176,50 +101,7 @@ function fashionWall(ctx, f) {
     box(x, -0.212, 0.888, 0.963, 0.983, 0.916, slate);
     for (let i = 0; i < 8; i++) panel(x + 0.034, 0.062 + i * 0.076, 0.82, 0.045, 0.993, iron);
   }
-  cornice(f, 8.54, iron, true);
-}
-function west(ctx, f, key) {
-  const { L, box, panel } = f,
-    white = key === 'white',
-    trim = white ? dark : tan;
-  cornice(f, ctx.top, dark, ctx.near);
-  if (!ctx.near) return;
-  for (let i = 0; i < 3; i++) {
-    const x = ((i + 0.5) * L) / 3;
-    upper(f, x - 0.527, 4.72, 1.054, 2.603, iron, trim);
-    if (!white) triangle(f, x - 0.788, 7.506, 1.576, 0.425, 0.201, tan);
-  }
-  shop(f, L, L / 2 - 0.56, white ? 0xe4e0dc : dark, trim);
-  for (const y of [3.72, 3.97, 4.19]) box(0, y, L, 0.161, y * 0.087, 0.358, dark);
-  for (let i = 0; i < 4; i++) {
-    const a = 0.085 + ((L - 0.348) * i) / 3;
-    box(a, -0.16, 0.175, 4.14, 0.215, 0.242, iron);
-    box(a - 0.031, 3.5, 0.24, 0.287, 0.259, 0.27, dark);
-    if (i > 1) continue;
-    const b = i === 1 ? L - 1.41 : 0.228;
-    box(b, -0.21, 1.187, 0.65, 0.557, 0.54, slate);
-    for (let j = 0; j < 8; j++)
-      box(
-        b + 0.044 + j * 0.144,
-        0.413,
-        0.122,
-        0.132 + Math.sin(2.13 * j) * 0.077,
-        0.411,
-        0.217,
-        j % 3 ? 0x405134 : 0x6f3138,
-      );
-  }
-  if (white) {
-    panel(0, 2.243, L, 1.461, 0.098, chalk);
-    panel(L / 2 - 0.572, 0, 1.14, 2.36, 0.106, iron);
-    f.door(L / 2 - 0.513, 0, 1.026, 2.299, 0.126, dark);
-    for (let i = 0; i < 3; i++) box(0.863 + 1.83 * i, 3.288, 0.163, 0.183, 0.234, 0.207, dark);
-  } else {
-    f.awning(1.19, 3.09, L - 1.47, iron, true);
-    f.door(0.109, 0, 1.039, 2.65, 0.17, dark);
-    panel(0.16, 0.403, 0.944, 1.988, 0.214, slate);
-    for (let i = 0; i < 2; i++) panel(0.232 + i * 0.412, 0.593, 0.309, 1.697, 0.234, iron);
-  }
+  cornice(f, 8.9, iron, true);
 }
 function chucks(ctx, f, edge) {
   const { L, box, panel } = f;
@@ -326,156 +208,39 @@ function amocoIsland(ctx, f) {
   for (const u of [L * 0.24 - 0.06, L * 0.24 + 0.84]) box(u, 2.08, 0.08, 0.72, 0.2, 0.4, 0x9a9c9c, ctx.mat.METAL, true);
   box(L * 0.24 - 0.1, 2.75, 1.02, 0.12, 0.25, 0.5, back, ctx.mat.PLAIN, true);
 }
-function east(ctx, f, key, edge) {
+// Cut-stone front of two bays north of the bank (photo 2174, June 2026): entablature and plain parapet above fluted piers.
+function stone(ctx, f) {
   const { L, box, panel, label } = f,
     { top: t, near } = ctx;
-  const limestone = ['stone', 'portico'].includes(key),
-    corner = key === 'oriels';
-  if (limestone) {
-    // Cut-stone bank front (photo 2174, June 2026): entablature and plain parapet above fluted piers.
-    box(0, t - 1.15, L, 0.4, 0.42, 0.46, tan);
-    box(-0.03, t - 0.79, L + 0.06, 0.12, 0.55, 0.6, 0xb9a98a);
-    box(0, t - 0.1, L, 0.12, 0.16, 0.24, tan);
-  } else cornice(f, t, dark, near);
+  box(0, t - 1.15, L, 0.4, 0.42, 0.46, tan);
+  box(-0.03, t - 0.79, L + 0.06, 0.12, 0.55, 0.6, 0xb9a98a);
+  box(0, t - 0.1, L, 0.12, 0.16, 0.24, tan);
   if (!near) return;
-  if (limestone) {
-    const first = key === 'stone', n = first ? 2 : 3;
-    panel(0, -0.46, L, t + 0.4, 0.015, 0xd9cbb0, ctx.mat.STONE);
-    for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) * L) / n;
-      f.window(x - 0.95, 0.5, 1.9, 3.35, 0.084, tan, 2, 2);
-      upper(f, x - 0.58, 5.55, 1.16, 2.65, ivory, tan);
+  panel(0, -0.46, L, t + 0.4, 0.015, 0xd9cbb0, ctx.mat.STONE);
+  for (let i = 0; i < 2; i++) {
+    const x = ((i + 0.5) * L) / 2;
+    f.window(x - 0.95, 0.5, 1.9, 3.35, 0.084, tan, 2, 2);
+    upper(f, x - 0.58, 5.55, 1.16, 2.65, ivory, tan);
+  }
+  for (let i = 0; i <= 2; i++) {
+    const x = 0.273 + (i * (L - 0.546)) / 2;
+    box(x - 0.2, -0.1, 0.4, 9.3, 0.394, 0.42, 0xdccdb0, ctx.mat.STONE);
+    for (let j = 0; j < 4; j++) panel(x - 0.137 + j * 0.082, 0.455, 0.017, 7.95, 0.41, 0xb9a98a);
+    for (const [y, w, h] of [
+      [0.01, 0.503, 0.208],
+      [0.29, 0.423, 0.14],
+      [8.45, 0.46, 0.12],
+      [9.02, 0.72, 0.16],
+    ])
+      box(x - w / 2, y, w, h, 0.475, 0.497, tan);
+    // Carved capitals: two rows of stubby leaves.
+    for (let j = -1; j <= 1; j++) {
+      box(x - 0.07 + j * 0.17, 8.57, 0.13, 0.24, 0.5, 0.2, ivory);
+      box(x - 0.05 + j * 0.2, 8.79, 0.11, 0.23, 0.56, 0.2, 0xe2d6bd);
     }
-    for (let i = 0; i <= n; i++) {
-      const x = 0.273 + (i * (L - 0.546)) / n;
-      box(x - 0.2, -0.1, 0.4, 9.3, 0.394, 0.42, 0xdccdb0, ctx.mat.STONE);
-      for (let j = 0; j < 4; j++) panel(x - 0.137 + j * 0.082, 0.455, 0.017, 7.95, 0.41, 0xb9a98a);
-      for (const [y, w, h] of [
-        [0.01, 0.503, 0.208],
-        [0.29, 0.423, 0.14],
-        [8.45, 0.46, 0.12],
-        [9.02, 0.72, 0.16],
-      ])
-        box(x - w / 2, y, w, h, 0.475, 0.497, tan);
-      // Carved capitals: two rows of stubby leaves.
-      for (let j = -1; j <= 1; j++) {
-        box(x - 0.07 + j * 0.17, 8.57, 0.13, 0.24, 0.5, 0.2, ivory);
-        box(x - 0.05 + j * 0.2, 8.79, 0.11, 0.23, 0.56, 0.2, 0xe2d6bd);
-      }
-    }
-    box(0, 4.35, L, 0.36, 0.24, 0.26, tan);
-    if (first) label(3.3, 9.28, 2.75, 0.38, 0.05, 'FIRST', '#9c8d70');
-    else label(0.25, 9.28, 5.4, 0.38, 0.05, 'NATIONAL  BANK', '#9c8d70');
-    if (!first) {
-      f.door(L * 0.5 - 0.68, 0, 1.36, 2.6, 0.206, dark);
-      f.awning(L * 0.5 - 1.374, 2.7, 2.748, 0x933642);
-      websterSteel(ctx, edge(1, 2));
-    }
-    return;
   }
-  if (corner) {
-    const sage = 0x919177;
-    panel(0, -0.648, L, 5.565, 0.024, sage, ctx.mat.BLOCK);
-    shop(f, L, 3.457, sage, 0x8f9c7b);
-    panel(0.558, 3.549, 6.094, 1.049, 0.257, chalk);
-    for (const x of [1.086, L - 7.123]) {
-      box(x, 5.394, 6.069, 3.619, 0.658, 0.718, tan);
-      for (let i = 0; i < 4; i++) {
-        const w = i === 0 || i === 3 ? 1.201 : 1.661;
-        f.window(x + [0.158, 1.4, 3.11, 4.808][i], 5.571, w, 3.13, 0.71, tan, 1, 2, 0.136);
-        panel(x + [0.158, 1.4, 3.11, 4.808][i], 7.958, w, 0.074, 0.768, tan);
-      }
-      for (const y of [5.281, 8.811, 9.087]) {
-        box(x - 0.147, y, 6.363, 0.159, 0.813, 0.867, ivory);
-        for (let j = 0; j < 24; j++) box(x + 0.044 + j * 0.246, y - 0.112, 0.074, 0.121, 0.797, 0.155, tan);
-      }
-      box(x, 9.603, 6.064, 2.992, 0.21, 0.236, tan);
-      panel(x + 0.216, 9.799, 5.632, 2.589, 0.226, ivory);
-      box(x - 0.059, 12.599, 6.182, 0.168, 0.302, 0.329, tan);
-    }
-    for (const y of [5.29, 9.57]) {
-      upper(f, L / 2 - 0.58, y, 1.16, 2.44, tan, tan);
-      f.arch(L / 2 - 0.476, y + 2.801, 0.952, 0.944, 0.095, 0xb5664b, slate);
-    }
-    const side = edge(2, 1);
-    for (let j = 0; j < 8; j++)
-      for (const y of [1.92, 5.755, 9.885]) {
-        if (y === 1.92 && j > 5) continue;
-        upper(side, 1.21 + j * 3.77, y, 1.802, y < 2 ? 1.672 : 2.54, 0x705e54, 0x806759);
-      }
-    side.window(side.L - 4.719, 0.38, 4.674, 3.613, 0.144, sage, 3, 2);
-    side.box(side.L - 4.851, 3.986, 4.85, 0.914, 0.173, 0.189, sage);
-    return;
-  }
-  const finish = 0x9da787;
-  shop(f, L, L * 0.42, finish, finish);
-  for (let i = 0; i < 3; i++) {
-    const x = 0.863 + i * 2.483;
-    f.arch(x, 5.022, 1.21, 6.061, 0.077, 0x954534, ivory);
-    panel(x - 0.025, 4.869, 1.266, 5.724, 0.134, 0xa14e41, ctx.mat.BRICK);
-  }
-  f.awning(0.193, 3.051, L - 0.386, finish);
-}
-
-// West Webster pair (ref 2174): red brick two-part commercial blocks with
-// recessed storefronts between projecting piers, cloth awnings, segmental
-// upper windows and a corbelled cornice. The east block returns its brick
-// along the art court with blind upper openings and a rear service door.
-function webster(ctx, f, key, edge) {
-  const { L, box, panel } = f,
-    { top: t, near } = ctx,
-    eastBlock = key === 'websterEast',
-    brick = eastBlock ? 0x9a4a38 : 0xa55b43,
-    deep = 0x7c3a2c,
-    cream = 0xe9dfc8;
-  cornice(f, t, deep, near);
-  if (!near) return;
-  panel(0, -0.45, L, t + 0.45, 0.012, brick, ctx.mat.BRICK);
-  // Recessed shop: glazing sits behind 0.36 m brick piers and a sign frieze.
-  const bays = L > 7.5 ? 2 : 1,
-    pier = 0.46,
-    bay = (L - pier * (bays + 1)) / bays;
-  for (let n = 0; n < bays; n++) {
-    const x = pier + n * (bay + pier),
-      shift = (fn) => (u, ...r) => fn(x + u, ...r),
-      bf = { ...f, L: bay, panel: shift(panel), box: shift(box), rect: shift(f.rect), door: shift(f.door) };
-    shop(bf, bay, n === bays - 1 ? bay - 1.5 : 0.42, eastBlock ? 0x2e3a33 : 0x3a2b2a, deep);
-    panel(x + 0.04, -0.12, bay - 0.08, 0.33, 0.07, 0x8c8478, ctx.mat.STONE);
-    f.awning(x + 0.05, 3.05, bay - 0.1, eastBlock ? 0x2f5a46 : 0x7a2d34, !eastBlock);
-  }
-  for (let n = 0; n <= bays; n++) {
-    const x = n * (bay + pier);
-    box(x, -0.3, pier, 4.12, 0.36, 0.38, brick, ctx.mat.BRICK);
-    box(x - 0.03, -0.3, pier + 0.06, 0.32, 0.42, 0.44, 0x8c8478);
-  }
-  box(0, 3.82, L, 0.62, 0.3, 0.33, brick, ctx.mat.BRICK);
-  panel(0.6, 3.9, L - 1.2, 0.46, 0.335, deep, ctx.mat.BRICK);
-  box(0, 4.44, L, 0.12, 0.36, 0.4, cream);
-  // Upper storey: evenly spaced sash windows with stone sills and brick arches.
-  const count = Math.max(2, Math.round(L / 2.3));
-  for (let n = 0; n < count; n++) {
-    const x = ((n + 0.5) * L) / count - 0.55;
-    upper(f, x, 4.85, 1.1, 1.95, cream, deep);
-    box(x - 0.1, 4.68, 1.3, 0.1, 0.2, 0.22, cream, ctx.mat.STONE);
-    for (let k = 0; k < 5; k++) box(x - 0.08 + k * 0.252, 7.02, 0.24, 0.3, 0.06, 0.08, deep, ctx.mat.BRICK);
-  }
-  box(0, t - 0.75, L, 0.09, 0.12, 0.14, deep);
-  for (let x = 0.15; x < L - 0.2; x += 0.42) box(x, t - 0.66, 0.2, 0.14, 0.12, 0.17, deep);
-  if (!eastBlock) return;
-  // Side return toward the art court: plain brick with blind openings.
-  const side = edge(0, 1),
-    S = side.L;
-  side.panel(0, -0.45, S, t + 0.45, 0.012, brick, ctx.mat.BRICK);
-  side.box(0, -0.3, 0.5, t + 0.3, 0.06, 0.08, brick, ctx.mat.BRICK);
-  side.box(0, 4.44, S, 0.12, 0.05, 0.08, cream);
-  side.box(0, t - 0.75, S, 0.1, 0.06, 0.09, deep);
-  for (let x = 3; x < S - 2.5; x += 3.6) {
-    side.panel(x, 4.85, 1.05, 1.95, 0.03, deep, ctx.mat.BRICK);
-    side.box(x - 0.08, 6.82, 1.21, 0.3, 0.05, 0.07, deep, ctx.mat.BRICK);
-    side.box(x - 0.08, 4.7, 1.21, 0.13, 0.08, 0.1, cream);
-  }
-  side.door(S - 2.6, 0, 1.0, 2.25, 0.06, 0x4a4f4c);
-  side.box(S - 2.72, 2.25, 1.24, 0.14, 0.05, 0.08, cream);
+  box(0, 4.35, L, 0.36, 0.24, 0.26, tan);
+  label(3.3, 9.28, 2.75, 0.38, 0.05, 'FIRST', '#9c8d70');
 }
 
 // Jackson Street side and yard end of the corner brick block (4559 and 5227, June 2026): eight tall white-framed windows
@@ -511,14 +276,15 @@ export function buildLocustRow(ctx, { i, j, key, tint }, elevation) {
   const edge = (a, b) => ({ ...elevation(ctx, poly[a], poly[b]), glass: ctx.mat.GLASS });
   edge.at = (a, c) => ({ ...elevation(ctx, a, c), glass: ctx.mat.GLASS, back: elevation(ctx, c, a) });
   const f = edge(i, j);
-  if (['ivory', 'coffee', 'national'].includes(key)) {
-    national(ctx, f, key);
-    if (key === 'coffee') fashionWall(ctx, edge(4, 3));
+  if (key === 'coffee') {
+    kingdom(ctx, f);
+    fashionWall(ctx, edge(4, 3));
   } else if (key === 'chucks') chucks(ctx, f, edge);
   else if (key === 'service') service(ctx, f, edge);
-  else if (['white', 'stripe'].includes(key)) west(ctx, f, key);
-  else if (key.startsWith('webster')) webster(ctx, f, key, edge);
+  else if (key === 'stone') stone(ctx, f);
   else if (buildEastFront(ctx, f, key, tint)) {
     if (key === 'red') redSides(ctx, edge(0, 3), edge(3, 2));
-  } else east(ctx, f, key, edge);
+  } else if (buildWebsterFront(ctx, f, key, edge)) {
+    if (key === 'portico' && ctx.near) websterSteel(ctx, edge(1, 2));
+  }
 }

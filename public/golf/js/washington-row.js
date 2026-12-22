@@ -13,7 +13,7 @@ const entries = [
   [40772028, 'fiveMall', 'COUNTRY CORNER CRAFT & ANTIQUE MALL', 9.1, 0x84403f],
   [896348714, 'fiveSlate', null, 9.6, 0x6f8296],
   [634797243, 'fiveStone', 'Chillicothe Commerce Center', 10.04, 0xb5a27e],
-  [315952429, 'fiveGold', 'Beltone', 9.0, 0xc79c6a],
+  [315952429, 'fiveGold', 'Beltone', 9.0, 0xcfa585],
   [991000055, 'fiveBroad', 'Investors Community Bank', 9.05, 0x79493e],
   [202008161, 'fiveEnd', null, 9.05, 0x79493e],
   [353727776, 'hartman', 'HORSMAN LAW LLC', 10.55, 0x929397],

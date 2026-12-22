@@ -228,3 +228,45 @@ export function dairyStreet(c, w, h) {
   poly('#d5cfbf', [0, 130], [470, 136], [700, 160], [700, 168], [0, 168]);
   for (let i = 0; i < 90; i++) line((i * 71) % 640, 142 + ((i * 13) % 24), ((i * 71) % 640) + 12, 142 + ((i * 13) % 24), 1, '#b3ab99');
 }
+
+/** Milbank Mills street scene on the brick wall beside the plaza (5073, 5822): storm clouds over the white mill, a brown and
+ *  a yellow barn, white sheds, wagons in the yard and a green strip in front. Drawn 15.1 m wide by 5.9 m high. */
+export function milbank(c, w, h) {
+  const { rect, poly, disk, line, text } = tools(c, w, h, 1000, 390);
+  const day = c.createLinearGradient?.(0, 0, 0, 260);
+  if (day?.addColorStop) { day.addColorStop(0, '#5f7fae'); day.addColorStop(0.55, '#5b82c0'); day.addColorStop(1, '#a9bfd8'); }
+  c.fillStyle = day?.addColorStop ? day : '#5f82b8'; c.fillRect(0, 0, 1000, 390);
+  // Rolling banks of cloud: slate undersides with white crests.
+  for (const [y, k, dark, pale] of [[26, 0, '#5d6573', '#8b95a3'], [62, 1.7, '#4e5663', '#eef0f1'], [108, 3.1, '#6a7484', '#f3f4f3']])
+    for (let i = 0; i < 26; i++) {
+      const x = i * 42 - 20, r = 17 + 8 * Math.sin(i * 1.9 + k), t = y + 11 * Math.sin(i * 0.55 + k);
+      if (y > 100 && i > 5 && i < 19) continue;
+      disk(x, t, r * 1.9, pale, r * 0.72); disk(x + 8, t + 9, r * 1.8, dark, r * 0.6);
+    }
+  // Far trees and the brown house at the left end.
+  for (let i = 0; i < 34; i++) disk(i * 31, 236 + 7 * Math.sin(i * 2.3), 21, i % 2 ? '#4f6250' : '#5f7159', 17 + 6 * Math.sin(i));
+  rect(128, 178, 90, 82, '#8a5a47'); poly('#6b463b', [118, 180], [150, 142], [200, 142], [228, 180]); rect(196, 120, 14, 40, '#9a5a45');
+  for (const x of [142, 170, 196]) { rect(x, 192, 11, 20, '#39404a'); rect(x, 226, 11, 20, '#39404a'); }
+  rect(218, 196, 122, 66, '#b7b9b8'); poly('#6d5a4e', [212, 198], [240, 166], [330, 166], [346, 198]); rect(212, 246, 132, 5, '#8d8f90');
+  // The mill: long wing with the name, tall gabled tower, brick chimney.
+  rect(352, 160, 124, 116, '#d9dcda'); poly('#c4c8c8', [345, 162], [372, 126], [478, 126], [478, 162]); rect(428, 74, 12, 44, '#a55643');
+  poly('#eef0ee', [474, 276], [474, 122], [522, 82], [572, 122], [572, 276]); line(468, 126, 522, 80, 5, '#6b625c'); line(522, 80, 578, 126, 5, '#6b625c');
+  for (const x of [492, 516, 542]) rect(x, 134, 11, 28, '#5d6a78');
+  rect(420, 138, 13, 22, '#5d6a78'); text(362, 200, 21, 'MILBANK MILLS', '#4b5a72', 110); text(376, 218, 10, 'FLOUR   MEAL   FEED', '#6a7687', 84); line(362, 224, 468, 224, 2, '#8b95a0');
+  for (const x of [366, 396, 440]) rect(x, 240, 15, 36, '#59636d');
+  poly('#f2f2ee', [540, 290], [540, 232], [590, 196], [640, 232], [640, 290]); poly('#7b6a5b', [484, 234], [536, 194], [592, 194], [540, 236]); rect(484, 234, 57, 56, '#d4d8d7'); rect(500, 246, 16, 40, '#4d5862'); rect(580, 238, 15, 22, '#6a7682');
+  // Yellow barn with its white lean-to.
+  poly('#d9a441', [672, 300], [672, 200], [716, 158], [762, 200], [762, 300]); line(666, 204, 716, 156, 5, '#6f5638'); line(716, 156, 768, 204, 5, '#6f5638'); rect(694, 240, 48, 60, '#5a4632');
+  poly('#e9e7dc', [762, 300], [762, 200], [742, 172], [830, 172], [858, 206], [858, 300]); poly('#c9c6ba', [716, 157], [812, 157], [860, 206], [764, 206]); for (const x of [782, 812, 838]) disk(x, 288, 9, '#5f7a4b', 14);
+  // Yard: pale sand, a green verge and a cream drive.
+  rect(0, 276, 1000, 114, '#d8d3c4'); poly('#7fa287', [0, 306], [330, 322], [420, 352], [0, 366]); poly('#e8dfc4', [560, 300], [1000, 284], [1000, 390], [500, 390]); poly('#b9b7ae', [0, 366], [420, 352], [500, 390], [0, 390]);
+  // Teams and loaded wagons before the mill, shapes only.
+  for (const [x, y, s] of [[470, 330, 1], [560, 326, 0.9]]) {
+    rect(x, y - 26 * s, 66 * s, 18 * s, '#8d7a66'); disk(x + 34 * s, y - 28 * s, 32 * s, '#c9a27a', 11 * s);
+    for (const k of [12, 54]) { disk(x + k * s, y, 13 * s, '#4d463f'); disk(x + k * s, y, 9 * s, '#c5bfae'); }
+    for (const k of [-20, -44]) { disk(x + k * s, y - 20 * s, 14 * s, '#5b4c42', 8 * s); line(x + (k - 9) * s, y - 18 * s, x + (k - 10) * s, y + 9 * s, 3, '#4a3d35'); line(x + (k + 8) * s, y - 18 * s, x + (k + 9) * s, y + 9 * s, 3, '#4a3d35'); line(x + (k - 12) * s, y - 24 * s, x + (k - 20) * s, y - 38 * s, 5, '#5b4c42'); }
+  }
+  for (let x = 640; x < 1000; x += 13) rect(x, 318, 3, 32, '#70675a'); rect(640, 324, 360, 3, '#70675a'); rect(640, 340, 360, 3, '#70675a');
+  // Coarse brick joints show through the paint.
+  for (let y = 0; y < 390; y += 9) rect(0, y, 1000, 1, 'rgba(60,50,48,.13)');
+}

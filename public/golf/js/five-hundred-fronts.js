@@ -50,7 +50,7 @@ export function fiveHundred(ctx, f, s, elevation) {
   if (ctx.near) return draw(ctx, f, s, elevation);
   // Silhouette: shopfront tone, upper openings and the parapet line only.
   const { L, panel, box } = f, H = ctx.top, bank = s.front === 'fiveBroad' || s.front === 'fiveEnd';
-  const low = { fiveCorner: 0xb6ab98, fiveRed: 0xc9c5bd, fiveMall: maroon, fiveSlate: 0x3f4d5d, fiveStone: 0xaab09f, fiveGold: 0x252b38 }[s.front] ?? 0xcfcbcd;
+  const low = { fiveCorner: 0xb6ab98, fiveRed: 0xc9c5bd, fiveMall: maroon, fiveSlate: 0x3f4d5d, fiveStone: 0xaab09f, fiveGold: 0x494c51 }[s.front] ?? 0xcfcbcd;
   panel(0, -0.3, L, bank ? 5.1 : 4.7, 0.06, low, ctx.mat.PLAIN);
   if (s.front === 'fiveSlate') panel(0, 4.6, L, H - 4.6, 0.05, 0x8fa4b6);
   const n = Math.max(1, Math.round(L / 2.1));
@@ -235,21 +235,32 @@ function fiveStone(ctx, f, s) {
   planter(ctx, f, 1.45, 0.7); planter(ctx, f, 3.4, 0.7);
 }
 
+// Beltone, October 2025 (5620): buff brick with a faded name panel, a slate awning over the whole front, white board.
 function fiveGold(ctx, f, s) {
-  const { L, panel, box, p, face } = f, M = ctx.mat, H = ctx.top, brick = 0x8f5745;
+  const { L, panel, box, p, face } = f, M = ctx.mat, H = ctx.top, brick = 0x8d4a3c, slate = 0x494c51, navy = '#2b3d86';
   box(0, H - 0.04, L, 0.16, 0.1, 0.34, 0xcfc0a2, M.STONE);
-  panel(1.75, 7.72, 2.0, 0.42, 0.04, 0xd9ccb1, M.STONE);
-  for (const x of [0.6, 1.6, 3.9, 4.9]) face([p(x - 0.14, 7.3, 0.04), p(x, 7.16, 0.04), p(x + 0.14, 7.3, 0.04), p(x, 7.44, 0.04)], 0xddd1b8);
-  for (const [u, w] of [[0.38, 0.95], [1.98, 1.28], [4.0, 0.95]]) sash(ctx, f, u, 5.12, w, 1.68, 0.05, 0x2a2622, [1, 1], 0.05, 0.12);
-  box(0, 4.86, L, 0.16, 0.1, 0.12, 0xd6c7a8, M.STONE);
-  box(0, 3.02, L, 1.86, 0.7, 0.72, 0x262b35); box(0, 2.94, L, 0.1, 0.74, 0.76, 0x4a4f58);
-  f.label(L / 2 - 1.3, 3.72, 2.6, 0.62, 0.715, s.text, '#f0eee8');
-  f.label(L / 2 - 1.5, 3.4, 3.0, 0.24, 0.715, 'HEARING CARE CENTER', '#d9d6cd');
-  panel(0, -0.3, L, 3.3, 0.05, brick, M.BRICK);
-  sash(ctx, f, 0.35, 0.95, 1.3, 1.45, 0.08, 0x2a2622, [2, 1]); box(0.25, 0.78, 1.5, 0.12, 0.13, 0.14, 0x7a4a3a, M.BRICK);
-  panel(1.95, -0.05, 2.1, 2.75, 0.06, 0x3a2923); f.door(2.3, 0.02, 1.05, 2.4, 0.09, 0x6f4431); f.door(4.35, 0.02, 0.85, 2.5, 0.09, 0x23262b);
-  for (const u of [0, 1.75, 4.05, L - 0.24]) box(u, -0.3, 0.22, 3.3, 0.14, 0.14, brick, M.BRICK);
-  planter(ctx, f, 1.9, 0.55);
+  box(2.1, H, 0.27, 1.1, -0.9, 0.27, 0x8a4f3c, M.METAL, true);
+  panel(2.0, 7.55, 1.7, 0.45, 0.03, 0xc79a80, M.BRICK);
+  for (const x of [0.38, 1.9, 3.8, 5.2]) face([p(x - 0.13, 7.05, 0.04), p(x, 6.92, 0.04), p(x + 0.13, 7.05, 0.04), p(x, 7.18, 0.04)], 0xddd1b8);
+  for (const [u, w] of [[0.66, 0.8], [2.17, 1.23], [4.1, 0.78]]) sash(ctx, f, u, 5.05, w, 1.68, 0.05, 0x33302e, [1, 1], 0.05, 0.12);
+  face([p(0, 3.0, 0.72), p(L, 3.0, 0.72), p(L, 4.9, 0.12), p(0, 4.9, 0.12)], slate);
+  for (const [x, flip] of [[0, false], [L, true]]) { const t = [p(x, 3.0, 0), p(x, 3.0, 0.72), p(x, 4.9, 0.12), p(x, 4.9, 0)]; face(flip ? t.reverse() : t, slate); }
+  box(0, 2.84, L, 0.16, 0.72, 0.72, 0x6c6a5e); face([p(0, 2.84, 0), p(L, 2.84, 0), p(L, 2.84, 0.72), p(0, 2.84, 0.72)], 0x3a3b3d);
+  // The board hangs on the awning's slope.
+  const out = (y) => 0.72 - 0.6 * (y - 3.0) / 1.9 + 0.03, rect = (u, y, w, h) => [p(u, y, out(y)), p(u + w, y, out(y)), p(u + w, y + h, out(y + h)), p(u, y + h, out(y + h))];
+  face(rect(1.65, 3.5, 2.13, 0.86), white);
+  lettered(ctx, rect(1.7, 3.53, 2.03, 0.8).map(([x, y, z]) => [x + f.n[0] * 0.015, y, z + f.n[2] * 0.015]), s.text, (g, w, h) => {
+    write(g, 'Beltone', w * 0.59, h * 0.36, h * 0.56, 'italic 700', 'Arial, Helvetica, sans-serif', navy, w * 0.76);
+    for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#8fa3cf' : navy; g.beginPath(); g.ellipse(w * 0.1, h * (0.2 + i * 0.08), w * (0.045 + 0.035 * Math.sin((i + 0.5) * Math.PI / 5)), h * 0.03, 0, 0, 7); g.fill(); }
+    write(g, 'HEARING AID CENTER', w / 2, h * 0.84, h * 0.25, '600', 'Arial, Helvetica, sans-serif', navy, w * 0.95);
+  });
+  panel(0, -0.3, L, 3.25, 0.05, brick, M.BRICK);
+  box(0, -0.3, 0.42, 3.15, 0.14, 0.14, brick, M.BRICK); box(3.5, -0.3, 0.12, 3.15, 0.14, 0.14, brick, M.BRICK); box(4.2, -0.3, 0.26, 3.15, 0.14, 0.14, brick, M.BRICK);
+  sash(ctx, f, 2.05, 0.95, 1.36, 1.35, 0.07, 0x33302e, [1, 1]);
+  panel(2.35, 1.0, 0.75, 0.5, 0.115, white);
+  f.door(3.64, 0.02, 0.54, 2.35, 0.07, 0x5d2f26);
+  panel(4.5, -0.05, 0.92, 2.8, 0.06, 0x3c3a39); f.door(4.56, 0.02, 0.8, 2.35, 0.08, 0x4b4a48);
+  box(4.46, 2.5, 1.0, 0.1, 0.12, 0.1, 0x77736b);
 }
 
 // The bank: dark brown brick over a pale stone ground floor, one band stepping up round the windows, a

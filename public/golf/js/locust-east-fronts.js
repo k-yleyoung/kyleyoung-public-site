@@ -386,3 +386,4 @@ export function buildEastFront(ctx, f, key, tint) {
   else if (front === steelShops) f.box(0, 6.35, f.L, 4.35, 0.2, 0.45, 0xcd8478, ctx.mat.METALROOF, true);
   return true;
 }
+export { arched, board, dome, light, paint, pane };

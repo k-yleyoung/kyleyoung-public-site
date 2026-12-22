@@ -326,6 +326,7 @@ export const WORLD_MODULES = [
   './lawn-ground.js',
   './veg-season.js',
   './locust-east-fronts.js',
+  './locust-webster-fronts.js', './webster-south-fronts.js',
   './civic-murals.js',
   './walnut-row-fronts.js',
 ];

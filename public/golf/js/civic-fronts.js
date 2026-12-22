@@ -388,9 +388,28 @@ function clipper(ctx, f, s) {
   box(L - 0.47, -0.17, 0.116, 7.49, 0.161, 0.16, 0x5a4540);
 }
 
+// The three brick shops west of the painted pair, measured on photo 5604 (May 2026).
+const lettering = (W, H, draw) => (c, w, h) => { c.scale(w / W, h / H); c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c); };
+const PETALS = lettering(260, 65, c => {
+  c.fillStyle = '#d9dadb'; c.fillRect(0, 0, 260, 65); c.strokeStyle = '#8b8d90'; c.lineWidth = 3; c.strokeRect(2, 2, 256, 61);
+  c.fillStyle = '#4b4d52'; c.font = 'italic 36px "Snell Roundhand","Brush Script MT",cursive'; c.fillText('Petals & More', 130, 27, 236); c.font = '10px Arial'; c.fillText('FLOWER SHOP LLC', 172, 54);
+});
+const BANNER = lettering(330, 78, c => { c.fillStyle = '#a9a4c9'; c.fillRect(0, 0, 330, 78); c.fillStyle = '#f7f6fa'; c.font = 'bold 46px Georgia'; c.fillText('S', 42, 37); c.font = 'bold 36px Georgia'; c.fillText('ENSENICH', 175, 41, 226); });
+const ENGINE = lettering(200, 120, c => {
+  c.strokeStyle = '#4c433b'; c.fillStyle = '#4c433b'; c.lineWidth = 4; c.beginPath(); c.ellipse(100, 60, 92, 52, 0, 0, 2 * Math.PI); c.stroke();
+  c.fillRect(62, 48, 78, 24); c.fillRect(124, 28, 26, 44); c.fillRect(70, 26, 9, 22); c.fillRect(96, 36, 12, 12); c.fillRect(48, 70, 108, 5);
+  for (const [x, r] of [[72, 11], [96, 11], [124, 14]]) { c.beginPath(); c.ellipse(x, 80, r, r, 0, 0, 2 * Math.PI); c.fill(); }
+});
+/** Straight cloth awning with closed cheeks and a scalloped edge. */
+function cloth(f, u, w, y0, y1, depth, c, edge = c) {
+  const { p, face, panel } = f, q = [p(u, y0, depth), p(u + w, y0, depth), p(u + w, y1, 0.06), p(u, y1, 0.06)];
+  face(q, c); face([...q].reverse(), c); panel(u, y0 - 0.12, w, 0.12, depth, edge);
+  for (let i = 0, n = Math.round(w / 0.3); i < n; i++) face([p(u + (w * i) / n, y0 - 0.12, depth), p(u + (w * (i + 0.5)) / n, y0 - 0.19, depth), p(u + (w * (i + 1)) / n, y0 - 0.12, depth)], edge);
+  face([p(u, y0, 0.06), p(u, y0, depth), p(u, y1, 0.06)], c); face([p(u + w, y1, 0.06), p(u + w, y0, depth), p(u + w, y0, 0.06)], c);
+}
 function webster(ctx, f, s, edge) {
-  const { L, box, panel, label } = f,
-    { b, near, mat: M } = ctx;
+  const { L, box, panel, p, face } = f,
+    { b, near, mat: M, top: t } = ctx;
   const bread = s.key === 'bread',
     ribbon = s.key === 'ribbon';
   if (bread) {
@@ -413,39 +432,67 @@ function webster(ctx, f, s, edge) {
       planter(ctx, wall, 0.336, -0.07, 3.954, 2.757, 32);
     }
   }
-  panel(0.29, 0.426, L - 0.58, 1.726, 0.073, 0x343539);
-  if (!near) return;
-  const tone = bread ? green : ribbon ? 0xe4cdae : 0x876b51;
-  const frame = ribbon ? 0x907359 : bronze;
-  f.door(L * 0.5 - 0.583, 0.034, 1.166, 2.369, 0.102, frame);
-  for (const u of [0.268, L * 0.5 + 0.781]) {
-    f.window(u, 0.48, L * 0.5 - 1.049, 1.83, 0.105, frame, 1, 1, 0.265);
-    box(u - 0.044, 0.231, L * 0.5 - 0.961, 0.249, 0.18, 0.18, tone);
-  }
-  f.awning(0.09, 2.374, L - 0.18, tone);
+  panel(0, -0.35, L, t + 0.35, 0.012, s.tint, ribbon ? M.BRICK : M.VARIEGATED_BRICK);
+  box(0, t - 0.08, L, 0.1, 0.06, 0.32, 0xb0a698);
+  const pane = (u, y, w, h, d, tint = 0.14) => face(f.rect(u, y, w, h, d), [0.1, 0.1, tint], M.GLASS);
+  const lamp = (u, y, c) => { box(u, y + 0.1, 0.05, 0.05, 0.48, 0.48, c, M.PLAIN, true); box(u - 0.09, y - 0.08, 0.22, 0.17, 0.56, 0.22, c, M.PLAIN, true); };
   if (bread) {
-    hood(f, L * 0.5, 2.411, 1.904, 0.958, green);
-    for (let i = 0; i < 3; i++) {
-      const x = 1.55 + i * 1.18;
-      box(x, 6.95, 0.056, 0.062, 0.48, 0.48, iron, M.PLAIN, true);
-      box(x - 0.077, 6.85, 0.211, 0.156, 0.558, 0.219, iron, M.PLAIN, true);
+    // Green awnings over two blinded windows, a brown glass door between them and three lamps for a sign that is gone.
+    for (const u of [0.35, 3.95]) {
+      if (!near) { panel(u, 2.3, 1.45, 1, 0.5, green); continue; }
+      panel(u + 0.14, 0.98, 1.12, 1.35, 0.03, limestone); pane(u + 0.2, 1.05, 1, 1.22, 0.045, 0.5); for (let i = 1; i < 8; i++) panel(u + 0.2, 1.05 + i * 0.15, 1, 0.02, 0.055, 0xd8d8d2);
+      box(u + 0.08, 0.86, 1.24, 0.12, 0.1, 0.1, 0x9a8876); cloth(f, u, 1.45, 2.3, 3.32, 0.95, 0x22725a, 0x1c614c);
     }
-  } else if (ribbon) {
-    for (const x of [1.545, L - 1.545]) f.window(x - 0.55, 4.03, 1.1, 2.21, 0.119, limestone, 3, 6, 0.267);
-    panel(0.884, 6.925, L - 1.768, 0.716, 0.087, 0x947c94);
-    for (const u of [0.479, L - 1.094]) panel(u, 6.577, 0.615, 0.61, 0.082, 0x816b88);
-    label(0.968, 6.989, L - 1.936, 0.58, 0.119, s.text);
-  } else {
-    box(0.149, 2.938, L - 0.298, 0.965, 0.296, 0.311, 0x91563e, M.WOOD);
-    panel(1.03, 3.059, L - 2.06, 0.702, 0.32, ivory);
-    label(1.248, 3.15, L - 2.496, 0.507, 0.357, s.text, '#463b3c');
-    for (let j = 0; j < 3; j++) {
-      const x = 1.32 + j * 1.678;
-      box(x, 3.846, 0.062, 0.051, 0.801, 0.694, limestone, M.PLAIN, true);
-      box(x - 0.083, 3.72, 0.218, 0.124, 0.904, 0.227, ivory, M.PLAIN, true);
-    }
+    panel(2.6, 0, 1.12, 2.45, 0.035, 0x3a2d26);
+    if (!near) return;
+    f.door(2.7, 0.03, 0.92, 2.2, 0.06, 0x4a372c); panel(2.76, 0.12, 0.8, 0.14, 0.11, 0xb79a5b);
+    for (const u of [1.26, 2.47, 3.7]) lamp(u, 7.1, iron);
+    return;
   }
-  for (const u of [0.031, L - 0.82]) planter(ctx, f, u, -0.078, 1.41, 0.793, 9);
+  if (ribbon) {
+    panel(0.3, 0.3, L - 0.6, 1.85, 0.03, 0x33302e);
+    if (!near) { panel(0.65, 7.2, L - 1.3, 0.9, 0.05, 0x9a95bb); panel(0, 2.1, L, 1.45, 0.9, 0xc6b49f); for (const u of [1.15, 3.45]) panel(u, 4.35, 1.05, 2.05, 0.03, 0xaeb2b3); return; }
+    // Corbelled top, two many-paned windows under brick soldiers, a folded cloth banner lit by four lamps.
+    for (let u = 0.05; u < L - 0.1; u += 0.27) box(u, 8.62, 0.14, 0.2, 0.09, 0.1, s.tint, M.BRICK); box(0, 8.82, L, 0.14, 0.1, 0.12, s.tint, M.BRICK);
+    for (const u of [1.15, 3.45]) {
+      panel(u - 0.04, 6.4, 1.13, 0.26, 0.025, 0x7d3f32, M.BRICK); panel(u, 4.35, 1.05, 2.05, 0.03, 0xe9ebe9); pane(u + 0.05, 4.4, 0.95, 1.95, 0.045, 0.3);
+      for (let i = 1; i < 4; i++) panel(u + 0.05 + i * 0.2375 - 0.012, 4.4, 0.024, 1.95, 0.055, 0xe9ebe9); for (let i = 1; i < 6; i++) panel(u + 0.05, 4.4 + i * 0.325 - (i === 3 ? 0.03 : 0.012), 0.95, i === 3 ? 0.06 : 0.024, 0.056, 0xe9ebe9);
+      box(u - 0.05, 4.25, 1.15, 0.1, 0.08, 0.1, 0xb9aea0);
+    }
+    // Swallow-tailed ends, folded behind the middle of the banner.
+    for (const [u, k] of [[0.6, 1], [L - 0.6, -1]]) {
+      const turn = (v) => face(k > 0 ? v : v.reverse(), v.length > 3 ? 0x9a95bb : 0x6f6a93), notch = p(u + k * 0.2, 7.36, 0.05), mid = p(u + k, 7.36, 0.05);
+      turn([p(u, 7, 0.05), p(u + k, 7, 0.05), mid, notch]); turn([notch, mid, p(u + k, 7.72, 0.05), p(u, 7.72, 0.05)]);
+      turn([p(u + k * 0.56, 7.4, 0.06), p(u + k, 7, 0.06), p(u + k, 7.4, 0.06)]);
+    }
+    panel(1.12, 7.4, L - 2.24, 0.76, 0.07, 0xa9a4c9);
+    ctx.signs.push({ corners: f.rect(1.14, 7.42, L - 2.28, 0.72, 0.085), text: s.text, painted: true, drawLettering: BANNER });
+    for (const u of [1.3, 2.35, 3.45, 4.5]) lamp(u, 8.42, iron);
+    cloth(f, 0.02, L - 0.04, 2.15, 3.55, 1.25, 0xc9b7a1, 0xbda98f);
+    const on = (u, k) => p(u, 2.15 + 1.4 * k, 1.265 - 1.19 * k); ctx.signs.push({ corners: [on(3.2, 0.12), on(5.0, 0.12), on(5.0, 0.88), on(3.2, 0.88)], text: 'Locomotive', painted: true, drawLettering: ENGINE });
+    // Show windows over panelled bases, the door set between them.
+    for (const [u, w] of [[0.42, 1.62], [3.05, 2.1]]) { panel(u, 0.02, w, 0.62, 0.04, 0x6d3a2e, M.BRICK); panel(u, 0.62, w, 0.46, 0.055, 0xc9ae86); panel(u + 0.1, 0.71, w - 0.2, 0.28, 0.065, 0x3f4659); panel(u + 0.13, 0.74, w - 0.26, 0.22, 0.07, 0xc9ae86); pane(u, 1.1, w, 1.0, 0.05); }
+    f.door(2.14, 0.03, 0.84, 2.08, 0.05, 0x5b4632);
+    return;
+  }
+  // Petals & More: red band under a terracotta coping, grey sign board, shake awning over a low brick front.
+  panel(0, 3.15, L, 1.1, 0.03, 0x71302a);
+  if (!near) { panel(0, 2.35, L, 0.85, 0.75, 0x857c70); panel(0.5, 0.3, 4.7, 2, 0.03, 0x33322f); panel(1.9, 3.24, 2.6, 0.66, 0.1, 0xd9dadb); return; }
+  box(0, 4.2, L, 0.14, 0.1, 0.12, 0xb96f52);
+  for (let u = 0.22; u < L; u += 0.34) panel(u, 3.15, 0.02, 1.05, 0.04, 0x5d2621);
+  box(1.9, 3.24, 2.6, 0.66, 0.16, 0.1, 0xb9bbbd); ctx.signs.push({ corners: f.rect(1.92, 3.26, 2.56, 0.62, 0.175), text: s.text, painted: true, drawLettering: PETALS });
+  for (const u of [2.1, 3.15, 4.3]) lamp(u, 3.98, ivory);
+  // Shakes in four courses of uneven length.
+  const C = 4, at = k => [2.38 + (3.18 - 2.38) * k, 0.98 - 0.9 * k];
+  for (let r = 0; r < C; r++) for (let i = 0, n = 21; i < n; i++) {
+    const [y, d] = at(r / C), [y1, d1] = at((r + 1) / C), u = (L * i) / n, w = L / n - 0.02, o = 0.05 * Math.sin(i * 2.7 + r * 1.9);
+    face([p(u, y - 0.04 + o, d + 0.05), p(u + w, y - 0.04 + o, d + 0.05), p(u + w, y1, d1 + 0.02), p(u, y1, d1 + 0.02)], [0x8c8478, 0x7a7267, 0x9a9285, 0x6f685e][(i * 3 + r * 5) % 4], M.PLAIN);
+  }
+  face([p(L, 2.38, 0.95), p(0, 2.38, 0.95), p(0, 3.18, 0.05), p(L, 3.18, 0.05)], 0x4b453d); face([p(0, 2.38, 0.05), p(0, 2.38, 0.98), p(0, 3.18, 0.05)], 0x7a7267); face([p(L, 3.18, 0.05), p(L, 2.38, 0.98), p(L, 2.38, 0.05)], 0x7a7267);
+  panel(0.4, 0.95, 4.9, 1.45, 0.03, 0x3b332d);
+  for (const [u, w] of [[0.5, 1.65], [3.55, 1.65]]) pane(u, 1.08, w, 1.2, 0.045);
+  panel(2.3, -0.02, 1.05, 2.42, 0.04, 0x3b332d); f.door(2.38, 0.02, 0.88, 2.28, 0.05, 0xd5d6d2); panel(5.3, 0, 0.82, 2.22, 0.04, 0x37322f); box(5.38, 1.0, 0.05, 0.14, 0.09, 0.05, 0xb9b3a0);
+  box(3.45, -0.25, 0.55, 0.6, 1.25, 0.5, 0xb58f74, M.PLAIN, true); for (let i = 0; i < 6; i++) box(3.44 + (i % 3) * 0.19, 0.34, 0.17, 0.22 + 0.05 * (i % 2), 1.24 - (i > 2 ? 0.24 : 0), 0.2, [0x55713c, 0xe7e2dc, 0x67864a][i % 3], M.PLAIN, true);
 }
 
 // Seven hooded sash windows under one cornice across both college shops (photo 4622, October 2025).

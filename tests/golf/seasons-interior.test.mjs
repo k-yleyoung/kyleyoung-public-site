@@ -93,7 +93,9 @@ test('Locust front faces wind outward with world-metre UVs and west-facing signs
   const out = buildSeasonsFront(buf, building, { ground: 2, mat: { PLAIN: 0 } });
   // Nothing on the west storefront faces east, except awning soffits facing down.
   // Farther back the roofs fall to the east and two rear walls face it.
-  for (const { n, cx } of normals) if (cx < 262) assert.ok(n[0] <= 0.02 || n[1] < 0, `east-facing face at x=${cx}`);
+  // Photo 5255: the third bay's false front (top 14.45 m) slopes back to its lower roof; only that slope may face east here.
+  const falseFront = pts => pts.some(q => q[1] > 2 + 14.4) && pts.every(q => q[1] > 2 + 11.9);
+  for (const { n, cx, pts } of normals) if (cx < 262 && !(n[1] > 0.5 && falseFront(pts))) assert.ok(n[0] <= 0.02 || n[1] < 0, `east-facing face at x=${cx}`);
   assert.ok(normals.some(f => f.cx > 289 && f.n[0] > 0), 'rear wall faces +X');
   assert.ok(normals.some(f => f.n[2] < -0.99 && f.cx > 270), 'north end faces -Z');
   assert.ok(normals.some(f => f.n[1] > 0 && f.pts[0][1] > 11), 'roof faces up');
