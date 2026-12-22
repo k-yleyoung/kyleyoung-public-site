@@ -554,7 +554,7 @@ picture(5776, 'Easton Street', [591.5, 810.1], [
   // Whitewashed board garage close to the street, a white panel door with four lights along the top, a small louvre beside the peak and a
   // lean-to at the left back corner.
   [832182032, {
-    extra: { front: 1.5536, ...P.outline([-4.5, -4.2], [-2.25, -4.2], [-2.25, -4], [2.4, -4], [2.4, 3.6], [-2.25, 3.6], [-2.25, -1.4], [-4.5, -1.4]) }, parts: [P(-2.25, 2.4, -4, 3.6, 2.15, 3.15, 'gable', 'v'), P(-4.5, -2.25, -4.2, -1.4, 1.65, 2.1, 'shed', 'v', { ridgeAt: P.world(-2.25, -2.8) })],
+    extra: { front: 1.5536, ...P.outline([-4.5, -4.2], [-2.25, -4.2], [-2.25, -4], [2.4, -4], [2.4, 3.6], [-2.25, 3.6], [-2.25, -1.4], [-4.5, -1.4]) }, parts: [P(-2.25, 2.4, -4, 3.6, 2.15, 3.15, 'gable', 'v'), P(-4.5, -2.25, -4.2, -1.4, 1.65, 2.1, 'shed', 'v', { eaves: [1.65, 2.1], minEave: 1.5 })],
     style: { ...siding('#eaeded', '#96989a', '#eff1f0'), wall: 'wood' }, fit: inside(base(.06, '#c9c6bd', 'block')), driveway: P.gravel(.1, 3.6, 3),
     add: [overhead(.667, 2.75, 2.02, 'front', '#f3f4f3', { windows: 4 }), vent(.577, 2.28, 'front', .32, .32, '#8f9496')],
   }],
@@ -584,7 +584,7 @@ picture(5779, 'Red Bud Lane', [437.0, -23.77], [
   [73578674, {
     kind: 'house', from: 'shed', extra: { front: 4.667, ...P.outline([-10.7, -3.6], [2.9, -3.6], [2.9, -12], [10.4, -12], [10.4, 7], [9.4, 7], [9.4, 7.7], [4.2, 7.7], [4.2, 11.9], [4.2, 15.3], [-10.3, 15.3], [-10.3, 12], [-10.7, 12]) },
     parts: [P(-9, 1.7, -3.6, 12, 2.9, 7.7, 'gable', 'u'), P(-10.7, -9, -3.6, 12, 2.9, 7.1, 'gable', 'u'), P(-5.3, -1.6, 4.2, 12, 3.2, 6, 'gable', 'v'), P(1.7, 10.4, -1.2, 7, 2.7, 6.4, 'gable', 'u'), P(4.9, 9.4, 3, 7.7, 2.7, 5.55, 'gable', 'v'), P(2.9, 10.4, -12, -1.2, 2.7, 5.8, 'gable', 'v'),
-      P(-10.3, 4.2, 11.9, 15.3, 2.55, 3.3, 'shed', 'u', { ridgeAt: P.world(-3, 11.9), open: true })],
+      P(-10.3, 4.2, 11.9, 15.3, 2.55, 3.3, 'shed', 'u', { eaves: [3.3, 2.55], open: true })],
     style: { ...siding('#eff0ee', '#505154', '#f4f4f1'), wall: 'wood' }, fit: { ...inside(base(.15)), streetDetails: [front(P, -10.2, 4.15, 15.2, (g, f) => {
       const wood = '#5b3428'; g.box(f, 0, 0, f.L, .14, 0, 3.2, '#b9b6ae', 'CONCRETE'); g.box(f, 0, 2.28, f.L, .3, 0, .22, wood, 'WOOD', { back: true, bottom: true }); for (const u of [.25, 2.9, 5.5, 8.2, 10.95, 13.85]) g.box(f, u, .1, .25, 2.2, 0, .25, wood, 'WOOD', { back: true });
       for (const u of [0, f.L - .2]) g.box(f, u, 2.28, .2, .3, -.2, 3, wood, 'WOOD', { bottom: true }); g.box(f, f.L - .27, .1, .25, 2.2, -2.85, .25, wood, 'WOOD', { back: true });
@@ -623,7 +623,7 @@ picture(5783, 'South Mitchell Avenue', [1354.96, 4397.64], [
   // Long off-white ribbed-steel building with dark brown edges: a low gable roof that reaches far out over the walk along the north side,
   // a row of small windows and doors under it, and three sliding windows in the west end.
   [1847134066, {
-    kind: 'commercial', from: 'shed', extra: { front: .0155, ...P.outline([-17, -7.5], [17, -7.5], [17, 6.6], [-17, 6.6]) }, parts: [P(-17, 17, -6.5, 5.5, 4.45, 5.25, 'gable', 'u'), P(-17.3, 17.3, 5.5, 8, 4.22, 4.5, 'shed', 'u', { ridgeAt: P.world(0, 5.5), open: true }), P(-17.3, 17.3, -8, -6.5, 4.3, 4.48, 'shed', 'u', { ridgeAt: P.world(0, -6.5), open: true }), ...rooms(P, 4.4, [-17, -13.5, 5.5, 7.9])],
+    kind: 'commercial', from: 'shed', extra: { front: .0155, ...P.outline([-17, -7.5], [17, -7.5], [17, 6.6], [-17, 6.6]) }, parts: [P(-17, 17, -6.5, 5.5, 4.45, 5.25, 'gable', 'u'), P(-17.3, 17.3, 5.5, 8, 4.22, 4.5, 'shed', 'u', { eaves: [4.5, 4.22], open: true }), P(-17.3, 17.3, -8, -6.5, 4.3, 4.48, 'shed', 'u', { eaves: [4.3, 4.48], open: true }), ...rooms(P, 4.4, [-17, -13.5, 5.5, 7.9])],
     style: steel('#dfe1da', '#77695c', '#4a4039'), fit: { ...inside(base(.12)), ...shop },
     add: [...[4.1, -.85, -4.45].map((v, i) => glass('right', [.191, .569, .844][i], [1.8, 1, .95][i], 1.05, 1, '#55483f', [2, 1])), ...[.176, .256, .312, .382, .482, .588].map(u => glass('front', u, .8, 1.05, 1.1, '#55483f')), glass('front', .868, 1.8, 1.05, 1.1, '#55483f', [2, 1]), man(.218, 'front', '#6a5a4d'), man(.712, 'front', '#6a5a4d')],
   }],
@@ -657,7 +657,7 @@ picture(5789, 'Bryan Street', [-654.12, 1275.75], [
 P = lot(-466.14, 1294.32, 6.336, 234.23, 234.23, 20);
 picture(5766, 'Miller Street', [-503.16, 1312.4], [], [
   // Over the fence: a white lap lean-to along the back of the big white house, under a low dark roof.
-  [146984619, siding('#e6e9e7', '#55575a', '#e9ebe8'), { parts: [P(-1, 3.2, -4, 4, 2.6, 3.7, 'shed', 'v', { ridgeAt: P.world(3.2, 0) }), P(-3.4, -1, -1.5, .6, 2.2, 2.5, 'shed', 'v', { ridgeAt: P.world(-1, -.4) })] }],
+  [146984619, siding('#e6e9e7', '#55575a', '#e9ebe8'), { parts: [P(-1, 3.2, -4, 4, 2.6, 3.7, 'shed', 'v', { eaves: [2.6, 3.7] }), P(-3.4, -1, -1.5, .6, 2.2, 2.5, 'shed', 'v', { eaves: [2.2, 2.5] })] }],
 ]);
 picture(5770, 'Locust Street', [244.97, 2058.06], [], [
   // Behind the street tree, one low white wall under a dark flat-looking roof at the end of the electric supply store.
@@ -788,8 +788,89 @@ picture(5795, 'East Bridge Street', [1674.68, 1432.6], [
 ]);
 empty(614832029, 5793, 'open lawn, June 2026', [1144.82, 930.18]);
 
+// ================================================= Second look: buildings earlier rows had drawn from an older or farther picture
+
+P = lot(721.19, -1584.33, 6.2765, 252.7, 252.7, 30.5);
+picture(5792, 'Harvest Drive', [769.93, -1587.39], [
+  // Red steel shop under a silver gable roof, seen from the drive on its east side: two pale blue wall panels, a slider, a white door with a
+  // glazed strip and a white overhead door with three lights; a lower lean-to at the south end, half of it open.
+  [879501995, {
+    extra: { front: 6.2765, ...P.outline([-4.9, -11.1], [5.7, -11.1], [5.7, -4.6], [6.2, -4.6], [6.2, 9.4], [-4.9, 9.4]), workshop: undefined }, maxDistance: 60,
+    parts: [P(-4.9, 6.2, -4.6, 9.4, 3.65, 5, 'gable', 'v'), P(-4.9, 5.7, -11.1, -8.7, 2.65, 2.97, 'shed', 'u', { eaves: [2.65, 2.97] }), P(-4.9, 5.7, -8.7, -4.6, 2.97, 3.5, 'shed', 'u', { eaves: [2.97, 3.5], ...open('#cdd3d6', 1, .12) })],
+    style: steel('#8a3a34', '#b4bcc4', '#b9bfc4'), fit: { ...inside(base(.03)), ...shop, streetDetails: [side(P, 'left', -4.9, -4.6, 9.4, (g, f) => {
+      const pale = '#a9b9c6', frame = '#e6e8e6', dark = '#39434b';
+      for (const [u, w] of [[1, .9], [12.2, .8]]) g.quad(f, u, .02, w, 3.55, .03, pale, 'METAL');
+      g.box(f, 3.42, 1.1, 1.36, 1.14, .05, .05, frame).quad(f, 3.5, 1.18, .58, .98, .06, dark, 'GLASS').quad(f, 4.12, 1.18, .58, .98, .06, '#7d8a92', 'GLASS');
+      g.box(f, 5.8, .02, 1.14, 2.42, .05, .05, frame).quad(f, 5.88, .06, .98, 2.3, .07, '#eceeea', 'DOOR').quad(f, 6.4, .9, .2, 1.15, .08, dark, 'GLASS');
+      g.box(f, 6.95, .02, 4.25, 3.1, .05, .05, '#cfd3d2').quad(f, 7.07, .04, 4.01, 2.96, .07, '#edefec'); for (const y of [.62, 1.2, 1.78, 2.4]) g.quad(f, 7.07, y, 4.01, .025, .08, '#c3c7c5'); for (const u of [7.5, 8.72, 9.94]) g.quad(f, u, 1.98, .78, .26, .08, dark, 'GLASS');
+    })] },
+    add: [{ kind: 'cladding', face: 'front', u0: .099, u1: .198, y0: -.05, y1: 3.6, material: 'metal', colour: '#a9b9c6' }, overhead(.52, 5.2, 3.1, 'front', '#b9bfc4', { panel: 'flush' }), boards('right', .063, .122, -.05, 3.6, '#a9b9c6', 'metal'), boards('right', .605, .668, -.05, 3.6, '#a9b9c6', 'metal')],
+  }, 3647, 506, 507],
+]);
+P = lot(518.4, 887.55, 1.551, 240.0, 240.0, 19.25);
+picture(5794, 'Burnam Road', [539.65, 864.49], [
+  // Sage green lap ranch on a white foundation, pale brown roof: louvred front gable with a shuttered pair and a single sash, white storm door
+  // in the angle, a deck with white rails and wooden steps down its driveway end.
+  [748, {
+    again: true, parts: [P(-8.9, 8.2, -4.4, 3.6, 2.95, 4.55, 'gable', 'u'), P(1.3, 8.3, -.2, 4.5, 2.95, 4.45, 'gable', 'v')], style: siding('#b0b887', '#94837a', '#efeee6'), fit: { ...inside(base(.45, '#e3e3de')), wallEaves: 'split', streetDetails: [front(P, 1.3, 8.3, 4.5, (g, f) => {
+      g.face([f.p(2, 3.62, .04), f.p(5, 3.62, .04), f.p(3.5, 4.27, .04)], '#e6e8de', 'PLAIN', f.n); for (const [y, w] of [[3.7, 2.5], [3.84, 1.86], [3.98, 1.22], [4.12, .58]]) g.quad(f, 3.5 - w / 2, y, w, .035, .055, '#a3a89a');
+    })] },
+    add: [...[[-5.7, 3.6], [-2.8, 3.6], [3.3, 4.5]].map(([u, v]) => ({ ...shut(grid(pair((u + 8.9) / 17.2, 1.5, .7, 1.35), [2, 2]), '#262a2e'), wallAt: P.world(u, v) })), { ...shut(grid(sash(.909, .8, null, .7, 1.35), [2, 2]), '#262a2e'), wallAt: P.world(6.75, 4.5) },
+      { ...door(.505, '#f0f0ec', .6), wallAt: P.world(-.1, 3.6) }, porch(.015, .546, 1.9, 'none', 0, { railing: true, colour: '#eceeec', postColour: '#eceeec', stepSide: 'right', deckColour: '#8f7a66', skirtColour: '#6d5a4a' }),
+      ...[2.3, -2.6].map(v => grid(sash((4.5 - v) / 8.9, .75, null, .75, 1.35, 'right'), [2, 2]))],
+  }],
+]);
+P = lot(-784.67, 2091.39, 1.5513, 231.55, 231.55, 19.25);
+picture(5772, 'Woodrow Avenue', [-761.96, 2091.07], [
+  // Brown-brick ranch under one broad hip roof with two hipped wings toward the street: black garage door between lanterns in the left one, a wide
+  // white window wall behind a low brick wall with planters, two rocking chairs, hydrangeas along it; flat white patio roof at the back.
+  [948131536, {
+    extra: { front: 1.5513, ...P.outline([-9.6, -4.6], [7.9, -4.6], [7.9, 6.9], [3.1, 6.9], [3.1, 4.4], [-4.6, 4.4], [-4.6, 6.8], [-9.6, 6.8]) },
+    parts: [P(-9.4, 7.8, -4.6, 4.4, 2.7, 4.7, 'hip', 'u'), P(-9.6, -4.6, -.2, 6.8, 2.7, 3.85, 'hip', 'v'), P(3.1, 7.9, -.2, 6.9, 2.7, 3.85, 'hip', 'v')],
+    style: brick('#8c6a50', '#8d7a70', '#f1f1ee'), driveway: P.drive(-7.2, 6.8, 3.6), fit: { ...inside(base(.2)), wallEaves: 'split', streetDetails: [front(P, -4.6, 1, 6.6, (g, f) => {
+      const bricks = '#7d5d46', stone = '#8f938e', black = '#23262a';
+      g.box(f, 0, -.15, 5.6, 1, 0, .25, bricks, 'BRICK', { back: true }).box(f, -.03, .85, 5.66, .06, .03, .31, '#93745c', 'BRICK', { back: true });
+      for (const u of [.05, 4.75]) g.box(f, u, .91, .8, .24, -.02, .22, stone, 'CONCRETE', { back: true }).box(f, u + .06, 1.15, .68, .14, -.05, .16, '#7f9a4a', 'PLAIN', { back: true }).box(f, u + .2, 1.27, .3, .07, -.06, .12, '#e2c64a', 'PLAIN', { back: true });
+      for (const u of [1.55, 3.95]) { g.box(f, u, .38, .56, .06, -.95, .5, black, 'WOOD').box(f, u, .44, .56, .78, -1.42, .05, black, 'WOOD', { back: true }); for (const k of [-.02, .53]) g.box(f, u + k, .02, .05, .66, -.95, .5, black, 'WOOD', { back: true }); }
+      g.box(f, 2.65, .5, .8, .04, -1, .5, black, 'WOOD');
+    })] },
+    add: [cover(P, -7, .4, -8.8, -4.7, 3.2, '#e9ebea'), P.chimney(.2, -.9, 5.45, '#7a5a49', .95, .6), { ...overhead(.137, 2.8, 2.15, 'front', '#2b2e35'), wallAt: P.world(-7.2, 6.8) }, ...[.026, .251].map((u, i) => ({ kind: 'lantern', face: 'front', u, wallAt: P.world([-9.15, -5.2][i], 6.8) })),
+      { ...shut(triple(.451, 3.9, .55, 1.6), '#22262b'), wallAt: P.world(-1.7, 4.4) }, { ...door(.68, '#efeee9', .5), wallAt: P.world(2.3, 4.4) }],
+    planting: [[-3.4, 1.4, 1.05, '#6f9b46'], [-1.2, 1.5, 1.1, '#6f9b46'], [.8, 1.4, 1.1, '#6f9b46'], [-2.3, .9, .6, '#8a9a4c'], [-.1, .9, .6, '#8a9a4c']].map(([u, w, h, c]) => bush((u + 9.6) / 17.5, w, h, c, 3)),
+  }, 4650],
+]);
+P = lot(-541.6, 913.2, .464, 231.89, 231.89, 34.75);
+picture(5716, 'Springhill Road', [-522.88, 878.41], [
+  // The old garage has been rebuilt on its slab since the 2020 scan: a cream lap storey on a dark block foot, two sliders in white frames and a
+  // charcoal barn roof.
+  [760, {
+    extra: { ...P.outline([-2.95, -4], [2.95, -4], [2.95, 4], [-2.95, 4]) }, parts: [{ ...P(-2.95, 2.95, -4, 4, 3, 5.7, 'gambrel', 'u'), gambrelBreak: [.2, .62] }], style: siding('#dcc29a', '#51555e', '#f1f0ec', { shrubs: 'none' }), fit: { ...inside(base(.6, '#5d6062', 'block')), ...shop },
+    add: [.347, .746].map(u => grid(pair(u, 1.35, .9, 1.05), [1, 1])),
+  }],
+]);
+P = lot(1036.93, 1635.18, 4.7075, 237.74, 237.74, 11);
+picture(5723, 'Webster Street', [1017.94, 1637.92], [
+  // The railroad's office by the tracks: pale blue-grey panels, a tan ribbed roof, a grey door, the company's board, a cage of gas bottles, a
+  // window air conditioner and the wiring; two boarded doorways show as seams.
+  [669867720, {
+    extra: { front: 4.7075, ...P.outline([-4.9, -4.65], [7.15, -4.65], [7.15, 1.8], [-4.9, 1.8]) }, parts: [P(-4.9, 7.15, -4.65, 1.8, 3.85, 4.8, 'gable', 'u')], style: { ...steel('#c3ccd6', '#b3aa9b', '#dfe3e6'), metalPanelWidth: .62 }, fit: { ...inside(base(.05, '#a5a39e')), ...shop, streetDetails: [front(P, -4.9, 7.15, 1.8, (g, f) => {
+      const seam = '#9ea8b3', grey = '#8d9499', pipe = '#a9b1b8';
+      g.box(f, 1.3, 0, 1.14, 2.36, .05, .05, grey).quad(f, 1.42, .03, .9, 2.14, .07, '#9ba2a7', 'DOOR').box(f, 1.5, 1, .08, .12, .13, .06, '#d6d8d8').box(f, 1.25, 2.52, 1.24, .05, .05, .05, seam);
+      g.box(f, 3.1, .08, 1.3, 1.28, .85, .8, '#8b8e8d', 'METAL').box(f, 3.2, 1.2, .72, .1, .87, .02, '#eceeed'); for (const y of [.3, .52, .74, .96]) g.quad(f, 3.16, y, 1.18, .07, .86, '#4d5152'); g.face([f.p(3.62, .62, .88), f.p(3.75, .75, .88), f.p(3.62, .88, .88), f.p(3.49, .75, .88)], '#e9edf2', 'PLAIN', f.n);
+      for (const [u, w] of [[4.86, 1.2], [10.86, 1.1]]) { g.box(f, u, 2.2, w, .05, .04, .04, seam); for (const k of [0, w - .03]) g.box(f, u + k, .02, .03, 2.18, .03, .03, seam); }
+      g.box(f, 5.4, 2.46, 1.76, 1.26, .06, .06, '#5a5f63').label(f, 5.42, 2.48, 1.72, 1.22, .07, 'CANADIAN PACIFIC', '#a8372f', { drawLettering: (c, w, h) => {
+        c.fillStyle = '#f6f7f6'; c.fillRect(0, 0, w, h); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#a8372f'; c.font = `bold ${h * .2}px Verdana, sans-serif`; c.fillText('CANADIAN', w * .05, h * .16, w * .9); c.fillText('PACIFIC', w * .05, h * .37, w * .68);
+        c.fillStyle = '#43474b'; c.fillRect(w * .05, h * .8, w * .9, h * .14); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.font = `bold ${h * .11}px Verdana, sans-serif`; c.fillText('CHILLICOTHE, MO', w * .5, h * .875, w * .8);
+      } });
+      g.box(f, 7.85, 1.7, .26, .32, .16, .16, '#c9cdd0', 'METAL').box(f, 7.95, 2.02, .05, 1.5, .08, .05, pipe).box(f, 8.42, 1.1, .05, 2.1, .08, .05, pipe).box(f, 8.15, 1.18, .18, .24, .12, .12, '#dfe2e4', 'METAL').box(f, 8.21, .05, .05, 1.13, .08, .05, pipe);
+      g.box(f, 9.67, 1.28, .68, .5, .42, .42, '#eef0f0', 'METAL', { bottom: true }).quad(f, 9.73, 1.34, .56, .38, .43, '#a3a49d').box(f, 9.4, 1.24, 1.1, .05, .06, .06, seam);
+      g.box(f, .02, .05, .09, 3.7, .1, .09, '#dfe3e6', 'METAL');
+    })] },
+  }, 2741, 2742],
+]);
+
 // Buildings the map calls houses or garages that are pictured from farther off than a house may be: their real kind is put right first.
-const realKind = new Map([[829285725, 'industrial'], [759264141, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial'], [2333035193, 'industrial']]);
+const realKind = new Map([[879501995, 'industrial'], [829285725, 'industrial'], [759264141, 'industrial'], [167564247, 'industrial'], [339525867, 'commercial'], [84559002, 'commercial'], [2333035193, 'industrial']]);
 const pass = photoPass({ name: 'Route 14 homes (round five)', homes, light, gone });
 export const dec21cRoute14Pass = { ...pass, fit: b => pass.fit(['house', 'garage'].includes(b?.kind) && realKind.has(b.id) ? { ...b, kind: realKind.get(b.id) } : b),
   finish(course) {

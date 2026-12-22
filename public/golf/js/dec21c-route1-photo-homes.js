@@ -1759,9 +1759,6 @@ picture(4650, 'Rosewood Lane', [-816.23, 2062.35], [
       sash(.3, .9, null, .85, 1.3), sash(.7, .9, null, .85, 1.3), ...lights('back', [.3, .7]), ...lights('left', [.25, .5, .75])],
     planting: [shrub(.8, 2.1, 1.7, 'right', '#4a7030', 1.5), shrub(.95, 1.9, .8, 'right', '#5f7f35', 1.2)],
   }],
-], [
-  // Rust-roofed brick house behind the parked camper.
-  [948131536, { ...plain, wall: 'brick', wallColour: '#ad7a63', roofColour: '#9b6c5b', trim, chimney: 'brick' }],
 ]);
 
 P = lot(-829.66, 2087.61, 1.562, 231.579, 231.61, 30);
