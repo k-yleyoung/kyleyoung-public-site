@@ -99,6 +99,7 @@ export class Lead {
 }
 
 const bytesIn = attribute => attribute.array.byteLength;
+const bytesOf = texture => (texture.image?.width * texture.image?.height * 4) || 0;
 const still = new THREE.Sphere(new THREE.Vector3(), 0), corner = new THREE.Vector2();
 
 /**
@@ -163,10 +164,38 @@ export class UploadFeed {
   patch(texture, data, x, y, width, height, last = true) {
     if (!this.renderer) return;
     this.renderer.initTexture(texture); // with all its sizes, if it isn't there yet
-    const { generateMipmaps } = texture;
+    this.copy(new THREE.DataTexture(data, width, height), texture, x, y, last);
+  }
+
+  // All of `from` to x, y in `texture`, counted from the top left of its picture.
+  copy(from, texture, x, y, last) {
+    const { generateMipmaps, flipY } = texture;
     texture.generateMipmaps = generateMipmaps && last;
-    this.renderer.copyTextureToTexture(new THREE.DataTexture(data, width, height), texture, null, corner.set(x, y));
+    this.renderer.copyTextureToTexture(from, texture, null, corner.set(x, flipY ? texture.image.height - y - from.image.height : y));
     texture.generateMipmaps = generateMipmaps;
+  }
+
+  /** A canvas of signs bigger than a frame's share, in rows. */
+  sheet(texture) {
+    const { width, height } = texture.image, rows = Math.max(1, Math.floor(this.bytes / (4 * width))), portions = [];
+    let band = null;
+    for (let y = 0; y < height; y += rows) {
+      const count = Math.min(rows, height - y), last = y + count === height;
+      portions.push({ bytes: width * count * 4, send: () => {
+        if (!band) { // room for the whole sheet first, without its picture
+          texture.source.dataReady = false;
+          this.renderer.initTexture(texture);
+          texture.source.dataReady = true;
+          band = new THREE.CanvasTexture(document.createElement('canvas'));
+        }
+        // By way of a small canvas: some browsers copy the whole source, however little of it is asked for.
+        Object.assign(band.image, { width, height: count }); // clears it, too
+        band.image.getContext('2d').drawImage(texture.image, 0, y, width, count, 0, 0, width, count);
+        this.copy(band, texture, 0, y, last);
+        if (last) band.image.width = band.image.height = 0;
+      } });
+    }
+    return portions;
   }
 
   push(entry) {
@@ -221,23 +250,15 @@ export class UploadFeed {
     const full = room;
     while (this.queue.length && room > 0) {
       const entry = this.queue[0];
-      if (entry.portions) {
-        const [portion] = entry.portions;
+      if (entry.texture && !entry.portions && entry.mesh && bytesOf(entry.texture) > this.bytes) entry.portions = this.sheet(entry.texture);
+      if (entry.portions || entry.texture) {
+        const [portion] = entry.portions ?? [{ bytes: bytesOf(entry.texture), send: () => this.renderer.initTexture(entry.texture) }];
         if (portion && portion.bytes > room && room < full) return;
-        entry.portions.shift()?.send();
+        portion?.send();
         room -= portion?.bytes ?? 0;
-        if (entry.portions.length) continue;
-        this.queue.shift();
-        this.complete(entry);
-        continue;
-      }
-      if (entry.texture) {
-        const { width, height } = entry.texture.image ?? {};
-        const size = (width * height * 4) || 0;
-        if (size > room && room < full) return;
-        this.renderer.initTexture(entry.texture);
-        entry.texture = null;
-        room -= size;
+        entry.portions?.shift();
+        if (entry.portions?.length) continue;
+        entry.portions = entry.texture = null;
         if (entry.mesh) continue;
         this.queue.shift();
         this.complete(entry);
@@ -306,6 +327,7 @@ export class UploadFeed {
     this.mesh.geometry.attributes = {};
     for (const entry of this.queue) {
       if (entry.mesh) entry.attributes = Object.values(entry.mesh.geometry.attributes);
+      if (entry.mesh) entry.portions = null; // a half-sent sheet starts again
       entry.sent = [];
     }
   }
@@ -318,9 +340,9 @@ export class UploadFeed {
     this.waiting = this.stalled = 0;
     this.mesh.geometry.attributes = {};
     for (const entry of [...this.primed.splice(0), ...this.queue.splice(0)]) {
-      if (entry.texture) this.renderer?.initTexture(entry.texture);
-      entry.texture = null;
-      for (const portion of entry.portions ?? []) portion.send();
+      if (entry.portions) for (const portion of entry.portions) portion.send();
+      else if (entry.texture) this.renderer?.initTexture(entry.texture);
+      entry.portions = entry.texture = null;
       this.complete(entry);
     }
   }

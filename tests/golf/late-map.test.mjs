@@ -46,6 +46,9 @@ const { stripPortions } = await import('../../public/golf/js/atlas-memory.js');
 const { surfaceStream } = await import('../../public/golf/js/worldview.js');
 const { UploadFeed } = await import('../../public/golf/js/stream-work.js');
 
+/** Pixels alike (node's own comparison would list every difference). */
+const same = (a, b, message) => assert.ok(a.length === b.length && Buffer.from(a.buffer).equals(Buffer.from(b.buffer)), message);
+
 let seed = 11;
 const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
 function picture(width, height, block) {
@@ -61,7 +64,7 @@ const LEVELS = { cover: [[2, 56], [1, 140]], finish: [[0, 82]] };
 function atlases(bytes = 8000) {
   seed = 11;
   const canvases = { cover: picture(120, 90, 3), finish: picture(240, 180, 5) }, chip = new Map(), sent = [];
-  const texture = Object.fromEntries(Object.entries(canvases).map(([k, canvas]) => [k, new THREE.Texture(canvas)]));
+  const texture = Object.fromEntries(Object.entries(canvases).map(([k, canvas]) => [k, Object.assign(new THREE.Texture(canvas), { flipY: false })]));
   const renderer = {
     initTexture: (t) => { if (!chip.has(t)) chip.set(t, t.image.data.slice()); },
     copyTextureToTexture: (from, to, region, at) => {
@@ -91,8 +94,8 @@ test('a late strip goes up in portions, by itself, and the atlas canvas has it t
   assert.equal(done, 1);
   assert.ok(frames.length >= 4 && Math.max(...frames) <= 8000, `${frames} bytes a frame`);
   assert.equal(sent.reduce((sum, s) => sum + s.bytes, 0), width * height * 4, 'nothing but the strip, and all of it once');
-  assert.deepEqual(chip.get(finish), whole.data, 'the graphics chip has the picture as if it had been painted whole');
-  assert.deepEqual(finish.image.data, whole.data, 'for after a lost context');
+  same(chip.get(finish), whole.data, 'the graphics chip has the picture as if it had been painted whole');
+  same(finish.image.data, whole.data, 'for after a lost context');
   assert.deepEqual(sent.map(s => s.mipmaps), sent.map((s, i) => i === sent.length - 1), 'the smaller copies are made once');
   assert.equal(finish.generateMipmaps, true);
   assert.equal(finish.version, 0, 'the whole picture is not sent again');
@@ -168,4 +171,61 @@ test('an atlas is let go when its last strip is up, not before', async () => {
   while (feed.pending) feed.step();
   assert.deepEqual([stream.busy(cover), disposed, free], [false, 1, 1]);
   stream.dispose();
+});
+
+test('a big sheet of signs goes up in rows before the block that wears it, a small one whole', () => {
+  const chip = new Map(), log = [];
+  const flipped = ({ width, height, data }) => { // the graphics chip counts rows from the bottom
+    const out = new Uint8ClampedArray(data.length);
+    for (let y = 0; y < height; y++) out.set(data.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4);
+    return out;
+  };
+  const renderer = {
+    initTexture: (t) => {
+      if (chip.has(t)) return;
+      const { width, height } = t.image, whole = t.source.dataReady;
+      chip.set(t, whole ? flipped(t.image) : new Uint8ClampedArray(width * height * 4));
+      log.push([whole ? 'whole' : 'room', whole ? width * height * 4 : 0]);
+    },
+    copyTextureToTexture: (from, to, region, at) => {
+      const { width, height } = from.image;
+      assert.ok(at.x === 0 && at.y >= 0 && at.y + height <= to.image.height && chip.has(to));
+      chip.get(to).set(flipped(from.image), at.y * to.image.width * 4);
+      log.push(['rows', width * height * 4, to.generateMipmaps]);
+    },
+  };
+  const feed = new UploadFeed(renderer, { bytes: 40000 });
+  const signs = (width, height) => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(picture(width, height, 5)) }));
+  const big = signs(100, 230), small = signs(100, 60); // 92 and 24 KB
+  let up = 0;
+  feed.add([big], 1, () => { up++; });
+  feed.add([small], 2, () => { up++; });
+  const sent = [];
+  for (let frame = 0; frame < 20 && feed.pending; frame++) {
+    const before = log.length;
+    feed.step();
+    sent.push(log.slice(before).reduce((sum, l) => sum + l[1], 0));
+    for (const m of [feed.mesh, big, small]) {
+      if (m !== feed.mesh && m.visible) { m.onBeforeRender(); m.onAfterRender(); }
+      if (m === feed.mesh || m.visible) for (const a of Object.values(m.geometry.attributes)) a.onUploadCallback?.();
+    }
+  }
+  assert.equal(up, 2);
+  assert.ok(Math.max(...sent) <= 40000, `${sent} bytes a frame`);
+  assert.deepEqual(log.map(l => l[0]), ['room', 'rows', 'rows', 'rows', 'whole']);
+  assert.deepEqual(log.filter(l => l[0] === 'rows').map(l => l[2]), [false, false, true], 'the smaller copies once, from the full sheet');
+  for (const { material: { map } } of [big, small]) {
+    same(chip.get(map), flipped(map.image), 'the same picture either way');
+    assert.deepEqual([map.source.dataReady, map.generateMipmaps], [true, true]);
+  }
+  // Half way up when the browser loses its graphics: from the start again.
+  const third = signs(100, 230);
+  feed.add([third], 1, () => {});
+  feed.step();
+  chip.clear();
+  log.length = 0;
+  feed.lost();
+  while (feed.queue.length) feed.step();
+  assert.deepEqual(log.map(l => l[0]), ['room', 'rows', 'rows', 'rows']);
+  same(chip.get(third.material.map), flipped(third.material.map.image), 'after lost graphics');
 });
