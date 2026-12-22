@@ -365,6 +365,7 @@ export function resolveStyle(b, given = b.style, { roofColourAt } = {}) {
   out.doorPos = ['left', 'centre', 'right'].includes(s.doorPos) ? s.doorPos : null;
   out.bay = ['none', 'left', 'centre', 'right'].includes(s.bay) ? s.bay : out.windows === 'bay' ? 'left' : 'none';
   out.columns = Number.isFinite(s.columns) ? clamp(Math.round(s.columns), 0, 8) : null;
+  out.canopy = s.canopy !== false; // false: a photographed entrance without the canopy that public buildings get
   out.shrubs = ['none', 'few', 'row'].includes(s.shrubs) ? s.shrubs : residential ? pick(rng, ['none', 'few', 'few', 'row']) : 'none';
   out.details = Array.isArray(s.details) ? s.details.filter((d) => typeof d === 'string') : [];
   out.note = typeof s.note === 'string' ? s.note : '';
@@ -3930,7 +3931,7 @@ function drawBuilding(buf, b, { ground, lod = 'near', style, roofColourAt, fit: 
         const { P, s, dy } = d;
         const cw = Math.min(6, d.e.L * 0.6);
         const cy = dy + 3.0;
-        if (!b.serviceVenue && cy < eY + 0.3) {
+        if (!b.serviceVenue && S.canopy !== false && cy < eY + 0.3) {
           W.face([P(s - cw / 2, cy, 0), P(s - cw / 2, cy, 2.2), P(s + cw / 2, cy, 2.2), P(s + cw / 2, cy, 0)], lin('#d8d6d0'), MAT.PLAIN);
           W.face([P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy, 2.2), P(s - cw / 2, cy, 2.2)], treat === 'school' || treat === 'hospital' ? lin('#2f4f7a') : lin('#8a2a24'), MAT.PLAIN);
           W.face([P(s + cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 0), P(s - cw / 2, cy - 0.35, 2.2), P(s + cw / 2, cy - 0.35, 2.2)], lin('#bdbab2'), MAT.PLAIN);
@@ -5867,7 +5868,7 @@ export function allowanceOf(S, detail = true, fit) {
 export function buildingMaterial(street = null, canopyShadows = null, weather = null, reflected = null) {
   const b = street?.bounds;
   return new THREE.ShaderMaterial({
-    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}), ...matFacadeDefines() },
+    defines: { ...(reflected ? { STREET_REFLECTION: 1 } : {}), ...(street ? { STREET_PAVING: 1, ...(street.finish ? { STREET_FINISH: 1 } : {}) } : {}), ...(canopyShadows ? { CANOPY_SHADOWS: 1 } : {}), ...(canopyShadows && !street ? { MAT_WALLS: 1 } : {}), ...matFacadeDefines() },
     uniforms: {
       ...reflected?.uniforms, ...canopyShadows?.uniforms,
       uSunDir: { value: sunDirection() }, uFogColor: { value: SKY.fog.clone() }, uFogDensity: { value: SKY.fogDensity },

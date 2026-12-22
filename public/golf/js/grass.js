@@ -19,6 +19,7 @@ import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { vegUniforms, VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { createFieldCrops } from './field-crops.js';
 import { hasLandFields, landFields } from './land-fields.js';
+import { MOWN } from './airport-ground-layout.js';
 import { createThickets } from './veg-hedges.js';
 
 // One tuft per STEP cell. Every tuft has its own reach, between NEAR and FAR metres from the
@@ -775,6 +776,7 @@ const MANAGED_PLACES = new Set(['park', 'cemetery', 'golf_course', 'stadium_aren
   'high_school', 'water_park', 'garden', 'community_centre', 'community_center', 'place_of_worship', 'hospital']);
 const MANAGED_RADIUS = 110;
 const GRID = 64;
+const AROUND = [[12, 0], [-12, 0], [0, 12], [0, -12], [8, 8], [8, -8], [-8, 8], [-8, -8]];
 
 function insideRing(x, z, poly) {
   let inside = false;
@@ -847,7 +849,7 @@ export function groundContext(world) {
   // Farm fields (land-fields.js): what grows in them, and their edges.
   for (const field of hasLandFields(course) ? landFields() : []) {
     bucket('f', field.minX, field.minZ, field.maxX, field.maxZ, field);
-    field.poly.forEach(([ax, az], k) => {
+    if (field.kind !== 'mown') field.poly.forEach(([ax, az], k) => {
       const [bx, bz] = field.poly[(k + 1) % field.poly.length];
       bucket('h', Math.min(ax, bx) - MARGIN, Math.min(az, bz) - MARGIN, Math.max(ax, bx) + MARGIN, Math.max(az, bz) + MARGIN, [ax, az, bx, bz]);
     });
@@ -860,6 +862,7 @@ export function groundContext(world) {
   if (Array.isArray(course.boundary) && course.boundary.length > 2) managedRings.push(course.boundary);
   for (const g of course.golfCourses ?? []) if (Array.isArray(g?.boundary) && g.boundary.length > 2) managedRings.push(g.boundary);
   for (const z of course.zones ?? []) if (Array.isArray(z?.poly) && z.poly.length > 2) managedRings.push(z.poly);
+  if (course.airportAtlas) managedRings.push(...MOWN);
   for (const ring of managedRings) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -880,6 +883,7 @@ export function groundContext(world) {
     for (const s of at(layer, x, z) ?? []) best = Math.min(best, segment(s, x, z));
     return best;
   };
+  const wilds = new Map();
   return {
     /**
      * Distance from the edge of the nearest road (up to ROAD_REACH); rural: a highway or
@@ -915,6 +919,29 @@ export function groundContext(world) {
     rail: (x, z) => nearestLine('t', x, z, WATER_REACH),
     /** Distance to the edge of the nearest farm field, up to 3 m. */
     margin: (x, z) => nearestLine('h', x, z, MARGIN),
+    /** Open land nobody mows: no road or drive within 70 m. */
+    wild(x, z) {
+      const key = Math.floor(x / 8) * 65536 + Math.floor(z / 8);
+      let far = wilds.get(key);
+      if (far === undefined) {
+        far = true;
+        for (let i = -1; far && i < 2; i++) for (let j = -1; far && j < 2; j++) {
+          far = !(at('r', x + i * GRID, z + j * GRID) ?? []).some(s => segment(s, x, z) - s[4] < 70);
+        }
+        if (wilds.size > 40000) wilds.clear();
+        wilds.set(key, far);
+      }
+      return far;
+    },
+    /** Pasture or hay within a few steps, on this side of the road: beside it the verge is left to grow. */
+    rough(x, z) {
+      for (const [dx, dz] of AROUND) {
+        const kind = this.field(x + dx, z + dz);
+        if (kind !== 'pasture' && kind !== 'hay') continue;
+        if (this.road(x + dx / 3, z + dz / 3).edge > 0 && this.road(x + dx / 1.5, z + dz / 1.5).edge > 0) return true;
+      }
+      return false;
+    },
     /** The kind of farm field at a point, or null. */
     field: (x, z) => at('f', x, z)?.find(f => x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && insideRing(x, z, f.poly))?.kind ?? null,
     /** Yard fences that reach into a square: [ax, az, bx, bz]. */
@@ -929,7 +956,7 @@ export function groundContext(world) {
       for (const [l, t, r, b] of at('m', x, z) ?? []) if (x > l && x < r && z > t && z < b) return true;
       return false;
     },
-    /** Golf courses, school and church grounds, parks and cemeteries: kept mown. */
+    /** Golf courses, school and church grounds, parks, cemeteries and the airfield: kept mown. */
     managed(x, z) {
       for (const [px, pz] of at('p', x, z) ?? []) if ((x - px) ** 2 + (z - pz) ** 2 < MANAGED_RADIUS * MANAGED_RADIUS) return true;
       for (const ring of at('g', x, z) ?? []) if (insideRing(x, z, ring)) return true;
@@ -941,8 +968,10 @@ export function groundContext(world) {
 /**
  * What grows at one point of open ground, or null: { cell, height, width, seeded }. `roll`, `patch`
  * and `field` are 0..1 (a per-point hash, a few-metre and a field-sized noise); `ctx` is
- * groundContext. Long grass belongs outside town: ditches and verges where there are few
- * buildings, pond and lake banks, the rail corridor, and open land well away from houses.
+ * groundContext. Long grass belongs outside town: in pasture and hay and on the verge beside them,
+ * on pond and lake banks, along the railway, and on open land far from any road. All other
+ * verges and open ground round the town are mown: so are they on nine in ten of the 240 street
+ * photos that look at them.
  * Pure apart from the context; exported for tests.
  */
 export function tallPlant(ctx, x, z, roll, patch, field = patch) {
@@ -956,8 +985,8 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
   const few = (n) => { if (built < 0) built = ctx.houses(x, z, 100); return built <= n; };
   let chance = 0, cell = roll < 0.2 ? TALL.WEEDS : roll > 0.84 ? TALL.FLOWERS : TALL.MEADOW;
   let height = 0.5 + 0.5 * patch, width = 1.4 + 0.8 * patch, seeded = false;
-  // Ditches and verges past a mown shoulder strip, where the road leaves town.
-  if (!managed && road.street && house > 28 && road.edge > 1.4 + 1.4 * patch && road.edge < 9 + 4 * patch && few(3)) {
+  // Ditches and verges past a mown shoulder strip, where pasture or hay lies behind them.
+  if (!managed && road.street && house > 28 && road.edge > 1.4 + 1.4 * patch && road.edge < 9 + 4 * patch && few(3) && (ctx.rough?.(x, z) ?? true)) {
     chance = 0.94; height += 0.15;
   }
   const water = ctx.water(x, z);
@@ -965,7 +994,7 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
     chance = Math.max(chance, 0.9); cell = TALL.REEDS; height = 0.9 + 0.6 * patch;
   } else if (!managed && water < 6.5 && few(4)) chance = Math.max(chance, 0.85);
   const rail = ctx.rail(x, z);
-  if (rail > 2.8 && rail < 9.5) { chance = Math.max(chance, 0.9); height += 0.1; }
+  if (rail > 2.8 && rail < 9.5 && few(2)) { chance = Math.max(chance, 0.9); height += 0.1; }
   // Open land well away from houses: meadow and old field, nearly continuous, thinning only
   // in broad patches. Meadow tussocks are wider so they close up into one sward.
   const kind = managed ? null : ctx.field?.(x, z);
@@ -975,12 +1004,12 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
     // to the last house beside them; a hayfield is even, with bands of white fleabane.
     seeded = true; chance = 0.985; width += 0.8;
     if (kind === 'hay') { height = 0.55 + 0.14 * patch; cell = roll > 0.9 - 0.45 * field ? TALL.FLOWERS : TALL.MEADOW; }
-  } else if (!managed && house > 45 && field > 0.1 && few(1)) {
+  } else if (!managed && house > 45 && field > 0.1 && few(1) && (ctx.wild?.(x, z) ?? true)) {
     const meadow = 0.97 * Math.min(1, (field - 0.1) / 0.16);
     if (meadow > chance) { chance = meadow; width += 0.7; }
   }
-  // The unmown strip a field, its fence and its neighbour leave between them.
-  if (!managed && house > 16 && (ctx.margin?.(x, z) ?? 3) < 1.7 && few(6)) {
+  // The unmown strip a field, its fence and its neighbour leave between them; not towards a road.
+  if (!managed && house > 16 && road.edge > 14 && (ctx.margin?.(x, z) ?? 3) < 1.7 && few(6)) {
     chance = Math.max(chance, 0.93); height = 0.42 + 0.3 * patch;
   }
   if (roll * 0.999 >= chance) return null;
@@ -1030,7 +1059,7 @@ export function tallGrassAtlas() {
     const base = y0 + TALL_CELL - 6, left = x0 + 10, span = TALL_CELL - 20;
     const tall = TALL_CELL - 14;
     const sward = cell === TALL.MEADOW || cell === TALL.FLOWERS;
-    const count = cell === TALL.REEDS ? 46 : sward ? 230 : 110;
+    const count = cell === TALL.REEDS ? 46 : sward ? 140 : 110;
     for (let i = 0; i < count; i++) {
       // Roots crowd the middle; blades shorten and lean out toward the sides, so a card is a
       // tussock with a ragged dome, not a rectangle.
@@ -1040,7 +1069,8 @@ export function tallGrassAtlas() {
       const h = tall * dome * (cell === TALL.REEDS ? 0.55 + 0.45 * random() : 0.3 + 0.7 * random() ** 0.8);
       const lean = (random() - 0.5) * (cell === TALL.REEDS ? 0.18 : 0.45) + (across - 0.5) * (cell === TALL.REEDS ? 0.2 : 0.9);
       const w = cell === TALL.REEDS ? 4 + 3 * random() : sward ? 1.6 + 1.5 * random() : 2.2 + 2.2 * random();
-      const [tx, ty] = blade(x, base, h, w, lean, id, clip);
+      // Grass stands on uneven feet: on one line they would show as the lower edge of a panel.
+      const [tx, ty] = blade(x, sward ? base - 0.13 * tall * random() ** 1.5 : base, h, w, lean, id, clip);
       if ((cell === TALL.MEADOW || cell === TALL.FLOWERS) && random() < 0.12) {
         // A seed head: a short spike of grains along the tip.
         for (let g = 0; g < 7; g++) blob(tx - lean * g * 1.6, ty + g * 2.2, 1.6, 2.2, id, 120, clip, 0.95);
@@ -1161,8 +1191,8 @@ const TALL_FRAGMENT = /* glsl */ `
     if (t.r < mix(0.5, 0.26, smoothstep(6.0, 40.0, vDist))) discard;
     float tone = t.g, id = fract(t.b * 7.31 + vSeed * 3.7);
     float green = uVegSeason.z;
-    vec3 leaf = mix(vec3(0.105, 0.180, 0.046), vec3(0.185, 0.250, 0.070), id);
-    vec3 col = mix(vec3(0.045, 0.070, 0.020), leaf, smoothstep(0.0, 0.55, tone));
+    vec3 leaf = mix(vec3(0.115, 0.185, 0.045), vec3(0.265, 0.315, 0.088), id);
+    vec3 col = mix(vec3(0.088, 0.132, 0.036), leaf, smoothstep(0.0, 0.45, tone)); // the foot is the lawn's tone: no dark rim round a clump
     col = mix(col, vec3(0.265, 0.300, 0.110), smoothstep(0.65, 1.0, tone) * (0.15 + 0.3 * fract(id * 5.3)));
     vec3 straw = mix(vec3(0.16, 0.12, 0.06), vec3(0.44, 0.36, 0.18), tone);
     // Fescue and brome in seed: the tops of the stand are tan, the leaves below still green.
