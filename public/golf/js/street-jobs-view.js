@@ -154,10 +154,10 @@ export class StreetJobs {
     });
   }
 
-  /** On foot with no car of your own by the stop: the courier lends a parked one. */
+  /** With no car that will do, on foot or at the wheel of a wreck or a cart: yours by the stop, or the courier lends a parked one. */
   lend() {
     const { r, run } = this;
-    if (r.player.mode === 'vehicle' || run?.phase !== 'pickup') return;
+    if (run?.phase !== 'pickup' || (r.player.mode === 'vehicle' && streetJobVehicle(r.myVehicle(), run.plan.type))) return;
     const [x, z] = run.stop.pos;
     this.lendCar(this.carNear(run.plan.type, [x, z]));
   }
@@ -576,9 +576,10 @@ export class StreetJobs {
     const v = r.myVehicle();
     const driving = r.player.mode === 'vehicle' && streetJobVehicle(v, run.plan.type);
     const pickup = run.phase === 'pickup';
+    const unfit = r.player.mode === 'vehicle' && !driving ? (v?.wrecked ? 'This car is wrecked. ' : 'This will not do for the job. ') : null;
     const left = !pickup && run.away > 0 ? r.vehicles.get(run.vehicleId) : null;
     const lent = r.vehicles.get(this.lent);
-    const loaner = left ?? (pickup && !driving && r.player.mode !== 'vehicle' ? (lent && !lent.driver && !lent.wrecked ? lent : this.loaner) : null);
+    const loaner = left ?? (pickup && !driving ? (lent && !lent.driver && !lent.wrecked ? lent : this.loaner) : null);
     const pos = loaner ? [loaner.x, loaner.z] : run.stop.pos;
     const direct = metres(r.player, pos);
     const ride = run.plan.type === 'ride';
@@ -595,8 +596,8 @@ export class StreetJobs {
       ? drivingInstruction(navigation, r.player.x, r.player.z, v.heading) : null;
     let text;
     if (left) text = 'Get back in the car. ' + (ride ? run.plan.rider : 'The parcel') + ' waits ' + Math.ceil(STREET_JOB_AWAY - run.away) + ' s.';
-    else if (loaner) text = 'Take the marked car, it is lent to you, or bring your own.';
-    else if (pickup && !driving) text = ride ? 'Get into a street car with a passenger seat.' : 'Get into a street car or truck.';
+    else if (loaner) text = (unfit ?? '') + 'Take the marked car, it is lent to you, or bring your own.';
+    else if (pickup && !driving) text = (unfit ?? '') + (ride ? 'Get into a street car with a passenger seat.' : 'Get into a street car or truck.');
     else if (pickup && r.heatState.level) text = 'Lose police attention before pickup.';
     else if (run.hold > 0) text = pickup ? (ride ? 'Keep stopped while your rider boards.' : 'Keep stopped while the cargo loads.')
       : (ride ? 'Let your rider out.' : 'Wait for the handoff.');

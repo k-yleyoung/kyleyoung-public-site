@@ -251,3 +251,25 @@ test('the price of a rush starts at the plain fare, which is what arriving late 
   assert.equal(rush[0], plain[0]);
   assert.ok(rush[1] > plain[1] && tender[0] > plain[0]);
 });
+
+test('a job taken at the wheel of a wreck still lends you a car, and says why you need one', () => {
+  const { r, jobs } = game([{ id: 'park:4', x: 12, z: 0 }]);
+  r.town.atlas = { routeFor: () => null };
+  r.player.mode = 'vehicle';
+  r.car = { id: 'own:5', kind: 'car', x: 90, z: 1, y: 0, heading: 0, speed: 0, health: 0, wrecked: true, driver: 'me' };
+  r.vehicles.set('own:5', r.car);
+  r.lastRide = 'own:5';
+  Object.assign(r.player, { x: 90 });
+  jobs.run = { active: true, phase: 'pickup', plan: PLANS[0], stop: PLANS[0].stops[0], index: 0, hold: 0, away: 0, condition: 100, secondsLeft: 90 };
+  jobs.lend();
+  assert.equal(jobs.lent, 'park:4');
+  assert.deepEqual(jobs.objective().pos, [12, 0]);
+  assert.match(jobs.objective().text, /^This car is wrecked\. Take the marked car, it is lent to you/);
+  Object.assign(r.car, { kind: 'cart', wrecked: false, health: 100 });
+  assert.match(jobs.objective().text, /^This will not do for the job\. /);
+  // In a car that will do, nothing is lent and the way leads to the rider.
+  jobs.lent = null;
+  Object.assign(r.car, { kind: 'car' });
+  jobs.lend();
+  assert.equal(jobs.lent, null);
+});
