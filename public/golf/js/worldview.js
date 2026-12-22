@@ -174,6 +174,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
         ctx.beginPath();
         ctx.rect(x, first, w, last - first);
         ctx.clip();
+        paintFields(ctx, world, null, true);
         paintGrassVerges(ctx, world);
         ctx.restore();
       } else if (file === world.course.groundCover) paintFields(ctx, world, [x, first, w, last - first]);
@@ -183,7 +184,7 @@ async function loadAtlasTexture(dataUrl, world, file, options, stream) {
   band(outerWestAtlas, outerWest, 0, outerWidth);
   band(outerEastAtlas, outerEast, priorWidth, outerEastWidth);
   band(airportAtlas, airport, priorWidth + outerEastWidth, airportWidth);
-  if (file === world.course.groundFinish) paintGrassVerges(ctx, world);
+  if (file === world.course.groundFinish) { paintFields(ctx, world, null, true); paintGrassVerges(ctx, world); }
   if (file === world.course.groundCover) paintFields(ctx, world);
   core.image = canvas;
   core.needsUpdate = true;

@@ -8,6 +8,7 @@ import { FIELD_GLSL, hasLandFields, landFields, paintFields, rowSpans } from '..
 import { LAND_GRADE_GLSL } from '../../public/golf/js/land-grade.js';
 
 import { SCENIC_GLSL } from '../../public/golf/js/terrain.js';
+import { createTallGrass, groundContext, tallPlant } from '../../public/golf/js/grass.js';
 
 const data = new URL('../../public/golf/data2/', import.meta.url);
 const world = await loadCityWorld(data.href, null, async url => new Response(await readFile(new URL(url))));
@@ -68,6 +69,11 @@ test('painting replaces the atlas crop marks and codes kind and rows', () => {
   assert.equal(names.filter(n => n === 'fill').length, landFields().length);
   const colours = new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1]));
   assert.ok(colours.has('rgb(255, 0, 255)') && colours.has('rgb(0, 0, 255)') && colours.has('rgb(255, 0, 204)'));
+  // The finish atlas only loses what it took for pavement inside the fields.
+  calls.length = 0;
+  paintFields(ctx, world, null, true);
+  assert.equal(calls.filter(c => c[0] === 'fillRect').length, 0);
+  assert.deepEqual(new Set(calls.filter(c => c[0] === '=fillStyle').map(c => c[1])), new Set(['#008080', '#0080ff']));
   // Any other map keeps its own atlas.
   calls.length = 0;
   paintFields(ctx, { bounds: world.bounds, course: { origin: { e: 1, n: 2 } } });
@@ -86,4 +92,42 @@ test('one grade colours the tiles, the scenic land and the ends of the roads, wi
   assert.ok(SCENIC_GLSL.includes(LAND_GRADE_GLSL));
   assert.match(SCENIC_GLSL, /return landColour\(texture2D\(tScenic/);
   for (const glsl of [LAND_GRADE_GLSL, FIELD_GLSL]) assert.doesNotMatch(glsl, /sampler2D|texture/);
+});
+
+test('grass is tall on field margins, short in pasture, and left along yard fences', () => {
+  const ctx = groundContext(world);
+  const heights = kind => {
+    const out = [];
+    for (const f of landFields().filter(f => f.kind === kind)) {
+      const [x, z] = middle(f);
+      for (let i = 0; i < 12; i++) {
+        const p = tallPlant(ctx, x + i * 1.7, z, 0.3, (i % 6) / 9, 0.6);
+        if (p && ctx.field(x + i * 1.7, z) === kind && ctx.water(x, z) > 7) out.push(p.height);
+      }
+    }
+    return out.sort((a, b) => a - b);
+  };
+  const pasture = heights('pasture');
+  assert.ok(pasture.length > 50);
+  assert.ok(pasture[pasture.length >> 1] < 0.5, `${pasture[pasture.length >> 1]} m in pasture`);
+  let margins = 0, tall = 0;
+  for (const f of landFields().filter(f => f.kind === 'corn')) for (const [x, z] of f.poly) {
+    if (ctx.building(x, z) < 20 || ctx.houses(x, z, 100) > 1 || ctx.managed(x, z) || ctx.road(x, z).edge < 2) continue;
+    margins++;
+    if (tallPlant(ctx, x, z, 0.3, 0.5, 0)?.height > 0.6) tall++;
+  }
+  assert.ok(margins > 100 && tall === margins, `${tall} of ${margins}`);
+  // A house with a surveyed yard fence has a low fringe standing within a hand of it.
+  const yard = world.course.buildings.find(b => b.id === 553603176);
+  const { path } = yard.fit.features.find(f => f.kind === 'board-fence');
+  const grass = createTallGrass(world, ctx, { uVegSeason: { value: { x: 1.25 } } });
+  const [ax, az] = path[0], [bx, bz] = path[1], length = Math.hypot(bx - ax, bz - az);
+  grass.update((ax + bx) / 2, (az + bz) / 2, 2);
+  const m = grass.mesh.instanceMatrix.array;
+  let fringe = 0;
+  for (let i = 0; i < grass.mesh.count; i++) {
+    const x = m[i * 16 + 12] - ax, z = m[i * 16 + 14] - az, along = (x * (bx - ax) + z * (bz - az)) / length;
+    if (along > 0 && along < length && Math.abs(x * (bz - az) - z * (bx - ax)) / length < 0.12) fringe++;
+  }
+  assert.ok(fringe > length, `${fringe} tufts along ${length.toFixed(1)} m`);
 });

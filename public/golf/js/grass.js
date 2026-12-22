@@ -18,6 +18,7 @@ import { STREET_LIGHT_GLSL } from './street-lights.js';
 import { HEADLIGHT_GLSL } from './headlight-shader.js';
 import { vegUniforms, VEG_SEASON_GLSL } from './veg-uniforms.js';
 import { createFieldCrops } from './field-crops.js';
+import { hasLandFields, landFields } from './land-fields.js';
 import { createThickets } from './veg-hedges.js';
 
 // One tuft per STEP cell. Every tuft has its own reach, between NEAR and FAR metres from the
@@ -800,7 +801,7 @@ export function groundContext(world) {
       }
   };
   const at = (layer, x, z) => grid.get(`${layer}${Math.floor(x / GRID)},${Math.floor(z / GRID)}`);
-  const ROAD_REACH = 16, BUILD_REACH = 100, WATER_REACH = 12;
+  const ROAD_REACH = 16, BUILD_REACH = 100, WATER_REACH = 12, MARGIN = 3;
   for (const road of course.roads ?? []) {
     const pts = road.pts;
     if (!Array.isArray(pts) || pts.length < 2) continue;
@@ -832,6 +833,22 @@ export function groundContext(world) {
       const [ax, az] = pts[k], [bx, bz] = pts[k + 1];
       bucket('t', Math.min(ax, bx) - WATER_REACH, Math.min(az, bz) - WATER_REACH, Math.max(ax, bx) + WATER_REACH, Math.max(az, bz) + WATER_REACH, [ax, az, bx, bz]);
     }
+  }
+  // Fences round the yards: the mower leaves a fringe along them.
+  for (const b of course.buildings ?? []) for (const { kind, path } of b.fit?.features ?? []) {
+    if (kind !== 'board-fence' || !Array.isArray(path)) continue;
+    for (let k = 1; k < path.length; k++) {
+      const [ax, az] = path[k - 1], [bx, bz] = path[k];
+      bucket('e', Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), [ax, az, bx, bz]);
+    }
+  }
+  // Farm fields (land-fields.js): what grows in them, and their edges.
+  for (const field of hasLandFields(course) ? landFields() : []) {
+    bucket('f', field.minX, field.minZ, field.maxX, field.maxZ, field);
+    field.poly.forEach(([ax, az], k) => {
+      const [bx, bz] = field.poly[(k + 1) % field.poly.length];
+      bucket('h', Math.min(ax, bx) - MARGIN, Math.min(az, bz) - MARGIN, Math.max(ax, bx) + MARGIN, Math.max(az, bz) + MARGIN, [ax, az, bx, bz]);
+    });
   }
   for (const lawn of course.mownLawns ?? []) {
     const [l, t, r, b] = lawn.bounds;
@@ -894,6 +911,18 @@ export function groundContext(world) {
     },
     water: (x, z) => nearestLine('w', x, z, WATER_REACH),
     rail: (x, z) => nearestLine('t', x, z, WATER_REACH),
+    /** Distance to the edge of the nearest farm field, up to 3 m. */
+    margin: (x, z) => nearestLine('h', x, z, MARGIN),
+    /** The kind of farm field at a point, or null. */
+    field: (x, z) => at('f', x, z)?.find(f => x > f.minX && x < f.maxX && z > f.minZ && z < f.maxZ && insideRing(x, z, f.poly))?.kind ?? null,
+    /** Yard fences that reach into a square: [ax, az, bx, bz]. */
+    fences(x0, z0, x1, z1) {
+      const found = new Set();
+      for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++) for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) {
+        for (const line of grid.get(`e${i},${j}`) ?? []) found.add(line);
+      }
+      return found;
+    },
     mown(x, z) {
       for (const [l, t, r, b] of at('m', x, z) ?? []) if (x > l && x < r && z > t && z < b) return true;
       return false;
@@ -940,6 +969,14 @@ export function tallPlant(ctx, x, z, roll, patch, field = patch) {
   if (!managed && house > 45 && field > 0.1 && few(1)) {
     const meadow = 0.97 * Math.min(1, (field - 0.1) / 0.16);
     if (meadow > chance) { chance = meadow; width += 0.7; }
+    // Cattle keep a pasture short but for tussocks and thistles; a hayfield stands even.
+    const kind = ctx.field?.(x, z);
+    if (kind === 'pasture') { chance *= 0.62; height = patch > 0.72 ? height * 0.8 : 0.26 + 0.2 * patch; }
+    else if (kind === 'hay') { height = 0.42 + 0.12 * patch; if (cell === TALL.WEEDS) cell = TALL.MEADOW; }
+  }
+  // The unmown strip a field, its fence and its neighbour leave between them.
+  if (!managed && house > 16 && (ctx.margin?.(x, z) ?? 3) < 1.7 && few(6)) {
+    chance = Math.max(chance, 0.93); height = Math.max(height, 0.62 + 0.45 * patch);
   }
   if (roll * 0.999 >= chance) return null;
   return { cell, height: Math.min(1.45, height), width };
@@ -1169,6 +1206,19 @@ export function createTallGrass(world, ctx, common, { skip = null } = {}) {
       const plant = tallPlant(ctx, x, z, roll, valueNoise(x, z, 7.5, 5), valueNoise(x, z, 23, 6));
       if (!plant) continue;
       out.push(x, world.heightAt(x, z), z, roll * 6.283, plant.width * (0.85 + 0.3 * jz), plant.height * (0.85 + 0.3 * jx), plant.cell, hash(gi, gj * 5));
+    }
+    // A fringe along the yard fences, where a mower doesn't reach.
+    const x0 = ci * TALL_CHUNK, z0 = cj * TALL_CHUNK;
+    for (const [ax, az, bx, bz] of ctx.fences?.(x0, z0, x0 + TALL_CHUNK, z0 + TALL_CHUNK) ?? []) {
+      const length = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.round(length / 0.45));
+      for (let s = 0; s < steps; s++) {
+        const roll = hash(Math.round(ax * 10) + s * 17, Math.round(az * 10) - s * 5), t = (s + 0.2 + 0.6 * roll) / steps;
+        const side = 0.16 * (hash(s * 11, Math.round(bx * 10)) - 0.5);
+        const x = ax + (bx - ax) * t - (bz - az) / length * side, z = az + (bz - az) * t + (bx - ax) / length * side;
+        if (Math.floor(x / TALL_CHUNK) !== ci || Math.floor(z / TALL_CHUNK) !== cj || roll > 0.84) continue;
+        if (world.streetSurfaceAt(x, z) !== SURFACE.ROUGH) continue;
+        out.push(x, world.heightAt(x, z), z, roll * 6.283, 0.5 + 0.35 * roll, 0.2 + 0.24 * hash(s, Math.round(az * 10)), roll < 0.16 ? TALL.WEEDS : TALL.MEADOW, roll);
+      }
     }
     data = new Float32Array(out);
     chunks.set(key, data);

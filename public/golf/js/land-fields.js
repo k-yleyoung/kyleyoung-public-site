@@ -284,22 +284,27 @@ export function fillPhotoGap(ctx, px, py, makeCanvas) {
 /**
  * Paint the fields into the cover atlas on `ctx`, in place of its own crop marks. `clip` is a
  * rectangle [x, y, w, h] of the canvas when only one streamed part of the atlas was replaced.
+ * With `finish` it clears the finish atlas there: a field has no pavement in it, whatever the
+ * classification made of bare soil and pale stubble.
  */
-export function paintFields(ctx, world, clip = null) {
+export function paintFields(ctx, world, clip = null, finish = false) {
   if (!hasLandFields(world.course)) return;
   const { minX, minZ, maxX, maxZ } = world.bounds;
   const { width, height } = ctx.canvas;
   ctx.save();
   if (clip) { ctx.beginPath(); ctx.rect(...clip); ctx.clip(); }
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = '#ffff00'; // drops the blue channel alone
-  ctx.fillRect(...(clip ?? [0, 0, width, height]));
-  ctx.globalCompositeOperation = 'source-over';
+  if (!finish) {
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = '#ffff00'; // drops the blue channel alone
+    ctx.fillRect(...(clip ?? [0, 0, width, height]));
+    ctx.globalCompositeOperation = 'source-over';
+  }
   ctx.scale(width / (maxX - minX), height / (maxZ - minZ));
   ctx.translate(-minX, -minZ);
   for (const field of landFields()) {
     const blue = BLUE[field.code];
-    ctx.fillStyle = blue ? `rgb(${field.eastWest ? 255 : 0}, 0, ${blue})` : 'rgb(190, 0, 0)';
+    if (finish) ctx.fillStyle = blue ? '#008080' : '#0080ff'; // no hard surface, neutral grain, turf on grassland
+    else ctx.fillStyle = blue ? `rgb(${field.eastWest ? 255 : 0}, 0, ${blue})` : 'rgb(190, 0, 0)';
     ctx.beginPath();
     ctx.moveTo(...field.poly[0]);
     for (let i = 1; i < field.poly.length; i++) ctx.lineTo(...field.poly[i]);
