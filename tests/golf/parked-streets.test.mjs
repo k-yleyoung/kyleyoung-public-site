@@ -18,7 +18,7 @@ import { VEHICLES, vehicleStep } from '../../public/golf/js/vehicle.js';
 import { parkedLock } from '../../public/golf/js/car-theft-rules.js';
 import { Roam } from '../../public/golf/js/roam.js';
 import {
-  ParkedFleet, sidewalkStrip, WAKE, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
+  ParkedFleet, sidewalkStrip, WAKE, WAKE_NOW, WAKE_BATCH, SLEEP, DRAW, LOT_ID, MARKED_ID, KEEP_CLEAR, JUNCTION_CLEAR, DOOR_CLEAR, FIXTURE_CLEAR,
   bodyDistance, bodiesOverlap, lotParking, markedStalls, streetClearance,
 } from '../../public/golf/js/parked-streets.js';
 
@@ -44,6 +44,8 @@ const fleet = host.parkedFleet;
 const cars = fleet.all();
 const fixed = [...host.vehicles.values()].filter((v) => !v.id.startsWith('exotic:'));
 const idNumber = (v) => Number(v.id.slice(5));
+/** As many frames at one place as the fleet needs to wake everything near. */
+const settle = (f, x, z) => { do f.update(x, z); while (f.waiting); };
 const isLot = (v) => idNumber(v) >= MARKED_ID && idNumber(v) < 1000000;
 
 // Body outline, 0.1 m out: corners and mid-sides.
@@ -151,7 +153,7 @@ test('cars sleep out of roam.vehicles until the player comes near, then are ordi
   assert.equal(searched, 0);
   f.grid.near = near;
   // Near: woken into roam.vehicles, settled where it was placed.
-  f.update(v.x + WAKE - 10, v.z);
+  settle(f, v.x + WAKE - 10, v.z);
   assert.equal(h.vehicles.get(v.id), v);
   assert.ok(Number.isFinite(v.y));
   assert.equal(v.health, VEHICLES[v.kind].health);
@@ -191,23 +193,40 @@ test('the occupants\' cars on the player\'s own home stay away, as home-life.js 
   assert.equal(f.cars.has(v.id), false);
 });
 
+test('a full lot wakes a few cars per frame, the nearest at once', () => {
+  const h = spawn();
+  const f = h.parkedFleet;
+  const count = (v, r) => f.all().filter((c) => Math.hypot(c.x - v.x, c.z - v.z) < r).length;
+  const v = f.all().filter(isLot).sort((a, b) => count(b, WAKE) - count(a, WAKE))[0];
+  f.update(v.x, v.z);
+  const first = f.awake.size, near = count(v, WAKE_NOW), all = count(v, WAKE);
+  assert.ok(all > near + 2 * WAKE_BATCH, `${near} near, ${all} in all`);
+  assert.equal(first, near + WAKE_BATCH);
+  f.update(v.x, v.z);
+  assert.equal(f.awake.size, first + WAKE_BATCH);
+  settle(f, v.x, v.z);
+  assert.equal(f.awake.size, all);
+});
+
 test('dormant cars draw in three instanced batches, out to DRAW, rebuilt only after a move', () => {
   const h = spawn();
   const f = h.parkedFleet;
   const v = f.all()[0];
-  f.update(v.x, v.z);
+  settle(f, v.x, v.z);
   const batches = h.scene.children.filter((m) => m.isInstancedMesh && m.name.startsWith('parked-'));
   assert.equal(batches.length, 3);
-  const drawn = batches.reduce((n, m) => n + m.count, 0);
+  // A car woken after the batches were filled keeps its place there, shrunk to nothing.
+  const matrix = new THREE.Matrix4(), p = new THREE.Vector3();
+  const shown = (m, i) => { m.getMatrixAt(i, matrix); return matrix.elements[15] === 1 && matrix.elements[0] ** 2 + matrix.elements[2] ** 2 > 0; };
+  const drawn = batches.reduce((n, m) => { for (let i = 0; i < m.count; i++) if (shown(m, i)) n++; return n; }, 0);
   assert.equal(drawn, f.drawn);
   const expected = f.dormant().filter((c) => Math.hypot(c.x - v.x, c.z - v.z) <= DRAW).length;
   assert.equal(drawn, expected);
   assert.ok(drawn > 20);
   assert.ok(batches.every((m) => m.geometry.index === null && m.geometry.attributes.position.count < 3000));
   // Nothing within WAKE is drawn by the batches: those are in roam.vehicles, drawn by VehicleViews.
-  const matrix = new THREE.Matrix4(), p = new THREE.Vector3();
   for (const m of batches) for (let i = 0; i < m.count; i++) {
-    m.getMatrixAt(i, matrix);
+    if (!shown(m, i)) continue;
     p.setFromMatrixPosition(matrix);
     assert.ok(Math.hypot(p.x - v.x, p.z - v.z) >= WAKE - 1);
   }

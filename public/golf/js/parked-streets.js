@@ -28,6 +28,9 @@ import { streetJobPoints } from './street-job-plans.js';
 export const WAKE = 70;
 export const SLEEP = 100;
 export const DRAW = 460;
+/** Cars this near wake at once; the rest of WAKE a few per frame, nearest first, so a full lot costs no hitch. */
+export const WAKE_NOW = 32;
+export const WAKE_BATCH = 2;
 const CELL = 64;
 
 /** Share of a destination's stalls taken by day, by building kind (2026 captures: 59 lot cars in 18 business views). */
@@ -342,6 +345,8 @@ function shapeGeometry(shape) {
 }
 const TYRE = [0.07, 0.07, 0.075];
 
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+
 /** The dormant parked cars of a roam session, and the batches that draw them. */
 export class ParkedFleet {
   /**
@@ -359,6 +364,8 @@ export class ParkedFleet {
     this.at = null;
     this.drawnAt = null;
     this.dirty = true;
+    this.waiting = false; // cars within WAKE still to be woken
+    this.slots = new Map(); // id -> [mesh, instance] of each drawn dormant car
     this.batches = null;
     const map = roam.vehicles, get = map.get.bind(map), has = map.has.bind(map);
     this.has = has;
@@ -398,7 +405,7 @@ export class ParkedFleet {
       }
       this.awake.add(id);
       this.roam.addVehicle(v);
-      this.dirty = true;
+      this.#hide(id);
     }
     return v;
   }
@@ -416,15 +423,21 @@ export class ParkedFleet {
 
   /**
    * Per frame, from roam's render: a few comparisons unless the focus has moved 6 m since the last
-   * check, then wake cars within WAKE, put untouched ones beyond SLEEP to sleep and, after 32 m or a
+   * check, then wake cars within WAKE (the farther ones over some frames), put untouched ones beyond SLEEP to sleep and, after 32 m or a
    * change, rebuild the dormant batches out to DRAW.
    */
   update(x, z) {
-    if (this.at && Math.abs(x - this.at[0]) < 6 && Math.abs(z - this.at[1]) < 6 && !this.dirty) return;
+    if (this.at && Math.abs(x - this.at[0]) < 6 && Math.abs(z - this.at[1]) < 6 && !this.dirty && !this.waiting) return;
     this.at = [x, z];
+    const far = [];
     for (const v of this.grid.near(x, z, WAKE)) {
-      if (!this.awake.has(v.id) && Math.hypot(v.x - x, v.z - z) < WAKE) this.wake(v.id);
+      if (this.awake.has(v.id) || !this.cars.has(v.id)) continue;
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (d < WAKE_NOW) this.wake(v.id); else if (d < WAKE) far.push([d, v.id]);
     }
+    far.sort((a, b) => a[0] - b[0]);
+    for (const [, id] of far.slice(0, WAKE_BATCH)) this.wake(id);
+    this.waiting = far.length > WAKE_BATCH;
     for (const id of this.awake) {
       const v = this.cars.get(id);
       if (!this.has(id)) { this.awake.delete(id); this.cars.delete(id); this.dirty = true; continue; } // dropped by the game
@@ -435,6 +448,16 @@ export class ParkedFleet {
       this.dirty = true;
     }
     if (this.dirty || !this.drawnAt || Math.hypot(x - this.drawnAt[0], z - this.drawnAt[1]) > CELL / 2) this.#draw(x, z);
+  }
+
+  /** Take a woken car out of its batch without rebuilding the batch. */
+  #hide(id) {
+    const slot = this.slots.get(id);
+    if (!slot) return;
+    slot[0].setMatrixAt(slot[1], NOWHERE);
+    slot[0].instanceMatrix.needsUpdate = true;
+    this.slots.delete(id);
+    this.drawn--;
   }
 
   #draw(x, z) {
@@ -463,6 +486,7 @@ export class ParkedFleet {
     }
     for (const mesh of Object.values(this.batches)) mesh.count = 0;
     this.drawn = 0;
+    this.slots.clear();
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
     const lift = this.roam.vviews?.streetLift;
     for (const v of this.grid.near(x, z, DRAW)) {
@@ -474,6 +498,7 @@ export class ParkedFleet {
       s.set(a.width / b.width, a.height / b.height, a.length / b.length);
       mesh.setMatrixAt(mesh.count, m.compose(p, q, s));
       mesh.setColorAt(mesh.count, c.setHex(Number.isFinite(v.colour) ? v.colour : 0xb0b4b8));
+      this.slots.set(v.id, [mesh, mesh.count]);
       mesh.count++;
       this.drawn++;
     }
