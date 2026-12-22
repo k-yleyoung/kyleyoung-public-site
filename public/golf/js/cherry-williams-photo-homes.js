@@ -64,7 +64,7 @@ cwSurvey('East Street', [-211.89, 2962.61], [
   // skirt; one sash with dark green shutters. A flat dark green carport with
   // a maroon corner post stands on its left.
   [762250856, [1609, 1607, 1604], {
-    style: { ...cwMetal('#b9c4c7', '#b4b8b5', '#2e4a3d'), wall: 'metal', form: 'mobile', storeys: 1 },
+    style: { ...cwMetal('#dbe1e3', '#c9cdca', '#2e4a3d'), wall: 'metal', form: 'mobile', storeys: 1 },
     fit: { outlineWalls: false, foundation: { material: 'metal', colour: '#e2e4df', height: .8 }, parts: [
       { c: [-221.88, 2941.55], angle: .837, w: 4.51, d: 17.5, eave: 3.05, ridge: 3.4, datum: 231.17, type: 'gable', ridgeDir: 2.408 },
     ] },

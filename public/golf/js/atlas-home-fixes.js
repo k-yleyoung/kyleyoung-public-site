@@ -143,6 +143,31 @@ const REVISED = new Map([
   // Brown brick under mid-grey shingles.
   [314, { views: [105],
     style: { wallColour: '#856758', roofColour: '#7f807c' } }],
+  // Two storeys behind a wide front garage gable, a stone-faced hipped wing at the right, brown shingles.
+  [287, { views: [3899],
+    style: { form: 'two-storey', wallColour: '#a89d82', wall2: null, roofColour: '#81766a', trim: '#8f8468' },
+    parts: sections(-1.601, 228.95, [-421.21, -192.66, 9.5, 10.8, 2.55, 6.3, 'gable', 'd'], [-425.63, -188.38, 11, 11.1, 5.2, 8.2, 'gable', 'w', { stepWalls: true }], [-428.67, -194.49, 5.3, 2.1, 2.9, 3.9, 'shed', 'w', { eaves: [3.9, 2.9] }], [-433.59, -190.14, 5.4, 10.5, 2.9, 6, 'hip', 'd'], [-425.38, -183.33, 10.6, 4, 4, 7.4, 'gable', 'd'], [-421.74, -180.44, 3.5, 5.8, 4.3, 6.2, 'gable', 'd']),
+    fit: { wallEaves: 'nearest' },
+    keep: f => f.face !== 'front',
+    add: [overhead(.137, 3.4, 2.15, 'front', '#b9ab8b', { panel: 'flush' }), overhead(.35, 3.4, 2.15, 'front', '#b9ab8b', { panel: 'flush' }), boards('front', .003, .048, -.3, 2.4, '#b0a698', 'stone'), boards('front', .225, .262, -.3, 2.4, '#b0a698', 'stone'), boards('front', .438, .482, -.3, 2.4, '#b0a698', 'stone'), porch(.01, .475, .5, 'shed', 0, { roofOnly: true, eave: 2.5, datum: 228.95, roofRise: .85, roofColour: '#81766a' }), boards('front', .735, .997, -.3, 2.85, '#a89e92', 'stone'), { ...sash(.87, 1.1, null, .55, 1.5), style: 'arched' }, kitDoor(.65, '#5f4a3a', .5), sash(.56, 1.2, null, .7, 1.4), { ...pair(.57, 1.5, 3.7, 1.15), wallAt: [-427.8, -193.87] }, { ...sash(.68, .7, null, 4, .7), style: 'round', wallAt: [-430.0, -193.8] }] }],
+  // The long two-storey row of flats: it stands a few metres further left than the mapped box, its lower floor at the car park.
+  [155122614, { views: [51],
+    style: { roofColour: '#7c7d7f', garage: { type: 'none' }, wallColour: '#e6e6e2' },
+    parts: sections(-1.668, 227.29, [-646.9, 1778.74, 19.2, 8.9, 4.1, 5.75]),
+    outline: [[-637.13, 1782.06], [-655.84, 1783.88], [-656.67, 1775.42], [-637.95, 1773.6]],
+    add: [...[.05, .175, .425, .633, .854].map(u => sash(u, .95, '#565b52', 3.25, 1.15)), overhead(.1, 2.6, 2.1, 'front', '#e4e4e0'), kitDoor(.25, '#e6e6e0', .6), sash(.41, 1.5, null, .7, 1.15), pair(.617, 2.1, .7, 1.15), kitDoor(.766, '#e6e6e0', .6), sash(.89, 1.5, null, .7, 1.15), ...lights('back', [.12, .3, .5, .7, .88], .9, 3.3, 1.1), ...lights('left', [.3, .7], .8, 3.3, 1.1), ...lights('right', [.3, .7], .8, 3.3, 1.1)] }],
+  // Grey-brown shingles.
+  [342, { views: [96],
+    style: { roofColour: '#807f7a' } }],
+  // Weathered grey-brown shingles.
+  [743446890, { views: [56],
+    style: { roofColour: '#8f8b86' } }],
+  // The Springhill end: a full porch under the main gable on brick piers with tapered white columns.
+  [909, { views: [5372],
+    outline: [[-305.96, 1159.2], [-295.66, 1159.3], [-295.3, 1138.0], [-304.1, 1137.8], [-304.2, 1144.2], [-305.8, 1144.2]],
+    fit: { roofOutline: [[-295.7, 1161.7], [-295.3, 1138], [-304.1, 1137.8], [-304.2, 1144.2], [-305.8, 1144.2], [-306, 1161.6]] },
+    keep: f => f.face !== 'right',
+    add: [porch(0, 1, 2.4, 'main', 2, { face: 'right', surveyedSupports: true, eave: 2.3, datum: 238.28, colour: '#efeee8', postWidth: .3, railing: true, deckColour: '#8f8a82', stepAt: .5, stepRails: true, postBase: { colour: '#6e4c3f', material: 'brick', width: .75, height: 1.15, toGrade: true } }), kitDoor(.5, '#efeee8', .4, 'right'), sash(.24, 1.15, null, .75, 1.3, 'right'), sash(.76, 1.15, null, .75, 1.3, 'right'), vent(.5, 3.2, 'right', 1.3, .85)] }],
 ]);
 
 export function reviseHome(b) {

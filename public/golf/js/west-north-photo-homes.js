@@ -608,7 +608,7 @@ wnSurvey('Wilson Street', [-266.75, 2284.01], [
   // lattice skirt and side steps; a pair of sash and a lamp on the south wall
   // over a grey block base (1336, 1201).
   [760580501, [1336, 1201], {
-    style: { wall: 'siding', wallColour: '#ecebe3', roof: 'hip', roofColour: '#5e615f', trim: wnWhite, storeys: 1 },
+    style: { wall: 'siding', wallColour: '#ecebe3', roof: 'hip', roofColour: '#a3a19a', trim: wnWhite, storeys: 1 },
     fit: { floor: 228.05, ...wnBase(.7, '#a7a39a', 'block'),
       parts: [{ c: [-295.2, 2269.2], w: 14.8, d: 9.4, angle: 1.613, ridgeDir: 1.613, type: 'hip', heading: 'compass',
         datum: 227.184, eave: 3.8, ridge: 7.1 }] },

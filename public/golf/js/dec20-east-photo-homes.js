@@ -513,8 +513,8 @@ e20Survey('2nd Street', [990.47, 2236.35], [
   // Blue corrugated-steel shop under a low blue-grey metal gable to 2nd
   // Street, a cream steel west wall; behind a clipped hedge (4533, 4534).
   [611167468, [4533, 4534, 4537], {
-    style: { ...e20Steel('#5d86b8', '#7a8ca3', '#e7e5dc', .25), form: 'ranch' },
-    fit: { ...e20Base(.1, '#a8a59d'), blankFaces: ['front'] },
+    style: { ...e20Steel('#8ea8ca', '#94a1b0', '#e7e5dc', .25), form: 'ranch' },
+    fit: { ...e20Base(.1, '#a8a59d'), blankFaces: ['front'], parts: sections(1.5612, 231.75, [995.41, 2214.66, 7.3, 12.1, 2.8, 4, 'gable', 'd', { gableColour: '#a9b5c2', gableMaterial: 'metal' }]) },
     add: [e20Clad('left', 0, 1, 'metal', '#d8d1bd', 2.75), e20Man(.25, 'right', '#e7e5dc')],
     planting: [{ kind: 'hedge', u: .75, w: 11.0, h: 1.7, out: 1.8, colour: '#4d6a2e' }],
   }],

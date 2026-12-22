@@ -108,7 +108,7 @@ block('Cowgill Street',[-105.61,2771.19],[
     driveway:drive([[-109.1,2764.7],[-120,2764.6],[-134,2765]],[3.67,2.96,3.3]),
   }],
   [132310652,[1672,1674],{
-    style:steel('#566554','#e0ded7'),fit:skirt(233.36,'#b6b5a9'),
+    style:steel('#a49d8f','#e0ded7'),fit:skirt(233.36,'#b6b5a9'),
     add:[sash(.55,.86,cream,.63,1.32),slider('left',.284,1.26),slider('left',.73,1.2),
       door(.469,cream,.71,'left'),deck('left',.394,.57,1.82,'#6e614a'),
       cladding(0,1,'metal','#e6e5da',.057,-.053),fence([[-121.9,2768.4],[-134,2768.6]],1.66,'#978a75')],

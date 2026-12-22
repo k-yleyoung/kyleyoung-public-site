@@ -281,7 +281,7 @@ export function numberedStreetHomes(block) {
   // the small cottages on each side of the cross street.
   block('1st Street',[-265.54,2339.26],[
     [510077090,[1205,1219],{
-      style:cottage('#dfdbc3','#99785b'),fit:{...raised(229.83),parts:roof([-243.75,2360.2],20.49,11.53,1.537,229.133,3.31,5.16)},
+      style:cottage('#efece4','#99785b'),fit:{...raised(229.83),parts:roof([-243.75,2360.2],20.49,11.53,1.537,229.133,3.31,5.16), blankFaces: ['left']},
       add:[garage(.115,3.22,'#ddd8cb'),door(.269,cream),lamp(.317),sash(.39,1.21,coal),
         sash(.61,1.23,coal),door(.73,cream),lamp(.774),sash(.9,1.21,coal),drain(.036),drain(.978)],
       driveway:drive([[-252.24,2343.95],[-251.62,2350.31],[-251.43,2354.52]],[3.78,3.35,3.41],'concrete'),

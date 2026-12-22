@@ -12,7 +12,7 @@
 // 529726319 (hidden behind 893588418), 774799852 (only a corner under trees
 // in 4466 and 4470), 108254123 (rear corner only, 4360 and 4363).
 import { frontage as cnFrontage, applyStreetFit as cnApplyStreetFit } from './neighborhood-photo-fits.js';
-import { sections } from './photo-kit.js';
+import { sections, porch as kitPorch, door as kitDoor, sash as kitSash, lights, drain as kitDrain } from './photo-kit.js';
 
 const { white: cnWhite, sash: cnSash, door: cnDoor, lamp: cnLamp, drain: cnDrain, porch: cnPorch,
   picture: cnPicture, cladding: cnClad, bed: cnBed, bush: cnBush } = cnFrontage;
@@ -234,15 +234,11 @@ cnSurvey('Calhoun Street', [708.11, 1546.56], [
   // side and a row of clipped yews along the front (4333, 4344, 4335).
   [1015669299, [4333, 4344, 4335], {
     style: cnHouse('#eeefeb', '#4e4f51', '#f4f4f0', { form: 'two-storey', storeys: 2 }),
-    fit: { ...cnBase(.6, '#a19e96'), parts: [
-      cnPart('hip', [719.194, 1521.903], 15.755, 8.998, -2.955, 240.33, 5.69, 8.3, -2.955, { ridgeEnds: [[719.9, 1518.2], [718.5, 1525.6]] })] },
-    add: [cnSash(.3, .8, null, 1.0, 1.35), cnSash(.55, .8, null, 1.0, 1.35), cnSash(.33, .8, null, 3.7, 1.3), cnSash(.62, .8, null, 3.7, 1.3),
-      cnPorch(.72, 1, 2.0, 'shed', 2, { postWidth: .14, colour: '#f1f1ec', roofColour: '#4e4f51', deckColour: '#9c9991', stepAt: .5, roofRise: .3 }),
-      cnDoor(.86, '#efefea', .5), cnDrain(.01), cnDrain(.99),
-      ...cnLights('left', [.3, .55, .8], .75, 1.0, 1.3), ...cnLights('left', [.35, .7], .75, 3.7, 1.3),
-      cnPorch(.08, .3, 1.6, 'shed', 1, { face: 'left', postWidth: .12, colour: '#f1f1ec', roofColour: '#4e4f51', roofRise: .3 })],
+    fit: { ...cnBase(.6, '#a19e96'), parts: sections(1.5682, 240.1, [719.29, 1520.82, 9.2, 14.2, 5.9, 8.8, 'hip', 'd', { stepWalls: true }], [719.31, 1529.07, 9.2, 2.7, 2.9, 3.5, 'shed', 'w', { eaves: [3.6, 2.9] }]), wallEaves: 'split', roofOutline: [[714.67, 1513.63], [723.87, 1513.61], [723.91, 1530.41], [714.71, 1530.43]] },
+    add: [kitPorch(.535, 1, 2.5, 'main', 2, { surveyedSupports: true, eave: 2.8, datum: 240.1, colour: '#f1f1ec', postWidth: .16, deckColour: '#9c9991', stepAt: .5 }), kitDoor(.68, '#efefea', .5), kitSash(.86, .85, null, 1, 1.35), kitSash(.25, .85, null, 1, 1.35), kitSash(.38, .85, null, 1, 1.35), { ...kitSash(.35, .95, null, 3.75, 1.45), wallAt: [718.01, 1527.93] }, { ...kitSash(.67, .95, null, 3.75, 1.45), wallAt: [720.81, 1527.72] }, ...lights('left', [.2, .45, .7, .92], .75, 1.0, 1.3), ...lights('left', [.2, .5, .75], .75, 3.7, 1.3), ...lights('right', [.35, .75], .75, 1.0, 1.3), ...lights('right', [.3, .7], .75, 3.7, 1.3), kitDrain(.99)],
     planting: [cnBush(.32, 1.4, .9, '#2f4a25', .8), cnBush(.44, 1.4, .9, '#2f4a25', .8), cnBush(.56, 1.4, .9, '#2f4a25', .8),
       cnBush(.82, 1.6, 1.6, '#2f4a25', 3.0)],
+    outline: [[714.87, 1513.83], [723.67, 1513.81], [723.71, 1527.71], [719.61, 1527.72], [719.61, 1530.22], [714.91, 1530.23]],
   }],
 ]);
 
