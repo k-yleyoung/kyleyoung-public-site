@@ -103,7 +103,9 @@ export function surveyedYardSolids(building) {
       const [x,z] = feature.c;
       const [w,d] = feature.kind === 'yard-bin' ? (feature.variant === 'cart' ? [.33,.39] : [.96,.59])
         : feature.kind === 'yard-ac' ? [acPadHalf,acPadHalf] : [.08,.08];
-      solids.push({ id: building.id, poly: fenceCorners([[x,z-d],[x,z+d]], w) });
+      // `top`: metres above the ground as drawn below, for climbing (avatar.js). What has none is never climbed.
+      const top = feature.kind === 'yard-ac' ? .95 : feature.kind !== 'yard-bin' ? undefined : feature.variant === 'cart' ? 1.08 : 1.36;
+      solids.push({ id: building.id, poly: fenceCorners([[x,z-d],[x,z+d]], w), ...(top && { top, stand: feature.variant !== 'cart' }) });
     }
     if (isPlayset(feature)) {
       const [x,z] = feature.c;
@@ -114,7 +116,7 @@ export function surveyedYardSolids(building) {
       }
       if (feature.variant === 'slide' || feature.variant === 'ride-on') {
         const [start,end,half] = feature.variant === 'slide' ? [-.21,1.14,.24] : [-.48,.51,.31];
-        solids.push({id:building.id,poly:fenceCorners([[x,z+start],[x,z+end]],half)});
+        solids.push({id:building.id,poly:fenceCorners([[x,z+start],[x,z+end]],half),top:feature.variant==='slide'?.9:.54,stand:false});
         continue;
       }
       solids.push({ id: building.id, poly: fenceCorners([[x,z-.63],[x,z+.63]],.66) },
@@ -126,7 +128,7 @@ export function surveyedYardSolids(building) {
       const width = Number.isFinite(feature.width) ? Math.max(.75,Math.min(2.5,feature.width)) : 1.15;
       solids.push({ id:building.id, poly:fenceCorners([feature.foot,feature.landing], width/2) });
     }
-    if (isBoardFence(feature)) solids.push({ id: building.id, poly: fenceCorners(feature.path, 0.075) });
+    if (isBoardFence(feature)) solids.push({ id: building.id, poly: fenceCorners(feature.path, 0.075), top: feature.height });
     if (isPoolLounger(feature)) solids.push({ id: building.id, poly: fenceCorners(loungerSpan(feature), 0.33) });
     if (dale && feature?.kind === 'topiary-planter') {
       solids.push({ id: building.id, poly: planterCorners(feature.c, feature.width / 2) });

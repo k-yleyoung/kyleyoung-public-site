@@ -70,15 +70,16 @@ export function parkShelter(building) {
   const columns = look?.columns ?? (p.length > 12 ? [-1, 0, 1] : [-1, 1]).map((a) => a * (p.length / 2 - 0.42));
   const posts = [...columns.flatMap((a) => [-1, 1].map((b) => [a, b * (p.width / 2 - 0.44)])), ...(look?.ends ?? [])];
   const tables = [-1, 1].map((side) => [side * p.length * (look?.tableU ?? 0.23), p.width * 0.08]);
-  const solid = (u, v, w, d) => ({ id: building.id, poly: rectangle(p, u, v, w, d) });
+  // `top`: metres above the ground, for climbing (avatar.js); posts and the hearth have none.
+  const solid = (u, v, w, d, top) => ({ id: building.id, poly: rectangle(p, u, v, w, d), ...(top && { top }) });
   p.solids = [
-    ...tables.map(([x, z]) => solid(x, z, 2.12, 1.48)),
+    ...tables.map(([x, z]) => solid(x, z, 2.12, 1.48, 0.77)),
     ...posts.map(([x, z]) => solid(x, z, look?.postWidth ?? 0.13, look?.postWidth ?? 0.13)),
-    ...(look?.walls ?? []).map((wall) => solid(...wall)),
+    ...(look?.walls ?? []).map((wall) => solid(...wall, look.wallTop)),
     ...(look?.hearth ? [solid(...look.hearth)] : []),
   ];
   p.stamp = [0, -p.width * 0.28];
-  p.solids.push(solid(0, p.stamp[1] - 0.76, 0.59, 0.085));
+  p.solids.push(solid(0, p.stamp[1] - 0.76, 0.59, 0.085, 1.25));
   p.tables = tables;
   if (look) Object.assign(p, { look, posts });
   return {

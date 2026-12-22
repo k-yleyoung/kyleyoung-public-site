@@ -10,6 +10,7 @@ import { SURFACE } from './config.js';
 import { collisionBuildings } from './simpson-pavilions.js';
 import { pointInPolygon } from './world.js';
 import { hypot } from './object-shape.js';
+import { climbStep, planClimb } from './climb.js';
 
 /** Body size (metres) and speeds (m/s; jump is the take-off speed). */
 export const AVATAR = Object.freeze({ radius: 0.35, height: 1.8, walk: 2.45, run: 5.6, swim: 1.6, jump: 4.6, step: 0.45 });
@@ -66,6 +67,11 @@ const FEEL = Object.freeze({
 /** Directions tried, in radians either side, to get round what is in the way: a wall at any angle, a corner's edge. */
 const DEFLECT = [15, 30, 45, 60, 72].flatMap((d) => [d, -d]).map((d) => [Math.cos(d * Math.PI / 180), Math.sin(d * Math.PI / 180)]);
 
+/** Something with a known top stops blocking, and can be stood on, from this far below it: stepping up, not teleporting. */
+const EASE = 0.15;
+/** Narrower than this and there is nothing to stand on: a fence, a net, a low wall's capping. */
+const LEDGE = 0.24;
+
 const trunkRadius = (h) => 0.07 + 0.016 * h;
 
 /**
@@ -75,6 +81,8 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  *   centred at the point overlaps anything solid (walls, trunks) or the edge of the space
  * @property {(x: number, z: number) => ({level: number, depth: number, kind: string}|null)} waterAt
  * @property {(x: number, z: number) => boolean} inBounds
+ * @property {(x: number, z: number, radius: number, y: number) => number|null} [topAt] the highest solid the body
+ *   overlaps, absolute metres: Infinity for what is never climbed (climb.js), null for nothing. Without it nothing is
  */
 
 /**
@@ -109,6 +117,7 @@ const trunkRadius = (h) => 0.07 + 0.016 * h;
  * @property {number} restT seconds lying still after a knock
  * @property {number} rise 0..1 progress getting back up
  * @property {number} crouch 0 standing .. 1 crouched; `crouched` is what the player chose
+ * @property {object|null} climb going over or onto something (climb.js); it takes no input meanwhile
  * @property {{t: number, T: number}|null} slide sliding on the ground out of a sprint
  * @property {{t: number, T: number, x: number, z: number}|null} dodge rolling aside (see dodgeAvatar)
  */
@@ -127,7 +136,7 @@ export function newAvatar([x, z], heading = 0, env, elevation) {
     anim: 'idle', air: 0, impact: 0, waterLevel: null, stuck: false,
     landing: 0, recover: 0, recoverFor: 0, rolling: false,
     knocked: false, knockT: 0, knockSpeed: 0, knockX: 0, knockZ: 0, knockFront: false, knockHeading: 0, restT: 0, rise: 0,
-    jumpAsk: 0, edge: 0, leapY: null, leapExtra: 0, crouched: false, crouch: 0, slide: null, dodge: null, dodgeWait: 0,
+    jumpAsk: 0, edge: 0, leapY: null, leapExtra: 0, crouched: false, crouch: 0, slide: null, dodge: null, dodgeWait: 0, climb: null,
   };
   if (env) {
     a.y = env.floorAt(x, z, elevation);
@@ -175,33 +184,45 @@ export function worldEnv(world) {
   for (let n = 0; n + 4 < trees.length; n += 5) maxTrunk = Math.max(maxTrunk, trunkRadius(trees[n + 2]));
   const footprints = footprintIndex(collisionBuildings(world.course?.buildings ?? []));
   const buildingCells = cellTest(world);
+  const ground = (x, z, y) => world.walkHeightAt?.(x, z, y) ?? world.heightAt(x, z, y);
+  const trunkAt = (x, z, radius) => {
+    if (!(maxTrunk > 0)) return false;
+    for (const n of world.treesNear(x, z, radius + maxTrunk)) {
+      const tx = trees[n * 5] - x;
+      const tz = trees[n * 5 + 1] - z;
+      const reach = radius + trunkRadius(trees[n * 5 + 2]);
+      if (tx * tx + tz * tz < reach * reach) return true;
+    }
+    return false;
+  };
+  // The world is a rectangle, so its four axis points decide whether the whole body is inside.
+  const outside = (x, z, r) => !world.inBounds(x, z) || !world.inBounds(x - r, z) || !world.inBounds(x + r, z) || !world.inBounds(x, z - r) || !world.inBounds(x, z + r);
   return {
-    floorAt: (x, z, y) => world.walkHeightAt?.(x, z, y) ?? world.heightAt(x, z, y),
+    floorAt(x, z, y) {
+      const floor = ground(x, z, y);
+      return Number.isFinite(y) ? footprints.floor(x, z, y, floor) : floor;
+    },
+    topAt(x, z, radius, y) {
+      if (outside(x, z, radius) || world.bridgeGuardAt?.(x, z, radius, y) || buildingCells(x, z, radius) || trunkAt(x, z, radius)) return Infinity;
+      const top = footprints.top(x, z, radius);
+      return top == null || (top !== Infinity && world.footprintGapAt?.(x, z, radius)) ? null : ground(x, z, y) + top;
+    },
     waterAt: (x, z) => world.waterAt(x, z),
     inBounds: (x, z) => world.inBounds(x, z),
     blocked(x, z, radius, y) {
-      // The world is a rectangle, so its four axis points decide whether the whole body is inside.
-      if (!world.inBounds(x, z) || !world.inBounds(x - radius, z) || !world.inBounds(x + radius, z)
-        || !world.inBounds(x, z - radius) || !world.inBounds(x, z + radius)) return true;
+      if (outside(x, z, radius)) return true;
       // footprintGapAt (destruct-view.js): the body is only in a knocked-down yard fence panel's gap.
-      if (world.bridgeGuardAt?.(x, z, radius, y) || (footprints.overlaps(x, z, radius) && !world.footprintGapAt?.(x, z, radius))) return true;
+      if (world.bridgeGuardAt?.(x, z, radius, y) || (footprints.overlaps(x, z, radius, Number.isFinite(y) ? y + EASE - ground(x, z, y) : -Infinity) && !world.footprintGapAt?.(x, z, radius))) return true;
       if (buildingCells(x, z, radius)) return true;
-      if (maxTrunk > 0) {
-        for (const n of world.treesNear(x, z, radius + maxTrunk)) {
-          const tx = trees[n * 5] - x;
-          const tz = trees[n * 5 + 1] - z;
-          const reach = radius + trunkRadius(trees[n * 5 + 2]);
-          if (tx * tx + tz * tz < reach * reach) return true;
-        }
-      }
-      return false;
+      return trunkAt(x, z, radius);
     },
   };
 }
 
 /**
  * Building footprints bucketed on a 16 m grid, with an exact circle-polygon overlap test (sampling
- * the body's edge alone lets a wall corner slip between the samples).
+ * the body's edge alone lets a wall corner slip between the samples). A solid with a `top` (its height above the
+ * ground, metres) is only in the way below that, and carries a body when it is wide enough; a building has none.
  */
 function footprintIndex(buildings) {
   const CELL = 16;
@@ -233,14 +254,40 @@ function footprintIndex(buildings) {
     }
     return false;
   };
+  const tops = buildings.map((b) => (Number.isFinite(b.top) ? b.top : Infinity));
+  const wide = buildings.map((b, n) => {
+    if (tops[n] === Infinity || b.stand === false) return false;
+    let area = 0, round = 0;
+    b.poly.forEach(([x, z], i) => { const [u, v] = b.poly[(i + 1) % b.poly.length]; area += x * v - u * z; round += hypot(u - x, v - z); });
+    return Math.abs(area) / round >= LEDGE; // 2 * area / outline: half the width of something long, the radius of something round
+  });
   return {
-    overlaps(x, z, r) {
+    /** Anything here taller than `above` metres over the ground? */
+    overlaps(x, z, r, above = -Infinity) {
       for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
         for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
-          for (const n of buckets.get(key(i, j)) ?? []) if (hits(n, x, z, r)) return true;
+          for (const n of buckets.get(key(i, j)) ?? []) if (tops[n] > above && hits(n, x, z, r)) return true;
         }
       }
       return false;
+    },
+    /** The tallest here, metres over the ground; Infinity without a height, null for nothing. */
+    top(x, z, r) {
+      let top = null;
+      for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
+        for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+          for (const n of buckets.get(key(i, j)) ?? []) if (!(tops[n] <= top) && hits(n, x, z, r)) top = tops[n];
+        }
+      }
+      return top;
+    },
+    /** The floor for feet at height y: `ground`, or the top of what they stand on. */
+    floor(x, z, y, ground) {
+      let floor = ground;
+      for (const n of buckets.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+        if (wide[n] && ground + tops[n] > floor && ground + tops[n] <= y + EASE && hits(n, x, z, 0)) floor = ground + tops[n];
+      }
+      return floor;
     },
   };
 }
@@ -522,9 +569,9 @@ function knockStep(a, env, h) {
   if (!a.onGround) {
     a.vy = Math.max(a.vy - G * h, -TERMINAL);
     moveBody(a, env, a.vx * h, a.vz * h);
+    floor = env.floorAt(a.x, a.z, a.y); // from above, so that a car or a table is landed on
     a.y += a.vy * h;
     a.air += h;
-    floor = env.floorAt(a.x, a.z, a.y);
     const water = env.waterAt(a.x, a.z);
     if (water && water.depth > SWIM_DEPTH && a.y <= water.level - SWIM_DEPTH + 0.05) {
       a.knocked = false; // thrown into deep water: swim
@@ -589,7 +636,7 @@ export function knockAvatar(a, [vx, vy, vz]) {
     return a;
   }
   a.knocked = true;
-  a.slide = a.dodge = a.leapY = null;
+  a.slide = a.dodge = a.leapY = a.climb = null;
   a.crouched = false;
   a.crouch = a.leapExtra = 0;
   a.knockT = 0;
@@ -649,6 +696,7 @@ export function struckByVehicle(a, vehicle, speed) {
 export function bodyHeight(a) {
   if (a?.knocked) return 0.5;
   if (a?.slide || a?.dodge) return 0.85;
+  if (a?.climb) return 1.3;
   return AVATAR.height - 0.62 * (a?.crouch || 0);
 }
 
@@ -706,6 +754,10 @@ function carriedVelocity(a, mx, mz, h) {
 }
 
 function substep(a, input, env, h) {
+  if (a.climb) {
+    climbStep(a, h);
+    return;
+  }
   pushOut(a, env);
   if (a.knocked && !a.swimming) {
     knockStep(a, env, h);
@@ -827,7 +879,18 @@ function substep(a, input, env, h) {
   const wants = assist ? a.jumpAsk > 0 : input?.jump;
   const stands = a.onGround || (assist && a.edge > 0);
   const absorbing = a.recover > 0 && !(assist && a.landing < 0.35);
-  if (wants && stands && !a.swimming && !a.sliding && !a.dodge && !absorbing) {
+  const free = wants && stands && !a.swimming && !a.sliding && !a.dodge && !absorbing;
+  // Something in the way that can be got over: over it, rather than a jump against it.
+  const climb = free && assist && env.topAt && planClimb(a, ml > 0.3 ? [mx / Math.min(1, ml), mz / Math.min(1, ml)] : [Math.sin(a.heading), -Math.cos(a.heading)], env, AVATAR.radius);
+  if (climb) {
+    a.climb = climb;
+    a.crouched = false;
+    a.slide = a.leapY = null;
+    a.leapExtra = a.jumpAsk = a.edge = a.recover = 0;
+    climbStep(a, h);
+    return;
+  }
+  if (free) {
     a.vy = assist ? FEEL.leap : AVATAR.jump;
     a.onGround = false;
     a.air = 0;
@@ -840,7 +903,13 @@ function substep(a, input, env, h) {
   a.edge = Math.max(0, a.edge - h);
 
   // Horizontal motion with collisions.
+  const { vx, vz } = a;
   moveBody(a, env, a.vx * h, a.vz * h);
+  if (assist && a.onGround && !a.slide && !a.dodge && (a.vx !== vx || a.vz !== vz)) {
+    // Along a wall at nearly full pace, but pressing straight into it comes to a stop rather than drifting off sideways.
+    const v = hypot(a.vx, a.vz), most = Math.min(hypot(tx, tz), 2.2 * Math.max(0, (tx * a.vx + tz * a.vz) / v));
+    if (v > most) { const s = Math.max(most, v - FEEL.brake * h) / v; a.vx *= s; a.vz *= s; }
+  }
 
   // Vertical motion.
   floor = env.floorAt(a.x, a.z, a.y);
@@ -900,6 +969,7 @@ function substep(a, input, env, h) {
 function animFor(a) {
   if (a.knocked) return 'down';
   if (a.swimming) return 'swim';
+  if (a.climb) return 'jump';
   if (!a.onGround) return a.vy > 0 ? 'jump' : 'fall';
   if (a.sliding) return 'fall';
   const s = hypot(a.vx, a.vz);
