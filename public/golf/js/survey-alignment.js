@@ -17,7 +17,7 @@ import { clayCarport, turnerMobile } from './third-street-fronts.js';
 import { collierGarage } from './paul-photo-homes.js';
 import { thirdStreetGarage } from './east-side-fronts.js';
 import { cityFootprints } from './city-footprints.js';
-import { SURFACE } from './config.js';
+import { SURFACE, groundCopy } from './config.js';
 
 function building(row, source) {
   const [key, kind, front, height, ridge, roof, tint, measured, poly, box] = row;
@@ -217,7 +217,7 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
       const x = grid.x0 + (i % grid.w + .5) * grid.cell;
       const z = grid.z0 + (Math.floor(i / grid.w) + .5) * grid.cell;
       if (neighbours.some(b => contains(x,z,b.poly))) return;
-      if (!owned && result === land) result = land.slice();
+      if (!owned && result === land) result = groundCopy(land);
       result[i] = SURFACE.ROUGH;
     }, contains);
   }
@@ -226,7 +226,7 @@ export function reconcileSurveyLots(course, grid, land, contains, owned = false)
     if (!redrawn.has(b.id) || b.kind === 'carport' || b.kind === 'pavilion') continue;
     rasterize(b.poly, grid, i => {
       if (result[i] !== SURFACE.ROUGH && result[i] !== SURFACE.PATH) return;
-      if (!owned && result === land) result = land.slice();
+      if (!owned && result === land) result = groundCopy(land);
       result[i] = SURFACE.BUILDING;
     }, contains);
   }
