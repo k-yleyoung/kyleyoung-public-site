@@ -955,7 +955,9 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
     airfield.update(camera ?? probe, time);
   }
 
-  function ready(x, z, radius = 250, { farLimit = Infinity } = {}) {
+  // `cover` (arrival.js): the screen may go dark for this, and all of the computer's time go into building.
+  function ready(x, z, radius = 250, { farLimit = Infinity, cover = null } = {}) {
+    const hop = updatedAt > -Infinity ? Math.hypot(probe.position.x - x, probe.position.z - z) : 0;
     return new Promise((resolve) => {
       surfaces.update(x, z);
       const groundRadius = Math.min(radius, 300);
@@ -964,18 +966,27 @@ export async function createWorldView({ world, scene, renderer, camera = null, q
       last = null;
       arrivedAt = performance.now();
       let builtAt = 0;
+      const later = () => { cover?.begin(hop); setTimeout(step, 0); };
       const step = () => {
         if (!builtAt) {
-          if (trees.prepare?.(x, z, performance.now() + 12, 0) === false) { setTimeout(step, 0); return; }
+          const slice = cover?.building ? 40 : 12;
+          if (trees.prepare?.(x, z, performance.now() + slice, 0) === false) { later(); return; }
           terrain.update(x, z, 0, groundRadius);
           roads.update?.(x, z, terrain.ranges?.farRange);
           planStructures(x, z, farLimit);
-          if (buildGeometry(12) > 0) { setTimeout(step, 0); return; }
+          if (buildGeometry(slice) > 0) { later(); return; }
           builtAt = performance.now();
+          if (cover?.dark) {
+            grass?.arrive(x, z, 2);
+            trees.refill(x, z);
+            arrivedAt = builtAt;
+            cover.built();
+          }
         }
-        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in.
-        const now = performance.now(), drawing = now - updatedAt < 250;
-        if (drawing && feed.waits(radius) && now - builtAt < 1500) { setTimeout(step, 4); return; }
+        // While frames are drawn the graphics chip takes the blocks around the point up, and the trees fill in. In the
+        // dark some are drawn in any case: they also put cars and people on the streets.
+        const now = performance.now(), dark = !!cover?.dark, drawing = dark || now - updatedAt < 250;
+        if (drawing && (feed.waits(radius) || (dark && now - builtAt < 200)) && now - builtAt < 1500) { setTimeout(step, 4); return; }
         // Behind the loading screen nothing is drawn yet.
         if (!drawing) { feed.flush(); trees.refill(x, z); }
         terrain.update(x, z, 0, groundRadius);

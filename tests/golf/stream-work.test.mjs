@@ -417,6 +417,33 @@ test('crossing a town at speed: every building is there in every frame, once', a
     assert.equal(view.stats().pending, 0);
     assert.ok(far().length === old.length && far().every(mesh => !old.includes(mesh)));
     check('after lost graphics');
+
+    // Fast travel back to where the drive began: built in the dark, with no frame drawn meanwhile.
+    const { Arrival } = await import('../../public/golf/js/arrival.js');
+    const fades = [], arrival = new Arrival({ view, hud: { setFade: f => fades.push(f), setFadeText() {} } });
+    const now = performance.now;
+    let looks = 0, there = false, dark = 0;
+    performance.now = () => now.call(performance) + looks++ / 4; // a slow computer
+    try {
+      void arrival.to(-190, -190).then(() => { there = true; });
+      assert.ok(arrival.building, 'the screen is dark before the next frame');
+      assert.deepEqual(fades, [1]);
+      while (!there) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        if (there) break;
+        if (arrival.building) continue;
+        assert.ok(arrival.dark, 'it stays dark until the city is there');
+        frame(-190, -190);
+        dark++;
+      }
+      assert.ok(dark > 2, `${dark} frames drawn in the dark`);
+      assert.equal(arrival.dark, false);
+      assert.ok(check('after fast travel') > 4);
+      frame(-190, -190);
+      assert.equal(view.stats().pending, 0, 'nothing is left to appear in the light');
+      await arrival.to(-150, -150);
+      assert.deepEqual(fades, [1], 'a short hop stays in the light');
+    } finally { performance.now = now; }
   } finally {
     view?.dispose();
     THREE.TextureLoader.prototype.load = load;

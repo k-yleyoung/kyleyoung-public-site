@@ -1076,7 +1076,7 @@ export class RoamNet {
       glides.police.end();
     } else if (live) {
       this.fitCity(now);
-      if (others && roam.paused) sys.update(dt, roam.systemsContext());
+      if (others && (roam.paused || roam.arrival?.building)) sys.update(dt, roam.systemsContext());
       // With one guest, the relay still needs world updates for the next visit.
       const interval = others ? 1000 / NET.entHz : 2000;
       if (now - this.sentEntAt >= interval - 0.5) {

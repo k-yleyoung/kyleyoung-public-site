@@ -804,6 +804,8 @@ export function createLawnBlades(world, tex, { compactAtlas = false, tier = comp
   }
   return {
     mesh: group, blades: mesh, crops: crops.mesh, tall: tall?.mesh ?? null, thickets: thickets?.mesh ?? null, update,
+    /** Everything around a new place at once, while nobody can see it (arrival.js). */
+    arrive(x, z, eyeHeight) { tall?.reset(); thickets?.reset(); update(x, z, eyeHeight); },
     stats: () => ({ ...tall?.stats(), ...thickets?.stats() }),
     dispose() {
       mesh.dispose(); geometry.dispose(); material.dispose(); crops.dispose();

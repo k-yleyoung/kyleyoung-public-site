@@ -1688,6 +1688,9 @@ export class Traffic {
     }
   }
 
+  /** A player has just come from far away: fill the streets there in the next step. */
+  arrived() { this._spawnClock = SPAWN_EVERY; }
+
   /** In a populated room, refill along radiating streets instead of waiting for a car to cross the entire atlas. */
   _refillNear(players) {
     const focus = [];
